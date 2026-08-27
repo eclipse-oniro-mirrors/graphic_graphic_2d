@@ -126,6 +126,7 @@ static inline uint32_t ToUint32(uint64_t val)
 
 namespace SWAPCHAIN {
 std::unordered_map<DispatchKey, LayerData*> g_layerDataMap;
+static std::mutex g_layerDataMapMutex;
 const VkSurfaceTransformFlagsKHR g_supportedTransforms =
     VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR |
     VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR |
@@ -139,6 +140,7 @@ const VkSurfaceTransformFlagsKHR g_supportedTransforms =
 
 LayerData* GetLayerDataPtr(DispatchKey dataKey)
 {
+    std::lock_guard<std::mutex> lock(g_layerDataMapMutex);
     LayerData* layerData = nullptr;
     auto it = g_layerDataMap.find(dataKey);
     if (it == g_layerDataMap.end()) {
@@ -152,6 +154,7 @@ LayerData* GetLayerDataPtr(DispatchKey dataKey)
 
 void FreeLayerDataPtr(DispatchKey dataKey)
 {
+    std::lock_guard<std::mutex> lock(g_layerDataMapMutex);
     auto it = g_layerDataMap.find(dataKey);
     if (it == g_layerDataMap.end()) {
         return;
