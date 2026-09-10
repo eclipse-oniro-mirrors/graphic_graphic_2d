@@ -414,6 +414,9 @@ public:
     }
 
     bool IsMultiDisplay();
+    // dual-screen direct composition is allowed only when dual-screen simultaneous display state is
+    // reported by screen property and both screens are independent UNI_RENDER_COMPOSITE screens
+    bool IsDualScreenDirectCompositionAllowed() const;
 
     bool GetMultiDisplayChange() const
     {
@@ -837,7 +840,9 @@ private:
     // Enable HWCompose
     std::vector<std::shared_ptr<RSSurfaceRenderNode>> hardwareEnabledNodes_;
     DrawablesVec hardwareEnabledDrwawables_;
-    bool isHardwareEnabledBufferUpdated_ = false;
+    // screens (screenId) whose hardware-enabled node consumed a new buffer in current frame,
+    // per-screen replacement of the old global isHardwareEnabledBufferUpdated_ flag
+    std::unordered_set<ScreenId> hardwareBufferUpdatedScreens_;
     bool isHardwareForcedDisabled_ = false; // if app node has shadow or filter, disable hardware composer for all
     bool doDirectComposition_ = true;
     std::string directCompositionDisableReasons_;

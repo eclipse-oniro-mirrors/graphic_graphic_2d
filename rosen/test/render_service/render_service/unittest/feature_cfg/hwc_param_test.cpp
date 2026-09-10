@@ -362,5 +362,19 @@ HWTEST_F(HwcParamTest, SetSourceTuningForHmsApp003, Function | SmallTest | Level
     EXPECT_NE(it, HWCParam::GetSourceTuningForHmsApp().end());
     EXPECT_EQ(it->second, val);
 }
+
+/**
+ * @tc.name: SetDualScreenDirectCompositionEnabled001
+ * @tc.desc: Verify the SetDualScreenDirectCompositionEnabled function
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(HwcParamTest, SetDualScreenDirectCompositionEnabled001, Function | SmallTest | Level1)
+{
+    HWCParam::SetDualScreenDirectCompositionEnabled(true);
+    ASSERT_TRUE(HWCParam::IsDualScreenDirectCompositionEnabled());
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+    ASSERT_FALSE(HWCParam::IsDualScreenDirectCompositionEnabled());
+}
 } // namespace Rosen
 } // namespace OHOS
