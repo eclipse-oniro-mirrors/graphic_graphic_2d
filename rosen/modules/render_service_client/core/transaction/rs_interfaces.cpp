@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 
@@ -740,9 +741,12 @@ int32_t RSInterfaces::GetScreenGamutMap(ScreenId id, ScreenGamutMap& mode)
 
 std::shared_ptr<VSyncReceiver> RSInterfaces::CreateVSyncReceiver(
     const std::string& name,
-    const std::shared_ptr<OHOS::AppExecFwk::EventHandler> &looper)
+    const std::shared_ptr<OHOS::AppExecFwk::EventHandler> &looper,
+    ScreenId screenId)
 {
-    return renderServiceClient_->CreateVSyncReceiver(name, looper);
+    VSyncConnParam param;
+    param.screenId = screenId;
+    return renderServiceClient_->CreateVSyncReceiver(name, looper, param);
 }
 
 std::shared_ptr<VSyncReceiver> RSInterfaces::CreateVSyncReceiver(
@@ -753,6 +757,14 @@ std::shared_ptr<VSyncReceiver> RSInterfaces::CreateVSyncReceiver(
     bool fromXcomponent)
 {
     return renderServiceClient_->CreateVSyncReceiver(name, looper, id, windowNodeId, fromXcomponent);
+}
+
+std::shared_ptr<VSyncReceiver> RSInterfaces::CreateVSyncReceiver(
+    const std::string& name,
+    const std::shared_ptr<OHOS::AppExecFwk::EventHandler>& looper,
+    const VSyncConnParam& param)
+{
+    return renderServiceClient_->CreateVSyncReceiver(name, looper, param);
 }
 
 #ifndef ROSEN_CROSS_PLATFORM

@@ -41,6 +41,8 @@ public:
     virtual VsyncError SetUiDvsyncConfig(int32_t bufferCount, bool compositeSceneEnable,
         bool nativeDelayEnable, const std::vector<std::string>& rsDvsyncAnimationList) = 0;
     virtual VsyncError SetNativeDVSyncSwitch(bool dvsyncSwitch) = 0;
+    virtual VsyncError GetScreenId(uint64_t& screenId) = 0;
+    virtual VsyncError MigrateToScreen(uint64_t targetScreenId) = 0;
 
     DECLARE_INTERFACE_DESCRIPTOR(u"IVSyncConnection");
 
@@ -53,6 +55,8 @@ protected:
         IVSYNC_CONNECTION_SET_UI_DVSYNC_SWITCH,
         IVSYNC_CONNECTION_SET_UI_DVSYNC_CONFIG,
         IVSYNC_CONNECTION_SET_NATIVE_DVSYNC_SWITCH,
+        IVSYNC_CONNECTION_GET_SCREEN_ID,
+        IVSYNC_CONNECTION_MIGRATE_TO_SCREEN,
     };
 };
 } // namespace Vsync

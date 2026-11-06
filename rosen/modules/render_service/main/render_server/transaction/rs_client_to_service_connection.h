@@ -22,6 +22,7 @@
 #include <unordered_set>
 #include <unordered_map>
 
+#include "common/rs_common_def.h"
 #include "hgm_config_callback_manager.h"
 #include "ipc_callbacks/active_screen_id_changed_callback.h"
 #include "ipc_callbacks/buffer_available_callback.h"
@@ -31,7 +32,7 @@
 #include "zidl/rs_client_to_service_connection_stub.h"
 #include "screen_manager/public/rs_screen_manager_agent.h"
 #include "delayed_resource/rs_delayed_resource_handler.h"
-#include "vsync/vsync_manager.h"
+#include "ivsync_manager_agent.h"
 #include "iremote_object.h"
 #include "render_server/rs_render_service_agent.h"
 #include "render_server/rs_render_process_manager_agent.h"
@@ -47,7 +48,7 @@ public:
         sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent,
         sptr<RSScreenManagerAgent> screenManagerAgent,
         sptr<IRemoteObject> token,
-        sptr<RSVsyncManagerAgent> vsyncManagerAgent,
+        sptr<IVSyncManagerAgent> vsyncManagerAgent,
         bool needRefresh = false);
     ~RSClientToServiceConnection() noexcept;
     RSClientToServiceConnection(const RSClientToServiceConnection&) = delete;
@@ -97,6 +98,8 @@ private:
     ErrCode GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize) override;
     ErrCode GetUniRenderEnabled(bool& enable) override;
     ErrCode GetBackgroundRebuildEnabled(uint8_t& enable) override;
+
+    bool IsVSyncScreenValid(ScreenId screenId);
 
     ErrCode CreateVSyncConnection(sptr<IVSyncConnection>& vsyncConn,
                                   const std::string& name,
@@ -492,7 +495,7 @@ private:
     const std::string VOTER_SCENE_GPU = "VOTER_SCENE_GPU";
     const std::string VIDEO_TUNNEL = "VIDEO_TUNNEL";
     static const std::string GPU_FREQ_PREF;
-    sptr<RSVsyncManagerAgent> vsyncManagerAgent_ = nullptr;
+    sptr<IVSyncManagerAgent> vsyncManagerAgent_ = nullptr;
     bool needRefresh_ = false;
 
 #ifdef RS_PROFILER_ENABLED

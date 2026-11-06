@@ -863,6 +863,7 @@ struct VSyncConnParam {
     uint64_t id = 0;
     NodeId windowNodeId = 0;
     bool fromXcomponent = false;
+    uint64_t screenId = ~(static_cast<uint64_t>(0));
 };
 
 enum DrawNodeType : uint32_t {

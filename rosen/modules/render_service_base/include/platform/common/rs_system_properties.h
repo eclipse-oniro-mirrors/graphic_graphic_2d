@@ -284,6 +284,7 @@ public:
     static bool GetGPUOfflineEnabled();
     static bool GetHpaeOfflineEnabled();
     static bool GetXcomponentEdrEnabled();
+    static bool IsMultiScreenVsyncEnabled();
     static bool GetUIFirstDebugEnabled();
     static bool GetUIFirstBehindWindowEnabled();
     static bool GetUIFirstDirtyEnabled();

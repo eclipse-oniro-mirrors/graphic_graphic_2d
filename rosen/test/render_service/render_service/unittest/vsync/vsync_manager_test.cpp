@@ -15,6 +15,8 @@
 
 #include "vsync_manager.h"
 #include "vsync_manager_agent.h"
+#include "vsync_utils.h"
+#include "hgm_core.h"
 #include <gtest/gtest.h>
 
 using namespace testing;
@@ -422,7 +424,7 @@ HWTEST_F(VSyncManagerTest, JudgeVSyncEnabledScreenWhileHotPlug, Function | Mediu
  */
 HWTEST_F(VSyncManagerTest, InitDVSyncParams, Function | MediumTest| Level0)
 {
-    auto dvsyncParam = vsyncManager_->InitDVSyncParams();
+    auto dvsyncParam = RSVsyncUtils::InitDVSyncParams();
     ASSERT_NE(dvsyncParam.bufferCountParams[0], 12);
 }
 
@@ -465,6 +467,77 @@ HWTEST_F(VSyncManagerTest, OnScreenPropertyChangedWithNullProperty, Function | M
     size_t initialSize = vsyncManager_->physicalScreens_.size();
     vsyncManager_->OnScreenPropertyChanged(id, type, property, nullptr, isFoldScreen);
     ASSERT_EQ(vsyncManager_->physicalScreens_.size(), initialSize);
+}
+
+/*
+ * Function: VsyncComponentInit_ValidScreenManager
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test VsyncComponentInit returns true when screenManager is valid
+ */
+HWTEST_F(VSyncManagerTest, VsyncComponentInit_ValidScreenManager, Function | MediumTest | Level0)
+{
+    auto manager = sptr<RSVsyncManager>::MakeSptr();
+    ASSERT_TRUE(manager->init(screenManager_));
+}
+
+/*
+ * Function: OnScreenConnected_Duplicate
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test OnScreenConnected does not insert duplicate screen id
+ */
+HWTEST_F(VSyncManagerTest, OnScreenConnected_Duplicate, Function | MediumTest | Level0)
+{
+    ScreenId testId = 100;
+    vsyncManager_->OnScreenConnected(testId, nullptr);
+    vsyncManager_->OnScreenConnected(testId, nullptr);
+    ASSERT_EQ(vsyncManager_->physicalScreens_.count(testId), 1u);
+}
+
+/*
+ * Function: OnScreenDisconnected_NotInSet
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test OnScreenDisconnected with id not in physicalScreens does not crash
+ */
+HWTEST_F(VSyncManagerTest, OnScreenDisconnected_NotInSet, Function | MediumTest | Level0)
+{
+    ScreenId testId = 101;
+    size_t prevSize = vsyncManager_->physicalScreens_.size();
+    vsyncManager_->OnScreenDisconnected(testId, nullptr);
+    ASSERT_EQ(vsyncManager_->physicalScreens_.size(), prevSize);
+}
+
+/*
+ * Function: OnScreenPropertyChanged_NonPowerType
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test OnScreenPropertyChanged with non-POWER_STATUS type is no-op
+ */
+HWTEST_F(VSyncManagerTest, OnScreenPropertyChanged_NonPowerType, Function | MediumTest | Level0)
+{
+    ScreenId testId = 102;
+    sptr<ScreenProperty<bool>> property = sptr<ScreenProperty<bool>>::MakeSptr();
+    property->Set(true);
+    size_t prevSize = vsyncManager_->physicalScreens_.size();
+    vsyncManager_->OnScreenPropertyChanged(testId, ScreenPropertyType::IS_MAIN_SCREEN, property, nullptr, false);
+    ASSERT_EQ(vsyncManager_->physicalScreens_.size(), prevSize);
+}
+
+HWTEST_F(VSyncManagerTest, ClearAllSamplesCallback_ForwardsToSampler, Function | MediumTest | Level0)
+{
+    auto manager = sptr<RSVsyncManager>::MakeSptr();
+    ASSERT_TRUE(manager->init(screenManager_));
+    auto generator = manager->vsyncGenerator_;
+    ASSERT_NE(generator, nullptr);
+    // promote() succeeds and ClearAllSamples() runs.
+    static_cast<impl::VSyncGenerator*>(generator.GetRefPtr())->ClearAllSamplesInternal(true);
+    SUCCEED();
 }
 } // namespace
 } // namespace Rosen

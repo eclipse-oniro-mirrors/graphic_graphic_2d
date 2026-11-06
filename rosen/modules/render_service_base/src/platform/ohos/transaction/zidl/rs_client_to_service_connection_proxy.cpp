@@ -55,6 +55,38 @@ static constexpr uint64_t MAX_SCREEN_SUPPORTED_REFRESH_RATES_SIZE = 64; // scree
     return static_cast<RSIClientToServiceConnectionInterfaceCode>(code) ==
         RSIClientToServiceConnectionInterfaceCode::GET_DEFAULT_SCREEN_ID;
 }
+
+#ifndef ENABLE_RS_PROXY
+bool WriteVSyncConnectionData(MessageParcel& data, const std::string& name,
+    const sptr<VSyncIConnectionToken>& token, const VSyncConnParam& vsyncConnParam)
+{
+    if (!data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor())) {
+        ROSEN_LOGE("CreateVSyncConnection: WriteInterfaceToken RSIClientToServiceConnection::GetDescriptor() err.");
+        return false;
+    }
+    if (!data.WriteString(name)) {
+        ROSEN_LOGE("CreateVSyncConnection: WriteString name err.");
+        return false;
+    }
+    if (!data.WriteRemoteObject(token->AsObject())) {
+        ROSEN_LOGE("CreateVSyncConnection: WriteRemoteObject token->AsObject() err.");
+        return false;
+    }
+    if (!data.WriteUint64(vsyncConnParam.id)) {
+        ROSEN_LOGE("CreateVSyncConnection: WriteUint64 id err.");
+        return false;
+    }
+    if (!data.WriteUint64(vsyncConnParam.windowNodeId)) {
+        ROSEN_LOGE("CreateVSyncConnection: WriteUint64 windowNodeId err.");
+        return false;
+    }
+    if (!data.WriteUint64(vsyncConnParam.screenId)) {
+        ROSEN_LOGE("CreateVSyncConnection: WriteUint64 screenId err.");
+        return false;
+    }
+    return true;
+}
+#endif
 }
 
 RSClientToServiceConnectionProxy::RSClientToServiceConnectionProxy(const sptr<IRemoteObject>& impl)
@@ -122,29 +154,7 @@ ErrCode RSClientToServiceConnectionProxy::CreateVSyncConnection(sptr<IVSyncConne
     MessageParcel reply;
     MessageOption option;
 
-    if (!data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor())) {
-        ROSEN_LOGE("CreateVSyncConnection: WriteInterfaceToken RSIClientToServiceConnection::GetDescriptor() err.");
-        vsyncConn = nullptr;
-        return ERR_INVALID_VALUE;
-    }
-
-    if (!data.WriteString(name)) {
-        ROSEN_LOGE("CreateVSyncConnection: WriteString name err.");
-        vsyncConn = nullptr;
-        return ERR_INVALID_VALUE;
-    }
-    if (!data.WriteRemoteObject(token->AsObject())) {
-        ROSEN_LOGE("CreateVSyncConnection: WriteRemoteObject token->AsObject() err.");
-        vsyncConn = nullptr;
-        return ERR_INVALID_VALUE;
-    }
-    if (!data.WriteUint64(vsyncConnParam.id)) {
-        ROSEN_LOGE("CreateVSyncConnection: WriteUint64 id err.");
-        vsyncConn = nullptr;
-        return ERR_INVALID_VALUE;
-    }
-    if (!data.WriteUint64(vsyncConnParam.windowNodeId)) {
-        ROSEN_LOGE("CreateVSyncConnection: WriteUint64 windowNodeId err.");
+    if (!WriteVSyncConnectionData(data, name, token, vsyncConnParam)) {
         vsyncConn = nullptr;
         return ERR_INVALID_VALUE;
     }

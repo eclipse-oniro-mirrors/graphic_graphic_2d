@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include "vsync_agent_registry.h"
 #include "vsync_manager.h"
 #include "vsync_manager_agent.h"
 #include <gtest/gtest.h>
@@ -41,7 +42,7 @@ void VSyncManagerAgentTest::SetUpTestCase()
     if (!vsyncManager_->init(screenManager_)) {
         RS_LOGE("vsync manager case::%{public}s: vsync init failed", __func__);
     }
-    vsyncManagerAgent_ = vsyncManager_->GetVsyncManagerAgent();
+    vsyncManagerAgent_ = static_cast<RSVsyncManagerAgent*>(vsyncManager_->GetVsyncManagerAgent().GetRefPtr());
 }
 
 void VSyncManagerAgentTest::TearDownTestCase()
@@ -478,6 +479,254 @@ HWTEST_F(VSyncManagerAgentTest, VsyncRSDistributorHandleTouchEvent, Function | M
     vsyncManagerAgent_->VsyncRSDistributorHandleTouchEvent(touchStatus, touchCnt);
     vsyncManagerAgent_->rsVsyncDistributor_ = rsDistributor;
     ASSERT_NE(vsyncManagerAgent_->rsVsyncDistributor_, nullptr);
+}
+
+/*
+ * Function: Initialize_Uninitialize
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test Initialize/Uninitialize changes manager reference
+ */
+HWTEST_F(VSyncManagerAgentTest, Initialize_Uninitialize, Function | MediumTest | Level0)
+{
+    auto agent = sptr<RSVsyncManagerAgent>::MakeSptr(nullptr, nullptr, nullptr);
+    agent->Initialize(vsyncManager_);
+    ASSERT_EQ(agent->SetPhaseOffset(0, 0), VSYNC_ERROR_OK);
+    agent->Uninitialize();
+    ASSERT_EQ(agent->SetPhaseOffset(0, 0), VSYNC_ERROR_API_FAILED);
+}
+
+/*
+ * Function: CreateAppVsyncConnection_ParamOverload
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test CreateAppVsyncConnection VSyncConnParam overload
+ */
+HWTEST_F(VSyncManagerAgentTest, CreateAppVsyncConnection_ParamOverload, Function | MediumTest | Level0)
+{
+    sptr<VSyncIConnectionToken> token = new IRemoteStub<VSyncIConnectionToken>();
+    VSyncConnParam param;
+    param.id = 1;
+    param.windowNodeId = 10;
+    param.screenId = 0;
+    auto conn = vsyncManagerAgent_->CreateAppVsyncConnection("test", token, param);
+    ASSERT_NE(conn, nullptr);
+}
+
+/*
+ * Function: AddAppVsyncConnection_ParamOverload
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test AddAppVsyncConnection VSyncConnParam overload
+ */
+HWTEST_F(VSyncManagerAgentTest, AddAppVsyncConnection_ParamOverload, Function | MediumTest | Level0)
+{
+    sptr<VSyncIConnectionToken> token = new IRemoteStub<VSyncIConnectionToken>();
+    VSyncConnParam param;
+    param.id = 2;
+    param.windowNodeId = 20;
+    param.screenId = 0;
+    auto conn = vsyncManagerAgent_->CreateAppVsyncConnection("test", token, param);
+    ASSERT_NE(conn, nullptr);
+    auto appDistributor = vsyncManagerAgent_->appVSyncDistributor_;
+    auto res = vsyncManagerAgent_->AddAppVsyncConnection(conn, param);
+    ASSERT_EQ(res, VSYNC_ERROR_OK);
+    vsyncManagerAgent_->appVSyncDistributor_ = nullptr;
+    res = vsyncManagerAgent_->AddAppVsyncConnection(conn, param);
+    vsyncManagerAgent_->appVSyncDistributor_ = appDistributor;
+    ASSERT_EQ(res, VSYNC_ERROR_API_FAILED);
+}
+
+/*
+ * Function: SetPhaseOffset_Uninitialized
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test SetPhaseOffset returns API_FAILED when agent is not initialized
+ */
+HWTEST_F(VSyncManagerAgentTest, SetPhaseOffset_Uninitialized, Function | MediumTest | Level0)
+{
+    auto agent = sptr<RSVsyncManagerAgent>::MakeSptr(nullptr, nullptr, nullptr);
+    ASSERT_EQ(agent->SetPhaseOffset(0, 0), VSYNC_ERROR_API_FAILED);
+}
+
+/*
+ * Function: GetVsyncSampler
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetVsyncSampler returns non-null sampler
+ */
+HWTEST_F(VSyncManagerAgentTest, GetVsyncSampler, Function | MediumTest | Level0)
+{
+    auto sampler = vsyncManagerAgent_->GetVsyncSampler();
+    ASSERT_NE(sampler, nullptr);
+}
+
+/*
+ * Function: GetSurfaceNodeLinkerIds_WithAndWithoutDistributor
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Test GetSurfaceNodeLinkerIds returns empty when distributor is null
+ */
+HWTEST_F(VSyncManagerAgentTest, GetSurfaceNodeLinkerIds_WithAndWithoutDistributor, Function | MediumTest | Level0)
+{
+    auto appDistributor = vsyncManagerAgent_->appVSyncDistributor_;
+    auto res = vsyncManagerAgent_->GetSurfaceNodeLinkerIds(0);
+    vsyncManagerAgent_->appVSyncDistributor_ = nullptr;
+    auto resNull = vsyncManagerAgent_->GetSurfaceNodeLinkerIds(0);
+    vsyncManagerAgent_->appVSyncDistributor_ = appDistributor;
+    ASSERT_EQ(resNull.size(), 0u);
+}
+
+HWTEST_F(VSyncManagerAgentTest, CreateVSyncGenerator_MultiScreenBranches, Function | MediumTest | Level0)
+{
+    auto& registry = VsyncAgentRegistry::GetInstance();
+    const bool savedEnabled = registry.IsMultiScreenVsyncEnabled();
+    const sptr<IVSyncManagerAgent> savedAgent = registry.GetAgent();
+
+    // Multi-screen disabled: legacy singleton path.
+    registry.SetMultiScreenVsyncEnabled(false);
+    ASSERT_NE(CreateVSyncGenerator(1), nullptr);
+
+    // Multi-screen enabled but no agent: returns null.
+    registry.SetMultiScreenVsyncEnabled(true);
+    registry.SetAgent(nullptr);
+    ASSERT_EQ(CreateVSyncGenerator(1), nullptr);
+
+    // Multi-screen enabled with a real agent: delegates to the agent's generator.
+    registry.SetAgent(vsyncManagerAgent_);
+    ASSERT_EQ(CreateVSyncGenerator(1), vsyncManagerAgent_->GetVsyncGenerator(1));
+
+    // Restore registry state to avoid polluting other suites.
+    registry.SetAgent(savedAgent);
+    registry.SetMultiScreenVsyncEnabled(savedEnabled);
+}
+
+HWTEST_F(VSyncManagerAgentTest, Delegation_EmptyAgent, Function | MediumTest | Level0)
+{
+    auto agent = sptr<RSVsyncManagerAgent>::MakeSptr(nullptr, nullptr, nullptr);
+    ASSERT_EQ(agent->GetVSyncPulse(), 0);
+    ASSERT_FALSE(agent->IsNeedAdaptiveAfterUpdateMode());
+    ASSERT_EQ(agent->SetVSyncMode(VSYNC_MODE_LTPO), VSYNC_ERROR_API_FAILED);
+    ASSERT_EQ(agent->SetVSyncMaxRefreshRate(120), VSYNC_ERROR_API_FAILED);
+    ASSERT_EQ(agent->SetVSyncMaxTE(120), VSYNC_ERROR_API_FAILED);
+    ASSERT_EQ(agent->SetVSyncMaxTE144(144), VSYNC_ERROR_API_FAILED);
+    ASSERT_EQ(agent->SetVSyncPhaseByPulseNum(1), VSYNC_ERROR_API_FAILED);
+    ASSERT_EQ(agent->GetVSyncMaxRefreshRate(), 0);
+    ASSERT_EQ(agent->SetCurrentRefreshRate(60, 120), 0);
+    bool frameRateChanged = false;
+    ASSERT_FALSE(agent->DVSyncRateChanged(60, frameRateChanged, true));
+    ASSERT_EQ(agent->GetVSyncOffset(), 0);
+    ASSERT_EQ(agent->SetQosVSyncRateByConnId(1, 60), VSYNC_ERROR_API_FAILED);
+    agent->SetThermalFrameRateLimit(60);
+    std::vector<ListenerData> listenerData;
+    int64_t rsVsyncCount = 0;
+    ASSERT_EQ(agent->ChangeGeneratorRefreshRateModel(listenerData, 60, rsVsyncCount, 0), VSYNC_ERROR_API_FAILED);
+    // SetPhaseOffset returns API_FAILED because manager_ is not initialized.
+    ASSERT_EQ(agent->SetPhaseOffset(0, 0), VSYNC_ERROR_API_FAILED);
+}
+
+HWTEST_F(VSyncManagerAgentTest, GeneratorDelegation_Valid, Function | MediumTest | Level0)
+{
+    (void)vsyncManagerAgent_->GetVSyncPulse();
+    (void)vsyncManagerAgent_->IsNeedAdaptiveAfterUpdateMode();
+    (void)vsyncManagerAgent_->SetVSyncMode(VSYNC_MODE_LTPO);
+    (void)vsyncManagerAgent_->SetVSyncMaxRefreshRate(120);
+    (void)vsyncManagerAgent_->SetVSyncMaxTE(120);
+    (void)vsyncManagerAgent_->SetVSyncMaxTE144(144);
+    (void)vsyncManagerAgent_->SetVSyncPhaseByPulseNum(1);
+    (void)vsyncManagerAgent_->GetVSyncMaxRefreshRate();
+    (void)vsyncManagerAgent_->SetCurrentRefreshRate(60, 120);
+    bool frameRateChanged = false;
+    (void)vsyncManagerAgent_->DVSyncRateChanged(60, frameRateChanged, true);
+    (void)vsyncManagerAgent_->GetVSyncOffset();
+    ASSERT_EQ(vsyncManagerAgent_->SetPhaseOffset(0, 0), VSYNC_ERROR_OK);
+    (void)vsyncManagerAgent_->SetQosVSyncRateByConnId(1, 60);
+    vsyncManagerAgent_->SetThermalFrameRateLimit(60);
+
+    // Cover the inner loop of ChangeGeneratorRefreshRateModel (non-empty/empty rates, app/rs, offset).
+    std::vector<ListenerData> listenerData;
+    ListenerData appWithRates;
+    appWithRates.refreshRates = { { 1, 60 } };
+    appWithRates.isApp = true;
+    appWithRates.isNeedUpdateAppOffset = true;
+    appWithRates.phaseByPulseNum = 1;
+    ListenerData rsWithRates;
+    rsWithRates.refreshRates = { { 2, 120 } };
+    rsWithRates.isApp = false;
+    listenerData.push_back(appWithRates);
+    listenerData.push_back(rsWithRates);
+    listenerData.push_back(ListenerData());
+    int64_t rsVsyncCount = 0;
+    (void)vsyncManagerAgent_->ChangeGeneratorRefreshRateModel(listenerData, 60, rsVsyncCount, 0);
+}
+
+HWTEST_F(VSyncManagerAgentTest, GetVsyncGenerator_GetVsyncAppDistributor, Function | MediumTest | Level0)
+{
+    ASSERT_NE(vsyncManagerAgent_->GetVsyncGenerator(), nullptr);
+    ASSERT_NE(vsyncManagerAgent_->GetVsyncAppDistributor(), nullptr);
+    auto emptyAgent = sptr<RSVsyncManagerAgent>::MakeSptr(nullptr, nullptr, nullptr);
+    ASSERT_EQ(emptyAgent->GetVsyncGenerator(), nullptr);
+    ASSERT_EQ(emptyAgent->GetVsyncAppDistributor(), nullptr);
+}
+
+HWTEST_F(VSyncManagerAgentTest, InitializeUninitialize_ManagerRef, Function | MediumTest | Level0)
+{
+    auto agent = sptr<RSVsyncManagerAgent>::MakeSptr(nullptr, nullptr, nullptr);
+    agent->Initialize(vsyncManager_);
+    ASSERT_NE(agent->manager_.promote(), nullptr);
+    agent->Uninitialize();
+    ASSERT_EQ(agent->manager_.promote(), nullptr);
+}
+
+HWTEST_F(VSyncManagerAgentTest, MigrateAppVsyncConnection, Function | MediumTest | Level0)
+{
+    // The single-screen RSVsyncManagerAgent does not support cross-screen migration; it always
+    // returns VSYNC_ERROR_NOT_SUPPORT regardless of the arguments. The success path is covered by
+    // MultiVsyncManagerAgentTest.MigrateAppVsyncConnection.
+    ASSERT_EQ(vsyncManagerAgent_->MigrateAppVsyncConnection(nullptr, 1), VSYNC_ERROR_NOT_SUPPORT);
+    sptr<VSyncConnection> conn = new VSyncConnection(nullptr, "MigrateConn");
+    ASSERT_EQ(vsyncManagerAgent_->MigrateAppVsyncConnection(conn, 1), VSYNC_ERROR_NOT_SUPPORT);
+}
+
+HWTEST_F(VSyncManagerAgentTest, SetPhaseOffset_NullControllers, Function | MediumTest | Level0)
+{
+    auto manager = sptr<RSVsyncManager>::MakeSptr();
+    ASSERT_TRUE(manager->init(screenManager_));
+    auto agent = sptr<RSVsyncManagerAgent>::MakeSptr(manager->vsyncGenerator_, nullptr, nullptr);
+    agent->Initialize(manager);
+
+    manager->appVSyncController_ = nullptr;
+    manager->rsVSyncController_ = nullptr;
+    ASSERT_EQ(agent->SetPhaseOffset(0, 0), VSYNC_ERROR_OK);
+
+    // vsyncGenerator_ null makes ChangeGeneratorRefreshRateModel bail out early.
+    std::vector<ListenerData> listenerData;
+    int64_t rsVsyncCount = 0;
+    auto emptyGenAgent = sptr<RSVsyncManagerAgent>::MakeSptr(nullptr, nullptr, nullptr);
+    emptyGenAgent->Initialize(manager);
+    ASSERT_EQ(emptyGenAgent->ChangeGeneratorRefreshRateModel(listenerData, 60, rsVsyncCount, 0),
+        VSYNC_ERROR_API_FAILED);
+    // Generator present but manager not set: the second operand of the null guard applies.
+    auto noMgrAgent = sptr<RSVsyncManagerAgent>::MakeSptr(manager->vsyncGenerator_, nullptr, nullptr);
+    ASSERT_EQ(noMgrAgent->ChangeGeneratorRefreshRateModel(listenerData, 60, rsVsyncCount, 0),
+        VSYNC_ERROR_API_FAILED);
+}
+
+HWTEST_F(VSyncManagerAgentTest, VSyncConnection_MigrateToScreen_WithAgent, Function | MediumTest | Level0)
+{
+    // MigrateToScreen delegates to the bound agent. With the single-screen agent it returns
+    // VSYNC_ERROR_NOT_SUPPORT, so the bind type must stay unchanged (not promoted to FIXED_SCREEN).
+    sptr<VSyncConnection> conn = new VSyncConnection(nullptr, "MigrateConn");
+    conn->SetAgent(vsyncManagerAgent_);
+    conn->SetConnectionBindType(ConnectionBindType::MAIN_SCREEN);
+    ASSERT_EQ(conn->MigrateToScreen(1), VSYNC_ERROR_NOT_SUPPORT);
+    ASSERT_EQ(conn->bindType_, ConnectionBindType::MAIN_SCREEN);
 }
 } // namespace
 } // namespace Rosen

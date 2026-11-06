@@ -211,6 +211,26 @@ std::shared_ptr<VSyncReceiver> RSRenderServiceClient::CreateVSyncReceiver(
     return std::make_shared<VSyncReceiver>(conn, token->AsObject(), looper, name);
 }
 
+std::shared_ptr<VSyncReceiver> RSRenderServiceClient::CreateVSyncReceiver(
+    const std::string& name,
+    const std::shared_ptr<OHOS::AppExecFwk::EventHandler> &looper,
+    const VSyncConnParam& param)
+{
+    ROSEN_LOGD("RSRenderServiceClient::CreateVSyncReceiver with param Start");
+    auto clientToService = RSConnectHub::GetClientToServiceConnection();
+    if (clientToService == nullptr) {
+        return nullptr;
+    }
+    sptr<VSyncIConnectionToken> token = new IRemoteStub<VSyncIConnectionToken>();
+    sptr<IVSyncConnection> conn = nullptr;
+    clientToService->CreateVSyncConnection(conn, name, token, param);
+    if (conn == nullptr) {
+        ROSEN_LOGE("RSRenderServiceClient::CreateVSyncReceiver with param Failed");
+        return nullptr;
+    }
+    return std::make_shared<VSyncReceiver>(conn, token->AsObject(), looper, name);
+}
+
 sptr<IRemoteObject> RSRenderServiceClient::GetConnectToRenderToken(ScreenId screenId)
 {
     auto clientToService = RSConnectHub::GetClientToServiceConnection();

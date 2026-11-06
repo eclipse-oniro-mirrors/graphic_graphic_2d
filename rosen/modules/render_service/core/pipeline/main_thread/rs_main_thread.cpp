@@ -663,7 +663,7 @@ void RSMainThread::CheckCommandOverLimit(const std::shared_ptr<TransactionDataMa
 void RSMainThread::Init(const std::shared_ptr<AppExecFwk::EventHandler>& handler,
     const std::shared_ptr<VSyncReceiver>& receiver,
     const sptr<RSIRenderToServiceConnection>& renderToServiceConnection,
-    const sptr<RSVsyncManagerAgent>& rsVsyncManagerAgent,
+    const sptr<IVSyncManagerAgent>& rsVsyncManagerAgent,
     const std::shared_ptr<RSComposerClientManager>& composerClientManager)
 {
     RS_LOGI("RSMainThread init.");

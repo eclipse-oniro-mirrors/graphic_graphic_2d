@@ -1154,8 +1154,9 @@ int32_t HdiOutput::UpdateInfosAfterCommit(sptr<SyncFence> fbFence)
     std::unique_lock<std::mutex> lock(mutex_);
     UpdatePrevRSLayerLocked();
 
-    if (sampler_ == nullptr) {
-        sampler_ = CreateVSyncSampler();
+    auto sampler = CreateVSyncSampler(screenId_);
+    if (sampler == nullptr) {
+        return GRAPHIC_DISPLAY_FAILURE;
     }
     if (thirdFrameAheadPresentFence_ == nullptr) {
         return GRAPHIC_DISPLAY_NULL_PTR;
@@ -1173,7 +1174,7 @@ int32_t HdiOutput::UpdateInfosAfterCommit(sptr<SyncFence> fbFence)
     const bool reportValid = isTunnelMeta ? decision.reportValid : (timestamp != SyncFence::FENCE_PENDING_TIMESTAMP);
     const int64_t reportValue = isTunnelMeta ? static_cast<int64_t>(decision.reportTs) : timestamp;
     if (timestamp != SyncFence::FENCE_PENDING_TIMESTAMP) {
-        startSample = sampler_->GetVsyncSamplerEnabled() && sampler_->AddPresentFenceTime(screenId_, timestamp);
+        startSample = sampler->GetVsyncSamplerEnabled() && sampler->AddPresentFenceTime(screenId_, timestamp);
         RecordCompositionTime(timestamp);
         thirdFrameAheadPresentFenceFd_ = thirdFrameAheadPresentFence_->Get();
         thirdFrameAheadPresentTime_ = timestamp;
@@ -1183,7 +1184,7 @@ int32_t HdiOutput::UpdateInfosAfterCommit(sptr<SyncFence> fbFence)
     }
     int32_t ret = GRAPHIC_DISPLAY_SUCCESS;
     if (startSample) {
-        ret = StartVSyncSampler();
+        ret = StartVSyncSampler(false, sampler);
     }
     UpdateThirdFrameAheadPresentFence(fbFence);
     if (fbFence != nullptr) {
@@ -1282,18 +1283,20 @@ std::vector<LayerCreatedInfo> HdiOutput::CollectPendingLayerCreatedInfosLocked()
 
 void HdiOutput::SetVsyncSamplerEnabled(bool enabled)
 {
-    if (sampler_ == nullptr) {
-        sampler_ = CreateVSyncSampler();
+    auto sampler = CreateVSyncSampler(screenId_);
+    if (sampler == nullptr) {
+        return;
     }
-    sampler_->SetVsyncSamplerEnabled(enabled);
+    sampler->SetVsyncSamplerEnabled(enabled);
 }
 
 bool HdiOutput::GetVsyncSamplerEnabled()
 {
-    if (sampler_ == nullptr) {
-        sampler_ = CreateVSyncSampler();
+    auto sampler = CreateVSyncSampler(screenId_);
+    if (sampler == nullptr) {
+        return false;
     }
-    return sampler_->GetVsyncSamplerEnabled();
+    return sampler->GetVsyncSamplerEnabled();
 }
 
 int32_t HdiOutput::ReleaseFramebuffer(const sptr<SyncFence>& releaseFence)
@@ -1414,12 +1417,15 @@ std::unordered_map<std::shared_ptr<RSLayer>, sptr<SyncFence>> HdiOutput::GetLaye
     return res;
 }
 
-int32_t HdiOutput::StartVSyncSampler(bool forceReSample)
+int32_t HdiOutput::StartVSyncSampler(bool forceReSample, sptr<VSyncSampler> sampler)
 {
-    if (sampler_ == nullptr) {
-        sampler_ = CreateVSyncSampler();
+    if (sampler == nullptr) {
+        sampler = CreateVSyncSampler(screenId_);
     }
-    if (sampler_->StartSample(forceReSample) == VSYNC_ERROR_OK) {
+    if (sampler == nullptr) {
+        return GRAPHIC_DISPLAY_FAILURE;
+    }
+    if (sampler->StartSample(forceReSample) == VSYNC_ERROR_OK) {
         return GRAPHIC_DISPLAY_SUCCESS;
     } else {
         return GRAPHIC_DISPLAY_FAILURE;
@@ -1429,11 +1435,12 @@ int32_t HdiOutput::StartVSyncSampler(bool forceReSample)
 void HdiOutput::SetPendingMode(int64_t period, int64_t timestamp)
 {
     RS_TRACE_NAME_FMT("VSyncSampler::SetPendingMode period:%" PRId64 ", timestamp:%" PRId64, period, timestamp);
-    if (sampler_ == nullptr) {
-        sampler_ = CreateVSyncSampler();
+    auto sampler = CreateVSyncSampler(screenId_);
+    if (sampler == nullptr) {
+        return;
     }
-    sampler_->SetPendingPeriod(period);
-    CreateVSyncGenerator()->SetPendingMode(period, timestamp);
+    sampler->SetPendingPeriod(period);
+    sampler->GetGenerator()->SetPendingMode(period, timestamp);
 }
 
 // only used for separate rendering
@@ -1471,8 +1478,11 @@ void HdiOutput::Dump(std::string& result, bool isSplitRender) const
         result += "FrameBufferSurface\n";
         fbSurface_->Dump(result);
     }
-    CreateVSyncGenerator()->Dump(result);
-    CreateVSyncSampler()->Dump(result);
+    auto sampler = CreateVSyncSampler(screenId_);
+    if (sampler != nullptr) {
+        sampler->GetGenerator()->Dump(result);
+        sampler->Dump(result);
+    }
 }
 
 // only used for separate rendering

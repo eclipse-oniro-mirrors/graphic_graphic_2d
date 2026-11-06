@@ -1044,6 +1044,12 @@ bool RSSystemProperties::GetXcomponentEdrEnabled()
     return ConvertToInt(enable, 1) != 0;
 }
 
+bool RSSystemProperties::IsMultiScreenVsyncEnabled()
+{
+    static bool flag = system::GetBoolParameter("persist.sys.graphic.multivsyncinstance.enabled", false);
+    return flag;
+}
+
 bool RSSystemProperties::GetSurfaceOffscreenEnadbled()
 {
     static CachedHandle g_Handle = CachedParameterCreate("persist.sys.graphic.surfaceOffscreenEnabled", "1");

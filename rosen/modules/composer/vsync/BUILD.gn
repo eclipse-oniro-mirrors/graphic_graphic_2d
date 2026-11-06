@@ -70,10 +70,19 @@ config("vsync_public_config") {
     "$graphic_2d_root/interfaces/inner_api/composer",
     "$graphic_2d_root/rosen/include/common",
     "$graphic_2d_root/rosen/modules/composer/vsync/include",
+    "$graphic_2d_root/rosen/modules/render_service_base/include",
     "$graphic_2d_root/utils/sandbox",
     "$graphic_2d_root/utils/socketpair/export",
     "$graphic_2d_root/utils/log",
   ]
+
+  if (graphic_2d_feature_enable_dvsync &&
+      defined(graphic_2d_dvsync_configs.dvsync_root)) {
+    include_dirs += graphic_2d_dvsync_configs.libvsync_dvsync_include
+  } else {
+    include_dirs +=
+        [ "$graphic_2d_root/rosen/modules/composer/vsync/include/dvsync" ]
+  }
 
   if (defined(global_parts_info) &&
       defined(global_parts_info.resourceschedule_resource_schedule_service)) {
@@ -93,6 +102,8 @@ ohos_shared_library("libvsync") {
     debug = false
   }
   sources = [
+    "src/dvsync_empty.cpp",
+    "src/vsync_agent_registry.cpp",
     "src/vsync_callback_listener.cpp",
     "src/vsync_connection_proxy.cpp",
     "src/vsync_connection_stub.cpp",
@@ -101,9 +112,15 @@ ohos_shared_library("libvsync") {
     "src/vsync_generator.cpp",
     "src/vsync_receiver.cpp",
     "src/vsync_sampler.cpp",
-    "src/vsync_system_ability_listener.cpp",
-    "src/dvsync_lib_manager.cpp"
+    "src/vsync_system_ability_listener.cpp"
   ]
+
+  if (graphic_2d_feature_enable_dvsync &&
+      defined(graphic_2d_dvsync_configs.dvsync_root)) {
+    sources += graphic_2d_dvsync_configs.libvsync_dvsync_sources
+  } else {
+    sources += [ "src/dvsync_delay_empty.cpp" ]
+  }
 
   include_dirs = [
     "$graphic_2d_root/utils/log",
@@ -112,6 +129,13 @@ ohos_shared_library("libvsync") {
     "$graphic_2d_root/rosen/modules/frame_report/include",
     "$graphic_2d_root/rosen/modules/render_service_base/include",
   ]
+  if (graphic_2d_feature_enable_dvsync &&
+      defined(graphic_2d_dvsync_configs.dvsync_root)) {
+    include_dirs += graphic_2d_dvsync_configs.libvsync_dvsync_include
+  } else {
+    include_dirs +=
+        [ "$graphic_2d_root/rosen/modules/composer/vsync/include/dvsync" ]
+  }
 
   defines = []
 
@@ -137,6 +161,11 @@ ohos_shared_library("libvsync") {
     "safwk:system_ability_fwk",
     "samgr:samgr_proxy",
   ]
+
+  if (graphic_2d_feature_enable_dvsync &&
+      defined(graphic_2d_dvsync_configs.dvsync_root)) {
+    external_deps += graphic_2d_dvsync_configs.libvsync_dvsync_external_deps
+  }
 
   if (graphic_2d_feature_enable_vulkan) {
     external_deps += [

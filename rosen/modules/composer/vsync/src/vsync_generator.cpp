@@ -14,6 +14,7 @@
  */
 
 #include "vsync_generator.h"
+#include "vsync_agent_registry.h"
 #include "vsync_distributor.h"
 #include <cinttypes>
 #include <cstdint>
@@ -28,7 +29,6 @@
 #include <parameters.h>
 #include "vsync_log.h"
 #include <ctime>
-#include <vsync_sampler.h>
 #include <rs_trace.h>
 #include "scoped_trace_fmt.h"
 
@@ -40,7 +40,7 @@
 #include <unistd.h>
 #endif
 
-#include "dvsync_lib_manager.h"
+#include "dvsync/idvsync.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -91,6 +91,15 @@ static void SetThreadHighPriority()
     struct sched_param param = {0};
     param.sched_priority = SCHED_PRIORITY;
     sched_setscheduler(0, SCHED_FIFO, &param);
+}
+
+static std::string GetThreadName(ScreenId screenId)
+{
+    if (screenId == INVALID_SCREEN_ID) {
+        return "VSyncGenerator";
+    } else {
+        return "VSyncGen_" + std::to_string(screenId);
+    }
 }
 
 static bool IsUseFfrt()
@@ -150,14 +159,18 @@ void VSyncGenerator::DeleteInstance() noexcept
 
 VSyncGenerator::VSyncGenerator() : VSyncGenerator(IsUseFfrt()) {}
 
-VSyncGenerator::VSyncGenerator(bool isUseFfrt) : isUseFfrt_(isUseFfrt)
+VSyncGenerator::VSyncGenerator(ScreenId screenId) : VSyncGenerator(IsUseFfrt(), screenId) {}
+
+VSyncGenerator::VSyncGenerator(bool isUseFfrt, ScreenId screenId) : screenId_(screenId), isUseFfrt_(isUseFfrt)
 {
     period_ = DEFAULT_SOFT_VSYNC_PERIOD;
     vsyncThreadRunning_ = true;
+    std::string threadName = GetThreadName(screenId_);
     if (isUseFfrt_) {
-        ffrtThread_ = std::make_shared<ffrt::thread>("VSyncGenerator", static_cast<int>(ffrt::qos_default), [this] {
-            pthread_setname_np(pthread_self(), "VSyncGenerator");
-            VLOGI("VSyncGenerator uses ffrt.");
+        ffrtThread_ = std::make_shared<ffrt::thread>(
+            threadName.c_str(), static_cast<int>(ffrt::qos_default), [this, threadName] {
+            pthread_setname_np(pthread_self(), threadName.c_str());
+            VLOGI("%s uses ffrt.", threadName.c_str());
             ffrt_this_task_set_legacy_mode(true);
             this->ThreadLoop();
         });
@@ -170,7 +183,7 @@ VSyncGenerator::VSyncGenerator(bool isUseFfrt) : isUseFfrt_(isUseFfrt)
     }
 
     thread_ = std::thread([this] { this->ThreadLoop(); });
-    pthread_setname_np(thread_.native_handle(), "VSyncGenerator");
+    pthread_setname_np(thread_.native_handle(), threadName.c_str());
 }
 
 VSyncGenerator::~VSyncGenerator()
@@ -432,11 +445,11 @@ int64_t VSyncGenerator::ComputeNextVSyncTimeStamp(int64_t now, int64_t reference
 // Start of DVSync
 void VSyncGenerator::ComputeDVSyncListenerTimeStamp(const Listener& listener, int64_t now, int64_t &nextVSyncTime)
 {
-    if (!DVSyncLibManager::Instance().IsInitialized()) {
+    if (dvsync_ == nullptr || !dvsync_->IsInitialized()) {
         return;
     }
     int64_t t = INT64_MAX;
-    DVSyncLibManager::Instance().UpdateReferenceTimeAndPeriod(isLtpoNeedChange_, occurDvsyncReferenceTime_,
+    dvsync_->UpdateReferenceTimeAndPeriod(isLtpoNeedChange_, occurDvsyncReferenceTime_,
         dvsyncPeriodRecord_);
     if (dvsyncPeriodRecord_ != 0 && listener.callback_ != nullptr) {
         t = ComputeDVSyncListenerNextVSyncTimeStamp(listener, now, occurDvsyncReferenceTime_, dvsyncPeriodRecord_);
@@ -451,13 +464,13 @@ void VSyncGenerator::ComputeDVSyncListenerTimeStamp(const Listener& listener, in
 int64_t VSyncGenerator::SetCurrentRefreshRate(uint32_t currRefreshRate, uint32_t lastRefreshRate)
 {
     int64_t delayTime = 0;
-    if (!DVSyncLibManager::Instance().IsInitialized()) {
+    if (dvsync_ == nullptr || !dvsync_->IsInitialized()) {
         return delayTime;
     }
     bool isLtpoNeedChangeFlag = false;
     {
         std::lock_guard<std::mutex> locker(mutex_);
-        delayTime = DVSyncLibManager::Instance().SetCurrentRefreshRate(currRefreshRate, lastRefreshRate);
+        delayTime = dvsync_->SetCurrentRefreshRate(currRefreshRate, lastRefreshRate);
         isLtpoNeedChangeFlag = currRefreshRate != 0 && delayTime != 0;
         if (isLtpoNeedChangeFlag) {
             isLtpoNeedChange_ = true;
@@ -475,11 +488,11 @@ bool VSyncGenerator::DVSyncRateChanged(uint32_t currRefreshRate, bool &frameRate
     bool needChangeDssRefreshRate)
 {
     bool isNeedDvsyncDelay = false;
-    if (!DVSyncLibManager::Instance().IsInitialized()) {
+    if (dvsync_ == nullptr || !dvsync_->IsInitialized()) {
         return isNeedDvsyncDelay;
     }
     uint32_t dvsyncRate = 0;
-    bool dvsyncRateChanged = DVSyncLibManager::Instance().DVSyncRateChanged(currRefreshRate, dvsyncRate);
+    bool dvsyncRateChanged = dvsync_->DVSyncRateChanged(currRefreshRate, dvsyncRate);
     if (dvsyncRate == 0) {
         isNeedDvsyncDelay = needChangeDssRefreshRate;
     } else {
@@ -498,7 +511,9 @@ int64_t VSyncGenerator::CollectDVSyncListener(const Listener &listener, int64_t 
         if (t - SystemTime() < ERROR_THRESHOLD) {
             dvsyncListener_.lastTime_ = t;
             ret.push_back(dvsyncListener_);
-            DVSyncLibManager::Instance().SetToCurrentPeriod();
+            if (dvsync_ != nullptr) {
+                dvsync_->SetToCurrentPeriod();
+            }
             RS_TRACE_NAME_FMT("DVSync::UiDVSync CollectDVSyncListener t:%" PRId64 ", dvsyncPeriod:%" PRId64
                 ", dvsyncReferenceTime:%" PRId64 ", now:%" PRId64 ", lastTime:%" PRId64 ", phase:%" PRId64
                 ", wakeupDelay:%" PRId64 ", phaseRecord:%" PRId64, t, dvsyncPeriodRecord_, occurDvsyncReferenceTime_,
@@ -654,10 +669,26 @@ bool VSyncGenerator::UpdateChangeDataLocked(int64_t now, int64_t referenceTime, 
     return modelChanged;
 }
 
+void VSyncGenerator::SetOnClearAllSamples(std::function<void()> cb)
+{
+    std::lock_guard<std::mutex> lock(clearSamplesMutex_);
+    onClearAllSamples_ = std::move(cb);
+}
+
+void VSyncGenerator::SetDVSync(const sptr<IDVSync>& dvsync)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    dvsync_ = dvsync;
+}
+
 void VSyncGenerator::ClearAllSamplesInternal(bool clearAllSamplesFlag)
 {
-    if (clearAllSamplesFlag) {
-        CreateVSyncSampler()->ClearAllSamples();
+    if (!clearAllSamplesFlag) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(clearSamplesMutex_);
+    if (onClearAllSamples_) {
+        onClearAllSamples_();
     }
 }
 
@@ -900,7 +931,8 @@ VsyncError VSyncGenerator::UpdateMode(int64_t period, int64_t phase, int64_t ref
         return VSYNC_ERROR_API_FAILED;
     }
     RS_TRACE_NAME_FMT("UpdateMode, period:%" PRId64 ", phase:%" PRId64 ", referenceTime:%" PRId64 ", "
-        "referenceTimeOffsetPulseNum:%d", period, phase, referenceTime, referenceTimeOffsetPulseNum_);
+        "referenceTimeOffsetPulseNum:%d, screenId:%" PRIu64, period, phase, referenceTime,
+        referenceTimeOffsetPulseNum_, screenId_);
     if (period < 0 || referenceTime < 0) {
         VLOGE("wrong parameter, period:" VPUBI64 ", referenceTime:" VPUBI64, period, referenceTime);
         return VSYNC_ERROR_INVALID_ARGUMENTS;
@@ -1496,17 +1528,27 @@ void VSyncGenerator::PrintGeneratorStatus()
 {
     std::unique_lock<std::mutex> lock(mutex_);
     VLOGW("[Info]PrintGeneratorStatus, period:" VPUBI64 ", phase:" VPUBI64 ", referenceTime:" VPUBI64
-        ", vsyncMode:%{public}d, listeners size:%{public}u", period_, phase_, referenceTime_, vsyncMode_,
-        static_cast<uint32_t>(listeners_.size()));
+        ", vsyncMode:%{public}d, listeners size:%{public}u, screenId:" VPUBU64, period_, phase_, referenceTime_,
+        vsyncMode_, static_cast<uint32_t>(listeners_.size()), screenId_);
     for (uint32_t i = 0; i < listeners_.size(); i++) {
         VLOGW("[Info]i:%{public}u, listener phase is " VPUBI64 ", timeStamp is " VPUBI64,
             i, listeners_[i].phase_, listeners_[i].lastTime_);
     }
 }
 } // namespace impl
-sptr<VSyncGenerator> CreateVSyncGenerator()
+
+sptr<VSyncGenerator> CreateVSyncGenerator(uint64_t screenId)
 {
-    return impl::VSyncGenerator::GetInstance();
+    auto& registry = VsyncAgentRegistry::GetInstance();
+    if (!registry.IsMultiScreenVsyncEnabled()) {
+        return impl::VSyncGenerator::GetInstance();
+    }
+    auto agent = registry.GetAgent();
+    if (agent == nullptr) {
+        VLOGW("%{public}s: multi-screen VSync agent is unavailable, screenId:" VPUBU64, __func__, screenId);
+        return nullptr;
+    }
+    return agent->GetVsyncGenerator(screenId);
 }
 
 void DestroyVSyncGenerator()

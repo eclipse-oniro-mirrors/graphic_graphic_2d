@@ -20,7 +20,9 @@
 #include <cstdint>
 #include <refbase.h>
 #include "graphic_common.h"
+#include "screen_manager/screen_types.h"
 
+#include <functional>
 #include <mutex>
 #include <vector>
 #include <thread>
@@ -36,6 +38,7 @@ namespace OHOS {
 namespace Rosen {
 
 class VSyncDistributor;
+class IDVSync;
 
 class VSyncGenerator : public RefBase {
 public:
@@ -110,9 +113,14 @@ public:
     virtual bool IsNeedAdaptiveAfterUpdateMode() = 0;
     virtual bool NeedPreexecuteAndUpdateTs(int64_t& timestamp, int64_t& period, int64_t lastVsyncTime) = 0;
     virtual void SetUpdateModeTimeForAS(int64_t time) = 0;
+
+    virtual void SetOnClearAllSamples(std::function<void()> cb) = 0;
+
+    // The chain (rs/app distributor + generator) shares one DVSync instance per screen.
+    virtual void SetDVSync(const sptr<IDVSync>& dvsync) = 0;
 };
 
-sptr<VSyncGenerator> CreateVSyncGenerator();
+sptr<VSyncGenerator> CreateVSyncGenerator(ScreenId screenId = INVALID_SCREEN_ID);
 void DestroyVSyncGenerator();
 
 namespace impl {
@@ -122,6 +130,9 @@ class VSyncGenerator : public OHOS::Rosen::VSyncGenerator {
 public:
     static sptr<OHOS::Rosen::VSyncGenerator> GetInstance() noexcept;
     static void DeleteInstance() noexcept;
+
+    VSyncGenerator();
+    explicit VSyncGenerator(ScreenId screenId);
 
     // nocopyable
     VSyncGenerator(const VSyncGenerator &) = delete;
@@ -178,6 +189,10 @@ public:
     bool IsNeedAdaptiveAfterUpdateMode() override;
     bool NeedPreexecuteAndUpdateTs(int64_t& timestamp, int64_t& period, int64_t lastVsyncTime) override;
     void SetUpdateModeTimeForAS(int64_t time) override;
+    void SetOnClearAllSamples(std::function<void()> cb) override;
+
+    void SetDVSync(const sptr<IDVSync>& dvsync) override;
+
 private:
     friend class OHOS::Rosen::VSyncGenerator;
 
@@ -188,8 +203,7 @@ private:
         bool isRS_ = false;
     };
 
-    VSyncGenerator();
-    explicit VSyncGenerator(bool isUseFfrt);
+    explicit VSyncGenerator(bool isUseFfrt, ScreenId screenId = INVALID_SCREEN_ID);
     ~VSyncGenerator() override;
 
     int64_t ComputeNextVSyncTimeStamp(int64_t now, int64_t referenceTime);
@@ -245,6 +259,7 @@ private:
     std::condition_variable waitForTimeoutCon_;
     std::thread thread_;
     std::shared_ptr<ffrt::thread> ffrtThread_ = nullptr;
+    const ScreenId screenId_;
     bool isUseFfrt_ = false;
     bool vsyncThreadRunning_;
     static std::once_flag createFlag_;
@@ -292,6 +307,9 @@ private:
     int64_t occurDvsyncReferenceTime_ = 0;
     int64_t dvsyncPeriodRecord_ = 0;
     Listener dvsyncListener_ = {0, nullptr, 0};
+    std::mutex clearSamplesMutex_;
+    std::function<void()> onClearAllSamples_;
+    sptr<IDVSync> dvsync_;
     // End of DVSync
 };
 } // impl

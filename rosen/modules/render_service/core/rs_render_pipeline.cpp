@@ -72,7 +72,7 @@ namespace Rosen {
 std::shared_ptr<RSRenderPipeline> RSRenderPipeline::Create(const std::shared_ptr<AppExecFwk::EventHandler>& handler,
     const std::shared_ptr<VSyncReceiver>& receiver,
     const sptr<RSIRenderToServiceConnection>& renderToServiceConnection,
-    const sptr<RSVsyncManagerAgent>& rsVsyncManagerAgent)
+    const sptr<IVSyncManagerAgent>& rsVsyncManagerAgent)
 {
     RS_LOGD("%{public}s: renderPipeline create", __func__);
     std::shared_ptr<RSRenderPipeline> render = std::make_shared<RSRenderPipeline>();
@@ -83,7 +83,7 @@ std::shared_ptr<RSRenderPipeline> RSRenderPipeline::Create(const std::shared_ptr
 void RSRenderPipeline::Init(const std::shared_ptr<AppExecFwk::EventHandler>& handler,
     const std::shared_ptr<VSyncReceiver>& receiver,
     const sptr<RSIRenderToServiceConnection>& renderToServiceConnection,
-    const sptr<RSVsyncManagerAgent>& rsVsyncManagerAgent)
+    const sptr<IVSyncManagerAgent>& rsVsyncManagerAgent)
 {
     InitEnvironment();
 
@@ -338,7 +338,7 @@ void RSRenderPipeline::FilterCCMInit()
 void RSRenderPipeline::InitMainThread(const std::shared_ptr<AppExecFwk::EventHandler>& handler,
     const std::shared_ptr<VSyncReceiver>& receiver,
     const sptr<RSIRenderToServiceConnection>& renderToServiceConnection,
-    const sptr<RSVsyncManagerAgent>& rsVsyncManagerAgent)
+    const sptr<IVSyncManagerAgent>& rsVsyncManagerAgent)
 {
     mainThread_ = RSMainThread::Instance();
     mainThread_->Init(handler, receiver, renderToServiceConnection, rsVsyncManagerAgent, composerClientManager_);
