@@ -150,7 +150,8 @@ public:
         return thirdFrameAheadPresentTime_;
     }
     void UpdateThirdFrameAheadPresentFence(sptr<SyncFence>& fbFence);
-    int32_t GetDisplayClientTargetProperty(int32_t& pixelFormat, int32_t& dataspace);
+    int32_t GetDisplayClientTargetProperty(int32_t& pixelFormat, int32_t& dataspace,
+        uint32_t& width, uint32_t& height);
     int32_t GetLayerSolidFilledColor(uint64_t layerId, uint32_t& solidFilledColor);
 
 private:

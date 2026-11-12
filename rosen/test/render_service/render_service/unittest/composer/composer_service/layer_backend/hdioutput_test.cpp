@@ -2085,14 +2085,16 @@ HWTEST_F(HdiOutputTest, GetDisplayClientTargetProperty_VaryingResults, Function 
 {
     int32_t pixelFormat = 0;
     int32_t dataspace = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
     ASSERT_NE(hdiOutput_->device_, nullptr);
-    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(_, _, _)).WillRepeatedly(
+    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(_, _, _, _, _)).WillRepeatedly(
             testing::Return(GRAPHIC_DISPLAY_SUCCESS));
-    ASSERT_EQ(hdiOutput_->GetDisplayClientTargetProperty(pixelFormat, dataspace),
+    ASSERT_EQ(hdiOutput_->GetDisplayClientTargetProperty(pixelFormat, dataspace, width, height),
               GRAPHIC_DISPLAY_SUCCESS);
-    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(_, _, _)).WillRepeatedly(
+    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(_, _, _, _, _)).WillRepeatedly(
             testing::Return(GRAPHIC_DISPLAY_NOT_SUPPORT));
-    ASSERT_EQ(hdiOutput_->GetDisplayClientTargetProperty(pixelFormat, dataspace),
+    ASSERT_EQ(hdiOutput_->GetDisplayClientTargetProperty(pixelFormat, dataspace, width, height),
               GRAPHIC_DISPLAY_NOT_SUPPORT);
 }
 
@@ -5695,7 +5697,9 @@ HWTEST_F(HdiOutputTest, GetDisplayClientTargetProperty_DeviceNull_TrueBranch, Te
 
     int32_t pixelFormat = 0;
     int32_t dataspace = 0;
-    auto ret = output->GetDisplayClientTargetProperty(pixelFormat, dataspace);
+    uint32_t width = 0;
+    uint32_t height = 0;
+    auto ret = output->GetDisplayClientTargetProperty(pixelFormat, dataspace, width, height);
     EXPECT_EQ(ret, ROSEN_ERROR_NOT_INIT);
 }
 

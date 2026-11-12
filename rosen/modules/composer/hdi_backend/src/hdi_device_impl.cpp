@@ -23,6 +23,7 @@
 #include <securec.h>
 #include "platform/common/rs_log.h"
 #include "v1_5/include/idisplay_composer_interface.h"
+#include "v1_0/idisplay_composer.h"
 
 #define CHECK_FUNC(composerSptr)                                     \
     do {                                                             \
@@ -50,7 +51,11 @@ using namespace OHOS::HDI::Display::Composer::V1_3;
 using namespace OHOS::HDI::Display::Composer::V1_4;
 using namespace OHOS::HDI::Display::Composer::V1_5;
 using IDisplayComposerInterfaceSptr = sptr<Composer::V1_5::IDisplayComposerInterface>;
+using IDisplayComposerServiceExistSptr = sptr<OHOS::HDI::Display::Composer::V1_0::IDisplayComposer>;
 static IDisplayComposerInterfaceSptr g_composer;
+static IDisplayComposerServiceExistSptr g_composer_service;
+constexpr int GET_COMPOSER_DELAY_TIME = 100 * 1000;
+// constexpr int GET_COMPOSER_DELAY_TIME = 100 * 1000;
 }
 
 class HwcDeathRecipient : public IRemoteObject::DeathRecipient {
@@ -80,6 +85,16 @@ HdiDeviceImpl::~HdiDeviceImpl()
 
 bool HdiDeviceImpl::Init()
 {
+    while (g_composer_service == nullptr) {
+        IDisplayComposerServiceExistSptr remote = OHOS::HDI::Display::Composer::V1_0::IDisplayComposer::Get();
+        if (remote != nullptr) {
+            g_composer_service = remote;
+            break;
+        }
+        HLOGI("%{public}s:get display_composer_service remote object failed!", __func__);
+        usleep(GET_COMPOSER_DELAY_TIME);
+    }
+
     if (g_composer == nullptr) {
         g_composer = Composer::V1_5::IDisplayComposerInterface::Get();
         if (g_composer == nullptr) {
@@ -794,10 +809,12 @@ int32_t HdiDeviceImpl::RegHwcEventCallback(const RSHwcEventCallback& callback, v
     return g_composer->RegHwcEventCallback(callback, data);
 }
 
-int32_t HdiDeviceImpl::GetDisplayClientTargetProperty(uint32_t screenId, int32_t& pixelFormat, int32_t& dataspace)
+int32_t HdiDeviceImpl::GetDisplayClientTargetProperty(uint32_t screenId, int32_t& pixelFormat, int32_t& dataspace,
+    uint32_t& width, uint32_t& height)
 {
     CHECK_FUNC(g_composer);
-    return g_composer->GetDisplayClientTargetProperty(screenId, pixelFormat, dataspace);
+    // width/height out-params not yet provided by the underlying HDI interface; leave them unchanged.
+    return g_composer->GetDisplayClientTargetProperty(screenId, pixelFormat, dataspace, width, height);
 }
 
 int32_t HdiDeviceImpl::SetTunnelLayerBuffer(uint32_t screenId, uint64_t tunnleId, const BufferHandle* inHandle,

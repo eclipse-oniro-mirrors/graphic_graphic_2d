@@ -1768,10 +1768,11 @@ void HdiOutput::SetScreenLinearMatrix(const std::vector<float>& matrix)
     }
 }
 
-int32_t HdiOutput::GetDisplayClientTargetProperty(int32_t& pixelFormat, int32_t& dataspace)
+int32_t HdiOutput::GetDisplayClientTargetProperty(int32_t& pixelFormat, int32_t& dataspace, uint32_t& width,
+    uint32_t& height)
 {
     CHECK_DEVICE_NULL(device_);
-    int32_t ret = device_->GetDisplayClientTargetProperty(screenId_, pixelFormat, dataspace);
+    int32_t ret = device_->GetDisplayClientTargetProperty(screenId_, pixelFormat, dataspace, width, height);
     if (ret != GRAPHIC_DISPLAY_SUCCESS) {
         HLOGD("Call hdi GetDisplayClientTargetProperty failed, ret is %{public}d", ret);
     }

@@ -999,10 +999,12 @@ void RSRenderComposer::Redraw(const sptr<Surface>& surface, const std::vector<st
 #ifdef USE_VIDEO_PROCESSING_ENGINE
     GraphicColorGamut colorGamut = ComputeTargetColorGamut(layers);
     GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
-    GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers);
+    uint32_t targetWidth = composerScreenInfo_.phyWidth;
+    uint32_t targetHeight = composerScreenInfo_.phyHeight;
+    GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers, targetWidth, targetHeight);
     RS_LOGD_IF(DEBUG_COMPOSER, "Redraw computed target color gamut: %{public}d,"
         "pixel format: %{public}d, frame width: %{public}u, frame height: %{public}u",
-        colorGamut, pixelFormat, composerScreenInfo_.phyWidth, composerScreenInfo_.phyHeight);
+        colorGamut, pixelFormat, targetWidth, targetHeight);
     auto renderFrameConfig = RSBaseRenderUtil::GetFrameBufferRequestConfig(composerScreenInfo_,
         isProtected, colorGamut, pixelFormat);
     drawingColorSpace = RSBaseRenderEngine::ConvertColorGamutToDrawingColorSpace(colorGamut);
@@ -1016,10 +1018,17 @@ void RSRenderComposer::Redraw(const sptr<Surface>& surface, const std::vector<st
     }
 #else
     auto renderFrameConfig = RSBaseRenderUtil::GetFrameBufferRequestConfig(composerScreenInfo_, isProtected);
+    GraphicColorGamut colorGamut = GRAPHIC_COLOR_GAMUT_SRGB;
+    GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
+    uint32_t targetWidth = composerScreenInfo_.phyWidth;
+    uint32_t targetHeight = composerScreenInfo_.phyHeight;
+    GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers, targetWidth, targetHeight);
+    (void)colorGamut;
+    (void)pixelFormat;
 #endif
     // override redraw frame buffer with physical screen resolution.
-    renderFrameConfig.width = static_cast<int32_t>(composerScreenInfo_.phyWidth);
-    renderFrameConfig.height = static_cast<int32_t>(composerScreenInfo_.phyHeight);
+    renderFrameConfig.width = static_cast<int32_t>(targetWidth);
+    renderFrameConfig.height = static_cast<int32_t>(targetHeight);
 
     std::shared_ptr<RSSurfaceOhos> frameBufferSurfaceOhos;
     auto surfaceId = surface->GetUniqueId();
@@ -1211,14 +1220,15 @@ bool RSRenderComposer::ConvertColorGamutToSpaceType(const GraphicColorGamut& col
     colorSpaceType = RS_TO_COMMON_COLOR_SPACE_TYPE_MAP.at(colorGamut);
     return true;
 }
+#endif
 
 bool RSRenderComposer::GetDisplayClientTargetProperty(GraphicPixelFormat& pixelFormat, GraphicColorGamut& colorGamut,
-    const std::vector<std::shared_ptr<RSLayer>>& layers)
+    const std::vector<std::shared_ptr<RSLayer>>& layers, uint32_t& width, uint32_t& height)
 {
     int32_t pixelFormatInt = 0;
     int32_t dataspaceInt = 0;
     if (hdiOutput_ != nullptr) {
-        int32_t ret = hdiOutput_->GetDisplayClientTargetProperty(pixelFormatInt, dataspaceInt);
+        int32_t ret = hdiOutput_->GetDisplayClientTargetProperty(pixelFormatInt, dataspaceInt, width, height);
         if (ret == GRAPHIC_DISPLAY_SUCCESS && pixelFormatInt >= GRAPHIC_PIXEL_FMT_CLUT8 &&
             pixelFormatInt < GRAPHIC_PIXEL_FMT_BUTT) {
             // Direct cast from int32_t to GraphicPixelFormat
@@ -1227,16 +1237,25 @@ bool RSRenderComposer::GetDisplayClientTargetProperty(GraphicPixelFormat& pixelF
         } else {
             RS_LOGD_IF(DEBUG_COMPOSER,
                 "GetDisplayClientTargetProperty failed, ret: %{public}d, fallback to computed values", ret);
+#ifdef USE_VIDEO_PROCESSING_ENGINE
             pixelFormat = ComputeTargetPixelFormat(layers);
+#else
+            pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
+            (void)layers;
+#endif
             return false;
         }
     } else {
         RS_LOGD_IF(DEBUG_COMPOSER, "output returned nullptr, fallback to computed values");
+#ifdef USE_VIDEO_PROCESSING_ENGINE
         pixelFormat = ComputeTargetPixelFormat(layers);
+#else
+        pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
+        (void)layers;
+#endif
         return false;
     }
 }
-#endif
 
 void RSRenderComposer::ContextRegisterPostTask()
 {
