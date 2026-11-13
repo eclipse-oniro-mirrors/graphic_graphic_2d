@@ -55,7 +55,6 @@ using IDisplayComposerServiceExistSptr = sptr<OHOS::HDI::Display::Composer::V1_0
 static IDisplayComposerInterfaceSptr g_composer;
 static IDisplayComposerServiceExistSptr g_composer_service;
 constexpr int GET_COMPOSER_DELAY_TIME = 100 * 1000;
-// constexpr int GET_COMPOSER_DELAY_TIME = 100 * 1000;
 }
 
 class HwcDeathRecipient : public IRemoteObject::DeathRecipient {
