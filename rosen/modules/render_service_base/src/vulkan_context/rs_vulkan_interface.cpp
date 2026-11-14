@@ -609,7 +609,11 @@ void RsVulkanInterface::ConfigureExtensions()
 
 void RsVulkanInterface::InitFeaturePtr()
 {
-
+    ycbcrFeature_.pNext = nullptr;
+    sync2Feature_.pNext = nullptr;
+    bindlessFeature_.pNext = nullptr;
+    timelineFeature_.pNext = nullptr;
+    physicalDeviceFeatures2_.pNext = nullptr;
 }
 
 void RsVulkanInterface::ConfigureFeatures(bool isProtected)
