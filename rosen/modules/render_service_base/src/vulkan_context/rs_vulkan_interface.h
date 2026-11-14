@@ -277,6 +277,7 @@ private:
     RsVulkanInterface& operator=(RsVulkanInterface&&) = delete;
 
     // 内部方法
+    void InitFeaturePtr();
     void SetVulkanDeviceStatus(VulkanDeviceStatus status);
     bool OpenLibraryHandle();
     bool CloseLibraryHandle();

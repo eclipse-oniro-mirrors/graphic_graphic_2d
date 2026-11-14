@@ -102,6 +102,7 @@ RsVulkanInterface::RsVulkanInterface(bool isProtected, bool isHtsEnable, RenderE
     isProtected_ = isProtected;
     type_ = type;
     acquiredMandatoryProcAddresses_ = OpenLibraryHandle() && SetupLoaderProcAddresses();
+    InitFeaturePtr();
     if (!acquiredMandatoryProcAddresses_) {
         ROSEN_LOGE("RsVulkanInterface:: failed to acquire mandatory Vulkan proc addresses");
         return;
@@ -604,6 +605,11 @@ void RsVulkanInterface::ConfigureExtensions()
             ROSEN_LOGE("Mandatory device extension %{public}s not found! Try to enable it anyway.", ext);
         }
     }
+}
+
+void RsVulkanInterface::InitFeaturePtr()
+{
+
 }
 
 void RsVulkanInterface::ConfigureFeatures(bool isProtected)
