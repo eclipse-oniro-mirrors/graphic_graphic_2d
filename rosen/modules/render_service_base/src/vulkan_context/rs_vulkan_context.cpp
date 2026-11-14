@@ -68,6 +68,7 @@ RsVulkanContext& RsVulkanContext::Get(RenderEngineType type)
 
 std::unique_ptr<RsVulkanContext> RsVulkanContext::GetForEffectKit()
 {
+    ROSEN_LOGD("RsVulkanContext::GetForEffectKit for effect kit");
     return std::make_unique<RsVulkanContext>(false, true, RenderEngineType::EFFECT_KIT);
 }
 
@@ -86,6 +87,7 @@ void RsVulkanContext::ReleaseContextForEffectKit(std::unique_ptr<RsVulkanContext
         vkContext->vulkanInterface_.reset();
     }
     (void)vkContext.release();
+    ROSEN_LOGD("RsVulkanContext::ReleaseContextForEffectKit release finish");
 }
 
 RsVulkanContext::RsVulkanContext(bool isProtected, bool isHtsEnable, RenderEngineType type)
