@@ -307,13 +307,14 @@ bool RSRenderInterface::TakeUICaptureInRangeWithConfig(std::shared_ptr<RSNode> b
     }
 }
 
-std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>>
-    RSRenderInterface::TakeSurfaceCaptureSoloNodeList(std::shared_ptr<RSNode> node)
+RSSurfaceCaptureSoloResult RSRenderInterface::TakeSurfaceCaptureSoloNodeList(
+    std::shared_ptr<RSNode> node, NodeId stopNodeId)
 {
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector;
+    RSSurfaceCaptureSoloResult result;
     if (!node) {
         ROSEN_LOGW("RSRenderInterface::TakeSurfaceCaptureSoloNodeList rsnode is nullpter return");
-        return pixelMapIdPairVector;
+        result.errorCode = CaptureError::CAPTURE_NO_NODE;
+        return result;
     }
     auto type = node->GetType();
     if (!((type == RSUINodeType::ROOT_NODE) ||
@@ -321,17 +322,17 @@ std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>>
           (type == RSUINodeType::CANVAS_DRAWING_NODE) ||
           (type == RSUINodeType::SURFACE_NODE))) {
         ROSEN_LOGE("RSRenderInterface::TakeSurfaceCaptureSoloNodeList unsupported node type return");
-        return pixelMapIdPairVector;
+        result.errorCode = CaptureError::CAPTURE_CONFIG_WRONG;
+        return result;
     }
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.isSoloNodeUiCapture = true;
     if (RSSystemProperties::GetUniRenderEnabled()) {
-        pixelMapIdPairVector = renderPipelineClient_->TakeSurfaceCaptureSoloNode(node->GetId(), captureConfig);
-        return pixelMapIdPairVector;
-    } else {
-        ROSEN_LOGE("RSRenderInterface::TakeSurfaceCaptureSoloNodeList UniRender is not enabled return");
-        return pixelMapIdPairVector;
+        return renderPipelineClient_->TakeSurfaceCaptureSoloNode(node->GetId(), captureConfig, stopNodeId);
     }
+    ROSEN_LOGE("RSRenderInterface::TakeSurfaceCaptureSoloNodeList UniRender is not enabled return");
+    result.errorCode = CaptureError::AUTO_NOT_SUPPORT;
+    return result;
 }
 
 bool RSRenderInterface::TakeSelfSurfaceCapture(std::shared_ptr<RSSurfaceNode> node,

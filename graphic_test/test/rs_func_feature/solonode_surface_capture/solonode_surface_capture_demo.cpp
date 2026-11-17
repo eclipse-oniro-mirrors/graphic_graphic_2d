@@ -195,7 +195,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -221,7 +221,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -247,7 +247,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -289,7 +289,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -321,7 +321,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -354,7 +354,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -387,7 +387,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -420,7 +420,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -462,7 +462,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -503,7 +503,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -541,7 +541,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -573,7 +573,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
 
     childNode->SetBackgroundColor(SK_ColorGREEN);
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -623,7 +623,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
 
     childNode->SetBackgroundColor(SK_ColorGREEN);
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(childNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -661,7 +661,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -699,7 +699,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -737,7 +737,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -784,7 +784,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -831,7 +831,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -878,7 +878,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -925,7 +925,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -972,7 +972,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1019,7 +1019,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1066,7 +1066,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1113,7 +1113,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1160,7 +1160,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1207,7 +1207,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1252,7 +1252,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1297,7 +1297,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1342,7 +1342,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1387,7 +1387,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1432,7 +1432,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1477,7 +1477,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1522,7 +1522,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1569,7 +1569,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1616,7 +1616,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1663,7 +1663,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1710,7 +1710,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1757,7 +1757,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1804,7 +1804,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1851,7 +1851,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1898,7 +1898,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1937,7 +1937,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -1976,7 +1976,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -2015,7 +2015,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -2054,7 +2054,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -2093,7 +2093,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -2132,7 +2132,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -2172,7 +2172,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -2212,7 +2212,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -2252,7 +2252,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -2292,7 +2292,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -2332,7 +2332,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -2372,7 +2372,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -2412,7 +2412,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count
@@ -2452,7 +2452,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
-    for (auto pixel : list) {
+    for (auto pixel : list.pixelMapIdPairVector) {
         SavePixelToFile(pixel.second);
     }
     // created node should be registered to preserve ref_count

@@ -202,9 +202,8 @@ std::shared_ptr<RSDisplayNode> RSUiCaptureSoloTaskParallelTest::displayNode_ = n
 HWTEST_F(RSUiCaptureSoloTaskParallelTest, RSUiCaptureSoloTaskParallelValid, Function | SmallTest | Level2)
 {
     SetUpSurface();
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> res;
-    res = rsInterfaces_->TakeSurfaceCaptureSoloNodeList(surfaceNode_);
-    EXPECT_EQ(res.size(), 0);
+    auto res = rsInterfaces_->TakeSurfaceCaptureSoloNodeList(surfaceNode_);
+    EXPECT_EQ(res.pixelMapIdPairVector.size(), 0);
 }
 
 /*
@@ -219,9 +218,8 @@ HWTEST_F(RSUiCaptureSoloTaskParallelTest, RSUiCaptureSoloNode, Function | SmallT
     auto surfaceNode = RSSurfaceNode::Create(config, false);
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.isSoloNodeUiCapture = true;
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector =
-        RSUiCaptureSoloTaskParallel::CaptureSoloNode(surfaceNode->GetId(), captureConfig);
-    EXPECT_EQ(pixelMapIdPairVector.size(), 0);
+    auto result = RSUiCaptureSoloTaskParallel::CaptureSoloNode(surfaceNode->GetId(), captureConfig);
+    EXPECT_EQ(result.pixelMapIdPairVector.size(), 0);
 }
 
 /*
@@ -235,9 +233,74 @@ HWTEST_F(RSUiCaptureSoloTaskParallelTest, RSUiCaptureSoloNodeCanvasNode, Functio
     SetUpSurface();
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.isSoloNodeUiCapture = true;
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector =
-        RSUiCaptureSoloTaskParallel::CaptureSoloNode(canvasNode_->GetId(), captureConfig);
-    EXPECT_EQ(pixelMapIdPairVector.size(), 0);
+    auto result = RSUiCaptureSoloTaskParallel::CaptureSoloNode(canvasNode_->GetId(), captureConfig);
+    EXPECT_EQ(result.pixelMapIdPairVector.size(), 0);
+}
+
+/*
+* @tc.name: CaptureSoloNodeResume
+* @tc.desc: Test CaptureSoloNode starts from the specified node
+* @tc.type: FUNC
+* @tc.require:
+*/
+HWTEST_F(RSUiCaptureSoloTaskParallelTest, CaptureSoloNodeResume, Function | SmallTest | Level2)
+{
+    constexpr uint32_t bits = 32u;
+    constexpr uint64_t rootId = 11;
+    constexpr uint64_t childId = 12;
+    constexpr uint64_t missingId = 13;
+    const uint64_t pidPrefix = static_cast<uint64_t>(getpid()) << bits;
+    const NodeId rootNodeId = pidPrefix | rootId;
+    const NodeId childNodeId = pidPrefix | childId;
+    const NodeId missingNodeId = pidPrefix | missingId;
+    auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
+    auto rootNode = std::make_shared<RSSurfaceRenderNode>(rootNodeId, std::make_shared<RSContext>(), true);
+    auto childNode = std::make_shared<RSSurfaceRenderNode>(childNodeId, std::make_shared<RSContext>(), true);
+    nodeMap.RegisterRenderNode(rootNode);
+    nodeMap.RegisterRenderNode(childNode);
+    rootNode->AddChild(childNode, -1);
+
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.scaleX = 0.0f;
+    captureConfig.scaleY = 0.0f;
+    auto result = RSUiCaptureSoloTaskParallel::CaptureSoloNode(rootNodeId, captureConfig, childNodeId);
+    ASSERT_EQ(result.pixelMapIdPairVector.size(), 1);
+    EXPECT_EQ(result.pixelMapIdPairVector.front().first, childNodeId);
+    EXPECT_EQ(result.errorCode, CaptureError::CAPTURE_OK);
+    EXPECT_EQ(result.stopNodeId, INVALID_NODEID);
+
+    result = RSUiCaptureSoloTaskParallel::CaptureSoloNode(rootNodeId, captureConfig, missingNodeId);
+    EXPECT_TRUE(result.pixelMapIdPairVector.empty());
+    EXPECT_EQ(result.errorCode, CaptureError::CAPTURE_NO_NODE);
+    EXPECT_EQ(result.stopNodeId, missingNodeId);
+    nodeMap.UnregisterRenderNode(rootNodeId);
+    nodeMap.UnregisterRenderNode(childNodeId);
+}
+
+/*
+* @tc.name: CaptureSoloNodeMemoryLimit
+* @tc.desc: Test CaptureSoloNode stops before creating an oversized PixelMap
+* @tc.type: FUNC
+* @tc.require:
+*/
+HWTEST_F(RSUiCaptureSoloTaskParallelTest, CaptureSoloNodeMemoryLimit, Function | SmallTest | Level2)
+{
+    constexpr uint32_t bits = 32u;
+    constexpr uint64_t rootId = 14;
+    constexpr float largeNodeSize = 32768.0f;
+    const NodeId rootNodeId = (static_cast<uint64_t>(getpid()) << bits) | rootId;
+    auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
+    auto rootNode = std::make_shared<RSSurfaceRenderNode>(rootNodeId, std::make_shared<RSContext>(), true);
+    rootNode->renderProperties_.SetBoundsWidth(largeNodeSize);
+    rootNode->renderProperties_.SetBoundsHeight(largeNodeSize);
+    nodeMap.RegisterRenderNode(rootNode);
+
+    RSSurfaceCaptureConfig captureConfig;
+    auto result = RSUiCaptureSoloTaskParallel::CaptureSoloNode(rootNodeId, captureConfig);
+    EXPECT_TRUE(result.pixelMapIdPairVector.empty());
+    EXPECT_EQ(result.errorCode, CaptureError::CAPTURE_MEMORY_LIMIT_EXCEEDED);
+    EXPECT_EQ(result.stopNodeId, rootNodeId);
+    nodeMap.UnregisterRenderNode(rootNodeId);
 }
 
 /*
@@ -482,7 +545,7 @@ HWTEST_F(RSUiCaptureSoloTaskParallelTest, CaptureSoloNodeProcessFilter, Function
     auto result = RSUiCaptureSoloTaskParallel::CaptureSoloNode(rootNodeId, captureConfig);
 
     bool hasDiffPidNode = false;
-    for (const auto& pair : result) {
+    for (const auto& pair : result.pixelMapIdPairVector) {
         if (pair.first == diffPidChildNodeId) {
             hasDiffPidNode = true;
         }

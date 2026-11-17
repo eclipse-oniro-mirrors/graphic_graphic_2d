@@ -378,7 +378,7 @@ int main()
 
     // add and remove from tree
     std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector;
-    pixelMapIdPairVector = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(rootNode);
+    pixelMapIdPairVector = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(rootNode).pixelMapIdPairVector;
     sleep(2);
 
     cout << "vector size is " << pixelMapIdPairVector.size() << endl;
@@ -395,7 +395,7 @@ int main()
     RSTransaction::FlushImplicitTransaction();
     rsUiDirector->SendMessages();
     sleep(2);
-    pixelMapIdPairVector = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(rootNode);
+    pixelMapIdPairVector = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(rootNode).pixelMapIdPairVector;
     sleep(2);
     cout << "vector size is " << pixelMapIdPairVector.size() << endl;
     for (auto pixPair : pixelMapIdPairVector) {
@@ -411,7 +411,7 @@ int main()
     RSTransaction::FlushImplicitTransaction();
     rsUiDirector->SendMessages();
     sleep(2);
-    pixelMapIdPairVector = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(rootNode);
+    pixelMapIdPairVector = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(rootNode).pixelMapIdPairVector;
     sleep(2);
     cout << "vector size is " << pixelMapIdPairVector.size() << endl;
     for (auto pixPair : pixelMapIdPairVector) {

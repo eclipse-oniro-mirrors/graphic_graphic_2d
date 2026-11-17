@@ -59,8 +59,9 @@ public:
     void TakeSurfaceCapture(NodeId id, sptr<RSISurfaceCaptureCallback> callback,
         const RSSurfaceCaptureConfig& captureConfig, const RSSurfaceCaptureBlurParam& blurParam,
         const Drawing::Rect& specifiedAreaRect, RSSurfaceCapturePermissions permissions);
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> TakeSurfaceCaptureSoloNode(
-        NodeId id, const RSSurfaceCaptureConfig& captureConfig, RSSurfaceCapturePermissions permissions);
+    RSSurfaceCaptureSoloResult TakeSurfaceCaptureSoloNode(NodeId id,
+        const RSSurfaceCaptureConfig& captureConfig, NodeId stopNodeId,
+        RSSurfaceCapturePermissions permissions);
     void TakeSelfSurfaceCapture(NodeId id, sptr<RSISurfaceCaptureCallback> callback,
         const RSSurfaceCaptureConfig& captureConfig, bool isSystemCalling);
     ErrCode TakeSurfaceCaptureWithAllWindows(NodeId id, sptr<RSISurfaceCaptureCallback> callback,

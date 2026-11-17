@@ -128,10 +128,11 @@ public:
     /**
      * @brief Get a list of pixelmap information, each node of the component node tree will have a pixelmap.
      * @param node can be rootNode、surfaceNode、canvasNode、CanvasDrawingNode.
-     * @return return a vector of pair, the first element is the NodeId, the second element is the pixelmap.
+     * @param stopNodeId Indicates the first node to capture. INVALID_NODEID starts from the first child.
+     * @return Returns the capture result, including the error code and the node at which capture stopped.
      */
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> TakeSurfaceCaptureSoloNodeList(
-    std::shared_ptr<RSNode> node);
+    RSSurfaceCaptureSoloResult TakeSurfaceCaptureSoloNodeList(std::shared_ptr<RSNode> node,
+        NodeId stopNodeId = INVALID_NODEID);
 
     /**
      * @brief Take snapshot of displayNode.

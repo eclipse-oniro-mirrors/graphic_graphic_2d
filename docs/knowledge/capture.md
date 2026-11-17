@@ -82,12 +82,14 @@
 
 统一渲染模式下 Solo 节点截图，仅截取节点自身绘制内容，不遍历子节点，在 `RSUniRenderThread` 执行：
 
-1. `CaptureSoloNode(id, captureConfig)`：收集根节点所有子节点 ID（CollectAllChildren） → 对每个子节点调用 `CaptureSoloNodePixelMap` → 返回 `vector<pair<NodeId, PixelMap>>`
+1. `CaptureSoloNode(id, captureConfig, stopNodeId)`：收集根节点所有子节点 ID（CollectAllChildren） → 从 `stopNodeId` 指定的节点开始逐个调用 `CaptureSoloNodePixelMap` → 返回 `RSSurfaceCaptureSoloResult`
 2. `CaptureSoloNodePixelMap(id, captureConfig)`：创建实例 → CreateResources → PostSyncTask 到 RSUniRenderThread 执行 Run → 返回 PixelMap
 3. `CreateResources()`：根据节点类型（SurfaceNode/CanvasNode/EffectNode/CanvasDrawingNode/RootNode）生成 RSRenderNodeDrawable，创建 RGBA_8888 PixelMap，检查 Vulkan GPU buffer 尺寸上限
 4. `Run()`：CreateSurface → RSPaintFilterCanvas（scale + relativeMatrix + boundsGeometry 逆矩阵） → nodeDrawable_->OnCapture(canvas)（CaptureParam 中 isSoloNode=true） → DMA CreateSurfaceSyncCopyTask（PostSyncTask 同步等待）或 CopyDataToPixelMap
 5. 仅支持统一渲染模式，分离渲染不可用
 6. 权限要求：selfCapture || isSystemCalling
+7. 每个节点开始前检查 8s 超时；根据 RGBA_8888 尺寸预估累计 PixelMap 内存，预计超过 2GiB 时在分配前返回。
+8. `RSSurfaceCaptureSoloResult` 包含本次结果、错误码和首个未截图节点；续截时传回 `stopNodeId`，该节点会被包含在本批结果中。
 
 ### UICaptureInRange 范围截图
 

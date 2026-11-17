@@ -326,6 +326,9 @@ void DoTakeSurfaceCaptureSolo()
     if (!WriteSurfaceCaptureConfig(captureConfig, dataP)) {
         return;
     }
+    if (!dataP.WriteUint64(INVALID_NODEID)) {
+        return;
+    }
 
     g_renderConnection->OnRemoteRequest(code, dataP, reply, option);
 }
