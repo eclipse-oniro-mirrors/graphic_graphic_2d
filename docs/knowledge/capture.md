@@ -89,7 +89,7 @@
 5. 仅支持统一渲染模式，分离渲染不可用
 6. 权限要求：selfCapture || isSystemCalling
 7. 每个节点开始前检查 8s 超时；根据 RGBA_8888 尺寸预估累计 PixelMap 内存，预计超过 2GiB 时在分配前返回。
-8. `RSSurfaceCaptureSoloResult` 包含本次结果、错误码和首个未截图节点；续截时传回 `stopNodeId`，该节点会被包含在本批结果中。
+8. `RSSurfaceCaptureSoloResult` 包含本次结果、错误码和停止位置节点 ID；续截时传回 `stopNodeId`，该节点会被包含在本批结果中。
 
 ### UICaptureInRange 范围截图
 
