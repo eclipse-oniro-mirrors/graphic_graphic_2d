@@ -1080,6 +1080,27 @@ void RSRenderNode::RemoveCrossParentChild(const std::shared_ptr<RSSurfaceRenderN
     if (child == nullptr) {
         return;
     }
+    auto newParentNode = newParent.lock();
+    if (newParentNode != nullptr) {
+        // Reparenting child to newParent must not create a parent_ cycle: newParent is invalid if it is the
+        // child itself or one of its descendants, i.e. walking up from newParent reaches child. The visited
+        // set keeps the loop bounded even if the existing parent chain is already corrupted into a loop.
+        std::unordered_set<NodeId> visitedParentIds;
+        auto curParent = newParentNode;
+        while (curParent != nullptr) {
+            if (curParent.get() == child.get()) {
+                ROSEN_LOGE("RSRenderNode::RemoveCrossParentChild cycle detected, child %{public}" PRIu64
+                    " is ancestor of newParent %{public}" PRIu64 ", skip", child->GetId(), newParentNode->GetId());
+                return;
+            }
+            if (!visitedParentIds.insert(curParent->GetId()).second) {
+                ROSEN_LOGE("RSRenderNode::RemoveCrossParentChild parent chain of %{public}" PRIu64
+                    " is already cyclic, skip", newParentNode->GetId());
+                return;
+            }
+            curParent = curParent->GetParent().lock();
+        }
+    }
     // break parent-child relationship
     auto it = std::find_if(children_.begin(), children_.end(),
         [&](WeakPtr& ptr) -> bool { return ROSEN_EQ<RSRenderNode>(ptr, child); });
