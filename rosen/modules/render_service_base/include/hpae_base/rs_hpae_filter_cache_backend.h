@@ -17,7 +17,7 @@
 #define RENDER_SERVICE_BASE_INCLUDE_HPAE_FILTER_CACHE_BACKEND_H
 
 #include "common/rs_macros.h"
-#include "feature/filter_cache_manager/i_filter_cache_backend.h"
+#include "feature/filter_cache_manager/rs_filter_cache_backend.h"
 #include "hpae_base/rs_hpae_filter_cache_manager.h"
 
 namespace OHOS {
