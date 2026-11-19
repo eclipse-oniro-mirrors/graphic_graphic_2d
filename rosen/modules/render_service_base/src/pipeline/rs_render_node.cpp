@@ -14,6 +14,7 @@
  */
 
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "feature/filter_cache_manager/rs_filter_cache_planner.h"
 #include "pipeline/rs_render_node.h"
 
 #include <algorithm>
@@ -2585,7 +2586,8 @@ bool RSRenderNode::IsFilterCacheValid() const
     for (auto& slot : cacheDrawableSlots) {
         auto filterDrawable = GetFilterDrawable(slot);
         if (filterDrawable != nullptr) {
-            return filterDrawable->IsFilterCacheValid();
+            const auto& planner = filterDrawable->GetCachePlanner();
+            return planner != nullptr && planner->IsFilterCacheValid();
         }
     }
     return false;
@@ -2605,7 +2607,8 @@ bool RSRenderNode::IsAIBarFilter() const
     if (filterDrawable == nullptr) {
         return false;
     }
-    return filterDrawable->IsAIBarFilter();
+    const auto& planner = filterDrawable->GetCachePlanner();
+    return planner != nullptr && planner->GetFilterType() == RSFilter::AIBAR;
 }
 
 bool RSRenderNode::CheckAndUpdateAIBarCacheStatus(bool intersectHwcDamage) const
@@ -2621,7 +2624,8 @@ bool RSRenderNode::CheckAndUpdateAIBarCacheStatus(bool intersectHwcDamage) const
     if (filterDrawable == nullptr) {
         return false;
     }
-    return filterDrawable->MarkAIBarCacheStatus(intersectHwcDamage);
+    const auto& planner = filterDrawable->GetCachePlanner();
+    return planner != nullptr && planner->CheckAndUpdateAIBarCacheStatus(intersectHwcDamage);
 #endif
 return false;
 }
@@ -2639,7 +2643,15 @@ bool RSRenderNode::ForceReduceAIBarCacheInterval(bool intersectHwcDamage)
     if (filterDrawable == nullptr) {
         return false;
     }
-    return filterDrawable->MarkForceReduceAIBarCacheInterval(intersectHwcDamage);
+    const auto& planner = filterDrawable->GetCachePlanner();
+    if (planner == nullptr) {
+        return false;
+    }
+    if (planner->GetFilterType() != RSFilter::AIBAR) {
+        return false;
+    }
+    return intersectHwcDamage ? planner->ReduceCacheUpdateInterval() :
+        planner->ReduceCacheUpdateIntervalIfPendingPurge();
 #else
     return false;
 #endif
@@ -2765,10 +2777,14 @@ void RSRenderNode::CheckBlurFilterCacheNeedForceClearOrSave(bool rotationChanged
 
     for (auto& p : filterCacheHandles) {
         auto filterDrawable = GetFilterDrawable(p.second);
-        if (filterDrawable && !(filterDrawable->IsForceClearFilterCache()) && p.first) {
+        if (filterDrawable == nullptr) {
+            continue;
+        }
+        const auto& planner = filterDrawable->GetCachePlanner();
+        if (planner != nullptr && !planner->IsForceClearFilterCache() && p.first) {
             RS_OPTIONAL_TRACE_NAME_FMT("RSRenderNode[%llu] background color or shader or"
                 " image or meterial is dirty", GetId());
-            filterDrawable->MarkFilterForceClearCache();
+            planner->MarkFilterForceClearCache();
         }
     }
 #endif
@@ -2780,8 +2796,12 @@ void RSRenderNode::MarkFilterInForegroundFilterAndCheckNeedForceClearCache(NodeI
     const auto& properties = GetRenderProperties();
     auto invokeFunc = [offscreenCanvasNodeId] (
         std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable) {
-        if (filterDrawable != nullptr) {
-            filterDrawable->MarkInForegroundFilterAndCheckNeedForceClearCache(offscreenCanvasNodeId);
+        if (filterDrawable == nullptr) {
+            return;
+        }
+        auto& planner = filterDrawable->GetCachePlanner();
+        if (planner != nullptr) {
+            planner->MarkInForegroundFilterAndCheckNeedForceClearCache(offscreenCanvasNodeId);
         }
     };
     if (properties.GetMaterialFilter()) {
@@ -2792,8 +2812,12 @@ void RSRenderNode::MarkFilterInForegroundFilterAndCheckNeedForceClearCache(NodeI
     }
     if (properties.GetCompositingFilter()) {
         auto filterDrawable = GetFilterDrawable(RSDrawableSlot::COMPOSITING_FILTER);
-        if (filterDrawable != nullptr) {
-            filterDrawable->MarkInForegroundFilterAndCheckNeedForceClearCache(offscreenCanvasNodeId);
+        if (filterDrawable == nullptr) {
+            return;
+        }
+        auto& planner = filterDrawable->GetCachePlanner();
+        if (planner != nullptr) {
+            planner->MarkInForegroundFilterAndCheckNeedForceClearCache(offscreenCanvasNodeId);
         }
     }
 #endif
@@ -2802,7 +2826,8 @@ void RSRenderNode::MarkFilterInForegroundFilterAndCheckNeedForceClearCache(NodeI
 #ifdef RS_ENABLE_GPU
 bool RSRenderNode::IsForceClearOrUseFilterCache(std::shared_ptr<DrawableV2::RSFilterDrawable>& filterDrawable)
 {
-    return filterDrawable->IsForceUseFilterCache() || filterDrawable->IsForceClearFilterCache();
+    const auto& planner = filterDrawable->GetCachePlanner();
+    return planner != nullptr && (planner->IsForceUseFilterCache() || planner->IsForceClearFilterCache());
 }
 #endif
 void RSRenderNode::MarkFilterStatusChanged(std::shared_ptr<DrawableV2::RSFilterDrawable>& filterDrawable,
@@ -2817,7 +2842,8 @@ void RSRenderNode::MarkFilterStatusChanged(std::shared_ptr<DrawableV2::RSFilterD
         flag = true;
     }
     isFilterRegionChanged ?
-        filterDrawable->MarkFilterRegionChanged() : filterDrawable->MarkFilterRegionInteractWithDirty();
+        filterDrawable->GetCachePlanner()->MarkFilterRegionChanged() :
+        filterDrawable->GetCachePlanner()->MarkFilterRegionInteractWithDirty();
 #endif
 }
 #ifdef RS_ENABLE_GPU
@@ -2941,7 +2967,7 @@ void RSRenderNode::UpdateFilterCacheWithBackgroundDirty()
     if (alphaDirty && hasBackground) {
         RS_OPTIONAL_TRACE_NAME_FMT(
             "RSRenderNode[%llu] background color or shader or image is dirty due to changes in alpha", GetId());
-        filterDrawable->MarkFilterForceClearCache();
+        filterDrawable->GetCachePlanner()->MarkFilterForceClearCache();
     }
 #endif
 }
@@ -2993,6 +3019,10 @@ void RSRenderNode::UpdatePendingPurgeFilterDirtyRect(RSDirtyRegionManager& dirty
         if (filterDrawable == nullptr || IsForceClearOrUseFilterCache(filterDrawable)) {
             return;
         }
+        auto& planner = filterDrawable->GetCachePlanner();
+        if (planner == nullptr) {
+            return;
+        }
         auto lastSnapshotRegion = filterDrawable->GetLastVisibleSnapshotRegion(lastFilterRegion_);
         const auto& pendingPurgeFilterRegion = dirtyManager.GetFilterCollector().GetPendingPurgeFilterRegion();
         if (slot != RSDrawableSlot::COMPOSITING_FILTER &&
@@ -3002,14 +3032,14 @@ void RSRenderNode::UpdatePendingPurgeFilterDirtyRect(RSDirtyRegionManager& dirty
 
         RS_OPTIONAL_TRACE_NAME_FMT("UpdatePendingPurgeFilterDirtyRect:node[%llu],"
             " needPendingPurge:%d, lastHpaeClearCache: %d, pendingPurgeFilterRegion: %s",
-            GetId(), filterDrawable->IsPendingPurge(), filterDrawable->IsLastHpaeClearCache(),
+            GetId(), planner->NeedPendingPurge(), planner->LastHpaeClearCache(),
             pendingPurgeFilterRegion.GetRegionInfo().c_str());
-        // mainly based on the pendingPurge_ within IsPendingPurge().
+        // mainly based on the pendingPurge_ within NeedPendingPurge().
         // because stagingFilterInteractWithDirty_ (whether filter intersects with the dirty region)
         // also AddPendingPurgeFilterRegion if HpaeBlur clear cache
         // may become true later in CheckMergeFilterDirtyWithPreDirty().
-        if (!filterDrawable->IsAIBarFilter() &&
-            (filterDrawable->IsPendingPurge() || filterDrawable->IsLastHpaeClearCache())) {
+        if (planner->GetFilterType() != RSFilter::AIBAR &&
+            (planner->NeedPendingPurge() || planner->LastHpaeClearCache())) {
             dirtyManager.GetFilterCollector().AddPendingPurgeFilterRegion(
                 Occlusion::Region(Occlusion::Rect(lastFilterRegion_)));
         }
@@ -3064,20 +3094,21 @@ void RSRenderNode::MarkFilterCacheFlags(std::shared_ptr<DrawableV2::RSFilterDraw
         return;
     }
 
+    auto& planner = filterDrawable->GetCachePlanner();
     auto filterRegion = filterDrawable->GetVisibleTotalRegion(GetFilterRegion());
     auto snapshotRegion = filterDrawable->GetVisibleSnapshotRegion(GetFilterRegion());
     RS_OPTIONAL_TRACE_NAME_FMT("MarkFilterCacheFlags:node[%llu], NeedPendingPurge:%d,"
         " forceClearWithoutNextVsync:%d, filterRegion: %s, filterDrawable snapshotRegion: %s",
-        GetId(), filterDrawable->IsPendingPurge(), (!needRequestNextVsync && filterDrawable->IsSkippingFrame()),
+        GetId(), planner->NeedPendingPurge(), (!needRequestNextVsync && planner->IsSkippingFrame()),
         filterRegion.ToString().c_str(), snapshotRegion.ToString().c_str());
     // force update if last frame hpae-blur clear cache
-    if (filterDrawable->IsLastHpaeClearCache()) {
+    if (planner->LastHpaeClearCache()) {
         dirtyManager.MergeDirtyRect(filterRegion);
         isDirtyRegionUpdated_ = true;
     }
 
     // force update if last frame use cache because skip-frame and current frame background is not dirty
-    if (filterDrawable->IsPendingPurge()) {
+    if (planner->NeedPendingPurge()) {
         dirtyManager.MergeDirtyRect(filterRegion);
         isDirtyRegionUpdated_ = true;
         return;
@@ -3085,12 +3116,12 @@ void RSRenderNode::MarkFilterCacheFlags(std::shared_ptr<DrawableV2::RSFilterDraw
 
     // when background changed, skip-frame will enabled if filter region > 400 and blur radius > 25
     if (IsLargeArea(snapshotRegion.GetWidth(), snapshotRegion.GetHeight())) {
-        filterDrawable->MarkFilterRegionIsLargeArea();
+        planner->MarkFilterRegionIsLargeArea();
     }
 
     // force update if no next vsync when skip-frame enabled
-    if (!needRequestNextVsync && filterDrawable->IsSkippingFrame()) {
-        filterDrawable->MarkForceClearCacheWithLastFrame();
+    if (!needRequestNextVsync && planner->IsSkippingFrame()) {
+        planner->MarkForceClearCacheWithLastFrame();
         return;
     }
 }
@@ -3101,7 +3132,7 @@ void RSRenderNode::CheckFilterCacheAndUpdateDirtySlots(
     if (filterDrawable == nullptr) {
         return;
     }
-    filterDrawable->MarkNeedClearFilterCache();
+    filterDrawable->GetCachePlanner()->MarkNeedClearFilterCache(GetId());
     UpdateDirtySlotsAndPendingNodes(slot);
 }
 #endif
@@ -3116,7 +3147,7 @@ void RSRenderNode::MarkForceClearFilterCacheWithInvisible()
     for (auto& p : filterDrawableVec) {
         auto filterDrawable = GetFilterDrawable(p.second);
         if (p.first && filterDrawable != nullptr) {
-            filterDrawable->MarkFilterForceClearCache();
+            filterDrawable->GetCachePlanner()->MarkFilterForceClearCache();
             CheckFilterCacheAndUpdateDirtySlots(filterDrawable, p.second);
         }
     }
@@ -4899,8 +4930,9 @@ void RSRenderNode::NodeDrawLargeAreaBlur(std::pair<bool, bool>& nodeDrawLargeAre
     for (auto slotType : drawableSlotTypes) {
         auto drawable = GetFilterDrawable(slotType);
         if (drawable) {
-            flagPredict = flagPredict || drawable->IsDrawLargeAreaBlur();
-            flagCurrent = flagCurrent || drawable->IsDrawLargeAreaBlurPrecisely();
+            const auto& planner = drawable->GetCachePlanner();
+            flagPredict = flagPredict || (planner != nullptr && planner->WouldDrawLargeAreaBlur());
+            flagCurrent = flagCurrent || (planner != nullptr && planner->WouldDrawLargeAreaBlurPrecisely());
         }
     }
     nodeDrawLargeAreaBlur.first = flagPredict;

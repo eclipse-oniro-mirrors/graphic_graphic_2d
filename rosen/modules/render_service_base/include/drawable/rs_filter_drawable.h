@@ -24,7 +24,7 @@
 #include "common/rs_rect.h"
 #include "drawable/rs_drawable.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
-#include "feature/filter_cache_manager/rs_cache_update_manager.h"
+#include "feature/filter_cache_manager/rs_filter_cache_planner.h"
 #include "modifier_ng/rs_modifier_ng_type.h"
 #include "property/rs_properties_def.h"
 #include "render/rs_filter.h"
@@ -32,8 +32,6 @@
 namespace OHOS::Rosen {
 class RSRenderNode;
 class RSFilter;
-class RSFilterCacheManager;
-class RSCacheUpdateManager;
 namespace DrawableV2 {
 class RSFilterDrawable : public RSDrawable {
 public:
@@ -70,40 +68,20 @@ public:
     RectI GetLastVisibleSnapshotRegion(const RectI& defaultValue) const;
     RectI GetLastVisibleDrawRegion(const RectI& defaultValue) const;
 
-    // -------------------- filter cache  -------------------- //
-    // all of them are called from the main thread.
-    void MarkFilterRegionChanged();
-    void MarkFilterRegionInteractWithDirty();
-    void MarkFilterRegionIsLargeArea();
-    void MarkFilterForceUseCache(bool forceUseCache = true);
-    void MarkFilterForceClearCache();
-    void MarkEffectNode();
-    void MarkRotationChanged();
-    void MarkNodeIsOccluded(bool isOccluded);
-    void MarkForceClearCacheWithLastFrame();
-    void MarkNeedClearFilterCache();
-    void MarkInForegroundFilterAndCheckNeedForceClearCache(NodeId offscreenCanvasNodeId);
-    void MarkDebugEnabled();
-    bool MarkAIBarCacheStatus(bool intersectHwcDamage);
-    // Return true if the cache interval of aibar has been successfully reduced; otherwise, return false.
-    bool MarkForceReduceAIBarCacheInterval(bool intersectHwcDamage);
-    bool IsFilterCacheValid() const;
-    bool IsForceClearFilterCache() const;
-    bool IsForceUseFilterCache() const;
-    bool IsLastHpaeClearCache() const;
-    bool IsPendingPurge() const;
-    bool IsSkippingFrame() const;
-    bool IsAIBarFilter() const;
-    bool IsDrawLargeAreaBlur();
-    bool IsDrawLargeAreaBlurPrecisely();
+    // -------------------- filter cache -------------------- //
+    // The drawable holds the cache planner and cache manager directly; callers access them
+    // through the getters below instead of forwarding methods. The planner collects the
+    // per-frame conditions on the main thread and decides whether to keep or clear the cache;
+    // the manager executes the clearing / generating / reusing on the render thread.
+    const std::unique_ptr<RSFilterCachePlanner>& GetCachePlanner() const
+    {
+        return cachePlanner_;
+    }
+    const std::unique_ptr<RSFilterCacheManager>& GetCacheManager() const
+    {
+        return cacheManager_;
+    }
 
-    // all of them are called from the render thread.
-    bool IsFilterCacheValidForOcclusion();
-    bool IsFilterCacheValidForPartialRender() const;
-    const RectI GetFilterCachedRegion() const;
-
-    void UpdateNodeFilterApsRateToCacheManager(int32_t nodeApsRate);
-    void UpdateNodeFilterAppRateToCacheManager(int32_t nodeApsRate);
 protected:
     virtual std::shared_ptr<RSFilter> GetFilter(const RSRenderNode& node) const = 0;
     virtual bool RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const = 0;
@@ -148,7 +126,7 @@ protected:
     std::unique_ptr<FilterVisibleRectInfo> stagingVisibleRectInfo_;
     std::unique_ptr<FilterVisibleRectInfo> lastStagingVisibleRectInfo_;
     // -------------------- filter cache  -------------------- //
-    std::unique_ptr<RSFilterCacheManager> stagingCacheManager_;
+    std::unique_ptr<RSFilterCachePlanner> cachePlanner_;
     std::unique_ptr<RSFilterCacheManager> cacheManager_;
 
 private:

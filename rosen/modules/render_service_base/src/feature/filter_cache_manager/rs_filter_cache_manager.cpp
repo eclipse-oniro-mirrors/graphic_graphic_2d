@@ -14,7 +14,6 @@
  */
 
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
-#include "feature/filter_cache_manager/rs_cache_update_manager.h"
 #include "rs_trace.h"
 #include "common/rs_occlusion_region.h"
 #include "render/rs_filter.h"
@@ -77,14 +76,6 @@ RSFilterCacheManager::RSFilterCacheManager()
 RSFilterCacheManager::~RSFilterCacheManager()
 {
     InvalidateFilterCache(FilterCacheType::BOTH);
-}
-
-std::shared_ptr<RSCacheUpdateManager> RSFilterCacheManager::GetRSCacheUpdateManager()
-{
-    if (rsCacheUpdateManager_ == nullptr) {
-        rsCacheUpdateManager_ = std::make_shared<RSCacheUpdateManager>();
-    }
-    return rsCacheUpdateManager_;
 }
 
 std::string RSFilterCacheManager::GetCacheState() const
@@ -154,7 +145,7 @@ bool RSFilterCacheManager::DrawFilterUsingHpae(RSPaintFilterCanvas& paintFilterC
         ResetFilterCache(hpaeCacheManager->GetCachedSnapshot(),
             hpaeCacheManager->GetCachedFilteredSnapshot(), hpaeCacheManager->GetSnapshotRegion(), true);
         RSHpaeBaseData::GetInstance().SetBlurContentChanged(hpaeCacheManager->BlurContentChanged());
-        lastHpaeClearCache_ = !hpaeCacheManager->UseCacheImage();
+        storeFeedback_.lastHpaeClearCache = !hpaeCacheManager->UseCacheImage();
         return true;
     } else {
         hpaeCacheManager->InvalidateFilterCache(FilterCacheType::BOTH);
@@ -165,8 +156,7 @@ bool RSFilterCacheManager::DrawFilterUsingHpae(RSPaintFilterCanvas& paintFilterC
 
 void RSFilterCacheManager::DrawFilter(RSPaintFilterCanvas& canvas, const std::shared_ptr<RSDrawingFilter>& filter,
     NodeId nodeId, bool manuallyHandleFilterCache, bool shouldClearFilteredCache,
-    const std::optional<Drawing::RectI>& srcRect,
-    const std::optional<Drawing::RectI>& dstRect)
+    const std::optional<Drawing::RectI>& srcRect, const std::optional<Drawing::RectI>& dstRect)
 {
     takeNewSnapshot_ = false;
     RS_OPTIONAL_TRACE_FUNC();
@@ -185,7 +175,7 @@ void RSFilterCacheManager::DrawFilter(RSPaintFilterCanvas& canvas, const std::sh
     RS_TRACE_NAME_FMT("RSFilterCacheManager::DrawFilter status: %s", GetCacheState().c_str());
 #ifdef RS_ENABLE_GPU
     RSTagTracker tagTrackerCache(canvas.GetGPUContext(), RSTagTracker::TAGTYPE::TAG_FILTER_CACHE);
-    RSTagTracker tag = GetRSCacheUpdateManager()->GetFilterType() == RSFilter::FilterType::MATERIAL ?
+    RSTagTracker tag = cacheContext_.filterType == RSFilter::FilterType::MATERIAL ?
         RSTagTracker(canvas.GetGPUContext(), RSTagTracker::TAGTYPE::TAG_FILTER_MATERIAL_CACHE) :
         RSTagTracker(canvas.GetGPUContext(), RSTagTracker::TAGTYPE::TAG_FILTER_CACHE);
     RSTagTracker tagTracker(canvas.GetGPUContext(), RSTagTracker::SOURCETYPE::SOURCE_FILTERCACHEENABLEVMA, nodeId);
@@ -200,7 +190,7 @@ void RSFilterCacheManager::DrawFilter(RSPaintFilterCanvas& canvas, const std::sh
     if (cachedFilteredSnapshot_ == nullptr || cachedFilteredSnapshot_->cachedImage_ == nullptr) {
         bool drawWithoutSnapshotSuccess =
             manuallyHandleFilterCache ? DrawFilterWithoutSnapshot(canvas, filter, dst, shouldClearFilteredCache) :
-            DrawFilterWithoutSnapshot(canvas, filter, dst, renderClearFilteredCacheAfterDrawing_);
+            DrawFilterWithoutSnapshot(canvas, filter, dst, holdSnapshotAfterClear_);
         if (drawWithoutSnapshotSuccess) {
             return;
         }
@@ -243,7 +233,7 @@ const std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> RSFilterCacheManage
     // snapshotNeedUpdate_ is used to notify update snapshot for next frame
     // if GetBlurContentChanged(), snapshot should be task again
     snapshotNeedUpdate_ = RSHpaeBaseData::GetInstance().GetBlurContentChanged() &&
-        (!GetRSCacheUpdateManager()->forceUseCache_) && (GetRSCacheUpdateManager()->filterType_ != RSFilter::AIBAR);
+        !cacheContext_.forceUseCache && cacheContext_.filterType != RSFilter::AIBAR;
 
     if (cachedFilteredSnapshot_ == nullptr || cachedFilteredSnapshot_->cachedImage_ == nullptr) {
         GenerateFilteredSnapshot(canvas, filter, dst);
@@ -440,49 +430,28 @@ void RSFilterCacheManager::SetFilterInvalid(bool invalidFilter)
     filterInvalid_ = invalidFilter;
 }
 
-void RSFilterCacheManager::SwapDataAndInitStagingFlags(std::unique_ptr<RSFilterCacheManager>& cacheManager)
+void RSFilterCacheManager::SetFilterInvalid(bool invalidFilter)
 {
-    if (cacheManager == nullptr) {
-        return;
+    filterInvalid_ = invalidFilter;
+}
+
+bool RSFilterCacheManager::ShouldHoldSnapshotAfterClear() const
+{
+    if (cacheContext_.isEffectNode || cacheContext_.isSkipFrame) {
+        return cacheContext_.filterHashChanged;
     }
-    // stagingParams to renderParams
-    cacheManager->renderFilterHashChanged_ = GetRSCacheUpdateManager()->stagingFilterHashChanged_;
-    cacheManager->renderForceClearCacheForLastFrame_ = GetRSCacheUpdateManager()->stagingForceClearCacheForLastFrame_;
-    cacheManager->renderIsEffectNode_ = GetRSCacheUpdateManager()->stagingIsEffectNode_;
-    cacheManager->renderIsSkipFrame_ = GetRSCacheUpdateManager()->stagingIsSkipFrame_;
-    cacheManager->renderClearType_ = GetRSCacheUpdateManager()->stagingClearType_;
-
-    cacheManager->GetRSCacheUpdateManager()->stagingFilterRegionChanged_ =
-        GetRSCacheUpdateManager()->stagingFilterRegionChanged_;
-    cacheManager->GetRSCacheUpdateManager()->filterType_ = GetRSCacheUpdateManager()->filterType_;
-    cacheManager->GetRSCacheUpdateManager()->stagingIsOccluded_ = GetRSCacheUpdateManager()->stagingIsOccluded_;
-    cacheManager->ClearFilterCache();
-    cacheManager->GetRSCacheUpdateManager()->forceUseCache_ = GetRSCacheUpdateManager()->stagingForceUseCache_;
-    cacheManager->GetRSCacheUpdateManager()->belowDirty_ = GetRSCacheUpdateManager()->stagingFilterInteractWithDirty_;
-    cacheManager->GetRSCacheUpdateManager()->offscreenNodeId_ = GetRSCacheUpdateManager()->offscreenNodeId_;
-
-    // renderParams to stagingParams
-    GetRSCacheUpdateManager()->lastCacheType_ = cacheManager->GetRSCacheUpdateManager()->lastCacheType_;
-    lastHpaeClearCache_ = cacheManager->lastHpaeClearCache_;
-    cacheManager->lastHpaeClearCache_ = false;
-
-    // save staging param value
-    GetRSCacheUpdateManager()->lastOffscreenNodeId_ = GetRSCacheUpdateManager()->offscreenNodeId_;
-
-    // stagingParams init
-    GetRSCacheUpdateManager()->OnSyncStagingParams(cacheManager->GetRSCacheUpdateManager());
+    bool isSaveSnapshot = cacheContext_.filterHashChanged || GetCachedType() == FilterCacheType::NONE;
+    return EvaluateRetention(cacheContext_, GetCachedType).holdSnapshotAfterClear && isSaveSnapshot;
 }
 
 void RSFilterCacheManager::ClearFilterCache()
 {
     // 1. clear memory when region changed and is not the first time occured.
-    bool needClearMemoryForGpu =
-        GetRSCacheUpdateManager()->stagingFilterRegionChanged_ && GetCachedType() != FilterCacheType::NONE;
-    if ((GetRSCacheUpdateManager()->filterType_ == RSFilter::AIBAR && GetRSCacheUpdateManager()->stagingIsOccluded_) ||
-        IsFilterCacheMemExceedThreshold()) {
+    bool needClearMemoryForGpu = cacheContext_.filterRegionChanged && GetCachedType() != FilterCacheType::NONE;
+    if (IsFilterCacheMemExceedThreshold()) {
         InvalidateFilterCache(FilterCacheType::BOTH);
     } else {
-        InvalidateFilterCache(renderClearType_);
+        InvalidateFilterCache(cacheContext_.clearType);
     }
     // 2. clear memory when region changed without skip frame.
     needClearMemoryForGpu = needClearMemoryForGpu && GetCachedType() == FilterCacheType::NONE;
@@ -490,30 +459,16 @@ void RSFilterCacheManager::ClearFilterCache()
         SetFilterInvalid(true);
     }
 
-    // whether to clear blur images. true: clear blur image, false: clear snapshot
-    bool isSaveSnapshot = renderFilterHashChanged_ || GetCachedType() == FilterCacheType::NONE;
-    bool isAIbarWithLastFrame =
-        GetRSCacheUpdateManager()->filterType_ == RSFilter::AIBAR && renderForceClearCacheForLastFrame_; // last vsync
-    if ((GetRSCacheUpdateManager()->filterType_ != RSFilter::AIBAR || isAIbarWithLastFrame) && isSaveSnapshot) {
-        renderClearFilteredCacheAfterDrawing_ = true; // hold snapshot
-    } else {
-        renderClearFilteredCacheAfterDrawing_ = false;     // hold blur image
-    }
-    if (renderIsEffectNode_ || renderIsSkipFrame_) { renderClearFilteredCacheAfterDrawing_ = renderFilterHashChanged_; }
-    GetRSCacheUpdateManager()->lastCacheType_ =
-        GetRSCacheUpdateManager()->stagingIsOccluded_
-            ? GetCachedType()
-            : (renderClearFilteredCacheAfterDrawing_ ? FilterCacheType::SNAPSHOT : FilterCacheType::FILTERED_SNAPSHOT);
-    RS_TRACE_NAME_FMT("RSFilterCacheManager::ClearFilterCache, clearType:%d,"
-        " isOccluded_:%d, lastCacheType:%d needClearMemoryForGpu:%d ClearFilteredCacheAfterDrawing:%d",
-        renderClearType_, GetRSCacheUpdateManager()->stagingIsOccluded_, GetRSCacheUpdateManager()->lastCacheType_,
-        needClearMemoryForGpu, renderClearFilteredCacheAfterDrawing_);
-    ROSEN_LOGD("RSFilterCacheManager::ClearFilterCache, clearType:%{public}d,"
-        " isOccluded_:%{public}d, lastCacheType:%{public}d needClearMemoryForGpu:%{public}d"
-        " ClearFilteredCacheAfterDrawing:%{public}d",
-        static_cast<int>(renderClearType_), GetRSCacheUpdateManager()->stagingIsOccluded_,
-        static_cast<int>(GetRSCacheUpdateManager()->lastCacheType_), needClearMemoryForGpu,
-        renderClearFilteredCacheAfterDrawing_);
+    holdSnapshotAfterClear_ = ShouldHoldSnapshotAfterClear();
+    storeFeedback_.lastCacheType = holdSnapshotAfterClear_ ?
+        FilterCacheType::SNAPSHOT : FilterCacheType::FILTERED_SNAPSHOT;
+    RS_TRACE_NAME_FMT("RSFilterCacheManager::ClearFilterCache, clearType:%d, lastCacheType:%d "
+        "needClearMemoryForGpu:%d holdSnapshotAfterClear:%d",
+        cacheContext_.clearType, storeFeedback_.lastCacheType, needClearMemoryForGpu, holdSnapshotAfterClear_);
+    ROSEN_LOGD("RSFilterCacheManager::ClearFilterCache, clearType:%{public}d, lastCacheType:%{public}d "
+        "needClearMemoryForGpu:%{public}d holdSnapshotAfterClear:%{public}d",
+        static_cast<int>(cacheContext_.clearType), static_cast<int>(storeFeedback_.lastCacheType),
+        needClearMemoryForGpu, holdSnapshotAfterClear_);
 }
 
 // called after OnSync()
@@ -521,21 +476,21 @@ bool RSFilterCacheManager::IsFilterCacheValidForOcclusion()
 {
     auto cacheType = GetCachedType();
     RS_OPTIONAL_TRACE_NAME_FMT("RSFilterCacheManager::IsFilterCacheValidForOcclusion cacheType:%d renderClearType_:%d"
-        " offscreenNodeId_: %" PRIu64, cacheType, renderClearType_, GetRSCacheUpdateManager()->offscreenNodeId_);
+        " offscreenNodeId_: %" PRIu64, cacheType, cacheContext_.clearType, cacheContext_.offscreenNodeId);
     ROSEN_LOGD("RSFilterCacheManager::IsFilterCacheValidForOcclusion cacheType:%{public}d renderClearType_:%{public}d"
         " offscreenNodeId_: %{public}" PRIu64,
-        static_cast<int>(cacheType), static_cast<int>(renderClearType_), GetRSCacheUpdateManager()->offscreenNodeId_);
+        static_cast<int>(cacheType), static_cast<int>(cacheContext_.clearType), cacheContext_.offscreenNodeId);
 
-    return cacheType != FilterCacheType::NONE && GetRSCacheUpdateManager()->offscreenNodeId_ == INVALID_NODEID;
+    return cacheType != FilterCacheType::NONE && cacheContext_.offscreenNodeId == INVALID_NODEID;
 }
 
 bool RSFilterCacheManager::IsFilterCacheValidForPartialRender() const
 {
     auto cacheType = GetCachedType();
     RS_OPTIONAL_TRACE_NAME_FMT("RSFilterCacheManager::IsFilterCacheValidForPartialRender"
-        " cacheType:%d renderClearType_:%d", cacheType, renderClearType_);
+        " cacheType:%d renderClearType_:%d", cacheType, cacheContext_.clearType);
     ROSEN_LOGD("RSFilterCacheManager::IsFilterCacheValidForPartialRender cacheType:%{public}d"
-        " renderClearType_:%{public}d", static_cast<int>(cacheType), static_cast<int>(renderClearType_));
+        " renderClearType_:%{public}d", static_cast<int>(cacheType), static_cast<int>(cacheContext_.clearType));
 
     return cacheType == FilterCacheType::FILTERED_SNAPSHOT;
 }
@@ -615,13 +570,13 @@ bool RSFilterCacheManager::IsFilterCacheMemExceedThreshold() const
 
 bool RSFilterCacheManager::ForceUpadateCacheByHpae()
 {
-    if (GetRSCacheUpdateManager()->belowDirty_) {
+    if (cacheContext_.filterInteractWithDirty) {
         // if filter hash is changed, return false to use original rule
         return false;
     }
 
-    if (GetRSCacheUpdateManager()->forceUseCache_ || GetRSCacheUpdateManager()->filterType_ == RSFilter::AIBAR) {
-        // don't changed the cache rules by forceUseCache_ or AIBAR
+    if (cacheContext_.forceUseCache || cacheContext_.filterType == RSFilter::AIBAR) {
+        // don't changed the cache rules by forceUseCache or AIBAR
         return false;
     }
 
@@ -630,17 +585,17 @@ bool RSFilterCacheManager::ForceUpadateCacheByHpae()
 
 bool RSFilterCacheManager::LastHpaeClearCache() const
 {
-    return lastHpaeClearCache_;
+    return storeFeedback_.lastHpaeClearCache;
 }
 
 void RSFilterCacheManager::CompactFilterCache()
 {
     if (ForceUpadateCacheByHpae()) {
         RS_TRACE_NAME("blur content changed");
-        renderClearFilteredCacheAfterDrawing_ = true;
+        holdSnapshotAfterClear_ = true;
     }
 
-    InvalidateFilterCache(renderClearFilteredCacheAfterDrawing_ ?
+    InvalidateFilterCache(holdSnapshotAfterClear_ ?
         FilterCacheType::FILTERED_SNAPSHOT : FilterCacheType::SNAPSHOT);
 }
 
@@ -660,6 +615,21 @@ std::shared_ptr<Drawing::Surface> RSFilterCacheManager::CreateOffscreenSurface(
         }
     }
     return surface->MakeSurface(offscreenRect.GetWidth(), offscreenRect.GetHeight());
+}
+
+// ------------------------------ Sync API ------------------------------ //
+void RSFilterCacheManager::ApplyCacheContext(const FilterCacheContext& cacheContext)
+{
+    cacheContext_ = cacheContext;
+    ClearFilterCache();
+}
+
+// Build the last frame feedback for the staging side; the hpae clear flag is consumed once.
+StoreFeedback RSFilterCacheManager::BuildStoreFeedback()
+{
+    StoreFeedback storeFeedback = storeFeedback_;
+    storeFeedback_.lastHpaeClearCache = false;
+    return storeFeedback;
 }
 } // namespace Rosen
 } // namespace OHOS

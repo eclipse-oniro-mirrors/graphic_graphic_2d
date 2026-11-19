@@ -129,7 +129,7 @@ void RSEffectUtils::UpdateNodeFilterApsRateToDrawable(RSRenderNode& node, int32_
     UpdateNodeFilterRateToDrawable(
         node,
         [](std::shared_ptr<DrawableV2::RSFilterDrawable> drawable, int32_t rate) {
-            drawable->UpdateNodeFilterApsRateToCacheManager(rate);
+            drawable->GetCachePlanner()->SetNodeFilterApsRate(rate);
         },
         nodeApsRate, "UpdateNodeFilterApsRateToDrawable");
 }
@@ -139,7 +139,7 @@ void RSEffectUtils::UpdateNodeFilterAppRateToDrawable(RSRenderNode& node, int32_
     UpdateNodeFilterRateToDrawable(
         node,
         [](std::shared_ptr<DrawableV2::RSFilterDrawable> drawable, int32_t rate) {
-            drawable->UpdateNodeFilterAppRateToCacheManager(rate);
+            drawable->GetCachePlanner()->SetNodeFilterAppRate(rate);
         },
         nodeAppRate, "UpdateNodeFilterAppRateToDrawable");
 }
