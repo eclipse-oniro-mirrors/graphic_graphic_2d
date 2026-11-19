@@ -564,6 +564,11 @@ bool RSSystemProperties::GetPixelmapDfxEnabled()
     return false;
 }
 
+bool RSSystemProperties::GetColorPickerDumpEnabled()
+{
+    return false;
+}
+
 SubTreePrepareCheckType RSSystemProperties::GetSubTreePrepareCheckType()
 {
     return SubTreePrepareCheckType::ENABLED;

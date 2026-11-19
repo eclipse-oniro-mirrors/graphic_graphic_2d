@@ -16,8 +16,11 @@
 #include "feature/color_picker/rs_color_picker_utils.h"
 
 #include <atomic>
+#include <chrono>
 #include <cmath>
+#include <fstream>
 #include <limits>
+#include <string>
 
 #include "feature/color_picker/i_color_picker_manager.h"
 #include "feature/color_picker/rs_color_picker_thread.h"
@@ -36,7 +39,9 @@
 #include "pipeline/rs_render_node_map.h"
 #include "pipeline/rs_surface_render_node.h"
 #include "platform/common/rs_log.h"
+#include "platform/common/rs_system_properties.h"
 #include "render/rs_high_performance_visual_engine.h"
+#include "utils/data.h"
 
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
 #include "include/gpu/ganesh/vk/GrVkBackendSemaphore.h"
@@ -177,6 +182,111 @@ bool ExecColorPick(const std::weak_ptr<IColorPickerManager>& weakManager, ColorP
 }
 #endif
 } // namespace
+
+// Note: SkiaImageInfo::SkColorSpaceToDrawingColorSpace rebuilds every non-null color space with
+// ColorSpaceType::NO_TYPE (only the transfer function and matrix are kept), so sRGB and P3 are both
+// reported as "notype" here. The color space name is only a coarse hint for on-site debugging.
+std::string GetDumpColorSpaceName(const std::shared_ptr<Drawing::ColorSpace>& colorSpace)
+{
+    if (colorSpace == nullptr) {
+        return "none";
+    }
+    switch (colorSpace->GetType()) {
+        case Drawing::ColorSpace::ColorSpaceType::SRGB:
+            return "srgb";
+        case Drawing::ColorSpace::ColorSpaceType::SRGB_LINEAR:
+            return "srgblinear";
+        case Drawing::ColorSpace::ColorSpaceType::RGB:
+            return "rgb";
+        case Drawing::ColorSpace::ColorSpaceType::REF_IMAGE:
+            return "refimage";
+        case Drawing::ColorSpace::ColorSpaceType::NO_TYPE:
+            return "notype";
+        default:
+            return "unknown";
+    }
+}
+
+// Note: HDR offscreen buffers may use COLORTYPE_RGBA_F16, which is reported as "other" here and printed
+// as "sdr" in the file name; only COLORTYPE_RGBA_1010102 is treated as HDR when building the name.
+std::string GetDumpPixelFormatName(Drawing::ColorType colorType)
+{
+    switch (colorType) {
+        case Drawing::COLORTYPE_RGBA_8888:
+            return "rgba8888";
+        case Drawing::COLORTYPE_BGRA_8888:
+            return "bgra8888";
+        case Drawing::COLORTYPE_RGB_565:
+            return "rgb565";
+        case Drawing::COLORTYPE_N32:
+            return "n32";
+        case Drawing::COLORTYPE_RGBA_1010102:
+            return "rgba1010102";
+        default:
+            return "other";
+    }
+}
+
+int64_t NowMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+        .count();
+}
+
+// Debug only: write the color picker dump file, the render thread may be stalled while dumping
+bool WriteColorPickerDumpFile(const std::string& path, const void* data, size_t size)
+{
+    if (data == nullptr) {
+        return false;
+    }
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    if (!file.is_open()) {
+        RS_LOGW("ColorPicker dump: open file failed, path=%{public}s", path.c_str());
+        return false;
+    }
+    file.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
+    file.close();
+    if (!file) {
+        RS_LOGW("ColorPicker dump: write file failed, path=%{public}s", path.c_str());
+        return false;
+    }
+    return true;
+}
+
+// Debug only: dump the snapshot that is used for color picking. When the switch is on, the render thread
+// encodes the PNG and writes it to disk synchronously, which may stall the render thread, increase power
+// consumption and consume disk space (there is no rate limit or file rotation by design). Use it only for
+// on-site debugging and turn it off after the issue is captured.
+bool DumpColorPickerSnapshot(const std::shared_ptr<Drawing::Image>& snapshot, NodeId nodeId, bool enabled,
+    Drawing::Surface* surface, const std::string& dumpDir)
+{
+    if (snapshot == nullptr || !enabled || surface == nullptr) {
+        return false;
+    }
+    auto encoded = snapshot->EncodeToData(Drawing::EncodedImageFormat::PNG, 100);
+    if (encoded == nullptr) {
+        RS_LOGW("ColorPicker dump: encode png failed, nodeId=%{public}" PRIu64, static_cast<uint64_t>(nodeId));
+        return false;
+    }
+    constexpr const char* colorPickerDumpDir = "/data/service/el0/render_service";
+    const auto imageInfo = surface->GetImageInfo();
+    // Note: the color type is the only reliable HDR signal here, Surface::GetHdrScale() is a no-op for
+    // Skia backed surfaces and always returns 1.0f.
+    const bool isHdr = imageInfo.GetColorType() == Drawing::COLORTYPE_RGBA_1010102;
+    const std::string colorSpaceName = GetDumpColorSpaceName(imageInfo.GetColorSpace());
+    const std::string pixelFormatName = GetDumpPixelFormatName(imageInfo.GetColorType());
+    const std::string hdrName = isHdr ? "hdr" : "sdr";
+    const std::string fileName = "cp_" + std::to_string(NowMs()) + "_node" + std::to_string(nodeId) + "_" +
+                                 colorSpaceName + "_" + pixelFormatName + "_" + hdrName + ".png";
+    const std::string path = (dumpDir.empty() ? colorPickerDumpDir : dumpDir) + "/" + fileName;
+    const size_t size = encoded->GetSize();
+    if (!WriteColorPickerDumpFile(path, encoded->GetData(), size)) {
+        return false;
+    }
+    RS_LOGI("ColorPicker dump: nodeId=%{public}" PRIu64 " file=%{public}s size=%{public}zu",
+        static_cast<uint64_t>(nodeId), path.c_str(), size);
+    return true;
+}
 
 std::unique_ptr<ColorPickerInfo> CreateColorPickerInfo(Drawing::Surface* drawingSurface,
     const std::shared_ptr<Drawing::Image>& snapshot, std::weak_ptr<IColorPickerManager> manager)
@@ -330,6 +440,8 @@ bool ExtractSnapshotAndScheduleColorPick(RSPaintFilterCanvas& canvas,
         RS_LOGE("ExtractSnapshotAndScheduleColorPick: snapshot is null");
         return false;
     }
+
+    DumpColorPickerSnapshot(snapshot, filterId, RSSystemProperties::GetColorPickerDumpEnabled(), drawingSurface);
 
     // clang-format off
     // Try accelerated (hetero) color picker first
