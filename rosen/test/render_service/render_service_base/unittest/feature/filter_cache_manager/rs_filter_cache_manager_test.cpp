@@ -500,12 +500,12 @@ HWTEST_F(RSFilterCacheManagerTest, CacheContextExchangeTest, TestSize.Level1)
     auto stagingCachePlanner = std::make_unique<RSFilterCachePlanner>();
     EXPECT_NE(rsFilterCacheManager, nullptr);
 
-    stagingCachePlanner->context_.filterHashChanged = true;
+    stagingCachePlanner->cacheContext_.filterHashChanged = true;
     rsFilterCacheManager->ApplyCacheContext(stagingCachePlanner->BuildCacheContext());
     rsFilterCacheManager->ClearFilterCache();
     stagingCachePlanner->ApplyStoreFeedback(rsFilterCacheManager->BuildStoreFeedback());
-    stagingCachePlanner->OnSyncStagingParams();
-    EXPECT_FALSE(stagingCachePlanner->context_.filterHashChanged);
+    stagingCachePlanner->ResetStagingFlags();
+    EXPECT_FALSE(stagingCachePlanner->cacheContext_.filterHashChanged);
 
     // the exchange flow must be guarded by the caller when the render manager is null
     rsFilterCacheManager.reset();
@@ -513,7 +513,7 @@ HWTEST_F(RSFilterCacheManagerTest, CacheContextExchangeTest, TestSize.Level1)
         rsFilterCacheManager->ApplyCacheContext(stagingCachePlanner->BuildCacheContext());
         rsFilterCacheManager->ClearFilterCache();
         stagingCachePlanner->ApplyStoreFeedback(rsFilterCacheManager->BuildStoreFeedback());
-        stagingCachePlanner->OnSyncStagingParams();
+        stagingCachePlanner->ResetStagingFlags();
     }
 }
 
@@ -528,16 +528,16 @@ HWTEST_F(RSFilterCacheManagerTest, WouldDrawLargeAreaBlurTest, TestSize.Level1)
     auto cachePlanner = std::make_unique<RSFilterCachePlanner>();
     auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
     EXPECT_NE(rsFilterCacheManager, nullptr);
-    EXPECT_FALSE(cachePlanner->WouldDrawLargeAreaBlur());
-    cachePlanner->stagingIsLargeArea_ = true;
-    cachePlanner->canSkipFrame_ = false;
-    EXPECT_TRUE(cachePlanner->WouldDrawLargeAreaBlur());
-    cachePlanner->canSkipFrame_ = true;
-    cachePlanner->cacheUpdateInterval_ = 1;
-    cachePlanner->context_.filterInteractWithDirty = true;
-    EXPECT_TRUE(cachePlanner->WouldDrawLargeAreaBlur());
-    cachePlanner->cacheUpdateInterval_ = 0;
-    EXPECT_FALSE(cachePlanner->WouldDrawLargeAreaBlur());
+    EXPECT_FALSE(cachePlanner->IsDrawLargeAreaBlur());
+    cachePlanner->skipFrameController_.isLargeArea_ = true;
+    cachePlanner->skipFrameController_.canSkipFrame_ = false;
+    EXPECT_TRUE(cachePlanner->IsDrawLargeAreaBlur());
+    cachePlanner->skipFrameController_.canSkipFrame_ = true;
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
+    cachePlanner->cacheContext_.filterInteractWithDirty = true;
+    EXPECT_TRUE(cachePlanner->IsDrawLargeAreaBlur());
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 0);
+    EXPECT_FALSE(cachePlanner->IsDrawLargeAreaBlur());
 }
 
 /**
@@ -552,40 +552,40 @@ HWTEST_F(RSFilterCacheManagerTest, WouldDrawLargeAreaBlurPrecisely, TestSize.Lev
     auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
     EXPECT_NE(rsFilterCacheManager, nullptr);
 
-    EXPECT_FALSE(cachePlanner->WouldDrawLargeAreaBlurPrecisely());
-    cachePlanner->stagingIsLargeArea_ = true; // default value is false
-    EXPECT_TRUE(cachePlanner->WouldDrawLargeAreaBlurPrecisely());
+    EXPECT_FALSE(cachePlanner->IsDrawLargeAreaBlurPrecisely());
+    cachePlanner->skipFrameController_.isLargeArea_ = true; // default value is false
+    EXPECT_TRUE(cachePlanner->IsDrawLargeAreaBlurPrecisely());
 
     cachePlanner->stagingParams_.forceClearCache = true; // default value is false
-    EXPECT_TRUE(cachePlanner->WouldDrawLargeAreaBlurPrecisely());
+    EXPECT_TRUE(cachePlanner->IsDrawLargeAreaBlurPrecisely());
     cachePlanner->stagingParams_.forceClearCache = false;
 
-    EXPECT_TRUE(cachePlanner->WouldDrawLargeAreaBlurPrecisely());
-    cachePlanner->context_.filterHashChanged = true; // default value is false
-    cachePlanner->WouldDrawLargeAreaBlurPrecisely();
-    cachePlanner->canSkipFrame_ = true; // default value is false
-    cachePlanner->WouldDrawLargeAreaBlurPrecisely();
+    EXPECT_TRUE(cachePlanner->IsDrawLargeAreaBlurPrecisely());
+    cachePlanner->cacheContext_.filterHashChanged = true; // default value is false
+    cachePlanner->IsDrawLargeAreaBlurPrecisely();
+    cachePlanner->skipFrameController_.canSkipFrame_ = true; // default value is false
+    cachePlanner->IsDrawLargeAreaBlurPrecisely();
 
-    cachePlanner->context_.filterHashChanged = false; // reset value
-    EXPECT_FALSE(cachePlanner->WouldDrawLargeAreaBlurPrecisely());
-    cachePlanner->context_.filterRegionChanged = true; // default value is false
-    cachePlanner->WouldDrawLargeAreaBlurPrecisely();
-    cachePlanner->context_.filterHashChanged = true;
-    cachePlanner->WouldDrawLargeAreaBlurPrecisely();
-    cachePlanner->context_.filterInteractWithDirty = true; // default value is false
-    cachePlanner->WouldDrawLargeAreaBlurPrecisely();
+    cachePlanner->cacheContext_.filterHashChanged = false; // reset value
+    EXPECT_FALSE(cachePlanner->IsDrawLargeAreaBlurPrecisely());
+    cachePlanner->cacheContext_.filterRegionChanged = true; // default value is false
+    cachePlanner->IsDrawLargeAreaBlurPrecisely();
+    cachePlanner->cacheContext_.filterHashChanged = true;
+    cachePlanner->IsDrawLargeAreaBlurPrecisely();
+    cachePlanner->cacheContext_.filterInteractWithDirty = true; // default value is false
+    cachePlanner->IsDrawLargeAreaBlurPrecisely();
 
-    cachePlanner->cacheUpdateInterval_ = 0;
-    EXPECT_TRUE(cachePlanner->WouldDrawLargeAreaBlurPrecisely());
-    cachePlanner->cacheUpdateInterval_ = 1;
-    cachePlanner->WouldDrawLargeAreaBlurPrecisely();
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 0);
+    EXPECT_TRUE(cachePlanner->IsDrawLargeAreaBlurPrecisely());
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
+    cachePlanner->IsDrawLargeAreaBlurPrecisely();
 
     cachePlanner->storeFeedback_.lastCacheType = FilterCacheType::FILTERED_SNAPSHOT;
-    EXPECT_TRUE(cachePlanner->WouldDrawLargeAreaBlurPrecisely());
-    cachePlanner->context_.filterHashChanged = false;
-    EXPECT_FALSE(cachePlanner->WouldDrawLargeAreaBlurPrecisely());
+    EXPECT_TRUE(cachePlanner->IsDrawLargeAreaBlurPrecisely());
+    cachePlanner->cacheContext_.filterHashChanged = false;
+    EXPECT_FALSE(cachePlanner->IsDrawLargeAreaBlurPrecisely());
     cachePlanner->storeFeedback_.lastCacheType = FilterCacheType::SNAPSHOT;
-    EXPECT_FALSE(cachePlanner->WouldDrawLargeAreaBlurPrecisely());
+    EXPECT_FALSE(cachePlanner->IsDrawLargeAreaBlurPrecisely());
 }
 
 /**
@@ -684,44 +684,45 @@ HWTEST_F(RSFilterCacheManagerTest, IsForceUseFilterCacheTest, TestSize.Level1)
     cachePlanner->stagingParams_.forceClearCache = false;
     EXPECT_FALSE(cachePlanner->IsForceClearFilterCache());
 
-    cachePlanner->context_.filterRegionChanged = false;
+    cachePlanner->cacheContext_.filterRegionChanged = false;
     cachePlanner->MarkFilterRegionChanged();
-    EXPECT_TRUE(cachePlanner->context_.filterRegionChanged);
+    EXPECT_TRUE(cachePlanner->cacheContext_.filterRegionChanged);
 
-    cachePlanner->context_.filterInteractWithDirty = false;
-    cachePlanner->MarkFilterRegionInteractWithDirty();
-    EXPECT_TRUE(cachePlanner->context_.filterInteractWithDirty);
+    cachePlanner->cacheContext_.filterInteractWithDirty = false;
+    cachePlanner->MarkFilterBelowDirty();
+    EXPECT_TRUE(cachePlanner->cacheContext_.filterInteractWithDirty);
 
-    cachePlanner->context_.forceClearCacheForLastFrame = false;
+    cachePlanner->cacheContext_.forceClearCacheForLastFrame = false;
     cachePlanner->MarkForceClearCacheWithLastFrame();
-    EXPECT_TRUE(cachePlanner->context_.forceClearCacheForLastFrame);
+    EXPECT_TRUE(cachePlanner->cacheContext_.forceClearCacheForLastFrame);
 
-    cachePlanner->stagingIsLargeArea_ = false;
-    cachePlanner->MarkFilterRegionIsLargeArea();
-    EXPECT_TRUE(cachePlanner->stagingIsLargeArea_);
+    cachePlanner->skipFrameController_.isLargeArea_ = false;
+    cachePlanner->MarkFilterRegionIsLargeArea(RSSystemProperties::GetFilterCacheSizeThreshold() + 1,
+        RSSystemProperties::GetFilterCacheSizeThreshold() + 1);
+    EXPECT_TRUE(cachePlanner->skipFrameController_.isLargeArea_);
 
-    cachePlanner->context_.isEffectNode = false;
+    cachePlanner->cacheContext_.isEffectNode = false;
     cachePlanner->MarkEffectNode();
-    EXPECT_TRUE(cachePlanner->context_.isEffectNode);
+    EXPECT_TRUE(cachePlanner->cacheContext_.isEffectNode);
 
-    cachePlanner->context_.filterInteractWithDirty = false;
-    cachePlanner->pendingPurge_ = true;
-    EXPECT_TRUE(cachePlanner->NeedPendingPurge());
-    cachePlanner->context_.filterInteractWithDirty = true;
-    cachePlanner->pendingPurge_ = false;
-    EXPECT_FALSE(cachePlanner->NeedPendingPurge());
-    cachePlanner->context_.filterInteractWithDirty = true;
-    cachePlanner->pendingPurge_ = true;
-    EXPECT_FALSE(cachePlanner->NeedPendingPurge());
+    cachePlanner->cacheContext_.filterInteractWithDirty = false;
+    cachePlanner->skipFrameController_.pendingPurge_ = true;
+    EXPECT_TRUE(cachePlanner->IsPendingPurge());
+    cachePlanner->cacheContext_.filterInteractWithDirty = true;
+    cachePlanner->skipFrameController_.pendingPurge_ = false;
+    EXPECT_FALSE(cachePlanner->IsPendingPurge());
+    cachePlanner->cacheContext_.filterInteractWithDirty = true;
+    cachePlanner->skipFrameController_.pendingPurge_ = true;
+    EXPECT_FALSE(cachePlanner->IsPendingPurge());
 
-    cachePlanner->context_.filterInteractWithDirty = true;
+    cachePlanner->cacheContext_.filterInteractWithDirty = true;
     cachePlanner->stagingParams_.rotationChanged = true;
-    cachePlanner->cacheUpdateInterval_=1;
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     EXPECT_TRUE(cachePlanner->IsSkippingFrame());
-    cachePlanner->cacheUpdateInterval_=0;
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 0);
     EXPECT_FALSE(cachePlanner->IsSkippingFrame());
-    cachePlanner->cacheUpdateInterval_=1;
-    cachePlanner->context_.filterInteractWithDirty = false;
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
+    cachePlanner->cacheContext_.filterInteractWithDirty = false;
     cachePlanner->stagingParams_.rotationChanged = false;
     EXPECT_FALSE(cachePlanner->IsSkippingFrame());
 }
@@ -742,9 +743,6 @@ HWTEST_F(RSFilterCacheManagerTest, MarkRotationChangedTest, TestSize.Level1)
     cachePlanner->MarkRotationChanged();
     EXPECT_TRUE(cachePlanner->stagingParams_.rotationChanged);
 
-    cachePlanner->context_.isOccluded = false;
-    cachePlanner->MarkNodeIsOccluded(true);
-    EXPECT_TRUE(cachePlanner->context_.isOccluded);
 
     cachePlanner->stagingParams_.isFilterCacheValid = true;
     EXPECT_TRUE(cachePlanner->IsFilterCacheValid());
@@ -767,10 +765,10 @@ HWTEST_F(RSFilterCacheManagerTest, RecordFilterInfosTest, TestSize.Level1)
     cachePlanner->RecordFilterInfos(rsFilter);
     std::shared_ptr<RSRenderFilterParaBase> shaderFilter = std::make_shared<RSRenderFilterParaBase>();
     EXPECT_NE(shaderFilter, nullptr);
-    cachePlanner->stagingCachedFilterHash_ = 1;
+    cachePlanner->cachedFilterHash_ = 1;
     rsFilter = std::make_shared<RSDrawingFilter>(shaderFilter);
     cachePlanner->RecordFilterInfos(rsFilter);
-    EXPECT_EQ(cachePlanner->stagingCachedFilterHash_, rsFilter->Hash());
+    EXPECT_EQ(cachePlanner->cachedFilterHash_, rsFilter->Hash());
 
     // RSProperties::FilterCacheEnabled is true
     rsFilterCacheManager->ClearFilterCache();
@@ -786,29 +784,29 @@ HWTEST_F(RSFilterCacheManagerTest, RecordFilterInfosTest, TestSize.Level1)
     std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
     rsFilterCacheManager->ClearFilterCache();
 
-    cachePlanner->pendingPurge_ = true;
+    cachePlanner->skipFrameController_.pendingPurge_ = true;
     cachePlanner->UpdateFlags(FilterCacheType::NONE, false);
-    EXPECT_FALSE(cachePlanner->pendingPurge_);
-    cachePlanner->context_.filterInteractWithDirty = true;
-    cachePlanner->cacheUpdateInterval_ = 3;
+    EXPECT_FALSE(cachePlanner->skipFrameController_.pendingPurge_);
+    cachePlanner->cacheContext_.filterInteractWithDirty = true;
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 3);
     cachePlanner->UpdateFlags(FilterCacheType::NONE, true);
-    EXPECT_EQ(cachePlanner->cacheUpdateInterval_, 2);
-    cachePlanner->context_.filterInteractWithDirty = false;
+    EXPECT_EQ(cachePlanner->skipFrameController_.budget_.GetRemaining(), 2);
+    cachePlanner->cacheContext_.filterInteractWithDirty = false;
     cachePlanner->stagingParams_.rotationChanged = true;
     cachePlanner->UpdateFlags(FilterCacheType::NONE, true);
-    EXPECT_EQ(cachePlanner->cacheUpdateInterval_, 1);
+    EXPECT_EQ(cachePlanner->skipFrameController_.budget_.GetRemaining(), 1);
     cachePlanner->stagingParams_.rotationChanged = false;
-    cachePlanner->context_.filterType = RSFilter::AIBAR;
+    cachePlanner->cacheContext_.filterType = RSFilter::AIBAR;
     cachePlanner->UpdateFlags(FilterCacheType::NONE, true);
-    EXPECT_EQ(cachePlanner->cacheUpdateInterval_, 1);
+    EXPECT_EQ(cachePlanner->skipFrameController_.budget_.GetRemaining(), 1);
     cachePlanner->stagingIsAIBarInteractWithHWC_ = true;
-    cachePlanner->cacheUpdateInterval_ = 0;
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 0);
     cachePlanner->UpdateFlags(FilterCacheType::NONE, true);
-    EXPECT_EQ(cachePlanner->cacheUpdateInterval_, 0);
-    cachePlanner->cacheUpdateInterval_ = 3;
+    EXPECT_EQ(cachePlanner->skipFrameController_.budget_.GetRemaining(), 0);
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 3);
     cachePlanner->stagingIsAIBarInteractWithHWC_ = true;
     cachePlanner->UpdateFlags(FilterCacheType::NONE, true);
-    EXPECT_EQ(cachePlanner->cacheUpdateInterval_, 2);
+    EXPECT_EQ(cachePlanner->skipFrameController_.budget_.GetRemaining(), 2);
 }
 
 /**
@@ -822,13 +820,13 @@ HWTEST_F(RSFilterCacheManagerTest, ReduceCacheUpdateIntervalIfPendingPurgeTest, 
     auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
     EXPECT_NE(rsFilterCacheManager, nullptr);
 
-    cachePlanner->cacheUpdateInterval_ = 0;
-    EXPECT_FALSE(cachePlanner->ReduceCacheUpdateIntervalIfPendingPurge());
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 0);
+    EXPECT_FALSE(cachePlanner->MarkAIBarForceReduceInterval(false));
 
-    cachePlanner->cacheUpdateInterval_ = 1;
-    EXPECT_TRUE(cachePlanner->ReduceCacheUpdateIntervalIfPendingPurge());
-    cachePlanner->pendingPurge_ = true;
-    EXPECT_TRUE(cachePlanner->ReduceCacheUpdateIntervalIfPendingPurge());
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
+    EXPECT_TRUE(cachePlanner->MarkAIBarForceReduceInterval(false));
+    cachePlanner->skipFrameController_.pendingPurge_ = true;
+    EXPECT_TRUE(cachePlanner->MarkAIBarForceReduceInterval(false));
 }
 
 /**
@@ -843,20 +841,20 @@ HWTEST_F(RSFilterCacheManagerTest, CheckAndUpdateAIBarCacheStatusTest, TestSize.
     auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
     EXPECT_NE(rsFilterCacheManager, nullptr);
 
-    EXPECT_FALSE(cachePlanner->CheckAndUpdateAIBarCacheStatus(false));
-    cachePlanner->context_.filterType = RSFilter::AIBAR;
-    EXPECT_FALSE(cachePlanner->CheckAndUpdateAIBarCacheStatus(false));
-    cachePlanner->cacheUpdateInterval_ = 1;
-    cachePlanner->context_.forceClearCacheForLastFrame = true;
-    EXPECT_FALSE(cachePlanner->CheckAndUpdateAIBarCacheStatus(false));
-    cachePlanner->context_.forceClearCacheForLastFrame = false;
-    EXPECT_TRUE(cachePlanner->CheckAndUpdateAIBarCacheStatus(false));
-    cachePlanner->pendingPurge_ = false;
-    EXPECT_TRUE(cachePlanner->CheckAndUpdateAIBarCacheStatus(false));
-    EXPECT_TRUE(cachePlanner->CheckAndUpdateAIBarCacheStatus(true));
-    cachePlanner->pendingPurge_ = true;
-    EXPECT_TRUE(cachePlanner->CheckAndUpdateAIBarCacheStatus(false));
-    EXPECT_TRUE(cachePlanner->CheckAndUpdateAIBarCacheStatus(true));
+    EXPECT_FALSE(cachePlanner->MarkAIBarCacheStatus(false));
+    cachePlanner->cacheContext_.filterType = RSFilter::AIBAR;
+    EXPECT_FALSE(cachePlanner->MarkAIBarCacheStatus(false));
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
+    cachePlanner->cacheContext_.forceClearCacheForLastFrame = true;
+    EXPECT_FALSE(cachePlanner->MarkAIBarCacheStatus(false));
+    cachePlanner->cacheContext_.forceClearCacheForLastFrame = false;
+    EXPECT_TRUE(cachePlanner->MarkAIBarCacheStatus(false));
+    cachePlanner->skipFrameController_.pendingPurge_ = false;
+    EXPECT_TRUE(cachePlanner->MarkAIBarCacheStatus(false));
+    EXPECT_TRUE(cachePlanner->MarkAIBarCacheStatus(true));
+    cachePlanner->skipFrameController_.pendingPurge_ = true;
+    EXPECT_TRUE(cachePlanner->MarkAIBarCacheStatus(false));
+    EXPECT_TRUE(cachePlanner->MarkAIBarCacheStatus(true));
 }
 
 /**
@@ -871,38 +869,38 @@ HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheTest, TestSize.Level1
     auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
     EXPECT_NE(rsFilterCacheManager, nullptr);
     NodeId nodeId = 0;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
+    cachePlanner->ResolveCacheState(nodeId);
     cachePlanner->stagingParams_.isFilterCacheValid = true;
-    cachePlanner->context_.forceClearCacheForLastFrame = true;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
+    cachePlanner->cacheContext_.forceClearCacheForLastFrame = true;
+    cachePlanner->ResolveCacheState(nodeId);
     EXPECT_FALSE(cachePlanner->stagingParams_.isFilterCacheValid);
-    cachePlanner->context_.forceClearCacheForLastFrame = false;
+    cachePlanner->cacheContext_.forceClearCacheForLastFrame = false;
     cachePlanner->storeFeedback_.lastCacheType = FilterCacheType::NONE;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
+    cachePlanner->ResolveCacheState(nodeId);
     cachePlanner->storeFeedback_.lastCacheType = FilterCacheType::SNAPSHOT;
-    cachePlanner->context_.forceUseCache = true;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
-    cachePlanner->context_.forceUseCache = false;
+    cachePlanner->cacheContext_.forceUseCache = true;
+    cachePlanner->ResolveCacheState(nodeId);
+    cachePlanner->cacheContext_.forceUseCache = false;
     cachePlanner->stagingParams_.forceClearCache = true;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
+    cachePlanner->ResolveCacheState(nodeId);
     cachePlanner->stagingParams_.forceClearCache = false;
-    cachePlanner->context_.filterRegionChanged = true;
+    cachePlanner->cacheContext_.filterRegionChanged = true;
     cachePlanner->stagingParams_.rotationChanged = false;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
-    cachePlanner->context_.filterRegionChanged = false;
-    cachePlanner->context_.filterInteractWithDirty = false;
-    cachePlanner->pendingPurge_ = true;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
-    cachePlanner->context_.filterInteractWithDirty = true;
-    cachePlanner->cacheUpdateInterval_ = 0;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
-    cachePlanner->context_.filterInteractWithDirty = false;
-    cachePlanner->pendingPurge_ = false;
+    cachePlanner->ResolveCacheState(nodeId);
+    cachePlanner->cacheContext_.filterRegionChanged = false;
+    cachePlanner->cacheContext_.filterInteractWithDirty = false;
+    cachePlanner->skipFrameController_.pendingPurge_ = true;
+    cachePlanner->ResolveCacheState(nodeId);
+    cachePlanner->cacheContext_.filterInteractWithDirty = true;
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 0);
+    cachePlanner->ResolveCacheState(nodeId);
+    cachePlanner->cacheContext_.filterInteractWithDirty = false;
+    cachePlanner->skipFrameController_.pendingPurge_ = false;
     cachePlanner->stagingParams_.rotationChanged = true;
-    cachePlanner->cacheUpdateInterval_ = 0;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
-    cachePlanner->cacheUpdateInterval_ = 1;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 0);
+    cachePlanner->ResolveCacheState(nodeId);
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
+    cachePlanner->ResolveCacheState(nodeId);
 }
 
 /**
@@ -919,17 +917,18 @@ HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForSkipFrameWithBelow
     BuildFilteredCache(rsFilterCacheManager, cachePlanner);
 
     cachePlanner->RecordFilterInfos(canSkipFrameFilter1_);
-    cachePlanner->context_.filterHashChanged = false;
-    cachePlanner->MarkFilterRegionIsLargeArea();
-    cachePlanner->cacheUpdateInterval_ = 1;
+    cachePlanner->cacheContext_.filterHashChanged = false;
+    cachePlanner->MarkFilterRegionIsLargeArea(RSSystemProperties::GetFilterCacheSizeThreshold() + 1,
+        RSSystemProperties::GetFilterCacheSizeThreshold() + 1);
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
 
-    cachePlanner->MarkFilterRegionInteractWithDirty();
+    cachePlanner->MarkFilterBelowDirty();
 
     NodeId nodeId = 0;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
+    cachePlanner->ResolveCacheState(nodeId);
 
-    EXPECT_EQ(cachePlanner->context_.clearType, FilterCacheType::NONE);
-    EXPECT_EQ(cachePlanner->cacheUpdateInterval_, 0);
+    EXPECT_EQ(cachePlanner->cacheContext_.clearType, FilterCacheType::NONE);
+    EXPECT_EQ(cachePlanner->skipFrameController_.budget_.GetRemaining(), 0);
 }
 
 /**
@@ -947,13 +946,14 @@ HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForSkipFrameWithHashC
 
     cachePlanner->RecordFilterInfos(canSkipFrameFilter1_);
     cachePlanner->RecordFilterInfos(canSkipFrameFilter2_);
-    cachePlanner->MarkFilterRegionIsLargeArea();
-    cachePlanner->cacheUpdateInterval_ = 1;
+    cachePlanner->MarkFilterRegionIsLargeArea(RSSystemProperties::GetFilterCacheSizeThreshold() + 1,
+        RSSystemProperties::GetFilterCacheSizeThreshold() + 1);
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
 
     NodeId nodeId = 0;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
+    cachePlanner->ResolveCacheState(nodeId);
 
-    EXPECT_EQ(cachePlanner->context_.clearType, FilterCacheType::FILTERED_SNAPSHOT);
+    EXPECT_EQ(cachePlanner->cacheContext_.clearType, FilterCacheType::FILTERED_SNAPSHOT);
 }
 
 /**
@@ -971,15 +971,16 @@ HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForSkipFrameWithPrima
     cachePlanner->storeFeedback_.lastCacheType = FilterCacheType::FILTERED_SNAPSHOT;
 
     cachePlanner->RecordFilterInfos(canSkipFrameFilter1_);
-    cachePlanner->MarkFilterRegionIsLargeArea();
-    cachePlanner->cacheUpdateInterval_ = 1;
+    cachePlanner->MarkFilterRegionIsLargeArea(RSSystemProperties::GetFilterCacheSizeThreshold() + 1,
+        RSSystemProperties::GetFilterCacheSizeThreshold() + 1);
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     cachePlanner->lastOffscreenNodeId_ = 1000;
     cachePlanner->MarkInForegroundFilterAndCheckNeedForceClearCache(INVALID_NODEID);
 
     NodeId nodeId = 0;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
+    cachePlanner->ResolveCacheState(nodeId);
 
-    EXPECT_EQ(cachePlanner->context_.clearType, FilterCacheType::BOTH);
+    EXPECT_EQ(cachePlanner->cacheContext_.clearType, FilterCacheType::BOTH);
 }
 
 /**
@@ -1001,7 +1002,7 @@ HWTEST_F(RSFilterCacheManagerTest, MarkInForegroundFilterAndCheckNeedForceClearC
     cachePlanner->MarkInForegroundFilterAndCheckNeedForceClearCache(INVALID_NODEID);
 
     EXPECT_FALSE(cachePlanner->stagingParams_.forceClearCache);
-    EXPECT_EQ(cachePlanner->context_.offscreenNodeId, INVALID_NODEID);
+    EXPECT_EQ(cachePlanner->cacheContext_.offscreenNodeId, INVALID_NODEID);
 }
 
 /**
@@ -1018,15 +1019,16 @@ HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForSkipFrameWithFilte
     BuildFilteredCache(rsFilterCacheManager, cachePlanner);
 
     cachePlanner->RecordFilterInfos(canSkipFrameFilter1_);
-    cachePlanner->MarkFilterRegionIsLargeArea();
-    cachePlanner->cacheUpdateInterval_ = 1;
+    cachePlanner->MarkFilterRegionIsLargeArea(RSSystemProperties::GetFilterCacheSizeThreshold() + 1,
+        RSSystemProperties::GetFilterCacheSizeThreshold() + 1);
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
 
     cachePlanner->MarkFilterRegionChanged();
 
     NodeId nodeId = 0;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
+    cachePlanner->ResolveCacheState(nodeId);
 
-    EXPECT_EQ(cachePlanner->context_.clearType, FilterCacheType::BOTH);
+    EXPECT_EQ(cachePlanner->cacheContext_.clearType, FilterCacheType::BOTH);
 }
 
 /**
@@ -1043,15 +1045,16 @@ HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForRotationChange, Te
     BuildFilteredCache(rsFilterCacheManager, cachePlanner);
 
     cachePlanner->RecordFilterInfos(canSkipFrameFilter1_);
-    cachePlanner->MarkFilterRegionIsLargeArea();
-    cachePlanner->cacheUpdateInterval_ = 0;
+    cachePlanner->MarkFilterRegionIsLargeArea(RSSystemProperties::GetFilterCacheSizeThreshold() + 1,
+        RSSystemProperties::GetFilterCacheSizeThreshold() + 1);
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 0);
 
     cachePlanner->MarkRotationChanged();
 
     NodeId nodeId = 0;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
+    cachePlanner->ResolveCacheState(nodeId);
 
-    EXPECT_EQ(cachePlanner->context_.clearType, FilterCacheType::BOTH);
+    EXPECT_EQ(cachePlanner->cacheContext_.clearType, FilterCacheType::BOTH);
 }
 
 /**
@@ -1068,12 +1071,12 @@ HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForBelowDirty, TestSi
     BuildFilteredCache(rsFilterCacheManager, cachePlanner);
 
     cachePlanner->RecordFilterInfos(cannotSkipFrameFilter_);
-    cachePlanner->MarkFilterRegionInteractWithDirty();
+    cachePlanner->MarkFilterBelowDirty();
 
     NodeId nodeId = 0;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
+    cachePlanner->ResolveCacheState(nodeId);
 
-    EXPECT_EQ(cachePlanner->context_.clearType, FilterCacheType::BOTH);
+    EXPECT_EQ(cachePlanner->cacheContext_.clearType, FilterCacheType::BOTH);
 }
 
 /**
@@ -1092,9 +1095,9 @@ HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForFilterRegionChange
     cachePlanner->MarkFilterRegionChanged();
 
     NodeId nodeId = 0;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
+    cachePlanner->ResolveCacheState(nodeId);
 
-    EXPECT_EQ(cachePlanner->context_.clearType, FilterCacheType::BOTH);
+    EXPECT_EQ(cachePlanner->cacheContext_.clearType, FilterCacheType::BOTH);
 }
 
 /**
@@ -1113,9 +1116,9 @@ HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForHashChangeWithFilt
     cachePlanner->RecordFilterInfos(canSkipFrameFilter2_);
 
     NodeId nodeId = 0;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
+    cachePlanner->ResolveCacheState(nodeId);
 
-    EXPECT_EQ(cachePlanner->context_.clearType, FilterCacheType::FILTERED_SNAPSHOT);
+    EXPECT_EQ(cachePlanner->cacheContext_.clearType, FilterCacheType::FILTERED_SNAPSHOT);
 }
 
 /**
@@ -1134,9 +1137,9 @@ HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForHashChangeWithSnap
     cachePlanner->RecordFilterInfos(canSkipFrameFilter2_);
 
     NodeId nodeId = 0;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
+    cachePlanner->ResolveCacheState(nodeId);
 
-    EXPECT_EQ(cachePlanner->context_.clearType, FilterCacheType::FILTERED_SNAPSHOT);
+    EXPECT_EQ(cachePlanner->cacheContext_.clearType, FilterCacheType::FILTERED_SNAPSHOT);
 }
 
 /**
@@ -1151,12 +1154,12 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheForPendingPurgeWithoutDirty, 
     auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
     EXPECT_NE(rsFilterCacheManager, nullptr);
     BuildCache(rsFilterCacheManager, cachePlanner);
-    cachePlanner->pendingPurge_ = true;
+    cachePlanner->skipFrameController_.pendingPurge_ = true;
 
     NodeId nodeId = 0;
-    cachePlanner->MarkNeedClearFilterCache(nodeId);
+    cachePlanner->ResolveCacheState(nodeId);
 
-    EXPECT_EQ(cachePlanner->context_.clearType, FilterCacheType::BOTH);
+    EXPECT_EQ(cachePlanner->cacheContext_.clearType, FilterCacheType::BOTH);
 }
 
 /**
@@ -2666,11 +2669,11 @@ HWTEST_F(RSFilterCacheManagerTest, ReduceCacheUpdateIntervalTest001, TestSize.Le
     auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
     ASSERT_NE(rsFilterCacheManager, nullptr);
 
-    cachePlanner->cacheUpdateInterval_ = 0;
-    EXPECT_FALSE(cachePlanner->ReduceCacheUpdateInterval());
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 0);
+    EXPECT_FALSE(cachePlanner->MarkAIBarForceReduceInterval(true));
 
-    cachePlanner->cacheUpdateInterval_ = -1;
-    EXPECT_FALSE(cachePlanner->ReduceCacheUpdateInterval());
+    cachePlanner->skipFrameController_.budget_.GetRemaining() = -1;
+    EXPECT_FALSE(cachePlanner->MarkAIBarForceReduceInterval(true));
 }
 
 /**
@@ -2684,19 +2687,19 @@ HWTEST_F(RSFilterCacheManagerTest, ReduceCacheUpdateIntervalTest002, TestSize.Le
     auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
     ASSERT_NE(rsFilterCacheManager, nullptr);
 
-    cachePlanner->cacheUpdateInterval_ = 3;
-    cachePlanner->pendingPurge_ = false;
-    EXPECT_TRUE(cachePlanner->ReduceCacheUpdateInterval());
-    EXPECT_EQ(cachePlanner->cacheUpdateInterval_, 2);
-    EXPECT_TRUE(cachePlanner->pendingPurge_);
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 3);
+    cachePlanner->skipFrameController_.pendingPurge_ = false;
+    EXPECT_TRUE(cachePlanner->MarkAIBarForceReduceInterval(true));
+    EXPECT_EQ(cachePlanner->skipFrameController_.budget_.GetRemaining(), 2);
+    EXPECT_TRUE(cachePlanner->skipFrameController_.pendingPurge_);
 
-    EXPECT_TRUE(cachePlanner->ReduceCacheUpdateInterval());
-    EXPECT_EQ(cachePlanner->cacheUpdateInterval_, 1);
+    EXPECT_TRUE(cachePlanner->MarkAIBarForceReduceInterval(true));
+    EXPECT_EQ(cachePlanner->skipFrameController_.budget_.GetRemaining(), 1);
 
-    EXPECT_TRUE(cachePlanner->ReduceCacheUpdateInterval());
-    EXPECT_EQ(cachePlanner->cacheUpdateInterval_, 0);
+    EXPECT_TRUE(cachePlanner->MarkAIBarForceReduceInterval(true));
+    EXPECT_EQ(cachePlanner->skipFrameController_.budget_.GetRemaining(), 0);
 
-    EXPECT_FALSE(cachePlanner->ReduceCacheUpdateInterval());
+    EXPECT_FALSE(cachePlanner->MarkAIBarForceReduceInterval(true));
 }
 
 /**
@@ -2796,27 +2799,11 @@ HWTEST_F(RSFilterCacheManagerTest, GetFilterTypeTest, TestSize.Level1)
 
     EXPECT_EQ(cachePlanner->GetFilterType(), RSFilter::NONE);
 
-    cachePlanner->context_.filterType = RSFilter::MATERIAL;
+    cachePlanner->cacheContext_.filterType = RSFilter::MATERIAL;
     EXPECT_EQ(cachePlanner->GetFilterType(), RSFilter::MATERIAL);
 
-    cachePlanner->context_.filterType = RSFilter::AIBAR;
+    cachePlanner->cacheContext_.filterType = RSFilter::AIBAR;
     EXPECT_EQ(cachePlanner->GetFilterType(), RSFilter::AIBAR);
-}
-
-/**
- * @tc.name: MarkDebugEnabledTest
- * @tc.desc: test MarkDebugEnabled sets debugEnabled_ to true
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterCacheManagerTest, MarkDebugEnabledTest, TestSize.Level1)
-{
-    auto cachePlanner = std::make_unique<RSFilterCachePlanner>();
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
-
-    EXPECT_FALSE(cachePlanner->debugEnabled_);
-    cachePlanner->MarkDebugEnabled();
-    EXPECT_TRUE(cachePlanner->debugEnabled_);
 }
 
 /**
@@ -2888,7 +2875,7 @@ HWTEST_F(RSFilterCacheManagerTest, MarkInForegroundFilterAndCheckNeedForceClearC
     cachePlanner->MarkInForegroundFilterAndCheckNeedForceClearCache(2000);
 
     EXPECT_TRUE(cachePlanner->stagingParams_.forceClearCache);
-    EXPECT_EQ(cachePlanner->context_.offscreenNodeId, 2000);
+    EXPECT_EQ(cachePlanner->cacheContext_.offscreenNodeId, 2000);
 }
 
 /**
@@ -2909,7 +2896,7 @@ HWTEST_F(RSFilterCacheManagerTest, MarkInForegroundFilterAndCheckNeedForceClearC
     cachePlanner->MarkInForegroundFilterAndCheckNeedForceClearCache(1000);
 
     EXPECT_FALSE(cachePlanner->stagingParams_.forceClearCache);
-    EXPECT_EQ(cachePlanner->context_.offscreenNodeId, 1000);
+    EXPECT_EQ(cachePlanner->cacheContext_.offscreenNodeId, 1000);
 }
 
 /**
@@ -2933,12 +2920,12 @@ HWTEST_F(RSFilterCacheManagerTest, RSFilterCachePlannerCreationTest002, TestSize
  */
 HWTEST_F(RSFilterCacheManagerTest, SetCurrentVsyncRefreshRateTest001, TestSize.Level1)
 {
-    RSFilterCachePlanner::SetCurrentVsyncRefreshRate(120);
-    EXPECT_EQ(RSFilterCachePlanner::GetCurrentVsyncRefreshRate(), 120);
-    RSFilterCachePlanner::SetCurrentVsyncRefreshRate(60);
-    EXPECT_EQ(RSFilterCachePlanner::GetCurrentVsyncRefreshRate(), 60);
-    RSFilterCachePlanner::SetCurrentVsyncRefreshRate(0);
-    EXPECT_EQ(RSFilterCachePlanner::GetCurrentVsyncRefreshRate(), 0);
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(120);
+    EXPECT_EQ(RSFilterSkipFrameController::GetCurrentVsyncRefreshRate(), 120);
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(60);
+    EXPECT_EQ(RSFilterSkipFrameController::GetCurrentVsyncRefreshRate(), 60);
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(0);
+    EXPECT_EQ(RSFilterSkipFrameController::GetCurrentVsyncRefreshRate(), 0);
 }
 
 /**
@@ -2949,13 +2936,13 @@ HWTEST_F(RSFilterCacheManagerTest, SetCurrentVsyncRefreshRateTest001, TestSize.L
 HWTEST_F(RSFilterCacheManagerTest, SetNodeFilterRateTest001, TestSize.Level1)
 {
     auto cachePlanner = std::make_unique<RSFilterCachePlanner>();
-    EXPECT_EQ(cachePlanner->GetNodeFilterApsRate(), INVALID_FILTER_RATE);
-    EXPECT_EQ(cachePlanner->GetNodeFilterAppRate(), INVALID_FILTER_RATE);
+    EXPECT_EQ(cachePlanner->skipFrameController_.nodeFilterApsRate_, INVALID_FILTER_RATE);
+    EXPECT_EQ(cachePlanner->skipFrameController_.nodeFilterAppRate_, INVALID_FILTER_RATE);
 
     cachePlanner->SetNodeFilterApsRate(30);
-    EXPECT_EQ(cachePlanner->GetNodeFilterApsRate(), 30);
+    EXPECT_EQ(cachePlanner->skipFrameController_.nodeFilterApsRate_, 30);
     cachePlanner->SetNodeFilterAppRate(60);
-    EXPECT_EQ(cachePlanner->GetNodeFilterAppRate(), 60);
+    EXPECT_EQ(cachePlanner->skipFrameController_.nodeFilterAppRate_, 60);
 }
 
 /**
@@ -2966,21 +2953,21 @@ HWTEST_F(RSFilterCacheManagerTest, SetNodeFilterRateTest001, TestSize.Level1)
 HWTEST_F(RSFilterCacheManagerTest, CalApsCacheUpdateIntervalTest001, TestSize.Level1)
 {
     auto cachePlanner = std::make_unique<RSFilterCachePlanner>();
-    RSFilterCachePlanner::SetCurrentVsyncRefreshRate(0);
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(0);
     // realtime rate lower than target rate, interval should be 0
-    EXPECT_EQ(cachePlanner->CalApsCacheUpdateInterval(10, 60), 0);
+    EXPECT_EQ(cachePlanner->skipFrameController_.CalApsCacheUpdateInterval(10, 60), 0);
 
-    RSFilterCachePlanner::SetCurrentVsyncRefreshRate(60);
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(60);
     // realtime rate equals target rate, interval should be 0
-    EXPECT_EQ(cachePlanner->CalApsCacheUpdateInterval(10, 60), 0);
+    EXPECT_EQ(cachePlanner->skipFrameController_.CalApsCacheUpdateInterval(10, 60), 0);
     // realtime rate is double the target rate, interval should be ceil(60/30) - 1 = 1
-    EXPECT_EQ(cachePlanner->CalApsCacheUpdateInterval(10, 30), 1);
+    EXPECT_EQ(cachePlanner->skipFrameController_.CalApsCacheUpdateInterval(10, 30), 1);
 
-    RSFilterCachePlanner::SetCurrentVsyncRefreshRate(90);
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(90);
     // realtime rate is 1.5x target rate, interval should be ceil(90/60) - 1 = 1
-    EXPECT_EQ(cachePlanner->CalApsCacheUpdateInterval(10, 60), 1);
+    EXPECT_EQ(cachePlanner->skipFrameController_.CalApsCacheUpdateInterval(10, 60), 1);
 
-    RSFilterCachePlanner::SetCurrentVsyncRefreshRate(0);
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(0);
 }
 
 /**
@@ -2993,7 +2980,7 @@ HWTEST_F(RSFilterCacheManagerTest, OnSyncStagingParamsTest001, TestSize.Level1)
     auto cachePlanner = std::make_unique<RSFilterCachePlanner>();
     // syncing without pending store feedback should not crash and should reset flags
     cachePlanner->stagingParams_.forceClearCache = true;
-    cachePlanner->OnSyncStagingParams();
+    cachePlanner->ResetStagingFlags();
     EXPECT_FALSE(cachePlanner->stagingParams_.forceClearCache);
     cachePlanner->stagingParams_.forceClearCache = false;
 
@@ -3001,17 +2988,15 @@ HWTEST_F(RSFilterCacheManagerTest, OnSyncStagingParamsTest001, TestSize.Level1)
     ASSERT_NE(renderManager, nullptr);
     renderManager->storeFeedback_.lastCacheType = FilterCacheType::SNAPSHOT;
     cachePlanner->stagingParams_.forceClearCache = true;
-    cachePlanner->stagingIsLargeArea_ = true;
+    cachePlanner->skipFrameController_.isLargeArea_ = true;
     cachePlanner->stagingParams_.isFilterCacheValid = true;
-    cachePlanner->debugEnabled_ = true;
     cachePlanner->ApplyStoreFeedback(renderManager->BuildStoreFeedback());
-    cachePlanner->OnSyncStagingParams();
+    cachePlanner->ResetStagingFlags();
     EXPECT_EQ(cachePlanner->storeFeedback_.lastCacheType, FilterCacheType::SNAPSHOT);
     EXPECT_FALSE(cachePlanner->stagingParams_.forceClearCache);
-    EXPECT_FALSE(cachePlanner->stagingIsLargeArea_);
+    EXPECT_FALSE(cachePlanner->skipFrameController_.isLargeArea_);
     EXPECT_FALSE(cachePlanner->stagingParams_.isFilterCacheValid);
-    EXPECT_FALSE(cachePlanner->debugEnabled_);
-    EXPECT_EQ(cachePlanner->context_.clearType, FilterCacheType::BOTH);
+    EXPECT_EQ(cachePlanner->cacheContext_.clearType, FilterCacheType::BOTH);
 }
 
 /**
@@ -3025,13 +3010,13 @@ HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheWithNodeRateTest001, 
     auto cachePlanner = std::make_unique<RSFilterCachePlanner>();
     cachePlanner->SetNodeFilterApsRate(60);
     cachePlanner->SetNodeFilterAppRate(30);
-    cachePlanner->pendingPurge_ = true;
+    cachePlanner->skipFrameController_.pendingPurge_ = true;
     cachePlanner->storeFeedback_.lastCacheType = FilterCacheType::FILTERED_SNAPSHOT;
 
-    cachePlanner->MarkNeedClearFilterCache(1);
+    cachePlanner->ResolveCacheState(1);
     // nodeFilterRate_ uses app rate and positive rate makes NeedPendingPurge return false
-    EXPECT_EQ(cachePlanner->nodeFilterRate_, 30);
-    EXPECT_FALSE(cachePlanner->NeedPendingPurge());
+    EXPECT_EQ(cachePlanner->skipFrameController_.nodeFilterRate_, 30);
+    EXPECT_FALSE(cachePlanner->IsPendingPurge());
 }
 
 /**
@@ -3044,12 +3029,12 @@ HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheWithNodeRateTest002, 
     auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
     auto cachePlanner = std::make_unique<RSFilterCachePlanner>();
     cachePlanner->SetNodeFilterApsRate(60);
-    cachePlanner->MarkNeedClearFilterCache(1);
-    EXPECT_EQ(cachePlanner->nodeFilterRate_, 60);
+    cachePlanner->ResolveCacheState(1);
+    EXPECT_EQ(cachePlanner->skipFrameController_.nodeFilterRate_, 60);
 
     auto rsFilterCacheManager2 = std::make_shared<RSFilterCacheManager>();
     auto cachePlanner2 = std::make_unique<RSFilterCachePlanner>();
-    cachePlanner2->MarkNeedClearFilterCache(2);
+    cachePlanner2->ResolveCacheState(2);
     EXPECT_EQ(cachePlanner2->nodeFilterRate_, INVALID_FILTER_RATE);
 }
 
@@ -3064,24 +3049,24 @@ HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheLastFrameWithRateTest
     auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
     auto cachePlanner = std::make_unique<RSFilterCachePlanner>();
     cachePlanner->SetNodeFilterAppRate(60);
-    cachePlanner->cacheUpdateInterval_ = 3;
-    cachePlanner->context_.forceClearCacheForLastFrame = true;
-    cachePlanner->context_.forceUseCache = true;
+    cachePlanner->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 3);
+    cachePlanner->cacheContext_.forceClearCacheForLastFrame = true;
+    cachePlanner->cacheContext_.forceUseCache = true;
     cachePlanner->storeFeedback_.lastCacheType = FilterCacheType::SNAPSHOT;
-    RSFilterCachePlanner::SetCurrentVsyncRefreshRate(120);
-    cachePlanner->MarkNeedClearFilterCache(1);
-    EXPECT_EQ(cachePlanner->cacheUpdateInterval_, 2);
-    EXPECT_TRUE(cachePlanner->pendingPurge_);
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(120);
+    cachePlanner->ResolveCacheState(1);
+    EXPECT_EQ(cachePlanner->skipFrameController_.budget_.GetRemaining(), 2);
+    EXPECT_TRUE(cachePlanner->skipFrameController_.pendingPurge_);
 
     // without node rate, interval should be reset to 0 by the last frame branch
     auto rsFilterCacheManager2 = std::make_shared<RSFilterCacheManager>();
     auto cachePlanner2 = std::make_unique<RSFilterCachePlanner>();
-    cachePlanner2->cacheUpdateInterval_ = 3;
-    cachePlanner2->context_.forceClearCacheForLastFrame = true;
-    cachePlanner2->MarkNeedClearFilterCache(2);
-    EXPECT_EQ(cachePlanner2->cacheUpdateInterval_, 0);
-    EXPECT_FALSE(cachePlanner2->pendingPurge_);
-    RSFilterCachePlanner::SetCurrentVsyncRefreshRate(0);
+    cachePlanner2->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 3);
+    cachePlanner2->cacheContext_.forceClearCacheForLastFrame = true;
+    cachePlanner2->ResolveCacheState(2);
+    EXPECT_EQ(cachePlanner2->skipFrameController_.budget_.GetRemaining(), 0);
+    EXPECT_FALSE(cachePlanner2->skipFrameController_.pendingPurge_);
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(0);
 }
 
 /**
@@ -3093,21 +3078,26 @@ HWTEST_F(RSFilterCacheManagerTest, UpdateFlagsWithNodeRateTest001, TestSize.Leve
 {
     auto cachePlanner = std::make_unique<RSFilterCachePlanner>();
     cachePlanner->SetNodeFilterAppRate(30);
-    cachePlanner->stagingIsLargeArea_ = true;
-    cachePlanner->canSkipFrame_ = true;
-    RSFilterCachePlanner::SetCurrentVsyncRefreshRate(120);
+    cachePlanner->skipFrameController_.isLargeArea_ = true;
+    cachePlanner->skipFrameController_.canSkipFrame_ = true;
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(120);
     // invalid cache branch uses CalApsCacheUpdateInterval, ceil(120/30) - 1 = 3
     cachePlanner->UpdateFlags(FilterCacheType::BOTH, false);
-    EXPECT_EQ(cachePlanner->cacheUpdateInterval_, 3);
-    EXPECT_FALSE(cachePlanner->pendingPurge_);
+    EXPECT_EQ(cachePlanner->skipFrameController_.budget_.GetRemaining(), 3);
+    EXPECT_FALSE(cachePlanner->skipFrameController_.pendingPurge_);
 
-    // without node rate, interval falls back to system property value
+    // without node rate, the large-area policy interval falls back to the system property value
     auto cachePlanner2 = std::make_unique<RSFilterCachePlanner>();
-    cachePlanner2->stagingIsLargeArea_ = true;
-    cachePlanner2->canSkipFrame_ = true;
-    cachePlanner2->UpdateFlags(FilterCacheType::BOTH, false);
-    EXPECT_EQ(cachePlanner2->cacheUpdateInterval_, RSSystemProperties::GetFilterCacheUpdateInterval());
-    RSFilterCachePlanner::SetCurrentVsyncRefreshRate(0);
+    auto shaderFilter2 = std::make_shared<RSRenderFilterParaBase>();
+    auto capableFilter = std::make_shared<RSDrawingFilter>(shaderFilter2);
+    capableFilter->SetSkipFrame(true);
+    cachePlanner2->RecordFilterInfos(capableFilter);
+    cachePlanner2->MarkFilterRegionIsLargeArea(RSSystemProperties::GetFilterCacheSizeThreshold() + 1,
+        RSSystemProperties::GetFilterCacheSizeThreshold() + 1);
+    cachePlanner2->ResolveCacheState(1);
+    EXPECT_EQ(cachePlanner2->skipFrameController_.GetRemainingSkipFrame(),
+        RSSystemProperties::GetFilterCacheUpdateInterval());
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(0);
 }
 
 /**
@@ -3119,17 +3109,17 @@ HWTEST_F(RSFilterCacheManagerTest, CacheContextExchangeTest002, TestSize.Level1)
 {
     auto cacheManager = std::make_unique<RSFilterCacheManager>();
     auto stagingCachePlanner = std::make_unique<RSFilterCachePlanner>();
-    stagingCachePlanner->context_.filterType = RSFilter::AIBAR;
-    stagingCachePlanner->context_.isOccluded = true;
-    stagingCachePlanner->context_.filterRegionChanged = true;
-    stagingCachePlanner->context_.forceUseCache = true;
-    stagingCachePlanner->context_.filterInteractWithDirty = true;
-    stagingCachePlanner->context_.offscreenNodeId = 100;
+    stagingCachePlanner->cacheContext_.filterType = RSFilter::AIBAR;
+    stagingCachePlanner->cacheContext_.isOccluded = true;
+    stagingCachePlanner->cacheContext_.filterRegionChanged = true;
+    stagingCachePlanner->cacheContext_.forceUseCache = true;
+    stagingCachePlanner->cacheContext_.filterInteractWithDirty = true;
+    stagingCachePlanner->cacheContext_.offscreenNodeId = 100;
 
     cacheManager->ApplyCacheContext(stagingCachePlanner->BuildCacheContext());
     cacheManager->ClearFilterCache();
     stagingCachePlanner->ApplyStoreFeedback(cacheManager->BuildStoreFeedback());
-    stagingCachePlanner->OnSyncStagingParams();
+    stagingCachePlanner->ResetStagingFlags();
     EXPECT_EQ(cacheManager->cacheContext_.filterType, RSFilter::AIBAR);
     EXPECT_TRUE(cacheManager->cacheContext_.isOccluded);
     EXPECT_TRUE(cacheManager->cacheContext_.filterRegionChanged);
@@ -3138,8 +3128,8 @@ HWTEST_F(RSFilterCacheManagerTest, CacheContextExchangeTest002, TestSize.Level1)
     EXPECT_EQ(cacheManager->cacheContext_.offscreenNodeId, 100);
 
     // staging flags of the source planner are reset and last offscreen node id is saved
-    EXPECT_FALSE(stagingCachePlanner->context_.filterRegionChanged);
-    EXPECT_FALSE(stagingCachePlanner->context_.forceUseCache);
+    EXPECT_FALSE(stagingCachePlanner->cacheContext_.filterRegionChanged);
+    EXPECT_FALSE(stagingCachePlanner->cacheContext_.forceUseCache);
     EXPECT_EQ(stagingCachePlanner->lastOffscreenNodeId_, 100);
 }
 
@@ -3159,11 +3149,11 @@ HWTEST_F(RSFilterCacheManagerTest, RecordFilterInfosTest002, TestSize.Level1)
     ASSERT_NE(rsFilter, nullptr);
 
     // pre-set the cached hash to the same filter hash: recording again should keep the flag false
-    cachePlanner->stagingCachedFilterHash_ = rsFilter->Hash();
+    cachePlanner->cachedFilterHash_ = rsFilter->Hash();
     cachePlanner->RecordFilterInfos(rsFilter);
-    EXPECT_FALSE(cachePlanner->context_.filterHashChanged);
-    EXPECT_EQ(cachePlanner->stagingCachedFilterHash_, rsFilter->Hash());
-    EXPECT_EQ(cachePlanner->context_.filterType, rsFilter->GetFilterType());
+    EXPECT_FALSE(cachePlanner->cacheContext_.filterHashChanged);
+    EXPECT_EQ(cachePlanner->cachedFilterHash_, rsFilter->Hash());
+    EXPECT_EQ(cachePlanner->cacheContext_.filterType, rsFilter->GetFilterType());
 }
 
 /**
@@ -3180,14 +3170,14 @@ HWTEST_F(RSFilterCacheManagerTest, UpdateFlagsTest001, TestSize.Level1)
     ASSERT_NE(cachePlanner, nullptr);
 
     cachePlanner->stagingIsAIBarInteractWithHWC_ = false;
-    cachePlanner->context_.filterInteractWithDirty = false;
+    cachePlanner->cacheContext_.filterInteractWithDirty = false;
     cachePlanner->stagingParams_.rotationChanged = false;
-    cachePlanner->nodeFilterRate_ = INVALID_FILTER_RATE; // < 0
+    cachePlanner->skipFrameController_.nodeFilterRate_ = INVALID_FILTER_RATE; // < 0
 
     cachePlanner->UpdateFlags(FilterCacheType::SNAPSHOT, true);
-    EXPECT_EQ(cachePlanner->context_.clearType, FilterCacheType::SNAPSHOT);
+    EXPECT_EQ(cachePlanner->cacheContext_.clearType, FilterCacheType::SNAPSHOT);
     EXPECT_TRUE(cachePlanner->stagingParams_.isFilterCacheValid);
-    EXPECT_EQ(cachePlanner->cacheUpdateInterval_, 0);
+    EXPECT_EQ(cachePlanner->skipFrameController_.budget_.GetRemaining(), 0);
 }
 
 /**
@@ -3203,12 +3193,12 @@ HWTEST_F(RSFilterCacheManagerTest, UpdateFlagsTest002, TestSize.Level1)
     auto cachePlanner = std::make_unique<RSFilterCachePlanner>();
     ASSERT_NE(cachePlanner, nullptr);
 
-    cachePlanner->context_.filterType = RSFilter::LINEAR_GRADIENT_BLUR;
-    cachePlanner->nodeFilterRate_ = 30; // positive rate is ignored when gradient blur
+    cachePlanner->cacheContext_.filterType = RSFilter::LINEAR_GRADIENT_BLUR;
+    cachePlanner->skipFrameController_.nodeFilterRate_ = 30; // positive rate is ignored when gradient blur
 
     cachePlanner->UpdateFlags(FilterCacheType::SNAPSHOT, true);
-    EXPECT_EQ(cachePlanner->cacheUpdateInterval_, 0);
-    EXPECT_EQ(cachePlanner->context_.clearType, FilterCacheType::SNAPSHOT);
+    EXPECT_EQ(cachePlanner->skipFrameController_.budget_.GetRemaining(), 0);
+    EXPECT_EQ(cachePlanner->cacheContext_.clearType, FilterCacheType::SNAPSHOT);
 }
 
 /**

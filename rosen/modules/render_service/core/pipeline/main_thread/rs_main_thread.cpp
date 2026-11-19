@@ -100,6 +100,7 @@
 #include "params/rs_surface_render_params.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
 #include "feature/filter_cache_manager/rs_filter_cache_planner.h"
+#include "feature/filter_cache_manager/rs_filter_skip_frame_controller.h"
 #include "pipeline/render_thread/rs_base_surface_util.h"
 #include "pipeline/rs_base_render_node.h"
 #include "pipeline/rs_canvas_drawing_render_node.h"
@@ -3181,7 +3182,7 @@ void RSMainThread::UniRender(std::shared_ptr<RSBaseRenderNode> rootNode)
     uint32_t refreshRate = impl::CalculateRefreshRate(rsPeriod);
     rsVsyncRateReduceManager_.ResetFrameValues(refreshRate);
     RS_TRACE_NAME_FMT("RSMainThread::UniRender refreshRate -> %u", refreshRate);
-    RSFilterCachePlanner::SetCurrentVsyncRefreshRate(refreshRate);
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(refreshRate);
 
     if (isHardwareForcedDisabled_) {
         uniVisitor->MarkHardwareForcedDisabled();

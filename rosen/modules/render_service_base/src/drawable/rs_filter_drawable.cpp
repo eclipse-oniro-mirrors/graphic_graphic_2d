@@ -61,7 +61,7 @@ bool RSFilterDrawable::OnUpdate(const RSRenderNode& node)
     stagingNodeName_ = node.GetNodeName();
     stagingFilter_ = filter;
     if (cachePlanner_ != nullptr) {
-        cachePlanner_->SetNodeInfo(stagingNodeId_, stagingNodeName_);
+        cachePlanner_->RecordNodeInfos(stagingNodeId_, stagingNodeName_);
         cachePlanner_->RecordFilterInfos(stagingFilter_);
     }
     needSync_ = true;
@@ -105,7 +105,7 @@ void RSFilterDrawable::OnSync()
     cacheManager_->ApplyCacheContext(cachePlanner_->BuildCacheContext());
     cacheManager_->ClearFilterCache();
     cachePlanner_->ApplyStoreFeedback(cacheManager_->BuildStoreFeedback());
-    cachePlanner_->OnSyncStagingParams();
+    cachePlanner_->ResetStagingFlags();
 }
 
 void RSFilterDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const

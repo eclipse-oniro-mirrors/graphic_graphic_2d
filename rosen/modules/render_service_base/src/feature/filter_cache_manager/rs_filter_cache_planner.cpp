@@ -14,43 +14,20 @@
  */
 
 #include "feature/filter_cache_manager/rs_filter_cache_planner.h"
-#include "feature/filter_cache_manager/rs_filter_cache_memory_controller.h"
 #include "rs_trace.h"
-#include "common/rs_occlusion_region.h"
-#include "render/rs_filter.h"
-#include "rs_profiler.h"
 
 #if (defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK))
-#include "hpae_base/rs_hpae_base_data.h"
-#include "hpae_base/rs_hpae_filter_cache_manager.h"
-#include "src/image/SkImage_Base.h"
-
-#include "common/rs_optional_trace.h"
-#include "draw/canvas.h"
-#include "draw/surface.h"
+#include "common/rs_occlusion_region.h"
 #include "drawable/rs_effect_drawable_utils.h"
-#include "drawable/rs_property_drawable_utils.h"
-#include "effect/rs_render_filter_base.h"
+#include "feature/filter_cache_manager/rs_filter_cache_policy.h"
 #include "gfx/performance/rs_perfmonitor_reporter.h"
-#include "memory/rs_tag_tracker.h"
 #include "platform/common/rs_log.h"
-#include "platform/common/rs_system_properties.h"
 #include "render/rs_drawing_filter.h"
-#include "render/rs_high_performance_visual_engine.h"
-
-#ifdef USE_M133_SKIA
-#include "include/gpu/ganesh/GrBackendSurface.h"
-#else
-#include "include/gpu/GrBackendSurface.h"
-#endif
 
 namespace OHOS {
 namespace Rosen {
 
 namespace {
-constexpr int AIBAR_CACHE_UPDATE_INTERVAL = 6;
-constexpr int ROTATION_CACHE_UPDATE_INTERVAL = 1;
-
 // Blur cache clear reason statistics; used to be reported by the RSFilterDrawable forwarding
 // methods, now that the callers mark the planner directly the reporting lives here.
 void RecordBlurCacheReason(const std::string& nodeName, RSFilter::FilterType filterType,
@@ -61,30 +38,17 @@ void RecordBlurCacheReason(const std::string& nodeName, RSFilter::FilterType fil
 }
 } // namespace
 
-std::atomic<uint32_t> RSFilterCachePlanner::currentVsyncRefreshRate_ = 0;
+RSFilterCachePlanner::RSFilterCachePlanner()
+{
+    skipFrameController_.BindContext(stagingParams_, cacheContext_, filterType_);
+}
 
-RSFilterCachePlanner::RSFilterCachePlanner() {}
 RSFilterCachePlanner::~RSFilterCachePlanner() {}
 
-bool RSFilterCachePlanner::IsForceUseFilterCache() const
+void RSFilterCachePlanner::RecordNodeInfos(NodeId nodeId, const std::string& nodeName)
 {
-    return context_.forceUseCache;
-}
-
-void RSFilterCachePlanner::MarkFilterForceUseCache(bool forceUseCache)
-{
-    context_.forceUseCache = forceUseCache;
-}
-
-bool RSFilterCachePlanner::IsForceClearFilterCache() const
-{
-    return stagingParams_.forceClearCache;
-}
-
-void RSFilterCachePlanner::MarkFilterForceClearCache()
-{
-    RecordBlurCacheReason(nodeName_, context_.filterType, BLUR_CLEAR_CACHE_REASON::FORCE_CLEAR_CACHE);
-    stagingParams_.forceClearCache = true;
+    nodeId_ = nodeId;
+    nodeName_ = nodeName;
 }
 
 void RSFilterCachePlanner::RecordFilterInfos(const std::shared_ptr<RSFilter>& rsFilter)
@@ -93,153 +57,76 @@ void RSFilterCachePlanner::RecordFilterInfos(const std::shared_ptr<RSFilter>& rs
     if (filter == nullptr) {
         return;
     }
-    context_.filterHashChanged = stagingCachedFilterHash_ != filter->Hash();
-    if (context_.filterHashChanged) {
-        stagingCachedFilterHash_ = filter->Hash();
+    cacheContext_.filterHashChanged = cachedFilterHash_ != filter->Hash();
+    if (cacheContext_.filterHashChanged) {
+        cachedFilterHash_ = filter->Hash();
     }
-    context_.filterType = filter->GetFilterType();
-    canSkipFrame_ = filter->CanSkipFrame();
-}
-
-void RSFilterCachePlanner::SetNodeInfo(NodeId nodeId, const std::string& nodeName)
-{
-    nodeId_ = nodeId;
-    nodeName_ = nodeName;
+    filter_ = filter;
+    filterType_ = filter->GetFilterType();
+    if (filterType_ == RSFilter::COMPOUND_EFFECT) {
+        // NG filters report COMPOUND_EFFECT; take the legacy type from the NG filter.
+        auto ngFilter = filter->GetNGRenderFilter();
+        if (ngFilter != nullptr) {
+            filterType_ = ToFilterType(ngFilter->GetType());
+        }
+    }
+    cacheContext_.filterType = filterType_;
 }
 
 void RSFilterCachePlanner::MarkFilterRegionChanged()
 {
-    RecordBlurCacheReason(nodeName_, context_.filterType, BLUR_CLEAR_CACHE_REASON::BLUR_REGION_CHANGED);
-    context_.filterRegionChanged = true;
+    RecordBlurCacheReason(nodeName_, filterType_, BLUR_CLEAR_CACHE_REASON::BLUR_REGION_CHANGED);
+    cacheContext_.filterRegionChanged = true;
 }
 
-void RSFilterCachePlanner::MarkFilterRegionInteractWithDirty()
+void RSFilterCachePlanner::MarkFilterRegionIsLargeArea(int width, int height)
 {
-    RecordBlurCacheReason(nodeName_, context_.filterType, BLUR_CLEAR_CACHE_REASON::BLUR_CONTENT_CHANGED);
-    context_.filterInteractWithDirty = true;
+    if (skipFrameController_.IsLargeArea(width, height)) {
+        RecordBlurCacheReason(nodeName_, filterType_, BLUR_CLEAR_CACHE_REASON::DIRTY_OVER_SIZE);
+    }
+}
+
+void RSFilterCachePlanner::MarkFilterBelowDirty()
+{
+    RecordBlurCacheReason(nodeName_, filterType_, BLUR_CLEAR_CACHE_REASON::BLUR_CONTENT_CHANGED);
+    cacheContext_.filterInteractWithDirty = true;
+}
+
+void RSFilterCachePlanner::MarkRotationChanged()
+{
+    RecordBlurCacheReason(nodeName_, filterType_, BLUR_CLEAR_CACHE_REASON::ROTATION_CHANGED);
+    stagingParams_.rotationChanged = true;
+}
+
+void RSFilterCachePlanner::MarkFilterForceClearCache()
+{
+    RecordBlurCacheReason(nodeName_, filterType_, BLUR_CLEAR_CACHE_REASON::FORCE_CLEAR_CACHE);
+    stagingParams_.forceClearCache = true;
 }
 
 void RSFilterCachePlanner::MarkForceClearCacheWithLastFrame()
 {
-    RecordBlurCacheReason(nodeName_, context_.filterType, BLUR_CLEAR_CACHE_REASON::SKIP_FRAME_NO_VSYNC);
-    context_.forceClearCacheForLastFrame = true;
+    RecordBlurCacheReason(nodeName_, filterType_, BLUR_CLEAR_CACHE_REASON::SKIP_FRAME_NO_VSYNC);
+    cacheContext_.forceClearCacheForLastFrame = true;
 }
 
-void RSFilterCachePlanner::MarkFilterRegionIsLargeArea()
+void RSFilterCachePlanner::MarkOffscreenAndCheckForceClearCache(NodeId offscreenCanvasNodeId)
 {
-    RecordBlurCacheReason(nodeName_, context_.filterType, BLUR_CLEAR_CACHE_REASON::DIRTY_OVER_SIZE);
-    stagingIsLargeArea_ = true;
-}
-
-void RSFilterCachePlanner::MarkInForegroundFilterAndCheckNeedForceClearCache(NodeId offscreenCanvasNodeId)
-{
-    context_.offscreenNodeId = offscreenCanvasNodeId;
-    if (context_.offscreenNodeId != lastOffscreenNodeId_ && storeFeedback_.lastCacheType != FilterCacheType::NONE) {
+    cacheContext_.offscreenNodeId = offscreenCanvasNodeId;
+    if (cacheContext_.offscreenNodeId != lastOffscreenNodeId_ &&
+        storeFeedback_.lastCacheType != FilterCacheType::NONE) {
         MarkFilterForceClearCache();
     }
 }
 
-void RSFilterCachePlanner::SetCurrentVsyncRefreshRate(uint32_t rate)
+void RSFilterCachePlanner::MarkFilterForceUseCache(bool forceUseCache)
 {
-    currentVsyncRefreshRate_.store(rate, std::memory_order_relaxed);
-}
-
-uint32_t RSFilterCachePlanner::GetCurrentVsyncRefreshRate()
-{
-    return currentVsyncRefreshRate_.load(std::memory_order_relaxed);
-}
-
-void RSFilterCachePlanner::UpdateFlags(FilterCacheType type, bool cacheValid)
-{
-    context_.clearType = type;
-    stagingParams_.isFilterCacheValid = cacheValid;
-    int cacheUpdateInterval_tmp = RSSystemProperties::GetFilterCacheUpdateInterval();
-    // blockade gradient blur when aps skip-frame
-    bool isGradientBlur = context_.filterType == RSFilter::LINEAR_GRADIENT_BLUR;
-    cacheUpdateInterval_tmp = (nodeFilterRate_ > 0 && !isGradientBlur) ?
-        CalApsCacheUpdateInterval(cacheUpdateInterval_tmp, nodeFilterRate_) : cacheUpdateInterval_tmp;
-    if (!cacheValid) {
-        if (stagingParams_.rotationChanged) {
-            cacheUpdateInterval_ = ROTATION_CACHE_UPDATE_INTERVAL;
-        } else if (context_.filterType == RSFilter::AIBAR) {
-            cacheUpdateInterval_ = AIBAR_CACHE_UPDATE_INTERVAL;
-        } else {
-            cacheUpdateInterval_ = ((stagingIsLargeArea_ && canSkipFrame_) ||
-                (nodeFilterRate_ > 0 && !isGradientBlur)) ? cacheUpdateInterval_tmp : 0;
-        }
-        pendingPurge_ = false;
-        return;
-    }
-    if (stagingIsAIBarInteractWithHWC_ || context_.filterInteractWithDirty ||
-        stagingParams_.rotationChanged || (nodeFilterRate_ > 0 && !isGradientBlur)) {
-        ReduceCacheUpdateInterval();
-    }
-    stagingIsAIBarInteractWithHWC_ = false;
-    RS_TRACE_NAME_FMT(
-        "UpdateFlags::cacheUpdateInterval_tmp:%d, cacheUpdateInterval_:%d, nodeFilterRate_:%d, cacheValid:%d",
-        cacheUpdateInterval_tmp, cacheUpdateInterval_, nodeFilterRate_, cacheValid);
-}
-
-int RSFilterCachePlanner::CalApsCacheUpdateInterval(int cacheUpdateInterval_tmp, int32_t nodeTargetRate)
-{
-    int32_t realtimeRate = RSFilterCachePlanner::GetCurrentVsyncRefreshRate();
-    RS_TRACE_NAME_FMT("CalApsCacheUpdateInterval realtimeRate:%d", realtimeRate);
-    if (realtimeRate < nodeTargetRate) {
-        cacheUpdateInterval_tmp = 0;
-    } else {
-        cacheUpdateInterval_tmp = (realtimeRate + nodeTargetRate - 1)/nodeTargetRate - 1;
-    }
-    return cacheUpdateInterval_tmp;
-}
-
-bool RSFilterCachePlanner::ReduceCacheUpdateInterval()
-{
-    if (cacheUpdateInterval_ <= 0) {
-        return false;
-    }
-
-    RS_TRACE_NAME_FMT("ReduceCacheUpdateInterval cacheUpdateInterval_:%d", cacheUpdateInterval_);
-    cacheUpdateInterval_--;
-    pendingPurge_ = true;
-    return true;
-}
-
-bool RSFilterCachePlanner::ReduceCacheUpdateIntervalIfPendingPurge()
-{
-    if (cacheUpdateInterval_ <= 0) {
-        return false;
-    }
-
-    if (pendingPurge_) {
-        cacheUpdateInterval_--;
-    }
-    return true;
-}
-
-bool RSFilterCachePlanner::CheckAndUpdateAIBarCacheStatus(bool intersectHwcDamage)
-{
-    if (context_.filterType != RSFilter::AIBAR) {
-        return false;
-    }
-    // should mark stagingIsAIBarInteractWithHWC_ once intersectHwcDamage is true
-    // or pendingPurge_ is true (which means AIBar has been intersected with damage during cache consuming)
-    if (intersectHwcDamage || pendingPurge_) {
-        stagingIsAIBarInteractWithHWC_ = true;
-    }
-    RS_OPTIONAL_TRACE_NAME_FMT("RSFilterCachePlanner::CheckAndUpdateAIBarCacheStatus \
-        cacheUpdateInterval_:%d forceClearCacheForLastFrame_:%d",
-        cacheUpdateInterval_, context_.forceClearCacheForLastFrame);
-    if (cacheUpdateInterval_ == 0 || context_.forceClearCacheForLastFrame) {
-        return false;
-    } else {
-        MarkFilterForceUseCache(true);
-        return true;
-    }
+    cacheContext_.forceUseCache = forceUseCache;
 }
 
 void RSFilterCachePlanner::MarkEffectNode()
 {
-    context_.isEffectNode  = true;
+    cacheContext_.isEffectNode = true;
 }
 
 bool RSFilterCachePlanner::IsFilterCacheValid() const
@@ -247,172 +134,230 @@ bool RSFilterCachePlanner::IsFilterCacheValid() const
     return stagingParams_.isFilterCacheValid;
 }
 
-void RSFilterCachePlanner::OnSyncStagingParams()
+bool RSFilterCachePlanner::IsForceUseFilterCache() const
 {
-    // save staging param value
-    lastOffscreenNodeId_ = context_.offscreenNodeId;
-    lastStagingFilterInteractWithDirty_ = context_.filterInteractWithDirty;
-
-    // stagingParams init
-    context_.filterHashChanged = false;
-    context_.forceClearCacheForLastFrame = false;
-    context_.isEffectNode = false;
-    context_.isSkipFrame = false;
-    context_.clearType = FilterCacheType::BOTH;
-
-    context_.filterRegionChanged = false;
-    context_.filterInteractWithDirty = false;
-    stagingParams_.rotationChanged = false;
-    stagingParams_.forceClearCache = false;
-    context_.forceUseCache = false;
-    context_.isOccluded = false;
-
-    stagingIsLargeArea_ = false;
-    stagingParams_.isFilterCacheValid = false;
-
-    debugEnabled_ = false;
+    return cacheContext_.forceUseCache;
 }
 
-void RSFilterCachePlanner::MarkNeedClearFilterCache(NodeId nodeId)
+bool RSFilterCachePlanner::IsForceClearFilterCache() const
 {
-    RS_TRACE_NAME_FMT("RSFilterCachePlanner::MarkNeedClearFilterCache nodeId[%llu] forceUseCache_:%d,"
-        "forceClearCache_:%d, hashChanged:%d, regionChanged_:%d, belowDirty_:%d,"
-        "lastCacheType:%d, cacheUpdateInterval_:%d, canSkip:%d, isLargeArea:%d, filterType:%d, pendingPurge_:%d,"
-        "forceClearCacheWithLastFrame:%d, rotationChanged:%d, offscreenNodeId:%llu", nodeId,
-        context_.forceUseCache, stagingParams_.forceClearCache, context_.filterHashChanged,
-        context_.filterRegionChanged, context_.filterInteractWithDirty,
-        storeFeedback_.lastCacheType, cacheUpdateInterval_, canSkipFrame_, stagingIsLargeArea_,
-        context_.filterType, pendingPurge_, context_.forceClearCacheForLastFrame,
-        stagingParams_.rotationChanged, context_.offscreenNodeId);
-
-    ROSEN_LOGD("RSFilterCachePlanner::MarkNeedClearFilterCache, forceUseCache_:%{public}d,"
-        "forceClearCache_:%{public}d, hashChanged:%{public}d, regionChanged_:%{public}d, belowDirty_:%{public}d,"
-        "lastCacheType:%{public}hhu, cacheUpdateInterval_:%{public}d, canSkip:%{public}d, isLargeArea:%{public}d,"
-        "filterType_:%{public}d, pendingPurge_:%{public}d,"
-        "forceClearCacheWithLastFrame:%{public}d, rotationChanged:%{public}d,"
-        "offscreenNodeId:%{public}" PRIu64,
-        context_.forceUseCache, stagingParams_.forceClearCache,
-        context_.filterHashChanged, context_.filterRegionChanged,
-        context_.filterInteractWithDirty,
-        storeFeedback_.lastCacheType, cacheUpdateInterval_, canSkipFrame_, stagingIsLargeArea_,
-        context_.filterType, pendingPurge_, context_.forceClearCacheForLastFrame,
-        stagingParams_.rotationChanged, context_.offscreenNodeId);
-
-    nodeFilterRate_ = nodeFilterAppRate_ != INVALID_FILTER_RATE ? nodeFilterAppRate_ : nodeFilterApsRate_;
-
-    // if do not request NextVsync, close skip
-    if (context_.forceClearCacheForLastFrame) {
-        if (nodeFilterRate_ <= 0) {
-            cacheUpdateInterval_ = 0;
-        }
-    }
-
-    context_.isSkipFrame = stagingIsLargeArea_ && canSkipFrame_ && !context_.filterRegionChanged;
-
-    // no valid cache
-    if (storeFeedback_.lastCacheType == FilterCacheType::NONE) {
-        UpdateFlags(FilterCacheType::BOTH, false);
-        return;
-    }
-    // No need to invalidate cache if background image is not null or freezed
-    if (context_.forceUseCache) {
-        UpdateFlags(FilterCacheType::NONE, true);
-        return;
-    }
-
-    // clear both two type cache: 1. force clear 2. filter region changed 3.skip-frame finished
-    // 4. background changed and effectNode rotated will enable skip-frame, the last frame need to update.
-    if (stagingParams_.forceClearCache ||
-        (context_.filterRegionChanged && !stagingParams_.rotationChanged) || NeedPendingPurge() ||
-        ((context_.filterInteractWithDirty || stagingParams_.rotationChanged) &&
-            cacheUpdateInterval_ <= 0)) {
-        UpdateFlags(FilterCacheType::BOTH, false);
-        return;
-    }
-
-    // clear snapshot cache last frame and clear filtered cache current frame
-    if (storeFeedback_.lastCacheType == FilterCacheType::FILTERED_SNAPSHOT && context_.filterHashChanged) {
-        UpdateFlags(FilterCacheType::FILTERED_SNAPSHOT, false);
-        return;
-    }
-
-    // when blur filter changes, we need to clear filtered cache if it valid.
-    UpdateFlags(context_.filterHashChanged ?
-        FilterCacheType::FILTERED_SNAPSHOT : FilterCacheType::NONE, true);
-}
-
-bool RSFilterCachePlanner::NeedPendingPurge() const
-{
-    if (nodeFilterRate_ > 0) {
-        return false;
-    }
-    return !context_.filterInteractWithDirty && pendingPurge_;
+    return stagingParams_.forceClearCache;
 }
 
 bool RSFilterCachePlanner::IsSkippingFrame() const
 {
-    return (context_.filterInteractWithDirty || stagingParams_.rotationChanged) &&
-        cacheUpdateInterval_ > 0;
+    return skipFrameController_.IsSkippingFrame();
 }
 
-void RSFilterCachePlanner::MarkRotationChanged()
+bool RSFilterCachePlanner::IsPendingPurge() const
 {
-    RecordBlurCacheReason(nodeName_, context_.filterType, BLUR_CLEAR_CACHE_REASON::ROTATION_CHANGED);
-    stagingParams_.rotationChanged = true;
+    return skipFrameController_.IsPendingPurge();
 }
 
-void RSFilterCachePlanner::MarkNodeIsOccluded(bool isOccluded)
+bool RSFilterCachePlanner::IsDrawLargeAreaBlur()
 {
-    RecordBlurCacheReason(nodeName_, context_.filterType, BLUR_CLEAR_CACHE_REASON::NODE_IS_OCCLUDED);
-    context_.isOccluded = isOccluded;
-}
-
-bool RSFilterCachePlanner::WouldDrawLargeAreaBlur()
-{
-    RS_TRACE_NAME_FMT("wouldDrawLargeAreaBlur nodeId[%llu] stagingIsLargeArea:%d canSkipFrame:%d"
-        " stagingUpdateInterval:%d stagingFilterInteractWithDirty:%d",
-        nodeId_, stagingIsLargeArea_, canSkipFrame_, cacheUpdateInterval_,
-        context_.filterInteractWithDirty);
-    ROSEN_LOGD("wouldDrawLargeAreaBlur stagingIsLargeArea:%{public}d canSkipFrame:%{public}d"
-        " stagingUpdateInterval:%{public}d stagingFilterInteractWithDirty:%{public}d",
-        stagingIsLargeArea_, canSkipFrame_, cacheUpdateInterval_, context_.filterInteractWithDirty);
-    if (stagingIsLargeArea_) {
-        if (!canSkipFrame_) {
+    RS_TRACE_NAME_FMT("IsDrawLargeAreaBlur nodeId[%llu] isLargeArea:%d canSkipFrame:%d"
+        " remainingSkipFrame:%d filterInteractWithDirty:%d",
+        nodeId_, skipFrameController_.IsFilterRegionLargeArea(), skipFrameController_.CanSkipFrame(),
+        skipFrameController_.GetRemainingSkipFrame(), cacheContext_.filterInteractWithDirty);
+    ROSEN_LOGD("IsDrawLargeAreaBlur isLargeArea:%{public}d canSkipFrame:%{public}d"
+        " remainingSkipFrame:%{public}d filterInteractWithDirty:%{public}d",
+        skipFrameController_.IsFilterRegionLargeArea(), skipFrameController_.CanSkipFrame(),
+        skipFrameController_.GetRemainingSkipFrame(), cacheContext_.filterInteractWithDirty);
+    if (skipFrameController_.IsFilterRegionLargeArea()) {
+        if (!skipFrameController_.CanSkipFrame()) {
             return true;
         }
-        return cacheUpdateInterval_ == 1 && context_.filterInteractWithDirty;
+        return skipFrameController_.IsLastSkipFrame() && cacheContext_.filterInteractWithDirty;
     }
     return false;
 }
 
-bool RSFilterCachePlanner::WouldDrawLargeAreaBlurPrecisely()
+bool RSFilterCachePlanner::IsDrawLargeAreaBlurPrecisely()
 {
-    RS_TRACE_NAME_FMT("wouldDrawLargeAreaBlurPrecisely nodeId[%llu] stagingIsLargeArea:%d stagingForceClearCache:%d"
-        " canSkipFrame:%d stagingFilterHashChanged:%d stagingFilterInteractWithDirty:%d stagingFilterRegionChanged:%d"
-        " stagingUpdateInterval:%d stagingLastCacheType:%d", nodeId_, stagingIsLargeArea_,
-        stagingParams_.forceClearCache, canSkipFrame_, context_.filterHashChanged,
-        context_.filterInteractWithDirty, context_.filterRegionChanged,
-        cacheUpdateInterval_, storeFeedback_.lastCacheType);
-    if (!stagingIsLargeArea_) {
+    RS_TRACE_NAME_FMT("IsDrawLargeAreaBlurPrecisely nodeId[%llu] isLargeArea:%d forceClearCache:%d"
+        " canSkipFrame:%d filterHashChanged:%d filterInteractWithDirty:%d filterRegionChanged:%d"
+        " remainingSkipFrame:%d lastCacheType:%d", nodeId_,
+        skipFrameController_.IsFilterRegionLargeArea(), stagingParams_.forceClearCache,
+        skipFrameController_.CanSkipFrame(), cacheContext_.filterHashChanged,
+        cacheContext_.filterInteractWithDirty, cacheContext_.filterRegionChanged,
+        skipFrameController_.GetRemainingSkipFrame(), storeFeedback_.lastCacheType);
+    if (!skipFrameController_.IsFilterRegionLargeArea()) {
         return false;
     }
     if (stagingParams_.forceClearCache) {
         return true;
     }
-    if (!canSkipFrame_ && !context_.filterHashChanged) {
+    if (!skipFrameController_.CanSkipFrame() && !cacheContext_.filterHashChanged) {
         return true;
     }
-    if (!context_.filterInteractWithDirty && !context_.filterHashChanged &&
-        !context_.filterRegionChanged) {
+    if (!cacheContext_.filterInteractWithDirty && !cacheContext_.filterHashChanged &&
+        !cacheContext_.filterRegionChanged) {
         return false;
     }
-    if (cacheUpdateInterval_ == 0) {
+    if (skipFrameController_.IsExhaustedSkipFrame()) {
         return true;
     }
-    if (storeFeedback_.lastCacheType == FilterCacheType::FILTERED_SNAPSHOT && context_.filterHashChanged) {
+    if (storeFeedback_.lastCacheType == FilterCacheType::FILTERED_SNAPSHOT &&
+        cacheContext_.filterHashChanged) {
         return true;
     }
     return false;
+}
+
+bool RSFilterCachePlanner::MarkAIBarCacheStatus(bool intersectHwcDamage)
+{
+    if (cacheContext_.filterType != RSFilter::AIBAR) {
+        return false;
+    }
+    auto result = skipFrameController_.CheckAndUpdateAIBarCacheStatus(intersectHwcDamage);
+    if (result.shouldForceUseCache) {
+        MarkFilterForceUseCache(true);
+    }
+    return result.useCache;
+}
+
+bool RSFilterCachePlanner::MarkAIBarForceReduceInterval(bool intersectHwcDamage)
+{
+    return intersectHwcDamage ? skipFrameController_.ReduceCacheUpdateInterval() :
+        skipFrameController_.ReduceCacheUpdateInterval(true);
+}
+
+void RSFilterCachePlanner::SetNodeFilterApsRate(int32_t nodeApsRate)
+{
+    skipFrameController_.SetNodeFilterApsRate(nodeApsRate);
+}
+
+void RSFilterCachePlanner::SetNodeFilterAppRate(int32_t nodeAppRate)
+{
+    skipFrameController_.SetNodeFilterAppRate(nodeAppRate);
+}
+
+void RSFilterCachePlanner::ResolveCacheState(NodeId nodeId)
+{
+    RS_TRACE_NAME_FMT("RSFilterCachePlanner::ResolveCacheState nodeId[%llu] forceUseCache:%d,"
+        "forceClearCache:%d, hashChanged:%d, regionChanged:%d, belowDirty:%d,"
+        "lastCacheType:%d, remainingSkipFrame:%d, canSkip:%d, isLargeArea:%d, filterType:%d, pendingPurge:%d,"
+        "forceClearCacheWithLastFrame:%d, rotationChanged:%d, offscreenNodeId:%llu", nodeId,
+        cacheContext_.forceUseCache, stagingParams_.forceClearCache, cacheContext_.filterHashChanged,
+        cacheContext_.filterRegionChanged, cacheContext_.filterInteractWithDirty,
+        storeFeedback_.lastCacheType, skipFrameController_.GetRemainingSkipFrame(),
+        skipFrameController_.CanSkipFrame(), skipFrameController_.IsFilterRegionLargeArea(),
+        filterType_, skipFrameController_.IsPendingPurge(), cacheContext_.forceClearCacheForLastFrame,
+        stagingParams_.rotationChanged, cacheContext_.offscreenNodeId);
+
+    ROSEN_LOGD("RSFilterCachePlanner::ResolveCacheState, forceUseCache:%{public}d,"
+        "forceClearCache:%{public}d, hashChanged:%{public}d, regionChanged:%{public}d, belowDirty:%{public}d,"
+        "lastCacheType:%{public}hhu, remainingSkipFrame:%{public}d, canSkip:%{public}d, isLargeArea:%{public}d,"
+        "filterType:%{public}d, pendingPurge:%{public}d,"
+        "forceClearCacheWithLastFrame:%{public}d, rotationChanged:%{public}d,"
+        "offscreenNodeId:%{public}" PRIu64,
+        cacheContext_.forceUseCache, stagingParams_.forceClearCache,
+        cacheContext_.filterHashChanged, cacheContext_.filterRegionChanged,
+        cacheContext_.filterInteractWithDirty,
+        storeFeedback_.lastCacheType, skipFrameController_.GetRemainingSkipFrame(),
+        skipFrameController_.CanSkipFrame(), skipFrameController_.IsFilterRegionLargeArea(),
+        filterType_, skipFrameController_.IsPendingPurge(), cacheContext_.forceClearCacheForLastFrame,
+        stagingParams_.rotationChanged, cacheContext_.offscreenNodeId);
+
+    // Resolve the per-frame cache policy: AIBar by filter type first, then large-area evidence.
+    cacheContext_.cachePolicy = filterType_ == RSFilter::AIBAR ? FilterCachePolicy::AIBAR :
+        (skipFrameController_.IsFilterRegionLargeArea() ? FilterCachePolicy::LARGE_AREA :
+            FilterCachePolicy::DEFAULT);
+
+    // Evaluate the skip decision with the selected policy (also refreshes the node rates
+    // and prepares the policy interval for the budget planning).
+    skipFrameController_.EvaluateSkipFrame(filter_);
+
+    // if do not request NextVsync, close skip
+    if (cacheContext_.forceClearCacheForLastFrame && !skipFrameController_.IsNodeRateDriven()) {
+        skipFrameController_.ForceImmediateInterval();
+    }
+
+    cacheContext_.isSkipFrame = skipFrameController_.CanSkipFrame();
+
+    FilterCacheState state = ComputeNextState();
+    UpdateFlags(state.clearType, state.cacheValid);
+}
+
+FilterCacheState RSFilterCachePlanner::ComputeNextState() const
+{
+    // no valid cache
+    if (storeFeedback_.lastCacheType == FilterCacheType::NONE) {
+        return { FilterCacheType::BOTH, false };
+    }
+    // No need to invalidate cache if background image is not null or freezed
+    if (cacheContext_.forceUseCache) {
+        return { FilterCacheType::NONE, true };
+    }
+    // clear both two type cache: 1. force clear 2. filter region changed 3.skip-frame finished
+    // 4. background changed and effectNode rotated will enable skip-frame, the last frame need to update.
+    if (NeedClearBoth()) {
+        return { FilterCacheType::BOTH, false };
+    }
+
+    // clear snapshot cache last frame and clear filtered cache current frame
+    if (storeFeedback_.lastCacheType == FilterCacheType::FILTERED_SNAPSHOT &&
+        cacheContext_.filterHashChanged) {
+        return { FilterCacheType::FILTERED_SNAPSHOT, false };
+    }
+
+    // when blur filter changes, we need to clear filtered cache if it valid.
+    return { cacheContext_.filterHashChanged ? FilterCacheType::FILTERED_SNAPSHOT :
+        FilterCacheType::NONE, true };
+}
+
+bool RSFilterCachePlanner::NeedClearBoth() const
+{
+    return stagingParams_.forceClearCache ||
+        (cacheContext_.filterRegionChanged && !stagingParams_.rotationChanged) ||
+        skipFrameController_.IsPendingPurge() ||
+        ((cacheContext_.filterInteractWithDirty || stagingParams_.rotationChanged) &&
+            skipFrameController_.IsExhaustedSkipFrame());
+}
+
+void RSFilterCachePlanner::UpdateFlags(FilterClearType type, bool cacheValid)
+{
+    cacheContext_.clearType = type;
+    stagingParams_.isFilterCacheValid = cacheValid;
+    if (!cacheValid) {
+        skipFrameController_.ResetIntervalOnCacheInvalid(stagingParams_.rotationChanged);
+    } else {
+        skipFrameController_.ReduceIntervalOnCacheInvalid();
+    }
+}
+
+FilterCacheContext RSFilterCachePlanner::BuildCacheContext() const
+{
+    return cacheContext_;
+}
+
+void RSFilterCachePlanner::ApplyStoreFeedback(const StoreFeedback& storeFeedback)
+{
+    storeFeedback_ = storeFeedback;
+}
+
+void RSFilterCachePlanner::ResetStagingFlags()
+{
+    // save staging param value
+    lastOffscreenNodeId_ = cacheContext_.offscreenNodeId;
+
+    // stagingParams init
+    cacheContext_.filterHashChanged = false;
+    cacheContext_.forceClearCacheForLastFrame = false;
+    cacheContext_.isEffectNode = false;
+    cacheContext_.isSkipFrame = false;
+    cacheContext_.clearType = FilterCacheType::BOTH;
+
+    cacheContext_.filterRegionChanged = false;
+    cacheContext_.filterInteractWithDirty = false;
+    stagingParams_.rotationChanged = false;
+    stagingParams_.forceClearCache = false;
+    cacheContext_.forceUseCache = false;
+    cacheContext_.isOccluded = false;
+
+    skipFrameController_.ResetFilterRegionIsLargeArea();
+    stagingParams_.isFilterCacheValid = false;
 }
 
 } // namespace Rosen

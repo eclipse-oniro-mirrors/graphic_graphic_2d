@@ -1955,7 +1955,7 @@ HWTEST_F(RSRenderNodeTest, AddToPendingSyncListTest, TestSize.Level1)
     node->addedToPendingSyncList_ = false;
     node->AddToPendingSyncList();
     EXPECT_TRUE(node->addedToPendingSyncList_);
-    node->context_.reset();
+    node->cacheContext_.reset();
     node->addedToPendingSyncList_ = false;
     node->AddToPendingSyncList();
     EXPECT_FALSE(node->addedToPendingSyncList_);
@@ -3718,7 +3718,7 @@ HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags001, TestSize.Level1)
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     filterDrawable->GetCachePlanner()->MarkFilterForceUseCache(true);
     filterDrawable->GetCachePlanner()->MarkFilterForceClearCache();
-    filterDrawable->cachePlanner_->pendingPurge_ = true;
+    filterDrawable->cachePlanner_->skipFrameController_.pendingPurge_ = true;
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
@@ -3741,8 +3741,8 @@ HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags002, TestSize.Level1)
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     filterDrawable->GetCachePlanner()->MarkFilterForceUseCache(true);
     filterDrawable->GetCachePlanner()->MarkFilterForceClearCache();
-    filterDrawable->GetCachePlanner()->MarkFilterRegionInteractWithDirty();
-    filterDrawable->cachePlanner_->cacheUpdateInterval_ = 1;
+    filterDrawable->GetCachePlanner()->MarkFilterBelowDirty();
+    filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());

@@ -13,18 +13,16 @@
  * limitations under the License.
  */
 
-#ifndef RENDER_SERVICE_BASE_RENDER_RS_FILTER_CACHE_PLANNER_H
-#define RENDER_SERVICE_BASE_RENDER_RS_FILTER_CACHE_PLANNER_H
-#include <atomic>
-#include <condition_variable>
+#ifndef RENDER_SERVICE_BASE_FEATURE_FILTER_CACHE_MANAGER_RS_FILTER_CACHE_PLANNER_H
+#define RENDER_SERVICE_BASE_FEATURE_FILTER_CACHE_MANAGER_RS_FILTER_CACHE_PLANNER_H
+
+#include <memory>
 #include <string>
-#include "common/rs_macros.h"
-#include "common/rs_rect.h"
+
 #include "feature/filter_cache_manager/rs_filter_cache_params.h"
-#include "pipeline/rs_dirty_region_manager.h"
-#include "pipeline/rs_paint_filter_canvas.h"
+#include "feature/filter_cache_manager/rs_filter_skip_frame_controller.h"
 #include "render/rs_filter.h"
-#include "utils/rect.h"
+
 namespace OHOS {
 namespace Rosen {
 class RSDrawingFilter;
@@ -34,131 +32,82 @@ class RSHpaeFilterCacheManager;
 // update interval and per-frame clear decisions. It is held directly by RSFilterDrawable and
 // written on the main thread. Data exchange with the cache store (RSFilterCacheManager) is
 // done through FilterCacheContext and StoreFeedback, the planner is not visible to the store.
+// The skip-frame decision inputs and the cache-update-interval budget live in the embedded
+// RSFilterSkipFrameController; the planner keeps facade methods delegating to it.
 class RSB_EXPORT RSFilterCachePlanner final {
 public:
     RSFilterCachePlanner();
     ~RSFilterCachePlanner();
     RSFilterCachePlanner(const RSFilterCachePlanner&) = delete;
-    RSFilterCachePlanner(const RSFilterCachePlanner&&) = delete;
     RSFilterCachePlanner& operator=(const RSFilterCachePlanner&) = delete;
-    RSFilterCachePlanner& operator=(const RSFilterCachePlanner&&) = delete;
 
-    bool IsForceUseFilterCache() const;
-    void MarkFilterForceUseCache(bool forceUseCache = true);
-    bool IsForceClearFilterCache() const;
-    void MarkFilterForceClearCache();
+    // Collects the per-frame validity signals
+    void RecordNodeInfos(NodeId nodeId, const std::string& nodeName);
     void RecordFilterInfos(const std::shared_ptr<RSFilter>& rsFilter);
-    void SetNodeInfo(NodeId nodeId, const std::string& nodeName);
+
     void MarkFilterRegionChanged();
-    void MarkFilterRegionInteractWithDirty();
-    void MarkForceClearCacheWithLastFrame();
-    void MarkFilterRegionIsLargeArea();
-    bool CheckAndUpdateAIBarCacheStatus(bool intersectHwcDamage);
-    void MarkEffectNode();
-    void MarkNeedClearFilterCache(NodeId nodeId);
-    bool NeedPendingPurge() const;
-    bool IsSkippingFrame() const;
+    void MarkFilterRegionIsLargeArea(int width, int height);
+    void MarkFilterBelowDirty();
     void MarkRotationChanged();
-    void MarkNodeIsOccluded(bool isOcclude);
-    bool WouldDrawLargeAreaBlur();
-    bool WouldDrawLargeAreaBlurPrecisely();
+    void MarkFilterForceClearCache();
+    void MarkForceClearCacheWithLastFrame();
+    void MarkOffscreenAndCheckForceClearCache(NodeId offscreenCanvasNodeId);
+    void MarkFilterForceUseCache(bool forceUseCache = true);
+    void MarkEffectNode();
 
-    // Return true if the interval is successfully reduced, return false otherwise.
-    bool ReduceCacheUpdateInterval();
-    bool ReduceCacheUpdateIntervalIfPendingPurge();
-
-    // Reset the staging params for the next frame, called after the store feedback is applied.
-    void OnSyncStagingParams();
-
-    // Build the per-frame context to hand over to the cache store during OnSync.
-    FilterCacheContext BuildCacheContext() const
-    {
-        return context_;
-    }
-
-    // Apply the last frame feedback built by the cache store.
-    void ApplyStoreFeedback(const StoreFeedback& storeFeedback)
-    {
-        storeFeedback_ = storeFeedback;
-    }
-
-    // Whether the cache store cleared the hpae cache in the last frame.
-    bool LastHpaeClearCache() const
-    {
-        return storeFeedback_.lastHpaeClearCache;
-    }
-
-    RSFilter::FilterType GetFilterType() const
-    {
-        return context_.filterType;
-    }
-
-    void MarkInForegroundFilterAndCheckNeedForceClearCache(NodeId offscreenCanvasNodeId);
+    // Status or Info Queries
     bool IsFilterCacheValid() const;
-    void MarkDebugEnabled()
+    bool IsForceUseFilterCache() const;
+    bool IsForceClearFilterCache() const;
+    bool IsSkippingFrame() const;
+    bool IsPendingPurge() const;
+    bool IsDrawLargeAreaBlur();
+    bool IsDrawLargeAreaBlurPrecisely();
+    bool IsLastHpaeClearCache() const { return storeFeedback_.lastHpaeClearCache; }
+    RSFilter::FilterType GetFilterType() const { return filterType_; }
+
+    // AIBar-specific adaption
+    bool MarkAIBarCacheStatus(bool intersectHwcDamage);
+    // Reduce the AIBar cache update interval; returns true if reduced.
+    bool MarkAIBarForceReduceInterval(bool intersectHwcDamage);
+    bool IsAIBarFilter() const
     {
-        debugEnabled_ = true;
-    }
-    inline int32_t GetNodeFilterApsRate() const
-    {
-        return nodeFilterApsRate_;
-    }
-    inline void SetNodeFilterApsRate(int32_t nodeApsRate)
-    {
-        nodeFilterApsRate_ = nodeApsRate;
+        return cacheContext_.cachePolicy == FilterCachePolicy::AIBAR;
     }
 
-    inline int32_t GetNodeFilterAppRate() const
-    {
-        return nodeFilterAppRate_;
-    }
-    inline void SetNodeFilterAppRate(int32_t nodeAppRate)
-    {
-        nodeFilterAppRate_ = nodeAppRate;
-    }
+    // Per-node target rate (APS/App), forwarded to the skip-frame controller.
+    void SetNodeFilterApsRate(int32_t nodeApsRate);
+    void SetNodeFilterAppRate(int32_t nodeAppRate);
 
-    static void SetCurrentVsyncRefreshRate(uint32_t rate);
-    static uint32_t GetCurrentVsyncRefreshRate();
+    void ResolveCacheState(NodeId nodeId);
 
-    int CalApsCacheUpdateInterval(int cacheUpdateInterval_tmp, int32_t nodeTargetRate);
+    // ------------------------------ Sync API ------------------------------ //
+    FilterCacheContext BuildCacheContext() const;
+    void ApplyStoreFeedback(const StoreFeedback& storeFeedback);
+    void ResetStagingFlags();
 
 private:
-    void UpdateFlags(FilterCacheType type, bool cacheValid);
+    FilterCacheState ComputeNextState() const;
+    bool NeedClearBoth() const;
+    void UpdateFlags(FilterClearType type, bool cacheValid);
 
-    // per-frame planning state, see the struct definitions above
-    FilterCacheContext context_;
-    StoreFeedback storeFeedback_;
-    FilterCacheStagingParams stagingParams_;
-
-    // flags for clearing filter cache
-    uint32_t stagingCachedFilterHash_ = 0;
-    bool stagingIsAIBarInteractWithHWC_ = false;
-
-    // force cache with cacheUpdateInterval_
-    bool stagingIsLargeArea_ = false;
-    bool canSkipFrame_ = false;
-
-    // Cache age, used to determine if we can delay the cache update.
-    int cacheUpdateInterval_ = 0;
-    // whether we need to purge the cache after this frame.
-    bool pendingPurge_ = false;
-
-    // last offscreenNodeId_ value
-    NodeId lastOffscreenNodeId_ = INVALID_NODEID;
-    bool lastStagingFilterInteractWithDirty_ = false;
-    bool debugEnabled_ = false;
-
-    int nodeFilterApsRate_ = INVALID_FILTER_RATE;
-    int nodeFilterAppRate_ = INVALID_FILTER_RATE;
-    int nodeFilterRate_ = INVALID_FILTER_RATE;
-
-    // node identity, for perf reporting and tracing
     NodeId nodeId_ = INVALID_NODEID;
     std::string nodeName_;
 
-    static std::atomic<uint32_t> currentVsyncRefreshRate_;
+    // Persists across frames.
+    uint32_t cachedFilterHash_ = 0;
+    NodeId lastOffscreenNodeId_ = INVALID_NODEID;
+    std::shared_ptr<RSDrawingFilter> filter_; // Only update when the filter slot is dirty.
+    RSFilter::FilterType filterType_ = RSFilter::NONE;
+
+    FilterCacheStagingParams stagingParams_; // Reset by ResetStagingFlags.
+    FilterCacheContext cacheContext_; // Reset by ResetStagingFlags, except cachePolicy which persists.
+    StoreFeedback storeFeedback_;
+
+    RSFilterSkipFrameController skipFrameController_;
 };
+
 }   // namespace Rosen
 }   // namespace OHOS
 
-#endif  // RENDER_SERVICE_BASE_RENDER_RS_FILTER_CACHE_PLANNER_H
+#endif  // RENDER_SERVICE_BASE_FEATURE_FILTER_CACHE_MANAGER_RS_FILTER_CACHE_PLANNER_H
