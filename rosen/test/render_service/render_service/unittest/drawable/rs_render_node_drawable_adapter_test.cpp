@@ -13,18 +13,19 @@
  * limitations under the License.
  */
 
+#include "feature/filter_cache_manager/rs_filter_cache_manager.h"
 #include "gtest/gtest.h"
+
 #include "drawable/rs_misc_drawable.h"
 #include "drawable/rs_property_drawable.h"
-#include "drawable/rs_render_node_drawable_adapter.h"
 #include "drawable/rs_render_node_drawable.h"
-#include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "drawable/rs_render_node_drawable_adapter.h"
 #include "params/rs_render_params.h"
 #include "pipeline/rs_canvas_drawing_render_node.h"
 #include "pipeline/rs_context.h"
-#include "pipeline/rs_screen_render_node.h"
 #include "pipeline/rs_effect_render_node.h"
 #include "pipeline/rs_render_node.h"
+#include "pipeline/rs_screen_render_node.h"
 #include "pipeline/rs_surface_render_node.h"
 #include "utils/matrix.h"
 #include "utils/rect.h"

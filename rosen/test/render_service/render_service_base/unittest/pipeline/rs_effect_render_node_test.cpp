@@ -19,8 +19,8 @@
 #include "drawable/rs_drawable.h"
 #include "drawable/rs_filter_drawable.h"
 #include "params/rs_effect_render_params.h"
-#include "feature/filter_cache_manager/rs_cache_update_manager.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "feature/filter_cache_manager/rs_filter_cache_planner.h"
 #include "pipeline/rs_effect_render_node.h"
 #include "render_thread/rs_render_thread_visitor.h"
 #include "platform/common/rs_log.h"
@@ -192,14 +192,14 @@ HWTEST_F(RSEffectRenderNodeTest, CheckBlurFilterCacheNeedForceClearOrSaveTest, T
     rsEffectRenderNode.renderProperties_.SetBgImage(image);
     rsEffectRenderNode.CheckBlurFilterCacheNeedForceClearOrSave(false, false);
     rsEffectRenderNode.CheckBlurFilterCacheNeedForceClearOrSave(false, true);
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_ = false;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_ = false;
+    filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
+    filterDrawable->cachePlanner_->stagingParams_.forceClearCache = false;
+    filterDrawable->cachePlanner_->context_.forceUseCache = false;
     rsEffectRenderNode.foldStatusChanged_ = true;
     rsEffectRenderNode.CheckBlurFilterCacheNeedForceClearOrSave(false, false);
     rsEffectRenderNode.CheckBlurFilterCacheNeedForceClearOrSave(false, true);
-    EXPECT_TRUE(filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_ ||
-        filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_);
+    EXPECT_TRUE(filterDrawable->cachePlanner_->stagingParams_.forceClearCache ||
+        filterDrawable->cachePlanner_->context_.forceUseCache);
 }
 
 /**
@@ -216,13 +216,13 @@ HWTEST_F(RSEffectRenderNodeTest, UpdateFilterCacheWithSelfDirtyTest001, TestSize
     EXPECT_EQ(rsEffectRenderNode.GetFilterDrawable(false), nullptr);
     auto filterDrawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
     rsEffectRenderNode.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = filterDrawable;
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_ = true;
+    filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
+    filterDrawable->cachePlanner_->context_.forceUseCache = true;
     rsEffectRenderNode.UpdateFilterCacheWithSelfDirty();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_ = false;
+    filterDrawable->cachePlanner_->context_.forceUseCache = false;
     rsEffectRenderNode.UpdateFilterCacheWithSelfDirty();
-    EXPECT_FALSE(filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingFilterRegionChanged_ ||
-        filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingFilterInteractWithDirty_);
+    EXPECT_FALSE(filterDrawable->cachePlanner_->context_.filterRegionChanged ||
+        filterDrawable->cachePlanner_->context_.filterInteractWithDirty);
 }
 
 /**
@@ -273,8 +273,8 @@ HWTEST_F(RSEffectRenderNodeTest, MarkFilterCacheFlagsTest, TestSize.Level1)
     rsEffectRenderNode.MarkFilterCacheFlags(filterDrawable, dirtyManager, false);
     rsEffectRenderNode.isRotationChanged_ = true;
     rsEffectRenderNode.MarkFilterCacheFlags(filterDrawable, dirtyManager, false);
-    filterDrawable->MarkFilterForceUseCache(true);
-    filterDrawable->MarkFilterForceClearCache();
+    filterDrawable->GetCachePlanner()->MarkFilterForceUseCache(true);
+    filterDrawable->GetCachePlanner()->MarkFilterForceClearCache();
     rsEffectRenderNode.MarkFilterCacheFlags(filterDrawable, dirtyManager, false);
     EXPECT_TRUE(rsEffectRenderNode.isRotationChanged_);
 }
@@ -291,9 +291,8 @@ HWTEST_F(RSEffectRenderNodeTest, MarkFilterCacheFlagsWithForceClearFilterCache, 
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
     filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
-    filterDrawable->MarkFilterForceClearCache();
+    filterDrawable->GetCachePlanner()->MarkFilterForceClearCache();
     node.GetFilterRegionInfo().filterRegion_ = RectI(0, 0, 10, 10);
     node.GetFilterRegionInfo().defaultFilterRegion_ = RectI(0, 0, 10, 10);
     node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, false);
@@ -360,17 +359,17 @@ HWTEST_F(RSEffectRenderNodeTest, MarkClearFilterCacheIfEffectChildrenChangedTest
         std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
     rsEffectRenderNode.stagingRenderParams_ = std::make_unique<RSRenderParams>(nodeId);
     rsEffectRenderNode.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = filterDrawable;
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_ = true;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_ = true;
+    filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
+    filterDrawable->cachePlanner_->context_.forceUseCache = true;
+    filterDrawable->cachePlanner_->stagingParams_.forceClearCache = true;
     rsEffectRenderNode.MarkClearFilterCacheIfEffectChildrenChanged();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_ = false;
+    filterDrawable->cachePlanner_->context_.forceUseCache = false;
     rsEffectRenderNode.MarkClearFilterCacheIfEffectChildrenChanged();
     auto& bgProperties = rsEffectRenderNode.GetMutableRenderProperties();
     bgProperties.GetEffectProperties().GetFilterEffect().materialFilter_ = std::make_shared<RSFilter>();
     bgProperties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_ = false;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_ = false;
+    filterDrawable->cachePlanner_->context_.forceUseCache = false;
+    filterDrawable->cachePlanner_->stagingParams_.forceClearCache = false;
     rsEffectRenderNode.lastFrameHasVisibleEffectWithoutEmptyRect_ = true;
     rsEffectRenderNode.SetChildHasVisibleFilter(false);
     rsEffectRenderNode.MarkClearFilterCacheIfEffectChildrenChanged();
@@ -471,12 +470,11 @@ HWTEST_F(RSEffectRenderNodeTest, ForceClearForegroundFilterCacheWhenDirty, TestS
 
     auto backgroundFilterDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     EXPECT_NE(backgroundFilterDrawable, nullptr);
-    backgroundFilterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
     backgroundFilterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
     renderNode->GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::BACKGROUND_FILTER)]
         = backgroundFilterDrawable;
     renderNode->CheckBlurFilterCacheNeedForceClearOrSave(true);
-    EXPECT_EQ(backgroundFilterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_,
+    EXPECT_EQ(backgroundFilterDrawable->cachePlanner_->stagingParams_.forceClearCache,
         false);
 }
 
@@ -526,11 +524,11 @@ HWTEST_F(RSEffectRenderNodeTest, MarkFilterDebugEnabled001, TestSize.Level1)
     auto backgroundFilterDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     rsEffectRenderNode.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::BACKGROUND_FILTER)] =
         backgroundFilterDrawable;
-    backgroundFilterDrawable->stagingCacheManager_ = nullptr;
+    backgroundFilterDrawable->cacheManager_ = nullptr;
     rsEffectRenderNode.MarkFilterDebugEnabled();
-    backgroundFilterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
+    backgroundFilterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
     rsEffectRenderNode.MarkFilterDebugEnabled();
-    EXPECT_TRUE(backgroundFilterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->debugEnabled_);
+    EXPECT_TRUE(backgroundFilterDrawable->cachePlanner_->debugEnabled_);
 }
 
 /**

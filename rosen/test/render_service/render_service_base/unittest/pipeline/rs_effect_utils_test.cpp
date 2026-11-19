@@ -21,7 +21,7 @@
 #include "drawable/rs_filter_drawable.h"
 #include "drawable/rs_property_drawable.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
-#include "feature/filter_cache_manager/rs_cache_update_manager.h"
+#include "feature/filter_cache_manager/rs_filter_cache_planner.h"
 #include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_context.h"
 #include "pipeline/rs_effect_render_node.h"
@@ -311,16 +311,16 @@ HWTEST_F(RSEffectUtilsTest, UpdateNodeFilterRateToDrawableTest001, TestSize.Leve
 {
     RSRenderNode node(id, context);
     auto materialDrawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
-    materialDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
+    materialDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
     node.drawableVec_ = std::make_unique<RSDrawable::Vec>();
     (*node.drawableVec_)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = materialDrawable;
 
     // node without any filter properties: rates must not be written to the drawable
     RSEffectUtils::UpdateNodeFilterApsRateToDrawable(node, 30);
     RSEffectUtils::UpdateNodeFilterAppRateToDrawable(node, 60);
-    EXPECT_EQ(materialDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->GetNodeFilterApsRate(),
+    EXPECT_EQ(materialDrawable->cachePlanner_->GetNodeFilterApsRate(),
         INVALID_FILTER_RATE);
-    EXPECT_EQ(materialDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->GetNodeFilterAppRate(),
+    EXPECT_EQ(materialDrawable->cachePlanner_->GetNodeFilterAppRate(),
         INVALID_FILTER_RATE);
 }
 
@@ -361,20 +361,20 @@ HWTEST_F(RSEffectUtilsTest, UpdateNodeFilterRateToDrawableTest003, TestSize.Leve
     node->GetMutableRenderProperties().GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
 
     auto materialDrawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
-    materialDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
+    materialDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
     auto compositingDrawable = std::make_shared<DrawableV2::RSCompositingFilterDrawable>();
-    compositingDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
+    compositingDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
     node->drawableVec_ = std::make_unique<RSDrawable::Vec>();
     (*node->drawableVec_)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = materialDrawable;
     (*node->drawableVec_)[static_cast<int8_t>(RSDrawableSlot::COMPOSITING_FILTER)] = compositingDrawable;
 
     RSEffectUtils::UpdateNodeFilterApsRateToDrawable(*node, 30);
-    EXPECT_EQ(materialDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->GetNodeFilterApsRate(), 30);
-    EXPECT_EQ(compositingDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->GetNodeFilterApsRate(), 30);
+    EXPECT_EQ(materialDrawable->cachePlanner_->GetNodeFilterApsRate(), 30);
+    EXPECT_EQ(compositingDrawable->cachePlanner_->GetNodeFilterApsRate(), 30);
 
     RSEffectUtils::UpdateNodeFilterAppRateToDrawable(*node, 60);
-    EXPECT_EQ(materialDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->GetNodeFilterAppRate(), 60);
-    EXPECT_EQ(compositingDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->GetNodeFilterAppRate(), 60);
+    EXPECT_EQ(materialDrawable->cachePlanner_->GetNodeFilterAppRate(), 60);
+    EXPECT_EQ(compositingDrawable->cachePlanner_->GetNodeFilterAppRate(), 60);
 }
 
 /**

@@ -20,7 +20,7 @@
 #include "drawable/rs_property_drawable.h"
 #include "effect/rs_render_shape_base.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
-#include "feature/filter_cache_manager/rs_cache_update_manager.h"
+#include "feature/filter_cache_manager/rs_filter_cache_planner.h"
 #include "ge_visual_effect_container.h"
 #include "pipeline/rs_simple_draw_cmd_list.h"
 #include "pipeline/rs_recording_canvas.h"
@@ -502,10 +502,10 @@ HWTEST_F(RSPropertyDrawableTest, UpdateNodeFilterRateToCacheManagerTest001, Test
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     ASSERT_NE(filterDrawable, nullptr);
-    filterDrawable->stagingCacheManager_ = nullptr;
-    // null staging cache manager should not crash
-    filterDrawable->UpdateNodeFilterApsRateToCacheManager(30);
-    filterDrawable->UpdateNodeFilterAppRateToCacheManager(60);
+    filterDrawable->cacheManager_ = nullptr;
+    // null cache manager should not crash
+    filterDrawable->GetCachePlanner()->SetNodeFilterApsRate(30);
+    filterDrawable->GetCachePlanner()->SetNodeFilterAppRate(60);
 }
 
 /**
@@ -519,11 +519,11 @@ HWTEST_F(RSPropertyDrawableTest, UpdateNodeFilterRateToCacheManagerTest002, Test
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     ASSERT_NE(filterDrawable, nullptr);
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
+    filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
 
-    filterDrawable->UpdateNodeFilterApsRateToCacheManager(30);
-    EXPECT_EQ(filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->GetNodeFilterApsRate(), 30);
-    filterDrawable->UpdateNodeFilterAppRateToCacheManager(60);
-    EXPECT_EQ(filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->GetNodeFilterAppRate(), 60);
+    filterDrawable->GetCachePlanner()->SetNodeFilterApsRate(30);
+    EXPECT_EQ(filterDrawable->cachePlanner_->GetNodeFilterApsRate(), 30);
+    filterDrawable->GetCachePlanner()->SetNodeFilterAppRate(60);
+    EXPECT_EQ(filterDrawable->cachePlanner_->GetNodeFilterAppRate(), 60);
 }
 } // namespace OHOS::Rosen
