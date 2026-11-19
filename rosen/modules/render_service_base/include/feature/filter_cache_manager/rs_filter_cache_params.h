@@ -16,14 +16,91 @@
 #ifndef RENDER_SERVICE_BASE_RENDER_RS_FILTER_CACHE_PARAMS_H
 #define RENDER_SERVICE_BASE_RENDER_RS_FILTER_CACHE_PARAMS_H
 
+#include <sstream>
+#include <string>
+
 #include "common/rs_common_def.h"
 #include "render/rs_filter.h"
 
 namespace OHOS {
 namespace Rosen {
 
-// Per-frame conditions of the filter cache: written by the main thread, synced to the render
-// side during OnSync and consumed by the cache store (RSFilterCacheManager) while drawing.
+// Rotation forces a shorter skip-frame interval (1 frame) to avoid visible lag.
+constexpr int ROTATION_CACHE_UPDATE_INTERVAL = 1;
+
+// AIBAR uses a fixed cache update interval to amortise regeneration cost.
+constexpr int AIBAR_CACHE_UPDATE_INTERVAL = 6;
+
+// Where the current cache update interval came from. Resolved once per cache-invalid frame.
+enum class CacheIntervalSource : uint8_t {
+    NONE = 0,
+    FILTER_POLICY,
+    NODE_RATE,
+    ROTATION,
+};
+
+struct CacheIntervalPlan {
+    CacheIntervalSource source = CacheIntervalSource::FILTER_POLICY;
+    int frames = 0;
+};
+
+// Per-node cache update budget: the remaining frames until the next forced
+// refresh plus the source that produced it.
+class CacheUpdateBudget {
+public:
+    void Set(CacheIntervalSource source, int frames)
+    {
+        source_ = source;
+        remaining_ = frames;
+    }
+
+    void Tick()
+    {
+        if (remaining_ > 0) {
+            remaining_--;
+        }
+    }
+
+    void ForceExhaust()
+    {
+        remaining_ = 0;
+    }
+
+    void Reset()
+    {
+        remaining_ = 0;
+        source_ = CacheIntervalSource::NONE;
+    }
+
+    bool HasRemaining() const { return remaining_ > 0; }
+    bool IsExhausted() const { return remaining_ <= 0; }
+    bool IsLastFrame() const { return remaining_ == 1; }
+    int GetRemaining() const { return remaining_; }
+    CacheIntervalSource Source() const { return source_; }
+
+private:
+    int remaining_ = 0;
+    CacheIntervalSource source_ = CacheIntervalSource::NONE;
+};
+
+// Which cache policy the planner selected for this node: AIBar by filter type first,
+// then large-area evidence, then default. Synced to the render side with the context.
+enum class FilterCachePolicy : uint8_t {
+    DEFAULT = 0,
+    LARGE_AREA,
+    AIBAR,
+};
+using FilterCachePolicyType = FilterCachePolicy;
+
+// Alias kept for the planner's clear-type wording; the values are the FilterCacheType ones.
+using FilterClearType = FilterCacheType;
+
+// Next cache state computed by the planner each frame, applied through UpdateFlags.
+struct FilterCacheState {
+    FilterCacheType clearType = FilterCacheType::BOTH;
+    bool cacheValid = false;
+};
+
 struct FilterCacheContext {
     bool forceUseCache = false;
     bool filterHashChanged = false;
@@ -36,6 +113,8 @@ struct FilterCacheContext {
     bool filterInteractWithDirty = false;
     RSFilter::FilterType filterType = RSFilter::NONE;
     bool isOccluded = false;
+    // Selected by the planner in ResolveCacheState, persists across staging resets.
+    FilterCachePolicy cachePolicy = FilterCachePolicy::DEFAULT;
 };
 
 // Results of the last frame fed back from the cache store to the next frame's planning.
@@ -50,6 +129,39 @@ struct FilterCacheStagingParams {
     bool rotationChanged = false;
     bool isFilterCacheValid = false;   // cache status in current frame
     bool forceClearCache = false;
+};
+
+// ------------------------------ Policy decision vocabulary ------------------------------ //
+struct RenderReuseDecision {
+    bool holdSnapshotAfterClear = false;
+    bool suppressHpaeForceUpdate = false;
+};
+
+struct SkipFrameDecision {
+    bool canSkip = false;
+    int skipInterval = 0;
+    std::string reason;
+};
+
+// ------------------------------ Phase-local evidence ------------------------------ //
+struct SkipFrameEvidence {
+    SkipFrameEvidence() = default;
+    SkipFrameEvidence(bool largeArea, bool regionChanged)
+        : isLargeArea(largeArea), isFilterRegionChanged(regionChanged)
+    {}
+
+    bool isLargeArea = false;
+    bool isFilterRegionChanged = false;
+};
+
+struct RenderReuseEvidence {
+    RenderReuseEvidence() = default;
+    RenderReuseEvidence(const FilterCacheContext& context, FilterCacheType type)
+        : cacheContext(context), cacheType(type)
+    {}
+
+    FilterCacheContext cacheContext;
+    FilterCacheType cacheType = FilterCacheType::NONE;
 };
 
 } // namespace Rosen

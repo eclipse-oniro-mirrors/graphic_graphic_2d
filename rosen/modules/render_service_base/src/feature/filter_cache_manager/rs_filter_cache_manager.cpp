@@ -29,6 +29,7 @@
 #include "draw/surface.h"
 #include "drawable/rs_property_drawable_utils.h"
 #include "effect/rs_render_filter_base.h"
+#include "feature/filter_cache_manager/rs_filter_cache_policy.h"
 #include "memory/rs_tag_tracker.h"
 #include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
@@ -435,11 +436,10 @@ void RSFilterCacheManager::SetFilterInvalid(bool invalidFilter)
 
 bool RSFilterCacheManager::ShouldHoldSnapshotAfterClear() const
 {
-    if (cacheContext_.isEffectNode || cacheContext_.isSkipFrame) {
-        return cacheContext_.filterHashChanged;
-    }
-    bool isSaveSnapshot = cacheContext_.filterHashChanged || GetCachedType() == FilterCacheType::NONE;
-    return EvaluateRetention(cacheContext_, GetCachedType).holdSnapshotAfterClear && isSaveSnapshot;
+    RenderReuseEvidence evidence(cacheContext_, GetCachedType());
+    RenderReuseDecision decision = RSFilterCahcePolicyRegistry::Instance()
+        .Get(cacheContext_.cachePolicy).EvaluateRetention(evidence);
+    return decision.holdSnapshotAfterClear;
 }
 
 void RSFilterCacheManager::ClearFilterCache()
@@ -573,8 +573,16 @@ bool RSFilterCacheManager::ForceUpadateCacheByHpae()
         return false;
     }
 
-    if (cacheContext_.forceUseCache || cacheContext_.filterType == RSFilter::AIBAR) {
-        // don't changed the cache rules by forceUseCache or AIBAR
+    if (cacheContext_.forceUseCache) {
+        // don't changed the cache rules by forceUseCache
+        return false;
+    }
+
+    RenderReuseEvidence evidence(cacheContext_, GetCachedType());
+    RenderReuseDecision decision = RSFilterCahcePolicyRegistry::Instance()
+        .Get(cacheContext_.cachePolicy).EvaluateRetention(evidence);
+    if (decision.suppressHpaeForceUpdate) {
+        // don't changed the cache rules for policies that suppress hpae force update (e.g. AIBar)
         return false;
     }
 

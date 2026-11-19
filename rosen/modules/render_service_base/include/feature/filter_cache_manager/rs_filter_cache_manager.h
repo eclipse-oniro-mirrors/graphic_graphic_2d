@@ -120,6 +120,9 @@ private:
 
     bool ForceUpadateCacheByHpae();
 
+    // Decided by the selected cache policy with the render-side evidence.
+    bool ShouldHoldSnapshotAfterClear() const;
+
     std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedSnapshot_ = nullptr;
     std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedFilteredSnapshot_ = nullptr;
     RectI snapshotRegion_; // Note: in device coordinate.
@@ -131,6 +134,8 @@ private:
     // clear one of snapshot cache and filtered cache after drawing
     // All renderXXX variables should be read & written by render_thread or OnSync() function
     bool renderClearFilteredCacheAfterDrawing_ = false;
+    // whether to hold the snapshot cache after the per-frame clear, set in ClearFilterCache()
+    bool holdSnapshotAfterClear_ = false;
 
     // Cross-phase state
     FilterCacheContext cacheContext_;
