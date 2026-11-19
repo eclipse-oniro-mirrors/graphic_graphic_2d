@@ -20,7 +20,7 @@
 #include "common/rs_occlusion_region.h"
 #include "common/rs_rect.h"
 #include "hpae_base/rs_hpae_base_data.h"
-#include "hpae_base/rs_hpae_filter_cache_manager.h"
+#include "hpae_base/rs_hpae_filter_cache_backend.h"
 #include "render/rs_drawing_filter.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
 #include "feature/filter_cache_manager/rs_filter_cache_memory_controller.h"
@@ -1286,14 +1286,14 @@ HWTEST_F(RSFilterCacheManagerTest, DrawFilterUsingHpaeTest, TestSize.Level1)
     RSPaintFilterCanvas filterCanvas(&canvas);
     auto shaderFilter = std::make_shared<RSRenderFilterParaBase>();
     auto filter = std::make_shared<RSDrawingFilter>(shaderFilter);
-    auto hpaeCacheManager = std::make_shared<RSHpaeFilterCacheManager>();
-    ASSERT_FALSE(rsFilterCacheManager->DrawFilterUsingHpae(filterCanvas, filter, hpaeCacheManager, 1));
+    auto cacheBackend = std::make_unique<HpaeFilterCacheBackend>();
+    ASSERT_FALSE(rsFilterCacheManager->DrawFilterUsingHpae(filterCanvas, filter, cacheBackend.get(), 1));
 
-    hpaeCacheManager.reset(new RSHpaeFilterCacheManager());
-    ASSERT_FALSE(rsFilterCacheManager->DrawFilterUsingHpae(filterCanvas, filter, hpaeCacheManager,
+    cacheBackend.reset(new HpaeFilterCacheBackend());
+    ASSERT_FALSE(rsFilterCacheManager->DrawFilterUsingHpae(filterCanvas, filter, cacheBackend.get(),
                                                            RSHpaeBaseData::GetInstance().GetBlurNodeId() + 1));
-    hpaeCacheManager.reset(new RSHpaeFilterCacheManager());
-    ASSERT_FALSE(rsFilterCacheManager->DrawFilterUsingHpae(filterCanvas, filter, hpaeCacheManager,
+    cacheBackend.reset(new HpaeFilterCacheBackend());
+    ASSERT_FALSE(rsFilterCacheManager->DrawFilterUsingHpae(filterCanvas, filter, cacheBackend.get(),
                                                            RSHpaeBaseData::GetInstance().GetBlurNodeId()));
 
     ASSERT_FALSE(rsFilterCacheManager->DrawFilterUsingHpae(filterCanvas, filter, nullptr,
@@ -1889,9 +1889,8 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest008, TestSize.Level1
     auto manager = std::make_shared<RSFilterCacheManager>();
     ASSERT_NE(manager, nullptr);
 
-    // Set up HPAE cache manager
-    auto hpaeCacheManager = std::make_shared<RSHpaeFilterCacheManager>();
-    manager->hpaeCacheManager_ = hpaeCacheManager;
+    // Set up HPAE cache backend
+    manager->cacheBackend_ = std::make_unique<HpaeFilterCacheBackend>();
 
     // Set up caches
     Drawing::Bitmap bmp1;

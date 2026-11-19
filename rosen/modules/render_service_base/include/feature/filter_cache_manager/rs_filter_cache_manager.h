@@ -30,7 +30,7 @@
 namespace OHOS {
 namespace Rosen {
 class RSDrawingFilter;
-class RSHpaeFilterCacheManager;
+class IFilterCacheBackend;
 // Note: we don't care about if the filter will be applied to background or foreground, the caller should take care of
 // this. This means if both background and foreground need to apply filter, the caller should create two
 // RSFilterCacheManager, pass the correct dirty region, and call the DrawFilter() in correct order.
@@ -74,7 +74,7 @@ public:
         bool isHpaeCachedFilteredSnapshot = false);
     void InvalidateFilterCache(FilterCacheType clearType = FilterCacheType::BOTH);
     bool DrawFilterUsingHpae(RSPaintFilterCanvas& paintFilterCanvas, const std::shared_ptr<RSFilter>& filter,
-            const std::shared_ptr<RSHpaeFilterCacheManager>& hpaeCacheManager, NodeId nodeId);
+            IFilterCacheBackend* cacheBackend, NodeId nodeId);
 
     // ------------------------------ Sync API ------------------------------ // 
     void ApplyCacheContext(const FilterCacheContext& cacheContext);
@@ -123,7 +123,7 @@ private:
     std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedSnapshot_ = nullptr;
     std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedFilteredSnapshot_ = nullptr;
     RectI snapshotRegion_; // Note: in device coordinate.
-    std::shared_ptr<RSHpaeFilterCacheManager> hpaeCacheManager_;
+    std::unique_ptr<IFilterCacheBackend> cacheBackend_;
     bool isHpaeCachedFilteredSnapshot_ = false;
     bool snapshotNeedUpdate_ = false;
     bool takeNewSnapshot_ = false;
