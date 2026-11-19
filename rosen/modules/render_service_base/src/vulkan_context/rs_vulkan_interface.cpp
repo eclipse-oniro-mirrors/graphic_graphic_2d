@@ -406,6 +406,8 @@ skgpu::VulkanGetProc RsVulkanInterface::CreateSkiaGetProc() const
                 return (PFN_vkVoidFunction)RsVulkanInterface::HookedVkQueueSubmitForUnprotectedRedraw;
             } else if (type_ == RenderEngineType::PROTECTED_REDRAW) {
                 return (PFN_vkVoidFunction)RsVulkanInterface::HookedVkQueueSubmitForProtectedRedraw;
+            } else if (type_ == RenderEngineType::EFFECT_KIT) {
+                return (PFN_vkVoidFunction)RsVulkanInterface::HookedVkQueueSubmitForEffectKit;
             }
         }
         return reinterpret_cast<PFN_vkVoidFunction>(vkGetDeviceProcAddr(device, proc_name));
@@ -686,6 +688,20 @@ VKAPI_ATTR VkResult RsVulkanInterface::HookedVkQueueSubmitForBasicRender(VkQueue
     VkSubmitInfo* pSubmits, VkFence fence)
 {
     auto vkInterface = RsVulkanContext::Get(RenderEngineType::BASIC_RENDER).GetRsVulkanInterface();
+    std::lock_guard<std::mutex> lock(vkInterface->graphicsQueueMutex_);
+    RS_LOGD_IF(DEBUG_IPC, "%{public}s queue, interfaceType: %{public}d", __func__, 0);
+    RS_OPTIONAL_TRACE_NAME_FMT("%s queue, interfaceType: %d", __func__, 0);
+    VkResult ret = vkInterface->vkQueueSubmit(queue, submitCount, pSubmits, fence);
+#ifdef HETERO_HDR_ENABLE
+    RSHDRPatternManager::Instance().MHCSubmitGPUTask(submitCount, pSubmits);
+#endif
+    return ret;
+}
+
+VKAPI_ATTR VkResult RsVulkanInterface::HookedVkQueueSubmitForEffectKit(VkQueue queue, uint32_t submitCount,
+    VkSubmitInfo* pSubmits, VkFence fence)
+{
+    auto vkInterface = RsVulkanContext::Get(RenderEngineType::EFFECT_KIT).GetRsVulkanInterface();
     std::lock_guard<std::mutex> lock(vkInterface->graphicsQueueMutex_);
     RS_LOGD_IF(DEBUG_IPC, "%{public}s queue, interfaceType: %{public}d", __func__, 0);
     RS_OPTIONAL_TRACE_NAME_FMT("%s queue, interfaceType: %d", __func__, 0);
