@@ -48,7 +48,6 @@ int RSTransactionDataCallbackStub::OnRemoteRequest(
             break;
         }
     }
-
     return ret;
 }
 } // namespace Rosen

@@ -13,6 +13,11 @@
  * limitations under the License.
  */
 
+/**
+* @file rs_render_pipeline_client.h
+* @brief Process to render
+ */
+
 #ifndef RENDER_SERVICE_BASE_TRANSACTION_RS_RENDER_PIPELINE_CLIENT_H
 #define RENDER_SERVICE_BASE_TRANSACTION_RS_RENDER_PIPELINE_CLIENT_H
 
@@ -88,8 +93,8 @@ using FrameStabilityCallback = std::function<void(bool)>;
 class RSB_EXPORT RSRenderPipelineClient : public RSIRenderClient,
                                           public std::enable_shared_from_this<RSRenderPipelineClient> {
 public:
-    RSRenderPipelineClient();
     RSRenderPipelineClient(sptr<IRemoteObject>& connectToRenderRemote);
+    RSRenderPipelineClient(); // note: used only no multi process
     ~RSRenderPipelineClient() = default;
     void CommitTransaction(std::unique_ptr<RSTransactionData>& transactionData) override;
 
@@ -170,12 +175,12 @@ public:
     void DropFrameByPid(const std::vector<int32_t>& pidList, int32_t dropFrameLevel = 0);
 
     uint32_t SetSurfaceWatermark(pid_t pid, const std::string &name,
-    const std::shared_ptr<Media::PixelMap> &watermark,
-    const std::vector<NodeId> &nodeIdList, SurfaceWatermarkType watermarkType,
-    uint32_t rowCount = 0, uint32_t colCount = 0);
+        const std::shared_ptr<Media::PixelMap> &watermark,
+        const std::vector<NodeId> &nodeIdList, SurfaceWatermarkType watermarkType,
+        uint32_t rowCount = 0, uint32_t colCount = 0);
 
     void ClearSurfaceWatermarkForNodes(pid_t pid, const std::string &name,
-    const std::vector<NodeId> &nodeIdList);
+        const std::vector<NodeId> &nodeIdList);
 
     void ClearSurfaceWatermark(pid_t pid, const std::string &name);
 
@@ -213,8 +218,6 @@ public:
 
     int32_t GetMaxGpuBufferSize(uint32_t& maxWidth, uint32_t& maxHeight);
 
-    void SetFreeMultiWindowStatus(bool enable);
-
 #ifdef RS_MODIFIERS_DRAW_ENABLE
     sptr<Surface> CreateCanvasDrawingNodeSurface(NodeId nodeId);
     void ReleaseCanvasDrawingNodeSurface(NodeId nodeId);
@@ -240,13 +243,15 @@ public:
         const FrameStabilityTarget& newTarget
     );
 
+    void SetFreeMultiWindowStatus(bool enable);
+
     void SetOnRenderProcessDiedCallback(const std::function<void()>& callback);
     bool SetDelegateMode(NodeId id, bool isSetDelegateMode, pid_t pid);
     bool RegisterSurfaceTransactionListener(sptr<RSISurfaceTransactionListener> listener, uint64_t listenerId);
     bool UnRegisterSurfaceTransactionListener(uint64_t listenerId);
     bool RegisterSurfaceNodeBufferReleaseListener(sptr<RSISurfaceNodeBufferReleaseCallback> listener);
     bool UnRegisterSurfaceNodeBufferReleaseListener();
-    bool CleanDelegateModeBufferCmd(NodeId id);
+    bool CleanDelegateModeBufferCmd(NodeId nodeId);
 private:
     void TriggerSurfaceCaptureCallback(NodeId id, const RSSurfaceCaptureConfig& captureConfig,
         std::shared_ptr<Media::PixelMap> pixelmap, CaptureError captureErrorCode,

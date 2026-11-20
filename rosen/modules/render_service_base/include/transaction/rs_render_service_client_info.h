@@ -13,15 +13,14 @@
  * limitations under the License.
  */
 
-#ifndef RENDER_RENDER_BASE_TRANSACTION_RS_RENDER_SERVICE_CLIENT_INFO_H
-#define RENDER_RENDER_BASE_TRANSACTION_RS_RENDER_SERVICE_CLIENT_INFO_H
+#ifndef RENDER_RENDER_SERVICE_BASE_TRANSACTION_RS_RENDER_SERVICE_CLIENT_INFO_H
+#define RENDER_RENDER_SERVICE_BASE_TRANSACTION_RS_RENDER_SERVICE_CLIENT_INFO_H
 
 #include "rs_hrp_service.h"
 
 namespace OHOS {
 namespace Rosen {
 using OnRemoteDiedCallback = std::function<void()>;
-
 struct DataBaseRs {
     int32_t appPid = -1;
     int32_t eventType = -1;
@@ -59,4 +58,4 @@ struct GameStateData {
 };
 } // namespace Rosen
 } // namespace OHOS
-#endif // RENDER_RENDER_BASE_TRANSACTION_RS_RENDER_SERVICE_CLIENT_INFO_H
+#endif // RENDER_RENDER_SERVICE_BASE_TRANSACTION_RS_RENDER_SERVICE_CLIENT_INFO_H

@@ -56,13 +56,12 @@ public:
 
     const std::shared_ptr<RSRenderNode> GetAnimationFallbackNode() const;
 
-
-    std::string GetSelfDrawSurfaceNameByPidAndUniqueId(pid_t nodePid, uint64_t uniqueId);
-
     bool ContainPid(pid_t pid) const;
+
     // On remote died, the instance root node will be directly removed from the tree,
     // and the remaining subtree will be released in batches (this feature is enabled by default).
     void FilterNodeByPid(pid_t pid, bool immediate = false);
+
     void MoveRenderNodeMap(
         std::shared_ptr<std::unordered_map<NodeId, std::shared_ptr<RSBaseRenderNode>>> subRenderNodeMap, pid_t pid);
     void TraversalNodes(std::function<void (const std::shared_ptr<RSBaseRenderNode>&)> func) const;
@@ -103,7 +102,6 @@ public:
     NodeId GetNegativeScreenNodeId() const;
     void ObtainScreenLockWindowNodeId(const std::shared_ptr<RSSurfaceRenderNode> surfaceNode);
     void ObtainLauncherNodeId(const std::shared_ptr<RSSurfaceRenderNode> surfaceNode);
-    size_t GetNodeCountByPid(pid_t pid) const;
 
     uint32_t GetVisibleLeashWindowCount() const;
     uint64_t GetSize() const;
@@ -145,6 +143,7 @@ private:
     RSRenderNodeMap& operator=(const RSRenderNodeMap&) = delete;
     RSRenderNodeMap& operator=(const RSRenderNodeMap&&) = delete;
 
+    std::vector<std::shared_ptr<RSSurfaceRenderNode>> needAttachedNode_;
     std::weak_ptr<RSContext> context_;
     NodeId entryViewNodeId_ = 0;
     NodeId negativeScreenNodeId_ = 0;
@@ -159,7 +158,7 @@ private:
     std::unordered_map<NodeId, std::shared_ptr<RSSurfaceRenderNode>> residentSurfaceNodeMap_;
     std::unordered_map<NodeId, std::shared_ptr<RSSurfaceRenderNode>> protectiveSolidNodeMap_;
     std::unordered_map<NodeId, std::shared_ptr<RSScreenRenderNode>> screenNodeMap_;
-    std::unordered_map<NodeId, std::shared_ptr<RSLogicalDisplayRenderNode>> logicalDisplayNodeMap_;
+    std::unordered_map<NodeId, std::shared_ptr<RSLogicalDisplayRenderNode>> logicaldisplayNodeMap_;
     std::unordered_map<NodeId, std::shared_ptr<RSCanvasDrawingRenderNode>> canvasDrawingNodeMap_;
     std::unordered_map<NodeId, bool> purgeableNodeMap_;
     std::unordered_map<pid_t, std::unordered_map<NodeId, std::shared_ptr<RSSurfaceRenderNode>>>
@@ -184,7 +183,6 @@ private:
     // caller must hold uiExtensionSurfaceNodesMutex_
     void DecreaseUIExtensionHostEntryCount(pid_t hostPid);
     mutable std::mutex uiExtensionSurfaceNodesMutex_;
-    std::vector<std::shared_ptr<RSSurfaceRenderNode>> needAttachedNode_;
 
 #ifndef ROSEN_CROSS_PLATFORM
     std::unordered_map<NodeId, std::pair<std::shared_ptr<RSSurfaceHandler>, sptr<IBufferConsumerListener>>>

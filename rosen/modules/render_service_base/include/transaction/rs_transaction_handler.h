@@ -73,7 +73,7 @@ public:
     void SetFlushEmptyCallback(FlushEmptyCallback flushEmptyCallback)
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        flushEmptyCallback_ = flushEmptyCallback;
+        flushEmptyCallback_ = std::move(flushEmptyCallback);
     }
 
     void SetCommitTransactionCallback(CommitTransactionCallback commitTransactionCallback);

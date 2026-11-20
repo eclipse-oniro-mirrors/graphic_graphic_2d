@@ -53,6 +53,7 @@
 #include "screen_manager/rs_surface_region_config.h"
 #include "screen_manager/rs_virtual_screen_option.h"
 #include "screen_manager/rs_virtual_screen_resolution.h"
+#include "transaction/rs_hrp_service.h"
 #include "transaction/rs_transaction_data.h"
 #include "ivsync_connection.h"
 #include "ipc_callbacks/rs_iexposed_event_callback.h"

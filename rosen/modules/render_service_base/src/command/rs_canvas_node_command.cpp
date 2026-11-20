@@ -30,12 +30,6 @@ namespace Rosen {
 
 void RSCanvasNodeCommandHelper::Create(RSContext& context, NodeId id, bool isTextureExportNode, uint64_t token)
 {
-    if (context.GetNodeMap().GetNodeCountByPid(ExtractPid(id)) > MAX_NODE_COUNT_PER_PID) {
-        RS_LOGE_LIMIT(__func__, __line__,
-            "GetNodeCountByPid > %{public}u, pid:%{public}u",
-            MAX_NODE_COUNT_PER_PID, static_cast<uint32_t>(ExtractPid(id)));
-        return;
-    }
     const bool isSceneBoard = token != 0 && context.IsSceneBoardToken(ExtractPid(id), token);
     std::shared_ptr<RSCanvasRenderNode> node;
 
