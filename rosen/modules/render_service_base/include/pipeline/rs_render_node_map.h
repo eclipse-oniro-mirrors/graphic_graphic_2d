@@ -158,7 +158,7 @@ private:
     std::unordered_map<NodeId, std::shared_ptr<RSSurfaceRenderNode>> residentSurfaceNodeMap_;
     std::unordered_map<NodeId, std::shared_ptr<RSSurfaceRenderNode>> protectiveSolidNodeMap_;
     std::unordered_map<NodeId, std::shared_ptr<RSScreenRenderNode>> screenNodeMap_;
-    std::unordered_map<NodeId, std::shared_ptr<RSLogicalDisplayRenderNode>> logicaldisplayNodeMap_;
+    std::unordered_map<NodeId, std::shared_ptr<RSLogicalDisplayRenderNode>> logicalDisplayNodeMap_;
     std::unordered_map<NodeId, std::shared_ptr<RSCanvasDrawingRenderNode>> canvasDrawingNodeMap_;
     std::unordered_map<NodeId, bool> purgeableNodeMap_;
     std::unordered_map<pid_t, std::unordered_map<NodeId, std::shared_ptr<RSSurfaceRenderNode>>>

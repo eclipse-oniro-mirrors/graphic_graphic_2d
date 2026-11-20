@@ -236,7 +236,7 @@ bool RSRenderNodeMap::RegisterRenderNode(const std::shared_ptr<RSBaseRenderNode>
         canvasDrawingNodeMap_.emplace(id, canvasDrawingNode);
     } else if (nodePtr->GetType() == RSRenderNodeType::LOGICAL_DISPLAY_NODE) {
         auto logicalDisplayNode = nodePtr->ReinterpretCastTo<RSLogicalDisplayRenderNode>();
-        logicaldisplayNodeMap_.emplace(id, logicalDisplayNode);
+        logicalDisplayNodeMap_.emplace(id, logicalDisplayNode);
     } else if (nodePtr->GetType() == RSRenderNodeType::SCREEN_NODE) {
         auto screenNode = nodePtr->ReinterpretCastTo<RSScreenRenderNode>();
         screenNodeMap_.emplace(id, screenNode);
@@ -284,7 +284,7 @@ void RSRenderNodeMap::UnregisterRenderNode(NodeId id)
     }
     residentSurfaceNodeMap_.erase(id);
     screenNodeMap_.erase(id);
-    logicaldisplayNodeMap_.erase(id);
+    logicalDisplayNodeMap_.erase(id);
     canvasDrawingNodeMap_.erase(id);
     protectiveSolidNodeMap_.erase(id);
 
@@ -359,7 +359,7 @@ void RSRenderNodeMap::FilterNodeByPid(pid_t pid, bool immediate)
     }
     RS_TRACE_NAME_FMT("MapSize: [%u, %u, %u, %u, %u, %u]",
         surfaceNodeMap_.size(), residentSurfaceNodeMap_.size(), canvasDrawingNodeMap_.size(),
-        selfDrawingNodeInProcess_.size(), logicaldisplayNodeMap_.size(), unInTreeNodeSet_.size());
+        selfDrawingNodeInProcess_.size(), logicalDisplayNodeMap_.size(), unInTreeNodeSet_.size());
 
     RS_TRACE_BEGIN("process surfaceNodeMap");
     EraseIf(surfaceNodeMap_, [pid, useBatchRemoving, this](const auto& pair) -> bool {
@@ -407,8 +407,8 @@ void RSRenderNodeMap::FilterNodeByPid(pid_t pid, bool immediate)
     });
     RS_TRACE_END();
 
-    RS_TRACE_BEGIN("process logicaldisplayNodeMap");
-    EraseIf(logicaldisplayNodeMap_, [pid](const auto& pair) -> bool {
+    RS_TRACE_BEGIN("process logicalDisplayNodeMap");
+    EraseIf(logicalDisplayNodeMap_, [pid](const auto& pair) -> bool {
         if (ExtractPid(pair.first) != pid && pair.second) {
             ROSEN_LOGD("RSRenderNodeMap::FilterNodeByPid removing all nodes belong to pid %{public}llu",
                 (unsigned long long)pid);
@@ -643,7 +643,7 @@ void RSRenderNodeMap::TraverseScreenNodes(std::function<void (const std::shared_
 void RSRenderNodeMap::TraverseLogicalDisplayNodes(
     std::function<void (const std::shared_ptr<RSLogicalDisplayRenderNode>&)> func) const
 {
-    for (const auto& [_, node] : logicaldisplayNodeMap_) {
+    for (const auto& [_, node] : logicalDisplayNodeMap_) {
         func(node);
     }
 }
@@ -735,7 +735,7 @@ bool RSRenderNodeMap::AttachToDisplay(
     bool result = false;
     surfaceRenderNode->GetAttachedInfo() = std::nullopt;
     std::shared_ptr<RSRenderNode> displayRenderNodeTop = nullptr;
-    for (const auto& [_, displayRenderNode] : logicaldisplayNodeMap_) {
+    for (const auto& [_, displayRenderNode] : logicalDisplayNodeMap_) {
         if (displayRenderNode == nullptr || displayRenderNode->GetScreenId() != screenId ||
             !displayRenderNode->IsOnTheTree() ||
             displayRenderNode->GetBootAnimation() != surfaceRenderNode->GetBootAnimation()) {
