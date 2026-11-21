@@ -32,7 +32,6 @@ namespace SPText {
 const std::string ADAPTER_TEXT_HEIGHT_META_DATA = "ohos.graphics2d.text.adapter_text_height";
 const std::string DISABLE_SPACING_FOR_CONTROL_CHAR_META_DATA = "ohos.graphics2d.text.disable_spacing_for_control_char";
 const std::string ACCURATE_HYPHEN_WIDTH_META_DATA = "ohos.graphics2d.text.accurate_hyphen_width";
-const std::string METADATA_TRUE_VALUE = "true";
 const size_t VERSION_DIVISOR = 100;
 
 bool TextBundleConfigParser::IsMetaDataExistInModule(const std::string& metaData,
@@ -42,19 +41,6 @@ bool TextBundleConfigParser::IsMetaDataExistInModule(const std::string& metaData
         for (const auto& data : info.metadata) {
             if (data.name == metaData) {
                 return true;
-            }
-        }
-    }
-    return false;
-}
-
-bool TextBundleConfigParser::IsMetaDataValueTrueInModule(const std::string& metaData,
-    const AppExecFwk::BundleInfo& bundleInfo)
-{
-    for (const auto& info : bundleInfo.hapModuleInfos) {
-        for (const auto& data : info.metadata) {
-            if (data.name == metaData) {
-                return data.value == METADATA_TRUE_VALUE;
             }
         }
     }
@@ -131,7 +117,7 @@ void TextBundleConfigParser::InitTextBundleConfig()
     disableSpacingForControlChar_ =
         IsMetaDataExistInModule(DISABLE_SPACING_FOR_CONTROL_CHAR_META_DATA, bundleInfo);
     TEXT_LOGI("Disable spacing for control char %{public}d", disableSpacingForControlChar_);
-    accurateHyphenWidthEnable_ = IsMetaDataValueTrueInModule(ACCURATE_HYPHEN_WIDTH_META_DATA, bundleInfo);
+    accurateHyphenWidthEnable_ = IsMetaDataExistInModule(ACCURATE_HYPHEN_WIDTH_META_DATA, bundleInfo);
     TEXT_LOGI("Accurate hyphen width enabled %{public}d", accurateHyphenWidthEnable_);
 }
 #endif
