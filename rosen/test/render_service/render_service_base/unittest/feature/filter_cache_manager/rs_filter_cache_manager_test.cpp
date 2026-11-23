@@ -1254,7 +1254,7 @@ HWTEST_F(RSFilterCacheManagerTest, ResetFilterCacheTest, TestSize.Level1)
 {
     auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
     EXPECT_NE(rsFilterCacheManager, nullptr);
-    auto region = rsFilterCacheManager->GetSnapshotRegion();
+    auto region = rsFilterCacheManager->snapshotRegion_;
     rsFilterCacheManager->ResetFilterCache(nullptr, nullptr, region, true);
 
     auto cachedSnapshot =
@@ -2175,13 +2175,13 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest006, TestSize.Level1)
     cachePlanner->storeFeedback_.lastCacheType = FilterCacheType::FILTERED_SNAPSHOT;
 
     rsFilterCacheManager->ClearFilterCache();
-    EXPECT_TRUE(rsFilterCacheManager->renderClearFilteredCacheAfterDrawing_);
+    EXPECT_TRUE(rsFilterCacheManager->holdSnapshotAfterClear_);
 
     rsFilterCacheManager->cacheContext_.isEffectNode = false;
     rsFilterCacheManager->cacheContext_.isSkipFrame = true;
     rsFilterCacheManager->cacheContext_.filterHashChanged = false;
     rsFilterCacheManager->ClearFilterCache();
-    EXPECT_FALSE(rsFilterCacheManager->renderClearFilteredCacheAfterDrawing_);
+    EXPECT_FALSE(rsFilterCacheManager->holdSnapshotAfterClear_);
 }
 
 /**
@@ -2703,90 +2703,6 @@ HWTEST_F(RSFilterCacheManagerTest, ReduceCacheUpdateIntervalTest002, TestSize.Le
 }
 
 /**
- * @tc.name: GetCachedSnapshotAndFilteredSnapshotTest
- * @tc.desc: test GetCachedSnapshot and GetCachedFilteredSnapshot getters
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterCacheManagerTest, GetCachedSnapshotAndFilteredSnapshotTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
-
-    EXPECT_EQ(rsFilterCacheManager->GetCachedSnapshot(), nullptr);
-    EXPECT_EQ(rsFilterCacheManager->GetCachedFilteredSnapshot(), nullptr);
-
-    auto snapshot = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    rsFilterCacheManager->cachedSnapshot_ = snapshot;
-    EXPECT_EQ(rsFilterCacheManager->GetCachedSnapshot(), snapshot);
-
-    auto filteredSnapshot = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    rsFilterCacheManager->cachedFilteredSnapshot_ = filteredSnapshot;
-    EXPECT_EQ(rsFilterCacheManager->GetCachedFilteredSnapshot(), filteredSnapshot);
-}
-
-/**
- * @tc.name: GetSnapshotRegionTest
- * @tc.desc: test GetSnapshotRegion getter
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterCacheManagerTest, GetSnapshotRegionTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
-
-    auto region = rsFilterCacheManager->GetSnapshotRegion();
-    EXPECT_EQ(region.GetLeft(), 0);
-    EXPECT_EQ(region.GetTop(), 0);
-    EXPECT_EQ(region.GetWidth(), 0);
-    EXPECT_EQ(region.GetHeight(), 0);
-
-    rsFilterCacheManager->snapshotRegion_ = RectI(50, 60, 200, 300);
-    region = rsFilterCacheManager->GetSnapshotRegion();
-    EXPECT_EQ(region.GetLeft(), 50);
-    EXPECT_EQ(region.GetTop(), 60);
-    EXPECT_EQ(region.GetWidth(), 200);
-    EXPECT_EQ(region.GetHeight(), 300);
-}
-
-/**
- * @tc.name: LastHpaeClearCacheTest
- * @tc.desc: test LastHpaeClearCache getter
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterCacheManagerTest, LastHpaeClearCacheTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
-
-    EXPECT_FALSE(rsFilterCacheManager->LastHpaeClearCache());
-
-    rsFilterCacheManager->storeFeedback_.lastHpaeClearCache = true;
-    EXPECT_TRUE(rsFilterCacheManager->LastHpaeClearCache());
-
-    rsFilterCacheManager->storeFeedback_.lastHpaeClearCache = false;
-    EXPECT_FALSE(rsFilterCacheManager->LastHpaeClearCache());
-}
-
-/**
- * @tc.name: ClearCacheAfterDrawingTest
- * @tc.desc: test ClearCacheAfterDrawing getter
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterCacheManagerTest, ClearCacheAfterDrawingTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
-
-    EXPECT_FALSE(rsFilterCacheManager->ClearCacheAfterDrawing());
-
-    rsFilterCacheManager->renderClearFilteredCacheAfterDrawing_ = true;
-    EXPECT_TRUE(rsFilterCacheManager->ClearCacheAfterDrawing());
-
-    rsFilterCacheManager->renderClearFilteredCacheAfterDrawing_ = false;
-    EXPECT_FALSE(rsFilterCacheManager->ClearCacheAfterDrawing());
-}
-
-/**
  * @tc.name: GetFilterTypeTest
  * @tc.desc: test GetFilterType getter
  * @tc.type: FUNC
@@ -3217,7 +3133,7 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheAIBarTest001, TestSize.Level1
     rsFilterCacheManager->cacheContext_.forceClearCacheForLastFrame = false;
 
     rsFilterCacheManager->ClearFilterCache();
-    EXPECT_FALSE(rsFilterCacheManager->renderClearFilteredCacheAfterDrawing_);
+    EXPECT_FALSE(rsFilterCacheManager->holdSnapshotAfterClear_);
     EXPECT_EQ(rsFilterCacheManager->storeFeedback_.lastCacheType, FilterCacheType::FILTERED_SNAPSHOT);
 }
 } // namespace Rosen

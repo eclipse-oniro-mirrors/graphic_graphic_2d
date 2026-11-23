@@ -390,7 +390,6 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_IsMethodCalledFromMain, TestSize
     drawable->GetCachePlanner()->IsFilterCacheValid();
     drawable->GetCachePlanner()->IsForceClearFilterCache();
     drawable->GetCachePlanner()->IsForceUseFilterCache();
-    (void)(drawable->GetCacheManager() != nullptr && drawable->GetCacheManager()->LastHpaeClearCache());
     drawable->GetCachePlanner()->IsPendingPurge();
     drawable->GetCachePlanner()->IsSkippingFrame();
     (void)(drawable->GetCachePlanner()->GetFilterType() == RSFilter::AIBAR);
@@ -405,7 +404,6 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_IsMethodCalledFromMain, TestSize
     drawable->GetCachePlanner()->IsFilterCacheValid();
     drawable->GetCachePlanner()->IsForceClearFilterCache();
     drawable->GetCachePlanner()->IsForceUseFilterCache();
-    (void)(drawable->GetCacheManager() != nullptr && drawable->GetCacheManager()->LastHpaeClearCache());
     drawable->GetCachePlanner()->IsPendingPurge();
     drawable->GetCachePlanner()->IsSkippingFrame();
     (void)(drawable->GetCachePlanner()->GetFilterType() == RSFilter::AIBAR);

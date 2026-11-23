@@ -255,7 +255,7 @@ HWTEST_F(RSEffectDrawableUtilsTest, DrawBackgroundEffect_WithCacheManager, testi
 
     drawableUtils->DrawBackgroundEffect(&rasterCanvas, rsFilter, 0, cacheManager, bounds, false);
     EXPECT_NE(rasterCanvas.GetEffectData(), nullptr);
-    EXPECT_NE(cacheManager->GetCachedFilteredSnapshot(), nullptr);
+    EXPECT_NE(cacheManager->cachedFilteredSnapshot_, nullptr);
     EXPECT_EQ(cacheManager->GetCachedType(), FilterCacheType::FILTERED_SNAPSHOT);
     drawableUtils->DrawBackgroundEffect(&rasterCanvas, rsFilter, 0, cacheManager, bounds, true);
     EXPECT_NE(rasterCanvas.GetBehindWindowData(), nullptr);
@@ -405,7 +405,7 @@ HWTEST_F(RSEffectDrawableUtilsTest, DrawFilter_WithCacheManager, testing::ext::T
 
     drawableUtils->DrawFilter(&rasterCanvas, drawingFilter, cacheManager, 0, false,
         Drawing::RectI(0, 0, 10, 10), Drawing::RectI(0, 0, 10, 10));
-    EXPECT_NE(cacheManager->GetCachedFilteredSnapshot(), nullptr);
+    EXPECT_NE(cacheManager->cachedFilteredSnapshot_, nullptr);
 
     EXPECT_EQ(cacheManager->GetCachedType(), FilterCacheType::FILTERED_SNAPSHOT);
     drawableUtils->DrawFilter(&rasterCanvas, drawingFilter, cacheManager, 0, true, std::nullopt, std::nullopt);

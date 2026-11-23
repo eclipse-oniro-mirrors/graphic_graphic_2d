@@ -18,33 +18,36 @@
 
 #include <atomic>
 #if (defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK))
-#include <condition_variable>
+#include <memory>
+#include <optional>
 
 #include "common/rs_macros.h"
 #include "common/rs_rect.h"
+#include "feature/filter_cache_manager/rs_filter_cache_backend.h"
 #include "feature/filter_cache_manager/rs_filter_cache_params.h"
+#include "feature/filter_cache_manager/rs_filter_cache_policy.h"
 #include "pipeline/rs_paint_filter_canvas.h"
 #include "render/rs_filter.h"
 #include "utils/rect.h"
 
 namespace OHOS {
 namespace Rosen {
+
 class RSDrawingFilter;
-class IFilterCacheBackend;
-// Note: we don't care about if the filter will be applied to background or foreground, the caller should take care of
-// this. This means if both background and foreground need to apply filter, the caller should create two
-// RSFilterCacheManager, pass the correct dirty region, and call the DrawFilter() in correct order.
-// Warn: Using filter cache in multi-thread environment may cause GPU memory leak or invalid textures.
-// Note: the manager does not depend on RSFilterCachePlanner; all data exchange with the planning side
-// goes through FilterCacheContext (in) and StoreFeedback (out).
+class RSHpaeFilterCacheManager;
+
+// Render-phase cache store: generates, stores, clears, and draws cached filter
+// snapshots on the render thread. Receives a FilterCacheContext from RSFilterCachePlanner
+// at sync time and reports StoreFeedback back.
+//
+// This class is used exclusively on the render thread. All non-static methods
+// are non-thread-safe and must be called from the same thread.
 class RSB_EXPORT RSFilterCacheManager final {
 public:
     RSFilterCacheManager();
     ~RSFilterCacheManager();
     RSFilterCacheManager(const RSFilterCacheManager&) = delete;
-    RSFilterCacheManager(const RSFilterCacheManager&&) = delete;
     RSFilterCacheManager& operator=(const RSFilterCacheManager&) = delete;
-    RSFilterCacheManager& operator=(const RSFilterCacheManager&&) = delete;
 
     // ------------------------------ Render public API ------------------------------ //
     void DrawFilter(RSPaintFilterCanvas& canvas, const std::shared_ptr<RSDrawingFilter>& filter,
@@ -73,6 +76,7 @@ public:
         std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedFilteredSnapshot, RectI snapshotRegion,
         bool isHpaeCachedFilteredSnapshot = false);
     void InvalidateFilterCache(FilterCacheType clearType = FilterCacheType::BOTH);
+    bool ForceUpadateCacheByHpae();
     bool DrawFilterUsingHpae(RSPaintFilterCanvas& paintFilterCanvas, const std::shared_ptr<RSFilter>& filter,
             IFilterCacheBackend* cacheBackend, NodeId nodeId);
 
@@ -90,14 +94,6 @@ public:
     static void SetFilterCacheEnabledByCCM(bool ccmEnable);
     static bool IsFilterCacheEnabled();
 
-    std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> GetCachedSnapshot() const { return cachedSnapshot_; }
-    std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> GetCachedFilteredSnapshot() const {
-        return cachedFilteredSnapshot_;
-    }
-    RectI GetSnapshotRegion() const { return snapshotRegion_; }
-    bool LastHpaeClearCache() const;
-    bool ClearCacheAfterDrawing() const { return renderClearFilteredCacheAfterDrawing_; }
-
 private:
     void TakeSnapshot(RSPaintFilterCanvas& canvas, const std::shared_ptr<RSDrawingFilter>& filter,
         const Drawing::RectI& srcRect, NodeId filterId = INVALID_NODEID);
@@ -113,16 +109,13 @@ private:
     std::shared_ptr<Drawing::Surface> CreateOffscreenSurface(Drawing::Surface* surface,
         const Drawing::RectI& offscreenRect, const std::shared_ptr<RSDrawingFilter>& filter) const;
     std::string GetCacheState() const;
+    bool ShouldHoldSnapshotAfterClear() const;
     void ClearFilterCache();
     void ReplaceCachedEffectData(std::shared_ptr<Drawing::Image> image, const Drawing::RectI& rect,
         int64_t timestamp, std::shared_ptr<RSPaintFilterCanvas::CachedEffectData>& targetCache,
         std::shared_ptr<IGECacheProvider> cacheProvider = nullptr);
 
-    bool ForceUpadateCacheByHpae();
-
-    // Decided by the selected cache policy with the render-side evidence.
-    bool ShouldHoldSnapshotAfterClear() const;
-
+    // Render-only state
     std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedSnapshot_ = nullptr;
     std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedFilteredSnapshot_ = nullptr;
     RectI snapshotRegion_; // Note: in device coordinate.
@@ -130,11 +123,6 @@ private:
     bool isHpaeCachedFilteredSnapshot_ = false;
     bool snapshotNeedUpdate_ = false;
     bool takeNewSnapshot_ = false;
-
-    // clear one of snapshot cache and filtered cache after drawing
-    // All renderXXX variables should be read & written by render_thread or OnSync() function
-    bool renderClearFilteredCacheAfterDrawing_ = false;
-    // whether to hold the snapshot cache after the per-frame clear, set in ClearFilterCache()
     bool holdSnapshotAfterClear_ = false;
 
     // Cross-phase state
@@ -142,11 +130,13 @@ private:
     // Render -> staging feedback, reported by BuildStoreFeedback
     StoreFeedback storeFeedback_;
 
+    // Static state
     static int64_t frameTimestamp_;
     static inline std::atomic_bool filterInvalid_ = false; // Used to notify render thread need to clear gpu memory.
     static std::atomic<bool> ccmEffectMergeEnable_;
     static std::atomic<bool> filterCacheEnabled_;
 };
+
 } // namespace Rosen
 } // namespace OHOS
 #endif
