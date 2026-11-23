@@ -69,17 +69,20 @@ public:
     RectI GetLastVisibleDrawRegion(const RectI& defaultValue) const;
 
     // -------------------- filter cache -------------------- //
-    // The drawable holds the cache planner and cache manager directly; callers access them
-    // through the getters below instead of forwarding methods. The planner collects the
-    // per-frame conditions on the main thread and decides whether to keep or clear the cache;
-    // the manager executes the clearing / generating / reusing on the render thread.
-    const std::unique_ptr<RSFilterCachePlanner>& GetCachePlanner() const
+    // Staging-side cache planner (null when filter cache is disabled).
+    // All staging Mark*/Is* APIs live on RSFilterCachePlanner directly;
+    // callers on the main thread should go through this accessor.
+    RSFilterCachePlanner* GetCachePlanner() const
     {
-        return cachePlanner_;
+        return cachePlanner_.get();
     }
-    const std::unique_ptr<RSFilterCacheManager>& GetCacheManager() const
+
+    // Render-side cache manager (null when filter cache is disabled).
+    // All render-phase cache APIs live on RSFilterCacheManager directly;
+    // callers on the render thread should go through this accessor.
+    RSFilterCacheManager* GetCacheManager() const
     {
-        return cacheManager_;
+        return cacheManager_.get();
     }
 
 protected:

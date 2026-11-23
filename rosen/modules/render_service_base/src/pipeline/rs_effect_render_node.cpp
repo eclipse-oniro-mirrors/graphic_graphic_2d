@@ -150,7 +150,7 @@ void RSEffectRenderNode::CheckBlurFilterCacheNeedForceClearOrSave(bool rotationC
             if (filterDrawable == nullptr) {
                 return;
             }
-            auto& planner = filterDrawable->GetCachePlanner();
+            auto* planner = filterDrawable->GetCachePlanner();
             planner->MarkEffectNode();
             RSRenderNode::CheckBlurFilterCacheNeedForceClearOrSave(rotationChanged, rotationStatusChanged);
             if (IsForceClearOrUseFilterCache(filterDrawable)) {
@@ -201,7 +201,7 @@ bool RSEffectRenderNode::IsForceClearFilterCache(std::shared_ptr<DrawableV2::RSF
     if (filterDrawable == nullptr) {
         return false;
     }
-    const auto& planner = filterDrawable->GetCachePlanner();
+    auto* planner = filterDrawable->GetCachePlanner();
     return planner != nullptr && !planner->IsForceUseFilterCache() && planner->IsForceClearFilterCache();
 }
 
@@ -319,7 +319,7 @@ void RSEffectRenderNode::OnFilterCacheStateChanged()
         if (filterDrawable == nullptr || effectParams == nullptr) {
             return;
         }
-        auto& planner = filterDrawable->GetCachePlanner();
+        auto* planner = filterDrawable->GetCachePlanner();
         if (planner == nullptr) {
             return;
         }
@@ -357,7 +357,7 @@ void RSEffectRenderNode::MarkClearFilterCacheIfEffectChildrenChanged()
         if (filterDrawable == nullptr) {
             return;
         }
-        auto& planner = filterDrawable->GetCachePlanner();
+        auto* planner = filterDrawable->GetCachePlanner();
         if (planner == nullptr || planner->IsForceClearFilterCache()) {
             return;
         }

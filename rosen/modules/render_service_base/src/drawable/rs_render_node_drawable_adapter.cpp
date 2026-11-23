@@ -847,7 +847,7 @@ const RectI RSRenderNodeDrawableAdapter::GetFilterCachedRegion() const
     }
     for (auto iter = filterDrawables_.rbegin(); iter != filterDrawables_.rend(); ++iter) {
         if (*iter) {
-            const auto& cacheManager = (*iter)->GetCacheManager();
+            auto* cacheManager = (*iter)->GetCacheManager();
             return cacheManager != nullptr ? cacheManager->GetCachedImageRegion() : rect;
         }
     }
