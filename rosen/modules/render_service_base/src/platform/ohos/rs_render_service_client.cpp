@@ -307,14 +307,15 @@ int32_t RSRenderServiceClient::SetVirtualScreenBlackList(ScreenId id, const std:
     return clientToService->SetVirtualScreenBlackList(id, blackList);
 }
 
-int32_t RSRenderServiceClient::SetVirtualScreenTypeBlackList(ScreenId id, std::vector<NodeType>& typeBlackListVector)
+int32_t RSRenderServiceClient::SetVirtualScreenCursorMode(ScreenId id, RSVirtualScreenCursorMode mode)
 {
     auto clientToService = RSConnectHub::GetClientToServiceConnection();
     if (clientToService == nullptr) {
+        RS_LOGE("RSRenderServiceClient::%{public}s clientToService is null!", __func__);
         return RENDER_SERVICE_NULL;
     }
     int32_t repCode = SUCCESS;
-    clientToService->SetVirtualScreenTypeBlackList(id, typeBlackListVector, repCode);
+    clientToService->SetVirtualScreenCursorMode(id, mode, repCode);
     return repCode;
 }
 
@@ -395,15 +396,14 @@ bool RSRenderServiceClient::SetUifirstScale(float scaleFactor)
 }
 
 int32_t RSRenderServiceClient::SetVirtualScreenSecurityExemptionList(
-    ScreenId id,
-    const std::vector<NodeId>& securityExemptionList)
+    ScreenId id, const std::vector<NodeId>& securityExemptionList, bool exemptAll)
 {
     auto clientToService = RSConnectHub::GetClientToServiceConnection();
     if (clientToService == nullptr) {
         return RENDER_SERVICE_NULL;
     }
 
-    return clientToService->SetVirtualScreenSecurityExemptionList(id, securityExemptionList);
+    return clientToService->SetVirtualScreenSecurityExemptionList(id, securityExemptionList, exemptAll);
 }
 
 int32_t RSRenderServiceClient::SetScreenSecurityMask(ScreenId id,

@@ -554,7 +554,7 @@ HWTEST_F(RSUniDirtyComputeUtilTest, GenerateFilterDirtyRegionInfo_001, TestSize.
     effectNode->GetMutableRenderProperties().boundsGeo_->absRect_ = DEFAULT_RECT1;  // mock filter rect.
 
     FilterDirtyRegionInfo filterInfo =
-        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true);
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true, false);
     ASSERT_TRUE(filterInfo.filterDirty_.Area() == filterInfo.intersectRegion_.Area());
 }
 
@@ -577,7 +577,7 @@ HWTEST_F(RSUniDirtyComputeUtilTest, GenerateFilterDirtyRegionInfo_002, TestSize.
     effectNode->GetMutableRenderProperties().boundsGeo_->absRect_ = DEFAULT_RECT1;
 
     FilterDirtyRegionInfo filterInfo =
-        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true);
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true, false);
     EXPECT_TRUE(filterInfo.filterDirty_.Area() > 0);
 }
 
@@ -598,8 +598,30 @@ HWTEST_F(RSUniDirtyComputeUtilTest, GenerateFilterDirtyRegionInfo_003, TestSize.
     effectNode->GetMutableRenderProperties().boundsGeo_->absRect_ = DEFAULT_RECT1;
 
     FilterDirtyRegionInfo filterInfo =
-        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true);
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true, false);
     EXPECT_TRUE(filterInfo.filterDirty_.Area() > 0);
+}
+
+/**
+ * @tc.name: GenerateFilterDirtyRegionInfo_004
+ * @tc.desc: test GenerateFilterDirtyRegionInfo with filter cache disabled by draw context
+ * @tc.type: FUNC
+ * @tc.require: issue26800
+ */
+HWTEST_F(RSUniDirtyComputeUtilTest, GenerateFilterDirtyRegionInfo_004, TestSize.Level1)
+{
+    std::shared_ptr<RSContext> context = std::make_shared<RSContext>();
+    NodeId id = 1;
+    auto effectNode = std::make_shared<RSEffectRenderNode>(id, context->weak_from_this());
+    effectNode->GetMutableRenderProperties().boundsGeo_->absRect_ = DEFAULT_RECT1;
+
+    FilterDirtyRegionInfo disabledInfo =
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true, true);
+    EXPECT_TRUE(disabledInfo.forceDisablePartialRender_);
+
+    FilterDirtyRegionInfo notForcedInfo =
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true, false);
+    EXPECT_FALSE(notForcedInfo.forceDisablePartialRender_);
 }
 
 /**
@@ -996,9 +1018,7 @@ HWTEST_F(RSUniDirtyComputeUtilTest, CheckCurrentFrameHasDirtyInVirtual001, TestS
     mirroredScreenParams->logicalDisplayNodeDrawables_.emplace_back(displayDrawable);
     
     ASSERT_NE(screenManager_, nullptr);
-    NodeType cursorType = 12;
-    std::vector<NodeType> typeBlackList = {cursorType};
-    screenManager_->SetVirtualScreenTypeBlackList(logicalScreenNodeId, typeBlackList);
+    screenManager_->SetVirtualScreenCursorMode(logicalScreenNodeId, RSVirtualScreenCursorMode::HIDE);
 
     screenDrawable->syncDirtyManager_->typeHwcDirtyRegion_ =
         {{RSSurfaceNodeType::CURSOR_NODE, defaultDirtyRect}};
@@ -1080,6 +1100,53 @@ HWTEST_F(RSUniDirtyComputeUtilTest, CheckCurrentFrameHasDirtyInVirtual002, TestS
     ASSERT_NE(mirroredScreenDrawable, nullptr);
     mirroredScreenDrawable->renderParams_ = nullptr;
     EXPECT_FALSE(RSUniDirtyComputeUtil::CheckCurrentFrameHasDirtyInVirtual(*mirroredScreenDrawable));
+}
+
+/**
+ * @tc.name: CheckCurrentFrameHasDirtyInVirtual003
+ * @tc.desc: test CheckCurrentFrameHasDirtyInVirtual ignores CURSOR_NODE type hwc dirty when cursorMode is HIDE
+ * @tc.type: FUNC
+ * @tc.require: issue26859
+ */
+HWTEST_F(RSUniDirtyComputeUtilTest, CheckCurrentFrameHasDirtyInVirtual003, TestSize.Level2)
+{
+    NodeId defaultScreenNodeId = 0;
+    NodeId mirroredScreenNodeId = 1;
+    NodeId logicalScreenNodeId = 2;
+    ScreenId screenId = 1;
+    std::shared_ptr<RSContext> context = std::make_shared<RSContext>();
+    std::shared_ptr<RSScreenRenderNode> screenNode =
+        std::make_shared<RSScreenRenderNode>(defaultScreenNodeId, screenId, context);
+    screenNode->InitRenderParams();
+
+    RSScreenRenderNodeDrawable* mirroredScreenDrawable =
+        GenerateScreenDrawableById(mirroredScreenNodeId, screenId + 1, context);
+    ASSERT_NE(mirroredScreenDrawable, nullptr);
+    auto screenDrawable = static_cast<RSScreenRenderNodeDrawable*>(screenNode->renderDrawable_.get());
+    ASSERT_NE(screenDrawable, nullptr);
+    mirroredScreenDrawable->renderParams_ = std::make_unique<RSScreenRenderParams>(mirroredScreenNodeId);
+    auto mirroredScreenParams = static_cast<RSScreenRenderParams*>(mirroredScreenDrawable->GetRenderParams().get());
+    ASSERT_NE(mirroredScreenParams, nullptr);
+    mirroredScreenParams->mirrorSourceDrawable_ = screenNode->GetRenderDrawable();
+    screenDrawable->syncDirtyManager_ = std::make_shared<RSDirtyRegionManager>();
+    ASSERT_NE(screenDrawable->syncDirtyManager_, nullptr);
+
+    RSLogicalDisplayRenderNodeDrawable* displayDrawable =
+        GenerateLogicalscreenDrawableById(logicalScreenNodeId, context);
+    ASSERT_NE(displayDrawable, nullptr);
+    displayDrawable->renderParams_ = std::make_unique<RSLogicalDisplayRenderParams>(logicalScreenNodeId);
+    mirroredScreenParams->logicalDisplayNodeDrawables_.emplace_back(displayDrawable);
+
+    // HIDE mode filters the CURSOR_NODE type hwc dirty out
+    mirroredScreenParams->screenProperty_.Set<ScreenPropertyType::CURSOR_RENDER_MODE>(
+        static_cast<uint8_t>(RSVirtualScreenCursorMode::HIDE));
+    screenDrawable->syncDirtyManager_->typeHwcDirtyRegion_ = { { RSSurfaceNodeType::CURSOR_NODE, DEFAULT_RECT1 } };
+    ASSERT_FALSE(RSUniDirtyComputeUtil::CheckCurrentFrameHasDirtyInVirtual(*mirroredScreenDrawable));
+
+    // non-cursor type hwc dirty still triggers refresh
+    screenDrawable->syncDirtyManager_->typeHwcDirtyRegion_ = { { RSSurfaceNodeType::CURSOR_NODE, DEFAULT_RECT1 },
+        { RSSurfaceNodeType::APP_WINDOW_NODE, DEFAULT_RECT1 } };
+    ASSERT_TRUE(RSUniDirtyComputeUtil::CheckCurrentFrameHasDirtyInVirtual(*mirroredScreenDrawable));
 }
 
 /**

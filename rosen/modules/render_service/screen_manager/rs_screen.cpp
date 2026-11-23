@@ -153,7 +153,17 @@ void RSScreen::PhysicalScreenInit() noexcept
         return;
     }
 
-    hdiScreen_->Init();
+    if (!hdiScreen_->Init()) {
+        if (hdiScreen_->GetDevice() == nullptr) {
+            RS_LOGE("%{public}s: RSScreen(id %{public}" PRIu64 ") failed to init HdiScreen, "
+                "device is unavailable, skip following HDI queries.", __func__, id);
+            return;
+        }
+        // VBlank callback registration failed but the device is usable: keep querying so the
+        // screen can still light up (matches the historical behaviour for such device quirks)
+        RS_LOGE("%{public}s: RSScreen(id %{public}" PRIu64 ") HdiScreen init partially failed "
+            "(device available), continue with mode/capability queries.", __func__, id);
+    }
     if (hdiScreen_->GetScreenSupportedModes(supportedModes_) < 0) {
         RS_LOGE("%{public}s: RSScreen(id %{public}" PRIu64 ") failed to GetScreenSupportedModes.", __func__, id);
     } else {
@@ -1549,9 +1559,9 @@ void RSScreen::SetBlackList(const std::unordered_set<NodeId>& blackList)
     UPDATE_PROPERTY(BlackList, blackList);
 }
 
-void RSScreen::SetTypeBlackList(const std::unordered_set<uint8_t>& typeBlackList)
+void RSScreen::SetCursorMode(RSVirtualScreenCursorMode mode)
 {
-    UPDATE_PROPERTY(TypeBlackList, typeBlackList);
+    UPDATE_PROPERTY(CursorMode, mode);
 }
 
 void RSScreen::SetPostProcessingShader(const std::vector<uint8_t>& param)
@@ -1598,6 +1608,11 @@ int32_t RSScreen::SetScreenConstraint(uint64_t frameId, uint64_t timestamp, Scre
 void RSScreen::SetSecurityExemptionList(const std::vector<uint64_t>& securityExemptionList)
 {
     UPDATE_PROPERTY(SecurityExemptionList, securityExemptionList);
+}
+
+void RSScreen::SetSecurityExemptAll(bool exemptAll)
+{
+    UPDATE_PROPERTY(SecurityExemptAll, exemptAll);
 }
 
 int32_t RSScreen::SetSecurityMask(std::shared_ptr<Media::PixelMap> securityMask)

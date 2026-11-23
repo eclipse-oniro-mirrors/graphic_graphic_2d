@@ -77,6 +77,7 @@ public:
             case RSNGEffectType::PIXEL_MAP_MASK: return "PixelMapMask";
             case RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT: return "ContourDiagonalFlowLight";
             case RSNGEffectType::DOT_MATRIX_SHADER: return "DotMatrixShader";
+            case RSNGEffectType::FLOW_LIGHT_SWEEP: return "FlowLightSweep";
             case RSNGEffectType::WAVY_RIPPLE_LIGHT: return "WavyRippleLight";
             case RSNGEffectType::AURORA_NOISE: return "AuroraNoise";
             case RSNGEffectType::PARTICLE_CIRCULAR_HALO: return "ParticleCircularHalo";
@@ -94,6 +95,7 @@ public:
             case RSNGEffectType::GASIFY_BLUR: return "GasifyBlur";
             case RSNGEffectType::GASIFY: return "Gasify";
             case RSNGEffectType::PARTICLE_ABLATION: return "ParticleAblation";
+            case RSNGEffectType::PARTICLE_AGGREGATION: return "ParticleAggregation";
             case RSNGEffectType::COLOR_GRADIENT_EFFECT: return "ColorGradientEffect";
             case RSNGEffectType::HARMONIUM_EFFECT: return "HarmoniumEffect";
             case RSNGEffectType::SDF_UNION_OP_SHAPE: return "SDFUnionOpShape";
@@ -145,6 +147,12 @@ public:
             case RSNGEffectType::BINARIZATION: return "Binarization";
             case RSNGEffectType::LIGHT_UP_EFFECT: return "LightUpEffect";
             case RSNGEffectType::DYNAMIC_DIM: return "DynamicDim";
+            case RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER: return "ColorfulBrightnessBlender";
+            case RSNGEffectType::BRIGHTNESS_BLENDER: return "BrightnessBlender";
+            case RSNGEffectType::HDR_DARKEN_BLENDER: return "HdrDarkenBlender";
+            // names must match the GE params name= registry (GetFilterTypeFromString)
+            case RSNGEffectType::STICKER_LASER_SHADER: return "StickerLaser";
+            case RSNGEffectType::STICKER_EMBOSS_FILTER: return "StickerEmbossFilter";
             default: return "UNKNOWN";
         }
     }

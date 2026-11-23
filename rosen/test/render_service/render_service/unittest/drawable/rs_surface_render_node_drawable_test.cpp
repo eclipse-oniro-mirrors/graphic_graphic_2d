@@ -16,6 +16,7 @@
 #include "gtest/gtest.h"
 #include "drawable/rs_screen_render_node_drawable.h"
 #include "drawable/rs_surface_render_node_drawable.h"
+#include "feature/special_layer/rs_special_layer_utils.h"
 #include "feature/uifirst/rs_uifirst_manager.h"
 #include "feature/watermark/rs_surface_watermark.h"
 #include "feature_param/performance_feature/rotateoffscreen_param.h"
@@ -49,6 +50,30 @@ public:
     //no need to sync, content_ only used in render thread
     void OnSync() override {};
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override {};
+};
+
+// CaptureParam and the render-thread white list are shared process state; install the record-capture
+// inputs here and restore the caller's values even when an expectation aborts the test.
+class ScopedCaptureWhiteList {
+public:
+    ScopedCaptureWhiteList(std::unordered_set<NodeId> whiteList, bool isWindowRecord)
+        : savedCaptureParam_(RSUniRenderThread::GetCaptureParam()),
+          savedWhiteList_(RSUniRenderThread::Instance().GetWhiteList())
+    {
+        RSUniRenderThread::Instance().SetWhiteList(std::move(whiteList));
+        RSUniRenderThread::GetCaptureParam().isWindowRecord_ = isWindowRecord;
+    }
+    ~ScopedCaptureWhiteList()
+    {
+        RSUniRenderThread::SetCaptureParam(savedCaptureParam_);
+        RSUniRenderThread::Instance().SetWhiteList(savedWhiteList_);
+    }
+    ScopedCaptureWhiteList(const ScopedCaptureWhiteList&) = delete;
+    ScopedCaptureWhiteList& operator=(const ScopedCaptureWhiteList&) = delete;
+
+private:
+    CaptureParam savedCaptureParam_;
+    std::unordered_set<NodeId> savedWhiteList_;
 };
 
 class RSSurfaceRenderNodeDrawableTest : public testing::Test {
@@ -173,12 +198,91 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, GetWhiteListPersistentId001, TestSize.
     ASSERT_NE(surfaceParams, nullptr);
     surfaceParams->leashPersistentId_ = surfaceDrawable_->nodeId_;
 
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
     std::unordered_set<NodeId> whiteList = {surfaceParams->leashPersistentId_};
     RSUniRenderThread::Instance().SetWhiteList(whiteList);
     ASSERT_NE(surfaceDrawable_->GetWhiteListPersistentId(*surfaceParams, *canvas_), INVALID_LEASH_PERSISTENTID);
 
     // restore
-    RSUniRenderThread::Instance().SetWhiteList({});
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
+}
+
+/**
+ * @tc.name: GetWhiteListPersistentId002
+ * @tc.desc: Test leashless node-id matching is limited to the window-record capture path
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, GetWhiteListPersistentId002, TestSize.Level2)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    ASSERT_NE(drawable_->renderParams_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    // A plain sub-window carries no leash persistent id and is not a cursor node.
+    surfaceParams->leashPersistentId_ = INVALID_LEASH_PERSISTENTID;
+    ASSERT_NE(surfaceParams->GetSurfaceNodeType(), RSSurfaceNodeType::CURSOR_NODE);
+
+    // Phase 1: window-record capture lets the leashless surface match by its own node id.
+    {
+        ScopedCaptureWhiteList recordCaptureWhiteList({surfaceParams->GetId()}, true);
+        EXPECT_EQ(surfaceDrawable_->GetWhiteListPersistentId(*surfaceParams, *canvas_), surfaceParams->GetId());
+    }
+
+    // Phase 2: the same matching node id outside the window-record path keeps persistent-id-only matching.
+    {
+        ScopedCaptureWhiteList castCaptureWhiteList({surfaceParams->GetId()}, false);
+        EXPECT_EQ(surfaceDrawable_->GetWhiteListPersistentId(*surfaceParams, *canvas_), INVALID_LEASH_PERSISTENTID);
+    }
+}
+
+/**
+ * @tc.name: GetWhiteListPersistentId004
+ * @tc.desc: Test a matching leash persistent id still takes priority over the node-id fallback
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, GetWhiteListPersistentId004, TestSize.Level2)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    ASSERT_NE(drawable_->renderParams_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    const NodeId nodeId = surfaceParams->GetId();
+    const NodeId persistentId = nodeId + 1;
+    surfaceParams->leashPersistentId_ = persistentId;
+
+    // Both ids match: the first leash persistent id match must win over the node-id fallback.
+    ScopedCaptureWhiteList captureWhiteList({nodeId, persistentId}, true);
+    EXPECT_EQ(surfaceDrawable_->GetWhiteListPersistentId(*surfaceParams, *canvas_), persistentId);
+}
+
+/**
+ * @tc.name: GetWhiteListPersistentId006
+ * @tc.desc: Test parallel canvas keeps persistent-id-only matching even for window record
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, GetWhiteListPersistentId006, TestSize.Level2)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    ASSERT_NE(drawable_->renderParams_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    surfaceParams->leashPersistentId_ = INVALID_LEASH_PERSISTENTID;
+
+    const bool savedParallelCanvas = canvas_->GetIsParallelCanvas();
+    ScopedCaptureWhiteList captureWhiteList({surfaceParams->GetId()}, true);
+
+    // The node-id fallback is record-only, but the parallel canvas must not use it.
+    canvas_->SetIsParallelCanvas(true);
+    EXPECT_EQ(surfaceDrawable_->GetWhiteListPersistentId(*surfaceParams, *canvas_), INVALID_LEASH_PERSISTENTID);
+
+    // The serial canvas takes the record fallback for the same inputs.
+    canvas_->SetIsParallelCanvas(false);
+    EXPECT_EQ(surfaceDrawable_->GetWhiteListPersistentId(*surfaceParams, *canvas_), surfaceParams->GetId());
+
+    canvas_->SetIsParallelCanvas(savedParallelCanvas);
 }
 
 /**
@@ -217,7 +321,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnDraw002, TestSize.Level1)
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetIsMirrorScreen(false);
     RSUniRenderThread::Instance().Sync(std::move(params));
-    ASSERT_FALSE(surfaceDrawable_->CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
+    ASSERT_FALSE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
     surfaceDrawable_->OnDraw(*drawingCanvas_);
 }
 
@@ -237,13 +341,17 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnDraw003, TestSize.Level1)
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
     std::unordered_set<NodeId> blackList = {surfaceParams->GetId()};
-    RSUniRenderThread::Instance().SetBlackList(blackList);
+    RSUniRenderThread::ResetCaptureParam();
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetIsMirrorScreen(true);
+    params->SetSecurityDisplay(true);
     RSUniRenderThread::Instance().Sync(std::move(params));
-    ASSERT_TRUE(surfaceDrawable_->CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
-    surfaceDrawable_->OnDraw(*drawingCanvas_);
-    RSUniRenderThread::Instance().SetBlackList({});
+    RSUniRenderThread::Instance().SetBlackList(blackList);
+    ASSERT_TRUE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
+    surfaceDrawable_->OnDraw(*canvas_);
+    ASSERT_EQ(surfaceDrawable_->GetDrawSkipType(), DrawSkipType::SURFACE_SKIP_IN_MIRROR);
+    // restore
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
 }
 
 /**
@@ -270,6 +378,37 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnDrawRebuildingSkip, TestSize.Level1)
     EXPECT_EQ(surfaceDrawable_->GetDrawSkipType(), DrawSkipType::REBUILDING_SKIP);
 
     surfaceParams->SetRebuildingState(false);
+}
+
+/**
+ * @tc.name: OnDrawCursorHideSkip001
+ * @tc.desc: Test OnDraw skips a cursor node when cursorMode is HIDE on a mirror security display
+ * @tc.type: FUNC
+ * @tc.require: issue26859
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnDrawCursorHideSkip001, TestSize.Level2)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    ASSERT_NE(drawable_->renderParams_, nullptr);
+    drawable_->renderParams_->shouldPaint_ = true;
+    drawable_->renderParams_->contentEmpty_ = false;
+
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    surfaceParams->rsSurfaceNodeType_ = RSSurfaceNodeType::CURSOR_NODE;
+    RSUniRenderThread::ResetCaptureParam();
+    auto params = std::make_unique<RSRenderThreadParams>();
+    params->SetIsMirrorScreen(true);
+    params->SetSecurityDisplay(true);
+    RSUniRenderThread::Instance().Sync(std::move(params));
+    RSUniRenderThread::Instance().SetCursorMode(RSVirtualScreenCursorMode::HIDE);
+    surfaceDrawable_->OnDraw(*canvas_);
+    ASSERT_EQ(surfaceDrawable_->GetDrawSkipType(), DrawSkipType::SURFACE_SKIP_IN_MIRROR);
+
+    // restore, renderThreadParams is thread_local and shared by the following cases
+    surfaceParams->rsSurfaceNodeType_ = RSSurfaceNodeType::DEFAULT;
+    RSUniRenderThread::Instance().SetCursorMode(RSVirtualScreenCursorMode::DEFAULT);
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
 }
 
 /**
@@ -308,7 +447,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnCapture001, TestSize.Level1)
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetIsMirrorScreen(false);
     RSUniRenderThread::Instance().Sync(std::move(params));
-    ASSERT_FALSE(surfaceDrawable_->CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
+    ASSERT_FALSE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
     surfaceDrawable_->OnCapture(*canvas_);
 }
 
@@ -328,13 +467,17 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnCapture003, TestSize.Level1)
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
     std::unordered_set<NodeId> blackList = {surfaceParams->GetId()};
-    RSUniRenderThread::Instance().SetBlackList(blackList);
+    RSUniRenderThread::ResetCaptureParam();
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetIsMirrorScreen(true);
+    params->SetSecurityDisplay(true);
     RSUniRenderThread::Instance().Sync(std::move(params));
-    ASSERT_TRUE(surfaceDrawable_->CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
+    RSUniRenderThread::Instance().SetBlackList(blackList);
+    ASSERT_TRUE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
     surfaceDrawable_->OnCapture(*canvas_);
-    RSUniRenderThread::Instance().SetBlackList({});
+    ASSERT_EQ(surfaceDrawable_->GetDrawSkipType(), DrawSkipType::SURFACE_SKIP_IN_MIRROR);
+    // restore
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
 }
 
 /**
@@ -433,6 +576,37 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnCapture006, TestSize.Level1)
     surfaceParams->GetMultableSpecialLayerMgr().Set(HAS_GENERAL_SPECIAL, false);
     RSUniRenderThread::SetCaptureParam(CaptureParam());
     RSRenderThreadParamsManager::Instance().renderThreadParams_ = std::make_unique<RSRenderThreadParams>();
+}
+
+/**
+ * @tc.name: OnCaptureCursorHideSkip001
+ * @tc.desc: Test OnCapture skips a cursor node when cursorMode is HIDE on a mirror security display
+ * @tc.type: FUNC
+ * @tc.require: issue26859
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnCaptureCursorHideSkip001, TestSize.Level2)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    ASSERT_NE(drawable_->renderParams_, nullptr);
+    drawable_->renderParams_->shouldPaint_ = true;
+    drawable_->renderParams_->contentEmpty_ = false;
+
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    surfaceParams->rsSurfaceNodeType_ = RSSurfaceNodeType::CURSOR_NODE;
+    RSUniRenderThread::ResetCaptureParam();
+    auto params = std::make_unique<RSRenderThreadParams>();
+    params->SetIsMirrorScreen(true);
+    params->SetSecurityDisplay(true);
+    RSUniRenderThread::Instance().Sync(std::move(params));
+    RSUniRenderThread::Instance().SetCursorMode(RSVirtualScreenCursorMode::HIDE);
+    surfaceDrawable_->OnCapture(*canvas_);
+    ASSERT_EQ(surfaceDrawable_->GetDrawSkipType(), DrawSkipType::SURFACE_SKIP_IN_MIRROR);
+
+    // restore, renderThreadParams is thread_local and shared by the following cases
+    surfaceParams->rsSurfaceNodeType_ = RSSurfaceNodeType::DEFAULT;
+    RSUniRenderThread::Instance().SetCursorMode(RSVirtualScreenCursorMode::DEFAULT);
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
 }
 
 /**
@@ -663,7 +837,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, CaptureSurface006, TestSize.Level1)
     RSRenderThreadParamsManager::Instance().renderThreadParams_ = std::make_unique<RSRenderThreadParams>();
     auto& uniParams = RSUniRenderThread::Instance().GetRSRenderThreadParams();
     ASSERT_NE(uniParams, nullptr);
-    uniParams->isSecurityExemption_ = false;
+    uniParams->SetSecExemption(false);
     surfaceDrawable_->CaptureSurface(*canvas_, *surfaceParams);
 
     captureParam.isMirror_ = false;
@@ -1366,120 +1540,6 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnGeneralProcess_StoppedByRangeCapTest
     RSUniRenderThread::GetCaptureParam().endNodeId_ = INVALID_NODEID;
     surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
     EXPECT_FALSE(surfaceParams->GetBuffer());
-}
-
-/**
- * @tc.name: CheckIfSurfaceSkipInMirrorOrScreenshot001
- * @tc.desc: Test CheckIfSurfaceSkipInMirrorOrScreenshot for main screen
- * @tc.type: FUNC
- * @tc.require: issueIANDBE
- */
-HWTEST_F(RSSurfaceRenderNodeDrawableTest, CheckIfSurfaceSkipInMirrorOrScreenshot001, TestSize.Level2)
-{
-    ASSERT_NE(surfaceDrawable_, nullptr);
-    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
-    ASSERT_NE(surfaceParams, nullptr);
-    auto params = std::make_unique<RSRenderThreadParams>();
-    params->SetIsMirrorScreen(false);
-    RSUniRenderThread::Instance().Sync(std::move(params));
-    ASSERT_FALSE(surfaceDrawable_->CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
-}
-
-/**
- * @tc.name: CheckIfSurfaceSkipInMirrorOrScreenshot002
- * @tc.desc: Test CheckIfSurfaceSkipInMirrorOrScreenshot while don't has white list and black list
- * @tc.type: FUNC
- * @tc.require: issueIANDBE
- */
-HWTEST_F(RSSurfaceRenderNodeDrawableTest, CheckIfSurfaceSkipInMirrorOrScreenshot002, TestSize.Level2)
-{
-    ASSERT_NE(surfaceDrawable_, nullptr);
-    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
-    ASSERT_NE(surfaceParams, nullptr);
-    auto params = std::make_unique<RSRenderThreadParams>();
-    params->SetIsMirrorScreen(true);
-    RSUniRenderThread::Instance().Sync(std::move(params));
-    ASSERT_FALSE(surfaceDrawable_->CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
-}
-
-/**
- * @tc.name: CheckIfSurfaceSkipInMirrorOrScreenshot003
- * @tc.desc: Test CheckIfSurfaceSkipInMirrorOrScreenshot for node in black list
- * @tc.type: FUNC
- * @tc.require: issueIANDBE
- */
-HWTEST_F(RSSurfaceRenderNodeDrawableTest, CheckIfSurfaceSkipInMirrorOrScreenshot003, TestSize.Level2)
-{
-    ASSERT_NE(surfaceDrawable_, nullptr);
-    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
-    ASSERT_NE(surfaceParams, nullptr);
-    std::unordered_set<NodeId> blackList = {surfaceParams->GetId()};
-    RSUniRenderThread::Instance().SetBlackList(blackList);
-
-    auto params = std::make_unique<RSRenderThreadParams>();
-    params->SetIsMirrorScreen(true);
-    RSUniRenderThread::Instance().Sync(std::move(params));
-    ASSERT_TRUE(surfaceDrawable_->CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
-
-    params = std::make_unique<RSRenderThreadParams>();
-    params->SetIsMirrorScreen(false);
-    RSUniRenderThread::Instance().Sync(std::move(params));
-    RSUniRenderThread::GetCaptureParam().isSnapshot_ = true;
-    RSUniRenderThread::GetCaptureParam().isSingleSurface_ = true;
-    ASSERT_FALSE(surfaceDrawable_->CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
-
-    RSUniRenderThread::GetCaptureParam().isSnapshot_ = true;
-    RSUniRenderThread::GetCaptureParam().isSingleSurface_ = false;
-    ASSERT_TRUE(surfaceDrawable_->CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
-    RSUniRenderThread::Instance().SetBlackList({});
-}
-
-/**
- * @tc.name: CheckIfSurfaceSkipInMirrorOrScreenshot004
- * @tc.desc: Test CheckIfSurfaceSkipInMirrorOrScreenshot while white list isn't empty and node not in white list
- * @tc.type: FUNC
- * @tc.require: issueIANDBE
- */
-HWTEST_F(RSSurfaceRenderNodeDrawableTest, CheckIfSurfaceSkipInMirrorOrScreenshot004, TestSize.Level2)
-{
-    ASSERT_NE(surfaceDrawable_, nullptr);
-    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
-    ASSERT_NE(surfaceParams, nullptr);
-    std::unordered_set<NodeId> whiteList = {surfaceParams->GetId() + 1};
-    RSUniRenderThread::Instance().SetWhiteList(whiteList);
-
-    auto params = std::make_unique<RSRenderThreadParams>();
-    params->SetIsMirrorScreen(true);
-    RSUniRenderThread::Instance().Sync(std::move(params));
-    ASSERT_TRUE(surfaceDrawable_->CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
-    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
-    RSUniRenderThread::Instance().SetWhiteList({});
-}
-
-/**
- * @tc.name: CheckIfSurfaceSkipInMirrorOrScreenshot006
- * @tc.desc: Test CheckIfSurfaceSkipInMirrorOrScreenshot for security display
- * @tc.type: FUNC
- * @tc.require: issueICWNX9
- */
-HWTEST_F(RSSurfaceRenderNodeDrawableTest, CheckIfSurfaceSkipInMirrorOrScreenshot006, TestSize.Level2)
-{
-    ASSERT_NE(surfaceDrawable_, nullptr);
-    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
-    ASSERT_NE(surfaceParams, nullptr);
-
-    auto params = std::make_unique<RSRenderThreadParams>();
-    params->SetIsMirrorScreen(true);
-    params->SetSecurityDisplay(true);
-    RSUniRenderThread::Instance().Sync(std::move(params));
-    RSUniRenderThread::GetCaptureParam().isSnapshot_ = true;
-    RSUniRenderThread::GetCaptureParam().isSingleSurface_ = true;
-    ASSERT_FALSE(surfaceDrawable_->CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
-
-    RSUniRenderThread::GetCaptureParam().isSnapshot_ = true;
-    RSUniRenderThread::GetCaptureParam().isSingleSurface_ = false;
-    ASSERT_FALSE(surfaceDrawable_->CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
-    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
 }
 
 /**
@@ -2603,71 +2663,6 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, CaptureSurface011, TestSize.Level2)
 }
 
 /**
- * @tc.name: CheckIfSurfaceSkipInMirrorOrScreenshot007
- * @tc.desc: test CheckIfSurfaceSkipInMirrorOrScreenshot while renderThreadParams_ = nullptr
- * @tc.type: FUNC
- * @tc.require: issueICWNX9
- */
-HWTEST_F(RSSurfaceRenderNodeDrawableTest, CheckIfSurfaceSkipInMirrorOrScreenshot007, TestSize.Level2)
-{
-    ASSERT_NE(surfaceDrawable_, nullptr);
-    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable_->renderParams_.get());
-    ASSERT_NE(surfaceParams, nullptr);
-    RSRenderThreadParamsManager::Instance().renderThreadParams_ = nullptr;
-    ASSERT_FALSE(surfaceDrawable_->CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
-}
-
-/**
- * @tc.name: CheckIfSurfaceSkipInMirrorOrScreenshot008
- * @tc.desc: Test CheckIfSurfaceSkipInMirrorOrScreenshot while node in white list
- * @tc.type: FUNC
- * @tc.require: issue19858
- */
-HWTEST_F(RSSurfaceRenderNodeDrawableTest, CheckIfSurfaceSkipInMirrorOrScreenshot008, TestSize.Level2)
-{
-    ASSERT_NE(surfaceDrawable_, nullptr);
-    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
-    ASSERT_NE(surfaceParams, nullptr);
-    surfaceParams->leashPersistentId_ = surfaceDrawable_->nodeId_;
-
-    std::unordered_set<NodeId> whiteList = {surfaceParams->leashPersistentId_};
-    RSUniRenderThread::Instance().SetWhiteList(whiteList);
-
-    auto params = std::make_unique<RSRenderThreadParams>();
-    params->SetIsMirrorScreen(true);
-    RSUniRenderThread::Instance().Sync(std::move(params));
-
-    AutoSpecialLayerStateRecover whiteListRecover(surfaceParams->leashPersistentId_);
-    ASSERT_FALSE(surfaceDrawable_->CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
-    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
-    RSUniRenderThread::Instance().SetWhiteList({});
-}
-
-/**
- * @tc.name: CheckIfSurfaceSkipInMirrorOrScreenshot009
- * @tc.desc: Test CheckIfSurfaceSkipInMirrorOrScreenshot while it's a subThread drawing
- * @tc.type: FUNC
- * @tc.require: issue19858
- */
-HWTEST_F(RSSurfaceRenderNodeDrawableTest, CheckIfSurfaceSkipInMirrorOrScreenshot009, TestSize.Level2)
-{
-    ASSERT_NE(surfaceDrawable_, nullptr);
-    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
-    ASSERT_NE(surfaceParams, nullptr);
-
-    auto params = std::make_unique<RSRenderThreadParams>();
-    params->SetIsMirrorScreen(true);
-    RSUniRenderThread::Instance().Sync(std::move(params));
-
-    canvas_->SetIsParallelCanvas(true);
-    ASSERT_FALSE(surfaceDrawable_->CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
-
-    // restore
-    canvas_->SetIsParallelCanvas(false);
-    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
-}
-
-/**
  * @tc.name: OnDraw007
  * @tc.desc: Test OnDraw when DrawRelatdeSourceNode return true
  * @tc.type: FUNC
@@ -2689,7 +2684,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnDraw007, TestSize.Level1)
 
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetIsMirrorScreen(true);
-    ASSERT_FALSE(surfaceDrawable_->CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
+    ASSERT_FALSE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
     ASSERT_FALSE(canvas_->GetDisableFilterCache());
 
     surfaceParams->SetIsCloned(true);

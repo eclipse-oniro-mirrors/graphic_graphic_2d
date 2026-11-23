@@ -28,6 +28,7 @@
 #include "common/rs_vector4.h"
 #include "drawable/rs_filter_drawable.h"
 #include "feature/hdr/rs_colorspace_util.h"
+#include "info_collection/rs_hardware_compose_disabled_reason_collection.h"
 #ifdef RS_MEMORY_INFO_MANAGER
 #include "feature/memory_info_manager/rs_memory_info_manager.h"
 #endif
@@ -259,6 +260,28 @@ std::shared_ptr<RSTunnelRuntimeState> RSSurfaceRenderNode::TryGetTunnelRuntimeSt
     return tunnelRuntimeState_;
 }
 
+#ifndef ROSEN_CROSS_PLATFORM
+void RSSurfaceRenderNode::RestoreTunnelRuntimeState()
+{
+    std::lock_guard<std::mutex> lock(tunnelStateMutex_);
+    TunnelLayerState tunnelLayerInfo;
+    auto consumer = surfaceHandler_->GetConsumer();
+    if (consumer && consumer->GetTunnelLayerInfo(tunnelLayerInfo) == GSERROR_OK) {
+        if (tunnelLayerInfo.tunnelLayerId != 0 && tunnelLayerInfo.property != 0) {
+            RS_TRACE_NAME_FMT("TUNNEL_DEBUG %s tunnelLayerId %lu property %d", __func__, tunnelLayerInfo.tunnelLayerId,
+                tunnelLayerInfo.property);
+            RS_LOGI_IF(DEBUG_TUNNEL, "TUNNEL_DEBUG %{public}s tunnelLayerId %{public}" PRIu64 " property %{public}d",
+                __func__, tunnelLayerInfo.tunnelLayerId, tunnelLayerInfo.property);
+            if (!tunnelRuntimeState_) {
+                tunnelRuntimeState_ = std::make_shared<RSTunnelRuntimeState>();
+            }
+            surfaceHandler_->MarkTunnelLayerInfoReceived();
+            tunnelRuntimeState_->SetLayerInfo(tunnelLayerInfo.tunnelLayerId, tunnelLayerInfo.property);
+        }
+    }
+}
+#endif
+
 void RSSurfaceRenderNode::UpdateSrcRect(const Drawing::Canvas& canvas, const Drawing::RectI& dstRect,
     bool hasRotation)
 {
@@ -318,10 +341,9 @@ void RSSurfaceRenderNode::UpdateInfoForClonedNode(bool isClonedNode)
     if (needCacheSurface) {
         SetNeedCacheSurface(!IsRelatedSourceNode());
         SetHwcChildrenDisabledState();
-        RS_OPTIONAL_TRACE_FMT("hwc debug: name:%s id:%" PRIu64 " children disabled by isCloneNode",
-            GetName().c_str(), GetId());
-        HwcDisabledReasonCollection::GetInstance().UpdateHwcDisabledReasonForDFX(GetId(),
-            HwcDisabledReasons::DISABLED_BY_IS_CLONE_NODE, GetName());
+        HwcDisabledReasonCollection::GetInstance().RecordHwcDisabledWithTrace(GetId(),
+            HwcDisabledReasons::DISABLED_BY_IS_CLONE_NODE, GetName(),
+            "children disabled by isCloneNode");
     }
     SetIsCloned(isClonedNode);
 }
@@ -2155,6 +2177,9 @@ void RSSurfaceRenderNode::UpdateHwcNodeLayerInfo(GraphicTransformType transform,
         transform, layer.zOrder, !IsHardwareForcedDisabled(), isLastFrameHwcEnabled_);
 #endif
     surfaceParams->SetLayerInfo(layer);
+    if (dstRectDisplayNodeId_ != INVALID_NODEID || surfaceParams->GetLayerDstDisplayNodeId() != INVALID_NODEID) {
+        surfaceParams->SetLayerDstDisplay(dstRectDisplayNodeId_);
+    }
     // SolidLayer node without buffer: force hardware enabled to allow solid color layer creation
     bool isSolidLayerNoBuffer = isSolidLayerEnabled_ && buffer == nullptr;
     surfaceParams->SetHardwareEnabled(!IsHardwareForcedDisabled() || isSolidLayerNoBuffer);
@@ -2856,8 +2881,9 @@ void RSSurfaceRenderNode::SetHwcChildrenDisabledState()
                 continue;
             }
             hwcNodePtr->SetHardwareForcedDisabledState(true);
-            RS_TRACE_NAME_FMT("hwc debug: name:%s id:%" PRIu64 " disabled by parent",
-                hwcNodePtr->GetName().c_str(), hwcNodePtr->GetId());
+            HwcDisabledReasonCollection::GetInstance().RecordHwcDisabledWithTrace(hwcNodePtr->GetId(),
+                HwcDisabledReasons::DISABLED_BY_UIFIRST, hwcNodePtr->GetName(),
+                "disabled by parent");
         }
     };
     TraverseHwcNodes(GetChildHardwareEnabledNodes());
@@ -3372,6 +3398,7 @@ void RSSurfaceRenderNode::UpdateRenderParams()
     surfaceParams->hasSubSurfaceNodes_ = HasSubSurfaceNodes();
     surfaceParams->allSubSurfaceNodeIds_ = GetAllSubSurfaceNodeIds();
     surfaceParams->crossNodeSkipDisplayConversionMatrices_ = crossNodeSkipDisplayConversionMatrices_;
+    surfaceParams->crossNodeLayerConversionMatrices_ = crossNodeLayerConversionMatrices_;
     surfaceParams->regionToBeMagnified_ = regionToBeMagnified_;
     surfaceParams->isFirstLevelCrossNode_ = isFirstLevelCrossNode_;
     std::shared_ptr<RSSurfaceRenderNode> cloneSourceNode = sourceCrossNode_.lock();

@@ -64,17 +64,9 @@ NodeId RSRenderNodeDrawableAdapter::curDrawingCacheRootId_ = 0;
 #endif
 
 RSRenderNodeDrawableAdapter::RSRenderNodeDrawableAdapter(std::shared_ptr<const RSRenderNode>&& node)
-    : nodeId_(node->GetId()) {}
+    : nodeType_(node->GetType()), renderNode_(std::move(node)), nodeId_(node->GetId()) {}
 
 RSRenderNodeDrawableAdapter::~RSRenderNodeDrawableAdapter() = default;
-
-RSRenderNodeType RSRenderNodeDrawableAdapter::GetNodeType() const
-{
-    if (renderParams_) {
-        return renderParams_->GetType();
-    }
-    return RSRenderNodeType::UNKNOW;
-}
 
 RSRenderNodeDrawableAdapter::SharedPtr RSRenderNodeDrawableAdapter::GetDrawableById(NodeId id)
 {
@@ -528,7 +520,7 @@ bool RSRenderNodeDrawableAdapter::QuickReject(Drawing::Canvas& canvas, const Rec
     }
     Drawing::Region dstRegion;
     if (!dstRegion.SetRect(dst.RoundOut()) && !dst.IsEmpty()) {
-        RS_LOGW("invalid dstDrawRect: %{public}s, RoundOut: %{public}s",
+        RS_LOGD("invalid dstDrawRect: %{public}s, RoundOut: %{public}s",
             dst.ToString().c_str(), dst.RoundOut().ToString().c_str());
         RS_OPTIONAL_TRACE_NAME_FMT("invalid dstDrawRect: %s, RoundOut: %s",
             dst.ToString().c_str(), dst.RoundOut().ToString().c_str());

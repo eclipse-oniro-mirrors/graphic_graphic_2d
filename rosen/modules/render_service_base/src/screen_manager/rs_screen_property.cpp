@@ -209,14 +209,19 @@ std::unordered_set<NodeId> RSScreenProperty::GetBlackList() const
     return Get<ScreenPropertyType::BLACK_LIST>();
 }
 
-std::unordered_set<NodeType> RSScreenProperty::GetTypeBlackList() const
+RSVirtualScreenCursorMode RSScreenProperty::GetCursorMode() const
 {
-    return Get<ScreenPropertyType::TYPE_BLACK_LIST>();
+    return static_cast<RSVirtualScreenCursorMode>(Get<ScreenPropertyType::CURSOR_RENDER_MODE>());
 }
 
 std::vector<NodeId> RSScreenProperty::GetSecurityExemptionList() const
 {
     return Get<ScreenPropertyType::SECURITY_EXEMPTION_LIST>();
+}
+
+bool RSScreenProperty::GetSecurityExemptAll() const
+{
+    return Get<ScreenPropertyType::SECURITY_EXEMPT_ALL>();
 }
 
 std::shared_ptr<Media::PixelMap> RSScreenProperty::GetSecurityMask() const
@@ -388,7 +393,7 @@ bool ScreenPropertyBase::Unmarshalling(Parcel& data, ScreenPropertyType type, sp
         UNMARSHALL_CASE(ScreenPropertyType::VISIBLE_RECT_OPTION)
         UNMARSHALL_CASE(ScreenPropertyType::WHITE_LIST)
         UNMARSHALL_CASE(ScreenPropertyType::BLACK_LIST)
-        UNMARSHALL_CASE(ScreenPropertyType::TYPE_BLACK_LIST)
+        UNMARSHALL_CASE(ScreenPropertyType::CURSOR_RENDER_MODE)
         UNMARSHALL_CASE(ScreenPropertyType::SECURITY_EXEMPTION_LIST)
         UNMARSHALL_CASE(ScreenPropertyType::SECURITY_MASK)
         UNMARSHALL_CASE(ScreenPropertyType::ENABLE_SKIP_WINDOW)
@@ -412,6 +417,7 @@ bool ScreenPropertyBase::Unmarshalling(Parcel& data, ScreenPropertyType type, sp
         UNMARSHALL_CASE(ScreenPropertyType::VIRTUAL_SCREEN_HDR_MODE)
         UNMARSHALL_CASE(ScreenPropertyType::SKIP_COLOR_SPACE_CONVERSION)
         UNMARSHALL_CASE(ScreenPropertyType::POST_PROCESSING_SHADER)
+        UNMARSHALL_CASE(ScreenPropertyType::SECURITY_EXEMPT_ALL)
         default:
             RS_LOGW("%{public}s invalid type: %{public}u", __func__, static_cast<uint32_t>(type));
             return false;

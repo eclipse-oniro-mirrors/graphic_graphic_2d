@@ -57,6 +57,16 @@ public:
         return isFirstTimeToProcessor_;
     }
 
+    void SetWindowRecordBBox(const Drawing::RectI& bbox)
+    {
+        windowRecordBBox_ = bbox;
+    }
+
+    const Drawing::RectI& GetWindowRecordBBox() const
+    {
+        return windowRecordBBox_;
+    }
+
     RSRenderNodeDrawableType GetDrawableType() const override
     {
         return RSRenderNodeDrawableType::LOGICAL_DISPLAY_NODE_DRAWABLE;
@@ -118,18 +128,14 @@ private:
     RSPaintFilterCanvas* curCanvas_ = nullptr;
     // backup current canvas before offscreen render
     RSPaintFilterCanvas* canvasBackup_ = nullptr;
-    std::unordered_set<NodeId> currentBlackList_ = {};
-    std::unordered_set<NodeType> currentTypeBlackList_ = {};
-    std::unordered_set<NodeId> lastBlackList_ = {};
-    std::unordered_set<NodeType> lastTypeBlackList_ = {};
+    SpecialLayerRenderParam lastSpecialLayerRenderParam_;
 
-    bool curSecExemption_ = false;
-    bool lastSecExemption_ = false;
     bool virtualDirtyNeedRefresh_ = false;
     bool enableVisibleRect_ = false;
     bool lastEnableVisibleRect_ = false;
     Drawing::RectI curVisibleRect_;
     Drawing::RectI lastVisibleRect_;
+    Drawing::RectI windowRecordBBox_;
     std::shared_ptr<RSSLRScaleFunction> scaleManager_ = nullptr;
     bool isMirrorSLRCopy_ = false;
     bool isFirstTimeToProcessor_ = true;
