@@ -76,9 +76,6 @@ RSTunnelRuntimeState::LastFrameRouteSnapshot BuildSnapshot(RSSurfaceRenderNode& 
     return snapshot;
 }
 
-// Collect global screen flags in a single traversal. Combines the former
-// HasNonMirrorVirtualScreen and HasRogResolutionScreen probes so the screen-node map is
-// iterated once per ComputeGlobalForbiddenCause call instead of twice.
 struct GlobalScreenFlags {
     bool hasNonMirrorVirtual = false;
     bool hasRogResolution = false;
@@ -96,11 +93,9 @@ GlobalScreenFlags CollectGlobalScreenFlags(RSMainThread* mainThread)
             return;
         }
         const auto& property = screenNode->GetScreenProperty();
-        // Mirror screens are covered by the MIRROR_ACTIVE probe; skip them for virtual check.
         if (!flags.hasNonMirrorVirtual && !screenNode->GetMirrorSource().lock() && property.IsVirtual()) {
             flags.hasNonMirrorVirtual = true;
         }
-        // ROG (render-resolution downscale) active on any screen forces tunnel off
         if (!flags.hasRogResolution && property.IsRogResolution()) {
             flags.hasRogResolution = true;
         }
