@@ -13,8 +13,10 @@
  * limitations under the License.
  */
 
+#include <charconv>
 #include "rs_render_pipeline_agent.h"
 #include "common/rs_background_thread.h"
+#include "common/rs_common_hook.h"
 #include "common/rs_special_layer_manager.h"
 #include "command/rs_command_verify_helper.h"
 #include "command/rs_delegate_composite_command.h"
@@ -44,6 +46,7 @@
 #include "feature/capture/rs_surface_capture_task_parallel.h"
 #include "feature/frame_stability/rs_frame_stability_manager.h"
 #include "feature/hwc_event/rs_uni_hwc_event_manager.h"
+#include "feature/hyper_graphic_manager/hgm_render_context.h"
 #include "feature/pointer_window_manager/rs_pointer_window_manager.h"
 #ifdef RS_ENABLE_OVERLAY_DISPLAY
 #include "feature/overlay_display/rs_overlay_display_manager.h"
@@ -62,6 +65,7 @@
 #include "pipeline/main_thread/rs_render_service_listener.h"
 #include "pipeline/main_thread/rs_surface_permission.h"
 #include "rs_profiler.h"
+#include "pipeline/rs_effect_utils.h"
 #include "pipeline/rs_render_node_map.h"
 #include "pipeline/rs_surface_buffer_callback_manager.h"
 #include "pipeline/rs_surface_render_node.h"
@@ -93,7 +97,11 @@ const std::string REGISTER_NODE = "RegisterNode";
 constexpr uint32_t MEM_BYTE_TO_MB = 1024 * 1024;
 constexpr uint32_t PIDLIST_SIZE_MAX = 128;
 constexpr uint64_t MAX_TIME_OUT_NS = 1e9;
+// bounded wait for binder/death-recipient Clean paths; separate from MAX_TIME_OUT_NS
+// so ExecuteSynchronousTask keeps its own cap
+constexpr uint64_t CLEAN_TASK_TIMEOUT_NS = 3e9; // 3s
 constexpr int64_t MAX_FREEZE_SCREEN_TIME = 3000;
+constexpr int MAX_VALID_RATE = 120;
 const std::string UNFREEZE_SCREEN_TASK_NAME = "UNFREEZE_SCREEN_TASK";
 
 }
@@ -244,7 +252,7 @@ ErrCode RSRenderPipelineAgent::ExecuteSynchronousTask(const std::shared_ptr<RSSy
 }
 
 ErrCode RSRenderPipelineAgent::CreateDisplayNode(const RSDisplayNodeConfig& displayNodeConfig, NodeId nodeId,
-    bool& success)
+    bool& success, bool isSceneBoard)
 {
     auto pipeline = rsRenderPipeline_.lock();
     if (!pipeline) {
@@ -257,6 +265,9 @@ ErrCode RSRenderPipelineAgent::CreateDisplayNode(const RSDisplayNodeConfig& disp
         RS_LOGE("RSRenderPipelineAgent::CreateDisplayNode fail");
         success = false;
         return ERR_INVALID_VALUE;
+    }
+    if (isSceneBoard) {
+        node->MarkSceneBoard();
     }
     std::function<void()> registerNode = [renderPipeline = pipeline, nodeId, node, displayNodeConfig]() {
         auto& context = renderPipeline->GetMainThread()->GetContext();
@@ -1080,7 +1091,7 @@ int32_t RSRenderPipelineAgent::RemoveGlobalBlackList(const std::vector<NodeId>& 
 ErrCode RSRenderPipelineAgent::GetMaxGpuBufferSize(uint32_t& maxWidth, uint32_t& maxHeight)
 {
     auto pipeline = rsRenderPipeline_.lock();
-    RS_LOGI("RSRenderPipelineAgent::GetMaxGpuBufferSize");
+    RS_LOGD("RSRenderPipelineAgent::GetMaxGpuBufferSize");
     if (!pipeline) {
         RS_LOGE("GetMaxGpuBufferSize: rsRenderPipeline_ is nullptr");
         return ERR_INVALID_VALUE;
@@ -1512,7 +1523,7 @@ ErrCode RSRenderPipelineAgent::AvcodecVideoGetRecent()
 }
 
 ErrCode RSRenderPipelineAgent::CreateNodeAndSurface(const RSSurfaceRenderNodeConfig& config, sptr<Surface>& sfc,
-    bool unobscured)
+    bool unobscured, bool isSceneBoard)
 {
     auto pipeline = rsRenderPipeline_.lock();
     if (!pipeline) {
@@ -1523,6 +1534,9 @@ ErrCode RSRenderPipelineAgent::CreateNodeAndSurface(const RSSurfaceRenderNodeCon
     if (node == nullptr) {
         RS_LOGE("RSRenderPipeline::CreateNodeAndSurface CreateNode fail");
         return ERR_INVALID_VALUE;
+    }
+    if (isSceneBoard) {
+        node->MarkSceneBoard();
     }
     sptr<IConsumerSurface> surface = IConsumerSurface::Create(config.name);
     if (surface == nullptr) {
@@ -2189,6 +2203,10 @@ bool RSRenderPipelineAgent::GetBehindWindowFilterEnabled()
 ErrCode RSRenderPipelineAgent::SetApsConfigParams(
     ApsEventType event, const std::unordered_map<std::string, std::string>& params)
 {
+    auto pipeline = rsRenderPipeline_.lock();
+    if (pipeline == nullptr) {
+        return StatusCode::INVALID_ARGUMENTS;
+    }
     if (event == ApsEventType::HVE) {
         auto it = params.find("ENABLE");
         bool enabled = (it != params.end() && it->second == "true");
@@ -2202,6 +2220,40 @@ ErrCode RSRenderPipelineAgent::SetApsConfigParams(
             layerSplitManager->SetEnabled(enabled);
         }
         return ERR_OK;
+    } else if (event == ApsEventType::FILTER_CACHE_FRAME) {
+        std::string appName = "";
+        int rate = 0;
+        auto itName = params.find("BUNDLE_NAME");
+        if (itName != params.end()) {
+            appName = itName->second;
+        }
+        auto itRate = params.find("FRAME_RATE");
+        if (itRate != params.end()) {
+            std::from_chars(itRate->second.data(), itRate->second.data() + itRate->second.size(), rate);
+            if (rate < 0 || rate > MAX_VALID_RATE) { rate = 0; }
+        }
+        RS_TRACE_NAME_FMT("SetApsConfigParams rate:%d, appName:%s", rate, appName.c_str());
+        std::function<void()> updateSurfaceFilterRateTask = [renderPipeline = pipeline, appName, rate]() -> void {
+            auto mainThread = renderPipeline->GetMainThread();
+            if (mainThread == nullptr) {
+                return;
+            }
+            RSEffectUtils::UpdateSurfaceFilterRate(appName, rate, mainThread->GetContext().GetNodeMap());
+        };
+        pipeline->PostMainThreadTask(updateSurfaceFilterRateTask);
+    }
+    if (event == ApsEventType::VCLD) {
+        // FF_SURF:video content is opaque
+        if (auto it = params.find("FF_SURF"); it != params.end()) {
+            std::string surfaceOpaqueType = it->first;
+            RSMainThread::Instance()->PostTask([surfaceOpaqueType]() {
+                RsCommonHook::Instance().SetSurfaceOpaqueType(surfaceOpaqueType);
+            });
+        }
+        return ERR_OK;
+    }
+    if (event == ApsEventType::SELF_DRAWING_LTPO) {
+        RSMainThread::Instance()->PostTask([params]() { RSMainThread::Instance()->SetAdapterLtpoConfig(params); });
     }
     return ERR_OK;
 }
@@ -2432,19 +2484,28 @@ void RSRenderPipelineAgent::Clean(pid_t pid, bool forRefresh)
     RS_LOGD("Clean() start, remotePid: %{public}s, forRefresh: %{public}d", std::to_string(pid).c_str(), forRefresh);
     RS_TRACE_NAME("RSRenderPipelineAgent::Clean begin, remotePid: " + std::to_string(pid));
     RsCommandVerifyHelper::GetInstance().RemoveCntWithPid(pid);
-    pipeline
-        ->ScheduleMainThreadTask([mainThread = pipeline->GetMainThread(), pid, forRefresh]() {
-            if (mainThread == nullptr) {
-                return;
-            }
-            mainThread->CleanResources(pid, forRefresh);
-            mainThread->RemoveBundleNameFromCache(pid);
-        }).wait();
+    // binder/death-recipient threads must not block forever; CleanResources is idempotent per pid
+    auto cleanFuture = pipeline->ScheduleMainThreadTask([mainThread = pipeline->GetMainThread(), pid,
+        forRefresh]() {
+        if (mainThread == nullptr) {
+            return;
+        }
+        mainThread->CleanResources(pid, forRefresh);
+        mainThread->RemoveBundleNameFromCache(pid);
+    });
+    if (cleanFuture.wait_for(std::chrono::nanoseconds(CLEAN_TASK_TIMEOUT_NS)) != std::future_status::ready) {
+        RS_LOGE("%{public}s wait main thread timeout, remotePid: %{public}d", __func__, pid);
+    }
     RSSurfaceBufferCallbackManager::Instance().UnregisterSurfaceBufferCallback(pid);
     RSTypefaceCache::Instance().RemoveDrawingTypefacesByPid(pid);
-    pipeline->PostUniRenderThreadSyncTask([pid]() {
+    // second bounded wait on the uni render thread; on timeout the task stays queued and
+    // completes once the render thread recovers (the watchdog restarts the process if not)
+    auto renderFuture = pipeline->ScheduleUniRenderThreadTask([pid]() {
         RSFrameStabilityManager::GetInstance().CleanResourcesByPid(pid);
     });
+    if (renderFuture.wait_for(std::chrono::nanoseconds(CLEAN_TASK_TIMEOUT_NS)) != std::future_status::ready) {
+        RS_LOGE("%{public}s wait render thread timeout, remotePid: %{public}d", __func__, pid);
+    }
 #if !defined(ROSEN_CROSS_PLATFORM) && defined(RS_ENABLE_DELEGATE_COMPOSITE)
     RsDelegateCompositeCallbackManager::GetInstance().RemoveAllListenerbyPid(pid);
 #endif

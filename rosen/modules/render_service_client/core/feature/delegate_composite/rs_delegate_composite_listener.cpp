@@ -37,9 +37,7 @@ static uint64_t CreateUniqueId()
     static uint64_t nextId = 0;
     static constexpr uint64_t NEXTID_MASK_48BIT = 0xFFFFFFFFFFFF;
     nextId++;
-    // 0xFFFF is pid mask. 48 is pid offset.bufferId_ high 16bit is pid, low 48bit is Auto-increment id.
-    // GetRealPid() keeps the encoded pid equal to the binder calling pid seen by the server,
-    // even in sandboxed processes where getpid() is virtualized.
+    // 0xFFFF is pid mask. 48 is pid offset. bufferId_ high 16bit is pid, low 48bit is Auto-increment id.
     uint64_t uniqueId = ((static_cast<uint64_t>(GetRealPid()) & 0xFFFF) << 48);
     uniqueId |= (nextId & NEXTID_MASK_48BIT);
     return uniqueId;
@@ -47,11 +45,12 @@ static uint64_t CreateUniqueId()
 
 std::unique_ptr<OHOS::Rosen::RSCommand> SurfaceTransactionListener::GetCommand(uint64_t& cmdSeqNum)
 {
+#ifndef ROSEN_CROSS_PLATFORM
     std::lock_guard<std::mutex> lock(mutex_);
     if (workTid_ != gettid()) {
         return nullptr;
     }
-    cmdSeqNum = CommandSeqNum_++;
+    cmdSeqNum = commandSeqNum_++;
     // Static is safe: GetRealPid() is constant within a process, and this nodeId
     // is only used to pass server-side PID validation (ExtractPid(nodeId) == callingPid),
     // same as RSModifiersDraw::ConvertTransaction, with the standard NodeId format
@@ -59,13 +58,14 @@ std::unique_ptr<OHOS::Rosen::RSCommand> SurfaceTransactionListener::GetCommand(u
     static NodeId nodeId = static_cast<NodeId>(GetRealPid()) << 32;
     RS_TRACE_NAME_FMT("SurfaceTransactionCommand GetCommand: uniqueId=%llu, commandSeqNum=%llu", uniqueId_, cmdSeqNum);
     return std::make_unique<SurfaceTransactionCommand>(uniqueId_, cmdSeqNum, workPid_, workTid_, nodeId);
+#else
+    return nullptr;
+#endif
 }
 
 SurfaceTransactionListener::SurfaceTransactionListener(sptr<IRemoteObject> connectToRender)
 {
     workTid_ = gettid();
-    // GetRealPid() matches the binder calling pid seen by the server, so the identity written
-    // by SurfaceTransactionCommand::Process stays consistent in sandboxed processes.
     workPid_ = GetRealPid();
     uniqueId_ = CreateUniqueId();
     connectToRender_ = connectToRender;
@@ -85,7 +85,7 @@ bool SurfaceTransactionListener::RegisterCommandCompleteCallBack(OnCompleteCallb
 {
     std::lock_guard<std::mutex> lock(mutex_);
     if (callBackStub_ != nullptr || connectToRender_ == nullptr) {
-        RS_LOGE("DelegateModeDebugTag: RegisterCommandCompleteCallBack fail, repeat register");
+        RS_LOGE("DelegateModeDebugTag:RegisterCommandCompleteCallBack fail, repeat register");
         return false;
     }
 
@@ -94,12 +94,12 @@ bool SurfaceTransactionListener::RegisterCommandCompleteCallBack(OnCompleteCallb
     RS_TRACE_NAME_FMT("SurfaceTransactionListener uniqueId=%llu", uniqueId_);
     auto renderPipelineClient = std::make_shared<RSRenderPipelineClient>(connectToRender_);
     if (renderPipelineClient == nullptr) {
-        RS_LOGE("DelegateModeDebugTag: RegisterCommandCompleteCallBack fail, renderPipelineClient == nullptr");
+        RS_LOGE("DelegateModeDebugTag:RegisterCommandCompleteCallBack fail, renderPipelineClient == nullptr");
         return false;
     }
 
     if (!renderPipelineClient->RegisterSurfaceTransactionListener(callbackStubImpl, uniqueId_)) {
-        RS_LOGE("DelegateModeDebugTag: RegisterCommandCompleteCallBack fail, renderPipelineClient return false");
+        RS_LOGE("DelegateModeDebugTag:RegisterCommandCompleteCallBack fail, renderPipelineClient return false");
         return false;
     }
     renderPipelineClient_ = renderPipelineClient;
@@ -111,13 +111,13 @@ bool SurfaceTransactionListener::UnRegisterCommandCompleteCallBack()
 {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!callBackStub_ || !renderPipelineClient_) {
-        RS_LOGE("DelegateModeDebugTag: UnRegisterCommandCompleteCallBack fail. invalid params");
+        RS_LOGE("DelegateModeDebugTag:UnRegisterCommandCompleteCallBack fail. invalid params");
         return false;
     }
 
-    RS_TRACE_NAME_FMT("UnRegisterSurfaceTransactionListener: pid=%u, uniqueId_=%llu", workPid_, uniqueId_);
+    RS_TRACE_NAME_FMT("UnRegisterCommandCompleteCallBack: pid=%u, uniqueId_=%llu", workPid_, uniqueId_);
     if (!renderPipelineClient_->UnRegisterSurfaceTransactionListener(uniqueId_)) {
-        RS_LOGE("DelegateModeDebugTag: UnRegisterCommandCompleteCallBack fail. renderPipelineClient return false");
+        RS_LOGE("DelegateModeDebugTag:UnRegisterCommandCompleteCallBack fail. renderPipelineClient return false");
         return false;
     }
     callBackStub_ = nullptr;
@@ -141,23 +141,19 @@ bool SurfaceNodeBufferReleaseListener::RegisterReleaseBufferCallBack(OnBufferCom
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (callBackStub_ != nullptr || connectToRender_ == nullptr) {
-            RS_LOGE("DelegateModeDebugTag: RegisterReleaseBufferCallBack fail, same repeat register");
+            RS_LOGE("DelegateModeDebugTag:RegisterReleaseBufferCallBack fail, same repeat register");
             return false;
         }
-
         RS_TRACE_NAME("RegisterReleaseBufferCallBack");
-
         sptr<SurfaceNodeBufferReleaseCallbackStub> callbackStubImpl = new SurfaceNodeBufferReleaseCallbackStub();
         callbackStubImpl->RegisterReleaseBufferCallBack(cb);
-        RS_TRACE_NAME_FMT("SurfaceTransactionListener uniqueId=%llu", uniqueId_);
-        auto renderPipelineClient = std::make_shared<RSRenderPipelineClient>();
+        auto renderPipelineClient = std::make_shared<RSRenderPipelineClient>(connectToRender_);
         if (renderPipelineClient == nullptr) {
-            RS_LOGE("DelegateModeDebugTag: RegisterReleaseBufferCallBack fail, renderPipelineClient == nullptr");
+            RS_LOGE("DelegateModeDebugTag:RegisterReleaseBufferCallBack fail, renderPipelineClient == nullptr");
             return false;
         }
-
         if (!renderPipelineClient->RegisterSurfaceNodeBufferReleaseListener(callbackStubImpl)) {
-            RS_LOGE("DelegateModeDebugTag: RegisterSurfaceNodeBufferReleaseListener fail, renderPipelineClient fail");
+            RS_LOGE("DelegateModeDebugTag:RegisterSurfaceNodeBufferReleaseListener fail, renderPipelineClient fail");
             return false;
         }
         callBackStub_ = callbackStubImpl;
@@ -171,13 +167,13 @@ bool SurfaceNodeBufferReleaseListener::UnRegisterReleaseBufferCallBack()
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (renderPipelineClient_ == nullptr || callBackStub_ == nullptr) {
-            RS_LOGE("DelegateModeDebugTag: UnRegisterReleaseBufferCallBack fail. invalid params");
+            RS_LOGE("DelegateModeDebugTag:UnRegisterReleaseBufferCallBack fail. invalid params");
             return false;
         }
 
         RS_TRACE_NAME_FMT("UnRegisterReleaseBufferCallBack: pid=%u, uniqueId_=%llu", getpid(), uniqueId_);
         if (!renderPipelineClient_->UnRegisterSurfaceNodeBufferReleaseListener()) {
-            RS_LOGE("DelegateModeDebugTag: UnRegisterReleaseBufferCallBack fail. renderPipelineClient_ return false");
+            RS_LOGE("DelegateModeDebugTag:UnRegisterReleaseBufferCallBack fail. renderPipelineClient_ return false");
             return false;
         }
         callBackStub_ = nullptr;
@@ -192,6 +188,7 @@ bool SurfaceNodeBufferReleaseListener::SetConnectToRender(sptr<IRemoteObject> co
     if (!connectToRender) {
         return false;
     }
+
     std::lock_guard<std::mutex> lock(mutex_);
     if (connectToRender_ != nullptr) {
         return false;

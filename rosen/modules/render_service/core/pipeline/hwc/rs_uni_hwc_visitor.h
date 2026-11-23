@@ -31,7 +31,6 @@ public:
     void UpdateSrcRect(RSSurfaceRenderNode& node, const Drawing::Matrix& totalMatrix);
     void UpdateDstRect(RSSurfaceRenderNode& node, const RectI& absRect, const RectI& clipRect);
     void UpdateHwcNodeByTransform(RSSurfaceRenderNode& node, const Drawing::Matrix& totalMatrix);
-    void UpdateDstRectByGlobalPosition(RSSurfaceRenderNode& node);
 
     Color FindAppBackgroundColor(RSSurfaceRenderNode& node);
     bool CheckNodeOcclusion(const std::shared_ptr<RSRenderNode>& node,
@@ -71,6 +70,11 @@ public:
     void UpdateHwcNodeEnableByColorPicker();
     void UpdateHwcNodeEnableByFilterIntersection();
     void UpdateHwcNodeRectInSkippedSubTree(const RSRenderNode& rootNode);
+    void CollectHwcAndFilterNodesInSkippedSubTree(RSRenderNode& node);
+    void CollectHwcAndFilterNodesToParent(RSRenderNode& node, bool isParentPrepareInReverseOrder = false,
+        bool isBlendNeedFilter = false);
+    // Propagate the cross-node subtree's selfDrawing/filter nodes to the parent when its traversal is skipped.
+    void CollectHwcAndFilterNodesForCrossNode(RSSurfaceRenderNode& node, bool isParentPrepareInReverseOrder = false);
     void UpdatePrepareClip(RSRenderNode& node);
     void UpdateTopSurfaceSrcRect(RSSurfaceRenderNode& node,
         const Drawing::Matrix& absMatrix, const RectI& absRect);
@@ -117,6 +121,7 @@ private:
         const RSRenderNode& rootNode, RectI& clipRect, Drawing::Matrix& matrix);
 
     // Solid Layer
+    bool IsSurfaceOpaque(RSSurfaceRenderNode& node);
     bool IsTargetSolidLayer(RSSurfaceRenderNode& node);
     bool IsScaleSceneHwcEnabled(RSSurfaceRenderNode& node);
     bool IsSolidLayerEnabledNoBuffer(RSSurfaceRenderNode& node, bool hasBuffer);

@@ -612,23 +612,19 @@ int32_t RSScreenManager::SetVirtualScreenBlackList(ScreenId id, const std::vecto
     return SUCCESS;
 }
 
-int32_t RSScreenManager::SetVirtualScreenTypeBlackList(ScreenId id, const std::vector<uint8_t>& typeBlackList)
+int32_t RSScreenManager::SetVirtualScreenCursorMode(ScreenId id, RSVirtualScreenCursorMode mode)
 {
+    if (mode >= RSVirtualScreenCursorMode::MODE_MAX) {
+        RS_LOGW("%{public}s: invalid cursorMode %{public}u", __func__, static_cast<uint32_t>(mode));
+        return INVALID_ARGUMENTS;
+    }
     auto virtualScreen = GetScreen(id);
     if (virtualScreen == nullptr) {
         RS_LOGW("%{public}s: There is no screen for id %{public}" PRIu64, __func__, id);
         return SCREEN_NOT_FOUND;
     }
-    // Only CURSOR_NODE is allowed in the type blacklist, other node types are dropped.
-    constexpr NodeType CURSOR_NODE_TYPE = static_cast<NodeType>(RSSurfaceNodeType::CURSOR_NODE);
-    if (std::find(typeBlackList.cbegin(), typeBlackList.cend(), CURSOR_NODE_TYPE) == typeBlackList.cend()) {
-        virtualScreen->SetTypeBlackList({});
-        RS_LOGI("%{public}s: no CURSOR_NODE in %{public}zu types, clear typeblacklist for id %{public}" PRIu64,
-            __func__, typeBlackList.size(), id);
-        return SUCCESS;
-    }
-    RS_LOGI("%{public}s: Record typeblacklist for id %{public}" PRIu64, __func__, id);
-    virtualScreen->SetTypeBlackList({CURSOR_NODE_TYPE});
+    RS_LOGI("%{public}s: id %{public}" PRIu64 " cursorMode %{public}u", __func__, id, static_cast<uint32_t>(mode));
+    virtualScreen->SetCursorMode(mode);
     return SUCCESS;
 }
 
@@ -740,7 +736,7 @@ int32_t RSScreenManager::RemoveGlobalBlackList(const std::vector<NodeId>& blackL
 }
 
 int32_t RSScreenManager::SetVirtualScreenSecurityExemptionList(
-    ScreenId id, const std::vector<uint64_t>& securityExemptionList)
+    ScreenId id, const std::vector<uint64_t>& securityExemptionList, bool exemptAll)
 {
     if (id == INVALID_SCREEN_ID) {
         RS_LOGW("%{public}s: INVALID_SCREEN_ID.", __func__);
@@ -757,6 +753,10 @@ int32_t RSScreenManager::SetVirtualScreenSecurityExemptionList(
         return INVALID_ARGUMENTS;
     }
     virtualScreen->SetSecurityExemptionList(securityExemptionList);
+    virtualScreen->SetSecurityExemptAll(exemptAll);
+    // audit trace: callers carry full state, log the security switch value on each call
+    RS_LOGI("%{public}s: security exemptAll switch set to %{public}d on virtual screen(id %{public}" PRIu64 ")",
+        __func__, exemptAll, id);
     for (const auto& exemption : securityExemptionList) {
         RS_LOGW("%{public}s: virtual screen(id %{public}" PRIu64 "), nodeId %{public}" PRIu64,
             __func__, id, exemption);

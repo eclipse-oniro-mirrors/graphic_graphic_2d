@@ -56,6 +56,7 @@ using SurfaceId = uint64_t;
 constexpr uint32_t UNI_MAIN_THREAD_INDEX = UINT32_MAX;
 constexpr uint32_t UNI_RENDER_THREAD_INDEX = UNI_MAIN_THREAD_INDEX - 1;
 constexpr uint64_t INVALID_NODEID = 0;
+constexpr int INVALID_FILTER_RATE = -1;
 constexpr int32_t INSTANCE_ID_UNDEFINED = -1;
 constexpr uint32_t RGBA_MAX = 255;
 constexpr uint64_t INVALID_LEASH_PERSISTENTID = 0;
@@ -473,6 +474,29 @@ struct RSSurfaceCaptureConfig {
     }
 };
 
+enum class WindowRecordFit {
+    ASPECT_FIT_TOP_LEFT,
+    ASPECT_FIT,
+};
+
+// Upper bound for one record session's window list: the ids are re-resolved on the RS main thread
+// every frame and the resulting set is copied into the render params every frame, so the list must
+// stay small (the generic parcel bound is 65535).
+constexpr size_t MAX_WINDOW_RECORD_SURFACE_NUM = 4096;
+
+struct RSWindowRecordConfig {
+    WindowRecordFit renderFit = WindowRecordFit::ASPECT_FIT_TOP_LEFT;
+    // Contains leash persistent ids and surface node ids. Every main window is supplied with both
+    // ids, and values from the two id spaces never collide across different windows.
+    std::vector<NodeId> surfaceNodeIds = {};
+
+    bool operator==(const RSWindowRecordConfig& other) const
+    {
+        return renderFit == other.renderFit &&
+               surfaceNodeIds == other.surfaceNodeIds;
+    }
+};
+
 struct RSSurfaceCaptureBlurParam {
     bool isNeedBlur = false;
     float blurRadius = 1E-6;
@@ -863,7 +887,10 @@ enum class EnergyEvent : int32_t {
 enum class ApsEventType : uint32_t {
     SPLIT_LAYER = 0,
     HVE = 1,
+    FILTER_CACHE_FRAME = 2,
     SWIPER_BOOST_OFF = 3,
+    VCLD = 4,
+    SELF_DRAWING_LTPO = 5,
 };
 using EnergyCommonDataMap = std::unordered_map<EnergyEvent, std::unordered_map<std::string, std::string>>;
 } // namespace Rosen

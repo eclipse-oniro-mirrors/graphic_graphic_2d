@@ -18,6 +18,7 @@
 #include <memory>
 #include <mutex>
 #include <unordered_map>
+#include <unordered_set>
 
 #ifndef ROSEN_CROSS_PLATFORM
 #include <ibuffer_consumer_listener.h>
@@ -41,6 +42,7 @@
 namespace OHOS {
 namespace Rosen {
 class RSSurfaceRenderNode;
+class RSLogicalDisplayRenderNode;
 class RSDynamicLayerSkipController;
 typedef void (*ReleaseDmaBufferTask)(uint64_t);
 
@@ -138,6 +140,18 @@ public:
     }
 
     void SetFingerprint(bool hasFingerprint);
+
+    bool GetHasPrivacyLayer() const
+    {
+        return hasPrivacyLayer_;
+    }
+
+    void SetHasPrivacyLayer(bool hasPrivacyLayer)
+    {
+        hasPrivacyLayer_ = hasPrivacyLayer;
+    }
+
+    void UpdateSpecialLayerInfo();
 
     void CollectSurface(
         const std::shared_ptr<RSBaseRenderNode>& node, std::vector<RSBaseRenderNode::SharedPtr>& vec,
@@ -553,6 +567,18 @@ public:
 
     void SetHasMirrorScreen(bool hasMirrorScreen);
 
+    // Main thread only, after commands/tree updates and before animation/HWC/visitor construction.
+    // Validates the single-display record topology, normalizes ownership, resolves the record anchor
+    // once, and publishes both the display and this output-screen mirror relation in one step so
+    // LPP and the visitor observe the same source pair. On an inactive single-display virtual MIRROR
+    // output it synchronizes the screen from the display's current source (DMS recovery / paused).
+    void PublishWindowRecordMirrorSource();
+
+    // Main thread only. Publishes or resets this output screen's relation from an
+    // already-selected source display; the caller never asks this helper to reselect a window.
+    // EndWindowRecordSession() passes nullptr to release the relation together with the display's.
+    void PublishRecordScreenMirrorSource(const std::shared_ptr<RSLogicalDisplayRenderNode>& sourceDisplay);
+
     void SetTargetSurfaceRenderNodeDrawable(DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr drawable);
 
     // Enable HWCompose
@@ -599,6 +625,13 @@ protected:
 private:
     void InitRenderParams() override;
     void CollectHdrStatusMap(NodeId id, HdrStatus hdrStatus);
+    // Selects the single record owner among the display children. A multi-display screen rejects
+    // every record session before publication so a sibling cannot reset the selected relation or
+    // its shared-source accounting. UpdateRenderParams() reuses the same selection.
+    std::shared_ptr<RSLogicalDisplayRenderNode> NormalizeWindowRecordDisplays();
+    // Inactive virtual MIRROR output: derives the screen relation from the single display's current
+    // source so DMS recovery and the paused empty+no-source state are visible before the visitor.
+    void SynchronizeSingleDisplayMirrorSource();
     void ScaleSyncDirtyManagerForRogIfNeed(const std::shared_ptr<RSDirtyRegionManager>& syncDirtyManager) const;
 
     bool hasChildCrossNode_ = false;
@@ -613,6 +646,7 @@ private:
     bool hasUniRenderHdrSurface_ = false;
     bool isLuminanceStatusChange_ = false;
     bool hasFingerprint_ = false;
+    bool hasPrivacyLayer_ = false;
     bool hasGlassFree3DLayer_ = false;
     VideoDimType videoDimType_ = VideoDimType::VIDEO_DIM_TYPE_2D;
     UIMode3D uiMode3D_ = UIMode3D::MODE_2D;
@@ -677,6 +711,9 @@ private:
     NodeId targetSurfaceRenderNodeId_ = INVALID_NODEID;
     ScreenInfo screenInfo_;
     RSScreenProperty screenProperty_;
+    // Last white list this node registered into ScreenSpecialLayerInfo (IS_WHITE_LIST), used to
+    // gate registry writes in UpdateRenderParams; see the registration comment there.
+    std::unordered_set<NodeId> lastRegisteredWhiteList_;
     friend class DisplayNodeCommandHelper;
 
     HeadroomMap headroomCounts_;

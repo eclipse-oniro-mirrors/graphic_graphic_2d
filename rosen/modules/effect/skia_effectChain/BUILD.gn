@@ -86,6 +86,7 @@ if (is_arkui_x) {
 
     deps = [
       "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
+      "//foundation/graphic/graphics_effect:libgraphics_effect",
     ]
 
     public_deps = [
@@ -125,6 +126,7 @@ if (is_arkui_x) {
     sources = [
       "src/effect_image_chain.cpp",
       "src/effect_image_render.cpp",
+      "src/effect_tag_tracker.cpp",
     ]
 
     configs = [ ":effect_SKeffectChian_config" ]
@@ -175,6 +177,7 @@ external_deps = [
     sources = [
       "src/effect_image_chain.cpp",
       "src/effect_image_render.cpp",
+      "src/effect_tag_tracker.cpp",
     ]
 
     configs = [ ":effect_SKeffectChian_config" ]

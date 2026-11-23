@@ -39,11 +39,12 @@ enum RSDisplayNodeCommandType : uint16_t {
     DISPLAY_NODE_SET_VIRTUAL_SCREEN_MUTE_STATUS = 11,
     DISPLAY_NODE_SET_FORCE_CLOSE_HDR = 12,
     DISPLAY_NODE_SET_DISPLAY_CONTENT_RECT = 13,
+    DISPLAY_NODE_SET_WINDOW_RECORD_CONFIG = 14,
 };
 
 class RSB_EXPORT DisplayNodeCommandHelper {
 public:
-    static void Create(RSContext&, NodeId, const RSDisplayNodeConfig&);
+    static void Create(RSContext&, NodeId, const RSDisplayNodeConfig&, uint64_t token = 0);
     static std::shared_ptr<RSLogicalDisplayRenderNode> CreateWithConfigInRS(
         RSContext&, NodeId, const RSDisplayNodeConfig&);
     static void SetScreenId(RSContext&, NodeId, uint64_t);
@@ -56,11 +57,12 @@ public:
     static void RemoveDisplayNodeFromTree(RSContext&, NodeId);
     static void ClearModifiersByPid(RSContext&, NodeId, int32_t pid);
     static void SetVirtualScreenMuteStatus(RSContext&, NodeId, bool);
+    static void SetWindowRecordConfig(RSContext&, NodeId, const RSWindowRecordConfig&);
 };
 
 ADD_COMMAND(RSDisplayNodeCreate,
     ARG(PERMISSION_SYSTEM, NodeIdPosTag<0>, DISPLAY_NODE, DISPLAY_NODE_CREATE,
-        DisplayNodeCommandHelper::Create, NodeId, RSDisplayNodeConfig))
+        DisplayNodeCommandHelper::Create, NodeId, RSDisplayNodeConfig, uint64_t))
 ADD_COMMAND(RSDisplayNodeSetScreenId,
     ARG(PERMISSION_SYSTEM, NodeIdPosTag<0>, DISPLAY_NODE, DISPLAY_NODE_SET_SCREEN_ID,
         DisplayNodeCommandHelper::SetScreenId, NodeId, uint64_t))
@@ -91,6 +93,9 @@ ADD_COMMAND(RSDisplayNodeClearModifiersByPid,
 ADD_COMMAND(RSDisplayNodeSetVirtualScreenMuteStatus,
     ARG(PERMISSION_SYSTEM, NodeIdPosTag<0>, DISPLAY_NODE, DISPLAY_NODE_SET_VIRTUAL_SCREEN_MUTE_STATUS,
         DisplayNodeCommandHelper::SetVirtualScreenMuteStatus, NodeId, bool))
+ADD_COMMAND(RSDisplayNodeSetWindowRecordConfig,
+    ARG(PERMISSION_SYSTEM, NodeIdPosTag<0>, DISPLAY_NODE, DISPLAY_NODE_SET_WINDOW_RECORD_CONFIG,
+        DisplayNodeCommandHelper::SetWindowRecordConfig, NodeId, RSWindowRecordConfig))
 } // namespace Rosen
 } // namespace OHOS
 

@@ -370,7 +370,9 @@ public:
     {
         return hasSubNodeShouldPaint_;
     }
+
 #ifndef ROSEN_CROSS_PLATFORM
+    void RestoreTunnelRuntimeState();
     void UpdateTunnelBufferInfo(const sptr<SurfaceBuffer>& buffer,
         std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> bufferOwnerCount, const Rect& damageRect,
         const sptr<SyncFence>& acquireFence, const sptr<SurfaceBuffer>& preBuffer,
@@ -1798,16 +1800,6 @@ public:
         return isContainerWindowTransparent_;
     }
 
-    bool IsUIRenderDirectorStopped() const
-    {
-        return isUIRenderDirectorStopped_.load();
-    }
-
-    void SetUIRenderDirectorStopped(bool isUIRenderDirectorStopped)
-    {
-        isUIRenderDirectorStopped_ = isUIRenderDirectorStopped;
-    }
-
     bool IsSecureUIExtension() const
     {
         return nodeType_ == RSSurfaceNodeType::UI_EXTENSION_SECURE_NODE;
@@ -1928,6 +1920,28 @@ public:
     void ClearCrossNodeSkipDisplayConversionMatrices()
     {
         crossNodeSkipDisplayConversionMatrices_.clear();
+    }
+    void UpdateCrossNodeLayerConversionMatrices(NodeId displayId, const Drawing::Matrix& matrix)
+    {
+        crossNodeLayerConversionMatrices_[displayId] = matrix;
+    }
+    // One node may be composed on several displays, so a caller that delivers the matrices to another node has to keep
+    // all of them, otherwise a display would miss the conversion towards it and compose the layer in a foreign frame.
+    const std::unordered_map<NodeId, Drawing::Matrix>& GetCrossNodeLayerConversionMatrices() const
+    {
+        return crossNodeLayerConversionMatrices_;
+    }
+    void ClearCrossNodeLayerConversionMatrices()
+    {
+        crossNodeLayerConversionMatrices_.clear();
+    }
+    void SetDstRectDisplay(NodeId displayNodeId)
+    {
+        dstRectDisplayNodeId_ = displayNodeId;
+    }
+    NodeId GetDstRectDisplayNodeId() const
+    {
+        return dstRectDisplayNodeId_;
     }
 
     void ClearCloneCrossNode();
@@ -2106,6 +2120,16 @@ public:
     bool IsDelegateModeNodeWithBuffer();
     bool GetDelegateMode() override;
 
+    void SetApsFilterRate(int rate)
+    {
+        apsFilterRate_ = rate;
+    }
+
+    int GetApsFilterRate() const
+    {
+        return apsFilterRate_;
+    }
+
 protected:
     void OnSync() override;
     void OnSkipSync() override;
@@ -2277,6 +2301,9 @@ private:
     std::weak_ptr<RSSurfaceRenderNode> sourceCrossNode_;
     std::vector<std::shared_ptr<RSSurfaceRenderNode>> cloneCrossNodeVec_;
 
+    // app filter rate
+    int apsFilterRate_ = INVALID_FILTER_RATE;
+
     // hpae offline
     bool deviceOfflineEnable_ = false;
 
@@ -2332,7 +2359,6 @@ private:
     Drawing::GPUContext* grContext_ = nullptr;
     ScreenId screenId_ = INVALID_SCREEN_ID;
     bool isRebuildingState_ = false;
-    std::atomic<bool> isUIRenderDirectorStopped_ = false;
     SurfaceId surfaceId_ = 0;
     uint64_t leashPersistentId_ = INVALID_LEASH_PERSISTENTID;
     struct GamutCollector
@@ -2515,6 +2541,8 @@ private:
     std::unordered_map<std::string, bool> watermarkHandles_ = {};
     std::unordered_set<NodeId> childrenBlurBehindWindow_ = {};
     std::unordered_map<NodeId, Drawing::Matrix> crossNodeSkipDisplayConversionMatrices_ = {};
+    std::unordered_map<NodeId, Drawing::Matrix> crossNodeLayerConversionMatrices_ = {};
+    NodeId dstRectDisplayNodeId_ = INVALID_NODEID;
 
     bool isBootAnimation_ = false;
 

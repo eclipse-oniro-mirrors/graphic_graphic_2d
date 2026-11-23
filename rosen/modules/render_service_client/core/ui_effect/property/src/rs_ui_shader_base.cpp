@@ -18,10 +18,11 @@
 #include "ui_effect/property/include/rs_ui_shader_base.h"
 
 #include "ui_effect/effect/include/border_light_effect_para.h"
-#include "ui_effect/effect/include/glass_effect_para.h"
+#include "ui_effect/effect/include/glass_marble_effect_para.h"
 #include "ui_effect/effect/include/color_gradient_effect_para.h"
 #include "ui_effect/effect/include/frosted_glass_effect_para.h"
 #include "ui_effect/effect/include/harmonium_effect_para.h"
+#include "ui_effect/effect/include/sticker_laser_shader_effect_para.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -35,6 +36,10 @@ static std::unordered_map<RSNGEffectType, ShaderCreator> creatorLUT = {
     },
     {RSNGEffectType::DOT_MATRIX_SHADER, [] {
             return std::make_shared<RSNGDotMatrixShader>();
+        }
+    },
+    {RSNGEffectType::FLOW_LIGHT_SWEEP, [] {
+            return std::make_shared<RSNGFlowLightSweep>();
         }
     },
     {RSNGEffectType::WAVY_RIPPLE_LIGHT, [] {
@@ -105,8 +110,8 @@ static std::unordered_map<RSNGEffectType, ShaderCreator> creatorLUT = {
             return std::make_shared<RSNGSpatialPointLight>();
         }
     },
-    {RSNGEffectType::GLASS_EFFECT, [] {
-            return std::make_shared<RSNGGlassEffect>();
+    {RSNGEffectType::GLASS_MARBLE_EFFECT, [] {
+            return std::make_shared<RSNGGlassMarbleEffect>();
         }
     },
     {RSNGEffectType::COSMOS_RING, [] {
@@ -115,6 +120,10 @@ static std::unordered_map<RSNGEffectType, ShaderCreator> creatorLUT = {
     },
     {RSNGEffectType::COSMOS_RING_SHADOW, [] {
             return std::make_shared<RSNGCosmosRingShadow>();
+        }
+    },
+    {RSNGEffectType::STICKER_LASER_SHADER, [] {
+            return std::make_shared<RSNGStickerLaserShader>();
         }
     },
 };
@@ -305,37 +314,63 @@ std::shared_ptr<RSNGShaderBase> ConvertBorderLightPara(std::shared_ptr<VisualEff
     return borderLightEffect;
 }
 
-std::shared_ptr<RSNGShaderBase> ConvertGlassEffectPara(std::shared_ptr<VisualEffectPara> effectPara)
+std::shared_ptr<RSNGShaderBase> ConvertGlassMarbleEffectPara(std::shared_ptr<VisualEffectPara> effectPara)
 {
-    auto effect = RSNGShaderBase::Create(RSNGEffectType::GLASS_EFFECT);
-    auto glassEffect = std::static_pointer_cast<RSNGGlassEffect>(effect);
-    auto glassEffectPara = std::static_pointer_cast<GlassEffectPara>(effectPara);
-    if (glassEffect == nullptr || glassEffectPara == nullptr) {
-        ROSEN_LOGE("ConvertGlassEffectPara glassEffect or para is nullptr");
+    auto effect = RSNGShaderBase::Create(RSNGEffectType::GLASS_MARBLE_EFFECT);
+    auto glassMarbleEffect = std::static_pointer_cast<RSNGGlassMarbleEffect>(effect);
+    auto glassMarbleEffectPara = std::static_pointer_cast<GlassMarbleEffectPara>(effectPara);
+    if (glassMarbleEffect == nullptr || glassMarbleEffectPara == nullptr) {
+        ROSEN_LOGE("ConvertGlassMarbleEffectPara glassMarbleEffect or para is nullptr");
         return nullptr;
     }
-    glassEffect->Setter<GlassEffectSphereCenterTag>(glassEffectPara->GetSphereCenter());
-    glassEffect->Setter<GlassEffectSphereRadiusTag>(glassEffectPara->GetSphereRadius());
-    glassEffect->Setter<GlassEffectAverageBgColorTag>(glassEffectPara->GetAverageBgColor());
-    glassEffect->Setter<GlassEffectOpacityTag>(glassEffectPara->GetOpacity());
-    glassEffect->Setter<GlassEffectShapeScaleTag>(glassEffectPara->GetShapeScale());
-    glassEffect->Setter<GlassEffectShadowOffsetTag>(glassEffectPara->GetShadowOffset());
-    glassEffect->Setter<GlassEffectShadowRadiusTag>(glassEffectPara->GetShadowRadius());
-    glassEffect->Setter<GlassEffectShadowEdgeSoftnessTag>(glassEffectPara->GetShadowEdgeSoftness());
-    glassEffect->Setter<GlassEffectShadowOpacityTag>(glassEffectPara->GetShadowOpacity());
-    glassEffect->Setter<GlassEffectCausticOffsetTag>(glassEffectPara->GetCausticOffset());
-    glassEffect->Setter<GlassEffectCausticRadiusTag>(glassEffectPara->GetCausticRadius());
-    glassEffect->Setter<GlassEffectCausticEdgeSoftnessTag>(glassEffectPara->GetCausticEdgeSoftness());
-    glassEffect->Setter<GlassEffectCausticOpacityTag>(glassEffectPara->GetCausticOpacity());
-    glassEffect->Setter<GlassEffectContentTintColorTag>(glassEffectPara->GetContentTintColor());
-    glassEffect->Setter<GlassEffectContentScaleTag>(glassEffectPara->GetContentScale());
-    glassEffect->Setter<GlassEffectContentSaturationTag>(glassEffectPara->GetContentSaturation());
-    glassEffect->Setter<GlassEffectContentDispersionTag>(glassEffectPara->GetContentDispersion());
-    glassEffect->Setter<GlassEffectShapeMaskTag>(RSNGMaskBase::Create(glassEffectPara->GetShapeMask()));
-    glassEffect->Setter<GlassEffectContentMaskTag>(RSNGMaskBase::Create(glassEffectPara->GetContentMask()));
-    glassEffect->Setter<GlassEffectReflectionImageTag>(glassEffectPara->GetReflectionImage());
-    return glassEffect;
+    glassMarbleEffect->Setter<GlassMarbleEffectSphereCenterTag>(glassMarbleEffectPara->GetSphereCenter());
+    glassMarbleEffect->Setter<GlassMarbleEffectSphereRadiusTag>(glassMarbleEffectPara->GetSphereRadius());
+    glassMarbleEffect->Setter<GlassMarbleEffectAverageBgColorTag>(glassMarbleEffectPara->GetAverageBgColor());
+    glassMarbleEffect->Setter<GlassMarbleEffectOpacityTag>(glassMarbleEffectPara->GetOpacity());
+    glassMarbleEffect->Setter<GlassMarbleEffectShapeScaleTag>(glassMarbleEffectPara->GetShapeScale());
+    glassMarbleEffect->Setter<GlassMarbleEffectShadowOffsetTag>(glassMarbleEffectPara->GetShadowOffset());
+    glassMarbleEffect->Setter<GlassMarbleEffectShadowRadiusTag>(glassMarbleEffectPara->GetShadowRadius());
+    glassMarbleEffect->Setter<GlassMarbleEffectShadowEdgeSoftnessTag>(glassMarbleEffectPara->GetShadowEdgeSoftness());
+    glassMarbleEffect->Setter<GlassMarbleEffectShadowOpacityTag>(glassMarbleEffectPara->GetShadowOpacity());
+    glassMarbleEffect->Setter<GlassMarbleEffectCausticOffsetTag>(glassMarbleEffectPara->GetCausticOffset());
+    glassMarbleEffect->Setter<GlassMarbleEffectCausticRadiusTag>(glassMarbleEffectPara->GetCausticRadius());
+    glassMarbleEffect->Setter<GlassMarbleEffectCausticEdgeSoftnessTag>(glassMarbleEffectPara->GetCausticEdgeSoftness());
+    glassMarbleEffect->Setter<GlassMarbleEffectCausticOpacityTag>(glassMarbleEffectPara->GetCausticOpacity());
+    glassMarbleEffect->Setter<GlassMarbleEffectContentTintColorTag>(glassMarbleEffectPara->GetContentTintColor());
+    glassMarbleEffect->Setter<GlassMarbleEffectContentScaleTag>(glassMarbleEffectPara->GetContentScale());
+    glassMarbleEffect->Setter<GlassMarbleEffectContentSaturationTag>(glassMarbleEffectPara->GetContentSaturation());
+    glassMarbleEffect->Setter<GlassMarbleEffectContentDispersionTag>(glassMarbleEffectPara->GetContentDispersion());
+    glassMarbleEffect->Setter<GlassMarbleEffectShapeMaskTag>(
+        RSNGMaskBase::Create(glassMarbleEffectPara->GetShapeMask()));
+    glassMarbleEffect->Setter<GlassMarbleEffectContentMaskTag>(
+        RSNGMaskBase::Create(glassMarbleEffectPara->GetContentMask()));
+    glassMarbleEffect->Setter<GlassMarbleEffectReflectionImageTag>(glassMarbleEffectPara->GetReflectionImage());
+    return glassMarbleEffect;
 }
+}
+
+std::shared_ptr<RSNGShaderBase> ConvertStickerLaserShaderPara(std::shared_ptr<VisualEffectPara> effectPara)
+{
+    auto effect = RSNGShaderBase::Create(RSNGEffectType::STICKER_LASER_SHADER);
+    if (effect == nullptr) {
+        return nullptr;
+    }
+    auto stickerLaserShaderEffect = std::static_pointer_cast<RSNGStickerLaserShader>(effect);
+    auto stickerLaserShaderEffectPara = std::static_pointer_cast<StickerLaserShaderEffectPara>(effectPara);
+    stickerLaserShaderEffect->Setter<StickerLaserShaderStickerTag>(stickerLaserShaderEffectPara->GetSticker());
+    stickerLaserShaderEffect->Setter<StickerLaserShaderOutlineWidthTag>(
+        stickerLaserShaderEffectPara->GetOutlineWidth());
+    stickerLaserShaderEffect->Setter<StickerLaserShaderFrequencyTag>(stickerLaserShaderEffectPara->GetFrequency());
+    stickerLaserShaderEffect->Setter<StickerLaserShaderDirectionTag>(stickerLaserShaderEffectPara->GetDirection());
+    stickerLaserShaderEffect->Setter<StickerLaserShaderProgressTag>(stickerLaserShaderEffectPara->GetProgress());
+    stickerLaserShaderEffect->Setter<StickerLaserShaderLightDirTag>(stickerLaserShaderEffectPara->GetLightDir());
+    stickerLaserShaderEffect->Setter<StickerLaserShaderElevationShadowColorTag>(
+        stickerLaserShaderEffectPara->GetElevationShadowColor());
+    stickerLaserShaderEffect->Setter<StickerLaserShaderElevationShadowRadiusTag>(
+        stickerLaserShaderEffectPara->GetElevationShadowRadius());
+    stickerLaserShaderEffect->Setter<StickerLaserShaderElevationShadowDistanceTag>(
+        stickerLaserShaderEffectPara->GetElevationShadowDistance());
+    return stickerLaserShaderEffect;
 }
 
 static std::unordered_map<VisualEffectPara::ParaType, ShaderConvertor> convertorLUT = {
@@ -343,7 +378,8 @@ static std::unordered_map<VisualEffectPara::ParaType, ShaderConvertor> convertor
     { VisualEffectPara::ParaType::BORDER_LIGHT_EFFECT, ConvertBorderLightPara },
     { VisualEffectPara::ParaType::HARMONIUM_EFFECT, ConvertHarmoniumEffectPara },
     { VisualEffectPara::ParaType::FROSTED_GLASS_EFFECT, ConvertFrostedGlassEffectPara },
-    { VisualEffectPara::ParaType::GLASS_EFFECT, ConvertGlassEffectPara },
+    { VisualEffectPara::ParaType::GLASS_MARBLE_EFFECT, ConvertGlassMarbleEffectPara },
+    { VisualEffectPara::ParaType::STICKER_LASER_SHADER, ConvertStickerLaserShaderPara },
 };
 
 std::shared_ptr<RSNGShaderBase> RSNGShaderBase::Create(RSNGEffectType type)

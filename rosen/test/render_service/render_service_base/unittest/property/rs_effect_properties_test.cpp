@@ -1243,214 +1243,6 @@ HWTEST_F(RSEffectPropertiesTest, NodesEffect001, TestSize.Level1)
 }
 
 /**
- * @tc.name: FgBrightnessParams001
- * @tc.desc: test SetFgBrightnessParams/GetFgBrightnessParams/IsFgBrightnessValid branches
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, FgBrightnessParams001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_FALSE(properties.GetFgBrightnessParams().has_value());
-    EXPECT_FALSE(properties.IsFgBrightnessValid());
-
-    properties.SetFgBrightnessParams(std::nullopt);
-    EXPECT_FALSE(properties.GetFgBrightnessParams().has_value());
-
-    RSDynamicBrightnessPara params;
-    properties.SetFgBrightnessParams(params);
-    EXPECT_EQ(properties.GetFgBrightnessParams(), params);
-    // default fraction 1.0 is invalid
-    EXPECT_FALSE(properties.IsFgBrightnessValid());
-
-    params.fraction_ = 0.5f;
-    properties.SetFgBrightnessParams(params);
-    EXPECT_EQ(properties.GetFgBrightnessParams(), params);
-    EXPECT_TRUE(properties.IsFgBrightnessValid());
-}
-
-/**
- * @tc.name: FgBrightnessMembers001
- * @tc.desc: test all FgBrightness member setters with lazy para creation and reuse
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, FgBrightnessMembers001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    Vector4f rates { 1.f, 2.f, 3.f, 4.f };
-    properties.SetFgBrightnessRates(rates);
-    properties.SetFgBrightnessRates(rates);
-    properties.SetFgBrightnessSaturation(0.5f);
-    properties.SetFgBrightnessSaturation(0.6f);
-    properties.SetFgBrightnessPosCoeff(rates);
-    properties.SetFgBrightnessPosCoeff(rates);
-    properties.SetFgBrightnessNegCoeff(rates);
-    properties.SetFgBrightnessNegCoeff(rates);
-    properties.SetFgBrightnessFract(0.5f);
-    properties.SetFgBrightnessFract(0.6f);
-    properties.SetFgBrightnessHdr(true);
-    properties.SetFgBrightnessHdr(false);
-
-    auto params = properties.GetFgBrightnessParams();
-    ASSERT_TRUE(params.has_value());
-    EXPECT_EQ(params->rates_, rates);
-    EXPECT_EQ(params->saturation_, 0.6f);
-    EXPECT_EQ(params->posCoeff_, rates);
-    EXPECT_EQ(params->negCoeff_, rates);
-    EXPECT_EQ(params->fraction_, 0.6f);
-    EXPECT_EQ(params->enableHdr_, false);
-}
-
-/**
- * @tc.name: FgBrightnessEnableEDR001
- * @tc.desc: test GetFgBrightnessEnableEDR branches
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, FgBrightnessEnableEDR001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_FALSE(properties.GetFgBrightnessEnableEDR());
-
-    RSDynamicBrightnessPara params;
-    params.enableHdr_ = false;
-    params.fraction_ = 0.5f;
-    properties.SetFgBrightnessParams(params);
-    EXPECT_FALSE(properties.GetFgBrightnessEnableEDR());
-
-    params.enableHdr_ = true;
-    params.fraction_ = 1.0f;
-    properties.SetFgBrightnessParams(params);
-    EXPECT_FALSE(properties.GetFgBrightnessEnableEDR());
-
-    params.enableHdr_ = true;
-    params.fraction_ = 0.5f;
-    properties.SetFgBrightnessParams(params);
-    EXPECT_TRUE(properties.GetFgBrightnessEnableEDR());
-}
-
-/**
- * @tc.name: FgBrightnessDescription001
- * @tc.desc: test GetFgBrightnessDescription with and without params
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, FgBrightnessDescription001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_EQ(properties.GetFgBrightnessDescription(), "fgBrightnessParams_ is nullopt");
-
-    RSDynamicBrightnessPara params;
-    params.fraction_ = 0.5f;
-    properties.SetFgBrightnessParams(params);
-    std::string description = properties.GetFgBrightnessDescription();
-    EXPECT_NE(description.find("ForegroundBrightness"), std::string::npos);
-    EXPECT_NE(description.find("fgBrightnessHdr: 0"), std::string::npos);
-}
-
-/**
- * @tc.name: ShadowBlender001
- * @tc.desc: test SetShadowBlenderParams/GetShadowBlenderParams/IsShadowBlenderValid/GetShadowBlenderDescription
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, ShadowBlender001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_FALSE(properties.GetShadowBlenderParams().has_value());
-    EXPECT_FALSE(properties.IsShadowBlenderValid());
-    EXPECT_EQ(properties.GetShadowBlenderDescription(), "shadowBlenderParams_ is nullopt");
-
-    properties.SetShadowBlenderParams(std::nullopt);
-    EXPECT_FALSE(properties.GetShadowBlenderParams().has_value());
-
-    RSShadowBlenderPara params { 1.f, 1.f, 1.f, 1.f };
-    properties.SetShadowBlenderParams(params);
-    EXPECT_EQ(properties.GetShadowBlenderParams(), params);
-    EXPECT_TRUE(properties.IsShadowBlenderValid());
-    std::string description = properties.GetShadowBlenderDescription();
-    EXPECT_NE(description.find("ShadowBlender"), std::string::npos);
-
-    // out of range values are invalid
-    RSShadowBlenderPara invalidParams { -1000.f, 0.f, 0.f, 0.f };
-    properties.SetShadowBlenderParams(invalidParams);
-    EXPECT_FALSE(properties.IsShadowBlenderValid());
-}
-
-/**
- * @tc.name: HdrDarkenBlender001
- * @tc.desc: test SetHdrDarkenBlenderParams/GetHdrDarkenBlenderParams/IsHdrDarkenBlenderValid/
- *           GetHdrDarkenBlenderDescription
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, HdrDarkenBlender001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_FALSE(properties.GetHdrDarkenBlenderParams().has_value());
-    EXPECT_FALSE(properties.IsHdrDarkenBlenderValid());
-    EXPECT_EQ(properties.GetHdrDarkenBlenderDescription(), "hdrDarkenBlenderParams is nullopt");
-
-    RSHdrDarkenBlenderPara params { 1.5f, Vector3f { 0.3f, 0.6f, 0.1f } };
-    properties.SetHdrDarkenBlenderParams(params);
-    EXPECT_EQ(properties.GetHdrDarkenBlenderParams(), params);
-    EXPECT_TRUE(properties.IsHdrDarkenBlenderValid());
-    std::string description = properties.GetHdrDarkenBlenderDescription();
-    EXPECT_NE(description.find("HdrDarkenBlender"), std::string::npos);
-}
-
-/**
- * @tc.name: ColorfulBrightnessBlender001
- * @tc.desc: test SetColorfulBrightnessBlenderParams/GetColorfulBrightnessBlenderParams/
- *           IsColorfulBrightnessBlenderValid/GetColorfulBrightnessBlenderDescription
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, ColorfulBrightnessBlender001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_EQ(properties.GetColorfulBrightnessBlenderParams(), nullptr);
-    EXPECT_FALSE(properties.IsColorfulBrightnessBlenderValid());
-    EXPECT_EQ(properties.GetColorfulBrightnessBlenderDescription(), "colorfulBrightnessBlenderParams is nullopt");
-
-    properties.SetColorfulBrightnessBlenderParams(nullptr);
-    EXPECT_EQ(properties.GetColorfulBrightnessBlenderParams(), nullptr);
-    EXPECT_FALSE(properties.IsColorfulBrightnessBlenderValid());
-
-    auto params = std::make_unique<RSColorfulBrightnessBlenderPara>(1.f, 0.5f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f,
-        Vector3f { 1.f, 1.f, 1.f }, Vector3f { 1.f, 1.f, 1.f }, 0.33f, 0.88f, true, 0.66f);
-    const RSColorfulBrightnessBlenderPara* paramsPtr = params.get();
-    properties.SetColorfulBrightnessBlenderParams(std::move(params));
-    EXPECT_EQ(properties.GetColorfulBrightnessBlenderParams(), paramsPtr);
-    EXPECT_TRUE(properties.IsColorfulBrightnessBlenderValid());
-    std::string description = properties.GetColorfulBrightnessBlenderDescription();
-    EXPECT_NE(description.find("ColorfulBrightnessBlender"), std::string::npos);
-    EXPECT_NE(description.find("hdrEnabled: 1"), std::string::npos);
-}
-
-/**
- * @tc.name: ColorfulBrightnessBlenderMember001
- * @tc.desc: test SetColorfulBrightnessBlenderMember template lazy creation and reuse
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, ColorfulBrightnessBlenderMember001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_EQ(properties.GetColorfulBrightnessBlenderParams(), nullptr);
-
-    properties.SetColorfulBrightnessBlenderMember(&RSColorfulBrightnessBlenderPara::darkenWeight_, 1.0f);
-    const auto* params = properties.GetColorfulBrightnessBlenderParams();
-    ASSERT_NE(params, nullptr);
-    EXPECT_EQ(params->darkenWeight_, 1.0f);
-
-    properties.SetColorfulBrightnessBlenderMember(&RSColorfulBrightnessBlenderPara::saturation_, 0.5f);
-    EXPECT_EQ(properties.GetColorfulBrightnessBlenderParams()->saturation_, 0.5f);
-    EXPECT_EQ(properties.GetColorfulBrightnessBlenderParams()->darkenWeight_, 1.0f);
-}
-
-/**
  * @tc.name: ColorBlend001
  * @tc.desc: test SetColorBlendMode/GetColorBlendMode/SetColorBlendApplyType/GetColorBlendApplyType/
  *           SetColorBlend/GetColorBlend with clamp branches
@@ -1505,6 +1297,59 @@ HWTEST_F(RSEffectPropertiesTest, SetShadowClipType001, TestSize.Level1)
     // update on existing shadow_ does not recreate it
     properties.SetShadowClipType(ShadowClipType::DEFAULT_SHAPE);
     EXPECT_EQ(properties.GetShadow()->GetClipType(), ShadowClipType::DEFAULT_SHAPE);
+}
+
+/**
+ * @tc.name: IgnorePropertiesContentDirty001
+ * @tc.desc: Test IgnorePropertiesContentDirty/SetIgnorePropertiesContentDirty getter and setter
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, IgnorePropertiesContentDirty001, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    // default false
+    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
+    properties.SetIgnorePropertiesContentDirty(false);
+    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
+    properties.SetIgnorePropertiesContentDirty(true);
+    EXPECT_TRUE(properties.IgnorePropertiesContentDirty());
+}
+
+/**
+ * @tc.name: GenerateForegroundFilter_ParticleAggregationCache001
+ * @tc.desc: Test PARTICLE_AGGREGATION foreground filter uses cache path and sets ignore true
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, GenerateForegroundFilter_ParticleAggregationCache001, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    properties.SetForegroundNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::PARTICLE_AGGREGATION));
+    // default ignore false; cache-path branch sets it true, so no need to pre-set
+    ForegroundFilterParams params;
+    params.needGenFgFilterCache = true;
+    params.hdrUIBrightness = 1.0f; // avoid HDR branch so the NG filter branch is reached
+    properties.GenerateForegroundFilter(params);
+    // cache path writes into foregroundFilterCache_ and leaves foregroundFilter_ null,
+    // and sets ignorePropertiesContentDirty_ true to suppress per-frame content dirty
+    EXPECT_EQ(properties.GetForegroundFilter(), nullptr);
+    EXPECT_TRUE(properties.IgnorePropertiesContentDirty());
+}
+
+/**
+ * @tc.name: GenerateForegroundFilter_ParticleAggregationNoCache001
+ * @tc.desc: Test PARTICLE_AGGREGATION foreground filter uses drawable path when cache disabled
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, GenerateForegroundFilter_ParticleAggregationNoCache001, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    properties.SetForegroundNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::PARTICLE_AGGREGATION));
+    ForegroundFilterParams params;
+    params.needGenFgFilterCache = false; // useCachePath false -> drawable path, dirty stays default
+    params.hdrUIBrightness = 1.0f;
+    properties.GenerateForegroundFilter(params);
+    // not cache path: ignorePropertiesContentDirty_ keeps default false (no suppression)
+    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
 }
 } // namespace Rosen
 } // namespace OHOS

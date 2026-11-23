@@ -31,6 +31,7 @@
 #include "transaction/rs_render_service_client.h"
 #include "ui/rs_display_node.h"
 #include "ui/rs_surface_node.h"
+#include "ui/rs_ui_director.h"
 #include "ipc_callbacks/rs_iocclusion_change_callback.h"
 #include "rs_render_interface.h"
 
@@ -132,13 +133,41 @@ public:
     int32_t SetVirtualScreenBlackList(ScreenId id, const std::vector<NodeId>& blackList);
 
     /**
+     * @brief Decide whether the cursor node is rendered on this virtual screen.
+     * Priority is blackList > cursorMode > whiteList: HIDE drops the cursor unconditionally,
+     * FORCE_RENDER only exempts it from the node id whiteList and never bypasses any blackList,
+     * DEFAULT keeps the default id whiteList filtering.
+     * The mode is a single field, so the last call wins and overwrites any previous mode.
+     * @param id Screen id.
+     * @param mode Cursor render mode, see RSVirtualScreenCursorMode.
+     * @return 0 means success, others failed.
+     */
+    int32_t SetVirtualScreenCursorMode(ScreenId id, RSVirtualScreenCursorMode mode);
+
+    /**
      * @brief Use nodeType to Set blackList for mirror screen.
+     * @deprecated Kept for source compatibility, forwards to SetVirtualScreenCursorMode.
+     * A list containing CURSOR_NODE maps to HIDE, any other list maps to DEFAULT,
+     * which also clears a mode set earlier by SetVirtualScreenTypeWhiteList.
      * @param id Screen id.
      * @param typeBlackListVector Vector of NodeType. Only RSSurfaceNodeType::CURSOR_NODE takes effect,
      * other node types are filtered out silently.
      * @return 0 means success, others failed.
      */
-    int32_t SetVirtualScreenTypeBlackList(ScreenId id, std::vector<NodeType>& typeBlackListVector);
+    int32_t SetVirtualScreenTypeBlackList(ScreenId id, const std::vector<NodeType>& typeBlackListVector);
+
+    /**
+     * @brief Use nodeType to set whiteList for mirror screen. A node type listed here is rendered on this
+     * screen even when it is absent from the node id whiteList, e.g. cursor_node.
+     * @deprecated Kept for source compatibility, forwards to SetVirtualScreenCursorMode.
+     * A list containing CURSOR_NODE maps to FORCE_RENDER, any other list maps to DEFAULT,
+     * which also clears a mode set earlier by SetVirtualScreenTypeBlackList.
+     * @param id Screen id.
+     * @param typeWhiteListVector Vector of NodeType. Only RSSurfaceNodeType::CURSOR_NODE takes effect,
+     * other node types are filtered out silently.
+     * @return 0 means success, others failed.
+     */
+    int32_t SetVirtualScreenTypeWhiteList(ScreenId id, const std::vector<NodeType>& typeWhiteListVector);
 
     /**
      * @brief Add list of surfaceNodeId excluded on virtual screen.
@@ -176,9 +205,11 @@ public:
      * @brief Set security layer exemption list for mirror screen.
      * @param id screen id.
      * @param securityExemptionList exemption list for security layer.
+     * @param exemptAll exempt all security layers on this screen, priority over exemption list.
      * @return 0 means success, others failed.
      */
-    int32_t SetVirtualScreenSecurityExemptionList(ScreenId id, const std::vector<NodeId>& securityExemptionList);
+    int32_t SetVirtualScreenSecurityExemptionList(ScreenId id, const std::vector<NodeId>& securityExemptionList,
+        bool exemptAll = false);
 
     /**
      * @brief Set mask image displayed on virtual mirror screen when security layer is present.
@@ -1122,6 +1153,27 @@ public:
      * @return UnRegister result, 0 success, else failed.
      */
     int32_t UnRegisterFirstFrameCommitCallback();
+
+    /**
+     * @brief Register UI context message lifecycle callbacks, forwarded to RSUIDirector.
+     *
+     * The received callback is triggered when a command is added to the UI context command
+     * map while RSUIDirector receives messages from the render service; the processed
+     * callback is triggered after the commands of the message have been processed on the
+     * UI task runner, right before requesting the next vsync. Both callbacks take the
+     * message id as input. The callbacks are shared by all RSUIDirector instances in
+     * this process. Registration and unregistration are thread safe.
+     * @param messageReceivedCallback Triggered when a UI context command is received.
+     * @param messageProcessedCallback Triggered when the received message has been processed.
+     */
+    void RegisterUIContextMessageCallbacks(const UIContextMessageCallback& messageReceivedCallback,
+        const UIContextMessageCallback& messageProcessedCallback);
+
+    /**
+     * @brief UnRegister UI context message lifecycle callbacks registered by
+     * RegisterUIContextMessageCallbacks.
+     */
+    void UnRegisterUIContextMessageCallbacks();
 
     /**
      * @brief Register the exposed event callback function.

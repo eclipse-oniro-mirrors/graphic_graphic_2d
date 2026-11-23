@@ -42,6 +42,10 @@
 #include "pipeline/rs_test_util.h"
 #include "screen_manager/rs_screen.h"
 #include "drawable/rs_render_node_drawable_adapter.h"
+#ifdef RS_MULTI_DISPLAY_FEATURES
+#include <fstream>
+#include "rs_multi_display_feature_param.h"
+#endif
 
 using namespace testing;
 using namespace testing::ext;
@@ -673,6 +677,77 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawSpecialFoldPixelFormatOverrideSki
     system::SetParameter("persist.sys.graphic.GpuApitype", origGpuApiType);
     system::SetParameter("const.graphics.rgba_1010108_supported", origRgba1010108);
     system::SetParameter("const.window.foldscreen.type", origFoldType);
+}
+
+/**
+ * @tc.name: PauseVirtualMirrorOutputStates
+ * @tc.desc: OnDraw pauses a virtual MIRROR output without usable source params, including a muted
+ * empty+no-source output and a source drawable with no params, while live ordinary mirror and muted
+ * record routes take their own paths.
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, PauseVirtualMirrorOutputStates, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(displayDrawable_, nullptr);
+    ASSERT_NE(displayRenderNode_, nullptr);
+    ASSERT_NE(mirroredNode_, nullptr);
+    ASSERT_NE(mirroredDisplayNode_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+    auto displayParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get());
+    ASSERT_NE(displayParams, nullptr);
+    auto sourceDrawable = mirroredDisplayNode_->GetRenderDrawable();
+    ASSERT_NE(sourceDrawable, nullptr);
+    ASSERT_NE(sourceDrawable->GetRenderParams(), nullptr);
+    params->screenProperty_.Set<ScreenPropertyType::STATE>(
+        static_cast<uint8_t>(ScreenState::HDI_OUTPUT_ENABLE));
+    params->compositeType_ = CompositeType::UNI_RENDER_VIRTUAL_MIRROR_COMPOSITE;
+    params->childDisplayCount_ = 1;
+    params->logicalDisplayNodeDrawables_ = { displayRenderNode_->GetRenderDrawable() };
+    Drawing::Canvas canvas;
+
+    // Empty config + no source: paused before virtual buffer acquisition/PostProcess, even muted.
+    params->mirrorSourceDrawable_.reset();
+    params->hasWindowRecordDisplay_ = false;
+    displayParams->virtualScreenMuteStatus_ = true;
+    screenDrawable_->OnDraw(canvas);
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+
+    // Ordinary mirror with a live source proceeds through the common mirror path, not the pause.
+    params->mirrorSourceDrawable_ = mirroredNode_->GetRenderDrawable();
+    displayParams->virtualScreenMuteStatus_ = false;
+    screenDrawable_->OnDraw(canvas);
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_ENGINE_NULL);
+
+    // Nonempty record config + no source with mute: the record mask path runs, not the pause path.
+    params->mirrorSourceDrawable_.reset();
+    params->hasWindowRecordDisplay_ = true;
+    constexpr NodeId recordId = DEFAULT_ID + 4;
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { recordId };
+    displayParams->SetWindowRecordConfig(recordConfig);
+    displayParams->SetOnVirtualScreen(true);
+    displayParams->displayMode_ = DisplayMode::MIRROR;
+    displayParams->SetShouldPaint(true);
+    displayParams->virtualScreenMuteStatus_ = true;
+    displayParams->recordSourceDisplayDrawable_.reset();
+    displayParams->recordWhiteListIds_.clear();
+    displayParams->recordSurfaceDrawables_.clear();
+    displayParams->hasPaintableRecordSurface_ = false;
+    screenDrawable_->OnDraw(canvas);
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_ENGINE_NULL);
+
+    // A source drawable whose params are not ready must also skip before generic buffer output.
+    auto nullParamsNode = std::make_shared<RSScreenRenderNode>(DEFAULT_ID + 5, DEFAULT_SCREEN_ID + 5);
+    auto nullParamsDrawable = RSRenderNodeDrawableAdapter::OnGenerate(nullParamsNode);
+    ASSERT_NE(nullParamsDrawable, nullptr);
+    ASSERT_EQ(nullParamsDrawable->GetRenderParams(), nullptr);
+    params->hasWindowRecordDisplay_ = false;
+    params->mirrorSourceDrawable_ = nullParamsDrawable;
+    screenDrawable_->OnDraw(canvas);
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
 }
 
 /**
@@ -2580,4 +2655,53 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrame_ByActiveRefreshRate_ScreenLay
     bool result = screenDrawable_->SkipFrame(refreshRate, screenProperty);
     EXPECT_TRUE(result);
 }
+
+#ifdef RS_MULTI_DISPLAY_FEATURES
+namespace {
+constexpr ScreenId INTERP_CONFIGED_SCREEN_ID = 999;
+const std::string INTERP_UT_XML_PATH = "rs_multi_display_screen_drawable_ut_config.xml";
+
+bool WriteAndLoadInterpUtConfig(const bool interpSwitch)
+{
+    std::string interpSwitchStr = interpSwitch ? "true" : "false";
+    std::string content = "<?xml version=\"1.0\" encoding=\"utf-8\"?><Configs>"
+        "<multi_display_features>"
+        "<interp_screen_feature name=\"switch\" value=\"" + interpSwitchStr + "\">"
+        "<params displayId=\"999\" realWidth=\"200\" realHeight=\"120\" paramA=\"2\" paramN=\"3\"/>"
+        "</interp_screen_feature>"
+        "</multi_display_features></Configs>";
+    std::ofstream file(INTERP_UT_XML_PATH);
+    if (!file.is_open()) {
+        return false;
+    }
+    file << content;
+    file.close();
+    return RSMultiDisplayFeatureParam::Load(INTERP_UT_XML_PATH);
+}
+} // namespace
+
+/**
+ * @tc.name: RequestFrameWithInterpolationEnabled
+ * @tc.desc: If interpolation is enabled but unconfigured on current screen,
+ *           RequestFrame short-circuits and behaves as disabled
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, RequestFrameWithInterpolationEnabled, TestSize.Level1)
+{
+    ASSERT_NE(renderNode_, nullptr);
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+
+    ASSERT_TRUE(WriteAndLoadInterpUtConfig(true));
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+    auto processor = RSProcessorFactory::CreateProcessor(params->GetCompositeType(), 0);
+    auto result = screenDrawable_->RequestFrame(*params, processor);
+    ASSERT_EQ(result, nullptr);
+
+    ASSERT_TRUE(WriteAndLoadInterpUtConfig(false));
+    CleanUpUniRenderEngine();
+}
+#endif
 } // namespace OHOS::Rosen

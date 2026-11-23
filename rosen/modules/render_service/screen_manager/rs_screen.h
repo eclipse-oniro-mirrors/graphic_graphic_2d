@@ -30,6 +30,10 @@
 #include "rs_screen_thread_safe_property.h"
 
 #include "ipc_callbacks/screen_supported_hdr_formats_callback.h"
+#ifdef RS_MULTI_DISPLAY_FEATURES
+#include "rs_multi_display_screen_interpolation_helper.h"
+#include "rs_multi_display_feature_param.h"
+#endif
 
 namespace OHOS {
 namespace Rosen {
@@ -164,8 +168,8 @@ public:
     void AddBlackList(const std::vector<NodeId>& blackList);
     void RemoveBlackList(const std::vector<NodeId>& blackList);
 
-    // type blacklist
-    void SetTypeBlackList(const std::unordered_set<uint8_t>& typeBlackList);
+    // cursor rendering switches on a virtual screen
+    void SetCursorMode(RSVirtualScreenCursorMode mode);
 
     // post processing shader
     void SetPostProcessingShader(const std::vector<uint8_t>& param);
@@ -177,6 +181,7 @@ public:
     void RemoveWhiteList(const std::vector<NodeId>& whiteList);
 
     void SetSecurityExemptionList(const std::vector<uint64_t>& securityExemptionList);
+    void SetSecurityExemptAll(bool exemptAll);
 
     int32_t SetSecurityMask(std::shared_ptr<Media::PixelMap> securityMask);
 
@@ -201,6 +206,9 @@ private:
     void PhysicalScreenInit() noexcept;
     void ScreenCapabilityInit() noexcept;
     void VirtualScreenInit() noexcept;
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    void InterpolationFeatureInit() noexcept;
+#endif
     void InitDisplayPropertyForHardCursor();
     void WriteHisyseventEpsLcdInfo(GraphicDisplayModeInfo& activeMode);
     bool CalculateMaskRectAndReviseRect(const Rect& activeRect, Rect& reviseRect, RectI& maskRect);
@@ -258,6 +266,9 @@ private:
 
     OnPropertyChangeCallback onPropertyChange_;
     RSScreenThreadSafeProperty property_;
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    std::unique_ptr<RSMultiDisplayScreenInterpolationHelper> interpolationHelper_ = nullptr;
+#endif
 };
 } // namespace Rosen
 } // namespace OHOS

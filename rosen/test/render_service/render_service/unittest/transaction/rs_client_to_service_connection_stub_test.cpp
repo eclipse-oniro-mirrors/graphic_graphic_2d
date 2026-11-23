@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 #include "common/rs_background_thread.h"
+#include <atomic>
+#include <chrono>
+#include <future>
 #include <iremote_stub.h>
 #include <message_option.h>
 #include <message_parcel.h>
@@ -57,6 +60,7 @@
 #include "render/rs_typeface_cache.h"
 #include "render_process/transaction/rs_service_to_render_connection.h"
 #include "render_server/transaction/rs_render_to_service_connection.h"
+#include "vsync_iconnection_token.h"
 #include "render_service/composer/composer_client/connection/rs_composer_to_render_connection.h"
 #include "transaction/rs_connect_to_render_process.h"
 #include "gfx/fps_info/rs_surface_fps_manager.h"
@@ -3774,6 +3778,148 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenChangeCallbackTest001, Te
 }
 
 /**
+ * @tc.name: SetScreenChangeCallbackTest002
+ * @tc.desc: Test SetScreenChangeCallback when the main thread is stuck, bounded wait times out
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenChangeCallbackTest002, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(connection->screenManagerAgent_, nullptr);
+    ASSERT_NE(connection->renderServiceAgent_, nullptr);
+    // agent bound to a handler whose runner is never started: the scheduled task never
+    // executes, so the bounded wait must time out and report MAIN_THREAD_NULL
+    RSRenderService stuckService;
+    auto stuckRunner = OHOS::AppExecFwk::EventRunner::Create(false);
+    stuckService.handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(stuckRunner);
+    auto stuckAgent = sptr<RSRenderServiceAgent>::MakeSptr(stuckService);
+    auto origAgent = connection->renderServiceAgent_;
+    connection->renderServiceAgent_ = stuckAgent;
+    auto res = connection->SetScreenChangeCallback(nullptr);
+    EXPECT_EQ(res, StatusCode::MAIN_THREAD_NULL);
+    connection->renderServiceAgent_ = origAgent;
+    // the late task is still queued on the stuck runner and never runs; no dangling refs
+    // are touched because the result is returned by value
+}
+
+/**
+ * @tc.name: SetScreenPowerStatusTimeoutTest001
+ * @tc.desc: Test SetScreenPowerStatus non-uni-render branch when the main thread is stuck
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenPowerStatusTimeoutTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(connection->screenManagerAgent_, nullptr);
+    ASSERT_NE(connection->renderServiceAgent_, nullptr);
+    RSRenderService stuckService;
+    auto stuckRunner = OHOS::AppExecFwk::EventRunner::Create(false);
+    stuckService.handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(stuckRunner);
+    auto stuckAgent = sptr<RSRenderServiceAgent>::MakeSptr(stuckService);
+    auto origAgent = connection->renderServiceAgent_;
+    auto preRenderType = RSUniRenderJudgement::uniRenderEnabledType_;
+    RSUniRenderJudgement::uniRenderEnabledType_ = UniRenderEnabledType::UNI_RENDER_DISABLED;
+    connection->renderServiceAgent_ = stuckAgent;
+    // bounded wait instead of blocking the binder thread forever
+    connection->SetScreenPowerStatus(INVALID_SCREEN_ID, ScreenPowerStatus::INVALID_POWER_STATUS);
+    RSUniRenderJudgement::uniRenderEnabledType_ = preRenderType;
+    connection->renderServiceAgent_ = origAgent;
+}
+
+/**
+ * @tc.name: SyncFrameRateRangeTimeoutTest001
+ * @tc.desc: Test SyncFrameRateRange bounded wait when the main thread is stuck
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SyncFrameRateRangeTimeoutTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    RSRenderService stuckService;
+    auto stuckRunner = OHOS::AppExecFwk::EventRunner::Create(false);
+    stuckService.handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(stuckRunner);
+    // dummy context: the scheduled task never runs on the stuck handler so it is not touched
+    auto dummyHandler = std::make_shared<OHOS::AppExecFwk::EventHandler>(stuckRunner);
+    auto dummyContext = std::make_shared<HgmContext>(dummyHandler, nullptr, nullptr, nullptr, nullptr);
+    auto stuckAgent = sptr<RSRenderServiceAgent>::MakeSptr(stuckService);
+    auto origAgent = connection->renderServiceAgent_;
+    auto origContext = connection->hgmContext_;
+    connection->renderServiceAgent_ = stuckAgent;
+    connection->hgmContext_ = dummyContext;
+    FrameRateRange range;
+    connection->SyncFrameRateRange(0, range, 0);
+    connection->UnregisterFrameRateLinker(0);
+    connection->renderServiceAgent_ = origAgent;
+    connection->hgmContext_ = origContext;
+}
+
+/**
+ * @tc.name: SetScreenPowerStatusNonUniRenderTest001
+ * @tc.desc: Test SetScreenPowerStatus non-uni-render branch with a live main handler: the
+ *           scheduled task executes within the bounded wait (success path)
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenPowerStatusNonUniRenderTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(connection->screenManagerAgent_, nullptr);
+    ASSERT_NE(connection->renderServiceAgent_, nullptr);
+    auto preRenderType = RSUniRenderJudgement::uniRenderEnabledType_;
+    RSUniRenderJudgement::uniRenderEnabledType_ = UniRenderEnabledType::UNI_RENDER_DISABLED;
+    // live agent on the fixture's running main handler: bounded wait completes successfully
+    connection->SetScreenPowerStatus(INVALID_SCREEN_ID, ScreenPowerStatus::INVALID_POWER_STATUS);
+    RSUniRenderJudgement::uniRenderEnabledType_ = preRenderType;
+}
+
+/**
+ * @tc.name: CreateVSyncConnectionTimeoutTest001
+ * @tc.desc: Test CreateVSyncConnection hgm linker creation when the main thread is stuck
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CreateVSyncConnectionTimeoutTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(connection->vsyncManagerAgent_, nullptr);
+    // id 0: ExtractPid(0) == remotePid_(0), so the isLinkerPid branch schedules the hgm linker
+    // creation to the (stuck) main handler and the bounded wait times out
+    RSRenderService stuckService;
+    auto stuckRunner = OHOS::AppExecFwk::EventRunner::Create(false);
+    stuckService.handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(stuckRunner);
+    auto stuckAgent = sptr<RSRenderServiceAgent>::MakeSptr(stuckService);
+    auto dummyHandler = std::make_shared<OHOS::AppExecFwk::EventHandler>(stuckRunner);
+    auto dummyContext = std::make_shared<HgmContext>(dummyHandler, nullptr, nullptr, nullptr, nullptr);
+    auto origAgent = connection->renderServiceAgent_;
+    auto origContext = connection->hgmContext_;
+    connection->renderServiceAgent_ = stuckAgent;
+    connection->hgmContext_ = dummyContext;
+    sptr<VSyncIConnectionToken> vsyncToken = new IRemoteStub<VSyncIConnectionToken>();
+    sptr<IVSyncConnection> vsyncConn = nullptr;
+    VSyncConnParam vsyncConnParam;
+    vsyncConnParam.id = 0;
+    vsyncConnParam.fromXcomponent = false;
+    auto ret = connection->CreateVSyncConnection(vsyncConn, "timeoutTest", vsyncToken, vsyncConnParam);
+    // the vsync connection itself is created; only the deferred linker creation times out
+    EXPECT_EQ(ret, ERR_OK);
+    EXPECT_NE(vsyncConn, nullptr);
+    connection->renderServiceAgent_ = origAgent;
+    connection->hgmContext_ = origContext;
+}
+
+/**
  * @tc.name: SetPhysicalScreenResolutionTest001
  * @tc.desc: Test SetPhysicalScreenResolution
  * @tc.type: FUNC
@@ -4353,59 +4499,69 @@ HWTEST_F(RSClientToServiceConnectionStubTest, RemoveVirtualScreenBlackListTest00
 }
 
 /**
- * @tc.name: SetVirtualScreenTypeBlackListTest001
- * @tc.desc: Test SetVirtualScreenTypeBlackList
+ * @tc.name: SetVirtualScreenCursorModeTest001
+ * @tc.desc: Test SET_VIRTUAL_SCREEN_CURSOR_MODE parcel parsing and mode range check in OnRemoteRequest
  * @tc.type: FUNC
  * @tc.require: issue20886
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenTypeBlackListTest001, TestSize.Level2)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenCursorModeTest001, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
     MessageParcel reply;
     MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_SCREEN_TYPE_BLACKLIST);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_SCREEN_CURSOR_MODE);
     ScreenId id = INVALID_SCREEN_ID;
-    std::vector<NodeType> typeBlackListVector;
 
+    // case 1: interface token only, ReadUint64 fails
     MessageParcel data1;
     data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     auto res = connectionStub_->OnRemoteRequest(code, data1, reply, option);
     EXPECT_NE(res, ERR_NONE);
 
+    // case 2: truncated parcel carrying no uint8, ReadUint8 fails instead of being taken as 0
     MessageParcel data2;
     data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data2.WriteUint64(id);
     res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
+    EXPECT_NE(res, ERR_NONE);
 
+    // case 3: mode out of range is rejected before reaching the screen manager
     MessageParcel data3;
     data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data3.WriteUint64(id);
-    data3.WriteUInt8Vector(typeBlackListVector);
+    data3.WriteUint8(static_cast<uint8_t>(RSVirtualScreenCursorMode::MODE_MAX));
     res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
+    EXPECT_NE(res, ERR_NONE);
+
+    // case 4: complete parcel
+    MessageParcel data4;
+    data4.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data4.WriteUint64(id);
+    data4.WriteUint8(static_cast<uint8_t>(RSVirtualScreenCursorMode::HIDE));
+    res = connectionStub_->OnRemoteRequest(code, data4, reply, option);
     EXPECT_EQ(res, ERR_NONE);
 }
 
 /**
- * @tc.name: SetVirtualScreenTypeBlackListTest002
- * @tc.desc: Test SetVirtualScreenTypeBlackList when screenManagerAgent_ of connection is nullptr
+ * @tc.name: SetVirtualScreenCursorModeTest002
+ * @tc.desc: Test SetVirtualScreenCursorMode when screenManagerAgent_ of connection is nullptr
  * @tc.type: FUNC
  * @tc.require: issue20886
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenTypeBlackListTest002, TestSize.Level2)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenCursorModeTest002, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
     sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
     ASSERT_NE(connection, nullptr);
 
     ScreenId screenId = INVALID_SCREEN_ID;
-    std::vector<NodeType> typeBlackListVector;
-    int32_t repCode;
+    int32_t repCode = StatusCode::SUCCESS;
 
     auto screenManagerAgent = connection->screenManagerAgent_;
     connection->screenManagerAgent_ = nullptr;
-    auto res = connection->SetVirtualScreenTypeBlackList(screenId, typeBlackListVector, repCode);
+    auto res = connection->SetVirtualScreenCursorMode(screenId, RSVirtualScreenCursorMode::HIDE, repCode);
     ASSERT_EQ(res, ERR_INVALID_VALUE);
+    ASSERT_EQ(repCode, StatusCode::SCREEN_NOT_FOUND);
 
     // restore screenManagerAgent
     connection->screenManagerAgent_ = screenManagerAgent;
@@ -4413,80 +4569,39 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenTypeBlackListTest0
 }
 
 /**
- * @tc.name: SetVirtualScreenTypeBlackListTest003
- * @tc.desc: Test SetVirtualScreenTypeBlackList when typeBlackListVector is empty
- * @tc.type: FUNC
- * @tc.require: issue20886
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenTypeBlackListTest003, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
-    ASSERT_NE(connection, nullptr);
-
-    ScreenId screenId = INVALID_SCREEN_ID;
-    std::vector<NodeType> typeBlackListVector;
-    int32_t repCode;
-    auto res = connection->SetVirtualScreenTypeBlackList(screenId, typeBlackListVector, repCode);
-    ASSERT_EQ(res, ERR_OK);
-}
-
-/**
- * @tc.name: SetVirtualScreenTypeBlackListTest004
- * @tc.desc: Test SetVirtualScreenTypeBlackList when typeBlackListVector size is over MAX_SPECIAL_LAYER_NUM
- * @tc.type: FUNC
- * @tc.require: issue20886
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenTypeBlackListTest004, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
-    ASSERT_NE(connection, nullptr);
-
-    ScreenId screenId = INVALID_SCREEN_ID;
-    std::vector<NodeType> typeBlackListVector(MAX_SPECIAL_LAYER_NUM + 1);
-    int32_t repCode;
-    auto res = connection->SetVirtualScreenTypeBlackList(screenId, typeBlackListVector, repCode);
-    ASSERT_EQ(res, ERR_OK);
-}
-
-/**
- * @tc.name: SetVirtualScreenTypeBlackListRepCodeSuccessTest001
- * @tc.desc: Test SET_VIRTUAL_SCREEN_TYPE_BLACKLIST repCode SUCCESS branch in OnRemoteRequest
+ * @tc.name: SetVirtualScreenCursorModeRepCodeSuccessTest001
+ * @tc.desc: Test the repCode SUCCESS branch of every cursor mode in OnRemoteRequest
  * @tc.type: FUNC
  * @tc.require: issue26241
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenTypeBlackListRepCodeSuccessTest001, TestSize.Level2)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenCursorModeRepCodeSuccessTest001, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
     MessageParcel reply;
     MessageOption option;
-    uint32_t code = static_cast<uint32_t>(
-        RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_SCREEN_TYPE_BLACKLIST);
+    auto code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_SCREEN_CURSOR_MODE);
 
-    // case 1: empty typeBlackList on the registered screen, repCode is SUCCESS
+    // case 1: HIDE on the registered screen, repCode is SUCCESS
     MessageParcel data1;
     data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data1.WriteUint64(screenId_);
-    std::vector<NodeType> emptyTypeBlackList;
-    data1.WriteUInt8Vector(emptyTypeBlackList);
+    data1.WriteUint8(static_cast<uint8_t>(RSVirtualScreenCursorMode::HIDE));
     auto res = connectionStub_->OnRemoteRequest(code, data1, reply, option);
     EXPECT_EQ(res, ERR_NONE);
 
-    // case 2: typeBlackList with CURSOR_NODE on the registered screen, repCode is SUCCESS
+    // case 2: FORCE_RENDER on the registered screen, repCode is SUCCESS
     MessageParcel data2;
     data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data2.WriteUint64(screenId_);
-    std::vector<NodeType> typeBlackList { static_cast<NodeType>(RSSurfaceNodeType::CURSOR_NODE) };
-    data2.WriteUInt8Vector(typeBlackList);
+    data2.WriteUint8(static_cast<uint8_t>(RSVirtualScreenCursorMode::FORCE_RENDER));
     res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
     EXPECT_EQ(res, ERR_NONE);
 
-    // clear the type blacklist to restore the screen state
+    // restore the screen state to the default mode
     sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
     ASSERT_NE(connection, nullptr);
     int32_t repCode = StatusCode::SUCCESS;
-    connection->SetVirtualScreenTypeBlackList(screenId_, emptyTypeBlackList, repCode);
+    connection->SetVirtualScreenCursorMode(screenId_, RSVirtualScreenCursorMode::DEFAULT, repCode);
     EXPECT_EQ(repCode, StatusCode::SUCCESS);
 }
 
@@ -8138,6 +8253,218 @@ HWTEST_F(RSClientToServiceConnectionStubTest, CreateVirtualScreen_WithSurfaceSuc
     EXPECT_EQ(errorCode, StatusCode::SUCCESS);
  
     connection->RemoveVirtualScreen(res);
+}
+
+/**
+ * @tc.name: SetApsConfigParams_FilterCacheFrameForward
+ * @tc.desc: Test SetApsConfigParams with event == ApsEventType::FILTER_CACHE_FRAME forwards to render conn
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetApsConfigParams_FilterCacheFrameForward, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    auto activeScreenId = HgmCore::Instance().GetActiveScreenId();
+    auto serviceToRenderConn = connectionStub_->renderProcessManagerAgent_->GetServiceToRenderConn(activeScreenId);
+    ASSERT_NE(serviceToRenderConn, nullptr);
+
+    std::unordered_map<std::string, std::string> params = { { "BUNDLE_NAME", "com.test.demo" },
+        { "FRAME_RATE", "30" } };
+    auto ret = connectionStub_->SetApsConfigParams(ApsEventType::FILTER_CACHE_FRAME, params);
+    EXPECT_EQ(ret, ERR_OK);
+}
+
+/**
+ * @tc.name: SyncFrameRateRangeNullAgentTest001
+ * @tc.desc: SyncFrameRateRange early-returns with a null agent; UnregisterFrameRateLinker
+ *           early-returns with a null hgm context
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SyncFrameRateRangeNullAgentTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    auto origAgent = connection->renderServiceAgent_;
+    auto origContext = connection->hgmContext_;
+    // null agent: SyncFrameRateRange logs and returns without scheduling anything
+    connection->renderServiceAgent_ = nullptr;
+    connection->hgmContext_ = nullptr;
+    FrameRateRange range;
+    EXPECT_NO_FATAL_FAILURE(connection->SyncFrameRateRange(0, range, 0));
+    // null hgm context: UnregisterFrameRateLinker returns without touching the main thread
+    connection->renderServiceAgent_ = origAgent;
+    EXPECT_NO_FATAL_FAILURE(connection->UnregisterFrameRateLinker(0));
+    connection->hgmContext_ = origContext;
+}
+
+/**
+ * @tc.name: CleanAllIdempotentTest001
+ * @tc.desc: CleanAll early-returns when already cleaned and when the service agent is null
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CleanAllIdempotentTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    {
+        std::lock_guard<std::mutex> lock(connection->mutex_);
+        connection->cleanDone_ = false;
+    }
+    // first call performs the cleanup
+    connection->CleanAll(true);
+    {
+        std::lock_guard<std::mutex> lock(connection->mutex_);
+        EXPECT_TRUE(connection->cleanDone_);
+    }
+    // second call hits the idempotent early-return
+    EXPECT_NO_FATAL_FAILURE(connection->CleanAll(true));
+    // null service agent: returns after the persistence-clear step, no crash
+    auto origAgent = connection->renderServiceAgent_;
+    {
+        std::lock_guard<std::mutex> lock(connection->mutex_);
+        connection->cleanDone_ = false;
+    }
+    connection->renderServiceAgent_ = nullptr;
+    EXPECT_NO_FATAL_FAILURE(connection->CleanAll(true));
+    connection->renderServiceAgent_ = origAgent;
+}
+
+/**
+ * @tc.name: DeathRecipientTokenMismatchTest001
+ * @tc.desc: OnRemoteDied with a mismatched token is ignored, a matching token triggers the clean
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, DeathRecipientTokenMismatchTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(connection->connDeathRecipient_, nullptr);
+    {
+        std::lock_guard<std::mutex> lock(connection->mutex_);
+        connection->cleanDone_ = false;
+    }
+    // a different token object must not trigger the cleanup
+    sptr<RSIConnectionToken> otherToken = new OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>();
+    connection->connDeathRecipient_->OnRemoteDied(otherToken->AsObject());
+    {
+        std::lock_guard<std::mutex> lock(connection->mutex_);
+        EXPECT_FALSE(connection->cleanDone_);
+    }
+    // the matching token triggers the full clean path
+    connection->connDeathRecipient_->OnRemoteDied(connection->GetToken());
+    {
+        std::lock_guard<std::mutex> lock(connection->mutex_);
+        EXPECT_TRUE(connection->cleanDone_);
+        // reset so TearDownTestCase performs its own cleanup path (idempotent-safe)
+        connection->cleanDone_ = false;
+    }
+}
+
+/**
+ * @tc.name: DeathRecipientPromoteFailTest001
+ * @tc.desc: OnRemoteDied is a no-op when the connection weak reference cannot be promoted
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, DeathRecipientPromoteFailTest001, TestSize.Level2)
+{
+    ASSERT_NE(renderServiceAgent_, nullptr);
+    ASSERT_NE(screenManagerAgent_, nullptr);
+    ASSERT_NE(renderService_.vsyncManager_, nullptr);
+    // build a short-lived connection with its own token, then destroy it
+    sptr<RSIConnectionToken> localToken = new OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>();
+    sptr<RSClientToServiceConnection> localConn =
+        sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
+            renderProcessManagerAgent_, screenManagerAgent_, localToken->AsObject(),
+            renderService_.vsyncManager_->GetVsyncManagerAgent(), false);
+    ASSERT_NE(localConn, nullptr);
+    sptr<RSClientToServiceConnection::RSConnectionDeathRecipient> recipient = localConn->connDeathRecipient_;
+    ASSERT_NE(recipient, nullptr);
+    localConn = nullptr;
+    // the weak reference is dangling now: promote fails and the death event is a no-op
+    sptr<RSIConnectionToken> anyToken = new OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>();
+    EXPECT_NO_FATAL_FAILURE(recipient->OnRemoteDied(anyToken->AsObject()));
+}
+
+/**
+ * @tc.name: CleanForRefreshNullAgentTest001
+ * @tc.desc: CleanForRefresh is a silent no-op when the render service agent is null
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CleanForRefreshNullAgentTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    auto origAgent = connection->renderServiceAgent_;
+    connection->renderServiceAgent_ = nullptr;
+    // early return before any cleanup step: no crash, nothing scheduled to the main thread
+    EXPECT_NO_FATAL_FAILURE(connection->CleanForRefresh());
+    connection->renderServiceAgent_ = origAgent;
+}
+
+/**
+ * @tc.name: CleanVirtualScreensNullAgentTest001
+ * @tc.desc: CleanVirtualScreens is a no-op when the screen manager agent is null
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CleanVirtualScreensNullAgentTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    auto origScreenAgent = connection->screenManagerAgent_;
+    connection->screenManagerAgent_ = nullptr;
+    // null screen manager agent: the cleanup is skipped with a warning log
+    EXPECT_NO_FATAL_FAILURE(connection->CleanVirtualScreens());
+    connection->screenManagerAgent_ = origScreenAgent;
+}
+
+/**
+ * @tc.name: ScheduleUniRenderThreadTaskNull001
+ * @tc.desc: ScheduleUniRenderThreadTask with a null thread returns an immediately-ready future
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ScheduleUniRenderThreadTaskNull001, TestSize.Level2)
+{
+    // a pipeline without a uni render thread yields a satisfied future (old no-op semantics);
+    // the task itself is NOT executed - the promise is satisfied without calling the lambda
+    auto pipeline = std::make_shared<RSRenderPipeline>();
+    ASSERT_NE(pipeline, nullptr);
+    std::atomic<bool> executed = false;
+    auto future = pipeline->ScheduleUniRenderThreadTask([&executed]() { executed.store(true); });
+    auto status = future.wait_for(std::chrono::milliseconds(100));
+    EXPECT_EQ(status, std::future_status::ready);
+    EXPECT_FALSE(executed.load()); // null path satisfies the promise, never runs the task
+}
+
+/**
+ * @tc.name: ScheduleUniRenderThreadTaskLive001
+ * @tc.desc: ScheduleUniRenderThreadTask posts to the live render thread and the task executes
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ScheduleUniRenderThreadTaskLive001, TestSize.Level2)
+{
+    auto pipeline = std::make_shared<RSRenderPipeline>();
+    ASSERT_NE(pipeline, nullptr);
+    pipeline->uniRenderThread_ = &(RSUniRenderThread::Instance());
+    std::atomic<bool> executed = false;
+    auto future = pipeline->ScheduleUniRenderThreadTask([&executed]() { executed.store(true); });
+    // the fixture's render runner is live (RSSingleRenderProcessManagerMock started it)
+    ASSERT_EQ(future.wait_for(std::chrono::seconds(1)), std::future_status::ready);
+    EXPECT_TRUE(executed.load());
 }
 
 } // namespace OHOS::Rosen

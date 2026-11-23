@@ -156,7 +156,8 @@ RSCanvasDrawingNode::SharedPtr RSCanvasDrawingNode::Create(
     static std::once_flag hybridEnabledFlag;
     std::call_once(
         hybridEnabledFlag, []() { globalHybridEnabled_ = RSSystemProperties::GetHybridRenderCanvasEnabled(); });
-    node->hybridEnabled_ = globalHybridEnabled_ && !isTextureExportNode;
+    node->hybridEnabled_ =
+        globalHybridEnabled_ && !isTextureExportNode && !isSceneBoard_.load(std::memory_order_relaxed);
 #endif
     if (node->hybridEnabled_) {
 #ifdef RS_MODIFIERS_DRAW_ENABLE
@@ -177,14 +178,19 @@ RSCanvasDrawingNode::SharedPtr RSCanvasDrawingNode::Create(
 #endif
     }
 
-    std::unique_ptr<RSCommand> command =
-        std::make_unique<RSCanvasDrawingNodeCreate>(node->GetId(), isTextureExportNode);
+    std::unique_ptr<RSCommand> command = std::make_unique<RSCanvasDrawingNodeCreate>(node->GetId(), isTextureExportNode,
+        node->GetUIContextToken());
     node->AddCommand(command, node->IsRenderServiceNode());
-    node->SetUIContextToken();
+    // Create carries the token; no follow-up SetUIContextToken.
     return node;
 }
 
 #ifdef RS_MODIFIERS_DRAW_ENABLE
+void RSCanvasDrawingNode::MarkAsSceneBoard()
+{
+    isSceneBoard_.store(true, std::memory_order_relaxed);
+}
+
 void RSCanvasDrawingNode::OnCreate()
 {
     auto nodeId = GetId();
@@ -214,7 +220,7 @@ void RSCanvasDrawingNode::OnCreate()
 void RSCanvasDrawingNode::CreateRenderNode()
 {
     std::unique_ptr<RSCommand> command =
-        std::make_unique<RSCanvasDrawingNodeCreate>(GetId(), isTextureExportNode_);
+        std::make_unique<RSCanvasDrawingNodeCreate>(GetId(), isTextureExportNode_, GetUIContextToken());
     AddCommand(command, IsRenderServiceNode());
 }
 
@@ -384,7 +390,8 @@ void RSCanvasDrawingNode::OnSurfaceBufferChanged(sptr<SurfaceBuffer> buffer, uin
 
 void RSCanvasDrawingNode::CreateRenderNodeForTextureExportSwitch()
 {
-    std::unique_ptr<RSCommand> command = std::make_unique<RSCanvasDrawingNodeCreate>(GetId(), isTextureExportNode_);
+    std::unique_ptr<RSCommand> command = std::make_unique<RSCanvasDrawingNodeCreate>(GetId(), isTextureExportNode_,
+        GetUIContextToken());
     if (IsRenderServiceNode()) {
         hasCreateRenderNodeInRS_ = true;
     } else {

@@ -47,7 +47,8 @@ bool TrySetScreenNodeByScreenId(RSContext& context, ScreenId id, Lambda&& lambda
     return nodeExists;
 }
 
-void DisplayNodeCommandHelper::Create(RSContext& context, NodeId id, const RSDisplayNodeConfig& config)
+void DisplayNodeCommandHelper::Create(RSContext& context, NodeId id, const RSDisplayNodeConfig& config,
+    uint64_t token)
 {
     if (config.mirrorSourceRotation > static_cast<uint32_t>(ScreenRotation::INVALID_SCREEN_ROTATION)) {
         RS_LOGE("DisplayNodeCommandHelper::Create invalid mirrorSourceRotation[%{public}" PRIu32 "]",
@@ -57,8 +58,10 @@ void DisplayNodeCommandHelper::Create(RSContext& context, NodeId id, const RSDis
     RS_TRACE_NAME_FMT("DisplayNodeCommandHelper::%s displayNodeId[%" PRIu64 "], %s", __func__, id,
         config.ToString().c_str());
 
+    const bool isSceneBoard = token != 0 && context.IsSceneBoardToken(ExtractPid(id), token);
     auto node = std::shared_ptr<RSLogicalDisplayRenderNode>(new RSLogicalDisplayRenderNode(id,
         config, context.weak_from_this()), RSRenderNodeGC::NodeDestructor);
+    node->ApplyInstanceIdentity(token, isSceneBoard);
     auto& nodeMap = context.GetMutableNodeMap();
     nodeMap.RegisterRenderNode(node);
 
@@ -108,6 +111,10 @@ void DisplayNodeCommandHelper::RemoveDisplayNodeFromTree(RSContext& context, Nod
         return;
     }
 
+    // End an active record session while the old parent is still reachable: the counted release
+    // needs that output screen to drop the mirror relation derived from this display.
+    logicalDisplayNode->EndWindowRecordSession();
+
     auto lambda = [&logicalDisplayNode](const std::shared_ptr<RSScreenRenderNode>& screenRenderNode) {
         screenRenderNode->RemoveChild(logicalDisplayNode);
     };
@@ -130,6 +137,11 @@ void DisplayNodeCommandHelper::SetScreenId(RSContext& context, NodeId id, uint64
     }
 
     logicalDisplayNode->NotifyScreenSwitchFinish(logicalDisplayNode->GetScreenId());
+    if (logicalDisplayNode->GetScreenId() != screenId) {
+        // An active record session cannot carry its source relation to the new screen, so end it
+        // and release both layers before the display attaches to its new parent.
+        logicalDisplayNode->EndWindowRecordSession();
+    }
     logicalDisplayNode->SetScreenId(screenId);
     for (auto& child : *(logicalDisplayNode->GetChildren())) {
         if (!child) {
@@ -217,12 +229,21 @@ void DisplayNodeCommandHelper::SetDisplayMode(RSContext& context, NodeId id, con
     }
 
     DisplayMode mode = config.displayMode;
+    const bool wasRecordActive = node->IsWindowRecordActive();
     node->SetDisplayMode(mode);
+    if (wasRecordActive) {
+        // Explicit DMS ends the session and releases both record-owned relations before the
+        // requested source is applied.
+        node->EndWindowRecordSession();
+    }
     if (mode == DisplayMode::MIRROR) {
         NodeId mirroredNodeId = config.mirrorNodeId;
         auto& nodeMap = context.GetNodeMap();
         auto mirrorSourceNode = nodeMap.GetRenderNode<RSLogicalDisplayRenderNode>(mirroredNodeId);
         if (mirrorSourceNode == nullptr) {
+            // An active record session was already ended above, which released both record-owned
+            // relations; keep that paused empty+no-source result. Without an active record this is
+            // just a rejected DMS selection, so the existing mirror source must be retained.
             RS_LOGW("DisplayNodeCommandHelper::%{public}s fail, displayNodeId[%{public}" PRIu64
                     "], mirroredNodeId[%{public}" PRIu64 "]", __func__, id, mirroredNodeId);
             return;
@@ -264,6 +285,40 @@ void DisplayNodeCommandHelper::SetVirtualScreenMuteStatus(RSContext& context, No
         node->SetVirtualScreenMuteStatus(virtualScreenMuteStatus);
     } else {
         RS_LOGE("%{public}s Invalid NodeId curNodeId: %{public}" PRIu64, __func__, nodeId);
+    }
+}
+
+void DisplayNodeCommandHelper::SetWindowRecordConfig(RSContext& context, NodeId id,
+    const RSWindowRecordConfig& config)
+{
+    auto node = context.GetNodeMap().GetRenderNode<RSLogicalDisplayRenderNode>(id);
+    if (node == nullptr) {
+        RS_LOGE("DisplayNodeCommandHelper::%{public}s Invalid NodeId: %{public}" PRIu64, __func__, id);
+        return;
+    }
+    if (!node->IsOnVirtualScreen()) {
+        RS_LOGE("DisplayNodeCommandHelper::%{public}s NodeId: %{public}" PRIu64
+            " is not on a virtual screen, config ignored", __func__, id);
+        return;
+    }
+    const bool isStart = !config.surfaceNodeIds.empty();
+    const bool wasActive = node->IsWindowRecordActive();
+    if (isStart) {
+        if (!node->IsMirrorDisplay()) {
+            // Validate the whole start before mutation: record requires a virtual MIRROR output.
+            // A pre-existing live source is not required; early publication selects the window.
+            RS_LOGE("DisplayNodeCommandHelper::%{public}s NodeId: %{public}" PRIu64
+                " is not a MIRROR output, record ignored", __func__, id);
+            return;
+        }
+        // The node setter stays the server authority for the surface-count bound and keeps the
+        // previous config when the limit is exceeded.
+        node->SetWindowRecordConfig(config);
+        return;
+    }
+    // Empty config stops recording. An inactive empty config leaves ordinary mirror untouched.
+    if (wasActive) {
+        node->EndWindowRecordSession();
     }
 }
 

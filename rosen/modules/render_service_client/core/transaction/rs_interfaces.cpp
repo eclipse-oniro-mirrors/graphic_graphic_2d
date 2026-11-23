@@ -26,6 +26,7 @@
 #include "feature/ui_capture/rs_divided_ui_capture.h"
 #include "pipeline/rs_render_thread.h"
 #include "ui/rs_proxy_node.h"
+#include "ui/rs_ui_director.h"
 #include "platform/common/rs_log.h"
 #include "render/rs_typeface_cache.h"
 #include "utils/typeface_map.h"
@@ -123,9 +124,29 @@ int32_t RSInterfaces::SetVirtualScreenBlackList(ScreenId id, const std::vector<N
     return renderServiceClient_->SetVirtualScreenBlackList(id, blackList);
 }
 
-int32_t RSInterfaces::SetVirtualScreenTypeBlackList(ScreenId id, std::vector<NodeType>& typeBlackListVector)
+namespace {
+bool HasCursorNodeType(const std::vector<NodeType>& typeList)
 {
-    return renderServiceClient_->SetVirtualScreenTypeBlackList(id, typeBlackListVector);
+    constexpr NodeType CURSOR_NODE_TYPE = static_cast<NodeType>(RSSurfaceNodeType::CURSOR_NODE);
+    return std::find(typeList.cbegin(), typeList.cend(), CURSOR_NODE_TYPE) != typeList.cend();
+}
+} // namespace
+
+int32_t RSInterfaces::SetVirtualScreenCursorMode(ScreenId id, RSVirtualScreenCursorMode mode)
+{
+    return renderServiceClient_->SetVirtualScreenCursorMode(id, mode);
+}
+
+int32_t RSInterfaces::SetVirtualScreenTypeBlackList(ScreenId id, const std::vector<NodeType>& typeBlackListVector)
+{
+    return SetVirtualScreenCursorMode(id, HasCursorNodeType(typeBlackListVector) ?
+        RSVirtualScreenCursorMode::HIDE : RSVirtualScreenCursorMode::DEFAULT);
+}
+
+int32_t RSInterfaces::SetVirtualScreenTypeWhiteList(ScreenId id, const std::vector<NodeType>& typeWhiteListVector)
+{
+    return SetVirtualScreenCursorMode(id, HasCursorNodeType(typeWhiteListVector) ?
+        RSVirtualScreenCursorMode::FORCE_RENDER : RSVirtualScreenCursorMode::DEFAULT);
 }
 
 int32_t RSInterfaces::AddVirtualScreenBlackList(ScreenId id, const std::vector<NodeId>& blackList)
@@ -149,10 +170,9 @@ int32_t RSInterfaces::RemoveVirtualScreenWhiteList(ScreenId id, const std::vecto
 }
 
 int32_t RSInterfaces::SetVirtualScreenSecurityExemptionList(
-    ScreenId id,
-    const std::vector<NodeId>& securityExemptionList)
+    ScreenId id, const std::vector<NodeId>& securityExemptionList, bool exemptAll)
 {
-    return renderServiceClient_->SetVirtualScreenSecurityExemptionList(id, securityExemptionList);
+    return renderServiceClient_->SetVirtualScreenSecurityExemptionList(id, securityExemptionList, exemptAll);
 }
 
 int32_t RSInterfaces::SetScreenSecurityMask(ScreenId id, std::shared_ptr<Media::PixelMap> securityMask)
@@ -262,7 +282,7 @@ int32_t RSInterfaces::SetScreenChangeCallback(const ScreenChangeCallback &callba
 
 sptr<IRemoteObject> RSInterfaces::GetConnectToRenderToken(ScreenId screenId)
 {
-    ROSEN_LOGI("ccc: RSInterfaces::%{public}s, %{public}" PRIu64, __func__, screenId);
+    RS_LOGI_LIMIT("RSInterfaces::%{public}s, %{public}" PRIu64, __func__, screenId);
     return renderServiceClient_->GetConnectToRenderToken(screenId);
 }
 
@@ -875,6 +895,17 @@ int32_t RSInterfaces::RegisterFirstFrameCommitCallback(const FirstFrameCommitCal
 int32_t RSInterfaces::UnRegisterFirstFrameCommitCallback()
 {
     return renderServiceClient_->RegisterFirstFrameCommitCallback(nullptr);
+}
+
+void RSInterfaces::RegisterUIContextMessageCallbacks(
+    const UIContextMessageCallback& messageReceivedCallback, const UIContextMessageCallback& messageProcessedCallback)
+{
+    RSUIDirector::SetUIContextMessageCallbacks(messageReceivedCallback, messageProcessedCallback);
+}
+
+void RSInterfaces::UnRegisterUIContextMessageCallbacks()
+{
+    RSUIDirector::ClearUIContextMessageCallbacks();
 }
 
 int32_t RSInterfaces::RegisterExposedEventCallback(

@@ -94,11 +94,6 @@ public:
         return persistentPropertyManager_;
     }
 
-    std::set<NodeId>& GetWebNodeMap()
-    {
-        return webNodeIds;
-    }
-
     const std::unordered_map<NodeId, std::weak_ptr<RSRenderNode>>& GetAnimatingNodeList() const
     {
         return animatingNodeList_;
@@ -158,6 +153,10 @@ public:
     void AddActiveNode(const std::shared_ptr<RSRenderNode>& node);
     bool HasActiveNode(const std::shared_ptr<RSRenderNode>& node);
     std::unordered_map<NodeId, std::unordered_map<NodeId, std::weak_ptr<RSRenderNode>>> GetActiveNodes();
+    // Record the DisplayNode that owns a dirty node, for skipping displays without dirty children.
+    void AddDirtyDisplayNode(NodeId displayNodeId);
+    // Take and clear the dirty DisplayNode set of the current frame.
+    std::unordered_set<NodeId> GetAndClearDirtyDisplayNodes();
 
     void AddPendingSyncNode(const std::shared_ptr<RSRenderNode> node);
 
@@ -294,8 +293,21 @@ public:
     void CreateUIRenderDirector(pid_t pid, uint64_t token);
     void DestroyUIRenderDirector(pid_t pid, uint64_t token);
     void DestoryUIRenderDirectorByPid(pid_t pid);
+    // SceneBoard is a process identity: true when the token's own mirror or any sibling
+    // instance of the same pid is marked; mirror flags stay untouched.
+    bool IsSceneBoardToken(pid_t pid, uint64_t token) const;
 
     std::unordered_map<std::string, pid_t> GetUIFrameworkDirtyNodeNameMap();
+
+    void SetOnlyDelegateModeSetBufferCmdFlag(bool flag)
+    {
+        onlyDelegateModeSetBufferCmd_ = flag;
+    }
+
+    bool GetOnlyDelegateModeSetBufferCmdFlag()
+    {
+        return onlyDelegateModeSetBufferCmd_;
+    }
 private:
     // This function is used for initialization, should be called once after constructor.
     void Initialize();
@@ -308,7 +320,7 @@ private:
     // The root of render node tree, Note: this node is not the animation fallback node.
     std::shared_ptr<RSBaseRenderNode> globalRootRenderNode_ = std::make_shared<RSRenderNode>(0, true);
     RSRenderNodeMap nodeMap;
-    std::set<NodeId> webNodeIds;
+    bool onlyDelegateModeSetBufferCmd_ = false;
     std::vector<std::string> uiFrameworkTypeTable_;
     std::vector<std::weak_ptr<RSRenderNode>> uiFrameworkDirtyNodes_;
     std::unordered_set<FrameRateLinkerId> frameRateLinkerDestroyIds_;
@@ -328,6 +340,8 @@ private:
     // Collect all active Nodes sorted by root node id in this frame.
     std::unordered_map<NodeId, std::unordered_map<NodeId, std::weak_ptr<RSRenderNode>>> activeNodesInRoot_;
     std::mutex activeNodesInRootMutex_;
+    // DisplayNodes that have dirty children in the current frame, guarded by activeNodesInRootMutex_.
+    std::unordered_set<NodeId> dirtyDisplayNodes_;
 
     std::unordered_map<NodeId, std::weak_ptr<RSRenderNode>> pendingSyncNodes_;
     std::vector<SubSurfaceCntUpdateInfo> subSurfaceCntUpdateInfo_;
@@ -339,7 +353,7 @@ private:
     RSPersistentPropertyManager persistentPropertyManager_;
 
     std::unordered_map<pid_t, std::unordered_map<uint64_t, std::shared_ptr<RSUIRenderDirector>>> uiRenderDirectors_;
-    std::mutex uiRenderDirectorsMutex_;
+    mutable std::mutex uiRenderDirectorsMutex_;
 
     friend class RSRenderThread;
     friend class RSMainThread;

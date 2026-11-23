@@ -87,12 +87,13 @@ public:
     virtual ErrCode ExecuteSynchronousTask(const std::shared_ptr<RSSyncTask>& task) = 0;
 
     virtual ErrCode CreateDisplayNode(const RSDisplayNodeConfig& displayNodeConfig, NodeId nodeId,
-        bool& success) = 0;
+        bool& success, bool isSceneBoard = false) = 0;
 
     virtual ErrCode CreateNode(const RSSurfaceRenderNodeConfig& config, bool& success) = 0;
 
     virtual ErrCode CreateNodeAndSurface(
-        const RSSurfaceRenderNodeConfig& config, sptr<Surface>& sfc, bool unobscured) = 0;
+        const RSSurfaceRenderNodeConfig& config, sptr<Surface>& sfc, bool unobscured,
+        bool isSceneBoard = false) = 0;
 
     virtual ErrCode RegisterApplicationAgent(uint32_t pid, sptr<IApplicationAgent> app) = 0;
 
@@ -175,6 +176,16 @@ public:
     virtual ErrCode SetLayerTopForHWC(NodeId nodeId, bool isTop, uint32_t zOrder) = 0;
 
     virtual void RemoveToken() = 0;
+
+    // Whether this is the construction-time connection to the main render service
+    // (RSRenderServiceConnectHub::renderConn_) rather than a dedicated render-process connection.
+    // Local query only: it never crosses IPC; the server stub overrides it, other connections
+    // report false.
+    virtual bool IsDefaultConnection() const { return false; }
+
+    // Default no-op so any connection type can accept the call; only the server stub overrides it
+    // (set once by RSRenderService::CreateConnection before the stub is handed to the client).
+    virtual void MarkAsDefaultConnection() {}
 
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
     virtual void RegisterCanvasCallback(sptr<RSICanvasSurfaceBufferCallback> callback) = 0;

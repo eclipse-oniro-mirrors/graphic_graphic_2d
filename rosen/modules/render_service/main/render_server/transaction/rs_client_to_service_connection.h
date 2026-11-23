@@ -107,8 +107,8 @@ private:
 
     int32_t SetVirtualScreenBlackList(ScreenId id, const std::vector<NodeId>& blackList) override;
 
-    ErrCode SetVirtualScreenTypeBlackList(
-        ScreenId id, std::vector<NodeType>& typeBlackListVector, int32_t& repCode) override;
+    ErrCode SetVirtualScreenCursorMode(
+        ScreenId id, RSVirtualScreenCursorMode mode, int32_t& repCode) override;
 
     ErrCode AddVirtualScreenBlackList(ScreenId id, const std::vector<NodeId>& blackList, int32_t& repCode) override;
 
@@ -119,7 +119,7 @@ private:
     ErrCode RemoveVirtualScreenWhiteList(ScreenId id, const std::vector<NodeId>& whiteList, int32_t& repCode) override;
 
     int32_t SetVirtualScreenSecurityExemptionList(
-        ScreenId id, const std::vector<NodeId>& securityExemptionList) override;
+        ScreenId id, const std::vector<NodeId>& securityExemptionList, bool exemptAll = false) override;
 
     int32_t SetScreenSecurityMask(ScreenId id,
         std::shared_ptr<Media::PixelMap> securityMask) override;

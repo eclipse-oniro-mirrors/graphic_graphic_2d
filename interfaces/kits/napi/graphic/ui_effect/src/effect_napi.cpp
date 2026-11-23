@@ -14,6 +14,7 @@
  */
 #include "effect_napi.h"
 
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include "ui_effect_napi_utils.h"
@@ -29,6 +30,107 @@ namespace Rosen {
 
 using namespace UIEffect;
 static const std::string CLASS_NAME = "VisualEffect";
+
+namespace {
+bool ParsePixelMap(napi_env env, napi_value argv, std::shared_ptr<Media::PixelMap>& pixelMap)
+{
+#ifdef IMAGE_NAPI_ENABLE
+    napi_value constructor = nullptr;
+    napi_value global = nullptr;
+    bool isInstance = false;
+    napi_status ret = napi_invalid_arg;
+
+    napi_get_global(env, &global);
+
+    ret = napi_get_named_property(env, global, "PixelMap", &constructor);
+    if (ret != napi_ok) {
+        UIEFFECT_LOG_E("Get PixelMapNapi property failed!");
+        return false;
+    }
+
+    napi_valuetype res = napi_undefined;
+    napi_typeof(env, argv, &res);
+    if (res != napi_object) {
+        UIEFFECT_LOG_E("InValued type! res: %{public}d", res);
+        return false;
+    }
+    // validate the native type before unwrapping: a plain napi_unwrap accepts any
+    // wrapped object, so a foreign napi_object would be reinterpreted as PixelMapNapi
+    ret = napi_instanceof(env, argv, constructor, &isInstance);
+    if (ret != napi_ok || !isInstance) {
+        UIEFFECT_LOG_E("InValued type! ret: %{public}d, isInstance: %{public}d", ret, isInstance);
+        return false;
+    }
+    Media::PixelMapNapi* tempPixelMap = nullptr;
+    if (napi_unwrap(env, argv, reinterpret_cast<void**>(&tempPixelMap)) != napi_ok) {
+        UIEFFECT_LOG_E("Get PixelMapNapi napi_unwrap failed!");
+        return false;
+    }
+    if (tempPixelMap == nullptr) {
+        UIEFFECT_LOG_E("Get PixelMapNapi tempPixelMap is nullptr!");
+        return false;
+    }
+    pixelMap = tempPixelMap->GetPixelNapiInner();
+    if (pixelMap == nullptr) {
+        UIEFFECT_LOG_E("Get PixelMapNapi pixelMap is nullptr!");
+        return false;
+    }
+    return true;
+#else
+    UIEFFECT_LOG_E("ImageNapi disabled, parse pixel map failed");
+#endif
+    return false;
+}
+
+// ShadowOptions declares lightDirection/color as number arrays in ETS, matching
+// the ANI parsing: lightDirection [x, y]; color [red, green, blue, alpha] in 0-255
+bool ParseJsPointArray(napi_env env, napi_value value, Vector2f& out)
+{
+    bool isArray = false;
+    uint32_t length = 0;
+    if (napi_is_array(env, value, &isArray) != napi_ok || !isArray ||
+        napi_get_array_length(env, value, &length) != napi_ok || length != NUM_2) {
+        return false;
+    }
+    double coords[NUM_2] = { 0.0, 0.0 };
+    for (uint32_t idx = 0; idx < NUM_2; idx++) {
+        napi_value element = nullptr;
+        if (napi_get_element(env, value, idx, &element) != napi_ok ||
+            UIEffectNapiUtils::GetType(env, element) != napi_number ||
+            napi_get_value_double(env, element, &coords[idx]) != napi_ok || !std::isfinite(coords[idx])) {
+            return false;
+        }
+    }
+    out = Vector2f(static_cast<float>(coords[NUM_0]), static_cast<float>(coords[NUM_1]));
+    return true;
+}
+
+bool ParseJsColorArray(napi_env env, napi_value value, Vector4f& out)
+{
+    constexpr double rgbaColorMax = 255.0;
+    bool isArray = false;
+    uint32_t length = 0;
+    if (napi_is_array(env, value, &isArray) != napi_ok || !isArray ||
+        napi_get_array_length(env, value, &length) != napi_ok || length != NUM_4) {
+        return false;
+    }
+    double channels[NUM_4] = { 0.0, 0.0, 0.0, 0.0 };
+    for (uint32_t idx = 0; idx < NUM_4; idx++) {
+        napi_value element = nullptr;
+        if (napi_get_element(env, value, idx, &element) != napi_ok ||
+            UIEffectNapiUtils::GetType(env, element) != napi_number ||
+            napi_get_value_double(env, element, &channels[idx]) != napi_ok || !std::isfinite(channels[idx])) {
+            return false;
+        }
+        channels[idx] = std::clamp(std::round(channels[idx]), 0.0, rgbaColorMax);
+    }
+    out = Vector4f(static_cast<float>(channels[NUM_0]) / rgbaColorMax,
+        static_cast<float>(channels[NUM_1]) / rgbaColorMax,
+        static_cast<float>(channels[NUM_2]) / rgbaColorMax,
+        static_cast<float>(channels[NUM_3]) / rgbaColorMax);
+    return true;
+}
+} // namespace
 
 EffectNapi::EffectNapi()
 {
@@ -46,7 +148,6 @@ napi_value EffectNapi::Init(napi_env env, napi_value exports)
         DECLARE_NAPI_STATIC_FUNCTION("createEffect", CreateEffect),
         DECLARE_NAPI_STATIC_FUNCTION("createBrightnessBlender", CreateBrightnessBlender),
         DECLARE_NAPI_STATIC_FUNCTION("createHdrBrightnessBlender", CreateHdrBrightnessBlender),
-        DECLARE_NAPI_STATIC_FUNCTION("createShadowBlender", CreateShadowBlender),
         DECLARE_NAPI_STATIC_FUNCTION("createHdrDarkenBlender", CreateHdrDarkenBlender),
         DECLARE_NAPI_STATIC_FUNCTION("createColorfulBrightnessBlender", CreateColorfulBrightnessBlender),
     };
@@ -132,7 +233,8 @@ napi_value EffectNapi::CreateEffect(napi_env env, napi_callback_info info)
         DECLARE_NAPI_FUNCTION("colorGradient", CreateColorGradientEffect),
         DECLARE_NAPI_FUNCTION("liquidMaterial", CreateHarmoniumEffect),
         DECLARE_NAPI_FUNCTION("distortionCollapse", CreateDistortionCollapseEffect),
-        DECLARE_NAPI_FUNCTION("glassMarbleEffect", CreateGlassEffect),
+        DECLARE_NAPI_FUNCTION("glassMarbleEffect", CreateGlassMarbleEffect),
+        DECLARE_NAPI_FUNCTION("iridescence", CreateIridescence),
     };
     status = napi_define_properties(env, object, sizeof(resultFuncs) / sizeof(resultFuncs[0]), resultFuncs);
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok, nullptr,
@@ -147,6 +249,38 @@ napi_value ParseJsValue(napi_env env, napi_value jsObject, const std::string& na
         return nullptr;
     }
     return value;
+}
+
+static const char* const BRIGHTNESS_BLENDER_KEYS[] = {
+    "cubicRate", "quadraticRate", "linearRate", "degree",
+    "saturation", "fraction", "positiveCoefficient", "negativeCoefficient"
+};
+
+// napi_wrap_s rejects wrapping an already-wrapped object (napi_wrap only logs and
+// continues). Blender factories previously wrapped the input config (argv[0])
+// directly, so reusing the same config failed on the second call. Each factory now
+// creates a fresh JS object, mirrors business fields to it, then wraps on it.
+// Parsing reads from the mirrored object so native Blender and JS properties
+// share the same value snapshot.
+bool MirrorProperties(napi_env env, napi_value src, napi_value dst,
+    const char* const keys[], size_t keyCount)
+{
+    for (size_t i = 0; i < keyCount; i++) {
+        napi_value value = nullptr;
+        napi_status status = napi_get_named_property(env, src, keys[i], &value);
+        if (status != napi_ok) {
+            return false;
+        }
+        napi_property_descriptor desc = {};
+        desc.utf8name = keys[i];
+        desc.value = value;
+        desc.attributes = napi_default_jsproperty;
+        status = napi_define_properties(env, dst, 1, &desc);
+        if (status != napi_ok) {
+            return false;
+        }
+    }
+    return true;
 }
 
 bool CheckCreateBrightnessBlender(napi_env env, napi_value jsObject)
@@ -206,12 +340,21 @@ napi_value EffectNapi::CreateBrightnessBlender(napi_env env, napi_callback_info 
     UIEFFECT_NAPI_CHECK_RET_D(blender != nullptr, nullptr,
         UIEFFECT_LOG_E("EffectNapi CreateBrightnessBlender blender is nullptr"));
 
-    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(CheckCreateBrightnessBlender(env, nativeObj) &&
-        ParseBrightnessBlender(env, nativeObj, blender), nullptr, blender,
-        UIEFFECT_LOG_E("EffectNapi CreateBrightnessBlender fail"));
+    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(CheckCreateBrightnessBlender(env, nativeObj), nullptr, blender,
+        UIEFFECT_LOG_E("EffectNapi CreateBrightnessBlender check fail"));
 
+    napi_value resultObj = nullptr;
+    status = napi_create_object(env, &resultObj);
+    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(status == napi_ok, nullptr, blender,
+        UIEFFECT_LOG_E("EffectNapi CreateBrightnessBlender create object fail"));
+    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(
+        MirrorProperties(env, nativeObj, resultObj, BRIGHTNESS_BLENDER_KEYS,
+            UIEFFECT_ARRAY_SIZE(BRIGHTNESS_BLENDER_KEYS)), nullptr, blender,
+        UIEFFECT_LOG_E("EffectNapi CreateBrightnessBlender mirror properties fail"));
+    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(ParseBrightnessBlender(env, resultObj, blender), nullptr, blender,
+        UIEFFECT_LOG_E("EffectNapi CreateBrightnessBlender parse fail"));
     status = napi_wrap_s(
-        env, nativeObj, blender,
+        env, resultObj, blender,
         [](napi_env env, void* data, void* hint) {
             BrightnessBlender* blenderObj = (BrightnessBlender*)data;
             delete blenderObj;
@@ -221,7 +364,7 @@ napi_value EffectNapi::CreateBrightnessBlender(napi_env env, napi_callback_info 
         UIEFFECT_LOG_E("EffectNapi CreateBrightnessBlender wrap fail"));
 
     API_STATS_HISTOGRAM("Arkgraphics2d.UIEffect.createBrightnessBlender", 1);
-    return nativeObj;
+    return resultObj;
 }
 
 napi_value EffectNapi::CreateHdrBrightnessBlender(napi_env env, napi_callback_info info)
@@ -243,14 +386,22 @@ napi_value EffectNapi::CreateHdrBrightnessBlender(napi_env env, napi_callback_in
     UIEFFECT_NAPI_CHECK_RET_D(blender != nullptr, nullptr,
         UIEFFECT_LOG_E("EffectNapi CreateHdrBrightnessBlender blender is nullptr"));
 
-    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(CheckCreateBrightnessBlender(env, nativeObj) &&
-        ParseBrightnessBlender(env, nativeObj, blender), nullptr, blender,
-        UIEFFECT_LOG_E("EffectNapi CreateBrightnessBlender fail"));
+    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(CheckCreateBrightnessBlender(env, nativeObj), nullptr, blender,
+        UIEFFECT_LOG_E("EffectNapi CreateHdrBrightnessBlender check fail"));
 
+    napi_value resultObj = nullptr;
+    status = napi_create_object(env, &resultObj);
+    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(status == napi_ok, nullptr, blender,
+        UIEFFECT_LOG_E("EffectNapi CreateHdrBrightnessBlender create object fail"));
+    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(
+        MirrorProperties(env, nativeObj, resultObj, BRIGHTNESS_BLENDER_KEYS,
+            UIEFFECT_ARRAY_SIZE(BRIGHTNESS_BLENDER_KEYS)), nullptr, blender,
+        UIEFFECT_LOG_E("EffectNapi CreateHdrBrightnessBlender mirror properties fail"));
+    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(ParseBrightnessBlender(env, resultObj, blender), nullptr, blender,
+        UIEFFECT_LOG_E("EffectNapi CreateHdrBrightnessBlender parse fail"));
     blender->SetHdr(true);
-
     status = napi_wrap_s(
-        env, nativeObj, blender,
+        env, resultObj, blender,
         [](napi_env env, void* data, void* hint) {
             BrightnessBlender* blenderObj = (BrightnessBlender*)data;
             delete blenderObj;
@@ -260,7 +411,7 @@ napi_value EffectNapi::CreateHdrBrightnessBlender(napi_env env, napi_callback_in
         UIEFFECT_LOG_E("EffectNapi CreateHdrBrightnessBlender wrap fail"));
 
     API_STATS_HISTOGRAM("Arkgraphics2d.UIEffect.createHdrBrightnessBlender", 1);
-    return nativeObj;
+    return resultObj;
 }
 
 napi_value EffectNapi::CreateBorderLight(napi_env env, napi_callback_info info)
@@ -624,42 +775,6 @@ bool ParseHarmoniumSelectablePara(napi_env env, napi_value jsObject, HarmoniumEf
 }
 
 
-napi_value EffectNapi::CreateShadowBlender(napi_env env, napi_callback_info info)
-{
-    const size_t requireArgc = NUM_1;
-    size_t realArgc = NUM_1;
-    napi_value argv[NUM_1];
-    napi_value thisVar = nullptr;
-    napi_status status;
-    UIEFFECT_JS_ARGS(env, info, status, realArgc, argv, thisVar);
-    UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && realArgc == requireArgc, nullptr,
-        UIEFFECT_LOG_E("EffectNapi CreateShadowBlender parsing input fail"));
-
-    napi_value nativeObj = argv[0];
-    UIEFFECT_NAPI_CHECK_RET_D(nativeObj != nullptr, nullptr,
-        UIEFFECT_LOG_E("EffectNapi CreateShadowBlender nativeObj is nullptr"));
-
-    ShadowBlender* blender = new(std::nothrow) ShadowBlender();
-    UIEFFECT_NAPI_CHECK_RET_D(blender != nullptr, nullptr,
-        UIEFFECT_LOG_E("EffectNapi CreateShadowBlender blender is nullptr"));
-
-    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(CheckCreateShadowBlender(env, nativeObj) &&
-        ParseShadowBlender(env, nativeObj, blender), nullptr, blender,
-        UIEFFECT_LOG_E("EffectNapi CreateShadowBlender parse failed"));
-
-    status = napi_wrap_s(
-        env, nativeObj, blender,
-        [](napi_env env, void* data, void* hint) {
-            ShadowBlender* blenderObj = (ShadowBlender*)data;
-            delete blenderObj;
-        },
-        nullptr, &BLENDER_TYPE_TAG, nullptr);
-    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(status == napi_ok, nullptr, blender,
-        UIEFFECT_LOG_E("EffectNapi CreateShadowBlender wrap fail"));
-
-    return nativeObj;
-}
-
 napi_value EffectNapi::CreateHdrDarkenBlender(napi_env env, napi_callback_info info)
 {
     size_t realArgc = NUM_2;
@@ -778,62 +893,27 @@ napi_value EffectNapi::CreateColorfulBrightnessBlender(napi_env env, napi_callba
         UIEFFECT_LOG_E("EffectNapi CreateColorfulBrightnessBlender blender is nullptr"));
 
     napi_value optionsObj = (realArgc >= NUM_2) ? argv[NUM_1] : nullptr;
-    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(CheckCreateBrightnessBlender(env, nativeObj) &&
-        ParseColorfulBrightnessBlender(env, nativeObj, optionsObj, blender), nullptr, blender,
-        UIEFFECT_LOG_E("EffectNapi CreateColorfulBrightnessBlender fail"));
+    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(CheckCreateBrightnessBlender(env, nativeObj), nullptr, blender,
+        UIEFFECT_LOG_E("EffectNapi CreateColorfulBrightnessBlender check fail"));
 
-    status = napi_wrap_s(env, nativeObj, blender,
+    napi_value resultObj = nullptr;
+    status = napi_create_object(env, &resultObj);
+    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(status == napi_ok, nullptr, blender,
+        UIEFFECT_LOG_E("EffectNapi CreateColorfulBrightnessBlender create object fail"));
+    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(
+        MirrorProperties(env, nativeObj, resultObj, BRIGHTNESS_BLENDER_KEYS,
+            UIEFFECT_ARRAY_SIZE(BRIGHTNESS_BLENDER_KEYS)), nullptr, blender,
+        UIEFFECT_LOG_E("EffectNapi CreateColorfulBrightnessBlender mirror properties fail"));
+    UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(
+        ParseColorfulBrightnessBlender(env, resultObj, optionsObj, blender), nullptr, blender,
+        UIEFFECT_LOG_E("EffectNapi CreateColorfulBrightnessBlender parse fail"));
+    status = napi_wrap_s(env, resultObj, blender,
         [](napi_env env, void* data, void* hint) {
             delete static_cast<ColorfulBrightnessBlender*>(data);
         }, nullptr, &BLENDER_TYPE_TAG, nullptr);
     UIEFFECT_NAPI_CHECK_RET_DELETE_POINTER(status == napi_ok, nullptr, blender,
         UIEFFECT_LOG_E("EffectNapi CreateColorfulBrightnessBlender wrap fail"));
-    return nativeObj;
-}
-
-bool EffectNapi::CheckCreateShadowBlender(napi_env env, napi_value jsObject)
-{
-    bool result = true;
-    napi_status status = napi_has_named_property(env, jsObject, "cubicCoeff", &result);
-    if (!((status == napi_ok) && result)) {
-        return false;
-    }
-    status = napi_has_named_property(env, jsObject, "quadraticCoeff", &result);
-    if (!((status == napi_ok) && result)) {
-        return false;
-    }
-    status = napi_has_named_property(env, jsObject, "linearCoeff", &result);
-    if (!((status == napi_ok) && result)) {
-        return false;
-    }
-    status = napi_has_named_property(env, jsObject, "constantTerm", &result);
-    if (!((status == napi_ok) && result)) {
-        return false;
-    }
-    return true;
-}
-
-bool EffectNapi::ParseShadowBlender(napi_env env, napi_value jsObject, ShadowBlender* blender)
-{
-    double val;
-    int parseTimes = 0;
-    if (ParseJsDoubleValue(env, jsObject, "cubicCoeff", val)) {
-        blender->SetCubicCoeff(static_cast<float>(val));
-        parseTimes++;
-    }
-    if (ParseJsDoubleValue(env, jsObject, "quadraticCoeff", val)) {
-        blender->SetQuadraticCoeff(static_cast<float>(val));
-        parseTimes++;
-    }
-    if (ParseJsDoubleValue(env, jsObject, "linearCoeff", val)) {
-        blender->SetLinearCoeff(static_cast<float>(val));
-        parseTimes++;
-    }
-    if (ParseJsDoubleValue(env, jsObject, "constantTerm", val)) {
-        blender->SetConstantTerm(static_cast<float>(val));
-        parseTimes++;
-    }
-    return (parseTimes == NUM_4);
+    return resultObj;
 }
 
 napi_value EffectNapi::SetBackgroundColorBlender(napi_env env, napi_callback_info info)
@@ -1085,7 +1165,7 @@ napi_value EffectNapi::CreateDistortionCollapseEffect(napi_env env, napi_callbac
 }
 
 namespace {
-bool ParseGlassPixelMap(napi_env env, napi_value argv, std::shared_ptr<Media::PixelMap>& pixelMap)
+bool ParseGlassMarblePixelMap(napi_env env, napi_value argv, std::shared_ptr<Media::PixelMap>& pixelMap)
 {
 #ifdef IMAGE_NAPI_ENABLE
     napi_valuetype res = napi_undefined;
@@ -1117,7 +1197,7 @@ bool ParseGlassPixelMap(napi_env env, napi_value argv, std::shared_ptr<Media::Pi
     return false;
 }
 
-bool ParseGlassFloat(napi_env env, napi_value jsObject, const std::string& name, float& data)
+bool ParseGlassMarbleFloat(napi_env env, napi_value jsObject, const std::string& name, float& data)
 {
     double val = 0.0;
     if (!ParseJsDoubleValue(env, jsObject, name, val)) {
@@ -1128,67 +1208,67 @@ bool ParseGlassFloat(napi_env env, napi_value jsObject, const std::string& name,
 }
 } // namespace
 
-bool EffectNapi::FillGlassMaterial(napi_env env, napi_value materialObj,
-    std::shared_ptr<GlassEffectPara>& para)
+bool EffectNapi::FillGlassMarbleMaterial(napi_env env, napi_value materialObj,
+    std::shared_ptr<GlassMarbleEffectPara>& para)
 {
     if (materialObj == nullptr) {
         return false;
     }
     napi_value bgColorObj = ParseJsValue(env, materialObj, "averageBgColor");
     UIEFFECT_NAPI_CHECK_RET_D(bgColorObj != nullptr, false,
-        UIEFFECT_LOG_E("FillGlassMaterial: averageBgColor property not found"));
+        UIEFFECT_LOG_E("FillGlassMarbleMaterial: averageBgColor property not found"));
     Vector4f bgColor;
     if (!ParseJsRGBAColor(env, bgColorObj, bgColor)) {
-        UIEFFECT_LOG_E("FillGlassMaterial: averageBgColor parse fail");
+        UIEFFECT_LOG_E("FillGlassMarbleMaterial: averageBgColor parse fail");
         return false;
     }
     para->SetAverageBgColor(bgColor);
 
     float floatVal = 0.0f;
-    if (!ParseGlassFloat(env, materialObj, "opacity", floatVal)) {
+    if (!ParseGlassMarbleFloat(env, materialObj, "opacity", floatVal)) {
         return false;
     }
     para->SetOpacity(floatVal);
-    if (!ParseGlassFloat(env, materialObj, "shapeScale", floatVal)) {
+    if (!ParseGlassMarbleFloat(env, materialObj, "shapeScale", floatVal)) {
         return false;
     }
     para->SetShapeScale(floatVal);
-    if (!ParseGlassFloat(env, materialObj, "shadowOffset", floatVal)) {
+    if (!ParseGlassMarbleFloat(env, materialObj, "shadowOffset", floatVal)) {
         return false;
     }
     para->SetShadowOffset(floatVal);
-    if (!ParseGlassFloat(env, materialObj, "shadowRadius", floatVal)) {
+    if (!ParseGlassMarbleFloat(env, materialObj, "shadowRadius", floatVal)) {
         return false;
     }
     para->SetShadowRadius(floatVal);
-    if (!ParseGlassFloat(env, materialObj, "shadowEdgeSoftness", floatVal)) {
+    if (!ParseGlassMarbleFloat(env, materialObj, "shadowEdgeSoftness", floatVal)) {
         return false;
     }
     para->SetShadowEdgeSoftness(floatVal);
-    if (!ParseGlassFloat(env, materialObj, "shadowOpacity", floatVal)) {
+    if (!ParseGlassMarbleFloat(env, materialObj, "shadowOpacity", floatVal)) {
         return false;
     }
     para->SetShadowOpacity(floatVal);
     return true;
 }
 
-bool EffectNapi::FillGlassMaterialExtra(napi_env env, napi_value materialObj,
-    std::shared_ptr<GlassEffectPara>& para)
+bool EffectNapi::FillGlassMarbleMaterialExtra(napi_env env, napi_value materialObj,
+    std::shared_ptr<GlassMarbleEffectPara>& para)
 {
     float floatVal = 0.0f;
-    if (!ParseGlassFloat(env, materialObj, "causticOffset", floatVal)) {
+    if (!ParseGlassMarbleFloat(env, materialObj, "causticOffset", floatVal)) {
         return false;
     }
     para->SetCausticOffset(floatVal);
-    if (!ParseGlassFloat(env, materialObj, "causticRadius", floatVal)) {
+    if (!ParseGlassMarbleFloat(env, materialObj, "causticRadius", floatVal)) {
         return false;
     }
     para->SetCausticRadius(floatVal);
-    if (!ParseGlassFloat(env, materialObj, "causticEdgeSoftness", floatVal)) {
+    if (!ParseGlassMarbleFloat(env, materialObj, "causticEdgeSoftness", floatVal)) {
         return false;
     }
     para->SetCausticEdgeSoftness(floatVal);
-    if (!ParseGlassFloat(env, materialObj, "causticOpacity", floatVal)) {
+    if (!ParseGlassMarbleFloat(env, materialObj, "causticOpacity", floatVal)) {
         return false;
     }
     para->SetCausticOpacity(floatVal);
@@ -1196,36 +1276,36 @@ bool EffectNapi::FillGlassMaterialExtra(napi_env env, napi_value materialObj,
     napi_value reflectionValue = ParseJsValue(env, materialObj, "reflectionMap");
     if (reflectionValue != nullptr) {
         std::shared_ptr<Media::PixelMap> pixelMap;
-        if (ParseGlassPixelMap(env, reflectionValue, pixelMap)) {
+        if (ParseGlassMarblePixelMap(env, reflectionValue, pixelMap)) {
             para->SetReflectionImage(pixelMap);
         }
     }
     return true;
 }
 
-bool EffectNapi::FillSphereParam(napi_env env, napi_value sphereObj,
-    std::shared_ptr<GlassEffectPara>& para)
+bool EffectNapi::FillGlassMarbleSphereParam(napi_env env, napi_value sphereObj,
+    std::shared_ptr<GlassMarbleEffectPara>& para)
 {
     if (sphereObj == nullptr) {
         return false;
     }
     napi_value centerValue = ParseJsValue(env, sphereObj, "center");
     UIEFFECT_NAPI_CHECK_RET_D(centerValue != nullptr, false,
-        UIEFFECT_LOG_E("FillSphereParam: center parse fail"));
+        UIEFFECT_LOG_E("FillGlassMarbleSphereParam: center parse fail"));
     Vector2f center;
     UIEFFECT_NAPI_CHECK_RET_D(ParseJsVector2f(env, centerValue, center), false,
-        UIEFFECT_LOG_E("FillSphereParam: center point parse fail"));
+        UIEFFECT_LOG_E("FillGlassMarbleSphereParam: center point parse fail"));
     para->SetSphereCenter(center);
 
     float radius = 0.0f;
-    UIEFFECT_NAPI_CHECK_RET_D(ParseGlassFloat(env, sphereObj, "radius", radius), false,
-        UIEFFECT_LOG_E("FillSphereParam: radius parse fail"));
+    UIEFFECT_NAPI_CHECK_RET_D(ParseGlassMarbleFloat(env, sphereObj, "radius", radius), false,
+        UIEFFECT_LOG_E("FillGlassMarbleSphereParam: radius parse fail"));
     para->SetSphereRadius(radius);
     return true;
 }
 
-bool EffectNapi::FillGlassContent(napi_env env, napi_value contentObj,
-    std::shared_ptr<GlassEffectPara>& para)
+bool EffectNapi::FillGlassMarbleContent(napi_env env, napi_value contentObj,
+    std::shared_ptr<GlassMarbleEffectPara>& para)
 {
     if (contentObj == nullptr) {
         return true;
@@ -1245,48 +1325,48 @@ bool EffectNapi::FillGlassContent(napi_env env, napi_value contentObj,
     }
     napi_value tintColorObj = ParseJsValue(env, contentObj, "contentTintColor");
     UIEFFECT_NAPI_CHECK_RET_D(tintColorObj != nullptr, false,
-        UIEFFECT_LOG_E("FillGlassContent: contentTintColor property not found"));
+        UIEFFECT_LOG_E("FillGlassMarbleContent: contentTintColor property not found"));
     Vector4f tintColor;
     if (!ParseJsRGBAColor(env, tintColorObj, tintColor)) {
-        UIEFFECT_LOG_E("FillGlassContent: contentTintColor parse fail");
+        UIEFFECT_LOG_E("FillGlassMarbleContent: contentTintColor parse fail");
         return false;
     }
     para->SetContentTintColor(tintColor);
 
     float floatVal = 0.0f;
-    if (!ParseGlassFloat(env, contentObj, "contentScale", floatVal)) {
+    if (!ParseGlassMarbleFloat(env, contentObj, "contentScale", floatVal)) {
         return false;
     }
     para->SetContentScale(floatVal);
-    if (!ParseGlassFloat(env, contentObj, "contentSaturation", floatVal)) {
+    if (!ParseGlassMarbleFloat(env, contentObj, "contentSaturation", floatVal)) {
         return false;
     }
     para->SetContentSaturation(floatVal);
-    if (!ParseGlassFloat(env, contentObj, "contentDispersion", floatVal)) {
+    if (!ParseGlassMarbleFloat(env, contentObj, "contentDispersion", floatVal)) {
         return false;
     }
     para->SetContentDispersion(floatVal);
     return true;
 }
 
-bool EffectNapi::BuildGlassEffectPara(napi_env env, napi_value* argv,
-    std::shared_ptr<GlassEffectPara>& outPara)
+bool EffectNapi::BuildGlassMarbleEffectPara(napi_env env, napi_value* argv,
+    std::shared_ptr<GlassMarbleEffectPara>& outPara)
 {
     UIEFFECT_NAPI_CHECK_RET_D(outPara != nullptr, false,
-        UIEFFECT_LOG_E("BuildGlassEffectPara: para nullptr"));
+        UIEFFECT_LOG_E("BuildGlassMarbleEffectPara: para nullptr"));
     // argv[0] = material (required)
-    UIEFFECT_NAPI_CHECK_RET_D(FillGlassMaterial(env, argv[NUM_0], outPara), false,
-        UIEFFECT_LOG_E("BuildGlassEffectPara: FillGlassMaterial fail"));
-    UIEFFECT_NAPI_CHECK_RET_D(FillGlassMaterialExtra(env, argv[NUM_0], outPara), false,
-        UIEFFECT_LOG_E("BuildGlassEffectPara: FillGlassMaterialExtra fail"));
+    UIEFFECT_NAPI_CHECK_RET_D(FillGlassMarbleMaterial(env, argv[NUM_0], outPara), false,
+        UIEFFECT_LOG_E("BuildGlassMarbleEffectPara: FillGlassMarbleMaterial fail"));
+    UIEFFECT_NAPI_CHECK_RET_D(FillGlassMarbleMaterialExtra(env, argv[NUM_0], outPara), false,
+        UIEFFECT_LOG_E("BuildGlassMarbleEffectPara: FillGlassMarbleMaterialExtra fail"));
     return true;
 }
 
-napi_value EffectNapi::CreateGlassEffect(napi_env env, napi_callback_info info)
+napi_value EffectNapi::CreateGlassMarbleEffect(napi_env env, napi_callback_info info)
 {
     // Signature: glassMarbleEffect(material, marbleShell, content?)
     // argv[0] = material (required, GlassMarbleMaterialParam)
-    //           Fields (parsed in FillGlassMaterial / FillGlassMaterialExtra):
+    //           Fields (parsed in FillGlassMarbleMaterial / FillGlassMarbleMaterialExtra):
     //             averageBgColor   : Vector4f (RGBA)  — required
     //             opacity          : float            — required
     //             shapeScale       : float            — required
@@ -1300,9 +1380,9 @@ napi_value EffectNapi::CreateGlassEffect(napi_env env, napi_callback_info info)
     //             causticOpacity   : float            — required (extra)
     //             reflectionMap    : PixelMap         — optional (extra)
     // argv[1] = marbleShell (required, GlassMarbleSphereParam | Mask)
-    //           - Mask takes precedence: try napi_unwrap first, then FillSphereParam
+    //           - Mask takes precedence: try napi_unwrap first, then FillGlassMarbleSphereParam
     // argv[2] = content (optional, GlassMarbleContentParam)
-    //           Fields (parsed in FillGlassContent):
+    //           Fields (parsed in FillGlassMarbleContent):
     //             contentMask      : Mask             — optional
     //             contentTintColor : Vector4f (RGBA)  — required
     //             contentScale      : float            — required
@@ -1315,26 +1395,20 @@ napi_value EffectNapi::CreateGlassEffect(napi_env env, napi_callback_info info)
     napi_value thisVar = nullptr;
     UIEFFECT_JS_ARGS(env, info, status, realArgc, argv, thisVar);
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && (realArgc >= NUM_2 && realArgc <= maxArgc), nullptr,
-        UIEFFECT_LOG_E("EffectNapi CreateGlassEffect parsing input fail"));
+        UIEFFECT_LOG_E("EffectNapi CreateGlassMarbleEffect parsing input fail"));
 
-    if (!UIEffectNapiUtils::CheckNullOrUndefined(env, argv[NUM_0], "material")) {
-        return nullptr;
-    }
-    if (!UIEffectNapiUtils::CheckNullOrUndefined(env, argv[NUM_1], "marbleShell")) {
-        return nullptr;
-    }
-
-    auto para = std::make_shared<GlassEffectPara>();
-    UIEFFECT_NAPI_CHECK_RET_D(BuildGlassEffectPara(env, argv, para), nullptr,
-        UIEFFECT_LOG_E("EffectNapi CreateGlassEffect build para fail"));
+    auto para = std::make_shared<GlassMarbleEffectPara>();
+    // argv[0] = material (required, GlassMarbleMaterialParam)
+    UIEFFECT_NAPI_CHECK_RET_D(BuildGlassMarbleEffectPara(env, argv, para), nullptr,
+        UIEFFECT_LOG_E("EffectNapi CreateGlassMarbleEffect build para fail"));
 
     // argv[1] = marbleShell (required, GlassMarbleSphereParam | Mask)
     UIEFFECT_NAPI_CHECK_RET_D(argv[NUM_1] != nullptr, nullptr,
-        UIEFFECT_LOG_E("CreateGlassEffect: marbleShell must be provided"));
+        UIEFFECT_LOG_E("CreateGlassMarbleEffect: marbleShell must be provided"));
     napi_valuetype maskType = napi_undefined;
     napi_typeof(env, argv[NUM_1], &maskType);
     UIEFFECT_NAPI_CHECK_RET_D(maskType == napi_object, nullptr,
-        UIEFFECT_LOG_E("CreateGlassEffect: marbleShell must be an object"));
+        UIEFFECT_LOG_E("CreateGlassMarbleEffect: marbleShell must be an object"));
     {
         // Try Mask first (shapeMask takes precedence)
         Mask* shapeMask = nullptr;
@@ -1343,22 +1417,191 @@ napi_value EffectNapi::CreateGlassEffect(napi_env env, napi_callback_info info)
             para->SetShapeMask(shapeMask->GetMaskPara());
         } else {
             // Not a Mask, try GlassMarbleSphereParam
-            UIEFFECT_NAPI_CHECK_RET_D(FillSphereParam(env, argv[NUM_1], para), nullptr,
-                UIEFFECT_LOG_E("CreateGlassEffect FillSphereParam fail"));
+            UIEFFECT_NAPI_CHECK_RET_D(FillGlassMarbleSphereParam(env, argv[NUM_1], para), nullptr,
+                UIEFFECT_LOG_E("CreateGlassMarbleEffect FillGlassMarbleSphereParam fail"));
         }
     }
 
     // argv[2] = content (optional, includes contentMask + tint/scale/saturation/dispersion)
     if (realArgc >= NUM_3) {
-        UIEFFECT_NAPI_CHECK_RET_D(FillGlassContent(env, argv[NUM_2], para), nullptr,
-            UIEFFECT_LOG_E("CreateGlassEffect FillGlassContent fail"));
+        UIEFFECT_NAPI_CHECK_RET_D(FillGlassMarbleContent(env, argv[NUM_2], para), nullptr,
+            UIEFFECT_LOG_E("CreateGlassMarbleEffect FillGlassMarbleContent fail"));
     }
 
     VisualEffect* visualEffectObj = nullptr;
     status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&visualEffectObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && visualEffectObj != nullptr, nullptr,
-        UIEFFECT_LOG_E("CreateGlassEffect napi_unwrap fail"));
+        UIEFFECT_LOG_E("CreateGlassMarbleEffect napi_unwrap fail"));
     visualEffectObj->AddPara(para);
+    return thisVar;
+}
+
+bool EffectNapi::GetNumberProperty(napi_env env, napi_value obj, const char* name, float& out)
+{
+    napi_value value = nullptr;
+    if (napi_get_named_property(env, obj, name, &value) != napi_ok ||
+        UIEffectNapiUtils::GetType(env, value) != napi_number) {
+        UIEFFECT_LOG_E("EffectNapi parse %{public}s failed", name);
+        return false;
+    }
+    out = GetSpecialValue(env, value);
+    return true;
+}
+
+bool EffectNapi::GetPointProperty(napi_env env, napi_value obj, const char* name, Vector2f& out)
+{
+    napi_value value = nullptr;
+    if (napi_get_named_property(env, obj, name, &value) != napi_ok ||
+        UIEffectNapiUtils::GetType(env, value) != napi_object) {
+        UIEFFECT_LOG_E("EffectNapi parse %{public}s failed", name);
+        return false;
+    }
+    // ETS Point.x/y are optional: an absent coordinate defaults to 0
+    auto getCoordinate = [env, value](const char* coordName, double& coord) {
+        napi_value coordValue = nullptr;
+        if (napi_get_named_property(env, value, coordName, &coordValue) != napi_ok) {
+            return false;
+        }
+        if (UIEffectNapiUtils::GetType(env, coordValue) == napi_undefined) {
+            coord = 0.0;
+            return true;
+        }
+        return napi_get_value_double(env, coordValue, &coord) == napi_ok && std::isfinite(coord);
+    };
+    double x = 0.0;
+    double y = 0.0;
+    if (!getCoordinate("x", x) || !getCoordinate("y", y)) {
+        UIEFFECT_LOG_E("EffectNapi parse %{public}s failed", name);
+        return false;
+    }
+    out = Vector2f(static_cast<float>(x), static_cast<float>(y));
+    return true;
+}
+
+bool EffectNapi::FillIridescenceParams(napi_env env, napi_value iridescenceParam,
+    const std::shared_ptr<StickerLaserShaderEffectPara>& para)
+{
+    float frequency = 0.0f;
+    float progress = 0.0f;
+    Vector2f direction = Vector2f(0.0f, 0.0f);
+    if (!GetNumberProperty(env, iridescenceParam, "frequency", frequency) ||
+        !GetPointProperty(env, iridescenceParam, "direction", direction) ||
+        !GetNumberProperty(env, iridescenceParam, "progress", progress)) {
+        return false;
+    }
+    para->SetFrequency(frequency);
+    para->SetDirection(direction);
+    para->SetProgress(progress);
+    return true;
+}
+
+bool EffectNapi::FillShadowOptions(napi_env env, napi_value shadowOptions,
+    const std::shared_ptr<StickerLaserShaderEffectPara>& para)
+{
+    constexpr float RGBA_COLOR_MAX = 255.0f;
+    constexpr float DEFAULT_SHADOW_COLOR_ALPHA = 26.0f / RGBA_COLOR_MAX;
+    float shadowRadius = 0.0f;
+    Vector2f lightDirection = Vector2f(0.0f, 0.0f);
+    float shadowDistance = 0.0f;
+    Vector4f shadowColor = Vector4f(0.0f, 0.0f, 0.0f, DEFAULT_SHADOW_COLOR_ALPHA);
+    napi_value shadowValue = nullptr;
+    if (napi_get_named_property(env, shadowOptions, "radius", &shadowValue) == napi_ok &&
+        UIEffectNapiUtils::GetType(env, shadowValue) == napi_number) {
+        shadowRadius = std::max(0.0f, GetSpecialValue(env, shadowValue));
+    }
+    if (napi_get_named_property(env, shadowOptions, "lightDirection", &shadowValue) == napi_ok &&
+        UIEffectNapiUtils::GetType(env, shadowValue) != napi_undefined) {
+        // arrays as declared in ETS; malformed values keep the default like the ANI side
+        if (!ParseJsPointArray(env, shadowValue, lightDirection)) {
+            UIEFFECT_LOG_E("EffectNapi FillShadowOptions parse lightDirection failed, keep default");
+        }
+    }
+    if (napi_get_named_property(env, shadowOptions, "shadowDistance", &shadowValue) == napi_ok &&
+        UIEffectNapiUtils::GetType(env, shadowValue) == napi_number) {
+        shadowDistance = std::max(0.0f, GetSpecialValue(env, shadowValue));
+    }
+    if (napi_get_named_property(env, shadowOptions, "color", &shadowValue) == napi_ok &&
+        UIEffectNapiUtils::GetType(env, shadowValue) != napi_undefined) {
+        // arrays as declared in ETS; malformed values keep the default like the ANI side
+        if (!ParseJsColorArray(env, shadowValue, shadowColor)) {
+            UIEFFECT_LOG_E("EffectNapi FillShadowOptions parse color failed, keep default");
+        }
+    }
+    para->SetElevationShadowColor(shadowColor);
+    para->SetElevationShadowRadius(shadowRadius);
+    para->SetElevationShadowDistance(shadowDistance);
+    para->SetLightDir(lightDirection);
+    return true;
+}
+
+napi_value EffectNapi::CreateIridescence(napi_env env, napi_callback_info info)
+{
+    // Signature: iridescence(picture, iridescenceParam, outlineWidth?, shadowOptions?)
+    // argv[0] = picture (required, image.PixelMap) - cutout image defining the effect range
+    // argv[1] = iridescenceParam (required, IridescenceParam)
+    //           Fields: frequency : float - required
+    //                   direction : common2D.Point - required
+    //                   progress  : float - required
+    // argv[2] = outlineWidth (optional, number) - default 0.0
+    // argv[3] = shadowOptions (optional, ShadowOptions)
+    //           Fields: radius         : float - optional, default 0 (no shadow)
+    //                   lightDirection : common2D.Point - optional, default (0, 0)
+    //                   shadowDistance : float - optional, default 0
+    //                   color          : common2D.Color - optional, default black {0, 0, 0, 26}
+    constexpr size_t maxArgc = NUM_4;
+    size_t realArgc = maxArgc;
+    napi_status status;
+    napi_value argv[maxArgc] = {0};
+    napi_value thisVar = nullptr;
+    UIEFFECT_JS_ARGS(env, info, status, realArgc, argv, thisVar);
+    UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && (realArgc >= NUM_2 && realArgc <= maxArgc), nullptr,
+        UIEFFECT_LOG_E("EffectNapi CreateIridescence parsing input fail"));
+
+    // Param problems skip the effect and keep returning the VisualEffect itself,
+    // following the mapColorByBrightness convention
+    if (!UIEffectNapiUtils::CheckNullOrUndefined(env, argv[NUM_0], "picture")) {
+        return thisVar;
+    }
+    if (!UIEffectNapiUtils::CheckNullOrUndefined(env, argv[NUM_1], "iridescenceParam")) {
+        return thisVar;
+    }
+
+    auto para = std::make_shared<StickerLaserShaderEffectPara>();
+    UIEFFECT_NAPI_CHECK_RET_D(para != nullptr, nullptr,
+        UIEFFECT_LOG_E("EffectNapi CreateIridescence para is nullptr"));
+
+    // Parse picture (required)
+    std::shared_ptr<Media::PixelMap> picture = nullptr;
+    if (!ParsePixelMap(env, argv[NUM_0], picture)) {
+        UIEFFECT_LOG_E("EffectNapi CreateIridescence parse picture failed");
+        return thisVar;
+    }
+    para->SetSticker(picture);
+
+    // Parse iridescenceParam (required)
+    UIEFFECT_NAPI_CHECK_RET_D(FillIridescenceParams(env, argv[NUM_1], para), thisVar,
+        UIEFFECT_LOG_E("EffectNapi CreateIridescence parse iridescenceParam failed"));
+
+    // Parse outlineWidth (optional); invalid widths keep the documented 0 default
+    float outlineWidth = 0.0f;
+    if (realArgc > NUM_2 && UIEffectNapiUtils::GetType(env, argv[NUM_2]) == napi_number) {
+        outlineWidth = std::max(GetSpecialValue(env, argv[NUM_2]), 0.0f);
+    }
+    para->SetOutlineWidth(outlineWidth);
+
+    // Parse shadowOptions (optional); omitting it keeps the para's documented defaults
+    // (shadow off, black at alpha 26/255), same as passing {}
+    if (realArgc > NUM_3 && UIEffectNapiUtils::GetType(env, argv[NUM_3]) == napi_object) {
+        UIEFFECT_NAPI_CHECK_RET_D(FillShadowOptions(env, argv[NUM_3], para), thisVar,
+            UIEFFECT_LOG_E("EffectNapi CreateIridescence parse shadowOptions failed"));
+    }
+
+    VisualEffect* visualEffectObj = nullptr;
+    status = napi_unwrap_s(env, thisVar, &VISUAL_EFFECT_TYPE_TAG, reinterpret_cast<void**>(&visualEffectObj));
+    UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && visualEffectObj != nullptr, nullptr,
+        UIEFFECT_LOG_E("EffectNapi CreateIridescence napi_unwrap fail"));
+    visualEffectObj->AddPara(para);
+    API_STATS_HISTOGRAM("Arkgraphics2d.UIEffect.VisualEffect.iridescence", 1);
     return thisVar;
 }
 

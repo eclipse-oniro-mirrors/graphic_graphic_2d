@@ -18,10 +18,13 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <map>   
 #include <memory>
 #include <mutex>
 #include <set>
+#include <unordered_set>
 #include <utility>
+#include <vector>
 
 #include "offscreen_render/rs_offscreen_render_thread.h"
 #include "rs_trace.h"
@@ -73,6 +76,7 @@
 #include "property/rs_point_light_manager.h"
 #include "property/rs_properties_painter.h"
 #include "property/rs_property_trace.h"
+#include "render/rs_drawing_filter.h"
 #include "render/rs_foreground_effect_filter.h"
 #include "transaction/rs_transaction_proxy.h"
 #include "visitor/rs_node_visitor.h"
@@ -369,6 +373,19 @@ RSRenderNode::RSRenderNode(
     drawableVec_(std::make_unique<RSDrawable::Vec>())
 {
     RS_PROFILER_RENDERNODE_INC(isOnTheTree_);
+}
+
+void RSRenderNode::ApplyInstanceIdentity(uint64_t token, bool isSceneBoard)
+{
+    if (token != 0) {
+        SetUIContextToken(token); // idempotent: list dedups repeated tokens
+    }
+    if (isSceneBoard) {
+        MarkSceneBoard();
+    } else if (token != 0) {
+        ROSEN_LOGD("RSRenderNode::ApplyInstanceIdentity sceneboard check miss, nodeId:%{public}" PRIu64
+            ", token:%{public}" PRIu64, GetId(), token);
+    }
 }
 
 void RSRenderNode::AddUIExtensionChild(SharedPtr child)
@@ -980,6 +997,46 @@ void RSRenderNode::UpdateChildrenRect(const RectI& subRect)
     }
 }
 
+bool RSRenderNode::IsReachableFrom(const std::shared_ptr<RSRenderNode>& node) const
+{
+    if (node == nullptr) {
+        return false;
+    }
+    // iterative DFS with visited set, so that an unexpected cycle in children links cannot hang the check
+    std::unordered_set<NodeId> visited { node->GetId() };
+    std::vector<std::shared_ptr<RSRenderNode>> pendingNodes { node };
+    while (!pendingNodes.empty()) {
+        const auto current = pendingNodes.back();
+        pendingNodes.pop_back();
+        for (const auto& weakChild : current->children_) {
+            auto child = weakChild.lock();
+            if (child == nullptr) {
+                continue;
+            }
+            if (child->GetId() == GetId()) {
+                return true;
+            }
+            if (visited.insert(child->GetId()).second) {
+                pendingNodes.emplace_back(std::move(child));
+            }
+        }
+        // disappearing children are still traversed via fullChildrenList_, they count as children links
+        for (const auto& pair : current->disappearingChildren_) {
+            const auto& disappearingChild = pair.first;
+            if (disappearingChild == nullptr) {
+                continue;
+            }
+            if (disappearingChild->GetId() == GetId()) {
+                return true;
+            }
+            if (visited.insert(disappearingChild->GetId()).second) {
+                pendingNodes.emplace_back(disappearingChild);
+            }
+        }
+    }
+    return false;
+}
+
 void RSRenderNode::AddCrossParentChild(const std::shared_ptr<RSSurfaceRenderNode>& child, int32_t index)
 {
     // AddCrossParentChild only used as: the child is under multiple parents(e.g. a window cross multi-screens),
@@ -987,18 +1044,12 @@ void RSRenderNode::AddCrossParentChild(const std::shared_ptr<RSSurfaceRenderNode
     if (child == nullptr || GetId() == child->GetId()) {
         return;
     }
-    // The child node cannot be an ancestor of the current node
-    {
-        auto parent = parent_.lock();
-        auto childId = child->GetId();
-        while (parent != nullptr) {
-            if (parent->GetId() == childId) {
-                ROSEN_LOGE("RSRenderNode::AddCrossParentChild child is ancestor of current node, "
-                    "nodeId=%{public}" PRIu64 " childId=%{public}" PRIu64, GetId(), childId);
-                return;
-            }
-            parent = parent->GetParent().lock();
-        }
+    // Adding the child creates a cycle if the current node is already in the subtree of the child
+    // (a cross-parent child keeps children relationship with multiple parents).
+    if (IsReachableFrom(child)) {
+        ROSEN_LOGE("RSRenderNode::AddCrossParentChild current node is in subtree of child, "
+            "nodeId=%{public}" PRIu64 " childId=%{public}" PRIu64, GetId(), child->GetId());
+        return;
     }
     // Set parent-child relationship
     child->SetParent(weak_from_this());
@@ -1327,6 +1378,8 @@ void RSRenderNode::DumpTree(int32_t depth, std::string& out) const
     } else {
         out += ", RSUIContextToken: NO_RSUIContext";
     }
+    // Birth identity; may differ from RSUIContextToken after migration.
+    out += ", isSceneBoard: " + std::to_string(IsSceneBoard());
     if (GetBootAnimation()) {
         out += ", GetBootAnimation: true";
     }
@@ -1472,64 +1525,23 @@ void RSRenderNode::ChildrenListDump(std::string& out) const
 
 void RSRenderNode::DumpNodeType(RSRenderNodeType nodeType, std::string& out)
 {
-    switch (nodeType) {
-        case RSRenderNodeType::SCREEN_NODE: {
-            out += "SCREEN_NODE";
-            break;
-        }
-        case RSRenderNodeType::RS_NODE: {
-            out += "RS_NODE";
-            break;
-        }
-        case RSRenderNodeType::SURFACE_NODE: {
-            out += "SURFACE_NODE";
-            break;
-        }
-        case RSRenderNodeType::CANVAS_NODE: {
-            out += "CANVAS_NODE";
-            break;
-        }
-        case RSRenderNodeType::ROOT_NODE: {
-            out += "ROOT_NODE";
-            break;
-        }
-        case RSRenderNodeType::PROXY_NODE: {
-            out += "PROXY_NODE";
-            break;
-        }
-        case RSRenderNodeType::CANVAS_DRAWING_NODE: {
-            out += "CANVAS_DRAWING_NODE";
-            break;
-        }
-        case RSRenderNodeType::EFFECT_NODE: {
-            out += "EFFECT_NODE";
-            break;
-        }
-        case RSRenderNodeType::LOGICAL_DISPLAY_NODE: {
-            out += "LOGICAL_DISPLAY_NODE";
-            break;
-        }
-        case RSRenderNodeType::DEPTH_NODE: {
-            out += "DEPTH_NODE";
-            break;
-        }
-        case RSRenderNodeType::UNION_NODE: {
-            out += "UNION_NODE";
-            break;
-        }
-        case RSRenderNodeType::WINDOW_KEYFRAME_NODE: {
-            out += "WINDOW_KEYFRAME_NODE";
-            break;
-        }
-        case RSRenderNodeType::PROTECTIVE_SOLID_NODE: {
-            out += "PROTECTIVE_SOLID_NODE";
-            break;
-        }
-        default: {
-            out += "UNKNOWN_NODE";
-            break;
-        }
-    }
+    static const std::map<RSRenderNodeType, std::string> NODE_TYPE_NAMES = {
+        { RSRenderNodeType::SCREEN_NODE,           "SCREEN_NODE"           },
+        { RSRenderNodeType::RS_NODE,               "RS_NODE"               },
+        { RSRenderNodeType::SURFACE_NODE,          "SURFACE_NODE"          },
+        { RSRenderNodeType::CANVAS_NODE,           "CANVAS_NODE"           },
+        { RSRenderNodeType::ROOT_NODE,             "ROOT_NODE"             },
+        { RSRenderNodeType::PROXY_NODE,            "PROXY_NODE"            },
+        { RSRenderNodeType::CANVAS_DRAWING_NODE,   "CANVAS_DRAWING_NODE"   },
+        { RSRenderNodeType::EFFECT_NODE,           "EFFECT_NODE"           },
+        { RSRenderNodeType::LOGICAL_DISPLAY_NODE,  "LOGICAL_DISPLAY_NODE"  },
+        { RSRenderNodeType::DEPTH_NODE,            "DEPTH_NODE"            },
+        { RSRenderNodeType::UNION_NODE,            "UNION_NODE"            },
+        { RSRenderNodeType::WINDOW_KEYFRAME_NODE,  "WINDOW_KEYFRAME_NODE"  },
+        { RSRenderNodeType::PROTECTIVE_SOLID_NODE, "PROTECTIVE_SOLID_NODE" },
+    };
+    auto it = NODE_TYPE_NAMES.find(nodeType);
+    out += (it != NODE_TYPE_NAMES.end()) ? it->second : "UNKNOWN_NODE";
 }
 
 void RSRenderNode::DumpSubClassNode(std::string& out) const
@@ -1666,11 +1678,21 @@ void RSRenderNode::SetContentDirty()
 
 void RSRenderNode::SetDirty(bool forceAddToActiveList)
 {
+    auto context = GetContext().lock();
     // TO avoid redundant add, only add if both: 1. on-tree node 2. newly dirty node (or forceAddToActiveList = true)
     if (dirtyStatus_ == NodeDirty::CLEAN || dirtyTypesNG_.none() || forceAddToActiveList) {
-        if (auto context = GetContext().lock()) {
+        if (context) {
             context->AddActiveNode(shared_from_this());
         }
+    }
+    if (context) {
+        auto displayNodeId = GetLogicalDisplayNodeId();
+        if (displayNodeId == INVALID_NODEID && IsOnTheTree() &&
+            GetType() == RSRenderNodeType::SURFACE_NODE) {
+            RS_LOGE("RSRenderNode::SetDirty on-tree surface[%{public}" PRIu64 "] has no display node",
+                GetId());
+        }
+        context->AddDirtyDisplayNode(displayNodeId);
     }
     isParentTreeDirty_ = true;
     SetParentSubTreeDirty();
@@ -2560,7 +2582,8 @@ void RSRenderNode::SetChildrenTreeStateChangeDirty()
 bool RSRenderNode::IsContentDirty() const
 {
     // Considering renderNode, it should consider both basenode's case and its properties
-    return isContentDirty_ || GetRenderProperties().IsContentDirty();
+    return isContentDirty_ || (GetRenderProperties().IsContentDirty() &&
+        !GetRenderProperties().IgnorePropertiesContentDirty());
 }
 
 bool RSRenderNode::UpdateRenderStatus(RectI& dirtyRegion, bool isPartialRenderEnabled)
@@ -4331,6 +4354,15 @@ void RSRenderNode::CollectAllChildren(
 {
     if (!node) {
         ROSEN_LOGD("RSRenderNode::CollectAllChildren node is nullptr");
+        return;
+    }
+    // External commands may build a cyclic node tree (a child is also an ancestor).
+    // Mark the node while it is on the traversal path: re-entering a marked node means the
+    // tree contains a cycle, stop that branch to avoid unbounded recursion.
+    RSRenderNodeCycleGuard guard(node->inTraversalPath_);
+    if (guard.HasCycle()) {
+        ROSEN_LOGE("RSRenderNode::CollectAllChildren cycle detected, skip nodeId:%{public}" PRIu64,
+            node->GetId());
         return;
     }
     vec.push_back(node->GetId());
