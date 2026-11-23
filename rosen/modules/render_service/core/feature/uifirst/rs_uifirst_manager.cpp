@@ -2091,16 +2091,16 @@ bool RSUifirstManager::IsNonFocusWindowCache(RSSurfaceRenderNode& node, bool ani
         && (needFilterSCB || node.IsSelfDrawingType())) {
         return false;
     }
-    // when system do animation assign focus window not on top to subthread
+    // post focus window to subthread during system animation if the window is not at the top layer
     bool focus = RSUifirstManager::Instance().IsFocusedNode(node) &&
-    !(RSUifirstManager::Instance().IsInSystemWindowAnimate() &&
-    !RSUifirstManager::Instance().IsTopLeashWindow(node.GetId()));
+        !(RSUifirstManager::Instance().IsInSystemWindowAnimate() &&
+        !RSUifirstManager::Instance().IsTopLeashWindow(node.GetId()));
     // open app with modal window animation, close uifirst
     bool modalAnimation = animation && node.GetUIFirstSwitch() == RSUIFirstSwitch::MODAL_WINDOW_CLOSE;
     bool optFocus = focus || UNLIKELY(node.GetUIFirstSwitch() == RSUIFirstSwitch::FORCE_DISABLE_NONFOCUS);
     if (optFocus && (node.GetHasSharedTransitionNode() || !animation || modalAnimation)) {
         RS_TRACE_NAME_FMT("IsNonFocusWindowCache: surfaceName[%s] focus:%d optFocus:%d animation:%d switch:%d"
-            "IsInSystemWindowAnimate: %d IsTopLeashWindow: %d", surfaceName.c_str(), focus, optFocus, animation,
+            " IsInSystemWindowAnimate:%d IsTopLeashWindow:%d", surfaceName.c_str(), focus, optFocus, animation,
             node.GetUIFirstSwitch(), RSUifirstManager::Instance().IsInSystemWindowAnimate(),
             RSUifirstManager::Instance().IsTopLeashWindow(node.GetId()));
         return false;
@@ -2282,6 +2282,33 @@ bool RSUifirstManager::ForceUpdateUifirstNodes(RSSurfaceRenderNode& node)
     return false;
 }
 
+// if appWindow's child node is created by SCB, the appWindow belongs to SCB
+bool RSUifirstManager::IsSceneBoardWindow(const RSSurfaceRenderNode& node)
+{
+    auto children = node.GetChildren();
+    if (children == nullptr || children->empty()) {
+        return false;
+    }
+    for (const auto& child : *children) {
+        if (child != nullptr && child->IsSceneBoard()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void RSUifirstManager::TraceFocusAppWindowPid(RSSurfaceRenderNode& node)
+{
+    auto surfaceParentPtr = RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(node.GetParent().lock());
+    bool isFocusedAppWindow = node.IsFocusedNode(RSMainThread::Instance()->GetFocusNodeId());
+    bool isFocusedLeashWindow = surfaceParentPtr != nullptr
+        && surfaceParentPtr->IsFocusedNode(RSMainThread::Instance()->GetFocusLeashWindowId());
+    if (isFocusedAppWindow || isFocusedLeashWindow) {
+        RS_TRACE_NAME_FMT("focus window surfaceName[%s], nodeid[%" PRIu64 "], pid[%d]",
+            node.GetName().c_str(), node.GetId(), ExtractPid(node.GetId()));
+    }
+}
+
 void RSUifirstManager::UpdateUifirstNodes(RSSurfaceRenderNode& node, bool ancestorNodeHasAnimation)
 {
     RS_TRACE_NAME_FMT("UpdateUifirstNodes: Id[%" PRIu64 "] name[%s] FLId[%" PRIu64 "] Ani[%d] Support[%d] "
@@ -2290,6 +2317,11 @@ void RSUifirstManager::UpdateUifirstNodes(RSSurfaceRenderNode& node, bool ancest
         ancestorNodeHasAnimation, node.GetUifirstSupportFlag(), isUiFirstOn_, isCardUiFirstOn_,
         node.uifirstState_.isForceMarked, node.GetSpecialLayerMgr().Find(SpecialLayerType::HAS_PROTECTED),
         node.GetUIFirstSwitch(), curUifirstWindowNums_, uifirstWindowsNumThreshold_);
+
+    // Trace focus AppWindow's Pid in multi window mode
+    if (GetUiFirstMode() == UiFirstModeType::MULTI_WINDOW_MODE && node.IsAppWindow() && !IsSceneBoardWindow(node)) {
+        TraceFocusAppWindowPid(node);
+    }
 
     if (!ancestorNodeHasAnimation && node.GetUifirstDisabledByAnimationOverlap()) {
         node.SetUifirstDisabledByAnimationOverlap(false);

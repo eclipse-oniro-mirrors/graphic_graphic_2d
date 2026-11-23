@@ -360,6 +360,10 @@ private:
     void PushPendingMissionCenterScene(SystemAnimatedScenes scene);
     // return the ended scene only when all pending animations have ended
     SystemAnimatedScenes PopPendingMissionCenterScene();
+    // check if appWindow belong to SCB
+    bool IsSceneBoardWindow(const RSSurfaceRenderNode& node);
+    // Trace focus AppWindow's Pid
+    void TraceFocusAppWindowPid(RSSurfaceRenderNode& node);
 
     bool rotationChanged_ = false;
     bool isUiFirstOn_ = false;
