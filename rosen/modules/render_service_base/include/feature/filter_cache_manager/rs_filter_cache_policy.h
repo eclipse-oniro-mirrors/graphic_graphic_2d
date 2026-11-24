@@ -58,16 +58,16 @@ public:
 };
 
 // ------------------------------ Policy registry ------------------------------ //
-class RSB_EXPORT RSFilterCahcePolicyRegistry final {
+class RSB_EXPORT RSFilterCachePolicyRegistry final {
 public:
-    static RSFilterCahcePolicyRegistry& Instance();
+    static RSFilterCachePolicyRegistry& Instance();
 
     const IFilterCachePolicy& Get(FilterCachePolicyType policyType) const;
 private:
-    RSFilterCahcePolicyRegistry();
-    ~RSFilterCahcePolicyRegistry() = default;
-    RSFilterCahcePolicyRegistry(const RSFilterCahcePolicyRegistry&) = delete;
-    RSFilterCahcePolicyRegistry& operator=(const RSFilterCahcePolicyRegistry&) = delete;
+    RSFilterCachePolicyRegistry();
+    ~RSFilterCachePolicyRegistry() = default;
+    RSFilterCachePolicyRegistry(const RSFilterCachePolicyRegistry&) = delete;
+    RSFilterCachePolicyRegistry& operator=(const RSFilterCachePolicyRegistry&) = delete;
 
     std::unordered_map<FilterCachePolicyType, std::shared_ptr<IFilterCachePolicy>> policies_;
     std::shared_ptr<IFilterCachePolicy> defaultPolicy_;

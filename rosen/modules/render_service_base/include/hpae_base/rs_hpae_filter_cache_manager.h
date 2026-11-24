@@ -92,7 +92,7 @@ public:
 
     void ResetFilterCache(std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedSnapshot,
         std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedFilteredSnapshot, RectI snapshotRegion);
-    void InvalidateFilterCache(FilterCacheType clearType);
+    void InvalidateFilterCache(FilterClearType clearType);
 
     bool BlurContentChanged() {
         return blurContentChanged_;

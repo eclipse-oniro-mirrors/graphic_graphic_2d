@@ -263,6 +263,11 @@ bool RSDrawingFilter::CanSkipFrame(float radius)
     return radius > HEAVY_BLUR_THRESHOLD;
 }
 
+bool RSDrawingFilter::CanSkipFrame() const
+{
+    return renderFilter_ ? renderFilter_->CanSkipFrame() : canSkipFrame_;
+}
+
 void RSDrawingFilter::OnSync()
 {
     if (renderFilter_) {
@@ -344,6 +349,9 @@ void RSDrawingFilter::SetNGRenderFilter(std::shared_ptr<RSNGRenderFilterBase> fi
     if (!renderFilterHash_) {
         renderFilterHash_ = 0;
         return;
+    }
+    if (cachePolicy_ == FilterCachePolicyType::DEFAULT) {
+        SetCachePolicy(renderFilter_->GetCachePolicy());
     }
     renderFilterHash_ = renderFilter_->CalculateHash();
 }

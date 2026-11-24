@@ -82,7 +82,7 @@ public:
     void SetNodeFilterApsRate(int32_t nodeApsRate);
     void SetNodeFilterAppRate(int32_t nodeAppRate);
 
-    void ResolveCacheState(NodeId nodeId);
+    void ResolveCacheState();
 
     // ------------------------------ Sync API ------------------------------ //
     FilterCacheContext BuildCacheContext() const;

@@ -424,8 +424,6 @@ void ProcessGpuOfflineForTopLayer(
 
     void UpdateChildBlurBehindWindowAbsMatrix(RSRenderNode& node);
 
-    void CheckFilterNeedEnableDebug(RSEffectRenderNode& node, bool hasEffectNodeInParent);
-
     void UpdateFixedSize(RSLogicalDisplayRenderNode& node);
 
     void DisableOccludedHwcNodeInSkippedSubTree(const RSRenderNode& node) const;

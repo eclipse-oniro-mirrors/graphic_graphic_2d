@@ -15,11 +15,10 @@
 
 #include "feature/filter_cache_manager/rs_filter_skip_frame_controller.h"
 
-#if (defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK))
 #include "common/rs_optional_trace.h"
+#include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
 #include "render/rs_drawing_filter.h"
-#include "rs_trace.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -40,6 +39,7 @@ void RSFilterSkipFrameController::BindContext(const FilterCacheStagingParams& st
 
 bool RSFilterSkipFrameController::IsLargeArea(int width, int height)
 {
+    // Cached once: the threshold is immutable for the process lifetime
     static const auto threshold = RSSystemProperties::GetFilterCacheSizeThreshold();
     isLargeArea_ = width > threshold && height > threshold;
     return isLargeArea_;
@@ -47,37 +47,30 @@ bool RSFilterSkipFrameController::IsLargeArea(int width, int height)
 
 void RSFilterSkipFrameController::EvaluateSkipFrame(const std::shared_ptr<RSDrawingFilter>& filter)
 {
-    ResolveNodeFilterRate();
-    if (filter == nullptr) {
-        canSkipFrame_ = false;
-        skipFrameDecision_ = SkipFrameDecision();
-        return;
-    }
-    SkipFrameEvidence evidence = { isLargeArea_, cacheContext_->filterRegionChanged };
-    skipFrameDecision_ = RSFilterCahcePolicyRegistry::Instance()
-        .Get(cacheContext_->cachePolicy).EvaluateSkipFrame(evidence);
-    // Merge the filter capability into the decision; CanSkipFrame() exposes the merged
-    // result to the planner. The capability gates only the skip the policy claimed (the
-    // large-area rule); policy-owned fixed intervals (e.g. AIBar) survive on purpose.
-    canSkipFrame_ = filter->CanSkipFrame() && skipFrameDecision_.canSkip;
-    if (!filter->CanSkipFrame() && skipFrameDecision_.canSkip) {
-        skipFrameDecision_.skipInterval = 0;
-    }
+    skipFrameDecision_ = RSFilterCachePolicyRegistry::Instance()
+        .Get(cacheContext_->cachePolicy)
+        .EvaluateSkipFrame(SkipFrameEvidence(isLargeArea_, cacheContext_->filterRegionChanged));
+    RS_OPTIONAL_TRACE_NAME_FMT("EvaluateSkipFrame skipDecision: %s", skipFrameDecision_.reason.c_str());
+    canSkipFrame_ = filter != nullptr && filter->CanSkipFrame() && skipFrameDecision_.canSkip;
 }
 
 void RSFilterSkipFrameController::ResetIntervalOnCacheInvalid(bool rotationChanged)
 {
-    ResolveNodeFilterRate();
-    CacheIntervalPlan plan = ResolveIntervalPlan(rotationChanged);
-    budget_.Set(plan.source, plan.frames);
     pendingPurge_ = false;
+    isAIBarInteractWithHWC_ = false;
+    auto plan = ResolveIntervalPlan(rotationChanged);
+    RS_OPTIONAL_TRACE_NAME_FMT("RSFilterSkipFrameController::ResetIntervalOnCacheInvalid source:%d frames:%d",
+        static_cast<int>(plan.source), plan.frames);
+    budget_.Set(plan.source, plan.frames);
 }
 
 void RSFilterSkipFrameController::ReduceIntervalOnCacheInvalid()
 {
-    ResolveNodeFilterRate();
-    if (isAIBarInteractWithHWC_ || cacheContext_->filterInteractWithDirty ||
-        stagingParams_->rotationChanged || (nodeFilterRate_ > 0 && !IsGradientBlur())) {
+    RS_OPTIONAL_TRACE_NAME_FMT("RSFilterSkipFrameController::ReduceIntervalOnCacheInvalid "
+        "isAIBarInteractWithHWC:%d filterBelowDirty:%d rotationChanged:%d IsNodeRateDriven:%d",
+        isAIBarInteractWithHWC_, cacheContext_->filterBelowDirty, stagingParams_->rotationChanged, IsNodeRateDriven());
+    if (isAIBarInteractWithHWC_ || cacheContext_->filterBelowDirty ||
+        stagingParams_->rotationChanged || IsNodeRateDriven()) {
         ReduceCacheUpdateInterval();
     }
     isAIBarInteractWithHWC_ = false;
@@ -85,18 +78,14 @@ void RSFilterSkipFrameController::ReduceIntervalOnCacheInvalid()
 
 bool RSFilterSkipFrameController::ReduceCacheUpdateInterval(bool needCheckPendingPurge)
 {
-    if (budget_.IsExhausted()) {
+    RS_OPTIONAL_TRACE_NAME_FMT("RSFilterSkipFrameController::ReduceCacheUpdateInterval remaining:%d "
+        "needCheckPendingPurge:%d pendingPurge:%d", budget_.GetRemaining(), needCheckPendingPurge, pendingPurge_);
+    if (!budget_.HasRemaining()) {
         return false;
     }
-
-    if (needCheckPendingPurge) {
-        if (pendingPurge_) {
-            budget_.Tick();
-        }
+    if (needCheckPendingPurge && !pendingPurge_) {
         return true;
     }
-
-    RS_TRACE_NAME_FMT("ReduceCacheUpdateInterval remaining:%d", budget_.GetRemaining());
     budget_.Tick();
     pendingPurge_ = true;
     return true;
@@ -109,28 +98,26 @@ void RSFilterSkipFrameController::ForceImmediateInterval()
 
 bool RSFilterSkipFrameController::IsSkippingFrame() const
 {
-    return (cacheContext_->filterInteractWithDirty || stagingParams_->rotationChanged) &&
+    return (cacheContext_->filterBelowDirty || stagingParams_->rotationChanged) &&
         budget_.HasRemaining();
 }
 
 bool RSFilterSkipFrameController::IsPendingPurge() const
 {
-    if (nodeFilterRate_ > 0) {
+    if (IsNodeRateDriven()) {
         return false;
     }
-    return !cacheContext_->filterInteractWithDirty && pendingPurge_;
+    return !cacheContext_->filterBelowDirty && pendingPurge_;
 }
 
 RSFilterSkipFrameController::AIBarCacheResult RSFilterSkipFrameController::CheckAndUpdateAIBarCacheStatus(
     bool intersectHwcDamage)
 {
-    // mark once HWC damage intersects, or a previous cache consume left a pending purge
-    // (AIBar has been intersected with damage during cache consuming)
     if (intersectHwcDamage || pendingPurge_) {
         isAIBarInteractWithHWC_ = true;
     }
-    RS_OPTIONAL_TRACE_NAME_FMT("RSFilterSkipFrameController::CheckAndUpdateAIBarCacheStatus \
-        remaining:%d forceClearCacheForLastFrame:%d",
+    RS_OPTIONAL_TRACE_NAME_FMT("RSFilterSkipFrameController::CheckAndUpdateAIBarCacheStatus "
+        "remaining:%d forceClearCacheForLastFrame:%d",
         budget_.GetRemaining(), cacheContext_->forceClearCacheForLastFrame);
     AIBarCacheResult result;
     if (budget_.IsExhausted() || cacheContext_->forceClearCacheForLastFrame) {
@@ -144,17 +131,19 @@ RSFilterSkipFrameController::AIBarCacheResult RSFilterSkipFrameController::Check
 
 bool RSFilterSkipFrameController::IsNodeRateDriven() const
 {
-    return nodeFilterRate_ > 0;
+    return nodeFilterRate_ > 0 && !IsGradientBlur();
 }
 
 void RSFilterSkipFrameController::SetNodeFilterApsRate(int32_t nodeApsRate)
 {
     nodeFilterApsRate_ = nodeApsRate;
+    ResolveNodeFilterRate();
 }
 
 void RSFilterSkipFrameController::SetNodeFilterAppRate(int32_t nodeAppRate)
 {
     nodeFilterAppRate_ = nodeAppRate;
+    ResolveNodeFilterRate();
 }
 
 void RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(uint32_t rate)
@@ -167,11 +156,10 @@ uint32_t RSFilterSkipFrameController::GetCurrentVsyncRefreshRate()
     return currentVsyncRefreshRate_.load(std::memory_order_relaxed);
 }
 
-int RSFilterSkipFrameController::CalApsCacheUpdateInterval(
-    int cacheUpdateIntervalTmp, int32_t nodeTargetRate) const
+int RSFilterSkipFrameController::CalApsCacheUpdateInterval(int cacheUpdateIntervalTmp, int32_t nodeTargetRate) const
 {
     int32_t realtimeRate = RSFilterSkipFrameController::GetCurrentVsyncRefreshRate();
-    RS_TRACE_NAME_FMT("CalApsCacheUpdateInterval realtimeRate:%d", realtimeRate);
+    RS_OPTIONAL_TRACE_NAME_FMT("CalApsCacheUpdateInterval realtimeRate:%d", realtimeRate);
     if (realtimeRate < nodeTargetRate) {
         cacheUpdateIntervalTmp = 0;
     } else {
@@ -187,7 +175,7 @@ void RSFilterSkipFrameController::ResolveNodeFilterRate()
 
 bool RSFilterSkipFrameController::IsGradientBlur() const
 {
-    return *filterType_ == RSFilter::LINEAR_GRADIENT_BLUR;
+    return filterType_ != nullptr && *filterType_ == RSFilter::LINEAR_GRADIENT_BLUR;
 }
 
 CacheIntervalPlan RSFilterSkipFrameController::ResolveIntervalPlan(bool rotationChanged) const
@@ -195,11 +183,12 @@ CacheIntervalPlan RSFilterSkipFrameController::ResolveIntervalPlan(bool rotation
     if (rotationChanged) {
         return { CacheIntervalSource::ROTATION, ROTATION_CACHE_UPDATE_INTERVAL };
     }
-    if (nodeFilterRate_ > 0 && !IsGradientBlur()) {
+    if (IsNodeRateDriven()) {
         return { CacheIntervalSource::NODE_RATE,
             CalApsCacheUpdateInterval(RSSystemProperties::GetFilterCacheUpdateInterval(), nodeFilterRate_) };
     }
-    return { CacheIntervalSource::FILTER_POLICY, skipFrameDecision_.skipInterval };
+    return { CacheIntervalSource::FILTER_POLICY,
+        canSkipFrame_ ? skipFrameDecision_.skipInterval : 0};
 }
 } // namespace Rosen
 } // namespace OHOS

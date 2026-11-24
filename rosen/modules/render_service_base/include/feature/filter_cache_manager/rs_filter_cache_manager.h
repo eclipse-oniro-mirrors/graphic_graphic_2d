@@ -75,10 +75,10 @@ public:
     void ResetFilterCache(std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedSnapshot,
         std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedFilteredSnapshot, RectI snapshotRegion,
         bool isHpaeCachedFilteredSnapshot = false);
-    void InvalidateFilterCache(FilterCacheType clearType = FilterCacheType::BOTH);
+    void InvalidateFilterCache(FilterCacheType clearType, const std::string& reason);
     bool ForceUpadateCacheByHpae();
-    bool DrawFilterUsingHpae(RSPaintFilterCanvas& paintFilterCanvas, const std::shared_ptr<RSFilter>& filter,
-            IFilterCacheBackend* cacheBackend, NodeId nodeId);
+    bool DrawFilterUsingHpae(RSPaintFilterCanvas& paintFilterCanvas,
+        const std::shared_ptr<RSFilter>& filter, NodeId nodeId);
 
     // ------------------------------ Sync API ------------------------------ // 
     void ApplyCacheContext(const FilterCacheContext& cacheContext);
@@ -119,7 +119,7 @@ private:
     std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedSnapshot_ = nullptr;
     std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedFilteredSnapshot_ = nullptr;
     RectI snapshotRegion_; // Note: in device coordinate.
-    std::unique_ptr<IFilterCacheBackend> cacheBackend_;
+    std::unique_ptr<IFilterCacheBackend> backend_;
     bool isHpaeCachedFilteredSnapshot_ = false;
     bool snapshotNeedUpdate_ = false;
     bool takeNewSnapshot_ = false;

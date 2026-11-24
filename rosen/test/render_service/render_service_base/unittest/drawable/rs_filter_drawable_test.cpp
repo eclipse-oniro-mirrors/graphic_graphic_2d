@@ -353,12 +353,11 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_MarkMethod, TestSize.Level1)
     drawable->GetCachePlanner()->MarkEffectNode();
     drawable->GetCachePlanner()->MarkRotationChanged();
     drawable->GetCachePlanner()->MarkForceClearCacheWithLastFrame();
-    drawable->GetCachePlanner()->ResolveCacheState(drawable->stagingNodeId_);
-    drawable->GetCachePlanner()->MarkInForegroundFilterAndCheckNeedForceClearCache(INVALID_NODEID);
+    drawable->GetCachePlanner()->ResolveCacheState();
     drawable->GetCachePlanner()->MarkAIBarCacheStatus(true);
     drawable->cachePlanner_->cacheContext_.filterType = RSFilter::NONE;
     drawable->GetCachePlanner()->MarkAIBarForceReduceInterval(true);
-    drawable->cachePlanner_->cacheContext_.filterType = RSFilter::AIBAR;
+    drawable->cachePlanner_->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;
     drawable->GetCachePlanner()->MarkAIBarForceReduceInterval(true);
     drawable->GetCachePlanner()->MarkAIBarForceReduceInterval(false);
 
@@ -371,8 +370,7 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_MarkMethod, TestSize.Level1)
     drawable->GetCachePlanner()->MarkEffectNode();
     drawable->GetCachePlanner()->MarkRotationChanged();
     drawable->GetCachePlanner()->MarkForceClearCacheWithLastFrame();
-    drawable->GetCachePlanner()->ResolveCacheState(drawable->stagingNodeId_);
-    drawable->GetCachePlanner()->MarkInForegroundFilterAndCheckNeedForceClearCache(INVALID_NODEID);
+    drawable->GetCachePlanner()->ResolveCacheState();
     drawable->GetCachePlanner()->MarkAIBarCacheStatus(true);
     drawable->GetCachePlanner()->MarkAIBarForceReduceInterval(true);
 }

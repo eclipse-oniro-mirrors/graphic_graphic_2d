@@ -69,6 +69,7 @@ class RSColorPickerDrawable;
 class RSFilterDrawable;
 class RSRenderNodeDrawableAdapter;
 class RSRenderNodeShadowDrawable;
+class RSFilterCachePlanner;
 }
 class RSRenderParams;
 class RSContext;
@@ -764,6 +765,9 @@ public:
         std::shared_ptr<DrawableV2::RSFilterDrawable>& filterDrawable, RSDrawableSlot slot);
 #endif
     bool IsFilterCacheValid() const;
+    // Resolves the planner of the filter drawable carrying the AIBar policy.
+    // preferCompositing picks the compositing slot over the background slot when set.
+    RSFilterCachePlanner* GetAIBarCachePlanner(bool preferCompositing) const;
     bool IsAIBarFilter() const;
     bool CheckAndUpdateAIBarCacheStatus(bool intersectHwcDamage) const;
     // Return true if the cache interval of aibar has been successfully reduced; otherwise, return false.

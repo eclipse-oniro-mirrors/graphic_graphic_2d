@@ -1337,7 +1337,7 @@ HWTEST_F(RSRenderNodeTest2, UpdatePendingPurgeFilterDirtyRect002, TestSize.Level
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(slot)] = filterDrawable;
     filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
     filterDrawable->cachePlanner_->skipFrameController_.pendingPurge_ = true;
-    filterDrawable->cachePlanner_->cacheContext_.filterInteractWithDirty = false;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = false;
 
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     rsDirtyManager->GetFilterCollector().AddPendingPurgeFilterRegion(Occlusion::Region(Occlusion::Rect(0, 0, 60, 60)));
@@ -1404,7 +1404,7 @@ HWTEST_F(RSRenderNodeTest2, UpdatePendingPurgeFilterDirtyRect005, TestSize.Level
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(slot)] = filterDrawable;
     filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
     filterDrawable->cachePlanner_->skipFrameController_.pendingPurge_ = true;
-    filterDrawable->cachePlanner_->cacheContext_.filterInteractWithDirty = false;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = false;
     node.lastFilterRegion_ = RectI(80, 80, 100, 100);
 
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
@@ -1433,7 +1433,7 @@ HWTEST_F(RSRenderNodeTest2, UpdatePendingPurgeFilterDirtyRect006, TestSize.Level
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(slot)] = filterDrawable;
     filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
     filterDrawable->cachePlanner_->skipFrameController_.pendingPurge_ = false;
-    filterDrawable->cachePlanner_->cacheContext_.filterInteractWithDirty = false;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = false;
 
     auto filterRegion = Occlusion::Region(node.GetFilterRect());
     node.lastFilterRegion_ = node.GetFilterRect();
@@ -2950,7 +2950,7 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags02, TestSize.Level1)
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     filterDrawable->cachePlanner_->stagingParams_.forceClearCache = true;
     filterDrawable->cachePlanner_->cacheContext_.forceUseCache = true;
-    filterDrawable->cachePlanner_->cacheContext_.filterInteractWithDirty = true;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = true;
     filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
@@ -2997,7 +2997,7 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags04, TestSize.Level1)
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     filterDrawable->cachePlanner_->stagingParams_.forceClearCache = true;
     filterDrawable->cachePlanner_->cacheContext_.forceUseCache = false;
-    filterDrawable->cachePlanner_->cacheContext_.filterInteractWithDirty = true;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = true;
     filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
@@ -3021,7 +3021,7 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags05, TestSize.Level1)
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     filterDrawable->cachePlanner_->stagingParams_.forceClearCache = true;
     filterDrawable->cachePlanner_->cacheContext_.forceUseCache = true;
-    filterDrawable->cachePlanner_->cacheContext_.filterInteractWithDirty = false;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = false;
     filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
@@ -3045,7 +3045,7 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags06, TestSize.Level1)
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     filterDrawable->cachePlanner_->stagingParams_.forceClearCache = true;
     filterDrawable->cachePlanner_->cacheContext_.forceUseCache = false;
-    filterDrawable->cachePlanner_->cacheContext_.filterInteractWithDirty = false;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = false;
     filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
@@ -3069,7 +3069,7 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags07, TestSize.Level1)
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     filterDrawable->cachePlanner_->stagingParams_.forceClearCache = true;
     filterDrawable->cachePlanner_->cacheContext_.forceUseCache = true;
-    filterDrawable->cachePlanner_->cacheContext_.filterInteractWithDirty = false;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = false;
     filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
@@ -3093,7 +3093,7 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags08, TestSize.Level1)
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     filterDrawable->cachePlanner_->stagingParams_.forceClearCache = true;
     filterDrawable->cachePlanner_->cacheContext_.forceUseCache = false;
-    filterDrawable->cachePlanner_->cacheContext_.filterInteractWithDirty = false;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = false;
     filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
@@ -3116,7 +3116,7 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags009, TestSize.Level1)
     filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
     filterDrawable->cachePlanner_->stagingParams_.forceClearCache = false;
     filterDrawable->cachePlanner_->cacheContext_.forceUseCache = false;
-    filterDrawable->cachePlanner_->cacheContext_.filterInteractWithDirty = false;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = false;
     filterDrawable->cachePlanner_->skipFrameController_.pendingPurge_ = false;
     filterDrawable->stagingVisibleRectInfo_ = std::make_unique<DrawableV2::RSFilterDrawable::FilterVisibleRectInfo>();
     filterDrawable->stagingVisibleRectInfo_->snapshotRect_ = RectI(0, 0, 10, 10);

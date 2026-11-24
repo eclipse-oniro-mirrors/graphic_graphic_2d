@@ -2036,7 +2036,6 @@ void RSUniRenderVisitor::QuickPrepareEffectRenderNode(RSEffectRenderNode& node, 
     UpdateRotationStatusForEffectNode(node);
     CheckFilterCacheNeedForceClearOrSave(node);
     MarkFilterOffscreenNodeAndCheckNeedForceClearCache(node);
-    CheckFilterNeedEnableDebug(node, hasEffectNodeInParent);
     RectI prepareClipRect = prepareClipRect_;
     bool hasAccumulatedClip = hasAccumulatedClip_;
     dirtyFlag_ =
@@ -4942,17 +4941,6 @@ void RSUniRenderVisitor::UpdateChildBlurBehindWindowAbsMatrix(RSRenderNode& node
         }
         child->GetRenderProperties().GetBoundsGeometry()->SetAbsMatrix(absMatrix);
     }
-}
-
-void RSUniRenderVisitor::CheckFilterNeedEnableDebug(RSEffectRenderNode& node,
-    bool hasEffectNodeInParent)
-{
-    if (hasEffectNodeInParent || curSurfaceNode_ == nullptr ||
-        curSurfaceNode_->GetSurfaceWindowType() != SurfaceWindowType::SCB_DESKTOP) {
-        return;
-    }
-
-    node.MarkFilterDebugEnabled();
 }
 
 void RSUniRenderVisitor::UpdateFixedSize(RSLogicalDisplayRenderNode& node)

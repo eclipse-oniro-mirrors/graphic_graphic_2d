@@ -23,6 +23,7 @@
 #include "effect/color_matrix.h"
 #include "effect/image_filter.h"
 #include "effect/runtime_shader_builder.h"
+#include "feature/filter_cache_manager/rs_filter_cache_params.h"
 #include "render/rs_filter.h"
 #include "render/rs_kawase_blur.h"
 #include "render/rs_hps_blur.h"
@@ -101,14 +102,21 @@ public:
 
     void SetDarkScale(float darkScale);
 
-    bool CanSkipFrame() const
-    {
-        return canSkipFrame_;
-    }
+    bool CanSkipFrame() const;
 
     void SetSkipFrame(bool canSkipFrame)
     {
         canSkipFrame_ = canSkipFrame;
+    }
+
+    void SetCachePolicy(FilterCachePolicyType cachePolicy)
+    {
+        cachePolicy_ = cachePolicy;
+    }
+
+    FilterCachePolicyType GetCachePolicy() const
+    {
+        return cachePolicy_;
     }
 
     bool HasCustomRegion() const
@@ -206,6 +214,7 @@ private:
     uint32_t renderFilterHash_ = 0;
     bool canSkipFrame_ = false;
     bool canSkipMaskColor_ = false;
+    FilterCachePolicyType cachePolicy_ = FilterCachePolicyType::DEFAULT;
     // Indicates whether a custom region is set for the filter
     bool hasCustomRegion_ = false;
     float saturationForHPS_ = 1.f;

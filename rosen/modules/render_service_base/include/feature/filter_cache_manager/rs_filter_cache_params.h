@@ -103,9 +103,12 @@ enum class FilterCacheType : uint8_t {
 using FilterClearType = FilterCacheType;
 
 // Next cache state computed by the planner each frame, applied through UpdateFlags.
-struct FilterCacheState {
-    FilterCacheType clearType = FilterCacheType::BOTH;
-    bool cacheValid = false;
+enum class FilterCacheState : uint8_t {
+    NO_CACHE = 0,
+    USE_CACHE,
+    FORCE_USE_CACHE,
+    NEED_CLEAR_BOTH,
+    NEED_CLEAR_FILTERED,
 };
 
 struct FilterCacheContext {
@@ -117,7 +120,7 @@ struct FilterCacheContext {
     FilterCacheType clearType = FilterCacheType::NONE;
     NodeId offscreenNodeId = INVALID_NODEID;
     bool filterRegionChanged = false;
-    bool filterInteractWithDirty = false;
+    bool filterBelowDirty = false;
     RSFilter::FilterType filterType = RSFilter::NONE;
     bool isOccluded = false;
     // Selected by the planner in ResolveCacheState, persists across staging resets.

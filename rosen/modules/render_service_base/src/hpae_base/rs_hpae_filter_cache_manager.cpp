@@ -138,18 +138,18 @@ bool RSHpaeFilterCacheManager::IsCacheValid()
     return cachedSnapshot_ != nullptr || cachedFilteredSnapshot_ != nullptr;
 }
 
-void RSHpaeFilterCacheManager::InvalidateFilterCache(FilterCacheType clearType)
+void RSHpaeFilterCacheManager::InvalidateFilterCache(FilterClearType clearType)
 {
-    if (clearType == FilterCacheType::BOTH) {
+    if (clearType == FilterClearType::BOTH) {
         cachedSnapshot_.reset();
         cachedFilteredSnapshot_.reset();
         return;
     }
-    if (clearType == FilterCacheType::SNAPSHOT) {
+    if (clearType == FilterClearType::SNAPSHOT) {
         cachedSnapshot_.reset();
         return;
     }
-    if (clearType == FilterCacheType::FILTERED_SNAPSHOT) {
+    if (clearType == FilterClearType::FILTERED_SNAPSHOT) {
         cachedFilteredSnapshot_.reset();
     }
 }
