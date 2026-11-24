@@ -1019,13 +1019,6 @@ void RSRenderComposer::Redraw(const sptr<Surface>& surface, const std::vector<st
     }
 #else
     auto renderFrameConfig = RSBaseRenderUtil::GetFrameBufferRequestConfig(composerScreenInfo_, isProtected);
-    GraphicColorGamut colorGamut = GRAPHIC_COLOR_GAMUT_SRGB;
-    GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
-    uint32_t targetWidth = composerScreenInfo_.phyWidth;
-    uint32_t targetHeight = composerScreenInfo_.phyHeight;
-    GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers, targetWidth, targetHeight);
-    (void)colorGamut;
-    (void)pixelFormat;
 #endif
     // override redraw frame buffer with physical screen resolution.
     renderFrameConfig.width = static_cast<int32_t>(targetWidth);
@@ -1221,7 +1214,6 @@ bool RSRenderComposer::ConvertColorGamutToSpaceType(const GraphicColorGamut& col
     colorSpaceType = RS_TO_COMMON_COLOR_SPACE_TYPE_MAP.at(colorGamut);
     return true;
 }
-#endif
 
 bool RSRenderComposer::GetDisplayClientTargetProperty(GraphicPixelFormat& pixelFormat, GraphicColorGamut& colorGamut,
     const std::vector<std::shared_ptr<RSLayer>>& layers, uint32_t& width, uint32_t& height)
@@ -1238,25 +1230,16 @@ bool RSRenderComposer::GetDisplayClientTargetProperty(GraphicPixelFormat& pixelF
         } else {
             RS_LOGD_IF(DEBUG_COMPOSER,
                 "GetDisplayClientTargetProperty failed, ret: %{public}d, fallback to computed values", ret);
-#ifdef USE_VIDEO_PROCESSING_ENGINE
             pixelFormat = ComputeTargetPixelFormat(layers);
-#else
-            pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
-            (void)layers;
-#endif
             return false;
         }
     } else {
         RS_LOGD_IF(DEBUG_COMPOSER, "output returned nullptr, fallback to computed values");
-#ifdef USE_VIDEO_PROCESSING_ENGINE
         pixelFormat = ComputeTargetPixelFormat(layers);
-#else
-        pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
-        (void)layers;
-#endif
         return false;
     }
 }
+#endif
 
 void RSRenderComposer::ContextRegisterPostTask()
 {
