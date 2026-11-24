@@ -99,15 +99,6 @@ bool HdiDeviceImpl::Init()
         usleep(GET_COMPOSER_DELAY_TIME);
     }
 
-    if (g_composer == nullptr) {
-        g_composer = Composer::V1_5::IDisplayComposerInterface::Get();
-        if (g_composer == nullptr) {
-            HLOGE("IDisplayComposerInterface::Get return nullptr.");
-            return false;
-        }
-        HLOGD("%{public}s:get display_composer_service remote object failed!", __func__);
-        usleep(GET_COMPOSER_DELAY_TIME);
-    }
     if (g_composer != nullptr) {
         return true;
     }
@@ -839,9 +830,13 @@ int32_t HdiDeviceImpl::RegHwcEventCallback(const RSHwcEventCallback& callback, v
 int32_t HdiDeviceImpl::GetDisplayClientTargetProperty(uint32_t screenId, int32_t& pixelFormat, int32_t& dataspace,
     uint32_t& width, uint32_t& height)
 {
+    if (g_composer_v6 != nullptr) {
+        ClientTargetPropertyInfo info{pixelFormat, dataspace, width, height};
+        return g_composer_v6->GetDisplayClientTargetPropertyInfo(screenId, info);
+    }
     CHECK_FUNC(g_composer);
     // width/height out-params not yet provided by the underlying HDI interface; leave them unchanged.
-    return g_composer->GetDisplayClientTargetProperty(screenId, pixelFormat, dataspace, width, height);
+    return g_composer->GetDisplayClientTargetProperty(screenId, pixelFormat, dataspace);
 }
 
 int32_t HdiDeviceImpl::SetTunnelLayerBuffer(uint32_t screenId, uint64_t tunnleId, const BufferHandle* inHandle,
