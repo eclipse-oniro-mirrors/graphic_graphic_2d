@@ -98,7 +98,6 @@ bool HdiDeviceImpl::Init()
         HLOGD("%{public}s:get display_composer_service remote object failed!", __func__);
         usleep(GET_COMPOSER_DELAY_TIME);
     }
-
     if (g_composer != nullptr) {
         return true;
     }

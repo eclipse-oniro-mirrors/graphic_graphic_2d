@@ -1020,7 +1020,9 @@ void RSRenderComposer::Redraw(const sptr<Surface>& surface, const std::vector<st
 #else
     auto renderFrameConfig = RSBaseRenderUtil::GetFrameBufferRequestConfig(composerScreenInfo_, isProtected);
 #endif
-    // override redraw frame buffer with physical screen resolution.
+    composerScreenInfo_.skipRogPostScale = (targetWidth != composerScreenInfo_.phyWidth ||
+        targetHeight != composerScreenInfo_.phyHeight);
+    // override redraw frame buffer with target resolution
     renderFrameConfig.width = static_cast<int32_t>(targetWidth);
     renderFrameConfig.height = static_cast<int32_t>(targetHeight);
 
