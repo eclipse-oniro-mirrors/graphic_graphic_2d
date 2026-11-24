@@ -3518,12 +3518,12 @@ HWTEST_F(RSRenderNodeTest2, GetFilterDrawable2, TestSize.Level1)
 }
 
 /**
- * @tc.name: MarkFilterInForegroundFilterAndCheckNeedForceClearCache
- * @tc.desc: MarkFilterInForegroundFilterAndCheckNeedForceClearCache test
+ * @tc.name: MarkFilterOffscreenNodeAndCheckNeedForceClearCache
+ * @tc.desc: MarkFilterOffscreenNodeAndCheckNeedForceClearCache test
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSRenderNodeTest2, MarkFilterInForegroundFilterAndCheckNeedForceClearCache, TestSize.Level1)
+HWTEST_F(RSRenderNodeTest2, MarkFilterOffscreenNodeAndCheckNeedForceClearCache, TestSize.Level1)
 {
     // material filter
     RSRenderNode backgroundNode(id, context);
@@ -3532,7 +3532,7 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterInForegroundFilterAndCheckNeedForceClearCa
     bgProperties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     auto filterDrawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
     backgroundNode.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = filterDrawable;
-    backgroundNode.MarkFilterInForegroundFilterAndCheckNeedForceClearCache(id);
+    backgroundNode.MarkFilterOffscreenNodeAndCheckNeedForceClearCache(id);
     EXPECT_EQ(filterDrawable->cachePlanner_->stagingParams_.forceClearCache, false);
 }
 

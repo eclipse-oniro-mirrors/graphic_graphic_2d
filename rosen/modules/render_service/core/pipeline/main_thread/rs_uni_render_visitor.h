@@ -185,7 +185,7 @@ public:
 
     void ResetCrossNodesVisitedStatus();
 
-    void MarkFilterInForegroundFilterAndCheckNeedForceClearCache(RSRenderNode& node);
+    void MarkFilterOffscreenNodeAndCheckNeedForceClearCache(RSRenderNode& node);
 
     void UpdateOffscreenCanvasNodeId(RSCanvasRenderNode& node);
 

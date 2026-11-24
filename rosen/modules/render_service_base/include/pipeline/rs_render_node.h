@@ -769,7 +769,7 @@ public:
     // Return true if the cache interval of aibar has been successfully reduced; otherwise, return false.
     bool ForceReduceAIBarCacheInterval(bool intersectHwcDamage);
     void MarkForceClearFilterCacheWithInvisible();
-    void MarkFilterInForegroundFilterAndCheckNeedForceClearCache(NodeId offscreenCanvasNodeId);
+    void MarkFilterOffscreenNodeAndCheckNeedForceClearCache(NodeId offscreenCanvasNodeId);
 
     // used for renderGroup
     void SetDrawingCacheType(RSDrawingCacheType cacheType);
