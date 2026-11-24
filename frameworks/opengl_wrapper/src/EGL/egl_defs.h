@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+ * Copyright (c) 2022 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -39,7 +39,7 @@ extern char const * const gGlApiNames1[GLES_API_NUM];
 extern char const * const gGlApiNames2[GLES_API_NUM];
 extern char const * const gGlApiNames3[GLES_API_NUM];
 #ifdef OPENGL_WRAPPER_ENABLE_GL4
-constexpr const char *SUPPORT_GL_TO_VK = "const.graphic.gl_to_vk_support";
+constexpr const char* SUPPORT_GL_TO_VK = "const.graphic.gl_to_vk_support";
 extern char const * const gGlApiNames4[OPENGL_API_NUM];
 extern PFNEGLGETPROCADDRESSPROC gGetProcAddress;
 #endif

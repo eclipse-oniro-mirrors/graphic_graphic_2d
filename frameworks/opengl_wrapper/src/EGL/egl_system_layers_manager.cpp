@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -128,7 +128,7 @@ bool EglSystemLayersManager::GetJsonConfig(Json::Value &configData)
         return GetDefaultJsonConfig(configData);
     }
 
-    std::ifstream configFile(std::string(realPath), std::ifstream::in);
+    std::ifstream configFile(realPath, std::ifstream::in);
     if (!configFile.good()) {
         WLOGE("Failed to open system json config file");
         return GetDefaultJsonConfig(configData);

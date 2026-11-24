@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+ * Copyright (c) 2022 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -110,9 +110,9 @@ public:
 
     EGLBoolean SwapBuffersWithDamageKHR(EGLSurface draw, EGLint *rects, EGLint nRects);
     EGLBoolean SetDamageRegionKHR(EGLSurface surf, EGLint *rects, EGLint nRects);
-    EGLBoolean GetCompositorTimingSupportedANDROID(EGLSurface surface, EGLint name);
-    EGLBoolean GetFrameTimestampSupportedANDROID(EGLSurface surface, EGLint timestamp);
-    EGLBoolean PresentationTimeANDROID(EGLSurface surface, EGLnsecsANDROID time);
+    EGLBoolean GetCompositorTimingSupportedAndro[REPLACED](EGLSurface surface, EGLint name);
+    EGLBoolean GetFrameTimestampSupportedAndro[REPLACED](EGLSurface surface, EGLint timestamp);
+    EGLBoolean PresentationTimeAndro[REPLACED](EGLSurface surface, EGLnsecsAndro[REPLACED] time);
     EGLSurface CreatePlatformWindowSurfaceEXT(EGLConfig config, void *nativeWindow, const EGLint *attribList);
     EGLSurface CreatePlatformPixmapSurfaceEXT(EGLConfig config, void *nativePixmap, const EGLint *attribList);
     EGLBoolean SwapBuffersWithDamageEXT(EGLSurface surface, const EGLint *rects, EGLint nRects);
@@ -126,7 +126,7 @@ private:
     void ClearObjects();
     EGLBoolean InternalMakeCurrent(EglWrapperSurface *draw, EglWrapperSurface *read, EglWrapperContext *ctx,
         bool isAfterHook = false, EglWrapperContext *curCtx = nullptr);
-    std::vector<EGLint> ExtractNonColorspaceInfoFromAttribs(const EGLint *attrbList);
+    std::vector<EGLint> ExtractNonColorspaceInfoFromAttribs(const EGLint *attribList);
 
 #if USE_IGRAPHICS_EXTENDS_HOOKS
     void ChooseHookTable(bool isAfterHook, const EglWrapperContext *ctx, const EglWrapperContext *curCtx,

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025-2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2025-2026 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -202,9 +202,7 @@ HWTEST_F(EglWrapperCustomTest, EglSetEngineNameImplTest005, Level1)
     auto tempGetProcAddr = gWrapperHook.egl.eglGetProcAddress;
 
     gWrapperHook.isLoad = true;
-    gWrapperHook.egl.eglGetProcAddress = +[](const char*) -> __eglMustCastToProperFunctionPointerType {
-        return nullptr;
-    };
+    gWrapperHook.egl.eglGetProcAddress = +[](const char*) -> __eglMustCastToProperFunctionPointerType { return nullptr; };
 
     auto result = func(dpy, "test_engine");
     EXPECT_EQ(result, EGL_FALSE);

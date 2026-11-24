@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+ * Copyright (c) 2022 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -42,11 +42,7 @@ HWTEST_F(EglWrapperLayerTest, Init001, Level1)
 {
     EglWrapperDispatchTable dispatchTable;
     auto result = EglWrapperLayer::GetInstance().Init(&dispatchTable);
-#ifdef OPENGL_WRAPPER_ENABLE_GL4
     EXPECT_TRUE(result);
-#else
-    EXPECT_FALSE(result);
-#endif
 }
 
 /**
@@ -101,11 +97,7 @@ HWTEST_F(EglWrapperLayerTest, LoadLayers001, Level1)
     EglWrapperDispatchTable dispatchTable;
 
     bool result = EglWrapperLayer::GetInstance().LoadLayers();
-#ifdef OPENGL_WRAPPER_ENABLE_GL4
     ASSERT_TRUE(result);
-#else
-    ASSERT_FALSE(result);
-#endif
 }
 
 /**

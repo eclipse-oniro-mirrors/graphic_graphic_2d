@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+ * Copyright (c) 2022 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -55,9 +55,9 @@ static constexpr const char *EXTENSION_VALUE =
     "EGL_EXT_create_context_robustness "
     "EGL_EXT_image_gl_colorspace "
     "EGL_EXT_platform_base "
-    "EGL_ANDROID_presentation_time "
-    "EGL_ANDROID_get_native_client_buffer "
-    "EGL_ANDROID_native_fence_sync "
+    "EGL_Andro[REPLACED]_presentation_time "
+    "EGL_Andro[REPLACED]_get_native_client_buffer "
+    "EGL_Andro[REPLACED]_native_fence_sync "
     "EGL_KHR_partial_update "
     "EGL_KHR_image "
     "EGL_KHR_fence_sync "
@@ -81,7 +81,7 @@ static constexpr const char *WIDE_COLOR_AND_HDR_EXTENSIONS =
 #define EGL_GL_COLORSPACE_BT2020_HLG_EXT  0x3540
 #endif /* EGL_EXT_gl_colorspace_bt2020_hlg */
 
-const std::unordered_map<EGLint, OH_NativeBuffer_ColorSpace> WIDE_COLORSPACE_EGL_TO_NATIVE = {
+const std::unordered_map<EGLint, OH_NativeBuffer_ColorSpace>  WIDE_COLORSPACE_EGL_TO_NATIVE = {
     {EGL_GL_COLORSPACE_DISPLAY_P3_LINEAR_EXT, OH_COLORSPACE_LINEAR_P3},
     {EGL_GL_COLORSPACE_DISPLAY_P3_EXT, OH_COLORSPACE_P3_FULL},
     {EGL_GL_COLORSPACE_DISPLAY_P3_PASSTHROUGH_EXT, OH_COLORSPACE_DISPLAY_P3_SRGB},
@@ -599,10 +599,10 @@ EGLSurface EglWrapperDisplay::CreateEglSurface(EGLConfig config,
         WLOGD("CreateEglSurface hasColorSpaceSupport_: %{public}d,"
             "hasWideColorAndHdrSupport_ %{public}d , requestWideColor %{public}d",
             hasColorSpaceSupport_, hasWideColorAndHdrSupport_, requestWideColor);
-        // 3 terms progressively has color-->has wide color-->request wide color
+        // 3 terms progressively: has color-->has wide color-->request wide color
         if (hasColorSpaceSupport_ && hasWideColorAndHdrSupport_ && requestWideColor) {
             OH_NativeWindow_SetColorSpace(nativeWindow, nativeColorSpace);
-            // important: do not add wide color attribs into eglCreateWindowSurface, not suported
+            // important: do not add wide color attribs into eglCreateWindowSurface, not supported
             std::vector<EGLint> attribVec = ExtractNonColorspaceInfoFromAttribs(attribList);
             surf = table->egl.eglCreateWindowSurface(disp_, config, window, attribVec.data());
         } else {
@@ -1186,7 +1186,7 @@ EGLBoolean EglWrapperDisplay::SetDamageRegionKHR(EGLSurface surf, EGLint *rects,
     return ret;
 }
 
-EGLBoolean EglWrapperDisplay::GetCompositorTimingSupportedANDROID(EGLSurface surface, EGLint name)
+EGLBoolean EglWrapperDisplay::GetCompositorTimingSupportedAndro[REPLACED](EGLSurface surface, EGLint name)
 {
     std::lock_guard<std::recursive_mutex> lock(refLockMutex_);
 
@@ -1198,22 +1198,22 @@ EGLBoolean EglWrapperDisplay::GetCompositorTimingSupportedANDROID(EGLSurface sur
     }
 
     if (surfPtr->GetNativeWindow() == nullptr) {
-        WLOGE("GetCompositorTimingSupportedANDROID native window is nullptr.");
+        WLOGE("GetCompositorTimingSupportedAndro[REPLACED] native window is nullptr.");
         ThreadPrivateDataCtl::SetError(EGL_BAD_SURFACE);
         return EGL_FALSE;
     }
 
     switch (name) {
-        case EGL_COMPOSITE_DEADLINE_ANDROID:
-        case EGL_COMPOSITE_INTERVAL_ANDROID:
-        case EGL_COMPOSITE_TO_PRESENT_LATENCY_ANDROID:
+        case EGL_COMPOSITE_DEADLINE_Andro[REPLACED]:
+        case EGL_COMPOSITE_INTERVAL_Andro[REPLACED]:
+        case EGL_COMPOSITE_TO_PRESENT_LATENCY_Andro[REPLACED]:
             return EGL_TRUE;
         default:
             return EGL_FALSE;
     }
 }
 
-EGLBoolean EglWrapperDisplay::GetFrameTimestampSupportedANDROID(EGLSurface surface, EGLint timestamp)
+EGLBoolean EglWrapperDisplay::GetFrameTimestampSupportedAndro[REPLACED](EGLSurface surface, EGLint timestamp)
 {
     std::lock_guard<std::recursive_mutex> lock(refLockMutex_);
 
@@ -1225,29 +1225,29 @@ EGLBoolean EglWrapperDisplay::GetFrameTimestampSupportedANDROID(EGLSurface surfa
     }
 
     if (surfPtr->GetNativeWindow() == nullptr) {
-        WLOGE("GetFrameTimestampSupportedANDROID native window is nullptr.");
+        WLOGE("GetFrameTimestampSupportedAndro[REPLACED] native window is nullptr.");
         ThreadPrivateDataCtl::SetError(EGL_BAD_SURFACE);
         return EGL_FALSE;
     }
     switch (timestamp) {
-        case EGL_COMPOSITE_DEADLINE_ANDROID:
-        case EGL_COMPOSITE_INTERVAL_ANDROID:
-        case EGL_COMPOSITE_TO_PRESENT_LATENCY_ANDROID:
-        case EGL_REQUESTED_PRESENT_TIME_ANDROID:
-        case EGL_RENDERING_COMPLETE_TIME_ANDROID:
-        case EGL_COMPOSITION_LATCH_TIME_ANDROID:
-        case EGL_FIRST_COMPOSITION_START_TIME_ANDROID:
-        case EGL_LAST_COMPOSITION_START_TIME_ANDROID:
-        case EGL_FIRST_COMPOSITION_GPU_FINISHED_TIME_ANDROID:
-        case EGL_DEQUEUE_READY_TIME_ANDROID:
-        case EGL_READS_DONE_TIME_ANDROID:
+        case EGL_COMPOSITE_DEADLINE_Andro[REPLACED]:
+        case EGL_COMPOSITE_INTERVAL_Andro[REPLACED]:
+        case EGL_COMPOSITE_TO_PRESENT_LATENCY_Andro[REPLACED]:
+        case EGL_REQUESTED_PRESENT_TIME_Andro[REPLACED]:
+        case EGL_RENDERING_COMPLETE_TIME_Andro[REPLACED]:
+        case EGL_COMPOSITION_LATCH_TIME_Andro[REPLACED]:
+        case EGL_FIRST_COMPOSITION_START_TIME_Andro[REPLACED]:
+        case EGL_LAST_COMPOSITION_START_TIME_Andro[REPLACED]:
+        case EGL_FIRST_COMPOSITION_GPU_FINISHED_TIME_Andro[REPLACED]:
+        case EGL_DEQUEUE_READY_TIME_Andro[REPLACED]:
+        case EGL_READS_DONE_TIME_Andro[REPLACED]:
             return EGL_TRUE;
         default:
             return EGL_FALSE;
     }
 }
 
-EGLBoolean EglWrapperDisplay::PresentationTimeANDROID(EGLSurface surface, EGLnsecsANDROID time)
+EGLBoolean EglWrapperDisplay::PresentationTimeAndro[REPLACED](EGLSurface surface, EGLnsecsAndro[REPLACED] time)
 {
     std::lock_guard<std::recursive_mutex> lock(refLockMutex_);
 
@@ -1258,7 +1258,7 @@ EGLBoolean EglWrapperDisplay::PresentationTimeANDROID(EGLSurface surface, EGLnse
         return EGL_FALSE;
     }
     if (surfPtr->GetNativeWindow() == nullptr) {
-        WLOGE("PresentationTimeANDROID native window is nullptr.");
+        WLOGE("PresentationTimeAndro[REPLACED] native window is nullptr.");
         ThreadPrivateDataCtl::SetError(EGL_BAD_SURFACE);
         return EGL_FALSE;
     }

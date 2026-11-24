@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2023 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -300,7 +300,6 @@ struct TexSubImage2DArg : public TexImageArg {
     }
     void Dump(const std::string& info) const override;
 };
-
 struct TexSubImage3DArg : public TexSubImage2DArg {
     GLint zOffset;
     TexSubImage3DArg() : TexSubImage2DArg(), zOffset(0) {}

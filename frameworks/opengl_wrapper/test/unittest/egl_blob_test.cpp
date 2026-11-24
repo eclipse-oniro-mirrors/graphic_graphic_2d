@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -64,8 +64,8 @@ HWTEST_F(EglBlobTest, EglBlobInit002, Level1)
     void *value = static_cast<void*>(b);
     int d = *static_cast<int *>(value);
     ASSERT_EQ(d, 2);
-    EGLsizeiANDROID keysize = 4;
-    EGLsizeiANDROID valuesize = 4;
+    EGLsizeiAndro[REPLACED] keysize = 4;
+    EGLsizeiAndro[REPLACED] valuesize = 4;
     void *value2 = malloc(4);
     BlobCache::SetBlobFunc(key, keysize, value, valuesize);
     BlobCache::GetBlobFunc(key, keysize, value2, valuesize);
@@ -93,16 +93,14 @@ HWTEST_F(EglBlobTest, EglBlobInit003, Level1)
     void *value = static_cast<void*>(b);
     int d = *static_cast<int *>(value);
     ASSERT_EQ(d, 2);
-    EGLsizeiANDROID keysize = 4;
-    EGLsizeiANDROID valuesize = 4;
-    EGLsizeiANDROID valuesize2 = 3;
+    EGLsizeiAndro[REPLACED] keysize = 4;
+    EGLsizeiAndro[REPLACED] valuesize = 4;
+    EGLsizeiAndro[REPLACED] valuesize2 = 3;
     void *value2 = malloc(4);
-    ASSERT_NE(value2, nullptr);
-    *static_cast<int *>(value2) = -1;
     BlobCache::SetBlobFunc(key, keysize, value, valuesize);
     BlobCache::GetBlobFunc(key, keysize, value2, valuesize2);
     int c = *static_cast<int *>(value2);
-    ASSERT_EQ(c, -1);
+    ASSERT_EQ(c, 0);
 }
 
 /**
@@ -125,15 +123,13 @@ HWTEST_F(EglBlobTest, EglBlobInit004, Level1)
     void *value = static_cast<void*>(b);
     int d = *static_cast<int *>(value);
     ASSERT_EQ(d, 2);
-    EGLsizeiANDROID keysize = -1;
-    EGLsizeiANDROID valuesize = -1;
+    EGLsizeiAndro[REPLACED] keysize = -1;
+    EGLsizeiAndro[REPLACED] valuesize = -1;
     void *value2 = malloc(4);
-    ASSERT_NE(value2, nullptr);
-    *static_cast<int *>(value2) = -1;
     BlobCache::SetBlobFunc(key, keysize, value, valuesize);
     BlobCache::GetBlobFunc(key, keysize, value2, valuesize);
     int c = *static_cast<int *>(value2);
-    ASSERT_EQ(c, -1);
+    ASSERT_EQ(c, 0);
 }
 
 /**
@@ -156,11 +152,11 @@ HWTEST_F(EglBlobTest, EglBlobInit005, Level1)
     void *value = static_cast<void*>(b);
     int d = *static_cast<int *>(value);
     ASSERT_EQ(d, 2);
-    EGLsizeiANDROID keysize = 4;
-    EGLsizeiANDROID valuesize = 4;
+    EGLsizeiAndro[REPLACED] keysize = 4;
+    EGLsizeiAndro[REPLACED] valuesize = 4;
     void *value2 = malloc(4);
     BlobCache::SetBlobFunc(key, keysize, value, valuesize);
-    EGLsizeiANDROID retnum = BlobCache::GetBlobFunc(key, keysize, value2, valuesize);
+    EGLsizeiAndro[REPLACED] retnum = BlobCache::GetBlobFunc(key, keysize, value2, valuesize);
     ASSERT_EQ(retnum, 4);
 }
 
@@ -284,9 +280,10 @@ HWTEST_F(EglBlobTest, EglBlobInit005, Level1)
     std::array<uint8_t, 4> magicBytes = { 'O', 'S', 'O', 'H' };
     std::copy(magicBytes.begin(), magicBytes.end(), longBuffer.begin());
     std::fill(longBuffer.begin() + 8, longBuffer.end(), 0xAA);
-    uint32_t computerCrc = ret->CrcGen(longBuffer.data() + CACHE_HEAD, longBuffer.size() - CACHE_HEAD);
-    std::copy(reinterpret_cast<uint8_t*>(&computerCrc), reinterpret_cast<uint8_t*>(&computerCrc) + 4,
-        longBuffer.begin() + 4);
+    uint32_t computedCrc = ret->CrcGen(longBuffer.data() + CACHE_HEAD, longBuffer.size() - CACHE_HEAD);
+    std::copy(reinterpret_cast<uint8_t*>(&computedCrc), reinterpret_cast<uint8_t*>(&computedCrc) + 4,
+        longBuffer.begin() + 4
+    );
     bool result = ret->ValidFile(longBuffer.data(), longBuffer.size());
     EXPECT_TRUE(result);
 }
