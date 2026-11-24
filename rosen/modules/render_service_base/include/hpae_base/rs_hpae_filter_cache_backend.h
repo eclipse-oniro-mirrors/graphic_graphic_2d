@@ -35,19 +35,47 @@ public:
 
     void ResetFilterCache(std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedSnapshot,
         std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedFilteredSnapshot,
-        RectI snapshotRegion) override;
+        RectI snapshotRegion) override
+    {
+        hpaeCacheManager_.ResetFilterCache(
+            std::move(cachedSnapshot), std::move(cachedFilteredSnapshot), snapshotRegion);
+    }
 
     int DrawFilter(RSPaintFilterCanvas& canvas, const std::shared_ptr<RSFilter>& filter,
-        bool shouldClearFilteredCache) override;
+        bool shouldClearFilteredCache) override
+    {
+        return hpaeCacheManager_.DrawFilter(canvas, filter, shouldClearFilteredCache);
+    }
 
-    std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> GetCachedSnapshot() const override;
-    std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> GetCachedFilteredSnapshot() const override;
-    RectI GetSnapshotRegion() const override;
+    std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> GetCachedSnapshot() const override
+    {
+        return hpaeCacheManager_.GetCachedSnapshot();
+    }
 
-    bool BlurContentChanged() override;
-    bool UseCacheImage() const override;
+    std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> GetCachedFilteredSnapshot() const override
+    {
+        return hpaeCacheManager_.GetCachedFilteredSnapshot();
+    }
 
-    void InvalidateFilterCache(FilterCacheType clearType) override;
+    RectI GetSnapshotRegion() const override
+    {
+        return hpaeCacheManager_.GetSnapshotRegion();
+    }
+
+    bool BlurContentChanged() override
+    {
+        return hpaeCacheManager_.BlurContentChanged();
+    }
+
+    bool UseCacheImage() const override
+    {
+        return hpaeCacheManager_.UseCacheImage();
+    }
+
+    void InvalidateFilterCache(FilterCacheType clearType) override
+    {
+        hpaeCacheManager_.InvalidateFilterCache(clearType);
+    }
 
 private:
     RSHpaeFilterCacheManager hpaeCacheManager_;

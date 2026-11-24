@@ -1521,29 +1521,39 @@ HWTEST_F(RSRenderFilterBaseTest, CheckEnableEDR002, TestSize.Level1)
     EXPECT_NE(filter->nextEffect_, nullptr);
 }
 
-HWTEST_F(RSRenderFilterBaseTest, CheckFilterSkipFrame001, TestSize.Level1)
+HWTEST_F(RSRenderFilterBaseTest, FilterCanSkipFrame001, TestSize.Level1)
 {
     auto blurFilter = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
     ASSERT_NE(blurFilter, nullptr);
+    EXPECT_FALSE(blurFilter->CanSkipFrame());
 
-    EXPECT_FALSE(RSNGRenderFilterTemplateHelper::CheckFilterSkipFrame(
-        RSNGEffectType::BLUR, blurFilter));
+    auto materialBlurFilter = RSNGRenderFilterBase::Create(RSNGEffectType::MATERIAL_BLUR);
+    ASSERT_NE(materialBlurFilter, nullptr);
+    EXPECT_FALSE(materialBlurFilter->CanSkipFrame());
 
     auto frostedGlassBlurFilter =
         RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS_BLUR);
     ASSERT_NE(frostedGlassBlurFilter, nullptr);
-
-    bool result = RSNGRenderFilterTemplateHelper::CheckFilterSkipFrame(
-        RSNGEffectType::FROSTED_GLASS_BLUR, frostedGlassBlurFilter);
-    EXPECT_FALSE(result);
+    EXPECT_FALSE(frostedGlassBlurFilter->CanSkipFrame());
 
     auto frostedGlassFilter =
         RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS);
     ASSERT_NE(frostedGlassFilter, nullptr);
+    EXPECT_FALSE(frostedGlassFilter->CanSkipFrame());
 
-    bool result2 = RSNGRenderFilterTemplateHelper::CheckFilterSkipFrame(
-        RSNGEffectType::FROSTED_GLASS, frostedGlassFilter);
-    EXPECT_FALSE(result2);
+    auto materialBlur = std::static_pointer_cast<RSNGRenderMaterialBlurFilter>(materialBlurFilter);
+    materialBlur->Setter<MaterialBlurRadiusRenderTag>(30.0f);
+    EXPECT_TRUE(materialBlur->CanSkipFrame());
+
+    auto frostedGlassBlur = std::static_pointer_cast<RSNGRenderFrostedGlassBlurFilter>(frostedGlassBlurFilter);
+    frostedGlassBlur->Setter<FrostedGlassBlurSkipFrameEnableRenderTag>(true);
+    frostedGlassBlur->Setter<FrostedGlassBlurRadiusRenderTag>(30.0f);
+    EXPECT_TRUE(frostedGlassBlur->CanSkipFrame());
+
+    auto frostedGlass = std::static_pointer_cast<RSNGRenderFrostedGlassFilter>(frostedGlassFilter);
+    frostedGlass->Setter<FrostedGlassSkipFrameEnableRenderTag>(true);
+    frostedGlass->Setter<FrostedGlassBlurParamsRenderTag>(Vector2f(30.0f, 1.0f));
+    EXPECT_TRUE(frostedGlass->CanSkipFrame());
 }
 
 HWTEST_F(RSRenderFilterBaseTest, PrepareForForeground001, TestSize.Level1)

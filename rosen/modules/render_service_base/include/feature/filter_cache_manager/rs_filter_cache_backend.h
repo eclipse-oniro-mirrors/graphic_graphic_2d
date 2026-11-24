@@ -56,6 +56,7 @@ public:
     // Whether the backend is using a cached image.
     virtual bool UseCacheImage() const = 0;
 };
+
 } // namespace Rosen
 } // namespace OHOS
 

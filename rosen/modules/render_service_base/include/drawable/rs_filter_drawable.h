@@ -32,6 +32,7 @@
 namespace OHOS::Rosen {
 class RSRenderNode;
 class RSFilter;
+class RSFilterCacheManager;
 namespace DrawableV2 {
 class RSFilterDrawable : public RSDrawable {
 public:

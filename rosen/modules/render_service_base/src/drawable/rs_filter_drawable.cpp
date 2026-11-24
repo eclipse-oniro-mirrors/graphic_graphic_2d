@@ -192,7 +192,7 @@ void RSFilterDrawable::ReportBlur(const Drawing::Rect* rect, int64_t startBlurTi
 {
     int64_t blurDuration = Drawing::PerfmonitorReporter::GetCurrentTime() - startBlurTime;
     auto filterType = renderFilter_->GetFilterType();
-    bool isBlurType = RSEffectDrawableUtils::IsBlurFilterType(filterType);
+    bool isBlurType = RSFilter::IsBlurFilterType(filterType);
     float blurRadius = RSEffectDrawableUtils::GetBlurFilterRadius(renderFilter_);
     RSPerfMonitorReporter::GetInstance().RecordBlurNode(renderNodeName_, blurDuration, isBlurType);
     if (rect != nullptr) {

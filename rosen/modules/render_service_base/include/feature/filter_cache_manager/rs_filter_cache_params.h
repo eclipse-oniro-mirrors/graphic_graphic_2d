@@ -92,6 +92,13 @@ enum class FilterCachePolicy : uint8_t {
 };
 using FilterCachePolicyType = FilterCachePolicy;
 
+enum class FilterCacheType : uint8_t {
+    NONE              = 0,
+    SNAPSHOT          = 1,
+    FILTERED_SNAPSHOT = 2,
+    BOTH              = SNAPSHOT | FILTERED_SNAPSHOT,
+};
+
 // Alias kept for the planner's clear-type wording; the values are the FilterCacheType ones.
 using FilterClearType = FilterCacheType;
 

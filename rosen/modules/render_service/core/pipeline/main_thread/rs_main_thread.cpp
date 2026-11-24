@@ -94,7 +94,6 @@
 #include "feature/round_corner_display/rs_round_corner_display.h"
 #include "feature/round_corner_display/rs_round_corner_display_manager.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
-#include "feature/filter_cache_manager/rs_filter_cache_planner.h"
 #include "feature/filter_cache_manager/rs_filter_skip_frame_controller.h"
 #include "pipeline/rs_base_render_node.h"
 #include "pipeline/render_thread/rs_base_surface_util.h"

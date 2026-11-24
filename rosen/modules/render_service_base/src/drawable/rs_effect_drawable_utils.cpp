@@ -645,20 +645,6 @@ std::shared_ptr<RSFilter> RSEffectDrawableUtils::GenerateBehindWindowFilter(
     return filter;
 }
 
-bool RSEffectDrawableUtils::IsBlurFilterType(const RSFilter::FilterType& filterType)
-{
-    switch (filterType) {
-        case RSFilter::BLUR:
-        case RSFilter::MATERIAL:
-        case RSFilter::LINEAR_GRADIENT_BLUR:
-        case RSFilter::FOREGROUND_EFFECT:
-        case RSFilter::MOTION_BLUR:
-            return true;
-        default:
-            return false;
-    }
-}
-
 float RSEffectDrawableUtils::GetBlurFilterRadius(const std::shared_ptr<RSFilter>& rsFilter)
 {
     if (!rsFilter) {

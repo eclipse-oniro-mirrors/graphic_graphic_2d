@@ -25,15 +25,18 @@
 
 namespace OHOS {
 namespace Rosen {
-class RSDrawingFilter;
-class RSHpaeFilterCacheManager;
 
-// Planning-side state of the filter cache: staging flags written by the main thread, cache
-// update interval and per-frame clear decisions. It is held directly by RSFilterDrawable and
-// written on the main thread. Data exchange with the cache store (RSFilterCacheManager) is
-// done through FilterCacheContext and StoreFeedback, the planner is not visible to the store.
-// The skip-frame decision inputs and the cache-update-interval budget live in the embedded
-// RSFilterSkipFrameController; the planner keeps facade methods delegating to it.
+class RSDrawingFilter;
+
+// Staging-phase cache planner. It is the decision authority for filter-cache
+// usage on the main thread: it collects the per-frame validity signals (Mark* APIs),
+// runs the explicit cache state machine together with the skip-frame strategy,
+// and plans the resulting FilterCacheContext that the render-phase RSFilterCacheManager
+// consumes at sync time. StoreFeedback flows back from the render phase so the
+// next frame is planned against the cache that actually exists.
+//
+// This class is used exclusively on the main thread. All methods
+// are non-thread-safe and must be called from the same thread.
 class RSB_EXPORT RSFilterCachePlanner final {
 public:
     RSFilterCachePlanner();

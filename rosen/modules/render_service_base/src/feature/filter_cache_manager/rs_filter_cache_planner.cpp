@@ -34,7 +34,7 @@ void RecordBlurCacheReason(const std::string& nodeName, RSFilter::FilterType fil
     BLUR_CLEAR_CACHE_REASON reason)
 {
     RSPerfMonitorReporter::GetInstance().RecordBlurCacheReason(
-        nodeName, reason, DrawableV2::RSEffectDrawableUtils::IsBlurFilterType(filterType));
+        nodeName, reason, RSFilter::IsBlurFilterType(filterType));
 }
 } // namespace
 

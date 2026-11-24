@@ -60,6 +60,21 @@ HWTEST_F(RSFilterTest, CreateBlurFilter, TestSize.Level1)
 }
 
 /**
+ * @tc.name: IsBlurFilterTypeTest
+ * @tc.desc: Verify function IsBlurFilterType
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterTest, IsBlurFilterTypeTest, TestSize.Level1)
+{
+    EXPECT_TRUE(RSFilter::IsBlurFilterType(RSFilter::BLUR));
+    EXPECT_TRUE(RSFilter::IsBlurFilterType(RSFilter::MATERIAL));
+    EXPECT_TRUE(RSFilter::IsBlurFilterType(RSFilter::LINEAR_GRADIENT_BLUR));
+    EXPECT_TRUE(RSFilter::IsBlurFilterType(RSFilter::FOREGROUND_EFFECT));
+    EXPECT_TRUE(RSFilter::IsBlurFilterType(RSFilter::MOTION_BLUR));
+    EXPECT_FALSE(RSFilter::IsBlurFilterType(RSFilter::NONE));
+}
+
+/**
  * @tc.name: GetDescriptionTest
  * @tc.desc: Verify function GetDescription
  * @tc.type:FUNC

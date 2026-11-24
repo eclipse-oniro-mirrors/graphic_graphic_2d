@@ -96,6 +96,21 @@ public:
         FROSTED_GLASS_BLUR,
         PARTICLE_AGGREGATION,
     };
+
+    static bool IsBlurFilterType(const FilterType& filterType)
+    {
+        switch (filterType) {
+            case BLUR:
+            case MATERIAL:
+            case LINEAR_GRADIENT_BLUR:
+            case FOREGROUND_EFFECT:
+            case MOTION_BLUR:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     FilterType GetFilterType() const
     {
         return type_;

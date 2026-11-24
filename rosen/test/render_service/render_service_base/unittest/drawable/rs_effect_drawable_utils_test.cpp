@@ -539,24 +539,6 @@ HWTEST_F(RSEffectDrawableUtilsTest, GenerateBehindWindowFilterTest, testing::ext
 }
 
 /**
- * @tc.name: IsBlurFilterTypeTest
- * @tc.desc: Test func IsBlurFilterType
- * @tc.type: FUNC
- */
-HWTEST_F(RSEffectDrawableUtilsTest, IsBlurFilterTypeTest, testing::ext::TestSize.Level1)
-{
-    std::shared_ptr<DrawableV2::RSEffectDrawableUtils> drawableUtils =
-        std::make_shared<DrawableV2::RSEffectDrawableUtils>();
-    ASSERT_NE(drawableUtils, nullptr);
-    EXPECT_TRUE(drawableUtils->IsBlurFilterType(RSFilter::BLUR));
-    EXPECT_TRUE(drawableUtils->IsBlurFilterType(RSFilter::MATERIAL));
-    EXPECT_TRUE(drawableUtils->IsBlurFilterType(RSFilter::LINEAR_GRADIENT_BLUR));
-    EXPECT_TRUE(drawableUtils->IsBlurFilterType(RSFilter::FOREGROUND_EFFECT));
-    EXPECT_TRUE(drawableUtils->IsBlurFilterType(RSFilter::MOTION_BLUR));
-    EXPECT_FALSE(drawableUtils->IsBlurFilterType(RSFilter::NONE));
-}
-
-/**
  * @tc.name: GetBlurFilterRadiusTest
  * @tc.desc: Test func GetBlurFilterRadius
  * @tc.type: FUNC
