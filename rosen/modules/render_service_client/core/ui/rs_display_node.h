@@ -29,6 +29,7 @@
 #ifndef RENDER_SERVICE_CLIENT_CORE_UI_RS_DISPLAY_NODE_H
 #define RENDER_SERVICE_CLIENT_CORE_UI_RS_DISPLAY_NODE_H
 
+#include "common/rs_common_def.h"
 #include "ui/rs_node.h"
 #include "screen_manager/screen_types.h"
 

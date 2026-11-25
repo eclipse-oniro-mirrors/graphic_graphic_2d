@@ -475,8 +475,9 @@ struct RSSurfaceCaptureConfig {
 };
 
 enum class WindowRecordFit {
-    ASPECT_FIT_TOP_LEFT,
-    ASPECT_FIT,
+    ASPECT_FIT_TOP_LEFT = 0,
+    ASPECT_FIT_CENTER = 1,
+    STRETCH = 2, // Scale X and Y independently to fill the output.
 };
 
 // Upper bound for one record session's window list: the ids are re-resolved on the RS main thread

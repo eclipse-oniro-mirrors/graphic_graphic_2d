@@ -38,6 +38,15 @@ const std::map<SpecialLayerType, GetFunc> GET_SCREEN_SPECIAL_LAYER = {
     {SpecialLayerType::IS_BLACK_LIST, RSSpecialLayerUtils::GetMergeBlackListInMainThread},
     {SpecialLayerType::IS_WHITE_LIST, GET_WHITE_LIST}
 };
+// Same either/or as RSScreenRenderNode::SyncEffectiveWhiteList: a record screen reads the snapshot
+// of its single display, any other screen reads the screen property white list.
+bool HasEffectiveWhiteList(const RSLogicalDisplayRenderParams& displayParams, const RSScreenRenderParams& screenParams)
+{
+    if (screenParams.HasWindowRecordDisplay()) {
+        return !displayParams.GetRecordWhiteListIds().empty();
+    }
+    return !screenParams.GetScreenProperty().GetWhiteList().empty();
+}
 }
 void RSSpecialLayerUtils::CheckSpecialLayerIntersectMirrorDisplay(const RSLogicalDisplayRenderNode& mirrorNode,
     RSLogicalDisplayRenderNode& sourceNode)
@@ -111,10 +120,11 @@ DisplaySpecialLayerState RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(
     ScreenId screenId = displayParams->GetScreenId();
     const auto& screenProperty = screenParams->GetScreenProperty();
     bool hideCursor = screenProperty.GetCursorMode() == RSVirtualScreenCursorMode::HIDE;
-    bool hasGeneralSpecialLayer = !screenParams->GetEffectiveWhiteList().empty() ||
+    bool hasEffectiveWhiteList = HasEffectiveWhiteList(*displayParams, *screenParams);
+    bool hasGeneralSpecialLayer = hasEffectiveWhiteList ||
         hideCursor || specialLayerManager.GetHasSlInVisibleRect(screenId);
     RS_LOGD("%{public}sWhiteList:%{public}d, HideCursor:%{public}d, "
-        "HasSlInVisibleRect:%{public}d", __func__, !screenParams->GetEffectiveWhiteList().empty(),
+        "HasSlInVisibleRect:%{public}d", __func__, hasEffectiveWhiteList,
         hideCursor, specialLayerManager.GetHasSlInVisibleRect(screenId));
     
     return hasGeneralSpecialLayer ? DisplaySpecialLayerState::HAS_SPECIAL_LAYER :
@@ -138,7 +148,7 @@ DisplaySpecialLayerState RSSpecialLayerUtils::GetSpecialLayerStateInSubTree(
         hasGeneralSpecialLayer |= (specialLayerManager.Find(SpecialLayerType::HAS_SNAPSHOT_SKIP) ||
             uniRenderThread.IsCurtainScreenOn());
     } else {
-        hasGeneralSpecialLayer |= !screenParams->GetEffectiveWhiteList().empty()
+        hasGeneralSpecialLayer |= HasEffectiveWhiteList(displayParams, *screenParams)
             || screenProperty.GetCursorMode() == RSVirtualScreenCursorMode::HIDE
             || specialLayerManager.FindWithScreen(screenId, SpecialLayerType::HAS_BLACK_LIST);
     }

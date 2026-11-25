@@ -222,6 +222,7 @@ private:
             }) != dfxUIFirstSurfaceNames_.end();
     }
     bool InitScreenInfo(RSScreenRenderNode& node);
+    void SynchronizeMirrorSources(const RSRenderNodeMap& nodeMap);
     bool InitLogicalDisplayInfo(RSLogicalDisplayRenderNode& node);
 
     void UpdateCompositeType(RSScreenRenderNode& node, DisplayMode mode);

@@ -229,7 +229,7 @@ void DisplayNodeCommandHelper::SetDisplayMode(RSContext& context, NodeId id, con
     }
 
     DisplayMode mode = config.displayMode;
-    const bool wasRecordActive = node->IsWindowRecordActive();
+    const bool wasRecordActive = node->HasWindowRecordConfig();
     node->SetDisplayMode(mode);
     if (wasRecordActive) {
         // Explicit DMS ends the session and releases both record-owned relations before the
@@ -302,7 +302,7 @@ void DisplayNodeCommandHelper::SetWindowRecordConfig(RSContext& context, NodeId 
         return;
     }
     const bool isStart = !config.surfaceNodeIds.empty();
-    const bool wasActive = node->IsWindowRecordActive();
+    const bool wasActive = node->HasWindowRecordConfig();
     if (isStart) {
         if (!node->IsMirrorDisplay()) {
             // Validate the whole start before mutation: record requires a virtual MIRROR output.

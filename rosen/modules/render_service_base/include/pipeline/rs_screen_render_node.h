@@ -567,17 +567,16 @@ public:
 
     void SetHasMirrorScreen(bool hasMirrorScreen);
 
-    // Main thread only, after commands/tree updates and before animation/HWC/visitor construction.
-    // Validates the single-display record topology, normalizes ownership, resolves the record anchor
-    // once, and publishes both the display and this output-screen mirror relation in one step so
-    // LPP and the visitor observe the same source pair. On an inactive single-display virtual MIRROR
-    // output it synchronizes the screen from the display's current source (DMS recovery / paused).
-    void PublishWindowRecordMirrorSource();
+    // Main thread only, called by RSUniRenderVisitor::SynchronizeMirrorSources once per frame. A record
+    // child publishes or loses its anchor first, then every child republishes this screen's relation in
+    // tree order, so the last child decides it whatever the node-map iteration order is. A virtual screen
+    // left without displays releases its relation.
+    void PublishMirrorSourcesFromDisplays();
 
     // Main thread only. Publishes or resets this output screen's relation from an
     // already-selected source display; the caller never asks this helper to reselect a window.
-    // EndWindowRecordSession() passes nullptr to release the relation together with the display's.
-    void PublishRecordScreenMirrorSource(const std::shared_ptr<RSLogicalDisplayRenderNode>& sourceDisplay);
+    // Record teardown passes nullptr to release the relation together with the display's.
+    void PublishMirrorSourceFromDisplay(const std::shared_ptr<RSLogicalDisplayRenderNode>& sourceDisplay);
 
     void SetTargetSurfaceRenderNodeDrawable(DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr drawable);
 
@@ -625,13 +624,12 @@ protected:
 private:
     void InitRenderParams() override;
     void CollectHdrStatusMap(NodeId id, HdrStatus hdrStatus);
-    // Selects the single record owner among the display children. A multi-display screen rejects
-    // every record session before publication so a sibling cannot reset the selected relation or
-    // its shared-source accounting. UpdateRenderParams() reuses the same selection.
-    std::shared_ptr<RSLogicalDisplayRenderNode> NormalizeWindowRecordDisplays();
-    // Inactive virtual MIRROR output: derives the screen relation from the single display's current
-    // source so DMS recovery and the paused empty+no-source state are visible before the visitor.
-    void SynchronizeSingleDisplayMirrorSource();
+    // Returns the single configured MIRROR record display.
+    std::shared_ptr<RSLogicalDisplayRenderNode> GetWindowRecordDisplay() const;
+#ifdef RS_ENABLE_GPU
+    // Registers the white list this screen's capture consumes into ScreenSpecialLayerInfo.
+    void SyncEffectiveWhiteList(const std::shared_ptr<RSLogicalDisplayRenderNode>& recordDisplayNode);
+#endif
     void ScaleSyncDirtyManagerForRogIfNeed(const std::shared_ptr<RSDirtyRegionManager>& syncDirtyManager) const;
 
     bool hasChildCrossNode_ = false;
@@ -712,8 +710,10 @@ private:
     ScreenInfo screenInfo_;
     RSScreenProperty screenProperty_;
     // Last white list this node registered into ScreenSpecialLayerInfo (IS_WHITE_LIST), used to
-    // gate registry writes in UpdateRenderParams; see the registration comment there.
+    // gate the writes in SyncEffectiveWhiteList.
     std::unordered_set<NodeId> lastRegisteredWhiteList_;
+    // True while the registry holds the record white list registered by this node.
+    bool hasRegisteredRecordWhiteList_ = false;
     friend class DisplayNodeCommandHelper;
 
     HeadroomMap headroomCounts_;

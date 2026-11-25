@@ -559,7 +559,7 @@ public:
         int32_t renderFit = 0;
         if (!Unmarshalling(parcel, renderFit) ||
             renderFit < static_cast<int32_t>(WindowRecordFit::ASPECT_FIT_TOP_LEFT) ||
-            renderFit > static_cast<int32_t>(WindowRecordFit::ASPECT_FIT)) {
+            renderFit > static_cast<int32_t>(WindowRecordFit::STRETCH)) {
             return false; // out-of-range enum from an untrusted parcel: drop the config
         }
         val.renderFit = static_cast<WindowRecordFit>(renderFit);
