@@ -842,11 +842,24 @@ HWTEST_F(RSScreenRenderNodeTest, SetHasGlassFree3DLayer_WithStagingParams, TestS
 
 /**
  * @tc.name: SetSwingEnabledTest001
- * @tc.desc: Test SetSwingEnabled forwards enable when swing not registered
+ * @tc.desc: Test SetSwingEnabled
  * @tc.type: FUNC
  * @tc.require:
  */
 HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabledTest001, TestSize.Level1)
+{
+    auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    screenNode->SetSwingEnabled(true);
+    ASSERT_TRUE(true);
+}
+
+/**
+ * @tc.name: SetSwingEnabledTest002
+ * @tc.desc: Test SetSwingEnabled forwards enable when swing not registered
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabledTest002, TestSize.Level1)
 {
     auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
     auto& swingControl = RSDisplayEffectSwingControl::Get();
@@ -861,14 +874,14 @@ HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabledTest001, TestSize.Level1)
     EXPECT_EQ(fakeControl.curScreenId_, screenId);
     swingControl.swingControlInterface_ = savedInterface;
 }
- 
+
 /**
- * @tc.name: SetSwingEnabledTest002
+ * @tc.name: SetSwingEnabledTest003
  * @tc.desc: Test SetSwingEnabled skips disable when swing not registered
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabledTest002, TestSize.Level1)
+HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabledTest003, TestSize.Level1)
 {
     auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
     auto& swingControl = RSDisplayEffectSwingControl::Get();
@@ -880,14 +893,14 @@ HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabledTest002, TestSize.Level1)
     EXPECT_EQ(fakeControl.setCount_, 0);
     swingControl.swingControlInterface_ = savedInterface;
 }
- 
+
 /**
- * @tc.name: SetSwingEnabledTest003
+ * @tc.name: SetSwingEnabledTest004
  * @tc.desc: Test SetSwingEnabled skips enable when swing already registered
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabledTest003, TestSize.Level1)
+HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabledTest004, TestSize.Level1)
 {
     auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
     auto& swingControl = RSDisplayEffectSwingControl::Get();
@@ -899,14 +912,14 @@ HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabledTest003, TestSize.Level1)
     EXPECT_EQ(fakeControl.setCount_, 0);
     swingControl.swingControlInterface_ = savedInterface;
 }
- 
+
 /**
- * @tc.name: SetSwingEnabledTest004
+ * @tc.name: SetSwingEnabledTest005
  * @tc.desc: Test SetSwingEnabled forwards disable when swing already registered
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabledTest004, TestSize.Level1)
+HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabledTest005, TestSize.Level1)
 {
     auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
     auto& swingControl = RSDisplayEffectSwingControl::Get();
