@@ -163,10 +163,11 @@ void RSRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
     }
 
     std::shared_ptr<::trace3d::api::DebugScope> dbgScope;
-    if (const auto* trace3dApi = RS_PROFILER_GET_TRACE3D_API(); trace3dApi) {
+    if (const TRACE3D_CORE_API_TABLE* trace3dApi = RS_PROFILER_GET_TRACE3D_API(); trace3dApi) {
         dbgScope = RS_PROFILER_TRACE3D_DEBUG_SCOPE(trace3dApi, static_cast<uint64_t>(GetId()));
-        if (canvas.GetGPUContext()) {
-            canvas.GetGPUContext()->SetDebugTimeSender(RS_PROFILER_FRAGMENT_PROCESSOR_SENDER);
+        auto getGPUContext = canvas.GetGPUContext();
+        if (getGPUContext) {
+            getGPUContext->SetDebugTimeSender(RS_PROFILER_FRAGMENT_PROCESSOR_SENDER);
         }
     }
 
@@ -1176,6 +1177,10 @@ bool RSRenderNodeDrawable::CheckIfNeedUpdateCache(RSRenderParams& params, int32_
     RS_OPTIONAL_TRACE_NAME_FMT("CheckUpdateCache id:%llu updateTimes:%d type:%d cacheChanged:%d size:[%.2f, %.2f]",
         nodeId_, updateTimes, params.GetDrawingCacheType(), params.GetDrawingCacheChanged(),
         params.GetCacheSize().x_, params.GetCacheSize().y_);
+
+    if (RS_PROFILER_IS_GPU_MEASURE_MODE()) {
+        return true;
+    }
 
     // node freeze
     if (params.GetRSFreezeFlag()) {

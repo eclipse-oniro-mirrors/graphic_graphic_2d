@@ -70,7 +70,6 @@ void RSSurfaceWatermarkHelper::DrawWatermark(RSPaintFilterCanvas& canvas, const 
             auto effect = GetGridWatermarkEffect();
             if (effect) {
                 Drawing::RuntimeShaderBuilder builder(effect);
-                builder.SetName("grid_watermark");
                 builder.SetChild("watermark",
                     Drawing::ShaderEffect::CreateImageShader(
                         *imagePtr, Drawing::TileMode::CLAMP, Drawing::TileMode::CLAMP,

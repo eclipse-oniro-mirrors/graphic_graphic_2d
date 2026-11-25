@@ -22,6 +22,8 @@
 #include "common/rs_macros.h"
 #include "transaction/rs_hrp_service.h"
 
+struct TRACE3D_CORE_API_TABLE;
+
 #ifdef RS_PROFILER_ENABLED
 
 #include <map>
@@ -35,8 +37,6 @@
 #include "params/rs_screen_render_params.h"
 
 #include "rs_profiler_utils.h"
-
-struct TRACE3D_CORE_API_TABLE;
 
 namespace trace3d::api {
     class DebugScope;
