@@ -60,6 +60,7 @@
 #include "feature/tunnel_layer/rs_tunnel_runtime_state.h"
 #include "pipeline/rs_uni_render_judgement.h"
 #include "pipeline/rs_union_render_node.h"
+#include "pipeline/mock/mock_rs_display_effect_swing_control.h"
 #include "pipeline/mock/mock_rs_luminance_control.h"
 #include "pipeline/main_thread/rs_uni_render_visitor.h"
 #include "pipeline/hwc/rs_uni_hwc_visitor.h"
@@ -7318,6 +7319,84 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateSelfDrawingNodesFor3D_GlassFree3DLayer, T
 
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(surfaceNode->GetId());
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenNode->GetId());
+}
+
+/**
+ * @tc.name: UpdateSelfDrawingNodesFor3D_SwingDisabledIn2DMode
+ * @tc.desc: Test UpdateSelfDrawingNodesFor3D disables swing when UI mode is 2D
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUniRenderVisitorTest, UpdateSelfDrawingNodesFor3D_SwingDisabledIn2DMode, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+ 
+    auto context = mainThread->GetWeakContext();
+    ScreenId testScreenId = 2002;
+    auto screenNode = std::make_shared<RSScreenRenderNode>(9995, testScreenId, context);
+    auto visitor = std::make_shared<RSUniRenderVisitor>();
+    ASSERT_NE(visitor, nullptr);
+ 
+    auto savedMode = mainThread->GetUIMode3D();
+    mainThread->SetUIMode3D(UIMode3D::MODE_2D);
+ 
+    auto& swingControl = RSDisplayEffectSwingControl::Get();
+    auto savedInterface = swingControl.swingControlInterface_;
+    auto swingMock = std::make_shared<Mock::RSDisplayEffectSwingControlInterfaceMock>();
+    swingControl.swingControlInterface_ = swingMock.get();
+    EXPECT_CALL(*swingMock, IsSwingRegistered(testScreenId)).WillRepeatedly(Return(true));
+    EXPECT_CALL(*swingMock, SetSwingEnabled(testScreenId, false)).Times(1);
+ 
+    visitor->UpdateSelfDrawingNodesFor3D(*screenNode);
+    EXPECT_FALSE(screenNode->GetHasGlassFree3DLayer());
+ 
+    swingControl.swingControlInterface_ = savedInterface;
+    mainThread->SetUIMode3D(savedMode);
+}
+ 
+/**
+ * @tc.name: UpdateSelfDrawingNodesFor3D_SwingEnabledWithGlassFreeLayer
+ * @tc.desc: Test UpdateSelfDrawingNodesFor3D enables swing when glass free 3D layer exists
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUniRenderVisitorTest, UpdateSelfDrawingNodesFor3D_SwingEnabledWithGlassFreeLayer, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+ 
+    auto context = mainThread->GetWeakContext();
+    ScreenId testScreenId = 2004;
+    auto screenNode = std::make_shared<RSScreenRenderNode>(10022, testScreenId, context);
+    ASSERT_NE(screenNode, nullptr);
+ 
+    auto visitor = std::make_shared<RSUniRenderVisitor>();
+    ASSERT_NE(visitor, nullptr);
+ 
+    RSSurfaceRenderNodeConfig config;
+    config.id = 10023;
+    config.nodeType = RSSurfaceNodeType::SELF_DRAWING_NODE;
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, context);
+    surfaceNode->InitRenderParams();
+    surfaceNode->SetIsOnTheTree(true);
+    surfaceNode->SetAncestorScreenNode(screenNode);
+    surfaceNode->SetCompositionType(CompositionType::COMPOSITION_3D_GLASS_FREE);
+ 
+    mainThread->selfDrawingNodes_.clear();
+    mainThread->selfDrawingNodes_.push_back(surfaceNode);
+    auto savedMode = mainThread->GetUIMode3D();
+    mainThread->SetUIMode3D(UIMode3D::MODE_GLASSESFREE_3D);
+ 
+    auto& swingControl = RSDisplayEffectSwingControl::Get();
+    auto savedInterface = swingControl.swingControlInterface_;
+    auto swingMock = std::make_shared<Mock::RSDisplayEffectSwingControlInterfaceMock>();
+    swingControl.swingControlInterface_ = swingMock.get();
+    EXPECT_CALL(*swingMock, IsSwingRegistered(testScreenId)).WillRepeatedly(Return(false));
+    EXPECT_CALL(*swingMock, SetSwingEnabled(testScreenId, true)).Times(1);
+ 
+    visitor->UpdateSelfDrawingNodesFor3D(*screenNode);
+    swingControl.swingControlInterface_ = savedInterface;
+    mainThread->selfDrawingNodes_.clear();
+    mainThread->SetUIMode3D(savedMode);
 }
 
 /**

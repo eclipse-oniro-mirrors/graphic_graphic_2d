@@ -508,7 +508,8 @@ HWTEST_F(RSLuminanceControlTest, LuminanceControl021, TestSize.Level1)
     ASSERT_NE(luminCtrl.rSLuminanceControlInterface_, nullptr);
 
     ScreenId screenId{};
-    ASSERT_NE(luminCtrl.GetPanelName(screenId), "");
+    EXPECT_CALL(*mockRSLuminanceControl, GetPanelName(screenId)).WillOnce(Return(std::string("test_panel")));
+    ASSERT_EQ(luminCtrl.GetPanelName(screenId), "test_panel");
 }
 
 /**
@@ -526,5 +527,23 @@ HWTEST_F(RSLuminanceControlTest, LuminanceControl022, TestSize.Level1)
  
     ScreenId screenId{};
     ASSERT_EQ(luminCtrl.IsHdrPicEnable(screenId), false);
+}
+
+/**
+ * @tc.name: LuminanceControl023
+ * @tc.desc: Test LuminanceControl GetPanelName returns empty when interface missing
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSLuminanceControlTest, LuminanceControl023, TestSize.Level1)
+{
+    auto& luminCtrl = RSLuminanceControl::Get();
+    auto savedInterface = luminCtrl.rSLuminanceControlInterface_;
+    luminCtrl.rSLuminanceControlInterface_ = nullptr;
+ 
+    ScreenId screenId = 0;
+    ASSERT_EQ(luminCtrl.GetPanelName(screenId), "");
+ 
+    luminCtrl.rSLuminanceControlInterface_ = savedInterface;
 }
 } // namespace OHOS::Rosen

@@ -65,6 +65,7 @@
 #include "v2_2/cm_color_space.h"
 #include "pipeline/rs_render_node_gc.h"
 #include "pipeline/mock/mock_rs_color_temperature.h"
+#include "pipeline/mock/mock_rs_display_effect_swing_control.h"
 #include "pipeline/mock/mock_rs_luminance_control.h"
 #include "render/rs_high_performance_visual_engine.h"
 #include "render_process/transaction/rs_service_to_render_connection.h"
@@ -4225,6 +4226,66 @@ HWTEST_F(RSMainThreadTest, CollectInfoForHardwareComposer004, TestSize.Level1)
     mainThread->pendingSyncWindowCaptureTasks_.clear();
     mainThread->isUniRender_ = isUniRender;
     mainThread->doDirectComposition_ = doDirectComposition;
+}
+
+/**
+ * @tc.name: CollectInfoForHardwareComposerSwing001
+ * @tc.desc: Test CollectInfoForHardwareComposer in glasses-free 3D mode with swing control
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, CollectInfoForHardwareComposerSwing001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    bool isUniRender = mainThread->isUniRender_;
+    UIMode3D savedMode = mainThread->GetUIMode3D();
+ 
+    auto& swingControl = RSDisplayEffectSwingControl::Get();
+    auto savedInterface = swingControl.swingControlInterface_;
+    auto swingMock = std::make_shared<Mock::RSDisplayEffectSwingControlInterfaceMock>();
+    swingControl.swingControlInterface_ = swingMock.get();
+    EXPECT_CALL(*swingMock, IsSwingRegistered(_)).WillRepeatedly(Return(true));
+ 
+    // covers RSDisplayEffectSwingControl Init in MODE_GLASSESFREE_3D
+    mainThread->isUniRender_ = false;
+    mainThread->SetUIMode3D(UIMode3D::MODE_GLASSESFREE_3D);
+    mainThread->CollectInfoForHardwareComposer();
+ 
+    swingControl.swingControlInterface_ = savedInterface;
+    mainThread->SetUIMode3D(savedMode);
+    mainThread->isUniRender_ = isUniRender;
+    ASSERT_TRUE(true);
+}
+ 
+/**
+ * @tc.name: CollectInfoForHardwareComposerSwing002
+ * @tc.desc: Test CollectInfoForHardwareComposer screen nodes SetSwingEnabled path when uni render enabled
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, CollectInfoForHardwareComposerSwing002, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    bool isUniRender = mainThread->isUniRender_;
+    UIMode3D savedMode = mainThread->GetUIMode3D();
+ 
+    auto& swingControl = RSDisplayEffectSwingControl::Get();
+    auto savedInterface = swingControl.swingControlInterface_;
+    auto swingMock = std::make_shared<Mock::RSDisplayEffectSwingControlInterfaceMock>();
+    swingControl.swingControlInterface_ = swingMock.get();
+    EXPECT_CALL(*swingMock, IsSwingRegistered(_)).WillRepeatedly(Return(true));
+ 
+    // covers screen nodes SetSwingEnabled path when uni render is enabled
+    mainThread->isUniRender_ = true;
+    mainThread->SetUIMode3D(UIMode3D::MODE_GLASSESFREE_3D);
+    mainThread->CollectInfoForHardwareComposer();
+ 
+    swingControl.swingControlInterface_ = savedInterface;
+    mainThread->SetUIMode3D(savedMode);
+    mainThread->isUniRender_ = isUniRender;
+    ASSERT_TRUE(true);
 }
 
 /**
