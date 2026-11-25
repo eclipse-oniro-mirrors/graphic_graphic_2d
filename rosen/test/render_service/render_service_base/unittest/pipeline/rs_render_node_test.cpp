@@ -3139,6 +3139,22 @@ HWTEST_F(RSRenderNodeTest, RemoveCrossParentChildCycleGuard004, TestSize.Level1)
 }
 
 /**
+ * @tc.name: RemoveCrossParentChildCycleGuard005
+ * @tc.desc: newParent is an empty weak pointer, the cycle check is skipped and the removal still proceeds
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, RemoveCrossParentChildCycleGuard005, TestSize.Level1)
+{
+    auto display = std::make_shared<RSRenderNode>(600);
+    auto child = std::make_shared<RSSurfaceRenderNode>(601);
+    display->AddCrossParentChild(child);
+    RSRenderNode::WeakPtr emptyParent;
+    display->RemoveCrossParentChild(child, emptyParent);
+    EXPECT_EQ(display->GetChildrenCount(), 0);
+    EXPECT_EQ(child->GetParent().lock(), nullptr);
+}
+
+/**
  * @tc.name: AddCrossParentChildTest010
  * @tc.desc: AddCrossParentChild would not create cycle
  * @tc.type: FUNC
