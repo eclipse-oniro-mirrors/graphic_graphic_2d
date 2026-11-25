@@ -39,6 +39,19 @@ public:
 
     static ObjectHelper& Instance();
 
+    // Clear all registered callbacks and function map before process exit.
+    // This prevents crashes during static destruction at exit() when heap
+    // state may be corrupted by GPU resource teardown (e.g. DDGR Vulkan).
+    // Call this from test TearDownTestCase before process exit.
+    void Clear() {
+#ifdef ROSEN_OHOS
+        std::unique_lock<std::shared_mutex> lock(mapMutex_);
+        funcMap_.clear();
+        dataMarshallingCallback_ = nullptr;
+        dataUnmarshallingCallback_ = nullptr;
+#endif
+    }
+
 #ifdef ROSEN_OHOS
     bool Register(int32_t type, int32_t subType, UnmarshallingFunc func) {
         std::unique_lock<std::shared_mutex> lock(mapMutex_);

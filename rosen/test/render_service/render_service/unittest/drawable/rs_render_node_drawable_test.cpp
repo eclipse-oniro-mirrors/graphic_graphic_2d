@@ -442,6 +442,100 @@ HWTEST_F(RSRenderNodeDrawableTest, DrawDfxForCacheInfoTest, TestSize.Level1)
 }
 
 /**
+ * @tc.name: DrawDfxForCacheInfoTest002
+ * @tc.desc: Test DrawDfxForCacheInfo with isDrawingCacheEnabled_ false (covers branch 0)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeDrawableTest, DrawDfxForCacheInfoTest002, TestSize.Level1)
+{
+    auto drawable = RSRenderNodeDrawableTest::CreateDrawable();
+    ASSERT_TRUE(drawable != nullptr);
+    Drawing::Canvas canvas;
+    RSPaintFilterCanvas paintFilterCanvas(&canvas);
+    auto renderParams = std::make_unique<RSRenderParams>(0);
+
+    bool savedCacheEnabled = drawable->isDrawingCacheEnabled_;
+    bool savedDfxEnabled = drawable->isDrawingCacheDfxEnabled_;
+    bool savedAutoCache = drawable->autoCacheDrawingEnable_;
+
+    drawable->isDrawingCacheEnabled_ = false;
+    drawable->isDrawingCacheDfxEnabled_ = true;
+    drawable->autoCacheDrawingEnable_ = false;
+    EXPECT_NO_FATAL_FAILURE(drawable->DrawDfxForCacheInfo(paintFilterCanvas, renderParams));
+    // Early-return path: guard flags stay as configured after the call.
+    EXPECT_FALSE(drawable->isDrawingCacheEnabled_);
+    EXPECT_TRUE(drawable->isDrawingCacheDfxEnabled_);
+    EXPECT_FALSE(drawable->autoCacheDrawingEnable_);
+
+    drawable->isDrawingCacheEnabled_ = savedCacheEnabled;
+    drawable->isDrawingCacheDfxEnabled_ = savedDfxEnabled;
+    drawable->autoCacheDrawingEnable_ = savedAutoCache;
+}
+
+/**
+ * @tc.name: DrawDfxForCacheInfoTest003
+ * @tc.desc: Test DrawDfxForCacheInfo with all conditions true (covers full branch path)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeDrawableTest, DrawDfxForCacheInfoTest003, TestSize.Level1)
+{
+    auto drawable = RSRenderNodeDrawableTest::CreateDrawable();
+    ASSERT_TRUE(drawable != nullptr);
+    Drawing::Canvas canvas;
+    RSPaintFilterCanvas paintFilterCanvas(&canvas);
+    auto renderParams = std::make_unique<RSRenderParams>(0);
+
+    bool savedCacheEnabled = drawable->isDrawingCacheEnabled_;
+    bool savedDfxEnabled = drawable->isDrawingCacheDfxEnabled_;
+    bool savedAutoCache = drawable->autoCacheDrawingEnable_;
+
+    drawable->isDrawingCacheEnabled_ = true;
+    drawable->isDrawingCacheDfxEnabled_ = false;
+    drawable->autoCacheDrawingEnable_ = true;
+    EXPECT_NO_FATAL_FAILURE(drawable->DrawDfxForCacheInfo(paintFilterCanvas, renderParams));
+    // Auto-cache branch path: guard flags stay as configured after the call.
+    EXPECT_TRUE(drawable->isDrawingCacheEnabled_);
+    EXPECT_FALSE(drawable->isDrawingCacheDfxEnabled_);
+    EXPECT_TRUE(drawable->autoCacheDrawingEnable_);
+
+    drawable->isDrawingCacheEnabled_ = savedCacheEnabled;
+    drawable->isDrawingCacheDfxEnabled_ = savedDfxEnabled;
+    drawable->autoCacheDrawingEnable_ = savedAutoCache;
+}
+
+/**
+ * @tc.name: DrawDfxForCacheInfoTest004
+ * @tc.desc: Test DrawDfxForCacheInfo with cache enabled and dfx enabled (covers branch 3 of line 723 and branch 2 of line 736)
+ * @tc.type: FUNC
+ * @tc.require: #I9NVOG
+ */
+HWTEST_F(RSRenderNodeDrawableTest, DrawDfxForCacheInfoTest004, TestSize.Level1)
+{
+    auto drawable = RSRenderNodeDrawableTest::CreateDrawable();
+    ASSERT_TRUE(drawable != nullptr);
+    Drawing::Canvas canvas;
+    RSPaintFilterCanvas paintFilterCanvas(&canvas);
+    auto renderParams = std::make_unique<RSRenderParams>(0);
+
+    bool savedCacheEnabled = drawable->isDrawingCacheEnabled_;
+    bool savedDfxEnabled = drawable->isDrawingCacheDfxEnabled_;
+    bool savedAutoCache = drawable->autoCacheDrawingEnable_;
+
+    drawable->isDrawingCacheEnabled_ = true;
+    drawable->isDrawingCacheDfxEnabled_ = true;
+    drawable->autoCacheDrawingEnable_ = true;
+    EXPECT_NO_FATAL_FAILURE(drawable->DrawDfxForCacheInfo(paintFilterCanvas, renderParams));
+    // Full branch path: guard flags stay as configured after the call.
+    EXPECT_TRUE(drawable->isDrawingCacheEnabled_);
+    EXPECT_TRUE(drawable->isDrawingCacheDfxEnabled_);
+    EXPECT_TRUE(drawable->autoCacheDrawingEnable_);
+
+    drawable->isDrawingCacheEnabled_ = savedCacheEnabled;
+    drawable->isDrawingCacheDfxEnabled_ = savedDfxEnabled;
+    drawable->autoCacheDrawingEnable_ = savedAutoCache;
+}
+
+/**
  * @tc.name: InitCachedSurface
  * @tc.desc: Test If InitCachedSurface Can Run
  * @tc.type: FUNC

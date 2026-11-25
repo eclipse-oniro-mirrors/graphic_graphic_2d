@@ -117,6 +117,40 @@ HWTEST_F(SkiaRuntimeShaderBuilderTest, SetUniformVec4002, TestSize.Level1)
     Matrix matrix;
     EXPECT_TRUE(skiaRuntimeShaderBuilder.MakeShader(&matrix, false) != nullptr);
 }
+
+/**
+ * @tc.name: SetName001
+ * @tc.desc: Test SetName with valid effect
+ * @tc.type: FUNC
+ */
+HWTEST_F(SkiaRuntimeShaderBuilderTest, SetName001, TestSize.Level1)
+{
+    std::string shaderString(R"(
+        uniform shader imageInput;
+        half4 main(float2 xy) {
+            half4 c = imageInput.eval(xy);
+            return half4(c.rgb, 1.0);
+        }
+    )");
+    std::shared_ptr<RuntimeEffect> effect = RuntimeEffect::CreateForShader(shaderString);
+    SkiaRuntimeShaderBuilder skiaRuntimeShaderBuilder{effect};
+    skiaRuntimeShaderBuilder.SetName("test_shader");
+    Matrix matrix;
+    EXPECT_TRUE(skiaRuntimeShaderBuilder.MakeShader(&matrix, false) != nullptr);
+}
+
+/**
+ * @tc.name: SetName002
+ * @tc.desc: Test SetName with null effect (impl_ is null)
+ * @tc.type: FUNC
+ */
+HWTEST_F(SkiaRuntimeShaderBuilderTest, SetName002, TestSize.Level1)
+{
+    SkiaRuntimeShaderBuilder skiaRuntimeShaderBuilder;
+    skiaRuntimeShaderBuilder.SetName("null_effect_shader");
+    Matrix matrix;
+    EXPECT_TRUE(skiaRuntimeShaderBuilder.MakeShader(&matrix, false) == nullptr);
+}
 } // namespace Drawing
 } // namespace Rosen
 } // namespace OHOS

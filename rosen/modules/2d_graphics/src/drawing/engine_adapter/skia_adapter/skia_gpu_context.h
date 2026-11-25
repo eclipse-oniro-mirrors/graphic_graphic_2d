@@ -176,6 +176,8 @@ public:
     void SetParam(const std::unordered_map<std::string, std::string>& params) override;
 
     void SetTextCacheEnforced(bool isEnforced) override;
+
+    void SetDebugTimeSender(const std::function<void(uint64_t time, uint32_t size, float* data)> &sender) override;
 private:
     sk_sp<GrDirectContext> grContext_;
     std::shared_ptr<SkiaPersistentCache> skiaPersistentCache_;

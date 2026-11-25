@@ -162,8 +162,13 @@ void RSRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
         return;
     }
 
-    std::shared_ptr<::trace3d::api::DebugScope> dbgScope =
-        RS_PROFILER_TRACE3D_DEBUG_SCOPE(static_cast<uint64_t>(GetId()));
+    std::shared_ptr<::trace3d::api::DebugScope> dbgScope;
+    if (const auto* trace3dApi = RS_PROFILER_GET_TRACE3D_API(); trace3dApi) {
+        dbgScope = RS_PROFILER_TRACE3D_DEBUG_SCOPE(trace3dApi, static_cast<uint64_t>(GetId()));
+        if (canvas.GetGPUContext()) {
+            canvas.GetGPUContext()->SetDebugTimeSender(RS_PROFILER_FRAGMENT_PROCESSOR_SENDER);
+        }
+    }
 
 #ifdef SUBTREE_PARALLEL_ENABLE
     if (RSParallelManager::Singleton().OnDrawNodeDrawable(canvas, bounds, this)) {
@@ -714,7 +719,8 @@ void RSRenderNodeDrawable::InitDfxForCacheInfo()
 void RSRenderNodeDrawable::DrawDfxForCacheInfo(
     RSPaintFilterCanvas& canvas, const std::unique_ptr<RSRenderParams>& params)
 {
-    if (isDrawingCacheEnabled_ && isDrawingCacheDfxEnabled_) {
+    if (isDrawingCacheEnabled_ && isDrawingCacheDfxEnabled_ &&
+        !RS_PROFILER_IS_GPU_MEASURE_MODE()) {
         std::lock_guard<std::mutex> lock(drawingCacheInfoMutex_);
         for (const auto& [id, cacheInfo] : drawingCacheInfos_) {
             std::string extraInfo = ", updateTimes:" + std::to_string(cacheInfo.second);
@@ -725,7 +731,7 @@ void RSRenderNodeDrawable::DrawDfxForCacheInfo(
         }
     }
 
-    if (autoCacheDrawingEnable_ && !isDrawingCacheDfxEnabled_) {
+    if (autoCacheDrawingEnable_ && !isDrawingCacheDfxEnabled_ && !RS_PROFILER_IS_GPU_MEASURE_MODE()) {
         decltype(autoCacheRenderNodeInfos_) infosCopy;
         {
             std::lock_guard<std::mutex> lock(drawingCacheInfoMutex_);

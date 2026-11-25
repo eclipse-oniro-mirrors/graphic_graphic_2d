@@ -424,6 +424,20 @@ HWTEST_F(SkiaGPUContextTest, PurgeTrimMemory2InitState001, TestSize.Level1)
     ASSERT_TRUE(gpuContext != nullptr);
     gpuContext->PurgeTrimMemory2InitState();
 }
+
+/**
+ * @tc.name: SetDebugTimeSender001
+ * @tc.desc: Test SetDebugTimeSender (currently empty implementation)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(SkiaGPUContextTest, SetDebugTimeSender001, TestSize.Level1)
+{
+    auto gpuContext = std::make_shared<SkiaGPUContext>();
+    ASSERT_TRUE(gpuContext != nullptr);
+    auto sender = [](uint64_t, uint32_t, float*) {};
+    gpuContext->SetDebugTimeSender(sender);
+}
 } // namespace Drawing
 } // namespace Rosen
 } // namespace OHOS

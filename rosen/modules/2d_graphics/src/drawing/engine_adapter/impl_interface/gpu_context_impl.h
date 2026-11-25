@@ -151,6 +151,8 @@ public:
     virtual void SetParam(const std::unordered_map<std::string, std::string>& params) = 0;
 
     virtual void SetTextCacheEnforced(bool isEnforced) = 0;
+
+    virtual void SetDebugTimeSender(const std::function<void(uint64_t time, uint32_t size, float* data)> &sender) = 0;
 };
 } // namespace Drawing
 } // namespace Rosen

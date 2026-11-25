@@ -54,26 +54,7 @@
 #define TRACE3D_CORE_API_NO_NAMESPACE
 #endif
 
-#define TRACE3D_CORE_API_INIT() Trace3DCoreInitRS()
 #include "trace3d/api_core/trace3d_api_core.h"
-
-const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS()
-{
-    static bool initDone = false;
-    static const TRACE3D_CORE_API_TABLE *apiTablePtr = nullptr;
-    if (initDone) {
-        return apiTablePtr;
-    }
-    if (OHOS::system::GetParameter("graphic.profiler.trace3d.enabled", "0") == "1" ||
-        OHOS::system::GetParameter("persist.graphic.profiler.trace3d.enabled", "0") == "1") {
-        apiTablePtr = TRACE3D_CoreInitImpl();
-    }
-    initDone = true;
-    return apiTablePtr;
-}
-
-#include "transaction/rs_client_to_render_connection.h"
-#include "transaction/rs_service_to_render_connection.h"
 
 namespace OHOS::Rosen {
 
@@ -131,6 +112,10 @@ static std::mutex g_mutexFirstFrameMarshalling;
 static std::mutex g_mutexJobMarshallingTick;
 static std::atomic<uint32_t> g_jobTickTaskCount = 0;
 static std::atomic<uint64_t> g_counterOnRemoteRequest = 0;
+
+#define RESERVED_REPLAY_PAUSE_OK "PlaybackPauseAt OK"
+#define RESERVED_REPLAY_PAUSE_FAILED "PlaybackPauseAt REJECT is_playing=false"
+#define RESERVED_REPLAY_PAUSE_SKIPPED "PlaybackPauseAt SKIPPED"
 
 uint64_t ExtractTrace3DNumber(const std::string& str)
 {
@@ -350,6 +335,24 @@ bool RSProfiler::IsPowerOffScreen()
     return !hasScreenPowerOn;
 }
 
+void RSProfiler::SendFragmentProcessorTime(uint64_t id, uint32_t size, float* data)
+{
+    if (data == nullptr || size == 0) {
+        return;
+    }
+    std::vector<char> out;
+    DataWriter archive(out);
+    char headerType = static_cast<char>(PackageID::RS_PROFILER_FP_TIMES);
+    archive.Serialize(headerType);
+    archive.Serialize(id);
+    archive.Serialize(size);
+    for (int i = 0; i < size; ++i) {
+        archive.Serialize(data[i]);
+    }
+
+    Network::SendBinary(out.data(), out.size());
+}
+
 void DeviceInfoToCaptureData(double time, const DeviceInfo& in, RSCaptureData& out)
 {
     std::string frequency;
@@ -450,7 +453,6 @@ void RSProfiler::Init(const std::shared_ptr<RSRenderPipeline>& renderPipeline,
     mainThread_ = renderPipeline ? renderPipeline->mainThread_ : nullptr;
     context_ = mainThread_ ? mainThread_->context_.get() : nullptr;
     serviceToRenderConnection_ = serviceToRenderConnection;
-    trace3dApi_ = Trace3DCoreInitRS();
 
     mainThreadTaskRunner_ = [tid = GetMainThreadId(mainThread_)](std::function<void()>&& task, bool wait) {
         if (mainThread_) {
@@ -791,6 +793,18 @@ void RSProfiler::OnParallelRenderBegin(uint32_t renderFrameNumber)
     }
 
     g_frameRenderBeginTimestamp = RawNowNano();
+
+    bool measureMode = false;
+    if (const auto* trace3dApi = GetTrace3DApi(); trace3dApi) {
+        if (Trace3DCoreParamValue p{};
+                trace3dApi->GetParam(TRACE3D_CORE_PARAM_PERFORMANCE_MEASURE_FLAGS, &p) == trace3d::api::RET_SUCCESS
+                && p.valueType == trace3d::api::ParamValueType::UINT32) {
+            uint32_t measureFlags = p.value[0].uint32;
+
+            measureMode = (measureFlags & TRACE3D_CORE_PERFORMANCE_MEASURE_FLAG_GPU) != 0;
+        }
+    }
+    SetGPUMeasureMode(measureMode);
 }
 
 void RSProfiler::OnParallelRenderEnd(uint32_t frameNumber)
@@ -798,6 +812,8 @@ void RSProfiler::OnParallelRenderEnd(uint32_t frameNumber)
     g_renderServiceRenderCpuId = Utils::GetCpuId();
     const uint64_t frameLengthNanosecs = RawNowNano() - g_frameRenderBeginTimestamp;
     CalcNodeWeigthOnFrameEnd(frameLengthNanosecs);
+
+    SetGPUMeasureMode(false);
 
     if (!IsRecording()) {
         return;
@@ -823,9 +839,10 @@ void RSProfiler::OnParallelRenderEnd(uint32_t frameNumber)
     }
 }
 
-std::shared_ptr<trace3d::api::DebugScope> RSProfiler::Trace3DDebugScopeCreate(uint64_t rsNodeId)
+std::shared_ptr<trace3d::api::DebugScope> RSProfiler::Trace3DDebugScopeCreate(
+    const TRACE3D_CORE_API_TABLE* trace3dApi, uint64_t rsNodeId)
 {
-    if (!trace3dApi_) {
+    if (!trace3dApi) {
         return nullptr;
     }
 
@@ -838,7 +855,7 @@ std::shared_ptr<trace3d::api::DebugScope> RSProfiler::Trace3DDebugScopeCreate(ui
     dbgParam[1].wmFrame.number = (uint64_t)rsFrame;
 
     auto dbgScope =
-        std::make_shared<trace3d::api::DebugScope>(trace3dApi_, "", TRACE3D_DEBUG_TAG_POOL_GPU_ZONE, dbgParam[0]);
+        std::make_shared<trace3d::api::DebugScope>(trace3dApi, "", TRACE3D_DEBUG_TAG_POOL_GPU_ZONE, dbgParam[0]);
     dbgScope->SetTagParam(dbgParam[1]);
     return dbgScope;
 }
@@ -1791,10 +1808,12 @@ void RSProfiler::ClearTestTree(const ArgList& args)
 
 void RSProfiler::InitTrace3D(const ArgList& args)
 {
+    const auto* trace3dApi = GetTrace3DApi();
+
     auto& listArgs = args.GetList();
     auto mode = std::find_if(listArgs.begin(), listArgs.end(),
     [](const std::string& s) { return s.find("trace3d_disp_mode") != std::string::npos; });
-    if (!trace3dApi_ || mode == listArgs.end()) {
+    if (!trace3dApi || mode == listArgs.end()) {
         return;
     }
 
@@ -1805,42 +1824,42 @@ void RSProfiler::InitTrace3D(const ArgList& args)
     paramMode.valueType = trace3d::api::ParamValueType::UINT32;
     paramMode.value[0].uint32 = static_cast<uint32_t>(ExtractTrace3DNumber(*mode));
     if (paramMode.value[0].uint32 != static_cast<uint32_t>(-1)) {
-        trace3dApi_->UpdateParam(&paramMode);
+        trace3dApi->UpdateParam(&paramMode);
     }
 
-    Trace3DCoreParamValue paramLog = CreateAndUpdateTraceParam(listArgs, trace3dApi_,
+    Trace3DCoreParamValue paramLog = CreateAndUpdateTraceParam(listArgs, trace3dApi,
         "trace3d_log_flags", TRACE3D_CORE_PARAM_LOG_FLAGS,
         trace3d::api::ParamValueType::UINT64);
 
-    Trace3DCoreParamValue paramStat = CreateAndUpdateTraceParam(listArgs, trace3dApi_,
+    Trace3DCoreParamValue paramStat = CreateAndUpdateTraceParam(listArgs, trace3dApi,
         "trace3d_stat_flags", TRACE3D_CORE_PARAM_STAT_FLAGS,
         trace3d::api::ParamValueType::UINT64);
 
-    Trace3DCoreParamValue paramMetric = CreateAndUpdateTraceParam(listArgs, trace3dApi_,
+    Trace3DCoreParamValue paramMetric = CreateAndUpdateTraceParam(listArgs, trace3dApi,
         "trace3d_metric_flags", TRACE3D_CORE_PARAM_METRIC_FLAGS,
         trace3d::api::ParamValueType::UINT64);
 
-    trace3dApi_->ResetStatisticTime();
+    trace3dApi->ResetStatisticTime();
 
     Trace3DCoreParamValue p0{};
     Trace3DCoreParamValue p1{};
     Trace3DCoreParamValue p2{};
-    trace3dApi_->GetParam(TRACE3D_CORE_PARAM_STATISTIC_ORIGIN_TIME_MICROSECONDS, &p0);
-    trace3dApi_->GetParam(TRACE3D_CORE_PARAM_STATISTIC_TIME_MICROSECONDS, &p1);
-    trace3dApi_->GetParam(TRACE3D_CORE_PARAM_TIME_MICROSECONDS, &p2);
+    trace3dApi->GetParam(TRACE3D_CORE_PARAM_STATISTIC_ORIGIN_TIME_MICROSECONDS, &p0);
+    trace3dApi->GetParam(TRACE3D_CORE_PARAM_STATISTIC_TIME_MICROSECONDS, &p1);
+    trace3dApi->GetParam(TRACE3D_CORE_PARAM_TIME_MICROSECONDS, &p2);
 
-    trace3dApi_->DebugTraceLogLevelMsg(TRACE3D_CORE_DEBUG_TRACE_LOG_LEVEL_INFO,
-        TRACE3D_CORE_DEBUG_TRACE_MESSAGE_FLAG_BACKTRACE,
-        "%s:%d TRACE3D Start Record statOrigTimeMcs:%" PRIu64 ", statTimeMcs:%" PRIu64 ", "
+    trace3dApi->DebugTraceLogLevelMsg(TRACE3D_CORE_DEBUG_TRACE_LOG_LEVEL_WARN, 0,
+        "RSProfiler::InitTrace3D Start Record statOrigTimeMcs:%" PRIu64 ", statTimeMcs:%" PRIu64 ", "
         "timeMcs:%" PRIu64 ", mode: %u, logFlags: %" PRIu64 ", statFlags: %" PRIu64 ", "
-        "metricFlags: %" PRIu64 "", __FUNCTION__, __LINE__,
+        "metricFlags: %" PRIu64 "",
         p0.value[0].uint64, p1.value[0].uint64, p2.value[0].uint64, paramMode.value[0].uint32,
         paramLog.value[0].uint64, paramStat.value[0].uint64, paramMetric.value[0].uint64);
 }
 
 void RSProfiler::StopTrace3D()
 {
-    if (trace3dApi_ && trace3DEnabled_) {
+    const auto* trace3dApi = GetTrace3DApi();
+    if (trace3dApi && trace3DEnabled_) {
         trace3DEnabled_ = false;
         Trace3DCoreParamValue param{};
         param.type = TRACE3D_CORE_PARAM_MODE;
@@ -1850,16 +1869,15 @@ void RSProfiler::StopTrace3D()
         Trace3DCoreParamValue p0{};
         Trace3DCoreParamValue p1{};
         Trace3DCoreParamValue p2{};
-        trace3dApi_->GetParam(TRACE3D_CORE_PARAM_STATISTIC_ORIGIN_TIME_MICROSECONDS, &p0);
-        trace3dApi_->GetParam(TRACE3D_CORE_PARAM_STATISTIC_TIME_MICROSECONDS, &p1);
-        trace3dApi_->GetParam(TRACE3D_CORE_PARAM_TIME_MICROSECONDS, &p2);
+        trace3dApi->GetParam(TRACE3D_CORE_PARAM_STATISTIC_ORIGIN_TIME_MICROSECONDS, &p0);
+        trace3dApi->GetParam(TRACE3D_CORE_PARAM_STATISTIC_TIME_MICROSECONDS, &p1);
+        trace3dApi->GetParam(TRACE3D_CORE_PARAM_TIME_MICROSECONDS, &p2);
 
-        trace3dApi_->DebugTraceLogLevelMsg(TRACE3D_CORE_DEBUG_TRACE_LOG_LEVEL_WARN,
-            TRACE3D_CORE_DEBUG_TRACE_MESSAGE_FLAG_BACKTRACE,
-            "%s:%d TRACE3D Stop Record statOrigTimeMcs:%u, statTimeMcs:%u, timeMcs:%u, mode: %u", __FUNCTION__,
-            __LINE__, p0.value[0].uint64, p1.value[0].uint64, p2.value[0].uint64, param.value[0].uint32);
+        trace3dApi->DebugTraceLogLevelMsg(TRACE3D_CORE_DEBUG_TRACE_LOG_LEVEL_WARN, 0,
+            "RSProfiler::StopTrace3D Stop Record statOrigTimeMcs:%u, statTimeMcs:%u, timeMcs:%u, mode: %u",
+            p0.value[0].uint64, p1.value[0].uint64, p2.value[0].uint64, param.value[0].uint32);
 
-        trace3dApi_->UpdateParam(&param);
+        trace3dApi->UpdateParam(&param);
     }
 }
 
@@ -2300,7 +2318,7 @@ void RSProfiler::PlaybackPause(const ArgList& args)
 void RSProfiler::PlaybackPauseAt(const ArgList& args)
 {
     if (!IsPlaying()) {
-        SendMessage("Playback: Cannot pause. Playback is not started");
+        SendMessage(RESERVED_REPLAY_PAUSE_FAILED);
         return;
     }
 
@@ -2317,6 +2335,7 @@ void RSProfiler::PlaybackPauseAt(const ArgList& args)
     const uint64_t currentTimeNano = RawNowNano();
     const double alreadyPlayedTimeSec = Utils::ToSeconds(PatchTime(currentTimeNano) - GetReplayStartTimeNano());
     if (alreadyPlayedTimeSec > pauseAtTimeSec) {
+        SendMessage(RESERVED_REPLAY_PAUSE_SKIPPED);
         return;
     }
 
@@ -2326,7 +2345,7 @@ void RSProfiler::PlaybackPauseAt(const ArgList& args)
 
     TimePauseAt(currentTimeNano, pauseAfterTimeNano, g_playbackImmediate);
     ResetAnimationStamp();
-    SendMessage("Playback: Paused");
+    SendMessage(RESERVED_REPLAY_PAUSE_OK);
 }
 
 void RSProfiler::ProcessCommands()

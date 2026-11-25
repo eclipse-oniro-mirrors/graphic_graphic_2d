@@ -47,6 +47,7 @@ enum class PackageID {
     RS_PROFILER_RENDER_METRICS,
     RS_PROFILER_RS_EVENT,
     RS_PROFILER_SKP_ABORT,
+    RS_PROFILER_FP_TIMES = 18,
 };
 
 template<typename T, typename = void>

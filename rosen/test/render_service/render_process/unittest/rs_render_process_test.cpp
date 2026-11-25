@@ -67,6 +67,19 @@ HWTEST_F(RSRenderProcessTest, InitTest001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: InitTest002
+ * @tc.desc: Test RSRenderProcess::Init actually runs and covers watchdog branch
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderProcessTest, InitTest002, TestSize.Level1)
+{
+    auto renderProcess = sptr<RSRenderProcess>::MakeSptr();
+    ASSERT_NE(renderProcess, nullptr);
+    EXPECT_NO_FATAL_FAILURE(renderProcess->Init());
+}
+
+/**
  * @tc.name: CreateRenderProcessTest001
  * @tc.desc: Test creating RSRenderProcess instance
  * @tc.type: FUNC

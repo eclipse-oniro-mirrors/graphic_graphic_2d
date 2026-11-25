@@ -78,10 +78,12 @@ RSB_EXPORT const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS();
 #define RS_PROFILER_SKIP_PARCEL_DATA(parcel, size) RSProfiler::SkipParcelData(parcel, size)
 #define RS_PROFILER_WRITE_SHARED_TYPEFACE(parcel, typeface) RSProfiler::WriteSharedTypeface(parcel, typeface)
 #define RS_PROFILER_READ_SHARED_TYPEFACE(parcel, typeface) RSProfiler::ReadSharedTypeface(parcel, typeface)
+#define RS_PROFILER_IS_GPU_MEASURE_MODE() RSProfiler::IsGPUMeasureMode()
+#define RS_PROFILER_GET_PATCHED_WATCHDOG_TIME(watchdogTime) RSProfiler::GetPatchedWatchdogTime(watchdogTime)
 #define RS_PROFILER_GET_FRAME_NUMBER() RSProfiler::GetFrameNumber()
 #define RS_PROFILER_GET_RENDER_FRAME_NUMBER() RSProfiler::GetRenderFrameNumber()
 #define RS_PROFILER_GET_TRACE3D_API() RSProfiler::GetTrace3DApi()
-#define RS_PROFILER_TRACE3D_DEBUG_SCOPE(rsNodeId) RSProfiler::Trace3DDebugScopeCreate(rsNodeId)
+#define RS_PROFILER_TRACE3D_DEBUG_SCOPE(trace3dApi, rsNodeId) RSProfiler::Trace3DDebugScopeCreate(trace3dApi, rsNodeId)
 #define RS_PROFILER_ON_PARALLEL_RENDER_BEGIN(renderFrameNumber) RSProfiler::OnParallelRenderBegin(renderFrameNumber)
 #define RS_PROFILER_ON_PARALLEL_RENDER_END(renderFrameNumber) RSProfiler::OnParallelRenderEnd(renderFrameNumber)
 #define RS_PROFILER_SHOULD_BLOCK_HWCNODE() RSProfiler::ShouldBlockHWCNode()
@@ -117,6 +119,7 @@ RSB_EXPORT const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS();
 #define RS_PROFILER_ANIMATION_DURATION_START(id, timestamp_ns) RSProfiler::AddAnimationStart(id, timestamp_ns)
 #define RS_PROFILER_ANIMATION_DURATION_STOP(id, timestamp_ns) RSProfiler::AddAnimationFinish(id, timestamp_ns)
 #define RS_PROFILER_HRP_SERVICE_ENABLED() RSProfiler::IsHrpServiceEnabled()
+#define RS_PROFILER_FRAGMENT_PROCESSOR_SENDER RSProfiler::SendFragmentProcessorTime
 #else
 #define Trace3DCoreInitRS() nullptr
 #define RS_PROFILER_GET_RENDER_FRAME_NUMBER() 0
@@ -153,10 +156,12 @@ RSB_EXPORT const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS();
 #define RS_PROFILER_WRITE_SHARED_TYPEFACE(parcel, typeface)
 #define RS_PROFILER_READ_SHARED_TYPEFACE(parcel, typeface) \
     ((typeface).fd_ = static_cast<MessageParcel*>(&(parcel))->ReadFileDescriptor())
+#define RS_PROFILER_IS_GPU_MEASURE_MODE() false
+#define RS_PROFILER_GET_PATCHED_WATCHDOG_TIME(watchdogTime) watchdogTime
 #define RS_PROFILER_GET_FRAME_NUMBER() 0
 #define RS_PROFILER_GET_RENDER_FRAME_NUMBER() 0
 #define RS_PROFILER_GET_TRACE3D_API() nullptr
-#define RS_PROFILER_TRACE3D_DEBUG_SCOPE(rsNodeId) nullptr
+#define RS_PROFILER_TRACE3D_DEBUG_SCOPE(trace3dApi, rsNodeId) nullptr
 #define RS_PROFILER_ON_PARALLEL_RENDER_BEGIN(renderFrameNumber)
 #define RS_PROFILER_ON_PARALLEL_RENDER_END(renderFrameNumber)
 #define RS_PROFILER_SHOULD_BLOCK_HWCNODE() false
@@ -188,6 +193,7 @@ RSB_EXPORT const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS();
 #define RS_PROFILER_ANIMATION_DURATION_START(id, timestamp_ns)
 #define RS_PROFILER_ANIMATION_DURATION_STOP(id, timestamp_ns)
 #define RS_PROFILER_HRP_SERVICE_ENABLED() false
+#define RS_PROFILER_FRAGMENT_PROCESSOR_SENDER [](uint64_t t, uint32_t sz, float* data) {}
 #endif
 
 #ifdef RS_PROFILER_ENABLED
@@ -549,6 +555,9 @@ public:
     RSB_EXPORT static bool SkipParcelData(Parcel& parcel, size_t size);
     RSB_EXPORT static void WriteSharedTypeface(Parcel& parcel, const Drawing::SharedTypeface& typeface);
     RSB_EXPORT static void ReadSharedTypeface(Parcel& parcel, Drawing::SharedTypeface& typeface);
+    RSB_EXPORT static bool IsGPUMeasureMode();
+    RSB_EXPORT static bool IsTrace3DProfilerEnabled();
+    RSB_EXPORT static uint32_t GetPatchedWatchdogTime(uint32_t watchdogTime);
     RSB_EXPORT static uint32_t GetFrameNumber();
     RSB_EXPORT static uint32_t GetRenderFrameNumber();
     RSB_EXPORT static bool ShouldBlockHWCNode();
@@ -574,6 +583,7 @@ public:
     RSB_EXPORT static void AddAnimationNodeMetrics(RSRenderNodeType type, int32_t size);
     RSB_EXPORT static void AddAnimationStart(AnimationId id, int64_t timestamp_ns);
     RSB_EXPORT static void AddAnimationFinish(AnimationId id, int64_t timestamp_ns);
+    RSB_EXPORT static void SendFragmentProcessorTime(uint64_t id, uint32_t size, float* data);
 
     RSB_EXPORT static RetCodeHrpService HrpServiceOpenFile(const HrpServiceDirInfo& dirInfo,
         const std::string& fileName, uint32_t flags, int& outFd);
@@ -631,9 +641,9 @@ public:
     RSB_EXPORT static void MetricRenderNodeInit(RSContext* context);
     RSB_EXPORT static void ResetCustomMetrics();
     RSB_EXPORT static RSProfilerCustomMetrics& GetCustomMetrics();
-    static inline const TRACE3D_CORE_API_TABLE* GetTrace3DApi() { return trace3dApi_; }
-    static std::shared_ptr<trace3d::api::DebugScope> Trace3DDebugScopeCreate(uint64_t rsNodeId);
-
+    RSB_EXPORT static const TRACE3D_CORE_API_TABLE* GetTrace3DApi();
+    static std::shared_ptr<trace3d::api::DebugScope> Trace3DDebugScopeCreate(
+        const TRACE3D_CORE_API_TABLE* trace3dApi, uint64_t rsNodeId);
 private:
     static void StartNetworkThread();
 
@@ -679,6 +689,8 @@ private:
     RSB_EXPORT static void SetMode(Mode mode);
     RSB_EXPORT static void SetThreadSubMode(SubMode mode);
     RSB_EXPORT static bool IsEnabled();
+
+    RSB_EXPORT static void SetGPUMeasureMode(bool mode);
 
     RSB_EXPORT static uint32_t GetCommandCount();
     RSB_EXPORT static uint32_t GetCommandExecuteCount();
@@ -895,6 +907,8 @@ private:
     static void BuildTestTree(const ArgList& args);
     static void ClearTestTree(const ArgList& args);
 
+    static void RedrawFrame(const ArgList& args);
+
     static void OnFlagChangedCallback(const char* key, const char* value, void* context);
     static void OnWorkModeChanged();
     static void ProcessSignalFlag();
@@ -937,7 +951,6 @@ private:
 
     // flag for enabling profiler
     RSB_EXPORT static bool enabled_;
-    RSB_EXPORT static inline const TRACE3D_CORE_API_TABLE* trace3dApi_ = nullptr;
     RSB_EXPORT static bool hrpServiceEnabled_;
     RSB_EXPORT static std::atomic_uint32_t mode_;
     // flag for enabling profiler beta recording feature
