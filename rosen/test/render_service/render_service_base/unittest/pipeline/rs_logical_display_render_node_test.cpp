@@ -32,6 +32,10 @@ using namespace testing::ext;
 
 namespace OHOS::Rosen {
 
+// Screen id shared by the record fixture (see CreateRecordDisplay) and tests that build an output
+// display directly on that virtual screen.
+constexpr ScreenId TEST_RECORD_SCREEN_ID = 700;
+
 class RSRenderPropertyAnimationMock : public RSRenderPropertyAnimation {
 public:
     RSRenderPropertyAnimationMock(
@@ -65,7 +69,7 @@ public:
         const std::shared_ptr<RSRenderNode>& parent, NodeId id, RSSurfaceNodeType type, bool onTree,
         bool shouldPaint = true, bool withDrawable = true);
     static RSScreenRenderParams* EnsureScreenParams(const std::shared_ptr<RSScreenRenderNode>& screen);
-    static void ExpectNoResolvedSource(const RSLogicalDisplayRenderParams& params, bool expectNeedSync);
+    static void ExpectNoResolvedSource(RSLogicalDisplayRenderParams& params, bool expectNeedSync);
 
     static inline NodeId id;
     static inline std::weak_ptr<RSContext> context = {};
@@ -82,7 +86,6 @@ std::shared_ptr<RSLogicalDisplayRenderNode> RSLogicalDisplayRenderNodeTest::Crea
 {
     // Anchor selection validates the real parent screen, so give every test display a virtual
     // parent screen registered in the same context.
-    constexpr ScreenId TEST_RECORD_SCREEN_ID = 700;
     constexpr NodeId SCREEN_NODE_ID_OFFSET = 1000000;
     RSDisplayNodeConfig config;
     config.screenId = TEST_RECORD_SCREEN_ID;
@@ -123,12 +126,12 @@ RSScreenRenderParams* RSLogicalDisplayRenderNodeTest::EnsureScreenParams(
     return static_cast<RSScreenRenderParams*>(screen->stagingRenderParams_.get());
 }
 
-void RSLogicalDisplayRenderNodeTest::ExpectNoResolvedSource(const RSLogicalDisplayRenderParams& params,
+void RSLogicalDisplayRenderNodeTest::ExpectNoResolvedSource(RSLogicalDisplayRenderParams& params,
     bool expectNeedSync)
 {
     EXPECT_TRUE(params.GetRecordWhiteListIds().empty());
     EXPECT_TRUE(params.GetRecordSurfaceDrawables().empty());
-    EXPECT_TRUE(params.GetRecordSourceDisplayDrawable().expired());
+    EXPECT_TRUE(params.GetMirrorSourceDrawable().expired());
     EXPECT_EQ(params.NeedSync(), expectNeedSync);
 }
 
@@ -579,63 +582,6 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, SetSecurityExemption, TestSize.Level1)
     auto renderNode = std::make_shared<RSLogicalDisplayRenderNode>(nodeId, config);
     renderNode->SetSecurityExemption(true);
     EXPECT_TRUE(renderNode->GetSecurityExemption());
-}
-
-/**
- * @tc.name: WindowRecordSnapshotPreservesCommonSecurityExemption
- * @tc.desc: Verify the record snapshot preserves the visitor-produced common exemption value and does
- * not recompute it from the output screen and source display lists.
- * @tc.type: FUNC
- * @tc.require: issues/26744
- */
-HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordSnapshotPreservesCommonSecurityExemption, TestSize.Level1)
-{
-    auto rsContext = std::make_shared<RSContext>();
-    constexpr ScreenId screenId = 500;
-    constexpr NodeId screenNodeId = 50;
-    constexpr NodeId sourceDisplayId = 51;
-    constexpr NodeId recordDisplayId = 52;
-    constexpr NodeId mainId = 53;
-    constexpr NodeId securityLayerId = 54;
-    constexpr ScreenId sourceScreenId = 501;
-    constexpr NodeId sourceScreenNodeId = 56;
-    auto screen = std::make_shared<RSScreenRenderNode>(screenNodeId, screenId, rsContext);
-    screen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
-    screen->screenProperty_.Set<ScreenPropertyType::SECURITY_EXEMPTION_LIST>(
-        std::vector<NodeId>{ securityLayerId });
-    auto sourceScreen = std::make_shared<RSScreenRenderNode>(sourceScreenNodeId, sourceScreenId, rsContext);
-    sourceScreen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(false);
-    RSDisplayNodeConfig sourceDisplayConfig;
-    sourceDisplayConfig.screenId = sourceScreenId;
-    auto sourceDisplay =
-        std::make_shared<RSLogicalDisplayRenderNode>(sourceDisplayId, sourceDisplayConfig, rsContext);
-    sourceDisplay->renderDrawable_ = std::make_shared<RSRenderNodeDrawableAdapterMock>(sourceDisplay);
-    sourceDisplay->AddSecurityLayer(securityLayerId);
-    sourceScreen->AddChild(sourceDisplay);
-    RSDisplayNodeConfig displayConfig;
-    displayConfig.screenId = screenId;
-    auto recordDisplay = std::make_shared<RSLogicalDisplayRenderNode>(recordDisplayId, displayConfig, rsContext);
-    screen->AddChild(recordDisplay);
-
-    CreateRecordSurface(rsContext, sourceDisplay, mainId, RSSurfaceNodeType::APP_WINDOW_NODE, true);
-    rsContext->GetMutableNodeMap().renderNodeMap_[ExtractPid(sourceDisplayId)][sourceDisplayId] = sourceDisplay;
-
-    recordDisplay->SetWindowRecordConfig({ .surfaceNodeIds = { mainId } });
-    recordDisplay->InitRenderParams();
-    // The visitor's common UpdateVirtualDisplaySecurityExemption owns this value; UpdateRenderParams
-    // copies it into the record params.
-    recordDisplay->SetSecurityExemption(true);
-    recordDisplay->UpdateRenderParams();
-    auto params = static_cast<RSLogicalDisplayRenderParams*>(recordDisplay->stagingRenderParams_.get());
-    ASSERT_NE(params, nullptr);
-    EXPECT_TRUE(recordDisplay->GetSecurityExemption());
-    EXPECT_TRUE(params->GetSecurityExemption());
-
-    // Matching lists no longer trigger a record-specific recompute; the common value is preserved.
-    recordDisplay->SetSecurityExemption(false);
-    recordDisplay->UpdateRenderParams();
-    EXPECT_FALSE(recordDisplay->GetSecurityExemption());
-    EXPECT_FALSE(params->GetSecurityExemption());
 }
 
 /**
@@ -1168,7 +1114,7 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, CheckAncestorChildBlendModeBoundaryTest
 /**
  * @tc.name: WindowRecordSnapshotWhiteListTest001
  * @tc.desc: The record snapshot keeps mixed persistent/node ids only while a main window resolves, fails closed
- *           on EXPAND, zero and missing ids, and resets publication on an empty or context-less config
+ *           on EXPAND, zero and missing ids, and degrades to an empty snapshot without a context
  * @tc.type: FUNC
  * @tc.require: issues/26744
  */
@@ -1196,28 +1142,31 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordSnapshotWhiteListTest001, T
         recordConfig.surfaceNodeIds = { childId, childLeashId, mainLeashId, mainId };
         display->SetWindowRecordConfig(recordConfig);
         RSLogicalDisplayRenderParams params(displayId);
+        display->PublishWindowRecordMirrorSource();
         display->ResolveWindowRecordSnapshot(params);
 
         const std::unordered_set<NodeId> expectedWhiteListIds = { childId, childLeashId, mainLeashId, mainId };
-        EXPECT_EQ(display->BuildEffectiveRecordWhiteListIds(), expectedWhiteListIds);
         EXPECT_EQ(params.GetRecordWhiteListIds(), expectedWhiteListIds);
         ASSERT_EQ(params.GetRecordSurfaceDrawables().size(), 1u);
         auto bboxDrawable = params.GetRecordSurfaceDrawables()[0].lock();
         ASSERT_NE(bboxDrawable, nullptr);
         EXPECT_EQ(bboxDrawable->GetId(), mainId);
-        auto sourceDisplay = params.GetRecordSourceDisplayDrawable().lock();
+        auto sourceDisplay = params.GetMirrorSourceDrawable().lock();
         ASSERT_NE(sourceDisplay, nullptr);
         EXPECT_EQ(sourceDisplay->GetId(), displayId);
-        EXPECT_TRUE(params.HasPaintableRecordSurface());
 
-        // A direct mode change to a non-MIRROR output fails closed in the unpublished snapshot path.
+        // A direct mode change to a non-MIRROR output fails closed in the snapshot path, and the cleared
+        // snapshot is marked for sync by the snapshot write itself.
         display->SetDisplayMode(DisplayMode::EXPAND);
-        RSLogicalDisplayRenderParams nonMirrorParams(displayId);
-        display->ResolveWindowRecordSnapshot(nonMirrorParams);
-        ExpectNoResolvedSource(nonMirrorParams, true);
+        display->PublishWindowRecordMirrorSource();
+        params.SetNeedSync(false);
+        display->ResolveWindowRecordSnapshot(params);
+        EXPECT_TRUE(params.GetRecordWhiteListIds().empty());
+        EXPECT_TRUE(params.GetRecordSurfaceDrawables().empty());
+        EXPECT_TRUE(params.NeedSync());
     }
 
-    // Only a leash child configured: no main window, so capture stays disabled.
+    // Only a leash child configured: no main window, so capture stays disabled and publishes an empty snapshot.
     {
         auto rsContext = std::make_shared<RSContext>();
         constexpr NodeId displayId = 30;
@@ -1229,14 +1178,14 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordSnapshotWhiteListTest001, T
         recordConfig.surfaceNodeIds = { childId, childLeashId };
         display->SetWindowRecordConfig(recordConfig);
         RSLogicalDisplayRenderParams params(displayId);
+        display->PublishWindowRecordMirrorSource();
         display->ResolveWindowRecordSnapshot(params);
 
-        EXPECT_TRUE(display->BuildEffectiveRecordWhiteListIds().empty());
+        EXPECT_TRUE(params.GetRecordWhiteListIds().empty());
         ExpectNoResolvedSource(params, true);
-        EXPECT_FALSE(params.HasPaintableRecordSurface());
     }
 
-    // Empty, zero-id and zero-plus-main configs: empty resets publication, zero never becomes allow-all.
+    // Empty, zero-id and zero-plus-main configs: empty produces an empty snapshot, zero never becomes allow-all.
     {
         auto rsContext = std::make_shared<RSContext>();
         constexpr NodeId displayId = 6500;
@@ -1247,24 +1196,25 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordSnapshotWhiteListTest001, T
         display->SetWindowRecordConfig(RSWindowRecordConfig{});
         RSLogicalDisplayRenderParams emptyParams(displayId);
         display->ResolveWindowRecordSnapshot(emptyParams);
-        EXPECT_TRUE(display->BuildEffectiveRecordWhiteListIds().empty());
-        ExpectNoResolvedSource(emptyParams, false);
+        EXPECT_TRUE(emptyParams.GetRecordWhiteListIds().empty());
+        ExpectNoResolvedSource(emptyParams, true);
 
         RSWindowRecordConfig zeroConfig;
         zeroConfig.surfaceNodeIds = { INVALID_NODEID, INVALID_NODEID };
         display->SetWindowRecordConfig(zeroConfig);
         RSLogicalDisplayRenderParams zeroParams(displayId);
+        display->PublishWindowRecordMirrorSource();
         display->ResolveWindowRecordSnapshot(zeroParams);
-        EXPECT_TRUE(display->BuildEffectiveRecordWhiteListIds().empty());
+        EXPECT_TRUE(zeroParams.GetRecordWhiteListIds().empty());
         ExpectNoResolvedSource(zeroParams, true);
 
         RSWindowRecordConfig mixedConfig;
         mixedConfig.surfaceNodeIds = { INVALID_NODEID, mainId };
         display->SetWindowRecordConfig(mixedConfig);
         RSLogicalDisplayRenderParams mixedParams(displayId);
+        display->PublishWindowRecordMirrorSource();
         display->ResolveWindowRecordSnapshot(mixedParams);
         const std::unordered_set<NodeId> expectedWhiteListIds = { mainId };
-        EXPECT_EQ(display->BuildEffectiveRecordWhiteListIds(), expectedWhiteListIds);
         EXPECT_EQ(mixedParams.GetRecordWhiteListIds(), expectedWhiteListIds);
         EXPECT_EQ(mixedParams.GetRecordWhiteListIds().count(INVALID_NODEID), 0u);
         ASSERT_EQ(mixedParams.GetRecordSurfaceDrawables().size(), 1u);
@@ -1284,16 +1234,17 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordSnapshotWhiteListTest001, T
         recordConfig.surfaceNodeIds = { mainId, childId, missingId };
         display->SetWindowRecordConfig(recordConfig);
         RSLogicalDisplayRenderParams params(displayId);
+        display->PublishWindowRecordMirrorSource();
         display->ResolveWindowRecordSnapshot(params);
 
         const std::unordered_set<NodeId> expectedWhiteListIds = { mainId, childId, missingId };
         EXPECT_EQ(params.GetRecordWhiteListIds(), expectedWhiteListIds);
         EXPECT_TRUE(params.GetRecordSurfaceDrawables().empty());
-        EXPECT_TRUE(params.GetRecordSourceDisplayDrawable().expired());
+        EXPECT_TRUE(params.GetMirrorSourceDrawable().expired());
         EXPECT_TRUE(params.NeedSync());
     }
 
-    // No context: record resolution degrades to an empty snapshot without requiring a sync.
+    // No context: record resolution publishes an empty snapshot.
     {
         constexpr NodeId displayId = 6600;
         RSDisplayNodeConfig config;
@@ -1305,15 +1256,15 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordSnapshotWhiteListTest001, T
         RSLogicalDisplayRenderParams params(displayId);
         display->ResolveWindowRecordSnapshot(params);
 
-        EXPECT_TRUE(display->BuildEffectiveRecordWhiteListIds().empty());
-        ExpectNoResolvedSource(params, false);
+        EXPECT_TRUE(params.GetRecordWhiteListIds().empty());
+        ExpectNoResolvedSource(params, true);
     }
 }
 
 /**
  * @tc.name: WindowRecordSnapshotPaintabilityTest001
  * @tc.desc: Record paintability ANDs the surface, its ancestors and the on-tree state; non-anchor display
- *           surfaces and drawable-less mains cannot contribute paintability, bbox or the anchor
+ *           surfaces and drawable-less mains cannot contribute paintability, bbox, animation or the anchor
  * @tc.type: FUNC
  * @tc.require: issues/26744
  */
@@ -1337,19 +1288,22 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordSnapshotPaintabilityTest001
         display->SetWindowRecordConfig(recordConfig);
 
         RSLogicalDisplayRenderParams nonePaintableParams(displayId);
+        display->PublishWindowRecordMirrorSource();
         display->ResolveWindowRecordSnapshot(nonePaintableParams);
-        EXPECT_FALSE(nonePaintableParams.HasPaintableRecordSurface());
+        EXPECT_TRUE(nonePaintableParams.GetRecordSurfaceDrawables().empty());
 
         childNode->shouldPaint_ = true;
         mainNode->shouldPaint_ = true;
         RSLogicalDisplayRenderParams childPaintableParams(displayId);
+        display->PublishWindowRecordMirrorSource();
         display->ResolveWindowRecordSnapshot(childPaintableParams);
-        EXPECT_TRUE(childPaintableParams.HasPaintableRecordSurface());
+        EXPECT_FALSE(childPaintableParams.GetRecordSurfaceDrawables().empty());
 
         mainNode->shouldPaint_ = false;
         RSLogicalDisplayRenderParams parentUnpaintableParams(displayId);
+        display->PublishWindowRecordMirrorSource();
         display->ResolveWindowRecordSnapshot(parentUnpaintableParams);
-        EXPECT_FALSE(parentUnpaintableParams.HasPaintableRecordSurface());
+        EXPECT_TRUE(parentUnpaintableParams.GetRecordSurfaceDrawables().empty());
     }
 
     // An off-tree main contributes nothing; becoming on-tree resolves source, bbox and paintability.
@@ -1365,18 +1319,18 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordSnapshotPaintabilityTest001
         display->SetWindowRecordConfig(recordConfig);
 
         RSLogicalDisplayRenderParams offTreeParams(displayId);
+        display->PublishWindowRecordMirrorSource();
         display->ResolveWindowRecordSnapshot(offTreeParams);
         EXPECT_TRUE(offTreeParams.GetRecordSurfaceDrawables().empty());
-        EXPECT_TRUE(offTreeParams.GetRecordSourceDisplayDrawable().expired());
-        EXPECT_FALSE(offTreeParams.HasPaintableRecordSurface());
+        EXPECT_TRUE(offTreeParams.GetMirrorSourceDrawable().expired());
 
         mainNode->isOnTheTree_ = true;
         RSLogicalDisplayRenderParams onTreeParams(displayId);
+        display->PublishWindowRecordMirrorSource();
         display->ResolveWindowRecordSnapshot(onTreeParams);
-        auto sourceDisplay = onTreeParams.GetRecordSourceDisplayDrawable().lock();
+        auto sourceDisplay = onTreeParams.GetMirrorSourceDrawable().lock();
         ASSERT_NE(sourceDisplay, nullptr);
         EXPECT_EQ(sourceDisplay->GetId(), displayId);
-        EXPECT_TRUE(onTreeParams.HasPaintableRecordSurface());
         EXPECT_EQ(onTreeParams.GetRecordSurfaceDrawables().size(), 1u);
     }
 
@@ -1401,12 +1355,12 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordSnapshotPaintabilityTest001
         recordConfig.surfaceNodeIds = { anchorMainId, otherMainId, otherChildId };
         display->SetWindowRecordConfig(recordConfig);
         RSLogicalDisplayRenderParams params(displayId);
+        display->PublishWindowRecordMirrorSource();
         display->ResolveWindowRecordSnapshot(params);
 
-        auto sourceDisplay = params.GetRecordSourceDisplayDrawable().lock();
+        auto sourceDisplay = params.GetMirrorSourceDrawable().lock();
         ASSERT_NE(sourceDisplay, nullptr);
         EXPECT_EQ(sourceDisplay->GetId(), displayId);
-        EXPECT_FALSE(params.HasPaintableRecordSurface());
         EXPECT_TRUE(params.GetRecordSurfaceDrawables().empty());
         // The whitelist still carries every configured id; only the snapshot scope is anchor-limited.
         EXPECT_EQ(params.GetRecordWhiteListIds().size(), 3u);
@@ -1433,18 +1387,183 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordSnapshotPaintabilityTest001
         recordConfig.surfaceNodeIds = { noDrawableMainId, drawableMainId, childId };
         displayB->SetWindowRecordConfig(recordConfig);
         RSLogicalDisplayRenderParams params(displayBId);
+        displayB->PublishWindowRecordMirrorSource();
         displayB->ResolveWindowRecordSnapshot(params);
 
-        auto sourceDisplay = params.GetRecordSourceDisplayDrawable().lock();
+        auto sourceDisplay = params.GetMirrorSourceDrawable().lock();
         ASSERT_NE(sourceDisplay, nullptr);
         EXPECT_EQ(sourceDisplay->GetId(), displayBId);
-        EXPECT_TRUE(params.HasPaintableRecordSurface());
         ASSERT_EQ(params.GetRecordSurfaceDrawables().size(), 1u);
         auto bboxDrawable = params.GetRecordSurfaceDrawables()[0].lock();
         ASSERT_NE(bboxDrawable, nullptr);
         EXPECT_EQ(bboxDrawable->GetId(), drawableMainId);
         EXPECT_EQ(params.GetRecordWhiteListIds().size(), 3u);
     }
+
+    // Self animation on a contributing main window, and animation on its display ancestor, both set
+    // the record animation flag; a settled surface clears it again.
+    {
+        auto rsContext = std::make_shared<RSContext>();
+        constexpr NodeId displayId = 7500;
+        constexpr NodeId mainId = 7501;
+        auto display = CreateRecordDisplay(rsContext, displayId);
+        auto mainNode = CreateRecordSurface(rsContext, display, mainId,
+            RSSurfaceNodeType::APP_WINDOW_NODE, true);
+        RSWindowRecordConfig recordConfig;
+        recordConfig.surfaceNodeIds = { mainId };
+        display->SetWindowRecordConfig(recordConfig);
+        display->PublishWindowRecordMirrorSource();
+
+        mainNode->SetCurFrameHasAnimation(true);
+        RSLogicalDisplayRenderParams selfAnimated(displayId);
+        display->ResolveWindowRecordSnapshot(selfAnimated);
+        EXPECT_FALSE(selfAnimated.GetRecordSurfaceDrawables().empty());
+        EXPECT_TRUE(selfAnimated.IsRecordAnimationActive());
+
+        mainNode->SetCurFrameHasAnimation(false);
+        display->SetCurFrameHasAnimation(true);
+        RSLogicalDisplayRenderParams ancestorAnimated(displayId);
+        display->ResolveWindowRecordSnapshot(ancestorAnimated);
+        EXPECT_TRUE(ancestorAnimated.IsRecordAnimationActive());
+
+        display->SetCurFrameHasAnimation(false);
+        RSLogicalDisplayRenderParams settled(displayId);
+        display->ResolveWindowRecordSnapshot(settled);
+        EXPECT_FALSE(settled.IsRecordAnimationActive());
+    }
+
+    // Animation on a non-anchor or unpaintable configured surface must not freeze the anchor output.
+    {
+        auto rsContext = std::make_shared<RSContext>();
+        constexpr NodeId displayId = 7600;
+        constexpr NodeId otherDisplayId = 7601;
+        constexpr NodeId mainId = 7602;
+        constexpr NodeId otherMainId = 7603;
+        auto display = CreateRecordDisplay(rsContext, displayId);
+        auto otherDisplay = CreateRecordDisplay(rsContext, otherDisplayId);
+        auto mainNode = CreateRecordSurface(rsContext, display, mainId,
+            RSSurfaceNodeType::APP_WINDOW_NODE, true);
+        auto otherMain = CreateRecordSurface(rsContext, otherDisplay, otherMainId,
+            RSSurfaceNodeType::APP_WINDOW_NODE, true);
+        RSWindowRecordConfig recordConfig;
+        recordConfig.surfaceNodeIds = { mainId, otherMainId };
+        display->SetWindowRecordConfig(recordConfig);
+        display->PublishWindowRecordMirrorSource();
+
+        // The anchor main contributes while the animated window on the other display does not.
+        otherMain->SetCurFrameHasAnimation(true);
+        RSLogicalDisplayRenderParams nonAnchorAnimated(displayId);
+        display->ResolveWindowRecordSnapshot(nonAnchorAnimated);
+        ASSERT_EQ(nonAnchorAnimated.GetRecordSurfaceDrawables().size(), 1u);
+        EXPECT_FALSE(nonAnchorAnimated.IsRecordAnimationActive());
+
+        // An animating but unpaintable anchor main contributes neither bbox nor a freeze.
+        mainNode->shouldPaint_ = false;
+        mainNode->SetCurFrameHasAnimation(true);
+        RSLogicalDisplayRenderParams unpaintableAnimated(displayId);
+        display->ResolveWindowRecordSnapshot(unpaintableAnimated);
+        EXPECT_TRUE(unpaintableAnimated.GetRecordSurfaceDrawables().empty());
+        EXPECT_FALSE(unpaintableAnimated.IsRecordAnimationActive());
+    }
+}
+
+/**
+ * @tc.name: WindowRecordSnapshotPreservesCommonSecurityExemption
+ * @tc.desc: Verify the record snapshot preserves the visitor-produced common exemption value and does
+ * not recompute it from the output screen and source display lists.
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordSnapshotPreservesCommonSecurityExemption, TestSize.Level1)
+{
+    auto rsContext = std::make_shared<RSContext>();
+    constexpr ScreenId screenId = 500;
+    constexpr NodeId screenNodeId = 50;
+    constexpr NodeId sourceDisplayId = 51;
+    constexpr NodeId recordDisplayId = 52;
+    constexpr NodeId mainId = 53;
+    constexpr NodeId securityLayerId = 54;
+    constexpr ScreenId sourceScreenId = 501;
+    constexpr NodeId sourceScreenNodeId = 56;
+    auto screen = std::make_shared<RSScreenRenderNode>(screenNodeId, screenId, rsContext);
+    screen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    screen->screenProperty_.Set<ScreenPropertyType::SECURITY_EXEMPTION_LIST>(
+        std::vector<NodeId>{ securityLayerId });
+    auto sourceScreen = std::make_shared<RSScreenRenderNode>(sourceScreenNodeId, sourceScreenId, rsContext);
+    sourceScreen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(false);
+    RSDisplayNodeConfig sourceDisplayConfig;
+    sourceDisplayConfig.screenId = sourceScreenId;
+    auto sourceDisplay =
+        std::make_shared<RSLogicalDisplayRenderNode>(sourceDisplayId, sourceDisplayConfig, rsContext);
+    sourceDisplay->renderDrawable_ = std::make_shared<RSRenderNodeDrawableAdapterMock>(sourceDisplay);
+    sourceDisplay->AddSecurityLayer(securityLayerId);
+    sourceScreen->AddChild(sourceDisplay);
+    RSDisplayNodeConfig displayConfig;
+    displayConfig.screenId = screenId;
+    auto recordDisplay = std::make_shared<RSLogicalDisplayRenderNode>(recordDisplayId, displayConfig, rsContext);
+    screen->AddChild(recordDisplay);
+
+    CreateRecordSurface(rsContext, sourceDisplay, mainId, RSSurfaceNodeType::APP_WINDOW_NODE, true);
+    rsContext->GetMutableNodeMap().renderNodeMap_[ExtractPid(sourceDisplayId)][sourceDisplayId] = sourceDisplay;
+
+    recordDisplay->SetWindowRecordConfig({ .surfaceNodeIds = { mainId } });
+    recordDisplay->InitRenderParams();
+    // The visitor's common UpdateVirtualDisplaySecurityExemption owns this value; UpdateRenderParams
+    // copies it into the record params.
+    recordDisplay->SetSecurityExemption(true);
+    recordDisplay->UpdateRenderParams();
+    auto params = static_cast<RSLogicalDisplayRenderParams*>(recordDisplay->stagingRenderParams_.get());
+    ASSERT_NE(params, nullptr);
+    EXPECT_TRUE(recordDisplay->GetSecurityExemption());
+    EXPECT_TRUE(params->GetSecurityExemption());
+
+    // Matching lists no longer trigger a record-specific recompute; the common value is preserved.
+    recordDisplay->SetSecurityExemption(false);
+    recordDisplay->UpdateRenderParams();
+    EXPECT_FALSE(recordDisplay->GetSecurityExemption());
+    EXPECT_FALSE(params->GetSecurityExemption());
+}
+
+/**
+ * @tc.name: WindowRecordUpdateRefreshesStagingSnapshotTest001
+ * @tc.desc: Publication leaves staging untouched and UpdateRenderParams refreshes the complete snapshot
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordUpdateRefreshesStagingSnapshotTest001, TestSize.Level1)
+{
+    auto rsContext = std::make_shared<RSContext>();
+    constexpr NodeId displayId = 1540;
+    constexpr NodeId mainId = 1541;
+    constexpr NodeId sourceDisplayId = 1542;
+    auto display = CreateRecordDisplay(rsContext, displayId);
+    auto sourceDisplay = CreateRecordDisplay(rsContext, sourceDisplayId);
+    auto mainNode = CreateRecordSurface(rsContext, sourceDisplay, mainId, RSSurfaceNodeType::APP_WINDOW_NODE, true);
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { mainId };
+    display->SetWindowRecordConfig(recordConfig);
+    display->InitRenderParams();
+    auto params = static_cast<RSLogicalDisplayRenderParams*>(display->GetStagingRenderParams().get());
+    ASSERT_NE(params, nullptr);
+
+    display->PublishWindowRecordMirrorSource();
+    EXPECT_EQ(display->GetMirrorSource().lock(), sourceDisplay);
+    EXPECT_TRUE(params->GetRecordWhiteListIds().empty());
+    EXPECT_TRUE(params->GetRecordSurfaceDrawables().empty());
+    EXPECT_TRUE(params->GetMirrorSourceDrawable().expired());
+
+    display->UpdateRenderParams();
+    auto sourceBefore = params->GetMirrorSourceDrawable().lock();
+    ASSERT_EQ(sourceBefore, sourceDisplay->GetRenderDrawable());
+    ASSERT_EQ(params->GetRecordSurfaceDrawables().size(), 1u);
+    EXPECT_EQ(params->GetRecordSurfaceDrawables().front().lock(), mainNode->GetRenderDrawable());
+
+    mainNode->shouldPaint_ = false;
+    display->PublishWindowRecordMirrorSource();
+    display->UpdateRenderParams();
+    EXPECT_EQ(params->GetMirrorSourceDrawable().lock(), sourceBefore);
+    EXPECT_EQ(params->GetRecordWhiteListIds(), std::unordered_set<NodeId>{ mainId });
+    EXPECT_TRUE(params->GetRecordSurfaceDrawables().empty());
 }
 
 /**
@@ -1482,7 +1601,7 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordPublicationLifecycleTest001
         RSLogicalDisplayRenderParams params(displayId);
         display->ResolveWindowRecordSnapshot(params);
         EXPECT_EQ(display->GetMirrorSource().lock(), firstDisplay);
-        EXPECT_TRUE(params.GetRecordSourceDisplayDrawable().expired());
+        EXPECT_TRUE(params.GetMirrorSourceDrawable().expired());
         EXPECT_TRUE(params.GetRecordSurfaceDrawables().empty());
     }
 
@@ -1510,8 +1629,8 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordPublicationLifecycleTest001
         RSWindowRecordConfig recordConfig;
         recordConfig.surfaceNodeIds = { mainId };
         display->SetWindowRecordConfig(recordConfig);
-        ASSERT_TRUE(display->IsWindowRecordActive());
-        screen->PublishWindowRecordMirrorSource();
+        ASSERT_TRUE(display->HasWindowRecordConfig());
+        screen->PublishMirrorSourcesFromDisplays();
         ASSERT_TRUE(display->GetMirrorSource().expired());
         EXPECT_TRUE(screen->GetMirrorSource().expired());
         EXPECT_EQ(anchorParams->mirrorDstCount_, 0u);
@@ -1520,7 +1639,7 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordPublicationLifecycleTest001
         RSLogicalDisplayRenderParams params(displayId);
         display->ResolveWindowRecordSnapshot(params);
         EXPECT_TRUE(display->GetMirrorSource().expired());
-        EXPECT_TRUE(params.GetRecordSourceDisplayDrawable().expired());
+        EXPECT_TRUE(params.GetMirrorSourceDrawable().expired());
         EXPECT_TRUE(params.GetRecordSurfaceDrawables().empty());
     }
 
@@ -1545,14 +1664,14 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordPublicationLifecycleTest001
         RSWindowRecordConfig recordConfig;
         recordConfig.surfaceNodeIds = { mainId };
         display->SetWindowRecordConfig(recordConfig);
-        screen->PublishWindowRecordMirrorSource();
+        screen->PublishMirrorSourcesFromDisplays();
         ASSERT_EQ(display->GetMirrorSource().lock(), anchorDisplay);
         ASSERT_EQ(screen->GetMirrorSource().lock(), anchorScreen);
         ASSERT_TRUE(screen->IsMirrorScreen());
         ASSERT_EQ(anchorParams->mirrorDstCount_, 1u);
 
         display->EndWindowRecordSession();
-        EXPECT_FALSE(display->IsWindowRecordActive());
+        EXPECT_FALSE(display->HasWindowRecordConfig());
         EXPECT_TRUE(display->GetWindowRecordConfig().surfaceNodeIds.empty());
         EXPECT_TRUE(display->GetMirrorSource().expired());
         EXPECT_TRUE(screen->GetMirrorSource().expired());
@@ -1565,6 +1684,282 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordPublicationLifecycleTest001
         EXPECT_EQ(anchorParams->mirrorDstCount_, 0u);
         EXPECT_TRUE(screen->GetMirrorSource().expired());
     }
+}
+
+/**
+ * @tc.name: WindowRecordPublicationNonMirrorFailClosedTest001
+ * @tc.desc: An active record session whose output is no longer MIRROR fails closed at publication: the
+ *           record-owned display relation is released while the config is kept for a later MIRROR frame
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordPublicationNonMirrorFailClosedTest001, TestSize.Level1)
+{
+    auto rsContext = std::make_shared<RSContext>();
+    constexpr NodeId displayId = 1450;
+    constexpr NodeId anchorDisplayId = 1451;
+    constexpr NodeId mainId = 1452;
+    auto display = CreateRecordDisplay(rsContext, displayId);
+    auto anchorDisplay = CreateRecordDisplay(rsContext, anchorDisplayId);
+    CreateRecordSurface(rsContext, anchorDisplay, mainId, RSSurfaceNodeType::APP_WINDOW_NODE, true);
+    display->SetDisplayMode(DisplayMode::MIRROR);
+    display->SetMirrorSource(anchorDisplay);
+
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { mainId };
+    display->SetWindowRecordConfig(recordConfig);
+    display->SetDisplayMode(DisplayMode::EXPAND);
+    display->PublishWindowRecordMirrorSource();
+    EXPECT_TRUE(display->HasWindowRecordConfig());
+    EXPECT_EQ(display->GetWindowRecordConfig(), recordConfig);
+    EXPECT_TRUE(display->GetMirrorSource().expired());
+
+    RSLogicalDisplayRenderParams params(displayId);
+    display->ResolveWindowRecordSnapshot(params);
+    ExpectNoResolvedSource(params, true);
+}
+
+/**
+ * @tc.name: WindowRecordPublicationPhysicalOutputTeardownTest001
+ * @tc.desc: Publication on a physical output ends the session and releases the record-owned display relation
+ *           together with the output-screen relation
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordPublicationPhysicalOutputTeardownTest001, TestSize.Level1)
+{
+    auto rsContext = std::make_shared<RSContext>();
+    constexpr ScreenId physicalScreenId = 1460;
+    constexpr NodeId physicalScreenNodeId = 1461;
+    constexpr ScreenId sourceScreenId = 1462;
+    constexpr NodeId sourceScreenNodeId = 1463;
+    constexpr NodeId displayId = 1464;
+    constexpr NodeId anchorDisplayId = 1465;
+    constexpr NodeId mainId = 1466;
+    auto screen = std::make_shared<RSScreenRenderNode>(physicalScreenNodeId, physicalScreenId, rsContext);
+    screen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(false);
+    auto sourceScreen = std::make_shared<RSScreenRenderNode>(sourceScreenNodeId, sourceScreenId, rsContext);
+    sourceScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(sourceScreenNodeId);
+    auto sourceParams = static_cast<RSScreenRenderParams*>(sourceScreen->stagingRenderParams_.get());
+    ASSERT_NE(sourceParams, nullptr);
+    auto anchorDisplay = CreateRecordDisplay(rsContext, anchorDisplayId);
+    CreateRecordSurface(rsContext, anchorDisplay, mainId, RSSurfaceNodeType::APP_WINDOW_NODE, true);
+
+    RSDisplayNodeConfig physicalConfig;
+    physicalConfig.screenId = physicalScreenId;
+    auto display = std::make_shared<RSLogicalDisplayRenderNode>(displayId, physicalConfig, rsContext);
+    display->SetDisplayMode(DisplayMode::MIRROR);
+    screen->AddChild(display);
+    display->SetMirrorSource(anchorDisplay);
+    screen->SetIsMirrorScreen(true);
+    screen->SetMirrorSource(sourceScreen);
+    ASSERT_EQ(sourceParams->mirrorDstCount_, 1u);
+
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { mainId };
+    display->SetWindowRecordConfig(recordConfig);
+    ASSERT_TRUE(display->HasWindowRecordConfig());
+    display->PublishWindowRecordMirrorSource();
+    EXPECT_FALSE(display->HasWindowRecordConfig());
+    EXPECT_TRUE(display->GetWindowRecordConfig().surfaceNodeIds.empty());
+    EXPECT_TRUE(display->GetMirrorSource().expired());
+    EXPECT_TRUE(screen->GetMirrorSource().expired());
+    EXPECT_EQ(sourceParams->mirrorDstCount_, 0u);
+}
+
+/**
+ * @tc.name: WindowRecordPublicationParentlessOutputTeardownTest001
+ * @tc.desc: Publication on an output without a parent screen ends the session and releases the record-owned
+ *           display relation
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordPublicationParentlessOutputTeardownTest001, TestSize.Level1)
+{
+    constexpr NodeId displayId = 1470;
+    constexpr NodeId anchorDisplayId = 1471;
+    constexpr NodeId mainId = 1472;
+    auto rsContext = std::make_shared<RSContext>();
+    auto anchorDisplay = CreateRecordDisplay(rsContext, anchorDisplayId);
+    CreateRecordSurface(rsContext, anchorDisplay, mainId, RSSurfaceNodeType::APP_WINDOW_NODE, true);
+
+    RSDisplayNodeConfig config;
+    config.screenId = TEST_RECORD_SCREEN_ID;
+    auto display = std::make_shared<RSLogicalDisplayRenderNode>(displayId, config, rsContext);
+    display->SetDisplayMode(DisplayMode::MIRROR);
+    display->SetMirrorSource(anchorDisplay);
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { mainId };
+    display->SetWindowRecordConfig(recordConfig);
+    ASSERT_TRUE(display->HasWindowRecordConfig());
+    display->PublishWindowRecordMirrorSource();
+    EXPECT_FALSE(display->HasWindowRecordConfig());
+    EXPECT_TRUE(display->GetMirrorSource().expired());
+}
+
+/**
+ * @tc.name: WindowRecordPublicationNullContextKeepsSessionTest001
+ * @tc.desc: An active record session on a single-display virtual MIRROR output without a context publishes no
+ *           anchor and keeps the session; publication fails closed before reading the node map
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordPublicationNullContextKeepsSessionTest001, TestSize.Level1)
+{
+    constexpr NodeId screenNodeId = 7100;
+    constexpr NodeId displayId = 7101;
+    constexpr NodeId mainId = 7102;
+    RSDisplayNodeConfig config;
+    config.screenId = TEST_RECORD_SCREEN_ID;
+    // The default config carries the fixture's null context: anchor resolution must return no anchor.
+    auto display = std::make_shared<RSLogicalDisplayRenderNode>(displayId, config);
+    display->SetDisplayMode(DisplayMode::MIRROR);
+    auto screen = std::make_shared<RSScreenRenderNode>(screenNodeId, TEST_RECORD_SCREEN_ID, context);
+    screen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    screen->AddChild(display);
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { mainId };
+    display->SetWindowRecordConfig(recordConfig);
+    ASSERT_TRUE(display->HasWindowRecordConfig());
+    ASSERT_EQ(display->GetContext().lock(), nullptr);
+
+    display->PublishWindowRecordMirrorSource();
+    EXPECT_TRUE(display->HasWindowRecordConfig());
+    EXPECT_TRUE(display->GetMirrorSource().expired());
+}
+
+/**
+ * @tc.name: WindowRecordPublishPathSurfaceAnchorRejectsTest001
+ * @tc.desc: Publication skips ids whose surface cannot own the recording (missing surface, leash-only, drawable-less
+ *           main, and mains that resolve no display id, whether off-tree or without a display ancestor) and
+ *           publishes no anchor while keeping the session
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordPublishPathSurfaceAnchorRejectsTest001, TestSize.Level1)
+{
+    auto rsContext = std::make_shared<RSContext>();
+    constexpr NodeId displayId = 1500;
+    constexpr NodeId missingSurfaceId = 1501;
+    constexpr NodeId leashOnlyId = 1502;
+    constexpr NodeId drawablelessMainId = 1503;
+    constexpr NodeId offTreeMainId = 1504;
+    constexpr NodeId orphanMainId = 1505;
+    constexpr NodeId leashHostDisplayId = 1506;
+    auto display = CreateRecordDisplay(rsContext, displayId);
+    auto leashHost = CreateRecordDisplay(rsContext, leashHostDisplayId);
+    CreateRecordSurface(rsContext, leashHost, leashOnlyId, RSSurfaceNodeType::LEASH_WINDOW_NODE, true);
+    CreateRecordSurface(rsContext, leashHost, drawablelessMainId, RSSurfaceNodeType::APP_WINDOW_NODE, true, true,
+        false);
+    CreateRecordSurface(rsContext, leashHost, offTreeMainId, RSSurfaceNodeType::APP_WINDOW_NODE, false);
+    // A registered main window without a display ancestor cannot resolve an owning display; the off-tree
+    // main above reaches the same unresolved-display rejection rather than a separate branch.
+    RSSurfaceRenderNodeConfig orphanConfig { .id = orphanMainId, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE };
+    auto orphanMain = std::make_shared<RSSurfaceRenderNode>(orphanConfig, rsContext);
+    orphanMain->renderDrawable_ = std::make_shared<RSRenderNodeDrawableAdapterMock>(orphanMain);
+    orphanMain->isOnTheTree_ = true;
+    rsContext->GetMutableNodeMap().renderNodeMap_[ExtractPid(orphanMainId)][orphanMainId] = orphanMain;
+
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { missingSurfaceId, leashOnlyId, drawablelessMainId, offTreeMainId, orphanMainId };
+    display->SetWindowRecordConfig(recordConfig);
+    ASSERT_TRUE(display->HasWindowRecordConfig());
+    display->PublishWindowRecordMirrorSource();
+    EXPECT_TRUE(display->HasWindowRecordConfig());
+    EXPECT_TRUE(display->GetMirrorSource().expired());
+}
+
+/**
+ * @tc.name: WindowRecordPublishPathDisplayAnchorRejectsTest001
+ * @tc.desc: Publication skips main windows whose display anchor is drawable-less or reports a screen id that
+ *           differs from its real parent screen, and publishes no anchor
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordPublishPathDisplayAnchorRejectsTest001, TestSize.Level1)
+{
+    auto rsContext = std::make_shared<RSContext>();
+    constexpr NodeId displayId = 1510;
+    constexpr NodeId drawablelessDisplayMainId = 1513;
+    constexpr NodeId drawablelessDisplayId = 1514;
+    constexpr NodeId drawablelessScreenNodeId = 1515;
+    constexpr ScreenId drawablelessScreenId = 702;
+    constexpr NodeId mismatchedDisplayMainId = 1516;
+    constexpr NodeId mismatchedDisplayId = 1517;
+    constexpr NodeId mismatchedScreenNodeId = 1518;
+    constexpr ScreenId configuredMismatchScreenId = 703;
+    constexpr ScreenId realMismatchScreenId = 704;
+    auto display = CreateRecordDisplay(rsContext, displayId);
+
+    // A display registered without a drawable is not a valid anchor.
+    RSDisplayNodeConfig config;
+    config.screenId = TEST_RECORD_SCREEN_ID;
+    auto drawablelessDisplay =
+        std::make_shared<RSLogicalDisplayRenderNode>(drawablelessDisplayId, config, rsContext);
+    auto drawablelessScreen = std::make_shared<RSScreenRenderNode>(drawablelessScreenNodeId, drawablelessScreenId,
+        rsContext);
+    drawablelessScreen->AddChild(drawablelessDisplay);
+    rsContext->GetMutableNodeMap().renderNodeMap_[ExtractPid(drawablelessDisplayId)][drawablelessDisplayId] =
+        drawablelessDisplay;
+    CreateRecordSurface(rsContext, drawablelessDisplay, drawablelessDisplayMainId,
+        RSSurfaceNodeType::APP_WINDOW_NODE, true);
+
+    // A display whose real parent screen id differs from its configured screen id is not an anchor.
+    config.screenId = configuredMismatchScreenId;
+    auto mismatchedDisplay =
+        std::make_shared<RSLogicalDisplayRenderNode>(mismatchedDisplayId, config, rsContext);
+    mismatchedDisplay->renderDrawable_ = std::make_shared<RSRenderNodeDrawableAdapterMock>(mismatchedDisplay);
+    auto mismatchedScreen = std::make_shared<RSScreenRenderNode>(mismatchedScreenNodeId, realMismatchScreenId,
+        rsContext);
+    mismatchedScreen->AddChild(mismatchedDisplay);
+    rsContext->GetMutableNodeMap().renderNodeMap_[ExtractPid(mismatchedDisplayId)][mismatchedDisplayId] =
+        mismatchedDisplay;
+    CreateRecordSurface(rsContext, mismatchedDisplay, mismatchedDisplayMainId, RSSurfaceNodeType::APP_WINDOW_NODE,
+        true);
+
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { drawablelessDisplayMainId, mismatchedDisplayMainId };
+    display->SetWindowRecordConfig(recordConfig);
+    ASSERT_TRUE(display->HasWindowRecordConfig());
+    display->PublishWindowRecordMirrorSource();
+    EXPECT_TRUE(display->HasWindowRecordConfig());
+    EXPECT_TRUE(display->GetMirrorSource().expired());
+}
+
+/**
+ * @tc.name: WindowRecordPublishPathSelectsLaterValidAnchorTest001
+ * @tc.desc: Publication skips a missing surface and a leash-only id and selects the first later resolvable anchor
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordPublishPathSelectsLaterValidAnchorTest001, TestSize.Level1)
+{
+    auto rsContext = std::make_shared<RSContext>();
+    constexpr NodeId displayId = 1520;
+    constexpr NodeId missingSurfaceId = 1521;
+    constexpr NodeId leashOnlyId = 1522;
+    constexpr NodeId leashHostDisplayId = 1523;
+    constexpr NodeId anchorDisplayId = 1524;
+    constexpr NodeId anchorMainId = 1525;
+    auto display = CreateRecordDisplay(rsContext, displayId);
+    auto leashHost = CreateRecordDisplay(rsContext, leashHostDisplayId);
+    CreateRecordSurface(rsContext, leashHost, leashOnlyId, RSSurfaceNodeType::LEASH_WINDOW_NODE, true);
+    auto anchorDisplay = CreateRecordDisplay(rsContext, anchorDisplayId);
+    CreateRecordSurface(rsContext, anchorDisplay, anchorMainId, RSSurfaceNodeType::APP_WINDOW_NODE, true);
+
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { missingSurfaceId, leashOnlyId, anchorMainId };
+    display->SetWindowRecordConfig(recordConfig);
+    ASSERT_TRUE(display->HasWindowRecordConfig());
+    display->PublishWindowRecordMirrorSource();
+    EXPECT_TRUE(display->HasWindowRecordConfig());
+    EXPECT_EQ(display->GetMirrorSource().lock(), anchorDisplay);
+
+    // The snapshot consumes the same published anchor instead of reselecting.
+    display->SetWindowRecordConfig(recordConfig);
+    RSLogicalDisplayRenderParams params(displayId);
+    display->ResolveWindowRecordSnapshot(params);
+    EXPECT_EQ(params.GetMirrorSourceDrawable().lock(), anchorDisplay->GetRenderDrawable());
 }
 
 /**

@@ -714,7 +714,7 @@ HWTEST_F(RSMarshallingTest, DepthLightParaMarshalling002, TestSize.Level1)
 static RSWindowRecordConfig CreateWindowRecordConfig(size_t idCount)
 {
     RSWindowRecordConfig config;
-    config.renderFit = WindowRecordFit::ASPECT_FIT;
+    config.renderFit = WindowRecordFit::STRETCH;
     for (size_t i = 0; i < idCount; i++) {
         config.surfaceNodeIds.push_back(static_cast<NodeId>(i + 1));
     }
@@ -736,7 +736,7 @@ HWTEST_F(RSMarshallingTest, RSWindowRecordConfigMarshalling002, TestSize.Level1)
 
     RSWindowRecordConfig unmarshalled;
     // Prefilled stale values must be replaced by the decoded defaults.
-    unmarshalled.renderFit = WindowRecordFit::ASPECT_FIT;
+    unmarshalled.renderFit = WindowRecordFit::ASPECT_FIT_CENTER;
     unmarshalled.surfaceNodeIds = { 5 };
     ASSERT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, unmarshalled));
     EXPECT_EQ(unmarshalled.renderFit, WindowRecordFit::ASPECT_FIT_TOP_LEFT);
@@ -775,7 +775,7 @@ HWTEST_F(RSMarshallingTest, RSWindowRecordConfigMarshalling003, TestSize.Level1)
  */
 HWTEST_F(RSMarshallingTest, RSWindowRecordConfigMarshalling004, TestSize.Level1)
 {
-    const int32_t invalidFits[] = { -1, static_cast<int32_t>(WindowRecordFit::ASPECT_FIT) + 1, 1000 };
+    const int32_t invalidFits[] = { -1, static_cast<int32_t>(WindowRecordFit::STRETCH) + 1, 1000 };
     for (const auto invalidFit : invalidFits) {
         MessageParcel parcel;
         parcel.WriteInt32(invalidFit);
@@ -802,6 +802,7 @@ HWTEST_F(RSMarshallingTest, RSWindowRecordConfigMarshalling005, TestSize.Level1)
     RSWindowRecordConfig unmarshalled;
     ASSERT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, unmarshalled));
     ASSERT_EQ(unmarshalled.surfaceNodeIds.size(), MAX_WINDOW_RECORD_SURFACE_NUM);
+    EXPECT_EQ(unmarshalled.renderFit, WindowRecordFit::STRETCH);
     EXPECT_EQ(unmarshalled.surfaceNodeIds, config.surfaceNodeIds);
 }
 

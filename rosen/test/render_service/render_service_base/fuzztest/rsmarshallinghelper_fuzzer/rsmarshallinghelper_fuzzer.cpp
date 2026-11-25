@@ -763,9 +763,10 @@ bool DoMarshallingHelper023()
 
     Parcel parcel;
     RSWindowRecordConfig config;
-    // Read one byte and use the lowest bit: a bool copy of 0x02 is a UBSan trap before business code.
+    // Map one byte onto every declared fit without casting arbitrary enum values.
     const uint8_t renderFitBits = GetData<uint8_t>();
-    config.renderFit = (renderFitBits & 1) ? WindowRecordFit::ASPECT_FIT : WindowRecordFit::ASPECT_FIT_TOP_LEFT;
+    constexpr uint8_t fitCount = static_cast<uint8_t>(WindowRecordFit::STRETCH) + 1;
+    config.renderFit = static_cast<WindowRecordFit>(renderFitBits % fitCount);
     size_t idCount = GetData<uint16_t>() % (MAX_WINDOW_RECORD_SURFACE_NUM + 2);
     for (size_t i = 0; i < idCount; i++) {
         config.surfaceNodeIds.push_back(GetData<NodeId>());

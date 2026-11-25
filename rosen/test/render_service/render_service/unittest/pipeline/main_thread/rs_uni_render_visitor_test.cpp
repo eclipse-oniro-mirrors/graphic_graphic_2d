@@ -17,6 +17,7 @@
 #include <memory>
 
 #include "common/rs_common_hook.h"
+#include "common/rs_special_layer_manager.h"
 #include "gtest/gtest.h"
 #include "limit_number.h"
 #include "pipeline/mock/mock_matrix.h"
@@ -27,6 +28,7 @@
 #include "consumer_surface.h"
 #include "draw/color.h"
 #include "drawable/rs_color_picker_drawable.h"
+#include "drawable/rs_render_node_drawable_adapter.h"
 #include "effect/rs_render_filter_base.h"
 #include "drawable/rs_screen_render_node_drawable.h"
 #include "drawable/rs_surface_render_node_drawable.h"
@@ -4159,6 +4161,206 @@ HWTEST_F(RSUniRenderVisitorTest, QuickPrepareScreenRenderNode004, TestSize.Level
 }
 
 /**
+ * @tc.name: SynchronizeMirrorSources
+ * @tc.desc: Mirror preparation publishes a record source before building the mirror-source map
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSUniRenderVisitorTest, SynchronizeMirrorSources, TestSize.Level1)
+{
+    constexpr ScreenId outputScreenId = 9100;
+    constexpr ScreenId sourceScreenId = 9101;
+    constexpr NodeId outputScreenNodeId = 9102;
+    constexpr NodeId sourceScreenNodeId = 9103;
+    constexpr NodeId outputDisplayId = 9104;
+    constexpr NodeId sourceDisplayId = 9105;
+    constexpr NodeId mainId = 9106;
+    auto rsContext = std::make_shared<RSContext>();
+    auto outputScreen = std::make_shared<RSScreenRenderNode>(outputScreenNodeId, outputScreenId, rsContext);
+    outputScreen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    auto sourceScreen = std::make_shared<RSScreenRenderNode>(sourceScreenNodeId, sourceScreenId, rsContext);
+
+    RSDisplayNodeConfig outputConfig;
+    outputConfig.screenId = outputScreenId;
+    auto outputDisplay = std::make_shared<RSLogicalDisplayRenderNode>(outputDisplayId, outputConfig, rsContext);
+    outputDisplay->SetDisplayMode(DisplayMode::MIRROR);
+    outputScreen->AddChild(outputDisplay);
+
+    RSDisplayNodeConfig sourceConfig;
+    sourceConfig.screenId = sourceScreenId;
+    auto sourceDisplay = std::make_shared<RSLogicalDisplayRenderNode>(sourceDisplayId, sourceConfig, rsContext);
+    DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(sourceDisplay);
+    ASSERT_NE(sourceDisplay->GetRenderDrawable(), nullptr);
+    sourceScreen->AddChild(sourceDisplay);
+
+    RSSurfaceRenderNodeConfig mainConfig { .id = mainId, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE };
+    auto mainNode = std::make_shared<RSSurfaceRenderNode>(mainConfig, rsContext);
+    DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(mainNode);
+    ASSERT_NE(mainNode->GetRenderDrawable(), nullptr);
+    mainNode->isOnTheTree_ = true;
+    sourceDisplay->AddChild(mainNode);
+
+    auto& nodeMap = rsContext->GetMutableNodeMap();
+    nodeMap.RegisterRenderNode(outputScreen);
+    nodeMap.RegisterRenderNode(outputDisplay);
+    nodeMap.RegisterRenderNode(sourceDisplay);
+    nodeMap.RegisterRenderNode(mainNode);
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { mainId };
+    outputDisplay->SetWindowRecordConfig(recordConfig);
+
+    RSUniRenderVisitor visitor;
+    visitor.SynchronizeMirrorSources(nodeMap);
+    EXPECT_EQ(outputDisplay->GetMirrorSource().lock(), sourceDisplay);
+    // Record publication mirrors the display relation to the output screen before visitor prepare.
+    EXPECT_TRUE(outputScreen->IsMirrorScreen());
+    EXPECT_EQ(outputScreen->GetMirrorSource().lock(), sourceScreen);
+
+    // A record display without a resolvable anchor stays active but publishes no screen relation.
+    constexpr ScreenId anchorlessScreenId = 9110;
+    constexpr NodeId anchorlessScreenNodeId = 9111;
+    constexpr NodeId anchorlessDisplayId = 9112;
+    constexpr NodeId missingWindowId = 9113;
+    auto anchorlessScreen =
+        std::make_shared<RSScreenRenderNode>(anchorlessScreenNodeId, anchorlessScreenId, rsContext);
+    anchorlessScreen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    RSDisplayNodeConfig anchorlessConfig;
+    anchorlessConfig.screenId = anchorlessScreenId;
+    auto anchorlessDisplay =
+        std::make_shared<RSLogicalDisplayRenderNode>(anchorlessDisplayId, anchorlessConfig, rsContext);
+    anchorlessDisplay->SetDisplayMode(DisplayMode::MIRROR);
+    anchorlessScreen->AddChild(anchorlessDisplay);
+    RSWindowRecordConfig anchorlessRecordConfig;
+    anchorlessRecordConfig.surfaceNodeIds = { missingWindowId };
+    anchorlessDisplay->SetWindowRecordConfig(anchorlessRecordConfig);
+    nodeMap.RegisterRenderNode(anchorlessScreen);
+    nodeMap.RegisterRenderNode(anchorlessDisplay);
+    visitor.SynchronizeMirrorSources(nodeMap);
+    EXPECT_TRUE(anchorlessDisplay->HasWindowRecordConfig());
+    EXPECT_EQ(anchorlessDisplay->GetMirrorSource().lock(), nullptr);
+    EXPECT_FALSE(anchorlessScreen->IsMirrorScreen());
+    EXPECT_EQ(anchorlessScreen->GetMirrorSource().lock(), nullptr);
+}
+
+/**
+ * @tc.name: SynchronizeMirrorSourcesUpdatesOrdinaryMirrorScreen
+ * @tc.desc: Ordinary mirror publishes its screen relation before display prepare
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSUniRenderVisitorTest, SynchronizeMirrorSourcesUpdatesOrdinaryMirrorScreen, TestSize.Level1)
+{
+    constexpr ScreenId outputScreenId = 9200;
+    constexpr ScreenId sourceScreenId = 9201;
+    constexpr NodeId outputScreenNodeId = 9202;
+    constexpr NodeId sourceScreenNodeId = 9203;
+    constexpr NodeId outputDisplayId = 9204;
+    constexpr NodeId sourceDisplayId = 9205;
+    auto rsContext = std::make_shared<RSContext>();
+    auto outputScreen = std::make_shared<RSScreenRenderNode>(outputScreenNodeId, outputScreenId, rsContext);
+    outputScreen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    auto sourceScreen = std::make_shared<RSScreenRenderNode>(sourceScreenNodeId, sourceScreenId, rsContext);
+    sourceScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(sourceScreenNodeId);
+    auto sourceParams = static_cast<RSScreenRenderParams*>(sourceScreen->stagingRenderParams_.get());
+    ASSERT_NE(sourceParams, nullptr);
+
+    RSDisplayNodeConfig outputConfig;
+    outputConfig.screenId = outputScreenId;
+    auto outputDisplay = std::make_shared<RSLogicalDisplayRenderNode>(outputDisplayId, outputConfig, rsContext);
+    outputDisplay->SetDisplayMode(DisplayMode::MIRROR);
+    outputScreen->AddChild(outputDisplay);
+    RSDisplayNodeConfig sourceConfig;
+    sourceConfig.screenId = sourceScreenId;
+    auto sourceDisplay = std::make_shared<RSLogicalDisplayRenderNode>(sourceDisplayId, sourceConfig, rsContext);
+    sourceScreen->AddChild(sourceDisplay);
+    outputDisplay->SetMirrorSource(sourceDisplay);
+
+    auto& nodeMap = rsContext->GetMutableNodeMap();
+    nodeMap.RegisterRenderNode(outputScreen);
+    nodeMap.RegisterRenderNode(outputDisplay);
+    nodeMap.RegisterRenderNode(sourceDisplay);
+    RSUniRenderVisitor visitor;
+    visitor.SynchronizeMirrorSources(nodeMap);
+    // Consecutive frame preparations republish the same relation idempotently; InitLogicalDisplayInfo
+    // no longer publishes, so the source screen's destination count stays balanced across frames.
+    visitor.SynchronizeMirrorSources(nodeMap);
+
+    EXPECT_EQ(outputDisplay->GetMirrorSource().lock(), sourceDisplay);
+    EXPECT_TRUE(outputScreen->IsMirrorScreen());
+    EXPECT_EQ(outputScreen->GetMirrorSource().lock(), sourceScreen);
+    EXPECT_EQ(sourceParams->mirrorDstCount_, 1u);
+
+    // A non-mirror display clears the output screen relation published for an earlier frame.
+    outputDisplay->SetDisplayMode(DisplayMode::EXPAND);
+    visitor.SynchronizeMirrorSources(nodeMap);
+    EXPECT_FALSE(outputScreen->IsMirrorScreen());
+    EXPECT_EQ(outputScreen->GetMirrorSource().lock(), nullptr);
+    EXPECT_EQ(sourceParams->mirrorDstCount_, 0u);
+
+    // A virtual screen left without displays releases the relation of the detached one.
+    outputDisplay->SetDisplayMode(DisplayMode::MIRROR);
+    visitor.SynchronizeMirrorSources(nodeMap);
+    ASSERT_TRUE(outputScreen->IsMirrorScreen());
+    outputScreen->RemoveChild(outputDisplay);
+    visitor.SynchronizeMirrorSources(nodeMap);
+    EXPECT_FALSE(outputScreen->IsMirrorScreen());
+    EXPECT_EQ(outputScreen->GetMirrorSource().lock(), nullptr);
+    EXPECT_EQ(sourceParams->mirrorDstCount_, 0u);
+}
+
+/**
+ * @tc.name: SynchronizeMirrorSourcesOnMultiDisplayRecord
+ * @tc.desc: A record display rejected on a multi-display screen never clears the relation that the
+ *           ordinary MIRROR sibling after it publishes
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSUniRenderVisitorTest, SynchronizeMirrorSourcesOnMultiDisplayRecord, TestSize.Level1)
+{
+    constexpr ScreenId outputScreenId = 9300;
+    constexpr ScreenId sourceScreenId = 9301;
+    constexpr NodeId outputScreenNodeId = 9302;
+    constexpr NodeId sourceScreenNodeId = 9303;
+    constexpr NodeId sourceDisplayId = 9304;
+    constexpr NodeId recordDisplayId = 9305;
+    constexpr NodeId missingWindowId = 9306;
+    constexpr NodeId siblingDisplayId = 9307;
+    RSDisplayNodeConfig outputConfig;
+    outputConfig.screenId = outputScreenId;
+    RSDisplayNodeConfig sourceConfig;
+    sourceConfig.screenId = sourceScreenId;
+    // The record child is rejected in tree order, then the sibling republishes its own relation.
+    auto rsContext = std::make_shared<RSContext>();
+    auto outputScreen = std::make_shared<RSScreenRenderNode>(outputScreenNodeId, outputScreenId, rsContext);
+    outputScreen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    auto sourceScreen = std::make_shared<RSScreenRenderNode>(sourceScreenNodeId, sourceScreenId, rsContext);
+    sourceScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(sourceScreenNodeId);
+    auto sourceParams = static_cast<RSScreenRenderParams*>(sourceScreen->stagingRenderParams_.get());
+    auto sourceDisplay = std::make_shared<RSLogicalDisplayRenderNode>(sourceDisplayId, sourceConfig, rsContext);
+    sourceScreen->AddChild(sourceDisplay);
+    auto recordDisplay = std::make_shared<RSLogicalDisplayRenderNode>(recordDisplayId, outputConfig, rsContext);
+    recordDisplay->SetDisplayMode(DisplayMode::MIRROR);
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { missingWindowId };
+    recordDisplay->SetWindowRecordConfig(recordConfig);
+    auto siblingDisplay = std::make_shared<RSLogicalDisplayRenderNode>(siblingDisplayId, outputConfig, rsContext);
+    siblingDisplay->SetDisplayMode(DisplayMode::MIRROR);
+    siblingDisplay->SetMirrorSource(sourceDisplay);
+    outputScreen->AddChild(recordDisplay);
+    outputScreen->AddChild(siblingDisplay);
+    auto& nodeMap = rsContext->GetMutableNodeMap();
+    nodeMap.RegisterRenderNode(outputScreen);
+    nodeMap.RegisterRenderNode(recordDisplay);
+    nodeMap.RegisterRenderNode(siblingDisplay);
+    RSUniRenderVisitor visitor;
+    visitor.SynchronizeMirrorSources(nodeMap);
+    EXPECT_FALSE(recordDisplay->HasWindowRecordConfig());
+    EXPECT_TRUE(outputScreen->IsMirrorScreen());
+    EXPECT_EQ(outputScreen->GetMirrorSource().lock(), sourceScreen);
+    EXPECT_EQ(sourceParams->mirrorDstCount_, 1u);
+}
+
+/**
  * @tc.name: InitLogicalDisplayInfoTest001
  * @tc.desc: Test InitLogicalDisplayInfo
  * @tc.type: FUNC
@@ -4194,20 +4396,7 @@ HWTEST_F(RSUniRenderVisitorTest, InitLogicalDisplayInfoTest002, TestSize.Level2)
     RSDisplayNodeConfig config;
     auto displayNode = std::make_shared<RSLogicalDisplayRenderNode>(id, config);
 
-    // displayMode == DisplayMode::INVALID
-    visitor.InitLogicalDisplayInfo(*displayNode);
-
-    // displayMode == DisplayMode::MIRROR, but mirrorSource is nullptr
-    displayNode->displayMode_ = DisplayMode::MIRROR;
-    visitor.InitLogicalDisplayInfo(*displayNode);
-
-    // displayMode == DisplayMode::MIRROR, and mirrorSource is not nullptr
-    auto mirrorNode = std::make_shared<RSLogicalDisplayRenderNode>(1, config);
-    displayNode->mirrorSource_ = mirrorNode;
-    auto mirrorSourceScreenNode = std::make_shared<RSScreenRenderNode>(2, 0, rsContext);
-    mirrorNode->parent_ = mirrorSourceScreenNode;
-    bool res = visitor.InitLogicalDisplayInfo(*displayNode);
-    EXPECT_TRUE(res);
+    EXPECT_TRUE(visitor.InitLogicalDisplayInfo(*displayNode));
 }
 
 /*
@@ -4235,7 +4424,9 @@ HWTEST_F(RSUniRenderVisitorTest, InitLogicalDisplayInfoTest003, TestSize.Level2)
     rsDisplayRenderNode->mirrorSource_ = mirrorNode;
     rsDisplayRenderNode->displayMode_ = DisplayMode::MIRROR;
     rsUniRenderVisitor->InitLogicalDisplayInfo(*rsDisplayRenderNode);
-    ASSERT_TRUE(rsUniRenderVisitor->curScreenNode_->IsMirrorScreen());
+    // Mirror publication is owned by SynchronizeMirrorSources, not by InitLogicalDisplayInfo.
+    ASSERT_FALSE(rsUniRenderVisitor->curScreenNode_->IsMirrorScreen());
+    ASSERT_EQ(rsUniRenderVisitor->curScreenNode_->GetMirrorSource().lock(), nullptr);
 }
 
 /**

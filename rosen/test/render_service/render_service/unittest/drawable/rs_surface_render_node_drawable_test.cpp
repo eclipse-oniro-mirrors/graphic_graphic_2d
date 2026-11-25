@@ -14,6 +14,8 @@
  */
 
 #include "gtest/gtest.h"
+#include "draw/brush.h"
+#include "draw/surface.h"
 #include "drawable/rs_screen_render_node_drawable.h"
 #include "drawable/rs_surface_render_node_drawable.h"
 #include "feature/special_layer/rs_special_layer_utils.h"
@@ -124,6 +126,64 @@ void RSSurfaceRenderNodeDrawableTest::SetUp()
     }
 }
 void RSSurfaceRenderNodeDrawableTest::TearDown() {}
+
+/**
+ * @tc.name: WindowRecordGlobalPositionOnRightScreen
+ * @tc.desc: A globally positioned window on the right screen lands at its prepared local pixel.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, WindowRecordGlobalPositionOnRightScreen, TestSize.Level1)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    auto params = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+    auto screenNode = std::make_shared<RSScreenRenderNode>(DEFAULT_ID, DEFAULT_ID);
+    auto screen = std::make_shared<RSScreenRenderNodeDrawable>(std::move(screenNode));
+    screen->renderParams_ = std::make_unique<RSScreenRenderParams>(DEFAULT_ID);
+    screen->renderParams_->SetNodeType(RSRenderNodeType::SCREEN_NODE);
+    auto& property = static_cast<RSScreenRenderParams&>(*screen->renderParams_).screenProperty_;
+    params->ancestorScreenDrawable_ = screen;
+    ScopedCaptureWhiteList capture({}, true);
+
+    Drawing::Bitmap bitmap;
+    ASSERT_TRUE(bitmap.Build(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE,
+        { Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_PREMUL }));
+    Drawing::Surface surface;
+    ASSERT_TRUE(surface.Bind(bitmap));
+    RSPaintFilterCanvas canvas(&surface);
+    Drawing::Brush brush;
+    brush.SetColor(Drawing::Color::COLOR_RED);
+    canvas.AttachBrush(brush);
+    auto expectLocalPixel = [&](int32_t screenX, bool globalPosition) {
+        property.Set<ScreenPropertyType::OFFSET>({ screenX, 0 });
+        params->SetGlobalPositionEnabled(globalPosition);
+        canvas.Clear(Drawing::Color::COLOR_TRANSPARENT);
+        canvas.Save();
+        surfaceDrawable_->ApplyCrossScreenOffset(canvas, *params);
+        const float x = globalPosition ? screenX : 0;
+        canvas.DrawRect(Drawing::Rect(x, 0, x + 1, 1));
+        canvas.Restore();
+        EXPECT_EQ(bitmap.GetColor(0, 0), Drawing::Color::COLOR_RED);
+    };
+    expectLocalPixel(DEFAULT_CANVAS_SIZE, true);
+    expectLocalPixel(0, true);
+    expectLocalPixel(DEFAULT_CANVAS_SIZE, false);
+
+    auto expectFallbackPixel = [&](const DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr& ancestor) {
+        property.Set<ScreenPropertyType::OFFSET>({ DEFAULT_CANVAS_SIZE, 0 });
+        params->ancestorScreenDrawable_ = ancestor;
+        params->SetGlobalPositionEnabled(true);
+        canvas.Clear(Drawing::Color::COLOR_TRANSPARENT);
+        canvas.Save();
+        surfaceDrawable_->ApplyCrossScreenOffset(canvas, *params);
+        canvas.DrawRect(Drawing::Rect(0, 0, 1, 1));
+        canvas.Restore();
+        EXPECT_EQ(bitmap.GetColor(0, 0), Drawing::Color::COLOR_RED);
+    };
+    // Missing or wrong-type ancestors keep the inherited offset instead of applying the property offset.
+    expectFallbackPixel(nullptr);
+    expectFallbackPixel(drawable_);
+}
 
 void RSSurfaceRenderNodeDrawableTest::CleanUpUniRenderEngine()
 {
@@ -237,27 +297,6 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, GetWhiteListPersistentId002, TestSize.
 }
 
 /**
- * @tc.name: GetWhiteListPersistentId004
- * @tc.desc: Test a matching leash persistent id still takes priority over the node-id fallback
- * @tc.type: FUNC
- * @tc.require: issues/26744
- */
-HWTEST_F(RSSurfaceRenderNodeDrawableTest, GetWhiteListPersistentId004, TestSize.Level2)
-{
-    ASSERT_NE(surfaceDrawable_, nullptr);
-    ASSERT_NE(drawable_->renderParams_, nullptr);
-    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
-    ASSERT_NE(surfaceParams, nullptr);
-    const NodeId nodeId = surfaceParams->GetId();
-    const NodeId persistentId = nodeId + 1;
-    surfaceParams->leashPersistentId_ = persistentId;
-
-    // Both ids match: the first leash persistent id match must win over the node-id fallback.
-    ScopedCaptureWhiteList captureWhiteList({nodeId, persistentId}, true);
-    EXPECT_EQ(surfaceDrawable_->GetWhiteListPersistentId(*surfaceParams, *canvas_), persistentId);
-}
-
-/**
  * @tc.name: GetWhiteListPersistentId006
  * @tc.desc: Test parallel canvas keeps persistent-id-only matching even for window record
  * @tc.type: FUNC
@@ -283,6 +322,27 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, GetWhiteListPersistentId006, TestSize.
     EXPECT_EQ(surfaceDrawable_->GetWhiteListPersistentId(*surfaceParams, *canvas_), surfaceParams->GetId());
 
     canvas_->SetIsParallelCanvas(savedParallelCanvas);
+}
+
+/**
+ * @tc.name: GetWhiteListPersistentId004
+ * @tc.desc: Test a matching leash persistent id still takes priority over the node-id fallback
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, GetWhiteListPersistentId004, TestSize.Level2)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    ASSERT_NE(drawable_->renderParams_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    const NodeId nodeId = surfaceParams->GetId();
+    const NodeId persistentId = nodeId + 1;
+    surfaceParams->leashPersistentId_ = persistentId;
+
+    // Both ids match: the first leash persistent id match must win over the node-id fallback.
+    ScopedCaptureWhiteList captureWhiteList({nodeId, persistentId}, true);
+    EXPECT_EQ(surfaceDrawable_->GetWhiteListPersistentId(*surfaceParams, *canvas_), persistentId);
 }
 
 /**

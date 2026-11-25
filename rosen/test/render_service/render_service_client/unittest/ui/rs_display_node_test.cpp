@@ -15,6 +15,7 @@
 
 #include "gtest/gtest.h"
 #include "common/rs_common_def.h"
+#include "command/rs_display_node_command.h"
 #include "transaction/rs_interfaces.h"
 #include "ui/rs_display_node.h"
 
@@ -516,10 +517,22 @@ HWTEST_F(RSDisplayNodeTest, SetWindowRecordConfigTest001, TestSize.Level1)
 
     // Phase 1: the accepted config must reach RSTransactionProxy as a queued render-service command.
     RSWindowRecordConfig recordConfig;
-    recordConfig.renderFit = WindowRecordFit::ASPECT_FIT;
+    recordConfig.renderFit = WindowRecordFit::ASPECT_FIT_CENTER;
     recordConfig.surfaceNodeIds = { 1, 2 };
     displayNode->SetWindowRecordConfig(recordConfig);
-    EXPECT_FALSE(transactionProxy->IsEmpty());
+    auto& payload = transactionProxy->implicitRemoteTransactionData_->GetPayload();
+    ASSERT_EQ(payload.size(), 1u);
+    auto& [targetNodeId, followType, command] = payload.front();
+    EXPECT_EQ(targetNodeId, displayNode->GetId());
+    ASSERT_NE(command, nullptr);
+    EXPECT_EQ(command->GetType(), DISPLAY_NODE);
+    EXPECT_EQ(command->GetSubType(), DISPLAY_NODE_SET_WINDOW_RECORD_CONFIG);
+    EXPECT_EQ(command->GetNodeId(), displayNode->GetId());
+    auto recordCommand = dynamic_cast<RSDisplayNodeSetWindowRecordConfig*>(command.get());
+    ASSERT_NE(recordCommand, nullptr);
+    const auto& actualConfig = std::get<1>(recordCommand->params_);
+    EXPECT_EQ(actualConfig.renderFit, recordConfig.renderFit);
+    EXPECT_EQ(actualConfig.surfaceNodeIds, recordConfig.surfaceNodeIds);
     transactionProxy->FlushImplicitTransaction();
     EXPECT_TRUE(transactionProxy->IsEmpty());
 
