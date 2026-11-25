@@ -76,6 +76,54 @@ private:
     std::unordered_set<NodeId> savedWhiteList_;
 };
 
+// Counts Clear() calls with the transparent color, the only observable signal that
+// ClipHoleForSelfDrawingNode executed inside OnGeneralProcess.
+class ClipHoleSpyCanvas : public RSPaintFilterCanvas {
+public:
+    explicit ClipHoleSpyCanvas(Drawing::Canvas* canvas) : RSPaintFilterCanvas(canvas) {}
+
+    void Clear(Drawing::ColorQuad color) override
+    {
+        if (color == Drawing::Color::COLOR_TRANSPARENT) {
+            transparentClearCount_++;
+        }
+        RSPaintFilterCanvas::Clear(color);
+    }
+
+    void ResetCount()
+    {
+        transparentClearCount_ = 0;
+    }
+
+    int GetTransparentClearCount() const
+    {
+        return transparentClearCount_;
+    }
+
+private:
+    int transparentClearCount_ = 0;
+};
+
+// captureParam_ is process-wide capture state; save/restore isSnapshot_ here so an aborted
+// expectation does not leak the flag into other tests.
+class ScopedSnapshotFlag {
+public:
+    explicit ScopedSnapshotFlag(bool isSnapshot)
+        : saved_(RSUniRenderThread::GetCaptureParam().isSnapshot_)
+    {
+        RSUniRenderThread::GetCaptureParam().isSnapshot_ = isSnapshot;
+    }
+    ~ScopedSnapshotFlag()
+    {
+        RSUniRenderThread::GetCaptureParam().isSnapshot_ = saved_;
+    }
+    ScopedSnapshotFlag(const ScopedSnapshotFlag&) = delete;
+    ScopedSnapshotFlag& operator=(const ScopedSnapshotFlag&) = delete;
+
+private:
+    bool saved_;
+};
+
 class RSSurfaceRenderNodeDrawableTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -1540,6 +1588,117 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnGeneralProcess_StoppedByRangeCapTest
     RSUniRenderThread::GetCaptureParam().endNodeId_ = INVALID_NODEID;
     surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
     EXPECT_FALSE(surfaceParams->GetBuffer());
+}
+
+/**
+ * @tc.name: OnGeneralProcess_NoBufferSolidLayerClipHole001
+ * @tc.desc: no-buffer SolidLayer granted by HWC clips hole in OnGeneralProcess; gating flags
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnGeneralProcess_NoBufferSolidLayerClipHole001, TestSize.Level1)
+{
+    auto& rtThread = RSUniRenderThread::Instance();
+    if (!rtThread.GetRSRenderThreadParams()) {
+        rtThread.Sync(std::make_unique<RSRenderThreadParams>());
+    }
+    if (!rtThread.uniRenderEngine_) {
+        rtThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    }
+
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable_->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    Drawing::Canvas drawingCanvas(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    ClipHoleSpyCanvas canvas(&drawingCanvas);
+    auto uniParams = std::make_shared<RSRenderThreadParams>();
+    ASSERT_NE(uniParams, nullptr);
+    uniParams->SetVirtualScreenParallelManager(std::make_shared<RSVirtualScreenParallelManager>());
+    surfaceParams->buffer_ = nullptr;
+    surfaceParams->SetLayerTop(false);
+
+    // no-buffer SolidLayer granted by HWC: clip hole executes
+    surfaceParams->SetSolidLayerEnabled(true);
+    surfaceParams->SetHardwareEnabled(true);
+    surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
+    EXPECT_GT(canvas.GetTransparentClearCount(), 0);
+
+    // SolidLayer disabled: no clip hole
+    canvas.ResetCount();
+    surfaceParams->SetSolidLayerEnabled(false);
+    surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
+    EXPECT_EQ(canvas.GetTransparentClearCount(), 0);
+
+    // HWC disabled: no clip hole
+    surfaceParams->SetSolidLayerEnabled(true);
+    surfaceParams->SetHardwareEnabled(false);
+    surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
+    EXPECT_EQ(canvas.GetTransparentClearCount(), 0);
+
+    // buffer present: self drawing node buffer path runs instead of the clip hole branch
+    surfaceParams->buffer_ = OHOS::SurfaceBuffer::Create();
+    surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
+    EXPECT_EQ(canvas.GetTransparentClearCount(), 0);
+    surfaceParams->buffer_ = nullptr;
+}
+
+/**
+ * @tc.name: OnGeneralProcess_NoBufferSolidLayerClipHole002
+ * @tc.desc: clip hole of no-buffer SolidLayer is skipped in capture, multiple screen, layer top
+ *           and DRM force disable cases
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnGeneralProcess_NoBufferSolidLayerClipHole002, TestSize.Level1)
+{
+    auto& rtThread = RSUniRenderThread::Instance();
+    if (!rtThread.GetRSRenderThreadParams()) {
+        rtThread.Sync(std::make_unique<RSRenderThreadParams>());
+    }
+    if (!rtThread.uniRenderEngine_) {
+        rtThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    }
+
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable_->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    Drawing::Canvas drawingCanvas(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    ClipHoleSpyCanvas canvas(&drawingCanvas);
+    auto uniParams = std::make_shared<RSRenderThreadParams>();
+    ASSERT_NE(uniParams, nullptr);
+    uniParams->SetVirtualScreenParallelManager(std::make_shared<RSVirtualScreenParallelManager>());
+    surfaceParams->buffer_ = nullptr;
+    surfaceParams->SetSolidLayerEnabled(true);
+    surfaceParams->SetHardwareEnabled(true);
+    surfaceParams->SetLayerTop(false);
+
+    // capture in progress: no clip hole
+    {
+        ScopedSnapshotFlag snapshot(true);
+        surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
+        EXPECT_EQ(canvas.GetTransparentClearCount(), 0);
+    }
+
+    // multiple screen without protected layer: no clip hole
+    canvas.ResetCount();
+    canvas.SetOnMultipleScreen(true);
+    surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
+    EXPECT_EQ(canvas.GetTransparentClearCount(), 0);
+    canvas.SetOnMultipleScreen(false);
+
+    // layer top: no clip hole
+    canvas.ResetCount();
+    surfaceParams->SetLayerTop(true);
+    surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
+    EXPECT_EQ(canvas.GetTransparentClearCount(), 0);
+    surfaceParams->SetLayerTop(false);
+
+    // DRM force disable: ClipHoleForSelfDrawingNode returns early
+    canvas.ResetCount();
+    surfaceParams->SetForceDisableClipHoleForDRM(true);
+    surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
+    EXPECT_EQ(canvas.GetTransparentClearCount(), 0);
+    surfaceParams->SetForceDisableClipHoleForDRM(false);
 }
 
 /**

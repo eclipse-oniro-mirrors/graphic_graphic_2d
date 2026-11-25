@@ -2665,6 +2665,124 @@ HWTEST_F(RSUniHwcVisitorTest, UpdateHwcNodeEnableByBackgroundAlpha005, TestSize.
 }
 
 /**
+ * @tc.name: ProcessSolidLayerEnabledByTagColorSource001
+ * @tc.desc: SolidLayer tag path without parent takes the node's own background color
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniHwcVisitorTest, ProcessSolidLayerEnabledByTagColorSource001, TestSize.Level1)
+{
+    uint8_t MAX_ALPHA = 255;
+    Color ownColor(136, 136, 136, MAX_ALPHA);
+    auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
+    ASSERT_NE(rsUniRenderVisitor, nullptr);
+    rsUniRenderVisitor->curSurfaceNode_ = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(rsUniRenderVisitor->curSurfaceNode_, nullptr);
+    auto rsContext = std::make_shared<RSContext>();
+    auto displayNode = std::make_shared<RSScreenRenderNode>(1, 0, rsContext->weak_from_this());
+    displayNode->curMainAndLeashSurfaceNodes_.push_back(nullptr);
+    rsUniRenderVisitor->curScreenNode_ = displayNode;
+    auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
+    ASSERT_NE(rsUniHwcVisitor, nullptr);
+
+    RSSurfaceRenderNodeConfig noParentConfig;
+    noParentConfig.id = 1;
+    noParentConfig.name = "solidLayerTagNoParent";
+    auto noParentNode = RSTestUtil::CreateSurfaceNode(noParentConfig);
+    noParentNode->SetAncoForceDoDirect(false);
+    noParentNode->SetSolidLayerEnabled(true);
+    noParentNode->GetMutableRenderProperties().SetBackgroundColor(ownColor);
+    rsUniHwcVisitor->UpdateHwcNodeEnableByBackgroundAlpha(*noParentNode);
+    auto noParentParams = static_cast<RSSurfaceRenderParams *>(noParentNode->GetStagingRenderParams().get());
+    ASSERT_TRUE(noParentParams->GetIsHwcEnabledBySolidLayer());
+    ASSERT_TRUE(noParentParams->GetSolidLayerColor() == ownColor);
+}
+
+/**
+ * @tc.name: ProcessSolidLayerEnabledByTagColorSource002
+ * @tc.desc: SolidLayer tag path takes parent CanvasNode background color
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniHwcVisitorTest, ProcessSolidLayerEnabledByTagColorSource002, TestSize.Level1)
+{
+    uint8_t MAX_ALPHA = 255;
+    Color ownColor(136, 136, 136, MAX_ALPHA);
+    Color parentColor(102, 102, 102, MAX_ALPHA);
+    auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
+    ASSERT_NE(rsUniRenderVisitor, nullptr);
+    rsUniRenderVisitor->curSurfaceNode_ = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(rsUniRenderVisitor->curSurfaceNode_, nullptr);
+    auto rsContext = std::make_shared<RSContext>();
+    auto displayNode = std::make_shared<RSScreenRenderNode>(1, 0, rsContext->weak_from_this());
+    displayNode->curMainAndLeashSurfaceNodes_.push_back(nullptr);
+    rsUniRenderVisitor->curScreenNode_ = displayNode;
+    auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
+    ASSERT_NE(rsUniHwcVisitor, nullptr);
+
+    auto canvasParent = std::make_shared<RSCanvasRenderNode>(2);
+    canvasParent->InitRenderParams();
+    ASSERT_NE(canvasParent, nullptr);
+    canvasParent->GetMutableRenderProperties().SetBackgroundColor(parentColor);
+    RSSurfaceRenderNodeConfig canvasChildConfig;
+    canvasChildConfig.id = 3;
+    canvasChildConfig.name = "solidLayerTagCanvasChild";
+    auto canvasChildNode = RSTestUtil::CreateSurfaceNode(canvasChildConfig);
+    canvasChildNode->SetAncoForceDoDirect(false);
+    canvasChildNode->SetSolidLayerEnabled(true);
+    canvasChildNode->GetMutableRenderProperties().SetBackgroundColor(ownColor);
+    canvasParent->AddChild(canvasChildNode, -1);
+    canvasParent->GenerateFullChildrenList();
+    rsUniHwcVisitor->UpdateHwcNodeEnableByBackgroundAlpha(*canvasChildNode);
+    auto canvasChildParams = static_cast<RSSurfaceRenderParams *>(canvasChildNode->GetStagingRenderParams().get());
+    ASSERT_TRUE(canvasChildParams->GetIsHwcEnabledBySolidLayer());
+    ASSERT_TRUE(canvasChildParams->GetSolidLayerColor() == parentColor);
+}
+
+/**
+ * @tc.name: ProcessSolidLayerEnabledByTagColorSource003
+ * @tc.desc: SolidLayer tag path with non-CanvasNode parent takes the node's own background color
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniHwcVisitorTest, ProcessSolidLayerEnabledByTagColorSource003, TestSize.Level1)
+{
+    uint8_t MAX_ALPHA = 255;
+    Color ownColor(136, 136, 136, MAX_ALPHA);
+    Color parentColor(102, 102, 102, MAX_ALPHA);
+    auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
+    ASSERT_NE(rsUniRenderVisitor, nullptr);
+    rsUniRenderVisitor->curSurfaceNode_ = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(rsUniRenderVisitor->curSurfaceNode_, nullptr);
+    auto rsContext = std::make_shared<RSContext>();
+    auto displayNode = std::make_shared<RSScreenRenderNode>(1, 0, rsContext->weak_from_this());
+    displayNode->curMainAndLeashSurfaceNodes_.push_back(nullptr);
+    rsUniRenderVisitor->curScreenNode_ = displayNode;
+    auto rsUniHwcVisitor = std::make_shared<RSUniHwcVisitor>(*rsUniRenderVisitor);
+    ASSERT_NE(rsUniHwcVisitor, nullptr);
+
+    RSSurfaceRenderNodeConfig surfaceParentConfig;
+    surfaceParentConfig.id = 4;
+    surfaceParentConfig.name = "solidLayerTagSurfaceParent";
+    auto surfaceParent = RSTestUtil::CreateSurfaceNode(surfaceParentConfig);
+    ASSERT_NE(surfaceParent, nullptr);
+    surfaceParent->GetMutableRenderProperties().SetBackgroundColor(parentColor);
+    RSSurfaceRenderNodeConfig surfaceChildConfig;
+    surfaceChildConfig.id = 5;
+    surfaceChildConfig.name = "solidLayerTagSurfaceChild";
+    auto surfaceChildNode = RSTestUtil::CreateSurfaceNode(surfaceChildConfig);
+    surfaceChildNode->SetAncoForceDoDirect(false);
+    surfaceChildNode->SetSolidLayerEnabled(true);
+    surfaceChildNode->GetMutableRenderProperties().SetBackgroundColor(ownColor);
+    surfaceParent->AddChild(surfaceChildNode, -1);
+    surfaceParent->GenerateFullChildrenList();
+    rsUniHwcVisitor->UpdateHwcNodeEnableByBackgroundAlpha(*surfaceChildNode);
+    auto surfaceChildParams = static_cast<RSSurfaceRenderParams *>(surfaceChildNode->GetStagingRenderParams().get());
+    ASSERT_TRUE(surfaceChildParams->GetIsHwcEnabledBySolidLayer());
+    ASSERT_TRUE(surfaceChildParams->GetSolidLayerColor() == ownColor);
+}
+
+/**
  * @tc.name: UpdateHwcNodeEnable_GlassFree3D_ForcesDisabled
  * @tc.desc: Test that HWC node with COMPOSITION_3D_GLASS_FREE type is hardware forced disabled
  * @tc.type: FUNC

@@ -2702,6 +2702,47 @@ HWTEST_F(RSSurfaceRenderNodeTest, UpdateHwcNodeLayerInfo004, TestSize.Level1)
 }
 
 /**
+ * @tc.name: UpdateHwcNodeLayerInfo005
+ * @tc.desc: test hardware enabled gating for no-buffer SolidLayer node
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, UpdateHwcNodeLayerInfo005, TestSize.Level1)
+{
+    GraphicTransformType transform = GraphicTransformType::GRAPHIC_ROTATE_BUTT;
+    RSLayerInfo layerInfo;
+
+    // Regular node without SolidLayer: hardware enabled follows forced-disabled state
+    std::shared_ptr<RSSurfaceRenderNode> regularNode = std::make_shared<RSSurfaceRenderNode>(0);
+    regularNode->stagingRenderParams_ = std::make_unique<RSSurfaceRenderParams>(1);
+    regularNode->isHardwareForcedDisabled_ = false;
+    auto regularParams = static_cast<RSSurfaceRenderParams*>(regularNode->stagingRenderParams_.get());
+    regularParams->SetLayerInfo(layerInfo);
+    regularNode->UpdateHwcNodeLayerInfo(transform);
+    ASSERT_TRUE(regularParams->GetHardwareEnabled());
+
+    // No-buffer SolidLayer not granted by visitor: hardware disabled
+    std::shared_ptr<RSSurfaceRenderNode> solidNode = std::make_shared<RSSurfaceRenderNode>(2);
+    solidNode->stagingRenderParams_ = std::make_unique<RSSurfaceRenderParams>(3);
+    solidNode->isHardwareForcedDisabled_ = false;
+    solidNode->SetSolidLayerEnabled(true);
+    auto solidParams = static_cast<RSSurfaceRenderParams*>(solidNode->stagingRenderParams_.get());
+    solidParams->SetLayerInfo(layerInfo);
+    solidNode->UpdateHwcNodeLayerInfo(transform);
+    ASSERT_FALSE(solidParams->GetHardwareEnabled());
+
+    // No-buffer SolidLayer granted by visitor: hardware enabled
+    solidParams->SetIsHwcEnabledBySolidLayer(true);
+    solidNode->UpdateHwcNodeLayerInfo(transform);
+    ASSERT_TRUE(solidParams->GetHardwareEnabled());
+
+    // Forced disabled overrides granted solid layer: hardware disabled
+    solidNode->isHardwareForcedDisabled_ = true;
+    solidNode->UpdateHwcNodeLayerInfo(transform);
+    ASSERT_FALSE(solidParams->GetHardwareEnabled());
+}
+
+/**
  * @tc.name: BufferClearCallbackProxy
  * @tc.desc: test results of BufferClearCallbackProxy
  * @tc.type: FUNC

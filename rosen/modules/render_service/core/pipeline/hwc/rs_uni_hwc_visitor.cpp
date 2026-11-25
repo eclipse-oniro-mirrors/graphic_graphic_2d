@@ -452,23 +452,24 @@ bool RSUniHwcVisitor::ProcessSolidLayerEnabledByTag(RSSurfaceRenderNode& node,
     if (!node.GetSolidLayerEnabled()) {
         return false;
     }
-    // Get background color from parent node (CanvasNode)
+    // Take color from parent CanvasNode if present, otherwise fall back to own background color
     Color solidColor = RgbPalette::Transparent();
     auto parent = node.GetParent().lock();
-    if (parent) {
+    if (parent && parent->GetType() == RSRenderNodeType::CANVAS_NODE) {
         solidColor = parent->GetRenderProperties().GetBackgroundColor();
         RS_OPTIONAL_TRACE_NAME_FMT("solidLayer: parent info, name:%s id:%" PRIu64 " parentId:%" PRIu64
             " parentType:%d parentColor:%08x",
             node.GetName().c_str(), node.GetId(), parent->GetId(),
             static_cast<int>(parent->GetType()), solidColor.AsArgbInt());
     } else {
-        RS_LOGW("solidLayer: parent is null, skip SolidLayer, name:%{public}s id:%{public}" PRIu64,
-            node.GetName().c_str(), node.GetId());
-        return false;
+        solidColor = node.GetRenderProperties().GetBackgroundColor();
+        RS_OPTIONAL_TRACE_FMT("solidLayer: parent is null or not CanvasNode, use own background color, "
+            "name:%s id:%" PRIu64 " color:%08x",
+            node.GetName().c_str(), node.GetId(), solidColor.AsArgbInt());
     }
     // Skip when color is fully transparent to avoid creating invisible layer occupying hardwareComposer slot
     if (solidColor.GetAlpha() == 0) {
-        RS_OPTIONAL_TRACE_FMT("solidLayer: parent color transparent, skip, name:%s id:%" PRIu64,
+        RS_OPTIONAL_TRACE_FMT("solidLayer: solid color transparent, skip, name:%s id:%" PRIu64,
             node.GetName().c_str(), node.GetId());
         return false;
     }
