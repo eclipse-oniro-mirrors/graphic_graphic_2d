@@ -520,7 +520,7 @@ HWTEST_F(RSRenderNodeDrawableTest, DrawDfxForCacheInfoTest003, TestSize.Level1)
 
 /**
  * @tc.name: DrawDfxForCacheInfoTest004
- * @tc.desc: Test DrawDfxForCacheInfo with cache enabled and dfx enabled (covers branch 3 of line 723 and branch 2 of line 736)
+ * @tc.desc: Test DrawDfxForCacheInfo with cache enabled and dfx enabled
  * @tc.type: FUNC
  * @tc.require: #I9NVOG
  */
