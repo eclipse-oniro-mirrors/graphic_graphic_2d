@@ -25,11 +25,6 @@
 namespace OHOS {
 namespace Rosen {
 
-// The cache policy profile enum lives on RSFilter (filters declare their policy at
-// creation); the aliases keep the cache-planning vocabulary usable unqualified.
-using FilterCachePolicy = RSFilter::FilterCachePolicyType;
-using FilterCachePolicyType = RSFilter::FilterCachePolicyType;
-
 // Rotation forces a shorter skip-frame interval (1 frame) to avoid visible lag.
 constexpr int ROTATION_CACHE_UPDATE_INTERVAL = 1;
 
@@ -95,6 +90,8 @@ enum class FilterCacheType : uint8_t {
     BOTH              = SNAPSHOT | FILTERED_SNAPSHOT,
 };
 
+// Describes what to clear (rather than what is cached).
+// Used by InvalidateFilterCache parameters, clearType_ members, FilterCacheContext::clearType.
 enum class FilterClearType : uint8_t {
     NONE              = 0,
     SNAPSHOT          = 1,
@@ -102,15 +99,21 @@ enum class FilterClearType : uint8_t {
     BOTH              = SNAPSHOT | FILTERED_SNAPSHOT,
 };
 
-// Next cache state computed by the planner each frame, applied through UpdateFlags.
+// Explicit states for the filter cache lifecycle
 enum class FilterCacheState : uint8_t {
-    NO_CACHE,
-    USE_CACHE,
-    FORCE_USE_CACHE,
-    NEED_CLEAR_BOTH,
-    NEED_CLEAR_FILTERED,
+    NO_CACHE, // no valid cache exists (lastCacheType_ == NONE)
+    USE_CACHE, // use cache, refresh filtered snapshot if hash changed
+    FORCE_USE_CACHE, // forceUseCache: use cache as-is, skip all clearing (including hash changes)
+    NEED_CLEAR_BOTH, // both snapshot and filtered snapshot must be cleared
+    NEED_CLEAR_FILTERED, // only filtered snapshot must be cleared
 };
 
+// Staging -> Render: pure hand-over package produced by
+// RSFilterCachePlanner::BuildCacheContext() at sync time and consumed by
+// RSFilterCacheManager. It is assembled from FilterCacheStagingParams and is
+// not part of the staging accumulator itself. cachePolicy describes the filter
+// rather than the frame, so it persists across frames; every other field is
+// per-frame evidence.
 struct FilterCacheContext {
     bool forceUseCache = false;
     bool filterHashChanged = false;
@@ -140,7 +143,10 @@ struct FilterCacheContext {
     }
 };
 
-// Staging-thread local planning parameters, never synced to the render side.
+// Per-frame staging control signals that are not part of the FilterCacheContext
+// hand-over package. Owned by RSFilterCachePlanner and reset by
+// ResetStagingFlags() after OnSync. The context-bound fields live in the
+// planner's dedicated FilterCacheContext member instead.
 struct FilterCacheStagingParams {
     bool forceClearCache = false;
     bool rotationChanged = false;
@@ -170,6 +176,9 @@ struct RenderReuseDecision {
 
 struct SkipFrameDecision {
     bool canSkip = false;
+    // Skip interval in frames (0 = no skip). Must be 0 when canSkip is false.
+    // The controller's FILTER_POLICY branch additionally gates the interval on
+    // the filter's own skip capability.
     int skipInterval = 0;
     std::string reason;
 };

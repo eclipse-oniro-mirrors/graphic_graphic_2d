@@ -23,7 +23,6 @@
 #include "effect/color_matrix.h"
 #include "effect/image_filter.h"
 #include "effect/runtime_shader_builder.h"
-#include "feature/filter_cache_manager/rs_filter_cache_params.h"
 #include "render/rs_filter.h"
 #include "render/rs_kawase_blur.h"
 #include "render/rs_hps_blur.h"
