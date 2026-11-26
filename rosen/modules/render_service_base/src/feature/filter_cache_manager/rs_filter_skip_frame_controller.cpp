@@ -201,5 +201,6 @@ CacheIntervalPlan RSFilterSkipFrameController::ResolveIntervalPlan(bool rotation
     return { CacheIntervalSource::FILTER_POLICY,
         canSkipFrame_ ? skipFrameDecision_.skipInterval : 0 };
 }
+
 } // namespace Rosen
 } // namespace OHOS

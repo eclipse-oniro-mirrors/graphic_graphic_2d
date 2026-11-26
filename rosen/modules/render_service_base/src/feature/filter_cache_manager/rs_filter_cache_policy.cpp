@@ -57,6 +57,7 @@ public:
         return decision;
     }
 };
+
 } // namespace
 
 RSFilter::FilterType ToFilterType(RSNGEffectType type)
