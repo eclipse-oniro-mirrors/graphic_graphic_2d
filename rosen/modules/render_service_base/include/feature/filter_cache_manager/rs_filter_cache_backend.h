@@ -43,7 +43,7 @@ public:
         RectI snapshotRegion) = 0;
 
     // Invalidate (clear) the backend's cache for the given type.
-    virtual void InvalidateFilterCache(FilterCacheType clearType) = 0;
+    virtual void InvalidateFilterCache(FilterClearType clearType) = 0;
 
     // Query the backend's cached data.
     virtual std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> GetCachedSnapshot() const = 0;

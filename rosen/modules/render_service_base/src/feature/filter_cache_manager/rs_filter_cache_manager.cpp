@@ -85,7 +85,7 @@ RSFilterCacheManager::RSFilterCacheManager()
 
 RSFilterCacheManager::~RSFilterCacheManager()
 {
-    InvalidateFilterCache(FilterCacheType::BOTH, "manager destroyed");
+    InvalidateFilterCache(FilterClearType::BOTH, "manager destroyed");
 }
 
 void RSFilterCacheManager::DrawFilter(RSPaintFilterCanvas& canvas, const std::shared_ptr<RSDrawingFilter>& filter,
@@ -262,7 +262,7 @@ void RSFilterCacheManager::ResetFilterCache(std::shared_ptr<RSPaintFilterCanvas:
     snapshotRegion_ = snapshotRegion;
 }
 
-void RSFilterCacheManager::InvalidateFilterCache(FilterCacheType clearType, const std::string& reason)
+void RSFilterCacheManager::InvalidateFilterCache(FilterClearType clearType, const std::string& reason)
 {
     if (backend_) {
         backend_->InvalidateFilterCache(clearType);
@@ -595,7 +595,7 @@ void RSFilterCacheManager::ClearFilterCache()
     // 1. clear memory when region changed and is not the first time occured.
     bool needClearMemoryForGpu = cacheContext_.filterRegionChanged && GetCachedType() != FilterCacheType::NONE;
     if (IsFilterCacheMemExceedThreshold()) {
-        InvalidateFilterCache(FilterCacheType::BOTH, "memExceedThreshold");
+        InvalidateFilterCache(FilterClearType::BOTH, "memExceedThreshold");
     } else {
         InvalidateFilterCache(cacheContext_.clearType, "applyCacheContext");
     }

@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-#ifndef RENDER_SERVICE_BASE_RENDER_RS_FILTER_CACHE_PARAMS_H
-#define RENDER_SERVICE_BASE_RENDER_RS_FILTER_CACHE_PARAMS_H
+#ifndef RENDER_SERVICE_BASE_FEATURE_FILTER_CACHE_MANAGER_RS_FILTER_CACHE_PARAMS_H
+#define RENDER_SERVICE_BASE_FEATURE_FILTER_CACHE_MANAGER_RS_FILTER_CACHE_PARAMS_H
 
 #include <sstream>
 #include <string>
@@ -99,12 +99,16 @@ enum class FilterCacheType : uint8_t {
     BOTH              = SNAPSHOT | FILTERED_SNAPSHOT,
 };
 
-// Alias kept for the planner's clear-type wording; the values are the FilterCacheType ones.
-using FilterClearType = FilterCacheType;
+enum class FilterClearType : uint8_t {
+    NONE              = 0,
+    SNAPSHOT          = 1,
+    FILTERED_SNAPSHOT = 2,
+    BOTH              = SNAPSHOT | FILTERED_SNAPSHOT,
+};
 
 // Next cache state computed by the planner each frame, applied through UpdateFlags.
 enum class FilterCacheState : uint8_t {
-    NO_CACHE = 0,
+    NO_CACHE,
     USE_CACHE,
     FORCE_USE_CACHE,
     NEED_CLEAR_BOTH,
@@ -117,28 +121,49 @@ struct FilterCacheContext {
     bool forceClearCacheForLastFrame = false;
     bool isEffectNode = false;
     bool isSkipFrame = false;
-    FilterCacheType clearType = FilterCacheType::NONE;
-    NodeId offscreenNodeId = INVALID_NODEID;
+    FilterClearType clearType = FilterClearType::NONE;
     bool filterRegionChanged = false;
     bool filterBelowDirty = false;
-    RSFilter::FilterType filterType = RSFilter::NONE;
-    bool isOccluded = false;
-    // Selected by the planner in ResolveCacheState, persists across staging resets.
     FilterCachePolicy cachePolicy = FilterCachePolicy::DEFAULT;
-};
+    NodeId offscreenNodeId = INVALID_NODEID;
 
-// Results of the last frame fed back from the cache store to the next frame's planning.
-// lastCacheType is held by the planner, lastHpaeClearCache by the cache manager.
-struct StoreFeedback {
-    FilterCacheType lastCacheType = FilterCacheType::NONE;
-    bool lastHpaeClearCache = false;
+    std::string Dump() const
+    {
+        std::ostringstream oss;
+        oss << "forceUseCache:" << forceUseCache
+            << ", filterHashChanged:" << filterHashChanged
+            << ", forceClearCacheForLastFrame:" << forceClearCacheForLastFrame
+            << ", isEffectNode:" << isEffectNode
+            << ", isSkipFrame:" << isSkipFrame
+            << ", clearType:" << static_cast<int>(clearType)
+            << ", filterRegionChanged:" << filterRegionChanged
+            << ", filterBelowDirty:" << filterBelowDirty
+            << ", cachePolicy:" << static_cast<int>(cachePolicy)
+            << ", offscreenNodeId:" << offscreenNodeId << "]";
+        return oss.str();
+    }
 };
 
 // Staging-thread local planning parameters, never synced to the render side.
 struct FilterCacheStagingParams {
+    bool forceClearCache = false;
     bool rotationChanged = false;
     bool isFilterCacheValid = false;   // cache status in current frame
-    bool forceClearCache = false;
+
+    std::string Dump() const
+    {
+        std::ostringstream oss;
+        oss << "forceClearCache:" << forceClearCache
+            << ", rotationChanged:" << rotationChanged
+            << ", isFilterCacheValid:" << isFilterCacheValid << "]";
+        return oss.str();
+    }
+};
+
+// Render -> Staging: feedback from RSFilterCacheManager after rendering, consumed by RSFilterCachePlanner.
+struct StoreFeedback {
+    FilterCacheType lastCacheType = FilterCacheType::NONE;
+    bool lastHpaeClearCache = false;
 };
 
 // ------------------------------ Policy decision vocabulary ------------------------------ //
@@ -167,14 +192,14 @@ struct SkipFrameEvidence {
 struct RenderReuseEvidence {
     RenderReuseEvidence() = default;
     RenderReuseEvidence(const FilterCacheContext& context, FilterCacheType type)
-        : cacheContext(context), cacheType(type)
+        : cacheContext(context), cachedType(type)
     {}
 
     FilterCacheContext cacheContext;
-    FilterCacheType cacheType = FilterCacheType::NONE;
+    FilterCacheType cachedType = FilterCacheType::NONE;
 };
 
 } // namespace Rosen
 } // namespace OHOS
 
-#endif // RENDER_SERVICE_BASE_RENDER_RS_FILTER_CACHE_PARAMS_H
+#endif // RENDER_SERVICE_BASE_FEATURE_FILTER_CACHE_MANAGER_RS_FILTER_CACHE_PARAMS_H

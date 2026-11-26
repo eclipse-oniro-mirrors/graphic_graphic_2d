@@ -75,7 +75,7 @@ public:
     void ResetFilterCache(std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedSnapshot,
         std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedFilteredSnapshot, RectI snapshotRegion,
         bool isHpaeCachedFilteredSnapshot = false);
-    void InvalidateFilterCache(FilterCacheType clearType, const std::string& reason);
+    void InvalidateFilterCache(FilterClearType clearType, const std::string& reason);
     bool ForceUpadateCacheByHpae();
     bool DrawFilterUsingHpae(RSPaintFilterCanvas& paintFilterCanvas,
         const std::shared_ptr<RSFilter>& filter, NodeId nodeId);

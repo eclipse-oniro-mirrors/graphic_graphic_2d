@@ -72,7 +72,7 @@ public:
         return hpaeCacheManager_.UseCacheImage();
     }
 
-    void InvalidateFilterCache(FilterCacheType clearType) override
+    void InvalidateFilterCache(FilterClearType clearType) override
     {
         hpaeCacheManager_.InvalidateFilterCache(clearType);
     }

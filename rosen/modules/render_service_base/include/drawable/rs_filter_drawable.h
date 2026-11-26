@@ -137,12 +137,12 @@ private:
     virtual RectF GetSnapshotBound(const RectF& bound) const;
     virtual RectF GetDrawBound(const RectF& bound) const;
     virtual Drawing::RectI GetClipBound(const Drawing::Canvas& canvas) const;
-    virtual void OnFilterUpdated(const RSRenderNode& node, const std::shared_ptr<RSFilter>& filter) {};
+    virtual void OnFilterUpdated(const RSRenderNode& node, const std::shared_ptr<RSFilter>& filter) {}
     void CalcFilterRects(Drawing::Canvas* canvas, const Drawing::Rect* rect,
         Drawing::RectI& snapshotRect, Drawing::RectI& drawRect) const;
     void ReportBlur(const Drawing::Rect* rect, int64_t startBlurTime) const;
-    Drawing::RectI GetAbsRenderEffectRect(const Drawing::Canvas& canvas, EffectRectType type,
-        const RectF& bound, const Drawing::RectI& clipBound) const;
+    Drawing::RectI GetAbsRenderEffectRect(const Drawing::Canvas& canvas, EffectRectType type, const RectF& bound,
+        const Drawing::RectI& clipBound) const;
 };
 
 // BACKGROUND_FILTER slot (RSEffectRenderNode uses RSBackgroundEffectDrawable instead, see
@@ -176,10 +176,10 @@ private:
     // and draw the background effect clipped to the surface device bounds.
     void DrawBehindWindow(Drawing::Canvas* canvas, const Drawing::Rect* rect) const;
 
-    bool needDrawBehindWindow_ = false;
     bool stagingNeedDrawBehindWindow_ = false;
-    RectI drawBehindWindowRegion_;
     RectI stagingDrawBehindWindowRegion_;
+    bool needDrawBehindWindow_ = false;
+    RectI drawBehindWindowRegion_;
 };
 
 // BACKGROUND_FILTER slot variant for RSEffectRenderNode (effect merging path).
@@ -220,8 +220,8 @@ private:
     void OnFilterUpdated(const RSRenderNode& node, const std::shared_ptr<RSFilter>& filter) override;
 
     bool stagingEmptyShape_ = false;
-    bool emptyShape_ = false;
     std::shared_ptr<Drawing::Path> stagingClipPath_;
+    bool emptyShape_ = false;
     std::shared_ptr<Drawing::Path> clipPath_;
 };
 
@@ -242,7 +242,6 @@ protected:
     bool RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
     void OnFilterUpdated(const RSRenderNode& node, const std::shared_ptr<RSFilter>& filter) override;
 };
-
 } // namespace DrawableV2
 } // namespace OHOS::Rosen
 #endif // RENDER_SERVICE_BASE_DRAWABLE_RS_FILTER_DRAWABLE_H
