@@ -21,10 +21,8 @@
 #include "EGL/eglext.h"
 #include "GLES3/gl32.h"
 
-#define private public
 #include "draw/color.h"
 #include "image/gpu_context.h"
-#undef private
 #include "utils/log.h"
 
 #ifdef RS_ENABLE_VK
