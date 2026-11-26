@@ -66,11 +66,12 @@ void RSFilterSkipFrameController::ResetIntervalOnCacheInvalid(bool rotationChang
     budget_.Set(plan.source, plan.frames);
 }
 
-void RSFilterSkipFrameController::ReduceIntervalOnCacheInvalid()
+void RSFilterSkipFrameController::ReduceIntervalOnCacheValid()
 {
-    RS_OPTIONAL_TRACE_NAME_FMT("RSFilterSkipFrameController::ReduceIntervalOnCacheInvalid "
+    RS_OPTIONAL_TRACE_NAME_FMT("RSFilterSkipFrameController::ReduceIntervalOnCacheValid "
         "isAIBarInteractWithHWC:%d filterBelowDirty:%d rotationChanged:%d IsNodeRateDriven:%d",
-        isAIBarInteractWithHWC_, cacheContext_->filterBelowDirty, stagingParams_->rotationChanged, IsNodeRateDriven());
+        isAIBarInteractWithHWC_, cacheContext_->filterBelowDirty, stagingParams_->rotationChanged,
+        IsNodeRateDriven());
     if (isAIBarInteractWithHWC_ || cacheContext_->filterBelowDirty ||
         stagingParams_->rotationChanged || IsNodeRateDriven()) {
         ReduceCacheUpdateInterval();
@@ -124,6 +125,7 @@ RSFilterSkipFrameController::AIBarCacheResult RSFilterSkipFrameController::Check
     RS_OPTIONAL_TRACE_NAME_FMT("RSFilterSkipFrameController::CheckAndUpdateAIBarCacheStatus "
         "remaining:%d forceClearCacheForLastFrame:%d",
         budget_.GetRemaining(), cacheContext_->forceClearCacheForLastFrame);
+
     AIBarCacheResult result;
     if (budget_.IsExhausted() || cacheContext_->forceClearCacheForLastFrame) {
         result.useCache = false;
@@ -164,7 +166,7 @@ uint32_t RSFilterSkipFrameController::GetCurrentVsyncRefreshRate()
 int RSFilterSkipFrameController::CalApsCacheUpdateInterval(int cacheUpdateIntervalTmp, int32_t nodeTargetRate) const
 {
     int32_t realtimeRate = RSFilterSkipFrameController::GetCurrentVsyncRefreshRate();
-    RS_OPTIONAL_TRACE_NAME_FMT("CalApsCacheUpdateInterval realtimeRate:%d", realtimeRate);
+    RS_TRACE_NAME_FMT("CalApsCacheUpdateInterval realtimeRate:%d", realtimeRate);
     if (realtimeRate < nodeTargetRate) {
         cacheUpdateIntervalTmp = 0;
     } else {
@@ -197,9 +199,7 @@ CacheIntervalPlan RSFilterSkipFrameController::ResolveIntervalPlan(bool rotation
     // otherwise the cache would be reused (stale) until the budget runs out
     // instead of being rebuilt every frame while the region below is dirty.
     return { CacheIntervalSource::FILTER_POLICY,
-        canSkipFrame_ ? skipFrameDecision_.skipInterval : 0};
+        canSkipFrame_ ? skipFrameDecision_.skipInterval : 0 };
 }
 } // namespace Rosen
 } // namespace OHOS
-
-#endif

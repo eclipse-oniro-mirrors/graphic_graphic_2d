@@ -16,7 +16,6 @@
 #include "feature/filter_cache_manager/rs_filter_cache_planner.h"
 #include "common/rs_optional_trace.h"
 #include "effect/rs_render_filter_base.h"
-#include "feature/filter_cache_manager/rs_filter_cache_policy.h"
 #include "gfx/performance/rs_perfmonitor_reporter.h"
 #include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
@@ -29,11 +28,10 @@ namespace {
 // Local telemetry helper (free function): keeps BLUR_CLEAR_CACHE_REASON and the
 // perf-monitor reporter out of the planner header to avoid include cycles
 // (rs_perfmonitor_reporter.h pulls in pipeline headers).
-void RecordBlurCacheReason(const std::string& nodeName, RSFilter::FilterType filterType,
+void RecordClearCacheReason(const std::string& nodeName, const RSFilter::FilterType& filterType,
     BLUR_CLEAR_CACHE_REASON reason)
 {
-    RSPerfMonitorReporter::GetInstance().RecordBlurCacheReason(
-        nodeName, reason, RSFilter::IsBlurFilterType(filterType));
+    RSPerfMonitorReporter::GetInstance().RecordBlurCacheReason(nodeName, reason, IsBlurFilterType(filterType));
 }
 } // namespace
 
@@ -76,7 +74,7 @@ void RSFilterCachePlanner::RecordFilterInfos(const std::shared_ptr<RSFilter>& rs
 
 void RSFilterCachePlanner::MarkFilterRegionChanged()
 {
-    RecordBlurCacheReason(nodeName_, filterType_,
+    RecordClearCacheReason(nodeName_, filterType_,
         BLUR_CLEAR_CACHE_REASON::BLUR_REGION_CHANGED);
     cacheContext_.filterRegionChanged = true;
 }
@@ -84,35 +82,35 @@ void RSFilterCachePlanner::MarkFilterRegionChanged()
 void RSFilterCachePlanner::MarkFilterRegionIsLargeArea(int width, int height)
 {
     if (skipFrameController_.IsLargeArea(width, height)) {
-        RecordBlurCacheReason(nodeName_, filterType_,
+        RecordClearCacheReason(nodeName_, filterType_,
             BLUR_CLEAR_CACHE_REASON::DIRTY_OVER_SIZE);
     }
 }
 
 void RSFilterCachePlanner::MarkFilterBelowDirty()
 {
-    RecordBlurCacheReason(nodeName_, filterType_,
+    RecordClearCacheReason(nodeName_, filterType_,
         BLUR_CLEAR_CACHE_REASON::BLUR_CONTENT_CHANGED);
     cacheContext_.filterBelowDirty = true;
 }
 
 void RSFilterCachePlanner::MarkRotationChanged()
 {
-    RecordBlurCacheReason(nodeName_, filterType_,
+    RecordClearCacheReason(nodeName_, filterType_,
         BLUR_CLEAR_CACHE_REASON::ROTATION_CHANGED);
     stagingParams_.rotationChanged = true;
 }
 
 void RSFilterCachePlanner::MarkFilterForceClearCache()
 {
-    RecordBlurCacheReason(nodeName_, filterType_,
+    RecordClearCacheReason(nodeName_, filterType_,
         BLUR_CLEAR_CACHE_REASON::FORCE_CLEAR_CACHE);
     stagingParams_.forceClearCache = true;
 }
 
 void RSFilterCachePlanner::MarkForceClearCacheWithLastFrame()
 {
-    RecordBlurCacheReason(nodeName_, filterType_,
+    RecordClearCacheReason(nodeName_, filterType_,
         BLUR_CLEAR_CACHE_REASON::SKIP_FRAME_NO_VSYNC);
     cacheContext_.forceClearCacheForLastFrame = true;
 }
@@ -307,19 +305,28 @@ void RSFilterCachePlanner::ResetStagingFlags()
 FilterCacheState RSFilterCachePlanner::ComputeNextState() const
 {
     if (storeFeedback_.lastCacheType == FilterCacheType::NONE) {
-        RS_OPTIONAL_TRACE_NAME_FMT("RSFilterCachePlanner::ComputeNextState:NONE. nodeId[%llu]", nodeId_);
+        RS_TRACE_NAME_FMT("RSFilterCachePlanner::ComputeNextState:NONE. nodeId[%llu]", nodeId_);
         return FilterCacheState::NO_CACHE;
     }
     if (cacheContext_.forceUseCache) {
+        RS_TRACE_NAME_FMT("RSFilterCachePlanner::ComputeNextState:FORCE_USE_CACHE. nodeId[%llu]", nodeId_);
         return FilterCacheState::FORCE_USE_CACHE;
     }
     if (NeedClearBoth()) {
+        RS_TRACE_NAME_FMT("RSFilterCachePlanner::ComputeNextState:NEED_CLEAR_BOTH. nodeId[%llu] "
+            "forceClearCache:%d filterRegionChanged:%d rotationChanged:%d "
+            "IsPendingPurge:%d filterBelowDirty:%d IsExaustedSkipFrame:%d.",
+            nodeId_, stagingParams_.forceClearCache, cacheContext_.filterRegionChanged,
+            stagingParams_.rotationChanged, skipFrameController_.IsPendingPurge(), cacheContext_.filterBelowDirty,
+            skipFrameController_.IsExaustedSkipFrame());
         return FilterCacheState::NEED_CLEAR_BOTH;
     }
     if (storeFeedback_.lastCacheType == FilterCacheType::FILTERED_SNAPSHOT &&
         cacheContext_.filterHashChanged) {
+        RS_TRACE_NAME_FMT("RSFilterCachePlanner::ComputeNextState:NEED_CLEAR_FILTERED. nodeId[%llu]", nodeId_);
         return FilterCacheState::NEED_CLEAR_FILTERED;
     }
+    RS_TRACE_NAME_FMT("RSFilterCachePlanner::ComputeNextState:USE_CACHE. nodeId[%llu]", nodeId_);
     return FilterCacheState::USE_CACHE;
 }
 
@@ -347,9 +354,9 @@ void RSFilterCachePlanner::UpdateFlags(FilterClearType type, bool cacheValid)
     stagingParams_.isFilterCacheValid = cacheValid;
     if (!cacheValid) {
         skipFrameController_.ResetIntervalOnCacheInvalid(stagingParams_.rotationChanged);
-    } else {
-        skipFrameController_.ReduceIntervalOnCacheInvalid();
+        return;
     }
+    skipFrameController_.ReduceIntervalOnCacheInvalid();
 }
 
 } // namespace Rosen

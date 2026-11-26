@@ -1689,7 +1689,6 @@ void RSEffectProperties::ComposeNGRenderFilter(std::shared_ptr<RSFilter>& origin
             RS_OPTIONAL_TRACE_NAME_FMT("FROSTED_GLASS_BLUR skip = %d dump: %s",
                 static_cast<int>(filter->CanSkipFrame()),
                 (filter->Dump(dumpStr), dumpStr.c_str()));
-            originDrawingFilter->SetSkipFrame(filter->CanSkipFrame());
         }
     }
     originFilter = originDrawingFilter;

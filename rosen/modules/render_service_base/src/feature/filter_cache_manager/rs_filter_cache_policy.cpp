@@ -21,6 +21,7 @@
 namespace OHOS {
 namespace Rosen {
 namespace {
+
 // Default policy: no opinion on any facet.
 class DefaultCachePolicy final : public IFilterCachePolicy {
 };
@@ -64,6 +65,7 @@ RSFilter::FilterType ToFilterType(RSNGEffectType type)
         case RSNGEffectType::BLUR:
             return RSFilter::BLUR;
         case RSNGEffectType::MATERIAL_BLUR:
+        case RSNGEffectType::MATERIAL:
             return RSFilter::MATERIAL;
         case RSNGEffectType::FROSTED_GLASS:
             return RSFilter::FROSTED_GLASS;
@@ -79,9 +81,9 @@ RSFilter::FilterType ToFilterType(RSNGEffectType type)
 RSFilterCachePolicyRegistry::RSFilterCachePolicyRegistry()
 {
     defaultPolicy_ = std::make_shared<DefaultCachePolicy>();
-    policies_[FilterCachePolicy::DEFAULT] = defaultPolicy_;
-    policies_[FilterCachePolicy::LARGE_AREA] = std::make_shared<LargeAreaCachePolicy>();
-    policies_[FilterCachePolicy::AIBAR] = std::make_shared<AIBarCachePolicy>();
+    policies_[FilterCachePolicyType::DEFAULT] = defaultPolicy_;
+    policies_[FilterCachePolicyType::LARGE_AREA] = std::make_shared<LargeAreaCachePolicy>();
+    policies_[FilterCachePolicyType::AIBAR] = std::make_shared<AIBarCachePolicy>();
 }
 
 RSFilterCachePolicyRegistry& RSFilterCachePolicyRegistry::Instance()
