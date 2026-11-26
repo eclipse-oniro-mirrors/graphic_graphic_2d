@@ -19,9 +19,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
-#include <vector>
+#include <securec.h>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #if _MSC_VER
 #elif defined(__clang__)
