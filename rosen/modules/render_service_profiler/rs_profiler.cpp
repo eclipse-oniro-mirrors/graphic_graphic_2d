@@ -46,6 +46,8 @@
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/rs_logical_display_render_node.h"
 #include "render/rs_typeface_cache.h"
+#include "transaction/rs_client_to_render_connection.h"
+#include "transaction/rs_service_to_render_connection.h"
 #include "surface_capture_param.h"
 #include "graphic_feature_param_manager.h"
 #include "parameters.h"
