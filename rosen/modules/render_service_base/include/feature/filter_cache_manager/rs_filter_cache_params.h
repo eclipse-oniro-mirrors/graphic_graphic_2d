@@ -25,6 +25,11 @@
 namespace OHOS {
 namespace Rosen {
 
+// The cache policy profile enum lives on RSFilter (filters declare their policy at
+// creation); the aliases keep the cache-planning vocabulary usable unqualified.
+using FilterCachePolicy = RSFilter::FilterCachePolicyType;
+using FilterCachePolicyType = RSFilter::FilterCachePolicyType;
+
 // Rotation forces a shorter skip-frame interval (1 frame) to avoid visible lag.
 constexpr int ROTATION_CACHE_UPDATE_INTERVAL = 1;
 
@@ -82,15 +87,6 @@ private:
     int remaining_ = 0;
     CacheIntervalSource source_ = CacheIntervalSource::NONE;
 };
-
-// Which cache policy the planner selected for this node: AIBar by filter type first,
-// then large-area evidence, then default. Synced to the render side with the context.
-enum class FilterCachePolicy : uint8_t {
-    DEFAULT = 0,
-    LARGE_AREA,
-    AIBAR,
-};
-using FilterCachePolicyType = FilterCachePolicy;
 
 enum class FilterCacheType : uint8_t {
     NONE              = 0,

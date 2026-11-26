@@ -2861,7 +2861,7 @@ void RSRenderNode::MarkFilterStatusChanged(std::shared_ptr<DrawableV2::RSFilterD
         return;
     }
     if (!isForeground) {
-        auto& flag = isFilterRegionChanged ? backgroundFilterRegionChanged_ : backgroundFilterInteractWithDirty_;
+        auto& flag = isFilterRegionChanged ? backgroundFilterRegionChanged_ : backgroundFilterBelowDirty_;
         flag = true;
     }
     isFilterRegionChanged ?
@@ -3050,7 +3050,7 @@ void RSRenderNode::UpdatePendingPurgeFilterDirtyRect(RSDirtyRegionManager& dirty
         const auto& pendingPurgeFilterRegion = dirtyManager.GetFilterCollector().GetPendingPurgeFilterRegion();
         if (slot != RSDrawableSlot::COMPOSITING_FILTER &&
             pendingPurgeFilterRegion.IsIntersectWith(Occlusion::Rect(lastSnapshotRegion))) {
-            backgroundFilterInteractWithDirty_ = true;
+            backgroundFilterBelowDirty_ = true;
         }
 
         RS_OPTIONAL_TRACE_NAME_FMT("UpdatePendingPurgeFilterDirtyRect:node[%llu],"
@@ -5082,7 +5082,7 @@ void RSRenderNode::OnSync()
 #endif
     // Reset FilterCache Flags
     backgroundFilterRegionChanged_ = false;
-    backgroundFilterInteractWithDirty_ = false;
+    backgroundFilterBelowDirty_ = false;
 
     if (auto canvasDrawingNode = ReinterpretCastTo<RSCanvasDrawingRenderNode>()) {
         canvasDrawingNode->AfterSync();

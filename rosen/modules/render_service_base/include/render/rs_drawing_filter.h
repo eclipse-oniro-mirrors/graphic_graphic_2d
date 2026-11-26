@@ -102,6 +102,10 @@ public:
 
     void SetDarkScale(float darkScale);
 
+    // Whether this filter itself is allowed to skip frames. The NG render
+    // filter decides from its own parameters; legacy filters use the flag
+    // written by SetSkipFrame(). Defined in the .cpp: the NG render filter
+    // type is incomplete here.
     bool CanSkipFrame() const;
 
     void SetSkipFrame(bool canSkipFrame)

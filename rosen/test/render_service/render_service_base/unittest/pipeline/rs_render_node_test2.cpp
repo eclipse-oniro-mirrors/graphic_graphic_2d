@@ -1161,11 +1161,11 @@ HWTEST_F(RSRenderNodeTest2, UpdateFilterCacheWithBelowDirty002, TestSize.Level1)
     backgroundFilterDrawable->lastStagingVisibleRectInfo_->snapshotRect_ = RectI(20, 20, 100, 100);
     node.UpdateFilterCacheWithBelowDirty(Occlusion::Rect(rsDirtyManager->GetCurrentFrameDirtyRegion()),
         RSDrawableSlot::BACKGROUND_FILTER);
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
     rsDirtyManager->MergeDirtyRect(RectI(20, 20, 100, 100));
     node.UpdateFilterCacheWithBelowDirty(Occlusion::Rect(rsDirtyManager->GetCurrentFrameDirtyRegion()),
         RSDrawableSlot::BACKGROUND_FILTER);
-    EXPECT_TRUE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_TRUE(node.backgroundFilterBelowDirty_);
 }
 
 /**
@@ -1309,7 +1309,7 @@ HWTEST_F(RSRenderNodeTest2, UpdatePendingPurgeFilterDirtyRect001, TestSize.Level
     rsDirtyManager->GetFilterCollector().AddPendingPurgeFilterRegion(Occlusion::Region(Occlusion::Rect(0, 0, 10, 10)));
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
 
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
     const auto& pendingPurgeFilterRegion = rsDirtyManager->GetFilterCollector().GetPendingPurgeFilterRegion();
     auto filterRegion = Occlusion::Region(node.GetFilterRect());
     EXPECT_FALSE(filterRegion.Sub(pendingPurgeFilterRegion).IsEmpty());
@@ -1343,7 +1343,7 @@ HWTEST_F(RSRenderNodeTest2, UpdatePendingPurgeFilterDirtyRect002, TestSize.Level
     rsDirtyManager->GetFilterCollector().AddPendingPurgeFilterRegion(Occlusion::Region(Occlusion::Rect(0, 0, 60, 60)));
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
 
-    EXPECT_TRUE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_TRUE(node.backgroundFilterBelowDirty_);
     const auto& pendingPurgeFilterRegion = rsDirtyManager->GetFilterCollector().GetPendingPurgeFilterRegion();
     auto filterRegion = Occlusion::Region(node.GetFilterRect());
     EXPECT_TRUE(filterRegion.Sub(pendingPurgeFilterRegion).IsEmpty());
@@ -1375,16 +1375,16 @@ HWTEST_F(RSRenderNodeTest2, UpdatePendingPurgeFilterDirtyRect003, TestSize.Level
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     rsDirtyManager->GetFilterCollector().AddPendingPurgeFilterRegion(Occlusion::Region(Occlusion::Rect(0, 0, 60, 60)));
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
 
     filterDrawable->cachePlanner_->cacheContext_.forceUseCache = false;
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::COMPOSITING_FILTER);
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
 
     rsDirtyManager->GetFilterCollector().ClearPendingPurgeFilterRegion();
     rsDirtyManager->GetFilterCollector().AddPendingPurgeFilterRegion(Occlusion::Region(Occlusion::Rect(0, 0, 10, 10)));
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
     const auto& pendingPurgeFilterRegion = rsDirtyManager->GetFilterCollector().GetPendingPurgeFilterRegion();
     auto filterRegion = Occlusion::Region(node.GetFilterRect());
     EXPECT_FALSE(filterRegion.Sub(pendingPurgeFilterRegion).IsEmpty());
@@ -1411,7 +1411,7 @@ HWTEST_F(RSRenderNodeTest2, UpdatePendingPurgeFilterDirtyRect005, TestSize.Level
     rsDirtyManager->GetFilterCollector().AddPendingPurgeFilterRegion(Occlusion::Region(Occlusion::Rect(0, 0, 60, 60)));
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, slot);
 
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
 }
 
 /**

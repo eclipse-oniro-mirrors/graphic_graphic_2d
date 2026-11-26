@@ -642,6 +642,7 @@ std::shared_ptr<RSFilter> RSEffectDrawableUtils::GenerateBehindWindowFilter(
     filter->SetSaturationForHPS(saturation);
     filter->SetBrightnessForHPS(brightness);
     filter->SetFilterType(RSFilter::MATERIAL);
+    filter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     return filter;
 }
 

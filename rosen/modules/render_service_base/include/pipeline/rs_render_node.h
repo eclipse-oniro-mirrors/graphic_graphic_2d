@@ -757,7 +757,7 @@ public:
     void UpdatePendingPurgeFilterDirtyRect(RSDirtyRegionManager& dirtyManager, RSDrawableSlot slot);
     bool IsBackgroundInAppOrNodeSelfDirty() const
     {
-        return backgroundFilterInteractWithDirty_ || backgroundFilterRegionChanged_;
+        return backgroundFilterBelowDirty_ || backgroundFilterRegionChanged_;
     }
     void PostPrepareForBlurFilterNode(RSDirtyRegionManager& dirtyManager, bool needRequestNextVsync);
 #ifdef RS_ENABLE_GPU
@@ -765,9 +765,6 @@ public:
         std::shared_ptr<DrawableV2::RSFilterDrawable>& filterDrawable, RSDrawableSlot slot);
 #endif
     bool IsFilterCacheValid() const;
-    // Resolves the planner of the filter drawable carrying the AIBar policy.
-    // preferCompositing picks the compositing slot over the background slot when set.
-    RSFilterCachePlanner* GetAIBarCachePlanner(bool preferCompositing) const;
     bool IsAIBarFilter() const;
     bool CheckAndUpdateAIBarCacheStatus(bool intersectHwcDamage) const;
     // Return true if the cache interval of aibar has been successfully reduced; otherwise, return false.
@@ -1237,6 +1234,9 @@ protected:
 #ifdef RS_ENABLE_GPU
     std::shared_ptr<DrawableV2::RSFilterDrawable> GetFilterDrawable(bool isForeground) const;
     std::shared_ptr<DrawableV2::RSFilterDrawable> GetFilterDrawable(RSDrawableSlot slot) const;
+    // Returns the staging-side cache planner for the AIBar APIs, or nullptr when filter
+    // cache is disabled or the selected slot has no filter drawable.
+    RSFilterCachePlanner* GetAIBarCachePlanner(bool preferCompositing) const;
 
     bool InvokeFilterDrawable(RSDrawableSlot slot,
         std::function<void(std::shared_ptr<DrawableV2::RSFilterDrawable>)> checkMethodInvokeFunc);
@@ -1345,7 +1345,7 @@ private:
     CacheType cacheType_ = CacheType::NONE;
     bool isDrawingCacheChanged_ = false;
     bool backgroundFilterRegionChanged_ = false;
-    bool backgroundFilterInteractWithDirty_ = false;
+    bool backgroundFilterBelowDirty_ = false;
     // for UIExtension info collection
     bool childrenHasUIExtension_ = false;
     bool isForcePrepare_ = false;

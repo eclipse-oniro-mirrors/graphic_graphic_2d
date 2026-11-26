@@ -17,6 +17,7 @@
 #define RENDER_SERVICE_BASE_FEATURE_FILTER_CACHE_MANAGER_RS_FILTER_SKIP_FRAME_CONTROLLER_H
 
 #include <atomic>
+#include <memory>
 
 #include "feature/filter_cache_manager/rs_filter_cache_params.h"
 #include "feature/filter_cache_manager/rs_filter_cache_policy.h"
@@ -27,6 +28,14 @@ namespace Rosen {
 
 class RSDrawingFilter;
 
+// Encapsulates all skip-frame logic for RSFilterCachePlanner:
+// interval countdown, pending-purge tracking, can-skip evaluation,
+// and AIBAR cache-status checks.
+//
+// This class does NOT own the planner's staging params or cross-phase state —
+// it reads them via pointers bound by the Planner. It does own the per-frame
+// large-area verdict, which is derived from the snapshot size. All methods are
+// non-thread-safe, called from the same (process/staging) thread.
 class RSB_EXPORT RSFilterSkipFrameController final {
 public:
     RSFilterSkipFrameController();
