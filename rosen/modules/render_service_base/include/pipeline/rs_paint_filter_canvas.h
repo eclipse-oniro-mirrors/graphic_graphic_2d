@@ -25,7 +25,6 @@
 #include "common/rs_color.h"
 #include "common/rs_macros.h"
 #include "common/rs_occlusion_region.h"
-#include "common/rs_rect.h"
 #include "draw/canvas.h"
 #include "draw/surface.h"
 #include "platform/ohos/backend/rs_engine_header_ext.h"
@@ -657,6 +656,7 @@ private:
     bool isDrawingOffscreenMirror_ = false;
     std::shared_ptr<CacheBehindWindowData> cacheBehindWindowData_ = nullptr;
     Occlusion::Region drawnRegion_;
+
     uint32_t threadId_;
     std::weak_ptr<Drawing::Surface> weakSurface_;
     uint8_t subTreeDrawStatus_ = DEFAULT_STATE;

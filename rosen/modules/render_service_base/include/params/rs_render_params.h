@@ -27,7 +27,6 @@
 #include "pipeline/rs_render_node.h"
 #include "pipeline/rs_surface_handler.h"
 #include "property/rs_properties.h"
-#include "screen_manager/screen_types.h"
 #include "utils/matrix.h"
 #include "utils/region.h"
 
@@ -97,7 +96,7 @@ class RSB_EXPORT RSRenderParams {
 public:
     RSRenderParams(NodeId id) : id_(id)
     {
-        MemoryTrack::Instance().RegisterNodeMem(ExtractPid(id),
+        MemoryTrack::Instance().RegisterNodeMem(ExtractPid(GetId()),
             sizeof(*this), MEMORY_TYPE::MEM_RENDER_DRAWABLE_NODE);
     }
 
@@ -265,7 +264,6 @@ public:
     }
 
     bool NodeGroupHasChildInBlacklist() const;
-
     void SetNodeGroupHasChildInBlacklist(bool inBlacklist);
 
     inline bool IsLayerDirty() const
@@ -288,6 +286,7 @@ public:
     {
         return childHasVisibleEffect_;
     }
+
 
     // used for RenderGroup
     void SetCacheSize(Vector2f size)
@@ -394,13 +393,6 @@ public:
         return startingWindowFlag_;
     }
 
-    void SetDoubleSidedEnabled(bool isDoubleSided);
-
-    bool GetDoubleSidedEnabled() const
-    {
-        return isDoubleSided_;
-    }
-
     bool IsRepaintBoundary() const;
     void MarkRepaintBoundary(bool isRepaintBoundary);
 
@@ -425,6 +417,12 @@ public:
     std::string GetInstanceRootNodeName() const
     {
         return instanceRootNodeName_;
+    }
+
+    void SetDoubleSidedEnabled(bool isDoubleSided);
+    bool GetDoubleSidedEnabled() const
+    {
+        return isDoubleSided_;
     }
 
     // disable copy and move
