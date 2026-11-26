@@ -350,6 +350,11 @@ void RSDrawingFilter::SetNGRenderFilter(std::shared_ptr<RSNGRenderFilterBase> fi
         renderFilterHash_ = 0;
         return;
     }
+
+    // Attach is where the NG filter announces its cache-scheduling policy
+    // (blur-family types declare LARGE_AREA). A wrapper-level declaration made
+    // earlier (e.g. blur generators, GenerateAIBarFilter) takes precedence over
+    // the announced default; DEFAULT means nothing was declared.
     if (cachePolicy_ == FilterCachePolicyType::DEFAULT) {
         SetCachePolicy(renderFilter_->GetCachePolicy());
     }

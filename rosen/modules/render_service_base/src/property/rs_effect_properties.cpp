@@ -1439,6 +1439,11 @@ void RSEffectProperties::GenerateAIBarFilter()
     }
     GetFilterEffect().backgroundFilter_ = originalFilter;
     GetFilterEffect().backgroundFilter_->SetFilterType(RSFilter::AIBAR);
+    // AIBar declares its own cache policy here: the scheduling behaviour is
+    // bound to this filter by declaration, not by FilterType lookup. AIBar
+    // also has no filter-local gating parameters: it is always allowed to skip.
+    // The scheduling decision (large area, interval, HWC reuse) stays in
+    // AIBarCachePolicy.
     originalFilter->SetCachePolicy(FilterCachePolicyType::AIBAR);
     originalFilter->SetSkipFrame(true);
 }

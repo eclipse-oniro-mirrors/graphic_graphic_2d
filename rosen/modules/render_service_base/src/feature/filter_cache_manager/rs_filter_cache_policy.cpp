@@ -21,10 +21,14 @@
 namespace OHOS {
 namespace Rosen {
 namespace {
-// Normal filters never skip frames and keep the interface-default retention rules.
+// Default policy: no opinion on any facet.
 class DefaultCachePolicy final : public IFilterCachePolicy {
 };
 
+// Blur-family filters (blur / material / frosted glass): skip on large areas
+// when the region is stable. Whether the filter's own parameters allow skipping
+// is decided by the filter (see RSNGRenderFilterCacheTraits); this policy
+// only owns the scheduling heuristics.
 class LargeAreaCachePolicy final : public IFilterCachePolicy {
 public:
     SkipFrameDecision EvaluateSkipFrame(const SkipFrameEvidence& evidence) const override
@@ -36,6 +40,7 @@ public:
     }
 };
 
+// AIBar: fixed skip interval.
 class AIBarCachePolicy final : public IFilterCachePolicy {
 public:
     SkipFrameDecision EvaluateSkipFrame(const SkipFrameEvidence&) const override

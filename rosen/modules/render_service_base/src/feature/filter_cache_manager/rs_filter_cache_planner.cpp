@@ -26,8 +26,9 @@ namespace OHOS {
 namespace Rosen {
 
 namespace {
-// Blur cache clear reason statistics; used to be reported by the RSFilterDrawable forwarding
-// methods, now that the callers mark the planner directly the reporting lives here.
+// Local telemetry helper (free function): keeps BLUR_CLEAR_CACHE_REASON and the
+// perf-monitor reporter out of the planner header to avoid include cycles
+// (rs_perfmonitor_reporter.h pulls in pipeline headers).
 void RecordBlurCacheReason(const std::string& nodeName, RSFilter::FilterType filterType,
     BLUR_CLEAR_CACHE_REASON reason)
 {
@@ -59,9 +60,16 @@ void RSFilterCachePlanner::RecordFilterInfos(const std::shared_ptr<RSFilter>& rs
     if (cacheContext_.filterHashChanged) {
         cachedFilterHash_ = filter->Hash();
     }
+    // NG filters collapse into COMPOUND_EFFECT in the legacy FilterType. Resolve
+    // the real family once here so every consumer (skip-frame, HWC reuse,
+    // retention, AIBar predicates) sees the same type.
     auto ngFilter = filter->GetNGRenderFilter();
     filterType_ = ngFilter != nullptr ? ToFilterType(ngFilter->GetType())
         : filter->GetFilterType();
+    // The policy profile is what the filter declared: blur generators and
+    // blur-family NG filter types announce LARGE_AREA at creation,
+    // GenerateAIBarFilter announces AIBAR. Undeclared filters are simply
+    // DEFAULT — there is no type-indexed fallback any more.
     cacheContext_.cachePolicy = filter->GetCachePolicy();
     filter_ = filter;
 }
@@ -222,6 +230,10 @@ bool RSFilterCachePlanner::MarkAIBarForceReduceInterval(bool intersectHwcDamage)
     }
     RS_OPTIONAL_TRACE_NAME_FMT("RSFilterCachePlanner::MarkAIBarForceReduceInterval nodeId[%llu] "
         "intersectHwcDamage:%d", nodeId_, intersectHwcDamage);
+    // Intersecting HWC damage means the cached result is consumed this frame, so
+    // the interval can be reduced unconditionally. Otherwise consumption is not
+    // guaranteed; only keep counting down when a purge is already pending,
+    // avoiding a budget reduction for a cache that was not actually used.
     return skipFrameController_.ReduceCacheUpdateInterval(!intersectHwcDamage);
 }
 
@@ -230,16 +242,13 @@ void RSFilterCachePlanner::ResolveCacheState()
     if (filter_ != nullptr) {
         skipFrameController_.EvaluateSkipFrame(filter_);
     }
-    RS_OPTIONAL_TRACE_NAME_FMT("RSFilterCachePlanner::ResolveCacheState nodeId[%llu] forceUseCache:%d,"
-        "forceClearCache:%d, hashChanged:%d, regionChanged:%d, belowDirty:%d,"
-        "lastCacheType:%d, remainingSkipFrame:%d, canSkip:%d, isLargeArea:%d, filterType:%d, pendingPurge:%d,"
-        "forceClearCacheWithLastFrame:%d, rotationChanged:%d, offscreenNodeId:%llu", nodeId_,
-        cacheContext_.forceUseCache, stagingParams_.forceClearCache, cacheContext_.filterHashChanged,
-        cacheContext_.filterRegionChanged, cacheContext_.filterBelowDirty,
-        storeFeedback_.lastCacheType, skipFrameController_.GetRemainingSkipFrame(),
-        skipFrameController_.CanSkipFrame(), skipFrameController_.IsFilterRegionLargeArea(),
-        filterType_, skipFrameController_.IsPendingPurge(), cacheContext_.forceClearCacheForLastFrame,
-        stagingParams_.rotationChanged, cacheContext_.offscreenNodeId);
+    RS_OPTIONAL_TRACE_NAME_FMT("RSFilterCachePlanner::ResolveCacheState nodeId[%llu] cacheContext[%s],"
+        "staging[%s] lastCacheType:%d, shouldSkip:%d",
+        nodeId_, cacheContext_.Dump().c_str(), stagingParams_.Dump().c_str(),
+        storeFeedback_.lastCacheType, skipFrameController_.CanSkipFrame());
+
+    // When a per-node target rate drives the update, keep the scheduled
+    // interval; only force an immediate update when no rate is requested.
     if (cacheContext_.forceClearCacheForLastFrame && !skipFrameController_.IsNodeRateDriven()) {
         skipFrameController_.ForceImmediateInterval();
     }
@@ -282,10 +291,16 @@ void RSFilterCachePlanner::ResetStagingFlags()
 {
     lastOffscreenNodeId_ = cacheContext_.offscreenNodeId;
     skipFrameController_.ResetFilterRegionIsLargeArea();
+    // The filter identity is not per-frame evidence: it only changes when the
+    // filter is re-recorded, and ResolveCacheState re-evaluates the skip-frame
+    // policy against it every frame. Keeping it lets the planner keep answering
+    // "which filter do I own" on frames where the filter slot is not dirty.
     const auto cachePolicy = cacheContext_.cachePolicy;
     stagingParams_ = {};
     cacheContext_ = {};
     cacheContext_.cachePolicy = cachePolicy;
+    // Conservative default for frames that never reach ResolveCacheState:
+    // clear both caches rather than reuse stale state.
     cacheContext_.clearType = FilterClearType::BOTH;
 }
 

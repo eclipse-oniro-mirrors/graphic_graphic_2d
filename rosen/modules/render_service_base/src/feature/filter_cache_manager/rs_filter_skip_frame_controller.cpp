@@ -57,6 +57,8 @@ void RSFilterSkipFrameController::EvaluateSkipFrame(const std::shared_ptr<RSDraw
 void RSFilterSkipFrameController::ResetIntervalOnCacheInvalid(bool rotationChanged)
 {
     pendingPurge_ = false;
+    // The cache is rebuilt this frame, so a previous HWC interaction no longer
+    // applies to the refreshed interval.
     isAIBarInteractWithHWC_ = false;
     auto plan = ResolveIntervalPlan(rotationChanged);
     RS_OPTIONAL_TRACE_NAME_FMT("RSFilterSkipFrameController::ResetIntervalOnCacheInvalid source:%d frames:%d",
@@ -84,6 +86,9 @@ bool RSFilterSkipFrameController::ReduceCacheUpdateInterval(bool needCheckPendin
         return false;
     }
     if (needCheckPendingPurge && !pendingPurge_) {
+        // Consumption is not guaranteed without HWC damage, so the interval is
+        // left untouched; still report success because the caller uses false to
+        // mean "cache must be refreshed", not "interval was decremented".
         return true;
     }
     budget_.Tick();
@@ -183,10 +188,14 @@ CacheIntervalPlan RSFilterSkipFrameController::ResolveIntervalPlan(bool rotation
     if (rotationChanged) {
         return { CacheIntervalSource::ROTATION, ROTATION_CACHE_UPDATE_INTERVAL };
     }
+    // Per-node target rate (APS/App) outranks the filter policy, Gradient blur is exempt from rate-driven scheduling.
     if (IsNodeRateDriven()) {
         return { CacheIntervalSource::NODE_RATE,
             CalApsCacheUpdateInterval(RSSystemProperties::GetFilterCacheUpdateInterval(), nodeFilterRate_) };
     }
+    // A filter that cannot skip frames must not receive a non-zero interval,
+    // otherwise the cache would be reused (stale) until the budget runs out
+    // instead of being rebuilt every frame while the region below is dirty.
     return { CacheIntervalSource::FILTER_POLICY,
         canSkipFrame_ ? skipFrameDecision_.skipInterval : 0};
 }

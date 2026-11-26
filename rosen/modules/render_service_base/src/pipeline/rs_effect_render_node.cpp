@@ -353,10 +353,7 @@ void RSEffectRenderNode::MarkClearFilterCacheIfEffectChildrenChanged()
 {
 #ifdef RS_ENABLE_GPU
     auto invokeFunc = [this] (std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable) {
-        if (filterDrawable == nullptr) {
-            return;
-        }
-        auto cachePlanner = filterDrawable->GetCachePlanner();
+        auto cachePlanner = filterDrawable ? filterDrawable->GetCachePlanner() : nullptr;
         if (cachePlanner == nullptr || cachePlanner->IsForceClearFilterCache()) {
             return;
         }

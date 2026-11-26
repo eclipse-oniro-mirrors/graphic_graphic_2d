@@ -96,7 +96,6 @@ public:
         FROSTED_GLASS_BLUR,
         PARTICLE_AGGREGATION,
     };
-
     FilterType GetFilterType() const
     {
         return type_;
