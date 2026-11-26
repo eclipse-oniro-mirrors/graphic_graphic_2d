@@ -20,7 +20,6 @@
 #include "command/rs_command_templates.h"
 #include "common/rs_macros.h"
 #include "pipeline/rs_canvas_render_node.h"
-#include "pixel_map.h"
 
 namespace OHOS {
 namespace Rosen {

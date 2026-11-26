@@ -87,16 +87,16 @@ bool RSHdrUtil::CheckIsSurfaceWithMetadata(const RSSurfaceRenderNode& surfaceNod
     return RSBaseHdrUtil::CheckIsSurfaceBufferWithMetadata(surfaceNode.GetRSSurfaceHandler()->GetBuffer());
 }
 
-bool RSHdrUtil::UpdateSurfaceNodeNit(RSSurfaceRenderNode& surfaceNode, ScreenId screenId, float& scaler)
+void RSHdrUtil::UpdateSurfaceNodeNit(RSSurfaceRenderNode& surfaceNode, ScreenId screenId)
 {
     if (!surfaceNode.GetRSSurfaceHandler()) {
         RS_LOGE("RSHdrUtil::UpdateSurfaceNodeNit surfaceHandler is NULL");
-        return false;
+        return;
     }
     const sptr<SurfaceBuffer>& surfaceBuffer = surfaceNode.GetRSSurfaceHandler()->GetBuffer();
     if (surfaceBuffer == nullptr) {
         RS_LOGE("surfaceNode.GetRSSurfaceHandler is NULL");
-        return false;
+        return;
     }
     auto& rsLuminance = RSLuminanceControl::Get();
 #ifdef USE_VIDEO_PROCESSING_ENGINE
@@ -112,7 +112,7 @@ bool RSHdrUtil::UpdateSurfaceNodeNit(RSSurfaceRenderNode& surfaceNode, ScreenId 
         if (surfaceNode.GetSdrHasMetadata()) {
             UpdateSurfaceNodeLayerLinearMatrix(surfaceNode, screenId);
         }
-        return false;
+        return;
     }
 
     using namespace HDI::Display::Graphic::Common::V1_0;
@@ -123,17 +123,17 @@ bool RSHdrUtil::UpdateSurfaceNodeNit(RSSurfaceRenderNode& surfaceNode, ScreenId 
     RSColorSpaceConvert::Instance().GetHDRStaticMetadata(surfaceBuffer, hdrStaticMetadataVec, ret);
     RSColorSpaceConvert::Instance().GetHDRDynamicMetadata(surfaceBuffer, hdrDynamicMetadataVec, ret);
 #endif
-    scaler = DEFAULT_SCALER;
+    float scaler = DEFAULT_SCALER;
     auto context = surfaceNode.GetContext().lock();
     if (!context) {
         RS_LOGE("RSHdrUtil::UpdateSurfaceNodeNit context is null");
-        return false;
+        return;
     }
     auto displayNode =
         context->GetNodeMap().GetRenderNode<RSLogicalDisplayRenderNode>(surfaceNode.GetLogicalDisplayNodeId());
     if (!displayNode) {
         RS_LOGE("RSHdrUtil::UpdateSurfaceNodeNit displayNode is null");
-        return false;
+        return;
     }
     float brightnessFactor = displayNode->GetRenderProperties().GetHDRBrightnessFactor();
     if (ROSEN_NE(surfaceNode.GetHDRBrightnessFactor(), brightnessFactor)) {
@@ -193,7 +193,7 @@ bool RSHdrUtil::UpdateSurfaceNodeNit(RSSurfaceRenderNode& surfaceNode, ScreenId 
         RS_TRACE_NAME_FMT("%s CheckIsHDRSelfProcessingBuffer is true", __func__);
         auto aiHDREnhancer = OHOS::Media::VideoProcessingEngine::AihdrEnhancer::Create();
         if (!aiHDREnhancer) {
-            return false;
+            return;
         }
         Media::Format aihdrParameter {};
         aihdrParameter.PutFloatValue("targetScaler", targetScaler);
@@ -211,7 +211,6 @@ bool RSHdrUtil::UpdateSurfaceNodeNit(RSSurfaceRenderNode& surfaceNode, ScreenId 
         " HDRBrightness: %{public}f, brightnessFactor: %{public}f, hdrDimmingFactor: %{public}.2f,"
         " targetScaler: %{public}f", screenId, surfaceNode.GetId(), layerNits, displayNits, sdrNits, scaler,
         surfaceNode.GetHDRBrightness(), brightnessFactor, hdrDimmingFactor, targetScaler);
-    return true;
 }
 
 void RSHdrUtil::UpdateSelfDrawingNodesNit(RSScreenRenderNode& node)
@@ -233,10 +232,7 @@ void RSHdrUtil::UpdateSelfDrawingNodesNit(RSScreenRenderNode& node)
             continue;
         }
         if (node.GetId() == ancestor->GetId()) {
-            if (float scaler; RSHdrUtil::UpdateSurfaceNodeNit(*selfDrawingNode, node.GetScreenId(), scaler)) {
-                uint32_t level = RSLuminanceControl::Get().ConvertScalerFromFloatToLevel(scaler);
-                node.UpdateHeadroomMapIncrease(selfDrawingNode->GetVideoHdrStatus(), level);
-            }
+            RSHdrUtil::UpdateSurfaceNodeNit(*selfDrawingNode, node.GetScreenId());
         }
     }
     RSLuminanceControl::Get().HdrDimmingPostProcess(node.GetScreenId());

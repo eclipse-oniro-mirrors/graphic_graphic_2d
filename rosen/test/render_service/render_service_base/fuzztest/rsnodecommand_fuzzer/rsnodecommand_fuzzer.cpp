@@ -38,7 +38,6 @@ bool DoNodeCommand(FuzzedDataProvider& fdp)
     bool isExcluded = fdp.ConsumeBool();
     bool isRepaintBoundary = fdp.ConsumeBool();
     bool isUifirstNode = fdp.ConsumeBool();
-    float brightness = fdp.ConsumeFloatingPoint<float>();
     int8_t colorSpace = fdp.ConsumeIntegral<int8_t>();
     bool isLayer = fdp.ConsumeBool();
     bool enable = fdp.ConsumeBool();
@@ -57,7 +56,6 @@ bool DoNodeCommand(FuzzedDataProvider& fdp)
     RSNodeCommandHelper::MarkSuggestOpincNode(context, nodeId, false, false);
     RSNodeCommandHelper::MarkLayerPartRender(context, nodeId, false);
     RSNodeCommandHelper::MarkUifirstNode(context, nodeId, isUifirstNode);
-    RSNodeCommandHelper::SetHDRUIBrightness(context, nodeId, brightness);
     RSNodeCommandHelper::MarkNodeColorSpace(context, nodeId, colorSpace);
     RSNodeCommandHelper::MarkLayer(context, nodeId, isLayer);
     RSNodeCommandHelper::SetDrawNodeType(context, nodeId, nodeType);
