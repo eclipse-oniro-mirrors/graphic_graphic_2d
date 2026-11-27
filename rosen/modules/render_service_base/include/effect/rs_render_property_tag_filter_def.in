@@ -140,6 +140,7 @@ DECLARE_NONANIMATABLE_PROPERTY_TAG(ParticleAggregation, Mode, int);
 DECLARE_ANIMATABLE_PROPERTY_TAG(FrostedGlass, BlurParams, Vector2f);
 DECLARE_ANIMATABLE_PROPERTY_TAG(FrostedGlass, WeightsEmboss, Vector2f);
 DECLARE_ANIMATABLE_PROPERTY_TAG(FrostedGlass, WeightsEdl, Vector2f);
+DECLARE_ANIMATABLE_PROPERTY_TAG(FrostedGlass, WeightPow, Vector2f);
 DECLARE_ANIMATABLE_PROPERTY_TAG(FrostedGlass, BgRates, Vector2f);
 DECLARE_ANIMATABLE_PROPERTY_TAG(FrostedGlass, BgKBS, Vector3f);
 DECLARE_ANIMATABLE_PROPERTY_TAG(FrostedGlass, BgPos, Vector3f);

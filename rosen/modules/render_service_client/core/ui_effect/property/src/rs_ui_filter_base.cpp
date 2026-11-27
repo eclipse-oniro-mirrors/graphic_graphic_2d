@@ -465,6 +465,7 @@ std::shared_ptr<RSNGFilterBase> ConvertFrostedGlassPara(std::shared_ptr<FilterPa
     frostedGlassFilter->Setter<FrostedGlassBlurParamsTag>(frostedGlassFilterPara->GetBlurParams());
     frostedGlassFilter->Setter<FrostedGlassWeightsEmbossTag>(frostedGlassFilterPara->GetWeightsEmboss());
     frostedGlassFilter->Setter<FrostedGlassWeightsEdlTag>(frostedGlassFilterPara->GetWeightsEdl());
+    frostedGlassFilter->Setter<FrostedGlassWeightPowTag>(frostedGlassFilterPara->GetWeightPow());
     frostedGlassFilter->Setter<FrostedGlassBgRatesTag>(frostedGlassFilterPara->GetBgRates());
     frostedGlassFilter->Setter<FrostedGlassBgKBSTag>(frostedGlassFilterPara->GetBgKBS());
     frostedGlassFilter->Setter<FrostedGlassBgPosTag>(frostedGlassFilterPara->GetBgPos());
