@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -12,20 +12,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#ifndef DRAWING_DEMO_DRAW_RECT_TEST_H
-#define DRAWING_DEMO_DRAW_RECT_TEST_H
-#include "test_base.h"
 
-namespace OHOS {
-namespace Rosen {
-class DrawRectTest : public TestBase {
+#ifndef RENDER_SERVICE_DRAWABLE_DFX_RS_HWC_REGION_DFX_H
+#define RENDER_SERVICE_DRAWABLE_DFX_RS_HWC_REGION_DFX_H
+
+#include "pipeline/rs_recording_canvas.h"
+
+namespace OHOS::Rosen {
+class RSHwcRegionDfx {
 public:
-    DrawRectTest() : TestBase() {}
-    ~DrawRectTest() override = default;
-protected:
-    void OnTestFunction(Drawing::Canvas* canvas) override;
-    void OnTestPerformance(Drawing::Canvas* canvas) override;
+    // Draw hardware-enabled/non-hardware-enabled surface rects for DFX when
+    // persist.rosen.hwcRegionDfx.enabled is true.
+    static void Draw(RSPaintFilterCanvas& canvas);
 };
-} // namespace Rosen
-} // namespace OHOS
-#endif // DRAWING_DEMO_DRAW_RECT_TEST_H
+} // namespace OHOS::Rosen
+#endif // RENDER_SERVICE_DRAWABLE_DFX_RS_HWC_REGION_DFX_H

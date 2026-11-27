@@ -21,6 +21,16 @@ namespace OHOS::Rosen {
 namespace {
 static std::atomic<bool> g_releaseResourceEnabled_ = true;
 }
+
+Drawing::GPUResourceTag RSTagTracker::GetCurrentGpuResourceTag(Drawing::GPUContext* gpuContext)
+{
+    Drawing::GPUResourceTag tag;
+#if defined (RS_ENABLE_GL) || defined (RS_ENABLE_VK)
+    tag = gpuContext->GetCurrentGpuResourceTag();
+#endif
+    return tag;
+}
+
 RSTagTracker::RSTagTracker(const std::shared_ptr<Drawing::GPUContext>& gpuContext,
     RSTagTracker::TAGTYPE tagType) : gpuContext_(gpuContext)
 {
@@ -132,6 +142,9 @@ std::string RSTagTracker::TagType2String(TAGTYPE type)
         case TAG_WINDOW_SURFACE_CACHE :
             tagType = "window_surface_cache";
             break;
+        case TAG_SHADER_CACHE :
+            tagType = "shader_cache";
+            break;
         case TAG_UNTAGGED :
             tagType = "untagged";
             break;
@@ -199,14 +212,5 @@ RSTagTracker::~RSTagTracker()
         gpuContext_->SetCurrentGpuResourceTag(tagEnd);
     }
 #endif
-}
-
-Drawing::GPUResourceTag RSTagTracker::GetCurrentGpuResourceTag(Drawing::GPUContext* gpuContext)
-{
-    Drawing::GPUResourceTag tag;
-#if defined (RS_ENABLE_GL) || defined (RS_ENABLE_VK)
-    tag = gpuContext->GetCurrentGpuResourceTag();
-#endif
-    return tag;
 }
 } // namespace OHOS::Rosen

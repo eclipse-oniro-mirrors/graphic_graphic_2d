@@ -1710,8 +1710,9 @@ HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParamsRecordChildAndEitherOrWhiteLi
     display->SetDisplayMode(DisplayMode::MIRROR);
     display->SetWindowRecordConfig(recordConfig);
     screen->AddChild(display);
-    // The display prepares before the screen in production; the screen reuses the whitelist from
-    // the display's current staging snapshot instead of querying the node map again.
+    screen->ApplyModifiers();
+    // The display prepares before the screen in production; the screen still rebuilds the record
+    // white list from the node map because config equality alone cannot prove freshness.
     display->InitRenderParams();
     display->UpdateRenderParams();
 
@@ -1883,6 +1884,7 @@ HWTEST_F(RSScreenRenderNodeTest, PublishWindowRecordRejectsMultiDisplay, TestSiz
     auto rsContext = std::make_shared<RSContext>();
     auto screen = std::make_shared<RSScreenRenderNode>(screenNodeId, testScreenId, rsContext);
     screen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    screen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenNodeId);
 
     RSSurfaceRenderNodeConfig mainConfig { .id = mainId, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE };
     auto mainNode = std::make_shared<RSSurfaceRenderNode>(mainConfig, rsContext);
@@ -1897,8 +1899,8 @@ HWTEST_F(RSScreenRenderNodeTest, PublishWindowRecordRejectsMultiDisplay, TestSiz
     recordConfig.surfaceNodeIds = { mainId };
     auto firstDisplay = std::make_shared<RSLogicalDisplayRenderNode>(firstDisplayId, displayConfig, rsContext);
     auto secondDisplay = std::make_shared<RSLogicalDisplayRenderNode>(secondDisplayId, displayConfig, rsContext);
-    firstDisplay->SetDisplayMode(DisplayMode::MIRROR);
-    secondDisplay->SetDisplayMode(DisplayMode::MIRROR);
+    firstDisplay->SetDisplayMode(displayConfig.displayMode);
+    secondDisplay->SetDisplayMode(displayConfig.displayMode);
     firstDisplay->SetWindowRecordConfig(recordConfig);
     secondDisplay->SetWindowRecordConfig(recordConfig);
     firstDisplay->stagingRenderParams_ = std::make_unique<RSLogicalDisplayRenderParams>(firstDisplayId);
@@ -2074,6 +2076,7 @@ HWTEST_F(RSScreenRenderNodeTest, PublishWindowRecordSourceSwitchReleasesOldScree
     auto rsContext = std::make_shared<RSContext>();
     auto outputScreen = std::make_shared<RSScreenRenderNode>(outputScreenNodeId, outputScreenId, rsContext);
     outputScreen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    outputScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(outputScreenNodeId);
     auto firstSourceScreen =
         std::make_shared<RSScreenRenderNode>(firstSourceScreenNodeId, firstSourceScreenId, rsContext);
     firstSourceScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(firstSourceScreenNodeId);
@@ -2091,6 +2094,7 @@ HWTEST_F(RSScreenRenderNodeTest, PublishWindowRecordSourceSwitchReleasesOldScree
     recordConfig.surfaceNodeIds = { firstMainId };
     display->SetWindowRecordConfig(recordConfig);
     outputScreen->AddChild(display);
+    outputScreen->ApplyModifiers();
 
     constexpr ScreenId secondSourceScreenId = 7667;
     constexpr NodeId secondSourceScreenNodeId = 7668;
@@ -2195,6 +2199,7 @@ HWTEST_F(RSScreenRenderNodeTest, DisplayMirrorSourceSyncsScreenRelation, TestSiz
     auto rsContext = std::make_shared<RSContext>();
     auto outputScreen = std::make_shared<RSScreenRenderNode>(outputScreenNodeId, outputScreenId, rsContext);
     outputScreen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    outputScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(outputScreenNodeId);
     auto dmsScreen = std::make_shared<RSScreenRenderNode>(dmsScreenNodeId, dmsScreenId, rsContext);
     dmsScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(dmsScreenNodeId);
     auto dmsParams = static_cast<RSScreenRenderParams*>(dmsScreen->stagingRenderParams_.get());
@@ -2212,6 +2217,7 @@ HWTEST_F(RSScreenRenderNodeTest, DisplayMirrorSourceSyncsScreenRelation, TestSiz
     display->SetDisplayMode(DisplayMode::MIRROR);
     display->SetMirrorSource(dmsDisplay);
     outputScreen->AddChild(display);
+    outputScreen->ApplyModifiers();
 
     // No active record session: the screen entry publishes the single display's explicit DMS source.
     outputScreen->PublishMirrorSourcesFromDisplays();

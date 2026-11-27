@@ -1422,5 +1422,4 @@ HWTEST_F(RSRenderServiceVisitorTest, UpdateScreenNodeCompositeTypeTest004, TestS
     // Composite type should remain unchanged when state is unusual
     EXPECT_EQ(CompositeType::HARDWARE_COMPOSITE, node->GetCompositeType());
 }
-
 } // namespace OHOS::Rosen

@@ -373,6 +373,7 @@ ohos_shared_library("librender_service") {
     sources += [
       #drawable
       "core/drawable/dfx/rs_dirty_rects_dfx.cpp",
+      "core/drawable/dfx/rs_hwc_region_dfx.cpp",
       "core/drawable/rs_canvas_drawing_render_node_drawable.cpp",
       "core/drawable/rs_canvas_render_node_drawable.cpp",
       "core/drawable/rs_depth_render_node_drawable.cpp",
@@ -421,6 +422,11 @@ ohos_shared_library("librender_service") {
 
   if (graphic_2d_feature_enable_rdo) {
     sources += [ "core/feature/rdo/rs_rdo.cpp", ]
+  }
+
+  if (defined(global_parts_info) &&
+      defined(global_parts_info.resourceschedule_resource_schedule_service)) {
+    sources += [ "core/memory/rs_memory_res_sched_event_listener.cpp", ]
   }
 
   if (graphic_2d_feature_enable_drm) {
