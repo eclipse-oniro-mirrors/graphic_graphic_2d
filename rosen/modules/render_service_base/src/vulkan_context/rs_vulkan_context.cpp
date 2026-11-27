@@ -43,6 +43,19 @@ namespace Rosen {
  */
 RsVulkanContext& RsVulkanContext::Get(RenderEngineType type)
 {
+    struct AllVulkanContexts {
+        RsVulkanContext basicRender;
+        RsVulkanContext unprotectedRedraw;
+#ifdef IS_ENABLE_DRM
+        RsVulkanContext protectedRedraw;
+#endif
+    AllVulkanContexts():basicRender(false, true, RenderEngineType::BASIC_RENDER),
+        unprotectedRedraw(false, false, RenderEngineType::UNPROTECTED_REDRAW)
+#ifdef IS_ENABLE_DRM
+        , protectedRedraw(true, false, RenderEngineType::PROTECTED_REDRAW)
+#endif
+        {}};
+    static AllVulkanContexts allContexts;
     switch (type) {
         case RenderEngineType::UNPROTECTED_REDRAW: {
             static RsVulkanContext unprotectedRedrawSingleton = RsVulkanContext(false, false, type);
