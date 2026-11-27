@@ -2799,6 +2799,7 @@ void RSRenderNode::CheckBlurFilterCacheNeedForceClearOrSave(bool rotationChanged
     };
 
     for (auto& p : filterCacheHandles) {
+        auto filterDrawable = GetFilterDrawable(p.second);
         auto cachePlanner = filterDrawable ? filterDrawable->GetCachePlanner() : nullptr;
         if (cachePlanner != nullptr && !cachePlanner->IsForceClearFilterCache() && p.first) {
             RS_OPTIONAL_TRACE_NAME_FMT("RSRenderNode[%llu] background color or shader or"

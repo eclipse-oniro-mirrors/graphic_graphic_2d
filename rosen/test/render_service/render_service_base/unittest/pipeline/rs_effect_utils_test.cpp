@@ -22,6 +22,7 @@
 #include "drawable/rs_property_drawable.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
 #include "feature/filter_cache_manager/rs_filter_cache_planner.h"
+#include "pipeline/ge_shader_cache.h"
 #include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_context.h"
 #include "pipeline/rs_effect_render_node.h"

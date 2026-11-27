@@ -103,7 +103,6 @@ void RSFilterDrawable::OnSync()
         return;
     }
     cacheManager_->ApplyCacheContext(cachePlanner_->BuildCacheContext());
-    cacheManager_->ClearFilterCache();
     cachePlanner_->ApplyStoreFeedback(cacheManager_->BuildStoreFeedback());
     cachePlanner_->ResetStagingFlags();
 }
@@ -192,7 +191,7 @@ void RSFilterDrawable::ReportBlur(const Drawing::Rect* rect, int64_t startBlurTi
 {
     int64_t blurDuration = Drawing::PerfmonitorReporter::GetCurrentTime() - startBlurTime;
     auto filterType = renderFilter_->GetFilterType();
-    bool isBlurType = RSFilter::IsBlurFilterType(filterType);
+    bool isBlurType = IsBlurFilterType(filterType);
     float blurRadius = RSEffectDrawableUtils::GetBlurFilterRadius(renderFilter_);
     RSPerfMonitorReporter::GetInstance().RecordBlurNode(renderNodeName_, blurDuration, isBlurType);
     if (rect != nullptr) {

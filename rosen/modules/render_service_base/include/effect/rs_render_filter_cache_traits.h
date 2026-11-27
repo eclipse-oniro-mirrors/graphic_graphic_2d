@@ -47,7 +47,7 @@ namespace Rosen {
 
 // Filter-local capability threshold (pixels): below this a blur is cheap enough
 // that skipping frames is not worth the visual cost.
-constexpr float SKIP_FRAME_BLUR_THRESHOLD = 25.0.f;
+constexpr float SKIP_FRAME_BLUR_THRESHOLD = 25.0f;
 
 template<>
 struct RSNGRenderFilterCacheTraits<RSNGEffectType::BLUR> {

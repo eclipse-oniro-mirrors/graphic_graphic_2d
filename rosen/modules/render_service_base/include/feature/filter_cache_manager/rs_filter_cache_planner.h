@@ -58,6 +58,10 @@ public:
     void MarkFilterForceUseCache(bool forceUseCache = true);
     void MarkEffectNode();
 
+    // Per-node target rate (APS/App), forwarded to the skip-frame controller.
+    void SetNodeFilterApsRate(int32_t nodeApsRate);
+    void SetNodeFilterAppRate(int32_t nodeAppRate);
+
     // Status or Info Queries
     bool IsFilterCacheValid() const;
     bool IsForceUseFilterCache() const;
@@ -75,12 +79,8 @@ public:
     bool MarkAIBarForceReduceInterval(bool intersectHwcDamage);
     bool IsAIBarFilter() const
     {
-        return cacheContext_.cachePolicy == FilterCachePolicy::AIBAR;
+        return cacheContext_.cachePolicy == FilterCachePolicyType::AIBAR;
     }
-
-    // Per-node target rate (APS/App), forwarded to the skip-frame controller.
-    void SetNodeFilterApsRate(int32_t nodeApsRate);
-    void SetNodeFilterAppRate(int32_t nodeAppRate);
 
     void ResolveCacheState();
 

@@ -69,8 +69,8 @@ class RSColorPickerDrawable;
 class RSFilterDrawable;
 class RSRenderNodeDrawableAdapter;
 class RSRenderNodeShadowDrawable;
-class RSFilterCachePlanner;
 }
+class RSFilterCachePlanner;
 class RSRenderParams;
 class RSContext;
 class RSNodeVisitor;

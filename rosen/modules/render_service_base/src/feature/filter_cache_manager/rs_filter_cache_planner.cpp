@@ -318,7 +318,7 @@ FilterCacheState RSFilterCachePlanner::ComputeNextState() const
             "IsPendingPurge:%d filterBelowDirty:%d IsExaustedSkipFrame:%d.",
             nodeId_, stagingParams_.forceClearCache, cacheContext_.filterRegionChanged,
             stagingParams_.rotationChanged, skipFrameController_.IsPendingPurge(), cacheContext_.filterBelowDirty,
-            skipFrameController_.IsExaustedSkipFrame());
+            skipFrameController_.IsExhaustedSkipFrame());
         return FilterCacheState::NEED_CLEAR_BOTH;
     }
     if (storeFeedback_.lastCacheType == FilterCacheType::FILTERED_SNAPSHOT &&
@@ -356,10 +356,8 @@ void RSFilterCachePlanner::UpdateFlags(FilterClearType type, bool cacheValid)
         skipFrameController_.ResetIntervalOnCacheInvalid(stagingParams_.rotationChanged);
         return;
     }
-    skipFrameController_.ReduceIntervalOnCacheInvalid();
+    skipFrameController_.ReduceIntervalOnCacheValid();
 }
 
 } // namespace Rosen
 } // namespace OHOS
-
-#endif

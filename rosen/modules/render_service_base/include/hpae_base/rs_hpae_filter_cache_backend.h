@@ -16,69 +16,69 @@
 #ifndef RENDER_SERVICE_BASE_INCLUDE_HPAE_FILTER_CACHE_BACKEND_H
 #define RENDER_SERVICE_BASE_INCLUDE_HPAE_FILTER_CACHE_BACKEND_H
 
-#include "common/rs_macros.h"
 #include "feature/filter_cache_manager/rs_filter_cache_backend.h"
 #include "hpae_base/rs_hpae_filter_cache_manager.h"
 
 namespace OHOS {
 namespace Rosen {
 
-// IFilterCacheBackend implementation that delegates to an RSHpaeFilterCacheManager.
-class RSB_EXPORT HpaeFilterCacheBackend final : public IFilterCacheBackend {
+// Adapter that wraps RSHpaeFilterCacheManager to implement IFilterCacheBackend.
+// This allows RSFilterCacheManager to depend on the interface rather than the
+// concrete HPAE class, enabling test mocking and future backend substitution.
+class HpaeFilterCacheBackend : public IFilterCacheBackend {
 public:
-    HpaeFilterCacheBackend() = default;
-    ~HpaeFilterCacheBackend() override = default;
-    HpaeFilterCacheBackend(const HpaeFilterCacheBackend&) = delete;
-    HpaeFilterCacheBackend(HpaeFilterCacheBackend&&) = delete;
-    HpaeFilterCacheBackend& operator=(const HpaeFilterCacheBackend&) = delete;
-    HpaeFilterCacheBackend& operator=(HpaeFilterCacheBackend&&) = delete;
+    explicit HpaeFilterCacheBackend(std::shared_ptr<RSHpaeFilterCacheManager> hpaeManager)
+        : hpaeManager_(std::move(hpaeManager)) {}
+
+    int DrawFilter(RSPaintFilterCanvas& canvas, const std::shared_ptr<RSFilter>& filter,
+        bool shouldClearFilteredCache) override
+    {
+        return hpaeManager_->DrawFilter(canvas, filter, shouldClearFilteredCache);
+    }
 
     void ResetFilterCache(std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedSnapshot,
         std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedFilteredSnapshot,
         RectI snapshotRegion) override
     {
-        hpaeCacheManager_.ResetFilterCache(
-            std::move(cachedSnapshot), std::move(cachedFilteredSnapshot), snapshotRegion);
-    }
-
-    int DrawFilter(RSPaintFilterCanvas& canvas, const std::shared_ptr<RSFilter>& filter,
-        bool shouldClearFilteredCache) override
-    {
-        return hpaeCacheManager_.DrawFilter(canvas, filter, shouldClearFilteredCache);
-    }
-
-    std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> GetCachedSnapshot() const override
-    {
-        return hpaeCacheManager_.GetCachedSnapshot();
-    }
-
-    std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> GetCachedFilteredSnapshot() const override
-    {
-        return hpaeCacheManager_.GetCachedFilteredSnapshot();
-    }
-
-    RectI GetSnapshotRegion() const override
-    {
-        return hpaeCacheManager_.GetSnapshotRegion();
-    }
-
-    bool BlurContentChanged() override
-    {
-        return hpaeCacheManager_.BlurContentChanged();
-    }
-
-    bool UseCacheImage() const override
-    {
-        return hpaeCacheManager_.UseCacheImage();
+        hpaeManager_->ResetFilterCache(std::move(cachedSnapshot),
+            std::move(cachedFilteredSnapshot), snapshotRegion);
     }
 
     void InvalidateFilterCache(FilterClearType clearType) override
     {
-        hpaeCacheManager_.InvalidateFilterCache(clearType);
+        hpaeManager_->InvalidateFilterCache(clearType);
     }
 
+    std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> GetCachedSnapshot() const override
+    {
+        return hpaeManager_->GetCachedSnapshot();
+    }
+
+    std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> GetCachedFilteredSnapshot() const override
+    {
+        return hpaeManager_->GetCachedFilteredSnapshot();
+    }
+
+    RectI GetSnapshotRegion() const override
+    {
+        return hpaeManager_->GetSnapshotRegion();
+    }
+
+    bool BlurContentChanged() override
+    {
+        return hpaeManager_->BlurContentChanged();
+    }
+
+    bool UseCacheImage() const override
+    {
+        return hpaeManager_->UseCacheImage();
+    }
+
+    // Provide access to the underlying manager for callers that still need it.
+    std::shared_ptr<RSHpaeFilterCacheManager> GetHpaeManager() const { return hpaeManager_; }
+
 private:
-    RSHpaeFilterCacheManager hpaeCacheManager_;
+    std::shared_ptr<RSHpaeFilterCacheManager> hpaeManager_;
 };
 
 } // namespace Rosen

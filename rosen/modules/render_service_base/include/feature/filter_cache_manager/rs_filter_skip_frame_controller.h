@@ -56,7 +56,7 @@ public:
 
     // Generation and consumption of frame skipping budget and status query.
     void ResetIntervalOnCacheInvalid(bool rotationChanged);
-    void ReduceIntervalOnCacheInvalid();
+    void ReduceIntervalOnCacheValid();
     bool ReduceCacheUpdateInterval(bool needCheckPendingPurge = false);
     void ForceImmediateInterval();
     bool IsSkippingFrame() const;

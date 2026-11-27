@@ -19,7 +19,7 @@
 #include "draw/canvas.h"
 #include "effect/rs_render_effect_template.h"
 #include "effect/rs_render_property_tag.h"
-#include "render/rsfilter.h"
+#include "render/rs_filter.h"
 
 namespace OHOS {
 namespace Rosen {

@@ -123,7 +123,7 @@ struct FilterCacheContext {
     FilterClearType clearType = FilterClearType::NONE;
     bool filterRegionChanged = false;
     bool filterBelowDirty = false;
-    FilterCachePolicy cachePolicy = FilterCachePolicy::DEFAULT;
+    FilterCachePolicyType cachePolicy = FilterCachePolicyType::DEFAULT;
     NodeId offscreenNodeId = INVALID_NODEID;
 
     std::string Dump() const
