@@ -4689,11 +4689,13 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnDrawTextCacheRestore008, TestSize.Le
     canvas_->canvas_->gpuContext_ = std::make_shared<Drawing::GPUContext>();
 
     std::unordered_set<NodeId> skipNodeIds = { surfaceParams->GetId() };
-    RSUniRenderThread::Instance().SetBlackList(skipNodeIds);
+    RSUniRenderThread::ResetCaptureParam();
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetIsMirrorScreen(true);
     params->SetCompositeType(CompositeType::UNI_RENDER_COMPOSITE);
+    params->SetSecurityDisplay(true);
     RSUniRenderThread::Instance().Sync(std::move(params));
+    RSUniRenderThread::Instance().SetBlackList(skipNodeIds);
 
     CleanUpUniRenderEngine();
     RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
