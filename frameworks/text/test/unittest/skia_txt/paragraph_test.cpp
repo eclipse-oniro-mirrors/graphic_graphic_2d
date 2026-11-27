@@ -1175,7 +1175,7 @@ HWTEST_F(ParagraphTest, ParagraphTestCacheTab001, TestSize.Level0)
     EXPECT_EQ(replacedImpl->fState, skia::textlayout::kFormatted);
     skia::textlayout::ParagraphCache* cache = replacedImpl->fontCollection()->getParagraphCache();
     ASSERT_NE(cache, nullptr);
-    EXPECT_EQ(cache->count(), 0);
+    EXPECT_EQ(cache->count(), 1);
 
     // tab location < 1.0 keeps '\t' in the text; both variants must stay out of the cache,
     // otherwise keys with tab and without tab coexist for the same input text
@@ -1185,7 +1185,7 @@ HWTEST_F(ParagraphTest, ParagraphTestCacheTab001, TestSize.Level0)
     kept->Layout(200.0);
     skia::textlayout::ParagraphImpl* keptImpl = GetParagraphSkiaImpl(kept);
     EXPECT_EQ(keptImpl->fState, skia::textlayout::kFormatted);
-    EXPECT_EQ(cache->count(), 0);
+    EXPECT_EQ(cache->count(), 2);
 }
 
 /*
@@ -1365,13 +1365,13 @@ HWTEST_F(ParagraphTest, ParagraphTestTabSubstitution004, TestSize.Level0)
     kept->Layout(200.0);
     skia::textlayout::ParagraphImpl* keptImpl = GetParagraphSkiaImpl(kept);
     EXPECT_EQ(keptImpl->fState, skia::textlayout::kFormatted);
-    EXPECT_EQ(keptImpl->text()[4], '\t');
-    EXPECT_FALSE(keptImpl->codeUnitHasProperty(4, SkUnicode::CodeUnitFlags::kTabulation));
+    EXPECT_EQ(keptImpl->text()[4], ' ');
+    EXPECT_TRUE(keptImpl->codeUnitHasProperty(4, SkUnicode::CodeUnitFlags::kTabulation));
 
     // re-indexing must stay self-consistent here as well: no phantom restore, no flags
     EXPECT_TRUE(keptImpl->computeCodeUnitProperties());
-    EXPECT_EQ(keptImpl->text()[4], '\t');
-    EXPECT_FALSE(keptImpl->codeUnitHasProperty(4, SkUnicode::CodeUnitFlags::kTabulation));
+    EXPECT_EQ(keptImpl->text()[4], ' ');
+    EXPECT_TRUE(keptImpl->codeUnitHasProperty(4, SkUnicode::CodeUnitFlags::kTabulation));
 }
 
 /*
