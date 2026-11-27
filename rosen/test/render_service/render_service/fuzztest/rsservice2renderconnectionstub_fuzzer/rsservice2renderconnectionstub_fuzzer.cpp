@@ -36,17 +36,32 @@ namespace {
 // stub's CreateTransferByTypeId would find no factory and skip the deserialization attack surface.
 void ForceFactoryRegistration()
 {
-    [[maybe_unused]] auto* r1 = &TransferRegistrationChecker<SetShowRefreshRateEnabledTransfer>::registrar;
-    [[maybe_unused]] auto* r2 = &TransferRegistrationChecker<SetBehindWindowFilterEnabledTransfer>::registrar;
-    [[maybe_unused]] auto* r3 = &TransferRegistrationChecker<OnHwcEventTransfer>::registrar;
-    [[maybe_unused]] auto* r4 = &TransferRegistrationChecker<SetWatermarkTransfer>::registrar;
-    [[maybe_unused]] auto* r5 = &TransferRegistrationChecker<ShowWatermarkTransfer>::registrar;
-    [[maybe_unused]] auto* r6 = &TransferRegistrationChecker<SelfDrawingNodeRectChangeCallbackTransfer>::registrar;
+    [[maybe_unused]] auto* r1 = &Detail::TransferRegistrationChecker<SetShowRefreshRateEnabledTransfer>::registrar;
+    [[maybe_unused]] auto* r2 = &Detail::TransferRegistrationChecker<SetBehindWindowFilterEnabledTransfer>::registrar;
+    [[maybe_unused]] auto* r3 = &Detail::TransferRegistrationChecker<OnHwcEventTransfer>::registrar;
+    [[maybe_unused]] auto* r4 = &Detail::TransferRegistrationChecker<SetWatermarkTransfer>::registrar;
+    [[maybe_unused]] auto* r5 = &Detail::TransferRegistrationChecker<ShowWatermarkTransfer>::registrar;
+    [[maybe_unused]] auto* r6 = &Detail::TransferRegistrationChecker<SelfDrawingNodeRectChangeCallbackTransfer>::registrar;
     [[maybe_unused]] auto* r7 =
-        &TransferRegistrationChecker<UnRegisterSelfDrawingNodeRectChangeCallbackTransfer>::registrar;
+        &Detail::TransferRegistrationChecker<UnRegisterSelfDrawingNodeRectChangeCallbackTransfer>::registrar;
 }
 } // namespace
 
+// F-01: fuzz the stub OnRemoteRequest entry for SEND_TRANSFER.
+// Stub is built with a null agent: the untrusted-Parcel deserialization (CreateTransferByTypeId ->
+// StubUnmarshalling) is the only attack surface. Apply is intentionally NOT fuzzed here - it
+// requires a real/mock RSRenderPipelineAgent and exercises device-dependent rendering logic
+// outside the IPC deserialization boundary.
+// Fuzzes interface token validation + typeId dispatch + per-transfer payload (incl. token /
+// SET_WATERMARK feature-flag pre-filter branches, F-06).
+//
+// Known coverage gap (deliberately not dispatched): the other ~59 interface codes of
+// RSIServiceToRenderConnection are not fuzzed here. Every other stub case dereferences
+// renderPipelineAgent_ (or renderProcessAgent_) before or right after parcel parsing, so
+// dispatching them with the null-agent stub would crash on the first input - a mock
+// RSRenderPipelineAgent would be needed first (it is a concrete class over a full render
+// pipeline, not an interface). Track the remaining codes as a follow-up fuzz task once such a
+// mock exists; per-transfer deserialization itself stays covered by rsipctransfer_fuzzer.
 bool FuzzStubSendRenderProcessData(const uint8_t* data, size_t size)
 {
     if (data == nullptr || size == 0) {

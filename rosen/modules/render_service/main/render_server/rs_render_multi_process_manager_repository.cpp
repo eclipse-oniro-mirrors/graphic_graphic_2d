@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <climits>
 #include <fstream>
 #include <sstream>
 #include <unistd.h>
@@ -177,7 +178,17 @@ bool RSRenderMultiProcessManagerRepository::IsValidRenderProcessPid(pid_t pid) c
 
 std::optional<pid_t> RSRenderMultiProcessManagerRepository::ReadPpidFromProc(pid_t pid) const
 {
-    std::ifstream ifs("/proc/" + std::to_string(pid) + "/stat");
+    if (pid <= 0) {
+        RS_LOGE("%{public}s: invalid pid %{public}d", __func__, pid);
+        return std::nullopt;
+    }
+    std::string procPath = "/proc/" + std::to_string(pid) + "/stat";
+    char realPath[PATH_MAX] = {0};
+    if (realpath(procPath.c_str(), realPath) == nullptr) {
+        RS_LOGE("%{public}s: failed to canonicalize /proc/%{public}u/stat", __func__, pid);
+        return std::nullopt;
+    }
+    std::ifstream ifs(realPath);
     std::string line;
     if (!std::getline(ifs, line)) {
         RS_LOGE("%{public}s: failed to read /proc/%{public}u/stat", __func__, pid);

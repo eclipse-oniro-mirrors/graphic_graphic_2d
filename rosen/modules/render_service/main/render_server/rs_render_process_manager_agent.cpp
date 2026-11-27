@@ -51,7 +51,7 @@ int32_t RSRenderProcessManagerAgent::SendTransfer(const std::shared_ptr<RSIpcTra
 {
     if (!transfer) {
         RS_LOGE("%{public}s: transfer is nullptr", __func__);
-        return StatusCode::RS_CONNECTION_ERROR;
+        return ERR_NULL_OBJECT;
     }
     return renderProcessManager_->SendTransfer(transfer);
 }

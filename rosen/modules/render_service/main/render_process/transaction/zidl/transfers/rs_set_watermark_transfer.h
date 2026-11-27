@@ -77,14 +77,11 @@ public:
     FanoutPolicy GetFanoutPolicy() const override { return FanoutPolicy::FAIL_FAST; }
 
     bool Apply(const sptr<RSRenderPipelineAgent>& agent) override;
+    int32_t ExtractResult() const override;
 
     bool ProxyMarshalling(Parcel& parcel) const override;
     [[nodiscard]] static std::shared_ptr<SetWatermarkTransfer> StubUnmarshalling(
         Parcel& parcel, uint32_t maxEntries, int32_t& errCode);
-    std::shared_ptr<RSIpcTransferBase> CopyTransfer() const override
-    {
-        return std::make_shared<SetWatermarkTransfer>(inputs_);
-    }
     void ClearPid(pid_t pid) override;
 
     SetWatermarkTransfer(const SetWatermarkTransfer&) = delete;
@@ -97,7 +94,7 @@ protected:
 
 private:
     static constexpr bool registered_ = true;
-    friend struct TransferRegistrationChecker<SetWatermarkTransfer>;
+    friend struct Detail::TransferRegistrationChecker<SetWatermarkTransfer>;
     std::map<pid_t, std::shared_ptr<SetWatermarkInput>> inputs_;
 };
 
