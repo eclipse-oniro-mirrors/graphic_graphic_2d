@@ -1262,6 +1262,90 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordSnapshotWhiteListTest001, T
 }
 
 /**
+ * @tc.name: WindowRecordSnapshotNonBboxListTest001
+ * @tc.desc: The second list joins the deduplicated union white list but never the bbox drawables; a duplicate
+ *           id resolves once with first-list precedence and a second-list-only config starts no session
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordSnapshotNonBboxListTest001, TestSize.Level1)
+{
+    // Union whitelist, first-list-only bbox and dedup: nonBboxMainId is a painted main window on the anchor
+    // display, yet it cannot contribute a bbox drawable because it is only in the second list.
+    {
+        auto rsContext = std::make_shared<RSContext>();
+        constexpr NodeId displayId = 7100;
+        constexpr NodeId mainId = 7101;
+        constexpr NodeId nonBboxMainId = 7102;
+        constexpr NodeId nonBboxChildId = 7103;
+        constexpr NodeId missingId = 7104;
+        auto display = CreateRecordDisplay(rsContext, displayId);
+        CreateRecordSurface(rsContext, display, mainId, RSSurfaceNodeType::APP_WINDOW_NODE, true);
+        CreateRecordSurface(rsContext, display, nonBboxMainId, RSSurfaceNodeType::APP_WINDOW_NODE, true);
+        CreateRecordSurface(rsContext, display, nonBboxChildId, RSSurfaceNodeType::LEASH_WINDOW_NODE, true);
+
+        RSWindowRecordConfig recordConfig;
+        recordConfig.surfaceNodeIds = { mainId, mainId }; // duplicate first-list id resolves once
+        recordConfig.nonBboxSurfaceNodeIds = { mainId, nonBboxMainId, nonBboxChildId, missingId };
+        display->SetWindowRecordConfig(recordConfig);
+        RSLogicalDisplayRenderParams params(displayId);
+        display->PublishWindowRecordMirrorSource();
+        display->ResolveWindowRecordSnapshot(params);
+
+        const std::unordered_set<NodeId> expectedWhiteListIds = { mainId, nonBboxMainId, nonBboxChildId, missingId };
+        EXPECT_EQ(params.GetRecordWhiteListIds(), expectedWhiteListIds);
+        ASSERT_EQ(params.GetRecordSurfaceDrawables().size(), 1u);
+        auto bboxDrawable = params.GetRecordSurfaceDrawables()[0].lock();
+        ASSERT_NE(bboxDrawable, nullptr);
+        EXPECT_EQ(bboxDrawable->GetId(), mainId);
+        auto sourceDisplay = params.GetMirrorSourceDrawable().lock();
+        ASSERT_NE(sourceDisplay, nullptr);
+        EXPECT_EQ(sourceDisplay->GetId(), displayId);
+    }
+
+    // A second-list-only config has an empty first list: no session, no snapshot and no source.
+    {
+        auto rsContext = std::make_shared<RSContext>();
+        constexpr NodeId displayId = 7150;
+        constexpr NodeId nonBboxMainId = 7151;
+        auto display = CreateRecordDisplay(rsContext, displayId);
+        CreateRecordSurface(rsContext, display, nonBboxMainId, RSSurfaceNodeType::APP_WINDOW_NODE, true);
+
+        RSWindowRecordConfig recordConfig;
+        recordConfig.nonBboxSurfaceNodeIds = { nonBboxMainId };
+        display->SetWindowRecordConfig(recordConfig);
+        EXPECT_FALSE(display->HasWindowRecordConfig());
+
+        RSLogicalDisplayRenderParams params(displayId);
+        display->PublishWindowRecordMirrorSource();
+        display->ResolveWindowRecordSnapshot(params);
+        ExpectNoResolvedSource(params, true);
+    }
+
+    // A main window in the second list cannot activate recording when the first list has no main window.
+    {
+        auto rsContext = std::make_shared<RSContext>();
+        constexpr NodeId displayId = 7160;
+        constexpr NodeId leashId = 7161;
+        constexpr NodeId nonBboxMainId = 7162;
+        auto display = CreateRecordDisplay(rsContext, displayId);
+        CreateRecordSurface(rsContext, display, leashId, RSSurfaceNodeType::LEASH_WINDOW_NODE, true);
+        CreateRecordSurface(rsContext, display, nonBboxMainId, RSSurfaceNodeType::APP_WINDOW_NODE, true);
+
+        RSWindowRecordConfig recordConfig;
+        recordConfig.surfaceNodeIds = { leashId };
+        recordConfig.nonBboxSurfaceNodeIds = { nonBboxMainId };
+        display->SetWindowRecordConfig(recordConfig);
+        ASSERT_TRUE(display->HasWindowRecordConfig());
+        RSLogicalDisplayRenderParams params(displayId);
+        display->PublishWindowRecordMirrorSource();
+        display->ResolveWindowRecordSnapshot(params);
+        ExpectNoResolvedSource(params, true);
+        EXPECT_TRUE(params.GetRecordWhiteListIds().empty());
+    }
+}
+
+/**
  * @tc.name: WindowRecordSnapshotPaintabilityTest001
  * @tc.desc: Record paintability ANDs the surface, its ancestors and the on-tree state; non-anchor display
  *           surfaces and drawable-less mains cannot contribute paintability, bbox, animation or the anchor
@@ -2005,7 +2089,7 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordVirtualPhysicalAndParentles
 /**
  * @tc.name: WindowRecordRejectsOverLimitConfigTest
  * @tc.desc: Verify a config at MAX_WINDOW_RECORD_SURFACE_NUM ids is accepted while one id above the cap is
- * rejected and the previously accepted config is kept
+ * rejected and the previously accepted config is kept, independently for the bbox and non-bbox lists
  * @tc.type: FUNC
  * @tc.require: issues/26744
  */
@@ -2026,6 +2110,18 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordRejectsOverLimitConfigTest,
     display->SetWindowRecordConfig(rejected);
     EXPECT_EQ(display->GetWindowRecordConfig(), accepted);
     EXPECT_EQ(display->GetWindowRecordConfig().surfaceNodeIds.size(), MAX_WINDOW_RECORD_SURFACE_NUM);
+
+    // The second list has its own bound: exactly the cap is accepted, one above keeps the previous config.
+    RSWindowRecordConfig acceptedWithNonBbox = accepted;
+    acceptedWithNonBbox.nonBboxSurfaceNodeIds.assign(MAX_WINDOW_RECORD_SURFACE_NUM, 6500);
+    display->SetWindowRecordConfig(acceptedWithNonBbox);
+    EXPECT_EQ(display->GetWindowRecordConfig(), acceptedWithNonBbox);
+
+    RSWindowRecordConfig rejectedNonBbox = acceptedWithNonBbox;
+    rejectedNonBbox.nonBboxSurfaceNodeIds.push_back(6600);
+    display->SetWindowRecordConfig(rejectedNonBbox);
+    EXPECT_EQ(display->GetWindowRecordConfig(), acceptedWithNonBbox);
+    EXPECT_EQ(display->GetWindowRecordConfig().nonBboxSurfaceNodeIds.size(), MAX_WINDOW_RECORD_SURFACE_NUM);
 }
 
 } // namespace OHOS::Rosen

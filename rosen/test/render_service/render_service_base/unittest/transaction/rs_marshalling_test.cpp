@@ -711,12 +711,15 @@ HWTEST_F(RSMarshallingTest, DepthLightParaMarshalling002, TestSize.Level1)
     EXPECT_TRUE(unmarshalPara == para);
 }
 
-static RSWindowRecordConfig CreateWindowRecordConfig(size_t idCount)
+static RSWindowRecordConfig CreateWindowRecordConfig(size_t idCount, size_t nonBboxIdCount = 0)
 {
     RSWindowRecordConfig config;
     config.renderFit = WindowRecordFit::STRETCH;
     for (size_t i = 0; i < idCount; i++) {
         config.surfaceNodeIds.push_back(static_cast<NodeId>(i + 1));
+    }
+    for (size_t i = 0; i < nonBboxIdCount; i++) {
+        config.nonBboxSurfaceNodeIds.push_back(static_cast<NodeId>(idCount + i + 1));
     }
     return config;
 }
@@ -738,9 +741,11 @@ HWTEST_F(RSMarshallingTest, RSWindowRecordConfigMarshalling002, TestSize.Level1)
     // Prefilled stale values must be replaced by the decoded defaults.
     unmarshalled.renderFit = WindowRecordFit::ASPECT_FIT_CENTER;
     unmarshalled.surfaceNodeIds = { 5 };
+    unmarshalled.nonBboxSurfaceNodeIds = { 6 };
     ASSERT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, unmarshalled));
     EXPECT_EQ(unmarshalled.renderFit, WindowRecordFit::ASPECT_FIT_TOP_LEFT);
     EXPECT_TRUE(unmarshalled.surfaceNodeIds.empty());
+    EXPECT_TRUE(unmarshalled.nonBboxSurfaceNodeIds.empty());
 }
 
 /**
@@ -826,6 +831,54 @@ HWTEST_F(RSMarshallingTest, RSWindowRecordConfigMarshalling006, TestSize.Level1)
     unmarshalled.surfaceNodeIds = { 3, 4 }; // stale entries must be dropped together with the config
     EXPECT_FALSE(RSMarshallingHelper::Unmarshalling(decodingParcel, unmarshalled));
     EXPECT_TRUE(unmarshalled.surfaceNodeIds.empty());
+}
+
+/**
+ * @tc.name: RSWindowRecordConfigMarshalling007
+ * @tc.desc: test round trip of a config carrying both the bbox list and the non-bbox list
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMarshallingTest, RSWindowRecordConfigMarshalling007, TestSize.Level1)
+{
+    RSWindowRecordConfig config = CreateWindowRecordConfig(3, 4);
+
+    MessageParcel parcel;
+    ASSERT_TRUE(RSMarshallingHelper::Marshalling(parcel, config));
+
+    RSWindowRecordConfig unmarshalled;
+    unmarshalled.nonBboxSurfaceNodeIds = { 99 }; // stale second list must be replaced
+    ASSERT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, unmarshalled));
+    EXPECT_EQ(unmarshalled.renderFit, WindowRecordFit::STRETCH);
+    EXPECT_EQ(unmarshalled.surfaceNodeIds, config.surfaceNodeIds);
+    EXPECT_EQ(unmarshalled.nonBboxSurfaceNodeIds, config.nonBboxSurfaceNodeIds);
+    EXPECT_EQ(unmarshalled, config);
+}
+
+/**
+ * @tc.name: RSWindowRecordConfigMarshalling008
+ * @tc.desc: test a second list above the bound is rejected and clears both decoded lists
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMarshallingTest, RSWindowRecordConfigMarshalling008, TestSize.Level1)
+{
+    RSWindowRecordConfig config = CreateWindowRecordConfig(1, MAX_WINDOW_RECORD_SURFACE_NUM + 1);
+    MessageParcel encodingParcel;
+    EXPECT_FALSE(RSMarshallingHelper::Marshalling(encodingParcel, config));
+
+    // A valid first list followed by an over-cap declared second list must drop the whole config.
+    MessageParcel decodingParcel;
+    decodingParcel.WriteInt32(static_cast<int32_t>(WindowRecordFit::ASPECT_FIT_TOP_LEFT));
+    decodingParcel.WriteUint64(1);
+    decodingParcel.WriteUint64(7);
+    decodingParcel.WriteUint64(MAX_WINDOW_RECORD_SURFACE_NUM + 1);
+    RSWindowRecordConfig unmarshalled;
+    unmarshalled.surfaceNodeIds = { 3, 4 };
+    unmarshalled.nonBboxSurfaceNodeIds = { 5, 6 };
+    EXPECT_FALSE(RSMarshallingHelper::Unmarshalling(decodingParcel, unmarshalled));
+    EXPECT_TRUE(unmarshalled.surfaceNodeIds.empty());
+    EXPECT_TRUE(unmarshalled.nonBboxSurfaceNodeIds.empty());
 }
 
 } // namespace OHOS::Rosen

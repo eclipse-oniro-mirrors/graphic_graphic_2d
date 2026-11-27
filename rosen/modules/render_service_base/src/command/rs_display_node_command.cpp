@@ -301,6 +301,7 @@ void DisplayNodeCommandHelper::SetWindowRecordConfig(RSContext& context, NodeId 
             " is not on a virtual screen, config ignored", __func__, id);
         return;
     }
+    // The first list alone starts/stops the session; the second list never does.
     const bool isStart = !config.surfaceNodeIds.empty();
     const bool wasActive = node->HasWindowRecordConfig();
     if (isStart) {
@@ -311,12 +312,13 @@ void DisplayNodeCommandHelper::SetWindowRecordConfig(RSContext& context, NodeId 
                 " is not a MIRROR output, record ignored", __func__, id);
             return;
         }
-        // The node setter stays the server authority for the surface-count bound and keeps the
-        // previous config when the limit is exceeded.
+        // The node setter stays the server authority for the per-list surface-count bound and keeps
+        // the previous config when either limit is exceeded.
         node->SetWindowRecordConfig(config);
         return;
     }
-    // Empty config stops recording. An inactive empty config leaves ordinary mirror untouched.
+    // Empty first list stops recording, even if the second list is non-empty. An inactive empty
+    // config leaves ordinary mirror untouched.
     if (wasActive) {
         node->EndWindowRecordSession();
     }

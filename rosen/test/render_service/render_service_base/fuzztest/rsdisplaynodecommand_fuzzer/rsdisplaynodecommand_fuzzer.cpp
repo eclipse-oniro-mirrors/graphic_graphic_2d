@@ -79,6 +79,11 @@ RSWindowRecordConfig GetWindowRecordConfigFromData()
     for (size_t i = 0; i < idCount; ++i) {
         recordConfig.surfaceNodeIds.push_back(GetData<NodeId>());
     }
+    // The second (non-bbox) list is bounded by the same per-list cap.
+    size_t nonBboxIdCount = GetData<uint16_t>() % (MAX_WINDOW_RECORD_SURFACE_NUM + 2);
+    for (size_t i = 0; i < nonBboxIdCount; ++i) {
+        recordConfig.nonBboxSurfaceNodeIds.push_back(GetData<NodeId>());
+    }
     return recordConfig;
 }
 

@@ -754,7 +754,7 @@ bool DoMarshallingHelper022()
     return true;
 }
 
-// RSWindowRecordConfig round trip; the id count spans 0..MAX_WINDOW_RECORD_SURFACE_NUM + 1.
+// RSWindowRecordConfig round trip; each id count spans 0..MAX_WINDOW_RECORD_SURFACE_NUM + 1.
 bool DoMarshallingHelper023()
 {
     if (DATA == nullptr) {
@@ -770,6 +770,10 @@ bool DoMarshallingHelper023()
     size_t idCount = GetData<uint16_t>() % (MAX_WINDOW_RECORD_SURFACE_NUM + 2);
     for (size_t i = 0; i < idCount; i++) {
         config.surfaceNodeIds.push_back(GetData<NodeId>());
+    }
+    size_t nonBboxIdCount = GetData<uint16_t>() % (MAX_WINDOW_RECORD_SURFACE_NUM + 2);
+    for (size_t i = 0; i < nonBboxIdCount; i++) {
+        config.nonBboxSurfaceNodeIds.push_back(GetData<NodeId>());
     }
     RSMarshallingHelper::Marshalling(parcel, config);
     RSWindowRecordConfig unmarshalled;

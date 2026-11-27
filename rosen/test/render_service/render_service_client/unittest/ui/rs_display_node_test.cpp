@@ -499,7 +499,8 @@ HWTEST_F(RSDisplayNodeTest, ClearModifierByPid003, TestSize.Level1)
 
 /**
  * @tc.name: SetWindowRecordConfigTest001
- * @tc.desc: SetWindowRecordConfig queues a bounded config and drops an oversized list before IPC.
+ * @tc.desc: SetWindowRecordConfig queues a bounded config with both lists and drops an oversized list,
+ *           first or second, before IPC.
  * @tc.type: FUNC
  */
 HWTEST_F(RSDisplayNodeTest, SetWindowRecordConfigTest001, TestSize.Level1)
@@ -519,6 +520,7 @@ HWTEST_F(RSDisplayNodeTest, SetWindowRecordConfigTest001, TestSize.Level1)
     RSWindowRecordConfig recordConfig;
     recordConfig.renderFit = WindowRecordFit::ASPECT_FIT_CENTER;
     recordConfig.surfaceNodeIds = { 1, 2 };
+    recordConfig.nonBboxSurfaceNodeIds = { 3, 4 };
     displayNode->SetWindowRecordConfig(recordConfig);
     auto& payload = transactionProxy->implicitRemoteTransactionData_->GetPayload();
     ASSERT_EQ(payload.size(), 1u);
@@ -533,6 +535,7 @@ HWTEST_F(RSDisplayNodeTest, SetWindowRecordConfigTest001, TestSize.Level1)
     const auto& actualConfig = std::get<1>(recordCommand->params_);
     EXPECT_EQ(actualConfig.renderFit, recordConfig.renderFit);
     EXPECT_EQ(actualConfig.surfaceNodeIds, recordConfig.surfaceNodeIds);
+    EXPECT_EQ(actualConfig.nonBboxSurfaceNodeIds, recordConfig.nonBboxSurfaceNodeIds);
     transactionProxy->FlushImplicitTransaction();
     EXPECT_TRUE(transactionProxy->IsEmpty());
 
@@ -540,6 +543,13 @@ HWTEST_F(RSDisplayNodeTest, SetWindowRecordConfigTest001, TestSize.Level1)
     RSWindowRecordConfig oversizedConfig;
     oversizedConfig.surfaceNodeIds.assign(MAX_WINDOW_RECORD_SURFACE_NUM + 1, 1);
     displayNode->SetWindowRecordConfig(oversizedConfig);
+    EXPECT_TRUE(transactionProxy->IsEmpty());
+
+    // Phase 3: an oversized second list is dropped just like the first list, so no command is queued.
+    RSWindowRecordConfig oversizedNonBboxConfig;
+    oversizedNonBboxConfig.surfaceNodeIds = { 1 };
+    oversizedNonBboxConfig.nonBboxSurfaceNodeIds.assign(MAX_WINDOW_RECORD_SURFACE_NUM + 1, 1);
+    displayNode->SetWindowRecordConfig(oversizedNonBboxConfig);
     EXPECT_TRUE(transactionProxy->IsEmpty());
 }
 } // namespace OHOS::Rosen

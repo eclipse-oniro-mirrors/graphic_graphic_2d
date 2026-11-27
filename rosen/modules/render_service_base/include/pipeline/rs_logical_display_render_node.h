@@ -176,8 +176,9 @@ public:
     // Stores the record config only (main thread, command application). The ids are resolved
     // every frame in UpdateRenderParams() -> ResolveWindowRecordSnapshot(), so a config that
     // arrives before its window nodes exist is picked up on a later frame instead of being
-    // dropped permanently. The capture white list keeps nonzero ids only while at least one main
-    // window resolves.
+    // dropped permanently. Only surfaceNodeIds starts or stops the session and selects the source
+    // display; nonBboxSurfaceNodeIds just joins the capture white list. The capture white list
+    // keeps nonzero ids from both lists only while at least one main window in the first list resolves.
     void SetWindowRecordConfig(const RSWindowRecordConfig& config);
 
     const RSWindowRecordConfig& GetWindowRecordConfig() const { return windowRecordConfig_; }

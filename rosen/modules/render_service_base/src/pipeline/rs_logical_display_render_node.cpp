@@ -69,14 +69,16 @@ struct WindowRecordSurfaceSnapshot {
 };
 
 WindowRecordSurfaceSnapshot ResolveWindowRecordSurfaces(
-    const RSRenderNodeMap& nodeMap, const std::vector<NodeId>& ids)
+    const RSRenderNodeMap& nodeMap, const std::vector<NodeId>& bboxIds,
+    const std::vector<NodeId>& nonBboxIds)
 {
     WindowRecordSurfaceSnapshot snapshot;
+    std::unordered_set<NodeId> processedIds;
     bool hasMainWindow = false;
-    snapshot.surfaces.reserve(ids.size());
-    for (NodeId windowId : ids) {
+    snapshot.surfaces.reserve(bboxIds.size());
+    for (NodeId windowId : bboxIds) {
         // Zero is invalid in both id spaces and must not become an allow-all id.
-        if (windowId == INVALID_NODEID) {
+        if (windowId == INVALID_NODEID || !processedIds.insert(windowId).second) {
             continue;
         }
         snapshot.whiteListIds.insert(windowId);
@@ -92,6 +94,12 @@ WindowRecordSurfaceSnapshot ResolveWindowRecordSurfaces(
         }
         snapshot.surfaces.emplace_back(std::move(surface));
     }
+    for (NodeId windowId : nonBboxIds) {
+        if (windowId != INVALID_NODEID) {
+            snapshot.whiteListIds.insert(windowId);
+        }
+    }
+    // L2 joins the capture white list but cannot activate it without a main window in the bbox list.
     if (!hasMainWindow) {
         snapshot.whiteListIds.clear();
     }
@@ -137,9 +145,10 @@ bool RSLogicalDisplayRenderNode::IsOnVirtualScreen() const
 
 void RSLogicalDisplayRenderNode::SetWindowRecordConfig(const RSWindowRecordConfig& config)
 {
-    if (config.surfaceNodeIds.size() > MAX_WINDOW_RECORD_SURFACE_NUM) {
-        RS_LOGE("RSLogicalDisplayRenderNode::%{public}s too many record surfaces:%{public}zu, keep previous",
-            __func__, config.surfaceNodeIds.size());
+    if (config.surfaceNodeIds.size() > MAX_WINDOW_RECORD_SURFACE_NUM ||
+        config.nonBboxSurfaceNodeIds.size() > MAX_WINDOW_RECORD_SURFACE_NUM) {
+        RS_LOGE("RSLogicalDisplayRenderNode::%{public}s too many record surfaces:%{public}zu/%{public}zu, "
+            "keep previous", __func__, config.surfaceNodeIds.size(), config.nonBboxSurfaceNodeIds.size());
         return;
     }
     windowRecordConfig_ = config;
@@ -157,7 +166,8 @@ void RSLogicalDisplayRenderNode::ResolveWindowRecordSnapshot(RSLogicalDisplayRen
     // node tree. The render thread later consumes just the snapshots written here.
     auto context = hasSession ? GetContext().lock() : nullptr;
     if (context) {
-        auto snapshot = ResolveWindowRecordSurfaces(context->GetNodeMap(), windowRecordConfig_.surfaceNodeIds);
+        auto snapshot = ResolveWindowRecordSurfaces(context->GetNodeMap(),
+            windowRecordConfig_.surfaceNodeIds, windowRecordConfig_.nonBboxSurfaceNodeIds);
         whiteListIds = std::move(snapshot.whiteListIds);
         // Consume only the relation published before this prepare. A published frame with no anchor
         // stays source-less; an anchor that becomes resolvable later waits for the next publication.

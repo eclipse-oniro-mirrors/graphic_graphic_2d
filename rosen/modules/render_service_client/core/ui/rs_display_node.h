@@ -186,9 +186,9 @@ public:
     /**
      * @brief Sets the window-record configuration for this display.
      *
-     * The configuration selects the windows to record and their fitting mode. An empty window list stops the
-     * current record session. Requests containing more than MAX_WINDOW_RECORD_SURFACE_NUM window ids are rejected
-     * locally without sending a transaction.
+     * The first window list selects the source display and record bbox; the second list is also recorded but
+     * does not extend the bbox. An empty first list stops the current record session. Requests containing more
+     * than MAX_WINDOW_RECORD_SURFACE_NUM ids in either list are rejected locally without sending a transaction.
      *
      * @param config Indicates the window-record windows and fitting mode.
      */

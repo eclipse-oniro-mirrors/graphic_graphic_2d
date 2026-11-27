@@ -697,6 +697,53 @@ HWTEST_F(RSDisplayNodeCommandTest, SetWindowRecordConfigStateMachineTest001, Tes
         EXPECT_EQ(displayNode->GetWindowRecordConfig(), recordConfig);
     }
 
+    // A second-list-only config has an empty first list, so it never starts a session and leaves the
+    // existing DMS mirror relation untouched.
+    {
+        RSContext context;
+        RegisterScreenNode(context, TEST_SCREEN_NODE_ID, screenId, true);
+        CreateMirrorDisplay(context, displayNodeId, mirrorSourceId, screenId);
+        auto displayNode = context.GetNodeMap().GetRenderNode<RSLogicalDisplayRenderNode>(displayNodeId);
+        ASSERT_NE(displayNode, nullptr);
+        ASSERT_TRUE(displayNode->IsOnVirtualScreen());
+        ASSERT_FALSE(displayNode->HasWindowRecordConfig());
+        auto mirrorSource = displayNode->GetMirrorSource().lock();
+        ASSERT_NE(mirrorSource, nullptr);
+
+        RSWindowRecordConfig nonBboxOnlyConfig;
+        nonBboxOnlyConfig.nonBboxSurfaceNodeIds = { 10, 11 };
+        DisplayNodeCommandHelper::SetWindowRecordConfig(context, displayNodeId, nonBboxOnlyConfig);
+        EXPECT_FALSE(displayNode->HasWindowRecordConfig());
+        EXPECT_TRUE(displayNode->GetWindowRecordConfig().surfaceNodeIds.empty());
+        EXPECT_TRUE(displayNode->GetWindowRecordConfig().nonBboxSurfaceNodeIds.empty());
+        EXPECT_EQ(displayNode->GetDisplayMode(), DisplayMode::MIRROR);
+        auto stillMirrorSource = displayNode->GetMirrorSource().lock();
+        ASSERT_NE(stillMirrorSource, nullptr);
+        EXPECT_EQ(stillMirrorSource->GetId(), mirrorSourceId);
+    }
+
+    // An active session stops when the first list becomes empty, even if the second list is non-empty.
+    {
+        RSContext context;
+        constexpr ScreenId sourceScreenId = 2;
+        auto fixture = CreateActiveRecordFixture(context, displayNodeId, screenId, sourceScreenId);
+        ASSERT_NE(fixture.display, nullptr);
+        ASSERT_NE(fixture.outputScreen, nullptr);
+        ASSERT_NE(fixture.sourceParams, nullptr);
+        ASSERT_TRUE(fixture.display->HasWindowRecordConfig());
+        ASSERT_EQ(fixture.sourceParams->mirrorDstCount_, 1u);
+
+        RSWindowRecordConfig stopConfig;
+        stopConfig.nonBboxSurfaceNodeIds = { 10, 11 };
+        DisplayNodeCommandHelper::SetWindowRecordConfig(context, displayNodeId, stopConfig);
+        EXPECT_FALSE(fixture.display->HasWindowRecordConfig());
+        EXPECT_TRUE(fixture.display->GetWindowRecordConfig().surfaceNodeIds.empty());
+        EXPECT_TRUE(fixture.display->GetWindowRecordConfig().nonBboxSurfaceNodeIds.empty());
+        EXPECT_TRUE(fixture.display->GetMirrorSource().expired());
+        EXPECT_TRUE(fixture.outputScreen->GetMirrorSource().expired());
+        EXPECT_EQ(fixture.sourceParams->mirrorDstCount_, 0u);
+    }
+
     // A paused empty+no-source MIRROR output can start, clear and restart without DMS.
     {
         RSContext context;
