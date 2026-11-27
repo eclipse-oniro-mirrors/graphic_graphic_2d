@@ -19,8 +19,6 @@
 #include "common/rs_rect.h"
 #include "drawable/rs_property_drawable.h"
 #include "effect/rs_render_shape_base.h"
-#include "feature/filter_cache_manager/rs_filter_cache_manager.h"
-#include "feature/filter_cache_manager/rs_filter_cache_planner.h"
 #include "ge_visual_effect_container.h"
 #include "pipeline/rs_simple_draw_cmd_list.h"
 #include "pipeline/rs_recording_canvas.h"
