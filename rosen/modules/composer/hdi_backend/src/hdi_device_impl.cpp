@@ -22,7 +22,6 @@
 #include <scoped_bytrace.h>
 #include <securec.h>
 #include "platform/common/rs_log.h"
-#include "v1_5/include/idisplay_composer_interface.h"
 #include "v1_6/include/idisplay_composer_interface.h"
 #include "v1_0/idisplay_composer.h"
 
@@ -831,7 +830,12 @@ int32_t HdiDeviceImpl::GetDisplayClientTargetProperty(uint32_t screenId, int32_t
 {
     if (g_composer_v6 != nullptr) {
         ClientTargetPropertyInfo info{pixelFormat, dataspace, width, height};
-        return g_composer_v6->GetDisplayClientTargetPropertyInfo(screenId, info);
+        auto ret = g_composer_v6->GetDisplayClientTargetPropertyInfo(screenId, info);
+        pixelFormat = info.pixelFormat;
+        dataspace = info.dataspace;
+        width = info.width;
+        height = info.height;
+        return ret;
     }
     CHECK_FUNC(g_composer);
     // width/height out-params not yet provided by the underlying HDI interface; leave them unchanged.
