@@ -1857,26 +1857,6 @@ HWTEST_F(RSMainThreadTest, SubScribeSystemAbilityUniRenderThread001, TestSize.Le
 #endif
 
 /**
- * @tc.name: RequestNextVsyncForPendingTransaction001
- * @tc.desc: RequestNextVsyncForPendingTransaction with null and non-null vsync manager agent
- * @tc.type: FUNC
- * @tc.require: issue#26808
- */
-HWTEST_F(RSMainThreadTest, RequestNextVsyncForPendingTransaction001, TestSize.Level1)
-{
-    auto mainThread = RSMainThread::Instance();
-    ASSERT_NE(mainThread, nullptr);
-    pid_t pid = 23459;
-    // null agent: the dvsync branch is skipped, RequestNextVSync is still a safe no-op
-    auto origAgent = mainThread->rsVsyncManagerAgent_;
-    mainThread->rsVsyncManagerAgent_ = nullptr;
-    EXPECT_NO_FATAL_FAILURE(mainThread->RequestNextVsyncForPendingTransaction(pid));
-    // non-null agent: both inner branches (dvsync on/off) resolve to a safe vsync request
-    mainThread->rsVsyncManagerAgent_ = origAgent;
-    EXPECT_NO_FATAL_FAILURE(mainThread->RequestNextVsyncForPendingTransaction(pid));
-}
-
-/**
  * @tc.name: RequestNextVsyncForCachedCommand001
  * @tc.desc: RequestNextVsyncForCachedCommand appends the cache marker and requests vsync safely
  * @tc.type: FUNC
@@ -3199,7 +3179,6 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp005, TestSize.Le
     ASSERT_NE(mainThread, nullptr);
     const sptr<ConsumerSurface> consumer = new ConsumerSurface("test5");
     consumer->Init();
-    int32_t pid = 12345;
     int64_t desiredPresentTimestamp = 100000000;
     int64_t getDesiredPresentTimestamp = -1;
     uint32_t seqId = 1;
@@ -3209,6 +3188,8 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp005, TestSize.Le
     consumer->consumer_->bufferQueue_->bufferQueueCache_[seqId].desiredPresentTimestamp = desiredPresentTimestamp;
 
     uint64_t vsyncRsTimestamp = mainThread->vsyncRsTimestamp_.load(); // record
+    int32_t pid = 12345;
+    mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp - 1);
     mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp - 1);
     mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
     EXPECT_EQ(getDesiredPresentTimestamp, desiredPresentTimestamp);
@@ -3221,14 +3202,13 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp005, TestSize.Le
     mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
     EXPECT_EQ(getDesiredPresentTimestamp, 0);
 
-    mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp + 1000000000); // add 1s
+    mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp + 1000000000); // add 1+s
     mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
     EXPECT_EQ(getDesiredPresentTimestamp, 0);
 
     mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp + 1000000001); // add 1+s
     mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
     EXPECT_EQ(getDesiredPresentTimestamp, 0);
-
     mainThread->vsyncRsTimestamp_.store(vsyncRsTimestamp); // reset
 }
 
@@ -3272,7 +3252,6 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp007, TestSize.Le
     const sptr<ConsumerSurface> consumer = new ConsumerSurface("test7");
     consumer->Init();
     uint32_t seqId = 1;
-    int32_t pid = 12345;
     int64_t desiredPresentTimestamp = 999999999; // 0.999ms
     consumer->consumer_->bufferQueue_->dirtyList_.clear();
     consumer->consumer_->bufferQueue_->dirtyList_.push_back(seqId);
@@ -3280,6 +3259,8 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp007, TestSize.Le
     consumer->consumer_->bufferQueue_->bufferQueueCache_[seqId].desiredPresentTimestamp = desiredPresentTimestamp;
 
     int64_t getDesiredPresentTimestamp = -1;
+    uint64_t vsyncRsTimestamp = mainThread->vsyncRsTimestamp_.load(); // record
+    int32_t pid = 12345;
 
     mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp / 2);
     mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
@@ -3288,6 +3269,38 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp007, TestSize.Le
     desiredPresentTimestamp = 1100000000; // 1.1ms
     consumer->consumer_->bufferQueue_->bufferQueueCache_[seqId].desiredPresentTimestamp = desiredPresentTimestamp;
     mainThread->vsyncRsTimestamp_.store(0);
+    mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
+    EXPECT_EQ(getDesiredPresentTimestamp, 0);
+    mainThread->vsyncRsTimestamp_.store(vsyncRsTimestamp); // reset
+}
+
+/**
+ * @tc.name: GetFrontBufferDesiredPresentTimeStamp008
+ * @tc.desc: test GetFrontBufferDesiredPresentTimeStamp
+ * @tc.type: FUNC
+ * @tc.require: issueIAKQC3
+ */
+HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp008, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    const sptr<ConsumerSurface> consumer = new ConsumerSurface("test7");
+    consumer->Init();
+    uint32_t seqId = 1;
+    int64_t desiredPresentTimestamp = 999999999; // 0.999ms
+    consumer->consumer_->bufferQueue_->dirtyList_.clear();
+    consumer->consumer_->bufferQueue_->dirtyList_.push_back(seqId);
+    consumer->consumer_->bufferQueue_->bufferQueueCache_[seqId].isAutoTimestamp = false;
+    consumer->consumer_->bufferQueue_->bufferQueueCache_[seqId].desiredPresentTimestamp = desiredPresentTimestamp;
+
+    int64_t getDesiredPresentTimestamp = -1;
+    uint64_t vsyncRsTimestamp = mainThread->vsyncRsTimestamp_.load(); // record
+    int32_t pid = 12345;
+
+    mainThread->vsyncRsTimestamp_.store(INT64_MAX);
+    mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
+    EXPECT_EQ(getDesiredPresentTimestamp, 0);
+    mainThread->vsyncRsTimestamp_.store(vsyncRsTimestamp); // reset
 }
 
 /**
