@@ -9423,6 +9423,8 @@ HWTEST_F(RSUniRenderVisitorTest, QuickPrepareSufaceRenderNode005, TestSize.Level
     RSMainThread::Instance()->focusLeashWindowId_ = 0;
     surfaceNode->id_ = 0;
     rsUniRenderVisitor->QuickPrepareSurfaceRenderNode(*surfaceNode);
+    surfaceNode->id_ = 1;
+    rsUniRenderVisitor->QuickPrepareSurfaceRenderNode(*surfaceNode);
     RSMainThread::Instance()->focusLeashWindowId_ = 1;
     rsUniRenderVisitor->QuickPrepareSurfaceRenderNode(*surfaceNode);
     ASSERT_NE(rsUniRenderVisitor->curScreenNode_, nullptr);

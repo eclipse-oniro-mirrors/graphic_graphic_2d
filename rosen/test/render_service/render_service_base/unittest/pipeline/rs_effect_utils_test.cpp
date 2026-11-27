@@ -21,7 +21,6 @@
 #include "drawable/rs_filter_drawable.h"
 #include "drawable/rs_property_drawable.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
-#include "feature/filter_cache_manager/rs_filter_cache_planner.h"
 #include "pipeline/ge_shader_cache.h"
 #include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_context.h"
@@ -377,6 +376,41 @@ HWTEST_F(RSEffectUtilsTest, UpdateNodeFilterRateToDrawableTest003, TestSize.Leve
     RSEffectUtils::UpdateNodeFilterAppRateToDrawable(*node, 60);
     EXPECT_EQ(materialDrawable->cachePlanner_->GetNodeFilterAppRate(), 60);
     EXPECT_EQ(compositingDrawable->cachePlanner_->GetNodeFilterAppRate(), 60);
+}
+
+/**
+ * @tc.name: UpdateNodeFilterRateToDrawableTest004
+ * @tc.desc: test UpdateNodeFilterApsRateToDrawable and UpdateNodeFilterAppRateToDrawable skip filter drawables
+ *           whose cachePlanner is nullptr, while still updating drawables that own a planner
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectUtilsTest, UpdateNodeFilterRateToDrawableTest004, TestSize.Level1)
+{
+    auto node = std::make_shared<RSCanvasRenderNode>(id, context);
+    node->GetMutableRenderProperties().GetEffectProperties().GetFilterEffect().materialFilter_ =
+        std::make_shared<RSFilter>();
+    node->GetMutableRenderProperties().GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
+    node->GetMutableRenderProperties().GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
+
+    // material and compositing drawables have no cache planner; background drawable owns one
+    auto materialDrawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
+    auto backgroundDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    backgroundDrawable->cachePlanner_ = std::make_unique<RSFilterCachePlanner>();
+    auto compositingDrawable = std::make_shared<DrawableV2::RSCompositingFilterDrawable>();
+    node->drawableVec_ = std::make_unique<RSDrawable::Vec>();
+    (*node->drawableVec_)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = materialDrawable;
+    (*node->drawableVec_)[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] = backgroundDrawable;
+    (*node->drawableVec_)[static_cast<int8_t>(RSDrawableSlot::COMPOSITING_FILTER)] = compositingDrawable;
+
+    // nullptr cachePlanner must be skipped without crash; the valid planner is still updated
+    RSEffectUtils::UpdateNodeFilterApsRateToDrawable(*node, 30);
+    RSEffectUtils::UpdateNodeFilterAppRateToDrawable(*node, 60);
+
+    EXPECT_EQ(materialDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(compositingDrawable->cachePlanner_, nullptr);
+    ASSERT_NE(backgroundDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(backgroundDrawable->cachePlanner_->skipFrameController_.nodeFilterApsRate_, 30);
+    EXPECT_EQ(backgroundDrawable->cachePlanner_->skipFrameController_.nodeFilterAppRate_, 60);
 }
 
 /**
