@@ -491,39 +491,4 @@ HWTEST_F(RSPropertyDrawableTest, RSClipToBoundsDrawableClipShapeOnSyncRRectTest,
     EXPECT_EQ(drawable->isClipRRectOptimization_, drawable->stagingIsClipRRectOptimization_);
 }
 
-/**
- * @tc.name: UpdateNodeFilterRateToCacheManagerTest001
- * @tc.desc: test UpdateNodeFilterApsRateToCacheManager and UpdateNodeFilterAppRateToCacheManager without cache
- *           manager
- * @tc.type: FUNC
- */
-HWTEST_F(RSPropertyDrawableTest, UpdateNodeFilterRateToCacheManagerTest001, TestSize.Level1)
-{
-    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
-        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    ASSERT_NE(filterDrawable, nullptr);
-    filterDrawable->cacheManager_ = nullptr;
-    // null cache manager should not crash
-    filterDrawable->GetCachePlanner()->SetNodeFilterApsRate(30);
-    filterDrawable->GetCachePlanner()->SetNodeFilterAppRate(60);
-}
-
-/**
- * @tc.name: UpdateNodeFilterRateToCacheManagerTest002
- * @tc.desc: test UpdateNodeFilterApsRateToCacheManager and UpdateNodeFilterAppRateToCacheManager write rates into
- *           cache update manager
- * @tc.type: FUNC
- */
-HWTEST_F(RSPropertyDrawableTest, UpdateNodeFilterRateToCacheManagerTest002, TestSize.Level1)
-{
-    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
-        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    ASSERT_NE(filterDrawable, nullptr);
-    filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
-
-    filterDrawable->GetCachePlanner()->SetNodeFilterApsRate(30);
-    EXPECT_EQ(filterDrawable->cachePlanner_->GetNodeFilterApsRate(), 30);
-    filterDrawable->GetCachePlanner()->SetNodeFilterAppRate(60);
-    EXPECT_EQ(filterDrawable->cachePlanner_->GetNodeFilterAppRate(), 60);
-}
 } // namespace OHOS::Rosen

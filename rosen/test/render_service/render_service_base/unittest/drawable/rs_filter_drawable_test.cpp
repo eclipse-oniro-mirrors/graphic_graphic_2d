@@ -376,6 +376,42 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_MarkMethod, TestSize.Level1)
 }
 
 /**
+ * @tc.name: UpdateNodeFilterRateToCacheManagerTest001
+ * @tc.desc: test UpdateNodeFilterApsRateToCacheManager and UpdateNodeFilterAppRateToCacheManager without cache
+ *           manager
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, UpdateNodeFilterRateToCacheManagerTest001, TestSize.Level1)
+{
+    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    ASSERT_NE(filterDrawable, nullptr);
+    filterDrawable->cacheManager_ = nullptr;
+    // null cache manager should not crash
+    filterDrawable->GetCachePlanner()->SetNodeFilterApsRate(30);
+    filterDrawable->GetCachePlanner()->SetNodeFilterAppRate(60);
+}
+
+/**
+ * @tc.name: UpdateNodeFilterRateToCacheManagerTest002
+ * @tc.desc: test UpdateNodeFilterApsRateToCacheManager and UpdateNodeFilterAppRateToCacheManager write rates into
+ *           cache update manager
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, UpdateNodeFilterRateToCacheManagerTest002, TestSize.Level1)
+{
+    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    ASSERT_NE(filterDrawable, nullptr);
+    filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
+
+    filterDrawable->GetCachePlanner()->SetNodeFilterApsRate(30);
+    EXPECT_EQ(filterDrawable->cachePlanner_->skipFrameController_.nodeFilterApsRate_, 30);
+    filterDrawable->GetCachePlanner()->SetNodeFilterAppRate(60);
+    EXPECT_EQ(filterDrawable->cachePlanner_->skipFrameController_.nodeFilterAppRate_, 60);
+}
+
+/**
  * @tc.name: RSFilterDrawable_IsMethodCalledFromMain
  * @tc.desc: Test RSFilterDrawable IsMethodCalledFromMain
  * @tc.type: FUNC
