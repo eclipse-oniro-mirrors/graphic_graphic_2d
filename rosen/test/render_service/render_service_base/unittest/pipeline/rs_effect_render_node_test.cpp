@@ -220,8 +220,7 @@ HWTEST_F(RSEffectRenderNodeTest, UpdateFilterCacheWithSelfDirtyTest001, TestSize
     effectRenderNode.UpdateFilterCacheWithSelfDirty();
     EXPECT_EQ(effectRenderNode.GetFilterDrawable(false), nullptr);
     auto filterDrawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
-    effectRenderNode.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] =
-        filterDrawable;
+    effectRenderNode.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] = filterDrawable;
     filterDrawable->cachePlanner_->cacheContext_.forceUseCache = true;
     effectRenderNode.UpdateFilterCacheWithSelfDirty();
     filterDrawable->cachePlanner_->cacheContext_.forceUseCache = false;

@@ -1521,39 +1521,158 @@ HWTEST_F(RSRenderFilterBaseTest, CheckEnableEDR002, TestSize.Level1)
     EXPECT_NE(filter->nextEffect_, nullptr);
 }
 
-HWTEST_F(RSRenderFilterBaseTest, FilterCanSkipFrame001, TestSize.Level1)
+/**
+ * @tc.name: CanSkipFrameForUnsupportedFilter001
+ * @tc.desc: A filter type without a skip-frame traits specialization is never skippable.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, CanSkipFrameForUnsupportedFilter001, TestSize.Level1)
 {
+    // BLUR with its default radius (0) is below SKIP_FRAME_BLUR_THRESHOLD, so
+    // CanSkipFrame answers false and the whole chain is not skippable.
     auto blurFilter = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
     ASSERT_NE(blurFilter, nullptr);
+
     EXPECT_FALSE(blurFilter->CanSkipFrame());
+}
 
-    auto materialBlurFilter = RSNGRenderFilterBase::Create(RSNGEffectType::MATERIAL_BLUR);
-    ASSERT_NE(materialBlurFilter, nullptr);
-    EXPECT_FALSE(materialBlurFilter->CanSkipFrame());
+/**
+ * @tc.name: CanSkipFrameForFrostedGlassBlur002
+ * @tc.desc: FROSTED_GLASS_BLUR skips only when its client switch is on and radius > 25.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, CanSkipFrameForFrostedGlassBlur002, TestSize.Level1)
+{
+    auto filter = RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS_BLUR);
+    ASSERT_NE(filter, nullptr);
+    auto frostedGlassBlur = std::static_pointer_cast<RSNGRenderFrostedGlassBlurFilter>(filter);
+    ASSERT_NE(frostedGlassBlur, nullptr);
 
-    auto frostedGlassBlurFilter =
-        RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS_BLUR);
-    ASSERT_NE(frostedGlassBlurFilter, nullptr);
-    EXPECT_FALSE(frostedGlassBlurFilter->CanSkipFrame());
+    // Default: client switch off -> not skippable regardless of radius.
+    EXPECT_FALSE(frostedGlassBlur->CanSkipFrame());
 
-    auto frostedGlassFilter =
-        RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS);
-    ASSERT_NE(frostedGlassFilter, nullptr);
-    EXPECT_FALSE(frostedGlassFilter->CanSkipFrame());
-
-    auto materialBlur = std::static_pointer_cast<RSNGRenderMaterialBlurFilter>(materialBlurFilter);
-    materialBlur->Setter<MaterialBlurRadiusRenderTag>(30.0f);
-    EXPECT_TRUE(materialBlur->CanSkipFrame());
-
-    auto frostedGlassBlur = std::static_pointer_cast<RSNGRenderFrostedGlassBlurFilter>(frostedGlassBlurFilter);
+    // Switch on but radius at the threshold (25) -> not skippable (strictly greater required).
     frostedGlassBlur->Setter<FrostedGlassBlurSkipFrameEnableRenderTag>(true);
-    frostedGlassBlur->Setter<FrostedGlassBlurRadiusRenderTag>(30.0f);
+    frostedGlassBlur->Setter<FrostedGlassBlurRadiusRenderTag>(25.0f);
+    EXPECT_FALSE(frostedGlassBlur->CanSkipFrame());
+
+    // Switch on and radius above the threshold -> skippable.
+    frostedGlassBlur->Setter<FrostedGlassBlurRadiusRenderTag>(30.5f);
     EXPECT_TRUE(frostedGlassBlur->CanSkipFrame());
 
-    auto frostedGlass = std::static_pointer_cast<RSNGRenderFrostedGlassFilter>(frostedGlassFilter);
+    // Switch off again with a large radius -> not skippable.
+    frostedGlassBlur->Setter<FrostedGlassBlurSkipFrameEnableRenderTag>(false);
+    EXPECT_FALSE(frostedGlassBlur->CanSkipFrame());
+}
+
+/**
+ * @tc.name: CanSkipFrameForFrostedGlass003
+ * @tc.desc: FROSTED_GLASS skips when main radius > 25, or main*secondary > 25, with switch on.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, CanSkipFrameForFrostedGlass003, TestSize.Level1)
+{
+    auto filter = RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS);
+    ASSERT_NE(filter, nullptr);
+    auto frostedGlass = std::static_pointer_cast<RSNGRenderFrostedGlassFilter>(filter);
+    ASSERT_NE(frostedGlass, nullptr);
+
+    // Main radius above the threshold -> skippable.
     frostedGlass->Setter<FrostedGlassSkipFrameEnableRenderTag>(true);
-    frostedGlass->Setter<FrostedGlassBlurParamsRenderTag>(Vector2f(30.0f, 1.0f));
+    frostedGlass->Setter<FrostedGlassBlurParamsRenderTag>(Vector2f(30.0f, 10.0f));
     EXPECT_TRUE(frostedGlass->CanSkipFrame());
+
+    // Main radius at/below threshold and main*secondary at/below threshold -> not skippable.
+    frostedGlass->Setter<FrostedGlassBlurParamsRenderTag>(Vector2f(25.0f, 1.0f));
+    EXPECT_FALSE(frostedGlass->CanSkipFrame());
+
+    // Main radius below threshold but main*secondary above threshold -> skippable.
+    frostedGlass->Setter<FrostedGlassBlurParamsRenderTag>(Vector2f(10.0f, 3.0f));
+    EXPECT_TRUE(frostedGlass->CanSkipFrame());
+
+    // Client switch off -> not skippable even with a large radius.
+    frostedGlass->Setter<FrostedGlassBlurParamsRenderTag>(Vector2f(30.0f, 10.0f));
+    frostedGlass->Setter<FrostedGlassSkipFrameEnableRenderTag>(false);
+    EXPECT_FALSE(frostedGlass->CanSkipFrame());
+}
+
+/**
+ * @tc.name: CanSkipFrameMergesChain004
+ * @tc.desc: A multi-link chain is skippable only when every link is skippable (AND).
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, CanSkipFrameMergesChain004, TestSize.Level1)
+{
+    auto frostedGlassFilter = RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS);
+    ASSERT_NE(frostedGlassFilter, nullptr);
+    auto frostedGlass = std::static_pointer_cast<RSNGRenderFrostedGlassFilter>(frostedGlassFilter);
+    ASSERT_NE(frostedGlass, nullptr);
+    frostedGlass->Setter<FrostedGlassSkipFrameEnableRenderTag>(true);
+    frostedGlass->Setter<FrostedGlassBlurParamsRenderTag>(Vector2f(30.0f, 5.0f));
+
+    auto frostedGlassBlurFilter = RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS_BLUR);
+    ASSERT_NE(frostedGlassBlurFilter, nullptr);
+    auto frostedGlassBlur =
+        std::static_pointer_cast<RSNGRenderFrostedGlassBlurFilter>(frostedGlassBlurFilter);
+    ASSERT_NE(frostedGlassBlur, nullptr);
+    frostedGlassBlur->Setter<FrostedGlassBlurSkipFrameEnableRenderTag>(true);
+    frostedGlassBlur->Setter<FrostedGlassBlurRadiusRenderTag>(30.0f);
+
+    frostedGlassFilter->nextEffect_ = frostedGlassBlurFilter;
+
+    // Both links are skippable -> the chain is skippable.
+    EXPECT_TRUE(frostedGlassFilter->CanSkipFrame());
+}
+
+/**
+ * @tc.name: CanSkipFrameDisabledWhenAnyLinkDisabled005
+ * @tc.desc: One non-skippable link disables the whole chain (chained AND).
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, CanSkipFrameDisabledWhenAnyLinkDisabled005, TestSize.Level1)
+{
+    auto frostedGlassFilter = RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS);
+    ASSERT_NE(frostedGlassFilter, nullptr);
+    auto frostedGlass = std::static_pointer_cast<RSNGRenderFrostedGlassFilter>(frostedGlassFilter);
+    ASSERT_NE(frostedGlass, nullptr);
+    frostedGlass->Setter<FrostedGlassSkipFrameEnableRenderTag>(true);
+    frostedGlass->Setter<FrostedGlassBlurParamsRenderTag>(Vector2f(30.0f, 5.0f));
+
+    auto frostedGlassBlurFilter = RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS_BLUR);
+    ASSERT_NE(frostedGlassBlurFilter, nullptr);
+    auto frostedGlassBlur =
+        std::static_pointer_cast<RSNGRenderFrostedGlassBlurFilter>(frostedGlassBlurFilter);
+    ASSERT_NE(frostedGlassBlur, nullptr);
+    // Second link disabled -> the chain must not skip.
+    frostedGlassBlur->Setter<FrostedGlassBlurSkipFrameEnableRenderTag>(false);
+    frostedGlassBlur->Setter<FrostedGlassBlurRadiusRenderTag>(30.0f);
+
+    frostedGlassFilter->nextEffect_ = frostedGlassBlurFilter;
+
+    EXPECT_FALSE(frostedGlassFilter->CanSkipFrame());
+}
+
+/**
+ * @tc.name: CanSkipFrameChainWithUnsupportedLink006
+ * @tc.desc: A supported link followed by an unsupported link disables the whole chain.
+ *@tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, CanSkipFrameChainWithUnsupportedLink006, TestSize.Level1)
+{
+    auto frostedGlassFilter = RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS);
+    ASSERT_NE(frostedGlassFilter, nullptr);
+    auto frostedGlass = std::static_pointer_cast<RSNGRenderFrostedGlassFilter>(frostedGlassFilter);
+    ASSERT_NE(frostedGlass, nullptr);
+    frostedGlass->Setter<FrostedGlassSkipFrameEnableRenderTag>(true);
+    frostedGlass->Setter<FrostedGlassBlurParamsRenderTag>(Vector2f(30.0f, 5.0f));
+
+    auto blurFilter = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
+    ASSERT_NE(blurFilter, nullptr);
+
+    frostedGlassFilter->nextEffect_ = blurFilter;
+
+    // The first link is skippable but the unsupported BLUR link is not.
+    EXPECT_FALSE(frostedGlassFilter->CanSkipFrame());
 }
 
 HWTEST_F(RSRenderFilterBaseTest, PrepareForForeground001, TestSize.Level1)
