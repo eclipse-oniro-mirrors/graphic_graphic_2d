@@ -17,6 +17,7 @@
 #include <memory>
 #include <parameters.h>
 
+#include "filter_cache_test_base.h"
 #include "common/rs_occlusion_region.h"
 #include "common/rs_rect.h"
 #include "hpae_base/rs_hpae_base_data.h"
