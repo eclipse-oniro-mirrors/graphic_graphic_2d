@@ -249,7 +249,7 @@ size_t RSCustomModifierDrawable::GetMemorySize() const
         if (cmdList) {
             total += cmdList->GetSize();
         }
-    }  
+    }
     return total;
 }
 
