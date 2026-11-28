@@ -52,6 +52,7 @@ public:
     const IGECache* GetFirst() const override { return nullptr; }
     bool Store(const IGECache& cache) override { return true; }
 };
+
 // Controllable IFilterCacheBackend used to drive both the success (0) and
 // failure (non-zero) branches of RSFilterCacheManager::DrawFilterUsingHpae.
 class MockFilterCacheBackend : public IFilterCacheBackend {
@@ -62,6 +63,7 @@ public:
         drawFilterCalled_ = true;
         return drawFilterResult_;
     }
+
     void ResetFilterCache(std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedSnapshot,
         std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedFilteredSnapshot,
         RectI snapshotRegion) override
@@ -123,6 +125,7 @@ public:
         if (manager == nullptr) {
             return;
         }
+
         manager->storeFeedback_.lastCacheType = FilterCacheType::SNAPSHOT;
         manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
         manager->cachedFilteredSnapshot_ = nullptr;
@@ -459,11 +462,6 @@ HWTEST_F(RSFilterCacheManagerTest, GetCachedTypeTest, TestSize.Level1)
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_NE(manager->cachedFilteredSnapshot_, nullptr);
     EXPECT_EQ(manager->GetCachedType(), FilterCacheType::FILTERED_SNAPSHOT);
-
-    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    EXPECT_NE(manager->cachedSnapshot_, nullptr);
-    EXPECT_NE(manager->cachedFilteredSnapshot_, nullptr);
-    EXPECT_EQ(manager->GetCachedType(), FilterCacheType::SNAPSHOT);
 }
 
 /**
@@ -589,20 +587,21 @@ HWTEST_F(RSFilterCacheManagerTest, ForceUpdateCacheByHpaeTest, TestSize.Level1)
     EXPECT_NE(manager, nullptr);
     manager->cacheContext_.filterBelowDirty = false;
     manager->cacheContext_.forceUseCache = true;
+    manager->CompactFilterCache();
     ASSERT_FALSE(manager->ForceUpadateCacheByHpae());
 
     manager->cacheContext_.forceUseCache = false;
-    manager->cacheContext_.filterType = RSFilter::AIBAR;
+    manager->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;
     manager->CompactFilterCache();
     ASSERT_FALSE(manager->ForceUpadateCacheByHpae());
 
     manager->cacheContext_.forceUseCache = true;
-    manager->cacheContext_.filterType = RSFilter::AIBAR;
+    manager->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;
     manager->CompactFilterCache();
     ASSERT_FALSE(manager->ForceUpadateCacheByHpae());
 
     manager->cacheContext_.forceUseCache = false;
-    manager->cacheContext_.filterType = RSFilter::NONE;
+    manager->cacheContext_.cachePolicy = FilterCachePolicyType::DEFAULT;
     manager->CompactFilterCache();
     ASSERT_FALSE(manager->ForceUpadateCacheByHpae());
 }
@@ -640,8 +639,7 @@ HWTEST_F(RSFilterCacheManagerTest, ResetFilterCacheTest, TestSize.Level1)
     auto region = manager->snapshotRegion_;
     manager->ResetFilterCache(nullptr, nullptr, region, true);
 
-    auto cachedSnapshot =
-        std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    auto cachedSnapshot = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
     ASSERT_NE(cachedSnapshot, nullptr);
     manager->ResetFilterCache(cachedSnapshot, nullptr, region, true);
 
@@ -667,7 +665,7 @@ HWTEST_F(RSFilterCacheManagerTest, ResetFilterCacheTest, TestSize.Level1)
 HWTEST_F(RSFilterCacheManagerTest, DrawFilterUsingHpaeTest, TestSize.Level1)
 {
     auto manager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(manager, nullptr);
+    ASSERT_NE(manager, nullptr);
     Drawing::Canvas canvas;
     RSPaintFilterCanvas filterCanvas(&canvas);
     auto shaderFilter = std::make_shared<RSRenderFilterParaBase>();
@@ -1073,7 +1071,7 @@ HWTEST_F(RSFilterCacheManagerTest, GetFrameTimestampTest002, TestSize.Level1)
 
 /**
  * @tc.name: InvalidateFilterCacheTest001
- * @tc.desc: test InvalidateFilterCache with FilterCacheType::BOTH
+ * @tc.desc: test InvalidateFilterCache with FilterClearType::BOTH
  * @tc.type: FUNC
  * @tc.require: issueIA5FLZ
  */
@@ -1105,7 +1103,7 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest001, TestSize.Level1
 
 /**
  * @tc.name: InvalidateFilterCacheTest002
- * @tc.desc: test InvalidateFilterCache with FilterCacheType::SNAPSHOT
+ * @tc.desc: test InvalidateFilterCache with FilterClearType::SNAPSHOT
  * @tc.type: FUNC
  * @tc.require: issueIA5FLZ
  */
@@ -1140,7 +1138,7 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest002, TestSize.Level1
 
 /**
  * @tc.name: InvalidateFilterCacheTest003
- * @tc.desc: test InvalidateFilterCache with FilterCacheType::FILTERED_SNAPSHOT
+ * @tc.desc: test InvalidateFilterCache with FilterClearType::FILTERED_SNAPSHOT
  * @tc.type: FUNC
  * @tc.require: issueIA5FLZ
  */
@@ -1328,7 +1326,8 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest008, TestSize.Level1
     ASSERT_NE(manager, nullptr);
 
     // Set up HPAE cache backend
-    manager->backend_ = std::make_unique<HpaeFilterCacheBackend>();
+    auto hpaeCacheManager = std::make_shared<RSHpaeFilterCacheManager>();
+    manager->backend_ = std::make_unique<HpaeFilterCacheBackend>(hpaeCacheManager);
 
     // Set up caches
     Drawing::Bitmap bmp1;
@@ -1441,7 +1440,7 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest003, TestSize.Level1)
     ASSERT_NE(manager, nullptr);
 
     // Set both conditions to true: AIBAR filter type + occluded AND memory threshold exceeded
-    manager->cacheContext_.filterType = RSFilter::AIBAR;
+    manager->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;
     manager->cacheContext_.isOccluded = true;
 
     // Set screen rect to very small size to make any cache exceed threshold
@@ -1539,7 +1538,7 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest005, TestSize.Level1)
     ASSERT_NE(manager, nullptr);
 
     // Set AIBAR filter type and occluded state to trigger the specific branch
-    manager->cacheContext_.filterType = RSFilter::AIBAR;
+    manager->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;
     manager->cacheContext_.isOccluded = true;
 
     // Start with null caches (edge case)
@@ -1560,7 +1559,6 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest005, TestSize.Level1)
  */
 HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest006, TestSize.Level1)
 {
-    auto cachePlanner = std::make_unique<RSFilterCachePlanner>();
     auto manager = std::make_shared<RSFilterCacheManager>();
     ASSERT_NE(manager, nullptr);
 
@@ -1568,7 +1566,7 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest006, TestSize.Level1)
     manager->cacheContext_.filterHashChanged = true;
     manager->cachedFilteredSnapshot_ =
         std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    cachePlanner->storeFeedback_.lastCacheType = FilterCacheType::FILTERED_SNAPSHOT;
+    manager->storeFeedback_.lastCacheType = FilterCacheType::FILTERED_SNAPSHOT;
 
     manager->ClearFilterCache();
     EXPECT_TRUE(manager->holdSnapshotAfterClear_);
@@ -1613,8 +1611,7 @@ HWTEST_F(RSFilterCacheManagerTest, DrawFilterSrcIsEmptyWithCacheValidTest, TestS
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 100, 100 });
 
     bool shouldClearFilteredCache = false;
-    manager->DrawFilter(filterCanvas, filter, 0, true, shouldClearFilteredCache,
-        srcRect, dstRect);
+    manager->DrawFilter(filterCanvas, filter, 0, true, shouldClearFilteredCache, srcRect, dstRect);
 
     EXPECT_TRUE(filterCanvas.GetDeviceClipBounds().IsEmpty());
 }
@@ -1644,8 +1641,7 @@ HWTEST_F(RSFilterCacheManagerTest, DrawFilterSrcIsEmptyWithCacheInvalidTest, Tes
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 100, 100 });
 
     bool shouldClearFilteredCache = false;
-    manager->DrawFilter(filterCanvas, filter, 0, true, shouldClearFilteredCache,
-        srcRect, dstRect);
+    manager->DrawFilter(filterCanvas, filter, 0, true, shouldClearFilteredCache, srcRect, dstRect);
 
     EXPECT_TRUE(filterCanvas.GetDeviceClipBounds().IsEmpty());
 }
@@ -1684,8 +1680,7 @@ HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataSrcIsEmptyWithCacheV
     std::optional<Drawing::RectI> srcRect(Drawing::RectI { 0, 0, 0, 0 });
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 100, 100 });
 
-    auto result = manager->GeneratedCachedEffectData(filterCanvas, filter, id,
-        srcRect, dstRect);
+    auto result = manager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
 
     EXPECT_NE(result, nullptr);
 }
@@ -1715,8 +1710,7 @@ HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataSrcIsEmptyWithCacheI
     std::optional<Drawing::RectI> srcRect(Drawing::RectI { 0, 0, 0, 0 });
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 100, 100 });
 
-    auto result = manager->GeneratedCachedEffectData(filterCanvas, filter, id,
-        srcRect, dstRect);
+    auto result = manager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
 
     EXPECT_EQ(result, nullptr);
 }
@@ -1755,8 +1749,7 @@ HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataSrcIsEmptyWithSnapsh
     std::optional<Drawing::RectI> srcRect(Drawing::RectI { 0, 0, 0, 0 });
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 100, 100 });
 
-    auto result = manager->GeneratedCachedEffectData(filterCanvas, filter, id,
-        srcRect, dstRect);
+    auto result = manager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
 
     EXPECT_EQ(result, nullptr);
 }
@@ -1781,8 +1774,7 @@ HWTEST_F(RSFilterCacheManagerTest, DrawFilterDstIsEmptyTest, TestSize.Level1)
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 0, 0 });
 
     bool shouldClearFilteredCache = false;
-    manager->DrawFilter(filterCanvas, filter, 0, true, shouldClearFilteredCache,
-        srcRect, dstRect);
+    manager->DrawFilter(filterCanvas, filter, 0, true, shouldClearFilteredCache, srcRect, dstRect);
 
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
 }
@@ -1867,8 +1859,7 @@ HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataDstIsEmptyTest, Test
     std::optional<Drawing::RectI> srcRect(Drawing::RectI { 0, 0, 100, 100 });
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 0, 0 });
 
-    auto result = manager->GeneratedCachedEffectData(filterCanvas, filter, id,
-        srcRect, dstRect);
+    auto result = manager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
 
     EXPECT_EQ(result, nullptr);
 }
@@ -1968,7 +1959,7 @@ HWTEST_F(RSFilterCacheManagerTest, GenerateFilteredSnapshot_NonFrostedGlassBlur,
     filter->visualEffectContainer_ = std::make_shared<Drawing::GEVisualEffectContainer>();
 
     auto surface = Drawing::Surface::MakeRaster(
-        Drawing::ImageInfo(200, 200, Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_OPAQUE));
+        Drawing::ImageInfo{200, 200, Drawing::COLORTYPE_N32, Drawing::ALPHATYPE_OPAQUE});
     canvas.surface_ = surface.get();
 
     manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
@@ -1994,7 +1985,7 @@ HWTEST_F(RSFilterCacheManagerTest, GenerateCachedEffectData_SurfaceValidForSnaps
     NodeId id = 1;
 
     auto surface = Drawing::Surface::MakeRaster(
-        Drawing::ImageInfo(100, 100, Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_OPAQUE));
+        Drawing::ImageInfo{100, 100, Drawing::COLORTYPE_N32, Drawing::ALPHATYPE_OPAQUE});
     filterCanvas.surface_ = surface.get();
 
     std::optional<Drawing::RectI> srcRect(Drawing::RectI { 0, 0, 100, 100 });

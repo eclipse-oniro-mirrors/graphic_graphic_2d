@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -7,13 +7,13 @@
  *     http://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, Hardware
- * distributed under the License is distributed on an "AS IS" BASIS,
+ * and/or software distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
 
- #include <gtest/gtest.h>
+#include <gtest/gtest.h>
 
 #include "effect/rs_render_filter_base.h"
 #include "effect/rs_render_property_tag.h"
@@ -723,24 +723,6 @@ HWTEST_F(RSFilterCachePlannerTest, ResolveCacheStateForHashChangeWithFilteredCac
 }
 
 /**
- * @tc.name: ClearFilterCacheForPendingPurgeWithoutDirty
- * @tc.desc: test results of ResolveCacheState
- * @tc.type: FUNC
- * @tc.require: issueICD8D6
- */
-HWTEST_F(RSFilterCachePlannerTest, ClearFilterCacheForPendingPurgeWithoutDirty, TestSize.Level1)
-{
-    auto planner = std::make_shared<RSFilterCachePlanner>();
-    EXPECT_NE(planner, nullptr);
-    BuildCache(planner);
-    planner->skipFrameController_.pendingPurge_ = true;
-
-    planner->ResolveCacheState();
-
-    EXPECT_EQ(planner->cacheContext_.clearType, FilterClearType::BOTH);
-}
-
-/**
  * @tc.name: ResolveCacheStateForHashChangeWithSnapshotCache
  * @tc.desc: test results of ResolveCacheState
  * @tc.type: FUNC
@@ -757,6 +739,24 @@ HWTEST_F(RSFilterCachePlannerTest, ResolveCacheStateForHashChangeWithSnapshotCac
     planner->ResolveCacheState();
 
     EXPECT_EQ(planner->cacheContext_.clearType, FilterClearType::FILTERED_SNAPSHOT);
+}
+
+/**
+ * @tc.name: ClearFilterCacheForPendingPurgeWithoutDirty
+ * @tc.desc: test results of ResolveCacheState
+ * @tc.type: FUNC
+ * @tc.require: issueICD8D6
+ */
+HWTEST_F(RSFilterCachePlannerTest, ClearFilterCacheForPendingPurgeWithoutDirty, TestSize.Level1)
+{
+    auto planner = std::make_shared<RSFilterCachePlanner>();
+    EXPECT_NE(planner, nullptr);
+    BuildCache(planner);
+    planner->skipFrameController_.pendingPurge_ = true;
+
+    planner->ResolveCacheState();
+
+    EXPECT_EQ(planner->cacheContext_.clearType, FilterClearType::BOTH);
 }
 
 /**
