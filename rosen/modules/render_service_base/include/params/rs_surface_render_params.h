@@ -1023,7 +1023,7 @@ public:
 
 private:
     void SyncVisibleRegions(RSSurfaceRenderParams* targetSurfaceParams) const;
-    bool GetScreenInfoIfNeedRogScale(ScreenInfo& screenInfo) const;
+    bool GetRogScaleIfNeed(float& rogWidthRatio, float& rogHeightRatio) const;
 
     RSSurfaceNodeType rsSurfaceNodeType_ = RSSurfaceNodeType::DEFAULT;
     SelfDrawingNodeType selfDrawingType_ = SelfDrawingNodeType::DEFAULT;
