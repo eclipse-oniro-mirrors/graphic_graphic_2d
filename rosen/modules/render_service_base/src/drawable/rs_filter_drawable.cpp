@@ -98,8 +98,8 @@ void RSFilterDrawable::OnSync()
 
     if (cachePlanner_ == nullptr || cacheManager_ == nullptr || renderFilter_ == nullptr) {
         ROSEN_LOGD("Clear filter cache failed or no need to clear cache, "
-                   "cacheManager:%{public}d, filter:%{public}d",
-            cacheManager_ != nullptr, renderFilter_ == nullptr);
+                   "cachePlanner:%{public}d, cacheManager:%{public}d, filter:%{public}d",
+            cachePlanner_ != nullptr, cacheManager_ != nullptr, renderFilter_ == nullptr);
         return;
     }
     cacheManager_->ApplyCacheContext(cachePlanner_->BuildCacheContext());

@@ -319,10 +319,8 @@ HWTEST_F(RSEffectUtilsTest, UpdateNodeFilterRateToDrawableTest001, TestSize.Leve
     // node without any filter properties: rates must not be written to the drawable
     RSEffectUtils::UpdateNodeFilterApsRateToDrawable(node, 30);
     RSEffectUtils::UpdateNodeFilterAppRateToDrawable(node, 60);
-    EXPECT_EQ(materialDrawable->cachePlanner_->GetNodeFilterApsRate(),
-        INVALID_FILTER_RATE);
-    EXPECT_EQ(materialDrawable->cachePlanner_->GetNodeFilterAppRate(),
-        INVALID_FILTER_RATE);
+    EXPECT_EQ(materialDrawable->cachePlanner_->GetNodeFilterApsRate(), INVALID_FILTER_RATE);
+    EXPECT_EQ(materialDrawable->cachePlanner_->GetNodeFilterAppRate(), INVALID_FILTER_RATE);
 }
 
 /**

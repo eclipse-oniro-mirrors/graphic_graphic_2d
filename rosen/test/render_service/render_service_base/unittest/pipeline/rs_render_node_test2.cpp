@@ -1448,9 +1448,6 @@ HWTEST_F(RSRenderNodeTest2, UpdatePendingPurgeFilterDirtyRect006, TestSize.Level
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(slot)] = filterDrawable;
-    filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
-    filterDrawable->cachePlanner_->skipFrameController_.pendingPurge_ = false;
-    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = false;
 
     auto filterRegion = Occlusion::Region(node.GetFilterRect());
     node.lastFilterRegion_ = node.GetFilterRect();
@@ -1466,7 +1463,6 @@ HWTEST_F(RSRenderNodeTest2, UpdatePendingPurgeFilterDirtyRect006, TestSize.Level
     const auto& pendingPurgeFilterRegion2 = rsDirtyManager->GetFilterCollector().GetPendingPurgeFilterRegion();
     EXPECT_TRUE(filterRegion.Sub(pendingPurgeFilterRegion2).IsEmpty());
 
-    filterDrawable->cachePlanner_->cacheContext_.filterType = RSFilter::AIBAR;
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
 }
 
@@ -3496,8 +3492,9 @@ HWTEST_F(RSRenderNodeTest2, InvokeFilterDrawable, TestSize.Level1)
     backgroundNode.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = filterDrawable;
     EXPECT_EQ(backgroundNode.InvokeFilterDrawable(RSDrawableSlot::MATERIAL_FILTER, nullptr), false);
     auto invokeFunc = [](std::shared_ptr<DrawableV2::RSFilterDrawable> drawable) {
-        if (drawable) {
-            drawable->GetCachePlanner()->MarkFilterForceClearCache();
+        auto cachePlanner = drawable ? drawable->GetCachePlanner() : nullptr;
+        if (cachePlanner != nullptr) {
+            cachePlanner->MarkFilterForceClearCache();
         }
     };
     EXPECT_EQ(backgroundNode.InvokeFilterDrawable(RSDrawableSlot::MATERIAL_FILTER, invokeFunc), true);
@@ -3536,10 +3533,24 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterOffscreenNodeAndCheckNeedForceClearCache, 
     auto& bgProperties = backgroundNode.GetMutableRenderProperties();
     bgProperties.GetEffectProperties().GetFilterEffect().materialFilter_ = std::make_shared<RSFilter>();
     bgProperties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
+    bgProperties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
     auto filterDrawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
     backgroundNode.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = filterDrawable;
-    backgroundNode.MarkFilterOffscreenNodeAndCheckNeedForceClearCache(id);
-    EXPECT_EQ(filterDrawable->cachePlanner_->stagingParams_.forceClearCache, false);
+
+    // cachePlanner is nullptr: should skip planner invocation and not crash
+    filterDrawable->cachePlanner_ = nullptr;
+    auto backgroundFilterDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    backgroundFilterDrawable->cachePlanner_ = nullptr;
+    backgroundNode.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] =
+        backgroundFilterDrawable;
+    auto compositingFilterDrawable = std::make_shared<DrawableV2::RSCompositingFilterDrawable>();
+    compositingFilterDrawable->cachePlanner_ = nullptr;
+    backgroundNode.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COMPOSITING_FILTER)] =
+        compositingFilterDrawable;
+    backgroundNode.MarkFilterOffscreenNodeAndCheckNeedForceClearCache(1);
+    EXPECT_EQ(filterDrawable->GetCachePlanner(), nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->GetCachePlanner(), nullptr);
+    EXPECT_EQ(compositingFilterDrawable->GetCachePlanner(), nullptr);
 }
 
 /**

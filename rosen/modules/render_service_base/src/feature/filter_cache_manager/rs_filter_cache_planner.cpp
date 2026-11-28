@@ -23,7 +23,6 @@
 
 namespace OHOS {
 namespace Rosen {
-
 namespace {
 // Local telemetry helper (free function): keeps BLUR_CLEAR_CACHE_REASON and the
 // perf-monitor reporter out of the planner header to avoid include cycles
@@ -315,7 +314,7 @@ FilterCacheState RSFilterCachePlanner::ComputeNextState() const
     if (NeedClearBoth()) {
         RS_TRACE_NAME_FMT("RSFilterCachePlanner::ComputeNextState:NEED_CLEAR_BOTH. nodeId[%llu] "
             "forceClearCache:%d filterRegionChanged:%d rotationChanged:%d "
-            "IsPendingPurge:%d filterBelowDirty:%d IsExaustedSkipFrame:%d.",
+            "IsPendingPurge:%d filterBelowDirty:%d IsExhaustedSkipFrame:%d.",
             nodeId_, stagingParams_.forceClearCache, cacheContext_.filterRegionChanged,
             stagingParams_.rotationChanged, skipFrameController_.IsPendingPurge(), cacheContext_.filterBelowDirty,
             skipFrameController_.IsExhaustedSkipFrame());
