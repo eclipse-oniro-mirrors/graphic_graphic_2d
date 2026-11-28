@@ -814,35 +814,6 @@ HWTEST_F(GpuContextTest, PurgeTrimMemory2InitStateTest001, TestSize.Level1)
     ASSERT_TRUE(gpuContext != nullptr);
     gpuContext->PurgeTrimMemory2InitState();
 }
-
-/**
- * @tc.name: SetDebugTimeSenderTest001
- * @tc.desc: Test SetDebugTimeSender with default-constructed GPUContext (impl_ is null)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(GpuContextTest, SetDebugTimeSenderTest001, TestSize.Level1)
-{
-    auto gpuContext = std::make_unique<GPUContext>();
-    ASSERT_TRUE(gpuContext != nullptr);
-    auto sender = [](uint64_t, uint32_t, float*) {};
-    gpuContext->SetDebugTimeSender(sender);
-}
-
-/**
- * @tc.name: SetDebugTimeSenderTest002
- * @tc.desc: Test SetDebugTimeSender with impl_ set to null (covers false branch)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(GpuContextTest, SetDebugTimeSenderTest002, TestSize.Level1)
-{
-    auto gpuContext = std::make_unique<GPUContext>();
-    ASSERT_TRUE(gpuContext != nullptr);
-    gpuContext->impl_.reset();
-    auto sender = [](uint64_t, uint32_t, float*) {};
-    gpuContext->SetDebugTimeSender(sender);
-}
 } // namespace Drawing
 } // namespace Rosen
 } // namespace OHOS

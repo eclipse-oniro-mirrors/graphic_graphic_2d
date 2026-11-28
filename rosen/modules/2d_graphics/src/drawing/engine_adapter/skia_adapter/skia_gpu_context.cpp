@@ -659,9 +659,6 @@ void SkiaGPUContext::SetTextCacheEnforced(bool isEnforced)
     LOGD("SkiaGPUContext::SetTextCacheEnforced, not implement");
     return;
 }
-
-void SkiaGPUContext::SetDebugTimeSender(const std::function<void(uint64_t time, uint32_t size, float* data)> &sender) {}
-
 } // namespace Drawing
 } // namespace Rosen
 } // namespace OHOS

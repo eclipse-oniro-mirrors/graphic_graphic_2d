@@ -165,10 +165,6 @@ void RSRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
     std::shared_ptr<::trace3d::api::DebugScope> dbgScope;
     if (const TRACE3D_CORE_API_TABLE* trace3dApi = RS_PROFILER_GET_TRACE3D_API(); trace3dApi) {
         dbgScope = RS_PROFILER_TRACE3D_DEBUG_SCOPE(trace3dApi, static_cast<uint64_t>(GetId()));
-        auto getGPUContext = canvas.GetGPUContext();
-        if (getGPUContext) {
-            getGPUContext->SetDebugTimeSender(RS_PROFILER_FRAGMENT_PROCESSOR_SENDER);
-        }
     }
 
 #ifdef SUBTREE_PARALLEL_ENABLE

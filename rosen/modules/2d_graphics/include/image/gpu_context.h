@@ -426,8 +426,6 @@ public:
     void SetParam(const std::unordered_map<std::string, std::string>& params);
 
     void SetTextCacheEnforced(bool isEnforced);
-
-    void SetDebugTimeSender(const std::function<void(uint64_t time, uint32_t size, float* data)> &sender);
 private:
     std::shared_ptr<GPUContextImpl> impl_;
 };

@@ -337,24 +337,6 @@ bool RSProfiler::IsPowerOffScreen()
     return !hasScreenPowerOn;
 }
 
-void RSProfiler::SendFragmentProcessorTime(uint64_t id, uint32_t size, float* data)
-{
-    if (data == nullptr || size == 0) {
-        return;
-    }
-    std::vector<char> out;
-    DataWriter archive(out);
-    char headerType = static_cast<char>(PackageID::RS_PROFILER_FP_TIMES);
-    archive.Serialize(headerType);
-    archive.Serialize(id);
-    archive.Serialize(size);
-    for (int i = 0; i < size; ++i) {
-        archive.Serialize(data[i]);
-    }
-
-    Network::SendBinary(out.data(), out.size());
-}
-
 void DeviceInfoToCaptureData(double time, const DeviceInfo& in, RSCaptureData& out)
 {
     std::string frequency;

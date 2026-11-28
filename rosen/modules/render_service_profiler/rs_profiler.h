@@ -119,7 +119,6 @@ RSB_EXPORT const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS();
 #define RS_PROFILER_ANIMATION_DURATION_START(id, timestamp_ns) RSProfiler::AddAnimationStart(id, timestamp_ns)
 #define RS_PROFILER_ANIMATION_DURATION_STOP(id, timestamp_ns) RSProfiler::AddAnimationFinish(id, timestamp_ns)
 #define RS_PROFILER_HRP_SERVICE_ENABLED() RSProfiler::IsHrpServiceEnabled()
-#define RS_PROFILER_FRAGMENT_PROCESSOR_SENDER RSProfiler::SendFragmentProcessorTime
 #else
 #define Trace3DCoreInitRS() nullptr
 #define RS_PROFILER_GET_RENDER_FRAME_NUMBER() 0
@@ -193,7 +192,6 @@ RSB_EXPORT const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS();
 #define RS_PROFILER_ANIMATION_DURATION_START(id, timestamp_ns)
 #define RS_PROFILER_ANIMATION_DURATION_STOP(id, timestamp_ns)
 #define RS_PROFILER_HRP_SERVICE_ENABLED() false
-#define RS_PROFILER_FRAGMENT_PROCESSOR_SENDER [](uint64_t t, uint32_t sz, float* data) {}
 #endif
 
 #ifdef RS_PROFILER_ENABLED
@@ -583,7 +581,6 @@ public:
     RSB_EXPORT static void AddAnimationNodeMetrics(RSRenderNodeType type, int32_t size);
     RSB_EXPORT static void AddAnimationStart(AnimationId id, int64_t timestamp_ns);
     RSB_EXPORT static void AddAnimationFinish(AnimationId id, int64_t timestamp_ns);
-    RSB_EXPORT static void SendFragmentProcessorTime(uint64_t id, uint32_t size, float* data);
 
     RSB_EXPORT static RetCodeHrpService HrpServiceOpenFile(const HrpServiceDirInfo& dirInfo,
         const std::string& fileName, uint32_t flags, int& outFd);

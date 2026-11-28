@@ -283,31 +283,6 @@ HWTEST_F(RSProfilerTrace3DTest, GetPatchedWatchdogTime_Disabled, TestSize.Level1
 }
 
 /*
- * @tc.name: SendFragmentProcessorTime_NullData
- * @tc.desc: Test SendFragmentProcessorTime with null data pointer (early return branch)
- * @tc.type: FUNC
- * @tc.require: 23790
- */
-HWTEST_F(RSProfilerTrace3DTest, SendFragmentProcessorTime_NullData, TestSize.Level1)
-{
-    RSProfiler::testing_ = true;
-    EXPECT_NO_FATAL_FAILURE(RSProfiler::SendFragmentProcessorTime(1, 1, nullptr));
-}
-
-/*
- * @tc.name: SendFragmentProcessorTime_ZeroSize
- * @tc.desc: Test SendFragmentProcessorTime with zero size (early return branch)
- * @tc.type: FUNC
- * @tc.require: 23790
- */
-HWTEST_F(RSProfilerTrace3DTest, SendFragmentProcessorTime_ZeroSize, TestSize.Level1)
-{
-    RSProfiler::testing_ = true;
-    float data[1] = {1.0f};
-    EXPECT_NO_FATAL_FAILURE(RSProfiler::SendFragmentProcessorTime(1, 0, data));
-}
-
-/*
  * @tc.name: IsTrace3DProfilerEnabled_DefaultFalse
  * @tc.desc: Test IsTrace3DProfilerEnabled returns false when system property is not set
  * @tc.type: FUNC

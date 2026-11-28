@@ -384,13 +384,6 @@ void GPUContext::SetTextCacheEnforced(bool isEnforced)
 {
     impl_->SetTextCacheEnforced(isEnforced);
 }
-
-void GPUContext::SetDebugTimeSender(const std::function<void(uint64_t time, uint32_t size, float* data)> &sender)
-{
-    if (impl_) {
-        impl_->SetDebugTimeSender(sender);
-    }
-}
 } // namespace Drawing
 } // namespace Rosen
 } // namespace OHOS
