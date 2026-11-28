@@ -111,6 +111,20 @@ RSDrawingFilter::RSDrawingFilter(std::shared_ptr<Drawing::ImageFilter> imageFilt
 
 RSDrawingFilter::~RSDrawingFilter() {};
 
+size_t RSDrawingFilter::GetMemorySize() const
+{
+    size_t total = GetStructSize();
+    total += shaderFilters_.capacity() * sizeof(std::shared_ptr<RSRenderFilterParaBase>);
+    for (const auto& shaderFilter : shaderFilters_) {
+        if (shaderFilter) {
+            total += sizeof(*shaderFilter);
+        }
+    }
+    // imageFilter_/renderFilter_/visualEffectContainer_ describe GPU-side effects
+    // (or are shared with the render pipeline) and are excluded from CPU accounting.
+    return total;
+}
+
 std::string RSDrawingFilter::GetDescription()
 {
     std::string filterString = GetFilterTypeString();

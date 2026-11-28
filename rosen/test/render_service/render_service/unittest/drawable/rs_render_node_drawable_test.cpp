@@ -2287,4 +2287,30 @@ HWTEST_F(RSRenderNodeDrawableTest, DrawCachedImageWithDrawingFilter001, TestSize
     ASSERT_FALSE(RSSystemProperties::GetRecordingEnabled());
 }
 
+/**
+ * @tc.name: GetMemorySize_IncludesRenderParamsHeap
+ * @tc.desc: GetMemorySize equals at least the concrete struct size and exceeds the adapter base once
+ *           renderParams_ is set, covering the renderParams_ and struct contributions.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeDrawableTest, GetMemorySize_IncludesRenderParamsHeap, TestSize.Level1)
+{
+    constexpr NodeId id = 0xBEEF;
+    auto renderNode = std::make_shared<RSRenderNode>(id);
+    auto drawable = std::static_pointer_cast<RSRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(renderNode));
+    ASSERT_NE(drawable, nullptr);
+    ASSERT_NE(drawable->GetRenderParams(), nullptr);
+ 
+    const size_t structSize = drawable->GetStructSize();
+    const size_t memSize = drawable->GetMemorySize();
+    const size_t paramsStructSize = drawable->GetRenderParams()->GetStructSize();
+ 
+    EXPECT_EQ(structSize, sizeof(RSRenderNodeDrawable));
+    EXPECT_GE(memSize, structSize);
+    EXPECT_GT(memSize, sizeof(RSRenderNodeDrawableAdapter));
+    // renderParams_ contributes at least its own struct size on top of the drawable struct.
+    EXPECT_GE(memSize, structSize + paramsStructSize);
+}
 } // namespace OHOS::Rosen

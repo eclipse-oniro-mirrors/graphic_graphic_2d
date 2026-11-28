@@ -98,11 +98,6 @@ private:
     bool stagingIsCanvasNode_ = false;
     std::vector<SimpleDrawCmdListPtr> drawCmdListVec_;
     std::vector<SimpleDrawCmdListPtr> stagingDrawCmdListVec_;
-    // Memory DFX: cmd lists borrowed from modifier properties are already counted by
-    // CollectModifiersMemory, so they must not be counted again here. Lists taken from
-    // the canvas drawing node are owned by the node and are counted here only.
-    bool cmdListOwnedByProperty_ = false;
-    bool stagingCmdListOwnedByProperty_ = false;
 };
 
 // ============================================================================

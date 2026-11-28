@@ -155,6 +155,16 @@ void RSChildrenDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* re
     }
 }
 
+size_t RSChildrenDrawable::GetMemorySize() const
+{
+    // Only the vector back-buffers are CPU heap; the pointed-to adapters are owned
+    // by their render nodes (RT side) and are counted/owned elsewhere.
+    size_t total = GetStructSize();
+    total += childrenDrawableVec_.capacity() * sizeof(std::shared_ptr<RSRenderNodeDrawableAdapter>);
+    total += stagingChildrenDrawableVec_.capacity() * sizeof(std::shared_ptr<RSRenderNodeDrawableAdapter>);
+    return total;
+}
+
 // ==================== RSCustomModifierDrawable ===================
 RSDrawable::Ptr RSCustomModifierDrawable::OnGenerate(const RSRenderNode& node, ModifierNG::RSModifierType type)
 {
@@ -223,6 +233,24 @@ void RSCustomModifierDrawable::OnPurge()
             drawCmdList->Purge();
         }
     }
+}
+
+size_t RSCustomModifierDrawable::GetMemorySize() const
+{
+    size_t total = GetStructSize();
+    total += drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
+    total += stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
+    for (const auto& cmdList : drawCmdListVec_) {
+        if (cmdList) {
+            total += cmdList->GetSize();
+        }
+    }
+    for (const auto& cmdList : stagingDrawCmdListVec_) {
+        if (cmdList) {
+            total += cmdList->GetSize();
+        }
+    }  
+    return total;
 }
 
 void RSCustomModifierDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
@@ -417,6 +445,12 @@ void RSBeginBlenderDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect
     }
     RSBlenderDrawableUtils::BeginBlender(*paintFilterCanvas,
         useAdaptive ? activeBlender_ : blender_, blendApplyType_, isDangerous_);
+}
+
+size_t RSBeginBlenderDrawable::GetMemorySize() const
+{
+    // Strings are owned CPU heap; blender_/stagingBlender_ are GPU-side and excluded.
+    return GetStructSize() + propertyDescription_.capacity() + stagingPropertyDescription_.capacity();
 }
 
 RSDrawable::Ptr RSEndBlenderDrawable::OnGenerate(const RSRenderNode& node)

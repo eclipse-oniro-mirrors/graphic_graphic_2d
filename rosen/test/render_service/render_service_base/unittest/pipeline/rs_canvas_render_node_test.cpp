@@ -17,6 +17,7 @@
 
 #include "command/rs_node_command.h"
 #include "command/rs_canvas_node_command.h"
+#include "memory/rs_node_memory_info.h"
 #include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_logical_display_render_node.h"
 #include "pipeline/rs_screen_render_node.h"
@@ -996,4 +997,22 @@ HWTEST_F(RSCanvasRenderNodeTest, RSCanvasRenderNodeSizeTest, TestSize.Level0)
     ASSERT_LE(nodesize, UPPER_LIMIT);
 }
 
+/**
+ * @tc.name: CollectMemoryInfo_UsesSubclassStructSize
+ * @tc.desc: RSCanvasRenderNode::CollectMemoryInfo reports sizeof(RSCanvasRenderNode) as structSize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSCanvasRenderNodeTest, CollectMemoryInfo_UsesSubclassStructSize, TestSize.Level1)
+{
+    auto node = std::make_shared<RSCanvasRenderNode>(id, context);
+    RSNodeMemoryInfo info;
+ 
+    node->CollectMemoryInfo(info);
+ 
+    EXPECT_EQ(info.structSize, sizeof(RSCanvasRenderNode));
+    EXPECT_EQ(info.nodeId, node->GetId());
+    EXPECT_EQ(info.nodeAddr, reinterpret_cast<uintptr_t>(node.get()));
+    EXPECT_GT(info.GetSelfTotal(), 0u);
+}
 } // namespace OHOS::Rosen

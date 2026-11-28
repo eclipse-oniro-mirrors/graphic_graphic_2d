@@ -16,7 +16,9 @@
 #include "modifier/rs_render_property.h"
 
 #include <iomanip>
-
+#include "pixel_map.h"
+#include "render/rs_image.h"
+#include "render/rs_path.h"
 #include "rs_profiler.h"
 
 #include "animation/rs_spring_model.h"
@@ -460,6 +462,211 @@ size_t RSRenderProperty<SimpleDrawCmdListPtr>::GetSize() const
     size_t size = sizeof(*this);
     if (propertyData != nullptr) {
         size += propertyData->GetSize();
+    }
+    return size;
+}
+// === GetSize template specializations for pointer-type properties ===
+// These track heap memory pointed to by shared_ptr, beyond just sizeof(*this).
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<OHOS::Media::PixelMap>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        // Only count pixel data for CPU-heap allocations. DMA_ALLOC pixels
+        // live in GPU/DMA heap and SHARE_MEM_ALLOC uses ashmem mmap — neither
+        // is RS-process CPU heap. Consistent with surfaceHandler_ which only
+        // counts sizeof(RSSurfaceHandler) without recursing into SurfaceBuffer.
+        auto allocType = propertyData->GetAllocatorType();
+        if (allocType == OHOS::Media::AllocatorType::HEAP_ALLOC ||
+            allocType == OHOS::Media::AllocatorType::DEFAULT) {
+            size += static_cast<size_t>(propertyData->GetByteCount());
+        }
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderFilterBase>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        // Polymorphic: sizeof(*propertyData) would only report the base-class size;
+        // the virtual GetMemorySize returns the concrete template-object size.
+        size += propertyData->GetMemorySize();
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderShaderBase>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        size += propertyData->GetMemorySize();
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderMaskBase>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        size += propertyData->GetMemorySize();
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderShapeBase>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        // Shape trees nest through SHAPE_PTR properties; reuse the same recursion
+        // guard as Unmarshalling/CalculateHash so a (buggy) deep/cyclic tree only
+        // truncates the count instead of overflowing the stack.
+        RSShapeRecursionGuard guard;
+        if (guard.ExceedsLimit()) {
+            return size;
+        }
+        size += propertyData->GetMemorySize();
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderBlenderBase>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        size += propertyData->GetMemorySize();
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSImage>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        // Counts the compressed payload (Drawing::Data) and CPU-allocated pixel
+        // map; GPU-uploaded textures are excluded (see RSImage::GetMemorySize).
+        size += propertyData->GetMemorySize();
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSPath>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        // Includes the wrapped Drawing::Path and its verb/point arrays.
+        size += propertyData->GetMemorySize();
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<ParticleNoiseFields>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        size += sizeof(*propertyData);
+        size += propertyData->fields_.capacity() * sizeof(std::shared_ptr<ParticleNoiseField>);
+        for (const auto& field : propertyData->fields_) {
+            if (field) {
+                // Virtual dispatch: ParticleNoiseField adds the cached Perlin noise
+                // permutation vector (~1KB per field).
+                size += field->GetMemorySize();
+            }
+        }
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<ParticleRippleFields>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        size += sizeof(*propertyData);
+        size += propertyData->rippleFields_.capacity() *
+                sizeof(std::shared_ptr<ParticleRippleField>);
+        for (const auto& field : propertyData->rippleFields_) {
+            if (field) {
+                size += field->GetMemorySize();
+            }
+        }
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<ParticleVelocityFields>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        size += sizeof(*propertyData);
+        size += propertyData->velocityFields_.capacity() *
+                sizeof(std::shared_ptr<ParticleVelocityField>);
+        for (const auto& field : propertyData->velocityFields_) {
+            if (field) {
+                size += field->GetMemorySize();
+            }
+        }
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<ParticleFieldCollection>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        size += sizeof(*propertyData);
+        size += propertyData->fields_.capacity() *
+                sizeof(std::shared_ptr<ParticleFieldBase>);
+        for (const auto& field : propertyData->fields_) {
+            if (field) {
+                // Virtual GetMemorySize dispatches to the concrete noise/ripple/
+                // velocity field size.
+                size += field->GetMemorySize();
+            }
+        }
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::vector<std::shared_ptr<EmitterUpdater>>>::GetSize() const
+{
+    // Get() returns the vector itself (by value via auto), not a pointer: use
+    // empty()/member access instead of the nullptr checks of the pointer types.
+    const auto& propertyData = Get();
+    size_t size = sizeof(*this);
+    if (!propertyData.empty()) {
+        size += propertyData.capacity() * sizeof(std::shared_ptr<EmitterUpdater>);
+        for (const auto& updater : propertyData) {
+            if (updater) {
+                // EmitterUpdater's members are inline; the shape_ pointee is a
+                // Drawing shape (not pure CPU bookkeeping) and is not recursed.
+                size += sizeof(*updater);
+            }
+        }
     }
     return size;
 }

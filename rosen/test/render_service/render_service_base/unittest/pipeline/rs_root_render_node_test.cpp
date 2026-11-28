@@ -15,8 +15,10 @@
 
 #include "gtest/gtest.h"
 #include "drawable/rs_misc_drawable.h"
+#include "memory/rs_node_memory_info.h"
 #include "params/rs_render_params.h"
 #include "pipeline/rs_context.h"
+#include "pipeline/rs_dirty_region_manager.h"
 #include "pipeline/rs_root_render_node.h"
 #include "platform/common/rs_log.h"
 #include "render_thread/rs_render_thread_visitor.h"
@@ -192,5 +194,67 @@ HWTEST_F(RSRootRenderNodeTest, Destructor003, TestSize.Level1)
     EXPECT_TRUE(taskExecuted);
 }
 
+/**
+ * @tc.name: CollectMemoryInfo_BaseOnlyStructSize
+ * @tc.desc: A bare root node reports sizeof(RSRootRenderNode) with no misc details.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRootRenderNodeTest, CollectMemoryInfo_BaseOnlyStructSize, TestSize.Level1)
+{
+    auto node = std::make_shared<RSRootRenderNode>(id, context);
+    RSNodeMemoryInfo info;
+ 
+    node->CollectMemoryInfo(info);
+ 
+    EXPECT_EQ(info.structSize, sizeof(RSRootRenderNode));
+    EXPECT_EQ(info.nodeId, node->GetId());
+    EXPECT_GT(info.GetSelfTotal(), 0u);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_DirtyManagerCounted
+ * @tc.desc: dirtyManager_ is counted into miscPtrSize with a shared detail entry.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRootRenderNodeTest, CollectMemoryInfo_DirtyManagerCounted, TestSize.Level1)
+{
+    auto node = std::make_shared<RSRootRenderNode>(id, context);
+    node->dirtyManager_ = std::make_shared<RSDirtyRegionManager>();
+    RSNodeMemoryInfo info;
+ 
+    node->CollectMemoryInfo(info);
+ 
+    EXPECT_GE(info.miscPtrSize, sizeof(RSDirtyRegionManager));
+    bool foundDirty = false;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "dirtyManager_") {
+            foundDirty = true;
+            EXPECT_TRUE(detail.isShared);
+        }
+    }
+    EXPECT_TRUE(foundDirty);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_ChildSurfaceNodeIdsCounted
+ * @tc.desc: childSurfaceNodeIds_ element overhead is folded into miscPtrSize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRootRenderNodeTest, CollectMemoryInfo_ChildSurfaceNodeIdsCounted, TestSize.Level1)
+{
+    auto emptyNode = std::make_shared<RSRootRenderNode>(id, context);
+    RSNodeMemoryInfo emptyInfo;
+    emptyNode->CollectMemoryInfo(emptyInfo);
+ 
+    auto node = std::make_shared<RSRootRenderNode>(id + 1, context);
+    node->childSurfaceNodeIds_ = { 1, 2, 3 };
+    RSNodeMemoryInfo info;
+    node->CollectMemoryInfo(info);
+ 
+    EXPECT_GT(info.miscPtrSize, emptyInfo.miscPtrSize);
+}
 } // namespace Rosen
-} // namespace OHOS
+} // namespace OHOS

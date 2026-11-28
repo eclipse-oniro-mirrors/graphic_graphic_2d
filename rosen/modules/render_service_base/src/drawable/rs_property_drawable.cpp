@@ -53,6 +53,20 @@ void RSPropertyDrawable::OnPurge()
     }
 }
 
+size_t RSPropertyDrawable::GetMemorySize() const
+{
+    size_t total = GetStructSize();
+    if (drawCmdList_) {
+        total += drawCmdList_->GetSize();
+    }
+    // Staging and render lists may alias the same object; count it only once.
+    if (stagingDrawCmdList_ && stagingDrawCmdList_ != drawCmdList_) {
+        total += stagingDrawCmdList_->GetSize();
+    }
+    total += propertyDescription_.capacity() + stagingPropertyDescription_.capacity();
+    return total;
+}
+
 void RSPropertyDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
 {
 #ifdef RS_ENABLE_GPU

@@ -475,5 +475,11 @@ void RSCanvasRenderNode::MarkNodeColorSpace(int8_t colorSpace)
         SetColorGamut(OHOS::ColorManager::ColorSpaceName::DISPLAY_P3);
     }
 }
+
+void RSCanvasRenderNode::CollectMemoryInfo(RSNodeMemoryInfo& info) const
+{
+    RSRenderNode::CollectMemoryInfo(info);
+    info.structSize = sizeof(*this);
+}
 } // namespace Rosen
 } // namespace OHOS

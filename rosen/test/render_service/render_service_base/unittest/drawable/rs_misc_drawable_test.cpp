@@ -1716,4 +1716,225 @@ HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableAdaptive005, TestSize.Lev
     }
 }
 
+/**
+ * @tc.name: RSChildrenDrawableGetMemorySizeEmpty
+ * @tc.desc: An empty RSChildrenDrawable owns only its object body (both vectors have zero capacity).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSChildrenDrawableGetMemorySizeEmpty, TestSize.Level1)
+{
+    DrawableV2::RSChildrenDrawable drawable;
+    EXPECT_EQ(drawable.GetStructSize(), sizeof(DrawableV2::RSChildrenDrawable));
+    EXPECT_EQ(drawable.GetMemorySize(), drawable.GetStructSize());
+}
+
+/**
+ * @tc.name: RSChildrenDrawableGetMemorySizeVectors
+ * @tc.desc: GetMemorySize adds the back-buffer capacity of both child vectors, not the child adapters.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSChildrenDrawableGetMemorySizeVectors, TestSize.Level1)
+{
+    DrawableV2::RSChildrenDrawable drawable;
+    drawable.childrenDrawableVec_.push_back(nullptr);
+    drawable.childrenDrawableVec_.push_back(nullptr);
+    drawable.stagingChildrenDrawableVec_.push_back(nullptr);
+    const size_t expected = drawable.GetStructSize() +
+        drawable.childrenDrawableVec_.capacity() * sizeof(std::shared_ptr<DrawableV2::RSRenderNodeDrawableAdapter>) +
+        drawable.stagingChildrenDrawableVec_.capacity() *
+            sizeof(std::shared_ptr<DrawableV2::RSRenderNodeDrawableAdapter>);
+    EXPECT_EQ(drawable.GetMemorySize(), expected);
+    EXPECT_GT(drawable.GetMemorySize(), drawable.GetStructSize());
+}
+
+/**
+ * @tc.name: RSCustomModifierDrawableGetMemorySizeEmpty
+ * @tc.desc: An empty RSCustomModifierDrawable owns only its object body.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizeEmpty, TestSize.Level1)
+{
+    DrawableV2::RSCustomModifierDrawable drawable(ModifierNG::RSModifierType::INVALID);
+    EXPECT_EQ(drawable.GetStructSize(), sizeof(DrawableV2::RSCustomModifierDrawable));
+    EXPECT_EQ(drawable.GetMemorySize(), drawable.GetStructSize());
+}
+
+/**
+ * @tc.name: RSCustomModifierDrawableGetMemorySizeDedup
+ * @tc.desc: A cmd list present in both vectors is counted once; a distinct staging list is counted too.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizeDedup, TestSize.Level1)
+{
+    DrawableV2::RSCustomModifierDrawable drawable(ModifierNG::RSModifierType::INVALID);
+    auto shared = std::make_shared<RSSimpleDrawCmdList>();
+    auto distinct = std::make_shared<RSSimpleDrawCmdList>();
+    ASSERT_GT(shared->GetSize(), 0u);
+    ASSERT_GT(distinct->GetSize(), 0u);
+    drawable.drawCmdListVec_.push_back(shared);
+    drawable.stagingDrawCmdListVec_.push_back(shared); // alias of the render list
+    drawable.stagingDrawCmdListVec_.push_back(distinct);
+    const size_t vecSize = drawable.drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr) +
+        drawable.stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
+    EXPECT_EQ(drawable.GetMemorySize(),
+        drawable.GetStructSize() + vecSize + shared->GetSize() + distinct->GetSize());
+}
+
+/**
+ * @tc.name: RSCustomModifierDrawableGetMemorySizePropertyOwned
+ * @tc.desc: Cmd lists borrowed from modifier properties are already counted by CollectModifiersMemory,
+ *           so GetMemorySize must not count them again (stagingCmdListOwnedByProperty_ becomes true).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizePropertyOwned, TestSize.Level1)
+{
+    constexpr int32_t cmdListWidth = 100;
+    constexpr int32_t cmdListHeight = 200;
+    NodeId id = 1;
+    RSRenderNode node(id);
+    auto cmdList = std::make_shared<RSSimpleDrawCmdList>(cmdListWidth, cmdListHeight,
+        std::vector<std::shared_ptr<Drawing::DrawOpItem>>{std::make_shared<Drawing::FlushOpItem>()});
+    ASSERT_FALSE(cmdList->IsEmpty());
+    auto property = std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>(cmdList, 0);
+    auto modifier = std::make_shared<ModifierNG::RSCustomRenderModifier<ModifierNG::RSModifierType::CONTENT_STYLE>>();
+    modifier->properties_[ModifierNG::RSPropertyType::CONTENT_STYLE] = property;
+    modifier->properties_[ModifierNG::RSPropertyType::CUSTOM_INDEX] =
+        std::make_shared<RSRenderProperty<int16_t>>(0, 0);
+    node.AddModifier(modifier);
+ 
+    DrawableV2::RSCustomModifierDrawable drawable(ModifierNG::RSModifierType::CONTENT_STYLE);
+    ASSERT_TRUE(drawable.OnUpdate(node));
+    drawable.OnSync();
+    // property-borrowed cmd list is flagged as owned by the modifier property
+    EXPECT_TRUE(drawable.cmdListOwnedByProperty_);
+    ASSERT_EQ(drawable.drawCmdListVec_.size(), 1u);
+    const size_t vecSize = drawable.drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr) +
+        drawable.stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
+    // borrowed list must be excluded: only struct + vector back-buffers are counted
+    EXPECT_EQ(drawable.GetMemorySize(), drawable.GetStructSize() + vecSize);
+    EXPECT_LT(drawable.GetMemorySize(), drawable.GetStructSize() + vecSize + cmdList->GetSize());
+}
+
+/**
+ * @tc.name: RSCustomModifierDrawableGetMemorySizeCanvasNodeOwned
+ * @tc.desc: Cmd lists taken from the canvas drawing node are owned by the node and are counted by the
+ *           drawable (stagingCmdListOwnedByProperty_ stays false).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizeCanvasNodeOwned, TestSize.Level1)
+{
+    constexpr int32_t cmdListWidth = 100;
+    constexpr int32_t cmdListHeight = 200;
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(1);
+    auto cmdList = std::make_shared<RSSimpleDrawCmdList>(cmdListWidth, cmdListHeight,
+        std::vector<std::shared_ptr<Drawing::DrawOpItem>>{std::make_shared<Drawing::FlushOpItem>()});
+    ASSERT_FALSE(cmdList->IsEmpty());
+    node->drawCmdListsNG_[ModifierNG::RSModifierType::CONTENT_STYLE].emplace_back(cmdList);
+    auto modifier = std::make_shared<ModifierNG::RSCustomRenderModifier<ModifierNG::RSModifierType::CONTENT_STYLE>>();
+    modifier->properties_[ModifierNG::RSPropertyType::CONTENT_STYLE] =
+        std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>();
+    node->AddModifier(modifier);
+ 
+    DrawableV2::RSCustomModifierDrawable drawable(ModifierNG::RSModifierType::CONTENT_STYLE);
+    ASSERT_TRUE(drawable.OnUpdate(*node));
+    drawable.OnSync();
+    // node-owned cmd list must be counted by the drawable
+    EXPECT_FALSE(drawable.cmdListOwnedByProperty_);
+    ASSERT_EQ(drawable.drawCmdListVec_.size(), 1u);
+    const size_t vecSize = drawable.drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr) +
+        drawable.stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
+    EXPECT_EQ(drawable.GetMemorySize(), drawable.GetStructSize() + vecSize + cmdList->GetSize());
+}
+
+/**
+ * @tc.name: RSCustomModifierDrawableGetMemorySizeStagingMixedOwnership
+ * @tc.desc: Between OnUpdate and OnSync the render flag keeps its previous value while the staging flag
+ *           reflects the new source, so the two ownership flags can differ. Each mixed direction must
+ *           count only the vector whose flag says node-owned, deduplicating within that vector.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizeStagingMixedOwnership, TestSize.Level1)
+{
+    auto shared = std::make_shared<RSSimpleDrawCmdList>();
+    auto distinct = std::make_shared<RSSimpleDrawCmdList>();
+    ASSERT_GT(shared->GetSize(), 0u);
+    ASSERT_GT(distinct->GetSize(), 0u);
+ 
+    // render list borrowed (property), staging list node-owned: only the staging vector is counted
+    DrawableV2::RSCustomModifierDrawable stagingOwned(ModifierNG::RSModifierType::INVALID);
+    stagingOwned.drawCmdListVec_.push_back(shared);
+    stagingOwned.stagingDrawCmdListVec_.push_back(shared);
+    stagingOwned.stagingDrawCmdListVec_.push_back(distinct);
+    stagingOwned.cmdListOwnedByProperty_ = true;
+    stagingOwned.stagingCmdListOwnedByProperty_ = false;
+    const size_t vecSize1 = stagingOwned.drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr) +
+        stagingOwned.stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
+    EXPECT_EQ(stagingOwned.GetMemorySize(),
+        stagingOwned.GetStructSize() + vecSize1 + shared->GetSize() + distinct->GetSize());
+ 
+    // render list node-owned, staging list borrowed: only the render vector is counted
+    DrawableV2::RSCustomModifierDrawable renderOwned(ModifierNG::RSModifierType::INVALID);
+    renderOwned.drawCmdListVec_.push_back(shared);
+    renderOwned.stagingDrawCmdListVec_.push_back(shared);
+    renderOwned.stagingDrawCmdListVec_.push_back(distinct);
+    renderOwned.cmdListOwnedByProperty_ = false;
+    renderOwned.stagingCmdListOwnedByProperty_ = true;
+    const size_t vecSize2 = renderOwned.drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr) +
+        renderOwned.stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
+    EXPECT_EQ(renderOwned.GetMemorySize(), renderOwned.GetStructSize() + vecSize2 + shared->GetSize());
+}
+
+/**
+ * @tc.name: RSBeginBlenderDrawableGetMemorySize
+ * @tc.desc: GetMemorySize adds the two property-description string capacities and excludes the blenders.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableGetMemorySize, TestSize.Level1)
+{
+    DrawableV2::RSBeginBlenderDrawable drawable;
+    EXPECT_EQ(drawable.GetStructSize(), sizeof(DrawableV2::RSBeginBlenderDrawable));
+    EXPECT_EQ(drawable.GetMemorySize(), drawable.GetStructSize());
+ 
+    constexpr size_t descLen = 64;
+    constexpr size_t stagingDescLen = 32;
+    drawable.propertyDescription_ = std::string(descLen, 'a');
+    drawable.stagingPropertyDescription_ = std::string(stagingDescLen, 'b');
+    const size_t expected = drawable.GetStructSize() + drawable.propertyDescription_.capacity() +
+        drawable.stagingPropertyDescription_.capacity();
+    EXPECT_EQ(drawable.GetMemorySize(), expected);
+    EXPECT_GT(drawable.GetMemorySize(), drawable.GetStructSize());
+}
+
+/**
+ * @tc.name: RSMiscDrawableGetStructSize
+ * @tc.desc: Representative misc drawables report their concrete object size and GetMemorySize >= GetStructSize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSMiscDrawableGetStructSize, TestSize.Level1)
+{
+    DrawableV2::RSBeginBlenderDrawable beginBlender;
+    EXPECT_EQ(beginBlender.GetStructSize(), sizeof(DrawableV2::RSBeginBlenderDrawable));
+    EXPECT_GE(beginBlender.GetMemorySize(), beginBlender.GetStructSize());
+ 
+    DrawableV2::RSEndBlenderDrawable endBlender;
+    EXPECT_EQ(endBlender.GetStructSize(), sizeof(DrawableV2::RSEndBlenderDrawable));
+    EXPECT_GE(endBlender.GetMemorySize(), endBlender.GetStructSize());
+ 
+    DrawableV2::RSEnvFGColorDrawable envFgColor;
+    EXPECT_EQ(envFgColor.GetStructSize(), sizeof(DrawableV2::RSEnvFGColorDrawable));
+    EXPECT_GE(envFgColor.GetMemorySize(), envFgColor.GetStructSize());
+ 
+    DrawableV2::RSCustomClipToFrameDrawable clipToFrame;
+    EXPECT_EQ(clipToFrame.GetStructSize(), sizeof(DrawableV2::RSCustomClipToFrameDrawable));
+    EXPECT_GE(clipToFrame.GetMemorySize(), clipToFrame.GetStructSize());
+}
 } // namespace OHOS::Rosen
