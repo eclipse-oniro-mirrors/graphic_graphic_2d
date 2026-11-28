@@ -58,23 +58,17 @@ RsVulkanContext& RsVulkanContext::Get(RenderEngineType type)
     static AllVulkanContexts allContexts;
     switch (type) {
         case RenderEngineType::UNPROTECTED_REDRAW: {
-            static RsVulkanContext unprotectedRedrawSingleton = RsVulkanContext(false, false, type);
-            return unprotectedRedrawSingleton;
+            return allContexts.unprotectedRedraw;
         }
 #ifdef IS_USE_DRM
         case RenderEngineType::PROTECTED_REDRAW: {
-            static RsVulkanContext protectedRedrawSingleton = RsVulkanContext(true, false, type);
-            return protectedRedrawSingleton;
+            return allContexts.protectedRedraw;
         }
 #endif
         case RenderEngineType::BASIC_RENDER:
         default:
         {
-            if (type != RenderEngineType::BASIC_RENDER) {
-                ROSEN_LOGE("RsVulkanContext::Get BASIC_RENDER but use wrong type %{public}d", static_cast<int>(type));
-            }
-            static RsVulkanContext basicRenderSingleton = RsVulkanContext(false, true, RenderEngineType::BASIC_RENDER);
-            return basicRenderSingleton;
+            return allContexts.basicRender;
         }
     }
 }
