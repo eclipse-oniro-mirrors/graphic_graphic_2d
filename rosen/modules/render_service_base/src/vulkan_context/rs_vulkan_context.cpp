@@ -99,7 +99,7 @@ void RsVulkanContext::ReleaseContextForEffectKit(std::unique_ptr<RsVulkanContext
         vkContext->vulkanInterface_->ReleaseVulkanResource();
         vkContext->vulkanInterface_.reset();
     }
-    (void)vkContext.release();
+    (void)vkContext.reset();
     ROSEN_LOGD("RsVulkanContext::ReleaseContextForEffectKit release finish");
 }
 
