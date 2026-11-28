@@ -2183,6 +2183,81 @@ HWTEST_F(RSScreenRenderNodeTest, PublishMirrorSourcesFromDisplays, TestSize.Leve
 }
 
 /**
+ * @tc.name: PublishMirrorSourcesFromDisplaysEmptyVirtualClearsRelation
+ * @tc.desc: An empty virtual screen cannot own a source, so publication clears a relation left by a detached display.
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, PublishMirrorSourcesFromDisplaysEmptyVirtualClearsRelation, TestSize.Level1)
+{
+    constexpr NodeId outputScreenNodeId = 7710;
+    constexpr ScreenId outputScreenId = 7711;
+    constexpr NodeId sourceScreenNodeId = 7712;
+    constexpr ScreenId sourceScreenId = 7713;
+    auto rsContext = std::make_shared<RSContext>();
+    auto outputScreen = std::make_shared<RSScreenRenderNode>(outputScreenNodeId, outputScreenId, rsContext);
+    outputScreen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    auto sourceScreen = std::make_shared<RSScreenRenderNode>(sourceScreenNodeId, sourceScreenId, rsContext);
+    sourceScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(sourceScreenNodeId);
+    auto sourceParams = static_cast<RSScreenRenderParams*>(sourceScreen->stagingRenderParams_.get());
+    ASSERT_NE(sourceParams, nullptr);
+    outputScreen->SetIsMirrorScreen(true);
+    outputScreen->SetMirrorSource(sourceScreen);
+    ASSERT_EQ(outputScreen->GetMirrorSource().lock(), sourceScreen);
+    ASSERT_EQ(sourceParams->mirrorDstCount_, 1u);
+    ASSERT_EQ(outputScreen->GetChildrenCount(), 0u);
+
+    outputScreen->PublishMirrorSourcesFromDisplays();
+
+    EXPECT_TRUE(outputScreen->GetMirrorSource().expired());
+    EXPECT_FALSE(outputScreen->IsMirrorScreen());
+    EXPECT_EQ(sourceParams->mirrorDstCount_, 0u);
+}
+
+/**
+ * @tc.name: PublishMirrorSourcesFromDisplaysExpiredOnlyChildKeepsRelation
+ * @tc.desc: A virtual screen with one expired weak display child is not empty: publication must keep the relation.
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, PublishMirrorSourcesFromDisplaysExpiredOnlyChildKeepsRelation, TestSize.Level1)
+{
+    constexpr NodeId outputScreenNodeId = 7720;
+    constexpr ScreenId outputScreenId = 7721;
+    constexpr NodeId sourceScreenNodeId = 7722;
+    constexpr ScreenId sourceScreenId = 7723;
+    constexpr NodeId expiredDisplayId = 7724;
+    auto rsContext = std::make_shared<RSContext>();
+    auto outputScreen = std::make_shared<RSScreenRenderNode>(outputScreenNodeId, outputScreenId, rsContext);
+    outputScreen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    auto sourceScreen = std::make_shared<RSScreenRenderNode>(sourceScreenNodeId, sourceScreenId, rsContext);
+    sourceScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(sourceScreenNodeId);
+    auto sourceParams = static_cast<RSScreenRenderParams*>(sourceScreen->stagingRenderParams_.get());
+    ASSERT_NE(sourceParams, nullptr);
+
+    // An expired weak child stays in children_: it must skip publication but must not count as an empty screen.
+    RSDisplayNodeConfig displayConfig;
+    displayConfig.screenId = outputScreenId;
+    auto expiredDisplay = std::make_shared<RSLogicalDisplayRenderNode>(expiredDisplayId, displayConfig, rsContext);
+    outputScreen->children_.emplace_back(expiredDisplay);
+    expiredDisplay.reset();
+    ASSERT_EQ(outputScreen->GetChildrenCount(), 1u);
+    ASSERT_EQ(outputScreen->GetFirstChild(), nullptr);
+    ASSERT_TRUE(outputScreen->children_.front().expired());
+
+    outputScreen->SetIsMirrorScreen(true);
+    outputScreen->SetMirrorSource(sourceScreen);
+    ASSERT_EQ(outputScreen->GetMirrorSource().lock(), sourceScreen);
+    ASSERT_EQ(sourceParams->mirrorDstCount_, 1u);
+
+    outputScreen->PublishMirrorSourcesFromDisplays();
+
+    EXPECT_EQ(outputScreen->GetMirrorSource().lock(), sourceScreen);
+    EXPECT_TRUE(outputScreen->IsMirrorScreen());
+    EXPECT_EQ(sourceParams->mirrorDstCount_, 1u);
+}
+
+/**
  * @tc.name: DisplayMirrorSourceSyncsScreenRelation
  * @tc.desc: An inactive single-display virtual MIRROR output publishes the display's explicit DMS source
  * @tc.type: FUNC

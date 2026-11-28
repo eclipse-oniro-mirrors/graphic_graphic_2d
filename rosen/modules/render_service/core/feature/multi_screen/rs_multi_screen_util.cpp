@@ -1459,12 +1459,17 @@ enum class WindowRecordDisplayOutcome {
     CONTENT_FRAME,
 };
 
-// Merge live geometry into the content frame, then freeze while a contributing window or ancestor
-// animates: an animated output publishes no intermediate geometry, and the bbox stays empty until
-// the first publishable frame. The caller's mute path returns before reaching this helper.
+// Freeze while a contributing window or ancestor animates before merging any live geometry: an
+// animated output publishes no intermediate geometry, and the bbox stays empty until the first
+// publishable frame. The caller's mute path returns before reaching this helper.
 WindowRecordDisplayOutcome PrepareRecordContentFrame(RSScreenRenderNodeDrawable& outputDrawable,
     RSLogicalDisplayRenderNodeDrawable& recordDisplay, const RSLogicalDisplayRenderParams& displayParams)
 {
+    if (displayParams.IsRecordAnimationActive()) {
+        RS_TRACE_NAME_FMT("RSMultiScreenUtil::%s record window animating, skip without buffer request", __func__);
+        outputDrawable.SetDrawSkipType(DrawSkipType::SKIP_FRAME);
+        return WindowRecordDisplayOutcome::SKIP_FRAME;
+    }
     // No visible main-window geometry leaves no rect for the producer metadata; retain the previous
     // frame instead of producing one the consumer cannot place.
     // Merge only live windows with valid params and draw rects so geometry and captured content use
@@ -1472,11 +1477,6 @@ WindowRecordDisplayOutcome PrepareRecordContentFrame(RSScreenRenderNodeDrawable&
     auto recordBBox = ComputeRecordBBox(displayParams.GetRecordSurfaceDrawables());
     if (!recordBBox.IsValid()) {
         RS_TRACE_NAME_FMT("RSMultiScreenUtil::%s no valid record bbox", __func__);
-        outputDrawable.SetDrawSkipType(DrawSkipType::SKIP_FRAME);
-        return WindowRecordDisplayOutcome::SKIP_FRAME;
-    }
-    if (displayParams.IsRecordAnimationActive()) {
-        RS_TRACE_NAME_FMT("RSMultiScreenUtil::%s record window animating, skip without buffer request", __func__);
         outputDrawable.SetDrawSkipType(DrawSkipType::SKIP_FRAME);
         return WindowRecordDisplayOutcome::SKIP_FRAME;
     }

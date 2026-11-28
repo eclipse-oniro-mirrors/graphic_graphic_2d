@@ -1549,6 +1549,29 @@ HWTEST_F(RSLogicalDisplayRenderNodeTest, WindowRecordSnapshotPaintabilityTest001
         EXPECT_TRUE(unpaintableAnimated.GetRecordSurfaceDrawables().empty());
         EXPECT_FALSE(unpaintableAnimated.IsRecordAnimationActive());
     }
+
+    // A published source without a drawable fails closed before contributing geometry or animation.
+    {
+        auto rsContext = std::make_shared<RSContext>();
+        constexpr NodeId displayId = 7700;
+        constexpr NodeId mainId = 7701;
+        auto display = CreateRecordDisplay(rsContext, displayId);
+        auto mainNode = CreateRecordSurface(rsContext, display, mainId,
+            RSSurfaceNodeType::APP_WINDOW_NODE, true);
+        RSWindowRecordConfig recordConfig;
+        recordConfig.surfaceNodeIds = { mainId };
+        display->SetWindowRecordConfig(recordConfig);
+        display->PublishWindowRecordMirrorSource();
+        display->renderDrawable_.reset();
+        mainNode->SetCurFrameHasAnimation(true);
+
+        RSLogicalDisplayRenderParams params(displayId);
+        display->ResolveWindowRecordSnapshot(params);
+        EXPECT_TRUE(params.GetMirrorSourceDrawable().expired());
+        EXPECT_TRUE(params.GetRecordSurfaceDrawables().empty());
+        EXPECT_FALSE(params.IsRecordAnimationActive());
+        EXPECT_EQ(params.GetRecordWhiteListIds(), std::unordered_set<NodeId> { mainId });
+    }
 }
 
 /**

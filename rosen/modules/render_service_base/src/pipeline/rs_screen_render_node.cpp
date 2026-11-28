@@ -73,7 +73,8 @@ std::shared_ptr<RSLogicalDisplayRenderNode> RSScreenRenderNode::GetWindowRecordD
     if (!screenProperty_.IsVirtual() || GetChildrenCount() != 1) {
         return nullptr;
     }
-    auto displayNode = GetFirstChild() ? GetFirstChild()->ReinterpretCastTo<RSLogicalDisplayRenderNode>() : nullptr;
+    auto firstChild = GetFirstChild();
+    auto displayNode = firstChild ? firstChild->ReinterpretCastTo<RSLogicalDisplayRenderNode>() : nullptr;
     return displayNode != nullptr && displayNode->HasWindowRecordConfig() && displayNode->IsMirrorDisplay() ?
         displayNode : nullptr;
 }
@@ -95,19 +96,27 @@ void RSScreenRenderNode::PublishMirrorSourceFromDisplay(
 
 void RSScreenRenderNode::PublishMirrorSourcesFromDisplays()
 {
-    const auto children = GetChildrenList();
-    for (const auto& child : children) {
-        auto node = child.lock();
+    // Shared per-display publication: a record display refreshes its own source first, then the
+    // screen mirrors the display's current source (or nullptr outside MIRROR mode).
+    auto publishFromDisplay = [this](const std::shared_ptr<RSRenderNode>& node) {
         auto displayNode = node != nullptr ?
             RSBaseRenderNode::ReinterpretCast<RSLogicalDisplayRenderNode>(node) : nullptr;
         if (displayNode == nullptr) {
-            continue;
+            return;
         }
         if (displayNode->HasWindowRecordConfig()) {
             displayNode->PublishWindowRecordMirrorSource();
         }
         PublishMirrorSourceFromDisplay(
             displayNode->IsMirrorDisplay() ? displayNode->GetMirrorSource().lock() : nullptr);
+    };
+    if (GetChildrenCount() == 1) {
+        publishFromDisplay(GetFirstChild());
+        return;
+    }
+    const auto children = GetChildrenList();
+    for (const auto& child : children) {
+        publishFromDisplay(child.lock());
     }
     // A virtual screen without a display cannot own a source: release a relation left by a detached display.
     if (children.empty() && screenProperty_.IsVirtual()) {
@@ -307,30 +316,33 @@ void RSScreenRenderNode::SyncEffectiveWhiteList(
     if (recordDisplayNode == nullptr && !hasRegisteredRecordWhiteList_) {
         return;
     }
-    std::unordered_set<NodeId> whiteList;
-    if (recordDisplayNode != nullptr) {
+    // Stable empty set for a record display without staging params; the property branch reuses it
+    // for the screen property copy. The reference stays valid for the remainder of this call.
+    const bool isRecording = recordDisplayNode != nullptr;
+    const RSLogicalDisplayRenderParams* displayParams = nullptr;
+    std::unordered_set<NodeId> fallbackWhiteList;
+    if (isRecording) {
         // RSUniRenderVisitor::PostPrepare calls UpdateRenderParams for children before the parent
         // screen. Consequently this parent-side call reads the record display's same-frame staging
         // snapshot; do not reuse it from a path that does not provide that ordering guarantee.
-        const auto displayParams = static_cast<const RSLogicalDisplayRenderParams*>(
+        displayParams = static_cast<const RSLogicalDisplayRenderParams*>(
             recordDisplayNode->GetStagingRenderParams().get());
-        if (displayParams != nullptr) {
-            whiteList = displayParams->GetRecordWhiteListIds();
-        }
     } else {
-        whiteList = screenProperty_.GetWhiteList();
+        fallbackWhiteList = screenProperty_.GetWhiteList();
     }
+    const auto& whiteList = displayParams != nullptr ?
+        displayParams->GetRecordWhiteListIds() : fallbackWhiteList;
     // The visitor's allWhiteList_ query and virtual-screen occlusion culling read these entries.
     // A record-active screen owns them and rewrites them every frame; otherwise the event path owns
     // them and only a changed list is registered here.
     const bool changed = whiteList != lastRegisteredWhiteList_;
-    if (recordDisplayNode != nullptr || changed) {
+    if (isRecording || changed) {
         ScreenSpecialLayerInfo::Update(SpecialLayerType::IS_WHITE_LIST, GetScreenId(), whiteList);
     }
     if (changed) {
-        lastRegisteredWhiteList_ = std::move(whiteList);
+        lastRegisteredWhiteList_ = whiteList;
     }
-    hasRegisteredRecordWhiteList_ = recordDisplayNode != nullptr;
+    hasRegisteredRecordWhiteList_ = isRecording;
 }
 #endif
 

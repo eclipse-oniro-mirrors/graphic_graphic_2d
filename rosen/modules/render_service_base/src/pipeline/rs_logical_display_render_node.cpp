@@ -34,8 +34,6 @@ struct WindowRecordSurface {
     // True when this window or any ancestor, up to and including the logical display, animates.
     bool hasAnimation = false;
     std::shared_ptr<RSLogicalDisplayRenderNode> displayNode;
-    bool isMainWindow = false;
-    DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr drawable;
 };
 
 // Returns the real owning display, ancestor-aware paintability and animation; stamped
@@ -64,44 +62,53 @@ WindowRecordSurface ResolveWindowRecordSurfaceState(const RSSurfaceRenderNode& s
 }
 
 struct WindowRecordSurfaceSnapshot {
-    std::vector<WindowRecordSurface> surfaces;
+    std::vector<DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr> surfaceDrawables;
     std::unordered_set<NodeId> whiteListIds;
+    bool hasAnimation = false;
 };
 
-WindowRecordSurfaceSnapshot ResolveWindowRecordSurfaces(
-    const RSRenderNodeMap& nodeMap, const std::vector<NodeId>& bboxIds,
-    const std::vector<NodeId>& nonBboxIds)
+WindowRecordSurfaceSnapshot ResolveWindowRecordSurfaces(const RSRenderNodeMap& nodeMap,
+    const std::vector<NodeId>& bboxIds, const std::vector<NodeId>& nonBboxIds,
+    const std::shared_ptr<RSLogicalDisplayRenderNode>& sourceDisplay)
 {
     WindowRecordSurfaceSnapshot snapshot;
-    std::unordered_set<NodeId> processedIds;
     bool hasMainWindow = false;
-    snapshot.surfaces.reserve(bboxIds.size());
     for (NodeId windowId : bboxIds) {
         // Zero is invalid in both id spaces and must not become an allow-all id.
-        if (windowId == INVALID_NODEID || !processedIds.insert(windowId).second) {
+        if (windowId == INVALID_NODEID || !snapshot.whiteListIds.insert(windowId).second) {
             continue;
         }
-        snapshot.whiteListIds.insert(windowId);
         auto surfaceNode = nodeMap.GetRenderNode<RSSurfaceRenderNode>(windowId);
         if (surfaceNode == nullptr) {
             continue;
         }
-        hasMainWindow = hasMainWindow || surfaceNode->IsMainWindowType();
-        auto surface = ResolveWindowRecordSurfaceState(*surfaceNode);
-        surface.isMainWindow = surfaceNode->IsMainWindowType();
-        if (surface.isMainWindow) {
-            surface.drawable = surfaceNode->GetRenderDrawable();
+        // Any resolved main window preserves the whitelist even when it is unpaintable or cannot
+        // contribute to the record bbox and animation freeze below.
+        const bool isMainWindow = surfaceNode->IsMainWindowType();
+        hasMainWindow = hasMainWindow || isMainWindow;
+        if (!isMainWindow || sourceDisplay == nullptr) {
+            continue;
         }
-        snapshot.surfaces.emplace_back(std::move(surface));
+        auto surface = ResolveWindowRecordSurfaceState(*surfaceNode);
+        if (surface.displayNode != sourceDisplay || !surface.paintable) {
+            continue;
+        }
+        auto drawable = surfaceNode->GetRenderDrawable();
+        if (drawable == nullptr) {
+            continue;
+        }
+        snapshot.hasAnimation = snapshot.hasAnimation || surface.hasAnimation;
+        snapshot.surfaceDrawables.emplace_back(std::move(drawable));
+    }
+    // L2 joins the capture white list but cannot activate it without a main window in the bbox list.
+    if (!hasMainWindow) {
+        snapshot.whiteListIds.clear();
+        return snapshot;
     }
     for (NodeId windowId : nonBboxIds) {
         if (windowId != INVALID_NODEID) {
             snapshot.whiteListIds.insert(windowId);
         }
-    }
-    // L2 joins the capture white list but cannot activate it without a main window in the bbox list.
-    if (!hasMainWindow) {
-        snapshot.whiteListIds.clear();
     }
     return snapshot;
 }
@@ -156,9 +163,7 @@ void RSLogicalDisplayRenderNode::SetWindowRecordConfig(const RSWindowRecordConfi
 
 void RSLogicalDisplayRenderNode::ResolveWindowRecordSnapshot(RSLogicalDisplayRenderParams& param)
 {
-    std::vector<DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr> surfaceDrawables;
-    std::unordered_set<NodeId> whiteListIds;
-    bool hasAnimation = false;
+    WindowRecordSurfaceSnapshot snapshot;
     // Resolve only while the output remains in MIRROR mode; IsRecordSessionActive() additionally
     // requires a virtual screen. A later MIRROR frame follows the next publication.
     const bool hasSession = !windowRecordConfig_.surfaceNodeIds.empty() && IsMirrorDisplay();
@@ -166,29 +171,20 @@ void RSLogicalDisplayRenderNode::ResolveWindowRecordSnapshot(RSLogicalDisplayRen
     // node tree. The render thread later consumes just the snapshots written here.
     auto context = hasSession ? GetContext().lock() : nullptr;
     if (context) {
-        auto snapshot = ResolveWindowRecordSurfaces(context->GetNodeMap(),
-            windowRecordConfig_.surfaceNodeIds, windowRecordConfig_.nonBboxSurfaceNodeIds);
-        whiteListIds = std::move(snapshot.whiteListIds);
         // Consume only the relation published before this prepare. A published frame with no anchor
         // stays source-less; an anchor that becomes resolvable later waits for the next publication.
         auto sourceDisplay = GetMirrorSource().lock();
         auto sourceDrawable = sourceDisplay ? sourceDisplay->GetRenderDrawable() : nullptr;
         param.mirrorSourceDrawable_ = sourceDrawable;
+        // A published relation without its drawable cannot contribute record content.
+        auto validSourceDisplay = sourceDrawable ? sourceDisplay : nullptr;
         // Only paintable main windows on the published source contribute to the record bbox or the
         // animation freeze; a non-anchor or unpaintable window must not hold the output still.
-        // Without a drawable anchor no display can take the recording: keep the surfaces empty so the
-        // bbox and paintability gates stay closed.
-        surfaceDrawables.reserve(snapshot.surfaces.size());
-        for (auto& surface : snapshot.surfaces) {
-            if (sourceDrawable == nullptr || surface.displayNode != sourceDisplay || !surface.paintable ||
-                !surface.isMainWindow || surface.drawable == nullptr) {
-                continue;
-            }
-            hasAnimation = hasAnimation || surface.hasAnimation;
-            surfaceDrawables.emplace_back(std::move(surface.drawable));
-        }
+        snapshot = ResolveWindowRecordSurfaces(context->GetNodeMap(), windowRecordConfig_.surfaceNodeIds,
+            windowRecordConfig_.nonBboxSurfaceNodeIds, validSourceDisplay);
     }
-    param.SetRecordSnapshot(std::move(surfaceDrawables), std::move(whiteListIds), hasAnimation);
+    param.SetRecordSnapshot(std::move(snapshot.surfaceDrawables), std::move(snapshot.whiteListIds),
+        snapshot.hasAnimation);
 }
 
 void RSLogicalDisplayRenderNode::PublishWindowRecordMirrorSource()
