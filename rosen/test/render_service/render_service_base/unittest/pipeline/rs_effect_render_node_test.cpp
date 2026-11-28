@@ -249,6 +249,7 @@ HWTEST_F(RSEffectRenderNodeTest, UpdateFilterCacheWithSelfDirtyTest002, TestSize
     } else {
         EXPECT_FALSE(rsEffectRenderNode.backgroundFilterRegionChanged_);
     }
+
     // Disable filter cache to cover the false branch
     RSFilterCacheManager::SetFilterCacheEnabledByCCM(false);
     rsEffectRenderNode.UpdateFilterCacheWithSelfDirty();
