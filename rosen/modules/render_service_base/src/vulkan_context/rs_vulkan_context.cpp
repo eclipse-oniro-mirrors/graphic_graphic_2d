@@ -79,10 +79,7 @@ RsVulkanContext& RsVulkanContext::Get(RenderEngineType type)
 std::unique_ptr<RsVulkanContext> RsVulkanContext::GetForEffectKit()
 {
     ROSEN_LOGD("RsVulkanContext::GetForEffectKit for effect kit");
-    if (effectKitContext_ == nullptr) {
-        effectKitContext_ = std::make_unique<RsVulkanContext>(false, true, RenderEngineType::EFFECT_KIT);
-    }
-    return effectKitContext_;
+    return std::make_unique<RsVulkanContext>(false, true, RenderEngineType::EFFECT_KIT);
 }
 
 void RsVulkanContext::ReleaseContextForEffectKit(std::unique_ptr<RsVulkanContext>& vkContext)
