@@ -344,71 +344,26 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_MarkMethod, TestSize.Level1)
 {
     auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
-    ASSERT_NE(drawable->cacheManager_, nullptr);
-    drawable->GetCachePlanner()->MarkFilterRegionChanged();
-    drawable->GetCachePlanner()->MarkFilterBelowDirty();
-    drawable->GetCachePlanner()->MarkFilterRegionIsLargeArea(10000, 10000);
-    drawable->GetCachePlanner()->MarkFilterForceUseCache(true);
-    drawable->GetCachePlanner()->MarkFilterForceClearCache();
-    drawable->GetCachePlanner()->MarkEffectNode();
-    drawable->GetCachePlanner()->MarkRotationChanged();
-    drawable->GetCachePlanner()->MarkForceClearCacheWithLastFrame();
-    drawable->GetCachePlanner()->ResolveCacheState();
-    drawable->GetCachePlanner()->MarkAIBarCacheStatus(true);
-    drawable->cachePlanner_->cacheContext_.filterType = RSFilter::NONE;
-    drawable->GetCachePlanner()->MarkAIBarForceReduceInterval(true);
-    drawable->cachePlanner_->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;
-    drawable->GetCachePlanner()->MarkAIBarForceReduceInterval(true);
-    drawable->GetCachePlanner()->MarkAIBarForceReduceInterval(false);
 
-    drawable->cacheManager_ = nullptr;
-    drawable->GetCachePlanner()->MarkFilterRegionChanged();
-    drawable->GetCachePlanner()->MarkFilterBelowDirty();
-    drawable->GetCachePlanner()->MarkFilterRegionIsLargeArea(10000, 10000);
-    drawable->GetCachePlanner()->MarkFilterForceUseCache(true);
-    drawable->GetCachePlanner()->MarkFilterForceClearCache();
-    drawable->GetCachePlanner()->MarkEffectNode();
-    drawable->GetCachePlanner()->MarkRotationChanged();
-    drawable->GetCachePlanner()->MarkForceClearCacheWithLastFrame();
-    drawable->GetCachePlanner()->ResolveCacheState();
-    drawable->GetCachePlanner()->MarkAIBarCacheStatus(true);
-    drawable->GetCachePlanner()->MarkAIBarForceReduceInterval(true);
-}
+    ASSERT_NE(drawable->cachePlanner_, nullptr);
+    auto cachePlanner = drawable->GetCachePlanner();
+    ASSERT_NE(cachePlanner, nullptr);
+    cachePlanner->MarkFilterRegionChanged();
+    cachePlanner->MarkFilterBelowDirty();
+    cachePlanner->MarkFilterRegionIsLargeArea(5000, 5000);
+    cachePlanner->MarkFilterForceUseCache(true);
+    cachePlanner->MarkEffectNode();
+    cachePlanner->MarkRotationChanged();
+    cachePlanner->MarkForceClearCacheWithLastFrame();
+    cachePlanner->ResolveCacheState();
+    cachePlanner->MarkOffscreenAndCheckForceClearCache(INVALID_NODEID);
+    cachePlanner->MarkAIBarCacheStatus(true);
+    EXPECT_EQ(cachePlanner->GetFilterType(), RSFilter::NONE);
+    cachePlanner->MarkAIBarForceReduceInterval(true);
+    cachePlanner->MarkAIBarForceReduceInterval(false);
 
-/**
- * @tc.name: UpdateNodeFilterRateToCacheManagerTest001
- * @tc.desc: test UpdateNodeFilterApsRateToCacheManager and UpdateNodeFilterAppRateToCacheManager without cache
- *           manager
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterDrawableTest, UpdateNodeFilterRateToCacheManagerTest001, TestSize.Level1)
-{
-    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
-        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    ASSERT_NE(filterDrawable, nullptr);
-    filterDrawable->cacheManager_ = nullptr;
-    // null cache manager should not crash
-    filterDrawable->GetCachePlanner()->SetNodeFilterApsRate(30);
-    filterDrawable->GetCachePlanner()->SetNodeFilterAppRate(60);
-}
-
-/**
- * @tc.name: UpdateNodeFilterRateToCacheManagerTest002
- * @tc.desc: test UpdateNodeFilterApsRateToCacheManager and UpdateNodeFilterAppRateToCacheManager write rates into
- *           cache update manager
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterDrawableTest, UpdateNodeFilterRateToCacheManagerTest002, TestSize.Level1)
-{
-    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
-        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    ASSERT_NE(filterDrawable, nullptr);
-    filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
-
-    filterDrawable->GetCachePlanner()->SetNodeFilterApsRate(30);
-    EXPECT_EQ(filterDrawable->cachePlanner_->skipFrameController_.nodeFilterApsRate_, 30);
-    filterDrawable->GetCachePlanner()->SetNodeFilterAppRate(60);
-    EXPECT_EQ(filterDrawable->cachePlanner_->skipFrameController_.nodeFilterAppRate_, 60);
+    drawable->cachePlanner_ = nullptr;
+    EXPECT_EQ(drawable->GetCachePlanner(), nullptr);
 }
 
 /**
@@ -420,29 +375,19 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_IsMethodCalledFromMain, TestSize
 {
     auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
-    ASSERT_NE(drawable->cacheManager_, nullptr);
-    drawable->GetCachePlanner()->IsFilterCacheValid();
-    drawable->GetCachePlanner()->IsForceClearFilterCache();
-    drawable->GetCachePlanner()->IsForceUseFilterCache();
-    drawable->GetCachePlanner()->IsPendingPurge();
-    drawable->GetCachePlanner()->IsSkippingFrame();
-    (void)(drawable->GetCachePlanner()->GetFilterType() == RSFilter::AIBAR);
-    drawable->GetCachePlanner()->IsDrawLargeAreaBlur();
-    drawable->GetCachePlanner()->IsDrawLargeAreaBlurPrecisely();
-    (void)(drawable->GetCacheManager() != nullptr &&
-        drawable->GetCacheManager()->IsFilterCacheValidForOcclusion());
-    (void)(drawable->GetCacheManager() != nullptr &&
-        drawable->GetCacheManager()->IsFilterCacheValidForPartialRender());
 
-    drawable->cacheManager_ = nullptr;
-    drawable->GetCachePlanner()->IsFilterCacheValid();
-    drawable->GetCachePlanner()->IsForceClearFilterCache();
-    drawable->GetCachePlanner()->IsForceUseFilterCache();
-    drawable->GetCachePlanner()->IsPendingPurge();
-    drawable->GetCachePlanner()->IsSkippingFrame();
-    (void)(drawable->GetCachePlanner()->GetFilterType() == RSFilter::AIBAR);
-    drawable->GetCachePlanner()->IsDrawLargeAreaBlur();
-    drawable->GetCachePlanner()->IsDrawLargeAreaBlurPrecisely();
+    ASSERT_NE(drawable->cacheManager_, nullptr);
+    auto cachePlanner = drawable->GetCachePlanner();
+    ASSERT_NE(cachePlanner, nullptr);
+    cachePlanner->IsFilterCacheValid();
+    cachePlanner->IsForceClearFilterCache();
+    cachePlanner->IsForceUseFilterCache();
+    cachePlanner->IsLastHpaeClearCache();
+    cachePlanner->IsPendingPurge();
+    cachePlanner->IsSkippingFrame();
+    cachePlanner->IsAIBarFilter();
+    cachePlanner->IsDrawLargeAreaBlur();
+    cachePlanner->IsDrawLargeAreaBlurPrecisely();
 }
 
 /**
@@ -454,17 +399,11 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_IsMethodCalledFromRender, TestSi
 {
     auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
-    ASSERT_NE(drawable->cacheManager_, nullptr);
-    (void)(drawable->GetCacheManager() != nullptr &&
-        drawable->GetCacheManager()->IsFilterCacheValidForOcclusion());
-    (void)(drawable->GetCacheManager() != nullptr &&
-        drawable->GetCacheManager()->IsFilterCacheValidForPartialRender());
 
-    drawable->cacheManager_ = nullptr;
-    (void)(drawable->GetCacheManager() != nullptr &&
-        drawable->GetCacheManager()->IsFilterCacheValidForOcclusion());
-    (void)(drawable->GetCacheManager() != nullptr &&
-        drawable->GetCacheManager()->IsFilterCacheValidForPartialRender());
+    auto cacheManager = drawable->GetCacheManager();
+    ASSERT_NE(cacheManager, nullptr);
+    EXPECT_FALSE(cacheManager->IsFilterCacheValidForOcclusion());
+    EXPECT_FALSE(cacheManager->IsFilterCacheValidForPartialRender());
 }
 
 /**
@@ -483,6 +422,28 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_GetFilterCachedRegion, TestSize.
     drawable->cacheManager_ = nullptr;
     (void)(drawable->GetCacheManager() != nullptr ?
         drawable->GetCacheManager()->GetCachedImageRegion() : RectI());
+}
+
+/**
+ * @tc.name: UpdateNodeFilterRateToCacheManagerTest
+ * @tc.desc: test SetNodeFilterApsRate and SetNodeFilterAppRate via GetCachePlanner without cache manager
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, UpdateNodeFilterRateToCacheManagerTest, TestSize.Level1)
+{
+    auto filterDrawable = std::make_shared<DrawableV2::MockFilterDrawable>();
+    ASSERT_NE(filterDrawable, nullptr);
+    filterDrawable->cachePlanner_ = nullptr;
+    // null cache planner must be observale through the accessor instead of being dereferenced
+    EXPECT_EQ(filterDrawable->GetCachePlanner(), nullptr);
+
+    filterDrawable->cachePlanner_ = std::make_unique<RSFilterCachePlanner>();
+    auto* cachePlanner = filterDrawable->GetCachePlanner();
+    ASSERT_NE(cachePlanner, nullptr);
+    cachePlanner->SetNodeFilterApsRate(30);
+    EXPECT_EQ(filterDrawable->cachePlanner_->skipFrameController_.nodeFilterApsRate_, 30);
+    cachePlanner->SetNodeFilterAppRate(60);
+    EXPECT_EQ(filterDrawable->cachePlanner_->skipFrameController_.nodeFilterAppRate_, 60);
 }
 
 /**
