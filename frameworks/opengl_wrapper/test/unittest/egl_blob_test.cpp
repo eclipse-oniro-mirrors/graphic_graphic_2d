@@ -64,8 +64,8 @@ HWTEST_F(EglBlobTest, EglBlobInit002, Level1)
     void *value = static_cast<void*>(b);
     int d = *static_cast<int *>(value);
     ASSERT_EQ(d, 2);
-    EGLsizeiAndro[REPLACED] keysize = 4;
-    EGLsizeiAndro[REPLACED] valuesize = 4;
+    EGLsizeiANDROID keysize = 4;
+    EGLsizeiANDROID valuesize = 4;
     void *value2 = malloc(4);
     BlobCache::SetBlobFunc(key, keysize, value, valuesize);
     BlobCache::GetBlobFunc(key, keysize, value2, valuesize);
@@ -93,9 +93,9 @@ HWTEST_F(EglBlobTest, EglBlobInit003, Level1)
     void *value = static_cast<void*>(b);
     int d = *static_cast<int *>(value);
     ASSERT_EQ(d, 2);
-    EGLsizeiAndro[REPLACED] keysize = 4;
-    EGLsizeiAndro[REPLACED] valuesize = 4;
-    EGLsizeiAndro[REPLACED] valuesize2 = 3;
+    EGLsizeiANDROID keysize = 4;
+    EGLsizeiANDROID valuesize = 4;
+    EGLsizeiANDROID valuesize2 = 3;
     void *value2 = malloc(4);
     BlobCache::SetBlobFunc(key, keysize, value, valuesize);
     BlobCache::GetBlobFunc(key, keysize, value2, valuesize2);
@@ -123,8 +123,8 @@ HWTEST_F(EglBlobTest, EglBlobInit004, Level1)
     void *value = static_cast<void*>(b);
     int d = *static_cast<int *>(value);
     ASSERT_EQ(d, 2);
-    EGLsizeiAndro[REPLACED] keysize = -1;
-    EGLsizeiAndro[REPLACED] valuesize = -1;
+    EGLsizeiANDROID keysize = -1;
+    EGLsizeiANDROID valuesize = -1;
     void *value2 = malloc(4);
     BlobCache::SetBlobFunc(key, keysize, value, valuesize);
     BlobCache::GetBlobFunc(key, keysize, value2, valuesize);
@@ -152,11 +152,11 @@ HWTEST_F(EglBlobTest, EglBlobInit005, Level1)
     void *value = static_cast<void*>(b);
     int d = *static_cast<int *>(value);
     ASSERT_EQ(d, 2);
-    EGLsizeiAndro[REPLACED] keysize = 4;
-    EGLsizeiAndro[REPLACED] valuesize = 4;
+    EGLsizeiANDROID keysize = 4;
+    EGLsizeiANDROID valuesize = 4;
     void *value2 = malloc(4);
     BlobCache::SetBlobFunc(key, keysize, value, valuesize);
-    EGLsizeiAndro[REPLACED] retnum = BlobCache::GetBlobFunc(key, keysize, value2, valuesize);
+    EGLsizeiANDROID retnum = BlobCache::GetBlobFunc(key, keysize, value2, valuesize);
     ASSERT_EQ(retnum, 4);
 }
 

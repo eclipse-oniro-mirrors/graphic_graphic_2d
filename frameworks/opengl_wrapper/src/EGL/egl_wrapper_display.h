@@ -110,9 +110,9 @@ public:
 
     EGLBoolean SwapBuffersWithDamageKHR(EGLSurface draw, EGLint *rects, EGLint nRects);
     EGLBoolean SetDamageRegionKHR(EGLSurface surf, EGLint *rects, EGLint nRects);
-    EGLBoolean GetCompositorTimingSupportedAndro[REPLACED](EGLSurface surface, EGLint name);
-    EGLBoolean GetFrameTimestampSupportedAndro[REPLACED](EGLSurface surface, EGLint timestamp);
-    EGLBoolean PresentationTimeAndro[REPLACED](EGLSurface surface, EGLnsecsAndro[REPLACED] time);
+    EGLBoolean GetCompositorTimingSupportedANDROID(EGLSurface surface, EGLint name);
+    EGLBoolean GetFrameTimestampSupportedANDROID(EGLSurface surface, EGLint timestamp);
+    EGLBoolean PresentationTimeANDROID(EGLSurface surface, EGLnsecsANDROID time);
     EGLSurface CreatePlatformWindowSurfaceEXT(EGLConfig config, void *nativeWindow, const EGLint *attribList);
     EGLSurface CreatePlatformPixmapSurfaceEXT(EGLConfig config, void *nativePixmap, const EGLint *attribList);
     EGLBoolean SwapBuffersWithDamageEXT(EGLSurface surface, const EGLint *rects, EGLint nRects);

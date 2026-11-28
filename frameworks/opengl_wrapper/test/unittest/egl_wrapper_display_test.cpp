@@ -747,58 +747,58 @@ HWTEST_F(EglWrapperDisplayTest, SetDamageRegionKHR003, Level1)
 }
 
 /**
- * @tc.name: GetCompositorTimingSupportedAndro[REPLACED]001
+ * @tc.name: GetCompositorTimingSupportedANDROID001
  * @tc.desc:
  * @tc.type: FUNC
  */
-HWTEST_F(EglWrapperDisplayTest, GetCompositorTimingSupportedAndro[REPLACED]001, Level1)
+HWTEST_F(EglWrapperDisplayTest, GetCompositorTimingSupportedANDROID001, Level1)
 {
     auto eglWrapperDisplay = EglWrapperDisplay::GetWrapperDisplay((EGLDisplay)&EglWrapperDisplay::wrapperDisp_);
 
-    auto result = eglWrapperDisplay->GetCompositorTimingSupportedAndro[REPLACED](nullptr, 0);
+    auto result = eglWrapperDisplay->GetCompositorTimingSupportedANDROID(nullptr, 0);
     ASSERT_EQ(EGL_FALSE, result);
 }
 
 /**
- * @tc.name: GetCompositorTimingSupportedAndro[REPLACED]002
+ * @tc.name: GetCompositorTimingSupportedANDROID002
  * @tc.desc:
  * @tc.type: FUNC
  */
-HWTEST_F(EglWrapperDisplayTest, GetCompositorTimingSupportedAndro[REPLACED]002, Level1)
+HWTEST_F(EglWrapperDisplayTest, GetCompositorTimingSupportedANDROID002, Level1)
 {
     auto eglWrapperDisplay = EglWrapperDisplay::GetWrapperDisplay((EGLDisplay)&EglWrapperDisplay::wrapperDisp_);
 
     auto temp = gWrapperHook.isLoad;
     gWrapperHook.isLoad = false;
 
-    auto result = eglWrapperDisplay->GetCompositorTimingSupportedAndro[REPLACED](nullptr, 0);
+    auto result = eglWrapperDisplay->GetCompositorTimingSupportedANDROID(nullptr, 0);
     ASSERT_EQ(EGL_FALSE, result);
     gWrapperHook.isLoad = temp;
 }
 
 /**
- * @tc.name: GetFrameTimestampSupportedAndro[REPLACED]001
+ * @tc.name: GetFrameTimestampSupportedANDROID001
  * @tc.desc:
  * @tc.type: FUNC
  */
-HWTEST_F(EglWrapperDisplayTest, GetFrameTimestampSupportedAndro[REPLACED]001, Level1)
+HWTEST_F(EglWrapperDisplayTest, GetFrameTimestampSupportedANDROID001, Level1)
 {
     auto eglWrapperDisplay = EglWrapperDisplay::GetWrapperDisplay((EGLDisplay)&EglWrapperDisplay::wrapperDisp_);
 
-    auto result = eglWrapperDisplay->GetFrameTimestampSupportedAndro[REPLACED](nullptr, 0);
+    auto result = eglWrapperDisplay->GetFrameTimestampSupportedANDROID(nullptr, 0);
     ASSERT_EQ(EGL_FALSE, result);
 }
 
 /**
- * @tc.name: PresentationTimeAndro[REPLACED]001
+ * @tc.name: PresentationTimeANDROID001
  * @tc.desc:
  * @tc.type: FUNC
  */
-HWTEST_F(EglWrapperDisplayTest, PresentationTimeAndro[REPLACED]001, Level1)
+HWTEST_F(EglWrapperDisplayTest, PresentationTimeANDROID001, Level1)
 {
     auto eglWrapperDisplay = EglWrapperDisplay::GetWrapperDisplay((EGLDisplay)&EglWrapperDisplay::wrapperDisp_);
 
-    auto result = eglWrapperDisplay->PresentationTimeAndro[REPLACED](nullptr, 0);
+    auto result = eglWrapperDisplay->PresentationTimeANDROID(nullptr, 0);
     ASSERT_EQ(EGL_FALSE, result);
 }
 

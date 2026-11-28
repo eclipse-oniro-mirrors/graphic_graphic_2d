@@ -1213,11 +1213,11 @@ HWTEST_F(EglWrapperEntryTest, EglGetSyncAttribImpl003, Level2)
 }
 
 /**
- * @tc.name: EglDupNativeFenceFDAndro[REPLACED]Impl001
+ * @tc.name: EglDupNativeFenceFDANDROIDImpl001
  * @tc.desc:
  * @tc.type: FUNC
  */
-HWTEST_F(EglWrapperEntryTest, EglDupNativeFenceFDAndro[REPLACED]Impl001, Level2)
+HWTEST_F(EglWrapperEntryTest, EglDupNativeFenceFDANDROIDImpl001, Level2)
 {
     EGLint majorVersion;
     EGLint minorVersion;
@@ -1228,8 +1228,8 @@ HWTEST_F(EglWrapperEntryTest, EglDupNativeFenceFDAndro[REPLACED]Impl001, Level2)
     auto result = gWrapperHook.wrapper.eglCreateSync(dpy, 0, nullptr);
     ASSERT_EQ(EGL_NO_SYNC, result);
 
-    auto result1 = gWrapperHook.wrapper.eglDupNativeFenceFDAndro[REPLACED](dpy, result);
-    ASSERT_EQ(EGL_NO_NATIVE_FENCE_FD_Andro[REPLACED], result1);
+    auto result1 = gWrapperHook.wrapper.eglDupNativeFenceFDANDROID(dpy, result);
+    ASSERT_EQ(EGL_NO_NATIVE_FENCE_FD_ANDROID, result1);
 }
 
 /**
@@ -2180,23 +2180,23 @@ HWTEST_F(EglWrapperEntryTest, EglSetDamageRegionKHRImpl002, Level2)
 }
 
 /**
- * @tc.name: EglGetCompositorTimingSupportedAndro[REPLACED]Impl001
+ * @tc.name: EglGetCompositorTimingSupportedANDROIDImpl001
  * @tc.desc:
  * @tc.type: FUNC
  */
-HWTEST_F(EglWrapperEntryTest, EglGetCompositorTimingSupportedAndro[REPLACED]Impl001, Level1)
+HWTEST_F(EglWrapperEntryTest, EglGetCompositorTimingSupportedANDROIDImpl001, Level1)
 {
     EGLDisplay dpy = nullptr;
-    auto result = gWrapperHook.wrapper.eglGetCompositorTimingSupportedAndro[REPLACED](dpy, nullptr, 0);
+    auto result = gWrapperHook.wrapper.eglGetCompositorTimingSupportedANDROID(dpy, nullptr, 0);
     ASSERT_EQ(EGL_FALSE, result);
 }
 
 /**
- * @tc.name: EglGetCompositorTimingSupportedAndro[REPLACED]Impl002
+ * @tc.name: EglGetCompositorTimingSupportedANDROIDImpl002
  * @tc.desc:
  * @tc.type: FUNC
  */
-HWTEST_F(EglWrapperEntryTest, EglGetCompositorTimingSupportedAndro[REPLACED]Impl002, Level2)
+HWTEST_F(EglWrapperEntryTest, EglGetCompositorTimingSupportedANDROIDImpl002, Level2)
 {
     EGLint majorVersion;
     EGLint minorVersion;
@@ -2204,29 +2204,29 @@ HWTEST_F(EglWrapperEntryTest, EglGetCompositorTimingSupportedAndro[REPLACED]Impl
     EGLBoolean ret = eglInitialize(dpy, &majorVersion, &minorVersion);
     ASSERT_EQ(ret, EGL_TRUE);
 
-    auto result = gWrapperHook.wrapper.eglGetCompositorTimingSupportedAndro[REPLACED](dpy, nullptr, 0x3431);
+    auto result = gWrapperHook.wrapper.eglGetCompositorTimingSupportedANDROID(dpy, nullptr, 0x3431);
     ASSERT_EQ(EGL_FALSE, result);
 }
 
 /**
- * @tc.name: EglGetFrameTimestampSupportedAndro[REPLACED]Impl001
+ * @tc.name: EglGetFrameTimestampSupportedANDROIDImpl001
  * @tc.desc:
  * @tc.type: FUNC
  */
-HWTEST_F(EglWrapperEntryTest, EglGetFrameTimestampSupportedAndro[REPLACED]Impl001, Level1)
+HWTEST_F(EglWrapperEntryTest, EglGetFrameTimestampSupportedANDROIDImpl001, Level1)
 {
     EGLDisplay dpy = nullptr;
     EGLint timestamp = 1;
-    auto result = gWrapperHook.wrapper.eglGetFrameTimestampSupportedAndro[REPLACED](dpy, nullptr, timestamp);
+    auto result = gWrapperHook.wrapper.eglGetFrameTimestampSupportedANDROID(dpy, nullptr, timestamp);
     ASSERT_EQ(EGL_FALSE, result);
 }
 
 /**
- * @tc.name: EglGetFrameTimestampSupportedAndro[REPLACED]Impl002
+ * @tc.name: EglGetFrameTimestampSupportedANDROIDImpl002
  * @tc.desc:
  * @tc.type: FUNC
  */
-HWTEST_F(EglWrapperEntryTest, EglGetFrameTimestampSupportedAndro[REPLACED]Impl002, Level2)
+HWTEST_F(EglWrapperEntryTest, EglGetFrameTimestampSupportedANDROIDImpl002, Level2)
 {
     EGLint majorVersion;
     EGLint minorVersion;
@@ -2235,29 +2235,29 @@ HWTEST_F(EglWrapperEntryTest, EglGetFrameTimestampSupportedAndro[REPLACED]Impl00
     ASSERT_EQ(ret, EGL_TRUE);
 
     EGLint timestamp = 1;
-    auto result = gWrapperHook.wrapper.eglGetFrameTimestampSupportedAndro[REPLACED](dpy, nullptr, timestamp);
+    auto result = gWrapperHook.wrapper.eglGetFrameTimestampSupportedANDROID(dpy, nullptr, timestamp);
     ASSERT_EQ(EGL_FALSE, result);
 }
 
 /**
- * @tc.name: EglPresentationTimeAndro[REPLACED]Impl001
+ * @tc.name: EglPresentationTimeANDROIDImpl001
  * @tc.desc:
  * @tc.type: FUNC
  */
-HWTEST_F(EglWrapperEntryTest, EglPresentationTimeAndro[REPLACED]Impl001, Level1)
+HWTEST_F(EglWrapperEntryTest, EglPresentationTimeANDROIDImpl001, Level1)
 {
     EGLDisplay dpy = nullptr;
-    EGLnsecsAndro[REPLACED] time = 1;
-    auto result = gWrapperHook.wrapper.eglPresentationTimeAndro[REPLACED](dpy, nullptr, time);
+    EGLnsecsANDROID time = 1;
+    auto result = gWrapperHook.wrapper.eglPresentationTimeANDROID(dpy, nullptr, time);
     ASSERT_EQ(EGL_FALSE, result);
 }
 
 /**
- * @tc.name: EglPresentationTimeAndro[REPLACED]Impl002
+ * @tc.name: EglPresentationTimeANDROIDImpl002
  * @tc.desc:
  * @tc.type: FUNC
  */
-HWTEST_F(EglWrapperEntryTest, EglPresentationTimeAndro[REPLACED]Impl002, Level2)
+HWTEST_F(EglWrapperEntryTest, EglPresentationTimeANDROIDImpl002, Level2)
 {
     EGLint majorVersion;
     EGLint minorVersion;
@@ -2265,8 +2265,8 @@ HWTEST_F(EglWrapperEntryTest, EglPresentationTimeAndro[REPLACED]Impl002, Level2)
     EGLBoolean ret = eglInitialize(dpy, &majorVersion, &minorVersion);
     ASSERT_EQ(ret, EGL_TRUE);
 
-    EGLnsecsAndro[REPLACED] time = 1;
-    auto result = gWrapperHook.wrapper.eglPresentationTimeAndro[REPLACED](dpy, nullptr, time);
+    EGLnsecsANDROID time = 1;
+    auto result = gWrapperHook.wrapper.eglPresentationTimeANDROID(dpy, nullptr, time);
     ASSERT_EQ(EGL_FALSE, result);
 }
 
@@ -2355,22 +2355,22 @@ HWTEST_F(EglWrapperEntryTest, EglSwapBuffersWithDamageEXTImpl002, Level2)
 }
 
 /**
- * @tc.name: EglGetNativeClientBufferAndro[REPLACED]Impl001
+ * @tc.name: EglGetNativeClientBufferANDROIDImpl001
  * @tc.desc:
  * @tc.type: FUNC
  */
-HWTEST_F(EglWrapperEntryTest, EglGetNativeClientBufferAndro[REPLACED]Impl001, Level1)
+HWTEST_F(EglWrapperEntryTest, EglGetNativeClientBufferANDROIDImpl001, Level1)
 {
-    auto result = gWrapperHook.wrapper.eglGetNativeClientBufferAndro[REPLACED](nullptr);
+    auto result = gWrapperHook.wrapper.eglGetNativeClientBufferANDROID(nullptr);
     ASSERT_EQ(nullptr, result);
 }
 
 /**
- * @tc.name: EglGetNativeClientBufferAndro[REPLACED]Impl002
+ * @tc.name: EglGetNativeClientBufferANDROIDImpl002
  * @tc.desc: testing valid input case
  * @tc.type: FUNC
  */
-HWTEST_F(EglWrapperEntryTest, EglGetNativeClientBufferAndro[REPLACED]Impl002, Level1)
+HWTEST_F(EglWrapperEntryTest, EglGetNativeClientBufferANDROIDImpl002, Level1)
 {
     OH_NativeBuffer_Config config {
         .width = 32,
@@ -2380,7 +2380,7 @@ HWTEST_F(EglWrapperEntryTest, EglGetNativeClientBufferAndro[REPLACED]Impl002, Le
     };
     OH_NativeBuffer* nativeBuffer = OH_NativeBuffer_Alloc(&config);
     ASSERT_NE(nullptr, nativeBuffer);
-    auto result = gWrapperHook.wrapper.eglGetNativeClientBufferAndro[REPLACED]((struct AHardwareBuffer*)nativeBuffer);
+    auto result = gWrapperHook.wrapper.eglGetNativeClientBufferANDROID((struct AHardwareBuffer*)nativeBuffer);
     ASSERT_NE(nullptr, result);
     OH_NativeBuffer_Unreference(nativeBuffer);
 }
