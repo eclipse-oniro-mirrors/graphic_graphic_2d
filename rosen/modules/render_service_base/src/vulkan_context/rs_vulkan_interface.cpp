@@ -701,7 +701,10 @@ VKAPI_ATTR VkResult RsVulkanInterface::HookedVkQueueSubmitForBasicRender(VkQueue
 VKAPI_ATTR VkResult RsVulkanInterface::HookedVkQueueSubmitForEffectKit(VkQueue queue, uint32_t submitCount,
     VkSubmitInfo* pSubmits, VkFence fence)
 {
-    auto vkInterface = RsVulkanContext::Get(RenderEngineType::EFFECT_KIT).GetRsVulkanInterface();
+    auto vkInterface = RsVulkanContext::GetForEffectKit().GetRsVulkanInterface();
+    if (vkInterface == nullptr) {
+        ROSEN_LOGE("RsVulkanInterface::HookedVkQueueSubmitForEffectKit is null");
+    }
     std::lock_guard<std::mutex> lock(vkInterface->graphicsQueueMutex_);
     RS_LOGD_IF(DEBUG_IPC, "%{public}s queue, interfaceType: %{public}d", __func__, 0);
     RS_OPTIONAL_TRACE_NAME_FMT("%s queue, interfaceType: %d", __func__, 0);
