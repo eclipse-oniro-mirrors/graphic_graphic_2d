@@ -51,6 +51,22 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+    size_t GetMemorySize() const override
+    {
+        // Only the two SDF rects are owned CPU heap; GE containers and Path internals are excluded.
+        size_t total = GetStructSize();
+        if (sdfTransformRect_) {
+            total += sizeof(*sdfTransformRect_);
+        }
+        if (stagingSdfTransformRect_) {
+            total += sizeof(*stagingSdfTransformRect_);
+        }
+        return total;
+    }
 
 private:
     bool needSync_ = false;
@@ -88,6 +104,10 @@ public:
     RSMaskDrawable() = default;
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
     bool OnUpdate(const RSRenderNode& node) override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 private:
 };
@@ -102,6 +122,10 @@ public:
     RSBackgroundColorDrawable() = default;
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
     bool OnUpdate(const RSRenderNode& node) override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 };
 
 class RSBackgroundShaderDrawable : public RSPropertyDrawable {
@@ -112,7 +136,10 @@ public:
     RSBackgroundShaderDrawable() = default;
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
     bool OnUpdate(const RSRenderNode& node) override;
-
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 private:
 #ifdef USE_PRIMITIVE
     bool UsePrimList() const override
@@ -133,6 +160,10 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 private:
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
     static Drawing::ColorType GetColorTypeFromVKFormat(VkFormat vkFormat);
@@ -166,6 +197,10 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 private:
     bool needSync_ = false;
@@ -183,7 +218,10 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
-
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 private:
     static std::shared_ptr<Drawing::Blender> MakeDynamicLightUpBlender(float rate, float degree, float alpha);
 

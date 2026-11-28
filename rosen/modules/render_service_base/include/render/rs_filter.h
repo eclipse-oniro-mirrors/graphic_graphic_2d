@@ -145,6 +145,20 @@ public:
         needSnapshotOutset_ = needSnapshotOutset;
     }
 
+    // Memory DFX: size of the concrete filter object. Subclasses should override
+    // this to return sizeof(*this).
+    virtual size_t GetStructSize() const
+    {
+        return sizeof(RSFilter);
+    }
+ 
+    // Memory DFX: CPU-heap bytes owned by this filter. GPU-backed resources
+    // (render filters, GE effect containers, drawing images) must be excluded.
+    virtual size_t GetMemorySize() const
+    {
+        return GetStructSize();
+    }
+
 protected:
     FilterType type_;
     uint32_t hash_ = 0;

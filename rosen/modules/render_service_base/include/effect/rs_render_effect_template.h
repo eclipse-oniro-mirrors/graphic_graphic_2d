@@ -275,6 +275,16 @@ public:
     virtual void CalculateHashInner(uint32_t& hash) = 0;
     virtual bool CanSkipFrame() = 0;
 
+    // Memory DFX: CPU-heap bytes of the concrete effect object. The default only
+    // knows the base-class size; concrete types get the exact size via the
+    // RSNGRenderEffectTemplate override (its property tags are stored inline in
+    // the object, so sizeof(*this) already covers them; their pointees are counted
+    // by the owning modifier properties, NOT here, to avoid double-counting).
+    virtual size_t GetMemorySize() const
+    {
+        return sizeof(Derived);
+    }
+
     bool ContainsType(RSNGEffectType type)
     {
         auto current = this;
@@ -509,6 +519,23 @@ public:
         }
         return isSkip;
     }
+ 
+    // Memory DFX: concrete-object size plus the whole nextEffect_ chain (each
+    // chained effect object is owned CPU heap referenced only from this chain).
+    // Property-tag pointees are excluded: they are attached as sub-properties and
+    // counted by the owning modifier's GetPropertySize to avoid double-counting.
+    size_t GetMemorySize() const override
+    {
+        size_t total = sizeof(*this);
+        auto current = Base::nextEffect_;
+        // EFFECT_COUNT_LIMIT bounds the walk so a malformed chain cannot hang a dump.
+        for (size_t count = 0; current && count < Base::EFFECT_COUNT_LIMIT; count++) {
+            total += current->GetMemorySize();
+            current = current->GetNext();
+        }
+        return total;
+    }
+
 protected:
     virtual bool CanCurrentFilterSkipFrame() override { return false; }
 

@@ -111,6 +111,10 @@ public:
 
     void SetCompressData(const std::shared_ptr<Drawing::Data> data, uint32_t id, int width, int height);
 
+    // Memory DFX: CPU-heap bytes held by this image — the compressed payload
+    // (Drawing::Data) and CPU-allocated pixel map. image_ (GPU texture) is excluded.
+    size_t GetMemorySize() const;
+
     bool HDRConvert(const Drawing::SamplingOptions& sampling, Drawing::Canvas& canvas);
     bool IsHDRUiCapture() const;
     bool IsEDRSurface() const;

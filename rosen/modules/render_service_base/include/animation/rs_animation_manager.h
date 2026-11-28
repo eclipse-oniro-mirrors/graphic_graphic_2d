@@ -54,6 +54,9 @@ public:
     uint32_t GetAnimationsSize();
     pid_t GetAnimationPid() const;
     const std::unordered_map<AnimationId, std::shared_ptr<RSRenderAnimation>>& GetAnimations() const;
+    // Memory DFX: CPU-heap bytes owned by this manager (itself, the animation map
+    // bookkeeping and the animation objects).
+    size_t GetMemorySize() const;
 
     std::tuple<bool, bool, bool> Animate(
         int64_t time, int64_t& minLeftDelayTime, bool nodeIsOnTheTree, RSSurfaceNodeAbilityState abilityState);

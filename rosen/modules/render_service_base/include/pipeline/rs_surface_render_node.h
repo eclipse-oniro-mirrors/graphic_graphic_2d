@@ -728,7 +728,7 @@ public:
     virtual bool IsSubTreeNeedPrepare(bool filterInGlobal, bool isAccumGeoDirty, bool isOccluded = false) override;
     void Prepare(const std::shared_ptr<RSNodeVisitor>& visitor) override;
     void Process(const std::shared_ptr<RSNodeVisitor>& visitor) override;
-
+    void CollectMemoryInfo(RSNodeMemoryInfo& info) const override;
     void ProcessTransitionBeforeChildren(RSPaintFilterCanvas& canvas) override {}
     void ProcessAnimatePropertyBeforeChildren(RSPaintFilterCanvas& canvas, bool includeProperty) override;
     void ProcessRenderBeforeChildren(RSPaintFilterCanvas& canvas) override;
@@ -2138,6 +2138,8 @@ protected:
     void RotateCorner(int rotationDegree, Vector4<int>& cornerRadius) const;
 
 private:
+    void CollectMemoryInfoPtrMembers(RSNodeMemoryInfo& info) const;
+    void CollectMemoryInfoContainers(RSNodeMemoryInfo& info) const;
     explicit RSSurfaceRenderNode(NodeId id, const std::weak_ptr<RSContext>& context = {},
         bool isTextureExportNode = false);
     explicit RSSurfaceRenderNode(const RSSurfaceRenderNodeConfig& config, const std::weak_ptr<RSContext>& context = {},

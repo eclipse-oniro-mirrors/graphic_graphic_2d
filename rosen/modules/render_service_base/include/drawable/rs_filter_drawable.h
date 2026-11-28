@@ -47,6 +47,14 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+    size_t GetMemorySize() const override
+    {
+        return GetStructSize() + GetOwnedHeapSize();
+    }
 
     // -------------------- special adapter -------------------- //
     // all of them are called from the main thread.
@@ -113,6 +121,9 @@ protected:
         const Drawing::RectI& snapshotRect, const Drawing::RectI& drawRect) const;
 
     void CheckAndEnableEDR(const std::shared_ptr<RSFilter>& filter);
+    // CPU heap owned by this drawable, excluding GPU-backed filter caches and the
+    // filters/paths that are shared with RSProperties.
+    size_t GetOwnedHeapSize() const;
 
     bool needSync_ = false;
 
@@ -179,7 +190,10 @@ public:
     void SetDrawBehindWindowRegion(RectI region);
     void RemovePixelStretch();
     bool FuzePixelStretch(const RSRenderNode& node);
-
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 protected:
     std::shared_ptr<RSFilter> GetFilter(const RSRenderNode& node) const override;
     bool RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
@@ -205,7 +219,10 @@ class RSBackgroundEffectDrawable : public RSFilterDrawable {
 public:
     RSBackgroundEffectDrawable() = default;
     ~RSBackgroundEffectDrawable() override = default;
-
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 protected:
     std::shared_ptr<RSFilter> GetFilter(const RSRenderNode& node) const override;
     bool RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
@@ -228,7 +245,10 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
-
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 protected:
     std::shared_ptr<RSFilter> GetFilter(const RSRenderNode& node) const override;
     bool RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
@@ -250,6 +270,10 @@ public:
     ~RSCompositingFilterDrawable() override = default;
 
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
     bool IsForeground() const override
     {
         return true;

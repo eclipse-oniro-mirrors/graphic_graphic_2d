@@ -89,6 +89,10 @@ public:
     ~RSMaterialShaderDrawable() override = default;
 
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 protected:
     std::shared_ptr<RSNGRenderShaderBase> GetShader(const RSProperties& properties) const override;
@@ -102,6 +106,10 @@ public:
     ~RSBackgroundNGShaderDrawable() override = default;
 
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 protected:
     std::shared_ptr<RSNGRenderShaderBase> GetShader(const RSProperties& properties) const override;
@@ -115,6 +123,10 @@ public:
     ~RSForegroundShaderDrawable() override = default;
 
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 protected:
     std::shared_ptr<RSNGRenderShaderBase> GetShader(const RSProperties& properties) const override;
@@ -128,6 +140,10 @@ public:
     ~RSOverlayNGShaderDrawable() override = default;
 
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 protected:
     std::shared_ptr<RSNGRenderShaderBase> GetShader(const RSProperties& properties) const override;
@@ -140,6 +156,10 @@ public:
     ~RSCoverageNGShaderDrawable() override = default;
 
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 protected:
     std::shared_ptr<RSNGRenderShaderBase> GetShader(const RSProperties& properties) const override;

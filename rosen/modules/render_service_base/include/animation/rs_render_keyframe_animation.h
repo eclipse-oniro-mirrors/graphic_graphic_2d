@@ -34,6 +34,12 @@ public:
         const std::shared_ptr<RSRenderPropertyBase>& originValue);
     ~RSRenderKeyframeAnimation() {}
 
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+    size_t GetMemorySize() const override;
+
     void DumpAnimationInfo(std::string& out) const override;
 
     void AddKeyframe(float fraction, const std::shared_ptr<RSRenderPropertyBase>& value,

@@ -16,6 +16,8 @@
 #include "drawable/rs_render_node_drawable.h"
 
 #include "common/rs_common_def.h"
+#include "feature/render_group/rs_render_group_cache_adapter.h"
+#include "params/rs_render_params.h"
 #include "common/rs_optional_trace.h"
 #include "display_engine/rs_luminance_control.h"
 #include "feature/hdr/rs_hdr_util.h"
@@ -95,6 +97,58 @@ RSRenderNodeDrawable::~RSRenderNodeDrawable()
     MemoryTrack::Instance().UnRegisterNodeMem(ExtractPid(GetId()),
         sizeof(*this), MEMORY_TYPE::MEM_RENDER_DRAWABLE_NODE);
 #endif
+}
+
+size_t RSRenderNodeDrawable::GetMemorySize() const
+{
+    size_t size = GetStructSize();
+ 
+    // renderParams_ — CPU heap owned by this drawable (struct + owned heap).
+    if (renderParams_) {
+        size += renderParams_->GetMemorySize();
+    }
+ 
+    // UECChildrenIds_ — unordered_set<NodeId>: bucket array + per-element nodes.
+    if (UECChildrenIds_) {
+        size += sizeof(*UECChildrenIds_);
+        size += UECChildrenIds_->size() * (sizeof(NodeId) + sizeof(void*));
+    }
+ 
+    // drawCmdList_ — vector capacity only. The pointed drawables are counted
+    // through the node-side drawableVec_ to avoid double counting.
+    size += drawCmdList_.capacity() * sizeof(RSDrawable::Ptr);
+ 
+    // renderGroupCacheAdapter_ — CPU-side filter bookkeeping.
+    if (renderGroupCacheAdapter_) {
+        size += sizeof(*renderGroupCacheAdapter_);
+        auto& filterInfoVec = renderGroupCacheAdapter_->GetFilterInfoVec();
+        size += filterInfoVec.capacity() * sizeof(FilterNodeInfo);
+        for (const auto& filterInfo : filterInfoVec) {
+            size += filterInfo.rectVec_.capacity() * sizeof(Drawing::RectI);
+        }
+        auto& withoutFilterMap = renderGroupCacheAdapter_->GetWithoutFilterMatrixMap();
+        size += withoutFilterMap.size() * sizeof(std::pair<const NodeId, Drawing::Matrix>);
+    }
+ 
+    // opinc / layer-part / render-group caches — struct only. Their GPU-backed
+    // surfaces/images are excluded by the CPU-only contract.
+    if (opincDrawCache_) {
+        size += sizeof(*opincDrawCache_);
+    }
+    if (layerPartDrawCache_) {
+        size += sizeof(*layerPartDrawCache_);
+    }
+    if (renderGroupCacheDrawable_) {
+        size += sizeof(*renderGroupCacheDrawable_);
+    }
+ 
+    // rsLayersPerScreen_ — map pair overhead only. RSLayer is an interface whose
+    // dominant memory is GPU/DMA buffers, so its heap is not walked.
+    const auto& layersPerScreen = GetRSLayersPerScreen();
+    size += layersPerScreen.size() *
+        sizeof(std::pair<const ScreenId, std::shared_ptr<RSLayer>>);
+ 
+    return size;
 }
 
 RSRenderNodeDrawable::Ptr RSRenderNodeDrawable::OnGenerate(std::shared_ptr<const RSRenderNode> node)

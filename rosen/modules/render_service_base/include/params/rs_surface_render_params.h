@@ -89,6 +89,12 @@ class RSB_EXPORT RSSurfaceRenderParams : public RSRenderParams {
 public:
     explicit RSSurfaceRenderParams(NodeId id);
     ~RSSurfaceRenderParams() override = default;
+
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+
     inline bool IsMainWindowType() const
     {
         return windowInfo_.isMainWindowType_;

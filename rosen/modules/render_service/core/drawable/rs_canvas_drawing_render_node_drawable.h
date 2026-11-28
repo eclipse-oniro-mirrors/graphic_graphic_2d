@@ -28,6 +28,10 @@ public:
     ~RSCanvasDrawingRenderNodeDrawable() override;
 
     static RSRenderNodeDrawable::Ptr OnGenerate(std::shared_ptr<const RSRenderNode> node);
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
     void OnDraw(Drawing::Canvas& canvas) override;
     void OnCapture(Drawing::Canvas& canvas) override;
 
