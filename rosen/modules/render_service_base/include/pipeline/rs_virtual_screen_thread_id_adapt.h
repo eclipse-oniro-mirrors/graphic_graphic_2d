@@ -16,6 +16,8 @@
 #ifndef PIPELINE_RS_VIRTUAL_SCREEN_THREAD_ID_ADAPT_H
 #define PIPELINE_RS_VIRTUAL_SCREEN_THREAD_ID_ADAPT_H
 
+#include "pipeline/rs_paint_filter_canvas.h"
+
 namespace OHOS {
 namespace Rosen {
 
@@ -29,12 +31,11 @@ public:
             auto threadIndex = curCanvas->GetParallelThreadIdx();
             if (threadIndex >= VIRTUAL_SCREEN_THREAD_INDEX.first &&
                 threadIndex <= VIRTUAL_SCREEN_THREAD_INDEX.second) {
-                    threadId = -threadIndex;
-                }
+                threadId = -threadIndex;
+            }
         }
     }
 };
 } // namespace Rosen
 } // namespace OHOS
-
 #endif // PIPELINE_RS_VIRTUAL_SCREEN_THREAD_ID_ADAPT_H

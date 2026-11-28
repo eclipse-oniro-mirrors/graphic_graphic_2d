@@ -246,7 +246,7 @@ HWTEST_F(HdiLayerTest, SetTunnelLayerId001, Function | MediumTest| Level1)
     HdiLayerTest::hdiLayer_->prevRSLayer_ = std::make_shared<RSSurfaceLayer>(0, nullptr);
     ASSERT_EQ(HdiLayerTest::hdiLayer_->SetTunnelLayerId(), GRAPHIC_DISPLAY_SUCCESS);
 }
- 
+
 /**
  * Function: SetTunnelLayerId002
  * Type: Function
@@ -260,11 +260,11 @@ HWTEST_F(HdiLayerTest, SetTunnelLayerId002, Function | MediumTest| Level1)
     uint32_t devId = 1;
     uint32_t layerId = 2;
     uint64_t tunnelId = 3;
- 
+
     EXPECT_CALL(*hdiDeviceMock_, SetTunnelLayerId(devId, layerId, tunnelId)).WillRepeatedly(testing::Return(0));
     ASSERT_EQ(HdiLayerTest::hdiLayer_->SetTunnelLayerId(), 0);
 }
- 
+
 /**
  * Function: SetTunnelLayerProperty001
  * Type: Function
@@ -416,7 +416,7 @@ HWTEST_F(HdiLayerTest, SetPerFrameParameters001, Function | MediumTest| Level1)
     int32_t result = HdiLayerTest::hdiLayer_->SetPerFrameParameters();
     EXPECT_EQ(result, GRAPHIC_DISPLAY_SUCCESS);
 }
- 
+
 /**
  * Function: SetPerFrameParameters002
  * Type: Function
@@ -434,7 +434,7 @@ HWTEST_F(HdiLayerTest, SetPerFrameParameters002, Function | MediumTest| Level1)
     EXPECT_EQ(result, GRAPHIC_DISPLAY_SUCCESS);
     EXPECT_CALL(*hdiDeviceMock_, GetSupportedLayerPerFrameParameterKey()).WillRepeatedly(testing::ReturnRef(paramKey_));
 }
- 
+
 /**
  * Function: SetPerFrameParameters003
  * Type: Function
@@ -452,7 +452,7 @@ HWTEST_F(HdiLayerTest, SetPerFrameParameters003, Function | MediumTest| Level1)
     EXPECT_EQ(result, GRAPHIC_DISPLAY_SUCCESS);
     EXPECT_CALL(*hdiDeviceMock_, GetSupportedLayerPerFrameParameterKey()).WillRepeatedly(testing::ReturnRef(paramKey_));
 }
- 
+
 /**
  * Function: SetPerFrameParameters004
  * Type: Function
@@ -470,7 +470,7 @@ HWTEST_F(HdiLayerTest, SetPerFrameParameters004, Function | MediumTest| Level1)
     EXPECT_EQ(result, GRAPHIC_DISPLAY_SUCCESS);
     EXPECT_CALL(*hdiDeviceMock_, GetSupportedLayerPerFrameParameterKey()).WillRepeatedly(testing::ReturnRef(paramKey_));
 }
- 
+
 /**
  * Function: SetPerFrameParameters005
  * Type: Function
@@ -1160,7 +1160,7 @@ HWTEST_F(HdiLayerTest, SetTunnelLayerPropertyWithHasSetTunnelFlag, Function | Me
     ASSERT_EQ(hdiLayer->SetHdiDeviceMock(&hdiDeviceMock), GRAPHIC_DISPLAY_SUCCESS);
 
     hdiLayer->tunnelLayerProperty_ = TUNNEL_PROP_INVALID;
- 
+
     auto rsLayer = std::make_shared<RSSurfaceLayer>(0, nullptr);
     rsLayer->SetTunnelLayerProperty(TUNNEL_PROP_BUFFER_ADDR);
     rsLayer->SetType(GRAPHIC_LAYER_TYPE_TUNNEL);
@@ -1607,7 +1607,7 @@ HWTEST_F(HdiLayerTest, SetPerFrameParameters_AllKeys_Success, Function | MediumT
  * CaseDescription: 1. Set paramKey_ with "SolidFill"
  *                  2. call SetPerFrameParameters
  *                  3. verify SetPerFrameLayerSolidFillParam is called
- *                   Cover branch: key == GENERIC_METADATA_KEY_SOLID_FILL (line 889 true)
+ *                   Cover branch: key == GENERIC_METADATA_KEY_SOLIC_FILL (line 889 true)
  */
 HWTEST_F(HdiLayerTest, SetPerFrameParameters_SolidFillKey_CallsSolidFillParam, Function | MediumTest| Level1)
 {
@@ -1640,7 +1640,7 @@ HWTEST_F(HdiLayerTest, SetPerFrameParameters_SolidFillKey_CallsSolidFillParam, F
  * CaseDescription: 1. Set paramKey_ without "SolidFill"
  *                  2. call SetPerFrameParameters
  *                  3. verify SetPerFrameLayerSolidFillParam is not called
- *                   Cover branch: key != GENERIC_METADATA_KEY_SOLID_FILL (line 889 false)
+ *                   Cover branch: key != GENERIC_METADATA_KEY_SOLIC_FILL (line 889 false)
  */
 HWTEST_F(HdiLayerTest, SetPerFrameParameters_NoSolidFillKey_NotCalled, Function | MediumTest| Level1)
 {
@@ -1669,7 +1669,7 @@ HWTEST_F(HdiLayerTest, SetPerFrameParameters_NoSolidFillKey_NotCalled, Function 
  * CaseDescription: 1. Set paramKey_ with multiple keys including "SolidFill"
  *                  2. call SetPerFrameParameters
  *                  3. verify all keys are processed
- *                   Cover branch: key == GENERIC_METADATA_KEY_SOLID_FILL (line 889 true)
+ *                   Cover branch: key == GENERIC_METADATA_KEY_SOLIC_FILL (line 889 true)
  */
 HWTEST_F(HdiLayerTest, SetPerFrameParameters_SolidFillKeyWithOtherKeys_AllProcessed, Function | MediumTest| Level1)
 {
@@ -1703,7 +1703,7 @@ HWTEST_F(HdiLayerTest, SetPerFrameParameters_SolidFillKeyWithOtherKeys_AllProces
  * CaseDescription: 1. Set paramKey_ with "SolidFill"
  *                  2. mock SetLayerPerFrameParameterSmq to return error
  *                  3. verify error is returned
- *                   Cover branch: key == GENERIC_METADATA_KEY_SOLID_FILL (line 889 true)
+ *                   Cover branch: key == GENERIC_METADATA_KEY_SOLIC_FILL (line 889 true)
  */
 HWTEST_F(HdiLayerTest, SetPerFrameParameters_SolidFillKeyFailure_ReturnsError, Function | MediumTest| Level1)
 {
@@ -5348,16 +5348,17 @@ HWTEST_F(HdiLayerTest, SetPerFrameParameterBrightnessRatio_RatiosDifferZeroToPos
  * Type: Function
  * Rank: Important(1)
  * EnvConditions: N/A
- * CaseDescription: 1. Call SetPerFrameLayerVcldParam()
+ * CaseDescription: 1. call SetPerFrameLayerVcldParam()
  *                  2. check ret
  */
- HWTEST_F(HdiLayerTest, SetPerFrameLayerVcldParamTest001, Function | MediumTest| Level1)
+HWTEST_F(HdiLayerTest, SetPerFrameLayerVcldParamTest001, Function | MediumTest| Level1)
 {
     ASSERT_NE(hdiLayer_, nullptr);
     auto prevRSLayer = std::make_shared<RSSurfaceLayer>(0, nullptr);
     RSVcldParam preLayerVcldInfo;
     prevRSLayer->SetVcldInfo(preLayerVcldInfo);
     hdiLayer_->prevRSLayer_ = prevRSLayer;
+    // Expect SetLayerPerFrameParameterSmq to be called
     EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameterSmq(_, _, "VcldParam", _))
         .Times(1)
         .WillOnce(testing::Return(GRAPHIC_DISPLAY_SUCCESS));
@@ -5370,10 +5371,10 @@ HWTEST_F(HdiLayerTest, SetPerFrameParameterBrightnessRatio_RatiosDifferZeroToPos
  * Type: Function
  * Rank: Important(1)
  * EnvConditions: N/A
- * CaseDescription: 1. Call SetPerFrameLayerVcldParam()
+ * CaseDescription: 1. call SetPerFrameLayerVcldParam()
  *                  2. check ret
  */
- HWTEST_F(HdiLayerTest, SetPerFrameLayerVcldParamTest002, Function | MediumTest| Level1)
+HWTEST_F(HdiLayerTest, SetPerFrameLayerVcldParamTest002, Function | MediumTest| Level1)
 {
     ASSERT_NE(hdiLayer_, nullptr);
     auto prevRSLayer = std::make_shared<RSSurfaceLayer>(0, nullptr);
@@ -5394,10 +5395,10 @@ HWTEST_F(HdiLayerTest, SetPerFrameParameterBrightnessRatio_RatiosDifferZeroToPos
  * Type: Function
  * Rank: Important(1)
  * EnvConditions: N/A
- * CaseDescription: 1. Call SetPerFrameLayerVcldParam()
+ * CaseDescription: 1. call SetPerFrameLayerVcldParam()
  *                  2. check ret
  */
- HWTEST_F(HdiLayerTest, SetPerFrameLayerVcldParamTest003, Function | MediumTest| Level1)
+HWTEST_F(HdiLayerTest, SetPerFrameLayerVcldParamTest003, Function | MediumTest| Level1)
 {
     ASSERT_NE(hdiLayer_, nullptr);
     hdiLayer_->prevRSLayer_ = nullptr;
@@ -5413,10 +5414,10 @@ HWTEST_F(HdiLayerTest, SetPerFrameParameterBrightnessRatio_RatiosDifferZeroToPos
  * Type: Function
  * Rank: Important(1)
  * EnvConditions: N/A
- * CaseDescription: 1. Call SetPerFrameLayerVcldParam()
+ * CaseDescription: 1. call SetPerFrameLayerVcldParam()
  *                  2. check ret
  */
- HWTEST_F(HdiLayerTest, SetPerFrameLayerVcldParamTest004, Function | MediumTest| Level1)
+HWTEST_F(HdiLayerTest, SetPerFrameLayerVcldParamTest004, Function | MediumTest| Level1)
 {
     ASSERT_NE(hdiLayer_, nullptr);
     hdiLayer_->prevRSLayer_ = nullptr;
@@ -5435,10 +5436,10 @@ HWTEST_F(HdiLayerTest, SetPerFrameParameterBrightnessRatio_RatiosDifferZeroToPos
  * Type: Function
  * Rank: Important(1)
  * EnvConditions: N/A
- * CaseDescription: 1. Call SetPerFrameLayerVcldParam()
+ * CaseDescription: 1. call SetPerFrameLayerVcldParam()
  *                  2. check ret
  */
- HWTEST_F(HdiLayerTest, SetPerFrameLayerVcldParamTest005, Function | MediumTest| Level1)
+HWTEST_F(HdiLayerTest, SetPerFrameLayerVcldParamTest005, Function | MediumTest| Level1)
 {
     ASSERT_NE(hdiLayer_, nullptr);
     hdiLayer_->prevRSLayer_ = nullptr;
@@ -5465,7 +5466,7 @@ HWTEST_F(HdiLayerTest, SetPerFrameParameterBrightnessRatio_RatiosDifferZeroToPos
 HWTEST_F(HdiLayerTest, SetPerFrameLayerSolidFillParam_PrevNotNull_SolidAndSizeMatch_True, Function | MediumTest| Level1)
 {
     ASSERT_NE(hdiLayer_, nullptr);
-    
+
     auto prevRSLayer = std::make_shared<RSSurfaceLayer>(0, nullptr);
     prevRSLayer->SetCompositionType(GraphicCompositionType::GRAPHIC_COMPOSITION_DEVICE);
     GraphicIRect layerSize = {0, 0, 100, 100};
@@ -5495,7 +5496,7 @@ HWTEST_F(HdiLayerTest, SetPerFrameLayerSolidFillParam_PrevNotNull_NotSolidOrSize
     Function | MediumTest| Level1)
 {
     ASSERT_NE(hdiLayer_, nullptr);
-    
+
     auto prevRSLayer = std::make_shared<RSSurfaceLayer>(0, nullptr);
     prevRSLayer->SetCompositionType(GraphicCompositionType::GRAPHIC_COMPOSITION_DEVICE);
     GraphicIRect prevLayerSize = {0, 0, 100, 100};

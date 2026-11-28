@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -12,21 +12,33 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#ifndef DRAWING_DEMO_DRAW_PATH_TEST_H
-#define DRAWING_DEMO_DRAW_PATH_TEST_H
-#include "test_base.h"
+
+#ifndef RENDER_SERVICE_BASE_EFFECT_RS_FRAME_CACHE_LEVEL_H
+#define RENDER_SERVICE_BASE_EFFECT_RS_FRAME_CACHE_LEVEL_H
+
+#include <cstdint>
 
 namespace OHOS {
 namespace Rosen {
-class DrawPathTest : public TestBase {
-public:
-    DrawPathTest() : TestBase() {}
-    ~DrawPathTest() override = default;
-protected:
-    void OnTestFunctionCpu(Drawing::Canvas* canvas) override;
-    void OnTestFunctionGpuUpScreen(Drawing::Canvas* canvas) override;
-    void OnTestPerformance(Drawing::Canvas* canvas) override;
+
+enum class RSFrameCacheLevel : int32_t {
+    NONE = 0,
+    PER_EFFECT = 1,
+    CONTAINER = 2,
 };
+
+enum class RSFrameSkipMode : int32_t {
+    NONE = 0,
+    ON_PARAM_SAME = 1,
+    FIXED_INTERVAL = 2,
+};
+
+struct RSFrameSkipPolicy {
+    RSFrameSkipMode mode = RSFrameSkipMode::NONE;
+    uint32_t skipInterval = 0;
+};
+
 } // namespace Rosen
 } // namespace OHOS
-#endif // DRAWING_DEMO_DRAW_PATH_TEST_H
+
+#endif // RENDER_SERVICE_BASE_EFFECT_RS_FRAME_CACHE_LEVEL_H

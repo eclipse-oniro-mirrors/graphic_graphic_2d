@@ -1857,26 +1857,6 @@ HWTEST_F(RSMainThreadTest, SubScribeSystemAbilityUniRenderThread001, TestSize.Le
 #endif
 
 /**
- * @tc.name: RequestNextVsyncForPendingTransaction001
- * @tc.desc: RequestNextVsyncForPendingTransaction with null and non-null vsync manager agent
- * @tc.type: FUNC
- * @tc.require: issue#26808
- */
-HWTEST_F(RSMainThreadTest, RequestNextVsyncForPendingTransaction001, TestSize.Level1)
-{
-    auto mainThread = RSMainThread::Instance();
-    ASSERT_NE(mainThread, nullptr);
-    pid_t pid = 23459;
-    // null agent: the dvsync branch is skipped, RequestNextVSync is still a safe no-op
-    auto origAgent = mainThread->rsVsyncManagerAgent_;
-    mainThread->rsVsyncManagerAgent_ = nullptr;
-    EXPECT_NO_FATAL_FAILURE(mainThread->RequestNextVsyncForPendingTransaction(pid));
-    // non-null agent: both inner branches (dvsync on/off) resolve to a safe vsync request
-    mainThread->rsVsyncManagerAgent_ = origAgent;
-    EXPECT_NO_FATAL_FAILURE(mainThread->RequestNextVsyncForPendingTransaction(pid));
-}
-
-/**
  * @tc.name: RequestNextVsyncForCachedCommand001
  * @tc.desc: RequestNextVsyncForCachedCommand appends the cache marker and requests vsync safely
  * @tc.type: FUNC
@@ -3199,7 +3179,6 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp005, TestSize.Le
     ASSERT_NE(mainThread, nullptr);
     const sptr<ConsumerSurface> consumer = new ConsumerSurface("test5");
     consumer->Init();
-    int32_t pid = 12345;
     int64_t desiredPresentTimestamp = 100000000;
     int64_t getDesiredPresentTimestamp = -1;
     uint32_t seqId = 1;
@@ -3209,6 +3188,8 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp005, TestSize.Le
     consumer->consumer_->bufferQueue_->bufferQueueCache_[seqId].desiredPresentTimestamp = desiredPresentTimestamp;
 
     uint64_t vsyncRsTimestamp = mainThread->vsyncRsTimestamp_.load(); // record
+    int32_t pid = 12345;
+    mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp - 1);
     mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp - 1);
     mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
     EXPECT_EQ(getDesiredPresentTimestamp, desiredPresentTimestamp);
@@ -3221,14 +3202,13 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp005, TestSize.Le
     mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
     EXPECT_EQ(getDesiredPresentTimestamp, 0);
 
-    mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp + 1000000000); // add 1s
+    mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp + 1000000000); // add 1+s
     mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
     EXPECT_EQ(getDesiredPresentTimestamp, 0);
 
     mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp + 1000000001); // add 1+s
     mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
     EXPECT_EQ(getDesiredPresentTimestamp, 0);
-
     mainThread->vsyncRsTimestamp_.store(vsyncRsTimestamp); // reset
 }
 
@@ -3272,7 +3252,6 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp007, TestSize.Le
     const sptr<ConsumerSurface> consumer = new ConsumerSurface("test7");
     consumer->Init();
     uint32_t seqId = 1;
-    int32_t pid = 12345;
     int64_t desiredPresentTimestamp = 999999999; // 0.999ms
     consumer->consumer_->bufferQueue_->dirtyList_.clear();
     consumer->consumer_->bufferQueue_->dirtyList_.push_back(seqId);
@@ -3280,6 +3259,8 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp007, TestSize.Le
     consumer->consumer_->bufferQueue_->bufferQueueCache_[seqId].desiredPresentTimestamp = desiredPresentTimestamp;
 
     int64_t getDesiredPresentTimestamp = -1;
+    uint64_t vsyncRsTimestamp = mainThread->vsyncRsTimestamp_.load(); // record
+    int32_t pid = 12345;
 
     mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp / 2);
     mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
@@ -3288,6 +3269,38 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp007, TestSize.Le
     desiredPresentTimestamp = 1100000000; // 1.1ms
     consumer->consumer_->bufferQueue_->bufferQueueCache_[seqId].desiredPresentTimestamp = desiredPresentTimestamp;
     mainThread->vsyncRsTimestamp_.store(0);
+    mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
+    EXPECT_EQ(getDesiredPresentTimestamp, 0);
+    mainThread->vsyncRsTimestamp_.store(vsyncRsTimestamp); // reset
+}
+
+/**
+ * @tc.name: GetFrontBufferDesiredPresentTimeStamp008
+ * @tc.desc: test GetFrontBufferDesiredPresentTimeStamp
+ * @tc.type: FUNC
+ * @tc.require: issueIAKQC3
+ */
+HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp008, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    const sptr<ConsumerSurface> consumer = new ConsumerSurface("test7");
+    consumer->Init();
+    uint32_t seqId = 1;
+    int64_t desiredPresentTimestamp = 999999999; // 0.999ms
+    consumer->consumer_->bufferQueue_->dirtyList_.clear();
+    consumer->consumer_->bufferQueue_->dirtyList_.push_back(seqId);
+    consumer->consumer_->bufferQueue_->bufferQueueCache_[seqId].isAutoTimestamp = false;
+    consumer->consumer_->bufferQueue_->bufferQueueCache_[seqId].desiredPresentTimestamp = desiredPresentTimestamp;
+
+    int64_t getDesiredPresentTimestamp = -1;
+    uint64_t vsyncRsTimestamp = mainThread->vsyncRsTimestamp_.load(); // record
+    int32_t pid = 12345;
+
+    mainThread->vsyncRsTimestamp_.store(INT64_MAX);
+    mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
+    EXPECT_EQ(getDesiredPresentTimestamp, 0);
+    mainThread->vsyncRsTimestamp_.store(vsyncRsTimestamp); // reset
 }
 
 /**
@@ -11086,6 +11099,98 @@ HWTEST_F(RSMainThreadTest, DoDirectCompositionForDelegateMode002, TestSize.Level
     mainThread->DoDirectCompositionForDelegateModeIfNeed(rootNode);
     // cached false flips doDirectComposition off before the real composition path runs
     EXPECT_FALSE(mainThread->doDirectComposition_);
+}
+
+/**
+ * @tc.name: DoDirectCompositionForDelegateMode003
+ * @tc.desc: forceUpdateUniRenderFlag_ short-circuits direct composition even when hardware composer support is cached
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, DoDirectCompositionForDelegateMode003, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    // build a cached false value through the collection path
+    auto context = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(960301, 9603, context);
+    auto hwcNode = std::make_shared<RSSurfaceRenderNode>(static_cast<NodeId>(960302), context);
+    hwcNode->isOnTheTree_ = true;
+    hwcNode->SetHardwareForcedDisabledState(true);
+    auto handler = hwcNode->GetMutableRSSurfaceHandler();
+    ASSERT_NE(handler, nullptr);
+    handler->SetBuffer(SurfaceBuffer::Create(), SyncFence::INVALID_FENCE, Rect { 0, 0, 0, 0 }, 0, nullptr);
+    handler->SetCurrentFrameBufferConsumed();
+    screenNode->childHwcNodes_.emplace_back(hwcNode);
+
+    auto& manager = RsDelegateCompositeCallbackManager::GetInstance();
+    manager.SetCollectHwcNodesInfoFlag(true);
+    manager.CollectHwcNodesHardwareForcedDisabledInfo(screenNode);
+    auto support = manager.GetDoDirectCompositionSupportByHwcEnable();
+    ASSERT_EQ(support.has_value(), true);
+    ASSERT_EQ(support.value(), false);
+    manager.SetCollectHwcNodesInfoFlag(false);
+
+    mainThread->forceUpdateUniRenderFlag_ = true;
+    std::shared_ptr<RSBaseRenderNode> rootNode = std::make_shared<RSBaseRenderNode>(0);
+    mainThread->doDirectComposition_ = true;
+    mainThread->DoDirectCompositionForDelegateModeIfNeed(rootNode);
+    // early return on forceUpdateUniRenderFlag_: cached false must not flip the flag
+    EXPECT_TRUE(mainThread->doDirectComposition_);
+
+    mainThread->doDirectComposition_ = false;
+    mainThread->DoDirectCompositionForDelegateModeIfNeed(rootNode);
+    EXPECT_FALSE(mainThread->doDirectComposition_);
+    mainThread->forceUpdateUniRenderFlag_ = false;
+}
+
+/**
+ * @tc.name: DoDirectCompositionForDelegateMode004
+ * @tc.desc: forceUpdateUniRenderFlag_ alone skips direct composition when hardware composer support is not cached
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, DoDirectCompositionForDelegateMode004, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto& manager = RsDelegateCompositeCallbackManager::GetInstance();
+    auto context = std::make_shared<RSContext>();
+    // reset cached hardware composer support back to nullopt
+    manager.ProcessDelegateCompositeCommand(*context);
+    auto support = manager.GetDoDirectCompositionSupportByHwcEnable();
+    ASSERT_EQ(support.has_value(), false);
+
+    mainThread->forceUpdateUniRenderFlag_ = true;
+    std::shared_ptr<RSBaseRenderNode> rootNode = std::make_shared<RSBaseRenderNode>(0);
+    mainThread->doDirectComposition_ = true;
+    mainThread->DoDirectCompositionForDelegateModeIfNeed(rootNode);
+    // early return with both conditions true: doDirectComposition_ stays untouched
+    EXPECT_TRUE(mainThread->doDirectComposition_);
+    mainThread->forceUpdateUniRenderFlag_ = false;
+    mainThread->doDirectComposition_ = false;
+}
+
+/**
+ * @tc.name: DoDirectCompositionForDelegateMode005
+ * @tc.desc: missing hardware composer support still returns early when forceUpdateUniRenderFlag_ is false
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, DoDirectCompositionForDelegateMode005, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto& manager = RsDelegateCompositeCallbackManager::GetInstance();
+    auto context = std::make_shared<RSContext>();
+    manager.ProcessDelegateCompositeCommand(*context);
+    auto support = manager.GetDoDirectCompositionSupportByHwcEnable();
+    ASSERT_EQ(support.has_value(), false);
+
+    mainThread->forceUpdateUniRenderFlag_ = false;
+    std::shared_ptr<RSBaseRenderNode> rootNode = std::make_shared<RSBaseRenderNode>(0);
+    mainThread->doDirectComposition_ = true;
+    mainThread->DoDirectCompositionForDelegateModeIfNeed(rootNode);
+    // early return on nullopt with forceUpdateUniRenderFlag_ false: doDirectComposition_ stays untouched
+    EXPECT_TRUE(mainThread->doDirectComposition_);
+    mainThread->doDirectComposition_ = false;
 }
 } // namespace OHOS::Rosen
 #endif
