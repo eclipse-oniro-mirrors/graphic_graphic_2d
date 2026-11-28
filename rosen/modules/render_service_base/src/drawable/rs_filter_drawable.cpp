@@ -69,7 +69,6 @@ size_t RSFilterDrawable::GetOwnedHeapSize() const
     if (cachePlanner_) {
         total += sizeof(*cachePlanner_);
     }
-    // cacheManager_ holds GPU-backed filter snapshots (Drawing::Image/Surface);
     // stagingFilter_/renderFilter_ are shared with RSProperties. Both excluded.
     return total;
 }
