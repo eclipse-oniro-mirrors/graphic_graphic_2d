@@ -1,0 +1,930 @@
+diff --git a/rosen/modules/render_service/core/pipeline/main_thread/rs_main_thread.h b/rosen/modules/render_service/core/pipeline/main_thread/rs_main_thread.h
+index 8cff76c71c..e4f9fa84ba 100644
+--- a/rosen/modules/render_service/core/pipeline/main_thread/rs_main_thread.h
++++ b/rosen/modules/render_service/core/pipeline/main_thread/rs_main_thread.h
+@@ -275,7 +275,7 @@ public:
+     void SetUifirstScale(float scaleFactor)
+     {
+         // scaleFactor must in (0,1]
+-        if (ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
++        if (std::isnan(scaleFactor) || ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
+             uifirstScale_ = 1.0f;
+         } else {
+             uifirstScale_ = scaleFactor;
+diff --git a/rosen/modules/render_service/core/rs_render_pipeline_agent.cpp b/rosen/modules/render_service/core/rs_render_pipeline_agent.cpp
+index a09d37d819..ab364671c4 100644
+--- a/rosen/modules/render_service/core/rs_render_pipeline_agent.cpp
++++ b/rosen/modules/render_service/core/rs_render_pipeline_agent.cpp
+@@ -2033,6 +2033,10 @@ ErrCode RSRenderPipelineAgent::SetUifirstScale(float scaleFactor)
+     if (!pipeline) {
+         return ERR_INVALID_VALUE;
+     }
++    // scaleFactor must in (0,1]
++    if (std::isnan(scaleFactor) || ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
++        return ERR_INVALID_VALUE;
++    }
+     auto task = [renderPipeline = pipeline, scaleFactor]() -> void {
+         renderPipeline->GetMainThread()->SetUifirstScale(scaleFactor);
+     };
+diff --git a/rosen/modules/render_service/main/render_process/transaction/zidl/rs_service_to_render_connection_stub.cpp b/rosen/modules/render_service/main/render_process/transaction/zidl/rs_service_to_render_connection_stub.cpp
+index 355124b98b..8b332f3b14 100644
+--- a/rosen/modules/render_service/main/render_process/transaction/zidl/rs_service_to_render_connection_stub.cpp
++++ b/rosen/modules/render_service/main/render_process/transaction/zidl/rs_service_to_render_connection_stub.cpp
+@@ -414,6 +414,10 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
+                 ret = ERR_INVALID_DATA;
+                 break;
+             }
++            if (std::isnan(scaleFactor) || ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
++                ret = ERR_INVALID_DATA;
++                break;
++            }
+             RS_LOGD("RSServiceToRenderStub::SetUifirstScale scaleFactor:%{public}f", scaleFactor);
+             SetUifirstScale(scaleFactor);
+             break;
+diff --git a/rosen/modules/render_service/main/render_server/transaction/zidl/rs_client_to_service_connection_stub.cpp b/rosen/modules/render_service/main/render_server/transaction/zidl/rs_client_to_service_connection_stub.cpp
+index 6fd2a38392..c1f47e5bfa 100644
+--- a/rosen/modules/render_service/main/render_server/transaction/zidl/rs_client_to_service_connection_stub.cpp
++++ b/rosen/modules/render_service/main/render_server/transaction/zidl/rs_client_to_service_connection_stub.cpp
+@@ -2506,12 +2506,15 @@ int RSClientToServiceConnectionStub::OnRemoteRequest(
+                 ret = ERR_INVALID_DATA;
+                 break;
+             }
++            // scaleFactor must in (0,1]
++            if (std::isnan(scaleFactor) || ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
++                ret = ERR_INVALID_DATA;
++                break;
++            }
+             ROSEN_LOGD("RSClientToServiceConnectionStub::SetUifirstScale scaleFactor:%{public}f", scaleFactor);
+             ret = SetUifirstScale(scaleFactor);
+             if (ret != ERR_OK) {
+                 RS_LOGE("RSClientToServiceConnectionStub::SetUifirstScale SetUifirstScale failed!");
+-                ret = ERR_INVALID_REPLY;
+-                break;
+             }
+             break;
+         }
+diff --git a/rosen/modules/render_service_base/include/params/rs_render_thread_params.h b/rosen/modules/render_service_base/include/params/rs_render_thread_params.h
+index e8bafb7e70..d3d088d585 100644
+--- a/rosen/modules/render_service_base/include/params/rs_render_thread_params.h
++++ b/rosen/modules/render_service_base/include/params/rs_render_thread_params.h
+@@ -349,7 +349,7 @@ public:
+     void SetUifirstScale(float scaleFactor)
+     {
+         // scaleFactor must in (0,1]
+-        if (ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
++        if (std::isnan(scaleFactor) || ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
+             uifirstScale_ = 1.0f;
+         } else {
+             uifirstScale_ = scaleFactor;
+diff --git a/rosen/modules/render_service_base/include/platform/ohos/transaction/rs_iclient_to_service_connection_ipc_interface_code.h b/rosen/modules/render_service_base/include/platform/ohos/transaction/rs_iclient_to_service_connection_ipc_interface_code.h
+index 2119c06c4e..9d6c0fa240 100644
+--- a/rosen/modules/render_service_base/include/platform/ohos/transaction/rs_iclient_to_service_connection_ipc_interface_code.h
++++ b/rosen/modules/render_service_base/include/platform/ohos/transaction/rs_iclient_to_service_connection_ipc_interface_code.h
+@@ -205,7 +205,6 @@ enum class RSIClientToServiceConnectionInterfaceCode : CodeUnderlyingType {
+     ON_EXPOSED_EVENT = 0x011001,
+     GET_PID_GPU_MEMORY_IN_MB = 0X13000,
+     GET_MAX_GPU_BUFFER_SIZE = 0X13001,
+-    SET_UIFIRST_SCALE = 0X13003,
+ 
+     PROFILER_SERVICE_OPEN_FILE = 0x014000,
+     PROFILER_SERVICE_POPULATE_FILES = 0x014001,
+@@ -215,6 +214,8 @@ enum class RSIClientToServiceConnectionInterfaceCode : CodeUnderlyingType {
+     SET_SCREEN_VCP_FEATURE = 0x014004,
+ 
+     AUTHORIZE_UIEXTENSION_PID = 0x014005,
++    // UiFirst
++    SET_UIFIRST_SCALE = 0x015000,
+ 
+     // DisplayEngine control
+     GET_DISPLAY_ENGINE_CONTROL = 0x016000,
+diff --git a/rosen/modules/render_service_base/src/ipc_security/rs_ipc_interface_code_access_verifier_base.cpp b/rosen/modules/render_service_base/src/ipc_security/rs_ipc_interface_code_access_verifier_base.cpp
+index fad4b5cd65..6068d7c8e7 100644
+--- a/rosen/modules/render_service_base/src/ipc_security/rs_ipc_interface_code_access_verifier_base.cpp
++++ b/rosen/modules/render_service_base/src/ipc_security/rs_ipc_interface_code_access_verifier_base.cpp
+@@ -199,11 +199,21 @@ bool RSInterfaceCodeAccessVerifierBase::IsFoundationCalling(const std::string& c
+ bool RSInterfaceCodeAccessVerifierBase::IsRssCalling(const std::string& callingCode) const
+ {
+     static constexpr uint32_t RESOURCE_SCHEDULE_SERVICE_UID = 1096;
+-    bool IsRssCalling = (OHOS::IPCSkeleton::GetCallingUid() == RESOURCE_SCHEDULE_SERVICE_UID);
+-    if (!IsRssCalling) {
+-        RS_LOGE("%{public}s ipc interface code access denied: not rss calling", callingCode.c_str());
++    static const std::string RESOURCE_SCHEDULE_SERVICE_NAME = "resource_schedule_service";
++    Security::AccessToken::NativeTokenInfo tokenInfo;
++    int32_t ret = Security::AccessToken::AccessTokenKit::GetNativeTokenInfo(GetTokenID(), tokenInfo);
++    if (ret == ERR_OK) {
++        bool isRssProcessName = (tokenInfo.processName == RESOURCE_SCHEDULE_SERVICE_NAME);
++        bool isNativeCalling = (GetTokenType() == Security::AccessToken::ATokenTypeEnum::TOKEN_NATIVE);
++        bool isRssUid = (OHOS::IPCSkeleton::GetCallingUid() == RESOURCE_SCHEDULE_SERVICE_UID);
++        bool isRssCalling = isNativeCalling && isRssUid && isRssProcessName;
++        if (!isRssCalling) {
++            RS_LOGE("%{public}s ipc interface code access denied: not rss calling", callingCode.c_str());
++        }
++        return isRssCalling;
+     }
+-    return IsRssCalling;
++    RS_LOGE("%{public}s ipc interface code access denied: GetNativeTokenInfo error", callingCode.c_str());
++    return false;
+ }
+ 
+ void RSInterfaceCodeAccessVerifierBase::GetAccessType(bool& isTokenTypeValid, bool& isNonSystemAppCalling)
+diff --git a/rosen/modules/render_service_base/src/platform/ohos/transaction/zidl/rs_client_to_service_connection_proxy.cpp b/rosen/modules/render_service_base/src/platform/ohos/transaction/zidl/rs_client_to_service_connection_proxy.cpp
+index cd2c2bb94d..59e58c2d3d 100644
+--- a/rosen/modules/render_service_base/src/platform/ohos/transaction/zidl/rs_client_to_service_connection_proxy.cpp
++++ b/rosen/modules/render_service_base/src/platform/ohos/transaction/zidl/rs_client_to_service_connection_proxy.cpp
+@@ -4051,7 +4051,8 @@ ErrCode RSClientToServiceConnectionProxy::SetUifirstScale(float scaleFactor)
+     ROSEN_LOGD("RSClientToServiceConnectionProxy::SetUifirstScale scaleFactor:%{public}f", scaleFactor);
+     int32_t err = SendRequest(code, data, reply, option);
+     if (err != NO_ERROR) {
+-        return ERR_INVALID_VALUE;
++        ROSEN_LOGE("RSClientToServiceConnectionProxy::SetUifirstScale: Send Request err=%{public}d", err);
++        return ERR_INVALID_OPERATION;
+     }
+     return ERR_OK;
+ }
+diff --git a/rosen/modules/render_service_client/core/transaction/rs_interfaces.cpp b/rosen/modules/render_service_client/core/transaction/rs_interfaces.cpp
+index aae5096011..052a79a6b0 100644
+--- a/rosen/modules/render_service_client/core/transaction/rs_interfaces.cpp
++++ b/rosen/modules/render_service_client/core/transaction/rs_interfaces.cpp
+@@ -223,6 +223,13 @@ bool RSInterfaces::SetWatermark(const std::string& name, std::shared_ptr<Media::
+ bool RSInterfaces::SetUifirstScale(float scaleFactor)
+ {
+ #ifdef ROSEN_OHOS
++    if (renderServiceClient_ == nullptr) {
++        return false;
++    }
++    if (std::isnan(scaleFactor)) {
++        ROSEN_LOGE("RSInterfaces::SetUifirstScale invalid scaleFactor:%{public}f", scaleFactor);
++        return false;
++    }
+     scaleFactor = std::round(scaleFactor * 100.0f) / 100.0f;
+     // scaleFactor must in (0,1]
+     if (ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
+diff --git a/rosen/test/render_service/render_process/unittest/transaction/zidl/rs_service_to_render_connection_proxy_test.cpp b/rosen/test/render_service/render_process/unittest/transaction/zidl/rs_service_to_render_connection_proxy_test.cpp
+index 5c0135dc11..4f2a4c8a8f 100644
+--- a/rosen/test/render_service/render_process/unittest/transaction/zidl/rs_service_to_render_connection_proxy_test.cpp
++++ b/rosen/test/render_service/render_process/unittest/transaction/zidl/rs_service_to_render_connection_proxy_test.cpp
+@@ -2938,4 +2938,39 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, SendTransfer_ProxyUnmarshallingFa
+     EXPECT_NE(mockProxy->SendTransfer(transfer), SUCCESS);
+ }
+ 
++/**
++ * @tc.name: SetUifirstScale_Normal_Success
++ * @tc.desc: Test SetUifirstScale with normal case
++ * @tc.type: FUNC
++ * @tc.require:
++ */
++HWTEST_F(RSServiceToRenderConnectionProxyTest, SetUifirstScale_Normal_Success, TestSize.Level1)
++{
++    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
++    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
++ 
++    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(NO_ERROR));
++ 
++    float scaleFactor = 0.5f;
++    ErrCode ret = mockProxy->SetUifirstScale(scaleFactor);
++    EXPECT_EQ(ret, ERR_OK);
++}
++ 
++/**
++ * @tc.name: SetUifirstScale_SendRequestFail
++ * @tc.desc: Test SetUifirstScale when SendRequest fails
++ * @tc.type: FUNC
++ * @tc.require:
++ */
++HWTEST_F(RSServiceToRenderConnectionProxyTest, SetUifirstScale_SendRequestFail, TestSize.Level1)
++{
++    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
++    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
++ 
++    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(-1));
++ 
++    float scaleFactor = 0.5f;
++    ErrCode ret = mockProxy->SetUifirstScale(scaleFactor);
++    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
++}
+ } // namespace OHOS::Rosen
+diff --git a/rosen/test/render_service/render_process/unittest/transaction/zidl/rs_service_to_render_connection_stub_test.cpp b/rosen/test/render_service/render_process/unittest/transaction/zidl/rs_service_to_render_connection_stub_test.cpp
+index 9892137670..1bbe892388 100644
+--- a/rosen/test/render_service/render_process/unittest/transaction/zidl/rs_service_to_render_connection_stub_test.cpp
++++ b/rosen/test/render_service/render_process/unittest/transaction/zidl/rs_service_to_render_connection_stub_test.cpp
+@@ -2502,5 +2502,45 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, SendRenderProcessData_SetWatermark
+         EXPECT_EQ(ret, ERR_NONE);
+     }
+ }
++ 
++/**
++ * @tc.name: SetUifirstScale001
++ * @tc.desc: Test SetUifirstScale with valid scaleFactor
++ * @tc.type: FUNC
++ * @tc.require:
++ */
++HWTEST_F(RSServiceToRenderConnectionStubTest, SetUifirstScale001, TestSize.Level1)
++{
++    MessageParcel data;
++    MessageParcel reply;
++    MessageOption option;
++    option.SetFlags(MessageOption::TF_ASYNC);
++    ASSERT_TRUE(data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
++    uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::SET_UIFIRST_SCALE);
++    float scaleFactor = 0.5f;
++    data.WriteFloat(scaleFactor);
++ 
++    auto ret = g_connectionStub->OnRemoteRequest(code, data, reply, option);
++    EXPECT_EQ(ret, ERR_NONE);
++}
++ 
++/**
++ * @tc.name: SetUifirstScale002
++ * @tc.desc: Test SetUifirstScale when ReadFloat fails
++ * @tc.type: FUNC
++ * @tc.require:
++ */
++HWTEST_F(RSServiceToRenderConnectionStubTest, SetUifirstScale002, TestSize.Level1)
++{
++    MessageParcel data;
++    MessageParcel reply;
++    MessageOption option;
++    option.SetFlags(MessageOption::TF_ASYNC);
++    ASSERT_TRUE(data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
++    uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::SET_UIFIRST_SCALE);
++ 
++    auto ret = g_connectionStub->OnRemoteRequest(code, data, reply, option);
++    EXPECT_EQ(ret, ERR_INVALID_DATA);
++}
+ 
+ } // namespace OHOS::Rosen
+diff --git a/rosen/test/render_service/render_server/unittest/transaction/BUILD.gn b/rosen/test/render_service/render_server/unittest/transaction/BUILD.gn
+index 34260a4d49..679197853b 100644
+--- a/rosen/test/render_service/render_server/unittest/transaction/BUILD.gn
++++ b/rosen/test/render_service/render_server/unittest/transaction/BUILD.gn
+@@ -278,6 +278,92 @@ ohos_unittest("RSRenderToServiceConnectionTest") {
+     subsystem_name = "graphic"
+ }
+ 
++###############################################################################
++ohos_unittest("RSClientToServiceConnectionTest") {
++    module_out_path = module_output_path
++
++    sources = [ "rs_client_to_service_connection_test.cpp" ]
++
++    cflags = [
++        "-Dprivate=public",
++        "-Dprotected=public",
++    ]
++
++    include_dirs = [
++        "../../../../../rosen/modules/platform",
++        "$graphic_2d_root/rosen/modules/frame_load/include",
++        "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/config",
++        "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/frame_rate_manager",
++        "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/hgm_screen_manager",
++        "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/soft_vsync_manager",
++        "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/utils",
++        "$graphic_2d_root/rosen/modules/render_service",
++        "$graphic_2d_root/rosen/modules/render_service/core",
++        "$graphic_2d_root/rosen/modules/render_service/core/transaction",
++        "$graphic_2d_root/rosen/modules/render_service/main",
++        "$graphic_2d_root/rosen/modules/render_service/main/render_server",
++        "$graphic_2d_root/rosen/modules/render_service/main/render_process",
++        "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection",
++        "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection/zidl",
++        "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend",
++        "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/pipeline",
++        "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction",
++        "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction/command",
++        "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/render_layer",
++        "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/layer_backend",
++        "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection",
++        "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection/zidl",
++        "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
++        "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg",
++        "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg/feature_param",
++        "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg/feature_param/extend_feature",
++        "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg/feature_param/performance_feature",
++        "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg/xml_parser",
++        "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg/xml_parser/extend_feature_parser",
++        "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg/xml_parser/performance_feature_parser",
++        "$graphic_2d_root/rosen/modules/render_service/vsync",
++        "$graphic_2d_root/rosen/modules/render_service_base/src",
++        "$graphic_2d_root/rosen/modules/composer/vsync/include",
++        "$graphic_2d_root/rosen/test/include",
++        "../../../../../../../../../../base/account/os_account/services/accountmgr/test/mock/app_account",
++        "../../../../../../../../../../base/security/access_token/interfaces/innerkits/nativetoken/include",
++        "../../../../../../../../../../base/security/access_token/interfaces/innerkits/token_sptproc/include",
++    ]
++
++    deps = [
++        "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
++        "$graphic_2d_root/rosen/modules/composer:libcomposer",
++        "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
++        "$graphic_2d_root/rosen/modules/render_service:librender_service",
++        "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
++        "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
++    ]
++
++    external_deps = [
++        "c_utils:utils",
++        "eventhandler:libeventhandler",
++        "googletest:gmock_main",
++        "hilog:libhilog",
++        "hisysevent:libhisysevent",
++        "hitrace:hitrace_meter",
++        "init:libbegetutil",
++        "ipc:ipc_core",
++        "samgr:samgr_proxy",
++        "skia:skia_canvaskit",
++    ]
++
++    if (use_memmgr_plugin) {
++        external_deps += [ "memmgr:memmgrclient" ]
++    } else if (use_memmgr) {
++        external_deps += [ "memmgr:memmgrclient" ]
++    }
++
++    if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
++        external_deps += [ "sensor:sensor_interface_native" ]
++    }
++    subsystem_name = "graphic"
++}
++
+ ###############################################################################
+ ohos_unittest("RSRenderConnectParcelInfoTest") {
+     module_out_path = module_output_path
+diff --git a/rosen/test/render_service/render_server/unittest/transaction/rs_client_to_service_connection_test.cpp b/rosen/test/render_service/render_server/unittest/transaction/rs_client_to_service_connection_test.cpp
+new file mode 100644
+index 0000000000..d674603ce9
+--- /dev/null
++++ b/rosen/test/render_service/render_server/unittest/transaction/rs_client_to_service_connection_test.cpp
+@@ -0,0 +1,173 @@
++/*
++ * Copyright (c) 2026 Huawei Device Co., Ltd.
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *     http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++#include <gtest/gtest.h>
++
++#include <iremote_broker.h>
++#include <iremote_stub.h>
++#include <refbase.h>
++
++#include "rs_render_process_manager.h"
++#include "rs_render_multi_process_manager.h"
++#include "rs_render_mode_config_parser.h"
++#include "rs_render_service.h"
++#include "render_server/rs_render_service_agent.h"
++#include "render_server/rs_render_process_manager_agent.h"
++#include "render_server/transaction/rs_client_to_service_connection.h"
++#include "screen_manager/rs_screen_manager.h"
++#include "screen_manager/public/rs_screen_manager_agent.h"
++#include "vsync_manager_agent.h"
++#include "vsync_generator.h"
++#include "vsync_distributor.h"
++#include "render_process/transaction/rs_service_to_render_connection.h"
++#include "core/rs_render_pipeline_agent.h"
++#include "platform/ohos/transaction/rs_irender_connection_token.h"
++
++using namespace testing;
++using namespace testing::ext;
++
++namespace OHOS::Rosen {
++namespace {
++class TestableRSClientToServiceConnection : public RSClientToServiceConnection {
++public:
++    using RSClientToServiceConnection::RSClientToServiceConnection;
++    void ResetRenderServiceAgent()
++    {
++        renderServiceAgent_ = nullptr;
++    }
++    void ResetHgmContext()
++    {
++        hgmContext_ = nullptr;
++    }
++};
++
++RSRenderService renderService;
++sptr<RSRenderServiceAgent> renderServiceAgent;
++sptr<RSScreenManager> screenManager;
++sptr<RSScreenManagerAgent> screenManagerAgent;
++sptr<RSIConnectionToken> token;
++sptr<RSVsyncManagerAgent> vsyncManagerAgent;
++sptr<TestableRSClientToServiceConnection> g_conn = nullptr;
++}
++
++class RSClientToServiceConnectionTest : public testing::Test {
++public:
++    static void SetUpTestCase();
++    static void TearDownTestCase();
++    void SetUp() override;
++    void TearDown() override;
++};
++
++void RSClientToServiceConnectionTest::SetUpTestCase()
++{
++    renderService.renderModeConfig_ = RSRenderModeConfigParser().BuildRenderConfig();
++    renderService.renderProcessManager_ = sptr<RSMultiRenderProcessManager>::MakeSptr(renderService);
++
++    renderServiceAgent = sptr<RSRenderServiceAgent>::MakeSptr(renderService);
++    screenManager = sptr<RSScreenManager>::MakeSptr();
++    screenManagerAgent = sptr<RSScreenManagerAgent>::MakeSptr(screenManager);
++
++    auto vsyncGenerator = CreateVSyncGenerator();
++    auto rsVsyncDistributor = sptr<VSyncDistributor>::MakeSptr(nullptr, "rs");
++    auto appVsyncDistributor = sptr<VSyncDistributor>::MakeSptr(nullptr, "app");
++    vsyncManagerAgent = sptr<RSVsyncManagerAgent>::MakeSptr(vsyncGenerator, rsVsyncDistributor, appVsyncDistributor);
++
++    token = sptr<OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>>::MakeSptr();
++}
++
++void RSClientToServiceConnectionTest::TearDownTestCase()
++{
++}
++
++void RSClientToServiceConnectionTest::SetUp()
++{
++}
++
++void RSClientToServiceConnectionTest::TearDown()
++{
++}
++
++/**
++ * @tc.name: SetUifirstScale_NullRenderProcessManagerAgent
++ * @tc.desc: Test SetUifirstScale when renderProcessManagerAgent is null
++ * @tc.type: FUNC
++ */
++HWTEST_F(RSClientToServiceConnectionTest, SetUifirstScale_NullRenderProcessManagerAgent, TestSize.Level1)
++{
++    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
++        nullptr, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
++    ASSERT_NE(g_conn, nullptr);
++
++    constexpr float scaleFactor = 0.5f;
++    ErrCode ret = g_conn->SetUifirstScale(scaleFactor);
++    EXPECT_EQ(ret, ERR_INVALID_VALUE);
++
++    g_conn->ResetRenderServiceAgent();
++    g_conn->ResetHgmContext();
++}
++
++/**
++ * @tc.name: SetUifirstScale_EmptyServiceToRenderConns
++ * @tc.desc: Test SetUifirstScale when serviceToRenderConns is empty
++ * @tc.type: FUNC
++ */
++HWTEST_F(RSClientToServiceConnectionTest, SetUifirstScale_EmptyServiceToRenderConns, TestSize.Level1)
++{
++    sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
++        sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
++    ASSERT_NE(renderProcessManagerAgent, nullptr);
++
++    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
++        renderProcessManagerAgent, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
++    ASSERT_NE(g_conn, nullptr);
++
++    constexpr float scaleFactor = 0.5f;
++    ErrCode ret = g_conn->SetUifirstScale(scaleFactor);
++    EXPECT_EQ(ret, ERR_INVALID_VALUE);
++
++    g_conn->ResetRenderServiceAgent();
++    g_conn->ResetHgmContext();
++}
++
++/**
++ * @tc.name: SetUifirstScale_NormalSuccess
++ * @tc.desc: Test SetUifirstScale with normal case
++ * @tc.type: FUNC
++ */
++HWTEST_F(RSClientToServiceConnectionTest, SetUifirstScale_NormalSuccess, TestSize.Level1)
++{
++    auto multiMgr = static_cast<RSMultiRenderProcessManager*>(renderService.renderProcessManager_.GetRefPtr());
++    pid_t testPid = getpid();
++
++    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderService.renderPipeline_);
++    auto serviceToRenderConnection = sptr<RSServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
++    multiMgr->SetRenderProcessReadyPromise(testPid, serviceToRenderConnection, nullptr);
++
++    sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
++        sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
++    ASSERT_NE(renderProcessManagerAgent, nullptr);
++
++    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
++        renderProcessManagerAgent, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
++    ASSERT_NE(g_conn, nullptr);
++
++    constexpr float scaleFactor = 0.5f;
++    ErrCode ret = g_conn->SetUifirstScale(scaleFactor);
++    EXPECT_EQ(ret, ERR_OK);
++
++    g_conn->ResetRenderServiceAgent();
++    g_conn->ResetHgmContext();
++}
++} // namespace OHOS::Rosen
+diff --git a/rosen/test/render_service/render_service/unittest/feature/uifirst/rs_sub_thread_cache_test.cpp b/rosen/test/render_service/render_service/unittest/feature/uifirst/rs_sub_thread_cache_test.cpp
+index 848c3e1bf4..cfb9f5b612 100644
+--- a/rosen/test/render_service/render_service/unittest/feature/uifirst/rs_sub_thread_cache_test.cpp
++++ b/rosen/test/render_service/render_service/unittest/feature/uifirst/rs_sub_thread_cache_test.cpp
+@@ -251,6 +251,11 @@ HWTEST_F(RSSubThreadCacheTest, DrawCacheSurfaceTest, TestSize.Level1)
+         threadIndex, isUIFirst);
+     EXPECT_TRUE(result);
+ 
++    surfaceDrawable_->GetRsSubThreadCache().cacheCompletedSurfaceInfo_.scaleRatio = 0.5f;
++    result = surfaceDrawable_->GetRsSubThreadCache().DrawCacheSurface(surfaceDrawable_.get(), rscanvas, boundSize,
++        threadIndex, isUIFirst);
++    EXPECT_TRUE(result);
++
+     surfaceDrawable_->GetRsSubThreadCache().isOcclusionEnabled_ = false;
+     system::SetParameter("debug.graphic.recording.enabled", recordingEnabled);
+ #endif
+@@ -278,6 +283,16 @@ HWTEST_F(RSSubThreadCacheTest, NeedInitCacheSurfaceTest, TestSize.Level1)
+     surfaceDrawable_->GetRsSubThreadCache().cacheSurface_->cachedCanvas_ = std::make_shared<Drawing::Canvas>();
+     result = surfaceDrawable_->GetRsSubThreadCache().NeedInitCacheSurface(surfaceParams);
+     ASSERT_FALSE(result);
++
++    std::unique_ptr<RSRenderThreadParams> uniParam = std::make_unique<RSRenderThreadParams>();
++    RSRenderThreadParamsManager::Instance().SetRSRenderThreadParams(std::move(uniParam));
++    auto& params = RSUniRenderThread::Instance().GetRSRenderThreadParams();
++    ASSERT_NE(params, nullptr);
++    params->SetUifirstScale(0.5f);
++    surfaceDrawable_->GetRsSubThreadCache().lastScale_ = 1.0f;
++    result = surfaceDrawable_->GetRsSubThreadCache().NeedInitCacheSurface(surfaceParams);
++    EXPECT_TRUE(result);
++    EXPECT_EQ(surfaceDrawable_->GetRsSubThreadCache().lastScale_, 0.5f);
+ }
+ 
+ /**
+diff --git a/rosen/test/render_service/render_service/unittest/feature/uifirst/rs_sub_thread_test.cpp b/rosen/test/render_service/render_service/unittest/feature/uifirst/rs_sub_thread_test.cpp
+index fbb9587015..169685810c 100644
+--- a/rosen/test/render_service/render_service/unittest/feature/uifirst/rs_sub_thread_test.cpp
++++ b/rosen/test/render_service/render_service/unittest/feature/uifirst/rs_sub_thread_test.cpp
+@@ -863,4 +863,28 @@ HWTEST_F(RsSubThreadTest, DumpMemNullNodeTest, TestSize.Level1)
+     curThread->DumpMem(log, false);
+     EXPECT_TRUE(curThread->grContext_);
+ }
++ 
++/**
++ * @tc.name: DrawableCacheWithSkImageUifirstScaleTest
++ * @tc.desc: Test DrawableCacheWithSkImage applies uifirst scale to canvas when IsUifirstScale is enabled
++ * @tc.type: FUNC
++ */
++HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageUifirstScaleTest, TestSize.Level1)
++{
++    auto renderContext = RenderContext::Create();
++    renderContext->Init();
++    auto curThread = std::make_shared<RSSubThread>(renderContext, 0);
++    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
++    std::shared_ptr<DrawableV2::RSSurfaceRenderNodeDrawable> nodeDrawable =
++        std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
++        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
++    nodeDrawable->uifirstRenderParams_ = std::make_unique<RSSurfaceRenderParams>(nodeDrawable->GetId());
++    std::unique_ptr<RSRenderThreadParams> uniParam = std::make_unique<RSRenderThreadParams>();
++    RSRenderThreadParamsManager::Instance().SetRSRenderThreadParams(std::move(uniParam));
++    auto& params = RSUniRenderThread::Instance().GetRSRenderThreadParams();
++    ASSERT_NE(params, nullptr);
++    params->SetUifirstScale(0.5f);
++    curThread->DrawableCache(nodeDrawable);
++    EXPECT_TRUE(curThread->grContext_);
++}
+ } // namespace OHOS::Rosen
+\ No newline at end of file
+diff --git a/rosen/test/render_service/render_service/unittest/pipeline/main_thread/rs_render_pipeline_agent_test.cpp b/rosen/test/render_service/render_service/unittest/pipeline/main_thread/rs_render_pipeline_agent_test.cpp
+index 7c80dc3d6a..5bd9671e7b 100644
+--- a/rosen/test/render_service/render_service/unittest/pipeline/main_thread/rs_render_pipeline_agent_test.cpp
++++ b/rosen/test/render_service/render_service/unittest/pipeline/main_thread/rs_render_pipeline_agent_test.cpp
+@@ -2872,4 +2872,73 @@ HWTEST_F(RSRenderPipelineAgentTest, SetApsConfigParams_LTPO_InvalidEnum, TestSiz
+     auto ret2 = agent->SetApsConfigParams(static_cast<ApsEventType>(100), params);
+     EXPECT_EQ(ret2, ERR_OK);
+ }
++ 
++/**
++ * @tc.name: SetUifirstScale_NullPipeline_ReturnInvalidValue
++ * @tc.desc: Verify SetUifirstScale returns ERR_INVALID_VALUE when pipeline is null.
++ * @tc.type: FUNC
++ */
++HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_NullPipeline_ReturnInvalidValue, TestSize.Level1)
++{
++    std::shared_ptr<RSRenderPipeline> renderPipeline = nullptr;
++    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
++    ASSERT_NE(agent, nullptr);
++ 
++    constexpr float scaleFactor = 1.0f;
++    ErrCode ret = agent->SetUifirstScale(scaleFactor);
++    EXPECT_EQ(ret, ERR_INVALID_VALUE);
++}
++ 
++/**
++ * @tc.name: SetUifirstScale_InvalidScaleFactor_ReturnInvalidValue
++ * @tc.desc: Verify SetUifirstScale returns ERR_INVALID_VALUE when scaleFactor is out of (0, 1] range.
++ * @tc.type: FUNC
++ */
++HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_InvalidScaleFactor_ReturnInvalidValue, TestSize.Level1)
++{
++    std::shared_ptr<RSRenderPipeline> renderPipeline = std::make_shared<RSRenderPipeline>();
++    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
++    ASSERT_NE(agent, nullptr);
++ 
++    constexpr float invalidScaleFactor = 1.5f;
++    ErrCode ret = agent->SetUifirstScale(invalidScaleFactor);
++    EXPECT_EQ(ret, ERR_INVALID_VALUE);
++}
++ 
++/**
++ * @tc.name: SetUifirstScale_ZeroScaleFactor_ReturnInvalidValue
++ * @tc.desc: Verify SetUifirstScale returns ERR_INVALID_VALUE when scaleFactor is 0.
++ * @tc.type: FUNC
++ */
++HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_ZeroScaleFactor_ReturnInvalidValue, TestSize.Level1)
++{
++    std::shared_ptr<RSRenderPipeline> renderPipeline = std::make_shared<RSRenderPipeline>();
++    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
++    ASSERT_NE(agent, nullptr);
++ 
++    constexpr float scaleFactor = 0.0f;
++    ErrCode ret = agent->SetUifirstScale(scaleFactor);
++    EXPECT_EQ(ret, ERR_INVALID_VALUE);
++}
++ 
++/**
++ * @tc.name: SetUifirstScale_ValidPipeline_ReturnOk
++ * @tc.desc: Verify SetUifirstScale returns ERR_OK when pipeline and mainThread exist.
++ * @tc.type: FUNC
++ */
++HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_ValidPipeline_ReturnOk, TestSize.Level1)
++{
++    std::shared_ptr<RSRenderPipeline> renderPipeline = std::make_shared<RSRenderPipeline>();
++    auto mainThread = RSMainThread::Instance();
++    auto runner = OHOS::AppExecFwk::EventRunner::Create(true);
++    mainThread->handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(runner);
++    mainThread->handler_->eventRunner_->Run();
++    renderPipeline->mainThread_ = mainThread;
++    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
++    ASSERT_NE(agent, nullptr);
++ 
++    constexpr float scaleFactor = 1.0f;
++    ErrCode ret = agent->SetUifirstScale(scaleFactor);
++    EXPECT_EQ(ret, ERR_OK);
++}
+ } // namespace OHOS::Rosen
+diff --git a/rosen/test/render_service/render_service/unittest/transaction/rs_client_to_service_connection_stub_test.cpp b/rosen/test/render_service/render_service/unittest/transaction/rs_client_to_service_connection_stub_test.cpp
+index 5df497f65d..ec533a0949 100644
+--- a/rosen/test/render_service/render_service/unittest/transaction/rs_client_to_service_connection_stub_test.cpp
++++ b/rosen/test/render_service/render_service/unittest/transaction/rs_client_to_service_connection_stub_test.cpp
+@@ -8160,6 +8160,138 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetApsConfigParams_FilterCacheFram
+     auto ret = connectionStub_->SetApsConfigParams(ApsEventType::FILTER_CACHE_FRAME, params);
+     EXPECT_EQ(ret, ERR_OK);
+ }
++ 
++/**
++ * @tc.name: SetUifirstScaleStubValidScaleFactorTest
++ * @tc.desc: Test SET_UIFIRST_SCALE stub with valid scaleFactor in (0, 1]
++ * @tc.type: FUNC
++ */
++HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubValidScaleFactorTest, TestSize.Level1)
++{
++    MockAccessTokenKit::MockAccessTokenKitRet(0);
++    MockAccessTokenKit::MockTokenType(true);
++    MockAccessTokenKit::MockProcessName("resource_schedule_service");
++    setuid(1096);
++    MessageParcel data;
++    MessageParcel reply;
++    MessageOption option;
++    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
++    float scaleFactor = 0.5f;
++    data.WriteFloat(scaleFactor);
++    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
++    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
++    EXPECT_EQ(ret, ERR_OK);
++    setuid(0);
++}
++ 
++/**
++ * @tc.name: SetUifirstScaleStubReadFloatFailTest
++ * @tc.desc: Test SET_UIFIRST_SCALE stub when ReadFloat fails
++ * @tc.type: FUNC
++ */
++HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubReadFloatFailTest, TestSize.Level1)
++{
++    MockAccessTokenKit::MockAccessTokenKitRet(0);
++    MockAccessTokenKit::MockTokenType(true);
++    MockAccessTokenKit::MockProcessName("resource_schedule_service");
++    setuid(1096);
++    MessageParcel data;
++    MessageParcel reply;
++    MessageOption option;
++    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
++    // Do not write float, so ReadFloat will fail
++    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
++    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
++    EXPECT_EQ(ret, ERR_INVALID_DATA);
++    setuid(0);
++}
++ 
++/**
++ * @tc.name: SetUifirstScaleStubInvalidScaleFactorTest
++ * @tc.desc: Test SET_UIFIRST_SCALE stub with invalid scaleFactor (out of (0, 1] range)
++ * @tc.type: FUNC
++ */
++HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubInvalidScaleFactorTest, TestSize.Level1)
++{
++    MockAccessTokenKit::MockAccessTokenKitRet(0);
++    MockAccessTokenKit::MockTokenType(true);
++    MockAccessTokenKit::MockProcessName("resource_schedule_service");
++    setuid(1096);
++    MessageParcel data;
++    MessageParcel reply;
++    MessageOption option;
++    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
++    float scaleFactor = 1.5f;  // > 1.0, invalid
++    data.WriteFloat(scaleFactor);
++    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
++    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
++    EXPECT_EQ(ret, ERR_INVALID_DATA);
++    setuid(0);
++}
++ 
++/**
++ * @tc.name: SetUifirstScaleStubZeroScaleFactorTest
++ * @tc.desc: Test SET_UIFIRST_SCALE stub with zero scaleFactor (not in (0, 1] range)
++ * @tc.type: FUNC
++ */
++HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubZeroScaleFactorTest, TestSize.Level1)
++{
++    MockAccessTokenKit::MockAccessTokenKitRet(0);
++    MockAccessTokenKit::MockTokenType(true);
++    MockAccessTokenKit::MockProcessName("resource_schedule_service");
++    setuid(1096);
++    MessageParcel data;
++    MessageParcel reply;
++    MessageOption option;
++    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
++    float scaleFactor = 0.0f;  // <= 0, invalid
++    data.WriteFloat(scaleFactor);
++    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
++    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
++    EXPECT_EQ(ret, ERR_INVALID_DATA);
++    setuid(0);
++}
++ 
++/**
++ * @tc.name: SetUifirstScaleStubMaxValidScaleFactorTest
++ * @tc.desc: Test SET_UIFIRST_SCALE stub with scaleFactor = 1.0f (max valid value)
++ * @tc.type: FUNC
++ */
++HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubMaxValidScaleFactorTest, TestSize.Level1)
++{
++    MockAccessTokenKit::MockAccessTokenKitRet(0);
++    MockAccessTokenKit::MockTokenType(true);
++    MockAccessTokenKit::MockProcessName("resource_schedule_service");
++    setuid(1096);
++    MessageParcel data;
++    MessageParcel reply;
++    MessageOption option;
++    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
++    float scaleFactor = 1.0f;  // max valid value
++    data.WriteFloat(scaleFactor);
++    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
++    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
++    EXPECT_EQ(ret, ERR_OK);
++    setuid(0);
++}
++ 
++/**
++ * @tc.name: SetUifirstScaleStubNotRssCallingTest
++ * @tc.desc: Test SET_UIFIRST_SCALE stub with normal scaleFactor without special uid
++ * @tc.type: FUNC
++ */
++HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubNotRssCallingTest, TestSize.Level1)
++{
++    MessageParcel data;
++    MessageParcel reply;
++    MessageOption option;
++    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
++    float scaleFactor = 0.8f;
++    data.WriteFloat(scaleFactor);
++    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
++    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
++    EXPECT_NE(ret, ERR_OK);
++}
+ 
+ } // namespace OHOS::Rosen
+ #endif
+diff --git a/rosen/test/render_service/render_service_base/unittest/platform/ohos/rs_client_to_service_connection_proxy_test.cpp b/rosen/test/render_service/render_service_base/unittest/platform/ohos/rs_client_to_service_connection_proxy_test.cpp
+index e065281d82..d53aeec2de 100644
+--- a/rosen/test/render_service/render_service_base/unittest/platform/ohos/rs_client_to_service_connection_proxy_test.cpp
++++ b/rosen/test/render_service/render_service_base/unittest/platform/ohos/rs_client_to_service_connection_proxy_test.cpp
+@@ -2997,5 +2997,33 @@ HWTEST_F(RSClientToServiceConnectionProxyTest, CreateVirtualScreen_WriteHdrModeW
+     EXPECT_EQ(id, expectedId);
+     EXPECT_EQ(errorCode, StatusCode::SUCCESS);
+ }
++ 
++/**
++ * @tc.name: SetUifirstScale_Normal_Success
++ * @tc.desc: Test SetUifirstScale with normal case
++ * @tc.type: FUNC
++ */
++HWTEST_F(RSClientToServiceConnectionProxyTest, SetUifirstScale_Normal_Success, TestSize.Level1)
++{
++    float scaleFactor = 0.5f;
++    auto ret = proxy->SetUifirstScale(scaleFactor);
++    // not rss calling so return false
++    EXPECT_NE(ret, ERR_OK);
++}
++ 
++/**
++ * @tc.name: SetUifirstScale_SendRequestFail
++ * @tc.desc: Test SetUifirstScale when SendRequest fails
++ * @tc.type: FUNC
++ */
++HWTEST_F(RSClientToServiceConnectionProxyTest, SetUifirstScale_SendRequestFail, TestSize.Level1)
++{
++    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock;
++    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
++    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
++    EXPECT_CALL(*remoteObject, SendRequest(code, _, _, _)).WillRepeatedly(testing::Return(-1));
++    auto ret = mockProxy->SetUifirstScale(0.5f);
++    EXPECT_EQ(ret, ERR_INVALID_OPERATION);
++}
+ } // namespace Rosen
+ } // namespace OHOS
+diff --git a/rosen/test/render_service/render_service_base/unittest/platform/ohos/rs_render_service_client_test.cpp b/rosen/test/render_service/render_service_base/unittest/platform/ohos/rs_render_service_client_test.cpp
+index cc547c2a63..4117921948 100644
+--- a/rosen/test/render_service/render_service_base/unittest/platform/ohos/rs_render_service_client_test.cpp
++++ b/rosen/test/render_service/render_service_base/unittest/platform/ohos/rs_render_service_client_test.cpp
+@@ -1708,5 +1708,30 @@ HWTEST_F(RSServiceClientTest, CreateVirtualScreenWithInvalidSize001, TestSize.Le
+     ScreenId virtualScreenId = rsClient->CreateVirtualScreen(option, errorCode);
+     EXPECT_EQ(virtualScreenId, INVALID_SCREEN_ID);
+ }
++/**
++ * @tc.name: SetUifirstScale001
++ * @tc.desc: test results of SetUifirstScale
++ * @tc.type: FUNC
++ * @tc.require: issue24300
++ */
++HWTEST_F(RSInterfacesTest, SetUifirstScale001, TestSize.Level1)
++{
++    RSInterfaces& instance = RSInterfaces::GetInstance();
++    instance.renderServiceClient_ = nullptr;
++    bool res = instance.SetUifirstScale(0.5f);
++    EXPECT_FALSE(res);
++    instance.renderServiceClient_ = std::make_unique<RSRenderServiceClient>();
++    res = instance.SetUifirstScale(0.5f);
++    EXPECT_FALSE(res);
++    res = instance.SetUifirstScale(1.0f);
++    EXPECT_FALSE(res);
++    res = instance.SetUifirstScale(-1.0f);
++    EXPECT_FALSE(res);
++    res = instance.SetUifirstScale(1.2f);
++    EXPECT_FALSE(res);
++    res = instance.SetUifirstScale(std::nanf(""));
++    EXPECT_FALSE(res);
++}
++
+ } // namespace Rosen
+ } // namespace OHOS
+diff --git a/rosen/test/render_service/render_service_client/unittest/transaction/rs_interfaces_test.cpp b/rosen/test/render_service/render_service_client/unittest/transaction/rs_interfaces_test.cpp
+index 6be20a168d..029f90184a 100755
+--- a/rosen/test/render_service/render_service_client/unittest/transaction/rs_interfaces_test.cpp
++++ b/rosen/test/render_service/render_service_client/unittest/transaction/rs_interfaces_test.cpp
+@@ -1170,29 +1170,16 @@ HWTEST_F(RSInterfacesTest, SetUifirstScale001, TestSize.Level1)
+     instance.renderServiceClient_ = nullptr;
+     bool res = instance.SetUifirstScale(0.5f);
+     EXPECT_FALSE(res);
+-
+     instance.renderServiceClient_ = std::make_unique<RSRenderServiceClient>();
+     res = instance.SetUifirstScale(0.5f);
+     EXPECT_FALSE(res);
+-
+     res = instance.SetUifirstScale(1.0f);
+     EXPECT_FALSE(res);
+-}
+-
+-/**
+- * @tc.name: SetUifirstScale002
+- * @tc.desc: test results of SetUifirstScale with different parameters
+- * @tc.type: FUNC
+- * @tc.require: issue24300
+- */
+-HWTEST_F(RSInterfacesTest, SetUifirstScale002, TestSize.Level1)
+-{
+-    RSInterfaces& instance = RSInterfaces::GetInstance();
+-    instance.renderServiceClient_ = std::make_unique<RSRenderServiceClient>();
+-    bool res = instance.SetUifirstScale(0.5f);
++    res = instance.SetUifirstScale(-1.0f);
+     EXPECT_FALSE(res);
+-
+-    res = instance.SetUifirstScale(1.0f);
++    res = instance.SetUifirstScale(1.2f);
++    EXPECT_FALSE(res);
++    res = instance.SetUifirstScale(std::nanf(""));
+     EXPECT_FALSE(res);
+ }
+ 
