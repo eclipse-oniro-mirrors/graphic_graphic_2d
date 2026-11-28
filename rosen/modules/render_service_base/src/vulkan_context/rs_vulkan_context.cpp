@@ -68,6 +68,9 @@ RsVulkanContext& RsVulkanContext::Get(RenderEngineType type)
         case RenderEngineType::BASIC_RENDER:
         default:
         {
+            if (type != RenderEngineType::BASIC_RENDER) {
+                ROSEN_LOGE("RsVulkanContext::Get BASIC_RENDER but use wrong type %{public}d", static_cast<int>(type));
+            }
             return allContexts.basicRender;
         }
     }
@@ -76,7 +79,10 @@ RsVulkanContext& RsVulkanContext::Get(RenderEngineType type)
 std::unique_ptr<RsVulkanContext> RsVulkanContext::GetForEffectKit()
 {
     ROSEN_LOGD("RsVulkanContext::GetForEffectKit for effect kit");
-    return std::make_unique<RsVulkanContext>(false, true, RenderEngineType::EFFECT_KIT);
+    if (effectKitContext_ == nullptr) {
+        effectKitContext_ = std::make_unique<RsVulkanContext>(false, true, RenderEngineType::EFFECT_KIT);
+    }
+    return effectKitContext_;
 }
 
 void RsVulkanContext::ReleaseContextForEffectKit(std::unique_ptr<RsVulkanContext>& vkContext)
