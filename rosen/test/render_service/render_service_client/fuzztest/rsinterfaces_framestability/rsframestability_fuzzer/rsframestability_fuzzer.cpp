@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -24,7 +24,7 @@ namespace OHOS {
 namespace Rosen {
 
 RSInterfaces* g_rsInterfaces = nullptr;
-std::shared_ptr<RSRenderInterface> g_rsRenderInterfaces_ = nullptr;
+std::shared_ptr<RSRenderInterface> g_rsRenderInterfaces = nullptr;
 
 namespace {
 const uint8_t DO_REGISTER_FRAME_STABILITY_DETECTION = 0;
@@ -46,7 +46,7 @@ void DoRegisterFrameStabilityDetection(FuzzedDataProvider& fdp)
     FrameStabilityCallback callback = [](bool isStable) {
         (void)isStable;
     };
-    g_rsInterfaces->RegisterFrameStabilityDetection(target, config, callback);
+    g_rsRenderInterfaces->RegisterFrameStabilityDetection(target, config, callback);
 }
 
 void DoUnregisterFrameStabilityDetection(FuzzedDataProvider& fdp)
@@ -54,7 +54,7 @@ void DoUnregisterFrameStabilityDetection(FuzzedDataProvider& fdp)
     FrameStabilityTarget target;
     target.id = fdp.ConsumeIntegral<uint64_t>();
     target.type = static_cast<FrameStabilityTargetType>(fdp.ConsumeIntegral<uint32_t>() % MAX_TARGET_TYPE);
-    g_rsInterfaces->UnregisterFrameStabilityDetection(target);
+    g_rsRenderInterfaces->UnregisterFrameStabilityDetection(target);
 }
 
 void DoStartFrameStabilityCollection(FuzzedDataProvider& fdp)
@@ -65,7 +65,7 @@ void DoStartFrameStabilityCollection(FuzzedDataProvider& fdp)
     FrameStabilityConfig config;
     config.stableDuration = fdp.ConsumeIntegral<uint32_t>();
     config.changePercent = fdp.ConsumeFloatingPoint<float>();
-    g_rsInterfaces->StartFrameStabilityCollection(target, config);
+    g_rsRenderInterfaces->StartFrameStabilityCollection(target, config);
 }
 
 void DoGetFrameStabilityResult(FuzzedDataProvider& fdp)
@@ -74,7 +74,7 @@ void DoGetFrameStabilityResult(FuzzedDataProvider& fdp)
     target.id = fdp.ConsumeIntegral<uint64_t>();
     target.type = static_cast<FrameStabilityTargetType>(fdp.ConsumeIntegral<uint32_t>() % MAX_TARGET_TYPE);
     bool result = false;
-    g_rsInterfaces->GetFrameStabilityResult(target, result);
+    g_rsRenderInterfaces->GetFrameStabilityResult(target, result);
 }
 
 void DoUpdateFrameStabilityDetection(FuzzedDataProvider& fdp)
@@ -87,8 +87,8 @@ void DoUpdateFrameStabilityDetection(FuzzedDataProvider& fdp)
     newTarget.id = fdp.ConsumeIntegral<uint64_t>();
     newTarget.type = static_cast<FrameStabilityTargetType>(fdp.ConsumeIntegral<uint32_t>() % MAX_TARGET_TYPE);
     
-    if (g_rsRenderInterfaces_ != nullptr) {
-        g_rsRenderInterfaces_->UpdateFrameStabilityDetection(oldTarget, newTarget);
+    if (g_rsRenderInterfaces != nullptr) {
+        g_rsRenderInterfaces->UpdateFrameStabilityDetection(oldTarget, newTarget);
     }
 }
 } // namespace
@@ -104,15 +104,16 @@ extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
     auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
     auto connectToRender = OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
     if (connectToRender != nullptr) {
-        OHOS::Rosen::g_rsRenderInterfaces_ = std::make_shared<OHOS::Rosen::RSRenderInterface>(connectToRender);
+        OHOS::Rosen::g_rsRenderInterfaces = std::make_shared<OHOS::Rosen::RSRenderInterface>(connectToRender);
     }
+    
     return 0;
 }
 
 /* Fuzzer entry point */
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
-    if (OHOS::Rosen::g_rsInterfaces == nullptr || data == nullptr || size == 0) {
+    if (OHOS::Rosen::g_rsRenderInterfaces == nullptr || data == nullptr || size == 0) {
         return -1;
     }
 

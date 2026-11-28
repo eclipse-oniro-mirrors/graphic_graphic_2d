@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -34,15 +34,16 @@ void DoRegisterExposedEventCallback(FuzzedDataProvider& fdp)
     bool shouldRegister = fdp.ConsumeBool();
 
     // Use fuzz data to generate event type
-    uint32_t eventType = fdp.ConsumeIntegral() %
+    uint32_t eventType = fdp.ConsumeIntegral<uint32_t>() %
         static_cast<uint32_t>(RSExposedEventType::EXPOSED_EVENT_INVALID);
+
     if (!shouldRegister) {
         // Test case: don't register callback (pass nullptr)
-        FirstFrameCommitCallback callback = nullptr;
+        RSExposedEventCallback callback = nullptr;
         g_rsInterfaces->RegisterExposedEventCallback(static_cast<RSExposedEventType>(eventType), callback);
     } else {
         // Use lambda for callback
-        FirstFrameCommitCallback callback = [](const std::shared_ptr<RSExposedEventDataBase> data) {
+        RSExposedEventCallback callback = [](const std::shared_ptr<RSExposedEventDataBase> data) {
             (void)data;   // Suppress unused parameter warning
         };
         g_rsInterfaces->RegisterExposedEventCallback(static_cast<RSExposedEventType>(eventType), callback);

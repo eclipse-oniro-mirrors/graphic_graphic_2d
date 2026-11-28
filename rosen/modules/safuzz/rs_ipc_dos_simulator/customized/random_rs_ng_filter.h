@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -29,7 +29,7 @@ private:
     static std::shared_ptr<RSNGRenderFilterBase> GetRandomFilterChain();
     static std::shared_ptr<RSNGRenderFilterBase> GetNullValue();
 
-#define DECLARE_FILTER(FilterName, FilterType, ...)     \
+#define DECLARE_FILTER(FilterName, FilterType, ...) \
     static std::shared_ptr<RSNGRenderFilterBase> GetRandom##FilterName()
 
 #include "effect/rs_render_filter_def.in"

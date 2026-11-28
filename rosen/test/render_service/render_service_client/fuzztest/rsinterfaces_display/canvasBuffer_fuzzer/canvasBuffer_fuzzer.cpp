@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -17,21 +17,24 @@
 
 #include <fuzzer/FuzzedDataProvider.h>
 
-#include "transaction/rs_render_interface.h"
 #include "transaction/rs_interfaces.h"
+#include "transaction/rs_render_interface.h"
+
 #include "platform/drawing/rs_surface.h"
+#include "ui/rs_ui_context_manager.h"
 
 namespace OHOS {
 namespace Rosen {
 
-std::shared_ptr<RSRenderInterface> g_rsRenderInterfaces = nullptr;
+static RSRenderInterface* g_renderInterface = nullptr;
 
-#if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
 namespace {
 const uint8_t DO_REGISTER_CANVAS_CALLBACK = 0;
 const uint8_t DO_SUBMIT_CANVAS_PRE_ALLOCATED_BUFFER = 1;
 const uint8_t TARGET_SIZE = 2;
 } // namespace
+
+#if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
 class TestRSCanvasSurfaceBufferCallback : public RSICanvasSurfaceBufferCallback {
 public:
     TestRSCanvasSurfaceBufferCallback() = default;
@@ -53,11 +56,11 @@ void DoRegisterCanvasCallback(FuzzedDataProvider& fdp)
     if (!shouldRegister) {
         // Test case: don't register callback (pass nullptr)
         sptr<RSICanvasSurfaceBufferCallback> callback = nullptr;
-        g_rsRenderInterfaces->RegisterCanvasCallback(callback);
+        g_renderInterface->RegisterCanvasCallback(callback);
     } else {
         // Test case: register callback
         sptr<RSICanvasSurfaceBufferCallback> callback = new TestRSCanvasSurfaceBufferCallback();
-        g_rsRenderInterfaces->RegisterCanvasCallback(callback);
+        g_renderInterface->RegisterCanvasCallback(callback);
     }
 }
 
@@ -66,7 +69,7 @@ void DoSubmitCanvasPreAllocatedBuffer(FuzzedDataProvider& fdp)
     NodeId nodeId = fdp.ConsumeIntegral<uint64_t>();
     uint32_t resetSurfaceIndex = fdp.ConsumeIntegral<uint32_t>();
     sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
-    g_rsRenderInterfaces->SubmitCanvasPreAllocatedBuffer(nodeId, buffer, resetSurfaceIndex);
+    g_renderInterface->SubmitCanvasPreAllocatedBuffer(nodeId, buffer, resetSurfaceIndex);
 }
 #endif
 
@@ -74,9 +77,10 @@ void DoSubmitCanvasPreAllocatedBuffer(FuzzedDataProvider& fdp)
 extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
     auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
-    auto connectToRender =
+    OHOS::sptr<OHOS::IRemoteObject> connectToRender =
         OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
-    OHOS::Rosen::g_rsRenderInterfaces = std::make_shared<OHOS::Rosen::RSRenderInterface>(connectToRender);
+    auto rsUIContext = OHOS::Rosen::RSUIContextManager::MutableInstance().CreateRSUIContext(connectToRender);
+    g_renderInterface = rsUIContext->GetRSRenderInterface().get();  // todo car
     return 0;
 }
 
@@ -89,10 +93,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 
     FuzzedDataProvider fdp(data, size);
 
-    if (g_rsRenderInterfaces == nullptr) {
+    if (g_renderInterface == nullptr) {
         return 0;
     }
-#if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
     uint8_t command = fdp.ConsumeIntegral<uint8_t>() % TARGET_SIZE;
     switch (command) {
         case DO_REGISTER_CANVAS_CALLBACK:
@@ -104,7 +107,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         default:
             break;
     }
-#endif
 
     return 0;
 }

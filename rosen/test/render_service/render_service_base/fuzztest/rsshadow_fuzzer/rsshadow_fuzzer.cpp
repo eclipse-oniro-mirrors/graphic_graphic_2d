@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -30,10 +30,8 @@
 namespace OHOS {
 namespace Rosen {
 
-auto rsShadow = std::make_shared<RSShadow>();
-
 namespace {
-const uint8_t* g_data = nullptr;
+const uint8_t* DATA = nullptr;
 size_t g_size = 0;
 size_t g_pos;
 } // namespace
@@ -43,10 +41,10 @@ T GetData()
 {
     T object {};
     size_t objectSize = sizeof(object);
-    if (g_data == nullptr || objectSize > g_size - g_pos) {
+    if (DATA == nullptr || objectSize > g_size - g_pos) {
         return object;
     }
-    errno_t ret = memcpy_s(&object, objectSize, g_data + g_pos, objectSize);
+    errno_t ret = memcpy_s(&object, objectSize, DATA + g_pos, objectSize);
     if (ret != EOK) {
         return {};
     }
@@ -58,7 +56,8 @@ bool DoSetColor(const uint8_t* data, size_t size)
     if (data == nullptr) {
         return false;
     }
-
+    
+    auto rsShadow = std::make_shared<RSShadow>();
     uint32_t r = GetData<uint32_t>();
     uint32_t g = GetData<uint32_t>();
     uint32_t b = GetData<uint32_t>();
@@ -72,7 +71,8 @@ bool DoSetOffsetX(const uint8_t* data, size_t size)
     if (data == nullptr) {
         return false;
     }
-
+    
+    auto rsShadow = std::make_shared<RSShadow>();
     float offsetX = GetData<float>();
     rsShadow->SetOffsetX(offsetX);
     return true;
@@ -82,7 +82,8 @@ bool DoSetOffsetY(const uint8_t* data, size_t size)
     if (data == nullptr) {
         return false;
     }
-
+    
+    auto rsShadow = std::make_shared<RSShadow>();
     float offsetY = GetData<float>();
     rsShadow->SetOffsetY(offsetY);
     return true;
@@ -92,7 +93,8 @@ bool DoSetAlpha(const uint8_t* data, size_t size)
     if (data == nullptr) {
         return false;
     }
-
+    
+    auto rsShadow = std::make_shared<RSShadow>();
     float alpha = GetData<float>();
     rsShadow->SetAlpha(alpha);
     return true;
@@ -102,7 +104,8 @@ bool DoSetElevation(const uint8_t* data, size_t size)
     if (data == nullptr) {
         return false;
     }
-
+    
+    auto rsShadow = std::make_shared<RSShadow>();
     float elevation = GetData<float>();
     rsShadow->SetElevation(elevation);
     return true;
@@ -112,7 +115,8 @@ bool DoSetRadius(const uint8_t* data, size_t size)
     if (data == nullptr) {
         return false;
     }
-
+    
+    auto rsShadow = std::make_shared<RSShadow>();
     float radius = GetData<float>();
     rsShadow->SetRadius(radius);
     return true;
@@ -122,7 +126,8 @@ bool DoSetMask(const uint8_t* data, size_t size)
     if (data == nullptr) {
         return false;
     }
-
+    
+    auto rsShadow = std::make_shared<RSShadow>();
     bool imageMask = GetData<bool>();
     rsShadow->SetMask(imageMask);
     return true;
@@ -132,7 +137,8 @@ bool DoSetIsFilled(const uint8_t* data, size_t size)
     if (data == nullptr) {
         return false;
     }
-
+    
+    auto rsShadow = std::make_shared<RSShadow>();
     bool isFilled = GetData<bool>();
     rsShadow->SetIsFilled(isFilled);
     return true;
@@ -142,7 +148,8 @@ bool DoSetColorStrategy(const uint8_t* data, size_t size)
     if (data == nullptr) {
         return false;
     }
-
+    
+    auto rsShadow = std::make_shared<RSShadow>();
     int colorStrategy = GetData<int>();
     rsShadow->SetColorStrategy(colorStrategy);
     return true;
@@ -153,7 +160,7 @@ bool DoSetColorStrategy(const uint8_t* data, size_t size)
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     // initialize
-    OHOS::Rosen::g_data = data;
+    OHOS::Rosen::DATA = data;
     OHOS::Rosen::g_size = size;
     OHOS::Rosen::g_pos = 0;
 

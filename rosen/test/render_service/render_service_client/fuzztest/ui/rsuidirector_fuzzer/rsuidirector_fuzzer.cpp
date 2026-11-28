@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -18,14 +18,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <securec.h>
+#include <system_error>
 
 #include "animation/rs_render_animation.h"
 #include "modifier/rs_modifier_manager.h"
+#include "transaction/rs_interfaces.h"
 #include "ui/rs_canvas_node.h"
 #include "ui/rs_node.h"
 #include "ui/rs_surface_node.h"
 #include "ui/rs_root_node.h"
 #include "ui/rs_ui_context.h"
+#include "ui/rs_ui_context_manager.h"
 #include "ui/rs_ui_director.h"
 
 namespace OHOS {
@@ -34,43 +37,43 @@ namespace {
 const uint8_t DO_CREATE = 0;
 const uint8_t DO_GO_BACKGROUND = 1;
 const uint8_t DO_GO_FOREGROUND = 2;
-const uint8_t DO_INIT = 3;
-const uint8_t DO_START_TEXTURE_EXPORT = 4;
-const uint8_t DO_DESTROY = 5;
-const uint8_t DO_SET_RSSURFACE_NODE = 6;
-const uint8_t DO_SET_ABILITY_BG_ALPHA = 7;
-const uint8_t DO_SET_RTRENDER_FORCED = 8;
-const uint8_t DO_SET_CONTAINER_WINDOW = 9;
-const uint8_t DO_SET_FLUSH_EMPTY_CALLBACK = 10;
-const uint8_t DO_SET_ROOT = 11;
-const uint8_t DO_SET_UITASK_RUNNER = 12;
-const uint8_t DO_SEND_MESSAGES = 13;
-const uint8_t DO_SET_TIMESTAMP = 14;
-const uint8_t DO_SET_CACHE_DIR = 15;
-const uint8_t DO_FLUSH_ANIMATION = 16;
-const uint8_t DO_FLUSH_MODIFIER = 17;
-const uint8_t DO_HAS_UI_ANIMATION = 18;
-const uint8_t DO_FLUSH_ANIMATION_START_TIME = 19;
-const uint8_t DO_SET_APP_FREEZE = 20;
-const uint8_t DO_SET_REQUEST_VSYNC_CALLBACK = 21;
-const uint8_t DO_POST_FRAME_RATE_TASK = 22;
-const uint8_t DO_GET_CURRENT_REFRESH_RATE_MODE = 23;
-const uint8_t DO_GET_ANIMATE_EXPECTED_RATE = 24;
-const uint8_t DO_ATTACH_SURFACE = 25;
-const uint8_t DO_RECV_MESSAGES_001 = 26;
-const uint8_t DO_RECV_MESSAGES_002 = 27;
-const uint8_t DO_PROCESS_MESSAGES = 28;
-const uint8_t DO_ANIMATION_CALLBACK_PROCESSOR = 29;
-const uint8_t DO_POST_TASK = 30;
-const uint8_t DO_HAS_FIRST_FRAME_ANIMATION = 31;
-const uint8_t DO_HAS_UIRUNNING_ANIMATION = 32;
-const uint8_t DO_GET_INDEX = 33;
-const uint8_t DO_DUMP_NODE_TREE_PROCESSOR = 34;
-const uint8_t DO_POST_DELAY_TASK = 35;
-const uint8_t DO_INIT_001 = 40;
+const uint8_t DO_DESTROY = 4;
+const uint8_t DO_SET_RS_SURFACE_NODE = 5;
+const uint8_t SET_ABILITY_BG_ALPHA = 6;
+const uint8_t DO_SET_RT_RENDER_FORCED = 7;
+const uint8_t DO_SET_CONTAINER_WINDOW = 8;
+const uint8_t DO_SET_FLUSH_EMPTY_CALLBACK = 9;
+const uint8_t DO_SET_ROOT = 10;
+const uint8_t DO_SET_UI_TASK_RUNNER = 11;
+const uint8_t DO_SEND_MESSAGES = 12;
+const uint8_t DO_SET_TIMESTAMP = 13;
+const uint8_t DO_SET_CACHE_DIR = 14;
+const uint8_t DO_FLUSH_ANIMATION = 15;
+const uint8_t DO_FLUSH_MODIFIER = 16;
+const uint8_t DO_HAS_UI_ANIMATION = 17;
+const uint8_t DO_FLUSH_ANIMATION_START_TIME = 18;
+const uint8_t DO_SET_APP_FREEZE = 19;
+const uint8_t DO_SET_REQUEST_VSYNCCALLBACK = 20;
+const uint8_t DO_POST_FRAME_RATE_TASK = 21;
+const uint8_t DO_GET_CURRENT_REFRESH_RATE_MODE = 22;
+const uint8_t DO_GET_ANIMATE_EXPECTED_RATE = 23;
+const uint8_t DO_ATTACH_SURFACE = 24;
+const uint8_t DO_RECV_MESSAGES_001 = 25;
+const uint8_t DO_RECV_MESSAGES_002 = 26;
+const uint8_t DO_PROCESS_MESSAGES = 27;
+const uint8_t DO_ANIMATION_CALLBACK_PROCESSOR = 28;
+const uint8_t DO_POST_TASK = 29;
+const uint8_t DO_HAS_FIRST_FRAME_ANIMATION = 30;
+const uint8_t DO_HAS_UI_RUNNING_ANIMATION = 31;
+const uint8_t DO_GET_INDEX = 32;
+const uint8_t DO_DUMP_NODE_TREE_PROCESSOR = 33;
+const uint8_t DO_POST_DELAY_TASK = 34;
 const uint8_t DO_SEND_MESSAGES_001 = 41;
-const uint8_t DO_PROCESS_MESSAGES_001 = 42;
-const uint8_t TARGET_SIZE = 43;
+const uint8_t DO_SEND_MESSAGES_002 = 42;
+const uint8_t DO_PROCESS_MESSAGES_001 = 43;
+const uint8_t DO_PROCESS_MESSAGES_002 = 44;
+const uint8_t DO_PROCESS_MESSAGES_003 = 45;
+const uint8_t TARGET_SIZE = 46;
 
 const uint8_t* g_data = nullptr;
 size_t g_size = 0;
@@ -92,6 +95,14 @@ T GetData()
     return object;
 }
 
+std::shared_ptr<RSUIDirector> CreateRSUIDirector()
+{
+    sptr<IRemoteObject> connectToRender = nullptr;
+    std::shared_ptr<RSUIDirector> rsUiDirector = nullptr;
+    rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender, nullptr);
+    return rsUiDirector;
+}
+
 bool Init(const uint8_t* data, size_t size)
 {
     if (data == nullptr) {
@@ -105,114 +116,159 @@ bool Init(const uint8_t* data, size_t size)
 }
 } // namespace
 
-void DoCreate(const uint8_t* data, size_t size)
-{
-    RSUIDirector::Create(nullptr, nullptr);
-}
-
-void DoGoBackground(const uint8_t* data, size_t size)
-{
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
-    bool isTextureExport = GetData<bool>();
-    director->GoBackground(isTextureExport);
-}
-
-void DoGoForeground(const uint8_t* data, size_t size)
-{
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
-    bool isTextureExport = GetData<bool>();
-    director->GoForeground(isTextureExport);
-    director->StartTextureExport();
-}
-
-void DoInit(const uint8_t* data, size_t size)
-{
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
-}
-
-bool DoInit001()
+bool DoCreate()
 {
     // test
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    CreateRSUIDirector();
     return true;
 }
 
-void DoStartTextureExport(const uint8_t* data, size_t size)
+bool DoGoBackground()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
-    director->StartTextureExport();
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
+    bool isTextureExport = GetData<bool>();
+    director->GoBackground(isTextureExport);
+    return true;
 }
 
-void DoDestroy(const uint8_t* data, size_t size)
+bool DoGoForeground()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
+    bool isTextureExport = GetData<bool>();
+    director->GoForeground(isTextureExport);
+    return true;
+}
+
+bool DoDestroy()
+{
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     bool isTextureExport = GetData<bool>();
     director->Destroy(isTextureExport);
+    return true;
 }
 
-void DoSetRSSurfaceNode(const uint8_t* data, size_t size)
+bool DoSetRSSurfaceNode()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     RSSurfaceNodeConfig config;
     RSSurfaceNode::SharedPtr surfaceNode = RSSurfaceNode::Create(config);
     director->SetRSSurfaceNode(surfaceNode);
+    return true;
 }
 
-void DoSetAbilityBGAlpha(const uint8_t* data, size_t size)
+bool DoSetAbilityBGAlpha()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
+    RSSurfaceNodeConfig config;
+    RSSurfaceNode::SharedPtr surfaceNode = RSSurfaceNode::Create(config);
+    director->SetRSSurfaceNode(surfaceNode);
     uint8_t alpha = GetData<uint8_t>();
     director->SetAbilityBGAlpha(alpha);
+    return true;
 }
 
-void DoSetRTRenderForced(const uint8_t* data, size_t size)
+bool DoSetRTRenderForced()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     bool isRenderForced = GetData<bool>();
     director->SetRTRenderForced(isRenderForced);
+    return true;
 }
 
-void DoSetContainerWindow(const uint8_t* data, size_t size)
+bool DoSetContainerWindow()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
+    RSSurfaceNodeConfig config;
+    RSSurfaceNode::SharedPtr surfaceNode = RSSurfaceNode::Create(config);
+    director->SetRSSurfaceNode(surfaceNode);
     bool hasContainerWindow = GetData<bool>();
     RRect rrect = GetData<RRect>();
     director->SetContainerWindow(hasContainerWindow, rrect);
+    return true;
 }
 
-void DoSetFlushEmptyCallback(const uint8_t* data, size_t size)
+bool DoSetFlushEmptyCallback()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     FlushEmptyCallback flushEmptyCallback;
     director->SetFlushEmptyCallback(flushEmptyCallback);
+    return true;
 }
 
-void DoSetRoot(const uint8_t* data, size_t size)
+bool DoSetRoot()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     NodeId root = GetData<NodeId>();
+    //std::shared_ptr<RSNode> rootNode;
     director->SetRoot(root);
-
-    auto rootNode = std::make_shared<RSRootNode>(root);
-    director->SetRSRootNode(rootNode);
+    return true;
 }
 
-void DoSetUITaskRunner(const uint8_t* data, size_t size)
+bool DoSetUITaskRunner()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     director->SetUITaskRunner([&](const std::function<void()>& task, uint32_t delay) {});
+    return true;
 }
 
-void DoSendMessages(const uint8_t* data, size_t size)
+bool DoSendMessages()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     director->SendMessages();
+    return true;
 }
 
 bool DoSendMessages001()
 {
     // test
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     const std::function<void()>& callback = []() {
         std::cout << "for test" << std::endl;
     };
@@ -220,120 +276,208 @@ bool DoSendMessages001()
     return true;
 }
 
-void DoSetTimeStamp(const uint8_t* data, size_t size)
+bool DoSendMessages002()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
+    director->SendMessages(nullptr);
+    return true;
+}
+
+bool DoSetTimeStamp()
+{
+   // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     uint64_t timeStamp = GetData<uint64_t>();
     std::string cacheFilePath = "test";
     director->SetTimeStamp(timeStamp, cacheFilePath);
+    return true;
 }
 
-void DoSetCacheDir(const uint8_t* data, size_t size)
+bool DoSetCacheDir()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     std::string cacheFilePath = "test";
     director->SetCacheDir(cacheFilePath);
+    return true;
 }
 
-void DoFlushAnimation(const uint8_t* data, size_t size)
+bool DoFlushAnimation()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     uint64_t timeStamp = GetData<uint64_t>();
     uint64_t vsyncPeriod = GetData<uint64_t>();
     director->FlushAnimation(timeStamp, vsyncPeriod);
+    return true;
 }
 
-void DoFlushModifier(const uint8_t* data, size_t size)
+bool DoFlushModifier()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     director->FlushModifier();
+    return true;
 }
 
-void DoHasUIAnimation(const uint8_t* data, size_t size)
+bool DoHasUIAnimation()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     director->HasUIRunningAnimation();
+    return true;
 }
 
-void DoFlushAnimationStartTime(const uint8_t* data, size_t size)
+bool DoFlushAnimationStartTime()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     uint64_t timeStamp = GetData<uint64_t>();
     director->FlushAnimationStartTime(timeStamp);
+    return true;
 }
 
-void DoSetAppFreeze(const uint8_t* data, size_t size)
+bool DoSetAppFreeze()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     bool isAppFreeze = GetData<bool>();
     director->SetAppFreeze(isAppFreeze);
+    return true;
 }
 
-void DoSetRequestVsyncCallback(const uint8_t* data, size_t size)
+bool DoSetRequestVsyncCallback()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     const std::function<void()>& callback = []() {
         std::cout << "for test" << std::endl;
     };
     director->SetRequestVsyncCallback(callback);
+    return true;
 }
 
-void DoPostFrameRateTask(const uint8_t* data, size_t size)
+bool DoPostFrameRateTask()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     const std::function<void()>& task = []() {
         std::cout << "for test" << std::endl;
     };
     director->PostFrameRateTask(task);
+    return true;
 }
 
-void DoGetCurrentRefreshRateMode(const uint8_t* data, size_t size)
+bool DoGetCurrentRefreshRateMode()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     director->GetCurrentRefreshRateMode();
+    return true;
 }
 
-void DoGetAnimateExpectedRate(const uint8_t* data, size_t size)
+bool DoGetAnimateExpectedRate()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     director->GetAnimateExpectedRate();
+    return true;
 }
 
-void DoAttachSurface(const uint8_t* data, size_t size)
+bool DoAttachSurface()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     director->AttachSurface();
+    return true;
 }
 
-void DoRecvMessages001(const uint8_t* data, size_t size)
+bool DoRecvMessages001()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     director->RecvMessages();
+    return true;
 }
 
-void DoRecvMessages002(const uint8_t* data, size_t size)
+bool DoRecvMessages002()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     std::shared_ptr<RSTransactionData> cmds = std::make_shared<RSTransactionData>();
     NodeId id = GetData<NodeId>();
     std::unique_ptr<RSCommand> command =
         std::make_unique<RSAnimationCallback>(1, 1, 1, AnimationCallbackEvent::FINISHED);
     cmds->AddCommand(command, id, FollowType::FOLLOW_TO_SELF);
-    
     director->RecvMessages(cmds);
+    return true;
 }
 
-void DoProcessMessages(const uint8_t* data, size_t size)
+bool DoProcessMessages()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     std::shared_ptr<RSTransactionData> cmds = std::make_shared<RSTransactionData>();
     director->ProcessMessages(cmds);
+    return true;
 }
 
 bool DoProcessMessages001()
 {
     // test
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     std::shared_ptr<RSTransactionData> cmds = std::make_shared<RSTransactionData>();
     NodeId id = GetData<NodeId>();
     std::unique_ptr<RSCommand> command =
@@ -343,64 +487,140 @@ bool DoProcessMessages001()
     return true;
 }
 
-void DoAnimationCallbackProcessor(const uint8_t* data, size_t size)
+bool DoProcessMessages002()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
+    auto uiContext = director->GetRSUIContext();
+    std::map<uint64_t, std::vector<std::unique_ptr<RSCommand>>> cmdMap;
+    std::vector<std::unique_ptr<RSCommand>> cmdList;
+    uint64_t token = uiContext ? uiContext->GetToken() : GetData<uint64_t>();
+    NodeId id = GetData<NodeId>();
+    std::unique_ptr<RSCommand> command =
+        std::make_unique<RSAnimationCallback>(id, 1, token, AnimationCallbackEvent::FINISHED);
+    cmdList.push_back(std::move(command));
+    cmdMap[token] = std::move(cmdList);
+    director->ProcessUIContextMessages(cmdMap, 1);
+    return true;
+}
+
+bool DoProcessMessages003()
+{
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
+    std::map<int32_t, std::vector<std::unique_ptr<RSCommand>>> cmdMap;
+    std::vector<std::unique_ptr<RSCommand>> cmdList;
+    int32_t instanceId = GetData<int32_t>();
+    NodeId id = GetData<NodeId>();
+    std::unique_ptr<RSCommand> command =
+        std::make_unique<RSAnimationCallback>(id, 1, 0, AnimationCallbackEvent::FINISHED);
+    cmdList.push_back(std::move(command));
+    cmdMap[instanceId] = std::move(cmdList);
+    director->ProcessInstanceMessages(cmdMap, 1);
+    return true;
+}
+
+bool DoAnimationCallbackProcessor()
+{
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
+    RSSurfaceNodeConfig config;
+    RSSurfaceNode::SharedPtr surfaceNode = RSSurfaceNode::Create(config);
+    director->SetRSSurfaceNode(surfaceNode);
     NodeId nodeId = GetData<NodeId>();
     AnimationId animId = GetData<AnimationId>();
     uint64_t token = GetData<uint64_t>();
     AnimationCallbackEvent event = GetData<AnimationCallbackEvent>();
     director->AnimationCallbackProcessor(nodeId, animId, token, event);
+    return true;
 }
 
-void DoPostTask(const uint8_t* data, size_t size)
+bool DoPostTask()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     const std::function<void()>& task = []() {
         std::cout << "for test" << std::endl;
     };
     director->PostTask(task);
+    return true;
 }
 
-void DoHasFirstFrameAnimation(const uint8_t* data, size_t size)
+bool DoHasFirstFrameAnimation()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     director->HasFirstFrameAnimation();
+    return true;
 }
 
-void DoHasUIRunningAnimation(const uint8_t* data, size_t size)
+bool DoHasUIRunningAnimation()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     director->HasUIRunningAnimation();
+    return true;
 }
 
-void DoGetIndex(const uint8_t* data, size_t size)
+bool DoGetIndex()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     director->GetIndex();
+    return true;
 }
 
-void DoDumpNodeTreeProcessor(const uint8_t* data, size_t size)
+bool DoDumpNodeTreeProcessor()
 {
+    // test
     NodeId nodeId = GetData<NodeId>();
     pid_t pid = GetData<pid_t>();
     uint32_t taskId = GetData<uint32_t>();
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     auto uiContext = director->GetRSUIContext();
     auto token = uiContext ? uiContext->GetToken() : GetData<uint64_t>();
     director->DumpNodeTreeProcessor(nodeId, pid, token, taskId);
+    return true;
 }
 
-void DoPostDelayTask(const uint8_t* data, size_t size)
+bool DoPostDelayTask()
 {
-    std::shared_ptr<RSUIDirector> director = RSUIDirector::Create(nullptr, nullptr);
+    // test
+    std::shared_ptr<RSUIDirector> director = CreateRSUIDirector();
+    if (director == nullptr) {
+        return true;
+    }
     const std::function<void()>& task = []() {
         std::cout << "for test" << std::endl;
     };
     uint32_t delay = GetData<uint32_t>();
     int32_t instanceId = GetData<int32_t>();
-    director->PostDelayTask(task);
     director->PostDelayTask(task, delay, instanceId);
+    return true;
 }
 } // namespace Rosen
 } // namespace OHOS
@@ -410,130 +630,129 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     /* Run your code on data */
     if (!OHOS::Rosen::Init(data, size)) {
-        return -1;
+        return 0;
     }
-    uint8_t tarPos = OHOS::Rosen::GetData<uint8_t>() % OHOS::Rosen::TARGET_SIZE;
-    switch (tarPos) {
+    uint8_t tarpos = OHOS::Rosen::GetData<uint8_t>() % OHOS::Rosen::TARGET_SIZE;
+    switch (tarpos) {
         case OHOS::Rosen::DO_CREATE:
-            OHOS::Rosen::DoCreate(data, size);
+            OHOS::Rosen::DoCreate();
             break;
         case OHOS::Rosen::DO_GO_BACKGROUND:
-            OHOS::Rosen::DoGoBackground(data, size);
+            OHOS::Rosen::DoGoBackground();
             break;
         case OHOS::Rosen::DO_GO_FOREGROUND:
-            OHOS::Rosen::DoGoForeground(data, size);
-            break;
-        case OHOS::Rosen::DO_INIT:
-            OHOS::Rosen::DoInit(data, size);
-            break;
-        case OHOS::Rosen::DO_START_TEXTURE_EXPORT:
-            OHOS::Rosen::DoStartTextureExport(data, size);
+            OHOS::Rosen::DoGoForeground();
             break;
         case OHOS::Rosen::DO_DESTROY:
-            OHOS::Rosen::DoDestroy(data, size);
+            OHOS::Rosen::DoDestroy();
             break;
-        case OHOS::Rosen::DO_SET_RSSURFACE_NODE:
-            OHOS::Rosen::DoSetRSSurfaceNode(data, size);
+        case OHOS::Rosen::DO_SET_RS_SURFACE_NODE:
+            OHOS::Rosen::DoSetRSSurfaceNode();
             break;
-        case OHOS::Rosen::DO_SET_ABILITY_BG_ALPHA:
-            OHOS::Rosen::DoSetAbilityBGAlpha(data, size);
+        case OHOS::Rosen::SET_ABILITY_BG_ALPHA:
+            OHOS::Rosen::DoSetAbilityBGAlpha();
             break;
-        case OHOS::Rosen::DO_SET_RTRENDER_FORCED:
-            OHOS::Rosen::DoSetRTRenderForced(data, size);
+        case OHOS::Rosen::DO_SET_RT_RENDER_FORCED:
+            OHOS::Rosen::DoSetRTRenderForced();
             break;
         case OHOS::Rosen::DO_SET_CONTAINER_WINDOW:
-            OHOS::Rosen::DoSetContainerWindow(data, size);
+            OHOS::Rosen::DoSetContainerWindow();
             break;
         case OHOS::Rosen::DO_SET_FLUSH_EMPTY_CALLBACK:
-            OHOS::Rosen::DoSetFlushEmptyCallback(data, size);
+            OHOS::Rosen::DoSetFlushEmptyCallback();
             break;
         case OHOS::Rosen::DO_SET_ROOT:
-            OHOS::Rosen::DoSetRoot(data, size);
+            OHOS::Rosen::DoSetRoot();
             break;
-        case OHOS::Rosen::DO_SET_UITASK_RUNNER:
-            OHOS::Rosen::DoSetUITaskRunner(data, size);
+        case OHOS::Rosen::DO_SET_UI_TASK_RUNNER:
+            OHOS::Rosen::DoSetUITaskRunner();
             break;
         case OHOS::Rosen::DO_SEND_MESSAGES:
-            OHOS::Rosen::DoSendMessages(data, size);
+            OHOS::Rosen::DoSendMessages();
             break;
         case OHOS::Rosen::DO_SET_TIMESTAMP:
-            OHOS::Rosen::DoSetTimeStamp(data, size);
+            OHOS::Rosen::DoSetTimeStamp();
             break;
         case OHOS::Rosen::DO_SET_CACHE_DIR:
-            OHOS::Rosen::DoSetCacheDir(data, size);
+            OHOS::Rosen::DoSetCacheDir();
             break;
         case OHOS::Rosen::DO_FLUSH_ANIMATION:
-            OHOS::Rosen::DoFlushAnimation(data, size);
+            OHOS::Rosen::DoFlushAnimation();
             break;
         case OHOS::Rosen::DO_FLUSH_MODIFIER:
-            OHOS::Rosen::DoFlushModifier(data, size);
+            OHOS::Rosen::DoFlushModifier();
             break;
         case OHOS::Rosen::DO_HAS_UI_ANIMATION:
-            OHOS::Rosen::DoHasUIAnimation(data, size);
+            OHOS::Rosen::DoHasUIAnimation();
             break;
         case OHOS::Rosen::DO_FLUSH_ANIMATION_START_TIME:
-            OHOS::Rosen::DoFlushAnimationStartTime(data, size);
+            OHOS::Rosen::DoFlushAnimationStartTime();
             break;
         case OHOS::Rosen::DO_SET_APP_FREEZE:
-            OHOS::Rosen::DoSetAppFreeze(data, size);
+            OHOS::Rosen::DoSetAppFreeze();
             break;
-        case OHOS::Rosen::DO_SET_REQUEST_VSYNC_CALLBACK:
-            OHOS::Rosen::DoSetRequestVsyncCallback(data, size);
+        case OHOS::Rosen::DO_SET_REQUEST_VSYNCCALLBACK:
+            OHOS::Rosen::DoSetRequestVsyncCallback();
             break;
         case OHOS::Rosen::DO_POST_FRAME_RATE_TASK:
-            OHOS::Rosen::DoPostFrameRateTask(data, size);
+            OHOS::Rosen::DoPostFrameRateTask();
             break;
         case OHOS::Rosen::DO_GET_CURRENT_REFRESH_RATE_MODE:
-            OHOS::Rosen::DoGetCurrentRefreshRateMode(data, size);
+            OHOS::Rosen::DoGetCurrentRefreshRateMode();
             break;
         case OHOS::Rosen::DO_GET_ANIMATE_EXPECTED_RATE:
-            OHOS::Rosen::DoGetAnimateExpectedRate(data, size);
+            OHOS::Rosen::DoGetAnimateExpectedRate();
             break;
         case OHOS::Rosen::DO_ATTACH_SURFACE:
-            OHOS::Rosen::DoAttachSurface(data, size);
+            OHOS::Rosen::DoAttachSurface();
             break;
         case OHOS::Rosen::DO_RECV_MESSAGES_001:
-            OHOS::Rosen::DoRecvMessages001(data, size);
+            OHOS::Rosen::DoRecvMessages001();
             break;
         case OHOS::Rosen::DO_RECV_MESSAGES_002:
-            OHOS::Rosen::DoRecvMessages002(data, size);
+            OHOS::Rosen::DoRecvMessages002();
             break;
         case OHOS::Rosen::DO_PROCESS_MESSAGES:
-            OHOS::Rosen::DoProcessMessages(data, size);
+            OHOS::Rosen::DoProcessMessages();
             break;
         case OHOS::Rosen::DO_ANIMATION_CALLBACK_PROCESSOR:
-            OHOS::Rosen::DoAnimationCallbackProcessor(data, size);
+            OHOS::Rosen::DoAnimationCallbackProcessor();
             break;
         case OHOS::Rosen::DO_POST_TASK:
-            OHOS::Rosen::DoPostTask(data, size);
+            OHOS::Rosen::DoPostTask();
             break;
         case OHOS::Rosen::DO_HAS_FIRST_FRAME_ANIMATION:
-            OHOS::Rosen::DoHasFirstFrameAnimation(data, size);
+            OHOS::Rosen::DoHasFirstFrameAnimation();
             break;
-        case OHOS::Rosen::DO_HAS_UIRUNNING_ANIMATION:
-            OHOS::Rosen::DoHasUIRunningAnimation(data, size);
+        case OHOS::Rosen::DO_HAS_UI_RUNNING_ANIMATION:
+            OHOS::Rosen::DoHasUIRunningAnimation();
             break;
         case OHOS::Rosen::DO_GET_INDEX:
-            OHOS::Rosen::DoGetIndex(data, size);
+            OHOS::Rosen::DoGetIndex();
             break;
         case OHOS::Rosen::DO_DUMP_NODE_TREE_PROCESSOR:
-            OHOS::Rosen::DoDumpNodeTreeProcessor(data, size);
+            OHOS::Rosen::DoDumpNodeTreeProcessor();
             break;
         case OHOS::Rosen::DO_POST_DELAY_TASK:
-            OHOS::Rosen::DoPostDelayTask(data, size);
-            break;
-        case OHOS::Rosen::DO_INIT_001:
-            OHOS::Rosen::DoInit001();
+            OHOS::Rosen::DoPostDelayTask();
             break;
         case OHOS::Rosen::DO_SEND_MESSAGES_001:
             OHOS::Rosen::DoSendMessages001();
             break;
+        case OHOS::Rosen::DO_SEND_MESSAGES_002:
+            OHOS::Rosen::DoSendMessages002();
+            break;
         case OHOS::Rosen::DO_PROCESS_MESSAGES_001:
             OHOS::Rosen::DoProcessMessages001();
+            break;
+        case OHOS::Rosen::DO_PROCESS_MESSAGES_002:
+            OHOS::Rosen::DoProcessMessages002();
+            break;
+        case OHOS::Rosen::DO_PROCESS_MESSAGES_003:
+            OHOS::Rosen::DoProcessMessages003();
             break;
         default:
             return -1;
     }
     return 0;
 }
-

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -103,7 +103,8 @@ bool DoMarshalling()
     std::string name(STRING_LEN, GetData<char>());
     std::vector<RSScreenProps> props;
     InitProps(props);
-    auto capability = std::make_shared<RSScreenCapability>(name, type, phyWidth, phyHeight, supportLayers, virtualDispCount, supportWriteBack, props);
+    auto capability = std::make_shared<RSScreenCapability>(name, type, phyWidth, phyHeight, supportLayers, virtualDispCount,
+        supportWriteBack, props);
     Parcel parcel;
     capability->Marshalling(parcel);
     return true;
@@ -240,7 +241,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         OHOS::Rosen::DoWriteVector,
         OHOS::Rosen::DoReadVector
     };
-
     uint8_t pos = OHOS::Rosen::GetData<uint8_t>() % funcVector.size();
     funcVector[pos]();
     return 0;

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -107,6 +107,7 @@ bool RSPerfmonitorReporterFuzzTest(const uint8_t* data, size_t size)
     perfMonitor.SetFocusAppInfo(bundleName.c_str());
     perfMonitor.ReportAtRsFrameEnd();
     sleep(1);
+    
     std::chrono::time_point<high_resolution_clock> startTime =
         std::chrono::high_resolution_clock::now() - std::chrono::microseconds(GetData<uint16_t>());
     NodeId id2 = GetData<NodeId>();

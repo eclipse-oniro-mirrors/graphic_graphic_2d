@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -19,30 +19,25 @@
 #include <cstdint>
 #include <fuzzer/FuzzedDataProvider.h>
 #include <securec.h>
+#include <unistd.h>
 
 #include "command/rs_effect_node_command.h"
-#include "common/rs_background_thread.h"
 #include "pipeline/rs_render_node_gc.h"
-#include "platform/common/rs_system_properties.h"
+#include "common/rs_background_thread.h"
 
 namespace OHOS {
 namespace Rosen {
+auto g_pid = getpid();
 bool DoEffectNodeCommand(FuzzedDataProvider& fdp)
 {
     RSContext context;
-    NodeId id = fdp.ConsumeIntegral<NodeId>();
+    auto nodeId = static_cast<NodeId>(g_pid) << 32;
     bool isTextureExportNode = fdp.ConsumeBool();
-    uint64_t token = fdp.ConsumeIntegral<uint64_t>();
 
-    EffectNodeCommandHelper::Create(context, id, isTextureExportNode, token);
+    EffectNodeCommandHelper::Create(context, nodeId, isTextureExportNode);
     context.GetMutableNodeMap().FilterNodeByPid(getpid(), true);
     RSRenderNodeGC::Instance().ReleaseNodeMemory(true);
-    // Node destruction is posted to RSBackgroundThread asynchronously. Wait for the queue to be
-    // drained here, otherwise the background delete may overlap with the next iteration's node-map
-    // traversal on the fuzzer thread, which ASan reports as heap-use-after-free.
-    if (RSSystemProperties::GetBgNodeReleaseEnabled()) {
-        RSBackgroundThread::Instance().PostSyncTask([]() {});
-    }
+    RSBackgroundThread::Instance().PostSyncTask([]() {});
     return true;
 }
 } // namespace Rosen

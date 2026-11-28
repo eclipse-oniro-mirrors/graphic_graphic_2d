@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -25,7 +25,6 @@
 #include <unistd.h>
 
 #include "draw/surface.h"
-#include "platform/ohos/backend/rs_surface_frame_ohos_vulkan.cpp"
 #include "platform/ohos/backend/rs_surface_frame_ohos_vulkan.h"
 namespace OHOS {
 namespace Rosen {
@@ -71,7 +70,7 @@ bool Init(const uint8_t* data, size_t size)
 }
 } // namespace
 
-void DoGetCanvas(const uint8_t* data, size_t size)
+void DoGetCanvas()
 {
     int32_t width = GetData<int32_t>();
     int32_t height = GetData<int32_t>();
@@ -81,7 +80,7 @@ void DoGetCanvas(const uint8_t* data, size_t size)
     rsSurfaceFrameOhosVulkan->GetCanvas();
 }
 
-void DoGetSurface(const uint8_t* data, size_t size)
+void DoGetSurface()
 {
     int32_t width = GetData<int32_t>();
     int32_t height = GetData<int32_t>();
@@ -91,7 +90,7 @@ void DoGetSurface(const uint8_t* data, size_t size)
     rsSurfaceFrameOhosVulkan->GetSurface();
 }
 
-void DoSetDamageRegion(const uint8_t* data, size_t size)
+void DoSetDamageRegion()
 {
     int32_t width = GetData<int32_t>();
     int32_t height = GetData<int32_t>();
@@ -108,7 +107,7 @@ void DoSetDamageRegion(const uint8_t* data, size_t size)
     rsSurfaceFrameOhosVulkan->SetDamageRegion(rects);
 }
 
-void DoGetReleaseFence(const uint8_t* data, size_t size)
+void DoGetReleaseFence()
 {
     int32_t width = GetData<int32_t>();
     int32_t height = GetData<int32_t>();
@@ -118,7 +117,7 @@ void DoGetReleaseFence(const uint8_t* data, size_t size)
     rsSurfaceFrameOhosVulkan->GetReleaseFence();
 }
 
-void DoSetReleaseFence(const uint8_t* data, size_t size)
+void DoSetReleaseFence()
 {
     int32_t width = GetData<int32_t>();
     int32_t height = GetData<int32_t>();
@@ -129,7 +128,7 @@ void DoSetReleaseFence(const uint8_t* data, size_t size)
     rsSurfaceFrameOhosVulkan->SetReleaseFence(fence);
 }
 
-void DoGetBufferAge(const uint8_t* data, size_t size)
+void DoGetBufferAge()
 {
     int32_t width = GetData<int32_t>();
     int32_t height = GetData<int32_t>();
@@ -146,27 +145,27 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     /* Run your code on data */
     if (!OHOS::Rosen::Init(data, size)) {
-        return -1;
+        return 0;
     }
-    uint8_t tarPos = OHOS::Rosen::GetData<uint8_t>() % OHOS::Rosen::TARGET_SIZE;
-    switch (tarPos) {
+    uint8_t tarpos = OHOS::Rosen::GetData<uint8_t>() % OHOS::Rosen::TARGET_SIZE;
+    switch (tarpos) {
         case OHOS::Rosen::DO_GET_CANVAS:
-            OHOS::Rosen::DoGetCanvas(data, size);
+            OHOS::Rosen::DoGetCanvas();
             break;
         case OHOS::Rosen::DO_GET_SURFACE:
-            OHOS::Rosen::DoGetSurface(data, size);
+            OHOS::Rosen::DoGetSurface();
             break;
         case OHOS::Rosen::DO_SET_DAMAGEREGION:
-            OHOS::Rosen::DoSetDamageRegion(data, size);
+            OHOS::Rosen::DoSetDamageRegion();
             break;
         case OHOS::Rosen::DO_GET_RELEASEFENCE:
-            OHOS::Rosen::DoGetReleaseFence(data, size);
+            OHOS::Rosen::DoGetReleaseFence();
             break;
         case OHOS::Rosen::DO_SET_RELEASEFENCE:
-            OHOS::Rosen::DoSetReleaseFence(data, size);
+            OHOS::Rosen::DoSetReleaseFence();
             break;
         case OHOS::Rosen::DO_GET_BUFFERAGE:
-            OHOS::Rosen::DoGetBufferAge(data, size);
+            OHOS::Rosen::DoGetBufferAge();
             break;
         default:
             return -1;

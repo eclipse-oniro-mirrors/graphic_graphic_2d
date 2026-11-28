@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -24,7 +24,7 @@ namespace OHOS {
 namespace Rosen {
 
 // Global RSInterfaces instance, initialized in LLVMFuzzerInitialize
-RSInterfaces* g_rsInterfaces = nullptr;
+std::shared_ptr<RSRenderInterface> g_rsRenderInterfaces = nullptr;
 
 namespace {
 const uint8_t DO_TAKE_SURFACE_CAPTURE_ALL_WINDOWS = 0;
@@ -93,7 +93,7 @@ void DoTakeSurfaceCaptureWithAllWindows(FuzzedDataProvider& fdp)
     bool checkDrmAndSurfaceLock = fdp.ConsumeBool();
 
     // Call the interface
-    g_rsInterfaces->TakeSurfaceCaptureWithAllWindows(
+    g_rsRenderInterfaces->TakeSurfaceCaptureWithAllWindows(
         displayNode, callback, captureConfig, checkDrmAndSurfaceLock);
 }
 
@@ -106,14 +106,18 @@ void DoTakeSurfaceCaptureWithAllWindows(FuzzedDataProvider& fdp)
 extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
     // Initialize RSInterfaces
-    OHOS::Rosen::g_rsInterfaces = &OHOS::Rosen::RSInterfaces::GetInstance();
+    // Pre-initialize RSInterfaces singleton to avoid runtime initialization overhead
+    auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
+    auto connectToRender =
+        OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    OHOS::Rosen::g_rsRenderInterfaces = std::make_shared<OHOS::Rosen::RSRenderInterface>(connectToRender);
     return 0;
 }
 
 /* Fuzzer entry point */
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
-    if (OHOS::Rosen::g_rsInterfaces == nullptr || data == nullptr) {
+    if (OHOS::Rosen::g_rsRenderInterfaces == nullptr || data == nullptr) {
         return -1;
     }
 

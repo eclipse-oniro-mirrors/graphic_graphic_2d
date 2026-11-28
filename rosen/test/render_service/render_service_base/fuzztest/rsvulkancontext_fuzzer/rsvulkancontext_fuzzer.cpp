@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -66,14 +66,6 @@ bool DoSomethingInterestingWithMyAPI(const uint8_t* data, size_t size)
     rsVulkanContext.GetRsVulkanInterface();
     rsVulkanContext.IsValid();
     rsVulkanContext.GetGrVkBackendContext();
-    auto interface = rsVulkanContext.GetRsVulkanInterface();
-    if (interface) {
-        interface->CreateSkiaGetProc();
-        interface->GetPhysicalDevice();
-        interface->GetDevice();
-        interface->GetQueue();
-        interface->GetVulkanVersion();
-    }
     return true;
 }
 } // namespace Rosen

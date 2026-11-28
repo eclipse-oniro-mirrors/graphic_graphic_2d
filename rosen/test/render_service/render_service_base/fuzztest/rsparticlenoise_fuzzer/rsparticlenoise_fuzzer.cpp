@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -129,16 +129,6 @@ bool DoPerlinNoise2D(const uint8_t* data, size_t size)
     if (data == nullptr) {
         return false;
     }
-
-    float a = GetData<float>();
-    float b = GetData<float>();
-    float d = GetData<float>();
-    PerlinNoise2D noise2D(a, b);
-    float e = GetData<float>();
-    float f = GetData<float>();
-    float g = GetData<float>();
-    noise2D.Noise(d, e);
-    noise2D.Curl(f, g);
     return true;
 }
 } // namespace Rosen

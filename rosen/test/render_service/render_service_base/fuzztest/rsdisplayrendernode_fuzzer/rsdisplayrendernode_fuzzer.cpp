@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -27,7 +27,7 @@
 #include <unistd.h>
 
 #include "pipeline/rs_screen_render_node.h"
-#include "render_thread/rs_render_thread_visitor.cpp"
+#include "render_thread/rs_render_thread_visitor.h"
 #include "screen_manager/screen_types.h"
 #include "params/rs_screen_render_params.h"
 

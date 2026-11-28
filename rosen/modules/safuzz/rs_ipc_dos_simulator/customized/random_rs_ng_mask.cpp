@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -39,7 +39,7 @@ std::shared_ptr<RSNGRenderMaskBase> RandomRSNGMaskPtr::GetRandomValue()
 #undef DECLARE_MASK
         g_isInit = true;
     }
-
+    
     bool generateChain = RandomData::GetRandomBool();
     if (generateChain) {
         return RandomRSNGMaskPtr::GetRandomMaskChain();
@@ -69,7 +69,7 @@ std::shared_ptr<RSNGRenderMaskBase> RandomRSNGMaskPtr::GetRandomMaskChain()
         if (!mask) {
             continue;
         }
-
+        
         if (!current) {
             head = mask; // init head
         } else {

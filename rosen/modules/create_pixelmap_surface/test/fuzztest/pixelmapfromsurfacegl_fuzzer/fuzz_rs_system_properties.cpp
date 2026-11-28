@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -18,6 +18,7 @@
 namespace OHOS {
 namespace Rosen {
 const GpuApiType RSSystemProperties::systemGpuApiType_ = GpuApiType::OPENGL;
+
 int RSSystemProperties::GetDumpFrameNum()
 {
     return 0;
@@ -138,6 +139,11 @@ bool RSSystemProperties::GetVkQueuePriorityEnable()
     return false;
 }
 
+bool RSSystemProperties::GetSurfaceNodeWatermarkEnabled()
+{
+    return {};
+}
+
 std::string RSSystemProperties::GetRSEventProperty(const std::string &paraName)
 {
     return {};
@@ -243,11 +249,6 @@ float RSSystemProperties::GetAnimationScale()
     return 1.f;
 }
 
-bool RSSystemProperties::GetCacheOptimizeRotateEnable()
-{
-    return false;
-}
-
 bool RSSystemProperties::GetProxyNodeDebugEnabled()
 {
     return false;
@@ -263,17 +264,17 @@ int RSSystemProperties::GetFilterCacheUpdateInterval()
     return 0;
 }
 
+bool RSSystemProperties::GetDynamicBrightnessEnabled()
+{
+    return true;
+}
+
 bool RSSystemProperties::GetMaskLinearBlurEnabled()
 {
     return true;
 }
 
 bool RSSystemProperties::GetMotionBlurEnabled()
-{
-    return true;
-}
-
-bool RSSystemProperties::GetDynamicBrightnessEnabled()
 {
     return true;
 }
@@ -415,11 +416,6 @@ bool RSSystemProperties::GetBlurExtraFilterEnabled()
     return false;
 }
 
-bool RSSystemProperties::GetDiscardCanvasBeforeFilterEnabled()
-{
-    return false;
-}
-
 bool RSSystemProperties::GetEffectMergeEnabled()
 {
     return true;
@@ -431,11 +427,6 @@ bool RSSystemProperties::GetDumpUICaptureEnabled()
 }
 
 bool RSSystemProperties::GetDumpUIPixelmapEnabled()
-{
-    return false;
-}
-
-bool RSSystemProperties::GetTransactionTerminateEnabled()
 {
     return false;
 }
@@ -480,7 +471,7 @@ bool RSSystemProperties::IsForceClient()
     return false;
 }
 
-bool RSSystemProperties::GetGpuOverDrawBufferOptimizeEnabled()
+bool RSSystemProperties::GetTransactionTerminateEnabled()
 {
     return false;
 }
@@ -500,14 +491,19 @@ bool RSSystemProperties::GetOptBatchRemovingOnRemoteDiedEnabled()
     return false;
 }
 
-std::string RSSystemProperties::GetVersionType()
+bool RSSystemProperties::GetGpuOverDrawBufferOptimizeEnabled()
 {
-    return "";
+    return false;
 }
 
 bool RSSystemProperties::GetHwcDirtyRegionEnabled()
 {
     return false;
+}
+
+std::string RSSystemProperties::GetVersionType()
+{
+    return "";
 }
 
 bool RSSystemProperties::GetDrmMarkedFilterEnabled()

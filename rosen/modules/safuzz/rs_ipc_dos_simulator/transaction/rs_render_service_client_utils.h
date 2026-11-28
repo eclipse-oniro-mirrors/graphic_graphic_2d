@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -21,9 +21,6 @@
 #include "ipc_callbacks/buffer_clear_callback_stub.h"
 #include "ipc_callbacks/brightness_info_change_callback_stub.h"
 #include "ipc_callbacks/hgm_config_change_callback_stub.h"
-#ifdef OHOS_BUILD_ENABLE_MAGICCURSOR
-#include "ipc_callbacks/pointer_render/pointer_luminance_callback_stub.h"
-#endif
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
 #include "surface_buffer.h"
 #include "ipc_callbacks/rs_canvas_surface_buffer_callback_stub.h"
@@ -243,7 +240,7 @@ public:
         ScreenChangeReason reason, sptr<IRemoteObject> obj = nullptr) override
     {
         if (cb_ != nullptr) {
-            cb_(id, event, reason);
+            cb_(id, event, reason, obj);
         }
     }
 
@@ -265,7 +262,7 @@ class CustomScreenSwitchingNotifyCallback : public RSScreenSwitchingNotifyCallba
     
     private:
         ScreenSwitchingNotifyCallback cb_;
-    };
+};
 
 class CustomFirstFrameCommitCallback : public RSFirstFrameCommitCallbackStub {
     public:
@@ -288,7 +285,7 @@ public:
     explicit SurfaceCaptureCallbackDirector(RSRenderPipelineClient* client) : client_(client) {}
     ~SurfaceCaptureCallbackDirector() override {};
     void OnSurfaceCapture(NodeId id, const RSSurfaceCaptureConfig& captureConfig, Media::PixelMap* pixelmap,
-        CaptureError captureErrorCode = CaptureError::CAPTURE_OK, Media::PixelMap* pixelmapHDR = nullptr) override
+    CaptureError captureErrorCode = CaptureError::CAPTURE_OK, Media::PixelMap* pixelmapHDR = nullptr) override
     {
         std::shared_ptr<Media::PixelMap> surfaceCapture(pixelmap);
         std::shared_ptr<Media::PixelMap> surfaceCaptureHDR(pixelmapHDR);
@@ -324,7 +321,7 @@ public:
         SAFUZZ_LOGD("OnAfterProcess: TriggerTransactionDataCallbackAndErase");
         client_->TriggerTransactionDataCallbackAndErase(token, timeStamp);
     }
-
+ 
 private:
     RSRenderPipelineClient* client_;
 };

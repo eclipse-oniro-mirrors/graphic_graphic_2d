@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -30,7 +30,7 @@ namespace OHOS {
 namespace Rosen {
 
 namespace {
-const uint8_t* DATA = nullptr;
+const uint8_t* g_data = nullptr;
 size_t g_size = 0;
 size_t g_pos;
 constexpr size_t SHADER_TYPE_SIZE = 4;
@@ -41,10 +41,10 @@ T GetData()
 {
     T object {};
     size_t objectSize = sizeof(object);
-    if (DATA == nullptr || objectSize > g_size - g_pos) {
+    if (g_data == nullptr || objectSize > g_size - g_pos) {
         return object;
     }
-    errno_t ret = memcpy_s(&object, objectSize, DATA + g_pos, objectSize);
+    errno_t ret = memcpy_s(&object, objectSize, g_data + g_pos, objectSize);
     if (ret != EOK) {
         return {};
     }
@@ -149,10 +149,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         return 0;
     }
 
-    OHOS::Rosen::DATA = data;
+    OHOS::Rosen::g_data = data;
     OHOS::Rosen::g_size = size;
     OHOS::Rosen::g_pos = 0;
-    
+
     OHOS::Rosen::DoCreateRSShader();
     OHOS::Rosen::DoCreateRSShaderWithType();
     OHOS::Rosen::DoSetDrawingShader();

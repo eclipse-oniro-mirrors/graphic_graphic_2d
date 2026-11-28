@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -19,21 +19,24 @@
 #include <cstdint>
 #include <fuzzer/FuzzedDataProvider.h>
 #include <securec.h>
+#include <unistd.h>
 
 #include "command/rs_base_node_command.h"
 #include "pipeline/rs_base_render_node.h"
+#include "pipeline/rs_render_node_gc.h"
 
 namespace OHOS {
 namespace Rosen {
+auto g_pid = getpid();
 bool DoBaseNodeCommand(FuzzedDataProvider& fdp)
 {
     RSContext context;
-    NodeId nodeId = fdp.ConsumeIntegral<NodeId>();
-    NodeId childNodeId = fdp.ConsumeIntegral<NodeId>();
+    auto nodeId = static_cast<NodeId>(g_pid) << 32;
+    NodeId childNodeId = nodeId;
     int32_t index = fdp.ConsumeIntegral<int32_t>();
-    NodeId newParentId = fdp.ConsumeIntegral<NodeId>();
+    NodeId newParentId = nodeId;
     bool isCrossNode = fdp.ConsumeBool();
-    NodeId cloneNodeId = fdp.ConsumeIntegral<NodeId>();
+    NodeId cloneNodeId = nodeId;
     bool autoClearCloneNode = fdp.ConsumeBool();
 
     auto node = std::make_shared<RSBaseRenderNode>(nodeId);
@@ -53,6 +56,8 @@ bool DoBaseNodeCommand(FuzzedDataProvider& fdp)
     BaseNodeCommandHelper::RemoveFromTree(context, nodeId);
     BaseNodeCommandHelper::ClearChildren(context, nodeId);
     BaseNodeCommandHelper::Destroy(context, nodeId);
+    context.GetMutableNodeMap().FilterNodeByPid(getpid(), true);
+    RSRenderNodeGC::Instance().ReleaseNodeMemory(true);
     return true;
 }
 } // namespace Rosen

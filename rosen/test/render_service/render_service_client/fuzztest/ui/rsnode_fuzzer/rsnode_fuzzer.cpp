@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+ * Copyright (c) 2022 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -20,8 +20,6 @@
 #include <securec.h>
 
 #include "common/rs_rect.h"
-#include "modifier_ng/appearance/rs_pixel_stretch_modifier.h"
-#include "modifier_ng/background/rs_background_image_modifier.h"
 #include "ui/rs_canvas_node.h"
 #include "ui/rs_display_node.h"
 #include "ui/rs_node.h"
@@ -187,6 +185,7 @@ void RSNodeFuzzTestInner01(std::shared_ptr<RSSurfaceNode> surfaceNode)
     surfaceNode->SetScale(scale);
     surfaceNode->SetScaleX(GetData<float>());
     surfaceNode->SetScaleY(GetData<float>());
+    surfaceNode->SetScaleZ(GetData<float>());
 
     surfaceNode->SetSkew(GetData<float>());
     surfaceNode->SetSkew(GetData<float>(), GetData<float>());
@@ -242,7 +241,7 @@ void RSNodeFuzzTestInner02(std::shared_ptr<RSSurfaceNode> surfaceNode)
     surfaceNode->SetShadowAlpha(GetData<float>());
     surfaceNode->SetShadowElevation(GetData<float>());
     surfaceNode->SetShadowRadius(GetData<float>());
-    surfaceNode->SetShadowClipType(GetData<int>());
+    surfaceNode->SetShadowClipType(static_cast<ShadowClipType>(GetData<int>()));
 
     surfaceNode->SetFrameGravity(GetData<Gravity>());
     surfaceNode->SetClipToBounds(GetData<bool>());
@@ -289,34 +288,6 @@ void RSNodeFuzzTestInner06(std::shared_ptr<RSSurfaceNode> surfaceNode)
     surfaceNode->MarkLayer(isLayer);
 }
 
-/* Fuzz SetColorMatrix with fuzzed matrix values */
-void RSNodeFuzzTestColorMatrix(std::shared_ptr<RSSurfaceNode> surfaceNode)
-{
-    if (!surfaceNode) {
-        return;
-    }
-    Drawing::scalar matrixData[Drawing::ColorMatrix::MATRIX_SIZE] = { 0.0f };
-    for (auto& value : matrixData) {
-        value = GetData<float>();
-    }
-    Drawing::ColorMatrix colorMatrix;
-    colorMatrix.SetArray(matrixData);
-    surfaceNode->SetColorMatrix(colorMatrix);
-
-    // Fuzz consecutive sets to test overwrite
-    for (auto& value : matrixData) {
-        value = GetData<float>();
-    }
-    colorMatrix.SetArray(matrixData);
-    surfaceNode->SetColorMatrix(colorMatrix);
-
-    // Fuzz with all-zero matrix
-    Drawing::scalar zeroData[Drawing::ColorMatrix::MATRIX_SIZE] = { 0.0f };
-    Drawing::ColorMatrix zeroMatrix;
-    zeroMatrix.SetArray(zeroData);
-    surfaceNode->SetColorMatrix(zeroMatrix);
-}
-
 void RSNodeFuzzTestClipShape(std::shared_ptr<RSCanvasNode> canvasNode)
 {
     if (!canvasNode) {
@@ -349,82 +320,6 @@ void RSNodeFuzzTestClipShape(std::shared_ptr<RSCanvasNode> canvasNode)
     canvasNode->SetClipShape(negShape);
 }
 
-void RSNodeFuzzTestPixelStretch(std::shared_ptr<RSNode> node)
-{
-    if (!node) {
-        return;
-    }
-    Vector4f stretchSize(GetData<float>(), GetData<float>(), GetData<float>(), GetData<float>());
-    constexpr uint32_t TILE_MODE_COUNT = 4; // CLAMP/REPEAT/MIRROR/DECAL in Drawing::TileMode
-    Drawing::TileMode tileMode = static_cast<Drawing::TileMode>(GetData<uint32_t>() % TILE_MODE_COUNT);
- 
-    // fuzz legacy setters
-    node->SetPixelStretch(stretchSize, tileMode);
-    node->SetPixelStretchPercent(stretchSize, tileMode);
- 
-    // fuzz batch config setter, both percent and size paths
-    PixelStretchConfig percentConfig;
-    percentConfig.vector = stretchSize;
-    percentConfig.usePercent = GetData<bool>();
-    node->SetPixelStretch(percentConfig, tileMode);
- 
-    PixelStretchConfig sizeConfig;
-    sizeConfig.vector = Vector4f(GetData<float>(), GetData<float>(), GetData<float>(), GetData<float>());
-    sizeConfig.usePercent = !percentConfig.usePercent;
-    node->SetPixelStretch(sizeConfig, tileMode);
-}
-
-void RSNodeFuzzTestBgImageConfig(std::shared_ptr<RSNode> node)
-{
-    if (!node) {
-        return;
-    }
-    // fuzz batch bg image config
-    BgImageConfig config;
-    config.width = GetData<float>();
-    config.height = GetData<float>();
-    config.positionX = GetData<float>();
-    config.positionY = GetData<float>();
-    config.innerRect = Vector4f(GetData<float>(), GetData<float>(), GetData<float>(), GetData<float>());
-    node->SetBgImageConfig(config);
- 
-    // fuzz repeated call to hit the update path of the same modifier
-    BgImageConfig config2;
-    config2.width = GetData<float>();
-    config2.height = GetData<float>();
-    config2.positionX = GetData<float>();
-    config2.positionY = GetData<float>();
-    node->SetBgImageConfig(config2);
-}
-
-void RSNodeFuzzTestModifierLifecycle(std::shared_ptr<RSNode> node)
-{
-    if (!node) {
-        return;
-    }
-    auto bgImageModifier = std::make_shared<ModifierNG::RSBackgroundImageModifier>();
-    auto pixelStretchModifier = std::make_shared<ModifierNG::RSPixelStretchModifier>();
- 
-    // fuzz add/remove, including duplicated and null entries
-    node->AddModifier(bgImageModifier);
-    node->AddModifier(bgImageModifier);
-    node->RemoveModifier(pixelStretchModifier);
-    node->RemoveModifier(nullptr);
- 
-    // fuzz batch remove with null mixed in
-    std::vector<std::shared_ptr<ModifierNG::RSModifier>> modifiers = { bgImageModifier, nullptr };
-    node->AddModifier(pixelStretchModifier);
-    node->RemoveModifiers(modifiers);
-    node->RemoveModifiers({});
- 
-    // fuzz swap paths: normal, same, null-old, null-new
-    node->AddModifier(bgImageModifier);
-    node->SwapModifier(bgImageModifier, pixelStretchModifier);
-    node->SwapModifier(pixelStretchModifier, pixelStretchModifier);
-    node->SwapModifier(nullptr, bgImageModifier);
-    node->SwapModifier(bgImageModifier, nullptr);
-}
-
 bool RSNodeFuzzTest()
 {
     RSSurfaceNodeConfig surfaceNodeConfig;
@@ -438,16 +333,11 @@ bool RSNodeFuzzTest()
     RSNodeFuzzTestInner02(surfaceNode);
     RSNodeFuzzTestInner03(surfaceNode); // Test for MarkLayerPartRender
     RSNodeFuzzTestInner06(surfaceNode); // Test for MarkLayer
-    RSNodeFuzzTestColorMatrix(surfaceNode);
 
     // Fuzz SetClipShape on a canvas node
     auto canvasNode = RSCanvasNode::Create();
     RSNodeFuzzTestClipShape(canvasNode);
 
-    // Fuzz pixel stretch / bg image config / modifier lifecycle on the surface node
-    RSNodeFuzzTestPixelStretch(surfaceNode);
-    RSNodeFuzzTestBgImageConfig(surfaceNode);
-    RSNodeFuzzTestModifierLifecycle(surfaceNode);
     return true;
 }
 

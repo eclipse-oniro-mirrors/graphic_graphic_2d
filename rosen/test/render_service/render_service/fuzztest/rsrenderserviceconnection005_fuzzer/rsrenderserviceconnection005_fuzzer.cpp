@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2025 Huawei Device Co., Ltd.
+* Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -346,8 +346,7 @@ void DoGetCurrentRefreshRateMode()
 
 void DoGetScreenSupportedRefreshRates()
 {
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_REFRESH_RATES);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_REFRESH_RATES);
 
     MessageOption option;
     MessageParcel dataParcel;
@@ -424,7 +423,6 @@ void CreateSurfaceNode()
     dataParcel.WriteBool(false);
     dataParcel.WriteUint8(GetData<uint8_t>());
     dataParcel.WriteBool(GetData<bool>());
-    dataParcel.WriteBool(GetData<bool>()); // isSceneBoard
 
     g_renderConnection->OnRemoteRequest(code, dataParcel, replyParcel, option);
 }

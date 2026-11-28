@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -24,7 +24,7 @@ namespace OHOS {
 namespace Rosen {
 class RSSurfaceNodeCommandUtils {
 public:
-    ADD_RANDOM_COMMAND_WITH_PARAM_4(RSSurfaceNodeCreate, Uint64, RSSurfaceNodeType, Bool, Uint64);
+    ADD_RANDOM_COMMAND_WITH_PARAM_3(RSSurfaceNodeCreate, Uint64, Bool, Uint64);
     ADD_RANDOM_COMMAND_WITH_PARAM_5(RSSurfaceNodeCreateWithConfig, Uint64, String, Uint8, SurfaceWindowType, Uint64);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSurfaceNodeSetContextMatrix, Uint64, OptionalDrawingMatrix);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSurfaceNodeSetContextAlpha, Uint64, Float);
@@ -51,11 +51,12 @@ public:
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSurfaceNodeDetachToDisplay, Uint64, Uint64);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSurfaceNodeSetSurfaceId, Uint64, Uint64);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSurfaceNodeSetLeashPersistentId, Uint64, Uint64);
+#ifndef ROSEN_CROSS_PLATFORM
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSurfaceNodeSetColorSpace, Uint64, GraphicColorGamut);
+#endif
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSurfaceNodeSetForeground, Uint64, Bool);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSurfaceNodeSetForceUIFirst, Uint64, Bool);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSurfaceNodeSetAncoFlags, Uint64, Uint32);
-    ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSurfaceNodeSetDarkColorMode, Uint64, Bool);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSurfaceNodeSetSkipDraw, Uint64, Bool);
     ADD_RANDOM_COMMAND_WITH_PARAM_3(RSSurfaceNodeSetWatermarkEnabled, Uint64, String, Bool);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSurfaceNodeSetAbilityState, Uint64, RSSurfaceNodeAbilityState);
@@ -69,6 +70,7 @@ public:
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSurfaceNodeSetAncoSrcCrop, Uint64, Rect);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSurfaceNodeSetContainerWindowTransparent, Uint64, Bool);
     ADD_RANDOM_COMMAND_WITH_PARAM_4(RSSurfaceNodeSetClonedNodeId, Uint64, Uint64, Bool, Bool);
+    ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSetNeedUseCmdlistDrawRegion, Uint64, Bool);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSurfaceNodeSetAppRotationCorrection, Uint64, ScreenRotation);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSurfaceNodeSetHDRType, Uint64, Uint32);
 };

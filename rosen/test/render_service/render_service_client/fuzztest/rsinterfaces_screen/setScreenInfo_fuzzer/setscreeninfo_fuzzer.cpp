@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -44,7 +44,9 @@ const uint8_t DO_SET_SCREEN_CHANGE_CALLBACK = 13;
 const uint8_t DO_SET_SCREEN_FRAME_GRAVITY = 14;
 const uint8_t DO_SET_AS_MAIN_SCREEN = 15;
 const uint8_t DO_SET_POST_PROCESSING_SHADER = 16;
-const uint8_t TARGET_SIZE = 17;
+const uint8_t DO_ENTER_LIVE_DIRECT_MODE = 17;
+const uint8_t DO_EXIT_LIVE_DIRECT_MODE = 18;
+const uint8_t TARGET_SIZE = 19;
 
 void DoSetScreenPowerStatus(FuzzedDataProvider& fdp)
 {
@@ -63,11 +65,11 @@ void DoSetScreenBackLight(FuzzedDataProvider& fdp)
 void DoSetScreenActiveRect(FuzzedDataProvider& fdp)
 {
     ScreenId id = fdp.ConsumeIntegral<uint64_t>();
-    int32_t x = fdp.ConsumeIntegral<int32_t>();
-    int32_t y = fdp.ConsumeIntegral<int32_t>();
-    int32_t w = fdp.ConsumeIntegral<int32_t>();
-    int32_t h = fdp.ConsumeIntegral<int32_t>();
-    Rect activeRect = {x, y, w, h};
+    Rect activeRect;
+    activeRect.x = fdp.ConsumeIntegral<int32_t>();
+    activeRect.y = fdp.ConsumeIntegral<int32_t>();
+    activeRect.w = fdp.ConsumeIntegral<uint32_t>();
+    activeRect.h = fdp.ConsumeIntegral<uint32_t>();
     g_rsInterfaces->SetScreenActiveRect(id, activeRect);
 }
 
@@ -135,11 +137,11 @@ void DoSetAsMainScreen(FuzzedDataProvider& fdp)
 void DoSetMirrorScreenVisibleRect(FuzzedDataProvider& fdp)
 {
     ScreenId id = fdp.ConsumeIntegral<uint64_t>();
-    int32_t x = fdp.ConsumeIntegral<int32_t>();
-    int32_t y = fdp.ConsumeIntegral<int32_t>();
-    int32_t w = fdp.ConsumeIntegral<int32_t>();
-    int32_t h = fdp.ConsumeIntegral<int32_t>();
-    Rect mainScreenRect = {x, y, w, h};
+    Rect mainScreenRect;
+    mainScreenRect.x = fdp.ConsumeIntegral<int32_t>();
+    mainScreenRect.y = fdp.ConsumeIntegral<int32_t>();
+    mainScreenRect.w = fdp.ConsumeIntegral<uint32_t>();
+    mainScreenRect.h = fdp.ConsumeIntegral<int32_t>();
     bool supportRotation = fdp.ConsumeBool();
     g_rsInterfaces->SetMirrorScreenVisibleRect(id, mainScreenRect, supportRotation);
 }
@@ -158,7 +160,7 @@ void DoSetRogScreenResolution(FuzzedDataProvider& fdp)
     uint32_t width = fdp.ConsumeIntegral<uint32_t>();
     uint32_t height = fdp.ConsumeIntegral<uint32_t>();
     ScreenSamplingMode samplingMode = static_cast<ScreenSamplingMode>(
-        fdp.ConsumeIntegral<uint32_t>() % (static_cast<uint32_t>(ScreenSamplingMode::OFFSCREEN) + 1));
+        fdp.ConsumeIntegral<uint32_t>() % (static_cast<uint32_t>(ScreenSamplingMode::MAX)));
     g_rsInterfaces->SetRogScreenResolution(id, width, height, samplingMode);
 }
 
@@ -172,11 +174,11 @@ void DoSetScreenActiveMode(FuzzedDataProvider& fdp)
 void DoSetScreenChangeCallback(FuzzedDataProvider& fdp)
 {
     ScreenId screenId = fdp.ConsumeIntegral<uint64_t>();
-    auto callback = [screenId](ScreenId id, ScreenEvent e, ScreenChangeReason r, sptr<IRemoteObject> d) {
+    auto callback = [screenId](ScreenId id, ScreenEvent e, ScreenChangeReason r, sptr<IRemoteObject> c) {
         (void)id;
         (void)e;
         (void)r;
-        (void)d;
+        (void)c;
     };
     g_rsInterfaces->SetScreenChangeCallback(callback);
 }
@@ -193,6 +195,31 @@ void DoSetPostProcessingShader(FuzzedDataProvider& fdp)
     ScreenId id = fdp.ConsumeIntegral<uint64_t>();
     std::vector<uint8_t> param = fdp.ConsumeRemainingBytes<uint8_t>();
     g_rsInterfaces->SetPostProcessingShader(id, param);
+}
+
+void DoEnterLiveDirectMode(FuzzedDataProvider& fdp)
+{
+    ScreenId id = fdp.ConsumeIntegral<uint64_t>();
+    RSLiveDirectConfig config;
+    config.width = fdp.ConsumeIntegral<uint32_t>();
+    config.height = fdp.ConsumeIntegral<uint32_t>();
+    config.queueSize = fdp.ConsumeIntegral<uint32_t>();
+    config.usage = fdp.ConsumeIntegral<uint64_t>();
+    config.pixelFormat = fdp.ConsumeIntegral<int32_t>();
+    config.colorSpace = fdp.ConsumeIntegral<int32_t>();
+    config.rotation = fdp.ConsumeIntegral<int32_t>();
+    config.refreshRate = fdp.ConsumeIntegral<uint32_t>();
+    sptr<Surface> producerSurface;
+    int32_t ret = g_rsInterfaces->EnterLiveDirectMode(id, config, producerSurface);
+    if (ret == LIVE_DIRECT_ERR_OK) {
+        g_rsInterfaces->ExitLiveDirectMode(id);
+    }
+}
+
+void DoExitLiveDirectMode(FuzzedDataProvider& fdp)
+{
+    ScreenId id = fdp.ConsumeIntegral<uint64_t>();
+    g_rsInterfaces->ExitLiveDirectMode(id);
 }
 
 } // namespace
@@ -270,6 +297,12 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
             break;
         case OHOS::Rosen::DO_SET_POST_PROCESSING_SHADER:
             OHOS::Rosen::DoSetPostProcessingShader(fdp);
+            break;
+        case OHOS::Rosen::DO_ENTER_LIVE_DIRECT_MODE:
+            OHOS::Rosen::DoEnterLiveDirectMode(fdp);
+            break;
+        case OHOS::Rosen::DO_EXIT_LIVE_DIRECT_MODE:
+            OHOS::Rosen::DoExitLiveDirectMode(fdp);
             break;
         default:
             return -1;

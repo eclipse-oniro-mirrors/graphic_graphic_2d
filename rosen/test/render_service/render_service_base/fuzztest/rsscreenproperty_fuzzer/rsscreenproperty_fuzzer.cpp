@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -28,7 +28,7 @@ namespace OHOS {
 namespace Rosen {
 
 namespace {
-constexpr uint8_t STRING_LEN = 10;
+const uint8_t STRING_LEN = 10;
 const uint8_t* g_data = nullptr;
 size_t g_size = 0;
 size_t g_pos = 0;
@@ -50,7 +50,7 @@ T GetData()
     return object;
 }
 
-void InitRSScreenPropertyAndParcel(RSScreenProperty& screenProperty, Parcel& parcel)
+ void InitRSScreenPropertyAndParcel(RSScreenProperty& screenProperty, Parcel& parcel)
 {
     screenProperty.Set<ScreenPropertyType::ID>(GetData<uint64_t>());
     screenProperty.Set<ScreenPropertyType::IS_VIRTUAL>(GetData<bool>());
@@ -80,7 +80,7 @@ void InitRSScreenPropertyAndParcel(RSScreenProperty& screenProperty, Parcel& par
                         GetData<int32_t>(), GetData<int32_t>()}, GetData<bool>()));
     screenProperty.Set<ScreenPropertyType::WHITE_LIST>(std::unordered_set<NodeId>{GetData<uint64_t>()});
     screenProperty.Set<ScreenPropertyType::BLACK_LIST>(std::unordered_set<NodeId>{GetData<uint64_t>()});
-    screenProperty.Set<ScreenPropertyType::CURSOR_RENDER_MODE>(GetData<uint8_t>());
+    screenProperty.Set<ScreenPropertyType::TYPE_BLACK_LIST>(std::unordered_set<NodeType>{GetData<uint8_t>()});
     screenProperty.Set<ScreenPropertyType::SECURITY_EXEMPTION_LIST>(std::vector<NodeId>{GetData<uint64_t>()});
     screenProperty.Set<ScreenPropertyType::ENABLE_SKIP_WINDOW>(GetData<bool>());
     screenProperty.Set<ScreenPropertyType::POWER_STATUS>(GetData<uint32_t>());

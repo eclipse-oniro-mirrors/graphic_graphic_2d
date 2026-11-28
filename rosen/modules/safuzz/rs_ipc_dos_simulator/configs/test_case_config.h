@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -32,7 +32,7 @@ struct TestCaseConfig {
     bool writeInterfaceToken;
     std::string commandList;
     int commandListRepeat;
-    int connectionType; // toRender= 0, toService = 1
+    int connectionType; // toRender = 0, toService = 1
 };
 
 struct TestCaseParams {

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -342,7 +342,10 @@ bool MessageParcelCustomizedTypeUtils::WriteRandomOcclusionChangeCallbackSptr(Me
 bool MessageParcelCustomizedTypeUtils::WriteRandomSurfaceBufferCallbackSptr(MessageParcel& messageParcel,
     const TestCaseParams& /* testCaseParams */)
 {
-    RSRenderPipelineClient* rsClient = RSInterfaces::GetInstance().renderInterface_->renderPipelineClient_.get();
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    std::shared_ptr<RSRenderInterface> rsRenderInterface = std::make_shared<RSRenderInterface>(connectToRender);
+    RSRenderPipelineClient* rsClient = rsRenderInterface->renderPipelineClient_.get();
     if (rsClient == nullptr) {
         SAFUZZ_LOGE("MessageParcelCustomizedTypeUtils::WriteRandomSurfaceBufferCallbackSptr "
             "rsClient is nullptr");
@@ -392,7 +395,7 @@ bool MessageParcelCustomizedTypeUtils::WriteRandomUIExtensionCallbackSptr(Messag
 bool MessageParcelCustomizedTypeUtils::WriteRandomScreenChangeCallbackSptr(MessageParcel& messageParcel,
     const TestCaseParams& /* testCaseParams */)
 {
-    ScreenChangeCallback callback = [](ScreenId, ScreenEvent, ScreenChangeReason) {
+    ScreenChangeCallback callback = [](ScreenId, ScreenEvent, ScreenChangeReason, sptr<IRemoteObject>) {
         SAFUZZ_LOGW("MessageParcelCustomizedTypeUtils::WriteRandomScreenChangeCallbackSptr sleep 6s");
         usleep(DELAY);
     };
@@ -408,7 +411,7 @@ bool MessageParcelCustomizedTypeUtils::WriteRandomScreenChangeCallbackSptr(Messa
 bool MessageParcelCustomizedTypeUtils::WriteRandomScreenSwitchingNotifyCallbackSptr(MessageParcel& messageParcel,
     const TestCaseParams& /* testCaseParams */)
 {
-    ScreenSwitchingNotifyCallback callback = [](bool status) {
+    ScreenSwitchingNotifyCallback callback = [](bool) {
         SAFUZZ_LOGW("MessageParcelCustomizedTypeUtils::WriteRandomScreenSwitchingNotifyCallbackSptr sleep 6s");
         usleep(DELAY);
     };
@@ -424,7 +427,10 @@ bool MessageParcelCustomizedTypeUtils::WriteRandomScreenSwitchingNotifyCallbackS
 bool MessageParcelCustomizedTypeUtils::WriteRandomSurfaceCaptureCallbackSptr(MessageParcel& messageParcel,
     const TestCaseParams& /* testCaseParams */)
 {
-    RSRenderPipelineClient* rsClient = RSInterfaces::GetInstance().renderInterface_->renderPipelineClient_.get();
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    std::shared_ptr<RSRenderInterface> rsRenderInterface = std::make_shared<RSRenderInterface>(connectToRender);
+    RSRenderPipelineClient* rsClient = rsRenderInterface->renderPipelineClient_.get();
     if (rsClient == nullptr) {
         SAFUZZ_LOGE("MessageParcelCustomizedTypeUtils::WriteRandomSurfaceCaptureCallbackSptr "
             "rsClient is nullptr");
@@ -455,7 +461,10 @@ bool MessageParcelCustomizedTypeUtils::WriteRandomBrightnessInfoChangeCallbackSp
 bool MessageParcelCustomizedTypeUtils::WriteRandomTransactionDataCallbackSptr(MessageParcel& messageParcel,
     const TestCaseParams& /* testCaseParams */)
 {
-    RSRenderPipelineClient* rsClient = RSInterfaces::GetInstance().renderInterface_->renderPipelineClient_.get();
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    std::shared_ptr<RSRenderInterface> rsRenderInterface = std::make_shared<RSRenderInterface>(connectToRender);
+    RSRenderPipelineClient* rsClient = rsRenderInterface->renderPipelineClient_.get();
     if (rsClient == nullptr) {
         SAFUZZ_LOGE("MessageParcelCustomizedTypeUtils::WriteRandomTransactionDataCallbackSptr "
             "rsClient is nullptr");

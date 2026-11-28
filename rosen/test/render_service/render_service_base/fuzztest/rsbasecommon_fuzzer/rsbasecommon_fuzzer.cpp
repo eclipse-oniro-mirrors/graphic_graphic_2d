@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+ * Copyright (c) 2022 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -128,6 +128,8 @@ bool RSObjAbsGeometryFuzzTest(const uint8_t* data, size_t size)
 
     // getdata
     Drawing::Matrix matrix;
+    const auto IdentityMatrix = Drawing::Matrix();
+    const Drawing::Matrix* parent = &IdentityMatrix;
     float offsetX = GetData<float>();
     float offsetY = GetData<float>();
     RectF rect;
@@ -135,7 +137,7 @@ bool RSObjAbsGeometryFuzzTest(const uint8_t* data, size_t size)
     // Test
     RSObjAbsGeometry rsobjabsgeometry;
     rsobjabsgeometry.ConcatMatrix(matrix);
-    rsobjabsgeometry.UpdateMatrix(&matrix, Drawing::Point(offsetX, offsetY));
+    rsobjabsgeometry.UpdateMatrix(parent, Drawing::Point(offsetX, offsetY));
     (void)rsobjabsgeometry.MapAbsRect(rect);
 
     return true;

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -34,14 +34,14 @@ namespace {
 // (IsValidTypeId was removed; CreateTransferByTypeId now rejects unregistered typeIds directly.)
 void ForceFactoryRegistration()
 {
-    [[maybe_unused]] auto* r1 = &TransferRegistrationChecker<SetShowRefreshRateEnabledTransfer>::registrar;
-    [[maybe_unused]] auto* r2 = &TransferRegistrationChecker<SetBehindWindowFilterEnabledTransfer>::registrar;
-    [[maybe_unused]] auto* r3 = &TransferRegistrationChecker<OnHwcEventTransfer>::registrar;
-    [[maybe_unused]] auto* r4 = &TransferRegistrationChecker<SetWatermarkTransfer>::registrar;
-    [[maybe_unused]] auto* r5 = &TransferRegistrationChecker<ShowWatermarkTransfer>::registrar;
-    [[maybe_unused]] auto* r6 = &TransferRegistrationChecker<SelfDrawingNodeRectChangeCallbackTransfer>::registrar;
+    [[maybe_unused]] auto* r1 = &Detail::TransferRegistrationChecker<SetShowRefreshRateEnabledTransfer>::registrar;
+    [[maybe_unused]] auto* r2 = &Detail::TransferRegistrationChecker<SetBehindWindowFilterEnabledTransfer>::registrar;
+    [[maybe_unused]] auto* r3 = &Detail::TransferRegistrationChecker<OnHwcEventTransfer>::registrar;
+    [[maybe_unused]] auto* r4 = &Detail::TransferRegistrationChecker<SetWatermarkTransfer>::registrar;
+    [[maybe_unused]] auto* r5 = &Detail::TransferRegistrationChecker<ShowWatermarkTransfer>::registrar;
+    [[maybe_unused]] auto* r6 = &Detail::TransferRegistrationChecker<SelfDrawingNodeRectChangeCallbackTransfer>::registrar;
     [[maybe_unused]] auto* r7 =
-        &TransferRegistrationChecker<UnRegisterSelfDrawingNodeRectChangeCallbackTransfer>::registrar;
+        &Detail::TransferRegistrationChecker<UnRegisterSelfDrawingNodeRectChangeCallbackTransfer>::registrar;
 }
 } // namespace
 

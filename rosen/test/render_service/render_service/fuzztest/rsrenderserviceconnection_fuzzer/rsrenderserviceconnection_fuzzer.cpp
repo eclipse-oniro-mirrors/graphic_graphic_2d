@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022-2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -44,12 +44,12 @@
 #include "ipc_callbacks/rs_occlusion_change_callback_stub.h"
 #include "ipc_callbacks/rs_first_frame_commit_callback_stub.h"
 #include "render_server/rs_render_service.h"
-#include "render_server/transaction/rs_client_to_service_connection.h"
 #include "transaction/rs_client_to_render_connection.h"
+#include "render_server/transaction/rs_client_to_service_connection.h"
 #include "platform/ohos/rs_render_service_connect_hub.h"
 #include "transaction/rs_render_service_client.h"
-#include "render_server/transaction/zidl/rs_client_to_service_connection_stub.h"
 #include "transaction/zidl/rs_client_to_render_connection_stub.h"
+#include "render_server/transaction/zidl/rs_client_to_service_connection_stub.h"
 #include "transaction/rs_transaction_proxy.h"
 #include "screen_manager/rs_virtual_screen_option.h"
 
@@ -129,7 +129,7 @@ bool DoRegisterApplicationAgent()
 
 bool DoCommitTransaction()
 {
-    if (rsToServiceConn_ == nullptr) {
+    if (rsToRenderConn_ == nullptr) {
         return false;
     }
 
@@ -174,8 +174,7 @@ bool DoGetMemoryGraphic()
     }
 
     int pid = GetData<int>();
-    MemoryGraphic memoryGraphic;
-    rsToServiceConn_->GetMemoryGraphic(pid, memoryGraphic);
+    rsToServiceConn_->GetMemoryGraphic(pid);
     return true;
 }
 
@@ -185,8 +184,7 @@ bool DoGetMemoryGraphics()
         return false;
     }
 
-    std::vector<MemoryGraphic> memoryGraphics;
-    rsToServiceConn_->GetMemoryGraphics(memoryGraphics);
+    rsToServiceConn_->GetMemoryGraphics();
     return true;
 }
 
@@ -200,8 +198,7 @@ bool DoCreateNodeAndSurface()
     rsToRenderConn_->CreateNode(config, success);
     sptr<Surface> surface = nullptr;
     bool unobscured = false;
-    bool isSceneBoard = GetData<bool>();
-    rsToRenderConn_->CreateNodeAndSurface(config, surface, unobscured, isSceneBoard);
+    rsToRenderConn_->CreateNodeAndSurface(config, surface, unobscured);
     return true;
 }
 
@@ -478,9 +475,7 @@ bool DoCreateVSyncConnection()
     }
     uint64_t id = GetData<uint64_t>();
     sptr<VSyncIConnectionToken> token = new IRemoteStub<VSyncIConnectionToken>();
-    sptr<IVSyncConnection> conn = nullptr;
-    VSyncConnParam vsyncConnParam = {id, 0, false};
-    rsToServiceConn_->CreateVSyncConnection(conn, "test", token, vsyncConnParam);
+    rsToServiceConn_->CreateVSyncConnection("test", token, id);
     return true;
 }
 
@@ -592,8 +587,8 @@ bool DoTakeSurfaceCapture()
     captureConfig.isSync = GetData<bool>();
     uint8_t listSize = GetData<uint8_t>();
     for (uint8_t i = 0; i < listSize; ++i) {
-        uint64_t listNodeId = GetData<uint64_t>();
-        captureConfig.blackList.push_back(listNodeId);
+        uint64_t nodeId = GetData<uint64_t>();
+        captureConfig.blackList.push_back(nodeId);
     }
     captureConfig.mainScreenRect.left_ = GetData<float>();
     captureConfig.mainScreenRect.top_ = GetData<float>();
@@ -667,7 +662,7 @@ bool DoSetAncoForceDoDirect()
     }
 
     bool direct = GetData<bool>();
-    bool res;
+    bool res = false;
     rsToRenderConn_->SetAncoForceDoDirect(direct, res);
     return true;
 }
@@ -679,6 +674,17 @@ bool DoGetActiveDirtyRegionInfo()
     }
 
     rsToServiceConn_->GetActiveDirtyRegionInfo();
+    return true;
+}
+
+bool DoNotifySoftVsyncEvent()
+{
+    if (rsToServiceConn_ == nullptr) {
+        return false;
+    }
+    uint32_t pid = GetData<uint32_t>();
+    uint32_t rateDiscount = GetData<uint32_t>();
+    rsToServiceConn_->NotifySoftVsyncEvent(pid, rateDiscount);
     return true;
 }
 
@@ -748,7 +754,7 @@ bool DoCreateNode1()
     displayNodeConfig.positionZ = GetData<float>();
     uint64_t nodeId = GetData<uint64_t>();
     bool success;
-    rsToRenderConn_->CreateDisplayNode(displayNodeConfig, nodeId, success, GetData<bool>());
+    rsToRenderConn_->CreateDisplayNode(displayNodeConfig, nodeId, success);
     return true;
 }
 
@@ -770,7 +776,7 @@ bool DoGetDefaultScreenId()
     if (rsToServiceConn_ == nullptr) {
         return false;
     }
-    uint64_t screenId = GetData<uint64_t>();
+    uint64_t screenId;
     rsToServiceConn_->GetDefaultScreenId(screenId);
     return true;
 }
@@ -780,7 +786,7 @@ bool DoGetActiveScreenId()
     if (rsToServiceConn_ == nullptr) {
         return false;
     }
-    uint64_t screenId = GetData<uint64_t>();
+    uint64_t screenId;
     rsToServiceConn_->GetActiveScreenId(screenId);
     return true;
 }
@@ -841,7 +847,7 @@ bool DoAddVirtualScreenBlackList()
         NodeId nodeId = GetData<NodeId>();
         blackListVector.push_back(nodeId);
     }
-    int32_t repCode = 0;
+    int32_t repCode = GetData<int32_t>();
     rsToServiceConn_->AddVirtualScreenBlackList(id, blackListVector, repCode);
     return true;
 }
@@ -858,7 +864,7 @@ bool DoRemoveVirtualScreenBlackList()
         NodeId nodeId = GetData<NodeId>();
         blackListVector.push_back(nodeId);
     }
-    int32_t repCode = 0;
+    int32_t repCode = GetData<int32_t>();
     rsToServiceConn_->RemoveVirtualScreenBlackList(id, blackListVector, repCode);
     return true;
 }
@@ -1034,7 +1040,7 @@ bool DOSetVirtualScreenRefreshRate()
     uint32_t maxRefreshRate = GetData<uint32_t>();
     uint32_t actualRefreshRate = GetData<uint32_t>();
     int32_t resCode;
-    rsToServiceConn_->SetVirtualScreenRefreshRate(id, maxRefreshRate, actualRefreshRate, resCode);
+    rsToServiceConn_->SetVirtualScreenRefreshRate(id, maxRefreshRate, resCode, actualRefreshRate);
     return true;
 }
 
@@ -1367,7 +1373,7 @@ bool DOSetVirtualScreenStatus()
     }
     uint64_t id = GetData<uint64_t>();
     uint64_t screenStatus = GetData<uint64_t>();
-    bool success;
+    bool success = GetData<bool>();;
     rsToServiceConn_->SetVirtualScreenStatus(id, static_cast<VirtualScreenStatus>(screenStatus), success);
     return true;
 }
@@ -1416,17 +1422,6 @@ bool DOSetFreeMultiWindowStatus()
     return true;
 }
 
-bool DoNotifySoftVsyncEvent()
-{
-    if (rsToServiceConn_ == nullptr) {
-        return false;
-    }
-    uint32_t pid = GetData<uint32_t>();
-    uint32_t rateDiscount = GetData<uint32_t>();
-    rsToServiceConn_->NotifySoftVsyncEvent(pid, rateDiscount);
-    return true;
-}
-
 bool DoCreatePixelMapFromSurface()
 {
     sptr<IConsumerSurface> cSurface = IConsumerSurface::Create("FuzzTest");
@@ -1442,10 +1437,10 @@ bool DoCreatePixelMapFromSurface()
         .w = GetData<int32_t>(),
         .h = GetData<int32_t>(),
     };
-    std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
-    rsToServiceConn_->CreatePixelMapFromSurface(pSurface, srcRect, pixelMap);
-    rsToServiceConn_->CreatePixelMapFromSurface(pSurface, srcRect, pixelMap, true);
-    rsToServiceConn_->CreatePixelMapFromSurface(pSurface, srcRect, pixelMap, false);
+
+    std::shared_ptr<Media::PixelMap> pixelMap;
+    rsToServiceConn_->CreatePixelMapFromSurface(pSurface, srcRect, true, pixelMap);
+    rsToServiceConn_->CreatePixelMapFromSurface(pSurface, srcRect, false, pixelMap);
     return true;
 }
 
@@ -1494,37 +1489,6 @@ bool DoGetBehindWindowFilterEnabled()
     }
     bool res = true;
     rsToServiceConn_->GetBehindWindowFilterEnabled(res);
-    return true;
-}
-
-bool DoProfilerServiceOpenFile()
-{
-    if (rsToServiceConn_ == nullptr) {
-        return false;
-    }
-    int32_t fd = 0;
-    HrpServiceDirInfo dirInfo{HrpServiceDir::HRP_SERVICE_DIR_UNKNOWN, "", ""};
-    rsToServiceConn_->ProfilerServiceOpenFile(dirInfo, "", 0, fd);
-    return true;
-}
-
-bool DoProfilerServicePopulateFiles()
-{
-    if (rsToServiceConn_ == nullptr) {
-        return false;
-    }
-    std::vector<HrpServiceFileInfo> outFiles;
-    HrpServiceDirInfo dirInfo{HrpServiceDir::HRP_SERVICE_DIR_UNKNOWN, "", ""};
-    rsToServiceConn_->ProfilerServicePopulateFiles(dirInfo, 0, outFiles);
-    return true;
-}
-
-bool DoProfilerIsSecureScreen()
-{
-    if (rsToServiceConn_ == nullptr) {
-        return false;
-    }
-    rsToServiceConn_->ProfilerIsSecureScreen();
     return true;
 }
 
@@ -1749,29 +1713,23 @@ void DoFuzzerTest2()
     DOSetLayerTop();
     DOSetHdrForceHwcEnabled();
     DoSetForceRefresh();
-    DOSetFreeMultiWindowStatus();
 }
 
 void DoFuzzerTest3()
 {
-    DoNotifySoftVsyncEvent();
     DONotifyHgmConfigEvent();
     DONotifyXComponentExpectedFrameRate();
     DoCreatePixelMapFromSurface();
+    DoNotifySoftVsyncEvent();
 #ifdef RS_ENABLE_OVERLAY_DISPLAY
     DoSetOverlayDisplayMode();
 #endif
     DoSendVideoRateInfo();
     DoRegisterFirstFrameCommitCallback();
-    DoRegisterExposedEventCallback();
     DoNotifySoftVsyncRateDiscountEvent();
     DoSetBehindWindowFilterEnabled();
     DoGetBehindWindowFilterEnabled();
-    DoSetApsConfigParams();
     DoSetVirtualScreenAutoRotation();
-    DoProfilerServiceOpenFile();
-    DoProfilerServicePopulateFiles();
-    DoProfilerIsSecureScreen();
     DoClearUifirstCache();
     DoTakeSurfaceCaptureWithAllWindows();
     DoFreezeScreen();

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -78,8 +78,7 @@ void DoSetRogScreenResolution(FuzzedDataProvider& fdp)
     uint32_t width = fdp.ConsumeIntegral<uint32_t>();
     uint32_t height = fdp.ConsumeIntegral<uint32_t>();
     ScreenSamplingMode samplingMode = static_cast<ScreenSamplingMode>(
-        fdp.ConsumeIntegral<uint32_t>() %
-        (static_cast<uint32_t>(ScreenSamplingMode::OFFSCREEN) + 1));
+        fdp.ConsumeIntegral<uint32_t>() % (static_cast<uint32_t>(ScreenSamplingMode::MAX)));
     g_screenManager->SetRogScreenResolution(id, width, height, samplingMode);
 }
 

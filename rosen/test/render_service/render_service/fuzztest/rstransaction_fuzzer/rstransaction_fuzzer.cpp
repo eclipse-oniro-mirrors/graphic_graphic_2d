@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022-2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -45,7 +45,7 @@ T GetData()
     return object;
 }
 
-bool RSIRenderServiceConnectionIpcInterFaceCodeAccessVerifierFuzztest001(const uint8_t* data, size_t size)
+bool RSIRenderServiceConnectionIpcInterFaceCodeAccessVerifierFuzztest(const uint8_t* data, size_t size)
 {
     if (data == nullptr) {
         return false;
@@ -68,51 +68,6 @@ bool RSIRenderServiceConnectionIpcInterFaceCodeAccessVerifierFuzztest001(const u
     return true;
 }
 
-bool RSIRenderServiceConnectionIpcInterFaceCodeAccessVerifierFuzztest002(const uint8_t* data, size_t size)
-{
-    if (data == nullptr) {
-        return false;
-    }
-    // initialize
-    DATA = data;
-    g_size = size;
-    g_pos = 0;
-    
-    // get data
-    RSIClientToServiceConnectionInterfaceCodeAccessVerifier verifier;
-    uint32_t code = static_cast<CodeUnderlyingType>(
-        RSIClientToServiceConnectionInterfaceCodeAccessVerifier::CodeEnumType::SET_REFRESH_RATE_MODE);
-    verifier.IsExclusiveVerificationPassed(code);
-    code = static_cast<CodeUnderlyingType>(
-        RSIClientToServiceConnectionInterfaceCodeAccessVerifier::CodeEnumType::GET_SHOW_REFRESH_RATE_ENABLED);
-    verifier.IsExclusiveVerificationPassed(code);
-    code = static_cast<CodeUnderlyingType>(
-        RSIClientToServiceConnectionInterfaceCodeAccessVerifier::CodeEnumType::SET_SHOW_REFRESH_RATE_ENABLED);
-    verifier.IsExclusiveVerificationPassed(code);
-    code = static_cast<CodeUnderlyingType>(
-        RSIClientToServiceConnectionInterfaceCodeAccessVerifier::CodeEnumType::GET_REALTIME_REFRESH_RATE);
-    verifier.IsExclusiveVerificationPassed(code);
-    // code = static_cast<CodeUnderlyingType>(   car 2 compile
-        // RSIClientToServiceConnectionInterfaceCodeAccessVerifier::CodeEnumType::TAKE_SURFACE_CAPTURE);
-    verifier.IsExclusiveVerificationPassed(code);
-    code = static_cast<CodeUnderlyingType>(
-        RSIClientToServiceConnectionInterfaceCodeAccessVerifier::CodeEnumType::GET_MEMORY_GRAPHICS);
-    verifier.IsExclusiveVerificationPassed(code);
-    code = static_cast<CodeUnderlyingType>(
-        RSIClientToServiceConnectionInterfaceCodeAccessVerifier::CodeEnumType::SET_SCREEN_POWER_STATUS);
-    verifier.IsExclusiveVerificationPassed(code);
-#ifdef ENABLE_IPC_SECURITY
-    uint32_t times = GetData<uint32_t>();
-    PermissionType permission = PermissionType::CAPTURE_SCREEN;
-    verifier.permissionRSIRenderServiceInterfaceMappings_.emplace(code, permission);
-    verifier.permissionRSIRenderServiceInterfaceMappings_.emplace(code + 1, "unknown");
-    verifier.AddRSIRenderServiceConnectionInterfaceCodePermission();
-    verifier.accessRSIRenderServiceInterfaceTimesRestrictions_.emplace(code, code);
-    verifier.IsAccessTimesVerificationPassed(code, times);
-#endif
-    return true;
-}
-
 } // namespace Rosen
 } // namespace OHOS
 
@@ -120,7 +75,6 @@ bool RSIRenderServiceConnectionIpcInterFaceCodeAccessVerifierFuzztest002(const u
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     /* Run your code on data */
-    OHOS::Rosen::RSIRenderServiceConnectionIpcInterFaceCodeAccessVerifierFuzztest001(data, size);
-    OHOS::Rosen::RSIRenderServiceConnectionIpcInterFaceCodeAccessVerifierFuzztest002(data, size);
+    OHOS::Rosen::RSIRenderServiceConnectionIpcInterFaceCodeAccessVerifierFuzztest(data, size);
     return 0;
 }

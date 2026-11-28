@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -70,7 +70,7 @@ void DoSendDateToRender(FuzzedDataProvider& fdp)
         return;
     }
     RSSurfaceNodeType type = static_cast<RSSurfaceNodeType>(fdp.ConsumeIntegral<uint8_t>());
-    surfaceNode->SendDataToRender(config, type, fdp.ConsumeBool(), fdp.ConsumeBool());
+    surfaceNode->SendDateToRender(config, type, fdp.ConsumeBool(), fdp.ConsumeBool());
     FlushCommands();
 }
 

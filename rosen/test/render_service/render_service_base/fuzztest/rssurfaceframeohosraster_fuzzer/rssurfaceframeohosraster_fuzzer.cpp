@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -32,11 +32,11 @@ namespace Rosen {
 namespace {
 const uint8_t DO_GET_CANVAS = 0;
 const uint8_t DO_GET_SURFACE = 1;
-const uint8_t DO_GET_BUFFER = 2;
-const uint8_t DO_SET_DAMAGEREGION = 3;
-const uint8_t DO_GET_BUFFERAGE = 4;
-const uint8_t DO_GET_RELEASEFENCE = 5;
-const uint8_t DO_SET_RELEASEFENCE = 6;
+const uint8_t DO_SET_DAMAGEREGION = 2;
+const uint8_t DO_GET_BUFFER = 3;
+const uint8_t DO_GET_RELEASEFENCE = 4;
+const uint8_t DO_SET_RELEASEFENCE = 5;
+const uint8_t DO_GET_BUFFERAGE = 6;
 const uint8_t TARGET_SIZE = 7;
 
 const uint8_t* g_data = nullptr;
@@ -72,6 +72,7 @@ bool Init(const uint8_t* data, size_t size)
 }
 } // namespace
 
+
 void DoGetCanvas()
 {
     int32_t width = GetData<int32_t>();
@@ -86,14 +87,6 @@ void DoGetSurface()
     int32_t height = GetData<int32_t>();
     auto rsSurfaceFrameOhosRaster = std::make_shared<RSSurfaceFrameOhosRaster>(width, height);
     rsSurfaceFrameOhosRaster->GetSurface();
-}
-
-void DoGetBuffer()
-{
-    int32_t width = GetData<int32_t>();
-    int32_t height = GetData<int32_t>();
-    auto rsSurfaceFrameOhosRaster = std::make_shared<RSSurfaceFrameOhosRaster>(width, height);
-    rsSurfaceFrameOhosRaster->GetBuffer();
 }
 
 void DoSetDamageRegion()
@@ -111,12 +104,12 @@ void DoSetDamageRegion()
     rsSurfaceFrameOhosRaster->SetDamageRegion(rects);
 }
 
-void DoGetBufferAge()
+void DoGetBuffer()
 {
     int32_t width = GetData<int32_t>();
     int32_t height = GetData<int32_t>();
     auto rsSurfaceFrameOhosRaster = std::make_shared<RSSurfaceFrameOhosRaster>(width, height);
-    rsSurfaceFrameOhosRaster->GetBufferAge();
+    rsSurfaceFrameOhosRaster->GetBuffer();
 }
 
 void DoGetReleaseFence()
@@ -135,6 +128,14 @@ void DoSetReleaseFence()
     int32_t fence = GetData<int32_t>();
     rsSurfaceFrameOhosRaster->SetReleaseFence(fence);
 }
+
+void DoGetBufferAge()
+{
+    int32_t width = GetData<int32_t>();
+    int32_t height = GetData<int32_t>();
+    auto rsSurfaceFrameOhosRaster = std::make_shared<RSSurfaceFrameOhosRaster>(width, height);
+    rsSurfaceFrameOhosRaster->GetBufferAge();
+}
 } // namespace Rosen
 } // namespace OHOS
 
@@ -143,30 +144,30 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     /* Run your code on data */
     if (!OHOS::Rosen::Init(data, size)) {
-        return -1;
+        return 0;
     }
-    uint8_t tarPos = OHOS::Rosen::GetData<uint8_t>() % OHOS::Rosen::TARGET_SIZE;
-    switch (tarPos) {
+    uint8_t tarpos = OHOS::Rosen::GetData<uint8_t>() % OHOS::Rosen::TARGET_SIZE;
+    switch (tarpos) {
         case OHOS::Rosen::DO_GET_CANVAS:
             OHOS::Rosen::DoGetCanvas();
             break;
         case OHOS::Rosen::DO_GET_SURFACE:
             OHOS::Rosen::DoGetSurface();
             break;
-        case OHOS::Rosen::DO_GET_BUFFER:
-            OHOS::Rosen::DoGetBuffer();
-            break;
         case OHOS::Rosen::DO_SET_DAMAGEREGION:
             OHOS::Rosen::DoSetDamageRegion();
             break;
-        case OHOS::Rosen::DO_GET_BUFFERAGE:
-            OHOS::Rosen::DoGetBufferAge();
+        case OHOS::Rosen::DO_GET_BUFFER:
+            OHOS::Rosen::DoGetBuffer();
             break;
         case OHOS::Rosen::DO_GET_RELEASEFENCE:
             OHOS::Rosen::DoGetReleaseFence();
             break;
         case OHOS::Rosen::DO_SET_RELEASEFENCE:
             OHOS::Rosen::DoSetReleaseFence();
+            break;
+        case OHOS::Rosen::DO_GET_BUFFERAGE:
+            OHOS::Rosen::DoGetBufferAge();
             break;
         default:
             return -1;

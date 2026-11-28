@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -61,11 +61,11 @@ std::shared_ptr<RSRenderPropertyBase> RandomRSRenderPropertyBase::GetRandom<TYPE
 #undef DECLARE_PROPERTY
 #undef DECLARE_ANIMATABLE_PROPERTY
 
-#define DECLARE_PROPERTY(TYPE, RANDOM_FACTORY, FUNC_NAME)     \
-template<>                                                    \
-TYPE RandomRSRenderPropertyBase::GetRandomValue<TYPE>()       \
-{                                                             \
-    return RANDOM_FACTORY::GetRandom##FUNC_NAME();            \
+#define DECLARE_PROPERTY(TYPE, RANDOM_FACTORY, FUNC_NAME)       \
+template<>                                                      \
+TYPE RandomRSRenderPropertyBase::GetRandomValue<TYPE>()         \
+{                                                               \
+    return RANDOM_FACTORY::GetRandom##FUNC_NAME();              \
 }
 
 #define DECLARE_ANIMATABLE_PROPERTY(TYPE, RANDOM_FACTORY, FUNC_NAME)

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -70,7 +70,6 @@ public:
     static std::shared_ptr<RSNGRenderMaskBase> GetRandomRSNGMaskPtr();
     static std::shared_ptr<RSNGRenderShaderBase> GetRandomRSNGShaderPtr();
     static std::shared_ptr<RSNGRenderShapeBase> GetRandomRSNGShapePtr();
-    static std::shared_ptr<RSNGRenderBlenderBase> GetRandomRSNGBlenderPtr();
 
     // RSDisplayNodeCommand params
     static RSDisplayNodeConfig GetRandomRSDisplayNodeConfig();
@@ -95,6 +94,8 @@ public:
     static std::vector<Vector2f> GetRandomSmallVectorVector2f();
     static std::vector<Vector4f> GetRandomSmallVectorVector4f();
     static std::shared_ptr<Media::PixelMap> GetRandomPixelMap();
+    static RSShadowBlenderPara GetRandomRSShadowBlenderPara();
+    static RSHdrDarkenBlenderPara GetRandomRSHdrDarkenBlenderPara();
     static AtlasInfo GetRandomAtlasInfo();
 
 #ifndef ROSEN_CROSS_PLATFORM
@@ -143,6 +144,7 @@ public:
 
     // RSDepthNodeCommand params
     static DepthSpaceType GetRandomDepthSpaceType();
+    static sptr<IRemoteObject> GetRandomConnectToRender();
 };
 } // namespace Rosen
 } // namespace OHOS

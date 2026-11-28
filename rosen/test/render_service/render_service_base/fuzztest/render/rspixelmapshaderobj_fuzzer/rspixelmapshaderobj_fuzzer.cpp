@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -28,7 +28,7 @@
 namespace OHOS {
 namespace Rosen {
 namespace {
-const uint8_t* DATA = nullptr;
+const uint8_t* g_data = nullptr;
 size_t g_size = 0;
 size_t g_pos;
 constexpr int32_t TILE_MODE_MAX = 4;
@@ -45,10 +45,10 @@ T GetData()
 {
     T object {};
     size_t objectSize = sizeof(object);
-    if (DATA == nullptr || objectSize > g_size - g_pos) {
+    if (g_data == nullptr || objectSize > g_size - g_pos) {
         return object;
     }
-    errno_t ret = memcpy_s(&object, objectSize, DATA + g_pos, objectSize);
+    errno_t ret = memcpy_s(&object, objectSize, g_data + g_pos, objectSize);
     if (ret != EOK) {
         return {};
     }
@@ -103,16 +103,16 @@ bool DoCreatePixelMapShader(const uint8_t* data, size_t size)
         return false;
     }
 
-    DATA = data;
+    g_data = data;
     g_size = size;
     g_pos = 0;
 
-    constexpr int sampingTypeChoiceCount = 2;
+    constexpr int samplingTypeChoiceCount = 2;
     std::shared_ptr<Media::PixelMap> pixelMap = GetPixelMapFromData();
     Drawing::TileMode tileX = static_cast<Drawing::TileMode>(GetData<int>() % TILE_MODE_MAX);
     Drawing::TileMode tileY = static_cast<Drawing::TileMode>(GetData<int>() % TILE_MODE_MAX);
     Drawing::SamplingOptions sampling;
-    if (GetData<int>() % sampingTypeChoiceCount) {
+    if (GetData<int>() % samplingTypeChoiceCount) {
         sampling = Drawing::SamplingOptions({GetData<float>(), GetData<float>()});
     } else {
         Drawing::FilterMode filterMode = static_cast<Drawing::FilterMode>(GetData<int>() % FILTER_MODE_MAX);

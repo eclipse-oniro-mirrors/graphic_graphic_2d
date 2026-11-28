@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -41,7 +41,7 @@ constexpr int RS_SAID = 10;
 
 /* render service ipc configs */
 constexpr size_t ASHMEM_SIZE_THRESHOLD = 100 * 1024; // cannot > 500K in TF_ASYNC mode
-constexpr size_t PARCEL_MAX_CAPACITY_VARIANT = UINT32_MAX; // upper bound of parcel capacity
+constexpr size_t PARCEL_MAX_CPACITY_VARIANT = UINT32_MAX; // upper bound of parcel capacity
 constexpr size_t PARCEL_SPLIT_THRESHOLD_VARIANT = UINT32_MAX; // should be < PARCEL_MAX_CAPACITY
 } // namespace Rosen
 } // namespace OHOS

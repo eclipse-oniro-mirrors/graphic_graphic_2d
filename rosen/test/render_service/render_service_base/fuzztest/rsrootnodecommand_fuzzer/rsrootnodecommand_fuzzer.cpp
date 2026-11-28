@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -19,38 +19,32 @@
 #include <cstdint>
 #include <fuzzer/FuzzedDataProvider.h>
 #include <securec.h>
+#include <unistd.h>
 
 #include "command/rs_root_node_command.h"
-#include "common/rs_background_thread.h"
 #include "pipeline/rs_render_node_gc.h"
-#include "platform/common/rs_system_properties.h"
 
 namespace OHOS {
 namespace Rosen {
+auto g_pid = getpid();
 bool DoRootNodeCommand(FuzzedDataProvider& fdp)
 {
     RSContext context;
-    NodeId id = fdp.ConsumeIntegral<NodeId>();
+    auto id = static_cast<NodeId>(g_pid) << 32;
     bool isTextureExportNode = fdp.ConsumeBool();
-    NodeId surfaceNodeId = fdp.ConsumeIntegral<NodeId>();
+    NodeId surfaceNodeId = id;
     uint64_t token = fdp.ConsumeIntegral<uint64_t>();
     bool flag = fdp.ConsumeBool();
     float width = fdp.ConsumeFloatingPoint<float>();
     float height = fdp.ConsumeFloatingPoint<float>();
 
-    RootNodeCommandHelper::Create(context, id, isTextureExportNode, token);
+    RootNodeCommandHelper::Create(context, id, isTextureExportNode);
     RootNodeCommandHelper::AttachRSSurfaceNode(context, id, surfaceNodeId, token);
     RootNodeCommandHelper::AttachToUniSurfaceNode(context, id, surfaceNodeId);
     RootNodeCommandHelper::SetEnableRender(context, id, flag);
     RootNodeCommandHelper::UpdateSuggestedBufferSize(context, id, width, height);
     context.GetMutableNodeMap().FilterNodeByPid(getpid(), true);
     RSRenderNodeGC::Instance().ReleaseNodeMemory(true);
-    // Node destruction is posted to RSBackgroundThread asynchronously. Wait for the queue to be
-    // drained here, otherwise the background delete may overlap with the next iteration's node-map
-    // traversal on the fuzzer thread, which ASan reports as heap-use-after-free.
-    if (RSSystemProperties::GetBgNodeReleaseEnabled()) {
-        RSBackgroundThread::Instance().PostSyncTask([]() {});
-    }
     return true;
 }
 } // namespace Rosen

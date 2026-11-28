@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -18,7 +18,7 @@
 
 #include <getopt.h>
 #include <string>
-
+#include <utility>
 #include "configs/safuzz_config.h"
 #include "nocopyable.h"
 #include "pipeline/config_manager.h"
@@ -93,7 +93,6 @@ private:
     bool isTestEnvironmentPrepared_ = false;
     ConfigManager configManager_;
     std::unordered_map<int, sptr<IRemoteObject>> proxyMap_;
-    std::u16string connProxyDescriptor_;
 };
 } // namespace Rosen
 } // namespace OHOS

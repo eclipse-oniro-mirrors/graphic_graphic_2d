@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -74,8 +74,7 @@ namespace OHOS {
     {
         auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
         sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
-        auto rsUIContext = RSUIContextManager::MutableInstance().CreateRSUIContext(connectToRender);
-        return rsUIContext;
+        return RSUIContextManager::MutableInstance().CreateRSUIContext(connectToRender);
     }
 
     void RSInteractiveImplictAnimatorAddImplictAnimationFuzzTest()
@@ -90,8 +89,9 @@ namespace OHOS {
         protocol.SetDuration(duration);
         auto canvasNode = RSCanvasNode::Create();
         canvasNode->SetTranslate({ 0, 0 });
+        auto rsUIContext = CreateRSUIContext();
         auto interactiveAnimator = RSInteractiveImplictAnimator::Create(
-            nullptr, protocol, RSAnimationTimingCurve::DEFAULT);
+            rsUIContext, protocol, RSAnimationTimingCurve::DEFAULT);
         interactiveAnimator->SetFinishCallBack([]() {});
         interactiveAnimator->CallFinishCallback();
         interactiveAnimator->FinishOnCurrent();
@@ -126,11 +126,12 @@ namespace OHOS {
         protocol.SetDuration(duration);
         auto canvasNode = RSCanvasNode::Create();
         canvasNode->SetTranslate({ 0, 0 });
+        auto rsUIContext = CreateRSUIContext();
         auto interactiveAnimator = RSInteractiveImplictAnimator::Create(
-            nullptr, protocol, RSAnimationTimingCurve::DEFAULT);
+            rsUIContext, protocol, RSAnimationTimingCurve::DEFAULT);
         interactiveAnimator->SetFinishCallBack([]() {});
         interactiveAnimator->AddAnimation([&]() {
-            RSNode::Animate(nullptr, protocol, RSAnimationTimingCurve::DEFAULT, [&]() {
+            RSNode::Animate(rsUIContext, protocol, RSAnimationTimingCurve::DEFAULT, [&]() {
                 canvasNode->SetTranslate({ translateX, translateY });
             }, []() {});
         });
@@ -163,8 +164,9 @@ namespace OHOS {
         protocol.SetDuration(duration);
         auto canvasNode = RSCanvasNode::Create();
         canvasNode->SetTranslate({ 0, 0 });
+        auto rsUIContext = CreateRSUIContext();
         auto interactiveAnimator = RSInteractiveImplictAnimator::Create(
-            nullptr, protocol, RSAnimationTimingCurve::DEFAULT);
+            rsUIContext, protocol, RSAnimationTimingCurve::DEFAULT);
         interactiveAnimator->SetFinishCallBack([]() {});
         interactiveAnimator->AddAnimation([&]() {
             canvasNode->SetTranslate({ translateX, translateY });

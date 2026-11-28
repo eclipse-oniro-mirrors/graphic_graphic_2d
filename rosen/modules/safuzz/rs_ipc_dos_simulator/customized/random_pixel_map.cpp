@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -71,7 +71,8 @@ uint8_t* GetRandomUInt8Array()
 
 Media::InitializationOptions GetInitialRandomOpts()
 {
-    int32_t width = (GetData<uint16_t>() % (MAX_LENGTH_MODULO + (MAX_LENGTH_MODULO >> 3))) % MAX_MAP_WIDTH;
+    // MAX_MAP_HEIGHT and MAX_MAP_HEIGHT: Limit size to prevent restarts caused by excessive DMA memory
+    int32_t width = (GetData<uint16_t>() % (MAX_LENGTH_MODULO + (MAX_LENGTH_MODULO >> 3))) % MAX_MAP_WIDTH; 
     int32_t height = (GetData<uint16_t>() % (MAX_LENGTH_MODULO + (MAX_LENGTH_MODULO >> 3))) % MAX_MAP_HEIGHT;
     Media::InitializationOptions opts;
     opts.useDMA = GetData<uint8_t>() % BOOL_MODULO;

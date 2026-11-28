@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -32,7 +32,6 @@
 #include "customized/random_rs_ng_mask.h"
 #include "customized/random_rs_ng_shader.h"
 #include "customized/random_rs_ng_shape.h"
-#include "customized/random_rs_ng_blender.h"
 #include "customized/random_rs_path.h"
 #include "customized/random_rs_render_modifier_ng.h"
 #include "customized/random_rs_render_particle.h"
@@ -353,11 +352,6 @@ std::shared_ptr<RSNGRenderShapeBase> RandomDataCustomizedType::GetRandomRSNGShap
     return RandomRSNGShapePtr::GetRandomValue();
 }
 
-std::shared_ptr<RSNGRenderBlenderBase> RandomDataCustomizedType::GetRandomRSNGBlenderPtr()
-{
-    return RandomRSNGBlenderPtr::GetRandomValue();
-}
-
 RSDisplayNodeConfig RandomDataCustomizedType::GetRandomRSDisplayNodeConfig()
 {
     RSDisplayNodeConfig data = {
@@ -380,7 +374,7 @@ ScreenRotation RandomDataCustomizedType::GetRandomScreenRotation()
 
 RSSurfaceNodeType RandomDataCustomizedType::GetRandomRSSurfaceNodeType()
 {
-    static constexpr int rsSurfaceNodeTypeIndexMax = 11;
+    static constexpr int rsSurfaceNodeTypeIndexMax = 10;
     int randomIndex = RandomEngine::GetRandomIndex(rsSurfaceNodeTypeIndexMax);
     return static_cast<RSSurfaceNodeType>(randomIndex);
 }
@@ -494,9 +488,8 @@ RRect RandomDataCustomizedType::GetRandomRRect()
 std::vector<Vector2f> RandomDataCustomizedType::GetRandomVectorVector2f()
 {
     std::vector<Vector2f> out;
-    size_t outSize = static_cast<size_t>(RandomEngine::GetRandomVectorLength());
-    out.reserve(outSize);
-    for (size_t i = 0; i < outSize; ++i) {
+    int vectorLength = RandomEngine::GetRandomVectorLength();
+    for (int i = 0; i < vectorLength; ++i) {
         out.push_back(GetRandomVector2f());
     }
     return out;
@@ -505,9 +498,8 @@ std::vector<Vector2f> RandomDataCustomizedType::GetRandomVectorVector2f()
 std::vector<Vector2f> RandomDataCustomizedType::GetRandomSmallVectorVector2f()
 {
     std::vector<Vector2f> out;
-    size_t outSize = static_cast<size_t>(RandomEngine::GetRandomSmallVectorLength());
-    out.reserve(outSize);
-    for (size_t i = 0; i < outSize; ++i) {
+    int vectorLength = RandomEngine::GetRandomSmallVectorLength();
+    for (int i = 0; i < vectorLength; ++i) {
         out.push_back(GetRandomVector2f());
     }
     return out;
@@ -527,8 +519,8 @@ std::vector<Vector4f> RandomDataCustomizedType::GetRandomSmallVectorVector4f()
 std::vector<float> RandomDataCustomizedType::GetRandomSmallFloatVector()
 {
     std::vector<float> out;
-    auto vectorLength = RandomEngine::GetRandomSmallVectorLength();
-    for (auto i = 0; i < vectorLength; ++i) {
+    int vectorLength = RandomEngine::GetRandomSmallVectorLength();
+    for (int i = 0; i < vectorLength; ++i) {
         out.push_back(RandomDataBasicType::GetRandomFloat());
     }
     return out;
@@ -537,6 +529,17 @@ std::vector<float> RandomDataCustomizedType::GetRandomSmallFloatVector()
 std::shared_ptr<Media::PixelMap> RandomDataCustomizedType::GetRandomPixelMap()
 {
     return RandomPixelMap::GetRandomPixelMap();
+}
+
+RSShadowBlenderPara RandomDataCustomizedType::GetRandomRSShadowBlenderPara()
+{
+    return {RandomDataBasicType::GetRandomFloat(), RandomDataBasicType::GetRandomFloat(),
+            RandomDataBasicType::GetRandomFloat(), RandomDataBasicType::GetRandomFloat()};
+}
+
+RSHdrDarkenBlenderPara RandomDataCustomizedType::GetRandomRSHdrDarkenBlenderPara()
+{
+    return {RandomDataBasicType::GetRandomFloat(), RandomDataCustomizedType::GetRandomVector3f()};
 }
 
 AtlasInfo RandomDataCustomizedType::GetRandomAtlasInfo()
@@ -811,5 +814,12 @@ DepthSpaceType RandomDataCustomizedType::GetRandomDepthSpaceType()
     int randomIndex = RandomEngine::GetRandomIndex(DEPTH_SPACE_TYPE_INDEX_MAX);
     return static_cast<DepthSpaceType>(randomIndex);
 }
+
+sptr<IRemoteObject> RandomDataCustomizedType::GetRandomConnectToRender()
+{
+    // tmp adapter
+    return nullptr;
+}
+
 } // namespace Rosen
 } // namespace OHOS

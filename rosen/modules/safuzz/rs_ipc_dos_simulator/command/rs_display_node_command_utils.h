@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -26,7 +26,6 @@ class RSDisplayNodeCommandUtils {
 public:
     ADD_RANDOM_COMMAND_WITH_PARAM_3(RSDisplayNodeCreate, Uint64, RSDisplayNodeConfig, Uint64);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSDisplayNodeSetScreenId, Uint64, Uint64);
-    ADD_RANDOM_COMMAND_WITH_PARAM_2(RSDisplayNodeSetDisplayContentRect, Uint64, Rect);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSDisplayNodeSetSecurityDisplay, Uint64, Bool);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSDisplayNodeSetVirtualScreenMuteStatus, Uint64, Bool);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSDisplayNodeSetDisplayMode, Uint64, RSDisplayNodeConfig);
@@ -35,6 +34,7 @@ public:
     ADD_RANDOM_COMMAND_WITH_PARAM_1(RSDisplayNodeAddToTree, Uint64);
     ADD_RANDOM_COMMAND_WITH_PARAM_1(RSDisplayNodeRemoveFromTree, Uint64);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSDisplayNodeClearModifiersByPid, Uint64, Int32);
+    ADD_RANDOM_COMMAND_WITH_PARAM_2(RSDisplayNodeSetDisplayContentRect, Uint64, Rect);
 };
 } // namespace Rosen
 } // namespace OHOS

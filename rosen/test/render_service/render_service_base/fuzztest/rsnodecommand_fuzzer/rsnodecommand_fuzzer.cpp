@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -19,17 +19,20 @@
 #include <cstdint>
 #include <fuzzer/FuzzedDataProvider.h>
 #include <securec.h>
+#include <unistd.h>
 
 #include "command/rs_node_command.h"
 #include "modifier/rs_render_property.h"
 #include "pipeline/rs_base_render_node.h"
+#include "pipeline/rs_render_node_gc.h"
 
 namespace OHOS {
 namespace Rosen {
+auto g_pid = getpid();
 bool DoNodeCommand(FuzzedDataProvider& fdp)
 {
     RSContext context;
-    NodeId nodeId = fdp.ConsumeIntegral<NodeId>();
+    auto nodeId = static_cast<NodeId>(g_pid) << 32;
     bool isFreeze = fdp.ConsumeBool();
     bool isMarkedByUi = fdp.ConsumeBool();
     bool isNodeGroup = fdp.ConsumeBool();
@@ -38,11 +41,10 @@ bool DoNodeCommand(FuzzedDataProvider& fdp)
     bool isExcluded = fdp.ConsumeBool();
     bool isRepaintBoundary = fdp.ConsumeBool();
     bool isUifirstNode = fdp.ConsumeBool();
-    float brightness = fdp.ConsumeFloatingPoint<float>();
     int8_t colorSpace = fdp.ConsumeIntegral<int8_t>();
     bool isLayer = fdp.ConsumeBool();
     bool enable = fdp.ConsumeBool();
-    NodeId keyOcclusionNodeId = fdp.ConsumeIntegral<NodeId>();
+    NodeId keyOcclusionNodeId = nodeId;
     uint64_t token = fdp.ConsumeIntegral<uint64_t>();
     DrawNodeType nodeType = static_cast<DrawNodeType>(fdp.ConsumeIntegral<uint32_t>());
 
@@ -57,20 +59,21 @@ bool DoNodeCommand(FuzzedDataProvider& fdp)
     RSNodeCommandHelper::MarkSuggestOpincNode(context, nodeId, false, false);
     RSNodeCommandHelper::MarkLayerPartRender(context, nodeId, false);
     RSNodeCommandHelper::MarkUifirstNode(context, nodeId, isUifirstNode);
-    RSNodeCommandHelper::SetHDRUIBrightness(context, nodeId, brightness);
     RSNodeCommandHelper::MarkNodeColorSpace(context, nodeId, colorSpace);
     RSNodeCommandHelper::MarkLayer(context, nodeId, isLayer);
     RSNodeCommandHelper::SetDrawNodeType(context, nodeId, nodeType);
     RSNodeCommandHelper::UpdateOcclusionCullingStatus(context, nodeId, enable, keyOcclusionNodeId);
     RSNodeCommandHelper::SetUIToken(context, nodeId, token);
     RSNodeCommandHelper::ReSortChildrenByZIndex(context, nodeId);
+    context.GetMutableNodeMap().FilterNodeByPid(getpid(), true);
+    RSRenderNodeGC::Instance().ReleaseNodeMemory(true);
     return true;
 }
 
 bool DoNodeCommandSetProperty(FuzzedDataProvider& fdp)
 {
     RSContext context;
-    NodeId nodeId = fdp.ConsumeIntegral<NodeId>();
+    auto nodeId = static_cast<NodeId>(g_pid) << 32;
     bool value = fdp.ConsumeBool();
     PropertyId propertyId = fdp.ConsumeIntegral<PropertyId>();
     PropertyUpdateType type = static_cast<PropertyUpdateType>(fdp.ConsumeIntegral<uint8_t>());
@@ -81,6 +84,8 @@ bool DoNodeCommandSetProperty(FuzzedDataProvider& fdp)
     RSNodeCommandHelper::UpdateProperty<bool>(context, nodeId, value, propertyId, type);
     RSNodeCommandHelper::UpdateProperty<float>(context, nodeId, fdp.ConsumeFloatingPoint<float>(), propertyId, type);
     RSNodeCommandHelper::UpdateProperty<int>(context, nodeId, fdp.ConsumeIntegral<int>(), propertyId, type);
+    context.GetMutableNodeMap().FilterNodeByPid(getpid(), true);
+    RSRenderNodeGC::Instance().ReleaseNodeMemory(true);
     return true;
 }
 } // namespace Rosen

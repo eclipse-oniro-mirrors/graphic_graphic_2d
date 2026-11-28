@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -36,8 +36,7 @@ const uint8_t DO_GET_SCREEN_SUPPORTED_METADATAKEYS = 6;
 const uint8_t DO_GET_SCREEN_TYPE = 7;
 const uint8_t DO_GET_DISPLAY_IDENTIFICATION_DATA = 8;
 const uint8_t DO_GET_PANEL_POWER_STATUS = 9;
-const uint8_t DO_GET_ROG_SCREEN_RESOLUTION = 10;
-const uint8_t TARGET_SIZE = 11;
+const uint8_t TARGET_SIZE = 10;
 
 void DoGetScreenActiveMode(FuzzedDataProvider& fdp)
 {
@@ -111,14 +110,6 @@ void DoGetPanelPowerStatus(FuzzedDataProvider& fdp)
     g_rsInterfaces->GetPanelPowerStatus(id);
 }
 
-void DoGetRogScreenResolution(FuzzedDataProvider& fdp)
-{
-    ScreenId id = fdp.ConsumeIntegral<uint64_t>();
-    uint32_t width = fdp.ConsumeIntegral<uint32_t>();
-    uint32_t height = fdp.ConsumeIntegral<uint32_t>();
-    g_rsInterfaces->GetRogScreenResolution(id, width, height);
-}
-
 } // namespace
 
 } // namespace Rosen
@@ -173,9 +164,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
             break;
         case OHOS::Rosen::DO_GET_PANEL_POWER_STATUS:
             OHOS::Rosen::DoGetPanelPowerStatus(fdp);
-            break;
-        case OHOS::Rosen::DO_GET_ROG_SCREEN_RESOLUTION:
-            OHOS::Rosen::DoGetRogScreenResolution(fdp);
             break;
         default:
             return -1;

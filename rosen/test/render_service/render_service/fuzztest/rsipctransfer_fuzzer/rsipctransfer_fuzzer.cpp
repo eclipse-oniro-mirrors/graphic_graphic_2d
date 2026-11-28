@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -31,18 +31,15 @@
 
 namespace OHOS::Rosen {
 namespace {
-constexpr uint8_t SELECTOR_SET_SHOW_REFRESH_RATE = 0;
-constexpr uint8_t SELECTOR_SET_BEHIND_WINDOW_FILTER = 1;
-constexpr uint8_t SELECTOR_ON_HWC_EVENT = 2;
-constexpr uint8_t SELECTOR_SET_WATERMARK = 3;
-constexpr uint8_t SELECTOR_SHOW_WATERMARK = 4;
-constexpr uint8_t SELECTOR_SELF_DRAWING_REGISTER = 5;
-constexpr uint8_t SELECTOR_SELF_DRAWING_UNREGISTER = 6;
-constexpr uint8_t SELECTOR_UNREGISTER_REPLY_PARSE = 7;
-constexpr uint8_t SELECTOR_REGISTER_REPLY_PARSE = 8;
-constexpr uint8_t SELECTOR_COUNT = 9;
-constexpr pid_t FUZZ_CALLBACK_PID = 42;
-
+// FuzzedDataProvider consumes integrals from the END of the buffer, so a corpus seed has the
+// layout: [parcel payload ...][maxEntries:4][selector:1].
+//
+// F-02: fuzz each Transfer's StubUnmarshalling with a fuzzed parcel payload. Covers PixelMap /
+// remote object / count cap branches. maxEntries is fuzzed as well so the live-path cap
+// (LIVE_MAX_ENTRIES = 1) rejection branch is hit directly, not only via replay semantics.
+// F-05: count = cap+1 / UINT32_MAX / cap = 1 seeds live in corpus/.
+// F-07: fuzz ProxyUnmarshalling of sync transfers with a fuzzed reply parcel, covering the
+// client-side reply parsing attack surface.
 void FuzzTransferStubUnmarshalling(const uint8_t* data, size_t size, uint8_t selector, uint32_t maxEntries)
 {
     if (data == nullptr || size == 0) {
@@ -51,59 +48,57 @@ void FuzzTransferStubUnmarshalling(const uint8_t* data, size_t size, uint8_t sel
     MessageParcel parcel;
     parcel.WriteUnpadBuffer(data, size);
     int32_t errCode = 0;
-    switch (selector % SELECTOR_COUNT) { // NOLINT(hicpp-multiway-paths-covered)
-        case SELECTOR_SET_SHOW_REFRESH_RATE: {
+    switch (selector % 9) { // NOLINT(hicpp-multiway-paths-covered)
+        case 0: {
             [[maybe_unused]] std::shared_ptr<SetShowRefreshRateEnabledTransfer> t =
                 SetShowRefreshRateEnabledTransfer::StubUnmarshalling(parcel, maxEntries, errCode);
             break;
         }
-        case SELECTOR_SET_BEHIND_WINDOW_FILTER: {
+        case 1: {
             [[maybe_unused]] std::shared_ptr<SetBehindWindowFilterEnabledTransfer> t =
                 SetBehindWindowFilterEnabledTransfer::StubUnmarshalling(parcel, maxEntries, errCode);
             break;
         }
-        case SELECTOR_ON_HWC_EVENT: {
+        case 2: {
             [[maybe_unused]] std::shared_ptr<OnHwcEventTransfer> t =
                 OnHwcEventTransfer::StubUnmarshalling(parcel, maxEntries, errCode);
             break;
         }
-        case SELECTOR_SET_WATERMARK: {
+        case 3: {
             [[maybe_unused]] std::shared_ptr<SetWatermarkTransfer> t =
                 SetWatermarkTransfer::StubUnmarshalling(parcel, maxEntries, errCode);
             break;
         }
-        case SELECTOR_SHOW_WATERMARK: {
+        case 4: {
             [[maybe_unused]] std::shared_ptr<ShowWatermarkTransfer> t =
                 ShowWatermarkTransfer::StubUnmarshalling(parcel, maxEntries, errCode);
             break;
         }
-        case SELECTOR_SELF_DRAWING_REGISTER: {
+        case 5: {
             [[maybe_unused]] std::shared_ptr<SelfDrawingNodeRectChangeCallbackTransfer> t =
                 SelfDrawingNodeRectChangeCallbackTransfer::StubUnmarshalling(parcel, maxEntries, errCode);
             break;
         }
-        case SELECTOR_SELF_DRAWING_UNREGISTER: {
+        case 6: {
             [[maybe_unused]] std::shared_ptr<UnRegisterSelfDrawingNodeRectChangeCallbackTransfer> t =
                 UnRegisterSelfDrawingNodeRectChangeCallbackTransfer::StubUnmarshalling(parcel, maxEntries, errCode);
             break;
         }
-        case SELECTOR_UNREGISTER_REPLY_PARSE: {
+        case 7: {
             // reply-parse fuzzing: UnRegister reply carries an int32 result
             std::shared_ptr<UnRegisterSelfDrawingNodeRectChangeCallbackInput> input =
-                std::make_shared<UnRegisterSelfDrawingNodeRectChangeCallbackInput>(FUZZ_CALLBACK_PID);
+                std::make_shared<UnRegisterSelfDrawingNodeRectChangeCallbackInput>(42);
             UnRegisterSelfDrawingNodeRectChangeCallbackTransfer transfer(input);
             transfer.ProxyUnmarshalling(parcel);
             break;
         }
-        case SELECTOR_REGISTER_REPLY_PARSE: {
+        case 8: {
             // reply-parse fuzzing: REGISTER reply carries an int32 result
             std::map<pid_t, std::shared_ptr<SelfDrawingNodeRectChangeCallbackInput>> inputs;
             SelfDrawingNodeRectChangeCallbackTransfer transfer(std::move(inputs));
             transfer.ProxyUnmarshalling(parcel);
             break;
         }
-        default:
-            break;
     }
     (void)errCode;
 }

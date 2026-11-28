@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -110,7 +110,7 @@ bool DoDrawOnNode()
     delete RSTransactionProxy::instance_;
     RSTransactionProxy::instance_ = nullptr;
     RSCanvasNode::SharedPtr canvasNode = RSCanvasNode::Create(isRenderServiceNode, isTextureExportNode);
-    ModifierNG::RSModifierType type = ModifierNG::RSModifierType::INVALID;
+    RSModifierType type = RSModifierType::INVALID;
     DrawFunc func = [&](std::shared_ptr<Drawing::Canvas>) {};
     canvasNode->DrawOnNode(type, func);
     return true;
@@ -190,7 +190,7 @@ bool DoDrawOnNode002()
     int width = GetData<int>();
     int height = GetData<int>();
     RSCanvasNode::SharedPtr canvasNode = RSCanvasNode::Create(isRenderServiceNode, isTextureExportNode);
-    ModifierNG::RSModifierType type = ModifierNG::RSModifierType::BOUNDS;
+    RSModifierType type = RSModifierType::BOUNDS;
     DrawFunc func = [&](std::shared_ptr<Drawing::Canvas>) {};
     RSCanvasNode rsCanvasNode(isRenderServiceNode, isTextureExportNode);
     rsCanvasNode.DrawOnNode(type, func);

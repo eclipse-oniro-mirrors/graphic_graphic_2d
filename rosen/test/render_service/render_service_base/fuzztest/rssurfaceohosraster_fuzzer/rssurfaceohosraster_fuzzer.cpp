@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -24,6 +24,7 @@
 #include <memory>
 #include <securec.h>
 #include <unistd.h>
+#include "surface_buffer_impl.h"
 
 #include "platform/ohos/backend/rs_surface_frame_ohos_raster.h"
 
@@ -33,10 +34,10 @@ namespace {
 const uint8_t DO_GET_CANVAS = 0;
 const uint8_t DO_GET_SURFACE = 1;
 const uint8_t DO_GET_BUFFER = 2;
-const uint8_t DO_SET_DAMAGEREGION = 3;
-const uint8_t DO_GET_BUFFERAGE = 4;
-const uint8_t DO_GET_RELEASEFENCE = 5;
-const uint8_t DO_SET_RELEASEFENCE = 6;
+const uint8_t DO_SET_DAMAGE_REGION = 3;
+const uint8_t DO_GET_BUFFER_AGE = 4;
+const uint8_t DO_GET_RELEASE_FENCE = 5;
+const uint8_t DO_SET_RELEASE_FENCE = 6;
 const uint8_t TARGET_SIZE = 7;
 
 const uint8_t* g_data = nullptr;
@@ -85,6 +86,15 @@ void DoGetSurface()
     int32_t width = GetData<int32_t>();
     int32_t height = GetData<int32_t>();
     auto rsSurfaceFrameOhosRaster = std::make_shared<RSSurfaceFrameOhosRaster>(width, height);
+    bool bufferMock = static_cast<bool>(GetData<uint8_t>());
+    if (bufferMock) {
+        auto bufferImpl = new SurfaceBufferImpl();
+        bufferImpl->handle_ = new BufferHandle();
+        bufferImpl->handle_->width = GetData<int32_t>();
+        bufferImpl->handle_->height = GetData<int32_t>();
+        rsSurfaceFrameOhosRaster->buffer_ = bufferImpl;
+    }
+
     rsSurfaceFrameOhosRaster->GetSurface();
 }
 
@@ -93,21 +103,21 @@ void DoGetBuffer()
     int32_t width = GetData<int32_t>();
     int32_t height = GetData<int32_t>();
     auto rsSurfaceFrameOhosRaster = std::make_shared<RSSurfaceFrameOhosRaster>(width, height);
+
     rsSurfaceFrameOhosRaster->GetBuffer();
 }
 
 void DoSetDamageRegion()
 {
-    int32_t width = GetData<int32_t>();
-    int32_t height = GetData<int32_t>();
-    auto rsSurfaceFrameOhosRaster = std::make_shared<RSSurfaceFrameOhosRaster>(width, height);
+    int32_t widthOra = GetData<int32_t>();
+    int32_t heightOra = GetData<int32_t>();
+    auto rsSurfaceFrameOhosRaster = std::make_shared<RSSurfaceFrameOhosRaster>(widthOra, heightOra);
 
     int32_t left = GetData<int32_t>();
     int32_t top = GetData<int32_t>();
-    int32_t width1 = GetData<int32_t>();
-    int32_t height1 = GetData<int32_t>();
-
-    rsSurfaceFrameOhosRaster->SetDamageRegion(left, top, width1, height1);
+    int32_t width = GetData<int32_t>();
+    int32_t height = GetData<int32_t>();
+    rsSurfaceFrameOhosRaster->SetDamageRegion(left, top, width, height);
 
     std::vector<RectI> rects;
     rsSurfaceFrameOhosRaster->SetDamageRegion(rects);
@@ -118,6 +128,7 @@ void DoGetBufferAge()
     int32_t width = GetData<int32_t>();
     int32_t height = GetData<int32_t>();
     auto rsSurfaceFrameOhosRaster = std::make_shared<RSSurfaceFrameOhosRaster>(width, height);
+
     rsSurfaceFrameOhosRaster->GetBufferAge();
 }
 
@@ -126,6 +137,7 @@ void DoGetReleaseFence()
     int32_t width = GetData<int32_t>();
     int32_t height = GetData<int32_t>();
     auto rsSurfaceFrameOhosRaster = std::make_shared<RSSurfaceFrameOhosRaster>(width, height);
+
     rsSurfaceFrameOhosRaster->GetReleaseFence();
 }
 
@@ -134,6 +146,7 @@ void DoSetReleaseFence()
     int32_t width = GetData<int32_t>();
     int32_t height = GetData<int32_t>();
     auto rsSurfaceFrameOhosRaster = std::make_shared<RSSurfaceFrameOhosRaster>(width, height);
+
     int32_t fence = GetData<int32_t>();
     rsSurfaceFrameOhosRaster->SetReleaseFence(fence);
 }
@@ -144,11 +157,12 @@ void DoSetReleaseFence()
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     /* Run your code on data */
+    /* Run your code on data */
     if (!OHOS::Rosen::Init(data, size)) {
-        return -1;
+        return 0;
     }
-    uint8_t tarPos = OHOS::Rosen::GetData<uint8_t>() % OHOS::Rosen::TARGET_SIZE;
-    switch (tarPos) {
+    uint8_t tarpos = OHOS::Rosen::GetData<uint8_t>() % OHOS::Rosen::TARGET_SIZE;
+    switch (tarpos) {
         case OHOS::Rosen::DO_GET_CANVAS:
             OHOS::Rosen::DoGetCanvas();
             break;
@@ -158,16 +172,16 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         case OHOS::Rosen::DO_GET_BUFFER:
             OHOS::Rosen::DoGetBuffer();
             break;
-        case OHOS::Rosen::DO_SET_DAMAGEREGION:
+        case OHOS::Rosen::DO_SET_DAMAGE_REGION:
             OHOS::Rosen::DoSetDamageRegion();
             break;
-        case OHOS::Rosen::DO_GET_BUFFERAGE:
+        case OHOS::Rosen::DO_GET_BUFFER_AGE:
             OHOS::Rosen::DoGetBufferAge();
             break;
-        case OHOS::Rosen::DO_GET_RELEASEFENCE:
+        case OHOS::Rosen::DO_GET_RELEASE_FENCE:
             OHOS::Rosen::DoGetReleaseFence();
             break;
-        case OHOS::Rosen::DO_SET_RELEASEFENCE:
+        case OHOS::Rosen::DO_SET_RELEASE_FENCE:
             OHOS::Rosen::DoSetReleaseFence();
             break;
         default:

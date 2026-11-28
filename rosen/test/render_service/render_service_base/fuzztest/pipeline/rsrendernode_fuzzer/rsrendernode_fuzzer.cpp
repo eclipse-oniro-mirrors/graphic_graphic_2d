@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022-2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -171,16 +171,15 @@ bool RSCanvasRenderNodeFuzzTest(const uint8_t* data, size_t size)
     NodeId id = GetData<NodeId>();
     DrawBuffer drawBuffer = GetData<DrawBuffer>();
     ModifierNG::RSModifierType type = GetData<ModifierNG::RSModifierType>();
-    std::shared_ptr<Drawing::DrawCmdList> drawCmds = Drawing::DrawCmdList::CreateFromData(
-        { &drawBuffer, sizeof(DrawBuffer) }, true);
+    auto drawCmdList = Drawing::DrawCmdList::CreateFromData({ &drawBuffer, sizeof(DrawBuffer) }, true);
+    auto drawCmds = drawCmdList ? RSSimpleDrawCmdList::CreateFromDrawCmdList(drawCmdList) : nullptr;
     Drawing::Canvas tmpCanvas;
     float alpha = GetData<float>();
     RSPaintFilterCanvas canvas(&tmpCanvas, alpha);
     RSCanvasRenderNode node(id);
 
     // test
-    auto simpleCmdList = RSSimpleDrawCmdList::CreateFromDrawCmdList(drawCmds);
-    node.UpdateRecordingNG(simpleCmdList, type);
+    node.UpdateRecordingNG(drawCmds, type);
     node.ProcessRenderBeforeChildren(canvas);
     node.ProcessRenderContents(canvas);
     node.ProcessRenderAfterChildren(canvas);

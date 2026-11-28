@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024-2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -27,20 +27,20 @@
 
 #include "platform/common/rs_system_properties.h"
 #include "platform/ohos/backend/rs_surface_frame_ohos_gl.h"
+#ifdef RS_ENABLE_VK
+#include "vulkan_context/rs_vulkan_context.h"
+#endif
 #include "render_context/render_context.h"
 namespace OHOS {
 namespace Rosen {
 
 namespace {
-const uint8_t DO_SET_DAMAGEREGION = 0;
-const uint8_t DO_SET_RELEASEFENCE = 1;
-const uint8_t TARGET_SIZE = 2;
-
 auto g_rsSurfaceFrameOhosGl = std::make_shared<RSSurfaceFrameOhosGl>(1, 1);
 std::shared_ptr<RenderContext> g_context;
 const uint8_t* g_data = nullptr;
 size_t g_size = 0;
 size_t g_pos;
+} // namespace
 
 template<class T>
 T GetData()
@@ -57,19 +57,34 @@ T GetData()
     g_pos += objectSize;
     return object;
 }
-
-bool Init(const uint8_t* data, size_t size)
+bool DoSetDamageRegion(const uint8_t* data, size_t size)
 {
     if (data == nullptr) {
         return false;
     }
 
-    g_data = data;
-    g_size = size;
-    g_pos = 0;
+    int32_t left = GetData<int32_t>();
+    int32_t top = GetData<int32_t>();
+    int32_t width1 = GetData<int32_t>();
+    int32_t height1 = GetData<int32_t>();
+
+    g_rsSurfaceFrameOhosGl->SetDamageRegion(left, top, width1, height1);
+
+    std::vector<RectI> rects;
+    g_rsSurfaceFrameOhosGl->SetDamageRegion(rects);
+
     return true;
 }
+bool DoSetReleaseFence(const uint8_t* data, size_t size)
+{
+    if (data == nullptr) {
+        return false;
+    }
 
+    int32_t fence = GetData<int32_t>();
+    g_rsSurfaceFrameOhosGl->SetReleaseFence(fence);
+    return true;
+}
 void InitRenderContext()
 {
     g_context = RenderContext::Create();
@@ -92,7 +107,6 @@ void InitRenderContext()
 #endif // RS_ENABLE_GL || RS_ENABLE_VK
     g_rsSurfaceFrameOhosGl->SetRenderContext(g_context);
 }
-
 void ReleaseRenderContext()
 {
     g_rsSurfaceFrameOhosGl->SetRenderContext(nullptr);
@@ -106,51 +120,23 @@ void ReleaseRenderContext()
 #endif
     g_context = nullptr;
 }
-} // namespace
-
-void DoSetDamageRegion()
-{
-    OHOS::Rosen::InitRenderContext();
-
-    int32_t left = GetData<int32_t>();
-    int32_t top = GetData<int32_t>();
-    int32_t width1 = GetData<int32_t>();
-    int32_t height1 = GetData<int32_t>();
-    g_rsSurfaceFrameOhosGl->SetDamageRegion(left, top, width1, height1);
-
-    std::vector<RectI> rects;
-    g_rsSurfaceFrameOhosGl->SetDamageRegion(rects);
-
-    OHOS::Rosen::ReleaseRenderContext();
-}
-
-void DoSetReleaseFence()
-{
-    OHOS::Rosen::InitRenderContext();
-    int32_t fence = GetData<int32_t>();
-    g_rsSurfaceFrameOhosGl->SetReleaseFence(fence);
-    OHOS::Rosen::ReleaseRenderContext();
-}
 } // namespace Rosen
 } // namespace OHOS
 
 /* Fuzzer entry point */
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
+    OHOS::Rosen::InitRenderContext();
+
+    // initialize
+    OHOS::Rosen::g_data = data;
+    OHOS::Rosen::g_size = size;
+    OHOS::Rosen::g_pos = 0;
+
     /* Run your code on data */
-    if (!OHOS::Rosen::Init(data, size)) {
-        return -1;
-    }
-    uint8_t tarPos = OHOS::Rosen::GetData<uint8_t>() % OHOS::Rosen::TARGET_SIZE;
-    switch (tarPos) {
-        case OHOS::Rosen::DO_SET_DAMAGEREGION:
-            OHOS::Rosen::DoSetDamageRegion(); // SetDamageRegion
-            break;
-        case OHOS::Rosen::DO_SET_RELEASEFENCE:
-            OHOS::Rosen::DoSetReleaseFence(); // SetReleaseFence
-            break;
-        default:
-            return -1;
-    }
+    OHOS::Rosen::DoSetDamageRegion(data, size); // SetDamageRegion
+    OHOS::Rosen::DoSetReleaseFence(data, size); // SetReleaseFence
+    OHOS::Rosen::ReleaseRenderContext();
+
     return 0;
 }

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 HUA[REPLACED] Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -148,15 +148,16 @@ bool ConfigManager::InitConfig()
         cJSON* connectionTypeJson = cJSON_GetObjectItem(testCaseItem, "connectionType");
         if (connectionTypeJson != nullptr) {
             if (!cJSON_IsNumber(connectionTypeJson)) {
-                SAFUZZ_LOGE("ConfigManager::InitConfig can not get commandListRepeat from testCaseItem");
+                SAFUZZ_LOGE("ConfigManager::InitConfig can not get connectionType from testCaseItem");
                 return false;
             }
             connectionType = static_cast<int>(connectionTypeJson->valueint);
             if (connectionType < 0) {
-                SAFUZZ_LOGE("ConfigManager::InitConfig commandListRepeat %d is negative", connectionType);
+                SAFUZZ_LOGE("ConfigManager::InitConfig connectionType %d is negative", connectionType);
                 return false;
             }
         }
+
         TestCaseConfig testCaseConfig = { .testCaseDesc        = testCaseDesc,
                                           .testCaseIndex       = testCaseIndex,
                                           .interfaceCode       = interfaceCode,
@@ -166,7 +167,7 @@ bool ConfigManager::InitConfig()
                                           .writeInterfaceToken = writeInterfaceToken,
                                           .commandList         = commandList,
                                           .commandListRepeat   = commandListRepeat,
-                                          .connectionType =  connectionType};
+                                          .connectionType = connectionType };
 
         descriptions_.push_back(testCaseDesc);
         configs_.emplace(testCaseDesc, testCaseConfig);
