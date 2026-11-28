@@ -51,7 +51,7 @@ public:
     virtual RectI GetSnapshotRegion() const = 0;
 
     // Whether the blur content changed in the last draw.
-    virtual bool BlurContentChanged() = 0;
+    virtual bool BlurContentChanged() const = 0;
 
     // Whether the backend is using a cached image.
     virtual bool UseCacheImage() const = 0;

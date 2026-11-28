@@ -64,7 +64,7 @@ public:
         return hpaeManager_->GetSnapshotRegion();
     }
 
-    bool BlurContentChanged() override
+    bool BlurContentChanged() const override
     {
         return hpaeManager_->BlurContentChanged();
     }

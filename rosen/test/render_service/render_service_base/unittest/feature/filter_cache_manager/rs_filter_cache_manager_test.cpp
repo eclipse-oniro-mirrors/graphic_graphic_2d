@@ -14,31 +14,25 @@
  */
 
 #include <gtest/gtest.h>
-#include <memory>
 #include <parameters.h>
 
-#include "filter_cache_test_base.h"
-#include "common/rs_occlusion_region.h"
-#include "common/rs_rect.h"
-#include "hpae_base/rs_hpae_base_data.h"
-#include "hpae_base/rs_hpae_filter_cache_backend.h"
-#include "render/rs_drawing_filter.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "platform/common/rs_system_properties.h"
 #include "feature/filter_cache_manager/rs_filter_cache_memory_controller.h"
-#include "effect/rs_render_filter_base.h"
+#include "hpae_base/rs_hpae_filter_cache_backend.h"
 #include "ge_cache_provider.h"
 #include "ge_visual_effect_container.h"
+#include "hpae_base/rs_hpae_base_data.h"
+#include "hpae_base/rs_hpae_filter_cache_manager.h"
+#include "effect/rs_render_filter_base.h"
+#include "render/rs_drawing_filter.h"
 #include "render/rs_filter.h"
 #include "render/rs_high_performance_visual_engine.h"
 #include "render/rs_render_aibar_filter.h"
-#include "render/rs_render_kawase_blur_filter.h"
 #include "skia_adapter/skia_surface.h"
 #include "skia_canvas.h"
 #include "skia_surface.h"
-#include "utils/rect.h"
-#include "utils/region.h"
-#include "feature/filter_cache_manager/rs_filter_cache_planner.h"
-#include "platform/common/rs_system_properties.h"
+#include "filter_cache_test_base.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -94,7 +88,7 @@ public:
         return snapshotRegion_;
     }
 
-    bool BlurContentChanged() override
+    bool BlurContentChanged() const override
     {
         return blurContentChanged_;
     }
@@ -622,7 +616,6 @@ HWTEST_F(RSFilterCacheManagerTest, CompactFilterCacheTest002, TestSize.Level1)
     RSHpaeBaseData::GetInstance().SetBlurContentChanged(true);
     manager->cacheContext_.filterBelowDirty = false;
     manager->cacheContext_.forceUseCache = false;
-    manager->cacheContext_.filterType = RSFilter::AIBAR;
     manager->CompactFilterCache();
 }
 
@@ -670,18 +663,45 @@ HWTEST_F(RSFilterCacheManagerTest, DrawFilterUsingHpaeTest, TestSize.Level1)
     RSPaintFilterCanvas filterCanvas(&canvas);
     auto shaderFilter = std::make_shared<RSRenderFilterParaBase>();
     auto filter = std::make_shared<RSDrawingFilter>(shaderFilter);
-    auto cacheBackend = std::make_unique<HpaeFilterCacheBackend>();
-    ASSERT_FALSE(manager->DrawFilterUsingHpae(filterCanvas, filter, cacheBackend.get(), 1));
+    ASSERT_FALSE(manager->DrawFilterUsingHpae(filterCanvas, filter, 1));
 
-    cacheBackend.reset(new HpaeFilterCacheBackend());
-    ASSERT_FALSE(manager->DrawFilterUsingHpae(filterCanvas, filter, cacheBackend.get(),
-                                                           RSHpaeBaseData::GetInstance().GetBlurNodeId() + 1));
-    cacheBackend.reset(new HpaeFilterCacheBackend());
-    ASSERT_FALSE(manager->DrawFilterUsingHpae(filterCanvas, filter, cacheBackend.get(),
-                                                           RSHpaeBaseData::GetInstance().GetBlurNodeId()));
+    ASSERT_FALSE(manager->DrawFilterUsingHpae(filterCanvas, filter,
+                                            RSHpaeBaseData::GetInstance().GetBlurNodeId() + 1));
+    ASSERT_FALSE(manager->DrawFilterUsingHpae(filterCanvas, filter,
+                                            RSHpaeBaseData::GetInstance().GetBlurNodeId()));
 
-    ASSERT_FALSE(manager->DrawFilterUsingHpae(filterCanvas, filter, nullptr,
-                  RSHpaeBaseData::GetInstance().GetBlurNodeId()));
+    // Inject a controllable backend so both outcomes of
+    // `0 == backend_->DrawFilter(...)` can be exercised.
+    HpaeStatus hpaeStatus;
+    hpaeStatus.gotHpaeBlurNode = true;
+    hpaeStatus.blurNodeId = 100;
+    RSHpaeBaseData::GetInstance().SyncHpaeStatus(hpaeStatus);
+
+    auto mockBackend = std::make_unique<MockFilterCacheBackend>();
+    auto* mockBackendPtr = mockBackend.get();
+    mockBackendPtr->drawFilterResult_ = 0;
+    mockBackendPtr->useCacheImage_ = false;
+    manager->backend_ = std::move(mockBackend);
+
+    // backend_->DrawFilter() == 0: cache is refreshed and true is returned.
+    ASSERT_TRUE(manager->DrawFilterUsingHpae(filterCanvas, filter, hpaeStatus.blurNodeId));
+    EXPECT_TRUE(mockBackendPtr->drawFilterCalled_);
+    EXPECT_TRUE(mockBackendPtr->resetCalled_);
+    EXPECT_TRUE(manager->storeFeedback_.lastHpaeClearCache);
+
+    // backend_->DrawFilter() != 0: backend cache is invalidated and false is returned.
+    mockBackendPtr->drawFilterResult_ = -1;
+    mockBackendPtr->invalidateCalled_ = false;
+    ASSERT_FALSE(manager->DrawFilterUsingHpae(filterCanvas, filter, hpaeStatus.blurNodeId));
+    EXPECT_TRUE(mockBackendPtr->drawFilterCalled_);
+    EXPECT_TRUE(mockBackendPtr->invalidateCalled_);
+
+    // Restore global HPAE state so other cases are unaffected.
+    RSHpaeBaseData::GetInstance().SyncHpaeStatus(HpaeStatus {});
+
+    manager->backend_ = nullptr;
+    ASSERT_FALSE(manager->DrawFilterUsingHpae(filterCanvas, filter,
+                                            RSHpaeBaseData::GetInstance().GetBlurNodeId()));
 }
 
 /**
@@ -1441,7 +1461,6 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest003, TestSize.Level1)
 
     // Set both conditions to true: AIBAR filter type + occluded AND memory threshold exceeded
     manager->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;
-    manager->cacheContext_.isOccluded = true;
 
     // Set screen rect to very small size to make any cache exceed threshold
     Drawing::RectI zeroScreenRect(0, 0, 1, 1);
@@ -1489,8 +1508,7 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest004, TestSize.Level1)
 
     // Set conditions to NOT trigger the specific branch:
     // AIBAR filter but not occluded, and memory threshold not exceeded
-    manager->cacheContext_.filterType = RSFilter::AIBAR;
-    manager->cacheContext_.isOccluded = false;                    // Not occluded
+    manager->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;               // Not occluded
     manager->cacheContext_.clearType = FilterClearType::SNAPSHOT; // Set a specific clear type
 
     // Set normal screen size
@@ -1539,7 +1557,6 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest005, TestSize.Level1)
 
     // Set AIBAR filter type and occluded state to trigger the specific branch
     manager->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;
-    manager->cacheContext_.isOccluded = true;
 
     // Start with null caches (edge case)
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
@@ -1798,7 +1815,7 @@ HWTEST_F(RSFilterCacheManagerTest, CreateOffscreenSurfaceTest, TestSize.Level1)
             Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_OPAQUE);
         auto surface = Drawing::Surface::MakeRaster(info);
         ASSERT_NE(surface, nullptr);
-        
+
         auto offscreenSurface = manager->CreateOffscreenSurface(surface.get(), offscreenRect, nullptr);
         EXPECT_NE(offscreenSurface, nullptr);
     }
