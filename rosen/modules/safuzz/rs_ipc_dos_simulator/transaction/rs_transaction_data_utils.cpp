@@ -35,6 +35,8 @@
 #include "command/rs_surface_node_command_utils.h"
 #include "command/rs_spatial_effect_command_utils.h"
 #include "command/rs_ui_director_command_utils.h"
+#include "command/rs_union_node_command_utils.h"
+#include "command/rs_window_keyframe_node_command_utils.h"
 #include "common/safuzz_log.h"
 #include "random/random_engine.h"
 #include "tools/common_utils.h"
@@ -93,8 +95,6 @@ const std::unordered_map<std::string, std::function<bool(std::unique_ptr<RSTrans
     DECLARE_ADD_RANDOM(RSNodeCommand, RSUpdatePropertyVectorVector2f),
     DECLARE_ADD_RANDOM(RSNodeCommand, RSUpdatePropertyVectorVector4f),
     DECLARE_ADD_RANDOM(RSNodeCommand, RSUpdatePropertyPixelMap),
-    DECLARE_ADD_RANDOM(RSNodeCommand, RSUpdatePropertyShadowBlenderPara),
-    DECLARE_ADD_RANDOM(RSNodeCommand, RSUpdatePropertyHdrDarkenBlenderPara),
     DECLARE_ADD_RANDOM(RSNodeCommand, RSUpdatePropertyShort),
     DECLARE_ADD_RANDOM(RSNodeCommand, RSSetFreeze),
     DECLARE_ADD_RANDOM(RSNodeCommand, RSSetNodeName),
@@ -118,6 +118,7 @@ const std::unordered_map<std::string, std::function<bool(std::unique_ptr<RSTrans
     DECLARE_ADD_RANDOM(RSNodeCommand, RSDumpClientNodeTree),
     DECLARE_ADD_RANDOM(RSNodeCommand, RSCommitDumpClientNodeTree),
     DECLARE_ADD_RANDOM(RSNodeCommand, RSMarkRepaintBoundary),
+    DECLARE_ADD_RANDOM(RSNodeCommand, RSSetNodeTargetRate),
     DECLARE_ADD_RANDOM(RSNodeCommand, RSModifierNGAttachProperty),
     DECLARE_ADD_RANDOM(RSNodeCommand, RSModifierNGDetachProperty),
     DECLARE_ADD_RANDOM(RSNodeCommand, RSUpdateOcclusionCullingStatus),
@@ -127,6 +128,7 @@ const std::unordered_map<std::string, std::function<bool(std::unique_ptr<RSTrans
     DECLARE_ADD_RANDOM(RSNodeCommand, RSUpdatePropertyNGMaskBase),
     DECLARE_ADD_RANDOM(RSNodeCommand, RSUpdatePropertyNGShaderBase),
     DECLARE_ADD_RANDOM(RSNodeCommand, RSUpdatePropertyNGShapeBase),
+    DECLARE_ADD_RANDOM(RSNodeCommand, RSUpdatePropertyNGBlenderBase),
 
     /********** RSCanvasNodeCommand **********/
     DECLARE_ADD_RANDOM(RSCanvasNodeCommand, RSCanvasNodeCreate),
@@ -163,12 +165,11 @@ const std::unordered_map<std::string, std::function<bool(std::unique_ptr<RSTrans
     DECLARE_ADD_RANDOM(RSSurfaceNodeCommand, RSSurfaceNodeDetachToDisplay),
     DECLARE_ADD_RANDOM(RSSurfaceNodeCommand, RSurfaceNodeSetSurfaceId),
     DECLARE_ADD_RANDOM(RSSurfaceNodeCommand, RSurfaceNodeSetLeashPersistentId),
-#ifndef ROSEN_CROSS_PLATFORM
     DECLARE_ADD_RANDOM(RSSurfaceNodeCommand, RSSurfaceNodeSetColorSpace),
-#endif
     DECLARE_ADD_RANDOM(RSSurfaceNodeCommand, RSSurfaceNodeSetForeground),
     DECLARE_ADD_RANDOM(RSSurfaceNodeCommand, RSSurfaceNodeSetForceUIFirst),
     DECLARE_ADD_RANDOM(RSSurfaceNodeCommand, RSSurfaceNodeSetAncoFlags),
+    DECLARE_ADD_RANDOM(RSSurfaceNodeCommand, RSSurfaceNodeSetDarkColorMode),
     DECLARE_ADD_RANDOM(RSSurfaceNodeCommand, RSSurfaceNodeSetSkipDraw),
     DECLARE_ADD_RANDOM(RSSurfaceNodeCommand, RSSurfaceNodeSetWatermarkEnabled),
     DECLARE_ADD_RANDOM(RSSurfaceNodeCommand, RSSurfaceNodeSetAbilityState),
@@ -199,6 +200,7 @@ const std::unordered_map<std::string, std::function<bool(std::unique_ptr<RSTrans
     /********** RSDisplayNodeCommand **********/
     DECLARE_ADD_RANDOM(RSDisplayNodeCommand, RSDisplayNodeCreate),
     DECLARE_ADD_RANDOM(RSDisplayNodeCommand, RSDisplayNodeSetScreenId),
+    DECLARE_ADD_RANDOM(RSDisplayNodeCommand, RSDisplayNodeSetDisplayContentRect),
     DECLARE_ADD_RANDOM(RSDisplayNodeCommand, RSDisplayNodeSetSecurityDisplay),
     DECLARE_ADD_RANDOM(RSDisplayNodeCommand, RSDisplayNodeSetVirtualScreenMuteStatus),
     DECLARE_ADD_RANDOM(RSDisplayNodeCommand, RSDisplayNodeSetDisplayMode),
@@ -207,7 +209,6 @@ const std::unordered_map<std::string, std::function<bool(std::unique_ptr<RSTrans
     DECLARE_ADD_RANDOM(RSDisplayNodeCommand, RSDisplayNodeAddToTree),
     DECLARE_ADD_RANDOM(RSDisplayNodeCommand, RSDisplayNodeRemoveFromTree),
     DECLARE_ADD_RANDOM(RSDisplayNodeCommand, RSDisplayNodeClearModifiersByPid),
-    DECLARE_ADD_RANDOM(RSDisplayNodeCommand, RSDisplayNodeSetDisplayContentRect),
 
     /********** RSEffectNodeCommand **********/
     DECLARE_ADD_RANDOM(RSEffectNodeCommand, RSEffectNodeCreate),
@@ -231,6 +232,12 @@ const std::unordered_map<std::string, std::function<bool(std::unique_ptr<RSTrans
     DECLARE_ADD_RANDOM(RSAnimationCommand, RSAnimationCreateTransition),
     DECLARE_ADD_RANDOM(RSAnimationCommand, RSAnimationCreateSpring),
     DECLARE_ADD_RANDOM(RSAnimationCommand, RSAnimationCreateInterpolatingSpring),
+    DECLARE_ADD_RANDOM(RSAnimationCommand, RSAnimationRebuildCurve),
+    DECLARE_ADD_RANDOM(RSAnimationCommand, RSAnimationRebuildSpring),
+    DECLARE_ADD_RANDOM(RSAnimationCommand, RSAnimationRebuildKeyframe),
+    DECLARE_ADD_RANDOM(RSAnimationCommand, RSAnimationRebuildPath),
+    DECLARE_ADD_RANDOM(RSAnimationCommand, RSAnimationRebuildInterpolatingSpring),
+    DECLARE_ADD_RANDOM(RSAnimationCommand, RSAnimationDestroyInRender),
     DECLARE_ADD_RANDOM(RSAnimationCommand, RSInteractiveAnimatorCreate),
     DECLARE_ADD_RANDOM(RSAnimationCommand, RSInteractiveAnimatorDestory),
     DECLARE_ADD_RANDOM(RSAnimationCommand, RSInteractiveAnimatorPause),
@@ -256,6 +263,13 @@ const std::unordered_map<std::string, std::function<bool(std::unique_ptr<RSTrans
     /********** RSSpatialEffectCommand **********/
     DECLARE_ADD_RANDOM(RSSpatialEffectCommand, RSSetIsDepthBackground),
     DECLARE_ADD_RANDOM(RSSpatialEffectCommand, RSSetIsDepthResource),
+
+    /********** RSUnionNodeCommand **********/
+    DECLARE_ADD_RANDOM(RSUnionNodeCommand, RSUnionNodeCreate),
+
+    /********** RSWindowKeyFrameNodeCommand **********/
+    DECLARE_ADD_RANDOM(RSWindowKeyFrameNodeCommand, RSWindowKeyFrameNodeCreate),
+    DECLARE_ADD_RANDOM(RSWindowKeyFrameNodeCommand, RSWindowKeyFrameNodeLinkNode),
 
     /********** RSUIDirectorCommand **********/
     DECLARE_ADD_RANDOM(RSUIDirectorCommand, RSUIDirectorGoCreate),
@@ -355,7 +369,7 @@ std::function<bool(std::unique_ptr<RSTransactionData>&)> RSTransactionDataUtils:
 bool RSTransactionDataVariant::Marshalling(Parcel& parcel) const
 {
     bool success = true;
-    parcel.SetMaxCapacity(PARCEL_MAX_CPACITY_VARIANT);
+    parcel.SetMaxCapacity(PARCEL_MAX_CAPACITY_VARIANT);
     // to correct actual marshaled command size later, record its position in parcel
     size_t recordPosition = parcel.GetWritePosition();
     std::unique_lock<std::mutex> lock(commandMutex_);
@@ -378,7 +392,17 @@ bool RSTransactionDataVariant::Marshalling(Parcel& parcel) const
             RS_LOGW("failed RSTransactionDataVariant::Marshalling, indexVerifier is wrong, SIGSEGV may have occurred");
         } else {
             parcel.WriteUint8(1);
+            if (!parcel.WriteUint32(static_cast<uint32_t>(parcel.GetWritePosition()))) {
+                RS_LOGE("RSTransactionDataVariant::Marshalling failed to write begin position "
+                    "marshallingIndex:%{public}zu", marshallingIndex_);
+                success = false;
+            }
             success = success && command->Marshalling(parcel);
+            if (!parcel.WriteUint32(static_cast<uint32_t>(parcel.GetWritePosition()))) {
+                RS_LOGE("RSTransactionDataVariant::Marshalling failed to write end position "
+                    "marshallingIndex:%{public}zu", marshallingIndex_);
+                success = false;
+            }
         }
         if (!success) {
             if (command != nullptr) {

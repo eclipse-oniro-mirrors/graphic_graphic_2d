@@ -44,7 +44,10 @@ ohos_fuzztest("RSBaseRenderNode01FuzzTest") {
     "-Wno-unused-variable",
     "-fno-omit-frame-pointer",
   ]
-  sources = [ "rsbaserendernode01_fuzzer.cpp" ]
+  sources = [
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/src/common/rs_common_hook.cpp",
+    "rsbaserendernode01_fuzzer.cpp"
+  ]
 
   external_deps = [
     "c_utils:utils",

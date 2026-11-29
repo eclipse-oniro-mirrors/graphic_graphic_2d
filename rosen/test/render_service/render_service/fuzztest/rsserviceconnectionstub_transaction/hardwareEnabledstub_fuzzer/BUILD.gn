@@ -23,6 +23,8 @@ ohos_fuzztest("HardwareEnabledStubFuzzTest") {
   fuzz_config_file = "$graphic_2d_root/rosen/test/render_service/render_service/fuzztest/rsserviceconnectionstub_transaction/hardwareEnabledstub_fuzzer"
 
   include_dirs = [
+    "$graphic_2d_root/rosen/modules/render_service",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection/zidl",
     "../../../../../rosen/modules/platform/ipc_core",
     "$graphic_2d_root/rosen/modules/frame_load/include",
     "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/config",
@@ -58,6 +60,7 @@ ohos_fuzztest("HardwareEnabledStubFuzzTest") {
   ]
 
   deps = [
+    "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
     "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
     "$graphic_2d_root/rosen/modules/composer:libcomposer",
     "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
@@ -68,6 +71,8 @@ ohos_fuzztest("HardwareEnabledStubFuzzTest") {
   ]
 
   external_deps = [
+    "libxml2:libxml2",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
     "ability_base:base",
     "ability_base:want",
     "ability_runtime:abilitykit_native",

@@ -46,7 +46,10 @@ ohos_fuzztest("RSRenderServiceConnectHubFuzzTest") {
     "-Dprivate=public",
     "-Dprotected=public",
   ]
-  sources = [ "rsrenderserviceconnecthub_fuzzer.cpp" ]
+  sources = [
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/src/common/rs_common_hook.cpp",
+    "rsrenderserviceconnecthub_fuzzer.cpp"
+  ]
 }
 
 ###############################################################################

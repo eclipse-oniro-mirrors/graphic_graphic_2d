@@ -73,6 +73,7 @@ ohos_fuzztest("RSRenderServiceConnection00BFuzzTest") {
   ]
 
   external_deps = [
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
     "ability_base:base",
     "ability_base:want",
     "ability_runtime:abilitykit_native",

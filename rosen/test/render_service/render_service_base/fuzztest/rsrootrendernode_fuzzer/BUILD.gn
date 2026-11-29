@@ -45,7 +45,10 @@ ohos_fuzztest("RSRootRenderNodeFuzzTest") {
     "eventhandler:libeventhandler",
     "hilog:libhilog",
   ]
-  sources = [ "rsrootrendernode_fuzzer.cpp" ]
+  sources = [
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/src/common/rs_common_hook.cpp",
+    "rsrootrendernode_fuzzer.cpp"
+  ]
 }
 
 ###############################################################################

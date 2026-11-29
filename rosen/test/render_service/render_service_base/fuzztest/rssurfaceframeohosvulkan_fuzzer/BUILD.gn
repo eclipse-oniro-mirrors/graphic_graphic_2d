@@ -45,7 +45,14 @@ ohos_fuzztest("RSSurfaceFrameOhosVulkanFuzzTest") {
     "eventhandler:libeventhandler",
     "hilog:libhilog",
   ]
-  sources = [ "rssurfaceframeohosvulkan_fuzzer.cpp" ]
+  sources = [
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/src/common/rs_common_hook.cpp",
+    "rssurfaceframeohosvulkan_fuzzer.cpp"
+  ]
+  if (!graphic_2d_feature_enable_vulkan) {
+    sources += [ "$graphic_2d_root/rosen/modules/render_service_base/src/platform/ohos/backend/rs_surface_frame_ohos_vulkan.cpp" ]
+  }
+
 }
 
 ###############################################################################

@@ -39,7 +39,6 @@
 #include "render_server/transaction/rs_client_to_service_connection.h"
 #include "platform/ohos/transaction/zidl/rs_irender_service.h"
 #include "render_server/transaction/zidl/rs_client_to_service_connection_stub.h"
-#include "transaction/rs_marshalling_helper.h"
 #include "transaction/rs_transaction_proxy.h"
 #include "transaction/rs_render_to_service_connection.h"
 #include "feature/hyper_graphic_manager/hgm_render_context.h"
@@ -54,7 +53,7 @@ constexpr const int WAIT_HANDLER_TIME_COUNT = 5;
 namespace {
 const std::string CONFIG_FILE = "/etc/unirender.config";
 const uint8_t DO_CREATE_VIRTUAL_SCREEN = 0;
-const uint8_t DO_SET_VIRTUAL_SCREEN_TYPE_BLACK_LIST = 1;
+const uint8_t DO_SET_VIRTUAL_SCREEN_CURSOR_MODE = 1;
 const uint8_t DO_SET_VIRTUAL_SCREEN_SECURITY_EXEMPTION_LIST = 2;
 
 const uint8_t DO_SET_SCREEN_ACTIVE_MODE = 4;
@@ -92,31 +91,6 @@ void WriteUnirenderConfig(std::string& tag)
         file.close();
     }
 }
-
-// std::string ReadUnirenderConfig()
-// {
-//     std::ifstream file(CONFIG_FILE);
-//     if (file.is_open()) {
-//         std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-//         file.close();
-//         return content;
-//     }
-//     return "";
-// }
-
-// void SetUp(FuzzedDataProvider& fdp)
-// {
-//     auto g_originTag = ReadUnirenderConfig();
-//     bool enableForAll = fdp.ConsumeBool();
-//     std::string tag = enableForAll ? "ENABLED_FOR_ALL" : "DISABLED";
-//     WriteUnirenderConfig(tag);
-//     RSUniRenderJudgement::InitUniRenderConfig();
-// }
-
-// void TearDown()
-// {
-//     WriteUnirenderConfig(g_originTag);
-// }
 
 void WaitHandlerTask(RSMainThread* mainThread, RSUniRenderThread* uniRenderThread)
 {
@@ -194,23 +168,18 @@ void DoCreateVirtualScreen(FuzzedDataProvider& fdp)
     g_serviceConnection->OnRemoteRequest(code, dataP, reply, option);
 }
 
-void DoSetVirtualScreenTypeBlackList(FuzzedDataProvider& fdp)
+void DoSetVirtualScreenCursorMode(FuzzedDataProvider& fdp)
 {
     uint64_t id = fdp.ConsumeIntegral<uint64_t>();
-    uint8_t nodeType = fdp.ConsumeIntegral<uint8_t>();
-    std::vector<NodeType> typeBlackListVector;
-    uint8_t listSize = fdp.ConsumeIntegral<uint8_t>();
-    for (int i = 0; i < listSize; i++) {
-        typeBlackListVector.push_back(nodeType);
-    }
+    uint8_t mode = fdp.ConsumeIntegral<uint8_t>();
     MessageParcel dataP;
     MessageParcel reply;
     MessageOption option;
     dataP.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     option.SetFlags(MessageOption::TF_ASYNC);
     dataP.WriteUint64(id);
-    dataP.WriteUInt8Vector(typeBlackListVector);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_SCREEN_TYPE_BLACKLIST);
+    dataP.WriteUint8(mode);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_SCREEN_CURSOR_MODE);
     g_serviceConnection->OnRemoteRequest(code, dataP, reply, option);
 }
 
@@ -267,7 +236,7 @@ void DoSetRogScreenResolution(FuzzedDataProvider& fdp)
     uint32_t height = fdp.ConsumeIntegral<uint32_t>();
     dataP.WriteUint32(height);
     uint32_t samplingMode = fdp.ConsumeIntegral<uint32_t>() %
-        (static_cast<uint32_t>(ScreenSamplingMode::MAX));
+        (static_cast<uint32_t>(ScreenSamplingMode::OFFSCREEN) + 1);
     dataP.WriteUint32(samplingMode);
     g_serviceConnection->OnRemoteRequest(code, dataP, reply, option);
 }
@@ -379,10 +348,11 @@ void DoSetScreenBacklight(FuzzedDataProvider& fdp)
     MessageOption option;
     MessageParcel dataP;
     MessageParcel reply;
-    RsScreenBrightnessData brightnessData(fdp.ConsumeIntegral<uint64_t>(),
-        fdp.ConsumeIntegral<uint32_t>(), fdp.ConsumeFloatingPoint<float>());
+    ScreenId id = fdp.ConsumeIntegral<uint64_t>();
+    uint32_t level = fdp.ConsumeIntegral<uint32_t>();
     dataP.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    RSMarshallingHelper::Marshalling(dataP, brightnessData);
+    dataP.WriteUint64(id);
+    dataP.WriteUint32(level);
     g_serviceConnection->OnRemoteRequest(code, dataP, reply, option);
 }
 
@@ -678,7 +648,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     }
 
     auto fdp = FuzzedDataProvider(data, size);
-    // OHOS::Rosen::SetUp(fdp);
 
     /* Run your code on data */
     uint8_t tarPos = fdp.ConsumeIntegral<uint8_t>() % OHOS::Rosen::TARGET_SIZE;
@@ -686,8 +655,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         case OHOS::Rosen::DO_CREATE_VIRTUAL_SCREEN:
             OHOS::Rosen::DoCreateVirtualScreen(fdp);
             break;
-        case OHOS::Rosen::DO_SET_VIRTUAL_SCREEN_TYPE_BLACK_LIST:
-            OHOS::Rosen::DoSetVirtualScreenTypeBlackList(fdp);
+        case OHOS::Rosen::DO_SET_VIRTUAL_SCREEN_CURSOR_MODE:
+            OHOS::Rosen::DoSetVirtualScreenCursorMode(fdp);
             break;
         case OHOS::Rosen::DO_SET_VIRTUAL_SCREEN_SECURITY_EXEMPTION_LIST:
             OHOS::Rosen::DoSetVirtualScreenSecurityExemptionList(fdp);

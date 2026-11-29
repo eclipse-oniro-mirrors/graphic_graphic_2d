@@ -28,7 +28,7 @@ namespace OHOS {
 namespace Rosen {
 
 namespace {
-const uint8_t STRING_LEN = 10;
+constexpr uint8_t STRING_LEN = 10;
 const uint8_t* g_data = nullptr;
 size_t g_size = 0;
 size_t g_pos = 0;
@@ -50,7 +50,7 @@ T GetData()
     return object;
 }
 
- void InitRSScreenPropertyAndParcel(RSScreenProperty& screenProperty, Parcel& parcel)
+void InitRSScreenPropertyAndParcel(RSScreenProperty& screenProperty, Parcel& parcel)
 {
     screenProperty.Set<ScreenPropertyType::ID>(GetData<uint64_t>());
     screenProperty.Set<ScreenPropertyType::IS_VIRTUAL>(GetData<bool>());
@@ -80,7 +80,7 @@ T GetData()
                         GetData<int32_t>(), GetData<int32_t>()}, GetData<bool>()));
     screenProperty.Set<ScreenPropertyType::WHITE_LIST>(std::unordered_set<NodeId>{GetData<uint64_t>()});
     screenProperty.Set<ScreenPropertyType::BLACK_LIST>(std::unordered_set<NodeId>{GetData<uint64_t>()});
-    screenProperty.Set<ScreenPropertyType::TYPE_BLACK_LIST>(std::unordered_set<NodeType>{GetData<uint8_t>()});
+    screenProperty.Set<ScreenPropertyType::CURSOR_RENDER_MODE>(GetData<uint8_t>());
     screenProperty.Set<ScreenPropertyType::SECURITY_EXEMPTION_LIST>(std::vector<NodeId>{GetData<uint64_t>()});
     screenProperty.Set<ScreenPropertyType::ENABLE_SKIP_WINDOW>(GetData<bool>());
     screenProperty.Set<ScreenPropertyType::POWER_STATUS>(GetData<uint32_t>());

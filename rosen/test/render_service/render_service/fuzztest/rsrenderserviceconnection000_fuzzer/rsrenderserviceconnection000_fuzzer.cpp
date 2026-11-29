@@ -38,7 +38,6 @@
 #include "platform/ohos/transaction/zidl/rs_irender_service.h"
 #include "transaction/zidl/rs_client_to_render_connection_stub.h"
 #include "render_server/transaction/zidl/rs_client_to_service_connection_stub.h"
-#include "transaction/rs_marshalling_helper.h"
 #include "transaction/rs_transaction_proxy.h"
 #include "message_parcel.h"
 #include "securec.h"
@@ -122,10 +121,8 @@ const uint8_t DO_NOTIFY_PAGE_NAME = 29;
 const uint8_t DO_SET_COLOR_FOLLOW = 30;
 const uint8_t DO_SET_FORCE_REFRESH = 31;
 const uint8_t DO_SET_SCREEN_OFFSET = 32;
+const uint8_t TARGET_SIZE = 33;
 const uint8_t DO_SET_HDR_FORCE_HWC_ENABLED = 34;
-const uint8_t DO_ENTER_LIVE_DIRECT_MODE = 35;
-const uint8_t DO_EXIT_LIVE_DIRECT_MODE = 36;
-const uint8_t TARGET_SIZE = 37;
 const uint8_t* DATA = nullptr;
 size_t g_size = 0;
 size_t g_pos;
@@ -470,7 +467,8 @@ void DoSetCastScreenEnableSkipWindow()
         return;
     }
 
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_CAST_SCREEN_ENABLE_SKIP_WINDOW);
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_CAST_SCREEN_ENABLE_SKIP_WINDOW);
     g_serviceConnection->OnRemoteRequest(code, dataP, reply, option);
 }
 
@@ -519,9 +517,11 @@ void DoSetScreenBacklight()
     MessageOption option;
     MessageParcel dataParcel;
     MessageParcel replyParcel;
-    RsScreenBrightnessData brightnessData(GetData<uint64_t>(), GetData<uint32_t>(), GetData<float>());
+    ScreenId id = GetData<uint64_t>();
+    uint32_t level = GetData<uint32_t>();
     dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    RSMarshallingHelper::Marshalling(dataParcel, brightnessData);
+    dataParcel.WriteUint64(id);
+    dataParcel.WriteUint32(level);
     g_serviceConnection->OnRemoteRequest(code, dataParcel, replyParcel, option);
 }
 
@@ -547,9 +547,9 @@ void DoCreateVSyncConnection()
     std::string name = GetData<std::string>();
     bool fromXcomponent = false;
     sptr<VSyncIConnectionToken> token = new IRemoteStub<VSyncIConnectionToken>();
-    // sptr<IVSyncConnection> conn = nullptr;
-    // VSyncConnParam vsyncConnParam = {id, windowNodeID, fromXcomponent};
-    g_serviceConnection->CreateVSyncConnection(name, token, id, windowNodeID, fromXcomponent);
+    sptr<IVSyncConnection> conn = nullptr;
+    VSyncConnParam param = {id, windowNodeID, fromXcomponent};
+    g_serviceConnection->CreateVSyncConnection(conn, name, token, param);
 }
 
 class CustomTestOcclusionChangeCallback : public RSOcclusionChangeCallbackStub {
@@ -1040,38 +1040,6 @@ void DoSetColorFollow()
     dataParcel.WriteBool(isColorFollow);
     g_serviceConnection->OnRemoteRequest(code, dataParcel, replyParcel, option);
 }
-
-void DoEnterLiveDirectMode()
-{
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
-    MessageOption option;
-    MessageParcel dataParcel;
-    MessageParcel replyParcel;
-    option.SetFlags(MessageOption::TF_SYNC);
-    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    dataParcel.WriteUint64(GetData<uint64_t>());       // screenId
-    dataParcel.WriteUint32(GetData<uint32_t>());       // width
-    dataParcel.WriteUint32(GetData<uint32_t>());       // height
-    dataParcel.WriteUint32(GetData<uint32_t>());       // pixelFormat
-    dataParcel.WriteUint32(GetData<uint32_t>());       // colorSpace
-    dataParcel.WriteUint32(GetData<uint32_t>());       // rotation
-    dataParcel.WriteUint32(GetData<uint32_t>());       // queueSize
-    dataParcel.WriteUint64(GetData<uint64_t>());       // usage
-    dataParcel.WriteUint32(GetData<uint32_t>());       // refreshRate
-    g_serviceConnection->OnRemoteRequest(code, dataParcel, replyParcel, option);
-}
-
-void DoExitLiveDirectMode()
-{
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::EXIT_LIVE_DIRECT_MODE);
-    MessageOption option;
-    MessageParcel dataParcel;
-    MessageParcel replyParcel;
-    option.SetFlags(MessageOption::TF_SYNC);
-    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    dataParcel.WriteUint64(GetData<uint64_t>());       // screenId
-    g_serviceConnection->OnRemoteRequest(code, dataParcel, replyParcel, option);
-}
 } // namespace Rosen
 } // namespace OHOS
 
@@ -1375,12 +1343,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
             break;
         case OHOS::Rosen::DO_SET_COLOR_FOLLOW:
             OHOS::Rosen::DoSetColorFollow();
-            break;
-        case OHOS::Rosen::DO_ENTER_LIVE_DIRECT_MODE:
-            OHOS::Rosen::DoEnterLiveDirectMode();
-            break;
-        case OHOS::Rosen::DO_EXIT_LIVE_DIRECT_MODE:
-            OHOS::Rosen::DoExitLiveDirectMode();
             break;
         default:
             return -1;

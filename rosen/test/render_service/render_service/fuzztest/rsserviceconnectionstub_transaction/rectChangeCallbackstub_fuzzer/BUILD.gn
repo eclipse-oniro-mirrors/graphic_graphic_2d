@@ -23,6 +23,22 @@ ohos_fuzztest("RectChangeCallbackStubFuzzTest") {
   fuzz_config_file = "$graphic_2d_root/rosen/test/render_service/render_service/fuzztest/rsserviceconnectionstub_transaction/rectChangeCallbackstub_fuzzer"
 
   include_dirs = [
+    "$graphic_2d_root/rosen/modules/render_service/vsync",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/pipeline",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection/zidl",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/connection",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/transaction",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/pipeline",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/render_layer",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/layer_backend",
+    "$graphic_2d_root/rosen/modules/render_service_base/include",
+    "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg/feature_param/performance_feature",
+    "$graphic_2d_root/rosen/modules/render_service",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/render_layer",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/layer_backend",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction/command",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction",
     "../../../../../rosen/modules/platform/ipc_core",
     "$graphic_2d_root/rosen/modules/frame_load/include",
     "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/config",
@@ -63,6 +79,8 @@ ohos_fuzztest("RectChangeCallbackStubFuzzTest") {
   ]
 
   external_deps = [
+    "libxml2:libxml2",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
     "ability_base:base",
     "ability_base:want",
     "ability_runtime:abilitykit_native",

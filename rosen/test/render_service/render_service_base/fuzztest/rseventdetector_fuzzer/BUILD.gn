@@ -32,6 +32,7 @@ ohos_fuzztest("RSEventDetectorFuzzTest") {
     "../../../../../modules/render_service_client:librender_service_client",
   ]
   external_deps = [
+    "hisysevent:libhisysevent",
     "c_utils:utils",
     "hilog:libhilog",
   ]

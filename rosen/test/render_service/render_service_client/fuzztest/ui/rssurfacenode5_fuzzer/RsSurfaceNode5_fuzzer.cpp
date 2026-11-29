@@ -70,7 +70,7 @@ void DoSendDateToRender(FuzzedDataProvider& fdp)
         return;
     }
     RSSurfaceNodeType type = static_cast<RSSurfaceNodeType>(fdp.ConsumeIntegral<uint8_t>());
-    surfaceNode->SendDateToRender(config, type, fdp.ConsumeBool(), fdp.ConsumeBool());
+    surfaceNode->SendDataToRender(config, type, fdp.ConsumeBool(), fdp.ConsumeBool());
     FlushCommands();
 }
 

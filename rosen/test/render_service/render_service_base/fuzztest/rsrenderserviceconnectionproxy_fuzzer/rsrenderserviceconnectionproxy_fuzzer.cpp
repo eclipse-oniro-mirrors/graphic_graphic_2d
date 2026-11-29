@@ -29,33 +29,31 @@
 #include <unistd.h>
 
 #include "common/rs_event_def.h"
-#include "common/rs_live_direct_def.h"
 #include "command/rs_animation_command.h"
 #include "command/rs_node_showing_command.h"
 #include "platform/ohos/transaction/zidl/rs_client_to_service_connection_proxy.h"
 #include "platform/ohos/transaction/zidl/rs_client_to_render_connection_proxy.h"
 #include "ipc_callbacks/rs_frame_rate_linker_expected_fps_update_callback_proxy.h"
-#include "ipc_callbacks/rs_occlusion_change_callback_stub.h"
 #include "screen_manager/rs_virtual_screen_option.h"
 
 namespace OHOS {
 namespace Rosen {
+constexpr size_t MAX_APS_PARAMS_SIZE = 128;
 namespace {
-const uint8_t* DATA = nullptr;
-const std::string xcomponentId = "xcomponentId";
+const uint8_t* g_data = nullptr;
+const std::string XCOMPONENT_ID = "xcomponentId";
 size_t g_size = 0;
 size_t g_pos;
-constexpr size_t MAX_APS_PARAMS_SIZE = 128;
 
 template<class T>
 T GetData()
 {
     T object {};
     size_t objectSize = sizeof(object);
-    if (DATA == nullptr || objectSize > g_size - g_pos) {
+    if (g_data == nullptr || objectSize > g_size - g_pos) {
         return object;
     }
-    errno_t ret = memcpy_s(&object, objectSize, DATA + g_pos, objectSize);
+    errno_t ret = memcpy_s(&object, objectSize, g_data + g_pos, objectSize);
     if (ret != EOK) {
         return {};
     }
@@ -63,20 +61,18 @@ T GetData()
     return object;
 }
 
-#ifdef TP_FEATURE_ENABLE
 template<>
 std::string GetData()
 {
     size_t objectSize = GetData<uint8_t>();
     std::string object(objectSize, '\0');
-    if (DATA == nullptr || objectSize > g_size - g_pos) {
+    if (g_data == nullptr || objectSize > g_size - g_pos) {
         return object;
     }
-    object.assign(reinterpret_cast<const char*>(DATA + g_pos), objectSize);
+    object.assign(reinterpret_cast<const char*>(g_data + g_pos), objectSize);
     g_pos += objectSize;
     return object;
 }
-#endif
 } // namespace
 
 bool DoSomethingInterestingWithMyAPI(const uint8_t* data, size_t size)
@@ -85,14 +81,53 @@ bool DoSomethingInterestingWithMyAPI(const uint8_t* data, size_t size)
         return false;
     }
 
-    uint64_t id1 = GetData<uint64_t>();
+    Rect srcRect;
+    sptr<Surface> surface;
+    sptr<IConsumerSurface> consumer = IConsumerSurface::Create("DisplayNode");
+    sptr<IBufferProducer> producer = consumer->GetProducer();
+    surface = Surface::CreateSurfaceAsProducer(producer);
+    float cpuMemSize = GetData<float>();
+    float gpuMemSize = GetData<float>();
     int pid = GetData<int>();
+    uint64_t timeoutNS = GetData<uint64_t>();
+    RSSurfaceRenderNodeConfig config;
+    config.id = timeoutNS;
+    auto transactionData = std::make_unique<RSTransactionData>();
+    std::shared_ptr<RSSyncTask> task;
+    sptr<VSyncIConnectionToken> token;
+    std::string name("name");
+    uint64_t id1 = GetData<uint64_t>();
+    int64_t id2 = GetData<int64_t>();
+    uint64_t windowNodeId = GetData<uint64_t>();
     int32_t pid1 = GetData<int32_t>();
     uint64_t uniqueId = GetData<uint64_t>();
-    int32_t expectedFps = GetData<int32_t>();
+    int32_t uid = GetData<int32_t>();
     uint32_t width = GetData<uint32_t>();
+    uint32_t height = GetData<uint32_t>();
+    int32_t expectedFps = GetData<int32_t>();
+    int32_t x = GetData<int32_t>();
+    int32_t y = GetData<int32_t>();
+    int32_t w = GetData<int32_t>();
+    int32_t h = GetData<int32_t>();
+    int32_t sourceType = GetData<int32_t>();
+    Rect activeRect {
+        .x = x,
+        .y = y,
+        .w = w,
+        .h = h
+    };
+    Drawing::Bitmap bitmap;
+    RSScreenHDRCapability screenHdrCapability;
+    GraphicCM_ColorSpaceType colorSpace = GraphicCM_ColorSpaceType::GRAPHIC_CM_SRGB_FULL;
     RSScreenType screenType = RSScreenType::VIRTUAL_TYPE_SCREEN;
+    sptr<IApplicationAgent> app;
+    ScreenPowerStatus status = (ScreenPowerStatus)width;
+    ScreenColorGamut screenColorGamut = (ScreenColorGamut)width;
+    ScreenGamutMap screenGamutMap = (ScreenGamutMap)width;
+    ScreenHDRFormat screenHDRFormat = (ScreenHDRFormat)width;
     HDRMode virtualScreenHDRMode = (HDRMode)width;
+    SystemAnimatedScenes systemAnimatedScenes = (SystemAnimatedScenes)width;
+    GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_BGRA_8888;
     FrameRateRange range;
     sptr<RSIScreenChangeCallback> callback;
     sptr<RSISurfaceCaptureCallback> callback1;
@@ -103,6 +138,8 @@ bool DoSomethingInterestingWithMyAPI(const uint8_t* data, size_t size)
     auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
     RSExposedEventType type = static_cast<RSExposedEventType>(GetData<uint32_t>());
     sptr<RSIExposedEventCallback> rsIExposedEventCallback = iface_cast<RSIExposedEventCallback>(remoteObject);
+    sptr<RSIOcclusionChangeCallback> rsIOcclusionChangeCallback = iface_cast<RSIOcclusionChangeCallback>(remoteObject);
+    sptr<RSISurfaceOcclusionChangeCallback> callbackTwo = iface_cast<RSISurfaceOcclusionChangeCallback>(remoteObject);
     sptr<RSIHgmConfigChangeCallback> rsIHgmConfigChangeCallback = iface_cast<RSIHgmConfigChangeCallback>(remoteObject);
     sptr<RSIFirstFrameCommitCallback> rsIFirstFrameCommitCallback =
         iface_cast<RSIFirstFrameCommitCallback>(remoteObject);
@@ -111,231 +148,74 @@ bool DoSomethingInterestingWithMyAPI(const uint8_t* data, size_t size)
     std::vector<ScreenColorGamut> mode;
     std::vector<ScreenHDRMetadataKey> keys;
     std::vector<ScreenHDRFormat> hdrFormats;
+    std::vector<GraphicCM_ColorSpaceType> colorSpaces;
     std::vector<float> partitionPoints;
+    std::vector<std::string> packageList;
     OnRemoteDiedCallback onRemoteDiedCallback = []() {};
     callback = iface_cast<RSIScreenChangeCallback>(remoteObject);
     switchingNotifyCallback = iface_cast<RSIScreenSwitchingNotifyCallback>(remoteObject);
     std::shared_ptr<Media::PixelMap> pixelmap = std::make_shared<Media::PixelMap>();
     std::shared_ptr<Drawing::DrawCmdList> drawCmdList = std::make_shared<Drawing::DrawCmdList>();
     std::shared_ptr<Drawing::Typeface> typeface = Drawing::Typeface::MakeDefault();
+    std::shared_ptr<Media::PixelMap> watermarkImg = std::make_shared<Media::PixelMap>();
+    std::shared_ptr<MessageParcel> parcel = std::make_shared<MessageParcel>();
+    MessageOption option;
     Drawing::Rect rect;
-    bool success = GetData<bool>();
-    sptr<RSIOcclusionChangeCallback> rsIOcclusionChangeCallback = iface_cast<RSIOcclusionChangeCallback>(remoteObject);
-    sptr<RSISurfaceOcclusionChangeCallback> callbackTwo = iface_cast<RSISurfaceOcclusionChangeCallback>(remoteObject);
+    EventInfo eventInfo;
+    DataBaseRs info;
+    GameStateData gameStateDataInfo;
+    MessageParcel messageParcel;
+    MessageParcel reply;
     RSFrameRateLinkerExpectedFpsUpdateCallbackProxy rsFrameRateLinkerExpectedFpsUpdateCallbackProxy(remoteObject);
     RSClientToServiceConnectionProxy rsClientToServiceConnectionProxy(remoteObject);
     RSClientToRenderConnectionProxy rsClientToRenderConnectionProxy(remoteObject);
-    rsClientToServiceConnectionProxy.SetScreenChangeCallback(callback);
-    rsClientToServiceConnectionProxy.SetScreenSwitchingNotifyCallback(switchingNotifyCallback);
-    rsClientToServiceConnectionProxy.SyncFrameRateRange(id1, range, 0);
-    rsClientToRenderConnectionProxy.RegisterBufferAvailableListener(id1, callback2, true);
-    rsClientToRenderConnectionProxy.RegisterBufferClearListener(id1, callback3);
-    rsClientToServiceConnectionProxy.GetScreenSupportedColorGamuts(id1, mode);
-    rsClientToServiceConnectionProxy.GetScreenSupportedMetaDataKeys(id1, keys);
-    rsClientToServiceConnectionProxy.GetScreenSupportedHDRFormats(id1, hdrFormats);
-    rsClientToServiceConnectionProxy.SetVirtualScreenHDRMode(id1, virtualScreenHDRMode);
-    rsClientToServiceConnectionProxy.GetVirtualScreenHDRMode(id1, virtualScreenHDRMode);
-    rsClientToServiceConnectionProxy.GetScreenType(id1, screenType);
-    rsClientToRenderConnectionProxy.GetPixelmap(id1, pixelmap, &rect, drawCmdList, success);
-    rsClientToServiceConnectionProxy.RegisterTypeface(id1, typeface);
-    rsClientToServiceConnectionProxy.UnRegisterTypeface(id1);
-    rsClientToRenderConnectionProxy.RegisterOcclusionChangeCallback(rsIOcclusionChangeCallback);
-    rsClientToRenderConnectionProxy.RegisterSurfaceOcclusionChangeCallback(id1, callbackTwo, partitionPoints);
-    rsClientToServiceConnectionProxy.RegisterHgmConfigChangeCallback(rsIHgmConfigChangeCallback);
-    rsClientToServiceConnectionProxy.RegisterHgmRefreshRateModeChangeCallback(rsIHgmConfigChangeCallback);
-    rsClientToServiceConnectionProxy.RegisterHgmRefreshRateUpdateCallback(rsIHgmConfigChangeCallback);
-    rsClientToServiceConnectionProxy.RegisterFirstFrameCommitCallback(rsIFirstFrameCommitCallback);
-    rsClientToServiceConnectionProxy.RegisterExposedEventCallback(type, rsIExposedEventCallback);
-    rsClientToServiceConnectionProxy.SetOnRemoteDiedCallback(onRemoteDiedCallback);
-    rsClientToServiceConnectionProxy.RegisterFrameRateLinkerExpectedFpsUpdateCallback(pid1,
-        rsIFrameRateLinkerExpectedFpsUpdateCallback);
-    rsFrameRateLinkerExpectedFpsUpdateCallbackProxy.OnFrameRateLinkerExpectedFpsUpdate(pid, xcomponentId, expectedFps);
-    rsClientToServiceConnectionProxy.GetRefreshInfoByPidAndUniqueId(pid, uniqueId);
-    return true;
-}
-
-bool DoGetMemoryGraphics()
-{
-    bool enable;
-    uint64_t screenId;
-
-    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
-    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
-    RSClientToServiceConnectionProxy rsClientToServiceConnectionProxy(remoteObject);
-    rsClientToServiceConnectionProxy.GetMemoryGraphics();
-    rsClientToServiceConnectionProxy.GetUniRenderEnabled(enable);
-    rsClientToServiceConnectionProxy.GetDefaultScreenId(screenId);
-    rsClientToServiceConnectionProxy.GetActiveScreenId(screenId);
-    rsClientToServiceConnectionProxy.GetAllScreenIds();
-    rsClientToServiceConnectionProxy.GetCurrentRefreshRateMode();
-    rsClientToServiceConnectionProxy.GetShowRefreshRateEnabled(enable);
-    rsClientToServiceConnectionProxy.ReportJankStats();
-    rsClientToServiceConnectionProxy.RunOnRemoteDiedCallback();
-    rsClientToServiceConnectionProxy.GetActiveDirtyRegionInfo();
-    rsClientToServiceConnectionProxy.GetGlobalDirtyRegionInfo();
-    rsClientToServiceConnectionProxy.GetLayerComposeInfo();
-    return true;
-}
-bool DoRemoveVirtualScreen(const uint8_t* data, size_t size)
-{
-    if (data == nullptr) {
-        return false;
-    }
-
-    int pid = GetData<int>();
-    uint64_t id1 = GetData<uint64_t>();
-    int32_t pid1 = GetData<int32_t>();
-    int32_t uid = GetData<int32_t>();
-    int32_t sourceType = GetData<int32_t>();
-    uint32_t height = GetData<uint32_t>();
-    uint32_t width = GetData<uint32_t>();
-    int32_t x = GetData<int32_t>();
-    int32_t y = GetData<int32_t>();
-    int32_t w = GetData<int32_t>();
-    int32_t h = GetData<int32_t>();
-    Rect activeRect {
-        .x = x,
-        .y = y,
-        .w = w,
-        .h = h
-    };
-    RSScreenModeInfo modeInfo;
-    uint32_t status;
-    int32_t level;
-    int32_t resCode;
-    uint32_t repCode = GetData<uint32_t>();
-
-    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
-    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
-    RSClientToServiceConnectionProxy rsClientToServiceConnectionProxy(remoteObject);
-    RSClientToRenderConnectionProxy rsClientToRenderConnectionProxy(remoteObject);
-    rsClientToServiceConnectionProxy.RemoveVirtualScreen(id1);
-    rsClientToServiceConnectionProxy.GetScreenCurrentRefreshRate(id1);
-    rsClientToServiceConnectionProxy.GetScreenSupportedRefreshRates(id1);
-    rsClientToServiceConnectionProxy.GetVirtualScreenResolution(id1);
-    rsClientToServiceConnectionProxy.GetScreenActiveMode(id1, modeInfo);
-    rsClientToServiceConnectionProxy.GetScreenSupportedModes(id1);
-    rsClientToServiceConnectionProxy.GetScreenCapability(id1);
-    rsClientToServiceConnectionProxy.GetScreenPowerStatus(id1, status);
-    rsClientToServiceConnectionProxy.GetScreenData(id1);
-    rsClientToServiceConnectionProxy.GetScreenBacklight(id1, level);
-    rsClientToServiceConnectionProxy.UnRegisterTypeface(id1);
-    rsClientToServiceConnectionProxy.SetScreenActiveMode(id1, width);
-    rsClientToServiceConnectionProxy.SetScreenActiveRect(id1, activeRect, repCode);
-    rsClientToServiceConnectionProxy.SetScreenBacklight(RsScreenBrightnessData(id1, width));
-    rsClientToServiceConnectionProxy.SetScreenSkipFrameInterval(id1, width, resCode);
-    rsClientToServiceConnectionProxy.SetPhysicalScreenResolution(id1, width, height);
-    rsClientToServiceConnectionProxy.SetVirtualScreenResolution(id1, width, height);
-    rsClientToServiceConnectionProxy.SetRefreshRateMode(pid1);
-    rsClientToServiceConnectionProxy.SetScreenHDRFormat(id1, pid1);
-    rsClientToServiceConnectionProxy.NotifyTouchEvent(pid1, uid, sourceType);
-    rsClientToServiceConnectionProxy.SetScreenRefreshRate(id1, pid1, uid);
-    rsClientToServiceConnectionProxy.GetMemoryGraphic(pid);
-    rsClientToServiceConnectionProxy.SetScreenColorGamut(id1, uid);
-    rsClientToRenderConnectionProxy.SetHardwareEnabled(id1, true, SelfDrawingNodeType::DEFAULT, true);
-    rsClientToRenderConnectionProxy.RegisterSurfaceBufferCallback(pid, uid,
-        new (std::nothrow) RSDefaultSurfaceBufferCallback ({
-            .OnFinish = [](auto& ret) {},
-            .OnAfterAcquireBuffer = [](auto& ret) {},
-        })
-    );
-    rsClientToRenderConnectionProxy.UnregisterSurfaceBufferCallback(pid, uid);
-    return true;
-}
-bool DoSetVirtualScreenUsingStatus(const uint8_t* data, size_t size)
-{
-    if (data == nullptr) {
-        return false;
-    }
-
-    GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_BGRA_8888;
-    RSScreenHDRCapability screenHdrCapability;
-    Drawing::Bitmap bitmap;
-    std::shared_ptr<RSSyncTask> task;
-    RSSurfaceRenderNodeConfig config;
-    uint64_t timeoutNS = GetData<uint64_t>();
-    config.id = timeoutNS;
-    sptr<VSyncIConnectionToken> token;
-    std::string name("name");
-    int32_t pid1 = GetData<int32_t>();
-    int32_t uid = GetData<int32_t>();
-    uint64_t id1 = GetData<uint64_t>();
-    uint64_t windowNodeId = GetData<uint64_t>();
-    bool success = GetData<bool>();
-    sptr<Surface> sfc = nullptr;
-    uint64_t screenId;
+    MemoryGraphic memoryGraphic;
+    std::vector<MemoryGraphic> memoryGraphics;
+    bool getUniRenderEnable;
+    bool createNodeSuccess;
+    std::string getRefreshInfoEnable;
+    std::string getRefreshInfoToSPEnable;
+    bool getBitmapSuccess;
+    bool getPixelmapSuccess;
     FocusAppInfo appInfo = {
         .pid = pid1,
         .uid = uid,
         .bundleName = name,
         .abilityName = name,
         .focusNodeId = id1};
-    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
-    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
-    RSClientToServiceConnectionProxy rsClientToServiceConnectionProxy(remoteObject);
-    RSClientToRenderConnectionProxy rsClientToRenderConnectionProxy(remoteObject);
-    std::shared_ptr<Media::PixelMap> watermarkImg = std::make_shared<Media::PixelMap>();
-    rsClientToServiceConnectionProxy.SetShowRefreshRateEnabled(true, 0);
-    rsClientToServiceConnectionProxy.GetRealtimeRefreshRate(id1);
-    rsClientToServiceConnectionProxy.NotifyLightFactorStatus(1);
-    rsClientToServiceConnectionProxy.SetCacheEnabledForRotation(true);
-    rsClientToServiceConnectionProxy.SetVirtualScreenUsingStatus(true);
-    rsClientToServiceConnectionProxy.SetCurtainScreenUsingStatus(true);
-    rsClientToServiceConnectionProxy.ShowWatermark(watermarkImg, true);
-    rsClientToServiceConnectionProxy.CreateVSyncConnection(name, token, id1, windowNodeId);
     int32_t repCode = GetData<int32_t>();
-    rsClientToRenderConnectionProxy.CreateNode(config, success);
-    rsClientToRenderConnectionProxy.CreateNodeAndSurface(config, sfc, success);
-    rsClientToRenderConnectionProxy.SetFocusAppInfo(appInfo, repCode);
-    rsClientToRenderConnectionProxy.ExecuteSynchronousTask(task);
-    rsClientToRenderConnectionProxy.GetBitmap(id1, bitmap, success);
-    rsClientToServiceConnectionProxy.GetScreenHDRCapability(id1, screenHdrCapability);
-    rsClientToServiceConnectionProxy.GetPixelFormat(id1, pixelFormat);
-    rsClientToServiceConnectionProxy.SetPixelFormat(id1, pixelFormat);
-    bool res = false;
-    rsClientToRenderConnectionProxy.SetAncoForceDoDirect(true, res);
-    rsClientToRenderConnectionProxy.SetAncoForceDoDirect(false, res);
-    auto defaultScreenId = rsClientToServiceConnectionProxy.GetDefaultScreenId(screenId);
-    rsClientToServiceConnectionProxy.SetVirtualScreenStatus(defaultScreenId,
-        VirtualScreenStatus::VIRTUAL_SCREEN_INVALID_STATUS, success);
-    rsClientToServiceConnectionProxy.SetVirtualScreenStatus(defaultScreenId,
-        VirtualScreenStatus::VIRTUAL_SCREEN_PLAY, success);
-    rsClientToServiceConnectionProxy.SetVirtualScreenStatus(defaultScreenId,
-        VirtualScreenStatus::VIRTUAL_SCREEN_PAUSE, success);
-    return true;
-}
-bool DoSetVirtualScreenSurface(const uint8_t* data, size_t size)
-{
-    if (data == nullptr) {
-        return false;
-    }
-
-    float cpuMemSize = GetData<float>();
-    float gpuMemSize = GetData<float>();
-    sptr<IApplicationAgent> app;
-    MessageOption option;
-    EventInfo eventInfo;
-    GameStateData gameStateDataInfo;
-    MessageParcel messageParcel;
-    MessageParcel reply;
-    DataBaseRs info;
-    Rect srcRect;
-    std::string name("name");
-    uint64_t id1 = GetData<uint64_t>();
-    int64_t id2 = GetData<int64_t>();
-    uint32_t height = GetData<uint32_t>();
-    uint32_t width = GetData<uint32_t>();
+    uint32_t retureCode = GetData<uint32_t>();
+    bool success = GetData<bool>();
     int32_t expectedFrameRate = GetData<int32_t>();
-    bool transformEnabled = GetData<bool>();
-    std::shared_ptr<Media::PixelMap> pixelMap;
-    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
-    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
-    RSClientToServiceConnectionProxy rsClientToServiceConnectionProxy(remoteObject);
-    RSClientToRenderConnectionProxy rsClientToRenderConnectionProxy(remoteObject);
-    sptr<IConsumerSurface> consumer = IConsumerSurface::Create("DisplayNode");
-    sptr<IBufferProducer> producer = consumer->GetProducer();
-    sptr<Surface> surface = Surface::CreateSurfaceAsProducer(producer);
-    rsClientToServiceConnectionProxy.CreatePixelMapFromSurface(surface, srcRect, transformEnabled, pixelMap);
+
+    rsClientToRenderConnectionProxy.CommitTransaction(transactionData);
+    rsClientToRenderConnectionProxy.ExecuteSynchronousTask(task);
+    rsClientToServiceConnectionProxy.GetMemoryGraphic(pid, memoryGraphic);
+    rsClientToServiceConnectionProxy.GetMemoryGraphics(memoryGraphics);
+    rsClientToServiceConnectionProxy.GetTotalAppMemSize(cpuMemSize, gpuMemSize);
+    rsClientToServiceConnectionProxy.GetUniRenderEnabled(getUniRenderEnable);
+    rsClientToRenderConnectionProxy.CreateNode(config, createNodeSuccess);
+    sptr<Surface> sface = nullptr;
+    bool unobscure = false;
+    rsClientToRenderConnectionProxy.CreateNodeAndSurface(config, sface, unobscure);
+    sptr<IVSyncConnection> conn = nullptr;
+    VSyncConnParam vsyncConnParam = {id1, windowNodeId, false};
+    bool enable = GetData<bool>();
+    uint32_t powerStatus = GetData<uint32_t>();
+    int32_t backlightlevel = GetData<int32_t>();
+    uint64_t screenId = GetData<uint64_t>();
+    ScreenSamplingMode samplingMode = static_cast<ScreenSamplingMode>(
+        GetData<uint32_t>() % (static_cast<uint32_t>(ScreenSamplingMode::OFFSCREEN) + 1));
+    RSScreenModeInfo modeInfo;
+    int32_t resCode;
+
+    rsClientToServiceConnectionProxy.CreateVSyncConnection(conn, name, token, vsyncConnParam);
+    std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
+    rsClientToServiceConnectionProxy.CreatePixelMapFromSurface(surface, srcRect, pixelMap);
+    rsClientToRenderConnectionProxy.SetFocusAppInfo(appInfo, repCode);
+    rsClientToServiceConnectionProxy.GetDefaultScreenId(screenId);
+    rsClientToServiceConnectionProxy.GetActiveScreenId(screenId);
+    rsClientToServiceConnectionProxy.GetAllScreenIds();
     RSVirtualScreenOption vsOption;
     vsOption.name = name;
     vsOption.width = width;
@@ -344,17 +224,86 @@ bool DoSetVirtualScreenSurface(const uint8_t* data, size_t size)
     int32_t errorCode = 0;
     rsClientToServiceConnectionProxy.CreateVirtualScreen(vsOption, errorCode);
     rsClientToServiceConnectionProxy.SetVirtualScreenSurface(id1, surface);
+    rsClientToServiceConnectionProxy.RemoveVirtualScreen(id1);
+    rsClientToServiceConnectionProxy.SetScreenChangeCallback(callback);
+    rsClientToServiceConnectionProxy.SetScreenSwitchingNotifyCallback(switchingNotifyCallback);
+    rsClientToServiceConnectionProxy.SetScreenActiveMode(id1, width);
+    rsClientToServiceConnectionProxy.SetScreenActiveRect(id1, activeRect, retureCode);
+    rsClientToServiceConnectionProxy.SetScreenRefreshRate(id1, pid1, uid);
+    rsClientToServiceConnectionProxy.SetRefreshRateMode(pid1);
+    rsClientToServiceConnectionProxy.SyncFrameRateRange(id1, range, 0);
+    rsClientToServiceConnectionProxy.GetScreenCurrentRefreshRate(id1);
+    rsClientToServiceConnectionProxy.GetCurrentRefreshRateMode();
+    rsClientToServiceConnectionProxy.GetScreenSupportedRefreshRates(id1);
+    rsClientToServiceConnectionProxy.GetShowRefreshRateEnabled(enable);
+    rsClientToServiceConnectionProxy.SetShowRefreshRateEnabled(true, 0);
+    rsClientToServiceConnectionProxy.GetRealtimeRefreshRate(id1);
+    rsClientToServiceConnectionProxy.GetRefreshInfo(id1, getRefreshInfoEnable);
+    rsClientToServiceConnectionProxy.GetRefreshInfoToSP(id1, getRefreshInfoToSPEnable);
+    rsClientToServiceConnectionProxy.SetPhysicalScreenResolution(id1, width, height);
+    rsClientToServiceConnectionProxy.SetVirtualScreenResolution(id1, width, height);
+    rsClientToServiceConnectionProxy.SetRogScreenResolution(id1, width, height, samplingMode);
+    rsClientToServiceConnectionProxy.SetScreenPowerStatus(id1, status);
+    rsClientToRenderConnectionProxy.RegisterApplicationAgent(width, app);
+    rsClientToServiceConnectionProxy.GetVirtualScreenResolution(id1);
+    rsClientToServiceConnectionProxy.GetScreenActiveMode(id1, modeInfo);
+    rsClientToServiceConnectionProxy.GetScreenSupportedModes(id1);
+    rsClientToServiceConnectionProxy.GetScreenCapability(id1);
+    rsClientToServiceConnectionProxy.GetScreenPowerStatus(id1, powerStatus);
+    rsClientToServiceConnectionProxy.GetScreenData(id1);
+    rsClientToServiceConnectionProxy.GetScreenBacklight(id1, backlightlevel);
+    rsClientToServiceConnectionProxy.SetScreenBacklight(RsScreenBrightnessData(id1, width));
+    rsClientToRenderConnectionProxy.RegisterBufferAvailableListener(id1, callback2, true);
+    rsClientToRenderConnectionProxy.RegisterBufferClearListener(id1, callback3);
+    rsClientToServiceConnectionProxy.GetScreenSupportedColorGamuts(id1, mode);
+    rsClientToServiceConnectionProxy.GetScreenSupportedMetaDataKeys(id1, keys);
+    rsClientToServiceConnectionProxy.GetScreenColorGamut(id1, screenColorGamut);
+    rsClientToServiceConnectionProxy.SetScreenColorGamut(id1, uid);
+    rsClientToServiceConnectionProxy.SetScreenGamutMap(id1, screenGamutMap);
+    rsClientToServiceConnectionProxy.GetScreenHDRCapability(id1, screenHdrCapability);
+    rsClientToServiceConnectionProxy.GetPixelFormat(id1, pixelFormat);
+    rsClientToServiceConnectionProxy.SetPixelFormat(id1, pixelFormat);
+    rsClientToServiceConnectionProxy.GetScreenSupportedHDRFormats(id1, hdrFormats);
+    rsClientToServiceConnectionProxy.GetScreenHDRFormat(id1, screenHDRFormat);
+    rsClientToServiceConnectionProxy.SetScreenHDRFormat(id1, pid1);
+    rsClientToServiceConnectionProxy.SetVirtualScreenHDRMode(id1, virtualScreenHDRMode);
+    rsClientToServiceConnectionProxy.GetVirtualScreenHDRMode(id1, virtualScreenHDRMode);
+    rsClientToServiceConnectionProxy.GetScreenSupportedColorSpaces(id1, colorSpaces);
+    rsClientToServiceConnectionProxy.GetScreenColorSpace(id1, colorSpace);
+    rsClientToServiceConnectionProxy.SetScreenColorSpace(id1, colorSpace);
+    rsClientToServiceConnectionProxy.GetScreenType(id1, screenType);
+    rsClientToRenderConnectionProxy.GetBitmap(id1, bitmap, getBitmapSuccess);
+    rsClientToRenderConnectionProxy.GetPixelmap(id1, pixelmap, &rect, drawCmdList, getPixelmapSuccess);
+    rsClientToServiceConnectionProxy.RegisterTypeface(id1, typeface);
+    rsClientToServiceConnectionProxy.UnRegisterTypeface(id1);
+    rsClientToServiceConnectionProxy.SetScreenSkipFrameInterval(id1, width, resCode);
+    rsClientToServiceConnectionProxy.RegisterHgmConfigChangeCallback(rsIHgmConfigChangeCallback);
+    rsClientToServiceConnectionProxy.RegisterHgmRefreshRateModeChangeCallback(rsIHgmConfigChangeCallback);
+    rsClientToServiceConnectionProxy.RegisterHgmRefreshRateUpdateCallback(rsIHgmConfigChangeCallback);
+    rsClientToServiceConnectionProxy.RegisterFirstFrameCommitCallback(rsIFirstFrameCommitCallback);
+    rsClientToServiceConnectionProxy.RegisterExposedEventCallback(type, rsIExposedEventCallback);
+    rsClientToRenderConnectionProxy.SetSystemAnimatedScenes(systemAnimatedScenes, false, success);
+    rsClientToServiceConnectionProxy.ShowWatermark(watermarkImg, true);
+    rsClientToServiceConnectionProxy.ResizeVirtualScreen(id1, width, height);
+    rsClientToServiceConnectionProxy.ReportJankStats();
+    rsClientToServiceConnectionProxy.NotifyLightFactorStatus(1);
+    rsClientToServiceConnectionProxy.NotifyPackageEvent(width, packageList);
+    rsClientToServiceConnectionProxy.NotifyRefreshRateEvent(eventInfo);
+    rsClientToServiceConnectionProxy.NotifySoftVsyncRateDiscountEvent(1, name, 1);
+    rsClientToServiceConnectionProxy.NotifyTouchEvent(pid1, uid, sourceType);
+    rsClientToServiceConnectionProxy.NotifyDynamicModeEvent(true);
+    rsClientToServiceConnectionProxy.SetHgmExclusiveScreen(static_cast<ScreenId>(0));
+    rsClientToServiceConnectionProxy.SetHgmExclusiveScreen(std::nullopt);
     rsClientToServiceConnectionProxy.NotifyHgmConfigEvent(name, true);
     rsClientToServiceConnectionProxy.NotifyXComponentExpectedFrameRate(name, expectedFrameRate);
     rsClientToServiceConnectionProxy.ReportEventResponse(info);
     rsClientToServiceConnectionProxy.ReportEventComplete(info);
     rsClientToServiceConnectionProxy.ReportEventJankFrame(info);
-    rsClientToServiceConnectionProxy.NotifyDynamicModeEvent(true);
-    rsClientToServiceConnectionProxy.SetHgmExclusiveScreen(static_cast<ScreenId>(0));
-    rsClientToServiceConnectionProxy.SetHgmExclusiveScreen(std::nullopt);
-    rsClientToServiceConnectionProxy.NotifyRefreshRateEvent(eventInfo);
-    rsClientToServiceConnectionProxy.NotifySoftVsyncRateDiscountEvent(1, name, 1);
     rsClientToServiceConnectionProxy.ReportGameStateData(gameStateDataInfo);
+    rsClientToRenderConnectionProxy.SetHardwareEnabled(id1, true, SelfDrawingNodeType::DEFAULT, true);
+    rsClientToServiceConnectionProxy.SetCacheEnabledForRotation(true);
+    rsClientToServiceConnectionProxy.SetOnRemoteDiedCallback(onRemoteDiedCallback);
+    rsClientToServiceConnectionProxy.RunOnRemoteDiedCallback();
     rsClientToServiceConnectionProxy.GetActiveDirtyRegionInfo();
     rsClientToServiceConnectionProxy.GetGlobalDirtyRegionInfo();
     rsClientToServiceConnectionProxy.GetLayerComposeInfo();
@@ -362,61 +311,17 @@ bool DoSetVirtualScreenSurface(const uint8_t* data, size_t size)
     rsClientToServiceConnectionProxy.GetHdrOnDuration(id2);
     rsClientToServiceConnectionProxy.SetVmaCacheStatus(true);
     rsClientToServiceConnectionProxy.SetVmaCacheStatus(false);
+    rsClientToServiceConnectionProxy.SetVirtualScreenUsingStatus(true);
+    rsClientToServiceConnectionProxy.SetVirtualScreenUsingStatus(false);
+    rsClientToServiceConnectionProxy.SetCurtainScreenUsingStatus(true);
+    rsClientToRenderConnectionProxy.FillParcelWithTransactionData(transactionData, parcel);
     rsClientToServiceConnectionProxy.ReportDataBaseRs(messageParcel, reply, option, info);
     rsClientToServiceConnectionProxy.ReportGameStateDataRs(messageParcel, reply, option, gameStateDataInfo);
-    rsClientToServiceConnectionProxy.GetTotalAppMemSize(cpuMemSize, gpuMemSize);
-    rsClientToRenderConnectionProxy.RegisterApplicationAgent(width, app);
-    rsClientToServiceConnectionProxy.SetLayerTop(name, true);
-    rsClientToServiceConnectionProxy.SetForceRefresh(name, true);
+    rsClientToServiceConnectionProxy.RegisterFrameRateLinkerExpectedFpsUpdateCallback(pid1,
+        rsIFrameRateLinkerExpectedFpsUpdateCallback);
+    rsFrameRateLinkerExpectedFpsUpdateCallbackProxy.OnFrameRateLinkerExpectedFpsUpdate(pid, XCOMPONENT_ID, expectedFps);
+    rsClientToServiceConnectionProxy.GetRefreshInfoByPidAndUniqueId(pid, uniqueId, getRefreshInfoEnable);
     rsClientToServiceConnectionProxy.SetHdrForceHwcEnabled(name, true);
-    RSLiveDirectConfig liveDirectConfig;
-    liveDirectConfig.width = width;
-    liveDirectConfig.height = height;
-    liveDirectConfig.queueSize = GetData<uint32_t>();
-    liveDirectConfig.usage = GetData<uint64_t>();
-    liveDirectConfig.pixelFormat = GetData<int32_t>();
-    liveDirectConfig.colorSpace = GetData<int32_t>();
-    liveDirectConfig.rotation = GetData<int32_t>();
-    liveDirectConfig.refreshRate = GetData<uint32_t>();
-    sptr<Surface> liveDirectProducerSurface;
-    rsClientToServiceConnectionProxy.EnterLiveDirectMode(id1, liveDirectConfig, liveDirectProducerSurface);
-    rsClientToServiceConnectionProxy.ExitLiveDirectMode(id1);
-    return true;
-}
-bool DoSetScreenGamutMap(const uint8_t* data, size_t size)
-{
-    if (data == nullptr) {
-        return false;
-    }
-
-    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
-    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
-    std::shared_ptr<MessageParcel> parcel = std::make_shared<MessageParcel>();
-    RSClientToServiceConnectionProxy rsClientToServiceConnectionProxy(remoteObject);
-    RSClientToRenderConnectionProxy rsClientToRenderConnectionProxy(remoteObject);
-    auto transactionData = std::make_unique<RSTransactionData>();
-    GraphicCM_ColorSpaceType colorSpace = GraphicCM_ColorSpaceType::GRAPHIC_CM_SRGB_FULL;
-    std::vector<GraphicCM_ColorSpaceType> colorSpaces;
-    uint32_t width = GetData<uint32_t>();
-    ScreenPowerStatus status = (ScreenPowerStatus)width;
-    ScreenColorGamut screenColorGamut = (ScreenColorGamut)width;
-    ScreenGamutMap screenGamutMap = (ScreenGamutMap)width;
-    ScreenHDRFormat screenHDRFormat = (ScreenHDRFormat)width;
-    SystemAnimatedScenes systemAnimatedScenes = (SystemAnimatedScenes)width;
-    uint64_t id1 = GetData<uint64_t>();
-    bool success = GetData<bool>();
-    std::vector<std::string> packageList;
-    rsClientToServiceConnectionProxy.SetScreenPowerStatus(id1, status);
-    rsClientToServiceConnectionProxy.GetScreenColorGamut(id1, screenColorGamut);
-    rsClientToServiceConnectionProxy.SetScreenGamutMap(id1, screenGamutMap);
-    rsClientToServiceConnectionProxy.GetScreenHDRFormat(id1, screenHDRFormat);
-    rsClientToRenderConnectionProxy.SetSystemAnimatedScenes(systemAnimatedScenes, false, success);
-    rsClientToServiceConnectionProxy.NotifyPackageEvent(width, packageList);
-    rsClientToServiceConnectionProxy.GetScreenSupportedColorSpaces(id1, colorSpaces);
-    rsClientToServiceConnectionProxy.GetScreenColorSpace(id1, colorSpace);
-    rsClientToServiceConnectionProxy.SetScreenColorSpace(id1, colorSpace);
-    rsClientToRenderConnectionProxy.CommitTransaction(transactionData);
-    rsClientToRenderConnectionProxy.FillParcelWithTransactionData(transactionData, parcel);
     return true;
 }
 
@@ -465,13 +370,13 @@ bool DoSendVideoRateInfoFuzzTest(const uint8_t* data, size_t size)
     if (data == nullptr) {
         return false;
     }
-
+ 
     // get data
     std::unordered_map<std::string, std::string> videoRateInfo;
     std::string key = GetData<std::string>();
     std::string value = GetData<std::string>();
     videoRateInfo[key] = value;
-
+ 
     // test
     auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
     auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
@@ -612,12 +517,12 @@ bool DoAddVirtualScreenBlackList(const uint8_t* data, size_t size)
         NodeId nodeId = GetData<NodeId>();
         blackList.push_back(nodeId);
     }
-    int32_t repCode = GetData<int32_t>();
 
     // test
     auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
     auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
     RSClientToServiceConnectionProxy rsClientToServiceConnectionProxy(remoteObject);
+    int32_t repCode = 0;
     rsClientToServiceConnectionProxy.AddVirtualScreenBlackList(screenId, blackList, repCode);
     return true;
 }
@@ -636,12 +541,12 @@ bool DoRemoveVirtualScreenBlackList(const uint8_t* data, size_t size)
         NodeId nodeId = GetData<NodeId>();
         blackList.push_back(nodeId);
     }
-    int32_t repCode = GetData<int32_t>();
 
     // test
     auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
     auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
     RSClientToServiceConnectionProxy rsClientToServiceConnectionProxy(remoteObject);
+    int32_t repCode = 0;
     rsClientToServiceConnectionProxy.RemoveVirtualScreenBlackList(screenId, blackList, repCode);
     return true;
 }
@@ -710,6 +615,35 @@ bool DoResizeVirtualScreen(const uint8_t* data, size_t size)
     auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
     RSClientToServiceConnectionProxy rsClientToServiceConnectionProxy(remoteObject);
     rsClientToServiceConnectionProxy.ResizeVirtualScreen(screenId, width, height);
+    return true;
+}
+
+bool DoProfilerServiceFuzzTest(const uint8_t* data, size_t size)
+{
+    if (data == nullptr) {
+        return false;
+    }
+
+    // get data
+    HrpServiceDir baseDirType = HrpServiceDir::HRP_SERVICE_DIR_UNKNOWN;
+
+    std::string subDir = GetData<std::string>();
+    std::string subDir2 = GetData<std::string>();
+    std::string fileName = GetData<std::string>();
+    int32_t flags = GetData<int32_t>();
+    int32_t outFd = GetData<int32_t>();
+    HrpServiceDirInfo dirInfo{baseDirType, subDir, subDir2};
+
+    std::vector<HrpServiceFileInfo> outFiles;
+
+    // test
+    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
+    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
+    RSClientToServiceConnectionProxy rsClientToServiceConnectionProxy(remoteObject);
+
+    rsClientToServiceConnectionProxy.ProfilerServiceOpenFile(dirInfo, fileName, flags, outFd);
+    rsClientToServiceConnectionProxy.ProfilerServicePopulateFiles(dirInfo, 0, outFiles);
+    rsClientToServiceConnectionProxy.ProfilerIsSecureScreen();
     return true;
 }
 
@@ -796,17 +730,12 @@ bool DoFreezeScreen(const uint8_t* data, size_t size)
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     // initialize
-    OHOS::Rosen::DATA = data;
+    OHOS::Rosen::g_data = data;
     OHOS::Rosen::g_size = size;
     OHOS::Rosen::g_pos = 0;
 
     /* Run your code on data */
     OHOS::Rosen::DoSomethingInterestingWithMyAPI(data, size);
-    OHOS::Rosen::DoGetMemoryGraphics();
-    OHOS::Rosen::DoRemoveVirtualScreen(data, size);
-    OHOS::Rosen::DoSetVirtualScreenUsingStatus(data, size);
-    OHOS::Rosen::DoSetVirtualScreenSurface(data, size);
-    OHOS::Rosen::DoSetScreenGamutMap(data, size);
 #ifdef TP_FEATURE_ENABLE
     OHOS::Rosen::DoSetTpFeatureConfigFuzzTest(data, size);
 #endif
@@ -824,6 +753,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     OHOS::Rosen::DoRemoveVirtualScreenWhiteList(data, size);
     OHOS::Rosen::DoResizeVirtualScreen(data, size);
     OHOS::Rosen::DoSetVirtualScreenAutoRotation(data, size);
+    OHOS::Rosen::DoProfilerServiceFuzzTest(data, size);
     OHOS::Rosen::DoClearUifirstCache(data, size);
     OHOS::Rosen::DoGetScreenHDRStatus(data, size);
     OHOS::Rosen::DoTakeSurfaceCaptureWithAllWindows(data, size);

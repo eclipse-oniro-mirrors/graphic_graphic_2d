@@ -72,20 +72,18 @@ public:
                                     Uint64, SmallVectorVector4f, Uint64, PropertyUpdateType);
     ADD_RANDOM_COMMAND_WITH_PARAM_4(RSUpdatePropertyPixelMap,
                                     Uint64, PixelMap, Uint64, PropertyUpdateType);
-    ADD_RANDOM_COMMAND_WITH_PARAM_4(RSUpdatePropertyShadowBlenderPara,
-                                    Uint64, RSShadowBlenderPara, Uint64, PropertyUpdateType);
-    ADD_RANDOM_COMMAND_WITH_PARAM_4(RSUpdatePropertyHdrDarkenBlenderPara,
-                                    Uint64, RSHdrDarkenBlenderPara, Uint64, PropertyUpdateType);
     ADD_RANDOM_COMMAND_WITH_PARAM_4(RSUpdatePropertyShort,
                                     Uint64, Short, Uint64, PropertyUpdateType);
     ADD_RANDOM_COMMAND_WITH_PARAM_4(RSUpdatePropertyNGFilterBase,
                                     Uint64, RSNGFilterPtr, Uint64, PropertyUpdateType);
-    ADD_RANDOM_COMMAND_WITH_PARAM_4(RSUpdatePropertyNGShaderBase,
-                                    Uint64, RSNGShaderPtr, Uint64, PropertyUpdateType);
     ADD_RANDOM_COMMAND_WITH_PARAM_4(RSUpdatePropertyNGMaskBase,
                                     Uint64, RSNGMaskPtr, Uint64, PropertyUpdateType);
+    ADD_RANDOM_COMMAND_WITH_PARAM_4(RSUpdatePropertyNGShaderBase,
+                                    Uint64, RSNGShaderPtr, Uint64, PropertyUpdateType);
     ADD_RANDOM_COMMAND_WITH_PARAM_4(RSUpdatePropertyNGShapeBase,
                                     Uint64, RSNGShapePtr, Uint64, PropertyUpdateType);
+    ADD_RANDOM_COMMAND_WITH_PARAM_4(RSUpdatePropertyNGBlenderBase,
+                                    Uint64, RSNGBlenderPtr, Uint64, PropertyUpdateType);
 
     ADD_RANDOM_COMMAND_WITH_PARAM_3(RSSetFreeze, Uint64, Bool, Bool);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSetNodeName, Uint64, String);
@@ -109,6 +107,7 @@ public:
     ADD_RANDOM_COMMAND_WITH_PARAM_4(RSCommitDumpClientNodeTree, Uint64, Pid, Uint32, String);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSetUIContextToken, Uint64, Uint64);
     ADD_RANDOM_COMMAND_WITH_PARAM_2(RSMarkRepaintBoundary, Uint64, Bool);
+    ADD_RANDOM_COMMAND_WITH_PARAM_2(RSSetNodeTargetRate, Uint64, Uint32);
     ADD_RANDOM_COMMAND_WITH_PARAM_5(RSModifierNGAttachProperty,
                                     Uint64, Uint64, RSModifierType, RSPropertyType, RSRenderPropertyBaseSharedPtr);
     ADD_RANDOM_COMMAND_WITH_PARAM_4(RSModifierNGDetachProperty,

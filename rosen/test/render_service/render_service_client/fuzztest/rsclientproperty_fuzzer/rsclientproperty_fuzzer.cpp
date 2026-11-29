@@ -28,13 +28,13 @@
 namespace OHOS {
 namespace Rosen {
 namespace {
-const uint8_t* DATA = nullptr;
+const uint8_t* g_data = nullptr;
 size_t g_size = 0;
 size_t g_pos;
 } // namespace
 
 /*
- * describe: get data from outside untrusted data(DATA) which size is according to sizeof(T)
+ * describe: get data from outside untrusted data(g_data) which size is according to sizeof(T)
  * tips: only support basic type
  */
 template<class T>
@@ -42,10 +42,10 @@ T GetData()
 {
     T object {};
     size_t objectSize = sizeof(object);
-    if (DATA == nullptr || objectSize > g_size - g_pos) {
+    if (g_data == nullptr || objectSize > g_size - g_pos) {
         return object;
     }
-    errno_t ret = memcpy_s(&object, objectSize, DATA + g_pos, objectSize);
+    errno_t ret = memcpy_s(&object, objectSize, g_data + g_pos, objectSize);
     if (ret != EOK) {
         return {};
     }
@@ -59,8 +59,7 @@ bool Init(const uint8_t* data, size_t size)
         return false;
     }
 
-    // initialize
-    DATA = data;
+    g_data = data;
     g_size = size;
     g_pos = 0;
     return true;
@@ -419,9 +418,6 @@ bool DoUpdateToRender005(const uint8_t* data, size_t size)
     auto pixelmap = std::make_shared<Media::PixelMap>();
     RSProperty rsPropertyPixelMap(pixelmap);
     rsPropertyPixelMap.UpdateToRender(pixelmap, EnumNumber);
-    RSShadowBlenderPara shadowBlenderPara;
-    RSProperty rsPropertyShadowBlenderPara(shadowBlenderPara);
-    rsPropertyShadowBlenderPara.UpdateToRender(shadowBlenderPara, EnumNumber);
     RSHdrDarkenBlenderPara hdrDarkenBlenderPara;
     RSProperty rsPropertyHdrDarkenBlenderPara(hdrDarkenBlenderPara);
     rsPropertyHdrDarkenBlenderPara.UpdateToRender(hdrDarkenBlenderPara, EnumNumber);

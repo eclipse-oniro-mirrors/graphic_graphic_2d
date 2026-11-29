@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025~2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -65,7 +65,6 @@ void DoBlend(FuzzedDataProvider& fdp)
 {
     auto modifier = std::make_shared<ModifierNG::RSBlendRenderModifier>();
     RSProperties properties;
-    properties.SetFgBrightnessSaturation(fdp.ConsumeFloatingPoint<float>());
     modifier->ResetProperties(properties);
 }
 

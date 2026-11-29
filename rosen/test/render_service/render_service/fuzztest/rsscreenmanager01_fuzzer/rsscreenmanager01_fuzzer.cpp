@@ -21,13 +21,13 @@
 #include "screen_manager/rs_screen.h"
 #include "screen_manager/rs_screen_manager.h"
 #include "screen_manager/screen_types.h"
-#include "common/rs_live_direct_def.h"
 
 namespace OHOS {
 namespace Rosen {
 
 sptr<RSScreenManager> g_screenManager;
 std::shared_ptr<RSScreen> g_virtualScreen;
+
 namespace {
 constexpr uint8_t DO_SET_SCREEN_ACTIVE_MODE = 0;
 constexpr uint8_t DO_SET_SCREEN_POWER_STATUS = 1;
@@ -40,9 +40,7 @@ constexpr uint8_t DO_SET_PIXEL_FORMAT = 7;
 constexpr uint8_t DO_SET_SCREEN_CONSTRAINT = 8;
 constexpr uint8_t DO_SET_VIRTUAL_SCREEN_RESOLUTION = 9;
 constexpr uint8_t DO_SET_VIRTUAL_SCREEN_HDR_MODE = 10;
-constexpr uint8_t DO_ENTER_LIVE_DIRECT_MODE = 11;
-constexpr uint8_t DO_EXIT_LIVE_DIRECT_MODE = 12;
-constexpr uint8_t TARGET_SIZE = 13;
+constexpr uint8_t TARGET_SIZE = 11;
 
 constexpr uint8_t SCREEN_POWER_STATUS_SIZE = 11;
 constexpr uint8_t SCREEN_ROTATION_SIZE = 5;
@@ -148,42 +146,6 @@ void DoSetVirtualScreenHDRMode(FuzzedDataProvider& fdp)
     }
     HDRMode mode = static_cast<HDRMode>(fdp.ConsumeIntegral<uint32_t>());
     g_screenManager->SetVirtualScreenHDRMode(id, mode);
-    if (useExistingScreen) {
-        g_screenManager->screens_[id] = nullptr;
-    }
-}
-
-void DoEnterLiveDirectMode(FuzzedDataProvider& fdp)
-{
-    bool useExistingScreen = fdp.ConsumeBool();
-    ScreenId id = fdp.ConsumeIntegral<ScreenId>();
-    if (useExistingScreen) {
-        g_screenManager->screens_[id] = g_virtualScreen;
-    }
-    RSLiveDirectConfig config;
-    config.width = fdp.ConsumeIntegral<uint32_t>();
-    config.height = fdp.ConsumeIntegral<uint32_t>();
-    config.queueSize = fdp.ConsumeIntegral<uint32_t>();
-    config.usage = fdp.ConsumeIntegral<uint64_t>();
-    config.pixelFormat = fdp.ConsumeIntegral<int32_t>();
-    config.colorSpace = fdp.ConsumeIntegral<int32_t>();
-    config.rotation = fdp.ConsumeIntegral<int32_t>();
-    config.refreshRate = fdp.ConsumeIntegral<uint32_t>();
-    sptr<Surface> producerSurface;
-    g_screenManager->EnterLiveDirectMode(id, config, producerSurface);
-    if (useExistingScreen) {
-        g_screenManager->screens_[id] = nullptr;
-    }
-}
-
-void DoExitLiveDirectMode(FuzzedDataProvider& fdp)
-{
-    bool useExistingScreen = fdp.ConsumeBool();
-    ScreenId id = fdp.ConsumeIntegral<ScreenId>();
-    if (useExistingScreen) {
-        g_screenManager->screens_[id] = g_virtualScreen;
-    }
-    g_screenManager->ExitLiveDirectMode(id);
     if (useExistingScreen) {
         g_screenManager->screens_[id] = nullptr;
     }
@@ -317,12 +279,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
             break;
         case OHOS::Rosen::DO_SET_VIRTUAL_SCREEN_HDR_MODE:
             OHOS::Rosen::DoSetVirtualScreenHDRMode(fdp);
-            break;
-        case OHOS::Rosen::DO_ENTER_LIVE_DIRECT_MODE:
-            OHOS::Rosen::DoEnterLiveDirectMode(fdp);
-            break;
-        case OHOS::Rosen::DO_EXIT_LIVE_DIRECT_MODE:
-            OHOS::Rosen::DoExitLiveDirectMode(fdp);
             break;
         default:
             return -1;
