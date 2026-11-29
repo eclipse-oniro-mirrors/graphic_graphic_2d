@@ -180,19 +180,6 @@ static const std::unordered_map<RSUINodeType, std::string> RSUINodeTypeStrs = {
 std::once_flag flag_;
 } // namespace
 
-const std::array<std::pair<uint16_t, uint16_t>, 3> RSNode::lazyLoadCommandTypes_{{
-    {RSCommandType::RS_NODE, RSNodeCommandType::ADD_MODIFIER_NG},
-    {RSCommandType::RS_NODE, RSNodeCommandType::MARK_REPAINT_BOUNDARY},
-    {RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_DESTROY}
-}};
-
-const std::array<std::pair<uint16_t, uint16_t>, 4> RSNode::childOpCommandTypes_{{
-    {RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_ADD_CHILD},
-    {RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_REMOVE_CHILD},
-    {RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_CLEAR_CHILDREN},
-    {RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_MOVE_CHILD}
-}};
-
 RSNode::RSNode(bool isRenderServiceNode, NodeId id, bool isTextureExportNode, std::shared_ptr<RSUIContext> rsUIContext,
     bool isOnTheTree)
     : isRenderServiceNode_(isRenderServiceNode), isTextureExportNode_(isTextureExportNode), isOnTheTree_(isOnTheTree),
@@ -591,8 +578,6 @@ void RSNode::AddAnimationInner(const std::shared_ptr<RSAnimation>& animation)
     std::unique_lock<std::recursive_mutex> lock(animationMutex_);
     animations_.emplace(animation->GetId(), animation);
     animatingPropertyNum_[animation->GetPropertyId()]++;
-    SetDrawNode();
-    SetDrawNodeType(DrawNodeType::DrawPropertyType);
 }
 
 void RSNode::RemoveAnimationInner(const std::shared_ptr<RSAnimation>& animation)
@@ -3362,51 +3347,6 @@ void RSNode::PopFrontRSCmdModifierQueue()
     }
 }
 
-void RSNode::LoadRenderNodeIfNeed() const
-{
-    std::unique_lock<std::recursive_mutex> lock(lazyLoadMutex_);
-    if (!lazyLoad_) {
-        return;
-    }
-
-    for (auto& command : lazyLoadCommands_) {
-        AddCommandInner(command.command_, command.isRenderServiceCommand_, command.followType_, command.nodeId_);
-    }
-    lazyLoadCommands_.clear();
-    lazyLoad_ = false;
-    if (nodeState_ == RSNodeState::LAZY_LOAD) {
-        nodeState_ = RSNodeState::ACTIVE;
-    } else {
-        RS_LOGE("LoadRenderNodeIfNeed: nodeState_ is not LAZY_LOAD, nodeId: %{public}" PRIu64
-            ", current state: %{public}d", id_, static_cast<int>(nodeState_));
-    }
-    int index{0};
-    for (auto weakChild : children_) {
-        auto child = weakChild.lock();
-        if (child == nullptr) {
-            continue;
-        }
-        // since LoadRenderNodeIfNeed may called before addchild,
-        // we must rebuildtree here incase child node can not be found in map
-        child->RebuildTree();
-        // construct command using child's GetHierarchyCommandNodeId(), not GetId()
-        auto childId = child->GetHierarchyCommandNodeId();
-        std::unique_ptr<RSCommand> command = std::make_unique<RSBaseNodeAddChild>(id_, childId, index);
-        AddCommandInner(command, IsRenderServiceNode(), GetFollowType(), id_);
-        if (child->GetRSUIContext() != GetRSUIContext()) {
-            std::unique_ptr<RSCommand> child_command = std::make_unique<RSBaseNodeAddChild>(id_, childId, index);
-            child->AddCommandInner(child_command, IsRenderServiceNode(), GetFollowType(), id_);
-        }
-        ++index;
-    }
-    NotifyPageNodeChanged();
-}
-
-void RSNode::ReleaseInRender()
-{
-    SetNodeState(RSNodeState::INACTIVE);
-}
-
 void RSNode::DoFlushModifier()
 {
     std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
@@ -3684,17 +3624,23 @@ void RSNode::RegisterTransitionPair(const std::shared_ptr<RSUIContext> rsUIConte
     }
     RS_TRACE_NAME_FMT("RSNode::RegisterTransitionPair inNodeId: %" PRIu64 " outNodeId: %" PRIu64 " isInSameWindow: %d",
         inNodeId, outNodeId, isInSameWindow);
+    if (auto inNode = rsUIContext->GetNodeMap().GetNode<RSNode>(inNodeId)) {
+        inNode->transitionPairInfo_.reset();
+        inNode->SetDrawNode();
+        inNode->RebuildTree();
+        inNode->transitionPairInfo_ = TransitionPairInfo{ inNodeId, outNodeId, isInSameWindow };
+    }
+    if (auto outNode = rsUIContext->GetNodeMap().GetNode<RSNode>(outNodeId)) {
+        outNode->transitionPairInfo_.reset();
+        outNode->SetDrawNode();
+        outNode->RebuildTree();
+        outNode->transitionPairInfo_ = TransitionPairInfo{ inNodeId, outNodeId, isInSameWindow };
+    }
     std::unique_ptr<RSCommand> command = std::make_unique<RSRegisterGeometryTransitionNodePair>(inNodeId, outNodeId,
         isInSameWindow);
     auto transaction = rsUIContext->GetRSTransaction();
     if (transaction != nullptr) {
         transaction->AddCommand(command, true);
-    }
-    if (auto inNode = rsUIContext->GetNodeMap().GetNode<RSNode>(inNodeId)) {
-        inNode->transitionPairInfo_ = TransitionPairInfo{ inNodeId, outNodeId, isInSameWindow };
-    }
-    if (auto outNode = rsUIContext->GetNodeMap().GetNode<RSNode>(outNodeId)) {
-        outNode->transitionPairInfo_ = TransitionPairInfo{ inNodeId, outNodeId, isInSameWindow };
     }
 }
 
@@ -4127,22 +4073,8 @@ bool RSNode::FlushCachedModifiersRecursively()
 
 bool RSNode::SetNodeState(RSNodeState state)
 {
-    RSNodeState oldState = nodeState_;
-    if (oldState == state) {
-        return true;
-    }
-    bool isValidTransition = (oldState == RSNodeState::ACTIVE && state == RSNodeState::INACTIVE) ||
-                            (oldState == RSNodeState::INACTIVE && state == RSNodeState::ACTIVE) ||
-                            (oldState == RSNodeState::LAZY_LOAD && state == RSNodeState::ACTIVE);
-    
-    if (isValidTransition) {
-        nodeState_ = state;
-        return true;
-    } else {
-        ROSEN_LOGE("RSNode::SetNodeState: invalid state transition nodeid %{public}" PRIu64
-            ", from %{public}d to %{public}d", GetId(), static_cast<int>(oldState), static_cast<int>(state));
-        return false;
-    }
+    nodeState_.store(state, std::memory_order_relaxed);
+    return true;
 }
 
 void RSNode::AddChild(SharedPtr child, int index)
@@ -4151,7 +4083,14 @@ void RSNode::AddChild(SharedPtr child, int index)
         ROSEN_LOGE("RSNode::AddChild, child is nullptr");
         return;
     }
-    child->RebuildTree();
+    if (GetNodeState() == RSNodeState::ACTIVE) {
+        if (child->shadowNodeFlag_) {
+            if (SharedPtr childInMap = GetNodeInMap(child->GetId())) {
+                childInMap->RebuildTree();
+            }
+        }
+        child->RebuildTree();
+    }
     if (!IsTextureExportNode() && child->IsTextureExportNode() && AddCompositeNodeChild(child, index)) {
         return;
     }
@@ -4165,13 +4104,6 @@ void RSNode::AddChild(SharedPtr child, int index)
     }
     if (frameNodeId_ < 0) {
         child->SetDrawNode();
-    }
-    if (child->shadowNodeFlag_) {
-        if (SharedPtr childInMap = GetNodeInMap(child->GetId())) {
-            childInMap->LoadRenderNodeIfNeed();
-        }
-    } else {
-        child->LoadRenderNodeIfNeed();
     }
     AddChildInner(child, index);
 }
@@ -4479,15 +4411,16 @@ void RSNode::ClearChildren()
 
 bool RSNode::ReCreateNodeInRender()
 {
-    if (GetNodeState() == RSNodeState::LAZY_LOAD) {
-        // Skip rebuilding the LAZY_LOAD node itself, but keep rebuilding its subtree.
-        return true;
-    }
     if (GetNodeState() == RSNodeState::ACTIVE) {
         // ACTIVE node don't need rebuild
         return false;
     }
     SetNodeState(RSNodeState::ACTIVE);
+    if (IsRenderServiceNode()) {
+        hasCreateRenderNodeInRS_ = true;
+    } else {
+        hasCreateRenderNodeInRT_ = true;
+    }
     // 恢复node
     CreateRenderNode();
 
@@ -4557,9 +4490,6 @@ void RSNode::RebuildTree()
     if (GetNodeState() != RSNodeState::INACTIVE) {
         return;
     }
-    if (auto rsUIContext = GetRSUIContext()) {
-        rsUIContext->SetRebuildState(RebuildState::Rebuilding);
-    }
     if (isTextureExportNode_) {
         return;
     }
@@ -4586,7 +4516,7 @@ void RSNode::_RebuildTreeLevel(const std::vector<std::tuple<RSNode*, RSNode*, si
     if (level.empty()) {
         return;
     }
- 
+
     std::vector<std::tuple<RSNode*, RSNode*, size_t>> nextLevel;
     for (const auto& [node, parent, childIndex] : level) {
         if (node->ReCreateNodeInRender()) {
@@ -4597,14 +4527,11 @@ void RSNode::_RebuildTreeLevel(const std::vector<std::tuple<RSNode*, RSNode*, si
                 }
             }
         }
- 
-        if (GetNodeState() != RSNodeState::LAZY_LOAD) {
-            // LAZY_LOAD will rebuild its child relationship in LoadRenderNodeIfNeed
-            auto childId = node->GetHierarchyCommandNodeId();
-            auto parentId = parent->GetHierarchyCommandNodeId();
-            std::unique_ptr<RSCommand> command = std::make_unique<RSBaseNodeAddChild>(parentId, childId, childIndex);
-            AddCommand(command, IsRenderServiceNode(), GetFollowType(), parentId);
-        }
+
+        auto childId = node->GetHierarchyCommandNodeId();
+        auto parentId = parent->GetHierarchyCommandNodeId();
+        std::unique_ptr<RSCommand> command = std::make_unique<RSBaseNodeAddChild>(parentId, childId, childIndex);
+        AddCommand(command, IsRenderServiceNode(), GetFollowType(), parentId);
     }
     _RebuildTreeLevel(nextLevel);
 }
@@ -4615,7 +4542,7 @@ bool RSNode::CheckAndWaitForNodeRebuild()
     if (rsUIContext == nullptr) {
         return true;
     }
-    if (nodeState_ == RSNodeState::ACTIVE) {
+    if (GetNodeState() == RSNodeState::ACTIVE) {
         RebuildState states = rsUIContext->GetRebuildState();
         if (states == RebuildState::Normal) {
             return true;
@@ -4623,6 +4550,7 @@ bool RSNode::CheckAndWaitForNodeRebuild()
             return rsUIContext->WaitForRebuildNormal();
         }
     }
+    rsUIContext->SetRebuildState(RebuildState::Rebuilding);
     RebuildTree();
     if (auto transaction = GetRSTransaction()) {
         transaction->FlushImplicitTransaction();
@@ -4649,10 +4577,11 @@ void RSNode::SetTextureExport(bool isTextureExportNode)
     if (exportTypeChangedCallback_) {
         exportTypeChangedCallback_(isTextureExportNode);
     }
-    if (GetNodeState() == RSNodeState::INACTIVE) {
+    if (!isTextureExportNode_ && GetNodeState() == RSNodeState::INACTIVE) {
         RebuildTree();
         return;
     }
+    SetNodeState(RSNodeState::ACTIVE);
     if ((isTextureExportNode_ && !hasCreateRenderNodeInRT_) ||
         (!isTextureExportNode_ && !hasCreateRenderNodeInRS_)) {
         CreateRenderNodeForTextureExportSwitch();
@@ -4881,8 +4810,8 @@ std::string RSNode::DumpNodeState() const
             return "ACTIVE";
         case RSNodeState::INACTIVE:
             return "INACTIVE";
-        case RSNodeState::LAZY_LOAD:
-            return "LAZY_LOAD";
+        default:
+            return "UNKNOWN";
     }
 }
 
@@ -4955,7 +4884,6 @@ std::string RSNode::DumpNode(int depth) const
         ss << std::to_string(child.lock() ? child.lock()->GetId() : -1) << " ";
     }
     ss << "]";
-    ss << " lazyLoad[" << std::to_string(lazyLoad_) << "]";
     ss << " nodeState[" << DumpNodeState() << "]";
     ss << " isDrawNode[" << GetIsDrawn() << "]";
 
@@ -5011,9 +4939,12 @@ void RSNode::SetInstanceId(int32_t instanceId)
     }
 }
 
-bool RSNode::AddCommandInner(std::unique_ptr<RSCommand>& command, bool isRenderServiceCommand,
+bool RSNode::AddCommand(std::unique_ptr<RSCommand>& command, bool isRenderServiceCommand,
     FollowType followType, NodeId nodeId) const
 {
+    if (GetNodeState() != RSNodeState::ACTIVE) {
+        return true;
+    }
     auto transaction = GetRSTransaction();
     if (transaction != nullptr) {
         transaction->AddCommand(command, isRenderServiceCommand, followType, nodeId);
@@ -5026,31 +4957,6 @@ bool RSNode::AddCommandInner(std::unique_ptr<RSCommand>& command, bool isRenderS
         transactionProxy->AddCommand(command, isRenderServiceCommand, followType, nodeId);
     }
     return true;
-}
-
-bool RSNode::AddCommand(std::unique_ptr<RSCommand>& command, bool isRenderServiceCommand,
-    FollowType followType, NodeId nodeId) const
-{
-    {
-        std::unique_lock<std::recursive_mutex> lock(lazyLoadMutex_);
-        if (lazyLoad_) {
-            constexpr size_t maxLazyCommandSize{8};
-            if (IsLazyLoadCommand(*command) && lazyLoadCommands_.size() < maxLazyCommandSize) {
-                lazyLoadCommands_.emplace_back(std::move(command), isRenderServiceCommand, followType, nodeId);
-                return true;
-            }
-            // lazy loaded nodes intercept child operations
-            if (IsChildOperationCommand(*command)) {
-                constexpr size_t maxChildrenSize{8};
-                if (children_.size() >= maxChildrenSize) {
-                    LoadRenderNodeIfNeed();
-                }
-                return true;
-            }
-            LoadRenderNodeIfNeed();
-        }
-    }
-    return AddCommandInner(command, isRenderServiceCommand, followType, nodeId);
 }
 
 uint64_t RSNode::GetUIContextToken() const
@@ -5113,6 +5019,9 @@ void RSNode::AddModifierInner(const std::shared_ptr<ModifierNG::RSModifier> modi
         }
         NotifyPageNodeChanged();
         modifiersNG_.emplace(modifier->GetId(), modifier);
+        if (GetNodeState() != RSNodeState::ACTIVE) {
+            return;
+        }
     }
     if (modifier->IsCustom()) {
         std::static_pointer_cast<ModifierNG::RSCustomModifier>(modifier)->UpdateDrawCmdList();
