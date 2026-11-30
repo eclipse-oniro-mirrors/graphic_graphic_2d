@@ -877,6 +877,7 @@ OH_Drawing_PositionAndAffinity* OH_Drawing_TypographyGetGlyphPositionAtCoordinat
     if (originalPositionAndAffinity == nullptr) {
         return nullptr;
     }
+    *originalPositionAndAffinity = GetTypography(typography)->GetGlyphIndexByCoordinate(dx, dy);
     return (OH_Drawing_PositionAndAffinity*)originalPositionAndAffinity;
 }
 
