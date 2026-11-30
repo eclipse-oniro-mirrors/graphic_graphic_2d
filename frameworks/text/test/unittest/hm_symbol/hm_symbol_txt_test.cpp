@@ -13,9 +13,10 @@
  * limitations under the License.
  */
 
-#include "gtest/gtest.h"
-#include "rosen_text/text_style.h"
 #include "convert.h"
+#include "gtest/gtest.h"
+#include "hm_symbol_txt.h"
+#include "rosen_text/text_style.h"
 #include "symbol_engine/hm_symbol_run.h"
 
 using namespace testing;
@@ -1180,4 +1181,24 @@ HWTEST_F(OHHmSymbolTxtTest, SetRenderUIColors_Convert_HDR001, TestSize.Level0)
     EXPECT_FLOAT_EQ(uiColorResults[0].GetHeadroom(), 1.0f);
 }
 } // namespace Rosen
+/*
+ * @tc.name: SetRenderColorAlpha001
+ * @tc.desc: DrawingSColor alpha is a normalised float and must survive the round trip
+ * @tc.type: FUNC
+ */
+HWTEST_F(OHHmSymbolTxtTest, SetRenderColorAlpha001, TestSize.Level0)
+{
+    OHOS::Rosen::HMSymbolTxt symbolTxt;
+    Drawing::DrawingSColor halfTransparent {0.5f, 0x11, 0x22, 0x33};
+    symbolTxt.SetRenderColor(halfTransparent);
+
+    std::vector<Drawing::DrawingSColor> colors = symbolTxt.GetRenderColor();
+    ASSERT_EQ(colors.size(), 1);
+    // Before the fix the float alpha was stored through the uint32 SetRgb parameter, so the
+    // round trip returned about 1/255 instead of 0.5.
+    EXPECT_NEAR(colors[0].a, 0.5f, 0.01f);
+    EXPECT_EQ(colors[0].r, 0x11);
+    EXPECT_EQ(colors[0].g, 0x22);
+    EXPECT_EQ(colors[0].b, 0x33);
+}
 } // namespace OHOS
