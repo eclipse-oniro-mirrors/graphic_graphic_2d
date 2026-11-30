@@ -389,10 +389,18 @@ ani_status AniTextUtils::ReadOptionalStringField(
 {
     ani_ref ref = nullptr;
     ani_status result = AniTextUtils::ReadOptionalField(env, obj, getPropertyMethod, ref);
-    if (result == ANI_OK && ref != nullptr) {
-        result = AniTextUtils::AniToStdStringUtf8(env, reinterpret_cast<ani_string>(ref), str);
+    if (result != ANI_OK || ref == nullptr) {
+        return result;
     }
-    return result;
+    // The property is declared as string in ArkTS but arrives as a raw ref; a non-string value must
+    // not be reinterpret_cast to ani_string.
+    ani_boolean isString = ANI_FALSE;
+    env->Object_InstanceOf(reinterpret_cast<ani_object>(ref), AniGlobalClass::GetInstance().aniString, &isString);
+    if (!isString) {
+        TEXT_LOGE("Optional field is not a string");
+        return ANI_INVALID_ARGS;
+    }
+    return AniTextUtils::AniToStdStringUtf8(env, reinterpret_cast<ani_string>(ref), str);
 }
 
 ani_status AniTextUtils::ReadOptionalU16StringField(
@@ -400,10 +408,17 @@ ani_status AniTextUtils::ReadOptionalU16StringField(
 {
     ani_ref ref = nullptr;
     ani_status result = AniTextUtils::ReadOptionalField(env, obj, getPropertyMethod, ref);
-    if (result == ANI_OK && ref != nullptr) {
-        result = AniTextUtils::AniToStdStringUtf16(env, reinterpret_cast<ani_string>(ref), str);
+    if (result != ANI_OK || ref == nullptr) {
+        return result;
     }
-    return result;
+    // Same as the UTF-8 variant: verify the runtime type before treating the ref as a string.
+    ani_boolean isString = ANI_FALSE;
+    env->Object_InstanceOf(reinterpret_cast<ani_object>(ref), AniGlobalClass::GetInstance().aniString, &isString);
+    if (!isString) {
+        TEXT_LOGE("Optional field is not a string");
+        return ANI_INVALID_ARGS;
+    }
+    return AniTextUtils::AniToStdStringUtf16(env, reinterpret_cast<ani_string>(ref), str);
 }
 
 ani_status AniTextUtils::ReadOptionalBoolField(
