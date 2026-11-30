@@ -282,6 +282,12 @@ ohos_unittest("RSRenderToServiceConnectionTest") {
 ohos_unittest("RSClientToServiceConnectionTest") {
     module_out_path = module_output_path
 
+    sanitize = {
+        cfi = true
+        cfi_cross_dso = true
+        debug = true
+    }
+
     sources = [ "rs_client_to_service_connection_test.cpp" ]
 
     cflags = [
@@ -349,6 +355,9 @@ ohos_unittest("RSClientToServiceConnectionTest") {
         "ipc:ipc_core",
         "samgr:samgr_proxy",
         "skia:skia_canvaskit",
+        "egl:libEGL",
+        "opengles:libGLES",
+        "libxml2:libxml2",
     ]
 
     if (use_memmgr_plugin) {
