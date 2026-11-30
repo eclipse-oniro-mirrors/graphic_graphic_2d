@@ -27,6 +27,11 @@ ani_status AniTypographicBoundsConverter::ParseTypographicBoundsToAni(
     obj = AniTextUtils::CreateAniObject(env, AniGlobalClass::GetInstance().typographicBounds,
         AniGlobalMethod::GetInstance().typographicBoundsCtor, ani_double(ascent), ani_double(descent),
         ani_double(leading), ani_double(width));
+    // CreateAniObject returns an undefined object on failure, so a null check would never fire.
+    if (AniTextUtils::IsUndefined(env, obj)) {
+        TEXT_LOGE("Failed to create typographicBounds object");
+        return ANI_ERROR;
+    }
     return ANI_OK;
 }
 } // namespace OHOS::Text::ANI

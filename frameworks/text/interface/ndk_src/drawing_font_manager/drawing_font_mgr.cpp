@@ -232,12 +232,15 @@ OH_Drawing_FontStyleStruct OH_Drawing_FontStyleSetGetStyle(
     fontStyleStruct.weight = FONT_WEIGHT_400;
     fontStyleStruct.width = FONT_WIDTH_NORMAL;
     fontStyleStruct.slant = FONT_STYLE_NORMAL;
+    // The out parameter must be cleared on every failure path, including the argument check below.
+    if (styleName != nullptr) {
+        *styleName = nullptr;
+    }
     if (styleName == nullptr || fontStyleSet == nullptr || index < 0) {
         return fontStyleStruct;
     }
     FontStyleSet* converFontStyleSet = CastToFontStyleSet(fontStyleSet);
     if (converFontStyleSet == nullptr) {
-        *styleName = nullptr;
         return fontStyleStruct;
     }
     FontStyle tempFontStyle;

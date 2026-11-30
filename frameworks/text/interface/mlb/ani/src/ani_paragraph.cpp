@@ -757,8 +757,8 @@ ani_ref AniParagraph::GetLineMetrics(ani_env* env, ani_object object)
         ani_object aniObj = AniLineMetricsConverter::ParseLineMetricsToAni(env, lineMetrics);
         ani_status ret = env->Object_CallMethod_Void(arrayObj, AniGlobalMethod::GetInstance().arraySet, index, aniObj);
         if (ret != ANI_OK) {
+            // Keep the slot aligned with the line number: skipping index++ shifted every later entry.
             TEXT_LOGE("Failed to set lineMetrics item %{public}zu", index);
-            continue;
         }
         index++;
     }
