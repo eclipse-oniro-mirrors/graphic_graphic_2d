@@ -698,24 +698,6 @@ VKAPI_ATTR VkResult RsVulkanInterface::HookedVkQueueSubmitForBasicRender(VkQueue
     return ret;
 }
 
-VKAPI_ATTR VkResult RsVulkanInterface::HookedVkQueueSubmitForEffectKit(VkQueue queue, uint32_t submitCount,
-    VkSubmitInfo* pSubmits, VkFence fence)
-{
-    auto vkInterface = RsVulkanContext::GetForEffectKit().GetRsVulkanInterface();
-    if (vkInterface == nullptr) {
-        ROSEN_LOGE("RsVulkanInterface::HookedVkQueueSubmitForEffectKit is null");
-        return -1;
-    }
-    std::lock_guard<std::mutex> lock(vkInterface->graphicsQueueMutex_);
-    RS_LOGD_IF(DEBUG_IPC, "%{public}s queue, interfaceType: %{public}d", __func__, 0);
-    RS_OPTIONAL_TRACE_NAME_FMT("%s queue, interfaceType: %d", __func__, 0);
-    VkResult ret = vkInterface->vkQueueSubmit(queue, submitCount, pSubmits, fence);
-#ifdef HETERO_HDR_ENABLE
-    RSHDRPatternManager::Instance().MHCSubmitGPUTask(submitCount, pSubmits);
-#endif
-    return ret;
-}
-
 VKAPI_ATTR VkResult RsVulkanInterface::HookedVkQueueSubmitForUnprotectedRedraw(VkQueue queue, uint32_t submitCount,
     VkSubmitInfo* pSubmits, VkFence fence)
 {
