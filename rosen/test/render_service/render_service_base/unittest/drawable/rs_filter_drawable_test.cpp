@@ -137,6 +137,7 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_CalcFilterRects, TestSize.Level1
 {
     auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
+
     Drawing::Rect rect = Drawing::Rect(-5.0f, -5.0f, 8.0f, 8.0f);
     Drawing::RectI snapshotRect;
     Drawing::RectI drawRect;
@@ -155,6 +156,7 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_SetFilterGeometry, TestSize.Leve
 {
     auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
+
     Drawing::RectI snapshotRect;
     Drawing::RectI drawRect;
     drawable->SetFilterGeometry(nullptr, nullptr, snapshotRect, drawRect);
@@ -185,6 +187,7 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_RenderFilter, TestSize.Level1)
 {
     auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
+
     Drawing::RectI snapshotRect;
     Drawing::RectI drawRect;
     drawable->RenderFilter(nullptr, nullptr, snapshotRect, drawRect);
@@ -246,6 +249,7 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_SetBlurIntersectWithDRM, TestSiz
 {
     auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
+
     bool intersectWithDRM = true;
     bool isDark = true;
     drawable->SetBlurIntersectWithDRM(intersectWithDRM, isDark);
@@ -262,6 +266,7 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_UpdateFilterRectInfo, TestSize.L
 {
     auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
+
     RectF emptyBound;
     drawable->UpdateFilterRectInfo(emptyBound, nullptr);
 
@@ -287,6 +292,7 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_CalVisibleRect, TestSize.Level1)
 {
     auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
+
     Drawing::Matrix absMatrix;
     std::optional<RectI> nullClipRect = std::nullopt;
     RectF relativeRect = RectF(0.0f, 0.0f, 100.0f, 100.0f);
@@ -310,6 +316,7 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_GetVisibleRegion, TestSize.Level
 {
     auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
+
     RectI defaultValue(0, 0, 50, 50);
     drawable->stagingVisibleRectInfo_ = nullptr;
     EXPECT_EQ(defaultValue, drawable->GetVisibleSnapshotRegion(defaultValue));
@@ -351,8 +358,10 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_MarkMethod, TestSize.Level1)
     ASSERT_NE(cachePlanner, nullptr);
     cachePlanner->MarkFilterRegionChanged();
     cachePlanner->MarkFilterBelowDirty();
+    // Default filterCacheSizeThreshold is 400; 5000x5000 is safely a large area.
     cachePlanner->MarkFilterRegionIsLargeArea(5000, 5000);
     cachePlanner->MarkFilterForceUseCache(true);
+    cachePlanner->MarkFilterForceClearCache();
     cachePlanner->MarkEffectNode();
     cachePlanner->MarkRotationChanged();
     cachePlanner->MarkForceClearCacheWithLastFrame();
@@ -369,7 +378,7 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_MarkMethod, TestSize.Level1)
 
 /**
  * @tc.name: RSFilterDrawable_IsMethodCalledFromMain
- * @tc.desc: Test RSFilterDrawable IsMethodCalledFromMain
+ * @tc.desc: Test IsMethod which called from main thread
  * @tc.type: FUNC
  */
 HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_IsMethodCalledFromMain, TestSize.Level1)
@@ -377,7 +386,7 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_IsMethodCalledFromMain, TestSize
     auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
 
-    ASSERT_NE(drawable->cacheManager_, nullptr);
+    ASSERT_NE(drawable->cachePlanner_, nullptr);
     auto cachePlanner = drawable->GetCachePlanner();
     ASSERT_NE(cachePlanner, nullptr);
     cachePlanner->IsFilterCacheValid();
@@ -393,7 +402,7 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_IsMethodCalledFromMain, TestSize
 
 /**
  * @tc.name: RSFilterDrawable_IsMethodCalledFromRender
- * @tc.desc: Test RSFilterDrawable IsMethodCalledFromRender
+ * @tc.desc: Test IsMethod which called from render thread
  * @tc.type: FUNC
  */
 HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_IsMethodCalledFromRender, TestSize.Level1)
@@ -416,21 +425,22 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_GetFilterCachedRegion, TestSize.
 {
     auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
-    ASSERT_NE(drawable->cacheManager_, nullptr);
-    (void)(drawable->GetCacheManager() != nullptr ?
-        drawable->GetCacheManager()->GetCachedImageRegion() : RectI());
+
+    auto cacheManager = drawable->GetCacheManager();
+    ASSERT_NE(cacheManager, nullptr);
+    EXPECT_EQ(cacheManager->GetCachedImageRegion(), RectI());
 
     drawable->cacheManager_ = nullptr;
-    (void)(drawable->GetCacheManager() != nullptr ?
-        drawable->GetCacheManager()->GetCachedImageRegion() : RectI());
+    // Null cache manager must be observable through the accessor instead of being dereferenced.
+    EXPECT_EQ(drawable->GetCacheManager(), nullptr);
 }
 
 /**
- * @tc.name: UpdateNodeFilterRateToCacheManagerTest
+ * @tc.name: RSFilterDrawable_UpdateNodeFilterRateToCacheManager
  * @tc.desc: test SetNodeFilterApsRate and SetNodeFilterAppRate via GetCachePlanner without cache manager
  * @tc.type: FUNC
  */
-HWTEST_F(RSFilterDrawableTest, UpdateNodeFilterRateToCacheManagerTest, TestSize.Level1)
+HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_UpdateNodeFilterRateToCacheManager, TestSize.Level1)
 {
     auto filterDrawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(filterDrawable, nullptr);
@@ -818,6 +828,26 @@ HWTEST_F(RSFilterDrawableTest, RSBackgroundFilterDrawable_RenderWithDRM, TestSiz
     EXPECT_TRUE(drawable->RenderWithDRM(&canvas, nullptr));
     Drawing::Rect rect;
     EXPECT_TRUE(drawable->RenderWithDRM(&canvas, &rect));
+}
+
+/**
+ * @tc.name: RSBackgroundFilterDrawable_GetAbsRenderEffectRect
+ * @tc.desc: Test RSBackgroundFilterDrawable GetAbsRenderEffectRect
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, RSBackgroundFilterDrawable_GetAbsRenderEffectRect, TestSize.Level1)
+{
+    auto drawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    ASSERT_NE(drawable, nullptr);
+
+    Drawing::Canvas canvas(400, 400);
+    Drawing::RectI clipBound(0, 0, 400, 400);
+    RectF bound(300.0f, 300.0f, 200.0f, 200.0f);
+    drawable->renderRelativeRectInfo_ = nullptr;
+    EXPECT_EQ(clipBound,
+        drawable->GetAbsRenderEffectRect(canvas, EffectRectType::SNAPSHOT, bound, clipBound));
+    drawable->renderRelativeRectInfo_ = std::make_unique<DrawableV2::RSFilterDrawable::FilterRectInfo>();
+    drawable->GetAbsRenderEffectRect(canvas, EffectRectType::SNAPSHOT, bound, clipBound);
 }
 
 /**
