@@ -42,7 +42,7 @@ constexpr size_t FILE_HEAD_LENGTH = 7; // 7 is the size of "file://"
 // All defined decoration bits and the highest decoration style value; anything outside is rejected
 // before it is cast to the enum.
 constexpr uint32_t TEXT_DECORATION_MASK = static_cast<uint32_t>(TextDecoration::UNDERLINE) |
-    static_cast<uint32_t>(TextDecoration::OVERLINE) | static_cast<uint32_t>(TextDecoration::LINETHROUGH);
+    static_cast<uint32_t>(TextDecoration::OVERLINE) | static_cast<uint32_t>(TextDecoration::LINE_THROUGH);
 constexpr uint32_t TEXT_DECORATION_STYLE_MAX = static_cast<uint32_t>(TextDecorationStyle::WAVY);
 };
 
