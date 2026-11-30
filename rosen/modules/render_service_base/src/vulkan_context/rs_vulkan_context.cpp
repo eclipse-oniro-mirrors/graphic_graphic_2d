@@ -63,7 +63,7 @@ RsVulkanContext& RsVulkanContext::Get(RenderEngineType type)
         case RenderEngineType::UNPROTECTED_REDRAW: {
             return allContexts.unprotectedRedraw;
         }
-#ifdef IS_USE_DRM
+#ifdef IS_ENABLE_DRM
         case RenderEngineType::PROTECTED_REDRAW: {
             return allContexts.protectedRedraw;
         }
