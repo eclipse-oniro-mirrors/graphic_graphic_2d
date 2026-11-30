@@ -58,7 +58,8 @@ napi_value JsFontCollection::Constructor(napi_env env, napi_callback_info info)
         TEXT_LOGE("Failed to new font collection");
         return nullptr;
     }
-    status = napi_wrap_s(env, jsThis, jsFontCollection, JsFontCollection::Destructor, nullptr, &NapiTypeTag::kFontCollection, nullptr);
+    status = napi_wrap_s(env, jsThis, jsFontCollection, JsFontCollection::Destructor, nullptr,
+        &NapiTypeTag::kFontCollection, nullptr);
     if (status != napi_ok) {
         delete jsFontCollection;
         TEXT_LOGE("Failed to wrap font collection");
@@ -150,7 +151,8 @@ napi_status JsFontCollection::SetFontCollection(
         return napi_invalid_arg;
     }
     JsFontCollection* jsFontCollection = nullptr;
-    napi_status status = napi_unwrap_s(env, obj, &NapiTypeTag::kFontCollection, reinterpret_cast<void**>(&jsFontCollection));
+    napi_status status =
+        napi_unwrap_s(env, obj, &NapiTypeTag::kFontCollection, reinterpret_cast<void**>(&jsFontCollection));
     if (status != napi_ok || jsFontCollection == nullptr) {
         TEXT_LOGE("Failed to unwrap JsFontCollection, status: %{public}d", status);
         return status;
@@ -195,7 +197,8 @@ napi_value JsFontCollection::GetGlobalInstance(napi_env env, napi_callback_info 
     }
 
     JsFontCollection* jsFontCollection = nullptr;
-    napi_status status = napi_unwrap_s(env, object, &NapiTypeTag::kFontCollection, reinterpret_cast<void**>(&jsFontCollection));
+    napi_status status =
+        napi_unwrap_s(env, object, &NapiTypeTag::kFontCollection, reinterpret_cast<void**>(&jsFontCollection));
     if (status != napi_ok || jsFontCollection == nullptr) {
         TEXT_LOGE("Failed to unwrap font collection");
         return nullptr;
@@ -215,7 +218,8 @@ napi_value JsFontCollection::GetLocalInstance(napi_env env, napi_callback_info i
     }
 
     JsFontCollection* jsLocalFontCollection = nullptr;
-    napi_status status = napi_unwrap_s(env, object, &NapiTypeTag::kFontCollection, reinterpret_cast<void**>(&jsLocalFontCollection));
+    napi_status status =
+        napi_unwrap_s(env, object, &NapiTypeTag::kFontCollection, reinterpret_cast<void**>(&jsLocalFontCollection));
     if (status != napi_ok || jsLocalFontCollection == nullptr) {
         TEXT_LOGE("Failed to unwrap font collection");
         return nullptr;

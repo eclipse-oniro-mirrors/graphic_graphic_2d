@@ -216,7 +216,8 @@ void JsParagraphBuilder::Destructor(napi_env env, void* nativeObject, void* fina
 
 napi_value JsParagraphBuilder::PushStyle(napi_env env, napi_callback_info info)
 {
-    JsParagraphBuilder* me = CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
+    JsParagraphBuilder* me =
+        CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
     return (me != nullptr) ? me->OnPushStyle(env, info) : nullptr;
 }
 
@@ -244,7 +245,8 @@ napi_value JsParagraphBuilder::OnPushStyle(napi_env env, napi_callback_info info
 
 napi_value JsParagraphBuilder::AddText(napi_env env, napi_callback_info info)
 {
-    JsParagraphBuilder* me = CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
+    JsParagraphBuilder* me =
+        CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
     return (me != nullptr) ? me->OnAddText(env, info) : nullptr;
 }
 napi_value JsParagraphBuilder::OnAddText(napi_env env, napi_callback_info info)
@@ -291,7 +293,8 @@ napi_value JsParagraphBuilder::OnAddText(napi_env env, napi_callback_info info)
 
 napi_value JsParagraphBuilder::PopStyle(napi_env env, napi_callback_info info)
 {
-    JsParagraphBuilder* me = CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
+    JsParagraphBuilder* me =
+        CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
     return (me != nullptr) ? me->OnPopStyle(env, info) : nullptr;
 }
 
@@ -306,7 +309,8 @@ napi_value JsParagraphBuilder::OnPopStyle(napi_env env, napi_callback_info info)
 
 napi_value JsParagraphBuilder::AddPlaceholder(napi_env env, napi_callback_info info)
 {
-    JsParagraphBuilder* me = CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
+    JsParagraphBuilder* me =
+        CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
     return (me != nullptr) ? me->OnAddPlaceholder(env, info) : nullptr;
 }
 
@@ -340,7 +344,8 @@ napi_value JsParagraphBuilder::OnAddPlaceholder(napi_env env, napi_callback_info
 
 napi_value JsParagraphBuilder::Build(napi_env env, napi_callback_info info)
 {
-    JsParagraphBuilder* me = CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
+    JsParagraphBuilder* me =
+        CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
     return (me != nullptr) ? me->OnBuild(env, info) : nullptr;
 }
 
@@ -357,7 +362,8 @@ napi_value JsParagraphBuilder::OnBuild(napi_env env, napi_callback_info info)
 
 napi_value JsParagraphBuilder::BuildLineTypeset(napi_env env, napi_callback_info info)
 {
-    JsParagraphBuilder* me = CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
+    JsParagraphBuilder* me =
+        CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
     return (me != nullptr) ? me->OnBuildLineTypeset(env, info) : nullptr;
 }
 
@@ -376,7 +382,8 @@ napi_value JsParagraphBuilder::OnBuildLineTypeset(napi_env env, napi_callback_in
 
 napi_value JsParagraphBuilder::AppendSymbol(napi_env env, napi_callback_info info)
 {
-    JsParagraphBuilder* me = CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
+    JsParagraphBuilder* me =
+        CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
     return (me != nullptr) ? me->OnAppendSymbol(env, info) : nullptr;
 }
 
