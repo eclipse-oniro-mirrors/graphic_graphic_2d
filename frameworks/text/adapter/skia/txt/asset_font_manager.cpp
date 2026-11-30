@@ -79,9 +79,14 @@ sk_sp<SkTypeface> AssetFontManager::onMatchFamilyStyle(const char familyName[], 
 SkTypeface* AssetFontManager::onMatchFamilyStyle(const char familyName[], const SkFontStyle& style) const
 {
     SkFontStyleSet* fontStyleSet = fontProvider_->MatchFamily(std::string(familyName ? familyName : ""));
-    if (fontStyleSet == nullptr)
+    if (fontStyleSet == nullptr) {
         return nullptr;
-    return fontStyleSet->matchStyle(style);
+    }
+    SkTypeface* typeface = fontStyleSet->matchStyle(style);
+    // The M133 branch wraps the set in sk_sp; the legacy branch returns a raw ref-counted object that
+    // the caller owns, so it must be released here instead of leaking one set per matching call.
+    fontStyleSet->unref();
+    return typeface;
 }
 #endif
 
