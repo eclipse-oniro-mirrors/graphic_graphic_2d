@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#include <memory>
+#include <utility>
+
 #include "gtest/gtest.h"
 #include "line_typography.h"
 #include "typography.h"
@@ -65,7 +68,9 @@ HWTEST_F(TypographyNullParagraphTest, TypographyNullParagraphAccessorsTest, Test
  */
 HWTEST_F(TypographyNullParagraphTest, LineTypographyNullFetcherTest, TestSize.Level0)
 {
-    LineTypography lineTypography(std::unique_ptr<SPText::ParagraphLineFetcher>());
+    // A named variable, not a temporary: LineTypography x(T()) would parse as a function declaration.
+    std::unique_ptr<SPText::ParagraphLineFetcher> nullFetcher;
+    LineTypography lineTypography(std::move(nullFetcher));
     EXPECT_EQ(lineTypography.GetLineBreak(0, 100.0), static_cast<size_t>(0)); // 100.0 is the layout width
 }
 } // namespace AdapterTxt
