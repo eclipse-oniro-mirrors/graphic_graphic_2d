@@ -43,7 +43,7 @@ void RSRenderProcessManager::OnHwcEvent(uint32_t deviceId, uint32_t eventId, con
         __func__, deviceId, eventId, eventData.size());
     auto transfer = std::make_shared<OnHwcEventTransfer>(
         std::make_shared<OnHwcEventInput>(deviceId, eventId, eventData));
-    if (SendTransfer(transfer) != StatusCode::SUCCESS) {
+    if (SendTransfer(transfer) != ERR_OK) {
         RS_LOGD("%{public}s: SendTransfer failed", __func__);
     }
 }

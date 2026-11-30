@@ -87,7 +87,7 @@ int32_t RSRenderModeConfigParser::LoadConfigurations()
         RS_LOGE("%{public}s: xmlReadFile failed for %{public}s", __func__, configPath.c_str());
         return RENDER_MODE_PARSE_FILE_LOAD_FAIL;
     }
-    RS_LOGI("%{public}s: success to get renderModeConfig: %{public}s", __func__, configPath.c_str());
+    RS_LOGI("%{public}s: sucess to get renderModeConfig: %{public}s", __func__, configPath.c_str());
     xmlDocument_ = doc;
     return RENDER_MODE_PARSE_EXEC_SUCCESS;
 }

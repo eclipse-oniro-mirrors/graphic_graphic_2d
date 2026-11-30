@@ -63,11 +63,8 @@ public:
     FanoutPolicy GetFanoutPolicy() const override { return FanoutPolicy::ANY_SUCCESS; }
 
     bool Apply(const sptr<RSRenderPipelineAgent>& agent) override;
+    int32_t ExtractResult() const override;
     bool ProxyMarshalling(Parcel& parcel) const override;
-    std::shared_ptr<RSIpcTransferBase> CopyTransfer() const override
-    {
-        return std::make_shared<SetBehindWindowFilterEnabledTransfer>(inputData_);
-    }
     void ClearPid(pid_t) override {}
 
     SetBehindWindowFilterEnabledTransfer(const SetBehindWindowFilterEnabledTransfer&) = delete;
@@ -80,7 +77,7 @@ protected:
 
 private:
     static constexpr bool registered_ = true;
-    friend struct TransferRegistrationChecker<SetBehindWindowFilterEnabledTransfer>;
+    friend struct Detail::TransferRegistrationChecker<SetBehindWindowFilterEnabledTransfer>;
     std::shared_ptr<SetBehindWindowFilterEnabledInput> inputData_;
 };
 

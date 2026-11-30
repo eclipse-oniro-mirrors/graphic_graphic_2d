@@ -86,7 +86,7 @@ void RSSingleRenderProcessManager::OnScreenPropertyChanged(
 {
     renderService_.renderPipeline_->OnScreenPropertyChanged(id, type, property);
 }
- 
+
 void RSSingleRenderProcessManager::OnScreenRefresh(ScreenId id)
 {
     renderService_.renderPipeline_->OnScreenRefresh(id);
@@ -131,23 +131,19 @@ int32_t RSSingleRenderProcessManager::SendTransfer(const std::shared_ptr<RSIpcTr
 {
     if (!transfer) {
         RS_LOGE("%{public}s: transfer is nullptr", __func__);
-        return StatusCode::RS_CONNECTION_ERROR;
+        return ERR_NULL_OBJECT;
     }
 
     if (!serviceToRenderConnection_) {
         RS_LOGE("%{public}s: serviceToRenderConnection is nullptr", __func__);
-        return StatusCode::RS_CONNECTION_ERROR;
+        return ERR_NULL_OBJECT;
     }
 
     int32_t ret = serviceToRenderConnection_->SendTransfer(transfer);
-    if (ret != StatusCode::SUCCESS) {
+    if (ret != ERR_OK) {
         return ret;
     }
-    if (!transfer->IsSync()) {
-        return StatusCode::SUCCESS;
-    }
-    int32_t result = transfer->GetReplyResult();
-    return result != Detail::REPLY_RESULT_PENDING ? result : StatusCode::SUCCESS;
+    return transfer->ExtractResult();
 }
 } // namespace Rosen
 } // namespace OHOS

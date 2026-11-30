@@ -364,9 +364,9 @@ void RSServiceToRenderConnection::SetCacheEnabledForRotation(bool enabled)
 int32_t RSServiceToRenderConnection::SendTransfer(const std::shared_ptr<RSIpcTransferBase>& transfer)
 {
     if (renderPipelineAgent_ == nullptr || !transfer) {
-        return StatusCode::RS_CONNECTION_ERROR;
+        return ERR_NULL_OBJECT;
     }
-    return transfer->Apply(renderPipelineAgent_) ? StatusCode::SUCCESS : StatusCode::RS_CONNECTION_ERROR;
+    return transfer->Apply(renderPipelineAgent_) ? ERR_OK : ERR_INVALID_OPERATION;
 }
 
 void RSServiceToRenderConnection::ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type)
