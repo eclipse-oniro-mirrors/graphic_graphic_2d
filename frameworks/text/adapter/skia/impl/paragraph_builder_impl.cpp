@@ -281,7 +281,16 @@ void SetLineProperties(skt::TextStyle& skStyle, const TextStyle& txt)
 {
     skStyle.setMaxLineHeight(txt.maxLineHeight);
     skStyle.setMinLineHeight(txt.minLineHeight);
-    skStyle.setLineHeightStyle(static_cast<skt::LineHeightStyle>(txt.lineHeightStyle));
+    // lineHeightStyle reaches this layer from the bindings as a raw integer; only the two enumerators
+    // of skt::LineHeightStyle are meaningful.
+    skt::LineHeightStyle lineHeightStyle = skt::LineHeightStyle::kFontSize;
+    if (txt.lineHeightStyle == static_cast<LineHeightStyle>(skt::LineHeightStyle::kFontSize) ||
+        txt.lineHeightStyle == static_cast<LineHeightStyle>(skt::LineHeightStyle::kFontHeight)) {
+        lineHeightStyle = static_cast<skt::LineHeightStyle>(txt.lineHeightStyle);
+    } else {
+        TEXT_LOGE("Invalid line height style %{public}d", static_cast<int>(txt.lineHeightStyle));
+    }
+    skStyle.setLineHeightStyle(lineHeightStyle);
 }
 
 void SetOtherProperties(skt::TextStyle& skStyle, const TextStyle& txt)
