@@ -40,6 +40,8 @@ using namespace testing::ext;
 
 namespace OHOS::Rosen {
 namespace {
+constexpr pid_t TEST_PID = 123;
+
 class TestableRSClientToServiceConnection : public RSClientToServiceConnection {
 public:
     using RSClientToServiceConnection::RSClientToServiceConnection;
@@ -112,7 +114,7 @@ HWTEST_F(RSClientToServiceConnectionTest, SetUifirstScale_NullRenderProcessManag
 
     constexpr float scaleFactor = 0.5f;
     ErrCode ret = g_conn->SetUifirstScale(scaleFactor);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    EXPECT_EQ(ret, ERR_NO_INIT);
 
     g_conn->ResetRenderServiceAgent();
     g_conn->ResetHgmContext();
@@ -149,11 +151,11 @@ HWTEST_F(RSClientToServiceConnectionTest, SetUifirstScale_EmptyServiceToRenderCo
 HWTEST_F(RSClientToServiceConnectionTest, SetUifirstScale_NormalSuccess, TestSize.Level1)
 {
     auto multiMgr = static_cast<RSMultiRenderProcessManager*>(renderService.renderProcessManager_.GetRefPtr());
-    pid_t testPid = getpid();
 
     auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderService.renderPipeline_);
     auto serviceToRenderConnection = sptr<RSServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
-    multiMgr->SetRenderProcessReadyPromise(testPid, serviceToRenderConnection, nullptr);
+    multiMgr->stateStore_.serviceToRenderConnections_.insert(
+        std::make_pair(ProcessUniqueId(TEST_PID), serviceToRenderConnection);
 
     sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
         sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
