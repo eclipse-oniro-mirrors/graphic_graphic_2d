@@ -77,6 +77,10 @@ void ParagraphBuilderImpl::AddPlaceholder(PlaceholderRun& run)
         TEXT_LOGE("Invalid placeholder size, width %{public}f, height %{public}f", run.width, run.height);
         return;
     }
+    if (builder_ == nullptr) {
+        TEXT_LOGE("builder_ is null");
+        return;
+    }
     skt::PlaceholderStyle placeholderStyle;
     placeholderStyle.fHeight = run.height;
     placeholderStyle.fWidth = run.width;
@@ -89,6 +93,10 @@ void ParagraphBuilderImpl::AddPlaceholder(PlaceholderRun& run)
 
 std::unique_ptr<Paragraph> ParagraphBuilderImpl::Build()
 {
+    if (builder_ == nullptr) {
+        TEXT_LOGE("builder_ is null");
+        return nullptr;
+    }
     auto ret = std::make_unique<ParagraphImpl>(builder_->Build(), std::move(paints_));
     builder_->Reset();
     return ret;
