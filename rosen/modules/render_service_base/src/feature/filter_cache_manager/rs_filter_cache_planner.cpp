@@ -239,8 +239,9 @@ void RSFilterCachePlanner::ResolveCacheState()
     if (filter_ != nullptr) {
         skipFrameController_.EvaluateSkipFrame(filter_);
     }
+
     RS_OPTIONAL_TRACE_NAME_FMT("RSFilterCachePlanner::ResolveCacheState nodeId[%llu] cacheContext[%s],"
-        "staging[%s] lastCacheType:%d, shouldSkip:%d",
+        "staging[%s], lastCacheType:%d, shouldSkip:%d",
         nodeId_, cacheContext_.Dump().c_str(), stagingParams_.Dump().c_str(),
         storeFeedback_.lastCacheType, skipFrameController_.CanSkipFrame());
 
