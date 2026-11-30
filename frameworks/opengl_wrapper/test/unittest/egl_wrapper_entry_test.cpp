@@ -651,6 +651,31 @@ HWTEST_F(EglWrapperEntryTest, EglQueryStringImpl002, Level2)
 }
 
 /**
+ * @tc.name: EglQueryStringImpl003
+ * @tc.desc: query wide color support extension string
+ * @tc.type: FUNC
+ */
+HWTEST_F(EglWrapperEntryTest, EglQueryStringImpl003, Level2)
+{
+    EGLint majorVersion;
+    EGLint minorVersion;
+    EGLDisplay dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    EGLBoolean ret = eglInitialize(dpy, &majorVersion, &minorVersion);
+    ASSERT_EQ(ret, EGL_TRUE);
+
+    auto extensionsString = gWrapperHook.wrapper.eglQueryString(dpy, EGL_EXTENSIONS);
+    ASSERT_NE(nullptr, strstr(extensionsString, "EGL_KHR_gl_colorspace"));
+#ifdef USE_VIDEO_PROCESSING_ENGINE
+    ASSERT_NE(nullptr, strstr(extensionsString, "EGL_EXT_gl_colorspace_display_p3_linear "));
+    ASSERT_NE(nullptr, strstr(extensionsString, "EGL_EXT_gl_colorspace_display_p3 "));
+    ASSERT_NE(nullptr, strstr(extensionsString, "EGL_EXT_gl_colorspace_display_p3_passthrough "));
+    ASSERT_NE(nullptr, strstr(extensionsString, "EGL_EXT_gl_colorspace_bt2020_linear "));
+    ASSERT_NE(nullptr, strstr(extensionsString, "EGL_EXT_gl_colorspace_bt2020_hlg "));
+    ASSERT_NE(nullptr, strstr(extensionsString, "EGL_EXT_gl_colorspace_bt2020_pq "));
+#endif
+}
+
+/**
  * @tc.name: EglQuerySurfaceImpl001
  * @tc.desc:
  * @tc.type: FUNC
@@ -705,6 +730,23 @@ HWTEST_F(EglWrapperEntryTest, EglQuerySurfaceImpl003, Level2)
 HWTEST_F(EglWrapperEntryTest, EglSwapBuffersImpl001, Level1)
 {
     EGLDisplay dpy = nullptr;
+    auto result = gWrapperHook.wrapper.eglSwapBuffers(dpy, nullptr);
+    ASSERT_EQ(EGL_FALSE, result);
+}
+
+/**
+ * @tc.name: EglSwapBuffersImpl002
+ * @tc.desc:
+ * @tc.type: FUNC
+ */
+HWTEST_F(EglWrapperEntryTest, EglSwapBuffersImpl002, Level1)
+{
+    EGLint majorVersion;
+    EGLint minorVersion;
+    EGLDisplay dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    EGLBoolean ret = eglInitialize(dpy, &majorVersion, &minorVersion);
+    ASSERT_EQ(ret, EGL_TRUE);
+
     auto result = gWrapperHook.wrapper.eglSwapBuffers(dpy, nullptr);
     ASSERT_EQ(EGL_FALSE, result);
 }

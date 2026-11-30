@@ -19,11 +19,14 @@
 #include <cstdint>
 #include <fuzzer/FuzzedDataProvider.h>
 #include <securec.h>
+#include <unistd.h>
 
 #include "command/rs_frame_rate_linker_command.h"
+#include "pipeline/rs_render_node_gc.h"
 
 namespace OHOS {
 namespace Rosen {
+auto g_pid = getpid();
 bool DoFrameRateLinkerCommand(FuzzedDataProvider& fdp)
 {
     RSContext context;
@@ -36,6 +39,8 @@ bool DoFrameRateLinkerCommand(FuzzedDataProvider& fdp)
 
     RSFrameRateLinkerCommandHelper::Destroy(context, id);
     RSFrameRateLinkerCommandHelper::UpdateRange(context, id, range, animatorExpectedFrameRate);
+    context.GetMutableNodeMap().FilterNodeByPid(g_pid, true);
+    RSRenderNodeGC::Instance().ReleaseNodeMemory(true);
     return true;
 }
 } // namespace Rosen

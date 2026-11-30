@@ -300,7 +300,6 @@ struct TexSubImage2DArg : public TexImageArg {
     }
     void Dump(const std::string& info) const override;
 };
-
 struct TexSubImage3DArg : public TexSubImage2DArg {
     GLint zOffset;
     TexSubImage3DArg() : TexSubImage2DArg(), zOffset(0) {}

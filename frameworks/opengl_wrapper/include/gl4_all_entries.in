@@ -8928,4 +8928,3 @@ CALL_HOOK_API(glWindowRectanglesEXT, mode, count, box)
 
 HOOK_API_ENTRY(void, glWriteMaskEXT, GLuint res, GLuint in, GLenum outX, GLenum outY, GLenum outZ, GLenum outW)
 CALL_HOOK_API(glWriteMaskEXT, res, in, outX, outY, outZ, outW)
-

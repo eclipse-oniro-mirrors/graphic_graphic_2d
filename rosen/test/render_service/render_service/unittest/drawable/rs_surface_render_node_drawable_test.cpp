@@ -49,7 +49,7 @@ public:
     RSTestDrawable() = default;
     ~RSTestDrawable() override = default;
 
-    //no need to sync, content_ only used in render thread
+    // no need to sync, content_ only used in render thread
     void OnSync() override {};
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override {};
 };
@@ -98,6 +98,7 @@ void RSSurfaceRenderNodeDrawableTest::SetUpTestCase()
 {
     CleanUpUniRenderEngine();
 }
+
 void RSSurfaceRenderNodeDrawableTest::TearDownTestCase()
 {
     RSTestUtil::InitRenderNodeGC();
@@ -491,12 +492,12 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnCapture001, TestSize.Level1)
 
 /**
  * @tc.name: OnCapture002
- * @tc.desc: Test OnCapture  when CheckIfSurfaceSkipInMirrorOrScreenshot return false
+ * @tc.desc: Test OnCapture when CheckIfSurfaceSkipInMirrorOrScreenshot return false
  * @tc.type: FUNC
  * @tc.require: #I9NVOG
  */
- HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnCapture002, TestSize.Level1)
- {
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnCapture002, TestSize.Level1)
+{
     ASSERT_NE(surfaceDrawable_, nullptr);
     ASSERT_NE(drawable_->renderParams_, nullptr);
     drawable_->renderParams_->shouldPaint_ = true;
@@ -1001,7 +1002,6 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawUifirstContentChildrenTest, TestSi
     Drawing::Rect rect;
     surfaceDrawable->DrawUifirstContentChildren(canvas, rect);
     EXPECT_TRUE(surfaceDrawable->uifirstDrawCmdList_.empty());
-
     std::shared_ptr<RSTestDrawable> rsDrawable = std::make_shared<RSTestDrawable>();
     surfaceDrawable->uifirstDrawCmdList_.emplace_back(rsDrawable);
     EXPECT_FALSE(surfaceDrawable->uifirstDrawCmdList_.empty());
@@ -1023,7 +1023,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawUifirstContentChildrenTest, TestSi
  * @tc.name: SyncUifirstDrawCmdsTest
  * @tc.desc: Test SyncUifirstDrawCmds
  * @tc.type: FUNC
- * @tc.require: issueI9UTMA
+ * @tc.require: #issueI9UTMA
  */
 HWTEST_F(RSSurfaceRenderNodeDrawableTest, SyncUifirstDrawCmdsTest, TestSize.Level1)
 {
@@ -1724,7 +1724,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DealWithSelfDrawingNodeBufferTest001, 
 
 /**
  * @tc.name: DealWithSelfDrawingNodeBuffer
- * @tc.desc: Test DealWithSelfDrawingNodeBuffer when renderEngine is nullptr (early return at top)
+ * @tc.desc: Test DealWithSelfDrawingNodeBuffer
  * @tc.type: FUNC
  * @tc.require: issueIAOJHQ
  */
@@ -2245,7 +2245,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawMagnificationRegionTest, TestSize.
     surfaceDrawable_->DrawMagnificationRegion(canvas, *surfaceParams);
 }
 
-#ifdef SUBTREE_PARALLEL_ENABLE
+#ifdef  SUBTREE_PARALLEL_ENABLE
 /**
  * @tc.name: OnDraw004
  * @tc.desc: Test OnDraw
@@ -2580,7 +2580,6 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermark01, TestSize.Level1)
 
     auto uniParams = std::make_unique<RSRenderThreadParams>();
     uniParams->GetWatermark("watermask11111");
-
     int width = 50;
     int height = 50;
     Media::InitializationOptions opts;
@@ -2624,11 +2623,11 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermark01, TestSize.Level1)
 }
 
 /**
- * @tc.name: DrawWatermarkGrid01
- * @tc.desc: Test DrawWatermark with grid watermark (rowCount > 0 && colCount > 0)
- * @tc.type: FUNC
- * @tc.require:
- */
+* @tc.name: DrawWatermarkGrid01
+* @tc.desc: Test DrawWatermark with grid watermark (rowCount > 0 && colCount > 0)
+* @tc.type: FUNC
+* @tc.require:
+*/
 HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermarkGrid01, TestSize.Level1)
 {
     ASSERT_TRUE(surfaceDrawable_ != nullptr);
@@ -2947,11 +2946,10 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, TryResumeLastBufferTest, TestSize.Leve
     }
     EXPECT_EQ(buffer->TryReclaim(), GSERROR_OK);
     EXPECT_TRUE(buffer->IsReclaimed());
-    // buffer is not reclaimed by RSBufferReclaim, TryResumeLastBuffer shouild fail
+    // buffer is not reclaim by RSBufferReclaim, TryResumeLastBuffer should fail
     surfaceDrawable_->TryResumeLastBuffer(buffer);
     EXPECT_TRUE(buffer->IsReclaimed());
 }
-
 /**
  * @tc.name: FilterCacheOcclusionSkip001
  * @tc.desc: Test OnDraw with shouldSkipForFilterCacheOcclusion = true (all conditions met)
@@ -3474,27 +3472,6 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, Destructor_SelfDrawingType, TestSize.L
 }
 
 /**
- * @tc.name: OnDrawAbnormalProcessTest
- * @tc.desc: Test OnDraw with abnormal process check
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnDrawAbnormalProcessTest, TestSize.Level1)
-{
-    // Mark process as abnormal
-    pid_t pid = ExtractPid(DEFAULT_ID);
-    MemorySnapshot::Instance().SetAbnormalProcess(pid);
-
-    // OnDraw should return early for abnormal process
-    surfaceDrawable_->OnDraw(*canvas_);
-    ASSERT_EQ(surfaceDrawable_->GetDrawSkipType(), DrawSkipType::MEMORYOVER_SKIP);
-
-    // Clean up
-    std::set<pid_t> exitedPids = {pid};
-    MemorySnapshot::Instance().EraseSnapshotInfoByPid(exitedPids);
-}
-
-/**
  * @tc.name: BackFaceSkipTest001
  * @tc.desc: Test OnDraw skips with BACKFACE_SKIP when single sided + back face
  * @tc.type: FUNC
@@ -3669,6 +3646,27 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnCaptureBackFaceSkipTest003, TestSize
 }
 
 /**
+ * @tc.name: OnDrawAbnormalProcessTest
+ * @tc.desc: Test OnDraw with abnormal process check
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnDrawAbnormalProcessTest, TestSize.Level1)
+{
+    // Mark process as abnormal
+    pid_t pid = ExtractPid(DEFAULT_ID);
+    MemorySnapshot::Instance().SetAbnormalProcess(pid);
+
+    // OnDraw should return early for abnormal process
+    surfaceDrawable_->OnDraw(*canvas_);
+    ASSERT_EQ(surfaceDrawable_->GetDrawSkipType(), DrawSkipType::MEMORYOVER_SKIP);
+
+    // Clean up
+    std::set<pid_t> exitedPids = {pid};
+    MemorySnapshot::Instance().EraseSnapshotInfoByPid(exitedPids);
+}
+
+/**
  * @tc.name: IsUIFirstFirstFrameCacheGenerated001
  * @tc.desc: clonedSourceNode true makes isUIFirstFirstFrameCacheGenerated false
  * @tc.type: FUNC
@@ -3684,7 +3682,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, IsUIFirstFirstFrameCacheGenerated001, 
     if (!rtThread.uniRenderEngine_) {
         rtThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
     }
-
+ 
     ASSERT_NE(surfaceDrawable_, nullptr);
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable_->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);

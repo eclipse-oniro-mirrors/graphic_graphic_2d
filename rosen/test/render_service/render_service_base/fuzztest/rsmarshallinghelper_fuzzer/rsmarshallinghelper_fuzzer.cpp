@@ -424,7 +424,6 @@ bool DoMarshallingHelper012(const uint8_t* data, size_t size)
     if (!ret) {
         return false;
     }
-
     auto dataVal = std::make_shared<Data>();
     size_t length = GetData<size_t>() % MAX_ARRAY_SIZE + 1;
     char* dataText = new char[length];

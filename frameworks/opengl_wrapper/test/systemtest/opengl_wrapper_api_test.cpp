@@ -32,6 +32,11 @@ using namespace testing;
 using namespace testing::ext;
 
 namespace OHOS::Rosen {
+// Todo: remove after EGL api upgrade
+#ifndef EGL_EXT_gl_colorspace_bt2020_hlg
+#define EGL_EXT_gl_colorspace_bt2020_hlg 1
+#define EGL_GL_COLORSPACE_BT2020_HLG_EXT  0x3540
+#endif /* EGL_EXT_gl_colorspace_bt2020_hlg */
 constexpr int32_t EGL_CONTEXT_CLIENT_VERSION_NUM = 2;
 
 class BufferProcTest : public IBufferConsumerListenerClazz {
@@ -233,6 +238,27 @@ HWTEST_F(OpenglWrapperApiTest, eglCreateWindowSurface, TestSize.Level0)
 
     NativeWindowHandleOpt(gWindow_, SET_USAGE, BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA);
     NativeWindowHandleOpt(gWindow_, SET_BUFFER_GEOMETRY, height, width);
+
+#ifdef USE_VIDEO_PROCESSING_ENGINE
+    std::vector<EGLint> colorspaces = {
+        EGL_GL_COLORSPACE_DISPLAY_P3_LINEAR_EXT,
+        EGL_GL_COLORSPACE_DISPLAY_P3_EXT,
+        EGL_GL_COLORSPACE_DISPLAY_P3_PASSTHROUGH_EXT,
+        EGL_GL_COLORSPACE_BT2020_LINEAR_EXT,
+        EGL_GL_COLORSPACE_BT2020_PQ_EXT,
+        EGL_GL_COLORSPACE_BT2020_HLG_EXT,
+        EGL_GL_COLORSPACE_SRGB_KHR
+    };
+    
+    for (auto colorspace: colorspaces) {
+        EGLint winAttribs[] = { EGL_GL_COLORSPACE_KHR, colorspace, EGL_NONE };
+        eglSurface_ = EGL_NO_SURFACE;
+        eglSurface_ = eglCreateWindowSurface(eglDisplay_, eglConfig_, gWindow_, winAttribs);
+        EXPECT_NE(eglSurface_, EGL_NO_SURFACE);
+        EXPECT_EQ(eglGetError(), EGL_SUCCESS);
+    }
+#endif
+
     NativeWindowHandleOpt(gWindow_, SET_COLOR_GAMUT, GRAPHIC_COLOR_GAMUT_SRGB);
 
     EGLint winAttribs[] = { EGL_GL_COLORSPACE_KHR, EGL_GL_COLORSPACE_SRGB_KHR, EGL_NONE };
@@ -359,6 +385,36 @@ HWTEST_F(OpenglWrapperApiTest, glClear, TestSize.Level0)
 
     GLint error = glGetError();
     EXPECT_EQ(error, GL_NO_ERROR);
+}
+
+/*
+* Function: eglSwapBuffers
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. call eglSwapBuffers
+*                  2. check ret
+ */
+HWTEST_F(OpenglWrapperApiTest, eglSwapBuffers, TestSize.Level0)
+{
+    // abnormal
+    EGLBoolean ret = eglSwapBuffers(nullptr, eglSurface_);
+    EXPECT_EQ(ret, EGL_FALSE);
+
+    EGLint error = eglGetError();
+    EXPECT_EQ(error, EGL_BAD_DISPLAY);
+
+    ret = eglSwapBuffers(eglDisplay_, nullptr);
+    EXPECT_EQ(ret, EGL_FALSE);
+
+    error = eglGetError();
+    EXPECT_EQ(error, EGL_BAD_SURFACE);
+
+    ret = eglSwapBuffers(eglDisplay_, eglSurface_);
+    EXPECT_EQ(ret, EGL_TRUE);
+
+    error = eglGetError();
+    EXPECT_EQ(error, EGL_SUCCESS);
 }
 
 /*

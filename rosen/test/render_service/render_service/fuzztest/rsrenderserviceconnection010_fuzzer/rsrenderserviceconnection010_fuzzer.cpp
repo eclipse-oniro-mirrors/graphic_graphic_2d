@@ -84,12 +84,11 @@ const uint8_t DO_GET_EHIND_WINDOW_FILTER_ENABLED = 2;
 const uint8_t DO_NOTIFY_XCOMPONENT_EXPECTED_FRAME_RATE = 3;
 const uint8_t DO_SET_OPTIMIZE_CANVAS_DRITY_PIDLIST = 4;
 const uint8_t DO_SET_VIRTUAL_SCREEN_AUTO_ROTATION = 6;
-const uint8_t DO_GET_SCREEN_VCP_FEATURE = 7;
-const uint8_t DO_SET_SCREEN_VCP_FEATURE = 8;
-const uint8_t DO_SET_APS_CONFIG_PARAMS = 9;
-const uint8_t DO_SEND_VIDEO_RATE_INFO = 10;
-const uint8_t DO_RELEASE_GPU_MEMORY = 11;
-const uint8_t TARGET_SIZE = 12;
+const uint8_t DO_SEND_VIDEO_RATE_INFO = 7;
+const uint8_t DO_SET_APS_CONFIG_PARAMS = 8;
+const uint8_t DO_GET_SCREEN_VCP_FEATURE = 9;
+const uint8_t DO_SET_SCREEN_VCP_FEATURE = 10;
+const uint8_t TARGET_SIZE = 11;
 
 const uint8_t* DATA = nullptr;
 size_t g_size = 0;
@@ -253,22 +252,6 @@ bool DoSetApsConfigParams()
         dataParcel.WriteString(key);
         dataParcel.WriteString(value);
     }
-    g_serviceConnection->OnRemoteRequest(code, dataParcel, replyParcel, option);
-    return true;
-}
-
-bool DoReleaseGpuMemory()
-{
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
-    MessageParcel dataParcel;
-    MessageParcel replyParcel;
-    MessageOption option;
-
-    uint64_t surfaceNodeId = GetData<uint64_t>();
-    uint8_t typeVal = GetData<uint8_t>();
-    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    dataParcel.WriteUint64(surfaceNodeId);
-    dataParcel.WriteUint8(typeVal);
     g_serviceConnection->OnRemoteRequest(code, dataParcel, replyParcel, option);
     return true;
 }
@@ -618,17 +601,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         case OHOS::Rosen::DO_SET_VIRTUAL_SCREEN_AUTO_ROTATION:
             OHOS::Rosen::DoSetVirtualScreenAutoRotation();
             break;
+        case OHOS::Rosen::DO_SEND_VIDEO_RATE_INFO:
+            OHOS::Rosen::DoSendVideoRateInfo();
         case OHOS::Rosen::DO_GET_SCREEN_VCP_FEATURE:
             OHOS::Rosen::DoGetScreenVCPFeature();
             break;
         case OHOS::Rosen::DO_SET_SCREEN_VCP_FEATURE:
             OHOS::Rosen::DoSetScreenVCPFeature();
-            break;
-        case OHOS::Rosen::DO_SEND_VIDEO_RATE_INFO:
-            OHOS::Rosen::DoSendVideoRateInfo();
-            break;
-        case OHOS::Rosen::DO_RELEASE_GPU_MEMORY:
-            OHOS::Rosen::DoReleaseGpuMemory();
             break;
         default:
             return -1;

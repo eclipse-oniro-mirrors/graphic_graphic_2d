@@ -69,7 +69,6 @@ void RSRenderServiceAgent::GetRefreshInfoToSP(std::string& dumpString, NodeId no
 
 void RSRenderServiceAgent::FpsDump(std::string& dumpString, const std::string& arg)
 {
-    RS_LOGI("RSRenderServiceAgent::FpsDump");
     renderService_.FpsDump(dumpString, arg);
 }
 

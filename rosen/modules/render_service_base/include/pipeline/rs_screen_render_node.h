@@ -19,6 +19,7 @@
 #include <mutex>
 #include <unordered_map>
 #include <unordered_set>
+#include "common/rs_common_def.h"
 
 #ifndef ROSEN_CROSS_PLATFORM
 #include <ibuffer_consumer_listener.h>
@@ -601,14 +602,6 @@ public:
     void SetVirtualSurfaceChanged(bool isChanged);
     void SetActiveRectChanged(bool isChanged);
 
-    using HeadroomMap = std::unordered_map<HdrStatus, std::unordered_map<uint32_t, uint32_t>>;
-    const HeadroomMap& GetHeadroomMap() const {
-        return headroomCounts_;
-    }
-    void UpdateHeadroomMapIncrease(HdrStatus status, uint32_t level);
-    void UpdateHeadroomMapDecrease(HdrStatus status, uint32_t level);
-    void ResetVideoHeadroomInfo();
-    
     void SetLogicalCameraRotationCorrection(ScreenRotation logicalCorrection);
     void SetHasForceHwcHdrSurface(bool hasForceHwcHdrSurface);
     void SetHdrForceHwcNodes(const std::unordered_map<NodeId, std::weak_ptr<RSSurfaceRenderNode>>& hdrForceHwcNodes);
@@ -715,8 +708,6 @@ private:
     // True while the registry holds the record white list registered by this node.
     bool hasRegisteredRecordWhiteList_ = false;
     friend class DisplayNodeCommandHelper;
-
-    HeadroomMap headroomCounts_;
 
     // Enable HWCompose
     RSHwcDisplayRecorder hwcDisplayRecorder_;

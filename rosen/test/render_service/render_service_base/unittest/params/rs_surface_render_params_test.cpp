@@ -398,7 +398,7 @@ HWTEST_F(RSSurfaceRenderParamsTest, SetForceRefresh_002, TestSize.Level2)
 {
     RSSurfaceRenderParams params(115);
     params.needSync_ = false;
-    params.isForceRefresh_  = false;
+    params.isForceRefresh_ = false;
 
     bool isForceRefresh = !params.isForceRefresh_;
     params.SetForceRefresh(isForceRefresh);
@@ -737,7 +737,7 @@ HWTEST_F(RSSurfaceRenderParamsTest, SwapRelatedRenderParamsTest, TestSize.Level1
 /**
  * @tc.name: SetNeedClearRelatedCacheTest
  * @tc.desc: Test SetNeedClearRelatedCache
- * @tc.type:FUNC
+ * @tc.type: FUNC
  * @tc.require: issues22651
  */
 HWTEST_F(RSSurfaceRenderParamsTest, SetNeedClearRelatedCacheTest, TestSize.Level1)
@@ -765,24 +765,6 @@ HWTEST_F(RSSurfaceRenderParamsTest, SetRebuildingState001, TestSize.Level1)
     params.SetRebuildingState(true); // same value -> early return
     params.SetRebuildingState(false);
     EXPECT_FALSE(params.GetRebuildingState());
-}
-
-/**
- * @tc.name: SetRebuildingStateOnSync001
- * @tc.desc: Test OnSync deep-copies isRebuildingState_ from staging to target
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSSurfaceRenderParamsTest, SetRebuildingStateOnSync001, TestSize.Level1)
-{
-    RSSurfaceRenderParams source(DEFAULT_NODEID);
-    source.SetRebuildingState(true);
-    ASSERT_TRUE(source.isRebuildingState_);
-    std::unique_ptr<RSRenderParams> target = std::make_unique<RSSurfaceRenderParams>(DEFAULT_NODEID);
-    ASSERT_NE(target, nullptr);
-    EXPECT_FALSE(static_cast<RSSurfaceRenderParams*>(target.get())->isRebuildingState_);
-    source.OnSync(target);
-    EXPECT_TRUE(static_cast<RSSurfaceRenderParams*>(target.get())->isRebuildingState_);
 }
 
 /**
@@ -844,7 +826,7 @@ HWTEST_F(RSSurfaceRenderParamsTest, GetScreenInfoIfNeedRogScaleInvalidWidthRatio
     // phyWidth is zero so width ratio is zero, which is invalid
     auto screenNode = CreateScreenNodeWithSamplingMode(ScreenSamplingMode::DEVICE_GPU, 0u, ROG_PHY_HEIGHT);
     params.SetAncestorScreenNode(screenNode);
-
+ 
     ScreenInfo screenInfo;
     ASSERT_FALSE(params.GetScreenInfoIfNeedRogScale(screenInfo));
 }
@@ -861,7 +843,7 @@ HWTEST_F(RSSurfaceRenderParamsTest, GetScreenInfoIfNeedRogScaleInvalidHeightRati
     // phyHeight is zero so height ratio is zero, which is invalid
     auto screenNode = CreateScreenNodeWithSamplingMode(ScreenSamplingMode::DEVICE_GPU, ROG_PHY_WIDTH, 0u);
     params.SetAncestorScreenNode(screenNode);
-
+ 
     ScreenInfo screenInfo;
     ASSERT_FALSE(params.GetScreenInfoIfNeedRogScale(screenInfo));
 }
@@ -958,6 +940,24 @@ HWTEST_F(RSSurfaceRenderParamsTest, ClipAndScaleDirtyManager003, TestSize.Level2
     RSSurfaceRenderParams params(DEFAULT_NODEID);
     params.ClipAndScaleDirtyManager(nullptr);
     EXPECT_TRUE(true);
+}
+
+/**
+ * @tc.name: SetRebuildingStateOnSync001
+ * @tc.desc: Test OnSync deep-copies isRebuildingState_ from staging to target
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetRebuildingStateOnSync001, TestSize.Level1)
+{
+    RSSurfaceRenderParams source(DEFAULT_NODEID);
+    source.SetRebuildingState(true);
+    ASSERT_TRUE(source.isRebuildingState_);
+    std::unique_ptr<RSRenderParams> target = std::make_unique<RSSurfaceRenderParams>(DEFAULT_NODEID);
+    ASSERT_NE(target, nullptr);
+    EXPECT_FALSE(static_cast<RSSurfaceRenderParams*>(target.get())->isRebuildingState_);
+    source.OnSync(target);
+    EXPECT_TRUE(static_cast<RSSurfaceRenderParams*>(target.get())->isRebuildingState_);
 }
 
 /**

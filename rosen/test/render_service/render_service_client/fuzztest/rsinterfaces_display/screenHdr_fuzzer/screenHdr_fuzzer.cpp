@@ -25,7 +25,7 @@ namespace OHOS {
 namespace Rosen {
 
 RSInterfaces* g_rsInterfaces = nullptr;
-
+std::shared_ptr<RSRenderInterface> g_rsRenderInterfaces = nullptr;
 namespace {
 const uint8_t DO_GET_SCREEN_HDR_STATUS = 0;
 const uint8_t DO_GET_SCREEN_HDR_CAPABILITY = 1;
@@ -40,7 +40,7 @@ void DoGetScreenHdrStatus(FuzzedDataProvider& fdp)
 {
     ScreenId id = fdp.ConsumeIntegral<uint64_t>();
     HdrStatus hdrStatus;
-    g_rsInterfaces->GetScreenHDRStatus(id, hdrStatus);
+    g_rsRenderInterfaces->GetScreenHDRStatus(id, hdrStatus);
 }
 
 void DoGetScreenHdrCapability(FuzzedDataProvider& fdp)
@@ -93,6 +93,11 @@ void DoGetVirtualScreenHdrMode(FuzzedDataProvider& fdp)
 extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
     OHOS::Rosen::g_rsInterfaces = &OHOS::Rosen::RSInterfaces::GetInstance();
+
+    auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
+    auto connectToRender =
+        OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    OHOS::Rosen::g_rsRenderInterfaces = std::make_shared<OHOS::Rosen::RSRenderInterface>(connectToRender);
     return 0;
 }
 

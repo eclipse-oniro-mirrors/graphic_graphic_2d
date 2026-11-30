@@ -23,6 +23,7 @@ ohos_fuzztest("CreateDisplayNodeStubFuzzTest") {
   fuzz_config_file = "$graphic_2d_root/rosen/test/render_service/render_service/fuzztest/rsserviceconnectionstub_transaction/createDisplayNodestub_fuzzer"
 
   include_dirs = [
+    "$graphic_2d_root/rosen/modules/platform",
     "../../../../../rosen/modules/platform/ipc_core",
     "$graphic_2d_root/rosen/modules/frame_load/include",
     "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/config",
@@ -32,6 +33,7 @@ ohos_fuzztest("CreateDisplayNodeStubFuzzTest") {
     "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/utils",
     "$graphic_2d_root/rosen/modules/render_service",
     "$graphic_2d_root/rosen/modules/render_service/main",
+    "$graphic_2d_root/rosen/modules/render_service/main/render_server",
     "$graphic_2d_root/rosen/modules/render_service/core",
     "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg",
     "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg/feature_param",
@@ -41,16 +43,14 @@ ohos_fuzztest("CreateDisplayNodeStubFuzzTest") {
     "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg/xml_parser/extend_feature_parser",
     "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg/xml_parser/performance_feature_parser",
     "$graphic_2d_root/rosen/modules/render_service_base/src",
-    "$graphic_2d_root/rosen/modules/render_service_base/include",
     "$graphic_2d_root/rosen/test/include",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/layer_backend",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/render_layer",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/pipeline",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/transaction",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection/zidl",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/connection",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/layer_backend",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/render_layer",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/transaction",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection/zidl",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend",
@@ -74,8 +74,7 @@ ohos_fuzztest("CreateDisplayNodeStubFuzzTest") {
   ]
 
   external_deps = [
-    "drivers_interface_display:display_commontype_idl_headers",
-    "libxml2:libxml2",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
     "ability_base:base",
     "ability_base:want",
     "ability_runtime:abilitykit_native",
@@ -91,6 +90,7 @@ ohos_fuzztest("CreateDisplayNodeStubFuzzTest") {
     "samgr:samgr_proxy",
     "egl:libEGL",
     "opengles:libGLES",
+    "libxml2:libxml2",
   ]
 
   if (use_memmgr_plugin || use_memmgr) {

@@ -17,10 +17,10 @@
 #include <securec.h>
 #include <vector>
 
-#include "rssurfaceohos_fuzzer.h"
-
 #include "iconsumer_surface.h"
+#include "rssurfaceohos_fuzzer.h"
 #include "surface.h"
+
 #include "platform/common/rs_system_properties.h"
 #include "platform/ohos/backend/rs_surface_frame_ohos_raster.h"
 #include "platform/ohos/backend/rs_surface_ohos_raster.h"

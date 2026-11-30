@@ -21,10 +21,7 @@
 
 #include "command/rs_command_verify_helper.h"
 #include "command/rs_surface_node_command.h"
-#include "common/rs_background_thread.h"
-#include "pipeline/rs_render_node_gc.h"
 #include "pipeline/rs_surface_render_node.h"
-#include "platform/common/rs_system_properties.h"
 #include "transaction/rs_interfaces.h"
 
 namespace OHOS {
@@ -80,6 +77,7 @@ bool DoSurfacenodecommand(const uint8_t* data, size_t size)
     Vector4f bounds = {GetData<float>(), GetData<float>(), GetData<float>(), GetData<float>()};
     uint64_t screenId = GetData<uint64_t>();
     SurfaceId surfaceId = GetData<SurfaceId>();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
     SurfaceNodeCommandHelper::SetContextMatrix(context, id, matrix);
     SurfaceNodeCommandHelper::SetContextAlpha(context, id, GetData<float>());
     SurfaceNodeCommandHelper::SetContextClipRegion(context, id, clipRect);
@@ -119,7 +117,7 @@ bool DoCreateWithConfig(const uint8_t* data, size_t size)
     uint8_t type = GetData<uint8_t>();
     enum SurfaceWindowType windowType = SurfaceWindowType::DEFAULT_WINDOW;
     if (!RsCommandVerifyHelper::GetInstance().IsSurfaceNodeCreateCommandVaild(ExtractPid(id))) {
-        SurfaceNodeCommandHelper::CreateWithConfig(context, id, name, type, windowType, GetData<uint64_t>());
+        SurfaceNodeCommandHelper::CreateWithConfig(context, id, name, type, windowType);
     }
     return true;
 }
@@ -133,11 +131,9 @@ bool DoSurfacenodecommand002(const uint8_t* data, size_t size)
     uint8_t surfaceNodeType = GetData<uint8_t>();
     bool isHidden = GetData<bool>();
     bool isOpaque = GetData<bool>();
-    bool isDarkColorMode = GetData<bool>();
     SurfaceNodeCommandHelper::SetGlobalPositionEnabled(context, id, isEnabled);
     SurfaceNodeCommandHelper::SetSurfaceNodeType(context, id, surfaceNodeType);
     SurfaceNodeCommandHelper::MarkUIHidden(context, id, isHidden);
-    SurfaceNodeCommandHelper::SetDarkColorMode(context, id, isDarkColorMode);
     SurfaceNodeCommandHelper::SetFrameGravityNewVersionEnabled(context, id, isEnabled);
     SurfaceNodeCommandHelper::SetSurfaceBufferOpaque(context, id, isOpaque);
     return true;
@@ -156,12 +152,5 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     OHOS::Rosen::DoSurfacenodecommand(data, size);
     OHOS::Rosen::DoCreateWithConfig(data, size);
     OHOS::Rosen::DoSurfacenodecommand002(data, size);
-    // Destroyed GC-managed nodes are queued in RSRenderNodeGC buckets. Flush them here, otherwise
-    // they accumulate across iterations (memory leak) or get deleted on RSBackgroundThread while
-    // the next iteration runs, which ASan reports as heap-use-after-free.
-    OHOS::Rosen::RSRenderNodeGC::Instance().ReleaseNodeMemory(true);
-    if (OHOS::Rosen::RSSystemProperties::GetBgNodeReleaseEnabled()) {
-        OHOS::Rosen::RSBackgroundThread::Instance().PostSyncTask([]() {});
-    }
     return 0;
 }

@@ -236,22 +236,6 @@ bool DoSetBootAnimation()
     return true;
 }
 
-bool DoCreateNode()
-{
-    // test
-    RSDisplayNodeConfig config;
-    RSDisplayNode::SharedPtr displayNode = RSDisplayNode::Create(config);
-    if (!displayNode) {
-        return false;
-    }
-    RSDisplayNodeConfig config2;
-    NodeId nodeId = GetData<NodeId>();
-    displayNode->CreateDisplayNode(config2, nodeId);
-    UnregisterNode(displayNode);
-    FlushCommands();
-    return true;
-}
-
 bool DoSetVirtualScreenMuteStatus()
 {
     // test
@@ -300,7 +284,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     OHOS::Rosen::DoSetScreenRotation();
     OHOS::Rosen::DoSetDisplayMode();
     OHOS::Rosen::DoSetBootAnimation();
-    OHOS::Rosen::DoCreateNode();
     OHOS::Rosen::DoSetVirtualScreenMuteStatus();
     OHOS::Rosen::DoSetWindowRecordConfig();
     return 0;
