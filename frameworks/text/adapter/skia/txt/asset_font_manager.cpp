@@ -54,12 +54,20 @@ SkFontStyleSet* AssetFontManager::onCreateStyleSet(int index) const
 #ifdef USE_M133_SKIA
 sk_sp<SkFontStyleSet> AssetFontManager::onMatchFamily(const char name[]) const
 {
+    // name comes from Skia callers and fontProvider_ is injected; constructing std::string from a
+    // null pointer or dereferencing a null provider would fault here.
+    if (name == nullptr || fontProvider_ == nullptr) {
+        return nullptr;
+    }
     std::string familyName(name);
     return sk_sp<SkFontStyleSet>(fontProvider_->MatchFamily(familyName));
 }
 #else
 SkFontStyleSet* AssetFontManager::onMatchFamily(const char name[]) const
 {
+    if (name == nullptr || fontProvider_ == nullptr) {
+        return nullptr;
+    }
     std::string familyName(name);
     return fontProvider_->MatchFamily(familyName);
 }
@@ -68,6 +76,9 @@ SkFontStyleSet* AssetFontManager::onMatchFamily(const char name[]) const
 #ifdef USE_M133_SKIA
 sk_sp<SkTypeface> AssetFontManager::onMatchFamilyStyle(const char familyName[], const SkFontStyle& style) const
 {
+    if (fontProvider_ == nullptr) {
+        return nullptr;
+    }
     sk_sp<SkFontStyleSet> fontStyleSet = sk_sp<SkFontStyleSet>(
         fontProvider_->MatchFamily(std::string(familyName ? familyName : "")));
     if (fontStyleSet == nullptr) {
@@ -78,6 +89,9 @@ sk_sp<SkTypeface> AssetFontManager::onMatchFamilyStyle(const char familyName[], 
 #else
 SkTypeface* AssetFontManager::onMatchFamilyStyle(const char familyName[], const SkFontStyle& style) const
 {
+    if (fontProvider_ == nullptr) {
+        return nullptr;
+    }
     SkFontStyleSet* fontStyleSet = fontProvider_->MatchFamily(std::string(familyName ? familyName : ""));
     if (fontStyleSet == nullptr) {
         return nullptr;
