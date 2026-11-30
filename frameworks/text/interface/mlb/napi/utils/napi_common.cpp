@@ -39,6 +39,11 @@ const napi_type_tag kTextStyle = { 0x1a2b3c4d5e6f7088, 0x91a2b3c4d5e6f708 };
 
 namespace {
 constexpr size_t FILE_HEAD_LENGTH = 7; // 7 is the size of "file://"
+// All defined decoration bits and the highest decoration style value; anything outside is rejected
+// before it is cast to the enum.
+constexpr uint32_t TEXT_DECORATION_MASK = static_cast<uint32_t>(TextDecoration::UNDERLINE) |
+    static_cast<uint32_t>(TextDecoration::OVERLINE) | static_cast<uint32_t>(TextDecoration::LINETHROUGH);
+constexpr uint32_t TEXT_DECORATION_STYLE_MAX = static_cast<uint32_t>(TextDecorationStyle::WAVY);
 };
 
 void BindNativeFunction(napi_env env, napi_value object, const char* name, const char* moduleName, napi_callback func)
@@ -137,6 +142,10 @@ bool GetDecorationFromJS(napi_env env, napi_value argValue, const std::string& s
     napi_get_named_property(env, tempValue, "textDecoration", &tempValueChild);
     uint32_t textDecoration = 0;
     if (tempValueChild != nullptr && napi_get_value_uint32(env, tempValueChild, &textDecoration) == napi_ok) {
+        if ((textDecoration & ~TEXT_DECORATION_MASK) != 0) {
+            TEXT_LOGE("Invalid text decoration %{public}u", textDecoration);
+            return false;
+        }
         textStyle.decoration = TextDecoration(textDecoration);
     }
 
@@ -146,6 +155,10 @@ bool GetDecorationFromJS(napi_env env, napi_value argValue, const std::string& s
     napi_get_named_property(env, tempValue, "decorationStyle", &tempValueChild);
     uint32_t decorationStyle = 0;
     if (tempValueChild != nullptr && napi_get_value_uint32(env, tempValueChild, &decorationStyle) == napi_ok) {
+        if (decorationStyle > TEXT_DECORATION_STYLE_MAX) {
+            TEXT_LOGE("Invalid decoration style %{public}u", decorationStyle);
+            return false;
+        }
         textStyle.decorationStyle = TextDecorationStyle(decorationStyle);
     }
     SetDoubleValueFromJS(env, tempValue, "decorationThicknessScale", textStyle.decorationThicknessScale);
@@ -162,6 +175,10 @@ bool GetDecorationFromJSForUpdate(napi_env env, napi_value argValue, TextStyle& 
     napi_get_named_property(env, argValue, "textDecoration", &tempValueChild);
     uint32_t textDecoration = 0;
     if (tempValueChild != nullptr && napi_get_value_uint32(env, tempValueChild, &textDecoration) == napi_ok) {
+        if ((textDecoration & ~TEXT_DECORATION_MASK) != 0) {
+            TEXT_LOGE("Invalid text decoration %{public}u", textDecoration);
+            return false;
+        }
         textStyle.decoration = TextDecoration(textDecoration);
         textStyle.relayoutChangeBitmap.set(static_cast<size_t>(RelayoutTextStyleAttribute::DECORATION));
     }
@@ -174,6 +191,10 @@ bool GetDecorationFromJSForUpdate(napi_env env, napi_value argValue, TextStyle& 
     napi_get_named_property(env, argValue, "decorationStyle", &tempValueChild);
     uint32_t decorationStyle = 0;
     if (tempValueChild != nullptr && napi_get_value_uint32(env, tempValueChild, &decorationStyle) == napi_ok) {
+        if (decorationStyle > TEXT_DECORATION_STYLE_MAX) {
+            TEXT_LOGE("Invalid decoration style %{public}u", decorationStyle);
+            return false;
+        }
         textStyle.decorationStyle = TextDecorationStyle(decorationStyle);
         textStyle.relayoutChangeBitmap.set(static_cast<size_t>(RelayoutTextStyleAttribute::DECORATION_STYLE));
     }
