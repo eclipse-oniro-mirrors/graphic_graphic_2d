@@ -128,11 +128,13 @@ ani_object CreateFontVariationAxisArray(ani_env* env,
         if (status != ANI_OK) {
             TEXT_LOGE("Failed to parse font variation axis to ani, index %{public}zu, status %{public}d",
                 index, status);
+            index++;   // keep the array slot aligned with the source index
             continue;
         }
         status = env->Object_CallMethod_Void(arrayObj, AniGlobalMethod::GetInstance().arraySet, index, axisObj);
         if (status != ANI_OK) {
             TEXT_LOGE("Failed to set font variation axis item, index %{public}zu, status %{public}d", index, status);
+            index++;
             continue;
         }
         index++;
@@ -172,15 +174,15 @@ ani_object CreateCoordinatesArray(ani_env* env,
         if (status != ANI_OK) {
             TEXT_LOGE("Failed to parse font variation to ani, index %{public}zu, status %{public}d",
                 coordIndex, status);
+            coordIndex++;
             continue;
         }
         status = env->Object_CallMethod_Void(coordinatesArray,
             AniGlobalMethod::GetInstance().arraySet, coordIndex, coordObj);
         if (status != ANI_OK) {
             TEXT_LOGE("Failed to set coordinate, index %{public}zu, status %{public}d", coordIndex, status);
-        } else {
-            coordIndex++;
         }
+        coordIndex++;
     }
     return coordinatesArray;
 }
@@ -221,6 +223,7 @@ ani_object CreateFontVariationInstanceArray(ani_env* env,
         if (status != ANI_OK) {
             TEXT_LOGE("Failed to parse font variation instance to ani, index %{public}zu, status %{public}d",
                 index, status);
+            index++;
             continue;
         }
         status = env->Object_CallMethod_Void(arrayObj, AniGlobalMethod::GetInstance().arraySet,
@@ -228,6 +231,7 @@ ani_object CreateFontVariationInstanceArray(ani_env* env,
         if (status != ANI_OK) {
             TEXT_LOGE("Failed to set font variation instance item, index %{public}zu, status %{public}d",
                 index, status);
+            index++;
             continue;
         }
         index++;
@@ -318,6 +322,7 @@ static ani_ref CreateAniStringArray(ani_env* env, const std::vector<std::string>
             index, aniStr);
         if (status != ANI_OK) {
             TEXT_LOGE("Failed to set string array element, index %{public}zu, status %{public}d", index, status);
+            index++;
             continue;
         }
         index++;
@@ -397,11 +402,13 @@ ani_object CreateFontDescriptorArray(ani_env* env, const std::vector<FontDescSha
         ani_status status = ParseFontDescriptorToAni(env, item, aniObj);
         if (status != ANI_OK) {
             TEXT_LOGE("Failed to parse FontDescriptor to ani,index %{public}zu,status %{public}d", index, status);
+            index++;
             continue;
         }
         status = env->Object_CallMethod_Void(arrayObj, AniGlobalMethod::GetInstance().arraySet, index, aniObj);
         if (status != ANI_OK) {
             TEXT_LOGE("Failed to set FontDescriptor item,index %{public}zu,status %{public}d", index, status);
+            index++;
             continue;
         }
         index++;
@@ -469,6 +476,7 @@ ani_object AniFontDescriptor::GetSystemFontFullNamesByType(ani_env* env, ani_enu
         ani_string aniStr = AniTextUtils::CreateAniStringObj(env, item);
         if (ANI_OK != env->Object_CallMethod_Void(arrayObj, AniGlobalMethod::GetInstance().arraySet, index, aniStr)) {
             TEXT_LOGE("Failed to set fontList item %{public}zu", index);
+            index++;
             continue;
         }
         index++;
@@ -531,11 +539,13 @@ ani_object AniFontDescriptor::MatchFontDescriptors(ani_env* env, ani_object desc
         ani_status status = ParseFontDescriptorToAni(env, item, aniObj);
         if (status != ANI_OK) {
             TEXT_LOGE("Failed to parse FontDescriptor to ani,index %{public}zu,status %{public}d", index, status);
+            index++;
             continue;
         }
         status = env->Object_CallMethod_Void(arrayObj, AniGlobalMethod::GetInstance().arraySet, index, aniObj);
         if (status != ANI_OK) {
             TEXT_LOGE("Failed to set FontDescriptor item,index %{public}zu,status %{public}d", index, status);
+            index++;
             continue;
         }
         index++;
@@ -575,6 +585,7 @@ ani_object GenerateUnicodeSetArray(ani_env* env, const std::vector<uint32_t>& un
             arrayObj, AniGlobalMethod::GetInstance().arraySet, index, AniTextUtils::CreateAniIntObj(env, unicode));
         if (ret != ANI_OK) {
             TEXT_LOGE("Failed to set unicode item %{public}zu", index);
+            index++;
             continue;
         }
         index++;
@@ -700,6 +711,7 @@ ani_object AniFontDescriptor::GetFontPathsByType(ani_env* env, ani_enum_item fon
         ani_string aniStr = AniTextUtils::CreateAniStringObj(env, item);
         if (ANI_OK != env->Object_CallMethod_Void(arrayObj, AniGlobalMethod::GetInstance().arraySet, index, aniStr)) {
             TEXT_LOGE("Failed to set fontList item %{public}zu", index);
+            index++;
             continue;
         }
         index += 1;
