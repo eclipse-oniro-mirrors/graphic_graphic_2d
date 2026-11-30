@@ -29,7 +29,7 @@ ohos_fuzztest("RSColorFuzzTest") {
     "../../../../../modules/2d_graphics:2d_graphics",
     "../../../../../modules/render_service:librender_service",
     "../../../../../modules/render_service_base:librender_service_base",
-    "../../../../../modules/render_service_base:librender_service_base_static",
+    "../../../../../modules/render_service_base:render_service_base_src",
     "../../../../../modules/render_service_client:librender_service_client",
   ]
   cflags = [
@@ -45,7 +45,10 @@ ohos_fuzztest("RSColorFuzzTest") {
     "eventhandler:libeventhandler",
     "hilog:libhilog",
   ]
-  sources = [ "rscolor_fuzzer.cpp" ]
+  sources = [
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/src/common/rs_common_hook.cpp",
+    "rscolor_fuzzer.cpp"
+  ]
 }
 
 ###############################################################################

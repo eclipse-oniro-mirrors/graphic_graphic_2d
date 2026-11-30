@@ -51,7 +51,7 @@ public:
 
     void ClearFilterInfoVec();
 
-    std::unordered_map<NodeId, Drawing::Matrix>& GetWithoutFilterMatrixMap();
+    RSB_EXPORT std::unordered_map<NodeId, Drawing::Matrix>& GetWithoutFilterMatrixMap();
 
     void SetFilterNodeSize(size_t size);
     size_t GetFilterNodeSize() const;

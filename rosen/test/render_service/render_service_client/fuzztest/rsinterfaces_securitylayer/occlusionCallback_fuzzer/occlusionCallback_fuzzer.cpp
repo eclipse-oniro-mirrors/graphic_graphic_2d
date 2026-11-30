@@ -24,7 +24,7 @@ namespace OHOS {
 namespace Rosen {
 
 // Global RSInterfaces instance, initialized in LLVMFuzzerInitialize
-RSInterfaces* g_rsInterfaces = nullptr;
+std::shared_ptr<RSRenderInterface> g_rsRenderInterfaces = nullptr;
 
 namespace {
 const uint8_t DO_REGISTER_OCCLUSION_CHANGE_CALLBACK = 0;
@@ -37,7 +37,7 @@ void DoRegisterOcclusionChangeCallback(FuzzedDataProvider& fdp)
     OcclusionChangeCallback callback = [](std::shared_ptr<RSOcclusionData> data) {
         (void)data;
     };
-    g_rsInterfaces->RegisterOcclusionChangeCallback(callback);
+    g_rsRenderInterfaces->RegisterOcclusionChangeCallback(callback);
 }
 
 void DoRegisterSurfaceOcclusionChangeCallback(FuzzedDataProvider& fdp)
@@ -51,13 +51,13 @@ void DoRegisterSurfaceOcclusionChangeCallback(FuzzedDataProvider& fdp)
     SurfaceOcclusionChangeCallback callback = [](float ratio) {
         (void)ratio;
     };
-    g_rsInterfaces->RegisterSurfaceOcclusionChangeCallback(id, callback, partitionPoints);
+    g_rsRenderInterfaces->RegisterSurfaceOcclusionChangeCallback(id, callback, partitionPoints);
 }
 
 void DoUnRegisterSurfaceOcclusionChangeCallback(FuzzedDataProvider& fdp)
 {
     NodeId id = fdp.ConsumeIntegral<uint64_t>();
-    g_rsInterfaces->UnRegisterSurfaceOcclusionChangeCallback(id);
+    g_rsRenderInterfaces->UnRegisterSurfaceOcclusionChangeCallback(id);
 }
 
 } // namespace
@@ -69,14 +69,17 @@ void DoUnRegisterSurfaceOcclusionChangeCallback(FuzzedDataProvider& fdp)
 extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
     // Pre-initialize RSInterfaces singleton to avoid runtime initialization overhead
-    OHOS::Rosen::g_rsInterfaces = &OHOS::Rosen::RSInterfaces::GetInstance();
+    auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
+    auto connectToRender =
+        OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    OHOS::Rosen::g_rsRenderInterfaces = std::make_shared<OHOS::Rosen::RSRenderInterface>(connectToRender);
     return 0;
 }
 
 /* Fuzzer entry point */
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
-    if (OHOS::Rosen::g_rsInterfaces == nullptr || data == nullptr) {
+    if (OHOS::Rosen::g_rsRenderInterfaces == nullptr || data == nullptr) {
         return -1;
     }
 

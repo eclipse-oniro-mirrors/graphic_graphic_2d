@@ -23,7 +23,7 @@ ohos_fuzztest("EGLWrapperDisplayFuzzTest") {
   module_out_path = module_output_path
 
   include_dirs = [
-    "//foundation/graphic/graphic_2d/frameworks/opengl_wrapper/src/EGL",
+    "$graphic_2d_root/frameworks/opengl_wrapper/src/EGL",
   ]
   cflags = [
     "-g",

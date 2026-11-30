@@ -216,8 +216,10 @@ void RSRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
         return;
     }
 
-    std::shared_ptr<::trace3d::api::DebugScope> dbgScope =
-        RS_PROFILER_TRACE3D_DEBUG_SCOPE(static_cast<uint64_t>(GetId()));
+    std::shared_ptr<::trace3d::api::DebugScope> dbgScope;
+    if (const TRACE3D_CORE_API_TABLE* trace3dApi = RS_PROFILER_GET_TRACE3D_API(); trace3dApi) {
+        dbgScope = RS_PROFILER_TRACE3D_DEBUG_SCOPE(trace3dApi, static_cast<uint64_t>(GetId()));
+    }
 
 #ifdef SUBTREE_PARALLEL_ENABLE
     if (RSParallelManager::Singleton().OnDrawNodeDrawable(canvas, bounds, this)) {
@@ -768,7 +770,8 @@ void RSRenderNodeDrawable::InitDfxForCacheInfo()
 void RSRenderNodeDrawable::DrawDfxForCacheInfo(
     RSPaintFilterCanvas& canvas, const std::unique_ptr<RSRenderParams>& params)
 {
-    if (isDrawingCacheEnabled_ && isDrawingCacheDfxEnabled_) {
+    if (isDrawingCacheEnabled_ && isDrawingCacheDfxEnabled_ &&
+        !RS_PROFILER_IS_GPU_MEASURE_MODE()) {
         std::lock_guard<std::mutex> lock(drawingCacheInfoMutex_);
         for (const auto& [id, cacheInfo] : drawingCacheInfos_) {
             std::string extraInfo = ", updateTimes:" + std::to_string(cacheInfo.second);
@@ -779,7 +782,7 @@ void RSRenderNodeDrawable::DrawDfxForCacheInfo(
         }
     }
 
-    if (autoCacheDrawingEnable_ && !isDrawingCacheDfxEnabled_) {
+    if (autoCacheDrawingEnable_ && !isDrawingCacheDfxEnabled_ && !RS_PROFILER_IS_GPU_MEASURE_MODE()) {
         decltype(autoCacheRenderNodeInfos_) infosCopy;
         {
             std::lock_guard<std::mutex> lock(drawingCacheInfoMutex_);
@@ -1224,6 +1227,10 @@ bool RSRenderNodeDrawable::CheckIfNeedUpdateCache(RSRenderParams& params, int32_
     RS_OPTIONAL_TRACE_NAME_FMT("CheckUpdateCache id:%llu updateTimes:%d type:%d cacheChanged:%d size:[%.2f, %.2f]",
         nodeId_, updateTimes, params.GetDrawingCacheType(), params.GetDrawingCacheChanged(),
         params.GetCacheSize().x_, params.GetCacheSize().y_);
+
+    if (RS_PROFILER_IS_GPU_MEASURE_MODE()) {
+        return true;
+    }
 
     // node freeze
     if (params.GetRSFreezeFlag()) {

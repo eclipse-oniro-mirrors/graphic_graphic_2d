@@ -19,7 +19,7 @@
 
 #include "core/rs_render_pipeline_agent.h"
 #include "errors.h"
-#include "ipc_persistence/rs_ipc_persistence_manager.h"
+#include "rs_ipc_persistence_manager.h"
 
 #include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
@@ -33,7 +33,7 @@ namespace Rosen {
 namespace {
 constexpr uint32_t MAX_WATERMARK_GRID_COUNT = 255;
 constexpr size_t MAX_WATERMARK_ENTRIES = 100;
-}
+} // namespace
 
 bool SetWatermarkInput::Marshalling(Parcel& parcel) const
 {
@@ -167,6 +167,11 @@ bool SetWatermarkTransfer::Apply(const sptr<RSRenderPipelineAgent>& agent)
     return allSuccess;
 }
 
+int32_t SetWatermarkTransfer::ExtractResult() const
+{
+    return ERR_OK;
+}
+
 bool SetWatermarkTransfer::ProxyMarshalling(Parcel& parcel) const
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -207,7 +212,7 @@ std::shared_ptr<SetWatermarkTransfer> SetWatermarkTransfer::StubUnmarshalling(
 // Explicit ODR-use: guarantee factory registration at static init time, independent of
 // whether any SetWatermarkTransfer is constructed before CreateTransferByTypeId.
 [[maybe_unused]] const auto* g_setWatermarkRegistrar =
-    &TransferRegistrationChecker<SetWatermarkTransfer>::registrar;
+    &Detail::TransferRegistrationChecker<SetWatermarkTransfer>::registrar;
 
 } // namespace Rosen
 } // namespace OHOS

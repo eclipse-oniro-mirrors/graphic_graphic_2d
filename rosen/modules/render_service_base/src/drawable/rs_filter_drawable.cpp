@@ -64,10 +64,10 @@ size_t RSFilterDrawable::GetOwnedHeapSize() const
     if (lastStagingVisibleRectInfo_) {
         total += sizeof(*lastStagingVisibleRectInfo_);
     }
-    // cachePlanner_ is main-thread-only CPU state; its internal filter_ is shared
+    // stagingCacheManager_ is main-thread-only CPU state; its internal filter_ is shared
     // with RSProperties and therefore not counted here.
-    if (cachePlanner_) {
-        total += sizeof(*cachePlanner_);
+    if (stagingCacheManager_) {
+        total += sizeof(*stagingCacheManager_);
     }
     // stagingFilter_/renderFilter_ are shared with RSProperties. Both excluded.
     return total;

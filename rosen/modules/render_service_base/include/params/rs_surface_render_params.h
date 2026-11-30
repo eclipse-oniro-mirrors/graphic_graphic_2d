@@ -66,8 +66,8 @@ struct RSLayerInfo {
             (boundRect == layerInfo.boundRect) && (matrix == layerInfo.matrix) && (gravity == layerInfo.gravity) &&
             (zOrder == layerInfo.zOrder) && (blendType == layerInfo.blendType) &&
             (transformType == layerInfo.transformType) && (ROSEN_EQ(alpha, layerInfo.alpha)) &&
-            (layerSource == layerInfo.layerSource) && (layerType == layerInfo.layerType) &&
-            (arsrTag == layerInfo.arsrTag) && (copybitTag == layerInfo.copybitTag) &&
+            (layerSource == layerInfo.layerSource)  && (arsrTag == layerInfo.arsrTag) &&
+            (copybitTag == layerInfo.copybitTag) && (layerType == layerInfo.layerType) &&
             (ancoCropRect == layerInfo.ancoCropRect) && (ancoFlags == layerInfo.ancoFlags) &&
             (useDeviceOffline == layerInfo.useDeviceOffline) && (vcldInfo == layerInfo.vcldInfo);
     }
@@ -261,10 +261,10 @@ public:
     // UIFirst state flag methods
     bool SetUifirstNodeEnableParam(MultiThreadCacheType cacheType)
     {
-        if (uifirstParams_.cacheType == cacheType) {
+        if (uifirstParams_.cacheType  == cacheType) {
             return false;
         }
-        uifirstParams_.cacheType = cacheType;
+        uifirstParams_.cacheType  = cacheType;
         needSync_ = true;
         return true;
     }
@@ -467,8 +467,6 @@ public:
     void SetForceRefresh(bool isForceRefresh);
     bool IsForceRefresh() const;
 
-    bool IsVisibleDirtyRegionEmpty(const Drawing::Region curSurfaceDrawRegion) const;
-    
     void SetSystemWatermarkEnabled(const std::string& name, bool isEnabled);
     void SetCustomWatermarkEnabled(const std::string& name, bool isEnabled);
     void ClearSystemWatermarkEnabled(const std::string& name);
@@ -476,18 +474,20 @@ public:
     const std::unordered_map<std::string, bool>& GetSurfaceWatermarkEnabledMap(
         SurfaceWatermarkType watermarkType) const;
     const std::unordered_map<std::string, bool>& GetWatermarksEnabledMap() const;
-
     bool IsSystemWatermarkEmpty() const;
     bool IsCustomWatermarkEmpty() const;
 
+    bool IsVisibleDirtyRegionEmpty(const Drawing::Region curSurfaceDrawRegion) const;
+
 #ifndef ROSEN_CROSS_PLATFORM
     void SetBuffer(const sptr<SurfaceBuffer>& buffer,
-        std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> bufferOwnerCount, const Rect& damageRect) override;
+        std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> bufferOwnerCount,
+        const Rect& damageRect) override;
     void UpdateBuffer(const sptr<SurfaceBuffer>& buffer,
         std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> bufferOwnerCount, const Rect& damageRect);
     sptr<SurfaceBuffer> GetBuffer() const override;
     void SetPreBuffer(const sptr<SurfaceBuffer>& preBuffer,
-        std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> preBufferOwnerCount) override;
+                      std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> preBufferOwnerCount) override;
     void ClearPreBufferOnly();
     sptr<SurfaceBuffer> GetPreBuffer() override;
     void SetAcquireFence(const sptr<SyncFence>& acquireFence) override;
@@ -899,11 +899,6 @@ public:
         return IsUnobscuredUIExtension_;
     }
 
-    DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr GetSourceDisplayRenderNodeDrawable() const
-    {
-        return sourceDisplayRenderNodeDrawable_;
-    }
-
     bool IsAbilityMagnificationNode()
     {
         return rsSurfaceNodeType_ == RSSurfaceNodeType::ABILITY_MAGNIFICATION_NODE;
@@ -914,12 +909,18 @@ public:
         return regionToBeMagnified_;
     }
 
+    DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr GetSourceDisplayRenderNodeDrawable() const
+    {
+        return sourceDisplayRenderNodeDrawable_;
+    }
+
     void SetFrameGravityNewVersionEnabled(bool isEnabled);
     bool GetFrameGravityNewVersionEnabled() const;
 
     void SetSurfaceBufferOpaque(bool isOpaque);
     bool GetSurfaceBufferOpaque() const;
 
+    // hpae offline
     void SetUseDeviceOffline(bool useDeviceOffline)
     {
 #ifndef ROSEN_CROSS_PLATFORM
@@ -1057,9 +1058,9 @@ private:
     bool needBilinearInterpolation_ = false;
     Color backgroundColor_ = RgbPalette::Transparent();
     bool isHwcEnabledBySolidLayer_ = false;
+    Color solidLayerColor_ = RgbPalette::Transparent();
     RectI screenRect_;
     Drawing::Matrix dirtyRegionMatrix_;
-    Color solidLayerColor_ = RgbPalette::Transparent();
 
     RSUIFirstRenderParams uifirstParams_;
 
@@ -1132,7 +1133,7 @@ private:
     int32_t layerSource_ = 0;
     int64_t stencilVal_ = -1;
     std::unordered_map<std::string, bool> systemWatermarkHandles_ = {};
-    std::unordered_map<std::string, bool> customWatermarkHandles_ = {};
+    std::unordered_map<std::string, bool>  customWatermarkHandles_ = {};
     std::vector<float> drmCornerRadiusInfo_;
     RSVcldParam vcldInfo_;
     bool isForceDisableClipHoleForDRM_ = false;
@@ -1158,7 +1159,7 @@ private:
     std::vector<float> layerLinearMatrix_; // matrix for linear colorspace
     bool hasMetadata_ = false; // SDR with metadata
     bool needCacheSurface_ = false;
-    
+
     bool hasSubSurfaceNodes_ = false;
     std::unordered_set<NodeId> allSubSurfaceNodeIds_ = {};
     std::unordered_map<NodeId, Drawing::Matrix> crossNodeSkipDisplayConversionMatrices_ = {};
@@ -1185,7 +1186,6 @@ private:
     // only used for window capture
     sptr<RSISurfaceCaptureCallback> captureCallback_;
     std::shared_ptr<RSSurfaceCaptureConfig> captureConfig_;
-
     ScreenRotation appRotationCorrection_ = ScreenRotation::ROTATION_0;
     int32_t rotationCorrectionDegree_ = 0;
 

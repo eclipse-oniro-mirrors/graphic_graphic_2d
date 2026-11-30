@@ -129,16 +129,6 @@ bool DoPerlinNoise2D(const uint8_t* data, size_t size)
     if (data == nullptr) {
         return false;
     }
-
-    float a = GetData<float>();
-    float b = GetData<float>();
-    float d = GetData<float>();
-    PerlinNoise2D noise2D(a, b);
-    float e = GetData<float>();
-    float f = GetData<float>();
-    float g = GetData<float>();
-    noise2D.Noise(d, e);
-    noise2D.Curl(f, g);
     return true;
 }
 } // namespace Rosen

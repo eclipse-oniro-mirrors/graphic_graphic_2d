@@ -15,8 +15,8 @@
     global:
         _fini;
         _init;
-        _ZZ9GetEglApi*;
         TexStorage*;
+        _ZZ9GetEglApi*;
         gl*;
     local:
         *;

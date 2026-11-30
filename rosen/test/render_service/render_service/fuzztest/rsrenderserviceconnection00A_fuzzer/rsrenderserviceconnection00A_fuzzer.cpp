@@ -182,8 +182,7 @@ void DoGetTotalAppMemSize()
 
 void DoSetWindowExpectedRefreshRateWindowId()
 {
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_WINDOW_ID);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_WINDOW_ID);
     MessageParcel dataParcel;
     MessageParcel reply;
     MessageOption option;
@@ -209,8 +208,7 @@ void DoSetWindowExpectedRefreshRateWindowId()
 
 void DoSetWindowExpectedRefreshRateVsyncName()
 {
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_VSYNC_NAME);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_WINDOW_EXPECTED_BY_VSYNC_NAME);
     MessageParcel dataParcel;
     MessageParcel reply;
     MessageOption option;

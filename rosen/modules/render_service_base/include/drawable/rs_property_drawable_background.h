@@ -126,6 +126,8 @@ public:
     {
         return sizeof(*this);
     }
+
+private:
 };
 
 class RSBackgroundShaderDrawable : public RSPropertyDrawable {
@@ -141,12 +143,6 @@ public:
         return sizeof(*this);
     }
 private:
-#ifdef USE_PRIMITIVE
-    bool UsePrimList() const override
-    {
-        return true;
-    }
-#endif
 };
 
 class RSBackgroundImageDrawable : public RSPropertyDrawable {

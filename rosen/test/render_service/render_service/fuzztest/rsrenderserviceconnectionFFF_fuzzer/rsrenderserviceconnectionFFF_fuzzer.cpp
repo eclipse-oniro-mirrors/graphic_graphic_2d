@@ -443,8 +443,7 @@ void DoSetBehindWindowFilterEnabled()
 
 void DoGetRefreshInfoByPidAndUniqueId()
 {
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_REFRESH_INFO_BY_PID_AND_UNIQUEID);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_REFRESH_INFO_BY_PID_AND_UNIQUEID);
     MessageParcel dataParcel;
     MessageParcel replyParcel;
     MessageOption option;
@@ -474,8 +473,7 @@ void DoNotifyWindowModeTypeEvent()
 
 void DoSetLayerTopForHWC()
 {
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_LAYER_TOP_FOR_HARDWARE_COMPOSER);
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_LAYER_TOP_FOR_HARDWARE_COMPOSER);
     MessageParcel dataParcel;
     MessageParcel replyParcel;
     MessageOption option;

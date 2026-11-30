@@ -19,9 +19,9 @@
 
 #define TRACE3D_LAYER_LAYER_NAME  "VK_LAYER_TRACE3D_Loader"
 
-#define TRACE3D_LAYER_DESCRIPTION "Trace3D Layer Loader 0.1.0"
+#define TRACE3D_LAYER_DESCRIPTION "Trace3D Layer Loader 0.2.0"
 #define TRACE3D_LAYER_VERSION_MAJOR_VALUE 0
-#define TRACE3D_LAYER_VERSION_MINOR_VALUE 1
+#define TRACE3D_LAYER_VERSION_MINOR_VALUE 2
 #define TRACE3D_LAYER_VERSION_PATCH_VALUE 0
 
 static const VkLayerProperties g_LayerProps = {
@@ -102,8 +102,74 @@ struct DeviceInfo {
     PFN_vkDestroyDevice destroyDevice{nullptr};
 };
 
-SafeObject< std::map<DispatchKey, InstanceInfo> > g_InstanceStore;
-SafeObject< std::map<DispatchKey, DeviceInfo> > g_DeviceStore;
+SafeObject< std::unordered_map<DispatchKey, InstanceInfo> > g_InstanceStore;
+SafeObject< std::unordered_map<DispatchKey, DeviceInfo> > g_DeviceStore;
+
+void InstanceStoreWrite(DispatchKey key, const InstanceInfo& info)
+{
+    auto lock = g_InstanceStore.LockWrite();
+    auto &storeMap = lock.second;
+
+    storeMap[key] = info;
+}
+
+InstanceInfo InstanceStoreRead(DispatchKey key)
+{
+    auto lock = g_InstanceStore.LockRead();
+    const auto &storeMap = lock.second;
+
+    InstanceInfo info{};
+    if (auto it = storeMap.find(key); it != storeMap.end()) {
+        info = it->second;
+    }
+    return info;
+}
+
+InstanceInfo InstanceStoreErase(DispatchKey key)
+{
+    auto lock = g_InstanceStore.LockWrite();
+    auto &storeMap = lock.second;
+
+    InstanceInfo info{};
+    if (auto it = storeMap.find(key); it != storeMap.end()) {
+        info = it->second;
+        storeMap.erase(it);
+    }
+    return info;
+}
+
+void DeviceStoreWrite(DispatchKey key, const DeviceInfo& info)
+{
+    auto lock = g_DeviceStore.LockWrite();
+    auto &storeMap = lock.second;
+
+    storeMap[key] = info;
+}
+
+DeviceInfo DeviceStoreRead(DispatchKey key)
+{
+    auto lock = g_DeviceStore.LockRead();
+    const auto &storeMap = lock.second;
+
+    DeviceInfo info{};
+    if (auto it = storeMap.find(key); it != storeMap.end()) {
+        info = it->second;
+    }
+    return info;
+}
+
+DeviceInfo DeviceStoreErase(DispatchKey key)
+{
+    auto lock = g_DeviceStore.LockWrite();
+    auto &storeMap = lock.second;
+
+    DeviceInfo info{};
+    if (auto it = storeMap.find(key); it != storeMap.end()) {
+        info = it->second;
+        storeMap.erase(it);
+    }
+    return info;
+}
 
 VkResult EnumerateDeviceExtensionProperties(
     VkPhysicalDevice physicalDevice, const char *pLayerName,
@@ -121,17 +187,10 @@ VkResult EnumerateDeviceExtensionProperties(
             return VK_ERROR_INITIALIZATION_FAILED;
         }
         DispatchKey physKey = GetDispatchKey(physicalDevice);
-        auto instanceLock = g_InstanceStore.LockRead();
-        const auto &instanceMap = instanceLock.second;
-
-        auto it = instanceMap.find(physKey);
-        if (it != instanceMap.end()) {
-            auto &instInfo = it->second;
-
-            if (instInfo.enumerateDeviceExtensionProperties) {
-                result = instInfo.enumerateDeviceExtensionProperties(physicalDevice, nullptr,
-                    pPropertyCount, pProperties);
-            }
+        const InstanceInfo instInfo = InstanceStoreRead(physKey);
+        if (instInfo.enumerateDeviceExtensionProperties) {
+            result = instInfo.enumerateDeviceExtensionProperties(physicalDevice, nullptr,
+                pPropertyCount, pProperties);
         }
     }
 
@@ -191,18 +250,18 @@ VkResult CreateInstance(const VkInstanceCreateInfo *pCreateInfo,
         return result;
     }
     VkInstance instance = *pInstance;
+    DispatchKey instanceKey = GetDispatchKey(instance);
 
     auto fpEnumerateDeviceExtensionProperties = (PFN_vkEnumerateDeviceExtensionProperties)fpGetInstanceProcAddr(
         instance, "vkEnumerateDeviceExtensionProperties");
-    auto fpDestroyInstance = (PFN_vkDestroyInstance)fpGetInstanceProcAddr(instance, "vkDestroyInstance");
+    auto fpDestroyInstance = (PFN_vkDestroyInstance)fpGetInstanceProcAddr(
+        instance, "vkDestroyInstance");
 
-    auto instanceLock = g_InstanceStore.LockWrite();
-    auto &instanceMap = instanceLock.second;
-
-    instanceMap[GetDispatchKey(*pInstance)] = InstanceInfo{ instance,
+    InstanceStoreWrite(instanceKey, InstanceInfo{
+        instance,
         fpGetInstanceProcAddr,
         fpEnumerateDeviceExtensionProperties,
-        fpDestroyInstance } ;
+        fpDestroyInstance });
 
     return result;
 }
@@ -210,19 +269,9 @@ VkResult CreateInstance(const VkInstanceCreateInfo *pCreateInfo,
 void DestroyInstance(VkInstance instance, const VkAllocationCallbacks* pAllocator)
 {
     DispatchKey instanceKey = GetDispatchKey(instance);
-
-    auto instanceLock = g_InstanceStore.LockWrite();
-    auto &instanceMap = instanceLock.second;
-
-    auto it = instanceMap.find(instanceKey);
-    if (it != instanceMap.end()) {
-        auto &instInfo = it->second;
-
-        TRACE3D_LOGI("%s(instance:%p)\n", __FUNCTION__, instance);
-        if (instInfo.destroyInstance) {
-            instInfo.destroyInstance(instance, pAllocator);
-        }
-        instanceMap.erase(instanceKey);
+    InstanceInfo instInfo = InstanceStoreErase(instanceKey);
+    if (instInfo.destroyInstance) {
+        instInfo.destroyInstance(instance, pAllocator);
     }
 }
 
@@ -230,12 +279,9 @@ VkResult CreateDevice(VkPhysicalDevice physDev, const VkDeviceCreateInfo *pCreat
     const VkAllocationCallbacks *pAllocator, VkDevice *pDevice)
 {
     VkResult result = VK_ERROR_INITIALIZATION_FAILED;
+
     const DispatchKey physKey = GetDispatchKey(physDev);
-
-    auto instanceLock = g_InstanceStore.LockWrite();
-    auto &instanceMap = instanceLock.second;
-
-    const InstanceInfo instanceInfo = instanceMap[physKey];
+    const InstanceInfo instanceInfo = InstanceStoreRead(physKey);
     const VkInstance instance = instanceInfo.instance;
 
     VkLayerDeviceCreateInfo *linkInfo = GetChainInfo(pCreateInfo, VK_LAYER_LINK_INFO);
@@ -268,31 +314,20 @@ VkResult CreateDevice(VkPhysicalDevice physDev, const VkDeviceCreateInfo *pCreat
 
     PFN_vkDestroyDevice fpDestroyDevice = (PFN_vkDestroyDevice)fpGetDeviceProcAddr(device, "vkDestroyDevice");
 
-    auto deviceLock = g_DeviceStore.LockWrite();
-    auto &deviceMap = deviceLock.second;
+    DeviceStoreWrite(deviceKey, DeviceInfo{
+        device,
+        fpGetDeviceProcAddr,
+        fpDestroyDevice });
 
-    deviceMap[deviceKey] = DeviceInfo{device, fpGetDeviceProcAddr, fpDestroyDevice};
-
-    TRACE3D_LOGI("%s(physDev:%p) physKey:%p, instance:%p --> device:%p, deviceKey:%p, vkresult:%d\n",
-        __FUNCTION__, physDev, physKey, instance, device, deviceKey, result);
     return result;
 }
 
 void DestroyDevice(VkDevice device, const VkAllocationCallbacks* pAllocator)
 {
     DispatchKey deviceKey = GetDispatchKey(device);
-
-    auto deviceLock = g_DeviceStore.LockWrite();
-    auto &deviceMap = deviceLock.second;
-
-    auto it = deviceMap.find(deviceKey);
-    if (it != deviceMap.end()) {
-        auto &devInfo = it->second;
-
-        TRACE3D_LOGI("%s(device:%p)\n", __FUNCTION__, device);
-        if (devInfo.destroyDevice)
-            devInfo.destroyDevice(device, pAllocator);
-        deviceMap.erase(deviceKey);
+    DeviceInfo devInfo = DeviceStoreErase(deviceKey);
+    if (devInfo.destroyDevice) {
+        devInfo.destroyDevice(device, pAllocator);
     }
 }
 
@@ -300,22 +335,6 @@ void DestroyDevice(VkDevice device, const VkAllocationCallbacks* pAllocator)
 
 extern "C" {
 // Vk Layer Entries
-
-PFN_vkGetInstanceProcAddr g_VkGetInstanceProcAddr = nullptr;
-PFN_vkGetDeviceProcAddr g_VkGetDeviceProcAddr = nullptr;
-PFN_vkGetInstanceProcAddr g_VkGetPhysicalDeviceProcAddr = nullptr;
-
-TRACE3D_LOADER_API
-VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance instance, const char *pName)
-{
-    return g_VkGetInstanceProcAddr ? g_VkGetInstanceProcAddr(instance, pName) : nullptr;
-}
-
-TRACE3D_LOADER_API
-VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetDeviceProcAddr(VkDevice device, const char *pName)
-{
-    return g_VkGetDeviceProcAddr ? g_VkGetDeviceProcAddr(device, pName) : nullptr;
-}
 
 VkResult EnumerateInstanceExtensionProperties(const char *pLayerName, uint32_t *pPropertyCount,
     VkExtensionProperties *pProperties)
@@ -355,13 +374,9 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL VK_LAYER_TRACE3D_LoaderGetInstanceProcA
             return procAddr;
         }
         trace3d::DispatchKey instanceKey = trace3d::GetDispatchKey(instance);
-
-        auto instanceLock = trace3d::g_InstanceStore.LockRead();
-        const auto &instanceMap = instanceLock.second;
-
-        auto it = instanceMap.find(instanceKey);
-        if (it != instanceMap.end()) {
-            procAddr = it->second.getInstanceProcAddr(instance, pName);
+        const trace3d::InstanceInfo instInfo = trace3d::InstanceStoreRead(instanceKey);
+        if (instInfo.getInstanceProcAddr) {
+            procAddr = instInfo.getInstanceProcAddr(instance, pName);
         }
     }
     return procAddr;
@@ -386,74 +401,44 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL VK_LAYER_TRACE3D_LoaderGetDeviceProcAdd
         procAddr = (PFN_vkVoidFunction)trace3d::DestroyDevice;
     } else {
         trace3d::DispatchKey deviceKey = trace3d::GetDispatchKey(device);
-
-        auto deviceLock = trace3d::g_DeviceStore.LockRead();
-        const auto &deviceMap = deviceLock.second;
-
-        auto it = deviceMap.find(deviceKey);
-        if (it != deviceMap.end()) {
-            procAddr = it->second.getDeviceProcAddr(device, pName);
+        const trace3d::DeviceInfo devInfo = trace3d::DeviceStoreRead(deviceKey);
+        if (devInfo.getDeviceProcAddr) {
+            procAddr = devInfo.getDeviceProcAddr(device, pName);
         }
     }
     return procAddr;
 }
 
 TRACE3D_LOADER_API
-VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL VK_LAYER_TRACE3D_Loader_layerGetPhysicalDeviceProcAddr(
-    VkInstance instance, const char *pName)
+VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance instance, const char *pName)
 {
-    PFN_vkVoidFunction procAddr = nullptr;
-
-    if (pName == nullptr) {
-        return procAddr;
-    }
-    if (strcmp("vk_layerGetPhysicalDeviceProcAddr", pName) == 0) {
-        procAddr = (PFN_vkVoidFunction)VK_LAYER_TRACE3D_Loader_layerGetPhysicalDeviceProcAddr;
-    } else {
-        procAddr = VK_LAYER_TRACE3D_LoaderGetInstanceProcAddr(instance, pName);
-    }
-    TRACE3D_LOGI("%s(instance:%p, pName:'%s') --> %p\n", __FUNCTION__, instance, pName, procAddr);
-    return procAddr;
-}
-
-TRACE3D_LOADER_API
-VKAPI_ATTR VkResult VKAPI_CALL VK_LAYER_TRACE3D_LoaderNegotiateLoaderLayerInterfaceVersion(
-    VkNegotiateLayerInterface *pVersionStruct)
-{
-    VkResult result = VK_ERROR_INITIALIZATION_FAILED;
-
-    TRACE3D_LOGI("%s(pVerStruct:%p)...\n", __FUNCTION__, pVersionStruct);
-
-    PFN_vkNegotiateLoaderLayerInterfaceVersion pfnNegotiate = nullptr;
+    PFN_vkGetInstanceProcAddr pfnGetInstanceProcAddr = nullptr;
 
     void *libHandle = trace3d::CaptureInit();
     if (libHandle) {
-        pfnNegotiate = (PFN_vkNegotiateLoaderLayerInterfaceVersion)dlsym(libHandle,
-            "VK_LAYER_TRACE3D_CaptureNegotiateLoaderLayerInterfaceVersion");
+        pfnGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)dlsym(libHandle,
+            "VK_LAYER_TRACE3D_CaptureGetInstanceProcAddr");
     }
-    if (pfnNegotiate) {
-        result = pfnNegotiate(pVersionStruct);
-        if (result == VK_SUCCESS) {
-            g_VkGetInstanceProcAddr = pVersionStruct->pfnGetInstanceProcAddr;
-            g_VkGetDeviceProcAddr = pVersionStruct->pfnGetDeviceProcAddr;
-            g_VkGetPhysicalDeviceProcAddr = pVersionStruct->pfnGetPhysicalDeviceProcAddr;
-        }
-    } else if (pVersionStruct && pVersionStruct->sType == LAYER_NEGOTIATE_INTERFACE_STRUCT) {
-        g_VkGetInstanceProcAddr = VK_LAYER_TRACE3D_LoaderGetInstanceProcAddr;
-        g_VkGetDeviceProcAddr = VK_LAYER_TRACE3D_LoaderGetDeviceProcAddr;
-        g_VkGetPhysicalDeviceProcAddr = VK_LAYER_TRACE3D_Loader_layerGetPhysicalDeviceProcAddr;
-
-        pVersionStruct->pfnGetInstanceProcAddr = g_VkGetInstanceProcAddr;
-        pVersionStruct->pfnGetDeviceProcAddr = g_VkGetDeviceProcAddr;
-        pVersionStruct->pfnGetPhysicalDeviceProcAddr = g_VkGetPhysicalDeviceProcAddr;
-
-        if (pVersionStruct->loaderLayerInterfaceVersion > CURRENT_LOADER_LAYER_INTERFACE_VERSION) {
-            pVersionStruct->loaderLayerInterfaceVersion = CURRENT_LOADER_LAYER_INTERFACE_VERSION;
-        }
-        result = VK_SUCCESS;
+    if (!pfnGetInstanceProcAddr) {
+        pfnGetInstanceProcAddr = VK_LAYER_TRACE3D_LoaderGetInstanceProcAddr;
     }
+    return pfnGetInstanceProcAddr ? pfnGetInstanceProcAddr(instance, pName) : nullptr;
+}
 
-    return result;
+TRACE3D_LOADER_API
+VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetDeviceProcAddr(VkDevice device, const char *pName)
+{
+    PFN_vkGetDeviceProcAddr pfnGetDeviceProcAddr = nullptr;
+
+    void *libHandle = trace3d::CaptureInit();
+    if (libHandle) {
+        pfnGetDeviceProcAddr = (PFN_vkGetDeviceProcAddr)dlsym(libHandle,
+            "VK_LAYER_TRACE3D_CaptureGetDeviceProcAddr");
+    }
+    if (!pfnGetDeviceProcAddr) {
+        pfnGetDeviceProcAddr = VK_LAYER_TRACE3D_LoaderGetDeviceProcAddr;
+    }
+    return pfnGetDeviceProcAddr ? pfnGetDeviceProcAddr(device, pName) : nullptr;
 }
 
 TRACE3D_LOADER_API

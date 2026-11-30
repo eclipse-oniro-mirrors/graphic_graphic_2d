@@ -48,10 +48,12 @@ ohos_fuzztest("NdkDrawingCanvasUtilsFuzzTest") {
   ]
 
   external_deps = [
+    "c_utils:utils",
     "skia:skia_canvaskit",
     "image_framework:image_native",
     "image_framework:pixelmap",
     "image_framework:pixelmap_ndk",
+    "ipc:ipc_single",
     "napi:ace_napi",
     "graphic_surface:surface",
     "bounds_checking_function:libsec_shared",

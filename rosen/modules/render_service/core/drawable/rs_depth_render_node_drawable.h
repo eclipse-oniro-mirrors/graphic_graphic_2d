@@ -33,10 +33,6 @@ public:
     {
         return RSRenderNodeDrawableType::DEPTH_NODE_DRAWABLE;
     }
-    size_t GetStructSize() const override
-    {
-        return sizeof(*this);
-    }
     void OnDraw(Drawing::Canvas& canvas) override;
     void OnCapture(Drawing::Canvas& canvas) override;
 

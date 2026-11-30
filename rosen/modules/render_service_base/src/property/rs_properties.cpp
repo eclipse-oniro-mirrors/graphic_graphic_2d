@@ -2898,8 +2898,7 @@ void RSProperties::SetHDRUIBrightness(float hdrUIBrightness)
         if (oldHDRUIStatus != newHDRUIStatus) {
             node->UpdateHDRStatus(HdrStatus::HDR_UICOMPONENT, newHDRUIStatus);
             if (node->IsOnTheTree()) {
-                node->SetHdrNum(newHDRUIStatus,
-                    node->GetInstanceRootNodeId(), node->GetScreenNodeId(), HDRComponentType::UICOMPONENT);
+                node->SetHdrNum(newHDRUIStatus, node->GetInstanceRootNodeId(), HDRComponentType::UICOMPONENT);
                 node->UpdateDisplayHDRNodeMap(newHDRUIStatus, node->GetLogicalDisplayNodeId());
             }
         }
@@ -2957,7 +2956,7 @@ void RSProperties::UpdateHDRColorMaxHeadroom(float hdrColorHeadroom, float backg
             node->UpdateHDRStatus(HdrStatus::HDR_COLOR, newHeadroomStatus);
             if (node->IsOnTheTree()) {
                 node->SetHdrNum(newHeadroomStatus,
-                    node->GetInstanceRootNodeId(), node->GetScreenNodeId(), HDRComponentType::HDRCOLOR);
+                    node->GetInstanceRootNodeId(), HDRComponentType::HDRCOLOR);
                 node->UpdateDisplayHDRNodeMap(newHeadroomStatus, node->GetLogicalDisplayNodeId());
             }
         }

@@ -23,18 +23,20 @@
 namespace OHOS {
 namespace Rosen {
 
-RSIpcPersistenceManager::FactoryRegistry& RSIpcPersistenceManager::GetFactoryRegistry()
+RSIpcPersistenceManager::TransferUnmarshallingRegistry& RSIpcPersistenceManager::GetUnmarshallingRegistry()
 {
-    static FactoryRegistry* reg = new FactoryRegistry();
+    // Intentionally leak to avoid static destruction order race
+    static TransferUnmarshallingRegistry* reg = new TransferUnmarshallingRegistry();
     return *reg;
 }
 
-void RSIpcPersistenceManager::RegisterFactory(RSIServiceToRenderConnectionInterfaceCode typeId, TransferFactory factory)
+void RSIpcPersistenceManager::RegisterUnmarshallingFunc(
+    RSIServiceToRenderConnectionInterfaceCode typeId, TransferUnmarshallingFunc func)
 {
-    auto& reg = GetFactoryRegistry();
+    auto& reg = GetUnmarshallingRegistry();
     std::lock_guard<std::mutex> lock(reg.mutex);
     bool isNewTypeId = reg.map.find(typeId) == reg.map.end();
-    reg.map[typeId] = factory;
+    reg.map[typeId] = func;
     if (reg.typeMutexes.find(typeId) == reg.typeMutexes.end()) {
         reg.typeMutexes.emplace(typeId, std::make_shared<std::mutex>());
     }
@@ -48,7 +50,7 @@ void RSIpcPersistenceManager::RegisterFactory(RSIServiceToRenderConnectionInterf
 std::shared_ptr<const std::vector<RSIServiceToRenderConnectionInterfaceCode>>
 RSIpcPersistenceManager::GetRegisteredTypeIds()
 {
-    auto& reg = GetFactoryRegistry();
+    auto& reg = GetUnmarshallingRegistry();
     std::lock_guard<std::mutex> lock(reg.mutex);
     return reg.typeIds;
 }
@@ -56,7 +58,7 @@ RSIpcPersistenceManager::GetRegisteredTypeIds()
 std::shared_ptr<std::mutex> RSIpcPersistenceManager::GetTypeMutex(
     RSIServiceToRenderConnectionInterfaceCode typeId)
 {
-    auto& reg = GetFactoryRegistry();
+    auto& reg = GetUnmarshallingRegistry();
     std::lock_guard<std::mutex> lock(reg.mutex);
     auto it = reg.typeMutexes.find(typeId);
     if (it == reg.typeMutexes.end()) {
@@ -68,9 +70,9 @@ std::shared_ptr<std::mutex> RSIpcPersistenceManager::GetTypeMutex(
 std::shared_ptr<RSIpcTransferBase> RSIpcPersistenceManager::CreateTransferByTypeId(
     RSIServiceToRenderConnectionInterfaceCode typeId, Parcel& parcel, int32_t& errCode, uint32_t maxEntries)
 {
-    TransferFactory factory = nullptr;
+    TransferUnmarshallingFunc factory = nullptr;
     {
-        auto& reg = GetFactoryRegistry();
+        auto& reg = GetUnmarshallingRegistry();
         std::lock_guard<std::mutex> lock(reg.mutex);
         auto it = reg.map.find(typeId);
         if (it == reg.map.end()) {

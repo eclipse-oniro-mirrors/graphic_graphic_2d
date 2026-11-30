@@ -1070,11 +1070,7 @@ ohos_unittest("RSOpincDrawCacheLayerPartTest") {
 ohos_unittest("RSDrawWindowCacheTest") {
   module_out_path = module_output_path
   sources = [ "uifirst/rs_draw_window_cache_test.cpp" ]
-  deps = [
-    ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
-    "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
-  ]
+  deps = [ ":rs_test_common" ]
   external_deps = [
     "c_utils:utils",
     "hilog:libhilog",
@@ -1102,11 +1098,7 @@ ohos_unittest("RSDrawWindowCacheTest") {
 ohos_unittest("RSSubThreadManagerTest") {
   module_out_path = module_output_path
   sources = [ "uifirst/rs_sub_thread_manager_test.cpp" ]
-  deps = [
-    ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
-    "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
-  ]
+  deps = [ ":rs_test_common" ]
   external_deps = [
     "c_utils:utils",
     "hilog:libhilog",
@@ -1201,11 +1193,7 @@ ohos_unittest("RSSubThreadCacheTest") {
     cfi_cross_dso = true
     debug = true
   }
-  deps = [
-    ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
-    "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
-  ]
+  deps = [ ":rs_test_common" ]
   external_deps = [
     "c_utils:utils",
     "hilog:libhilog",

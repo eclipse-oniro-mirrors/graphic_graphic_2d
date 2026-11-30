@@ -547,6 +547,14 @@
           },
           {
             "type": "so",
+            "name": "//foundation/graphic/graphic_2d/rosen/modules/render_service_profiler/trace3dapi:trace3d_api_core",
+            "header": {
+              "header_files": ["trace3d_api_core.h"],
+              "header_base": "//foundation/graphic/graphic_2d/rosen/modules/render_service_profiler/trace3dapi/trace3d/api_core"
+            }
+          },
+          {
+            "type": "so",
             "name": "//foundation/graphic/graphic_2d/frameworks/text/interface/mlb/ani:text_engine_ani",
             "header": {
               "header_files": [ "ani_paragraph.h" ],

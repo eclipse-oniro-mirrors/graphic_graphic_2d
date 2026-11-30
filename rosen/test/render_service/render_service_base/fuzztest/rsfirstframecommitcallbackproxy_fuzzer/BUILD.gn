@@ -49,7 +49,10 @@ ohos_fuzztest("RsFirstFrameCommitCallbackProxyFuzzTest") {
     "-Dprivate=public",
     "-Dprotected=public",
   ]
-  sources = [ "rsfirstframecommitcallbackproxy_fuzzer.cpp" ]
+  sources = [
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/src/common/rs_common_hook.cpp",
+    "rsfirstframecommitcallbackproxy_fuzzer.cpp"
+  ]
 }
 
 ###############################################################################

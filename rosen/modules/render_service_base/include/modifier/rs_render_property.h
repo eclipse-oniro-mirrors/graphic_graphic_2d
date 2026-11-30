@@ -111,8 +111,6 @@ enum class RSPropertyType : uint8_t {
     MOTION_BLUR_PARAM,
     VECTOR_EMITTER_UPDATER,
     PARTICLE_NOISE_FIELD,
-    PARTICLE_RIPPLE_FIELD,
-    PARTICLE_VELOCITY_FIELD,
     RS_MASK,
     WATER_RIPPLE_PARAMS,
     FLY_OUT_PARAMS,
@@ -132,6 +130,8 @@ enum class RSPropertyType : uint8_t {
     HRP_PLACEHOLDER_3, // HRP: delete it
     RS_NG_RENDER_SHAPE_BASE,
     HRP_PLACEHOLDER_4, // HRP: delete it
+    PARTICLE_RIPPLE_FIELD,
+    PARTICLE_VELOCITY_FIELD,
     DEPTH_CAMERA_PARA,
     DEPTH_LIGHT_PARA,
     PARTICLE_FIELDS,
@@ -538,7 +538,8 @@ protected:
 
     void SetValue(const std::shared_ptr<RSRenderPropertyBase>& value) override
     {
-        auto property = value->template CastToAnimatablePropertyOf<T>(__func__);
+        auto property = value ?
+            value->template CastToAnimatablePropertyOf<T>(__func__) : nullptr;
         if (property != nullptr) {
             RSRenderProperty<T>::Set(property->Get());
         }
@@ -787,7 +788,6 @@ bool RSRenderAnimatableProperty<AtlasInfo>::IsReachProgress(const std::shared_pt
 
 template<>
 size_t RSRenderProperty<Drawing::DrawCmdListPtr>::GetSize() const;
-
 template<>
 bool RSRenderProperty<Drawing::DrawCmdListPtr>::IsDrawCmdListProperty() const;
 
@@ -906,7 +906,6 @@ void RSRenderProperty<std::shared_ptr<RSNGRenderBlenderBase>>::Set(
 class RSRenderParticleVector;
 extern template class RSRenderProperty<RSRenderParticleVector>;
 extern template class PROPERTY_EXPORT RSRenderProperty<SimpleDrawCmdListPtr>;
-extern template class RSRenderAnimatableProperty<std::shared_ptr<RSSimpleDrawCmdList>>;
 } // namespace Rosen
 } // namespace OHOS
 

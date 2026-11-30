@@ -346,8 +346,7 @@ void DoGetCurrentRefreshRateMode()
 
 void DoGetScreenSupportedRefreshRates()
 {
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_REFRESH_RATES);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_REFRESH_RATES);
 
     MessageOption option;
     MessageParcel dataParcel;
@@ -424,7 +423,6 @@ void CreateSurfaceNode()
     dataParcel.WriteBool(false);
     dataParcel.WriteUint8(GetData<uint8_t>());
     dataParcel.WriteBool(GetData<bool>());
-    dataParcel.WriteBool(GetData<bool>()); // isSceneBoard
 
     g_renderConnection->OnRemoteRequest(code, dataParcel, replyParcel, option);
 }

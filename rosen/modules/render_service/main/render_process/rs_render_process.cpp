@@ -101,7 +101,8 @@ bool RSRenderProcess::Init()
     RS_LOGI("%{public}s", __func__);
     runner_ = AppExecFwk::EventRunner::Create(false);
     handler_ = std::make_shared<AppExecFwk::EventHandler>(runner_);
-    if (HiviewDFX::Watchdog::GetInstance().AddThread("RenderProcess", handler_, WATCHDOG_TIMEVAL) != 0) {
+    uint32_t timeForWatchDog = RS_PROFILER_GET_PATCHED_WATCHDOG_TIME(WATCHDOG_TIMEVAL);
+    if (HiviewDFX::Watchdog::GetInstance().AddThread("RenderProcess", handler_, timeForWatchDog) != 0) {
         RS_LOGW("%{public}s: Add watchdog thread failed", __func__);
     }
 
@@ -137,12 +138,12 @@ bool RSRenderProcess::Init()
     auto renderToComposerConnection = iface_cast<IRSRenderToComposerConnection>(replyToRenderInfo->composeConnection_);
     auto& rsScreenProperty = replyToRenderInfo->rsScreenProperty_;
     auto vsyncConn = iface_cast<IVSyncConnection>(replyToRenderInfo->vsyncConn_);
-    if (!renderToComposerConnection || !rsScreenProperty || !vsyncConn) {
+    if (!renderToComposerConnection || !vsyncConn) {
         RS_LOGE("%{public}s: renderToComposerConnection or rsScreenProperty or vsyncConn is nullptr", __func__);
         return false;
     }
     auto receiver = std::make_shared<VSyncReceiver>(vsyncConn, vsyncToken->AsObject(), handler_, "render_process");
-    if (!receiver->Init()) {
+    if (receiver->Init() != VSYNC_ERROR_OK) {
         RS_LOGE("%{public}s: VSyncReceiver Init failed", __func__);
         return false;
     }
@@ -165,7 +166,9 @@ bool RSRenderProcess::Init()
     auto connectToRenderConnection = sptr<RSConnectToRenderProcess>::MakeSptr(renderPipelineAgent);
     RS_PROFILER_INIT(renderPipeline_, serviceToRenderConnection);
     std::string threadName = "rs_process:" + std::to_string(rsScreenProperty->GetScreenId());
-    prctl(PR_SET_NAME, threadName.c_str());
+    if (prctl(PR_SET_NAME, threadName.c_str()) != 0) {
+        RS_LOGE("%{public}s: prctl failed to set thread name", __func__);
+    }
     // child process is initialized
     RS_LOGI("%{public}s: NotifyRenderProcessInitFinished", __func__);
     handler_->PostTask([this, serviceToRenderConnection, connectToRenderConnection]() {
