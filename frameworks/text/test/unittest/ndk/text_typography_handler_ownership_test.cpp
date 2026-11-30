@@ -15,7 +15,6 @@
 
 #include "drawing_font_collection.h"
 #include "drawing_text_declaration.h"
-#include "drawing_text_style.h"
 #include "drawing_text_typography.h"
 
 #include "gtest/gtest.h"
