@@ -14,6 +14,11 @@
  */
 
 #include "js_run.h"
+
+#include <algorithm>
+#include <cinttypes>
+#include <cstdint>
+
 #include "napi_common.h"
 #include "napi_type_tags.h"
 #include "utils/text_log.h"
@@ -276,7 +281,16 @@ napi_value JsRun::OnGetAdvances(napi_env env, napi_callback_info info)
         return NapiGetUndefined(env);
     }
 
-    std::vector<Drawing::Point> advances = run_->GetAdvances(start, end);
+    // Run::GetAdvances takes (start, length); the length comes from the caller and must be bounded
+    // by the remaining glyphs, otherwise the layout engine reads past the run.
+    int64_t glyphCount = static_cast<int64_t>(run_->GetGlyphCount());
+    if (start < 0 || start >= glyphCount) {
+        TEXT_LOGE("Invalid advances start %{public}" PRId64, start);
+        return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
+    }
+    int64_t length = std::min<int64_t>(end, glyphCount - start);
+    std::vector<Drawing::Point> advances =
+        run_->GetAdvances(static_cast<uint32_t>(start), static_cast<uint32_t>(length));
     napi_value napiAdvances = nullptr;
     NAPI_CALL(env, napi_create_array(env, &napiAdvances));
     size_t advanceSize = advances.size();
