@@ -703,18 +703,21 @@ bool GetPlaceholderSpanFromJS(napi_env env, napi_value argValue, PlaceholderSpan
     }
     tempValue = nullptr;
     napi_get_named_property(env, argValue, "align", &tempValue);
-    uint32_t align = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &align) == napi_ok) {
-        placeholderSpan.alignment = PlaceholderVerticalAlignment(align);
+    PlaceholderVerticalAlignment alignment = PlaceholderVerticalAlignment::OFFSET_AT_BASELINE;
+    if (ConvertEnumFromJsValue(env, tempValue,
+        static_cast<uint32_t>(PlaceholderVerticalAlignment::FOLLOW_PARAGRAPH), alignment)) {
+        placeholderSpan.alignment = alignment;
     } else {
+        TEXT_LOGE("Invalid placeholder alignment");
         return false;
     }
     tempValue = nullptr;
     napi_get_named_property(env, argValue, "baseline", &tempValue);
-    uint32_t baseline = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &baseline) == napi_ok) {
-        placeholderSpan.baseline = TextBaseline(baseline);
+    TextBaseline textBaseline = TextBaseline::ALPHABETIC;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(TextBaseline::IDEOGRAPHIC), textBaseline)) {
+        placeholderSpan.baseline = textBaseline;
     } else {
+        TEXT_LOGE("Invalid placeholder baseline");
         return false;
     }
     tempValue = nullptr;
@@ -1436,7 +1439,7 @@ bool GetStartEndParams(napi_env env, napi_value arg, int64_t &start, int64_t &en
         return false;
     }
     bool isEndOk = ConvertFromJsValue(env, tempValue, end);
-    if (!isStartOk || !isEndOk || start < 0 || end < 0) {
+    if (!isStartOk || !isEndOk || start < 0 || end < 0 || start > end) {
         TEXT_LOGE("Invalid parameter, is start %{public}d, is end %{public}d, start %{public}" PRId64
         ", end %{public}" PRId64, isStartOk, isEndOk, start, end);
         return false;
