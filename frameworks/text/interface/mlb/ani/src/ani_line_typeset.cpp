@@ -65,6 +65,14 @@ ani_int AniLineTypeset::GetLineBreak(ani_env* env, ani_object object, ani_int st
         return 0;
     }
 
+    // Same contract as the NAPI binding: a negative or out-of-range index and a non-positive width are
+    // rejected before they reach the layout engine.
+    int64_t limitSize = static_cast<int64_t>(aniLineTypeSet->lineTypography_->GetUnicodeSize());
+    if (static_cast<int64_t>(startIndex) < 0 || static_cast<int64_t>(startIndex) >= limitSize || width <= 0) {
+        TEXT_LOGE("Params exceed range, startIndex %{public}d", static_cast<int32_t>(startIndex));
+        AniTextUtils::ThrowBusinessError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
+        return 0;
+    }
     return static_cast<ani_int>(aniLineTypeSet->lineTypography_->GetLineBreak(static_cast<size_t>(startIndex), width));
 }
 

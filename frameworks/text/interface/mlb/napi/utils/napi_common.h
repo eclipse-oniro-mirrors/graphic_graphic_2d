@@ -640,7 +640,9 @@ void SetEnumValueFromJS(napi_env env, napi_value argValue, const std::string str
         return;
     }
 
-    ConvertFromJsValue(env, propertyValue, typeValue);
+    if (!ConvertFromJsValue(env, propertyValue, typeValue)) {
+        TEXT_LOGW("Failed to convert enum property %{public}s", str.c_str());
+    }
 }
 
 void ScanShadowValue(napi_env env, napi_value allShadowValue, uint32_t arrayLength, TextStyle& textStyle);

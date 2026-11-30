@@ -345,6 +345,12 @@ napi_value JsTextLine::OnCreateTruncatedLine(napi_env env, napi_callback_info in
         return NapiGetUndefined(env);
     }
 
+    // EllipsisModal only defines HEAD..MULTILINE_MIDDLE; an out-of-range value would make the layout
+    // engine index its modal table out of bounds.
+    if (ellipsisMode > static_cast<uint32_t>(EllipsisModal::MULTILINE_MIDDLE)) {
+        TEXT_LOGE("Invalid ellipsisMode %{public}u", ellipsisMode);
+        return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
+    }
     std::shared_ptr<TextLineBase> textLine = textLine_->CreateTruncatedLine(width, EllipsisModal(ellipsisMode),
         ellipsisStr);
     if (textLine == nullptr) {

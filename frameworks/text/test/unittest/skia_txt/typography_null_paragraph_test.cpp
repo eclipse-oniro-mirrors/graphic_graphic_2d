@@ -14,6 +14,7 @@
  */
 
 #include "gtest/gtest.h"
+#include "line_typography.h"
 #include "typography.h"
 
 using namespace testing;
@@ -55,6 +56,17 @@ HWTEST_F(TypographyNullParagraphTest, TypographyNullParagraphAccessorsTest, Test
     Boundary textRange = typography->GetActualTextRange(0, false);
     EXPECT_EQ(textRange.leftIndex, 0);
     EXPECT_EQ(textRange.rightIndex, 0);
+}
+
+/*
+ * @tc.name: LineTypographyNullFetcherTest
+ * @tc.desc: a LineTypography without a line fetcher must not dereference it
+ * @tc.type: FUNC
+ */
+HWTEST_F(TypographyNullParagraphTest, LineTypographyNullFetcherTest, TestSize.Level0)
+{
+    LineTypography lineTypography(std::unique_ptr<SPText::ParagraphLineFetcher>());
+    EXPECT_EQ(lineTypography.GetLineBreak(0, 100.0), static_cast<size_t>(0)); // 100.0 is the layout width
 }
 } // namespace AdapterTxt
 } // namespace Rosen
