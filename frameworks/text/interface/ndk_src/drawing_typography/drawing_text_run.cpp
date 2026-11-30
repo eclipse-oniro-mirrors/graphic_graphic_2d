@@ -60,14 +60,14 @@ OH_Drawing_Array* OH_Drawing_GetRunStringIndices(OH_Drawing_Run* run, int64_t st
     }
     array->addr = stringIndicesArr;
     array->num = stringIndices.size();
-    array->type = ObjectType::TEXT_RUN;
+    array->type = ObjectType::TEXT_RUN_STRING_INDICES;
     return reinterpret_cast<OH_Drawing_Array*>(array);
 }
 
 uint64_t OH_Drawing_GetRunStringIndicesByIndex(OH_Drawing_Array* stringIndicesArry, size_t index)
 {
     ObjectArray* stringIndices = reinterpret_cast<ObjectArray*>(stringIndicesArry);
-    if (stringIndices && stringIndices->type == ObjectType::TEXT_RUN &&
+    if (stringIndices && stringIndices->type == ObjectType::TEXT_RUN_STRING_INDICES &&
         index < stringIndices->num && stringIndices->addr) {
         return reinterpret_cast<uint64_t*>(stringIndices->addr)[index];
     }
@@ -77,7 +77,7 @@ uint64_t OH_Drawing_GetRunStringIndicesByIndex(OH_Drawing_Array* stringIndicesAr
 void OH_Drawing_DestroyRunStringIndices(OH_Drawing_Array* stringIndicesArry)
 {
     ObjectArray* stringIndices = reinterpret_cast<ObjectArray*>(stringIndicesArry);
-    if (stringIndices && stringIndices->type == ObjectType::TEXT_RUN) {
+    if (stringIndices && stringIndices->type == ObjectType::TEXT_RUN_STRING_INDICES) {
         delete[] reinterpret_cast<uint64_t*>(stringIndices->addr);
         stringIndices->addr = nullptr;
         stringIndices->num = 0;
@@ -131,14 +131,14 @@ OH_Drawing_Array* OH_Drawing_GetRunGlyphs(OH_Drawing_Run* run, int64_t start, in
     }
     array->addr = glyphsArr;
     array->num = glyphs.size();
-    array->type = ObjectType::TEXT_RUN;
+    array->type = ObjectType::TEXT_RUN_GLYPHS;
     return reinterpret_cast<OH_Drawing_Array*>(array);
 }
 
 uint16_t OH_Drawing_GetRunGlyphsByIndex(OH_Drawing_Array* glyphsArray, size_t index)
 {
     ObjectArray* glyphs = reinterpret_cast<ObjectArray*>(glyphsArray);
-    if (glyphs && glyphs->type == ObjectType::TEXT_RUN &&
+    if (glyphs && glyphs->type == ObjectType::TEXT_RUN_GLYPHS &&
         index < glyphs->num && glyphs->addr) {
         return reinterpret_cast<uint16_t*>(glyphs->addr)[index];
     }
@@ -148,7 +148,7 @@ uint16_t OH_Drawing_GetRunGlyphsByIndex(OH_Drawing_Array* glyphsArray, size_t in
 void OH_Drawing_DestroyRunGlyphs(OH_Drawing_Array* glyphsArray)
 {
     ObjectArray* glyphs = reinterpret_cast<ObjectArray*>(glyphsArray);
-    if (glyphs && glyphs->type == ObjectType::TEXT_RUN) {
+    if (glyphs && glyphs->type == ObjectType::TEXT_RUN_GLYPHS) {
         delete[] reinterpret_cast<uint16_t*>(glyphs->addr);
         glyphs->addr = nullptr;
         glyphs->num = 0;
@@ -174,14 +174,14 @@ OH_Drawing_Array* OH_Drawing_GetRunPositions(OH_Drawing_Run* run, int64_t start,
     }
     array->addr = positionsArr;
     array->num = positions.size();
-    array->type = ObjectType::TEXT_RUN;
+    array->type = ObjectType::TEXT_RUN_POSITIONS;
     return reinterpret_cast<OH_Drawing_Array*>(array);
 }
 
 OH_Drawing_Point* OH_Drawing_GetRunPositionsByIndex(OH_Drawing_Array* positionsArr, size_t index)
 {
     ObjectArray* positions = reinterpret_cast<ObjectArray*>(positionsArr);
-    if (positions && positions->type == ObjectType::TEXT_RUN &&
+    if (positions && positions->type == ObjectType::TEXT_RUN_POSITIONS &&
         index < positions->num && positions->addr) {
         Drawing::Point* positionsArr =  reinterpret_cast<Drawing::Point*>(positions->addr);
         return reinterpret_cast<OH_Drawing_Point*>(&positionsArr[index]);
@@ -192,7 +192,7 @@ OH_Drawing_Point* OH_Drawing_GetRunPositionsByIndex(OH_Drawing_Array* positionsA
 void OH_Drawing_DestroyRunPositions(OH_Drawing_Array* positionsArray)
 {
     ObjectArray* positions = reinterpret_cast<ObjectArray*>(positionsArray);
-    if (positions && positions->addr && positions->type == ObjectType::TEXT_RUN) {
+    if (positions && positions->addr && positions->type == ObjectType::TEXT_RUN_POSITIONS) {
         delete[] reinterpret_cast<Drawing::Point*>(positions->addr);
         positions->num = 0;
         positions->type = ObjectType::INVALID;
@@ -242,14 +242,14 @@ OH_Drawing_Array* OH_Drawing_GetRunGlyphAdvances(OH_Drawing_Run* run, uint32_t s
     }
     array->addr = advancesArr;
     array->num = advances.size();
-    array->type = ObjectType::TEXT_RUN;
+    array->type = ObjectType::TEXT_RUN_ADVANCES;
     return reinterpret_cast<OH_Drawing_Array*>(array);
 }
 
 OH_Drawing_Point* OH_Drawing_GetRunGlyphAdvanceByIndex(OH_Drawing_Array* advances, size_t index)
 {
     ObjectArray* advancesArray = reinterpret_cast<ObjectArray*>(advances);
-    if (advancesArray != nullptr && advancesArray->type == ObjectType::TEXT_RUN &&
+    if (advancesArray != nullptr && advancesArray->type == ObjectType::TEXT_RUN_ADVANCES &&
         index < advancesArray->num && advancesArray->addr) {
         Drawing::Point* advancesArr =  reinterpret_cast<Drawing::Point*>(advancesArray->addr);
         return reinterpret_cast<OH_Drawing_Point*>(&advancesArr[index]);
@@ -260,7 +260,8 @@ OH_Drawing_Point* OH_Drawing_GetRunGlyphAdvanceByIndex(OH_Drawing_Array* advance
 void OH_Drawing_DestroyRunGlyphAdvances(OH_Drawing_Array* advances)
 {
     ObjectArray* advancesArray = reinterpret_cast<ObjectArray*>(advances);
-    if (advancesArray != nullptr && advancesArray->addr && advancesArray->type == ObjectType::TEXT_RUN) {
+    if (advancesArray != nullptr && advancesArray->addr &&
+        advancesArray->type == ObjectType::TEXT_RUN_ADVANCES) {
         delete[] reinterpret_cast<Drawing::Point*>(advancesArray->addr);
         advancesArray->num = 0;
         advancesArray->type = ObjectType::INVALID;

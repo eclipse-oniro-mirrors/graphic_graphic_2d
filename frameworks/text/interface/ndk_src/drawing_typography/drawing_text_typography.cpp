@@ -624,7 +624,26 @@ OH_Drawing_ErrorCode OH_Drawing_ReleaseArrayBuffer(OH_Drawing_Array* array)
             OH_Drawing_DestroyTextLines(array);
             break;
         case ObjectType::TEXT_RUN:
+            OH_Drawing_DestroyRuns(array);
+            break;
+        case ObjectType::TEXT_RUN_STRING_INDICES:
             OH_Drawing_DestroyRunStringIndices(array);
+            break;
+        case ObjectType::TEXT_RUN_GLYPHS:
+            // Glyph codes are 16-bit values, not pointers; free the buffer with its real type.
+            delete[] reinterpret_cast<uint16_t*>(obj->addr);
+            obj->addr = nullptr;
+            obj->num = 0;
+            obj->type = ObjectType::INVALID;
+            delete obj;
+            break;
+        case ObjectType::TEXT_RUN_POSITIONS:
+        case ObjectType::TEXT_RUN_ADVANCES:
+            delete[] reinterpret_cast<Drawing::Point*>(obj->addr);
+            obj->addr = nullptr;
+            obj->num = 0;
+            obj->type = ObjectType::INVALID;
+            delete obj;
             break;
         case ObjectType::DRAWING_RECT:
             OH_Drawing_RectDestroyArray(array);
