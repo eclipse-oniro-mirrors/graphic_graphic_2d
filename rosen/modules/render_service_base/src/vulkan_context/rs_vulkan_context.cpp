@@ -48,13 +48,17 @@ RsVulkanContext& RsVulkanContext::Get(RenderEngineType type)
         RsVulkanContext unprotectedRedraw;
 #ifdef IS_ENABLE_DRM
         RsVulkanContext protectedRedraw;
+    AllVulkanContexts()
+        : basicRender(false, true, RenderEngineType::BASIC_RENDER),
+          unprotectedRedraw(false, false, RenderEngineType::UNPROTECTED_REDRAW),
+          protectedRedraw(true, false, RenderEngineType::PROTECTED_REDRAW) {}
+#else
+    AllVulkanContexts()
+        : basicRender(false, true, RenderEngineType::BASIC_RENDER),
+          unprotectedRedraw(false, false, RenderEngineType::UNPROTECTED_REDRAW) {}
+#endif
     };
     static AllVulkanContexts allContexts;
-    allContexts.basicRender = RsVulkanContext(false, true, RenderEngineType::BASIC_RENDER);
-    allContexts.unprotectedRedraw = RsVulkanContext(false, false, RenderEngineType::UNPROTECTED_REDRAW);
-#ifdef IS_ENABLE_DRM
-    allContexts.protectedRedraw = RsVulkanContext(true, false, RenderEngineType::PROTECTED_REDRAW);
-#endif
     switch (type) {
         case RenderEngineType::UNPROTECTED_REDRAW: {
             return allContexts.unprotectedRedraw;
