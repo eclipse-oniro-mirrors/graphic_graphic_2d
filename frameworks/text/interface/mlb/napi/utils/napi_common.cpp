@@ -433,31 +433,30 @@ void SetTextStyleFontType(napi_env env, napi_value argValue, TextStyle& textStyl
 {
     napi_value tempValue = nullptr;
     napi_get_named_property(env, argValue, "fontWeight", &tempValue);
-    uint32_t fontWeight = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &fontWeight) == napi_ok) {
-        textStyle.fontWeight = FontWeight(fontWeight);
+    FontWeight fontWeight = FontWeight::W400;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(FontWeight::W900), fontWeight)) {
+        textStyle.fontWeight = fontWeight;
     }
 
     napi_get_named_property(env, argValue, "fontWidth", &tempValue);
-    uint32_t fontWidth = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &fontWidth) == napi_ok) {
-        textStyle.fontWidth = FontWidth(fontWidth);
+    FontWidth fontWidth = FontWidth::NORMAL;
+    if (ConvertEnumFromJsValueInRange(env, tempValue, static_cast<uint32_t>(FontWidth::ULTRA_CONDENSED),
+        static_cast<uint32_t>(FontWidth::ULTRA_EXPANDED), fontWidth)) {
+        textStyle.fontWidth = fontWidth;
     }
 
     napi_get_named_property(env, argValue, "fontStyle", &tempValue);
-    uint32_t fontStyle = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &fontStyle) == napi_ok) {
-        textStyle.fontStyle = FontStyle(fontStyle);
+    FontStyle fontStyle = FontStyle::NORMAL;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(FontStyle::OBLIQUE), fontStyle)) {
         // Let OBLIQUE be equal to ITALIC, it's a temp modify.
-        if (textStyle.fontStyle == FontStyle::OBLIQUE) {
-            textStyle.fontStyle = FontStyle::ITALIC;
-        }
+        textStyle.fontStyle = (fontStyle == FontStyle::OBLIQUE) ? FontStyle::ITALIC : fontStyle;
     }
 
     napi_get_named_property(env, argValue, "fontEdging", &tempValue);
-    uint32_t fontEdging = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &fontEdging) == napi_ok) {
-        textStyle.fontEdging = Drawing::FontEdging(fontEdging);
+    Drawing::FontEdging fontEdging = Drawing::FontEdging::ANTI_ALIAS;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(Drawing::FontEdging::SUBPIXEL_ANTI_ALIAS),
+        fontEdging)) {
+        textStyle.fontEdging = fontEdging;
     }
 
     SetDoubleValueFromJS(env, argValue, "fontSize", textStyle.fontSize);
@@ -600,9 +599,9 @@ static void SetAlignValueForParagraphStyle(napi_env env, napi_value argValue, Ty
     }
     napi_value tempValue = nullptr;
     napi_get_named_property(env, argValue, "align", &tempValue);
-    uint32_t align = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &align) == napi_ok) {
-        pographyStyle.textAlign = TextAlign(align);
+    TextAlign align = TextAlign::LEFT;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(TextAlign::END), align)) {
+        pographyStyle.textAlign = align;
     }
 }
 
@@ -619,16 +618,16 @@ bool GetParagraphStyleFromJS(napi_env env, napi_value argValue, TypographyStyle&
     }
     tempValue = nullptr;
     napi_get_named_property(env, argValue, "textDirection", &tempValue);
-    uint32_t textDirection = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &textDirection) == napi_ok) {
-        pographyStyle.textDirection = TextDirection(textDirection);
+    TextDirection textDirection = TextDirection::LTR;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(TextDirection::LTR), textDirection)) {
+        pographyStyle.textDirection = textDirection;
     }
     SetAlignValueForParagraphStyle(env, argValue, pographyStyle);
     tempValue = nullptr;
     napi_get_named_property(env, argValue, "wordBreak", &tempValue);
-    uint32_t wordBreak = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &wordBreak) == napi_ok) {
-        pographyStyle.wordBreakType = WordBreakType(wordBreak);
+    WordBreakType wordBreak = WordBreakType::NORMAL;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(WordBreakType::BREAK_HYPHEN), wordBreak)) {
+        pographyStyle.wordBreakType = wordBreak;
     }
     tempValue = nullptr;
     napi_get_named_property(env, argValue, "maxLines", &tempValue);
@@ -638,9 +637,9 @@ bool GetParagraphStyleFromJS(napi_env env, napi_value argValue, TypographyStyle&
     }
     tempValue = nullptr;
     napi_get_named_property(env, argValue, "breakStrategy", &tempValue);
-    uint32_t breakStrategy = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &breakStrategy) == napi_ok) {
-        pographyStyle.breakStrategy = BreakStrategy(breakStrategy);
+    BreakStrategy breakStrategy = BreakStrategy::GREEDY;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(BreakStrategy::BALANCED), breakStrategy)) {
+        pographyStyle.breakStrategy = breakStrategy;
     }
 
     napi_value strutStyleValue = nullptr;

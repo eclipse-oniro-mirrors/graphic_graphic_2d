@@ -632,17 +632,25 @@ bool GetFontMetricsFromJS(napi_env env, napi_value argValue, Drawing::FontMetric
 
 bool GetNamePropertyFromJS(napi_env env, napi_value argValue, const std::string& str, napi_value& propertyValue);
 
-// Converts a JS number to an enum value only when it falls inside [0, maxValue]; an out-of-range
-// value would otherwise be cast to an enumerator that does not exist.
+// Converts a JS number to an enum value only when it falls inside [minValue, maxValue]; an
+// out-of-range value would otherwise be cast to an enumerator that does not exist.
 template <typename EnumType>
-bool ConvertEnumFromJsValue(napi_env env, napi_value value, uint32_t maxValue, EnumType& out)
+bool ConvertEnumFromJsValueInRange(
+    napi_env env, napi_value value, uint32_t minValue, uint32_t maxValue, EnumType& out)
 {
     uint32_t raw = 0;
-    if (value == nullptr || napi_get_value_uint32(env, value, &raw) != napi_ok || raw > maxValue) {
+    if (value == nullptr || napi_get_value_uint32(env, value, &raw) != napi_ok ||
+        raw < minValue || raw > maxValue) {
         return false;
     }
     out = static_cast<EnumType>(raw);
     return true;
+}
+
+template <typename EnumType>
+bool ConvertEnumFromJsValue(napi_env env, napi_value value, uint32_t maxValue, EnumType& out)
+{
+    return ConvertEnumFromJsValueInRange(env, value, 0, maxValue, out);
 }
 
 template<class Type>
