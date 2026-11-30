@@ -1441,7 +1441,7 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest002, TestSize.Level1)
     // Since IsFilterCacheMemExceedThreshold() is true, it should call InvalidateFilterCache(FilterClearType::BOTH)
     manager->ClearFilterCache();
 
-    // Verify both caches are invalidated (FilterCacheType::BOTH was used)
+    // Verify both caches are invalidated (FilterClearType::BOTH was used)
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
 }
@@ -1488,7 +1488,7 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest003, TestSize.Level1)
     // Both conditions are true, should call InvalidateFilterCache(FilterClearType::BOTH)
     manager->ClearFilterCache();
 
-    // Verify both caches are invalidated (FilterCacheType::BOTH was used)
+    // Verify both caches are invalidated (FilterClearType::BOTH was used)
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
 }
@@ -1508,8 +1508,8 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest004, TestSize.Level1)
 
     // Set conditions to NOT trigger the specific branch:
     // AIBAR filter but not occluded, and memory threshold not exceeded
-    manager->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;               // Not occluded
-    manager->cacheContext_.clearType = FilterClearType::SNAPSHOT; // Set a specific clear type
+    manager->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;
+    manager->cacheContext_.clearType = FilterClearType::SNAPSHOT;
 
     // Set normal screen size
     Drawing::RectI normalScreenRect(0, 0, 1920, 1080);
@@ -1569,6 +1569,7 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest005, TestSize.Level1)
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
 }
+
 /**
  * @tc.name: ClearFilterCacheTest006
  * @tc.desc: test cacheContext_.isEffectNode || cacheContext_.isSkipFrame and cacheContext_.filterHashChanged set
@@ -1988,11 +1989,11 @@ HWTEST_F(RSFilterCacheManagerTest, GenerateFilteredSnapshot_NonFrostedGlassBlur,
 }
 
 /**
- * @tc.name: GenerateCachedEffectData_SurfaceValidForSnapshotUpdate
+ * @tc.name: GeneratedCachedEffectData_SurfaceValidForSnapshotUpdate
  * @tc.desc: test GenerateFilteredSnapshot with valid surface for snapshot update
  * @tc.type: FUNC
  */
-HWTEST_F(RSFilterCacheManagerTest, GenerateCachedEffectData_SurfaceValidForSnapshotUpdate, TestSize.Level1)
+HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectData_SurfaceValidForSnapshotUpdate, TestSize.Level1)
 {
     auto manager = std::make_shared<RSFilterCacheManager>();
     Drawing::Canvas canvas;
@@ -2015,6 +2016,7 @@ HWTEST_F(RSFilterCacheManagerTest, GenerateCachedEffectData_SurfaceValidForSnaps
     manager->snapshotNeedUpdate_ = true;
     manager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
 }
+
 /**
  * @tc.name: ApplyCacheContextTest
  * @tc.desc: test ApplyCacheContext propagates FilterCacheContext fields into the manager

@@ -155,7 +155,7 @@ void RSEffectUtils::UpdateNodeFilterApsRateToDrawable(RSRenderNode& node, int32_
         node,
         [](std::shared_ptr<DrawableV2::RSFilterDrawable> drawable, int32_t rate) {
             if (auto* cachePlanner = drawable->GetCachePlanner()) {
-                RS_OPTIONAL_TRACE_NAME_FMT("UpdateNodeFilterApsRateToDrawable rate:%d", rate);
+                RS_TRACE_NAME_FMT("UpdateNodeFilterApsRateToDrawable rate:%d", rate);
                 cachePlanner->SetNodeFilterApsRate(rate);
             }
         },
@@ -168,7 +168,7 @@ void RSEffectUtils::UpdateNodeFilterAppRateToDrawable(RSRenderNode& node, int32_
         node,
         [](std::shared_ptr<DrawableV2::RSFilterDrawable> drawable, int32_t rate) {
             if (auto* cachePlanner = drawable->GetCachePlanner()) {
-                RS_OPTIONAL_TRACE_NAME_FMT("UpdateNodeFilterAppRateToDrawable rate:%d", rate);
+                RS_TRACE_NAME_FMT("UpdateNodeFilterAppRateToDrawable rate:%d", rate);
                 cachePlanner->SetNodeFilterAppRate(rate);
             }
         },

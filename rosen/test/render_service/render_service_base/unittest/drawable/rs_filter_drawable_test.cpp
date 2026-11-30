@@ -445,7 +445,7 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_UpdateNodeFilterRateToCacheManag
     auto filterDrawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(filterDrawable, nullptr);
     filterDrawable->cachePlanner_ = nullptr;
-    // null cache planner must be observale through the accessor instead of being dereferenced
+    // null cache planner must be observable through the accessor instead of being dereferenced
     EXPECT_EQ(filterDrawable->GetCachePlanner(), nullptr);
 
     filterDrawable->cachePlanner_ = std::make_unique<RSFilterCachePlanner>();
@@ -466,6 +466,7 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_GetRelativeRect, TestSize.Level1
 {
     auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
+
     RectF defaultValue(0, 0, 50, 50);
     EXPECT_EQ(defaultValue, drawable->GetRelativeRect(nullptr, EffectRectType::TOTAL, defaultValue));
 
@@ -723,7 +724,7 @@ HWTEST_F(RSFilterDrawableTest, RSBackgroundFilterDrawable_GetBehindWindowFilterP
     auto plainNode = std::make_shared<RSRenderNode>(1);
     float radius = 10.f;
     EXPECT_FALSE(DrawableV2::RSBackgroundFilterDrawable::GetBehindWindowFilterProperty(
-    *plainNode, ModifierNG::RSPropertyType::BEHIND_WINDOW_FILTER_RADIUS, radius));
+        *plainNode, ModifierNG::RSPropertyType::BEHIND_WINDOW_FILTER_RADIUS, radius));
     EXPECT_EQ(radius, 10.f);
 
     // node with modifier but property missing -> true and value reset to default T()
@@ -823,6 +824,7 @@ HWTEST_F(RSFilterDrawableTest, RSBackgroundFilterDrawable_RenderWithDRM, TestSiz
 {
     auto drawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
+
     EXPECT_FALSE(drawable->RenderWithDRM(nullptr, nullptr));
     Drawing::Canvas canvas;
     EXPECT_TRUE(drawable->RenderWithDRM(&canvas, nullptr));
@@ -899,8 +901,8 @@ HWTEST_F(RSFilterDrawableTest, RSBackgroundEffectDrawable_RenderFilter, TestSize
 HWTEST_F(RSFilterDrawableTest, RSBackgroundEffectDrawable_RenderWithDRM, TestSize.Level1)
 {
     auto drawable = std::make_shared<DrawableV2::RSBackgroundEffectDrawable>();
-
     ASSERT_NE(drawable, nullptr);
+
     EXPECT_FALSE(drawable->RenderWithDRM(nullptr, nullptr));
     Drawing::Canvas canvas;
     EXPECT_FALSE(drawable->RenderWithDRM(&canvas, nullptr));

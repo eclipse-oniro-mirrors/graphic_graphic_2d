@@ -587,12 +587,12 @@ std::string RSFilterCacheManager::GetCacheState() const
 
 bool RSFilterCacheManager::ShouldHoldSnapshotAfterClear() const
 {
+    // EffectNode / SkipFrame overrides: hold snapshot only if hash changed
     if (cacheContext_.isEffectNode || cacheContext_.isSkipFrame) {
         return cacheContext_.filterHashChanged;
     }
-    // EffectNode / SkipFrame overrides: hold snapshot only if hash changed
-    bool isSaveSnapshot = cacheContext_.filterHashChanged || GetCachedType() == FilterCacheType::NONE;
     // Generate case: hold snapshot when hash changed or no cache remains
+    bool isSaveSnapshot = cacheContext_.filterHashChanged || GetCachedType() == FilterCacheType::NONE;
     bool holdSnapshotAfterClear = RSFilterCachePolicyRegistry::Instance().Get(cacheContext_.cachePolicy)
                                     .EvaluateRetention(RenderReuseEvidence(cacheContext_, GetCachedType()))
                                     .holdSnapshotAfterClear;
