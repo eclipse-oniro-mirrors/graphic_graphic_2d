@@ -15,6 +15,7 @@
 
 #include "drawable/rs_property_drawable.h"
 
+#include "rs_profiler.h"
 #include "rs_trace.h"
 
 #include "common/rs_optional_trace.h"

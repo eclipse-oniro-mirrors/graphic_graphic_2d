@@ -168,6 +168,11 @@ void RSFilterCacheManager::DrawFilter(RSPaintFilterCanvas& canvas, const std::sh
     const std::optional<Drawing::RectI>& srcRect,
     const std::optional<Drawing::RectI>& dstRect)
 {
+    const bool rsGPUMeasure = RS_PROFILER_IS_GPU_MEASURE_MODE();
+    if (rsGPUMeasure) {
+        ClearFilterCache();
+    }
+
     takeNewSnapshot_ = false;
     RS_OPTIONAL_TRACE_FUNC();
 #if defined(ROSEN_OHOS)
@@ -475,11 +480,13 @@ void RSFilterCacheManager::SwapDataAndInitStagingFlags(std::unique_ptr<RSFilterC
 
 void RSFilterCacheManager::ClearFilterCache()
 {
+    const bool rsGPUMeasure = RS_PROFILER_IS_GPU_MEASURE_MODE();
+
     // 1. clear memory when region changed and is not the first time occured.
     bool needClearMemoryForGpu =
         GetRSCacheUpdateManager()->stagingFilterRegionChanged_ && GetCachedType() != FilterCacheType::NONE;
     if ((GetRSCacheUpdateManager()->filterType_ == RSFilter::AIBAR && GetRSCacheUpdateManager()->stagingIsOccluded_) ||
-        IsFilterCacheMemExceedThreshold()) {
+        IsFilterCacheMemExceedThreshold() || rsGPUMeasure) {
         InvalidateFilterCache(FilterCacheType::BOTH);
     } else {
         InvalidateFilterCache(renderClearType_);
@@ -500,6 +507,7 @@ void RSFilterCacheManager::ClearFilterCache()
         renderClearFilteredCacheAfterDrawing_ = false;     // hold blur image
     }
     if (renderIsEffectNode_ || renderIsSkipFrame_) { renderClearFilteredCacheAfterDrawing_ = renderFilterHashChanged_; }
+    if (rsGPUMeasure) { renderClearFilteredCacheAfterDrawing_ = true; }
     GetRSCacheUpdateManager()->lastCacheType_ =
         GetRSCacheUpdateManager()->stagingIsOccluded_
             ? GetCachedType()

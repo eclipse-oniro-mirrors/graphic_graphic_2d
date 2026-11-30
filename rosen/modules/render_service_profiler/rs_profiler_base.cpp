@@ -53,6 +53,28 @@
 #include "pipeline/rs_logical_display_render_node.h"
 #include "transaction/rs_ashmem_helper.h"
 
+#include "parameters.h"
+
+#ifndef TRACE3D_CORE_API_NO_NAMESPACE
+#define TRACE3D_CORE_API_NO_NAMESPACE
+#endif
+
+#define TRACE3D_CORE_API_INIT() Trace3DCoreInitRS()
+#include "trace3d/api_core/trace3d_api_core.h"
+
+const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS()
+{
+    static const TRACE3D_CORE_API_TABLE *apiTablePtr = nullptr;
+    static std::once_flag initFlag;
+    std::call_once(initFlag, []() {
+        if (OHOS::system::GetParameter(TRACE3D_PROFILER_ENABLED_PARAM, "0") == "1" ||
+            OHOS::system::GetParameter(TRACE3D_PROFILER_ENABLED_PARAM_PERSIST, "0") == "1") {
+            apiTablePtr = TRACE3D_CoreInitImpl();
+        }
+    });
+    return apiTablePtr;
+}
+
 namespace OHOS::Rosen {
 std::atomic_bool RSProfiler::recordAbortRequested_ = false;
 std::atomic_uint32_t RSProfiler::mode_ = static_cast<uint32_t>(Mode::NONE);
@@ -97,6 +119,9 @@ static std::atomic<bool> g_marshalFirstFrameThread = false;
 
 static std::atomic<uint64_t> g_counterParseTransactionDataStart = 0;
 static std::atomic<uint64_t> g_counterParseTransactionDataEnd = 0;
+
+static std::atomic<bool> g_isGPUMeasureMode = false;
+static std::atomic<bool> g_isTrace3DProfilerEnabled = false;
 
 constexpr size_t GetParcelMaxCapacity()
 {
@@ -214,6 +239,42 @@ bool RSProfiler::IsWriteEmulationMode()
 bool RSProfiler::IsSavingMode()
 {
     return GetMode() == Mode::SAVING;
+}
+
+bool RSProfiler::IsGPUMeasureMode()
+{
+    return g_isGPUMeasureMode;
+}
+
+bool RSProfiler::IsTrace3DProfilerEnabled()
+{
+    static std::once_flag initFlag;
+    std::call_once(initFlag, []() {
+        if (OHOS::system::GetParameter(TRACE3D_PROFILER_ENABLED_PARAM, "0") == "1" ||
+            OHOS::system::GetParameter(TRACE3D_PROFILER_ENABLED_PARAM_PERSIST, "0") == "1") {
+            g_isTrace3DProfilerEnabled = true;
+        }
+    });
+    return g_isTrace3DProfilerEnabled;
+}
+
+const TRACE3D_CORE_API_TABLE* RSProfiler::GetTrace3DApi()
+{
+    return TRACE3D_CORE_API_INIT();
+}
+
+uint32_t RSProfiler::GetPatchedWatchdogTime(uint32_t watchdogTime)
+{
+    constexpr uint32_t TRACE3D_WATCHDOG_MAGNIFIER = 3;
+    if (IsTrace3DProfilerEnabled()) {
+        watchdogTime *= TRACE3D_WATCHDOG_MAGNIFIER;
+    }
+    return watchdogTime;
+}
+
+void RSProfiler::SetGPUMeasureMode(bool mode)
+{
+    g_isGPUMeasureMode = mode;
 }
 
 void RSProfiler::AddLightBlursMetrics(uint32_t areaBlurs)
