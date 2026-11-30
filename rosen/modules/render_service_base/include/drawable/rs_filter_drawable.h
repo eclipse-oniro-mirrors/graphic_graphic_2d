@@ -93,6 +93,8 @@ protected:
         const Drawing::RectI& snapshotRect, const Drawing::RectI& drawRect) const;
     virtual void SetFilterGeometry(Drawing::Canvas* canvas, const Drawing::Rect* rect,
         const Drawing::RectI& snapshotRect, const Drawing::RectI& drawRect) const;
+    virtual Drawing::RectI GetAbsRenderEffectRect(const Drawing::Canvas& canvas, EffectRectType type,
+        const RectF& bound, const Drawing::RectI& clipBound) const;
 
     void CheckAndEnableEDR(const std::shared_ptr<RSFilter>& filter);
 
@@ -141,8 +143,6 @@ private:
     void CalcFilterRects(Drawing::Canvas* canvas, const Drawing::Rect* rect,
         Drawing::RectI& snapshotRect, Drawing::RectI& drawRect) const;
     void ReportBlur(const Drawing::Rect* rect, int64_t startBlurTime) const;
-    Drawing::RectI GetAbsRenderEffectRect(const Drawing::Canvas& canvas, EffectRectType type, const RectF& bound,
-        const Drawing::RectI& clipBound) const;
 };
 
 // BACKGROUND_FILTER slot (RSEffectRenderNode uses RSBackgroundEffectDrawable instead, see
@@ -168,6 +168,8 @@ protected:
 
 private:
     void OnFilterUpdated(const RSRenderNode& node, const std::shared_ptr<RSFilter>& filter) override;
+    Drawing::RectI GetAbsRenderEffectRect(const Drawing::Canvas& canvas, EffectRectType type,
+        const RectF& bound, const Drawing::RectI& clipBound) const override;
 
     static std::shared_ptr<RSFilter> GetBehindWindowFilter(const RSRenderNode& node);
     template<typename T>
@@ -241,6 +243,8 @@ protected:
     std::shared_ptr<RSFilter> GetFilter(const RSRenderNode& node) const override;
     bool RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
     void OnFilterUpdated(const RSRenderNode& node, const std::shared_ptr<RSFilter>& filter) override;
+    Drawing::RectI GetAbsRenderEffectRect(const Drawing::Canvas& canvas, EffectRectType type,
+        const RectF& bound, const Drawing::RectI& clipBound) const override;
 };
 } // namespace DrawableV2
 } // namespace OHOS::Rosen

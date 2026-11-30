@@ -173,7 +173,7 @@ const std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> RSFilterCacheManage
                                     .EvaluateRetention(RenderReuseEvidence(cacheContext_, GetCachedType()))
                                     .suppressHpaeForceUpdate;
     // snapshotNeedUpdate_ is used to notify update snapshot for next frame
-    // if GetBlurContentChanged(), snapshot should be task again
+    // if GetBlurContentChanged(), snapshot should be take again
     snapshotNeedUpdate_ = RSHpaeBaseData::GetInstance().GetBlurContentChanged() &&
         !cacheContext_.forceUseCache && !suppressHpaeForceUpdate;
 
@@ -535,8 +535,9 @@ std::tuple<Drawing::RectI, Drawing::RectI> RSFilterCacheManager::ValidateParams(
     Drawing::RectI src;
     Drawing::RectI dst;
     auto surface = canvas.GetSurface();
-    Drawing::RectI deviceRect = surface != nullptr ? Drawing::RectI(0, 0, surface->Width(), surface->Height()) :
- 	         Drawing::RectI(0, 0, canvas.GetImageInfo().GetWidth(), canvas.GetImageInfo().GetHeight());
+    Drawing::RectI deviceRect = surface != nullptr ?
+        Drawing::RectI(0, 0, surface->Width(), surface->Height()) :
+ 	    Drawing::RectI(0, 0, canvas.GetImageInfo().GetWidth(), canvas.GetImageInfo().GetHeight());
     if (!srcRect.has_value()) {
         src = canvas.GetRoundInDeviceClipBounds();
     } else {
@@ -591,7 +592,7 @@ bool RSFilterCacheManager::ShouldHoldSnapshotAfterClear() const
     if (cacheContext_.isEffectNode || cacheContext_.isSkipFrame) {
         return cacheContext_.filterHashChanged;
     }
-    // Generate case: hold snapshot when hash changed or no cache remains
+    // hold snapshot when hash changed or no cache remains
     bool isSaveSnapshot = cacheContext_.filterHashChanged || GetCachedType() == FilterCacheType::NONE;
     bool holdSnapshotAfterClear = RSFilterCachePolicyRegistry::Instance().Get(cacheContext_.cachePolicy)
                                     .EvaluateRetention(RenderReuseEvidence(cacheContext_, GetCachedType()))

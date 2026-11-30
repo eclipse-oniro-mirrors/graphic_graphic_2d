@@ -357,6 +357,15 @@ void RSBackgroundFilterDrawable::OnFilterUpdated(const RSRenderNode& node, const
     CheckAndEnableEDR(filter);
 }
 
+Drawing::RectI RSBackgroundFilterDrawable::GetAbsRenderEffectRect(const Drawing::Canvas& canvas, EffectRectType type,
+    const RectF& bound, const Drawing::RectI& clipBound) const
+{
+    if (renderRelativeRectInfo_ == nullptr) {
+        return clipBound;
+    }
+    return RSFilterDrawable::GetAbsRenderEffectRect(canvas, type, bound, clipBound);
+}
+
 void RSBackgroundFilterDrawable::OnSync()
 {
     needDrawBehindWindow_ = stagingNeedDrawBehindWindow_;
@@ -655,6 +664,15 @@ std::shared_ptr<RSFilter> RSCompositingFilterDrawable::GetFilter(const RSRenderN
 bool RSCompositingFilterDrawable::RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
 {
     return false;
+}
+
+Drawing::RectI RSCompositingFilterDrawable::GetAbsRenderEffectRect(const Drawing::Canvas& canvas, EffectRectType type,
+    const RectF& bound, const Drawing::RectI& clipBound) const
+{
+    if (renderRelativeRectInfo_ == nullptr) {
+        return clipBound;
+    }
+    return RSFilterDrawable::GetAbsRenderEffectRect(canvas, type, bound, clipBound);
 }
 } // namespace DrawableV2
 } // namespace OHOS::Rosen
