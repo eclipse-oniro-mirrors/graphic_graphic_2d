@@ -1314,12 +1314,28 @@ HWTEST_F(NdkTypographyStyleEllipsisTest, TypographyTailEllipsisMixedRtlLtrWidth7
  */
 HWTEST_F(NdkTypographyStyleEllipsisTest, SetTextStyleEllipsisInvalidUtf8, TestSize.Level0)
 {
-    OH_Drawing_TextStyle* txtStyle = OH_Drawing_CreateTextStyle();
-    ASSERT_NE(txtStyle, nullptr);
-    // 0xFF is not a valid UTF-8 lead byte; the wstring_convert inside the SDK used to throw.
-    EXPECT_NO_THROW(OH_Drawing_SetTextStyleEllipsis(txtStyle, "\xFF"));
-    // A valid ellipsis must still be accepted after the rejected one.
-    EXPECT_NO_THROW(OH_Drawing_SetTextStyleEllipsis(txtStyle, "..."));
-    OH_Drawing_DestroyTextStyle(txtStyle);
+    fontCollection_ = OH_Drawing_CreateSharedFontCollection();
+    ASSERT_NE(fontCollection_, nullptr);
+    typoStyle_ = OH_Drawing_CreateTypographyStyle();
+    ASSERT_NE(typoStyle_, nullptr);
+    OH_Drawing_SetTypographyTextMaxLines(typoStyle_, 1);
+
+    txtStyle_ = OH_Drawing_CreateTextStyle();
+    ASSERT_NE(txtStyle_, nullptr);
+    OH_Drawing_SetTextStyleFontSize(txtStyle_, 20);
+    // 0xFF is not a valid UTF-8 lead byte: the setter logs it and returns without touching the style.
+    OH_Drawing_SetTextStyleEllipsis(txtStyle_, "\xFF");
+    // A valid ellipsis must still be accepted right after the rejected one.
+    OH_Drawing_SetTextStyleEllipsis(txtStyle_, "...");
+
+    handler_ = OH_Drawing_CreateTypographyHandler(typoStyle_, fontCollection_);
+    ASSERT_NE(handler_, nullptr);
+    OH_Drawing_TypographyHandlerPushTextStyle(handler_, txtStyle_);
+    OH_Drawing_TypographyHandlerAddText(handler_, "OpenHarmony");
+    typography_ = OH_Drawing_CreateTypography(handler_);
+    ASSERT_NE(typography_, nullptr);
+    // 200 is the layout width; the style must still produce a usable paragraph.
+    OH_Drawing_TypographyLayout(typography_, 200);
+    EXPECT_GT(OH_Drawing_TypographyGetLineCount(typography_), static_cast<size_t>(0));
 }
 } // namespace OHOS
