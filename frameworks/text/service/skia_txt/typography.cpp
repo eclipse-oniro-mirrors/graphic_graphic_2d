@@ -67,6 +67,10 @@ double Typography::GetHeight() const
 double Typography::GetActualWidth() const
 {
     std::shared_lock<std::shared_mutex> readLock(mutex_);
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->GetLongestLine();
 }
 
@@ -85,18 +89,30 @@ double Typography::GetMinIntrinsicWidth()
 double Typography::GetMaxIntrinsicWidth()
 {
     std::shared_lock<std::shared_mutex> readLock(mutex_);
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->GetMaxIntrinsicWidth();
 }
 
 double Typography::GetAlphabeticBaseline()
 {
     std::shared_lock<std::shared_mutex> readLock(mutex_);
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->GetAlphabeticBaseline();
 }
 
 double Typography::GetIdeographicBaseline()
 {
     std::shared_lock<std::shared_mutex> readLock(mutex_);
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->GetIdeographicBaseline();
 }
 
@@ -115,6 +131,10 @@ int Typography::GetLineCount() const
 void Typography::SetIndents(const std::vector<float>& indents)
 {
     std::unique_lock<std::shared_mutex> writeLock(mutex_);
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return;
+    }
     paragraph_->SetIndents(indents);
 }
 
@@ -175,12 +195,20 @@ double Typography::GetGlyphsBoundsTop()
 double Typography::GetGlyphsBoundsBottom()
 {
     std::shared_lock<std::shared_mutex> readLock(mutex_);
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->GetGlyphsBoundsBottom();
 }
 
 double Typography::GetGlyphsBoundsLeft()
 {
     std::shared_lock<std::shared_mutex> readLock(mutex_);
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->GetGlyphsBoundsLeft();
 }
 
@@ -301,6 +329,10 @@ Boundary Typography::GetGlyphRangeForCharacterRange(size_t charStart, size_t cha
     TextEncoding encodeType) const
 {
     std::shared_lock<std::shared_mutex> readLock(mutex_);
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {0, 0};
+    }
     SPText::Range<size_t> tempActualCharacterRange;
     auto glyphRange = paragraph_->GetGlyphRangeForCharacterRange(charStart, charEnd, &tempActualCharacterRange,
         static_cast<SPText::TextEncoding>(encodeType));
@@ -315,6 +347,10 @@ Boundary Typography::GetGlyphRangeForCharacterRange(size_t charStart, size_t cha
 Boundary Typography::GetWordBoundaryByIndex(size_t index)
 {
     std::unique_lock<std::shared_mutex> writeLock(mutex_);
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {0, 0};
+    }
     auto range = paragraph_->GetWordBoundary(index);
     return Convert(range);
 }
@@ -322,6 +358,10 @@ Boundary Typography::GetWordBoundaryByIndex(size_t index)
 Boundary Typography::GetActualTextRange(int lineNumber, bool includeSpaces)
 {
     std::shared_lock<std::shared_mutex> readLock(mutex_);
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {0, 0};
+    }
     auto range = paragraph_->GetActualTextRange(lineNumber, includeSpaces);
     return Convert(range);
 }

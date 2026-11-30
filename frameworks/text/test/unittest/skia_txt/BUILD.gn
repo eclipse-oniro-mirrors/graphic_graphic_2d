@@ -36,6 +36,7 @@ text_unittest("rosen_text_skia_txt_test") {
     "text_style_test.cpp",
     "typeface_font_asset_provider_test.cpp",
     "typography_create_test.cpp",
+    "typography_null_paragraph_test.cpp",
   ]
 
   include_dirs = [
