@@ -179,18 +179,16 @@ ani_object AniTextLine::GetGlyphRuns(ani_env* env, ani_object object)
             continue;
         }
         Run* runPtr = run.release();
+        // AniRun::CreateRun takes ownership of the run on every path (including failures), so the
+        // caller must not release it again; doing so caused a double free.
         ani_object aniObj = AniRun::CreateRun(env, runPtr);
         if (AniTextUtils::IsUndefined(env, aniObj)) {
             TEXT_LOGE("Failed to create run");
-            delete runPtr;
-            runPtr = nullptr;
             continue;
         }
         ani_status ret = env->Object_CallMethod_Void(arrayObj, AniGlobalMethod::GetInstance().arraySet, index, aniObj);
         if (ret != ANI_OK) {
             TEXT_LOGE("Failed to set runs item %{public}zu", index);
-            delete runPtr;
-            runPtr = nullptr;
             continue;
         }
         index++;

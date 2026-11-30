@@ -123,6 +123,8 @@ ani_object AniRun::CreateRun(ani_env* env, Rosen::Run* run)
     }
     AniRun* aniRun = new AniRun();
     AniNativeRegistry::GetInstance().Register(aniRun, AniRun::TYPE_ID);
+    // Ownership of run transfers to the wrapper here, so every failure path below releases it through
+    // aniRun and the caller must not delete run again.
     aniRun->run_ = std::shared_ptr<Rosen::Run>(run);
     ani_object runObj =
         AniTextUtils::CreateAniObject(env, AniGlobalClass::GetInstance().run, AniGlobalMethod::GetInstance().run);
