@@ -1926,6 +1926,38 @@ HWTEST_F(RSMultiScreenUtilTest, DrawVirtualMirrorRebuildTest002, TestSize.Level1
 }
 
 /**
+ * @tc.name: DrawVirtualMirrorRebuildWindowRecordSecurityTest001
+ * @tc.desc: A source-wide security layer does not mask record output, but still masks an ordinary mirror
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSMultiScreenUtilTest, DrawVirtualMirrorRebuildWindowRecordSecurityTest001, TestSize.Level1)
+{
+    RSRenderThreadParams uniParam;
+    ArmWindowRecordCapture(*displayParams_);
+    displayParams_->isSecurityDisplay_ = true;
+    mirrorSourceDisplayParams_->specialLayerManager_.Set(SpecialLayerType::HAS_SECURITY, true);
+    screenParams_->screenProperty_.Set<ScreenPropertyType::VIRTUAL_SEC_LAYER_OPTION>(0);
+    auto surface = PushScreenInfoSurface(*virtualProcessor_);
+    ASSERT_NE(surface, nullptr);
+
+    displayDrawable_->virtualDirtyNeedRefresh_ = false;
+    virtualProcessor_->SetDisplaySkipInMirror(false);
+    RSMultiScreenUtil::DrawVirtualMirrorRebuild(*displayDrawable_, *displayParams_, virtualProcessor_, uniParam);
+    EXPECT_FALSE(displayDrawable_->virtualDirtyNeedRefresh_);
+    EXPECT_FALSE(virtualProcessor_->GetDisplaySkipInMirror());
+    ExpectSurfaceScreenInfo(surface, DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE,
+        DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+
+    // The same source security state keeps the original full-output mask for a non-record mirror.
+    displayParams_->SetWindowRecordConfig({});
+    ASSERT_FALSE(displayParams_->IsRecordSessionActive());
+    displayDrawable_->virtualDirtyNeedRefresh_ = false;
+    RSMultiScreenUtil::DrawVirtualMirrorRebuild(*displayDrawable_, *displayParams_, virtualProcessor_, uniParam);
+    EXPECT_TRUE(displayDrawable_->virtualDirtyNeedRefresh_);
+}
+
+/**
  * @tc.name: DrawVirtualMirrorRebuildTest003
  * @tc.desc: Test DrawVirtualMirrorRebuild when uniParam.IsVirtualDirtyEnabled() && !enableVisibleRect
  * @tc.type: FUNC
@@ -2704,8 +2736,8 @@ HWTEST_F(RSMultiScreenUtilTest, HandleWindowRecordScreenBBoxTest001, TestSize.Le
 
 /**
  * @tc.name: HandleMirrorDisplayRecordGatesAndRotationTest001
- * @tc.desc: Display-level record early returns keep the save stack, capture param and filter lists untouched,
- *           while a passing frame latches the first-time source rotation and follows rotation changes
+ * @tc.desc: Display-level record early returns keep the save stack, capture param and filter lists untouched;
+ *           a passing frame latches first-time/source-change rotation and follows same-source rotation changes
  *           only under the output canvas-rotation flag
  * @tc.type: FUNC
  * @tc.require: issues/26744
@@ -2804,6 +2836,37 @@ HWTEST_F(RSMultiScreenUtilTest, HandleMirrorDisplayRecordGatesAndRotationTest001
     arm();
     run();
     EXPECT_EQ(displayDrawable_->GetOriginScreenRotation(), ScreenRotation::ROTATION_0);
+
+    // Switching source re-latches the origin. B's correction must not be combined with A's origin.
+    constexpr NodeId SOURCE_SCREEN_NODE_ID_B = MIRROR_SOURCE_DISPLAY_NODE_ID + 1;
+    constexpr NodeId SOURCE_DISPLAY_NODE_ID_B = SOURCE_SCREEN_NODE_ID_B + 1;
+    RSDisplayNodeConfig sourceConfigB;
+    sourceConfigB.screenId = SCREEN_ID + 1;
+    auto sourceScreenNodeB = std::make_shared<RSScreenRenderNode>(SOURCE_SCREEN_NODE_ID_B, SCREEN_ID + 1);
+    auto sourceDisplayNodeB =
+        std::make_shared<RSLogicalDisplayRenderNode>(SOURCE_DISPLAY_NODE_ID_B, sourceConfigB);
+    sourceScreenNodeB->InitRenderParams();
+    sourceDisplayNodeB->InitRenderParams();
+    ASSERT_NE(sourceDisplayNodeB->GetRenderDrawable(), nullptr);
+    ASSERT_NE(sourceScreenNodeB->GetRenderDrawable(), nullptr);
+    auto sourceDrawableB =
+        std::static_pointer_cast<RSRenderNodeDrawable>(sourceDisplayNodeB->GetRenderDrawable());
+    auto sourceParamsB = static_cast<RSLogicalDisplayRenderParams*>(sourceDrawableB->GetRenderParams().get());
+    auto sourceScreenParamsB =
+        static_cast<RSScreenRenderParams*>(sourceScreenNodeB->GetRenderDrawable()->GetRenderParams().get());
+    ASSERT_NE(sourceParamsB, nullptr);
+    ASSERT_NE(sourceScreenParamsB, nullptr);
+    sourceParamsB->renderNodeType_ = sourceDisplayNodeB->GetType();
+    sourceParamsB->SetAncestorScreenDrawable(sourceScreenNodeB->GetRenderDrawable());
+    sourceParamsB->SetScreenRotation(ScreenRotation::ROTATION_90);
+    sourceParamsB->SetShouldPaint(true);
+    sourceScreenParamsB->renderNodeType_ = sourceScreenNodeB->GetType();
+    sourceScreenParamsB->screenProperty_.Set<ScreenPropertyType::CORRECTION>(
+        static_cast<uint32_t>(ScreenRotation::ROTATION_90));
+    arm();
+    displayParams_->mirrorSourceDrawable_ = sourceDisplayNodeB->GetRenderDrawable();
+    run();
+    EXPECT_EQ(displayDrawable_->GetOriginScreenRotation(), ScreenRotation::ROTATION_90);
 
     // With the canvas-rotation flag the origin re-latches every frame through the quadrants.
     screenParams_->screenProperty_.Set<ScreenPropertyType::CANVAS_ROTATION>(true);

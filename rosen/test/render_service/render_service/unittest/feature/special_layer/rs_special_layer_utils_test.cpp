@@ -673,6 +673,33 @@ HWTEST_F(RSSpecialLayerUtilsTest, NeedProcessSecLayerInDisplay_SecurityDisplayTe
 }
 
 /**
+ * @tc.name: NeedProcessSecLayerInDisplay_WindowRecordTest
+ * @tc.desc: Window record never uses a source-wide security layer as a full-output mask trigger
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSSpecialLayerUtilsTest, NeedProcessSecLayerInDisplay_WindowRecordTest, TestSize.Level2)
+{
+    NodeId nodeId = 1;
+    RSScreenRenderParams mirrorScreenParam(nodeId);
+    RSLogicalDisplayRenderParams mirrorParam(nodeId++);
+    RSLogicalDisplayRenderParams sourceParam(nodeId++);
+    mirrorParam.isSecurityDisplay_ = true;
+    sourceParam.specialLayerManager_.Set(SpecialLayerType::HAS_SECURITY, true);
+
+    ASSERT_TRUE(RSSpecialLayerUtils::NeedProcessSecLayerInDisplay(false, mirrorScreenParam, mirrorParam, sourceParam));
+
+    mirrorParam.SetWindowRecordConfig({ .surfaceNodeIds = { GenerateNodeId() } });
+    mirrorParam.SetOnVirtualScreen(true);
+    mirrorParam.displayMode_ = DisplayMode::MIRROR;
+    ASSERT_TRUE(mirrorParam.IsRecordSessionActive());
+    EXPECT_FALSE(RSSpecialLayerUtils::NeedProcessSecLayerInDisplay(false, mirrorScreenParam, mirrorParam, sourceParam));
+
+    mirrorParam.hasSecLayerInVisibleRect_ = true;
+    EXPECT_FALSE(RSSpecialLayerUtils::NeedProcessSecLayerInDisplay(true, mirrorScreenParam, mirrorParam, sourceParam));
+}
+
+/**
  * @tc.name: HasMirrorDisplay_WithMirrorSourceTest
  * @tc.desc: test HasMirrorDisplay when display node has mirror source
  * @tc.type: FUNC
@@ -1949,6 +1976,106 @@ HWTEST_F(RSSpecialLayerUtilsTest, BuildSpecialLayerRenderParam001, TestSize.Leve
     ASSERT_EQ(wiredState.cursorMode, RSVirtualScreenCursorMode::DEFAULT);
     ASSERT_TRUE(wiredState.whiteList.empty());
     ASSERT_FALSE(wiredState.secExemption);
+}
+
+/**
+ * @tc.name: BuildSpecialLayerRenderParamRecordActiveVirtual001
+ * @tc.desc: a record-active virtual mirror uses the record snapshot ids instead of the property white list
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSSpecialLayerUtilsTest, BuildSpecialLayerRenderParamRecordActiveVirtual001, TestSize.Level2)
+{
+    NodeId blackId = GenerateNodeId();
+    NodeId propertyWhiteListId = GenerateNodeId();
+    NodeId recordWhiteListId = GenerateNodeId();
+    RSScreenRenderParams screenParams(GenerateNodeId());
+    screenParams.screenProperty_.Set<ScreenPropertyType::BLACK_LIST>(std::unordered_set<NodeId>{blackId});
+    screenParams.screenProperty_.Set<ScreenPropertyType::ENABLE_SKIP_WINDOW>(false);
+    screenParams.screenProperty_.Set<ScreenPropertyType::WHITE_LIST>(
+        std::unordered_set<NodeId>{propertyWhiteListId});
+    screenParams.screenProperty_.Set<ScreenPropertyType::CURSOR_RENDER_MODE>(
+        static_cast<uint8_t>(RSVirtualScreenCursorMode::HIDE));
+
+    RSLogicalDisplayRenderParams displayParams(GenerateNodeId());
+    displayParams.displayMode_ = DisplayMode::MIRROR;
+    displayParams.isOnVirtualScreen_ = true;
+    displayParams.isWindowRecordConfigured_ = true;
+    displayParams.recordWhiteListIds_ = { recordWhiteListId };
+    displayParams.isSecurityDisplay_ = true;
+    displayParams.SetSecurityExemption(true);
+    ASSERT_TRUE(displayParams.IsRecordSessionActive());
+
+    auto state = RSSpecialLayerUtils::BuildSpecialLayerRenderParam(screenParams, displayParams, false);
+    ASSERT_EQ(state.whiteList.count(recordWhiteListId), 1u);
+    ASSERT_EQ(state.whiteList.count(propertyWhiteListId), 0u);
+    ASSERT_EQ(state.blackList.count(blackId), 1u);
+    ASSERT_TRUE(state.securityDisplay);
+    ASSERT_EQ(state.cursorMode, RSVirtualScreenCursorMode::HIDE);
+    ASSERT_TRUE(state.secExemption);
+}
+
+/**
+ * @tc.name: BuildSpecialLayerRenderParamRecordConfiguredInactive001
+ * @tc.desc: a configured but inactive record display reads the property white list like ordinary virtual output
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSSpecialLayerUtilsTest, BuildSpecialLayerRenderParamRecordConfiguredInactive001, TestSize.Level2)
+{
+    NodeId propertyWhiteListId = GenerateNodeId();
+    NodeId recordWhiteListId = GenerateNodeId();
+    RSScreenRenderParams screenParams(GenerateNodeId());
+    screenParams.screenProperty_.Set<ScreenPropertyType::WHITE_LIST>(
+        std::unordered_set<NodeId>{propertyWhiteListId});
+
+    RSLogicalDisplayRenderParams displayParams(GenerateNodeId());
+    displayParams.displayMode_ = DisplayMode::MIRROR;
+    displayParams.isOnVirtualScreen_ = false;
+    displayParams.isWindowRecordConfigured_ = true;
+    displayParams.recordWhiteListIds_ = { recordWhiteListId };
+    ASSERT_FALSE(displayParams.IsRecordSessionActive());
+
+    auto state = RSSpecialLayerUtils::BuildSpecialLayerRenderParam(screenParams, displayParams, false);
+    ASSERT_EQ(state.whiteList.count(propertyWhiteListId), 1u);
+    ASSERT_EQ(state.whiteList.count(recordWhiteListId), 0u);
+}
+
+/**
+ * @tc.name: BuildSpecialLayerRenderParamRecordActiveWired001
+ * @tc.desc: a record-active wired output still uses the record snapshot ids while the wired field set stays default
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSSpecialLayerUtilsTest, BuildSpecialLayerRenderParamRecordActiveWired001, TestSize.Level2)
+{
+    NodeId blackId = GenerateNodeId();
+    NodeId propertyWhiteListId = GenerateNodeId();
+    NodeId recordWhiteListId = GenerateNodeId();
+    RSScreenRenderParams screenParams(GenerateNodeId());
+    screenParams.screenProperty_.Set<ScreenPropertyType::BLACK_LIST>(std::unordered_set<NodeId>{blackId});
+    screenParams.screenProperty_.Set<ScreenPropertyType::ENABLE_SKIP_WINDOW>(false);
+    screenParams.screenProperty_.Set<ScreenPropertyType::WHITE_LIST>(
+        std::unordered_set<NodeId>{propertyWhiteListId});
+    screenParams.screenProperty_.Set<ScreenPropertyType::CURSOR_RENDER_MODE>(
+        static_cast<uint8_t>(RSVirtualScreenCursorMode::HIDE));
+
+    RSLogicalDisplayRenderParams displayParams(GenerateNodeId());
+    displayParams.displayMode_ = DisplayMode::MIRROR;
+    displayParams.isOnVirtualScreen_ = true;
+    displayParams.isWindowRecordConfigured_ = true;
+    displayParams.recordWhiteListIds_ = { recordWhiteListId };
+    displayParams.isSecurityDisplay_ = true;
+    displayParams.SetSecurityExemption(true);
+    ASSERT_TRUE(displayParams.IsRecordSessionActive());
+
+    auto state = RSSpecialLayerUtils::BuildSpecialLayerRenderParam(screenParams, displayParams, true);
+    ASSERT_EQ(state.whiteList.count(recordWhiteListId), 1u);
+    ASSERT_EQ(state.whiteList.count(propertyWhiteListId), 0u);
+    ASSERT_EQ(state.blackList.count(blackId), 1u);
+    ASSERT_TRUE(state.securityDisplay);
+    ASSERT_EQ(state.cursorMode, RSVirtualScreenCursorMode::DEFAULT);
+    ASSERT_FALSE(state.secExemption);
 }
 
 /**

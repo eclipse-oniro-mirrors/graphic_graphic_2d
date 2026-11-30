@@ -84,7 +84,7 @@ bool RSUniRenderVirtualProcessor::InitForRenderThread(DrawableV2::RSScreenRender
     auto virtualScreenColorSpace = params->GetNewColorSpace();
     if (mirroredScreenDrawable) {
         mirroredScreenNodeId_ = mirroredScreenDrawable->GetId();
-        auto childDrawables = params->GetDisplayDrawables();
+        const auto& childDrawables = params->GetDisplayDrawables();
         if (childDrawables.empty() || childDrawables.front() == nullptr) {
             RS_LOGE("RSUniRenderVirtualProcessor::InitForRenderThread: no child display in mirror screen");
             return false;

@@ -19,6 +19,7 @@
 #include <climits>
 #include <cmath>
 #include <memory>
+#include <optional>
 
 #include "common/rs_optional_trace.h"
 #include "drawable/dfx/rs_dirty_rects_dfx.h"
@@ -97,11 +98,6 @@ void RSMultiScreenUtil::HandleMirrorDisplay(
 
     bool isWiredScreen = params.GetCompositeType() == CompositeType::UNI_RENDER_COMPOSITE;
     auto state = RSSpecialLayerUtils::BuildSpecialLayerRenderParam(*screenParams, params, isWiredScreen);
-    if (isWindowRecord) {
-        // Record filtering is its own snapshot; the real output security state still controls
-        // blackout/exemption and must not be forced on for the whitelist.
-        state.whiteList = params.GetRecordWhiteListIds();
-    }
     uniParam->GetMutableSpecialLayerRenderParam() = state;
     if (isWiredScreen) {
         RSMultiScreenUtil::DrawPhysicalMirrorDisplay(drawable, params, processor);
@@ -309,9 +305,9 @@ bool RSMultiScreenUtil::HandleMirrorScreen(
     auto virtualProcessor = isWired ? nullptr : RSProcessor::ReinterpretCast<RSUniRenderVirtualProcessor>(processor);
     // One cancel owner for every virtual mirror pass, constructed before the shared buffer guard and
     // processor init. It is disarmed only after PostProcess publishes the output.
-    std::unique_ptr<VirtualMirrorFrameCancelGuard> frameCancelGuard;
+    std::optional<VirtualMirrorFrameCancelGuard> frameCancelGuard;
     if (virtualProcessor) {
-        frameCancelGuard = std::make_unique<VirtualMirrorFrameCancelGuard>(*virtualProcessor);
+        frameCancelGuard.emplace(*virtualProcessor);
     }
     // Reject every null-source virtual call before a buffer is acquired unless the current params
     // still describe exactly one record-active, muted display. Wired always has a source.
@@ -1598,9 +1594,13 @@ ScreenRotation ResolveWindowRecordRotation(RSLogicalDisplayRenderNodeDrawable& d
         }
     }
     auto sourceRotation = sourceParams.GetScreenRotation();
-    if (drawable.IsFirstTimeToProcessor() || canvasRotation) {
+    const auto sourceId = sourceParams.GetId();
+    const bool sourceChanged = drawable.GetLastWindowRecordSourceId() != sourceId;
+    // Lock the initial rotation within one source, but re-latch when the record source changes.
+    if (drawable.IsFirstTimeToProcessor() || canvasRotation || sourceChanged) {
         drawable.SetOriginScreenRotation(sourceRotation);
     }
+    drawable.SetLastWindowRecordSourceId(sourceId);
     // rotationAngle = originScreenRotation - screenCorrection, the same calculation buffer sizing
     // used for the record source.
     return RSUniRenderVirtualProcessor::GetRotationWithCorrection(
@@ -1667,21 +1667,20 @@ bool RSMultiScreenUtil::CaptureWindowRecordSurfaces(RSPaintFilterCanvas& canvas,
     RSScreenRenderParams* screenParams, RSLogicalDisplayRenderParams& params,
     RSRenderNodeDrawable& sourceDrawable)
 {
-    std::unordered_set<NodeId> ids(params.GetRecordWhiteListIds());
     RSUniRenderThread::SpecialLayerCaptureGuard captureGuard;
     auto& uniParam = RSUniRenderThread::Instance().GetRSRenderThreadParams();
     if (!uniParam || !screenParams) {
         RS_LOGE("RSMultiScreenUtil::%{public}s render thread or screen params is null", __func__);
         return false;
     }
-    if (ids.empty()) {
+    // Fail closed unless the record session is active and the snapshot has whitelist entries.
+    if (!params.IsRecordSessionActive() || params.GetRecordWhiteListIds().empty()) {
         return false;
     }
     auto state = RSSpecialLayerUtils::BuildSpecialLayerRenderParam(*screenParams, params, false);
-    state.whiteList = std::move(ids);
     // The record whitelist is independent of the real output security state. Security, mute,
     // curtain, watermark and exemption behavior keep following the actual output/source policy.
-    uniParam->GetMutableSpecialLayerRenderParam() = state;
+    uniParam->GetMutableSpecialLayerRenderParam() = std::move(state);
     CaptureParam captureParam(false, false, true);
     captureParam.virtualScreenId_ = params.GetScreenId();
     captureParam.isWindowRecord_ = true;

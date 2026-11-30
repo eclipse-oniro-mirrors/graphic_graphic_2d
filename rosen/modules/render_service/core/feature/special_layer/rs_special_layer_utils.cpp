@@ -185,6 +185,11 @@ void RSSpecialLayerUtils::DumpGlobalBlackList(const std::string& funcName)
 bool RSSpecialLayerUtils::NeedProcessSecLayerInDisplay(bool enableVisibleRect, RSScreenRenderParams& mirrorScreenParam,
     RSLogicalDisplayRenderParams& mirrorParam, RSLogicalDisplayRenderParams& sourceParam)
 {
+    // Record capture filters by its own white list and masks each included SECURITY surface by its bounds.
+    // A security surface elsewhere in the source display must not mask the whole record output.
+    if (mirrorParam.IsRecordSessionActive()) {
+        return false;
+    }
     // Skip security layer processing if: has security exemption, not a security display, or
     // GetVirtualSecLayerOption() != 0 ( 0 = full screen black, 1 = window black )
     if (mirrorParam.GetSecurityExemption() ||
@@ -249,8 +254,15 @@ SpecialLayerRenderParam RSSpecialLayerUtils::BuildSpecialLayerRenderParam(const 
     state.securityDisplay = params.IsSecurityDisplay();
     if (!isWiredScreen) {
         state.cursorMode = screenProperty.GetCursorMode();
-        state.whiteList = screenProperty.GetWhiteList();
         state.secExemption = params.GetSecurityExemption();
+    }
+    // A record session filters by its own snapshot white list regardless of the real output
+    // security state or the wired/virtual composite type; only ordinary virtual output uses the
+    // screen property white list.
+    if (params.IsRecordSessionActive()) {
+        state.whiteList = params.GetRecordWhiteListIds();
+    } else if (!isWiredScreen) {
+        state.whiteList = screenProperty.GetWhiteList();
     }
     return state;
 }
