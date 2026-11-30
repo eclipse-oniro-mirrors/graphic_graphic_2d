@@ -19,7 +19,6 @@
 #include <new>
 #include <vector>
 
-#include "draw/point.h"
 #include "rosen_text/text_style.h"
 #include "utils/text_log.h"
 

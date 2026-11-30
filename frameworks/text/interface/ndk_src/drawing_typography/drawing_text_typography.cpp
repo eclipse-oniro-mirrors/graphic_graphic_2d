@@ -1058,16 +1058,15 @@ void OH_Drawing_SetTextStyleEllipsis(OH_Drawing_TextStyle* style, const char* el
     if (!style || !ellipsis) {
         return;
     }
-    std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> converter;
-    std::u16string u16Ellipsis;
-    try {
-        u16Ellipsis = converter.from_bytes(ellipsis);
-    } catch (const std::exception&) {
-        // Invalid UTF-8 must not propagate an exception across the C ABI.
-        TEXT_LOGE("Invalid UTF-8 ellipsis");
+    // Exceptions are disabled in this build, so validate the input before converting: an invalid
+    // sequence would otherwise throw std::range_error inside from_bytes.
+    std::string ellipsisStr(ellipsis);
+    if (!IsUtf8(ellipsisStr.c_str(), static_cast<int>(ellipsisStr.size()))) {
+        TEXT_LOGE("Ellipsis is not valid UTF-8");
         return;
     }
-    ConvertToOriginalText<TextStyle>(style)->ellipsis = u16Ellipsis;
+    ConvertToOriginalText<TextStyle>(style)->ellipsis =
+        std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> {}.from_bytes(ellipsisStr);
 }
 
 void OH_Drawing_SetTextStyleEllipsisModal(OH_Drawing_TextStyle* style, int ellipsisModal)

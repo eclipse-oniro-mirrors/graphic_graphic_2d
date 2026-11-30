@@ -28,6 +28,7 @@
 #include "typography_style.h"
 
 #include "draw/color.h"
+#include "text/common_utils.h"
 #include "utils/point.h"
 #include "utils/text_log.h"
 
@@ -400,15 +401,13 @@ napi_value NapiThrowError(napi_env env, int32_t err, const std::string& message)
 
 inline std::u16string Str8ToStr16(const std::string &str)
 {
-    try {
-        return std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> {}.from_bytes(str);
-    } catch (const std::exception&) {
-        // Invalid UTF-8 (for example an unpaired surrogate produced by the JS engine) makes
-        // from_bytes throw std::range_error. The exception must never escape the NAPI boundary, so
-        // the conversion degrades to an empty string instead of terminating the process.
+    // Exceptions are disabled in this build, so validate first: an invalid sequence would otherwise
+    // throw std::range_error from from_bytes.
+    if (!Drawing::IsUtf8(str.c_str(), static_cast<uint32_t>(str.size()))) {
         TEXT_LOGW("Invalid UTF-8 input, fallback to empty string");
         return {};
     }
+    return std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> {}.from_bytes(str);
 }
 
 inline void SetDoubleValueFromJS(napi_env env, napi_value argValue, const std::string str, double& cValue)
