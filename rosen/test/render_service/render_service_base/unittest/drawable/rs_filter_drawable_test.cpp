@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-#include <gtest/gtest.h>
+#include "gtest/gtest.h"
 
 #include "draw/surface.h"
 #include "drawable/rs_effect_drawable_utils.h"
@@ -82,6 +82,7 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_FilterCacheEnable, TestSize.Leve
     auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
     EXPECT_EQ(drawable->cacheManager_, nullptr);
+    EXPECT_EQ(drawable->cachePlanner_, nullptr);
 
     auto node = std::make_shared<RSRenderNode>(1);
     std::shared_ptr<RSFilter> filter =
@@ -90,7 +91,7 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawable_FilterCacheEnable, TestSize.Leve
     drawable->OnUpdate(*node);
     drawable->OnSync();
 
-    drawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
+    drawable->cachePlanner_ = std::make_unique<RSFilterCachePlanner>();
     drawable->OnSync();
     drawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
     drawable->OnSync();
@@ -1052,6 +1053,7 @@ HWTEST_F(RSFilterDrawableTest, RSMaterialFilterDrawable_RenderWithDRM, TestSize.
 {
     auto drawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
+
     EXPECT_FALSE(drawable->RenderWithDRM(nullptr, nullptr));
     Drawing::Canvas canvas;
     EXPECT_TRUE(drawable->RenderWithDRM(&canvas, nullptr));
@@ -1068,6 +1070,7 @@ HWTEST_F(RSFilterDrawableTest, RSMaterialFilterDrawable_GetClipBound, TestSize.L
 {
     auto drawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
+
     Drawing::Canvas plainCanvas;
     auto clipBound = drawable->GetClipBound(plainCanvas);
     EXPECT_TRUE(clipBound.IsEmpty());
@@ -1102,4 +1105,23 @@ HWTEST_F(RSFilterDrawableTest, RSCompositingFilterDrawable_OnGenerate, TestSize.
     EXPECT_NE(ctfDrawable, nullptr);
 }
 
+/**
+ * @tc.name: RSCompositingFilterDrawable_GetAbsRenderEffectRect
+ * @tc.desc: Test RSCompositingFilterDrawable GetAbsRenderEffectRect
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, RSCompositingFilterDrawable_GetAbsRenderEffectRect, TestSize.Level1)
+{
+    auto drawable = std::make_shared<DrawableV2::RSCompositingFilterDrawable>();
+    ASSERT_NE(drawable, nullptr);
+
+    Drawing::Canvas canvas(400, 400);
+    Drawing::RectI clipBound(0, 0, 400, 400);
+    RectF bound(300.0f, 300.0f, 200.0f, 200.0f);
+    drawable->renderRelativeRectInfo_ = nullptr;
+    EXPECT_EQ(clipBound,
+        drawable->GetAbsRenderEffectRect(canvas, EffectRectType::SNAPSHOT, bound, clipBound));
+    drawable->renderRelativeRectInfo_ = std::make_unique<DrawableV2::RSFilterDrawable::FilterRectInfo>();
+    drawable->GetAbsRenderEffectRect(canvas, EffectRectType::SNAPSHOT, bound, clipBound);
+}
 } // namespace OHOS::Rosen
