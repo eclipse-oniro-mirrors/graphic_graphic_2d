@@ -70,5 +70,6 @@ void SetEnumValueFromJS(napi_env env, napi_value argValue, const std::string str
         TEXT_LOGW("Failed to convert enum property %{public}s", str.c_str());
     }
 }
-} // namespace OHOS::Rosen
+} // namespace Rosen
+} // namespace OHOS
 #endif // OHOS_NAPI_COMMON_CONVERT_H
