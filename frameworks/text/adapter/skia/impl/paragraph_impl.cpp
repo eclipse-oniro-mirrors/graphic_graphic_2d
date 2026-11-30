@@ -75,11 +75,19 @@ ParagraphImpl::ParagraphImpl(std::unique_ptr<skt::Paragraph> paragraph, std::vec
 
 double ParagraphImpl::GetMaxWidth()
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->getMaxWidth();
 }
 
 double ParagraphImpl::GetHeight()
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->lineNumber() == 0 ? 0 : paragraph_->getHeight();
 }
 
@@ -90,6 +98,10 @@ double ParagraphImpl::GetLongestLine()
 
 double ParagraphImpl::GetLongestLineWithIndent()
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->getLongestLineWithIndent();
 }
 
@@ -105,16 +117,28 @@ double ParagraphImpl::GetMaxIntrinsicWidth()
 
 double ParagraphImpl::GetAlphabeticBaseline()
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->getAlphabeticBaseline();
 }
 
 double ParagraphImpl::GetIdeographicBaseline()
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->getIdeographicBaseline();
 }
 
 bool ParagraphImpl::DidExceedMaxLines()
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->didExceedMaxLines();
 }
 
@@ -180,6 +204,10 @@ void ParagraphImpl::InitSymbolRuns()
 
 void ParagraphImpl::Layout(double width)
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return;
+    }
     lineMetrics_.reset();
     lineMetricsStyles_.clear();
     InitSymbolRuns();
@@ -188,21 +216,37 @@ void ParagraphImpl::Layout(double width)
 
 double ParagraphImpl::GetGlyphsBoundsTop()
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->getGlyphsBoundsTop();
 }
 
 double ParagraphImpl::GetGlyphsBoundsBottom()
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->getGlyphsBoundsBottom();
 }
 
 double ParagraphImpl::GetGlyphsBoundsLeft()
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->getGlyphsBoundsLeft();
 }
 
 double ParagraphImpl::GetGlyphsBoundsRight()
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->getGlyphsBoundsRight();
 }
 
@@ -213,6 +257,10 @@ OHOS::Rosen::Drawing::FontMetrics ParagraphImpl::MeasureText()
 
 void ParagraphImpl::Paint(SkCanvas* canvas, double x, double y)
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return;
+    }
     paragraph_->paint(canvas, x, y);
 }
 
@@ -236,6 +284,10 @@ void ParagraphImpl::Paint(Drawing::Canvas* canvas, Drawing::Path* path, double h
 std::vector<TextBox> ParagraphImpl::GetRectsForRange(size_t start, size_t end,
     RectHeightStyle rectHeightStyle, RectWidthStyle rectWidthStyle)
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     std::vector<skt::TextBox> boxes =
         paragraph_->getRectsForRange(start, end, static_cast<skt::RectHeightStyle>(rectHeightStyle),
             static_cast<skt::RectWidthStyle>(rectWidthStyle));
@@ -244,17 +296,29 @@ std::vector<TextBox> ParagraphImpl::GetRectsForRange(size_t start, size_t end,
 
 std::vector<TextBox> ParagraphImpl::GetRectsForPlaceholders()
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return GetTxtTextBoxes(paragraph_->getRectsForPlaceholders());
 }
 
 PositionWithAffinity ParagraphImpl::GetGlyphPositionAtCoordinate(double dx, double dy)
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     skt::PositionWithAffinity pos = paragraph_->getGlyphPositionAtCoordinate(dx, dy);
     return PositionWithAffinity(pos.position, static_cast<Affinity>(pos.affinity));
 }
 
 Range<size_t> ParagraphImpl::GetWordBoundary(size_t offset)
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     skt::SkRange<size_t> range = paragraph_->getWordBoundary(offset);
     return Range<size_t>(range.start, range.end);
 }
@@ -277,6 +341,10 @@ Range<size_t> ParagraphImpl::GetActualTextRange(int lineNumber, bool includeSpac
 
 Range<size_t> ParagraphImpl::GetEllipsisTextRange() const
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     skt::SkRange<size_t> range = paragraph_->getEllipsisTextRange();
     return Range<size_t>(range.start, range.end);
 }
@@ -290,6 +358,10 @@ std::vector<TextRange> ParagraphImpl::GetVisibleTextRanges() const
 
 std::vector<skt::LineMetrics> ParagraphImpl::GetLineMetrics()
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     std::vector<skt::LineMetrics> metrics;
     if (!lineMetrics_) {
         paragraph_->getLineMetrics(metrics);
@@ -549,6 +621,10 @@ Drawing::RectI ParagraphImpl::GeneratePaintRegion(double x, double y)
 
 bool ParagraphImpl::IsLayoutDone()
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return paragraph_->getState() >= skt::kFormatted ? true : false;
 }
 
@@ -599,6 +675,10 @@ std::string ParagraphImpl::DumpSymbolInfo() const
 
 std::string ParagraphImpl::GetDumpInfo() const
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     std::string dumpInfo = paragraph_->GetDumpInfo();
     if (!hmSymbols_.empty()) {
         return dumpInfo + DumpSymbolInfo();
@@ -608,6 +688,10 @@ std::string ParagraphImpl::GetDumpInfo() const
 
 ParagraphStyle ParagraphImpl::GetParagraphStyle() const
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     return SkParagraphStyleToParagraphStyle(paragraph_->getParagraphStyle(), paints_);
 }
 
@@ -645,6 +729,10 @@ TextProcessState ParagraphImpl::GetProcessState() const
 
 TextDisplayState ParagraphImpl::GetTextDisplayState() const
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     if (paragraph_->getState() < skt::kFormatted) {
         return TextDisplayState::UNKNOWN;
     }
@@ -692,6 +780,10 @@ std::shared_ptr<OHOS::Media::PixelMap> ParagraphImpl::GetTextPathImageByIndex(
 
 std::vector<TextPathInfo> ParagraphImpl::GetTextPathsByIndex(size_t start, size_t end) const
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     if (start >= end) {
         TEXT_LOGW("Invalid range: [%{public}zu, %{public}zu)", start, end);
         return {};
@@ -713,6 +805,10 @@ std::vector<TextPathInfo> ParagraphImpl::GetTextPathsByIndex(size_t start, size_
 
 TextLayoutResult ParagraphImpl::LayoutWithConstraints(const TextRectSize& limitRect)
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return {};
+    }
     if (limitRect.width > 0 && limitRect.height > 0) {
         paragraph_->setLayoutConstraintsFlag(true);
         paragraph_->setLayoutConstraintsHeight(limitRect.height);

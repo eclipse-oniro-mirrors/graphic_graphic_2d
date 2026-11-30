@@ -26,6 +26,7 @@ text_unittest("rosen_text_skia_txt_test") {
     "font_mgr_test.cpp",
     "paint_record_test.cpp",
     "paragraph_builder_test.cpp",
+    "paragraph_impl_null_test.cpp",
     "paragraph_path_test.cpp",
     "paragraph_style_test.cpp",
     "paragraph_test.cpp",
