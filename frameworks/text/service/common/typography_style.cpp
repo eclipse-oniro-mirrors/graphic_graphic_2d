@@ -22,8 +22,9 @@ namespace Rosen {
 bool TypographyStyle::operator==(const TypographyStyle &rhs) const
 {
     return
+        // ELLIPSIS is a class-wide constant, comparing it is meaningful only when the effective
+        // ellipsis string is compared below.
         this->verticalAlignment == rhs.verticalAlignment &&
-        this->ELLIPSIS == rhs.ELLIPSIS &&
         this->fontWeight == rhs.fontWeight &&
         this->fontWidth == rhs.fontWidth &&
         this->fontStyle == rhs.fontStyle &&
@@ -61,7 +62,27 @@ bool TypographyStyle::operator==(const TypographyStyle &rhs) const
         this->compressHeadPunctuation == rhs.compressHeadPunctuation &&
         this->punctuationOverflow == rhs.punctuationOverflow &&
         this->enableAutoSpace == rhs.enableAutoSpace &&
-        this->useLocaleForTextBreak == rhs.useLocaleForTextBreak;
+        this->useLocaleForTextBreak == rhs.useLocaleForTextBreak &&
+        skia::textlayout::nearlyEqual(this->maxLineHeight, rhs.maxLineHeight) &&
+        skia::textlayout::nearlyEqual(this->minLineHeight, rhs.minLineHeight) &&
+        skia::textlayout::nearlyEqual(this->lineSpacing, rhs.lineSpacing) &&
+        skia::textlayout::nearlyEqual(this->firstLineIndent, rhs.firstLineIndent) &&
+        this->tailIndents == rhs.tailIndents &&
+        this->headIndents == rhs.headIndents &&
+        this->lineHeightStyle == rhs.lineHeightStyle &&
+        this->includeFontPadding == rhs.includeFontPadding &&
+        this->fallbackLineSpacing == rhs.fallbackLineSpacing &&
+        this->orphanCharOptimization == rhs.orphanCharOptimization &&
+        this->textHeightBehavior == rhs.textHeightBehavior &&
+        this->hintingIsOn == rhs.hintingIsOn &&
+        this->customTextStyle == rhs.customTextStyle &&
+        // TextStyle has no equality operator; compare the fields that drive layout of custom styles.
+        (!this->customTextStyle || (skia::textlayout::nearlyEqual(
+            this->insideTextStyle.fontSize, rhs.insideTextStyle.fontSize) &&
+            this->insideTextStyle.fontFamilies == rhs.insideTextStyle.fontFamilies &&
+            this->insideTextStyle.fontWeight == rhs.insideTextStyle.fontWeight &&
+            this->insideTextStyle.fontStyle == rhs.insideTextStyle.fontStyle));
+        // relayoutChangeBitmap tracks pending re-layout work and intentionally stays out of equality.
 }
 
 TextStyle TypographyStyle::GetTextStyle() const

@@ -106,7 +106,8 @@ ani_status ParseFontVariationAxisToAni(ani_env* env,
         AniTextUtils::CreateAniStringObj(env, axis.name),
         AniTextUtils::CreateAniStringObj(env, axis.localName));
 
-    return (aniObj != nullptr) ? ANI_OK : ANI_ERROR;
+    // CreateAniObject returns an undefined object on failure, which is not a null pointer.
+    return AniTextUtils::IsUndefined(env, aniObj) ? ANI_ERROR : ANI_OK;
 }
 
 ani_object CreateFontVariationAxisArray(ani_env* env,
@@ -150,7 +151,8 @@ ani_status ParseFontVariationToAni(ani_env* env,
         AniTextUtils::CreateAniUndefined(env)
     );
 
-    return (aniObj != nullptr) ? ANI_OK : ANI_ERROR;
+    // CreateAniObject returns an undefined object on failure, which is not a null pointer.
+    return AniTextUtils::IsUndefined(env, aniObj) ? ANI_ERROR : ANI_OK;
 }
 
 ani_object CreateCoordinatesArray(ani_env* env,
@@ -197,7 +199,8 @@ ani_status ParseFontVariationInstanceToAni(ani_env* env,
         AniTextUtils::CreateAniStringObj(env, instance.localName),
         coordinatesArray);
 
-    return (aniObj != nullptr) ? ANI_OK : ANI_ERROR;
+    // CreateAniObject returns an undefined object on failure, which is not a null pointer.
+    return AniTextUtils::IsUndefined(env, aniObj) ? ANI_ERROR : ANI_OK;
 }
 
 ani_object CreateFontVariationInstanceArray(ani_env* env,
