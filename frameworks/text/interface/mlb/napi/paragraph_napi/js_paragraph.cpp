@@ -498,6 +498,18 @@ napi_value JsParagraph::OnGetRectsForRange(napi_env env, napi_callback_info info
         TEXT_LOGE("Failed to convert, start ok:%{public}d, end ok:%{public}d", isStartOk, isEndOk);
         return NapiGetUndefined(env);
     }
+    // The range and the two style enums come from JS as raw numbers: an empty/inverted range yields
+    // no rects and an unknown style reaches the layout engine as an invalid enumerator.
+    if (start >= end) {
+        TEXT_LOGE("Invalid range, start %{public}zu, end %{public}zu", start, end);
+        return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
+    }
+    if (static_cast<uint32_t>(wstyle) > static_cast<uint32_t>(TextRectWidthStyle::MAX) ||
+        static_cast<uint32_t>(hstyle) > static_cast<uint32_t>(TextRectHeightStyle::FOLLOW_BY_STRUT)) {
+        TEXT_LOGE("Invalid rect style, width %{public}d, height %{public}d", static_cast<int>(wstyle),
+            static_cast<int>(hstyle));
+        return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
+    }
     std::vector<TextRect> rectsForRange = paragraph_->GetTextRectsByBoundary(start, end, hstyle, wstyle);
     napi_value returnrectsForRange = nullptr;
     NAPI_CALL(env, napi_create_array(env, &returnrectsForRange));
