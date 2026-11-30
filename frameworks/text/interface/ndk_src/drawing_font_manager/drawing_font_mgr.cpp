@@ -22,6 +22,7 @@
 #include "text/font_mgr.h"
 #include "text/typeface.h"
 #include "utils/object_mgr.h"
+#include "utils/text_log.h"
 
 using namespace OHOS;
 using namespace Rosen;
@@ -134,6 +135,11 @@ OH_Drawing_FontStyleSet* OH_Drawing_FontMgrCreateFontStyleSet(OH_Drawing_FontMgr
     if (fontMgr == nullptr || index < 0) {
         return nullptr;
     }
+    // index comes from the caller; CreateStyleSet would be asked for a family that does not exist.
+    if (index >= fontMgr->CountFamilies()) {
+        TEXT_LOGE("Font family index %{public}d out of range", index);
+        return nullptr;
+    }
     FontStyleSet* fontStyleSet = fontMgr->CreateStyleSet(index);
     if (fontStyleSet == nullptr) {
         return nullptr;
@@ -196,6 +202,11 @@ OH_Drawing_Typeface* OH_Drawing_FontMgrMatchFamilyStyleCharacter(OH_Drawing_Font
 {
     FontMgr* fontMgr = CastToFontMgr(drawingFontMgr);
     if (fontMgr == nullptr) {
+        return nullptr;
+    }
+    // bcp47 and bcp47Count must agree, and a negative count would be read as a huge size.
+    if (bcp47Count < 0 || (bcp47Count > 0 && bcp47 == nullptr) || (bcp47Count == 0 && bcp47 != nullptr)) {
+        TEXT_LOGE("Invalid bcp47 arguments, count %{public}d", bcp47Count);
         return nullptr;
     }
     Typeface* typeface = fontMgr->MatchFamilyStyleCharacter(familyName,
