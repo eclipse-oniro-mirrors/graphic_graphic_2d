@@ -18,29 +18,49 @@
 #include "text/typeface.h"
 #include "utils/text_log.h"
 
+#include <vector>
+
 namespace txt {
 constexpr size_t MAX_CACHE_SIZE = 32;
 
 VariationFontCache::~VariationFontCache()
 {
-    for (const auto& entry : cacheList_) {
-        NotifyCacheRemoved(entry.variationUniqueId);
+    std::vector<uint32_t> removedIds;
+    {
+        std::unique_lock<std::shared_mutex> lock(mutex_);
+        removedIds.reserve(cacheList_.size());
+        for (const auto& entry : cacheList_) {
+            removedIds.push_back(entry.variationUniqueId);
+        }
+        cacheList_.clear();
+        cacheIndex_.clear();
     }
-
-    std::unique_lock<std::shared_mutex> lock(mutex_);
-    cacheList_.clear();
-    cacheIndex_.clear();
+    // Notify after the lock is released: callbacks may re-enter this cache.
+    for (uint32_t variationUniqueId : removedIds) {
+        NotifyCacheRemoved(variationUniqueId);
+    }
 }
 
 void VariationFontCache::SetCacheRemoveCallback(CacheRemoveCallback callback)
 {
+    std::unique_lock<std::shared_mutex> lock(mutex_);
     cacheRemoveCallback_ = std::move(callback);
 }
 
 void VariationFontCache::NotifyCacheRemoved(uint32_t variationUniqueId)
 {
-    if (cacheRemoveCallback_ != nullptr && variationUniqueId != 0) {
-        cacheRemoveCallback_(variationUniqueId);
+    if (variationUniqueId == 0) {
+        return;
+    }
+    // Snapshot the callback under the lock, then invoke it outside so the callback cannot race with
+    // SetCacheRemoveCallback or run while this cache is locked.
+    CacheRemoveCallback callback;
+    {
+        std::shared_lock<std::shared_mutex> lock(mutex_);
+        callback = cacheRemoveCallback_;
+    }
+    if (callback != nullptr) {
+        callback(variationUniqueId);
     }
 }
 
