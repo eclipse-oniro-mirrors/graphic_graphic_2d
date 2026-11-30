@@ -203,7 +203,9 @@ void FontCollection::UpdateDefaultFamiliesInner()
 
 void FontCollection::UpdateDefaultFamilies()
 {
-    std::shared_lock lock(collectionMutex_);
+    // The inner call mutates sktFontCollection_ (default font manager and theme families), so an
+    // exclusive lock is required; a shared lock let two updaters race with each other.
+    std::unique_lock lock(collectionMutex_);
     UpdateDefaultFamiliesInner();
 }
 
