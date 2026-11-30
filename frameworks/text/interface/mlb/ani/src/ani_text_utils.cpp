@@ -269,6 +269,31 @@ ani_status AniTextUtils::AniToStdStringUtf16(ani_env* env, const ani_string& str
     return ANI_OK;
 }
 
+namespace {
+// Upper bound for a single font file; anything larger is treated as a malformed file.
+constexpr std::streamoff MAX_FONT_FILE_SIZE = 256LL * 1024 * 1024;
+
+AniTextResult ProbeFontFileLength(std::ifstream& file, const std::string& filePath, std::streamoff& length)
+{
+    file.seekg(0, std::ios::end);
+    if (file.fail()) {
+        return AniTextResult::Error(MLB::ERROR_FILE_SEEK_FAILED);
+    }
+    // tellg returns a 64-bit stream position; storing it in int truncated files above 2GB into a
+    // negative length. Keep the wide type and validate before narrowing.
+    length = file.tellg();
+    if (file.fail() || length <= 0) {
+        TEXT_LOGE("Failed to get file length:%{public}s", filePath.c_str());
+        return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
+    }
+    if (length > MAX_FONT_FILE_SIZE) {
+        TEXT_LOGE("File too large:%{public}s", filePath.c_str());
+        return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
+    }
+    return AniTextResult::Success();
+}
+} // namespace
+
 AniTextResult AniTextUtils::ReadFile(const std::string& filePath, size_t& dataLen, std::unique_ptr<uint8_t[]>& data)
 {
     char realPath[PATH_MAX] = {0};
@@ -282,33 +307,15 @@ AniTextResult AniTextUtils::ReadFile(const std::string& filePath, size_t& dataLe
         TEXT_LOGE("Failed to open file:%{public}s", filePath.c_str());
         return AniTextResult::Error(MLB::ERROR_FILE_OPEN_FAILED);
     }
-    file.seekg(0, std::ios::end);
-    if (file.fail()) {
-        return AniTextResult::Error(MLB::ERROR_FILE_SEEK_FAILED);
-    }
-    // tellg returns a 64-bit stream position; storing it in int truncated files above 2GB into a
-    // negative length. Keep the wide type and validate before narrowing.
-    std::streamoff length = file.tellg();
-    if (file.fail() || length < 0) {
-        TEXT_LOGE("Failed to get file length:%{public}s", filePath.c_str());
+    std::streamoff length = 0;
+    AniTextResult sizeResult = ProbeFontFileLength(file, filePath, length);
+    if (!sizeResult.success) {
         file.close();
-        return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
-    }
-    if (length == 0) {
-        TEXT_LOGE("File is empty: %{public}s", filePath.c_str());
-        file.close();
-        return AniTextResult::Error(MLB::ERROR_FILE_EMPTY);
-    }
-    // A single font file above this bound is treated as malformed instead of being loaded.
-    constexpr std::streamoff maxFontFileSize = 256LL * 1024 * 1024;
-    if (length > maxFontFileSize) {
-        TEXT_LOGE("File too large:%{public}s", filePath.c_str());
-        file.close();
-        return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
+        return sizeResult;
     }
     dataLen = static_cast<size_t>(length);
-    // Validate the allocation size explicitly before requesting the buffer.
-    if (dataLen == 0 || dataLen > static_cast<size_t>(maxFontFileSize)) {
+    // The allocation site validates the size it is about to request.
+    if (dataLen == 0 || dataLen > static_cast<size_t>(MAX_FONT_FILE_SIZE)) {
         TEXT_LOGE("Invalid allocation size: %{public}zu", dataLen);
         file.close();
         return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
