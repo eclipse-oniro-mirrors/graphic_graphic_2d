@@ -654,6 +654,22 @@ bool ConvertEnumFromJsValue(napi_env env, napi_value value, uint32_t maxValue, E
 }
 
 template<class Type>
+// Bounded variant: an out-of-range value keeps the previous enum value instead of storing an
+// enumerator that does not exist.
+template <typename EnumType>
+void SetEnumValueInRangeFromJS(napi_env env, napi_value argValue, const std::string str, uint32_t maxValue,
+    EnumType& typeValue)
+{
+    napi_value propertyValue = nullptr;
+    if (!GetNamePropertyFromJS(env, argValue, str, propertyValue)) {
+        return;
+    }
+
+    if (!ConvertEnumFromJsValue(env, propertyValue, maxValue, typeValue)) {
+        TEXT_LOGW("Invalid enum property %{public}s", str.c_str());
+    }
+}
+
 void SetEnumValueFromJS(napi_env env, napi_value argValue, const std::string str, Type& typeValue)
 {
     napi_value propertyValue = nullptr;

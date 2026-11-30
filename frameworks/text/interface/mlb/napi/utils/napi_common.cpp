@@ -423,8 +423,10 @@ void SetTextStyleBaseType(napi_env env, napi_value argValue, TextStyle& textStyl
     SetBoolValueFromJS(env, argValue, "halfLeading", textStyle.halfLeading);
     SetBoolValueFromJS(env, argValue, "heightOnly", textStyle.heightOnly);
     textStyle.heightScale = textStyle.heightScale < 0 ? 0 : textStyle.heightScale;
-    SetEnumValueFromJS(env, argValue, "badgeType", textStyle.badgeType);
-    SetEnumValueFromJS(env, argValue, "lineHeightStyle", textStyle.lineHeightStyle);
+    SetEnumValueInRangeFromJS(env, argValue, "badgeType",
+        static_cast<uint32_t>(TextBadgeType::SUBSCRIPT), textStyle.badgeType);
+    SetEnumValueInRangeFromJS(env, argValue, "lineHeightStyle",
+        static_cast<uint32_t>(LineHeightStyle::kFontHeight), textStyle.lineHeightStyle);
     SetDoubleValueFromJS(env, argValue, "lineHeightMinimum", textStyle.minLineHeight);
     SetDoubleValueFromJS(env, argValue, "lineHeightMaximum", textStyle.maxLineHeight);
 }
@@ -528,9 +530,9 @@ void ParsePartTextStyle(napi_env env, napi_value argValue, TextStyle& textStyle)
 {
     napi_value tempValue = nullptr;
     napi_get_named_property(env, argValue, "baseline", &tempValue);
-    uint32_t baseline = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &baseline) == napi_ok) {
-        textStyle.baseline = TextBaseline(baseline);
+    TextBaseline baseline = TextBaseline::ALPHABETIC;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(TextBaseline::IDEOGRAPHIC), baseline)) {
+        textStyle.baseline = baseline;
     }
 
     GetDecorationFromJS(env, argValue, "decoration", textStyle);
