@@ -1735,27 +1735,32 @@ HWTEST_F(RSServiceClientTest, ReleaseGpuMemory_UnsupportedType, TestSize.Level1)
 
 /**
  * @tc.name: SetUifirstScale001
- * @tc.desc: test results of SetUifirstScale
+ * @tc.desc: Test SetUifirstScale with valid scaleFactor
  * @tc.type: FUNC
- * @tc.require: issue24300
+ * @tc.require:
  */
-HWTEST_F(RSInterfacesTest, SetUifirstScale001, TestSize.Level1)
+HWTEST_F(RSServiceClientTest, SetUifirstScale001, TestSize.Level1)
 {
-    RSInterfaces& instance = RSInterfaces::GetInstance();
-    instance.renderServiceClient_ = nullptr;
-    bool res = instance.SetUifirstScale(0.5f);
-    EXPECT_FALSE(res);
-    instance.renderServiceClient_ = std::make_unique<RSRenderServiceClient>();
-    res = instance.SetUifirstScale(0.5f);
-    EXPECT_FALSE(res);
-    res = instance.SetUifirstScale(1.0f);
-    EXPECT_FALSE(res);
-    res = instance.SetUifirstScale(-1.0f);
-    EXPECT_FALSE(res);
-    res = instance.SetUifirstScale(1.2f);
-    EXPECT_FALSE(res);
-    res = instance.SetUifirstScale(std::nanf(""));
-    EXPECT_FALSE(res);
+    ASSERT_NE(rsClient, nullptr);
+    float scaleFactor = 0.5f;
+    // not rss calling so return false
+    EXPECT_FALSE(rsClient->SetUifirstScale(scaleFactor));
+    scaleFactor = 1.0f;
+    EXPECT_FALSE(rsClient->SetUifirstScale(scaleFactor));
+}
+ 
+/**
+ * @tc.name: SetUifirstScale002
+ * @tc.desc: Test SetUifirstScale with null connection
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceClientTest, SetUifirstScale002, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    RSRenderServiceConnectHub::Destroy();
+    EXPECT_FALSE(rsClient->SetUifirstScale(0.5f));
+    RSRenderServiceConnectHub::Init();
 }
 
 } // namespace Rosen
