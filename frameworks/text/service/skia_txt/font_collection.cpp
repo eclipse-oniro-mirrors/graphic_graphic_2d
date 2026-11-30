@@ -435,9 +435,17 @@ void FontCollection::FontCallback::AddCallback(FontCallbackType cb)
 
 void FontCollection::FontCallback::ExecuteCallback(const FontCollection* fc, const FontEventInfo& info) const
 {
-    std::lock_guard lock(mutex_);
-    for (auto& cb : callback_) {
-        cb(fc, info);
+    std::unordered_set<FontCallbackType> callbacks;
+    {
+        std::lock_guard lock(mutex_);
+        callbacks = callback_;
+    }
+    // Invoke outside the lock: a callback may register or unregister callbacks itself, which would
+    // deadlock when this function keeps mutex_ held (ALT-f5032d4e392e).
+    for (auto& cb : callbacks) {
+        if (cb != nullptr) {
+            cb(fc, info);
+        }
     }
 }
 } // namespace Rosen
