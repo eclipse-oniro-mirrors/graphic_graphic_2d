@@ -300,13 +300,19 @@ AniTextResult AniTextUtils::ReadFile(const std::string& filePath, size_t& dataLe
         return AniTextResult::Error(MLB::ERROR_FILE_EMPTY);
     }
     // A single font file above this bound is treated as malformed instead of being loaded.
-    constexpr std::streamoff MAX_FONT_FILE_SIZE = 256LL * 1024 * 1024;
-    if (length > MAX_FONT_FILE_SIZE) {
+    constexpr std::streamoff maxFontFileSize = 256LL * 1024 * 1024;
+    if (length > maxFontFileSize) {
         TEXT_LOGE("File too large:%{public}s", filePath.c_str());
         file.close();
         return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
     }
     dataLen = static_cast<size_t>(length);
+    // Validate the allocation size explicitly before requesting the buffer.
+    if (dataLen == 0 || dataLen > static_cast<size_t>(maxFontFileSize)) {
+        TEXT_LOGE("Invalid allocation size: %{public}zu", dataLen);
+        file.close();
+        return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
+    }
     data.reset(new (std::nothrow) uint8_t[dataLen]);
     if (data == nullptr) {
         file.close();

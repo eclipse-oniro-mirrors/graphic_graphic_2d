@@ -457,60 +457,73 @@ napi_value JsParagraph::GetRectsForRange(napi_env env, napi_callback_info info)
     return (me != nullptr) ? me->OnGetRectsForRange(env, info) : nullptr;
 }
 
+namespace {
+struct RectsForRangeParams {
+    size_t start = 0;
+    size_t end = 0;
+    TextRectWidthStyle wstyle = TextRectWidthStyle::TIGHT;
+    TextRectHeightStyle hstyle = TextRectHeightStyle::TIGHT;
+};
+
+bool ParseRectsForRangeParams(napi_env env, napi_callback_info info, RectsForRangeParams& params)
+{
+    size_t argc = ARGC_THREE;
+    napi_value argv[ARGC_THREE] = {nullptr};
+    napi_status status = napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    if (status != napi_ok || argc < ARGC_THREE) {
+        TEXT_LOGE("Failed to get parameter, argc %{public}zu, ret %{public}d", argc, status);
+        return false;
+    }
+    napi_valuetype valueType = napi_undefined;
+    if (argv[0] == nullptr || napi_typeof(env, argv[0], &valueType) != napi_ok || valueType != napi_object) {
+        TEXT_LOGE("Invalid argv[0]");
+        return false;
+    }
+    napi_value tempValue = nullptr;
+    napi_get_named_property(env, argv[0], "start", &tempValue);
+    if (tempValue == nullptr || !ConvertFromJsValue(env, tempValue, params.start)) {
+        TEXT_LOGE("Failed to get start property");
+        return false;
+    }
+    tempValue = nullptr;
+    napi_get_named_property(env, argv[0], "end", &tempValue);
+    if (tempValue == nullptr || !ConvertFromJsValue(env, tempValue, params.end)) {
+        TEXT_LOGE("Failed to get end property");
+        return false;
+    }
+    if (argv[ARGC_ONE] == nullptr || !ConvertFromJsValue(env, argv[ARGC_ONE], params.wstyle) ||
+        argv[ARGC_TWO] == nullptr || !ConvertFromJsValue(env, argv[ARGC_TWO], params.hstyle)) {
+        TEXT_LOGE("Failed to convert rect style");
+        return false;
+    }
+    // The range and the two style enums come from JS as raw numbers: an empty/inverted range yields
+    // no rects and an unknown style reaches the layout engine as an invalid enumerator.
+    if (params.start >= params.end) {
+        TEXT_LOGE("Invalid range, start %{public}zu, end %{public}zu", params.start, params.end);
+        return false;
+    }
+    if (static_cast<uint32_t>(params.wstyle) > static_cast<uint32_t>(TextRectWidthStyle::MAX) ||
+        static_cast<uint32_t>(params.hstyle) > static_cast<uint32_t>(TextRectHeightStyle::FOLLOW_BY_STRUT)) {
+        TEXT_LOGE("Invalid rect style, width %{public}d, height %{public}d",
+            static_cast<int>(params.wstyle), static_cast<int>(params.hstyle));
+        return false;
+    }
+    return true;
+}
+} // namespace
+
 napi_value JsParagraph::OnGetRectsForRange(napi_env env, napi_callback_info info)
 {
     if (paragraph_ == nullptr) {
         TEXT_LOGE("Null paragraph");
         return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
     }
-    size_t argc = ARGC_THREE;
-    napi_value argv[ARGC_THREE] = {nullptr};
-    napi_status status = napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    if (status != napi_ok || argc < ARGC_THREE) {
-        TEXT_LOGE("Failed to get parameter, argc %{public}zu, ret %{public}d", argc, status);
+    RectsForRangeParams params;
+    if (!ParseRectsForRangeParams(env, info, params)) {
         return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
     }
-    napi_valuetype valueType = napi_undefined;
-    if (argv[0] == nullptr || napi_typeof(env, argv[0], &valueType) != napi_ok || valueType != napi_object) {
-        TEXT_LOGE("Invalid argv[0]");
-        return NapiGetUndefined(env);
-    }
-    napi_value tempValue = nullptr;
-    size_t start = 0;
-    size_t end = 0;
-    TextRectWidthStyle wstyle;
-    TextRectHeightStyle hstyle;
-    napi_get_named_property(env, argv[0], "start", &tempValue);
-    if (tempValue == nullptr) {
-        TEXT_LOGE("Failed to get start property");
-        return NapiGetUndefined(env);
-    }
-    bool isStartOk = ConvertFromJsValue(env, tempValue, start);
-    tempValue = nullptr;
-    napi_get_named_property(env, argv[0], "end", &tempValue);
-    if (tempValue == nullptr) {
-        TEXT_LOGE("Failed to get end property");
-        return NapiGetUndefined(env);
-    }
-    bool isEndOk = ConvertFromJsValue(env, tempValue, end);
-    if (!(isStartOk && isEndOk && argv[ARGC_ONE] != nullptr && ConvertFromJsValue(env, argv[ARGC_ONE], wstyle) &&
-        argv[ARGC_TWO] != nullptr && ConvertFromJsValue(env, argv[ARGC_TWO], hstyle))) {
-        TEXT_LOGE("Failed to convert, start ok:%{public}d, end ok:%{public}d", isStartOk, isEndOk);
-        return NapiGetUndefined(env);
-    }
-    // The range and the two style enums come from JS as raw numbers: an empty/inverted range yields
-    // no rects and an unknown style reaches the layout engine as an invalid enumerator.
-    if (start >= end) {
-        TEXT_LOGE("Invalid range, start %{public}zu, end %{public}zu", start, end);
-        return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
-    }
-    if (static_cast<uint32_t>(wstyle) > static_cast<uint32_t>(TextRectWidthStyle::MAX) ||
-        static_cast<uint32_t>(hstyle) > static_cast<uint32_t>(TextRectHeightStyle::FOLLOW_BY_STRUT)) {
-        TEXT_LOGE("Invalid rect style, width %{public}d, height %{public}d", static_cast<int>(wstyle),
-            static_cast<int>(hstyle));
-        return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
-    }
-    std::vector<TextRect> rectsForRange = paragraph_->GetTextRectsByBoundary(start, end, hstyle, wstyle);
+    std::vector<TextRect> rectsForRange =
+        paragraph_->GetTextRectsByBoundary(params.start, params.end, params.hstyle, params.wstyle);
     napi_value returnrectsForRange = nullptr;
     NAPI_CALL(env, napi_create_array(env, &returnrectsForRange));
     int num = static_cast<int>(rectsForRange.size());

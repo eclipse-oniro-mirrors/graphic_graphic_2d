@@ -314,6 +314,44 @@ napi_value JsTextLine::OnPaint(napi_env env, napi_callback_info info)
     return NapiGetUndefined(env);
 }
 
+namespace {
+struct TruncateLineParams {
+    double width = 0.0;
+    uint32_t ellipsisMode = 0;
+    std::string ellipsisStr;
+};
+
+bool ParseTruncateLineParams(napi_env env, napi_callback_info info, TruncateLineParams& params)
+{
+    size_t argc = ARGC_THREE;
+    napi_value argv[ARGC_THREE] = {nullptr};
+    napi_status status = napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    if (status != napi_ok || argc < ARGC_THREE) {
+        TEXT_LOGE("Failed to get argc(%{public}zu)", argc);
+        return false;
+    }
+    if (!ConvertFromJsValue(env, argv[0], params.width)) {
+        TEXT_LOGE("Failed to convert width");
+        return false;
+    }
+    if (!ConvertFromJsValue(env, argv[ARGC_ONE], params.ellipsisMode)) {
+        TEXT_LOGE("Failed to convert ellipsisMode");
+        return false;
+    }
+    if (!ConvertFromJsValue(env, argv[ARGC_TWO], params.ellipsisStr)) {
+        TEXT_LOGE("Failed to convert ellipsisStr");
+        return false;
+    }
+    // EllipsisModal only defines HEAD..MULTILINE_MIDDLE; an out-of-range value would make the layout
+    // engine index its modal table out of bounds.
+    if (params.ellipsisMode > static_cast<uint32_t>(EllipsisModal::MULTILINE_MIDDLE)) {
+        TEXT_LOGE("Invalid ellipsisMode %{public}u", params.ellipsisMode);
+        return false;
+    }
+    return true;
+}
+} // namespace
+
 napi_value JsTextLine::OnCreateTruncatedLine(napi_env env, napi_callback_info info, napi_ref constructor)
 {
     if (textLine_ == nullptr) {
@@ -321,38 +359,12 @@ napi_value JsTextLine::OnCreateTruncatedLine(napi_env env, napi_callback_info in
         return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
     }
 
-    size_t argc = ARGC_THREE;
-    napi_value argv[ARGC_THREE] = {nullptr};
-    napi_status status = napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    if (status != napi_ok || argc < ARGC_THREE) {
-        TEXT_LOGE("Failed to get argc(%{public}zu)", argc);
+    TruncateLineParams params;
+    if (!ParseTruncateLineParams(env, info, params)) {
         return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
     }
-
-    double width = 0.0;
-    if (!ConvertFromJsValue(env, argv[0], width)) {
-        TEXT_LOGE("Failed to convert width");
-        return NapiGetUndefined(env);
-    }
-    uint32_t ellipsisMode = 0;
-    if (!ConvertFromJsValue(env, argv[ARGC_ONE], ellipsisMode)) {
-        TEXT_LOGE("Failed to convert ellipsisMode");
-        return NapiGetUndefined(env);
-    }
-    std::string ellipsisStr = "";
-    if (!ConvertFromJsValue(env, argv[ARGC_TWO], ellipsisStr)) {
-        TEXT_LOGE("Failed to convert ellipsisStr");
-        return NapiGetUndefined(env);
-    }
-
-    // EllipsisModal only defines HEAD..MULTILINE_MIDDLE; an out-of-range value would make the layout
-    // engine index its modal table out of bounds.
-    if (ellipsisMode > static_cast<uint32_t>(EllipsisModal::MULTILINE_MIDDLE)) {
-        TEXT_LOGE("Invalid ellipsisMode %{public}u", ellipsisMode);
-        return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
-    }
-    std::shared_ptr<TextLineBase> textLine = textLine_->CreateTruncatedLine(width, EllipsisModal(ellipsisMode),
-        ellipsisStr);
+    std::shared_ptr<TextLineBase> textLine =
+        textLine_->CreateTruncatedLine(params.width, EllipsisModal(params.ellipsisMode), params.ellipsisStr);
     if (textLine == nullptr) {
         TEXT_LOGE("Failed to create truncated textLine");
         return NapiGetUndefined(env);
@@ -365,7 +377,7 @@ napi_value JsTextLine::OnCreateTruncatedLine(napi_env env, napi_callback_info in
     }
 
     JsTextLine* jsTextLine = nullptr;
-    status = napi_unwrap_s(env, itemObject, &NapiTypeTag::kTextLine,
+    napi_status status = napi_unwrap_s(env, itemObject, &NapiTypeTag::kTextLine,
         reinterpret_cast<void**>(&jsTextLine));
     if (status != napi_ok || jsTextLine == nullptr) {
         TEXT_LOGE("Failed to napi_unwrap jsTextLine");

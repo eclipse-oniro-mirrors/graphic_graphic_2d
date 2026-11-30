@@ -632,55 +632,6 @@ bool GetFontMetricsFromJS(napi_env env, napi_value argValue, Drawing::FontMetric
 
 bool GetNamePropertyFromJS(napi_env env, napi_value argValue, const std::string& str, napi_value& propertyValue);
 
-// Converts a JS number to an enum value only when it falls inside [minValue, maxValue]; an
-// out-of-range value would otherwise be cast to an enumerator that does not exist.
-template <typename EnumType>
-bool ConvertEnumFromJsValueInRange(
-    napi_env env, napi_value value, uint32_t minValue, uint32_t maxValue, EnumType& out)
-{
-    uint32_t raw = 0;
-    if (value == nullptr || napi_get_value_uint32(env, value, &raw) != napi_ok ||
-        raw < minValue || raw > maxValue) {
-        return false;
-    }
-    out = static_cast<EnumType>(raw);
-    return true;
-}
-
-template <typename EnumType>
-bool ConvertEnumFromJsValue(napi_env env, napi_value value, uint32_t maxValue, EnumType& out)
-{
-    return ConvertEnumFromJsValueInRange(env, value, 0, maxValue, out);
-}
-
-template<class Type>
-// Bounded variant: an out-of-range value keeps the previous enum value instead of storing an
-// enumerator that does not exist.
-template <typename EnumType>
-void SetEnumValueInRangeFromJS(napi_env env, napi_value argValue, const std::string str, uint32_t maxValue,
-    EnumType& typeValue)
-{
-    napi_value propertyValue = nullptr;
-    if (!GetNamePropertyFromJS(env, argValue, str, propertyValue)) {
-        return;
-    }
-
-    if (!ConvertEnumFromJsValue(env, propertyValue, maxValue, typeValue)) {
-        TEXT_LOGW("Invalid enum property %{public}s", str.c_str());
-    }
-}
-
-void SetEnumValueFromJS(napi_env env, napi_value argValue, const std::string str, Type& typeValue)
-{
-    napi_value propertyValue = nullptr;
-    if (!GetNamePropertyFromJS(env, argValue, str, propertyValue)) {
-        return;
-    }
-
-    if (!ConvertFromJsValue(env, propertyValue, typeValue)) {
-        TEXT_LOGW("Failed to convert enum property %{public}s", str.c_str());
-    }
-}
 
 void ScanShadowValue(napi_env env, napi_value allShadowValue, uint32_t arrayLength, TextStyle& textStyle);
 
@@ -719,4 +670,8 @@ bool ParseContextFilePath(napi_env env, napi_value* argv, sptr<FontPathResourceC
 napi_status NewInstanceFromConstructor(
     napi_env env, napi_value constructor, const char* clsName, napi_value* obj);
 } // namespace OHOS::Rosen
+
+// Enum conversions live in a separate header to keep this file within the size limit.
+#include "napi_common_convert.h"
+
 #endif // OHOS_JS_TEXT_UTILS_H

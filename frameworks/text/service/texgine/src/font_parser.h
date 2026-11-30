@@ -204,7 +204,7 @@ private:
     const char* data_;
     unsigned int length_;
     std::vector<std::string> fontSet_;
-    // visibilityFonts_ is rebuilt on every query and read by NDK/ANI callers from several threads.
+    // visibilityFonts_ is rebuilt on every query and read by native callers from several threads.
     mutable std::mutex visibilityMutex_;
     std::vector<FontDescriptor> visibilityFonts_;
 };

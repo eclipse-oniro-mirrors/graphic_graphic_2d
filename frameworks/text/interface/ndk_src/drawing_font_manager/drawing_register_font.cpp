@@ -63,6 +63,27 @@ inline T1* ConvertToOriginalText(T2* ptr)
     return reinterpret_cast<T1*>(ptr);
 }
 
+static uint32_t ReadFontFileData(std::ifstream& ifs, std::streamsize size, std::unique_ptr<char[]>& buffer)
+{
+    ifs.seekg(ifs.beg);
+    if (!ifs.good()) {
+        ifs.close();
+        return ERROR_SEEK_FAILED;
+    }
+    buffer.reset(new (std::nothrow) char[size]);
+    if (buffer == nullptr) {
+        ifs.close();
+        return ERROR_READ_FILE_FAILED;
+    }
+    ifs.read(buffer.get(), size);
+    if (!ifs.good()) {
+        ifs.close();
+        return ERROR_READ_FILE_FAILED;
+    }
+    ifs.close();
+    return 0;
+}
+
 uint32_t LoadFontDataFromFile(const std::string& path, std::unique_ptr<char[]>& buffer, std::streamsize& size)
 {
 #ifdef ENABLE_OHOS_ENHANCE
@@ -97,29 +118,13 @@ uint32_t LoadFontDataFromFile(const std::string& path, std::unique_ptr<char[]>& 
         return ERROR_BUFFER_SIZE_ZERO;
     }
     // A single font file above this bound is treated as malformed instead of being loaded into memory.
-    constexpr std::streamsize MAX_FONT_FILE_SIZE = 256 * 1024 * 1024;
-    if (size > MAX_FONT_FILE_SIZE) {
+    constexpr std::streamsize maxFontFileSize = 256 * 1024 * 1024;
+    if (size > maxFontFileSize) {
         TEXT_LOGE("Font file too large, size %{public}" PRId64, static_cast<int64_t>(size));
         ifs.close();
         return ERROR_GET_SIZE_FAILED;
     }
-    ifs.seekg(ifs.beg);
-    if (!ifs.good()) {
-        ifs.close();
-        return ERROR_SEEK_FAILED;
-    }
-    buffer.reset(new (std::nothrow) char[size]);
-    if (buffer == nullptr) {
-        ifs.close();
-        return ERROR_READ_FILE_FAILED;
-    }
-    ifs.read(buffer.get(), size);
-    if (!ifs.good()) {
-        ifs.close();
-        return ERROR_READ_FILE_FAILED;
-    }
-    ifs.close();
-    return 0;
+    return ReadFontFileData(ifs, size, buffer);
 }
 
 static uint32_t LoadFromFontCollectionByIndex(OH_Drawing_FontCollection* fontCollection,

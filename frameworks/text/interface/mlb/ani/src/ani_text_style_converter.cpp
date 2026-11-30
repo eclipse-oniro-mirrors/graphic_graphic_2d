@@ -184,7 +184,7 @@ void AniTextStyleConverter::ParseDecorationToNative(ani_env* env, ani_object obj
     }
 }
 
-inline void GetPointXFromJsBumber(ani_env* env, ani_object argValue, Drawing::Point& point)
+void GetPointXFromJsBumber(ani_env* env, ani_object argValue, Drawing::Point& point)
 {
     if (argValue == nullptr) {
         TEXT_LOGE("Null point object");
@@ -199,7 +199,7 @@ inline void GetPointXFromJsBumber(ani_env* env, ani_object argValue, Drawing::Po
     point.SetX(objValue);
 }
 
-inline void GetPointYFromJsBumber(ani_env* env, ani_object argValue, Drawing::Point& point)
+void GetPointYFromJsBumber(ani_env* env, ani_object argValue, Drawing::Point& point)
 {
     if (argValue == nullptr) {
         TEXT_LOGE("Null point object");

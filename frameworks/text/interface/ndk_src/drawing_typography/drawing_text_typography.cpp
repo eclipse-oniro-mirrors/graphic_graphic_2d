@@ -604,6 +604,23 @@ void OH_Drawing_DestroyStringRangeArray(OH_Drawing_Array* array)
     delete textRangeArray;
 }
 
+namespace {
+// Frees the buffers produced by the run accessors and the wrapper that holds them.
+void ReleaseRunDerivedArray(ObjectArray* obj)
+{
+    if (obj->type == ObjectType::TEXT_RUN_GLYPHS) {
+        // Glyph codes are 16-bit values, not pointers; free the buffer with its real type.
+        delete[] reinterpret_cast<uint16_t*>(obj->addr);
+    } else {
+        delete[] reinterpret_cast<Drawing::Point*>(obj->addr);
+    }
+    obj->addr = nullptr;
+    obj->num = 0;
+    obj->type = ObjectType::INVALID;
+    delete obj;
+}
+} // namespace
+
 OH_Drawing_ErrorCode OH_Drawing_ReleaseArrayBuffer(OH_Drawing_Array* array)
 {
     if (!array) {
@@ -630,20 +647,9 @@ OH_Drawing_ErrorCode OH_Drawing_ReleaseArrayBuffer(OH_Drawing_Array* array)
             OH_Drawing_DestroyRunStringIndices(array);
             break;
         case ObjectType::TEXT_RUN_GLYPHS:
-            // Glyph codes are 16-bit values, not pointers; free the buffer with its real type.
-            delete[] reinterpret_cast<uint16_t*>(obj->addr);
-            obj->addr = nullptr;
-            obj->num = 0;
-            obj->type = ObjectType::INVALID;
-            delete obj;
-            break;
         case ObjectType::TEXT_RUN_POSITIONS:
         case ObjectType::TEXT_RUN_ADVANCES:
-            delete[] reinterpret_cast<Drawing::Point*>(obj->addr);
-            obj->addr = nullptr;
-            obj->num = 0;
-            obj->type = ObjectType::INVALID;
-            delete obj;
+            ReleaseRunDerivedArray(obj);
             break;
         case ObjectType::DRAWING_RECT:
             OH_Drawing_RectDestroyArray(array);
@@ -1266,7 +1272,7 @@ bool OH_Drawing_TypographyGetLineInfo(OH_Drawing_Typography* typography, int lin
     }
 
     // Value-initialise: LineMetrics carries a Drawing::FontMetrics (64 bytes of scalars) that is
-    // copied to the NDK output structure, so uninitialised stack bytes would leak to callers.
+    // copied to the C output structure, so uninitialised stack bytes would leak to callers.
     LineMetrics lineMetrics {};
     if (!typographyInner->GetLineInfo(lineNumber, oneLine, includeWhitespace, &lineMetrics)) {
         return false;
@@ -1599,91 +1605,6 @@ void OH_Drawing_TypographySetIndents(OH_Drawing_Typography* typography, int inde
     GetTypography(typography)->SetIndents(rosenIndents);
 }
 
-OH_Drawing_TextShadow* OH_Drawing_CreateTextShadow(void)
-{
-    return (OH_Drawing_TextShadow*)new (std::nothrow) TextShadow;
-}
-
-void OH_Drawing_DestroyTextShadow(OH_Drawing_TextShadow* shadow)
-{
-    if (shadow == nullptr) {
-        return;
-    }
-    delete ConvertToOriginalText<TextShadow>(shadow);
-    shadow = NULL;
-}
-
-int OH_Drawing_TextStyleGetShadowCount(OH_Drawing_TextStyle* style)
-{
-    if (style == nullptr) {
-        return 0;
-    }
-    return ConvertToOriginalText<TextStyle>(style)->shadows.size();
-}
-
-OH_Drawing_TextShadow* OH_Drawing_TextStyleGetShadows(OH_Drawing_TextStyle* style)
-{
-    if (style) {
-        std::vector<TextShadow>* originalShadows = new (std::nothrow) std::vector<TextShadow>;
-        if (originalShadows) {
-            *originalShadows = ConvertToOriginalText<TextStyle>(style)->shadows;
-            return (OH_Drawing_TextShadow*)originalShadows;
-        } else {
-            LOGE("Null textshadow");
-            return nullptr;
-        }
-    }
-    return nullptr;
-}
-
-void OH_Drawing_SetTextShadow(
-    OH_Drawing_TextShadow* shadow, uint32_t color, OH_Drawing_Point* offset, double blurRadius)
-{
-    if (!shadow || !offset) {
-        return;
-    }
-
-    auto* tailoredShadow = reinterpret_cast<TextShadow*>(shadow);
-    tailoredShadow->blurRadius = blurRadius;
-    tailoredShadow->color = Drawing::Color(color);
-    tailoredShadow->offset = *reinterpret_cast<Drawing::Point*>(offset);
-    return;
-}
-
-void OH_Drawing_TextStyleAddShadow(OH_Drawing_TextStyle* style, OH_Drawing_TextShadow* shadow)
-{
-    if (shadow == nullptr || style == nullptr) {
-        return;
-    }
-    ConvertToOriginalText<TextStyle>(style)->shadows.emplace_back(*(ConvertToOriginalText<TextShadow>(shadow)));
-}
-
-void OH_Drawing_TextStyleClearShadows(OH_Drawing_TextStyle* style)
-{
-    if (style) {
-        ConvertToOriginalText<TextStyle>(style)->shadows.clear();
-    }
-}
-
-OH_Drawing_TextShadow* OH_Drawing_TextStyleGetShadowWithIndex(OH_Drawing_TextStyle* style, int index)
-{
-    if (style == nullptr || index < 0) {
-        return nullptr;
-    }
-    if (index >= static_cast<int>(ConvertToOriginalText<TextStyle>(style)->shadows.size())) {
-        return nullptr;
-    }
-    return (OH_Drawing_TextShadow*)(&(ConvertToOriginalText<TextStyle>(style)->shadows.at(index)));
-}
-
-void OH_Drawing_DestroyTextShadows(OH_Drawing_TextShadow* shadow)
-{
-    if (shadow == nullptr) {
-        return;
-    }
-    delete ConvertToOriginalText<std::vector<TextShadow>>(shadow);
-    shadow = NULL;
-}
 
 void OH_Drawing_SetTypographyTextFontWeight(OH_Drawing_TypographyStyle* style, int weight)
 {
