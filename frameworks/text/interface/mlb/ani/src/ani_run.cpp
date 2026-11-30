@@ -20,6 +20,7 @@
 
 #include "ani_common.h"
 #include "ani_drawing_utils.h"
+#include "ani_native_registry.h"
 #include "ani_text_rect_converter.h"
 #include "ani_text_utils.h"
 #include "ani_transfer_util.h"
@@ -121,6 +122,7 @@ ani_object AniRun::CreateRun(ani_env* env, Rosen::Run* run)
         return AniTextUtils::CreateAniUndefined(env);
     }
     AniRun* aniRun = new AniRun();
+    AniNativeRegistry::GetInstance().Register(aniRun, AniRun::TYPE_ID);
     aniRun->run_ = std::shared_ptr<Rosen::Run>(run);
     ani_object runObj =
         AniTextUtils::CreateAniObject(env, AniGlobalClass::GetInstance().run, AniGlobalMethod::GetInstance().run);
@@ -128,6 +130,7 @@ ani_object AniRun::CreateRun(ani_env* env, Rosen::Run* run)
         env->Object_CallMethodByName_Void(runObj, TEXT_BIND_NATIVE, "l:", reinterpret_cast<ani_long>(aniRun));
     if (ret != ANI_OK) {
         TEXT_LOGE("Failed to set type set run");
+        AniNativeRegistry::GetInstance().Unregister(aniRun);
         delete aniRun;
         aniRun = nullptr;
         return AniTextUtils::CreateAniUndefined(env);
@@ -560,6 +563,10 @@ ani_object AniRun::GetAdvances(ani_env* env, ani_object object, ani_object range
 ani_object AniRun::NativeTransferStatic(ani_env* env, ani_class cls, ani_object input)
 {
     return AniTransferUtils::TransferStatic(env, input, [](ani_env* env, void* unwrapResult) {
+        if (!AniNativeRegistry::GetInstance().Validate(unwrapResult, AniRun::TYPE_ID)) {
+            TEXT_LOGE("native obj type mismatch");
+            return AniTextUtils::CreateAniUndefined(env);
+        }
         JsRun* jsRun = reinterpret_cast<JsRun*>(unwrapResult);
         if (jsRun == nullptr) {
             TEXT_LOGE("Null jsRun");
@@ -573,11 +580,13 @@ ani_object AniRun::NativeTransferStatic(ani_env* env, ani_class cls, ani_object 
             return AniTextUtils::CreateAniUndefined(env);
         }
         AniRun* aniRun = new AniRun();
+        AniNativeRegistry::GetInstance().Register(aniRun, AniRun::TYPE_ID);
         aniRun->run_ = runPtr;
         ani_status ret =
             env->Object_CallMethodByName_Void(staticObj, TEXT_BIND_NATIVE, "l:", reinterpret_cast<ani_long>(aniRun));
         if (ret != ANI_OK) {
             TEXT_LOGE("Failed to create ani run obj, ret %{public}d", ret);
+            AniNativeRegistry::GetInstance().Unregister(aniRun);
             delete aniRun;
             aniRun = nullptr;
             return AniTextUtils::CreateAniUndefined(env);
@@ -590,6 +599,11 @@ ani_object AniRun::NativeTransferDynamic(ani_env* aniEnv, ani_class cls, ani_lon
 {
     return AniTransferUtils::TransferDynamic(aniEnv, nativeObj,
         [](napi_env napiEnv, ani_long nativeObj, napi_value objValue) -> napi_value {
+            if (!AniNativeRegistry::GetInstance().Validate(reinterpret_cast<const void*>(nativeObj),
+                AniRun::TYPE_ID)) {
+                TEXT_LOGE("native obj type mismatch");
+                return nullptr;
+            }
             napi_value dynamicObj = JsRun::CreateRun(napiEnv);
             if (!dynamicObj) {
                 TEXT_LOGE("Failed to create run");

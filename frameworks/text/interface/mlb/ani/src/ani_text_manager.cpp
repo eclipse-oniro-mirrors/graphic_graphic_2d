@@ -21,6 +21,7 @@
 #include "ani_fontdescriptor.h"
 #include "ani_global_ref.h"
 #include "ani_line_typeset.h"
+#include "ani_native_registry.h"
 #include "ani_paragraph.h"
 #include "ani_paragraph_builder.h"
 #include "ani_run.h"
@@ -62,6 +63,13 @@ void SafeDelete(ani_long& ptrAddr)
 {
     if (ptrAddr != 0) {
         T* pointer = reinterpret_cast<T*>(ptrAddr);
+        // The cleaner receives its pointer and class name from the ArkTS side, so releasing is only
+        // allowed for a whitelisted instance of T; a forged or already released pointer is rejected.
+        if (!AniNativeRegistry::GetInstance().Take(reinterpret_cast<const void*>(ptrAddr), T::TYPE_ID)) {
+            TEXT_LOGE("Reject releasing unregistered native obj, type id %{public}" PRIu64, T::TYPE_ID);
+            ptrAddr = 0;
+            return;
+        }
         delete pointer;
         pointer = nullptr;
         ptrAddr = 0;

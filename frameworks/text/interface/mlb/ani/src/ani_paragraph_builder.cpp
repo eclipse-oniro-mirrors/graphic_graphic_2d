@@ -22,6 +22,7 @@
 #include "ani_common.h"
 #include "ani_font_collection.h"
 #include "ani_line_typeset.h"
+#include "ani_native_registry.h"
 #include "ani_paragraph.h"
 #include "ani_paragraph_style_converter.h"
 #include "ani_placeholder_converter.h"
@@ -79,6 +80,8 @@ void AniParagraphBuilder::Constructor(
     }
 
     AniParagraphBuilder* paragraphBuilder = new AniParagraphBuilder();
+
+    AniNativeRegistry::GetInstance().Register(paragraphBuilder, AniParagraphBuilder::TYPE_ID);
     paragraphBuilder->typographyCreate_ = std::move(typographyCreateNative);
     ani_status ret =
         env->Object_CallMethodByName_Void(object, TEXT_BIND_NATIVE, "l:", reinterpret_cast<ani_long>(paragraphBuilder));
@@ -235,10 +238,12 @@ ani_object AniParagraphBuilder::BuildLineTypeset(ani_env* env, ani_object object
     ani_object lineTypographyObj = AniTextUtils::CreateAniObject(
         env, AniGlobalClass::GetInstance().lineTypeSet, AniGlobalMethod::GetInstance().lineTypesetCtor);
     AniLineTypeset* aniLineTypeSet = new AniLineTypeset(std::move(lineTypography));
+    AniNativeRegistry::GetInstance().Register(aniLineTypeSet, AniLineTypeset::TYPE_ID);
     ani_status ret = env->Object_CallMethodByName_Void(
         lineTypographyObj, TEXT_BIND_NATIVE, "l:", reinterpret_cast<ani_long>(aniLineTypeSet));
     if (ret != ANI_OK) {
         TEXT_LOGE("Failed to create ani Paragraph obj, ret %{public}d", ret);
+        AniNativeRegistry::GetInstance().Unregister(aniLineTypeSet);
         delete aniLineTypeSet;
         aniLineTypeSet = nullptr;
         return AniTextUtils::CreateAniUndefined(env);
@@ -265,6 +270,10 @@ void AniParagraphBuilder::AddSymbol(ani_env* env, ani_object object, ani_int sym
 ani_object AniParagraphBuilder::NativeTransferStatic(ani_env* env, ani_class cls, ani_object input)
 {
     return AniTransferUtils::TransferStatic(env, input, [](ani_env* env, void* unwrapResult) {
+        if (!AniNativeRegistry::GetInstance().Validate(unwrapResult, AniParagraphBuilder::TYPE_ID)) {
+            TEXT_LOGE("native obj type mismatch");
+            return AniTextUtils::CreateAniUndefined(env);
+        }
         JsParagraphBuilder* jsParagraphBuilder = reinterpret_cast<JsParagraphBuilder*>(unwrapResult);
         if (jsParagraphBuilder == nullptr) {
             TEXT_LOGE("Null jsParagraphBuilder");
@@ -278,11 +287,13 @@ ani_object AniParagraphBuilder::NativeTransferStatic(ani_env* env, ani_class cls
             return AniTextUtils::CreateAniUndefined(env);
         }
         AniParagraphBuilder* aniParagraphBuilder = new AniParagraphBuilder();
+        AniNativeRegistry::GetInstance().Register(aniParagraphBuilder, AniParagraphBuilder::TYPE_ID);
         aniParagraphBuilder->typographyCreate_ = std::move(typographyCreatePtr);
         ani_status ret = env->Object_CallMethodByName_Void(
             staticObj, TEXT_BIND_NATIVE, "l:", reinterpret_cast<ani_long>(aniParagraphBuilder));
         if (ret != ANI_OK) {
             TEXT_LOGE("Failed to create ani typographyCreate obj, ret %{public}d", ret);
+            AniNativeRegistry::GetInstance().Unregister(aniParagraphBuilder);
             delete aniParagraphBuilder;
             aniParagraphBuilder = nullptr;
             return AniTextUtils::CreateAniUndefined(env);
@@ -295,6 +306,11 @@ ani_object AniParagraphBuilder::NativeTransferDynamic(ani_env* aniEnv, ani_class
 {
     return AniTransferUtils::TransferDynamic(aniEnv, nativeObj,
         [](napi_env napiEnv, ani_long nativeObj, napi_value objValue) -> napi_value {
+            if (!AniNativeRegistry::GetInstance().Validate(reinterpret_cast<const void*>(nativeObj),
+                AniParagraphBuilder::TYPE_ID)) {
+                TEXT_LOGE("native obj type mismatch");
+                return nullptr;
+            }
             objValue = JsParagraphBuilder::CreateTransferObj(napiEnv, objValue);
             napi_value dynamicObj = nullptr;
             napi_status status = JsParagraphBuilder::CreateTypographyCreate(napiEnv, objValue, &dynamicObj);

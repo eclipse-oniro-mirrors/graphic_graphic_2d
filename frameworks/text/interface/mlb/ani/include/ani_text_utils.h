@@ -16,6 +16,7 @@
 #ifndef OHOS_ANI_TEXT_UTILS_H
 #define OHOS_ANI_TEXT_UTILS_H
 #include <ani.h>
+#include <cinttypes>
 #include <memory>
 #include <optional>
 #include <string>
@@ -25,6 +26,7 @@
 #include "ani_common.h"
 #include "ani_enum.h"
 #include "ani_global_ref.h"
+#include "ani_native_registry.h"
 #include "utils/text_log.h"
 
 namespace OHOS::Text::ANI {
@@ -129,12 +131,24 @@ T* AniTextUtils::GetNativeFromObj(ani_env* env, ani_object obj, const ani_method
         TEXT_LOGE("Failed to get native obj, ret %{public}d", ret);
         return nullptr;
     }
-    T* object = reinterpret_cast<T*>(nativeObj);
-    if (object == nullptr) {
+    if (nativeObj == 0) {
         TEXT_LOGE("object is null");
         return nullptr;
     }
-    return object;
+    // The pointer is read from the ArkTS object, where nativeObj is a writable 64-bit field, so it
+    // must be a whitelisted instance of exactly T before it is dereferenced.
+    const void* address = reinterpret_cast<const void*>(nativeObj);
+    constexpr uint64_t typeId = AniNativeTypeId<T>::value;
+    if (typeId != 0) {
+        if (!AniNativeRegistry::GetInstance().Validate(address, typeId)) {
+            TEXT_LOGE("native obj type mismatch for type id %{public}" PRIu64, typeId);
+            return nullptr;
+        }
+    } else if (AniNativeRegistry::GetInstance().Contains(address)) {
+        TEXT_LOGE("native obj is owned by the text module, type mismatch");
+        return nullptr;
+    }
+    return reinterpret_cast<T*>(nativeObj);
 };
 
 template <typename EnumType>

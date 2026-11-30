@@ -21,12 +21,70 @@
 #include <sstream>
 #include <string>
 
+#include "ani_native_registry.h"
 #include "typography_style.h"
 
 namespace OHOS::Text::ANI {
 namespace {
 constexpr size_t FILE_HEAD_LENGTH = 7; // 7 is the size of "file://"
 } // namespace
+
+AniNativeRegistry& AniNativeRegistry::GetInstance()
+{
+    static AniNativeRegistry instance;
+    return instance;
+}
+
+void AniNativeRegistry::Register(const void* ptr, uint64_t typeId)
+{
+    if (ptr == nullptr) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    entries_[ptr] = typeId;
+}
+
+void AniNativeRegistry::Unregister(const void* ptr) noexcept
+{
+    if (ptr == nullptr) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    entries_.erase(ptr);
+}
+
+bool AniNativeRegistry::Validate(const void* ptr, uint64_t typeId) const
+{
+    if (ptr == nullptr || typeId == 0) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = entries_.find(ptr);
+    return it != entries_.end() && it->second == typeId;
+}
+
+bool AniNativeRegistry::Contains(const void* ptr) const
+{
+    if (ptr == nullptr) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    return entries_.find(ptr) != entries_.end();
+}
+
+bool AniNativeRegistry::Take(const void* ptr, uint64_t typeId)
+{
+    if (ptr == nullptr || typeId == 0) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = entries_.find(ptr);
+    if (it == entries_.end() || it->second != typeId) {
+        return false;
+    }
+    entries_.erase(it);
+    return true;
+}
 
 ani_status AniTextUtils::ThrowBusinessError(ani_env* env, TextErrorCode errorCode, const char* message)
 {

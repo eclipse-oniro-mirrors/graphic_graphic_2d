@@ -17,6 +17,7 @@
 #define OHOS_TEXT_ANI_PARAGRAPH_BUILDER_H
 
 #include <ani.h>
+#include <cstdint>
 #include <memory>
 
 #include "typography_create.h"
@@ -24,6 +25,9 @@
 namespace OHOS::Text::ANI {
 class AniParagraphBuilder final {
 public:
+    // Unique class id verified by AniNativeRegistry before any native pointer is dereferenced.
+    static constexpr uint64_t TYPE_ID = 0x7002;
+
     static ani_status AniInit(ani_vm* vm, uint32_t* result);
 
 private:

@@ -17,6 +17,7 @@
 #define OHOS_TEXT_ANI_LINE_TYPESET_H
 
 #include <ani.h>
+#include <cstdint>
 #include <memory>
 
 #include "line_typography.h"
@@ -24,6 +25,9 @@
 namespace OHOS::Text::ANI {
 class AniLineTypeset final {
 public:
+    // Unique class id verified by AniNativeRegistry before any native pointer is dereferenced.
+    static constexpr uint64_t TYPE_ID = 0x7006;
+
     explicit AniLineTypeset(std::shared_ptr<Rosen::LineTypography> lineTypography);
     static ani_status AniInit(ani_vm* vm, uint32_t* result);
 
