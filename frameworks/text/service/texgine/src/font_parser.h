@@ -16,6 +16,7 @@
 #ifndef ROSEN_MODULES_TEXGINE_SRC_FONT_PARSER_H
 #define ROSEN_MODULES_TEXGINE_SRC_FONT_PARSER_H
 
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -203,6 +204,8 @@ private:
     const char* data_;
     unsigned int length_;
     std::vector<std::string> fontSet_;
+    // visibilityFonts_ is rebuilt on every query and read by NDK/ANI callers from several threads.
+    mutable std::mutex visibilityMutex_;
     std::vector<FontDescriptor> visibilityFonts_;
 };
 } // namespace TextEngine
