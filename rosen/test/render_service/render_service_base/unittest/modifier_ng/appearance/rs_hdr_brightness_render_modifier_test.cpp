@@ -70,7 +70,7 @@ HWTEST_F(RSHDRBrightnessRenderModifierNGTest, OnSetDirtyTest, TestSize.Level1)
     ModifierNG::RSHDRBrightnessRenderModifier modifier;
     modifier.OnSetDirty();
     EXPECT_EQ(modifier.target_.lock(), nullptr);
-    
+
     NodeId nodeId = 1;
     std::shared_ptr<RSRenderNode> nodePtr = std::make_shared<RSCanvasRenderNode>(nodeId);
     std::weak_ptr<RSRenderNode> weakPtr = nodePtr;
