@@ -40,7 +40,9 @@ void RSRenderPipelineClient::ExecuteSynchronousTask(const std::shared_ptr<RSSync
 {
 }
 
-void RSRenderPipelineClient::RegisterApplicationAgent(uint32_t pid, sptr<IApplicationAgent> app) {}
+void RSRenderPipelineClient::RegisterApplicationAgent(uint32_t pid, sptr<IApplicationAgent> app)
+{
+}
 
 bool RSRenderPipelineClient::CreateDisplayNode(
     const RSDisplayNodeConfig& displayNodeConfig, NodeId nodeId, bool isSceneBoard)
@@ -130,7 +132,6 @@ void RSRenderPipelineClient::ClearSurfaceWatermarkForNodes(pid_t pid, const std:
     const std::vector<NodeId> &nodeIdList)
 {
 }
-
 
 void RSRenderPipelineClient::TriggerSurfaceCaptureCallback(NodeId id, const RSSurfaceCaptureConfig& captureConfig,
     std::shared_ptr<Media::PixelMap> pixelmap, CaptureError captureErrorCode,
