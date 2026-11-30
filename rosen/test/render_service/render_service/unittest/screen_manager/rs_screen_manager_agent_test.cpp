@@ -2101,4 +2101,41 @@ HWTEST_F(RSScreenManagerAgentTest, SetLiveDirectRotation002, TestSize.Level1)
     auto ret = screenManagerAgent_->SetLiveDirectRotation(INVALID_SCREEN_ID, ScreenRotation::ROTATION_90);
     EXPECT_EQ(ret, LIVE_DIRECT_ERR_INVALID_ARG);
 }
+
+/*
+ * @tc.name: IsMultiVirtualDisplayLockNeeded_001
+ * @tc.desc: Test IsMultiVirtualDisplayLockNeeded when screenManager_ is nullptr
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerAgentTest, IsMultiVirtualDisplayLockNeeded_001, TestSize.Level1)
+{
+    sptr<RSScreenManagerAgent> agent = sptr<RSScreenManagerAgent>::MakeSptr(nullptr);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_FALSE(agent->IsMultiVirtualDisplayLockNeeded());
+}
+
+/*
+ * @tc.name: IsMultiVirtualDisplayLockNeeded_002
+ * @tc.desc: Test IsMultiVirtualDisplayLockNeeded branches for virtual screen conditions
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerAgentTest, IsMultiVirtualDisplayLockNeeded_002, TestSize.Level1)
+{
+    constexpr uint32_t MULTI_VIRTUAL_SCREEN_COUNT = 2;
+    ASSERT_NE(screenManager_, nullptr);
+    ASSERT_NE(screenManagerAgent_, nullptr);
+    screenManager_->currentVirtualScreenNum_.store(1);
+    screenManager_->votingVirtualScreenNum_.store(1);
+    EXPECT_FALSE(screenManagerAgent_->IsMultiVirtualDisplayLockNeeded());
+
+    screenManager_->currentVirtualScreenNum_.store(MULTI_VIRTUAL_SCREEN_COUNT);
+    screenManager_->votingVirtualScreenNum_.store(0);
+    EXPECT_FALSE(screenManagerAgent_->IsMultiVirtualDisplayLockNeeded());
+
+    screenManager_->currentVirtualScreenNum_.store(MULTI_VIRTUAL_SCREEN_COUNT);
+    screenManager_->votingVirtualScreenNum_.store(1);
+    EXPECT_TRUE(screenManagerAgent_->IsMultiVirtualDisplayLockNeeded());
+}
 }

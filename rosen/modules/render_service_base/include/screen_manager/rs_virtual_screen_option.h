@@ -43,6 +43,8 @@ struct RSVirtualScreenOption {
     int32_t flags = 0;
     std::vector<NodeId> whiteList = {};
     HDRMode hdrMode = HDRMode::NONE;
+    VirtualScreenVoteMode voteMode = VirtualScreenVoteMode::VOTE_ENABLED;
+    VirtualScreenScene scene = VirtualScreenScene::DEFAULT;
 };
 
 } // namespace OHOS::Rosen

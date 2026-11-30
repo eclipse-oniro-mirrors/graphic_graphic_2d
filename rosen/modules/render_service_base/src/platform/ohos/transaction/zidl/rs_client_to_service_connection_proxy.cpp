@@ -368,6 +368,79 @@ std::vector<ScreenId> RSClientToServiceConnectionProxy::GetAllScreenIds()
     return screenIds;
 }
 
+bool RSClientToServiceConnectionProxy::WriteVirtualScreenSurface(
+    MessageParcel& data, const sptr<Surface>& surface)
+{
+    auto producer = surface == nullptr ? nullptr : surface->GetProducer();
+    if (producer == nullptr) {
+        if (!data.WriteBool(false)) {
+            ROSEN_LOGE("CreateVirtualScreen: WriteBool [false] err.");
+            return false;
+        }
+        return true;
+    }
+    if (!data.WriteBool(true)) {
+        ROSEN_LOGE("CreateVirtualScreen: WriteBool [true] err.");
+        return false;
+    }
+    if (!data.WriteRemoteObject(producer->AsObject())) {
+        ROSEN_LOGE("CreateVirtualScreen: WriteRemoteObject producer->AsObject() err.");
+        return false;
+    }
+    return true;
+}
+
+bool RSClientToServiceConnectionProxy::WriteVirtualScreenCore(
+    MessageParcel& data, const RSVirtualScreenOption& option)
+{
+    if (!data.WriteString(option.name)) {
+        ROSEN_LOGE("CreateVirtualScreen: WriteString name err.");
+        return false;
+    }
+    if (!data.WriteUint32(option.width)) {
+        ROSEN_LOGE("CreateVirtualScreen: WriteUint32 width err.");
+        return false;
+    }
+    if (!data.WriteUint32(option.height)) {
+        ROSEN_LOGE("CreateVirtualScreen: WriteUint32 height err.");
+        return false;
+    }
+    if (!WriteVirtualScreenSurface(data, option.surface)) {
+        return false;
+    }
+    if (!data.WriteUint64(option.associatedScreenId)) {
+        ROSEN_LOGE("CreateVirtualScreen: WriteUint64 associatedScreenId err.");
+        return false;
+    }
+    if (!data.WriteInt32(option.flags)) {
+        ROSEN_LOGE("CreateVirtualScreen: WriteInt32 flags err.");
+        return false;
+    }
+    if (!data.WriteUInt64Vector(option.whiteList)) {
+        ROSEN_LOGE("CreateVirtualScreen: WriteUInt64Vector whiteList err.");
+        return false;
+    }
+    return true;
+}
+
+bool RSClientToServiceConnectionProxy::WriteVirtualScreenExtra(
+    MessageParcel& data, const RSVirtualScreenOption& option)
+{
+    if (!data.WriteUint32(static_cast<uint32_t>(option.hdrMode))) {
+        ROSEN_LOGE("CreateVirtualScreen: WriteUint32 hdrMode err.");
+        return false;
+    }
+    if (!data.WriteUint8(static_cast<uint8_t>(option.voteMode))) {
+        ROSEN_LOGE("CreateVirtualScreen: WriteUint8 voteMode err.");
+        return false;
+    }
+    if (!data.WriteUint8(static_cast<uint8_t>(option.scene))) {
+        ROSEN_LOGE("CreateVirtualScreen: WriteUint8 scene err.");
+        return false;
+    }
+    return true;
+}
+
 ScreenId RSClientToServiceConnectionProxy::CreateVirtualScreen(
     const RSVirtualScreenOption& vsOption,
     int32_t& errorCode)
@@ -384,65 +457,7 @@ ScreenId RSClientToServiceConnectionProxy::CreateVirtualScreen(
     }
 
     option.SetFlags(MessageOption::TF_SYNC);
-    if (!data.WriteString(vsOption.name)) {
-        ROSEN_LOGE("CreateVirtualScreen: WriteString name err.");
-        errorCode = StatusCode::WRITE_PARCEL_ERR;
-        return INVALID_SCREEN_ID;
-    }
-    if (!data.WriteUint32(vsOption.width)) {
-        ROSEN_LOGE("CreateVirtualScreen: WriteUint32 width err.");
-        errorCode = StatusCode::WRITE_PARCEL_ERR;
-        return INVALID_SCREEN_ID;
-    }
-    if (!data.WriteUint32(vsOption.height)) {
-        ROSEN_LOGE("CreateVirtualScreen: WriteUint32 height err.");
-        errorCode = StatusCode::WRITE_PARCEL_ERR;
-        return INVALID_SCREEN_ID;
-    }
-    if (vsOption.surface != nullptr) {
-        auto producer = vsOption.surface->GetProducer();
-        if (producer != nullptr) {
-            if (!data.WriteBool(true)) {
-                ROSEN_LOGE("CreateVirtualScreen: WriteBool [true] err.");
-                errorCode = StatusCode::WRITE_PARCEL_ERR;
-                return INVALID_SCREEN_ID;
-            }
-            if (!data.WriteRemoteObject(producer->AsObject())) {
-                ROSEN_LOGE("CreateVirtualScreen: WriteRemoteObject producer->AsObject() err.");
-                errorCode = StatusCode::WRITE_PARCEL_ERR;
-                return INVALID_SCREEN_ID;
-            }
-        } else {
-            if (!data.WriteBool(false)) {
-                ROSEN_LOGE("CreateVirtualScreen: WriteBool [false] err.");
-                errorCode = StatusCode::WRITE_PARCEL_ERR;
-                return INVALID_SCREEN_ID;
-            }
-        }
-    } else {
-        if (!data.WriteBool(false)) {
-            ROSEN_LOGE("CreateVirtualScreen: WriteBool [false] err.");
-            errorCode = StatusCode::WRITE_PARCEL_ERR;
-            return INVALID_SCREEN_ID;
-        }
-    }
-    if (!data.WriteUint64(vsOption.associatedScreenId)) {
-        ROSEN_LOGE("CreateVirtualScreen: WriteUint64 associatedScreenId err.");
-        errorCode = StatusCode::WRITE_PARCEL_ERR;
-        return INVALID_SCREEN_ID;
-    }
-    if (!data.WriteInt32(vsOption.flags)) {
-        ROSEN_LOGE("CreateVirtualScreen: WriteInt32 flags err.");
-        errorCode = StatusCode::WRITE_PARCEL_ERR;
-        return INVALID_SCREEN_ID;
-    }
-    if (!data.WriteUInt64Vector(vsOption.whiteList)) {
-        ROSEN_LOGE("CreateVirtualScreen: WriteUInt64Vector whiteList err.");
-        errorCode = StatusCode::WRITE_PARCEL_ERR;
-        return INVALID_SCREEN_ID;
-    }
-    if (!data.WriteUint32(static_cast<uint32_t>(vsOption.hdrMode))) {
-        ROSEN_LOGE("CreateVirtualScreen: WriteUint32 hdrMode err.");
+    if (!WriteVirtualScreenCore(data, vsOption) || !WriteVirtualScreenExtra(data, vsOption)) {
         errorCode = StatusCode::WRITE_PARCEL_ERR;
         return INVALID_SCREEN_ID;
     }

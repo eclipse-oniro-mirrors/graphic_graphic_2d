@@ -24,6 +24,12 @@
 
 namespace OHOS {
 namespace Rosen {
+
+enum class VoterVirtualLimitType : uint8_t {
+    NONE = 0,
+    LOCK_60 = 1,
+};
+
 class HgmFrameVoter final {
 public:
     using ChangeRangeCallbackFunc = std::function<void(const std::string&)>;
@@ -39,6 +45,7 @@ public:
 
     void SetDisableTouchHighFrame(bool isDisableTouchHighFrame);
     void SetSkipVirtualDisplay(bool isSkipVirtualDisplay);
+    void SetVoterVirtualLimitType(VoterVirtualLimitType type) { voterVirtualLimitType_ = type; }
     bool IsSkipVirtualDisplayChanged() const { return isSkipVirtualDisplay_ != prevSkipVirtualDisplay_; }
     void SetIsTouchUpLTPOFirstPeriod(bool isTouchUpLTPOFirstPeriod)
     {
@@ -84,6 +91,7 @@ private:
     bool isTouchUpLTPOFirstDynamicMode_ = false;
     bool isSkipVirtualDisplay_ = false;
     bool prevSkipVirtualDisplay_ = false;
+    VoterVirtualLimitType voterVirtualLimitType_ = VoterVirtualLimitType::NONE;
     std::atomic<bool> voterGamesEffective_ = false;
     std::unordered_set<pid_t> pidRecord_;
     VoteRecord voteRecord_;

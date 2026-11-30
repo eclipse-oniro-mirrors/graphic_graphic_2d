@@ -471,11 +471,22 @@ int RSClientToServiceConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_DATA;
                 break;
             }
-            // The hdrMode field is appended at the tail of the legacy parcel; a parcel without it
-            // (legacy format) falls back to HDRMode::NONE, which equals the legacy default.
             uint32_t hdrMode = static_cast<uint32_t>(HDRMode::NONE);
             if (!data.ReadUint32(hdrMode) || hdrMode >= static_cast<uint32_t>(HDRMode::HDR_MODE_BUTT)) {
                 RS_LOGE("RSClientToServiceConnectionStub::CREATE_VIRTUAL_SCREEN invalid hdrMode:%{public}u", hdrMode);
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            uint8_t voteMode = static_cast<uint8_t>(VirtualScreenVoteMode::VOTE_ENABLED);
+            if (!data.ReadUint8(voteMode) || voteMode >= static_cast<uint8_t>(VirtualScreenVoteMode::VOTE_MODE_MAX)) {
+                RS_LOGE("RSClientToServiceConnectionStub::CREATE_VIRTUAL_SCREEN invalid voteMode:%{public}u",
+                    voteMode);
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            uint8_t scene = static_cast<uint8_t>(VirtualScreenScene::DEFAULT);
+            if (!data.ReadUint8(scene) || scene >= static_cast<uint8_t>(VirtualScreenScene::SCENE_MAX)) {
+                RS_LOGE("RSClientToServiceConnectionStub::CREATE_VIRTUAL_SCREEN invalid scene:%{public}u", scene);
                 ret = ERR_INVALID_DATA;
                 break;
             }
@@ -488,6 +499,8 @@ int RSClientToServiceConnectionStub::OnRemoteRequest(
             vsOption.flags = flags;
             vsOption.whiteList = std::move(whiteList);
             vsOption.hdrMode = static_cast<HDRMode>(hdrMode);
+            vsOption.voteMode = static_cast<VirtualScreenVoteMode>(voteMode);
+            vsOption.scene = static_cast<VirtualScreenScene>(scene);
             int32_t errorCode = StatusCode::SUCCESS;
             ScreenId id = CreateVirtualScreen(vsOption, errorCode);
             if (!reply.WriteUint64(id) || !reply.WriteInt32(errorCode)) {

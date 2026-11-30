@@ -15,6 +15,8 @@
 
 #include "hgm_frame_voter.h"
 
+#include <algorithm>
+
 #include "hgm_core.h"
 
 namespace OHOS {
@@ -240,6 +242,12 @@ bool HgmFrameVoter::ProcessVoteIter(std::vector<std::string>::iterator& voterIte
         return false;
     }
     auto curVoteInfo = *firstValidVoteInfoIter;
+    if (voter == "VOTER_VIRTUALDISPLAY" && voterVirtualLimitType_ != VoterVirtualLimitType::NONE) {
+        RS_TRACE_NAME_FMT("ProcessVoteIter VOTER_VIRTUALDISPLAY limit %d from [%u-%u]",
+            static_cast<int>(OLED_60_HZ), curVoteInfo.min, curVoteInfo.max);
+        curVoteInfo.SetRange(std::min(curVoteInfo.min, static_cast<uint32_t>(OLED_60_HZ)),
+            std::min(curVoteInfo.max, static_cast<uint32_t>(OLED_60_HZ)));
+    }
     if (checkVote_ != nullptr && !checkVote_(voter, curVoteInfo)) {
         ProcessVoteLog(curVoteInfo, true);
         return false;
