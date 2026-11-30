@@ -86,9 +86,10 @@ void AniTextStyleConverter::ParseDoubleTextStyleToNative(
         env, obj, AniGlobalMethod::GetInstance().textStyleLetterSpacing, textStyle.letterSpacing);
     AniTextUtils::ReadOptionalDoubleField(
         env, obj, AniGlobalMethod::GetInstance().textStyleWordSpacing, textStyle.wordSpacing);
-    textStyle.heightScale = textStyle.heightScale < 0 ? 0 : textStyle.heightScale;
     AniTextUtils::ReadOptionalDoubleField(
         env, obj, AniGlobalMethod::GetInstance().textStyleHeightScale, textStyle.heightScale);
+    // Clamp after reading: clamping before the read let a negative value from ArkTS through.
+    textStyle.heightScale = textStyle.heightScale < 0 ? 0 : textStyle.heightScale;
     AniTextUtils::ReadOptionalDoubleField(
         env, obj, AniGlobalMethod::GetInstance().textStyleBaselineShift, textStyle.baseLineShift);
     AniTextUtils::ReadOptionalDoubleField(
