@@ -204,6 +204,12 @@ AniTextResult AniFontCollection::OnLoadFontSync(
     if (ret != ANI_OK) {
         return AniTextResult::BusinessInvalid();
     }
+    // The face index comes from ArkTS as a signed int and is later used as a TTC face index;
+    // a negative value would be converted to a huge unsigned index.
+    if (index < 0) {
+        TEXT_LOGE("Invalid font index %{public}d", index);
+        return AniTextResult::Invalid();
+    }
     auto aniFontCollection = AniTextUtils::GetNativeFromObj<AniFontCollection>(
         env, obj, AniGlobalMethod::GetInstance().fontCollectionGetNative);
     if (aniFontCollection == nullptr || aniFontCollection->fontCollection_ == nullptr) {
