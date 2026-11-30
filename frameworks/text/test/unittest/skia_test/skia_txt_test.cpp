@@ -170,4 +170,22 @@ HWTEST_F(OHSkiaTxtTest, OHSkiaTxtTest003, TestSize.Level0)
     }
 }
 } // namespace Rosen
+/*
+ * @tc.name: MatchOneAttributeForeground001
+ * @tc.desc: two styles without brush/pen must be compared by colour, not treated as equal
+ * @tc.type: FUNC
+ */
+HWTEST_F(OHSkiaTxtTest, MatchOneAttributeForeground001, TestSize.Level0)
+{
+    TextStyle lhs;
+    TextStyle rhs;
+    lhs.color = Drawing::Color::ColorQuadSetARGB(255, 0, 0, 0);
+    rhs.color = Drawing::Color::ColorQuadSetARGB(255, 255, 255, 255);
+    // Both sides have no foreground brush/pen: the comparison must use the colour, otherwise two
+    // different colours are reported as a match.
+    EXPECT_FALSE(lhs.MatchOneAttribute(FOREGROUND, rhs));
+
+    rhs.color = lhs.color;
+    EXPECT_TRUE(lhs.MatchOneAttribute(FOREGROUND, rhs));
+}
 } // namespace OHOS
