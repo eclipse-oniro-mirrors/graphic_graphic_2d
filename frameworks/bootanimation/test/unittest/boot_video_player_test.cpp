@@ -13,9 +13,11 @@
  * limitations under the License.
  */
 
+#include <atomic>
 #include <gtest/gtest.h>
-
 #include <parameters.h>
+#include <thread>
+
 #include "boot_animation_utils.h"
 #include "boot_video_player.h"
 
@@ -380,4 +382,28 @@ HWTEST_F(BootVideoPlayerTest, SetCallback_NullCallback_UserDataNotChanged, TestS
     player->SetCallback(nullptr);
     EXPECT_EQ(player->userData_, originalUserData);
 }
+
+/**
+ * @tc.name: StopVideo_ErrorAndEos_InvokeCallbackOnce
+ * @tc.desc: Verify concurrent error and EOS callbacks stop and release the video player only once.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BootVideoPlayerTest, StopVideo_ErrorAndEos_InvokeCallbackOnce, TestSize.Level1)
+{
+    PlayerParams params;
+    std::atomic<int> callbackCount { 0 };
+    BootAnimationCallback callback = {
+        .userData = nullptr,
+        .callback = [&callbackCount](void*) { callbackCount++; },
+    };
+    params.callback = &callback;
+    auto player = std::make_shared<BootVideoPlayer>(params);
+    auto cb = std::make_shared<VideoPlayerCallback>(player);
+    Media::Format format;
+    std::thread errorThread([cb] { cb->OnError(TEST_ERROR_CODE, "test"); });
+    std::thread eosThread([cb, &format] { cb->OnInfo(Media::INFO_TYPE_EOS, 0, format); });
+    errorThread.join();
+    eosThread.join();
+    EXPECT_EQ(callbackCount.load(), 1);
 }
+} // namespace OHOS::Rosen
