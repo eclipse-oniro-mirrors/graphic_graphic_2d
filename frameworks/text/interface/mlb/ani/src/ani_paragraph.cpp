@@ -831,8 +831,9 @@ ani_object AniParagraph::GetCharacterRangeForGlyphRange(ani_env* env, ani_object
         AniTextUtils::ThrowBusinessError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
         return AniTextUtils::CreateAniArray(env, 0);
     }
-    // Validate range: start should not be greater than or equal to end
-    if (glyphRangeNative.start >= glyphRangeNative.end) {
+    // Validate range: negative bounds would wrap when cast to size_t, and start must be before end
+    if (glyphRangeNative.start < 0 || glyphRangeNative.end < 0 ||
+        glyphRangeNative.start >= glyphRangeNative.end) {
         TEXT_LOGE("Invalid glyph range: start %{public}" PRId64 ", end %{public}" PRId64,
             glyphRangeNative.start, glyphRangeNative.end);
         AniTextUtils::ThrowBusinessError(env,
@@ -881,8 +882,9 @@ ani_object AniParagraph::GetGlyphRangeForCharacterRange(ani_env* env, ani_object
         AniTextUtils::ThrowBusinessError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
         return AniTextUtils::CreateAniArray(env, 0);
     }
-    // Validate range: start should not be greater than or equal to end
-    if (charRangeNative.start >= charRangeNative.end) {
+    // Validate range: negative bounds would wrap when cast to size_t, and start must be before end
+    if (charRangeNative.start < 0 || charRangeNative.end < 0 ||
+        charRangeNative.start >= charRangeNative.end) {
         TEXT_LOGE("Invalid character range: start %{public}" PRId64 ", end %{public}" PRId64,
             charRangeNative.start, charRangeNative.end);
         AniTextUtils::ThrowBusinessError(env,

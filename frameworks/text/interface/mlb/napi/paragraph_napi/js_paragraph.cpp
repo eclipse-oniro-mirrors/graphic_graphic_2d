@@ -14,6 +14,7 @@
  */
 
 #include "js_paragraph.h"
+#include <cinttypes>
 #include <cmath>
 #include "canvas_napi/js_canvas.h"
 #include "draw/canvas.h"
@@ -71,9 +72,9 @@ NapiTextResult ParseRangeAndEncodingFromJs(napi_env env, napi_value rangeObj,
         return NapiTextResult::Invalid("Invalid params.");
     }
 
-    // Business logic validation
-    if (params.start >= params.end) {
-        TEXT_LOGE("Invalid range: start >= end");
+    // Business logic validation: negative bounds would wrap when cast to size_t
+    if (params.start < 0 || params.end < 0 || params.start >= params.end) {
+        TEXT_LOGE("Invalid range: start %{public}" PRId64 ", end %{public}" PRId64, params.start, params.end);
         return NapiTextResult::Error(MLB::ERROR_INVALID_PARAM, "Invalid parameters");
     }
 

@@ -319,7 +319,11 @@ ani_int AniTextLine::GetStringIndexForPosition(ani_env* env, ani_object object, 
         return 0;
     }
     OHOS::Rosen::Drawing::Point drawingPoint;
-    OHOS::Rosen::Drawing::GetPointFromPointObj(env, point, drawingPoint);
+    if (OHOS::Rosen::Drawing::GetPointFromPointObj(env, point, drawingPoint) != ANI_OK) {
+        TEXT_LOGE("Invalid point object");
+        AniTextUtils::ThrowBusinessError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
+        return 0;
+    }
 
     SkPoint SkPoint = {drawingPoint.GetX(), drawingPoint.GetY()};
     return aniTextline->textLine_->GetStringIndexForPosition(SkPoint);
