@@ -138,7 +138,7 @@ T* AniTextUtils::GetNativeFromObj(ani_env* env, ani_object obj, const ani_method
     // The pointer is read from the ArkTS object, where nativeObj is a writable 64-bit field, so it
     // must be a whitelisted instance of exactly T before it is dereferenced.
     const void* address = reinterpret_cast<const void*>(nativeObj);
-    constexpr uint64_t typeId = AniNativeTypeId<T>::value;
+    constexpr uint64_t typeId = AniNativeTypeId<T>::VALUE;
     if (typeId != 0) {
         if (!AniNativeRegistry::GetInstance().Validate(address, typeId)) {
             TEXT_LOGE("native obj type mismatch for type id %{public}" PRIu64, typeId);

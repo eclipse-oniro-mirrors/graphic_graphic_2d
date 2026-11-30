@@ -70,12 +70,12 @@ private:
  */
 template <typename T, typename = void>
 struct AniNativeTypeId final {
-    static constexpr uint64_t value = 0;
+    static constexpr uint64_t VALUE = 0;
 };
 
 template <typename T>
 struct AniNativeTypeId<T, std::void_t<decltype(T::TYPE_ID)>> final {
-    static constexpr uint64_t value = T::TYPE_ID;
+    static constexpr uint64_t VALUE = T::TYPE_ID;
 };
 } // namespace OHOS::Text::ANI
 
