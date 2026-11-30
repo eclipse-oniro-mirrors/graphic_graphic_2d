@@ -89,6 +89,28 @@ T GetData()
     return object;
 }
 
+// void WriteUnirenderConfig(std::string& tag)
+// {
+//     std::ofstream file;
+//     file.open(CONFIG_FILE);
+//     if (file.is_open()) {
+//         file << tag << "\r";
+//         file.close();
+//     }
+// }
+
+// std::string ReadUnirenderConfig()
+// {
+//     std::ifstream file(CONFIG_FILE);
+//     if (file.is_open()) {
+//         std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+//         file.close();
+//         return content;
+//     }
+//     return "";
+// }
+
+
 bool Init(const uint8_t* data, size_t size)
 {
     if (data == nullptr) {
@@ -100,6 +122,11 @@ bool Init(const uint8_t* data, size_t size)
     g_pos = 0;
     return true;
 }
+
+// void TearDown()
+// {
+//     WriteUnirenderConfig(g_originTag);
+// }
 
 void WaitHandlerTask(RSMainThread* mainThread, RSUniRenderThread* uniRenderThread)
 {
@@ -567,5 +594,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         default:
             return -1;
     }
+    // OHOS::Rosen::TearDown();
     return 0;
 }

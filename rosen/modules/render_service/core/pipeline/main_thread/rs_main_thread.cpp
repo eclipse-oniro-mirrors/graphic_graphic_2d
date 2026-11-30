@@ -839,7 +839,7 @@ void RSMainThread::Init(const std::shared_ptr<AppExecFwk::EventHandler>& handler
     }
 
     handler_ = handler;
-    uint32_t timeForWatchDog = WATCHDOG_TIMEVAL;
+    uint32_t timeForWatchDog = RS_PROFILER_GET_PATCHED_WATCHDOG_TIME(WATCHDOG_TIMEVAL);
     int ret = HiviewDFX::Watchdog::GetInstance().AddThread("RenderService", handler_, timeForWatchDog);
     if (ret != 0) {
         RS_LOGW("Add watchdog thread failed");
@@ -3449,8 +3449,6 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
     RSUniRenderThread::Instance().PostSyncTask([this, processor, screenNode]() mutable {
         RS_TRACE_NAME("DoDirectComposition PostProcess");
         auto screenId = screenNode->GetScreenId();
-        screenNode->ResetVideoHeadroomInfo();
-        auto& rsLuminance = RSLuminanceControl::Get();
         std::vector<RectI> refreshRects;
         uint32_t presentCount = 0;
         uint32_t tunnelCount = 0;
@@ -3461,12 +3459,8 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
             }
             RSTunnelRouteArbiter::GetAllLayerAndTunnelLayerCount(surfaceNode, presentCount, tunnelCount);
             SetHasSurfaceLockLayer(surfaceNode->GetFixRotationByUser());
-            HdrStatus status = surfaceNode->GetVideoHdrStatus();
-            if (float scaler; RSHdrUtil::UpdateSurfaceNodeNit(*surfaceNode, screenId, scaler)) {
-                uint32_t level = rsLuminance.ConvertScalerFromFloatToLevel(scaler);
-                screenNode->UpdateHeadroomMapIncrease(status, level);
-            }
-            screenNode->CollectHdrStatus(surfaceNode->GetId(), status);
+            RSHdrUtil::UpdateSurfaceNodeNit(*surfaceNode, screenId);
+            screenNode->CollectHdrStatus(surfaceNode->GetId(), surfaceNode->GetVideoHdrStatus());
             auto surfaceHandler = surfaceNode->GetRSSurfaceHandler();
             if (!surfaceNode->IsHardwareForcedDisabled()) {
                 auto params = static_cast<RSSurfaceRenderParams*>(surfaceNode->GetStagingRenderParams().get());
@@ -3519,10 +3513,10 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
 #ifdef RS_ENABLE_TV_SHUTTER_3D
         forceCloseHdr = forceCloseHdr || RSTvShutter3DManager::Instance().ShouldForceCloseHdr(*screenNode);
 #endif
-        rsLuminance.SetHdrStatus(screenId,
+        RSLuminanceControl::Get().SetHdrStatus(screenId,
             forceCloseHdr ? HdrStatus::NO_HDR : screenNode->GetDisplayHdrStatus());
         if (!screenNode->GetHDRPresent()) {
-            screenNode->SetBrightnessRatio(rsLuminance.GetHdrBrightnessRatio(screenId, 0));
+            screenNode->SetBrightnessRatio(RSLuminanceControl::Get().GetHdrBrightnessRatio(screenId, 0));
         }
         RSLuminanceControl::Get().HdrDimmingPostProcess(screenId);
         screenNode->SetLastDisplayHdrStatus(screenNode->GetDisplayHdrStatus());

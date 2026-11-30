@@ -46,8 +46,15 @@ ohos_unittest("opengl_wrapper_unit_test") {
 
   deps = [
     "$graphic_2d_root/frameworks/opengl_wrapper:EGL",
+    "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
   ]
+
+  defines = []
+
+  if (use_video_processing_engine) {
+    defines += [ "USE_VIDEO_PROCESSING_ENGINE" ]
+  }
 
   if (graphic_2d_feature_enable_opengl_to_vulkan) {
     defines += [ "OPENGL_WRAPPER_ENABLE_GL4" ]
@@ -74,6 +81,7 @@ config("opengl_wrapper_public_config") {
   include_dirs = [
     "$graphic_2d_root/frameworks/opengl_wrapper/src",
     "$graphic_2d_root/frameworks/opengl_wrapper/src/EGL",
+    "$graphic_2d_root/rosen/modules/render_service_client",
   ]
 
   defines = [ "USE_IGRAPHICS_EXTENDS_HOOKS=1" ]

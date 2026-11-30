@@ -16,7 +16,7 @@
 #include "rs_set_behind_window_filter_enabled_transfer.h"
 
 #include "core/rs_render_pipeline_agent.h"
-#include "ipc_persistence/rs_ipc_persistence_manager.h"
+#include "rs_ipc_persistence_manager.h"
 
 #include "platform/common/rs_log.h"
 
@@ -92,10 +92,15 @@ bool SetBehindWindowFilterEnabledTransfer::Apply(const sptr<RSRenderPipelineAgen
     return true;
 }
 
+int32_t SetBehindWindowFilterEnabledTransfer::ExtractResult() const
+{
+    return ERR_OK;
+}
+
 // Explicit ODR-use: guarantee factory registration at static init time, independent of
 // whether any SetBehindWindowFilterEnabledTransfer is constructed before CreateTransferByTypeId.
 [[maybe_unused]] const auto* g_setBehindWindowFilterRegistrar =
-    &TransferRegistrationChecker<SetBehindWindowFilterEnabledTransfer>::registrar;
+    &Detail::TransferRegistrationChecker<SetBehindWindowFilterEnabledTransfer>::registrar;
 
 } // namespace Rosen
 } // namespace OHOS

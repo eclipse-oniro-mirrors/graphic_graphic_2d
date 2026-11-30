@@ -14,18 +14,18 @@
  */
 
 #include "executesynchronoustask_fuzzer.h"
-#include "transaction/rs_interfaces.h"
+
 #include <fuzzer/FuzzedDataProvider.h>
 #include <memory>
 
 #include "command/rs_command.h"
-#include "transaction/rs_render_pipeline_client.h"
+#include "transaction/rs_render_service_client.h"
 
 namespace OHOS {
 namespace Rosen {
 
-// Global RSRenderPipelineClient instance, initialized in LLVMFuzzerInitialize
-std::shared_ptr<RSRenderPipelineClient> g_renderPipelineClient = nullptr;
+// Global RSRenderServiceClient instance, initialized in LLVMFuzzerInitialize
+std::shared_ptr<RSRenderServiceClient> g_renderServiceClient = nullptr;
 
 namespace {
 const uint8_t DO_EXECUTE_SYNCHRONOUS_TASK = 0;
@@ -35,22 +35,18 @@ const uint8_t TARGET_SIZE = 1;
 class TestRSSyncTask : public RSSyncTask {
 public:
     using RSSyncTask::RSSyncTask;
-
     bool CheckHeader(Parcel& parcel) const override
     {
         return true;
     }
-
     bool ReadFromParcel(Parcel& parcel) override
     {
         return true;
     }
-
     bool Marshalling(Parcel& parcel) const override
     {
         return true;
     }
-
     void Process(RSContext& context) override {}
 };
 
@@ -58,7 +54,7 @@ void DoExecuteSynchronousTask(FuzzedDataProvider& fdp)
 {
     uint64_t timeoutNS = fdp.ConsumeIntegral<uint64_t>();
     auto task = std::make_shared<TestRSSyncTask>(timeoutNS);
-    g_renderPipelineClient->ExecuteSynchronousTask(task);
+    g_renderServiceClient->ExecuteSynchronousTask(task);
 }
 
 } // anonymous namespace
@@ -68,18 +64,15 @@ void DoExecuteSynchronousTask(FuzzedDataProvider& fdp)
 /* Fuzzer environment initialization */
 extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
-    // Initialize RSRenderPipelineClient using std::make_shared (consistent with business code and TDD)
-    auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
-    auto connectToRender =
-        OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
-    OHOS::Rosen::g_renderPipelineClient = std::make_shared<OHOS::Rosen::RSRenderPipelineClient>(connectToRender);
+    // Initialize RSRenderServiceClient using std::make_shared (consistent with business code)
+    OHOS::Rosen::g_renderServiceClient = std::make_shared<OHOS::Rosen::RSRenderServiceClient>();
     return 0;
 }
 
 /* Fuzzer entry point */
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
-    if (!OHOS::Rosen::g_renderPipelineClient || data == nullptr) {
+    if (!OHOS::Rosen::g_renderServiceClient || data == nullptr) {
         return -1;
     }
 

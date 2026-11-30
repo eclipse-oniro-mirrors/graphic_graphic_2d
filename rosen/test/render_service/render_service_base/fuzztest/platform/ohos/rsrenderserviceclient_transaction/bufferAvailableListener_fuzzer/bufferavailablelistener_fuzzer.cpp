@@ -14,11 +14,12 @@
  */
 
 #include "bufferavailablelistener_fuzzer.h"
-#include "transaction/rs_interfaces.h"
+
 #include <fuzzer/FuzzedDataProvider.h>
 #include <memory>
 
 #include "ipc_callbacks/buffer_available_callback.h"
+#include "transaction/rs_interfaces.h"
 #include "transaction/rs_render_pipeline_client.h"
 
 namespace OHOS {
@@ -64,7 +65,7 @@ extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
     // Initialize RSRenderPipelineClient using std::make_shared (consistent with business code and TDD)
     auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
-    auto connectToRender =
+    OHOS::sptr<OHOS::IRemoteObject> connectToRender =
         OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
     OHOS::Rosen::g_renderPipelineClient = std::make_shared<OHOS::Rosen::RSRenderPipelineClient>(connectToRender);
     return 0;

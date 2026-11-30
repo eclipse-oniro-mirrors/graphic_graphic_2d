@@ -31,8 +31,8 @@ const uint8_t TARGET_SIZE = 1;
 
 void DoSetCurtainScreenUsingStatus(FuzzedDataProvider& fdp)
 {
-    bool isCurtainScreenOn = fdp.ConsumeBool();
-    g_rsInterfaces->SetCurtainScreenUsingStatus(isCurtainScreenOn);
+    bool isUsingCurtain = fdp.ConsumeBool();
+    g_rsInterfaces->SetCurtainScreenUsingStatus(isUsingCurtain);
 }
 
 } // namespace

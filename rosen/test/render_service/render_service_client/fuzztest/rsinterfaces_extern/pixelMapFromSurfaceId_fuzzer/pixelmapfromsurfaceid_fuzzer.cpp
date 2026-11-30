@@ -32,8 +32,8 @@ void DoCreatePixelMapFromSurfaceId(FuzzedDataProvider& fdp)
     // Construct surfaceId from fuzz data
     uint64_t surfaceId = fdp.ConsumeIntegral<uint64_t>();
 
-    // Use fixed Rect for better test coverage
-    Rect srcRect = {0, 0, 100, 100};
+    // Construct Rect
+    Rect srcRect{0, 0, 100, 100};
 
     // Construct transformEnabled flag
     bool transformEnabled = fdp.ConsumeBool();

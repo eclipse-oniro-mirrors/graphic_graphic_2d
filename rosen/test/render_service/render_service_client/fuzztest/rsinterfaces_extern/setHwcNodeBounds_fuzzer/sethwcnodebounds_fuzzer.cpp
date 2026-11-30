@@ -23,7 +23,7 @@ namespace OHOS {
 namespace Rosen {
 
 // Global RSInterfaces instance, initialized in LLVMFuzzerInitialize
-RSInterfaces* g_rsInterfaces = nullptr;
+std::shared_ptr<RSRenderInterface> g_rsRenderInterfaces = nullptr;
 
 namespace {
 void DoSetHwcNodeBounds(FuzzedDataProvider& fdp)
@@ -36,7 +36,7 @@ void DoSetHwcNodeBounds(FuzzedDataProvider& fdp)
     float positionW = fdp.ConsumeFloatingPoint<float>();
 
     // Call the interface
-    bool result = g_rsInterfaces->SetHwcNodeBounds(rsNodeId, positionX, positionY, positionZ, positionW);
+    bool result = g_rsRenderInterfaces->SetHwcNodeBounds(rsNodeId, positionX, positionY, positionZ, positionW);
     (void)result;
 }
 
@@ -49,14 +49,18 @@ void DoSetHwcNodeBounds(FuzzedDataProvider& fdp)
 extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
     // Initialize RSInterfaces
-    OHOS::Rosen::g_rsInterfaces = &OHOS::Rosen::RSInterfaces::GetInstance();
+    // Pre-initialize RSInterfaces singleton to avoid runtime initialization overhead
+    auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
+    auto connectToRender =
+        OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    OHOS::Rosen::g_rsRenderInterfaces = std::make_shared<OHOS::Rosen::RSRenderInterface>(connectToRender);
     return 0;
 }
 
 /* Fuzzer entry point */
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
-    if (OHOS::Rosen::g_rsInterfaces == nullptr || data == nullptr) {
+    if (OHOS::Rosen::g_rsRenderInterfaces == nullptr || data == nullptr) {
         return -1;
     }
 

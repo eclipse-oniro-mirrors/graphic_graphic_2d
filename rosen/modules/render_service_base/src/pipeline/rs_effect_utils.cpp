@@ -218,7 +218,6 @@ void RSEffectUtils::UpdateSurfaceFilterRate(const std::string& param, int rate, 
     nodeMap.TraverseSurfaceNodes(updateSurfaceFilterRateFunc);
 }
 
-
 void RSEffectUtils::Sync(int64_t vsyncStartTime)
 {
 #if (defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK))

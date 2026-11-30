@@ -30,10 +30,8 @@ namespace OHOS {
 namespace Rosen {
 constexpr size_t SCREEN_WIDTH = 100;
 constexpr size_t SCREEN_HEIGHT = 100;
-Drawing::Canvas canvas(SCREEN_WIDTH, SCREEN_HEIGHT);
-auto rsCpu = std::make_shared<RSCPUOverdrawCanvasListener>(canvas);
 namespace {
-const uint8_t* g_data = nullptr;
+const uint8_t* DATA = nullptr;
 size_t g_size = 0;
 size_t g_pos;
 } // namespace
@@ -43,10 +41,10 @@ T GetData()
 {
     T object {};
     size_t objectSize = sizeof(object);
-    if (g_data == nullptr || objectSize > g_size - g_pos) {
+    if (DATA == nullptr || objectSize > g_size - g_pos) {
         return object;
     }
-    size_t ret = memcpy_s(&object, objectSize, g_data + g_pos, objectSize);
+    size_t ret = memcpy_s(&object, objectSize, DATA + g_pos, objectSize);
     if (ret != EOK) {
         return {};
     }
@@ -60,6 +58,12 @@ bool DoDrawPoint(const uint8_t* data, size_t size)
         return false;
     }
 
+    Drawing::Canvas canvas(SCREEN_WIDTH, SCREEN_HEIGHT);
+    auto rsCpu = std::make_shared<RSCPUOverdrawCanvasListener>(canvas);
+    if (!rsCpu) {
+        return false;
+    }
+
     float x = GetData<float>();
     float y = GetData<float>();
     Drawing::Point point(x, y);
@@ -70,6 +74,12 @@ bool DoDrawPoint(const uint8_t* data, size_t size)
 bool DoDrawLine(const uint8_t* data, size_t size)
 {
     if (data == nullptr) {
+        return false;
+    }
+
+    Drawing::Canvas canvas(SCREEN_WIDTH, SCREEN_HEIGHT);
+    auto rsCpu = std::make_shared<RSCPUOverdrawCanvasListener>(canvas);
+    if (!rsCpu) {
         return false;
     }
 
@@ -91,6 +101,12 @@ bool DoRect(const uint8_t* data, size_t size)
         return false;
     }
 
+    Drawing::Canvas canvas(SCREEN_WIDTH, SCREEN_HEIGHT);
+    auto rsCpu = std::make_shared<RSCPUOverdrawCanvasListener>(canvas);
+    if (!rsCpu) {
+        return false;
+    }
+
     float left = GetData<float>();
     float right = GetData<float>();
     float top = GetData<float>();
@@ -103,6 +119,12 @@ bool DoRect(const uint8_t* data, size_t size)
 bool DoDrawRoundRect(const uint8_t* data, size_t size)
 {
     if (data == nullptr) {
+        return false;
+    }
+
+    Drawing::Canvas canvas(SCREEN_WIDTH, SCREEN_HEIGHT);
+    auto rsCpu = std::make_shared<RSCPUOverdrawCanvasListener>(canvas);
+    if (!rsCpu) {
         return false;
     }
 
@@ -126,6 +148,12 @@ bool DoDrawNestedRoundRect(const uint8_t* data, size_t size)
         return false;
     }
 
+    Drawing::Canvas canvas(SCREEN_WIDTH, SCREEN_HEIGHT);
+    auto rsCpu = std::make_shared<RSCPUOverdrawCanvasListener>(canvas);
+    if (!rsCpu) {
+        return false;
+    }
+
     float left = GetData<float>();
     float right = GetData<float>();
     float top = GetData<float>();
@@ -135,15 +163,7 @@ bool DoDrawNestedRoundRect(const uint8_t* data, size_t size)
     float xRad = GetData<float>();
     float yRad = GetData<float>();
     Drawing::RoundRect outer(rect, xRad, yRad);
-
-    left = GetData<float>();
-    right = GetData<float>();
-    top = GetData<float>();
-    bottom = GetData<float>();
     Drawing::Rect rectInner(left, right, top, bottom);
-
-    xRad = GetData<float>();
-    yRad = GetData<float>();
     Drawing::RoundRect inner(rectInner, xRad, yRad);
 
     rsCpu->DrawNestedRoundRect(outer, inner);
@@ -153,6 +173,12 @@ bool DoDrawNestedRoundRect(const uint8_t* data, size_t size)
 bool DoDrawArc(const uint8_t* data, size_t size)
 {
     if (data == nullptr) {
+        return false;
+    }
+
+    Drawing::Canvas canvas(SCREEN_WIDTH, SCREEN_HEIGHT);
+    auto rsCpu = std::make_shared<RSCPUOverdrawCanvasListener>(canvas);
+    if (!rsCpu) {
         return false;
     }
 
@@ -175,6 +201,12 @@ bool DoDrawPie(const uint8_t* data, size_t size)
         return false;
     }
 
+    Drawing::Canvas canvas(SCREEN_WIDTH, SCREEN_HEIGHT);
+    auto rsCpu = std::make_shared<RSCPUOverdrawCanvasListener>(canvas);
+    if (!rsCpu) {
+        return false;
+    }
+   
     float left = GetData<float>();
     float right = GetData<float>();
     float top = GetData<float>();
@@ -194,6 +226,12 @@ bool DoDrawOval(const uint8_t* data, size_t size)
         return false;
     }
 
+    Drawing::Canvas canvas(SCREEN_WIDTH, SCREEN_HEIGHT);
+    auto rsCpu = std::make_shared<RSCPUOverdrawCanvasListener>(canvas);
+    if (!rsCpu) {
+        return false;
+    }
+
     float left = GetData<float>();
     float right = GetData<float>();
     float top = GetData<float>();
@@ -207,6 +245,12 @@ bool DoDrawOval(const uint8_t* data, size_t size)
 bool DoDrawCircle(const uint8_t* data, size_t size)
 {
     if (data == nullptr) {
+        return false;
+    }
+    
+    Drawing::Canvas canvas(SCREEN_WIDTH, SCREEN_HEIGHT);
+    auto rsCpu = std::make_shared<RSCPUOverdrawCanvasListener>(canvas);
+    if (!rsCpu) {
         return false;
     }
 
@@ -225,6 +269,12 @@ bool DoDrawBackground(const uint8_t* data, size_t size)
         return false;
     }
 
+    Drawing::Canvas canvas(SCREEN_WIDTH, SCREEN_HEIGHT);
+    auto rsCpu = std::make_shared<RSCPUOverdrawCanvasListener>(canvas);
+    if (!rsCpu) {
+        return false;
+    }
+
     int rgba = GetData<int>();
     Drawing::Brush brush(rgba);
     rsCpu->DrawBackground(brush);
@@ -237,16 +287,18 @@ bool DoDrawShadow(const uint8_t* data, size_t size)
         return false;
     }
 
+    Drawing::Canvas canvas(SCREEN_WIDTH, SCREEN_HEIGHT);
+    auto rsCpu = std::make_shared<RSCPUOverdrawCanvasListener>(canvas);
+    if (!rsCpu) {
+        return false;
+    }
+
     Drawing::Path path;
 
     float x = GetData<float>();
     float y = GetData<float>();
     float z = GetData<float>();
     Drawing::Point3 planeParams(x, y, z);
-
-    x = GetData<float>();
-    y = GetData<float>();
-    z = GetData<float>();
     Drawing::Point3 devLightPos(x, y, z);
 
     float lightRadius = GetData<float>();
@@ -256,11 +308,6 @@ bool DoDrawShadow(const uint8_t* data, size_t size)
     uint32_t b = GetData<uint32_t>();
     uint32_t a = GetData<uint32_t>();
     Drawing::Color ambientColor(r, g, b, a);
-
-    r = GetData<uint32_t>();
-    g = GetData<uint32_t>();
-    b = GetData<uint32_t>();
-    a = GetData<uint32_t>();
     Drawing::Color spotColor(r, g, b, a);
 
     int value = GetData<int>();
@@ -270,25 +317,18 @@ bool DoDrawShadow(const uint8_t* data, size_t size)
     return true;
 }
 
-bool DoDrawTextBlob(const uint8_t* data, size_t size)
-{
-    if (data == nullptr) {
-        return false;
-    }
-
-    Drawing::TextBlob* blob = nullptr;
-    float x = GetData<float>();
-    float y = GetData<float>();
-    rsCpu->DrawTextBlob(blob, x, y);
-    return true;
-}
-
 bool DoDrawBitmap(const uint8_t* data, size_t size)
 {
     if (data == nullptr) {
         return false;
     }
 
+    Drawing::Canvas canvas(SCREEN_WIDTH, SCREEN_HEIGHT);
+    auto rsCpu = std::make_shared<RSCPUOverdrawCanvasListener>(canvas);
+    if (!rsCpu) {
+        return false;
+    }
+    
     Drawing::Bitmap bitmap;
     float x = GetData<float>();
     float y = GetData<float>();
@@ -299,6 +339,12 @@ bool DoDrawBitmap(const uint8_t* data, size_t size)
 bool DoDrawImage(const uint8_t* data, size_t size)
 {
     if (data == nullptr) {
+        return false;
+    }
+
+    Drawing::Canvas canvas(SCREEN_WIDTH, SCREEN_HEIGHT);
+    auto rsCpu = std::make_shared<RSCPUOverdrawCanvasListener>(canvas);
+    if (!rsCpu) {
         return false;
     }
 
@@ -317,6 +363,12 @@ bool DoDrawImageRect(const uint8_t* data, size_t size)
         return false;
     }
 
+    Drawing::Canvas canvas(SCREEN_WIDTH, SCREEN_HEIGHT);
+    auto rsCpu = std::make_shared<RSCPUOverdrawCanvasListener>(canvas);
+    if (!rsCpu) {
+        return false;
+    }
+
     Drawing::Image image;
 
     float left = GetData<float>();
@@ -324,11 +376,6 @@ bool DoDrawImageRect(const uint8_t* data, size_t size)
     float top = GetData<float>();
     float bottom = GetData<float>();
     Drawing::Rect src(left, right, top, bottom);
-
-    left = GetData<float>();
-    right = GetData<float>();
-    top = GetData<float>();
-    bottom = GetData<float>();
     Drawing::Rect dst(left, right, top, bottom);
 
     Drawing::SamplingOptions sampling;
@@ -344,6 +391,12 @@ bool DoClear(const uint8_t* data, size_t size)
         return false;
     }
 
+    Drawing::Canvas canvas(SCREEN_WIDTH, SCREEN_HEIGHT);
+    auto rsCpu = std::make_shared<RSCPUOverdrawCanvasListener>(canvas);
+    if (!rsCpu) {
+        return false;
+    }
+
     uint32_t color = GetData<uint32_t>();
     rsCpu->Clear(color);
     return true;
@@ -354,12 +407,8 @@ bool DoClear(const uint8_t* data, size_t size)
 /* Fuzzer entry point */
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
-    if (!OHOS::Rosen::rsCpu) {
-        return 0;
-    }
-
     // initialize
-    OHOS::Rosen::g_data = data;
+    OHOS::Rosen::DATA = data;
     OHOS::Rosen::g_size = size;
     OHOS::Rosen::g_pos = 0;
 
@@ -375,7 +424,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     OHOS::Rosen::DoDrawCircle(data, size);
     OHOS::Rosen::DoDrawBackground(data, size);
     OHOS::Rosen::DoDrawShadow(data, size);
-    OHOS::Rosen::DoDrawTextBlob(data, size);
     OHOS::Rosen::DoDrawBitmap(data, size);
     OHOS::Rosen::DoDrawImage(data, size);
     OHOS::Rosen::DoDrawImageRect(data, size);

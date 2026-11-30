@@ -23,7 +23,7 @@ namespace OHOS {
 namespace Rosen {
 
 // Global RSInterfaces instance, initialized in LLVMFuzzerInitialize
-RSInterfaces* g_rsInterfaces = nullptr;
+std::shared_ptr<RSRenderInterface> g_rsRenderInterfaces = nullptr;
 
 namespace {
 const uint8_t DO_SET_LOGICAL_CAMERA_ROTATION_CORRECTION = 0;
@@ -33,7 +33,7 @@ void DoSetLogicalCameraRotationCorrection(FuzzedDataProvider& fdp)
 {
     ScreenId id = fdp.ConsumeIntegral<uint64_t>();
     ScreenRotation logicalCorrection = static_cast<ScreenRotation>(fdp.ConsumeIntegral<uint32_t>());
-    g_rsInterfaces->SetLogicalCameraRotationCorrection(id, logicalCorrection);
+    g_rsRenderInterfaces->SetLogicalCameraRotationCorrection(id, logicalCorrection);
 }
 
 } // namespace
@@ -45,14 +45,17 @@ void DoSetLogicalCameraRotationCorrection(FuzzedDataProvider& fdp)
 extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
     // Pre-initialize RSInterfaces singleton to avoid runtime initialization overhead
-    OHOS::Rosen::g_rsInterfaces = &OHOS::Rosen::RSInterfaces::GetInstance();
+    auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
+    auto connectToRender =
+        OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    OHOS::Rosen::g_rsRenderInterfaces = std::make_shared<OHOS::Rosen::RSRenderInterface>(connectToRender);
     return 0;
 }
 
 /* Fuzzer entry point */
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
-    if (OHOS::Rosen::g_rsInterfaces == nullptr || data == nullptr) {
+    if (OHOS::Rosen::g_rsRenderInterfaces == nullptr || data == nullptr) {
         return -1;
     }
 

@@ -342,5 +342,5 @@ HWTEST_F(RSCanvasNodeCommandTest, CreateUnRegisterUnTreeNode001, TestSize.Level1
     EXPECT_FALSE(context.GetMutableNodeMap().UnRegisterUnTreeNode(id));
     context.GetMutableNodeMap().UnregisterRenderNode(id);
 }
- 
+
 } // namespace OHOS::Rosen

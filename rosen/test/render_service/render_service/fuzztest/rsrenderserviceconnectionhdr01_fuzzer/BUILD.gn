@@ -32,7 +32,6 @@ ohos_fuzztest("RSRenderServiceConnectionHDR01FuzzTest") {
     "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/utils",
     "$graphic_2d_root/rosen/modules/render_service",
     "$graphic_2d_root/rosen/modules/render_service/main",
-    "$graphic_2d_root/rosen/modules/render_service/main/render_server",
     "$graphic_2d_root/rosen/modules/render_service/core",
     "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg",
     "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg/feature_param",
@@ -48,7 +47,7 @@ ohos_fuzztest("RSRenderServiceConnectionHDR01FuzzTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/pipeline",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/connection",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction/command",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection/zidl",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection/zidl",
@@ -63,7 +62,6 @@ ohos_fuzztest("RSRenderServiceConnectionHDR01FuzzTest") {
     "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
     "$graphic_2d_root/rosen/modules/composer:libcomposer",
     "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
-    "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
     "$graphic_2d_root/rosen/modules/render_service:librender_service",
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
@@ -71,8 +69,7 @@ ohos_fuzztest("RSRenderServiceConnectionHDR01FuzzTest") {
   ]
 
   external_deps = [
-    "drivers_interface_display:display_commontype_idl_headers",
-    "libxml2:libxml2",
+    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
     "ability_base:base",
     "ability_base:want",
     "ability_runtime:abilitykit_native",
@@ -80,15 +77,16 @@ ohos_fuzztest("RSRenderServiceConnectionHDR01FuzzTest") {
     "c_utils:utils",
     "common_event_service:cesfwk_core",
     "common_event_service:cesfwk_innerkits",
-    "eventhandler:libeventhandler",
     "hilog:libhilog",
     "hisysevent:libhisysevent",
     "hitrace:hitrace_meter",
     "ipc:ipc_core",
     "safwk:system_ability_fwk",
     "samgr:samgr_proxy",
+    "eventhandler:libeventhandler",
     "egl:libEGL",
     "opengles:libGLES",
+    "libxml2:libxml2",
   ]
 
   if (use_memmgr_plugin || use_memmgr) {
