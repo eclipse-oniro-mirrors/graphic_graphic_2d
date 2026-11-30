@@ -72,9 +72,9 @@ NapiTextResult ParseRangeAndEncodingFromJs(napi_env env, napi_value rangeObj,
         return NapiTextResult::Invalid("Invalid params.");
     }
 
-    // Business logic validation: negative bounds would wrap when cast to size_t
-    if (params.start < 0 || params.end < 0 || params.start >= params.end) {
-        TEXT_LOGE("Invalid range: start %{public}" PRId64 ", end %{public}" PRId64, params.start, params.end);
+    // start and end are size_t: an inverted or empty range is the only invalid shape left here.
+    if (params.start >= params.end) {
+        TEXT_LOGE("Invalid range: start %{public}zu, end %{public}zu", params.start, params.end);
         return NapiTextResult::Error(MLB::ERROR_INVALID_PARAM, "Invalid parameters");
     }
 

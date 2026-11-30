@@ -592,8 +592,9 @@ inline void SetLineMetricsSizeTValueFromJS(napi_env env, napi_value argValue, co
 
 } // namespace OHOS::Rosen
 
-// Enum conversions live in a separate header to keep this file within the size limit.
-#include "napi_common_convert.h"
+// Declarations and helpers live in separate headers to keep this file within the size limit.
+// The declarations must come first: the helpers below call into them.
 #include "napi_common_decls.h"
+#include "napi_common_convert.h"
 
 #endif // OHOS_JS_TEXT_UTILS_H
