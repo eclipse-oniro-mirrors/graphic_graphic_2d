@@ -1732,7 +1732,7 @@ HWTEST_F(RSServiceClientTest, ReleaseGpuMemory_UnsupportedType, TestSize.Level1)
     ASSERT_NE(rsClient, nullptr);
     EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1002, GpuMemoryType::MAX));
 }
-
+ 
 /**
  * @tc.name: SetUifirstScale001
  * @tc.desc: Test SetUifirstScale with valid scaleFactor
@@ -1762,6 +1762,5 @@ HWTEST_F(RSServiceClientTest, SetUifirstScale002, TestSize.Level1)
     EXPECT_FALSE(rsClient->SetUifirstScale(0.5f));
     RSRenderServiceConnectHub::Init();
 }
-
 } // namespace Rosen
 } // namespace OHOS

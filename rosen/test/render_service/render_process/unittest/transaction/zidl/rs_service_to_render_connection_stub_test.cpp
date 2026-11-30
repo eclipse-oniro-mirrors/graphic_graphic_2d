@@ -2543,40 +2543,4 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, SetUifirstScale002, TestSize.Level
     EXPECT_EQ(ret, ERR_INVALID_DATA);
 }
 
-/**
- * @tc.name: SetUifirstScale_Normal_Success
- * @tc.desc: Test SetUifirstScale with normal case
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSServiceToRenderConnectionProxyTest, SetUifirstScale_Normal_Success, TestSize.Level1)
-{
-    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
-    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
- 
-    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(NO_ERROR));
- 
-    float scaleFactor = 0.5f;
-    ErrCode ret = mockProxy->SetUifirstScale(scaleFactor);
-    EXPECT_EQ(ret, ERR_OK);
-}
- 
-/**
- * @tc.name: SetUifirstScale_SendRequestFail
- * @tc.desc: Test SetUifirstScale when SendRequest fails
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSServiceToRenderConnectionProxyTest, SetUifirstScale_SendRequestFail, TestSize.Level1)
-{
-    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
-    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
- 
-    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(-1));
- 
-    float scaleFactor = 0.5f;
-    ErrCode ret = mockProxy->SetUifirstScale(scaleFactor);
-    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
-}
-
 } // namespace OHOS::Rosen

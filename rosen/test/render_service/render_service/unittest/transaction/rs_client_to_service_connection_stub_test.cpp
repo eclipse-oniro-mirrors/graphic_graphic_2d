@@ -8706,7 +8706,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, ScheduleUniRenderThreadTaskLive001
     ASSERT_EQ(future.wait_for(std::chrono::seconds(1)), std::future_status::ready);
     EXPECT_TRUE(executed.load());
 }
-
+ 
 /**
  * @tc.name: SetUifirstScaleStubValidScaleFactorTest
  * @tc.desc: Test SET_UIFIRST_SCALE stub with valid scaleFactor in (0, 1]
@@ -8838,6 +8838,5 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubNotRssCallingTe
     auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_NE(ret, ERR_OK);
 }
-
 } // namespace OHOS::Rosen
 #endif

@@ -3097,6 +3097,5 @@ HWTEST_F(RSClientToServiceConnectionProxyTest, SetUifirstScale_SendRequestFail, 
     auto ret = mockProxy->SetUifirstScale(0.5f);
     EXPECT_EQ(ret, ERR_INVALID_OPERATION);
 }
-
 } // namespace Rosen
 } // namespace OHOS
