@@ -362,7 +362,7 @@ static inline bool IsPurgeAble()
 
 RSRenderNode::RSRenderNode(NodeId id, const std::weak_ptr<RSContext>& context, bool isTextureExportNode)
     : isTextureExportNode_(isTextureExportNode), id_(id), context_(context),
-    drawableVec_(std::make_unique<RSDrawable::Vec>())
+    drawableVec_(std::make_unique<RSDrawable::Vec>()), animationManager_(std::make_shared<RSAnimationManager>())
 {
     RS_PROFILER_RENDERNODE_INC(isOnTheTree_);
 }
@@ -370,7 +370,7 @@ RSRenderNode::RSRenderNode(NodeId id, const std::weak_ptr<RSContext>& context, b
 RSRenderNode::RSRenderNode(
     NodeId id, bool isOnTheTree, const std::weak_ptr<RSContext>& context, bool isTextureExportNode)
     : isOnTheTree_(isOnTheTree), isTextureExportNode_(isTextureExportNode), id_(id), context_(context),
-    drawableVec_(std::make_unique<RSDrawable::Vec>())
+    drawableVec_(std::make_unique<RSDrawable::Vec>()), animationManager_(std::make_shared<RSAnimationManager>())
 {
     RS_PROFILER_RENDERNODE_INC(isOnTheTree_);
 }

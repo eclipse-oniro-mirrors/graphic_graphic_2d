@@ -1808,7 +1808,7 @@ HWTEST_F(RSRenderInteractiveImplictAnimatorTest, TimeDrivenGroupAnimator_ResetCh
 
     animator->cachedAnimations_.emplace_back(renderCurveAnimation);
     animator->animationFraction_.currentRepeatCount_ = 1;
-    // currentIsReverseCycle_ = true -> forward→reverse: needRestart = false
+    // currentIsReverseCycle_ = true -> forward->reverse: needRestart = false
     animator->animationFraction_.currentIsReverseCycle_ = true;
     renderCurveAnimation->SetNeedUpdateStartTime(false);
 
@@ -1847,7 +1847,7 @@ HWTEST_F(RSRenderInteractiveImplictAnimatorTest, TimeDrivenGroupAnimator_ResetCh
 
     animator->cachedAnimations_.emplace_back(renderCurveAnimation);
     animator->animationFraction_.currentRepeatCount_ = 1;
-    // currentIsReverseCycle_ = false -> reverse→forward: needRestart = true
+    // currentIsReverseCycle_ = false -> reverse->forward: needRestart = true
     animator->animationFraction_.currentIsReverseCycle_ = false;
     renderCurveAnimation->SetNeedUpdateStartTime(false);
 

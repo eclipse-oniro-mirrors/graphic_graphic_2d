@@ -365,15 +365,18 @@ HWTEST_F(RSRenderAnimationOthersTest, FallbackAnimationsToRoot008, TestSize.Leve
 
 /**
  * @tc.name: DestroyAnimationInRender001
- * @tc.desc: Verify DestroyAnimationInRender with no animationManager
+ * @tc.desc: Verify DestroyAnimationInRender with no context does not crash
  * @tc.type:FUNC
  */
 HWTEST_F(RSRenderAnimationOthersTest, DestroyAnimationInRender001, TestSize.Level1)
 {
     GTEST_LOG_(INFO) << "RSRenderAnimationOthersTest DestroyAnimationInRender001 start";
     RSRenderNode node(1);
+    auto manager = node.GetAnimationManager();
+    ASSERT_NE(manager, nullptr);
     node.DestroyAnimationInRender();
-    EXPECT_TRUE(node.GetAnimationManager() == nullptr);
+    // animationManager_ is not reset by DestroyAnimationInRender
+    EXPECT_NE(node.GetAnimationManager(), nullptr);
     GTEST_LOG_(INFO) << "RSRenderAnimationOthersTest DestroyAnimationInRender001 end";
 }
 
@@ -399,7 +402,7 @@ HWTEST_F(RSRenderAnimationOthersTest, DestroyAnimationInRender002, TestSize.Leve
 
 /**
  * @tc.name: HasAnimation001
- * @tc.desc: Verify HasAnimation returns false when animationManager is null
+ * @tc.desc: Verify HasAnimation returns false when animationManager has no animations
  * @tc.type:FUNC
  */
 HWTEST_F(RSRenderAnimationOthersTest, HasAnimation001, TestSize.Level1)
@@ -426,17 +429,17 @@ HWTEST_F(RSRenderAnimationOthersTest, HasAnimation002, TestSize.Level1)
 
 /**
  * @tc.name: GetOrCreateAnimationManager001
- * @tc.desc: Verify GetOrCreateAnimationManager creates AnimationManager when none exists
+ * @tc.desc: Verify GetOrCreateAnimationManager returns existing AnimationManager created in constructor
  * @tc.type: FUNC
  * @tc.require:
  */
 HWTEST_F(RSRenderAnimationOthersTest, GetOrCreateAnimationManager001, TestSize.Level1)
 {
     auto node = std::make_shared<RSRenderNode>(1);
-    ASSERT_EQ(node->GetAnimationManager(), nullptr);
+    auto existingManager = node->GetAnimationManager();
+    ASSERT_NE(existingManager, nullptr);
     auto manager = node->GetOrCreateAnimationManager();
-    ASSERT_NE(manager, nullptr);
-    EXPECT_EQ(node->GetAnimationManager(), manager);
+    EXPECT_EQ(manager, existingManager);
 }
 
 /**
@@ -462,8 +465,7 @@ HWTEST_F(RSRenderAnimationOthersTest, GetOrCreateAnimationManager002, TestSize.L
 
 /**
  * @tc.name: RSRenderNode_Animate_ResetManagerBothEmpty_001
- * @tc.desc: Verify AnimationManager is reset when both animations_ and
- *           pendingCancelAnimation_ are empty after Animate
+ * @tc.desc: Verify Animate runs without crash when animationManager has no animations
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -472,7 +474,7 @@ HWTEST_F(RSRenderAnimationOthersTest,
 {
     auto context = std::make_shared<RSContext>();
     auto node = std::make_shared<RSRenderNode>(1, context);
-    auto manager = node->GetOrCreateAnimationManager();
+    auto manager = node->GetAnimationManager();
     ASSERT_NE(manager, nullptr);
     EXPECT_TRUE(manager->animations_.empty());
     EXPECT_TRUE(manager->pendingCancelAnimation_.empty());
@@ -480,9 +482,13 @@ HWTEST_F(RSRenderAnimationOthersTest,
     node->SetIsOnTheTree(true);
     int64_t minLeftDelayTime = 0;
     int64_t nextFrameTime = 0;
-    node->Animate(0, minLeftDelayTime, nextFrameTime);
+    auto result = node->Animate(0, minLeftDelayTime, nextFrameTime);
 
-    EXPECT_EQ(node->GetAnimationManager(), nullptr);
+    // Animate returns (hasRunningAnimation, needRequestNextVsync, isCalculateAnimationValue)
+    // All should be false when there are no animations
+    EXPECT_EQ(std::get<0>(result), false);
+    EXPECT_EQ(std::get<1>(result), false);
+    EXPECT_NE(node->GetAnimationManager(), nullptr);
 }
 
 /**
