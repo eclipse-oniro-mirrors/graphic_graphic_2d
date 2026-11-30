@@ -20,6 +20,7 @@
 #include <unordered_map>
 #include <vector>
 #include <mutex>
+#include <shared_mutex>
 
 #include "include/core/SkFontMgr.h"
 #include "txt/font_asset_provider.h"
@@ -49,6 +50,9 @@ public:
 #endif
 
 private:
+    // Guards typefaces_: registration runs on the font-loading thread while count/getStyle/
+    // createTypeface are called from layout threads.
+    mutable std::shared_mutex mutex_;
     std::vector<sk_sp<SkTypeface>> typefaces_;
 
     DISALLOW_COPY_AND_ASSIGN(TypefaceFontStyleSet);

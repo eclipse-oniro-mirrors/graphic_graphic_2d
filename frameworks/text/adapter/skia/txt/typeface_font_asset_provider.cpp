@@ -101,6 +101,7 @@ TypefaceFontStyleSet::~TypefaceFontStyleSet() = default;
 
 void TypefaceFontStyleSet::registerTypeface(sk_sp<SkTypeface> typeface)
 {
+    std::unique_lock<std::shared_mutex> lock(mutex_);
     if (typeface != nullptr) {
         typefaces_.emplace_back(std::move(typeface));
     }
@@ -108,18 +109,20 @@ void TypefaceFontStyleSet::registerTypeface(sk_sp<SkTypeface> typeface)
 
 void TypefaceFontStyleSet::unregisterTypefaces()
 {
+    std::unique_lock<std::shared_mutex> lock(mutex_);
     typefaces_.erase(typefaces_.begin(), typefaces_.end());
 }
 
 int TypefaceFontStyleSet::count()
 {
+    std::shared_lock<std::shared_mutex> lock(mutex_);
     return typefaces_.size();
 }
 
 void TypefaceFontStyleSet::getStyle(int index, SkFontStyle* style, SkString* name)
 {
-    SkASSERT(static_cast<size_t>(index) < typefaces_.size());
-    if (static_cast<size_t>(index) >= typefaces_.size()) {
+    std::shared_lock<std::shared_mutex> lock(mutex_);
+    if (index < 0 || static_cast<size_t>(index) >= typefaces_.size()) {
         return;
     }
     if (style) {
@@ -133,7 +136,8 @@ void TypefaceFontStyleSet::getStyle(int index, SkFontStyle* style, SkString* nam
 #ifdef USE_M133_SKIA
 sk_sp<SkTypeface> TypefaceFontStyleSet::createTypeface(int index)
 {
-    if (index < static_cast<int>(typefaces_.size())) {
+    std::shared_lock<std::shared_mutex> lock(mutex_);
+    if (index >= 0 && index < static_cast<int>(typefaces_.size())) {
         return typefaces_[index];
     }
     return nullptr;
@@ -141,7 +145,8 @@ sk_sp<SkTypeface> TypefaceFontStyleSet::createTypeface(int index)
 #else
 SkTypeface* TypefaceFontStyleSet::createTypeface(int index)
 {
-    if (index < static_cast<int>(typefaces_.size())) {
+    std::shared_lock<std::shared_mutex> lock(mutex_);
+    if (index >= 0 && index < static_cast<int>(typefaces_.size())) {
         return SkRef(typefaces_[index].get());
     }
     return nullptr;
