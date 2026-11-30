@@ -1126,15 +1126,14 @@ napi_value JsParagraph::OnLayoutAsync(napi_env env, napi_callback_info info)
 
     context->GetCbInfo(env, info, inputParser);
 
-    auto executor = [context]() {
+    // The executor runs on a worker thread; holding a shared_ptr keeps the typography alive even if
+    // the JS object is collected meanwhile, and avoids touching the JS wrapper off the JS thread.
+    std::shared_ptr<Typography> paragraph = paragraph_;
+    auto executor = [context, paragraph]() {
         TEXT_ERROR_CHECK(context != nullptr, return, "Context is null");
-
-        auto* jsParagraph = reinterpret_cast<JsParagraph*>(context->native);
-        NAPI_CHECK_ARGS(context, jsParagraph != nullptr, napi_generic_failure,
-            TextErrorCode::ERROR_INVALID_PARAM, return, "JsParagraph is nullptr");
-        NAPI_CHECK_ARGS(context, jsParagraph->paragraph_ != nullptr, napi_generic_failure,
+        NAPI_CHECK_ARGS(context, paragraph != nullptr, napi_generic_failure,
             TextErrorCode::ERROR_INVALID_PARAM, return, "Inner paragraph is null");
-        jsParagraph->paragraph_->Layout(context->width);
+        paragraph->Layout(context->width);
     };
 
     auto complete = [env](napi_value& output) {
