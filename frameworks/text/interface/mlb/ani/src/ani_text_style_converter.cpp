@@ -491,6 +491,12 @@ void AniTextStyleConverter::ParseFontTypefacesToNative(ani_env* env, ani_object 
             ani_object typefaceObj = reinterpret_cast<ani_object>(ref);
             ani_long nativePtr = 0;
             env->Object_GetField_Long(typefaceObj, AniGlobalField::GetInstance().typefaceNativeObj, &nativePtr);
+            // nativeObj is writable from ArkTS (public bindNativePtr / constructor(nativePtr)), so the
+            // value is only trusted when it is an AniTypeface instance created by the drawing module.
+            if (!OHOS::Rosen::Drawing::AniTypeface::IsValidNativeObj(reinterpret_cast<const void*>(nativePtr))) {
+                TEXT_LOGW("Reject unregistered AniTypeface from object");
+                return nullptr;
+            }
             auto* aniTypeface = reinterpret_cast<OHOS::Rosen::Drawing::AniTypeface*>(nativePtr);
             if (aniTypeface == nullptr) {
                 TEXT_LOGW("Failed to get AniTypeface from object");
