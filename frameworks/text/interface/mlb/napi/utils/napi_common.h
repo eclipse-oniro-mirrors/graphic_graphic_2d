@@ -400,7 +400,15 @@ napi_value NapiThrowError(napi_env env, int32_t err, const std::string& message)
 
 inline std::u16string Str8ToStr16(const std::string &str)
 {
-    return std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> {}.from_bytes(str);
+    try {
+        return std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> {}.from_bytes(str);
+    } catch (const std::exception&) {
+        // Invalid UTF-8 (for example an unpaired surrogate produced by the JS engine) makes
+        // from_bytes throw std::range_error. The exception must never escape the NAPI boundary, so
+        // the conversion degrades to an empty string instead of terminating the process.
+        TEXT_LOGW("Invalid UTF-8 input, fallback to empty string");
+        return {};
+    }
 }
 
 inline void SetDoubleValueFromJS(napi_env env, napi_value argValue, const std::string str, double& cValue)

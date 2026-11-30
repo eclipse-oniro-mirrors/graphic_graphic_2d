@@ -243,6 +243,13 @@ std::shared_ptr<Drawing::ShaderEffect> SymbolLineGradient::CreateGradientShader(
     if (colors_.empty()) {
         return nullptr;
     }
+    // colors_ and positions_ are filled by two independent setters; Skia indexes positions by the
+    // number of colors, so a length mismatch would read positions_ out of bounds.
+    if (!positions_.empty() && positions_.size() != colors_.size()) {
+        TEXT_LOGW("positions size %{public}zu mismatches colors size %{public}zu",
+            positions_.size(), colors_.size());
+        return nullptr;
+    }
     auto startPoint = startPoint_;
     auto endPoint = endPoint_;
     startPoint.Offset(offset.GetX(), offset.GetY());
@@ -404,6 +411,12 @@ Drawing::Pen SymbolRadialGradient::CreateGradientPen(const Drawing::Point& offse
 std::shared_ptr<Drawing::ShaderEffect> SymbolRadialGradient::CreateGradientShader(const Drawing::Point& offset)
 {
     if (colors_.empty()) {
+        return nullptr;
+    }
+    // Same contract as the linear gradient: positions_ must be empty or match the color count.
+    if (!positions_.empty() && positions_.size() != colors_.size()) {
+        TEXT_LOGW("positions size %{public}zu mismatches colors size %{public}zu",
+            positions_.size(), colors_.size());
         return nullptr;
     }
     auto centerPt = centerPt_;

@@ -1238,7 +1238,9 @@ bool OH_Drawing_TypographyGetLineInfo(OH_Drawing_Typography* typography, int lin
         return false;
     }
 
-    LineMetrics lineMetrics;
+    // Value-initialise: LineMetrics carries a Drawing::FontMetrics (64 bytes of scalars) that is
+    // copied to the NDK output structure, so uninitialised stack bytes would leak to callers.
+    LineMetrics lineMetrics {};
     if (!typographyInner->GetLineInfo(lineNumber, oneLine, includeWhitespace, &lineMetrics)) {
         return false;
     }
@@ -1518,7 +1520,7 @@ bool OH_Drawing_TypographyGetLineMetricsAt(
     if (typography == nullptr || lineMetric == nullptr) {
         return false;
     }
-    LineMetrics metric;
+    LineMetrics metric {};
     if (GetTypography(typography)->GetLineMetricsAt(lineNumber, &metric)) {
         ConvertLineMetrics(metric, *lineMetric);
         return true;

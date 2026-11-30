@@ -694,5 +694,58 @@ HWTEST_F(OHHmSymbolGradientTest, IsNearlyEqual_UIColor_Headroom001, TestSize.Lev
     gradient2->SetUIColors({ uiColor3, uiColor3}, SymbolColorSpace::SRGB);
     EXPECT_FALSE(gradient1->IsNearlyEqual(gradient2));
 }
+
+/*
+ * @tc.name: SymbolGradientPositionsMismatchTest001
+ * @tc.desc: a linear gradient with positions whose size differs from colors must degrade to a solid paint
+ * @tc.type: FUNC
+ */
+HWTEST_F(OHHmSymbolGradientTest, SymbolGradientPositionsMismatchTest001, TestSize.Level0)
+{
+    SymbolLineGradient lineGradient(45.0f); // 45.0f is the gradient angle in degrees
+    std::vector<Drawing::Color> colors = { Drawing::Color(0xFF00FF00), Drawing::Color(0XFFFF0000) };
+    lineGradient.SetColors(colors);
+    lineGradient.SetPositions({ 0.2f }); // 0.2f is a position; size 1 does not match 2 colors
+    Drawing::Rect bounds(0.0f, 0.0f, 100.0f, 100.0f); // symbol bounds
+    lineGradient.Make(bounds);
+    Drawing::Point offset(0.5f, 0.6f); // 0.5f is x offset, 0.6f is y offset
+    EXPECT_EQ(lineGradient.CreateGradientShader(offset), nullptr);
+
+    // empty positions are valid: Skia distributes them evenly
+    lineGradient.SetPositions({});
+    EXPECT_NE(lineGradient.CreateGradientShader(offset), nullptr);
+
+    // matching sizes stay valid
+    lineGradient.SetPositions({ 0.2f, 0.9f }); // 0.2f and 0.9f are positions of the two colors
+    EXPECT_NE(lineGradient.CreateGradientShader(offset), nullptr);
+
+    // no colors at all is rejected as well
+    lineGradient.SetColors({});
+    EXPECT_EQ(lineGradient.CreateGradientShader(offset), nullptr);
+}
+
+/*
+ * @tc.name: SymbolGradientPositionsMismatchTest002
+ * @tc.desc: a radial gradient with positions whose size differs from colors must degrade to a solid paint
+ * @tc.type: FUNC
+ */
+HWTEST_F(OHHmSymbolGradientTest, SymbolGradientPositionsMismatchTest002, TestSize.Level0)
+{
+    Drawing::Point center(0.5f, 0.5f); // 0.5f is the center ratio of the symbol bounds
+    SymbolRadialGradient radialGradient(center, 0.5f); // 0.5f is the radius ratio
+    std::vector<Drawing::Color> colors = { Drawing::Color(0xFF00FF00), Drawing::Color(0XFFFF0000) };
+    radialGradient.SetColors(colors);
+    radialGradient.SetPositions({ 0.2f, 0.5f, 0.9f }); // three positions for two colors
+    Drawing::Rect bounds(0.0f, 0.0f, 100.0f, 100.0f); // symbol bounds
+    radialGradient.Make(bounds);
+    Drawing::Point offset(0.5f, 0.6f); // 0.5f is x offset, 0.6f is y offset
+    EXPECT_EQ(radialGradient.CreateGradientShader(offset), nullptr);
+
+    radialGradient.SetPositions({ 0.2f, 0.9f }); // matching sizes stay valid
+    EXPECT_NE(radialGradient.CreateGradientShader(offset), nullptr);
+
+    radialGradient.SetColors({});
+    EXPECT_EQ(radialGradient.CreateGradientShader(offset), nullptr);
+}
 } // namespace Rosen
 } // namespace OHOS
