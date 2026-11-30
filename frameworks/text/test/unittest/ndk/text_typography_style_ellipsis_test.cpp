@@ -1307,4 +1307,19 @@ HWTEST_F(NdkTypographyStyleEllipsisTest, TypographyTailEllipsisMixedRtlLtrWidth7
     constexpr double realLongesline = 636.279480;
     EXPECT_NEAR(longesline, realLongesline, FLOAT_DATA_EPSILON);
 }
+/*
+ * @tc.name: SetTextStyleEllipsisInvalidUtf8
+ * @tc.desc: an invalid UTF-8 ellipsis must be dropped instead of throwing across the C ABI
+ * @tc.type: FUNC
+ */
+HWTEST_F(NdkTypographyStyleEllipsisTest, SetTextStyleEllipsisInvalidUtf8, TestSize.Level0)
+{
+    OH_Drawing_TextStyle* txtStyle = OH_Drawing_CreateTextStyle();
+    ASSERT_NE(txtStyle, nullptr);
+    // 0xFF is not a valid UTF-8 lead byte; the wstring_convert inside the SDK used to throw.
+    EXPECT_NO_THROW(OH_Drawing_SetTextStyleEllipsis(txtStyle, "\xFF"));
+    // A valid ellipsis must still be accepted after the rejected one.
+    EXPECT_NO_THROW(OH_Drawing_SetTextStyleEllipsis(txtStyle, "..."));
+    OH_Drawing_DestroyTextStyle(txtStyle);
+}
 } // namespace OHOS
