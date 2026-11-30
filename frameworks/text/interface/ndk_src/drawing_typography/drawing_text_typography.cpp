@@ -45,7 +45,6 @@
 #include "unicode/putil.h"
 
 #include "utils/log.h"
-#include "utils/object_mgr.h"
 #include "utils/string_util.h"
 #include "utils/text_log.h"
 
@@ -433,10 +432,14 @@ OH_Drawing_TypographyCreate* OH_Drawing_CreateTypographyHandler(
     if (auto fc = OHOS::Rosen::FontCollectionMgr::GetInstance().FindSharedFontColleciton(fontCollection)) {
         handler = TypographyCreate::Create(*typoStyle, fc);
     } else {
-        OHOS::Rosen::Drawing::ObjectMgr::GetInstance().RemoveObject(fontCollection);
-
-        handler = TypographyCreate::Create(
-            *typoStyle, std::shared_ptr<FontCollection>(ConvertToOriginalText<FontCollection>(fontCollection)));
+        // This API does not take ownership of fontCollection: the caller keeps using it and releases
+        // it with OH_Drawing_DestroyFontCollection. TypographyCreate only borrows it during
+        // construction to extract the inner text collection, so the raw pointer must be wrapped with
+        // a no-op deleter; an owning std::shared_ptr would destroy the caller's collection here and
+        // leave a dangling handle (use-after-free on the next OH_Drawing_* call).
+        std::shared_ptr<FontCollection> borrowedCollection(
+            ConvertToOriginalText<FontCollection>(fontCollection), [](FontCollection*) {});
+        handler = TypographyCreate::Create(*typoStyle, std::move(borrowedCollection));
     }
 
     return ConvertToNDKText<OH_Drawing_TypographyCreate>(handler.release());

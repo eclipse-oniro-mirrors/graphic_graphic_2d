@@ -15,6 +15,7 @@
 
 #include "canvas_napi/js_canvas.h"
 #include "js_text_line.h"
+#include "napi_type_tags.h"
 #include "recording/recording_canvas.h"
 #include "run_napi/js_run.h"
 #include "utils/text_log.h"
@@ -41,8 +42,8 @@ napi_value JsTextLine::Constructor(napi_env env, napi_callback_info info)
         TEXT_LOGE("Failed to new text line");
         return nullptr;
     }
-    status = napi_wrap(env, jsThis, jsTextLineBase,
-                       JsTextLine::Destructor, nullptr, nullptr);
+    status = napi_wrap_s(env, jsThis, jsTextLineBase,
+                         JsTextLine::Destructor, nullptr, &NapiTypeTag::kTextLine, nullptr);
     if (status != napi_ok) {
         delete jsTextLineBase;
         TEXT_LOGE("Failed to wrap text line, ret %{public}d", status);
@@ -152,73 +153,73 @@ void JsTextLine::SetTextLine(std::shared_ptr<TextLineBase> textLine)
 
 napi_value JsTextLine::GetGlyphCount(napi_env env, napi_callback_info info)
 {
-    JsTextLine* me = CheckParamsAndGetThis<JsTextLine>(env, info);
+    JsTextLine* me = CheckParamsAndGetThisWithTag<JsTextLine>(env, info, &NapiTypeTag::kTextLine);
     return (me != nullptr) ? me->OnGetGlyphCount(env, info) : nullptr;
 }
 
 napi_value JsTextLine::GetGlyphRuns(napi_env env, napi_callback_info info)
 {
-    JsTextLine* me = CheckParamsAndGetThis<JsTextLine>(env, info);
+    JsTextLine* me = CheckParamsAndGetThisWithTag<JsTextLine>(env, info, &NapiTypeTag::kTextLine);
     return (me != nullptr) ? me->OnGetGlyphRuns(env, info) : nullptr;
 }
 
 napi_value JsTextLine::GetTextRange(napi_env env, napi_callback_info info)
 {
-    JsTextLine* me = CheckParamsAndGetThis<JsTextLine>(env, info);
+    JsTextLine* me = CheckParamsAndGetThisWithTag<JsTextLine>(env, info, &NapiTypeTag::kTextLine);
     return (me != nullptr) ? me->OnGetTextRange(env, info) : nullptr;
 }
 
 napi_value JsTextLine::Paint(napi_env env, napi_callback_info info)
 {
-    JsTextLine* me = CheckParamsAndGetThis<JsTextLine>(env, info);
+    JsTextLine* me = CheckParamsAndGetThisWithTag<JsTextLine>(env, info, &NapiTypeTag::kTextLine);
     return (me != nullptr) ? me->OnPaint(env, info) : nullptr;
 }
 
 napi_value JsTextLine::CreateTruncatedLine(napi_env env, napi_callback_info info)
 {
-    JsTextLine* me = CheckParamsAndGetThis<JsTextLine>(env, info);
+    JsTextLine* me = CheckParamsAndGetThisWithTag<JsTextLine>(env, info, &NapiTypeTag::kTextLine);
     return (me != nullptr) ? me->OnCreateTruncatedLine(env, info, constructor_) : nullptr;
 }
 
 napi_value JsTextLine::GetTypographicBounds(napi_env env, napi_callback_info info)
 {
-    JsTextLine* me = CheckParamsAndGetThis<JsTextLine>(env, info);
+    JsTextLine* me = CheckParamsAndGetThisWithTag<JsTextLine>(env, info, &NapiTypeTag::kTextLine);
     return (me != nullptr) ? me->OnGetTypographicBounds(env, info) : nullptr;
 }
 
 napi_value JsTextLine::GetImageBounds(napi_env env, napi_callback_info info)
 {
-    JsTextLine* me = CheckParamsAndGetThis<JsTextLine>(env, info);
+    JsTextLine* me = CheckParamsAndGetThisWithTag<JsTextLine>(env, info, &NapiTypeTag::kTextLine);
     return (me != nullptr) ? me->OnGetImageBounds(env, info) : nullptr;
 }
 
 napi_value JsTextLine::GetTrailingSpaceWidth(napi_env env, napi_callback_info info)
 {
-    JsTextLine* me = CheckParamsAndGetThis<JsTextLine>(env, info);
+    JsTextLine* me = CheckParamsAndGetThisWithTag<JsTextLine>(env, info, &NapiTypeTag::kTextLine);
     return (me != nullptr) ? me->OnGetTrailingSpaceWidth(env, info) : nullptr;
 }
 
 napi_value JsTextLine::GetStringIndexForPosition(napi_env env, napi_callback_info info)
 {
-    JsTextLine* me = CheckParamsAndGetThis<JsTextLine>(env, info);
+    JsTextLine* me = CheckParamsAndGetThisWithTag<JsTextLine>(env, info, &NapiTypeTag::kTextLine);
     return (me != nullptr) ? me->OnGetStringIndexForPosition(env, info) : nullptr;
 }
 
 napi_value JsTextLine::GetOffsetForStringIndex(napi_env env, napi_callback_info info)
 {
-    JsTextLine* me = CheckParamsAndGetThis<JsTextLine>(env, info);
+    JsTextLine* me = CheckParamsAndGetThisWithTag<JsTextLine>(env, info, &NapiTypeTag::kTextLine);
     return (me != nullptr) ? me->OnGetOffsetForStringIndex(env, info) : nullptr;
 }
 
 napi_value JsTextLine::EnumerateCaretOffsets(napi_env env, napi_callback_info info)
 {
-    JsTextLine* me = CheckParamsAndGetThis<JsTextLine>(env, info);
+    JsTextLine* me = CheckParamsAndGetThisWithTag<JsTextLine>(env, info, &NapiTypeTag::kTextLine);
     return (me != nullptr) ? me->OnEnumerateCaretOffsets(env, info) : nullptr;
 }
 
 napi_value JsTextLine::GetAlignmentOffset(napi_env env, napi_callback_info info)
 {
-    JsTextLine* me = CheckParamsAndGetThis<JsTextLine>(env, info);
+    JsTextLine* me = CheckParamsAndGetThisWithTag<JsTextLine>(env, info, &NapiTypeTag::kTextLine);
     return (me != nullptr) ? me->OnGetAlignmentOffset(env, info) : nullptr;
 }
 
@@ -250,7 +251,7 @@ napi_value JsTextLine::OnGetGlyphRuns(napi_env env, napi_callback_info info)
             continue;
         }
         JsRun* jsRun = nullptr;
-        napi_unwrap(env, itemObject, reinterpret_cast<void**>(&jsRun));
+        napi_unwrap_s(env, itemObject, &NapiTypeTag::kRun, reinterpret_cast<void**>(&jsRun));
         if (!jsRun) {
             TEXT_LOGE("Failed to unwrap run");
             continue;
@@ -358,7 +359,8 @@ napi_value JsTextLine::OnCreateTruncatedLine(napi_env env, napi_callback_info in
     }
 
     JsTextLine* jsTextLine = nullptr;
-    status = napi_unwrap(env, itemObject, reinterpret_cast<void**>(&jsTextLine));
+    status = napi_unwrap_s(env, itemObject, &NapiTypeTag::kTextLine,
+        reinterpret_cast<void**>(&jsTextLine));
     if (status != napi_ok || jsTextLine == nullptr) {
         TEXT_LOGE("Failed to napi_unwrap jsTextLine");
         return NapiGetUndefined(env);

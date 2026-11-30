@@ -21,15 +21,12 @@
 #include "file_ex.h"
 #include "font_collection_mgr.h"
 #include "napi/native_node_api.h"
+#include "napi_type_tags.h"
 #include "utils/text_histogram.h"
 
 namespace OHOS::Rosen {
 namespace {
 const std::string CLASS_NAME = "FontCollection";
-const napi_type_tag WRAP_TYPE_TAG = {
-    0xec697fcaf7b943cd,  //lower
-    0xabb777486e18b9be   //upper
-};
 
 void GetFilePathResource(napi_env env, napi_value* argv, sptr<FontArgumentsConcreteContext> context)
 {
@@ -61,7 +58,7 @@ napi_value JsFontCollection::Constructor(napi_env env, napi_callback_info info)
         TEXT_LOGE("Failed to new font collection");
         return nullptr;
     }
-    status = napi_wrap_s(env, jsThis, jsFontCollection, JsFontCollection::Destructor, nullptr, &WRAP_TYPE_TAG, nullptr);
+    status = napi_wrap_s(env, jsThis, jsFontCollection, JsFontCollection::Destructor, nullptr, &NapiTypeTag::kFontCollection, nullptr);
     if (status != napi_ok) {
         delete jsFontCollection;
         TEXT_LOGE("Failed to wrap font collection");
@@ -153,7 +150,7 @@ napi_status JsFontCollection::SetFontCollection(
         return napi_invalid_arg;
     }
     JsFontCollection* jsFontCollection = nullptr;
-    napi_status status = napi_unwrap_s(env, obj, &WRAP_TYPE_TAG, reinterpret_cast<void**>(&jsFontCollection));
+    napi_status status = napi_unwrap_s(env, obj, &NapiTypeTag::kFontCollection, reinterpret_cast<void**>(&jsFontCollection));
     if (status != napi_ok || jsFontCollection == nullptr) {
         TEXT_LOGE("Failed to unwrap JsFontCollection, status: %{public}d", status);
         return status;
@@ -198,7 +195,7 @@ napi_value JsFontCollection::GetGlobalInstance(napi_env env, napi_callback_info 
     }
 
     JsFontCollection* jsFontCollection = nullptr;
-    napi_status status = napi_unwrap_s(env, object, &WRAP_TYPE_TAG, reinterpret_cast<void**>(&jsFontCollection));
+    napi_status status = napi_unwrap_s(env, object, &NapiTypeTag::kFontCollection, reinterpret_cast<void**>(&jsFontCollection));
     if (status != napi_ok || jsFontCollection == nullptr) {
         TEXT_LOGE("Failed to unwrap font collection");
         return nullptr;
@@ -218,7 +215,7 @@ napi_value JsFontCollection::GetLocalInstance(napi_env env, napi_callback_info i
     }
 
     JsFontCollection* jsLocalFontCollection = nullptr;
-    napi_status status = napi_unwrap_s(env, object, &WRAP_TYPE_TAG, reinterpret_cast<void**>(&jsLocalFontCollection));
+    napi_status status = napi_unwrap_s(env, object, &NapiTypeTag::kFontCollection, reinterpret_cast<void**>(&jsLocalFontCollection));
     if (status != napi_ok || jsLocalFontCollection == nullptr) {
         TEXT_LOGE("Failed to unwrap font collection");
         return nullptr;
@@ -236,7 +233,7 @@ napi_value JsFontCollection::GetLocalInstance(napi_env env, napi_callback_info i
 
 napi_value JsFontCollection::LoadFontSync(napi_env env, napi_callback_info info)
 {
-    JsFontCollection* me = CheckParamsAndGetThisWithTag<JsFontCollection>(env, info, &WRAP_TYPE_TAG);
+    JsFontCollection* me = CheckParamsAndGetThisWithTag<JsFontCollection>(env, info, &NapiTypeTag::kFontCollection);
     if (me == nullptr) {
         TEXT_HISTOGRAM_BOOLEAN_NAME("loadFontSync", false);
         return nullptr;
@@ -249,7 +246,7 @@ napi_value JsFontCollection::LoadFontSync(napi_env env, napi_callback_info info)
 
 napi_value JsFontCollection::LoadFontSyncWithCheck(napi_env env, napi_callback_info info)
 {
-    JsFontCollection* me = CheckParamsAndGetThisWithTag<JsFontCollection>(env, info, &WRAP_TYPE_TAG);
+    JsFontCollection* me = CheckParamsAndGetThisWithTag<JsFontCollection>(env, info, &NapiTypeTag::kFontCollection);
     if (me == nullptr) {
         TEXT_HISTOGRAM_BOOLEAN_NAME("loadFontSyncWithCheck", false);
         return NapiThrowError(env, MLB::ERROR_INVALID_PARAM, "invalid param");
@@ -264,7 +261,7 @@ napi_value JsFontCollection::LoadFontSyncWithCheck(napi_env env, napi_callback_i
 
 napi_value JsFontCollection::LoadFontAsyncWithCheck(napi_env env, napi_callback_info info)
 {
-    JsFontCollection* me = CheckParamsAndGetThisWithTag<JsFontCollection>(env, info, &WRAP_TYPE_TAG);
+    JsFontCollection* me = CheckParamsAndGetThisWithTag<JsFontCollection>(env, info, &NapiTypeTag::kFontCollection);
     if (me == nullptr) {
         return NapiThrowError(env, MLB::ERROR_INVALID_PARAM, "invalid param");
     }
@@ -370,7 +367,7 @@ NapiTextResult JsFontCollection::OnLoadFont(napi_env env, napi_callback_info inf
 
 napi_value JsFontCollection::ClearCaches(napi_env env, napi_callback_info info)
 {
-    JsFontCollection* me = CheckParamsAndGetThisWithTag<JsFontCollection>(env, info, &WRAP_TYPE_TAG);
+    JsFontCollection* me = CheckParamsAndGetThisWithTag<JsFontCollection>(env, info, &NapiTypeTag::kFontCollection);
     return (me != nullptr) ? me->OnClearCaches(env, info).result : nullptr;
 }
 
@@ -393,7 +390,7 @@ NapiTextResult JsFontCollection::OnClearCaches(napi_env env, napi_callback_info 
 
 napi_value JsFontCollection::SetCachesEnabled(napi_env env, napi_callback_info info)
 {
-    JsFontCollection* me = CheckParamsAndGetThisWithTag<JsFontCollection>(env, info, &WRAP_TYPE_TAG);
+    JsFontCollection* me = CheckParamsAndGetThisWithTag<JsFontCollection>(env, info, &NapiTypeTag::kFontCollection);
     return (me != nullptr) ? me->OnSetCachesEnabled(env, info).result : nullptr;
 }
 
@@ -430,7 +427,7 @@ NapiTextResult JsFontCollection::OnSetCachesEnabled(napi_env env, napi_callback_
 
 napi_value JsFontCollection::LoadFontAsync(napi_env env, napi_callback_info info)
 {
-    JsFontCollection* me = CheckParamsAndGetThisWithTag<JsFontCollection>(env, info, &WRAP_TYPE_TAG);
+    JsFontCollection* me = CheckParamsAndGetThisWithTag<JsFontCollection>(env, info, &NapiTypeTag::kFontCollection);
     return (me != nullptr) ? me->OnLoadFontAsync(env, info).result : nullptr;
 }
 
@@ -524,13 +521,13 @@ NapiTextResult JsFontCollection::OnLoadFontAsync(napi_env env, napi_callback_inf
 napi_value JsFontCollection::UnloadFontAsync(napi_env env, napi_callback_info info)
 {
     TEXT_HISTOGRAM_BOOLEAN_NAME("unloadFont", true);
-    JsFontCollection* me = CheckParamsAndGetThisWithTag<JsFontCollection>(env, info, &WRAP_TYPE_TAG);
+    JsFontCollection* me = CheckParamsAndGetThisWithTag<JsFontCollection>(env, info, &NapiTypeTag::kFontCollection);
     return (me != nullptr) ? me->OnUnloadFontAsync(env, info).result : nullptr;
 }
 
 napi_value JsFontCollection::UnloadFontSync(napi_env env, napi_callback_info info)
 {
-    JsFontCollection* me = CheckParamsAndGetThisWithTag<JsFontCollection>(env, info, &WRAP_TYPE_TAG);
+    JsFontCollection* me = CheckParamsAndGetThisWithTag<JsFontCollection>(env, info, &NapiTypeTag::kFontCollection);
     if (me == nullptr) {
         TEXT_HISTOGRAM_BOOLEAN_NAME("unloadFontSync", false);
         return nullptr;
