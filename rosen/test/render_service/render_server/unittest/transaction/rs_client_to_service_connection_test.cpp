@@ -1,0 +1,173 @@
+/*
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include <gtest/gtest.h>
+
+#include <iremote_broker.h>
+#include <iremote_stub.h>
+#include <refbase.h>
+
+#include "rs_render_process_manager.h"
+#include "rs_render_multi_process_manager.h"
+#include "rs_render_mode_config_parser.h"
+#include "rs_render_service.h"
+#include "render_server/rs_render_service_agent.h"
+#include "render_server/rs_render_process_manager_agent.h"
+#include "render_server/transaction/rs_client_to_service_connection.h"
+#include "screen_manager/rs_screen_manager.h"
+#include "screen_manager/public/rs_screen_manager_agent.h"
+#include "vsync_manager_agent.h"
+#include "vsync_generator.h"
+#include "vsync_distributor.h"
+#include "render_process/transaction/rs_service_to_render_connection.h"
+#include "core/rs_render_pipeline_agent.h"
+#include "platform/ohos/transaction/rs_irender_connection_token.h"
+
+using namespace testing;
+using namespace testing::ext;
+
+namespace OHOS::Rosen {
+namespace {
+class TestableRSClientToServiceConnection : public RSClientToServiceConnection {
+public:
+    using RSClientToServiceConnection::RSClientToServiceConnection;
+    void ResetRenderServiceAgent()
+    {
+        renderServiceAgent_ = nullptr;
+    }
+    void ResetHgmContext()
+    {
+        hgmContext_ = nullptr;
+    }
+};
+
+RSRenderService renderService;
+sptr<RSRenderServiceAgent> renderServiceAgent;
+sptr<RSScreenManager> screenManager;
+sptr<RSScreenManagerAgent> screenManagerAgent;
+sptr<RSIConnectionToken> token;
+sptr<RSVsyncManagerAgent> vsyncManagerAgent;
+sptr<TestableRSClientToServiceConnection> g_conn = nullptr;
+}
+
+class RSClientToServiceConnectionTest : public testing::Test {
+public:
+    static void SetUpTestCase();
+    static void TearDownTestCase();
+    void SetUp() override;
+    void TearDown() override;
+};
+
+void RSClientToServiceConnectionTest::SetUpTestCase()
+{
+    renderService.renderModeConfig_ = RSRenderModeConfigParser().BuildRenderConfig();
+    renderService.renderProcessManager_ = sptr<RSMultiRenderProcessManager>::MakeSptr(renderService);
+
+    renderServiceAgent = sptr<RSRenderServiceAgent>::MakeSptr(renderService);
+    screenManager = sptr<RSScreenManager>::MakeSptr();
+    screenManagerAgent = sptr<RSScreenManagerAgent>::MakeSptr(screenManager);
+
+    auto vsyncGenerator = CreateVSyncGenerator();
+    auto rsVsyncDistributor = sptr<VSyncDistributor>::MakeSptr(nullptr, "rs");
+    auto appVsyncDistributor = sptr<VSyncDistributor>::MakeSptr(nullptr, "app");
+    vsyncManagerAgent = sptr<RSVsyncManagerAgent>::MakeSptr(vsyncGenerator, rsVsyncDistributor, appVsyncDistributor);
+
+    token = sptr<OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>>::MakeSptr();
+}
+
+void RSClientToServiceConnectionTest::TearDownTestCase()
+{
+}
+
+void RSClientToServiceConnectionTest::SetUp()
+{
+}
+
+void RSClientToServiceConnectionTest::TearDown()
+{
+}
+
+/**
+ * @tc.name: SetUifirstScale_NullRenderProcessManagerAgent
+ * @tc.desc: Test SetUifirstScale when renderProcessManagerAgent is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionTest, SetUifirstScale_NullRenderProcessManagerAgent, TestSize.Level1)
+{
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
+        nullptr, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+
+    constexpr float scaleFactor = 0.5f;
+    ErrCode ret = g_conn->SetUifirstScale(scaleFactor);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    g_conn->ResetRenderServiceAgent();
+    g_conn->ResetHgmContext();
+}
+
+/**
+ * @tc.name: SetUifirstScale_EmptyServiceToRenderConns
+ * @tc.desc: Test SetUifirstScale when serviceToRenderConns is empty
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionTest, SetUifirstScale_EmptyServiceToRenderConns, TestSize.Level1)
+{
+    sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
+        sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
+    ASSERT_NE(renderProcessManagerAgent, nullptr);
+
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
+        renderProcessManagerAgent, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+
+    constexpr float scaleFactor = 0.5f;
+    ErrCode ret = g_conn->SetUifirstScale(scaleFactor);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    g_conn->ResetRenderServiceAgent();
+    g_conn->ResetHgmContext();
+}
+
+/**
+ * @tc.name: SetUifirstScale_NormalSuccess
+ * @tc.desc: Test SetUifirstScale with normal case
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionTest, SetUifirstScale_NormalSuccess, TestSize.Level1)
+{
+    auto multiMgr = static_cast<RSMultiRenderProcessManager*>(renderService.renderProcessManager_.GetRefPtr());
+    pid_t testPid = getpid();
+
+    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderService.renderPipeline_);
+    auto serviceToRenderConnection = sptr<RSServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
+    multiMgr->SetRenderProcessReadyPromise(testPid, serviceToRenderConnection, nullptr);
+
+    sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
+        sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
+    ASSERT_NE(renderProcessManagerAgent, nullptr);
+
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
+        renderProcessManagerAgent, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+
+    constexpr float scaleFactor = 0.5f;
+    ErrCode ret = g_conn->SetUifirstScale(scaleFactor);
+    EXPECT_EQ(ret, ERR_OK);
+
+    g_conn->ResetRenderServiceAgent();
+    g_conn->ResetHgmContext();
+}
+} // namespace OHOS::Rosen

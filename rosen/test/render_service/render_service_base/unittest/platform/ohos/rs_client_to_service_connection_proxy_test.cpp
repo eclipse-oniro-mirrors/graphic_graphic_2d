@@ -3069,5 +3069,34 @@ HWTEST_F(RSClientToServiceConnectionProxyTest, ReleaseGpuMemory_VerifyParcelCont
     mockProxy->ReleaseGpuMemory(expectedNodeId, expectedType);
     ASSERT_TRUE(true);
 }
+
+/**
+ * @tc.name: SetUifirstScale_Normal_Success
+ * @tc.desc: Test SetUifirstScale with normal case
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, SetUifirstScale_Normal_Success, TestSize.Level1)
+{
+    float scaleFactor = 0.5f;
+    auto ret = proxy->SetUifirstScale(scaleFactor);
+    // not rss calling so return false
+    EXPECT_NE(ret, ERR_OK);
+}
+ 
+/**
+ * @tc.name: SetUifirstScale_SendRequestFail
+ * @tc.desc: Test SetUifirstScale when SendRequest fails
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, SetUifirstScale_SendRequestFail, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock;
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    EXPECT_CALL(*remoteObject, SendRequest(code, _, _, _)).WillRepeatedly(testing::Return(-1));
+    auto ret = mockProxy->SetUifirstScale(0.5f);
+    EXPECT_EQ(ret, ERR_INVALID_OPERATION);
+}
+
 } // namespace Rosen
 } // namespace OHOS

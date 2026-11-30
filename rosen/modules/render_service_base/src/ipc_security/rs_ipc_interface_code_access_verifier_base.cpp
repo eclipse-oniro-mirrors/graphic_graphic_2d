@@ -204,11 +204,21 @@ bool RSInterfaceCodeAccessVerifierBase::IsFoundationCalling(const std::string& c
 bool RSInterfaceCodeAccessVerifierBase::IsRssCalling(const std::string& callingCode) const
 {
     static constexpr uint32_t RESOURCE_SCHEDULE_SERVICE_UID = 1096;
-    bool IsRssCalling = (OHOS::IPCSkeleton::GetCallingUid() == RESOURCE_SCHEDULE_SERVICE_UID);
-    if (!IsRssCalling) {
-        RS_LOGE("%{public}s ipc interface code access denied: not rss calling", callingCode.c_str());
+    static const std::string RESOURCE_SCHEDULE_SERVICE_NAME = "resource_schedule_service";
+    Security::AccessToken::NativeTokenInfo tokenInfo;
+    int32_t ret = Security::AccessToken::AccessTokenKit::GetNativeTokenInfo(GetTokenID(), tokenInfo);
+    if (ret == ERR_OK) {
+        bool isRssProcessName = (tokenInfo.processName == RESOURCE_SCHEDULE_SERVICE_NAME);
+        bool isNativeCalling = (GetTokenType() == Security::AccessToken::ATokenTypeEnum::TOKEN_NATIVE);
+        bool isRssUid = (OHOS::IPCSkeleton::GetCallingUid() == RESOURCE_SCHEDULE_SERVICE_UID);
+        bool isRssCalling = isNativeCalling && isRssUid && isRssProcessName;
+        if (!isRssCalling) {
+            RS_LOGE("%{public}s ipc interface code access denied: not rss calling", callingCode.c_str());
+        }
+        return isRssCalling;
     }
-    return IsRssCalling;
+    RS_LOGE("%{public}s ipc interface code access denied: GetNativeTokenInfo error", callingCode.c_str());
+    return false;
 }
 
 void RSInterfaceCodeAccessVerifierBase::GetAccessType(bool& isTokenTypeValid, bool& isNonSystemAppCalling)

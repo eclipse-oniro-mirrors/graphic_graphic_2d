@@ -2513,12 +2513,15 @@ int RSClientToServiceConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_DATA;
                 break;
             }
+            // scaleFactor must in (0,1]
+            if (std::isnan(scaleFactor) || ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
+                ret = ERR_INVALID_DATA;
+                break;
+            }
             ROSEN_LOGD("RSClientToServiceConnectionStub::SetUifirstScale scaleFactor:%{public}f", scaleFactor);
             ret = SetUifirstScale(scaleFactor);
             if (ret != ERR_OK) {
                 RS_LOGE("RSClientToServiceConnectionStub::SetUifirstScale SetUifirstScale failed!");
-                ret = ERR_INVALID_REPLY;
-                break;
             }
             break;
         }

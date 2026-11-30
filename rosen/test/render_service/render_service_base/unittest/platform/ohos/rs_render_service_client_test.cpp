@@ -1732,5 +1732,31 @@ HWTEST_F(RSServiceClientTest, ReleaseGpuMemory_UnsupportedType, TestSize.Level1)
     ASSERT_NE(rsClient, nullptr);
     EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1002, GpuMemoryType::MAX));
 }
+
+/**
+ * @tc.name: SetUifirstScale001
+ * @tc.desc: test results of SetUifirstScale
+ * @tc.type: FUNC
+ * @tc.require: issue24300
+ */
+HWTEST_F(RSInterfacesTest, SetUifirstScale001, TestSize.Level1)
+{
+    RSInterfaces& instance = RSInterfaces::GetInstance();
+    instance.renderServiceClient_ = nullptr;
+    bool res = instance.SetUifirstScale(0.5f);
+    EXPECT_FALSE(res);
+    instance.renderServiceClient_ = std::make_unique<RSRenderServiceClient>();
+    res = instance.SetUifirstScale(0.5f);
+    EXPECT_FALSE(res);
+    res = instance.SetUifirstScale(1.0f);
+    EXPECT_FALSE(res);
+    res = instance.SetUifirstScale(-1.0f);
+    EXPECT_FALSE(res);
+    res = instance.SetUifirstScale(1.2f);
+    EXPECT_FALSE(res);
+    res = instance.SetUifirstScale(std::nanf(""));
+    EXPECT_FALSE(res);
+}
+
 } // namespace Rosen
 } // namespace OHOS
