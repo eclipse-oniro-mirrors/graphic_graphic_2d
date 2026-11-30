@@ -417,6 +417,26 @@ HWTEST_F(FontConfigTest, ParseFileWithEmptyPathTest, TestSize.Level0)
     EXPECT_EQ(result, 1);
 }
 
+/**
+ * @tc.name: ParseFileWithArrayRootTest
+ * @tc.desc: a config whose JSON root is an array must not crash on the null key of array elements
+ * @tc.type: FUNC
+ */
+HWTEST_F(FontConfigTest, ParseFileWithArrayRootTest, TestSize.Level0)
+{
+    // cJSON leaves item->string null for array elements, so walking the root children and calling
+    // strcmp on it dereferenced a null pointer before the fix.
+    std::string tempFile = CreateTempConfigFile("[{\"font_dir\": [\"/system/fonts\"]}]");
+    ASSERT_FALSE(tempFile.empty()) << "Failed to create temp config file";
+
+    FontConfigJson fontConfigJson;
+    int result = fontConfigJson.ParseFile(tempFile.c_str());
+    EXPECT_EQ(result, 0);
+    auto info = fontConfigJson.GetFontConfigJsonInfo();
+    ASSERT_NE(info, nullptr);
+
+    std::filesystem::remove(tempFile);
+}
 } // namespace TextEngine
 } // namespace Rosen
 } // namespace OHOS
