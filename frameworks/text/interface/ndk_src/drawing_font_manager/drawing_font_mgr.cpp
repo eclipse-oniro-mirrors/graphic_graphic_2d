@@ -215,7 +215,7 @@ OH_Drawing_Typeface* OH_Drawing_FontStyleSetCreateTypeface(OH_Drawing_FontStyleS
     if (fontStyleSet == nullptr || index < 0) {
         return nullptr;
     }
-    FontStyleSet* converFontStyleSet = reinterpret_cast<FontStyleSet*>(fontStyleSet);
+    FontStyleSet* converFontStyleSet = CastToFontStyleSet(fontStyleSet);
     auto drawingTypeface = converFontStyleSet->CreateTypeface(index);
     if (!drawingTypeface) {
         return nullptr;
@@ -235,7 +235,7 @@ OH_Drawing_FontStyleStruct OH_Drawing_FontStyleSetGetStyle(
     if (styleName == nullptr || fontStyleSet == nullptr || index < 0) {
         return fontStyleStruct;
     }
-    FontStyleSet* converFontStyleSet = reinterpret_cast<FontStyleSet*>(fontStyleSet);
+    FontStyleSet* converFontStyleSet = CastToFontStyleSet(fontStyleSet);
     if (converFontStyleSet == nullptr) {
         *styleName = nullptr;
         return fontStyleStruct;
@@ -297,7 +297,7 @@ OH_Drawing_Typeface* OH_Drawing_FontStyleSetMatchStyle(
 
 int OH_Drawing_FontStyleSetCount(OH_Drawing_FontStyleSet* fontStyleSet)
 {
-    FontStyleSet* converFontStyleSet = reinterpret_cast<FontStyleSet*>(fontStyleSet);
+    FontStyleSet* converFontStyleSet = CastToFontStyleSet(fontStyleSet);
     if (converFontStyleSet == nullptr) {
         return 0;
     }
