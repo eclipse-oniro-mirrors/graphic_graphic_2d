@@ -178,6 +178,12 @@ napi_value JsParagraphBuilder::CreateTransferObj(napi_env env, napi_value export
         return jsThis;
     };
     
+    // noParamConstructor_ is a thread_local cache: release the previous reference before replacing
+    // it, otherwise every call to this factory leaks one napi_ref.
+    if (noParamConstructor_ != nullptr) {
+        napi_delete_reference(env, noParamConstructor_);
+        noParamConstructor_ = nullptr;
+    }
     napi_status status = napi_define_class(env, CLASS_NAME.c_str(), NAPI_AUTO_LENGTH, constructorLambda, nullptr,
         sizeof(properties) / sizeof(properties[0]), properties, &constructor);
     if (status != napi_ok) {
