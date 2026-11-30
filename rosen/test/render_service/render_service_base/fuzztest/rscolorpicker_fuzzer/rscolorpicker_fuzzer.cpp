@@ -34,7 +34,7 @@ namespace Rosen {
 using namespace Drawing;
 
 namespace {
-const uint8_t* g_data = nullptr;
+const uint8_t* DATA = nullptr;
 size_t g_size = 0;
 size_t g_pos;
 int g_two = 240;
@@ -50,10 +50,10 @@ T GetData()
 {
     T object {};
     size_t objectSize = sizeof(object);
-    if (g_data == nullptr || objectSize > g_size - g_pos) {
+    if (DATA == nullptr || objectSize > g_size - g_pos) {
         return object;
     }
-    errno_t ret = memcpy_s(&object, objectSize, g_data + g_pos, objectSize);
+    errno_t ret = memcpy_s(&object, objectSize, DATA + g_pos, objectSize);
     if (ret != EOK) {
         return {};
     }
@@ -88,6 +88,7 @@ bool DoGetLargestProportionColor(const uint8_t* data, size_t size)
 
     auto pixmap = std::make_shared<Pixmap>();
     auto rsColorPicker = std::make_shared<RSColorPicker>(pixmap);
+
     uint32_t color = GetData<uint32_t>();
     rsColorPicker->GetLargestProportionColor(color);
     return true;
@@ -100,6 +101,7 @@ bool DoGetHighestSaturationColor(const uint8_t* data, size_t size)
 
     auto pixmap = std::make_shared<Pixmap>();
     auto rsColorPicker = std::make_shared<RSColorPicker>(pixmap);
+
     uint32_t color = GetData<uint32_t>();
     rsColorPicker->GetHighestSaturationColor(color);
     return true;
@@ -112,6 +114,7 @@ bool DoGetAverageColor(const uint8_t* data, size_t size)
 
     auto pixmap = std::make_shared<Pixmap>();
     auto rsColorPicker = std::make_shared<RSColorPicker>(pixmap);
+
     uint32_t color = GetData<uint32_t>();
     rsColorPicker->GetAverageColor(color);
     rsColorPicker->featureColors_.push_back({ 0, 1 });
@@ -129,6 +132,7 @@ bool DoIsBlackOrWhiteOrGrayColor(const uint8_t* data, size_t size)
 
     auto pixmap = std::make_shared<Pixmap>();
     auto rsColorPicker = std::make_shared<RSColorPicker>(pixmap);
+
     uint32_t color = GetData<uint32_t>();
     rsColorPicker->IsBlackOrWhiteOrGrayColor(color);
     return true;
@@ -141,6 +145,7 @@ bool DoIsEquals(const uint8_t* data, size_t size)
 
     auto pixmap = std::make_shared<Pixmap>();
     auto rsColorPicker = std::make_shared<RSColorPicker>(pixmap);
+
     double val1 = GetData<double>();
     double val2 = GetData<double>();
     rsColorPicker->IsEquals(val1, val2);
@@ -155,6 +160,7 @@ bool DoRGB2HSV(const uint8_t* data, size_t size)
 
     auto pixmap = std::make_shared<Pixmap>();
     auto rsColorPicker = std::make_shared<RSColorPicker>(pixmap);
+
     uint32_t rgb = GetData<uint32_t>();
     rsColorPicker->RGB2HSV(rgb);
     return true;
@@ -168,6 +174,7 @@ bool DoAdjustHSVToDefinedIterval(const uint8_t* data, size_t size)
 
     auto pixmap = std::make_shared<Pixmap>();
     auto rsColorPicker = std::make_shared<RSColorPicker>(pixmap);
+
     HSV color;
     color.h = GetData<int>();
     color.s = GetData<double>();
@@ -195,6 +202,7 @@ bool DoHSVtoRGB(const uint8_t* data, size_t size)
 
     auto pixmap = std::make_shared<Pixmap>();
     auto rsColorPicker = std::make_shared<RSColorPicker>(pixmap);
+
     HSV color;
     color.h = GetData<int>();
     color.s = GetData<double>();
@@ -221,7 +229,7 @@ bool DoHSVtoRGB(const uint8_t* data, size_t size)
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     // initialize
-    OHOS::Rosen::g_data = data;
+    OHOS::Rosen::DATA = data;
     OHOS::Rosen::g_size = size;
     OHOS::Rosen::g_pos = 0;
     

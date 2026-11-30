@@ -49,7 +49,7 @@ void DoGetScreenGamut(FuzzedDataProvider& fdp)
 void DoSetScreenGamut(FuzzedDataProvider& fdp)
 {
     ScreenId id = fdp.ConsumeIntegral<uint64_t>();
-    int32_t modeIdx = fdp.ConsumeIntegral<int32_t>();
+    int32_t modeIdx = fdp.ConsumeIntegral<uint32_t>();
     g_rsInterfaces->SetScreenColorGamut(id, modeIdx);
 }
 

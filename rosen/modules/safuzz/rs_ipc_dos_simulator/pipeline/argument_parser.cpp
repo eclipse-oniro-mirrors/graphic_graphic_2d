@@ -39,8 +39,8 @@
 
 namespace OHOS {
 namespace Rosen {
-constexpr int RENDER_CON_TYPE = 0;
-constexpr int SERVICE_CON_TYPE = 1;
+constexpr int RENDER_CONN_TYPE = 0;
+constexpr int SERVICE_CONN_TYPE = 1;
 bool ArgumentParser::Init(int argc, char *const *argv)
 {
     int opt = -1;
@@ -301,22 +301,23 @@ bool ArgumentParser::PrepareConnectionProxy()
     uint32_t code = static_cast<uint32_t>(RSIRenderServiceInterfaceCode::CREATE_CONNECTION);
     int status = object->SendRequest(code, data, reply, option);
     SAFUZZ_LOGI("ArgumentParser::PrepareConnectionProxy SendRequest status %d", status);
-
+    // return service conn
     sptr<IRemoteObject> clientToServiceConnProxy = reply.ReadRemoteObject();
     if (clientToServiceConnProxy == nullptr) {
         SAFUZZ_LOGE("ArgumentParser::PrepareConnectionProxy get connection proxy failed");
         return false;
     }
+    // return sender conn
     sptr<IRemoteObject> clientToRenderConnProxy = reply.ReadRemoteObject();
     if (clientToRenderConnProxy == nullptr) {
-        SAFUZZ_LOGE("ArgumentParser::PrepareConnectionRenderProxy get connection proxy failed");
-        return false;
+        SAFUZZ_LOGE("ArgumentParser::PrepareConnectionProxy get connection proxy failed");
     }
-    proxyMap_[RENDER_CON_TYPE] = clientToRenderConnProxy;
-    proxyMap_[SERVICE_CON_TYPE] = clientToServiceConnProxy;
-    SAFUZZ_LOGI("ArgumentParser::PrepareConnectionProxy inner clientToService descriptor is %s, clientToRender descriptor is %s",
+    proxyMap_[RENDER_CONN_TYPE] = clientToRenderConnProxy;
+    proxyMap_[SERVICE_CONN_TYPE] = clientToServiceConnProxy;
+    SAFUZZ_LOGI("ArgumentParser::PrepareConnectionProxy clientToService descriptor is %s, clientToService is %s",
         Str16ToStr8(clientToServiceConnProxy->GetInterfaceDescriptor()).c_str(),
         Str16ToStr8(clientToRenderConnProxy->GetInterfaceDescriptor()).c_str());
+
     return true;
 }
 
@@ -415,13 +416,13 @@ bool ArgumentParser::RunTestCaseWithParcelSplit(const TestCaseConfig& testCaseCo
     TestCaseParams testCaseParams = { .inputParams       = testCaseConfig.inputParams,
                                       .commandList       = testCaseConfig.commandList,
                                       .commandListRepeat = testCaseConfig.commandListRepeat };
-
     auto iter = proxyMap_.find(testCaseConfig.connectionType);
     if (iter == proxyMap_.end() || iter->second == nullptr) {
-        SAFUZZ_LOGE("ArgumentParser::RunTestCaseWithParcelSplit connectionProxy is nulllptr");
+        SAFUZZ_LOGE("ArgumentParser::RunTestCaseWithParcelSplit connectionProxy is nullptr");
         return false;
     }
     sptr<IRemoteObject> connProxy = iter->second;
+
     std::vector<std::shared_ptr<MessageParcel>> data;
     if (!MessageParcelUtils::WriteParamsToVector(data, testCaseParams)) {
         SAFUZZ_LOGE("ArgumentParser::RunTestCaseWithParcelSplit WriteParams failed");
@@ -465,10 +466,11 @@ bool ArgumentParser::RunTestCaseWithoutParcelSplit(const TestCaseConfig& testCas
 
     auto iter = proxyMap_.find(testCaseConfig.connectionType);
     if (iter == proxyMap_.end() || iter->second == nullptr) {
-        SAFUZZ_LOGE("ArgumentParser::RunTestCaseWithoutParcelSplit connectionProxy is nulllptr");
+        SAFUZZ_LOGE("ArgumentParser::RunTestCaseWithParcelSplit connectionProxy is nullptr");
         return false;
     }
     sptr<IRemoteObject> connProxy = iter->second;
+    
     MessageParcel data;
     if (testCaseConfig.writeInterfaceToken && !data.WriteInterfaceToken(connProxy->GetInterfaceDescriptor())) {
         SAFUZZ_LOGE("ArgumentParser::RunTestCaseWithoutParcelSplit WriteInterfaceToken failed");

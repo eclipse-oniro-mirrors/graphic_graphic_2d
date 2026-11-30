@@ -40,7 +40,10 @@ ohos_fuzztest("RSUiDirectorFuzzTest") {
     "-Dprivate=public",
     "-Dprotected=public",
   ]
-  sources = [ "rsuidirector_fuzzer.cpp" ]
+  sources = [
+    "rsuidirector_fuzzer.cpp",
+    "fuzz_rs_system_properties.cpp",
+  ]
 
   external_deps = [
     "c_utils:utils",

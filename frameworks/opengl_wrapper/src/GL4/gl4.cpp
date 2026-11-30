@@ -39,7 +39,6 @@ Func GetEglApi(const char* procname)
         WLOGE("Failed to load EGL library (%s) using dlopen", libWrapperName);
         return nullptr;
     }
-
     void* func = dlsym(dlEglHandle, procname);
     if (func) {
         return reinterpret_cast<Func>(func);

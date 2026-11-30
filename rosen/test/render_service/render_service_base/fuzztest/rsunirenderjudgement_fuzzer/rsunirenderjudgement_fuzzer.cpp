@@ -31,9 +31,10 @@
 namespace OHOS {
 namespace Rosen {
 namespace {
-const uint8_t DO_GET_UNI_RENDER_ENABLED_TYPE = 0;
-const uint8_t DO_SAFE_GET_LINE = 1;
-const uint8_t TARGET_SIZE = 2;
+const uint8_t DO_IS_UNI_RENDER = 0;
+const uint8_t DO_INIT_UNI_RENDER_CONFIG = 1;
+const uint8_t DO_SAFE_GET_LINE = 2;
+const uint8_t TARGET_SIZE = 3;
 
 const uint8_t* g_data = nullptr;
 size_t g_size = 0;
@@ -55,6 +56,19 @@ T GetData()
     return object;
 }
 
+template<>
+std::string GetData()
+{
+    size_t objectSize = GetData<uint8_t>();
+    std::string object(objectSize, '\0');
+    if (g_data == nullptr || objectSize > g_size - g_pos) {
+        return object;
+    }
+    object.assign(reinterpret_cast<const char*>(g_data + g_pos), objectSize);
+    g_pos += objectSize;
+    return object;
+}
+
 bool Init(const uint8_t* data, size_t size)
 {
     if (data == nullptr) {
@@ -68,19 +82,31 @@ bool Init(const uint8_t* data, size_t size)
 }
 } // namespace
 
-void DoGetUniRenderEnabledType()
+void DoIsUniRender()
 {
-    RSUniRenderJudgement::GetUniRenderEnabledType();
-    RSUniRenderJudgement::InitUniRenderConfig();
+    if (GetData<uint8_t>() % 2) {
+        RSUniRenderJudgement::uniRenderEnabledType_ = UniRenderEnabledType::UNI_RENDER_ENABLED_FOR_ALL;
+    } else {
+        RSUniRenderJudgement::uniRenderEnabledType_ = UniRenderEnabledType::UNI_RENDER_DISABLED;
+    }
     RSUniRenderJudgement::IsUniRender();
-    RSUniRenderJudgement::InitUniRenderWithConfigFile();
+}
+
+void DoInitUniRenderConfig()
+{
+    RSUniRenderJudgement::InitUniRenderConfig();
 }
 
 void DoSafeGetLine()
 {
+    std::string configFilePath = "TestUniRender.config";
+    std::ofstream ofs(configFilePath);
+    ofs << GetData<std::string>();
+    ofs.close();
+
     std::string line;
-    std::ifstream configFile("path_to_your_file.txt");
-    RSUniRenderJudgement::SafeGetLine(configFile, line);
+    std::ifstream ifs(configFilePath);
+    RSUniRenderJudgement::SafeGetLine(ifs, line);
 }
 } // namespace Rosen
 } // namespace OHOS
@@ -90,12 +116,15 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     /* Run your code on data */
     if (!OHOS::Rosen::Init(data, size)) {
-        return -1;
+        return 0;
     }
-    uint8_t tarPos = OHOS::Rosen::GetData<uint8_t>() % OHOS::Rosen::TARGET_SIZE;
-    switch (tarPos) {
-        case OHOS::Rosen::DO_GET_UNI_RENDER_ENABLED_TYPE:
-            OHOS::Rosen::DoGetUniRenderEnabledType();
+    uint8_t tarpos = OHOS::Rosen::GetData<uint8_t>() % OHOS::Rosen::TARGET_SIZE;
+    switch (tarpos) {
+        case OHOS::Rosen::DO_IS_UNI_RENDER:
+            OHOS::Rosen::DoIsUniRender();
+            break;
+        case OHOS::Rosen::DO_INIT_UNI_RENDER_CONFIG:
+            OHOS::Rosen::DoInitUniRenderConfig();
             break;
         case OHOS::Rosen::DO_SAFE_GET_LINE:
             OHOS::Rosen::DoSafeGetLine();
