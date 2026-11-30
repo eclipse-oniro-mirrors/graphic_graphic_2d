@@ -122,8 +122,13 @@ ani_status AniTextUtils::CreateBusinessError(ani_env* env, int32_t error, const 
 
 ani_object AniTextUtils::CreateAniUndefined(ani_env* env)
 {
-    ani_ref aniRef;
-    env->GetUndefined(&aniRef);
+    ani_ref aniRef = nullptr;
+    ani_status status = env->GetUndefined(&aniRef);
+    if (status != ANI_OK) {
+        // Returning an uninitialised ref would hand the caller a wild pointer.
+        TEXT_LOGE("Failed to get undefined, status %{public}d", static_cast<int32_t>(status));
+        return nullptr;
+    }
     return reinterpret_cast<ani_object>(aniRef);
 }
 
@@ -165,18 +170,20 @@ ani_object AniTextUtils::CreateAniMap(ani_env* env)
 ani_object AniTextUtils::CreateAniOptionalEnum(ani_env* env, const ani_enum enumType, std::optional<ani_size> index)
 {
     if (index.has_value()) {
-        return AniTextUtils::CreateAniEnum(env, enumType, index.value());
-    } else {
-        return AniTextUtils::CreateAniUndefined(env);
+        ani_object enumItem = AniTextUtils::CreateAniEnum(env, enumType, index.value());
+        // Fall back to undefined so the caller never stores a null enum item in a property.
+        return (enumItem != nullptr) ? enumItem : AniTextUtils::CreateAniUndefined(env);
     }
+    return AniTextUtils::CreateAniUndefined(env);
 }
 
 ani_enum_item AniTextUtils::CreateAniEnum(ani_env* env, const ani_enum enumType, ani_size index)
 {
-    ani_enum_item enumItem;
+    ani_enum_item enumItem = nullptr;
     ani_status status = env->Enum_GetEnumItemByIndex(enumType, index, &enumItem);
     if (status != ANI_OK) {
-        TEXT_LOGE("Failed to create ani enum");
+        TEXT_LOGE("Failed to create ani enum, status %{public}d", static_cast<int32_t>(status));
+        return nullptr;
     }
     return enumItem;
 }
