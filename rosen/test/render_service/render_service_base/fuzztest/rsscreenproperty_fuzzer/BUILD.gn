@@ -50,7 +50,10 @@ ohos_fuzztest("RSScreenPropertyFuzzTest") {
     "eventhandler:libeventhandler",
     "hilog:libhilog",
   ]
-  sources = [ "rsscreenproperty_fuzzer.cpp" ]
+  sources = [
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/src/common/rs_common_hook.cpp",
+    "rsscreenproperty_fuzzer.cpp"
+  ]
 }
 
 ###############################################################################

@@ -37,7 +37,7 @@ std::shared_ptr<RSNGRenderFilterBase> RandomRSNGFilterPtr::GetRandomValue()
 #undef DECLARE_FILTER
         g_isInit = true;
     }
-
+    
     bool generateChain = RandomData::GetRandomBool();
     if (generateChain) {
         return RandomRSNGFilterPtr::GetRandomFilterChain();
@@ -67,7 +67,7 @@ std::shared_ptr<RSNGRenderFilterBase> RandomRSNGFilterPtr::GetRandomFilterChain(
         if (!filter) {
             continue;
         }
-
+        
         if (!current) {
             head = filter; // init head
         } else {

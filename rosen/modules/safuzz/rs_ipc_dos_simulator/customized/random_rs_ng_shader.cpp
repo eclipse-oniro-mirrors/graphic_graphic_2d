@@ -39,7 +39,7 @@ std::shared_ptr<RSNGRenderShaderBase> RandomRSNGShaderPtr::GetRandomValue()
 #undef DECLARE_SHADER
         g_isInit = true;
     }
-
+    
     bool generateChain = RandomData::GetRandomBool();
     if (generateChain) {
         return RandomRSNGShaderPtr::GetRandomShaderChain();

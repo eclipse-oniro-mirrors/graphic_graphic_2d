@@ -46,7 +46,7 @@ std::shared_ptr<RSNGRenderShapeBase> RandomRSNGShapePtr::GetRandomValue()
 #undef DECLARE_SHAPE
         g_isInit = true;
     }
-
+    
     bool generateChain = RandomData::GetRandomBool();
     if (generateChain) {
         return RandomRSNGShapePtr::GetRandomShapeChain();
@@ -65,7 +65,7 @@ std::shared_ptr<RSNGRenderShapeBase> RandomRSNGShapePtr::GetRandomSingleShape()
     if (g_shapeDepth >= MAX_SHAPE_DEPTH) {
         return nullptr;
     }
-    g_shapeDepth++;
+    g_shapeDepth++;  
     auto index = RandomEngine::GetRandomIndex(g_randomShapeGenerator.size() - 1);
     return g_randomShapeGenerator[index]();
 }

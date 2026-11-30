@@ -262,7 +262,7 @@ private:
     std::atomic<int32_t> backlightLevel_ = INVALID_BACKLIGHT_VALUE;
     std::atomic<bool> hasLogBackLightAfterPowerStatusChanged_ = false;
 
-    bool isRogResolution_ = false;
+    std::atomic<bool> isRogResolution_ {false};
 
     OnPropertyChangeCallback onPropertyChange_;
     RSScreenThreadSafeProperty property_;

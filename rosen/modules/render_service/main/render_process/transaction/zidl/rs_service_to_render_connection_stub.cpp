@@ -18,6 +18,7 @@
 #include "buffer_utils.h"
 #include "rs_profiler.h"
 #include "common/rs_xcollie.h"
+#include "feature/capture/rs_ui_capture.h"
 #include "gfx/dump/rs_dump_manager.h"
 #include "ipc_security/rs_ipc_interface_code_access_verifier_base.h"
 #include "platform/common/rs_log.h"
@@ -400,7 +401,7 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
         case static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::SET_VMA_CACHE_STATUS): {
             bool flag{false};
             if (!data.ReadBool(flag)) {
-                RS_LOGE("RSServiceToRenderStub::SET_VMA_CACHE_STATUS read flag failed!");
+                RS_LOGE("RSClientToRenderConnectionStub::SET_VMA_CACHE_STATUS read flag failed!");
                 ret = ERR_INVALID_DATA;
                 break;
             }
@@ -512,7 +513,7 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
         case static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::NOTIFY_WINDOW_MODE_TYPE_EVENT): {
             uint8_t windowModeType = 0;
             if (!data.ReadUint8(windowModeType)) {
-                RS_LOGE("RSServiceToRenderConnectionStub::NOTIFY_WINDOW_MODE_TYPE_EVENT Read listSize failed!");
+                RS_LOGE("RSServiceToRenderConnectionStub::NOTIFY_WINDOW_MODE_TYPE_EVENT Read windowModeType failed!");
                 ret = ERR_INVALID_DATA;
                 break;
             }
@@ -734,7 +735,7 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
             auto remoteObject = data.ReadRemoteObject();
             if (remoteObject == nullptr) {
                 if (!reply.WriteInt32(0)) {
-                    RS_LOGE("RSServiceToRenderStub::CREATE_PIXEL_MAP_FROM_SURFACE Write Object failed!");
+                    RS_LOGE("RSClientToRenderConnectionStub::CREATE_PIXEL_MAP_FROM_SURFACE Write Object failed!");
                     ret = ERR_INVALID_REPLY;
                     break;
                 }
@@ -745,7 +746,7 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
             sptr<Surface> surface = Surface::CreateSurfaceAsProducer(bufferProducer);
             if (surface == nullptr) {
                 if (!reply.WriteInt32(0)) {
-                    RS_LOGE("RSServiceToRenderStub::CREATE_PIXEL_MAP_FROM_SURFACE Write parcel failed!");
+                    RS_LOGE("RSClientToRenderConnectionStub::CREATE_PIXEL_MAP_FROM_SURFACE Write parcel failed!");
                     ret = ERR_INVALID_REPLY;
                     break;
                 }
@@ -757,7 +758,7 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
             int32_t w = 0;
             int32_t h = 0;
             if (!data.ReadInt32(x) || !data.ReadInt32(y) || !data.ReadInt32(w) || !data.ReadInt32(h)) {
-                RS_LOGE("RSServiceToRenderStub::CREATE_PIXEL_MAP_FROM_SURFACE Read parcel failed!");
+                RS_LOGE("RSClientToRenderConnectionStub::CREATE_PIXEL_MAP_FROM_SURFACE Read parcel failed!");
                 ret = ERR_INVALID_DATA;
                 break;
             }
@@ -770,14 +771,14 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
             std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
             bool transformEnabled = false;
             if (!data.ReadBool(transformEnabled)) {
-                RS_LOGE("RSServiceToRenderStub::CREATE_PIXEL_MAP_FROM_SURFACE Read parcel failed!");
+                RS_LOGE("RSClientToServiceConnectionStub::CREATE_PIXEL_MAP_FROM_SURFACE Read transformEnabled failed!");
                 ret = ERR_INVALID_DATA;
                 break;
             }
             CreatePixelMapFromSurface(surface, srcRect, pixelMap, transformEnabled);
             if (pixelMap) {
                 if (!reply.WriteBool(true)) {
-                    RS_LOGE("RSServiceToRenderStub::CREATE_PIXEL_MAP_FROM_SURFACE Read parcel failed");
+                    RS_LOGE("RSClientToRenderConnectionStub::CREATE_PIXEL_MAP_FROM_SURFACE Read parcel failed");
                     ret = ERR_INVALID_REPLY;
                     break;
                 }
@@ -787,7 +788,7 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
                 }
             } else {
                 if (!reply.WriteBool(false)) {
-                    RS_LOGE("RSServiceToRenderStub::CREATE_PIXEL_MAP_FROM_SURFACE Read parcel failed!");
+                    RS_LOGE("RSClientToRenderConnectionStub::CREATE_PIXEL_MAP_FROM_SURFACE Read parcel failed!");
                     ret = ERR_INVALID_REPLY;
                     break;
                 }
@@ -901,7 +902,7 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
         case static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::GET_ACTIVE_DIRTY_REGION_INFO): {
             const auto& activeDirtyRegionInfos = GetActiveDirtyRegionInfo();
             if (!reply.WriteInt32(activeDirtyRegionInfos.size())) {
-                RS_LOGE("RSServiceToRenderStub::GET_ACTIVE_DIRTY_REGION_INFO Write activeDirtyRegionInfosSize "
+                RS_LOGE("RSClientToRenderConnectionStub::GET_ACTIVE_DIRTY_REGION_INFO Write activeDirtyRegionInfosSize "
                         "failed!");
                 ret = ERR_INVALID_REPLY;
                 break;
@@ -1088,10 +1089,6 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_DATA;
                 break;
             }
-            // Same gate as the old SET_WATERMARK case: reject before any parcel parsing when the
-            // feature is off. Live path only; the replay path must keep deserializing, otherwise a
-            // persisted watermark plus a disabled property would fail the whole snapshot and break
-            // render process restart. Apply() re-checks the property to guard the replay path.
             if (static_cast<RSIServiceToRenderConnectionInterfaceCode>(typeIdVal) ==
                 RSIServiceToRenderConnectionInterfaceCode::SET_WATERMARK &&
                 !RSSystemProperties::GetSurfaceNodeWatermarkEnabled()) {
@@ -1109,7 +1106,7 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
                 break;
             }
             int32_t sendRet = SendTransfer(transfer);
-            if (sendRet != StatusCode::SUCCESS) {
+            if (sendRet != ERR_OK) {
                 RS_LOGE("%{public}s: SendTransfer failed for %{public}u, err=%{public}d",
                     __func__, typeIdVal, sendRet);
                 ret = sendRet;

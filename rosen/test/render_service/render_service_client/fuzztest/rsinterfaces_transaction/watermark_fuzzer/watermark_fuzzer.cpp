@@ -4,7 +4,7 @@
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
  *
- *     http://www.apache.org/licenses/LICENSE-2.0
+ *     http://www.apache.org/licenses/LICENSE-2.0GetPixelMapByProcessIdSetSurfaceWatermark
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -16,7 +16,6 @@
 #include "watermark_fuzzer.h"
 
 #include <fuzzer/FuzzedDataProvider.h>
-
 #include "common/rs_common_def.h"
 #include "transaction/rs_interfaces.h"
 
@@ -24,7 +23,7 @@ namespace OHOS {
 namespace Rosen {
 
 // Global RSInterfaces instance, initialized in LLVMFuzzerInitialize
-RSInterfaces* g_rsInterfaces = nullptr;
+std::shared_ptr<RSRenderInterface> g_rsRenderInterfaces = nullptr;
 
 namespace {
 // Grouped by related functionality
@@ -51,10 +50,7 @@ void DoSetWatermark(FuzzedDataProvider& fdp)
     opts.useSourceIfMatch = fdp.ConsumeBool();
 
     std::shared_ptr<Media::PixelMap> watermark = Media::PixelMap::Create(opts);
-    uint32_t rowCount = fdp.ConsumeIntegral<uint32_t>();
-    uint32_t colCount = fdp.ConsumeIntegral<uint32_t>();
-    g_rsInterfaces->SetWatermark(name, watermark, SaSurfaceWatermarkMaxSize::SA_WATER_MARK_DEFAULT_SIZE,
-        rowCount, colCount);
+    OHOS::Rosen::RSInterfaces::GetInstance().SetWatermark(name, watermark);
 }
 
 void DoSetSurfaceWatermark(FuzzedDataProvider& fdp)
@@ -81,9 +77,7 @@ void DoSetSurfaceWatermark(FuzzedDataProvider& fdp)
         nodeIdList.push_back(fdp.ConsumeIntegral<uint64_t>());
     }
 
-    uint32_t rowCount = fdp.ConsumeIntegral<uint32_t>();
-    uint32_t colCount = fdp.ConsumeIntegral<uint32_t>();
-    g_rsInterfaces->SetSurfaceWatermark(pid, name, watermark, nodeIdList, watermarkType, rowCount, colCount);
+    g_rsRenderInterfaces->SetSurfaceWatermark(pid, name, watermark, nodeIdList, watermarkType);
 }
 
 void DoShowWatermark(FuzzedDataProvider& fdp)
@@ -101,14 +95,14 @@ void DoShowWatermark(FuzzedDataProvider& fdp)
     std::shared_ptr<Media::PixelMap> watermarkImg = Media::PixelMap::Create(opts);
     bool isShow = fdp.ConsumeBool();
 
-    g_rsInterfaces->ShowWatermark(watermarkImg, isShow);
+    OHOS::Rosen::RSInterfaces::GetInstance().ShowWatermark(watermarkImg, isShow);
 }
 
 void DoClearSurfaceWatermark(FuzzedDataProvider& fdp)
 {
     std::string name = fdp.ConsumeRandomLengthString(STR_LEN);
     int32_t pid = fdp.ConsumeIntegral<int32_t>();
-    g_rsInterfaces->ClearSurfaceWatermark(pid, name);
+    OHOS::Rosen::RSInterfaces::GetInstance().ClearSurfaceWatermark(pid, name);
 }
 
 void DoClearSurfaceWatermarkForNodes(FuzzedDataProvider& fdp)
@@ -120,7 +114,7 @@ void DoClearSurfaceWatermarkForNodes(FuzzedDataProvider& fdp)
     for (auto i = 0; i < listSize; i++) {
         nodeIdList.push_back(fdp.ConsumeIntegral<uint64_t>());
     }
-    g_rsInterfaces->ClearSurfaceWatermarkForNodes(pid, name, nodeIdList);
+    g_rsRenderInterfaces->ClearSurfaceWatermarkForNodes(pid, name, nodeIdList);
 }
 
 } // namespace
@@ -132,14 +126,17 @@ void DoClearSurfaceWatermarkForNodes(FuzzedDataProvider& fdp)
 extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
     // Pre-initialize RSInterfaces singleton to avoid runtime initialization overhead
-    OHOS::Rosen::g_rsInterfaces = &OHOS::Rosen::RSInterfaces::GetInstance();
+    auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
+    auto connectToRender =
+        OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    OHOS::Rosen::g_rsRenderInterfaces = std::make_shared<OHOS::Rosen::RSRenderInterface>(connectToRender);
     return 0;
 }
 
 /* Fuzzer entry point */
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
-    if (OHOS::Rosen::g_rsInterfaces == nullptr || data == nullptr) {
+    if (OHOS::Rosen::g_rsRenderInterfaces == nullptr || data == nullptr) {
         return -1;
     }
 

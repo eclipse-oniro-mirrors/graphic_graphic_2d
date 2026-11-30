@@ -16,7 +16,7 @@
 #include "rs_on_hwc_event_transfer.h"
 
 #include "core/rs_render_pipeline_agent.h"
-#include "ipc_persistence/rs_ipc_persistence_manager.h"
+#include "rs_ipc_persistence_manager.h"
 
 #include "platform/common/rs_log.h"
 
@@ -28,7 +28,7 @@ namespace Rosen {
 
 namespace {
 constexpr size_t HWC_EVENT_DATA_SIZE_MAX = 100;
-}
+} // namespace
 
 bool OnHwcEventInput::Marshalling(Parcel& parcel) const
 {
@@ -121,10 +121,15 @@ bool OnHwcEventTransfer::Apply(const sptr<RSRenderPipelineAgent>& agent)
     return true;
 }
 
+int32_t OnHwcEventTransfer::ExtractResult() const
+{
+    return ERR_OK;
+}
+
 // Explicit ODR-use: guarantee factory registration at static init time, independent of
 // whether any OnHwcEventTransfer is constructed before CreateTransferByTypeId.
 [[maybe_unused]] const auto* g_onHwcEventRegistrar =
-    &TransferRegistrationChecker<OnHwcEventTransfer>::registrar;
+    &Detail::TransferRegistrationChecker<OnHwcEventTransfer>::registrar;
 
 } // namespace Rosen
 } // namespace OHOS

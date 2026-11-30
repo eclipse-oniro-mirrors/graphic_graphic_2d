@@ -64,11 +64,8 @@ public:
     FanoutPolicy GetFanoutPolicy() const override { return FanoutPolicy::ANY_SUCCESS; }
 
     bool Apply(const sptr<RSRenderPipelineAgent>& agent) override;
+    int32_t ExtractResult() const override;
     bool ProxyMarshalling(Parcel& parcel) const override;
-    std::shared_ptr<RSIpcTransferBase> CopyTransfer() const override
-    {
-        return std::make_shared<OnHwcEventTransfer>(inputData_);
-    }
     void ClearPid(pid_t) override {}
 
     OnHwcEventTransfer(const OnHwcEventTransfer&) = delete;
@@ -81,7 +78,7 @@ protected:
 
 private:
     static constexpr bool registered_ = true;
-    friend struct TransferRegistrationChecker<OnHwcEventTransfer>;
+    friend struct Detail::TransferRegistrationChecker<OnHwcEventTransfer>;
     std::shared_ptr<OnHwcEventInput> inputData_;
 };
 

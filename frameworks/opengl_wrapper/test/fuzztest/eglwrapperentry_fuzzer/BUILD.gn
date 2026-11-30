@@ -19,11 +19,11 @@ module_output_path = "graphic_2d/graphic_2d"
 
 ##############################fuzztest##########################################
 ohos_fuzztest("EGLWrapperEntryFuzzTest") {
-  fuzz_config_file = "//foundation/graphic/graphic_2d/frameworks/opengl_wrapper/test/fuzztest/eglwrapperentry_fuzzer"
+  fuzz_config_file = "$graphic_2d_root/frameworks/opengl_wrapper/test/fuzztest/eglwrapperentry_fuzzer"
   module_out_path = module_output_path
 
   include_dirs = [
-    "//foundation/graphic/graphic_2d/frameworks/opengl_wrapper/src/EGL",
+    "$graphic_2d_root/frameworks/opengl_wrapper/src/EGL",
   ]
   cflags = [
     "-g",

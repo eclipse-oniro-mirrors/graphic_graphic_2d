@@ -39,7 +39,7 @@ std::shared_ptr<RSNGRenderMaskBase> RandomRSNGMaskPtr::GetRandomValue()
 #undef DECLARE_MASK
         g_isInit = true;
     }
-
+    
     bool generateChain = RandomData::GetRandomBool();
     if (generateChain) {
         return RandomRSNGMaskPtr::GetRandomMaskChain();
@@ -69,7 +69,7 @@ std::shared_ptr<RSNGRenderMaskBase> RandomRSNGMaskPtr::GetRandomMaskChain()
         if (!mask) {
             continue;
         }
-
+        
         if (!current) {
             head = mask; // init head
         } else {

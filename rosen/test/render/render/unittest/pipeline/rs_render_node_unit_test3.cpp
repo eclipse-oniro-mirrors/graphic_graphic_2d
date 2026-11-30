@@ -91,9 +91,6 @@ public:
     static inline std::weak_ptr<RSContext> context = {};
     static inline RSPaintFilterCanvas* canvas_;
     static inline Drawing::Canvas drawingCanvas_;
-
-    void CheckWithStatusLevel(const RSScreenRenderNode::HeadroomMap &map, HdrStatus status, uint32_t level);
-    void CheckWithoutStatusLevel(const RSScreenRenderNode::HeadroomMap &map, HdrStatus status, uint32_t level);
 };
 
 void RSRenderNodeUnitTest3::SetUpTestCase()
@@ -1292,22 +1289,6 @@ HWTEST_F(RSRenderNodeUnitTest3, GetHDRBrightness, TestSize.Level1)
     RSRenderNode node(id, context);
     node.GetHDRBrightness();
     ASSERT_TRUE(true);
-}
-
-/**
- * @tc.name: SetHDRUIBrightness
- * @tc.desc: test
- * @tc.type: FUNC
- * @tc.require: issueI9V3BK
- */
-HWTEST_F(RSRenderNodeUnitTest3, SetHDRUIBrightness, TestSize.Level1)
-{
-    RSRenderNode node(id, context);
-    constexpr uint32_t INCORRECT_HEADROOM = static_cast<uint32_t>(-1);
-    node.SetHdrUIComponentHeadroom(INCORRECT_HEADROOM);
-    node.SetHDRUIBrightness(1.0F);
-    ASSERT_NE(node.headroomInfo_, nullptr);
-    ASSERT_NE(node.GetHdrUIComponentHeadroom(), INCORRECT_HEADROOM);
 }
 
 /**

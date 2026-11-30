@@ -128,6 +128,8 @@ bool RSObjAbsGeometryFuzzTest(const uint8_t* data, size_t size)
 
     // getdata
     Drawing::Matrix matrix;
+    const auto IdentityMatrix = Drawing::Matrix();
+    const Drawing::Matrix* parent = &IdentityMatrix;
     float offsetX = GetData<float>();
     float offsetY = GetData<float>();
     RectF rect;
@@ -135,7 +137,7 @@ bool RSObjAbsGeometryFuzzTest(const uint8_t* data, size_t size)
     // Test
     RSObjAbsGeometry rsobjabsgeometry;
     rsobjabsgeometry.ConcatMatrix(matrix);
-    rsobjabsgeometry.UpdateMatrix(&matrix, Drawing::Point(offsetX, offsetY));
+    rsobjabsgeometry.UpdateMatrix(parent, Drawing::Point(offsetX, offsetY));
     (void)rsobjabsgeometry.MapAbsRect(rect);
 
     return true;
