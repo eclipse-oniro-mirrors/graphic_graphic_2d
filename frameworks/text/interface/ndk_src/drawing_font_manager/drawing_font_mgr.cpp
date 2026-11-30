@@ -54,6 +54,19 @@ OH_Drawing_FontMgr* OH_Drawing_FontMgrCreate()
     return (OH_Drawing_FontMgr*)fontMgr.get();
 }
 
+static FontStyleSet* CastToFontStyleSet(OH_Drawing_FontStyleSet* drawingFontStyleSet)
+{
+    if (drawingFontStyleSet == nullptr) {
+        return nullptr;
+    }
+    std::lock_guard<std::mutex> lock(g_fontStyleSetLockMutex);
+    auto it = g_fontStyleSetMap.find(drawingFontStyleSet);
+    if (it != g_fontStyleSetMap.end()) {
+        return it->second.get();
+    }
+    return nullptr;
+}
+
 void OH_Drawing_FontMgrDestroy(OH_Drawing_FontMgr* drawingFontMgr)
 {
     if (drawingFontMgr == nullptr) {
@@ -266,7 +279,9 @@ void OH_Drawing_FontStyleSetFreeStyleName(char** styleName)
 OH_Drawing_Typeface* OH_Drawing_FontStyleSetMatchStyle(
     OH_Drawing_FontStyleSet* fontStyleSet, OH_Drawing_FontStyleStruct fontStyleStruct)
 {
-    FontStyleSet* converFontStyleSet = reinterpret_cast<FontStyleSet*>(fontStyleSet);
+    // Validate the handle against the registry instead of trusting the raw pointer, otherwise a
+    // caller-controlled value (or an already destroyed set) is dereferenced as a FontStyleSet.
+    FontStyleSet* converFontStyleSet = CastToFontStyleSet(fontStyleSet);
     if (converFontStyleSet == nullptr) {
         return nullptr;
     }
