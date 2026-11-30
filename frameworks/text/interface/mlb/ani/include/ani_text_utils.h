@@ -216,6 +216,15 @@ ani_status AniTextUtils::ReadOptionalArrayField(
         return result;
     }
 
+    // The property is declared as an array in ArkTS but arrives as a raw ref; reading a non-array
+    // ref as ani_array is undefined behaviour.
+    ani_boolean isArray = ANI_FALSE;
+    result = env->Object_InstanceOf(
+        reinterpret_cast<ani_object>(ref), AniGlobalClass::GetInstance().aniArray, &isArray);
+    if (result != ANI_OK || !isArray) {
+        TEXT_LOGE("Field is not an array");
+        return ANI_INVALID_ARGS;
+    }
     ani_array arrayObj = reinterpret_cast<ani_array>(ref);
     ani_size length;
     result = env->Array_GetLength(arrayObj, &length);
@@ -247,6 +256,15 @@ ani_status AniTextUtils::ReadArrayField(
         return result;
     }
 
+    // The property is declared as an array in ArkTS but arrives as a raw ref; reading a non-array
+    // ref as ani_array is undefined behaviour.
+    ani_boolean isArray = ANI_FALSE;
+    result = env->Object_InstanceOf(
+        reinterpret_cast<ani_object>(ref), AniGlobalClass::GetInstance().aniArray, &isArray);
+    if (result != ANI_OK || !isArray) {
+        TEXT_LOGE("Field is not an array");
+        return ANI_INVALID_ARGS;
+    }
     ani_array arrayObj = reinterpret_cast<ani_array>(ref);
     ani_size length;
     result = env->Array_GetLength(arrayObj, &length);
