@@ -30,6 +30,7 @@
 #include "rs_render_composer_manager.h"
 #include "zidl/rs_client_to_service_connection_stub.h"
 #include "screen_manager/public/rs_screen_manager_agent.h"
+#include "delayed_resource/rs_delayed_resource_handler.h"
 #include "vsync/vsync_manager.h"
 #include "iremote_object.h"
 #include "render_server/rs_render_service_agent.h"
@@ -63,6 +64,11 @@ public:
     }
 
     void RegisterRemoteRefreshCallback() override;
+
+    ErrCode SetDelayedCleanupEnabled(bool isDelayedCleanup) override;
+    ErrCode TriggerImmediateCleanup(pid_t targetPid) override;
+    void SetDelayedResourceHandler(const sptr<RSDelayedResourceHandler>& handler);
+
     void ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type) override;
 
 private:
@@ -471,6 +477,7 @@ private:
     };
     friend class RSConnectionRefreshRecipient;
     sptr<RSConnectionRefreshRecipient> connRefreshRecipient_;
+    sptr<RSDelayedResourceHandler> delayedResourceHandler_;
 
     mutable std::mutex mutex_;
     bool cleanDone_ = false;
@@ -485,6 +492,7 @@ private:
     friend class RSProfiler;
 #endif
     friend class RSRenderServiceStub;
+    friend class RSRenderService;
 };
 } // namespace Rosen
 } // namespace OHOS

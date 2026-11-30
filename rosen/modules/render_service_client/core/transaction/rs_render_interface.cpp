@@ -800,6 +800,13 @@ void RSRenderInterface::SetOnRenderProcessDiedCallback(const std::function<void(
     renderPipelineClient_->SetOnRenderProcessDiedCallback(callback);
 }
 
+void RSRenderInterface::SetRenderDelayedCleanupEnabled(bool enabled)
+{
+    RS_TRACE_NAME("SetRenderDelayedCleanupEnabled");
+    ROSEN_LOGI("RSRenderInterface::%{public}s enabled=%{public}d", __func__, enabled);
+    renderPipelineClient_->SetRenderDelayedCleanupEnabled(enabled);
+}
+
 bool RSRenderInterface::SetDelegateMode(NodeId id, bool isDelegateMode)
 {
     return renderPipelineClient_->SetDelegateMode(id, isDelegateMode, getpid());

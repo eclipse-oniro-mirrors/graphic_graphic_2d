@@ -1233,6 +1233,20 @@ void RSInterfaces::NotifyScreenSwitched()
     renderServiceClient_->NotifyScreenSwitched();
 }
 
+void RSInterfaces::SetDelayedCleanupEnabled(bool enabled)
+{
+    RS_TRACE_NAME("SetDelayedCleanupEnabled");
+    ROSEN_LOGI("RSInterfaces::%{public}s enabled=%{public}d", __func__, enabled);
+    renderServiceClient_->SetDelayedCleanupEnabled(enabled);
+}
+
+void RSInterfaces::TriggerImmediateCleanup(pid_t targetPid)
+{
+    RS_TRACE_NAME("TriggerImmediateCleanup");
+    ROSEN_LOGI("RSInterfaces::%{public}s targetPid=%{public}d", __func__, static_cast<int>(targetPid));
+    renderServiceClient_->TriggerImmediateCleanup(targetPid);
+}
+
 void RSInterfaces::SetWindowContainer(NodeId nodeId, bool value)
 {
 }

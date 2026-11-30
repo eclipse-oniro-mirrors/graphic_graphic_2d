@@ -150,6 +150,8 @@ public:
         std::shared_ptr<SurfaceCaptureCallback> callback, const RSSurfaceCaptureConfig& captureConfig,
         bool checkDrmAndSurfaceLock);
 
+    void SetRenderDelayedCleanupEnabled(bool enabled);
+
     bool FreezeScreen(NodeId id, bool isFreeze, bool needSync = false);
 
     bool TakeUICaptureInRange(

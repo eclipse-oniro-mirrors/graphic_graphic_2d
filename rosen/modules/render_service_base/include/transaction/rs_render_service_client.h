@@ -444,6 +444,10 @@ public:
 
     void NotifyScreenSwitched();
 
+    void SetDelayedCleanupEnabled(bool enabled);
+
+    void TriggerImmediateCleanup(pid_t targetPid);
+
     void ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type);
 
     int32_t RegisterSelfDrawingNodeRectChangeCallback(

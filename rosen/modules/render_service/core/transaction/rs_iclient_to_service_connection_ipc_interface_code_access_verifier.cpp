@@ -392,6 +392,14 @@ bool RSIClientToServiceConnectionInterfaceCodeAccessVerifier::IsExclusiveVerific
             hasPermission = IsSystemCalling(codeEnumTypeName_ + "::NOTIFY_SOFT_VSYNC_RATE_DISCOUNT_EVENT");
             break;
         }
+        case static_cast<CodeUnderlyingType>(CodeEnumType::SET_DELAYED_CLEANUP_ENABLED): {
+            hasPermission = IsSystemCalling(codeEnumTypeName_ + "::SET_DELAYED_CLEANUP_ENABLED");
+            break;
+        }
+        case static_cast<CodeUnderlyingType>(CodeEnumType::TRIGGER_IMMEDIATE_CLEANUP): {
+            hasPermission = IsSystemCalling(codeEnumTypeName_ + "::TRIGGER_IMMEDIATE_CLEANUP");
+            break;
+        }
         case static_cast<CodeUnderlyingType>(CodeEnumType::NOTIFY_DYNAMIC_MODE_EVENT): {
             hasPermission = IsSystemCalling(codeEnumTypeName_ + "::NOTIFY_DYNAMIC_MODE_EVENT");
             break;

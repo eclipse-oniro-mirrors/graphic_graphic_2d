@@ -2028,6 +2028,26 @@ void RSRenderServiceClient::NotifyScreenSwitched()
     clientToService->NotifyScreenSwitched();
 }
 
+void RSRenderServiceClient::SetDelayedCleanupEnabled(bool enabled)
+{
+    auto clientToService = RSRenderServiceConnectHub::GetClientToServiceConnection();
+    if (clientToService == nullptr) {
+        ROSEN_LOGE("RSRenderServiceClient::%{public}s clientToService is nullptr", __func__);
+        return;
+    }
+    clientToService->SetDelayedCleanupEnabled(enabled);
+}
+
+void RSRenderServiceClient::TriggerImmediateCleanup(pid_t targetPid)
+{
+    auto clientToService = RSRenderServiceConnectHub::GetClientToServiceConnection();
+    if (clientToService == nullptr) {
+        ROSEN_LOGE("RSRenderServiceClient::%{public}s clientToService is nullptr", __func__);
+        return;
+    }
+    clientToService->TriggerImmediateCleanup(targetPid);
+}
+
 class CustomSelfDrawingNodeRectChangeCallback : public RSSelfDrawingNodeRectChangeCallbackStub
 {
 public:

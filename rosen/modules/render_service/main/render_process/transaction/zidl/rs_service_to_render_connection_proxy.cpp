@@ -1394,6 +1394,29 @@ int32_t RSServiceToRenderConnectionProxy::GetPidGpuMemoryInMB(pid_t pid, float& 
     return err;
 }
 
+ErrCode RSServiceToRenderConnectionProxy::TriggerImmediateCleanup(pid_t targetPid)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    if (!data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor())) {
+        ROSEN_LOGE("%{public}s: WriteInterfaceToken failed.", __func__);
+        return WRITE_PARCEL_ERR;
+    }
+    if (!data.WriteInt32(targetPid)) {
+        ROSEN_LOGE("%{public}s: WriteInt32 targetPid failed.", __func__);
+        return WRITE_PARCEL_ERR;
+    }
+    option.SetFlags(MessageOption::TF_ASYNC);
+    uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::TRIGGER_IMMEDIATE_CLEANUP);
+    int32_t err = Remote()->SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        ROSEN_LOGE("%{public}s: SendRequest err.", __func__);
+        return ERR_INVALID_VALUE;
+    }
+    return ERR_OK;
+}
+
 ErrCode RSServiceToRenderConnectionProxy::RepaintEverything()
 {
     MessageParcel data;

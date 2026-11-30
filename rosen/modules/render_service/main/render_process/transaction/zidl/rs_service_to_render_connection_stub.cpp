@@ -407,6 +407,16 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
             SetVmaCacheStatus(flag);
             break;
         }
+        case static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::TRIGGER_IMMEDIATE_CLEANUP): {
+            pid_t targetPid;
+            if (!data.ReadInt32(targetPid)) {
+                RS_LOGE("RSServiceToRenderStub::TRIGGER_IMMEDIATE_CLEANUP Read pid failed!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            ret = TriggerImmediateCleanup(targetPid);
+            break;
+        }
         case static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::SET_UIFIRST_SCALE): {
             float scaleFactor { 1.0f };
             if (!data.ReadFloat(scaleFactor)) {

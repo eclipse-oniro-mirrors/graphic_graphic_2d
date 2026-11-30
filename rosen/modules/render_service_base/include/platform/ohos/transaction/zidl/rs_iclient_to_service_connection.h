@@ -456,6 +456,10 @@ public:
 
     virtual void RegisterRemoteRefreshCallback() = 0;
 
+    virtual ErrCode SetDelayedCleanupEnabled(bool isDelayedCleanup) = 0;
+
+    virtual ErrCode TriggerImmediateCleanup(pid_t targetPid) = 0;
+
     virtual void ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type) = 0;
 #endif
 };

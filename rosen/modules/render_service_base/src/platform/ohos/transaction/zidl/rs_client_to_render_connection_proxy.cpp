@@ -998,6 +998,30 @@ ErrCode RSClientToRenderConnectionProxy::SetWindowFreezeImmediately(NodeId id, b
     return ERR_OK;
 }
 
+ErrCode RSClientToRenderConnectionProxy::SetRenderDelayedCleanupEnabled(bool isDelayedCleanup)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    if (!data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor())) {
+        ROSEN_LOGE("%{public}s WriteInterfaceToken err", __func__);
+        return ERR_INVALID_VALUE;
+    }
+    if (!data.WriteBool(isDelayedCleanup)) {
+        ROSEN_LOGE("%{public}s: WriteBool err.", __func__);
+        return ERR_INVALID_VALUE;
+    }
+    option.SetFlags(MessageOption::TF_ASYNC);
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToRenderConnectionInterfaceCode::SET_RENDER_DELAYED_CLEANUP_ENABLED);
+    int32_t err = SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        ROSEN_LOGE("%{public}s SendRequest() error[%{public}d]", __func__, err);
+        return ERR_INVALID_VALUE;
+    }
+    return ERR_OK;
+}
+
 ErrCode RSClientToRenderConnectionProxy::TakeSurfaceCaptureWithAllWindows(NodeId id,
     sptr<RSISurfaceCaptureCallback> callback, const RSSurfaceCaptureConfig& captureConfig,
     bool checkDrmAndSurfaceLock, RSSurfaceCapturePermissions /*permissions*/)
