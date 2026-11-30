@@ -1033,7 +1033,14 @@ void OH_Drawing_SetTextStyleEllipsis(OH_Drawing_TextStyle* style, const char* el
         return;
     }
     std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> converter;
-    std::u16string u16Ellipsis = converter.from_bytes(ellipsis);
+    std::u16string u16Ellipsis;
+    try {
+        u16Ellipsis = converter.from_bytes(ellipsis);
+    } catch (const std::exception&) {
+        // Invalid UTF-8 must not propagate an exception across the C ABI.
+        TEXT_LOGE("Invalid UTF-8 ellipsis");
+        return;
+    }
     ConvertToOriginalText<TextStyle>(style)->ellipsis = u16Ellipsis;
 }
 
@@ -3375,6 +3382,11 @@ bool OH_Drawing_TypographyStyleIsHintEnabled(OH_Drawing_TypographyStyle* style)
 void OH_Drawing_SetTypographyStyleTextStrutStyle(OH_Drawing_TypographyStyle* style, OH_Drawing_StrutStyle* strutstyle)
 {
     if (style == nullptr || strutstyle == nullptr) {
+        return;
+    }
+    // A non-zero size with a null array would make the family loop read out of bounds.
+    if (strutstyle->familiesSize > 0 && strutstyle->families == nullptr) {
+        TEXT_LOGE("Invalid strut style families");
         return;
     }
     OH_Drawing_SetTypographyTextLineStyleFontWeight(style, strutstyle->weight);

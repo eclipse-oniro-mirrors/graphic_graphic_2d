@@ -46,7 +46,7 @@ inline T1* ConvertToOriginalText(T2* ptr)
 
 [[maybe_unused]] static bool ConvertToString(const uint8_t* data, size_t len, std::string& fullNameString)
 {
-    if (data == nullptr || len == 0) {
+    if (data == nullptr || len == 0 || (len % sizeof(char16_t)) != 0) {
         return false;
     }
 

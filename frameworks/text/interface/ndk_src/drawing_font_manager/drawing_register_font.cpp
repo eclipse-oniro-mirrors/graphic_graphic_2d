@@ -16,8 +16,10 @@
 #ifdef ENABLE_OHOS_ENHANCE
 #include <filesystem>
 #endif
+#include <cinttypes>
 #include <cstdlib>
 #include <fstream>
+#include <new>
 
 #include "drawing_register_font.h"
 #include "rosen_text/font_collection.h"
@@ -27,6 +29,7 @@
 #include "text/typeface.h"
 #include "utils/log.h"
 #include "utils/text_histogram.h"
+#include "utils/text_log.h"
 
 using namespace OHOS::Rosen;
 
@@ -93,12 +96,23 @@ uint32_t LoadFontDataFromFile(const std::string& path, std::unique_ptr<char[]>& 
         ifs.close();
         return ERROR_BUFFER_SIZE_ZERO;
     }
+    // A single font file above this bound is treated as malformed instead of being loaded into memory.
+    constexpr std::streamsize MAX_FONT_FILE_SIZE = 256 * 1024 * 1024;
+    if (size > MAX_FONT_FILE_SIZE) {
+        TEXT_LOGE("Font file too large, size %{public}" PRId64, static_cast<int64_t>(size));
+        ifs.close();
+        return ERROR_GET_SIZE_FAILED;
+    }
     ifs.seekg(ifs.beg);
     if (!ifs.good()) {
         ifs.close();
         return ERROR_SEEK_FAILED;
     }
-    buffer = std::make_unique<char[]>(size);
+    buffer.reset(new (std::nothrow) char[size]);
+    if (buffer == nullptr) {
+        ifs.close();
+        return ERROR_READ_FILE_FAILED;
+    }
     ifs.read(buffer.get(), size);
     if (!ifs.good()) {
         ifs.close();
