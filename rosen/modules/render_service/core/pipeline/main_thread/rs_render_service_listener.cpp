@@ -246,7 +246,7 @@ void RSRenderServiceListener::OnCleanCache(uint32_t *bufSeqNum)
             node->OnCleanCache(tmpSet);
             handler->EnqueueAndFlushGPUCacheCleanup(tmpSet);
         });
-    RS_TRACE_NAME_FMT("RSRenderServiceListener::OnCleanCache cleanCacheBufSeqNum:%d, nodeId:%" PRId64,
+    RS_TRACE_NAME_FMT("RSRenderServiceListener::OnCleanCache cleanCacheBufSeqNum:%d nodeId:%" PRId64,
                       bufSeqNumValue, nodeId_);
     CleanLayerBufferCache();
 }
