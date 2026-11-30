@@ -157,14 +157,23 @@ ani_status AniTextUtils::ReadOptionalEnumField(ani_env* env, ani_object obj, con
 {
     ani_ref ref = nullptr;
     ani_status result = AniTextUtils::ReadOptionalField(env, obj, getPropertyMethod, ref);
-    if (result == ANI_OK && ref != nullptr) {
-        ani_size index = 0;
-        result = env->EnumItem_GetIndex(reinterpret_cast<ani_enum_item>(ref), &index);
-        if (result == ANI_OK && index < enumValues.size()) {
-            value = static_cast<EnumType>(enumValues[index]);
-        }
+    if (result != ANI_OK) {
+        return result;
     }
-    return result;
+    if (ref == nullptr) {
+        return ANI_OK;   // not set: the caller keeps its default value
+    }
+    ani_size index = 0;
+    result = env->EnumItem_GetIndex(reinterpret_cast<ani_enum_item>(ref), &index);
+    if (result != ANI_OK) {
+        return result;
+    }
+    if (index >= enumValues.size()) {
+        TEXT_LOGE("Enum index %{public}zu out of range", index);
+        return ANI_INVALID_ARGS;
+    }
+    value = static_cast<EnumType>(enumValues[index]);
+    return ANI_OK;
 };
 
 template <typename EnumType>
@@ -173,14 +182,24 @@ ani_status AniTextUtils::ReadEnumField(ani_env* env, ani_object obj, const std::
 {
     ani_ref ref = nullptr;
     ani_status result = env->Object_CallMethod_Ref(obj, getPropertyMethod, &ref);
-    if (result == ANI_OK && ref != nullptr) {
-        ani_size index = 0;
-        result = env->EnumItem_GetIndex(reinterpret_cast<ani_enum_item>(ref), &index);
-        if (result == ANI_OK && index < enumValues.size()) {
-            value = static_cast<EnumType>(enumValues[index]);
-        }
+    if (result != ANI_OK) {
+        return result;
     }
-    return result;
+    if (ref == nullptr) {
+        TEXT_LOGE("Enum field is null");
+        return ANI_INVALID_ARGS;
+    }
+    ani_size index = 0;
+    result = env->EnumItem_GetIndex(reinterpret_cast<ani_enum_item>(ref), &index);
+    if (result != ANI_OK) {
+        return result;
+    }
+    if (index >= enumValues.size()) {
+        TEXT_LOGE("Enum index %{public}zu out of range", index);
+        return ANI_INVALID_ARGS;
+    }
+    value = static_cast<EnumType>(enumValues[index]);
+    return ANI_OK;
 };
 
 template <typename T, typename Converter>

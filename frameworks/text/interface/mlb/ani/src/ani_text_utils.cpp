@@ -18,6 +18,7 @@
 #include <cstdarg>
 #include <cstdint>
 #include <fstream>
+#include <new>
 #include <sstream>
 #include <string>
 
@@ -278,18 +279,32 @@ AniTextResult AniTextUtils::ReadFile(const std::string& filePath, size_t& dataLe
     if (file.fail()) {
         return AniTextResult::Error(MLB::ERROR_FILE_SEEK_FAILED);
     }
-    int length = file.tellg();
-    if (length == -1) {
+    // tellg returns a 64-bit stream position; storing it in int truncated files above 2GB into a
+    // negative length. Keep the wide type and validate before narrowing.
+    std::streamoff length = file.tellg();
+    if (file.fail() || length < 0) {
         TEXT_LOGE("Failed to get file length:%{public}s", filePath.c_str());
         file.close();
         return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
-    } else if (length == 0) {
+    }
+    if (length == 0) {
         TEXT_LOGE("File is empty: %{public}s", filePath.c_str());
         file.close();
         return AniTextResult::Error(MLB::ERROR_FILE_EMPTY);
     }
+    // A single font file above this bound is treated as malformed instead of being loaded.
+    constexpr std::streamoff MAX_FONT_FILE_SIZE = 256LL * 1024 * 1024;
+    if (length > MAX_FONT_FILE_SIZE) {
+        TEXT_LOGE("File too large:%{public}s", filePath.c_str());
+        file.close();
+        return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
+    }
     dataLen = static_cast<size_t>(length);
-    data = std::make_unique<uint8_t[]>(dataLen);
+    data.reset(new (std::nothrow) uint8_t[dataLen]);
+    if (data == nullptr) {
+        file.close();
+        return AniTextResult::Error(MLB::ERROR_FILE_READ_FAILED);
+    }
     file.seekg(0, std::ios::beg);
     file.read(reinterpret_cast<char*>(data.get()), dataLen);
     if (file.fail()) {

@@ -144,7 +144,14 @@ bool IsCollectionFont(const std::string& fileName, int& outFontCount)
         outFontCount = 0;
         return false;
     }
-    outFontCount = static_cast<int>(ReadUInt32BE(header + OFFSET_TTC_FONT_COUNT));
+    uint32_t rawCount = ReadUInt32BE(header + OFFSET_TTC_FONT_COUNT);
+    // The count comes straight from the font file; narrowing an oversized value to int would turn it
+    // into a negative count that callers cast back to a huge unsigned value.
+    if (rawCount == 0 || rawCount > static_cast<uint32_t>(std::numeric_limits<int>::max())) {
+        outFontCount = 0;
+        return false;
+    }
+    outFontCount = static_cast<int>(rawCount);
     return true;
 }
 
