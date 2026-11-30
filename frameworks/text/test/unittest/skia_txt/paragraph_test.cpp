@@ -22,6 +22,7 @@
 #include "paragraph_impl.h"
 #include "paragraph_style.h"
 #include "text_style.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -392,6 +393,9 @@ HWTEST_F(ParagraphTest, ParagraphTest014, TestSize.Level0)
  */
 HWTEST_F(ParagraphTest, ParagraphHyphenTest001, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OHOS::Rosen::SPText::TextStyle style;
     style.fontSize = 50;
     ParagraphStyle paragraphStyle;
@@ -431,6 +435,9 @@ HWTEST_F(ParagraphTest, ParagraphHyphenTest001, TestSize.Level0)
  */
 HWTEST_F(ParagraphTest, ParagraphHyphenTest002, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     ParagraphStyle paragraphStyle;
     paragraphStyle.maxLines = 10;
     paragraphStyle.fontSize = 72;
@@ -469,6 +476,9 @@ HWTEST_F(ParagraphTest, ParagraphHyphenTest002, TestSize.Level0)
  */
 HWTEST_F(ParagraphTest, ParagraphHyphenTest003, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OHOS::Rosen::SPText::TextStyle style;
     style.fontSize = 50;
     ParagraphStyle paragraphStyle;
@@ -527,6 +537,9 @@ HWTEST_F(ParagraphTest, ParagraphHyphenTest003, TestSize.Level0)
  */
 HWTEST_F(ParagraphTest, ParagraphHyphenTest004, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OHOS::Rosen::SPText::TextStyle bigStyle;
     bigStyle.fontSize = 60;
     OHOS::Rosen::SPText::TextStyle smallStyle;
@@ -580,6 +593,9 @@ HWTEST_F(ParagraphTest, ParagraphHyphenTest004, TestSize.Level0)
  */
 HWTEST_F(ParagraphTest, ParagraphTest016, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OHOS::Rosen::SPText::TextStyle style;
     style.fontSize = 30;
     ParagraphStyle paragraphStyle;
@@ -664,6 +680,9 @@ HWTEST_F(ParagraphTest, ParagraphTestMiddleEllipsis001, TestSize.Level0)
  */
 HWTEST_F(ParagraphTest, ParagraphTestMiddleEllipsis002, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     size_t maxLines = 1;
     PrepareMiddleEllipsis(maxLines, u"...", u"ျမင့္ေသာ ႏွလုံးခုန္ႏႈန္း သတ္မွတ္ခ်က္");
     paragraphMiddleEllipsis_->Layout(320);
@@ -709,6 +728,9 @@ HWTEST_F(ParagraphTest, ParagraphTestMiddleEllipsis004, TestSize.Level0)
  */
 HWTEST_F(ParagraphTest, ParagraphTestMiddleEllipsis005, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     size_t maxLines = 1;
     PrepareMiddleEllipsis(maxLines, u"...", u"བོད་སྐད་ནི་སྒྲ་གཉིས་ཀྱི་བྱུས་དང་སྤྱི་ཚད་ཁུར་སྒྲ་སེམས་བཞིན་ཡོད།");
     paragraphMiddleEllipsis_->Layout(200);

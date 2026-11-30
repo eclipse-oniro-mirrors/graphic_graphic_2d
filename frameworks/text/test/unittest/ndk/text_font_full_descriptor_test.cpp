@@ -21,6 +21,7 @@
 #include "gtest/gtest.h"
 #include "string_ex.h"
 #include "text/font_variation_info.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -287,6 +288,9 @@ HWTEST_F(NdkFontFullDescriptorTest, NdkFontFullDescriptorTestGetDescriptorsFromS
  */
 HWTEST_F(NdkFontFullDescriptorTest, NdkFontFullDescriptorTestGetDescriptorsFromStreamCjkTtc, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     std::vector<char> content;
     EXPECT_TRUE(OHOS::LoadBufferFromFile(CJK_FILE, content));
     OH_Drawing_Array* fontFullDescArr = OH_Drawing_GetFontFullDescriptorsFromStream(content.data(), content.size());
@@ -332,6 +336,16 @@ HWTEST_F(NdkFontFullDescriptorTest, NdkFontFullDescriptorTestGetDescriptorsFromS
     }
 }
 
+static void CheckStringAttribute(const OH_Drawing_FontFullDescriptor* desc,
+    OH_Drawing_FontFullDescriptorAttributeId id, const std::string& expected)
+{
+    OH_Drawing_String str;
+    OH_Drawing_GetFontFullDescriptorAttributeString(desc, id, &str);
+    EXPECT_EQ(expected,
+        OHOS::Str16ToStr8(std::u16string(reinterpret_cast<char16_t*>(str.strData), str.strLen / sizeof(char16_t))));
+    free(str.strData);
+}
+
 /*
  * @tc.name: NdkFontFullDescriptorTestGetDescriptorLocalAndMetadataAttributes
  * @tc.desc: test for OH_Drawing_GetFontFullDescriptorAttributeString with local attribute id
@@ -339,6 +353,9 @@ HWTEST_F(NdkFontFullDescriptorTest, NdkFontFullDescriptorTestGetDescriptorsFromS
  */
 HWTEST_F(NdkFontFullDescriptorTest, NdkFontFullDescriptorTestGetDescriptorLocalAndMetadataAttributes, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_Array* fontFullDescArr = OH_Drawing_GetFontFullDescriptorsFromPath(NOTO_SANS_FILE);
     EXPECT_NE(fontFullDescArr, nullptr);
     size_t size = OH_Drawing_GetDrawingArraySize(fontFullDescArr);
@@ -346,42 +363,15 @@ HWTEST_F(NdkFontFullDescriptorTest, NdkFontFullDescriptorTestGetDescriptorLocalA
     auto desc = OH_Drawing_GetFontFullDescriptorByIndex(fontFullDescArr, 0);
     EXPECT_NE(desc, nullptr);
 
+    CheckStringAttribute(desc, FULL_DESCRIPTOR_ATTR_S_LOCAL_POSTSCRIPT_NAME, NOTO_SANS_DESC.localPostscriptName);
+    CheckStringAttribute(desc, FULL_DESCRIPTOR_ATTR_S_LOCAL_FULL_NAME, NOTO_SANS_DESC.localFullName);
+    CheckStringAttribute(desc, FULL_DESCRIPTOR_ATTR_S_LOCAL_FAMILY_NAME, NOTO_SANS_DESC.localFamilyName);
+    CheckStringAttribute(desc, FULL_DESCRIPTOR_ATTR_S_LOCAL_SUB_FAMILY_NAME, NOTO_SANS_DESC.localSubFamilyName);
+    CheckStringAttribute(desc, FULL_DESCRIPTOR_ATTR_S_VERSION, NOTO_SANS_DESC.version);
+    CheckStringAttribute(desc, FULL_DESCRIPTOR_ATTR_S_MANUFACTURE, NOTO_SANS_DESC.manufacture);
+    CheckStringAttribute(desc, FULL_DESCRIPTOR_ATTR_S_COPYRIGHT, NOTO_SANS_DESC.copyright);
+
     OH_Drawing_String str;
-    OH_Drawing_GetFontFullDescriptorAttributeString(desc, FULL_DESCRIPTOR_ATTR_S_LOCAL_POSTSCRIPT_NAME, &str);
-    EXPECT_EQ(NOTO_SANS_DESC.localPostscriptName,
-        OHOS::Str16ToStr8(std::u16string(reinterpret_cast<char16_t*>(str.strData), str.strLen / sizeof(char16_t))));
-    free(str.strData);
-
-    OH_Drawing_GetFontFullDescriptorAttributeString(desc, FULL_DESCRIPTOR_ATTR_S_LOCAL_FULL_NAME, &str);
-    EXPECT_EQ(NOTO_SANS_DESC.localFullName,
-        OHOS::Str16ToStr8(std::u16string(reinterpret_cast<char16_t*>(str.strData), str.strLen / sizeof(char16_t))));
-    free(str.strData);
-
-    OH_Drawing_GetFontFullDescriptorAttributeString(desc, FULL_DESCRIPTOR_ATTR_S_LOCAL_FAMILY_NAME, &str);
-    EXPECT_EQ(NOTO_SANS_DESC.localFamilyName,
-        OHOS::Str16ToStr8(std::u16string(reinterpret_cast<char16_t*>(str.strData), str.strLen / sizeof(char16_t))));
-    free(str.strData);
-
-    OH_Drawing_GetFontFullDescriptorAttributeString(desc, FULL_DESCRIPTOR_ATTR_S_LOCAL_SUB_FAMILY_NAME, &str);
-    EXPECT_EQ(NOTO_SANS_DESC.localSubFamilyName,
-        OHOS::Str16ToStr8(std::u16string(reinterpret_cast<char16_t*>(str.strData), str.strLen / sizeof(char16_t))));
-    free(str.strData);
-
-    OH_Drawing_GetFontFullDescriptorAttributeString(desc, FULL_DESCRIPTOR_ATTR_S_VERSION, &str);
-    EXPECT_EQ(NOTO_SANS_DESC.version,
-        OHOS::Str16ToStr8(std::u16string(reinterpret_cast<char16_t*>(str.strData), str.strLen / sizeof(char16_t))));
-    free(str.strData);
-
-    OH_Drawing_GetFontFullDescriptorAttributeString(desc, FULL_DESCRIPTOR_ATTR_S_MANUFACTURE, &str);
-    EXPECT_EQ(NOTO_SANS_DESC.manufacture,
-        OHOS::Str16ToStr8(std::u16string(reinterpret_cast<char16_t*>(str.strData), str.strLen / sizeof(char16_t))));
-    free(str.strData);
-
-    OH_Drawing_GetFontFullDescriptorAttributeString(desc, FULL_DESCRIPTOR_ATTR_S_COPYRIGHT, &str);
-    EXPECT_EQ(NOTO_SANS_DESC.copyright,
-        OHOS::Str16ToStr8(std::u16string(reinterpret_cast<char16_t*>(str.strData), str.strLen / sizeof(char16_t))));
-    free(str.strData);
-
     OH_Drawing_GetFontFullDescriptorAttributeString(desc, FULL_DESCRIPTOR_ATTR_S_TRADEMARK, &str);
     std::string trademarkRes =
         OHOS::Str16ToStr8(std::u16string(reinterpret_cast<char16_t*>(str.strData), str.strLen / sizeof(char16_t)));
@@ -389,10 +379,7 @@ HWTEST_F(NdkFontFullDescriptorTest, NdkFontFullDescriptorTestGetDescriptorLocalA
     EXPECT_EQ(trademarkRes.size(), notoSansTrademarkSize);
     free(str.strData);
 
-    OH_Drawing_GetFontFullDescriptorAttributeString(desc, FULL_DESCRIPTOR_ATTR_S_LICENSE, &str);
-    EXPECT_EQ(NOTO_SANS_DESC.license,
-        OHOS::Str16ToStr8(std::u16string(reinterpret_cast<char16_t*>(str.strData), str.strLen / sizeof(char16_t))));
-    free(str.strData);
+    CheckStringAttribute(desc, FULL_DESCRIPTOR_ATTR_S_LICENSE, NOTO_SANS_DESC.license);
 
     int32_t intAttr;
     OH_Drawing_GetFontFullDescriptorAttributeInt(desc, FULL_DESCRIPTOR_ATTR_I_INDEX, &intAttr);
@@ -489,6 +476,9 @@ HWTEST_F(NdkFontFullDescriptorTest, NdkFontFullDescriptorTestSymbolFontVariation
  */
 HWTEST_F(NdkFontFullDescriptorTest, NdkFontFullDescriptorTestGetDescriptorByFullName, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     const OH_Drawing_FontFullDescriptor* desc = OH_Drawing_GetFontFullDescriptorByFullName(nullptr,
         OH_Drawing_SystemFontType::ALL);
     EXPECT_EQ(desc, nullptr);

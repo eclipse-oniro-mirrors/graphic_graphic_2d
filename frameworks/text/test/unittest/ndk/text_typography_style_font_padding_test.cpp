@@ -23,6 +23,7 @@
 #include "modules/skparagraph/src/ParagraphImpl.h"
 #include "rosen_text/ref_count_holder.h"
 #include "rosen_text/typography.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -127,6 +128,9 @@ HWTEST_F(NdkTypographyStyleTest, IncludeFontPaddingEnglishMultiLine, TestSize.Le
  */
 HWTEST_F(NdkTypographyStyleTest, IncludeFontPaddingBurmeseMultiLine, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
     ASSERT_NE(typoStyle, nullptr);
     OH_Drawing_SetTypographyStyleAttributeBool(typoStyle,
@@ -406,6 +410,9 @@ HWTEST_F(NdkTypographyStyleTest, IncludeFontPaddingGetter, TestSize.Level0)
  */
 HWTEST_F(NdkTypographyStyleTest, IncludeFontPaddingTibetanMultiLine, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
     ASSERT_NE(typoStyle, nullptr);
     OH_Drawing_SetTypographyStyleAttributeBool(typoStyle,
@@ -443,6 +450,9 @@ HWTEST_F(NdkTypographyStyleTest, IncludeFontPaddingTibetanMultiLine, TestSize.Le
  */
 HWTEST_F(NdkTypographyStyleTest, IncludeFontPaddingDevanagariMultiLine, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
     ASSERT_NE(typoStyle, nullptr);
     OH_Drawing_SetTypographyStyleAttributeBool(typoStyle,
@@ -480,6 +490,9 @@ HWTEST_F(NdkTypographyStyleTest, IncludeFontPaddingDevanagariMultiLine, TestSize
  */
 HWTEST_F(NdkTypographyStyleTest, IncludeFontPaddingThaiMultiLine, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
     ASSERT_NE(typoStyle, nullptr);
     OH_Drawing_SetTypographyStyleAttributeBool(typoStyle,
@@ -545,6 +558,9 @@ HWTEST_F(NdkTypographyStyleTest, IncludeFontPaddingJapanese, TestSize.Level0)
  */
 HWTEST_F(NdkTypographyStyleTest, IncludeFontPaddingKorean, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
     ASSERT_NE(typoStyle, nullptr);
     OH_Drawing_SetTypographyStyleAttributeBool(typoStyle,
@@ -573,6 +589,9 @@ HWTEST_F(NdkTypographyStyleTest, IncludeFontPaddingKorean, TestSize.Level0)
  */
 HWTEST_F(NdkTypographyStyleTest, IncludeFontPaddingThai, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
     ASSERT_NE(typoStyle, nullptr);
     OH_Drawing_SetTypographyStyleAttributeBool(typoStyle,
@@ -741,6 +760,9 @@ HWTEST_F(NdkTypographyStyleTest, IncludeFontPaddingUyghur, TestSize.Level0)
  */
 HWTEST_F(NdkTypographyStyleTest, IncludeFontPaddingBurmese, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
     ASSERT_NE(typoStyle, nullptr);
     OH_Drawing_SetTypographyStyleAttributeBool(typoStyle,

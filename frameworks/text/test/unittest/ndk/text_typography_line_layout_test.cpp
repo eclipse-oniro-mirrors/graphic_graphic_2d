@@ -31,6 +31,7 @@
 #include "rosen_text/typography.h"
 #include "text_style.h"
 #include "typography_types.h"
+#include "text_test_skip.h"
 
 using namespace OHOS::Rosen;
 using namespace testing;
@@ -40,6 +41,18 @@ namespace OHOS {
 namespace {
 const double MAX_WIDTH = 800.0;
 constexpr static float FLOAT_DATA_EPSILON = 1e-6f;
+
+static void CheckTextlineStyleFontFamilies(OH_Drawing_TypographyStyle* typoStyle,
+    const char* const fontFamilies[], size_t expectedCount)
+{
+    size_t fontFamilyCount = 0;
+    char** fontFamiliesResult = OH_Drawing_TypographyTextlineStyleGetFontFamilies(typoStyle, &fontFamilyCount);
+    EXPECT_EQ(fontFamilyCount, expectedCount);
+    for (size_t i = 0; i < fontFamilyCount; i++) {
+        EXPECT_STREQ(fontFamilies[i], fontFamiliesResult[i]);
+    }
+    OH_Drawing_TypographyTextlineStyleDestroyFontFamilies(fontFamiliesResult, fontFamilyCount);
+}
 } // namespace
 
 class NdkTypographyLineLayoutTest : public testing::Test {};
@@ -51,6 +64,9 @@ class NdkTypographyLineLayoutTest : public testing::Test {};
  */
 HWTEST_F(NdkTypographyLineLayoutTest, TypographyDidExceedMaxLinesFalse, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     std::vector<pair<int, double>> lineResult = { { 75, 796.899231 }, { 59, 780.399231 }, { 59, 750.999268 },
         { 59, 773.041809 }, { 59, 774.646362 }, { 68, 595.349548 }, { 59, 349.772766 } };
     OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
@@ -69,12 +85,7 @@ HWTEST_F(NdkTypographyLineLayoutTest, TypographyDidExceedMaxLinesFalse, TestSize
     OH_Drawing_TypographyHandlerAddText(handler, text);
     OH_Drawing_Typography* typography = OH_Drawing_CreateTypography(handler);
     OH_Drawing_TypographyLayout(typography, MAX_WIDTH);
-    size_t fontFamilyCount = 0;
-    char** fontFamiliesResult = OH_Drawing_TypographyTextlineStyleGetFontFamilies(typoStyle, &fontFamilyCount);
-    EXPECT_EQ(fontFamilyCount, 2);
-    for (size_t i = 0; i < fontFamilyCount; i++) {
-        EXPECT_STREQ(fontFamilies[i], fontFamiliesResult[i]);
-    }
+    CheckTextlineStyleFontFamilies(typoStyle, fontFamilies, 2);
     int lineCount = OH_Drawing_TypographyGetLineCount(typography);
     EXPECT_NEAR(OH_Drawing_TypographyGetLongestLine(typography), 796.899231, FLOAT_DATA_EPSILON);
     EXPECT_NEAR(OH_Drawing_TypographyGetHeight(typography), 438.000000, FLOAT_DATA_EPSILON);
@@ -92,7 +103,6 @@ HWTEST_F(NdkTypographyLineLayoutTest, TypographyDidExceedMaxLinesFalse, TestSize
     EXPECT_EQ(OH_Drawing_TypographyDidExceedMaxLines(typography), false);
     EXPECT_NEAR(OH_Drawing_TypographyGetLongestLine(typography), maxLineWidth, FLOAT_DATA_EPSILON);
     EXPECT_NEAR(OH_Drawing_TypographyGetHeight(typography), expectedLineHeight, FLOAT_DATA_EPSILON);
-    OH_Drawing_TypographyTextlineStyleDestroyFontFamilies(fontFamiliesResult, fontFamilyCount);
     OH_Drawing_DestroyTypography(typography);
     OH_Drawing_DestroyTypographyHandler(handler);
     OH_Drawing_DestroyTypographyStyle(typoStyle);
@@ -165,6 +175,9 @@ HWTEST_F(NdkTypographyLineLayoutTest, TypographyGetWordBoundaryWithMaxLines, Tes
  */
 HWTEST_F(NdkTypographyLineLayoutTest, TypographyGetIndentsWithIndex, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
     OH_Drawing_TextStyle* txtStyle = OH_Drawing_CreateTextStyle();
     OH_Drawing_SetTextStyleColor(txtStyle, OH_Drawing_ColorSetArgb(0xFF, 0x11, 0x11, 0xFF));
