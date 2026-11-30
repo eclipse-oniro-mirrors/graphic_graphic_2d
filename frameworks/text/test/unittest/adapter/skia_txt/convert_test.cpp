@@ -300,7 +300,7 @@ HWTEST_F(OHDrawingConvertTest, OHDrawingConvertTest012, TestSize.Level0)
     EXPECT_EQ(roundTrip.backgroundRect.borderColor, borderRed);
     EXPECT_DOUBLE_EQ(roundTrip.backgroundRect.borderWidth, borderWid);
 }
-} // namespace Rosen
+
 /*
  * @tc.name: ConvertRectHeightStyle001
  * @tc.desc: rect height style keeps its positional mapping and rejects out-of-range values
@@ -340,4 +340,5 @@ HWTEST_F(OHDrawingConvertTest, ConvertPlaceholderSpan001, TestSize.Level0)
     EXPECT_EQ(fallback.alignment, SPText::PlaceholderAlignment::BASELINE);
     EXPECT_EQ(fallback.baseline, SPText::TextBaseline::ALPHABETIC);
 }
+} // namespace Rosen
 } // namespace OHOS

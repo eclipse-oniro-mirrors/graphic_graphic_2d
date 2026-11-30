@@ -1180,7 +1180,6 @@ HWTEST_F(OHHmSymbolTxtTest, SetRenderUIColors_Convert_HDR001, TestSize.Level0)
     EXPECT_FLOAT_EQ(uiColorResults[0].GetAlpha(), 1.0f);
     EXPECT_FLOAT_EQ(uiColorResults[0].GetHeadroom(), 1.0f);
 }
-} // namespace Rosen
 /*
  * @tc.name: SetRenderColorAlpha001
  * @tc.desc: DrawingSColor alpha is a normalised float and must survive the round trip
@@ -1201,4 +1200,6 @@ HWTEST_F(OHHmSymbolTxtTest, SetRenderColorAlpha001, TestSize.Level0)
     EXPECT_EQ(colors[0].g, 0x22);
     EXPECT_EQ(colors[0].b, 0x33);
 }
+
+} // namespace Rosen
 } // namespace OHOS

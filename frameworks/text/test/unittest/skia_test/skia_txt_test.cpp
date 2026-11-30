@@ -169,7 +169,6 @@ HWTEST_F(OHSkiaTxtTest, OHSkiaTxtTest003, TestSize.Level0)
         }
     }
 }
-} // namespace Rosen
 /*
  * @tc.name: MatchOneAttributeForeground001
  * @tc.desc: two styles without brush/pen must be compared by colour, not treated as equal
@@ -188,4 +187,6 @@ HWTEST_F(OHSkiaTxtTest, MatchOneAttributeForeground001, TestSize.Level0)
     rhs.color = lhs.color;
     EXPECT_TRUE(lhs.MatchOneAttribute(FOREGROUND, rhs));
 }
+
+} // namespace Rosen
 } // namespace OHOS
