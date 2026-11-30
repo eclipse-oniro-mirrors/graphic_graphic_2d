@@ -406,8 +406,6 @@ skgpu::VulkanGetProc RsVulkanInterface::CreateSkiaGetProc() const
                 return (PFN_vkVoidFunction)RsVulkanInterface::HookedVkQueueSubmitForUnprotectedRedraw;
             } else if (type_ == RenderEngineType::PROTECTED_REDRAW) {
                 return (PFN_vkVoidFunction)RsVulkanInterface::HookedVkQueueSubmitForProtectedRedraw;
-            } else if (type_ == RenderEngineType::EFFECT_KIT) {
-                return (PFN_vkVoidFunction)RsVulkanInterface::HookedVkQueueSubmitForEffectKit;
             }
         }
         return reinterpret_cast<PFN_vkVoidFunction>(vkGetDeviceProcAddr(device, proc_name));
