@@ -33,6 +33,7 @@ text_unittest("text_ndk_test") {
     "text_run_test.cpp",
     "text_style_copy_test.cpp",
     "text_style_font_edging_test.cpp",
+    "text_style_optional_paint_test.cpp",
     "text_text_style_test.cpp",
     "text_typography_advanced_test.cpp",
     "text_typography_alignment_test.cpp",

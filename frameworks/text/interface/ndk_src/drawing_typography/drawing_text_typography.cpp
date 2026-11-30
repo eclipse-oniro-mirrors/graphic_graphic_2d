@@ -413,7 +413,7 @@ void OH_Drawing_SetTextStyleFontStyle(OH_Drawing_TextStyle* style, int fontStyle
 
 void OH_Drawing_SetTextStyleLocale(OH_Drawing_TextStyle* style, const char* locale)
 {
-    if (!style) {
+    if (!style || !locale) {
         return;
     }
     ConvertToOriginalText<TextStyle>(style)->locale = locale;
@@ -1263,8 +1263,13 @@ void OH_Drawing_TextStyleGetForegroundBrush(OH_Drawing_TextStyle* style, OH_Draw
         return;
     }
 
+    const auto& styleOptional = ConvertToOriginalText<TextStyle>(style)->foregroundBrush;
+    if (!styleOptional.has_value()) {
+        TEXT_LOGW("Foreground brush is not set");
+        return;
+    }
     Drawing::Brush* brush = reinterpret_cast<Drawing::Brush*>(foregroundBrush);
-    *brush = *ConvertToOriginalText<TextStyle>(style)->foregroundBrush;
+    *brush = *styleOptional;
 }
 
 void OH_Drawing_SetTextStyleForegroundPen(OH_Drawing_TextStyle* style, OH_Drawing_Pen* foregroundPen)
@@ -1281,8 +1286,13 @@ void OH_Drawing_TextStyleGetForegroundPen(OH_Drawing_TextStyle* style, OH_Drawin
         return;
     }
 
+    const auto& styleOptional = ConvertToOriginalText<TextStyle>(style)->foregroundPen;
+    if (!styleOptional.has_value()) {
+        TEXT_LOGW("Foreground pen is not set");
+        return;
+    }
     Drawing::Pen* pen = reinterpret_cast<Drawing::Pen*>(foregroundPen);
-    *pen = *ConvertToOriginalText<TextStyle>(style)->foregroundPen;
+    *pen = *styleOptional;
 }
 
 void OH_Drawing_SetTextStyleBackgroundBrush(OH_Drawing_TextStyle* style, OH_Drawing_Brush* backgroundBrush)
@@ -1299,8 +1309,13 @@ void OH_Drawing_TextStyleGetBackgroundBrush(OH_Drawing_TextStyle* style, OH_Draw
         return;
     }
 
+    const auto& styleOptional = ConvertToOriginalText<TextStyle>(style)->backgroundBrush;
+    if (!styleOptional.has_value()) {
+        TEXT_LOGW("Background brush is not set");
+        return;
+    }
     Drawing::Brush* brush = reinterpret_cast<Drawing::Brush*>(backgroundBrush);
-    *brush = *ConvertToOriginalText<TextStyle>(style)->backgroundBrush;
+    *brush = *styleOptional;
 }
 
 void OH_Drawing_SetTextStyleBackgroundPen(OH_Drawing_TextStyle* style, OH_Drawing_Pen* backgroundPen)
@@ -1317,8 +1332,13 @@ void OH_Drawing_TextStyleGetBackgroundPen(OH_Drawing_TextStyle* style, OH_Drawin
         return;
     }
 
+    const auto& styleOptional = ConvertToOriginalText<TextStyle>(style)->backgroundPen;
+    if (!styleOptional.has_value()) {
+        TEXT_LOGW("Background pen is not set");
+        return;
+    }
     Drawing::Pen* pen = reinterpret_cast<Drawing::Pen*>(backgroundPen);
-    *pen = *ConvertToOriginalText<TextStyle>(style)->backgroundPen;
+    *pen = *styleOptional;
 }
 
 OH_Drawing_FontDescriptor* OH_Drawing_CreateFontDescriptor(void)
@@ -1712,7 +1732,7 @@ void OH_Drawing_SetTypographyTextFontStyle(OH_Drawing_TypographyStyle* style, in
 
 void OH_Drawing_SetTypographyTextFontFamily(OH_Drawing_TypographyStyle* style, const char* fontFamily)
 {
-    if (style) {
+    if (style && fontFamily != nullptr) {
         ConvertToOriginalText<TypographyStyle>(style)->fontFamily = fontFamily;
     }
 }
@@ -1824,6 +1844,9 @@ void OH_Drawing_SetTypographyTextLineStyleFontFamilies(
     if (style != nullptr && fontFamilies != nullptr) {
         std::vector<std::string> rosenFontFamilies;
         for (int i = 0; i < fontFamiliesNumber; i++) {
+            if (fontFamilies[i] == nullptr) {
+                continue;
+            }
             rosenFontFamilies.emplace_back(fontFamilies[i]);
         }
         ConvertToOriginalText<TypographyStyle>(style)->lineStyleFontFamilies = rosenFontFamilies;
@@ -1911,7 +1934,7 @@ void OH_Drawing_SetTypographyTextStyle(OH_Drawing_TypographyStyle* handler, OH_D
 
 void OH_Drawing_SetTypographyTextLocale(OH_Drawing_TypographyStyle* style, const char* locale)
 {
-    if (!style) {
+    if (!style || !locale) {
         return;
     }
     ConvertToOriginalText<TypographyStyle>(style)->locale = locale;
@@ -3439,6 +3462,9 @@ OH_Drawing_StrutStyle* OH_Drawing_TypographyStyleGetStrutStyle(OH_Drawing_Typogr
 bool OH_Drawing_TypographyStyleStrutStyleEquals(OH_Drawing_StrutStyle* from, OH_Drawing_StrutStyle* to)
 {
     if (from == nullptr || to == nullptr) {
+        return false;
+    }
+    if (from->familiesSize > 0 && (from->families == nullptr || to->families == nullptr)) {
         return false;
     }
     if (from->weight == to->weight && from->style == to->style && from->size == to->size &&
