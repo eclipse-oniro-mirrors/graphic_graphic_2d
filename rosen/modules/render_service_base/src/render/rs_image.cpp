@@ -987,8 +987,8 @@ RSImage* RSImage::Unmarshalling(Parcel& parcel)
     uint32_t dynamicRangeMode = 0;
     int32_t degree = 0;
     int orientationFit;
-    if (!UnmarshalImageProperties(parcel, fitNum, repeatNum, radius, scale,
-        hasFitMatrix, fitMatrix, dynamicRangeMode, degree, orientationFit)) {
+    if (!UnmarshalImageProperties(parcel, fitNum, repeatNum, radius, scale, dynamicRangeMode, degree,
+                                  hasFitMatrix, fitMatrix, orientationFit)) {
         DecreaseCacheRefCount(uniqueId, useSkImage, pixelMap);
         return nullptr;
     }
@@ -1027,7 +1027,7 @@ bool RSImage::UnmarshalIdSizeAndNodeId(Parcel& parcel, uint64_t& uniqueId, int& 
 
 bool RSImage::UnmarshalImageProperties(
     Parcel& parcel, int& fitNum, int& repeatNum, std::vector<Drawing::Point>& radius, double& scale,
-    bool& hasFitMatrix, Drawing::Matrix& fitMatrix, uint32_t& dynamicRangeMode, int32_t& degree,
+    uint32_t& dynamicRangeMode, int32_t& degree, bool& hasFitMatrix, Drawing::Matrix& fitMatrix,
     int& orientationFitNum)
 {
     if (!RSMarshallingHelper::Unmarshalling(parcel, fitNum)) {
