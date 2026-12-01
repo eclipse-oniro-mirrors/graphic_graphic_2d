@@ -1190,6 +1190,9 @@ void RSPaintFilterCanvas::ConvertToType(
         ROSEN_LOGD("RSPaintFilterCanvas::ConvertToType surface_ or canvas_ is nullptr or colorType correct");
         return;
     }
+    if (skipColorSpaceConversion_) {
+        colorSpace = nullptr;
+    }
 
     Drawing::ImageInfo info = { canvas_->GetWidth(), canvas_->GetHeight(), colorType, alphaType, colorSpace };
     auto newSurface = surface_->MakeSurface(info);
@@ -1592,6 +1595,7 @@ void RSPaintFilterCanvas::CopyHDRConfiguration(const RSPaintFilterCanvas& other)
     brightnessRatio_ = other.brightnessRatio_;
     screenId_ = other.screenId_;
     targetColorGamut_ = other.targetColorGamut_;
+    skipColorSpaceConversion_ = other.skipColorSpaceConversion_;
     isHdrOn_ = other.isHdrOn_;
     hdrProperties_ = other.hdrProperties_;
     isReplacable_ = other.isReplacable_;

@@ -139,6 +139,11 @@ public:
 
     void SetNewColorSpace(const GraphicColorGamut& newColorSpace);
     GraphicColorGamut GetNewColorSpace() const;
+    bool IsSkipColorSpaceConversion() const
+    {
+        return GetScreenProperty().GetSkipColorSpaceConversion() &&
+            newColorSpace_ == GRAPHIC_COLOR_GAMUT_NATIVE;
+    }
     void SetDstColorSpace(const GraphicColorGamut& dstColorSpace);
     GraphicColorGamut GetDstColorSpace() const;
     void SetNewPixelFormat(const GraphicPixelFormat& newPixelFormat);

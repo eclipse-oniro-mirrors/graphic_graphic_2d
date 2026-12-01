@@ -1055,6 +1055,11 @@ void RSLogicalDisplayRenderNodeDrawable::PrepareOffscreenRender(
                 colorSpace =
                     RSBaseRenderEngine::ConvertColorGamutToDrawingColorSpace(screenParams->GetNewColorSpace());
             }
+            // Skip mode: the offscreen must not carry a color space either, otherwise wide gamut content is
+            // converted into it (sRGB by default) and those values survive to the end.
+            if (screenParams->IsSkipColorSpaceConversion()) {
+                colorSpace = nullptr;
+            }
             RS_LOGD("RS_EDR canvasReplacable:%{public}d, colorType:%{public}d", canvasReplacable, colorType);
             Drawing::ImageInfo info = {
                 offscreenWidth, offscreenHeight, colorType, Drawing::ALPHATYPE_PREMUL, colorSpace };
