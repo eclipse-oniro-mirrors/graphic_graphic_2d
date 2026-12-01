@@ -2743,6 +2743,32 @@ HWTEST_F(RSSurfaceRenderNodeTest, UpdateHwcNodeLayerInfo005, TestSize.Level1)
 }
 
 /**
+ * @tc.name: UpdateHwcNodeLayerInfoKeepsGlobalMatrix
+ * @tc.desc: the layer matrix stays in global coordinates for global position hwc nodes
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, UpdateHwcNodeLayerInfoKeepsGlobalMatrix, TestSize.Level1)
+{
+    constexpr float totalTranslateX = 460.f;
+    constexpr float totalTranslateY = 2.f;
+    std::shared_ptr<RSSurfaceRenderNode> node = std::make_shared<RSSurfaceRenderNode>(0);
+    node->stagingRenderParams_ = std::make_unique<RSSurfaceRenderParams>(1);
+    Drawing::Matrix totalMatrix;
+    totalMatrix.SetMatrix(0, 1, totalTranslateX, -1, 0, totalTranslateY, 0, 0, 1);
+    node->SetTotalMatrix(totalMatrix);
+    node->SetHwcGlobalPositionEnabled(true);
+    node->UpdateHwcNodeLayerInfo(GraphicTransformType::GRAPHIC_ROTATE_NONE, false);
+    auto layer = node->stagingRenderParams_->GetLayerInfo();
+    // The render thread localizes the matrix per display, so prepare must not bake any screen offset.
+    EXPECT_TRUE(layer.matrix == totalMatrix);
+    node->SetHwcGlobalPositionEnabled(false);
+    node->UpdateHwcNodeLayerInfo(GraphicTransformType::GRAPHIC_ROTATE_NONE, false);
+    layer = node->stagingRenderParams_->GetLayerInfo();
+    EXPECT_TRUE(layer.matrix == totalMatrix);
+}
+
+/**
  * @tc.name: BufferClearCallbackProxy
  * @tc.desc: test results of BufferClearCallbackProxy
  * @tc.type: FUNC
