@@ -1602,10 +1602,6 @@ HWTEST_F(RSUniRenderVisitorTest, CheckPixelFormat, TestSize.Level1)
     rsSurfaceRenderNode->hdrPhotoNum_ = 0;
     rsSurfaceRenderNode->hdrEffectNum_ = 1;
     rsUniRenderVisitor->CheckPixelFormat(*rsSurfaceRenderNode);
-    rsSurfaceRenderNode->hdrPhotoNum_ = 0;
-    rsSurfaceRenderNode->hdrEffectNum_ = 0;
-    rsSurfaceRenderNode->hdrUIComponentNum_ = 1;
-    rsUniRenderVisitor->CheckPixelFormat(*rsSurfaceRenderNode);
     ASSERT_EQ(rsSurfaceRenderNode->IsContentDirty(), true);
 }
 
@@ -9428,29 +9424,6 @@ HWTEST_F(RSUniRenderVisitorTest, QuickPrepareSufaceRenderNode005, TestSize.Level
     RSMainThread::Instance()->focusLeashWindowId_ = 1;
     rsUniRenderVisitor->QuickPrepareSurfaceRenderNode(*surfaceNode);
     ASSERT_NE(rsUniRenderVisitor->curScreenNode_, nullptr);
-}
-
-/*
- * @tc.name: CheckFilterNeedEnableDebug001
- * @tc.desc: Test function CheckFilterNeedEnableDebug
- * @tc.type: FUNC
- * @tc.require: issue20057
- */
-HWTEST_F(RSUniRenderVisitorTest, CheckFilterNeedEnableDebug001, TestSize.Level2)
-{
-    auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
-    NodeId id = 0;
-    RSEffectRenderNode node(id);
-    rsUniRenderVisitor->CheckFilterNeedEnableDebug(node, true);
-    rsUniRenderVisitor->CheckFilterNeedEnableDebug(node, false);
-    rsUniRenderVisitor->curSurfaceNode_ = RSTestUtil::CreateSurfaceNode();
-    ASSERT_NE(rsUniRenderVisitor->curSurfaceNode_, nullptr);
-    rsUniRenderVisitor->CheckFilterNeedEnableDebug(node, false);
-    RSSurfaceRenderNodeConfig config;
-    config.id = id;
-    config.surfaceWindowType = SurfaceWindowType::SCB_DESKTOP;
-    rsUniRenderVisitor->curSurfaceNode_ = std::make_shared<RSSurfaceRenderNode>(config);
-    rsUniRenderVisitor->CheckFilterNeedEnableDebug(node, false);
 }
 
 /*

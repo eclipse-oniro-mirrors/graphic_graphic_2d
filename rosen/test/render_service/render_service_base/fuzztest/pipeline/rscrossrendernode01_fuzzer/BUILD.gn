@@ -31,7 +31,6 @@ ohos_fuzztest("RSCrossRenderNode01FuzzTest") {
     "../../../../../../modules/render_service_base:render_service_base_src",
     "//foundation/graphic/graphic_2d/rosen/modules/2d_graphics:2d_graphics",
     "//foundation/graphic/graphic_2d/rosen/modules/render_service:librender_service",
-    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base:librender_service_base",
     "//foundation/graphic/graphic_2d/rosen/modules/render_service_client:librender_service_client",
   ]
   cflags = [
@@ -45,7 +44,10 @@ ohos_fuzztest("RSCrossRenderNode01FuzzTest") {
     "-Wno-unused-variable",
     "-fno-omit-frame-pointer",
   ]
-  sources = [ "rscrossrendernode01_fuzzer.cpp" ]
+  sources = [
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/src/common/rs_common_hook.cpp",
+    "rscrossrendernode01_fuzzer.cpp"
+  ]
 
   external_deps = [
     "c_utils:utils",

@@ -33,7 +33,7 @@ namespace Rosen {
 
 class RSIpcPersistenceManager {
 public:
-    using TransferFactory = std::shared_ptr<RSIpcTransferBase>(*)(Parcel&, uint32_t, int32_t&);
+    using TransferUnmarshallingFunc = std::shared_ptr<RSIpcTransferBase>(*)(Parcel&, uint32_t, int32_t&);
 
     RSIpcPersistenceManager() = default;
     ~RSIpcPersistenceManager() noexcept = default;
@@ -43,7 +43,8 @@ public:
     RSIpcPersistenceManager(RSIpcPersistenceManager&&) = delete;
     RSIpcPersistenceManager& operator=(RSIpcPersistenceManager&&) = delete;
 
-    static void RegisterFactory(RSIServiceToRenderConnectionInterfaceCode typeId, TransferFactory factory);
+    static void RegisterUnmarshallingFunc(
+        RSIServiceToRenderConnectionInterfaceCode typeId, TransferUnmarshallingFunc func);
     static std::shared_ptr<const std::vector<RSIServiceToRenderConnectionInterfaceCode>> GetRegisteredTypeIds();
     static std::shared_ptr<std::mutex> GetTypeMutex(RSIServiceToRenderConnectionInterfaceCode typeId);
     static std::shared_ptr<RSIpcTransferBase> CreateTransferByTypeId(
@@ -57,27 +58,31 @@ public:
     [[nodiscard]] static std::optional<IpcPersistenceMap> Unmarshalling(Parcel& parcel);
 
 private:
-    using FactoryMap = std::unordered_map<RSIServiceToRenderConnectionInterfaceCode, TransferFactory>;
-    using TypeMutexMap = std::unordered_map<RSIServiceToRenderConnectionInterfaceCode, std::shared_ptr<std::mutex>>;
-    struct FactoryRegistry {
+    using TransferUnmarshallingMap =
+        std::unordered_map<RSIServiceToRenderConnectionInterfaceCode, TransferUnmarshallingFunc>;
+    using TypeMutexMap =
+        std::unordered_map<RSIServiceToRenderConnectionInterfaceCode, std::shared_ptr<std::mutex>>;
+    struct TransferUnmarshallingRegistry {
         std::mutex mutex;
-        FactoryMap map;
+        TransferUnmarshallingMap map;
         TypeMutexMap typeMutexes;
         std::shared_ptr<const std::vector<RSIServiceToRenderConnectionInterfaceCode>> typeIds =
             std::make_shared<std::vector<RSIServiceToRenderConnectionInterfaceCode>>();
     };
-    static FactoryRegistry& GetFactoryRegistry();
+    static TransferUnmarshallingRegistry& GetUnmarshallingRegistry();
 
     mutable std::mutex mutex_;
     IpcPersistenceMap persistedData_;
 };
 
+namespace Detail {
+// Registers a factory for Unmarshalling a Transfer by typeId at static init time
 template<RSIServiceToRenderConnectionInterfaceCode TypeId, typename TransferClass>
 class RSIpcPersistentTransferRegister {
 public:
     RSIpcPersistentTransferRegister()
     {
-        RSIpcPersistenceManager::RegisterFactory(
+        RSIpcPersistenceManager::RegisterUnmarshallingFunc(
             TypeId,
             [](Parcel& parcel, uint32_t maxEntries, int32_t& errCode) -> std::shared_ptr<RSIpcTransferBase> {
                 return TransferClass::StubUnmarshalling(parcel, maxEntries, errCode);
@@ -88,6 +93,7 @@ public:
 template<typename TransferClass>
 const RSIpcPersistentTransferRegister<TransferClass::TypeId, TransferClass>
     TransferRegistrationChecker<TransferClass>::registrar;
+} // namespace Detail
 } // namespace Rosen
 } // namespace OHOS
 

@@ -70,13 +70,13 @@ public:
         GraphicColorGamut targetColorSpace, ScreenId screenId, uint32_t dynamicRangeMode,
         const RSPaintFilterCanvas::HDRProperties& hdrProperties = RSPaintFilterCanvas::HDRProperties{});
     bool ConvertColorGamutToSpaceInfo(const GraphicColorGamut& colorGamut, HDIV::CM_ColorSpaceInfo& colorSpaceInfo);
-    static float GetDefaultHDRScaler();
     static void ConvertDisplaySceneTypeToVPE(const RSPaintFilterCanvas::DisplaySceneType& displaySceneType,
         VPEParameter& parameter);
 
 private:
     RSColorSpaceConvert();
     void CloseLibraryHandle();
+    void GetPixelFormat(const sptr<SurfaceBuffer>& buffer, uint32_t& format) const;
     std::shared_ptr<VPEConvert> colorSpaceConverterDisplay_ = nullptr;
     VPEColorSpaceConvertDisplayCreate colorSpaceConvertDisplayCreate_ = nullptr;
     VPEColorSpaceConvertDisplayDestroy colorSpaceConvertDisplayDestroy_ = nullptr;

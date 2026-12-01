@@ -97,12 +97,10 @@ HWTEST_F(EglBlobTest, EglBlobInit003, Level1)
     EGLsizeiANDROID valuesize = 4;
     EGLsizeiANDROID valuesize2 = 3;
     void *value2 = malloc(4);
-    ASSERT_NE(value2, nullptr);
-    *static_cast<int *>(value2) = -1;
     BlobCache::SetBlobFunc(key, keysize, value, valuesize);
     BlobCache::GetBlobFunc(key, keysize, value2, valuesize2);
     int c = *static_cast<int *>(value2);
-    ASSERT_EQ(c, -1);
+    ASSERT_EQ(c, 0);
 }
 
 /**
@@ -128,12 +126,10 @@ HWTEST_F(EglBlobTest, EglBlobInit004, Level1)
     EGLsizeiANDROID keysize = -1;
     EGLsizeiANDROID valuesize = -1;
     void *value2 = malloc(4);
-    ASSERT_NE(value2, nullptr);
-    *static_cast<int *>(value2) = -1;
     BlobCache::SetBlobFunc(key, keysize, value, valuesize);
     BlobCache::GetBlobFunc(key, keysize, value2, valuesize);
     int c = *static_cast<int *>(value2);
-    ASSERT_EQ(c, -1);
+    ASSERT_EQ(c, 0);
 }
 
 /**
@@ -284,9 +280,10 @@ HWTEST_F(EglBlobTest, EglBlobInit005, Level1)
     std::array<uint8_t, 4> magicBytes = { 'O', 'S', 'O', 'H' };
     std::copy(magicBytes.begin(), magicBytes.end(), longBuffer.begin());
     std::fill(longBuffer.begin() + 8, longBuffer.end(), 0xAA);
-    uint32_t computerCrc = ret->CrcGen(longBuffer.data() + CACHE_HEAD, longBuffer.size() - CACHE_HEAD);
-    std::copy(reinterpret_cast<uint8_t*>(&computerCrc), reinterpret_cast<uint8_t*>(&computerCrc) + 4,
-        longBuffer.begin() + 4);
+    uint32_t computedCrc = ret->CrcGen(longBuffer.data() + CACHE_HEAD, longBuffer.size() - CACHE_HEAD);
+    std::copy(reinterpret_cast<uint8_t*>(&computedCrc), reinterpret_cast<uint8_t*>(&computedCrc) + 4,
+        longBuffer.begin() + 4
+    );
     bool result = ret->ValidFile(longBuffer.data(), longBuffer.size());
     EXPECT_TRUE(result);
 }

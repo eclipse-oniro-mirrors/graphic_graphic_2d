@@ -28,8 +28,7 @@ ohos_fuzztest("RSSurfaceOcclusionChangeCallbackProxyFuzzTest") {
   deps = [
     "../../../../../modules/2d_graphics:2d_graphics",
     "../../../../../modules/render_service:librender_service",
-    "../../../../../modules/render_service_base:librender_service_base",
-    "../../../../../modules/render_service_base:librender_service_base_static",
+    "../../../../../modules/render_service_base:render_service_base_src",
     "../../../../../modules/render_service_client:librender_service_client",
     "../../../../../modules/render_service_client:render_service_client_src",
   ]
@@ -37,7 +36,6 @@ ohos_fuzztest("RSSurfaceOcclusionChangeCallbackProxyFuzzTest") {
     "c_utils:utils",
     "eventhandler:libeventhandler",
     "hilog:libhilog",
-    "samgr:samgr_proxy",
   ]
   cflags = [
     "-g",
@@ -47,7 +45,10 @@ ohos_fuzztest("RSSurfaceOcclusionChangeCallbackProxyFuzzTest") {
     "-Dprivate=public",
     "-Dprotected=public",
   ]
-  sources = [ "rssurfaceocclusionchangecallbackproxy_fuzzer.cpp" ]
+  sources = [
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/src/common/rs_common_hook.cpp",
+    "rssurfaceocclusionchangecallbackproxy_fuzzer.cpp"
+  ]
 }
 
 ###############################################################################

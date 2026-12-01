@@ -66,7 +66,7 @@ enum TestCaseIndex {
     TEST_CASE_RELEASE_NULL = 14,
     TEST_CASE_BLUR = 15,
     TEST_CASE_BLUR_WITH_TILE_MODE = 16,
-    TEST_CASE_BLUR_WITH_DIRECTION = 17
+    TEST_CASE_BLUR_WITH_DIRECTION = 17,
 };
 
 template<class T>
@@ -153,7 +153,7 @@ void DoCreateEffectTest()
     OH_Filter* filter = nullptr;
     EffectErrorCode ret = OH_Filter_CreateEffect(nullptr, &filter);
     if (ret == EFFECT_SUCCESS && filter != nullptr) {
-        OH_Filter_Release(filter);
+        OH_Filter_Release(filter);  
     }
 
     OH_PixelmapNative* pixelMap = CreatePixelMap();
@@ -351,7 +351,7 @@ void DoMaskTransitionTest()
             EffectMaskType::LINEAR_GRADIENT_MASK, factor, inverse);
         OH_Filter_MaskTransition(filter, nullptr, &linearMask,
             EffectMaskType::LINEAR_GRADIENT_MASK, factor, inverse);
-
+            
         OH_Filter_RadialGradientMask radialMask;
         BuildRadialMaskParams(radialMask, fractionStops, fractionStopsLength);
         OH_Filter_MaskTransition(filter, transitionImage, &radialMask,

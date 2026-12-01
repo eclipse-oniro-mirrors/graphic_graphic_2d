@@ -44,7 +44,7 @@ constexpr int TRACE_LEVEL_TWO = 2;
 RSFilterDrawable::RSFilterDrawable()
 {
     if (RSFilterCacheManager::IsFilterCacheEnabled()) {
-        stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
+        cachePlanner_ = std::make_unique<RSFilterCachePlanner>();
         cacheManager_ = std::make_unique<RSFilterCacheManager>();
     }
 }
@@ -60,8 +60,9 @@ bool RSFilterDrawable::OnUpdate(const RSRenderNode& node)
     stagingNodeId_ = node.GetId();
     stagingNodeName_ = node.GetNodeName();
     stagingFilter_ = filter;
-    if (stagingCacheManager_ != nullptr) {
-        stagingCacheManager_->GetRSCacheUpdateManager()->RecordFilterInfos(stagingFilter_);
+    if (cachePlanner_ != nullptr) {
+        cachePlanner_->RecordNodeInfos(stagingNodeId_, stagingNodeName_);
+        cachePlanner_->RecordFilterInfos(stagingFilter_);
     }
     needSync_ = true;
     return true;
@@ -95,13 +96,15 @@ void RSFilterDrawable::OnSync()
         stagingRelativeRectInfo_ != nullptr ? std::make_unique<FilterRectInfo>(*stagingRelativeRectInfo_) : nullptr;
     lastStagingVisibleRectInfo_ = std::move(stagingVisibleRectInfo_);
 
-    if (stagingCacheManager_ == nullptr || cacheManager_ == nullptr || renderFilter_ == nullptr) {
+    if (cachePlanner_ == nullptr || cacheManager_ == nullptr || renderFilter_ == nullptr) {
         ROSEN_LOGD("Clear filter cache failed or no need to clear cache, "
-                   "cacheManager:%{public}d, filter:%{public}d",
-            stagingCacheManager_ != nullptr, renderFilter_ == nullptr);
+                   "cachePlanner:%{public}d, cacheManager:%{public}d, filter:%{public}d",
+            cachePlanner_ != nullptr, cacheManager_ != nullptr, renderFilter_ == nullptr);
         return;
     }
-    stagingCacheManager_->SwapDataAndInitStagingFlags(cacheManager_);
+    cacheManager_->ApplyCacheContext(cachePlanner_->BuildCacheContext());
+    cachePlanner_->ApplyStoreFeedback(cacheManager_->BuildStoreFeedback());
+    cachePlanner_->ResetStagingFlags();
 }
 
 void RSFilterDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
@@ -188,7 +191,7 @@ void RSFilterDrawable::ReportBlur(const Drawing::Rect* rect, int64_t startBlurTi
 {
     int64_t blurDuration = Drawing::PerfmonitorReporter::GetCurrentTime() - startBlurTime;
     auto filterType = renderFilter_->GetFilterType();
-    bool isBlurType = RSEffectDrawableUtils::IsBlurFilterType(filterType);
+    bool isBlurType = IsBlurFilterType(filterType);
     float blurRadius = RSEffectDrawableUtils::GetBlurFilterRadius(renderFilter_);
     RSPerfMonitorReporter::GetInstance().RecordBlurNode(renderNodeName_, blurDuration, isBlurType);
     if (rect != nullptr) {
@@ -278,269 +281,6 @@ RectI RSFilterDrawable::GetLastVisibleDrawRegion(const RectI& defaultValue) cons
     return lastStagingVisibleRectInfo_ != nullptr ? lastStagingVisibleRectInfo_->drawRect_ : defaultValue;
 }
 
-void RSFilterDrawable::MarkFilterRegionChanged()
-{
-    if (stagingCacheManager_ == nullptr) {
-        return;
-    }
-    RSPerfMonitorReporter::GetInstance().RecordBlurCacheReason(this->renderNodeName_,
-        BLUR_CLEAR_CACHE_REASON::BLUR_REGION_CHANGED,
-        RSEffectDrawableUtils::IsBlurFilterType(stagingCacheManager_->GetRSCacheUpdateManager()->GetFilterType()));
-
-    stagingCacheManager_->GetRSCacheUpdateManager()->MarkFilterRegionChanged();
-}
-
-void RSFilterDrawable::MarkFilterRegionInteractWithDirty()
-{
-    if (stagingCacheManager_ == nullptr) {
-        return;
-    }
-    RSPerfMonitorReporter::GetInstance().RecordBlurCacheReason(this->renderNodeName_,
-        BLUR_CLEAR_CACHE_REASON::BLUR_CONTENT_CHANGED,
-        RSEffectDrawableUtils::IsBlurFilterType(stagingCacheManager_->GetRSCacheUpdateManager()->GetFilterType()));
-
-    stagingCacheManager_->GetRSCacheUpdateManager()->MarkFilterRegionInteractWithDirty();
-}
-
-void RSFilterDrawable::MarkFilterRegionIsLargeArea()
-{
-    if (stagingCacheManager_ == nullptr) {
-        return;
-    }
-    RSPerfMonitorReporter::GetInstance().RecordBlurCacheReason(this->renderNodeName_,
-        BLUR_CLEAR_CACHE_REASON::DIRTY_OVER_SIZE,
-        RSEffectDrawableUtils::IsBlurFilterType(stagingCacheManager_->GetRSCacheUpdateManager()->GetFilterType()));
-
-    stagingCacheManager_->GetRSCacheUpdateManager()->MarkFilterRegionIsLargeArea();
-}
-
-void RSFilterDrawable::MarkFilterForceUseCache(bool forceUseCache)
-{
-    if (stagingCacheManager_ != nullptr) {
-        stagingCacheManager_->GetRSCacheUpdateManager()->MarkFilterForceUseCache(forceUseCache);
-    }
-}
-
-void RSFilterDrawable::MarkFilterForceClearCache()
-{
-    if (stagingCacheManager_ == nullptr) {
-        return;
-    }
-    RSPerfMonitorReporter::GetInstance().RecordBlurCacheReason(this->renderNodeName_,
-        BLUR_CLEAR_CACHE_REASON::FORCE_CLEAR_CACHE,
-        RSEffectDrawableUtils::IsBlurFilterType(stagingCacheManager_->GetRSCacheUpdateManager()->GetFilterType()));
-    stagingCacheManager_->GetRSCacheUpdateManager()->MarkFilterForceClearCache();
-}
-
-void RSFilterDrawable::MarkEffectNode()
-{
-    if (stagingCacheManager_ != nullptr) {
-        stagingCacheManager_->GetRSCacheUpdateManager()->MarkEffectNode();
-    }
-}
-
-void RSFilterDrawable::MarkRotationChanged()
-{
-    if (stagingCacheManager_ == nullptr) {
-        return;
-    }
-    RSPerfMonitorReporter::GetInstance().RecordBlurCacheReason(this->renderNodeName_,
-        BLUR_CLEAR_CACHE_REASON::ROTATION_CHANGED,
-        RSEffectDrawableUtils::IsBlurFilterType(stagingCacheManager_->GetRSCacheUpdateManager()->GetFilterType()));
-
-    stagingCacheManager_->GetRSCacheUpdateManager()->MarkRotationChanged();
-}
-
-void RSFilterDrawable::MarkNodeIsOccluded(bool isOccluded)
-{
-    if (stagingCacheManager_ == nullptr) {
-        return;
-    }
-    RSPerfMonitorReporter::GetInstance().RecordBlurCacheReason(this->renderNodeName_,
-        BLUR_CLEAR_CACHE_REASON::NODE_IS_OCCLUDED,
-        RSEffectDrawableUtils::IsBlurFilterType(stagingCacheManager_->GetRSCacheUpdateManager()->GetFilterType()));
-
-    stagingCacheManager_->GetRSCacheUpdateManager()->MarkNodeIsOccluded(isOccluded);
-}
-
-void RSFilterDrawable::MarkForceClearCacheWithLastFrame()
-{
-    if (stagingCacheManager_ == nullptr) {
-        return;
-    }
-    RSPerfMonitorReporter::GetInstance().RecordBlurCacheReason(this->renderNodeName_,
-        BLUR_CLEAR_CACHE_REASON::SKIP_FRAME_NO_VSYNC,
-        RSEffectDrawableUtils::IsBlurFilterType(stagingCacheManager_->GetRSCacheUpdateManager()->GetFilterType()));
-
-    stagingCacheManager_->GetRSCacheUpdateManager()->MarkForceClearCacheWithLastFrame();
-}
-
-void RSFilterDrawable::MarkNeedClearFilterCache()
-{
-    if (stagingCacheManager_ == nullptr) {
-        return;
-    }
-    stagingCacheManager_->GetRSCacheUpdateManager()->MarkNeedClearFilterCache(stagingNodeId_);
-    ROSEN_LOGD(
-        "RSFilterDrawable::MarkNeedClearFilterCache nodeId[%{public}lld]", static_cast<long long>(stagingNodeId_));
-}
-
-void RSFilterDrawable::MarkInForegroundFilterAndCheckNeedForceClearCache(NodeId offscreenCanvasNodeId)
-{
-    if (stagingCacheManager_ == nullptr) {
-        return;
-    }
-    stagingCacheManager_->GetRSCacheUpdateManager()->MarkInForegroundFilterAndCheckNeedForceClearCache(
-        offscreenCanvasNodeId);
-}
-
-void RSFilterDrawable::MarkDebugEnabled()
-{
-    if (stagingCacheManager_ == nullptr) {
-        return;
-    }
-    stagingCacheManager_->GetRSCacheUpdateManager()->MarkDebugEnabled();
-}
-
-bool RSFilterDrawable::MarkAIBarCacheStatus(bool intersectHwcDamage)
-{
-    if (stagingCacheManager_ == nullptr) {
-        return false;
-    }
-    return stagingCacheManager_->GetRSCacheUpdateManager()->CheckAndUpdateAIBarCacheStatus(intersectHwcDamage);
-}
-
-bool RSFilterDrawable::MarkForceReduceAIBarCacheInterval(bool intersectHwcDamage)
-{
-    if (stagingCacheManager_ == nullptr) {
-        return false;
-    }
-
-    if (!IsAIBarFilter()) {
-        return false;
-    }
-
-    if (intersectHwcDamage) {
-        return stagingCacheManager_->GetRSCacheUpdateManager()->ReduceCacheUpdateInterval();
-    }
-
-    return stagingCacheManager_->GetRSCacheUpdateManager()->ReduceCacheUpdateIntervalIfPendingPurge();
-}
-
-bool RSFilterDrawable::IsFilterCacheValid() const
-{
-    if (stagingCacheManager_ == nullptr) {
-        return false;
-    }
-    return stagingCacheManager_->GetRSCacheUpdateManager()->IsFilterCacheValid();
-}
-
-bool RSFilterDrawable::IsForceClearFilterCache() const
-{
-    if (stagingCacheManager_ == nullptr) {
-        return false;
-    }
-    return stagingCacheManager_->GetRSCacheUpdateManager()->IsForceClearFilterCache();
-}
-
-bool RSFilterDrawable::IsForceUseFilterCache() const
-{
-    if (stagingCacheManager_ == nullptr) {
-        return false;
-    }
-    return stagingCacheManager_->GetRSCacheUpdateManager()->IsForceUseFilterCache();
-}
-
-bool RSFilterDrawable::IsLastHpaeClearCache() const
-{
-    if (stagingCacheManager_ == nullptr) {
-        return false;
-    }
-    return stagingCacheManager_->LastHpaeClearCache();
-}
-
-bool RSFilterDrawable::IsPendingPurge() const
-{
-    if (stagingCacheManager_ == nullptr) {
-        return false;
-    }
-    return stagingCacheManager_->GetRSCacheUpdateManager()->NeedPendingPurge();
-}
-
-bool RSFilterDrawable::IsSkippingFrame() const
-{
-    if (stagingCacheManager_ == nullptr) {
-        return false;
-    }
-    return stagingCacheManager_->GetRSCacheUpdateManager()->IsSkippingFrame();
-}
-
-bool RSFilterDrawable::IsAIBarFilter() const
-{
-    if (stagingCacheManager_ == nullptr) {
-        return false;
-    }
-    return stagingCacheManager_->GetRSCacheUpdateManager()->GetFilterType() == RSFilter::AIBAR;
-}
-
-bool RSFilterDrawable::IsDrawLargeAreaBlur()
-{
-    RS_TRACE_NAME_FMT("wouldDrawLargeAreaBlur stagingNodeId[%llu]", stagingNodeId_);
-    if (stagingCacheManager_ == nullptr) {
-        return false;
-    }
-    return stagingCacheManager_->GetRSCacheUpdateManager()->WouldDrawLargeAreaBlur();
-}
-
-bool RSFilterDrawable::IsDrawLargeAreaBlurPrecisely()
-{
-    RS_TRACE_NAME_FMT("wouldDrawLargeAreaBlurPrecisely stagingNodeId[%llu]", stagingNodeId_);
-    if (stagingCacheManager_ == nullptr) {
-        return false;
-    }
-    return stagingCacheManager_->GetRSCacheUpdateManager()->WouldDrawLargeAreaBlurPrecisely();
-}
-
-// called after OnSync()
-bool RSFilterDrawable::IsFilterCacheValidForOcclusion()
-{
-    if (cacheManager_ == nullptr) {
-        ROSEN_LOGD("RSFilterDrawable::IsFilterCacheValidForOcclusion cacheManager not available");
-        return false;
-    }
-    return cacheManager_->IsFilterCacheValidForOcclusion();
-}
-
-bool RSFilterDrawable::IsFilterCacheValidForPartialRender() const
-{
-    if (cacheManager_ == nullptr) {
-        ROSEN_LOGD("RSFilterDrawable::IsFilterCacheValidForPartialRender cacheManager not available");
-        return false;
-    }
-    return cacheManager_->IsFilterCacheValidForPartialRender();
-}
-
-const RectI RSFilterDrawable::GetFilterCachedRegion() const
-{
-    return cacheManager_ == nullptr ? RectI() : cacheManager_->GetCachedImageRegion();
-}
-
-void RSFilterDrawable::UpdateNodeFilterApsRateToCacheManager(int32_t nodeApsRate)
-{
-    if (stagingCacheManager_ == nullptr) {
-        return;
-    }
-    stagingCacheManager_->GetRSCacheUpdateManager()->SetNodeFilterApsRate(nodeApsRate);
-}
-
-void RSFilterDrawable::UpdateNodeFilterAppRateToCacheManager(int32_t nodeAppRate)
-{
-    if (stagingCacheManager_ == nullptr) {
-        return;
-    }
-    stagingCacheManager_->GetRSCacheUpdateManager()->SetNodeFilterAppRate(nodeAppRate);
-}
-
 RectF RSFilterDrawable::GetRelativeRect(
     const std::unique_ptr<FilterRectInfo>& rectInfo, EffectRectType type, const RectF& defaultValue)
 {
@@ -615,6 +355,15 @@ void RSBackgroundFilterDrawable::OnFilterUpdated(const RSRenderNode& node, const
             std::static_pointer_cast<RSDrawingFilter>(filter), node.GetId());
     }
     CheckAndEnableEDR(filter);
+}
+
+Drawing::RectI RSBackgroundFilterDrawable::GetAbsRenderEffectRect(const Drawing::Canvas& canvas, EffectRectType type,
+    const RectF& bound, const Drawing::RectI& clipBound) const
+{
+    if (renderRelativeRectInfo_ == nullptr) {
+        return clipBound;
+    }
+    return RSFilterDrawable::GetAbsRenderEffectRect(canvas, type, bound, clipBound);
 }
 
 void RSBackgroundFilterDrawable::OnSync()
@@ -915,6 +664,15 @@ std::shared_ptr<RSFilter> RSCompositingFilterDrawable::GetFilter(const RSRenderN
 bool RSCompositingFilterDrawable::RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
 {
     return false;
+}
+
+Drawing::RectI RSCompositingFilterDrawable::GetAbsRenderEffectRect(const Drawing::Canvas& canvas, EffectRectType type,
+    const RectF& bound, const Drawing::RectI& clipBound) const
+{
+    if (renderRelativeRectInfo_ == nullptr) {
+        return clipBound;
+    }
+    return RSFilterDrawable::GetAbsRenderEffectRect(canvas, type, bound, clipBound);
 }
 } // namespace DrawableV2
 } // namespace OHOS::Rosen

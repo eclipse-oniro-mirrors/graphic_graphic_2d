@@ -23,7 +23,7 @@ namespace OHOS {
 namespace Rosen {
 
 // Global RSInterfaces instance, initialized in LLVMFuzzerInitialize
-RSInterfaces* g_rsInterfaces = nullptr;
+std::shared_ptr<RSRenderInterface> g_rsRenderInterfaces = nullptr;
 
 namespace {
 const uint8_t DO_FREEZE_SCREEN = 0;
@@ -44,7 +44,7 @@ void DoFreezeScreen(FuzzedDataProvider& fdp)
     auto displayNode = RSDisplayNode::Create(displayConfig);
     bool isFreeze = fdp.ConsumeBool();
 
-    g_rsInterfaces->FreezeScreen(displayNode, isFreeze);
+    g_rsRenderInterfaces->FreezeScreen(displayNode, isFreeze);
 }
 
 } // anonymous namespace
@@ -55,14 +55,17 @@ void DoFreezeScreen(FuzzedDataProvider& fdp)
 extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
     // Initialize RSInterfaces
-    OHOS::Rosen::g_rsInterfaces = &OHOS::Rosen::RSInterfaces::GetInstance();
+    auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
+    auto connectToRender =
+        OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    OHOS::Rosen::g_rsRenderInterfaces = std::make_shared<OHOS::Rosen::RSRenderInterface>(connectToRender);
     return 0;
 }
 
 /* Fuzzer entry point */
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
-    if (OHOS::Rosen::g_rsInterfaces == nullptr || data == nullptr) {
+    if (OHOS::Rosen::g_rsRenderInterfaces == nullptr || data == nullptr) {
         return -1;
     }
 

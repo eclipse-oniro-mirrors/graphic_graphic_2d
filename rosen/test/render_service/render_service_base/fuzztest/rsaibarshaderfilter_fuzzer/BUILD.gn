@@ -50,7 +50,10 @@ ohos_fuzztest("RSAibarShaderFilterFuzzTest") {
     "-Dprivate=public",
     "-Dprotected=public",
   ]
-  sources = [ "rsaibarshaderfilter_fuzzer.cpp" ]
+  sources = [
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/src/common/rs_common_hook.cpp",
+    "rsaibarshaderfilter_fuzzer.cpp"
+  ]
 }
 
 ###############################################################################

@@ -107,6 +107,7 @@ bool RSPerfmonitorReporterFuzzTest(const uint8_t* data, size_t size)
     perfMonitor.SetFocusAppInfo(bundleName.c_str());
     perfMonitor.ReportAtRsFrameEnd();
     sleep(1);
+    
     std::chrono::time_point<high_resolution_clock> startTime =
         std::chrono::high_resolution_clock::now() - std::chrono::microseconds(GetData<uint16_t>());
     NodeId id2 = GetData<NodeId>();

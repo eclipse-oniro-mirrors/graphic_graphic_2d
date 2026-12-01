@@ -642,21 +642,8 @@ std::shared_ptr<RSFilter> RSEffectDrawableUtils::GenerateBehindWindowFilter(
     filter->SetSaturationForHPS(saturation);
     filter->SetBrightnessForHPS(brightness);
     filter->SetFilterType(RSFilter::MATERIAL);
+    filter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     return filter;
-}
-
-bool RSEffectDrawableUtils::IsBlurFilterType(const RSFilter::FilterType& filterType)
-{
-    switch (filterType) {
-        case RSFilter::BLUR:
-        case RSFilter::MATERIAL:
-        case RSFilter::LINEAR_GRADIENT_BLUR:
-        case RSFilter::FOREGROUND_EFFECT:
-        case RSFilter::MOTION_BLUR:
-            return true;
-        default:
-            return false;
-    }
 }
 
 float RSEffectDrawableUtils::GetBlurFilterRadius(const std::shared_ptr<RSFilter>& rsFilter)

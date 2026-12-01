@@ -17,7 +17,7 @@
 #define MULTISCREEN_PARAM_H
 
 #include "feature_param.h"
-
+ 
 namespace OHOS::Rosen {
 class MultiScreenParam : public FeatureParam {
 public:
@@ -49,7 +49,7 @@ private:
     inline static bool isForceRenderForMirror_ = false;
     inline static bool isSkipFrameByActiveRefreshRate_ = false;
     inline static bool isSkipScreenPowerOffing_ = false;
- 
+
     friend class MultiScreenParamParse;
 };
 } // namespace OHOS::Rosen

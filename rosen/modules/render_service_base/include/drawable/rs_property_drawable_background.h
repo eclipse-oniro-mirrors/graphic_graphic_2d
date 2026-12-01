@@ -102,6 +102,8 @@ public:
     RSBackgroundColorDrawable() = default;
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
     bool OnUpdate(const RSRenderNode& node) override;
+
+private:
 };
 
 class RSBackgroundShaderDrawable : public RSPropertyDrawable {
@@ -114,12 +116,6 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
 
 private:
-#ifdef USE_PRIMITIVE
-    bool UsePrimList() const override
-    {
-        return true;
-    }
-#endif
 };
 
 class RSBackgroundImageDrawable : public RSPropertyDrawable {
