@@ -26,7 +26,6 @@
 #include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
 #include "utils/system_properties.h"
-#include "v2_2/cm_color_space.h"
 #ifdef USE_VIDEO_PROCESSING_ENGINE
 #include "aihdr_enhancer.h"
 #include "common_state.h"
@@ -232,7 +231,7 @@ void RSHdrUtil::UpdateSelfDrawingNodesNit(RSScreenRenderNode& node)
             continue;
         }
         if (node.GetId() == ancestor->GetId()) {
-            RSHdrUtil::UpdateSurfaceNodeNit(*selfDrawingNode, node.GetScreenId());
+            UpdateSurfaceNodeNit(*selfDrawingNode, node.GetScreenId());
         }
     }
     RSLuminanceControl::Get().HdrDimmingPostProcess(node.GetScreenId());
@@ -381,7 +380,7 @@ void RSHdrUtil::CheckPixelFormatForHdrEffect(RSSurfaceRenderNode& surfaceNode,
     }
     if (surfaceNode.IsHdrEffectColorGamut()) {
         RS_LOGD("CheckPixelFormatForHdrEffect IsHdrEffectColorGamut: %{public}d, id: %{public}" PRIu64 "",
-            surfaceNode.IsHdrEffectColorGamut(), surfaceNode.GetId());
+            static_cast<int>(surfaceNode.IsHdrEffectColorGamut()), surfaceNode.GetId());
         screenNode->SetHasUniRenderHdrSurface(true);
         screenNode->CollectHdrStatus(surfaceNode.GetId(), HdrStatus::HDR_EFFECT);
         SetHDRParam(*screenNode, surfaceNode, true);
@@ -452,9 +451,9 @@ void RSHdrUtil::CheckNotifyCallback(RSContext& context, ScreenId screenId)
         RSLuminanceControl::Get().IsBrightnessInfoChanged(screenId);
     if (needNotifyCallback) {
         BrightnessInfo info = RSLuminanceControl::Get().GetBrightnessInfo(screenId);
-        context.NotifyBrightnessInfoChangeCallback(screenId, info);
         RS_TRACE_NAME_FMT("%s curHeadroom:%f maxHeadroom:%f sdrNits:%f screenId:%" PRIu64 "",
             __func__, info.currentHeadroom, info.maxHeadroom, info.sdrNits, screenId);
+        context.NotifyBrightnessInfoChangeCallback(screenId, info);
     }
 }
 
@@ -496,7 +495,7 @@ bool RSHdrUtil::NeedUseF16Capture(const std::shared_ptr<RSSurfaceRenderNode>& su
 bool RSHdrUtil::HDRColorHeadroomMapping(const Drawing::UIColor& srcColor, Drawing::UIColor& dstColor)
 {
 #ifdef USE_VIDEO_PROCESSING_ENGINE
-     auto aiHDREnhancer = OHOS::Media::VideoProcessingEngine::AihdrEnhancer::Create();
+    auto aiHDREnhancer = OHOS::Media::VideoProcessingEngine::AihdrEnhancer::Create();
     if (aiHDREnhancer == nullptr) {
         RS_LOGE("RSHdrUtil::HDRColorHeadroomMapping aiHDREnhancer is null");
         return false;
@@ -620,8 +619,7 @@ bool RSHdrUtil::NeedBackToFP16(bool hasDstAlphaBlendModeNode, RSScreenRenderPara
     }
     bool hasHwcHdr = screenParams->GetHasForceHwcHdrSurface() || screenParams->GetExistHWCNode();
     auto colorSpace = screenParams->GetNewColorSpace();
-    if (!RSSystemProperties::GetEdrGainEnabled() || RSLuminanceControl::Get().IsHardwareHdrDisabled() ||
-        hasHwcHdr || colorSpace != GRAPHIC_COLOR_GAMUT_SRGB) {
+    if (hasHwcHdr || colorSpace != GRAPHIC_COLOR_GAMUT_SRGB) {
         return true;
     }
     return hasDstAlphaBlendModeNode;
@@ -755,7 +753,7 @@ GSError RSHdrUtil::SetMetadata(const HDI::Display::Graphic::Common::V1_0::CM_Col
     staticMetadata.cta861.maxContentLightLevel = isHDRCast ? RSLuminanceConst::DEFAULT_CAST_HDR_NITS : 0.0f;
     auto ret = MetadataHelper::SetHDRStaticMetadata(buffer, staticMetadata);
     if (!isHDRCast) {
-        RS_LOGD("RSHdrUtil::SetMetadata isHDRCast: %{public}d, ret: %{public}d", isHDRCast, ret);
+        RS_LOGD("RSHdrUtil::SetMetadata isHDRCast %{public}d", isHDRCast);
         return ret;
     }
     if (ret != GSERROR_OK) {

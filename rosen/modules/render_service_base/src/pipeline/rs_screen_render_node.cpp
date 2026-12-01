@@ -984,7 +984,7 @@ void RSScreenRenderNode::SetLogicalCameraRotationCorrection(ScreenRotation logic
     }
     screenParams->SetLogicalCameraRotationCorrection(logicalCorrection);
     RS_LOGD_IF(DEBUG_NODE, "RSScreenRenderNode::SetLogicalCameraRotationCorrection: Node: %{public}" PRIu64
-            ", appRotationCorrection: %{public}u", GetId(), logicalCorrection);
+            ", logicalRotationCorrection: %{public}u", GetId(), logicalCorrection);
     if (stagingRenderParams_->NeedSync()) {
         AddToPendingSyncList();
     }

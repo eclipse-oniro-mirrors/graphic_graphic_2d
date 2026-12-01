@@ -707,39 +707,27 @@ void RSRenderNode::SetEnableHdrEffect(bool enableHdrEffect)
 
 void RSRenderNode::UpdateHDRStatus(HdrStatus hdrStatus, bool isAdd)
 {
-#ifdef RS_ENABLE_GPU
     stagingRenderParams_->UpdateHDRStatus(hdrStatus, isAdd);
-#endif
 }
 
 void RSRenderNode::ClearHDRVideoStatus()
 {
-#ifdef RS_ENABLE_GPU
     stagingRenderParams_->ClearHDRVideoStatus();
-#endif
 }
 
 HdrStatus RSRenderNode::GetHDRStatus() const
 {
-#ifdef RS_ENABLE_GPU
     return stagingRenderParams_->GetHDRStatus();
-#endif
-    return HdrStatus::NO_HDR;
 }
 
 void RSRenderNode::SetChildHasVisibleHDRContent(bool val)
 {
-#ifdef RS_ENABLE_GPU
     stagingRenderParams_->SetChildHasVisibleHDRContent(val);
-#endif
 }
 
 bool RSRenderNode::ChildHasVisibleHDRContent() const
 {
-#ifdef RS_ENABLE_GPU
     return stagingRenderParams_->ChildHasVisibleHDRContent();
-#endif
-    return false;
 }
 
 void RSRenderNode::SetIsOnTheTree(bool flag, NodeId instanceRootNodeId, NodeId firstLevelNodeId,
@@ -1417,15 +1405,11 @@ void RSRenderNode::ChildrenListDump(std::string& out) const
     auto sortedChildren = GetSortedChildren();
     const int childrenCntLimit = 10;
     if (!isFullChildrenListValid_) {
-        auto currentList = std::atomic_load_explicit(&fullChildrenList_, std::memory_order_acquire);
-        if (!currentList) {
-            return;
-        }
-        out += ", Children list needs update, current count: " + std::to_string(currentList->size());
-        if (!currentList->empty()) {
+        out += ", Children list needs update, current count: " + std::to_string(fullChildrenList_->size());
+        if (!fullChildrenList_->empty()) {
             int cnt = 0;
             out += "(";
-            for (auto child = currentList->begin(); child != currentList->end(); child++) {
+            for (auto child = fullChildrenList_->begin(); child != fullChildrenList_->end(); child++) {
                 if (cnt > childrenCntLimit) {
                     break;
                 }
@@ -1807,6 +1791,7 @@ void RSRenderNode::UpdateDrawingCacheInfoBeforeChildren(bool isScreenRotation, b
         "AccessibilityConfigChanged:%d",
         GetId(), nodeGroupType_, IsTreeStateChangeDirty(), isContentDirty_, GetRenderProperties().IsContentDirty(),
         IsAccessibilityConfigChanged());
+
     // renderGroup memory tagTracer
     auto instanceRootNode = GetInstanceRootNode();
     if (instanceRootNode) {
@@ -3581,7 +3566,6 @@ void RSRenderNode::UpdateDrawableVecV2()
 
 void RSRenderNode::UpdateShadowRect()
 {
-#ifdef RS_ENABLE_GPU
     auto shadowDrawable = findMapValueRef(GetDrawableVec(__func__),
         static_cast<int8_t>(RSDrawableSlot::SHADOW));
     if (shadowDrawable != nullptr) {
@@ -3609,7 +3593,6 @@ void RSRenderNode::UpdateShadowRect()
         stagingRenderParams_->SetShadowRect(Drawing::Rect());
         stagingRenderParams_->SetRealShadowRect(Drawing::Rect());
     }
-#endif
 }
 
 void RSRenderNode::UpdateDisplayList()
@@ -3968,79 +3951,55 @@ void RSRenderNode::MarkNodeGroup(NodeGroupType type, bool isNodeGroup, bool incl
 
 void RSRenderNode::ExcludedFromNodeGroup(bool isExcluded)
 {
-#ifdef RS_ENABLE_GPU
     if (stagingRenderParams_->ExcludedFromNodeGroup(isExcluded)) {
         RS_TRACE_NAME_FMT("ExcludedFromNodeGroup id:%llu isExcluded:%d", GetId(), isExcluded);
         SetDirty();
     }
-#endif
 }
 
 bool RSRenderNode::IsExcludedFromNodeGroup() const
 {
-#ifdef RS_ENABLE_GPU
     return stagingRenderParams_->IsExcludedFromNodeGroup();
-#endif
-    return false;
 }
 
 void RSRenderNode::SetHasChildExcludedFromNodeGroup(bool isExcluded)
 {
-#ifdef RS_ENABLE_GPU
     stagingRenderParams_->SetHasChildExcludedFromNodeGroup(isExcluded);
-#endif
 }
 
 bool RSRenderNode::HasChildExcludedFromNodeGroup() const
 {
-#ifdef RS_ENABLE_GPU
     return stagingRenderParams_->HasChildExcludedFromNodeGroup();
-#endif
-    return false;
 }
 
 void RSRenderNode::SetRenderGroupExcludedStateChanged(bool isChanged)
 {
-#ifdef RS_ENABLE_GPU
     stagingRenderParams_->SetRenderGroupExcludedStateChanged(isChanged);
-#endif
 }
 
 bool RSRenderNode::IsRenderGroupExcludedStateChanged() const
 {
-#ifdef RS_ENABLE_GPU
     return stagingRenderParams_->IsRenderGroupExcludedStateChanged();
-#endif
-    return false;
 }
 
 void RSRenderNode::SetRenderGroupSubTreeDirty(bool isDirty)
 {
-#ifdef RS_ENABLE_GPU
     stagingRenderParams_->SetRenderGroupSubTreeDirty(isDirty);
-#endif
 }
 
 bool RSRenderNode::IsRenderGroupSubTreeDirty() const
 {
-#ifdef RS_ENABLE_GPU
     return stagingRenderParams_->IsRenderGroupSubTreeDirty();
-#endif
-    return false;
 }
 
 void RSRenderNode::SetChildHasTranslateOnSqueeze(bool val)
 {
-#ifdef RS_ENABLE_GPU
     stagingRenderParams_->SetChildHasTranslateOnSqueeze(val);
-#endif
 }
 
 void RSRenderNode::SetNodeGroupHasChildInBlacklist(bool inBlacklist)
 {
-#ifdef RS_ENABLE_GPU
     stagingRenderParams_->SetNodeGroupHasChildInBlacklist(inBlacklist);
-#endif
 }
 
 void RSRenderNode::SetNeedClearRenderGroupCache(bool needClear)
@@ -4349,7 +4308,7 @@ void RSRenderNode::GenerateFullChildrenList()
 {
     // both children_ and disappearingChildren_ are empty, no need to generate fullChildrenList_
     if (children_.empty() && disappearingChildren_.empty()) {
-        auto prevFullChildrenList = std::atomic_load_explicit(&fullChildrenList_, std::memory_order_acquire);
+        auto prevFullChildrenList = fullChildrenList_;
         isFullChildrenListValid_ = true;
         isChildrenSorted_ = true;
         std::atomic_store_explicit(&fullChildrenList_, EmptyChildrenList, std::memory_order_release);
@@ -4405,7 +4364,7 @@ void RSRenderNode::GenerateFullChildrenList()
     });
 
     // Keep a reference to fullChildrenList_ to prevent its deletion when swapping it
-    auto prevFullChildrenList = std::atomic_load_explicit(&fullChildrenList_, std::memory_order_acquire);
+    auto prevFullChildrenList = fullChildrenList_;
 
     // Update the flag to indicate that children are now valid and sorted
     isFullChildrenListValid_ = true;
@@ -4419,11 +4378,7 @@ void RSRenderNode::GenerateFullChildrenList()
 void RSRenderNode::ResortChildren()
 {
     // Make a copy of the fullChildrenList for sorting
-    auto currentList = std::atomic_load_explicit(&fullChildrenList_, std::memory_order_acquire);
-    if (!currentList) {
-        return;
-    }
-    auto fullChildrenList = std::make_shared<std::vector<std::shared_ptr<RSRenderNode>>>(*currentList);
+    auto fullChildrenList = std::make_shared<std::vector<std::shared_ptr<RSRenderNode>>>(*fullChildrenList_);
 
     // temporary fix for wrong z-order
     for (auto& child : *fullChildrenList) {
@@ -4437,7 +4392,7 @@ void RSRenderNode::ResortChildren()
     });
 
     // Keep a reference to fullChildrenList_ to prevent its deletion when swapping it
-    auto prevFullChildrenList = std::atomic_load_explicit(&fullChildrenList_, std::memory_order_acquire);
+    auto prevFullChildrenList = fullChildrenList_;
 
     // Update the flag to indicate that children are now sorted
     isChildrenSorted_ = true;
@@ -4690,17 +4645,11 @@ void RSRenderNode::SetDrawingCacheType(RSDrawingCacheType cacheType)
 }
 void RSRenderNode::SetDrawingCacheChanged(bool cacheChanged)
 {
-#ifdef RS_ENABLE_GPU
     stagingRenderParams_->SetDrawingCacheChanged(cacheChanged, lastFrameSynced_);
-#endif
 }
 bool RSRenderNode::GetDrawingCacheChanged() const
 {
-#ifdef RS_ENABLE_GPU
     return stagingRenderParams_->GetDrawingCacheChanged();
-#else
-    return false;
-#endif
 }
 void RSRenderNode::SetGeoUpdateDelay(bool val)
 {
@@ -5216,11 +5165,10 @@ void RSRenderNode::SetChildrenHasSharedTransition(bool hasSharedTransition)
 void RSRenderNode::RemoveChildFromFulllist(NodeId id)
 {
     // Make a copy of the fullChildrenList
-    auto currentList = std::atomic_load_explicit(&fullChildrenList_, std::memory_order_acquire);
-    if (!currentList) {
+    if (!fullChildrenList_) {
         return;
     }
-    auto fullChildrenList = std::make_shared<std::vector<std::shared_ptr<RSRenderNode>>>(*currentList);
+    auto fullChildrenList = std::make_shared<std::vector<std::shared_ptr<RSRenderNode>>>(*fullChildrenList_);
 
     fullChildrenList->erase(std::remove_if(fullChildrenList->begin(),
         fullChildrenList->end(), [id](const auto& node) { return id == node->GetId(); }), fullChildrenList->end());
@@ -6075,9 +6023,8 @@ void RSRenderNode::UpdateDrawingCacheInfoAfterChildren(const std::unordered_set<
         RS_OPTIONAL_TRACE_NAME_FMT("DrawingCacheInfoAfter disable nodeGroup by ChildHasProtectedNode id:%llu", GetId());
         SetDrawingCacheType(RSDrawingCacheType::DISABLED_CACHE);
     }
-#ifdef RS_ENABLE_GPU
+
     stagingRenderParams_->SetDrawingCacheType(GetDrawingCacheType());
-#endif
     if (GetDrawingCacheType() != RSDrawingCacheType::DISABLED_CACHE) {
         RS_OPTIONAL_TRACE_NAME_FMT("DrawingCacheInfoAfter id:%llu cacheType:%d childHasVisibleFilter:%d " \
             "childHasVisibleEffect:%d",

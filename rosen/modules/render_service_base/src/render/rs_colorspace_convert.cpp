@@ -33,24 +33,6 @@ namespace {
 constexpr float DEFAULT_SCALER = 1000.0f / 203.0f;
 constexpr size_t MATRIX_SIZE = 9;
 constexpr uint32_t PIXEL_FORMAT_KEY = 88;
-
-void GetPixelFormat(const sptr<SurfaceBuffer>& buffer, uint32_t& format)
-{
-    format = 0; // 0 is default format.
-    if (buffer == nullptr) {
-        RS_LOGE("buffer is nullptr. Failed to get GetPixelFormat.");
-        return;
-    }
-    std::vector<uint8_t> value;
-    GSError ret = buffer->GetMetadata(PIXEL_FORMAT_KEY, value);
-    if (ret != GSERROR_OK) {
-        RS_LOGD("RSColorSpaceConvert::GetPixelFormat failed with ret: %{public}u.", ret);
-    }
-    if (value.size() == sizeof(uint32_t)) {
-        format = *reinterpret_cast<uint32_t*>(value.data());
-    }
-}
-
 }; // namespace
 
 RSColorSpaceConvert::RSColorSpaceConvert()
@@ -124,7 +106,7 @@ bool RSColorSpaceConvert::ColorSpaceConvertor(std::shared_ptr<Drawing::ShaderEff
     }
 
     std::shared_ptr<Drawing::ShaderEffect> outputShader;
-    
+
     if (colorSpaceConverterDisplay_ == nullptr) {
         RS_LOGE("colorSpaceConverterDisplay_ is nullptr.");
         return false;
@@ -195,6 +177,23 @@ void RSColorSpaceConvert::GetSDRDynamicMetadata(const sptr<SurfaceBuffer>& surfa
     }
 }
 
+void RSColorSpaceConvert::GetPixelFormat(const sptr<SurfaceBuffer>& buffer, uint32_t& format) const
+{
+    format = 0; // 0 is default format.
+    if (buffer == nullptr) {
+        RS_LOGE("buffer is nullptr. Failed to get GetPixelFormat.");
+        return;
+    }
+    std::vector<uint8_t> value;
+    GSError ret = buffer->GetMetadata(PIXEL_FORMAT_KEY, value);
+    if (ret != GSERROR_OK) {
+        RS_LOGD("RSColorSpaceConvert::GetPixelFormat failed with ret: %{public}u.", ret);
+    }
+    if (value.size() == sizeof(uint32_t)) {
+        format = *reinterpret_cast<uint32_t*>(value.data());
+    }
+}
+
 bool RSColorSpaceConvert::SetColorSpaceConverterDisplayParameter(const sptr<SurfaceBuffer>& surfaceBuffer,
     VPEParameter& parameter, GraphicColorGamut targetColorSpace, ScreenId screenId, uint32_t dynamicRangeMode,
     const RSPaintFilterCanvas::HDRProperties& hdrProperties)
@@ -240,8 +239,8 @@ bool RSColorSpaceConvert::SetColorSpaceConverterDisplayParameter(const sptr<Surf
         scaler = 1.0f;
     }
 
-    RS_LOGD_IF(DEBUG_COMPOSER, "RSBaseRenderEngine::ColorSpaceConvertor displaySceneType:%{public}d",
-        hdrProperties.displaySceneType);
+    RS_LOGD_IF(DEBUG_COMPOSER, "RSColorSpaceConvert::SetColorSpaceConverterDisplayParameter"
+        "displaySceneType:%{public}d", hdrProperties.displaySceneType);
  
     RSColorSpaceConvert::ConvertDisplaySceneTypeToVPE(hdrProperties.displaySceneType, parameter);
 

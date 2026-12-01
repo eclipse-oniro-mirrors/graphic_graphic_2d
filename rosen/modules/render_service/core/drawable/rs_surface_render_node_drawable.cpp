@@ -244,6 +244,13 @@ void RSSurfaceRenderNodeDrawable::OnGeneralProcess(RSPaintFilterCanvas& canvas,
     if (surfaceParams.GetBuffer() != nullptr) {
         TryResumeLastBuffer(surfaceParams.GetBuffer());
         DealWithSelfDrawingNodeBuffer(canvas, surfaceParams, uniParams.GetVirtualScreenParallelManager());
+    } else if (surfaceParams.GetSolidLayerEnabled() && surfaceParams.GetHardwareEnabled() &&
+        !RSUniRenderThread::IsInCaptureProcess() &&
+        (!canvas.IsOnMultipleScreen() || surfaceParams.GetSpecialLayerMgr().Find(SpecialLayerType::PROTECTED)) &&
+        !surfaceParams.IsLayerTop()) {
+        // No-buffer SolidLayer granted by HWC: the region is covered by the HWC solid color layer
+        // below the GPU framebuffer, clip a transparent hole so the hardware layer shows through.
+        ClipHoleForSelfDrawingNode(canvas, surfaceParams);
     }
 
     if (isSelfDrawingSurface) {

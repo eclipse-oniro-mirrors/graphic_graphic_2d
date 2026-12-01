@@ -940,8 +940,6 @@ public:
         return hdrPhotoNum_ > 0 || hdrUIComponentNum_ > 0;
     }
 
-    void SetRebuildingState(bool isRebuildingState);
-
     void IncreaseHDRNum(HDRComponentType hdrType);
     void ReduceHDRNum(HDRComponentType hdrType);
 
@@ -968,6 +966,8 @@ public:
 
     void NeedClearPreBuffer(std::set<uint64_t>& bufferCacheSet);
 #endif
+
+    void SetRebuildingState(bool isRebuildingState);
 
     const RectI& GetSrcRect() const
     {
@@ -2351,7 +2351,6 @@ private:
     std::atomic<uint32_t> ancoFlags_ = 0;
     Drawing::GPUContext* grContext_ = nullptr;
     ScreenId screenId_ = INVALID_SCREEN_ID;
-    bool isRebuildingState_ = false;
     SurfaceId surfaceId_ = 0;
     uint64_t leashPersistentId_ = INVALID_LEASH_PERSISTENTID;
     struct GamutCollector
@@ -2547,6 +2546,8 @@ private:
     RSPaintFilterCanvas::SaveStatus renderNodeSaveCount_;
 
     bool isNewOnTree_ = false;
+
+    bool isRebuildingState_ = false;
 
     // Used for control-level occlusion culling scene info and culled nodes transmission.
     std::shared_ptr<OcclusionParams> occlusionParams_ = nullptr;
