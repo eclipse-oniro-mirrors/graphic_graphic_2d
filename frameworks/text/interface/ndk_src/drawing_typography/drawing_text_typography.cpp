@@ -45,6 +45,7 @@
 #include "unicode/putil.h"
 
 #include "utils/log.h"
+#include "utils/object_mgr.h"
 #include "utils/string_util.h"
 #include "utils/text_log.h"
 
