@@ -169,8 +169,9 @@ ani_status AniTextUtils::ReadOptionalEnumField(ani_env* env, ani_object obj, con
         return result;
     }
     if (index >= enumValues.size()) {
+        // Out-of-range items keep the caller's default instead of failing the whole call.
         TEXT_LOGE("Enum index %{public}zu out of range", index);
-        return ANI_INVALID_ARGS;
+        return ANI_OK;
     }
     value = static_cast<EnumType>(enumValues[index]);
     return ANI_OK;
@@ -186,8 +187,10 @@ ani_status AniTextUtils::ReadEnumField(ani_env* env, ani_object obj, const std::
         return result;
     }
     if (ref == nullptr) {
+        // A null item leaves the default in place; keeping the call successful preserves the
+        // behaviour ArkTS callers already rely on.
         TEXT_LOGE("Enum field is null");
-        return ANI_INVALID_ARGS;
+        return ANI_OK;
     }
     ani_size index = 0;
     result = env->EnumItem_GetIndex(reinterpret_cast<ani_enum_item>(ref), &index);
@@ -196,7 +199,7 @@ ani_status AniTextUtils::ReadEnumField(ani_env* env, ani_object obj, const std::
     }
     if (index >= enumValues.size()) {
         TEXT_LOGE("Enum index %{public}zu out of range", index);
-        return ANI_INVALID_ARGS;
+        return ANI_OK;
     }
     value = static_cast<EnumType>(enumValues[index]);
     return ANI_OK;

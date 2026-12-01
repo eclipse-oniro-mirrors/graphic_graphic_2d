@@ -143,8 +143,9 @@ bool GetDecorationFromJS(napi_env env, napi_value argValue, const std::string& s
     uint32_t textDecoration = 0;
     if (tempValueChild != nullptr && napi_get_value_uint32(env, tempValueChild, &textDecoration) == napi_ok) {
         if ((textDecoration & ~TEXT_DECORATION_MASK) != 0) {
-            TEXT_LOGE("Invalid text decoration %{public}u", textDecoration);
-            return false;
+            // Undefined bits are dropped; the rest of the style still applies.
+            TEXT_LOGE("Unknown text decoration bits %{public}u", textDecoration);
+            textDecoration &= TEXT_DECORATION_MASK;
         }
         textStyle.decoration = TextDecoration(textDecoration);
     }
@@ -156,10 +157,11 @@ bool GetDecorationFromJS(napi_env env, napi_value argValue, const std::string& s
     uint32_t decorationStyle = 0;
     if (tempValueChild != nullptr && napi_get_value_uint32(env, tempValueChild, &decorationStyle) == napi_ok) {
         if (decorationStyle > TEXT_DECORATION_STYLE_MAX) {
-            TEXT_LOGE("Invalid decoration style %{public}u", decorationStyle);
-            return false;
+            // Out-of-range style keeps the default instead of failing the whole update.
+            TEXT_LOGE("Unknown decoration style %{public}u", decorationStyle);
+        } else {
+            textStyle.decorationStyle = TextDecorationStyle(decorationStyle);
         }
-        textStyle.decorationStyle = TextDecorationStyle(decorationStyle);
     }
     SetDoubleValueFromJS(env, tempValue, "decorationThicknessScale", textStyle.decorationThicknessScale);
     return true;
@@ -176,8 +178,9 @@ bool GetDecorationFromJSForUpdate(napi_env env, napi_value argValue, TextStyle& 
     uint32_t textDecoration = 0;
     if (tempValueChild != nullptr && napi_get_value_uint32(env, tempValueChild, &textDecoration) == napi_ok) {
         if ((textDecoration & ~TEXT_DECORATION_MASK) != 0) {
-            TEXT_LOGE("Invalid text decoration %{public}u", textDecoration);
-            return false;
+            // Undefined bits are dropped; the rest of the style still applies.
+            TEXT_LOGE("Unknown text decoration bits %{public}u", textDecoration);
+            textDecoration &= TEXT_DECORATION_MASK;
         }
         textStyle.decoration = TextDecoration(textDecoration);
         textStyle.relayoutChangeBitmap.set(static_cast<size_t>(RelayoutTextStyleAttribute::DECORATION));
@@ -192,10 +195,11 @@ bool GetDecorationFromJSForUpdate(napi_env env, napi_value argValue, TextStyle& 
     uint32_t decorationStyle = 0;
     if (tempValueChild != nullptr && napi_get_value_uint32(env, tempValueChild, &decorationStyle) == napi_ok) {
         if (decorationStyle > TEXT_DECORATION_STYLE_MAX) {
-            TEXT_LOGE("Invalid decoration style %{public}u", decorationStyle);
-            return false;
+            // Out-of-range style keeps the default instead of failing the whole update.
+            TEXT_LOGE("Unknown decoration style %{public}u", decorationStyle);
+        } else {
+            textStyle.decorationStyle = TextDecorationStyle(decorationStyle);
         }
-        textStyle.decorationStyle = TextDecorationStyle(decorationStyle);
         textStyle.relayoutChangeBitmap.set(static_cast<size_t>(RelayoutTextStyleAttribute::DECORATION_STYLE));
     }
 

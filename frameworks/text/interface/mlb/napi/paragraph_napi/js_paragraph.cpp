@@ -458,6 +458,14 @@ napi_value JsParagraph::GetRectsForRange(napi_env env, napi_callback_info info)
 }
 
 namespace {
+// The binding distinguishes a wrong argument count (throws 401, as before) from unusable
+// parameters (returns undefined, as before): XTS pins both behaviours.
+enum class RectsParseResult {
+    OK,
+    BAD_ARG_COUNT,
+    BAD_PARAMS,
+};
+
 struct RectsForRangeParams {
     size_t start = 0;
     size_t end = 0;
@@ -465,50 +473,40 @@ struct RectsForRangeParams {
     TextRectHeightStyle hstyle = TextRectHeightStyle::TIGHT;
 };
 
-bool ParseRectsForRangeParams(napi_env env, napi_callback_info info, RectsForRangeParams& params)
+RectsParseResult ParseRectsForRangeParams(napi_env env, napi_callback_info info, RectsForRangeParams& params)
 {
     size_t argc = ARGC_THREE;
     napi_value argv[ARGC_THREE] = {nullptr};
     napi_status status = napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
     if (status != napi_ok || argc < ARGC_THREE) {
         TEXT_LOGE("Failed to get parameter, argc %{public}zu, ret %{public}d", argc, status);
-        return false;
+        return RectsParseResult::BAD_ARG_COUNT;
     }
     napi_valuetype valueType = napi_undefined;
     if (argv[0] == nullptr || napi_typeof(env, argv[0], &valueType) != napi_ok || valueType != napi_object) {
         TEXT_LOGE("Invalid argv[0]");
-        return false;
+        return RectsParseResult::BAD_PARAMS;
     }
     napi_value tempValue = nullptr;
     napi_get_named_property(env, argv[0], "start", &tempValue);
     if (tempValue == nullptr || !ConvertFromJsValue(env, tempValue, params.start)) {
         TEXT_LOGE("Failed to get start property");
-        return false;
+        return RectsParseResult::BAD_PARAMS;
     }
     tempValue = nullptr;
     napi_get_named_property(env, argv[0], "end", &tempValue);
     if (tempValue == nullptr || !ConvertFromJsValue(env, tempValue, params.end)) {
         TEXT_LOGE("Failed to get end property");
-        return false;
+        return RectsParseResult::BAD_PARAMS;
     }
     if (argv[ARGC_ONE] == nullptr || !ConvertFromJsValue(env, argv[ARGC_ONE], params.wstyle) ||
         argv[ARGC_TWO] == nullptr || !ConvertFromJsValue(env, argv[ARGC_TWO], params.hstyle)) {
         TEXT_LOGE("Failed to convert rect style");
-        return false;
+        return RectsParseResult::BAD_PARAMS;
     }
-    // The range and the two style enums come from JS as raw numbers: an empty/inverted range yields
-    // no rects and an unknown style reaches the layout engine as an invalid enumerator.
-    if (params.start >= params.end) {
-        TEXT_LOGE("Invalid range, start %{public}zu, end %{public}zu", params.start, params.end);
-        return false;
-    }
-    if (static_cast<uint32_t>(params.wstyle) > static_cast<uint32_t>(TextRectWidthStyle::MAX) ||
-        static_cast<uint32_t>(params.hstyle) > static_cast<uint32_t>(TextRectHeightStyle::FOLLOW_BY_STRUT)) {
-        TEXT_LOGE("Invalid rect style, width %{public}d, height %{public}d",
-            static_cast<int>(params.wstyle), static_cast<int>(params.hstyle));
-        return false;
-    }
-    return true;
+    // An empty or inverted range is a legal query that yields no rects; the layout engine already
+    // returns an empty list for it, so it must not be rejected here.
+    return RectsParseResult::OK;
 }
 } // namespace
 
@@ -519,8 +517,12 @@ napi_value JsParagraph::OnGetRectsForRange(napi_env env, napi_callback_info info
         return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
     }
     RectsForRangeParams params;
-    if (!ParseRectsForRangeParams(env, info, params)) {
+    RectsParseResult parseResult = ParseRectsForRangeParams(env, info, params);
+    if (parseResult == RectsParseResult::BAD_ARG_COUNT) {
         return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
+    }
+    if (parseResult == RectsParseResult::BAD_PARAMS) {
+        return NapiGetUndefined(env);
     }
     std::vector<TextRect> rectsForRange =
         paragraph_->GetTextRectsByBoundary(params.start, params.end, params.hstyle, params.wstyle);

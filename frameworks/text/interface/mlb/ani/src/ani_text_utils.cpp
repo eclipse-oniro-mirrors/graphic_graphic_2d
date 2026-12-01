@@ -282,9 +282,14 @@ AniTextResult ProbeFontFileLength(std::ifstream& file, const std::string& filePa
     // tellg returns a 64-bit stream position; storing it in int truncated files above 2GB into a
     // negative length. Keep the wide type and validate before narrowing.
     length = file.tellg();
-    if (file.fail() || length <= 0) {
+    if (file.fail() || length < 0) {
         TEXT_LOGE("Failed to get file length:%{public}s", filePath.c_str());
         return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
+    }
+    if (length == 0) {
+        // An empty file keeps reporting ERROR_FILE_EMPTY, as callers already distinguish it.
+        TEXT_LOGE("File is empty: %{public}s", filePath.c_str());
+        return AniTextResult::Error(MLB::ERROR_FILE_EMPTY);
     }
     if (length > MAX_FONT_FILE_SIZE) {
         TEXT_LOGE("File too large:%{public}s", filePath.c_str());

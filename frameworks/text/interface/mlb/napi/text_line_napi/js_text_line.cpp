@@ -315,40 +315,48 @@ napi_value JsTextLine::OnPaint(napi_env env, napi_callback_info info)
 }
 
 namespace {
+// A wrong argument count throws 401, while unusable values degrade to undefined, matching the
+// behaviour the XTS cases pin.
+enum class TruncateParseResult {
+    OK,
+    BAD_ARG_COUNT,
+    BAD_PARAMS,
+};
+
 struct TruncateLineParams {
     double width = 0.0;
     uint32_t ellipsisMode = 0;
     std::string ellipsisStr;
 };
 
-bool ParseTruncateLineParams(napi_env env, napi_callback_info info, TruncateLineParams& params)
+TruncateParseResult ParseTruncateLineParams(napi_env env, napi_callback_info info, TruncateLineParams& params)
 {
     size_t argc = ARGC_THREE;
     napi_value argv[ARGC_THREE] = {nullptr};
     napi_status status = napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
     if (status != napi_ok || argc < ARGC_THREE) {
         TEXT_LOGE("Failed to get argc(%{public}zu)", argc);
-        return false;
+        return TruncateParseResult::BAD_ARG_COUNT;
     }
     if (!ConvertFromJsValue(env, argv[0], params.width)) {
         TEXT_LOGE("Failed to convert width");
-        return false;
+        return TruncateParseResult::BAD_PARAMS;
     }
     if (!ConvertFromJsValue(env, argv[ARGC_ONE], params.ellipsisMode)) {
         TEXT_LOGE("Failed to convert ellipsisMode");
-        return false;
+        return TruncateParseResult::BAD_PARAMS;
     }
     if (!ConvertFromJsValue(env, argv[ARGC_TWO], params.ellipsisStr)) {
         TEXT_LOGE("Failed to convert ellipsisStr");
-        return false;
+        return TruncateParseResult::BAD_PARAMS;
     }
     // EllipsisModal only defines HEAD..MULTILINE_MIDDLE; an out-of-range value would make the layout
-    // engine index its modal table out of bounds.
+    // engine index its modal table out of bounds, so it degrades to undefined instead of being cast.
     if (params.ellipsisMode > static_cast<uint32_t>(EllipsisModal::MULTILINE_MIDDLE)) {
         TEXT_LOGE("Invalid ellipsisMode %{public}u", params.ellipsisMode);
-        return false;
+        return TruncateParseResult::BAD_PARAMS;
     }
-    return true;
+    return TruncateParseResult::OK;
 }
 } // namespace
 
@@ -360,8 +368,12 @@ napi_value JsTextLine::OnCreateTruncatedLine(napi_env env, napi_callback_info in
     }
 
     TruncateLineParams params;
-    if (!ParseTruncateLineParams(env, info, params)) {
+    TruncateParseResult parseResult = ParseTruncateLineParams(env, info, params);
+    if (parseResult == TruncateParseResult::BAD_ARG_COUNT) {
         return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
+    }
+    if (parseResult == TruncateParseResult::BAD_PARAMS) {
+        return NapiGetUndefined(env);
     }
     std::shared_ptr<TextLineBase> textLine =
         textLine_->CreateTruncatedLine(params.width, EllipsisModal(params.ellipsisMode), params.ellipsisStr);

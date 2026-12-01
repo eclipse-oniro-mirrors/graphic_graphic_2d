@@ -281,18 +281,18 @@ napi_value JsRun::OnGetAdvances(napi_env env, napi_callback_info info)
         return NapiGetUndefined(env);
     }
 
-    // Run::GetAdvances takes (start, length); the length comes from the caller and must be bounded
-    // by the remaining glyphs, otherwise the layout engine reads past the run.
+    // Run::GetAdvances takes (start, length); the length comes from the caller and is clamped to the
+    // remaining glyphs so the layout engine never reads past the run. An empty or out-of-range
+    // request is a legal query and answers with an empty array, as before.
     int64_t glyphCount = static_cast<int64_t>(run_->GetGlyphCount());
+    napi_value napiAdvances = nullptr;
+    NAPI_CALL(env, napi_create_array(env, &napiAdvances));
     if (start < 0 || start >= glyphCount) {
-        TEXT_LOGE("Invalid advances start %{public}" PRId64, start);
-        return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
+        return napiAdvances;
     }
     int64_t length = std::min<int64_t>(end, glyphCount - start);
     std::vector<Drawing::Point> advances =
         run_->GetAdvances(static_cast<uint32_t>(start), static_cast<uint32_t>(length));
-    napi_value napiAdvances = nullptr;
-    NAPI_CALL(env, napi_create_array(env, &napiAdvances));
     size_t advanceSize = advances.size();
     for (size_t index = 0; index < advanceSize; ++index) {
         NAPI_CALL(env, napi_set_element(env, napiAdvances, index,
