@@ -2166,9 +2166,12 @@ void RSSurfaceRenderNode::UpdateHwcNodeLayerInfo(GraphicTransformType transform,
     if (dstRectDisplayNodeId_ != INVALID_NODEID || surfaceParams->GetLayerDstDisplayNodeId() != INVALID_NODEID) {
         surfaceParams->SetLayerDstDisplay(dstRectDisplayNodeId_);
     }
-    // SolidLayer node without buffer: force hardware enabled to allow solid color layer creation
+    // No-buffer SolidLayer node: hardware enabled only when the solid layer is actually granted
+    // (IsHwcEnabledBySolidLayer is set by RSUniHwcVisitor before this call); other nodes only
+    // follow the forced-disabled state, keeping regular HWC nodes unchanged.
     bool isSolidLayerNoBuffer = isSolidLayerEnabled_ && buffer == nullptr;
-    surfaceParams->SetHardwareEnabled(!IsHardwareForcedDisabled() || isSolidLayerNoBuffer);
+    surfaceParams->SetHardwareEnabled(!IsHardwareForcedDisabled() &&
+        (!isSolidLayerNoBuffer || surfaceParams->GetIsHwcEnabledBySolidLayer()));
     surfaceParams->SetSolidLayerEnabled(isSolidLayerEnabled_);
     surfaceParams->SetNeedMakeImage(IsHardwareNeedMakeImage());
     surfaceParams->SetLastFrameHardwareEnabled(isLastFrameHwcEnabled_);
