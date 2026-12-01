@@ -749,11 +749,13 @@ std::shared_ptr<VSyncReceiver> RSInterfaces::CreateVSyncReceiver(
     return renderServiceClient_->CreateVSyncReceiver(name, looper, id, windowNodeId, fromXcomponent);
 }
 
-std::shared_ptr<Media::PixelMap> RSInterfaces::CreatePixelMapFromSurfaceId(uint64_t surfaceId,
-    const Rect &srcRect, bool transformEnabled)
+#ifndef ROSEN_CROSS_PLATFORM
+std::shared_ptr<Media::PixelMap> RSInterfaces::CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+    const Rect& srcRect, GraphicTransformType transform, bool transformEnabled)
 {
-    return renderServiceClient_->CreatePixelMapFromSurfaceId(surfaceId, srcRect, transformEnabled);
+    return renderServiceClient_->CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, transform, transformEnabled);
 }
+#endif
 
 int32_t RSInterfaces::GetScreenHDRCapability(ScreenId id, RSScreenHDRCapability& screenHdrCapability)
 {

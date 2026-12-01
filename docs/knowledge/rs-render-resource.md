@@ -439,7 +439,7 @@ RSImageCache 不涉及跨进程共享：
 PixelMap 常见进入 RS 的路径有两类：
 
 1. 应用侧设置图片属性，随 `RSImage::Marshalling()` 进入 transaction。
-2. Render Service 通过 `CreatePixelMapFromSurface()` 从 Surface 或 SurfaceBuffer 回读。
+2. Render Service 通过 `CreatePixelMapFromSurfaceBuffer()` 把 SurfaceBuffer 回读成 PixelMap。
 
 读取链路重点看：
 
@@ -486,22 +486,36 @@ ExtendRecordingCanvas::DrawSurfaceBuffer()
 
 ### 从 Surface 创建 PixelMap
 
-`CreatePixelMapFromSurface()` 跨越 client、service 和 render process：
+surfaceId 只在应用进程里有意义（`SurfaceUtils` 是进程内的表），所以 image 框架在应用进程里取 buffer、
+等 fence、还 buffer，RS 只收 SurfaceBuffer 做 GPU 转换，全程不回调队列所在进程：
 
 ```text
-RSRenderServiceClient::CreatePixelMapFromSurfaceId()
-  -> RSClientToServiceConnection::CreatePixelMapFromSurface()
-  -> RSServiceToRenderConnection::CreatePixelMapFromSurface()
-  -> RSRenderPipelineAgent::CreatePixelMapFromSurface()
-  -> Rosen::CreatePixelMapFromSurface()
+image 仓各入口的 CreatePixelMapFromLastFlushedBuffer()  // 应用进程，static 函数
+  -> AcquireSurfaceLastFlushedBuffer()                    // image_utils：GetProducer、Acquire、等 fence、GetTransform
+  -> RSInterfaces::CreatePixelMapFromSurfaceBuffer()
+  -> RSClientToServiceConnectionProxy::CreatePixelMapFromSurfaceBuffer()
+  -> RSClientToServiceConnection::CreatePixelMapFromSurfaceBuffer()      // render_server
+  -> RSServiceToRenderConnection::CreatePixelMapFromSurfaceBuffer()      // render_process
+  -> RSRenderPipelineAgent::CreatePixelMapFromSurfaceBuffer()            // 校验后投到 RSBackgroundThread
+  -> Rosen::CreatePixelMapFromSurfaceBuffer()
+  <- 回复后 ReleaseSurfaceLastFlushedBuffer()；RS 失败时入口照旧走 egl_image 兜底
 ```
 
 检查点：
 
-- `Surface` 为空、producer 为空、srcRect 非法、transformEnabled 组合都要有明确返回。
-- Proxy 写入和 Stub 读取 `srcRect` 字段顺序必须一致。
-- 返回的 PixelMap 为空时不要继续访问尺寸、像素地址或 HDR 元数据。
-- 真实设备上需要覆盖屏幕旋转、虚拟屏、HDR surface 和 protected layer 场景。
+- `RSInterfaces::CreatePixelMapFromSurfaceBuffer` 不碰队列：调用方要保证 producer 不会往这块 buffer 里写，
+  并且已经等过 fence。原来的 `CreatePixelMapFromSurfaceId` 已删除。
+- image 仓走 `IBufferProducer` 而不是 `Surface`：`ConsumerSurface` 没实现 `AcquireLastFlushedBuffer`。
+  ImageReceiver 登记的是 producer surface，走哪条都行，这里是为了兜住登记了 consumer surface 的情况。
+- 一个队列同时只能有一个 `AcquireLastFlushedBuffer` 没还，第二个直接失败。image_utils 按 surfaceId 各给
+  一把进程内的锁，Acquire 时拿、Release 时放，不同 surface 互不等待。
+- 无效 fence 当作已就绪；fence 超时直接失败，不再继续读。
+- 请求 parcel 顺序：SurfaceBuffer（`WriteSurfaceBufferImpl`）、x/y/w/h、int32 transform、bool transformEnabled。
+  两段 IPC 同一格式，Proxy 写入和 Stub 读取顺序必须一致。
+- RS 侧必须挡掉：空 buffer、`BUFFER_USAGE_PROTECTED` buffer（没分配的 buffer usage 全 1，也会被挡）、
+  transform 越界。srcRect 由 `IsSrcRectValid` 校验。
+- 旧 code `0x008000`、`0x00F001`（`CREATE_PIXEL_MAP_FROM_SURFACE`）保留不复用，profiler 录制里存的是原始值。
+- 真实设备上需要覆盖 camera 预览、ImageReceiver、XComponent 三类队列位置，GL/VK，单进程/分离渲染。
 
 ## 缓存修改检查清单
 

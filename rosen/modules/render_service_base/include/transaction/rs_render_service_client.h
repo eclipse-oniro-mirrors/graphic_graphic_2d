@@ -127,8 +127,10 @@ public:
 
     int32_t GetPixelMapByProcessId(std::vector<PixelMapInfo>& pixelMapInfoVector, pid_t pid);
 
-    std::shared_ptr<Media::PixelMap> CreatePixelMapFromSurfaceId(uint64_t surfaceid,
-        const Rect &srcRect, bool transformEnabled = false);
+#ifndef ROSEN_CROSS_PLATFORM
+    std::shared_ptr<Media::PixelMap> CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+        const Rect& srcRect, GraphicTransformType transform, bool transformEnabled);
+#endif
 
     ScreenId GetDefaultScreenId();
     ScreenId GetActiveScreenId();

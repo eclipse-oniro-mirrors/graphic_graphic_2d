@@ -429,9 +429,16 @@ void RSClientToServiceConnection::ForceRefreshOneFrameWithNextVSync()
     }
 }
 
-ErrCode RSClientToServiceConnection::CreatePixelMapFromSurface(sptr<Surface> surface, const Rect &srcRect,
-    std::shared_ptr<Media::PixelMap> &pixelMap, bool transformEnabled)
+ErrCode RSClientToServiceConnection::CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+    const Rect& srcRect, GraphicTransformType transform, bool transformEnabled,
+    std::shared_ptr<Media::PixelMap>& pixelMap)
 {
+    // Reject here so a buffer every render process would refuse is not sent to each of them.
+    // The stub has already checked the transform range.
+    if (surfaceBuffer == nullptr || (surfaceBuffer->GetUsage() & BUFFER_USAGE_PROTECTED) != 0) {
+        RS_LOGE("%{public}s surfaceBuffer is nullptr or protected", __func__);
+        return ERR_INVALID_VALUE;
+    }
     if (renderProcessManagerAgent_ == nullptr) {
         RS_LOGE("%{public}s renderProcessManagerAgent_ is nullptr", __func__);
         return ERR_INVALID_VALUE;
@@ -441,17 +448,17 @@ ErrCode RSClientToServiceConnection::CreatePixelMapFromSurface(sptr<Surface> sur
         RS_LOGE("%{public}s serviceToRenderConns is empty", __func__);
         return ERR_INVALID_VALUE;
     }
-    ErrCode res = ERR_OK;
-    for (auto conn : serviceToRenderConns) {
-        ErrCode res = conn->CreatePixelMapFromSurface(surface, srcRect, pixelMap, transformEnabled);
-        if (pixelMap != nullptr) {
-            res = ERR_OK;
-            break;
+    for (auto& conn : serviceToRenderConns) {
+        if (conn == nullptr) {
+            continue;
         }
-        res = ERR_INVALID_VALUE;
-        RS_LOGW("%{public}s serviceToRenderConns is pixelMap is nullptr", __func__);
+        conn->CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, transform, transformEnabled, pixelMap);
+        if (pixelMap != nullptr) {
+            return ERR_OK;
+        }
     }
-    return res;
+    RS_LOGW("%{public}s pixelMap is nullptr", __func__);
+    return ERR_INVALID_VALUE;
 }
 
 ErrCode RSClientToServiceConnection::SetWatermark(

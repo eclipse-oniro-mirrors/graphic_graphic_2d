@@ -175,18 +175,11 @@ void FuzzValidation(FuzzData& fuzzData)
         Media::Rect { std::numeric_limits<int32_t>::max(), 0, 1, 1 },
         Media::Rect { 0, std::numeric_limits<int32_t>::max(), 1, 1 },
     };
-    (void)CreatePixelMapFromSurface(nullptr, validRect, fuzzData.Select(BOOL_OPTION_COUNT) != 0);
-    (void)CreatePixelMapFromSurfaceBuffer(nullptr, validRect);
+    (void)CreatePixelMapFromSurfaceBuffer(nullptr, validRect, fuzzData.Select(BOOL_OPTION_COUNT) != 0);
     sptr<SurfaceBuffer> emptyBuffer = SurfaceBuffer::Create().GetRefPtr();
     const auto& invalidRect = invalidRects[fuzzData.Select(invalidRects.size())];
     (void)CreatePixelMapFromSurfaceBuffer(emptyBuffer, invalidRect);
-    sptr<IConsumerSurface> consumer = IConsumerSurface::Create();
-    sptr<IBufferProducer> bufferProducer = consumer != nullptr ? consumer->GetProducer() : nullptr;
-    if (bufferProducer != nullptr) {
-        sptr<Surface> producer = Surface::CreateSurfaceAsProducer(bufferProducer);
-        (void)CreatePixelMapFromSurface(producer, invalidRect, fuzzData.Select(BOOL_OPTION_COUNT) != 0);
-        (void)CreatePixelMapFromSurface(producer, validRect, fuzzData.Select(BOOL_OPTION_COUNT) != 0);
-    }
+    (void)CreatePixelMapFromSurfaceBuffer(emptyBuffer, validRect, fuzzData.Select(BOOL_OPTION_COUNT) != 0);
 }
 
 void FuzzBufferedSurface(FuzzData& fuzzData)
@@ -209,11 +202,10 @@ void FuzzBufferedSurface(FuzzData& fuzzData)
             (void)CreatePixelMapFromSurfaceBuffer(fixture.buffer, validRect);
             break;
         case 1:
-            (void)CreatePixelMapFromSurface(fixture.producer, validRect, false);
+            (void)CreatePixelMapFromSurfaceBuffer(fixture.buffer, validRect, false, SelectTransform(fuzzData));
             break;
         default:
-            (void)fixture.producer->SetTransform(SelectTransform(fuzzData));
-            (void)CreatePixelMapFromSurface(fixture.producer, validRect, true);
+            (void)CreatePixelMapFromSurfaceBuffer(fixture.buffer, validRect, true, SelectTransform(fuzzData));
             break;
     }
 }

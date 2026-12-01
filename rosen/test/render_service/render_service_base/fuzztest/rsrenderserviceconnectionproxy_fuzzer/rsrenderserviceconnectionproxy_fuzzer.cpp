@@ -211,7 +211,8 @@ bool DoSomethingInterestingWithMyAPI(const uint8_t* data, size_t size)
 
     rsClientToServiceConnectionProxy.CreateVSyncConnection(conn, name, token, vsyncConnParam);
     std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
-    rsClientToServiceConnectionProxy.CreatePixelMapFromSurface(surface, srcRect, pixelMap);
+    rsClientToServiceConnectionProxy.CreatePixelMapFromSurfaceBuffer(SurfaceBuffer::Create(), srcRect,
+        GraphicTransformType::GRAPHIC_ROTATE_NONE, enable, pixelMap);
     rsClientToRenderConnectionProxy.SetFocusAppInfo(appInfo, repCode);
     rsClientToServiceConnectionProxy.GetDefaultScreenId(screenId);
     rsClientToServiceConnectionProxy.GetActiveScreenId(screenId);
