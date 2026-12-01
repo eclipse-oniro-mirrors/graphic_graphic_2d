@@ -22,4 +22,4 @@
 namespace OHOS::Rosen {
 napi_value TextInit(napi_env env, napi_value exportObj);
 } // namespace OHOS::Rosen
-#endif // OHOS_JS_PARAGRAPH_INIT_H
+#endif // OHOS_JS_TEXT_INIT_H
