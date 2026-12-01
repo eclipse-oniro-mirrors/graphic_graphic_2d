@@ -80,11 +80,11 @@ public:
     bool DrawFilterUsingHpae(RSPaintFilterCanvas& paintFilterCanvas,
         const std::shared_ptr<RSFilter>& filter, NodeId nodeId);
 
-    // ------------------------------ Sync API ------------------------------ // 
+    // ------------------------------ Sync API ------------------------------ //
     void ApplyCacheContext(const FilterCacheContext& cacheContext);
     StoreFeedback BuildStoreFeedback();
 
-    // ------------------------------ Static Config ------------------------------ // 
+    // ------------------------------ Static Config ------------------------------ //
     static void SetFilterInvalid(bool invalidFilter);
     static bool GetFilterInvalid();
     static void SetFrameTimestamp(int64_t timestamp) { frameTimestamp_ = timestamp; }

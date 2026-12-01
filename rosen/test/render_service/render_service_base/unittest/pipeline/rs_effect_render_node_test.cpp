@@ -286,7 +286,6 @@ HWTEST_F(RSEffectRenderNodeTest, MarkFilterCacheFlagsTest, TestSize.Level1)
     filterDrawable->cachePlanner_ = nullptr;
     rsEffectRenderNode.MarkFilterCacheFlags(filterDrawable, dirtyManager, false);
     EXPECT_EQ(filterDrawable->GetCachePlanner(), nullptr);
-
 }
 
 /**
