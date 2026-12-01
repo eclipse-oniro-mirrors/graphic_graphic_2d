@@ -41,6 +41,7 @@ public:
 
     bool IsAdapterTextHeightEnabled() const;
     bool IsDisableSpacingForControlChar() const;
+    bool IsAccurateHyphenWidthEnabled() const;
     bool IsTargetApiVersion(size_t targetVersion) const;
 
 private:
@@ -59,6 +60,7 @@ private:
     uint32_t bundleApiVersion_{0};
     bool adapterTextHeightEnable_{false};
     bool disableSpacingForControlChar_{false};
+    bool accurateHyphenWidthEnable_{false};
     bool initStatus_{false};
 
     void InitBundleInfo();
@@ -67,6 +69,7 @@ private:
 
 #ifdef ENABLE_OHOS_ENHANCE
     bool IsMetaDataExistInModule(const std::string& metaData, const AppExecFwk::BundleInfo& bundleInfo);
+    bool IsMetaDataValueTrueInModule(const std::string& metaData, const AppExecFwk::BundleInfo& bundleInfo);
     bool GetBundleInfo(AppExecFwk::BundleInfo& bundleInfo);
 #endif
 };
