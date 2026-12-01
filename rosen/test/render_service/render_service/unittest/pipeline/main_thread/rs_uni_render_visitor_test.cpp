@@ -9427,29 +9427,6 @@ HWTEST_F(RSUniRenderVisitorTest, QuickPrepareSufaceRenderNode005, TestSize.Level
 }
 
 /*
- * @tc.name: CheckFilterNeedEnableDebug001
- * @tc.desc: Test function CheckFilterNeedEnableDebug
- * @tc.type: FUNC
- * @tc.require: issue20057
- */
-HWTEST_F(RSUniRenderVisitorTest, CheckFilterNeedEnableDebug001, TestSize.Level2)
-{
-    auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
-    NodeId id = 0;
-    RSEffectRenderNode node(id);
-    rsUniRenderVisitor->CheckFilterNeedEnableDebug(node, true);
-    rsUniRenderVisitor->CheckFilterNeedEnableDebug(node, false);
-    rsUniRenderVisitor->curSurfaceNode_ = RSTestUtil::CreateSurfaceNode();
-    ASSERT_NE(rsUniRenderVisitor->curSurfaceNode_, nullptr);
-    rsUniRenderVisitor->CheckFilterNeedEnableDebug(node, false);
-    RSSurfaceRenderNodeConfig config;
-    config.id = id;
-    config.surfaceWindowType = SurfaceWindowType::SCB_DESKTOP;
-    rsUniRenderVisitor->curSurfaceNode_ = std::make_shared<RSSurfaceRenderNode>(config);
-    rsUniRenderVisitor->CheckFilterNeedEnableDebug(node, false);
-}
-
-/*
  * @tc.name: UpdateFixedSize
  * @tc.desc: Test function UpdateFixedSize for display node
  * @tc.type: FUNC

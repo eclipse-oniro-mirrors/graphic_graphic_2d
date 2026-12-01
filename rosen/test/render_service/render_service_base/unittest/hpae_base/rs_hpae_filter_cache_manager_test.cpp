@@ -609,25 +609,25 @@ HWTEST_F(RSHpaeFilterCacheManagerTest, InvalidateFilterCacheTest, TestSize.Level
     auto cachedFilteredSnapshot = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
     hpaeCacheManager.cachedSnapshot_ = cachedSnapshot;
     hpaeCacheManager.cachedFilteredSnapshot_ = cachedFilteredSnapshot;
-    hpaeCacheManager.InvalidateFilterCache(FilterCacheType::BOTH);
+    hpaeCacheManager.InvalidateFilterCache(FilterClearType::BOTH);
     EXPECT_EQ(hpaeCacheManager.cachedSnapshot_, nullptr);
     EXPECT_EQ(hpaeCacheManager.cachedFilteredSnapshot_, nullptr);
 
     hpaeCacheManager.cachedSnapshot_ = cachedSnapshot;
     hpaeCacheManager.cachedFilteredSnapshot_ = cachedFilteredSnapshot;
-    hpaeCacheManager.InvalidateFilterCache(FilterCacheType::SNAPSHOT);
+    hpaeCacheManager.InvalidateFilterCache(FilterClearType::SNAPSHOT);
     EXPECT_EQ(hpaeCacheManager.cachedSnapshot_, nullptr);
     EXPECT_NE(hpaeCacheManager.cachedFilteredSnapshot_, nullptr);
 
     hpaeCacheManager.cachedSnapshot_ = cachedSnapshot;
     hpaeCacheManager.cachedFilteredSnapshot_ = cachedFilteredSnapshot;
-    hpaeCacheManager.InvalidateFilterCache(FilterCacheType::FILTERED_SNAPSHOT);
+    hpaeCacheManager.InvalidateFilterCache(FilterClearType::FILTERED_SNAPSHOT);
     EXPECT_NE(hpaeCacheManager.cachedSnapshot_, nullptr);
     EXPECT_EQ(hpaeCacheManager.cachedFilteredSnapshot_, nullptr);
 
     hpaeCacheManager.cachedSnapshot_ = cachedSnapshot;
     hpaeCacheManager.cachedFilteredSnapshot_ = cachedFilteredSnapshot;
-    hpaeCacheManager.InvalidateFilterCache(FilterCacheType::NONE);
+    hpaeCacheManager.InvalidateFilterCache(FilterClearType::NONE);
     EXPECT_NE(hpaeCacheManager.cachedSnapshot_, nullptr);
     EXPECT_NE(hpaeCacheManager.cachedFilteredSnapshot_, nullptr);
 }

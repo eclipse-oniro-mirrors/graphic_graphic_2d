@@ -806,7 +806,8 @@ bool RSRenderNodeDrawableAdapter::IsFilterCacheValidForOcclusion() const
 {
     return std::any_of(filterDrawables_.begin(), filterDrawables_.end(),
         [] (std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable) {
-            return filterDrawable && filterDrawable->IsFilterCacheValidForOcclusion();
+            return filterDrawable != nullptr && filterDrawable->GetCacheManager() != nullptr &&
+                filterDrawable->GetCacheManager()->IsFilterCacheValidForOcclusion();
         });
 }
 
@@ -822,7 +823,8 @@ bool RSRenderNodeDrawableAdapter::IsFilterCacheValidForPartialRender() const
     std::for_each(filterDrawables_.begin(), filterDrawables_.end(),
         [&val] (std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable) {
             if (filterDrawable != nullptr) {
-                val = val && filterDrawable->IsFilterCacheValidForPartialRender();
+                val = val && filterDrawable->GetCacheManager() != nullptr &&
+                    filterDrawable->GetCacheManager()->IsFilterCacheValidForPartialRender();
             }
         });
     return val;
@@ -837,7 +839,8 @@ const RectI RSRenderNodeDrawableAdapter::GetFilterCachedRegion() const
     }
     for (auto iter = filterDrawables_.rbegin(); iter != filterDrawables_.rend(); ++iter) {
         if (*iter) {
-            return (*iter)->GetFilterCachedRegion();
+            auto* cacheManager = (*iter)->GetCacheManager();
+            return cacheManager != nullptr ? cacheManager->GetCachedImageRegion() : rect;
         }
     }
     return rect;

@@ -95,7 +95,7 @@
 #include "feature/round_corner_display/rs_round_corner_display.h"
 #include "feature/round_corner_display/rs_round_corner_display_manager.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
-#include "feature/filter_cache_manager/rs_cache_update_manager.h"
+#include "feature/filter_cache_manager/rs_filter_skip_frame_controller.h"
 #include "pipeline/rs_base_render_node.h"
 #include "pipeline/render_thread/rs_base_surface_util.h"
 #include "pipeline/rs_canvas_drawing_render_node.h"
@@ -3110,7 +3110,7 @@ void RSMainThread::UniRender(std::shared_ptr<RSBaseRenderNode> rootNode)
     uint32_t refreshRate = impl::CalculateRefreshRate(rsPeriod);
     rsVsyncRateReduceManager_.ResetFrameValues(refreshRate);
     RS_TRACE_NAME_FMT("RSMainThread::UniRender refreshRate -> %u", refreshRate);
-    RSCacheUpdateManager::SetCurrentVsyncRefreshRate(refreshRate);
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(refreshRate);
 
     if (isHardwareForcedDisabled_) {
         uniVisitor->MarkHardwareForcedDisabled();

@@ -70,6 +70,7 @@ class RSFilterDrawable;
 class RSRenderNodeDrawableAdapter;
 class RSRenderNodeShadowDrawable;
 }
+class RSFilterCachePlanner;
 class RSRenderParams;
 class RSContext;
 class RSNodeVisitor;
@@ -754,7 +755,7 @@ public:
     void UpdatePendingPurgeFilterDirtyRect(RSDirtyRegionManager& dirtyManager, RSDrawableSlot slot);
     bool IsBackgroundInAppOrNodeSelfDirty() const
     {
-        return backgroundFilterInteractWithDirty_ || backgroundFilterRegionChanged_;
+        return backgroundFilterBelowDirty_ || backgroundFilterRegionChanged_;
     }
     void PostPrepareForBlurFilterNode(RSDirtyRegionManager& dirtyManager, bool needRequestNextVsync);
 #ifdef RS_ENABLE_GPU
@@ -767,7 +768,7 @@ public:
     // Return true if the cache interval of aibar has been successfully reduced; otherwise, return false.
     bool ForceReduceAIBarCacheInterval(bool intersectHwcDamage);
     void MarkForceClearFilterCacheWithInvisible();
-    void MarkFilterInForegroundFilterAndCheckNeedForceClearCache(NodeId offscreenCanvasNodeId);
+    void MarkFilterOffscreenNodeAndCheckNeedForceClearCache(NodeId offscreenCanvasNodeId);
 
     // used for renderGroup
     void SetDrawingCacheType(RSDrawingCacheType cacheType);
@@ -1224,6 +1225,9 @@ protected:
 #ifdef RS_ENABLE_GPU
     std::shared_ptr<DrawableV2::RSFilterDrawable> GetFilterDrawable(bool isForeground) const;
     std::shared_ptr<DrawableV2::RSFilterDrawable> GetFilterDrawable(RSDrawableSlot slot) const;
+    // Returns the staging-side cache planner for the AIBar APIs, or nullptr when filter
+    // cache is disabled or the selected slot has no filter drawable.
+    RSFilterCachePlanner* GetAIBarCachePlanner(bool preferCompositing) const;
 
     bool InvokeFilterDrawable(RSDrawableSlot slot,
         std::function<void(std::shared_ptr<DrawableV2::RSFilterDrawable>)> checkMethodInvokeFunc);
@@ -1332,7 +1336,7 @@ private:
     CacheType cacheType_ = CacheType::NONE;
     bool isDrawingCacheChanged_ = false;
     bool backgroundFilterRegionChanged_ = false;
-    bool backgroundFilterInteractWithDirty_ = false;
+    bool backgroundFilterBelowDirty_ = false;
     // for UIExtension info collection
     bool childrenHasUIExtension_ = false;
     bool isForcePrepare_ = false;

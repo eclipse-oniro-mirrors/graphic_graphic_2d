@@ -255,7 +255,7 @@ HWTEST_F(RSEffectDrawableUtilsTest, DrawBackgroundEffect_WithCacheManager, testi
 
     drawableUtils->DrawBackgroundEffect(&rasterCanvas, rsFilter, 0, cacheManager, bounds, false);
     EXPECT_NE(rasterCanvas.GetEffectData(), nullptr);
-    EXPECT_NE(cacheManager->GetCachedFilteredSnapshot(), nullptr);
+    EXPECT_NE(cacheManager->cachedFilteredSnapshot_, nullptr);
     EXPECT_EQ(cacheManager->GetCachedType(), FilterCacheType::FILTERED_SNAPSHOT);
     drawableUtils->DrawBackgroundEffect(&rasterCanvas, rsFilter, 0, cacheManager, bounds, true);
     EXPECT_NE(rasterCanvas.GetBehindWindowData(), nullptr);
@@ -405,7 +405,7 @@ HWTEST_F(RSEffectDrawableUtilsTest, DrawFilter_WithCacheManager, testing::ext::T
 
     drawableUtils->DrawFilter(&rasterCanvas, drawingFilter, cacheManager, 0, false,
         Drawing::RectI(0, 0, 10, 10), Drawing::RectI(0, 0, 10, 10));
-    EXPECT_NE(cacheManager->GetCachedFilteredSnapshot(), nullptr);
+    EXPECT_NE(cacheManager->cachedFilteredSnapshot_, nullptr);
 
     EXPECT_EQ(cacheManager->GetCachedType(), FilterCacheType::FILTERED_SNAPSHOT);
     drawableUtils->DrawFilter(&rasterCanvas, drawingFilter, cacheManager, 0, true, std::nullopt, std::nullopt);
@@ -545,15 +545,12 @@ HWTEST_F(RSEffectDrawableUtilsTest, GenerateBehindWindowFilterTest, testing::ext
  */
 HWTEST_F(RSEffectDrawableUtilsTest, IsBlurFilterTypeTest, testing::ext::TestSize.Level1)
 {
-    std::shared_ptr<DrawableV2::RSEffectDrawableUtils> drawableUtils =
-        std::make_shared<DrawableV2::RSEffectDrawableUtils>();
-    ASSERT_NE(drawableUtils, nullptr);
-    EXPECT_TRUE(drawableUtils->IsBlurFilterType(RSFilter::BLUR));
-    EXPECT_TRUE(drawableUtils->IsBlurFilterType(RSFilter::MATERIAL));
-    EXPECT_TRUE(drawableUtils->IsBlurFilterType(RSFilter::LINEAR_GRADIENT_BLUR));
-    EXPECT_TRUE(drawableUtils->IsBlurFilterType(RSFilter::FOREGROUND_EFFECT));
-    EXPECT_TRUE(drawableUtils->IsBlurFilterType(RSFilter::MOTION_BLUR));
-    EXPECT_FALSE(drawableUtils->IsBlurFilterType(RSFilter::NONE));
+    EXPECT_TRUE(IsBlurFilterType(RSFilter::BLUR));
+    EXPECT_TRUE(IsBlurFilterType(RSFilter::MATERIAL));
+    EXPECT_TRUE(IsBlurFilterType(RSFilter::LINEAR_GRADIENT_BLUR));
+    EXPECT_TRUE(IsBlurFilterType(RSFilter::FOREGROUND_EFFECT));
+    EXPECT_TRUE(IsBlurFilterType(RSFilter::MOTION_BLUR));
+    EXPECT_FALSE(IsBlurFilterType(RSFilter::NONE));
 }
 
 /**

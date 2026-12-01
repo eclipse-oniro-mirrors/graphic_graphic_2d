@@ -24,6 +24,7 @@
 #include "hpae_base/rs_hpae_base_types.h"
 
 #include "common/rs_rect.h"
+#include "feature/filter_cache_manager/rs_filter_cache_params.h"
 #include "pipeline/rs_paint_filter_canvas.h"
 #include "platform/common/rs_system_properties.h"
 #include "render/rs_filter.h"
@@ -91,7 +92,7 @@ public:
 
     void ResetFilterCache(std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedSnapshot,
         std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedFilteredSnapshot, RectI snapshotRegion);
-    void InvalidateFilterCache(FilterCacheType clearType);
+    void InvalidateFilterCache(FilterClearType clearType);
 
     bool BlurContentChanged() {
         return blurContentChanged_;
