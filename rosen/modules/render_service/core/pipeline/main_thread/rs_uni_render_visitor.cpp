@@ -1246,7 +1246,7 @@ void RSUniRenderVisitor::QuickPrepareDepthRenderNode(RSDepthRenderNode& node, bo
     auto curCornerRect = curCornerRect_;
     curAlpha_ *= std::clamp(node.GetRenderProperties().GetAlpha(), 0.f, 1.f);
     CheckFilterCacheNeedForceClearOrSave(node);
-    MarkFilterInForegroundFilterAndCheckNeedForceClearCache(node);
+    MarkFilterOffscreenNodeAndCheckNeedForceClearCache(node);
     RectI prepareClipRect = prepareClipRect_;
     bool hasAccumulatedClip = hasAccumulatedClip_;
     dirtyFlag_ =
@@ -1390,7 +1390,7 @@ void RSUniRenderVisitor::QuickPrepareSurfaceRenderNode(RSSurfaceRenderNode& node
     RSEffectUtils::UpdateNodeFilterApsRate(
         node, RSMainThread::Instance()->GetContext().GetNodeMap());
     CheckFilterCacheNeedForceClearOrSave(node);
-    MarkFilterInForegroundFilterAndCheckNeedForceClearCache(node);
+    MarkFilterOffscreenNodeAndCheckNeedForceClearCache(node);
     node.CheckContainerDirtyStatusAndUpdateDirty(curContainerDirty_);
     node.ClearCrossNodeSkipDisplayConversionMatrices();
     node.ClearCrossNodeLayerConversionMatrices();
@@ -1558,7 +1558,7 @@ void RSUniRenderVisitor::QuickPrepareUnionRenderNode(RSUnionRenderNode& node, bo
     }
     UpdateDrawingCacheInfoBeforeChildren(node);
     UpdateOffscreenCanvasNodeId(node);
-    MarkFilterInForegroundFilterAndCheckNeedForceClearCache(node);
+    MarkFilterOffscreenNodeAndCheckNeedForceClearCache(node);
     node.SetIsAccessibilityConfigChanged(false);
     RSOpincManager::Instance().QuickMarkStableNode(node, unchangeMarkInApp_, unchangeMarkEnable_,
         isAccessibilityConfigChanged);
@@ -2033,8 +2033,7 @@ void RSUniRenderVisitor::QuickPrepareEffectRenderNode(RSEffectRenderNode& node, 
     curAlpha_ *= std::clamp(node.GetRenderProperties().GetAlpha(), 0.f, 1.f);
     UpdateRotationStatusForEffectNode(node);
     CheckFilterCacheNeedForceClearOrSave(node);
-    MarkFilterInForegroundFilterAndCheckNeedForceClearCache(node);
-    CheckFilterNeedEnableDebug(node, hasEffectNodeInParent);
+    MarkFilterOffscreenNodeAndCheckNeedForceClearCache(node);
     RectI prepareClipRect = prepareClipRect_;
     bool hasAccumulatedClip = hasAccumulatedClip_;
     dirtyFlag_ =
@@ -2068,9 +2067,9 @@ void RSUniRenderVisitor::QuickPrepareEffectRenderNode(RSEffectRenderNode& node, 
     RS_OPTIONAL_TRACE_END_LEVEL(TRACE_LEVEL_PRINT_NODEID);
 }
 
-void RSUniRenderVisitor::MarkFilterInForegroundFilterAndCheckNeedForceClearCache(RSRenderNode& node)
+void RSUniRenderVisitor::MarkFilterOffscreenNodeAndCheckNeedForceClearCache(RSRenderNode& node)
 {
-    node.MarkFilterInForegroundFilterAndCheckNeedForceClearCache(offscreenCanvasNodeId_);
+    node.MarkFilterOffscreenNodeAndCheckNeedForceClearCache(offscreenCanvasNodeId_);
 }
 
 // used for renderGroup
@@ -2215,7 +2214,7 @@ void RSUniRenderVisitor::QuickPrepareCanvasRenderNode(RSCanvasRenderNode& node, 
 
     UpdateDrawingCacheInfoBeforeChildren(node);
     UpdateOffscreenCanvasNodeId(node);
-    MarkFilterInForegroundFilterAndCheckNeedForceClearCache(node);
+    MarkFilterOffscreenNodeAndCheckNeedForceClearCache(node);
     node.SetIsAccessibilityConfigChanged(false);
     RSOpincManager::Instance().QuickMarkStableNode(node, unchangeMarkInApp_, unchangeMarkEnable_,
         isAccessibilityConfigChanged,
@@ -4247,7 +4246,7 @@ void RSUniRenderVisitor::UpdateFilterRenderContextForSkippedSubTree(RSDirtyRegio
     FilterRenderContext context;
     filterNode.UpdateFilterRenderContextInSkippedSubTree(rootNode,
         offscreenCanvasNodeId_, prepareClipRect_, prepareFilterClipRect_, context);
-    filterNode.MarkFilterInForegroundFilterAndCheckNeedForceClearCache(context.offscreenNodeId);
+    filterNode.MarkFilterOffscreenNodeAndCheckNeedForceClearCache(context.offscreenNodeId);
     filterRect = filterNode.GetFilterRegion();
 }
 
@@ -4939,17 +4938,6 @@ void RSUniRenderVisitor::UpdateChildBlurBehindWindowAbsMatrix(RSRenderNode& node
         }
         child->GetRenderProperties().GetBoundsGeometry()->SetAbsMatrix(absMatrix);
     }
-}
-
-void RSUniRenderVisitor::CheckFilterNeedEnableDebug(RSEffectRenderNode& node,
-    bool hasEffectNodeInParent)
-{
-    if (hasEffectNodeInParent || curSurfaceNode_ == nullptr ||
-        curSurfaceNode_->GetSurfaceWindowType() != SurfaceWindowType::SCB_DESKTOP) {
-        return;
-    }
-
-    node.MarkFilterDebugEnabled();
 }
 
 void RSUniRenderVisitor::UpdateFixedSize(RSLogicalDisplayRenderNode& node)

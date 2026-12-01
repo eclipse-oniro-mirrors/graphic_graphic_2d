@@ -211,18 +211,18 @@ HWTEST_F(RSUniRenderVisitorTest, MarkHardwareForcedDisabledTest001, TestSize.Lev
 }
 
 /**
- * @tc.name: MarkFilterInForegroundFilterAndCheckNeedForceClearCacheTest001
- * @tc.desc: Test RSUniRenderVisitor MarkFilterInForegroundFilterAndCheckNeedForceClearCache
+ * @tc.name: MarkFilterOffscreenNodeAndCheckNeedForceClearCacheTest001
+ * @tc.desc: Test RSUniRenderVisitor MarkFilterOffscreenNodeAndCheckNeedForceClearCache
  * @tc.type: FUNC
  */
-HWTEST_F(RSUniRenderVisitorTest, MarkFilterInForegroundFilterAndCheckNeedForceClearCacheTest001, TestSize.Level2)
+HWTEST_F(RSUniRenderVisitorTest, MarkFilterOffscreenNodeAndCheckNeedForceClearCacheTest001, TestSize.Level2)
 {
     auto visitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(visitor, nullptr);
 
     constexpr NodeId nodeId = 1;
     RSEffectRenderNode effectNode(nodeId);
-    visitor->MarkFilterInForegroundFilterAndCheckNeedForceClearCache(effectNode);
+    visitor->MarkFilterOffscreenNodeAndCheckNeedForceClearCache(effectNode);
 }
 
 /**

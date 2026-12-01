@@ -185,7 +185,7 @@ public:
 
     void ResetCrossNodesVisitedStatus();
 
-    void MarkFilterInForegroundFilterAndCheckNeedForceClearCache(RSRenderNode& node);
+    void MarkFilterOffscreenNodeAndCheckNeedForceClearCache(RSRenderNode& node);
 
     void UpdateOffscreenCanvasNodeId(RSCanvasRenderNode& node);
 
@@ -423,8 +423,6 @@ void ProcessGpuOfflineForTopLayer(
     void HandleTunnelLayerId(RSSurfaceRenderNode& node);
 
     void UpdateChildBlurBehindWindowAbsMatrix(RSRenderNode& node);
-
-    void CheckFilterNeedEnableDebug(RSEffectRenderNode& node, bool hasEffectNodeInParent);
 
     void UpdateFixedSize(RSLogicalDisplayRenderNode& node);
 

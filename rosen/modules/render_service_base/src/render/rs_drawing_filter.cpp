@@ -277,6 +277,11 @@ bool RSDrawingFilter::CanSkipFrame(float radius)
     return radius > HEAVY_BLUR_THRESHOLD;
 }
 
+bool RSDrawingFilter::CanSkipFrame() const
+{
+    return renderFilter_ ? renderFilter_->CanSkipFrame() : canSkipFrame_;
+}
+
 void RSDrawingFilter::OnSync()
 {
     if (renderFilter_) {
@@ -358,6 +363,14 @@ void RSDrawingFilter::SetNGRenderFilter(std::shared_ptr<RSNGRenderFilterBase> fi
     if (!renderFilterHash_) {
         renderFilterHash_ = 0;
         return;
+    }
+
+    // Attach is where the NG filter announces its cache-scheduling policy
+    // (blur-family types declare LARGE_AREA). A wrapper-level declaration made
+    // earlier (e.g. blur generators, GenerateAIBarFilter) takes precedence over
+    // the announced default; DEFAULT means nothing was declared.
+    if (cachePolicy_ == FilterCachePolicyType::DEFAULT) {
+        SetCachePolicy(renderFilter_->GetCachePolicy());
     }
     renderFilterHash_ = renderFilter_->CalculateHash();
 }

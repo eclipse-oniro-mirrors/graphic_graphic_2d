@@ -106,14 +106,25 @@ public:
 
     void SetDarkScale(float darkScale);
 
-    bool CanSkipFrame() const
-    {
-        return canSkipFrame_;
-    }
+    // Whether this filter itself is allowed to skip frames. The NG render
+    // filter decides from its own parameters; legacy filters use the flag
+    // written by SetSkipFrame(). Defined in the .cpp: the NG render filter
+    // type is incomplete here.
+    bool CanSkipFrame() const;
 
     void SetSkipFrame(bool canSkipFrame)
     {
         canSkipFrame_ = canSkipFrame;
+    }
+
+    void SetCachePolicy(FilterCachePolicyType cachePolicy)
+    {
+        cachePolicy_ = cachePolicy;
+    }
+
+    FilterCachePolicyType GetCachePolicy() const
+    {
+        return cachePolicy_;
     }
 
     bool HasCustomRegion() const
@@ -211,6 +222,7 @@ private:
     uint32_t renderFilterHash_ = 0;
     bool canSkipFrame_ = false;
     bool canSkipMaskColor_ = false;
+    FilterCachePolicyType cachePolicy_ = FilterCachePolicyType::DEFAULT;
     // Indicates whether a custom region is set for the filter
     bool hasCustomRegion_ = false;
     float saturationForHPS_ = 1.f;

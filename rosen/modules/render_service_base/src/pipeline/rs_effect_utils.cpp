@@ -154,7 +154,10 @@ void RSEffectUtils::UpdateNodeFilterApsRateToDrawable(RSRenderNode& node, int32_
     UpdateNodeFilterRateToDrawable(
         node,
         [](std::shared_ptr<DrawableV2::RSFilterDrawable> drawable, int32_t rate) {
-            drawable->UpdateNodeFilterApsRateToCacheManager(rate);
+            if (auto* cachePlanner = drawable->GetCachePlanner()) {
+                RS_TRACE_NAME_FMT("UpdateNodeFilterApsRateToDrawable rate:%d", rate);
+                cachePlanner->SetNodeFilterApsRate(rate);
+            }
         },
         nodeApsRate, "UpdateNodeFilterApsRateToDrawable");
 }
@@ -164,7 +167,10 @@ void RSEffectUtils::UpdateNodeFilterAppRateToDrawable(RSRenderNode& node, int32_
     UpdateNodeFilterRateToDrawable(
         node,
         [](std::shared_ptr<DrawableV2::RSFilterDrawable> drawable, int32_t rate) {
-            drawable->UpdateNodeFilterAppRateToCacheManager(rate);
+            if (auto* cachePlanner = drawable->GetCachePlanner()) {
+                RS_TRACE_NAME_FMT("UpdateNodeFilterAppRateToDrawable rate:%d", rate);
+                cachePlanner->SetNodeFilterAppRate(rate);
+            }
         },
         nodeAppRate, "UpdateNodeFilterAppRateToDrawable");
 }
@@ -211,7 +217,6 @@ void RSEffectUtils::UpdateSurfaceFilterRate(const std::string& param, int rate, 
     };
     nodeMap.TraverseSurfaceNodes(updateSurfaceFilterRateFunc);
 }
-
 
 void RSEffectUtils::Sync(int64_t vsyncStartTime)
 {

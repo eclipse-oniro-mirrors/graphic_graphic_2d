@@ -29,7 +29,7 @@
 #include "drawable/rs_property_drawable_foreground.h"
 #include "effect/rs_render_effect_common_def.h"
 #include "effect/rs_render_shader_base.h"
-#include "feature/filter_cache_manager/rs_cache_update_manager.h"
+#include "feature/filter_cache_manager/rs_filter_cache_planner.h"
 #include "modifier_ng/custom/rs_custom_modifier.h"
 #include "modifier_ng/rs_modifier_ng_type.h"
 #include "offscreen_render/rs_offscreen_render_thread.h"
@@ -3842,14 +3842,19 @@ HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags001, TestSize.Level1)
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->MarkFilterForceUseCache(true);
-    filterDrawable->MarkFilterForceClearCache();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->pendingPurge_ = true;
+    filterDrawable->cachePlanner_->MarkFilterForceUseCache(true);
+    filterDrawable->cachePlanner_->MarkFilterForceClearCache();
+    filterDrawable->cachePlanner_->skipFrameController_.pendingPurge_ = true;
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
     node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
     ASSERT_TRUE(true);
+
+    // cachePlanner is nullptr: should return early without crash
+    filterDrawable->cachePlanner_ = nullptr;
+    node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
+    EXPECT_EQ(filterDrawable->GetCachePlanner(), nullptr);
 }
 
 /**
@@ -3865,15 +3870,79 @@ HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags002, TestSize.Level1)
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->MarkFilterForceUseCache(true);
-    filterDrawable->MarkFilterForceClearCache();
-    filterDrawable->MarkFilterRegionInteractWithDirty();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->cacheUpdateInterval_ = 1;
+    filterDrawable->cachePlanner_->MarkFilterForceUseCache(true);
+    filterDrawable->cachePlanner_->MarkFilterForceClearCache();
+    filterDrawable->cachePlanner_->MarkFilterBelowDirty();
+    filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
     node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
     ASSERT_TRUE(true);
+}
+
+/**
+ * @tc.name: MarkFilterCacheFlags003
+ * @tc.desc: test
+ * @tc.type: FUNC
+ * @tc.require: issueI9T3XY
+ */
+HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags003, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    bool needRequestNextVsync = false;
+    std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
+    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    filterDrawable->cachePlanner_->storeFeedback_.lastHpaeClearCache = true;
+    node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
+    EXPECT_TRUE(filterDrawable->cachePlanner_->IsLastHpaeClearCache());
+}
+
+/**
+ * @tc.name: MarkFilterCacheFlags004
+ * @tc.desc: test MarkFilterCacheFlags when IsPendingPurge is false
+ * @tc.type: FUNC
+ * @tc.require: issueI9T3XY
+ */
+HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags004, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    bool needRequestNextVsync = true;
+    std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
+    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    filterDrawable->cachePlanner_->skipFrameController_.pendingPurge_ = false;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = false;
+    EXPECT_FALSE(filterDrawable->cachePlanner_->IsPendingPurge());
+
+    node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
+    // IsPendingPurge false: the early-return pending purge branch must not run
+    EXPECT_FALSE(node.isDirtyRegionUpdated_);
+    EXPECT_TRUE(rsDirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
+}
+
+/**
+ * @tc.name: MarkFilterCacheFlags005
+ * @tc.desc: test MarkFilterCacheFlags when IsSkippingFrame is true and no next vsync
+ * @tc.type: FUNC
+ * @tc.require: issueI9T3XY
+ */
+HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags005, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    bool needRequestNextVsync = false;
+    std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
+    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    filterDrawable->cachePlanner_->MarkFilterBelowDirty();
+    filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
+    EXPECT_TRUE(filterDrawable->cachePlanner_->IsSkippingFrame());
+    EXPECT_FALSE(filterDrawable->cachePlanner_->IsPendingPurge());
+
+    node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
+    // IsSkippingFrame true and no next vsync: force clear cache with last frame
+    EXPECT_TRUE(filterDrawable->cachePlanner_->cacheContext_.forceClearCacheForLastFrame);
 }
 
 /**
@@ -3890,6 +3959,12 @@ HWTEST_F(RSRenderNodeTest, CheckFilterCacheAndUpdateDirtySlots, TestSize.Level1)
     RSDrawableSlot slot = RSDrawableSlot::SHADOW;
     node.CheckFilterCacheAndUpdateDirtySlots(filterDrawable, slot);
     ASSERT_TRUE(true);
+
+    // cachePlanner is nullptr: ResolveCacheState skipped but dirty slot still updated
+    filterDrawable->cachePlanner_ = nullptr;
+    node.CheckFilterCacheAndUpdateDirtySlots(filterDrawable, slot);
+    EXPECT_EQ(filterDrawable->GetCachePlanner(), nullptr);
+    EXPECT_EQ(node.dirtySlots_.count(slot), 1);
 }
 
 /**
@@ -4024,7 +4099,13 @@ HWTEST_F(RSRenderNodeTest, MarkForceClearFilterCacheWithInvisible, TestSize.Leve
     auto filterDrawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
     node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = filterDrawable;
     node.MarkForceClearFilterCacheWithInvisible();
-    ASSERT_TRUE(filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_);
+    ASSERT_TRUE(filterDrawable->cachePlanner_->stagingParams_.forceClearCache);
+
+    // cachePlanner is nullptr: force clear skipped but dirty slot still updated
+    filterDrawable->cachePlanner_ = nullptr;
+    node.MarkForceClearFilterCacheWithInvisible();
+    EXPECT_EQ(filterDrawable->GetCachePlanner(), nullptr);
+    EXPECT_EQ(node.dirtySlots_.count(RSDrawableSlot::MATERIAL_FILTER), 1);
 }
 
 /**
@@ -4363,8 +4444,13 @@ HWTEST_F(RSRenderNodeTest, UpdateFilterCacheForceClearWithBackgroundAndAlphaDirt
         = backgroundFilterDrawable;
     renderNode->UpdateFilterCacheWithBackgroundDirty();
 
-    EXPECT_NE(backgroundFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(backgroundFilterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_, true);
+    EXPECT_NE(backgroundFilterDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->cachePlanner_->stagingParams_.forceClearCache, true);
+
+    // cachePlanner is nullptr: should return early when alpha dirty with background
+    backgroundFilterDrawable->cachePlanner_ = nullptr;
+    renderNode->UpdateFilterCacheWithBackgroundDirty();
+    EXPECT_EQ(backgroundFilterDrawable->GetCachePlanner(), nullptr);
 }
 
 /**
@@ -4394,10 +4480,10 @@ HWTEST_F(RSRenderNodeTest, NotForceClearFilterCacheWithoutBackgroundDirtyTest, T
         = std::make_shared<RSFilter>();
     renderNode->MarkForceClearFilterCacheWithInvisible();
     renderNode->UpdateFilterCacheWithBackgroundDirty();
-    EXPECT_NE(backgroundFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(backgroundFilterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_, true);
-    EXPECT_NE(filterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_, true);
+    EXPECT_NE(backgroundFilterDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->cachePlanner_->stagingParams_.forceClearCache, true);
+    EXPECT_NE(filterDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(filterDrawable->cachePlanner_->stagingParams_.forceClearCache, true);
 }
 
 /**
@@ -4423,9 +4509,8 @@ HWTEST_F(RSRenderNodeTest, NotForceClearFilterCacheWithoutAlphaDirtyTest, TestSi
         = backgroundFilterDrawable;
     renderNode->UpdateFilterCacheWithBackgroundDirty();
 
-    EXPECT_NE(backgroundFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(backgroundFilterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_,
-        false);
+    EXPECT_NE(backgroundFilterDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->cachePlanner_->stagingParams_.forceClearCache, false);
 }
 
 /**
@@ -4451,9 +4536,8 @@ HWTEST_F(RSRenderNodeTest, NotForceClearFilterCacheWithoutBackBackgoundImageDirt
         = backgroundFilterDrawable;
     renderNode->UpdateFilterCacheWithBackgroundDirty();
 
-    EXPECT_NE(backgroundFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(backgroundFilterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_,
-        false);
+    EXPECT_NE(backgroundFilterDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->cachePlanner_->stagingParams_.forceClearCache, false);
 }
 
 /**
@@ -4476,8 +4560,8 @@ HWTEST_F(RSRenderNodeTest, ForceClearFilterCacheWhenBackgroundDirty, TestSize.Le
         = backgroundFilterDrawable;
     renderNode->CheckBlurFilterCacheNeedForceClearOrSave();
 
-    EXPECT_NE(backgroundFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(backgroundFilterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_, true);
+    EXPECT_NE(backgroundFilterDrawable->cacheManager_, nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->cachePlanner_->stagingParams_.forceClearCache, true);
 }
 
 /**
@@ -4587,8 +4671,8 @@ HWTEST_F(RSRenderNodeTest, ForceClearForegroundFilterCacheWhenDirty, TestSize.Le
         = compositingFilterDrawable;
     renderNode->CheckBlurFilterCacheNeedForceClearOrSave();
 
-    EXPECT_NE(compositingFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(compositingFilterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_,
+    EXPECT_NE(compositingFilterDrawable->cacheManager_, nullptr);
+    EXPECT_EQ(compositingFilterDrawable->cachePlanner_->stagingParams_.forceClearCache,
         true);
 }
 

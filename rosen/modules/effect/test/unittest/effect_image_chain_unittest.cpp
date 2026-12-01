@@ -1565,5 +1565,25 @@ HWTEST_F(EffectImageChainUnittest, HalftoneReturnsErrorWhenImageNull, TestSize.L
     EXPECT_EQ(chain.ApplyHalftone(halftoneParam, 0.0f, shadowOptions),
         DrawingError::ERR_IMAGE_NULL);
 }
+
+/**
+ * @tc.name: ResetGpuContextTest
+ * @tc.desc: test Reset GpuContext
+ */
+HWTEST_F(EffectImageChainUnittest, ResetGpuContextTest, TestSize.Level1)
+{
+    auto image = std::make_shared<EffectImageChain>();
+    image->gpuContext_ = std::make_shared<Drawing::GPUContext>();
+    EXPECT_NE(image->gpuContext_, nullptr);
+    image->isResetGpuContext_ = true;
+    image.reset();
+    EXPECT_EQ(image, nullptr);
+    image = std::make_shared<EffectImageChain>();
+    image->gpuContext_ = std::make_shared<Drawing::GPUContext>();
+    EXPECT_NE(image->gpuContext_, nullptr);
+    image->isResetGpuContext_ = false;
+    image.reset();
+    EXPECT_EQ(image, nullptr);
+}
 } // namespace Rosen
 } // namespace OHOS

@@ -166,6 +166,36 @@ protected:
     RSFilter();
     virtual RectF CalcRect(const RectF& bound, EffectRectType type) const { return bound; };
 };
+
+// Filter-type predicates shared by the drawable and feature layers so that the
+// classification of blur/AIBar filters has a single definition.
+inline bool IsBlurFilterType(RSFilter::FilterType filterType)
+{
+    switch (filterType) {
+        case RSFilter::BLUR:
+        case RSFilter::MATERIAL:
+        case RSFilter::LINEAR_GRADIENT_BLUR:
+        case RSFilter::FOREGROUND_EFFECT:
+        case RSFilter::MOTION_BLUR:
+            return true;
+        default:
+            return false;
+    }
+}
+
+inline bool IsAIBarFilterType(RSFilter::FilterType filterType)
+{
+    return filterType == RSFilter::AIBAR;
+}
+
+// Cache-scheduling policy profile declared by the filter itself. A filter announces which
+// cache policy drives it (e.g. AIBar filters declare AIBAR at creation); filters that declare
+// nothing stay at DEFAULT.
+enum class FilterCachePolicyType : uint8_t {
+    DEFAULT = 0, // no cache-scheduling opinion
+    LARGE_AREA, // large-area blur heuristics
+    AIBAR, // AIBar fixed-interval scheduling, set by AIBar filters
+};
 } // namespace Rosen
 } // namespace OHOS
 
