@@ -361,6 +361,17 @@ bool RSUniRenderProcessor::GetForceClientForDRM(RSSurfaceRenderParams& params)
     return forceClientForDRM;
 }
 
+int32_t RSUniRenderProcessor::RoundRog(int32_t x, uint32_t phySize, uint32_t rogSize)
+{
+    constexpr int32_t factor = 2;
+    const int32_t phySizeInt = static_cast<int32_t>(phySize);
+    const int32_t rogSizeInt = static_cast<int32_t>(rogSize);
+    if (rogSizeInt == 0) {
+        return x;
+    }
+    return static_cast<int32_t>((static_cast<int64_t>(x) * phySizeInt * factor + rogSizeInt) / (factor * rogSizeInt));
+}
+
 RSLayerPtr RSUniRenderProcessor::GetLayerInfo(RSSurfaceRenderParams& params, sptr<SurfaceBuffer>& buffer,
     sptr<SurfaceBuffer>& preBuffer, const sptr<IConsumerSurface>& consumer, const sptr<SyncFence>& acquireFence,
     const std::shared_ptr<ProcessOfflineResult>& offlineResult)
@@ -424,15 +435,15 @@ RSLayerPtr RSUniRenderProcessor::GetLayerInfo(RSSurfaceRenderParams& params, spt
     layer->SetAlpha(alpha);
     GraphicIRect dstRect = { layerInfo.dstRect.x, layerInfo.dstRect.y, layerInfo.dstRect.w, layerInfo.dstRect.h };
     if (layerInfo.layerType != GraphicLayerType::GRAPHIC_LAYER_TYPE_CURSOR) {
-        auto rogWidthRatio = uniComposerAdapter_->GetScreenInfo().GetRogWidthRatio();
-        auto rogHeightRatio = uniComposerAdapter_->GetScreenInfo().GetRogHeightRatio();
+        auto screenInfo = uniComposerAdapter_->GetScreenInfo();
         Drawing::Rect originDstRect = { dstRect.x, dstRect.y, dstRect.x + dstRect.w, dstRect.y + dstRect.h };
-        Drawing::Rect adjustedDstRect = { static_cast<int32_t>(std::floor(originDstRect.GetLeft() * rogWidthRatio)),
-            static_cast<int32_t>(std::floor(originDstRect.GetTop() * rogHeightRatio)),
-            static_cast<int32_t>(std::ceil(originDstRect.GetRight() * rogWidthRatio)),
-            static_cast<int32_t>(std::ceil(originDstRect.GetBottom() * rogHeightRatio)) };
-        Drawing::Rect screen = { 0.f, 0.f,
-            uniComposerAdapter_->GetScreenInfo().phyWidth, uniComposerAdapter_->GetScreenInfo().phyHeight };
+        Drawing::Rect adjustedDstRect = {
+            RoundRog(static_cast<int32_t>(originDstRect.GetLeft()), screenInfo.phyWidth, screenInfo.width),
+            RoundRog(static_cast<int32_t>(originDstRect.GetTop()), screenInfo.phyHeight, screenInfo.height),
+            RoundRog(static_cast<int32_t>(originDstRect.GetRight()), screenInfo.phyWidth, screenInfo.width),
+            RoundRog(static_cast<int32_t>(originDstRect.GetBottom()), screenInfo.phyHeight, screenInfo.height)
+        };
+        Drawing::Rect screen = { 0.f, 0.f, screenInfo.phyWidth, screenInfo.phyHeight };
         if (isCrossNodeLayer && offlineResult == nullptr) {
             // the dstRect is clipped to the screen below, the srcRect has to be cropped with it to avoid stretching
             RSDrmUtil::CropCrossNodeLayerInfo(adjustedDstRect, screen, layerInfo);
