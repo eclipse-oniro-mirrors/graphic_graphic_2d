@@ -477,6 +477,7 @@ struct RSSurfaceCaptureConfig {
 enum class WindowRecordFit {
     ASPECT_FIT_TOP_LEFT = 0,
     ASPECT_FIT_CENTER = 1,
+    ASPECT_FIT = ASPECT_FIT_CENTER,
     STRETCH = 2, // Scale X and Y independently to fill the output.
 };
 
