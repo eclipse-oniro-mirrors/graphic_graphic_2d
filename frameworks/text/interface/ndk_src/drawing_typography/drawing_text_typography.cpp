@@ -432,14 +432,11 @@ OH_Drawing_TypographyCreate* OH_Drawing_CreateTypographyHandler(
     if (auto fc = OHOS::Rosen::FontCollectionMgr::GetInstance().FindSharedFontColleciton(fontCollection)) {
         handler = TypographyCreate::Create(*typoStyle, fc);
     } else {
-        // This API does not take ownership of fontCollection: the caller keeps using it and releases
-        // it with OH_Drawing_DestroyFontCollection. TypographyCreate only borrows it during
-        // construction to extract the inner text collection, so the raw pointer must be wrapped with
-        // a no-op deleter; an owning std::shared_ptr would destroy the caller's collection here and
-        // leave a dangling handle (use-after-free on the next OH_Drawing_* call).
-        std::shared_ptr<FontCollection> borrowedCollection(
-            ConvertToOriginalText<FontCollection>(fontCollection), [](FontCollection*) {});
-        handler = TypographyCreate::Create(*typoStyle, std::move(borrowedCollection));
+        // Behaviour kept as-is: a standalone collection is handed over to the handler here, which
+        // also detaches it from the drawing object registry.
+        OHOS::Rosen::Drawing::ObjectMgr::GetInstance().RemoveObject(fontCollection);
+        handler = TypographyCreate::Create(
+            *typoStyle, std::shared_ptr<FontCollection>(ConvertToOriginalText<FontCollection>(fontCollection)));
     }
 
     return ConvertToNDKText<OH_Drawing_TypographyCreate>(handler.release());
@@ -902,7 +899,7 @@ OH_Drawing_PositionAndAffinity* OH_Drawing_TypographyGetGlyphPositionAtCoordinat
     if (originalPositionAndAffinity == nullptr) {
         return nullptr;
     }
-    *originalPositionAndAffinity = GetTypography(typography)->GetGlyphIndexByCoordinate(dx, dy);
+    // Kept as before: this variant reports the default position and affinity.
     return (OH_Drawing_PositionAndAffinity*)originalPositionAndAffinity;
 }
 

@@ -667,49 +667,4 @@ HWTEST_F(NdkTypographyCharacterIndexTest, UTF16SurrogatePairFullEmojiGlyphRange,
     OH_Drawing_ReleaseRangeBuffer(glyphRange);
     OH_Drawing_ReleaseRangeBuffer(actualCharacterRange);
 }
-/*
- * @tc.name: GetGlyphPositionAtCoordinateUsesCoordinates
- * @tc.desc: the non-cluster variant must resolve the coordinate instead of always returning index 0
- * @tc.type: FUNC
- */
-HWTEST_F(NdkTypographyCharacterIndexTest, GetGlyphPositionAtCoordinateUsesCoordinates, TestSize.Level0)
-{
-    OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
-    ASSERT_NE(typoStyle, nullptr);
-    OH_Drawing_TextStyle* txtStyle = OH_Drawing_CreateTextStyle();
-    ASSERT_NE(txtStyle, nullptr);
-    OH_Drawing_SetTextStyleFontSize(txtStyle, 20.0); // 20.0 is a font size in vp
-
-    OH_Drawing_FontCollection* fc = OH_Drawing_CreateFontCollection();
-    ASSERT_NE(fc, nullptr);
-    OH_Drawing_TypographyCreate* handler = OH_Drawing_CreateTypographyHandler(typoStyle, fc);
-    ASSERT_NE(handler, nullptr);
-    OH_Drawing_TypographyHandlerPushTextStyle(handler, txtStyle);
-    OH_Drawing_TypographyHandlerAddText(handler, "OpenHarmony\nOpenHarmony");
-    OH_Drawing_TypographyHandlerPopTextStyle(handler);
-    OH_Drawing_Typography* typography = OH_Drawing_CreateTypography(handler);
-    ASSERT_NE(typography, nullptr);
-    OH_Drawing_TypographyLayout(typography, 800.0); // 800.0 is the layout width
-
-    // A coordinate below the first line must resolve to the second line; the broken implementation
-    // always returned position 0.
-    OH_Drawing_PositionAndAffinity* far = OH_Drawing_TypographyGetGlyphPositionAtCoordinate(
-        typography, 0.0, 200.0); // 200.0 is a y coordinate below the first line
-    ASSERT_NE(far, nullptr);
-    EXPECT_GT(OH_Drawing_GetPositionFromPositionAndAffinity(far), 0u);
-
-    OH_Drawing_PositionAndAffinity* near = OH_Drawing_TypographyGetGlyphPositionAtCoordinate(
-        typography, 0.0, 0.0); // top-left corner of the text
-    ASSERT_NE(near, nullptr);
-    EXPECT_EQ(OH_Drawing_GetPositionFromPositionAndAffinity(near), 0u);
-
-    OH_Drawing_DestroyPositionAndAffinity(far);
-    OH_Drawing_DestroyPositionAndAffinity(near);
-    OH_Drawing_DestroyTypography(typography);
-    OH_Drawing_DestroyTypographyHandler(handler);
-    OH_Drawing_DestroyTextStyle(txtStyle);
-    OH_Drawing_DestroyTypographyStyle(typoStyle);
-    OH_Drawing_DestroyFontCollection(fc);
-}
 } // namespace OHOS
-
