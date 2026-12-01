@@ -1108,7 +1108,7 @@ HWTEST_F(RSFilterDrawableTest, RSCompositingFilterDrawable_OnGenerate, TestSize.
 
 /**
  * @tc.name: RSFilterDrawableGetMemorySizeEmpty
- * @tc.desc: With filter cache disabled GetMemorySize only adds the two node-name capacities; no planner.
+ * @tc.desc: With filter cache disabled GetMemorySize only adds the two node-name capacities; no cache managers.
  * @tc.type: FUNC
  * @tc.require: SR20260922905740
  */
@@ -1117,7 +1117,7 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawableGetMemorySizeEmpty, TestSize.Leve
     RSFilterCacheManager::SetFilterCacheEnabledByCCM(false);
     auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
-    ASSERT_EQ(drawable->cachePlanner_, nullptr);
+    ASSERT_EQ(drawable->stagingCacheManager_, nullptr);
     ASSERT_EQ(drawable->cacheManager_, nullptr);
  
     const size_t expected = drawable->GetStructSize() +
@@ -1160,22 +1160,23 @@ HWTEST_F(RSFilterDrawableTest, RSFilterDrawableGetMemorySizeRectInfo, TestSize.L
 }
 
 /**
- * @tc.name: RSFilterDrawableGetMemorySizeCachePlanner
- * @tc.desc: When filter cache is enabled the CPU-side planner is counted, the GPU cache manager is not.
+ * @tc.name: RSFilterDrawableGetMemorySizeStagingCacheManager
+ * @tc.desc: When filter cache is enabled the CPU-side staging cache manager is counted, the GPU-side
+ *           cache manager is not.
  * @tc.type: FUNC
  * @tc.require: SR20260922905740
  */
-HWTEST_F(RSFilterDrawableTest, RSFilterDrawableGetMemorySizeCachePlanner, TestSize.Level1)
+HWTEST_F(RSFilterDrawableTest, RSFilterDrawableGetMemorySizeStagingCacheManager, TestSize.Level1)
 {
     RSFilterCacheManager::SetFilterCacheEnabledByCCM(true);
     auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
     ASSERT_NE(drawable, nullptr);
-    ASSERT_NE(drawable->cachePlanner_, nullptr);
+    ASSERT_NE(drawable->stagingCacheManager_, nullptr);
     ASSERT_NE(drawable->cacheManager_, nullptr);
  
     const size_t expected = drawable->GetStructSize() +
         drawable->stagingNodeName_.capacity() + drawable->renderNodeName_.capacity() +
-        sizeof(*drawable->cachePlanner_);
+        sizeof(*drawable->stagingCacheManager_);
     EXPECT_EQ(drawable->GetMemorySize(), expected);
     EXPECT_GT(drawable->GetMemorySize(), drawable->GetStructSize());
 }

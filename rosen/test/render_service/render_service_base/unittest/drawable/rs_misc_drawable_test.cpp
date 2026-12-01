@@ -1786,8 +1786,8 @@ HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizeDedup, Tes
 
 /**
  * @tc.name: RSCustomModifierDrawableGetMemorySizePropertyOwned
- * @tc.desc: Cmd lists borrowed from modifier properties are already counted by CollectModifiersMemory,
- *           so GetMemorySize must not count them again (stagingCmdListOwnedByProperty_ becomes true).
+ * @tc.desc: A cmd list sourced from the modifier property is counted by GetMemorySize like any other
+ *           list; ownership tracking was removed to keep the accounting simple.
  * @tc.type: FUNC
  * @tc.require: SR20260922905740
  */
@@ -1810,20 +1810,16 @@ HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizePropertyOw
     DrawableV2::RSCustomModifierDrawable drawable(ModifierNG::RSModifierType::CONTENT_STYLE);
     ASSERT_TRUE(drawable.OnUpdate(node));
     drawable.OnSync();
-    // property-borrowed cmd list is flagged as owned by the modifier property
-    EXPECT_TRUE(drawable.cmdListOwnedByProperty_);
     ASSERT_EQ(drawable.drawCmdListVec_.size(), 1u);
     const size_t vecSize = drawable.drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr) +
         drawable.stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
-    // borrowed list must be excluded: only struct + vector back-buffers are counted
-    EXPECT_EQ(drawable.GetMemorySize(), drawable.GetStructSize() + vecSize);
-    EXPECT_LT(drawable.GetMemorySize(), drawable.GetStructSize() + vecSize + cmdList->GetSize());
+    // counting is unconditional: struct + vector back-buffers + cmd list contents
+    EXPECT_EQ(drawable.GetMemorySize(), drawable.GetStructSize() + vecSize + cmdList->GetSize());
 }
 
 /**
  * @tc.name: RSCustomModifierDrawableGetMemorySizeCanvasNodeOwned
- * @tc.desc: Cmd lists taken from the canvas drawing node are owned by the node and are counted by the
- *           drawable (stagingCmdListOwnedByProperty_ stays false).
+ * @tc.desc: Cmd lists taken from the canvas drawing node are counted by the drawable.
  * @tc.type: FUNC
  * @tc.require: SR20260922905740
  */
@@ -1844,8 +1840,6 @@ HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizeCanvasNode
     DrawableV2::RSCustomModifierDrawable drawable(ModifierNG::RSModifierType::CONTENT_STYLE);
     ASSERT_TRUE(drawable.OnUpdate(*node));
     drawable.OnSync();
-    // node-owned cmd list must be counted by the drawable
-    EXPECT_FALSE(drawable.cmdListOwnedByProperty_);
     ASSERT_EQ(drawable.drawCmdListVec_.size(), 1u);
     const size_t vecSize = drawable.drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr) +
         drawable.stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
@@ -1853,42 +1847,28 @@ HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizeCanvasNode
 }
 
 /**
- * @tc.name: RSCustomModifierDrawableGetMemorySizeStagingMixedOwnership
- * @tc.desc: Between OnUpdate and OnSync the render flag keeps its previous value while the staging flag
- *           reflects the new source, so the two ownership flags can differ. Each mixed direction must
- *           count only the vector whose flag says node-owned, deduplicating within that vector.
+ * @tc.name: RSCustomModifierDrawableGetMemorySizeBothVectors
+ * @tc.desc: GetMemorySize counts the contents of every cmd list in both vectors unconditionally; a
+ *           list referenced by both vectors is counted once per vector.
  * @tc.type: FUNC
  * @tc.require: SR20260922905740
  */
-HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizeStagingMixedOwnership, TestSize.Level1)
+HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizeBothVectors, TestSize.Level1)
 {
     auto shared = std::make_shared<RSSimpleDrawCmdList>();
     auto distinct = std::make_shared<RSSimpleDrawCmdList>();
     ASSERT_GT(shared->GetSize(), 0u);
     ASSERT_GT(distinct->GetSize(), 0u);
- 
-    // render list borrowed (property), staging list node-owned: only the staging vector is counted
-    DrawableV2::RSCustomModifierDrawable stagingOwned(ModifierNG::RSModifierType::INVALID);
-    stagingOwned.drawCmdListVec_.push_back(shared);
-    stagingOwned.stagingDrawCmdListVec_.push_back(shared);
-    stagingOwned.stagingDrawCmdListVec_.push_back(distinct);
-    stagingOwned.cmdListOwnedByProperty_ = true;
-    stagingOwned.stagingCmdListOwnedByProperty_ = false;
-    const size_t vecSize1 = stagingOwned.drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr) +
-        stagingOwned.stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
-    EXPECT_EQ(stagingOwned.GetMemorySize(),
-        stagingOwned.GetStructSize() + vecSize1 + shared->GetSize() + distinct->GetSize());
- 
-    // render list node-owned, staging list borrowed: only the render vector is counted
-    DrawableV2::RSCustomModifierDrawable renderOwned(ModifierNG::RSModifierType::INVALID);
-    renderOwned.drawCmdListVec_.push_back(shared);
-    renderOwned.stagingDrawCmdListVec_.push_back(shared);
-    renderOwned.stagingDrawCmdListVec_.push_back(distinct);
-    renderOwned.cmdListOwnedByProperty_ = false;
-    renderOwned.stagingCmdListOwnedByProperty_ = true;
-    const size_t vecSize2 = renderOwned.drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr) +
-        renderOwned.stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
-    EXPECT_EQ(renderOwned.GetMemorySize(), renderOwned.GetStructSize() + vecSize2 + shared->GetSize());
+
+    // counting is per-vector: shared sits in both vectors and is counted once per vector
+    DrawableV2::RSCustomModifierDrawable drawable(ModifierNG::RSModifierType::INVALID);
+    drawable.drawCmdListVec_.push_back(shared);
+    drawable.stagingDrawCmdListVec_.push_back(shared);
+    drawable.stagingDrawCmdListVec_.push_back(distinct);
+    const size_t vecSize = drawable.drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr) +
+        drawable.stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
+    EXPECT_EQ(drawable.GetMemorySize(),
+        drawable.GetStructSize() + vecSize + 2 * shared->GetSize() + distinct->GetSize());
 }
 
 /**
