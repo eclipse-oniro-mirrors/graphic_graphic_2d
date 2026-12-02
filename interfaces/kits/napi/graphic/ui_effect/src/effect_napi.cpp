@@ -82,52 +82,58 @@ bool ParsePixelMap(napi_env env, napi_value argv, std::shared_ptr<Media::PixelMa
     return false;
 }
 
-// ShadowOptions declares lightDirection/color as number arrays in ETS, matching
-// the ANI parsing: lightDirection [x, y]; color [red, green, blue, alpha] in 0-255
-bool ParseJsPointArray(napi_env env, napi_value value, Vector2f& out)
+// ShadowOptions declares lightDirection as Point and color as Color in ETS, matching
+// the ANI parsing: lightDirection {x, y}; color {red, green, blue, alpha} in 0-255
+bool ParseJsShadowPoint(napi_env env, napi_value value, Vector2f& out)
 {
-    bool isArray = false;
-    uint32_t length = 0;
-    if (napi_is_array(env, value, &isArray) != napi_ok || !isArray ||
-        napi_get_array_length(env, value, &length) != napi_ok || length != NUM_2) {
-        return false;
-    }
-    double coords[NUM_2] = { 0.0, 0.0 };
-    for (uint32_t idx = 0; idx < NUM_2; idx++) {
-        napi_value element = nullptr;
-        if (napi_get_element(env, value, idx, &element) != napi_ok ||
-            UIEffectNapiUtils::GetType(env, element) != napi_number ||
-            napi_get_value_double(env, element, &coords[idx]) != napi_ok || !std::isfinite(coords[idx])) {
+    auto getCoordinate = [env, value](const char* name, double& coord) {
+        napi_value prop = nullptr;
+        if (napi_get_named_property(env, value, name, &prop) != napi_ok) {
             return false;
         }
+        if (UIEffectNapiUtils::GetType(env, prop) == napi_undefined) {
+            coord = 0.0;
+            return true;
+        }
+        return napi_get_value_double(env, prop, &coord) == napi_ok && std::isfinite(coord);
+    };
+    double x = 0.0;
+    double y = 0.0;
+    if (!getCoordinate("x", x) || !getCoordinate("y", y)) {
+        return false;
     }
-    out = Vector2f(static_cast<float>(coords[NUM_0]), static_cast<float>(coords[NUM_1]));
+    out = Vector2f(static_cast<float>(x), static_cast<float>(y));
     return true;
 }
 
-bool ParseJsColorArray(napi_env env, napi_value value, Vector4f& out)
+bool ParseJsShadowColor(napi_env env, napi_value value, Vector4f& out)
 {
     constexpr double rgbaColorMax = 255.0;
-    bool isArray = false;
-    uint32_t length = 0;
-    if (napi_is_array(env, value, &isArray) != napi_ok || !isArray ||
-        napi_get_array_length(env, value, &length) != napi_ok || length != NUM_4) {
-        return false;
-    }
-    double channels[NUM_4] = { 0.0, 0.0, 0.0, 0.0 };
-    for (uint32_t idx = 0; idx < NUM_4; idx++) {
-        napi_value element = nullptr;
-        if (napi_get_element(env, value, idx, &element) != napi_ok ||
-            UIEffectNapiUtils::GetType(env, element) != napi_number ||
-            napi_get_value_double(env, element, &channels[idx]) != napi_ok || !std::isfinite(channels[idx])) {
+    auto getChannel = [env, value](const char* name, double& channel) {
+        napi_value prop = nullptr;
+        if (napi_get_named_property(env, value, name, &prop) != napi_ok ||
+            UIEffectNapiUtils::GetType(env, prop) != napi_number ||
+            napi_get_value_double(env, prop, &channel) != napi_ok || !std::isfinite(channel)) {
             return false;
         }
-        channels[idx] = std::clamp(std::round(channels[idx]), 0.0, rgbaColorMax);
+        return true;
+    };
+    double r = 0.0;
+    double g = 0.0;
+    double b = 0.0;
+    double a = 0.0;
+    if (!getChannel("red", r) || !getChannel("green", g) ||
+        !getChannel("blue", b) || !getChannel("alpha", a)) {
+        return false;
     }
-    out = Vector4f(static_cast<float>(channels[NUM_0]) / rgbaColorMax,
-        static_cast<float>(channels[NUM_1]) / rgbaColorMax,
-        static_cast<float>(channels[NUM_2]) / rgbaColorMax,
-        static_cast<float>(channels[NUM_3]) / rgbaColorMax);
+    r = std::clamp(std::round(r), 0.0, rgbaColorMax);
+    g = std::clamp(std::round(g), 0.0, rgbaColorMax);
+    b = std::clamp(std::round(b), 0.0, rgbaColorMax);
+    a = std::clamp(std::round(a), 0.0, rgbaColorMax);
+    out = Vector4f(static_cast<float>(r) / rgbaColorMax,
+        static_cast<float>(g) / rgbaColorMax,
+        static_cast<float>(b) / rgbaColorMax,
+        static_cast<float>(a) / rgbaColorMax);
     return true;
 }
 } // namespace
@@ -1511,8 +1517,7 @@ bool EffectNapi::FillShadowOptions(napi_env env, napi_value shadowOptions,
     }
     if (napi_get_named_property(env, shadowOptions, "lightDirection", &shadowValue) == napi_ok &&
         UIEffectNapiUtils::GetType(env, shadowValue) != napi_undefined) {
-        // arrays as declared in ETS; malformed values keep the default like the ANI side
-        if (!ParseJsPointArray(env, shadowValue, lightDirection)) {
+        if (!ParseJsShadowPoint(env, shadowValue, lightDirection)) {
             UIEFFECT_LOG_E("EffectNapi FillShadowOptions parse lightDirection failed, keep default");
         }
     }
@@ -1522,8 +1527,7 @@ bool EffectNapi::FillShadowOptions(napi_env env, napi_value shadowOptions,
     }
     if (napi_get_named_property(env, shadowOptions, "color", &shadowValue) == napi_ok &&
         UIEffectNapiUtils::GetType(env, shadowValue) != napi_undefined) {
-        // arrays as declared in ETS; malformed values keep the default like the ANI side
-        if (!ParseJsColorArray(env, shadowValue, shadowColor)) {
+        if (!ParseJsShadowColor(env, shadowValue, shadowColor)) {
             UIEFFECT_LOG_E("EffectNapi FillShadowOptions parse color failed, keep default");
         }
     }
