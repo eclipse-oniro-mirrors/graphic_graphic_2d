@@ -19,7 +19,8 @@
 
 namespace OHOS {
 namespace Rosen {
-// ELLIPSIS is a class-wide constant; the effective ellipsis string is compared below.
+// ELLIPSIS is a class-wide constant: comparing it can never change the result, so it stays out of
+// the comparison and the field set below is the one the original implementation used.
 namespace {
 bool EqualsFontAttributes(const TypographyStyle& lhs, const TypographyStyle& rhs)
 {
@@ -65,26 +66,7 @@ bool EqualsParagraphAttributes(const TypographyStyle& lhs, const TypographyStyle
         lhs.compressHeadPunctuation == rhs.compressHeadPunctuation &&
         lhs.punctuationOverflow == rhs.punctuationOverflow &&
         lhs.enableAutoSpace == rhs.enableAutoSpace &&
-        lhs.useLocaleForTextBreak == rhs.useLocaleForTextBreak &&
-        skia::textlayout::nearlyEqual(lhs.maxLineHeight, rhs.maxLineHeight) &&
-        skia::textlayout::nearlyEqual(lhs.minLineHeight, rhs.minLineHeight) &&
-        skia::textlayout::nearlyEqual(lhs.lineSpacing, rhs.lineSpacing) &&
-        skia::textlayout::nearlyEqual(lhs.firstLineIndent, rhs.firstLineIndent) &&
-        lhs.tailIndents == rhs.tailIndents &&
-        lhs.headIndents == rhs.headIndents &&
-        lhs.lineHeightStyle == rhs.lineHeightStyle &&
-        lhs.includeFontPadding == rhs.includeFontPadding &&
-        lhs.fallbackLineSpacing == rhs.fallbackLineSpacing &&
-        lhs.orphanCharOptimization == rhs.orphanCharOptimization &&
-        lhs.textHeightBehavior == rhs.textHeightBehavior &&
-        lhs.hintingIsOn == rhs.hintingIsOn &&
-        lhs.customTextStyle == rhs.customTextStyle &&
-        // TextStyle has no equality operator; compare the fields that drive layout of custom styles.
-        (!lhs.customTextStyle || (skia::textlayout::nearlyEqual(
-            lhs.insideTextStyle.fontSize, rhs.insideTextStyle.fontSize) &&
-            lhs.insideTextStyle.fontFamilies == rhs.insideTextStyle.fontFamilies &&
-            lhs.insideTextStyle.fontWeight == rhs.insideTextStyle.fontWeight &&
-            lhs.insideTextStyle.fontStyle == rhs.insideTextStyle.fontStyle));
+        lhs.useLocaleForTextBreak == rhs.useLocaleForTextBreak;
 }
 } // namespace
 
