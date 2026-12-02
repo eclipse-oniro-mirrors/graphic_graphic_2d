@@ -491,7 +491,7 @@ surfaceId 只在应用进程里有意义（`SurfaceUtils` 是进程内的表）�
 
 ```text
 image 仓各入口的 CreatePixelMapFromLastFlushedBuffer()  // 应用进程，static 函数
-  -> AcquireSurfaceLastFlushedBuffer()                    // image_utils：GetProducer、Acquire、等 fence、取 flush 时 transform
+  -> AcquireSurfaceLastFlushedBuffer()                    // image_utils：GetProducer、Acquire、等 fence、取队列当前 transform
   -> RSInterfaces::CreatePixelMapFromSurfaceBuffer()
   -> RSClientToServiceConnectionProxy::CreatePixelMapFromSurfaceBuffer()
   -> RSClientToServiceConnection::CreatePixelMapFromSurfaceBuffer()      // render_server
@@ -510,7 +510,8 @@ image 仓各入口的 CreatePixelMapFromLastFlushedBuffer()  // 应用进程，s
 - 一个队列同时只能有一个 `AcquireLastFlushedBuffer` 没还，第二个直接失败。image_utils 按 surfaceId 各给
   一把进程内的锁，Acquire 时拿、Release 时放，不同 surface 互不等待。
 - 无效 fence 当作已就绪；fence 超时直接失败，不再继续读。Acquire 报错但 buffer 已拿到时也要还。
-- transform 用 `SurfaceBuffer::GetSurfaceBufferTransform()`（flush 这一帧时的），不用队列当前的 `GetTransform`。
+- transform 用 `IBufferProducer::GetTransform()` 读队列当前的，和改造前一致。不用
+  `SurfaceBuffer::GetSurfaceBufferTransform()`：跨进程回传的是申请配置里的 transform，不是 flush 时设的。
 - 请求 parcel 顺序：SurfaceBuffer（`WriteSurfaceBufferImpl`）、x/y/w/h、int32 transform、bool transformEnabled。
   两段 IPC 同一格式，Proxy 写入和 Stub 读取顺序必须一致。
 - RS 侧必须挡掉：空 buffer、`BUFFER_USAGE_PROTECTED` buffer（没分配的 buffer usage 全 1，也会被挡）、
