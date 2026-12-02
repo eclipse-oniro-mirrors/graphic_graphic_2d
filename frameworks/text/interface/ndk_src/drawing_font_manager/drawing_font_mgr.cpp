@@ -204,12 +204,6 @@ OH_Drawing_Typeface* OH_Drawing_FontMgrMatchFamilyStyleCharacter(OH_Drawing_Font
     if (fontMgr == nullptr) {
         return nullptr;
     }
-    // A negative count would be read as a huge size, and a positive count needs a usable array.
-    // An empty array (count 0 with a non-null pointer) is a legal request and must go through.
-    if (bcp47Count < 0 || (bcp47Count > 0 && bcp47 == nullptr)) {
-        TEXT_LOGE("Invalid bcp47 arguments, count %{public}d", bcp47Count);
-        return nullptr;
-    }
     Typeface* typeface = fontMgr->MatchFamilyStyleCharacter(familyName,
         FontStyle(fontStyle.weight, fontStyle.width, static_cast<FontStyle::Slant>(fontStyle.slant)), bcp47, bcp47Count,
         character);
