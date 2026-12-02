@@ -49,6 +49,30 @@ RSFilterDrawable::RSFilterDrawable()
     }
 }
 
+size_t RSFilterDrawable::GetOwnedHeapSize() const
+{
+    size_t total = stagingNodeName_.capacity() + renderNodeName_.capacity();
+    if (stagingRelativeRectInfo_) {
+        total += sizeof(*stagingRelativeRectInfo_);
+    }
+    if (renderRelativeRectInfo_) {
+        total += sizeof(*renderRelativeRectInfo_);
+    }
+    if (stagingVisibleRectInfo_) {
+        total += sizeof(*stagingVisibleRectInfo_);
+    }
+    if (lastStagingVisibleRectInfo_) {
+        total += sizeof(*lastStagingVisibleRectInfo_);
+    }
+    // cachePlanner_ is main-thread-only CPU state; its internal filter_ is shared
+    // with RSProperties and therefore not counted here.
+    if (cachePlanner_) {
+        total += sizeof(*cachePlanner_);
+    }
+    // stagingFilter_/renderFilter_ are shared with RSProperties. Both excluded.
+    return total;
+}
+
 bool RSFilterDrawable::OnUpdate(const RSRenderNode& node)
 {
     auto filter = GetFilter(node);

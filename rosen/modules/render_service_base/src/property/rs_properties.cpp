@@ -26,6 +26,8 @@
 #include <optional>
 #include <securec.h>
 
+#include "memory/rs_node_memory_info.h"
+
 #include "animation/rs_particle_field_collection.h"
 #include "animation/rs_particle_ripple_field.h"
 #include "animation/rs_particle_velocity_field.h"
@@ -5033,6 +5035,140 @@ void RSProperties::SetAdaptive(bool value)
     filterNeedUpdate_ = true;
     SetDirty();
     contentDirty_ = true;
+}
+
+size_t RSProperties::GetMemorySize() const
+{
+    RSPropertiesMemoryInfo info;
+    CollectMemoryInfo(info);
+    return info.totalSize;
+}
+
+namespace {
+void AddPropertiesPtrDetail(RSPropertiesMemoryInfo& info, const char* name, const char* type,
+    bool isShared, size_t size, uintptr_t addr)
+{
+    if (size == 0) {
+        return;
+    }
+    info.totalSize += size;
+    info.memberDetails.push_back({name, type, size, addr, isShared});
+}
+
+template<typename T>
+void AddSharedPtrDetail(RSPropertiesMemoryInfo& info, const char* name, const std::shared_ptr<T>& ptr,
+    size_t& categorySize)
+{
+    if (!ptr) {
+        return;
+    }
+    AddPropertiesPtrDetail(info, name, "shared_ptr", true, sizeof(*ptr),
+        reinterpret_cast<uintptr_t>(ptr.get()));
+    categorySize += sizeof(*ptr);
+}
+
+// Filters are polymorphic: sizeof(*ptr) would only report the RSFilter base size,
+// so ask the object for its concrete CPU-heap size instead.
+void AddFilterDetail(RSPropertiesMemoryInfo& info, const char* name,
+    const std::shared_ptr<RSFilter>& filter, size_t& categorySize)
+{
+    if (!filter) {
+        return;
+    }
+    const size_t size = filter->GetMemorySize();
+    AddPropertiesPtrDetail(info, name, "shared_ptr", true, size,
+        reinterpret_cast<uintptr_t>(filter.get()));
+    categorySize += size;
+}
+} // namespace
+
+void RSProperties::CollectMemoryInfo(RSPropertiesMemoryInfo& info) const
+{
+    info.structSize = sizeof(*this);
+    info.structAddr = reinterpret_cast<uintptr_t>(this);
+    info.totalSize = info.structSize;
+ 
+    CollectGeometryMemory(info);
+    CollectAppearanceMemory(info);
+    CollectFilterMemory(info);
+    CollectOtherMemory(info);
+    CollectParticleMemory(info);
+}
+
+void RSProperties::CollectGeometryMemory(RSPropertiesMemoryInfo& info) const
+{
+    AddSharedPtrDetail(info, "boundsGeo_", boundsGeo_, info.geometrySize);
+    AddSharedPtrDetail(info, "clipPath_", clipPath_, info.geometrySize);
+    AddSharedPtrDetail(info, "drawRegion_", drawRegion_, info.geometrySize);
+    AddSharedPtrDetail(info, "clipShape_", clipShape_, info.geometrySize);
+    if (clipRRect_) {
+        AddPropertiesPtrDetail(info, "clipRRect_", "unique_ptr", false, sizeof(*clipRRect_),
+            reinterpret_cast<uintptr_t>(clipRRect_.get()));
+        info.geometrySize += sizeof(*clipRRect_);
+    }
+}
+
+void RSProperties::CollectAppearanceMemory(RSPropertiesMemoryInfo& info) const
+{
+    AddSharedPtrDetail(info, "border_", border_, info.appearanceSize);
+    AddSharedPtrDetail(info, "outline_", outline_, info.appearanceSize);
+    AddSharedPtrDetail(info, "mask_", mask_, info.appearanceSize);
+    AddSharedPtrDetail(info, "renderSDFShape_", renderSDFShape_, info.appearanceSize);
+}
+
+void RSProperties::CollectFilterMemory(RSPropertiesMemoryInfo& info) const
+{
+    // Filter shared_ptrs live in FilterEffectParams (held by effectProperties_),
+    // accessed via the const GetFilterEffect() overload to avoid allocating the
+    // params object during a read-only memory inspection.
+    if (!effectProperties_) {
+        return;
+    }
+    const auto* filterEffect =
+        static_cast<const RSEffectProperties&>(*effectProperties_).GetFilterEffect();
+    if (!filterEffect) {
+        return;
+    }
+    AddFilterDetail(info, "backgroundFilter_", filterEffect->backgroundFilter_, info.filterSize);
+    AddFilterDetail(info, "compositingFilter_", filterEffect->compositingFilter_, info.filterSize);
+    AddFilterDetail(info, "foregroundFilter_", filterEffect->foregroundFilter_, info.filterSize);
+    AddFilterDetail(info, "foregroundFilterCache_", filterEffect->foregroundFilterCache_, info.filterSize);
+}
+
+void RSProperties::CollectOtherMemory(RSPropertiesMemoryInfo& info) const
+{
+    if (effectProperties_) {
+        AddPropertiesPtrDetail(info, "effectProperties_", "unique_ptr", false,
+            sizeof(*effectProperties_), reinterpret_cast<uintptr_t>(effectProperties_.get()));
+        info.effectSize += sizeof(*effectProperties_);
+    }
+    if (sandbox_) {
+        AddPropertiesPtrDetail(info, "sandbox_", "unique_ptr", false, sizeof(*sandbox_),
+            reinterpret_cast<uintptr_t>(sandbox_.get()));
+        info.otherPtrSize += sizeof(*sandbox_);
+    }
+    if (decoration_) {
+        AddPropertiesPtrDetail(info, "decoration_", "unique_ptr", false, sizeof(*decoration_),
+            reinterpret_cast<uintptr_t>(decoration_.get()));
+        info.otherPtrSize += sizeof(*decoration_);
+    }
+    AddSharedPtrDetail(info, "colorPicker_", colorPicker_, info.otherPtrSize);
+}
+
+void RSProperties::CollectParticleMemory(RSPropertiesMemoryInfo& info) const
+{
+    // Particle fields — shared_ptrs live in ShaderEffectParams (held by effectProperties_).
+    if (!effectProperties_) {
+        return;
+    }
+    const auto* shaderEffect =
+        static_cast<const RSEffectProperties&>(*effectProperties_).GetShaderEffect();
+    if (!shaderEffect) {
+        return;
+    }
+    AddSharedPtrDetail(info, "particleRippleFields_", shaderEffect->particleRippleFields_, info.particleSize);
+    AddSharedPtrDetail(info, "particleVelocityFields_", shaderEffect->particleVelocityFields_, info.particleSize);
+    AddSharedPtrDetail(info, "particleFields_", shaderEffect->particleFields_, info.particleSize);
 }
 } // namespace Rosen
 } // namespace OHOS

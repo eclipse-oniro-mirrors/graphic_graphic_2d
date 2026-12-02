@@ -40,6 +40,13 @@ public:
     static inline std::weak_ptr<RSContext> context = {};
 };
 
+// Concrete drawable that does NOT override the memory-DFX hooks, so the base defaults are exercised.
+class TestDefaultSizeDrawable : public RSDrawable {
+public:
+    void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override {}
+    void OnSync() override {}
+};
+
 void RSDrawableTest::SetUpTestCase() {}
 void RSDrawableTest::TearDownTestCase() {}
 void RSDrawableTest::SetUp() {}
@@ -565,5 +572,19 @@ HWTEST_F(RSDrawableTest, CalculateDirtySlotsNG_MultipleDirtyTypes, TestSize.Leve
     ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::COLOR_FILTER) != dirtySlots.end());
     ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::ENV_FOREGROUND_COLOR) != dirtySlots.end());
     ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::MATERIAL_SHADER) != dirtySlots.end());
+}
+/**
+ * @tc.name: RSDrawableGetStructSizeDefault
+ * @tc.desc: Base RSDrawable default GetStructSize reports sizeof(RSDrawable) and GetMemorySize equals it.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSDrawableTest, RSDrawableGetStructSizeDefault, TestSize.Level1)
+{
+    auto drawable = std::make_shared<TestDefaultSizeDrawable>();
+    ASSERT_NE(drawable, nullptr);
+    EXPECT_EQ(drawable->GetStructSize(), sizeof(RSDrawable));
+    // The base implementation owns no extra CPU heap, so total memory equals the object size.
+    EXPECT_EQ(drawable->GetMemorySize(), drawable->GetStructSize());
 }
 } // namespace OHOS::Rosen

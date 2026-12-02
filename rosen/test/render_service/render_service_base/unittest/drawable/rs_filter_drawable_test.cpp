@@ -1156,4 +1156,118 @@ HWTEST_F(RSFilterDrawableTest, RSCompositingFilterDrawable_GetAbsRenderEffectRec
     drawable->renderRelativeRectInfo_ = std::make_unique<DrawableV2::RSFilterDrawable::FilterRectInfo>();
     drawable->GetAbsRenderEffectRect(canvas, EffectRectType::SNAPSHOT, bound, clipBound);
 }
+
+/**
+ * @tc.name: RSFilterDrawableGetMemorySizeEmpty
+ * @tc.desc: With filter cache disabled GetMemorySize only adds the two node-name capacities; no cache managers.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSFilterDrawableTest, RSFilterDrawableGetMemorySizeEmpty, TestSize.Level1)
+{
+    RSFilterCacheManager::SetFilterCacheEnabledByCCM(false);
+    auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
+    ASSERT_NE(drawable, nullptr);
+    ASSERT_EQ(drawable->cachePlanner_, nullptr);
+    ASSERT_EQ(drawable->cacheManager_, nullptr);
+ 
+    const size_t expected = drawable->GetStructSize() +
+        drawable->stagingNodeName_.capacity() + drawable->renderNodeName_.capacity();
+    EXPECT_EQ(drawable->GetMemorySize(), expected);
+    // Shared filters and the GPU cache manager are excluded from CPU accounting.
+    drawable->stagingFilter_ = std::make_shared<RSDrawingFilter>();
+    drawable->renderFilter_ = std::make_shared<RSDrawingFilter>();
+    EXPECT_EQ(drawable->GetMemorySize(), expected);
+ 
+    RSFilterCacheManager::SetFilterCacheEnabledByCCM(true);
+}
+
+/**
+ * @tc.name: RSFilterDrawableGetMemorySizeRectInfo
+ * @tc.desc: Long node names use capacity() and each of the four rect-info blocks is counted once.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSFilterDrawableTest, RSFilterDrawableGetMemorySizeRectInfo, TestSize.Level1)
+{
+    RSFilterCacheManager::SetFilterCacheEnabledByCCM(false);
+    auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
+    ASSERT_NE(drawable, nullptr);
+    drawable->stagingNodeName_ = std::string(64, 'a');
+    drawable->renderNodeName_ = std::string(32, 'b');
+    drawable->stagingRelativeRectInfo_ = std::make_unique<DrawableV2::RSFilterDrawable::FilterRectInfo>();
+    drawable->renderRelativeRectInfo_ = std::make_unique<DrawableV2::RSFilterDrawable::FilterRectInfo>();
+    drawable->stagingVisibleRectInfo_ = std::make_unique<DrawableV2::RSFilterDrawable::FilterVisibleRectInfo>();
+    drawable->lastStagingVisibleRectInfo_ =
+        std::make_unique<DrawableV2::RSFilterDrawable::FilterVisibleRectInfo>();
+ 
+    const size_t expected = drawable->GetStructSize() +
+        drawable->stagingNodeName_.capacity() + drawable->renderNodeName_.capacity() +
+        sizeof(*drawable->stagingRelativeRectInfo_) + sizeof(*drawable->renderRelativeRectInfo_) +
+        sizeof(*drawable->stagingVisibleRectInfo_) + sizeof(*drawable->lastStagingVisibleRectInfo_);
+    EXPECT_EQ(drawable->GetMemorySize(), expected);
+ 
+    RSFilterCacheManager::SetFilterCacheEnabledByCCM(true);
+}
+
+/**
+ * @tc.name: RSFilterDrawableGetMemorySizeCachePlanner
+ * @tc.desc: When filter cache is enabled the CPU-side cache planner is counted, the GPU-side
+ *           cache manager is not.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSFilterDrawableTest, RSFilterDrawableGetMemorySizeCachePlanner, TestSize.Level1)
+{
+    RSFilterCacheManager::SetFilterCacheEnabledByCCM(true);
+    auto drawable = std::make_shared<DrawableV2::MockFilterDrawable>();
+    ASSERT_NE(drawable, nullptr);
+    ASSERT_NE(drawable->cachePlanner_, nullptr);
+    ASSERT_NE(drawable->cacheManager_, nullptr);
+ 
+    const size_t expected = drawable->GetStructSize() +
+        drawable->stagingNodeName_.capacity() + drawable->renderNodeName_.capacity() +
+        sizeof(*drawable->cachePlanner_);
+    EXPECT_EQ(drawable->GetMemorySize(), expected);
+    EXPECT_GT(drawable->GetMemorySize(), drawable->GetStructSize());
+}
+
+/**
+ * @tc.name: RSBackgroundFilterDrawableGetStructSize
+ * @tc.desc: RSBackgroundFilterDrawable::GetStructSize reports its concrete size, larger than the base.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSFilterDrawableTest, RSBackgroundFilterDrawableGetStructSize, TestSize.Level1)
+{
+    DrawableV2::RSBackgroundFilterDrawable drawable;
+    EXPECT_EQ(drawable.GetStructSize(), sizeof(DrawableV2::RSBackgroundFilterDrawable));
+    EXPECT_GT(drawable.GetStructSize(), sizeof(DrawableV2::RSFilterDrawable));
+}
+
+/**
+ * @tc.name: RSBackgroundEffectDrawableGetStructSize
+ * @tc.desc: RSBackgroundEffectDrawable::GetStructSize reports its concrete size, larger than the base.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSFilterDrawableTest, RSBackgroundEffectDrawableGetStructSize, TestSize.Level1)
+{
+    DrawableV2::RSBackgroundEffectDrawable drawable;
+    EXPECT_EQ(drawable.GetStructSize(), sizeof(DrawableV2::RSBackgroundEffectDrawable));
+    EXPECT_GT(drawable.GetStructSize(), sizeof(DrawableV2::RSFilterDrawable));
+}
+
+/**
+ * @tc.name: RSMaterialFilterDrawableGetStructSize
+ * @tc.desc: RSMaterialFilterDrawable::GetStructSize reports its concrete size, larger than the base.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSFilterDrawableTest, RSMaterialFilterDrawableGetStructSize, TestSize.Level1)
+{
+    DrawableV2::RSMaterialFilterDrawable drawable;
+    EXPECT_EQ(drawable.GetStructSize(), sizeof(DrawableV2::RSMaterialFilterDrawable));
+    EXPECT_GT(drawable.GetStructSize(), sizeof(DrawableV2::RSFilterDrawable));
+}
 } // namespace OHOS::Rosen

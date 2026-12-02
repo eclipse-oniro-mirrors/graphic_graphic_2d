@@ -26,6 +26,20 @@ namespace OHOS::Rosen {
 namespace {
 thread_local Drawing::Matrix parentSurfaceMatrix_;
 }
+
+size_t RSRenderParams::GetMemorySize() const
+{
+    // Owned CPU heap only: the instance-root-name character buffer and the
+    // render-group cache object. foregroundFilterCache_ and layerParams_ are
+    // shared with other owners and counted there, so they are skipped here to
+    // avoid double counting.
+    size_t size = GetStructSize() + instanceRootNodeName_.capacity();
+    if (renderGroupCache_) {
+        size += sizeof(*renderGroupCache_);
+    }
+    return size;
+}
+
 void RSRenderParams::SetDirtyType(RSRenderParamsDirtyType dirtyType)
 {
     dirtyType_.set(dirtyType);

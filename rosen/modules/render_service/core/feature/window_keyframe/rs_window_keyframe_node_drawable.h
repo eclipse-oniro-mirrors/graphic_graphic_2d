@@ -25,6 +25,10 @@ public:
     ~RSWindowKeyFrameNodeDrawable() override = default;
 
     static RSRenderNodeDrawable::Ptr OnGenerate(std::shared_ptr<const RSRenderNode> node);
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
     static bool CheckAndDrawToOffscreen(Drawing::Canvas& canvas, RSCanvasRenderNodeDrawable& linkedNodeDrawable);
 
     RSRenderNodeDrawableType GetDrawableType() const override

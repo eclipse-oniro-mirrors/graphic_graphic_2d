@@ -44,6 +44,11 @@ public:
     void OnSync() override;
     void OnPurge() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+    size_t GetMemorySize() const override;
 
 protected:
     bool needSync_ = false;
@@ -82,6 +87,10 @@ public:
     RSFrameOffsetDrawable() = default;
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
     bool OnUpdate(const RSRenderNode& node) override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 private:
 };
@@ -96,6 +105,10 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 private:
     Drawing::Path stagingDrawingPath_;
@@ -125,6 +138,10 @@ public:
     RSClipToFrameDrawable() = default;
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
     bool OnUpdate(const RSRenderNode& node) override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 private:
 };

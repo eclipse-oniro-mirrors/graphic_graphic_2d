@@ -1592,6 +1592,21 @@ HWTEST_F(RSShaderDrawableTest, RSBackgroundNGShaderDrawableOnUpdateNoSDFShape001
 
     EXPECT_TRUE(drawable->OnUpdate(node));
 }
-
+/**
+ * @tc.name: RSShaderDrawableGetStructSize
+ * @tc.desc: Representative shader drawables report their concrete object size and GetMemorySize >= GetStructSize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSShaderDrawableTest, RSShaderDrawableGetStructSize, TestSize.Level1)
+{
+    DrawableV2::RSMaterialShaderDrawable material;
+    EXPECT_EQ(material.GetStructSize(), sizeof(DrawableV2::RSMaterialShaderDrawable));
+    EXPECT_GE(material.GetMemorySize(), material.GetStructSize());
+ 
+    DrawableV2::RSBackgroundNGShaderDrawable background;
+    EXPECT_EQ(background.GetStructSize(), sizeof(DrawableV2::RSBackgroundNGShaderDrawable));
+    EXPECT_GE(background.GetMemorySize(), background.GetStructSize());
+}
 } // namespace OHOS::Rosen
 
