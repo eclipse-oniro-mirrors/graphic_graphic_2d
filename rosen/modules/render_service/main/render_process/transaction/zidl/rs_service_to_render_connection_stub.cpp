@@ -839,7 +839,7 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_DATA;
                 break;
             }
-            if (samplingMode > static_cast<uint32_t>(ScreenSamplingMode::OFFSCREEN)) {
+            if (samplingMode > static_cast<uint32_t>(ScreenSamplingMode::MAX)) {
                 RS_LOGE("RSServiceToRenderStub::SET_ROG_SCREEN_RESOLUTION Invalid parameter,"
                     " samplingMode: %{public}u", samplingMode);
                 ret = ERR_INVALID_DATA;
@@ -848,7 +848,10 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
             auto replyMessage = SetRogScreenResolution(screenId, width, height,
                 static_cast<ScreenSamplingMode>(samplingMode));
             RS_LOGI("SET_ROG_SCREEN_RESOLUTION replyMsg: %{public}d", replyMessage);
-            reply.WriteInt32(replyMessage);
+            if (!reply.WriteInt32(replyMessage)) {
+                RS_LOGE("RSServiceToRenderStub::SET_ROG_SCREEN_RESOLUTION Write reply failed");
+                ret = ERR_INVALID_REPLY;
+            }
             break;
         }
         case static_cast<uint32_t>(

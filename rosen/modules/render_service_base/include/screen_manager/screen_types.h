@@ -96,6 +96,7 @@ enum class ScreenSamplingMode : uint32_t {
     DEVICE_DSS = 0,
     DEVICE_GPU,
     OFFSCREEN,
+    MAX, // Boundary value for valid enums, new entries MUST be added above this line
 };
 
 typedef enum : uint32_t {
