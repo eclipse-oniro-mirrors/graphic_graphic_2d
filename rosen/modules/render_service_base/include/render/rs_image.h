@@ -190,7 +190,7 @@ private:
     static bool UnmarshalIdSizeAndNodeId(Parcel& parcel, uint64_t& uniqueId, int& width, int& height, NodeId& nodeId);
     static bool UnmarshalImageProperties(
         Parcel& parcel, int& fitNum, int& repeatNum, std::vector<Drawing::Point>& radius, double& scale,
-        bool& hasFitMatrix, Drawing::Matrix& fitMatrix, uint32_t& dynamicRangeMode, int32_t& degree,
+        uint32_t& dynamicRangeMode, int32_t& degree, bool& hasFitMatrix, Drawing::Matrix& fitMatrix,
         int& orientationFitNum);
     static void ProcessImageAfterCreation(RSImage* rsImage, const uint64_t uniqueId);
 #endif

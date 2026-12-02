@@ -1513,18 +1513,29 @@ HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableAdaptive002, TestSize.Lev
 
     Drawing::Canvas canvas;
     std::shared_ptr<RSPaintFilterCanvas> paintFilterCanvas = std::make_shared<RSPaintFilterCanvas>(&canvas);
-    RSPaintFilterCanvas::Env env = { RSColor(), nullptr, nullptr, nullptr, true };
-    env.fractionColor_ = 0x80;
+    RSPaintFilterCanvas::Env env = { RSColor(), nullptr, nullptr, nullptr, false };
     paintFilterCanvas->envStack_.push(env);
 
     Drawing::Rect rect(0, 0, 100, 100);
+    // fraction 0x80/255: color picking is ready and the adaptive channel becomes active
+    paintFilterCanvas->SetColorPicked(0x00000080);
+    ASSERT_TRUE(paintFilterCanvas->IsColorPickedReady());
+
     drawable->OnDraw(paintFilterCanvas.get(), &rect);
-    // same fraction again: the cached blender is reused (early return branch)
+    ASSERT_NE(drawable->activeBlender_, nullptr);
+    auto firstBlender = drawable->activeBlender_;
+    EXPECT_NEAR(drawable->lastFraction_, 128.0f / 255.0f, 1e-6f);
+
+    // same fraction again: the cached object is reused instead of being rebuilt
     drawable->OnDraw(paintFilterCanvas.get(), &rect);
-    // a different fraction rebuilds the cached blender
-    paintFilterCanvas->envStack_.top().fractionColor_ = 0x40;
+    EXPECT_EQ(drawable->activeBlender_, firstBlender);
+
+    // a different fraction rebuilds a new blender object
+    paintFilterCanvas->SetColorPicked(0x00000040);
     drawable->OnDraw(paintFilterCanvas.get(), &rect);
-    SUCCEED();
+    ASSERT_NE(drawable->activeBlender_, nullptr);
+    EXPECT_NE(drawable->activeBlender_, firstBlender);
+    EXPECT_NEAR(drawable->lastFraction_, 64.0f / 255.0f, 1e-6f);
 }
 
 /**
@@ -1714,6 +1725,172 @@ HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableAdaptive005, TestSize.Lev
     if (drawable->activeBlender_ != nullptr) {
         EXPECT_EQ(paintFilterCanvas->envStack_.top().blender_, drawable->activeBlender_);
     }
+}
+
+/**
+ * @tc.name: RSBeginBlenderDrawableFallbackNoPickerTest
+ * @tc.desc: A complete adaptive pair whose color picker never became ready must fall back to the
+ *           regular blender and leave the adaptive cache untouched.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableFallbackNoPickerTest, TestSize.Level1)
+{
+    NodeId id = 1;
+    RSRenderNode node(id);
+    auto& properties = node.GetMutableRenderProperties();
+
+    auto dark = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    auto light = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    auto brightness = RSNGRenderBlenderBase::Create(RSNGEffectType::BRIGHTNESS_BLENDER);
+    ASSERT_NE(dark, nullptr);
+    ASSERT_NE(light, nullptr);
+    ASSERT_NE(brightness, nullptr);
+    std::static_pointer_cast<RSNGRenderBrightnessBlender>(brightness)
+        ->Setter<BrightnessBlenderFractionRenderTag>(0.5f);
+
+    properties.SetNGBlender(brightness);
+    properties.SetNGAdaptiveDarkBlender(dark);
+    properties.SetNGAdaptiveLightBlender(light);
+
+    auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
+        DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
+    ASSERT_NE(drawable, nullptr);
+    drawable->OnSync();
+    ASSERT_NE(drawable->blender_, nullptr);
+    EXPECT_EQ(drawable->adaptiveDarkBlender_, dark);
+    EXPECT_EQ(drawable->adaptiveLightBlender_, light);
+
+    Drawing::Canvas canvas;
+    std::shared_ptr<RSPaintFilterCanvas> paintFilterCanvas = std::make_shared<RSPaintFilterCanvas>(&canvas);
+    RSPaintFilterCanvas::Env env = { RSColor(), nullptr, nullptr, nullptr, false };
+    auto inheritedBlender = std::make_shared<Drawing::Blender>();
+    env.blender_ = inheritedBlender;
+    paintFilterCanvas->envStack_.push(env);
+
+    Drawing::Rect rect(0, 0, 100, 100);
+    drawable->OnDraw(paintFilterCanvas.get(), &rect);
+    // the picker never delivered a color, so the regular blender replaces the inherited one
+    EXPECT_EQ(paintFilterCanvas->envStack_.top().blender_, drawable->blender_);
+    EXPECT_NE(paintFilterCanvas->envStack_.top().blender_, inheritedBlender);
+    EXPECT_EQ(drawable->activeBlender_, nullptr);
+    EXPECT_EQ(drawable->lastFraction_, -1.0f);
+}
+
+/**
+ * @tc.name: RSBeginBlenderDrawableFallbackSingleSideTest
+ * @tc.desc: A single adaptive side does not form a usable channel: with a regular blender the drawable
+ *           keeps falling back to it even when color picking is ready, and without any blender the
+ *           drawable is not generated at all.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableFallbackSingleSideTest, TestSize.Level1)
+{
+    auto dark = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    auto light = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    auto brightness = RSNGRenderBlenderBase::Create(RSNGEffectType::BRIGHTNESS_BLENDER);
+    ASSERT_NE(dark, nullptr);
+    ASSERT_NE(light, nullptr);
+    ASSERT_NE(brightness, nullptr);
+    std::static_pointer_cast<RSNGRenderBrightnessBlender>(brightness)
+        ->Setter<BrightnessBlenderFractionRenderTag>(0.5f);
+
+    // dark side only, plus a regular blender so that the drawable still exists
+    RSRenderNode nodeWithBlender(1);
+    auto& properties = nodeWithBlender.GetMutableRenderProperties();
+    properties.SetNGBlender(brightness);
+    properties.SetNGAdaptiveDarkBlender(dark);
+    auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
+        DrawableV2::RSBeginBlenderDrawable::OnGenerate(nodeWithBlender));
+    ASSERT_NE(drawable, nullptr);
+    drawable->OnSync();
+    EXPECT_NE(drawable->adaptiveDarkBlender_, nullptr);
+    EXPECT_EQ(drawable->adaptiveLightBlender_, nullptr);
+
+    Drawing::Canvas canvas;
+    std::shared_ptr<RSPaintFilterCanvas> paintFilterCanvas = std::make_shared<RSPaintFilterCanvas>(&canvas);
+    RSPaintFilterCanvas::Env env = { RSColor(), nullptr, nullptr, nullptr, false };
+    paintFilterCanvas->envStack_.push(env);
+    // even a ready picker must not enable a single sided adaptive channel
+    paintFilterCanvas->SetColorPicked(0x00000080);
+    ASSERT_TRUE(paintFilterCanvas->IsColorPickedReady());
+
+    Drawing::Rect rect(0, 0, 100, 100);
+    drawable->OnDraw(paintFilterCanvas.get(), &rect);
+    EXPECT_EQ(paintFilterCanvas->envStack_.top().blender_, drawable->blender_);
+    EXPECT_EQ(drawable->activeBlender_, nullptr);
+
+    // light side only and no regular blender: no drawable is generated
+    RSRenderNode nodeWithoutBlender(2);
+    nodeWithoutBlender.GetMutableRenderProperties().SetNGAdaptiveLightBlender(light);
+    EXPECT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(nodeWithoutBlender), nullptr);
+}
+
+/**
+ * @tc.name: RSBeginBlenderDrawableNoBlenderTest
+ * @tc.desc: Without any regular blender and without a complete adaptive pair the drawable does not
+ *           activate, and drawing keeps the blender inherited from the ancestors untouched.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableNoBlenderTest, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    node.GetMutableRenderProperties().SetColorBlendMode(static_cast<int>(RSColorBlendMode::NONE));
+    EXPECT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
+
+    DrawableV2::RSBeginBlenderDrawable drawable;
+    EXPECT_FALSE(drawable.OnUpdate(node));
+    EXPECT_EQ(drawable.blender_, nullptr);
+    EXPECT_EQ(drawable.adaptiveDarkBlender_, nullptr);
+    EXPECT_EQ(drawable.adaptiveLightBlender_, nullptr);
+
+    Drawing::Canvas canvas;
+    std::shared_ptr<RSPaintFilterCanvas> paintFilterCanvas = std::make_shared<RSPaintFilterCanvas>(&canvas);
+    RSPaintFilterCanvas::Env env = { RSColor(), nullptr, nullptr, nullptr, false };
+    auto inheritedBlender = std::make_shared<Drawing::Blender>();
+    env.blender_ = inheritedBlender;
+    paintFilterCanvas->envStack_.push(env);
+    paintFilterCanvas->SetColorPicked(0x00000080);
+
+    Drawing::Rect rect(0, 0, 100, 100);
+    drawable.OnDraw(paintFilterCanvas.get(), &rect);
+    // nothing to blend: the inherited canvas blender is preserved
+    EXPECT_EQ(paintFilterCanvas->envStack_.top().blender_, inheritedBlender);
+    EXPECT_EQ(drawable.activeBlender_, nullptr);
+}
+
+/**
+ * @tc.name: RSBeginBlenderDrawableNonPaintFilterTest
+ * @tc.desc: A canvas that is not a paint filter canvas is rejected before the adaptive branch, so the
+ *           per-frame interpolation cache is not touched.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableNonPaintFilterTest, TestSize.Level1)
+{
+    NodeId id = 1;
+    RSRenderNode node(id);
+    auto dark = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    auto light = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    ASSERT_NE(dark, nullptr);
+    ASSERT_NE(light, nullptr);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetNGAdaptiveDarkBlender(dark);
+    properties.SetNGAdaptiveLightBlender(light);
+
+    auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
+        DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
+    ASSERT_NE(drawable, nullptr);
+    drawable->OnSync();
+
+    // sentinel values prove that the non paint filter canvas is rejected before the adaptive branch
+    constexpr float sentinelFraction = 0.25f;
+    drawable->lastFraction_ = sentinelFraction;
+
+    Drawing::Canvas canvas;
+    ASSERT_NE(canvas.GetDrawingType(), Drawing::DrawingType::PAINT_FILTER);
+    Drawing::Rect rect(0, 0, 100, 100);
+    drawable->OnDraw(&canvas, &rect);
+    EXPECT_EQ(drawable->activeBlender_, nullptr);
+    EXPECT_EQ(drawable->lastFraction_, sentinelFraction);
 }
 
 /**
@@ -1917,4 +2094,5 @@ HWTEST_F(RSChildrenDrawableTest, RSMiscDrawableGetStructSize, TestSize.Level1)
     EXPECT_EQ(clipToFrame.GetStructSize(), sizeof(DrawableV2::RSCustomClipToFrameDrawable));
     EXPECT_GE(clipToFrame.GetMemorySize(), clipToFrame.GetStructSize());
 }
+
 } // namespace OHOS::Rosen

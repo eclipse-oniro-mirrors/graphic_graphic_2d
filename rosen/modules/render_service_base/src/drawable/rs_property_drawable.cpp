@@ -70,8 +70,8 @@ size_t RSPropertyDrawable::GetMemorySize() const
 void RSPropertyDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
 {
 #ifdef RS_ENABLE_GPU
-    RSTagTracker tagTracker(canvas ? canvas->GetGPUContext() : nullptr,
-        RSTagTracker::SOURCETYPE::SOURCE_RSPROPERTYDRAWABLE);
+    RSTagTracker tagTracker(
+        canvas ? canvas->GetGPUContext() : nullptr, RSTagTracker::SOURCETYPE::SOURCE_RSPROPERTYDRAWABLE);
 #endif
     if (drawCmdList_) {
         drawCmdList_->Playback(*canvas);
@@ -213,7 +213,7 @@ void RSClipToBoundsDrawable::OnSync()
     sdfDrawRect_ = stagingSdfDrawRect_;
 }
 
-void RSClipToBoundsDrawable::OnDraw(Drawing::Canvas *canvas, const Drawing::Rect *rect) const
+void RSClipToBoundsDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect *rect) const
 {
     switch (type_) {
         case RSClipToBoundsType::CLIP_PATH: {
@@ -237,11 +237,10 @@ void RSClipToBoundsDrawable::OnDraw(Drawing::Canvas *canvas, const Drawing::Rect
             break;
         }
         case RSClipToBoundsType::CLIP_IRECT: {
-            canvas->ClipIRect(Drawing::RectI(
-                static_cast<int>(boundsRect_.GetLeft()),
-                static_cast<int>(boundsRect_.GetTop()),
-                static_cast<int>(boundsRect_.GetRight()),
-                static_cast<int>(boundsRect_.GetBottom())), Drawing::ClipOp::INTERSECT);
+            canvas->ClipIRect(
+                Drawing::RectI(static_cast<int>(boundsRect_.GetLeft()), static_cast<int>(boundsRect_.GetTop()),
+                    static_cast<int>(boundsRect_.GetRight()), static_cast<int>(boundsRect_.GetBottom())),
+                Drawing::ClipOp::INTERSECT);
             break;
         }
         case RSClipToBoundsType::CLIP_RECT: {
@@ -257,8 +256,8 @@ void RSClipToBoundsDrawable::OnDraw(Drawing::Canvas *canvas, const Drawing::Rect
             geContainer_->SetGeometry(canvas->GetTotalMatrix(), *rect, *rect, rect->GetWidth(), rect->GetHeight());
             Drawing::Rect rectRelative { sdfDrawRect_ };
             rectRelative.MakeOutset(1, 1);
-            RSPaintFilterCanvas::DrawFunc customFunc = [geContainer = geContainer_,
-                rect = rectRelative](Drawing::Canvas& canvas) {
+            RSPaintFilterCanvas::DrawFunc customFunc = [geContainer = geContainer_, rect = rectRelative](
+                                                           Drawing::Canvas& canvas) {
                 auto geRender = std::make_shared<GraphicsEffectEngine::GERender>();
                 geRender->DrawShaderEffect(canvas, *geContainer, rect);
             };
