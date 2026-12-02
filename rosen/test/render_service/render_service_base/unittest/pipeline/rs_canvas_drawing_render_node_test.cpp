@@ -312,13 +312,15 @@ HWTEST_F(RSCanvasDrawingRenderNodeTest, GetPixelmapSurfaceImgValidTest, TestSize
     int32_t width = 1024;
     int32_t height = 2468;
     drawCmdList = std::make_shared<Drawing::DrawCmdList>(width, height);
-    Drawing::Canvas canvas(width, height);
-    rsCanvasDrawingRenderNode->canvas_ = std::make_unique<RSPaintFilterCanvas>(&canvas);
+    auto paintCanvas = std::make_unique<Drawing::Canvas>(width, height);
+    rsCanvasDrawingRenderNode->canvas_ = std::make_unique<RSPaintFilterCanvas>(paintCanvas.get());
     EXPECT_TRUE(rsCanvasDrawingRenderNode->canvas_->GetGPUContext() == nullptr);
     EXPECT_FALSE(rsCanvasDrawingRenderNode->GetPixelmap(pixelmap, &rect, tid, drawCmdList));
 
-    rsCanvasDrawingRenderNode->canvas_->gpuContext_ = std::make_shared<Drawing::GPUContext>();
+    rsCanvasDrawingRenderNode->canvas_->gpuContext_ = nullptr;
     EXPECT_FALSE(rsCanvasDrawingRenderNode->GetPixelmap(pixelmap, &rect, tid, drawCmdList));
+    rsCanvasDrawingRenderNode->canvas_.reset();
+    paintCanvas.reset();
 #endif
 }
 
@@ -378,8 +380,8 @@ HWTEST_F(RSCanvasDrawingRenderNodeTest, ResetSurface, TestSize.Level1)
     auto ret = rsCanvasDrawingRenderNode->ResetSurface(canvas.GetWidth() + 10, canvas.GetHeight() + 10, paintCanvas);
     EXPECT_TRUE(ret);
 
-    paintCanvas.canvas_->gpuContext_ = std::make_shared<Drawing::GPUContext>();
-    EXPECT_TRUE(paintCanvas.GetGPUContext() != nullptr);
+    paintCanvas.canvas_->gpuContext_ = nullptr;
+    EXPECT_TRUE(paintCanvas.GetGPUContext() == nullptr);
     ret = rsCanvasDrawingRenderNode->ResetSurface(canvas.GetWidth() + 20, canvas.GetHeight() + 20, paintCanvas);
     EXPECT_TRUE(ret);
 #endif
@@ -560,6 +562,29 @@ HWTEST_F(RSCanvasDrawingRenderNodeTest, AddDrawCmdListToNotEmptyTest, TestSize.L
     std::vector<SimpleDrawCmdListPtr> targetVec;
     node->AddDrawCmdListTo(targetVec, ModifierNG::RSModifierType::CONTENT_STYLE);
     EXPECT_EQ(targetVec.size(), 2u);
+}
+
+/**
+ * @tc.name: ReportOpCountTest
+ * @tc.desc: Test ReportOpCount
+ * @tc.type: FUNC
+ * @tc.require: issueICBJ1Q
+ */
+HWTEST_F(RSCanvasDrawingRenderNodeTest, ReportOpCountTest, TestSize.Level1)
+{
+    NodeId nodeId = 8;
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(nodeId);
+    std::list<SimpleDrawCmdListPtr> cmdLists;
+    auto cmd = std::make_shared<Drawing::DrawCmdList>(Drawing::DrawCmdList::UnmarshalMode::DEFERRED);
+    for (int i = 0; i < 10001; i++) {
+        Drawing::Brush brush;
+        cmd->AddDrawOp(std::make_shared<Drawing::DrawBackgroundOpItem>(brush));
+    }
+    auto simpleCmd = RSSimpleDrawCmdList::CreateFromDrawCmdList(cmd);
+    cmdLists.push_back(simpleCmd);
+    cmdLists.push_back(nullptr);
+    node->ReportOpCount(cmdLists);
+    EXPECT_FALSE(cmdLists.empty());
 }
 
 /**

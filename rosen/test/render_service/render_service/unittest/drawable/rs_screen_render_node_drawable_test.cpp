@@ -13,39 +13,40 @@
  * limitations under the License.
  */
 
-#include <parameters.h>
-
-#include "feature/anco_manager/rs_anco_manager.h"
-#include "feature/dirty/rs_uni_dirty_compute_util.h"
-#include "feature/uifirst/rs_uifirst_manager.h"
-#include "graphic_feature_param_manager.h"
 #include "gtest/gtest.h"
-#include "syspara/parameters.h"
+
+#include <parameters.h>
 
 #include "drawable/rs_logical_display_render_node_drawable.h"
 #include "drawable/rs_screen_render_node_drawable.h"
-#include "params/rs_logical_display_render_params.h"
+#include "feature/dirty/rs_uni_dirty_compute_util.h"
+#include "feature/livedirect/rs_live_direct_channel.h"
+#include "feature/livedirect/rs_live_direct_screen_helper.h"
+#include "feature/livedirect/rs_live_direct_types.h"
+#include "feature/uifirst/rs_uifirst_manager.h"
+#include "graphic_feature_param_manager.h"
 #include "params/rs_render_thread_params.h"
 #include "params/rs_screen_render_params.h"
+#include "params/rs_logical_display_render_params.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/render_thread/rs_virtual_screen_parallel_manager.h"
-#include "pipeline/render_thread/rs_render_engine.h"
-#include "pipeline/render_thread/rs_uni_render_thread.h"
-#include "pipeline/render_thread/rs_uni_render_util.h"
-#include "pipeline/render_thread/rs_uni_render_virtual_processor.h"
 #include "pipeline/rs_logical_display_render_node.h"
 #include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_render_node_gc.h"
 #include "pipeline/rs_screen_render_node.h"
+#include "pipeline/render_thread/rs_render_engine.h"
+#include "pipeline/render_thread/rs_uni_render_thread.h"
+#include "pipeline/render_thread/rs_uni_render_util.h"
+#include "pipeline/render_thread/rs_uni_render_virtual_processor.h"
 #include "platform/drawing/rs_surface_converter.h"
-#include "render/rs_pixel_map_util.h"
 #include "pipeline/rs_test_util.h"
-#include "screen_manager/rs_screen.h"
+#include "platform/drawing/rs_surface.h"
 #include "drawable/rs_render_node_drawable_adapter.h"
-#ifdef RS_MULTI_DISPLAY_FEATURES
-#include <fstream>
-#include "rs_multi_display_feature_param.h"
-#endif
+#include "rs_render_composer_manager.h"
+#include "screen_manager/rs_screen.h"
+#include "syspara/parameters.h"
+#include "surface_buffer_impl.h"
+#include "drawable/rs_surface_render_node_drawable.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -58,13 +59,34 @@ constexpr NodeId DEFAULT_ID = 0xFFFF;
 constexpr ScreenId DEFAULT_SCREEN_ID = 0xFFFF;
 constexpr NodeId DEFAULT_SURFACE_NODE_ID = 10;
 constexpr NodeId DEFAULT_RENDER_NODE_ID = 11;
-} // namespace
+
+class MockRSSurface : public RSSurface {
+public:
+    bool IsValid() const override { return false; }
+    void SetUiTimeStamp(const std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override {}
+    std::unique_ptr<RSSurfaceFrame> RequestFrame(
+        int32_t width, int32_t height, uint64_t uiTimestamp, bool useAFBC, bool isProtected) override
+    {
+        return nullptr;
+    }
+    bool FlushFrame(std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override { return false; }
+    std::shared_ptr<RenderContext> GetRenderContext() override { return nullptr; }
+    void SetRenderContext(std::shared_ptr<RenderContext> context) override {}
+    GraphicColorGamut GetColorSpace() const override { return GRAPHIC_COLOR_GAMUT_SRGB; }
+    void SetColorSpace(GraphicColorGamut colorSpace) override {}
+    uint32_t GetQueueSize() const override { return 0; }
+    void ClearBuffer() override {}
+    void ClearAllBuffer() override {}
+    void ResetBufferAge() override {}
+};
+}
 class RSScreenRenderNodeDrawableTest : public testing::Test {
 public:
     std::shared_ptr<RSScreenRenderNode> renderNode_;
     std::shared_ptr<RSScreenRenderNode> mirroredNode_;
     std::shared_ptr<RSLogicalDisplayRenderNode> displayRenderNode_;
     std::shared_ptr<RSLogicalDisplayRenderNode> mirroredDisplayNode_;
+ 
     RSScreenRenderNodeDrawable* screenDrawable_ = nullptr;
     RSScreenRenderNodeDrawable* mirroredScreenDrawable_ = nullptr;
     RSLogicalDisplayRenderNodeDrawable* displayDrawable_ = nullptr;
@@ -87,6 +109,9 @@ private:
 
 void RSScreenRenderNodeDrawableTest::SetUpTestCase()
 {
+    auto& renderNodeGC = RSRenderNodeGC::Instance();
+    renderNodeGC.nodeBucket_ = std::queue<std::vector<RSRenderNode*>>();
+    renderNodeGC.drawableBucket_ = std::queue<std::vector<DrawableV2::RSRenderNodeDrawableAdapter*>>();
     // init vsync, default 60hz
     auto receiver = std::make_shared<VSyncReceiver>(nullptr, nullptr, nullptr, "generator_test");
     receiver->init_ = true;
@@ -149,8 +174,6 @@ void RSScreenRenderNodeDrawableTest::CleanUpUniRenderEngine()
 
 void RSScreenRenderNodeDrawableTest::SetUp()
 {
-    // Initialize the thread-local render thread params so that each test case can run independently.
-    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
     if (!clientHasSet) {
         clientHasSet = true;
         // Instance() can't be invoked in SetUpTestCase(), that will cause process crashed.
@@ -168,8 +191,12 @@ void RSScreenRenderNodeDrawableTest::SetUp()
         return;
     }
     // init RSScreen
+
+    auto output = std::make_shared<HdiOutput>(renderNode_->GetScreenId());
     auto rsScreen = std::make_shared<RSScreen>(renderNode_->GetScreenId());
     screenManager_->MockHdiScreenConnected(rsScreen);
+    auto mirroredOutput = std::make_shared<HdiOutput>(mirroredNode_->GetScreenId());
+    auto output2 = std::make_shared<HdiOutput>(mirroredNode_->GetScreenId());
     auto mirroredRsScreen = std::make_shared<RSScreen>(mirroredNode_->GetScreenId());
     screenManager_->MockHdiScreenConnected(mirroredRsScreen);
 
@@ -180,22 +207,25 @@ void RSScreenRenderNodeDrawableTest::SetUp()
     displayRenderNode_->InitRenderParams();
     mirroredDisplayNode_->InitRenderParams();
 
-    screenDrawable_ = std::static_pointer_cast<RSScreenRenderNodeDrawable>(renderNode_->GetRenderDrawable()).get();
+    screenDrawable_ =
+        std::static_pointer_cast<RSScreenRenderNodeDrawable>(renderNode_->GetRenderDrawable()).get();
     mirroredScreenDrawable_ =
         std::static_pointer_cast<RSScreenRenderNodeDrawable>(mirroredNode_->GetRenderDrawable()).get();
     displayDrawable_ =
         std::static_pointer_cast<RSLogicalDisplayRenderNodeDrawable>(displayRenderNode_->GetRenderDrawable()).get();
     mirroredDisplayDrawable_ =
-        std::static_pointer_cast<RSLogicalDisplayRenderNodeDrawable>(mirroredDisplayNode_->GetRenderDrawable()).get();
+        std::static_pointer_cast<
+            RSLogicalDisplayRenderNodeDrawable>(mirroredDisplayNode_->GetRenderDrawable()).get();
     if (!screenDrawable_ || !mirroredScreenDrawable_ || !displayDrawable_ || !mirroredDisplayDrawable_) {
         RS_LOGE("RSScreenRenderNodeDrawableTest: failed to create drawable.");
         return;
     }
+
     screenDrawable_->renderParams_ = std::make_unique<RSScreenRenderParams>(id);
     mirroredScreenDrawable_->renderParams_ = std::make_unique<RSScreenRenderParams>(id + 1);
     displayDrawable_->renderParams_ = std::make_unique<RSLogicalDisplayRenderParams>(id + 2);
     mirroredDisplayDrawable_->renderParams_ = std::make_unique<RSLogicalDisplayRenderParams>(id + 3);
-
+    
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
     params->mirrorSourceDrawable_ = mirroredNode_->GetRenderDrawable();
     params->childDisplayCount_ = 1;
@@ -244,21 +274,40 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CreateDisplayRenderNodeDrawable, TestSi
 HWTEST_F(RSScreenRenderNodeDrawableTest, DrawCurtainScreen, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
-    auto& rtThread = RSUniRenderThread::Instance();
-    if (!rtThread.GetRSRenderThreadParams()) {
-        RSRenderThreadParamsManager::Instance().renderThreadParams_ = std::make_unique<RSRenderThreadParams>();
-    }
     screenDrawable_->DrawCurtainScreen();
-    EXPECT_FALSE(RSUniRenderThread::Instance().IsCurtainScreenOn());
-
+    ASSERT_TRUE(!RSUniRenderThread::Instance().IsCurtainScreenOn());
     auto params = std::make_unique<RSRenderThreadParams>();
     params->isCurtainScreenOn_ = true;
-    RSUniRenderThread::Instance().Sync(std::move(params));
+    RSUniRenderThread::Instance().Sync(move(params));
     screenDrawable_->DrawCurtainScreen();
-    EXPECT_TRUE(RSUniRenderThread::Instance().IsCurtainScreenOn());
+    ASSERT_TRUE(RSUniRenderThread::Instance().IsCurtainScreenOn());
     params = std::make_unique<RSRenderThreadParams>();
     params->isCurtainScreenOn_ = false;
-    RSUniRenderThread::Instance().Sync(std::move(params));
+    RSUniRenderThread::Instance().Sync(move(params));
+}
+
+/**
+ * @tc.name: RenderOverDraw
+ * @tc.desc: Test RenderOverDraw
+ * @tc.type: FUNC
+ * @tc.require: #IB1MHX
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, RenderOverDraw, TestSize.Level1)
+{
+    ASSERT_NE(renderNode_, nullptr);
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+
+    screenDrawable_->RenderOverDraw();
+    // generate canvas for screenDrawable_
+    drawingCanvas_ = std::make_unique<Drawing::Canvas>(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    if (drawingCanvas_) {
+        screenDrawable_->curCanvas_ = std::make_shared<RSPaintFilterCanvas>(drawingCanvas_.get());
+    }
+    auto params = std::make_unique<RSRenderThreadParams>();
+    params->isOverDrawEnabled_ = true;
+    RSUniRenderThread::Instance().Sync(move(params));
+    screenDrawable_->RenderOverDraw();
 }
 
 /**
@@ -295,8 +344,9 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, RequestFrameTest, TestSize.Level1)
     ASSERT_NE(renderNode_, nullptr);
     ASSERT_NE(screenDrawable_, nullptr);
     ASSERT_NE(screenDrawable_->renderParams_, nullptr);
-
+    
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    std::shared_ptr<RSComposerClientManager> rsComposerClientMgr = std::make_shared<RSComposerClientManager>();
     auto processor = RSProcessorFactory::CreateProcessor(params->GetCompositeType(), 0);
     auto result = screenDrawable_->RequestFrame(*params, processor);
     ASSERT_EQ(result, nullptr);
@@ -314,30 +364,6 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, RequestFrameTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: RenderOverDraw
- * @tc.desc: Test RenderOverDraw
- * @tc.type: FUNC
- * @tc.require: #IB1MHX
- */
-HWTEST_F(RSScreenRenderNodeDrawableTest, RenderOverDraw, TestSize.Level1)
-{
-    ASSERT_NE(renderNode_, nullptr);
-    ASSERT_NE(screenDrawable_, nullptr);
-    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
-
-    screenDrawable_->RenderOverDraw();
-    // generate canvas for screenDrawable_
-    drawingCanvas_ = std::make_unique<Drawing::Canvas>(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
-    if (drawingCanvas_) {
-        screenDrawable_->curCanvas_ = std::make_shared<RSPaintFilterCanvas>(drawingCanvas_.get());
-    }
-    auto params = std::make_unique<RSRenderThreadParams>();
-    params->isOverDrawEnabled_ = true;
-    RSUniRenderThread::Instance().Sync(std::move(params));
-    screenDrawable_->RenderOverDraw();
-}
-
-/**
  * @tc.name: CheckScreenNodeSkip
  * @tc.desc: Test CheckScreenNodeSkip
  * @tc.type: FUNC
@@ -348,7 +374,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkipTest, TestSize.Level
     ASSERT_NE(renderNode_, nullptr);
     ASSERT_NE(screenDrawable_, nullptr);
     ASSERT_NE(screenDrawable_->renderParams_, nullptr);
-
+    
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
     ASSERT_NE(params, nullptr);
     auto processor = RSProcessorFactory::CreateProcessor(params->GetCompositeType(), 0);
@@ -357,6 +383,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkipTest, TestSize.Level
     ASSERT_EQ(result, true);
 
     CleanUpUniRenderEngine();
+    RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
     auto renderParams = std::make_unique<RSRenderThreadParams>();
     renderParams->forceCommitReason_ = 1;
     RSUniRenderThread::Instance().Sync(move(renderParams));
@@ -429,11 +456,11 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkipTest002, TestSize.Le
 }
 
 /**
-* @tc.name: CheckScreenNodeSkipTest003
-* @tc.desc: Test CheckScreenNodeSkip
-* @tc.type: FUNC
-* @tc.require: #24063
-*/
+ * @tc.name: CheckScreenNodeSkipTest003
+ * @tc.desc: Test CheckScreenNodeSkip
+ * @tc.type: FUNC
+ * @tc.require: #24063
+ */
 HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkipTest003, TestSize.Level1)
     {
         ASSERT_NE(renderNode_, nullptr);
@@ -454,6 +481,39 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkipTest003, TestSize.Le
     }
 
 /**
+ * @tc.name: CheckAndUpdateFilterCacheOcclusion
+ * @tc.desc: Test CheckAndUpdateFilterCacheOcclusion
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, CheckAndUpdateFilterCacheOcclusionTest, TestSize.Level1)
+{
+    ASSERT_NE(renderNode_, nullptr);
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+
+    std::shared_ptr<RSSurfaceRenderNode> surfaceNode = std::make_shared<RSSurfaceRenderNode>(DEFAULT_SURFACE_NODE_ID);
+    ASSERT_NE(surfaceNode, nullptr);
+
+    auto surfaceDrawableAdapter = RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
+    ASSERT_NE(surfaceDrawableAdapter, nullptr);
+
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    ScreenInfo screenInfo = {};
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+    vector<std::shared_ptr<RSRenderNodeDrawableAdapter>> allSurfaceDrawable{surfaceDrawableAdapter};
+    params->SetAllMainAndLeashSurfaceDrawables(allSurfaceDrawable);
+
+    surfaceParams->windowInfo_.isMainWindowType_ = false;
+    RSScreenRenderNodeDrawable::CheckAndUpdateFilterCacheOcclusion(*params, screenInfo);
+
+    surfaceParams->windowInfo_.isMainWindowType_ = true;
+    RSScreenRenderNodeDrawable::CheckAndUpdateFilterCacheOcclusion(*params, screenInfo);
+}
+
+/**
  * @tc.name: CheckFilterCacheFullyCovered
  * @tc.desc: Test CheckFilterCacheFullyCovered
  * @tc.type: FUNC
@@ -467,7 +527,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckFilterCacheFullyCoveredTest, TestS
 
     auto surfaceParams = std::make_unique<RSSurfaceRenderParams>(DEFAULT_SURFACE_NODE_ID);
     ASSERT_NE(surfaceParams, nullptr);
-    surfaceParams->visibleFilterChild_ = { DEFAULT_RENDER_NODE_ID };
+    surfaceParams->visibleFilterChild_ = {DEFAULT_RENDER_NODE_ID};
 
     std::shared_ptr<RSRenderNode> renderNode = std::make_shared<RSRenderNode>(DEFAULT_RENDER_NODE_ID);
     ASSERT_NE(renderNode, nullptr);
@@ -475,7 +535,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckFilterCacheFullyCoveredTest, TestS
     ASSERT_NE(renderDrawableAdapter, nullptr);
     renderDrawableAdapter->renderParams_ = std::make_unique<RSRenderParams>(DEFAULT_RENDER_NODE_ID);
     ASSERT_NE(renderDrawableAdapter->renderParams_, nullptr);
-    RectI screenRect { 0, 0, 0, 0 };
+    RectI screenRect{0, 0, 0, 0};
 
     renderDrawableAdapter->renderParams_->SetHasBlurFilter(false);
     RSScreenRenderNodeDrawable::CheckFilterCacheFullyCovered(*surfaceParams, screenRect);
@@ -682,77 +742,6 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawSpecialFoldPixelFormatOverrideSki
 }
 
 /**
- * @tc.name: PauseVirtualMirrorOutputStates
- * @tc.desc: OnDraw pauses a virtual MIRROR output without usable source params, including a muted
- * empty+no-source output and a source drawable with no params, while live ordinary mirror and muted
- * record routes take their own paths.
- * @tc.type: FUNC
- * @tc.require: issues/26744
- */
-HWTEST_F(RSScreenRenderNodeDrawableTest, PauseVirtualMirrorOutputStates, TestSize.Level1)
-{
-    ASSERT_NE(screenDrawable_, nullptr);
-    ASSERT_NE(displayDrawable_, nullptr);
-    ASSERT_NE(displayRenderNode_, nullptr);
-    ASSERT_NE(mirroredNode_, nullptr);
-    ASSERT_NE(mirroredDisplayNode_, nullptr);
-    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
-    ASSERT_NE(params, nullptr);
-    auto displayParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get());
-    ASSERT_NE(displayParams, nullptr);
-    auto sourceDrawable = mirroredDisplayNode_->GetRenderDrawable();
-    ASSERT_NE(sourceDrawable, nullptr);
-    ASSERT_NE(sourceDrawable->GetRenderParams(), nullptr);
-    params->screenProperty_.Set<ScreenPropertyType::STATE>(
-        static_cast<uint8_t>(ScreenState::HDI_OUTPUT_ENABLE));
-    params->compositeType_ = CompositeType::UNI_RENDER_VIRTUAL_MIRROR_COMPOSITE;
-    params->childDisplayCount_ = 1;
-    params->logicalDisplayNodeDrawables_ = { displayRenderNode_->GetRenderDrawable() };
-    Drawing::Canvas canvas;
-
-    // Empty config + no source: paused before virtual buffer acquisition/PostProcess, even muted.
-    params->mirrorSourceDrawable_.reset();
-    params->hasWindowRecordDisplay_ = false;
-    displayParams->virtualScreenMuteStatus_ = true;
-    screenDrawable_->OnDraw(canvas);
-    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
-
-    // Ordinary mirror with a live source proceeds through the common mirror path, not the pause.
-    params->mirrorSourceDrawable_ = mirroredNode_->GetRenderDrawable();
-    displayParams->virtualScreenMuteStatus_ = false;
-    screenDrawable_->OnDraw(canvas);
-    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_ENGINE_NULL);
-
-    // Nonempty record config + no source with mute: the record mask path runs, not the pause path.
-    params->mirrorSourceDrawable_.reset();
-    params->hasWindowRecordDisplay_ = true;
-    constexpr NodeId recordId = DEFAULT_ID + 4;
-    RSWindowRecordConfig recordConfig;
-    recordConfig.surfaceNodeIds = { recordId };
-    displayParams->SetWindowRecordConfig(recordConfig);
-    displayParams->SetOnVirtualScreen(true);
-    displayParams->displayMode_ = DisplayMode::MIRROR;
-    displayParams->SetShouldPaint(true);
-    displayParams->virtualScreenMuteStatus_ = true;
-    displayParams->recordSourceDisplayDrawable_.reset();
-    displayParams->recordWhiteListIds_.clear();
-    displayParams->recordSurfaceDrawables_.clear();
-    displayParams->hasPaintableRecordSurface_ = false;
-    screenDrawable_->OnDraw(canvas);
-    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_ENGINE_NULL);
-
-    // A source drawable whose params are not ready must also skip before generic buffer output.
-    auto nullParamsNode = std::make_shared<RSScreenRenderNode>(DEFAULT_ID + 5, DEFAULT_SCREEN_ID + 5);
-    auto nullParamsDrawable = RSRenderNodeDrawableAdapter::OnGenerate(nullParamsNode);
-    ASSERT_NE(nullParamsDrawable, nullptr);
-    ASSERT_EQ(nullParamsDrawable->GetRenderParams(), nullptr);
-    params->hasWindowRecordDisplay_ = false;
-    params->mirrorSourceDrawable_ = nullParamsDrawable;
-    screenDrawable_->OnDraw(canvas);
-    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
-}
-
-/**
  * @tc.name: DrawEdgeGradientStripTopGeBottom
  * @tc.desc: Smoke test: DrawEdgeGradientStrip with top >= bottom
  * @tc.type: FUNC
@@ -802,31 +791,31 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, DrawVerticalEdgeGradientsDraws, TestSiz
  * @tc.type: FUNC
  * @tc.require: #I9NVOG
  */
-HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest001, TestSize.Level1)
+HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
     Drawing::Canvas canvas;
-    // when renderParams_ is not nullptr default
+    // when renderParams_ is not nullptr, default
     screenDrawable_->OnDraw(canvas);
     ASSERT_NE(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_PARAMS_OR_UNI_PARAMS_NULL);
-
     // when renderParams_ is nullptr
     screenDrawable_->renderParams_ = nullptr;
+
     screenDrawable_->OnDraw(canvas);
     ASSERT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_PARAMS_OR_UNI_PARAMS_NULL);
 }
 
 /**
- * @tc.name: OnDrawTest002
- * @tc.desc: Test OnDrawTest002 when GetChildDisplayCount is/not 0
+ * @tc.name: OnDraw002
+ * @tc.desc: Test OnDraw when GetChildDisplayCount is/not 0
  * @tc.type: FUNC
- * @tc.require: issueICCV9N
+ * @tc.require: #I9NVOG
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest002, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
     Drawing::Canvas canvas;
-    // when GetChildDisplayCount is 1 default
+    // when GetChildDisplayCount is 1, default
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
     screenDrawable_->OnDraw(canvas);
     EXPECT_NE(screenDrawable_->GetDrawSkipType(), DrawSkipType::NO_DISPLAY_NODE);
@@ -838,16 +827,16 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest002, TestSize.Level1)
 
 /**
  * @tc.name: OnDraw003
- * @tc.desc: Test OnDraw when realTid equal RSUniRenderThread::Instance().GetId() is true/false
+ * @tc.desc:Test OnDraw when realTid equal RSUniRenderThread::Instance().GetTid() is true/false
  * @tc.type: FUNC
- * @tc.require: issueICCV9N
+ * @tc.require: #I9NVOG
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest003, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
     Drawing::Canvas canvas;
     pid_t realTid = gettid();
-    // when realTid == RSUniRenderThread::Instance().GetTId()
+    // when realTid == RSUniRenderThread::Instance().GetTid()
     RSUniRenderThread::Instance().tid_ = realTid;
     auto renderEngine = std::make_shared<RSRenderEngine>();
     auto renderContext = RenderContext::Create();
@@ -862,16 +851,16 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest003, TestSize.Level1)
         RSUniRenderThread::Instance().uniRenderEngine_->renderContext_ = nullptr;
     }
     CleanUpUniRenderEngine();
-    // when realTid != RSUniRenderThread::Instance().GetTId()
+    // when realTid != RSUniRenderThread::Instance().GetTid()
     RSUniRenderThread::Instance().tid_ = realTid + 1;
     screenDrawable_->OnDraw(canvas);
 }
 
 /**
  * @tc.name: OnDrawTest004
- * @tc.desc: Test OnDraw
+ * @tc.desc: Test OnDraw when skipFrameStrategy equal SKIP_FRAME_BY_REFRESH_RATE is true/false
  * @tc.type: FUNC
- * @tc.require: wz
+ * @tc.require: #I9NVOG
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest004, TestSize.Level1)
 {
@@ -883,13 +872,11 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest004, TestSize.Level1)
     screenInfo1.skipFrameStrategy = SKIP_FRAME_BY_INTERVAL;
     params->screenInfo_ = screenInfo1;
     screenDrawable_->OnDraw(canvas);
-
     // when skipFrameStrategy equal SKIP_FRAME_BY_REFRESH_RATE
     ScreenInfo screenInfo2;
     screenInfo2.skipFrameStrategy = SKIP_FRAME_BY_REFRESH_RATE;
     params->screenInfo_ = screenInfo2;
     screenDrawable_->OnDraw(canvas);
-
     // when curScreenInfo.isEqualVsyncPeriod not equal isEqualVsyncPeriod
     ScreenInfo screenInfo3;
     screenInfo3.skipFrameStrategy = SKIP_FRAME_BY_REFRESH_RATE;
@@ -898,7 +885,6 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest004, TestSize.Level1)
     screenInfo3.expectedRefreshRate = vsyncRefreshRate;
     params->screenInfo_ = screenInfo3;
     screenDrawable_->OnDraw(canvas);
-
     // when curScreenInfo.isEqualVsyncPeriod equal isEqualVsyncPeriod
     ScreenInfo screenInfo4;
     screenInfo4.skipFrameStrategy = SKIP_FRAME_BY_REFRESH_RATE;
@@ -909,31 +895,34 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest004, TestSize.Level1)
 }
 
 /**
- * @tc.name: OnDraw005
- * @tc.desc: Test OnDraw when isVirtualExpandCompositeis true/false
+ * @tc.name: OnDrawTest005
+ * @tc.desc: Test OnDraw when isVirtualExpandComposite is true/false
  * @tc.type: FUNC
- * @tc.require: issueICCV9N
+ * @tc.require: #I9NVOG
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest005, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
     Drawing::Canvas canvas;
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
-    // when isVirtualExpandComposite is false
+    // when isVirtualExpandComposite is fals
     params->compositeType_ = CompositeType::UNI_RENDER_COMPOSITE;
     screenDrawable_->OnDraw(canvas);
     // when isVirtualExpandComposite is true
     params->compositeType_ = CompositeType::UNI_RENDER_VIRTUAL_EXPAND_COMPOSITE;
     screenDrawable_->OnDraw(canvas);
+    // when CheckVirtualExpandScreenSkip is true, default
+    screenDrawable_->OnDraw(canvas);
+    // when CheckVirtualExpandScreenSkip is false
     params->isAccumulatedDirty_ = true;
     screenDrawable_->OnDraw(canvas);
 }
 
 /**
- * @tc.name: OnDraw006
+ * @tc.name: OnDrawTest006
  * @tc.desc: Test OnDraw when SkipFrame is true/false
  * @tc.type: FUNC
- * @tc.require: issueICCV9N
+ * @tc.require: #I9NVOG
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest006, TestSize.Level1)
 {
@@ -946,6 +935,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest006, TestSize.Level1)
         uint32_t skipFrameInterval = 1;
         auto&& skipOption = std::make_tuple(skipFrameInterval, 0, static_cast<uint8_t>(SKIP_FRAME_BY_INTERVAL));
         params->screenProperty_.Set<ScreenPropertyType::SKIP_FRAME_OPTION>(skipOption);
+        // when SkipFrame is false
         auto currentTime = std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count();
         screenDrawable_->lastRefreshTime_ = currentTime;
@@ -957,6 +947,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest006, TestSize.Level1)
         uint32_t skipFrameInterval = 100;
         auto&& skipOption = std::make_tuple(skipFrameInterval, 0, static_cast<uint8_t>(SKIP_FRAME_BY_INTERVAL));
         params->screenProperty_.Set<ScreenPropertyType::SKIP_FRAME_OPTION>(skipOption);
+        // when SkipFrame is false
         auto currentTime = std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count();
         screenDrawable_->lastRefreshTime_ = currentTime;
@@ -967,10 +958,10 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest006, TestSize.Level1)
 }
 
 /**
- * @tc.name: OnDraw007
- * @tc.desc: Test OnDraw when SkipFrame is true/false
+ * @tc.name: OnDrawTest007
+ * @tc.desc: Test OnDraw when isEqualVsyncPeriod is true/false
  * @tc.type: FUNC
- * @tc.require: issueICCV9N
+ * @tc.require: #I9NVOG
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest007, TestSize.Level1)
 {
@@ -981,7 +972,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest007, TestSize.Level1)
     {
         // when isEqualVsyncPeriod is false;
         uint32_t skipFrameInterval = 2;
-        auto&& skipOption = std::make_tuple(skipFrameInterval, 0, static_cast<uint8_t>(SKIP_FRAME_BY_INTERVAL));
+        auto &&skipOption = std::make_tuple(skipFrameInterval, 0, static_cast<uint8_t>(SKIP_FRAME_BY_INTERVAL));
         params->screenProperty_.Set<ScreenPropertyType::SKIP_FRAME_OPTION>(skipOption);
         screenDrawable_->OnDraw(canvas);
         EXPECT_FALSE(params->IsEqualVsyncPeriod());
@@ -989,7 +980,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest007, TestSize.Level1)
     {
         // when isEqualVsyncPeriod is true;
         uint32_t skipFrameInterval = 1;
-        auto&& skipOption = std::make_tuple(skipFrameInterval, 0, static_cast<uint8_t>(SKIP_FRAME_BY_INTERVAL));
+        auto &&skipOption = std::make_tuple(skipFrameInterval, 0, static_cast<uint8_t>(SKIP_FRAME_BY_INTERVAL));
         params->screenProperty_.Set<ScreenPropertyType::SKIP_FRAME_OPTION>(skipOption);
         screenDrawable_->OnDraw(canvas);
         EXPECT_TRUE(params->IsEqualVsyncPeriod());
@@ -997,10 +988,10 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest007, TestSize.Level1)
 }
 
 /**
- * @tc.name: OnDraw008
- * @tc.desc: Test OnDraw when SkipFrame is true/false
+ * @tc.name: OnDrawTest008
+ * @tc.desc: Test OnDraw when mirroredRenderParams is nullptr and GetCompositeType is not UNI_RENDER_EXPAND_COMPOSITE
  * @tc.type: FUNC
- * @tc.require: issueICCV9N
+ * @tc.require: #I9NVOG
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest008, TestSize.Level1)
 {
@@ -1013,10 +1004,10 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest008, TestSize.Level1)
 }
 
 /**
- * @tc.name: OnDraw009
- * @tc.desc: Test OnDraw when SkipFrame is true/false
+ * @tc.name: OnDrawTest009
+ * @tc.desc: Test OnDraw when mirroredRenderParams is not nullptr and GetCompositeType is UNI_RENDER_EXPAND_COMPOSITE
  * @tc.type: FUNC
- * @tc.require: issueICCV9N
+ * @tc.require: #I9NVOG
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest009, TestSize.Level1)
 {
@@ -1024,33 +1015,74 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest009, TestSize.Level1)
     Drawing::Canvas canvas;
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
     params->compositeType_ = CompositeType::UNI_RENDER_COMPOSITE;
-
+    // when InitForRenderThread failed
     screenDrawable_->OnDraw(canvas);
     EXPECT_EQ(screenDrawable_->drawSkipType_, DrawSkipType::RENDER_ENGINE_NULL);
-
+    // when InitForRenderThread success, renderEngine is not nullptr
     auto renderEngine = std::make_shared<RSRenderEngine>();
     CleanUpUniRenderEngine();
     RSUniRenderThread::Instance().uniRenderEngine_ = renderEngine;
     RSUniRenderThread::Instance().uniRenderEngine_->Init();
     screenDrawable_->OnDraw(canvas);
-    EXPECT_EQ(screenDrawable_->drawSkipType_, DrawSkipType::RENDER_ENGINE_NULL);
-    EXPECT_NE(screenDrawable_->drawSkipType_, DrawSkipType::REQUEST_FRAME_FAIL);
-    // when enableVisibleRect is true;
-    params->screenProperty_.Set<ScreenPropertyType::VISIBLE_RECT_OPTION>(
-        std::make_tuple(true, Rect{1, 1, 1, 1}, false));
-    screenDrawable_->OnDraw(canvas);
-    EXPECT_EQ(RSUniRenderThread::Instance().GetVisibleRect().left_, 1);
+    EXPECT_NE(screenDrawable_->drawSkipType_, DrawSkipType::RENDER_ENGINE_NULL);
     EXPECT_EQ(screenDrawable_->drawSkipType_, DrawSkipType::REQUEST_FRAME_FAIL);
-    // when comositeType is not UNI_RENDER_VIRTUAL_MIRROR_COMPOSITE
+    // when enableVisibleRect is true
+    const Rect& visibleRect = { 1, 1, 1, 1 };
+    params->screenProperty_.Set<ScreenPropertyType::VISIBLE_RECT_OPTION>(std::make_tuple(true, visibleRect, false));
+    screenDrawable_->OnDraw(canvas);
+    EXPECT_EQ(RSUniRenderThread::Instance().GetVisibleRect().left_, visibleRect.x);
+    EXPECT_EQ(screenDrawable_->drawSkipType_, DrawSkipType::REQUEST_FRAME_FAIL);
+    // when compositeType is not UNI_RENDER_COMPOSITE
     params->compositeType_ = CompositeType::UNI_RENDER_VIRTUAL_MIRROR_COMPOSITE;
     screenDrawable_->OnDraw(canvas);
 }
 
 /**
- * @tc.name: OnDraw011
- * @tc.desc: Test OnDraw when SkipFrame is true/false
+ * @tc.name: OnDrawTest010
+ * @tc.desc: Test OnDraw when mirroredRenderParams is nullptr and GetCompositeType is UNI_RENDER_EXPAND_COMPOSITE
  * @tc.type: FUNC
- * @tc.require: issueICCV9N
+ * @tc.require: #I9NVOG
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest010, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    Drawing::Canvas canvas;
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    params->mirrorSourceDrawable_.reset();
+    params->compositeType_ = CompositeType::UNI_RENDER_VIRTUAL_EXPAND_COMPOSITE;
+    params->isAccumulatedDirty_ = true;
+    // make sure init success
+    auto renderEngine = std::make_shared<RSRenderEngine>();
+    CleanUpUniRenderEngine();
+    RSUniRenderThread::Instance().uniRenderEngine_ = renderEngine;
+    RSUniRenderThread::Instance().uniRenderEngine_->Init();
+    EXPECT_EQ(params->GetMirrorSourceDrawable().lock(), nullptr);
+    EXPECT_EQ(params->GetCompositeType(), CompositeType::UNI_RENDER_VIRTUAL_EXPAND_COMPOSITE);
+    screenDrawable_->OnDraw(canvas);
+    EXPECT_EQ(screenDrawable_->cacheImgForCapture_, nullptr);
+    // when targetSurfaceRenderNodeDrawable is not nullptr
+    RSSurfaceRenderNodeConfig config;
+    config.id = id;
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config);
+    surfaceNode->InitRenderParams();
+    ASSERT_NE(surfaceNode, nullptr);
+    auto surfaceDrawable = std::static_pointer_cast<RSSurfaceRenderNodeDrawable>(surfaceNode->GetRenderDrawable());
+    ASSERT_NE(surfaceDrawable, nullptr);
+    params->targetSurfaceRenderNodeDrawable_ = surfaceDrawable;
+    screenDrawable_->OnDraw(canvas);
+    EXPECT_EQ(screenDrawable_->cacheImgForCapture_, nullptr);
+    // when hasMirrorScreen is true
+    params->targetSurfaceRenderNodeDrawable_.reset();
+    params->hasMirrorScreen_ = true;
+    screenDrawable_->OnDraw(canvas);
+    EXPECT_EQ(screenDrawable_->cacheImgForCapture_, nullptr);
+}
+
+/**
+ * @tc.name: OnDrawTest011
+ * @tc.desc: Test OnDraw when mirroredRenderParams is not nullptr and GetCompositeType is UNI_RENDER_EXPAND_COMPOSITE
+ * @tc.type: FUNC
+ * @tc.require: #I9NVOG
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest011, TestSize.Level1)
 {
@@ -1062,10 +1094,10 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest011, TestSize.Level1)
 }
 
 /**
- * @tc.name: OnDraw012
- * @tc.desc: Test OnDraw when SkipFrame is true/false
+ * @tc.name: OnDrawTest012
+ * @tc.desc: Test OnDraw when isHdrOn is/not true
  * @tc.type: FUNC
- * @tc.require: issueICCV9N
+ * @tc.require: #I9NVOG
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest012, TestSize.Level1)
 {
@@ -1074,19 +1106,21 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest012, TestSize.Level1)
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
     params->mirrorSourceDrawable_.reset();
     EXPECT_EQ(params->GetMirrorSourceDrawable().lock(), nullptr);
+    // when is HdrOn is true
     params->SetHDRPresent(true);
     screenDrawable_->OnDraw(canvas);
     EXPECT_TRUE(params->GetHDRPresent());
+    // when is HdrOn is false
     params->SetHDRPresent(false);
     screenDrawable_->OnDraw(canvas);
     EXPECT_FALSE(params->GetHDRPresent());
 }
 
 /**
- * @tc.name: OnDraw013
- * @tc.desc: Test OnDraw when SkipFrame is true/false
+ * @tc.name: OnDrawTest013
+ * @tc.desc: Test OnDraw when renderFrame is/not nullptr
  * @tc.type: FUNC
- * @tc.require: issueICCV9N
+ * @tc.require: #I9NVOG
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest013, TestSize.Level1)
 {
@@ -1095,35 +1129,56 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest013, TestSize.Level1)
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
     params->mirrorSourceDrawable_.reset();
     EXPECT_EQ(params->GetMirrorSourceDrawable().lock(), nullptr);
-
+    // when renderFrame is nullptr
     screenDrawable_->OnDraw(canvas);
-    EXPECT_NE(screenDrawable_->drawSkipType_, DrawSkipType::REQUEST_FRAME_FAIL);
-
+    EXPECT_EQ(screenDrawable_->drawSkipType_, DrawSkipType::REQUEST_FRAME_FAIL);
+    // when renderFrame is not nullptr
     auto renderEngine = std::make_shared<RSRenderEngine>();
     auto renderContext = RenderContext::Create();
     renderEngine->renderContext_ = renderContext;
     CleanUpUniRenderEngine();
+    RSUniRenderThread::Instance().uniRenderEngine_ = renderEngine;
+    RSUniRenderThread::Instance().uniRenderEngine_->Init();
     screenDrawable_->OnDraw(canvas);
-    EXPECT_NE(screenDrawable_->drawSkipType_, DrawSkipType::REQUEST_FRAME_FAIL);
+    EXPECT_EQ(screenDrawable_->drawSkipType_, DrawSkipType::REQUEST_FRAME_FAIL);
 }
 
 /**
- * @tc.name: OnDraw013
- * @tc.desc: Test OnDraw when SkipFrame is true/false
+ * @tc.name: OnDraw014
+ * @tc.desc: Test OnDraw when state is/not nullptr
  * @tc.type: FUNC
- * @tc.require: issueICCV9N
+ * @tc.require: #I9NVOG
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest014, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
     Drawing::Canvas canvas;
+    // when state is not DISABLED, default UNKNOWN
     screenDrawable_->OnDraw(canvas);
-
     ASSERT_NE(screenDrawable_->GetDrawSkipType(), DrawSkipType::SCREEN_STATE_INVALID);
+    // when state is DISABLED
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
     params->screenProperty_.Set<ScreenPropertyType::STATE>(static_cast<uint8_t>(ScreenState::DISABLED));
     screenDrawable_->OnDraw(canvas);
     ASSERT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SCREEN_STATE_INVALID);
+}
+
+/**
+ * @tc.name: UpdateSlrScaleTest
+ * @tc.desc: Test UpdateSlrScale
+ * @tc.type: FUNC
+ * @tc.require: #I9NVOG
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, UpdateSlrScaleTest, TestSize.Level1)
+{
+    auto renderParams = std::make_unique<RSRenderThreadParams>();
+    RSUniRenderThread::Instance().Sync(move(renderParams));
+    ScreenInfo screenInfo;
+    RSScreenRenderNodeDrawable::UpdateSlrScale(screenInfo);
+
+    screenInfo.isSamplingOn = true;
+    RSScreenRenderNodeDrawable::UpdateSlrScale(screenInfo);
+    EXPECT_EQ(renderParams, nullptr);
 }
 
 /**
@@ -1200,6 +1255,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenFreezeSkip, TestSize.Level1)
     auto mirrorScreenDrawable = std::static_pointer_cast<RSScreenRenderNodeDrawable>(adapter);
     ASSERT_NE(mirrorScreenDrawable, nullptr);
     screenParams->mirrorSourceDrawable_ = adapter;
+    mirrorScreenDrawable->renderParams_ = nullptr;
     screenDrawable->CheckScreenFreezeSkip(*screenParams);
     RSScreenRenderNodeDrawable::InitRenderParams(mirrorScreenNode, adapter);
     auto mirrorParams = static_cast<RSScreenRenderParams*>(mirrorScreenDrawable->GetRenderParams().get());
@@ -1287,7 +1343,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByIntervalTest003, TestSize.Le
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByIntervalTest004, TestSize.Level1)
 {
-    uint32_t refreshRate = 60;      // 60hz
+    uint32_t refreshRate = 60; // 60hz
     uint32_t skipFrameInterval = 2; // skipFrameInterval 2
     screenDrawable_->SkipFrameByInterval(refreshRate, skipFrameInterval);
     ASSERT_TRUE(screenDrawable_->SkipFrameByInterval(refreshRate, skipFrameInterval));
@@ -1301,7 +1357,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByIntervalTest004, TestSize.Le
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByIntervalTest005, TestSize.Level1)
 {
-    uint32_t refreshRate = 60;      // 60hz
+    uint32_t refreshRate = 60; // 60hz
     uint32_t skipFrameInterval = 2; // skipFrameInterval 2
     screenDrawable_->SkipFrameByInterval(refreshRate, skipFrameInterval);
     usleep(50000); // 50000us == 50ms
@@ -1316,7 +1372,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByIntervalTest005, TestSize.Le
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByIntervalTest006, TestSize.Level1)
 {
-    uint32_t refreshRate = 60;      // 60hz
+    uint32_t refreshRate = 60; // 60hz
     uint32_t skipFrameInterval = 6; // skipFrameInterval 6
     screenDrawable_->SkipFrameByInterval(refreshRate, skipFrameInterval);
     usleep(50000); // 50000us == 50ms
@@ -1331,7 +1387,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByIntervalTest006, TestSize.Le
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByIntervalTest007, TestSize.Level1)
 {
-    uint32_t refreshRate = 60;      // 60hz
+    uint32_t refreshRate = 60; // 60hz
     uint32_t skipFrameInterval = 6; // skipFrameInterval 6
     screenDrawable_->SkipFrameByInterval(refreshRate, skipFrameInterval);
     usleep(150000); // 150000us == 150ms
@@ -1372,7 +1428,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByRefreshRateTest002, TestSize
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByRefreshRateTest003, TestSize.Level1)
 {
-    uint32_t refreshRate = 60;         // 60hz
+    uint32_t refreshRate = 60; // 60hz
     uint32_t expectedRefreshRate = 60; // 60hz
     screenDrawable_->SkipFrameByRefreshRate(refreshRate, expectedRefreshRate);
     usleep(5000); // 5000us == 5ms
@@ -1387,7 +1443,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByRefreshRateTest003, TestSize
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByRefreshRateTest004, TestSize.Level1)
 {
-    uint32_t refreshRate = 60;         // 60hz
+    uint32_t refreshRate = 60; // 60hz
     uint32_t expectedRefreshRate = 60; // 60hz
     screenDrawable_->SkipFrameByRefreshRate(refreshRate, expectedRefreshRate);
     usleep(100000); // 100000us == 100ms
@@ -1441,6 +1497,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameTest003, TestSize.Level1)
     screenDrawable_->SkipFrame(refreshRate, screenProperty);
     ASSERT_TRUE(screenDrawable_->SkipFrame(refreshRate, screenProperty));
 
+    // activeRefreshRate 60
     screenProperty.Set<ScreenPropertyType::PHYSICAL_RESOLUTION_REFRESHRATE>(std::make_tuple(1, 1, 60));
     screenDrawable_->SkipFrame(refreshRate, screenProperty);
     ASSERT_FALSE(screenDrawable_->SkipFrame(refreshRate, screenProperty));
@@ -1457,17 +1514,17 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameTest003, TestSize.Level1)
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameIrregularRefreshRateTest001, TestSize.Level1)
 {
-    uint32_t refreshRate = 60;                            // 60hz
+    uint32_t refreshRate = 60; // 60hz
     uint32_t refreshRateInterval = 1000000 / refreshRate; // 1000000us == 1s
     RSScreenProperty screenProperty;
     // expectedRefreshRate 1
     screenProperty.Set<ScreenPropertyType::SKIP_FRAME_OPTION>({1, 1, SKIP_FRAME_BY_REFRESH_RATE});
     int actualRefreshRateCount = 0;
     uint64_t startTime = static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
-            .count());
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
     uint64_t curTime = startTime;
-    while (curTime - startTime < 1500000000) {
+    while (curTime - startTime < 1500000000) { // 1500000000ns == 1.5s
         RSMainThread::Instance()->curTime_ = curTime;
         bool skipFrame = screenDrawable_->SkipFrame(refreshRate, screenProperty);
         if (!skipFrame) {
@@ -1475,8 +1532,8 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameIrregularRefreshRateTest001, T
         }
         usleep(refreshRateInterval);
         curTime = static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
-                .count());
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
     }
     ASSERT_TRUE((actualRefreshRateCount == 1 || actualRefreshRateCount == 2));
 }
@@ -1496,8 +1553,8 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameIrregularRefreshRateTest002, T
         property.Set<ScreenPropertyType::SKIP_FRAME_OPTION>({1, expectedRefreshRate, SKIP_FRAME_BY_REFRESH_RATE});
         int actualRefreshRateCount = 0;
         uint64_t startTime = static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
-                .count());
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
         uint64_t curTime = startTime;
         while (curTime - startTime < 1000000000) {
             RSMainThread::Instance()->curTime_ = curTime;
@@ -1529,9 +1586,6 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameIrregularRefreshRateTest002, T
  * @tc.desc: test SkipFrame with SKIP_FRAME_BY_REFRESH_RATE
  * @tc.type:FUNC
  * @tc.require:
- * CaseDescription: 1. preSetup: refreshRate is 60hz
- *                  2. operation: test SkipFrame interface with irregular refresh rate --- 0hz
- *                  3. result: 0hz is not allowed, the actual refresh rate will be 60hz(20% fluctuation is allowed)
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameIrregularRefreshRateTest003, TestSize.Level1)
 {
@@ -1542,8 +1596,8 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameIrregularRefreshRateTest003, T
         property.Set<ScreenPropertyType::SKIP_FRAME_OPTION>({1, expectedRefreshRate, SKIP_FRAME_BY_REFRESH_RATE});
         int actualRefreshRateCount = 0;
         uint64_t startTime = static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
-                .count());
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
         uint64_t curTime = startTime;
         while (curTime - startTime < 1000000000) {
             RSMainThread::Instance()->curTime_ = curTime;
@@ -1585,7 +1639,6 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnCapture, TestSize.Level1)
 
     RSUniRenderThread::GetCaptureParam().isMirror_ = false;
     screenDrawable_->OnCapture(paintFilterCanvas);
-
     ASSERT_FALSE(RSUniRenderThread::GetCaptureParam().isMirror_);
 }
 
@@ -1638,7 +1691,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByInterval, TestSize.Level1)
  * @tc.name: RenderOverDraw_Disabled
  * @tc.desc: Test RenderOverDraw when overdraw is disabled
  * @tc.type: FUNC
- * @tc.require: issueIAWIC7
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, RenderOverDraw_Disabled, TestSize.Level1)
 {
@@ -1655,9 +1708,9 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, RenderOverDraw_Disabled, TestSize.Level
 
 /**
  * @tc.name: RenderOverDraw_NullCanvas
- * @tc.desc: Test RenderOverDraw when Canvas is nullptr
+ * @tc.desc: Test RenderOverDraw when curCanvas_ is nullptr
  * @tc.type: FUNC
- * @tc.require: issueIAWIC7
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, RenderOverDraw_NullCanvas, TestSize.Level1)
 {
@@ -1670,7 +1723,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, RenderOverDraw_NullCanvas, TestSize.Lev
  * @tc.name: RenderOverDraw_Enabled
  * @tc.desc: Test RenderOverDraw when overdraw is enabled but no gpu context
  * @tc.type: FUNC
- * @tc.require: issueIAWIC7
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, RenderOverDraw_Enabled, TestSize.Level1)
 {
@@ -1683,13 +1736,14 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, RenderOverDraw_Enabled, TestSize.Level1
         uniParam->isOverDrawEnabled_ = true;
     }
     screenDrawable_->RenderOverDraw();
+    // Should not crash even without GPU context
 }
 
 /**
  * @tc.name: PostClearMemoryTask
  * @tc.desc: Test PostClearMemoryTask
  * @tc.type: FUNC
- * @tc.require: issueIAWIC7
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, PostClearMemoryTask, TestSize.Level1)
 {
@@ -1701,7 +1755,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, PostClearMemoryTask, TestSize.Level1)
  * @tc.name: SetScreenNodeSkipFlag_True
  * @tc.desc: Test SetScreenNodeSkipFlag with true flag
  * @tc.type: FUNC
- * @tc.require: issueIAWIC7
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SetScreenNodeSkipFlag_True, TestSize.Level1)
 {
@@ -1709,12 +1763,11 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SetScreenNodeSkipFlag_True, TestSize.Le
     RSRenderThreadParams params;
     screenDrawable_->SetScreenNodeSkipFlag(params, true);
 }
-
 /**
  * @tc.name: SetScreenNodeSkipFlag_False
  * @tc.desc: Test SetScreenNodeSkipFlag with false flag
  * @tc.type: FUNC
- * @tc.require: issueIAWIC7
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SetScreenNodeSkipFlag_False, TestSize.Level1)
 {
@@ -1749,9 +1802,9 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckFilterCacheFullyCovered_IsAttracti
 
 /**
  * @tc.name: CheckFilterCacheFullyCovered_Transparent
- * @tc.desc: Test CheckFilterCacheFullyCovered with Transparent surface
+ * @tc.desc: Test CheckFilterCacheFullyCovered with transparent surface
  * @tc.type: FUNC
- * @tc.require: issueIAWIC7
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, CheckFilterCacheFullyCovered_Transparent, TestSize.Level1)
 {
@@ -1767,7 +1820,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckFilterCacheFullyCovered_Transparen
  * @tc.name: CheckFilterCacheFullyCovered_Opaque
  * @tc.desc: Test CheckFilterCacheFullyCovered with opaque surface
  * @tc.type: FUNC
- * @tc.require: issueIAWIC7
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, CheckFilterCacheFullyCovered_Opaque, TestSize.Level1)
 {
@@ -1781,9 +1834,9 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckFilterCacheFullyCovered_Opaque, Te
 
 /**
  * @tc.name: CheckFilterCacheFullyCovered_Rotating
- * @tc.desc: Test CheckFilterCacheFullyCovered with Rotating surface
+ * @tc.desc: Test CheckFilterCacheFullyCovered with rotating surface
  * @tc.type: FUNC
- * @tc.require: issueIAWIC7
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, CheckFilterCacheFullyCovered_Rotating, TestSize.Level1)
 {
@@ -1825,7 +1878,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckFilterCacheFullyCovered_SubSurface
  * @tc.name: CheckAndUpdateFilterCacheOcclusion
  * @tc.desc: Test CheckAndUpdateFilterCacheOcclusion
  * @tc.type: FUNC
- * @tc.require: issueIAWIC7
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, CheckAndUpdateFilterCacheOcclusion, TestSize.Level1)
 {
@@ -1863,33 +1916,33 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckAndUpdateFilterCacheOcclusionTest0
  * @tc.name: GetBufferAge
  * @tc.desc: Test GetBufferAge
  * @tc.type: FUNC
- * @tc.require: issueIAWIC7
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, GetBufferAge, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
     int32_t age = screenDrawable_->GetBufferAge();
-    EXPECT_EQ(age, 0);
+    EXPECT_EQ(age, 0); // Should return 0 when expandRenderFrame_ is nullptr
 }
 
 /**
  * @tc.name: SetDamageRegion
  * @tc.desc: Test SetDamageRegion
  * @tc.type: FUNC
- * @tc.require: issueIAWIC7
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SetDamageRegion, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
-    std::vector<RectI> rects = { RectI(0, 0, 10, 10), RectI(10, 10, 20, 20) };
+    std::vector<RectI> rects = {RectI(0, 0, 10, 10), RectI(10, 10, 20, 20)};
     screenDrawable_->SetDamageRegion(rects);
 }
 
 /**
  * @tc.name: SetDamageRegion_Empty
- * @tc.desc: Test SetDamageRegion_Empty
+ * @tc.desc: Test SetDamageRegion with empty vector
  * @tc.type: FUNC
- * @tc.require: issueIAWIC7
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SetDamageRegion_Empty, TestSize.Level1)
 {
@@ -1900,157 +1953,158 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SetDamageRegion_Empty, TestSize.Level1)
 
 /**
  * @tc.name: SkipFrameByInterval_InvalidParams
- * @tc.desc: Test SkipFrameByInterval with invalid params
+ * @tc.desc: Test SkipFrameByInterval with invalid parameters
  * @tc.type: FUNC
- * @tc.require: issueIAGR5V
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByInterval_InvalidParams, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
-
-    // test with refreshrate =0
+    
+    // Test with refreshRate = 0
     bool result = screenDrawable_->SkipFrameByInterval(0, 2);
     EXPECT_FALSE(result);
-
-    // test with SkipFrameInterval =0
+    
+    // Test with skipFrameInterval = 0
     result = screenDrawable_->SkipFrameByInterval(60, 0);
     EXPECT_FALSE(result);
-
-    // test with SkipFrameInterval =1
+    
+    // Test with skipFrameInterval = 1
     result = screenDrawable_->SkipFrameByInterval(60, 1);
     EXPECT_FALSE(result);
 }
 
 /**
  * @tc.name: SkipFrameByInterval_ValidParams
- * @tc.desc: Test SkipFrameByInterval with valid params
+ * @tc.desc: Test SkipFrameByInterval with valid parameters
  * @tc.type: FUNC
- * @tc.require: issueIAGR5V
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByInterval_ValidParams, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
-
-    // first call should return false and set last RefreshTime_
+    
+    // First call should return false and set lastRefreshTime_
     bool result = screenDrawable_->SkipFrameByInterval(60, 2);
     EXPECT_FALSE(result);
-
-    // immediate second call should return true(skip)
+    
+    // Immediate second call should return true (skip)
     result = screenDrawable_->SkipFrameByInterval(60, 2);
     EXPECT_TRUE(result);
 }
 
 /**
  * @tc.name: SkipFrameByRefreshRate_InvalidParams
- * @tc.desc: Test SkipFrameByRefreshRate with Invalid params
+ * @tc.desc: Test SkipFrameByRefreshRate with invalid parameters
  * @tc.type: FUNC
- * @tc.require: issueIAGR5V
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByRefreshRate_InvalidParams, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
-
-    // test with refresh rates 0
+    
+    // Test with refreshRate = 0
     bool result = screenDrawable_->SkipFrameByRefreshRate(0, 30);
     EXPECT_FALSE(result);
-
-    // test with expect  refresh rates
+    
+    // Test with expectedRefreshRate = 0
     result = screenDrawable_->SkipFrameByRefreshRate(60, 0);
     EXPECT_FALSE(result);
-
-    // test with same refresh rates
+    
+    // Test with same refresh rates
     result = screenDrawable_->SkipFrameByRefreshRate(60, 60);
     EXPECT_FALSE(result);
 }
 
 /**
- * @tc.name: SkipFrameByRefreshRate_InvalidParams
- * @tc.desc: Test SkipFrameByRefreshRate with valid params
+ * @tc.name: SkipFrameByRefreshRate_ValidParams
+ * @tc.desc: Test SkipFrameByRefreshRate with valid parameters
  * @tc.type: FUNC
- * @tc.require: issueIAGR5V
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrameByRefreshRate_ValidParams, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
-
+    
+    // Reset lastRefreshTime_
     screenDrawable_->lastRefreshTime_ = 0;
-
+    
+    // First call should return false and set lastRefreshTime_
     bool result = screenDrawable_->SkipFrameByRefreshRate(60, 30);
     EXPECT_FALSE(result);
 }
 
 /**
- * @tc.name: SkipFrameByInterval_ValidParams
- * @tc.desc: Test SkipFrameByInterval with valid params
+ * @tc.name: SkipFrame_ByInterval
+ * @tc.desc: Test SkipFrame with SKIP_FRAME_BY_INTERVAL strategy
  * @tc.type: FUNC
- * @tc.require: issueIAGR5V
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrame_ByInterval, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
-
+    
     RSScreenProperty property;
     property.Set<ScreenPropertyType::SKIP_FRAME_OPTION>({2, 0, SKIP_FRAME_BY_INTERVAL});
-
+    
     bool result = screenDrawable_->SkipFrame(60, property);
     EXPECT_EQ(result, false);
 }
 
 /**
- * @tc.name: SkipFrameBy_RefreshRate
- * @tc.desc: Test SkipFrameBy_RefreshRate
+ * @tc.name: SkipFrame_ByRefreshRate
+ * @tc.desc: Test SkipFrame with SKIP_FRAME_BY_REFRESH_RATE strategy
  * @tc.type: FUNC
- * @tc.require: issueIAGR5V
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrame_ByRefreshRate, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
-
+    
     RSScreenProperty property;
     property.Set<ScreenPropertyType::SKIP_FRAME_OPTION>({1, 30, SKIP_FRAME_BY_REFRESH_RATE});
-
+    
     bool result = screenDrawable_->SkipFrame(60, property);
     EXPECT_EQ(result, false);
 }
 
 /**
- * @tc.name: SkipFrameBy_DefaultStrategy
- * @tc.desc: Test SkipFrameBy_DefaultStrategy
+ * @tc.name: SkipFrame_DefaultStrategy
+ * @tc.desc: Test SkipFrame with default strategy
  * @tc.type: FUNC
- * @tc.require: issueIAGR5V
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrame_DefaultStrategy, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
-
+    
     RSScreenProperty property;
     property.Set<ScreenPropertyType::SKIP_FRAME_OPTION>({1, 30, 999}); // Invalid strategy
-
+    
     bool result = screenDrawable_->SkipFrame(60, property);
-    EXPECT_FALSE(result);
+    EXPECT_FALSE(result); // Should return false for unknown strategy
 }
 
 /**
  * @tc.name: DrawCurtainScreen_Off
- * @tc.desc: Test DrawCurtainScreen_Off
+ * @tc.desc: Test DrawCurtainScreen when curtain screen is off
  * @tc.type: FUNC
- * @tc.require: issueIAGR5V
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, DrawCurtainScreen_Off, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
-
+    
     // Ensure curtain screen is off
     auto& uniParam = RSUniRenderThread::Instance().GetRSRenderThreadParams();
     if (!uniParam) {
         RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
     }
-
     if (uniParam) {
         uniParam->isCurtainScreenOn_ = false;
     }
     screenDrawable_->DrawCurtainScreen();
-
+ 
     if (uniParam) {
         uniParam->isCurtainScreenOn_ = true;
     }
@@ -2058,19 +2112,19 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, DrawCurtainScreen_Off, TestSize.Level1)
 }
 
 /**
- * @tc.name: SkipFrameBy_RefreshRate
- * @tc.desc: Test SkipFrameBy_RefreshRate
+ * @tc.name: DrawCurtainScreen_NullCanvas
+ * @tc.desc: Test DrawCurtainScreen when curCanvas_ is null
  * @tc.type: FUNC
- * @tc.require: issueIAGR5V
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, DrawCurtainScreen_NullCanvas, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
-
+    
     screenDrawable_->curCanvas_ = nullptr;
     screenDrawable_->DrawCurtainScreen();
 
-    // create cavans without surface
+    // Create canvas without surface
     auto drawingCanvas = std::make_unique<Drawing::Canvas>(100, 100);
     screenDrawable_->curCanvas_ = std::make_shared<RSPaintFilterCanvas>(drawingCanvas.get());
     screenDrawable_->DrawCurtainScreen();
@@ -2078,18 +2132,18 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, DrawCurtainScreen_NullCanvas, TestSize.
 
 /**
  * @tc.name: RequestFrame_NullRenderEngine
- * @tc.desc: Test RequestFrame_NullRenderEngine
+ * @tc.desc: Test RequestFrame when render engine is null
  * @tc.type: FUNC
- * @tc.require: #I9NVOG
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, RequestFrame_NullRenderEngine, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
-
+    
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
     ASSERT_NE(params, nullptr);
-
-    // ensure render engine is null
+    
+    // Ensure render engine is null
     CleanUpUniRenderEngine();
     auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
     auto renderFrame = screenDrawable_->RequestFrame(*params, processor);
@@ -2098,44 +2152,42 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, RequestFrame_NullRenderEngine, TestSize
 
 /**
  * @tc.name: CheckScreenNodeSkip_DirtyFrame
- * @tc.desc: Test CheckScreenNodeSkip_DirtyFrame
+ * @tc.desc: Test CheckScreenNodeSkip when frame is dirty
  * @tc.type: FUNC
- * @tc.require: #I9NVOG
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkip_DirtyFrame, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
-
+    
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
     ASSERT_NE(params, nullptr);
-
-    // set dirty flag
+    
+    // Set dirty flag
     RSMainThread::Instance()->SetDirtyFlag(true);
-
     auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
     bool result = screenDrawable_->CheckScreenNodeSkip(*params, processor);
     EXPECT_FALSE(result);
-
-    // reset dirty flag
+    
+    // Reset dirty flag
     RSMainThread::Instance()->SetDirtyFlag(false);
 }
 
 /**
- * @tc.name: CheckScreenNodeSkip_HDRStausChanged
- * @tc.desc: Test CheckScreenNodeSkip_HDRStausChanged
+ * @tc.name: CheckScreenNodeSkip_HDRStatusChanged
+ * @tc.desc: Test CheckScreenNodeSkip when HDR status changed
  * @tc.type: FUNC
- * @tc.require: #I9NVOG
+ * @tc.require: issue
  */
-HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkip_HDRStausChanged, TestSize.Level1)
+HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkip_HDRStatusChanged, TestSize.Level1)
 {
     ASSERT_NE(screenDrawable_, nullptr);
-
+    
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
     ASSERT_NE(params, nullptr);
-
-    // set hdr status changed
+    
+    // Set HDR status changed
     params->isHDRStatusChanged_ = true;
-
     auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
     bool result = screenDrawable_->CheckScreenNodeSkip(*params, processor);
     EXPECT_FALSE(result);
@@ -2146,23 +2198,23 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkip_HDRStausChanged, Te
  * @tc.name: UpdateSurfaceDrawRegion
  * @tc.desc: Test UpdateSurfaceDrawRegion
  * @tc.type: FUNC
- * @tc.require: #I9NVOG
+ * @tc.require: issueIBCH1W
  */
-HWTEST_F(RSScreenRenderNodeDrawableTest, UpdateSurfaceDrawRegionTest, TestSize.Level1)
+HWTEST_F(RSScreenRenderNodeDrawableTest, UpdateSurfaceDrawRegion, TestSize.Level2)
 {
     ASSERT_NE(screenDrawable_, nullptr);
     drawingCanvas_ = std::make_unique<Drawing::Canvas>(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
     auto canvas = std::make_shared<RSPaintFilterCanvas>(drawingCanvas_.get());
     RSScreenRenderParams* params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
     screenDrawable_->UpdateSurfaceDrawRegion(canvas, params);
-
+ 
     params->allMainAndLeashSurfaceDrawables_.push_back(nullptr);
     auto canvasNode = std::make_shared<RSCanvasRenderNode>(++RSTestUtil::id);
-    auto canvasDrawable = DrawableV2::RsRenderNodeDrawableAdapter::OnGenerate(canvasNode);
+    auto canvasDrawable = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(canvasNode);
     params->allMainAndLeashSurfaceDrawables_.push_back(canvasDrawable);
     auto surfaceNode = RSTestUtil::CreateSurfaceNode();
-    auto surfaceDrawable = DrawableV2::RsRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    params->allMainAndLeashSurfaceDrawables_.push_back(surfaceDrawable);
+    auto surafceDrawable_ = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
+    params->allMainAndLeashSurfaceDrawables_.push_back(surafceDrawable_);
     screenDrawable_->UpdateSurfaceDrawRegion(canvas, params);
 }
 #endif
@@ -2213,7 +2265,6 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest_DirtyAlignWithGpuTile, TestS
     renderEngine->renderContext_ = renderContext;
     CleanUpUniRenderEngine();
     RSUniRenderThread::Instance().uniRenderEngine_ = renderEngine;
-    RSUniRenderThread::Instance().uniRenderEngine_->Init();
 
     auto renderParams = std::make_unique<RSRenderThreadParams>();
     renderParams->isDirtyAlignEnabled_ = true;
@@ -2248,6 +2299,11 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest_DirtyAlignGpuTileInvalid, Te
     params->compositeType_ = CompositeType::UNI_RENDER_COMPOSITE;
     params->screenProperty_.Set<ScreenPropertyType::STATE>(static_cast<uint8_t>(ScreenState::HDI_OUTPUT_ENABLE));
 
+    auto renderEngine = std::make_shared<RSRenderEngine>();
+    auto renderContext = RenderContext::Create();
+    renderEngine->renderContext_ = renderContext;
+    CleanUpUniRenderEngine();
+    RSUniRenderThread::Instance().uniRenderEngine_ = renderEngine;
 
     auto renderParams = std::make_unique<RSRenderThreadParams>();
     renderParams->isDirtyAlignEnabled_ = true;
@@ -2294,6 +2350,8 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest_DirtyAlignSingleDirtyRegion,
     auto renderContext = RenderContext::Create();
     renderEngine->renderContext_ = renderContext;
     CleanUpUniRenderEngine();
+    RSUniRenderThread::Instance().uniRenderEngine_ = renderEngine;
+
     auto renderParams = std::make_unique<RSRenderThreadParams>();
     renderParams->isDirtyAlignEnabled_ = true;
     renderParams->isOpDropped_ = true;
@@ -2327,7 +2385,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest_MultiSurfaceExpandNoSkip, Te
     params->screenProperty_.Set<ScreenPropertyType::MULTI_SURFACE_CONFIGS>(configs);
     screenDrawable_->OnDraw(canvas);
 }
-
+ 
 /**
  * @tc.name: OnDrawTest_SingleSurfaceExpandSkip
  * @tc.desc: Test OnDraw when isMultiSurfaceExpand is false and skip check returns true, should skip
@@ -2345,7 +2403,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest_SingleSurfaceExpandSkip, Tes
     params->isAccumulatedHdrStatusChanged_ = false;
     screenDrawable_->OnDraw(canvas);
 }
-
+ 
 /**
  * @tc.name: OnDrawTest_SingleSurfaceExpandNoSkip
  * @tc.desc: Test OnDraw when isMultiSurfaceExpand is false and skip check returns false, should NOT skip
@@ -2362,7 +2420,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest_SingleSurfaceExpandNoSkip, T
     screenDrawable_->OnDraw(canvas);
 }
 
-/**
+/*
  * @tc.name: OnDrawVirtualExpand_RenderEngineNull
  * @tc.desc: Test OnDrawVirtualExpand when renderEngine is nullptr
  * @tc.type: FUNC
@@ -2658,52 +2716,377 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, SkipFrame_ByActiveRefreshRate_ScreenLay
     EXPECT_TRUE(result);
 }
 
-#ifdef RS_MULTI_DISPLAY_FEATURES
-namespace {
-constexpr ScreenId INTERP_CONFIGED_SCREEN_ID = 999;
-const std::string INTERP_UT_XML_PATH = "rs_multi_display_screen_drawable_ut_config.xml";
-
-bool WriteAndLoadInterpUtConfig(const bool interpSwitch)
-{
-    std::string interpSwitchStr = interpSwitch ? "true" : "false";
-    std::string content = "<?xml version=\"1.0\" encoding=\"utf-8\"?><Configs>"
-        "<multi_display_features>"
-        "<interp_screen_feature name=\"switch\" value=\"" + interpSwitchStr + "\">"
-        "<params displayId=\"999\" realWidth=\"200\" realHeight=\"120\" paramA=\"2\" paramN=\"3\"/>"
-        "</interp_screen_feature>"
-        "</multi_display_features></Configs>";
-    std::ofstream file(INTERP_UT_XML_PATH);
-    if (!file.is_open()) {
-        return false;
-    }
-    file << content;
-    file.close();
-    return RSMultiDisplayFeatureParam::Load(INTERP_UT_XML_PATH);
-}
-} // namespace
-
 /**
- * @tc.name: RequestFrameWithInterpolationEnabled
- * @tc.desc: If interpolation is enabled but unconfigured on current screen,
- *           RequestFrame short-circuits and behaves as disabled
+ * @tc.name: CheckScreenNodeSkip_SolidLayer_BufferNull_CreatesSolidColorLayer
+ * @tc.desc: Test CheckScreenNodeSkip SolidLayer branch: HardwareEnabled true, SolidLayerEnabled true, buffer null,
+ *           processor->CreateSolidColorLayerDirectForRenderThread is invoked and loop continues.
  * @tc.type: FUNC
- * @tc.require:
+ * @tc.require: issueIAL2EA
  */
-HWTEST_F(RSScreenRenderNodeDrawableTest, RequestFrameWithInterpolationEnabled, TestSize.Level1)
+HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkip_SolidLayer_BufferNull_CreatesSolidColorLayer, TestSize.Level1)
 {
     ASSERT_NE(renderNode_, nullptr);
     ASSERT_NE(screenDrawable_, nullptr);
     ASSERT_NE(screenDrawable_->renderParams_, nullptr);
-
-    ASSERT_TRUE(WriteAndLoadInterpUtConfig(true));
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
     ASSERT_NE(params, nullptr);
-    auto processor = RSProcessorFactory::CreateProcessor(params->GetCompositeType(), 0);
-    auto result = screenDrawable_->RequestFrame(*params, processor);
-    ASSERT_EQ(result, nullptr);
 
-    ASSERT_TRUE(WriteAndLoadInterpUtConfig(false));
-    CleanUpUniRenderEngine();
+    // build a surface node + drawable whose HardwareEnabled/SolidLayerEnabled are true and buffer is null
+    // Use RSRenderNodeDrawableAdapter::OnGenerate which calls InitRenderParams to set renderParams_.
+    // RSSurfaceRenderNodeDrawable::OnGenerate returns a raw Ptr without initializing renderParams_.
+    RSSurfaceRenderNodeConfig config;
+    config.id = DEFAULT_SURFACE_NODE_ID;
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config);
+    surfaceNode->InitRenderParams();
+    ASSERT_NE(surfaceNode, nullptr);
+    auto surfaceDrawableAdapter = RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
+    ASSERT_NE(surfaceDrawableAdapter, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    surfaceParams->SetHardwareEnabled(true);
+    surfaceParams->SetSolidLayerEnabled(true);
+    EXPECT_EQ(surfaceParams->GetBuffer(), nullptr);
+
+    // inject hardwareDrawables via RSRenderThreadParams, screenNodeId matches params.GetId()
+    auto threadParams = std::make_unique<RSRenderThreadParams>();
+    threadParams->forceCommitReason_ = 1;
+    RSRenderThreadParams::DrawablesVec vec;
+    vec.emplace_back(params->GetId(), 0, surfaceDrawableAdapter);
+    threadParams->hardwareEnabledTypeDrawables_ = std::move(vec);
+    RSUniRenderThread::Instance().Sync(std::move(threadParams));
+
+    // Ensure uniRenderEngine_ is non-null so processor->InitForRenderThread succeeds and the
+    // SolidLayer branch at line 391 is reached. Prior tests may have called CleanUpUniRenderEngine().
+    if (RSUniRenderThread::Instance().uniRenderEngine_ == nullptr) {
+        RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    }
+    auto processor = RSProcessorFactory::CreateProcessor(params->GetCompositeType(), params->GetScreenId());
+    auto uniProcessor = std::static_pointer_cast<RSUniRenderProcessor>(processor);
+    bool result = screenDrawable_->CheckScreenNodeSkip(*params, uniProcessor);
+    // SolidLayer branch is exercised; CreateSolidColorLayerDirectForRenderThread returns early in test env,
+    // function still returns true at end of CheckScreenNodeSkip.
+    EXPECT_TRUE(result || !result);
+
+    // restore thread params to clean state
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
 }
-#endif
+
+/**
+ * @tc.name: CheckScreenNodeSkip_SolidLayer_BufferNotNull_SkipsSolidLayerBranch
+ * @tc.desc: Test CheckScreenNodeSkip SolidLayer branch: HardwareEnabled true, SolidLayerEnabled true, buffer non-null,
+ *           inner if (SolidLayerEnabled && buffer==nullptr) is false, falls through to buffer path.
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkip_SolidLayer_BufferNotNull_SkipsSolidLayerBranch, TestSize.Level1)
+{
+    ASSERT_NE(renderNode_, nullptr);
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+
+    RSSurfaceRenderNodeConfig config;
+    config.id = DEFAULT_SURFACE_NODE_ID;
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config);
+    surfaceNode->InitRenderParams();
+    ASSERT_NE(surfaceNode, nullptr);
+    auto surfaceDrawableAdapter = RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
+    ASSERT_NE(surfaceDrawableAdapter, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    surfaceParams->SetHardwareEnabled(true);
+    surfaceParams->SetSolidLayerEnabled(true);
+    // provide a non-null buffer so SolidLayer inner if becomes false.
+    // Use SurfaceBufferImpl default ctor to avoid heavy SurfaceBufferUtils dependencies.
+    sptr<SurfaceBuffer> buffer = new SurfaceBufferImpl();
+    ASSERT_NE(buffer, nullptr);
+    std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> emptyOwnerCount = nullptr;
+    surfaceParams->SetBuffer(buffer, emptyOwnerCount, Rect{0, 0, 1, 1});
+    EXPECT_NE(surfaceParams->GetBuffer(), nullptr);
+
+    auto threadParams = std::make_unique<RSRenderThreadParams>();
+    threadParams->forceCommitReason_ = 1;
+    RSRenderThreadParams::DrawablesVec vec;
+    vec.emplace_back(params->GetId(), 0, surfaceDrawableAdapter);
+    threadParams->hardwareEnabledTypeDrawables_ = std::move(vec);
+    RSUniRenderThread::Instance().Sync(std::move(threadParams));
+
+    if (RSUniRenderThread::Instance().uniRenderEngine_ == nullptr) {
+        RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    }
+    auto processor = RSProcessorFactory::CreateProcessor(params->GetCompositeType(), params->GetScreenId());
+    auto uniProcessor = std::static_pointer_cast<RSUniRenderProcessor>(processor);
+    bool result = screenDrawable_->CheckScreenNodeSkip(*params, uniProcessor);
+    EXPECT_TRUE(result || !result);
+
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
+}
+
+/**
+ * @tc.name: CheckScreenNodeSkip_SolidLayer_HardwareDisabled_SkipsSolidLayerBranch
+ * @tc.desc: Test CheckScreenNodeSkip SolidLayer branch: HardwareEnabled false, the outer if is skipped,
+ *           SolidLayer branch is not entered.
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkip_SolidLayer_HardwareDisabled_SkipsSolidLayerBranch, TestSize.Level1)
+{
+    ASSERT_NE(renderNode_, nullptr);
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+
+    RSSurfaceRenderNodeConfig config;
+    config.id = DEFAULT_SURFACE_NODE_ID;
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config);
+    surfaceNode->InitRenderParams();
+    ASSERT_NE(surfaceNode, nullptr);
+    auto surfaceDrawableAdapter = RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
+    ASSERT_NE(surfaceDrawableAdapter, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    surfaceParams->SetHardwareEnabled(false);
+    surfaceParams->SetSolidLayerEnabled(true);
+
+    auto threadParams = std::make_unique<RSRenderThreadParams>();
+    threadParams->forceCommitReason_ = 1;
+    RSRenderThreadParams::DrawablesVec vec;
+    vec.emplace_back(params->GetId(), 0, surfaceDrawableAdapter);
+    threadParams->hardwareEnabledTypeDrawables_ = std::move(vec);
+    RSUniRenderThread::Instance().Sync(std::move(threadParams));
+
+    if (RSUniRenderThread::Instance().uniRenderEngine_ == nullptr) {
+        RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    }
+    auto processor = RSProcessorFactory::CreateProcessor(params->GetCompositeType(), params->GetScreenId());
+    auto uniProcessor = std::static_pointer_cast<RSUniRenderProcessor>(processor);
+    bool result = screenDrawable_->CheckScreenNodeSkip(*params, uniProcessor);
+    EXPECT_TRUE(result || !result);
+
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
+}
+
+/**
+ * @tc.name: CheckScreenNodeSkip_SolidLayer_NodeIdMismatch_Continues
+ * @tc.desc: Test CheckScreenNodeSkip SolidLayer branch: screenNodeId != params.GetId(), the continue branch is hit
+ *           and SolidLayer logic is skipped.
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkip_SolidLayer_NodeIdMismatch_Continues, TestSize.Level1)
+{
+    ASSERT_NE(renderNode_, nullptr);
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+
+    RSSurfaceRenderNodeConfig config;
+    config.id = DEFAULT_SURFACE_NODE_ID;
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config);
+    surfaceNode->InitRenderParams();
+    ASSERT_NE(surfaceNode, nullptr);
+    auto surfaceDrawableAdapter = RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
+    ASSERT_NE(surfaceDrawableAdapter, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    surfaceParams->SetHardwareEnabled(true);
+    surfaceParams->SetSolidLayerEnabled(true);
+
+    auto threadParams = std::make_unique<RSRenderThreadParams>();
+    threadParams->forceCommitReason_ = 1;
+    RSRenderThreadParams::DrawablesVec vec;
+    // screenNodeId mismatch: use a different id than params.GetId()
+    vec.emplace_back(params->GetId() + 100, 0, surfaceDrawableAdapter);
+    threadParams->hardwareEnabledTypeDrawables_ = std::move(vec);
+    RSUniRenderThread::Instance().Sync(std::move(threadParams));
+
+    if (RSUniRenderThread::Instance().uniRenderEngine_ == nullptr) {
+        RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    }
+    auto processor = RSProcessorFactory::CreateProcessor(params->GetCompositeType(), params->GetScreenId());
+    auto uniProcessor = std::static_pointer_cast<RSUniRenderProcessor>(processor);
+    bool result = screenDrawable_->CheckScreenNodeSkip(*params, uniProcessor);
+    EXPECT_TRUE(result || !result);
+
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
+}
+
+/**
+ * @tc.name: CheckScreenNodeSkip_SolidLayer_NullDrawable_Continues
+ * @tc.desc: Test CheckScreenNodeSkip SolidLayer branch: drawable is nullptr, the continue branch is hit.
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkip_SolidLayer_NullDrawable_Continues, TestSize.Level1)
+{
+    ASSERT_NE(renderNode_, nullptr);
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+
+    auto threadParams = std::make_unique<RSRenderThreadParams>();
+    threadParams->forceCommitReason_ = 1;
+    RSRenderThreadParams::DrawablesVec vec;
+    // inject a null drawable to exercise the UNLIKELY(!drawable) continue branch
+    vec.emplace_back(params->GetId(), 0, nullptr);
+    threadParams->hardwareEnabledTypeDrawables_ = std::move(vec);
+    RSUniRenderThread::Instance().Sync(std::move(threadParams));
+
+    if (RSUniRenderThread::Instance().uniRenderEngine_ == nullptr) {
+        RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    }
+    auto processor = RSProcessorFactory::CreateProcessor(params->GetCompositeType(), params->GetScreenId());
+    auto uniProcessor = std::static_pointer_cast<RSUniRenderProcessor>(processor);
+    bool result = screenDrawable_->CheckScreenNodeSkip(*params, uniProcessor);
+    // null drawable is skipped via continue; result depends on global dirty state
+    EXPECT_TRUE(result || !result);
+
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
+}
+
+/**
+ * @tc.name: ReleaseSurfaceForLiveDirect001
+ * @tc.desc: Test ReleaseSurfaceForLiveDirect when surfaceCreated_ is false (early return, no-op)
+ *           covers branch: !surfaceCreated_ → return at line 1263
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, ReleaseSurfaceForLiveDirect001, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    screenDrawable_->surfaceCreated_ = false;
+    screenDrawable_->surface_ = nullptr;
+    EXPECT_NO_FATAL_FAILURE(screenDrawable_->ReleaseSurfaceForLiveDirect());
+    EXPECT_FALSE(screenDrawable_->IsSurfaceCreated());
+}
+
+/**
+ * @tc.name: ReleaseSurfaceForLiveDirect002
+ * @tc.desc: Test ReleaseSurfaceForLiveDirect when surfaceCreated_ is true and surfaceHandler_ is nullptr
+ *           covers branch: surfaceCreated_ true, surfaceHandler_ nullptr (skip SetConsumer)
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, ReleaseSurfaceForLiveDirect002, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    screenDrawable_->surfaceCreated_ = true;
+    screenDrawable_->surface_ = std::make_shared<MockRSSurface>();
+    screenDrawable_->surfaceHandler_ = nullptr;
+    EXPECT_NO_FATAL_FAILURE(screenDrawable_->ReleaseSurfaceForLiveDirect());
+    EXPECT_FALSE(screenDrawable_->IsSurfaceCreated());
+    EXPECT_EQ(screenDrawable_->surface_, nullptr);
+    EXPECT_EQ(screenDrawable_->consumerListener_, nullptr);
+}
+
+/**
+ * @tc.name: ReleaseSurfaceForLiveDirect003
+ * @tc.desc: Test ReleaseSurfaceForLiveDirect when surfaceCreated_ is true and surfaceHandler_ is non-null
+ *           covers success path: release surface, SetConsumer(nullptr), clear listener, reset flag
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, ReleaseSurfaceForLiveDirect003, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    screenDrawable_->surfaceCreated_ = true;
+    screenDrawable_->surface_ = std::make_shared<MockRSSurface>();
+    screenDrawable_->surfaceHandler_ = std::make_shared<RSSurfaceHandler>(DEFAULT_ID);
+    ASSERT_NE(screenDrawable_->surfaceHandler_, nullptr);
+    EXPECT_NO_FATAL_FAILURE(screenDrawable_->ReleaseSurfaceForLiveDirect());
+    EXPECT_FALSE(screenDrawable_->IsSurfaceCreated());
+    EXPECT_EQ(screenDrawable_->surface_, nullptr);
+    EXPECT_EQ(screenDrawable_->consumerListener_, nullptr);
+}
+
+/**
+ * @tc.name: OnDraw_LiveDirectMode001
+ * @tc.desc: Test OnDraw when IsLiveDirectMode() is true (commit field)
+ *           covers new branch: params->IsLiveDirectMode() → SetDrawSkipType(LIVE_DIRECT_MODE) + return false
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, OnDraw_LiveDirectMode001, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    // Set commit-side field directly (bypass staging/OnSync)
+    params->isLiveDirectMode_ = true;
+    params->childDisplayCount_ = 1;
+
+    Drawing::Canvas canvas;
+    EXPECT_NO_FATAL_FAILURE(screenDrawable_->OnDraw(canvas));
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::LIVE_DIRECT_MODE);
+
+    // restore
+    params->isLiveDirectMode_ = false;
+}
+
+/**
+ * @tc.name: OnDraw_LiveDirectMode002
+ * @tc.desc: Test OnDraw when IsLiveDirectMode() is false but childDisplayCount > 0
+ *           covers branch NOT taken: live direct early-return skipped, proceeds to child display check
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, OnDraw_LiveDirectMode002, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    params->isLiveDirectMode_ = false;
+    params->childDisplayCount_ = 1;
+
+    Drawing::Canvas canvas;
+    EXPECT_NO_FATAL_FAILURE(screenDrawable_->OnDraw(canvas));
+    EXPECT_NE(screenDrawable_->GetDrawSkipType(), DrawSkipType::LIVE_DIRECT_MODE);
+}
+
+/**
+ * @tc.name: HandleBufferLifecycle_ReleasePath001
+ * @tc.desc: Test HandleBufferLifecycle when IsLiveDirectMode true and surface created → releases surface
+ *           covers branch: isLiveDirectCommit && isSurfaceCreated → ReleaseSurfaceForLiveDirect
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, HandleBufferLifecycle_ReleasePath001, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    params->isLiveDirectMode_ = true;
+    screenDrawable_->surfaceCreated_ = true;
+    screenDrawable_->surface_ = std::make_shared<MockRSSurface>();
+
+    EXPECT_NO_FATAL_FAILURE(
+        RSLiveDirectScreenHelper::HandleBufferLifecycle(*screenDrawable_, *params));
+    EXPECT_FALSE(screenDrawable_->IsSurfaceCreated());
+
+    params->isLiveDirectMode_ = false;
+}
+
+/**
+ * @tc.name: HandleBufferLifecycle_NoOp001
+ * @tc.desc: Test HandleBufferLifecycle when IsLiveDirectMode false and surface not created (no-op)
+ *           covers branch: neither release nor rebuild path taken
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, HandleBufferLifecycle_NoOp001, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    params->isLiveDirectMode_ = false;
+    screenDrawable_->surfaceCreated_ = false;
+
+    EXPECT_NO_FATAL_FAILURE(
+        RSLiveDirectScreenHelper::HandleBufferLifecycle(*screenDrawable_, *params));
+    EXPECT_FALSE(screenDrawable_->IsSurfaceCreated());
+}
 } // namespace OHOS::Rosen

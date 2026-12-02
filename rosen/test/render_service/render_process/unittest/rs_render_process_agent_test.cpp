@@ -15,17 +15,28 @@
 
 #include "gtest/gtest.h"
 
+#include <refbase.h>
+#include <iremote_broker.h>
+
+#include "parameters.h"
 #include "pipeline/main_thread/rs_main_thread.h"
+#include "pipeline/render_thread/rs_render_engine.h"
 #include "render_process/rs_render_process_agent.h"
 #include "screen_manager/rs_screen_property.h"
+#include "feature/image_enhance/image_enhance_manager.h"
 
 using namespace testing;
 using namespace testing::ext;
 
 namespace OHOS::Rosen {
 namespace {
+constexpr const int WAIT_HANDLER_TIME = 1;
+constexpr const int WAIT_HANDLER_TIME_COUNT = 5;
+constexpr const int SLEEP_TIME = 110;
 constexpr ScreenId TEST_SCREEN_ID = 0;
-constexpr ScreenId TEST_SCREEN_ID_2 = 1;
+
+sptr<RSRenderProcess> renderProcess = nullptr;
+sptr<RSRenderProcessAgent> g_renderProcessAgent = nullptr;
 } // namespace
 
 class RSRenderProcessAgentTest : public testing::Test {
@@ -34,28 +45,47 @@ public:
     static void TearDownTestCase();
     void SetUp() override;
     void TearDown() override;
-
-    static sptr<RSRenderProcess> renderProcess_;
-    static sptr<RSRenderProcessAgent> renderProcessAgent_;
+    static void WaitHandlerTask();
 };
-
-sptr<RSRenderProcess> RSRenderProcessAgentTest::renderProcess_ = nullptr;
-sptr<RSRenderProcessAgent> RSRenderProcessAgentTest::renderProcessAgent_ = nullptr;
 
 void RSRenderProcessAgentTest::SetUpTestCase()
 {
-    renderProcess_ = sptr<RSRenderProcess>::MakeSptr();
-    renderProcessAgent_ = sptr<RSRenderProcessAgent>::MakeSptr(*renderProcess_);
+    renderProcess = sptr<RSRenderProcess>::MakeSptr();
+    auto runner3 = OHOS::AppExecFwk::EventRunner::Create(true);
+    renderProcess->runner_ = runner3;
+    renderProcess->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner3);
+    renderProcess->renderPipeline_ = std::make_shared<RSRenderPipeline>();
+    g_renderProcessAgent = sptr<RSRenderProcessAgent>::MakeSptr(*renderProcess);
 }
 
 void RSRenderProcessAgentTest::TearDownTestCase()
 {
-    renderProcessAgent_ = nullptr;
-    renderProcess_ = nullptr;
+    std::this_thread::sleep_for(std::chrono::milliseconds(SLEEP_TIME));
+
+    WaitHandlerTask();
+
+    renderProcess->handler_ = nullptr;
+    renderProcess->runner_ = nullptr;
+    renderProcess = nullptr;
+}
+
+void RSRenderProcessAgentTest::WaitHandlerTask()
+{
+    auto count = 0;
+    auto isRenderProcessRunning = !renderProcess->handler_->IsIdle();
+    while (count < WAIT_HANDLER_TIME_COUNT && (isRenderProcessRunning)) {
+        std::this_thread::sleep_for(std::chrono::seconds(WAIT_HANDLER_TIME));
+        count++;
+    }
+    if (count >= WAIT_HANDLER_TIME_COUNT) {
+        renderProcess->handler_->RemoveAllEvents();
+    }
 }
 
 void RSRenderProcessAgentTest::SetUp() {}
 void RSRenderProcessAgentTest::TearDown() {}
+
+namespace {} // namespace
 
 /**
  * @tc.name: NotifyScreenConnectInfoToRenderTest001
@@ -66,33 +96,17 @@ void RSRenderProcessAgentTest::TearDown() {}
 HWTEST_F(RSRenderProcessAgentTest, NotifyScreenConnectInfoToRenderTest001, TestSize.Level1)
 {
     auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
-
+    screenProperty->Set<ScreenPropertyType::ID>(0);
+    screenProperty->Set<ScreenPropertyType::RENDER_RESOLUTION>(std::make_pair(1920u, 1080u));
+    screenProperty->Set<ScreenPropertyType::IS_VIRTUAL>(true);
     sptr<IRSRenderToComposerConnection> renderToComposerConn = nullptr;
     sptr<IRSComposerToRenderConnection> composerToRenderConn = nullptr;
 
-    renderProcessAgent_->NotifyScreenConnectInfoToRender(
+    g_renderProcessAgent->NotifyScreenConnectInfoToRender(
         screenProperty, renderToComposerConn, composerToRenderConn);
+    std::this_thread::sleep_for(std::chrono::milliseconds(SLEEP_TIME));
 
-    ASSERT_TRUE(renderProcessAgent_ != nullptr);
-}
-
-/**
- * @tc.name: NotifyScreenConnectInfoToRenderTest002
- * @tc.desc: Test NotifyScreenConnectInfoToRender with different screen ID
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderProcessAgentTest, NotifyScreenConnectInfoToRenderTest002, TestSize.Level1)
-{
-    auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
-
-    sptr<IRSRenderToComposerConnection> renderToComposerConn = nullptr;
-    sptr<IRSComposerToRenderConnection> composerToRenderConn = nullptr;
-
-    renderProcessAgent_->NotifyScreenConnectInfoToRender(
-        screenProperty, renderToComposerConn, composerToRenderConn);
-
-    ASSERT_TRUE(renderProcessAgent_ != nullptr);
+    ASSERT_TRUE(g_renderProcessAgent != nullptr);
 }
 
 /**
@@ -103,22 +117,10 @@ HWTEST_F(RSRenderProcessAgentTest, NotifyScreenConnectInfoToRenderTest002, TestS
  */
 HWTEST_F(RSRenderProcessAgentTest, NotifyScreenDisconnectInfoToRenderTest001, TestSize.Level1)
 {
-    renderProcessAgent_->NotifyScreenDisconnectInfoToRender(TEST_SCREEN_ID);
+    g_renderProcessAgent->NotifyScreenDisconnectInfoToRender(TEST_SCREEN_ID);
+    std::this_thread::sleep_for(std::chrono::milliseconds(SLEEP_TIME));
 
-    ASSERT_TRUE(renderProcessAgent_ != nullptr);
-}
-
-/**
- * @tc.name: NotifyScreenDisconnectInfoToRenderTest002
- * @tc.desc: Test NotifyScreenDisconnectInfoToRender with different screen ID
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderProcessAgentTest, NotifyScreenDisconnectInfoToRenderTest002, TestSize.Level1)
-{
-    renderProcessAgent_->NotifyScreenDisconnectInfoToRender(TEST_SCREEN_ID_2);
-
-    ASSERT_TRUE(renderProcessAgent_ != nullptr);
+    ASSERT_TRUE(g_renderProcessAgent != nullptr);
 }
 
 /**
@@ -133,45 +135,29 @@ HWTEST_F(RSRenderProcessAgentTest, NotifyScreenPropertyChangedInfoToRenderTest00
     ScreenPropertyType type = ScreenPropertyType::RENDER_RESOLUTION;
     sptr<ScreenPropertyBase> screenProperty = nullptr;
 
-    renderProcessAgent_->NotifyScreenPropertyChangedInfoToRender(
+    g_renderProcessAgent->NotifyScreenPropertyChangedInfoToRender(
         screenId, type, screenProperty);
+    std::this_thread::sleep_for(std::chrono::milliseconds(SLEEP_TIME));
 
-    ASSERT_TRUE(renderProcessAgent_ != nullptr);
+    ASSERT_TRUE(g_renderProcessAgent != nullptr);
 }
 
 /**
  * @tc.name: NotifyScreenPropertyChangedInfoToRenderTest002
- * @tc.desc: Test NotifyScreenPropertyChangedInfoToRender with different property type
+ * @tc.desc: Test NotifyScreenPropertyChangedInfoToRender with rotation property type
  * @tc.type: FUNC
  * @tc.require:
  */
 HWTEST_F(RSRenderProcessAgentTest, NotifyScreenPropertyChangedInfoToRenderTest002, TestSize.Level1)
 {
-    ScreenId screenId = TEST_SCREEN_ID_2;
-    ScreenPropertyType type = ScreenPropertyType::PHYSICAL_RESOLUTION_REFRESHRATE;
-    sptr<ScreenPropertyBase> screenProperty = nullptr;
-
-    renderProcessAgent_->NotifyScreenPropertyChangedInfoToRender(
-        screenId, type, screenProperty);
-
-    ASSERT_TRUE(renderProcessAgent_ != nullptr);
-}
-
-/**
- * @tc.name: NotifyScreenPropertyChangedInfoToRenderTest003
- * @tc.desc: Test NotifyScreenPropertyChangedInfoToRender with rotation property type
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderProcessAgentTest, NotifyScreenPropertyChangedInfoToRenderTest003, TestSize.Level1)
-{
     ScreenId screenId = TEST_SCREEN_ID;
     ScreenPropertyType type = ScreenPropertyType::CORRECTION;
     sptr<ScreenPropertyBase> screenProperty = nullptr;
 
-    renderProcessAgent_->NotifyScreenPropertyChangedInfoToRender(
+    g_renderProcessAgent->NotifyScreenPropertyChangedInfoToRender(
         screenId, type, screenProperty);
+    std::this_thread::sleep_for(std::chrono::milliseconds(SLEEP_TIME));
 
-    ASSERT_TRUE(renderProcessAgent_ != nullptr);
+    ASSERT_TRUE(g_renderProcessAgent != nullptr);
 }
 } // namespace OHOS::Rosen

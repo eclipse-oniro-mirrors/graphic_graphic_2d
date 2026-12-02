@@ -37,7 +37,6 @@ void RSSurfaceCaptureCallbackProxyTest::TearDownTestCase() {}
 void RSSurfaceCaptureCallbackProxyTest::SetUp() {}
 void RSSurfaceCaptureCallbackProxyTest::TearDown() {}
 
-#ifdef RS_ENABLE_UNI_RENDER
 /**
  * @tc.name: OnSurfaceCapture001
  * @tc.desc: Verify the OnSurfaceCapture
@@ -59,7 +58,7 @@ HWTEST_F(RSSurfaceCaptureCallbackProxyTest, OnSurfaceCapture001, TestSize.Level1
 
 /**
  * @tc.name: OnSurfaceCapture002
- * @tc.desc: Verify the OnSurfaceCapture error case
+ * @tc.desc: Verify the OnSurfaceCapture ON_SURFACE_CAPTURE_HDR case
  * @tc.type:FUNC
  * @tc.require: issueIB2AHG
  */
@@ -71,10 +70,20 @@ HWTEST_F(RSSurfaceCaptureCallbackProxyTest, OnSurfaceCapture002, TestSize.Level1
     auto rsSurfaceCaptureCallbackProxy = std::make_shared<RSSurfaceCaptureCallbackProxy>(remoteMocker);
     ASSERT_TRUE(rsSurfaceCaptureCallbackProxy != nullptr);
     RSSurfaceCaptureConfig captureConfig;
-    std::shared_ptr<Media::PixelMap> pixelMap = std::make_shared<Media::PixelMap>();
+    Media::InitializationOptions opts;
+    opts.size.width = 480;
+    opts.size.height = 320;
+    std::unique_ptr<Media::PixelMap> pixelMap = Media::PixelMap::Create(opts);
+    ASSERT_NE(pixelMap, nullptr);
+    std::unique_ptr<Media::PixelMap> pixelMapHDR = Media::PixelMap::Create(opts);
+    ASSERT_NE(pixelMapHDR, nullptr);
+
     rsSurfaceCaptureCallbackProxy->OnSurfaceCapture(1, captureConfig, pixelMap.get(), CaptureError::CAPTURE_OK);
-    ASSERT_EQ(
-        remoteMocker->receivedCode_, static_cast<uint32_t>(RSISurfaceCaptureCallbackInterfaceCode::ON_SURFACE_CAPTURE));
+    captureConfig.isHdrCapture = true;
+    rsSurfaceCaptureCallbackProxy->OnSurfaceCapture(1, captureConfig, pixelMap.get(), CaptureError::CAPTURE_OK, nullptr);
+    rsSurfaceCaptureCallbackProxy->OnSurfaceCapture(1, captureConfig, pixelMap.get(), CaptureError::CAPTURE_OK, pixelMapHDR.get());
+    ASSERT_EQ(remoteMocker->receivedCode_,
+        static_cast<uint32_t>(RSISurfaceCaptureCallbackInterfaceCode::ON_SURFACE_CAPTURE_HDR));
 }
 
 /**
@@ -96,6 +105,5 @@ HWTEST_F(RSSurfaceCaptureCallbackProxyTest, WriteSurfaceCaptureConfig, TestSize.
     captureConfig.windowSync = true;
     ASSERT_EQ(rsSurfaceCaptureCallbackProxy->WriteSurfaceCaptureConfig(captureConfig, data), true);
 }
-#endif
 } // namespace Rosen
 } // namespace OHOS

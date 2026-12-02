@@ -43,6 +43,9 @@
 #include "ui/rs_canvas_drawing_node.h"
 #include "ui/rs_proxy_node.h"
 #include "ui/rs_surface_extractor.h"
+#include "ui/rs_ui_context.h"
+#include "ui/rs_ui_context_manager.h"
+#include "ui/rs_ui_director.h"
 using namespace testing::ext;
 
 namespace OHOS {
@@ -53,7 +56,7 @@ namespace {
 constexpr HiLogLabel LOG_LABEL = { LOG_CORE, 0xD001400, "RSUiCaptureTaskParallelTest" };
 constexpr uint32_t MAX_TIME_WAITING_FOR_CALLBACK = 200;
 constexpr uint32_t SLEEP_TIME_IN_US = 10000; // 10ms
-constexpr uint32_t SLEEP_TIME_FOR_PROXY = 100000; // 100ms
+constexpr uint32_t SLEEP_TIME_FOR_PROXY = 1000000; // 1000ms
 constexpr float DEFAULT_BOUNDS_WIDTH = 100.f;
 constexpr float DEFAULT_BOUNDS_HEIGHT = 200.f;
 constexpr float HALF_BOUNDS_WIDTH = 50.0f;
@@ -67,7 +70,7 @@ public:
         isCallbackCalled_ = true;
     }
 
-    void OnSurfaceCaptureHDR(std::shared_ptr<Media::PixelMap> pixelMap,
+    void OnSurfaceCaptureHDR(std::shared_ptr<Media::PixelMap> pixelmap,
         std::shared_ptr<Media::PixelMap> pixelMapHDR) override {}
 
     void Reset()
@@ -87,8 +90,9 @@ public:
         return nullptr;
     }
 
-    void OnSurfaceCapture(NodeId id, const RSSurfaceCaptureConfig& captureConfig, Media::PixelMap* pixelmap,
-        CaptureError captureErrCode = CaptureError::CAPTURE_OK, Media::PixelMap* pixelmapHDR = nullptr) override
+    void OnSurfaceCapture(NodeId id, const RSSurfaceCaptureConfig& captureConfig,
+        Media::PixelMap* pixelmap, CaptureError captureErrorCode = CaptureError::CAPTURE_OK,
+        Media::PixelMap* pixelmapHDR = nullptr) override
     {
         isCallbackCalled_ = true;
     }
@@ -98,36 +102,46 @@ public:
 
 class RSUiCaptureTaskParallelTest : public testing::Test {
 public:
+    static std::shared_ptr<RSUIDirector> CreateRSUIDirector()
+    {
+        auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+        sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+        auto rsUIContext = RSUIContextManager::MutableInstance().CreateRSUIContext(connectToRender);
+        std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender, rsUIContext);
+        return rsUiDirector;
+    }
+
     static void SetUpTestCase()
     {
-        rsInterfaces_ = &RSInterfaces::GetInstance();
-
+        rsUiDirector_ = CreateRSUIDirector();
+        rsRenderInterface_ = rsUiDirector_->GetRSUIContext()->GetRSRenderInterface();
+        auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
         RSTestUtil::InitRenderNodeGC();
-        ScreenId screenId = rsInterfaces_->GetDefaultScreenId();
-        RSScreenModeInfo modeInfo = rsInterfaces_->GetScreenActiveMode(screenId);
-        DisplayId virtualDisplayId = rsInterfaces_->CreateVirtualScreen("virtualDisplayTest",
+        RSScreenModeInfo modeInfo = RSInterfaces::GetInstance().GetScreenActiveMode(screenId);
+        DisplayId virtualDisplayId = RSInterfaces::GetInstance().CreateVirtualScreen("virtualDisplayTest",
             modeInfo.GetScreenWidth(), modeInfo.GetScreenHeight(), nullptr);
         mirrorConfig_.screenId = virtualDisplayId;
         mirrorConfig_.mirrorNodeId = screenId;
-        displayNode_ = RSDisplayNode::Create(mirrorConfig_);
+        displayNode_ = RSDisplayNode::Create(mirrorConfig_, rsUiDirector_->GetRSUIContext());
 
-        RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+        rsUiDirector_->SendMessages();
         usleep(SLEEP_TIME_FOR_PROXY);
     }
 
     static void TearDownTestCase()
     {
         RSTestUtil::InitRenderNodeGC();
-        rsInterfaces_->RemoveVirtualScreen(mirrorConfig_.screenId);
-        rsInterfaces_ = nullptr;
+        RSInterfaces::GetInstance().RemoveVirtualScreen(mirrorConfig_.screenId);
+        rsRenderInterface_ = nullptr;
         if (renderContext_) {
             renderContext_->drGPUContext_ = nullptr;
             renderContext_ = nullptr;
         }
         displayNode_ = nullptr;
-        RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+        rsUiDirector_->SendMessages();
+        rsUiDirector_ = nullptr;
         usleep(SLEEP_TIME_FOR_PROXY);
-        auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+        auto &nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
         nodeMap.FilterNodeByPid(0, true);
         RSUniRenderThread::Instance().ReleaseSurface();
         auto& mainThread = *RSMainThread::Instance();
@@ -167,7 +181,9 @@ public:
 #endif // ACE_ENABLE_GL
     }
 
-    void SetUp() override {}
+    void SetUp() override
+    {
+    }
 
     void TearDown() override
     {
@@ -176,7 +192,7 @@ public:
             surfaceNode_ = nullptr;
             canvasNode_ = nullptr;
 
-            RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+            rsUiDirector_->SendMessages();
             usleep(SLEEP_TIME_FOR_PROXY);
         }
     }
@@ -184,17 +200,17 @@ public:
     std::shared_ptr<RSSurfaceNode> SetUpSurface()
     {
         RSSurfaceNodeConfig config;
-        surfaceNode_ = RSSurfaceNode::Create(config);
+        surfaceNode_ = RSSurfaceNode::Create(config, true, rsUiDirector_->GetRSUIContext());
         surfaceNode_->SetBounds(0.0f, 0.0f, DEFAULT_BOUNDS_WIDTH, DEFAULT_BOUNDS_HEIGHT);
         surfaceNode_->SetFrame(0.0f, 0.0f, DEFAULT_BOUNDS_WIDTH, DEFAULT_BOUNDS_HEIGHT);
         surfaceNode_->SetBackgroundColor(Drawing::Color::COLOR_RED);
 
-        canvasNode_ = RSCanvasNode::Create();
+        canvasNode_ = RSCanvasNode::Create(false, false, rsUiDirector_->GetRSUIContext());
         canvasNode_->SetBounds(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
         canvasNode_->SetFrame(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
         canvasNode_->SetBackgroundColor(Drawing::Color::COLOR_YELLOW);
 
-        canvasDrawingNode_ = RSCanvasDrawingNode::Create();
+        canvasDrawingNode_ = RSCanvasDrawingNode::Create(false, false, rsUiDirector_->GetRSUIContext());
         canvasDrawingNode_->SetBounds(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
         canvasDrawingNode_->SetFrame(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
         canvasDrawingNode_->SetBackgroundColor(Drawing::Color::COLOR_YELLOW);
@@ -202,7 +218,7 @@ public:
         canvasNode_->AddChild(canvasDrawingNode_, -1);
         surfaceNode_->AddChild(canvasNode_, -1);
         displayNode_->AddChild(surfaceNode_, -1);
-        RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+        rsUiDirector_->SendMessages();
         usleep(SLEEP_TIME_FOR_PROXY);
 
         return surfaceNode_;
@@ -233,26 +249,27 @@ public:
         renderNode->renderProperties_.SetBoundsWidth(width);
         renderNode->renderProperties_.SetBoundsHeight(height);
         RSMainThread::Instance()->GetContext().nodeMap.RegisterRenderNode(renderNode);
+
         auto renderNodeHandle = std::make_shared<RSUiCaptureTaskParallel>(nodeId, config);
         return renderNodeHandle;
     }
 
-    static RSInterfaces* rsInterfaces_;
+    static inline std::shared_ptr<RSRenderInterface> rsRenderInterface_ = nullptr;
+    static inline std::shared_ptr<RSUIDirector> rsUiDirector_ = nullptr;
     static std::shared_ptr<RenderContext> renderContext_;
     static RSDisplayNodeConfig mirrorConfig_;
     static std::shared_ptr<RSDisplayNode> displayNode_;
+    
 
     std::shared_ptr<RSSurfaceNode> surfaceNode_;
     std::shared_ptr<RSCanvasNode> canvasNode_;
     std::shared_ptr<RSCanvasDrawingNode> canvasDrawingNode_;
 };
-RSInterfaces* RSUiCaptureTaskParallelTest::rsInterfaces_ = nullptr;
 std::shared_ptr<RenderContext> RSUiCaptureTaskParallelTest::renderContext_ = nullptr;
 RSDisplayNodeConfig RSUiCaptureTaskParallelTest::mirrorConfig_ = { INVALID_SCREEN_ID, DisplayMode::MIRROR,
     INVALID_SCREEN_ID };
 std::shared_ptr<RSDisplayNode> RSUiCaptureTaskParallelTest::displayNode_ = nullptr;
 
-#ifdef RS_ENABLE_UNI_RENDER
 /*
  * @tc.name: TakeSurfaceCaptureForUiInvalidSurface
  * @tc.desc: Test TakeSurfaceCaptureForUI with invalid surface
@@ -262,15 +279,13 @@ std::shared_ptr<RSDisplayNode> RSUiCaptureTaskParallelTest::displayNode_ = nullp
 HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiInvalidSurface, Function | SmallTest | Level2)
 {
     RSSurfaceNodeConfig config;
-    auto surfaceNode = RSSurfaceNode::Create(config);
+    auto surfaceNode = RSSurfaceNode::Create(config, true, rsUiDirector_->GetRSUIContext());
     auto callback = std::make_shared<CustomizedSurfaceCapture>();
 
-    bool ret = rsInterfaces_->TakeSurfaceCaptureForUI(surfaceNode, callback);
+    bool ret = rsRenderInterface_->TakeSurfaceCaptureForUI(surfaceNode, callback);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(callback), true);
     ASSERT_EQ(callback->captureSuccess_, false);
-#endif
 }
 
 /*
@@ -284,12 +299,10 @@ HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiSurfaceNode, Functi
     SetUpSurface();
 
     auto callback = std::make_shared<CustomizedSurfaceCapture>();
-    bool ret = rsInterfaces_->TakeSurfaceCaptureForUI(surfaceNode_, callback);
+    bool ret = rsRenderInterface_->TakeSurfaceCaptureForUI(surfaceNode_, callback);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(callback), true);
     ASSERT_EQ(callback->captureSuccess_, true);
-#endif
 }
 
 /*
@@ -303,12 +316,10 @@ HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiCanvasNode001, Func
     SetUpSurface();
 
     auto callback = std::make_shared<CustomizedSurfaceCapture>();
-    bool ret = rsInterfaces_->TakeSurfaceCaptureForUI(canvasNode_, callback);
+    bool ret = rsRenderInterface_->TakeSurfaceCaptureForUI(canvasNode_, callback);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(callback), true);
     ASSERT_EQ(callback->captureSuccess_, true);
-#endif
 }
 
 /*
@@ -319,19 +330,17 @@ HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiCanvasNode001, Func
  */
 HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiCanvasNode002, Function | SmallTest | Level2)
 {
-    auto canvasNode = RSCanvasNode::Create();
+    auto canvasNode = RSCanvasNode::Create(false, false, rsUiDirector_->GetRSUIContext());
     canvasNode->SetBounds(0.0f, 0.0f, 30000, 30000);
     canvasNode->SetFrame(0.0f, 0.0f, 30000, 30000);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto callback = std::make_shared<CustomizedSurfaceCapture>();
-    bool ret = rsInterfaces_->TakeSurfaceCaptureForUI(canvasNode, callback);
+    bool ret = rsRenderInterface_->TakeSurfaceCaptureForUI(canvasNode, callback);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(callback), true);
     ASSERT_EQ(callback->captureSuccess_, false);
-#endif
 }
 
 /*
@@ -346,10 +355,10 @@ HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiCanvasNode003, Func
 
     Drawing::Rect specifiedRect(1.f, 1.f, 5.f, 5.f);
     auto callback = std::make_shared<CustomizedSurfaceCapture>();
-    bool ret = rsInterfaces_->TakeSurfaceCaptureForUI(canvasNode_, callback, 1.f, 1.f, false, specifiedRect);
+    bool ret = rsRenderInterface_->TakeSurfaceCaptureForUI(canvasNode_, callback, 1.f, 1.f, false, specifiedRect);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(callback), true);
+#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(callback->captureSuccess_, true);
 #endif
 }
@@ -365,12 +374,10 @@ HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiCanvasDrawingNode, 
     SetUpSurface();
 
     auto callback = std::make_shared<CustomizedSurfaceCapture>();
-    bool ret = rsInterfaces_->TakeSurfaceCaptureForUI(canvasDrawingNode_, callback);
+    bool ret = rsRenderInterface_->TakeSurfaceCaptureForUI(canvasDrawingNode_, callback);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(callback), true);
     ASSERT_EQ(callback->captureSuccess_, true);
-#endif
 }
 
 /*
@@ -383,16 +390,14 @@ HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiProxyNode, Function
 {
     SetUpSurface();
 
-    auto proxyNode = RSProxyNode::Create(canvasNode_->GetId());
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    auto proxyNode = RSProxyNode::Create(canvasNode_->GetId(), "", rsUiDirector_->GetRSUIContext());
+    rsUiDirector_->SendMessages();
 
     auto callback = std::make_shared<CustomizedSurfaceCapture>();
-    bool ret = rsInterfaces_->TakeSurfaceCaptureForUI(proxyNode, callback);
+    bool ret = rsRenderInterface_->TakeSurfaceCaptureForUI(proxyNode, callback);
     ASSERT_EQ(ret, false);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(callback), false);
     ASSERT_EQ(callback->captureSuccess_, false);
-#endif
 }
 
 /*
@@ -403,17 +408,15 @@ HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiProxyNode, Function
  */
 HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiSync001, Function | SmallTest | Level2)
 {
-    auto canvasNode = RSCanvasNode::Create();
+    auto canvasNode = RSCanvasNode::Create(false, false, rsUiDirector_->GetRSUIContext());
     canvasNode->SetBounds(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
     canvasNode->SetFrame(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
     canvasNode->SetBackgroundColor(Drawing::Color::COLOR_YELLOW);
     auto callback = std::make_shared<CustomizedSurfaceCapture>();
-    bool ret = rsInterfaces_->TakeSurfaceCaptureForUI(canvasNode, callback);
+    bool ret = rsRenderInterface_->TakeSurfaceCaptureForUI(canvasNode, callback);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(callback), true);
     ASSERT_EQ(callback->captureSuccess_, false);
-#endif
 }
 
 /*
@@ -424,20 +427,16 @@ HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiSync001, Function |
  */
 HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiSync002, Function | SmallTest | Level2)
 {
-    auto canvasNode = RSCanvasNode::Create();
+    auto canvasNode = RSCanvasNode::Create(false, false, rsUiDirector_->GetRSUIContext());
+    canvasNode->LoadRenderNodeIfNeed();
     canvasNode->SetBounds(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
     canvasNode->SetFrame(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
     canvasNode->SetBackgroundColor(Drawing::Color::COLOR_YELLOW);
     auto callback = std::make_shared<CustomizedSurfaceCapture>();
-    bool ret = rsInterfaces_->TakeSurfaceCaptureForUI(canvasNode_, callback, 1.0, 1.0, true);
-    ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
+    bool ret = rsRenderInterface_->TakeSurfaceCaptureForUI(canvasNode, callback, 1.0, 1.0, true);
     ASSERT_EQ(ret, true);
     ASSERT_EQ(CheckSurfaceCaptureCallback(callback), true);
     ASSERT_EQ(callback->captureSuccess_, true);
-#else
-    ASSERT_EQ(ret, false);
-#endif
 }
 
 /*
@@ -451,12 +450,10 @@ HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiScale001, Function 
     SetUpSurface();
 
     auto callback = std::make_shared<CustomizedSurfaceCapture>();
-    bool ret = rsInterfaces_->TakeSurfaceCaptureForUI(canvasNode_, callback, 0, 0);
+    bool ret = rsRenderInterface_->TakeSurfaceCaptureForUI(canvasNode_, callback, 0, 0);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(callback), true);
     ASSERT_EQ(callback->captureSuccess_, false);
-#endif
 }
 
 /*
@@ -470,12 +467,10 @@ HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiScale002, Function 
     SetUpSurface();
 
     auto callback = std::make_shared<CustomizedSurfaceCapture>();
-    bool ret = rsInterfaces_->TakeSurfaceCaptureForUI(canvasNode_, callback, -1, -1);
+    bool ret = rsRenderInterface_->TakeSurfaceCaptureForUI(canvasNode_, callback, -1, -1);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(callback), true);
     ASSERT_EQ(callback->captureSuccess_, false);
-#endif
 }
 
 /*
@@ -489,12 +484,10 @@ HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiScale003, Function 
     SetUpSurface();
 
     auto callback = std::make_shared<CustomizedSurfaceCapture>();
-    bool ret = rsInterfaces_->TakeSurfaceCaptureForUI(canvasNode_, callback, 10000, 10000);
+    bool ret = rsRenderInterface_->TakeSurfaceCaptureForUI(canvasNode_, callback, 10000, 10000);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(callback), true);
     ASSERT_EQ(callback->captureSuccess_, false);
-#endif
 }
 
 /*
@@ -508,15 +501,13 @@ HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiNotOnTree, Function
     SetUpSurface();
 
     displayNode_->RemoveChild(surfaceNode_);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    rsUiDirector_->SendMessages();
 
     auto callback = std::make_shared<CustomizedSurfaceCapture>();
-    bool ret = rsInterfaces_->TakeSurfaceCaptureForUI(canvasNode_, callback);
+    bool ret = rsRenderInterface_->TakeSurfaceCaptureForUI(canvasNode_, callback);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(callback), true);
     ASSERT_EQ(callback->captureSuccess_, true);
-#endif
 }
 
 /*
@@ -662,8 +653,60 @@ HWTEST_F(RSUiCaptureTaskParallelTest, CreateResources003, Function | SmallTest |
 }
 
 /*
+ * @tc.name: CreateResources004
+ * @tc.desc: Test RSUiCaptureTaskParallel::CreateResources
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUiCaptureTaskParallelTest, CreateResources004, Function | SmallTest | Level2)
+{
+    auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
+
+    NodeId nodeId = 110;
+    RSSurfaceCaptureConfig config;
+    config.uiCaptureInRangeParam.endNodeId = 110;
+    config.uiCaptureInRangeParam.useBeginNodeSize = false;
+    auto renderNode = std::make_shared<RSCanvasRenderNode>(nodeId, std::make_shared<RSContext>(), true);
+    renderNode->renderProperties_.SetBoundsWidth(500.f);
+    renderNode->renderProperties_.SetBoundsHeight(500.f);
+    nodeMap.RegisterRenderNode(renderNode);
+    Drawing::Rect specifiedRect(0.f, 0.f, 0.f, 0.f);
+    auto renderNodeHandle = std::make_shared<RSUiCaptureTaskParallel>(nodeId, config);
+    ASSERT_EQ(renderNodeHandle->CreateResources(specifiedRect), false);
+}
+
+/*
+ * @tc.name: CreateResources005
+ * @tc.desc: Test RSUiCaptureTaskParallel::CreateResources
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUiCaptureTaskParallelTest, CreateResources005, Function | SmallTest | Level2)
+{
+    auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
+
+    NodeId nodeId = 111;
+    NodeId childNodeId = 1101;
+    auto renderNode = std::make_shared<RSCanvasRenderNode>(nodeId, std::make_shared<RSContext>(), true);
+    renderNode->renderProperties_.SetBoundsWidth(500.f);
+    renderNode->renderProperties_.SetBoundsHeight(500.f);
+    nodeMap.RegisterRenderNode(renderNode);
+    auto childNode = std::make_shared<RSCanvasRenderNode>(childNodeId, std::make_shared<RSContext>(), true);
+    childNode->renderProperties_.SetBoundsWidth(100.f);
+    childNode->renderProperties_.SetBoundsHeight(100.f);
+    nodeMap.RegisterRenderNode(childNode);
+    renderNode->AddChild(childNode, -1);
+    RSSurfaceCaptureConfig config;
+    config.uiCaptureInRangeParam.endNodeId = 1101;
+    config.uiCaptureInRangeParam.useBeginNodeSize = false;
+    Drawing::Rect specifiedRect(0.f, 0.f, 0.f, 0.f);
+    auto renderNodeHandle = std::make_shared<RSUiCaptureTaskParallel>(nodeId, config);
+    ASSERT_EQ(renderNodeHandle->CreateResources(specifiedRect), false);
+}
+
+/*
  * @tc.name: Capture001
- * @tc.desc: Test RSUiCaptureTaskParallel::Capture
+ * @tc.desc: Test RSUiCaptureTaskParallel::CreateResources
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -685,7 +728,7 @@ HWTEST_F(RSUiCaptureTaskParallelTest, Capture001, Function | SmallTest | Level2)
 
 /*
  * @tc.name: Capture002
- * @tc.desc: Test RSUiCaptureTaskParallel::Capture
+ * @tc.desc: Test RSUiCaptureTaskParallel::Capture002
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -769,13 +812,15 @@ HWTEST_F(RSUiCaptureTaskParallelTest, RSUiCaptureTaskParallel_CreatePixelMapByRe
     auto node = RSTestUtil::CreateSurfaceNode();
     Drawing::Rect specifiedAreaRect(0.f, 0.f, 0.f, 0.f);
     ASSERT_EQ(handle->CreatePixelMapByRect(specifiedAreaRect), nullptr);
+    Drawing::Rect specifiedAreaRect2(0.f, 0.f, 1.f, 1.f);
+    ASSERT_NE(handle->CreatePixelMapByRect(specifiedAreaRect2), nullptr);
 }
 
 /*
  * @tc.name: Run001
  * @tc.desc: Test RSUiCaptureTaskParallel::Run
  * @tc.type: FUNC
- * @tc.require:
+ * @tc.require: issueIA6QID
  */
 HWTEST_F(RSUiCaptureTaskParallelTest, Run001, Function | SmallTest | Level2)
 {
@@ -784,11 +829,11 @@ HWTEST_F(RSUiCaptureTaskParallelTest, Run001, Function | SmallTest | Level2)
     RSUniRenderThread::Instance().uniRenderEngine_ = renderEngine;
     auto mockCallback = sptr<MockSurfaceCaptureCallback>(new MockSurfaceCaptureCallback);
     auto handle = BuildTaskParallel(-1, 0.0f, 0.0f);
-    Drawing::Rect specifiedAreRect(0.f, 0.f, 0.f, 0.f);
-    ASSERT_EQ(handle->Run(mockCallback, specifiedAreRect), false);
+    Drawing::Rect specifiedAreaRect(0.f, 0.f, 0.f, 0.f);
+    ASSERT_EQ(handle->Run(mockCallback, specifiedAreaRect), false);
 
-    handle->CreateResources(specifiedAreRect);
-    ASSERT_EQ(handle->Run(mockCallback, specifiedAreRect), false);
+    handle->CreateResources(specifiedAreaRect);
+    ASSERT_EQ(handle->Run(mockCallback, specifiedAreaRect), false);
     if (RSUniRenderThread::Instance().uniRenderEngine_) {
         if (RSUniRenderThread::Instance().uniRenderEngine_->renderContext_) {
             RSUniRenderThread::Instance().uniRenderEngine_->renderContext_->drGPUContext_ = nullptr;
@@ -806,7 +851,7 @@ HWTEST_F(RSUiCaptureTaskParallelTest, Run001, Function | SmallTest | Level2)
  * @tc.name: Run002
  * @tc.desc: Test RSUiCaptureTaskParallel::Run
  * @tc.type: FUNC
- * @tc.require:
+ * @tc.require: issueIA6QID
  */
 HWTEST_F(RSUiCaptureTaskParallelTest, Run002, Function | SmallTest | Level2)
 {
@@ -815,14 +860,14 @@ HWTEST_F(RSUiCaptureTaskParallelTest, Run002, Function | SmallTest | Level2)
     RSUniRenderThread::Instance().uniRenderEngine_ = renderEngine;
     auto mockCallback = sptr<MockSurfaceCaptureCallback>(new MockSurfaceCaptureCallback);
     auto handle = BuildTaskParallel(200, 1024.0f, 1024.0f);
-    Drawing::Rect specifiedAreRect(0.f, 0.f, 0.f, 0.f);
-    ASSERT_EQ(handle->Run(mockCallback, specifiedAreRect), false);
+    Drawing::Rect specifiedAreaRect(0.f, 0.f, 0.f, 0.f);
+    ASSERT_EQ(handle->Run(mockCallback, specifiedAreaRect), false);
 
-    handle->CreateResources(specifiedAreRect);
-    ASSERT_EQ(handle->Run(mockCallback, specifiedAreRect), true);
+    handle->CreateResources(specifiedAreaRect);
+    ASSERT_EQ(handle->Run(mockCallback, specifiedAreaRect), true);
 
     handle->nodeDrawable_ = nullptr;
-    ASSERT_EQ(handle->Run(mockCallback, specifiedAreRect), false);
+    ASSERT_EQ(handle->Run(mockCallback, specifiedAreaRect), false);
     if (RSUniRenderThread::Instance().uniRenderEngine_) {
         if (RSUniRenderThread::Instance().uniRenderEngine_->renderContext_) {
             RSUniRenderThread::Instance().uniRenderEngine_->renderContext_->drGPUContext_ = nullptr;
@@ -859,17 +904,17 @@ HWTEST_F(RSUiCaptureTaskParallelTest, RSUiCaptureTaskParallel_CreatePixelMapByNo
  */
 HWTEST_F(RSUiCaptureTaskParallelTest, CalendarIconNeedDump, Function | SmallTest | Level2)
 {
-    std::shared_ptr<RSCanvasNode> canvasNode = RSCanvasNode::Create();
+    std::shared_ptr<RSCanvasNode> canvasNode = RSCanvasNode::Create(false, false, rsUiDirector_->GetRSUIContext());
     canvasNode->SetBounds(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
     canvasNode->SetFrame(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
     canvasNode->SetBackgroundColor(Drawing::Color::COLOR_YELLOW);
     canvasNode->SetAlpha(0.0f);
     auto callback = std::make_shared<CustomizedSurfaceCapture>();
-    bool ret = rsInterfaces_->TakeSurfaceCaptureForUI(canvasNode, callback);
+    bool ret = rsRenderInterface_->TakeSurfaceCaptureForUI(canvasNode, callback);
     ASSERT_EQ(ret, true);
     usleep(SLEEP_TIME_IN_US);
     canvasNode->SetNodeName("CalendarTest");
-    ret = rsInterfaces_->TakeSurfaceCaptureForUI(canvasNode, callback);
+    ret = rsRenderInterface_->TakeSurfaceCaptureForUI(canvasNode, callback);
     ASSERT_EQ(ret, true);
 }
 
@@ -1222,6 +1267,75 @@ HWTEST_F(RSUiCaptureTaskParallelTest, RSUiCaptureTaskParallel_CreateSurfaceSyncC
 }
 
 /*
+ * @tc.name: TakeSurfaceCaptureForUiHasEndNodeRect001
+ * @tc.desc: Test TakeUICaptureInRange with endNode
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiHasEndNodeRect001, Function | SmallTest | Level2)
+{
+    SetUpSurface();
+    std::shared_ptr<RSCanvasNode> canvasNodeChild;
+    canvasNodeChild = RSCanvasNode::Create(false, false, rsUiDirector_->GetRSUIContext());
+    canvasNodeChild->SetBounds(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
+    canvasNodeChild->SetFrame(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
+    canvasNodeChild->SetBackgroundColor(Drawing::Color::COLOR_YELLOW);
+    canvasNode_->AddChild(canvasNodeChild, -1);
+
+    auto callback = std::make_shared<CustomizedSurfaceCapture>();
+    bool ret = rsRenderInterface_->TakeUICaptureInRange(canvasNode_, canvasNodeChild, true, callback, 1.f, 1.f, false);
+    ASSERT_EQ(ret, true);
+    canvasNode_->RemoveChild(canvasNodeChild);
+    canvasNodeChild = nullptr;
+}
+
+/*
+ * @tc.name: TakeSurfaceCaptureForUiHasEndNodeRect002
+ * @tc.desc: Test TakeUICaptureInRange with endNode and use end node rect
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiHasEndNodeRect002, Function | SmallTest | Level2)
+{
+    SetUpSurface();
+    std::shared_ptr<RSCanvasNode> canvasNodeChild;
+    canvasNodeChild = RSCanvasNode::Create(false, false, rsUiDirector_->GetRSUIContext());
+    canvasNodeChild->SetBounds(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
+    canvasNodeChild->SetFrame(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
+    canvasNodeChild->SetBackgroundColor(Drawing::Color::COLOR_YELLOW);
+    canvasNode_->AddChild(canvasNodeChild, -1);
+
+    auto callback = std::make_shared<CustomizedSurfaceCapture>();
+    bool ret = rsRenderInterface_->TakeUICaptureInRange(canvasNode_, canvasNodeChild, false, callback, 1.f, 1.f, false);
+    ASSERT_EQ(ret, true);
+    canvasNode_->RemoveChild(canvasNodeChild);
+    canvasNodeChild = nullptr;
+}
+
+/*
+ * @tc.name: TakeSurfaceCaptureForUiHasEndNodeRect003
+ * @tc.desc: Test TakeUICaptureInRange with ivalid endNode and use end node rect
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUiCaptureTaskParallelTest, TakeSurfaceCaptureForUiHasEndNodeRect003, Function | SmallTest | Level2)
+{
+    SetUpSurface();
+    std::shared_ptr<RSCanvasNode> canvasNodeChild;
+    canvasNodeChild = RSCanvasNode::Create(false, false, rsUiDirector_->GetRSUIContext());
+    canvasNodeChild->SetBounds(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
+    canvasNodeChild->SetFrame(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
+    canvasNodeChild->SetBackgroundColor(Drawing::Color::COLOR_YELLOW);
+    canvasNodeChild->AddChild(canvasNode_, -1);
+
+    auto callback = std::make_shared<CustomizedSurfaceCapture>();
+    bool ret = rsRenderInterface_->TakeUICaptureInRange(canvasNode_, canvasNodeChild, false, callback, 1.f, 1.f, false);
+    ASSERT_EQ(ret, true);
+    canvasNodeChild->RemoveChild(canvasNode_);
+    canvasNodeChild = nullptr;
+}
+
+/*
  * @tc.name: CreateClientPixelMap
  * @tc.desc: CreateClientPixelMap
  * @tc.type: FUNC
@@ -1278,6 +1392,93 @@ HWTEST_F(RSUiCaptureTaskParallelTest, CreateClientPixelMap, Function | SmallTest
         EXPECT_EQ(pixelMap->GetHeight(), specifiAreaRect.GetHeight());
     }
 }
-#endif
+
+/*
+ * @tc.name: TakeUICaptureInRangeEndRectRun001
+ * @tc.desc: Test TakeUICaptureInRange with same endNode
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUiCaptureTaskParallelTest, TakeUICaptureInRangeEndRectRun001, Function | SmallTest | Level2)
+{
+    SetUpSurface();
+    std::shared_ptr<RSCanvasNode> canvasNodeChild;
+    canvasNodeChild = RSCanvasNode::Create(false, false, rsUiDirector_->GetRSUIContext());
+    canvasNodeChild->SetBounds(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
+    canvasNodeChild->SetFrame(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
+    canvasNodeChild->SetBackgroundColor(Drawing::Color::COLOR_YELLOW);
+    canvasNode_->AddChild(canvasNodeChild, -1);
+
+    auto callback = std::make_shared<CustomizedSurfaceCapture>();
+    bool ret = rsRenderInterface_->TakeUICaptureInRange(canvasNode_, canvasNode_, false, callback, 1.f, 1.f, false);
+    ASSERT_EQ(ret, true);
+    canvasNode_->RemoveChild(canvasNodeChild);
+    canvasNodeChild = nullptr;
+}
+
+/*
+ * @tc.name: TakeUICaptureInRangeEndRectRun002
+ * @tc.desc: Test TakeUICaptureInRange with different endNode
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUiCaptureTaskParallelTest, TakeUICaptureInRangeEndRectRun002, Function | SmallTest | Level2)
+{
+    SetUpSurface();
+    std::shared_ptr<RSCanvasNode> canvasNodeChild;
+    canvasNodeChild = RSCanvasNode::Create(false, false, rsUiDirector_->GetRSUIContext());
+    canvasNodeChild->SetBounds(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
+    canvasNodeChild->SetFrame(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
+    canvasNodeChild->SetBackgroundColor(Drawing::Color::COLOR_YELLOW);
+    canvasNode_->AddChild(canvasNodeChild, -1);
+
+    auto callback = std::make_shared<CustomizedSurfaceCapture>();
+    bool ret = rsRenderInterface_->TakeUICaptureInRange(canvasNode_, canvasNodeChild, false, callback, 1.f, 1.f, false);
+    ASSERT_EQ(ret, true);
+    canvasNode_->RemoveChild(canvasNodeChild);
+    canvasNodeChild = nullptr;
+}
+
+/*
+ * @tc.name: IsStartEndSameNode001
+ * @tc.desc: Test IsStartEndSameNode with same node id
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUiCaptureTaskParallelTest, IsStartEndSameNode001, Function | SmallTest | Level2)
+{
+    auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
+    NodeId nodeId = 106;
+    RSSurfaceCaptureConfig config;
+    config.uiCaptureInRangeParam.endNodeId = 106;
+    config.uiCaptureInRangeParam.useBeginNodeSize = false;
+    auto renderNode = std::make_shared<RSCanvasRenderNode>(nodeId, std::make_shared<RSContext>(), true);
+    renderNode->renderProperties_.SetBoundsWidth(500.f);
+    renderNode->renderProperties_.SetBoundsHeight(500.f);
+    nodeMap.RegisterRenderNode(renderNode);
+    auto renderNodeHandle = std::make_shared<RSUiCaptureTaskParallel>(nodeId, config);
+    ASSERT_EQ(renderNodeHandle->IsStartEndSameNode(), true);
+}
+
+/*
+ * @tc.name: IsStartEndSameNode002
+ * @tc.desc: Test IsStartEndSameNode with same node id
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUiCaptureTaskParallelTest, IsStartEndSameNode002, Function | SmallTest | Level2)
+{
+    auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
+    NodeId nodeId = 107;
+    RSSurfaceCaptureConfig config;
+    config.uiCaptureInRangeParam.endNodeId = 108;
+    config.uiCaptureInRangeParam.useBeginNodeSize = false;
+    auto renderNode = std::make_shared<RSCanvasRenderNode>(nodeId, std::make_shared<RSContext>(), true);
+    renderNode->renderProperties_.SetBoundsWidth(500.f);
+    renderNode->renderProperties_.SetBoundsHeight(500.f);
+    nodeMap.RegisterRenderNode(renderNode);
+    auto renderNodeHandle = std::make_shared<RSUiCaptureTaskParallel>(nodeId, config);
+    ASSERT_EQ(renderNodeHandle->IsStartEndSameNode(), false);
+}
 } // namespace Rosen
 } // namespace OHOS

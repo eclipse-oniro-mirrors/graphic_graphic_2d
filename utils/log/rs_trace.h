@@ -16,7 +16,7 @@
 #ifndef GRAPHIC_RS_TRACE_H
 #define GRAPHIC_RS_TRACE_H
 
-#if !defined(ROSEN_TRACE_DISABLE) || defined(CROSS_PLATFORM)
+#ifndef ROSEN_TRACE_DISABLE
 #include "hitrace_meter.h"
 // deprecated:USE RS_TRACE_BEGIN_XXX instead
 #define ROSEN_TRACE_BEGIN(tag, name) StartTrace(tag, name)
@@ -220,19 +220,16 @@
         CountTraceEx(HiTraceOutputLevel::HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_GRAPHIC_AGP, traceName.c_str(), value); \
     }()
 #define RS_USER_TRACE_FUNC_COMMERCIAL(screenId) RS_USER_TRACE_NAME_COMMERCIAL(screenId, __func__, "")
-#elif defined(ROSEN_ANDROID) && !defined(RUNTIME_MODE_RELEASE)
-#include "rs_trace_crossplatform.h"
 #else
-
 #define ROSEN_TRACE_BEGIN(tag, name)
 #define RS_TRACE_BEGIN(name)
 #define ROSEN_TRACE_END(tag)
 #define RS_TRACE_END()
+#define RS_TRACE_NAME(name)
 #define RS_TRACE_NAME_FMT(fmt, ...)
 #define RS_ASYNC_TRACE_BEGIN(name, value)
 #define RS_ASYNC_TRACE_END(name, value)
 #define RS_TRACE_INT(name, value)
-#define RS_TRACE_NAME(name)
 #define RS_TRACE_FUNC()
 
 // USER trace macros - basic version
@@ -324,6 +321,6 @@
 #define RS_USER_ASYNC_TRACE_END_COMMERCIAL(screenId, name, value)
 #define RS_USER_TRACE_INT_COMMERCIAL(screenId, name, value)
 #define RS_USER_TRACE_FUNC_COMMERCIAL(screenId)
-#endif //ROSEN_TRACE_DISABLE
+#endif
 
 #endif // GRAPHIC_RS_TRACE_H

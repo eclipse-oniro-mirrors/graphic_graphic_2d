@@ -339,7 +339,7 @@ static Drawing::ColorType GetColorTypeFromVKFormat(VkFormat vkFormat)
 }
 #endif
 
-// LCOV_EXCL_START
+// LCOV_EXCL_START 
 #if defined(RS_ENABLE_GL)
 std::unique_ptr<OHOS::Media::PixelMap> PixelMapFromSurface::CreatePixelMapForGL(
     sk_sp<GrDirectContext> grContext, const OHOS::Media::Rect &srcRect)
@@ -520,7 +520,7 @@ bool PixelMapFromSurface::DrawImageRectVK(const std::shared_ptr<Drawing::Image> 
     ScopedBytrace trace1(__func__);
     auto renderContext = RSBackgroundThread::Instance().GetRenderContext();
     if (renderContext == nullptr) {
-        RS_LOGE("DrawImageRectVK renderContext is null");
+        RS_LOGE("DrawImageRectVK: renderContext is nullptr");
         return false;
     }
     Drawing::BackendTexture backendTextureTmp = NativeBufferUtils::MakeBackendTextureFromNativeBuffer(
@@ -568,7 +568,7 @@ std::shared_ptr<Drawing::Image> PixelMapFromSurface::CreateDrawingImage()
     ScopedBytrace trace(__func__);
     auto renderContext = RSBackgroundThread::Instance().GetRenderContext();
     if (renderContext == nullptr) {
-        RS_LOGE("CreateDrawingImage renderContext is null");
+        RS_LOGE("CreateDrawingImage: renderContext is nullptr");
         return nullptr;
     }
     backendTexture_ = NativeBufferUtils::MakeBackendTextureFromNativeBuffer(
@@ -660,7 +660,7 @@ std::unique_ptr<OHOS::Media::PixelMap> PixelMapFromSurface::GetPixelMapForVK(con
     options.pixelFormat = PixelFormat::RGBA_8888;
     auto pixelMap = PixelMap::Create(options);
     if (!pixelMap) {
-        RS_LOGE("create pixelMap fail in GetPixcelMapForVK");
+        RS_LOGE("create pixelMap fail in GetPixelMapForVK");
         return nullptr;
     }
 
@@ -847,7 +847,7 @@ std::unique_ptr<PixelMap> PixelMapFromSurface::Create(sptr<Surface> surface, con
         return nullptr;
     }
 #endif // LCOV_EXCL_START
-    RS_LOGI("PixelMapFromSurface::Create in, srcRect[%{public}d, %{public}d, %{public}d, %{public}d]",
+    RS_LOGD("PixelMapFromSurface::Create in, srcRect[%{public}d, %{public}d, %{public}d, %{public}d]",
         srcRect.left, srcRect.top, srcRect.width, srcRect.height);
     surface_ = surface;
 

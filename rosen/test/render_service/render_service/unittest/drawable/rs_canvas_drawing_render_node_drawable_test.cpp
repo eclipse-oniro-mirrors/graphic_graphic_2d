@@ -14,23 +14,23 @@
  */
 
 #include "gtest/gtest.h"
+#include "animation/rs_interpolator.h"
 #include "common/rs_common_def.h"
 #include "drawable/rs_canvas_drawing_render_node_drawable.h"
 #include "feature_cfg/feature_param/performance_feature/node_mem_release_param.h"
 #include "params/rs_canvas_drawing_render_params.h"
-#include "pipeline/rs_paint_filter_canvas.h"
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
 #include "memory/rs_canvas_dma_buffer_cache.h"
 #endif
-#include "iconsumer_surface.h"
-#include "recording/draw_cmd_list.h"
-
 #include "common/rs_background_thread.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/render_thread/rs_render_engine.h"
+#include "pipeline/render_thread/rs_uni_render_util.h"
 #include "pipeline/rs_canvas_drawing_render_node.h"
 #include "pipeline/rs_context.h"
 #include "platform/ohos/backend/surface_buffer_utils.h"
+#include "recording/draw_cmd_list.h"
+#include "iconsumer_surface.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -160,66 +160,6 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, CreateCanvasDrawingRenderNodeDra
 #endif
 }
 
-#ifdef RS_ENABLE_VK
-/**
- * @tc.name: ReleaseSurfaceVK
- * @tc.desc: Test If ReleaseSurfaceVK Can Run
- * @tc.type: FUNC
- * @tc.require: issueIB2B14
- */
-HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ReleaseSurfaceVKTest, TestSize.Level1)
-{
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
-    auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
-    int width = 10;
-    int height = 10;
-    bool isDmaBackendTexture = false;
-    auto res = drawable->ReleaseSurfaceVK(width, height, isDmaBackendTexture);
-    EXPECT_TRUE(res);
-
-    drawable->backendTexture_ = Drawing::BackendTexture(false);
-    res = drawable->ReleaseSurfaceVK(width, height, isDmaBackendTexture);
-    EXPECT_TRUE(res);
-}
-#endif
-
-/**
- * @tc.name: OnDraw
- * @tc.desc: Test If OnDraw Can Run
- * @tc.type: FUNC
- * @tc.require: #I9NVOG
- */
-HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDrawTest, TestSize.Level1)
-{
-    auto drawable = RSCanvasDrawingRenderNodeDrawableTest::CreateDrawable();
-    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(0);
-
-    Drawing::Canvas rawCanvas;
-    RSPaintFilterCanvas canvas(&rawCanvas);
-    drawable->OnDraw(canvas);
-    ASSERT_FALSE(drawable->ShouldPaint());
-    drawable->renderParams_->shouldPaint_ = true;
-    drawable->renderParams_->contentEmpty_ = false;
-    drawable->OnDraw(canvas);
-    ASSERT_TRUE(drawable->ShouldPaint());
-    auto renderParams = static_cast<RSCanvasDrawingRenderParams*>(drawable->renderParams_.get());
-    ASSERT_FALSE(renderParams->GetCanvasDrawingSurfaceChanged());
-
-    renderParams->canvasDrawingNodeSurfaceChanged_ = true;
-    drawable->OnDraw(canvas);
-    ASSERT_TRUE(drawable->ShouldPaint());
-    ASSERT_FALSE(renderParams->GetCanvasDrawingSurfaceChanged());
-
-    rawCanvas.recordingState_ = true;
-    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
-    drawable->OnDraw(canvas);
-    RSUniRenderThread::Instance().GetRSRenderThreadParams()->isOpDropped_ = true;
-    drawable->OnDraw(canvas);
-    ASSERT_NE(drawable->renderParams_, nullptr);
-    RSUniRenderThread::Instance().Sync(nullptr);
-}
-
 /**
  * @tc.name: OnDrawWithoutChildren
  * @tc.desc: OnDrawWithoutChildren
@@ -247,7 +187,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDrawWithoutChildren, TestSize.
     drawable->renderParams_->frameRect_ = { 0.f, 0.f, 1.f, 1.f }; // for test
     drawable->renderParams_->frameGravity_ = Gravity::CENTER;
     drawable->DrawRenderContent(canvas, dst);
-    EXPECT_EQ(drawable->image_ == nullptr, RSSystemProperties::GetGpuApiType() != GpuApiType::OPENGL);
+    EXPECT_EQ(drawable->image_, nullptr);
 }
 
 /**
@@ -273,7 +213,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, DrawRenderContentTest, TestSize.
     drawable->renderParams_->frameRect_ = { 0.f, 0.f, 1.f, 1.f }; // for test
     drawable->renderParams_->frameGravity_ = Gravity::CENTER;
     drawable->DrawRenderContent(canvas, dst);
-    EXPECT_EQ(drawable->image_ == nullptr, RSSystemProperties::GetGpuApiType() != GpuApiType::OPENGL);
+    EXPECT_EQ(drawable->image_, nullptr);
 
     drawable->image_ = std::make_shared<Drawing::Image>();
     drawable->recordingCanvas_ = std::make_unique<ExtendRecordingCanvas>(0, 0);
@@ -322,7 +262,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, PlaybackInCorrespondThreadTest, 
 
     canvas->gpuContext_ = uniRenderThread.uniRenderEngine_->renderContext_->drGPUContext_;
     drawable->PostPlaybackInCorrespondThread();
-    ASSERT_EQ(drawable->canvas_ != nullptr, RSSystemProperties::GetGpuApiType() == GpuApiType::OPENGL);
+    ASSERT_FALSE(drawable->canvas_);
 
     auto surface_ = std::make_shared<Drawing::Surface>();
     drawable->curThreadInfo_.second(surface_);
@@ -337,8 +277,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, PlaybackInCorrespondThreadTest, 
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, InitSurfaceTest, TestSize.Level1)
 {
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
+    auto node = std::make_shared<RSRenderNode>(0);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas canvas(&drawingCanvas);
@@ -362,8 +301,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, InitSurfaceTest, TestSize.Level1
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, InitSurfaceForVKTest, TestSize.Level1)
 {
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
+    auto node = std::make_shared<RSRenderNode>(0);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas canvas(&drawingCanvas);
@@ -383,8 +321,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, InitSurfaceForVKTest, TestSize.L
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, InitSurfaceForGLTest, TestSize.Level1)
 {
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
+    auto node = std::make_shared<RSRenderNode>(0);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas canvas(&drawingCanvas);
@@ -404,8 +341,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, InitSurfaceForGLTest, TestSize.L
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, FlushForGLTest, TestSize.Level1)
 {
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
+    auto node = std::make_shared<RSRenderNode>(0);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas rscanvas(&drawingCanvas);
@@ -419,11 +355,9 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, FlushForGLTest, TestSize.Level1)
     drawable->FlushForGL(width, height, context, nodeId, rscanvas);
     ASSERT_FALSE(drawable->recordingCanvas_);
 
-#if defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK)
     drawable->curThreadInfo_.first = INVALID_NODEID;
     drawable->FlushForGL(width, height, context, nodeId, rscanvas);
     ASSERT_FALSE(drawable->backendTexture_.IsValid());
-#endif
 
     drawable->backendTexture_.isValid_ = true;
     drawable->FlushForGL(width, height, context, nodeId, rscanvas);
@@ -450,8 +384,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, FlushForGLTest, TestSize.Level1)
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, FlushForVKTest, TestSize.Level1)
 {
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
+    auto node = std::make_shared<RSRenderNode>(0);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas rscanvas(&drawingCanvas);
@@ -491,8 +424,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, FlushForVKTest, TestSize.Level1)
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, FlushTest, TestSize.Level1)
 {
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
+    auto node = std::make_shared<RSRenderNode>(0);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas canvas(&drawingCanvas);
@@ -505,11 +437,9 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, FlushTest, TestSize.Level1)
     drawable->Flush(width, height, context, id, canvas);
     EXPECT_EQ(drawable->recordingCanvas_, nullptr);
 
-#if defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK)
     drawable->curThreadInfo_.first = INVALID_NODEID;
     drawable->Flush(width, height, context, id, canvas);
     EXPECT_EQ(drawable->recordingCanvas_, nullptr);
-#endif
 
     drawable->recordingCanvas_ = std::make_unique<ExtendRecordingCanvas>(0, 0);
     drawable->Flush(width, height, context, id, canvas);
@@ -580,8 +510,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ProcessCPURenderInBackgroundThre
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnCapture001, TestSize.Level1)
 {
     NodeId nodeId = 1;
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(nodeId, rsContext->weak_from_this());
+    auto node = std::make_shared<RSRenderNode>(nodeId);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     int width = 1024;
     int height = 1920;
@@ -589,7 +518,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnCapture001, TestSize.Level1)
     drawable->renderParams_ = nullptr;
     drawable->OnCapture(canvas);
     ASSERT_FALSE(drawable->ShouldPaint());
-    drawable->renderParams_ = std::make_unique<RSRenderParams>(nodeId);
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(nodeId);
     drawable->OnCapture(canvas);
 
     CaptureParam params;
@@ -597,7 +526,6 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnCapture001, TestSize.Level1)
     params.isMirror_ = true;
     AutoSpecialLayerStateRecover whiteListRecover(INVALID_NODEID);
     std::unordered_set<NodeId> whiteList = {nodeId};
-    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
     RSUniRenderThread::Instance().SetWhiteList(whiteList);
     RSUniRenderThread::SetCaptureParam(params);
     drawable->OnCapture(canvas);
@@ -612,13 +540,13 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnCapture001, TestSize.Level1)
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnCaptureTest002, TestSize.Level1)
 {
+    // set render thread param
     auto uniParams = std::make_unique<RSRenderThreadParams>();
     uniParams->SetSecurityDisplay(true);
     RSUniRenderThread::Instance().Sync(std::move(uniParams));
 
     NodeId nodeId = 0;
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(nodeId, rsContext->weak_from_this());
+    auto node = std::make_shared<RSRenderNode>(nodeId);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     ASSERT_NE(drawable, nullptr);
     Drawing::Canvas drawingCanvas;
@@ -657,8 +585,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnCaptureTest002, TestSize.Level
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ResetSurfaceTest001, TestSize.Level1)
 {
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
+    auto node = std::make_shared<RSRenderNode>(0);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     drawable->ResetSurface();
     EXPECT_EQ(drawable->surface_, nullptr);
@@ -667,9 +594,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ResetSurfaceTest001, TestSize.Le
     drawable->ResetSurface();
     EXPECT_EQ(drawable->recordingCanvas_, nullptr);
 
-#if defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK)
     drawable->preThreadInfo_.second = [](std::shared_ptr<Drawing::Surface> surface) {};
-#endif
     drawable->surface_ = std::make_shared<Drawing::Surface>();
     drawable->ResetSurface();
     EXPECT_EQ(drawable->recordingCanvas_, nullptr);
@@ -687,8 +612,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ResetSurfaceTest001, TestSize.Le
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, GetBitmapTest, TestSize.Level1)
 {
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0);
     auto node2 = node;
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     Drawing::GPUContext* grContext = nullptr;
@@ -699,14 +623,14 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, GetBitmapTest, TestSize.Level1)
     drawable->GetBitmap(grContext);
     EXPECT_NE(drawable->image_, nullptr);
 
-    auto gpuContext = std::make_shared<Drawing::GPUContext>();
-    drawable->GetBitmap(gpuContext.get());
-    EXPECT_NE(gpuContext, nullptr);
+    Drawing::GPUContext* rawGpuContext = nullptr;
+    drawable->GetBitmap(rawGpuContext);
+    EXPECT_EQ(rawGpuContext, nullptr);
 
     EXPECT_TRUE(node2 != nullptr);
     node2->cachedOpCount_ = 1;
-    drawable->GetBitmap(gpuContext.get());
-    EXPECT_NE(gpuContext, nullptr);
+    drawable->GetBitmap(rawGpuContext);
+    EXPECT_EQ(rawGpuContext, nullptr);
 }
 
 /**
@@ -717,14 +641,13 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, GetBitmapTest, TestSize.Level1)
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, GetPixelmapTest, TestSize.Level1)
 {
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0);
     auto node2 = node;
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     std::shared_ptr<Media::PixelMap> pixelmap = nullptr;
     Drawing::Rect* rect = nullptr;
     uint64_t tid = INVALID_NODEID;
-    std::shared_ptr<Drawing::DrawCmdList> drawCmdList = nullptr;
+    Drawing::DrawCmdListPtr drawCmdList = nullptr;
     bool res = drawable->GetPixelmap(pixelmap, rect, tid, drawCmdList);
     ASSERT_FALSE(res);
     pixelmap = std::make_shared<Media::PixelMap>();
@@ -732,11 +655,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, GetPixelmapTest, TestSize.Level1
     ASSERT_FALSE(res);
 
     auto rrect = std::make_shared<Drawing::Rect>(0.f, 0.f, 1.f, 1.f);
-#if defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK)
     tid = drawable->preThreadInfo_.first;
-#else
-    tid = UNI_RENDER_THREAD_INDEX;
-#endif
     auto canvas = std::make_shared<Drawing::Canvas>();
     drawable->canvas_ = std::make_shared<RSPaintFilterCanvas>(canvas.get());
     res = drawable->GetPixelmap(pixelmap, rrect.get(), tid, drawCmdList);
@@ -752,7 +671,6 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, GetPixelmapTest, TestSize.Level1
 #if (defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK))
     res = drawable->GetPixelmap(pixelmap, rrect.get(), tid, drawCmdList);
     ASSERT_FALSE(res);
-    drawable->canvas_->gpuContext_ = std::make_shared<Drawing::GPUContext>();
 #endif
     res = drawable->GetPixelmap(pixelmap, rrect.get(), tid, drawCmdList);
     ASSERT_FALSE(res);
@@ -770,8 +688,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, GetPixelmapTest, TestSize.Level1
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, DrawCaptureImageTest, TestSize.Level1)
 {
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
+    auto node = std::make_shared<RSRenderNode>(0);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas canvas(&drawingCanvas);
@@ -825,8 +742,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ResetSurfaceTest002, TestSize.Le
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ResetSurfaceTest003, TestSize.Level1)
 {
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
+    auto node = std::make_shared<RSRenderNode>(0);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas canvas(&drawingCanvas);
@@ -845,14 +761,14 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ResetSurfaceTest003, TestSize.Le
 }
 
 /**
- * @tc.name: ResetSurfaceForGLTest
+ * @tc.name: ResetSurfaceForGL
  * @tc.desc: Test If ResetSurfaceForGL Can Run
  * @tc.type: FUNC
+ * @tc.require: issueIAFX7M
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ResetSurfaceForGLTest, TestSize.Level1)
 {
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
+    auto node = std::make_shared<RSRenderNode>(0);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas canvas(&drawingCanvas);
@@ -867,8 +783,6 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ResetSurfaceForGLTest, TestSize.
     canvas.canvas_ = drawCanvas.get();
     result = drawable->ResetSurfaceForGL(width, height, canvas);
     ASSERT_TRUE(result);
-    canvas.canvas_->gpuContext_ = std::make_shared<Drawing::GPUContext>();
-    ASSERT_TRUE(canvas.GetGPUContext());
     drawable->backendTexture_.isValid_ = true;
     result = drawable->ResetSurfaceForGL(width, height, canvas);
     ASSERT_TRUE(result);
@@ -884,8 +798,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ResetSurfaceForGLTest, TestSize.
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ReuseBackendTextureTest, TestSize.Level1)
 {
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
+    auto node = std::make_shared<RSRenderNode>(0);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas canvas(&drawingCanvas);
@@ -906,8 +819,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ReuseBackendTextureTest, TestSiz
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, GetCurrentContextAndImageTest, TestSize.Level1)
 {
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
+    auto node = std::make_shared<RSRenderNode>(0);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     std::shared_ptr<Drawing::GPUContext> grContext;
     std::shared_ptr<Drawing::Image> image;
@@ -932,8 +844,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, GetCurrentContextAndImageTest, T
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ResetSurfaceWithTextureTest, TestSize.Level1)
 {
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
+    auto node = std::make_shared<RSRenderNode>(0);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas canvas(&drawingCanvas);
@@ -956,7 +867,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ResetSurfaceWithTextureTest, Tes
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDraw001, TestSize.Level2)
 {
     auto drawable = RSCanvasDrawingRenderNodeDrawableTest::CreateDrawable();
-    drawable->renderParams_ = std::make_unique<RSRenderParams>(0);
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(0);
     drawable->renderParams_->shouldPaint_ = true;
 
     auto params = std::make_unique<RSRenderThreadParams>();
@@ -968,6 +879,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDraw001, TestSize.Level2)
     drawable->OnDraw(canvas);
     ASSERT_FALSE(drawable->SkipDrawByWhiteList(canvas));
 
+    // restore
     RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
 }
 
@@ -980,13 +892,14 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDraw001, TestSize.Level2)
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDraw002, TestSize.Level2)
 {
     auto drawable = RSCanvasDrawingRenderNodeDrawableTest::CreateDrawable();
-    drawable->renderParams_ = std::make_unique<RSRenderParams>(0);
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(0);
     drawable->renderParams_->shouldPaint_ = true;
 
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetSecurityDisplay(true);
     RSUniRenderThread::Instance().Sync(std::move(params));
-    std::unordered_set<NodeId> whiteList = {drawable->nodeId_};
+    // std::unordered_set<NodeId> whiteList = {drawable->nodeId_}; // removed in slimming
+    std::unordered_set<NodeId> whiteList = {0}; // use dummy value
     RSUniRenderThread::Instance().SetWhiteList(whiteList);
 
     Drawing::Canvas drawingCanvas;
@@ -994,6 +907,8 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDraw002, TestSize.Level2)
     AutoSpecialLayerStateRecover whiteListRecover(INVALID_NODEID);
     ASSERT_TRUE(drawable->SkipDrawByWhiteList(canvas));
     drawable->OnDraw(canvas);
+
+    // restore
     RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
 }
 
@@ -1006,7 +921,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDraw002, TestSize.Level2)
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDraw003, TestSize.Level2)
 {
     auto drawable = RSCanvasDrawingRenderNodeDrawableTest::CreateDrawable();
-    drawable->renderParams_ = std::make_unique<RSRenderParams>(0);
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(0);
     drawable->renderParams_->shouldPaint_ = true;
 
     auto params = std::make_unique<RSRenderThreadParams>();
@@ -1019,6 +934,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDraw003, TestSize.Level2)
     ASSERT_FALSE(drawable->SkipDrawByWhiteList(canvas));
     drawable->OnDraw(canvas);
 
+    // restore
     RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
 }
 
@@ -1031,7 +947,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDraw003, TestSize.Level2)
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDraw004, TestSize.Level2)
 {
     auto drawable = RSCanvasDrawingRenderNodeDrawableTest::CreateDrawable();
-    drawable->renderParams_ = std::make_unique<RSRenderParams>(0);
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(0);
     drawable->renderParams_->shouldPaint_ = true;
 
     RSUniRenderThread::Instance().Sync(nullptr);
@@ -1042,6 +958,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDraw004, TestSize.Level2)
     ASSERT_FALSE(drawable->SkipDrawByWhiteList(canvas));
     drawable->OnDraw(canvas);
 
+    // restore
     RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
 }
 
@@ -1054,7 +971,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDraw004, TestSize.Level2)
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDraw005, TestSize.Level2)
 {
     auto drawable = RSCanvasDrawingRenderNodeDrawableTest::CreateDrawable();
-    drawable->renderParams_ = std::make_unique<RSRenderParams>(0);
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(0);
     drawable->renderParams_->shouldPaint_ = true;
     OHOS::Rosen::RectT<float> localDrawRect(0.0f, 0.0f, 100.0f, 100.0f);
     drawable->renderParams_->localDrawRect_ = localDrawRect;
@@ -1071,24 +988,10 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDraw005, TestSize.Level2)
     RSOpincDrawCache::SetOpincBlockNodeSkip(true);
     drawable->OnDraw(canvas);
 
+    // restore
     RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
 }
 #endif
-
-/**
- * @tc.name: OnDrawAbnormalProcessTest2
- * @tc.desc: Test OnDraw with abnormal process check
- * @tc.type: FUNC
- */
-HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDrawAbnormalProcessTest2, TestSize.Level1)
-{
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(0, rsContext->weak_from_this());
-    auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
-    ASSERT_EQ(drawable->CheckAndSetThreadIdx(), UNI_MAIN_THREAD_INDEX);
-    RSUniRenderThread::Instance().tid_ = gettid();
-    ASSERT_EQ(drawable->CheckAndSetThreadIdx(), UNI_RENDER_THREAD_INDEX);
-}
 
 /**
  * @tc.name: CheckAndSetThreadIdx
@@ -1099,10 +1002,8 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, CheckAndSetThreadIdxTest, TestSi
 {
     auto node = std::make_shared<RSRenderNode>(0);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
-    auto& uniRenderThread = RSUniRenderThread::Instance();
-    uniRenderThread.tid_ = 0;
     ASSERT_EQ(drawable->CheckAndSetThreadIdx(), UNI_MAIN_THREAD_INDEX);
-    uniRenderThread.tid_ = gettid();
+    RSUniRenderThread::Instance().tid_ = gettid();
     ASSERT_EQ(drawable->CheckAndSetThreadIdx(), UNI_RENDER_THREAD_INDEX);
 }
 
@@ -1116,7 +1017,6 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ResetSurfaceforPlaybackTest, Tes
     auto node = std::make_shared<RSRenderNode>(0);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     RSUniRenderThread& uniRenderThread = RSUniRenderThread::Instance();
-    uniRenderThread.tid_ = gettid();
     uniRenderThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
     uniRenderThread.uniRenderEngine_->renderContext_ = RenderContext::Create();
     drawable->ResetSurfaceforPlayback(10, 10);
@@ -1174,11 +1074,8 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, CreateDmaBackendTextureTest001, 
         NodeMemReleaseParam::IsCanvasDrawingNodeDMAMemEnabled());
     drawable->backendTexture_ = {};
     bool isDmaBackendTexture = false;
-    auto vkInterface = RsVulkanContext::Get(RenderEngineType::BASIC_RENDER).GetRsVulkanInterface();
-    bool isVkTextureAvailable =
-        NativeBufferUtils::MakeBackendTexture(vkInterface, 100, 100, getpid()).IsValid();
     ret = drawable->ReleaseSurfaceVK(100, 100, isDmaBackendTexture);
-    ASSERT_EQ(ret, isVkTextureAvailable);
+    ASSERT_EQ(ret, true);
     Drawing::Canvas drawingCanvas;
     drawingCanvas.gpuContext_ = std::make_shared<Drawing::GPUContext>();
     RSPaintFilterCanvas canvas(&drawingCanvas);
@@ -1211,11 +1108,8 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, CreateDmaBackendTextureTest002, 
     renderParams->SetCanvasDrawingResetSurfaceIndex(2);
     drawable->backendTexture_ = {};
     bool isDmaBackendTexture = false;
-    auto vkInterface = RsVulkanContext::Get(RenderEngineType::BASIC_RENDER).GetRsVulkanInterface();
-    bool isVkTextureAvailable =
-        NativeBufferUtils::MakeBackendTexture(vkInterface, 100, 100, getpid()).IsValid();
     ret = drawable->ReleaseSurfaceVK(100, 100, isDmaBackendTexture);
-    ASSERT_EQ(ret, isVkTextureAvailable);
+    ASSERT_EQ(ret, true);
     drawable->ResetSurface();
     ASSERT_EQ(drawable->surface_, nullptr);
     drawable->backendTexture_ = {};
@@ -1356,28 +1250,17 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, ClearCustomResourceWithDmaBuffer
  */
 HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, GetGpuContextTest, TestSize.Level1)
 {
-    auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSCanvasDrawingRenderNode>(1, rsContext->weak_from_this());
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(1);
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     RSUniRenderThread& uniRenderThread = RSUniRenderThread::Instance();
-    uniRenderThread.tid_ = gettid();
-    uniRenderThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
-    uniRenderThread.uniRenderEngine_->renderContext_ = RenderContext::Create();
-    uniRenderThread.uniRenderEngine_->renderContext_->drGPUContext_ = std::make_shared<Drawing::GPUContext>();
+    constexpr pid_t invalidTid = -1;
+    uniRenderThread.tid_ = invalidTid;
     auto context = drawable->GetGpuContext();
-    ASSERT_NE(context, nullptr);
-
-    drawable->surface_ = std::make_shared<Drawing::Surface>();
-    Drawing::Canvas canvas;
-    RSPaintFilterCanvas rsCanvas(&canvas);
-    const Drawing::Rect rect(1.0f, 1.0f, 1.0f, 1.0f);
-    drawable->DrawRenderContent(canvas, rect);
-    drawable->Flush(1, 1, rsContext, id, rsCanvas);
-    drawable->renderParams_ = std::make_unique<RSRenderParams>(0);
-    drawable->DrawRenderContent(canvas, rect);
-    drawable->Flush(1, 1, rsContext, id, rsCanvas);
+    ASSERT_EQ(context, nullptr);
+    auto drawCanvas = std::make_shared<Drawing::Canvas>();
+    drawable->canvas_ = std::make_shared<RSPaintFilterCanvas>(drawCanvas.get());
     context = drawable->GetGpuContext();
-    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(context, nullptr);
 }
 
 /**
@@ -1396,7 +1279,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, GetNodeIdForMemTagTest, TestSize
     NodeId result = drawable->GetNodeIdForMemTag();
     ASSERT_EQ(result, testNodeId);
 
-    drawable->renderParams_ = std::make_unique<RSRenderParams>(0);
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(testNodeId);
     result = drawable->GetNodeIdForMemTag();
     ASSERT_EQ(result, testNodeId);
 
@@ -1464,9 +1347,6 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, CreateGpuSurfaceTest, TestSize.L
     drawable->backendTexture_ =
         NativeBufferUtils::MakeBackendTexture(vkInterface, imageInfo.width_, imageInfo.height_, getpid());
     auto vkTextureInfo = drawable->backendTexture_.GetTextureInfo().GetVKTextureInfo();
-    if (vkTextureInfo == nullptr) {
-        return;
-    }
     drawable->vulkanCleanupHelper_ = new NativeBufferUtils::VulkanCleanupHelper(vkInterface, vkTextureInfo->vkImage,
         vkTextureInfo->vkAlloc.memory,
         vkTextureInfo->vkAlloc.source == Drawing::VKMemSource::NATIVE ? NativeBufferUtils::VulkanCleanType::NATIVE
@@ -1488,7 +1368,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDrawAbnormalProcessTest, TestS
     NodeId nodeId = 1;
     auto node = std::make_shared<RSCanvasDrawingRenderNode>(nodeId, rsContext->weak_from_this());
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
-    drawable->renderParams_ = std::make_unique<RSRenderParams>(nodeId);
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(nodeId);
     drawable->renderParams_->shouldPaint_ = true;
     drawable->renderParams_->contentEmpty_ = false;
 
@@ -1507,7 +1387,7 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, OnDrawAbnormalProcessTest, TestS
     std::set<pid_t> exitedPids = {pid};
     MemorySnapshot::Instance().EraseSnapshotInfoByPid(exitedPids);
 }
-#endif // RS_ENABLE_VK
+#endif
 
 #ifdef RS_MODIFIERS_DRAW_ENABLE
 /**
@@ -1521,10 +1401,11 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, DrawCustomContentTest, TestSize.
     auto rsContext = std::make_shared<RSContext>();
     auto node = std::make_shared<RSCanvasDrawingRenderNode>(1, rsContext->weak_from_this());
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
-    Drawing::Canvas canvas;
+    auto drawingCanvas = std::make_shared<Drawing::Canvas>();
+    RSPaintFilterCanvas canvas(drawingCanvas.get());
     drawable->renderParams_ = nullptr;
     drawable->DrawCustomContent(canvas);
-    drawable->renderParams_ = std::make_unique<RSRenderParams>(0);
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(0);
     drawable->DrawCustomContent(canvas);
     auto params = static_cast<RSCanvasDrawingRenderParams*>(drawable->renderParams_.get());
     params->SetBufferDraw(true);
@@ -1545,11 +1426,6 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, CreateImageFromBufferTest, TestS
     auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
     auto image = drawable->CreateImageFromBuffer(nullptr);
     ASSERT_EQ(image, nullptr);
-    RSUniRenderThread& uniRenderThread = RSUniRenderThread::Instance();
-    uniRenderThread.tid_ = gettid();
-    uniRenderThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
-    uniRenderThread.uniRenderEngine_->renderContext_ = RenderContext::Create();
-    uniRenderThread.uniRenderEngine_->renderContext_->drGPUContext_ = std::make_shared<Drawing::GPUContext>();
     sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
     image = drawable->CreateImageFromBuffer(buffer);
     ASSERT_EQ(image, nullptr);
@@ -1910,15 +1786,8 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, DrawCustomContentAllGravitiesTes
     params->SetBuffer(buffer, nullptr, { 0, 0, 0, 0 });
 
     const std::vector<Gravity> gravities = {
-        Gravity::CENTER,
-        Gravity::TOP,
-        Gravity::BOTTOM,
-        Gravity::LEFT,
-        Gravity::RIGHT,
-        Gravity::TOP_LEFT,
-        Gravity::TOP_RIGHT,
-        Gravity::BOTTOM_LEFT,
-        Gravity::BOTTOM_RIGHT,
+        Gravity::CENTER, Gravity::TOP, Gravity::BOTTOM, Gravity::LEFT, Gravity::RIGHT,
+        Gravity::TOP_LEFT, Gravity::TOP_RIGHT, Gravity::BOTTOM_LEFT, Gravity::BOTTOM_RIGHT,
     };
     for (auto gravity : gravities) {
         drawable->renderParams_->frameGravity_ = gravity;

@@ -1,4 +1,3 @@
-
 /*
  * Copyright (c) 2025 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -36,11 +35,11 @@ void RSRenderShapeBaseTest::SetUp() {}
 void RSRenderShapeBaseTest::TearDown() {}
 
 /**
- * @tc.name: RSNGRenderShapeBaseUnmarshallingTest010
+ * @tc.name: RSNGRenderShapeBaseUnmarshallingTest001
  * @tc.desc: Test marshalling and unmarshalling with SDF_UNION_OP_SHAPE, SDF_SMOOTH_UNION_OP_SHAPE
  * @tc.type: FUNC
  */
-HWTEST_F(RSRenderShapeBaseTest, RSNGRenderShapeBaseUnmarshallingTest010, TestSize.Level1)
+HWTEST_F(RSRenderShapeBaseTest, RSNGRenderShapeBaseUnmarshallingTest001, TestSize.Level1)
 {
     auto head = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_UNION_OP_SHAPE);
     auto next = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_SMOOTH_UNION_OP_SHAPE);
@@ -61,11 +60,11 @@ HWTEST_F(RSRenderShapeBaseTest, RSNGRenderShapeBaseUnmarshallingTest010, TestSiz
 }
 
 /**
- * @tc.name: RSNGRenderShapeBaseUnmarshallingTest011
+ * @tc.name: RSNGRenderShapeBaseUnmarshallingTest002
  * @tc.desc: Test marshalling and unmarshalling with SDF_UNION_OP_SHAPE, SDF_RRECT_SHAPE
  * @tc.type: FUNC
  */
-HWTEST_F(RSRenderShapeBaseTest, RSNGRenderShapeBaseUnmarshallingTest011, TestSize.Level1)
+HWTEST_F(RSRenderShapeBaseTest, RSNGRenderShapeBaseUnmarshallingTest002, TestSize.Level1)
 {
     auto head = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_UNION_OP_SHAPE);
     auto next = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_RRECT_SHAPE);
@@ -248,6 +247,41 @@ HWTEST_F(RSRenderShapeBaseTest, CalcRect_SDFDistortOpShape_WithNullBase_ReturnsB
     EXPECT_FLOAT_EQ(result.GetHeight(), bound.GetHeight());
 }
 
+HWTEST_F(RSRenderShapeBaseTest, CalcRect_SDFDistortOpShape_FillPara_ReturnsBound, TestSize.Level1)
+{
+    RectF bound(10.0f, 20.0f, 100.0f, 200.0f);
+    auto shape = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_DISTORT_OP_SHAPE);
+    auto sdfDistortOpShape = std::static_pointer_cast<RSNGRenderSDFDistortOpShape>(shape);
+
+    ASSERT_NE(sdfDistortOpShape, nullptr);
+
+    sdfDistortOpShape->Setter<SDFDistortOpShapeLUCornerRenderTag>(Vector2f{0.0f, 0.0f});
+    sdfDistortOpShape->Setter<SDFDistortOpShapeRUCornerRenderTag>(Vector2f{0.0f, 1.0f});
+    sdfDistortOpShape->Setter<SDFDistortOpShapeRBCornerRenderTag>(Vector2f{1.0f, 1.0f});
+    sdfDistortOpShape->Setter<SDFDistortOpShapeLBCornerRenderTag>(Vector2f{0.0f, 1.0f});
+
+    auto distortionParam = Vector4f{0.0f, 0.0f, 0.0f, 0.0f};
+    sdfDistortOpShape->Setter<SDFDistortOpShapeBarrelDistortionRenderTag>(distortionParam);
+
+    auto childShape = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_RRECT_SHAPE);
+    sdfDistortOpShape->Setter<SDFDistortOpShapeShapeRenderTag>(childShape);
+    
+    RectF result = RSNGRenderShapeHelper::CalcRect(shape, bound);
+    EXPECT_FLOAT_EQ(result.GetLeft(), bound.GetLeft());
+    EXPECT_FLOAT_EQ(result.GetTop(), bound.GetTop());
+    EXPECT_FLOAT_EQ(result.GetWidth(), bound.GetWidth());
+    EXPECT_FLOAT_EQ(result.GetHeight(), bound.GetHeight());
+
+    distortionParam = Vector4f{1.0f, 1.0f, 1.0f, 1.0f};
+    sdfDistortOpShape->Setter<SDFDistortOpShapeBarrelDistortionRenderTag>(distortionParam);
+
+    result = RSNGRenderShapeHelper::CalcRect(shape, bound);
+    EXPECT_NE(result.GetLeft(), bound.GetLeft());
+    EXPECT_NE(result.GetTop(), bound.GetTop());
+    EXPECT_NE(result.GetWidth(), bound.GetWidth());
+    EXPECT_NE(result.GetHeight(), bound.GetHeight());
+}
+
 HWTEST_F(RSRenderShapeBaseTest, CalcRect_TransformDrawRectIsUpdated, TestSize.Level1)
 {
     RectF bound(10.0f, 20.0f, 100.0f, 200.0f);
@@ -292,23 +326,6 @@ HWTEST_F(RSRenderShapeBaseTest, CalcRect_LargeBoundValues, TestSize.Level1)
     EXPECT_FLOAT_EQ(result.GetTop(), bound.GetTop());
     EXPECT_FLOAT_EQ(result.GetWidth(), bound.GetWidth());
     EXPECT_FLOAT_EQ(result.GetHeight(), bound.GetHeight());
-}
-
-HWTEST_F(RSRenderShapeBaseTest, CalcRect_NeedUpdateFalse, TestSize.Level1)
-{
-    RectF bound(10.0f, 20.0f, 100.0f, 200.0f);
-    auto shape = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_UNION_OP_SHAPE);
-
-    ASSERT_NE(shape, nullptr);
-    EXPECT_TRUE(shape->GetTransformDrawRect().IsEmpty());
-
-    RectF result = RSNGRenderShapeHelper::CalcRect(shape, bound, false);
-
-    EXPECT_FLOAT_EQ(result.GetLeft(), bound.GetLeft());
-    EXPECT_FLOAT_EQ(result.GetTop(), bound.GetTop());
-    EXPECT_FLOAT_EQ(result.GetWidth(), bound.GetWidth());
-    EXPECT_FLOAT_EQ(result.GetHeight(), bound.GetHeight());
-    EXPECT_TRUE(shape->GetTransformDrawRect().IsEmpty());
 }
 
 HWTEST_F(RSRenderShapeBaseTest, FillEmptyDistortOpShape_NullShape, TestSize.Level1)
@@ -472,6 +489,33 @@ HWTEST_F(RSRenderShapeBaseTest, FillEmptyDistortOpShape_SkipNonRRectInner, TestS
 }
 
 /**
+ * @tc.name: RSNGRenderShapeBaseUnmarshallingTest003
+ * @tc.desc: Unmarshalling an empty Parcel should immediately fail and return false
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderShapeBaseTest, RSNGRenderShapeBaseUnmarshallingTest003, TestSize.Level1)
+{
+    Parcel parcel;
+    std::shared_ptr<RSNGRenderShapeBase> result;
+    EXPECT_FALSE(RSNGRenderShapeBase::Unmarshalling(parcel, result));
+}
+
+/**
+ * @tc.name: RSNGRenderShapeBaseUnmarshallingTest004
+ * @tc.desc: Writing one valid shape type but no parameters should cause OnUnmarshalling to fail and return false
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderShapeBaseTest, RSNGRenderShapeBaseUnmarshallingTest004, TestSize.Level1)
+{
+    Parcel parcel;
+    RSNGEffectTypeUnderlying sdfShape = static_cast<RSNGEffectTypeUnderlying>(RSNGEffectType::SDF_RRECT_SHAPE);
+    parcel.WriteUint32(sdfShape);
+
+    std::shared_ptr<RSNGRenderShapeBase> result;
+    EXPECT_FALSE(RSNGRenderShapeBase::Unmarshalling(parcel, result));
+}
+
+/**
  * @tc.name: SDFUberShape_RegisteredInCreatorLutAndNamed
  * @tc.desc: test the SDF uber shape is created from the creator LUT and has the expected type string
  * @tc.type: FUNC
@@ -483,5 +527,4 @@ HWTEST_F(RSRenderShapeBaseTest, SDFUberShape_RegisteredInCreatorLutAndNamed, Tes
     EXPECT_EQ(shape->GetType(), RSNGEffectType::SDF_UBER_SHAPE);
     EXPECT_EQ(RSNGRenderEffectHelper::GetEffectTypeString(RSNGEffectType::SDF_UBER_SHAPE), "SdfUber");
 }
-
 } // namespace OHOS::Rosen

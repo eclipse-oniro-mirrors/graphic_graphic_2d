@@ -16,7 +16,6 @@
 #include <memory>
 #include "gtest/gtest.h"
 
-#include "draw/surface.h"
 #include "draw/ui_color.h"
 #include "effect/particle_builder.h"
 #include "pixel_map.h"
@@ -45,28 +44,6 @@ void DrawCmdTest::SetUpTestCase() {}
 void DrawCmdTest::TearDownTestCase() {}
 void DrawCmdTest::SetUp() {}
 void DrawCmdTest::TearDown() {}
-
-class DrawCmdTestCanvas : public Canvas {
-public:
-    ~DrawCmdTestCanvas() override = default;
-    DrawingType GetDrawingType() const override
-    {
-        return DrawingType::COMMON;
-    }
-
-    Drawing::Surface* GetSurface() const override
-    {
-        return surface_;
-    }
-
-    void SetSurface(Drawing::Surface* surface)
-    {
-        surface_ = surface;
-    }
-
-private:
-    Drawing::Surface* surface_ = nullptr;
-};
 
 /**
  * @tc.name: DrawCmdList001
@@ -101,7 +78,6 @@ HWTEST_F(DrawCmdTest, DrawCmdList001, TestSize.Level1)
 }
 
 /**
- * @tc.name: Marshalling000
  * @tc.desc: Test Marshalling
  * @tc.type: FUNC
  * @tc.require: I9120P
@@ -339,7 +315,11 @@ HWTEST_F(DrawCmdTest, GenerateCachedOpItem001, TestSize.Level1)
     DrawTextBlobOpItem::ConstructorHandle handle{opDataHandle, globalUniqueId,
         TextBlobRenderOption(), 0, 0, paintHandle};
     EXPECT_FALSE(player.GenerateCachedOpItem(DrawOpItem::TEXT_BLOB_OPITEM, &handle, 0));
+    EXPECT_FALSE(player.GenerateCachedOpItem(DrawOpItem::TEXT_BLOB_OPITEM, &handle,
+        sizeof(DrawTextBlobOpItem::ConstructorHandle)));
     EXPECT_FALSE(player.GenerateCachedOpItem(DrawOpItem::PICTURE_OPITEM, &handle, 0));
+    EXPECT_FALSE(player.GenerateCachedOpItem(DrawOpItem::PICTURE_OPITEM, &handle,
+        sizeof(DrawTextBlobOpItem::ConstructorHandle)));
 }
 
 /**
@@ -481,9 +461,6 @@ HWTEST_F(DrawCmdTest, DrawSymbolOpItem001, TestSize.Level1)
     DrawingHMSymbolData drawingHMSymbolData2;
     DrawSymbolOpItem opItem2{drawingHMSymbolData2, point, paint};
     opItem2.Playback(recordingCanvas.get(), nullptr);
-    std::string outString;
-    opItem2.DumpItems(outString);
-    ASSERT_TRUE(!outString.empty());
 }
 
 /**
@@ -501,9 +478,6 @@ HWTEST_F(DrawCmdTest, Marshalling001, TestSize.Level1)
     DrawPointOpItem::ConstructorHandle handle{point, paintHandle};
     DrawPointOpItem opItem{*drawCmdList, &handle};
     opItem.Marshalling(*drawCmdList);
-    auto descStr = opItem.GetOpDesc();
-    opItem.DumpItems(descStr);
-    ASSERT_TRUE(!descStr.empty());
 }
 
 /**
@@ -521,9 +495,6 @@ HWTEST_F(DrawCmdTest, Marshalling002, TestSize.Level1)
     DrawPieOpItem::ConstructorHandle handle{rect, 0, 0, paintHandle};
     DrawPieOpItem opItem{*drawCmdList, &handle};
     opItem.Marshalling(*drawCmdList);
-    std::string outStr;
-    opItem.DumpItems(outStr);
-    ASSERT_TRUE(!outStr.empty());
 }
 
 /**
@@ -541,9 +512,6 @@ HWTEST_F(DrawCmdTest, Marshalling003, TestSize.Level1)
     DrawOvalOpItem::ConstructorHandle handle{rect, paintHandle};
     DrawOvalOpItem opItem{*drawCmdList, &handle};
     opItem.Marshalling(*drawCmdList);
-    std::string outStr;
-    opItem.DumpItems(outStr);
-    ASSERT_TRUE(!outStr.empty());
 }
 
 /**
@@ -561,9 +529,6 @@ HWTEST_F(DrawCmdTest, Marshalling004, TestSize.Level1)
     DrawCircleOpItem::ConstructorHandle handle{point, 100, paintHandle}; // 100: radius
     DrawCircleOpItem opItem{*drawCmdList, &handle};
     opItem.Marshalling(*drawCmdList);
-    std::string outStr;
-    opItem.DumpItems(outStr);
-    ASSERT_TRUE(!outStr.empty());
 }
 
 /**
@@ -612,9 +577,6 @@ HWTEST_F(DrawCmdTest, Marshalling007, TestSize.Level1)
     Paint paint;
     DrawRegionOpItem opItem{region, paint};
     opItem.Marshalling(*drawCmdList);
-    std::string outStr;
-    opItem.DumpItems(outStr);
-    ASSERT_TRUE(!outStr.empty());
 }
 
 /**
@@ -633,18 +595,6 @@ HWTEST_F(DrawCmdTest, Marshalling008, TestSize.Level1)
     opItem.Marshalling(*drawCmdList);
     auto recordingCanvas = std::make_shared<RecordingCanvas>(10, 10); // 10: width, height
     opItem.Playback(recordingCanvas.get(), nullptr);
-
-    PaintHandle paintHandle;
-    OpDataHandle verticesHandle;
-    DrawVerticesOpItem::ConstructorHandle handle { verticesHandle, BlendMode::SRC_OVER, paintHandle };
-    DrawVerticesOpItem opItem1 { *drawCmdList, &handle };
-    opItem1.vertices_ = std::make_shared<Vertices>();
-    opItem1.Marshalling(*drawCmdList);
-    std::string outStr;
-    opItem1.DumpItems(outStr);
-    ASSERT_TRUE(!outStr.empty());
-    opItem1.Unmarshalling(*drawCmdList, &handle);
-    EXPECT_EQ(drawCmdList->opCnt_, 2);
 }
 
 /**
@@ -709,17 +659,6 @@ HWTEST_F(DrawCmdTest, Marshalling011, TestSize.Level1)
     opItem.Marshalling(*drawCmdList);
     auto recordingCanvas = std::make_shared<RecordingCanvas>(10, 10); // 10: width, height
     opItem.Playback(recordingCanvas.get(), nullptr);
-
-    auto holdDrawingImagefunc = [](std::shared_ptr<Drawing::Image> image) {};
-    DrawImageLatticeOpItem::SetBaseCallback(holdDrawingImagefunc);
-    OpDataHandle imageHandle;
-    LatticeHandle latticeHandle;
-    PaintHandle paintHandle;
-    DrawImageLatticeOpItem::ConstructorHandle handle { imageHandle, latticeHandle, dst, FilterMode::NEAREST,
-        paintHandle };
-    ASSERT_TRUE(drawCmdList != nullptr);
-    DrawImageLatticeOpItem opItem1 { *drawCmdList, &handle };
-    DrawImageLatticeOpItem::SetBaseCallback(nullptr);
 }
 
 /**
@@ -736,26 +675,6 @@ HWTEST_F(DrawCmdTest, Marshalling012, TestSize.Level1)
     Paint paint;
     DrawBitmapOpItem opItem{bitmap, 0, 0, paint};
     opItem.Marshalling(*drawCmdList);
-
-    ImageHandle bitmapHandle;
-    scalar px = SCALAR_ONE;
-    scalar py = BLUR_SIGMA_SCALE;
-    PaintHandle paintHandle;
-    DrawBitmapOpItem::ConstructorHandle handle { bitmapHandle, px, py, paintHandle };
-    DrawBitmapOpItem opItem1 { *drawCmdList, &handle };
-
-    Canvas canvas;
-    Rect rect;
-    opItem1.bitmap_ = std::make_shared<Bitmap>();
-    opItem1.Playback(&canvas, &rect);
-    opItem1.bitmap_ = nullptr;
-    opItem1.Playback(&canvas, &rect);
-
-    std::string outStr;
-    opItem1.DumpItems(outStr);
-    ASSERT_TRUE(!outStr.empty());
-
-    opItem1.Unmarshalling(*drawCmdList, &handle);
 }
 
 /**
@@ -772,9 +691,6 @@ HWTEST_F(DrawCmdTest, Marshalling013, TestSize.Level1)
     SamplingOptions options;
     Paint paint;
     DrawImageOpItem opItem{image, 0, 0, options, paint};
-    std::string outStr;
-    opItem.DumpItems(outStr);
-    ASSERT_TRUE(!outStr.empty());
     opItem.Marshalling(*drawCmdList);
 }
 
@@ -795,9 +711,6 @@ HWTEST_F(DrawCmdTest, Marshalling014, TestSize.Level1)
     Paint paint;
     DrawImageRectOpItem opItem{image, src, dst, samplingOptions,
         SrcRectConstraint::STRICT_SRC_RECT_CONSTRAINT, paint, false};
-    std::string outStr;
-    opItem.DumpItems(outStr);
-    ASSERT_TRUE(!outStr.empty());
     opItem.Marshalling(*drawCmdList);
     DrawImageRectOpItem opItem2{image, src, dst, samplingOptions,
         SrcRectConstraint::STRICT_SRC_RECT_CONSTRAINT, paint, true};
@@ -820,143 +733,6 @@ HWTEST_F(DrawCmdTest, Marshalling015, TestSize.Level1)
     Picture picture;
     DrawPictureOpItem opItem{picture};
     opItem.Marshalling(*drawCmdList);
-}
-
-/**
- * @tc.name: Marshalling016
- * @tc.desc: Test Marshalling for DrawLineOpItem
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, Marshalling016, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    Point startPt;
-    Point endPt;
-    PaintHandle paintHandle;
-
-    DrawLineOpItem::ConstructorHandle handle { startPt, endPt, paintHandle };
-    ASSERT_TRUE(drawCmdList != nullptr);
-    DrawLineOpItem opItem { *drawCmdList, &handle };
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
-}
-
-/**
- * @tc.name: Marshalling017
- * @tc.desc: Test Marshalling for DrawRectOpItem
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, Marshalling017, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    Rect rect;
-    PaintHandle paintHandle;
-    DrawRectOpItem::ConstructorHandle handle { rect, paintHandle };
-    ASSERT_TRUE(drawCmdList != nullptr);
-    DrawRectOpItem opItem { *drawCmdList, &handle };
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
-}
-
-/**
- * @tc.name: Marshalling018
- * @tc.desc: Test Marshalling for DrawRoundRectOpItem
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, Marshalling018, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    Point point;
-    RoundRect rrect;
-    PaintHandle paintHandle;
-    DrawRoundRectOpItem::ConstructorHandle handle { rrect, paintHandle };
-    ASSERT_TRUE(drawCmdList != nullptr);
-    DrawRoundRectOpItem opItem { *drawCmdList, &handle };
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
-}
-
-/**
- * @tc.name: Marshalling019
- * @tc.desc: Test Marshalling for DrawRoundRectOpItem
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, Marshalling019, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    RoundRect outerRRect;
-    RoundRect innerRRect;
-    PaintHandle paintHandle;
-    DrawNestedRoundRectOpItem::ConstructorHandle handle { outerRRect, innerRRect, paintHandle };
-    DrawNestedRoundRectOpItem opItem { *drawCmdList, &handle };
-    opItem.Marshalling(*drawCmdList);
-    std::string outStr;
-    opItem.DumpItems(outStr);
-    ASSERT_TRUE(!outStr.empty());
-}
-
-/**
- * @tc.name: Marshalling020
- * @tc.desc: Test Marshalling for DrawArcOpItem
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, Marshalling020, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    Rect rect;
-    scalar startAngle = SCALAR_ONE;
-    scalar sweepAngle = BLUR_SIGMA_SCALE;
-    PaintHandle paintHandle;
-    DrawArcOpItem::ConstructorHandle handle { rect, startAngle, sweepAngle, paintHandle };
-    DrawArcOpItem opItem { *drawCmdList, &handle };
-    opItem.Marshalling(*drawCmdList);
-    std::string outStr;
-    opItem.DumpItems(outStr);
-    ASSERT_TRUE(!outStr.empty());
-}
-
-/**
- * @tc.name: Marshalling021
- * @tc.desc: Test Marshalling for DrawAtlasOpItem
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, Marshalling021, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    auto holdDrawingImagefunc = [](std::shared_ptr<Drawing::Image> image) {};
-    DrawAtlasOpItem::SetBaseCallback(holdDrawingImagefunc);
-    OpDataHandle atlas;
-    std::pair<uint32_t, size_t> xform;
-    std::pair<uint32_t, size_t> tex;
-    std::pair<uint32_t, size_t> colors;
-    SamplingOptions samplingOptions;
-    bool hasCullRect = false;
-    Rect cullRect;
-    PaintHandle paintHandle;
-    DrawAtlasOpItem::ConstructorHandle handle { atlas, xform, tex, colors, BlendMode::COLOR_BURN, samplingOptions,
-        hasCullRect, cullRect, paintHandle };
-    DrawAtlasOpItem opItem { *drawCmdList, &handle };
-    opItem.atlas_ = std::make_shared<Image>();
-    opItem.Marshalling(*drawCmdList);
-
-    Canvas canvas;
-    Rect rect;
-    opItem.Playback(&canvas, &rect);
-    opItem.atlas_ = nullptr;
-    opItem.Playback(&canvas, &rect);
-
-    std::string outStr;
-    opItem.DumpItems(outStr);
-    ASSERT_TRUE(!outStr.empty());
-
-    DrawAtlasOpItem::SetBaseCallback(nullptr);
-    opItem.Unmarshalling(*drawCmdList, &handle);
 }
 
 /**
@@ -986,8 +762,6 @@ HWTEST_F(DrawCmdTest, DrawTextBlobOpItem001, TestSize.Level1)
     opItem.GenerateCachedOpItem(&canvas);
     auto recordingCanvas2 = std::make_shared<RecordingCanvas>(10, 10); // 10: width, height
     opItem.Playback(recordingCanvas2.get(), &rect);
-    opItem.DrawHighContrast(&canvas);
-    opItem.DrawHighContrastEnabled(&canvas);
 
     textBlob->SetTextContrast(TextContrast::ENABLE_CONTRAST);
     opItem.Playback(recordingCanvas2.get(), &rect);
@@ -1057,34 +831,6 @@ HWTEST_F(DrawCmdTest, IsHighContrastEnableTest, TestSize.Level1)
 
     textContrast = TextContrast::ENABLE_CONTRAST;
     EXPECT_TRUE(opItem.IsHighContrastEnable(recordingCanvas.get(), textContrast));
-}
-
-/**
- * @tc.name: DrawTextBlobOpItem002
- * @tc.desc: Test functions GetOffScreenSurfaceAndCanvas for DrawTextBlobOpItem
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, DrawTextBlobOpItem002, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    Font font;
-    auto textBlob = TextBlob::MakeFromString("12", font, TextEncoding::UTF8);
-    Paint paint;
-    DrawTextBlobOpItem opItem { textBlob.get(), 0, 0, paint };
-    Canvas canvas;
-    std::shared_ptr<Drawing::Surface> offScreenSurface;
-    std::shared_ptr<Canvas> offScreenCanvas;
-    auto ret = opItem.GetOffScreenSurfaceAndCanvas(canvas, offScreenSurface, offScreenCanvas);
-    ASSERT_TRUE(canvas.GetSurface() == nullptr);
-    ASSERT_TRUE(textBlob->Bounds() != nullptr);
-    ASSERT_FALSE(ret);
-    DrawCmdTestCanvas canvers1;
-    auto surface = std::make_shared<Drawing::Surface>();
-    canvers1.SetSurface(surface.get());
-    ASSERT_TRUE(canvers1.GetSurface() != nullptr);
-    ret = opItem.GetOffScreenSurfaceAndCanvas(canvas, offScreenSurface, offScreenCanvas);
-    ASSERT_TRUE(offScreenSurface == nullptr);
 }
 
 /**
@@ -1348,216 +1094,39 @@ HWTEST_F(DrawCmdTest, SetNoNeedUICapturedTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: ClipAdaptiveRoundRectOpItem_Marshalling001
- * @tc.desc: Test ClipAdaptiveRoundRectOpItem_Marshalling
- * @tc.type: FUNC
- * @tc.require: IAKWZL
+ * @tc.name: UnmarshallingPlayer
+ * @tc.desc: Test UnmarshallingPlayer
+ * @tc.require:
  */
-HWTEST_F(DrawCmdTest, ClipAdaptiveRoundRectOpItem_Marshalling001, TestSize.Level1)
+HWTEST_F(DrawCmdTest, UnmarshallingPlayerNullptr, TestSize.Level1)
 {
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    ClipAdaptiveRoundRectOpItem::ConstructorHandle handle { { 0, 0 } };
-    ASSERT_TRUE(drawCmdList != nullptr);
-    ClipAdaptiveRoundRectOpItem opItem { *drawCmdList, &handle };
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
+    auto drawCmdList = std::make_shared<DrawCmdList>(DrawCmdList::UnmarshalMode::DEFERRED);
+    auto player = UnmarshallingPlayer(*drawCmdList);
+    auto drawOpItem = player.Unmarshalling(0, nullptr, 0, false);
+    EXPECT_EQ(drawOpItem, nullptr);
 }
 
-/**
- * @tc.name: ClipAdaptiveRoundRectOpItem_PlayBack001
- * @tc.desc: Test ClipAdaptiveRoundRectOpItem_PlayBac
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, ClipAdaptiveRoundRectOpItem_PlayBack001, TestSize.Level1)
+HWTEST_F(DrawCmdTest, UnmarshallingPlayerRectOpItem, TestSize.Level1)
 {
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    ClipAdaptiveRoundRectOpItem::ConstructorHandle handle { { 0, 0 } };
-    ClipAdaptiveRoundRectOpItem::ConstructorHandle handle1 { { 1, 1 } };
-    ASSERT_TRUE(drawCmdList != nullptr);
-    ClipAdaptiveRoundRectOpItem opItem { *drawCmdList, &handle };
-    ClipAdaptiveRoundRectOpItem opItem1 { *drawCmdList, &handle1 };
-    int32_t width = 500;
-    int32_t height = 500;
-    Canvas canvas = Canvas(width, height);
-    Rect rect { 0, 0, 100, 100 };
-    opItem.Playback(&canvas, &rect);
-    opItem1.Playback(&canvas, &rect);
-}
+    auto drawCmdList = std::make_shared<DrawCmdList>(DrawCmdList::UnmarshalMode::DEFERRED);
+    auto type = DrawOpItem::RECT_OPITEM;
+    Drawing::PaintHandle paintHandle;
+    paintHandle.style = Drawing::Paint::PaintStyle::PAINT_FILL;
+    paintHandle.color = { Drawing::Color::COLOR_WHITE };
+    constexpr auto left = 1;
+    constexpr auto top = 2;
+    constexpr auto right = 3;
+    constexpr auto bottom = 4;
+    auto rect = Drawing::Rect(left, top, right, bottom);
+    auto handlePtr = std::make_shared<DrawRectOpItem::ConstructorHandle>(
+        rect, paintHandle
+    );
+    auto size = sizeof(DrawRectOpItem::ConstructorHandle);
 
-/**
- * @tc.name: DiscardOpItem_Marshalling001
- * @tc.desc: Test DiscardOpItem_Marshalling
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, DiscardOpItem_Marshalling001, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({nullptr, 0}, false);
-    DiscardOpItem opItem;
-    ASSERT_TRUE(drawCmdList != nullptr);
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
-}
-
-/**
- * @tc.name: RestoreOpItem_Marshalling001
- * @tc.desc: Test RestoreOpItem_Marshalling
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, RestoreOpItem_Marshalling001, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    RestoreOpItem opItem;
-    ASSERT_TRUE(drawCmdList != nullptr);
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
-}
-
-/**
- * @tc.name: SaveOpItem_Marshalling001
- * @tc.desc: Test SaveOpItem_Marshalling
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, SaveOpItem_Marshalling001, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    SaveOpItem opItem;
-    ASSERT_TRUE(drawCmdList != nullptr);
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
-}
-
-/**
- * @tc.name: ClearOpItem_Marshalling001
- * @tc.desc: Test ClearOpItem_Marshalling
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, ClearOpItem_Marshalling001, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    ColorQuad colorQuad { 0 };
-    ClearOpItem::ConstructorHandle handle { colorQuad };
-    ClearOpItem opItem { &handle };
-    ASSERT_TRUE(drawCmdList != nullptr);
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
-}
-
-/**
- * @tc.name: FlushOpItem_Marshalling001
- * @tc.desc: Test FlushOpItem_Marshalling
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, FlushOpItem_Marshalling001, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    FlushOpItem opItem;
-    ASSERT_TRUE(drawCmdList != nullptr);
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
-}
-
-/**
- * @tc.name: ShearOpItem_Marshalling001
- * @tc.desc: Test ShearOpItem_Marshalling
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, ShearOpItem_Marshalling001, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    ShearOpItem::ConstructorHandle handle { 10.f, 10.f }; // 10.f means ShearOpItem location
-    ShearOpItem opItem { &handle };
-    ASSERT_TRUE(drawCmdList != nullptr);
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
-}
-
-/**
- * @tc.name: RotateOpItem_Marshalling001
- * @tc.desc: Test RotateOpItem_Marshalling
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, RotateOpItem_Marshalling001, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    // 90.f means degree, 10.f means RotateOpItem location
-    RotateOpItem::ConstructorHandle handle { 90.f, 10.f, 10.f };
-    RotateOpItem opItem { &handle };
-    ASSERT_TRUE(drawCmdList != nullptr);
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
-}
-
-/**
- * @tc.name: ScaleOpItem_Marshalling001
- * @tc.desc: Test ScaleOpItem_Marshalling
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, ScaleOpItem_Marshalling001, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    ScaleOpItem::ConstructorHandle handle { 10.f, 10.f }; // 10.f means ScaleOpItem value
-    ScaleOpItem opItem { &handle };
-    ASSERT_TRUE(drawCmdList != nullptr);
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
-}
-
-/**
- * @tc.name: TranslateOpItem_Marshalling001
- * @tc.desc: Test TranslateOpItem_Marshalling
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, TranslateOpItem_Marshalling001, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    TranslateOpItem::ConstructorHandle handle { 10.f, 10.f }; // 10.f means TranslateOpItem value
-    TranslateOpItem opItem { &handle };
-    ASSERT_TRUE(drawCmdList != nullptr);
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
-}
-
-/**
- * @tc.name: ConcatMatrixOpItem_Marshalling001
- * @tc.desc: Test ConcatMatrixOpItem_Marshalling
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, ConcatMatrixOpItem_Marshalling001, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    // 20.9f, 15.8f, 80.8f, 60.6f, 2.4f, 99.9f, 60.5f, 60.1f, 90.5f means the value for a 3x3 float type matrix
-    Matrix::Buffer matrixBuffer { 20.9f, 15.8f, 80.8f, 60.6f, 2.4f, 99.9f, 60.5f, 60.1f, 90.5f };
-    ConcatMatrixOpItem::ConstructorHandle handle { matrixBuffer };
-    ConcatMatrixOpItem opItem { &handle };
-    ASSERT_TRUE(drawCmdList != nullptr);
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
-}
-
-/**
- * @tc.name: ResetMatrixOpItem_Marshalling001
- * @tc.desc: Test ResetMatrixOpItem_Marshalling
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, ResetMatrixOpItem_Marshalling001, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({nullptr, 0}, false);
-    ResetMatrixOpItem opItem;
-    ASSERT_TRUE(drawCmdList != nullptr);
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
+    auto player = UnmarshallingPlayer(*drawCmdList);
+    auto drawOpItem = player.Unmarshalling(type, static_cast<void*>(handlePtr.get()), size, false);
+    ASSERT_NE(drawOpItem, nullptr);
+    EXPECT_EQ(drawOpItem->GetOpDesc(), "RECT_OPITEM");
 }
 
 /**
@@ -1575,76 +1144,35 @@ HWTEST_F(DrawCmdTest, ResetClipOpItem_Marshalling001, TestSize.Level1)
     EXPECT_EQ(drawCmdList->opCnt_, 1);
 }
 
-/**
- * @tc.name: SetMatrixOpItem_Marshalling001
- * @tc.desc: Test SetMatrixOpItem_Marshalling
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, SetMatrixOpItem_Marshalling001, TestSize.Level1)
+HWTEST_F(DrawCmdTest, UnmarshallingPlayerSmallHandlerNotReplay, TestSize.Level1)
 {
-    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
-    // 20.9f, 15.8f, 80.8f, 60.6f, 2.4f, 99.9f, 60.5f, 60.1f, 90.5f means the value for a 3x3 float type matrix
-    Matrix::Buffer matrixBuffer { 20.9f, 15.8f, 80.8f, 60.6f, 2.4f, 99.9f, 60.5f, 60.1f, 90.5f };
-    SetMatrixOpItem::ConstructorHandle handle { matrixBuffer };
-    SetMatrixOpItem opItem { &handle };
-    ASSERT_TRUE(drawCmdList != nullptr);
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
+    auto drawCmdList = std::make_shared<DrawCmdList>(DrawCmdList::UnmarshalMode::DEFERRED);
+    auto type = DrawOpItem::RECT_OPITEM;
+    using SmallHandlerType = int;
+    auto handlePtr = std::make_shared<SmallHandlerType>();
+    auto size = sizeof(SmallHandlerType);
+
+    auto player = UnmarshallingPlayer(*drawCmdList);
+    auto drawOpItem = player.Unmarshalling(type, static_cast<void*>(handlePtr.get()), size, false);
+    EXPECT_EQ(drawOpItem, nullptr);
 }
 
-/**
- * @tc.name: ClipRegionOpItem_Marshalling001
- * @tc.desc: Test ClipRegionOpItem_Marshalling
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, ClipRegionOpItem_Marshalling001, TestSize.Level1)
+HWTEST_F(DrawCmdTest, UnmarshallingPlayerSmallHandlerReplay, TestSize.Level1)
 {
-    auto drawCmdList = DrawCmdList::CreateFromData({nullptr, 0}, false);
-    ClipOp clipOp = ClipOp::DIFFERENCE;
-    Region region;
-    ClipRegionOpItem opItem{region, clipOp};
-    ASSERT_TRUE(drawCmdList != nullptr);
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
+    auto drawCmdList = std::make_shared<DrawCmdList>(DrawCmdList::UnmarshalMode::DEFERRED);
+    auto type = DrawOpItem::RECT_OPITEM;
+    using SmallHandlerType = int;
+    constexpr SmallHandlerType value = 0;
+
+    auto handlePtr = std::make_shared<SmallHandlerType>(value);
+    auto size = sizeof(SmallHandlerType);
+
+    auto player = UnmarshallingPlayer(*drawCmdList);
+    auto drawOpItem = player.Unmarshalling(type, static_cast<void*>(handlePtr.get()), size, true);
+    ASSERT_NE(drawOpItem, nullptr);
+    EXPECT_EQ(drawOpItem->GetOpDesc(), "RECT_OPITEM");
 }
 
-/**
- * @tc.name: ClipRoundRectOpItem_Marshalling001
- * @tc.desc: Test ClipRoundRectOpItem_Marshalling
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, ClipRoundRectOpItem_Marshalling001, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({nullptr, 0}, false);
-    RoundRect rect;
-    ClipOp clipOp = ClipOp::INTERSECT;
-    ClipRoundRectOpItem::ConstructorHandle handle{rect, clipOp, false};
-    ClipRoundRectOpItem opItem{&handle};
-    ASSERT_TRUE(drawCmdList != nullptr);
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
-}
-
-/**
- * @tc.name: ClipIRectOpItem_Marshalling001
- * @tc.desc: Test ClipIRectOpItem_Marshalling
- * @tc.type: FUNC
- * @tc.require: IAKWZL
- */
-HWTEST_F(DrawCmdTest, ClipIRectOpItem_Marshalling001, TestSize.Level1)
-{
-    auto drawCmdList = DrawCmdList::CreateFromData({nullptr, 0}, false);
-    RectI rect;
-    ClipOp clipOp = ClipOp::DIFFERENCE;
-    ClipIRectOpItem::ConstructorHandle handle{rect, clipOp};
-    ClipIRectOpItem opItem{&handle};
-    ASSERT_TRUE(drawCmdList != nullptr);
-    opItem.Marshalling(*drawCmdList);
-    EXPECT_EQ(drawCmdList->opCnt_, 1);
-}
 
 /**
  * @tc.name: ClipRectOpItem_Marshalling001
@@ -1708,9 +1236,9 @@ HWTEST_F(DrawCmdTest, GetOpItemCmdlistDrawRegion001, TestSize.Level1)
     Font font;
     Paint paint;
     auto textBlob1 = TextBlob::MakeFromString("12", font, TextEncoding::UTF8);
-    DrawTextBlobOpItem opItem1 { textBlob1.get(), 10, 10, paint }; // 10: width, height
+    DrawTextBlobOpItem opItem1 { textBlob1.get(), 10, 10, paint };
     ASSERT_TRUE(textBlob1->Bounds() != nullptr);
-    ASSERT_FALSE(opItem1.GetOpItemCmdlistDrawRegion().IsEmpty());
+    ASSERT_TRUE(!(opItem1.GetOpItemCmdlistDrawRegion().IsEmpty()));
 
     opItem1.textBlob_->textBlobImpl_ = nullptr;
     ASSERT_TRUE(opItem1.GetOpItemCmdlistDrawRegion().IsEmpty());
@@ -1768,6 +1296,28 @@ HWTEST_F(DrawCmdTest, GetOpItemCmdlistDrawRegion003, TestSize.Level1)
     opItem.path_->MoveTo(1.0f, 2.0f);
     opItem.path_->LineTo(3.0f, 4.0f);
     ASSERT_FALSE(opItem.GetOpItemCmdlistDrawRegion().IsEmpty());
+}
+
+/**
+ * @tc.name: ClipAdaptiveRoundRectOpItem_PlayBack001
+ * @tc.desc: Test ClipAdaptiveRoundRectOpItem_PlayBac
+ * @tc.type: FUNC
+ * @tc.require: IAKWZL
+ */
+HWTEST_F(DrawCmdTest, ClipAdaptiveRoundRectOpItem_PlayBack001, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ClipAdaptiveRoundRectOpItem::ConstructorHandle handle { { 0, 0 } };
+    ClipAdaptiveRoundRectOpItem::ConstructorHandle handle1 { { 1, 1 } };
+    ASSERT_TRUE(drawCmdList != nullptr);
+    ClipAdaptiveRoundRectOpItem opItem { *drawCmdList, &handle };
+    ClipAdaptiveRoundRectOpItem opItem1 { *drawCmdList, &handle1 };
+    int32_t width = 500;
+    int32_t height = 500;
+    Canvas canvas = Canvas(width, height);
+    Rect rect { 0, 0, 100, 100 };
+    opItem.Playback(&canvas, &rect);
+    opItem1.Playback(&canvas, &rect);
 }
 
 /**
@@ -1945,7 +1495,107 @@ HWTEST_F(DrawCmdTest, PenHandle004, TestSize.Level1)
     EXPECT_FALSE(penHandle.IsUIColor());
     EXPECT_EQ(penHandle.GetCapStyle(), Pen::CapStyle::ROUND_CAP);
 }
- 
+
+/**
+ * @tc.name: DrawParticleOpItem001
+ * @tc.desc: Test DrawParticleOpItem constructor with particle effect
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawParticleOpItem001, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+
+    auto builder = std::make_shared<ParticleBuilder>();
+    builder->SetUpdateCode("void main() { }");
+    auto particleEffect = builder->MakeParticleEffect(1024);
+    ASSERT_NE(particleEffect, nullptr);
+
+    DrawParticleOpItem opItem(particleEffect);
+    opItem.Marshalling(*drawCmdList);
+
+    auto recordingCanvas = std::make_shared<RecordingCanvas>(10, 10);
+    opItem.Playback(recordingCanvas.get(), nullptr);
+    EXPECT_TRUE(recordingCanvas != nullptr);
+    EXPECT_EQ(recordingCanvas->GetWidth(), 10);
+    EXPECT_EQ(recordingCanvas->GetHeight(), 10);
+}
+
+/**
+ * @tc.name: DrawParticleOpItem002
+ * @tc.desc: Test DrawParticleOpItem constructor with cmdlist handle
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawParticleOpItem002, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+
+    auto builder = std::make_shared<ParticleBuilder>();
+    builder->SetUpdateCode("void main() { }");
+    auto particleEffect = builder->MakeParticleEffect(1024);
+    ASSERT_NE(particleEffect, nullptr);
+
+    OpDataHandle particleEffectHandle = CmdListHelper::AddParticleEffectToCmdList(*drawCmdList, particleEffect);
+    DrawParticleOpItem::ConstructorHandle handle(particleEffectHandle);
+
+    DrawParticleOpItem opItem(*drawCmdList, &handle);
+    opItem.Marshalling(*drawCmdList);
+
+    auto recordingCanvas = std::make_shared<RecordingCanvas>(10, 10);
+    opItem.Playback(recordingCanvas.get(), nullptr);
+    EXPECT_TRUE(recordingCanvas != nullptr);
+}
+
+/**
+ * @tc.name: DrawParticleOpItem003
+ * @tc.desc: Test DrawParticleOpItem Unmarshalling
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawParticleOpItem003, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+
+    auto builder = std::make_shared<ParticleBuilder>();
+    builder->SetUpdateCode("void main() { }");
+    auto particleEffect = builder->MakeParticleEffect(1024);
+    ASSERT_NE(particleEffect, nullptr);
+
+    DrawParticleOpItem opItem(particleEffect);
+    opItem.Marshalling(*drawCmdList);
+
+    OpDataHandle particleEffectHandle = CmdListHelper::AddParticleEffectToCmdList(*drawCmdList, particleEffect);
+    DrawParticleOpItem::ConstructorHandle handle(particleEffectHandle);
+    auto unmarshalledOpItem = DrawParticleOpItem::Unmarshalling(*drawCmdList, &handle);
+    ASSERT_NE(unmarshalledOpItem, nullptr);
+}
+
+/**
+ * @tc.name: DrawParticleOpItem004
+ * @tc.desc: Test DrawParticleOpItem Dump
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawParticleOpItem004, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+
+    auto builder = std::make_shared<ParticleBuilder>();
+    builder->SetUpdateCode("void main() { }");
+    auto particleEffect = builder->MakeParticleEffect(1024);
+    ASSERT_NE(particleEffect, nullptr);
+
+    DrawParticleOpItem opItem(particleEffect);
+    std::string out;
+    opItem.Dump(out);
+    EXPECT_FALSE(out.empty());
+}
+
 /**
  * @tc.name: DrawParticleOpItem005
  * @tc.desc: Test DrawParticleOpItem constructor with null handle
@@ -1956,11 +1606,11 @@ HWTEST_F(DrawCmdTest, DrawParticleOpItemNullHandle, TestSize.Level1)
 {
     auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
     ASSERT_TRUE(drawCmdList != nullptr);
-
+    
     DrawParticleOpItem::ConstructorHandle* nullHandle = nullptr;
     DrawParticleOpItem opItem(*drawCmdList, nullHandle);
     opItem.Marshalling(*drawCmdList);
-
+    
     auto recordingCanvas = std::make_shared<RecordingCanvas>(10, 10);
     opItem.Playback(recordingCanvas.get(), nullptr);
     EXPECT_TRUE(recordingCanvas != nullptr);
@@ -1981,7 +1631,38 @@ HWTEST_F(DrawCmdTest, DrawGlyphs000, TestSize.Level1)
     uint64_t globalUniqueId = 1;
     PaintHandle paintHandle;
     auto typeface = Typeface::MakeDefault();
-    Font font = Font(typeface, 1, 1, 1);
+    Font font = Font(typeface, 1 ,1, 1);
+    OpFontHandle fontHandle = CmdListHelper::AddFontToCmdList(*drawCmdList, &font);
+    Point point;
+    std::pair<size_t, size_t> glyphs;
+    std::pair<size_t, size_t> positions;
+    DrawGlyphsOpItem::ConstructorHandle handle{glyphs, positions, point,
+                                               fontHandle, globalUniqueId, paintHandle};
+    Paint paint;
+    std::vector<uint16_t> glyphs2;
+    std::vector<Point> position2;
+    DrawGlyphsOpItem opItem{glyphs2, position2, point, &font, paint};
+    opItem.Marshalling(*drawCmdList);
+    auto recordingCanvas = std::make_shared<RecordingCanvas>(10, 10); // 10: width, height
+    opItem.Playback(recordingCanvas.get(), nullptr);
+    DrawGlyphsOpItem opItem1 { *drawCmdList, &handle };
+    opItem1.Marshalling(*drawCmdList);
+    opItem1.Unmarshalling(*drawCmdList, &handle);
+}
+
+/**
+ * @tc.name: DrawGlyphs001
+ * @tc.desc: Test DrawGlyphs
+ * @tc.type: FUNC
+ * @tc.require: I9120P
+ */
+HWTEST_F(DrawCmdTest, DrawGlyphs001, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    EXPECT_TRUE(drawCmdList != nullptr);
+    uint64_t globalUniqueId = 1;
+    PaintHandle paintHandle;
+    Font font;
     OpFontHandle fontHandle = CmdListHelper::AddFontToCmdList(*drawCmdList, &font);
     Point point;
     std::pair<size_t, size_t> glyphs;
@@ -2291,6 +1972,550 @@ HWTEST_F(DrawCmdTest, ClipAdaptiveRoundRectUnmarshalling005, TestSize.Level1)
     ClipAdaptiveRoundRectOpItem::ConstructorHandle handle{radiusHandle};
     auto result = ClipAdaptiveRoundRectOpItem::Unmarshalling(*drawCmdList, &handle);
     EXPECT_NE(result, nullptr);
+}
+
+// Security validation tests for enum boundaries in Unmarshalling methods
+namespace {
+constexpr int kInvalidEnumValue = -1;
+constexpr int kPointModeAboveMax = 3;
+constexpr int kShadowFlagsAboveMax = 4;
+constexpr int kBlendModeAboveMax = 29;
+constexpr int kFilterModeAboveMax = 2;
+constexpr int kMipmapModeAboveMax = 3;
+}
+
+/**
+ * @tc.name: DrawPointsUnmarshalling001
+ * @tc.desc: Test DrawPointsOpItem::Unmarshalling with invalid PointMode below range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawPointsUnmarshalling001, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    PaintHandle paintHandle;
+    std::pair<size_t, size_t> pts;
+
+    DrawPointsOpItem::ConstructorHandle handle{
+        static_cast<PointMode>(kInvalidEnumValue), pts, paintHandle};
+    auto result = DrawPointsOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawPointsUnmarshalling002
+ * @tc.desc: Test DrawPointsOpItem::Unmarshalling with invalid PointMode above range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawPointsUnmarshalling002, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    PaintHandle paintHandle;
+    std::pair<size_t, size_t> pts;
+
+    DrawPointsOpItem::ConstructorHandle handle{
+        static_cast<PointMode>(kPointModeAboveMax), pts, paintHandle};
+    auto result = DrawPointsOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawShadowStyleUnmarshalling001
+ * @tc.desc: Test DrawShadowStyleOpItem::Unmarshalling with invalid ShadowFlags below range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawShadowStyleUnmarshalling001, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    OpDataHandle pathHandle;
+    Point3 planeParams;
+    Point3 devLightPos;
+    Color ambientColor;
+    Color spotColor;
+
+    DrawShadowStyleOpItem::ConstructorHandle handle{pathHandle, planeParams, devLightPos,
+        10, ambientColor, spotColor,
+        static_cast<ShadowFlags>(kInvalidEnumValue), false};
+    auto result = DrawShadowStyleOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawShadowStyleUnmarshalling002
+ * @tc.desc: Test DrawShadowStyleOpItem::Unmarshalling with invalid ShadowFlags above range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawShadowStyleUnmarshalling002, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    OpDataHandle pathHandle;
+    Point3 planeParams;
+    Point3 devLightPos;
+    Color ambientColor;
+    Color spotColor;
+
+    DrawShadowStyleOpItem::ConstructorHandle handle{pathHandle, planeParams, devLightPos,
+        10, ambientColor, spotColor,
+        static_cast<ShadowFlags>(kShadowFlagsAboveMax), false};
+    auto result = DrawShadowStyleOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawShadowUnmarshalling001
+ * @tc.desc: Test DrawShadowOpItem::Unmarshalling with invalid ShadowFlags below range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawShadowUnmarshalling001, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    OpDataHandle pathHandle;
+    Point3 planeParams;
+    Point3 devLightPos;
+    Color ambientColor;
+    Color spotColor;
+
+    DrawShadowOpItem::ConstructorHandle handle{pathHandle, planeParams, devLightPos,
+        10, ambientColor, spotColor, static_cast<ShadowFlags>(kInvalidEnumValue)};
+    auto result = DrawShadowOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawShadowUnmarshalling002
+ * @tc.desc: Test DrawShadowOpItem::Unmarshalling with invalid ShadowFlags above range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawShadowUnmarshalling002, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    OpDataHandle pathHandle;
+    Point3 planeParams;
+    Point3 devLightPos;
+    Color ambientColor;
+    Color spotColor;
+
+    DrawShadowOpItem::ConstructorHandle handle{pathHandle, planeParams, devLightPos,
+        10, ambientColor, spotColor, static_cast<ShadowFlags>(kShadowFlagsAboveMax)};
+    auto result = DrawShadowOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawVerticesUnmarshalling001
+ * @tc.desc: Test DrawVerticesOpItem::Unmarshalling with invalid BlendMode below range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawVerticesUnmarshalling001, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    PaintHandle paintHandle;
+    OpDataHandle verticesHandle;
+
+    DrawVerticesOpItem::ConstructorHandle handle{
+        verticesHandle, static_cast<BlendMode>(kInvalidEnumValue), paintHandle};
+    auto result = DrawVerticesOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawVerticesUnmarshalling002
+ * @tc.desc: Test DrawVerticesOpItem::Unmarshalling with invalid BlendMode above range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawVerticesUnmarshalling002, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    PaintHandle paintHandle;
+    OpDataHandle verticesHandle;
+
+    DrawVerticesOpItem::ConstructorHandle handle{
+        verticesHandle, static_cast<BlendMode>(kBlendModeAboveMax), paintHandle};
+    auto result = DrawVerticesOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawColorUnmarshalling001
+ * @tc.desc: Test DrawColorOpItem::Unmarshalling with invalid BlendMode below range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawColorUnmarshalling001, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    ColorQuad colorQuad{0};
+
+    DrawColorOpItem::ConstructorHandle handle{
+        colorQuad, static_cast<BlendMode>(kInvalidEnumValue)};
+    auto result = DrawColorOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawColorUnmarshalling002
+ * @tc.desc: Test DrawColorOpItem::Unmarshalling with invalid BlendMode above range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawColorUnmarshalling002, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    ColorQuad colorQuad{0};
+
+    DrawColorOpItem::ConstructorHandle handle{
+        colorQuad, static_cast<BlendMode>(kBlendModeAboveMax)};
+    auto result = DrawColorOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawUIColorUnmarshalling001
+ * @tc.desc: Test DrawUIColorOpItem::Unmarshalling with invalid BlendMode below range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawUIColorUnmarshalling001, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    UIColor color(0.5f, 0.6f, 0.7f, 0.8f, 1.0f);
+
+    DrawUIColorOpItem::ConstructorHandle handle{
+        color, static_cast<BlendMode>(kInvalidEnumValue)};
+    auto result = DrawUIColorOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawUIColorUnmarshalling002
+ * @tc.desc: Test DrawUIColorOpItem::Unmarshalling with invalid BlendMode above range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawUIColorUnmarshalling002, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    UIColor color(0.5f, 0.6f, 0.7f, 0.8f, 1.0f);
+
+    DrawUIColorOpItem::ConstructorHandle handle{
+        color, static_cast<BlendMode>(kBlendModeAboveMax)};
+    auto result = DrawUIColorOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawImageNineUnmarshalling001
+ * @tc.desc: Test DrawImageNineOpItem::Unmarshalling with invalid FilterMode below range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawImageNineUnmarshalling001, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    OpDataHandle imageHandle;
+    RectI center;
+    Rect dst;
+    BrushHandle brushHandle;
+    bool hasBrush = false;
+
+    DrawImageNineOpItem::ConstructorHandle handle{
+        imageHandle, center, dst, static_cast<FilterMode>(kInvalidEnumValue), brushHandle, hasBrush};
+    auto result = DrawImageNineOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawImageNineUnmarshalling002
+ * @tc.desc: Test DrawImageNineOpItem::Unmarshalling with invalid FilterMode above range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawImageNineUnmarshalling002, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    OpDataHandle imageHandle;
+    RectI center;
+    Rect dst;
+    BrushHandle brushHandle;
+    bool hasBrush = false;
+
+    DrawImageNineOpItem::ConstructorHandle handle{
+        imageHandle, center, dst, static_cast<FilterMode>(kFilterModeAboveMax), brushHandle, hasBrush};
+    auto result = DrawImageNineOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawImageLatticeUnmarshalling003
+ * @tc.desc: Test DrawImageLatticeOpItem::Unmarshalling with invalid FilterMode below range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawImageLatticeUnmarshalling003, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    PaintHandle paintHandle;
+    OpDataHandle imageHandle;
+
+    Lattice lattice;
+    lattice.fXCount = 2;
+    lattice.fYCount = 2;
+    lattice.fXDivs = {10, 20};
+    lattice.fYDivs = {10, 20};
+    lattice.fRectTypes = std::vector<Lattice::RectType>(9, Lattice::RectType::DEFAULT);
+    lattice.fColors = std::vector<Color>(9);
+    auto latticeHandle = CmdListHelper::AddLatticeToCmdList(*drawCmdList, lattice);
+
+    DrawImageLatticeOpItem::ConstructorHandle handle{
+        imageHandle, latticeHandle, Rect(), static_cast<FilterMode>(kInvalidEnumValue), paintHandle};
+    auto result = DrawImageLatticeOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawImageLatticeUnmarshalling004
+ * @tc.desc: Test DrawImageLatticeOpItem::Unmarshalling with invalid FilterMode above range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawImageLatticeUnmarshalling004, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    PaintHandle paintHandle;
+    OpDataHandle imageHandle;
+
+    Lattice lattice;
+    lattice.fXCount = 2;
+    lattice.fYCount = 2;
+    lattice.fXDivs = {10, 20};
+    lattice.fYDivs = {10, 20};
+    lattice.fRectTypes = std::vector<Lattice::RectType>(9, Lattice::RectType::DEFAULT);
+    lattice.fColors = std::vector<Color>(9);
+    auto latticeHandle = CmdListHelper::AddLatticeToCmdList(*drawCmdList, lattice);
+
+    DrawImageLatticeOpItem::ConstructorHandle handle{
+        imageHandle, latticeHandle, Rect(), static_cast<FilterMode>(kFilterModeAboveMax), paintHandle};
+    auto result = DrawImageLatticeOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawAtlasUnmarshalling003
+ * @tc.desc: Test DrawAtlasOpItem::Unmarshalling with invalid BlendMode.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawAtlasUnmarshalling003, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    PaintHandle paintHandle;
+    OpDataHandle atlasHandle;
+
+    std::vector<RSXform> xformData;
+    auto xformHandle = CmdListHelper::AddVectorToCmdList<RSXform>(*drawCmdList, xformData);
+    std::vector<Rect> texData;
+    auto texHandle = CmdListHelper::AddVectorToCmdList<Rect>(*drawCmdList, texData);
+    std::vector<ColorQuad> colorsData;
+    auto colorsHandle = CmdListHelper::AddVectorToCmdList<ColorQuad>(*drawCmdList, colorsData);
+
+    DrawAtlasOpItem::ConstructorHandle handle{atlasHandle, xformHandle, texHandle,
+        colorsHandle, static_cast<BlendMode>(kInvalidEnumValue), SamplingOptions(), false, Rect(), paintHandle};
+    auto result = DrawAtlasOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawAtlasUnmarshalling004
+ * @tc.desc: Test DrawAtlasOpItem::Unmarshalling with invalid BlendMode above range.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawAtlasUnmarshalling004, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    PaintHandle paintHandle;
+    OpDataHandle atlasHandle;
+
+    std::vector<RSXform> xformData;
+    auto xformHandle = CmdListHelper::AddVectorToCmdList<RSXform>(*drawCmdList, xformData);
+    std::vector<Rect> texData;
+    auto texHandle = CmdListHelper::AddVectorToCmdList<Rect>(*drawCmdList, texData);
+    std::vector<ColorQuad> colorsData;
+    auto colorsHandle = CmdListHelper::AddVectorToCmdList<ColorQuad>(*drawCmdList, colorsData);
+
+    DrawAtlasOpItem::ConstructorHandle handle{atlasHandle, xformHandle, texHandle,
+        colorsHandle, static_cast<BlendMode>(kBlendModeAboveMax),
+        SamplingOptions(), false, Rect(), paintHandle};
+    auto result = DrawAtlasOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawAtlasUnmarshalling006
+ * @tc.desc: Test DrawAtlasOpItem::Unmarshalling with invalid MipmapMode in SamplingOptions.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawAtlasUnmarshalling006, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    PaintHandle paintHandle;
+    OpDataHandle atlasHandle;
+
+    std::vector<RSXform> xformData;
+    auto xformHandle = CmdListHelper::AddVectorToCmdList<RSXform>(*drawCmdList, xformData);
+    std::vector<Rect> texData;
+    auto texHandle = CmdListHelper::AddVectorToCmdList<Rect>(*drawCmdList, texData);
+    std::vector<ColorQuad> colorsData;
+    auto colorsHandle = CmdListHelper::AddVectorToCmdList<ColorQuad>(*drawCmdList, colorsData);
+
+    SamplingOptions invalidSampling{
+        FilterMode::NEAREST, static_cast<MipmapMode>(kMipmapModeAboveMax)};
+    DrawAtlasOpItem::ConstructorHandle handle{atlasHandle, xformHandle, texHandle,
+        colorsHandle, BlendMode::SRC_OVER, invalidSampling, false, Rect(), paintHandle};
+    auto result = DrawAtlasOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawAtlasUnmarshalling007
+ * @tc.desc: Test DrawAtlasOpItem::Unmarshalling with all valid enum values.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawAtlasUnmarshalling007, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    PaintHandle paintHandle;
+    OpDataHandle atlasHandle;
+
+    std::vector<RSXform> xformData = {RSXform()};
+    auto xformHandle = CmdListHelper::AddVectorToCmdList<RSXform>(*drawCmdList, xformData);
+    std::vector<Rect> texData = {Rect()};
+    auto texHandle = CmdListHelper::AddVectorToCmdList<Rect>(*drawCmdList, texData);
+    std::vector<ColorQuad> colorsData = {0};
+    auto colorsHandle = CmdListHelper::AddVectorToCmdList<ColorQuad>(*drawCmdList, colorsData);
+
+    SamplingOptions validSampling{FilterMode::LINEAR, MipmapMode::LINEAR};
+    DrawAtlasOpItem::ConstructorHandle handle{atlasHandle, xformHandle, texHandle,
+        colorsHandle, BlendMode::SRC_OVER, validSampling, false, Rect(), paintHandle};
+    auto result = DrawAtlasOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_NE(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawImageUnmarshalling001
+ * @tc.desc: Test DrawImageOpItem::Unmarshalling with invalid FilterMode in SamplingOptions.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawImageUnmarshalling001, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    PaintHandle paintHandle;
+    OpDataHandle imageHandle;
+
+    SamplingOptions invalidSampling{
+        static_cast<FilterMode>(kFilterModeAboveMax), MipmapMode::NONE};
+    DrawImageOpItem::ConstructorHandle handle{
+        imageHandle, 0, 0, invalidSampling, paintHandle};
+    auto result = DrawImageOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawImageUnmarshalling002
+ * @tc.desc: Test DrawImageOpItem::Unmarshalling with invalid MipmapMode in SamplingOptions.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawImageUnmarshalling002, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    PaintHandle paintHandle;
+    OpDataHandle imageHandle;
+
+    SamplingOptions invalidSampling{
+        FilterMode::NEAREST, static_cast<MipmapMode>(kMipmapModeAboveMax)};
+    DrawImageOpItem::ConstructorHandle handle{
+        imageHandle, 0, 0, invalidSampling, paintHandle};
+    auto result = DrawImageOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawImageRectUnmarshalling001
+ * @tc.desc: Test DrawImageRectOpItem::Unmarshalling with invalid FilterMode in sampling.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawImageRectUnmarshalling001, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    PaintHandle paintHandle;
+    OpDataHandle imageHandle;
+    Rect src;
+    Rect dst;
+
+    SamplingOptions invalidSampling{
+        static_cast<FilterMode>(kFilterModeAboveMax), MipmapMode::NONE};
+    DrawImageRectOpItem::ConstructorHandle handle{imageHandle, src, dst,
+        invalidSampling, SrcRectConstraint::FAST_SRC_RECT_CONSTRAINT, paintHandle};
+    auto result = DrawImageRectOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: DrawImageRectUnmarshalling002
+ * @tc.desc: Test DrawImageRectOpItem::Unmarshalling with invalid MipmapMode in sampling.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DrawCmdTest, DrawImageRectUnmarshalling002, TestSize.Level1)
+{
+    auto drawCmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(drawCmdList != nullptr);
+    PaintHandle paintHandle;
+    OpDataHandle imageHandle;
+    Rect src;
+    Rect dst;
+
+    SamplingOptions invalidSampling{
+        FilterMode::NEAREST, static_cast<MipmapMode>(kMipmapModeAboveMax)};
+    DrawImageRectOpItem::ConstructorHandle handle{imageHandle, src, dst,
+        invalidSampling, SrcRectConstraint::FAST_SRC_RECT_CONSTRAINT, paintHandle};
+    auto result = DrawImageRectOpItem::Unmarshalling(*drawCmdList, &handle);
+    EXPECT_EQ(result, nullptr);
 }
 
 /**

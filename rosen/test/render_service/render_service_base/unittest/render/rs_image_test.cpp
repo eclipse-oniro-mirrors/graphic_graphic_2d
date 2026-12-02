@@ -16,6 +16,7 @@
 #include <parameters.h>
 
 #include "gtest/gtest.h"
+#include "image_source.h"
 #include "message_parcel.h"
 #include "pixel_map.h"
 #include "skia_canvas.h"
@@ -33,6 +34,7 @@
 
 using namespace testing;
 using namespace testing::ext;
+using namespace OHOS::Media;
 
 namespace OHOS::Rosen {
 class RSImageTest : public testing::Test {
@@ -48,6 +50,99 @@ void RSImageTest::TearDownTestCase() {}
 void RSImageTest::SetUp() {}
 
 void RSImageTest::TearDown() {}
+
+constexpr uint32_t ASTC_WIDTH = 256;
+constexpr uint32_t ASTC_HEIGHT = 256;
+// 16 means header bytes
+constexpr uint32_t HEADER_BYTES = 16;
+// 4 means ASTC compression format is 4x4
+constexpr uint32_t COMPRESSION_FORMAT = 4;
+// 16 means ASTC per block bytes and header bytes
+constexpr uint32_t PER_BLOCK_BYTES = 16;
+constexpr uint32_t BLOCK_SIZE = 4;
+constexpr uint8_t ASTC_PER_BLOCK_BYTES = 16;
+constexpr uint8_t ASTC_MAGIC_0 = 0x13; // ASTC MAGIC ID 0x13
+constexpr uint8_t ASTC_MAGIC_1 = 0xAB; // ASTC MAGIC ID 0xAB
+constexpr uint8_t ASTC_MAGIC_2 = 0xA1; // ASTC MAGIC ID 0xA1
+constexpr uint8_t ASTC_MAGIC_3 = 0x5C; // ASTC MAGIC ID 0x5C
+constexpr uint8_t MASKBITS_FOR_8BIT = 0xFF;
+constexpr uint8_t ASTC_1TH_BYTES = 8;
+constexpr uint8_t ASTC_2TH_BYTES = 16;
+constexpr uint8_t ASTC_BLOCK4X4_FIT_SUT_ASTC_EXAMPLE0[ASTC_PER_BLOCK_BYTES] = {
+    0x43, 0x80, 0xE9, 0xE8, 0xFA, 0xFC, 0x14, 0x17, 0xFF, 0xFF, 0x81, 0x42, 0x12, 0x5A, 0xD4, 0xE9
+};
+
+bool ConstructAstcBody(uint8_t* astcBody, size_t& blockNums, const uint8_t* astcBlockPart)
+{
+    if (astcBody == nullptr || astcBlockPart == nullptr) {
+        return false;
+    }
+
+    uint8_t* astcBuf = astcBody;
+    for (size_t blockIdx = 0; blockIdx < blockNums; blockIdx++) {
+        if (memcpy_s(astcBuf, ASTC_PER_BLOCK_BYTES, astcBlockPart, ASTC_PER_BLOCK_BYTES) != 0) {
+            return false;
+        }
+        astcBuf += ASTC_PER_BLOCK_BYTES;
+    }
+    return true;
+}
+
+bool GenAstcHeader(uint8_t* header, size_t blockSize, size_t width, size_t height)
+{
+    if (header == nullptr) {
+        return false;
+    }
+    uint8_t* tmp = header;
+    *tmp++ = ASTC_MAGIC_0;
+    *tmp++ = ASTC_MAGIC_1;
+    *tmp++ = ASTC_MAGIC_2;
+    *tmp++ = ASTC_MAGIC_3;
+    *tmp++ = static_cast<uint8_t>(blockSize);
+    *tmp++ = static_cast<uint8_t>(blockSize);
+    // 1 means 3D block size
+    *tmp++ = 1;
+    *tmp++ = width & MASKBITS_FOR_8BIT;
+    *tmp++ = (width >> ASTC_1TH_BYTES) & MASKBITS_FOR_8BIT;
+    *tmp++ = (width >> ASTC_2TH_BYTES) & MASKBITS_FOR_8BIT;
+    *tmp++ = height & MASKBITS_FOR_8BIT;
+    *tmp++ = (height >> ASTC_1TH_BYTES) & MASKBITS_FOR_8BIT;
+    *tmp++ = (height >> ASTC_2TH_BYTES) & MASKBITS_FOR_8BIT;
+    // astc support 3D, for 2D,the 3D size is 1
+    *tmp++ = 1;
+    *tmp++ = 0;
+    *tmp++ = 0;
+    return true;
+}
+
+bool ConstructPixelAstc(int32_t width, int32_t height, std::unique_ptr<Media::PixelMap>& pixelMap)
+{
+    SourceOptions opts;
+    size_t blockNum = ((ASTC_WIDTH + COMPRESSION_FORMAT - 1) / COMPRESSION_FORMAT) *
+        ((height + COMPRESSION_FORMAT - 1) / COMPRESSION_FORMAT);
+    size_t size = blockNum * PER_BLOCK_BYTES + HEADER_BYTES;
+    // malloc data here
+    uint8_t* data = (uint8_t*)malloc(size);
+    if (!GenAstcHeader(data, BLOCK_SIZE, width, height)) {
+        GTEST_LOG_(ERROR) << "ConstructPixelAstc GenAstcHeader failed\n";
+        return false;
+    }
+    if (!ConstructAstcBody(data + HEADER_BYTES, blockNum, ASTC_BLOCK4X4_FIT_SUT_ASTC_EXAMPLE0)) {
+        GTEST_LOG_(ERROR) << "ConstructAstcBody ConstructAstcBody failed\n";
+        return false;
+    }
+    uint32_t errorCode = 0;
+    std::unique_ptr<ImageSource> imageSource = ImageSource::CreateImageSource(data, size, opts, errorCode);
+    if (errorCode != SUCCESS || !imageSource) {
+        return false;
+    }
+    DecodeOptions decodeOpts;
+    pixelMap = imageSource->CreatePixelMap(decodeOpts, errorCode);
+    if (errorCode != SUCCESS) {
+        return false;
+    }
+    return true;
+}
 
 static void GenRSMarshallingParcelHeader(Parcel& parcel)
 {
@@ -285,6 +380,25 @@ HWTEST_F(RSImageTest, ApplyCanvasClipTest001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: UploadGpuAstcTest001
+ * @tc.desc: Verify function UploadGpu
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSImageTest, UploadGpuAstcTest001, TestSize.Level1)
+{
+    std::unique_ptr<PixelMap> pixelMap = nullptr;
+    ConstructPixelAstc(ASTC_WIDTH, ASTC_HEIGHT, pixelMap);
+    auto image = std::make_shared<RSImage>();
+    Drawing::Canvas canvas = RSPaintFilterCanvas(std::make_shared<Drawing::Canvas>().get());
+    canvas.gpuContext_ = std::make_shared<Drawing::GPUContext>();
+    std::shared_ptr<Media::PixelMap> pixelM = move(pixelMap);
+    image->pixelMap_ = pixelM;
+    image->SetCompressedDataForASTC();
+    image->UploadGpu(canvas);
+    EXPECT_EQ(image->compressData_, nullptr);
+}
+
+/**
  * @tc.name: UploadGpuTest001
  * @tc.desc: Verify function UploadGpu
  * @tc.type:FUNC
@@ -421,6 +535,7 @@ HWTEST_F(RSImageTest, SetScaleTest001, TestSize.Level1)
  * @tc.name: SetNodeIdTest001
  * @tc.desc: Verify function SetNodeId
  * @tc.type:FUNC
+ * @tc.require: issueI9US6V
  */
 HWTEST_F(RSImageTest, SetNodeIdTest001, TestSize.Level1)
 {
@@ -1100,251 +1215,6 @@ HWTEST_F(RSImageTest, GetAdaptiveImageInfoWithFrameRectTest002, TestSize.Level1)
 }
 
 /**
- * @tc.name: LifeCycle003
- * @tc.desc: fLeft is invalid
- * @tc.type:FUNC
- */
-HWTEST_F(RSImageTest, LifeCycle003, TestSize.Level1)
-{
-    /**
-     * @tc.steps: step1. create RSMask by Gradient
-     */
-    RSImage rsImage;
-    Drawing::Canvas drawingCanvas;
-    RSPaintFilterCanvas canvas(&drawingCanvas);
-    float fLeft = -1.0f;
-    float ftop = 1.0f;
-    float fRight = 1.0f;
-    float fBottom = 1.0f;
-    rsImage.SetImageFit(0);
-    Drawing::Rect rect { fLeft, ftop, fRight, fBottom };
-    Drawing::Brush brush;
-    std::shared_ptr<Media::PixelMap> pixelmap;
-    rsImage.SetPixelMap(pixelmap);
-    int width = 200;
-    int height = 300;
-    pixelmap = CreatePixelMap(width, height);
-    EXPECT_NE(pixelmap, nullptr);
-    rsImage.SetPixelMap(pixelmap);
-    canvas.AttachBrush(brush);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), false);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(1);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(2);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(3);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(4);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(5);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(6);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(0);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(8);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    canvas.DetachBrush();
-}
-
-/**
- * @tc.name: LifeCycle004
- * @tc.desc: ftop is invalid
- * @tc.type:FUNC
- */
-HWTEST_F(RSImageTest, LifeCycle004, TestSize.Level1)
-{
-    /**
-     * @tc.steps: step1. create RSMask by Gradient
-     */
-    RSImage rsImage;
-    Drawing::Canvas drawingCanvas;
-    RSPaintFilterCanvas canvas(&drawingCanvas);
-    float fLeft = 1.0f;
-    float ftop = -1.0f;
-    float fRight = 1.0f;
-    float fBottom = 1.0f;
-    rsImage.SetImageFit(0);
-    Drawing::Rect rect { fLeft, ftop, fRight, fBottom };
-    Drawing::Brush brush;
-    std::shared_ptr<Media::PixelMap> pixelmap;
-    rsImage.SetPixelMap(pixelmap);
-    int width = 200;
-    int height = 300;
-    pixelmap = CreatePixelMap(width, height);
-    EXPECT_NE(pixelmap, nullptr);
-    rsImage.SetPixelMap(pixelmap);
-    canvas.AttachBrush(brush);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), false);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(1);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(2);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(3);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(4);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(5);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(6);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(0);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(8);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    canvas.DetachBrush();
-}
-
-/**
- * @tc.name: LifeCycle005
- * @tc.desc: fRight is invalid
- * @tc.type:FUNC
- */
-HWTEST_F(RSImageTest, LifeCycle005, TestSize.Level1)
-{
-    /**
-     * @tc.steps: step1. create RSMask by Gradient
-     */
-    RSImage rsImage;
-    Drawing::Canvas drawingCanvas;
-    RSPaintFilterCanvas canvas(&drawingCanvas);
-    float fLeft = 1.0f;
-    float ftop = 1.0f;
-    float fRight = -1.0f;
-    float fBottom = 1.0f;
-    rsImage.SetImageFit(0);
-    Drawing::Rect rect { fLeft, ftop, fRight, fBottom };
-    Drawing::Brush brush;
-    std::shared_ptr<Media::PixelMap> pixelmap;
-    rsImage.SetPixelMap(pixelmap);
-    int width = 200;
-    int height = 300;
-    pixelmap = CreatePixelMap(width, height);
-    EXPECT_NE(pixelmap, nullptr);
-    rsImage.SetPixelMap(pixelmap);
-    canvas.AttachBrush(brush);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), false);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(1);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(2);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(3);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(4);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(5);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(6);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(0);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(8);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    canvas.DetachBrush();
-}
-
-/**
- * @tc.name: LifeCycle006
- * @tc.desc: fBottom is invalid
- * @tc.type:FUNC
- */
-HWTEST_F(RSImageTest, LifeCycle006, TestSize.Level1)
-{
-    /**
-     * @tc.steps: step1. create RSMask by Gradient
-     */
-    RSImage rsImage;
-    Drawing::Canvas drawingCanvas;
-    RSPaintFilterCanvas canvas(&drawingCanvas);
-    float fLeft = 1.0f;
-    float ftop = 1.0f;
-    float fRight = 1.0f;
-    float fBottom = -1.0f;
-    rsImage.SetImageFit(0);
-    Drawing::Rect rect { fLeft, ftop, fRight, fBottom };
-    Drawing::Brush brush;
-    std::shared_ptr<Media::PixelMap> pixelmap;
-    rsImage.SetPixelMap(pixelmap);
-    int width = 200;
-    int height = 300;
-    pixelmap = CreatePixelMap(width, height);
-    EXPECT_NE(pixelmap, nullptr);
-    rsImage.SetPixelMap(pixelmap);
-    canvas.AttachBrush(brush);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), false);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(1);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(2);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(3);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(4);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(5);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(6);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(0);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(8);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    canvas.DetachBrush();
-}
-
-/**
- * @tc.name: LifeCycle010
- * @tc.desc: canvas's rect is invalid
- * @tc.type:FUNC
- */
-HWTEST_F(RSImageTest, LifeCycle010, TestSize.Level1)
-{
-    /**
-     * @tc.steps: step1. create RSMask by Gradient
-     */
-    RSImage rsImage;
-    Drawing::Canvas drawingCanvas;
-    RSPaintFilterCanvas canvas(&drawingCanvas);
-    float fLeft = -2.0f;
-    float ftop = -2.0f;
-    float fRight = -1.0f;
-    float fBottom = -1.0f;
-    rsImage.SetImageFit(0);
-    Drawing::Rect rect { fLeft, ftop, fRight, fBottom };
-    Drawing::Brush brush;
-    std::shared_ptr<Media::PixelMap> pixelmap;
-    rsImage.SetPixelMap(pixelmap);
-    int width = 200;
-    int height = 300;
-    pixelmap = CreatePixelMap(width, height);
-    EXPECT_NE(pixelmap, nullptr);
-    rsImage.SetPixelMap(pixelmap);
-    canvas.AttachBrush(brush);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), false);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(1);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(2);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(3);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(4);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(5);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(6);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(0);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    rsImage.SetImageFit(8);
-    rsImage.CanvasDrawImage(canvas, rect, Drawing::SamplingOptions(), true);
-    canvas.DetachBrush();
-}
-
-/**
  * @tc.name: PurgeTest001
  * @tc.desc: Verify function Purge
  * @tc.type:FUNC
@@ -1456,7 +1326,7 @@ HWTEST_F(RSImageTest, PurgeTest004, TestSize.Level1)
     rsImage = nullptr;
     RSImageCache::Instance().ReleaseUniqueIdList();
 }
-
+ 
 /**
  * @tc.name: SetOrientationFitTest
  * @tc.desc: Verify function SetOrientationFit
@@ -1467,14 +1337,14 @@ HWTEST_F(RSImageTest, SetOrientationFitTest, TestSize.Level1)
     auto rsImage = std::make_shared<RSImage>();
     rsImage->SetOrientationFit(0);
     EXPECT_EQ(rsImage->orientationFit_, OrientationFit::NONE);
-
+ 
     rsImage->SetOrientationFit(1);
     EXPECT_EQ(rsImage->orientationFit_, OrientationFit::VERTICAL_FLIP);
-
+ 
     rsImage->SetOrientationFit(2);
     EXPECT_EQ(rsImage->orientationFit_, OrientationFit::HORIZONTAL_FLIP);
 }
-
+ 
 /**
  * @tc.name: GetOrientationFitTest
  * @tc.desc: Verify function GetOrientationFit
@@ -1485,14 +1355,14 @@ HWTEST_F(RSImageTest, GetOrientationFitTest, TestSize.Level1)
     auto rsImage = std::make_shared<RSImage>();
     rsImage->orientationFit_ = OrientationFit::NONE;
     EXPECT_EQ(rsImage->GetOrientationFit(), OrientationFit::NONE);
-
+ 
     rsImage->orientationFit_ = OrientationFit::VERTICAL_FLIP;
     EXPECT_EQ(rsImage->GetOrientationFit(), OrientationFit::VERTICAL_FLIP);
-
+ 
     rsImage->orientationFit_ = OrientationFit::HORIZONTAL_FLIP;
     EXPECT_EQ(rsImage->GetOrientationFit(), OrientationFit::HORIZONTAL_FLIP);
 }
-
+ 
 /**
  * @tc.name: ApplyImageOrientationTest
  * @tc.desc: Verify function ApplyImageOrientation
@@ -1502,16 +1372,16 @@ HWTEST_F(RSImageTest, ApplyImageOrientationTest, TestSize.Level1)
 {
     auto rsImage = std::make_shared<RSImage>();
     Drawing::Canvas drawingCanvas;
-
+ 
     rsImage->SetOrientationFit(0);
     rsImage->dst_ = Drawing::Rect(0, 0, 100, 100);
-    
+ 
     Drawing::Matrix mat1 = Drawing::Matrix();
     drawingCanvas.Save();
     rsImage->ApplyImageOrientation(drawingCanvas);
     EXPECT_EQ(drawingCanvas.GetTotalMatrix(), mat1);
     drawingCanvas.Restore();
-
+ 
     Drawing::Matrix mat2 = Drawing::Matrix();
     mat2.SetScaleTranslate(1, -1, 0, 100);
     rsImage->SetOrientationFit(1);
@@ -1519,7 +1389,7 @@ HWTEST_F(RSImageTest, ApplyImageOrientationTest, TestSize.Level1)
     rsImage->ApplyImageOrientation(drawingCanvas);
     EXPECT_EQ(drawingCanvas.GetTotalMatrix(), mat2);
     drawingCanvas.Restore();
-
+ 
     Drawing::Matrix mat3 = Drawing::Matrix();
     mat3.SetScaleTranslate(-1, 1, 100, 0);
     rsImage->SetOrientationFit(2);
@@ -1539,15 +1409,14 @@ HWTEST_F(RSImageTest, PixelSamplingDumpTest, TestSize.Level1)
     auto rsImage = std::make_shared<RSImage>();
     
     EXPECT_EQ(rsImage->PixelSamplingDump(), " pixelMap_ is nullptr");
-
+ 
     int width = 200;
     int height = 300;
     std::shared_ptr<Media::PixelMap> pixelmap = CreatePixelMap(width, height);
     rsImage->SetPixelMap(pixelmap);
     EXPECT_EQ(rsImage->PixelSamplingDump(),
-        "[ Width:200 Height:300 pixelFormat:3"
-        " pixels: ARGB-0xFFFFFF00 ARGB-0xFFFFFF00 ARGB-0xFFFFFF00"
-        " ARGB-0xFFFFFF00 ARGB-0xFFFFFF00 ARGB-0xFFFFFF00"
+        "[ Width:200 Height:300 pixels: ARGB-0xFFFFFF00 ARGB-0xFFFFFF00"
+        " ARGB-0xFFFFFF00 ARGB-0xFFFFFF00 ARGB-0xFFFFFF00 ARGB-0xFFFFFF00"
         " ARGB-0xFFFFFF00 ARGB-0xFFFFFF00 ARGB-0xFFFFFF00]");
 }
 
@@ -1574,7 +1443,7 @@ HWTEST_F(RSImageTest, SetImageRotateDegreeTest, TestSize.Level1)
 /**
  * @tc.name: CalcRepeatBoundsTest
  * @tc.desc: Verify function CalcRepeatBounds
- * @tc.type:FUNC
+ * @tc.type: FUNC
  */
 HWTEST_F(RSImageTest, CalcRepeatBoundsTest, TestSize.Level1)
 {

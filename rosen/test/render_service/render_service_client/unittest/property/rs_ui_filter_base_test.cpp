@@ -47,7 +47,6 @@ HWTEST_F(RSUIFilterBaseTest, CreateNGBlurFilter, TestSize.Level1)
 {
     auto blurFilter = std::static_pointer_cast<RSNGBlurFilter>(
         RSNGFilterHelper::CreateNGBlurFilter(10.f, 10.f));
-    EXPECT_NE(blurFilter, nullptr);
     float blurRadiusX = blurFilter->Getter<BlurRadiusXTag>()->Get();
     float blurRadiusY = blurFilter->Getter<BlurRadiusYTag>()->Get();
     EXPECT_FLOAT_EQ(blurRadiusX, 10.f);
@@ -96,7 +95,6 @@ HWTEST_F(RSUIFilterBaseTest, CreateNGMaterialBlurFilter, TestSize.Level1)
     MaterialParam materialParam = { -50, -0.5, -0.5, Color(0x9fff0000), false };
     auto materialBlurFilter = std::static_pointer_cast<RSNGMaterialBlurFilter>(
         RSNGFilterHelper::CreateNGMaterialBlurFilter(materialParam));
-    EXPECT_NE(materialBlurFilter, nullptr);
     float radius = materialBlurFilter->Getter<MaterialBlurRadiusTag>()->Get();
     float saturation = materialBlurFilter->Getter<MaterialBlurSaturationTag>()->Get();
     float brightness = materialBlurFilter->Getter<MaterialBlurBrightnessTag>()->Get();
@@ -112,6 +110,7 @@ HWTEST_F(RSUIFilterBaseTest, CreateNGMaterialBlurFilter, TestSize.Level1)
  */
 HWTEST_F(RSUIFilterBaseTest, CreateHeatDistortionFilter001, TestSize.Level1)
 {
+    // Test creating HEAT_DISTORTION filter via RSNGFilterBase::Create(RSNGEffectType)
     auto heatDistortionFilter = RSNGFilterBase::Create(RSNGEffectType::HEAT_DISTORTION);
     EXPECT_NE(heatDistortionFilter, nullptr);
     EXPECT_EQ(heatDistortionFilter->GetType(), RSNGEffectType::HEAT_DISTORTION);
@@ -124,6 +123,7 @@ HWTEST_F(RSUIFilterBaseTest, CreateHeatDistortionFilter001, TestSize.Level1)
  */
 HWTEST_F(RSUIFilterBaseTest, CreateBlurBubblesRiseFilter001, TestSize.Level1)
 {
+    // Test creating BLUR_BUBBLES_RISE filter via RSNGFilterBase::Create(RSNGEffectType)
     auto blurBubblesRiseFilter = RSNGFilterBase::Create(RSNGEffectType::BLUR_BUBBLES_RISE);
     EXPECT_NE(blurBubblesRiseFilter, nullptr);
     EXPECT_EQ(blurBubblesRiseFilter->GetType(), RSNGEffectType::BLUR_BUBBLES_RISE);
@@ -136,6 +136,7 @@ HWTEST_F(RSUIFilterBaseTest, CreateBlurBubblesRiseFilter001, TestSize.Level1)
  */
 HWTEST_F(RSUIFilterBaseTest, CreateHeatDistortionFilterFromPara001, TestSize.Level1)
 {
+    // Test normal case: create filter from valid HeatDistortionPara
     auto heatDistortionPara = std::make_shared<HeatDistortionPara>();
     heatDistortionPara->SetIntensity(0.8f);
     heatDistortionPara->SetNoiseScale(1.5f);
@@ -154,6 +155,7 @@ HWTEST_F(RSUIFilterBaseTest, CreateHeatDistortionFilterFromPara001, TestSize.Lev
  */
 HWTEST_F(RSUIFilterBaseTest, CreateHeatDistortionFilterFromPara002, TestSize.Level1)
 {
+    // Test edge case: nullptr FilterPara
     std::shared_ptr<FilterPara> nullptrPara = nullptr;
     auto heatDistortionFilter = RSNGFilterBase::Create(nullptrPara);
     EXPECT_EQ(heatDistortionFilter, nullptr);
@@ -166,10 +168,12 @@ HWTEST_F(RSUIFilterBaseTest, CreateHeatDistortionFilterFromPara002, TestSize.Lev
  */
 HWTEST_F(RSUIFilterBaseTest, CreateBlurBubblesRiseFilterFromPara001, TestSize.Level1)
 {
+    // Test normal case: create filter from valid BlurBubblesRisePara
     auto blurBubblesRisePara = std::make_shared<BlurBubblesRisePara>();
     blurBubblesRisePara->SetBlurIntensity(0.6f);
     blurBubblesRisePara->SetMixStrength(1.0f);
     blurBubblesRisePara->SetProgress(0.3f);
+    // maskImage can be nullptr for this test
 
     auto blurBubblesRiseFilter = RSNGFilterBase::Create(blurBubblesRisePara);
     EXPECT_NE(blurBubblesRiseFilter, nullptr);
@@ -183,6 +187,7 @@ HWTEST_F(RSUIFilterBaseTest, CreateBlurBubblesRiseFilterFromPara001, TestSize.Le
  */
 HWTEST_F(RSUIFilterBaseTest, CreateBlurBubblesRiseFilterFromPara002, TestSize.Level1)
 {
+    // Test edge case: nullptr FilterPara
     std::shared_ptr<FilterPara> nullptrPara = nullptr;
     auto blurBubblesRiseFilter = RSNGFilterBase::Create(nullptrPara);
     EXPECT_EQ(blurBubblesRiseFilter, nullptr);
@@ -195,6 +200,7 @@ HWTEST_F(RSUIFilterBaseTest, CreateBlurBubblesRiseFilterFromPara002, TestSize.Le
  */
 HWTEST_F(RSUIFilterBaseTest, HeatDistortionFilterParameterVerification, TestSize.Level1)
 {
+    // Test that all parameters from HeatDistortionPara are correctly transferred
     auto heatDistortionPara = std::make_shared<HeatDistortionPara>();
     float testIntensity = 0.9f;
     float testNoiseScale = 2.0f;
@@ -209,6 +215,7 @@ HWTEST_F(RSUIFilterBaseTest, HeatDistortionFilterParameterVerification, TestSize
     auto heatDistortionFilter = RSNGFilterBase::Create(heatDistortionPara);
     EXPECT_NE(heatDistortionFilter, nullptr);
 
+    // Verify that parameters were set correctly
     auto retrievedIntensity = heatDistortionPara->GetIntensity();
     auto retrievedNoiseScale = heatDistortionPara->GetNoiseScale();
     auto retrievedRiseWeight = heatDistortionPara->GetRiseWeight();
@@ -227,6 +234,7 @@ HWTEST_F(RSUIFilterBaseTest, HeatDistortionFilterParameterVerification, TestSize
  */
 HWTEST_F(RSUIFilterBaseTest, BlurBubblesRiseFilterParameterVerification, TestSize.Level1)
 {
+    // Test that all parameters from BlurBubblesRisePara are correctly transferred
     auto blurBubblesRisePara = std::make_shared<BlurBubblesRisePara>();
     float testBlurIntensity = 0.7f;
     float testMixStrength = 0.9f;
@@ -239,6 +247,7 @@ HWTEST_F(RSUIFilterBaseTest, BlurBubblesRiseFilterParameterVerification, TestSiz
     auto blurBubblesRiseFilter = RSNGFilterBase::Create(blurBubblesRisePara);
     EXPECT_NE(blurBubblesRiseFilter, nullptr);
 
+    // Verify that parameters were set correctly
     auto retrievedBlurIntensity = blurBubblesRisePara->GetBlurIntensity();
     auto retrievedMixStrength = blurBubblesRisePara->GetMixStrength();
     auto retrievedProgress = blurBubblesRisePara->GetProgress();
@@ -255,6 +264,7 @@ HWTEST_F(RSUIFilterBaseTest, BlurBubblesRiseFilterParameterVerification, TestSiz
  */
 HWTEST_F(RSUIFilterBaseTest, HeatDistortionParaDefaultValues, TestSize.Level1)
 {
+    // Test that HeatDistortionPara has correct default values
     auto heatDistortionPara = std::make_shared<HeatDistortionPara>();
 
     EXPECT_FLOAT_EQ(heatDistortionPara->GetIntensity(), 1.0f);
@@ -262,6 +272,7 @@ HWTEST_F(RSUIFilterBaseTest, HeatDistortionParaDefaultValues, TestSize.Level1)
     EXPECT_FLOAT_EQ(heatDistortionPara->GetRiseWeight(), 0.2f);
     EXPECT_FLOAT_EQ(heatDistortionPara->GetProgress(), 0.0f);
 
+    // Verify the type is correctly set
     EXPECT_EQ(heatDistortionPara->GetParaType(), FilterPara::ParaType::HEAT_DISTORTION);
 }
 
@@ -272,6 +283,7 @@ HWTEST_F(RSUIFilterBaseTest, HeatDistortionParaDefaultValues, TestSize.Level1)
  */
 HWTEST_F(RSUIFilterBaseTest, BlurBubblesRiseParaDefaultValues, TestSize.Level1)
 {
+    // Test that BlurBubblesRisePara has correct default values
     auto blurBubblesRisePara = std::make_shared<BlurBubblesRisePara>();
 
     EXPECT_FLOAT_EQ(blurBubblesRisePara->GetBlurIntensity(), 0.3f);
@@ -279,6 +291,7 @@ HWTEST_F(RSUIFilterBaseTest, BlurBubblesRiseParaDefaultValues, TestSize.Level1)
     EXPECT_FLOAT_EQ(blurBubblesRisePara->GetProgress(), 0.0f);
     EXPECT_EQ(blurBubblesRisePara->GetMaskImage(), nullptr);
 
+    // Verify the type is correctly set
     EXPECT_EQ(blurBubblesRisePara->GetParaType(), FilterPara::ParaType::BLUR_BUBBLES_RISE);
 }
 

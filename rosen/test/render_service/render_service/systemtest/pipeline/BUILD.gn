@@ -253,6 +253,7 @@ ohos_static_library("rs_test_common") {
   deps += [ "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics" ]
 
   external_deps = [
+    "samgr:samgr_proxy",
     "c_utils:utils",
     "eventhandler:libeventhandler",
     "googletest:gtest_main",

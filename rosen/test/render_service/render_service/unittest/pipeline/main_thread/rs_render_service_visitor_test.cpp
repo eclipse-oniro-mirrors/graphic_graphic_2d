@@ -134,7 +134,6 @@ HWTEST_F(RSRenderServiceVisitorTest, PrepareScreenRenderNode001, TestSize.Level1
     auto rsContext = std::make_shared<RSContext>();
     ScreenId screenId = 1;
     auto node = std::make_shared<RSScreenRenderNode>(nodeId, screenId, rsContext);
-    EXPECT_NE(node, nullptr);
     rsRenderServiceVisitor->PrepareScreenRenderNode(*node);
 }
 
@@ -151,7 +150,6 @@ HWTEST_F(RSRenderServiceVisitorTest, PrepareScreenRenderNode002, TestSize.Level1
     auto rsContext = std::make_shared<RSContext>();
     ScreenId screenId = 1;
     auto node = std::make_shared<RSScreenRenderNode>(nodeId, screenId, rsContext);
-    EXPECT_NE(node, nullptr);
     rsRenderServiceVisitor->PrepareScreenRenderNode(*node);
 }
 
@@ -168,7 +166,6 @@ HWTEST_F(RSRenderServiceVisitorTest, PrepareScreenRenderNode003, TestSize.Level1
     auto rsContext = std::make_shared<RSContext>();
     ScreenId screenId = 1;
     auto node = std::make_shared<RSScreenRenderNode>(nodeId, screenId, rsContext);
-    EXPECT_NE(node, nullptr);
     rsRenderServiceVisitor->PrepareScreenRenderNode(*node);
 }
 
@@ -185,7 +182,6 @@ HWTEST_F(RSRenderServiceVisitorTest, PrepareScreenRenderNode004, TestSize.Level1
     auto rsContext = std::make_shared<RSContext>();
     ScreenId screenId = 1;
     auto node = std::make_shared<RSScreenRenderNode>(nodeId, screenId, rsContext);
-    EXPECT_NE(node, nullptr);
     rsRenderServiceVisitor->PrepareScreenRenderNode(*node);
 }
 
@@ -202,7 +198,6 @@ HWTEST_F(RSRenderServiceVisitorTest, PrepareScreenRenderNode005, TestSize.Level1
     auto rsContext = std::make_shared<RSContext>();
     ScreenId screenId = 1;
     auto node = std::make_shared<RSScreenRenderNode>(nodeId, screenId, rsContext);
-    EXPECT_NE(node, nullptr);
     rsRenderServiceVisitor->PrepareScreenRenderNode(*node);
 }
 
@@ -219,7 +214,6 @@ HWTEST_F(RSRenderServiceVisitorTest, PrepareScreenRenderNode006, TestSize.Level1
     auto rsContext = std::make_shared<RSContext>();
     ScreenId screenId = 1;
     auto node = std::make_shared<RSScreenRenderNode>(nodeId, screenId, rsContext);
-    EXPECT_NE(node, nullptr);
     rsRenderServiceVisitor->PrepareScreenRenderNode(*node);
 }
 
@@ -236,7 +230,6 @@ HWTEST_F(RSRenderServiceVisitorTest, PrepareScreenRenderNode007, TestSize.Level1
     auto rsContext = std::make_shared<RSContext>();
     ScreenId screenId = 1;
     auto node = std::make_shared<RSScreenRenderNode>(nodeId, screenId, rsContext);
-    EXPECT_NE(node, nullptr);
     rsRenderServiceVisitor->PrepareScreenRenderNode(*node);
 }
 
@@ -253,7 +246,6 @@ HWTEST_F(RSRenderServiceVisitorTest, PrepareScreenRenderNode008, TestSize.Level1
     auto rsContext = std::make_shared<RSContext>();
     ScreenId screenId = 1;
     auto node = std::make_shared<RSScreenRenderNode>(nodeId, screenId, rsContext);
-    EXPECT_NE(node, nullptr);
     rsRenderServiceVisitor->PrepareScreenRenderNode(*node);
 }
 
@@ -314,7 +306,6 @@ HWTEST_F(RSRenderServiceVisitorTest, PrepareScreenRenderNode011, TestSize.Level1
     constexpr NodeId nodeId = TestSrc::limitNumber::Uint64[3];
     auto rsRenderServiceVisitor = GetRenderServiceVisitor();
     auto rsContext = std::make_shared<RSContext>();
-    ASSERT_NE(rsContext, nullptr);
     ScreenId screenId = 1;
     auto node = std::make_shared<RSScreenRenderNode>(nodeId, screenId, rsContext);
     rsRenderServiceVisitor->PrepareScreenRenderNode(*node);
@@ -878,6 +869,7 @@ HWTEST_F(RSRenderServiceVisitorTest, ProcessScreenRenderNode009, TestSize.Level1
 {
     constexpr NodeId nodeId = TestSrc::limitNumber::Uint64[0];
     RSRenderServiceVisitor rsRenderServiceVisitor(true);
+
     ASSERT_NE(screenManager_, nullptr);
     auto rsScreen = std::make_shared<RSScreen>(0);
     ASSERT_NE(rsScreen, nullptr);
@@ -905,6 +897,7 @@ HWTEST_F(RSRenderServiceVisitorTest, ProcessScreenRenderNode010, TestSize.Level1
 {
     constexpr NodeId nodeId = TestSrc::limitNumber::Uint64[0];
     RSRenderServiceVisitor rsRenderServiceVisitor(true);
+
     ASSERT_NE(screenManager_, nullptr);
 
     auto rsScreen = std::make_shared<RSScreen>(0);

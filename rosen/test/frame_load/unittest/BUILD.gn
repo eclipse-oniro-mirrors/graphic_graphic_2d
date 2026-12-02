@@ -57,6 +57,7 @@ ohos_unittest("frame_deadline_predict_test") {
   module_out_path = "graphic_2d/graphic_2d/rosen/modules/frame_load"
 
   include_dirs = [
+    "//foundation/systemabilitymgr/samgr/interfaces/innerkits/samgr_proxy/include",
     "$graphic_2d_root/rosen/modules/frame_load/include",
     "$graphic_2d_root/rosen/modules/frame_report/include",
     "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/config",

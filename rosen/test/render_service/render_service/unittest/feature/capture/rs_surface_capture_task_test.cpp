@@ -38,6 +38,10 @@
 #include "pipeline/rs_uni_render_judgement.h"
 #include "platform/common/rs_system_properties.h"
 #include "feature/capture/rs_capture_pixelmap_manager.h"
+#include "transaction/rs_interfaces.h"
+#include "ui/rs_ui_context.h"
+#include "ui/rs_ui_context_manager.h"
+#include "ui/rs_ui_director.h"
 using namespace testing::ext;
 using namespace OHOS::Rosen::DrawableV2;
 
@@ -47,7 +51,7 @@ using namespace HiviewDFX;
 using DisplayId = ScreenId;
 namespace {
     constexpr HiLogLabel LOG_LABEL = { LOG_CORE, 0xD001400, "RSSurfaceCaptureTaskTest" };
-    constexpr uint32_t MAX_TIME_WAITING_FOR_CALLBACK = 200; // 10ms
+    constexpr uint32_t MAX_TIME_WAITING_FOR_CALLBACK = 200;
     constexpr uint32_t SLEEP_TIME_IN_US = 10000; // 10ms
     constexpr uint32_t SLEEP_TIME_FOR_PROXY = 100000; // 100ms
     constexpr float DEFAULT_BOUNDS_WIDTH = 100.f;
@@ -74,7 +78,7 @@ public:
         isCallbackCalled_ = true;
     }
 
-    void OnSurfaceCaptureHDR(std::shared_ptr<Media::PixelMap> pixelMap,
+    void OnSurfaceCaptureHDR(std::shared_ptr<Media::PixelMap> pixelmap,
         std::shared_ptr<Media::PixelMap> pixelMapHDR) override {}
 
     bool IsTestSuccess()
@@ -106,12 +110,20 @@ public:
     static void TearDownTestCase();
 
     void SetUp() override;
-    void TearDown() override;
+    void TearDown() override {};
 
     static std::shared_ptr<RSSurfaceNode> CreateSurface(std::string surfaceNodeName = "DefaultSurfaceNode");
     static void InitRenderContext();
     static void FillSurface(std::shared_ptr<RSSurfaceNode> surfaceNode,
         const Drawing::Color color = Drawing::Color::COLOR_WHITE);
+    static std::shared_ptr<RSUIDirector> CreateRSUIDirector()
+    {
+        auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+        sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+        auto rsUIContext = RSUIContextManager::MutableInstance().CreateRSUIContext(connectToRender);
+        std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender, rsUIContext);
+        return rsUiDirector;
+    }
     bool CheckSurfaceCaptureCallback();
 
     static RSInterfaces* rsInterfaces_;
@@ -120,6 +132,8 @@ public:
     static RSDisplayNodeConfig mirrorConfig_;
     static std::shared_ptr<RSSurfaceNode> surfaceNode_;
     static std::shared_ptr<CustomizedSurfaceCapture> surfaceCaptureCb_;
+    static inline std::shared_ptr<RSRenderInterface> rsRenderInterface_ = nullptr;
+    static inline std::shared_ptr<RSUIDirector> rsUiDirector_;
 };
 RSInterfaces* RSSurfaceCaptureTaskTest::rsInterfaces_ = nullptr;
 std::shared_ptr<RenderContext> RSSurfaceCaptureTaskTest::renderContext_ = nullptr;
@@ -147,11 +161,6 @@ void RSSurfaceCaptureTaskTest::SetUp()
     visitor_->canvas_ = std::make_unique<RSPaintFilterCanvas>(drawingCanvas_.get());
 }
 
-void RSSurfaceCaptureTaskTest::TearDown()
-{
-    visitor_ = nullptr;
-}
-
 void RSSurfaceCaptureTaskTest::SetUpTestCase()
 {
     RSTestUtil::InitRenderNodeGC();
@@ -160,17 +169,18 @@ void RSSurfaceCaptureTaskTest::SetUpTestCase()
         HiLog::Error(LOG_LABEL, "%s: rsInterfaces_ == nullptr or rsInterfaces_ == nullptr", __func__);
         return;
     }
-    ScreenId screenId = rsInterfaces_->GetDefaultScreenId();
+    auto screenId = rsInterfaces_->GetDefaultScreenId();
     defaultConfig_.screenId = screenId;
     RSScreenModeInfo modeInfo = rsInterfaces_->GetScreenActiveMode(screenId);
     DisplayId virtualDisplayId = rsInterfaces_->CreateVirtualScreen("virtualDisplayTest",
         modeInfo.GetScreenWidth(), modeInfo.GetScreenHeight(), nullptr);
     mirrorConfig_.screenId = virtualDisplayId;
     mirrorConfig_.mirrorNodeId = screenId;
-
+    rsUiDirector_ = CreateRSUIDirector();
+    rsRenderInterface_ = rsUiDirector_->GetRSUIContext()->GetRSRenderInterface();
     surfaceNode_ = CreateSurface("SurfaceCaptureTestNode");
     surfaceNode_->SetBounds(0, 0, 1, 1);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     if (surfaceNode_ == nullptr) {
         HiLog::Error(LOG_LABEL, "%s: surfaceNode_ == nullptr", __func__);
@@ -228,6 +238,10 @@ void RSSurfaceCaptureTaskTest::TearDownTestCase()
         surfaceCaptureCb_->Reset();
         surfaceCaptureCb_ = nullptr;
     }
+    if (rsUiDirector_ != nullptr) {
+        rsUiDirector_->SendMessages();
+        rsUiDirector_ = nullptr;
+    }
     usleep(SLEEP_TIME_FOR_PROXY);
 }
 
@@ -235,20 +249,18 @@ std::shared_ptr<RSSurfaceNode> RSSurfaceCaptureTaskTest::CreateSurface(std::stri
 {
     RSSurfaceNodeConfig config;
     config.SurfaceNodeName = surfaceNodeName;
-    return RSSurfaceNode::Create(config);
+    return RSSurfaceNode::Create(config, true, rsUiDirector_->GetRSUIContext());
 }
 
 void RSSurfaceCaptureTaskTest::InitRenderContext()
 {
 #ifdef ACE_ENABLE_GL
-    if (RSSystemProperties::IsUseVulkan()) {
-        GTEST_LOG_(INFO) << "vulkan enable! skip opengl test case";
-        return;
-    }
-    if (renderContext_ == nullptr) {
-        HiLog::Info(LOG_LABEL, "%s: init renderContext_", __func__);
-        renderContext_ = RenderContext::Create();
-        renderContext_->Init();
+    if (!RSSystemProperties::IsUseVulkan()) {
+        if (renderContext_ == nullptr) {
+            HiLog::Info(LOG_LABEL, "%s: init renderContext_", __func__);
+            renderContext_ = RenderContext::Create();
+            renderContext_->Init();
+        }
     }
 #endif // ACE_ENABLE_GL
 }
@@ -301,6 +313,108 @@ bool RSSurfaceCaptureTaskTest::CheckSurfaceCaptureCallback()
     } while (times <= MAX_TIME_WAITING_FOR_CALLBACK);
     HiLog::Error(LOG_LABEL, "%s: fail to get callback in time", __func__);
     return false;
+}
+
+/*
+ * @tc.name: TakeSurfaceCaptureOfInvalidSurfaceNode
+ * @tc.desc: Generate surface node without request buffer and take empty capture
+ * @tc.type: FUNC
+ * @tc.require: issueI5T8FR
+*/
+HWTEST_F(RSSurfaceCaptureTaskTest, TakeSurfaceCaptureOfInvalidSurfaceNode, Function | SmallTest | Level2)
+{
+    auto surfaceNode = CreateSurface("SurfaceCaptureTestEmptyNode");
+    ASSERT_NE(surfaceNode, nullptr);
+
+    bool ret = rsRenderInterface_->TakeSurfaceCapture(surfaceNode, surfaceCaptureCb_);
+    ASSERT_EQ(ret, true);
+    ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
+    ASSERT_EQ(surfaceCaptureCb_->IsTestSuccess(), false);
+    surfaceNode = nullptr;
+    rsUiDirector_->SendMessages();
+    usleep(SLEEP_TIME_FOR_PROXY);
+}
+
+/*
+ * @tc.name: TakeSurfaceCaptureByNodeId
+ * @tc.desc: take capture by NodeId
+ * @tc.type: FUNC
+ * @tc.require: issueI6Q844
+*/
+HWTEST_F(RSSurfaceCaptureTaskTest, TakeSurfaceCaptureByNodeId, Function | SmallTest | Level2)
+{
+    auto surfaceNode = CreateSurface("SurfaceCaptureTestEmptyNode");
+    ASSERT_NE(surfaceNode, nullptr);
+
+    bool ret = rsRenderInterface_->TakeSurfaceCapture(surfaceNode->GetId(), surfaceCaptureCb_);
+    ASSERT_EQ(ret, true);
+    ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
+    ASSERT_EQ(surfaceCaptureCb_->IsTestSuccess(), false);
+    surfaceNode = nullptr;
+    rsUiDirector_->SendMessages();
+    usleep(SLEEP_TIME_FOR_PROXY);
+}
+
+/*
+ * @tc.name: TakeSurfaceCaptureOfInvalidDisplayNode
+ * @tc.desc: Generate pure display node and take empty capture
+ * @tc.type: FUNC
+ * @tc.require: issueI5T8FR
+*/
+HWTEST_F(RSSurfaceCaptureTaskTest, TakeSurfaceCaptureOfInvalidDisplayNode, Function | SmallTest | Level2)
+{
+    RSDisplayNode::SharedPtr displayNode = RSDisplayNode::Create(defaultConfig_, rsUiDirector_->GetRSUIContext());
+    ASSERT_NE(displayNode, nullptr);
+    
+    HiLog::Info(LOG_LABEL, "TakeSurfaceCaptureOfInvalidDisplayNode, callback status and testsuccess[%d, %d]",
+        surfaceCaptureCb_->IsCallbackCalled(), surfaceCaptureCb_->IsTestSuccess());
+    bool ret = rsRenderInterface_->TakeSurfaceCapture(displayNode, surfaceCaptureCb_);
+    ASSERT_EQ(ret, true);
+    ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
+    displayNode = nullptr;
+    rsUiDirector_->SendMessages();
+    usleep(SLEEP_TIME_FOR_PROXY);
+}
+
+/*
+ * @tc.name: TakeSurfaceCaptureOfMirrorDisplayNode
+ * @tc.desc: Generate valid mirror display node and take valid capture
+ * @tc.type: FUNC
+ * @tc.require: issueI5T8FR
+*/
+HWTEST_F(RSSurfaceCaptureTaskTest, TakeSurfaceCaptureOfMirrorDisplayNode, Function | SmallTest | Level2)
+{
+    RSDisplayNode::SharedPtr displayNode = RSDisplayNode::Create(mirrorConfig_, rsUiDirector_->GetRSUIContext());
+    ASSERT_NE(displayNode, nullptr);
+    displayNode->AddChild(surfaceNode_, -1);
+
+    bool ret = rsRenderInterface_->TakeSurfaceCapture(displayNode, surfaceCaptureCb_);
+    ASSERT_EQ(ret, true);
+    ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
+    displayNode = nullptr;
+    rsUiDirector_->SendMessages();
+    usleep(SLEEP_TIME_FOR_PROXY);
+}
+
+/*
+ * @tc.name: TakeSurfaceCaptureOfSecurityLayer
+ * @tc.desc: Generate display node and take securitylayer capture
+ * @tc.type: FUNC
+ * @tc.require: issueI6Q844
+*/
+HWTEST_F(RSSurfaceCaptureTaskTest, TakeSurfaceCaptureOfSecurityLayer, Function | SmallTest | Level2)
+{
+    RSDisplayNode::SharedPtr displayNode = RSDisplayNode::Create(defaultConfig_, rsUiDirector_->GetRSUIContext());
+    ASSERT_NE(displayNode, nullptr);
+    surfaceNode_->SetSecurityLayer(true);
+    displayNode->AddChild(surfaceNode_, -1);
+
+    bool ret = rsRenderInterface_->TakeSurfaceCapture(displayNode, surfaceCaptureCb_);
+    ASSERT_EQ(ret, true);
+    ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
+    displayNode = nullptr;
+    rsUiDirector_->SendMessages();
+    usleep(SLEEP_TIME_FOR_PROXY);
 }
 
 /*
@@ -1105,7 +1219,6 @@ HWTEST_F(RSSurfaceCaptureTaskTest, ProcessScreenRenderNode005, Function | SmallT
     RSMainThread::Instance()->SetCurtainScreenUsingStatus(false);
 }
 
-#ifdef RS_ENABLE_UNI_RENDER
 /*
  * @tc.name: TakeSurfaceCaptureWithBlurTest
  * @tc.desc: Test RSSurfaceCaptureTaskTest.TakeSurfaceCaptureWithBlur
@@ -1117,8 +1230,7 @@ HWTEST_F(RSSurfaceCaptureTaskTest, TakeSurfaceCaptureWithBlurTest, Function | Sm
 
     // test blurRadius is negative
     float blurRadius = -10;
-    bool ret =
-        rsInterfaces_->TakeSurfaceCaptureWithBlur(surfaceNode_, surfaceCaptureCb_, captureConfig, blurRadius);
+    bool ret = rsRenderInterface_->TakeSurfaceCaptureWithBlur(surfaceNode_, surfaceCaptureCb_, captureConfig, blurRadius);
     ASSERT_EQ(ret, true);
     ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
 #if defined(RS_ENABLE_UNI_RENDER)
@@ -1127,7 +1239,7 @@ HWTEST_F(RSSurfaceCaptureTaskTest, TakeSurfaceCaptureWithBlurTest, Function | Sm
     surfaceCaptureCb_->Reset();
 
     blurRadius = 10;
-    ret = rsInterfaces_->TakeSurfaceCaptureWithBlur(surfaceNode_, surfaceCaptureCb_, captureConfig, blurRadius);
+    ret = rsRenderInterface_->TakeSurfaceCaptureWithBlur(surfaceNode_, surfaceCaptureCb_, captureConfig, blurRadius);
     ASSERT_EQ(ret, true);
     ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
 #if defined(RS_ENABLE_UNI_RENDER)
@@ -1137,7 +1249,7 @@ HWTEST_F(RSSurfaceCaptureTaskTest, TakeSurfaceCaptureWithBlurTest, Function | Sm
 
     // test blurRadius is large
     blurRadius = 100000;
-    ret = rsInterfaces_->TakeSurfaceCaptureWithBlur(surfaceNode_, surfaceCaptureCb_, captureConfig, blurRadius);
+    ret = rsRenderInterface_->TakeSurfaceCaptureWithBlur(surfaceNode_, surfaceCaptureCb_, captureConfig, blurRadius);
     ASSERT_EQ(ret, true);
     ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
 #if defined(RS_ENABLE_UNI_RENDER)
@@ -1154,14 +1266,15 @@ HWTEST_F(RSSurfaceCaptureTaskTest, TakeSelfSurfaceCaptureTest001, Function | Sma
 {
     RSSurfaceCaptureConfig captureConfig;
 
-    bool ret = rsInterfaces_->TakeSelfSurfaceCapture(nullptr, surfaceCaptureCb_, captureConfig);
+    bool ret = rsRenderInterface_->TakeSelfSurfaceCapture(nullptr, surfaceCaptureCb_, captureConfig);
     ASSERT_EQ(ret, false);
 
-    ret = rsInterfaces_->TakeSelfSurfaceCapture(surfaceNode_, nullptr, captureConfig);
+    ret = rsRenderInterface_->TakeSelfSurfaceCapture(surfaceNode_, nullptr, captureConfig);
     ASSERT_EQ(ret, false);
 
-    ret = rsInterfaces_->TakeSelfSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
+    ret = rsRenderInterface_->TakeSelfSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
     ASSERT_EQ(ret, true);
+    ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
 }
 
 /*
@@ -1175,30 +1288,30 @@ HWTEST_F(RSSurfaceCaptureTaskTest, TakeSelfSurfaceCaptureTest002, Function | Sma
 
     captureConfig.scaleX = -1.f;
     captureConfig.scaleY = -1.f;
-    bool ret = rsInterfaces_->TakeSelfSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
+    bool ret = rsRenderInterface_->TakeSelfSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
+#if defined(RS_ENABLE_UNI_RENDER)
     ASSERT_EQ(surfaceCaptureCb_->IsTestSuccess(), false);
 #endif
     surfaceCaptureCb_->Reset();
 
     captureConfig.scaleX = 2.f;
     captureConfig.scaleY = 2.f;
-    ret = rsInterfaces_->TakeSelfSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
+    ret = rsRenderInterface_->TakeSelfSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
+#if defined(RS_ENABLE_UNI_RENDER)
     ASSERT_EQ(surfaceCaptureCb_->IsTestSuccess(), false);
 #endif
     surfaceCaptureCb_->Reset();
 
     captureConfig.scaleX = 0.5;
     captureConfig.scaleY = 0.5;
-    ret = rsInterfaces_->TakeSelfSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
+    ret = rsRenderInterface_->TakeSelfSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
+#if defined(RS_ENABLE_UNI_RENDER)
     ASSERT_EQ(surfaceCaptureCb_->IsTestSuccess(), false);
 #endif
 }
@@ -1213,19 +1326,19 @@ HWTEST_F(RSSurfaceCaptureTaskTest, TakeSelfSurfaceCaptureTest003, Function | Sma
     RSSurfaceCaptureConfig captureConfig;
 
     captureConfig.useDma = true;
-    bool ret = rsInterfaces_->TakeSelfSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
+    bool ret = rsRenderInterface_->TakeSelfSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
+#if defined(RS_ENABLE_UNI_RENDER)
     ASSERT_EQ(surfaceCaptureCb_->IsTestSuccess(), false);
 #endif
     surfaceCaptureCb_->Reset();
 
     captureConfig.useDma = false;
-    ret = rsInterfaces_->TakeSelfSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
+    ret = rsRenderInterface_->TakeSelfSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
+#if defined(RS_ENABLE_UNI_RENDER)
     ASSERT_EQ(surfaceCaptureCb_->IsTestSuccess(), false);
 #endif
 }
@@ -1240,16 +1353,33 @@ HWTEST_F(RSSurfaceCaptureTaskTest, TakeSelfSurfaceCaptureTest004, Function | Sma
     RSSurfaceCaptureConfig captureConfig;
 
     captureConfig.useCurWindow = true;
-    bool ret = rsInterfaces_->TakeSelfSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
+    bool ret = rsRenderInterface_->TakeSelfSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
     ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
+#if defined(RS_ENABLE_UNI_RENDER)
     ASSERT_EQ(surfaceCaptureCb_->IsTestSuccess(), false);
 #endif
     surfaceCaptureCb_->Reset();
 
     captureConfig.useCurWindow = false;
-    ret = rsInterfaces_->TakeSelfSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
+    ret = rsRenderInterface_->TakeSelfSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
+    ASSERT_EQ(ret, true);
+    ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
+#if defined(RS_ENABLE_UNI_RENDER)
+    ASSERT_EQ(surfaceCaptureCb_->IsTestSuccess(), false);
+#endif
+}
+
+/*
+ * @tc.name: TakeSurfaceCaptureTest
+ * @tc.desc: Test TakeSurfaceCapture under normal conditions
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceCaptureTaskTest, TakeSurfaceCaptureTest, Function | SmallTest | Level2)
+{
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.useCurWindow = true;
+    bool ret = rsRenderInterface_->TakeSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
     ASSERT_EQ(ret, true);
 #ifdef RS_ENABLE_UNI_RENDER
     ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
@@ -1270,24 +1400,6 @@ HWTEST_F(RSSurfaceCaptureTaskTest, CreateClientPixelMap, Function | SmallTest | 
         UniRenderEnabledType::UNI_RENDER_DISABLED);
     EXPECT_EQ(pixelMap == nullptr, true);
 }
-
-/*
- * @tc.name: TakeSurfaceCaptureTest
- * @tc.desc: Test TakeSurfaceCapture under normal conditions
- * @tc.type: FUNC
- */
-HWTEST_F(RSSurfaceCaptureTaskTest, TakeSurfaceCaptureTest, Function | SmallTest | Level2)
-{
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.useCurWindow = true;
-    bool ret = rsInterfaces_->TakeSurfaceCapture(surfaceNode_, surfaceCaptureCb_, captureConfig);
-    ASSERT_EQ(ret, true);
-#ifdef RS_ENABLE_UNI_RENDER
-    ASSERT_EQ(CheckSurfaceCaptureCallback(), true);
-    ASSERT_EQ(surfaceCaptureCb_->IsTestSuccess(), false);
-#endif
-}
-#endif
 
 /**
  * @tc.name: CreateSurfaceWithDifferentRenderEngineType

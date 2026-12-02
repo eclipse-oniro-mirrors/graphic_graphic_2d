@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -31,7 +31,7 @@
 #include "feature/tunnel_layer/rs_tunnel_runtime_state.h"
 #include "rs_surface_layer.h"
 #include "screen_manager/rs_screen_property.h"
-
+#include "pipeline/main_thread/rs_render_service_listener.h"
 using namespace testing;
 using namespace testing::ext;
 
@@ -55,6 +55,7 @@ void RSRenderPipelineTest::SetUpTestCase()
     memTrack.memNodeMap_ = std::unordered_map<NodeId, MemoryInfo>();
     auto& memorySnapshot = MemorySnapshot::Instance();
     memorySnapshot.appMemorySnapshots_ = std::unordered_map<pid_t, MemorySnapshotInfo>();
+
 }
 void RSRenderPipelineTest::TearDownTestCase()
 {
@@ -234,7 +235,7 @@ HWTEST_F(RSRenderPipelineTest, AddConnection_NullRemote_Ignored, TestSize.Level1
     pipeline->AddConnection(0, 0, nullRemote, conn);
     EXPECT_EQ(pipeline->renderConnections_.size(), 1);
 }
-#if defined(RS_ENABLE_UNI_RENDER)
+
 /**
  * @tc.name: RemoveConnection_Existing_ReturnTrue
  * @tc.desc: RemoveConnection returns true and removes mapping when token matches
@@ -344,7 +345,7 @@ HWTEST_F(RSRenderPipelineTest, AddConnection_DuplicateToken_NoOverride, TestSize
     auto conn2 = sptr<RSIClientToRenderConnection>(nullptr);
     pipeline->AddConnection(0, 0, remote, conn2);
     ASSERT_EQ(pipeline->renderConnections_.size(), 1U);
-    auto found = pipeline->FindClientToRenderConnection(0).first;
+    auto [found, tokenMaskId] = pipeline->FindClientToRenderConnection(0);
     EXPECT_EQ(found, conn1);
 }
 
@@ -363,15 +364,17 @@ HWTEST_F(RSRenderPipelineTest, FindClientToRenderConnection_FoundAndNotFound, Te
     sptr<IRemoteObject> remote = callback->AsObject();
     auto conn = sptr<RSIClientToRenderConnection>(nullptr);
     pipeline->AddConnection(0, 0, remote, conn);
-    auto found = pipeline->FindClientToRenderConnection(0).first;
+    auto [found, tokenMaskId1] = pipeline->FindClientToRenderConnection(0);
     EXPECT_EQ(found, conn);
-    DefaultSurfaceBufferCallbackFuncs funcs6 {};
+    EXPECT_EQ(tokenMaskId1, 0);
+    DefaultSurfaceBufferCallbackFuncs funcs6{};
     funcs6.OnFinish = [](const FinishCallbackRet&) {};
     funcs6.OnAfterAcquireBuffer = [](const AfterAcquireBufferRet&) {};
     sptr<RSDefaultSurfaceBufferCallback> otherCb = new RSDefaultSurfaceBufferCallback(funcs6);
     sptr<IRemoteObject> otherRemote = otherCb->AsObject();
-    auto notFound = pipeline->FindClientToRenderConnection(0).first;
+    auto [notFound, tokenMaskId2] = pipeline->FindClientToRenderConnection(0);
     EXPECT_EQ(notFound, nullptr);
+    EXPECT_EQ(tokenMaskId2, 0);
 }
 
 /**
@@ -531,6 +534,32 @@ HWTEST_F(RSRenderPipelineTest, OnScreenConnected_VirtualScreen_NoComposerClientA
 }
 
 /**
+ * @tc.name: OnScreenConnected_NullComposerToRenderConn_EarlyReturn
+ * @tc.desc: Non-virtual screen with null composerToRenderConn should early return without adding composer client
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineTest, OnScreenConnected_NullComposerToRenderConn_EarlyReturn, TestSize.Level1)
+{
+    sptr<RSRenderPipeline> pipeline = new RSRenderPipeline();
+    pipeline->composerClientManager_ = std::make_shared<RSComposerClientManager>();
+    pipeline->uniRenderThread_ = &RSUniRenderThread::Instance();
+    pipeline->mainThread_ = RSMainThread::Instance();
+
+    auto property = sptr<RSScreenProperty>::MakeSptr();
+    auto virtProp = sptr<ScreenProperty<bool>>::MakeSptr(false);
+    property->Set(ScreenPropertyType::IS_VIRTUAL, virtProp);
+
+    sptr<RSRenderToComposerConnection> renderToComposerConn = sptr<RSRenderToComposerConnection>::MakeSptr(
+        "conn_null_composer", property->GetScreenId(), nullptr);
+    sptr<IRSComposerToRenderConnection> nullComposerToRenderConn;
+
+    pipeline->OnScreenConnected(property, renderToComposerConn, nullComposerToRenderConn, nullptr);
+
+    auto client = pipeline->composerClientManager_->GetComposerClient(property->GetScreenId());
+    EXPECT_EQ(client, nullptr);
+}
+
+/**
  * @tc.name: OnScreenDisconnected_RemovesComposerClient
  * @tc.desc: Non-virtual screen adds client then disconnected should remove client
  * @tc.type: FUNC
@@ -651,7 +680,7 @@ HWTEST_F(RSRenderPipelineTest, OnScreenConnected_CallbackExecuted, TestSize.Leve
     runner->Stop();
     RSMainThread::Instance()->handler_ = nullptr;
 }
-#endif
+
 /**
  * @tc.name: HandleLayerCreated007
  * @tc.desc: Test RSRenderPipeline forwards composer layer-created callback to RSMainThread.
@@ -723,14 +752,13 @@ HWTEST_F(RSRenderPipelineTest, HandleLayerCreated008, TestSize.Level1)
     uint64_t currentTunnelLayerGeneration = tunnelRuntime.GetTunnelLayerGeneration();
     ASSERT_EQ(composerToRenderConn->NotifyLayerStateChangedToRender(
         surfaceNode->GetId(), LayerStateChange::AVAILABLE, currentTunnelLayerGeneration), COMPOSITOR_ERROR_OK);
+    EXPECT_EQ(tunnelRuntime.GetTunnelState(), RSTunnelRuntimeState::TunnelState::ACTIVE);
     EXPECT_TRUE(tunnelRuntime.IsTunnelDirectAllowed());
 
     ASSERT_EQ(composerToRenderConn->NotifyLayerStateChangedToRender(
         surfaceNode->GetId(), LayerStateChange::UNAVAILABLE, staleTunnelLayerGeneration),
         COMPOSITOR_ERROR_OK);
-    EXPECT_FALSE(tunnelRuntime.IsTunnelDirectAllowed());
-
-    EXPECT_NE(tunnelRuntime.GetTunnelState(), RSTunnelRuntimeState::TunnelState::ACTIVE);
+    EXPECT_EQ(tunnelRuntime.GetTunnelState(), RSTunnelRuntimeState::TunnelState::NOT_TUNNEL);
     EXPECT_EQ(tunnelRuntime.GetTunnelLayerGeneration(), currentTunnelLayerGeneration);
     EXPECT_FALSE(tunnelRuntime.IsTunnelDirectAllowed());
 
