@@ -192,11 +192,11 @@ std::shared_ptr<RSRenderPropertyBase> operator+(
     if (a == nullptr) {
         return {};
     }
-
     auto clone = a->Clone();
     if (clone == nullptr) {
         return {};
     }
+
     return clone->Add(b);
 }
 
@@ -206,11 +206,11 @@ std::shared_ptr<RSRenderPropertyBase> operator-(
     if (a == nullptr) {
         return {};
     }
-
     auto clone = a->Clone();
     if (clone == nullptr) {
         return {};
     }
+
     return clone->Minus(b);
 }
 
@@ -220,12 +220,10 @@ std::shared_ptr<RSRenderPropertyBase> operator*(
     if (value == nullptr) {
         return {};
     }
-
     auto clone = value->Clone();
     if (clone == nullptr) {
         return {};
     }
-
     return clone->Multiply(scale);
 }
 
@@ -373,7 +371,7 @@ void RSRenderProperty<Color>::Dump(std::string& out) const
 template<>
 void RSRenderProperty<Vector4<Color>>::Dump(std::string& out) const
 {
-    auto v4Color = Get();
+    Vector4<Color> v4Color = Get();
     out += "[left";
     v4Color.x_.Dump(out);
     out += " top";
@@ -773,7 +771,7 @@ void RSRenderProperty<std::shared_ptr<RSNGRenderFilterBase>>::Dump(std::string& 
         property->Dump(out);
         return;
     }
-    out += "[null]";
+    out.append("[null]");
 }
 
 template<>
@@ -783,7 +781,7 @@ void RSRenderProperty<std::shared_ptr<RSNGRenderShaderBase>>::Dump(std::string& 
         property->Dump(out);
         return;
     }
-    out += "[null]";
+    out.append("[null]");
 }
 
 template<>
@@ -793,7 +791,7 @@ void RSRenderProperty<std::shared_ptr<RSNGRenderMaskBase>>::Dump(std::string& ou
         property->Dump(out);
         return;
     }
-    out += "[null]";
+    out.append("[null]");
 }
 
 template<>

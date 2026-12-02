@@ -442,7 +442,7 @@ void RSRenderParams::OpincUpdateRootFlag(bool suggestFlag)
     needSync_ = true;
 }
 
-void RSRenderParams::OpincSetCacheChangeFlag(bool state, bool lastFrameSynced)
+void RSRenderParams::OpincSetCacheChangeFlag(bool state,  bool lastFrameSynced)
 {
     if (lastFrameSynced) {
         isOpincStateChanged_ = state;
@@ -577,8 +577,8 @@ void RSRenderParams::SetNodeColorSpace(GraphicColorGamut colorSpace)
 void RSRenderParams::ClearHDRVideoStatus()
 {
     HdrStatus newStatus = static_cast<HdrStatus>(
-        hdrStatus_ & ~(HdrStatus::HDR_VIDEO | HdrStatus::AI_HDR_VIDEO_GTM
-            | HdrStatus::AI_HDR_VIDEO_GAINMAP | HdrStatus::AI_HDR_VIDEO_AI2020));
+        hdrStatus_ & ~(HdrStatus::HDR_VIDEO | HdrStatus::AI_HDR_VIDEO_GTM | HdrStatus::AI_HDR_VIDEO_GAINMAP |
+            HdrStatus::AI_HDR_VIDEO_AI2020));
     if (newStatus == hdrStatus_) {
         return;
     }
