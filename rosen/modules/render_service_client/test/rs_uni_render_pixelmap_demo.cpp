@@ -23,9 +23,10 @@
 
 #include "pixel_map.h"
 #include "accesstoken_kit.h"
+#ifdef SUPPORT_ACCESS_TOKEN
 #include "nativetoken_kit.h"
 #include "token_setproc.h"
-#include "transaction/rs_interfaces.h"
+#endif
 #include "transaction/rs_transaction.h"
 #include "ui/rs_root_node.h"
 #include "ui/rs_display_node.h"
@@ -44,13 +45,13 @@ void Init(shared_ptr<RSUIDirector> rsUiDirector, int width, int height)
 {
     cout << "rs pixelmap demo Init Rosen Backend!" << endl;
 
-    rootNode = RSRootNode::Create(false, false, rsUiDirector->GetRSUIContext());
+    rootNode = RSRootNode::Create();
     rootNode->SetBounds(0, 0, width, height);
     rootNode->SetFrame(0, 0, width, height);
     rootNode->SetBackgroundColor(Drawing::Color::COLOR_GREEN);
 
     rsUiDirector->SetRSRootNode(rootNode->ReinterpretCastTo<RSRootNode>());
-    canvasNode = RSCanvasNode::Create(false, false, rsUiDirector->GetRSUIContext());
+    canvasNode = RSCanvasNode::Create();
     canvasNode->SetBounds(50, 50, width - 100, height - 100);
     canvasNode->SetFrame(50, 50, width - 100, height - 100);
     canvasNode->SetBorderColor(0xaaff0000);
@@ -89,6 +90,7 @@ shared_ptr<Media::PixelMap> DecodePixelMap(const string& pathName, const Media::
 
 void InitNativeTokenInfo()
 {
+#ifdef SUPPORT_ACCESS_TOKEN
     uint64_t tokenId;
     const char *perms[1];
     perms[0] = "ohos.permission.SYSTEM_FLOAT_WINDOW";
@@ -105,55 +107,47 @@ void InitNativeTokenInfo()
     tokenId = GetAccessTokenId(&infoInstance);
     SetSelfTokenID(tokenId);
     Security::AccessToken::AccessTokenKit::ReloadNativeTokenInfo();
-}
-
-std::shared_ptr<RSUIDirector> CreateRSUIDirector()
-{
-    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
-    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
-    std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender);
-    return rsUiDirector;
+#endif
 }
 } // namespace
 
 int main()
 {
+#ifdef SUPPORT_ACCESS_TOKEN
     InitNativeTokenInfo();
 
     cout << "rs pixelmap demo start!" << endl;
-    auto& rsInterfaces = RSInterfaces::GetInstance();
-    auto screenId = rsInterfaces.GetDefaultScreenId();
-    if (screenId == INVALID_SCREEN_ID) {
-        std::cout << "GetDefaultScreenId failed" << std::endl;
-        screenId = 0;
-    }
+    sptr<WindowOption> option = new WindowOption();
+    option->SetWindowType(WindowType::WINDOW_TYPE_FLOAT);
+    option->SetWindowMode(WindowMode::WINDOW_MODE_FLOATING);
+    option->SetWindowRect({0, 0, 1260, 2720});
+    string demoName = "pixelmap_demo";
+    RSSystemProperties::GetUniRenderEnabled();
+    auto window = Window::Create(demoName, option);
 
-    auto rsUiDirector = CreateRSUIDirector();
-    if (rsUiDirector == nullptr) {
-        std::cout << "rsUiDirector is nullptr" << std::endl;
-        return EXIT_FAILURE;
+    window->Show();
+    sleep(2);
+    auto rect = window->GetRect();
+    while (rect.width_ == 0 && rect.height_ == 0) {
+        cout << "rs demo create window failed: " << rect.width_ << " " << rect.height_ << endl;
+        window->Hide();
+        window->Destroy();
+        window = Window::Create(demoName, option);
+        window->Show();
+        rect = window->GetRect();
     }
+    cout << "rs demo create window success: " << rect.width_ << " " << rect.height_ << endl;
+    auto surfaceNode = window->GetSurfaceNode();
 
-    std::cout << "Create RSSurfaceNode" << std::endl;
-    RSSurfaceNodeConfig config {
-        .SurfaceNodeName = "SurfaceLocalMagnificationTest",
-        .isSync = true,
-    };
-    auto rsUIContext = rsUiDirector->GetRSUIContext();
-    RSSurfaceNodeType type = RSSurfaceNodeType::DEFAULT;
-    auto surfaceNode = RSSurfaceNode::Create(config, type, true, false, rsUIContext);
-    if (surfaceNode == nullptr) {
-        std::cout << "surfaceNode is nullptr" << std::endl;
-        return EXIT_FAILURE;
-    }
-    surfaceNode->AttachToDisplay(screenId);
-
+    auto rsUiDirector = RSUIDirector::Create(nullptr, nullptr);
+    
+    RSTransaction::FlushImplicitTransaction();
     sleep(1);
 
     cout << "rs demo unirender enable : " << RSSystemProperties::GetUniRenderEnabled() << endl;
     cout << "rs pixelmap demo stage 1: init" << endl;
     rsUiDirector->SetRSSurfaceNode(surfaceNode);
-    Init(rsUiDirector, 1260, 2720);
+    Init(rsUiDirector, rect.width_, rect.height_);
     rsUiDirector->SendMessages();
     sleep(1);
 
@@ -205,5 +199,8 @@ int main()
     sleep(10);
 
     cout << "rs pixelmap demo end!" << endl;
+    window->Hide();
+    window->Destroy();
+#endif
     return 0;
 }

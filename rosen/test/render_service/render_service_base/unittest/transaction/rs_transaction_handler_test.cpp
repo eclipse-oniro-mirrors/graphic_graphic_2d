@@ -295,6 +295,7 @@ HWTEST_F(RSTransactionHandlerTest, FlushImplicitTransaction007, TestSize.Level1)
     renderServiceClient.reset();
     ASSERT_EQ(renderServiceClient, nullptr);
     transaction->SetRenderThreadClient(renderThreadClient);
+    // add rendRenderPipelineClient
     FlushEmptyCallback callback = [](const uint64_t timestamp) -> bool {
         return true;
     };
@@ -344,6 +345,7 @@ HWTEST_F(RSTransactionHandlerTest, FlushImplicitTransactionFromRT003, TestSize.L
     uint64_t timestamp = 1;
     auto renderServiceClient = std::make_shared<RSRenderServiceClient>();
     ASSERT_NE(renderServiceClient, nullptr);
+
     std::unique_ptr<RSCommand> command =
         std::make_unique<RSAnimationCallback>(1, 1, 1, AnimationCallbackEvent::FINISHED);
     transaction->AddCommandFromRT(command, 1, FollowType::FOLLOW_TO_PARENT);
@@ -472,6 +474,7 @@ HWTEST_F(RSTransactionHandlerTest, CommitSyncTransaction002, TestSize.Level1)
     auto renderServiceClient = std::make_shared<RSRenderServiceClient>();
     ASSERT_NE(renderServiceClient, nullptr);
     transaction->SetRenderThreadClient(renderThreadClient);
+
     transaction->Begin();
     transaction->CommitSyncTransaction(0, timestamp, "abilityName");
 }
@@ -593,7 +596,7 @@ HWTEST_F(RSTransactionHandlerTest, CommitSyncTransaction008, TestSize.Level1)
     ASSERT_NE(renderThreadClient, nullptr);
     auto renderServiceClient = std::make_shared<RSRenderServiceClient>();
     ASSERT_NE(renderServiceClient, nullptr);
-    transaction->SetRenderThreadClient(renderThreadClient);;
+    transaction->SetRenderThreadClient(renderThreadClient);
     transaction->Begin();
     transaction->Begin();
     std::unique_ptr<RSCommand> command =
@@ -1068,6 +1071,7 @@ HWTEST_F(RSTransactionHandlerTest, ExecuteSynchronousTask005, TestSize.Level1)
     auto task = std::make_shared<RSNodeGetShowingPropertyAndCancelAnimation>(0, nullptr);
     ASSERT_NE(task, nullptr);
     transaction->SetRenderThreadClient(renderThreadClient);
+    // add rendRenderPipelineClient
     transaction->ExecuteSynchronousTask(task, false);
     transaction->ExecuteSynchronousTask(task, true);
 }
@@ -1088,6 +1092,7 @@ HWTEST_F(RSTransactionHandlerTest, ExecuteSynchronousTask006, TestSize.Level1)
     auto task = std::make_shared<RSNodeGetShowingPropertyAndCancelAnimation>(0, nullptr);
     ASSERT_NE(task, nullptr);
     transaction->SetRenderThreadClient(renderThreadClient);
+
     transaction->ExecuteSynchronousTask(task, false);
     transaction->ExecuteSynchronousTask(task, true);
 }
@@ -1310,7 +1315,6 @@ HWTEST_F(RSTransactionHandlerTest, FlushImplicitTransactionFromRT004, TestSize.L
 {
     auto transaction = std::make_shared<RSTransactionHandler>();
     uint64_t timestamp = 1;
-
     transaction->FlushImplicitTransactionFromRT(timestamp);
     transaction->SetSyncTransactionNum(0);
     transaction->StartSyncTransaction();
@@ -1360,10 +1364,10 @@ HWTEST_F(RSTransactionHandlerTest, TestPostTask, TestSize.Level1)
  */
 HWTEST_F(RSTransactionHandlerTest, DumpCommandTest, TestSize.Level1)
 {
+#ifdef RS_ENABLE_UNI_RENDER
     auto transaction = std::make_shared<RSTransactionHandler>();
     auto renderThreadClient = CreateRenderThreadClient();
     transaction->SetRenderThreadClient(renderThreadClient);
-    transaction->renderPipelineClient_ = std::make_shared<RSRenderPipelineClient>();
     std::string dumpString;
     auto nodeId = 1;
     std::unique_ptr<RSCommand> command =
@@ -1390,6 +1394,7 @@ HWTEST_F(RSTransactionHandlerTest, DumpCommandTest, TestSize.Level1)
     ASSERT_TRUE(dumpString.find("ImplicitCommonTransactionData") == std::string::npos);
     ASSERT_TRUE(dumpString.find("ImplicitRemoteTransactionDataStack") == std::string::npos);
     ASSERT_TRUE(dumpString.find("ImplicitCommonTransactionDataStack") == std::string::npos);
+#endif
 }
 
 /**

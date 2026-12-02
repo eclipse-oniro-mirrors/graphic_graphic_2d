@@ -1481,7 +1481,7 @@ HWTEST_F(RSMemoryManagerTest, RenderServiceAllSurfaceDump001, TestSize.Level1)
 
 /**
  * @tc.name: RenderServiceAllSurfaceDump002
- * @tc.desc: Test RenderServiceAllSurfaceDump with null consumer 
+ * @tc.desc: Test RenderServiceAllSurfaceDump with null consumer
  * @tc.type: FUNC
  * @tc.require: issueIB57QP
  */
@@ -1616,7 +1616,6 @@ HWTEST_F(RSMemoryManagerTest, GpuReportFromKernel001, TestSize.Level1)
 {
     g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
-
     pid_t pid1 = 0;
     pid_t pid2 = 1021;
     pid_t pid3 = 1022;
@@ -1627,7 +1626,6 @@ HWTEST_F(RSMemoryManagerTest, GpuReportFromKernel001, TestSize.Level1)
         exitedPids.insert(pid);
     }
     MemorySnapshot::Instance().EraseSnapshotInfoByPid(exitedPids);
-
     // pid1: cpu=1024, gpu=2048, total=3072
     MemorySnapshot::Instance().AddCpuMemory(pid1, 1024);
     // pid2: cpu=2048, gpu=1024, total=3072
@@ -1639,7 +1637,6 @@ HWTEST_F(RSMemoryManagerTest, GpuReportFromKernel001, TestSize.Level1)
     bool isTotalOver = false;
     MemorySnapshot::Instance().UpdateGpuMemoryInfo(gpuInfo, pidForReport, isTotalOver);
     MemoryManager::mKernelReportLastTimestamp_ = 0;
-
     std::string recvInfo = "ACTION=MEMORY_OVER_LIMIT";
     auto& rtThread2 = RSUniRenderThread::Instance();
     if (rtThread2.uniRenderEngine_) {
@@ -1654,9 +1651,6 @@ HWTEST_F(RSMemoryManagerTest, GpuReportFromKernel001, TestSize.Level1)
         rtThread2.uniRenderEngine_->protectedRenderContext_ = nullptr;
         rtThread2.uniRenderEngine_->imageManager_ = nullptr;
         rtThread2.uniRenderEngine_->gpuCacheManager_ = nullptr;
-#ifdef USE_VIDEO_PROCESSING_ENGINE
-        rtThread2.uniRenderEngine_->colorSpaceConverterDisplay_ = nullptr;
-#endif
     }
     rtThread2.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
     auto renderContext = RenderContext::Create();
@@ -2393,26 +2387,26 @@ HWTEST_F(RSMemoryManagerTest, IsAbnormalProcessFromEngineTest001, TestSize.Level
     pid_t pid = 5001;
     std::set<pid_t> exitedPids = {pid};
     MemorySnapshot::Instance().EraseSnapshotInfoByPid(exitedPids);
- 
+
     // Not abnormal initially
     ASSERT_FALSE(MemoryManager::IsAbnormalProcessFromEngine(pid));
- 
+
     // mark as abnormal
     MemorySnapshot::Instance().SetAbnormalProcess(pid);
     ASSERT_TRUE(MemoryManager::IsAbnormalProcessFromEngine(pid));
- 
+
     pid = 0;
     ASSERT_FALSE(MemoryManager::IsAbnormalProcessFromEngine(pid));
-    
+
     // Cleanup
     MemorySnapshot::Instance().EraseSnapshotInfoByPid(exitedPids);
 }
 
 /**
  * @tc.name: IsAbnormalProcessFromEngineTest002
- * @tc.desc: Verify IsAbnormalProcessFromEngine distinguishes between multiple processes: only the
+ * @tc.desc: Verify IsAbnormalProcessFromeEngine distinguishes between multiple processes: only the
  *     pid that was marked abnormal returns true while another pid in the same set returns false.
- *     Also verifies that pid == 0 short-circuits to false even when it has been marked abnormal.
+ *     Also verifies that pid == 0 short-circuts to false even when it has been marked abnormal.
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -2428,19 +2422,59 @@ HWTEST_F(RSMemoryManagerTest, IsAbnormalProcessFromEngineTest002, TestSize.Level
 
     // Mark only abnormalPid as abnormal.
     MemorySnapshot::Instance().SetAbnormalProcess(abnormalPid);
-    EXPECT_TRUE(MemoryManager::IsAbnormalProcessFromEngine(abnormalPid));
-    EXPECT_FALSE(MemoryManager::IsAbnormalProcessFromEngine(normalPid));
+    ASSERT_TRUE(MemoryManager::IsAbnormalProcessFromEngine(abnormalPid));
+    ASSERT_FALSE(MemoryManager::IsAbnormalProcessFromEngine(normalPid));
 
     // pid == 0 must short-circuit to false regardless of the abnormal set.
     MemorySnapshot::Instance().SetAbnormalProcess(0);
-    EXPECT_FALSE(MemoryManager::IsAbnormalProcessFromEngine(0));
+    ASSERT_FALSE(MemoryManager::IsAbnormalProcessFromEngine(0));
 
     // Removing the abnormal mark should make the pid report as normal again.
     MemorySnapshot::Instance().RemoveAbnormalProcess(abnormalPid);
-    EXPECT_FALSE(MemoryManager::IsAbnormalProcessFromEngine(abnormalPid));
+    ASSERT_FALSE(MemoryManager::IsAbnormalProcessFromEngine(abnormalPid));
 
     // Cleanup
     MemorySnapshot::Instance().RemoveAbnormalProcess(0);
     MemorySnapshot::Instance().EraseSnapshotInfoByPid(exitedPids);
+}
+
+/**
+ * @tc.name: PurgeMidnightCleanTest001
+ * @tc.desc: Verify PurgeMidnightClean does not crash when RSUniRenderThread has no render engine;
+ *           the posted task should handle nullptr gracefully.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMemoryManagerTest, PurgeMidnightCleanTest001, TestSize.Level1)
+{
+    g_logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+    auto& rtThread = RSUniRenderThread::Instance();
+    auto savedEngine = rtThread.uniRenderEngine_;
+    rtThread.uniRenderEngine_ = nullptr;
+    MemoryManager::PurgeMidnightClean();
+    rtThread.uniRenderEngine_ = savedEngine;
+    // task is not executed because handler_ is null in test env; no error log should be produced
+    EXPECT_TRUE(g_logMsg.find("renderEngine is nullptr") == std::string::npos);
+}
+
+/**
+ * @tc.name: PurgeMidnightCleanTest002
+ * @tc.desc: Verify PurgeMidnightClean does not crash when RSUniRenderThread has a render engine
+ *           but the render context is nullptr.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMemoryManagerTest, PurgeMidnightCleanTest002, TestSize.Level1)
+{
+    g_logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+    auto& rtThread = RSUniRenderThread::Instance();
+    auto savedEngine = rtThread.uniRenderEngine_;
+    rtThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    MemoryManager::PurgeMidnightClean();
+    rtThread.uniRenderEngine_ = savedEngine;
+    // task is not executed because handler_ is null in test env; no error log should be produced
+    EXPECT_TRUE(g_logMsg.find("renderContext is nullptr") == std::string::npos);
 }
 } // namespace OHOS::Rosen

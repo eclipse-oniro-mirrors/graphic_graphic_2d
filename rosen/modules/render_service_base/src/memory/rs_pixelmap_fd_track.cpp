@@ -19,7 +19,7 @@
 #include <fstream>
 #include <sstream>
 
-#ifdef ROSEN_OHOS
+#ifdef RS_ENABLE_UNI_RENDER
 #include "ability_manager_client.h"
 #include "platform/common/rs_hisysevent.h"
 #include "xcollie/process_kill_reason.h"
@@ -102,7 +102,7 @@ void RSPixelMapFdTrack::RemoveFdRecord(int32_t pid, const void* addr, Media::All
 bool RSPixelMapFdTrack::CheckFdRecordAndKillProcess(int32_t pid)
 {
     std::unordered_map<int32_t, int32_t> pidsToKill;
-#ifdef ROSEN_OHOS
+#ifdef RS_ENABLE_UNI_RENDER
     CheckFdRecordAndGetPidsToKill(pidsToKill, pid);
     if (pidsToKill.empty()) {
         // fd total over MAX_TOTAL_FD always fills pidsToKill, so the warning report below and the
@@ -297,7 +297,7 @@ bool RSPixelMapFdTrack::KillProcessByPid(int32_t pid, const std::string& reason)
 {
     RS_TRACE_NAME_FMT("RSPixelMapFdTrack::KillProcessByPid pid %" PRId32, pid);
 
-#ifdef ROSEN_OHOS
+#ifdef RS_ENABLE_UNI_RENDER
     AAFwk::ExitReasonCompability killReason{AAFwk::Reason::REASON_RESOURCE_CONTROL, reason};
     killReason.killId = HiviewDFX::ProcessKillReason::KillEventId::REASON_FD_EXCEEDS_LIMIT;
     int32_t ret = AAFwk::AbilityManagerClient::GetInstance()->KillAppWithReason(pid, killReason);
@@ -325,7 +325,7 @@ void RSPixelMapFdTrack::ReportFdOverLimit(int32_t pid, const std::string& type, 
         "\n\n=== TopFdPixelMapsByUniqueId ===\n" + topPixelMapsInfo;
     WriteFdMemInfoToFile(RS_FD_MEM_PATH, combinedInfo);
 
-#ifdef ROSEN_OHOS
+#ifdef RS_ENABLE_UNI_RENDER
     RS_TRACE_NAME("RSPixelMapFdTrack::ReportFdOverLimit HiSysEventWrite");
     int ret = RSHiSysEvent::EventWrite(RSEventName::RENDER_MEMORY_OVER_WARNING, RSEventType::RS_STATISTIC,
         "PID", pid,
@@ -342,6 +342,7 @@ void RSPixelMapFdTrack::WriteFdMemInfoToFile(const std::string& fdMemInfoPath, c
 {
     RS_TRACE_NAME("RSPixelMapFdTrack::WriteFdMemInfoToFile");
 
+#ifdef RS_ENABLE_UNI_RENDER
     std::ofstream fdMemInfoFile(fdMemInfoPath);
     if (fdMemInfoFile.is_open()) {
         fdMemInfoFile << "\n******************************\n";
@@ -351,12 +352,14 @@ void RSPixelMapFdTrack::WriteFdMemInfoToFile(const std::string& fdMemInfoPath, c
     } else {
         ROSEN_LOGE("RSPixelMapFdTrack::WriteFdMemInfoToFile can not open fdMemInfoFile");
     }
+#endif
 }
 
 void RSPixelMapFdTrack::ReadAshmemInfoFromFile(const std::string& ashmemInfoPath, std::string& ashmemInfo, int32_t pid)
 {
     RS_TRACE_NAME("RSPixelMapFdTrack::ReadAshmemInfoFromFile");
 
+#ifdef RS_ENABLE_UNI_RENDER
     std::ifstream ashmemInfoFile;
     ashmemInfoFile.open(ashmemInfoPath);
     if (ashmemInfoFile.is_open()) {
@@ -368,12 +371,14 @@ void RSPixelMapFdTrack::ReadAshmemInfoFromFile(const std::string& ashmemInfoPath
         ashmemInfo = "Failed to open ashmemInfoFile: " + ashmemInfoPath;
         ROSEN_LOGE("RSPixelMapFdTrack::ReadAshmemInfoFromFile can not open ashmemInfoFile");
     }
+#endif
 }
 
 void RSPixelMapFdTrack::ReadDmaBufInfoFromFile(const std::string& dmaBufInfoPath, std::string& dmaBufInfo, int32_t pid)
 {
     RS_TRACE_NAME("RSPixelMapFdTrack::ReadDmaBufInfoFromFile");
 
+#ifdef RS_ENABLE_UNI_RENDER
     std::ifstream dmaBufInfoFile;
     dmaBufInfoFile.open(dmaBufInfoPath);
     if (dmaBufInfoFile.is_open()) {
@@ -385,6 +390,7 @@ void RSPixelMapFdTrack::ReadDmaBufInfoFromFile(const std::string& dmaBufInfoPath
         dmaBufInfo = "Failed to open dmaBufInfoFile: " + dmaBufInfoPath;
         ROSEN_LOGE("RSPixelMapFdTrack::ReadDmaBufInfoFromFile can not open dmaBufInfoFile");
     }
+#endif
 }
 
 void RSPixelMapFdTrack::FilterAshmemInfoByPid(std::string& out, const std::string& info, int32_t pid)

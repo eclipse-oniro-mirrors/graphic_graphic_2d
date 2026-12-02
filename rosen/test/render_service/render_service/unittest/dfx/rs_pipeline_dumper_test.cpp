@@ -13,28 +13,24 @@
  * limitations under the License.
  */
 
-#include <algorithm>
-#include <memory>
+#include <vector>
 #include <string>
 #include <unordered_set>
-#include <vector>
-
-#include "dfx/rs_pipeline_dump_manager.h"
-#include "dfx/rs_pipeline_dumper.h"
+#include <memory>
 #include "gtest/gtest.h"
-
+#include "dfx/rs_pipeline_dumper.h"
+#include "dfx/rs_pipeline_dump_manager.h"
 #include "pipeline/main_thread/rs_main_thread.h"
-#include "pipeline/rs_base_render_node.h"
 #include "pipeline/rs_canvas_drawing_render_node.h"
 #include "pipeline/rs_render_node_allocator.h"
 #include "pipeline/rs_render_node_gc.h"
 #include "pipeline/rs_scb_node_memory_pool.h"
-#include "pipeline/rs_surface_render_node.h"
 
 using namespace testing;
 using namespace testing::ext;
 
 namespace OHOS::Rosen {
+
 // Ensure the GC / allocator / SCB-pool singletons are constructed BEFORE the
 // RSMainThread static instance. All static locals register destruction callbacks
 // with __cxa_atexit, which runs them in reverse construction order (LIFO).
@@ -590,7 +586,6 @@ HWTEST_F(RSPipelineDumperTest, RegisterSurfaceInfoFuncs_SurfaceInfo, TestSize.Le
  */
 HWTEST_F(RSPipelineDumperTest, Constructor_WithNullHandler, TestSize.Level1)
 {
-    ASSERT_NE(dumpManager_, nullptr);
     // Given: Null event handler
     std::shared_ptr<AppExecFwk::EventHandler> nullHandler = nullptr;
 
@@ -630,7 +625,6 @@ HWTEST_F(RSPipelineDumperTest, ScheduleTask_WithValidHandler, TestSize.Level1)
  */
 HWTEST_F(RSPipelineDumperTest, ScheduleTask_WithNullHandler, TestSize.Level1)
 {
-    ASSERT_NE(dumpManager_, nullptr);
     // Given: Dumper with null handler
     std::shared_ptr<AppExecFwk::EventHandler> nullHandler = nullptr;
     RSPipelineDumper nullHandlerDumper(nullHandler);
@@ -651,7 +645,6 @@ HWTEST_F(RSPipelineDumperTest, ScheduleTask_WithNullHandler, TestSize.Level1)
  */
 HWTEST_F(RSPipelineDumperTest, IsNumber_ValidNumbers, TestSize.Level1)
 {
-    ASSERT_NE(dumpManager_, nullptr);
     // Given: Various number strings
     std::vector<std::string> validNumbers = { "0", "123", "99999", "007", "42", "" };
 
@@ -678,7 +671,6 @@ HWTEST_F(RSPipelineDumperTest, IsNumber_ValidNumbers, TestSize.Level1)
  */
 HWTEST_F(RSPipelineDumperTest, IsNumber_InvalidNumbers, TestSize.Level1)
 {
-    ASSERT_NE(dumpManager_, nullptr);
     // Given: Various invalid strings
     std::vector<std::string> invalidStrings = { "", "abc", "12a34", "12 34", "-123", "12.34" };
 
@@ -705,7 +697,6 @@ HWTEST_F(RSPipelineDumperTest, IsNumber_InvalidNumbers, TestSize.Level1)
  */
 HWTEST_F(RSPipelineDumperTest, ExtractDumpInfo_NotUniRender, TestSize.Level1)
 {
-    ASSERT_NE(dumpManager_, nullptr);
     // Given: A dumper and args
     RSPipelineDumper dumper(nullptr);
     std::unordered_set<std::u16string> argSets = { u"test" };
@@ -724,7 +715,6 @@ HWTEST_F(RSPipelineDumperTest, ExtractDumpInfo_NotUniRender, TestSize.Level1)
  */
 HWTEST_F(RSPipelineDumperTest, DumpNodesNotOnTree_BasicFlow, TestSize.Level1)
 {
-    ASSERT_NE(dumpManager_, nullptr);
     // Given: A dumper instance
     ASSERT_NE(dumper_, nullptr);
 
@@ -986,7 +976,7 @@ HWTEST_F(RSPipelineDumperTest, RegisterRSGfxFuncs_WithLogFlagArgs, TestSize.Leve
     dumpManager_->CmdExec(argSets, out, nullptr);
 
     // Then: Should handle the command
-    EXPECT_TRUE(out.find("Successed") != std::string::npos || 
+    EXPECT_TRUE(out.find("Successed") != std::string::npos ||
                 out.find("Failed") != std::string::npos ||
                 !out.empty());
 }
@@ -1272,7 +1262,6 @@ HWTEST_F(RSPipelineDumperTest, FPSDumpClearProcess_WithLayerName, TestSize.Level
  */
 HWTEST_F(RSPipelineDumperTest, ScheduleTask_WithHandlerAndTask, TestSize.Level1)
 {
-    ASSERT_NE(dumper_, nullptr);
     // Given: A dumper with valid handler
     std::shared_ptr<AppExecFwk::EventRunner> runner = AppExecFwk::EventRunner::Create(true);
     std::shared_ptr<AppExecFwk::EventHandler> handler = std::make_shared<AppExecFwk::EventHandler>(runner);
@@ -2077,18 +2066,18 @@ HWTEST_F(RSPipelineDumperTest, DumpGpuMem_WithArgs, TestSize.Level1)
     // Given: Dump manager and dumper
     ASSERT_NE(dumpManager_, nullptr);
     ASSERT_NE(dumper_, nullptr);
- 
+
     dumper_->RenderPipelineDumpInit(dumpManager_);
- 
+
     // When: Dump GPU memory with type argument
     std::unordered_set<std::u16string> argSets = { u"dumpGpuMem", u"detail" };
     std::string out;
     dumpManager_->CmdExec(argSets, out, nullptr);
- 
+
     // Then: Should execute without crash
     EXPECT_FALSE(out.empty());
 }
- 
+
 /*
  * @tc.name: DumpGpuMem_SingleArg
  * @tc.desc: Test DumpGpuMem with single argument (branch: argSets.size() <= 1)
@@ -2100,14 +2089,14 @@ HWTEST_F(RSPipelineDumperTest, DumpGpuMem_SingleArg, TestSize.Level1)
     // Given: Dump manager and dumper
     ASSERT_NE(dumpManager_, nullptr);
     ASSERT_NE(dumper_, nullptr);
- 
+
     dumper_->RenderPipelineDumpInit(dumpManager_);
- 
-    // When: Dump GPU memory without type argument
+
+    // When: Dump GPU memory with type argument
     std::unordered_set<std::u16string> argSets = { u"dumpGpuMem" };
     std::string out;
     dumpManager_->CmdExec(argSets, out, nullptr);
- 
+
     // Then: Should execute without crash
     EXPECT_FALSE(out.empty());
 }
@@ -2175,6 +2164,127 @@ HWTEST_F(RSPipelineDumperTest, RegisterContextStatesFuncs_ValidArgs, TestSize.Le
 
     // With a null handler the scheduled dump task is not executed, so output remains empty.
     EXPECT_FALSE(out.empty());
+}
+
+/*
+ * @tc.name: DumpNodeInfo_ValidToken_MatchingNodes
+ * @tc.desc: Test DumpNodeInfo with valid token and matching nodes
+ * @tc.type: FUNC
+ * @tc.require: AR000GSH6G
+ */
+HWTEST_F(RSPipelineDumperTest, DumpNodeInfo_ValidToken_MatchingNodes, TestSize.Level1)
+{
+    // Given: Dump manager and dumper
+    ASSERT_NE(dumpManager_, nullptr);
+    ASSERT_NE(dumper_, nullptr);
+
+    dumper_->RenderPipelineDumpInit(dumpManager_);
+
+    // When: Dump node info with valid pid and token
+    std::unordered_set<std::u16string> argSets = { u"contextStates", u"1000", u"12345678" };
+    std::string out;
+    dumpManager_->CmdExec(argSets, out, nullptr);
+
+    // Then: Should execute without crash and contain node statistics header
+    EXPECT_FALSE(out.empty());
+    EXPECT_TRUE(out.find("-- Node Type Statistics --") != std::string::npos ||
+                out.find("Usage: contextStates") != std::string::npos);
+}
+
+/*
+ * @tc.name: DumpNodeInfo_InvalidArguments_NotEnoughArgs
+ * @tc.desc: Test DumpNodeInfo with insufficient arguments (branch: argSets.size() < 2)
+ * @tc.type: FUNC
+ * @tc.require: AR000GSH6G
+ */
+HWTEST_F(RSPipelineDumperTest, DumpNodeInfo_InvalidArguments_NotEnoughArgs, TestSize.Level1)
+{
+    // Given: Dump manager and dumper
+    ASSERT_NE(dumpManager_, nullptr);
+    ASSERT_NE(dumper_, nullptr);
+
+    dumper_->RenderPipelineDumpInit(dumpManager_);
+
+    // When: Dump node info with only one argument
+    std::unordered_set<std::u16string> argSets = { u"contextStates", u"1000" };
+    std::string out;
+    dumpManager_->CmdExec(argSets, out, nullptr);
+
+    // Then: Should show usage message
+    EXPECT_FALSE(out.empty());
+    EXPECT_TRUE(out.find("Usage: contextStates") != std::string::npos);
+}
+
+/*
+ * @tc.name: DumpNodeInfo_InvalidArguments_NoArgs
+ * @tc.desc: Test DumpNodeInfo with no arguments (branch: argSets.size() < 2)
+ * @tc.type: FUNC
+ * @tc.require: AR000GSH6G
+ */
+HWTEST_F(RSPipelineDumperTest, DumpNodeInfo_InvalidArguments_NoArgs, TestSize.Level1)
+{
+    // Given: Dump manager and dumper
+    ASSERT_NE(dumpManager_, nullptr);
+    ASSERT_NE(dumper_, nullptr);
+
+    dumper_->RenderPipelineDumpInit(dumpManager_);
+
+    // When: Dump node info with no arguments
+    std::unordered_set<std::u16string> argSets = { u"contextStates" };
+    std::string out;
+    dumpManager_->CmdExec(argSets, out, nullptr);
+
+    // Then: Should show usage message
+    EXPECT_FALSE(out.empty());
+    EXPECT_TRUE(out.find("Usage: contextStates") != std::string::npos);
+}
+
+/*
+ * @tc.name: DumpNodeInfo_InvalidArguments_NonNumericPid
+ * @tc.desc: Test DumpNodeInfo with non-numeric pid (branch: !IsNumber(pidStr))
+ * @tc.type: FUNC
+ * @tc.require: AR000GSH6G
+ */
+HWTEST_F(RSPipelineDumperTest, DumpNodeInfo_InvalidArguments_NonNumericPid, TestSize.Level1)
+{
+    // Given: Dump manager and dumper
+    ASSERT_NE(dumpManager_, nullptr);
+    ASSERT_NE(dumper_, nullptr);
+
+    dumper_->RenderPipelineDumpInit(dumpManager_);
+
+    // When: Dump node info with non-numeric pid
+    std::unordered_set<std::u16string> argSets = { u"contextStates", u"abc", u"12345678" };
+    std::string out;
+    dumpManager_->CmdExec(argSets, out, nullptr);
+
+    // Then: Should show invalid arguments message
+    EXPECT_FALSE(out.empty());
+    EXPECT_TRUE(out.find("Invalid arguments") != std::string::npos);
+}
+
+/*
+ * @tc.name: DumpNodeInfo_InvalidArguments_NonNumericToken
+ * @tc.desc: Test DumpNodeInfo with non-numeric token (branch: !IsNumber(contextTokenStr))
+ * @tc.type: FUNC
+ * @tc.require: AR000GSH6G
+ */
+HWTEST_F(RSPipelineDumperTest, DumpNodeInfo_InvalidArguments_NonNumericToken, TestSize.Level1)
+{
+    // Given: Dump manager and dumper
+    ASSERT_NE(dumpManager_, nullptr);
+    ASSERT_NE(dumper_, nullptr);
+
+    dumper_->RenderPipelineDumpInit(dumpManager_);
+
+    // When: Dump node info with non-numeric token
+    std::unordered_set<std::u16string> argSets = { u"contextStates", u"1000", u"abc" };
+    std::string out;
+    dumpManager_->CmdExec(argSets, out, nullptr);
+
+    // Then: Should show invalid arguments message
+    EXPECT_FALSE(out.empty());
+    EXPECT_TRUE(out.find("Invalid arguments") != std::string::npos);
 }
 
 /*
@@ -2270,49 +2380,6 @@ HWTEST_F(RSPipelineDumperTest, RegisterContextStatesFuncs_ValidManager, TestSize
     EXPECT_FALSE(out.empty());
 }
 
-#ifdef RS_MODIFIERS_DRAW_ENABLE
-/*
- * @tc.name: DumpNodeInfo_CanvasDrawingNodeHybridRender
- * @tc.desc: Test DumpNodeInfo covers bufferDraw_ true and false branches
- * @tc.type: FUNC
- * @tc.require: AR000GSH6G
- */
-HWTEST_F(RSPipelineDumperTest, DumpNodeInfo_CanvasDrawingNodeHybridRender, TestSize.Level1)
-{
-    ASSERT_NE(dumper_, nullptr);
-
-    pid_t pid = 9999;
-    uint64_t token = 888888;
-    NodeId baseId = static_cast<NodeId>(pid) << 32;
-
-    // Register a CanvasDrawingNode with bufferDraw_=true
-    auto nodeHybrid = std::make_shared<RSCanvasDrawingRenderNode>(baseId | 1);
-    nodeHybrid->SetUIContextToken(token);
-    nodeHybrid->bufferDraw_ = true;
-    RSMainThread::Instance()->GetContext().GetMutableNodeMap().RegisterRenderNode(nodeHybrid);
-
-    // Register a CanvasDrawingNode with bufferDraw_=false
-    auto nodeNonHybrid = std::make_shared<RSCanvasDrawingRenderNode>(baseId | 2);
-    nodeNonHybrid->SetUIContextToken(token);
-    nodeNonHybrid->bufferDraw_ = false;
-    RSMainThread::Instance()->GetContext().GetMutableNodeMap().RegisterRenderNode(nodeNonHybrid);
-
-    // Avoids PostSyncTask threading complexity and RSMainThread singleton crash at exit.
-    std::string out;
-    dumper_->DumpNodeInfo(pid, token, out);
-
-    // Should contain CanvasDrawingNode statistics with GPU and Non-GPU counts
-    EXPECT_FALSE(out.empty());
-    EXPECT_TRUE(out.find("CanvasDrawingNode") != std::string::npos);
-    EXPECT_TRUE(out.find("GPU: 1") != std::string::npos);
-    EXPECT_TRUE(out.find("Non-GPU: 1") != std::string::npos);
-
-    // Cleanup registered nodes
-    RSMainThread::Instance()->GetContext().GetMutableNodeMap().UnregisterRenderNode(baseId | 1);
-    RSMainThread::Instance()->GetContext().GetMutableNodeMap().UnregisterRenderNode(baseId | 2);
-}
-#endif
-
 /*
  * @tc.name: RegisterScbPoolFuncs_ValidManager
  * @tc.desc: Test RegisterScbPoolFuncs registers the scbpool handler and it can be executed
@@ -2327,18 +2394,18 @@ HWTEST_F(RSPipelineDumperTest, RegisterScbPoolFuncs_ValidManager, TestSize.Level
     auto handler = std::make_shared<AppExecFwk::EventHandler>(runner);
     ASSERT_NE(handler, nullptr);
     auto dumper = std::make_unique<RSPipelineDumper>(handler);
- 
+
     dumper->RenderPipelineDumpInit(dumpManager_);
- 
+
     std::unordered_set<std::u16string> argSets = { u"scbpool" };
     std::string out;
     dumpManager_->CmdExec(argSets, out, nullptr);
- 
+
     // Handler registered → command must produce the pool status header
     EXPECT_FALSE(out.empty());
     EXPECT_NE(out.find("SCB Memory Pool Status"), std::string::npos);
 }
- 
+
 /*
  * @tc.name: RegisterAllRenderNodesFuncs_ValidManager
  * @tc.desc: Test RegisterAllRenderNodesFuncs registers the allrendernodes handler
@@ -2353,19 +2420,19 @@ HWTEST_F(RSPipelineDumperTest, RegisterAllRenderNodesFuncs_ValidManager, TestSiz
     auto handler = std::make_shared<AppExecFwk::EventHandler>(runner);
     ASSERT_NE(handler, nullptr);
     auto dumper = std::make_unique<RSPipelineDumper>(handler);
- 
+
     dumper->RenderPipelineDumpInit(dumpManager_);
- 
+
     std::unordered_set<std::u16string> argSets = { u"allrendernodes" };
     std::string out;
     dumpManager_->CmdExec(argSets, out, nullptr);
- 
+
     EXPECT_FALSE(out.empty());
     EXPECT_NE(out.find("All Render Nodes List"), std::string::npos);
     EXPECT_NE(out.find("nodeId,pid,isScb,type,onTree,inPool,chunk,slot,globalSlot,surfaceName"),
         std::string::npos);
 }
- 
+
 /*
  * @tc.name: RegisterAllRenderNodesFuncs_ScbnodesAlias
  * @tc.desc: Test the scbnodes alias resolves to the same ALL_RENDER_NODES_INFO handler
@@ -2375,17 +2442,17 @@ HWTEST_F(RSPipelineDumperTest, RegisterAllRenderNodesFuncs_ScbnodesAlias, TestSi
 {
     ASSERT_NE(dumpManager_, nullptr);
     ASSERT_NE(dumper_, nullptr);
- 
+
     dumper_->RenderPipelineDumpInit(dumpManager_);
- 
+
     std::unordered_set<std::u16string> argSets = { u"scbnodes" };
     std::string out;
     dumpManager_->CmdExec(argSets, out, nullptr);
- 
+
     EXPECT_FALSE(out.empty());
     EXPECT_NE(out.find("All Render Nodes List"), std::string::npos);
 }
- 
+
 /*
  * @tc.name: DumpAllRenderNodes_DirectCall_EmptyTree
  * @tc.desc: Direct call DumpAllRenderNodes with an empty node map; verifies the
@@ -2395,10 +2462,10 @@ HWTEST_F(RSPipelineDumperTest, RegisterAllRenderNodesFuncs_ScbnodesAlias, TestSi
 HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_DirectCall_EmptyTree, TestSize.Level1)
 {
     ASSERT_NE(dumper_, nullptr);
- 
+
     std::string dumpString;
     dumper_->DumpAllRenderNodes(dumpString);
- 
+
     // Header + CSV column line must always be emitted
     EXPECT_NE(dumpString.find("=== All Render Nodes List (pid:"), std::string::npos);
     EXPECT_NE(dumpString.find("nodeId,pid,isScb,type,onTree,inPool,chunk,slot,globalSlot,surfaceName"),
@@ -2408,7 +2475,7 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_DirectCall_EmptyTree, TestSize
     EXPECT_NE(dumpString.find("SCB Pool: totalSlots="), std::string::npos);
     EXPECT_NE(dumpString.find(", scbPid="), std::string::npos);
 }
- 
+
 /*
  * @tc.name: DumpAllRenderNodes_DirectCall_WithScbPid
  * @tc.desc: Direct call DumpAllRenderNodes after setting scbPid_; verifies the
@@ -2420,16 +2487,16 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_DirectCall_WithScbPid, TestSiz
     ASSERT_NE(dumper_, nullptr);
     auto& nodeGC = RSRenderNodeGC::Instance();
     pid_t originalPid = nodeGC.GetScbPid();
- 
+
     constexpr pid_t testPid = 4321;
     nodeGC.SetScbPid(testPid);
     std::string dumpString;
     dumper_->DumpAllRenderNodes(dumpString);
     nodeGC.SetScbPid(originalPid);
- 
+
     EXPECT_NE(dumpString.find("scbPid=" + std::to_string(testPid)), std::string::npos);
 }
- 
+
 /*
  * @tc.name: DumpAllRenderNodes_DirectCall_PoolSnapshot
  * @tc.desc: Direct call DumpAllRenderNodes after allocating a SCB pool slot; verifies
@@ -2440,21 +2507,21 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_DirectCall_PoolSnapshot, TestS
 {
     ASSERT_NE(dumper_, nullptr);
     auto& pool = RSScbNodeMemoryPool::Instance();
- 
+
     // Ensure the pool is initialized (lazy init on first Allocate)
     void* probe = pool.Allocate();
     ASSERT_NE(probe, nullptr);
- 
+
     std::string dumpString;
     dumper_->DumpAllRenderNodes(dumpString);
- 
+
     // Pool snapshot must report a non-zero capacity and at least one chunk
     EXPECT_EQ(dumpString.find("SCB Pool: totalSlots=0,"), std::string::npos) << "unexpected zero capacity";
     EXPECT_EQ(dumpString.find(", chunks=0,"), std::string::npos) << "unexpected zero chunk count";
- 
+
     pool.Deallocate(probe);
 }
- 
+
 /*
  * @tc.name: DumpAllRenderNodes_DirectCall_ScbNodeInPool
  * @tc.desc: Create a real SCB-pool node, register it into the node map, then dump;
@@ -2467,7 +2534,7 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_DirectCall_ScbNodeInPool, Test
     auto& nodeGC = RSRenderNodeGC::Instance();
     auto& allocator = RSRenderNodeAllocator::Instance();
     pid_t originalPid = nodeGC.GetScbPid();
- 
+
     constexpr pid_t scbPid = 4242;
     nodeGC.SetScbPid(scbPid);
     NodeId nodeId = (static_cast<NodeId>(scbPid) << 32) | 1;
@@ -2476,12 +2543,12 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_DirectCall_ScbNodeInPool, Test
     ASSERT_TRUE(allocator.IsScbNodePool(node.get()));
     auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
     ASSERT_TRUE(nodeMap.RegisterRenderNode(node));
- 
+
     std::string dumpString;
     dumper_->DumpAllRenderNodes(dumpString);
     nodeMap.UnregisterRenderNode(nodeId);
     nodeGC.SetScbPid(originalPid);
- 
+
     // The node must appear with isScb=1 and inPool=1
     std::string expectedPrefix = std::to_string(nodeId) + "," + std::to_string(scbPid) + ",1,";
     auto pos = dumpString.find(expectedPrefix);
@@ -2502,7 +2569,7 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_DirectCall_ScbNodeInPool, Test
     EXPECT_EQ(fields[2], "1") << "isScb should be 1";
     EXPECT_EQ(fields[5], "1") << "inPool should be 1";
 }
- 
+
 /*
  * @tc.name: DumpAllRenderNodes_DirectCall_NonScbNodeNotInPool
  * @tc.desc: Create a heap (non-pool) node under a non-SCB pid, register it, then dump;
@@ -2515,7 +2582,7 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_DirectCall_NonScbNodeNotInPool
     auto& nodeGC = RSRenderNodeGC::Instance();
     auto& allocator = RSRenderNodeAllocator::Instance();
     pid_t originalPid = nodeGC.GetScbPid();
- 
+
     constexpr pid_t otherPid = 5353;
     nodeGC.SetScbPid(-1); // ensure the node below is NOT treated as SCB
     NodeId nodeId = (static_cast<NodeId>(otherPid) << 32) | 2;
@@ -2524,12 +2591,12 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_DirectCall_NonScbNodeNotInPool
     ASSERT_FALSE(allocator.IsScbNodePool(node.get()));
     auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
     ASSERT_TRUE(nodeMap.RegisterRenderNode(node));
- 
+
     std::string dumpString;
     dumper_->DumpAllRenderNodes(dumpString);
     nodeMap.UnregisterRenderNode(nodeId);
     nodeGC.SetScbPid(originalPid);
- 
+
     std::string expectedPrefix = std::to_string(nodeId) + "," + std::to_string(otherPid) + ",0,";
     auto pos = dumpString.find(expectedPrefix);
     ASSERT_NE(pos, std::string::npos) << "non-SCB node row not found in dump";
@@ -2547,14 +2614,14 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_DirectCall_NonScbNodeNotInPool
     EXPECT_EQ(fields[2], "0") << "isScb should be 0";
     EXPECT_EQ(fields[5], "0") << "inPool should be 0";
 }
- 
+
 namespace {
 inline NodeId MakeNodeIdForTopo(pid_t pid, uint32_t seq)
 {
     return (static_cast<NodeId>(pid) << 32) | seq;
 }
 } // namespace
- 
+
 /*
  * @tc.name: DumpAllRenderNodes_ParentChainSurfaceName
  * @tc.desc: Build surface->canvas parent-child topology and mark it on tree; covers the
@@ -2570,7 +2637,7 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_ParentChainSurfaceName, TestSi
     constexpr uint32_t childSeq = 11;
     auto& allocator = RSRenderNodeAllocator::Instance();
     auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
- 
+
     RSSurfaceRenderNodeConfig cfg = {
         .id = MakeNodeIdForTopo(pid, surfSeq),
         .name = "ParentChainSurface",
@@ -2579,17 +2646,17 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_ParentChainSurfaceName, TestSi
     ASSERT_NE(surface, nullptr);
     auto child = allocator.CreateRSCanvasRenderNode(MakeNodeIdForTopo(pid, childSeq), {}, false);
     ASSERT_NE(child, nullptr);
- 
+
     surface->AddChild(child);
     ASSERT_TRUE(nodeMap.RegisterRenderNode(surface));
     ASSERT_TRUE(nodeMap.RegisterRenderNode(child));
     // Setting the surface on tree cascades to the child and sets instanceRootNodeId_.
     surface->SetIsOnTheTree(true, surface->GetId());
     ASSERT_TRUE(child->IsOnTheTree());
- 
+
     std::string dumpString;
     dumper_->DumpAllRenderNodes(dumpString);
- 
+
     std::string childPrefix = std::to_string(MakeNodeIdForTopo(pid, childSeq)) + "," +
         std::to_string(pid) + ",";
     auto pos = dumpString.find(childPrefix);
@@ -2599,12 +2666,12 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_ParentChainSurfaceName, TestSi
     std::string row = dumpString.substr(pos, rowEnd - pos);
     EXPECT_NE(row.find("ParentChainSurface"), std::string::npos)
         << "surfaceName should come from parent chain, row: " << row;
- 
+
     surface->SetIsOnTheTree(false);
     nodeMap.UnregisterRenderNode(child->GetId());
     nodeMap.UnregisterRenderNode(surface->GetId());
 }
- 
+
 /*
  * @tc.name: DumpAllRenderNodes_RootNodeFallbackHit
  * @tc.desc: Detach a former child from its surface parent while keeping its
@@ -2621,7 +2688,7 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_RootNodeFallbackHit, TestSize.
     constexpr uint32_t orphanSeq = 21;
     auto& allocator = RSRenderNodeAllocator::Instance();
     auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
- 
+
     RSSurfaceRenderNodeConfig cfg = {
         .id = MakeNodeIdForTopo(pid, surfSeq),
         .name = "FallbackSurface",
@@ -2632,17 +2699,17 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_RootNodeFallbackHit, TestSize.
     ASSERT_NE(orphan, nullptr);
     ASSERT_TRUE(nodeMap.RegisterRenderNode(surface));
     ASSERT_TRUE(nodeMap.RegisterRenderNode(orphan));
- 
+
     // Attach, mark on tree (cascades rootId to orphan), then detach so the
     // parent chain is broken but instanceRootNodeId_ is preserved on orphan.
     surface->AddChild(orphan);
     surface->SetIsOnTheTree(true, surface->GetId());
     surface->RemoveChild(orphan);
     ASSERT_FALSE(orphan->IsOnTheTree());
- 
+
     std::string dumpString;
     dumper_->DumpAllRenderNodes(dumpString);
- 
+
     std::string orphanPrefix = std::to_string(MakeNodeIdForTopo(pid, orphanSeq)) + "," +
         std::to_string(pid) + ",";
     auto pos = dumpString.find(orphanPrefix);
@@ -2656,12 +2723,12 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_RootNodeFallbackHit, TestSize.
     std::string onTreeField = "," + std::to_string(orphan->IsOnTheTree() ? 1 : 0) + ",";
     EXPECT_NE(row.find(",0,"), std::string::npos)
         << "orphan row onTree field should be 0, row: " << row;
- 
+
     nodeMap.UnregisterRenderNode(orphan->GetId());
     surface->SetIsOnTheTree(false);
     nodeMap.UnregisterRenderNode(surface->GetId());
 }
- 
+
 /*
  * @tc.name: DumpAllRenderNodes_PidSurfaceMapDedup
  * @tc.desc: Multiple on-tree nodes under one pid; covers the pidSurfaceMap
@@ -2678,13 +2745,13 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_PidSurfaceMapDedup, TestSize.L
     constexpr uint32_t canvasSeq = 32;
     auto& allocator = RSRenderNodeAllocator::Instance();
     auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
- 
+
     // 1) On-tree base node whose getSurfaceName result is empty (not inserted into map).
     auto base = std::make_shared<RSBaseRenderNode>(MakeNodeIdForTopo(pid, baseSeq));
     ASSERT_NE(base, nullptr);
     ASSERT_TRUE(nodeMap.RegisterRenderNode(base));
     base->SetIsOnTheTree(true);
- 
+
     // 2) Named on-tree surface (inserted into pidSurfaceMap).
     RSSurfaceRenderNodeConfig cfg = {
         .id = MakeNodeIdForTopo(pid, surfSeq),
@@ -2693,25 +2760,25 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_PidSurfaceMapDedup, TestSize.L
     auto surface = std::make_shared<RSSurfaceRenderNode>(cfg);
     ASSERT_NE(surface, nullptr);
     ASSERT_TRUE(nodeMap.RegisterRenderNode(surface));
- 
+
     // 3) Second on-tree node with the same pid (count()>0 -> skip branch).
     auto canvas = allocator.CreateRSCanvasRenderNode(MakeNodeIdForTopo(pid, canvasSeq), {}, false);
     ASSERT_NE(canvas, nullptr);
     ASSERT_TRUE(nodeMap.RegisterRenderNode(canvas));
     surface->AddChild(canvas);
     surface->SetIsOnTheTree(true, surface->GetId());
- 
+
     std::string dumpString;
     dumper_->DumpAllRenderNodes(dumpString); // covering the skip/no-insert branches without crash
     EXPECT_NE(dumpString.find("DedupSurface"), std::string::npos);
- 
+
     surface->SetIsOnTheTree(false);
     nodeMap.UnregisterRenderNode(canvas->GetId());
     nodeMap.UnregisterRenderNode(surface->GetId());
     base->SetIsOnTheTree(false);
     nodeMap.UnregisterRenderNode(base->GetId());
 }
- 
+
 /*
  * @tc.name: DumpAllRenderNodes_NameEmptyNoFallback
  * @tc.desc: An on-tree node with no surface ancestor, invalid root id and no pid
@@ -2727,15 +2794,15 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_NameEmptyNoFallback, TestSize.
     constexpr uint32_t seq = 40;
     auto& allocator = RSRenderNodeAllocator::Instance();
     auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
- 
+
     auto node = allocator.CreateRSCanvasRenderNode(MakeNodeIdForTopo(lonelyPid, seq), {}, false);
     ASSERT_NE(node, nullptr);
     ASSERT_TRUE(nodeMap.RegisterRenderNode(node));
     node->SetIsOnTheTree(true);
- 
+
     std::string dumpString;
     dumper_->DumpAllRenderNodes(dumpString);
- 
+
     std::string prefix = std::to_string(MakeNodeIdForTopo(lonelyPid, seq)) + "," +
         std::to_string(lonelyPid) + ",";
     auto pos = dumpString.find(prefix);
@@ -2748,10 +2815,53 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_NameEmptyNoFallback, TestSize.
     EXPECT_NE(row.find(',', std::to_string(MakeNodeIdForTopo(lonelyPid, seq)).size()), std::string::npos);
     EXPECT_TRUE(row.substr(row.find_last_of(',') + 1).empty())
         << "surfaceName should be empty when all fallbacks miss, row: " << row;
- 
+
     node->SetIsOnTheTree(false);
     nodeMap.UnregisterRenderNode(node->GetId());
 }
+
+#ifdef RS_MODIFIERS_DRAW_ENABLE
+/*
+ * @tc.name: DumpNodeInfo_CanvasDrawingNodeHybridRender
+ * @tc.desc: Test DumpNodeInfo covers bufferDraw_ true and false branches
+ * @tc.type: FUNC
+ * @tc.require: AR000GSH6G
+ */
+HWTEST_F(RSPipelineDumperTest, DumpNodeInfo_CanvasDrawingNodeHybridRender, TestSize.Level1)
+{
+    ASSERT_NE(dumper_, nullptr);
+ 
+    pid_t pid = 9999;
+    uint64_t token = 888888;
+    NodeId baseId = static_cast<NodeId>(pid) << 32;
+ 
+    // Register a CanvasDrawingNode with bufferDraw_=true
+    auto nodeHybrid = std::make_shared<RSCanvasDrawingRenderNode>(baseId | 1);
+    nodeHybrid->SetUIContextToken(token);
+    nodeHybrid->bufferDraw_ = true;
+    RSMainThread::Instance()->GetContext().GetMutableNodeMap().RegisterRenderNode(nodeHybrid);
+ 
+    // Register a CanvasDrawingNode with bufferDraw_=false
+    auto nodeNonHybrid = std::make_shared<RSCanvasDrawingRenderNode>(baseId | 2);
+    nodeNonHybrid->SetUIContextToken(token);
+    nodeNonHybrid->bufferDraw_ = false;
+    RSMainThread::Instance()->GetContext().GetMutableNodeMap().RegisterRenderNode(nodeNonHybrid);
+ 
+    // Avoids PostSyncTask threading complexity and RSMainThread singleton crash at exit.
+    std::string out;
+    dumper_->DumpNodeInfo(pid, token, out);
+ 
+    // Should contain CanvasDrawingNode statistics with GPU and Non-GPU counts
+    EXPECT_FALSE(out.empty());
+    EXPECT_TRUE(out.find("CanvasDrawingNode") != std::string::npos);
+    EXPECT_TRUE(out.find("GPU: 1") != std::string::npos);
+    EXPECT_TRUE(out.find("Non-GPU: 1") != std::string::npos);
+ 
+    // Cleanup registered nodes
+    RSMainThread::Instance()->GetContext().GetMutableNodeMap().UnregisterRenderNode(baseId | 1);
+    RSMainThread::Instance()->GetContext().GetMutableNodeMap().UnregisterRenderNode(baseId | 2);
+}
+#endif
 
 /*
  * @tc.name: DumpAllRenderNodes_CsvRowAppendBranch
@@ -2770,15 +2880,15 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_CsvRowAppendBranch, TestSize.L
     constexpr uint32_t seq = 60;
     auto& allocator = RSRenderNodeAllocator::Instance();
     auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
-
+ 
     auto node = allocator.CreateScbCanvasRenderNode(MakeNodeIdForTopo(csvPid, seq), {}, false);
     ASSERT_NE(node, nullptr);
     ASSERT_TRUE(nodeMap.RegisterRenderNode(node));
     node->SetIsOnTheTree(true);
-
+ 
     std::string dumpString;
     dumper_->DumpAllRenderNodes(dumpString);
-
+ 
     // Success branch of snprintf_s guard: the complete 9-field CSV prefix (ending with
     // a trailing comma before surfaceName) must be present for this node.
     std::string rowPrefix = std::to_string(MakeNodeIdForTopo(csvPid, seq)) + "," +
@@ -2792,7 +2902,7 @@ HWTEST_F(RSPipelineDumperTest, DumpAllRenderNodes_CsvRowAppendBranch, TestSize.L
     // "<isScb>,<type>,<onTree>,<inPool>,<chunk>,<slot>,<globalSlot>," => 7 commas after pid.
     size_t commaCount = std::count(row.begin(), row.end(), ',');
     EXPECT_GE(commaCount, 9u) << "incomplete CSV row, row: " << row;
-
+ 
     node->SetIsOnTheTree(false);
     nodeMap.UnregisterRenderNode(node->GetId());
 }

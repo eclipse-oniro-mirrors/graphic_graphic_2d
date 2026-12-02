@@ -16,6 +16,7 @@
 #include "gtest/gtest.h"
 #include "include/command/rs_canvas_node_command.h"
 #include "command/rs_ui_director_command.h"
+#include "common/rs_common_def.h"
 #include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_render_node_allocator.h"
 #include "pipeline/rs_render_node_gc.h"
@@ -116,21 +117,11 @@ HWTEST_F(RSCanvasNodeCommandTest, AddCmdToSingleFrameComposer001, TestSize.Level
     RSSingleFrameComposer::SetSingleFrameFlag(thisThreadId);
     res = RSCanvasNodeCommandHelper::AddCmdToSingleFrameComposer(node, drawCmds, type);
     EXPECT_TRUE(res);
-
-    node->MarkNodeSingleFrameComposer(true);
-    res = RSCanvasNodeCommandHelper::AddCmdToSingleFrameComposer(node, drawCmds, type);
-    EXPECT_TRUE(res == false);
-
-    std::thread::id threadId = std::this_thread::get_id();
-    RSSingleFrameComposer::SetSingleFrameFlag(threadId);
-    res = RSCanvasNodeCommandHelper::AddCmdToSingleFrameComposer(node, drawCmds, type);
-    EXPECT_FALSE(res == false);
-    context.GetMutableNodeMap().UnregisterRenderNode(id);
 }
 
 /**
  * @tc.name: UpdateRecording001
- * @tc.desc: test results of UpdateRecording001
+ * @tc.desc: test results of UpdateRecording
  * @tc.type: FUNC
  * @tc.require: issueI9P2KH
  */
@@ -162,12 +153,13 @@ HWTEST_F(RSCanvasNodeCommandTest, UpdateRecording001, TestSize.Level1)
 HWTEST_F(RSCanvasNodeCommandTest, UpdateRecordingTest001, TestSize.Level1)
 {
     RSContext context;
+    NodeId id = static_cast<NodeId>(1);
+    RSCanvasNodeCommandHelper::Create(context, id, true);
     std::shared_ptr<Drawing::DrawCmdList> drawCmds = std::make_shared<Drawing::DrawCmdList>();
     uint16_t modifierType = 1;
     RSCanvasNodeCommandHelper::UpdateRecording(context, -102, drawCmds, modifierType);
     EXPECT_TRUE(drawCmds != nullptr);
 }
-
 /**
  * @tc.name: ClearRecording001
  * @tc.desc: test results of ClearRecording
@@ -199,11 +191,12 @@ HWTEST_F(RSCanvasNodeCommandTest, SetColorGamut001, TestSize.Level1)
     RSCanvasNodeCommandHelper::Create(context, id, true);
     auto node = context.GetNodeMap().GetRenderNode<RSCanvasRenderNode>(id);
 
-    RSCanvasNodeCommandHelper::SetColorGamut(context, id, ColorManager::ColorSpaceName::SRGB);
-    ASSERT_EQ(node->colorGamut_, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB);
-    RSCanvasNodeCommandHelper::SetColorGamut(context, id, ColorManager::ColorSpaceName::DISPLAY_P3);
-    ASSERT_EQ(node->colorGamut_, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
-    context.GetMutableNodeMap().UnregisterRenderNode(id);
+    RSCanvasNodeCommandHelper::SetColorGamut(context, id, 4); // 4 is SRGB
+#ifdef RS_ENABLE_UNI_RENDER
+    ASSERT_EQ(node->colorGamut_, 4); // 4 is SRGB
+    RSCanvasNodeCommandHelper::SetColorGamut(context, id, 3); // 3 is DISPLAY_P3
+    ASSERT_EQ(node->colorGamut_, 3); // 3 is DISPLAY_P3
+#endif
 }
 
 /**

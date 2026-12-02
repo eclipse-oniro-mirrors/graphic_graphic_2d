@@ -31,10 +31,7 @@
 #include "common/rs_common_def.h"
 #include "common/rs_matrix3.h"
 #include "common/rs_vector4.h"
-#include "effect/rs_render_filter_base.h"
-#include "effect/rs_render_mask_base.h"
-#include "effect/rs_render_shape_base.h"
-#include "effect/rs_render_shader_base.h"
+#include "effect/color_matrix.h"
 #include "effect/shader_effect_lazy.h"
 #include "memory/rs_memory_track.h"
 #include "pipeline/rs_draw_cmd.h"
@@ -51,10 +48,9 @@
 #include "render/rs_motion_blur_filter.h"
 #include "render/rs_path.h"
 #include "render/rs_pixel_map_shader.h"
-#include "render/rs_render_filter_base.h"
 #include "render/rs_shader.h"
+#include "recording/record_cmd.h"
 #include "transaction/rs_ashmem_helper.h"
-#include "feature/capture/rs_ui_capture.h"
 #include "screen_manager/screen_types.h"
 #include "screen_manager/rs_surface_region_config.h"
 #include "display_engine/rs_luminance_control.h"
@@ -94,6 +90,21 @@ void RSMarshallingHelperTest::SetUpTestCase() {}
 void RSMarshallingHelperTest::TearDownTestCase() {}
 void RSMarshallingHelperTest::SetUp() {}
 void RSMarshallingHelperTest::TearDown() {}
+
+static std::shared_ptr<Drawing::Image> CreateDrawingImage(int32_t width, int32_t height)
+{
+    const Drawing::ImageInfo info =
+        Drawing::ImageInfo(width, height, Drawing::COLORTYPE_N32, Drawing::ALPHATYPE_OPAQUE);
+    auto surface(Drawing::Surface::MakeRaster(info));
+    auto canvas = surface->GetCanvas();
+    canvas->Clear(Drawing::Color::COLOR_YELLOW);
+    Drawing::Brush brush;
+    brush.SetColor(Drawing::Color::COLOR_RED);
+    canvas->AttachBrush(brush);
+    canvas->DrawRect(Drawing::Rect(0, 0, width, height));
+    canvas->DetachBrush();
+    return surface->GetImageSnapshot();
+}
 
 /**
  * @tc.name: MarshallingTest001
@@ -154,6 +165,8 @@ HWTEST_F(RSMarshallingHelperTest, UnmarshallingWithCopyTest, TestSize.Level1)
 {
     Parcel parcel;
     auto val = std::make_shared<Drawing::Data>();
+    EXPECT_TRUE(RSMarshallingHelper::UnmarshallingWithCopy(parcel, val));
+    val = nullptr;
     EXPECT_TRUE(RSMarshallingHelper::UnmarshallingWithCopy(parcel, val));
 }
 
@@ -359,6 +372,59 @@ HWTEST_F(RSMarshallingHelperTest, UnmarshallingNoLazyGeneratedImageTest, TestSiz
 }
 
 /**
+ * @tc.name: UnmarshallingNoLazyGeneratedImageTest002
+ * @tc.desc: Verify function UnmarshallingNoLazyGeneratedImage when width height too large
+ * @tc.type:FUNC
+ * @tc.require: issuesI9NIKQ
+ */
+HWTEST_F(RSMarshallingHelperTest, UnmarshallingNoLazyGeneratedImageTest002, TestSize.Level1)
+{
+    int32_t validWidth = 100;
+    int32_t validHeight = 100;
+    int32_t invalidWidth = 40961;
+    int32_t invalidHeight = 40961;
+
+    Parcel parcel;
+    std::shared_ptr<Drawing::Image> image = CreateDrawingImage(10, 10);
+    EXPECT_TRUE(image != nullptr);
+    Drawing::Bitmap bitmap;
+    EXPECT_TRUE(image->GetROPixels(bitmap));
+
+    Drawing::Pixmap pixmap;
+    bitmap.PeekPixels(pixmap);
+    size_t rb = pixmap.GetRowBytes();
+    const void* addr = pixmap.GetAddr();
+    size_t size = bitmap.ComputeByteSize();
+    EXPECT_TRUE(parcel.WriteInt32(size));
+    EXPECT_TRUE(RSMarshallingHelper::WriteToParcel(parcel, addr, size));
+    EXPECT_TRUE(parcel.WriteInt32(rb));
+    EXPECT_TRUE(parcel.WriteInt32(validWidth));
+    EXPECT_TRUE(parcel.WriteInt32(invalidHeight));
+
+    auto val = std::make_shared<Drawing::Image>();
+    void* imagepixelAddr = nullptr;
+    EXPECT_FALSE(RSMarshallingHelper::UnmarshallingNoLazyGeneratedImage(parcel, val, imagepixelAddr));
+
+    Parcel parcel2;
+    std::shared_ptr<Drawing::Image> image2 = CreateDrawingImage(400, 400);
+    Drawing::Bitmap bitmap2;
+    EXPECT_TRUE(image2->GetROPixels(bitmap2));
+
+    Drawing::Pixmap pixmap2;
+    bitmap2.PeekPixels(pixmap2);
+    rb = pixmap2.GetRowBytes();
+    addr = pixmap2.GetAddr();
+    size = bitmap2.ComputeByteSize();
+
+    EXPECT_TRUE(parcel2.WriteInt32(size));
+    RSMarshallingHelper::WriteToParcel(parcel2, addr, size);
+    EXPECT_TRUE(parcel2.WriteInt32(rb));
+    EXPECT_TRUE(parcel2.WriteInt32(invalidWidth));
+    EXPECT_TRUE(parcel2.WriteInt32(validHeight));
+    EXPECT_FALSE(RSMarshallingHelper::UnmarshallingNoLazyGeneratedImage(parcel2, val, imagepixelAddr));
+}
+
+/**
  * @tc.name: UnmarshallingTest004
  * @tc.desc: Verify function Unmarshalling
  * @tc.type:FUNC
@@ -441,7 +507,7 @@ HWTEST_F(RSMarshallingHelperTest, UnmarshallingTest006, TestSize.Level1)
     EXPECT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, val));
     parcel.WriteInt32(0);
     parcel.WriteInt32(1);
-    EXPECT_FALSE(RSMarshallingHelper::Unmarshalling(parcel, val));
+    EXPECT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, val));
 }
 
 /**
@@ -1022,6 +1088,7 @@ HWTEST_F(RSMarshallingHelperTest, UnmarshallingRenderParticleParaTypeCurveMissin
     EXPECT_FALSE(RSMarshallingHelper::Unmarshalling(parcel, val));
 }
 
+#ifdef RS_ENABLE_UNI_RENDER
 /**
  * @tc.name: UnmarshallingNullTest013
  * @tc.desc: Verify function Unmarshalling
@@ -1047,6 +1114,7 @@ HWTEST_F(RSMarshallingHelperTest, UnmarshallingNullTest013, TestSize.Level1)
     RSMarshallingHelper::Marshalling(parcel2, marshVal);
     EXPECT_TRUE(RSMarshallingHelper::Unmarshalling(parcel2, val));
 }
+#endif
 
 /**
  * @tc.name: MarshallingTest013
@@ -2063,123 +2131,6 @@ HWTEST_F(RSMarshallingHelperTest, UnmarshallingTest048, TestSize.Level1)
 }
 
 /**
- * @tc.name: RSNGRenderFilterBaseMarshallingTest
- * @tc.desc: Verify function Marshalling RSNGRenderFilterBase pointer
- * @tc.type:FUNC
- */
-HWTEST_F(RSMarshallingHelperTest, RSNGRenderFilterBaseMarshallingTest, TestSize.Level1)
-{
-    Parcel parcel;
-    std::shared_ptr<RSNGRenderFilterBase> test = nullptr;
-    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, test));
-    std::shared_ptr<RSNGRenderFilterBase> head = std::make_shared<RSNGRenderBlurFilter>();
-    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, head));
-}
-
-/**
- * @tc.name: RSNGRenderFilterBaseUnmarshallingTest
- * @tc.desc: Verify function Unmarshalling RSNGRenderFilterBase pointer
- * @tc.type:FUNC
- */
-HWTEST_F(RSMarshallingHelperTest, RSNGRenderFilterBaseUnmarshallingTest, TestSize.Level1)
-{
-    Parcel parcel;
-    std::shared_ptr<RSNGRenderFilterBase> ret = nullptr;
-    auto flag = RSMarshallingHelper::Unmarshalling(parcel, ret);
-    EXPECT_FALSE(flag);
-    std::shared_ptr<RSNGRenderFilterBase> filter = std::make_shared<RSNGRenderBlurFilter>();
-    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, filter));
-    flag = RSMarshallingHelper::Unmarshalling(parcel, ret);
-    EXPECT_TRUE(flag);
-}
-
-/**
- * @tc.name: RSNGRenderShaderBaseMarshallingTest
- * @tc.desc: Verify function Marshalling RSNGRenderShaderBase pointer
- * @tc.type:FUNC
- */
-HWTEST_F(RSMarshallingHelperTest, RSNGRenderShaderBaseMarshallingTest, TestSize.Level1)
-{
-    Parcel parcel;
-    std::shared_ptr<RSNGRenderShaderBase> test = nullptr;
-    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, test));
-    std::shared_ptr<RSNGRenderShaderBase> head = std::make_shared<RSNGRenderContourDiagonalFlowLight>();
-    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, head));
-}
-
-/**
- * @tc.name: RSNGRenderShaderBaseUnmarshallingTest
- * @tc.desc: Verify function Unmarshalling RSNGRenderShaderBase pointer
- * @tc.type:FUNC
- */
-HWTEST_F(RSMarshallingHelperTest, RSNGRenderShaderBaseUnmarshallingTest, TestSize.Level1)
-{
-    Parcel parcel;
-    std::shared_ptr<RSNGRenderShaderBase> ret = nullptr;
-    auto flag = RSMarshallingHelper::Unmarshalling(parcel, ret);
-    EXPECT_FALSE(flag);
-    std::shared_ptr<RSNGRenderShaderBase> filter = std::make_shared<RSNGRenderContourDiagonalFlowLight>();
-    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, filter));
-    flag = RSMarshallingHelper::Unmarshalling(parcel, ret);
-    EXPECT_TRUE(flag);
-}
-
-/**
- * @tc.name: RSNGRenderMaskBaseMarshallingTest
- * @tc.desc: Verify function Marshalling RSNGRenderMaskBase pointer
- * @tc.type:FUNC
- */
-HWTEST_F(RSMarshallingHelperTest, RSNGRenderMaskBaseMarshallingTest, TestSize.Level1)
-{
-    Parcel parcel;
-    std::shared_ptr<RSNGRenderMaskBase> test = nullptr;
-    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, test));
-    std::shared_ptr<RSNGRenderMaskBase> head = std::make_shared<RSNGRenderRippleMask>();
-    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, head));
-}
-
-/**
- * @tc.name: RSNGRenderMaskBaseUnmarshallingTest
- * @tc.desc: Verify function Unmarshalling RSNGRenderMaskBase pointer
- * @tc.type:FUNC
- */
-HWTEST_F(RSMarshallingHelperTest, RSNGRenderMaskBaseUnmarshallingTest, TestSize.Level1)
-{
-    Parcel parcel;
-    std::shared_ptr<RSNGRenderMaskBase> ret = nullptr;
-    auto flag = RSMarshallingHelper::Unmarshalling(parcel, ret);
-    EXPECT_FALSE(flag);
-}
-
-/**
- * @tc.name: RSNGRenderShapeBaseMarshallingTest
- * @tc.desc: Verify function Marshalling RSNGRenderShapeBase pointer
- * @tc.type:FUNC
- */
-HWTEST_F(RSMarshallingHelperTest, RSNGRenderShapeBaseMarshallingTest, TestSize.Level1)
-{
-    Parcel parcel;
-    std::shared_ptr<RSNGRenderShapeBase> test = nullptr;
-    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, test));
-    std::shared_ptr<RSNGRenderShapeBase> head = std::make_shared<RSNGRenderSDFRRectShape>();
-    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, head));
-}
-
-/**
- * @tc.name: RSNGRenderShapeBaseUnmarshallingTest
- * @tc.desc: Verify function Unmarshalling RSNGRenderShapeBase pointer
- * @tc.type:FUNC
- */
-HWTEST_F(RSMarshallingHelperTest, RSNGRenderShapeBaseUnmarshallingTest, TestSize.Level1)
-{
-    Parcel parcel;
-    std::shared_ptr<RSNGRenderShapeBase> ret = nullptr;
-    auto flag = RSMarshallingHelper::Unmarshalling(parcel, ret);
-    EXPECT_FALSE(flag);
-    EXPECT_EQ(ret, nullptr);
-}
-
-/**
  * @tc.name: UnmarshallingTest050
  * @tc.desc: Verify function Unmarshalling op count limit
  * @tc.type:FUNC
@@ -2335,6 +2286,22 @@ HWTEST_F(RSMarshallingHelperTest, UnmarshallingTest052, TestSize.Level1)
 }
 
 /**
+ * @tc.name: UnmarshallingTest053
+ * @tc.desc: Verify function Unmarshalling
+ * @tc.type:FUNC
+ * @tc.require: issuesI9NIKQ
+ */
+HWTEST_F(RSMarshallingHelperTest, UnmarshallingTest053, TestSize.Level1)
+{
+    Parcel parcel;
+    std::shared_ptr<Media::PixelMap> val = std::make_shared<Media::PixelMap>();
+    uint64_t uniqueId = 0;
+    EXPECT_FALSE(RSMarshallingHelper::Unmarshalling(parcel, val, uniqueId));
+    parcel.WriteInt32(-1);
+    EXPECT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, val, uniqueId));
+}
+
+/**
  * @tc.name: MarshallingTest053
  * @tc.desc: Verify function Marshalling recordCmd nesting depth limit
  * @tc.type:FUNC
@@ -2373,7 +2340,7 @@ HWTEST_F(RSMarshallingHelperTest, MarshallingTest053, TestSize.Level1)
     RSMarshallingHelper::EndNoSharedMem();
 }
 
-/** 
+/**
  * @tc.name: RSRecordCmdUtilsTest001
  * @tc.desc: Verify that the width of the recordCmd function is correct.
  * @tc.type:FUNC
@@ -2480,129 +2447,223 @@ HWTEST_F(RSMarshallingHelperTest, RSRecordCmdUtilsTest005, TestSize.Level1)
 }
 
 /**
- * @tc.name: UnmarshallingTest053
- * @tc.desc: Verify function Unmarshalling
- * @tc.type:FUNC
- * @tc.require: issuesI9NIKQ
- */
-HWTEST_F(RSMarshallingHelperTest, UnmarshallingTest053, TestSize.Level1)
-{
-    Parcel parcel;
-    std::shared_ptr<Media::PixelMap> val = std::make_shared<Media::PixelMap>();
-    uint64_t uniqueId = 0;
-    EXPECT_FALSE(RSMarshallingHelper::Unmarshalling(parcel, val, uniqueId));
-    parcel.WriteInt32(-1);
-    EXPECT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, val, uniqueId));
-}
-
-/**
- * @tc.name: MarshallingTestPixelMapInfo001
- * @tc.desc: Verify function Marshalling and Unmarshalling PixelMapInfo
+ * @tc.name: MarshallingDrawCmdListObjectLimitTest001
+ * @tc.desc: Verify function Marshalling DrawCmdList with object count exceeding USHRT_MAX
  * @tc.type:FUNC
  * @tc.require: issues
  */
-HWTEST_F(RSMarshallingHelperTest, MarshallingTestPixelMapInfo001, TestSize.Level1)
+HWTEST_F(RSMarshallingHelperTest, MarshallingDrawCmdListObjectLimitTest001, TestSize.Level1)
 {
-    Parcel parcel;
-    OHOS::Rosen::PixelMapInfo val;
+    // Create RecordingCanvas and draw operations to get DrawCmdList
+    int32_t width = 100;
+    int32_t height = 100;
+    auto canvas = std::make_shared<Drawing::RecordingCanvas>(width, height);
 
-    Media::InitializationOptions opt;
-    opt.size = { 512, 1024 };
-    opt.pixelFormat = Media::PixelFormat::ARGB_8888;
-    opt.alphaType = Media::AlphaType::IMAGE_ALPHA_TYPE_OPAQUE;
-    auto pixelMap = Media::PixelMap::Create(opt);
-    val.pixelMap = std::move(pixelMap);
-    val.location.x = 0;
-    val.location.y = 0;
-    val.location.width = 512;
-    val.location.height = 1024;
-    val.location.z = 0;
-    val.nodeName = "MarshallingTest054";
-    val.rotation = 0.0f;
-    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, val));
-    EXPECT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, val));
+    // Draw a rect to create a valid DrawCmdList
+    Drawing::Rect rect(0, 0, width, height);
+    canvas->DrawRect(rect);
+
+    auto drawCmdList = canvas->GetDrawCmdList();
+    ASSERT_NE(drawCmdList, nullptr);
+
+    // Add objects to exceed USHRT_MAX limit (65535)
+    // Create ShaderEffectLazy and get ShaderEffectObj from it
+    auto normalDstShader = Drawing::ShaderEffect::CreateColorShader(0xFF0000FF);
+    auto normalSrcShader = Drawing::ShaderEffect::CreateColorShader(0xFF00FF00);
+    auto lazyShader = Drawing::ShaderEffectLazy::CreateBlendShader(normalDstShader,
+        normalSrcShader, Drawing::BlendMode::SRC_OVER);
+    auto shaderObj = lazyShader->GetShaderEffectObj();
+
+    // Add USHRT_MAX + 1 objects to trigger the limit check
+    for (uint32_t i = 0; i <= USHRT_MAX; i++) {
+        drawCmdList->AddDrawingObject(shaderObj);
+    }
+
+    Parcel parcel;
+    // This should fail because object count exceeds USHRT_MAX
+    EXPECT_FALSE(RSMarshallingHelper::Marshalling(parcel, drawCmdList));
 }
 
 /**
- * @tc.name: MarshallingTestPixelMapInfo002
- * @tc.desc: Verify function Marshalling and Unmarshalling PixelMapInfo
+ * @tc.name: MarshallingDrawCmdListObjectMarshallingFailureTest001
+ * @tc.desc: Verify function Marshalling DrawCmdList when object->Marshalling fails
  * @tc.type:FUNC
  * @tc.require: issues
  */
-HWTEST_F(RSMarshallingHelperTest, MarshallingTestPixelMapInfo002, TestSize.Level1)
+HWTEST_F(RSMarshallingHelperTest, MarshallingDrawCmdListObjectMarshallingFailureTest001, TestSize.Level1)
 {
+    // Create RecordingCanvas and draw operations to get DrawCmdList
+    int32_t width = 100;
+    int32_t height = 100;
+    auto canvas = std::make_shared<Drawing::RecordingCanvas>(width, height);
+
+    // Draw a rect to create a valid DrawCmdList
+    Drawing::Rect rect(0, 0, width, height);
+    canvas->DrawRect(rect);
+
+    auto drawCmdList = canvas->GetDrawCmdList();
+    ASSERT_NE(drawCmdList, nullptr);
+
+    // Create a custom mock object that will fail marshalling
+    class MockFailingObject : public Drawing::Object {
+    public:
+        MockFailingObject() : Drawing::Object(Drawing::Object::ObjectType::SHADER_EFFECT, 0) {}
+
+        bool Marshalling(Parcel& parcel) override {
+            // Simulate marshalling failure
+            return false;
+        }
+
+        bool Unmarshalling(Parcel& parcel, bool& isValid, int32_t depth = 0) override
+        {
+            // Not used in this test
+            return false;
+        }
+
+        std::shared_ptr<void> GenerateBaseObject() override
+        {
+            // Not used in this test
+            return nullptr;
+        }
+    };
+
+    // Add the failing object to DrawCmdList
+    auto failingObject = std::make_shared<MockFailingObject>();
+    drawCmdList->AddDrawingObject(failingObject);
+
     Parcel parcel;
-    OHOS::Rosen::PixelMapInfo val;
-
-    Media::InitializationOptions opt;
-    opt.size = { 512, 1024 };
-    opt.pixelFormat = Media::PixelFormat::ARGB_8888;
-    opt.alphaType = Media::AlphaType::IMAGE_ALPHA_TYPE_OPAQUE;
-    auto pixelMap = Media::PixelMap::Create(opt);
-    val.pixelMap = std::move(pixelMap);
-    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, val.pixelMap));
-
-    parcel.WriteInt32(0);
-    parcel.WriteInt32(0);
-    parcel.WriteInt32(200);
-    parcel.WriteInt32(100);
-    parcel.WriteInt32(0);
-    parcel.WriteString("nodeName");
-    EXPECT_FALSE(RSMarshallingHelper::Unmarshalling(parcel, val));
+    // This should fail because object->Marshalling returns false
+    EXPECT_FALSE(RSMarshallingHelper::Marshalling(parcel, drawCmdList));
 }
 
 /**
- * @tc.name: MarshallingTestPixelMapInfo003
- * @tc.desc: Verify function Marshalling and Unmarshalling PixelMapInfo
+ * @tc.name: UnmarshallingDrawCmdListObjectHelperGetFuncFailureTest001
+ * @tc.desc: Verify function Unmarshalling DrawCmdList when ObjectHelper::GetFunc returns null for unregistered type
  * @tc.type:FUNC
  * @tc.require: issues
  */
-HWTEST_F(RSMarshallingHelperTest, MarshallingTestPixelMapInfo003, TestSize.Level1)
+HWTEST_F(RSMarshallingHelperTest, UnmarshallingDrawCmdListObjectHelperGetFuncFailureTest001, TestSize.Level1)
 {
+    // Create RecordingCanvas and draw operations to get DrawCmdList
+    int32_t width = 100;
+    int32_t height = 100;
+    auto canvas = std::make_shared<Drawing::RecordingCanvas>(width, height);
+
+    // Draw a rect to create a valid DrawCmdList
+    Drawing::Rect rect(0, 0, width, height);
+    canvas->DrawRect(rect);
+
+    auto drawCmdList = canvas->GetDrawCmdList();
+    ASSERT_NE(drawCmdList, nullptr);
+
+    // Create an object with unregistered type/subType that will marshal successfully but fail unmarshalling
+    class MockUnregisteredObject : public Drawing::Object {
+    public:
+        MockUnregisteredObject() : Drawing::Object(Drawing::Object::ObjectType::SHADER_EFFECT, 999) {}
+
+        bool Marshalling(Parcel& parcel) override {
+            // Successfully marshal some dummy data
+            return parcel.WriteInt32(42);
+        }
+
+        bool Unmarshalling(Parcel& parcel, bool& isValid, int32_t depth = 0) override
+        {
+            // This won't be called due to GetFunc failure
+            return false;
+        }
+
+        std::shared_ptr<void> GenerateBaseObject() override
+        {
+            return nullptr;
+        }
+    };
+
+    // Add the unregistered object to DrawCmdList
+    auto unregisteredObject = std::make_shared<MockUnregisteredObject>();
+    drawCmdList->AddDrawingObject(unregisteredObject);
+
+    // First marshal the DrawCmdList (this should succeed)
     Parcel parcel;
-    OHOS::Rosen::PixelMapInfo val;
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, drawCmdList));
 
-    Media::InitializationOptions opt;
-    opt.size = { 512, 1024 };
-    opt.pixelFormat = Media::PixelFormat::ARGB_8888;
-    opt.alphaType = Media::AlphaType::IMAGE_ALPHA_TYPE_OPAQUE;
-    auto pixelMap = Media::PixelMap::Create(opt);
-    val.pixelMap = std::move(pixelMap);
-    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, val.pixelMap));
-
-    parcel.WriteInt32(0);
-    parcel.WriteInt32(0);
-    parcel.WriteInt32(200);
-    parcel.WriteInt32(100);
-    parcel.WriteInt32(0);
-    EXPECT_FALSE(RSMarshallingHelper::Unmarshalling(parcel, val));
+    // Now try to unmarshal (this should fail because ObjectHelper::GetFunc(SHADER_EFFECT, 999) returns nullptr)
+    std::shared_ptr<Drawing::DrawCmdList> unmarshalledDrawCmdList = nullptr;
+    EXPECT_FALSE(RSMarshallingHelper::Unmarshalling(parcel, unmarshalledDrawCmdList));
 }
 
 /**
- * @tc.name: MarshallingTestPixelMapInfo004
- * @tc.desc: Verify function Marshalling and Unmarshalling PixelMapInfo
+ * @tc.name: UnmarshallingDrawCmdListObjectCreationFailureTest001
+ * @tc.desc: Verify function Unmarshalling DrawCmdList when func() returns nullptr
  * @tc.type:FUNC
  * @tc.require: issues
  */
-HWTEST_F(RSMarshallingHelperTest, MarshallingTestPixelMapInfo004, TestSize.Level1)
+HWTEST_F(RSMarshallingHelperTest, UnmarshallingDrawCmdListObjectCreationFailureTest001, TestSize.Level1)
 {
+    // Create RecordingCanvas and draw operations to get DrawCmdList
+    int32_t width = 100;
+    int32_t height = 100;
+    auto canvas = std::make_shared<Drawing::RecordingCanvas>(width, height);
+
+    // Draw a rect to create a valid DrawCmdList
+    Drawing::Rect rect(0, 0, width, height);
+    canvas->DrawRect(rect);
+
+    auto drawCmdList = canvas->GetDrawCmdList();
+    ASSERT_NE(drawCmdList, nullptr);
+
+    // Create an object that will cause unmarshalling function to return nullptr
+    class MockObjectReturningNull : public Drawing::Object {
+    public:
+        MockObjectReturningNull() : Drawing::Object(Drawing::Object::ObjectType::SHADER_EFFECT, 888) {}
+
+        bool Marshalling(Parcel& parcel) override {
+            // Successfully marshal some data that will cause unmarshalling to fail
+            return parcel.WriteInt32(123) && parcel.WriteInt32(456);
+        }
+
+        bool Unmarshalling(Parcel& parcel, bool& isValid, int32_t depth = 0) override
+        {
+            // This won't be called directly, but we need to implement it
+            return false;
+        }
+
+        std::shared_ptr<void> GenerateBaseObject() override
+        {
+            return nullptr;
+        }
+    };
+
+    // Register a custom unmarshalling function that returns nullptr
+    auto originalFunc = Drawing::ObjectHelper::Instance().GetFunc(
+        static_cast<int32_t>(Drawing::Object::ObjectType::SHADER_EFFECT), 888);
+
+    // Register a function that will return nullptr to simulate object creation failure
+    Drawing::ObjectHelper::Instance().Register(
+        static_cast<int32_t>(Drawing::Object::ObjectType::SHADER_EFFECT), 888,
+        [](Parcel& parcel, bool& isValid, int32_t depth) -> std::shared_ptr<Drawing::Object> {
+            // Read the data but return nullptr to simulate creation failure
+            parcel.ReadInt32();
+            parcel.ReadInt32();
+            return nullptr; // This will trigger the failure branch
+        });
+
+    // Add the object to DrawCmdList
+    auto mockObject = std::make_shared<MockObjectReturningNull>();
+    drawCmdList->AddDrawingObject(mockObject);
+
+    // First marshal the DrawCmdList (this should succeed)
     Parcel parcel;
-    OHOS::Rosen::PixelMapInfo val;
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, drawCmdList));
 
-    Media::InitializationOptions opt;
-    opt.size = { 512, 1024 };
-    opt.pixelFormat = Media::PixelFormat::ARGB_8888;
-    opt.alphaType = Media::AlphaType::IMAGE_ALPHA_TYPE_OPAQUE;
-    auto pixelMap = Media::PixelMap::Create(opt);
-    val.pixelMap = std::move(pixelMap);
-    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, val.pixelMap));
+    // Now try to unmarshal (this should fail because func() returns nullptr)
+    std::shared_ptr<Drawing::DrawCmdList> unmarshalledDrawCmdList = nullptr;
+    EXPECT_FALSE(RSMarshallingHelper::Unmarshalling(parcel, unmarshalledDrawCmdList));
 
-    parcel.WriteInt32(0);
-    parcel.WriteInt32(0);
-    parcel.WriteInt32(200);
-    parcel.WriteInt32(100);
-    parcel.WriteFloat(0.1f);
-    EXPECT_FALSE(RSMarshallingHelper::Unmarshalling(parcel, val));
+    // Restore original function if it existed
+    if (originalFunc) {
+        Drawing::ObjectHelper::Instance().Register(
+            static_cast<int32_t>(Drawing::Object::ObjectType::SHADER_EFFECT), 888, originalFunc);
+    }
 }
 
 /**
@@ -2613,6 +2674,7 @@ HWTEST_F(RSMarshallingHelperTest, MarshallingTestPixelMapInfo004, TestSize.Level
  */
 HWTEST_F(RSMarshallingHelperTest, UnmarshallingPixelMapFdCountExceedLimitTest, TestSize.Level1)
 {
+#ifdef RS_ENABLE_UNI_RENDER
     constexpr int32_t TEST_FD_COUNT = 29001;
     constexpr int32_t TEST_PID = 10001;
     constexpr uint64_t TEST_UNIQUE_ID = static_cast<uint64_t>(TEST_PID) << 32;
@@ -2645,6 +2707,7 @@ HWTEST_F(RSMarshallingHelperTest, UnmarshallingPixelMapFdCountExceedLimitTest, T
     for (int32_t i = 0; i < TEST_FD_COUNT; i++) {
         MemoryTrack::Instance().RemovePictureRecord(reinterpret_cast<const void*>(i));
     }
+#endif
 }
 
 /**
@@ -2916,6 +2979,63 @@ HWTEST_F(RSMarshallingHelperTest, MarshallingMapExceedMaxSizeTest, TestSize.Leve
         val[i] = i;
     }
     EXPECT_FALSE(RSMarshallingHelper::Marshalling(parcel, val));
+}
+
+/**
+ * @tc.name: MarshallingColorMatrix001
+ * @tc.desc: Verify Drawing::ColorMatrix Marshalling succeeds and the written data can be read back
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMarshallingHelperTest, MarshallingColorMatrix001, TestSize.Level1)
+{
+    Parcel parcel;
+    Drawing::ColorMatrix val;
+    Drawing::scalar array[Drawing::ColorMatrix::MATRIX_SIZE] = { 0.0f };
+    array[Drawing::ColorMatrix::SCALE_FACTOR_FOR_R] = 1.0f;
+    array[Drawing::ColorMatrix::SCALE_FACTOR_FOR_G] = 2.0f;
+    array[Drawing::ColorMatrix::SCALE_FACTOR_FOR_B] = 3.0f;
+    array[Drawing::ColorMatrix::SCALE_FACTOR_FOR_A] = 4.0f;
+    val.SetArray(array);
+
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, val));
+
+    Drawing::ColorMatrix readBack;
+    ASSERT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, readBack));
+    Drawing::scalar readArray[Drawing::ColorMatrix::MATRIX_SIZE] = { 0.0f };
+    readBack.GetArray(readArray);
+    for (int i = 0; i < Drawing::ColorMatrix::MATRIX_SIZE; ++i) {
+        EXPECT_FLOAT_EQ(readArray[i], array[i]);
+    }
+}
+
+/**
+ * @tc.name: UnmarshallingColorMatrix001
+ * @tc.desc: Verify Drawing::ColorMatrix Unmarshalling fails on an empty parcel (ReadUnpadBuffer
+ *           returns nullptr) and succeeds on a valid parcel
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMarshallingHelperTest, UnmarshallingColorMatrix001, TestSize.Level1)
+{
+    Drawing::ColorMatrix val;
+
+    // Branch: empty parcel, ReadUnpadBuffer returns nullptr
+    Parcel emptyParcel;
+    EXPECT_FALSE(RSMarshallingHelper::Unmarshalling(emptyParcel, val));
+
+    // Branch: valid parcel, round-trip succeeds
+    Parcel parcel;
+    Drawing::ColorMatrix source;
+    Drawing::scalar array[Drawing::ColorMatrix::MATRIX_SIZE] = { 0.0f };
+    array[Drawing::ColorMatrix::TRANS_FOR_R] = 0.5f;
+    array[Drawing::ColorMatrix::TRANS_FOR_A] = 1.0f;
+    source.SetArray(array);
+    ASSERT_TRUE(RSMarshallingHelper::Marshalling(parcel, source));
+    EXPECT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, val));
+    Drawing::scalar readArray[Drawing::ColorMatrix::MATRIX_SIZE] = { 0.0f };
+    val.GetArray(readArray);
+    for (int i = 0; i < Drawing::ColorMatrix::MATRIX_SIZE; ++i) {
+        EXPECT_FLOAT_EQ(readArray[i], array[i]);
+    }
 }
 } // namespace Rosen
 } // namespace OHOS

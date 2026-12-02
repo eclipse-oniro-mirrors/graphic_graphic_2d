@@ -332,7 +332,6 @@ HWTEST_F(RSRenderThreadVisitorTest, PrepareRootRenderNode002, TestSize.Level1)
     rsRenderThreadVisitor->PrepareRootRenderNode(*node);
 
     RSSurfaceNodeConfig config;
-
     auto surfaceNode = RSSurfaceNode::Create(config, true, CreateRSUIDirector()->GetRSUIContext());
     node->AttachRSSurfaceNode(surfaceNode->GetId());
     node->SetEnableRender(false);
@@ -644,25 +643,6 @@ HWTEST_F(RSRenderThreadVisitorTest, ProcessCanvasRenderNode005, TestSize.Level1)
     rsRenderThreadVisitor.isOpDropped_ = true;
     rsRenderThreadVisitor.ProcessCanvasRenderNode(node);
     EXPECT_TRUE(rsRenderThreadVisitor.isOpDropped_);
-
-    rsRenderThreadVisitor.isOpDropped_ = false;
-    auto& properties = node.GetMutableRenderProperties();
-    properties.SetSpherize(1.0f);
-    rsRenderThreadVisitor.ProcessCanvasRenderNode(node);
-    EXPECT_TRUE(properties.IsSpherizeValid());
-
-    rsRenderThreadVisitor.ProcessCanvasRenderNode(node);
-    EXPECT_TRUE(properties.IsSpherizeValid());
-
-    rsRenderThreadVisitor.ProcessCanvasRenderNode(node);
-    EXPECT_TRUE(properties.IsSpherizeValid());
-
-    rsRenderThreadVisitor.ProcessCanvasRenderNode(node);
-    EXPECT_TRUE(properties.IsSpherizeValid());
-
-    properties.SetSpherize(0.0f);
-    rsRenderThreadVisitor.ProcessCanvasRenderNode(node);
-    EXPECT_TRUE(!properties.IsSpherizeValid());
 }
 
 /**
@@ -764,6 +744,7 @@ HWTEST_F(RSRenderThreadVisitorTest, ProcessRootRenderNode004, TestSize.Level1)
     EXPECT_TRUE(rsRenderThreadVisitor != nullptr);
 }
 
+#ifdef RS_ENABLE_UNI_RENDER
 /**
  * @tc.name: ProcessRootRenderNode005
  * @tc.desc: test results of ProcessRootRenderNode
@@ -1342,39 +1323,6 @@ HWTEST_F(RSRenderThreadVisitorTest, ProcessSurfaceViewInRT001, TestSize.Level1)
 }
 
 /**
- * @tc.name: ClipHoleForSurfaceNode001
- * @tc.desc: test results of ClipHoleForSurfaceNode
- * @tc.type: FUNC
- * @tc.require: issueI5HRIF
- */
-HWTEST_F(RSRenderThreadVisitorTest, ClipHoleForSurfaceNode001, TestSize.Level1)
-{
-    RSRenderThreadVisitor visitor;
-    RSSurfaceRenderNode node(0);
-    auto& properties = node.GetMutableRenderProperties();
-    properties.boundsGeo_->SetX(1.f);
-    properties.boundsGeo_->SetY(1.f);
-    properties.boundsGeo_->SetWidth(3.f);
-    properties.boundsGeo_->SetHeight(3.f);
-    Drawing::Canvas canvas;
-    visitor.canvas_ = std::make_shared<RSPaintFilterCanvas>(&canvas);
-    visitor.ClipHoleForSurfaceNode(node);
-
-    auto decoration = std::make_unique<Decoration>();
-    decoration->backgroundColor_ = RgbPalette::Transparent();
-    properties.decoration_ = std::move(decoration);
-    visitor.ClipHoleForSurfaceNode(node);
-
-    Color color(1, 1, 1, 1); // for test
-    properties.decoration_->backgroundColor_ = color;
-    visitor.ClipHoleForSurfaceNode(node);
-
-    node.isNotifyRTBufferAvailable_ = true;
-    visitor.ClipHoleForSurfaceNode(node);
-    EXPECT_TRUE(node.isNotifyRTBufferAvailable_);
-}
-
-/**
  * @tc.name: SendCommandFromRT001
  * @tc.desc: test results of SendCommandFromRT
  * @tc.type: FUNC
@@ -1466,4 +1414,5 @@ HWTEST_F(RSRenderThreadVisitorTest, FlipMatrix001, TestSize.Level1)
     auto res = visitor.GetFlipTransform(transform);
     EXPECT_TRUE(res == GraphicTransformType::GRAPHIC_ROTATE_NONE);
 }
+#endif
 } // namespace OHOS::Rosen

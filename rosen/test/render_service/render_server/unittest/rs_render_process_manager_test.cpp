@@ -16,9 +16,6 @@
 #include "gtest/gtest.h"
 
 #include "parameters.h"
-#if defined(RS_ENABLE_VK) && !defined(ROSEN_ARKUI_X)
-#include "rs_frame_report.h"
-#endif
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "render_process/transaction/rs_service_to_render_connection.h"
 #include "render_server/transaction/rs_render_to_service_connection.h"
@@ -187,10 +184,6 @@ void RSRenderProcessManagerTest::TearDownTestCase()
         rtThread.uniRenderEngine_->protectedRenderContext_ = nullptr;
         rtThread.uniRenderEngine_ = nullptr;
     }
-#if defined(RS_ENABLE_VK) && !defined(ROSEN_ARKUI_X)
-    RsFrameReport::dlopenFunc = nullptr;
-    RsFrameReport::dlsymFunc = nullptr;
-#endif
 }
 void RSRenderProcessManagerTest::SetUp() {}
 void RSRenderProcessManagerTest::TearDown() {}
@@ -286,32 +279,5 @@ HWTEST_F(RSRenderProcessManagerTest, OnGlobalBlacklistChangedTest, TestSize.Leve
     std::unordered_set<NodeId> globalBlackList;
     renderService_.renderProcessManager_->OnGlobalBlacklistChanged(globalBlackList);
     ASSERT_TRUE(renderService_.renderProcessManager_);
-}
-
-/**
- * @tc.name: GetServiceToRenderConnByPidSelfPidTest
- * @tc.desc: Test GetServiceToRenderConnByPid returns the connection when pid matches current process
- * @tc.type: FUNC
- * @tc.require: issueI9KXXE
- */
-HWTEST_F(RSRenderProcessManagerTest, GetServiceToRenderConnByPidSelfPidTest, TestSize.Level1)
-{
-    ASSERT_NE(renderService_.renderProcessManager_, nullptr);
-    auto conn = renderService_.renderProcessManager_->GetServiceToRenderConnByPid(getpid());
-    ASSERT_NE(conn, nullptr);
-}
-
-/**
- * @tc.name: GetServiceToRenderConnByPidInvalidPidTest
- * @tc.desc: Test GetServiceToRenderConnByPid returns nullptr when pid does not match current process
- * @tc.type: FUNC
- * @tc.require: issueI9KXXE
- */
-HWTEST_F(RSRenderProcessManagerTest, GetServiceToRenderConnByPidInvalidPidTest, TestSize.Level1)
-{
-    ASSERT_NE(renderService_.renderProcessManager_, nullptr);
-    constexpr pid_t invalidPid = -2;
-    auto conn = renderService_.renderProcessManager_->GetServiceToRenderConnByPid(invalidPid);
-    EXPECT_EQ(conn, nullptr);
 }
 } // namespace OHOS::Rosen

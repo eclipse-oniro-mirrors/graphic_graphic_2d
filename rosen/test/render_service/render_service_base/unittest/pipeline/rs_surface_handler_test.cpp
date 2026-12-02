@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -211,6 +211,9 @@ private:
 };
 void RSSurfaceHandlerTest::SetUp()
 {
+#ifndef ROSEN_CROSS_PLATFORM
+    RSSurfaceHandler::SetConsumerDeleteBufferListenerCallback(nullptr);
+#endif
     NodeId id = 1;
     rSSurfaceHandlerPtr_ = std::make_unique<RSSurfaceHandler>(id);
     consumerSurfacePtr_ = IConsumerSurface::Create();
@@ -219,7 +222,12 @@ void RSSurfaceHandlerTest::SetUp()
     surfacePtr_ = Surface::CreateSurfaceAsProducer(bufferProducerPtr_);
     rSSurfaceHandlerPtr_->SetConsumer(consumerSurfacePtr_);
 }
-void RSSurfaceHandlerTest::TearDown() {}
+void RSSurfaceHandlerTest::TearDown()
+{
+#ifndef ROSEN_CROSS_PLATFORM
+    RSSurfaceHandler::SetConsumerDeleteBufferListenerCallback(nullptr);
+#endif
+}
 
 static inline void BufferDeleteCbFunc(uint64_t bufferId)
 {
@@ -300,6 +308,20 @@ HWTEST_F(RSSurfaceHandlerTest, SetBufferSizeChanged001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetSourceType
+ * @tc.desc: test set source type
+ * @tc.type: FUNC
+ * @tc.require: issueI9IUKU
+ */
+HWTEST_F(RSSurfaceHandlerTest, SetSourceType, TestSize.Level1)
+{
+    ASSERT_NE(rSSurfaceHandlerPtr_, nullptr);
+    ASSERT_EQ(rSSurfaceHandlerPtr_->GetSourceType(), 0);
+    rSSurfaceHandlerPtr_->SetSourceType(5);
+    ASSERT_EQ(rSSurfaceHandlerPtr_->GetSourceType(), 5);
+}
+
+/**
  * @tc.name: UpdateBuffer001
  * @tc.desc: test update buffer
  * @tc.type: FUNC
@@ -311,7 +333,7 @@ HWTEST_F(RSSurfaceHandlerTest, UpdateBuffer001, TestSize.Level1)
     sptr<SurfaceBuffer> buffer;
     int32_t releaseFence = 0;
     int64_t timestamp = 0;
-    Rect damage = {0};
+    Rect damage = { 0 };
     sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
 
     // case 1: rSSurfaceHandlerPtr_->preBuffer_->buffer is nullptr
@@ -377,6 +399,121 @@ HWTEST_F(RSSurfaceHandlerTest, RegisterDeleteBufferListener001, TestSize.Level1)
     rSSurfaceHandlerPtr_->RegisterDeleteBufferListener(BufferDeleteCbFunc);
     EXPECT_TRUE(rSSurfaceHandlerPtr_->preBuffer_.bufferDeleteCb_ != nullptr);
     rSSurfaceHandlerPtr_->CleanCache();
+#endif
+}
+
+/**
+ * @tc.name: EnsureConsumerDeleteBufferListenerRegistered001
+ * @tc.desc: test EnsureConsumerDeleteBufferListenerRegistered while callback is nullptr
+ * @tc.type: FUNC
+ * @tc.require: issueI9IUKU
+ */
+HWTEST_F(RSSurfaceHandlerTest, EnsureConsumerDeleteBufferListenerRegistered001, TestSize.Level1)
+{
+#ifndef ROSEN_CROSS_PLATFORM
+    ASSERT_NE(rSSurfaceHandlerPtr_, nullptr);
+    EXPECT_EQ(rSSurfaceHandlerPtr_->registeredConsumerDeleteListenerSurfaceId_, 0u);
+    rSSurfaceHandlerPtr_->EnsureConsumerDeleteBufferListenerRegistered();
+    EXPECT_EQ(rSSurfaceHandlerPtr_->registeredConsumerDeleteListenerSurfaceId_, 0u);
+#endif
+}
+
+/**
+ * @tc.name: EnsureConsumerDeleteBufferListenerRegistered002
+ * @tc.desc: test EnsureConsumerDeleteBufferListenerRegistered while consumer is nullptr
+ * @tc.type: FUNC
+ * @tc.require: issueI9IUKU
+ */
+HWTEST_F(RSSurfaceHandlerTest, EnsureConsumerDeleteBufferListenerRegistered002, TestSize.Level1)
+{
+#ifndef ROSEN_CROSS_PLATFORM
+    ASSERT_NE(rSSurfaceHandlerPtr_, nullptr);
+    int32_t callCount = 0;
+    RSSurfaceHandler::SetConsumerDeleteBufferListenerCallback([&callCount](const sptr<IConsumerSurface>& consumer) {
+        (void)consumer;
+        ++callCount;
+    });
+
+    rSSurfaceHandlerPtr_->SetConsumer(nullptr);
+
+    EXPECT_EQ(callCount, 0);
+    EXPECT_EQ(rSSurfaceHandlerPtr_->registeredConsumerDeleteListenerSurfaceId_, 0u);
+#endif
+}
+
+/**
+ * @tc.name: EnsureConsumerDeleteBufferListenerRegistered003
+ * @tc.desc: test EnsureConsumerDeleteBufferListenerRegistered while surface id is zero
+ * @tc.type: FUNC
+ * @tc.require: issueI9IUKU
+ */
+HWTEST_F(RSSurfaceHandlerTest, EnsureConsumerDeleteBufferListenerRegistered003, TestSize.Level1)
+{
+#ifndef ROSEN_CROSS_PLATFORM
+    ASSERT_NE(rSSurfaceHandlerPtr_, nullptr);
+    int32_t callCount = 0;
+    RSSurfaceHandler::SetConsumerDeleteBufferListenerCallback([&callCount](const sptr<IConsumerSurface>& consumer) {
+        (void)consumer;
+        ++callCount;
+    });
+
+    sptr<IConsumerSurface> consumer = new FakeConsumerSurface(0);
+    rSSurfaceHandlerPtr_->SetConsumer(consumer);
+
+    EXPECT_EQ(callCount, 0);
+    EXPECT_EQ(rSSurfaceHandlerPtr_->registeredConsumerDeleteListenerSurfaceId_, 0u);
+#endif
+}
+
+/**
+ * @tc.name: EnsureConsumerDeleteBufferListenerRegistered004
+ * @tc.desc: test EnsureConsumerDeleteBufferListenerRegistered while callback should be invoked
+ * @tc.type: FUNC
+ * @tc.require: issueI9IUKU
+ */
+HWTEST_F(RSSurfaceHandlerTest, EnsureConsumerDeleteBufferListenerRegistered004, TestSize.Level1)
+{
+#ifndef ROSEN_CROSS_PLATFORM
+    ASSERT_NE(rSSurfaceHandlerPtr_, nullptr);
+    ASSERT_NE(consumerSurfacePtr_, nullptr);
+    int32_t callCount = 0;
+    sptr<IConsumerSurface> registeredConsumer = nullptr;
+    RSSurfaceHandler::SetConsumerDeleteBufferListenerCallback(
+        [&callCount, &registeredConsumer](const sptr<IConsumerSurface>& consumer) {
+            registeredConsumer = consumer;
+            ++callCount;
+        });
+
+    rSSurfaceHandlerPtr_->SetConsumer(consumerSurfacePtr_);
+
+    EXPECT_EQ(callCount, 1);
+    EXPECT_EQ(registeredConsumer, consumerSurfacePtr_);
+    EXPECT_EQ(rSSurfaceHandlerPtr_->registeredConsumerDeleteListenerSurfaceId_, consumerSurfacePtr_->GetUniqueId());
+#endif
+}
+
+/**
+ * @tc.name: EnsureConsumerDeleteBufferListenerRegistered005
+ * @tc.desc: test EnsureConsumerDeleteBufferListenerRegistered avoids duplicate registration
+ * @tc.type: FUNC
+ * @tc.require: issueI9IUKU
+ */
+HWTEST_F(RSSurfaceHandlerTest, EnsureConsumerDeleteBufferListenerRegistered005, TestSize.Level1)
+{
+#ifndef ROSEN_CROSS_PLATFORM
+    ASSERT_NE(rSSurfaceHandlerPtr_, nullptr);
+    ASSERT_NE(consumerSurfacePtr_, nullptr);
+    int32_t callCount = 0;
+    RSSurfaceHandler::SetConsumerDeleteBufferListenerCallback([&callCount](const sptr<IConsumerSurface>& consumer) {
+        (void)consumer;
+        ++callCount;
+    });
+
+    rSSurfaceHandlerPtr_->SetConsumer(consumerSurfacePtr_);
+    rSSurfaceHandlerPtr_->EnsureConsumerDeleteBufferListenerRegistered();
+
+    EXPECT_EQ(callCount, 1);
+    EXPECT_EQ(rSSurfaceHandlerPtr_->registeredConsumerDeleteListenerSurfaceId_, consumerSurfacePtr_->GetUniqueId());
 #endif
 }
 
@@ -488,10 +625,10 @@ HWTEST_F(RSSurfaceHandlerTest, TryReclaimLastBuffer001, TestSize.Level1)
  */
 HWTEST_F(RSSurfaceHandlerTest, TryReclaimLastBuffer002, TestSize.Level1)
 {
-    const uint32_t MAX_BUFFER_RECLAIM_NUMS = 50;
+    const uint32_t maxBufferReclaimNums = 50;
     auto rSSurfaceHandlerPtrTmp = std::make_unique<RSSurfaceHandler>(id);
     std::vector<sptr<SurfaceBuffer>> buffers;
-    for (uint32_t i = 0; i <= MAX_BUFFER_RECLAIM_NUMS; i++) {
+    for (uint32_t i = 0; i <= maxBufferReclaimNums; i++) {
         sptr<SurfaceBuffer> buffer = new SurfaceBufferImpl();
         BufferRequestConfig requestConfig = {
             .width = 0x100,
@@ -507,7 +644,7 @@ HWTEST_F(RSSurfaceHandlerTest, TryReclaimLastBuffer002, TestSize.Level1)
         buffers.push_back(buffer);
         rSSurfaceHandlerPtrTmp->lastBufferId_ = buffer->GetBufferId();
         rSSurfaceHandlerPtrTmp->SetBuffer(buffer, SyncFence::INVALID_FENCE, Rect(), 0, nullptr);
-        if (i < MAX_BUFFER_RECLAIM_NUMS) {
+        if (i < maxBufferReclaimNums) {
             EXPECT_TRUE(rSSurfaceHandlerPtrTmp->ReclaimLastBufferProcess());
         } else {
             EXPECT_FALSE(rSSurfaceHandlerPtrTmp->ReclaimLastBufferProcess());
