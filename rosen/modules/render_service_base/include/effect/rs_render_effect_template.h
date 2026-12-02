@@ -61,6 +61,8 @@ public:
             case RSNGEffectType::INVALID: return "Invalid";
             case RSNGEffectType::NONE: return "None";
             case RSNGEffectType::BLUR: return "Blur";
+            case RSNGEffectType::PIXEL_STRETCH: return "PixelStretch";
+            case RSNGEffectType::PIXEL_STRETCH_PERCENT: return "PixelStretchPercent";
             case RSNGEffectType::DISPLACEMENT_DISTORT: return "DispDistort";
             case RSNGEffectType::SOUND_WAVE: return "SoundWave";
             case RSNGEffectType::EDGE_LIGHT: return "EdgeLight";

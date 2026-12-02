@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <cmath>
 #include <stack>
 
 #include "foundation/graphic/graphic_2d/utils/log/rs_trace.h"
@@ -410,21 +411,45 @@ void RSProfiler::DumpNodePropertiesNonSpatial(const RSProperties& properties, Js
     DumpNodePropertiesColor(properties, out);
 }
 
+static void DumpPixelStretch(const RSProperties& properties,
+    const std::shared_ptr<RSNGRenderFilterBase>& coverageNGFilter, JsonWriter& out)
+{
+    const auto& boundsRect = properties.GetBoundsRect();
+    Vector4f size;
+    int32_t tileMode = 0;
+    // Every other coverage filter type leaves through here as well; only the pixel stretch one has dumpable numbers.
+    // GetPixelStretchParams dispatches by concrete type and rejects non-finite factors/results; zero results
+    // (including zeroed filters and percent filters without bounds) stay out of the dump.
+    if (!RSNGRenderFilterHelper::GetPixelStretchParams(coverageNGFilter, boundsRect.width_,
+        boundsRect.height_, size, tileMode) || size.IsZero()) {
+        return;
+    }
+    auto& pixelStretch = out["PixelStretch"];
+    pixelStretch.PushObject();
+    pixelStretch["left"] = size.x_;
+    pixelStretch["top"] = size.y_;
+    pixelStretch["right"] = size.z_;
+    pixelStretch["bottom"] = size.w_;
+    pixelStretch.PopObject();
+}
+
 void RSProfiler::DumpNodePropertiesDecoration(const RSProperties& properties, JsonWriter& out)
 {
     if (!properties.GetCornerRadius().IsZero()) {
         out["CornerRadius"] = { properties.GetCornerRadius().x_, properties.GetCornerRadius().y_,
             properties.GetCornerRadius().z_, properties.GetCornerRadius().w_ };
     }
-    const auto& propPixelStretch = properties.GetPixelStretch();
-    if (!propPixelStretch.IsZero()) {
-        auto& pixelStretch = out["PixelStretch"];
-        pixelStretch.PushObject();
-        pixelStretch["left"] = propPixelStretch.x_;
-        pixelStretch["top"] = propPixelStretch.y_;
-        pixelStretch["right"] = propPixelStretch.z_;
-        pixelStretch["bottom"] = propPixelStretch.w_;
-        pixelStretch.PopObject();
+    std::string coverageFilterStr;
+    auto coverageNGFilter = properties.GetCoverageNGFilter();
+    if (coverageNGFilter) {
+        // coverageFilter is the applied artifact; the NG filter alone may not be in effect yet.
+        if (properties.GetCoverageFilter()) {
+            DumpPixelStretch(properties, coverageNGFilter, out);
+        }
+        coverageNGFilter->Dump(coverageFilterStr);
+    }
+    if (!coverageFilterStr.empty()) {
+        out["CoverageFilter"] = coverageFilterStr;
     }
     if (!ROSEN_EQ(properties.GetAlpha(), 1.f)) {
         out["Alpha"] = properties.GetAlpha();

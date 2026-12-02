@@ -36,7 +36,7 @@
 #include "modifier_ng/appearance/rs_outline_render_modifier.h"
 #include "modifier_ng/appearance/rs_overlay_ng_shader_render_modifier.h"
 #include "modifier_ng/appearance/rs_particle_effect_render_modifier.h"
-#include "modifier_ng/appearance/rs_pixel_stretch_render_modifier.h"
+#include "modifier_ng/appearance/rs_coverage_filter_render_modifier.h"
 #include "modifier_ng/appearance/rs_shadow_render_modifier.h"
 #include "modifier_ng/appearance/rs_spatial_effect_render_modifier.h"
 #include "modifier_ng/appearance/rs_use_effect_render_modifier.h"
@@ -77,7 +77,7 @@ static const std::unordered_map<RSModifierType, RSRenderModifier::ResetFunc> g_r
     { RSModifierType::DYNAMIC_LIGHT_UP,         RSDynamicLightUpRenderModifier::ResetProperties },
     { RSModifierType::SHADOW,                   RSShadowRenderModifier::ResetProperties },
     { RSModifierType::MASK,                     RSMaskRenderModifier::ResetProperties },
-    { RSModifierType::PIXEL_STRETCH,            RSPixelStretchRenderModifier::ResetProperties },
+    { RSModifierType::COVERAGE_FILTER,            RSCoverageFilterRenderModifier::ResetProperties },
     { RSModifierType::USE_EFFECT,               RSUseEffectRenderModifier::ResetProperties },
     { RSModifierType::USE_UNION,                RSUseUnionRenderModifier::ResetProperties },
     { RSModifierType::BLENDER,                  RSBlendRenderModifier::ResetProperties },
@@ -115,7 +115,7 @@ std::array<RSRenderModifier::Constructor, MODIFIER_TYPE_COUNT> RSRenderModifier:
     [] { return std::make_shared<RSDynamicLightUpRenderModifier>(); },                           // DYNAMIC_LIGHT_UP
     [] { return std::make_shared<RSShadowRenderModifier>(); },                                   // SHADOW
     [] { return std::make_shared<RSMaskRenderModifier>(); },                                     // MASK
-    [] { return std::make_shared<RSPixelStretchRenderModifier>(); },                             // PIXEL_STRETCH
+    [] { return std::make_shared<RSCoverageFilterRenderModifier>(); },                             // COVERAGE_FILTER
     [] { return std::make_shared<RSUseEffectRenderModifier>(); },                                // USE_EFFECT
     [] { return std::make_shared<RSBlendRenderModifier>(); },                                    // BLENDER
     [] { return std::make_shared<RSCoverageNGShaderRenderModifier>(); },                         // COVERAGE_NG_SHADER

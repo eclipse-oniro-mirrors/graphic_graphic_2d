@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#include <limits>
+
 #include "gtest/gtest.h"
+#include "ui/rs_canvas_node.h"
 #include "ui_effect/property/include/rs_ui_filter_base.h"
 #include "ui_effect/filter/include/filter_heat_distortion_para.h"
 #include "ui_effect/filter/include/filter_blur_bubbles_rise_para.h"
@@ -599,6 +602,240 @@ HWTEST_F(RSUIFilterBaseTest, MapColorByBrightnessCreateNullPara, TestSize.Level1
     auto basePara = std::make_shared<FilterPara>();
     auto filterFromBase = RSNGFilterBase::Create(basePara);
     EXPECT_EQ(filterFromBase, nullptr);
+}
+
+/**
+ * @tc.name: CreateNGPixelStretchFilterAllZero
+ * @tc.desc: All-zero stretch still builds a filter, so the four bands can animate to zero.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIFilterBaseTest, CreateNGPixelStretchFilterAllZero, TestSize.Level1)
+{
+    auto zeroFilter = std::static_pointer_cast<RSNGPixelStretchFilter>(
+        RSNGFilterHelper::CreateNGPixelStretchFilter(Vector4f(0.f, 0.f, 0.f, 0.f), 0));
+    ASSERT_NE(zeroFilter, nullptr);
+    EXPECT_EQ(zeroFilter->GetType(), RSNGEffectType::PIXEL_STRETCH);
+    EXPECT_FLOAT_EQ(zeroFilter->Getter<PixelStretchLeftTag>()->Get(), 0.f);
+    EXPECT_FLOAT_EQ(zeroFilter->Getter<PixelStretchTopTag>()->Get(), 0.f);
+    EXPECT_FLOAT_EQ(zeroFilter->Getter<PixelStretchRightTag>()->Get(), 0.f);
+    EXPECT_FLOAT_EQ(zeroFilter->Getter<PixelStretchBottomTag>()->Get(), 0.f);
+
+    // A single non-zero side is enough to build the filter.
+    auto filter = std::static_pointer_cast<RSNGPixelStretchFilter>(
+        RSNGFilterHelper::CreateNGPixelStretchFilter(Vector4f(0.f, 1.f, 0.f, 0.f), 0));
+    ASSERT_NE(filter, nullptr);
+    EXPECT_EQ(filter->GetType(), RSNGEffectType::PIXEL_STRETCH);
+    EXPECT_FLOAT_EQ(filter->Getter<PixelStretchTopTag>()->Get(), 1.f);
+    EXPECT_EQ(filter->Getter<PixelStretchTileModeTag>()->Get(), 0);
+}
+
+/**
+ * @tc.name: CreateNGPixelStretchFilterNormal
+ * @tc.desc: Create with non-zero values and verify tags.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIFilterBaseTest, CreateNGPixelStretchFilterNormal, TestSize.Level1)
+{
+    Vector4f stretch(1.f, 2.f, 3.f, 4.f);
+    auto filter = std::static_pointer_cast<RSNGPixelStretchFilter>(
+        RSNGFilterHelper::CreateNGPixelStretchFilter(stretch, 2));
+    ASSERT_NE(filter, nullptr);
+    EXPECT_FLOAT_EQ(filter->Getter<PixelStretchLeftTag>()->Get(), 1.f);
+    EXPECT_FLOAT_EQ(filter->Getter<PixelStretchTopTag>()->Get(), 2.f);
+    EXPECT_FLOAT_EQ(filter->Getter<PixelStretchRightTag>()->Get(), 3.f);
+    EXPECT_FLOAT_EQ(filter->Getter<PixelStretchBottomTag>()->Get(), 4.f);
+    EXPECT_EQ(filter->Getter<PixelStretchTileModeTag>()->Get(), 2);
+    EXPECT_EQ(filter->GetType(), RSNGEffectType::PIXEL_STRETCH);
+}
+
+/**
+ * @tc.name: CreateNGPixelStretchFilterPercent
+ * @tc.desc: Create with isPercent=true.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIFilterBaseTest, CreateNGPixelStretchFilterPercent, TestSize.Level1)
+{
+    Vector4f percent(0.1f, 0.2f, 0.3f, 0.4f);
+    auto filter = std::static_pointer_cast<RSNGPixelStretchPercentFilter>(
+        RSNGFilterHelper::CreateNGPixelStretchPercentFilter(percent, 1));
+    ASSERT_NE(filter, nullptr);
+    ASSERT_EQ(filter->GetType(), RSNGEffectType::PIXEL_STRETCH_PERCENT);
+    EXPECT_FLOAT_EQ(filter->Getter<PixelStretchPercentLeftTag>()->Get(), 0.1f);
+    EXPECT_FLOAT_EQ(filter->Getter<PixelStretchPercentBottomTag>()->Get(), 0.4f);
+    EXPECT_EQ(filter->Getter<PixelStretchPercentTileModeTag>()->Get(), 1);
+}
+
+/**
+ * @tc.name: PixelStretchFilterCreateByType
+ * @tc.desc: RSNGFilterBase::Create builds a pixel stretch filter.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIFilterBaseTest, PixelStretchFilterCreateByType, TestSize.Level1)
+{
+    auto filter = RSNGFilterBase::Create(RSNGEffectType::PIXEL_STRETCH);
+    ASSERT_NE(filter, nullptr);
+    EXPECT_EQ(filter->GetType(), RSNGEffectType::PIXEL_STRETCH);
+}
+
+/**
+ * @tc.name: CreateNGPixelStretchFilterTopOnly
+ * @tc.desc: Only the top stretch is non-zero, bypassing the all-zero check.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIFilterBaseTest, CreateNGPixelStretchFilterTopOnly, TestSize.Level1)
+{
+    auto filter = std::static_pointer_cast<RSNGPixelStretchFilter>(
+        RSNGFilterHelper::CreateNGPixelStretchFilter(Vector4f(0.f, 1.f, 0.f, 0.f), 0));
+    ASSERT_NE(filter, nullptr);
+    EXPECT_FLOAT_EQ(filter->Getter<PixelStretchTopTag>()->Get(), 1.f);
+}
+
+/**
+ * @tc.name: CreateNGPixelStretchFilterRightOnly
+ * @tc.desc: Only the right stretch is non-zero, bypassing the all-zero check.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIFilterBaseTest, CreateNGPixelStretchFilterRightOnly, TestSize.Level1)
+{
+    auto filter = std::static_pointer_cast<RSNGPixelStretchFilter>(
+        RSNGFilterHelper::CreateNGPixelStretchFilter(Vector4f(0.f, 0.f, 1.f, 0.f), 0));
+    ASSERT_NE(filter, nullptr);
+    EXPECT_FLOAT_EQ(filter->Getter<PixelStretchRightTag>()->Get(), 1.f);
+}
+
+/**
+ * @tc.name: CreateNGPixelStretchFilterBottomOnly
+ * @tc.desc: Only the bottom stretch is non-zero, bypassing the all-zero check.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIFilterBaseTest, CreateNGPixelStretchFilterBottomOnly, TestSize.Level1)
+{
+    auto filter = std::static_pointer_cast<RSNGPixelStretchFilter>(
+        RSNGFilterHelper::CreateNGPixelStretchFilter(Vector4f(0.f, 0.f, 0.f, 1.f), 0));
+    ASSERT_NE(filter, nullptr);
+    EXPECT_FLOAT_EQ(filter->Getter<PixelStretchBottomTag>()->Get(), 1.f);
+}
+
+/**
+ * @tc.name: PixelStretchPercentFilterCreateByType
+ * @tc.desc: RSNGFilterBase::Create builds a percent pixel stretch filter.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIFilterBaseTest, PixelStretchPercentFilterCreateByType, TestSize.Level1)
+{
+    auto filter = RSNGFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT);
+    ASSERT_NE(filter, nullptr);
+    EXPECT_EQ(filter->GetType(), RSNGEffectType::PIXEL_STRETCH_PERCENT);
+}
+
+/**
+ * @tc.name: CreateNGPixelStretchFilterNonFiniteResetsAllEdges
+ * @tc.desc: Non-finite values on any edge leave all four bands zeroed so valid siblings are not kept.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIFilterBaseTest, CreateNGPixelStretchFilterNonFiniteResetsAllEdges, TestSize.Level1)
+{
+    constexpr float inf = std::numeric_limits<float>::infinity();
+    constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+
+    const Vector4f invalidInputs[] = {
+        Vector4f(inf, 0.f, 10.f, 0.f),
+        Vector4f(0.f, -inf, 0.f, -10.f),
+        Vector4f(0.f, 0.f, 10.f, nan),
+    };
+    for (const auto& input : invalidInputs) {
+        auto filter = std::static_pointer_cast<RSNGPixelStretchFilter>(
+            RSNGFilterHelper::CreateNGPixelStretchFilter(input, 0));
+        ASSERT_NE(filter, nullptr);
+        EXPECT_FLOAT_EQ(filter->Getter<PixelStretchLeftTag>()->Get(), 0.f);
+        EXPECT_FLOAT_EQ(filter->Getter<PixelStretchTopTag>()->Get(), 0.f);
+        EXPECT_FLOAT_EQ(filter->Getter<PixelStretchRightTag>()->Get(), 0.f);
+        EXPECT_FLOAT_EQ(filter->Getter<PixelStretchBottomTag>()->Get(), 0.f);
+        EXPECT_FALSE(RSNGRenderFilterHelper::IsPixelStretchValid(filter->GetRenderEffect()));
+    }
+
+    auto control = std::static_pointer_cast<RSNGPixelStretchFilter>(
+        RSNGFilterHelper::CreateNGPixelStretchFilter(Vector4f(0.f, 0.f, 10.f, 0.f), 0));
+    ASSERT_NE(control, nullptr);
+    EXPECT_FLOAT_EQ(control->Getter<PixelStretchRightTag>()->Get(), 10.f);
+    EXPECT_TRUE(RSNGRenderFilterHelper::IsPixelStretchValid(control->GetRenderEffect()));
+}
+
+/**
+ * @tc.name: CreateNGPixelStretchPercentFilterNonFiniteResetsAllEdges
+ * @tc.desc: Non-finite values on any percent edge leave all four bands zeroed while valid controls pass.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIFilterBaseTest, CreateNGPixelStretchPercentFilterNonFiniteResetsAllEdges, TestSize.Level1)
+{
+    constexpr float inf = std::numeric_limits<float>::infinity();
+    constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+
+    const Vector4f invalidInputs[] = {
+        Vector4f(inf, 0.f, 0.1f, 0.f),
+        Vector4f(0.f, nan, 0.1f, 0.f),
+    };
+    for (const auto& input : invalidInputs) {
+        auto filter = std::static_pointer_cast<RSNGPixelStretchPercentFilter>(
+            RSNGFilterHelper::CreateNGPixelStretchPercentFilter(input, 0));
+        ASSERT_NE(filter, nullptr);
+        EXPECT_FLOAT_EQ(filter->Getter<PixelStretchPercentLeftTag>()->Get(), 0.f);
+        EXPECT_FLOAT_EQ(filter->Getter<PixelStretchPercentTopTag>()->Get(), 0.f);
+        EXPECT_FLOAT_EQ(filter->Getter<PixelStretchPercentRightTag>()->Get(), 0.f);
+        EXPECT_FLOAT_EQ(filter->Getter<PixelStretchPercentBottomTag>()->Get(), 0.f);
+        EXPECT_FALSE(RSNGRenderFilterHelper::IsPixelStretchValid(filter->GetRenderEffect()));
+    }
+
+    auto control = std::static_pointer_cast<RSNGPixelStretchPercentFilter>(
+        RSNGFilterHelper::CreateNGPixelStretchPercentFilter(Vector4f(0.f, 0.f, 0.1f, 0.f), 0));
+    ASSERT_NE(control, nullptr);
+    EXPECT_FLOAT_EQ(control->Getter<PixelStretchPercentRightTag>()->Get(), 0.1f);
+    EXPECT_TRUE(RSNGRenderFilterHelper::IsPixelStretchValid(control->GetRenderEffect()));
+}
+
+/**
+ * @tc.name: PixelStretchPercentFilterUsesFineThreshold
+ * @tc.desc: Percent pixel stretch animatable tags use ThresholdType::FINE and preserve it across CopyAsSingleEffect.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIFilterBaseTest, PixelStretchPercentFilterUsesFineThreshold, TestSize.Level1)
+{
+    constexpr float fineThreshold = 1.0f / 3072.0f;
+    constexpr float defaultThreshold = 1.0f / 256.0f;
+    auto getThreshold = [](const std::shared_ptr<RSPropertyBase>& prop) {
+        return prop ? prop->GetThreshold() : -1.0f;
+    };
+
+    auto created = std::static_pointer_cast<RSNGPixelStretchPercentFilter>(
+        RSNGFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
+    ASSERT_NE(created, nullptr);
+    EXPECT_FLOAT_EQ(getThreshold(created->Getter<PixelStretchPercentLeftTag>()), fineThreshold);
+    EXPECT_FLOAT_EQ(getThreshold(created->Getter<PixelStretchPercentTopTag>()), fineThreshold);
+    EXPECT_FLOAT_EQ(getThreshold(created->Getter<PixelStretchPercentRightTag>()), fineThreshold);
+    EXPECT_FLOAT_EQ(getThreshold(created->Getter<PixelStretchPercentBottomTag>()), fineThreshold);
+
+    auto helperFilter = std::static_pointer_cast<RSNGPixelStretchPercentFilter>(
+        RSNGFilterHelper::CreateNGPixelStretchPercentFilter(Vector4f(0.1f, 0.2f, 0.3f, 0.4f), 0));
+    ASSERT_NE(helperFilter, nullptr);
+    EXPECT_FLOAT_EQ(getThreshold(helperFilter->Getter<PixelStretchPercentLeftTag>()), fineThreshold);
+    EXPECT_FLOAT_EQ(getThreshold(helperFilter->Getter<PixelStretchPercentTopTag>()), fineThreshold);
+    EXPECT_FLOAT_EQ(getThreshold(helperFilter->Getter<PixelStretchPercentRightTag>()), fineThreshold);
+    EXPECT_FLOAT_EQ(getThreshold(helperFilter->Getter<PixelStretchPercentBottomTag>()), fineThreshold);
+
+    auto copied = std::static_pointer_cast<RSNGPixelStretchPercentFilter>(helperFilter->CopyAsSingleEffect());
+    ASSERT_NE(copied, nullptr);
+    EXPECT_FLOAT_EQ(getThreshold(copied->Getter<PixelStretchPercentLeftTag>()), fineThreshold);
+    EXPECT_FLOAT_EQ(getThreshold(copied->Getter<PixelStretchPercentTopTag>()), fineThreshold);
+    EXPECT_FLOAT_EQ(getThreshold(copied->Getter<PixelStretchPercentRightTag>()), fineThreshold);
+    EXPECT_FLOAT_EQ(getThreshold(copied->Getter<PixelStretchPercentBottomTag>()), fineThreshold);
+
+    auto pixelFilter = std::static_pointer_cast<RSNGPixelStretchFilter>(
+        RSNGFilterHelper::CreateNGPixelStretchFilter(Vector4f(1.f, 2.f, 3.f, 4.f), 0));
+    ASSERT_NE(pixelFilter, nullptr);
+    EXPECT_FLOAT_EQ(getThreshold(pixelFilter->Getter<PixelStretchLeftTag>()), defaultThreshold);
+    EXPECT_FLOAT_EQ(getThreshold(pixelFilter->Getter<PixelStretchTopTag>()), defaultThreshold);
+    EXPECT_FLOAT_EQ(getThreshold(pixelFilter->Getter<PixelStretchRightTag>()), defaultThreshold);
+    EXPECT_FLOAT_EQ(getThreshold(pixelFilter->Getter<PixelStretchBottomTag>()), defaultThreshold);
 }
 
 } // namespace OHOS::Rosen

@@ -44,6 +44,8 @@ public:
         bool isAntiAlias = true, bool isSurfaceView = false);
     static void GetShadowDirtyRect(RectI& dirtyShadow, const RSProperties& properties,
         const RRect* rrect = nullptr, bool isAbsCoordinate = true, bool radiusInclude = true);
+    static void GetPixelStretchDirtyRect(RectI& dirtyPixelStretch,
+        const RSProperties& properties, const bool isAbsCoordinate = true);
     static void GetForegroundEffectDirtyRect(RectI& dirtyForegroundEffect,
         const RSProperties& properties, const bool isAbsCoordinate = true);
     static void GetForegroundNGFilterDirtyRect(RectI& dirtyForegroundEffect,
@@ -53,10 +55,6 @@ public:
     static int GetAndResetBlurCnt();
     static void GetOutlineDirtyRect(RectI& dirtyOutline,
         const RSProperties& properties, const bool isAbsCoordinate = true);
-    // todo: doublecheck if calculate correct
-    static void GetPixelStretchDirtyRect(RectI& dirtyPixelStretch,
-        const RSProperties& properties, const bool isAbsCoordinate = true);
-
     // BlendMode
     static bool IsDangerousBlendMode(int blendMode, int blendApplyType);
 

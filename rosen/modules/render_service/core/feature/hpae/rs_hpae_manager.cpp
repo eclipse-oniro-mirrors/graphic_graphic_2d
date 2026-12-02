@@ -14,6 +14,8 @@
  */
 #include "rs_hpae_manager.h"
 
+#include "effect/rs_render_filter_base.h"
+
 #if defined(ROSEN_OHOS)
 #include "ffrt_inner.h"
 #include "common/rs_optional_trace.h"
@@ -249,7 +251,7 @@ bool RSHpaeManager::IsHpaeBlurNode(RSRenderNode& node, uint32_t phyWidth, uint32
             // small radius is not allowed
             return false;
         }
-        if (!renderProperty.GetPixelStretch().IsZero()) {
+        if (renderProperty.GetCoverageFilter()) {
             return false;
         }
         if (!renderProperty.GetGreyCoef().has_value()) {
@@ -308,25 +310,34 @@ void RSHpaeManager::RegisterHpaeCallback(RSRenderNode& node, const std::shared_p
     }
 
     if (IsHpaeBlurNode(node, phyWidth, phyHeight)) {
-        stagingHpaeStatus_.bufferWidth = bufWidth; // set only once
-        stagingHpaeStatus_.bufferHeight = bufHeight;
+        UpdateHpaeBlurNodeStatus(node, screenNode, bufWidth, bufHeight);
+    }
+}
 
-        stagingHpaeStatus_.gotHpaeBlurNode = true;
-        stagingHpaeStatus_.blurNodeId = node.GetId();
-        stagingHpaeStatus_.screenNodeId = screenNode->GetId();
-        const auto &renderProperty = node.GetRenderProperties();
-        stagingHpaeStatus_.tileMode = renderProperty.GetPixelStretchTileMode();
-        stagingHpaeStatus_.greyCoef = renderProperty.GetGreyCoef();
-        stagingHpaeStatus_.blurRadius = renderProperty.GetBackgroundBlurRadius();
-        stagingHpaeStatus_.brightness = renderProperty.GetBackgroundBlurBrightness();
-        stagingHpaeStatus_.saturation = renderProperty.GetBackgroundBlurSaturation();
-        if (node.CanFuzePixelStretch()) {
-            stagingHpaeStatus_.pixelStretch = renderProperty.GetPixelStretch();
-            node.ResetPixelStretchSlot();
-        } else {
-            stagingHpaeStatus_.pixelStretch = Vector4f(0.f, 0.f, 0.f, 0.f);
-        }
-        return;
+void RSHpaeManager::UpdateHpaeBlurNodeStatus(RSRenderNode& node,
+    const std::shared_ptr<RSScreenRenderNode>& screenNode, uint32_t bufWidth, uint32_t bufHeight)
+{
+    stagingHpaeStatus_.bufferWidth = bufWidth; // set only once
+    stagingHpaeStatus_.bufferHeight = bufHeight;
+    stagingHpaeStatus_.gotHpaeBlurNode = true;
+    stagingHpaeStatus_.blurNodeId = node.GetId();
+    stagingHpaeStatus_.screenNodeId = screenNode->GetId();
+    const auto &renderProperty = node.GetRenderProperties();
+    const auto &boundsRect = renderProperty.GetBoundsRect();
+    Vector4f pixelStretch;
+    int32_t tileMode = 0;
+    bool hasPixelStretch = RSNGRenderFilterHelper::GetPixelStretchParams(
+        renderProperty.GetCoverageNGFilter(), boundsRect.width_, boundsRect.height_, pixelStretch, tileMode);
+    stagingHpaeStatus_.tileMode = tileMode;
+    stagingHpaeStatus_.greyCoef = renderProperty.GetGreyCoef();
+    stagingHpaeStatus_.blurRadius = renderProperty.GetBackgroundBlurRadius();
+    stagingHpaeStatus_.brightness = renderProperty.GetBackgroundBlurBrightness();
+    stagingHpaeStatus_.saturation = renderProperty.GetBackgroundBlurSaturation();
+    if (hasPixelStretch && node.CanFuzePixelStretch()) {
+        stagingHpaeStatus_.pixelStretch = pixelStretch;
+        node.ResetPixelStretchSlot();
+    } else {
+        stagingHpaeStatus_.pixelStretch = Vector4f(0.f, 0.f, 0.f, 0.f);
     }
 }
 

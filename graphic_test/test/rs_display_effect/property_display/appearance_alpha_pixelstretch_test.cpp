@@ -17,6 +17,7 @@
 #include "rs_graphic_test_img.h"
 
 #include "property/rs_properties.h"
+#include "ui_effect/property/include/rs_ui_filter_base.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -81,7 +82,8 @@ GRAPHIC_TEST(AppearanceTest12, CONTENT_DISPLAY_TEST, Appearance__Alpha_PixelStre
         testNodeBackGround->SetBorderStyle(0, 0, 0, 0);
         testNodeBackGround->SetBorderWidth(5, 5, 5, 5);
         testNodeBackGround->SetBorderColor(Vector4<Color>(RgbPalette::Green()));
-        testNodeBackGround->SetPixelStretch(pixelStretchList[i], modeList[i]);
+        testNodeBackGround->SetCoverageNGFilter(
+            RSNGFilterHelper::CreateNGPixelStretchFilter(pixelStretchList[i], static_cast<int>(modeList[i])));
         GetRootNode()->AddChild(testNodeBackGround);
         RegisterNode(testNodeBackGround);
     }
@@ -110,8 +112,10 @@ GRAPHIC_TEST(AppearanceTest12, CONTENT_DISPLAY_TEST, Appearance__Alpha_PixelStre
         testNodeBackGround->SetBorderWidth(5, 5, 5, 5);
         testNodeBackGround->SetBorderColor(Vector4<Color>(RgbPalette::Green()));
         // Set PixelStretch to a middle value, DTS2024092542149
-        testNodeBackGround->SetPixelStretchPercent(midVal, modeList[i]);
-        testNodeBackGround->SetPixelStretchPercent(pixelStretchList[i], modeList[i]);
+        testNodeBackGround->SetCoverageNGFilter(RSNGFilterHelper::CreateNGPixelStretchPercentFilter(
+            midVal, static_cast<int>(modeList[i])));
+        testNodeBackGround->SetCoverageNGFilter(RSNGFilterHelper::CreateNGPixelStretchPercentFilter(
+            pixelStretchList[i], static_cast<int>(modeList[i])));
         GetRootNode()->AddChild(testNodeBackGround);
         RegisterNode(testNodeBackGround);
     }

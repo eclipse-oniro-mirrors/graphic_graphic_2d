@@ -453,16 +453,6 @@ struct RSDynamicLightUpPara {
     }
 };
 
-struct RSPixelStretchPara {
-    Vector4f size {};
-    Vector4f percent {};
-    int tileMode = 0;
-    bool operator==(const RSPixelStretchPara& other) const
-    {
-        return size == other.size && percent == other.percent && tileMode == other.tileMode;
-    }
-};
-
 struct RSDistortionPara {
     float distortionK = 0.f;
     bool dirty = false;

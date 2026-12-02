@@ -32,6 +32,7 @@
 #include "drawable/rs_surface_render_node_drawable.h"
 #include "params/rs_screen_render_params.h"
 #include "feature/buffer_reclaim/rs_buffer_reclaim.h"
+#include "feature/filter_cache_manager/rs_filter_cache_manager.h"
 #include "feature/layer/rs_layer_cache_manager_base.h"
 #include "feature/protective_solid/rs_protective_solid_render_node.h"
 #include "modifier_ng/appearance/rs_behind_window_filter_render_modifier.h"
@@ -1237,6 +1238,117 @@ HWTEST_F(RSUniRenderVisitorTest, CheckMergeFilterDirtyWithPreDirty_003, TestSize
         dirtyManager, Occlusion::Region(Occlusion::Rect(DEFAULT_RECT)), FilterDirtyType::TRANSPARENT_SURFACE_FILTER);
     ASSERT_TRUE(dirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
     nodeMap.UnregisterRenderNode(id);
+}
+
+/*
+ * @tc.name: CheckMergeFilterDirtyWithPreDirty_004
+ * @tc.desc: Test CheckMergeFilterDirtyWithPreDirty with coverage filter node.
+ * @tc.type: FUNC
+ * @tc.require: issue26800
+ */
+HWTEST_F(RSUniRenderVisitorTest, CheckMergeFilterDirtyWithPreDirty_004, TestSize.Level2)
+{
+#if defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK)
+    ASSERT_NE(RSMainThread::Instance(), nullptr);
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+
+    struct ScopedFilterCacheEnabled {
+        bool prev_ = RSFilterCacheManager::filterCacheEnabled_.load();
+        ~ScopedFilterCacheEnabled()
+        {
+            RSFilterCacheManager::filterCacheEnabled_.store(prev_);
+        }
+    } cacheGuard;
+    RSFilterCacheManager::filterCacheEnabled_.store(true);
+    ASSERT_TRUE(RSFilterCacheManager::IsFilterCacheEnabled());
+
+    struct ScopedNodeReg {
+        RSRenderNodeMap& map_;
+        NodeId id_;
+        ScopedNodeReg(RSRenderNodeMap& map, const std::shared_ptr<RSRenderNode>& node)
+            : map_(map), id_(node->GetId())
+        {
+            map_.UnregisterRenderNode(id_);
+            map_.RegisterRenderNode(node);
+        }
+        ~ScopedNodeReg()
+        {
+            map_.UnregisterRenderNode(id_);
+        }
+    };
+
+    auto createCoverageNode = [](NodeId id) -> std::shared_ptr<RSRenderNode> {
+        auto node = std::make_shared<RSRenderNode>(id);
+        auto& props = node->GetMutableRenderProperties();
+        auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+            RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+        if (psFilter == nullptr) {
+            return nullptr;
+        }
+        psFilter->Setter<PixelStretchRightRenderTag>(10.f);
+        props.SetCoverageNGFilter(psFilter);
+        props.GetEffectProperties().GenerateCoverageFilter();
+        props.boundsGeo_ = std::make_shared<RSObjAbsGeometry>();
+        props.boundsGeo_->absRect_ = DEFAULT_FILTER_RECT;
+        node->stagingRenderParams_ = std::make_unique<RSRenderParams>(id);
+        node->dirtyTypesNG_.set(static_cast<size_t>(ModifierNG::RSModifierType::COVERAGE_FILTER), true);
+        node->UpdateDrawableVecV2();
+        node->lastFilterRegion_ = DEFAULT_FILTER_RECT;
+        return node;
+    };
+
+    auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
+    ASSERT_NE(rsUniRenderVisitor, nullptr);
+
+    constexpr NodeId intersectId = 100;
+    auto intersectNode = createCoverageNode(intersectId);
+    ASSERT_NE(intersectNode, nullptr);
+    ASSERT_NE(intersectNode->GetRenderProperties().GetCoverageFilter(), nullptr);
+    ASSERT_NE(
+        intersectNode->GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)], nullptr);
+    ScopedNodeReg intersectReg(nodeMap, intersectNode);
+
+    auto dirtyManager = std::make_shared<RSDirtyRegionManager>();
+    FilterDirtyRegionInfo intersectInfo = {
+        .id_ = intersectNode->GetId(),
+        .filterDirty_ = Occlusion::Rect(DEFAULT_FILTER_RECT),
+        .belowDirty_ = Occlusion::Region(Occlusion::Rect(DEFAULT_RECT))
+    };
+    dirtyManager->GetFilterCollector().CollectFilterDirtyRegionInfo(intersectInfo, false);
+    rsUniRenderVisitor->CheckMergeFilterDirtyWithPreDirty(
+        dirtyManager, Occlusion::Region(), FilterDirtyType::OPAQUE_SURFACE_FILTER);
+    EXPECT_EQ(dirtyManager->GetCurrentFrameDirtyRegion(), DEFAULT_FILTER_RECT);
+    EXPECT_TRUE(dirtyManager->GetFilterCollector().GetFilterDirtyRegionInfoList(true).empty());
+
+    constexpr NodeId disjointId = 101;
+    auto disjointNode = createCoverageNode(disjointId);
+    ASSERT_NE(disjointNode, nullptr);
+    ASSERT_NE(disjointNode->GetRenderProperties().GetCoverageFilter(), nullptr);
+    ASSERT_NE(
+        disjointNode->GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)], nullptr);
+    ScopedNodeReg disjointReg(nodeMap, disjointNode);
+
+    auto disjointDirtyManager = std::make_shared<RSDirtyRegionManager>();
+    const RectI disjointRect = {600, 600, 100, 100};
+    FilterDirtyRegionInfo disjointInfo = {
+        .id_ = disjointNode->GetId(),
+        .filterDirty_ = Occlusion::Rect(DEFAULT_FILTER_RECT),
+        .belowDirty_ = Occlusion::Region(Occlusion::Rect(disjointRect))
+    };
+    disjointDirtyManager->GetFilterCollector().CollectFilterDirtyRegionInfo(disjointInfo, false);
+    rsUniRenderVisitor->CheckMergeFilterDirtyWithPreDirty(
+        disjointDirtyManager, Occlusion::Region(), FilterDirtyType::OPAQUE_SURFACE_FILTER);
+    EXPECT_TRUE(disjointDirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
+    EXPECT_EQ(disjointDirtyManager->GetFilterCollector().GetFilterDirtyRegionInfoList(true).size(), 1U);
+#else
+    auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
+    ASSERT_NE(rsUniRenderVisitor, nullptr);
+    auto dirtyManager = std::make_shared<RSDirtyRegionManager>();
+    ASSERT_NE(dirtyManager, nullptr);
+    rsUniRenderVisitor->CheckMergeFilterDirtyWithPreDirty(
+        dirtyManager, Occlusion::Region(), FilterDirtyType::OPAQUE_SURFACE_FILTER);
+    EXPECT_TRUE(dirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
+#endif
 }
 
 /**

@@ -13,18 +13,18 @@
  * limitations under the License.
  */
 
-#ifndef RENDER_SERVICE_BASE_MODIFIER_NG_APPEARANCE_RS_PIXEL_STRETCH_RENDER_MODIFIER_H
-#define RENDER_SERVICE_BASE_MODIFIER_NG_APPEARANCE_RS_PIXEL_STRETCH_RENDER_MODIFIER_H
+#ifndef RENDER_SERVICE_BASE_MODIFIER_NG_APPEARANCE_RS_COVERAGE_FILTER_RENDER_MODIFIER_H
+#define RENDER_SERVICE_BASE_MODIFIER_NG_APPEARANCE_RS_COVERAGE_FILTER_RENDER_MODIFIER_H
 
 #include "modifier_ng/rs_render_modifier_ng.h"
 
 namespace OHOS::Rosen::ModifierNG {
-class RSB_EXPORT RSPixelStretchRenderModifier : public RSDisplayListRenderModifier {
+class RSB_EXPORT RSCoverageFilterRenderModifier : public RSDisplayListRenderModifier {
 public:
-    RSPixelStretchRenderModifier() = default;
-    ~RSPixelStretchRenderModifier() override = default;
+    RSCoverageFilterRenderModifier() = default;
+    ~RSCoverageFilterRenderModifier() override = default;
 
-    static inline constexpr auto Type = RSModifierType::PIXEL_STRETCH;
+    static inline constexpr auto Type = RSModifierType::COVERAGE_FILTER;
     // LCOV_EXCL_START
     RSModifierType GetType() const override
     {
@@ -44,4 +44,4 @@ private:
     // LCOV_EXCL_STOP
 };
 } // namespace OHOS::Rosen::ModifierNG
-#endif // RENDER_SERVICE_BASE_MODIFIER_NG_APPEARANCE_RS_PIXEL_STRETCH_RENDER_MODIFIER_H
+#endif // RENDER_SERVICE_BASE_MODIFIER_NG_APPEARANCE_RS_COVERAGE_FILTER_RENDER_MODIFIER_H

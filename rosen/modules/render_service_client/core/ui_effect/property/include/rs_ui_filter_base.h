@@ -64,6 +64,12 @@ public:
     RSC_EXPORT static std::shared_ptr<RSNGFilterBase> CreateNGDistortionCollapseFilter(
         std::shared_ptr<VisualEffectPara> effectPara);
 
+    RSC_EXPORT static std::shared_ptr<RSNGFilterBase> CreateNGPixelStretchFilter(
+        const Vector4f& stretchPixels, int tileMode);
+
+    RSC_EXPORT static std::shared_ptr<RSNGFilterBase> CreateNGPixelStretchPercentFilter(
+        const Vector4f& stretchPercent, int tileMode);
+
     RSC_EXPORT static std::shared_ptr<RSNGShapeBase> CreateNGSDFDistortOpShape(
         std::shared_ptr<VisualEffectPara> effectPara);
 

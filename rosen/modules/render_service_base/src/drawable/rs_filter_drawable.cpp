@@ -698,5 +698,63 @@ Drawing::RectI RSCompositingFilterDrawable::GetAbsRenderEffectRect(const Drawing
     }
     return RSFilterDrawable::GetAbsRenderEffectRect(canvas, type, bound, clipBound);
 }
+
+// ============================================================================
+// RSCoverageFilterDrawable
+RSDrawable::Ptr RSCoverageFilterDrawable::OnGenerate(const RSRenderNode& node)
+{
+    if (auto ret = std::make_shared<RSCoverageFilterDrawable>(); ret->OnUpdate(node)) {
+        return std::move(ret);
+    }
+    return nullptr;
+}
+
+std::shared_ptr<RSFilter> RSCoverageFilterDrawable::GetFilter(const RSRenderNode& node) const
+{
+    return node.GetRenderProperties().GetCoverageFilter();
+}
+
+bool RSCoverageFilterDrawable::RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
+{
+    return false;
+}
+
+void RSCoverageFilterDrawable::OnFilterUpdated(const RSRenderNode& node, const std::shared_ptr<RSFilter>& filter)
+{
+    // Reset on every update; Fuse must call SetFusedSkip() after this.
+    stagingSkipDraw_ = false;
+    stagingBoundsRect_ = node.GetRenderProperties().GetBoundsRect();
+    // EDR must be enabled here: the base OnUpdate no longer calls PostUpdate().
+    CheckAndEnableEDR(filter);
+}
+
+void RSCoverageFilterDrawable::OnSync()
+{
+    if (stagingSkipDraw_) {
+        stagingFilter_.reset();
+        needSync_ = false;
+    }
+    RSFilterDrawable::OnSync();
+    skipDraw_ = stagingSkipDraw_;
+    boundsRect_ = stagingBoundsRect_;
+}
+
+void RSCoverageFilterDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
+{
+    if (skipDraw_) {
+        return;
+    }
+    Drawing::Rect bounds = RSPropertyDrawableUtils::Rect2DrawingRect(boundsRect_);
+    const Drawing::Rect* effectiveRect = boundsRect_.IsEmpty() ? rect : &bounds;
+    RSFilterDrawable::OnDraw(canvas, effectiveRect);
+}
+
+void RSCoverageFilterDrawable::CalcFilterRects(Drawing::Canvas* canvas, const Drawing::Rect* rect,
+    Drawing::RectI& snapshotRect, Drawing::RectI& drawRect) const
+{
+    if (!RSEffectDrawableUtils::ApplyCoverageFilterRects(canvas, rect, renderFilter_, snapshotRect, drawRect)) {
+        RSFilterDrawable::CalcFilterRects(canvas, rect, snapshotRect, drawRect);
+    }
+}
 } // namespace DrawableV2
 } // namespace OHOS::Rosen

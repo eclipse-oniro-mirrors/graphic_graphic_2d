@@ -359,7 +359,7 @@ FilterDirtyRegionInfo RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo
         .belowDirty_ = preDirty.value_or(Occlusion::Region()),
         .isBackgroundFilterClean_ = RSEffectUtils::HasBackgroundDependentFilter(filterProperties) &&
             !filterNode.IsBackgroundInAppOrNodeSelfDirty(),
-        .forceDisablePartialRender_ = forceDisablePartialRender || filterNode.IsPixelStretchValid() ||
+        .forceDisablePartialRender_ = forceDisablePartialRender || filterNode.IsCoverageFilterValid() ||
             filterProperties.NeedDisabledPartialRender()
     };
     return filterInfo;
