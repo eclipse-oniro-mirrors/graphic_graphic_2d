@@ -47,11 +47,11 @@ void PixelMapFromSurfaceTest::TearDownTestCase() {}
 
 namespace {
 /*
-* Function: CreatePixelMapFromSurface001
-* Type: Function
-* Rank: Important(2)
-* EnvConditions: N/A
-* CaseDescription:
+ * Function: CreatePixelMapFromSurface001
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription:
     1. call CreatePixelMapFromSurface with nullptr suface and should return nullptr
     2. call CreatePixelMapFromSurface with incorrect rect.left and should return nullptr
     3. call CreatePixelMapFromSurface with incorrect rect.top and should return nullptr
@@ -78,11 +78,11 @@ HWTEST_F(PixelMapFromSurfaceTest, CreatePixelMapFromSurface001, Function | Mediu
 }
 
 /*
-* Function: CreatePixelMapFromSurface002
-* Type: Function
-* Rank: Important(2)
-* EnvConditions: N/A
-* CaseDescription:
+ * Function: CreatePixelMapFromSurface002
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription:
     1. call CreatePixelMapFromSurface should fail because this Process is not render_service
  */
 HWTEST_F(PixelMapFromSurfaceTest, CreatePixelMapFromSurface002, Function | MediumTest| Level3)

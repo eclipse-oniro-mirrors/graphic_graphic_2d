@@ -84,7 +84,7 @@ HWTEST_F(RSContentStyleModifierNGTypeTest, RenderInClientTest001, TestSize.Level
     bool ret = modifier->RenderInClient(drawCmdList, nullptr);
     EXPECT_FALSE(ret);
 }
- 
+
 /**
  * @tc.name: RenderInClientTest002
  * @tc.desc: Test RenderInClient with valid node

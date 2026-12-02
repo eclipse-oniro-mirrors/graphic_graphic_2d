@@ -20,7 +20,7 @@
 #include <hilog/log.h>
 
 #include "plugin_render.h"
-#include "common.h"
+#include "../common/common.h"
 
 namespace OHOS {
 std::unordered_map<std::string, PluginRender *> PluginRender::instance_;

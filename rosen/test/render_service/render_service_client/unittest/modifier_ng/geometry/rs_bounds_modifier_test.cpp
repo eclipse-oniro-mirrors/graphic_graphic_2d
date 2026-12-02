@@ -80,7 +80,7 @@ HWTEST_F(RSBoundsModifierNGTypeTest, RSBoundsModifierTest, TestSize.Level1)
 
 /**
  * @tc.name: ApplyGeometryTest
- * @tc.desc: Test function ApplyGeometry
+ * @tc.desc: Test the function ApplyGeometry
  * @tc.type: FUNC
  */
 HWTEST_F(RSBoundsModifierNGTypeTest, ApplyGeometryTest, TestSize.Level1)
