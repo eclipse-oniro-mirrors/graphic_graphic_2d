@@ -86,6 +86,12 @@ template("text_unittest") {
     module_out_path = text_ut_out_path
     part_name = "graphic_2d"
     subsystem_name = "graphic"
+    sanitize = {
+      cfi = true
+      cfi_cross_dso = true
+      cfi_vcall_icall_only = true
+      debug = false
+    }
     configs = [ "$rosen_text_root:rosen_text_config" ]
     cflags_cc = text_unittest_cflags
     deps = [ "$rosen_text_root:rosen_text" ]
