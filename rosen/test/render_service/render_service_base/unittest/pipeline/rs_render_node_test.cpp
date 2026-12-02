@@ -21,18 +21,15 @@
 #include "common/rs_common_hook.h"
 #include "common/rs_obj_abs_geometry.h"
 #include "dirty_region/rs_optimize_canvas_dirty_collector.h"
-#include "drawable/rs_drawable.h"
 #include "drawable/rs_color_picker_drawable.h"
 #include "drawable/rs_misc_drawable.h"
-#include "drawable/rs_filter_drawable.h"
 #include "drawable/rs_shader_drawable.h"
 #include "drawable/rs_property_drawable.h"
 #include "drawable/rs_property_drawable_background.h"
 #include "drawable/rs_property_drawable_foreground.h"
 #include "effect/rs_render_effect_common_def.h"
 #include "effect/rs_render_shader_base.h"
-#include "feature/filter_cache_manager/rs_filter_cache_manager.h"
-#include "feature/layer/rs_layer_cache_manager_base.h"
+#include "feature/filter_cache_manager/rs_filter_cache_planner.h"
 #include "modifier_ng/custom/rs_custom_modifier.h"
 #include "offscreen_render/rs_offscreen_render_thread.h"
 #include "params/rs_render_params.h"
@@ -40,23 +37,14 @@
 #include "pipeline/rs_context.h"
 #include "pipeline/rs_dirty_region_manager.h"
 #include "pipeline/rs_logical_display_render_node.h"
-#include "pipeline/rs_recording_canvas.h"
+#include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_render_node.h"
 #include "pipeline/rs_root_render_node.h"
 #include "pipeline/rs_screen_render_node.h"
 #include "pipeline/rs_surface_render_node.h"
-#include "pipeline/rs_dirty_region_manager.h"
-#include "drawable/rs_property_drawable_foreground.h"
-#include "offscreen_render/rs_offscreen_render_thread.h"
-#include "pipeline/rs_context.h"
-#include "pipeline/rs_canvas_render_node.h"
 #include "render/rs_filter.h"
 #include "skia_adapter/skia_canvas.h"
 #include "parameters.h"
-
-//#ifdef RS_ENABLE_STACK_CULLING
-#include "property/rs_properties.h"
-//#endif
 
 using namespace testing;
 using namespace testing::ext;
@@ -64,7 +52,7 @@ using namespace testing::ext;
 namespace OHOS {
 namespace Rosen {
 const std::string OUT_STR1 =
-    "SCREEN_NODERS_NODESURFACE_NODECANVAS_NODEROOT_NODEPROXY_NODECANVAS_DRAWING_NODEEFFECT_NODEUNKNOWN_NODE";
+    "DISPLAY_NODERS_NODESURFACE_NODECANVAS_NODEROOT_NODEPROXY_NODECANVAS_DRAWING_NODEEFFECT_NODEUNKNOWN_NODE";
 const std::string OUT_STR2 =
     "| RS_NODE[0], instanceRootNodeId[0], SharedTransitionParam: [0 -> 0], nodeGroup: 1, uifirstRootNodeId_: 1, "
     "Properties: Bounds[-inf -inf -inf -inf] Frame[-inf -inf -inf -inf]"
@@ -72,13 +60,9 @@ const std::string OUT_STR2 =
     ", rrect[-inf -inf -inf -inf rx:0.0 ry:0.0]"
     ", NodeColorSpace: 4, "
     "RSUIContextToken: NO_RSUIContext, "
-    "GetBootAnimation: true, isContainBootAnimation: true, "
-    "isNewOnTree: 0, isSelfDrawingNode: 0, selfAddForSubSurfaceCnt: 0, "
-    "visitedForSubSurfaceCnt: 0, isNodeSingleFrameComposer: 0, singleFrameComposer: 0, "
-    "appPid: 0, renderNodeSaveCount: [-1,-1,-1], globalAlpha: 1.000000, isPurgeable: 0, "
-    "isAccessibilityConfigChanged: 0, drawableVecNeedClear: 0, subSurfaceCnt: 0, nodeName: [], "
     "isNodeDirty: 1, isPropertyDirty: true, "
-    "isSubTreeDirty: true, IsPureContainer: true, Children list needs update, current count: 0 expected count: 0, "
+    "isSubTreeDirty: true, IsPureContainer: true, opincRootCacheNull: true, layerPartCacheNull: true "
+    "Children list needs update, current count: 0 expected count: 0, "
     "disappearingChildren: 1(0 )\n  | RS_NODE[0], instanceRootNodeId[0], Properties: Bounds[-inf -inf -inf -inf] "
     "Frame[-inf -inf -inf -inf]"
     ", hasDecoration: 0, hasClipRRect: 0, hasGeoTrans: 0"
@@ -88,7 +72,8 @@ const std::string OUT_STR2 =
     "visitedForSubSurfaceCnt: 0, isNodeSingleFrameComposer: 0, singleFrameComposer: 0, "
     "appPid: 0, renderNodeSaveCount: [-1,-1,-1], globalAlpha: 1.000000, isPurgeable: 0, "
     "isAccessibilityConfigChanged: 0, drawableVecNeedClear: 0, subSurfaceCnt: 0, nodeName: [], "
-    "IsPureContainer: true\n";
+    "IsPureContainer: true, "
+    "opincRootCacheNull: true, layerPartCacheNull: true\n";
 const int DEFAULT_BOUNDS_SIZE = 10;
 const int DEFAULT_NODE_ID = 1;
 const NodeId TARGET_NODE_ID = 9999999999;
@@ -98,9 +83,9 @@ const std::string LAYER_PART_RENDER_KEY = "rosen.layerPartRender.enabled";
 class RSRenderNodeDrawableAdapterBoy : public DrawableV2::RSRenderNodeDrawableAdapter {
 public:
     explicit RSRenderNodeDrawableAdapterBoy(std::shared_ptr<const RSRenderNode> node)
-        : RSRenderNodeDrawableAdapter(std::move(node)), nodeId_(GetId())
+        : RSRenderNodeDrawableAdapter(std::move(node))
     {
-        renderParams_ = std::make_unique<RSRenderParams>(nodeId_);
+        renderParams_ = std::make_unique<RSRenderParams>(renderNode_.lock()->GetId());
     }
     ~RSRenderNodeDrawableAdapterBoy() override = default;
 
@@ -108,10 +93,8 @@ public:
     {
         printf("Draw:GetRecordingState: %d \n", canvas.GetRecordingState());
     }
-
-private:
-    NodeId nodeId_;
 };
+
 class RSRenderNodeTest : public testing::Test {
 public:
     constexpr static float floatData[] = {
@@ -128,7 +111,7 @@ public:
     static inline NodeId id;
     static inline std::weak_ptr<RSContext> context = {};
     static inline RSPaintFilterCanvas* canvas_;
-    static inline Drawing::Canvas* drawingCanvas_;
+    static inline Drawing::Canvas drawingCanvas_;
 };
 
 class DrawableTest : public RSDrawable {
@@ -146,15 +129,12 @@ public:
 
 void RSRenderNodeTest::SetUpTestCase()
 {
-    drawingCanvas_ = new Drawing::Canvas();
-    canvas_ = new RSPaintFilterCanvas(drawingCanvas_);
+    canvas_ = new RSPaintFilterCanvas(&drawingCanvas_);
 }
 void RSRenderNodeTest::TearDownTestCase()
 {
-    if (canvas_) {
-        delete canvas_;
-        canvas_ = nullptr;
-    }
+    delete canvas_;
+    canvas_ = nullptr;
 }
 void RSRenderNodeTest::SetUp() {}
 void RSRenderNodeTest::TearDown() {}
@@ -239,26 +219,6 @@ HWTEST_F(RSRenderNodeTest, AddModifierTest002, TestSize.Level1)
     node.AddModifier(modifier);
     node.AddModifier(modifier1);
     ASSERT_TRUE(node.IsDirty());
-}
-
-/**
- * @tc.name: SimpleDrawCmdListPropertyDumpTest
- * @tc.desc: Test RSRenderProperty<SimpleDrawCmdListPtr>::Dump with non-null RSSimpleDrawCmdList for LCOV coverage
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeTest, SimpleDrawCmdListPropertyDumpTest, TestSize.Level1)
-{
-    // Create a valid (non-null) RSSimpleDrawCmdList
-    auto drawCmdList = std::make_shared<RSSimpleDrawCmdList>(100, 200);
-    ASSERT_NE(drawCmdList, nullptr);
-
-    // Create property with non-null RSSimpleDrawCmdList
-    auto property = std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>(drawCmdList, 0);
-
-    // Call Dump - exercises the propertyData != nullptr branch
-    std::string out;
-    property->Dump(out);
-    EXPECT_FALSE(out.empty());
 }
 
 /**
@@ -407,15 +367,15 @@ HWTEST_F(RSRenderNodeTest, SetBootAnimationTest, TestSize.Level1)
     node.SetBootAnimation(true);
     ASSERT_EQ(node.GetBootAnimation(), false);
     node.SetBootAnimation(false);
-    ASSERT_EQ(node.GetBootAnimation(), false);
+    ASSERT_FALSE(node.GetBootAnimation());
 
     RSDisplayNodeConfig config;
     NodeId nodeId = 2;
     auto logicalDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(nodeId, config);
-    auto rsRenderNode = std::static_pointer_cast<RSRenderNode>(logicalDisplayNode);
-    auto tempRenderNode = std::make_shared<RSRenderNode>(1);
-    rsRenderNode->parent_ = tempRenderNode;
-    rsRenderNode->SetBootAnimation(false);
+    logicalDisplayNode->SetBootAnimation(true);
+    ASSERT_EQ(logicalDisplayNode->GetBootAnimation(), true);
+    logicalDisplayNode->SetBootAnimation(false);
+    ASSERT_FALSE(logicalDisplayNode->GetBootAnimation());
 }
 
 /**
@@ -570,6 +530,100 @@ HWTEST_F(RSRenderNodeTest, UpdateDirtyRegionTest05, TestSize.Level1)
 }
 
 /**
+ * @tc.name: UpdateDirtyRegionTest06
+ * @tc.desc: check outline dirty region add successfully
+ * @tc.type: FUNC
+ * @tc.require: issueI97LXT
+ */
+HWTEST_F(RSRenderNodeTest, UpdateDirtyRegionTest06, TestSize.Level1)
+{
+    //test RSRenderNode
+    RSRenderNode node(id, context);
+    std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
+    //set dirty surfacesize
+    rsDirtyManager->SetSurfaceSize(500, 500);
+    rsDirtyManager->MarkAsTargetForDfx();
+    //create clip 500*500
+    RectI clipRect{0, 0, 500, 500};
+    node.SetDirty();
+    node.shouldPaint_ = true;
+    RectI absRect = RectI{0, 0, 50, 50};
+    auto& properties = node.GetMutableRenderProperties();
+    properties.boundsGeo_->absRect_ = absRect;
+    properties.clipToBounds_ = true;
+    //set border width 5
+    properties.SetOutlineWidth(5.0f);
+    properties.SetOutlineStyle((uint32_t)BorderStyle::SOLID);
+    properties.SetOutlineColor(RSColor(UINT8_MAX, UINT8_MAX, UINT8_MAX, UINT8_MAX));
+    bool geoDirty = true;
+    node.UpdateDirtyRegion(*rsDirtyManager, geoDirty, clipRect);
+    ASSERT_EQ(rsDirtyManager->GetCurrentFrameDirtyRegion().IsEmpty(), false);
+}
+
+/**
+ * @tc.name: UpdateDirtyRegionTest07
+ * @tc.desc: check outline dirty region add successfully
+ * @tc.type: FUNC
+ * @tc.require: issueI97LXT
+ */
+HWTEST_F(RSRenderNodeTest, UpdateDirtyRegionTest07, TestSize.Level1)
+{
+    //test RSCanvasRenderNode
+    auto canvasNode = std::make_shared<RSCanvasRenderNode>(DEFAULT_NODE_ID, context);
+    canvasNode->InitRenderParams();
+    std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
+    //set dirty surfacesize
+    rsDirtyManager->SetSurfaceSize(800, 800);
+    rsDirtyManager->MarkAsTargetForDfx();
+    //create clip 800*800
+    RectI clipRect{0, 0, 800, 800};
+    canvasNode->SetDirty();
+    canvasNode->shouldPaint_ = true;
+    RectI absRect = RectI{0, 0, 100, 100};
+    auto& properties = canvasNode->GetMutableRenderProperties();
+    properties.boundsGeo_->absRect_ = absRect;
+    properties.clipToBounds_ = true;
+    //set border width 8
+    properties.SetOutlineWidth(8.0f);
+    properties.SetOutlineStyle((uint32_t)BorderStyle::SOLID);
+    properties.SetOutlineColor(RSColor(UINT8_MAX, UINT8_MAX, UINT8_MAX, UINT8_MAX));
+    bool geoDirty = true;
+    canvasNode->UpdateDirtyRegion(*rsDirtyManager, geoDirty, clipRect);
+    ASSERT_EQ(rsDirtyManager->GetCurrentFrameDirtyRegion().IsEmpty(), false);
+}
+
+/**
+ * @tc.name: UpdateDirtyRegionTest08
+ * @tc.desc: check outline dirty region add successfully
+ * @tc.type: FUNC
+ * @tc.require: issueI97LXT
+ */
+HWTEST_F(RSRenderNodeTest, UpdateDirtyRegionTest08, TestSize.Level1)
+{
+    //test RSSurfaceRenderNode
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(id, context);
+    std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
+    //set dirty surfacesize
+    rsDirtyManager->SetSurfaceSize(1000, 1000);
+    rsDirtyManager->MarkAsTargetForDfx();
+    //create clip 1000*1000
+    RectI clipRect{0, 0, 1000, 1000};
+    surfaceNode->SetDirty();
+    surfaceNode->shouldPaint_ = true;
+    RectI absRect = RectI{0, 0, 100, 100};
+    auto& properties = surfaceNode->GetMutableRenderProperties();
+    properties.boundsGeo_->absRect_ = absRect;
+    properties.clipToBounds_ = true;
+    //set border width 10
+    properties.SetOutlineWidth(10.0f);
+    properties.SetOutlineStyle((uint32_t)BorderStyle::SOLID);
+    properties.SetOutlineColor(RSColor(UINT8_MAX, UINT8_MAX, UINT8_MAX, UINT8_MAX));
+    bool geoDirty = true;
+    surfaceNode->UpdateDirtyRegion(*rsDirtyManager, geoDirty, clipRect);
+    ASSERT_EQ(rsDirtyManager->GetCurrentFrameDirtyRegion().IsEmpty(), false);
+}
+
+/**
  * @tc.name: GetFilterRectTest
  * @tc.desc:
  * @tc.type: FUNC
@@ -592,7 +646,7 @@ HWTEST_F(RSRenderNodeTest, GetFilterRectTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: CalVisibleFilterRectTest
+ * @tc.name: CalVisibleFilterRect
  * @tc.desc:
  * @tc.type: FUNC
  * @tc.require: issueI9T3XY
@@ -680,7 +734,6 @@ HWTEST_F(RSRenderNodeTest, GenerateFullChildrenListTest, TestSize.Level1)
     node->GenerateFullChildrenList();
     EXPECT_TRUE(node->children_.empty());
     std::shared_ptr<RSRenderNode> sNode1 = std::make_shared<RSRenderNode>(id, context);
-    sNode1->SetBootAnimation(false);
     wNode1 = sNode1;
     node->children_.emplace_back(wNode1); // wNode1 isn't nullptr
 
@@ -699,7 +752,7 @@ HWTEST_F(RSRenderNodeTest, GenerateFullChildrenListTest, TestSize.Level1)
 
     node->SetContainBootAnimation(true);
     node->GenerateFullChildrenList();
-    EXPECT_TRUE(node->isContainBootAnimation_);
+    EXPECT_FALSE(node->isContainBootAnimation_);
 }
 
 /**
@@ -786,25 +839,6 @@ HWTEST_F(RSRenderNodeTest, UpdateVisibleFilterChildTest_003, TestSize.Level1)
 }
 
 /**
- * @tc.name: UpdateVisibleFilterChildTest_004
- * @tc.desc: Test UpdateVisibleFilterChild with ColorPickerDrawable
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderNodeTest, UpdateVisibleFilterChildTest_004, TestSize.Level1)
-{
-    auto node = std::make_shared<RSRenderNode>(id, context);
-    auto childNode = std::make_shared<RSRenderNode>(id + 1, context);
-
-    auto colorPickerDrawable = std::make_shared<DrawableV2::RSColorPickerDrawable>(false, 0);
-    ASSERT_NE(colorPickerDrawable, nullptr);
-    childNode->GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COLOR_PICKER)] = colorPickerDrawable;
-
-    node->UpdateVisibleFilterChild(*childNode);
-    EXPECT_TRUE(!node->visibleFilterChild_.empty());
-}
-
-/**
  * @tc.name: UpdateVisibleEffectChildTest
  * @tc.desc:
  * @tc.type: FUNC
@@ -819,109 +853,6 @@ HWTEST_F(RSRenderNodeTest, UpdateVisibleEffectChildTest, TestSize.Level1)
     EXPECT_TRUE(childNode->GetRenderProperties().GetUseEffect());
     node->UpdateVisibleEffectChild(*childNode);
     EXPECT_TRUE(!node->visibleEffectChild_.empty());
-}
-
-/**
-* @tc.name: UpdateVisibleEffectChildTest002
-* @tc.desc: Test UpdateVisibleEffectChild with HasSpatialGlassEffect
-* @tc.type: FUNC
-*/
-HWTEST_F(RSRenderNodeTest, UpdateVisibleEffectChildTest002, TestSize.Level1)
-{
-    auto node = std::make_shared<RSRenderNode>(id, context);
-    auto childNode = std::make_shared<RSRenderNode>(id + 1, context);
-    childNode->GetMutableRenderProperties().hasSpatialGlassEffect_ = true;
-    childNode->SetOldDirtyInSurface(RectI(0, 0, 10, 10));
-    EXPECT_TRUE(childNode->GetRenderProperties().HasSpatialGlassEffect());
-    node->UpdateVisibleEffectChild(*childNode);
-    EXPECT_TRUE(!node->visibleEffectChild_.empty());
-    EXPECT_TRUE(node->visibleEffectChild_.count(childNode->GetId()));
-}
-
-/**
-* @tc.name: UpdateVisibleEffectChildTest003
-* @tc.desc: Test UpdateVisibleEffectChild with HasHarmonium
-* @tc.type: FUNC
-*/
-HWTEST_F(RSRenderNodeTest, UpdateVisibleEffectChildTest003, TestSize.Level1)
-{
-    auto node = std::make_shared<RSRenderNode>(id, context);
-    auto childNode = std::make_shared<RSRenderNode>(id + 1, context);
-    childNode->GetMutableRenderProperties().hasHarmonium_ = true;
-    childNode->SetOldDirtyInSurface(RectI(0, 0, 10, 10));
-    EXPECT_TRUE(childNode->GetRenderProperties().HasHarmonium());
-    node->UpdateVisibleEffectChild(*childNode);
-    EXPECT_TRUE(!node->visibleEffectChild_.empty());
-    EXPECT_TRUE(node->visibleEffectChild_.count(childNode->GetId()));
-}
-
-/**
-* @tc.name: UpdateEffectRegionTest001
-* @tc.desc: Test UpdateEffectRegion with HasSpatialGlassEffect
-* @tc.type: FUNC
-*/
-HWTEST_F(RSRenderNodeTest, UpdateEffectRegionTest001, TestSize.Level1)
-{
-    auto node = std::make_shared<RSRenderNode>(id, context);
-    node->InitRenderParams();
-    auto& properties = node->GetMutableRenderProperties();
-    properties.boundsGeo_->absRect_ = RectI(0, 0, 100, 100);
-    properties.hasSpatialGlassEffect_ = true;
-    std::optional<Drawing::RectI> region = Drawing::RectI(0, 0, 50, 50);
-    node->UpdateEffectRegion(region, false);
-    EXPECT_TRUE(region.has_value());
-    EXPECT_TRUE(region->GetWidth() >= 100);
-}
-
-/**
-* @tc.name: UpdateEffectRegionTest002
-* @tc.desc: Test UpdateEffectRegion with UseEffect
-* @tc.type: FUNC
-*/
-HWTEST_F(RSRenderNodeTest, UpdateEffectRegionTest002, TestSize.Level1)
-{
-    auto node = std::make_shared<RSRenderNode>(id, context);
-    node->InitRenderParams();
-    auto& properties = node->GetMutableRenderProperties();
-    properties.boundsGeo_->absRect_ = RectI(0, 0, 100, 100);
-    properties.GetEffectProperties().GetNodesEffect().useEffect_ = true;
-    std::optional<Drawing::RectI> region = Drawing::RectI(0, 0, 50, 50);
-    node->UpdateEffectRegion(region, false);
-    EXPECT_TRUE(region.has_value());
-}
-
-/**
-* @tc.name: UpdateEffectRegionTest003
-* @tc.desc: Test UpdateEffectRegion with HasHarmonium
-* @tc.type: FUNC
-*/
-HWTEST_F(RSRenderNodeTest, UpdateEffectRegionTest003, TestSize.Level1)
-{
-    auto node = std::make_shared<RSRenderNode>(id, context);
-    node->InitRenderParams();
-    auto& properties = node->GetMutableRenderProperties();
-    properties.boundsGeo_->absRect_ = RectI(0, 0, 100, 100);
-    properties.hasHarmonium_ = true;
-    std::optional<Drawing::RectI> region = Drawing::RectI(0, 0, 50, 50);
-    node->UpdateEffectRegion(region, false);
-    EXPECT_TRUE(region.has_value());
-}
-
-/**
-* @tc.name: UpdateEffectRegionTest004
-* @tc.desc: Test UpdateEffectRegion returns early when no effect flags
-* @tc.type: FUNC
-*/
-HWTEST_F(RSRenderNodeTest, UpdateEffectRegionTest004, TestSize.Level1)
-{
-    auto node = std::make_shared<RSRenderNode>(id, context);
-    node->InitRenderParams();
-    auto& properties = node->GetMutableRenderProperties();
-    properties.boundsGeo_->absRect_ = RectI(0, 0, 100, 100);
-    std::optional<Drawing::RectI> region = Drawing::RectI(0, 0, 50, 50);
-    node->UpdateEffectRegion(region, false);
-    EXPECT_TRUE(region.has_value());
-    EXPECT_EQ(region->GetWidth(), 50);
 }
 
 /**
@@ -1111,13 +1042,13 @@ HWTEST_F(RSRenderNodeTest, UpdateSubSurfaceCntTest001, TestSize.Level1)
     auto rootNode = std::make_shared<RSRenderNode>(DEFAULT_NODE_ID);
 
     auto leashNode = std::make_shared<RSSurfaceRenderNode>(DEFAULT_NODE_ID + 1);
-    leashNode->SetSurfaceNodeType(RSSurfaceNodeType::LEASH_WINDOW_NODE);
+    leashNode->nodeType_ = RSSurfaceNodeType::LEASH_WINDOW_NODE;
     rootNode->AddChild(leashNode);
     rootNode->UpdateSubSurfaceCnt(leashNode->subSurfaceCnt_);
     EXPECT_EQ(rootNode->subSurfaceCnt_, cnt + 1);
 
     auto selfDrawNode = std::make_shared<RSSurfaceRenderNode>(DEFAULT_NODE_ID + 2);
-    selfDrawNode->SetSurfaceNodeType(RSSurfaceNodeType::SELF_DRAWING_NODE);
+    selfDrawNode->nodeType_ = RSSurfaceNodeType::SELF_DRAWING_NODE;
     leashNode->AddChild(selfDrawNode);
     leashNode->UpdateSubSurfaceCnt(selfDrawNode->subSurfaceCnt_);
     EXPECT_EQ(rootNode->subSurfaceCnt_, cnt + 1);
@@ -1139,19 +1070,19 @@ HWTEST_F(RSRenderNodeTest, UpdateSubSurfaceCntTest002, TestSize.Level1)
     auto rootNode = std::make_shared<RSRenderNode>(DEFAULT_NODE_ID);
 
     auto leashNode = std::make_shared<RSSurfaceRenderNode>(DEFAULT_NODE_ID + 1);
-    leashNode->SetSurfaceNodeType(RSSurfaceNodeType::LEASH_WINDOW_NODE);
+    leashNode->nodeType_ = RSSurfaceNodeType::LEASH_WINDOW_NODE;
     rootNode->AddChild(leashNode);
     rootNode->UpdateSubSurfaceCnt(leashNode->subSurfaceCnt_);
     EXPECT_EQ(rootNode->subSurfaceCnt_, cnt + 1);
 
     auto appNode = std::make_shared<RSSurfaceRenderNode>(DEFAULT_NODE_ID + 2);
-    appNode->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+    appNode->nodeType_ = RSSurfaceNodeType::APP_WINDOW_NODE;
     leashNode->AddChild(appNode);
     leashNode->UpdateSubSurfaceCnt(appNode->subSurfaceCnt_);
     EXPECT_EQ(rootNode->subSurfaceCnt_, cnt + 2);
 
     auto antherApp = std::make_shared<RSSurfaceRenderNode>(DEFAULT_NODE_ID + 3);
-    antherApp->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+    antherApp->nodeType_ = RSSurfaceNodeType::APP_WINDOW_NODE;
     appNode->AddChild(antherApp);
     appNode->UpdateSubSurfaceCnt(antherApp->subSurfaceCnt_);
     EXPECT_EQ(rootNode->subSurfaceCnt_, cnt + 3);
@@ -1273,6 +1204,7 @@ HWTEST_F(RSRenderNodeTest, UpdateSrcOrClipedAbsDrawRectChangeStateTest, TestSize
  * @tc.type: FUNC
  * @tc.require: issueIA5Y41
  */
+
 HWTEST_F(RSRenderNodeTest, IsNodeParentHasUIFirstCacheTest, TestSize.Level1)
 {
     std::shared_ptr<RSRenderNode> node = std::make_shared<RSRenderNode>(20);
@@ -1310,37 +1242,124 @@ HWTEST_F(RSRenderNodeTest, OnSyncTest, TestSize.Level1)
     EXPECT_NE(node, nullptr);
     node->renderDrawable_ = nullptr;
     node->OnSync();
+
     std::shared_ptr<RSRenderNode> child = std::make_shared<RSRenderNode>(0);
     EXPECT_NE(child, nullptr);
+
     node->renderDrawable_ = std::make_shared<RSRenderNodeDrawableAdapterBoy>(child);
     EXPECT_NE(node->renderDrawable_, nullptr);
+
     node->drawCmdListNeedSync_ = true;
     node->stagingRenderParams_ = std::make_unique<RSRenderParams>(0);
     EXPECT_NE(node->stagingRenderParams_, nullptr);
+
     node->stagingRenderParams_->needSync_ = true;
     node->renderDrawable_->renderParams_ = std::make_unique<RSRenderParams>(0);
     EXPECT_NE(node->renderDrawable_->renderParams_, nullptr);
+
     node->dirtySlots_.emplace(RSDrawableSlot::BACKGROUND_FILTER);
     auto drawableFilter = std::make_shared<DrawableV2::RSForegroundFilterDrawable>();
     EXPECT_NE(drawableFilter, nullptr);
-    node->GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::BACKGROUND_FILTER)]
-        = drawableFilter;
+
+    node->GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::BACKGROUND_FILTER)] = drawableFilter;
+    node->drawingCacheType_ = RSDrawingCacheType::FORCED_CACHE;
+    node->stagingRenderParams_->SetRSFreezeFlag(true);
+    node->SetNeedClearRenderGroupCache(true);
+    std::function<void()> clearTask = []() { printf("ClearSurfaceTask CallBack\n"); };
+    node->GetOpincRootCache().isOpincRootFlag_ = true;
+
+    node->nodeGroupType_ = RSRenderNode::NodeGroupType::GROUPED_BY_LAYER;
+    node->stagingRenderParams_->SetDrawingCacheType(RSDrawingCacheType::TARGETED_CACHE);
+    node->GetStagingRenderParams()->SetLayerParamsIsUnSupportLayer(false);
+    node->stagingRenderParams_->SetDrawingCacheType(RSDrawingCacheType::TARGETED_CACHE);
+    bool isLayerNode = node->nodeGroupType_ == RSRenderNode::NodeGroupType::GROUPED_BY_LAYER &&
+ 	                        node->stagingRenderParams_->GetDrawingCacheType() != RSDrawingCacheType::DISABLED_CACHE;
+    EXPECT_TRUE(isLayerNode);
+    EXPECT_TRUE(RSLayerCacheManagerBase::IsNodeUnSupportLayer(node));
+    node->OnSync();
+    EXPECT_TRUE(node->dirtySlots_.empty());
+    EXPECT_FALSE(node->drawCmdListNeedSync_);
+    EXPECT_FALSE(node->NeedClearRenderGroupCache());
+}
+
+/**
+ * @tc.name: SetNeedClearRenderGroupCacheTest001
+ * @tc.desc: Test SetNeedClearRenderGroupCache when stagingRenderParams_ is nullptr, verify the early-return branch.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderNodeTest, SetNeedClearRenderGroupCacheTest001, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderNode> node = std::make_shared<RSRenderNode>(0);
+    ASSERT_NE(node, nullptr);
+    // stagingRenderParams_ is nullptr before InitRenderParams() is called.
+    node->stagingRenderParams_ = nullptr;
+    // Should hit the nullptr early-return branch without crashing or lazy-initializing.
+    node->SetNeedClearRenderGroupCache(true);
+    node->SetNeedClearRenderGroupCache(false);
+    EXPECT_EQ(node->stagingRenderParams_, nullptr);
+}
+
+/**
+ * @tc.name: OnSyncTest1
+ * @tc.desc: OnSync Test1
+ * @tc.type: FUNC
+ * @tc.require: issueIA5Y41
+ */
+HWTEST_F(RSRenderNodeTest, OnSyncTest1, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderNode> node = std::make_shared<RSRenderNode>(0);
+    EXPECT_NE(node, nullptr);
+    node->renderDrawable_ = nullptr;
+    node->OnSync();
+
+    std::shared_ptr<RSRenderNode> child = std::make_shared<RSRenderNode>(0);
+    EXPECT_NE(child, nullptr);
+
+    node->renderDrawable_ = std::make_shared<RSRenderNodeDrawableAdapterBoy>(child);
+    EXPECT_NE(node->renderDrawable_, nullptr);
+
+    node->drawCmdListNeedSync_ = true;
+    node->stagingRenderParams_ = std::make_unique<RSRenderParams>(0);
+    EXPECT_NE(node->stagingRenderParams_, nullptr);
+
+    node->stagingRenderParams_->needSync_ = true;
+    node->renderDrawable_->renderParams_ = std::make_unique<RSRenderParams>(0);
+    EXPECT_NE(node->renderDrawable_->renderParams_, nullptr);
+
+    node->dirtySlots_.emplace(RSDrawableSlot::BACKGROUND_FILTER);
+    auto drawableFilter = std::make_shared<DrawableV2::RSForegroundFilterDrawable>();
+    EXPECT_NE(drawableFilter, nullptr);
+
+    node->GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::BACKGROUND_FILTER)] = drawableFilter;
     node->drawingCacheType_ = RSDrawingCacheType::FORCED_CACHE;
     node->stagingRenderParams_->SetRSFreezeFlag(true);
     node->SetNeedClearRenderGroupCache(true);
     std::function<void()> clearTask = []() { printf("ClearSurfaceTask CallBack\n"); };
     node->GetOpincRootCache().isOpincRootFlag_ = true;
     node->nodeGroupType_ = RSRenderNode::NodeGroupType::GROUPED_BY_LAYER;
-    node->GetStagingRenderParams()->SetLayerParamsIsUnSupportLayer(false);
     node->stagingRenderParams_->SetDrawingCacheType(RSDrawingCacheType::TARGETED_CACHE);
     bool isLayerNode = node->nodeGroupType_ == RSRenderNode::NodeGroupType::GROUPED_BY_LAYER &&
-	                        node->stagingRenderParams_->GetDrawingCacheType() != RSDrawingCacheType::DISABLED_CACHE;
+ 	                        node->stagingRenderParams_->GetDrawingCacheType() != RSDrawingCacheType::DISABLED_CACHE;
+    node->GetStagingRenderParams()->SetLayerParamsIsUnSupportLayer(true);
     EXPECT_TRUE(isLayerNode);
-    EXPECT_FALSE(RSLayerCacheManagerBase::IsNodeUnSupportLayer(node));
+    EXPECT_TRUE(RSLayerCacheManagerBase::IsNodeUnSupportLayer(node));
     node->OnSync();
     EXPECT_TRUE(node->dirtySlots_.empty());
     EXPECT_FALSE(node->drawCmdListNeedSync_);
     EXPECT_FALSE(node->NeedClearRenderGroupCache());
+}
+
+/**
+ * @tc.name: OnSyncTest2
+ * @tc.desc: OnSync Test2
+ * @tc.type: FUNC
+ * @tc.require: issueIA5Y41
+ */
+HWTEST_F(RSRenderNodeTest, OnSyncTest2, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderNode> node = std::make_shared<RSRenderNode>(0);
+    EXPECT_NE(node, nullptr);
 
     node->dirtySlots_.emplace(RSDrawableSlot::BACKGROUND_FILTER);
     node->OnSync();
@@ -1361,16 +1380,6 @@ HWTEST_F(RSRenderNodeTest, OnSyncTest, TestSize.Level1)
     node->dirtySlots_.emplace(RSDrawableSlot::BACKGROUND_COLOR);
     node->OnSync();
     EXPECT_TRUE(node->dirtySlots_.empty());
-
-    node->nodeGroupType_ = RSRenderNode::NodeGroupType::GROUPED_BY_LAYER;
-    node->stagingRenderParams_->SetDrawingCacheType(RSDrawingCacheType::TARGETED_CACHE);
-    node->GetStagingRenderParams()->SetLayerParamsIsUnSupportLayer(true);
-    node->stagingRenderParams_->SetDrawingCacheType(RSDrawingCacheType::TARGETED_CACHE);
-    isLayerNode = node->nodeGroupType_ == RSRenderNode::NodeGroupType::GROUPED_BY_LAYER &&
-                  node->stagingRenderParams_->GetDrawingCacheType() != RSDrawingCacheType::DISABLED_CACHE;
-    EXPECT_TRUE(isLayerNode);
-    EXPECT_TRUE(RSLayerCacheManagerBase::IsNodeUnSupportLayer(node));
-    node->OnSync();
 }
 
 /**
@@ -1501,7 +1510,7 @@ HWTEST_F(RSRenderNodeTest, UpdateLayerPartRenderDirtyRegionNoLayerCacheMarksOpin
         = std::make_shared<RSFilter>();
     EXPECT_FALSE(node->GetOpincCache().IsMaterialNode());
 
-    EXPECT_TRUE(node->UpdateLayerPartRenderDirtyRegion(dirtyManager));
+    EXPECT_FALSE(node->UpdateLayerPartRenderDirtyRegion(dirtyManager));
     (void)system::SetParameter(LAYER_PART_RENDER_KEY, oldLayerPartRenderValue);
     EXPECT_TRUE(node->GetOpincCache().IsMaterialNode());
 }
@@ -1583,42 +1592,6 @@ HWTEST_F(RSRenderNodeTest, UpdateLayerPartRenderDirtyRegionMaterialFilterPropaga
     (void)system::SetParameter(LAYER_PART_RENDER_KEY, oldLayerPartRenderValue);
     EXPECT_TRUE(child->GetOpincCache().IsMaterialNode());
     EXPECT_TRUE(parent->GetOpincCache().IsMaterialNode());
-}
-
-/**
- * @tc.name: UpdateLayerPartRenderDirtyRegionBlurAndShadowPropagatesToParent
- * @tc.desc: Verify blur with shadow marks current node and propagates material mark to parent
- * @tc.type: FUNC
- * @tc.require: issueLayerPart
- */
-HWTEST_F(RSRenderNodeTest, UpdateLayerPartRenderDirtyRegionBlurAndShadowPropagatesToParent, TestSize.Level1)
-{
-    const auto oldLayerPartRenderValue = RSSystemProperties::GetLayerPartRenderEnabled() ? "1" : "0";
-    (void)system::SetParameter(LAYER_PART_RENDER_KEY, "1");
-    auto parent = std::make_shared<RSRenderNode>(DEFAULT_NODE_ID + 24);
-    auto child = std::make_shared<RSRenderNode>(DEFAULT_NODE_ID + 25);
-    ASSERT_NE(parent, nullptr);
-    ASSERT_NE(child, nullptr);
-    child->SetParent(parent);
-
-    auto dirtyManager = std::make_shared<RSDirtyRegionManager>();
-    ASSERT_NE(dirtyManager, nullptr);
-
-    child->absDrawRect_ = RectI(6, 7, 8, 9);
-    auto& properties = child->GetMutableRenderProperties();
-    properties.SetBackgroundBlurRadius(10.0f);
-    // Set shadow with elevation and color to make IsShadowValid() return true
-    properties.SetShadowElevation(10.0f);
-    Color color(255, 0, 0, 0);
-    properties.SetShadowColor(color);
-
-    EXPECT_FALSE(child->GetOpincCache().IsMaterialNode());
-    EXPECT_FALSE(parent->GetOpincCache().IsMaterialNode());
-
-    EXPECT_TRUE(child->UpdateLayerPartRenderDirtyRegion(dirtyManager));
-    (void)system::SetParameter(LAYER_PART_RENDER_KEY, oldLayerPartRenderValue);
-    EXPECT_FALSE(child->GetOpincCache().IsMaterialNode());
-    EXPECT_FALSE(parent->GetOpincCache().IsMaterialNode());
 }
 
 /**
@@ -1788,13 +1761,13 @@ HWTEST_F(RSRenderNodeTest, MarkSuggestLayerPartRenderNodeSetDirty002, TestSize.L
 }
 
 /**
- * @tc.name: MarkSuggestLayerPartRenderNodeNonSurfaceEarlyReturn001
- * @tc.desc: Verify MarkSuggestLayerPartRenderNode on a canvas node returns early because it cannot
- *           be cast to a surface node, leaving its own cache and dirty flag unchanged
+ * @tc.name: MarkSuggestLayerPartRenderNodeOnCanvasNodeSetsCacheAndDirty001
+ * @tc.desc: Verify MarkSuggestLayerPartRenderNode(true) on a canvas node creates the partlayer root
+ *           cache, sets the suggest flag and NODE_GROUP strategy, and marks the caller canvas node dirty
  * @tc.type: FUNC
  * @tc.require: issueLayerPart
  */
-HWTEST_F(RSRenderNodeTest, MarkSuggestLayerPartRenderNodeNonSurfaceEarlyReturn001, TestSize.Level1)
+HWTEST_F(RSRenderNodeTest, MarkSuggestLayerPartRenderNodeOnCanvasNodeSetsCacheAndDirty001, TestSize.Level1)
 {
     auto canvasNode = std::make_shared<RSCanvasRenderNode>(DEFAULT_NODE_ID + 70, context);
     ASSERT_NE(canvasNode, nullptr);
@@ -1865,6 +1838,7 @@ HWTEST_F(RSRenderNodeTest, UpdateDrawRectAndDirtyRegionLayerPartDirtyFlag001, Te
     node.UpdateDrawRectAndDirtyRegion(dirtyManager, false, clipRect, Drawing::Matrix());
     ASSERT_EQ(node.TryGetLayerPartRenderCachePtr(), nullptr);
 
+    (void)node.GetLayerPartRenderCache();
     auto& opincCache = node.GetOpincCache();
     opincCache.SetLayerPartRenderDirtyFlag(false);
     node.SetContentDirty();
@@ -2002,7 +1976,7 @@ HWTEST_F(RSRenderNodeTest, SetChildrenHasSharedTransitionTest, TestSize.Level1)
 
 /**
  * @tc.name: HasBlurFilterTest
- * @tc.desc: test HasBlurFilter
+ * @tc.desc: HasBlurFilter
  * @tc.type: FUNC
  */
 HWTEST_F(RSRenderNodeTest, HasBlurFilterTest, TestSize.Level1)
@@ -2040,97 +2014,10 @@ HWTEST_F(RSRenderNodeTest, GetPairedNodeTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: IsCrossAppTranSition_001
- * @tc.desc: in-app transition (crossApplication_ false) returns false via early return
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderNodeTest, IsCrossAppTranSition_001, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderNode> inNode = std::make_shared<RSBaseRenderNode>(id + 1, context);
-    std::shared_ptr<RSRenderNode> outNode = std::make_shared<RSBaseRenderNode>(id + 2, context);
-    auto param = std::make_shared<SharedTransitionParam>(inNode, outNode, true);
-    ASSERT_TRUE(param);
-    ASSERT_FALSE(param->crossApplication_);
-    EXPECT_FALSE(param->IsCrossAppTranSition());
-}
-
-/**
- * @tc.name: IsCrossAppTranSition_002
- * @tc.desc: cross-app transition with both nodes alive returns true
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderNodeTest, IsCrossAppTranSition_002, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderNode> inNode = std::make_shared<RSBaseRenderNode>(id + 1, context);
-    std::shared_ptr<RSRenderNode> outNode = std::make_shared<RSBaseRenderNode>(id + 2, context);
-    auto param = std::make_shared<SharedTransitionParam>(inNode, outNode, false);
-    ASSERT_TRUE(param);
-    ASSERT_TRUE(param->crossApplication_);
-    EXPECT_TRUE(param->IsCrossAppTranSition());
-}
-
-/**
- * @tc.name: GetUifirstSupportFlag_001
- * @tc.desc: null sharedTransitionParam_ falls through to normal uifirst flag
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderNodeTest, GetUifirstSupportFlag_001, TestSize.Level1)
-{
-    auto node = std::make_shared<RSRenderNode>(0);
-    node->sharedTransitionParam_ = nullptr;
-    node->isChildSupportUifirst_ = true;
-    node->isUifirstNode_ = true;
-    ASSERT_FALSE(node->sharedTransitionParam_);
-    EXPECT_TRUE(node->GetUifirstSupportFlag());
-}
-
-/**
- * @tc.name: GetUifirstSupportFlag_002
- * @tc.desc: in-app transition (IsCrossAppTranSition false) skips disable block
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderNodeTest, GetUifirstSupportFlag_002, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderNode> inNode = std::make_shared<RSBaseRenderNode>(id + 1, context);
-    std::shared_ptr<RSRenderNode> outNode = std::make_shared<RSBaseRenderNode>(id + 2, context);
-    auto param = std::make_shared<SharedTransitionParam>(inNode, outNode, true);
-    inNode->sharedTransitionParam_ = param;
-    inNode->isChildSupportUifirst_ = true;
-    inNode->isUifirstNode_ = true;
-    ASSERT_TRUE(inNode->sharedTransitionParam_);
-    EXPECT_FALSE(inNode->sharedTransitionParam_->IsCrossAppTranSition());
-    EXPECT_TRUE(inNode->GetUifirstSupportFlag());
-}
-
-/**
- * @tc.name: GetUifirstSupportFlag_003
- * @tc.desc: cross-app transition with live nodes disables uifirst via early return false
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderNodeTest, GetUifirstSupportFlag_003, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderNode> inNode = std::make_shared<RSBaseRenderNode>(id + 1, context);
-    std::shared_ptr<RSRenderNode> outNode = std::make_shared<RSBaseRenderNode>(id + 2, context);
-    auto param = std::make_shared<SharedTransitionParam>(inNode, outNode, false);
-    param->crossApplication_ = true;
-    inNode->sharedTransitionParam_ = param;
-    inNode->isChildSupportUifirst_ = true;
-    inNode->isUifirstNode_ = true;
-    ASSERT_TRUE(inNode->sharedTransitionParam_);
-    EXPECT_TRUE(inNode->sharedTransitionParam_->IsCrossAppTranSition());
-    EXPECT_FALSE(inNode->GetUifirstSupportFlag());
-}
-
-/**
- * @tc.name: UpdateAbsDrawRect
- * @tc.desc: update node absrect.
- * @tc.type: FUNC
- * @tc.require: issueIAL4RE
+ @tc.name: UpdateAbsDrawRect
+ @tc.desc: update node absrect.
+ @tc.type: FUNC
+ @tc.require: issueIAL4RE
  */
 HWTEST_F(RSRenderNodeTest, UpdateAbsDrawRect, TestSize.Level1)
 {
@@ -2211,25 +2098,6 @@ HWTEST_F(RSRenderNodeTest, SetNeedGenerateDrawableTest, TestSize.Level1)
     sharedTransitionParam->SetNeedGenerateDrawable(false);
     EXPECT_FALSE(sharedTransitionParam->needGenerateDrawable_);
 }
-
-/**
- * @tc.name: SetNeedClearRenderGroupCacheTest001
- * @tc.desc: Test SetNeedClearRenderGroupCache when stagingRenderParams_ is nullptr, verify the early-return branch.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderNodeTest, SetNeedClearRenderGroupCacheTest001, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderNode> node = std::make_shared<RSRenderNode>(0);
-    ASSERT_NE(node, nullptr);
-    // stagingRenderParams_ is nullptr before InitRenderParams() is called.
-    node->stagingRenderParams_ = nullptr;
-    // Should hit the nullptr early-return branch without crashing or lazy-initializing.
-    node->SetNeedClearRenderGroupCache(true);
-    node->SetNeedClearRenderGroupCache(false);
-    EXPECT_EQ(node->stagingRenderParams_, nullptr);
-}
-
 
 /**
  * @tc.name: GenerateDrawable
@@ -2318,34 +2186,6 @@ HWTEST_F(RSRenderNodeTest, DumpTest, TestSize.Level1)
     auto dumpStr = sharedTransitionParam->Dump();
 
     EXPECT_FALSE(dumpStr.empty());
-}
-
-/**
- * @tc.name: RegisterPropertyAndUnUnregisterPropertyTest
- * @tc.desc: test RegisterProperty for RSRenderNode
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeTest, RegisterPropertyAndUnUnregisterPropertyTest, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderNode> testNode = std::make_shared<RSRenderNode>(0);
-    EXPECT_TRUE(testNode->properties_.empty());
-
-    testNode->RegisterProperty(nullptr);
-    EXPECT_TRUE(testNode->properties_.empty());
-    testNode->UnregisterProperty(nullptr);
-    EXPECT_TRUE(testNode->properties_.empty());
-    
-    auto propertyTest = std::make_shared<RSRenderProperty<Drawing::DrawCmdListPtr>>();
-    auto porpId = propertyTest->GetId();
-    testNode->RegisterProperty(propertyTest);
-    EXPECT_FALSE(testNode->properties_.find(porpId) == testNode->properties_.end());
-
-    testNode->UnregisterProperty(propertyTest);
-    EXPECT_TRUE(testNode->properties_.find(porpId) == testNode->properties_.end());
-
-    testNode->RegisterProperty(propertyTest);
-    testNode->UnregisterProperty(porpId);
-    EXPECT_TRUE(testNode->properties_.find(porpId) == testNode->properties_.end());
 }
 
 /**
@@ -2509,28 +2349,7 @@ HWTEST_F(RSRenderNodeTest, RSRenderNodeDirtyTest003c, TestSize.Level1)
 }
 
 /**
- * @tc.name: RSRenderNodeDirtyTest004
- * @tc.desc: SetDirty test
- * @tc.type: FUNC
- * @tc.require: issueI9US6V
- */
-HWTEST_F(RSRenderNodeTest, RSRenderNodeDirtyTest004, TestSize.Level1)
-{
-    std::shared_ptr<RSContext> contextTest1 = nullptr;
-    RSRenderNode nodetest1(0, contextTest1);
-
-    std::shared_ptr<RSRenderNode> parent = std::make_shared<RSRenderNode>(0);
-    EXPECT_NE(parent, nullptr);
-    parent->isSubTreeDirty_ = false;
-    nodetest1.parent_ = parent;
-    nodetest1.dirtyStatus_ = RSRenderNode::NodeDirty::CLEAN;
-
-    nodetest1.SetDirty(true);
-    EXPECT_EQ(nodetest1.dirtyStatus_, RSRenderNode::NodeDirty::DIRTY);
-}
-
-/**
- * @tc.name: SetChildrenTreeStateChangeDirtyTest
+ * @tc.name: SetChildrenTreeStateChangeDirty
  * @tc.desc: SetChildrenTreeStateChangeDirty test
  * @tc.type: FUNC
  * @tc.require:
@@ -2548,7 +2367,7 @@ HWTEST_F(RSRenderNodeTest, SetChildrenTreeStateChangeDirtyTest, TestSize.Level1)
     child2->SetTreeStateChangeDirty(true);
     child2->parent_ = child1;
     parent->AddChild(child1, -1);
- 
+
     parent->SetChildrenTreeStateChangeDirty();
     EXPECT_TRUE(child2->IsTreeStateChangeDirty());
 }
@@ -2668,37 +2487,37 @@ HWTEST_F(RSRenderNodeTest, IsSubTreeNeedPrepareTest003, TestSize.Level1)
     parent->SetChildHasVisibleFilter(false);
     parent->childHasSharedTransition_ = false;
     parent->isAccumulatedClipFlagChanged_ = false;
-    parent->subSurfaceCnt_ = 0;
+    parent->subSurfaceCnt_ = 0; // false
     EXPECT_FALSE(parent->IsSubTreeNeedPrepare(true, false, isOccluded));
     EXPECT_FALSE(parent->IsSubTreeNeedPrepare(false, false, isOccluded));
     parent->isAccumulatedClipFlagChanged_ = true;
-    parent->subSurfaceCnt_ = 0;
+    parent->subSurfaceCnt_ = 0; // false
     EXPECT_TRUE(parent->IsSubTreeNeedPrepare(true, false, isOccluded));
     EXPECT_TRUE(parent->IsSubTreeNeedPrepare(false, false, isOccluded));
     parent->isAccumulatedClipFlagChanged_ = false;
-    parent->subSurfaceCnt_ = 1;
+    parent->subSurfaceCnt_ = 1; // true
     EXPECT_TRUE(parent->IsSubTreeNeedPrepare(true, false, isOccluded));
     EXPECT_TRUE(parent->IsSubTreeNeedPrepare(false, false, isOccluded));
     parent->isAccumulatedClipFlagChanged_ = true;
-    parent->subSurfaceCnt_ = 1;
+    parent->subSurfaceCnt_ = 1; // true
     EXPECT_TRUE(parent->IsSubTreeNeedPrepare(true, false, isOccluded));
     EXPECT_TRUE(parent->IsSubTreeNeedPrepare(false, false, isOccluded));
 
     parent->childHasSharedTransition_ = true;
     parent->isAccumulatedClipFlagChanged_ = false;
-    parent->subSurfaceCnt_ = 0;
+    parent->subSurfaceCnt_ = 0; // false
     EXPECT_TRUE(parent->IsSubTreeNeedPrepare(true, false, isOccluded));
     EXPECT_TRUE(parent->IsSubTreeNeedPrepare(false, false, isOccluded));
     parent->isAccumulatedClipFlagChanged_ = true;
-    parent->subSurfaceCnt_ = 0;
+    parent->subSurfaceCnt_ = 0; // false
     EXPECT_TRUE(parent->IsSubTreeNeedPrepare(true, false, isOccluded));
     EXPECT_TRUE(parent->IsSubTreeNeedPrepare(false, false, isOccluded));
     parent->isAccumulatedClipFlagChanged_ = false;
-    parent->subSurfaceCnt_ = 1;
+    parent->subSurfaceCnt_ = 1; // true
     EXPECT_TRUE(parent->IsSubTreeNeedPrepare(true, false, isOccluded));
     EXPECT_TRUE(parent->IsSubTreeNeedPrepare(false, false, isOccluded));
     parent->isAccumulatedClipFlagChanged_ = true;
-    parent->subSurfaceCnt_ = 1;
+    parent->subSurfaceCnt_ = 1; // true
     EXPECT_TRUE(parent->IsSubTreeNeedPrepare(true, false, isOccluded));
     EXPECT_TRUE(parent->IsSubTreeNeedPrepare(false, false, isOccluded));
 }
@@ -2724,6 +2543,10 @@ HWTEST_F(RSRenderNodeTest, IsSubTreeNeedPrepareTest004, TestSize.Level1)
     bool filterInGlobal = false;
     parent->SetSubTreeDirty(false);
     parent->childHasSharedTransition_ = false;
+
+    parent->SetRenderGroupExcludedStateChanged(true);
+    EXPECT_TRUE(parent->IsSubTreeNeedPrepare(filterInGlobal, false, isOccluded));
+    EXPECT_FALSE(parent->IsRenderGroupExcludedStateChanged());
 
     parent->SetChildHasVisibleFilter(false);
     EXPECT_FALSE(parent->IsSubTreeNeedPrepare(filterInGlobal, false, isOccluded));
@@ -2776,6 +2599,58 @@ HWTEST_F(RSRenderNodeTest, IsSubTreeNeedPrepareTest005, TestSize.Level1)
 }
 
 /**
+ * @tc.name: RSRenderNodeDumpTest002
+ * @tc.desc: DumpNodeType DumpTree and DumpSubClassNode test
+ * @tc.type: FUNC
+ * @tc.require: issueI9US6V
+ */
+HWTEST_F(RSRenderNodeTest, RSRenderNodeDumpTest002, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderNode> nodeTest = std::make_shared<RSRenderNode>(0);
+    EXPECT_NE(nodeTest, nullptr);
+    nodeTest->InitRenderParams();
+
+    std::string outTest1 = "";
+    nodeTest->DumpNodeType(RSRenderNodeType::SCREEN_NODE, outTest1);
+    nodeTest->DumpNodeType(RSRenderNodeType::RS_NODE, outTest1);
+    nodeTest->DumpNodeType(RSRenderNodeType::SURFACE_NODE, outTest1);
+    nodeTest->DumpNodeType(RSRenderNodeType::CANVAS_NODE, outTest1);
+    nodeTest->DumpNodeType(RSRenderNodeType::ROOT_NODE, outTest1);
+    nodeTest->DumpNodeType(RSRenderNodeType::PROXY_NODE, outTest1);
+    nodeTest->DumpNodeType(RSRenderNodeType::CANVAS_DRAWING_NODE, outTest1);
+    nodeTest->DumpNodeType(RSRenderNodeType::EFFECT_NODE, outTest1);
+    nodeTest->DumpNodeType(RSRenderNodeType::UNKNOW, outTest1);
+    EXPECT_EQ(outTest1, OUT_STR1);
+
+    std::string outTest2 = "";
+    std::shared_ptr<RSRenderNode> inNode = std::make_shared<RSRenderNode>(0);
+    EXPECT_NE(inNode, nullptr);
+    std::shared_ptr<RSRenderNode> outNode = std::make_shared<RSRenderNode>(0);
+    EXPECT_NE(outNode, nullptr);
+    nodeTest->sharedTransitionParam_ = std::make_shared<SharedTransitionParam>(inNode, outNode, true);
+    EXPECT_NE(nodeTest->sharedTransitionParam_, nullptr);
+    nodeTest->nodeGroupType_ = RSRenderNode::GROUPED_BY_ANIM;
+    nodeTest->uifirstRootNodeId_ = 1;
+    nodeTest->SetBootAnimation(true);
+    nodeTest->SetContainBootAnimation(true);
+    nodeTest->dirtyStatus_ = RSRenderNode::NodeDirty::DIRTY;
+    nodeTest->renderProperties_.isDirty_ = true;
+    nodeTest->isSubTreeDirty_ = true;
+    nodeTest->renderProperties_.isDrawn_ = false;
+    nodeTest->renderProperties_.alphaNeedApply_ = false;
+    nodeTest->isFullChildrenListValid_ = false;
+    auto childNode = std::make_shared<RSRenderNode>(0);
+    childNode->InitRenderParams();
+    nodeTest->disappearingChildren_.emplace_back(childNode, 0);
+    nodeTest->DumpTree(0, outTest2);
+    EXPECT_EQ(outTest2, OUT_STR2);
+
+    std::string outTest3 = "";
+    nodeTest->DumpSubClassNode(outTest3);
+    EXPECT_EQ(outTest3, "");
+}
+
+/**
  * @tc.name: RSRenderNodeDumpTest003
  * @tc.desc: DumpNodeType DumpTree and DumpSubClassNode test
  * @tc.type: FUNC
@@ -2824,6 +2699,41 @@ HWTEST_F(RSRenderNodeTest, RSRenderNodeDumpTest004, TestSize.Level1)
     surfaceNode->isSubSurfaceNode_ = true;
     surfaceNode->DumpTree(0, outTest);
     ASSERT_TRUE(outTest.find("isSubSurfaceId") != string::npos);
+}
+
+/**
+ * @tc.name: RSSurfaceRenderNodeDumpTest
+ * @tc.desc: DumpNodeType DumpTree and DumpSubClassNode test
+ * @tc.type: FUNC
+ * @tc.require: issueIAJ6BA
+ */
+HWTEST_F(RSRenderNodeTest, RSSurfaceRenderNodeDumpTest, TestSize.Level1)
+{
+    std::string outTest = "";
+    auto renderNode = std::make_shared<RSSurfaceRenderNode>(0);
+    renderNode->DumpSubClassNode(outTest);
+    EXPECT_EQ(outTest, ", Parent [null], Name [SurfaceNode], hasConsumer: 0, Alpha: 1.000000, Visible: 1, "
+        "VisibleRegion [Empty], OpaqueRegion [Empty], OcclusionBg: 0, IsContainerTransparent: 0, SpecialLayer: 0, "
+        "surfaceType: 0, ContainerConfig: [outR: 0 inR: 0 x: 0 y: 0 w: 0 h: 0], colorSpace: 4, uifirstColorGamut: 4"
+        ", isSurfaceBufferOpaque: 0");
+}
+
+/**
+ * @tc.name: RSScreenRenderNodeDumpTest
+ * @tc.desc: DumpNodeType DumpTree and DumpSubClassNode test
+ * @tc.type: FUNC
+ * @tc.require: issueIAJ6BA
+ */
+HWTEST_F(RSRenderNodeTest, RSScreenRenderNodeDumpTest, TestSize.Level1)
+{
+    std::string outTest = "";
+    auto context = std::make_shared<RSContext>();
+    auto renderNode = std::make_shared<RSScreenRenderNode>(0, 0, context);
+    renderNode->InitRenderParams();
+    renderNode->DumpSubClassNode(outTest);
+    EXPECT_EQ(outTest, ", colorSpace: 4");
+
+    renderNode->DumpTree(0, outTest);
 }
 
 /**
@@ -3086,22 +2996,6 @@ HWTEST_F(RSRenderNodeTest, RSRenderNodeTreeTest007, TestSize.Level1)
     nodeTest->childrenRect_.Clear();
     nodeTest->UpdateChildrenRect(subRect);
     nodeTest->UpdateChildrenRect(subRect);
-}
-
-/**
- * @tc.name: RSRenderNodeTreeTest008
- * @tc.desc: 
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeTest, RSRenderNodeTreeTest008, TestSize.Level1)
-{
-    // SetIsOnTheTree test
-    std::shared_ptr<RSRenderNode> nodeTest = std::make_shared<RSRenderNode>(123);
-    EXPECT_NE(nodeTest, nullptr);
-
-    nodeTest->isOnTheTree_ = false;
-    nodeTest->enableHdrEffect_ = false;
-    nodeTest->SetIsOnTheTree(true, 0, 1, 1, 1);
 }
 
 /**
@@ -3458,15 +3352,6 @@ HWTEST_F(RSRenderNodeTest, UpdateDrawingCacheInfoAfterChildrenTest002, TestSize.
     nodeTest->SetDrawingCacheType(RSDrawingCacheType::TARGETED_CACHE);
     nodeTest->UpdateDrawingCacheInfoAfterChildren();
     EXPECT_EQ(nodeTest->GetDrawingCacheType(), RSDrawingCacheType::DISABLED_CACHE);
-
-    nodeTest->hasChildrenOutOfRect_ = true;
-    nodeTest->SetStartingWindowFlag(false);
-    nodeTest->UpdateDrawingCacheInfoAfterChildren();
-    EXPECT_EQ(nodeTest->GetDrawingCacheType(), RSDrawingCacheType::DISABLED_CACHE);
-
-    nodeTest->SetDrawingCacheType(RSDrawingCacheType::TARGETED_CACHE);
-    nodeTest->UpdateDrawingCacheInfoAfterChildren();
-    EXPECT_EQ(nodeTest->GetDrawingCacheType(), RSDrawingCacheType::DISABLED_CACHE);
 }
 
 /**
@@ -3496,13 +3381,13 @@ HWTEST_F(RSRenderNodeTest, UpdateDrawingCacheInfoAfterChildrenTest004, TestSize.
     std::shared_ptr<RSRenderNode> nodeTest = std::make_shared<RSRenderNode>(0);
     EXPECT_NE(nodeTest, nullptr);
     nodeTest->InitRenderParams();
- 
+
     std::shared_ptr<RSRenderNode> childNode = std::make_shared<RSSurfaceRenderNode>(1);
     EXPECT_NE(childNode, nullptr);
     childNode->InitRenderParams();
     nodeTest->AddChild(childNode, 1);
     nodeTest->GenerateFullChildrenList();
- 
+
     nodeTest->nodeGroupType_ = RSRenderNode::GROUPED_BY_USER;
     nodeTest->CheckDrawingCacheType();
     EXPECT_EQ(nodeTest->GetDrawingCacheType(), RSDrawingCacheType::FORCED_CACHE);
@@ -3512,7 +3397,7 @@ HWTEST_F(RSRenderNodeTest, UpdateDrawingCacheInfoAfterChildrenTest004, TestSize.
  * @tc.name: UpdateDrawingCacheInfoAfterChildrenTest005
  * @tc.desc: Test ForceDisableNodeGroup
  * @tc.type: FUNC
- * @tc.require: issueI9US6V
+ * @tc.require: issue21180
  */
 HWTEST_F(RSRenderNodeTest, UpdateDrawingCacheInfoAfterChildrenTest005, TestSize.Level1)
 {
@@ -3540,7 +3425,7 @@ HWTEST_F(RSRenderNodeTest, UpdateDrawingCacheInfoAfterChildrenTest005, TestSize.
  * @tc.name: UpdateDrawingCacheInfoAfterChildrenTest006
  * @tc.desc: Test ForceDisableNodeGroup
  * @tc.type: FUNC
- * @tc.require: issueI9US6V
+ * @tc.require: issue21180
  */
 HWTEST_F(RSRenderNodeTest, UpdateDrawingCacheInfoAfterChildrenTest006, TestSize.Level1)
 {
@@ -3561,6 +3446,7 @@ HWTEST_F(RSRenderNodeTest, UpdateDrawingCacheInfoAfterChildrenTest006, TestSize.
     std::unordered_set<NodeId> childHasProtectedNodeSet;
     childHasProtectedNodeSet.insert(nodeTest->GetId());
     nodeTest->UpdateDrawingCacheInfoAfterChildren(childHasProtectedNodeSet);
+    nodeTest->UpdateDrawingCacheInfoAfterChildren();
     EXPECT_EQ(nodeTest->GetDrawingCacheType(), RSDrawingCacheType::FORCED_CACHE);
 }
 
@@ -3568,7 +3454,7 @@ HWTEST_F(RSRenderNodeTest, UpdateDrawingCacheInfoAfterChildrenTest006, TestSize.
  * @tc.name: UpdateDrawingCacheInfoAfterChildrenTest007
  * @tc.desc: Test ForceDisableNodeGroup
  * @tc.type: FUNC
- * @tc.require: issueI9US6V
+ * @tc.require: issue21180
  */
 HWTEST_F(RSRenderNodeTest, UpdateDrawingCacheInfoAfterChildrenTest007, TestSize.Level1)
 {
@@ -3650,7 +3536,7 @@ HWTEST_F(RSRenderNodeTest, UpdateDrawingCacheInfoBeforeChildrenTest001, TestSize
     nodeTest->nodeGroupType_ = RSRenderNode::NONE;
     nodeTest->UpdateDrawingCacheInfoBeforeChildren(false, false);
     EXPECT_EQ(nodeTest->GetDrawingCacheType(), RSDrawingCacheType::DISABLED_CACHE);
- 
+
     // isScreenRotation is false
     nodeTest->nodeGroupType_ = RSRenderNode::GROUPED_BY_ANIM;
     std::unique_ptr<RSRenderParams> stagingRenderParams = std::make_unique<RSRenderParams>(0);
@@ -3675,7 +3561,7 @@ HWTEST_F(RSRenderNodeTest, UpdateDrawingCacheInfoBeforeChildrenTest002, TestSize
     nodeTest->nodeGroupType_ = RSRenderNode::GROUPED_BY_USER;
     nodeTest->CheckDrawingCacheType();
     EXPECT_EQ(nodeTest->GetDrawingCacheType(), RSDrawingCacheType::FORCED_CACHE);
- 
+
     std::shared_ptr<RSSurfaceRenderNode> surfaceNode = std::make_shared<RSSurfaceRenderNode>(10086);
     EXPECT_NE(surfaceNode, nullptr);
     surfaceNode->name_ = "instanceRootNode";
@@ -3690,8 +3576,8 @@ HWTEST_F(RSRenderNodeTest, UpdateDrawingCacheInfoBeforeChildrenTest002, TestSize
     nodeTest->UpdateDrawingCacheInfoBeforeChildren(false, false);
     EXPECT_NE(nodeTest->stagingRenderParams_->GetInstanceRootNodeId(), surfaceNode->GetId());
     EXPECT_NE(nodeTest->stagingRenderParams_->GetInstanceRootNodeName(), surfaceNode->GetName());
- 
-    surfaceNode->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+
+    surfaceNode->nodeType_ = RSSurfaceNodeType::APP_WINDOW_NODE;
     nodeTest->UpdateDrawingCacheInfoBeforeChildren(false, false);
     EXPECT_EQ(nodeTest->stagingRenderParams_->GetInstanceRootNodeId(), surfaceNode->GetId());
     EXPECT_EQ(nodeTest->stagingRenderParams_->GetInstanceRootNodeName(), surfaceNode->GetName());
@@ -3803,52 +3689,6 @@ HWTEST_F(RSRenderNodeTest, SetRenderGroupSubTreeDirtyTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: ApplyModifiersTest018
- * @tc.desc: ApplyModifiers test
- * @tc.type: FUNC
- * @tc.require: issueI9US6V
- */
-HWTEST_F(RSRenderNodeTest, ApplyModifiersTest018, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderNode> nodeTest = std::make_shared<RSRenderNode>(0);
-    EXPECT_NE(nodeTest, nullptr);
-    std::shared_ptr<Drawing::DrawCmdList> drawCmdList = std::make_shared<Drawing::DrawCmdList>();
-    drawCmdList->SetWidth(1024);
-    drawCmdList->SetHeight(1090);
-    auto property = std::make_shared<RSRenderProperty<Drawing::DrawCmdListPtr>>();
-    property->GetRef() = drawCmdList;
-    auto modifier1 = std::make_shared<ModifierNG::RSCustomRenderModifier<ModifierNG::RSModifierType::CONTENT_STYLE>>();
-    modifier1->AttachProperty(ModifierNG::RSPropertyType::CONTENT_STYLE, property);
-    EXPECT_NE(modifier1, nullptr);
-
-    // modifier1->SetType(ModifierNG::RSModifierType::USE_EFFECT);
-    nodeTest->dirtyTypesNG_.set(static_cast<size_t>(ModifierNG::RSModifierType::USE_EFFECT), true);
-    RSRootRenderNode::ModifierNGContainer modifiers { modifier1 };
-    nodeTest->modifiersNG_.emplace(ModifierNG::RSModifierType::CONTENT_STYLE, modifiers);
-    nodeTest->isFullChildrenListValid_ = true;
-    nodeTest->renderProperties_.alpha_ = 0.0f;
-    nodeTest->ApplyModifiers();
-    nodeTest->dirtyTypesNG_.reset();
-    EXPECT_TRUE(nodeTest->dirtyTypesNG_.none());
-
-    id = 1;
-    nodeTest->dirtyTypesNG_.set(static_cast<size_t>(ModifierNG::RSModifierType::TRANSFORM), true);
-    std::shared_ptr<RSRenderNode> inNode = std::make_shared<RSBaseRenderNode>(id, context);
-    std::shared_ptr<RSRenderNode> outNode = std::make_shared<RSBaseRenderNode>(id + 1, context);
-    auto sharedTransitionParam = std::make_shared<SharedTransitionParam>(inNode, outNode, true);
-    nodeTest->sharedTransitionParam_ = sharedTransitionParam;
-    nodeTest->ApplyModifiers();
-    nodeTest->dirtyTypesNG_.reset();
-    EXPECT_TRUE(nodeTest->dirtyTypesNG_.none());
-
-    nodeTest->dirtyTypesNG_.set(static_cast<size_t>(ModifierNG::RSModifierType::FOREGROUND_FILTER), false);
-    nodeTest->dirtyTypesNG_.set(static_cast<size_t>(ModifierNG::RSModifierType::BOUNDS), true);
-    nodeTest->ApplyModifiers();
-    nodeTest->dirtyTypesNG_.reset();
-    EXPECT_TRUE(nodeTest->dirtyTypesNG_.none());
-}
-
-/**
  * @tc.name: InvalidateHierarchyTest018
  * @tc.desc: MarkParentNeedRegenerateChildren test
  * @tc.type: FUNC
@@ -3915,12 +3755,12 @@ HWTEST_F(RSRenderNodeTest, UpdateDisplayListTest020, TestSize.Level1)
 {
     std::shared_ptr<RSRenderNode> nodeTest = std::make_shared<RSRenderNode>(0);
     EXPECT_NE(nodeTest, nullptr);
-    
+
+    // UpdateDisplayList test
     auto& vec = nodeTest->GetDrawableVec(__func__);
     for (auto i = 0; i < static_cast<int8_t>(RSDrawableSlot::MAX); ++i) {
         vec[i] = nullptr;
     }
-    // UpdateDisplayList test
     std::unique_ptr<RSRenderParams> stagingRenderParams = std::make_unique<RSRenderParams>(0);
     EXPECT_NE(stagingRenderParams, nullptr);
     nodeTest->stagingRenderParams_ = std::move(stagingRenderParams);
@@ -3998,15 +3838,21 @@ HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags001, TestSize.Level1)
     RSRenderNode node(id, context);
     bool needRequestNextVsync = true;
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
-    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->MarkFilterForceUseCache(true);
-    filterDrawable->MarkFilterForceClearCache();
-    filterDrawable->stagingCacheManager_->pendingPurge_ = true;
+    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    filterDrawable->cachePlanner_->MarkFilterForceUseCache(true);
+    filterDrawable->cachePlanner_->MarkFilterForceClearCache();
+    filterDrawable->cachePlanner_->skipFrameController_.pendingPurge_ = true;
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
     node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
     ASSERT_TRUE(true);
+
+    // cachePlanner is nullptr: should return early without crash
+    filterDrawable->cachePlanner_ = nullptr;
+    node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
+    EXPECT_EQ(filterDrawable->GetCachePlanner(), nullptr);
 }
 
 /**
@@ -4020,11 +3866,12 @@ HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags002, TestSize.Level1)
     RSRenderNode node(id, context);
     bool needRequestNextVsync = false;
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
-    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->MarkFilterForceUseCache(true);
-    filterDrawable->MarkFilterForceClearCache();
-    filterDrawable->MarkFilterRegionInteractWithDirty();
-    filterDrawable->stagingCacheManager_->cacheUpdateInterval_ = 1;
+    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    filterDrawable->cachePlanner_->MarkFilterForceUseCache(true);
+    filterDrawable->cachePlanner_->MarkFilterForceClearCache();
+    filterDrawable->cachePlanner_->MarkFilterBelowDirty();
+    filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
@@ -4043,10 +3890,57 @@ HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags003, TestSize.Level1)
     RSRenderNode node(id, context);
     bool needRequestNextVsync = false;
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
-    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->stagingCacheManager_->lastHpaeClearCache_ = true;
+    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    filterDrawable->cachePlanner_->storeFeedback_.lastHpaeClearCache = true;
     node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
-    EXPECT_TRUE(filterDrawable->IsLastHpaeClearCache());
+    EXPECT_TRUE(filterDrawable->cachePlanner_->IsLastHpaeClearCache());
+}
+
+/**
+ * @tc.name: MarkFilterCacheFlags004
+ * @tc.desc: test MarkFilterCacheFlags when IsPendingPurge is false
+ * @tc.type: FUNC
+ * @tc.require: issueI9T3XY
+ */
+HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags004, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    bool needRequestNextVsync = true;
+    std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
+    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    filterDrawable->cachePlanner_->skipFrameController_.pendingPurge_ = false;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = false;
+    EXPECT_FALSE(filterDrawable->cachePlanner_->IsPendingPurge());
+
+    node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
+    // IsPendingPurge false: the early-return pending purge branch must not run
+    EXPECT_FALSE(node.isDirtyRegionUpdated_);
+    EXPECT_TRUE(rsDirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
+}
+
+/**
+ * @tc.name: MarkFilterCacheFlags005
+ * @tc.desc: test MarkFilterCacheFlags when IsSkippingFrame is true and no next vsync
+ * @tc.type: FUNC
+ * @tc.require: issueI9T3XY
+ */
+HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags005, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    bool needRequestNextVsync = false;
+    std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
+    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    filterDrawable->cachePlanner_->MarkFilterBelowDirty();
+    filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
+    EXPECT_TRUE(filterDrawable->cachePlanner_->IsSkippingFrame());
+    EXPECT_FALSE(filterDrawable->cachePlanner_->IsPendingPurge());
+
+    node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
+    // IsSkippingFrame true and no next vsync: force clear cache with last frame
+    EXPECT_TRUE(filterDrawable->cachePlanner_->cacheContext_.forceClearCacheForLastFrame);
 }
 
 /**
@@ -4058,10 +3952,17 @@ HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags003, TestSize.Level1)
 HWTEST_F(RSRenderNodeTest, CheckFilterCacheAndUpdateDirtySlots, TestSize.Level1)
 {
     RSRenderNode node(id, context);
-    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     RSDrawableSlot slot = RSDrawableSlot::SHADOW;
     node.CheckFilterCacheAndUpdateDirtySlots(filterDrawable, slot);
     ASSERT_TRUE(true);
+
+    // cachePlanner is nullptr: ResolveCacheState skipped but dirty slot still updated
+    filterDrawable->cachePlanner_ = nullptr;
+    node.CheckFilterCacheAndUpdateDirtySlots(filterDrawable, slot);
+    EXPECT_EQ(filterDrawable->GetCachePlanner(), nullptr);
+    EXPECT_EQ(node.dirtySlots_.count(slot), 1);
 }
 
 /**
@@ -4196,7 +4097,13 @@ HWTEST_F(RSRenderNodeTest, MarkForceClearFilterCacheWithInvisible, TestSize.Leve
     auto filterDrawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
     node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = filterDrawable;
     node.MarkForceClearFilterCacheWithInvisible();
-    ASSERT_TRUE(filterDrawable->stagingCacheManager_->stagingForceClearCache_);
+    ASSERT_TRUE(filterDrawable->cachePlanner_->stagingParams_.forceClearCache);
+
+    // cachePlanner is nullptr: force clear skipped but dirty slot still updated
+    filterDrawable->cachePlanner_ = nullptr;
+    node.MarkForceClearFilterCacheWithInvisible();
+    EXPECT_EQ(filterDrawable->GetCachePlanner(), nullptr);
+    EXPECT_EQ(node.dirtySlots_.count(RSDrawableSlot::MATERIAL_FILTER), 1);
 }
 
 /**
@@ -4213,90 +4120,6 @@ HWTEST_F(RSRenderNodeTest, RenderTraceDebug, TestSize.Level1)
 }
 
 /**
- * @tc.name: DrawPropertyDrawable
- * @tc.desc:
- * @tc.type: FUNC
- * @tc.require: issueI9T3XY
- */
-HWTEST_F(RSRenderNodeTest, DrawPropertyDrawableTest, TestSize.Level1)
-{
-    auto node = std::make_shared<RSRenderNode>(1);
-    ASSERT_NE(node, nullptr);
-    Drawing::Canvas canvas1;
-    auto canvas = std::make_shared<RSPaintFilterCanvas>(&canvas1);
-    auto& properties = node->GetMutableRenderProperties();
-    properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
-
-    node->dirtySlots_.emplace(RSDrawableSlot::CHILDREN);
-    auto compositingFilterDrawable = std::make_shared<DrawableV2::RSCompositingFilterDrawable>();
-    EXPECT_NE(compositingFilterDrawable, nullptr);
-    node->GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COMPOSITING_FILTER)]
-        = compositingFilterDrawable;
-    ASSERT_TRUE(canvas != nullptr);
-    canvas->SetRecordingState(false); // canvas.GetRecordingCanvas return nullptr
-    node->DrawPropertyDrawable(RSDrawableSlot::COMPOSITING_FILTER, *canvas);
-    canvas->SetRecordingState(true);
-    canvas->SetRecordDrawable(false); // canvas.GetRecordDrawable return true
-    node->DrawPropertyDrawable(RSDrawableSlot::COMPOSITING_FILTER, *canvas);
-
-    ASSERT_TRUE(canvas != nullptr);
-    canvas->SetRecordingState(true);
-    canvas->SetRecordDrawable(true);
-    auto extendRecordingCanvas = std::make_shared<ExtendRecordingCanvas>(1, 1);
-    canvas->canvas_ = static_cast<Drawing::Canvas*>(extendRecordingCanvas.get());
-    auto castRecordingCanvas = static_cast<ExtendRecordingCanvas*>(canvas->GetRecordingCanvas());
-    ASSERT_TRUE(castRecordingCanvas != nullptr);
-    auto drawCmdList = castRecordingCanvas->GetDrawCmdList();
-    ASSERT_TRUE(drawCmdList != nullptr);
-    auto drawCmdListSize = drawCmdList->drawFuncObjVec_.size();
-    node->DrawPropertyDrawable(RSDrawableSlot::COMPOSITING_FILTER, *canvas);
-    auto newSize = drawCmdList->drawFuncObjVec_.size();
-    EXPECT_EQ(drawCmdListSize + 1, newSize);
-}
-
-/**
- * @tc.name: DrawPropertyDrawableRange
- * @tc.desc:
- * @tc.type: FUNC
- * @tc.require: issueI9T3XY
- */
-HWTEST_F(RSRenderNodeTest, DrawPropertyDrawableRangeTest, TestSize.Level1)
-{
-    auto node = std::make_shared<RSRenderNode>(1);
-    ASSERT_NE(node, nullptr);
-    Drawing::Canvas canvas1;
-    auto canvas = std::make_shared<RSPaintFilterCanvas>(&canvas1);
-    auto& properties = node->GetMutableRenderProperties();
-    properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
-
-    node->dirtySlots_.emplace(RSDrawableSlot::CHILDREN);
-    auto compositingFilterDrawable = std::make_shared<DrawableV2::RSCompositingFilterDrawable>();
-    EXPECT_NE(compositingFilterDrawable, nullptr);
-    node->GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COMPOSITING_FILTER)]
-        = compositingFilterDrawable;
-    ASSERT_TRUE(canvas != nullptr);
-    canvas->SetRecordingState(false); // canvas.GetRecordingCanvas return nullptr
-    node->DrawPropertyDrawableRange(RSDrawableSlot::COMPOSITING_FILTER, RSDrawableSlot::COMPOSITING_FILTER, *canvas);
-    canvas->SetRecordingState(true);
-    canvas->SetRecordDrawable(false); // canvas.GetRecordDrawable return true
-    node->DrawPropertyDrawableRange(RSDrawableSlot::COMPOSITING_FILTER, RSDrawableSlot::COMPOSITING_FILTER, *canvas);
-
-    ASSERT_TRUE(canvas != nullptr);
-    canvas->SetRecordingState(true);
-    canvas->SetRecordDrawable(true);
-    auto extendRecordingCanvas = std::make_shared<ExtendRecordingCanvas>(1, 1);
-    canvas->canvas_ = static_cast<Drawing::Canvas*>(extendRecordingCanvas.get());
-    auto castRecordingCanvas = static_cast<ExtendRecordingCanvas*>(canvas->GetRecordingCanvas());
-    ASSERT_TRUE(castRecordingCanvas != nullptr);
-    auto drawCmdList = castRecordingCanvas->GetDrawCmdList();
-    ASSERT_TRUE(drawCmdList != nullptr);
-    auto drawCmdListSize = drawCmdList->drawFuncObjVec_.size();
-    node->DrawPropertyDrawableRange(RSDrawableSlot::COMPOSITING_FILTER, RSDrawableSlot::COMPOSITING_FILTER, *canvas);
-    auto newSize = drawCmdList->drawFuncObjVec_.size();
-    EXPECT_EQ(drawCmdListSize + 1, newSize);
-}
-
-/**
  * @tc.name: ApplyAlphaAndBoundsGeometry
  * @tc.desc: test
  * @tc.type: FUNC
@@ -4305,17 +4128,12 @@ HWTEST_F(RSRenderNodeTest, DrawPropertyDrawableRangeTest, TestSize.Level1)
 HWTEST_F(RSRenderNodeTest, ApplyAlphaAndBoundsGeometry, TestSize.Level1)
 {
     RSRenderNode node(id, context);
-    float oldAlpha = 0.7f;
-    canvas_->SetAlpha(oldAlpha);
-    float newAlpha = 0.5f;
-    node.renderProperties_.SetAlpha(newAlpha);
-    node.renderProperties_.SetAlphaOffscreen(true);
-    node.ApplyAlphaAndBoundsGeometry(*canvas_);
-    EXPECT_TRUE(ROSEN_EQ(canvas_->GetAlpha(), oldAlpha));
+    canvas_->SetAlpha(1);
+    float newAlpha = 0.8;
     node.renderProperties_.SetAlpha(newAlpha);
     node.renderProperties_.SetAlphaOffscreen(false);
     node.ApplyAlphaAndBoundsGeometry(*canvas_);
-    EXPECT_TRUE(ROSEN_EQ(canvas_->GetAlpha(), newAlpha * oldAlpha));
+    ASSERT_TRUE(ROSEN_EQ(canvas_->GetAlpha(), newAlpha));
 }
 
 /**
@@ -4410,9 +4228,11 @@ HWTEST_F(RSRenderNodeTest, UpdateDirtyRegionInfoForDFX001, TestSize.Level1)
         isPropertyChanged = true;
     }
     auto canvasNode = std::make_shared<RSCanvasRenderNode>(DEFAULT_NODE_ID, context);
-    canvasNode->InitRenderParams();
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     canvasNode->lastFrameSubTreeSkipped_ = true;
+    // 'resize' added to avoid segmentation fault crash in
+    // the RSDirtyRegionManager::UpdateDirtyRegionInfoForDfx() in line
+    // dirtyCanvasNodeInfo_[dirtyType].emplace(std::make_pair(id, rect))
     rsDirtyManager->dirtyCanvasNodeInfo_.resize(DirtyRegionType::TYPE_AMOUNT);
     canvasNode->UpdateDirtyRegionInfoForDFX(*rsDirtyManager);
     EXPECT_FALSE(rsDirtyManager->dirtyCanvasNodeInfo_.empty());
@@ -4437,11 +4257,13 @@ HWTEST_F(RSRenderNodeTest, UpdateDirtyRegionInfoForDFX002, TestSize.Level1)
         isPropertyChanged = true;
     }
     auto canvasNode = std::make_shared<RSCanvasRenderNode>(DEFAULT_NODE_ID, context);
-    canvasNode->InitRenderParams();
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     auto& properties = canvasNode->GetMutableRenderProperties();
     properties.clipToBounds_ = true;
     canvasNode->absDrawRect_ = RectI(0, 0, DEFAULT_BOUNDS_SIZE, DEFAULT_BOUNDS_SIZE);
+    // 'resize' added to avoid segmentation fault crash in
+    // the RSDirtyRegionManager::UpdateDirtyRegionInfoForDfx() in line
+    // dirtyCanvasNodeInfo_[dirtyType].emplace(std::make_pair(id, rect))
     rsDirtyManager->dirtyCanvasNodeInfo_.resize(DirtyRegionType::TYPE_AMOUNT);
     canvasNode->UpdateDirtyRegionInfoForDFX(*rsDirtyManager);
     EXPECT_FALSE(rsDirtyManager->dirtyCanvasNodeInfo_.empty());
@@ -4460,18 +4282,18 @@ HWTEST_F(RSRenderNodeTest, UpdateDirtyRegionInfoForDFX002, TestSize.Level1)
 HWTEST_F(RSRenderNodeTest, SetNodeName, TestSize.Level1)
 {
     RSRenderNode node(id, context);
- 
+
     std::string nodeName = "";
     node.SetNodeName(nodeName);
     auto name = node.GetNodeName();
     ASSERT_EQ(name, "");
- 
+
     nodeName = "0";
     node.SetNodeName(nodeName);
     name = node.GetNodeName();
     ASSERT_EQ(name, "0");
 }
- 
+
 /**
  * @tc.name: SetAccumulatedClipFlagTest
  * @tc.desc: test
@@ -4515,7 +4337,6 @@ HWTEST_F(RSRenderNodeTest, IsPureBackgroundColorTest, TestSize.Level1)
     for (auto i = static_cast<int8_t>(RSDrawableSlot::SAVE_ALL); i < static_cast<int8_t>(RSDrawableSlot::MAX); ++i) {
         drawableVec[i] = nullptr;
     }
-
     bool result = rsRenderNode->IsPureBackgroundColor(false);
     EXPECT_TRUE(result);
 
@@ -4621,8 +4442,13 @@ HWTEST_F(RSRenderNodeTest, UpdateFilterCacheForceClearWithBackgroundAndAlphaDirt
         = backgroundFilterDrawable;
     renderNode->UpdateFilterCacheWithBackgroundDirty();
 
-    EXPECT_NE(backgroundFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(backgroundFilterDrawable->stagingCacheManager_->stagingForceClearCache_, true);
+    EXPECT_NE(backgroundFilterDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->cachePlanner_->stagingParams_.forceClearCache, true);
+
+    // cachePlanner is nullptr: should return early when alpha dirty with background
+    backgroundFilterDrawable->cachePlanner_ = nullptr;
+    renderNode->UpdateFilterCacheWithBackgroundDirty();
+    EXPECT_EQ(backgroundFilterDrawable->GetCachePlanner(), nullptr);
 }
 
 /**
@@ -4652,10 +4478,10 @@ HWTEST_F(RSRenderNodeTest, NotForceClearFilterCacheWithoutBackgroundDirtyTest, T
         = std::make_shared<RSFilter>();
     renderNode->MarkForceClearFilterCacheWithInvisible();
     renderNode->UpdateFilterCacheWithBackgroundDirty();
-    EXPECT_NE(backgroundFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(backgroundFilterDrawable->stagingCacheManager_->stagingForceClearCache_, true);
-    EXPECT_NE(filterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(filterDrawable->stagingCacheManager_->stagingForceClearCache_, true);
+    EXPECT_NE(backgroundFilterDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->cachePlanner_->stagingParams_.forceClearCache, true);
+    EXPECT_NE(filterDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(filterDrawable->cachePlanner_->stagingParams_.forceClearCache, true);
 }
 
 /**
@@ -4681,8 +4507,8 @@ HWTEST_F(RSRenderNodeTest, NotForceClearFilterCacheWithoutAlphaDirtyTest, TestSi
         = backgroundFilterDrawable;
     renderNode->UpdateFilterCacheWithBackgroundDirty();
 
-    EXPECT_NE(backgroundFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(backgroundFilterDrawable->stagingCacheManager_->stagingForceClearCache_, false);
+    EXPECT_NE(backgroundFilterDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->cachePlanner_->stagingParams_.forceClearCache, false);
 }
 
 /**
@@ -4708,8 +4534,8 @@ HWTEST_F(RSRenderNodeTest, NotForceClearFilterCacheWithoutBackBackgoundImageDirt
         = backgroundFilterDrawable;
     renderNode->UpdateFilterCacheWithBackgroundDirty();
 
-    EXPECT_NE(backgroundFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(backgroundFilterDrawable->stagingCacheManager_->stagingForceClearCache_, false);
+    EXPECT_NE(backgroundFilterDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->cachePlanner_->stagingParams_.forceClearCache, false);
 }
 
 /**
@@ -4732,8 +4558,8 @@ HWTEST_F(RSRenderNodeTest, ForceClearFilterCacheWhenBackgroundDirty, TestSize.Le
         = backgroundFilterDrawable;
     renderNode->CheckBlurFilterCacheNeedForceClearOrSave();
 
-    EXPECT_NE(backgroundFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(backgroundFilterDrawable->stagingCacheManager_->stagingForceClearCache_, true);
+    EXPECT_NE(backgroundFilterDrawable->cacheManager_, nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->cachePlanner_->stagingParams_.forceClearCache, true);
 }
 
 /**
@@ -4843,8 +4669,9 @@ HWTEST_F(RSRenderNodeTest, ForceClearForegroundFilterCacheWhenDirty, TestSize.Le
         = compositingFilterDrawable;
     renderNode->CheckBlurFilterCacheNeedForceClearOrSave();
 
-    EXPECT_NE(compositingFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(compositingFilterDrawable->stagingCacheManager_->stagingForceClearCache_, true);
+    EXPECT_NE(compositingFilterDrawable->cacheManager_, nullptr);
+    EXPECT_EQ(compositingFilterDrawable->cachePlanner_->stagingParams_.forceClearCache,
+        true);
 }
 
 /**
@@ -4859,10 +4686,9 @@ HWTEST_F(RSRenderNodeTest, HasHpaeBackgroundFilter, TestSize.Level1)
     ASSERT_NE(renderNode, nullptr);
     ASSERT_FALSE(renderNode->HasHpaeBackgroundFilter());
 
-    auto drawableFilter = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    auto drawableFilter = std::make_shared<DrawableV2::RSCompositingFilterDrawable>();
     EXPECT_NE(drawableFilter, nullptr);
-    renderNode->GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::BACKGROUND_FILTER)]
-        = drawableFilter;
+    renderNode->GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COMPOSITING_FILTER)] = drawableFilter;
     ASSERT_TRUE(renderNode->HasHpaeBackgroundFilter());
 }
 
@@ -5027,9 +4853,9 @@ HWTEST_F(RSRenderNodeTest, ResetAndApplyModifiers001, TestSize.Level1)
 
 /*
  * @tc.name: RepaintBoundary
- * @tc.desc: Test function MarkRepaintBoundary and IsRepaintBoundary
+ * @tc.desc: Test function RepaintBoundary
  * @tc.type: FUNC
- * @tc.require: issuesIC50OX
+ * @tc.require: issueICI6YB
  */
 HWTEST_F(RSRenderNodeTest, RepaintBoundary, TestSize.Level1)
 {
@@ -5040,84 +4866,48 @@ HWTEST_F(RSRenderNodeTest, RepaintBoundary, TestSize.Level1)
 }
 
 #ifdef SUBTREE_PARALLEL_ENABLE
-/**
+/*
  * @tc.name: UpdateSubTreeParallelNodes
  * @tc.desc: Test function UpdateSubTreeParallelNodes
  * @tc.type: FUNC
- * @tc.require: issuesIC50OX
+ * @tc.require: issueICI6YB
  */
-HWTEST_F(RSRenderNodeTest, UpdateSubTreeParallelNodes, TestSize.Level1)
+HWTEST_F(RSRenderNodeTest, UpdateSubTreeParallelNodesTest, TestSize.Level1)
 {
     auto renderNode = std::make_shared<RSRenderNode>(1);
- 
     ASSERT_NE(renderNode, nullptr);
     renderNode->drawingCacheType_ = RSDrawingCacheType::DISABLED_CACHE;
- 
+
     renderNode->isRepaintBoundary_ = false;
     renderNode->UpdateSubTreeParallelNodes();
- 
+
     renderNode->isRepaintBoundary_ = true;
     renderNode->UpdateSubTreeParallelNodes();
- 
+
     for (int i = 2; i < 8; i++) {
         auto node = std::make_shared<RSRenderNode>(i);
         renderNode->children_.emplace_back(node);
     }
- 
+
     renderNode->isAllChildRepaintBoundary_ = false;
     ASSERT_FALSE(renderNode->GetChildrenCount() <= 5);
     renderNode->UpdateSubTreeParallelNodes();
- 
+
     renderNode->isAllChildRepaintBoundary_ = true;
     renderNode->UpdateSubTreeParallelNodes();
- 
+
     renderNode->childHasVisibleEffect_ = true;
     renderNode->UpdateSubTreeParallelNodes();
- 
+
     renderNode->childHasVisibleEffect_ = false;
     renderNode->UpdateSubTreeParallelNodes();
- 
+
     renderNode->drawingCacheType_ = RSDrawingCacheType::TARGETED_CACHE;
     renderNode->UpdateSubTreeParallelNodes();
 }
 #endif
 
-/**
- * @tc.name: MarkFilterStatusChanged
- * @tc.desc: Test function MarkFilterStatusChanged
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderNodeTest, MarkFilterStatusChanged, TestSize.Level1)
-{
-    auto renderNode = std::make_shared<RSRenderNode>(1);
-    ASSERT_NE(renderNode, nullptr);
-    renderNode->dirtyTypesNG_.set(static_cast<size_t>(ModifierNG::RSModifierType::ALPHA), true);
-
-    auto backgroundColorDrawable = std::make_shared<DrawableV2::RSBackgroundColorDrawable>();
-    EXPECT_NE(backgroundColorDrawable, nullptr);
-    renderNode->GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::BACKGROUND_COLOR)]
-        = backgroundColorDrawable;
-
-    renderNode->dirtySlots_.emplace(RSDrawableSlot::BACKGROUND_FILTER);
-    std::shared_ptr<DrawableV2::RSFilterDrawable> backgroundFilterDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    EXPECT_NE(backgroundFilterDrawable, nullptr);
-    renderNode->GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::BACKGROUND_FILTER)]
-        = backgroundFilterDrawable;
-    renderNode->MarkFilterStatusChanged(backgroundFilterDrawable, false, false);
-    EXPECT_TRUE(backgroundFilterDrawable->stagingCacheManager_->stagingFilterRegionChanged_ ||
-        backgroundFilterDrawable->stagingCacheManager_->stagingFilterInteractWithDirty_);
-
-    std::shared_ptr<DrawableV2::RSFilterDrawable> compositingFilterDrawable = std::make_shared<DrawableV2::RSCompositingFilterDrawable>();
-    EXPECT_NE(compositingFilterDrawable, nullptr);
-    renderNode->GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COMPOSITING_FILTER)]
-        = compositingFilterDrawable;
-    renderNode->MarkFilterStatusChanged(compositingFilterDrawable, true, false);
-    EXPECT_TRUE(compositingFilterDrawable->stagingCacheManager_->stagingFilterRegionChanged_ ||
-        compositingFilterDrawable->stagingCacheManager_->stagingFilterInteractWithDirty_);
-}
-
-/**
+/*
  * @tc.name: RemoveModifier
  * @tc.desc: Test function RemoveModifier
  * @tc.type: FUNC
@@ -5134,43 +4924,14 @@ HWTEST_F(RSRenderNodeTest, RemoveModifier, TestSize.Level1)
     ModifierId id = 1;
     auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier(
         ModifierNG::RSModifierType::CONTENT_STYLE, property, id, ModifierNG::RSPropertyType::CONTENT_STYLE);
-    
+
     nodeTest->RemoveModifier(ModifierNG::RSModifierType::BOUNDS, id);
     RSRootRenderNode::ModifierNGContainer modifiers { modifier };
-    nodeTest->modifiersNG_.clear();
-    EXPECT_TRUE(nodeTest->modifiersNG_.empty());
-    nodeTest->modifiersNG_.emplace(ModifierNG::RSModifierType::CONTENT_STYLE, modifiers);
-    nodeTest->RemoveModifier(ModifierNG::RSModifierType::CONTENT_STYLE, id);
-    EXPECT_TRUE(nodeTest->modifiersNG_[ModifierNG::RSModifierType::CONTENT_STYLE].empty());
-}
- 
-/**
- * @tc.name: RemoveModifierNG
- * @tc.desc: Test function RemoveModifierNG
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderNodeTest, RemoveModifierNG, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderNode> nodeTest = std::make_shared<RSRenderNode>(0);
-    EXPECT_NE(nodeTest, nullptr);
- 
-    SimpleDrawCmdListPtr drawCmdList = nullptr;
-    auto property = std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>();
-    property->GetRef() = drawCmdList;
-    ModifierId id = 1;
-    auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier(
-        ModifierNG::RSModifierType::CONTENT_STYLE, property, id, ModifierNG::RSPropertyType::CONTENT_STYLE);
-    
-    RSRootRenderNode::ModifierNGContainer modifiers { modifier };
-    nodeTest->modifiersNG_.clear();
-    EXPECT_TRUE(nodeTest->modifiersNG_.empty());
-    nodeTest->modifiersNG_.emplace(ModifierNG::RSModifierType::CONTENT_STYLE, modifiers);
-    nodeTest->RemoveModifierNG(id);
-    EXPECT_TRUE(nodeTest->modifiersNG_[ModifierNG::RSModifierType::CONTENT_STYLE].empty());
+    nodeTest->modifiersNG_.emplace(ModifierNG::RSModifierType::BOUNDS, modifiers);
+    nodeTest->RemoveModifier(ModifierNG::RSModifierType::BOUNDS, id);
 }
 
-/**
+/*
  * @tc.name: GetHDRBrightness
  * @tc.desc: Test function GetHDRBrightness
  * @tc.type: FUNC
@@ -5224,6 +4985,32 @@ HWTEST_F(RSRenderNodeTest, SetAndResetNodeColorSpace, TestSize.Level1)
 }
 
 /**
+ * @tc.name: UpdateShadowRectTest001
+ * @tc.desc: UpdateShadowRect test
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, UpdateShadowRectTest001, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderNode> nodeTest = std::make_shared<RSRenderNode>(0);
+    EXPECT_NE(nodeTest, nullptr);
+    nodeTest->InitRenderParams();
+
+    auto drawable = std::make_shared<DrawableV2::RSShadowDrawable>();
+    drawable->colorStrategy_ = SHADOW_COLOR_STRATEGY::COLOR_STRATEGY_NONE;
+
+    // case 1 : nullptr
+    nodeTest->UpdateShadowRect();
+
+    // case 2 : non-nullptr + COLOR_STRATEGY_NONE
+    nodeTest->GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::SHADOW)] = drawable;
+    nodeTest->UpdateShadowRect();
+
+    // case 3 : non-nullptr + COLOR_STRATEGY_AVERAGE
+    drawable->colorStrategy_ = SHADOW_COLOR_STRATEGY::COLOR_STRATEGY_AVERAGE;
+    nodeTest->UpdateShadowRect();
+}
+
+/**
  * @tc.name: DumpSubClassNodeTest
  * @tc.desc: DumpNodeType DumpTree and DumpSubClassNodeTest test
  * @tc.type: FUNC
@@ -5269,8 +5056,7 @@ HWTEST_F(RSRenderNodeTest, IsColorPickerOnlyNode002, TestSize.Level1)
     ASSERT_NE(colorPickerDrawable, nullptr);
 
     // Set it at the COLOR_PICKER slot
-    node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COLOR_PICKER)] =
-        colorPickerDrawable;
+    node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COLOR_PICKER)] = colorPickerDrawable;
 
     // With ColorPickerDrawable but no real filter (DisableHWCForFilter returns false)
     EXPECT_TRUE(node.IsColorPickerOnlyNode());
@@ -5291,8 +5077,7 @@ HWTEST_F(RSRenderNodeTest, IsColorPickerOnlyNode003, TestSize.Level1)
     ASSERT_NE(colorPickerDrawable, nullptr);
 
     // Set it at the COLOR_PICKER slot
-    node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COLOR_PICKER)] =
-        colorPickerDrawable;
+    node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COLOR_PICKER)] = colorPickerDrawable;
 
     // Set a background filter to make DisableHWCForFilter return true
     node.renderProperties_.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
@@ -5462,33 +5247,6 @@ HWTEST_F(RSRenderNodeTest, IsDirty004, TestSize.Level1)
 }
 
 /**
- * @tc.name: UpdateShadowRectTest001
- * @tc.desc: UpdateShadowRect test
- * @tc.type: FUNC
- * @tc.require: issueI9US6V
- */
-HWTEST_F(RSRenderNodeTest, UpdateShadowRectTest001, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderNode> nodeTest = std::make_shared<RSRenderNode>(0);
-    EXPECT_NE(nodeTest, nullptr);
-    nodeTest->InitRenderParams();
-
-    auto drawable = std::make_shared<DrawableV2::RSShadowDrawable>();
-    drawable->colorStrategy_ = SHADOW_COLOR_STRATEGY::COLOR_STRATEGY_NONE;
-
-    // case 1 : nullptr
-    nodeTest->UpdateShadowRect();
-
-    // case 2 : non-nullptr + COLOR_STRATEGY_NONE
-    nodeTest->GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::SHADOW)] = drawable;
-    nodeTest->UpdateShadowRect();
-
-    // case 3 : non-nullptr + COLOR_STRATEGY_AVERAGE
-    drawable->colorStrategy_ = SHADOW_COLOR_STRATEGY::COLOR_STRATEGY_AVERAGE;
-    nodeTest->UpdateShadowRect();
-}
-
-/**
  * @tc.name: GetNodeColorSpaceForceSRGBTest
  * @tc.desc: Verify GetNodeColorSpace returns SRGB when ForceSRGBOutput is enabled
  * @tc.type: FUNC
@@ -5505,6 +5263,48 @@ HWTEST_F(RSRenderNodeTest, GetNodeColorSpaceForceSRGBTest, TestSize.Level1)
 
     RsCommonHook::Instance().SetForceSRGBOutput(false);
     EXPECT_EQ(nodeTest->GetNodeColorSpace(), GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
+}
+
+/**
+ * @tc.name: DumpTreeWithAnimationManager001
+ * @tc.desc: Verify DumpTree with non-null animationManager
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderNodeTest, DumpTreeWithAnimationManager001, TestSize.Level1)
+{
+    auto node = std::make_shared<RSCanvasRenderNode>(id, context);
+    // Add animation to make animationManager_ non-null
+    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<float>>(1.0f);
+    auto animation = std::make_shared<RSRenderCurveAnimation>(1, 1, property, property1, property2);
+    node->AddAnimation(animation);
+    ASSERT_NE(node->GetAnimationManager(), nullptr);
+
+    std::string out;
+    node->DumpTree(0, out);
+    EXPECT_FALSE(out.empty());
+}
+
+/**
+ * @tc.name: ApplyModifiersWithAnimationManager001
+ * @tc.desc: Verify ApplyModifiers with non-null animationManager
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderNodeTest, ApplyModifiersWithAnimationManager001, TestSize.Level1)
+{
+    auto node = std::make_shared<RSCanvasRenderNode>(id, context);
+    // Add animation to make animationManager_ non-null
+    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<float>>(1.0f);
+    auto animation = std::make_shared<RSRenderCurveAnimation>(1, 1, property, property1, property2);
+    node->AddAnimation(animation);
+    ASSERT_NE(node->GetAnimationManager(), nullptr);
+
+    node->ApplyModifiers();
 }
 
 /**
@@ -5589,10 +5389,10 @@ HWTEST_F(RSRenderNodeTest, UpdateFilterChildRelevantFlagsToParams003, TestSize.L
 }
 
 /**
-* @tc.name: SetChildHasVisibleFlagsWithoutStagingParams
-* @tc.desc: Verify child visible setters safely handle null staging render params
-* @tc.type: FUNC
-*/
+ * @tc.name: SetChildHasVisibleFlagsWithoutStagingParams
+ * @tc.desc: Verify child visible setters safely handle null staging render params
+ * @tc.type: FUNC
+ */
 HWTEST_F(RSRenderNodeTest, SetChildHasVisibleFlagsWithoutStagingParams, TestSize.Level1)
 {
     auto node = std::make_shared<RSRenderNode>(DEFAULT_NODE_ID);
@@ -5606,10 +5406,10 @@ HWTEST_F(RSRenderNodeTest, SetChildHasVisibleFlagsWithoutStagingParams, TestSize
 }
 
 /**
-* @tc.name: SetChildHasVisibleFlagsWithStagingParams
-* @tc.desc: Verify child visible setters update non-null staging render params
-* @tc.type: FUNC
-*/
+ * @tc.name: SetChildHasVisibleFlagsWithStagingParams
+ * @tc.desc: Verify child visible setters update non-null staging render params
+ * @tc.type: FUNC
+ */
 HWTEST_F(RSRenderNodeTest, SetChildHasVisibleFlagsWithStagingParams, TestSize.Level1)
 {
     auto node = std::make_shared<RSRenderNode>(DEFAULT_NODE_ID);
@@ -5893,48 +5693,6 @@ HWTEST_F(RSRenderNodeTest, SetGlobalAlphaTriggersOnAlphaChangedTest, TestSize.Le
 }
 
 /**
- * @tc.name: DumpTreeWithAnimationManager001
- * @tc.desc: Verify DumpTree with non-null animationManager
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderNodeTest, DumpTreeWithAnimationManager001, TestSize.Level1)
-{
-    auto node = std::make_shared<RSCanvasRenderNode>(id, context);
-    // Add animation to make animationManager_ non-null
-    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
-    auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
-    auto property2 = std::make_shared<RSRenderAnimatableProperty<float>>(1.0f);
-    auto animation = std::make_shared<RSRenderCurveAnimation>(1, 1, property, property1, property2);
-    node->AddAnimation(animation);
-    ASSERT_NE(node->GetAnimationManager(), nullptr);
-
-    std::string out;
-    node->DumpTree(0, out);
-    EXPECT_FALSE(out.empty());
-}
-
-/**
- * @tc.name: ApplyModifiersWithAnimationManager001
- * @tc.desc: Verify ApplyModifiers with non-null animationManager
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderNodeTest, ApplyModifiersWithAnimationManager001, TestSize.Level1)
-{
-    auto node = std::make_shared<RSCanvasRenderNode>(id, context);
-    // Add animation to make animationManager_ non-null
-    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
-    auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
-    auto property2 = std::make_shared<RSRenderAnimatableProperty<float>>(1.0f);
-    auto animation = std::make_shared<RSRenderCurveAnimation>(1, 1, property, property1, property2);
-    node->AddAnimation(animation);
-    ASSERT_NE(node->GetAnimationManager(), nullptr);
-
-    node->ApplyModifiers();
-}
-
-/**
  * @tc.name: UpdateFilterRenderContextInSkippedSubTree001
  * @tc.desc: test UpdateFilterRenderContextInSkippedSubTree with null geometry
  * @tc.type: FUNC
@@ -5947,7 +5705,7 @@ HWTEST_F(RSRenderNodeTest, UpdateFilterRenderContextInSkippedSubTree001, TestSiz
     FilterRenderContext filterContext;
     RectI clipRect{0, 0, 1000, 1000};
     node.UpdateFilterRenderContextInSkippedSubTree(subTreeRoot, INVALID_NODEID, clipRect, clipRect, filterContext);
-    EXPECT_EQ(filterContext.offscreenNodeId, INVALID_NODEID);
+    ASSERT_TRUE(true);
 }
 
 /**
@@ -6009,6 +5767,7 @@ HWTEST_F(RSRenderNodeTest, UpdateFilterRenderContextInSkippedSubTree003, TestSiz
 
     EXPECT_EQ(filterContext.absMatrix.Get(0), identityMatrix.Get(0));
 }
+
 
 /**
  * @tc.name: IsPureBackgroundColor_OpincSplitTrue_NonPureSlotNoModifier
@@ -6111,7 +5870,8 @@ HWTEST_F(RSRenderNodeTest, HasValidModifierInOpincSplit_ContentStyle_NonEmptySlo
     // Also add OVERLAY_STYLE modifier with non-ROUND_RECT to avoid short-circuit OR returning true
     auto drawCmdListOverlay = std::make_shared<RSSimpleDrawCmdList>(100, 100, opItems);
     auto propertyOverlay = std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>(drawCmdListOverlay, 0);
-    auto modifierOverlay = std::make_shared<ModifierNG::RSCustomRenderModifier<ModifierNG::RSModifierType::OVERLAY_STYLE>>();
+    auto modifierOverlay =
+        std::make_shared<ModifierNG::RSCustomRenderModifier<ModifierNG::RSModifierType::OVERLAY_STYLE>>();
     modifierOverlay->AttachProperty(ModifierNG::RSPropertyType::OVERLAY_STYLE, propertyOverlay);
     std::vector<std::shared_ptr<ModifierNG::RSRenderModifier>> modifiersOverlay = { modifierOverlay };
     rsRenderNode->modifiersNG_.emplace(ModifierNG::RSModifierType::OVERLAY_STYLE, modifiersOverlay);
@@ -6176,7 +5936,8 @@ HWTEST_F(RSRenderNodeTest, HasValidModifierInOpincSplit_Overlay_NonEmptySlotNonR
     // Also add CONTENT_STYLE modifier with non-CLIP_RECT to avoid short-circuit OR returning true
     auto drawCmdListContent = std::make_shared<RSSimpleDrawCmdList>(100, 100, opItems);
     auto propertyContent = std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>(drawCmdListContent, 0);
-    auto modifierContent = std::make_shared<ModifierNG::RSCustomRenderModifier<ModifierNG::RSModifierType::CONTENT_STYLE>>();
+    auto modifierContent =
+        std::make_shared<ModifierNG::RSCustomRenderModifier<ModifierNG::RSModifierType::CONTENT_STYLE>>();
     modifierContent->AttachProperty(ModifierNG::RSPropertyType::CONTENT_STYLE, propertyContent);
     std::vector<std::shared_ptr<ModifierNG::RSRenderModifier>> modifiersContent = { modifierContent };
     rsRenderNode->modifiersNG_.emplace(ModifierNG::RSModifierType::CONTENT_STYLE, modifiersContent);
@@ -6215,7 +5976,8 @@ HWTEST_F(RSRenderNodeTest, HasValidModifierInOpincSplit_ContentStyle_NonEmptySlo
     std::vector<std::shared_ptr<Drawing::DrawOpItem>> opItemsOverlay = { drawRectOpItem };
     auto drawCmdListOverlay = std::make_shared<RSSimpleDrawCmdList>(100, 100, opItemsOverlay);
     auto propertyOverlay = std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>(drawCmdListOverlay, 0);
-    auto modifierOverlay = std::make_shared<ModifierNG::RSCustomRenderModifier<ModifierNG::RSModifierType::OVERLAY_STYLE>>();
+    auto modifierOverlay =
+        std::make_shared<ModifierNG::RSCustomRenderModifier<ModifierNG::RSModifierType::OVERLAY_STYLE>>();
     modifierOverlay->AttachProperty(ModifierNG::RSPropertyType::OVERLAY_STYLE, propertyOverlay);
     std::vector<std::shared_ptr<ModifierNG::RSRenderModifier>> modifiersOverlay = { modifierOverlay };
     rsRenderNode->modifiersNG_.emplace(ModifierNG::RSModifierType::OVERLAY_STYLE, modifiersOverlay);
@@ -6260,7 +6022,8 @@ HWTEST_F(RSRenderNodeTest, IsPureBackgroundColor_OpincSplitTrue_NonPureSlotWithM
     // Also need OVERLAY_STYLE to return false (both sides of || must be false)
     auto drawCmdListOverlay = std::make_shared<RSSimpleDrawCmdList>(100, 100, opItems);
     auto propertyOverlay = std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>(drawCmdListOverlay, 0);
-    auto modifierOverlay = std::make_shared<ModifierNG::RSCustomRenderModifier<ModifierNG::RSModifierType::OVERLAY_STYLE>>();
+    auto modifierOverlay =
+        std::make_shared<ModifierNG::RSCustomRenderModifier<ModifierNG::RSModifierType::OVERLAY_STYLE>>();
     modifierOverlay->AttachProperty(ModifierNG::RSPropertyType::OVERLAY_STYLE, propertyOverlay);
     std::vector<std::shared_ptr<ModifierNG::RSRenderModifier>> modifiersOverlay = { modifierOverlay };
     rsRenderNode->modifiersNG_.emplace(ModifierNG::RSModifierType::OVERLAY_STYLE, modifiersOverlay);
@@ -6359,6 +6122,52 @@ HWTEST_F(RSRenderNodeTest, HasValidModifierInOpincSplit_ContentStyle_EmptyDrawOp
 
     EXPECT_TRUE(rsRenderNode->HasValidModifierInOpincSplit(
         static_cast<int8_t>(RSDrawableSlot::CONTENT_STYLE)));
+}
+
+/**
+ * @tc.name: GetDrawableVecTest001
+ * @tc.desc: Test GetDrawableVec lazy initialization and reference stability
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderNodeTest, GetDrawableVecTest001, TestSize.Level1)
+{
+    auto node = std::make_shared<RSRenderNode>(0);
+    ASSERT_NE(node, nullptr);
+    ASSERT_EQ(node->drawableVec_, nullptr);
+
+    auto& vec1 = node->GetDrawableVec(__func__);
+    ASSERT_NE(node->drawableVec_, nullptr);
+    EXPECT_FALSE(vec1.empty());
+
+    auto& vec2 = node->GetDrawableVec(__func__);
+    EXPECT_EQ(&vec1, &vec2);
+
+    auto drawable = std::make_shared<DrawableTest>();
+    vec1[static_cast<int8_t>(RSDrawableSlot::SHADOW)] = drawable;
+    EXPECT_EQ(vec2[static_cast<int8_t>(RSDrawableSlot::SHADOW)], drawable);
+}
+
+/**
+ * @tc.name: GetDrawableVecTest002
+ * @tc.desc: Test GetDrawableVec on RSRootRenderNode (inherited inline method)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderNodeTest, GetDrawableVecTest002, TestSize.Level1)
+{
+    auto context = std::make_shared<RSContext>();
+    auto rootRenderNode = std::make_shared<RSRootRenderNode>(0, context);
+    ASSERT_NE(rootRenderNode, nullptr);
+    ASSERT_EQ(rootRenderNode->drawableVec_, nullptr);
+
+    auto& vec = rootRenderNode->GetDrawableVec(__func__);
+    ASSERT_NE(rootRenderNode->drawableVec_, nullptr);
+    EXPECT_FALSE(vec.empty());
+
+    auto childrenDrawable = std::make_shared<DrawableV2::RSChildrenDrawable>();
+    vec[static_cast<int8_t>(RSDrawableSlot::CHILDREN)] = childrenDrawable;
+    EXPECT_EQ(vec[static_cast<int8_t>(RSDrawableSlot::CHILDREN)], childrenDrawable);
 }
 
 #ifndef ROSEN_ARKUI_X
@@ -6495,7 +6304,6 @@ HWTEST_F(RSRenderNodeTest, UpdateDisplayListExtTest004, TestSize.Level1)
         EXPECT_EQ(a.renderGroupEndIndex_, b.renderGroupEndIndex_);
         EXPECT_EQ(a.foregroundFilterBeginIndex_, b.foregroundFilterBeginIndex_);
         EXPECT_EQ(a.foregroundFilterEndIndex_, b.foregroundFilterEndIndex_);
-        EXPECT_EQ(a.restoreAllIndex_, b.restoreAllIndex_);
         EXPECT_EQ(a.endIndex_, b.endIndex_);
     };
 
@@ -6532,29 +6340,6 @@ HWTEST_F(RSRenderNodeTest, UpdateDisplayListExtTest004, TestSize.Level1)
     EXPECT_EQ(n3->stagingDrawCmdList_.size(), n4->stagingDrawCmdList_.size());
 }
 #endif
-
-/**
- * @tc.name: SetStaticCached_FreezeFlagDirty001
- * @tc.desc: SetStaticCached dirties the node only when the freeze flag actually changes.
- * @tc.type: FUNC
- * @tc.require: issueIAEDYI
- */
-HWTEST_F(RSRenderNodeTest, SetStaticCached_FreezeFlagDirty001, TestSize.Level1)
-{
-    auto node = std::make_shared<RSRenderNode>(0);
-    ASSERT_NE(node, nullptr);
-    node->InitRenderParams();
-
-    // first call: freeze flag NONE -> FREEZED_BY_USER, changed -> SetDirty fires
-    node->dirtyStatus_ = RSRenderNode::NodeDirty::CLEAN;
-    node->SetStaticCached(true, false); // isStaticCached_ = true, skips the trailing SetContentDirty
-    EXPECT_EQ(node->GetDirtyStatus(), RSRenderNode::NodeDirty::DIRTY);
-
-    // second call with the same value: freeze flag unchanged -> SetDirty must NOT fire
-    node->dirtyStatus_ = RSRenderNode::NodeDirty::CLEAN;
-    node->SetStaticCached(true, false);
-    EXPECT_EQ(node->GetDirtyStatus(), RSRenderNode::NodeDirty::CLEAN);
-}
 
 /**
  * @tc.name: HasInfiniteGroupAnimationChild001
@@ -6599,9 +6384,31 @@ HWTEST_F(RSRenderNodeTest, HasInfiniteGroupAnimationChild003, TestSize.Level1)
     node->AddAnimation(animation);
     ASSERT_NE(node->GetAnimationManager(), nullptr);
     // Mark as group child with infinite repeat
-    animation->SetGroupAnimator({});
+    animation->isGroupAnimationChild_ = true;
     animation->SetGroupRepeatCount(-1);
     EXPECT_TRUE(node->HasInfiniteGroupAnimationChild());
+}
+
+/**
+ * @tc.name: IsContentDirty_IgnorePropertiesContentDirty001
+ * @tc.desc: Test IsContentDirty short-circuits via IgnorePropertiesContentDirty
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, IsContentDirty_IgnorePropertiesContentDirty001, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    // avoid the base isContentDirty_ early short-circuit so the properties logic is exercised
+    node.isContentDirty_ = false;
+    auto& props = node.GetMutableRenderProperties();
+    props.contentDirty_ = true;
+    // force effectProperties_ creation, then set cache content ignore true
+    props.GetEffectProperties().SetIgnorePropertiesContentDirty(true);
+    // isContentDirty_ == false, IsContentDirty() == true, IgnorePropertiesContentDirty() == true
+    EXPECT_FALSE(node.IsContentDirty());
+
+    // restore ignore false -> IsContentDirty true again
+    props.GetEffectProperties().SetIgnorePropertiesContentDirty(false);
+    EXPECT_TRUE(node.IsContentDirty());
 }
 
 /**

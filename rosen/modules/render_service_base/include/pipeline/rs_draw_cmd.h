@@ -33,7 +33,7 @@ typedef unsigned int GLuint;
 #include "sync_fence.h"
 #include "external_window.h"
 #endif
- 
+
 namespace OHOS {
 namespace Rosen {
 #ifdef ROSEN_OHOS
@@ -434,7 +434,7 @@ struct RSB_EXPORT DrawSurfaceBufferFinishCbData {
     bool isRendered = false;
     bool isNeedTriggerCbDirectly = false;
 };
- 
+
 struct RSB_EXPORT DrawSurfaceBufferAfterAcquireCbData {
     uint64_t uid;
     pid_t pid;

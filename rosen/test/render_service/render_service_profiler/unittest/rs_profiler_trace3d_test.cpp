@@ -108,7 +108,7 @@ HWTEST_F(RSProfilerTrace3DTest, Trace3DDebugScopeCreate_WithInvalidNodeId, TestS
 {
     RSProfiler::testing_ = true;
     constexpr uint64_t invalidNodeId = 0;
-    auto dbgScope = RSProfiler::Trace3DDebugScopeCreate(invalidNodeId);
+    auto dbgScope = RSProfiler::Trace3DDebugScopeCreate(nullptr, invalidNodeId);
     EXPECT_EQ(dbgScope, nullptr);
 }
 
@@ -122,7 +122,7 @@ HWTEST_F(RSProfilerTrace3DTest, Trace3DDebugScopeCreate_WithValidNodeId, TestSiz
 {
     RSProfiler::testing_ = true;
     constexpr uint64_t validNodeId = 12345;
-    auto dbgScope = RSProfiler::Trace3DDebugScopeCreate(validNodeId);
+    auto dbgScope = RSProfiler::Trace3DDebugScopeCreate(nullptr, validNodeId);
     EXPECT_EQ(dbgScope, nullptr);
 }
 
@@ -238,6 +238,129 @@ HWTEST_F(RSProfilerTrace3DTest, CreateAndUpdateTraceParam_BasicFlow, TestSize.Le
         }
     }
     EXPECT_TRUE(found);
+}
+
+/*
+ * @tc.name: IsGPUMeasureMode_DefaultFalse
+ * @tc.desc: Test IsGPUMeasureMode returns false by default
+ * @tc.type: FUNC
+ * @tc.require: 23790
+ */
+HWTEST_F(RSProfilerTrace3DTest, IsGPUMeasureMode_DefaultFalse, TestSize.Level1)
+{
+    RSProfiler::testing_ = true;
+    RSProfiler::SetGPUMeasureMode(false);
+    EXPECT_FALSE(RSProfiler::IsGPUMeasureMode());
+}
+
+/*
+ * @tc.name: SetGPUMeasureMode_True
+ * @tc.desc: Test SetGPUMeasureMode sets the mode to true
+ * @tc.type: FUNC
+ * @tc.require: 23790
+ */
+HWTEST_F(RSProfilerTrace3DTest, SetGPUMeasureMode_True, TestSize.Level1)
+{
+    RSProfiler::testing_ = true;
+    RSProfiler::SetGPUMeasureMode(true);
+    EXPECT_TRUE(RSProfiler::IsGPUMeasureMode());
+    RSProfiler::SetGPUMeasureMode(false);
+    EXPECT_FALSE(RSProfiler::IsGPUMeasureMode());
+}
+
+/*
+ * @tc.name: GetPatchedWatchdogTime_Disabled
+ * @tc.desc: Test GetPatchedWatchdogTime returns original value when trace3d is disabled
+ * @tc.type: FUNC
+ * @tc.require: 23790
+ */
+HWTEST_F(RSProfilerTrace3DTest, GetPatchedWatchdogTime_Disabled, TestSize.Level1)
+{
+    RSProfiler::testing_ = true;
+    constexpr uint32_t originalTime = 30;
+    uint32_t result = RSProfiler::GetPatchedWatchdogTime(originalTime);
+    EXPECT_EQ(result, originalTime);
+}
+
+/*
+ * @tc.name: IsTrace3DProfilerEnabled_DefaultFalse
+ * @tc.desc: Test IsTrace3DProfilerEnabled returns false when system property is not set
+ * @tc.type: FUNC
+ * @tc.require: 23790
+ */
+HWTEST_F(RSProfilerTrace3DTest, IsTrace3DProfilerEnabled_DefaultFalse, TestSize.Level1)
+{
+    RSProfiler::testing_ = true;
+    bool enabled = RSProfiler::IsTrace3DProfilerEnabled();
+    EXPECT_FALSE(enabled);
+}
+
+/*
+ * @tc.name: OnParallelRenderBegin_SetsGPUMeasureModeFalse
+ * @tc.desc: Test OnParallelRenderBegin sets GPU measure mode to false when trace3d is disabled
+ * @tc.type: FUNC
+ * @tc.require: 23790
+ */
+HWTEST_F(RSProfilerTrace3DTest, OnParallelRenderBegin_SetsGPUMeasureModeFalse, TestSize.Level1)
+{
+    RSProfiler::testing_ = true;
+    RSProfiler::SetGPUMeasureMode(true);
+    RSProfiler::OnParallelRenderBegin(100);
+    EXPECT_FALSE(RSProfiler::IsGPUMeasureMode());
+    RSProfiler::OnParallelRenderEnd(100);
+}
+
+/*
+ * @tc.name: OnParallelRenderEnd_SetsGPUMeasureModeFalse
+ * @tc.desc: Test OnParallelRenderEnd sets GPU measure mode to false
+ * @tc.type: FUNC
+ * @tc.require: 23790
+ */
+HWTEST_F(RSProfilerTrace3DTest, OnParallelRenderEnd_SetsGPUMeasureModeFalse, TestSize.Level1)
+{
+    RSProfiler::testing_ = true;
+    RSProfiler::SetGPUMeasureMode(true);
+    RSProfiler::OnParallelRenderEnd(200);
+    EXPECT_FALSE(RSProfiler::IsGPUMeasureMode());
+}
+
+/*
+ * @tc.name: Trace3DDebugScopeCreate_NullApi
+ * @tc.desc: Test Trace3DDebugScopeCreate with nullptr api returns nullptr
+ * @tc.type: FUNC
+ * @tc.require: 23790
+ */
+HWTEST_F(RSProfilerTrace3DTest, Trace3DDebugScopeCreate_NullApi, TestSize.Level1)
+{
+    RSProfiler::testing_ = true;
+    auto result = RSProfiler::Trace3DDebugScopeCreate(nullptr, 0);
+    EXPECT_EQ(result, nullptr);
+}
+
+/*
+ * @tc.name: GetTrace3DApi_ReturnsNullptrWhenDisabled
+ * @tc.desc: Test GetTrace3DApi returns nullptr when trace3d is not enabled
+ * @tc.type: FUNC
+ * @tc.require: 23790
+ */
+HWTEST_F(RSProfilerTrace3DTest, GetTrace3DApi_ReturnsNullptrWhenDisabled, TestSize.Level1)
+{
+    RSProfiler::testing_ = true;
+    const TRACE3D_CORE_API_TABLE* api = RSProfiler::GetTrace3DApi();
+    EXPECT_EQ(api, nullptr);
+}
+
+/*
+ * @tc.name: RedrawFrame_NoMainThread
+ * @tc.desc: Test RedrawFrame with null mainThread_ (sends failure message)
+ * @tc.type: FUNC
+ * @tc.require: 23790
+ */
+HWTEST_F(RSProfilerTrace3DTest, RedrawFrame_NoMainThread, TestSize.Level1)
+{
+    RSProfiler::testing_ = true;
+    ArgList args;
+    EXPECT_NO_FATAL_FAILURE(RSProfiler::RedrawFrame(args));
 }
 
 } // namespace OHOS::Rosen

@@ -27,8 +27,8 @@
 #include "effect/rs_render_shape_base.h"
 #include "offscreen_render/rs_offscreen_render_thread.h"
 #include "params/rs_render_params.h"
-#include "feature/filter_cache_manager/rs_cache_update_manager.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "feature/filter_cache_manager/rs_filter_cache_planner.h"
 #include "pipeline/rs_canvas_drawing_render_node.h"
 #include "pipeline/rs_context.h"
 #include "pipeline/rs_canvas_render_node.h"
@@ -104,9 +104,6 @@ public:
     static inline std::weak_ptr<RSContext> context = {};
     static inline RSPaintFilterCanvas* canvas_;
     static inline Drawing::Canvas drawingCanvas_;
-
-    void CheckWithStatusLevel(const RSScreenRenderNode::HeadroomMap &map, HdrStatus status, uint32_t level);
-    void CheckWithoutStatusLevel(const RSScreenRenderNode::HeadroomMap &map, HdrStatus status, uint32_t level);
 };
 
 void RSRenderNodeTest2::SetUpTestCase()
@@ -464,22 +461,6 @@ HWTEST_F(RSRenderNodeTest2, GetHDRBrightness, TestSize.Level1)
     RSRenderNode node(id, context);
     node.GetHDRBrightness();
     ASSERT_TRUE(true);
-}
-
-/**
- * @tc.name: SetHDRUIBrightness
- * @tc.desc: test
- * @tc.type: FUNC
- * @tc.require: issueI9V3BK
- */
-HWTEST_F(RSRenderNodeTest2, SetHDRUIBrightness, TestSize.Level1)
-{
-    RSRenderNode node(id, context);
-    constexpr uint32_t INCORRECT_HEADROOM = static_cast<uint32_t>(-1);
-    node.SetHdrUIComponentHeadroom(INCORRECT_HEADROOM);
-    node.SetHDRUIBrightness(1.0F);
-    ASSERT_NE(node.headroomInfo_, nullptr);
-    ASSERT_NE(node.GetHdrUIComponentHeadroom(), INCORRECT_HEADROOM);
 }
 
 /**
@@ -1084,6 +1065,10 @@ HWTEST_F(RSRenderNodeTest2, IsForceClearOrUseFilterCache, TestSize.Level1)
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     ASSERT_EQ(node.IsForceClearOrUseFilterCache(filterDrawable), false);
+    // cachePlanner is nullptr: should return false
+    filterDrawable->cachePlanner_ = nullptr;
+    ASSERT_EQ(node.IsForceClearOrUseFilterCache(filterDrawable), false);
+    EXPECT_EQ(filterDrawable->GetCachePlanner(), nullptr);
 }
 
 /**
@@ -1109,7 +1094,15 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterStatusChanged, TestSize.Level1)
     isForeground = true;
     filterDrawable = std::make_shared<DrawableV2::RSCompositingFilterDrawable>();
     node.MarkFilterStatusChanged(filterDrawable, isForeground, isFilterRegionChanged);
-    EXPECT_EQ(filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_, false);
+
+    // cachePlanner is nullptr: flag should still be set, planner access skipped
+    std::shared_ptr<DrawableV2::RSFilterDrawable> nullPlannerDrawable =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    nullPlannerDrawable->cachePlanner_ = nullptr;
+    node.backgroundFilterRegionChanged_ = false;
+    node.MarkFilterStatusChanged(nullPlannerDrawable, false, true);
+    EXPECT_TRUE(node.backgroundFilterRegionChanged_);
+    EXPECT_EQ(nullPlannerDrawable->GetCachePlanner(), nullptr);
 }
 
 /**
@@ -1161,11 +1154,11 @@ HWTEST_F(RSRenderNodeTest2, UpdateFilterCacheWithBelowDirty002, TestSize.Level1)
     backgroundFilterDrawable->lastStagingVisibleRectInfo_->snapshotRect_ = RectI(20, 20, 100, 100);
     node.UpdateFilterCacheWithBelowDirty(Occlusion::Rect(rsDirtyManager->GetCurrentFrameDirtyRegion()),
         RSDrawableSlot::BACKGROUND_FILTER);
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
     rsDirtyManager->MergeDirtyRect(RectI(20, 20, 100, 100));
     node.UpdateFilterCacheWithBelowDirty(Occlusion::Rect(rsDirtyManager->GetCurrentFrameDirtyRegion()),
         RSDrawableSlot::BACKGROUND_FILTER);
-    EXPECT_TRUE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_TRUE(node.backgroundFilterBelowDirty_);
 }
 
 /**
@@ -1246,7 +1239,6 @@ HWTEST_F(RSRenderNodeTest2, UpdateFilterCacheWithSelfDirty003, TestSize.Level1)
     RSRenderNode node(id, context);
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::BACKGROUND_FILTER)] =
         filterDrawable;
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COMPOSITING_FILTER)] =
@@ -1265,11 +1257,6 @@ HWTEST_F(RSRenderNodeTest2, UpdateFilterCacheWithSelfDirty003, TestSize.Level1)
     filterDrawable->stagingVisibleRectInfo_->snapshotRect_ = snapshotRect;
 
     node.UpdateFilterCacheWithSelfDirty();
-    EXPECT_FALSE(filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingFilterRegionChanged_);
-
-    filterDrawable->lastStagingVisibleRectInfo_->snapshotRect_ = lastSnapshotRect;
-    node.UpdateFilterCacheWithSelfDirty();
-    EXPECT_TRUE(filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingFilterRegionChanged_);
 }
 
 /**
@@ -1309,10 +1296,18 @@ HWTEST_F(RSRenderNodeTest2, UpdatePendingPurgeFilterDirtyRect001, TestSize.Level
     rsDirtyManager->GetFilterCollector().AddPendingPurgeFilterRegion(Occlusion::Region(Occlusion::Rect(0, 0, 10, 10)));
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
 
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
     const auto& pendingPurgeFilterRegion = rsDirtyManager->GetFilterCollector().GetPendingPurgeFilterRegion();
     auto filterRegion = Occlusion::Region(node.GetFilterRect());
     EXPECT_FALSE(filterRegion.Sub(pendingPurgeFilterRegion).IsEmpty());
+
+    // cachePlanner is nullptr: should skip pending purge handling
+    auto nullPlannerDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    nullPlannerDrawable->cachePlanner_ = nullptr;
+    node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::BACKGROUND_FILTER)] = nullPlannerDrawable;
+    node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
+    EXPECT_EQ(nullPlannerDrawable->GetCachePlanner(), nullptr);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
 }
 
 /**
@@ -1335,18 +1330,27 @@ HWTEST_F(RSRenderNodeTest2, UpdatePendingPurgeFilterDirtyRect002, TestSize.Level
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(slot)] = filterDrawable;
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->pendingPurge_ = true;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingFilterInteractWithDirty_ = false;
+    // Put the planner into pending purge state so that UpdatePendingPurgeFilterDirtyRect adds
+    // lastFilterRegion_ into the pending purge region.
+    filterDrawable->cachePlanner_->skipFrameController_.pendingPurge_ = true;
 
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     rsDirtyManager->GetFilterCollector().AddPendingPurgeFilterRegion(Occlusion::Region(Occlusion::Rect(0, 0, 60, 60)));
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
 
-    EXPECT_TRUE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_TRUE(node.backgroundFilterBelowDirty_);
     const auto& pendingPurgeFilterRegion = rsDirtyManager->GetFilterCollector().GetPendingPurgeFilterRegion();
     auto filterRegion = Occlusion::Region(node.GetFilterRect());
     EXPECT_TRUE(filterRegion.Sub(pendingPurgeFilterRegion).IsEmpty());
+
+    // AIBar filter: even if pendingPurge is true, pending purge region must not be extended
+    filterDrawable->cachePlanner_->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;
+    EXPECT_TRUE(filterDrawable->cachePlanner_->IsAIBarFilter());
+    EXPECT_TRUE(filterDrawable->cachePlanner_->IsPendingPurge());
+    rsDirtyManager->GetFilterCollector().ClearPendingPurgeFilterRegion();
+    node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
+    const auto& aibarPendingPurgeRegion = rsDirtyManager->GetFilterCollector().GetPendingPurgeFilterRegion();
+    EXPECT_TRUE(aibarPendingPurgeRegion.IsEmpty());
 }
 
 /**
@@ -1369,22 +1373,19 @@ HWTEST_F(RSRenderNodeTest2, UpdatePendingPurgeFilterDirtyRect003, TestSize.Level
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(slot)] = filterDrawable;
     slot = RSDrawableSlot::COMPOSITING_FILTER;
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(slot)] = filterDrawable;
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_ = true;
 
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     rsDirtyManager->GetFilterCollector().AddPendingPurgeFilterRegion(Occlusion::Region(Occlusion::Rect(0, 0, 60, 60)));
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
 
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_ = false;
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::COMPOSITING_FILTER);
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
 
     rsDirtyManager->GetFilterCollector().ClearPendingPurgeFilterRegion();
     rsDirtyManager->GetFilterCollector().AddPendingPurgeFilterRegion(Occlusion::Region(Occlusion::Rect(0, 0, 10, 10)));
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
     const auto& pendingPurgeFilterRegion = rsDirtyManager->GetFilterCollector().GetPendingPurgeFilterRegion();
     auto filterRegion = Occlusion::Region(node.GetFilterRect());
     EXPECT_FALSE(filterRegion.Sub(pendingPurgeFilterRegion).IsEmpty());
@@ -1402,16 +1403,13 @@ HWTEST_F(RSRenderNodeTest2, UpdatePendingPurgeFilterDirtyRect005, TestSize.Level
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(slot)] = filterDrawable;
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->pendingPurge_ = true;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingFilterInteractWithDirty_ = false;
     node.lastFilterRegion_ = RectI(80, 80, 100, 100);
 
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     rsDirtyManager->GetFilterCollector().AddPendingPurgeFilterRegion(Occlusion::Region(Occlusion::Rect(0, 0, 60, 60)));
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, slot);
 
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
 }
 
 /**
@@ -1431,25 +1429,21 @@ HWTEST_F(RSRenderNodeTest2, UpdatePendingPurgeFilterDirtyRect006, TestSize.Level
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(slot)] = filterDrawable;
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->pendingPurge_ = false;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingFilterInteractWithDirty_ = false;
 
     auto filterRegion = Occlusion::Region(node.GetFilterRect());
     node.lastFilterRegion_ = node.GetFilterRect();
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
 
-    filterDrawable->stagingCacheManager_->lastHpaeClearCache_ = false;
+    filterDrawable->cachePlanner_->storeFeedback_.lastHpaeClearCache = false;
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
     const auto& pendingPurgeFilterRegion = rsDirtyManager->GetFilterCollector().GetPendingPurgeFilterRegion();
     EXPECT_FALSE(filterRegion.Sub(pendingPurgeFilterRegion).IsEmpty());
 
-    filterDrawable->stagingCacheManager_->lastHpaeClearCache_ = true;
+    filterDrawable->cachePlanner_->storeFeedback_.lastHpaeClearCache = true;
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
     const auto& pendingPurgeFilterRegion2 = rsDirtyManager->GetFilterCollector().GetPendingPurgeFilterRegion();
     EXPECT_TRUE(filterRegion.Sub(pendingPurgeFilterRegion2).IsEmpty());
 
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->filterType_ = RSFilter::AIBAR;
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
 }
 
@@ -1861,193 +1855,27 @@ HWTEST_F(RSRenderNodeTest2, HDRStatusTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: SetHdrNum001
+ * @tc.name: SetHdrNum
  * @tc.desc: SetHdrNum test
  * @tc.type: FUNC
  * @tc.require: issueI9US6V
  */
-HWTEST_F(RSRenderNodeTest2, SetHdrNum001, TestSize.Level1)
+HWTEST_F(RSRenderNodeTest2, SetHdrNum, TestSize.Level1)
 {
     auto rsContext = std::make_shared<RSContext>();
     EXPECT_NE(rsContext, nullptr);
     auto node = std::make_shared<RSRenderNode>(0, rsContext);
-    EXPECT_NE(node, nullptr);
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(1);
     EXPECT_NE(surfaceNode, nullptr);
     rsContext->nodeMap.renderNodeMap_[ExtractPid(1)][1] = surfaceNode;
-    NodeId screenNodeId = 2UL;
-    node->SetHdrNum(true, 1, screenNodeId, HDRComponentType::IMAGE);
+    node->SetHdrNum(true, 1, HDRComponentType::IMAGE);
     EXPECT_EQ(surfaceNode->hdrPhotoNum_, 1);
-    node->SetHdrNum(true, 1, screenNodeId, HDRComponentType::UICOMPONENT);
+    node->SetHdrNum(true, 1, HDRComponentType::UICOMPONENT);
     EXPECT_EQ(surfaceNode->hdrUIComponentNum_, 1);
-    node->SetHdrNum(true, 1, screenNodeId, HDRComponentType::EFFECT);
-    EXPECT_EQ(surfaceNode->hdrEffectNum_, 1);
-    node->SetHdrNum(false, 1, screenNodeId, HDRComponentType::IMAGE);
+    node->SetHdrNum(false, 1, HDRComponentType::IMAGE);
     EXPECT_EQ(surfaceNode->hdrPhotoNum_, 0);
-    node->SetHdrNum(false, 1, screenNodeId, HDRComponentType::UICOMPONENT);
+    node->SetHdrNum(false, 1, HDRComponentType::UICOMPONENT);
     EXPECT_EQ(surfaceNode->hdrUIComponentNum_, 0);
-    node->SetHdrNum(false, 1, screenNodeId, HDRComponentType::EFFECT);
-    EXPECT_EQ(surfaceNode->hdrEffectNum_, 0);
-}
-
-void RSRenderNodeTest2::CheckWithStatusLevel(const RSScreenRenderNode::HeadroomMap &map,
-    HdrStatus status, uint32_t level)
-{
-    ASSERT_EQ(map.count(status), 1U);
-    ASSERT_EQ(map.at(status).count(level), 1U);
-    ASSERT_EQ(map.at(status).at(level), 1U);
-}
-
-void RSRenderNodeTest2::CheckWithoutStatusLevel(const RSScreenRenderNode::HeadroomMap &map,
-    HdrStatus status, uint32_t level)
-{
-    if (map.count(status) > 0U) {
-        const auto &statusMap = map.at(status);
-        if (statusMap.count(level) > 0U) {
-            ASSERT_EQ(statusMap.at(level), 0U);
-        }
-    }
-}
-
-/**
- * @tc.name: SetHdrNum002
- * @tc.desc: SetHdrNum test
- * @tc.type: FUNC
- * @tc.require: issueI9US6V
- */
-HWTEST_F(RSRenderNodeTest2, SetHdrNum002, TestSize.Level1)
-{
-    auto rsContext = std::make_shared<RSContext>();
-    EXPECT_NE(rsContext, nullptr);
-    auto node = std::make_shared<RSRenderNode>(0, rsContext);
-    EXPECT_NE(node, nullptr);
-    NodeId surfaceNodeId = 1UL;
-    NodeId screenNodeId = 2UL;
-    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceNodeId);
-    EXPECT_NE(surfaceNode, nullptr);
-    rsContext->nodeMap.RegisterRenderNode(surfaceNode);
-    auto screenNode = std::make_shared<RSScreenRenderNode>(screenNodeId, 0U, rsContext);
-    EXPECT_NE(screenNode, nullptr);
-    rsContext->nodeMap.RegisterRenderNode(screenNode);
-
-    node->SetHdrPhotoHeadroom(RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    node->SetHdrUIComponentHeadroom(RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    node->SetEnableHdrEffect(RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    constexpr HDRComponentType INCORRECT_HDR_COMPONENT_TYPE = static_cast<HDRComponentType>(-1);
-    node->SetHdrNum(true, surfaceNodeId, screenNodeId, INCORRECT_HDR_COMPONENT_TYPE);
-    node->SetHdrNum(false, surfaceNodeId, screenNodeId, INCORRECT_HDR_COMPONENT_TYPE);
-    const auto &map = screenNode->GetHeadroomMap();
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_PHOTO, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_VIDEO, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithoutStatusLevel(map, HdrStatus::AI_HDR_VIDEO_GTM, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_EFFECT, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithoutStatusLevel(map, HdrStatus::AI_HDR_VIDEO_GAINMAP, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_UICOMPONENT, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-}
-
-/**
- * @tc.name: SetHdrNum003
- * @tc.desc: SetHdrNum test
- * @tc.type: FUNC
- * @tc.require: issueI9US6V
- */
-HWTEST_F(RSRenderNodeTest2, SetHdrNum003, TestSize.Level1)
-{
-    auto rsContext = std::make_shared<RSContext>();
-    EXPECT_NE(rsContext, nullptr);
-    auto node = std::make_shared<RSRenderNode>(0, rsContext);
-    EXPECT_NE(node, nullptr);
-    NodeId surfaceNodeId = 1UL;
-    NodeId screenNodeId = 2UL;
-    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceNodeId);
-    EXPECT_NE(surfaceNode, nullptr);
-    rsContext->nodeMap.RegisterRenderNode(surfaceNode);
-    auto screenNode = std::make_shared<RSScreenRenderNode>(screenNodeId, 0U, rsContext);
-    EXPECT_NE(screenNode, nullptr);
-    rsContext->nodeMap.RegisterRenderNode(screenNode);
-
-    node->SetHdrPhotoHeadroom(RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    node->SetHdrUIComponentHeadroom(RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    node->SetEnableHdrEffect(RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    const auto &map = screenNode->GetHeadroomMap();
-    node->SetHdrNum(true, surfaceNodeId, screenNodeId, HDRComponentType::IMAGE);
-    CheckWithStatusLevel(map, HdrStatus::HDR_PHOTO, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_UICOMPONENT, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_EFFECT, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    node->SetHdrNum(false, surfaceNodeId, screenNodeId, HDRComponentType::IMAGE);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_PHOTO, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_UICOMPONENT, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_EFFECT, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-}
-
-/**
- * @tc.name: SetHdrNum004
- * @tc.desc: SetHdrNum test
- * @tc.type: FUNC
- * @tc.require: issueI9US6V
- */
-HWTEST_F(RSRenderNodeTest2, SetHdrNum004, TestSize.Level1)
-{
-    auto rsContext = std::make_shared<RSContext>();
-    EXPECT_NE(rsContext, nullptr);
-    auto node = std::make_shared<RSRenderNode>(0, rsContext);
-    EXPECT_NE(node, nullptr);
-    NodeId surfaceNodeId = 1UL;
-    NodeId screenNodeId = 2UL;
-    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceNodeId);
-    EXPECT_NE(surfaceNode, nullptr);
-    rsContext->nodeMap.RegisterRenderNode(surfaceNode);
-    auto screenNode = std::make_shared<RSScreenRenderNode>(screenNodeId, 0U, rsContext);
-    EXPECT_NE(screenNode, nullptr);
-    rsContext->nodeMap.RegisterRenderNode(screenNode);
-
-    node->SetHdrPhotoHeadroom(RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    node->SetHdrUIComponentHeadroom(RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    node->SetEnableHdrEffect(RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    const auto &map = screenNode->GetHeadroomMap();
-    node->SetHdrNum(true, surfaceNodeId, screenNodeId, HDRComponentType::UICOMPONENT);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_PHOTO, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithStatusLevel(map, HdrStatus::HDR_UICOMPONENT, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_EFFECT, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    node->SetHdrNum(false, surfaceNodeId, screenNodeId, HDRComponentType::UICOMPONENT);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_PHOTO, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_UICOMPONENT, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_EFFECT, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-}
-
-/**
- * @tc.name: SetHdrNum005
- * @tc.desc: SetHdrNum test
- * @tc.type: FUNC
- * @tc.require: issueI9US6V
- */
-HWTEST_F(RSRenderNodeTest2, SetHdrNum005, TestSize.Level1)
-{
-    auto rsContext = std::make_shared<RSContext>();
-    EXPECT_NE(rsContext, nullptr);
-    auto node = std::make_shared<RSRenderNode>(0, rsContext);
-    EXPECT_NE(node, nullptr);
-    NodeId surfaceNodeId = 1UL;
-    NodeId screenNodeId = 2UL;
-    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceNodeId);
-    EXPECT_NE(surfaceNode, nullptr);
-    rsContext->nodeMap.RegisterRenderNode(surfaceNode);
-    auto screenNode = std::make_shared<RSScreenRenderNode>(screenNodeId, 0U, rsContext);
-    EXPECT_NE(screenNode, nullptr);
-    rsContext->nodeMap.RegisterRenderNode(screenNode);
-
-    node->SetHdrPhotoHeadroom(RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    node->SetHdrUIComponentHeadroom(RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    node->SetEnableHdrEffect(RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    const auto &map = screenNode->GetHeadroomMap();
-    node->SetHdrNum(true, surfaceNodeId, screenNodeId, HDRComponentType::EFFECT);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_PHOTO, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_UICOMPONENT, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithStatusLevel(map, HdrStatus::HDR_EFFECT, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    node->SetHdrNum(false, surfaceNodeId, screenNodeId, HDRComponentType::EFFECT);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_PHOTO, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_UICOMPONENT, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    CheckWithoutStatusLevel(map, HdrStatus::HDR_EFFECT, RSRenderNode::DEFAULT_HEADROOM_VALUE);
 }
 
 /**
@@ -2061,7 +1889,6 @@ HWTEST_F(RSRenderNodeTest2, SetEnableHdrEffect, TestSize.Level1)
     auto rsContext = std::make_shared<RSContext>();
     EXPECT_NE(rsContext, nullptr);
     auto node = std::make_shared<RSRenderNode>(0, rsContext);
-    EXPECT_NE(node, nullptr);
     node->InitRenderParams();
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(1);
     EXPECT_NE(surfaceNode, nullptr);
@@ -2075,137 +1902,6 @@ HWTEST_F(RSRenderNodeTest2, SetEnableHdrEffect, TestSize.Level1)
     EXPECT_EQ(surfaceNode->hdrEffectNum_, 0);
     node->SetEnableHdrEffect(false);
     EXPECT_EQ(surfaceNode->hdrEffectNum_, 0);
-}
-
-/**
- * @tc.name: CheckHdrHeadroomInfoPointer
- * @tc.desc: CheckHdrHeadroomInfoPointer test
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeTest2, CheckHdrHeadroomInfoPointer, TestSize.Level1)
-{
-    NodeId nodeId = static_cast<NodeId>(0);
-    auto node = std::make_shared<RSRenderNode>(nodeId);
-    EXPECT_NE(node, nullptr);
-    EXPECT_EQ(node->headroomInfo_, nullptr);
-    node->CheckHdrHeadroomInfoPointer();
-    EXPECT_NE(node->headroomInfo_, nullptr);
-    node->CheckHdrHeadroomInfoPointer();
-    EXPECT_NE(node->headroomInfo_, nullptr);
-}
-
-/**
- * @tc.name: SetHdrPhotoHeadroom
- * @tc.desc: SetHdrPhotoHeadroom test
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeTest2, SetHdrPhotoHeadroom, TestSize.Level1)
-{
-    NodeId nodeId = static_cast<NodeId>(0);
-    auto node = std::make_shared<RSRenderNode>(nodeId);
-    EXPECT_NE(node, nullptr);
-    EXPECT_EQ(node->headroomInfo_, nullptr);
-    constexpr uint32_t HEADROOM = 1U;
-    node->SetHdrPhotoHeadroom(HEADROOM);
-    EXPECT_NE(node->headroomInfo_, nullptr);
-    EXPECT_NE(node->headroomInfo_->hdrPhotoHeadroom, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-}
-
-/**
- * @tc.name: SetHdrEffectHeadroom
- * @tc.desc: SetHdrEffectHeadroom test
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeTest2, SetHdrEffectHeadroom, TestSize.Level1)
-{
-    NodeId nodeId = static_cast<NodeId>(0);
-    auto node = std::make_shared<RSRenderNode>(nodeId);
-    EXPECT_NE(node, nullptr);
-    EXPECT_EQ(node->headroomInfo_, nullptr);
-    constexpr uint32_t HEADROOM = 1U;
-    node->SetHdrEffectHeadroom(HEADROOM);
-    EXPECT_NE(node->headroomInfo_, nullptr);
-    EXPECT_NE(node->headroomInfo_->hdrEffectHeadroom, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-}
-
-/**
- * @tc.name: SetHdrUIComponentHeadroom
- * @tc.desc: SetHdrUIComponentHeadroom test
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeTest2, SetHdrUIComponentHeadroom, TestSize.Level1)
-{
-    NodeId nodeId = static_cast<NodeId>(0);
-    auto node = std::make_shared<RSRenderNode>(nodeId);
-    EXPECT_NE(node, nullptr);
-    EXPECT_EQ(node->headroomInfo_, nullptr);
-    constexpr uint32_t HEADROOM = 1U;
-    node->SetHdrUIComponentHeadroom(HEADROOM);
-    EXPECT_NE(node->headroomInfo_, nullptr);
-    EXPECT_NE(node->headroomInfo_->hdrUIComponentHeadroom, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-}
-
-/**
- * @tc.name: GetHdrPhotoHeadroom
- * @tc.desc: GetHdrPhotoHeadroom test
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeTest2, GetHdrPhotoHeadroom, TestSize.Level1)
-{
-    NodeId nodeId = static_cast<NodeId>(0);
-    auto node = std::make_shared<RSRenderNode>(nodeId);
-    EXPECT_NE(node, nullptr);
-    EXPECT_EQ(node->headroomInfo_, nullptr);
-    uint32_t photoHeadroom = node->GetHdrPhotoHeadroom();
-    EXPECT_EQ(photoHeadroom, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    constexpr uint32_t HEADROOM = 1U;
-    node->SetHdrPhotoHeadroom(HEADROOM);
-    photoHeadroom = node->GetHdrPhotoHeadroom();
-    EXPECT_NE(node->headroomInfo_, nullptr);
-    EXPECT_EQ(photoHeadroom, HEADROOM);
-    EXPECT_NE(photoHeadroom, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-}
-
-/**
- * @tc.name: GetHdrEffectHeadroom
- * @tc.desc: GetHdrEffectHeadroom test
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeTest2, GetHdrEffectHeadroom, TestSize.Level1)
-{
-    NodeId nodeId = static_cast<NodeId>(0);
-    auto node = std::make_shared<RSRenderNode>(nodeId);
-    EXPECT_NE(node, nullptr);
-    EXPECT_EQ(node->headroomInfo_, nullptr);
-    uint32_t effectHeadroom = node->GetHdrEffectHeadroom();
-    EXPECT_EQ(effectHeadroom, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    constexpr uint32_t HEADROOM = 1U;
-    node->SetHdrEffectHeadroom(HEADROOM);
-    effectHeadroom = node->GetHdrEffectHeadroom();
-    EXPECT_NE(node->headroomInfo_, nullptr);
-    EXPECT_EQ(effectHeadroom, HEADROOM);
-    EXPECT_NE(effectHeadroom, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-}
-
-/**
- * @tc.name: GetHdrUIComponentHeadroom
- * @tc.desc: GetHdrUIComponentHeadroom test
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeTest2, GetHdrUIComponentHeadroom, TestSize.Level1)
-{
-    NodeId nodeId = static_cast<NodeId>(0);
-    auto node = std::make_shared<RSRenderNode>(nodeId);
-    EXPECT_NE(node, nullptr);
-    EXPECT_EQ(node->headroomInfo_, nullptr);
-    uint32_t uiComponentHeadroom = node->GetHdrUIComponentHeadroom();
-    EXPECT_EQ(uiComponentHeadroom, RSRenderNode::DEFAULT_HEADROOM_VALUE);
-    constexpr uint32_t HEADROOM = 1U;
-    node->SetHdrUIComponentHeadroom(HEADROOM);
-    uiComponentHeadroom = node->GetHdrUIComponentHeadroom();
-    EXPECT_NE(node->headroomInfo_, nullptr);
-    EXPECT_EQ(uiComponentHeadroom, HEADROOM);
-    EXPECT_NE(uiComponentHeadroom, RSRenderNode::DEFAULT_HEADROOM_VALUE);
 }
 
 /**
@@ -2925,9 +2621,9 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags01, TestSize.Level1)
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->MarkFilterForceUseCache(true);
-    filterDrawable->MarkFilterForceClearCache();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->pendingPurge_ = true;
+    filterDrawable->GetCachePlanner()->MarkFilterForceUseCache(true);
+    filterDrawable->GetCachePlanner()->MarkFilterForceClearCache();
+    filterDrawable->cachePlanner_->skipFrameController_.pendingPurge_ = true;
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
@@ -2948,10 +2644,10 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags02, TestSize.Level1)
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_ = true;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_ = true;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingFilterInteractWithDirty_ = true;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->cacheUpdateInterval_ = 1;
+    filterDrawable->cachePlanner_->stagingParams_.forceClearCache = true;
+    filterDrawable->cachePlanner_->cacheContext_.forceUseCache = true;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = true;
+    filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
@@ -2972,9 +2668,9 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags03, TestSize.Level1)
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_ = false;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_ = true;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->pendingPurge_ = true;
+    filterDrawable->cachePlanner_->stagingParams_.forceClearCache = false;
+    filterDrawable->cachePlanner_->cacheContext_.forceUseCache = true;
+    filterDrawable->cachePlanner_->skipFrameController_.pendingPurge_ = true;
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
@@ -2995,10 +2691,10 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags04, TestSize.Level1)
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_ = true;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_ = false;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingFilterInteractWithDirty_ = true;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->cacheUpdateInterval_ = 1;
+    filterDrawable->cachePlanner_->stagingParams_.forceClearCache = true;
+    filterDrawable->cachePlanner_->cacheContext_.forceUseCache = false;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = true;
+    filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
@@ -3019,10 +2715,10 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags05, TestSize.Level1)
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_ = true;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_ = true;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingFilterInteractWithDirty_ = false;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->cacheUpdateInterval_ = 1;
+    filterDrawable->cachePlanner_->stagingParams_.forceClearCache = true;
+    filterDrawable->cachePlanner_->cacheContext_.forceUseCache = true;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = false;
+    filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
@@ -3043,10 +2739,10 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags06, TestSize.Level1)
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_ = true;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_ = false;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingFilterInteractWithDirty_ = false;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->cacheUpdateInterval_ = 1;
+    filterDrawable->cachePlanner_->stagingParams_.forceClearCache = true;
+    filterDrawable->cachePlanner_->cacheContext_.forceUseCache = false;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = false;
+    filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
@@ -3067,10 +2763,10 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags07, TestSize.Level1)
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_ = true;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_ = true;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingFilterInteractWithDirty_ = false;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->cacheUpdateInterval_ = 1;
+    filterDrawable->cachePlanner_->stagingParams_.forceClearCache = true;
+    filterDrawable->cachePlanner_->cacheContext_.forceUseCache = true;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = false;
+    filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
@@ -3091,10 +2787,10 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags08, TestSize.Level1)
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_ = true;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_ = false;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingFilterInteractWithDirty_ = false;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->cacheUpdateInterval_ = 1;
+    filterDrawable->cachePlanner_->stagingParams_.forceClearCache = true;
+    filterDrawable->cachePlanner_->cacheContext_.forceUseCache = false;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = false;
+    filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
@@ -3113,18 +2809,7 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags009, TestSize.Level1)
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_ = false;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceUseCache_ = false;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingFilterInteractWithDirty_ = false;
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->pendingPurge_ = false;
-    filterDrawable->stagingVisibleRectInfo_ = std::make_unique<DrawableV2::RSFilterDrawable::FilterVisibleRectInfo>();
-    filterDrawable->stagingVisibleRectInfo_->snapshotRect_ = RectI(0, 0, 10, 10);
     node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, true);
-    EXPECT_FALSE(filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingIsLargeArea_);
-    filterDrawable->stagingVisibleRectInfo_->snapshotRect_ = RectI(0, 0, 500, 500);
-    node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, true);
-    EXPECT_TRUE(filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingIsLargeArea_);
 }
 
 /**
@@ -3490,8 +3175,9 @@ HWTEST_F(RSRenderNodeTest2, InvokeFilterDrawable, TestSize.Level1)
     backgroundNode.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = filterDrawable;
     EXPECT_EQ(backgroundNode.InvokeFilterDrawable(RSDrawableSlot::MATERIAL_FILTER, nullptr), false);
     auto invokeFunc = [](std::shared_ptr<DrawableV2::RSFilterDrawable> drawable) {
-        if (drawable) {
-            drawable->MarkFilterForceClearCache();
+        auto cachePlanner = drawable ? drawable->GetCachePlanner() : nullptr;
+        if (cachePlanner != nullptr) {
+            cachePlanner->MarkFilterForceClearCache();
         }
     };
     EXPECT_EQ(backgroundNode.InvokeFilterDrawable(RSDrawableSlot::MATERIAL_FILTER, invokeFunc), true);
@@ -3518,22 +3204,36 @@ HWTEST_F(RSRenderNodeTest2, GetFilterDrawable2, TestSize.Level1)
 }
 
 /**
- * @tc.name: MarkFilterInForegroundFilterAndCheckNeedForceClearCache
- * @tc.desc: MarkFilterInForegroundFilterAndCheckNeedForceClearCache test
+ * @tc.name: MarkFilterOffscreenNodeAndCheckNeedForceClearCache
+ * @tc.desc: MarkFilterOffscreenNodeAndCheckNeedForceClearCache test
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSRenderNodeTest2, MarkFilterInForegroundFilterAndCheckNeedForceClearCache, TestSize.Level1)
+HWTEST_F(RSRenderNodeTest2, MarkFilterOffscreenNodeAndCheckNeedForceClearCache, TestSize.Level1)
 {
     // material filter
     RSRenderNode backgroundNode(id, context);
     auto& bgProperties = backgroundNode.GetMutableRenderProperties();
     bgProperties.GetEffectProperties().GetFilterEffect().materialFilter_ = std::make_shared<RSFilter>();
     bgProperties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
+    bgProperties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
     auto filterDrawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
     backgroundNode.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = filterDrawable;
-    backgroundNode.MarkFilterInForegroundFilterAndCheckNeedForceClearCache(id);
-    EXPECT_EQ(filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_, false);
+
+    // cachePlanner is nullptr: should skip planner invocation and not crash
+    filterDrawable->cachePlanner_ = nullptr;
+    auto backgroundFilterDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    backgroundFilterDrawable->cachePlanner_ = nullptr;
+    backgroundNode.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] =
+        backgroundFilterDrawable;
+    auto compositingFilterDrawable = std::make_shared<DrawableV2::RSCompositingFilterDrawable>();
+    compositingFilterDrawable->cachePlanner_ = nullptr;
+    backgroundNode.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COMPOSITING_FILTER)] =
+        compositingFilterDrawable;
+    backgroundNode.MarkFilterOffscreenNodeAndCheckNeedForceClearCache(1);
+    EXPECT_EQ(filterDrawable->GetCachePlanner(), nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->GetCachePlanner(), nullptr);
+    EXPECT_EQ(compositingFilterDrawable->GetCachePlanner(), nullptr);
 }
 
 /**

@@ -27,11 +27,11 @@ compile_check_file = [
     ('rs_render_node_drawable.cpp', '::OnDraw(Drawing::Canvas& canvas)', 'RSParallelManager::Singleton().OnDrawNodeDrawable'),
 ]
 compile_check_groundtruth = [
-    ['rs_logical_display_render_node_drawable.cpp', 125, 240],
-    ['rs_surface_render_node_drawable.cpp', 860, 1035],
+    ['rs_logical_display_render_node_drawable.cpp', 125, 220],
+    ['rs_surface_render_node_drawable.cpp', 756, 929],
     ['rs_canvas_render_node_drawable.cpp', 81, 143],
-    ['rs_effect_render_node_drawable.cpp', 35, 88],
-    ['rs_render_node_drawable.cpp', 137, 168],
+    ['rs_effect_render_node_drawable.cpp', 38, 91],
+    ['rs_render_node_drawable.cpp', 143, 171],
 ]
 
 
@@ -62,6 +62,7 @@ def code_check(code_record):
             return real == groundtruth
     return False
 
+
 def main():
     # Code Status
     print("[Compile Check Result]")
@@ -69,16 +70,16 @@ def main():
     for check, start_flag, end_flag in compile_check_file:
         file_path = os.path.join(compile_check_file_prefix, check)
         line_numbers = find_lines_in_file(file_path, start_flag, end_flag)
-        code_record = [ check ] + line_numbers
-        code_records += [ code_record ]
-        print(code_record, end = ',\n')
+        code_record = [check] + line_numbers
+        code_records += [code_record]
+        print(code_record, end=',\n')
     # Code Check
     print("[Function Modified]")
     passed = True
     for code_record in code_records:
         if code_check(code_record) == False:
             print(code_record[0], "OnDraw has been modified! \
-                            Please contact with ZhouYiyang 00945878, WeiPeizheng 00849484 CodeReview.")
+                            Please contact with Committer!")
             passed = False
     if passed == False:
         sys.exit(-1)

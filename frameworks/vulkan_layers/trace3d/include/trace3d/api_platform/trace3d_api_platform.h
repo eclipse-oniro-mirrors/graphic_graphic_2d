@@ -24,7 +24,8 @@
 
 #define TRACE3D_CAPTURE_LIB_NAME "libVkLayer_Trace3DCapture.so"
 
-#define TRACE3D_LAYER_PARAM      "trace3d.layer"
+#define TRACE3D_LAYER_PARAM "trace3d.layer"
+#define TRACE3D_LAYER_PARAM_PERSIST "persist.trace3d.layer"
 
 namespace trace3d::api {
 

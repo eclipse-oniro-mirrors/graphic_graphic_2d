@@ -19,9 +19,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
-#include <vector>
+#include <securec.h>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #if _MSC_VER
 #elif defined(__clang__)
@@ -36,6 +39,9 @@
 #define TRACE3D_API_VERSION_MAJOR(__ver) (((__ver)>>16)&255)
 #define TRACE3D_API_VERSION_MINOR(__ver) (((__ver)>>8)&255)
 #define TRACE3D_API_VERSION_PATCH(__ver) ((__ver)&255)
+
+#define TRACE3D_PROFILER_ENABLED_PARAM          "graphic.profiler.trace3d.enabled"
+#define TRACE3D_PROFILER_ENABLED_PARAM_PERSIST  "persist.graphic.profiler.trace3d.enabled"
 
 #pragma pack(push, 1)
 struct TRACE3D_API_TABLE_HEADER {
@@ -56,7 +62,7 @@ namespace trace3d::api {
 
 constexpr uint8_t CORE_VER_MAJOR = 0;
 constexpr uint8_t CORE_VER_MINOR = 1;
-constexpr uint8_t CORE_VER_PATCH = 9;
+constexpr uint8_t CORE_VER_PATCH = 12;
 
 #define TRACE3D_CORE_API_VERSION \
     TRACE3D_API_VERSION(trace3d::api::CORE_VER_MAJOR, trace3d::api::CORE_VER_MINOR, trace3d::api::CORE_VER_PATCH)
@@ -326,6 +332,9 @@ enum Trace3DCoreDebugTagParamType : uint8_t {
     TRACE3D_CORE_DEBUG_TAG_PARAM_REPLAY_THREAD = 1,
     TRACE3D_CORE_DEBUG_TAG_PARAM_WM_NODE = 2,
     TRACE3D_CORE_DEBUG_TAG_PARAM_WM_FRAME = 3,
+    TRACE3D_CORE_DEBUG_TAG_PARAM_WM_GE_FILTER = 4,
+    TRACE3D_CORE_DEBUG_TAG_PARAM_WM_SHADER_GENERATOR_PIPELINE = 5,
+    TRACE3D_CORE_DEBUG_TAG_PARAM_WM_SHADER_GENERATOR_STAGES = 6,
 
     TRACE3D_CORE_DEBUG_TAG_PARAM_COUNT
 };
@@ -342,6 +351,9 @@ struct Trace3DCoreDebugTagParamValue {
         } unknown;
         struct {
             uint16_t id;
+            uint8_t reserved;
+            uint8_t valid; // mean 0-invalid, 1-valid
+            uint32_t callNo;
         } replayThread;
         struct {
             uint64_t id;
@@ -349,6 +361,21 @@ struct Trace3DCoreDebugTagParamValue {
         struct {
             uint64_t number;
         } wmFrame;
+        struct {
+            uint64_t id;
+        } wmGEFilter;
+        struct {
+            uint64_t pipelineKey;
+            uint64_t shaderKey;
+        } wmShaderGeneratorPipeline;
+        struct {
+            uint64_t vsHash;
+            uint64_t fsHash;
+            uint64_t csHash;
+            bool vsSpirvGenerated;
+            bool fsSpirvGenerated;
+            bool csSpirvGenerated;
+        } wmShaderGeneratorStages;
     };
 };
 #pragma pack(pop)
@@ -412,7 +439,12 @@ struct Trace3DGPUImageLevelInfo {
     uint64_t imageMemoryOffset{ 0 };
     uint32_t imageMemorySizeBytes{ 0 };
     uint64_t nativeBuffer{ 0 };
-    uint8_t reserved[32] = {};
+    uint8_t faceCount{ 0 };
+    uint16_t layerCount{ 0 };
+    uint32_t origFormat{ 0 };
+    uint32_t origImageMemorySizeBytes{ 0 };
+    uint32_t stride { 0 };
+    uint8_t reserved[17] = {};
 };
 #pragma pack(pop)
 static_assert(sizeof(Trace3DGPUImageLevelInfo)==64, "Incorrect Trace3D proto struct size");
@@ -527,7 +559,11 @@ enum Trace3DCoreParamType : uint8_t {
     TRACE3D_CORE_PARAM_STAT_FLAGS = 21, // UINT64
     TRACE3D_CORE_PARAM_LOG_FLAGS = 22, // UINT64
     TRACE3D_CORE_PARAM_METRIC_FLAGS = 23, // UINT64
+    TRACE3D_CORE_PARAM_PERFORMANCE_MEASURE_FLAGS = 24, // UINT32
 };
+
+// bitmask of TRACE3D_CORE_PARAM_PERFORMANCE_MEASURE_FLAGS (UINT32)
+constexpr uint32_t TRACE3D_CORE_PERFORMANCE_MEASURE_FLAG_GPU = 0x4; // UINT32
 
 #pragma pack(push, 1)
 struct Trace3DCoreParamValue {
@@ -540,6 +576,76 @@ static_assert(sizeof(Trace3DCoreParamValue)==34, "Incorrect Trace3D proto struct
 
 typedef trace3d::api::RetCode (* pTRACE3D_CoreGetParam)(Trace3DCoreParamType type, Trace3DCoreParamValue *paramValue);
 typedef trace3d::api::RetCode (* pTRACE3D_CoreUpdateParam)(const Trace3DCoreParamValue *paramValue);
+
+// 0.1.10
+typedef trace3d::api::RetCode (* pTRACE3D_CoreGPURequestGLTextureTarget)(
+    uint32_t target, const Trace3DRect2D *pTexRect, uint32_t *pLevelCountOut,
+    uint32_t level, uint8_t face, uint16_t layer, Trace3DGPUImageLevelInfo *pLevelInfoOut,
+    size_t maxDataBytes, size_t *pDataBytesOut, void *pDataOut);
+
+typedef trace3d::api::RetCode (* pTRACE3D_CoreGPURequestGLTexture2)(
+    void *context, uint32_t texture, const Trace3DRect2D *pTexRect, uint32_t *pLevelCountOut,
+    uint32_t level, uint8_t face, uint16_t layer, Trace3DGPUImageLevelInfo *pLevelInfoOut,
+    size_t maxDataBytes, size_t *pDataBytesOut, void *pDataOut);
+
+typedef trace3d::api::RetCode (* pTRACE3D_CoreGPURequestGLBufferTarget)(
+    uint32_t target, const Trace3DDataViewInfo *pBufferView, Trace3DGPUBufferInfo *pInfoOut,
+    size_t maxDataBytes, size_t *pDataBytesOut, void *pDataOut);
+
+// 0.1.11
+typedef trace3d::api::RetCode (* pTRACE3D_CoreGPURequestVkImage2)(
+    void *device, void *image, const Trace3DRect2D *pImageRect, uint32_t *pLevelCountOut,
+    uint32_t level, uint32_t layer, Trace3DGPUImageLevelInfo *pLevelInfoOut,
+    size_t maxDataBytes, size_t *pDataBytesOut, void *pDataOut);
+
+typedef void (* pTRACE3D_CorePopulateResources)(
+    size_t count, const Trace3DGPUResourceType *pTypes,
+    const uint64_t *pHandles, void *pStorageOut);
+
+typedef trace3d::api::RetCode (* pTRACE3D_CorePopulateTemporalResources)(
+    void *device, pTRACE3D_CorePopulateResources populateResources, void *pStorageOut);
+
+// 0.1.12
+//
+enum Trace3DCoreDebugStringParamType : uint8_t {
+    TRACE3D_CORE_DEBUG_STRING_PARAM_UNKNOWN = 0,
+    TRACE3D_CORE_DEBUG_STRING_PARAM_WM_GE_FILTER_NAME = 1,
+    TRACE3D_CORE_DEBUG_STRING_PARAM_WM_SHADER_GENERATOR_STAGE_CODE = 2,
+    TRACE3D_CORE_DEBUG_STRING_PARAM_WM_SHADER_GENERATOR_STAGE_INFO = 3,
+    TRACE3D_CORE_DEBUG_STRING_PARAM_WM_SHADER_GENERATOR_PIPELINE_INFO = 4,
+
+    TRACE3D_CORE_DEBUG_STRING_PARAM_COUNT
+};
+
+typedef uint64_t Trace3DCoreDebugStringParamKey;
+
+typedef trace3d::api::RetCode (*pTRACE3D_CoreDebugTracePoolGlobalSetStringParam)(uint32_t tagPool,
+    Trace3DCoreDebugStringParamType paramType, Trace3DCoreDebugStringParamKey paramKey,
+    const char *pParamValue);
+typedef trace3d::api::RetCode (*pTRACE3D_CoreDebugTracePoolGlobalGetStringParam)(uint32_t tagPool,
+    Trace3DCoreDebugStringParamType paramType, Trace3DCoreDebugStringParamKey paramKey,
+    const char **ppParamValue);
+typedef trace3d::api::RetCode (*pTRACE3D_CoreDebugTracePoolGlobalResetStringParam)(uint32_t tagPool,
+    Trace3DCoreDebugStringParamType paramType);
+typedef trace3d::api::RetCode (*pTRACE3D_CoreDebugTracePoolGlobalGetStringParamCount)(uint32_t tagPool,
+    Trace3DCoreDebugStringParamType paramType, uint32_t *pParamCount);
+typedef trace3d::api::RetCode (*pTRACE3D_CoreDebugTracePoolGlobalGetStringParamKey)(uint32_t tagPool,
+    Trace3DCoreDebugStringParamType paramType, uint32_t paramIndex,
+    Trace3DCoreDebugStringParamKey *pParamKey);
+
+typedef trace3d::api::RetCode (*pTRACE3D_CoreDebugTracePoolSetStringParam)(uint32_t tagPool,
+    Trace3DCoreDebugStringParamType paramType, Trace3DCoreDebugStringParamKey paramKey,
+    const char *pParamValue);
+typedef trace3d::api::RetCode (*pTRACE3D_CoreDebugTracePoolGetStringParam)(uint32_t tagPool,
+    Trace3DCoreDebugStringParamType paramType, Trace3DCoreDebugStringParamKey paramKey,
+    const char **ppParamValue);
+typedef trace3d::api::RetCode (*pTRACE3D_CoreDebugTracePoolResetStringParam)(uint32_t tagPool,
+    Trace3DCoreDebugStringParamType paramType);
+typedef trace3d::api::RetCode (*pTRACE3D_CoreDebugTracePoolGetStringParamCount)(uint32_t tagPool,
+    Trace3DCoreDebugStringParamType paramType, uint32_t *pParamCount);
+typedef trace3d::api::RetCode (*pTRACE3D_CoreDebugTracePoolGetStringParamKey)(uint32_t tagPool,
+    Trace3DCoreDebugStringParamType paramType, uint32_t paramIndex,
+    Trace3DCoreDebugStringParamKey *pParamKey);
 
 // Core API Table
 
@@ -651,6 +757,27 @@ struct TRACE3D_CORE_API_TABLE {
     pTRACE3D_CoreResetStatisticTime                         ResetStatisticTime{nullptr};
     pTRACE3D_CoreGetParam                                   GetParam{nullptr};
     pTRACE3D_CoreUpdateParam                                UpdateParam{nullptr};
+
+    // 0.1.10
+    pTRACE3D_CoreGPURequestGLTextureTarget                  GPURequestGLTextureTarget{nullptr};
+    pTRACE3D_CoreGPURequestGLTexture2                       GPURequestGLTexture2{nullptr};
+    pTRACE3D_CoreGPURequestGLBufferTarget                   GPURequestGLBufferTarget{nullptr};
+
+    // 0.1.11
+    pTRACE3D_CoreGPURequestVkImage2                         CoreGPURequestVkImage2{nullptr};
+    pTRACE3D_CorePopulateTemporalResources                  CorePopulateTemporalResources{nullptr};
+
+    // 0.1.12
+    pTRACE3D_CoreDebugTracePoolGlobalSetStringParam         DebugTracePoolGlobalSetStringParam{nullptr};
+    pTRACE3D_CoreDebugTracePoolGlobalGetStringParam         DebugTracePoolGlobalGetStringParam{nullptr};
+    pTRACE3D_CoreDebugTracePoolGlobalResetStringParam       DebugTracePoolGlobalResetStringParam{nullptr};
+    pTRACE3D_CoreDebugTracePoolGlobalGetStringParamCount    DebugTracePoolGlobalGetStringParamCount{nullptr};
+    pTRACE3D_CoreDebugTracePoolGlobalGetStringParamKey      DebugTracePoolGlobalGetStringParamKey{nullptr};
+    pTRACE3D_CoreDebugTracePoolSetStringParam               DebugTracePoolSetStringParam{nullptr};
+    pTRACE3D_CoreDebugTracePoolGetStringParam               DebugTracePoolGetStringParam{nullptr};
+    pTRACE3D_CoreDebugTracePoolResetStringParam             DebugTracePoolResetStringParam{nullptr};
+    pTRACE3D_CoreDebugTracePoolGetStringParamCount          DebugTracePoolGetStringParamCount{nullptr};
+    pTRACE3D_CoreDebugTracePoolGetStringParamKey            DebugTracePoolGetStringParamKey{nullptr};
 };
 #pragma pack(pop)
 

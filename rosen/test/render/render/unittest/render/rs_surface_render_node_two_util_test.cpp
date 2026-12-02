@@ -1936,7 +1936,7 @@ HWTEST_F(RSSurfaceRenderNodeTwoUtilTest, CheckValidFilterCacheFullyCoverTargetTe
     EXPECT_FALSE(node->isFilterCacheStatusChanged_);
     auto drawable = std::make_shared<DrawableV2::RSFilterDrawable>();
     if (RSFilterCacheManager::IsFilterCacheEnabled()) {
-        drawable->stagingCacheManager_->isFilterCacheValid_ = true;
+        drawable->cacheManager_->isFilterCacheValid_ = true;
     }
     filterNode.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::BACKGROUND_FILTER)] = drawable;
     node->isFilterCacheFullyCovered_ = false;

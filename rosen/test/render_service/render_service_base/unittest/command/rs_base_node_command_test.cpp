@@ -34,10 +34,7 @@ public:
 };
 
 void RSBaseNodeCommandText::SetUpTestCase() {}
-void RSBaseNodeCommandText::TearDownTestCase()
-{
-    context_ = nullptr;
-}
+void RSBaseNodeCommandText::TearDownTestCase() {}
 void RSBaseNodeCommandText::SetUp() {}
 void RSBaseNodeCommandText::TearDown() {}
 
@@ -343,7 +340,7 @@ HWTEST_F(RSBaseNodeCommandText, AddCrossScreenChild, TestSize.Level1)
     NodeId cloneNodeId = 3;
     context_ = std::make_shared<RSContext>();
     auto& nodeMap = context_->GetMutableNodeMap();
-    RSDisplayNodeConfig config;
+    struct RSDisplayNodeConfig config;
     auto logicalDisplayRenderNode = std::make_shared<RSLogicalDisplayRenderNode>(nodeId, config);
     bool res = nodeMap.RegisterRenderNode(std::static_pointer_cast<RSBaseRenderNode>(logicalDisplayRenderNode));
     ASSERT_EQ(res, true);

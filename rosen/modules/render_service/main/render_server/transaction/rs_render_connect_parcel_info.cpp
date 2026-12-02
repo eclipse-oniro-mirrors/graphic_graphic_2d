@@ -52,9 +52,11 @@ ReplyToRenderInfo* ReplyToRenderInfo::Unmarshalling(Parcel& data)
     }
     auto persistenceData = RSIpcPersistenceManager::Unmarshalling(data);
     if (!persistenceData) {
-        return nullptr;
+        RS_LOGE("%{public}s: persistence data unmarshalling failed, fallback to empty map", __func__);
+        result->persistenceData_ = IpcPersistenceMap();
+    } else {
+        result->persistenceData_ = std::move(*persistenceData);
     }
-    result->persistenceData_ = std::move(*persistenceData);
     return result.release();
 }
 

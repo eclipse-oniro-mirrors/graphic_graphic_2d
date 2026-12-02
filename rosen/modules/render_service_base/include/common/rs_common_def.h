@@ -270,13 +270,6 @@ enum RSDrawingCacheType : uint8_t {
     FOREGROUND_FILTER_CACHE // using cache to draw foreground filter
 };
 
-enum class FilterCacheType : uint8_t {
-    NONE              = 0,
-    SNAPSHOT          = 1,
-    FILTERED_SNAPSHOT = 2,
-    BOTH              = SNAPSHOT | FILTERED_SNAPSHOT,
-};
-
 // opinc state
 enum NodeCacheState : uint8_t {
     STATE_INIT = 0,

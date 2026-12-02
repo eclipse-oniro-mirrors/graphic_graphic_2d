@@ -10,26 +10,21 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
- 
-enable_glfw_window = false
 
+import("graphic_config.gni")
+
+enable_glfw_window = false
 use_mingw_win = "${current_os}_${current_cpu}" == "mingw_x86_64"
-is_ohos_standard_system = is_standard_system && !is_arkui_x
-ace_root = "//foundation/arkui/ace_engine"
 graphic_2d_root = "//foundation/graphic/graphic_2d"
 ace_platforms = []
- 
-_adapters = [
-  "preview",
-  "ohos",
-]
-foreach(item, _adapters) {
+
+foreach(item, adapters) {
   import_var = {
   }
   import_var = {
     import("$graphic_2d_root/adapter/$item/build/platform.gni")
   }
- 
+
   if (defined(import_var.platforms)) {
     foreach(platform, import_var.platforms) {
       if (!is_arkui_x ||

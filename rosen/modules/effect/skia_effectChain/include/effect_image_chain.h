@@ -170,6 +170,8 @@ private:
     uint32_t customTagId_ = 0;
     std::string customTagName_;
     std::unique_ptr<EffectTagTracker> tagTracker_ = nullptr;
+
+    bool isResetGpuContext_ = false;
 };
 } // namespace OHOS::Rosen
 #endif // EFFECT_IMAGE_CHAIN_H

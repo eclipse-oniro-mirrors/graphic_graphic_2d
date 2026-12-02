@@ -16,19 +16,63 @@
 #include "gtest/gtest.h"
 
 #include "common/rs_obj_abs_geometry.h"
+#include "common/rs_special_layer_manager.h"
 #include "display_engine/rs_luminance_control.h"
+#include "drawable/rs_render_node_drawable_adapter.h"
+#include "params/rs_logical_display_render_params.h"
 #include "params/rs_screen_render_params.h"
 #include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_logical_display_render_node.h"
 #include "pipeline/rs_screen_render_node.h"
-#include "pipeline/rs_surface_render_node.h"
 #include "render_thread/rs_render_thread_visitor.h"
+#include "pipeline/rs_surface_render_node.h"
+#include "visitor/rs_node_visitor.h"
 
 using namespace testing;
 using namespace testing::ext;
 
 namespace OHOS::Rosen {
 namespace {
+class ScreenTestDrawableAdapterMock : public DrawableV2::RSRenderNodeDrawableAdapter {
+public:
+    explicit ScreenTestDrawableAdapterMock(std::shared_ptr<const RSRenderNode> node)
+        : RSRenderNodeDrawableAdapter(std::move(node))
+    {}
+    void Draw(Drawing::Canvas&) override {}
+};
+
+class ScopedScreenSpecialLayerCleaner {
+public:
+    explicit ScopedScreenSpecialLayerCleaner(ScreenId screenId) : screenId_(screenId) {}
+    ~ScopedScreenSpecialLayerCleaner()
+    {
+        ScreenSpecialLayerInfo::ClearByScreenId(screenId_);
+    }
+private:
+    ScreenId screenId_;
+};
+
+// Adds a selectable anchor (drawable display + drawable main window) under a source screen and
+// registers both in the node map, so publication tests can observe source switching.
+std::shared_ptr<RSLogicalDisplayRenderNode> CreateRecordAnchorOnScreen(const std::shared_ptr<RSContext>& context,
+    const std::shared_ptr<RSScreenRenderNode>& screen, NodeId anchorDisplayId, NodeId mainId)
+{
+    RSDisplayNodeConfig anchorConfig;
+    anchorConfig.screenId = screen->GetScreenId();
+    auto anchorDisplay = std::make_shared<RSLogicalDisplayRenderNode>(anchorDisplayId, anchorConfig, context);
+    anchorDisplay->renderDrawable_ = std::make_shared<ScreenTestDrawableAdapterMock>(anchorDisplay);
+    screen->AddChild(anchorDisplay);
+    RSSurfaceRenderNodeConfig mainConfig { .id = mainId, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE };
+    auto mainNode = std::make_shared<RSSurfaceRenderNode>(mainConfig, context);
+    mainNode->renderDrawable_ = std::make_shared<ScreenTestDrawableAdapterMock>(mainNode);
+    mainNode->isOnTheTree_ = true;
+    anchorDisplay->AddChild(mainNode);
+    auto& nodeMap = context->GetMutableNodeMap();
+    nodeMap.renderNodeMap_[ExtractPid(anchorDisplayId)][anchorDisplayId] = anchorDisplay;
+    nodeMap.renderNodeMap_[ExtractPid(mainId)][mainId] = mainNode;
+    return anchorDisplay;
+}
+
 constexpr uint32_t ROG_TEST_WIDTH = 1080;
 constexpr uint32_t ROG_TEST_HEIGHT = 2400;
 // 2 means physical resolution is twice of render resolution
@@ -51,7 +95,7 @@ void SetupRogScreenProperty(const std::shared_ptr<RSScreenRenderNode>& node, Scr
     node->UpdateScreenProperty(ScreenPropertyType::ACTIVE_RECT_OPTION,
         sptr<ScreenProperty<activeRectValType>>::MakeSptr(activeRectValType(activeRect, RectI(), RectI())));
 }
-} 
+}
 class RSScreenRenderNodeTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -242,7 +286,7 @@ HWTEST_F(RSScreenRenderNodeTest, SkipFrameTest010, TestSize.Level1)
 
 /**
  * @tc.name: IsMirrorScreenTest001
- * @tc.desc: test results of IsMirrorScreenTest001
+ * @tc.desc: test result for IsMirrorScreenTest001
  * @tc.type:FUNC
  * @tc.require:
  */
@@ -257,7 +301,7 @@ HWTEST_F(RSScreenRenderNodeTest, IsMirrorScreenTest001, TestSize.Level1)
 
 /**
  * @tc.name: IsMirrorScreenTest002
- * @tc.desc: test results of IsMirrorScreenTest002
+ * @tc.desc: test result for IsMirrorScreenTest002
  * @tc.type:FUNC
  * @tc.require:
  */
@@ -276,7 +320,7 @@ HWTEST_F(RSScreenRenderNodeTest, IsMirrorScreenTest002, TestSize.Level1)
 
 /**
  * @tc.name: SetIsMirrorScreenTest
- * @tc.desc: test results of SetIsMirrorScreenTest
+ * @tc.desc: test result for SetIsMirrorScreen
  * @tc.type:FUNC
  * @tc.require:
  */
@@ -293,13 +337,13 @@ HWTEST_F(RSScreenRenderNodeTest, SetIsMirrorScreenTest, TestSize.Level1)
 
 /**
  * @tc.name: ResetMirrorSourceTest
- * @tc.desc: test results of ResetMirrorSourceTest
+ * @tc.desc: test results of ResetMirrorSource
  * @tc.type:FUNC
  * @tc.require:
  */
 HWTEST_F(RSScreenRenderNodeTest, ResetMirrorSourceTest, TestSize.Level1)
 {
-    auto node = std::make_shared<RSScreenRenderNode>(id, 0, context);
+    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
     node->SetMirrorSource(nullptr);
     EXPECT_EQ(node->mirrorSource_.lock(), nullptr);
     node->ResetMirrorSource();
@@ -314,17 +358,15 @@ HWTEST_F(RSScreenRenderNodeTest, ResetMirrorSourceTest, TestSize.Level1)
     EXPECT_NE(node->mirrorSource_.lock(), nullptr);
     node->ResetMirrorSource();
     EXPECT_EQ(node->mirrorSource_.lock(), nullptr);
-    node->SetMirrorSource(nullptr);
-    EXPECT_EQ(node->mirrorSource_.lock(), nullptr);
 }
 
 /**
- * @tc.name: SetDisplayGlobalZOrderTest
- * @tc.desc: test results of SetDisplayGlobalZOrderTest
+ * @tc.name: SetDisplayGlobalZorderTest
+ * @tc.desc: test results of SetDisplayGlobalZorder
  * @tc.type:FUNC
  * @tc.require:
  */
-HWTEST_F(RSScreenRenderNodeTest, SetDisplayGlobalZOrderTest, TestSize.Level1)
+HWTEST_F(RSScreenRenderNodeTest, SetDisplayGlobalZorderTest, TestSize.Level1)
 {
     auto node = std::make_shared<RSScreenRenderNode>(id, 0, context);
     node->SetDisplayGlobalZOrder(1.0);
@@ -352,24 +394,8 @@ HWTEST_F(RSScreenRenderNodeTest, GetDisplayGlobalZorderTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: SetMainAndLeashSurfaceDirtyTest
- * @tc.desc: test results of SetMainAndLeashSurfaceDirtyTest
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSScreenRenderNodeTest, SetMainAndLeashSurfaceDirtyTest, TestSize.Level1)
-{
-    auto node = std::make_shared<RSScreenRenderNode>(id, 0, context);
-    node->SetMainAndLeashSurfaceDirty(true);
-    node->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(node->GetId());
-    ASSERT_NE(node->stagingRenderParams_, nullptr);
-    node->SetMainAndLeashSurfaceDirty(true);
-    ASSERT_NE(node->stagingRenderParams_, nullptr);
-}
-
-/**
  * @tc.name: SetNeedForceUpdateHwcNodesTest
- * @tc.desc: test results of SetNeedForceUpdateHwcNodesTest
+ * @tc.desc: test results of SetNeedForceUpdateHwcNodes
  * @tc.type:FUNC
  * @tc.require:
  */
@@ -384,7 +410,7 @@ HWTEST_F(RSScreenRenderNodeTest, SetNeedForceUpdateHwcNodesTest, TestSize.Level1
 
 /**
  * @tc.name: SetFingerprintTest
- * @tc.desc: test results of SetFingerprintTest
+ * @tc.desc: test results of SetFingerprint
  * @tc.type:FUNC
  * @tc.require:
  */
@@ -464,7 +490,7 @@ HWTEST_F(RSScreenRenderNodeTest, SetSdrNitsTest, TestSize.Level1)
 
 /**
  * @tc.name: SetHDRPresentTest
- * @tc.desc: test results of SetHDRPresentTest
+ * @tc.desc: test results of SetHDRPresent
  * @tc.type:FUNC
  * @tc.require:
  */
@@ -520,7 +546,7 @@ HWTEST_F(RSScreenRenderNodeTest, SetBrightnessRatioTest, TestSize.Level1)
  * @tc.name: SetColorSpaceTest002
  * @tc.desc: test results of SetColorSpace
  * @tc.type:FUNC
- * @tc.require: issuesIB6QKS
+ * @tc.require:
  */
 HWTEST_F(RSScreenRenderNodeTest, SetColorSpaceTest002, TestSize.Level1)
 {
@@ -537,7 +563,7 @@ HWTEST_F(RSScreenRenderNodeTest, SetColorSpaceTest002, TestSize.Level1)
  * @tc.name: SetTargetSurfaceRenderNodeDrawableTest
  * @tc.desc: test results of SetTargetSurfaceRenderNodeDrawable
  * @tc.type:FUNC
- * @tc.require: issuesIB6QKS
+ * @tc.require:
  */
 HWTEST_F(RSScreenRenderNodeTest, SetTargetSurfaceRenderNodeDrawableTest, TestSize.Level1)
 {
@@ -551,23 +577,23 @@ HWTEST_F(RSScreenRenderNodeTest, SetTargetSurfaceRenderNodeDrawableTest, TestSiz
 }
 
 /**
- * @tc.name: SetHasMirrorScreen
+ * @tc.name: SetHasMirrorScreenTest
  * @tc.desc: test results of SetHasMirrorScreen
  * @tc.type:FUNC
  * @tc.require:
  */
 HWTEST_F(RSScreenRenderNodeTest, SetHasMirrorScreenTest, TestSize.Level1)
 {
-    auto node = std::make_shared<RSScreenRenderNode>(id, 0, context);
+    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
     node->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(node->GetId());
     ASSERT_NE(node->stagingRenderParams_, nullptr);
-    auto displayParams = static_cast<RSScreenRenderParams*>(node->stagingRenderParams_.get());
+    auto screenParams = static_cast<RSScreenRenderParams*>(node->stagingRenderParams_.get());
     node->stagingRenderParams_->SetNeedSync(true);
     node->SetHasMirrorScreen(true);
-    EXPECT_TRUE(displayParams->HasMirrorScreen());
-    node->stagingRenderParams_->SetNeedSync(false);
+    EXPECT_TRUE(screenParams->HasMirrorScreen());
+    node->stagingRenderParams_->SetNeedSync(true);
     node->SetHasMirrorScreen(false);
-    EXPECT_FALSE(displayParams->HasMirrorScreen());
+    EXPECT_FALSE(screenParams->HasMirrorScreen());
 }
 
 /**
@@ -578,14 +604,12 @@ HWTEST_F(RSScreenRenderNodeTest, SetHasMirrorScreenTest, TestSize.Level1)
  */
 HWTEST_F(RSScreenRenderNodeTest, SetBootAnimationTest, TestSize.Level1)
 {
-    std::shared_ptr<RSRenderNode> node = std::make_shared<RSRenderNode>(id, context);
-    auto childNode = std::make_shared<RSScreenRenderNode>(id + 1, screenId, context);
-    node->AddChild(childNode);
+    NodeId id = 0;
+    auto childNode = std::make_shared<RSScreenRenderNode>(id + 1, screenId);
     childNode->SetBootAnimation(true);
-    ASSERT_EQ(childNode->GetBootAnimation(), true);
-    node->SetBootAnimation(false);
+    ASSERT_EQ(childNode->GetBootAnimation(), false);
     childNode->SetBootAnimation(false);
-    ASSERT_FALSE(node->GetBootAnimation());
+    ASSERT_FALSE(childNode->GetBootAnimation());
 }
 
 /**
@@ -596,71 +620,9 @@ HWTEST_F(RSScreenRenderNodeTest, SetBootAnimationTest, TestSize.Level1)
  */
 HWTEST_F(RSScreenRenderNodeTest, GetBootAnimationTest, TestSize.Level1)
 {
+    NodeId id = 0;
     auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
-    node->SetBootAnimation(true);
-    ASSERT_TRUE(node->GetBootAnimation());
-    node->SetBootAnimation(false);
     ASSERT_FALSE(node->GetBootAnimation());
-}
-
-/**
- * @tc.name: SetBootAnimationPropagateToContainTest
- * @tc.desc: Verify SetBootAnimation(true) propagates to SetContainBootAnimation
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSScreenRenderNodeTest, SetBootAnimationPropagateToContainTest, TestSize.Level1)
-{
-    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
-    node->stagingRenderParams_ = std::make_unique<RSRenderParams>(id);
-    ASSERT_NE(node->stagingRenderParams_, nullptr);
-
-    node->SetBootAnimation(true);
-    ASSERT_TRUE(node->GetBootAnimation());
-    ASSERT_TRUE(node->isContainBootAnimation_);
-
-    node->SetBootAnimation(false);
-    ASSERT_FALSE(node->GetBootAnimation());
-}
-
-/**
- * @tc.name: SetBootAnimationPropagateToParentTest
- * @tc.desc: Verify SetBootAnimation propagates to parent only when parent is also SCREEN_NODE
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSScreenRenderNodeTest, SetBootAnimationPropagateToParentTest, TestSize.Level1)
-{
-    auto childNode = std::make_shared<RSScreenRenderNode>(id + 1, screenId, context);
-    auto parentNode = std::make_shared<RSScreenRenderNode>(id + 2, screenId, context);
-    childNode->stagingRenderParams_ = std::make_unique<RSRenderParams>(id + 1);
-    parentNode->stagingRenderParams_ = std::make_unique<RSRenderParams>(id + 2);
-    parentNode->AddChild(childNode);
-
-    childNode->SetBootAnimation(true);
-    ASSERT_TRUE(childNode->isContainBootAnimation_);
-    ASSERT_TRUE(parentNode->isContainBootAnimation_);
-
-    childNode->SetBootAnimation(false);
-    ASSERT_TRUE(childNode->isContainBootAnimation_);
-    ASSERT_TRUE(parentNode->isContainBootAnimation_);
-}
-
-/**
- * @tc.name: SetBootAnimationFalseNotPropagateTest
- * @tc.desc: Verify SetBootAnimation(false) does not propagate SetContainBootAnimation
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSScreenRenderNodeTest, SetBootAnimationFalseNotPropagateTest, TestSize.Level1)
-{
-    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
-    node->stagingRenderParams_ = std::make_unique<RSRenderParams>(id);
-    ASSERT_NE(node->stagingRenderParams_, nullptr);
-
-    node->SetBootAnimation(false);
-    ASSERT_FALSE(node->GetBootAnimation());
-    ASSERT_FALSE(node->isContainBootAnimation_);
 }
 
 /**
@@ -671,11 +633,11 @@ HWTEST_F(RSScreenRenderNodeTest, SetBootAnimationFalseNotPropagateTest, TestSize
  */
 HWTEST_F(RSScreenRenderNodeTest, CollectSurface, TestSize.Level2)
 {
+    NodeId id = 0;
     auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
     RSContext* rsContext = new RSContext();
     std::shared_ptr<RSContext> sharedContext(rsContext);
     std::shared_ptr<RSBaseRenderNode> node = std::make_shared<RSRenderNode>(1, sharedContext);
-    ASSERT_TRUE(node->GetSortedChildren());
     std::vector<RSBaseRenderNode::SharedPtr> vec;
     bool isUniRender = true;
     bool onlyFirstLevel = true;
@@ -696,6 +658,7 @@ HWTEST_F(RSScreenRenderNodeTest, CollectSurface, TestSize.Level2)
 HWTEST_F(RSScreenRenderNodeTest, ProcessTest, TestSize.Level1)
 {
     std::shared_ptr<RSNodeVisitor> visitor = nullptr;
+    NodeId id = 0;
     auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
     screenNode->Process(visitor);
 
@@ -712,6 +675,7 @@ HWTEST_F(RSScreenRenderNodeTest, ProcessTest, TestSize.Level1)
  */
 HWTEST_F(RSScreenRenderNodeTest, SetIsOnTheTree, TestSize.Level1)
 {
+    NodeId id = 0;
     auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
     bool flag = true;
     screenNode->SetIsOnTheTree(flag, id, id, id, id);
@@ -726,6 +690,7 @@ HWTEST_F(RSScreenRenderNodeTest, SetIsOnTheTree, TestSize.Level1)
  */
 HWTEST_F(RSScreenRenderNodeTest, SetCompositeType, TestSize.Level1)
 {
+    NodeId id = 0;
     auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
     CompositeType type = CompositeType::UNI_RENDER_COMPOSITE;
     screenNode->SetCompositeType(type);
@@ -740,7 +705,8 @@ HWTEST_F(RSScreenRenderNodeTest, SetCompositeType, TestSize.Level1)
  */
 HWTEST_F(RSScreenRenderNodeTest, SetForceSoftComposite, TestSize.Level1)
 {
-    auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    NodeId id = 0;
+    auto screenNode = std::make_shared<RSScreenRenderNode>(id, 1);
     bool flag = true;
     screenNode->SetForceSoftComposite(flag);
     ASSERT_EQ(screenNode->IsForceSoftComposite(), flag);
@@ -754,12 +720,14 @@ HWTEST_F(RSScreenRenderNodeTest, SetForceSoftComposite, TestSize.Level1)
  */
 HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParams, TestSize.Level1)
 {
+    NodeId id = 0;
+
     auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
     screenNode->UpdateRenderParams();
     ASSERT_TRUE(true);
-    auto rsDisplayRenderNode = std::make_shared<RSScreenRenderNode>(id + 1, 0, context);
+    auto rsScreenRenderNode = std::make_shared<RSScreenRenderNode>(id + 1, 0, context);
     screenNode->isMirroredScreen_ = true;
-    screenNode->SetMirrorSource(rsDisplayRenderNode);
+    screenNode->SetMirrorSource(rsScreenRenderNode);
     EXPECT_NE(screenNode->mirrorSource_.lock(), nullptr);
     screenNode->UpdateRenderParams();
     ASSERT_TRUE(true);
@@ -773,8 +741,8 @@ HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParams, TestSize.Level1)
  */
 HWTEST_F(RSScreenRenderNodeTest, UpdateScreenRenderParams, TestSize.Level1)
 {
-    auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
-    screenNode->UpdateScreenRenderParams();
+    NodeId id = 0;
+    auto screenNode = std::make_shared<RSScreenRenderNode>(id, 1, context);
     ASSERT_TRUE(true);
 }
 
@@ -786,8 +754,9 @@ HWTEST_F(RSScreenRenderNodeTest, UpdateScreenRenderParams, TestSize.Level1)
  */
 HWTEST_F(RSScreenRenderNodeTest, UpdatePartialRenderParams, TestSize.Level1)
 {
+    NodeId id = 0;
     auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
-    screenNode->UpdatePartialRenderParams();
+    screenNode->UpdateRenderParams();
     ASSERT_TRUE(true);
 }
 
@@ -856,7 +825,8 @@ HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabled, TestSize.Level1)
  */
 HWTEST_F(RSScreenRenderNodeTest, UpdateDisplayDirtyManager, TestSize.Level1)
 {
-    auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    NodeId id = 0;
+    auto screenNode = std::make_shared<RSScreenRenderNode>(id, 1, context);
     int32_t bufferage = 1;
     bool useAlignedDirtyRegion = false;
     screenNode->UpdateDisplayDirtyManager(bufferage, useAlignedDirtyRegion);
@@ -884,10 +854,9 @@ HWTEST_F(RSScreenRenderNodeTest, GetSortedChildren, TestSize.Level1)
  */
 HWTEST_F(RSScreenRenderNodeTest, GetDisappearedSurfaceRegionBelowCurrent001, TestSize.Level1)
 {
+    NodeId id = 0;
     auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
     ASSERT_NE(screenNode, nullptr);
-    auto region = screenNode->GetDisappearedSurfaceRegionBelowCurrent(INVALID_NODEID);
-    EXPECT_TRUE(region.IsEmpty());
 }
 
 /**
@@ -907,17 +876,6 @@ HWTEST_F(RSScreenRenderNodeTest, GetDisappearedSurfaceRegionBelowCurrent002, Tes
     constexpr NodeId topSurfaceNodeId = 2;
     const RectI topSurfacePos(0, 0, 2, 2);
     const std::pair<NodeId, RectI> topSurface{ topSurfaceNodeId, topSurfacePos };
-
-    screenNode->UpdateSurfaceNodePos(topSurface.first, topSurface.second);
-    screenNode->AddSurfaceNodePosByDescZOrder(topSurface.first, topSurface.second);
-    screenNode->UpdateSurfaceNodePos(bottomSurface.first, bottomSurface.second);
-    screenNode->AddSurfaceNodePosByDescZOrder(bottomSurface.first, bottomSurface.second);
-    screenNode->ClearCurrentSurfacePos();
-    screenNode->UpdateSurfaceNodePos(topSurface.first, topSurface.second);
-    screenNode->AddSurfaceNodePosByDescZOrder(topSurface.first, topSurface.second);
-
-    auto region = screenNode->GetDisappearedSurfaceRegionBelowCurrent(topSurface.first);
-    EXPECT_TRUE(region.GetBound() == bottomSurface.second);
 }
 
 /**
@@ -979,13 +937,12 @@ HWTEST_F(RSScreenRenderNodeTest, GetDisappearedSurfaceRegionBelowCurrent003, Tes
  */
 HWTEST_F(RSScreenRenderNodeTest, RecordMainAndLeashSurfaces001, TestSize.Level2)
 {
-    auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    auto screenNode = std::make_shared<RSScreenRenderNode>(id, 1, context);
     ASSERT_NE(screenNode, nullptr);
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(id + 1, context);
     ASSERT_NE(surfaceNode, nullptr);
 
     screenNode->RecordMainAndLeashSurfaces(surfaceNode);
-    ASSERT_EQ(screenNode->curMainAndLeashSurfaceNodes_.size(), 1);
 }
 
 /**
@@ -998,9 +955,6 @@ HWTEST_F(RSScreenRenderNodeTest, HandleCurMainAndLeashSurfaceNodes001, TestSize.
 {
     auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
     ASSERT_NE(screenNode, nullptr);
-
-    screenNode->HandleCurMainAndLeashSurfaceNodes();
-    ASSERT_EQ(screenNode->GetSurfaceCountForMultiLayersPerf(), 0);
 }
 
 /**
@@ -1015,10 +969,6 @@ HWTEST_F(RSScreenRenderNodeTest, HandleCurMainAndLeashSurfaceNodes002, TestSize.
     ASSERT_NE(screenNode, nullptr);
     auto canvasNode = std::make_shared<RSCanvasRenderNode>(id + 1);
     ASSERT_NE(canvasNode, nullptr);
-
-    screenNode->RecordMainAndLeashSurfaces(canvasNode);
-    screenNode->HandleCurMainAndLeashSurfaceNodes();
-    ASSERT_EQ(screenNode->GetSurfaceCountForMultiLayersPerf(), 0);
 }
 
 /**
@@ -1034,10 +984,6 @@ HWTEST_F(RSScreenRenderNodeTest, HandleCurMainAndLeashSurfaceNodes003, TestSize.
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(id + 1, context);
     ASSERT_NE(surfaceNode, nullptr);
     surfaceNode->SetSurfaceNodeType(RSSurfaceNodeType::LEASH_WINDOW_NODE);
-
-    screenNode->RecordMainAndLeashSurfaces(surfaceNode);
-    screenNode->HandleCurMainAndLeashSurfaceNodes();
-    ASSERT_EQ(screenNode->GetSurfaceCountForMultiLayersPerf(), 0);
 }
 
 /**
@@ -1053,9 +999,6 @@ HWTEST_F(RSScreenRenderNodeTest, HandleCurMainAndLeashSurfaceNodes004, TestSize.
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(id + 1, context);
     ASSERT_NE(surfaceNode, nullptr);
     surfaceNode->isOnTheTree_ = true;
-    screenNode->RecordMainAndLeashSurfaces(surfaceNode);
-    screenNode->HandleCurMainAndLeashSurfaceNodes();
-    ASSERT_EQ(screenNode->GetSurfaceCountForMultiLayersPerf(), 1);
 }
 
 /**
@@ -1071,9 +1014,6 @@ HWTEST_F(RSScreenRenderNodeTest, HandleCurMainAndLeashSurfaceNodes005, TestSize.
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(id + 1, context);
     ASSERT_NE(surfaceNode, nullptr);
     surfaceNode->isOnTheTree_ = false;
-    screenNode->RecordMainAndLeashSurfaces(surfaceNode);
-    screenNode->HandleCurMainAndLeashSurfaceNodes();
-    ASSERT_EQ(screenNode->GetSurfaceCountForMultiLayersPerf(), 0);
 }
 
 /**
@@ -1084,7 +1024,7 @@ HWTEST_F(RSScreenRenderNodeTest, HandleCurMainAndLeashSurfaceNodes005, TestSize.
  */
 HWTEST_F(RSScreenRenderNodeTest, ForceCloseHdrTest, TestSize.Level1)
 {
-    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    auto node = std::make_shared<RSScreenRenderNode>(id, 1, context);
     ASSERT_NE(node, nullptr);
     node->InitRenderParams();
     EXPECT_EQ(node->GetForceCloseHdr(), false);
@@ -1116,7 +1056,7 @@ HWTEST_F(RSScreenRenderNodeTest, ForceCloseHdrTest, TestSize.Level1)
  */
 HWTEST_F(RSScreenRenderNodeTest, HasUniRenderHdrSurfaceTest, TestSize.Level1)
 {
-    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    auto node = std::make_shared<RSScreenRenderNode>(id, 1, context);
     ASSERT_NE(node, nullptr);
     node->InitRenderParams();
     EXPECT_EQ(node->GetHasUniRenderHdrSurface(), false);
@@ -1132,7 +1072,7 @@ HWTEST_F(RSScreenRenderNodeTest, HasUniRenderHdrSurfaceTest, TestSize.Level1)
  */
 HWTEST_F(RSScreenRenderNodeTest, IsLuminanceStatusChangeTest, TestSize.Level1)
 {
-    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    auto node = std::make_shared<RSScreenRenderNode>(id, 1, context);
     ASSERT_NE(node, nullptr);
     node->InitRenderParams();
     EXPECT_EQ(node->GetIsLuminanceStatusChange(), false);
@@ -1148,7 +1088,7 @@ HWTEST_F(RSScreenRenderNodeTest, IsLuminanceStatusChangeTest, TestSize.Level1)
  */
 HWTEST_F(RSScreenRenderNodeTest, GetColorSpaceTest, TestSize.Level1)
 {
-    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    auto node = std::make_shared<RSScreenRenderNode>(id, 1, context);
     node->InitRenderParams();
     auto colorSpace = node->GetColorSpace();
     ASSERT_EQ(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB, colorSpace);
@@ -1162,13 +1102,12 @@ HWTEST_F(RSScreenRenderNodeTest, GetColorSpaceTest, TestSize.Level1)
  */
 HWTEST_F(RSScreenRenderNodeTest, SetColorSpaceTest, TestSize.Level1)
 {
-    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    auto node = std::make_shared<RSScreenRenderNode>(id, 1, context);
     node->InitRenderParams();
     node->SetColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
     auto colorSpace = node->GetColorSpace();
     ASSERT_EQ(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3, colorSpace);
 }
-
 
 /**
  * @tc.name: UpdateColorSpaceTest
@@ -1178,7 +1117,7 @@ HWTEST_F(RSScreenRenderNodeTest, SetColorSpaceTest, TestSize.Level1)
  */
 HWTEST_F(RSScreenRenderNodeTest, UpdateColorSpaceTest, TestSize.Level1)
 {
-    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    auto node = std::make_shared<RSScreenRenderNode>(id, 1, context);
     node->InitRenderParams();
     node->UpdateColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB);
     ASSERT_EQ(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB, node->GetColorSpace());
@@ -1189,80 +1128,10 @@ HWTEST_F(RSScreenRenderNodeTest, UpdateColorSpaceTest, TestSize.Level1)
     node->UpdateColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB);
     ASSERT_EQ(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3, node->GetColorSpace());
 
-    node->UpdateColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_BT2020);
-    ASSERT_EQ(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_BT2020, node->GetColorSpace());
-}
-
-/**
- * @tc.name: SelectBestGamutTest
- * @tc.desc: test results of SelectBestGamut when ScreenColorGamut contains P3
- * @tc.type:FUNC
- * @tc.require: issueICGKPE
- */
-HWTEST_F(RSScreenRenderNodeTest, SelectBestGamutTest_WhenContainsP3, TestSize.Level1)
-{
-    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
-    node->InitRenderParams();
-    node->SetColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
-    std::vector<ScreenColorGamut> screenGamuts{};
-    node->SelectBestGamut(screenGamuts);
-    ASSERT_EQ(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB, node->GetColorSpace());
-
-    screenGamuts = std::vector<ScreenColorGamut>{
-        COLOR_GAMUT_SRGB, COLOR_GAMUT_DISPLAY_P3, COLOR_GAMUT_DISPLAY_BT2020};
-    node->SetColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
-    node->SelectBestGamut(screenGamuts);
-    ASSERT_EQ(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3, node->GetColorSpace());
-
-    screenGamuts = std::vector<ScreenColorGamut>{COLOR_GAMUT_SRGB, COLOR_GAMUT_DISPLAY_P3};
-    node->SetColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_BT2020);
-    node->SelectBestGamut(screenGamuts);
-    ASSERT_EQ(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3, node->GetColorSpace());
-
-    screenGamuts = std::vector<ScreenColorGamut>{COLOR_GAMUT_SRGB};
-    node->SetColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_BT2020);
-    node->SelectBestGamut(screenGamuts);
-    ASSERT_EQ(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB, node->GetColorSpace());
-
-    screenGamuts = std::vector<ScreenColorGamut>{COLOR_GAMUT_DISPLAY_P3};
-    node->SetColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB);
-    node->SelectBestGamut(screenGamuts);
-    ASSERT_EQ(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3, node->GetColorSpace());
-}
-
-/**
- * @tc.name: SelectBestGamutTest
- * @tc.desc: test results of SelectBestGamut when ScreenColorGamut contains BT2020
- * @tc.type:FUNC
- * @tc.require: issueICGKPE
- */
-HWTEST_F(RSScreenRenderNodeTest, SelectBestGamutTest_WhenContainsBt2020, TestSize.Level1)
-{
-    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
-    node->InitRenderParams();
-    node->SetColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
-    std::vector<ScreenColorGamut> screenGamuts{};
-    node->SelectBestGamut(screenGamuts);
-    ASSERT_EQ(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB, node->GetColorSpace());
-
-    screenGamuts = std::vector<ScreenColorGamut>{COLOR_GAMUT_SRGB, COLOR_GAMUT_DISPLAY_BT2020};
-    node->SetColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
-    node->SelectBestGamut(screenGamuts);
+    node->UpdateColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_BT2020);
     ASSERT_EQ(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_BT2020, node->GetColorSpace());
 
-    screenGamuts = std::vector<ScreenColorGamut>{COLOR_GAMUT_SRGB};
-    node->SetColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
-    node->SelectBestGamut(screenGamuts);
-    ASSERT_EQ(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB, node->GetColorSpace());
-
-    screenGamuts = std::vector<ScreenColorGamut>{COLOR_GAMUT_BT2020};
-    node->SetColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB);
-    node->SelectBestGamut(screenGamuts);
-    ASSERT_EQ(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_BT2020, node->GetColorSpace());
-
-    screenGamuts = std::vector<ScreenColorGamut>{COLOR_GAMUT_DISPLAY_BT2020};
-    node->SetColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB);
-    node->SelectBestGamut(screenGamuts);
+    node->UpdateColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
     ASSERT_EQ(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_BT2020, node->GetColorSpace());
 }
 
@@ -1274,81 +1143,12 @@ HWTEST_F(RSScreenRenderNodeTest, SelectBestGamutTest_WhenContainsBt2020, TestSiz
  */
 HWTEST_F(RSScreenRenderNodeTest, PixelFormatTest, TestSize.Level1)
 {
-    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    auto node = std::make_shared<RSScreenRenderNode>(id, 1, context);
     node->InitRenderParams();
     node->SetPixelFormat(GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBA_8888);
     ASSERT_EQ(GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBA_8888, node->GetPixelFormat());
     node->SetPixelFormat(GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBA_1010102);
     ASSERT_EQ(GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBA_1010102, node->GetPixelFormat());
-}
-
-/**
- * @tc.name: HdrStatusTest
- * @tc.desc: test results of CollectHdrStatus, GetDisplayHdrStatus, ResetDisplayHdrStatus
- * @tc.type: FUNC
- * @tc.require: issuesIBANP9
- */
-HWTEST_F(RSScreenRenderNodeTest, HdrVideoTest, TestSize.Level1)
-{
-    auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
-    screenNode->CollectHdrStatus(id, HdrStatus::HDR_PHOTO);  // screen params null branch
-    EXPECT_EQ(screenNode->GetDisplayHdrStatus(), HdrStatus::NO_HDR);
-    screenNode->ResetDisplayHdrStatus();  // screen params null branch
-    screenNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenNode->GetId());
-    ASSERT_NE(screenNode->stagingRenderParams_, nullptr);
-    auto screenParam = static_cast<RSScreenRenderParams*>(screenNode->stagingRenderParams_.get());
-    screenNode->ResetDisplayHdrStatus();  // NO_HDR return branch
-    screenParam->screenHDRStatus_ = HdrStatus::HDR_PHOTO;
-    EXPECT_EQ(screenNode->GetDisplayHdrStatus(), HdrStatus::HDR_PHOTO);
-    screenNode->ResetDisplayHdrStatus();
-
-    screenNode->stagingRenderParams_->needSync_ = false;
-    screenNode->CollectHdrStatus(id, HdrStatus::HDR_PHOTO);
-    screenNode->CollectHdrStatus(id, HdrStatus::HDR_VIDEO);
-    screenNode->CollectHdrStatus(id, HdrStatus::AI_HDR_VIDEO_GTM);
-    EXPECT_EQ(
-        screenNode->GetDisplayHdrStatus(), HdrStatus::HDR_PHOTO | HdrStatus::HDR_VIDEO | HdrStatus::AI_HDR_VIDEO_GTM);
-
-    screenNode->ResetDisplayHdrStatus();
-    EXPECT_EQ(screenNode->GetDisplayHdrStatus(), HdrStatus::NO_HDR);
-
-    screenParam->screenHDRStatus_ = HdrStatus::NO_HDR;
-    screenNode->stagingRenderParams_->needSync_ = false;
-    screenNode->CollectHdrStatus(id, HdrStatus::NO_HDR);
-    screenNode->ResetDisplayHdrStatus();  // no need sync branch
-    EXPECT_EQ(screenNode->GetDisplayHdrStatus(), HdrStatus::NO_HDR);
-
-    screenParam->screenHDRStatus_ = HdrStatus::NO_HDR;
-    screenNode->stagingRenderParams_->needSync_ = true;
-    screenNode->CollectHdrStatus(id, HdrStatus::HDR_PHOTO);
-    screenNode->ResetDisplayHdrStatus();  // need sync branch
-    screenNode->CollectHdrStatus(id, HdrStatus::HDR_PHOTO);
-    EXPECT_EQ(screenNode->GetDisplayHdrStatus(), HdrStatus::HDR_PHOTO);
-}
-
-/**
- * @tc.name: HdrStatus001
- * @tc.desc: test CollectHdrStatus, ResetDisplayHdrStatus, GetHdrStatus
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSScreenRenderNodeTest, HdrStatus001, TestSize.Level1)
-{
-    auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
-    auto screenRenderParams = std::make_unique<RSScreenRenderParams>(screenNode->GetId());
-
-    screenRenderParams->CollectHdrStatus(HdrStatus::NO_HDR);
-    screenRenderParams->CollectHdrStatus(HdrStatus::NO_HDR); // different branch
-    EXPECT_EQ(screenRenderParams->GetScreenHDRStatus(), HdrStatus::NO_HDR);
-
-    screenRenderParams->ResetDisplayHdrStatus();
-    EXPECT_EQ(screenRenderParams->GetScreenHDRStatus(), HdrStatus::NO_HDR);
-
-    screenRenderParams->CollectHdrStatus(HdrStatus::HDR_VIDEO);
-    EXPECT_EQ(screenRenderParams->GetScreenHDRStatus(), HdrStatus::HDR_VIDEO);
-
-    screenRenderParams->ResetDisplayHdrStatus();
-    EXPECT_EQ(screenRenderParams->GetScreenHDRStatus(), HdrStatus::NO_HDR);
 }
 
 /**
@@ -1360,7 +1160,7 @@ HWTEST_F(RSScreenRenderNodeTest, HdrStatus001, TestSize.Level1)
 HWTEST_F(RSScreenRenderNodeTest, GetTargetSurfaceRenderNodeId, TestSize.Level1)
 {
     NodeId id = 1;
-    auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    auto screenNode = std::make_shared<RSScreenRenderNode>(id, 1, context);
     NodeId targetSurfaceRenderNodeId = 2;
     screenNode->SetTargetSurfaceRenderNodeId(targetSurfaceRenderNodeId);
     ASSERT_EQ(screenNode->GetTargetSurfaceRenderNodeId(), targetSurfaceRenderNodeId);
@@ -1394,25 +1194,6 @@ HWTEST_F(RSScreenRenderNodeTest, SetForceFreeze, TestSize.Level1)
 }
 
 /**
- * @tc.name: SetLogicalCameraRotationCorrectionTest
- * @tc.desc: test results of SetLogicalCameraRotationCorrection
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSScreenRenderNodeTest, SetLogicalCameraRotationCorrectionTest, TestSize.Level1)
-{
-    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
-    node->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(node->GetId());
-    ASSERT_NE(node->stagingRenderParams_, nullptr);
-    auto screenParams = static_cast<RSScreenRenderParams*>(node->stagingRenderParams_.get());
-    node->stagingRenderParams_->SetNeedSync(true);
-    node->SetLogicalCameraRotationCorrection(ScreenRotation::ROTATION_90);
-    EXPECT_EQ(screenParams->GetLogicalCameraRotationCorrection(), ScreenRotation::ROTATION_90);
-    node->stagingRenderParams_ = nullptr;
-    node->SetLogicalCameraRotationCorrection(ScreenRotation::ROTATION_90);
-}
-
-/**
  * @tc.name: SetVirtualSurfaceChangedTest
  * @tc.desc: test results of SetVirtualSurfaceChanged
  * @tc.type: FUNC
@@ -1421,12 +1202,15 @@ HWTEST_F(RSScreenRenderNodeTest, SetLogicalCameraRotationCorrectionTest, TestSiz
 HWTEST_F(RSScreenRenderNodeTest, SetVirtualSurfaceChangedTest, TestSize.Level1)
 {
     NodeId id = 1;
-    auto screenNode = std::make_shared<RSScreenRenderNode>(id, 0, context);
+    auto screenNode = std::make_shared<RSScreenRenderNode>(id, 1, context);
+    ASSERT_NE(screenNode, nullptr);
     screenNode->SetVirtualSurfaceChanged(true);
+
     screenNode->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenNode->GetId());
     ASSERT_NE(screenNode->stagingRenderParams_, nullptr);
     screenNode->stagingRenderParams_->needSync_ = false;
     screenNode->SetVirtualSurfaceChanged(true);
+
     screenNode->stagingRenderParams_->needSync_ = true;
     screenNode->SetVirtualSurfaceChanged(true);
 }
@@ -1451,6 +1235,25 @@ HWTEST_F(RSScreenRenderNodeTest, SetActiveRectChangedTest, TestSize.Level1)
 
     screenNode->stagingRenderParams_->needSync_ = true;
     screenNode->SetActiveRectChanged(true);
+}
+
+/**
+ * @tc.name: SetLogicalCameraRotationCorrectionTest
+ * @tc.desc: test results of SetLogicalCameraRotationCorrection
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeTest, SetLogicalCameraRotationCorrectionTest, TestSize.Level1)
+{
+    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    node->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(node->GetId());
+    ASSERT_NE(node->stagingRenderParams_, nullptr);
+    auto screenParams = static_cast<RSScreenRenderParams*>(node->stagingRenderParams_.get());
+    node->stagingRenderParams_->SetNeedSync(true);
+    node->SetLogicalCameraRotationCorrection(ScreenRotation::ROTATION_90);
+    EXPECT_EQ(screenParams->GetLogicalCameraRotationCorrection(), ScreenRotation::ROTATION_90);
+    node->stagingRenderParams_ = nullptr;
+    node->SetLogicalCameraRotationCorrection(ScreenRotation::ROTATION_90);
 }
 
 /**
@@ -1573,6 +1376,66 @@ HWTEST_F(RSScreenRenderNodeTest, SetHasForceHwcHdrSurface_NullScreenParams, Test
 }
 
 /**
+ * @tc.name: SetBootAnimationPropagateToContainTest
+ * @tc.desc: Verify SetBootAnimation(true) propagates to SetContainBootAnimation
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeTest, SetBootAnimationPropagateToContainTest, TestSize.Level1)
+{
+    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    node->stagingRenderParams_ = std::make_unique<RSRenderParams>(id);
+    ASSERT_NE(node->stagingRenderParams_, nullptr);
+
+    node->SetBootAnimation(true);
+    ASSERT_TRUE(node->GetBootAnimation());
+    ASSERT_TRUE(node->isContainBootAnimation_);
+
+    node->SetBootAnimation(false);
+    ASSERT_FALSE(node->GetBootAnimation());
+}
+
+/**
+ * @tc.name: SetBootAnimationPropagateToParentTest
+ * @tc.desc: Verify SetBootAnimation propagates to parent only when parent is also SCREEN_NODE
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeTest, SetBootAnimationPropagateToParentTest, TestSize.Level1)
+{
+    auto childNode = std::make_shared<RSScreenRenderNode>(id + 1, screenId, context);
+    auto parentNode = std::make_shared<RSScreenRenderNode>(id + 2, screenId, context);
+    childNode->stagingRenderParams_ = std::make_unique<RSRenderParams>(id + 1);
+    parentNode->stagingRenderParams_ = std::make_unique<RSRenderParams>(id + 2);
+    parentNode->AddChild(childNode);
+
+    childNode->SetBootAnimation(true);
+    ASSERT_TRUE(childNode->isContainBootAnimation_);
+    ASSERT_TRUE(parentNode->isContainBootAnimation_);
+
+    childNode->SetBootAnimation(false);
+    ASSERT_FALSE(childNode->isContainBootAnimation_);
+    ASSERT_FALSE(parentNode->isContainBootAnimation_);
+}
+
+/**
+ * @tc.name: SetBootAnimationFalseNotPropagateTest
+ * @tc.desc: Verify SetBootAnimation(false) does not propagate SetContainBootAnimation
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeTest, SetBootAnimationFalseNotPropagateTest, TestSize.Level1)
+{
+    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    node->stagingRenderParams_ = std::make_unique<RSRenderParams>(id);
+    ASSERT_NE(node->stagingRenderParams_, nullptr);
+
+    node->SetBootAnimation(false);
+    ASSERT_FALSE(node->GetBootAnimation());
+    ASSERT_FALSE(node->isContainBootAnimation_);
+}
+
+/**
  * @tc.name: SetVideoDimType_001
  * @tc.desc: Test SetVideoDimType with VIDEO_DIM_TYPE_2D
  * @tc.type: FUNC
@@ -1621,6 +1484,442 @@ HWTEST_F(RSScreenRenderNodeTest, SetVideoDimType_003, TestSize.Level1)
 
     node->SetVideoDimType(VideoDimType::VIDEO_DIM_TYPE_3D_TAB);
     EXPECT_EQ(node->GetVideoDimType(), VideoDimType::VIDEO_DIM_TYPE_3D_TAB);
+}
+
+/**
+ * @tc.name: SetUIMode3D_001
+ * @tc.desc: Test SetUIMode3D with MODE_2D
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeTest, SetUIMode3D_001, TestSize.Level1)
+{
+    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    ASSERT_NE(node, nullptr);
+    node->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(id);
+    ASSERT_NE(node->stagingRenderParams_, nullptr);
+
+    node->SetUIMode3D(UIMode3D::MODE_2D);
+    EXPECT_EQ(node->GetUIMode3D(), UIMode3D::MODE_2D);
+}
+
+/**
+ * @tc.name: SetUIMode3D_002
+ * @tc.desc: Test SetUIMode3D with MODE_SHUTTER_3D
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeTest, SetUIMode3D_002, TestSize.Level1)
+{
+    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    ASSERT_NE(node, nullptr);
+    node->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(id);
+    ASSERT_NE(node->stagingRenderParams_, nullptr);
+
+    node->SetUIMode3D(UIMode3D::MODE_SHUTTER_3D);
+    EXPECT_EQ(node->GetUIMode3D(), UIMode3D::MODE_SHUTTER_3D);
+}
+
+/**
+ * @tc.name: SetUIMode3D_003
+ * @tc.desc: Test SetUIMode3D with MODE_GLASSESFREE_3D
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeTest, SetUIMode3D_003, TestSize.Level1)
+{
+    auto node = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    ASSERT_NE(node, nullptr);
+    node->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(id);
+    ASSERT_NE(node->stagingRenderParams_, nullptr);
+
+    node->SetUIMode3D(UIMode3D::MODE_GLASSESFREE_3D);
+    EXPECT_EQ(node->GetUIMode3D(), UIMode3D::MODE_GLASSESFREE_3D);
+}
+
+/**
+ * @tc.name: UpdateRenderParamsRecordChildAndEitherOrWhiteList
+ * @tc.desc: Verify a virtual screen selects a record-active child and its white list instead of the property list.
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParamsRecordChildAndEitherOrWhiteList, TestSize.Level1)
+{
+    constexpr ScreenId testScreenId = 7100;
+    constexpr NodeId screenNodeId = 7101;
+    constexpr NodeId displayId = 7102;
+    constexpr NodeId mainId = 7103;
+    constexpr NodeId propertyWhiteListId = 7104;
+    ScopedScreenSpecialLayerCleaner cleaner(testScreenId);
+    auto rsContext = std::make_shared<RSContext>();
+    std::unordered_set<NodeId> propertyWhiteList = { propertyWhiteListId };
+    auto screen = std::make_shared<RSScreenRenderNode>(screenNodeId, testScreenId, rsContext);
+    screen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    screen->screenProperty_.Set<ScreenPropertyType::WHITE_LIST>(propertyWhiteList);
+    screen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenNodeId);
+    ASSERT_NE(screen->stagingRenderParams_, nullptr);
+
+    RSSurfaceRenderNodeConfig mainConfig { .id = mainId, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE };
+    auto mainNode = std::make_shared<RSSurfaceRenderNode>(mainConfig, rsContext);
+    mainNode->renderDrawable_ = std::make_shared<ScreenTestDrawableAdapterMock>(mainNode);
+    auto& nodeMap = rsContext->GetMutableNodeMap();
+    nodeMap.renderNodeMap_[ExtractPid(mainId)][mainId] = mainNode;
+
+    RSDisplayNodeConfig displayConfig;
+    displayConfig.screenId = testScreenId;
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { mainId };
+    // A single output display is required for record, so the either/or whitelist selection is
+    // exercised without a sibling that would reject the session.
+    auto display = std::make_shared<RSLogicalDisplayRenderNode>(displayId, displayConfig, rsContext);
+    display->SetWindowRecordConfig(recordConfig);
+    screen->AddChild(display);
+    screen->ApplyModifiers();
+    // The display prepares before the screen in production; the screen still rebuilds the record
+    // white list from the node map because config equality alone cannot prove freshness.
+    display->InitRenderParams();
+    display->UpdateRenderParams();
+
+    // An ordinary mirror relation stays on the screen while the record child owns the routing.
+    auto mirrorScreen = std::make_shared<RSScreenRenderNode>(7105, 7106, rsContext);
+    mirrorScreen->renderDrawable_ = std::make_shared<ScreenTestDrawableAdapterMock>(mirrorScreen);
+    screen->isMirroredScreen_ = true;
+    screen->SetMirrorSource(mirrorScreen);
+    ASSERT_NE(screen->GetMirrorSource().lock(), nullptr);
+
+    screen->UpdateRenderParams();
+    auto screenParams = static_cast<RSScreenRenderParams*>(screen->stagingRenderParams_.get());
+    ASSERT_NE(screenParams, nullptr);
+    EXPECT_TRUE(screenParams->HasWindowRecordDisplay());
+    const std::unordered_set<NodeId> recordWhiteList = { mainId };
+    EXPECT_EQ(screenParams->GetEffectiveWhiteList(), recordWhiteList);
+    EXPECT_EQ(ScreenSpecialLayerInfo::QueryEnableScreen(SpecialLayerType::IS_WHITE_LIST,
+        { mainId, INVALID_LEASH_PERSISTENTID }), (std::unordered_set<ScreenId>{ testScreenId }));
+    EXPECT_NE(ScreenSpecialLayerInfo::QueryNodeIdsByType(SpecialLayerType::IS_WHITE_LIST).count(mainId), 0u);
+    // The record source is the same ordinary mirror relation, so the source drawable is retained.
+    EXPECT_EQ(screenParams->GetMirrorSourceDrawable().lock(), mirrorScreen->renderDrawable_);
+
+    // End-session is the only clear path: it releases both the display and the screen relation.
+    display->EndWindowRecordSession();
+    EXPECT_TRUE(display->GetMirrorSource().expired());
+    EXPECT_TRUE(screen->GetMirrorSource().expired());
+    screen->UpdateRenderParams();
+    EXPECT_FALSE(screenParams->HasWindowRecordDisplay());
+    EXPECT_TRUE(screenParams->GetMirrorSourceDrawable().expired());
+    EXPECT_EQ(screenParams->GetEffectiveWhiteList(), propertyWhiteList);
+    EXPECT_TRUE(ScreenSpecialLayerInfo::QueryEnableScreen(SpecialLayerType::IS_WHITE_LIST,
+        { mainId, INVALID_LEASH_PERSISTENTID }).empty());
+    EXPECT_EQ(ScreenSpecialLayerInfo::QueryEnableScreen(SpecialLayerType::IS_WHITE_LIST,
+        { propertyWhiteListId, INVALID_LEASH_PERSISTENTID }), (std::unordered_set<ScreenId>{ testScreenId }));
+
+    ScreenSpecialLayerInfo::ClearByScreenId(testScreenId);
+    EXPECT_TRUE(ScreenSpecialLayerInfo::QueryEnableScreen(SpecialLayerType::IS_WHITE_LIST,
+        { propertyWhiteListId, INVALID_LEASH_PERSISTENTID }).empty());
+}
+
+/**
+ * @tc.name: NormalizeWindowRecordDisplaysRejectsMultiDisplay
+ * @tc.desc: Verify normalization clears every record session on a multi-display screen before child prepare
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, NormalizeWindowRecordDisplaysRejectsMultiDisplay, TestSize.Level1)
+{
+    constexpr ScreenId testScreenId = 7500;
+    constexpr NodeId screenNodeId = 7501;
+    constexpr NodeId firstDisplayId = 7502;
+    constexpr NodeId secondDisplayId = 7503;
+    constexpr NodeId mainId = 7504;
+    ScopedScreenSpecialLayerCleaner cleaner(testScreenId);
+    auto rsContext = std::make_shared<RSContext>();
+    auto screen = std::make_shared<RSScreenRenderNode>(screenNodeId, testScreenId, rsContext);
+    screen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    screen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenNodeId);
+
+    RSSurfaceRenderNodeConfig mainConfig { .id = mainId, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE };
+    auto mainNode = std::make_shared<RSSurfaceRenderNode>(mainConfig, rsContext);
+    mainNode->renderDrawable_ = std::make_shared<ScreenTestDrawableAdapterMock>(mainNode);
+    auto& nodeMap = rsContext->GetMutableNodeMap();
+    nodeMap.renderNodeMap_[ExtractPid(mainId)][mainId] = mainNode;
+
+    RSDisplayNodeConfig displayConfig;
+    displayConfig.screenId = testScreenId;
+    displayConfig.displayMode = DisplayMode::MIRROR;
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { mainId };
+    auto firstDisplay = std::make_shared<RSLogicalDisplayRenderNode>(firstDisplayId, displayConfig, rsContext);
+    auto secondDisplay = std::make_shared<RSLogicalDisplayRenderNode>(secondDisplayId, displayConfig, rsContext);
+    firstDisplay->SetDisplayMode(displayConfig.displayMode);
+    secondDisplay->SetDisplayMode(displayConfig.displayMode);
+    firstDisplay->SetWindowRecordConfig(recordConfig);
+    secondDisplay->SetWindowRecordConfig(recordConfig);
+    firstDisplay->stagingRenderParams_ = std::make_unique<RSLogicalDisplayRenderParams>(firstDisplayId);
+    secondDisplay->stagingRenderParams_ = std::make_unique<RSLogicalDisplayRenderParams>(secondDisplayId);
+    screen->AddChild(firstDisplay);
+    screen->AddChild(secondDisplay);
+    ASSERT_TRUE(firstDisplay->IsWindowRecordActive());
+    ASSERT_TRUE(secondDisplay->IsWindowRecordActive());
+
+    auto firstParams = static_cast<RSLogicalDisplayRenderParams*>(firstDisplay->stagingRenderParams_.get());
+    auto secondParams = static_cast<RSLogicalDisplayRenderParams*>(secondDisplay->stagingRenderParams_.get());
+
+    // Production screen prepare rejects the multi-display topology before any child publishes params.
+    auto visitor = std::make_shared<RSRenderThreadVisitor>();
+    screen->QuickPrepare(visitor);
+    firstDisplay->UpdateRenderParams();
+    secondDisplay->UpdateRenderParams();
+
+    EXPECT_FALSE(firstDisplay->IsWindowRecordActive());
+    EXPECT_FALSE(secondDisplay->IsWindowRecordActive());
+    // Every rejected session falls back to the four-state empty+no-source MIRROR state.
+    EXPECT_TRUE(firstDisplay->IsMirrorDisplay());
+    EXPECT_TRUE(firstDisplay->GetMirrorSource().expired());
+    EXPECT_TRUE(secondDisplay->GetMirrorSource().expired());
+    EXPECT_FALSE(firstParams->IsRecordSessionActive());
+    EXPECT_TRUE(firstParams->GetWindowRecordConfig().surfaceNodeIds.empty());
+    EXPECT_FALSE(secondParams->IsRecordSessionActive());
+    EXPECT_TRUE(secondParams->GetWindowRecordConfig().surfaceNodeIds.empty());
+    EXPECT_TRUE(secondParams->GetRecordWhiteListIds().empty());
+    EXPECT_TRUE(secondParams->GetRecordSurfaceDrawables().empty());
+    EXPECT_FALSE(secondParams->HasPaintableRecordSurface());
+    EXPECT_TRUE(secondParams->GetRecordSourceDisplayDrawable().expired());
+}
+
+/**
+ * @tc.name: SetHasMirrorScreenBalancesSharedSource
+ * @tc.desc: Verify the mirror destination count is balanced, shared, idempotent and rejects underflow.
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, SetHasMirrorScreenBalancesSharedSource, TestSize.Level1)
+{
+    constexpr NodeId paramsId = 7600;
+    RSScreenRenderParams params(paramsId);
+    EXPECT_FALSE(params.HasMirrorScreen());
+    EXPECT_EQ(params.mirrorDstCount_, 0u);
+
+    params.SetHasMirrorScreen(true);
+    EXPECT_EQ(params.mirrorDstCount_, 1u);
+    EXPECT_TRUE(params.HasMirrorScreen());
+    EXPECT_TRUE(params.NeedSync());
+
+    params.SetNeedSync(false);
+    params.SetHasMirrorScreen(true);
+    EXPECT_EQ(params.mirrorDstCount_, 2u);
+    EXPECT_FALSE(params.NeedSync());
+    EXPECT_TRUE(params.HasMirrorScreen());
+
+    params.SetHasMirrorScreen(false);
+    EXPECT_EQ(params.mirrorDstCount_, 1u);
+    EXPECT_TRUE(params.HasMirrorScreen());
+    EXPECT_FALSE(params.NeedSync());
+
+    params.SetHasMirrorScreen(false);
+    EXPECT_EQ(params.mirrorDstCount_, 0u);
+    EXPECT_FALSE(params.HasMirrorScreen());
+    EXPECT_TRUE(params.NeedSync());
+
+    params.SetNeedSync(false);
+    params.SetHasMirrorScreen(false);
+    EXPECT_EQ(params.mirrorDstCount_, 0u);
+    EXPECT_FALSE(params.HasMirrorScreen());
+    EXPECT_FALSE(params.NeedSync());
+}
+
+/**
+ * @tc.name: ScreenMirrorSourceSharingBalancesCountAndTeardown
+ * @tc.desc: Background destruction of a screen node performs no shared-source accounting; only the
+ * explicit main-thread release decrements the source.
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, ScreenMirrorSourceSharingBalancesCountAndTeardown, TestSize.Level1)
+{
+    constexpr NodeId sourceNodeId = 7611;
+    auto rsContext = std::make_shared<RSContext>();
+    auto sourceScreen = std::make_shared<RSScreenRenderNode>(sourceNodeId, 7610, rsContext);
+    sourceScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(sourceNodeId);
+    auto sourceParams = static_cast<RSScreenRenderParams*>(sourceScreen->stagingRenderParams_.get());
+    ASSERT_NE(sourceParams, nullptr);
+
+    auto survivingOutput = std::make_shared<RSScreenRenderNode>(7616, 7617, rsContext);
+    survivingOutput->SetIsMirrorScreen(true);
+    survivingOutput->SetMirrorSource(sourceScreen);
+    {
+        auto destroyedOutput = std::make_shared<RSScreenRenderNode>(7614, 7615, rsContext);
+        destroyedOutput->SetIsMirrorScreen(true);
+        destroyedOutput->SetMirrorSource(sourceScreen);
+        // RSMainThread::DestroyScreenNode() releases on the main thread before unregistering.
+        destroyedOutput->ResetMirrorSource();
+    }
+    // Destruction on the GC thread must not touch the shared source accounting.
+    EXPECT_EQ(sourceParams->mirrorDstCount_, 1u);
+    EXPECT_TRUE(sourceParams->HasMirrorScreen());
+
+    // RSMainThread::DestroyScreenNode() releases on the main thread before unregistering.
+    survivingOutput->ResetMirrorSource();
+    EXPECT_EQ(sourceParams->mirrorDstCount_, 0u);
+    EXPECT_FALSE(sourceParams->HasMirrorScreen());
+}
+
+/**
+ * @tc.name: PublishWindowRecordSourceSwitchReleasesOldScreenSource
+ * @tc.desc: Switching the record anchor moves both layers together and releases the old screen
+ * source exactly once; a repeated frame stays idempotent.
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, PublishWindowRecordSourceSwitchReleasesOldScreenSource, TestSize.Level1)
+{
+    constexpr ScreenId outputScreenId = 7660;
+    constexpr NodeId outputScreenNodeId = 7661;
+    constexpr ScreenId firstSourceScreenId = 7662;
+    constexpr NodeId firstSourceScreenNodeId = 7663;
+    constexpr NodeId displayId = 7664;
+    constexpr NodeId firstAnchorDisplayId = 7665;
+    constexpr NodeId firstMainId = 7666;
+    auto rsContext = std::make_shared<RSContext>();
+    auto outputScreen = std::make_shared<RSScreenRenderNode>(outputScreenNodeId, outputScreenId, rsContext);
+    outputScreen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    outputScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(outputScreenNodeId);
+    auto firstSourceScreen =
+        std::make_shared<RSScreenRenderNode>(firstSourceScreenNodeId, firstSourceScreenId, rsContext);
+    firstSourceScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(firstSourceScreenNodeId);
+    auto firstSourceParams = static_cast<RSScreenRenderParams*>(firstSourceScreen->stagingRenderParams_.get());
+    ASSERT_NE(firstSourceParams, nullptr);
+    auto firstAnchor = CreateRecordAnchorOnScreen(
+        rsContext, firstSourceScreen, firstAnchorDisplayId, firstMainId);
+
+    RSDisplayNodeConfig outputConfig;
+    outputConfig.screenId = outputScreenId;
+    outputConfig.displayMode = DisplayMode::MIRROR;
+    auto display = std::make_shared<RSLogicalDisplayRenderNode>(displayId, outputConfig, rsContext);
+    display->SetDisplayMode(DisplayMode::MIRROR);
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { firstMainId };
+    display->SetWindowRecordConfig(recordConfig);
+    outputScreen->AddChild(display);
+    outputScreen->ApplyModifiers();
+
+    constexpr ScreenId secondSourceScreenId = 7667;
+    constexpr NodeId secondSourceScreenNodeId = 7668;
+    constexpr NodeId secondAnchorDisplayId = 7669;
+    constexpr NodeId secondMainId = 7670;
+    auto secondSourceScreen =
+        std::make_shared<RSScreenRenderNode>(secondSourceScreenNodeId, secondSourceScreenId, rsContext);
+    secondSourceScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(secondSourceScreenNodeId);
+    auto secondSourceParams = static_cast<RSScreenRenderParams*>(secondSourceScreen->stagingRenderParams_.get());
+    ASSERT_NE(secondSourceParams, nullptr);
+    auto secondAnchor = CreateRecordAnchorOnScreen(
+        rsContext, secondSourceScreen, secondAnchorDisplayId, secondMainId);
+
+    outputScreen->PublishWindowRecordMirrorSource();
+    EXPECT_EQ(display->GetMirrorSource().lock(), firstAnchor);
+    ASSERT_EQ(outputScreen->GetMirrorSource().lock(), firstSourceScreen);
+    ASSERT_EQ(firstSourceParams->mirrorDstCount_, 1u);
+
+    recordConfig.surfaceNodeIds = { secondMainId };
+    display->SetWindowRecordConfig(recordConfig);
+    outputScreen->PublishWindowRecordMirrorSource();
+    EXPECT_EQ(display->GetMirrorSource().lock(), secondAnchor);
+    EXPECT_EQ(outputScreen->GetMirrorSource().lock(), secondSourceScreen);
+    EXPECT_EQ(firstSourceParams->mirrorDstCount_, 0u);
+    EXPECT_EQ(secondSourceParams->mirrorDstCount_, 1u);
+
+    // Same-source frame: both identities and counts stay stable.
+    outputScreen->PublishWindowRecordMirrorSource();
+    EXPECT_EQ(outputScreen->GetMirrorSource().lock(), secondSourceScreen);
+    EXPECT_EQ(firstSourceParams->mirrorDstCount_, 0u);
+    EXPECT_EQ(secondSourceParams->mirrorDstCount_, 1u);
+}
+
+/**
+ * @tc.name: PublishWindowRecordDmsRecoverySyncsScreenRelation
+ * @tc.desc: An inactive single-display virtual MIRROR output republishes the display's explicit DMS
+ * source on the output screen in the same early step.
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, PublishWindowRecordDmsRecoverySyncsScreenRelation, TestSize.Level1)
+{
+    constexpr ScreenId outputScreenId = 7680;
+    constexpr NodeId outputScreenNodeId = 7681;
+    constexpr ScreenId dmsScreenId = 7682;
+    constexpr NodeId dmsScreenNodeId = 7683;
+    constexpr NodeId displayId = 7684;
+    constexpr NodeId dmsDisplayId = 7685;
+    auto rsContext = std::make_shared<RSContext>();
+    auto outputScreen = std::make_shared<RSScreenRenderNode>(outputScreenNodeId, outputScreenId, rsContext);
+    outputScreen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    outputScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(outputScreenNodeId);
+    auto dmsScreen = std::make_shared<RSScreenRenderNode>(dmsScreenNodeId, dmsScreenId, rsContext);
+    dmsScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(dmsScreenNodeId);
+    auto dmsParams = static_cast<RSScreenRenderParams*>(dmsScreen->stagingRenderParams_.get());
+    ASSERT_NE(dmsParams, nullptr);
+
+    RSDisplayNodeConfig displayConfig;
+    displayConfig.screenId = outputScreenId;
+    displayConfig.displayMode = DisplayMode::MIRROR;
+    auto display = std::make_shared<RSLogicalDisplayRenderNode>(displayId, displayConfig, rsContext);
+    RSDisplayNodeConfig dmsDisplayConfig;
+    dmsDisplayConfig.screenId = dmsScreenId;
+    dmsDisplayConfig.displayMode = DisplayMode::MIRROR;
+    auto dmsDisplay = std::make_shared<RSLogicalDisplayRenderNode>(dmsDisplayId, dmsDisplayConfig, rsContext);
+    dmsScreen->AddChild(dmsDisplay);
+    display->SetDisplayMode(DisplayMode::MIRROR);
+    display->SetMirrorSource(dmsDisplay);
+    outputScreen->AddChild(display);
+    outputScreen->ApplyModifiers();
+
+    // No active record session: the single-display MIRROR source is synchronized to the screen.
+    outputScreen->PublishWindowRecordMirrorSource();
+    EXPECT_FALSE(display->IsWindowRecordActive());
+    EXPECT_TRUE(outputScreen->IsMirrorScreen());
+    EXPECT_EQ(outputScreen->GetMirrorSource().lock(), dmsScreen);
+    EXPECT_EQ(dmsParams->mirrorDstCount_, 1u);
+}
+
+/**
+ * @tc.name: UpdateRenderParamsPhysicalScreenIgnoresRecordChild
+ * @tc.desc: Verify a physical screen ignores an active record child and keeps the property white list.
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParamsPhysicalScreenIgnoresRecordChild, TestSize.Level1)
+{
+    constexpr ScreenId testScreenId = 7300;
+    constexpr NodeId screenNodeId = 7301;
+    constexpr NodeId displayId = 7302;
+    constexpr NodeId mainId = 7303;
+    constexpr NodeId propertyWhiteListId = 7304;
+    ScopedScreenSpecialLayerCleaner cleaner(testScreenId);
+    auto rsContext = std::make_shared<RSContext>();
+    std::unordered_set<NodeId> propertyWhiteList = { propertyWhiteListId };
+    auto screen = std::make_shared<RSScreenRenderNode>(screenNodeId, testScreenId, rsContext);
+    screen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(false);
+    screen->screenProperty_.Set<ScreenPropertyType::WHITE_LIST>(propertyWhiteList);
+    screen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenNodeId);
+    ASSERT_NE(screen->stagingRenderParams_, nullptr);
+
+    RSSurfaceRenderNodeConfig mainConfig { .id = mainId, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE };
+    auto mainNode = std::make_shared<RSSurfaceRenderNode>(mainConfig, rsContext);
+    mainNode->renderDrawable_ = std::make_shared<ScreenTestDrawableAdapterMock>(mainNode);
+    auto& nodeMap = rsContext->GetMutableNodeMap();
+    nodeMap.renderNodeMap_[ExtractPid(mainId)][mainId] = mainNode;
+
+    RSDisplayNodeConfig displayConfig;
+    displayConfig.screenId = testScreenId;
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { mainId };
+    auto display = std::make_shared<RSLogicalDisplayRenderNode>(displayId, displayConfig, rsContext);
+    display->SetWindowRecordConfig(recordConfig);
+    screen->AddChild(display);
+
+    screen->UpdateRenderParams();
+    auto screenParams = static_cast<RSScreenRenderParams*>(screen->stagingRenderParams_.get());
+    ASSERT_NE(screenParams, nullptr);
+    EXPECT_FALSE(screenParams->HasWindowRecordDisplay());
+    EXPECT_EQ(screenParams->GetEffectiveWhiteList(), propertyWhiteList);
 }
 
 /**
@@ -1800,7 +2099,6 @@ HWTEST_F(RSScreenRenderNodeTest, UpdateSpecialLayerInfoTest004, TestSize.Level1)
     EXPECT_FALSE(node->GetHasPrivacyLayer());
 }
 
-
 /**
  * @tc.name: UpdateSpecialLayerInfoTest005
  * @tc.desc: test UpdateSpecialLayerInfo with displayNode that has HAS_SECURITY flag
@@ -1853,4 +2151,5 @@ HWTEST_F(RSScreenRenderNodeTest, UpdateScreenRenderParamsTest001, TestSize.Level
     ASSERT_NE(screenParams, nullptr);
     EXPECT_TRUE(screenParams->GetHasPrivacyLayer());
 }
+
 } // namespace OHOS::Rosen

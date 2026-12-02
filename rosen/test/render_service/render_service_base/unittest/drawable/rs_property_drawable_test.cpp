@@ -19,11 +19,10 @@
 #include "common/rs_rect.h"
 #include "drawable/rs_property_drawable.h"
 #include "effect/rs_render_shape_base.h"
-#include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "ge_visual_effect_container.h"
+#include "pipeline/rs_simple_draw_cmd_list.h"
 #include "pipeline/rs_recording_canvas.h"
 #include "pipeline/rs_render_node.h"
-#include "pipeline/rs_simple_draw_cmd_list.h"
-#include "render/rs_blur_filter.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -56,7 +55,7 @@ void RSPropertyDrawableTest::TearDown() {}
  * @tc.type:FUNC
  * @tc.require: issueI9VSPU
  */
-HWTEST_F(RSPropertyDrawableTest, OnSyncAndOnDrawTest001, TestSize.Level1)
+HWTEST_F(RSPropertyDrawableTest, OnSyncAndOnDrawFuncTest001, TestSize.Level1)
 {
     std::shared_ptr<DrawableV2::RSPropertyDrawable> propertyDrawable =
         std::make_shared<DrawableV2::RSPropertyDrawable>();
@@ -436,7 +435,7 @@ HWTEST_F(RSPropertyDrawableTest, RSClipToBoundsDrawableClipShapePriorityTest, Te
     EXPECT_EQ(drawable->stagingType_, RSClipToBoundsType::CLIP_RRECT);
     EXPECT_NE(drawable->stagingType_, RSClipToBoundsType::CLIP_PATH);
 }
-
+ 
 /**
  * @tc.name: RSClipToBoundsDrawableClipShapeOnGenerateTest
  * @tc.desc: Test OnGenerate with ClipShape returns non-null drawable
@@ -457,7 +456,7 @@ HWTEST_F(RSPropertyDrawableTest, RSClipToBoundsDrawableClipShapeOnGenerateTest, 
     auto clipDrawable = std::static_pointer_cast<DrawableV2::RSClipToBoundsDrawable>(drawable);
     EXPECT_EQ(clipDrawable->type_, RSClipToBoundsType::CLIP_RRECT);
 }
-
+ 
 /**
  * @tc.name: RSClipToBoundsDrawableClipShapeOnSyncRRectTest
  * @tc.desc: Test OnSync with ClipShape verifies clipRRect_ is synced from stagingClipRRect_
@@ -477,7 +476,7 @@ HWTEST_F(RSPropertyDrawableTest, RSClipToBoundsDrawableClipShapeOnSyncRRectTest,
     auto drawable = std::make_shared<DrawableV2::RSClipToBoundsDrawable>();
     EXPECT_TRUE(drawable->OnUpdate(node));
     EXPECT_TRUE(drawable->needSync_);
-
+ 
     // Before sync, clipRRect_ should not match stagingClipRRect_
     drawable->OnSync();
     EXPECT_FALSE(drawable->needSync_);
@@ -489,4 +488,5 @@ HWTEST_F(RSPropertyDrawableTest, RSClipToBoundsDrawableClipShapeOnSyncRRectTest,
     EXPECT_FLOAT_EQ(syncedRect.GetHeight(), SHAPE_HEIGHT);
     EXPECT_EQ(drawable->isClipRRectOptimization_, drawable->stagingIsClipRRectOptimization_);
 }
+
 } // namespace OHOS::Rosen

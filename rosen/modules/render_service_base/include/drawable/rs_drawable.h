@@ -190,8 +190,8 @@ public:
     static bool FuzeDrawableSlots(const RSRenderNode& node, Vec& drawableVec);
     // Step 3, insert necessary Clip/Save/Restore into drawableVec
     static void UpdateSaveRestore(RSRenderNode& node, Vec& drawableVec, uint8_t& drawableVecStatus);
-    static void ResetPixelStretchSlot(const RSRenderNode &node, Vec &drawableVec);
-    static bool CanFusePixelStretch(Vec &drawableVec);
+    static void ResetPixelStretchSlot(const RSRenderNode &node, const Vec &drawableVec);
+    static bool CanFusePixelStretch(const Vec &drawableVec);
 
 #ifdef USE_PRIMITIVE
     virtual void OnDrawPrimitive(Drawing::Canvas* canvas, const Drawing::Rect* rect);

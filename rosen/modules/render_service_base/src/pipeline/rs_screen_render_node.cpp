@@ -984,7 +984,7 @@ void RSScreenRenderNode::SetLogicalCameraRotationCorrection(ScreenRotation logic
     }
     screenParams->SetLogicalCameraRotationCorrection(logicalCorrection);
     RS_LOGD_IF(DEBUG_NODE, "RSScreenRenderNode::SetLogicalCameraRotationCorrection: Node: %{public}" PRIu64
-            ", appRotationCorrection: %{public}u", GetId(), logicalCorrection);
+            ", logicalRotationCorrection: %{public}u", GetId(), logicalCorrection);
     if (stagingRenderParams_->NeedSync()) {
         AddToPendingSyncList();
     }
@@ -1001,26 +1001,6 @@ void RSScreenRenderNode::SetBootAnimation(bool isBootAnimation)
 bool RSScreenRenderNode::GetBootAnimation() const
 {
     return isBootAnimation_;
-}
-
-void RSScreenRenderNode::UpdateHeadroomMapIncrease(HdrStatus status, uint32_t level)
-{
-    headroomCounts_[status][level]++;
-}
-
-void RSScreenRenderNode::UpdateHeadroomMapDecrease(HdrStatus status, uint32_t level)
-{
-    auto& map = headroomCounts_[status];
-    if (map.count(level) && map[level] > 0U) {
-        map[level]--;
-    }
-}
-
-void RSScreenRenderNode::ResetVideoHeadroomInfo()
-{
-    headroomCounts_.erase(HdrStatus::HDR_VIDEO);
-    headroomCounts_.erase(HdrStatus::AI_HDR_VIDEO_GTM);
-    headroomCounts_.erase(HdrStatus::AI_HDR_VIDEO_GAINMAP);
 }
 
 void RSScreenRenderNode::SetHasForceHwcHdrSurface(bool hasForceHwcHdrSurface)

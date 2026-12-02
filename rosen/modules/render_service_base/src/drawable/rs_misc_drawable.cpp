@@ -347,17 +347,17 @@ bool RSBeginBlenderDrawable::OnUpdate(const RSRenderNode& node)
     // NG/blendMode blender at draw time; otherwise the NG/blendMode blender is used as fallback.
     stagingAdaptiveDarkBlender_ = properties.GetNGAdaptiveDarkBlender();
     stagingAdaptiveLightBlender_ = properties.GetNGAdaptiveLightBlender();
-    if (stagingAdaptiveDarkBlender_ && stagingAdaptiveLightBlender_) {
+    // The adaptive channel needs both ends; a single side falls back to the NG/blendMode blender.
+    const bool hasAdaptive = stagingAdaptiveDarkBlender_ && stagingAdaptiveLightBlender_;
+    if (!stagingBlender_ && !hasAdaptive) {
+        return false;
+    }
+
+    if (hasAdaptive) {
         if (Rosen::RSSystemProperties::GetDebugTraceLevel() >= TRACE_LEVEL_TWO) {
             stagingPropertyDescription_ = "NG Adaptive Blender";
         }
         stagingIsDangerous_ = false;
-        needSync_ = true;
-        PostUpdate(node);
-        return true;
-    }
-    if (!stagingBlender_) {
-        return false;
     }
     needSync_ = true;
     PostUpdate(node);

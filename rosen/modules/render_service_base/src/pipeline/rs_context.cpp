@@ -117,6 +117,32 @@ void RSContext::MarkNeedPurge(ClearMemoryMoment moment, PurgeType purgeType)
     purgeType_ = purgeType;
 }
 
+void RSContext::SetClearMoment(ClearMemoryMoment moment)
+{
+    clearMoment_ = moment;
+}
+
+ClearMemoryMoment RSContext::GetClearMoment() const
+{
+    return clearMoment_;
+}
+
+void RSContext::Initialize()
+{
+    nodeMap.Initialize(weak_from_this());
+    globalRootRenderNode_->OnRegister(weak_from_this());
+}
+
+void RSContext::AddSyncFinishAnimationList(NodeId nodeId, AnimationId animationId, uint64_t token)
+{
+    needSyncFinishAnimationList_.push_back({nodeId, animationId, token});
+}
+
+bool RSContext::UpdateGroupAnimators(int64_t timestamp, int64_t& minLeftDelayTime)
+{
+    return interactiveImplictAnimatorMap_.UpdateGroupAnimators(timestamp, minLeftDelayTime);
+}
+
 std::shared_ptr<RSUIRenderDirector> RSContext::GetUIRenderDirector(pid_t pid, uint64_t token)
 {
     std::lock_guard<std::mutex> lock(uiRenderDirectorsMutex_);
@@ -175,32 +201,6 @@ bool RSContext::IsSceneBoardToken(pid_t pid, uint64_t token) const
         }
     }
     return false;
-}
-
-void RSContext::SetClearMoment(ClearMemoryMoment moment)
-{
-    clearMoment_ = moment;
-}
-
-ClearMemoryMoment RSContext::GetClearMoment() const
-{
-    return clearMoment_;
-}
-
-void RSContext::Initialize()
-{
-    nodeMap.Initialize(weak_from_this());
-    globalRootRenderNode_->OnRegister(weak_from_this());
-}
-
-void RSContext::AddSyncFinishAnimationList(NodeId nodeId, AnimationId animationId, uint64_t token)
-{
-    needSyncFinishAnimationList_.push_back({nodeId, animationId, token});
-}
-
-bool RSContext::UpdateGroupAnimators(int64_t timestamp, int64_t& minLeftDelayTime)
-{
-    return interactiveImplictAnimatorMap_.UpdateGroupAnimators(timestamp, minLeftDelayTime);
 }
 
 void RSContext::DestoryUIRenderDirectorByPid(pid_t pid)

@@ -187,7 +187,7 @@ private:
     std::shared_ptr<RSSLRScaleFunction> slrManager_ = nullptr;
     bool drawMirrorCopy_ = false;
     bool displaySkipInMirror_ = false;
-    
+
     // Multi-surface support
     std::vector<SurfaceFrameConfig> surfaceFrames_;
     bool needsOffscreenRender_ = false;
