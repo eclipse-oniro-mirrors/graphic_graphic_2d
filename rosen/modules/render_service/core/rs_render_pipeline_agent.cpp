@@ -1690,23 +1690,39 @@ int32_t RSRenderPipelineAgent::UnRegisterSurfaceOcclusionChangeCallback(NodeId i
     return StatusCode::SUCCESS;
 }
 
-ErrCode RSRenderPipelineAgent::CreatePixelMapFromSurface(
-    sptr<Surface> surface, const Rect& srcRect, std::shared_ptr<Media::PixelMap>& pixelMap, bool transformEnabled)
+ErrCode RSRenderPipelineAgent::CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+    const Rect& srcRect, GraphicTransformType transform, bool transformEnabled,
+    std::shared_ptr<Media::PixelMap>& pixelMap)
 {
-    auto pipeline = rsRenderPipeline_.lock();
-    if (pipeline != nullptr) {
-        OHOS::Media::Rect rect = {
-            .left = srcRect.x,
-            .top = srcRect.y,
-            .width = srcRect.w,
-            .height = srcRect.h,
-        };
-        RSBackgroundThread::Instance().PostSyncTask([surface, rect, &pixelMap, transformEnabled]() {
-            pixelMap = Rosen::CreatePixelMapFromSurface(surface, rect, transformEnabled);
-        });
-        return ERR_OK;
+    if (surfaceBuffer == nullptr) {
+        RS_LOGE("%{public}s surfaceBuffer is nullptr", __func__);
+        return ERR_INVALID_VALUE;
     }
-    return ERR_INVALID_VALUE;
+    // The buffer comes straight from the caller, not from a BufferQueue that would reject protected (DRM) buffers.
+    if ((surfaceBuffer->GetUsage() & BUFFER_USAGE_PROTECTED) != 0) {
+        RS_LOGE("%{public}s protected buffer is not supported", __func__);
+        return ERR_INVALID_VALUE;
+    }
+    int32_t transformValue = static_cast<int32_t>(transform);
+    if (transformValue < static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_NONE) ||
+        transformValue >= static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_BUTT)) {
+        RS_LOGE("%{public}s invalid transform %{public}d", __func__, transformValue);
+        return ERR_INVALID_VALUE;
+    }
+    if (rsRenderPipeline_.lock() == nullptr) {
+        return ERR_INVALID_VALUE;
+    }
+    OHOS::Media::Rect rect = {
+        .left = srcRect.x,
+        .top = srcRect.y,
+        .width = srcRect.w,
+        .height = srcRect.h,
+    };
+    // Only the GPU conversion runs on RSBackgroundThread; the caller already waited for the buffer fence.
+    RSBackgroundThread::Instance().PostSyncTask([surfaceBuffer, rect, transform, transformEnabled, &pixelMap]() {
+        pixelMap = Rosen::CreatePixelMapFromSurfaceBuffer(surfaceBuffer, rect, transformEnabled, transform);
+    });
+    return ERR_OK;
 }
 
 ErrCode RSRenderPipelineAgent::GetMemoryGraphic(int pid, MemoryGraphic& memoryGraphic)

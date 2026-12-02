@@ -1265,16 +1265,14 @@ void TestPixelMapFromSurface(InterfaceClientFrameTest &testFrame)
 {
     auto& rsInterfaces = RSInterfaces::GetInstance();
 
-    // Normal call
+    // Abnormal call - null buffer
     Rect srcRect = {0, 0, 1920, 1080};
-    rsInterfaces.CreatePixelMapFromSurfaceId(0, srcRect, false);
-    rsInterfaces.CreatePixelMapFromSurfaceId(0, srcRect, true);
+    rsInterfaces.CreatePixelMapFromSurfaceBuffer(nullptr, srcRect, GRAPHIC_ROTATE_NONE, false);
+    rsInterfaces.CreatePixelMapFromSurfaceBuffer(nullptr, srcRect, GRAPHIC_ROTATE_90, true);
 
-    // Abnormal call - empty Rect
-    rsInterfaces.CreatePixelMapFromSurfaceId(0, Rect(), false);
-
-    // Abnormal call - invalid surfaceId
-    rsInterfaces.CreatePixelMapFromSurfaceId(UINT64_MAX, srcRect, false);
+    // Abnormal call - unallocated buffer and empty Rect
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    rsInterfaces.CreatePixelMapFromSurfaceBuffer(buffer, Rect(), GRAPHIC_ROTATE_NONE, false);
 }
 
 // ============================================================================

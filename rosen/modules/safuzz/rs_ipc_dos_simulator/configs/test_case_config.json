@@ -2417,9 +2417,9 @@
     "connectionType": 1
   },
   {
-    "testCaseDesc": "CREATE_PIXEL_MAP_FROM_SURFACE_TEST_001",
-    "interfaceName": "CREATE_PIXEL_MAP_FROM_SURFACE",
-    "inputParams": "WriteSurfaceSptr;WriteInt32;WriteInt32;WriteInt32;WriteInt32",
+    "testCaseDesc": "CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER_TEST_001",
+    "interfaceName": "CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER",
+    "inputParams": "WriteUint32;WriteBool;WriteSurfaceBufferSptr;WriteInt32;WriteInt32;WriteInt32;WriteInt32;WriteInt32;WriteBool",
     "writeInterfaceToken": true,
     "messageOption": "TF_SYNC",
     "connectionType": 1

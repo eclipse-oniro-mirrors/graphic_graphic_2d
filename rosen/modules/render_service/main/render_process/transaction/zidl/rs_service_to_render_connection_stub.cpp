@@ -25,6 +25,7 @@
 #include "platform/common/rs_system_properties.h"
 #include "rs_ipc_persistence_manager.h"
 #include "rs_iservice_to_render_connection_ipc_interface_code.h"
+#include "transaction/rs_ashmem_helper.h"
 #include "transaction/rs_marshalling_helper.h"
 
 #undef LOG_TAG
@@ -721,67 +722,38 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
             ret = SetUIMode3D(mode);
             break;
         }
-        case static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE): {
-            auto remoteObject = data.ReadRemoteObject();
-            if (remoteObject == nullptr) {
-                if (!reply.WriteInt32(0)) {
-                    RS_LOGE("RSClientToRenderConnectionStub::CREATE_PIXEL_MAP_FROM_SURFACE Write Object failed!");
-                    ret = ERR_INVALID_REPLY;
-                    break;
-                }
-                ret = ERR_NULL_OBJECT;
-                break;
-            }
-            auto bufferProducer = iface_cast<IBufferProducer>(remoteObject);
-            sptr<Surface> surface = Surface::CreateSurfaceAsProducer(bufferProducer);
-            if (surface == nullptr) {
-                if (!reply.WriteInt32(0)) {
-                    RS_LOGE("RSClientToRenderConnectionStub::CREATE_PIXEL_MAP_FROM_SURFACE Write parcel failed!");
-                    ret = ERR_INVALID_REPLY;
-                    break;
-                }
-                ret = ERR_NULL_OBJECT;
-                break;
-            }
-            int32_t x = 0;
-            int32_t y = 0;
-            int32_t w = 0;
-            int32_t h = 0;
-            if (!data.ReadInt32(x) || !data.ReadInt32(y) || !data.ReadInt32(w) || !data.ReadInt32(h)) {
-                RS_LOGE("RSClientToRenderConnectionStub::CREATE_PIXEL_MAP_FROM_SURFACE Read parcel failed!");
-                ret = ERR_INVALID_DATA;
-                break;
-            }
-            auto srcRect = Rect {
-                .x = x,
-                .y = y,
-                .w = w,
-                .h = h
+        case static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER): {
+            sptr<SurfaceBuffer> surfaceBuffer = nullptr;
+            uint32_t sequence = 0U;
+            auto readSafeFdFunc = [](Parcel& parcel, std::function<int(Parcel&)> readFdDefaultFunc) -> int {
+                return AshmemFdContainer::Instance().ReadSafeFd(parcel, readFdDefaultFunc);
             };
-            std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
+            GSError gsRet = ReadSurfaceBufferImpl(data, sequence, surfaceBuffer, readSafeFdFunc);
+            Rect srcRect = {};
+            int32_t transform = 0;
             bool transformEnabled = false;
-            if (!data.ReadBool(transformEnabled)) {
-                RS_LOGE("RSClientToServiceConnectionStub::CREATE_PIXEL_MAP_FROM_SURFACE Read transformEnabled failed!");
+            if (gsRet != GSERROR_OK || surfaceBuffer == nullptr || !data.ReadInt32(srcRect.x) ||
+                !data.ReadInt32(srcRect.y) || !data.ReadInt32(srcRect.w) || !data.ReadInt32(srcRect.h) ||
+                !data.ReadInt32(transform) || !data.ReadBool(transformEnabled)) {
+                RS_LOGE("RSServiceToRenderConnectionStub::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER Read parcel failed, "
+                    "gsRet=%{public}d", gsRet);
                 ret = ERR_INVALID_DATA;
                 break;
             }
-            CreatePixelMapFromSurface(surface, srcRect, pixelMap, transformEnabled);
-            if (pixelMap) {
-                if (!reply.WriteBool(true)) {
-                    RS_LOGE("RSClientToRenderConnectionStub::CREATE_PIXEL_MAP_FROM_SURFACE Read parcel failed");
-                    ret = ERR_INVALID_REPLY;
-                    break;
-                }
-                if (!pixelMap->Marshalling(reply)) {
-                    RS_LOGE("pixelMap Marshalling fail");
-                    ret = ERR_INVALID_REPLY;
-                }
-            } else {
-                if (!reply.WriteBool(false)) {
-                    RS_LOGE("RSClientToRenderConnectionStub::CREATE_PIXEL_MAP_FROM_SURFACE Read parcel failed!");
-                    ret = ERR_INVALID_REPLY;
-                    break;
-                }
+            if (transform < static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_NONE) ||
+                transform >= static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_BUTT)) {
+                RS_LOGE("RSServiceToRenderConnectionStub::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER invalid transform "
+                    "%{public}d", transform);
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
+            CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, static_cast<GraphicTransformType>(transform),
+                transformEnabled, pixelMap);
+            bool hasPixelMap = pixelMap != nullptr;
+            if (!reply.WriteBool(hasPixelMap) || (hasPixelMap && !pixelMap->Marshalling(reply))) {
+                RS_LOGE("RSServiceToRenderConnectionStub::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER Write reply failed!");
+                ret = ERR_INVALID_REPLY;
             }
             break;
         }
