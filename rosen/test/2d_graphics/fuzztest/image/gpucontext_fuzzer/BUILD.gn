@@ -51,6 +51,7 @@ ohos_fuzztest("GpuContextFuzzTest") {
   external_deps = [
     "bounds_checking_function:libsec_shared",
     "c_utils:utils",
+    "eventhandler:libeventhandler",
     "hilog:libhilog",
     "openssl:libcrypto_shared",
     "egl:libEGL",
