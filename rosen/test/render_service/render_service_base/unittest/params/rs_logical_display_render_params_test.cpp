@@ -109,7 +109,7 @@ HWTEST_F(RSLogicalDisplayRenderParamsTest, WindowRecordSyncOptimization, TestSiz
 {
     constexpr NodeId id = TestSrc::limitNumber::Uint64[6];
     constexpr NodeId recordId = TestSrc::limitNumber::Uint64[7];
-    constexpr NodeId otherRecordId = TestSrc::limitNumber::Uint64[8];
+    constexpr NodeId otherRecordId = TestSrc::limitNumber::Uint64[5];
     RSWindowRecordConfig recordConfig;
     recordConfig.surfaceNodeIds = { recordId };
 

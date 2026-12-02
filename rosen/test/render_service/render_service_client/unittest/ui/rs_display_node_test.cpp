@@ -530,7 +530,7 @@ HWTEST_F(RSDisplayNodeTest, SetWindowRecordConfigTest001, TestSize.Level1)
     EXPECT_EQ(command->GetType(), DISPLAY_NODE);
     EXPECT_EQ(command->GetSubType(), DISPLAY_NODE_SET_WINDOW_RECORD_CONFIG);
     EXPECT_EQ(command->GetNodeId(), displayNode->GetId());
-    auto recordCommand = dynamic_cast<RSDisplayNodeSetWindowRecordConfig*>(command.get());
+    auto recordCommand = static_cast<RSDisplayNodeSetWindowRecordConfig*>(command.get());
     ASSERT_NE(recordCommand, nullptr);
     const auto& actualConfig = std::get<1>(recordCommand->params_);
     EXPECT_EQ(actualConfig.renderFit, recordConfig.renderFit);

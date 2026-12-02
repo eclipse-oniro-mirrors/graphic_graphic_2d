@@ -406,6 +406,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnDraw003, TestSize.Level1)
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetIsMirrorScreen(true);
     params->SetSecurityDisplay(true);
+    params->SetCompositeType(CompositeType::UNI_RENDER_COMPOSITE);
     RSUniRenderThread::Instance().Sync(std::move(params));
     RSUniRenderThread::Instance().SetBlackList(blackList);
     ASSERT_TRUE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
@@ -461,6 +462,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnDrawCursorHideSkip001, TestSize.Leve
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetIsMirrorScreen(true);
     params->SetSecurityDisplay(true);
+    params->SetCompositeType(CompositeType::UNI_RENDER_COMPOSITE);
     RSUniRenderThread::Instance().Sync(std::move(params));
     RSUniRenderThread::Instance().SetCursorMode(RSVirtualScreenCursorMode::HIDE);
     surfaceDrawable_->OnDraw(*canvas_);
@@ -532,6 +534,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnCapture003, TestSize.Level1)
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetIsMirrorScreen(true);
     params->SetSecurityDisplay(true);
+    params->SetCompositeType(CompositeType::UNI_RENDER_COMPOSITE);
     RSUniRenderThread::Instance().Sync(std::move(params));
     RSUniRenderThread::Instance().SetBlackList(blackList);
     ASSERT_TRUE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
@@ -659,6 +662,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnCaptureCursorHideSkip001, TestSize.L
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetIsMirrorScreen(true);
     params->SetSecurityDisplay(true);
+    params->SetCompositeType(CompositeType::UNI_RENDER_COMPOSITE);
     RSUniRenderThread::Instance().Sync(std::move(params));
     RSUniRenderThread::Instance().SetCursorMode(RSVirtualScreenCursorMode::HIDE);
     surfaceDrawable_->OnCapture(*canvas_);
@@ -4525,11 +4529,11 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnDrawTextCacheRestore008, TestSize.Le
 
     canvas_->canvas_->gpuContext_ = std::make_shared<Drawing::GPUContext>();
 
-    // mirror screen + node in skip list triggers early return after emplace
     std::unordered_set<NodeId> skipNodeIds = { surfaceParams->GetId() };
     RSUniRenderThread::Instance().SetBlackList(skipNodeIds);
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetIsMirrorScreen(true);
+    params->SetCompositeType(CompositeType::UNI_RENDER_COMPOSITE);
     RSUniRenderThread::Instance().Sync(std::move(params));
 
     CleanUpUniRenderEngine();

@@ -2329,6 +2329,7 @@ HWTEST_F(RSSpecialLayerUtilsTest, CheckIfSurfaceSkipInMirrorOrScreenshot006, Tes
     params->SetRSProcessor(MakeCurrentScreenProcessor(false));
     params->SetIsMirrorScreen(true);
     params->SetSecurityDisplay(true);
+    params->SetCompositeType(CompositeType::UNI_RENDER_COMPOSITE);
     RSUniRenderThread::Instance().Sync(std::move(params));
     RSUniRenderThread::Instance().SetBlackList({leashId});
 

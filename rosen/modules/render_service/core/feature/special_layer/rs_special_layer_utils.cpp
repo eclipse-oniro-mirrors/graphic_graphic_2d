@@ -418,7 +418,7 @@ bool RSSpecialLayerUtils::IsSpecialLayerEnable()
         return false;
     }
     bool isVirtual = RSProcessor::ReinterpretCast<RSUniRenderVirtualProcessor>(uniParam->GetRSProcessor()) != nullptr;
-    return (isVirtual || uniParam->IsMirrorScreen()) && uniParam->IsSecurityDisplay();
+    return uniParam->HasPhysicMirror() || (isVirtual && uniParam->IsSecurityDisplay());
 }
 
 bool RSSpecialLayerUtils::IsSurfaceInBlackList(const RSSurfaceRenderParams& surfaceParams)
