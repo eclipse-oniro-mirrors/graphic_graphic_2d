@@ -80,8 +80,9 @@ std::shared_ptr<Media::PixelMap> CreatePixelMapFromSurfaceBuffer(
 ### Transform 处理（仅 VK 路径）
 
 - `transformEnabled` 默认 false，**完全不应用变换**
-- 变换类型由调用方传入。`createPixelMapFromSurface` 链路里是应用侧 `SurfaceBuffer::GetSurfaceBufferTransform()`，
-  即这一帧 flush 时队列的 transform。改造前 RS 读的是队列当前的 `GetTransform()`
+- 变换类型由调用方传入。`createPixelMapFromSurface` 链路里是应用侧 Acquire 后调 `IBufferProducer::GetTransform()`
+  读到的队列当前 transform，和改造前 RS 的取法一致。不用 `SurfaceBuffer::GetSurfaceBufferTransform()`：跨进程时
+  buffer 带过来的是申请配置里的 transform，不是 flush 时设的
 - VK 路径在 `CanvasDrawImage → CreateMatrixBySurface` 中按 `transform_` 类型应用矩阵，覆盖 10 种：`ROTATE_90/180/270`、`FLIP_H/V`、`FLIP_H_ROT90/180/270`、`FLIP_V_ROT90/180/270`
 - 维度交换（90/270 系列）由 `ShouldSwapDimensions()` 决定，会同时影响 PixelMap 的分配尺寸
 - **GL 路径目前完全忽略 `transformEnabled_` 与 `transform_`**，`DrawImage` 直接用原始 srcRect 绘制——是遗漏还是有意为之需要确认
