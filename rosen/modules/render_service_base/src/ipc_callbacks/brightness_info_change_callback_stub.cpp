@@ -14,7 +14,6 @@
  */
 
 #include "brightness_info_change_callback_stub.h"
-
 #include "transaction/rs_marshalling_helper.h"
 
 namespace OHOS {

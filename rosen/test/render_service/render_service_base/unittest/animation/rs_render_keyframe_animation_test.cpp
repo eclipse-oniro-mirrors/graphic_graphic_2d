@@ -237,4 +237,40 @@ protected:
         return typeTest_;
     }
 };
+
+/**
+ * @tc.name: RSRenderKeyframeAnimationGetStructSize
+ * @tc.desc: GetStructSize reports sizeof(RSRenderKeyframeAnimation); empty vectors add only targetName_ capacity.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderKeyframeAnimationTest, RSRenderKeyframeAnimationGetStructSize, TestSize.Level1)
+{
+    auto originValue = std::make_shared<RSRenderProperty<bool>>();
+    RSRenderKeyframeAnimation animation(0, 0, originValue);
+    EXPECT_EQ(animation.GetStructSize(), sizeof(RSRenderKeyframeAnimation));
+    EXPECT_GT(animation.GetStructSize(), sizeof(RSRenderPropertyAnimation));
+    EXPECT_EQ(animation.GetMemorySize(), animation.GetStructSize() + animation.targetName_.capacity());
+}
+
+/**
+ * @tc.name: RSRenderKeyframeAnimationGetMemorySizeKeyframes
+ * @tc.desc: GetMemorySize adds the capacity of both keyframe vectors on top of the base animation total.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderKeyframeAnimationTest, RSRenderKeyframeAnimationGetMemorySizeKeyframes, TestSize.Level1)
+{
+    auto originValue = std::make_shared<RSRenderProperty<bool>>();
+    RSRenderKeyframeAnimation animation(0, 0, originValue);
+    auto value = std::make_shared<RSRenderProperty<bool>>();
+    animation.AddKeyframe(0.5f, value, nullptr);
+    ASSERT_FALSE(animation.keyframes_.empty());
+ 
+    const size_t expected = animation.GetStructSize() + animation.targetName_.capacity() +
+        animation.keyframes_.capacity() * sizeof(decltype(animation.keyframes_)::value_type) +
+        animation.durationKeyframes_.capacity() * sizeof(decltype(animation.durationKeyframes_)::value_type);
+    EXPECT_EQ(animation.GetMemorySize(), expected);
+    EXPECT_GT(animation.GetMemorySize(), animation.GetStructSize());
+}
 }

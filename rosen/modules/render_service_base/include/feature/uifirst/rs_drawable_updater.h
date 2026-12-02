@@ -29,6 +29,10 @@ class RSDrawableHelper : public RSDrawable {
 public:
     RSDrawableHelper() = default;
     ~RSDrawableHelper() override = default;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
     std::shared_ptr<U> content_;
     RSPaintFilterCanvas::SaveType type_;
 };

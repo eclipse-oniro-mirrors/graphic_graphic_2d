@@ -216,10 +216,12 @@ ErrCode RSServiceToRenderConnection::SetHdrForceHwcEnabled(const std::string &no
     return renderPipelineAgent_->SetHdrForceHwcEnabled(nodeIdStr, isHdrForceHwcEnabled);
 }
 
-ErrCode RSServiceToRenderConnection::CreatePixelMapFromSurface(sptr<Surface> surface, const Rect &srcRect,
-    std::shared_ptr<Media::PixelMap> &pixelMap, bool transformEnabled)
+ErrCode RSServiceToRenderConnection::CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+    const Rect& srcRect, GraphicTransformType transform, bool transformEnabled,
+    std::shared_ptr<Media::PixelMap>& pixelMap)
 {
-    return renderPipelineAgent_->CreatePixelMapFromSurface(surface, srcRect, pixelMap, transformEnabled);
+    return renderPipelineAgent_->CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, transform,
+        transformEnabled, pixelMap);
 }
 
 int32_t RSServiceToRenderConnection::GetPidGpuMemoryInMB(pid_t pid, float &gpuMemInMB)

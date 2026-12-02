@@ -26,6 +26,7 @@
 #include <utility>
 #include <vector>
 
+#include "memory/rs_node_memory_info.h"
 #include "offscreen_render/rs_offscreen_render_thread.h"
 #include "rs_trace.h"
 
@@ -5366,7 +5367,7 @@ void RSRenderNode::UpdateDrawableAfterPostPrepare(ModifierNG::RSModifierType typ
     dirtyTypesNG_.reset();
 }
 
-size_t RSRenderNode::GetAllModifierSize()
+size_t RSRenderNode::GetAllModifierSize() const
 {
     size_t totalSize = 0;
     for (auto& [_, slot] : modifiersNG_) {
@@ -5378,6 +5379,306 @@ size_t RSRenderNode::GetAllModifierSize()
     }
 
     return totalSize;
+}
+
+void RSRenderNode::CollectMemoryInfo(RSNodeMemoryInfo& info) const
+{
+    info.nodeId = GetId();
+    info.pid = ExtractPid(GetId());
+    DumpNodeType(GetType(), info.nodeType);
+    info.nodeName = nodeName_ ? *nodeName_ : "";
+    info.nodeAddr = reinterpret_cast<uintptr_t>(this);
+ 
+    // 1. struct size (base class default; subclasses override to correct with sizeof(*this))
+    info.structSize = sizeof(RSRenderNode);
+ 
+    // 2. modifiers memory — delegated to CollectModifiersMemory
+    CollectModifiersMemory(info.modifiersDetail);
+    info.modifiersSize = info.modifiersDetail.GetTotalSize();
+ 
+    // 3. properties memory — delegated to CollectPropertiesMemory.
+    // renderProperties_ is an inline value member, so sizeof(RSProperties) is
+    // already folded into structSize; only its heap-owned objects are counted
+    // here to avoid double-counting the struct itself.
+    CollectPropertiesMemory(info.propertiesDetail);
+    info.propertiesSize = info.propertiesDetail.GetTotalSize() - info.propertiesDetail.structSize;
+    info.propertiesAddr = info.propertiesDetail.structAddr;
+ 
+    // 4. drawable memory — delegated to CollectDrawableMemory
+    CollectDrawableMemory(info.drawableDetail);
+    info.drawableSize = info.drawableDetail.GetTotalSize();
+    // extract top-level drawable addresses from detail
+    if (drawableVec_) {
+        info.drawableVecAddr = reinterpret_cast<uintptr_t>(drawableVec_.get());
+    }
+    if (renderDrawable_) {
+        info.renderDrawableAddr = reinterpret_cast<uintptr_t>(renderDrawable_.get());
+    }
+ 
+    // 5. animation memory — manager itself plus the animation objects it owns.
+    if (animationManager_) {
+        info.animationSize += animationManager_->GetMemorySize();
+        info.animationManagerAddr = reinterpret_cast<uintptr_t>(animationManager_.get());
+    }
+ 
+    // 6. container overhead
+    info.containerOverhead = EstimateContainerOverhead();
+ 
+    // 7. other pointer members (fills info.pointerDetails with addresses)
+    info.miscPtrSize = EstimateMiscPtrSize(info);
+ 
+    // 8. disappearing children ids — nodes kept alive by leaving transitions.
+    // They are no longer in children_, so an all-nodes dump prints them as
+    // independent roots; recording the ids preserves the parent link.
+    for (const auto& entry : disappearingChildren_) {
+        if (entry.first) {
+            info.disappearingChildrenIds.push_back(entry.first->GetId());
+        }
+    }
+}
+
+void RSRenderNode::CollectPropertiesMemory(RSPropertiesMemoryInfo& info) const
+{
+    // Delegate to RSProperties::CollectMemoryInfo which walks all pointer members
+    // and fills per-category breakdown + per-member details.
+    renderProperties_.CollectMemoryInfo(info);
+}
+
+namespace {
+// Approximate per-entry overhead of a std::map node (left/right/color links).
+constexpr size_t MAP_NODE_LINK_COUNT = 3;
+constexpr size_t MAP_NODE_OVERHEAD = MAP_NODE_LINK_COUNT * sizeof(void*);
+
+// Human-readable RSDrawableSlot names, indexed by enum value. Keep this array in the same
+// order as the RSDrawableSlot declaration in drawable/rs_drawable.h.
+constexpr const char* DRAWABLE_SLOT_NAMES[] = {
+    "SAVE_ALL", "MASK", "TRANSITION", "ENV_FOREGROUND_COLOR", "COLOR_PICKER", "SPATIAL_EFFECT",
+    "MATERIAL_FILTER", "SHADOW", "FOREGROUND_FILTER", "OUTLINE", "MATERIAL_SHADER", "SAVE_CLIP_TO_BOUNDS",
+    "BG_SAVE_BOUNDS", "CLIP_TO_BOUNDS", "BLENDER", "BACKGROUND_COLOR", "BACKGROUND_SHADER",
+    "BACKGROUND_NG_SHADER", "BACKGROUND_IMAGE", "BACKGROUND_FILTER", "USE_EFFECT", "BACKGROUND_STYLE",
+    "DYNAMIC_LIGHT_UP", "ENV_FOREGROUND_COLOR_STRATEGY", "BG_RESTORE_BOUNDS", "SAVE_FRAME", "FRAME_OFFSET",
+    "CLIP_TO_FRAME", "CUSTOM_CLIP_TO_FRAME", "CONTENT_STYLE", "CHILDREN", "FOREGROUND_STYLE", "RESTORE_FRAME",
+    "FG_SAVE_BOUNDS", "FG_CLIP_TO_BOUNDS", "BINARIZATION", "COLOR_FILTER", "LIGHT_UP_EFFECT", "DYNAMIC_DIM",
+    "COMPOSITING_FILTER", "FOREGROUND_COLOR", "FOREGROUND_SHADER", "FG_RESTORE_BOUNDS", "COVERAGE_NG_SHADER",
+    "BORDER", "OVERLAY", "PARTICLE_EFFECT", "PIXEL_STRETCH", "RESTORE_CLIP_TO_BOUNDS", "OVERLAY_NG_SHADER",
+    "RESTORE_BLENDER", "RESTORE_FOREGROUND_FILTER", "RESTORE_ALL",
+};
+static_assert(sizeof(DRAWABLE_SLOT_NAMES) / sizeof(DRAWABLE_SLOT_NAMES[0]) ==
+    static_cast<size_t>(RSDrawableSlot::RESTORE_ALL) + 1, "DRAWABLE_SLOT_NAMES out of sync with RSDrawableSlot");
+
+std::string GetDrawableSlotName(int8_t slot)
+{
+    constexpr int slotCount = static_cast<int>(sizeof(DRAWABLE_SLOT_NAMES) / sizeof(DRAWABLE_SLOT_NAMES[0]));
+    const int index = static_cast<int>(slot);
+    if (index < 0 || index >= slotCount) {
+        return "Slot[" + std::to_string(index) + "]";
+    }
+    return std::string(DRAWABLE_SLOT_NAMES[index]) + "[" + std::to_string(index) + "]";
+}
+
+void AppendDrawableDetail(RSDrawableMemoryInfo& info, const std::string& slotName,
+    const std::string& typeName, const char* holder, size_t structSize, size_t totalSize,
+    uintptr_t addr)
+{
+    RSDrawableMemoryInfo::DrawableDetail detail;
+    detail.slotName = slotName;
+    detail.typeName = typeName;
+    detail.holderName = holder;
+    detail.structSize = structSize;
+    detail.address = addr;
+    // CPU heap owned by the drawable; GPU/DMA resources are excluded by contract.
+    detail.pointedSize = (totalSize > structSize) ? (totalSize - structSize) : 0;
+    detail.totalSize = structSize + detail.pointedSize;
+    info.totalSize += detail.totalSize;
+    info.drawableDetails.push_back(std::move(detail));
+}
+} // namespace
+
+void RSRenderNode::CollectDrawableMemory(RSDrawableMemoryInfo& info) const
+{
+    // Walk drawableVec_ (RSDrawable::Vec = std::map<int8_t, RSDrawable::Ptr>)
+    if (drawableVec_) {
+        info.containerOverhead += sizeof(RSDrawable::Vec);
+        info.containerOverhead += drawableVec_->size() * MAP_NODE_OVERHEAD;
+        for (const auto& [slot, drawablePtr] : *drawableVec_) {
+            if (!drawablePtr) {
+                continue;
+            }
+            AppendDrawableDetail(info, GetDrawableSlotName(slot), "RSDrawable", "drawableVec_",
+                drawablePtr->GetStructSize(), drawablePtr->GetMemorySize(),
+                reinterpret_cast<uintptr_t>(drawablePtr.get()));
+        }
+    }
+ 
+    // Walk renderDrawable_ (DrawableV2::RSRenderNodeDrawableAdapter). Its
+    // GetMemorySize() reports struct + owned CPU heap; GPU/DMA resources and
+    // shared objects are excluded by contract. The dump runs on the main thread,
+    // so values may be momentarily stale — accepted for DFX.
+    if (renderDrawable_) {
+        AppendDrawableDetail(info, "RenderDrawableAdapter", "RSRenderNodeDrawableAdapter",
+            "renderDrawable_", renderDrawable_->GetStructSize(), renderDrawable_->GetMemorySize(),
+            reinterpret_cast<uintptr_t>(renderDrawable_.get()));
+    }
+ 
+    info.totalSize += info.containerOverhead;
+}
+
+void RSRenderNode::CollectModifiersMemory(RSModifiersMemoryInfo& info) const
+{
+    for (const auto& [type, container] : modifiersNG_) {
+        for (const auto& modifier : container) {
+            if (!modifier) {
+                continue;
+            }
+            RSModifiersMemoryInfo::ModifierDetail detail;
+            detail.modifierType = ModifierNG::RSModifierTypeString::GetModifierTypeString(type) +
+                "(" + std::to_string(static_cast<int>(type)) + ")";
+            // Includes the modifier object itself, not just its properties.
+            detail.size = modifier->GetMemorySize();
+            detail.address = reinterpret_cast<uintptr_t>(modifier.get());
+            info.totalSize += detail.size;
+            info.modifierDetails.push_back(std::move(detail));
+        }
+    }
+}
+
+size_t RSRenderNode::EstimateContainerOverhead() const
+{
+    size_t overhead = 0;
+    overhead += children_.size() * sizeof(WeakPtr);
+    for (const auto& [_, slot] : modifiersNG_) {
+        overhead += sizeof(std::pair<const ModifierNG::RSModifierType, ModifierNGContainer>);
+        overhead += slot.capacity() * sizeof(std::shared_ptr<ModifierNG::RSRenderModifier>);
+    }
+    overhead += properties_.size() *
+                sizeof(std::pair<const PropertyId, std::shared_ptr<RSRenderPropertyBase>>);
+    overhead += dirtySlots_.size() * sizeof(RSDrawableSlot);
+    overhead += visibleFilterChild_.size() * sizeof(NodeId);
+    overhead += visibleEffectChild_.size() * sizeof(NodeId);
+    overhead += disappearingChildren_.size() *
+                sizeof(std::pair<SharedPtr, uint32_t>);
+    overhead += allHwcNodeAndFilterNode_.size() * sizeof(WeakPtr);
+    // set<NodeId> — each node is a red-black-tree heap node (key + color + child ptrs).
+    overhead += preFirstLevelNodeIdSet_.size() * sizeof(NodeId);
+    overhead += subtreeParallelNodes_.size() * sizeof(NodeId);
+    overhead += uiContextTokenList_.size() * sizeof(uint64_t);
+    // DrawList = vector<DrawCmd*>; element is a raw pointer.
+    overhead += stagingDrawCmdList_.size() * sizeof(void*);
+    return overhead;
+}
+
+namespace {
+void AddPointerDetail(RSNodeMemoryInfo& info, const char* name, const char* type,
+    bool isShared, size_t size, uintptr_t addr)
+{
+    if (size == 0) {
+        return;
+    }
+    info.pointerDetails.push_back({name, type, size, addr, isShared});
+}
+} // namespace
+
+size_t RSRenderNode::EstimateMiscPtrSize(RSNodeMemoryInfo& info) const
+{
+    size_t size = EstimateMiscPtrSizeMembers(info);
+    size += EstimateMiscPtrSizeContainers(info);
+    // NOTE: hwcRecorder_ and opincCache_ are value members (not pointers), so
+    // their memory is already included in structSize (sizeof the node subclass).
+    // They must NOT be added to miscPtrSize to avoid double-counting.
+    return size;
+}
+
+size_t RSRenderNode::EstimateMiscPtrSizeMembers(RSNodeMemoryInfo& info) const
+{
+    size_t size = 0;
+    // The members below (sharedTransitionParam_, displaySync_, filterRegionInfo_,
+    // opincRootCache_, layerPartRenderCache_) are flat structs with no owned CPU
+    // heap, so sizeof(*ptr) already covers their full size.
+    if (sharedTransitionParam_) {
+        size += sizeof(*sharedTransitionParam_);
+        AddPointerDetail(info, "sharedTransitionParam_", "shared_ptr", true,
+            sizeof(*sharedTransitionParam_), reinterpret_cast<uintptr_t>(sharedTransitionParam_.get()));
+    }
+    if (displaySync_) {
+        size += sizeof(*displaySync_);
+        AddPointerDetail(info, "displaySync_", "unique_ptr", false,
+            sizeof(*displaySync_), reinterpret_cast<uintptr_t>(displaySync_.get()));
+    }
+    if (filterRegionInfo_) {
+        size += sizeof(*filterRegionInfo_);
+        AddPointerDetail(info, "filterRegionInfo_", "unique_ptr", false,
+            sizeof(*filterRegionInfo_), reinterpret_cast<uintptr_t>(filterRegionInfo_.get()));
+    }
+    if (opincRootCache_) {
+        size += sizeof(*opincRootCache_);
+        AddPointerDetail(info, "opincRootCache_", "unique_ptr", false,
+            sizeof(*opincRootCache_), reinterpret_cast<uintptr_t>(opincRootCache_.get()));
+    }
+    if (layerPartRenderCache_) {
+        size += sizeof(*layerPartRenderCache_);
+        AddPointerDetail(info, "layerPartRenderCache_", "unique_ptr", false,
+            sizeof(*layerPartRenderCache_), reinterpret_cast<uintptr_t>(layerPartRenderCache_.get()));
+    }
+    if (stagingRenderParams_) {
+        const size_t paramsSize = stagingRenderParams_->GetMemorySize();
+        size += paramsSize;
+        AddPointerDetail(info, "stagingRenderParams_", "unique_ptr", false,
+            paramsSize, reinterpret_cast<uintptr_t>(stagingRenderParams_.get()));
+    }
+    if (nodeName_) {
+        // unique_ptr<std::string>: the string object plus its heap character
+        // buffer (capacity() bytes, only allocated for longer names).
+        const size_t nameSize = sizeof(*nodeName_) + nodeName_->capacity();
+        size += nameSize;
+        AddPointerDetail(info, "nodeName_", "unique_ptr", false,
+            nameSize, reinterpret_cast<uintptr_t>(nodeName_.get()));
+    }
+    return size;
+}
+
+size_t RSRenderNode::EstimateMiscPtrSizeContainers(RSNodeMemoryInfo& info) const
+{
+    size_t size = 0;
+    if (!rsLayersPerScreen_.empty()) {
+        // unordered_map<ScreenId, shared_ptr<RSLayer>> — count the map pairs.
+        // RSLayer is forward-declared here, so sizeof(*layer) is unavailable.
+        // Count only the map pair overhead (key + shared_ptr control block).
+        // The RSLayer heap object itself is NOT counted (incomplete type);
+        // this is a known underestimation, acceptable for DFX estimation.
+        size += rsLayersPerScreen_.size() *
+                sizeof(std::pair<const ScreenId, std::shared_ptr<RSLayer>>);
+        for (const auto& [screenId, layer] : rsLayersPerScreen_) {
+            if (layer) {
+                AddPointerDetail(info, "rsLayersPerScreen_[RSLayer]", "shared_ptr", true,
+                    sizeof(std::shared_ptr<RSLayer>), reinterpret_cast<uintptr_t>(layer.get()));
+            }
+        }
+    }
+    if (stagingUECChildren_) {
+        // shared_ptr<unordered_set<shared_ptr<RSRenderNode>>> — count the set
+        // object plus its bucket/element bookkeeping. The referenced nodes are
+        // counted via their own structSize, so only the set node overhead is
+        // added here.
+        size_t setSize = sizeof(*stagingUECChildren_);
+        setSize += stagingUECChildren_->size() *
+                   (sizeof(std::shared_ptr<RSRenderNode>) + sizeof(void*));
+        size += setSize;
+        AddPointerDetail(info, "stagingUECChildren_", "shared_ptr", true,
+            setSize, reinterpret_cast<uintptr_t>(stagingUECChildren_.get()));
+    }
+    // fullChildrenList_ is shared_ptr<const vector<shared_ptr<RSRenderNode>>>.
+    // When it equals the static EmptyChildrenList singleton, the object is
+    // shared across all nodes and must NOT be counted per-node (would cause
+    // massive double-counting). Only count when it points to a node-private
+    // vector allocated by GenerateFullChildrenList.
+    if (fullChildrenList_ && fullChildrenList_ != EmptyChildrenList) {
+        size_t listSize = sizeof(*fullChildrenList_);
+        listSize += fullChildrenList_->capacity() * sizeof(std::shared_ptr<RSRenderNode>);
+        size += listSize;
+        AddPointerDetail(info, "fullChildrenList_", "shared_ptr", true,
+            listSize, reinterpret_cast<uintptr_t>(fullChildrenList_.get()));
+    }
+    return size;
 }
 
 void RSRenderNode::ClearDrawableVec2()

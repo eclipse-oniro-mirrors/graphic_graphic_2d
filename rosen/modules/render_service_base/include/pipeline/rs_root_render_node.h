@@ -38,6 +38,8 @@ public:
     virtual void Prepare(const std::shared_ptr<RSNodeVisitor>& visitor) override;
     virtual void Process(const std::shared_ptr<RSNodeVisitor>& visitor) override;
 
+    void CollectMemoryInfo(RSNodeMemoryInfo& info) const override;
+
     void AttachRSSurfaceNode(NodeId SurfaceNodeId);
     void AttachToken(uint64_t token);
 

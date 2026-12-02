@@ -21,10 +21,10 @@
 
 namespace OHOS {
 namespace Rosen {
-std::shared_ptr<OHOS::Media::PixelMap> CreatePixelMapFromSurface(sptr<Surface> surface,
-    const OHOS::Media::Rect &srcRect, bool transformEnabled = false);
+// The caller owns surfaceBuffer and must have waited for its fence before calling.
 std::shared_ptr<OHOS::Media::PixelMap> CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
-    const OHOS::Media::Rect &srcRect);
+    const OHOS::Media::Rect &srcRect, bool transformEnabled = false,
+    GraphicTransformType transform = GraphicTransformType::GRAPHIC_ROTATE_NONE);
 } // namespace Rosen
 } // namespace OHOS
 

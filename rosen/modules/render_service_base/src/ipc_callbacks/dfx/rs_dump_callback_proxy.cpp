@@ -12,10 +12,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
+ 
 #include "rs_dump_callback_proxy.h"
 #include "gfx/dump/rs_dump_manager.h"
-
+ 
 namespace OHOS {
 namespace Rosen {
 RSDumpCallbackProxy::RSDumpCallbackProxy(const sptr<IRemoteObject>& impl)
@@ -48,5 +48,5 @@ void RSDumpCallbackProxy::OnDumpResult(std::string& dumpResult)
         return;
     }
 }
-} // namespace Rosen
-} // namespace OHOS
+}
+}

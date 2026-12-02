@@ -17,6 +17,7 @@
 #define RENDER_SERVICE_BASE_DRAWABLE_RS_DRAWABLE_H
 
 #include <bitset>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -173,6 +174,23 @@ public:
     virtual void OnSync() = 0;
 
     virtual void OnPurge() {}
+
+    // Memory DFX: size of the concrete drawable object itself. Subclasses that add
+    // data members should override this to return sizeof(*this); the default only
+    // knows the base class size.
+    virtual size_t GetStructSize() const
+    {
+        return sizeof(RSDrawable);
+    }
+ 
+    // Memory DFX: total CPU-heap bytes owned by this drawable (GetStructSize() plus
+    // owned CPU heap objects). GPU/DMA resources (Drawing::Image/Surface, shader
+    // programs, filter caches) MUST be excluded, and objects shared with another
+    // owner should not be counted here.
+    virtual size_t GetMemorySize() const
+    {
+        return GetStructSize();
+    }
 
     virtual bool GetEnableEDR() const
     {

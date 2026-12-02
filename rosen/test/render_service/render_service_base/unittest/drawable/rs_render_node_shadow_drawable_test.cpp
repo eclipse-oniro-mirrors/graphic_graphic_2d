@@ -353,5 +353,34 @@ HWTEST_F(RSRenderNodeShadowDrawableTest, DrawWithRenderParamsFrameRectTest, Test
     EXPECT_EQ(shadow->drawCount_, 1);
 }
 
+/**
+ * @tc.name: RSRenderNodeDrawableAdapterGetStructSizeDefault
+ * @tc.desc: Base adapter reports sizeof(RSRenderNodeDrawableAdapter); GetMemorySize equals it (no RT walk).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeShadowDrawableTest, RSRenderNodeDrawableAdapterGetStructSizeDefault, TestSize.Level1)
+{
+    auto node = std::make_shared<RSRenderNode>(0);
+    auto adapter = std::make_shared<ConcreteRSRenderNodeDrawableAdapter>(node);
+    ASSERT_NE(adapter, nullptr);
+    EXPECT_EQ(adapter->GetStructSize(), sizeof(DrawableV2::RSRenderNodeDrawableAdapter));
+    EXPECT_EQ(adapter->GetMemorySize(), adapter->GetStructSize());
+}
+
+/**
+ * @tc.name: RSRenderNodeShadowDrawableGetStructSize
+ * @tc.desc: RSRenderNodeShadowDrawable reports its concrete size, larger than the base adapter.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeShadowDrawableTest, RSRenderNodeShadowDrawableGetStructSize, TestSize.Level1)
+{
+    auto node = std::make_shared<RSRenderNode>(0);
+    auto nodeDrawable = std::make_shared<ConcreteRSRenderNodeDrawableAdapter>(node);
+    DrawableV2::RSRenderNodeShadowDrawable shadow(node, nodeDrawable);
+    EXPECT_EQ(shadow.GetStructSize(), sizeof(DrawableV2::RSRenderNodeShadowDrawable));
+    EXPECT_GT(shadow.GetStructSize(), sizeof(DrawableV2::RSRenderNodeDrawableAdapter));
+}
 } // namespace Rosen
 } // namespace OHOS

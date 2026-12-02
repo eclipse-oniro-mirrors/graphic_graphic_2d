@@ -46,6 +46,11 @@ public:
     std::string GetDescription() override;
     std::string GetDetailedDescription() override;
     Drawing::Brush GetBrush(float brushAlpha = 1.0f) const;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+    size_t GetMemorySize() const override;
 
     struct DrawImageRectParams {
         bool discardCanvas;

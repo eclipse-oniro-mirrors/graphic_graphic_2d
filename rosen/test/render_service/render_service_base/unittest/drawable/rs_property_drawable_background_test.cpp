@@ -1130,4 +1130,23 @@ HWTEST_F(RSRSBinarizationDrawableTest, RSShadowDrawableClipTypeOnSyncRRectTest, 
     EXPECT_EQ(drawable->rRect_.rect_.height_, expectedRRect.rect_.height_);
     EXPECT_FALSE(drawable->needSync_);
 }
+
+/**
+ * @tc.name: RSShadowDrawableGetMemorySize
+ * @tc.desc: GetMemorySize reports the concrete size and adds both owned SDF rects when present.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRSBinarizationDrawableTest, RSShadowDrawableGetMemorySize, TestSize.Level1)
+{
+    auto drawable = std::make_shared<DrawableV2::RSShadowDrawable>();
+    EXPECT_EQ(drawable->GetStructSize(), sizeof(DrawableV2::RSShadowDrawable));
+    EXPECT_EQ(drawable->GetMemorySize(), drawable->GetStructSize());
+ 
+    drawable->sdfTransformRect_ = std::make_unique<Drawing::Rect>(0.0f, 0.0f, 1.0f, 1.0f);
+    drawable->stagingSdfTransformRect_ = std::make_unique<Drawing::Rect>(0.0f, 0.0f, 1.0f, 1.0f);
+    const size_t expected = drawable->GetStructSize() + sizeof(Drawing::Rect) + sizeof(Drawing::Rect);
+    EXPECT_EQ(drawable->GetMemorySize(), expected);
+    EXPECT_GT(drawable->GetMemorySize(), drawable->GetStructSize());
+}
 } // namespace OHOS::Rosen

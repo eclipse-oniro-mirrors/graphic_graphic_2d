@@ -127,8 +127,8 @@ public:
     virtual ErrCode RepaintEverything() = 0;
     virtual ErrCode SetLayerTop(const std::string& nodeIdStr, bool isTop) = 0;
     virtual ErrCode SetHdrForceHwcEnabled(const std::string& nodeIdStr, bool isHdrForceHwcEnabled) = 0;
-    virtual ErrCode CreatePixelMapFromSurface(sptr<Surface> surface, const Rect& srcRect,
-        std::shared_ptr<Media::PixelMap>& pixelMap, bool transformEnabled = false) = 0;
+    virtual ErrCode CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer, const Rect& srcRect,
+        GraphicTransformType transform, bool transformEnabled, std::shared_ptr<Media::PixelMap>& pixelMap) = 0;
     virtual void SetVmaCacheStatus(bool flag) = 0;
     virtual ErrCode SetUIMode3D(UIMode3D mode) = 0;
     virtual ErrCode SetForceRefresh(const std::string& nodeIdStr, bool isForceRefresh) = 0;

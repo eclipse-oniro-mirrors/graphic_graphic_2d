@@ -69,6 +69,7 @@ enum class RSDumpID : uint8_t {
     FRAME_STATS_CLEAR,
     SCB_POOL_INFO,  // Dump SCB memory pool status
     ALL_RENDER_NODES_INFO, // Dump all render nodes with chunk/slot info
+    NODE_MEM_SNAPSHOT_INFO, // Dump node-level memory snapshot
 };
 
 // Define a function type alias for the dump point handling function
@@ -137,6 +138,8 @@ const std::unordered_map<std::u16string, RSDumpCmd> cmdMap_ = {
     { u"allrendernodes", { { RSDumpID::ALL_RENDER_NODES_INFO }, "dump all render nodes with chunk/slot info" } },
     { u"scbnodes", { { RSDumpID::ALL_RENDER_NODES_INFO },
         "dump all render nodes with chunk/slot info (alias of allrendernodes)" } },
+    { u"nodeMemSnapshot", { { RSDumpID::NODE_MEM_SNAPSHOT_INFO },
+        "nodeMemSnapshot [nodeId] [--self|--subtree|--pointers], dump node-level memory snapshot" } },
 };
 
 const std::unordered_set<std::u16string> excludeCmds_ = { u"buffer" };
