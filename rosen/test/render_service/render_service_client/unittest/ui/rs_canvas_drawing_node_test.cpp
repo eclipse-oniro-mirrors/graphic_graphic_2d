@@ -846,7 +846,7 @@ HWTEST_F(RSCanvasDrawingNodeTest, GetBitmap_HybridEnabledGetBitmapSuccess001, Te
     ASSERT_NE(node, nullptr);
     node->hybridEnabled_ = true;
     node->sizeOutOfGpuLimit_ = false;
-    auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
+    auto agent = rsUIContext->GetCanvasModifiersDrawAgent(true);
     ASSERT_NE(agent, nullptr);
     ASSERT_NE(agent->canvasModifiersDraw_, nullptr);
     agent->canvasModifiersDraw_->StartThread();

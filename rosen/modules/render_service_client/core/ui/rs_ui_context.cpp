@@ -384,9 +384,9 @@ void RSUIContext::UnblockUIThread()
     }
 }
 
-std::shared_ptr<RSCanvasModifiersDrawAgent> RSUIContext::GetCanvasModifiersDrawAgent()
+std::shared_ptr<RSCanvasModifiersDrawAgent> RSUIContext::GetCanvasModifiersDrawAgent(bool willCreate)
 {
-    if (canvasModifiersDrawAgent_ == nullptr) {
+    if (willCreate && canvasModifiersDrawAgent_ == nullptr) {
         canvasModifiersDrawAgent_ = std::make_shared<RSCanvasModifiersDrawAgent>(rsRenderInterface_);
         if (!cacheDir_.empty()) {
             canvasModifiersDrawAgent_->SetCacheDir(cacheDir_);
