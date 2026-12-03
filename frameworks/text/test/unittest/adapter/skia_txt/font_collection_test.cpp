@@ -637,6 +637,9 @@ HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest020, TestSize.Level
  */
 HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest021, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     fontCollection_->ClearThemeFont();
     EXPECT_FALSE(sktFontCollection_->hasThemeFont());
 
