@@ -50,6 +50,11 @@ public:
 
     Vector2f ApplyVelocityField(const Vector2f& particlePos, float deltaTime);
     bool IsPointInRegion(const Vector2f& point) const override;
+    // Memory DFX: no heap-owning members beyond the base, sizeof(*this) is exact.
+    size_t GetMemorySize() const override
+    {
+        return sizeof(*this);
+    }
 
     bool operator==(const ParticleVelocityField& rhs) const
     {

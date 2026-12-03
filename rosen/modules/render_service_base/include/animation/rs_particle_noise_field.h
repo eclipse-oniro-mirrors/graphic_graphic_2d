@@ -60,6 +60,8 @@ public:
     Vector2f ApplyField(const Vector2f& position, float deltaTime);
     Vector2f ApplyCurlNoise(const Vector2f& position);
     bool IsPointInRegion(const Vector2f& point) const override;
+    // Out-of-line: PerlinNoise2D is only forward-declared at this point.
+    size_t GetMemorySize() const override;
 
     bool operator==(const ParticleNoiseField& rhs) const
     {
@@ -90,6 +92,11 @@ public:
     PerlinNoise2D(float noiseFrequency, float noiseAmplitude);
     float Noise(float x, float y);
     Vector2f Curl(float x, float y);
+    // Memory DFX: CPU-heap bytes of this object, including the permutation vector.
+    size_t GetMemorySize() const
+    {
+        return sizeof(*this) + p.capacity() * sizeof(int);
+    }
 };
 
 class ParticleNoiseFields {

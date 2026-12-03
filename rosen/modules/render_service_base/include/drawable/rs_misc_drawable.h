@@ -50,6 +50,11 @@ public:
         childrenDrawableVec_.clear();
         stagingChildrenDrawableVec_.clear();
     }
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+    size_t GetMemorySize() const override;
 
 private:
     bool needSync_ = false;
@@ -77,6 +82,11 @@ public:
     void OnSync() override;
     void OnPurge() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+    size_t GetMemorySize() const override;
 
 private:
     ModifierNG::RSModifierType modifierTypeNG_ = ModifierNG::RSModifierType::INVALID;
@@ -100,6 +110,10 @@ public:
     // no need to sync, content_ only used in render thread
     void OnSync() override {};
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 private:
     std::shared_ptr<uint32_t> content_;
@@ -113,6 +127,10 @@ public:
     // no need to sync, content_ only used in render thread
     void OnSync() override {};
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 private:
     std::shared_ptr<uint32_t> content_;
@@ -127,6 +145,10 @@ public:
     // no need to sync, content_ only used in render thread
     void OnSync() override {};
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 private:
     std::shared_ptr<RSPaintFilterCanvas::SaveStatus> content_;
@@ -141,6 +163,10 @@ public:
     // no need to sync, content_ only used in render thread
     void OnSync() override {};
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 private:
     std::shared_ptr<RSPaintFilterCanvas::SaveStatus> content_;
@@ -157,6 +183,10 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 protected:
     bool needSync_ = false;
@@ -175,6 +205,10 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 protected:
     bool needSync_ = false;
@@ -198,6 +232,10 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 protected:
     bool needSync_ = false;
@@ -222,6 +260,11 @@ public:
     {
         return enableEDREffect_;
     }
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+    size_t GetMemorySize() const override;
 
 private:
     void UpdateAdaptiveBlender(float fraction) const;
@@ -256,6 +299,10 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 private:
     bool needSync_ = false;

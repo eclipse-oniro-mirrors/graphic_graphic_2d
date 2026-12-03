@@ -76,6 +76,7 @@ public:
 private:
     RSColorSpaceConvert();
     void CloseLibraryHandle();
+    void GetPixelFormat(const sptr<SurfaceBuffer>& buffer, uint32_t& format) const;
     std::shared_ptr<VPEConvert> colorSpaceConverterDisplay_ = nullptr;
     VPEColorSpaceConvertDisplayCreate colorSpaceConvertDisplayCreate_ = nullptr;
     VPEColorSpaceConvertDisplayDestroy colorSpaceConvertDisplayDestroy_ = nullptr;

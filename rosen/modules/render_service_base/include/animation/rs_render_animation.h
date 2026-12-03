@@ -56,6 +56,21 @@ public:
     RSRenderAnimation& operator=(const RSRenderAnimation&&) = delete;
     ~RSRenderAnimation() override = default;
     AnimationId GetAnimationId() const;
+
+    // Memory DFX: size of the concrete animation object. Subclasses that add data
+    // members should override this to return sizeof(*this).
+    virtual size_t GetStructSize() const
+    {
+        return sizeof(RSRenderAnimation);
+    }
+ 
+    // Memory DFX: CPU-heap bytes owned by this animation. Property values shared
+    // with the target node are not counted here.
+    virtual size_t GetMemorySize() const
+    {
+        return GetStructSize() + targetName_.capacity();
+    }
+    
     void Start();
     void Finish();
     void FinishOnPosition(RSInteractiveAnimationPosition pos);

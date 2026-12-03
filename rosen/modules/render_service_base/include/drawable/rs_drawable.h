@@ -17,6 +17,7 @@
 #define RENDER_SERVICE_BASE_DRAWABLE_RS_DRAWABLE_H
 
 #include <bitset>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -174,6 +175,23 @@ public:
 
     virtual void OnPurge() {}
 
+    // Memory DFX: size of the concrete drawable object itself. Subclasses that add
+    // data members should override this to return sizeof(*this); the default only
+    // knows the base class size.
+    virtual size_t GetStructSize() const
+    {
+        return sizeof(RSDrawable);
+    }
+ 
+    // Memory DFX: total CPU-heap bytes owned by this drawable (GetStructSize() plus
+    // owned CPU heap objects). GPU/DMA resources (Drawing::Image/Surface, shader
+    // programs, filter caches) MUST be excluded, and objects shared with another
+    // owner should not be counted here.
+    virtual size_t GetMemorySize() const
+    {
+        return GetStructSize();
+    }
+
     virtual bool GetEnableEDR() const
     {
         return false;
@@ -190,8 +208,8 @@ public:
     static bool FuzeDrawableSlots(const RSRenderNode& node, Vec& drawableVec);
     // Step 3, insert necessary Clip/Save/Restore into drawableVec
     static void UpdateSaveRestore(RSRenderNode& node, Vec& drawableVec, uint8_t& drawableVecStatus);
-    static void ResetPixelStretchSlot(const RSRenderNode &node, Vec &drawableVec);
-    static bool CanFusePixelStretch(Vec &drawableVec);
+    static void ResetPixelStretchSlot(const RSRenderNode &node, const Vec &drawableVec);
+    static bool CanFusePixelStretch(const Vec &drawableVec);
 
 #ifdef USE_PRIMITIVE
     virtual void OnDrawPrimitive(Drawing::Canvas* canvas, const Drawing::Rect* rect);

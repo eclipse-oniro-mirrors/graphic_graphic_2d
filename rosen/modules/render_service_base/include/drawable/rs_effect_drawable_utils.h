@@ -76,7 +76,6 @@ public:
         const std::unique_ptr<RSFilterCacheManager>& cacheManager, NodeId id, const bool isForegroundFilter,
         const std::optional<Drawing::RectI>& snapshotRect = std::nullopt,
         const std::optional<Drawing::RectI>& drawRect = std::nullopt);
-    static bool IsBlurFilterType(const RSFilter::FilterType& filterType);
     static float GetBlurFilterRadius(const std::shared_ptr<RSFilter>& rsFilter);
     static void ApplySDFShapeToFilter(
         const RSProperties& properties, const std::shared_ptr<RSDrawingFilter>& drawingFilter, NodeId nodeId);

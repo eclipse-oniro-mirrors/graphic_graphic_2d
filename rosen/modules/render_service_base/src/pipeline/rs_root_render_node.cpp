@@ -127,5 +127,22 @@ void RSRootRenderNode::Process(const std::shared_ptr<RSNodeVisitor>& visitor)
     visitor->ProcessRootRenderNode(*this);
 }
 
+void RSRootRenderNode::CollectMemoryInfo(RSNodeMemoryInfo& info) const
+{
+    RSCanvasRenderNode::CollectMemoryInfo(info);
+    info.structSize = sizeof(*this);
+ 
+    if (dirtyManager_) {
+        info.miscPtrSize += sizeof(*dirtyManager_);
+        info.pointerDetails.push_back({"dirtyManager_", "shared_ptr",
+            sizeof(*dirtyManager_), reinterpret_cast<uintptr_t>(dirtyManager_.get()), true});
+    }
+    if (rsSurface_) {
+        info.miscPtrSize += sizeof(*rsSurface_);
+        info.pointerDetails.push_back({"rsSurface_", "shared_ptr",
+            sizeof(*rsSurface_), reinterpret_cast<uintptr_t>(rsSurface_.get()), true});
+    }
+    info.miscPtrSize += childSurfaceNodeIds_.size() * sizeof(NodeId);
+}
 } // namespace Rosen
 } // namespace OHOS

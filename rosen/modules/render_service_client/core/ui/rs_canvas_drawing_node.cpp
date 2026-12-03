@@ -210,6 +210,7 @@ void RSCanvasDrawingNode::OnCreate()
         return;
     }
 
+    uiContext->InitCommitTransactionCallback();
     static std::once_flag flag;
     std::call_once(flag,
         [renderInterface]() { renderInterface->GetMaxGpuBufferSize(maxGpuSupportedWidth_, maxGpuSupportedHeight_); });

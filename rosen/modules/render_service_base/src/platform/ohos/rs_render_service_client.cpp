@@ -222,20 +222,20 @@ int32_t RSRenderServiceClient::GetPixelMapByProcessId(std::vector<PixelMapInfo>&
     return repCode;
 }
 
-std::shared_ptr<Media::PixelMap> RSRenderServiceClient::CreatePixelMapFromSurfaceId(uint64_t surfaceId,
-    const Rect &srcRect, bool transformEnabled)
+std::shared_ptr<Media::PixelMap> RSRenderServiceClient::CreatePixelMapFromSurfaceBuffer(
+    sptr<SurfaceBuffer> surfaceBuffer, const Rect& srcRect, GraphicTransformType transform, bool transformEnabled)
 {
+    if (surfaceBuffer == nullptr) {
+        return nullptr;
+    }
     auto clientToService = RSConnectHub::GetClientToServiceConnection();
     if (clientToService == nullptr) {
         return nullptr;
     }
-    sptr<Surface> surface = SurfaceUtils::GetInstance()->GetSurface(surfaceId);
-    if (surface == nullptr) {
-        return nullptr;
-    }
     std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
-    return clientToService->CreatePixelMapFromSurface(surface, srcRect, pixelMap,
-        transformEnabled) == ERR_OK ? pixelMap : nullptr;
+    ErrCode ret = clientToService->CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, transform,
+        transformEnabled, pixelMap);
+    return ret == ERR_OK ? pixelMap : nullptr;
 }
 
 void RSRenderServiceClient::ForceRefreshOneFrameWithNextVSync()

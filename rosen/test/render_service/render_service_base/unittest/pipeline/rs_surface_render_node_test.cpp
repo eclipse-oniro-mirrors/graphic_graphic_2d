@@ -36,6 +36,7 @@
 #include "pipeline/rs_surface_render_node.h"
 #include "pipeline/rs_root_render_node.h"
 #include "property/rs_spatial_effect_manager.h"
+#include "memory/rs_node_memory_info.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -1955,7 +1956,7 @@ HWTEST_F(RSSurfaceRenderNodeTest, CheckValidFilterCacheFullyCoverTargetTest, Tes
     EXPECT_FALSE(node->isFilterCacheStatusChanged_);
     auto drawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     if (RSFilterCacheManager::IsFilterCacheEnabled()) {
-        drawable->stagingCacheManager_->GetRSCacheUpdateManager()->isFilterCacheValid_ = true;
+        drawable->cachePlanner_->stagingParams_.isFilterCacheValid = true;
     }
     filterNode.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::BACKGROUND_FILTER)] = drawable;
     node->isFilterCacheFullyCovered_ = false;
@@ -2699,6 +2700,47 @@ HWTEST_F(RSSurfaceRenderNodeTest, UpdateHwcNodeLayerInfo004, TestSize.Level1)
     surfaceParams->SetLayerInfo(layerInfo);
     node->UpdateHwcNodeLayerInfo(transform);
     ASSERT_FALSE(node->vcldInfo_.enable);
+}
+
+/**
+ * @tc.name: UpdateHwcNodeLayerInfo005
+ * @tc.desc: test hardware enabled gating for no-buffer SolidLayer node
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, UpdateHwcNodeLayerInfo005, TestSize.Level1)
+{
+    GraphicTransformType transform = GraphicTransformType::GRAPHIC_ROTATE_BUTT;
+    RSLayerInfo layerInfo;
+
+    // Regular node without SolidLayer: hardware enabled follows forced-disabled state
+    std::shared_ptr<RSSurfaceRenderNode> regularNode = std::make_shared<RSSurfaceRenderNode>(0);
+    regularNode->stagingRenderParams_ = std::make_unique<RSSurfaceRenderParams>(1);
+    regularNode->isHardwareForcedDisabled_ = false;
+    auto regularParams = static_cast<RSSurfaceRenderParams*>(regularNode->stagingRenderParams_.get());
+    regularParams->SetLayerInfo(layerInfo);
+    regularNode->UpdateHwcNodeLayerInfo(transform);
+    ASSERT_TRUE(regularParams->GetHardwareEnabled());
+
+    // No-buffer SolidLayer not granted by visitor: hardware disabled
+    std::shared_ptr<RSSurfaceRenderNode> solidNode = std::make_shared<RSSurfaceRenderNode>(2);
+    solidNode->stagingRenderParams_ = std::make_unique<RSSurfaceRenderParams>(3);
+    solidNode->isHardwareForcedDisabled_ = false;
+    solidNode->SetSolidLayerEnabled(true);
+    auto solidParams = static_cast<RSSurfaceRenderParams*>(solidNode->stagingRenderParams_.get());
+    solidParams->SetLayerInfo(layerInfo);
+    solidNode->UpdateHwcNodeLayerInfo(transform);
+    ASSERT_FALSE(solidParams->GetHardwareEnabled());
+
+    // No-buffer SolidLayer granted by visitor: hardware enabled
+    solidParams->SetIsHwcEnabledBySolidLayer(true);
+    solidNode->UpdateHwcNodeLayerInfo(transform);
+    ASSERT_TRUE(solidParams->GetHardwareEnabled());
+
+    // Forced disabled overrides granted solid layer: hardware disabled
+    solidNode->isHardwareForcedDisabled_ = true;
+    solidNode->UpdateHwcNodeLayerInfo(transform);
+    ASSERT_FALSE(solidParams->GetHardwareEnabled());
 }
 
 /**
@@ -3838,6 +3880,132 @@ HWTEST_F(RSSurfaceRenderNodeTest, ApsFilterRateTest001, TestSize.Level1)
     EXPECT_EQ(node.GetApsFilterRate(), 30);
     node.SetApsFilterRate(INVALID_FILTER_RATE);
     EXPECT_EQ(node.GetApsFilterRate(), INVALID_FILTER_RATE);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_UsesSubclassStructSize
+ * @tc.desc: RSSurfaceRenderNode::CollectMemoryInfo reports sizeof(RSSurfaceRenderNode) as structSize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, CollectMemoryInfo_UsesSubclassStructSize, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config = { .id = id };
+    RSSurfaceRenderNode node(config);
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    EXPECT_EQ(info.structSize, sizeof(RSSurfaceRenderNode));
+    EXPECT_EQ(info.nodeId, id);
+    EXPECT_EQ(info.nodeAddr, reinterpret_cast<uintptr_t>(&node));
+    EXPECT_GT(info.GetSelfTotal(), 0u);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_DirtyManagersAndSurfaceHandlerCounted
+ * @tc.desc: dirtyManager_, cacheSurfaceDirtyManager_ and surfaceHandler_ are counted with details.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, CollectMemoryInfo_DirtyManagersAndSurfaceHandlerCounted, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config = { .id = id };
+    RSSurfaceRenderNode node(config);
+    node.dirtyManager_ = std::make_shared<RSDirtyRegionManager>();
+    node.cacheSurfaceDirtyManager_ = std::make_shared<RSDirtyRegionManager>();
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    EXPECT_GE(info.miscPtrSize, sizeof(RSDirtyRegionManager) * 2);
+    uint32_t found = 0;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "dirtyManager_" ||
+            detail.memberName == "cacheSurfaceDirtyManager_" ||
+            detail.memberName == "surfaceHandler_") {
+            found++;
+            EXPECT_NE(detail.address, 0u);
+        }
+    }
+    EXPECT_EQ(found, 3u);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_ContainerMembersCounted
+ * @tc.desc: Populating vector/set members increases miscPtrSize versus a bare node.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, CollectMemoryInfo_ContainerMembersCounted, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config = { .id = id };
+    RSSurfaceRenderNode bare(config);
+    RSNodeMemoryInfo bareInfo;
+    bare.CollectMemoryInfo(bareInfo);
+ 
+    RSSurfaceRenderNodeConfig richConfig = { .id = id + 1 };
+    RSSurfaceRenderNode rich(richConfig);
+    rich.privacyContentLayerIds_ = { 1, 2, 3 };
+    rich.abilityNodeIds_ = { 4, 5 };
+    rich.childSurfaceNodeIds_ = { 6, 7 };
+    RSNodeMemoryInfo richInfo;
+    rich.CollectMemoryInfo(richInfo);
+ 
+    EXPECT_GT(richInfo.miscPtrSize, bareInfo.miscPtrSize);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_TunnelRuntimeStateCounted
+ * @tc.desc: A non-null tunnelRuntimeState_ contributes a lower-bound shared_ptr size.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, CollectMemoryInfo_TunnelRuntimeStateCounted, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config = { .id = id };
+    RSSurfaceRenderNode node(config);
+    // GetTunnelRuntimeState lazily allocates tunnelRuntimeState_ (type is incomplete here).
+    ASSERT_NE(node.GetTunnelRuntimeState(), nullptr);
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    bool found = false;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "tunnelRuntimeState_") {
+            found = true;
+            EXPECT_EQ(detail.size, sizeof(std::shared_ptr<RSTunnelRuntimeState>));
+        }
+    }
+    EXPECT_TRUE(found);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_LazyPtrMembersCounted
+ * @tc.desc: Lazily-created singleFrameComposer_ and occlusionParams_ are counted with details.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, CollectMemoryInfo_LazyPtrMembersCounted, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config = { .id = id };
+    RSSurfaceRenderNode node(config);
+    ASSERT_NE(node.GetSingleFrameComposer(), nullptr);
+    ASSERT_NE(node.GetOcclusionParams(), nullptr);
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    uint32_t found = 0;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "singleFrameComposer_" || detail.memberName == "occlusionParams_") {
+            found++;
+            EXPECT_TRUE(detail.isShared);
+            EXPECT_NE(detail.address, 0u);
+        }
+    }
+    EXPECT_EQ(found, 2u);
 }
 } // namespace Rosen
 } // namespace OHOS

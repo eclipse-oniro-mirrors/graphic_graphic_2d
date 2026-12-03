@@ -23,7 +23,6 @@
 #include "common/rs_rect.h"
 #include <memory>
 #include "draw/canvas.h"
-#include "memory/rs_dfx_string.h"
 #include "pipeline/rs_paint_filter_canvas.h"
 #include "transaction/rs_marshalling_helper.h"
 
@@ -65,7 +64,7 @@ public:
     virtual void DrawImageLattice(Drawing::Canvas& canvas, const Drawing::Lattice& lattice, const Drawing::Rect& dst,
         Drawing::FilterMode filterMode = Drawing::FilterMode::NEAREST);
     void SetImage(const std::shared_ptr<Drawing::Image> image);
-    void SetCompressData(const std::shared_ptr<Drawing::Data> CompressData);
+    void SetCompressData(const std::shared_ptr<Drawing::Data>& CompressData);
 #if defined(ROSEN_OHOS) && (defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK))
     void SetDmaImage(const std::shared_ptr<Drawing::Image> image);
     void MarkYUVImage();

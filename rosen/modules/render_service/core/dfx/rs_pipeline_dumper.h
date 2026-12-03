@@ -18,6 +18,7 @@
 #include <unordered_set>
 
 #include <event_handler.h>
+#include "memory/rs_node_memory_snapshot_collector.h"
 #include "rs_pipeline_dump_manager.h"
 #include "vsync_controller.h"
 #include "vsync_distributor.h"
@@ -48,6 +49,12 @@ private:
     void DumpRenderServiceTree(std::string& dumpString, bool forceDumpSingleFrame = true) const;
     void DumpJankStatsRs(std::string& dumpString) const;
     void DumpAllRenderNodes(std::string& dumpString) const;
+    void DumpNodeMemSnapshot(std::unordered_set<std::u16string>& argSets,
+        std::string& dumpString) const;
+    void DumpSingleNodeMemSnapshot(NodeId nodeId,
+        RSNodeMemorySnapshotCollector::DumpDimension dimension, std::string& dumpString) const;
+    void DumpAllNodesMemSnapshot(
+        RSNodeMemorySnapshotCollector::DumpDimension dimension, std::string& dumpString) const;
     void WindowHitchsDump(std::unordered_set<std::u16string>& argSets, std::string& dumpString,
         const std::u16string& arg) const;
     void FPSDumpProcess(std::unordered_set<std::u16string>& argSets, std::string& dumpString,
@@ -77,7 +84,8 @@ private:
     void RegisterFrameStatsFuncs(std::shared_ptr<RSPipelineDumpManager> rpDumpManager);
     void RegisterScbPoolFuncs(std::shared_ptr<RSPipelineDumpManager> rpDumpManager);
     void RegisterAllRenderNodesFuncs(std::shared_ptr<RSPipelineDumpManager> rpDumpManager);
-    
+    void RegisterNodeMemSnapshotFuncs(std::shared_ptr<RSPipelineDumpManager> rpDumpManager);
+
     void ScheduleTask(std::function<void()> task) const;
     std::shared_ptr<AppExecFwk::EventHandler> mainHandler_;
 };
