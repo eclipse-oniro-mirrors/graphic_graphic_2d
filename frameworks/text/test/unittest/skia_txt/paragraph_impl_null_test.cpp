@@ -55,6 +55,37 @@ HWTEST_F(ParagraphImplNullStateTest, ParagraphImplNullParagraphAccessorsTest, Te
     paragraph->Layout(100.0); // 100.0 is the layout width
     paragraph->Paint(static_cast<SkCanvas*>(nullptr), 0.0, 0.0);
 }
+
+/*
+ * @tc.name: ParagraphImplNullParagraphQueriesTest
+ * @tc.desc: range and style queries of a ParagraphImpl built without an inner skt::Paragraph must
+ *           fall back to empty results instead of dereferencing the null pointer
+ * @tc.type: FUNC
+ */
+HWTEST_F(ParagraphImplNullStateTest, ParagraphImplNullParagraphQueriesTest, TestSize.Level0)
+{
+    auto paragraph = std::make_unique<ParagraphImpl>(std::unique_ptr<skt::Paragraph>(), std::vector<PaintRecord>());
+
+    auto rects = paragraph->GetRectsForRange(0, 1, RectHeightStyle::TIGHT, RectWidthStyle::TIGHT);
+    EXPECT_TRUE(rects.empty());
+    auto glyphPosition = paragraph->GetGlyphPositionAtCoordinate(10.0, 10.0); // 10.0 are coordinates
+    EXPECT_EQ(glyphPosition.position, 0u);
+    auto wordBoundary = paragraph->GetWordBoundary(0); // 0 is a character offset
+    EXPECT_EQ(wordBoundary.start, 0u);
+    EXPECT_EQ(wordBoundary.end, 0u);
+    auto ellipsisRange = paragraph->GetEllipsisTextRange();
+    EXPECT_EQ(ellipsisRange.start, 0u);
+    EXPECT_EQ(ellipsisRange.end, 0u);
+
+    // Painting with a null canvas and reading style state must not touch the null paragraph either.
+    paragraph->Paint(static_cast<Drawing::Canvas*>(nullptr), 0.0, 0.0);
+    (void)paragraph->GetParagraphStyle();
+    (void)paragraph->GetProcessState();
+    (void)paragraph->GetTextDisplayState();
+    (void)paragraph->MeasureText();
+    (void)paragraph->GetTextPathsByIndex(0, 1); // 0 and 1 are character indices
+    (void)paragraph->LayoutWithConstraints(TextRectSize());
+}
 } // namespace SPText
 } // namespace Rosen
 } // namespace OHOS

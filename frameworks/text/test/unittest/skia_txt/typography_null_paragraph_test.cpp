@@ -19,6 +19,7 @@
 #include "gtest/gtest.h"
 #include "line_typography.h"
 #include "typography.h"
+#include "typography_create.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -59,6 +60,49 @@ HWTEST_F(TypographyNullParagraphTest, TypographyNullParagraphAccessorsTest, Test
     Boundary textRange = typography->GetActualTextRange(0, false);
     EXPECT_EQ(textRange.leftIndex, 0);
     EXPECT_EQ(textRange.rightIndex, 0);
+}
+
+/*
+ * @tc.name: TypographyNullParagraphMetricsTest
+ * @tc.desc: metric accessors of an AdapterTxt::Typography built without an inner paragraph must return
+ *           safe defaults instead of dereferencing the null pointer
+ * @tc.type: FUNC
+ */
+HWTEST_F(TypographyNullParagraphTest, TypographyNullParagraphMetricsTest, TestSize.Level0)
+{
+    auto typography = std::make_unique<Typography>(std::unique_ptr<SPText::Paragraph>());
+
+    EXPECT_DOUBLE_EQ(typography->GetHeight(), 0.0);
+    EXPECT_DOUBLE_EQ(typography->GetMinIntrinsicWidth(), 0.0);
+    EXPECT_DOUBLE_EQ(typography->GetGlyphsBoundsTop(), 0.0);
+    EXPECT_DOUBLE_EQ(typography->GetGlyphsBoundsRight(), 0.0);
+    EXPECT_EQ(typography->GetLineCount(), 0);
+    EXPECT_TRUE(typography->GetLineMetrics().empty());
+
+    LineMetrics lineMetrics;
+    EXPECT_FALSE(typography->GetLineMetricsAt(0, &lineMetrics)); // 0 is a line number
+    IndexAndAffinity indexAndAffinity = typography->GetCharacterIndexByCoordinate(1.0, 1.0); // 1.0 are coordinates
+    EXPECT_EQ(indexAndAffinity.index, 0u);
+}
+
+/*
+ * @tc.name: TypographyCreateNullCollectionTest
+ * @tc.desc: a TypographyCreate built without a font collection has no paragraph builder, so every
+ *           entry point must degrade instead of dereferencing it
+ * @tc.type: FUNC
+ */
+HWTEST_F(TypographyNullParagraphTest, TypographyCreateNullCollectionTest, TestSize.Level0)
+{
+    TypographyStyle style;
+    TypographyCreate creator(style, nullptr);
+
+    creator.PushStyle(TextStyle());
+    creator.PopStyle();
+    creator.AppendText(u"text");
+    creator.AppendSymbol(0x10000); // 0x10000 is a supplementary plane code point
+    creator.AppendPlaceholder(PlaceholderSpan());
+    EXPECT_EQ(creator.CreateTypography(), nullptr);
+    EXPECT_EQ(creator.CreateLineTypography(), nullptr);
 }
 
 /*

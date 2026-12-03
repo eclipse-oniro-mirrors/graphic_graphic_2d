@@ -15,7 +15,6 @@
 
 #include "paragraph_builder_impl.h"
 
-#include <cmath>
 #include <string>
 
 #include "common_utils/string_util.h"
@@ -71,12 +70,6 @@ void ParagraphBuilderImpl::AddText(const std::u16string& text)
 
 void ParagraphBuilderImpl::AddPlaceholder(PlaceholderRun& run)
 {
-    // The placeholder size comes from the caller; NaN or a negative extent would corrupt the line
-    // layout metrics computed from it.
-    if (!std::isfinite(run.width) || !std::isfinite(run.height) || run.width < 0 || run.height < 0) {
-        TEXT_LOGE("Invalid placeholder size, width %{public}f, height %{public}f", run.width, run.height);
-        return;
-    }
     if (builder_ == nullptr) {
         TEXT_LOGE("builder_ is null");
         return;

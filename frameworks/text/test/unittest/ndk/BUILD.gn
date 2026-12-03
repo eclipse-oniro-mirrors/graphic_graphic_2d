@@ -29,6 +29,7 @@ text_unittest("text_ndk_test") {
     "text_font_unicode_test.cpp",
     "text_global_test.cpp",
     "text_lineTypography_test.cpp",
+    "text_ndk_null_handle_test.cpp",
     "text_line_test.cpp",
     "text_run_test.cpp",
     "text_style_copy_test.cpp",
