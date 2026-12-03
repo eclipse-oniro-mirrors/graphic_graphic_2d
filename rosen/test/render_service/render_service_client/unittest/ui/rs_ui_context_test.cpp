@@ -881,7 +881,7 @@ HWTEST_F(RSUIContextTest, FlushCanvasDrawingNodeBuffersTest002, TestSize.Level1)
 HWTEST_F(RSUIContextTest, FlushCanvasDrawingNodeBuffersTest003, TestSize.Level1)
 {
     auto rsUIContext = CreateRSUIContext();
-    auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
+    auto agent = rsUIContext->GetCanvasModifiersDrawAgent(true);
     EXPECT_NE(agent, nullptr);
     rsUIContext->InitCommitTransactionCallback();
     rsUIContext->canvasDrawingNodeUpdated_ = true;
@@ -976,7 +976,7 @@ HWTEST_F(RSUIContextTest, RSCanvasModifiersDrawDestroyTest001, TestSize.Level1)
     auto rsUIContext = CreateRSUIContext();
     rsUIContext->InitCommitTransactionCallback();
     ASSERT_NE(rsUIContext, nullptr);
-    auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
+    auto agent = rsUIContext->GetCanvasModifiersDrawAgent(true);
     EXPECT_NE(agent, nullptr);
     if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_NE(rsUIContext->canvasModifiersDrawAgent_, nullptr);
@@ -1001,7 +1001,7 @@ HWTEST_F(RSUIContextTest, RSCanvasModifiersDrawDestroyTest001, TestSize.Level1)
 HWTEST_F(RSUIContextTest, RSCanvasModifiersDrawDestroyTest002, TestSize.Level1)
 {
     auto rsUIContext = CreateRSUIContext();
-    auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
+    auto agent = rsUIContext->GetCanvasModifiersDrawAgent(true);
     EXPECT_NE(agent, nullptr);
     rsUIContext->InitCommitTransactionCallback();
     ASSERT_NE(rsUIContext, nullptr);
@@ -1031,7 +1031,7 @@ HWTEST_F(RSUIContextTest, RSCanvasModifiersDrawAgent_DestroyTest, TestSize.Level
 {
     auto rsUIContext = CreateRSUIContext();
     ASSERT_NE(rsUIContext, nullptr);
-    auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
+    auto agent = rsUIContext->GetCanvasModifiersDrawAgent(true);
     EXPECT_NE(agent, nullptr);
     rsUIContext->InitCommitTransactionCallback();
     if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
@@ -1059,7 +1059,7 @@ HWTEST_F(RSUIContextTest, RSCanvasModifiersDraw_WaitAllTasksFinishTest001, TestS
 {
     auto rsUIContext = CreateRSUIContext();
     ASSERT_NE(rsUIContext, nullptr);
-    auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
+    auto agent = rsUIContext->GetCanvasModifiersDrawAgent(true);
     EXPECT_NE(agent, nullptr);
     rsUIContext->InitCommitTransactionCallback();
     if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
@@ -1083,7 +1083,7 @@ HWTEST_F(RSUIContextTest, RSModifiersDrawThread_WaitAllTasksFinishTest001, TestS
     auto rsUIContext = CreateRSUIContext();
     rsUIContext->InitCommitTransactionCallback();
     ASSERT_NE(rsUIContext, nullptr);
-    auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
+    auto agent = rsUIContext->GetCanvasModifiersDrawAgent(true);
     EXPECT_NE(agent, nullptr);
     if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_NE(rsUIContext->modifiersDrawAgent_, nullptr);
@@ -1104,7 +1104,7 @@ HWTEST_F(RSUIContextTest, RSModifiersDrawThread_WaitAllTasksFinishTest002, TestS
 {
     auto rsUIContext = CreateRSUIContext();
     ASSERT_NE(rsUIContext, nullptr);
-    auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
+    auto agent = rsUIContext->GetCanvasModifiersDrawAgent(true);
     EXPECT_NE(agent, nullptr);
     if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_EQ(rsUIContext->modifiersDrawAgent_, nullptr);
@@ -1129,7 +1129,7 @@ HWTEST_F(RSUIContextTest, DestroyModifiersDrawClearsCallbackTest, TestSize.Level
 {
     auto rsUIContext = CreateRSUIContext();
     ASSERT_NE(rsUIContext, nullptr);
-    auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
+    auto agent = rsUIContext->GetCanvasModifiersDrawAgent(true);
     EXPECT_NE(agent, nullptr);
     if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_EQ(rsUIContext->modifiersDrawAgent_, nullptr);
@@ -1153,7 +1153,7 @@ HWTEST_F(RSUIContextTest, FlushCanvasDrawingNodeBuffersNoBufferFlushedFlagTest, 
 {
     auto rsUIContext = CreateRSUIContext();
     ASSERT_NE(rsUIContext, nullptr);
-    auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
+    auto agent = rsUIContext->GetCanvasModifiersDrawAgent(true);
     EXPECT_NE(agent, nullptr);
     rsUIContext->InitCommitTransactionCallback();
     if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
@@ -1252,9 +1252,9 @@ HWTEST_F(RSUIContextTest, CacheDirAndCommitTransactionCallbackTest001, TestSize.
     rsUIContext->SetCacheDir(testCacheDir);
     EXPECT_EQ(rsUIContext->cacheDir_, testCacheDir);
     ASSERT_EQ(rsUIContext->canvasModifiersDrawAgent_, nullptr);
-    auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
+    auto agent = rsUIContext->GetCanvasModifiersDrawAgent(true);
     ASSERT_NE(agent, nullptr);
-    agent = rsUIContext->GetCanvasModifiersDrawAgent();
+    agent = rsUIContext->GetCanvasModifiersDrawAgent(true);
     ASSERT_NE(agent, nullptr);
     ASSERT_NE(rsUIContext->canvasModifiersDrawAgent_, nullptr);
     // agent was created and cacheDir_ was non-empty, so SetCacheDir was called on agent
