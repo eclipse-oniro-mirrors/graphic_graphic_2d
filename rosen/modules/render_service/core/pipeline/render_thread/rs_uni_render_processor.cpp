@@ -377,7 +377,10 @@ RSLayerPtr RSUniRenderProcessor::GetLayerInfo(RSSurfaceRenderParams& params, spt
     layer->SetNodeId(params.GetId());  // node id only for dfx
     auto layerInfo = params.layerInfo_;
     bool isCrossNodeLayer = false;
-    if (params.GetHwcGlobalPositionEnabled()) {
+    // Mirror DRM layers get a screen-local matrix from DRMCreateLayer at draw time, so neither the
+    // cross-node conversion nor the offset fallback should touch them. The processor is recreated every
+    // frame, so isMirror_ never outlives the mirror composition it was set for.
+    if (params.GetHwcGlobalPositionEnabled() && !isMirror_) {
         if (RSDrmUtil::ConvertCrossNodeLayerInfo(params, screenNodeId_, layerInfo)) {
             isCrossNodeLayer = true;
         } else {
