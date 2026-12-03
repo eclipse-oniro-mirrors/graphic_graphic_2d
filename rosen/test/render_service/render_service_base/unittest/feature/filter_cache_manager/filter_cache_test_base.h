@@ -22,6 +22,7 @@
 
 #include "common/rs_occlusion_region.h"
 #include "effect/rs_render_filter_base.h"
+#include "feature/filter_cache_manager/rs_filter_skip_frame_controller.h"
 #include "render/rs_drawing_filter.h"
 #include "render/rs_render_aibar_filter.h"
 
@@ -67,6 +68,9 @@ public:
         canSkipFrameFilter1_.reset();
         canSkipFrameFilter2_.reset();
         aibarFilter_.reset();
+        // Tests sharing this binary set the process-wide vsync rate; reset it so a
+        // failing case cannot leak its rate into the following ones.
+        RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(0);
     }
 
     static const uint32_t NUM_10 = 10;

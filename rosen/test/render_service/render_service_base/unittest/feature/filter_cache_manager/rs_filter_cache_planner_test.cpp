@@ -13,10 +13,12 @@
  * limitations under the License.
  */
 
+#include <cstdint>
 #include <gtest/gtest.h>
 
 #include "effect/rs_render_filter_base.h"
 #include "effect/rs_render_property_tag.h"
+#include "feature/filter_cache_manager/rs_filter_skip_frame_controller.h"
 #include "feature/filter_cache_manager/rs_filter_cache_planner.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
 #include "feature/filter_cache_manager/rs_filter_cache_policy.h"
@@ -1087,6 +1089,50 @@ HWTEST_F(RSFilterCachePlannerTest, CalApsCacheUpdateIntervalTest001, TestSize.Le
     // realtime rate is 1.5x target rate, interval should be ceil(90/60) - 1 = 1
     RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(90);
     EXPECT_EQ(planner->skipFrameController_.CalApsCacheUpdateInterval(10, 60), 1);
+
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(0);
+}
+
+/**
+ * @tc.name: CalCacheUpdateIntervalByRateTest001
+ * @tc.desc: test CalCacheUpdateIntervalByRate with unset/negative target rate and
+ *           unknown vsync rate (shared formula source with CalApsCacheUpdateInterval)
+ * @tc.type: FUNC
+ * @tc.require: issueI98W2Y
+ */
+HWTEST_F(RSFilterCachePlannerTest, CalCacheUpdateIntervalByRateTest001, TestSize.Level1)
+{
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(120);
+    // unset or negative target rate: no rate-based skipping, no division by zero
+    EXPECT_EQ(RSFilterSkipFrameController::CalCacheUpdateIntervalByRate(0), 0);
+    EXPECT_EQ(RSFilterSkipFrameController::CalCacheUpdateIntervalByRate(-30), 0);
+    // realtime vsync rate unknown (e.g. divided render): no skipping
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(0);
+    EXPECT_EQ(RSFilterSkipFrameController::CalCacheUpdateIntervalByRate(30), 0);
+    // realtime rate below target rate: no skipping
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(60);
+    EXPECT_EQ(RSFilterSkipFrameController::CalCacheUpdateIntervalByRate(120), 0);
+    // exact division and ceil division: 60/60 - 1 = 0, ceil(60/24) - 1 = 2
+    EXPECT_EQ(RSFilterSkipFrameController::CalCacheUpdateIntervalByRate(60), 0);
+    EXPECT_EQ(RSFilterSkipFrameController::CalCacheUpdateIntervalByRate(24), 2);
+
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(0);
+}
+
+/**
+ * @tc.name: CalCacheUpdateIntervalByRateTest002
+ * @tc.desc: test CalCacheUpdateIntervalByRate with an extreme vsync rate stays
+ *           non-negative and bounded (64-bit math + clamp, no uint32 wraparound)
+ * @tc.type: FUNC
+ * @tc.require: issueI98W2Y
+ */
+HWTEST_F(RSFilterCachePlannerTest, CalCacheUpdateIntervalByRateTest002, TestSize.Level1)
+{
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(0xFFFFFFFF);
+    // ceil(0xFFFFFFFF / 30) - 1 = 143165576: huge but positive, no int32 overflow wrap.
+    EXPECT_EQ(RSFilterSkipFrameController::CalCacheUpdateIntervalByRate(30), 143165576);
+    // ceil(0xFFFFFFFF / 1) - 1 exceeds INT32_MAX and is clamped.
+    EXPECT_EQ(RSFilterSkipFrameController::CalCacheUpdateIntervalByRate(1), INT32_MAX);
 
     RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(0);
 }

@@ -17,6 +17,7 @@
 #define RENDER_SERVICE_BASE_FEATURE_FILTER_CACHE_MANAGER_RS_FILTER_SKIP_FRAME_CONTROLLER_H
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 
 #include "feature/filter_cache_manager/rs_filter_cache_params.h"
@@ -79,6 +80,11 @@ public:
 
     static void SetCurrentVsyncRefreshRate(uint32_t rate);
     static uint32_t GetCurrentVsyncRefreshRate();
+
+    // fps → frames to skip between cache updates, against the realtime vsync rate;
+    // 0 when the target rate is unset (<= 0), or the realtime vsync rate is unknown
+    // or below the target rate. Shared by the filter cache and the shader cache paths.
+    static int32_t CalCacheUpdateIntervalByRate(int32_t targetRate);
 private:
     int CalApsCacheUpdateInterval(int cacheUpdateIntervalTmp, int32_t nodeTargetRate) const;
     void ResolveNodeFilterRate();

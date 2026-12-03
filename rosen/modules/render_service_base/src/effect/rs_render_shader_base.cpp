@@ -20,6 +20,7 @@
 #include "common/rs_optional_trace.h"
 #include "effect/rs_render_mask_base.h"
 #include "effect/rs_render_shape_base.h"
+#include "feature/filter_cache_manager/rs_filter_skip_frame_controller.h"
 #include "ge_visual_effect.h"
 #include "ge_visual_effect_container.h"
 #include "platform/common/rs_log.h"
@@ -234,11 +235,31 @@ std::shared_ptr<RSNGRenderShaderBase> RSNGRenderShaderBase::Create(RSNGEffectTyp
     return false;
 }
 
-void RSNGRenderShaderBase::ApplyCacheConfigToGEContainer(
+namespace {
+// RS carries fps, GE keeps frames; pin the enum values across the boundary.
+GEFrameSkipPolicy ToGEPolicy(const RSFrameSkipPolicy& policy)
+{
+    static_assert(static_cast<int32_t>(RSFrameSkipMode::NONE) ==
+        static_cast<int32_t>(GEFrameSkipMode::NONE),
+        "RSFrameSkipMode::NONE and GEFrameSkipMode::NONE must stay aligned");
+    static_assert(static_cast<int32_t>(RSFrameSkipMode::ON_PARAM_SAME) ==
+        static_cast<int32_t>(GEFrameSkipMode::ON_PARAM_SAME),
+        "RSFrameSkipMode::ON_PARAM_SAME and GEFrameSkipMode::ON_PARAM_SAME must stay aligned");
+    static_assert(static_cast<int32_t>(RSFrameSkipMode::FIXED_RATE) ==
+        static_cast<int32_t>(GEFrameSkipMode::FIXED_INTERVAL),
+        "RSFrameSkipMode::FIXED_RATE and GEFrameSkipMode::FIXED_INTERVAL must stay aligned");
+    return GEFrameSkipPolicy {
+        static_cast<GEFrameSkipMode>(static_cast<int32_t>(policy.mode)),
+        static_cast<uint32_t>(RSFilterSkipFrameController::CalCacheUpdateIntervalByRate(policy.targetRate))
+    };
+}
+} // namespace
+
+std::unique_ptr<RSShaderCacheConfig> RSNGRenderShaderBase::ApplyCacheConfigToGEContainer(
     std::shared_ptr<Drawing::GEVisualEffectContainer>& ge) const
 {
     if (!ge) {
-        return;
+        return nullptr;
     }
     // Traverse chain: determine container-level policy and collect per-effect policies.
     // - If any effect has CONTAINER → use CONTAINER with that effect's skip policy
@@ -246,21 +267,17 @@ void RSNGRenderShaderBase::ApplyCacheConfigToGEContainer(
     // - Otherwise → PER_EFFECT, each effect keeps its own skip policy
     bool hasContainer = false;
     bool hasAnyCache = false;
-    GEFrameSkipPolicy containerPolicy {};
-    std::vector<GEFrameSkipPolicy> perEffectPolicies;
+    RSFrameSkipPolicy containerPolicy {};
+    std::vector<RSFrameSkipPolicy> perEffectPolicies;
 
     const auto* current = this;
     while (current) {
         if (current->cacheLevel_ != RSFrameCacheLevel::NONE) {
             hasAnyCache = true;
-            GEFrameSkipPolicy policy {
-                static_cast<GEFrameSkipMode>(static_cast<int32_t>(current->skipPolicy_.mode)),
-                current->skipPolicy_.skipInterval
-            };
-            perEffectPolicies.push_back(policy);
+            perEffectPolicies.push_back(current->skipPolicy_);
             if (current->cacheLevel_ == RSFrameCacheLevel::CONTAINER) {
                 hasContainer = true;
-                containerPolicy = policy;
+                containerPolicy = current->skipPolicy_;
             }
         } else {
             perEffectPolicies.push_back({});
@@ -270,20 +287,48 @@ void RSNGRenderShaderBase::ApplyCacheConfigToGEContainer(
 
     if (!hasAnyCache) {
         ge->RemoveCacheStore();
-        return;
+        return nullptr;
     }
     auto& store = ge->EnsureCacheStore();
     if (hasContainer) {
-        store.ApplyCachePolicy(GEFrameCacheLevel::CONTAINER, containerPolicy,
+        store.ApplyCachePolicy(GEFrameCacheLevel::CONTAINER, ToGEPolicy(containerPolicy),
             ge->GetFilterTypes());
-        return;
+        auto config = std::make_unique<RSShaderCacheConfig>();
+        config->containerPolicy = containerPolicy;
+        return config;
     }
     // PER_EFFECT: set container policy to PER_EFFECT, then set each effect's own skip policy
     store.ApplyCachePolicy(GEFrameCacheLevel::PER_EFFECT, {}, ge->GetFilterTypes());
     const auto& filterTypes = ge->GetFilterTypes();
+    auto config = std::make_unique<RSShaderCacheConfig>();
+    config->perEffectPolicies.resize(perEffectPolicies.size());
     for (size_t i = 0; i < filterTypes.size() && i < perEffectPolicies.size(); i++) {
-        store.SetEffectSkipPolicy(
-            GEFrameCacheStore::MakeEffectKey(filterTypes[i], i), perEffectPolicies[i]);
+        auto key = GEFrameCacheStore::MakeEffectKey(filterTypes[i], i);
+        store.SetEffectSkipPolicy(key, ToGEPolicy(perEffectPolicies[i]));
+        config->perEffectPolicies[i] = { std::move(key), perEffectPolicies[i] };
+    }
+    return config;
+}
+
+void RSNGRenderShaderBase::RefreshCacheSkipInterval(const RSShaderCacheConfig* config,
+    const std::shared_ptr<Drawing::GEVisualEffectContainer>& ge)
+{
+    if (!ge || !config) {
+        return;
+    }
+    auto store = ge->GetCacheStore();
+    if (!store) {
+        return;
+    }
+    if (config->perEffectPolicies.empty()) {
+        store->SetCachePolicy(GEFrameCacheLevel::CONTAINER, ToGEPolicy(config->containerPolicy));
+        return;
+    }
+    for (const auto& entry : config->perEffectPolicies) {
+        if (entry.key.empty()) {
+            continue;
+        }
+        store->SetEffectSkipPolicy(entry.key, ToGEPolicy(entry.policy));
     }
 }
 

@@ -163,16 +163,26 @@ uint32_t RSFilterSkipFrameController::GetCurrentVsyncRefreshRate()
     return currentVsyncRefreshRate_.load(std::memory_order_relaxed);
 }
 
+int32_t RSFilterSkipFrameController::CalCacheUpdateIntervalByRate(int32_t targetRate)
+{
+    if (targetRate <= 0) {
+        return 0;
+    }
+    // 64-bit math: the vsync rate is a uint32_t global, so the int32 sum could overflow.
+    const int64_t realtimeRate = static_cast<int64_t>(currentVsyncRefreshRate_.load(std::memory_order_relaxed));
+    const int64_t rate = static_cast<int64_t>(targetRate);
+    if (realtimeRate < rate) {
+        return 0;
+    }
+    const int64_t interval = (realtimeRate + rate - 1) / rate - 1;
+    return static_cast<int32_t>(interval > INT32_MAX ? INT32_MAX : interval);
+}
+
 int RSFilterSkipFrameController::CalApsCacheUpdateInterval(int cacheUpdateIntervalTmp, int32_t nodeTargetRate) const
 {
     int32_t realtimeRate = RSFilterSkipFrameController::GetCurrentVsyncRefreshRate();
     RS_TRACE_NAME_FMT("CalApsCacheUpdateInterval realtimeRate:%d", realtimeRate);
-    if (realtimeRate < nodeTargetRate) {
-        cacheUpdateIntervalTmp = 0;
-    } else {
-        cacheUpdateIntervalTmp = (realtimeRate + nodeTargetRate - 1) / nodeTargetRate - 1;
-    }
-    return cacheUpdateIntervalTmp;
+    return CalCacheUpdateIntervalByRate(nodeTargetRate);
 }
 
 void RSFilterSkipFrameController::ResolveNodeFilterRate()

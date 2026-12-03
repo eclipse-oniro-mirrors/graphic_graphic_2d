@@ -64,7 +64,10 @@ void RSShaderDrawable::OnSync()
     auto visualEffectContainer = std::make_shared<Drawing::GEVisualEffectContainer>();
     stagingShader_->AppendToGEContainer(visualEffectContainer);
     visualEffectContainer->UpdateCacheDataFrom(visualEffectContainer_);
-    stagingShader_->ApplyCacheConfigToGEContainer(visualEffectContainer);
+    // The snapshot and the container are republished as a pair within the same OnSync;
+    // OnDraw runs later on the render thread and reads the container together with the
+    // snapshot it was built from.
+    cacheConfig_ = stagingShader_->ApplyCacheConfigToGEContainer(visualEffectContainer);
     visualEffectContainer_ = visualEffectContainer;
 
     nodeId_ = stagingNodeId_;
@@ -128,6 +131,7 @@ void RSShaderDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect
     visualEffectContainer_->UpdateDarkScale(static_cast<float>(Drawing::Color::ColorQuadGetR(color)) / COLOR_MAX);
     auto cacheStore = visualEffectContainer_->GetCacheStore();
     if (cacheStore) {
+        RSNGRenderShaderBase::RefreshCacheSkipInterval(cacheConfig_.get(), visualEffectContainer_);
         cacheStore->MarkCacheIncompatible(
             paintFilterCanvas->GetAlpha() != 1.0f || paintFilterCanvas->GetBlender() != nullptr);
     }
