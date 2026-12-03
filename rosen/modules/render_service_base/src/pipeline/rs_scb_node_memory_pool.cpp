@@ -155,7 +155,7 @@ bool RSScbNodeMemoryPool::Deallocate(void* ptr)
     }
     spinlock_.unlock();
     if (!found) {
-        RS_LOGW("RSScbNodeMemoryPool::Deallocate ptr not in pool, ptr:%{public}p", ptr);
+        RS_LOGW("RSScbNodeMemoryPool::Deallocate ptr not in pool");
         return false;
     }
     // Mark that a slot was really returned, so the GC knows Shrink() is worth running.

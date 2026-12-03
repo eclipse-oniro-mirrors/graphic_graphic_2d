@@ -45,10 +45,13 @@ public:
     RSRenderGroupCacheAdapter& operator=(const RSRenderGroupCacheAdapter&) = delete;
     RSRenderGroupCacheAdapter& operator=(RSRenderGroupCacheAdapter&&) = delete;
 
-    std::vector<FilterNodeInfo>& GetFilterInfoVec();
+    // Method-level export: the class itself is not exported, so methods called
+    // across DSOs (e.g. from librender_service) must be exported individually.
+    RSB_EXPORT std::vector<FilterNodeInfo>& GetFilterInfoVec();
+
     void ClearFilterInfoVec();
 
-    std::unordered_map<NodeId, Drawing::Matrix>& GetWithoutFilterMatrixMap();
+    RSB_EXPORT std::unordered_map<NodeId, Drawing::Matrix>& GetWithoutFilterMatrixMap();
 
     void SetFilterNodeSize(size_t size);
     size_t GetFilterNodeSize() const;

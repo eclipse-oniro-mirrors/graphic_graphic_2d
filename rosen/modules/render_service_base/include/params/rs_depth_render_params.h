@@ -24,6 +24,11 @@ class RSB_EXPORT RSDepthRenderParams : public RSRenderParams {
 public:
     explicit RSDepthRenderParams(NodeId id);
     ~RSDepthRenderParams() override = default;
+
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
     void OnSync(const std::unique_ptr<RSRenderParams>& target) override;
 
     void SetDepthImage(const std::shared_ptr<Drawing::Image>& depthImage);

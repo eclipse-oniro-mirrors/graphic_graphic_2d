@@ -803,6 +803,34 @@ void RSRenderProperty<SimpleDrawCmdListPtr>::Dump(std::string& out) const;
 template<>
 void RSRenderProperty<AtlasInfo>::Dump(std::string& out) const;
 
+// GetSize specializations for pointer-type properties (track heap memory)
+template<>
+size_t RSRenderProperty<std::shared_ptr<OHOS::Media::PixelMap>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderFilterBase>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderShaderBase>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderMaskBase>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSImage>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSPath>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderShapeBase>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderBlenderBase>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<ParticleNoiseFields>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<ParticleRippleFields>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<ParticleVelocityFields>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<ParticleFieldCollection>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::vector<std::shared_ptr<EmitterUpdater>>>::GetSize() const;
+
 template<>
 void RSRenderProperty<std::shared_ptr<RSNGRenderFilterBase>>::OnAttach(RSRenderNode& node,
     std::weak_ptr<ModifierNG::RSRenderModifier> modifier);

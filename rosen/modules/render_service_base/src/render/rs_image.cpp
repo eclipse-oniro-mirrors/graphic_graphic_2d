@@ -1086,5 +1086,26 @@ void RSImage::ProcessImageAfterCreation(RSImage* rsImage, const uint64_t uniqueI
     rsImage->MarkRenderServiceImage();
 }
 #endif
+
+// Memory DFX: CPU-heap bytes held by this image object. The compressed payload
+// (Drawing::Data, e.g. ASTC bytes) and CPU-allocated pixel map are counted; the
+// uploaded image_ texture is GPU-side and excluded by the node memory contract.
+size_t RSImage::GetMemorySize() const
+{
+    size_t total = sizeof(*this);
+    total += radius_.capacity() * sizeof(Drawing::Point);
+    if (compressData_) {
+        total += compressData_->GetSize();
+    }
+    if (pixelMap_) {
+        // Same allocator rule as RSRenderProperty<shared_ptr<PixelMap>>::GetSize():
+        // only HEAP_ALLOC/DEFAULT pixel data lives in the RS process CPU heap.
+        auto allocType = pixelMap_->GetAllocatorType();
+        if (allocType == Media::AllocatorType::HEAP_ALLOC || allocType == Media::AllocatorType::DEFAULT) {
+            total += static_cast<size_t>(pixelMap_->GetByteCount());
+        }
+    }
+    return total;
+}
 } // namespace Rosen
 } // namespace OHOS

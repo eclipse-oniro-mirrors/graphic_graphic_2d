@@ -38,7 +38,6 @@
 #endif
 #include "skia_adapter/skia_gpu_context.h"
 #include "surface_buffer.h"
-#include "sync_fence.h"
 
 #if defined(RS_ENABLE_GL)
 #include "EGL/egl.h"
@@ -214,7 +213,6 @@ public:
     PixelMapFromSurface();
     ~PixelMapFromSurface() noexcept;
 
-    std::unique_ptr<OHOS::Media::PixelMap> Create(sptr<Surface> surface, const OHOS::Media::Rect &srcRect);
     std::unique_ptr<OHOS::Media::PixelMap> Create(sptr<SurfaceBuffer> surfaceBuffer, const OHOS::Media::Rect &srcRect);
 
     void SetTransformType(GraphicTransformType transform);
@@ -226,8 +224,6 @@ public:
     void operator=(const PixelMapFromSurface &&) = delete;
 
 private:
-    OHNativeWindowBuffer *GetNativeWindowBufferFromSurface(sptr<SurfaceBuffer> &surfaceBuffer,
-        const sptr<Surface> &surface, const OHOS::Media::Rect &srcRect);
     bool CreateEGLImage();
     bool DrawImage(GrRecordingContext *context, const OHOS::Media::Rect &srcRect, const sk_sp<SkSurface> &surface);
     void Clear() noexcept;
@@ -235,7 +231,6 @@ private:
     static void DeleteVkImage(void *context);
     std::unique_ptr<OHOS::Media::PixelMap> GetPixelMapForVK(const OHOS::Media::Rect &srcRect);
 #endif
-    std::unique_ptr<OHOS::Media::PixelMap> CreateForVK(const sptr<Surface> &surface, const OHOS::Media::Rect &srcRect);
     std::unique_ptr<OHOS::Media::PixelMap> CreateForVK(
         const sptr<SurfaceBuffer> &surfaceBuffer, const OHOS::Media::Rect &srcRect);
     void CanvasDrawImageRect(const Drawing::Paint& paint, const std::shared_ptr<Drawing::Image> &drawingImage,
@@ -259,7 +254,6 @@ private:
         const OHOS::Media::Rect &srcRect);
     std::shared_ptr<Drawing::Image> CreateDrawingImage();
 
-    sptr<Surface> surface_ = nullptr;
     sptr<SurfaceBuffer> surfaceBuffer_ = nullptr;
     OHNativeWindowBuffer *nativeWindowBuffer_ = nullptr;
     bool ShouldSwapDimensions();
@@ -272,7 +266,6 @@ private:
         const OHOS::Media::Rect &srcRect);
     std::unique_ptr<OHOS::Media::PixelMap> GetPixelMapForGL(const OHOS::Media::Rect &srcRect);
 #endif
-    std::unique_ptr<OHOS::Media::PixelMap> CreateForGL(const sptr<Surface> &surface, const OHOS::Media::Rect &srcRect);
     std::unique_ptr<OHOS::Media::PixelMap> CreateForGL(
         const sptr<SurfaceBuffer> &surfaceBuffer, const OHOS::Media::Rect &srcRect);
 
@@ -292,13 +285,8 @@ PixelMapFromSurface::~PixelMapFromSurface() noexcept
 
 void PixelMapFromSurface::Clear() noexcept
 {
-    if (surfaceBuffer_ && surface_) {
-        if (surface_->ReleaseLastFlushedBuffer(surfaceBuffer_) != GSERROR_OK) {
-            RS_LOGE("PixelMapFromSurface clear, ReleaseLastFlushedBuffer fail");
-        }
-    }
+    // surfaceBuffer_ belongs to the caller, so it is only dropped here and never released to a queue.
     surfaceBuffer_ = nullptr;
-    surface_ = nullptr;
 
 #if defined(RS_ENABLE_GL) // LCOV_EXCL_START
     if (RSSystemProperties::GetGpuApiType() == GpuApiType::OPENGL) {
@@ -339,7 +327,7 @@ static Drawing::ColorType GetColorTypeFromVKFormat(VkFormat vkFormat)
 }
 #endif
 
-// LCOV_EXCL_START 
+// LCOV_EXCL_START
 #if defined(RS_ENABLE_GL)
 std::unique_ptr<OHOS::Media::PixelMap> PixelMapFromSurface::CreatePixelMapForGL(
     sk_sp<GrDirectContext> grContext, const OHOS::Media::Rect &srcRect)
@@ -374,18 +362,6 @@ std::unique_ptr<OHOS::Media::PixelMap> PixelMapFromSurface::CreatePixelMapForGL(
     return pixelMap;
 }
 #endif
-
-std::unique_ptr<OHOS::Media::PixelMap> PixelMapFromSurface::CreateForGL(const sptr<Surface> &surface,
-    const OHOS::Media::Rect &srcRect)
-{
-#if defined(RS_ENABLE_GL) && defined(RS_ENABLE_UNI_RENDER)
-    ScopedBytrace trace(__func__);
-    nativeWindowBuffer_ = GetNativeWindowBufferFromSurface(surfaceBuffer_, surface, srcRect);
-    return GetPixelMapForGL(srcRect);
-#else
-    return nullptr;
-#endif
-}
 
 std::unique_ptr<OHOS::Media::PixelMap> PixelMapFromSurface::CreateForGL(const sptr<SurfaceBuffer> &surfaceBuffer,
     const OHOS::Media::Rect &srcRect)
@@ -520,7 +496,7 @@ bool PixelMapFromSurface::DrawImageRectVK(const std::shared_ptr<Drawing::Image> 
     ScopedBytrace trace1(__func__);
     auto renderContext = RSBackgroundThread::Instance().GetRenderContext();
     if (renderContext == nullptr) {
-        RS_LOGE("DrawImageRectVK: renderContext is nullptr");
+        RS_LOGE("DrawImageRectVK renderContext is null");
         return false;
     }
     Drawing::BackendTexture backendTextureTmp = NativeBufferUtils::MakeBackendTextureFromNativeBuffer(
@@ -568,7 +544,7 @@ std::shared_ptr<Drawing::Image> PixelMapFromSurface::CreateDrawingImage()
     ScopedBytrace trace(__func__);
     auto renderContext = RSBackgroundThread::Instance().GetRenderContext();
     if (renderContext == nullptr) {
-        RS_LOGE("CreateDrawingImage: renderContext is nullptr");
+        RS_LOGE("CreateDrawingImage renderContext is null");
         return nullptr;
     }
     backendTexture_ = NativeBufferUtils::MakeBackendTextureFromNativeBuffer(
@@ -604,18 +580,6 @@ std::shared_ptr<Drawing::Image> PixelMapFromSurface::CreateDrawingImage()
         return nullptr;
     }
     return drawingImage;
-#else
-    return nullptr;
-#endif
-}
-
-std::unique_ptr<OHOS::Media::PixelMap> PixelMapFromSurface::CreateForVK(const sptr<Surface> &surface,
-    const OHOS::Media::Rect &srcRect)
-{
-#if defined(RS_ENABLE_VK)
-    ScopedBytrace trace(__func__);
-    nativeWindowBuffer_ = GetNativeWindowBufferFromSurface(surfaceBuffer_, surface, srcRect);
-    return GetPixelMapForVK(srcRect);
 #else
     return nullptr;
 #endif
@@ -660,7 +624,7 @@ std::unique_ptr<OHOS::Media::PixelMap> PixelMapFromSurface::GetPixelMapForVK(con
     options.pixelFormat = PixelFormat::RGBA_8888;
     auto pixelMap = PixelMap::Create(options);
     if (!pixelMap) {
-        RS_LOGE("create pixelMap fail in GetPixelMapForVK");
+        RS_LOGE("create pixelMap fail in GetPixcelMapForVK");
         return nullptr;
     }
 
@@ -685,41 +649,6 @@ std::unique_ptr<OHOS::Media::PixelMap> PixelMapFromSurface::GetPixelMapForVK(con
     return pixelMap;
 }
 #endif
-
-OHNativeWindowBuffer *PixelMapFromSurface::GetNativeWindowBufferFromSurface(
-    sptr<SurfaceBuffer> &surfaceBuffer, const sptr<Surface> &surface, const OHOS::Media::Rect &srcRect)
-{
-    ScopedBytrace trace(__func__);
-    // private func, surface is not nullptr.
-    sptr<SyncFence> fence = SyncFence::InvalidFence();
-    // a 4 * 4 idetity matrix
-    float matrix[16] = {
-        1, 0, 0, 0,
-        0, 1, 0, 0,
-        0, 0, 1, 0,
-        0, 0, 0, 1
-    };
-    GSError ret = surface->AcquireLastFlushedBuffer(surfaceBuffer, fence, matrix, 16, false); // 16 : matrix size
-    if (ret != OHOS::GSERROR_OK || surfaceBuffer == nullptr) {
-        RS_LOGE("GetLastFlushedBuffer fail, ret = %{public}d", ret);
-        return nullptr;
-    }
-
-    int32_t bufferWidth = surfaceBuffer->GetWidth();
-    int32_t bufferHeight = surfaceBuffer->GetHeight();
-    if (!IsSrcRectValid(bufferWidth, bufferHeight, srcRect)) {
-        RS_LOGE("invalid argument: srcRect[%{public}d, %{public}d, %{public}d, %{public}d],"
-            "bufferWidth=%{public}d, bufferHeight=%{public}d",
-            srcRect.left, srcRect.top, srcRect.width, srcRect.height, bufferWidth, bufferHeight);
-        return nullptr;
-    }
-
-    if (fence != nullptr) {
-        fence->Wait(3000); // wait at most 3000ms
-    }
-
-    return CreateNativeWindowBufferFromSurfaceBuffer(&surfaceBuffer);
-}
 
 bool PixelMapFromSurface::CreateEGLImage()
 {
@@ -828,49 +757,6 @@ bool PixelMapFromSurface::DrawImage(GrRecordingContext *context,
 #endif
 }
 // LCOV_EXCL_STOP
-
-std::unique_ptr<PixelMap> PixelMapFromSurface::Create(sptr<Surface> surface, const OHOS::Media::Rect &srcRect)
-{
-    ScopedBytrace trace(__func__);
-    if (surface == nullptr) {
-        RS_LOGE("invalid argument: surface is nullptr");
-        return nullptr;
-    }
-    if (srcRect.left < 0 || srcRect.top < 0 || srcRect.width <= 0 || srcRect.height <= 0) {
-        RS_LOGE("invalid argument: srcRect[%{public}d, %{public}d, %{public}d, %{public}d]",
-            srcRect.left, srcRect.top, srcRect.width, srcRect.height);
-        return nullptr;
-    }
-#if defined(RS_ENABLE_UNI_RENDER) && (defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK))
-    if (RSBackgroundThread::Instance().GetShareGPUContext() == nullptr) {
-        RS_LOGE("check GPUContext fail");
-        return nullptr;
-    }
-#endif // LCOV_EXCL_START
-    RS_LOGD("PixelMapFromSurface::Create in, srcRect[%{public}d, %{public}d, %{public}d, %{public}d]",
-        srcRect.left, srcRect.top, srcRect.width, srcRect.height);
-    surface_ = surface;
-
-    std::unique_ptr<PixelMap> pixelMap = nullptr;
-#if defined(RS_ENABLE_GL)
-    if (RSSystemProperties::GetGpuApiType() == GpuApiType::OPENGL) {
-        pixelMap = CreateForGL(surface, srcRect);
-    }
-#endif
-
-#if defined(RS_ENABLE_VK)
-    if (RSSystemProperties::GetGpuApiType() == GpuApiType::VULKAN ||
-        RSSystemProperties::GetGpuApiType() == GpuApiType::DDGR) {
-        pixelMap = CreateForVK(surface, srcRect);
-    }
-#endif
-
-    if (pixelMap == nullptr) {
-        RS_LOGE("Create pixelMap fail");
-        Clear();
-    }
-    return pixelMap; // LCOV_EXCL_STOP
-}
 
 std::unique_ptr<PixelMap> PixelMapFromSurface::Create(
     sptr<SurfaceBuffer> surfaceBuffer, const OHOS::Media::Rect &srcRect)
@@ -1056,31 +942,15 @@ bool PixelMapFromSurface::ShouldSwapDimensions()
     }
 }
 
-std::shared_ptr<OHOS::Media::PixelMap> CreatePixelMapFromSurface(sptr<Surface> surface,
-    const OHOS::Media::Rect &srcRect, bool transformEnabled)
+std::shared_ptr<OHOS::Media::PixelMap> CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+    const OHOS::Media::Rect &srcRect, bool transformEnabled, GraphicTransformType transform)
 {
 #if defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK)
     auto helper = std::make_unique<PixelMapFromSurface>();
     helper->SetRotationEnabled(transformEnabled);
-
-    GraphicTransformType type = surface == nullptr ?
-        GraphicTransformType::GRAPHIC_ROTATE_NONE : surface->GetTransform();
-
-    helper->SetTransformType(type);
+    helper->SetTransformType(transform);
     RS_LOGD("[PixelMapFromSurface] transformEnabled: %{public}d, transformtype: %{public}d",
-        transformEnabled, type);
-    return helper->Create(surface, srcRect);
-#else
-    RS_LOGE("CreatePixelMapFromSurface fail.");
-    return nullptr;
-#endif
-}
-
-std::shared_ptr<OHOS::Media::PixelMap> CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
-    const OHOS::Media::Rect &srcRect)
-{
-#if defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK)
-    auto helper = std::make_unique<PixelMapFromSurface>();
+        transformEnabled, transform);
     return helper->Create(surfaceBuffer, srcRect);
 #else
     RS_LOGE("CreatePixelMapFromSurfaceBuffer fail");

@@ -183,7 +183,7 @@ public:
         return properties_.count(type);
     }
 
-    size_t GetPropertySize()
+    size_t GetPropertySize() const
     {
         size_t size = 0;
         for (auto& [type, property] : properties_) {
@@ -192,6 +192,14 @@ public:
             }
         }
         return size;
+    }
+
+    // Memory DFX: the modifier object itself plus the properties it owns. Modifier
+    // subclasses add no significant data members, so the base size is a good
+    // approximation.
+    size_t GetMemorySize() const
+    {
+        return sizeof(*this) + GetPropertySize();
     }
 
     template<typename T>

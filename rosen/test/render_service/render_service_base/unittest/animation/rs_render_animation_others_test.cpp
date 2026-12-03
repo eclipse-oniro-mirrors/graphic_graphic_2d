@@ -73,6 +73,15 @@ public:
     }
 };
 
+// Concrete property animation that does not override GetStructSize, so the
+// RSRenderPropertyAnimation::GetStructSize() implementation is exercised.
+class PlainPropertyAnimation : public RSRenderPropertyAnimation {
+public:
+    PlainPropertyAnimation() = default;
+    ~PlainPropertyAnimation() override = default;
+    void RebuildPropertyValue(float fraction) override {}
+};
+
 class RSRenderAnimationOthersTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -574,5 +583,30 @@ HWTEST_F(RSRenderAnimationOthersTest, AddAnimation002, TestSize.Level1)
     EXPECT_FALSE(node->AddAnimation(nullptr));
 }
 
+/**
+ * @tc.name: RSRenderAnimationGetStructSizeDefault
+ * @tc.desc: Base RSRenderAnimation reports sizeof(RSRenderAnimation) and adds targetName_ capacity to total.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderAnimationOthersTest, RSRenderAnimationGetStructSizeDefault, TestSize.Level1)
+{
+    RSRenderAnimationMock animation;
+    EXPECT_EQ(animation.GetStructSize(), sizeof(RSRenderAnimation));
+    EXPECT_EQ(animation.GetMemorySize(), animation.GetStructSize() + animation.targetName_.capacity());
+}
+
+/**
+ * @tc.name: RSRenderPropertyAnimationGetStructSize
+ * @tc.desc: RSRenderPropertyAnimation::GetStructSize reports its concrete size, larger than the base animation.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderAnimationOthersTest, RSRenderPropertyAnimationGetStructSize, TestSize.Level1)
+{
+    PlainPropertyAnimation animation;
+    EXPECT_EQ(animation.GetStructSize(), sizeof(RSRenderPropertyAnimation));
+    EXPECT_GT(animation.GetStructSize(), sizeof(RSRenderAnimation));
+}
 } // namespace Rosen
 } // namespace OHOS

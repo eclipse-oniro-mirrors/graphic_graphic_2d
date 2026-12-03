@@ -36,6 +36,11 @@ public:
     explicit RSCanvasDrawingRenderParams(NodeId id);
     ~RSCanvasDrawingRenderParams() override = default;
 
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+
     void OnSync(const std::unique_ptr<RSRenderParams>& target) override;
 
     bool GetCanvasDrawingSurfaceChanged() const

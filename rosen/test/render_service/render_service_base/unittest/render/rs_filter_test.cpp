@@ -242,4 +242,16 @@ HWTEST_F(RSFilterTest, IsDrawingFilterTest001, TestSize.Level1)
     EXPECT_FALSE(lightUpFilter->IsDrawingFilter());
 }
 
+/**
+ * @tc.name: RSFilterGetStructSizeDefault
+ * @tc.desc: Base RSFilter reports sizeof(RSFilter) and owns no extra CPU heap, so GetMemorySize equals it.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSFilterTest, RSFilterGetStructSizeDefault, TestSize.Level1)
+{
+    RSFilter filter;
+    EXPECT_EQ(filter.GetStructSize(), sizeof(RSFilter));
+    EXPECT_EQ(filter.GetMemorySize(), filter.GetStructSize());
+}
 } // namespace OHOS::Rosen

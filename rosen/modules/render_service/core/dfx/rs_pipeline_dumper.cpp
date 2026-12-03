@@ -14,8 +14,10 @@
  */
 #include "rs_pipeline_dumper.h"
 
+#include <functional>
 #include <iservice_registry.h>
 #include <malloc.h>
+#include <map>
 #include <memory>
 #include <parameters.h>
 #include <platform/common/rs_log.h>
@@ -24,6 +26,8 @@
 #include <system_ability_definition.h>
 #include <unistd.h>
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 #include "securec.h"
 
 #include "hgm_core.h"
@@ -200,6 +204,7 @@ void RSPipelineDumper::RenderPipelineDumpInit(std::shared_ptr<RSPipelineDumpMana
     RegisterFrameStatsFuncs(rpDumpManager);
     RegisterScbPoolFuncs(rpDumpManager);
     RegisterAllRenderNodesFuncs(rpDumpManager);
+    RegisterNodeMemSnapshotFuncs(rpDumpManager);
 }
 
 void RSPipelineDumper::RegisterFpsFuncs(std::shared_ptr<RSPipelineDumpManager> rpDumpManager)
@@ -1089,6 +1094,370 @@ void RSPipelineDumper::DumpNodeInfo(pid_t pid, uint64_t token, std::string& dump
     dumpString.append("Unknow: " + std::to_string(nodeTypeCount[RSRenderNodeType::UNKNOW]) + "\n");
     
     dumpString.append("-- End Node Count Statistics --\n");
+}
+
+namespace {
+constexpr size_t NODE_MEM_LABEL_WIDTH = 20;
+constexpr size_t BYTES_PER_KB = 1024;
+constexpr size_t PERCENT_BASE = 100;
+constexpr size_t AVG_LABEL_PADDING = 9;
+ 
+struct NodeMemDimensionStats {
+    size_t structSize = 0;
+    size_t modifiersSize = 0;
+    size_t propertiesSize = 0;
+    size_t drawableSize = 0;
+    size_t animationSize = 0;
+    size_t containerOverhead = 0;
+    size_t miscPtrSize = 0;
+    size_t selfTotal = 0;
+ 
+    void Add(const RSNodeMemoryInfo& info)
+    {
+        structSize += info.structSize;
+        modifiersSize += info.modifiersSize;
+        propertiesSize += info.propertiesSize;
+        drawableSize += info.drawableSize;
+        animationSize += info.animationSize;
+        containerOverhead += info.containerOverhead;
+        miscPtrSize += info.miscPtrSize;
+        selfTotal += info.GetSelfTotal();
+    }
+};
+
+struct NodeMemSnapshotStats {
+    uint32_t rootCount = 0;
+    uint32_t totalNodeCount = 0;
+    uint32_t inTreeCount = 0;
+    uint32_t orphanCount = 0;
+    size_t grandTotal = 0;
+    std::map<std::string, uint32_t> typeCountMap;
+    std::map<std::string, size_t> typeMemMap;
+    NodeMemDimensionStats globalStats;
+    std::map<std::string, NodeMemDimensionStats> typeDimMap;
+    std::unordered_set<NodeId> countedNodeIds;
+ 
+    void AddNode(const RSNodeMemoryInfo& info)
+    {
+        // Defensive: an empty info (nodeId 0) must not be counted.
+        if (info.nodeId == 0) {
+            return;
+        }
+        // Skip nodes already counted via another path (cycle / multi-parent).
+        if (!countedNodeIds.insert(info.nodeId).second) {
+            return;
+        }
+        totalNodeCount++;
+        if (info.inTree) {
+            inTreeCount++;
+        } else {
+            orphanCount++;
+        }
+        typeCountMap[info.nodeType]++;
+        typeMemMap[info.nodeType] += info.GetSelfTotal();
+        typeDimMap[info.nodeType].Add(info);
+        globalStats.Add(info);
+    }
+ 
+    void AddSubtree(const RSNodeMemoryInfo& info)
+    {
+        AddNode(info);
+        for (const auto& child : info.children) {
+            AddSubtree(child);
+        }
+    }
+};
+
+void AppendDimensionLine(std::string& out, const std::string& label, const char* holders,
+    size_t val, size_t base)
+{
+    out += "  " + label + std::string(NODE_MEM_LABEL_WIDTH - label.size(), ' ');
+    out += std::to_string(val) + " bytes (" + std::to_string(val / BYTES_PER_KB) + " KB)";
+    if (base > 0) {
+        out += "  " + std::to_string(val * PERCENT_BASE / base) + "%";
+    }
+    if (holders != nullptr && holders[0] != '\0') {
+        out += "  <- " + std::string(holders);
+    }
+    out += "\n";
+}
+
+void AppendDimensionBreakdown(std::string& out, const NodeMemDimensionStats& stats)
+{
+    AppendDimensionLine(out, "StructSize", "node object itself", stats.structSize, stats.selfTotal);
+    AppendDimensionLine(out, "ModifiersSize", "modifiersNG_", stats.modifiersSize, stats.selfTotal);
+    AppendDimensionLine(out, "PropertiesSize", "renderProperties_", stats.propertiesSize, stats.selfTotal);
+    AppendDimensionLine(out, "DrawableSize", "drawableVec_ + renderDrawable_",
+        stats.drawableSize, stats.selfTotal);
+    AppendDimensionLine(out, "AnimationSize", "animationManager_", stats.animationSize, stats.selfTotal);
+    AppendDimensionLine(out, "ContainerOverhead",
+        "children_ modifiersNG_ properties_ dirtySlots_ visibleFilterChild_ visibleEffectChild_ "
+        "disappearingChildren_ allHwcNodeAndFilterNode_ subtreeParallelNodes_ uiContextTokenList_ "
+        "stagingDrawCmdList_", stats.containerOverhead, stats.selfTotal);
+    AppendDimensionLine(out, "MiscPtrSize",
+        "sharedTransitionParam_ displaySync_ filterRegionInfo_ opincRootCache_ layerPartRenderCache_ "
+        "stagingRenderParams_ nodeName_ rsLayersPerScreen_ stagingUECChildren_ fullChildrenList_",
+        stats.miscPtrSize, stats.selfTotal);
+}
+
+void AppendPerTypeStatistics(std::string& out, const NodeMemSnapshotStats& stats)
+{
+    out += "--- Per-type statistics ---\n";
+    for (const auto& [type, count] : stats.typeCountMap) {
+        auto memIt = stats.typeMemMap.find(type);
+        size_t mem = (memIt != stats.typeMemMap.end()) ? memIt->second : 0;
+        size_t avg = (count > 0) ? (mem / count) : 0;
+        out += type + ": " + std::to_string(count) +
+               " nodes, " + std::to_string(mem) + " bytes (" +
+               std::to_string(mem / BYTES_PER_KB) + " KB)" +
+               ", avg " + std::to_string(avg) + " bytes (" +
+               std::to_string(avg / BYTES_PER_KB) + " KB)\n";
+    }
+}
+
+void AppendPerTypeDimensionBreakdown(std::string& out, const NodeMemSnapshotStats& stats)
+{
+    out += "--- Per-type dimension breakdown ---\n";
+    for (const auto& [type, ts] : stats.typeDimMap) {
+        auto countIt = stats.typeCountMap.find(type);
+        uint32_t count = (countIt != stats.typeCountMap.end()) ? countIt->second : 0;
+        out += "[" + type + "] " + std::to_string(count) + " nodes, " +
+               std::to_string(ts.selfTotal) + " bytes (" +
+               std::to_string(ts.selfTotal / BYTES_PER_KB) + " KB)\n";
+        AppendDimensionBreakdown(out, ts);
+        if (count > 0) {
+            out += "  AvgPerNode" + std::string(AVG_LABEL_PADDING, ' ') +
+                   std::to_string(ts.selfTotal / count) + " bytes (" +
+                   std::to_string(ts.selfTotal / count / BYTES_PER_KB) + " KB)\n";
+        }
+    }
+}
+
+void AppendSummary(std::string& out, const NodeMemSnapshotStats& stats, uint64_t nodeMapSize)
+{
+    out += "\n=== Summary ===\n";
+    uint32_t skippedCount = 0;
+    if (nodeMapSize >= stats.countedNodeIds.size()) {
+        skippedCount = static_cast<uint32_t>(nodeMapSize - stats.countedNodeIds.size());
+    }
+    if (skippedCount > 0) {
+        out += "WARNING: " + std::to_string(skippedCount) +
+               " node(s) in NodeMap were not counted (likely in a cycle, " +
+               "self-referenced, or orphaned under a non-root parent). " +
+               "See the [Unreachable Nodes] section below for details.\n";
+    }
+    out += "Total nodes: " + std::to_string(stats.totalNodeCount) +
+           "  (root nodes: " + std::to_string(stats.rootCount) +
+           ", inTree: " + std::to_string(stats.inTreeCount) +
+           ", orphan: " + std::to_string(stats.orphanCount) +
+           ", NodeMap total: " + std::to_string(nodeMapSize) + ")\n";
+    size_t globalSelfTotal = stats.globalStats.selfTotal;
+    out += "Total subtree memory: " + std::to_string(stats.grandTotal) + " bytes (" +
+           std::to_string(stats.grandTotal / BYTES_PER_KB) + " KB)\n";
+    out += "Total self memory:    " + std::to_string(globalSelfTotal) + " bytes (" +
+           std::to_string(globalSelfTotal / BYTES_PER_KB) + " KB)\n";
+    if (stats.totalNodeCount > 0) {
+        out += "Average per node: " + std::to_string(globalSelfTotal / stats.totalNodeCount) +
+               " bytes (" + std::to_string(globalSelfTotal / stats.totalNodeCount / BYTES_PER_KB) + " KB)\n";
+    }
+    out += "--- Global dimension breakdown ---\n";
+    AppendDimensionBreakdown(out, stats.globalStats);
+    AppendPerTypeStatistics(out, stats);
+    AppendPerTypeDimensionBreakdown(out, stats);
+}
+
+// Bounds the parent-chain walk when diagnosing why a node is unreachable. Matches the
+// collector's MAX_DEPTH so a truncated chain is reported instead of walked forever.
+constexpr size_t MAX_PARENT_WALK = 256;
+ 
+std::string GetUnreachableReason(const std::shared_ptr<RSRenderNode>& node,
+    const RSRenderNodeMap& nodeMap, NodeId& parentId)
+{
+    const NodeId nodeId = node->GetId();
+    parentId = 0;
+    bool selfReferenced = false;
+    for (const auto& childWeak : node->GetChildrenList()) {
+        auto child = childWeak.lock();
+        if (child && child->GetId() == nodeId) {
+            selfReferenced = true;
+            break;
+        }
+    }
+    auto parent = node->GetParent().lock();
+    if (parent) {
+        parentId = parent->GetId();
+        selfReferenced = selfReferenced || (parentId == nodeId);
+    }
+    if (selfReferenced) {
+        return "SelfReferenced";
+    }
+    std::unordered_set<NodeId> visited { nodeId };
+    auto current = parent;
+    for (size_t step = 0; step < MAX_PARENT_WALK && current; ++step) {
+        if (!visited.insert(current->GetId()).second) {
+            return "Cycle";
+        }
+        current = current->GetParent().lock();
+    }
+    if (current) {
+        return "DepthTruncated";
+    }
+    if (parent && !nodeMap.GetRenderNode<RSBaseRenderNode>(parentId)) {
+        return "DanglingParent";
+    }
+    return "Unknown";
+}
+
+void AppendUnreachableNodes(std::string& out, const RSRenderNodeMap& nodeMap,
+    const NodeMemSnapshotStats& stats, RSNodeMemorySnapshotCollector& collector)
+{
+    std::vector<NodeId> uncountedIds;
+    nodeMap.TraversalNodes([&uncountedIds, &stats](const std::shared_ptr<RSBaseRenderNode>& node) {
+        if (node && stats.countedNodeIds.count(node->GetId()) == 0) {
+            uncountedIds.push_back(node->GetId());
+        }
+    });
+    if (uncountedIds.empty()) {
+        return;
+    }
+    out += "\n=== Unreachable Nodes (" + std::to_string(uncountedIds.size()) +
+        ", not counted in totals) ===\n";
+    size_t unreachableSelf = 0;
+    for (NodeId id : uncountedIds) {
+        auto node = nodeMap.GetRenderNode<RSRenderNode>(id);
+        if (!node) {
+            continue;
+        }
+        NodeId parentId = 0;
+        const std::string reason = GetUnreachableReason(node, nodeMap, parentId);
+        // SELF_ONLY avoids recursing through a cycle; the subtree members are reported
+        // individually as their own uncounted entries. Collect first: the collector fills
+        // nodeType via the protected RSRenderNode::DumpNodeType, which this free helper
+        // cannot call directly.
+        auto info = collector.Collect(node, RSNodeMemorySnapshotCollector::DumpDimension::SELF_ONLY);
+        out += "  NodeId=" + std::to_string(id) + "  type=" + info.nodeType +
+            "  parent=" + std::to_string(parentId) +
+            "  childCount=" + std::to_string(node->GetChildrenList().size()) +
+            "  reason=" + reason + "\n";
+        unreachableSelf += info.GetSelfTotal();
+        out += collector.FormatAsText(info);
+    }
+    out += "Unreachable self memory: " + std::to_string(unreachableSelf) + " bytes (" +
+        std::to_string(unreachableSelf / BYTES_PER_KB) + " KB), not included in totals\n";
+}
+
+void CollectChildNodeIds(const RSRenderNodeMap& nodeMap, std::unordered_set<NodeId>& childNodeIds)
+{
+    nodeMap.TraversalNodes([&childNodeIds](const std::shared_ptr<RSBaseRenderNode>& node) {
+        if (!node) {
+            return;
+        }
+        for (const auto& childWeak : node->GetChildrenList()) {
+            auto child = childWeak.lock();
+            if (child) {
+                childNodeIds.insert(child->GetId());
+            }
+        }
+    });
+}
+
+RSNodeMemorySnapshotCollector::DumpDimension ParseNodeMemSnapshotArgs(
+    const std::unordered_set<std::u16string>& argSets, NodeId& nodeId, std::string& invalidArg)
+{
+    auto dimension = RSNodeMemorySnapshotCollector::DumpDimension::SUBTREE;
+    for (const auto& arg : argSets) {
+        std::string argStr = U16ToString(arg);
+        if (argStr == "--self") {
+            dimension = RSNodeMemorySnapshotCollector::DumpDimension::SELF_ONLY;
+        } else if (argStr == "--subtree") {
+            dimension = RSNodeMemorySnapshotCollector::DumpDimension::SUBTREE;
+        } else if (argStr == "--pointers") {
+            dimension = RSNodeMemorySnapshotCollector::DumpDimension::WITH_POINTERS;
+        } else if (IsNumber(argStr)) {
+            if (!SafeStrToU64(argStr, nodeId)) {
+                invalidArg = argStr;
+                return dimension;
+            }
+        }
+    }
+    return dimension;
+}
+} // namespace
+
+void RSPipelineDumper::RegisterNodeMemSnapshotFuncs(std::shared_ptr<RSPipelineDumpManager> rpDumpManager)
+{
+    RSDumpFunc nodeMemSnapshotFunc = [this](const std::u16string &cmd,
+                                            std::unordered_set<std::u16string> &argSets,
+                                            std::string &dumpString) -> void {
+        RS_TRACE_NAME("RSPipelineDumper::DumpNodeMemSnapshot");
+        argSets.erase(cmd);
+        ScheduleTask([this, &argSets, &dumpString]() { DumpNodeMemSnapshot(argSets, dumpString); });
+    };
+ 
+    std::vector<RSDumpHander> handers = {
+        { RSDumpID::NODE_MEM_SNAPSHOT_INFO, nodeMemSnapshotFunc, "Node Memory Snapshot" },
+    };
+ 
+    rpDumpManager->Register(handers);
+}
+
+void RSPipelineDumper::DumpNodeMemSnapshot(
+    std::unordered_set<std::u16string>& argSets, std::string& dumpString) const
+{
+    // Parse arguments: [nodeId] [--self|--subtree|--pointers]
+    NodeId nodeId = 0;
+    std::string invalidArg;
+    auto dimension = ParseNodeMemSnapshotArgs(argSets, nodeId, invalidArg);
+    if (!invalidArg.empty()) {
+        dumpString = "Invalid node ID format: " + invalidArg;
+        return;
+    }
+    if (nodeId != 0) {
+        DumpSingleNodeMemSnapshot(nodeId, dimension, dumpString);
+        return;
+    }
+    DumpAllNodesMemSnapshot(dimension, dumpString);
+}
+
+void RSPipelineDumper::DumpSingleNodeMemSnapshot(NodeId nodeId,
+    RSNodeMemorySnapshotCollector::DumpDimension dimension, std::string& dumpString) const
+{
+    const auto& nodeMap = RSMainThread::Instance()->GetContext().GetNodeMap();
+    auto targetNode = nodeMap.GetRenderNode<RSRenderNode>(nodeId);
+    if (!targetNode) {
+        dumpString = "Node not found: " + std::to_string(nodeId);
+        return;
+    }
+    RSNodeMemorySnapshotCollector collector;
+    dumpString = collector.FormatAsText(collector.Collect(targetNode, dimension));
+}
+
+void RSPipelineDumper::DumpAllNodesMemSnapshot(
+    RSNodeMemorySnapshotCollector::DumpDimension dimension, std::string& dumpString) const
+{
+    const auto& nodeMap = RSMainThread::Instance()->GetContext().GetNodeMap();
+    RSNodeMemorySnapshotCollector collector;
+ 
+    // Nodes that are children of another node are printed as part of their
+    // parent's subtree, so only root nodes are used as traversal entry points.
+    std::unordered_set<NodeId> childNodeIds;
+    CollectChildNodeIds(nodeMap, childNodeIds);
+ 
+    dumpString = "=== RS Node Memory Snapshot (All Nodes, Tree Traversal) ===\n";
+    NodeMemSnapshotStats stats;
+    nodeMap.TraversalNodes([&](const std::shared_ptr<RSBaseRenderNode>& node) {
+        if (!node || childNodeIds.count(node->GetId()) > 0) {
+            return;
+        }
+        auto info = collector.Collect(node, dimension);
+        dumpString += "\n" + collector.FormatAsText(info);
+        stats.grandTotal += info.subtreeTotalSize;
+        stats.rootCount++;
+        stats.AddSubtree(info);
+    });
+ 
+    AppendSummary(dumpString, stats, nodeMap.GetSize());
+    AppendUnreachableNodes(dumpString, nodeMap, stats, collector);
 }
 } // Rosen
 } // OHOS

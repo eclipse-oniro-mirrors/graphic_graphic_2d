@@ -37,6 +37,11 @@ public:
     explicit RSScreenRenderParams(NodeId id);
     ~RSScreenRenderParams() override = default;
 
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+
     void OnSync(const std::unique_ptr<RSRenderParams>& target) override;
 
     std::vector<RSBaseRenderNode::SharedPtr>& GetAllMainAndLeashSurfaces();

@@ -18,13 +18,21 @@
 #include <gtest/gtest.h>
 
 #include "property/rs_properties.h"
+#include "animation/rs_particle_field_collection.h"
+#include "animation/rs_particle_ripple_field.h"
+#include "animation/rs_particle_velocity_field.h"
 #include "common/rs_obj_abs_geometry.h"
+#include "memory/rs_node_memory_info.h"
 #include "effect/rs_render_filter_base.h"
 #include "effect/rs_render_shader_base.h"
 #include "effect/rs_render_shape_base.h"
 #include "property/rs_point_light_manager.h"
 #include "common/rs_rect.h"
 #include "render/rs_drawing_filter.h"
+#include "render/rs_filter.h"
+#include "render/rs_mask.h"
+#include "render/rs_path.h"
+#include "property/rs_effect_properties.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -5218,6 +5226,166 @@ HWTEST_F(RSPropertiesTest, GenerateColorFilterWithColorMatrix001, TestSize.Level
     properties.SetColorMatrix(nulloptMatrix);
     properties.GenerateColorFilter();
     EXPECT_EQ(properties.GetColorFilter(), nullptr);
+}
+
+/**
+ * @tc.name: GetMemorySize_DefaultEqualsStructSize
+ * @tc.desc: A default RSProperties reports exactly sizeof(RSProperties) (only boundsGeo_ counted).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPropertiesTest, GetMemorySize_DefaultEqualsStructSize, TestSize.Level1)
+{
+    RSProperties properties;
+    RSPropertiesMemoryInfo info;
+    properties.CollectMemoryInfo(info);
+ 
+    EXPECT_EQ(info.structSize, sizeof(RSProperties));
+    EXPECT_EQ(info.structAddr, reinterpret_cast<uintptr_t>(&properties));
+    // boundsGeo_ is always allocated in the constructor and folded into geometrySize.
+    EXPECT_EQ(info.geometrySize, sizeof(RSObjAbsGeometry));
+    EXPECT_EQ(info.GetTotalSize(), properties.GetMemorySize());
+    // Default properties: total = struct + the always-present boundsGeo_.
+    EXPECT_EQ(info.GetTotalSize(), info.structSize + info.geometrySize);
+}
+
+/**
+ * @tc.name: GetMemorySize_GeometryMembersCounted
+ * @tc.desc: clipPath_, drawRegion_, clipRRect_ and clipShape_ add to geometrySize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPropertiesTest, GetMemorySize_GeometryMembersCounted, TestSize.Level1)
+{
+    RSProperties bare;
+    RSPropertiesMemoryInfo bareInfo;
+    bare.CollectMemoryInfo(bareInfo);
+ 
+    RSProperties properties;
+    properties.SetClipBounds(RSPath::CreateRSPath());
+    properties.SetDrawRegion(std::make_shared<RectF>(0.0f, 0.0f, 10.0f, 10.0f));
+    properties.SetClipRRect(RRect({ 0, 0, 10, 10 }, 2.0f, 2.0f));
+    properties.SetClipShape(RRect({ 0, 0, 10, 10 }, 2.0f, 2.0f));
+    RSPropertiesMemoryInfo info;
+    properties.CollectMemoryInfo(info);
+ 
+    EXPECT_GT(info.geometrySize, bareInfo.geometrySize);
+    EXPECT_GT(info.GetTotalSize(), bareInfo.GetTotalSize());
+}
+
+/**
+ * @tc.name: GetMemorySize_AppearanceMembersCounted
+ * @tc.desc: border_, outline_, mask_ and renderSDFShape_ add to appearanceSize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPropertiesTest, GetMemorySize_AppearanceMembersCounted, TestSize.Level1)
+{
+    RSProperties bare;
+    RSPropertiesMemoryInfo bareInfo;
+    bare.CollectMemoryInfo(bareInfo);
+ 
+    RSProperties properties;
+    properties.SetBorderWidth(Vector4f(1.0f, 1.0f, 1.0f, 1.0f));
+    properties.SetOutlineWidth(Vector4f(1.0f, 1.0f, 1.0f, 1.0f));
+    properties.SetMask(std::make_shared<RSMask>());
+    properties.SetSDFShape(std::make_shared<RSNGRenderSDFRRectShape>());
+    RSPropertiesMemoryInfo info;
+    properties.CollectMemoryInfo(info);
+ 
+    EXPECT_GT(info.appearanceSize, bareInfo.appearanceSize);
+}
+
+/**
+ * @tc.name: GetMemorySize_FilterEffectCounted
+ * @tc.desc: Filters set via effectProperties_ add to filterSize; the effect object adds to effectSize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPropertiesTest, GetMemorySize_FilterEffectCounted, TestSize.Level1)
+{
+    RSProperties properties;
+    properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
+    properties.GetEffectProperties().SetForegroundFilter(std::make_shared<RSFilter>());
+    properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
+    properties.GetEffectProperties().SetForegroundFilterCache(std::make_shared<RSFilter>());
+    RSPropertiesMemoryInfo info;
+    properties.CollectMemoryInfo(info);
+ 
+    EXPECT_GT(info.filterSize, 0u);
+    EXPECT_GT(info.effectSize, 0u);
+}
+
+/**
+ * @tc.name: GetMemorySize_OtherPtrMembersCounted
+ * @tc.desc: colorPicker_ (via SetColorPickerStrategy) adds to otherPtrSize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPropertiesTest, GetMemorySize_OtherPtrMembersCounted, TestSize.Level1)
+{
+    RSProperties bare;
+    RSPropertiesMemoryInfo bareInfo;
+    bare.CollectMemoryInfo(bareInfo);
+ 
+    RSProperties properties;
+    properties.SetColorPickerStrategy(1);
+    RSPropertiesMemoryInfo info;
+    properties.CollectMemoryInfo(info);
+ 
+    EXPECT_GT(info.otherPtrSize, bareInfo.otherPtrSize);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_MemberDetailsPopulated
+ * @tc.desc: Each counted pointer member produces one entry in memberDetails.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPropertiesTest, CollectMemoryInfo_MemberDetailsPopulated, TestSize.Level1)
+{
+    RSProperties properties;
+    properties.SetBorderWidth(Vector4f(1.0f, 1.0f, 1.0f, 1.0f));
+    properties.SetClipRRect(RRect({ 0, 0, 10, 10 }, 2.0f, 2.0f));
+    RSPropertiesMemoryInfo info;
+    properties.CollectMemoryInfo(info);
+ 
+    bool foundBorder = false;
+    bool foundClipRRect = false;
+    for (const auto& detail : info.memberDetails) {
+        if (detail.memberName == "border_") {
+            foundBorder = true;
+            EXPECT_TRUE(detail.isShared);
+            EXPECT_NE(detail.address, 0u);
+        }
+        if (detail.memberName == "clipRRect_") {
+            foundClipRRect = true;
+            EXPECT_FALSE(detail.isShared);
+        }
+    }
+    EXPECT_TRUE(foundBorder);
+    EXPECT_TRUE(foundClipRRect);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_ParticleMembersCounted
+ * @tc.desc: Particle field shared_ptrs in ShaderEffectParams add to particleSize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPropertiesTest, CollectMemoryInfo_ParticleMembersCounted, TestSize.Level1)
+{
+    RSProperties properties;
+    auto& shaderEffect = properties.GetEffectProperties().GetShaderEffect();
+    shaderEffect.particleRippleFields_ = std::make_shared<ParticleRippleFields>();
+    shaderEffect.particleVelocityFields_ = std::make_shared<ParticleVelocityFields>();
+    shaderEffect.particleFields_ = std::make_shared<ParticleFieldCollection>();
+    RSPropertiesMemoryInfo info;
+ 
+    properties.CollectMemoryInfo(info);
+ 
+    EXPECT_GE(info.particleSize,
+        sizeof(ParticleRippleFields) + sizeof(ParticleVelocityFields) + sizeof(ParticleFieldCollection));
 }
 } // namespace Rosen
 } // namespace OHOS
