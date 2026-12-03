@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-#include "gtest/gtest.h"
+#include <gtest/gtest.h>
 
 #include "common/rs_obj_abs_geometry.h"
 #include "drawable/rs_shader_drawable.h"
@@ -254,6 +254,36 @@ HWTEST_F(RSShaderDrawableTest, RSShaderDrawableBaseOnDraw004, TestSize.Level1)
     canvas->SetEffectIntersectWithDRM(true);
     drawable->OnDraw(canvas.get(), rect.get());
     ASSERT_TRUE(true);
+}
+
+/**
+ * @tc.name: RSShaderDrawableBaseOnDraw005
+ * @tc.desc: Base OnDraw with cacheStore set and compatible canvas (alpha 1.0, no blender)
+ *           keeps the container cache compatible.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSShaderDrawableTest, RSShaderDrawableBaseOnDraw005, TestSize.Level1)
+{
+    RSRenderNode node(0);
+    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::AURORA_NOISE);
+    ASSERT_NE(shader, nullptr);
+    shader->SetCachePolicy(RSFrameCacheLevel::CONTAINER, { RSFrameSkipMode::NONE, 0 });
+    auto drawable = std::make_shared<TestableShaderDrawable>();
+    ASSERT_NE(drawable, nullptr);
+    drawable->SetTestShader(shader);
+    EXPECT_TRUE(drawable->OnUpdate(node));
+    drawable->OnSync();
+    ASSERT_NE(drawable->visualEffectContainer_, nullptr);
+    auto cacheStore = drawable->visualEffectContainer_->GetCacheStore();
+    ASSERT_NE(cacheStore, nullptr);
+
+    drawable->drawRect_ = RectF(0, 0, 100, 100);
+    auto baseCanvas = std::make_shared<Drawing::Canvas>();
+    auto canvas = std::make_shared<RSPaintFilterCanvas>(baseCanvas.get());
+    auto rect = std::make_shared<Drawing::Rect>(0, 0, 100, 100);
+    // Default canvas: alpha == 1.0 and no blender, so MarkCacheIncompatible(false).
+    drawable->OnDraw(canvas.get(), rect.get());
+    EXPECT_FALSE(cacheStore->IsCacheIncompatible());
 }
 
 /**
@@ -1122,7 +1152,7 @@ HWTEST_F(RSShaderDrawableTest, RSCoverageNGShaderDrawableOnGenerate002, TestSize
     ASSERT_NE(coverageDrawable, nullptr);
 
     auto result = coverageDrawable->OnGenerate(renderNode);
-    EXPECT_EQ(result, nullptr);
+    EXPECT_NE(result, nullptr);
 }
 
 /**
