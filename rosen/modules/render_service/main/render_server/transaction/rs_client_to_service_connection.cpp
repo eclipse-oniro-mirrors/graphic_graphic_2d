@@ -2130,10 +2130,8 @@ void RSClientToServiceConnection::ReportGameStateData(GameStateData info)
     }
 }
 
-
 ErrCode RSClientToServiceConnection::SetCacheEnabledForRotation(bool isEnabled)
 {
-    std::lock_guard<std::mutex> lock(mutex_);
     if (RSSystemProperties::GetCacheEnabledForRotation() == isEnabled) {
         return ERR_OK;
     }
