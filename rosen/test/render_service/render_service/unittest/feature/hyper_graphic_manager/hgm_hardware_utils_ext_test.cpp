@@ -110,7 +110,7 @@ HWTEST_F(HgmHardwareUtilsExtTest, SwitchRefreshRateTest, TestSize.Level1)
     
     rsScreen->property_.SetPowerStatus(ScreenPowerStatus::POWER_STATUS_OFF);
     hgmHardwareUtils->SwitchRefreshRate(output, 0, pipelineParam);
-
+    
     rsScreen->property_.SetPowerStatus(ScreenPowerStatus::POWER_STATUS_SUSPEND);
     hgmHardwareUtils->SwitchRefreshRate(output, 0, pipelineParam);
 

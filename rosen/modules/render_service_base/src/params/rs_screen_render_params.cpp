@@ -281,7 +281,6 @@ void RSScreenRenderParams::OnSync(const std::unique_ptr<RSRenderParams>& target)
     targetScreenParams->mirrorSourceDrawable_ = mirrorSourceDrawable_;
     targetScreenParams->isMirrorScreen_ = isMirrorScreen_;
     targetScreenParams->hasWindowRecordDisplay_ = hasWindowRecordDisplay_;
-    targetScreenParams->effectiveWhiteList_ = effectiveWhiteList_;
     targetScreenParams->screenInfo_ = std::move(screenInfo_);
     targetScreenParams->screenProperty_ = std::move(screenProperty_);
     targetScreenParams->isMainAndLeashSurfaceDirty_ = isMainAndLeashSurfaceDirty_;
@@ -358,6 +357,15 @@ void RSScreenRenderParams::SetHasMirrorScreen(bool hasMirrorScreen)
 bool RSScreenRenderParams::HasMirrorScreen() const
 {
     return hasMirrorScreen_;
+}
+
+void RSScreenRenderParams::SetHasWindowRecordDisplay(bool hasWindowRecordDisplay)
+{
+    if (hasWindowRecordDisplay_ == hasWindowRecordDisplay) {
+        return;
+    }
+    hasWindowRecordDisplay_ = hasWindowRecordDisplay;
+    needSync_ = true;
 }
 
 void RSScreenRenderParams::SetDrawnRegion(const Occlusion::Region& region)

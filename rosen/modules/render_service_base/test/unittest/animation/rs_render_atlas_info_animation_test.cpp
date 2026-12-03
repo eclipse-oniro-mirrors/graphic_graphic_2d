@@ -46,12 +46,12 @@ AtlasInfo MakeContextAtlasInfo(float frameIndex)
 {
     AtlasInfo info;
     info.mode = 1;
-    info.rows = 4; // 4 for rows
-    info.cols = 4; // 4 for cols
+    info.rows = 4;
+    info.cols = 4;
     info.frameWidth = 360.0f;
     info.frameHeight = 360.0f;
     info.padding = 2.0f;
-    info.totalFrame = 16; // 16 for total frames
+    info.totalFrame = 16;
     info.frameIndex = frameIndex;
     return info;
 }

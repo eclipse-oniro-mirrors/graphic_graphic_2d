@@ -345,3 +345,19 @@ DECLARE_FILTER(StickerEmboss, STICKER_EMBOSS_FILTER,
     ADD_PROPERTY_TAG(StickerEmboss, SpecPow),
     ADD_PROPERTY_TAG(StickerEmboss, SpecIntensity)
 );
+
+DECLARE_FILTER(PixelStretch, PIXEL_STRETCH,
+    ADD_PROPERTY_TAG(PixelStretch, Left),
+    ADD_PROPERTY_TAG(PixelStretch, Top),
+    ADD_PROPERTY_TAG(PixelStretch, Right),
+    ADD_PROPERTY_TAG(PixelStretch, Bottom),
+    ADD_PROPERTY_TAG(PixelStretch, TileMode)
+);
+
+DECLARE_FILTER(PixelStretchPercent, PIXEL_STRETCH_PERCENT,
+    ADD_PROPERTY_TAG(PixelStretchPercent, Left),
+    ADD_PROPERTY_TAG(PixelStretchPercent, Top),
+    ADD_PROPERTY_TAG(PixelStretchPercent, Right),
+    ADD_PROPERTY_TAG(PixelStretchPercent, Bottom),
+    ADD_PROPERTY_TAG(PixelStretchPercent, TileMode)
+);

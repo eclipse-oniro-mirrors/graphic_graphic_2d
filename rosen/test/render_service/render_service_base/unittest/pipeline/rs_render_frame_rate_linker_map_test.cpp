@@ -135,7 +135,7 @@ HWTEST_F(RSRenderFrameRateLinkerMapTest, GetFrameRateLinker, TestSize.Level1)
 HWTEST_F(RSRenderFrameRateLinkerMapTest, RegisterFrameRateLinkerExpectedFpsUpdateCallbackTest001, TestSize.Level1)
 {
     RSRenderFrameRateLinkerMap frameRateLinkerMap;
-    FrameRateLinkerId id1 = 1;
+    FrameRateLinkerId id1 = 0;
     auto frameRateLinker = std::make_shared<RSRenderFrameRateLinker>(id1);
     ASSERT_NE(frameRateLinker, nullptr);
 
@@ -154,7 +154,7 @@ HWTEST_F(RSRenderFrameRateLinkerMapTest, RegisterFrameRateLinkerExpectedFpsUpdat
 HWTEST_F(RSRenderFrameRateLinkerMapTest, RegisterFrameRateLinkerExpectedFpsUpdateCallbackTest002, TestSize.Level1)
 {
     RSRenderFrameRateLinkerMap frameRateLinkerMap;
-    FrameRateLinkerId id1 = 1;
+    FrameRateLinkerId id1 = 0;
     auto [iter, _] = frameRateLinkerMap.frameRateLinkerMap_.emplace(id1, nullptr);
     ASSERT_EQ(iter->second, nullptr);
 
@@ -191,7 +191,7 @@ HWTEST_F(RSRenderFrameRateLinkerMapTest, RegisterFrameRateLinkerExpectedFpsUpdat
 HWTEST_F(RSRenderFrameRateLinkerMapTest, UnRegisterExpectedFpsUpdateCallbackByListenerTest001, TestSize.Level1)
 {
     RSRenderFrameRateLinkerMap frameRateLinkerMap;
-    FrameRateLinkerId id1 = 1;
+    FrameRateLinkerId id1 = 0;
     auto [iter, _] = frameRateLinkerMap.frameRateLinkerMap_.emplace(id1, nullptr);
     ASSERT_EQ(iter->second, nullptr);
 
@@ -235,7 +235,7 @@ HWTEST_F(RSRenderFrameRateLinkerMapTest, UnRegisterExpectedFpsUpdateCallbackByLi
 HWTEST_F(RSRenderFrameRateLinkerMapTest, UpdateFrameRateLinkersTest001, TestSize.Level1)
 {
     RSRenderFrameRateLinkerMap frameRateLinkerMap;
-    FrameRateLinkerId id1 = 1;
+    FrameRateLinkerId id1 = 0;
     FrameRateLinkerUpdateInfo info;
     FrameRateLinkerUpdateInfoMap map {
         { id1, info },
@@ -254,7 +254,7 @@ HWTEST_F(RSRenderFrameRateLinkerMapTest, UpdateFrameRateLinkersTest001, TestSize
 HWTEST_F(RSRenderFrameRateLinkerMapTest, UpdateFrameRateLinkersTest002, TestSize.Level1)
 {
     RSRenderFrameRateLinkerMap frameRateLinkerMap;
-    FrameRateLinkerId id1 = 1;
+    FrameRateLinkerId id1 = 0;
     auto frameRateLinker = std::make_shared<RSRenderFrameRateLinker>(id1);
     ASSERT_NE(frameRateLinker, nullptr);
 

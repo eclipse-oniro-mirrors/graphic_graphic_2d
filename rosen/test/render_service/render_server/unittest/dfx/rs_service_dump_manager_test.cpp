@@ -444,7 +444,7 @@ HWTEST_F(RSServiceDumpManagerTest, InitProcessDumpTask_MultipleCalls, TestSize.L
     dumpManager_->InitProcessDumpTask(2);
     dumpManager_->InitProcessDumpTask(3);
     dumpManager_->InitProcessDumpTask(1);
-
+ 
     EXPECT_EQ(dumpManager_->processCount_, 1);
     // Then: Should handle re-initialization gracefully
     SUCCEED();
@@ -614,7 +614,7 @@ HWTEST_F(RSServiceDumpManagerTest, IsDumpCompleted_True, TestSize.Level1)
 {
     // Given: A dump manager initialized with 3 processes and all completed
     dumpManager_->InitProcessDumpTask(3);
-    
+
     // Simulate completion
     std::string dump1 = "data1";
     std::string dump2 = "data2";

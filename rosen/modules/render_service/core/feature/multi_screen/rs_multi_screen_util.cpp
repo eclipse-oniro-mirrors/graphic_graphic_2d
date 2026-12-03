@@ -19,6 +19,7 @@
 #include <climits>
 #include <cmath>
 #include <memory>
+#include <optional>
 
 #include "common/rs_optional_trace.h"
 #include "drawable/dfx/rs_dirty_rects_dfx.h"
@@ -32,6 +33,7 @@
 #include "feature/pointer_window_manager/rs_pointer_window_manager.h"
 #include "graphic_feature_param_manager.h"
 #include "params/rs_render_thread_params.h"
+#include "params/rs_surface_render_params.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/render_thread/rs_uni_render_thread.h"
 #include "pipeline/render_thread/rs_uni_render_util.h"
@@ -96,11 +98,6 @@ void RSMultiScreenUtil::HandleMirrorDisplay(
 
     bool isWiredScreen = params.GetCompositeType() == CompositeType::UNI_RENDER_COMPOSITE;
     auto state = RSSpecialLayerUtils::BuildSpecialLayerRenderParam(*screenParams, params, isWiredScreen);
-    if (isWindowRecord) {
-        // Record filtering is its own snapshot; the real output security state still controls
-        // blackout/exemption and must not be forced on for the whitelist.
-        state.whiteList = params.GetRecordWhiteListIds();
-    }
     uniParam->GetMutableSpecialLayerRenderParam() = state;
     if (isWiredScreen) {
         RSMultiScreenUtil::DrawPhysicalMirrorDisplay(drawable, params, processor);
@@ -206,8 +203,6 @@ bool SetWindowRecordMaskScreenInfo(RSUniRenderVirtualProcessor& processor, RSPai
     const Rect originalRect = { 0, 0, 0, 0 };
     GSError ret = processor.SetScreenInfoForWindowRecord(currentRect, originalRect, 0.0f);
     if (ret != GSERROR_OK) {
-        RS_LOGE("RSMultiScreenUtil::%{public}s SetScreenInfoForWindowRecord failed ret=%{public}d",
-            __func__, static_cast<int>(ret));
         return false;
     }
     return true;
@@ -310,9 +305,9 @@ bool RSMultiScreenUtil::HandleMirrorScreen(
     auto virtualProcessor = isWired ? nullptr : RSProcessor::ReinterpretCast<RSUniRenderVirtualProcessor>(processor);
     // One cancel owner for every virtual mirror pass, constructed before the shared buffer guard and
     // processor init. It is disarmed only after PostProcess publishes the output.
-    std::unique_ptr<VirtualMirrorFrameCancelGuard> frameCancelGuard;
+    std::optional<VirtualMirrorFrameCancelGuard> frameCancelGuard;
     if (virtualProcessor) {
-        frameCancelGuard = std::make_unique<VirtualMirrorFrameCancelGuard>(*virtualProcessor);
+        frameCancelGuard.emplace(*virtualProcessor);
     }
     // Reject every null-source virtual call before a buffer is acquired unless the current params
     // still describe exactly one record-active, muted display. Wired always has a source.
@@ -820,6 +815,7 @@ void RSMultiScreenUtil::DrawVirtualMirrorFromCache(
     auto& curCanvas = drawable.curCanvas_;
     if (!curCanvas) {
         RS_LOGE("RSMultiScreenUtil::%{public}s canvas is null!", __func__);
+        uniParam.SetOpDropped(isOpDropped);
         return;
     }
     curCanvas->SetOnMultipleScreen(true); // use for hdr content tmo to fixed sdr nits
@@ -839,6 +835,7 @@ void RSMultiScreenUtil::DrawVirtualMirrorFromCache(
         if (processor->GetDisplaySkipInMirror()) {
             RS_TRACE_NAME_FMT("%s, display node skip", __func__);
             curCanvas->RestoreToCount(0);
+            uniParam.SetOpDropped(isOpDropped);
             return;
         }
     }
@@ -852,6 +849,7 @@ void RSMultiScreenUtil::DrawVirtualMirrorFromCache(
     // If the self-drawing node is not fullscreen, need to re-adaptation curCanvas_ clear
     if (!hasMirrorScale &&
         RSUniRenderUtil::ProcessSingleSelfDrawingNode(*curCanvas, *mirrorSourceScreenParams, params)) {
+        uniParam.SetOpDropped(isOpDropped);
         return;
     }
     processor->CanvasClipRegionForUniscaleMode();
@@ -939,22 +937,25 @@ void RSMultiScreenUtil::DrawVirtualMirrorFromCache(
 namespace {
 class SourceDisplayCaptureGuard final {
 public:
-    SourceDisplayCaptureGuard(RSPaintFilterCanvas& canvas, RSLogicalDisplayRenderParams& sourceParams,
-        RSRenderThreadParams& uniParam, const CaptureParam& captureParam, int32_t& offsetX, int32_t& offsetY,
-        bool applySourceOffset)
+    SourceDisplayCaptureGuard(RSPaintFilterCanvas& canvas, RSRenderThreadParams& uniParam,
+        const CaptureParam& captureParam)
         : canvas_(canvas), uniParam_(uniParam),
           previousCaptureParam_(RSUniRenderThread::GetCaptureParam()),
           previousParentSurfaceMatrix_(RSRenderParams::GetParentSurfaceMatrix()),
           previousOpDropped_(uniParam.IsOpDropped()),
           previousOffscreenMirror_(canvas.GetIsDrawingOffscreenMirror())
     {
-        if (applySourceOffset) {
-            SetSourceScreenOffset(sourceParams, offsetX, offsetY);
-        }
         RSUniRenderThread::SetCaptureParam(captureParam);
         RSRenderParams::SetParentSurfaceMatrix(canvas_.GetTotalMatrix());
         uniParam_.SetOpDropped(false);
         canvas_.SetIsDrawingOffscreenMirror(true);
+    }
+
+    SourceDisplayCaptureGuard(RSPaintFilterCanvas& canvas, RSLogicalDisplayRenderParams& sourceParams,
+        RSRenderThreadParams& uniParam, const CaptureParam& captureParam, int32_t& offsetX, int32_t& offsetY)
+        : SourceDisplayCaptureGuard(canvas, uniParam, captureParam)
+    {
+        SetSourceScreenOffset(sourceParams, offsetX, offsetY);
     }
 
     ~SourceDisplayCaptureGuard()
@@ -1066,8 +1067,6 @@ void RSMultiScreenUtil::DrawVirtualMirrorRebuild(
     }
     curCanvas->Save();
     if (isWindowRecord) {
-        // Record keeps its own transforms, producer metadata and capture state. Mirror scaling,
-        // sampling, whole-screen cache, crop metadata and refresh-rate DFX are not record content.
         // A failed capture must not publish a blank or partial frame: restore the canvas, ask the
         // shared virtual-mirror cancel guard to abandon the acquired frame, and skip PostProcess.
         if (!DrawWindowRecordContent(drawable, params, *processer, *mirrorSourceDisplayDrawable,
@@ -1119,7 +1118,7 @@ void RSMultiScreenUtil::DrawVirtualMirrorRebuild(
     captureParam.virtualScreenId_ = params.GetScreenId();
     {
         SourceDisplayCaptureGuard sourceCaptureGuard(*curCanvas, *mirrorSourceDisplayParams, uniParam,
-            captureParam, drawable.offsetX_, drawable.offsetY_, true);
+            captureParam, drawable.offsetX_, drawable.offsetY_);
 #ifdef RS_PROFILER_ENABLED
         float width = static_cast<float>(curCanvas->GetWidth());
         float height = static_cast<float>(curCanvas->GetHeight());
@@ -1138,7 +1137,6 @@ void RSMultiScreenUtil::DrawVirtualMirrorRebuild(
             mirrorSourceDisplayDrawable->DrawAdditionalContent(*curCanvas);
         } else {
             RS_TRACE_NAME_FMT("%s, mirrorSourceDisplayDrawable shouldn't paint", __func__);
-            RS_LOGI("RSMultiScreenUtil::%{public}s mirrorSourceDisplayDrawable shouldn't paint!", __func__);
         }
     }
 
@@ -1293,9 +1291,8 @@ std::pair<MultiScreenParams, bool> RSMultiScreenUtil::GetMultiScreenParams(RSLog
 }
 
 namespace {
-// Runs on the render thread and reads only the main-thread drawable snapshot (see
-// RSLogicalDisplayRenderNode::ResolveWindowRecordSnapshot), never RSRenderNodeMap or RSRenderNode.
-// The snapshot already holds main-window surfaces only, so no node type check is needed.
+// Runs on the render thread and reads only the per-surface draw-rect snapshots published after each
+// source window's own geometry update. Expired or params-less drawables do not contribute.
 Drawing::RectI ComputeRecordBBox(const std::vector<RSRenderNodeDrawableAdapter::WeakPtr>& recordDrawables)
 {
     int32_t left = INT32_MAX;
@@ -1305,12 +1302,16 @@ Drawing::RectI ComputeRecordBBox(const std::vector<RSRenderNodeDrawableAdapter::
     bool hasValidRect = false;
     for (const auto& weakDrawable : recordDrawables) {
         auto drawable = weakDrawable.lock();
-        if (!drawable || !drawable->GetRenderParams()) {
+        if (!drawable || drawable->GetNodeType() != RSRenderNodeType::SURFACE_NODE) {
+            continue;
+        }
+        const auto* surfaceParams = static_cast<const RSSurfaceRenderParams*>(drawable->GetRenderParams().get());
+        if (surfaceParams == nullptr) {
             continue;
         }
         // AbsDrawRect is left/top/width/height; reject a non-positive size (or inverted) first because
         // GetRight()/GetBottom() add in int32, which is signed-overflow UB for an extreme origin.
-        const auto& absRect = drawable->GetRenderParams()->GetAbsDrawRect();
+        const auto& absRect = surfaceParams->GetAbsDrawRect();
         if (absRect.IsEmpty()) {
             continue;
         }
@@ -1335,24 +1336,47 @@ Drawing::RectI ComputeRecordBBox(const std::vector<RSRenderNodeDrawableAdapter::
         bottom = std::max(bottom, rect.GetBottom());
     }
     if (!hasValidRect) {
-        // No contributor had geometry: report empty so the screen gate retains the previous frame.
         return {};
     }
     return {left, top, right, bottom};
 }
 
-void ApplyGravityTransform(RSPaintFilterCanvas* curCanvas, const Drawing::RectI& bbox,
-    int32_t canvasW, int32_t canvasH, WindowRecordFit fit, ScreenRotation rotation)
+// Geometry shared by the canvas gravity transform and the producer metadata, resolved once per frame.
+struct WindowRecordLayout {
+    Drawing::RectI bbox;
+    Drawing::RectI targetRect;
+    int32_t canvasW = 0;
+    int32_t canvasH = 0;
+    ScreenRotation rotation = ScreenRotation::ROTATION_0;
+};
+
+WindowRecordLayout ComputeWindowRecordLayout(const Drawing::RectI& bbox, int32_t canvasW, int32_t canvasH,
+    WindowRecordFit fit, ScreenRotation rotation)
 {
+    WindowRecordLayout layout;
+    layout.bbox = bbox;
+    layout.canvasW = canvasW;
+    layout.canvasH = canvasH;
+    layout.rotation = rotation;
+    if (bbox.IsValid()) {
+        layout.targetRect = RSMultiScreenUtil::ComputeGravityRect(
+            canvasW, canvasH, bbox.GetWidth(), bbox.GetHeight(), fit, rotation);
+    }
+    return layout;
+}
+
+void ApplyGravityTransform(RSPaintFilterCanvas* curCanvas, const WindowRecordLayout& layout)
+{
+    const auto& bbox = layout.bbox;
     // IsValid() computes the span with int64 and rejects rects whose span exceeds int32, so the
     // int32 subtractions below cannot overflow; the canvas sizes are guarded the same way as in
     // ComputeGravityRect.
-    if (!bbox.IsValid() || canvasW <= 0 || canvasH <= 0) {
+    if (!bbox.IsValid() || layout.canvasW <= 0 || layout.canvasH <= 0) {
         return;
     }
     int32_t contentW = bbox.GetWidth();
     int32_t contentH = bbox.GetHeight();
-    auto targetRect = RSMultiScreenUtil::ComputeGravityRect(canvasW, canvasH, contentW, contentH, fit, rotation);
+    const auto& targetRect = layout.targetRect;
     curCanvas->ClipRect(targetRect, Drawing::ClipOp::INTERSECT, false);
     float sx = static_cast<float>(targetRect.GetWidth()) / contentW;
     float sy = static_cast<float>(targetRect.GetHeight()) / contentH;
@@ -1374,13 +1398,16 @@ Drawing::RectI RSMultiScreenUtil::ComputeGravityRect(int32_t canvasW, int32_t ca
             "content[%{public}d,%{public}d]", __func__, canvasW, canvasH, contentW, contentH);
         return {0, 0, 0, 0};
     }
+    if (fit == WindowRecordFit::STRETCH) {
+        return { 0, 0, canvasW, canvasH };
+    }
     float scale = std::min(static_cast<float>(canvasW) / contentW,
                            static_cast<float>(canvasH) / contentH);
     int32_t scaledW = static_cast<int32_t>(contentW * scale);
     int32_t scaledH = static_cast<int32_t>(contentH * scale);
     int32_t x = 0;
     int32_t y = 0;
-    if (fit == WindowRecordFit::ASPECT_FIT) {
+    if (fit == WindowRecordFit::ASPECT_FIT_CENTER) {
         x = (canvasW - scaledW) / 2;
         y = (canvasH - scaledH) / 2;
     } else {
@@ -1428,8 +1455,34 @@ enum class WindowRecordDisplayOutcome {
     CONTENT_FRAME,
 };
 
+// Freeze while a contributing window or ancestor animates before merging any live geometry: an
+// animated output publishes no intermediate geometry, and the bbox stays empty until the first
+// publishable frame. The caller's mute path returns before reaching this helper.
+WindowRecordDisplayOutcome PrepareRecordContentFrame(RSScreenRenderNodeDrawable& outputDrawable,
+    RSLogicalDisplayRenderNodeDrawable& recordDisplay, const RSLogicalDisplayRenderParams& displayParams)
+{
+    if (displayParams.IsRecordAnimationActive()) {
+        RS_TRACE_NAME_FMT("RSMultiScreenUtil::%s record window animating, skip without buffer request", __func__);
+        outputDrawable.SetDrawSkipType(DrawSkipType::SKIP_FRAME);
+        return WindowRecordDisplayOutcome::SKIP_FRAME;
+    }
+    // No visible main-window geometry leaves no rect for the producer metadata; retain the previous
+    // frame instead of producing one the consumer cannot place.
+    // Merge only live windows with valid params and draw rects so geometry and captured content use
+    // the same contributors.
+    auto recordBBox = ComputeRecordBBox(displayParams.GetRecordSurfaceDrawables());
+    if (!recordBBox.IsValid()) {
+        RS_TRACE_NAME_FMT("RSMultiScreenUtil::%s no valid record bbox", __func__);
+        outputDrawable.SetDrawSkipType(DrawSkipType::SKIP_FRAME);
+        return WindowRecordDisplayOutcome::SKIP_FRAME;
+    }
+    recordDisplay.SetWindowRecordBBox(recordBBox);
+    return WindowRecordDisplayOutcome::CONTENT_FRAME;
+}
+
 // Per-display gate: NOT_RECORD_ACTIVE outside a session, SKIP_FRAME once DrawSkipType::SKIP_FRAME
-// is armed, MASK_FRAME for a muted output (no source), and CONTENT_FRAME after refreshing the bbox.
+// is armed (or while a contributing window animates), MASK_FRAME for a muted output (no source),
+// and CONTENT_FRAME after refreshing the bbox.
 WindowRecordDisplayOutcome PrepareRecordDisplayBBox(RSScreenRenderNodeDrawable& outputDrawable,
     const RSRenderNodeDrawableAdapter::SharedPtr& displayDrawable)
 {
@@ -1457,14 +1510,14 @@ WindowRecordDisplayOutcome PrepareRecordDisplayBBox(RSScreenRenderNodeDrawable& 
     if (displayParams->GetVirtualScreenMuteStatus()) {
         return WindowRecordDisplayOutcome::MASK_FRAME;
     }
-    auto sourceDisplayDrawable = displayParams->GetRecordSourceDisplayDrawable().lock();
+    auto sourceDisplayDrawable = displayParams->GetMirrorSourceDrawable().lock();
     if (sourceDisplayDrawable == nullptr) {
         RS_TRACE_NAME_FMT("RSMultiScreenUtil::%s no drawable main, skip without buffer request", __func__);
         outputDrawable.SetDrawSkipType(DrawSkipType::SKIP_FRAME);
         return WindowRecordDisplayOutcome::SKIP_FRAME;
     }
-    const auto& sourceParams = sourceDisplayDrawable->GetRenderParams();
-    if (sourceParams == nullptr || !sourceParams->GetShouldPaint()) {
+    if (sourceDisplayDrawable->GetRenderParams() == nullptr ||
+        !sourceDisplayDrawable->GetRenderParams()->GetShouldPaint()) {
         RS_TRACE_NAME_FMT("RSMultiScreenUtil::%s source not paintable, skip without buffer request", __func__);
         outputDrawable.SetDrawSkipType(DrawSkipType::SKIP_FRAME);
         return WindowRecordDisplayOutcome::SKIP_FRAME;
@@ -1474,22 +1527,12 @@ WindowRecordDisplayOutcome PrepareRecordDisplayBBox(RSScreenRenderNodeDrawable& 
         outputDrawable.SetDrawSkipType(DrawSkipType::SKIP_FRAME);
         return WindowRecordDisplayOutcome::SKIP_FRAME;
     }
-    if (!displayParams->HasPaintableRecordSurface()) {
+    if (displayParams->GetRecordSurfaceDrawables().empty()) {
         RS_TRACE_NAME_FMT("RSMultiScreenUtil::%s no paintable record surface, skip without buffer request", __func__);
         outputDrawable.SetDrawSkipType(DrawSkipType::SKIP_FRAME);
         return WindowRecordDisplayOutcome::SKIP_FRAME;
     }
-    // No visible main-window geometry leaves no rect for the producer metadata; retain the previous
-    // frame instead of producing one the consumer cannot place.
-    auto recordBBox = ComputeRecordBBox(displayParams->GetRecordSurfaceDrawables());
-    if (!recordBBox.IsValid()) {
-        RS_TRACE_NAME_FMT("RSMultiScreenUtil::%s no valid record bbox, skip without buffer request",
-            __func__);
-        outputDrawable.SetDrawSkipType(DrawSkipType::SKIP_FRAME);
-        return WindowRecordDisplayOutcome::SKIP_FRAME;
-    }
-    recordDisplay->SetWindowRecordBBox(recordBBox);
-    return WindowRecordDisplayOutcome::CONTENT_FRAME;
+    return PrepareRecordContentFrame(outputDrawable, *recordDisplay, *displayParams);
 }
 
 // Screen-path record source: consumes the validated per-frame snapshot and its parent screen and
@@ -1503,9 +1546,9 @@ struct WindowRecordOutputSource {
     RSScreenRenderParams* screenParams = nullptr;
 };
 
-WindowRecordOutputSource ResolveWindowRecordOutputSource(const RSLogicalDisplayRenderParams& outputParams)
+WindowRecordOutputSource ResolveWindowRecordOutputSource(RSLogicalDisplayRenderParams& outputParams)
 {
-    auto sourceAdapter = outputParams.GetRecordSourceDisplayDrawable().lock();
+    auto sourceAdapter = outputParams.GetMirrorSourceDrawable().lock();
     if (!sourceAdapter || sourceAdapter->GetNodeType() != RSRenderNodeType::LOGICAL_DISPLAY_NODE) {
         return {};
     }
@@ -1551,18 +1594,19 @@ ScreenRotation ResolveWindowRecordRotation(RSLogicalDisplayRenderNodeDrawable& d
         }
     }
     auto sourceRotation = sourceParams.GetScreenRotation();
-    // Follow source rotation changes as well as first-frame and canvas-rotation updates.
-    if (drawable.IsFirstTimeToProcessor() || canvasRotation ||
-        sourceRotation != drawable.GetOriginScreenRotation()) {
+    const auto sourceId = sourceParams.GetId();
+    const bool sourceChanged = drawable.GetLastWindowRecordSourceId() != sourceId;
+    // Lock the initial rotation within one source, but re-latch when the record source changes.
+    if (drawable.IsFirstTimeToProcessor() || canvasRotation || sourceChanged) {
         drawable.SetOriginScreenRotation(sourceRotation);
     }
+    drawable.SetLastWindowRecordSourceId(sourceId);
     // rotationAngle = originScreenRotation - screenCorrection, the same calculation buffer sizing
     // used for the record source.
     return RSUniRenderVirtualProcessor::GetRotationWithCorrection(
         drawable.GetOriginScreenRotation(), screenCorrection);
 }
 
-// Rotates the canvas and swaps the logical extents to match the transform applied.
 void RotateWindowRecordCanvas(RSPaintFilterCanvas& canvas, ScreenRotation rotation,
     int32_t& canvasW, int32_t& canvasH)
 {
@@ -1582,17 +1626,15 @@ void RotateWindowRecordCanvas(RSPaintFilterCanvas& canvas, ScreenRotation rotati
 }
 
 // Maps the bbox through the pre-gravity matrix and reports both rects to the producer surface;
-// missing metadata is only logged since the frame content stays valid.
-void UpdateWindowRecordFrameRect(RSUniRenderVirtualProcessor& processor, const Drawing::RectI& bbox,
-    const Drawing::Matrix& rotMatrix, int32_t canvasW, int32_t canvasH, WindowRecordFit fit,
-    ScreenRotation rotation)
+// the processor logs metadata failures, while the frame content stays valid.
+void UpdateWindowRecordFrameRect(RSUniRenderVirtualProcessor& processor, const WindowRecordLayout& layout,
+    const Drawing::Matrix& rotMatrix)
 {
+    const auto& bbox = layout.bbox;
     if (!bbox.IsValid()) {
         return;
     }
-    int32_t contentW = bbox.GetWidth();
-    int32_t contentH = bbox.GetHeight();
-    auto targetRect = RSMultiScreenUtil::ComputeGravityRect(canvasW, canvasH, contentW, contentH, fit, rotation);
+    const auto& targetRect = layout.targetRect;
     Drawing::Rect targetRectF(static_cast<float>(targetRect.GetLeft()),
         static_cast<float>(targetRect.GetTop()),
         static_cast<float>(targetRect.GetRight()),
@@ -1604,16 +1646,12 @@ void UpdateWindowRecordFrameRect(RSUniRenderVirtualProcessor& processor, const D
         static_cast<int32_t>(bufferRectF.GetRight()),
         static_cast<int32_t>(bufferRectF.GetBottom()));
     if (curFrameRect.IsValid()) {
-        float angle = ScreenRotationToDegrees(rotation);
+        float angle = ScreenRotationToDegrees(layout.rotation);
         Rect surfaceCurRect = { curFrameRect.GetLeft(), curFrameRect.GetTop(),
             curFrameRect.GetWidth(), curFrameRect.GetHeight() };
         Rect surfaceOrigRect = { bbox.GetLeft(), bbox.GetTop(), bbox.GetWidth(), bbox.GetHeight() };
-        GSError ret = processor.SetScreenInfoForWindowRecord(surfaceCurRect, surfaceOrigRect, angle);
-        if (ret != GSERROR_OK) {
-            // The frame content is still valid; only the accompanying metadata is missing.
-            RS_LOGE("RSMultiScreenUtil::%{public}s SetScreenInfoForWindowRecord failed ret=%{public}d",
-                __func__, static_cast<int>(ret));
-        }
+        // Unlike the mask, frame content is still valid without the placement metadata.
+        processor.SetScreenInfoForWindowRecord(surfaceCurRect, surfaceOrigRect, angle);
     }
     RS_TRACE_NAME_FMT("RSMultiScreenUtil::%s originalRect[%d,%d,%d,%d] currentFrameRect[%d,%d,%d,%d]",
         __func__, bbox.GetLeft(), bbox.GetTop(), bbox.GetRight(), bbox.GetBottom(),
@@ -1627,35 +1665,31 @@ void UpdateWindowRecordFrameRect(RSUniRenderVirtualProcessor& processor, const D
 // run, so the caller cancels instead of publishing a cleared canvas.
 bool RSMultiScreenUtil::CaptureWindowRecordSurfaces(RSPaintFilterCanvas& canvas,
     RSScreenRenderParams* screenParams, RSLogicalDisplayRenderParams& params,
-    RSLogicalDisplayRenderParams& sourceParams, RSRenderNodeDrawable& sourceDrawable,
-    const RSWindowRecordConfig& config, int32_t& offsetX, int32_t& offsetY)
+    RSRenderNodeDrawable& sourceDrawable)
 {
-    std::unordered_set<NodeId> ids(params.GetRecordWhiteListIds());
     RSUniRenderThread::SpecialLayerCaptureGuard captureGuard;
     auto& uniParam = RSUniRenderThread::Instance().GetRSRenderThreadParams();
     if (!uniParam || !screenParams) {
         RS_LOGE("RSMultiScreenUtil::%{public}s render thread or screen params is null", __func__);
         return false;
     }
-    if (ids.empty()) {
-        RS_LOGD("RSMultiScreenUtil::%{public}s empty record whitelist, skip capture", __func__);
+    // Fail closed unless the record session is active and the snapshot has whitelist entries.
+    if (!params.IsRecordSessionActive() || params.GetRecordWhiteListIds().empty()) {
         return false;
     }
     auto state = RSSpecialLayerUtils::BuildSpecialLayerRenderParam(*screenParams, params, false);
-    state.whiteList = std::move(ids);
     // The record whitelist is independent of the real output security state. Security, mute,
     // curtain, watermark and exemption behavior keep following the actual output/source policy.
-    uniParam->GetMutableSpecialLayerRenderParam() = state;
+    uniParam->GetMutableSpecialLayerRenderParam() = std::move(state);
     CaptureParam captureParam(false, false, true);
     captureParam.virtualScreenId_ = params.GetScreenId();
     captureParam.isWindowRecord_ = true;
     // Record capture keeps the output/entry offset: record geometry is independent of the source
     // screen, and adopting the source offset misplaces the recorded content.
-    SourceDisplayCaptureGuard sourceCaptureGuard(canvas, sourceParams, *uniParam, captureParam,
-        offsetX, offsetY, false);
+    SourceDisplayCaptureGuard sourceCaptureGuard(canvas, *uniParam, captureParam);
     sourceDrawable.RSRenderNodeDrawable::OnCapture(canvas);
     RS_TRACE_NAME_FMT("RSMultiScreenUtil::%s surfaces[%zu] fit[%d]", __func__,
-        config.surfaceNodeIds.size(), static_cast<int>(config.renderFit));
+        params.GetRecordWhiteListIds().size(), static_cast<int>(params.GetWindowRecordRenderFit()));
     return true;
 }
 
@@ -1751,25 +1785,13 @@ bool RSMultiScreenUtil::DrawWindowRecordContent(RSLogicalDisplayRenderNodeDrawab
     }
     // Never leave stale whole-screen mirror content behind a record frame.
     curCanvas->Clear(Drawing::Color::COLOR_TRANSPARENT);
-    // An empty record whitelist would disable filtering and capture every surface.
-    if (params.GetRecordWhiteListIds().empty()) {
-        RS_LOGD("RSMultiScreenUtil::%{public}s empty record whitelist, skip frame", __func__);
-        return false;
-    }
-    if (!sourceDrawable.ShouldPaint()) {
-        RS_LOGE("RSMultiScreenUtil::%{public}s record source is not paintable", __func__);
-        return false;
-    }
-    auto bbox = drawable.GetWindowRecordBBox();
-    if (!bbox.IsValid()) {
-        // Direct entry points that did not pass through the screen gate still validate geometry.
-        bbox = ComputeRecordBBox(params.GetRecordSurfaceDrawables());
-    }
+    // The screen gate validates the whitelist, source paintability and geometry before this draw.
+    const auto& bbox = drawable.GetWindowRecordBBox();
     if (!bbox.IsValid()) {
         RS_LOGE("RSMultiScreenUtil::%{public}s no valid record bbox", __func__);
         return false;
     }
-    const auto& config = params.GetWindowRecordConfig();
+    const auto renderFit = params.GetWindowRecordRenderFit();
     const auto rotation = ResolveWindowRecordRotation(drawable, sourceParams, &screenParams);
     int32_t canvasW = curCanvas->GetWidth();
     int32_t canvasH = curCanvas->GetHeight();
@@ -1778,13 +1800,13 @@ bool RSMultiScreenUtil::DrawWindowRecordContent(RSLogicalDisplayRenderNodeDrawab
     // Capture M_rot: canvas->buffer matrix after rotation, before gravity transform; maps
     // targetRect (canvas scope) to buffer coords for currentFrameRect.
     auto rotMatrix = curCanvas->GetTotalMatrix();
-    ApplyGravityTransform(curCanvas, bbox, canvasW, canvasH, config.renderFit, rotation);
+    const auto layout = ComputeWindowRecordLayout(bbox, canvasW, canvasH, renderFit, rotation);
+    ApplyGravityTransform(curCanvas, layout);
     // Set the record rects on the producer surface: originalRect is the recorded-window bbox in
     // display coords, currentFrameRect where content lands in buffer coords.
-    UpdateWindowRecordFrameRect(processor, bbox, rotMatrix, canvasW, canvasH, config.renderFit, rotation);
+    UpdateWindowRecordFrameRect(processor, layout, rotMatrix);
     curCanvas->ConcatMatrix(sourceParams.GetMatrix());
-    if (!CaptureWindowRecordSurfaces(*curCanvas, &screenParams, params, sourceParams, sourceDrawable, config,
-        drawable.offsetX_, drawable.offsetY_)) {
+    if (!CaptureWindowRecordSurfaces(*curCanvas, &screenParams, params, sourceDrawable)) {
         curCanvas->Restore();
         return false;
     }

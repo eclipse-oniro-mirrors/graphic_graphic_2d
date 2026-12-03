@@ -438,8 +438,8 @@ void RSRenderTimeDrivenGroupAnimator::ResetChildAnimations()
         if (animationFraction_.GetAutoReverse()) {
             animation->SetGroupReverseCycle(!animation->GetGroupReverseCycle());
         }
-        // Reverse→forward and non-autoReverse: restart to reset runningTime_.
-        // Forward→reverse: skip restart, keep runningTime_ continuous.
+        // Reverse->forward and non-autoReverse: restart to reset runningTime_.
+        // Forward->reverse: skip restart, keep runningTime_ continuous.
         // Restart resets child's runningTime_ and lastFrameTime_ to zero, eliminating the
         // accumulated time skew between the group's timeline and the child's own timeline.
         bool needRestart = !animationFraction_.GetAutoReverse() ||

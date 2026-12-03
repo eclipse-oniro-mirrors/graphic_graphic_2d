@@ -42,7 +42,7 @@ void RSSurfaceFrameOhosRasterTest::TearDown() {}
  * @tc.name: SetDamageRegion001
  * @tc.desc: test results of SetDamageRegion
  * @tc.type:FUNC
- * @tc.require: issueI9K9FU
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceFrameOhosRasterTest, SetDamageRegion001, TestSize.Level1)
 {
@@ -104,18 +104,18 @@ HWTEST_F(RSSurfaceFrameOhosRasterTest, GetSurface001, TestSize.Level1)
 {
     RSSurfaceFrameOhosRaster raster(1, 1);
     EXPECT_EQ(raster.GetSurface(), nullptr);
-
+ 
     auto bufferTest = new SurfaceBufferImpl();
     bufferTest->handle_ = nullptr;
     raster.buffer_ = bufferTest;
     EXPECT_EQ(raster.GetSurface(), nullptr);
-
+ 
     auto handleTest = new BufferHandle();
     handleTest->width = 1;
     handleTest->height = 0;
     bufferTest->handle_ = handleTest;
     EXPECT_EQ(raster.GetSurface(), nullptr);
-
+ 
     handleTest->width = 1;
     handleTest->height = 1;
     EXPECT_EQ(raster.GetSurface(), nullptr);
@@ -135,7 +135,7 @@ HWTEST_F(RSSurfaceFrameOhosRasterTest, GetSurface001, TestSize.Level1)
  * @tc.name: GetReleaseFence001
  * @tc.desc: test results of GetReleaseFence
  * @tc.type:FUNC
- * @tc.require: issueI9K9FU
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceFrameOhosRasterTest, GetReleaseFence001, TestSize.Level1)
 {
@@ -149,7 +149,7 @@ HWTEST_F(RSSurfaceFrameOhosRasterTest, GetReleaseFence001, TestSize.Level1)
  * @tc.name: SetReleaseFence001
  * @tc.desc: test results of SetReleaseFence
  * @tc.type:FUNC
- * @tc.require: issueI9K9FU
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceFrameOhosRasterTest, SetReleaseFence001, TestSize.Level1)
 {
@@ -175,7 +175,7 @@ HWTEST_F(RSSurfaceFrameOhosRasterTest, CreateSurfaceTest, TestSize.Level1)
     raster.buffer_ = buffer;
     raster.CreateSurface();
     EXPECT_EQ(raster.surface_, nullptr);
-
+ 
     auto handle = new BufferHandle();
     handle->width = 1;
     handle->height = 0;

@@ -75,5 +75,6 @@ HWTEST_F(RSFrameRateLinkerCommandTest, UpdateRange001, TestSize.Level1)
     EXPECT_EQ(updateInfoMap[linkerId].animatorExpectedFrameRate, 30);
     EXPECT_EQ(updateInfoMap[linkerId].range.preferred_, 60);
 }
+
 } // namespace Rosen
 } // namespace OHOS

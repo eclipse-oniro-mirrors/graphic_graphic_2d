@@ -75,6 +75,8 @@ ohos_shared_library("create_pixelmap_surface") {
 
   public_configs = [ ":create_pixelmap_surface_public_config" ]
 
+  version_script = "libcreate_pixelmap_surface.versionscript"
+
   deps = [ ":create_pixelmap_surface_src" ]
 
   external_deps = [

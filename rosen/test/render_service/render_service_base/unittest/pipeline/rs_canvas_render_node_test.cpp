@@ -341,7 +341,7 @@ HWTEST_F(RSCanvasRenderNodeTest, SetHDRPresent002, TestSize.Level1)
 
 /**
  * @tc.name: SetColorGamut001
- * @tc.desc: test true of SetColorGamut
+ * @tc.desc: test SetColorGamut
  * @tc.type: FUNC
  * @tc.require: issueICGKPE
  */
@@ -356,7 +356,7 @@ HWTEST_F(RSCanvasRenderNodeTest, SetColorGamut001, TestSize.Level1)
 
 /**
  * @tc.name: SetColorGamut002
- * @tc.desc: test true of SetColorGamut
+ * @tc.desc: test SetColorGamut and GetColorGamut, when node is on the tree.
  * @tc.type: FUNC
  * @tc.require: issueICGKPE
  */
@@ -370,14 +370,14 @@ HWTEST_F(RSCanvasRenderNodeTest, SetColorGamut002, TestSize.Level1)
     NodeId surfaceNodeId = 2;
     SurfaceNodeCommandHelper::Create(*context, surfaceNodeId);
     auto surfaceNode = context->GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(surfaceNodeId);
-    node->instanceRootNodeId_  = surfaceNodeId;
+    node->instanceRootNodeId_ = surfaceNodeId;
     node->isOnTheTree_ = true;
-    node->SetColorGamut(ColorManager::ColorSpaceName::DISPLAY_P3);
-    EXPECT_EQ(node->colorGamut_, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
-    node->SetColorGamut(ColorManager::ColorSpaceName::DISPLAY_BT2020_SRGB);
-    EXPECT_EQ(node->colorGamut_, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_BT2020);
-    node->SetColorGamut(ColorManager::ColorSpaceName::SRGB);
-    EXPECT_EQ(node->colorGamut_, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB);
+    node->SetColorGamut(ColorManager::ColorSpaceName::DISPLAY_P3); // 3 is DISPLAY_P3
+    EXPECT_EQ(node->colorGamut_, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3); // 3 is DISPLAY_P3
+    node->SetColorGamut(ColorManager::ColorSpaceName::DISPLAY_BT2020_SRGB); // 26 is DISPLAY_BT2020
+    EXPECT_EQ(node->colorGamut_, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_BT2020); // 26 is DISPLAY_BT2020
+    node->SetColorGamut(ColorManager::ColorSpaceName::SRGB); // 4 is SRGB
+    EXPECT_EQ(node->colorGamut_, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB); // 4 is SRGB
 }
 
 /**
@@ -402,7 +402,7 @@ HWTEST_F(RSCanvasRenderNodeTest, ModifyWindowWideColorGamutNum001, TestSize.Leve
     SurfaceNodeCommandHelper::Create(*context, surfaceNodeId);
     auto surfaceNode = context->GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(surfaceNodeId);
     node->instanceRootNodeId_ = surfaceNodeId;
-    
+
     node->ModifyWindowWideColorGamutNum(true, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
     ASSERT_EQ(surfaceNode->gamutCollector_.p3Num_, 1);
     node->ModifyWindowWideColorGamutNum(false, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);

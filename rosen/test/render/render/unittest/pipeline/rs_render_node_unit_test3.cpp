@@ -1171,7 +1171,7 @@ HWTEST_F(RSRenderNodeUnitTest3, CollectAndUpdateLocalPixelStretchRect, TestSize.
 {
     RSRenderNode node(id, context);
     node.CollectAndUpdateLocalPixelStretchRect();
-    RSDrawableSlot slot = RSDrawableSlot::PIXEL_STRETCH;
+    RSDrawableSlot slot = RSDrawableSlot::COVERAGE_FILTER;
     node.dirtySlots_.insert(slot);
     node.CollectAndUpdateLocalPixelStretchRect();
     ASSERT_TRUE(true);

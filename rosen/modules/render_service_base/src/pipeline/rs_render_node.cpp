@@ -38,6 +38,7 @@
 #include "common/rs_optional_trace.h"
 #include "dirty_region/rs_optimize_canvas_dirty_collector.h"
 #include "drawable/rs_color_picker_drawable.h"
+#include "drawable/rs_filter_drawable.h"
 #include "drawable/rs_misc_drawable.h"
 #include "drawable/rs_property_drawable_foreground.h"
 #include "drawable/rs_render_node_drawable_adapter.h"
@@ -112,6 +113,7 @@ const std::unordered_set<RSDrawableSlot> edrDrawableSlots = {
     RSDrawableSlot::COMPOSITING_FILTER,
     RSDrawableSlot::BLENDER,
     RSDrawableSlot::COVERAGE_NG_SHADER,
+    RSDrawableSlot::COVERAGE_FILTER,
 };
 
 const std::unordered_set<RSDrawableSlot> pointLightConsumerSlots = {
@@ -127,11 +129,12 @@ static const std::unordered_set<RSDrawableSlot> filterDrawableSlotsSupportGetRec
     RSDrawableSlot::MATERIAL_FILTER,
     RSDrawableSlot::BACKGROUND_FILTER,
     RSDrawableSlot::COMPOSITING_FILTER,
+    RSDrawableSlot::COVERAGE_FILTER,
 };
 
 constexpr uint32_t SET_IS_ON_THE_TREE_THRESHOLD = 50;
 static uint32_t g_setIsOntheTreeCnt = 0;
-constexpr size_t CACHE_FILTER_DRAWABLE_SIZE = 3;
+constexpr size_t CACHE_FILTER_DRAWABLE_SIZE = 4;
 
 #ifndef ROSEN_ARKUI_X
 static std::array<std::function<void(DrawCmdIndex&, int)>,
@@ -363,7 +366,7 @@ static inline bool IsPurgeAble()
 
 RSRenderNode::RSRenderNode(NodeId id, const std::weak_ptr<RSContext>& context, bool isTextureExportNode)
     : isTextureExportNode_(isTextureExportNode), id_(id), context_(context),
-    drawableVec_(std::make_unique<RSDrawable::Vec>())
+    drawableVec_(std::make_unique<RSDrawable::Vec>()), animationManager_(std::make_shared<RSAnimationManager>())
 {
     RS_PROFILER_RENDERNODE_INC(isOnTheTree_);
 }
@@ -371,7 +374,7 @@ RSRenderNode::RSRenderNode(NodeId id, const std::weak_ptr<RSContext>& context, b
 RSRenderNode::RSRenderNode(
     NodeId id, bool isOnTheTree, const std::weak_ptr<RSContext>& context, bool isTextureExportNode)
     : isOnTheTree_(isOnTheTree), isTextureExportNode_(isTextureExportNode), id_(id), context_(context),
-    drawableVec_(std::make_unique<RSDrawable::Vec>())
+    drawableVec_(std::make_unique<RSDrawable::Vec>()), animationManager_(std::make_shared<RSAnimationManager>())
 {
     RS_PROFILER_RENDERNODE_INC(isOnTheTree_);
 }
@@ -919,23 +922,15 @@ bool RSRenderNode::CanFuzePixelStretch()
     return RSDrawable::CanFusePixelStretch(GetDrawableVec(__func__));
 }
 
-bool RSRenderNode::IsPixelStretchValid() const
+bool RSRenderNode::IsCoverageFilterValid() const
 {
-    if (GetRenderProperties().GetPixelStretch().IsZero()) {
+    const auto drawablePtr =
+        findMapValueRef(GetDrawableVec(__func__), static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
+    if (!drawablePtr) {
         return false;
     }
-    const auto drawablePtr = findMapValueRef(GetDrawableVec(__func__),
-        static_cast<int8_t>(RSDrawableSlot::PIXEL_STRETCH));
-    const auto pixelStretchDrawable = std::static_pointer_cast<const DrawableV2::RSPixelStretchDrawable>(drawablePtr);
-    if (pixelStretchDrawable == nullptr) {
-        return false;
-    }
-    const auto& pixelStretch = pixelStretchDrawable->GetPixelStretch();
-    if (!pixelStretch.has_value()) {
-        return false;
-    }
-    return !std::isinf(pixelStretch->x_) &&
-        !std::isinf(pixelStretch->y_) && !std::isinf(pixelStretch->z_) && !std::isinf(pixelStretch->w_);
+    auto coverageDrawable = std::static_pointer_cast<const DrawableV2::RSCoverageFilterDrawable>(drawablePtr);
+    return !coverageDrawable->IsFusedSkip();
 }
 
 void RSRenderNode::UpdateChildrenRect(const RectI& subRect)
@@ -2012,10 +2007,14 @@ void RSRenderNode::CollectAndUpdateLocalOutlineRect()
 
 void RSRenderNode::CollectAndUpdateLocalPixelStretchRect()
 {
-    // update outline if oueline changes
+    // update pixelStretch if pixelStretch changes
     RectI localPixelStretchRect;
-    if (dirtySlots_.find(RSDrawableSlot::PIXEL_STRETCH) != dirtySlots_.end()) {
-        RSPropertiesPainter::GetPixelStretchDirtyRect(localPixelStretchRect, GetRenderProperties(), false);
+    if (dirtySlots_.find(RSDrawableSlot::COVERAGE_FILTER) != dirtySlots_.end()) {
+        const auto& coverageNGFilter = GetRenderProperties().GetCoverageNGFilter();
+        if (coverageNGFilter != nullptr && coverageNGFilter->GetNext() == nullptr &&
+            RSNGRenderFilterHelper::IsPixelStretchType(coverageNGFilter->GetType())) {
+            RSPropertiesPainter::GetPixelStretchDirtyRect(localPixelStretchRect, GetRenderProperties(), false);
+        }
     }
     selfDrawRect_ = selfDrawRect_.JoinRect(localPixelStretchRect.ConvertTo<float>());
 }
@@ -2440,7 +2439,11 @@ void RSRenderNode::UpdateDirtyRegion(
         }
 
         // Add node's pixelStretch region to dirtyRect
-        if (!properties.GetPixelStretch().IsZero()) {
+        const auto& coverageNGFilter = properties.GetCoverageNGFilter();
+        if (coverageNGFilter != nullptr && coverageNGFilter->GetNext() == nullptr &&
+            RSNGRenderFilterHelper::IsPixelStretchType(coverageNGFilter->GetType()) &&
+            RSNGRenderFilterHelper::IsPixelStretchValid(
+                coverageNGFilter, properties.GetBoundsWidth(), properties.GetBoundsHeight())) {
             auto stretchDirtyRect = properties.GetPixelStretchDirtyRect();
             dirtyRect = dirtyRect.JoinRect(stretchDirtyRect);
         }
@@ -2579,7 +2582,8 @@ bool RSRenderNode::IsFilterCacheValid() const
         return false;
     }
     std::vector<RSDrawableSlot> cacheDrawableSlots{RSDrawableSlot::COMPOSITING_FILTER,
-        RSDrawableSlot::BACKGROUND_FILTER, RSDrawableSlot::MATERIAL_FILTER};
+        RSDrawableSlot::BACKGROUND_FILTER, RSDrawableSlot::MATERIAL_FILTER,
+        RSDrawableSlot::COVERAGE_FILTER};
     for (auto& slot : cacheDrawableSlots) {
         auto filterDrawable = GetFilterDrawable(slot);
         if (filterDrawable != nullptr) {
@@ -2638,7 +2642,7 @@ const RectI RSRenderNode::GetFilterCachedRegion() const
 bool RSRenderNode::HasBlurFilter() const
 {
     return GetRenderProperties().GetBackgroundFilter() || GetRenderProperties().GetCompositingFilter() ||
-        GetRenderProperties().GetMaterialFilter();
+        GetRenderProperties().GetMaterialFilter() || GetRenderProperties().GetCoverageFilter();
 }
 
 void RSRenderNode::UpdateLastFilterCacheRegion()
@@ -2745,7 +2749,10 @@ void RSRenderNode::CheckBlurFilterCacheNeedForceClearOrSave(bool rotationChanged
         RSCacheFilterPara{properties.GetBackgroundFilter() != nullptr && (rotationClear || bgDirty),
             RSDrawableSlot::BACKGROUND_FILTER},
         RSCacheFilterPara{properties.GetCompositingFilter() != nullptr &&
-            (rotationStatusChanged || !dirtySlots_.empty()), RSDrawableSlot::COMPOSITING_FILTER}
+            (rotationStatusChanged || !dirtySlots_.empty()), RSDrawableSlot::COMPOSITING_FILTER},
+        RSCacheFilterPara{properties.GetCoverageFilter() != nullptr &&
+            (rotationClear || rotationStatusChanged || !dirtySlots_.empty()),
+            RSDrawableSlot::COVERAGE_FILTER}
     };
 
     for (auto& p : filterCacheHandles) {
@@ -2783,6 +2790,9 @@ void RSRenderNode::MarkFilterOffscreenNodeAndCheckNeedForceClearCache(NodeId off
         if (cachePlanner != nullptr) {
             cachePlanner->MarkOffscreenAndCheckForceClearCache(offscreenCanvasNodeId);
         }
+    }
+    if (properties.GetCoverageFilter()) {
+        RSRenderNode::InvokeFilterDrawable(RSDrawableSlot::COVERAGE_FILTER, invokeFunc);
     }
 #endif
 }
@@ -2965,7 +2975,8 @@ bool RSRenderNode::UpdateFilterCacheWithBelowDirty(const Occlusion::Region& belo
     if (!belowDirty.IsIntersectWith(lastSnapshotRegion)) {
         return false;
     }
-    MarkFilterStatusChanged(filterDrawable, RSDrawableSlot::COMPOSITING_FILTER == slot, false);
+    const bool isForeground = slot == RSDrawableSlot::COMPOSITING_FILTER || slot == RSDrawableSlot::COVERAGE_FILTER;
+    MarkFilterStatusChanged(filterDrawable, isForeground, false);
     return true;
 #else
     return false;
@@ -2983,6 +2994,7 @@ void RSRenderNode::UpdateFilterCacheWithSelfDirty()
     RSEffectUtils::CheckRegionChangeForFilterCache(*this, GetFilterDrawable(RSDrawableSlot::MATERIAL_FILTER), false);
     RSEffectUtils::CheckRegionInsideForFilterCache(*this, GetFilterDrawable(RSDrawableSlot::BACKGROUND_FILTER));
     RSEffectUtils::CheckRegionChangeForFilterCache(*this, GetFilterDrawable(RSDrawableSlot::COMPOSITING_FILTER), true);
+    RSEffectUtils::CheckRegionChangeForFilterCache(*this, GetFilterDrawable(RSDrawableSlot::COVERAGE_FILTER), true);
 #endif
 }
 
@@ -2999,7 +3011,7 @@ void RSRenderNode::UpdatePendingPurgeFilterDirtyRect(RSDirtyRegionManager& dirty
         }
         auto lastSnapshotRegion = filterDrawable->GetLastVisibleSnapshotRegion(lastFilterRegion_);
         const auto& pendingPurgeFilterRegion = dirtyManager.GetFilterCollector().GetPendingPurgeFilterRegion();
-        if (slot != RSDrawableSlot::COMPOSITING_FILTER &&
+        if (slot != RSDrawableSlot::COMPOSITING_FILTER && slot != RSDrawableSlot::COVERAGE_FILTER &&
             pendingPurgeFilterRegion.IsIntersectWith(Occlusion::Rect(lastSnapshotRegion))) {
             backgroundFilterBelowDirty_ = true;
         }
@@ -3042,7 +3054,8 @@ void RSRenderNode::PostPrepareForBlurFilterNode(RSDirtyRegionManager& dirtyManag
             RSDrawableSlot::MATERIAL_FILTER},
         RSCacheFilterPara{properties.GetBackgroundFilter() || properties.GetNeedDrawBehindWindow(),
             RSDrawableSlot::BACKGROUND_FILTER},
-        RSCacheFilterPara{properties.GetCompositingFilter() != nullptr, RSDrawableSlot::COMPOSITING_FILTER}
+        RSCacheFilterPara{properties.GetCompositingFilter() != nullptr, RSDrawableSlot::COMPOSITING_FILTER},
+        RSCacheFilterPara{properties.GetCoverageFilter() != nullptr, RSDrawableSlot::COVERAGE_FILTER}
     };
     for (auto& p : filterDrawableVec) {
         auto filterDrawable = GetFilterDrawable(p.second);
@@ -3115,7 +3128,8 @@ void RSRenderNode::MarkForceClearFilterCacheWithInvisible()
     RSCacheFilterParaArray filterDrawableVec {
         RSCacheFilterPara{GetRenderProperties().GetMaterialFilter() != nullptr,  RSDrawableSlot::MATERIAL_FILTER},
         RSCacheFilterPara{GetRenderProperties().GetBackgroundFilter() != nullptr, RSDrawableSlot::BACKGROUND_FILTER},
-        RSCacheFilterPara{GetRenderProperties().GetCompositingFilter() != nullptr, RSDrawableSlot::COMPOSITING_FILTER}
+        RSCacheFilterPara{GetRenderProperties().GetCompositingFilter() != nullptr, RSDrawableSlot::COMPOSITING_FILTER},
+        RSCacheFilterPara{GetRenderProperties().GetCoverageFilter() != nullptr, RSDrawableSlot::COVERAGE_FILTER}
     };
     for (auto& p : filterDrawableVec) {
         auto filterDrawable = GetFilterDrawable(p.second);
@@ -5460,7 +5474,7 @@ constexpr const char* DRAWABLE_SLOT_NAMES[] = {
     "CLIP_TO_FRAME", "CUSTOM_CLIP_TO_FRAME", "CONTENT_STYLE", "CHILDREN", "FOREGROUND_STYLE", "RESTORE_FRAME",
     "FG_SAVE_BOUNDS", "FG_CLIP_TO_BOUNDS", "BINARIZATION", "COLOR_FILTER", "LIGHT_UP_EFFECT", "DYNAMIC_DIM",
     "COMPOSITING_FILTER", "FOREGROUND_COLOR", "FOREGROUND_SHADER", "FG_RESTORE_BOUNDS", "COVERAGE_NG_SHADER",
-    "BORDER", "OVERLAY", "PARTICLE_EFFECT", "PIXEL_STRETCH", "RESTORE_CLIP_TO_BOUNDS", "OVERLAY_NG_SHADER",
+    "BORDER", "OVERLAY", "PARTICLE_EFFECT", "COVERAGE_FILTER", "RESTORE_CLIP_TO_BOUNDS", "OVERLAY_NG_SHADER",
     "RESTORE_BLENDER", "RESTORE_FOREGROUND_FILTER", "RESTORE_ALL",
 };
 static_assert(sizeof(DRAWABLE_SLOT_NAMES) / sizeof(DRAWABLE_SLOT_NAMES[0]) ==
@@ -6090,6 +6104,9 @@ std::shared_ptr<RSFilter> RSRenderNode::GetRSFilterWithSlot(RSDrawableSlot slot)
         }
         case RSDrawableSlot::COMPOSITING_FILTER: {
             return GetRenderProperties().GetCompositingFilter();
+        }
+        case RSDrawableSlot::COVERAGE_FILTER: {
+            return GetRenderProperties().GetCoverageFilter();
         }
         default: {
             return nullptr;

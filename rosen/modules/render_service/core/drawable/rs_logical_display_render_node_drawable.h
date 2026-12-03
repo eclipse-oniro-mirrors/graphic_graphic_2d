@@ -60,6 +60,16 @@ public:
         return isFirstTimeToProcessor_;
     }
 
+    NodeId GetLastWindowRecordSourceId() const
+    {
+        return lastWindowRecordSourceId_;
+    }
+
+    void SetLastWindowRecordSourceId(NodeId sourceId)
+    {
+        lastWindowRecordSourceId_ = sourceId;
+    }
+
     void SetWindowRecordBBox(const Drawing::RectI& bbox)
     {
         windowRecordBBox_ = bbox;
@@ -139,6 +149,7 @@ private:
     Drawing::RectI curVisibleRect_;
     Drawing::RectI lastVisibleRect_;
     Drawing::RectI windowRecordBBox_;
+    NodeId lastWindowRecordSourceId_ = INVALID_NODEID;
     std::shared_ptr<RSSLRScaleFunction> scaleManager_ = nullptr;
     bool isMirrorSLRCopy_ = false;
     bool isFirstTimeToProcessor_ = true;

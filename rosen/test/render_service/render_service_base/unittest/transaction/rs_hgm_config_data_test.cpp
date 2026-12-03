@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -260,10 +260,32 @@ HWTEST_F(RSHgmConfigDataTest, MarshallingTest, TestSize.Level1)
     int minSpeed = 1;
     int maxSpeed = 2;
     int preferredFps = 3;
-    AnimDynamicItem item = { type, name, minSpeed, maxSpeed, preferredFps };
+    AnimDynamicItem item = {type, name, minSpeed, maxSpeed, preferredFps};
     rsHgmConfigData.AddAnimDynamicItem(item);
     bool marshalling = rsHgmConfigData.Marshalling(parcel);
     ASSERT_TRUE(marshalling);
+}
+
+/**
+ * @tc.name: MarshallingTest002
+ * @tc.desc: Verify Marshalling returns false when parcel space is insufficient for each field
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSHgmConfigDataTest, MarshallingTest002, TestSize.Level1)
+{
+    RSHgmConfigData rsHgmConfigData;
+    rsHgmConfigData.AddAnimDynamicItem({ "xx1", "xx2", 0, 0, 0 });
+    std::string pageName = "xx3";
+    rsHgmConfigData.AddPageName(pageName);
+    for (int32_t i = 0; i < 100; i = i + 4) {
+        Parcel parcel;
+        SetLeftSize(parcel, i);
+        rsHgmConfigData.Marshalling(parcel);
+    }
+    Parcel parcelOk;
+    SetLeftSize(parcelOk, 100);
+    ASSERT_TRUE(rsHgmConfigData.Marshalling(parcelOk));
 }
 
 /**
@@ -432,28 +454,6 @@ HWTEST_F(RSHgmConfigDataTest, UnmarshallingAppBufferListZeroSizeTest, TestSize.L
     ASSERT_NE(result, nullptr);
     EXPECT_TRUE(result->GetAppBufferList().empty());
     delete result;
-}
-
-/**
- * @tc.name: MarshallingTest002
- * @tc.desc: Verify Marshalling returns false when parcel space is insufficient for each field
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSHgmConfigDataTest, MarshallingTest002, TestSize.Level1)
-{
-    RSHgmConfigData rsHgmConfigData;
-    rsHgmConfigData.AddAnimDynamicItem({ "xx1", "xx2", 0, 0, 0 });
-    std::string pageName = "xx3";
-    rsHgmConfigData.AddPageName(pageName);
-    for (int32_t i = 0; i < 100; i = i + 4) {
-        Parcel parcel;
-        SetLeftSize(parcel, i);
-        rsHgmConfigData.Marshalling(parcel);
-    }
-    Parcel parcelOk;
-    SetLeftSize(parcelOk, 100);
-    ASSERT_TRUE(rsHgmConfigData.Marshalling(parcelOk));
 }
 } // namespace Rosen
 } // namespace OHOS

@@ -56,7 +56,7 @@ void RSVsyncClientTest::TearDown() {}
  * @tc.type:FUNC
  * @tc.require: issueI9V3Y2
  */
-HWTEST_F(RSVsyncClientTest, SetVsyncCallback_Test, TestSize.Level1)
+HWTEST_F(RSVsyncClientTest, SetVsyncCallback, TestSize.Level1)
 {
     ASSERT_NE(vsyncClient_, nullptr);
     vsyncClient_->SetVsyncCallback(cb);

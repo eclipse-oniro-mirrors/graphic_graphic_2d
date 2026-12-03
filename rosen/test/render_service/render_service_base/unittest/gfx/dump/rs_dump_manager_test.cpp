@@ -465,7 +465,7 @@ HWTEST_F(RSDumpManagerTest, ReleaseMemory_ContextNull, TestSize.Level1)
     void *context = nullptr;
 
     // When: Release memory with null context
-    RSDumpManager::ReleaseMemory(allocType, addr, context, 1024);
+    RSDumpManager::ReleaseMemory(allocType, nullptr, nullptr, 1024);
 
     ASSERT_EQ(addr, nullptr);
     ASSERT_EQ(context, nullptr);
@@ -564,7 +564,7 @@ HWTEST_F(RSDumpManagerTest, ReadAshmemDataFromParcel_SizeExceedsMax, TestSize.Le
 {
     // Given: A parcel with size exceeding MAX_BUFFER_SIZE
     Parcel parcel;
-    constexpr int32_t sizeExceedsMax = 32 * 1024 * 1024 + 1;  // MAX_BUFFER_SIZE + 1
+    constexpr int32_t sizeExceedsMax = 32 * 1024 * 1024  + 1;  // MAX_BUFFER_SIZE  1
 
     // When: Try to read with size exceeding max
     char *data = RSDumpManager::ReadAshmemDataFromParcel(parcel, sizeExceedsMax);
@@ -596,5 +596,4 @@ HWTEST_F(RSDumpManagerTest, ReadAshmemDataFromParcel_CheckSizeFailed, TestSize.L
     // Then: Should return null due to CheckAshmemSize failure
     EXPECT_EQ(data, nullptr);
 }
-
-} // namespace OHOS::Rosen
+}

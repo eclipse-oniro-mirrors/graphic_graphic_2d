@@ -298,7 +298,7 @@ private:
     void InitCommitTransactionCallback();
     void UnblockUIThread();
 
-    std::shared_ptr<RSCanvasModifiersDrawAgent> GetCanvasModifiersDrawAgent();
+    std::shared_ptr<RSCanvasModifiersDrawAgent> GetCanvasModifiersDrawAgent(bool willCreate = false);
 
     void OnCanvasDrawingNodeUpdate()
     {

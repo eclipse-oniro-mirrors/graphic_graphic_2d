@@ -387,6 +387,7 @@ bool RSRenderAnimation::Animate(int64_t time, int64_t& minLeftDelayTime, bool is
     auto [fraction, isInStartDelay, isFinished, isRepeatFinished, isActualRepeatFinished] =
         animationFraction_.GetAnimationFraction(time, minLeftDelayTime, isCustom);
     currentFraction_ = fraction;
+
     if (isInStartDelay) {
         calculateAnimationValue_ = false;
         ProcessFillModeOnStart(fraction);

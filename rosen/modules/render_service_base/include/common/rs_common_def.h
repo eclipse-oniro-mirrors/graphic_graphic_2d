@@ -468,25 +468,34 @@ struct RSSurfaceCaptureConfig {
 };
 
 enum class WindowRecordFit {
-    ASPECT_FIT_TOP_LEFT,
-    ASPECT_FIT,
+    ASPECT_FIT_TOP_LEFT = 0,
+    ASPECT_FIT_CENTER = 1,
+    ASPECT_FIT = ASPECT_FIT_CENTER,
+    STRETCH = 2, // Scale X and Y independently to fill the output.
 };
 
-// Upper bound for one record session's window list: the ids are re-resolved on the RS main thread
-// every frame and the resulting set is copied into the render params every frame, so the list must
-// stay small (the generic parcel bound is 65535).
+// Upper bound applied to each window list of one record session: the ids are re-resolved on the RS
+// main thread every frame and the resulting set is copied into the render params every frame, so
+// every list must stay small (the generic parcel bound is 65535). The bbox list and the non-bbox
+// list are validated separately; they do not share a combined limit.
 constexpr size_t MAX_WINDOW_RECORD_SURFACE_NUM = 4096;
 
 struct RSWindowRecordConfig {
     WindowRecordFit renderFit = WindowRecordFit::ASPECT_FIT_TOP_LEFT;
-    // Contains leash persistent ids and surface node ids. Every main window is supplied with both
-    // ids, and values from the two id spaces never collide across different windows.
+    // First (bbox) list. Contains leash persistent ids and surface node ids. Every main window is
+    // supplied with both ids, and values from the two id spaces never collide across different
+    // windows. This list alone starts/stops the record session and selects the source display.
     std::vector<NodeId> surfaceNodeIds = {};
+    // Second list. Ids that stay clipped to the record bbox but never extend it. It neither starts
+    // nor stops the session and never selects the source display; an empty first list means no
+    // session even when this list is non-empty.
+    std::vector<NodeId> nonBboxSurfaceNodeIds = {};
 
     bool operator==(const RSWindowRecordConfig& other) const
     {
         return renderFit == other.renderFit &&
-               surfaceNodeIds == other.surfaceNodeIds;
+               surfaceNodeIds == other.surfaceNodeIds &&
+               nonBboxSurfaceNodeIds == other.nonBboxSurfaceNodeIds;
     }
 };
 

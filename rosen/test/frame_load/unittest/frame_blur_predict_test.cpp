@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022-2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -12,15 +12,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
+ 
 #include <gtest/gtest.h>
 #include <string>
-
+ 
 #include "rs_frame_blur_predict.h"
-
+ 
 using namespace testing;
 using namespace testing::ext;
-
+ 
 namespace OHOS {
 namespace Rosen {
 class RsFrameBlurPredictTest : public testing::Test {
@@ -30,12 +30,12 @@ public:
     void SetUp() override;
     void TearDown() override;
 };
-
+ 
 void RsFrameBlurPredictTest::SetUpTestCase() {}
 void RsFrameBlurPredictTest::TearDownTestCase() {}
 void RsFrameBlurPredictTest::SetUp() {}
 void RsFrameBlurPredictTest::TearDown() {}
-
+ 
 /**
  * @tc.name: PredictDrawLargeAreaBlur001
  * @tc.desc: test
@@ -49,7 +49,7 @@ HWTEST_F(RsFrameBlurPredictTest, PredictDrawLargeAreaBlur001, TestSize.Level1)
     RsFrameBlurPredict::GetInstance().PredictDrawLargeAreaBlur(node);
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().RS_BLUR_PREDICT_INVALID, "0");
 }
-
+ 
 /**
  * @tc.name: PredictDrawLargeAreaBlur002
  * @tc.desc: test PredictDrawLargeAreaBlur with invalid blur frame
@@ -63,7 +63,7 @@ HWTEST_F(RsFrameBlurPredictTest, PredictDrawLargeAreaBlur002, TestSize.Level1)
     RsFrameBlurPredict::GetInstance().PredictDrawLargeAreaBlur(node);
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().RS_BLUR_PREDICT_LONG, "1");
 }
-
+ 
 /**
  * @tc.name: AdjustCurrentFrameDrawLargeAreaBlurFrequencyPredictively001
  * @tc.desc: test AdjustCurrentFrameDrawLargeAreaBlurFrequencyPredictively with valid blur frame
@@ -78,7 +78,7 @@ HWTEST_F(RsFrameBlurPredictTest, AdjustCurrentFrameDrawLargeAreaBlurFrequencyPre
     RsFrameBlurPredict::GetInstance().AdjustCurrentFrameDrawLargeAreaBlurFrequencyPredictively();
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().predictDrawLargeAreaBlur_.first, false);
 }
-
+ 
 /**
  * @tc.name: AdjustCurrentFrameDrawLargeAreaBlurFrequencyPredictively002
  * @tc.desc: test AdjustCurrentFrameDrawLargeAreaBlurFrequencyPredictively with invalid blur frame
@@ -91,7 +91,7 @@ HWTEST_F(RsFrameBlurPredictTest, AdjustCurrentFrameDrawLargeAreaBlurFrequencyPre
     RsFrameBlurPredict::GetInstance().AdjustCurrentFrameDrawLargeAreaBlurFrequencyPredictively();
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().isValidBlurFrame_.load(), false);
 }
-
+ 
 /**
  * @tc.name: UpdateCurrentFrameDrawLargeAreaBlurFrequencyPrecisely001
  * @tc.desc: test UpdateCurrentFrameDrawLargeAreaBlurFrequencyPrecisely with valid blur frame
@@ -106,7 +106,7 @@ HWTEST_F(RsFrameBlurPredictTest, UpdateCurrentFrameDrawLargeAreaBlurFrequencyPre
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().predictDrawLargeAreaBlur_.second, false);
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().predictBegin_.load(), true);
 }
-
+ 
 /**
  * @tc.name: UpdateCurrentFrameDrawLargeAreaBlurFrequencyPrecisely002
  * @tc.desc: test UpdateCurrentFrameDrawLargeAreaBlurFrequencyPrecisely with invalid blur frame
@@ -120,7 +120,7 @@ HWTEST_F(RsFrameBlurPredictTest, UpdateCurrentFrameDrawLargeAreaBlurFrequencyPre
     RsFrameBlurPredict::GetInstance().UpdateCurrentFrameDrawLargeAreaBlurFrequencyPrecisely();
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().predictDrawLargeAreaBlur_.second, true);
 }
-
+ 
 /**
  * @tc.name: TakeEffectBlurScene001
  * @tc.desc: test TakeEffectBlurScene with valid event status
@@ -135,7 +135,7 @@ HWTEST_F(RsFrameBlurPredictTest, TakeEffectBlurScene001, TestSize.Level1)
     RsFrameBlurPredict::GetInstance().TakeEffectBlurScene(eventInfo);
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().isValidBlurFrame_.load(), true);
 }
-
+ 
 /**
  * @tc.name: TakeEffectBlurScene002
  * @tc.desc: test TakeEffectBlurScene with invalid event status
@@ -152,7 +152,7 @@ HWTEST_F(RsFrameBlurPredictTest, TakeEffectBlurScene002, TestSize.Level1)
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().isValidBlurFrame_.load(), false);
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().predictBegin_.load(), false);
 }
-
+ 
 /**
  * @tc.name: GetCurrentFrameDrawLargeAreaBlurPredictively001
  * @tc.desc: test GetCurrentFrameDrawLargeAreaBlurPredictively with predict begin false
@@ -166,7 +166,7 @@ HWTEST_F(RsFrameBlurPredictTest, GetCurrentFrameDrawLargeAreaBlurPredictively001
     RsFrameBlurPredict::GetInstance().AdjustCurrentFrameDrawLargeAreaBlurFrequencyPredictively();
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().predictDrawLargeAreaBlur_.first, true);
 }
-
+ 
 /**
  * @tc.name: GetCurrentFrameDrawLargeAreaBlurPredictively002
  * @tc.desc: test GetCurrentFrameDrawLargeAreaBlurPredictively with predict begin true and long blur
@@ -180,7 +180,7 @@ HWTEST_F(RsFrameBlurPredictTest, GetCurrentFrameDrawLargeAreaBlurPredictively002
     RsFrameBlurPredict::GetInstance().AdjustCurrentFrameDrawLargeAreaBlurFrequencyPredictively();
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().predictDrawLargeAreaBlur_.first, true);
 }
-
+ 
 /**
  * @tc.name: GetCurrentFrameDrawLargeAreaBlurPredictively003
  * @tc.desc: test GetCurrentFrameDrawLargeAreaBlurPredictively with predict begin true and short blur
@@ -194,7 +194,7 @@ HWTEST_F(RsFrameBlurPredictTest, GetCurrentFrameDrawLargeAreaBlurPredictively003
     RsFrameBlurPredict::GetInstance().AdjustCurrentFrameDrawLargeAreaBlurFrequencyPredictively();
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().predictDrawLargeAreaBlur_.first, false);
 }
-
+ 
 /**
  * @tc.name: GetCurrentFrameDrawLargeAreaBlurPrecisely001
  * @tc.desc: test GetCurrentFrameDrawLargeAreaBlurPrecisely with long blur
@@ -208,7 +208,7 @@ HWTEST_F(RsFrameBlurPredictTest, GetCurrentFrameDrawLargeAreaBlurPrecisely001, T
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().predictDrawLargeAreaBlur_.second, true);
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().predictBegin_.load(), true);
 }
-
+ 
 /**
  * @tc.name: GetCurrentFrameDrawLargeAreaBlurPrecisely002
  * @tc.desc: test GetCurrentFrameDrawLargeAreaBlurPrecisely with short blur
@@ -222,7 +222,7 @@ HWTEST_F(RsFrameBlurPredictTest, GetCurrentFrameDrawLargeAreaBlurPrecisely002, T
     RsFrameBlurPredict::GetInstance().UpdateCurrentFrameDrawLargeAreaBlurFrequencyPrecisely();
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().predictDrawLargeAreaBlur_.second, false);
 }
-
+ 
 /**
  * @tc.name: ResetPredictDrawLargeAreaBlur001
  * @tc.desc: test ResetPredictDrawLargeAreaBlur resets all states
@@ -238,7 +238,7 @@ HWTEST_F(RsFrameBlurPredictTest, ResetPredictDrawLargeAreaBlur001, TestSize.Leve
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().predictDrawLargeAreaBlur_.first, false);
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().predictDrawLargeAreaBlur_.second, false);
 }
-
+ 
 /**
  * @tc.name: PredictDrawLargeAreaBlur003
  * @tc.desc: test PredictDrawLargeAreaBlur with valid frame and node
@@ -255,7 +255,7 @@ HWTEST_F(RsFrameBlurPredictTest, PredictDrawLargeAreaBlur003, TestSize.Level1)
     // The prediction state should be updated after processing the node
     EXPECT_TRUE(RsFrameBlurPredict::GetInstance().isValidBlurFrame_.load());
 }
-
+ 
 /**
  * @tc.name: BlurPredictWorkflow001
  * @tc.desc: test complete workflow of blur prediction
@@ -270,20 +270,20 @@ HWTEST_F(RsFrameBlurPredictTest, BlurPredictWorkflow001, TestSize.Level1)
     eventInfo.description = "WorkflowTest";
     RsFrameBlurPredict::GetInstance().TakeEffectBlurScene(eventInfo);
     EXPECT_TRUE(RsFrameBlurPredict::GetInstance().isValidBlurFrame_.load());
-
+ 
     // Predict blur for current frame
     RsFrameBlurPredict::GetInstance().predictBegin_.store(true);
     RsFrameBlurPredict::GetInstance().predictDrawLargeAreaBlur_.first = true;
     RsFrameBlurPredict::GetInstance().AdjustCurrentFrameDrawLargeAreaBlurFrequencyPredictively();
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().predictDrawLargeAreaBlur_.first, false);
-
+ 
     // Update with precise measurement
     RsFrameBlurPredict::GetInstance().predictDrawLargeAreaBlur_.second = true;
     RsFrameBlurPredict::GetInstance().UpdateCurrentFrameDrawLargeAreaBlurFrequencyPrecisely();
     EXPECT_EQ(RsFrameBlurPredict::GetInstance().predictDrawLargeAreaBlur_.second, false);
     EXPECT_TRUE(RsFrameBlurPredict::GetInstance().predictBegin_.load());
 }
-
+ 
 /**
  * @tc.name: BlurPredictWorkflow002
  * @tc.desc: test workflow with invalid blur scene
@@ -301,7 +301,7 @@ HWTEST_F(RsFrameBlurPredictTest, BlurPredictWorkflow002, TestSize.Level1)
     EXPECT_FALSE(RsFrameBlurPredict::GetInstance().isValidBlurFrame_.load());
     EXPECT_FALSE(RsFrameBlurPredict::GetInstance().predictBegin_.load());
 }
-
+ 
 /**
  * @tc.name: PredictDrawLargeAreaBlur004
  * @tc.desc: GetInstance
@@ -318,7 +318,7 @@ HWTEST_F(RsFrameBlurPredictTest, PredictDrawLargeAreaBlur004, TestSize.Level1)
     EXPECT_TRUE(instance != nullptr);
     SUCCEED();
 }
-
+ 
 /**
  * @tc.name: PredictDrawLargeAreaBlur005
  * @tc.desc: AdjustCurrentFrameDrawLargeAreaBlurFrequencyPredictively
@@ -334,12 +334,12 @@ HWTEST_F(RsFrameBlurPredictTest, PredictDrawLargeAreaBlur005, TestSize.Level1)
     );
     instance->AdjustCurrentFrameDrawLargeAreaBlurFrequencyPredictively();
     EXPECT_FALSE(instance->isValidBlurFrame_);
-    instance->isValidBlurFrame_ = true;
+    instance->isValidBlurFrame_.store(true);
     instance->AdjustCurrentFrameDrawLargeAreaBlurFrequencyPredictively();
     EXPECT_FALSE(instance->predictDrawLargeAreaBlur_.first);
     SUCCEED();
 }
-
+ 
 /**
  * @tc.name: PredictDrawLargeAreaBlur006
  * @tc.desc: UpdateCurrentFrameDrawLargeAreaBlurFrequencyPrecisely
@@ -353,15 +353,15 @@ HWTEST_F(RsFrameBlurPredictTest, PredictDrawLargeAreaBlur006, TestSize.Level1)
         &RsFrameBlurPredict::GetInstance(),
         [](RsFrameBlurPredict*) {}
     );
-    instance->isValidBlurFrame_ = false;
+    instance->isValidBlurFrame_.store(false);
     instance->UpdateCurrentFrameDrawLargeAreaBlurFrequencyPrecisely();
     EXPECT_FALSE(instance->isValidBlurFrame_);
-    instance->isValidBlurFrame_ = true;
+    instance->isValidBlurFrame_.store(true);
     instance->UpdateCurrentFrameDrawLargeAreaBlurFrequencyPrecisely();
     EXPECT_FALSE(instance->predictDrawLargeAreaBlur_.second);
     SUCCEED();
 }
-
+ 
 /**
  * @tc.name: PredictDrawLargeAreaBlur007
  * @tc.desc: TakeEffectBlurScene
@@ -386,7 +386,7 @@ HWTEST_F(RsFrameBlurPredictTest, PredictDrawLargeAreaBlur007, TestSize.Level1)
     EXPECT_FALSE(instance->predictBegin_);
     SUCCEED();
 }
-
+ 
 /**
  * @tc.name: PredictDrawLargeAreaBlur008
  * @tc.desc: TakeEffectBlurScene
@@ -411,7 +411,7 @@ HWTEST_F(RsFrameBlurPredictTest, PredictDrawLargeAreaBlur008, TestSize.Level1)
     EXPECT_FALSE(instance->predictBegin_);
     SUCCEED();
 }
-
+ 
 /**
  * @tc.name: PredictDrawLargeAreaBlur009
  * @tc.desc: PredictDrawLargeAreaBlur

@@ -43,8 +43,6 @@ namespace Rosen {
 bool RSUniRenderVirtualProcessor::InitForRenderThread(DrawableV2::RSScreenRenderNodeDrawable& screenDrawable,
     std::shared_ptr<RSBaseRenderEngine> renderEngine, int32_t tid)
 {
-    mergeHardwareEnabledFence_ = hasWindowRecordSource_;
-    mirroredScreenNodeId_ = hasWindowRecordSource_ ? windowRecordScreenNodeId_ : INVALID_NODEID;
     if (!RSProcessor::InitForRenderThread(screenDrawable, renderEngine)) {
         return false;
     }
@@ -87,7 +85,7 @@ bool RSUniRenderVirtualProcessor::InitForRenderThread(DrawableV2::RSScreenRender
     auto virtualScreenColorSpace = params->GetNewColorSpace();
     if (mirroredScreenDrawable) {
         mirroredScreenNodeId_ = mirroredScreenDrawable->GetId();
-        auto childDrawables = params->GetDisplayDrawables();
+        const auto& childDrawables = params->GetDisplayDrawables();
         if (childDrawables.empty() || childDrawables.front() == nullptr) {
             RS_LOGE("RSUniRenderVirtualProcessor::InitForRenderThread: no child display in mirror screen");
             return false;
@@ -211,7 +209,6 @@ void RSUniRenderVirtualProcessor::SetWindowRecordSource(
     hasWindowRecordSource_ = true;
     windowRecordRotation_ = sourceDisplayParams.GetScreenRotation();
     windowRecordCorrection_ = sourceScreenParams.GetScreenProperty().GetScreenCorrection();
-    windowRecordScreenNodeId_ = sourceScreenParams.GetId();
 }
 
 ScreenRotation RSUniRenderVirtualProcessor::GetRotationWithCorrection(
@@ -617,7 +614,7 @@ void RSUniRenderVirtualProcessor::PostProcess()
         auto surfaceOhos = frame->GetSurface();
         RSBaseRenderEngine::SetUiTimeStamp(frame, surfaceOhos);
         frame->Flush();
-        if (isMirror_ || mergeHardwareEnabledFence_) {
+        if (isMirror_ || hasWindowRecordSource_) {
             MergeMirrorFenceToHardwareEnabledDrawables(frame->GetAcquireFence());
         }
         RS_LOGD_IF(DEBUG_PIPELINE, "RSUniRenderVirtualProcessor::PostProcess, FlushFrame succeed.");
@@ -955,7 +952,7 @@ void RSUniRenderVirtualProcessor::FlushAllSurfaces()
     std::vector<sptr<SyncFence>> fences;
     FlushBuffer(fences);
 
-    if (isMirror_) {
+    if (isMirror_ || hasWindowRecordSource_) {
         MergeMirrorFenceToHardwareEnabledDrawables(MergeAcquireFences(fences));
     }
 }

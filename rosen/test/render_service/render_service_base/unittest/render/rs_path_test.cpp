@@ -37,13 +37,13 @@ void RSPathTest::TearDownTestCase() {}
 void RSPathTest::SetUp() {}
 void RSPathTest::TearDown() {}
 
-static const int START_X = 20;
-static const int START_Y = 20;
+static const int startX = 20;
+static const int startY = 20;
 
 static Drawing::Path CreateDrawingPath()
 {
     Drawing::Path path;
-    path.MoveTo(START_X, START_Y);
+    path.MoveTo(startX, startY);
     return path;
 }
 
@@ -83,6 +83,19 @@ HWTEST_F(RSPathTest, GetDrawingPathTest001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetSkiaPathTest
+ * @tc.desc:
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPathTest, SetSkiaPathTest, TestSize.Level1)
+{
+    Drawing::Path path = CreateDrawingPath();
+    RSPath rsPath;
+    rsPath.SetDrawingPath(path);
+    ASSERT_NE(&path, rsPath.drPath_);
+}
+
+/**
  * @tc.name: ReverseTest001
  * @tc.desc:
  * @tc.type: FUNC
@@ -94,7 +107,7 @@ HWTEST_F(RSPathTest, ReverseTest001, TestSize.Level1)
     auto reveseRsPath = rsPath->Reverse();
     EXPECT_NE(rsPath, reveseRsPath);
 }
-
+ 
 /**
  * @tc.name: GetDistanceTest
  * @tc.desc:
@@ -105,19 +118,9 @@ HWTEST_F(RSPathTest, GetDistanceTest, TestSize.Level1)
     Drawing::Path path = CreateDrawingPath();
     auto rsPath = RSPath::CreateRSPath(path);
     EXPECT_EQ(rsPath->GetDistance(), path.GetLength(false));
-}
-
-/**
- * @tc.name: SetSkiaPathTest
- * @tc.desc:
- * @tc.type: FUNC
- */
-HWTEST_F(RSPathTest, SetSkiaPathTest, TestSize.Level1)
-{
-    Drawing::Path path = CreateDrawingPath();
-    RSPath rsPath;
-    rsPath.SetDrawingPath(path);
-    ASSERT_NE(&path, rsPath.drPath_);
+    RSPath rsPathTwo;
+    rsPathTwo.SetDrawingPath(path);
+    rsPathTwo.SetDrawingPath(path);
 }
 
 /**

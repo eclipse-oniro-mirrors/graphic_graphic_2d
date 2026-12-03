@@ -149,6 +149,60 @@ HWTEST_F(RSMemoryGraphicTest, MarshallingWithRenderPidTest, testing::ext::TestSi
 }
 
 /**
+ * @tc.name: GetRenderPidDefaultTest
+ * @tc.desc: verify default renderPid_ is 0 for default-constructed MemoryGraphic
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMemoryGraphicTest, GetRenderPidDefaultTest, testing::ext::TestSize.Level1)
+{
+    MemoryGraphic memoryGraphic;
+    ASSERT_EQ(memoryGraphic.GetRenderPid(), 0);
+}
+
+/**
+ * @tc.name: SetRenderPidDoesNotAffectPidTest
+ * @tc.desc: verify SetRenderPid does not change pid_ and vice versa
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMemoryGraphicTest, SetRenderPidDoesNotAffectPidTest, testing::ext::TestSize.Level1)
+{
+    constexpr int32_t pidValue = 11;
+    constexpr int32_t renderPidValue = 22;
+    MemoryGraphic memoryGraphic;
+    memoryGraphic.SetPid(pidValue);
+    memoryGraphic.SetRenderPid(renderPidValue);
+    EXPECT_EQ(memoryGraphic.GetPid(), pidValue);
+    EXPECT_EQ(memoryGraphic.GetRenderPid(), renderPidValue);
+}
+
+/**
+ * @tc.name: MarshallingPreservesPidAndRenderPidTest
+ * @tc.desc: verify Marshalling/Unmarshalling preserves both pid and renderPid
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMemoryGraphicTest, MarshallingPreservesPidAndRenderPidTest, testing::ext::TestSize.Level1)
+{
+    constexpr int32_t pidValue = 33;
+    constexpr int32_t renderPidValue = 44;
+    constexpr float cpuMem = 1.5f;
+    constexpr float gpuMem = 2.5f;
+    MemoryGraphic memoryGraphic(pidValue, cpuMem, gpuMem);
+    memoryGraphic.SetRenderPid(renderPidValue);
+    Parcel parcel;
+    ASSERT_TRUE(memoryGraphic.Marshalling(parcel));
+
+    auto mem = memoryGraphic.Unmarshalling(parcel);
+    ASSERT_NE(mem, nullptr);
+    EXPECT_EQ(mem->GetPid(), pidValue);
+    EXPECT_EQ(mem->GetRenderPid(), renderPidValue);
+    EXPECT_EQ(mem->GetCpuMemorySize(), cpuMem);
+    EXPECT_EQ(mem->GetGpuMemorySize(), gpuMem);
+}
+
+/**
  * @tc.name: OperatorPlusEqualTest
  * @tc.desc: test MemoryGraphic operator+=
  * @tc.type: FUNC

@@ -54,6 +54,7 @@ ohos_unittest("RSRenderServiceBaseOffscreenRenderTest") {
     "graphic_surface:surface",
     "image_framework:image_native",
     "init:libbegetutil",
+    "hilog:libhilog",
     "skia:skia_canvaskit",
     "egl:libEGL",
     "opengles:libGLES",

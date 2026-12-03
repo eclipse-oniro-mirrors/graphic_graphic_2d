@@ -170,12 +170,12 @@ HWTEST_F(VSyncManagerAgentTest, NotifyPackageEvent, Function | MediumTest| Level
 HWTEST_F(VSyncManagerAgentTest, SetBufferInfo, Function | MediumTest| Level0)
 {
     BufferInfo bufferInfo;
-    auto rsDistributor = vsyncManagerAgent_->rsVsyncDistributor_;
+    auto appDistributor = vsyncManagerAgent_->appVSyncDistributor_;
     vsyncManagerAgent_->SetBufferInfo(bufferInfo);
-    vsyncManagerAgent_->rsVsyncDistributor_ = nullptr;
+    vsyncManagerAgent_->appVSyncDistributor_ = nullptr;
     vsyncManagerAgent_->SetBufferInfo(bufferInfo);
-    vsyncManagerAgent_->rsVsyncDistributor_ = rsDistributor;
-    ASSERT_NE(vsyncManagerAgent_->rsVsyncDistributor_, nullptr);
+    vsyncManagerAgent_->appVSyncDistributor_ = appDistributor;
+    ASSERT_NE(vsyncManagerAgent_->appVSyncDistributor_, nullptr);
 }
 
 /*

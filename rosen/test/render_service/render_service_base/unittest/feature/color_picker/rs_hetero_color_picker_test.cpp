@@ -76,8 +76,8 @@ public:
     MOCK_METHOD(float, GetHdrScale, (), (const, override));
     MOCK_METHOD(int, Width, (), (const, override));
     MOCK_METHOD(int, Height, (), (const, override));
-    MOCK_METHOD(Drawing::TileGranularity, GetRenderAreaGranularity, (), (override));
     MOCK_METHOD(sk_sp<SkSurface>, GetSkSurface, (), (const, override));
+    MOCK_METHOD(Drawing::TileGranularity, GetRenderAreaGranularity, (), (override));
 };
 
 class RSPaintFilterCanvasTest : public RSPaintFilterCanvas {
@@ -364,7 +364,6 @@ HWTEST_F(RSHeteroColorPickerTest, GetColor, TestSize.Level1)
     EXPECT_CALL(*mockImpl, GetCanvas()).WillOnce(testing::Return(canvasPtr));
     EXPECT_CALL(*mockImpl, GetImageSnapshot()).WillOnce(testing::Return(image));
     EXPECT_CALL(*mockImpl, GetBackendTexture(testing::_)).WillOnce(testing::Return(backendTexture));
-
     SingletonMockRSHeteroColorPicker::Instance().GetColor([](Drawing::ColorQuad& color) {}, canvas, image);
 }
 
