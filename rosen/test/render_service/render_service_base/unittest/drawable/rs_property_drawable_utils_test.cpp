@@ -314,32 +314,6 @@ HWTEST_F(RSPropertyDrawableUtilsTest, DrawColorFilterColorMatrixInvalidArgsTest0
 }
 
 /**
- * @tc.name: DrawPixelStretchTest013
- * @tc.desc: DrawPixelStretch test
- * @tc.type: FUNC
- * @tc.require:issueI9SCBR
- */
-HWTEST_F(RSPropertyDrawableUtilsTest, DrawPixelStretchTest013, testing::ext::TestSize.Level1)
-{
-    std::shared_ptr<RSPropertyDrawableUtils> rsPropertyDrawableUtilsTest = std::make_shared<RSPropertyDrawableUtils>();
-    EXPECT_NE(rsPropertyDrawableUtilsTest, nullptr);
-    Drawing::Canvas canvasTest;
-    RSPaintFilterCanvas paintFilterCanvasTest(&canvasTest);
-    RectF boundsRect = RectF(0.0f, 0.0f, 1.0f, 1.0f);
-    std::optional<Vector4f> pixelStretch = std::nullopt;
-    rsPropertyDrawableUtilsTest->DrawPixelStretch(
-        &paintFilterCanvasTest, pixelStretch, boundsRect, true, Drawing::TileMode::CLAMP);
-    pixelStretch = 1.0f;
-    paintFilterCanvasTest.surface_ = nullptr;
-    rsPropertyDrawableUtilsTest->DrawPixelStretch(
-        &paintFilterCanvasTest, pixelStretch, boundsRect, true, Drawing::TileMode::CLAMP);
-    Drawing::Surface surface;
-    paintFilterCanvasTest.surface_ = &surface;
-    rsPropertyDrawableUtilsTest->DrawPixelStretch(
-        &paintFilterCanvasTest, pixelStretch, boundsRect, true, Drawing::TileMode::CLAMP);
-}
-
-/**
  * @tc.name: DrawShadowTestAndDrawUseEffectTest014
  * @tc.desc: DrawShadow and DrawUseEffect test
  * @tc.type: FUNC

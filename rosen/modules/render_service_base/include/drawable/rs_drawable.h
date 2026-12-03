@@ -107,7 +107,7 @@ enum class RSDrawableSlot : int8_t {
     BORDER,
     OVERLAY,
     PARTICLE_EFFECT,
-    PIXEL_STRETCH,
+    COVERAGE_FILTER,
 
     // Restore state
     RESTORE_CLIP_TO_BOUNDS,
@@ -131,7 +131,7 @@ enum class RSDrawableSlot : int8_t {
     FG_PROPERTIES_END           = FG_RESTORE_BOUNDS - 1,
     // post-foreground properties, can be clipped by ClipToBounds
     EXTRA_PROPERTIES_BEGIN      = COVERAGE_NG_SHADER,
-    EXTRA_PROPERTIES_END        = PIXEL_STRETCH,
+    EXTRA_PROPERTIES_END        = COVERAGE_FILTER,
     // post-foreground properties, can not be clipped by ClipToBounds
     OVERLAY_PROPERTIES_BEGIN    = OVERLAY_NG_SHADER,
     OVERLAY_PROPERTIES_END      = OVERLAY_NG_SHADER,

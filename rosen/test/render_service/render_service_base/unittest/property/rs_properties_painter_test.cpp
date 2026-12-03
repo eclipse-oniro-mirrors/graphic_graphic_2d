@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 
+#include "effect/rs_render_filter_base.h"
 #include "skia_adapter/skia_surface.h"
 #include "skia_image.h"
 #include "skia_image_info.h"
@@ -954,24 +955,6 @@ HWTEST_F(RSPropertiesPainterTest, DrawBackgroundEffect001, TestSize.Level1)
 }
 
 /**
- * @tc.name: GetPixelStretchDirtyRect001
- * @tc.desc: test results of GetPixelStretchDirtyRect
- * @tc.type: FUNC
- * @tc.require: issueI9RBVH
- */
-HWTEST_F(RSPropertiesPainterTest, GetPixelStretchDirtyRect001, TestSize.Level1)
-{
-    RectI dirtyPixelStretch;
-    RSProperties properties;
-    RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyPixelStretch, properties, true);
-    EXPECT_TRUE(!properties.needFilter_);
-
-    properties.SetPixelStretch(Vector4f { 1.f, 1.f, 1.f, 1.f });
-    RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyPixelStretch, properties, true);
-    EXPECT_TRUE(!properties.needFilter_);
-}
-
-/**
  * @tc.name: CalcAverageColor001
  * @tc.desc: test results of CalcAverageColor
  * @tc.type:FUNC
@@ -1544,56 +1527,127 @@ HWTEST_F(RSPropertiesPainterTest, GetForegroundNGFilterDirtyRect001, TestSize.Le
 }
 
 /**
+ * @tc.name: GetPixelStretchDirtyRect001
+ * @tc.desc: test GetPixelStretchDirtyRect returns early when CoverageFilter is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPropertiesPainterTest, GetPixelStretchDirtyRect001, TestSize.Level1)
+{
+    RSProperties properties;
+    properties.SetBounds(Vector4f(0.0f, 0.0f, 100.0f, 100.0f));
+    RectI dirtyRect(1, 2, 3, 4);
+    RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyRect, properties, false);
+    EXPECT_EQ(dirtyRect, RectI(1, 2, 3, 4));
+}
+
+/**
  * @tc.name: GetPixelStretchDirtyRect002
- * @tc.desc: test GetPixelStretchDirtyRect with non-zero pixel stretch and isAbsCoordinate=true
+ * @tc.desc: test GetPixelStretchDirtyRect skips non-stretch and zero-stretch coverage filters
  * @tc.type: FUNC
  */
 HWTEST_F(RSPropertiesPainterTest, GetPixelStretchDirtyRect002, TestSize.Level1)
 {
-    RectI dirtyPixelStretch;
     RSProperties properties;
-    Vector4f bounds(10.0f, 20.0f, 100.0f, 200.0f);
-    properties.SetBounds(bounds);
-    properties.SetPixelStretch(Vector4f(5.f, 10.f, 5.f, 10.f));
-    RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyPixelStretch, properties, true);
-    EXPECT_GT(dirtyPixelStretch.width_, 0);
-    EXPECT_GT(dirtyPixelStretch.height_, 0);
-    EXPECT_EQ(dirtyPixelStretch.left_, -5);
-    EXPECT_EQ(dirtyPixelStretch.top_, -10);
+    properties.SetBounds(Vector4f(0.0f, 0.0f, 100.0f, 100.0f));
+    properties.SetCoverageNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BLUR));
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+
+    RectI dirtyRect;
+    RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyRect, properties, false);
+    EXPECT_TRUE(dirtyRect.IsEmpty());
+
+    auto zeroStretch = RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH);
+    properties.SetCoverageNGFilter(zeroStretch);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyRect, properties, false);
+    EXPECT_TRUE(dirtyRect.IsEmpty());
+
+    properties.SetBounds(Vector4f(0.0f, 0.0f, 0.0f, 0.0f));
+    auto percentFilter = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
+    ASSERT_NE(percentFilter, nullptr);
+    percentFilter->Setter<PixelStretchPercentLeftRenderTag>(0.1f);
+    percentFilter->Setter<PixelStretchPercentTopRenderTag>(0.1f);
+    percentFilter->Setter<PixelStretchPercentRightRenderTag>(0.1f);
+    percentFilter->Setter<PixelStretchPercentBottomRenderTag>(0.1f);
+    properties.SetCoverageNGFilter(percentFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+    RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyRect, properties, false);
+    EXPECT_TRUE(dirtyRect.IsEmpty());
 }
 
 /**
  * @tc.name: GetPixelStretchDirtyRect003
- * @tc.desc: test GetPixelStretchDirtyRect with non-zero pixel stretch and isAbsCoordinate=false
+ * @tc.desc: test GetPixelStretchDirtyRect calculates dirty rect for absolute and percent stretch
  * @tc.type: FUNC
  */
 HWTEST_F(RSPropertiesPainterTest, GetPixelStretchDirtyRect003, TestSize.Level1)
 {
-    RectI dirtyPixelStretch;
     RSProperties properties;
-    Vector4f bounds(10.0f, 20.0f, 100.0f, 200.0f);
-    properties.SetBounds(bounds);
-    properties.SetPixelStretch(Vector4f(5.f, 10.f, 5.f, 10.f));
-    RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyPixelStretch, properties, false);
-    EXPECT_GT(dirtyPixelStretch.width_, 0);
-    EXPECT_GT(dirtyPixelStretch.height_, 0);
+    properties.SetBounds(Vector4f(0.0f, 0.0f, 100.0f, 100.0f));
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.0f);
+    psFilter->Setter<PixelStretchTopRenderTag>(5.0f);
+    psFilter->Setter<PixelStretchRightRenderTag>(5.0f);
+    psFilter->Setter<PixelStretchBottomRenderTag>(5.0f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+
+    RectI dirtyRect;
+    RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyRect, properties, false);
+    EXPECT_EQ(dirtyRect, RectI(-5, -5, 112, 112));
+
+    properties.SetBounds(Vector4f(0.0f, 0.0f, 100.0f, 50.0f));
+    auto percentFilter = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
+    ASSERT_NE(percentFilter, nullptr);
+    percentFilter->Setter<PixelStretchPercentLeftRenderTag>(0.1f);
+    percentFilter->Setter<PixelStretchPercentTopRenderTag>(0.2f);
+    percentFilter->Setter<PixelStretchPercentRightRenderTag>(0.1f);
+    percentFilter->Setter<PixelStretchPercentBottomRenderTag>(0.2f);
+    properties.SetCoverageNGFilter(percentFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+
+    RectI percentDirtyRect;
+    RSPropertiesPainter::GetPixelStretchDirtyRect(percentDirtyRect, properties, false);
+    EXPECT_EQ(percentDirtyRect, RectI(-10, -10, 122, 72));
 }
 
 /**
  * @tc.name: GetPixelStretchDirtyRect004
- * @tc.desc: test GetPixelStretchDirtyRect with asymmetric stretch values
+ * @tc.desc: test GetPixelStretchDirtyRect applies abs matrix only when isAbsCoordinate is true
  * @tc.type: FUNC
  */
 HWTEST_F(RSPropertiesPainterTest, GetPixelStretchDirtyRect004, TestSize.Level1)
 {
-    RectI dirtyPixelStretch;
     RSProperties properties;
-    Vector4f bounds(0.0f, 0.0f, 50.0f, 50.0f);
-    properties.SetBounds(bounds);
-    properties.SetPixelStretch(Vector4f(3.f, 7.f, 4.f, 8.f));
-    RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyPixelStretch, properties, false);
-    EXPECT_GT(dirtyPixelStretch.width_, 50);
-    EXPECT_GT(dirtyPixelStretch.height_, 50);
+    properties.SetBounds(Vector4f(0.0f, 0.0f, 100.0f, 100.0f));
+    properties.SetTranslate(Vector2f(20.0f, 30.0f));
+    ASSERT_NE(properties.GetBoundsGeometry(), nullptr);
+    properties.GetBoundsGeometry()->UpdateMatrix(nullptr, std::nullopt);
+
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.0f);
+    psFilter->Setter<PixelStretchTopRenderTag>(5.0f);
+    psFilter->Setter<PixelStretchRightRenderTag>(5.0f);
+    psFilter->Setter<PixelStretchBottomRenderTag>(5.0f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+
+    RectI localDirtyRect;
+    RSPropertiesPainter::GetPixelStretchDirtyRect(localDirtyRect, properties, false);
+    EXPECT_EQ(localDirtyRect, RectI(-5, -5, 112, 112));
+
+    RectI absDirtyRect;
+    RSPropertiesPainter::GetPixelStretchDirtyRect(absDirtyRect, properties, true);
+    EXPECT_EQ(absDirtyRect, RectI(15, 25, 112, 112));
 }
+
 } // namespace Rosen
 } // namespace OHOS

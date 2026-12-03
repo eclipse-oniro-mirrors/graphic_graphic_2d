@@ -528,6 +528,12 @@ public:
     void SetColorNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
     const std::shared_ptr<RSNGRenderFilterBase>& GetColorNGFilter() const;
 
+    // coverage filter
+    void SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
+    std::shared_ptr<RSNGRenderFilterBase> GetCoverageNGFilter() const;
+    std::shared_ptr<RSFilter> GetCoverageFilter() const;
+    RectI GetPixelStretchDirtyRect() const;
+
     const std::shared_ptr<RSFilter>& GetCompositingFilter() const
     {
         return GetEffectProperties().GetCompositingFilter();
@@ -675,23 +681,6 @@ public:
     void SetColorMatrix(
         const std::optional<Drawing::ColorMatrix>& colorMatrix);
     const std::optional<Drawing::ColorMatrix>& GetColorMatrix() const;
-
-    // Pixel Stretch
-    void SetPixelStretch(const std::optional<Vector4f>& stretchSize);
-    void SetPixelStretchPercent(const std::optional<Vector4f>& stretchPercent);
-    void SetPixelStretchTileMode(int tileMode);
-    int GetPixelStretchTileMode() const;
-    inline const Vector4f GetPixelStretch() const
-    {
-        return GetEffectProperties().GetPixelStretch();
-    }
-    inline const Vector4f GetPixelStretchPercent() const
-    {
-        return GetEffectProperties().GetPixelStretchPercent();
-    }
-
-    RectI GetPixelStretchDirtyRect() const;
-
     bool IsGreyCoefNeedUpdate() const
     {
         return GetEffectProperties().IsGreyCoefNeedUpdate();
@@ -939,6 +928,7 @@ private:
     void CollectParticleMemory(RSPropertiesMemoryInfo& info) const;
 
     // generate filter
+    void GenerateCoverageFilter();
     void GenerateBackgroundFilter();
     void GenerateCompositingFilter();
 
@@ -985,7 +975,6 @@ private:
     bool isDoubleSided_ = true;
     // partial update
     bool colorFilterNeedUpdate_ = false;
-    bool pixelStretchNeedUpdate_ = false;
     bool bgShaderNeedUpdate_ = false;
     bool filterNeedUpdate_ = false;
     bool visible_ = true;
@@ -1038,7 +1027,6 @@ private:
     // OnApplyModifiers hooks
     void CheckEmptyBounds();
     void GenerateColorFilter();
-    void CalculatePixelStretch();
     void CalculateFrameOffset();
 
     void UpdateFilter();

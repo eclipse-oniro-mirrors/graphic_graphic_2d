@@ -1138,7 +1138,7 @@ public:
     bool IsForegroundFilterEnable();
     void ResetPixelStretchSlot();
     bool CanFuzePixelStretch();
-    bool IsPixelStretchValid() const;
+    bool IsCoverageFilterValid() const;
 
     void ResetRepaintBoundaryInfo();
     void UpdateRepaintBoundaryInfo(RSRenderNode& node);

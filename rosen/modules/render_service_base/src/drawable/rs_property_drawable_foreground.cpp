@@ -272,65 +272,6 @@ void RSForegroundFilterRestoreDrawable::OnSync()
     needSync_ = false;
 }
 
-RSDrawable::Ptr RSPixelStretchDrawable::OnGenerate(const RSRenderNode& node)
-{
-    if (auto ret = std::make_shared<RSPixelStretchDrawable>(); ret->OnUpdate(node)) {
-        return std::move(ret);
-    }
-    return nullptr;
-}
-
-bool RSPixelStretchDrawable::OnUpdate(const RSRenderNode& node)
-{
-    auto& pixelStretch = node.GetRenderProperties().GetPixelStretch();
-    if (pixelStretch.IsZero()) {
-        return false;
-    }
-    needSync_ = true;
-    stagingNodeId_ = node.GetId();
-    stagingPixelStretch_ = pixelStretch;
-    stagePixelStretchTileMode_ = node.GetRenderProperties().GetPixelStretchTileMode();
-    const auto& boundsGeo = node.GetRenderProperties().GetBoundsGeometry();
-    stagingBoundsGeoValid_ = boundsGeo && !boundsGeo->IsEmpty();
-    stagingBoundsRect_ = node.GetRenderProperties().GetBoundsRect();
-    return true;
-}
-
-void RSPixelStretchDrawable::SetPixelStretch(const std::optional<Vector4f>& pixelStretch)
-{
-    stagingPixelStretch_ = pixelStretch;
-}
-
-const std::optional<Vector4f>& RSPixelStretchDrawable::GetPixelStretch() const
-{
-    return stagingPixelStretch_;
-}
-
-void RSPixelStretchDrawable::OnSync()
-{
-    if (!needSync_) {
-        return;
-    }
-    renderNodeId_ = stagingNodeId_;
-    pixelStretch_ = std::move(stagingPixelStretch_);
-    pixelStretchTileMode_ = stagePixelStretchTileMode_;
-    boundsGeoValid_ = stagingBoundsGeoValid_;
-    stagingBoundsGeoValid_ = false;
-    boundsRect_ = stagingBoundsRect_;
-    stagingBoundsRect_.Clear();
-    needSync_ = false;
-}
-
-void RSPixelStretchDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
-{
-#ifdef RS_ENABLE_GPU
-    RSTagTracker tagTracker(
-        canvas ? canvas->GetGPUContext() : nullptr, RSTagTracker::SOURCETYPE::SOURCE_RSPIXELSTRETCHDRAWABLE);
-#endif
-    RSPropertyDrawableUtils::DrawPixelStretch(canvas, pixelStretch_, boundsRect_, boundsGeoValid_,
-        static_cast<Drawing::TileMode>(pixelStretchTileMode_));
-}
-
 RSDrawable::Ptr RSBorderDrawable::OnGenerate(const RSRenderNode& node)
 {
     if (auto ret = std::make_shared<RSBorderDrawable>(); ret->OnUpdate(node)) {

@@ -20,6 +20,7 @@
 #include "modifier_ng/geometry/rs_transform_render_modifier.h"
 #include "common/rs_obj_abs_geometry.h"
 #include "drawable/rs_color_picker_drawable.h"
+#include "drawable/rs_filter_drawable.h"
 #include "drawable/rs_property_drawable_foreground.h"
 #include "metadata_helper.h"
 #include "offscreen_render/rs_offscreen_render_thread.h"
@@ -312,36 +313,43 @@ HWTEST_F(RSRenderNodeUnitTest4, MarkFilterCacheFlags009, TestSize.Level1)
 }
 
 /**
- * @tc.name: IsPixelStretchValid
- * @tc.desc: test
+ * @tc.name: IsCoverageFilterValidWithoutDrawable
+ * @tc.desc: The coverage filter is invalid when the drawable is absent.
  * @tc.type: FUNC
- * @tc.require: issueICTJLI
  */
-HWTEST_F(RSRenderNodeUnitTest4, IsPixelStretchValid, TestSize.Level1)
+HWTEST_F(RSRenderNodeUnitTest4, IsCoverageFilterValidWithoutDrawable, TestSize.Level1)
 {
-    auto testFunc = [](bool propValid, bool drawableValid, bool paramValid, bool expectation) {
-        RSRenderNode node(id, context);
-        // mock pixel stretch in rs property.
-        node.GetMutableRenderProperties().SetPixelStretch(
-            propValid ? std::make_optional<Vector4f>(1.f, 1.f, 1.f, 1.f) : std::nullopt);
-        // mock pixel stretch in drawable vec.
-        RSDrawableSlot slot = RSDrawableSlot::PIXEL_STRETCH;
-        auto pixelStretchDrawable = std::make_shared<DrawableV2::RSPixelStretchDrawable>();
-        node.GetDrawableVec(__func__)[static_cast<uint32_t>(slot)] = drawableValid ? pixelStretchDrawable : nullptr;
-        // mock pixel stretch param in  drawable.
-        pixelStretchDrawable->SetPixelStretch(
-            paramValid ? std::make_optional<Vector4f>(1.f, 1.f, 1.f, 1.f) : std::nullopt);
-        ASSERT_EQ(node.IsPixelStretchValid(), expectation);
-    };
+    RSRenderNode node(id, context);
+    node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COVERAGE_FILTER)] = nullptr;
+    EXPECT_FALSE(node.IsCoverageFilterValid());
+}
 
-    for (bool propValid : {true, false}) {
-        for (bool drawableValid : {true, false}) {
-            for (bool paramValid : {true, false}) {
-                bool expectation = propValid && drawableValid && paramValid;
-                testFunc(propValid, drawableValid, paramValid, expectation);
-            }
-        }
-    }
+/**
+ * @tc.name: IsCoverageFilterValidWithDrawable
+ * @tc.desc: The coverage filter is valid when the drawable is present and not skipped.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeUnitTest4, IsCoverageFilterValidWithDrawable, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COVERAGE_FILTER)] =
+        std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    EXPECT_TRUE(node.IsCoverageFilterValid());
+}
+
+/**
+ * @tc.name: IsCoverageFilterValidWithFusedSkip
+ * @tc.desc: The coverage filter is invalid when the drawable is fused-skipped.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeUnitTest4, IsCoverageFilterValidWithFusedSkip, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    auto drawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    drawable->SetFusedSkip(true);
+    drawable->OnSync();
+    node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COVERAGE_FILTER)] = drawable;
+    EXPECT_FALSE(node.IsCoverageFilterValid());
 }
 
 /**

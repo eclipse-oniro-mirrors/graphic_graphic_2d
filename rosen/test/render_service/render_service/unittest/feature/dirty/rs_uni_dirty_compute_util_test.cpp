@@ -26,7 +26,9 @@
 #include "drawable/rs_color_picker_drawable.h"
 #include "drawable/rs_property_drawable.h"
 #include "drawable/rs_surface_render_node_drawable.h"
+#include "effect/rs_render_filter_base.h"
 #include "feature/dirty/rs_uni_dirty_compute_util.h"
+#include "feature/filter_cache_manager/rs_filter_cache_manager.h"
 #include "params/rs_surface_render_params.h"
 #include "params/rs_logical_display_render_params.h"
 #include "pipeline/main_thread/rs_main_thread.h"
@@ -622,6 +624,93 @@ HWTEST_F(RSUniDirtyComputeUtilTest, GenerateFilterDirtyRegionInfo_004, TestSize.
     FilterDirtyRegionInfo notForcedInfo =
         RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true, false);
     EXPECT_FALSE(notForcedInfo.forceDisablePartialRender_);
+}
+
+/**
+ * @tc.name: GenerateFilterDirtyRegionInfo_005
+ * @tc.desc: test GenerateFilterDirtyRegionInfo with valid and fused-skip coverage filter
+ * @tc.type: FUNC
+ * @tc.require: issue26800
+ */
+HWTEST_F(RSUniDirtyComputeUtilTest, GenerateFilterDirtyRegionInfo_005, TestSize.Level1)
+{
+    std::shared_ptr<RSContext> context = std::make_shared<RSContext>();
+    ASSERT_NE(context, nullptr);
+    auto createCoverageEffectNode = [&context](NodeId id) -> std::shared_ptr<RSEffectRenderNode> {
+        auto effectNode = std::make_shared<RSEffectRenderNode>(id, context->weak_from_this());
+        auto& properties = effectNode->GetMutableRenderProperties();
+        properties.boundsGeo_->absRect_ = DEFAULT_RECT1;
+
+        auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+            RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+        if (psFilter == nullptr) {
+            return nullptr;
+        }
+        psFilter->Setter<PixelStretchRightRenderTag>(10.f);
+        properties.SetCoverageNGFilter(psFilter);
+        properties.GetEffectProperties().GenerateCoverageFilter();
+        effectNode->stagingRenderParams_ = std::make_unique<RSRenderParams>(effectNode->GetId());
+        effectNode->dirtyTypesNG_.set(static_cast<size_t>(ModifierNG::RSModifierType::COVERAGE_FILTER), true);
+        effectNode->UpdateDrawableVecV2();
+        return effectNode;
+    };
+
+#if defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK)
+    struct ScopedFilterCacheEnabled {
+        bool prev_ = RSFilterCacheManager::filterCacheEnabled_.load();
+        ~ScopedFilterCacheEnabled()
+        {
+            RSFilterCacheManager::filterCacheEnabled_.store(prev_);
+        }
+    } cacheGuard;
+
+    RSFilterCacheManager::filterCacheEnabled_.store(true);
+    auto cacheOnNode = createCoverageEffectNode(1);
+    ASSERT_NE(cacheOnNode, nullptr);
+    ASSERT_NE(cacheOnNode->GetRenderProperties().GetCoverageFilter(), nullptr);
+    ASSERT_TRUE(cacheOnNode->GetRenderProperties().GetCoverageFilter()->IsDrawingFilter());
+    ASSERT_NE(
+        cacheOnNode->GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)], nullptr);
+
+    FilterDirtyRegionInfo cacheOnValidInfo =
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*cacheOnNode, std::nullopt, true, false);
+    EXPECT_TRUE(cacheOnValidInfo.forceDisablePartialRender_);
+    cacheOnNode->ResetPixelStretchSlot();
+    FilterDirtyRegionInfo cacheOnFusedInfo =
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*cacheOnNode, std::nullopt, true, false);
+    EXPECT_FALSE(cacheOnFusedInfo.forceDisablePartialRender_);
+
+    RSFilterCacheManager::filterCacheEnabled_.store(false);
+    auto cacheOffNode = createCoverageEffectNode(2);
+    ASSERT_NE(cacheOffNode, nullptr);
+    ASSERT_NE(cacheOffNode->GetRenderProperties().GetCoverageFilter(), nullptr);
+    ASSERT_TRUE(cacheOffNode->GetRenderProperties().GetCoverageFilter()->IsDrawingFilter());
+    ASSERT_NE(
+        cacheOffNode->GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)], nullptr);
+
+    FilterDirtyRegionInfo cacheOffValidInfo =
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*cacheOffNode, std::nullopt, true, false);
+    EXPECT_TRUE(cacheOffValidInfo.forceDisablePartialRender_);
+    cacheOffNode->ResetPixelStretchSlot();
+    FilterDirtyRegionInfo cacheOffFusedInfo =
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*cacheOffNode, std::nullopt, true, false);
+    EXPECT_FALSE(cacheOffFusedInfo.forceDisablePartialRender_);
+#else
+    auto effectNode = createCoverageEffectNode(1);
+    ASSERT_NE(effectNode, nullptr);
+    ASSERT_NE(effectNode->GetRenderProperties().GetCoverageFilter(), nullptr);
+    ASSERT_TRUE(effectNode->GetRenderProperties().GetCoverageFilter()->IsDrawingFilter());
+    ASSERT_NE(
+        effectNode->GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)], nullptr);
+
+    FilterDirtyRegionInfo validCoverageInfo =
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true, false);
+    EXPECT_TRUE(validCoverageInfo.forceDisablePartialRender_);
+    effectNode->ResetPixelStretchSlot();
+    FilterDirtyRegionInfo fusedSkipInfo =
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true, false);
+    EXPECT_FALSE(fusedSkipInfo.forceDisablePartialRender_);
+#endif
 }
 
 /**

@@ -20,7 +20,8 @@
 #include "modifier_ng/appearance/rs_mask_modifier.h"
 #include "modifier_ng/appearance/rs_outline_modifier.h"
 #include "modifier_ng/appearance/rs_particle_effect_modifier.h"
-#include "modifier_ng/appearance/rs_pixel_stretch_modifier.h"
+#include "modifier_ng/appearance/rs_coverage_filter_modifier.h"
+#include "ui_effect/property/include/rs_ui_filter_base.h"
 #include "modifier_ng/appearance/rs_shadow_modifier.h"
 #include "modifier_ng/appearance/rs_use_effect_modifier.h"
 #include "modifier_ng/appearance/rs_visibility_modifier.h"
@@ -89,15 +90,16 @@ void DoParticleEffectModifier(FuzzedDataProvider& fdp)
 
 void DoPixelStretchModifier(FuzzedDataProvider& fdp)
 {
-    auto modifier = std::make_shared<ModifierNG::RSPixelStretchModifier>();
-    Vector4f randomVec4F(fdp.ConsumeFloatingPoint<float>(), fdp.ConsumeFloatingPoint<float>(),
-        fdp.ConsumeFloatingPoint<float>(), fdp.ConsumeFloatingPoint<float>());
-    modifier->SetPixelStretchSize(randomVec4F);
-    modifier->GetPixelStretchSize();
-    modifier->SetPixelStretchTileMode(fdp.ConsumeIntegral<int>());
-    modifier->GetPixelStretchTileMode();
-    modifier->SetPixelStretchPercent(randomVec4F);
-    modifier->GetPixelStretchPercent();
+    auto modifier = std::make_shared<ModifierNG::RSCoverageFilterModifier>();
+    const auto stretch = Vector4f(fdp.ConsumeFloatingPoint<float>(), fdp.ConsumeFloatingPoint<float>(),
+            fdp.ConsumeFloatingPoint<float>(), fdp.ConsumeFloatingPoint<float>());
+    const auto tileMode = fdp.ConsumeIntegral<int>();
+    modifier->SetCoverageNGFilter(fdp.ConsumeBool() ?
+        RSNGFilterHelper::CreateNGPixelStretchPercentFilter(stretch, tileMode) :
+        RSNGFilterHelper::CreateNGPixelStretchFilter(stretch, tileMode));
+    modifier->GetCoverageNGFilter();
+    modifier->SetCoverageNGFilter(nullptr);
+    modifier->GetCoverageNGFilter();
 }
 
 void DoShadowModifier(FuzzedDataProvider& fdp)
