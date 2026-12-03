@@ -569,6 +569,30 @@ HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageHDRColorSpaceChangeTest, TestS
 }
 
 /**
+ * @tc.name: DrawableCacheWithSkImageUifirstScaleTest
+ * @tc.desc: Test DrawableCacheWithSkImage applies uifirst scale to canvas when IsUifirstScale is enabled
+ * @tc.type: FUNC
+ */
+HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageUifirstScaleTest, TestSize.Level1)
+{
+    auto renderContext = RenderContext::Create();
+    renderContext->Init();
+    auto curThread = std::make_shared<RSSubThread>(renderContext, 0);
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    std::shared_ptr<DrawableV2::RSSurfaceRenderNodeDrawable> nodeDrawable =
+        std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    nodeDrawable->uifirstRenderParams_ = std::make_unique<RSSurfaceRenderParams>(nodeDrawable->GetId());
+    std::unique_ptr<RSRenderThreadParams> uniParam = std::make_unique<RSRenderThreadParams>();
+    RSRenderThreadParamsManager::Instance().SetRSRenderThreadParams(std::move(uniParam));
+    auto& params = RSUniRenderThread::Instance().GetRSRenderThreadParams();
+    ASSERT_NE(params, nullptr);
+    params->SetUifirstScale(0.5f);
+    curThread->DrawableCache(nodeDrawable);
+    EXPECT_TRUE(curThread->grContext_);
+}
+
+/**
  * @tc.name: DrawableCacheWithSkImageMultipleColorSpaceChangesTest
  * @tc.desc: Test multiple color space changes - simulating frame updates
  * @tc.type: FUNC
@@ -861,30 +885,6 @@ HWTEST_F(RsSubThreadTest, DumpMemNullNodeTest, TestSize.Level1)
     curThread->grContext_ = std::make_shared<Drawing::GPUContext>();
     RSMainThread::Instance()->GetContext().GetMutableNodeMap().surfaceNodeMap_.emplace(0xFFFFF, nullptr);
     curThread->DumpMem(log, false);
-    EXPECT_TRUE(curThread->grContext_);
-}
- 
-/**
- * @tc.name: DrawableCacheWithSkImageUifirstScaleTest
- * @tc.desc: Test DrawableCacheWithSkImage applies uifirst scale to canvas when IsUifirstScale is enabled
- * @tc.type: FUNC
- */
-HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageUifirstScaleTest, TestSize.Level1)
-{
-    auto renderContext = RenderContext::Create();
-    renderContext->Init();
-    auto curThread = std::make_shared<RSSubThread>(renderContext, 0);
-    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
-    std::shared_ptr<DrawableV2::RSSurfaceRenderNodeDrawable> nodeDrawable =
-        std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
-        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
-    nodeDrawable->uifirstRenderParams_ = std::make_unique<RSSurfaceRenderParams>(nodeDrawable->GetId());
-    std::unique_ptr<RSRenderThreadParams> uniParam = std::make_unique<RSRenderThreadParams>();
-    RSRenderThreadParamsManager::Instance().SetRSRenderThreadParams(std::move(uniParam));
-    auto& params = RSUniRenderThread::Instance().GetRSRenderThreadParams();
-    ASSERT_NE(params, nullptr);
-    params->SetUifirstScale(0.5f);
-    curThread->DrawableCache(nodeDrawable);
     EXPECT_TRUE(curThread->grContext_);
 }
 } // namespace OHOS::Rosen

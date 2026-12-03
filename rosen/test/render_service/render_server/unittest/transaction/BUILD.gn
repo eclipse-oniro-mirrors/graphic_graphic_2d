@@ -357,7 +357,6 @@ ohos_unittest("RSClientToServiceConnectionTest") {
         "skia:skia_canvaskit",
         "egl:libEGL",
         "opengles:libGLES",
-        "libxml2:libxml2",
     ]
 
     if (use_memmgr_plugin) {
