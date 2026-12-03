@@ -3879,10 +3879,8 @@ void RSNode::SetOverlayNGShader(const std::shared_ptr<RSNGShaderBase>& overlaySh
 void RSNode::SetAiInvert(const Vector4f& aiInvert)
 {
     CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
-    auto filter = RSNGFilterHelper::CreateNGBinarizationFilter(
-        aiInvert.x_, aiInvert.y_, aiInvert.z_, aiInvert.w_);
-    SetPropertyNG<ModifierNG::RSCompositingFilterModifier,
-        &ModifierNG::RSCompositingFilterModifier::SetColorNGFilter>(filter);
+    SetPropertyNG<ModifierNG::RSCompositingFilterModifier, &ModifierNG::RSCompositingFilterModifier::SetAiInvert>(
+        aiInvert);
 }
 
 void RSNode::SetGrayScale(float grayScale)
@@ -3943,17 +3941,15 @@ void RSNode::SetColorBlend(uint32_t colorValue)
 void RSNode::SetLightUpEffectDegree(float lightUpEffectDegree)
 {
     CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
-    auto filter = RSNGFilterHelper::CreateNGLightUpEffectFilter(lightUpEffectDegree);
     SetPropertyNG<ModifierNG::RSCompositingFilterModifier,
-        &ModifierNG::RSCompositingFilterModifier::SetColorNGFilter>(filter);
+        &ModifierNG::RSCompositingFilterModifier::SetLightUpEffectDegree>(lightUpEffectDegree);
 }
 
 void RSNode::SetDynamicDimDegree(const float dimDegree)
 {
     CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
-    auto filter = RSNGFilterHelper::CreateNGDynamicDimFilter(dimDegree);
     SetPropertyNG<ModifierNG::RSCompositingFilterModifier,
-        &ModifierNG::RSCompositingFilterModifier::SetColorNGFilter>(filter);
+        &ModifierNG::RSCompositingFilterModifier::SetDynamicDimDegree>(dimDegree);
 }
 
 void RSNode::SetSystemBarEffect()

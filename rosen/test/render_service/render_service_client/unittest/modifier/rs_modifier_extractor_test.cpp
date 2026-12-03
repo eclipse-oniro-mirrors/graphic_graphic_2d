@@ -19,7 +19,6 @@
 #include "ui/rs_canvas_node.h"
 #include "ui/rs_node.h"
 #include "ui/rs_ui_context.h"
-#include "ui_effect/property/include/rs_ui_filter_base.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -60,6 +59,8 @@ HWTEST_F(RSModifierExtractorTest, NodeTest001, TestSize.Level1)
     ASSERT_EQ(extractor.GetBackgroundBlurRadius(), 0.f);
 
     ASSERT_EQ(extractor.GetBackgroundBlurSaturation(), 0.f);
+
+    ASSERT_EQ(extractor.GetDynamicDimDegree(), 0.f);
 
     ASSERT_EQ(extractor.GetBackgroundBlurBrightness(), 0.f);
 
@@ -362,6 +363,34 @@ HWTEST_F(RSModifierExtractorTest, GetAttractionDstPointValue001, TestSize.Level1
     RSModifierExtractor extractor(id);
     Vector2f attractionDstPoint = extractor.GetAttractionDstPointValue();
     EXPECT_TRUE(attractionDstPoint.x_ == 0.f);
+}
+
+/**
+ * @tc.name: GetLightUpEffectDegree001
+ * @tc.desc: test results of GetLightUpEffectDegree
+ * @tc.type: FUNC
+ * @tc.require: issueI9VXLH
+ */
+HWTEST_F(RSModifierExtractorTest, GetLightUpEffectDegree001, TestSize.Level1)
+{
+    NodeId id = 1;
+    RSModifierExtractor extractor(id);
+    float degree = extractor.GetLightUpEffectDegree();
+    EXPECT_TRUE(degree == 0.f);
+}
+
+/**
+ * @tc.name: GetDynamicDimDegree001
+ * @tc.desc: test results of GetDynamicDimDegree
+ * @tc.type: FUNC
+ * @tc.require: issueI9VXLH
+ */
+HWTEST_F(RSModifierExtractorTest, GetDynamicDimDegree001, TestSize.Level1)
+{
+    NodeId id = 1;
+    RSModifierExtractor extractor(id);
+    float degree = extractor.GetDynamicDimDegree();
+    EXPECT_TRUE(degree == 0.f);
 }
 
 /**

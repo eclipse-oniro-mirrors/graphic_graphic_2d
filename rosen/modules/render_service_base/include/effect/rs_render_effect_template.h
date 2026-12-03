@@ -146,9 +146,6 @@ public:
             case RSNGEffectType::POINT_LIGHT: return "PointLight";
             case RSNGEffectType::COSMOS_RING: return "CosmosRing";
             case RSNGEffectType::COSMOS_RING_SHADOW: return "CosmosRingShadow";
-            case RSNGEffectType::BINARIZATION: return "Binarization";
-            case RSNGEffectType::LIGHT_UP_EFFECT: return "LightUpEffect";
-            case RSNGEffectType::DYNAMIC_DIM: return "DynamicDim";
             case RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER: return "ColorfulBrightnessBlender";
             case RSNGEffectType::BRIGHTNESS_BLENDER: return "BrightnessBlender";
             case RSNGEffectType::HDR_DARKEN_BLENDER: return "HdrDarkenBlender";

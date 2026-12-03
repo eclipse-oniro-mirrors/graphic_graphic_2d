@@ -76,9 +76,9 @@ HWTEST_F(RSDrawableTest, CalculateDirtySlots, TestSize.Level1)
     NodeId id = 1;
     RSRenderNode node(id);
     RSDrawable::Vec drawableVec;
-    auto filter = RSNGRenderFilterBase::Create(RSNGEffectType::BINARIZATION);
-    node.GetMutableRenderProperties().SetColorNGFilter(filter);
-    ASSERT_TRUE(node.GetRenderProperties().GetColorNGFilter() != nullptr);
+    std::optional<Vector4f> aiInvert = { Vector4f() };
+    node.GetMutableRenderProperties().SetAiInvert(aiInvert);
+    ASSERT_TRUE(node.GetRenderProperties().GetAiInvert());
     ModifierNG::ModifierDirtyTypes dirtyTypesNG;
     dirtyTypesNG.set(static_cast<int>(ModifierNG::RSModifierType::SHADOW), true);
     auto dirtySlots = RSDrawable::CalculateDirtySlotsNG(dirtyTypesNG, drawableVec);
@@ -98,8 +98,8 @@ HWTEST_F(RSDrawableTest, UpdateDirtySlots, TestSize.Level1)
     RSDrawable::Vec drawableVec;
     ModifierNG::ModifierDirtyTypes dirtyTypes;
     dirtyTypes.set();
-    auto colorFilter = RSNGRenderFilterBase::Create(RSNGEffectType::BINARIZATION);
-    node.GetMutableRenderProperties().SetColorNGFilter(colorFilter);
+    std::optional<Vector4f> aiInvert = { Vector4f() };
+    node.GetMutableRenderProperties().SetAiInvert(aiInvert);
     std::unordered_set<RSDrawableSlot> dirtySlots = RSDrawable::CalculateDirtySlotsNG(dirtyTypes, drawableVec);
     std::shared_ptr<RSShader> shader = RSShader::CreateRSShader();
     node.GetMutableRenderProperties().SetBackgroundShader(shader);
@@ -431,6 +431,7 @@ HWTEST_F(RSDrawableTest, UpdateSaveRestore002, TestSize.Level1)
     ASSERT_EQ(drawableVecStatus, 62);
 }
 
+
 class BufferDirtyTestNode : public RSRenderNode {
 public:
     explicit BufferDirtyTestNode(NodeId id) : RSRenderNode(id) {}
@@ -473,7 +474,6 @@ HWTEST_F(RSDrawableTest, CalculateDrawableVecStatus_BufferNotDirty, TestSize.Lev
     RSDrawable::UpdateSaveRestore(node, drawableVec, drawableVecStatus);
     ASSERT_FALSE(drawableVecStatus & DrawableVecStatus::FRAME_NOT_EMPTY);
 }
-
 /**
  * @tc.name: CalculateDirtySlotsNG_Bounds
  * @tc.desc: Test CalculateDirtySlotsNG with BOUNDS dirty type
@@ -539,6 +539,9 @@ HWTEST_F(RSDrawableTest, CalculateDirtySlotsNG_CompositingFilter, TestSize.Level
     ModifierNG::ModifierDirtyTypes dirtyTypes;
     dirtyTypes.set(static_cast<size_t>(ModifierNG::RSModifierType::COMPOSITING_FILTER));
     auto dirtySlots = RSDrawable::CalculateDirtySlotsNG(dirtyTypes, drawableVec);
+    ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::LIGHT_UP_EFFECT) != dirtySlots.end());
+    ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::BINARIZATION) != dirtySlots.end());
+    ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::DYNAMIC_DIM) != dirtySlots.end());
     ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::COLOR_FILTER) != dirtySlots.end());
 }
 
@@ -707,7 +710,7 @@ HWTEST_F(RSDrawableTest, RSDrawableHelperGetStructSize, TestSize.Level1)
 {
     auto drawable = std::make_shared<TestDrawableHelper>();
     ASSERT_NE(drawable, nullptr);
- 
+
     // The subclass adds no data members, so its size matches the RSDrawableHelper<int> body the override measures.
     EXPECT_EQ(drawable->GetStructSize(), sizeof(TestDrawableHelper));
     EXPECT_EQ(drawable->GetStructSize(), sizeof(RSDrawableHelper<int>));
