@@ -279,6 +279,12 @@ RS_SERVER_XXFILTER_CASCADE:
   FG_NGFILTER_COUNT: {type: UINT16, desc: FG_NGFILTER count}
   COLORADAPTIVE_COUNT: {type: UINT16, desc: COLORADAPTIVE count}
 
+UEC_ANOMALY_RESPONSE:
+  __BASE: {type: SECURITY , level: CRITICAL, desc: count uec abnormal usage points}
+  UEC_PID: {type: INT32, desc: uec process id}
+  UEA_PID: {type: INT32, desc: uea process id}
+  BUNDLE_NAME: {type: STRING, desc: package name}
+
 RS_CMD_OVER_THRESHOLD:
   __BASE: {type: STATISTIC, level: CRITICAL, desc: RS CMD OVER THRESHOLD}
   PID: {type: INT32, desc: app pid}

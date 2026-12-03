@@ -1039,6 +1039,63 @@ void RSEffectProperties::SetIgnorePropertiesContentDirty(bool ignore)
     GetFilterEffect().ignorePropertiesContentDirty_ = ignore;
 }
 
+void RSEffectProperties::SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& filter)
+{
+    GetFilterEffect().cvNGRenderFilter_ = filter;
+}
+
+std::shared_ptr<RSNGRenderFilterBase> RSEffectProperties::GetCoverageNGFilter() const
+{
+    if (filterEffect_ != nullptr) {
+        return filterEffect_->cvNGRenderFilter_;
+    }
+    return nullptr;
+}
+
+std::shared_ptr<RSFilter> RSEffectProperties::GetCoverageFilter() const
+{
+    if (filterEffect_ != nullptr) {
+        return filterEffect_->coverageFilter_;
+    }
+    return nullptr;
+}
+
+void RSEffectProperties::GenerateCoverageFilter(float boundsWidth, float boundsHeight)
+{
+    auto ngFilter = GetCoverageNGFilter();
+    if (!RSNGRenderFilterHelper::IsCoverageFilterValid(ngFilter, boundsWidth, boundsHeight)) {
+        WITH_FILTER_EFFECT(coverageFilter_ = nullptr);
+        return;
+    }
+    auto filter = std::make_shared<RSDrawingFilter>();
+    filter->SetNGRenderFilter(ngFilter);
+    filter->SetFilterType(RSFilter::COMPOUND_EFFECT);
+    GetFilterEffect().coverageFilter_ = filter;
+}
+
+RectI RSEffectProperties::GetPixelStretchDirtyRect(
+    const RectI& dirtyRect, float boundsWidth, float boundsHeight) const
+{
+    const auto& ngFilter = GetCoverageNGFilter();
+    if (ngFilter == nullptr || ngFilter->GetNext() != nullptr ||
+        !RSNGRenderFilterHelper::IsPixelStretchType(ngFilter->GetType()) ||
+        !RSNGRenderFilterHelper::IsPixelStretchValid(ngFilter, boundsWidth, boundsHeight)) {
+        return dirtyRect;
+    }
+    Vector4f pixelStretch;
+    int32_t tileMode = 0;
+    if (!RSNGRenderFilterHelper::GetPixelStretchParams(
+        ngFilter, boundsWidth, boundsHeight, pixelStretch, tileMode) || pixelStretch.IsZero()) {
+        return dirtyRect;
+    }
+    auto scaledBounds = RectF(dirtyRect.left_ - pixelStretch.x_, dirtyRect.top_ - pixelStretch.y_,
+        dirtyRect.width_ + pixelStretch.x_ + pixelStretch.z_,
+        dirtyRect.height_ + pixelStretch.y_ + pixelStretch.w_);
+    auto scaledIBounds = RectI(std::floor(scaledBounds.left_), std::floor(scaledBounds.top_),
+        std::ceil(scaledBounds.width_) + 1, std::ceil(scaledBounds.height_) + 1);
+    return dirtyRect.JoinRect(scaledIBounds);
+}
+
 void RSEffectProperties::SetMaterialNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& filter)
 {
     GetFilterEffect().mtNGRenderFilter_ = filter;
@@ -1891,116 +1948,6 @@ void RSEffectProperties::UpdateBackgroundShader(const std::shared_ptr<RSShader>&
     if (bgNGRenderShader_ && bgNGRenderShader_->ContainsType(RSNGEffectType::HARMONIUM_EFFECT)) {
         RSNGRenderShaderHelper::SetCornerRadius(bgNGRenderShader_, cornerRadius);
     }
-}
-
-void RSEffectProperties::SetPixelStretch(const std::optional<Vector4f>& stretchSize)
-{
-    if (stretchSize.has_value()) {
-        if (!GetFilterEffect().pixelStretchPara_) {
-            GetFilterEffect().pixelStretchPara_ = std::make_unique<RSPixelStretchPara>();
-        }
-        GetFilterEffect().pixelStretchPara_->size = stretchSize.value();
-    } else if (GetFilterEffect().pixelStretchPara_) {
-        GetFilterEffect().pixelStretchPara_->size = Vector4f();
-    }
-}
-
-void RSEffectProperties::SetPixelStretchPercent(const std::optional<Vector4f>& stretchPercent)
-{
-    if (stretchPercent.has_value()) {
-        if (!GetFilterEffect().pixelStretchPara_) {
-            GetFilterEffect().pixelStretchPara_ = std::make_unique<RSPixelStretchPara>();
-        }
-        GetFilterEffect().pixelStretchPara_->percent = stretchPercent.value();
-    } else if (GetFilterEffect().pixelStretchPara_) {
-        GetFilterEffect().pixelStretchPara_->percent = Vector4f();
-    }
-}
-
-void RSEffectProperties::SetPixelStretchTileMode(int tileMode)
-{
-    if (!GetFilterEffect().pixelStretchPara_) {
-        GetFilterEffect().pixelStretchPara_ = std::make_unique<RSPixelStretchPara>();
-    }
-    GetFilterEffect().pixelStretchPara_->tileMode = std::clamp<int>(tileMode,
-        static_cast<int>(Drawing::TileMode::CLAMP), static_cast<int>(Drawing::TileMode::DECAL));
-}
-
-int RSEffectProperties::GetPixelStretchTileMode() const
-{
-    if (filterEffect_ && filterEffect_->pixelStretchPara_) {
-        return filterEffect_->pixelStretchPara_->tileMode;
-    }
-    return 0;
-}
-
-Vector4f RSEffectProperties::GetPixelStretch() const
-{
-    return filterEffect_ && filterEffect_->pixelStretchPara_ ? filterEffect_->pixelStretchPara_->size : Vector4f();
-}
-
-Vector4f RSEffectProperties::GetPixelStretchPercent() const
-{
-    return filterEffect_ && filterEffect_->pixelStretchPara_ ? filterEffect_->pixelStretchPara_->percent : Vector4f();
-}
-
-void RSEffectProperties::ConvertPixelStretchPercentToSize(float width, float height)
-{
-    if (!GetFilterEffect().pixelStretchPara_) {
-        GetFilterEffect().pixelStretchPara_ = std::make_unique<RSPixelStretchPara>();
-    }
-    GetFilterEffect().pixelStretchPara_->size = GetPixelStretchPercent() * Vector4f(width, height, width, height);
-}
-
-void RSEffectProperties::ResetPixelStretchPara()
-{
-    if (filterEffect_ != nullptr) {
-        filterEffect_->pixelStretchPara_.reset();
-    }
-}
-
-bool RSEffectProperties::CalculatePixelStretch(float boundsWidth, float boundsHeight)
-{
-    // no pixel stretch
-    if (GetPixelStretch().IsZero() && GetPixelStretchPercent().IsZero()) {
-        return false;
-    }
-    // convert pixel stretch percent to pixel stretch
-    if (!GetPixelStretchPercent().IsZero()) {
-        if (std::isinf(boundsWidth) || std::isinf(boundsHeight)) {
-            return false;
-        }
-        ConvertPixelStretchPercentToSize(boundsWidth, boundsHeight);
-    }
-    constexpr static float EPS = 1e-5f;
-    const auto& pixelStretch = GetPixelStretch();
-    // parameter check: near zero
-    if (std::abs(pixelStretch.x_) < EPS && std::abs(pixelStretch.y_) < EPS &&
-        std::abs(pixelStretch.z_) < EPS && std::abs(pixelStretch.w_) < EPS) {
-        ResetPixelStretchPara();
-        return false;
-    }
-    // parameter check: all >= 0 or all <= 0
-    if ((pixelStretch.x_ < EPS && pixelStretch.y_ < EPS && pixelStretch.z_ < EPS &&
-        pixelStretch.w_ < EPS) ||
-        (pixelStretch.x_ > -EPS && pixelStretch.y_ > -EPS && pixelStretch.z_ > -EPS &&
-            pixelStretch.w_ > -EPS)) {
-        return true;
-    }
-    ResetPixelStretchPara();
-    return false;
-}
-
-RectI RSEffectProperties::GetPixelStretchDirtyRect(const RectI& dirtyRect) const
-{
-    const auto& pixelStretch = GetPixelStretch();
-    auto scaledBounds = RectF(dirtyRect.left_ - pixelStretch.x_, dirtyRect.top_ - pixelStretch.y_,
-        dirtyRect.width_ + pixelStretch.x_ + pixelStretch.z_,
-        dirtyRect.height_ + pixelStretch.y_ + pixelStretch.w_);
-
-    auto scaledIBounds = RectI(std::floor(scaledBounds.left_), std::floor(scaledBounds.top_),
-        std::ceil(scaledBounds.width_) + 1, std::ceil(scaledBounds.height_) + 1);
-    return dirtyRect.JoinRect(scaledIBounds);
 }
 
 void RSEffectProperties::SetDistortionK(const std::optional<float>& distortionK)

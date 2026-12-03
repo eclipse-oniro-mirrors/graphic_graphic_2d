@@ -990,6 +990,47 @@ config("render_test") {
   ]
 }
 
+##############################  RSPixelStretchFilterTest  ##################################
+ohos_unittest("RSPixelStretchFilterTest") {
+  module_out_path = module_output_path
+
+  sources = [ "rs_render_pixel_stretch_filter_test.cpp" ]
+
+  cflags = [
+    "-Dprivate=public",
+    "-Dprotected=public",
+  ]
+
+  configs = [
+    "$graphic_2d_root/rosen/modules/render_service_base:export_config",
+  ]
+
+  include_dirs = [
+    "$graphic_2d_root/rosen/modules/render_service_base/include",
+    "$graphic_2d_root/rosen/include",
+    "$graphic_2d_root/rosen/test/include",
+    "$graphic_2d_root/rosen/modules/render_service_base/src",
+    "$graphic_2d_root/rosen/modules/2d_graphics/src/drawing/engine_adapter",
+  ]
+
+  deps = [
+    "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
+    "$graphic_2d_root/rosen/modules/render_service_base:render_service_base_src",
+  ]
+
+  external_deps = [
+    "c_utils:utils",
+    "googletest:gtest_main",
+    "graphic_surface:buffer_handle",
+    "graphics_effect:graphics_effect_core",
+    "hilog:libhilog",
+    "ipc:ipc_core",
+    "init:libbegetutil",
+  ]
+
+  subsystem_name = "graphic"
+}
+
 group("unittest") {
   testonly = true
 
@@ -1008,6 +1049,7 @@ group("unittest") {
     ":RSMESABlurShaderFilterTest",
     ":RSFlowLightShaderFilterTest",
     ":RSMaterialFilterTest",
+    ":RSPixelStretchFilterTest",
     ":RSPixelMapShaderObjTest",
     ":RSPixelMapUtilTest",
     ":RSImageBaseTest",

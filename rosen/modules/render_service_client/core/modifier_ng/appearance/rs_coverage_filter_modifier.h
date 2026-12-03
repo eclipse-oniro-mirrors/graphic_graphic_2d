@@ -13,18 +13,18 @@
  * limitations under the License.
  */
 
-#ifndef RENDER_SERVICE_CLIENT_CORE_MODIFIER_NG_APPEARANCE_RS_PIXEL_STRETCH_MODIFIER_H
-#define RENDER_SERVICE_CLIENT_CORE_MODIFIER_NG_APPEARANCE_RS_PIXEL_STRETCH_MODIFIER_H
+#ifndef RENDER_SERVICE_CLIENT_CORE_MODIFIER_NG_APPEARANCE_RS_COVERAGE_FILTER_MODIFIER_H
+#define RENDER_SERVICE_CLIENT_CORE_MODIFIER_NG_APPEARANCE_RS_COVERAGE_FILTER_MODIFIER_H
 
 #include "modifier_ng/rs_modifier_ng.h"
 
 namespace OHOS::Rosen::ModifierNG {
-class RSC_EXPORT RSPixelStretchModifier : public RSModifier {
+class RSC_EXPORT RSCoverageFilterModifier : public RSModifier {
 public:
-    RSPixelStretchModifier() = default;
-    ~RSPixelStretchModifier() override = default;
+    RSCoverageFilterModifier() = default;
+    ~RSCoverageFilterModifier() override = default;
 
-    static inline constexpr auto Type = RSModifierType::PIXEL_STRETCH;
+    static inline constexpr auto Type = RSModifierType::COVERAGE_FILTER;
     RSModifierType GetType() const override
     {
         return Type;
@@ -37,12 +37,8 @@ public:
         }
     }
 
-    void SetPixelStretchSize(const Vector4f& stretchSize);
-    Vector4f GetPixelStretchSize() const;
-    void SetPixelStretchTileMode(int stretchTileMode);
-    int GetPixelStretchTileMode() const;
-    void SetPixelStretchPercent(const Vector4f& stretchPercent);
-    Vector4f GetPixelStretchPercent() const;
+    void SetCoverageNGFilter(std::shared_ptr<RSNGFilterBase> filter);
+    std::shared_ptr<RSNGFilterBase> GetCoverageNGFilter() const;
 };
 } // namespace OHOS::Rosen::ModifierNG
-#endif // RENDER_SERVICE_CLIENT_CORE_MODIFIER_NG_APPEARANCE_RS_PIXEL_STRETCH_MODIFIER_H
+#endif // RENDER_SERVICE_CLIENT_CORE_MODIFIER_NG_APPEARANCE_RS_COVERAGE_FILTER_MODIFIER_H

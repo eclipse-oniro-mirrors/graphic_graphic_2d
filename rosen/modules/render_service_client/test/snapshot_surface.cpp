@@ -24,8 +24,8 @@
 #include "png.h"
 #include "feature/capture/rs_surface_capture_task.h"
 #include "transaction/rs_interfaces.h"
-#include "ui/rs_ui_context.h"
 #include "ui/rs_ui_director.h"
+#include "ui/rs_ui_context.h"
 #include "render_context/render_context.h"
 
 using namespace OHOS::Rosen;
@@ -40,7 +40,7 @@ class SurfaceCaptureFuture : public SurfaceCaptureCallback {
         {
             pixelMap_ = pixelmap;
         }
-        void OnSurfaceCaptureHDR(std::shared_ptr<OHOS::Media::PixelMap> pixelMap,
+        void OnSurfaceCaptureHDR(std::shared_ptr<OHOS::Media::PixelMap> pixelmap,
             std::shared_ptr<OHOS::Media::PixelMap> pixelMapHDR) override {}
         shared_ptr<PixelMap> GetPixelMap()
         {

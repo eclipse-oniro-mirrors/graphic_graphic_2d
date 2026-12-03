@@ -38,6 +38,15 @@ const std::map<SpecialLayerType, GetFunc> GET_SCREEN_SPECIAL_LAYER = {
     {SpecialLayerType::IS_BLACK_LIST, RSSpecialLayerUtils::GetMergeBlackListInMainThread},
     {SpecialLayerType::IS_WHITE_LIST, GET_WHITE_LIST}
 };
+// Same either/or as RSScreenRenderNode::SyncEffectiveWhiteList: a record screen reads the snapshot
+// of its single display, any other screen reads the screen property white list.
+bool HasEffectiveWhiteList(const RSLogicalDisplayRenderParams& displayParams, const RSScreenRenderParams& screenParams)
+{
+    if (screenParams.HasWindowRecordDisplay()) {
+        return !displayParams.GetRecordWhiteListIds().empty();
+    }
+    return !screenParams.GetScreenProperty().GetWhiteList().empty();
+}
 }
 void RSSpecialLayerUtils::CheckSpecialLayerIntersectMirrorDisplay(const RSLogicalDisplayRenderNode& mirrorNode,
     RSLogicalDisplayRenderNode& sourceNode)
@@ -111,10 +120,11 @@ DisplaySpecialLayerState RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(
     ScreenId screenId = displayParams->GetScreenId();
     const auto& screenProperty = screenParams->GetScreenProperty();
     bool hideCursor = screenProperty.GetCursorMode() == RSVirtualScreenCursorMode::HIDE;
-    bool hasGeneralSpecialLayer = !screenParams->GetEffectiveWhiteList().empty() ||
+    bool hasEffectiveWhiteList = HasEffectiveWhiteList(*displayParams, *screenParams);
+    bool hasGeneralSpecialLayer = hasEffectiveWhiteList ||
         hideCursor || specialLayerManager.GetHasSlInVisibleRect(screenId);
     RS_LOGD("%{public}sWhiteList:%{public}d, HideCursor:%{public}d, "
-        "HasSlInVisibleRect:%{public}d", __func__, !screenParams->GetEffectiveWhiteList().empty(),
+        "HasSlInVisibleRect:%{public}d", __func__, hasEffectiveWhiteList,
         hideCursor, specialLayerManager.GetHasSlInVisibleRect(screenId));
     
     return hasGeneralSpecialLayer ? DisplaySpecialLayerState::HAS_SPECIAL_LAYER :
@@ -138,7 +148,7 @@ DisplaySpecialLayerState RSSpecialLayerUtils::GetSpecialLayerStateInSubTree(
         hasGeneralSpecialLayer |= (specialLayerManager.Find(SpecialLayerType::HAS_SNAPSHOT_SKIP) ||
             uniRenderThread.IsCurtainScreenOn());
     } else {
-        hasGeneralSpecialLayer |= !screenParams->GetEffectiveWhiteList().empty()
+        hasGeneralSpecialLayer |= HasEffectiveWhiteList(displayParams, *screenParams)
             || screenProperty.GetCursorMode() == RSVirtualScreenCursorMode::HIDE
             || specialLayerManager.FindWithScreen(screenId, SpecialLayerType::HAS_BLACK_LIST);
     }
@@ -175,6 +185,11 @@ void RSSpecialLayerUtils::DumpGlobalBlackList(const std::string& funcName)
 bool RSSpecialLayerUtils::NeedProcessSecLayerInDisplay(bool enableVisibleRect, RSScreenRenderParams& mirrorScreenParam,
     RSLogicalDisplayRenderParams& mirrorParam, RSLogicalDisplayRenderParams& sourceParam)
 {
+    // Record capture filters by its own white list and masks each included SECURITY surface by its bounds.
+    // A security surface elsewhere in the source display must not mask the whole record output.
+    if (mirrorParam.IsRecordSessionActive()) {
+        return false;
+    }
     // Skip security layer processing if: has security exemption, not a security display, or
     // GetVirtualSecLayerOption() != 0 ( 0 = full screen black, 1 = window black )
     if (mirrorParam.GetSecurityExemption() ||
@@ -239,8 +254,15 @@ SpecialLayerRenderParam RSSpecialLayerUtils::BuildSpecialLayerRenderParam(const 
     state.securityDisplay = params.IsSecurityDisplay();
     if (!isWiredScreen) {
         state.cursorMode = screenProperty.GetCursorMode();
-        state.whiteList = screenProperty.GetWhiteList();
         state.secExemption = params.GetSecurityExemption();
+    }
+    // A record session filters by its own snapshot white list regardless of the real output
+    // security state or the wired/virtual composite type; only ordinary virtual output uses the
+    // screen property white list.
+    if (params.IsRecordSessionActive()) {
+        state.whiteList = params.GetRecordWhiteListIds();
+    } else if (!isWiredScreen) {
+        state.whiteList = screenProperty.GetWhiteList();
     }
     return state;
 }
@@ -396,7 +418,7 @@ bool RSSpecialLayerUtils::IsSpecialLayerEnable()
         return false;
     }
     bool isVirtual = RSProcessor::ReinterpretCast<RSUniRenderVirtualProcessor>(uniParam->GetRSProcessor()) != nullptr;
-    return (isVirtual || uniParam->IsMirrorScreen()) && uniParam->IsSecurityDisplay();
+    return uniParam->HasPhysicMirror() || (isVirtual && uniParam->IsSecurityDisplay());
 }
 
 bool RSSpecialLayerUtils::IsSurfaceInBlackList(const RSSurfaceRenderParams& surfaceParams)

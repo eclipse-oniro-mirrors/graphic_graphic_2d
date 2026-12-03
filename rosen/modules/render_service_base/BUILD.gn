@@ -152,7 +152,7 @@ ohos_source_set("render_service_base_src") {
     "src/modifier_ng/appearance/rs_material_shader_render_modifier.cpp",
     "src/modifier_ng/appearance/rs_outline_render_modifier.cpp",
     "src/modifier_ng/appearance/rs_particle_effect_render_modifier.cpp",
-    "src/modifier_ng/appearance/rs_pixel_stretch_render_modifier.cpp",
+    "src/modifier_ng/appearance/rs_coverage_filter_render_modifier.cpp",
     "src/modifier_ng/appearance/rs_overlay_ng_shader_render_modifier.cpp",
     "src/modifier_ng/appearance/rs_shadow_render_modifier.cpp",
     "src/modifier_ng/appearance/rs_spatial_effect_render_modifier.cpp",
@@ -728,7 +728,7 @@ ohos_source_set("render_service_base_src") {
     "opengles:libGLES",
   ]
 
-  if (graphic_2d_feature_rs_enable_uni_render) {
+  if (rosen_is_ohos) {
     external_deps += [ "ability_runtime:ability_manager" ]
   }
 

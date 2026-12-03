@@ -16,6 +16,8 @@
 #ifndef RENDER_SERVICE_BASE_EFFECT_RS_RENDER_FILTER_BASE_H
 #define RENDER_SERVICE_BASE_EFFECT_RS_RENDER_FILTER_BASE_H
 
+#include <cstdint>
+
 #include "draw/canvas.h"
 #include "effect/rs_render_effect_template.h"
 #include "effect/rs_render_property_tag.h"
@@ -145,6 +147,20 @@ public:
 
     static RectF CalcRect(const std::shared_ptr<RSNGRenderFilterBase>& filter, const RectF& bound,
         EffectRectType rectType);
+
+    static bool IsPixelStretchType(RSNGEffectType type)
+    {
+        return type == RSNGEffectType::PIXEL_STRETCH || type == RSNGEffectType::PIXEL_STRETCH_PERCENT;
+    }
+
+    static RSB_EXPORT bool GetPixelStretchParams(const std::shared_ptr<RSNGRenderFilterBase>& filter, float width,
+        float height, Vector4f& size, int32_t& tileMode);
+
+    static RSB_EXPORT bool IsPixelStretchValid(
+        const std::shared_ptr<RSNGRenderFilterBase>& filter, float width = 1.f, float height = 1.f);
+
+    static RSB_EXPORT bool IsCoverageFilterValid(
+        const std::shared_ptr<RSNGRenderFilterBase>& filter, float width = 1.f, float height = 1.f);
 
     static void GetDescription(std::shared_ptr<RSNGRenderFilterBase>& filter, std::string& filterString);
 

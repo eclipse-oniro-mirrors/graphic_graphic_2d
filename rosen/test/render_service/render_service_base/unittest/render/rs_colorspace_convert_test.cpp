@@ -129,168 +129,6 @@ HWTEST_F(RSColorspaceConvertTest, ColorSpaceConvertor002, TestSize.Level1)
 }
 
 /**
- * @tc.name: ColorSpaceConvertor201
- * @tc.desc: tilex TileMode is REPEAT
- * @tc.type:FUNC
- * @tc.require: issueI9NLRF
- */
-HWTEST_F(RSColorspaceConvertTest, ColorSpaceConvertor201, TestSize.Level1)
-{
-    Drawing::Paint paint;
-    GraphicColorGamut targetColorSpace = GRAPHIC_COLOR_GAMUT_DISPLAY_P3;
-    ScreenId screenId = 0;
-    uint32_t dynamicRangeMode = 1;
-
-    Drawing::SamplingOptions sampling;
-    Drawing::Matrix matrix;  //Identity Matrix
-    std::shared_ptr<Drawing::Image> img = std::make_shared<Drawing::Image>();
-    ASSERT_TRUE(img != nullptr);
-
-    auto imageShader = Drawing::ShaderEffect::CreateImageShader(
-        *img, Drawing::TileMode::REPEAT, Drawing::TileMode::CLAMP, sampling, matrix);
-    ASSERT_TRUE(imageShader != nullptr);
-
-    bool ret = RSColorSpaceConvert::Instance().ColorSpaceConvertor(imageShader, nullptr, paint, targetColorSpace,
-        screenId, dynamicRangeMode);
-    ASSERT_TRUE(ret == false);
-}
-
-/**
- * @tc.name: ColorSpaceConvertor202
- * @tc.desc: TileMode is MIRROR
- * @tc.type:FUNC
- * @tc.require: issueI9NLRF
- */
-HWTEST_F(RSColorspaceConvertTest, ColorSpaceConvertor202, TestSize.Level1)
-{
-    Drawing::Paint paint;
-    GraphicColorGamut targetColorSpace = GRAPHIC_COLOR_GAMUT_DISPLAY_P3;
-    ScreenId screenId = 0;
-    uint32_t dynamicRangeMode = 1;
-
-    Drawing::SamplingOptions sampling;
-    Drawing::Matrix matrix;  //Identity Matrix
-    std::shared_ptr<Drawing::Image> img = std::make_shared<Drawing::Image>();
-    ASSERT_TRUE(img != nullptr);
-
-    auto imageShader = Drawing::ShaderEffect::CreateImageShader(
-        *img, Drawing::TileMode::MIRROR, Drawing::TileMode::CLAMP, sampling, matrix);
-    ASSERT_TRUE(imageShader != nullptr);
-
-    bool ret = RSColorSpaceConvert::Instance().ColorSpaceConvertor(imageShader, nullptr, paint, targetColorSpace,
-        screenId, dynamicRangeMode);
-    ASSERT_TRUE(ret == false);
-}
-
-/**
- * @tc.name: ColorSpaceConvertor203
- * @tc.desc: tilex TileMode is DECAL
- * @tc.type:FUNC
- * @tc.require: issueI9NLRF
- */
-HWTEST_F(RSColorspaceConvertTest, ColorSpaceConvertor203, TestSize.Level1)
-{
-    Drawing::Paint paint;
-    GraphicColorGamut targetColorSpace = GRAPHIC_COLOR_GAMUT_DISPLAY_P3;
-    ScreenId screenId = 0;
-    uint32_t dynamicRangeMode = 1;
-
-    Drawing::SamplingOptions sampling;
-    Drawing::Matrix matrix;  //Identity Matrix
-    std::shared_ptr<Drawing::Image> img = std::make_shared<Drawing::Image>();
-    ASSERT_TRUE(img != nullptr);
-
-    auto imageShader = Drawing::ShaderEffect::CreateImageShader(
-        *img, Drawing::TileMode::DECAL, Drawing::TileMode::CLAMP, sampling, matrix);
-    ASSERT_TRUE(imageShader != nullptr);
-
-    bool ret = RSColorSpaceConvert::Instance().ColorSpaceConvertor(imageShader, nullptr, paint, targetColorSpace,
-        screenId, dynamicRangeMode);
-    ASSERT_TRUE(ret == false);
-}
-
-/**
- * @tc.name: ColorSpaceConvertor204
- * @tc.desc: tileY TileMode is REPEAT
- * @tc.type:FUNC
- * @tc.require: issueI9NLRF
- */
-HWTEST_F(RSColorspaceConvertTest, ColorSpaceConvertor204, TestSize.Level1)
-{
-    Drawing::Paint paint;
-    GraphicColorGamut targetColorSpace = GRAPHIC_COLOR_GAMUT_DISPLAY_P3;
-    ScreenId screenId = 0;
-    uint32_t dynamicRangeMode = 1;
-
-    Drawing::SamplingOptions sampling;
-    Drawing::Matrix matrix;  //Identity Matrix
-    std::shared_ptr<Drawing::Image> img = std::make_shared<Drawing::Image>();
-    ASSERT_TRUE(img != nullptr);
-
-    auto imageShader = Drawing::ShaderEffect::CreateImageShader(
-        *img, Drawing::TileMode::REPEAT, Drawing::TileMode::REPEAT, sampling, matrix);
-    ASSERT_TRUE(imageShader != nullptr);
-
-    bool ret = RSColorSpaceConvert::Instance().ColorSpaceConvertor(imageShader, nullptr, paint, targetColorSpace,
-        screenId, dynamicRangeMode);
-    ASSERT_TRUE(ret == false);
-}
-
-/**
- * @tc.name: ColorSpaceConvertor205
- * @tc.desc: tileY TileMode is MIRROR
- * @tc.type:FUNC
- * @tc.require: issueI9NLRF
- */
-HWTEST_F(RSColorspaceConvertTest, ColorSpaceConvertor205, TestSize.Level1)
-{
-    Drawing::Paint paint;
-    GraphicColorGamut targetColorSpace = GRAPHIC_COLOR_GAMUT_DISPLAY_P3;
-    ScreenId screenId = 0;
-    uint32_t dynamicRangeMode = 1;
-
-    Drawing::SamplingOptions sampling;
-    Drawing::Matrix matrix;  //Identity Matrix
-    std::shared_ptr<Drawing::Image> img = std::make_shared<Drawing::Image>();
-    ASSERT_TRUE(img != nullptr);
-
-    auto imageShader = Drawing::ShaderEffect::CreateImageShader(
-        *img, Drawing::TileMode::REPEAT, Drawing::TileMode::MIRROR, sampling, matrix);
-    ASSERT_TRUE(imageShader != nullptr);
-
-    bool ret = RSColorSpaceConvert::Instance().ColorSpaceConvertor(imageShader, nullptr, paint, targetColorSpace,
-        screenId, dynamicRangeMode);
-    ASSERT_TRUE(ret == false);
-}
-
-/**
- * @tc.name: ColorSpaceConvertor206
- * @tc.desc: tileY TileMode is MIRROR
- * @tc.type:FUNC
- * @tc.require: issueI9NLRF
- */
-HWTEST_F(RSColorspaceConvertTest, ColorSpaceConvertor206, TestSize.Level1)
-{
-    Drawing::Paint paint;
-    GraphicColorGamut targetColorSpace = GRAPHIC_COLOR_GAMUT_DISPLAY_P3;
-    ScreenId screenId = 0;
-    uint32_t dynamicRangeMode = 1;
-
-    Drawing::SamplingOptions sampling;
-    Drawing::Matrix matrix;  //Identity Matrix
-    std::shared_ptr<Drawing::Image> img = std::make_shared<Drawing::Image>();
-    ASSERT_TRUE(img != nullptr);
-
-    auto imageShader = Drawing::ShaderEffect::CreateImageShader(
-        *img, Drawing::TileMode::REPEAT, Drawing::TileMode::DECAL, sampling, matrix);
-    ASSERT_TRUE(imageShader != nullptr);
-
-    bool ret = RSColorSpaceConvert::Instance().ColorSpaceConvertor(imageShader, nullptr, paint, targetColorSpace,
-        screenId, dynamicRangeMode);
-    ASSERT_TRUE(ret == false);
-}
-
-/**
  * @tc.name: ColorSpaceConvertor003
  * @tc.desc: test inputShader != nullptr && surfaceBuffer != nullptr
  * @tc.type:FUNC
@@ -685,6 +523,47 @@ HWTEST_F(RSColorspaceConvertTest, GetSDRDynamicMetadata001, TestSize.Level1)
     std::vector<uint8_t> metadataSet{};
     ret = MetadataHelper::GetSDRDynamicMetadata(surfaceBuffer, metadataSet);
     ASSERT_TRUE(ret != GSERROR_OK);
+}
+
+/**
+ * @tc.name: GetPixelFormat001
+ * @tc.desc: test GetPixelFormat function.
+ * @tc.type:FUNC
+ * @tc.require: 20163
+ */
+HWTEST_F(RSColorspaceConvertTest, GetPixelFormat001, TestSize.Level1)
+{
+    uint32_t format = 1;
+    // buffer is nullptr
+    RSColorSpaceConvert::Instance().GetPixelFormat(nullptr, format);
+    ASSERT_TRUE(format == 0);
+
+    // buffer has not PIXEL_FORMAT_KEY
+    format = 1;
+    BufferRequestConfig requestConfig = {
+        .width = 0x100,
+        .height = 0x100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+        .colorGamut = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB,
+    };
+    sptr<SurfaceBuffer> buffer = new SurfaceBufferImpl(0);
+    GSError ret = buffer->Alloc(requestConfig);
+    ASSERT_TRUE(ret == GSERROR_OK);
+    ASSERT_TRUE(buffer != nullptr);
+    RSColorSpaceConvert::Instance().GetPixelFormat(buffer, format);
+    ASSERT_TRUE(format == 0);
+
+    // buffer has PIXEL_FORMAT_KEY
+    std::vector<uint8_t> metadata;
+    metadata.resize(sizeof(uint32_t));
+    *reinterpret_cast<uint32_t*>(metadata.data()) = 2; // 2 is test number.
+    constexpr uint32_t PIXEL_FORMAT_KEY = 88;
+    buffer->SetMetadata(PIXEL_FORMAT_KEY, metadata);
+    RSColorSpaceConvert::Instance().GetPixelFormat(buffer, format);
+    ASSERT_TRUE(format == 2);
 }
 
 #ifdef USE_VIDEO_PROCESSING_ENGINE

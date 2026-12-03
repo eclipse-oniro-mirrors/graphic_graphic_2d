@@ -1,4 +1,3 @@
-
 /*
  * Copyright (c) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -28,26 +27,26 @@ public:
     void SetUp();
     void TearDown();
 };
-
+ 
 void RSImageEnhanceManagerTest::SetUpTestCase() {}
 void RSImageEnhanceManagerTest::TearDownTestCase() {}
 void RSImageEnhanceManagerTest::SetUp() {}
 void RSImageEnhanceManagerTest::TearDown() {}
 
 /**
- * @tc.name: CheckPackageInConflgList
- * @tc.desc: Test CheckPackageInConflgList
+ * @tc.name: CheckPackageInConfigList
+ * @tc.desc: Test CheckPackageInConfigList
  * @tc.type: FUNC
  * @tc.require: issueI6QM6E
  */
-HWTEST_F(RSImageEnhanceManagerTest, CheckPackageInConflgListTest, TestSize.Level1)
+HWTEST_F(RSImageEnhanceManagerTest, CheckPackageInConfigListTest, TestSize.Level1)
 {
     std::vector<std::string> testPkgs = { "test1", "test2", "test3" };
     ImageEnhanceManager imageEnhanceMgr;
     imageEnhanceMgr.pkgs_ = testPkgs;
-    imageEnhanceMgr.CheckPackageInConflgList(testPkgs);
+    imageEnhanceMgr.CheckPackageInConfigList(testPkgs);
     imageEnhanceMgr.pkgs_ = {};
-    imageEnhanceMgr.CheckPackageInConflgList(testPkgs);
+    imageEnhanceMgr.CheckPackageInConfigList(testPkgs);
     EXPECT_TRUE(imageEnhanceMgr.pkgs_ == testPkgs);
 }
 

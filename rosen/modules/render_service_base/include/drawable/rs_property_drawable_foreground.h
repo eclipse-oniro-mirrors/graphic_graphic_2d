@@ -217,36 +217,6 @@ private:
     std::shared_ptr<RSParticlesPainter> cachedPainter_;
 };
 
-class RSPixelStretchDrawable : public RSDrawable {
-public:
-    RSPixelStretchDrawable() = default;
-    ~RSPixelStretchDrawable() override = default;
-
-    static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
-    bool OnUpdate(const RSRenderNode& node) override;
-    void OnSync() override;
-    void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
-    void SetPixelStretch(const std::optional<Vector4f>& pixelStretch);
-    const std::optional<Vector4f>& GetPixelStretch() const;
-    size_t GetStructSize() const override
-    {
-        return sizeof(*this);
-    }
-
-private:
-    bool needSync_ = false;
-    NodeId stagingNodeId_ = INVALID_NODEID;
-    NodeId renderNodeId_ = INVALID_NODEID;
-    std::optional<Vector4f> pixelStretch_;
-    std::optional<Vector4f> stagingPixelStretch_;
-    int pixelStretchTileMode_ = 0;
-    int stagePixelStretchTileMode_ = 0;
-    bool boundsGeoValid_ = false;
-    bool stagingBoundsGeoValid_ = false;
-    RectF boundsRect_;
-    RectF stagingBoundsRect_;
-};
-
 class RSSpatialEffectDrawable : public RSPropertyDrawable {
 public:
     RSSpatialEffectDrawable() = default;

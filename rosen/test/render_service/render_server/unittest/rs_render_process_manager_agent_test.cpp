@@ -37,8 +37,7 @@ namespace OHOS::Rosen {
 namespace {
 RSRenderService renderService;
 sptr<RSRenderProcessManagerAgent> g_rsManager = nullptr;
-} // namespace
-
+}
 namespace {
 class RSSingleRenderProcessManagerMock : public RSRenderProcessManager {
 public:
@@ -141,7 +140,6 @@ public:
     sptr<RSIConnectToRenderProcess> connectToRenderConnection_ = nullptr;
 };
 } // namespace
-
 class RSRenderProcessManagerAgentTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -176,5 +174,34 @@ HWTEST_F(RSRenderProcessManagerAgentTest, GetServiceToRenderConnTest, TestSize.L
     ASSERT_TRUE(renderService_.renderProcessManager_->GetServiceToRenderConn(screenId));
     ASSERT_FALSE(renderService_.renderProcessManager_->GetServiceToRenderConns().empty());
     ASSERT_TRUE(g_rsManager);
+}
+
+/**
+ * @tc.name: GetServiceToRenderConnByPidViaAgentMatchTest
+ * @tc.desc: Test RSRenderProcessManagerAgent::GetServiceToRenderConnByPid returns the connection
+ *          when pid equals current process pid (delegates to underlying manager)
+ * @tc.type: FUNC
+ * @tc.require: issueI9KXXE
+ */
+HWTEST_F(RSRenderProcessManagerAgentTest, GetServiceToRenderConnByPidViaAgentMatchTest, TestSize.Level1)
+{
+    ASSERT_TRUE(g_rsManager);
+    auto conn = g_rsManager->GetServiceToRenderConnByPid(getpid());
+    ASSERT_NE(conn, nullptr);
+}
+
+/**
+ * @tc.name: GetServiceToRenderConnByPidViaAgentMismatchTest
+ * @tc.desc: Test RSRenderProcessManagerAgent::GetServiceToRenderConnByPid returns nullptr
+ *          when pid does not equal current process pid
+ * @tc.type: FUNC
+ * @tc.require: issueI9KXXE
+ */
+HWTEST_F(RSRenderProcessManagerAgentTest, GetServiceToRenderConnByPidViaAgentMismatchTest, TestSize.Level1)
+{
+    ASSERT_TRUE(g_rsManager);
+    constexpr pid_t mismatchPid = -4;
+    auto conn = g_rsManager->GetServiceToRenderConnByPid(mismatchPid);
+    EXPECT_EQ(conn, nullptr);
 }
 } // namespace OHOS::Rosen

@@ -550,8 +550,10 @@ public:
 
     static bool Marshalling(Parcel& parcel, const RSWindowRecordConfig& val)
     {
+        // First list first, second list after it; each list carries its own bound.
         return Marshalling(parcel, static_cast<int32_t>(val.renderFit)) &&
-               Marshalling(parcel, val.surfaceNodeIds, MAX_WINDOW_RECORD_SURFACE_NUM);
+               Marshalling(parcel, val.surfaceNodeIds, MAX_WINDOW_RECORD_SURFACE_NUM) &&
+               Marshalling(parcel, val.nonBboxSurfaceNodeIds, MAX_WINDOW_RECORD_SURFACE_NUM);
     }
 
     static bool Unmarshalling(Parcel& parcel, RSWindowRecordConfig& val)
@@ -559,12 +561,19 @@ public:
         int32_t renderFit = 0;
         if (!Unmarshalling(parcel, renderFit) ||
             renderFit < static_cast<int32_t>(WindowRecordFit::ASPECT_FIT_TOP_LEFT) ||
-            renderFit > static_cast<int32_t>(WindowRecordFit::ASPECT_FIT)) {
+            renderFit > static_cast<int32_t>(WindowRecordFit::STRETCH)) {
             return false; // out-of-range enum from an untrusted parcel: drop the config
         }
         val.renderFit = static_cast<WindowRecordFit>(renderFit);
         if (!Unmarshalling(parcel, val.surfaceNodeIds, MAX_WINDOW_RECORD_SURFACE_NUM)) {
             val.surfaceNodeIds.clear();
+            val.nonBboxSurfaceNodeIds.clear();
+            return false;
+        }
+        if (!Unmarshalling(parcel, val.nonBboxSurfaceNodeIds, MAX_WINDOW_RECORD_SURFACE_NUM)) {
+            // Either list failing drops the whole config; never keep a half-decoded list pair.
+            val.surfaceNodeIds.clear();
+            val.nonBboxSurfaceNodeIds.clear();
             return false;
         }
         return true;

@@ -13,9 +13,11 @@
  * limitations under the License.
  */
 
+#include <type_traits>
 #include <climits>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <regex>
 #include "parcel.h"
 #include <string>
@@ -31,7 +33,9 @@
 #include "utils/data.h"
 
 #include "rs_profiler_command.h"
+#include "rs_profiler_json.h"
 
+#include "effect/rs_render_filter_base.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "render_server/rs_render_service.h"
 #include "transaction/rs_service_to_render_connection.h"
@@ -1062,6 +1066,209 @@ HWTEST(RSProfilerBaseTest, UnmarshalTreeChildNodeIdReadFail, Level1)
     // Stream ends here -- child nodeId read will fail
     std::string error = RSProfiler::UnmarshalTree(*context_sptr, data, RSFILE_VERSION_LATEST);
     EXPECT_TRUE(error.find("UnmarshalTree:") != std::string::npos);
+}
+
+namespace {
+std::string DumpDecoration(const RSProperties& properties)
+{
+    JsonWriter out;
+    RSProfiler::DumpNodePropertiesDecoration(properties, out);
+    return out.GetDumpString();
+}
+
+template<typename Filter = RSNGRenderPixelStretchFilter>
+std::shared_ptr<Filter> MakePixelStretchFilter(float left, float top, float right, float bottom)
+{
+    constexpr auto type = std::is_same_v<Filter, RSNGRenderPixelStretchPercentFilter>
+        ? RSNGEffectType::PIXEL_STRETCH_PERCENT : RSNGEffectType::PIXEL_STRETCH;
+    auto filter = std::static_pointer_cast<Filter>(RSNGRenderFilterBase::Create(type));
+    if (filter == nullptr) {
+        return nullptr;
+    }
+    filter->template Setter<std::conditional_t<type == RSNGEffectType::PIXEL_STRETCH_PERCENT,
+        PixelStretchPercentLeftRenderTag, PixelStretchLeftRenderTag>>(left);
+    filter->template Setter<std::conditional_t<type == RSNGEffectType::PIXEL_STRETCH_PERCENT,
+        PixelStretchPercentTopRenderTag, PixelStretchTopRenderTag>>(top);
+    filter->template Setter<std::conditional_t<type == RSNGEffectType::PIXEL_STRETCH_PERCENT,
+        PixelStretchPercentRightRenderTag, PixelStretchRightRenderTag>>(right);
+    filter->template Setter<std::conditional_t<type == RSNGEffectType::PIXEL_STRETCH_PERCENT,
+        PixelStretchPercentBottomRenderTag, PixelStretchBottomRenderTag>>(bottom);
+    return filter;
+}
+} // namespace
+
+/*
+ * @tc.name: DumpPixelStretchKeepsPixels
+ * @tc.desc: An applied pixel stretch is dumped as the four numbers the legacy profiler parsers expect.
+ * @tc.type: FUNC
+ */
+HWTEST(RSProfilerBaseTest, DumpPixelStretchKeepsPixels, Level1)
+{
+    RSProperties properties;
+    properties.SetBoundsSize(Vector2f(100.f, 50.f));
+    auto filter = MakePixelStretchFilter(5.f, 6.f, 7.f, 8.f);
+    ASSERT_NE(filter, nullptr);
+    properties.SetCoverageNGFilter(filter);
+    properties.UpdateFilter();
+
+    auto dump = DumpDecoration(properties);
+    EXPECT_NE(dump.find("\"PixelStretch\":{\"left\":5,\"top\":6,\"right\":7,\"bottom\":8}"), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpPixelStretchConvertsPercent
+ * @tc.desc: A percent stretch is dumped in pixels, matching what the legacy size field held after the conversion.
+ * @tc.type: FUNC
+ */
+HWTEST(RSProfilerBaseTest, DumpPixelStretchConvertsPercent, Level1)
+{
+    RSProperties properties;
+    properties.SetBoundsSize(Vector2f(100.f, 50.f));
+    auto filter = MakePixelStretchFilter<RSNGRenderPixelStretchPercentFilter>(0.5f, 0.25f, 0.125f, 0.5f);
+    ASSERT_NE(filter, nullptr);
+    properties.SetCoverageNGFilter(filter);
+    properties.UpdateFilter();
+
+    auto dump = DumpDecoration(properties);
+    EXPECT_NE(dump.find("\"PixelStretch\":{\"left\":50,\"top\":12.5,\"right\":12.5,\"bottom\":25}"),
+        std::string::npos);
+}
+
+/*
+ * @tc.name: DumpPixelStretchSkipsBeforeApplied
+ * @tc.desc: A stretch that has not been applied yet is not dumped, the same as the legacy size cache stayed zero.
+ * @tc.type: FUNC
+ */
+HWTEST(RSProfilerBaseTest, DumpPixelStretchSkipsBeforeApplied, Level1)
+{
+    RSProperties properties;
+    properties.SetBoundsSize(Vector2f(100.f, 50.f));
+    auto filter = MakePixelStretchFilter(5.f, 6.f, 7.f, 8.f);
+    ASSERT_NE(filter, nullptr);
+    properties.SetCoverageNGFilter(filter);
+
+    auto dump = DumpDecoration(properties);
+    EXPECT_EQ(dump.find("\"PixelStretch\""), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpPixelStretchSkipsZeroedFilter
+ * @tc.desc: An already applied stretch that was zeroed in place stops being dumped instead of reporting zeros.
+ * @tc.type: FUNC
+ */
+HWTEST(RSProfilerBaseTest, DumpPixelStretchSkipsZeroedFilter, Level1)
+{
+    RSProperties properties;
+    properties.SetBoundsSize(Vector2f(100.f, 50.f));
+    auto filter = MakePixelStretchFilter(5.f, 6.f, 7.f, 8.f);
+    ASSERT_NE(filter, nullptr);
+    properties.SetCoverageNGFilter(filter);
+    properties.UpdateFilter();
+    filter->template Setter<PixelStretchLeftRenderTag>(0.f);
+    filter->template Setter<PixelStretchTopRenderTag>(0.f);
+    filter->template Setter<PixelStretchRightRenderTag>(0.f);
+    filter->template Setter<PixelStretchBottomRenderTag>(0.f);
+
+    auto dump = DumpDecoration(properties);
+    EXPECT_EQ(dump.find("\"PixelStretch\""), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpPixelStretchSkipsNonFinite
+ * @tc.desc: A non-finite factor is left out of the dump instead of printing four nulls.
+ * @tc.type: FUNC
+ */
+HWTEST(RSProfilerBaseTest, DumpPixelStretchSkipsNonFinite, Level1)
+{
+    RSProperties properties;
+    properties.SetBoundsSize(Vector2f(100.f, 50.f));
+    auto filter = MakePixelStretchFilter(5.f, 0.f, 0.f, 0.f);
+    ASSERT_NE(filter, nullptr);
+    properties.SetCoverageNGFilter(filter);
+    properties.UpdateFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+    filter->template Setter<PixelStretchLeftRenderTag>(std::numeric_limits<float>::quiet_NaN());
+
+    auto dump = DumpDecoration(properties);
+    EXPECT_EQ(dump.find("\"PixelStretch\""), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpPixelStretchSkipsZeroedPercentFilter
+ * @tc.desc: An applied percent stretch zeroed in place stops being dumped without invalid casts.
+ * @tc.type: FUNC
+ */
+HWTEST(RSProfilerBaseTest, DumpPixelStretchSkipsZeroedPercentFilter, Level1)
+{
+    RSProperties properties;
+    properties.SetBoundsSize(Vector2f(100.f, 50.f));
+    auto filter = MakePixelStretchFilter<RSNGRenderPixelStretchPercentFilter>(0.5f, 0.25f, 0.125f, 0.5f);
+    ASSERT_NE(filter, nullptr);
+    properties.SetCoverageNGFilter(filter);
+    properties.UpdateFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+    filter->template Setter<PixelStretchPercentLeftRenderTag>(0.f);
+    filter->template Setter<PixelStretchPercentTopRenderTag>(0.f);
+    filter->template Setter<PixelStretchPercentRightRenderTag>(0.f);
+    filter->template Setter<PixelStretchPercentBottomRenderTag>(0.f);
+
+    auto dump = DumpDecoration(properties);
+    EXPECT_EQ(dump.find("\"PixelStretch\""), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpPixelStretchSkipsPercentNonFinite
+ * @tc.desc: A non-finite percent factor on an applied filter is omitted from the dump.
+ * @tc.type: FUNC
+ */
+HWTEST(RSProfilerBaseTest, DumpPixelStretchSkipsPercentNonFinite, Level1)
+{
+    RSProperties properties;
+    properties.SetBoundsSize(Vector2f(100.f, 50.f));
+    auto filter = MakePixelStretchFilter<RSNGRenderPixelStretchPercentFilter>(0.5f, 0.f, 0.f, 0.f);
+    ASSERT_NE(filter, nullptr);
+    properties.SetCoverageNGFilter(filter);
+    properties.UpdateFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+    filter->template Setter<PixelStretchPercentLeftRenderTag>(std::numeric_limits<float>::infinity());
+
+    auto dump = DumpDecoration(properties);
+    EXPECT_EQ(dump.find("\"PixelStretch\""), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpPixelStretchSkipsPercentWithoutBounds
+ * @tc.desc: A percent stretch on a node without bounds converts to zero pixels and is not dumped.
+ * @tc.type: FUNC
+ */
+HWTEST(RSProfilerBaseTest, DumpPixelStretchSkipsPercentWithoutBounds, Level1)
+{
+    RSProperties properties;
+    auto filter = MakePixelStretchFilter<RSNGRenderPixelStretchPercentFilter>(0.5f, 0.5f, 0.5f, 0.5f);
+    ASSERT_NE(filter, nullptr);
+    properties.SetCoverageNGFilter(filter);
+    properties.UpdateFilter();
+
+    auto dump = DumpDecoration(properties);
+    EXPECT_EQ(dump.find("\"PixelStretch\""), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpPixelStretchSkipsOtherFilterTypes
+ * @tc.desc: A coverage slot holding another filter type keeps the dump free of any pixel stretch entry.
+ * @tc.type: FUNC
+ */
+HWTEST(RSProfilerBaseTest, DumpPixelStretchSkipsOtherFilterTypes, Level1)
+{
+    RSProperties properties;
+    properties.SetBoundsSize(Vector2f(100.f, 50.f));
+    auto filter = RSNGRenderFilterBase::Create(RSNGEffectType::BINARIZATION);
+    ASSERT_NE(filter, nullptr);
+    properties.SetCoverageNGFilter(filter);
+    properties.UpdateFilter();
+
+    auto dump = DumpDecoration(properties);
+    EXPECT_EQ(dump.find("\"PixelStretch\""), std::string::npos);
 }
 
 } // namespace OHOS::Rosen

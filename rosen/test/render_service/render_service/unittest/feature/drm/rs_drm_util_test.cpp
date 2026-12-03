@@ -1602,6 +1602,33 @@ HWTEST_F(RSDrmUtilTest, RecordDstRectDisplayPrepareOrder, TestSize.Level1)
     }
 }
 
+HWTEST_F(RSDrmUtilTest, RecordDstRectDisplayScreenOffsetIndependent, TestSize.Level1)
+{
+    for (const auto& sample : DRM_DRAG_SAMPLES) {
+        SCOPED_TRACE(sample.offsetX);
+        auto screen = std::make_shared<RSScreenRenderNode>(GenerateNodeId(), GenerateScreenId());
+        RSScreenProperty property;
+        property.Set<ScreenPropertyType::OFFSET>({ sample.offsetX, sample.offsetY });
+        screen->SetScreenProperty(property);
+        const auto raw = MakeDrmLayerMatrix(sample.layerX, sample.layerY);
+        const auto prepare = MakeDrmLayerMatrix(sample.prepareX, sample.prepareY);
+        auto node = CreateRecordedDrmNode(raw, prepare, screen);
+        ASSERT_NE(node, nullptr);
+        auto params = static_cast<RSSurfaceRenderParams*>(node->GetStagingRenderParams().get());
+        ASSERT_NE(params, nullptr);
+        params->SetLayerDstDisplay(node->GetDstRectDisplayNodeId());
+        // The layer matrix stays in global coordinates and the render thread localizes it per display,
+        // so the recorded conversion must restore the prepare matrix regardless of the screen offset.
+        RSLayerInfo layer;
+        layer.matrix = raw;
+        layer.dstRect = sample.localDst;
+        ASSERT_TRUE(RSDrmUtil::ConvertCrossNodeLayerInfo(*params, screen->GetId(), layer));
+        EXPECT_TRUE(layer.matrix == prepare);
+        ExpectDrmRect(layer.dstRect, sample.localDst);
+        EXPECT_EQ(layer.transformType, GraphicTransformType::GRAPHIC_ROTATE_270);
+    }
+}
+
 HWTEST_F(RSDrmUtilTest, RecordDstRectDisplayQuarterTurns, TestSize.Level1)
 {
     const float rotations[] = { RS_ROTATION_0, RS_ROTATION_90, RS_ROTATION_180, RS_ROTATION_270 };

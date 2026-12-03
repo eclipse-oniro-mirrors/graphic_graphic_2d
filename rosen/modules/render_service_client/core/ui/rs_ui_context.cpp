@@ -384,9 +384,9 @@ void RSUIContext::UnblockUIThread()
     }
 }
 
-std::shared_ptr<RSCanvasModifiersDrawAgent> RSUIContext::GetCanvasModifiersDrawAgent()
+std::shared_ptr<RSCanvasModifiersDrawAgent> RSUIContext::GetCanvasModifiersDrawAgent(bool willCreate)
 {
-    if (canvasModifiersDrawAgent_ == nullptr) {
+    if (willCreate && canvasModifiersDrawAgent_ == nullptr) {
         canvasModifiersDrawAgent_ = std::make_shared<RSCanvasModifiersDrawAgent>(rsRenderInterface_);
         if (!cacheDir_.empty()) {
             canvasModifiersDrawAgent_->SetCacheDir(cacheDir_);
@@ -395,30 +395,30 @@ std::shared_ptr<RSCanvasModifiersDrawAgent> RSUIContext::GetCanvasModifiersDrawA
     return canvasModifiersDrawAgent_;
 }
 
-CommitTransactionCallback RSUIContext::CreateCommitTransactionCallback()
+void RSUIContext::InitCommitTransactionCallback()
 {
-    if (modifiersDrawAgent_ == nullptr) {
-        modifiersDrawAgent_ = std::make_shared<RSModifiersDrawAgent>();
+    if (rsTransactionHandler_ == nullptr || modifiersDrawAgent_ != nullptr) {
+        return;
     }
-
+    modifiersDrawAgent_ = std::make_shared<RSModifiersDrawAgent>();
     std::weak_ptr<RSUIContext> weakContext = shared_from_this();
-    return [weakContext](std::shared_ptr<RSRenderPipelineClient>& renderPipelineClient,
+    auto callback = [weakContext](std::shared_ptr<RSRenderPipelineClient>& renderPipelineClient,
         std::unique_ptr<RSTransactionData>&& rsTransactionData, std::atomic<uint32_t>& transactionDataIndex) {
         if (renderPipelineClient == nullptr) {
-            RS_LOGE("RSUIContext::CreateCommitTransactionCallback, null renderPipelineClient.");
+            RS_LOGE("RSUIContext::InitCommitTransactionCallback, null renderPipelineClient.");
             return;
         }
         if (rsTransactionData == nullptr) {
-            RS_LOGE("RSUIContext::CreateCommitTransactionCallback, null transactionData.");
+            RS_LOGE("RSUIContext::InitCommitTransactionCallback, null transactionData.");
             return;
         }
         auto uiContext = weakContext.lock();
         if (uiContext == nullptr) {
-            RS_LOGE("RSUIContext::CreateCommitTransactionCallback, null uiContext.");
+            RS_LOGE("RSUIContext::InitCommitTransactionCallback, null uiContext.");
             return;
         }
         if (uiContext->modifiersDrawAgent_ == nullptr) {
-            RS_LOGE("RSUIContext::CreateCommitTransactionCallback, null modifiersDrawAgent inner.");
+            RS_LOGE("RSUIContext::InitCommitTransactionCallback, null modifiersDrawAgent inner.");
             return;
         }
         static uint32_t commitIndex = 0;
@@ -429,6 +429,7 @@ CommitTransactionCallback RSUIContext::CreateCommitTransactionCallback()
         uiContext->modifiersDrawAgent_->CommitTransaction(
             uiContext, renderPipelineClient, rsTransactionData, transactionDataIndex, commitIndex);
     };
+    rsTransactionHandler_->SetCommitTransactionCallback(callback);
 }
 
 void RSUIContext::FlushCanvasDrawingNodeBuffers()

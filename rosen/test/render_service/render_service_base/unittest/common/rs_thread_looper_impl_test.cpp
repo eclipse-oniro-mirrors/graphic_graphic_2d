@@ -179,6 +179,25 @@ HWTEST_F(RSThreadLooperImplTest, WaitForMessageTest, TestSize.Level1)
 }
 
 /**
+ * @tc.name: ProcessAllMessagesTest002
+ * @tc.desc: Verify function ProcessAllMessages
+ * @tc.type: FUNC
+ * @tc.require: issuesI9OX7J
+ */
+HWTEST_F(RSThreadLooperImplTest, ProcessAllMessagesTest002, TestSize.Level1)
+{
+    threadlooperimpl_->ProcessAllMessages(1);
+    std::thread wakeUpThread([this]() {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        threadlooperimpl_->wakeup_ = true;
+        threadlooperimpl_->cv_.notify_one();
+    });
+    threadlooperimpl_->ProcessAllMessages(-1);
+    wakeUpThread.join();
+    EXPECT_TRUE(threadlooperimpl_->wakeup_);
+}
+
+/**
  * @tc.name: WakeUpTest
  * @tc.desc: Verify function WakeUp
  * @tc.type: FUNC

@@ -72,45 +72,45 @@ HWTEST_F(RSMemorySnapshotTest, RemoveCpuMemoryTest001, testing::ext::TestSize.Le
     ASSERT_EQ(info.cpuMemory, addSize - removeSize);
     MemorySnapshot::Instance().EraseSnapshotInfoByPid(exitedPids);
 }
-
+ 
 /**
  * @tc.name: RemoveCpuMemoryTest002
  * @tc.desc: Test cpuMemory after adding/removing memory.
- * @tc.type: FUNC
+ * @tc.type:FUNC
  */
 HWTEST_F(RSMemorySnapshotTest, RemoveCpuMemoryTest002, testing::ext::TestSize.Level1)
 {
     pid_t pid = 123;
-
+ 
     MemorySnapshotInfo baseInfo;
     bool ret = MemorySnapshot::Instance().GetMemorySnapshotInfoByPid(pid, baseInfo);
     EXPECT_EQ(ret, false);
-
+ 
     MemorySnapshot::Instance().AddCpuMemory(pid, 1024);
     MemorySnapshotInfo currentInfo;
     ret = MemorySnapshot::Instance().GetMemorySnapshotInfoByPid(pid, currentInfo);
     EXPECT_EQ(ret, true);
     EXPECT_EQ(currentInfo.cpuMemory, 1024);
-
+ 
     MemorySnapshot::Instance().RemoveCpuMemory(pid, 513);
-    currentInfo = {0};
+    currentInfo = { 0 };
     ret = MemorySnapshot::Instance().GetMemorySnapshotInfoByPid(pid, currentInfo);
     EXPECT_EQ(ret, true);
     EXPECT_EQ(currentInfo.cpuMemory, 511);
-
+ 
     MemorySnapshot::Instance().RemoveCpuMemory(pid, 513);
-    currentInfo = {0};
+    currentInfo = { 0 };
     ret = MemorySnapshot::Instance().GetMemorySnapshotInfoByPid(pid, currentInfo);
     EXPECT_EQ(ret, true);
     EXPECT_EQ(currentInfo.cpuMemory, 511);
-
+ 
     MemorySnapshot::Instance().RemoveCpuMemory(pid, 511);
-    currentInfo = {0};
+    currentInfo = { 0 };
     ret = MemorySnapshot::Instance().GetMemorySnapshotInfoByPid(pid, currentInfo);
     EXPECT_EQ(ret, true);
     EXPECT_EQ(currentInfo.cpuMemory, 0);
-
-    std::set<pid_t> exitedPidSet = {pid};
+ 
+    std::set<pid_t> exitedPidSet = { pid };
     MemorySnapshot::Instance().EraseSnapshotInfoByPid(exitedPidSet);
     ret = MemorySnapshot::Instance().GetMemorySnapshotInfoByPid(pid, currentInfo);
     EXPECT_EQ(ret, false);
@@ -275,7 +275,7 @@ HWTEST_F(RSMemorySnapshotTest, GetTotalMemoryTest001, testing::ext::TestSize.Lev
  */
 HWTEST_F(RSMemorySnapshotTest, InitMemoryLimitTest001, testing::ext::TestSize.Level1)
 {
-    auto callback = [](pid_t, MemorySnapshotInfo, bool) {return true; };
+    auto callback = [](pid_t, MemorySnapshotInfo, bool) { return true; };
     MemorySnapshot::Instance().memoryOverflowCallback_ = nullptr;
     MemorySnapshot::Instance().InitMemoryLimit(callback, 1000, 2000, 2000, 3000);
     MemorySnapshot::Instance().InitMemoryLimit(nullptr, 5000, 6000, 6000, 7000);
@@ -1212,6 +1212,45 @@ HWTEST_F(RSMemorySnapshotTest, EraseSnapshotInfoByPidAbnormalProcessTest001, tes
 }
 
 /**
+ * @tc.name: CleanupExpiredAbnormalProcessTest001
+ * @tc.desc: Test CleanupExpiredAbnormalProcess removes entries older than 10s.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMemorySnapshotTest, CleanupExpiredAbnormalProcessTest001, testing::ext::TestSize.Level1)
+{
+    pid_t pid1 = 3030;
+    pid_t pid2 = 3031;
+    std::set<pid_t> exitedPids = {pid1, pid2};
+    MemorySnapshot::Instance().EraseSnapshotInfoByPid(exitedPids);
+ 
+    // mark as abnormal
+    MemorySnapshot::Instance().SetAbnormalProcess(pid1);
+    MemorySnapshot::Instance().SetAbnormalProcess(pid2);
+    ASSERT_TRUE(MemorySnapshot::Instance().IsAbnormalProcess(pid1));
+ 
+    // Manually backdate the tiemstamp to simulate expiry
+    {
+        std::unique_lock<std::shared_mutex> lock(MemorySnapshot::Instance().killProcessSetMutex_);
+        auto it = MemorySnapshot::Instance().killProcessSet_.find(pid1);
+        ASSERT_TRUE(it != MemorySnapshot::Instance().killProcessSet_.end());
+        constexpr uint64_t backdate = 11 * 1000; // 11s
+        it->second -= backdate;
+    }
+ 
+    // Trigger cleanup via UpdateGpuMemoryInfo
+    std::unordered_map<pid_t, size_t> gpuInfo;
+    std::unordered_map<pid_t, MemorySnapshotInfo> pidForReport;
+    bool isTotalOver = false;
+    MemorySnapshot::Instance().UpdateGpuMemoryInfo(gpuInfo, pidForReport, isTotalOver);
+ 
+    // expired entry should be clean up
+    ASSERT_FALSE(MemorySnapshot::Instance().IsAbnormalProcess(pid1));
+    MemorySnapshot::Instance().RemoveAbnormalProcess(pid2);
+    ASSERT_FALSE(MemorySnapshot::Instance().IsAbnormalProcess(pid2));
+}
+
+/**
  * @tc.name: UpdateGpuInfoCallbackFalseTest001
  * @tc.desc: Test UpdateGpuInfo when memoryOverflowCallback_ returns false.
  * @tc.type: FUNC
@@ -1293,44 +1332,5 @@ HWTEST_F(RSMemorySnapshotTest, UpdateGpuInfoHelperTotalGpuUnderflowTest001, test
     EXPECT_EQ(info.engineGpuMemory, 0);
 
     MemorySnapshot::Instance().EraseSnapshotInfoByPid(exitedPids);
-}
-
-/**
- * @tc.name: CleanupExpiredAbnormalProcessTest001
- * @tc.desc: Test CleanupExpiredAbnormalProcess removes entries older than 10s.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSMemorySnapshotTest, CleanupExpiredAbnormalProcessTest001, testing::ext::TestSize.Level1)
-{
-    pid_t pid1 = 3030;
-    pid_t pid2 = 3031;
-    std::set<pid_t> exitedPids = {pid1, pid2};
-    MemorySnapshot::Instance().EraseSnapshotInfoByPid(exitedPids);
-
-    // mark as abnormal
-    MemorySnapshot::Instance().SetAbnormalProcess(pid1);
-    MemorySnapshot::Instance().SetAbnormalProcess(pid2);
-    ASSERT_TRUE(MemorySnapshot::Instance().IsAbnormalProcess(pid1));
-
-    // Manually backdate the tiemstamp to simulate expiry
-    {
-        std::unique_lock<std::shared_mutex> lock(MemorySnapshot::Instance().killProcessSetMutex_);
-        auto it = MemorySnapshot::Instance().killProcessSet_.find(pid1);
-        ASSERT_TRUE(it != MemorySnapshot::Instance().killProcessSet_.end());
-        constexpr uint64_t backdate = 11 * 1000; // 11s
-        it->second -= backdate;
-    }
-
-    // Trigger cleanup via UpdateGpuMemoryInfo
-    std::unordered_map<pid_t, size_t> gpuInfo;
-    std::unordered_map<pid_t, MemorySnapshotInfo> pidForReport;
-    bool isTotalOver = false;
-    MemorySnapshot::Instance().UpdateGpuMemoryInfo(gpuInfo, pidForReport, isTotalOver);
-
-    // expired entry should be clean up
-    ASSERT_FALSE(MemorySnapshot::Instance().IsAbnormalProcess(pid1));
-    MemorySnapshot::Instance().RemoveAbnormalProcess(pid2);
-    ASSERT_FALSE(MemorySnapshot::Instance().IsAbnormalProcess(pid2));
 }
 } // namespace OHOS::Rosen

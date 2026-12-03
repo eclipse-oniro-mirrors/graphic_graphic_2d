@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2022 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -12,6 +12,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -203,7 +204,7 @@ HWTEST_F(RSRenderModifierTest, RSEnvForegroundColorStrategyRenderModifier001, Te
 /**
  * @tc.name: RSHDRBrightnessRenderModifier
  * @tc.desc: Test Marshalling and Update
- * @tc.type: FUNC
+ * @tc.type:FUNC
  */
 HWTEST_F(RSRenderModifierTest, RSHDRBrightnessRenderModifier, TestSize.Level1)
 {
@@ -251,7 +252,7 @@ HWTEST_F(RSRenderModifierTest, Apply, TestSize.Level1)
 /**
  * @tc.name: RSEnvForegroundColorRenderModifier001
  * @tc.desc: Test Apply and Marshalling
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require: issueI9QIQO
  */
 HWTEST_F(RSRenderModifierTest, RSEnvForegroundColorRenderModifier001, TestSize.Level1)
@@ -273,7 +274,7 @@ HWTEST_F(RSRenderModifierTest, RSEnvForegroundColorRenderModifier001, TestSize.L
 /**
  * @tc.name: RSEnvForegroundColorStrategyRenderModifier001
  * @tc.desc: test Apply and Marshalling and CalculateInvertColor and GetInvertBackgroundColor and Update
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require: issueI9QIQO
  */
 HWTEST_F(RSRenderModifierTest, RSEnvForegroundColorStrategyRenderModifier002, TestSize.Level1)
@@ -316,8 +317,8 @@ HWTEST_F(RSRenderModifierTest, RSEnvForegroundColorStrategyRenderModifier002, Te
 
 /**
  * @tc.name: CanvasNull
- * @tc.desc:Test Apply
- * @tc.type: FUNC
+ * @tc.desc: Test Apply
+ * @tc.type:FUNC
  * @tc.require: issueI9QIQO
  */
 HWTEST_F(RSRenderModifierTest, CanvasNull, TestSize.Level1)
@@ -336,7 +337,7 @@ HWTEST_F(RSRenderModifierTest, CanvasNull, TestSize.Level1)
 /**
  * @tc.name: CanvasNotNull
  * @tc.desc: Test Apply
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require: issueI9QIQO
  */
 HWTEST_F(RSRenderModifierTest, CanvasNotNull, TestSize.Level1)
@@ -356,7 +357,7 @@ HWTEST_F(RSRenderModifierTest, CanvasNotNull, TestSize.Level1)
 /**
  * @tc.name: Marshalling
  * @tc.desc: Test Marshalling
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require: issueI9QIQO
  */
 HWTEST_F(RSRenderModifierTest, Marshalling, TestSize.Level1)
@@ -371,7 +372,7 @@ HWTEST_F(RSRenderModifierTest, Marshalling, TestSize.Level1)
 /**
  * @tc.name: Apply001
  * @tc.desc: Test Apply
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require: issueI9QIQO
  */
 HWTEST_F(RSRenderModifierTest, Apply001, TestSize.Level1)
@@ -389,7 +390,7 @@ HWTEST_F(RSRenderModifierTest, Apply001, TestSize.Level1)
 /**
  * @tc.name: Marshalling001
  * @tc.desc: Test Marshalling
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require: issueI9QIQO
  */
 HWTEST_F(RSRenderModifierTest, Marshalling001, TestSize.Level1)
@@ -404,7 +405,7 @@ HWTEST_F(RSRenderModifierTest, Marshalling001, TestSize.Level1)
 /**
  * @tc.name: Apply002
  * @tc.desc: Test Marshalling
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require: issueI9QIQO
  */
 HWTEST_F(RSRenderModifierTest, Apply002, TestSize.Level1)
@@ -420,7 +421,7 @@ HWTEST_F(RSRenderModifierTest, Apply002, TestSize.Level1)
 /**
  * @tc.name: GetInvertBackgroundColor
  * @tc.desc: Test GetInvertBackgroundColor
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require: issueI9QIQO
  */
 HWTEST_F(RSRenderModifierTest, GetInvertBackgroundColor, TestSize.Level1)
@@ -444,7 +445,7 @@ HWTEST_F(RSRenderModifierTest, GetInvertBackgroundColor, TestSize.Level1)
 /**
  * @tc.name: Update001
  * @tc.desc: Test Update
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require: issueI9QIQO
  */
 HWTEST_F(RSRenderModifierTest, Update001, TestSize.Level1)
@@ -462,7 +463,7 @@ HWTEST_F(RSRenderModifierTest, Update001, TestSize.Level1)
 /**
  * @tc.name: Apply003
  * @tc.desc: Test Apply
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require: issueI9QIQO
  */
 HWTEST_F(RSRenderModifierTest, Apply003, TestSize.Level1)
@@ -480,7 +481,7 @@ HWTEST_F(RSRenderModifierTest, Apply003, TestSize.Level1)
 /**
  * @tc.name: CalculateInvertColor
  * @tc.desc: Test CalculateInvertColor
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require: issueI9QIQO
  */
 HWTEST_F(RSRenderModifierTest, CalculateInvertColor, TestSize.Level1)
@@ -497,7 +498,7 @@ HWTEST_F(RSRenderModifierTest, CalculateInvertColor, TestSize.Level1)
 /**
  * @tc.name: RSCustomClipToFrameRenderModifier001
  * @tc.desc: Test Apply and Marshalling
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require: issueI9QIQO
  */
 HWTEST_F(RSRenderModifierTest, RSCustomClipToFrameRenderModifier001, TestSize.Level1)
@@ -517,8 +518,8 @@ HWTEST_F(RSRenderModifierTest, RSCustomClipToFrameRenderModifier001, TestSize.Le
 
 /**
  * @tc.name: RSCustomClipToFrameRenderModifier002
- * @tc.desc: Update
- * @tc.type: FUNC
+ * @tc.desc:Update
+ * @tc.type:FUNC
  */
 HWTEST_F(RSRenderModifierTest, RSCustomClipToFrameRenderModifier002, TestSize.Level1)
 {

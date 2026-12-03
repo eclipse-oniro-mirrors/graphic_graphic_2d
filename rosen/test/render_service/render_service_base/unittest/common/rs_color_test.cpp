@@ -94,6 +94,12 @@ HWTEST_F(RSColorTest, IsNearEqual001, TestSize.Level1)
     int16_t red2 = 150;
     RSColor otherColor2(red2, green, blue, alpha);
     EXPECT_FALSE(color.IsNearEqual(otherColor2, threshold));
+
+    RSColor otherColor3(red1, green, blue, alpha);
+    otherColor3.SetPlaceholder(ColorPlaceholder::SURFACE_CONTRAST);
+    EXPECT_FALSE(color.IsNearEqual(otherColor3, threshold));
+    color.SetPlaceholder(ColorPlaceholder::SURFACE_CONTRAST);
+    EXPECT_TRUE(color.IsNearEqual(otherColor3, threshold));
 }
 
 /**
@@ -205,6 +211,12 @@ HWTEST_F(RSColorTest, operatorTest002, TestSize.Level1)
     EXPECT_TRUE(color == (color - colorTest));
     EXPECT_FALSE(color == (color * scale));
     EXPECT_TRUE(color == (color *= scale));
+
+    color.SetPlaceholder(ColorPlaceholder::SURFACE_CONTRAST);
+    colorTest.SetPlaceholder(ColorPlaceholder::TEXT_CONTRAST);
+    EXPECT_FALSE(color == colorTest);
+    colorTest.SetPlaceholder(ColorPlaceholder::SURFACE_CONTRAST);
+    EXPECT_TRUE(color == colorTest);
 }
 
 /**
@@ -452,7 +464,7 @@ HWTEST_F(RSColorTest, MultiplyAlphaNaNTest, TestSize.Level1)
  * @tc.name: ConvertToP3ColorSpaceTest
  * @tc.desc: Verify function ConvertToP3ColorSpace
  * @tc.type: FUNC
- * @tc.require: issuesIC90UH
+ * @tc.require: issuesIC9OUH
  */
 HWTEST_F(RSColorTest, ConvertToP3ColorSpaceTest, TestSize.Level1)
 {
@@ -465,7 +477,7 @@ HWTEST_F(RSColorTest, ConvertToP3ColorSpaceTest, TestSize.Level1)
  * @tc.name: ConvertToSRGBColorSpaceTest
  * @tc.desc: Verify function ConvertToSRGBColorSpace
  * @tc.type: FUNC
- * @tc.require: issuesIC90UH
+ * @tc.require: issuesIC9OUH
  */
 HWTEST_F(RSColorTest, ConvertToSRGBColorSpaceTest, TestSize.Level1)
 {
@@ -474,6 +486,21 @@ HWTEST_F(RSColorTest, ConvertToSRGBColorSpaceTest, TestSize.Level1)
     EXPECT_EQ(color.GetColorSpace(), GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
     color.ConvertToSRGBColorSpace();
     EXPECT_EQ(color.GetColorSpace(), GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB);
+}
+
+/**
+ * @tc.name: PlaceholderTest
+ * @tc.desc: Verify function SetPlaceholder and GetPlaceholder
+ * @tc.type: FUNC
+ * @tc.require: issue#20633
+ */
+HWTEST_F(RSColorTest, PlaceholderTest, TestSize.Level1)
+{
+    RSColor color;
+    EXPECT_EQ(color.GetPlaceholder(), ColorPlaceholder::NONE);
+    auto placeholder = ColorPlaceholder::FOREGROUND;
+    color.SetPlaceholder(placeholder);
+    EXPECT_EQ(color.GetPlaceholder(), placeholder);
 }
 
 /**
@@ -525,7 +552,7 @@ HWTEST_F(RSColorTest, HeadroomTest, TestSize.Level1)
     EXPECT_FLOAT_EQ(colorAdd1.GetHeadroom(), 3.5f);
     RSColor colorAdd2 = colorTest + color;
     EXPECT_FLOAT_EQ(colorAdd2.GetHeadroom(), 3.5f);
-
+    
     RSColor colorReduce1 = color - colorTest;
     EXPECT_FLOAT_EQ(colorReduce1.GetHeadroom(), 3.5f);
     RSColor colorReduce2 = colorTest - color;

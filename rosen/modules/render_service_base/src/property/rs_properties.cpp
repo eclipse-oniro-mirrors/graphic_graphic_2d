@@ -2890,6 +2890,25 @@ const std::shared_ptr<RSNGRenderFilterBase>& RSProperties::GetColorNGFilter() co
     return GetEffectProperties().GetColorNGFilter();
 }
 
+void RSProperties::SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter)
+{
+    GetEffectProperties().SetCoverageNGFilter(renderFilter);
+    isDrawn_ = true;
+    filterNeedUpdate_ = true;
+    SetDirty();
+    contentDirty_ = true;
+}
+
+std::shared_ptr<RSNGRenderFilterBase> RSProperties::GetCoverageNGFilter() const
+{
+    return GetEffectProperties().GetCoverageNGFilter();
+}
+
+std::shared_ptr<RSFilter> RSProperties::GetCoverageFilter() const
+{
+    return GetEffectProperties().GetCoverageFilter();
+}
+
 void RSProperties::SetHDRUIBrightness(float hdrUIBrightness)
 {
     if (auto node = RSBaseRenderNode::ReinterpretCast<RSCanvasRenderNode>(backref_.lock())) {
@@ -3604,6 +3623,11 @@ void RSProperties::GenerateCompositingFilter()
     }
 }
 
+void RSProperties::GenerateCoverageFilter()
+{
+    GetEffectProperties().GenerateCoverageFilter(GetBoundsWidth(), GetBoundsHeight());
+}
+
 void RSProperties::SetUseEffect(bool useEffect)
 {
     GetEffectProperties().SetUseEffect(useEffect);
@@ -3758,38 +3782,13 @@ void RSProperties::SetUseShadowBatching(bool useShadowBatching)
     SetDirty();
 }
 
-void RSProperties::SetPixelStretch(const std::optional<Vector4f>& stretchSize)
-{
-    GetEffectProperties().SetPixelStretch(stretchSize);
-    SetDirty();
-    pixelStretchNeedUpdate_ = true;
-    contentDirty_ = true;
-}
-
 RectI RSProperties::GetPixelStretchDirtyRect() const
 {
-    return GetEffectProperties().GetPixelStretchDirtyRect(GetDirtyRect());
-}
-
-void RSProperties::SetPixelStretchPercent(const std::optional<Vector4f>& stretchPercent)
-{
-    GetEffectProperties().SetPixelStretchPercent(stretchPercent);
-    SetDirty();
-    pixelStretchNeedUpdate_ = true;
-    contentDirty_ = true;
-}
-
-void RSProperties::SetPixelStretchTileMode(int tileMode)
-{
-    GetEffectProperties().SetPixelStretchTileMode(tileMode);
-    SetDirty();
-    pixelStretchNeedUpdate_ = true;
-    contentDirty_ = true;
-}
-
-int RSProperties::GetPixelStretchTileMode() const
-{
-    return GetEffectProperties().GetPixelStretchTileMode();
+    if (!boundsGeo_) {
+        return RectI();
+    }
+    return GetEffectProperties().GetPixelStretchDirtyRect(
+        GetDirtyRect(), GetBoundsWidth(), GetBoundsHeight());
 }
 
 // Image effect properties
@@ -4176,16 +4175,13 @@ std::string RSProperties::Dump() const
         dumpInfo.append(buffer);
     }
 
-    // PixelStretch PixelStretchPercent
-    ret = memset_s(buffer, UINT8_MAX, 0, UINT8_MAX);
-    if (ret != EOK) {
-        return "Failed to memset_s for PixelStretch, ret=" + std::to_string(ret);
+    // Coverage filter
+    std::string coverageFilterStr;
+    if (auto coverageNGFilter = GetCoverageNGFilter()) {
+        coverageNGFilter->Dump(coverageFilterStr);
     }
-    const auto& pixelStretch = GetPixelStretch();
-    if (!pixelStretch.IsZero() &&
-        sprintf_s(buffer, UINT8_MAX, ", PixelStretch[left:%.1f top:%.1f right:%.1f bottom:%.1f]",
-            pixelStretch.x_, pixelStretch.y_, pixelStretch.z_, pixelStretch.w_) != -1) {
-        dumpInfo.append(buffer);
+    if (!coverageFilterStr.empty()) {
+        dumpInfo.append(", CoverageFilter[").append(coverageFilterStr).append("]");
     }
 
     // Rotation
@@ -4700,8 +4696,11 @@ void RSProperties::OnApplyModifiers()
         // overwrite it.
         boundsGeo_->UpdateByMatrixFromSelf();
 
-        if (!GetPixelStretch().IsZero() || !GetPixelStretchPercent().IsZero()) {
-            pixelStretchNeedUpdate_ = true;
+        // Re-evaluate percent pixel stretch validity against the updated bounds in UpdateFilter.
+        const auto& coverageNGFilter = GetCoverageNGFilter();
+        if (coverageNGFilter != nullptr && coverageNGFilter->GetNext() == nullptr &&
+            coverageNGFilter->GetType() == RSNGEffectType::PIXEL_STRETCH_PERCENT) {
+            filterNeedUpdate_ = true;
         }
     }
     if (colorFilterNeedUpdate_) {
@@ -4713,10 +4712,6 @@ void RSProperties::OnApplyModifiers()
             // colorFilter generation failed, need to update needFilter
             filterNeedUpdate_ = true;
         }
-    }
-    if (pixelStretchNeedUpdate_) {
-        CalculatePixelStretch();
-        filterNeedUpdate_ = true;
     }
 
     if (bgShaderNeedUpdate_) {
@@ -4737,6 +4732,7 @@ void RSProperties::UpdateFilter()
 {
     filterNeedUpdate_ = false;
     GetEffectProperties().GenerateMaterialFilter();
+    GenerateCoverageFilter();
     GenerateBackgroundFilter();
     GenerateCompositingFilter();
     if (GetShadowColorStrategy() != SHADOW_COLOR_STRATEGY::COLOR_STRATEGY_NONE) {
@@ -4761,14 +4757,14 @@ void RSProperties::UpdateFilter()
                   GetShadowColorStrategy() != SHADOW_COLOR_STRATEGY::COLOR_STRATEGY_NONE ||
                   GetForegroundFilter() != nullptr || IsNGBlenderValid() || IsBgBrightnessValid() ||
                   GetForegroundFilterCache() != nullptr || IsWaterRippleValid() || GetNeedDrawBehindWindow() ||
-                  GetMask() || GetColorFilter() != nullptr || localMagnificationCap_ || !GetPixelStretch().IsZero() ||
+                  GetMask() || GetColorFilter() != nullptr || localMagnificationCap_ || GetCoverageFilter() ||
                   GetMaterialFilter() != nullptr || HasSpatialGlassEffect();
 
     needHwcFilter_ = GetBackgroundFilter() != nullptr || GetCompositingFilter() != nullptr ||
                      GetColorNGFilter() != nullptr || IsDynamicLightUpValid() ||
                      GetLinearGradientBlurPara() != nullptr || IsNGBlenderValid() || IsBgBrightnessValid() ||
                      IsWaterRippleValid() || GetNeedDrawBehindWindow() || GetColorFilter() != nullptr ||
-                     localMagnificationCap_ || !GetPixelStretch().IsZero() || GetMaterialFilter() != nullptr ||
+                     localMagnificationCap_ || GetCoverageFilter() || GetMaterialFilter() != nullptr ||
                      IsSDFDistortShape();
 #ifdef SUBTREE_PARALLEL_ENABLE
     // needForceSubmit_ is used to determine whether the subtree needs to read/scale pixels
@@ -4797,7 +4793,7 @@ bool RSProperties::DisableHWCForFilter() const
         (GetForegroundFilterCache() != nullptr &&
         GetForegroundFilterCache()->GetFilterType() != RSFilter::HDR_UI_BRIGHTNESS) ||
         IsWaterRippleValid() || GetNeedDrawBehindWindow() || GetMask() || GetColorFilter() != nullptr ||
-        localMagnificationCap_ || !GetPixelStretch().IsZero() || HasHarmonium() || HasSpatialGlassEffect() ||
+        localMagnificationCap_ || GetCoverageFilter() || HasHarmonium() || HasSpatialGlassEffect() ||
         GetMaterialFilter() != nullptr;
 }
 
@@ -4830,14 +4826,6 @@ void RSProperties::UpdateBackgroundShader()
     GetEffectProperties().UpdateBackgroundShader(GetBackgroundShader(), GetBackgroundShaderProgress(),
         GetBoundsRect(), Vector3f(boundsGeo_->GetRotationX(), boundsGeo_->GetRotationY(), boundsGeo_->GetRotation()),
         GetCornerRadius().x_);
-}
-
-void RSProperties::CalculatePixelStretch()
-{
-    pixelStretchNeedUpdate_ = false;
-    if (GetEffectProperties().CalculatePixelStretch(GetBoundsWidth(), GetBoundsHeight())) {
-        isDrawn_ = true;
-    }
 }
 
 void RSProperties::CalculateFrameOffset()
@@ -5129,6 +5117,7 @@ void RSProperties::CollectFilterMemory(RSPropertiesMemoryInfo& info) const
     if (!filterEffect) {
         return;
     }
+    AddFilterDetail(info, "coverageFilter_", filterEffect->coverageFilter_, info.filterSize);
     AddFilterDetail(info, "backgroundFilter_", filterEffect->backgroundFilter_, info.filterSize);
     AddFilterDetail(info, "compositingFilter_", filterEffect->compositingFilter_, info.filterSize);
     AddFilterDetail(info, "foregroundFilter_", filterEffect->foregroundFilter_, info.filterSize);

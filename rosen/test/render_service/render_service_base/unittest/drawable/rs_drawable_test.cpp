@@ -17,6 +17,8 @@
 
 #include "common/rs_common_tools.h"
 #include "drawable/rs_drawable.h"
+#include "drawable/rs_effect_drawable_utils.h"
+#include "drawable/rs_filter_drawable.h"
 #include "drawable/rs_misc_drawable.h"
 #include "drawable/rs_property_drawable.h"
 #include "drawable/rs_property_drawable_background.h"
@@ -25,6 +27,9 @@
 #include "effect/rs_render_filter_base.h"
 #include "pipeline/rs_effect_render_node.h"
 #include "pipeline/rs_render_node.h"
+#include "platform/common/rs_system_properties.h"
+#include "render/rs_drawing_filter.h"
+#include "render/rs_render_mesa_blur_filter.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -115,37 +120,214 @@ HWTEST_F(RSDrawableTest, UpdateDirtySlots, TestSize.Level1)
     ASSERT_TRUE(RSDrawable::UpdateDirtySlots(nodeTwo, drawableVecTwo, dirtySlotsTwo));
 }
 
+namespace {
+// Prepare slots for MESA fusion: a background filter slot and a negative pixel stretch filter.
+void PrepareFuseReadySlots(RSRenderNode& node, RSDrawable::Vec& drawableVec)
+{
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBackgroundBlurRadius(10.f); // 10.f: blur radius
+    std::optional<Vector2f> greyPara = { Vector2f(1.f, 1.f) }; // 1.f: grey coef
+    properties.SetGreyCoef(greyPara);
+    properties.GetEffectProperties().GenerateBackgroundMaterialFuzedBlurFilter();
+    drawableVec[static_cast<size_t>(RSDrawableSlot::BACKGROUND_FILTER)] =
+        DrawableV2::RSBackgroundFilterDrawable::OnGenerate(node);
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    psFilter->Setter<PixelStretchLeftRenderTag>(-1.f); // -1.f: negative stretch
+    psFilter->Setter<PixelStretchTopRenderTag>(-1.f);
+    psFilter->Setter<PixelStretchRightRenderTag>(-1.f);
+    psFilter->Setter<PixelStretchBottomRenderTag>(-1.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f)); // 100.f: bounds size
+    drawableVec[static_cast<size_t>(RSDrawableSlot::COVERAGE_FILTER)] =
+        std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+}
+}
+
 /**
- * @tc.name: FuzeDrawableSlots
- * @tc.desc: Test FuzeDrawableSlots
+ * @tc.name: FuzeDrawableSlotsWithoutSlots
+ * @tc.desc: Fusion is skipped when no drawable slots are present.
  * @tc.type:FUNC
  * @tc.require:
  */
-HWTEST_F(RSDrawableTest, FuzeDrawableSlots, TestSize.Level1)
+HWTEST_F(RSDrawableTest, FuzeDrawableSlotsWithoutSlots, TestSize.Level1)
 {
-    NodeId id = 1;
-    RSRenderNode node(id);
+    RSRenderNode node(1);
     RSDrawable::Vec drawableVec;
     ASSERT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+}
 
-    node.GetMutableRenderProperties().SetBackgroundBlurRadius(10.f);  // 10.f: radius
-    std::optional<Vector2f> greyPara = { Vector2f(1.f, 1.f) };  // 1.f: grey coef
-    node.GetMutableRenderProperties().SetGreyCoef(greyPara);
-    node.GetMutableRenderProperties().GetEffectProperties().GenerateBackgroundMaterialBlurFilter();
-    std::shared_ptr<RSDrawable> bgDrawable = DrawableV2::RSBackgroundFilterDrawable::OnGenerate(node);
-    drawableVec[static_cast<size_t>(RSDrawableSlot::BACKGROUND_FILTER)] = bgDrawable;
-    auto stretchDrawable = std::make_shared<DrawableV2::RSPixelStretchDrawable>();
-    drawableVec[static_cast<size_t>(RSDrawableSlot::PIXEL_STRETCH)] = stretchDrawable;
+/**
+ * @tc.name: FuzeDrawableSlotsWithoutCoverageDrawable
+ * @tc.desc: Fusion is skipped when only the background filter slot is present.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawableTest, FuzeDrawableSlotsWithoutCoverageDrawable, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    RSDrawable::Vec drawableVec;
+    drawableVec[static_cast<size_t>(RSDrawableSlot::BACKGROUND_FILTER)] =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     ASSERT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+}
 
-    // -1.f: stretch param
-    std::optional<Vector4f> pixelStretchPara = { Vector4f(-1.f, -1.f, -1.f, -1.f) };
-    node.GetMutableRenderProperties().SetPixelStretch(pixelStretchPara);
+/**
+ * @tc.name: FuzeDrawableSlotsWithoutPixelStretchFilter
+ * @tc.desc: Fusion is skipped when the coverage slot has no pixel stretch filter.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawableTest, FuzeDrawableSlotsWithoutPixelStretchFilter, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    RSDrawable::Vec drawableVec;
+    drawableVec[static_cast<size_t>(RSDrawableSlot::BACKGROUND_FILTER)] =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    auto stretchDrawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    drawableVec[static_cast<size_t>(RSDrawableSlot::COVERAGE_FILTER)] = stretchDrawable;
+    ASSERT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+    EXPECT_FALSE(stretchDrawable->stagingSkipDraw_);
+}
+
+/**
+ * @tc.name: FuzeDrawableSlotsFusedWithMesa
+ * @tc.desc: Fusion succeeds with a MESA background filter and negative stretch.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawableTest, FuzeDrawableSlotsFusedWithMesa, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    RSDrawable::Vec drawableVec;
+    PrepareFuseReadySlots(node, drawableVec);
+    ASSERT_NE(drawableVec[static_cast<size_t>(RSDrawableSlot::BACKGROUND_FILTER)], nullptr);
+    auto stretchDrawable = std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(
+        drawableVec[static_cast<size_t>(RSDrawableSlot::COVERAGE_FILTER)]);
     ASSERT_TRUE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+    EXPECT_TRUE(stretchDrawable->stagingSkipDraw_);
+}
 
-    auto colorFilterDrawable = std::make_shared<DrawableV2::RSColorFilterDrawable>();
-    drawableVec[static_cast<size_t>(RSDrawableSlot::COLOR_FILTER)] = colorFilterDrawable;
+/**
+ * @tc.name: FuzeDrawableSlotsWithUnsafeSlot
+ * @tc.desc: Fusion is skipped when an unsafe slot exists between the two slots.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawableTest, FuzeDrawableSlotsWithUnsafeSlot, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    RSDrawable::Vec drawableVec;
+    PrepareFuseReadySlots(node, drawableVec);
+    drawableVec[static_cast<size_t>(RSDrawableSlot::COLOR_FILTER)] =
+        std::make_shared<DrawableV2::RSColorFilterDrawable>();
     ASSERT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+}
+
+/**
+ * @tc.name: CanFusePixelStretchWithoutSlots
+ * @tc.desc: Fusion is not allowed when no slots are present.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawableTest, CanFusePixelStretchWithoutSlots, TestSize.Level1)
+{
+    RSDrawable::Vec drawableVec;
+    ASSERT_TRUE(drawableVec.empty());
+    ASSERT_FALSE(RSDrawable::CanFusePixelStretch(drawableVec));
+    // Querying an empty slot map must not create any slot.
+    EXPECT_TRUE(drawableVec.empty());
+
+    // An unrelated slot alone (no background/coverage filter) is not fusable either.
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_STYLE)] =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    EXPECT_FALSE(RSDrawable::CanFusePixelStretch(drawableVec));
+    EXPECT_EQ(drawableVec.size(), 1u);
+}
+
+/**
+ * @tc.name: CanFusePixelStretchWithBackgroundOnly
+ * @tc.desc: Fusion is not allowed when only the background filter slot is present.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawableTest, CanFusePixelStretchWithBackgroundOnly, TestSize.Level1)
+{
+    RSDrawable::Vec drawableVec;
+    drawableVec[static_cast<size_t>(RSDrawableSlot::BACKGROUND_FILTER)] =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    ASSERT_FALSE(RSDrawable::CanFusePixelStretch(drawableVec));
+}
+
+/**
+ * @tc.name: CanFusePixelStretchWithCoverageSlot
+ * @tc.desc: Fusion is allowed when both slots are present and adjacent.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawableTest, CanFusePixelStretchWithCoverageSlot, TestSize.Level1)
+{
+    RSDrawable::Vec drawableVec;
+    drawableVec[static_cast<size_t>(RSDrawableSlot::BACKGROUND_FILTER)] =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    drawableVec[static_cast<size_t>(RSDrawableSlot::COVERAGE_FILTER)] =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    ASSERT_TRUE(RSDrawable::CanFusePixelStretch(drawableVec));
+}
+
+/**
+ * @tc.name: CanFusePixelStretchWithUnsafeSlot
+ * @tc.desc: Fusion is not allowed when an unsafe slot exists between the two slots.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawableTest, CanFusePixelStretchWithUnsafeSlot, TestSize.Level1)
+{
+    RSDrawable::Vec drawableVec;
+    drawableVec[static_cast<size_t>(RSDrawableSlot::BACKGROUND_FILTER)] =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    drawableVec[static_cast<size_t>(RSDrawableSlot::COVERAGE_FILTER)] =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    drawableVec[static_cast<size_t>(RSDrawableSlot::BACKGROUND_STYLE)] =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    ASSERT_FALSE(RSDrawable::CanFusePixelStretch(drawableVec));
+}
+
+/**
+ * @tc.name: ResetPixelStretchSlotWithoutDrawable
+ * @tc.desc: ResetPixelStretchSlot is a no-op when the coverage slot is empty.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawableTest, ResetPixelStretchSlotWithoutDrawable, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    RSDrawable::Vec drawableVec;
+    auto bgDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] = bgDrawable;
+    ASSERT_EQ(drawableVec.size(), 1u);
+
+    RSDrawable::ResetPixelStretchSlot(node, drawableVec);
+    // No coverage slot is created and the unrelated drawable keeps its identity.
+    EXPECT_EQ(drawableVec.count(static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)), 0u);
+    EXPECT_EQ(drawableVec.size(), 1u);
+    EXPECT_EQ(drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)], bgDrawable);
+}
+
+/**
+ * @tc.name: ResetPixelStretchSlotSetsFusedSkip
+ * @tc.desc: ResetPixelStretchSlot marks the coverage drawable as fused-skipped.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSDrawableTest, ResetPixelStretchSlotSetsFusedSkip, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    RSDrawable::Vec drawableVec;
+    auto drawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    drawableVec[static_cast<size_t>(RSDrawableSlot::COVERAGE_FILTER)] = drawable;
+    RSDrawable::ResetPixelStretchSlot(node, drawableVec);
+    EXPECT_TRUE(drawable->stagingSkipDraw_);
 }
 
 /**
@@ -241,73 +423,6 @@ HWTEST_F(RSDrawableTest, UpdateSaveRestore002, TestSize.Level1)
     ASSERT_EQ(drawableVecStatus, 62);
 }
 
-/**
- * @tc.name: ResetPixelStretchSlotTest
- * @tc.desc: Test
- * @tc.type:FUNC
- * @tc.require: wz
- */
-HWTEST_F(RSDrawableTest, ResetPixelStretchSlotTest, TestSize.Level1)
-{
-    NodeId id = 1;
-    RSRenderNode node(id);
-    RSDrawable::Vec drawableVec;
-    RSDrawable::ResetPixelStretchSlot(node, drawableVec);
-    std::shared_ptr<RSDrawable> drawable = std::make_shared<DrawableV2::RSPixelStretchDrawable>();
-    ASSERT_NE(drawable, nullptr);
-    drawableVec[static_cast<size_t>(RSDrawableSlot::PIXEL_STRETCH)] = drawable;
-    RSDrawable::ResetPixelStretchSlot(node, drawableVec);
-}
-
-/**
- * @tc.name: CanFusePixelStretchTest
- * @tc.desc: Test
- * @tc.type:FUNC
- * @tc.require: wz
- */
-HWTEST_F(RSDrawableTest, CanFusePixelStretchTest, TestSize.Level1)
-{
-    NodeId id = 1;
-    RSRenderNode node(id);
-    RSDrawable::Vec drawableVec;
-    ASSERT_FALSE(RSDrawable::CanFusePixelStretch(drawableVec));
-
-    std::shared_ptr<RSDrawable> drawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    ASSERT_NE(drawable, nullptr);
-    drawableVec[static_cast<size_t>(RSDrawableSlot::BACKGROUND_FILTER)] = drawable;
-    ASSERT_FALSE(RSDrawable::CanFusePixelStretch(drawableVec));
-
-    std::shared_ptr<RSDrawable> drawable2 = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    ASSERT_NE(drawable2, nullptr);
-    drawableVec[static_cast<size_t>(RSDrawableSlot::PIXEL_STRETCH)] = drawable2;
-    ASSERT_TRUE(RSDrawable::CanFusePixelStretch(drawableVec));
-}
-
-/**
- * @tc.name: CanFusePixelStretchTest002
- * @tc.desc: Test
- * @tc.type:FUNC
- * @tc.require: wz
- */
-HWTEST_F(RSDrawableTest, CanFusePixelStretchTest002, TestSize.Level1)
-{
-    NodeId id = 1;
-    RSRenderNode node(id);
-    RSDrawable::Vec drawableVec;
-
-    std::shared_ptr<RSDrawable> drawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    ASSERT_NE(drawable, nullptr);
-    drawableVec[static_cast<size_t>(RSDrawableSlot::BACKGROUND_FILTER)] = drawable;
-
-    std::shared_ptr<RSDrawable> drawable2 = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    ASSERT_NE(drawable2, nullptr);
-    drawableVec[static_cast<size_t>(RSDrawableSlot::PIXEL_STRETCH)] = drawable2;
-
-    std::shared_ptr<RSDrawable> drawable3 = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    ASSERT_NE(drawable3, nullptr);
-    drawableVec[static_cast<size_t>(RSDrawableSlot::BACKGROUND_STYLE)] = drawable3;
-    ASSERT_FALSE(RSDrawable::CanFusePixelStretch(drawableVec));
-}
 class BufferDirtyTestNode : public RSRenderNode {
 public:
     explicit BufferDirtyTestNode(NodeId id) : RSRenderNode(id) {}
@@ -500,19 +615,19 @@ HWTEST_F(RSDrawableTest, CalculateDirtySlotsNG_ForegroundFilterExpansion, TestSi
 }
 
 /**
- * @tc.name: CalculateDirtySlotsNG_PixelStretchExpansion
- * @tc.desc: Test CalculateDirtySlotsNG expands PIXEL_STRETCH to stretch dirty types
+ * @tc.name: CalculateDirtySlotsNG_CoverageFilterExpansion
+ * @tc.desc: Test CalculateDirtySlotsNG expands COVERAGE_FILTER to stretch dirty types
  * @tc.type: FUNC
  */
-HWTEST_F(RSDrawableTest, CalculateDirtySlotsNG_PixelStretchExpansion, TestSize.Level1)
+HWTEST_F(RSDrawableTest, CalculateDirtySlotsNG_CoverageFilterExpansion, TestSize.Level1)
 {
     RSDrawable::Vec drawableVec;
     drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] =
         std::make_shared<DrawableV2::RSSaveDrawable>(std::make_shared<uint32_t>(0));
     ModifierNG::ModifierDirtyTypes dirtyTypes;
-    dirtyTypes.set(static_cast<size_t>(ModifierNG::RSModifierType::PIXEL_STRETCH));
+    dirtyTypes.set(static_cast<size_t>(ModifierNG::RSModifierType::COVERAGE_FILTER));
     auto dirtySlots = RSDrawable::CalculateDirtySlotsNG(dirtyTypes, drawableVec);
-    ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::PIXEL_STRETCH) != dirtySlots.end());
+    ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::COVERAGE_FILTER) != dirtySlots.end());
     ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::BACKGROUND_FILTER) != dirtySlots.end());
 }
 
@@ -524,13 +639,13 @@ HWTEST_F(RSDrawableTest, CalculateDirtySlotsNG_PixelStretchExpansion, TestSize.L
 HWTEST_F(RSDrawableTest, CalculateDirtySlotsNG_BackgroundFilterExpansion, TestSize.Level1)
 {
     RSDrawable::Vec drawableVec;
-    drawableVec[static_cast<int8_t>(RSDrawableSlot::PIXEL_STRETCH)] =
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] =
         std::make_shared<DrawableV2::RSSaveDrawable>(std::make_shared<uint32_t>(0));
     ModifierNG::ModifierDirtyTypes dirtyTypes;
     dirtyTypes.set(static_cast<size_t>(ModifierNG::RSModifierType::BACKGROUND_FILTER));
     auto dirtySlots = RSDrawable::CalculateDirtySlotsNG(dirtyTypes, drawableVec);
     ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::BACKGROUND_FILTER) != dirtySlots.end());
-    ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::PIXEL_STRETCH) != dirtySlots.end());
+    ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::COVERAGE_FILTER) != dirtySlots.end());
 }
 
 /**
@@ -586,5 +701,285 @@ HWTEST_F(RSDrawableTest, RSDrawableGetStructSizeDefault, TestSize.Level1)
     EXPECT_EQ(drawable->GetStructSize(), sizeof(RSDrawable));
     // The base implementation owns no extra CPU heap, so total memory equals the object size.
     EXPECT_EQ(drawable->GetMemorySize(), drawable->GetStructSize());
+}
+
+/**
+ * @tc.name: ResetPixelStretchSlotHandlesPresence
+ * @tc.desc: ResetPixelStretchSlot is a no-op without coverage drawable and marks fused skip when present.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSDrawableTest, ResetPixelStretchSlotHandlesPresence, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    RSDrawable::Vec drawableVec;
+    RSDrawable::ResetPixelStretchSlot(node, drawableVec);
+    EXPECT_EQ(findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)), nullptr);
+
+    auto coverageDrawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = coverageDrawable;
+    RSDrawable::ResetPixelStretchSlot(node, drawableVec);
+    EXPECT_TRUE(coverageDrawable->IsFusedSkip());
+    coverageDrawable->OnSync();
+    EXPECT_TRUE(coverageDrawable->skipDraw_);
+}
+
+/**
+ * @tc.name: CanFusePixelStretchSlotChecks
+ * @tc.desc: CanFusePixelStretch requires both filter slots and blocks non-safe slots in between.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSDrawableTest, CanFusePixelStretchSlotChecks, TestSize.Level1)
+{
+    RSDrawable::Vec drawableVec;
+    EXPECT_FALSE(RSDrawable::CanFusePixelStretch(drawableVec));
+
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    EXPECT_FALSE(RSDrawable::CanFusePixelStretch(drawableVec));
+
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] =
+        std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    EXPECT_TRUE(RSDrawable::CanFusePixelStretch(drawableVec));
+
+    // Safe intermediate slot still allows fusion.
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::BG_RESTORE_BOUNDS)] =
+        std::make_shared<DrawableV2::RSSaveDrawable>(std::make_shared<uint32_t>(0));
+    EXPECT_TRUE(RSDrawable::CanFusePixelStretch(drawableVec));
+
+    // Non-safe intermediate slot between BACKGROUND_FILTER and COVERAGE_FILTER blocks fusion.
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_STYLE)] =
+        std::make_shared<DrawableV2::RSSaveDrawable>(std::make_shared<uint32_t>(0));
+    EXPECT_FALSE(RSDrawable::CanFusePixelStretch(drawableVec));
+}
+
+/**
+ * @tc.name: FuzeDrawableSlotsFusionPaths
+ * @tc.desc: FuzeDrawableSlots skips missing slots, blocks non-safe intermediates, and fuses negative stretch only.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSDrawableTest, FuzeDrawableSlotsFusionPaths, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    ASSERT_NE(properties.GetBackgroundFilter(), nullptr);
+
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(-5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+
+    RSDrawable::Vec drawableVec;
+    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+
+    auto bgDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    ASSERT_TRUE(bgDrawable->OnUpdate(node));
+    auto coverageDrawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    ASSERT_TRUE(coverageDrawable->OnUpdate(node));
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] = bgDrawable;
+    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = coverageDrawable;
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_STYLE)] =
+        std::make_shared<DrawableV2::RSSaveDrawable>(std::make_shared<uint32_t>(0));
+    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+
+    const bool fuzedEnabled = RSSystemProperties::GetMESABlurFuzedEnabled();
+    drawableVec.erase(static_cast<int8_t>(RSDrawableSlot::BACKGROUND_STYLE));
+    EXPECT_EQ(RSDrawable::FuzeDrawableSlots(node, drawableVec), fuzedEnabled);
+    EXPECT_EQ(coverageDrawable->IsFusedSkip(), fuzedEnabled);
+    coverageDrawable->OnSync();
+    EXPECT_EQ(coverageDrawable->skipDraw_, fuzedEnabled);
+
+    // Positive stretch cannot fuse, so FuzeDrawableSlots returns false and clears fused skip.
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+    EXPECT_FALSE(coverageDrawable->IsFusedSkip());
+    coverageDrawable->OnSync();
+    EXPECT_FALSE(coverageDrawable->skipDraw_);
+}
+
+/**
+ * @tc.name: FuzeDrawableSlotsSkipsChainedCoverageFilter
+ * @tc.desc: FuzeDrawableSlots does not fuse or skip a negative stretch that has a chained successor effect.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSDrawableTest, FuzeDrawableSlotsSkipsChainedCoverageFilter, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    ASSERT_NE(properties.GetBackgroundFilter(), nullptr);
+
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    auto edgeLight = RSNGRenderFilterBase::Create(RSNGEffectType::EDGE_LIGHT);
+    ASSERT_NE(psFilter, nullptr);
+    ASSERT_NE(edgeLight, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(-5.f);
+    psFilter->nextEffect_ = edgeLight;
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+
+    auto bgDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    ASSERT_TRUE(bgDrawable->OnUpdate(node));
+    auto coverageDrawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    ASSERT_TRUE(coverageDrawable->OnUpdate(node));
+
+    RSDrawable::Vec drawableVec;
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] = bgDrawable;
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = coverageDrawable;
+
+    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+    EXPECT_FALSE(coverageDrawable->IsFusedSkip());
+    coverageDrawable->OnSync();
+    EXPECT_FALSE(coverageDrawable->skipDraw_);
+}
+
+/**
+ * @tc.name: FuzeDrawableSlotsSkipsBackgroundNGFilterChain
+ * @tc.desc: FuzeDrawableSlots does not fuse when the MESA background filter carries a chained NG filter.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSDrawableTest, FuzeDrawableSlotsSkipsBackgroundNGFilterChain, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    auto bgDrawingFilter = std::static_pointer_cast<RSDrawingFilter>(properties.GetBackgroundFilter());
+    ASSERT_NE(bgDrawingFilter, nullptr);
+    auto bgNGFilter = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
+    ASSERT_NE(bgNGFilter, nullptr);
+    bgDrawingFilter->SetNGRenderFilter(bgNGFilter);
+
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(-5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+
+    auto bgDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    ASSERT_TRUE(bgDrawable->OnUpdate(node));
+    auto coverageDrawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    ASSERT_TRUE(coverageDrawable->OnUpdate(node));
+
+    RSDrawable::Vec drawableVec;
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] = bgDrawable;
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = coverageDrawable;
+
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::RSFilterSetPixelStretch(
+        properties, properties.GetBackgroundFilter()));
+    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+    EXPECT_FALSE(coverageDrawable->IsFusedSkip());
+    auto mesaFilter = std::static_pointer_cast<RSMESABlurShaderFilter>(
+        bgDrawingFilter->GetShaderFilterWithType(RSUIFilterType::MESA));
+    ASSERT_NE(mesaFilter, nullptr);
+    EXPECT_EQ(mesaFilter->GetPixelStretchParams(), nullptr);
+}
+
+/**
+ * @tc.name: FuzeDrawableSlotsUnfusesWhenUnsafeSlotInserted
+ * @tc.desc: FuzeDrawableSlots clears MESA stretch and restores coverage draw when an unsafe slot is inserted.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSDrawableTest, FuzeDrawableSlotsUnfusesWhenUnsafeSlotInserted, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    auto bgDrawingFilter = std::static_pointer_cast<RSDrawingFilter>(properties.GetBackgroundFilter());
+    ASSERT_NE(bgDrawingFilter, nullptr);
+
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(-5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+
+    auto bgDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    ASSERT_TRUE(bgDrawable->OnUpdate(node));
+    auto coverageDrawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    ASSERT_TRUE(coverageDrawable->OnUpdate(node));
+
+    RSDrawable::Vec drawableVec;
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] = bgDrawable;
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = coverageDrawable;
+
+    const bool fuzedEnabled = RSSystemProperties::GetMESABlurFuzedEnabled();
+    EXPECT_EQ(RSDrawable::FuzeDrawableSlots(node, drawableVec), fuzedEnabled);
+    EXPECT_EQ(coverageDrawable->IsFusedSkip(), fuzedEnabled);
+    coverageDrawable->OnSync();
+    EXPECT_EQ(coverageDrawable->skipDraw_, fuzedEnabled);
+
+    // Insert an unsafe intermediate slot without manually updating coverageDrawable.
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_STYLE)] =
+        std::make_shared<DrawableV2::RSSaveDrawable>(std::make_shared<uint32_t>(0));
+    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+    EXPECT_FALSE(coverageDrawable->IsFusedSkip());
+    coverageDrawable->OnSync();
+    EXPECT_FALSE(coverageDrawable->skipDraw_);
+    auto mesaFilter = std::static_pointer_cast<RSMESABlurShaderFilter>(
+        bgDrawingFilter->GetShaderFilterWithType(RSUIFilterType::MESA));
+    ASSERT_NE(mesaFilter, nullptr);
+    EXPECT_EQ(mesaFilter->GetPixelStretchParams(), nullptr);
+}
+
+/**
+ * @tc.name: FuzeDrawableSlotsTargetFilterGuards
+ * @tc.desc: FuzeDrawableSlots returns false for missing bgFilter, missing MESA, null coverage, and non-stretch.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSDrawableTest, FuzeDrawableSlotsTargetFilterGuards, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(-5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+
+    auto bgDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    auto coverageDrawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    ASSERT_TRUE(coverageDrawable->OnUpdate(node));
+
+    RSDrawable::Vec drawableVec;
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] = bgDrawable;
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = coverageDrawable;
+
+    // Missing background filter -> false.
+    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+
+    // Background drawing filter without MESA -> false.
+    auto nonMesaBg = std::make_shared<RSDrawingFilter>();
+    properties.GetEffectProperties().SetBackgroundFilter(nonMesaBg);
+    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+
+    // Restore valid MESA background filter; test null and non-stretch coverage NG filters.
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    properties.SetCoverageNGFilter(nullptr);
+    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+
+    properties.SetCoverageNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BLUR));
+    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
 }
 } // namespace OHOS::Rosen

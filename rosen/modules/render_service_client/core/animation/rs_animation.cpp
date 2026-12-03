@@ -360,7 +360,6 @@ void RSAnimation::OnResume()
     }
     RS_LOGI_LIMIT("Animation[%{public}" PRIu64 "] send resume", id_);
     RS_TRACE_NAME_FMT("Animation[%llu] send resume", id_);
-
     std::unique_ptr<RSCommand> command = std::make_unique<RSAnimationResume>(target->GetId(), id_);
     target->AddCommand(command, target->IsRenderServiceNode(), target->GetFollowType(), target->GetId());
     if (target->NeedForcedSendToRemote()) {

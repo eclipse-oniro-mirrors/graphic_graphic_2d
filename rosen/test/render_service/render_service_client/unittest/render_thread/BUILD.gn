@@ -15,8 +15,7 @@ import("//build/test.gni")
 import("//foundation/graphic/graphic_2d/ace_platforms.gni")
 import("//foundation/graphic/graphic_2d/graphic_config.gni")
 
-module_output_path =
-    "graphic_2d/graphic_2d/rosen_engine/render_service_client/pipeline"
+module_output_path = "graphic_2d/graphic_2d/rosen_engine/render_service_client/pipeline"
 
 ##############################  RSRenderClientRenderThreadTest  ##################################
 ohos_unittest("RSRenderClientRenderThreadTest") {
@@ -49,15 +48,14 @@ ohos_unittest("RSRenderClientRenderThreadTest") {
   ]
 
   deps = [
-    "$graphic_2d_root/rosen/modules/render_service_base:render_service_base_src",
-    "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
     "$graphic_2d_root/rosen/modules/render_service_client:render_service_client_src",
-    "$graphic_2d_root/rosen/test/render_service/render_service/unittest/pipeline:rs_test_common",
+    "$graphic_2d_root/rosen/modules/render_service_base:render_service_base_src",
+    "$graphic_2d_root/rosen/modules/render_service:librender_service",
+    "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
   ]
 
   subsystem_name = "graphic"
   external_deps = [
-    "ability_base:configuration",
     "ability_runtime:app_manager",
     "c_utils:utils",
     "eventhandler:libeventhandler",

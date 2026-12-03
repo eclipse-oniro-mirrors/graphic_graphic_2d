@@ -71,11 +71,6 @@ public:
     {
         RSNode::OnRemoveChildren();
     };
-
-    std::vector<PropertyId> GetModifierIds()
-    {
-        return RSNode::GetModifierIds();
-    };
 };
 
 /**

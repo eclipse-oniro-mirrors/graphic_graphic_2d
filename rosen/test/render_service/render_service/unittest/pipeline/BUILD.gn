@@ -1170,6 +1170,7 @@ ohos_unittest("RSMainThreadProfilerTest") {
     "$graphic_2d_root/rosen/modules/render_service_base/src/platform:platform",
   ]
   external_deps = [
+    "samgr:samgr_proxy",
     "eventhandler:libeventhandler",
     "c_utils:utils",
     "drivers_interface_display:display_commontype_idl_headers",
@@ -1759,6 +1760,7 @@ ohos_unittest("RSLayerSplitManagerTest") {
   ]
   defines = []
   external_deps = [
+    "samgr:samgr_proxy",
     "c_utils:utils",
     "drivers_interface_display:display_commontype_idl_headers",
     "egl:libEGL",

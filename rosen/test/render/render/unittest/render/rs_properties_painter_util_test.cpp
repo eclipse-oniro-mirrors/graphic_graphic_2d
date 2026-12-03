@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 
+#include "effect/rs_render_filter_base.h"
 #include "skia_adapter/skia_surface.h"
 #include "skia_image.h"
 #include "skia_image_info.h"
@@ -718,7 +719,15 @@ HWTEST_F(RSPropertiesPainterUtilTest, GetPixelStretchDirtyRect001, TestSize.Leve
     RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyPixelStretch, properties, true);
     EXPECT_TRUE(!properties.needFilter_);
 
-    properties.SetPixelStretch(Vector4f { 1.f, 1.f, 1.f, 1.f });
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(1.f);
+    psFilter->Setter<PixelStretchTopRenderTag>(1.f);
+    psFilter->Setter<PixelStretchRightRenderTag>(1.f);
+    psFilter->Setter<PixelStretchBottomRenderTag>(1.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
     RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyPixelStretch, properties, true);
     EXPECT_TRUE(!properties.needFilter_);
 }

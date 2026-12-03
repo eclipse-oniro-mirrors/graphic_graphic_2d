@@ -139,11 +139,6 @@ void RSUIDirector::Init(sptr<IRemoteObject>& connectToRenderRemote, std::shared_
     }
     GoResume();
     GoForeground();
-    if (isUniRenderEnabled_) {
-#ifdef RS_MODIFIERS_DRAW_ENABLE
-        InitHybridRender();
-#endif
-    }
 }
 
 void RSUIDirector::SetFlushEmptyCallback(FlushEmptyCallback flushEmptyCallback)
@@ -160,20 +155,6 @@ void RSUIDirector::SetFlushEmptyCallback(FlushEmptyCallback flushEmptyCallback)
         }
     }
 }
-#ifdef RS_MODIFIERS_DRAW_ENABLE
-void RSUIDirector::InitHybridRender()
-{
-    if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
-        return;
-    }
-    if (rsUIContext_ == nullptr) {
-        return;
-    }
-    if (auto transaction = rsUIContext_->GetRSTransaction()) {
-        transaction->SetCommitTransactionCallback(rsUIContext_->CreateCommitTransactionCallback());
-    }
-}
-#endif // RS_MODIFIERS_DRAW_ENABLE
 
 RSUIDirectorLifecycleState RSUIDirector::GetCurrentState() const
 {
