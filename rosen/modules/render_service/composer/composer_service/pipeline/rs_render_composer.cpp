@@ -997,11 +997,11 @@ void RSRenderComposer::Redraw(const sptr<Surface>& surface, const std::vector<st
     RS_LOGD_IF(DEBUG_COMPOSER, "RsDebug Redraw flush frame buffer start");
     bool forceCPU = RSBaseRenderEngine::NeedForceCPU(layers);
     std::shared_ptr<Drawing::ColorSpace> drawingColorSpace = nullptr;
-#ifdef USE_VIDEO_PROCESSING_ENGINE
-    GraphicColorGamut colorGamut = ComputeTargetColorGamut(layers);
     GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
     uint32_t targetWidth = composerScreenInfo_.phyWidth;
     uint32_t targetHeight = composerScreenInfo_.phyHeight;
+#ifdef USE_VIDEO_PROCESSING_ENGINE
+    GraphicColorGamut colorGamut = ComputeTargetColorGamut(layers);
     GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers, targetWidth, targetHeight);
     RS_LOGD_IF(DEBUG_COMPOSER, "Redraw computed target color gamut: %{public}d,"
         "pixel format: %{public}d, frame width: %{public}u, frame height: %{public}u",
