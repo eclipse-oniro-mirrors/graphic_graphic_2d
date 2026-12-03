@@ -734,10 +734,6 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, PauseVirtualMirrorOutputStates, TestSiz
     displayParams->displayMode_ = DisplayMode::MIRROR;
     displayParams->SetShouldPaint(true);
     displayParams->virtualScreenMuteStatus_ = true;
-    displayParams->recordSourceDisplayDrawable_.reset();
-    displayParams->recordWhiteListIds_.clear();
-    displayParams->recordSurfaceDrawables_.clear();
-    displayParams->hasPaintableRecordSurface_ = false;
     screenDrawable_->OnDraw(canvas);
     EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_ENGINE_NULL);
 

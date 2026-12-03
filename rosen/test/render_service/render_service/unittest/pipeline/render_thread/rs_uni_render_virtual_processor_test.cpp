@@ -1637,6 +1637,9 @@ HWTEST_F(RSUniRenderVirtualProcessorTest, SetVirtualScreenSizeTest, TestSize.Lev
     };
     expectRecordBufferSwap(ScreenRotation::ROTATION_90);
     expectRecordBufferSwap(ScreenRotation::ROTATION_270);
+    EXPECT_TRUE(virtualProcessor->hasWindowRecordSource_);
+    EXPECT_EQ(virtualProcessor->windowRecordRotation_, ScreenRotation::ROTATION_270);
+    EXPECT_EQ(virtualProcessor->windowRecordCorrection_, ScreenRotation::ROTATION_0);
 
     // A->B source replacement with a nonzero correction: B rotates 90 but corrects 90 back to 0, so
     // sizing must not swap. Reusing A's (zero) correction or ignoring the correction would swap.
@@ -2080,15 +2083,12 @@ HWTEST_F(RSUniRenderVirtualProcessorTest, SetScreenInfoForWindowRecord001, TestS
     ASSERT_TRUE(processor->surfaceFrames_.empty());
     EXPECT_EQ(processor->SetScreenInfoForWindowRecord(currentFrameRect, originalRect, 0.0f), GSERROR_OK);
 
-    // Phase 2: null-surface entries are skipped without failing the call.
+    // Phase 2: a null-surface entry is skipped without failing the call.
     SurfaceFrameConfig nullSurfaceConfig;
     nullSurfaceConfig.surface = nullptr;
     nullSurfaceConfig.frame = nullptr;
     processor->surfaceFrames_.push_back(std::move(nullSurfaceConfig));
-    SurfaceFrameConfig secondNullSurfaceConfig;
-    secondNullSurfaceConfig.surface = nullptr;
-    processor->surfaceFrames_.push_back(std::move(secondNullSurfaceConfig));
-    ASSERT_EQ(processor->surfaceFrames_.size(), 2u);
+    ASSERT_EQ(processor->surfaceFrames_.size(), 1u);
     EXPECT_EQ(processor->SetScreenInfoForWindowRecord(currentFrameRect, originalRect, 0.0f), GSERROR_OK);
 
     // Phase 3: a real surface accumulates the screen info and keeps the result successful.
@@ -2274,6 +2274,16 @@ HWTEST_F(RSUniRenderVirtualProcessorTest, PostProcess_SurfaceFrames, TestSize.Le
     virtualProcessor_->PostProcess();
     virtualProcessor_->isMirror_ = false;
 
+    // A record source takes the fence-merge arm even when this is not an ordinary mirror.
+    auto rasterFrame3 = std::make_unique<RSSurfaceFrameOhosRaster>(DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT);
+    SurfaceFrameConfig config3;
+    config3.frame = std::make_unique<RSRenderFrame>(rsSurface, std::move(rasterFrame3));
+    virtualProcessor_->surfaceFrames_.clear();
+    virtualProcessor_->surfaceFrames_.push_back(std::move(config3));
+    virtualProcessor_->hasWindowRecordSource_ = true;
+    EXPECT_NO_FATAL_FAILURE(virtualProcessor_->PostProcess());
+    virtualProcessor_->hasWindowRecordSource_ = false;
+
     virtualProcessor_->surfaceFrames_.clear();
     virtualProcessor_->renderEngine_ = nullptr;
 }
@@ -2407,6 +2417,70 @@ HWTEST_F(RSUniRenderVirtualProcessorTest, InitForRenderThread_OrdinaryExpandHDRC
 
     EXPECT_EQ(virtualProcessor_->renderFrameConfig_.format, GRAPHIC_PIXEL_FMT_RGBA_1010102);
     EXPECT_EQ(virtualProcessor_->renderFrameConfig_.colorGamut, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_BT2100_HLG);
+}
+
+/**
+ * @tc.name: InitForRenderThread_WindowRecordMirrorSourceKeepsSdrGamutTest001
+ * @tc.desc: A record-active real mirror-source output keeps the mirror SDR/P3 gamut instead of the
+ *           HDR cast gamut, and SetWindowRecordSource captures the record rotation and correction.
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSUniRenderVirtualProcessorTest, InitForRenderThread_WindowRecordMirrorSourceKeepsSdrGamutTest001,
+    TestSize.Level1)
+{
+    ASSERT_NE(virtualProcessor_, nullptr);
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(displayDrawable_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->renderParams_.get());
+    ASSERT_NE(params, nullptr);
+    auto outputDisplayParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->renderParams_.get());
+    ASSERT_NE(outputDisplayParams, nullptr);
+
+    // Real mirror-source screen and display drawables reachable from the output snapshots.
+    auto sourceScreenNode = std::make_shared<RSScreenRenderNode>(21, 22);
+    sourceScreenNode->InitRenderParams();
+    ASSERT_NE(sourceScreenNode->renderDrawable_, nullptr);
+    auto sourceScreenParams =
+        static_cast<RSScreenRenderParams*>(sourceScreenNode->renderDrawable_->GetRenderParams().get());
+    ASSERT_NE(sourceScreenParams, nullptr);
+    sourceScreenParams->SetNewColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
+
+    RSDisplayNodeConfig sourceConfig;
+    auto sourceDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(23, sourceConfig);
+    sourceDisplayNode->SetDisplayMode(DisplayMode::MIRROR);
+    sourceDisplayNode->InitRenderParams();
+    auto sourceDisplayDrawable = sourceDisplayNode->GetRenderDrawable();
+    ASSERT_NE(sourceDisplayDrawable, nullptr);
+    ASSERT_NE(sourceDisplayDrawable->GetRenderParams(), nullptr);
+    auto sourceDisplayParams =
+        static_cast<RSLogicalDisplayRenderParams*>(sourceDisplayDrawable->GetRenderParams().get());
+    ASSERT_NE(sourceDisplayParams, nullptr);
+    sourceDisplayParams->SetScreenRotation(ScreenRotation::ROTATION_90);
+
+    params->mirrorSourceDrawable_ = sourceScreenNode->GetRenderDrawable();
+    params->logicalDisplayNodeDrawables_ = { displayDrawable_->shared_from_this() };
+    outputDisplayParams->mirrorSourceDrawable_ = sourceDisplayDrawable;
+
+    // Record source true side: rotation and correction feed the record sizing path.
+    virtualProcessor_->SetWindowRecordSource(*sourceDisplayParams, *sourceScreenParams);
+    ASSERT_TRUE(virtualProcessor_->hasWindowRecordSource_);
+    EXPECT_EQ(virtualProcessor_->windowRecordRotation_, ScreenRotation::ROTATION_90);
+    EXPECT_EQ(virtualProcessor_->windowRecordCorrection_, ScreenRotation::ROTATION_0);
+
+    // Fixed 10-bit HDRPresent would cast to BT2100_HLG, but record retakes the mirror SDR/P3 gamut.
+    params->hasWindowRecordDisplay_ = true;
+    params->SetFixVirtualBuffer10Bit(true);
+    params->SetHDRPresent(true);
+    params->SetNewColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_NATIVE);
+    auto engine = RSUniRenderThread::Instance().uniRenderEngine_;
+    ASSERT_NE(engine, nullptr);
+    virtualProcessor_->InitForRenderThread(*screenDrawable_, engine);
+
+    EXPECT_EQ(virtualProcessor_->renderFrameConfig_.format, GRAPHIC_PIXEL_FMT_RGBA_1010102);
+    EXPECT_EQ(virtualProcessor_->renderFrameConfig_.colorGamut, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
+    // The shared mirror-source drawable also supplies the fence-merge target for record output.
+    EXPECT_EQ(virtualProcessor_->mirroredScreenNodeId_, sourceScreenNode->GetId());
 }
 
 /**
@@ -2833,7 +2907,7 @@ HWTEST_F(RSUniRenderVirtualProcessorTest, CopyToSecondarySurfacesTest002, TestSi
 
 /**
  * @tc.name: FlushAllSurfaces_MultiSurface
- * @tc.desc: Test FlushAllSurfaces with multiple surfaces
+ * @tc.desc: Test FlushAllSurfaces with multiple surfaces, including the record fence-merge flag
  * @tc.type: FUNC
  */
 HWTEST_F(RSUniRenderVirtualProcessorTest, FlushAllSurfaces_MultiSurface, TestSize.Level1)
@@ -2858,6 +2932,12 @@ HWTEST_F(RSUniRenderVirtualProcessorTest, FlushAllSurfaces_MultiSurface, TestSiz
     virtualProcessor_->FlushAllSurfaces();
     virtualProcessor_->needsOffscreenRender_ = true;
     virtualProcessor_->FlushAllSurfaces();
+    // A record output is not a mirror but still merges hardware-enabled fences on the multi-surface path.
+    // The merged result is not observable here: raster frames carry no acquire fence, so the merge only
+    // receives an invalid fence.
+    virtualProcessor_->hasWindowRecordSource_ = true;
+    EXPECT_NO_FATAL_FAILURE(virtualProcessor_->FlushAllSurfaces());
+    virtualProcessor_->hasWindowRecordSource_ = false;
     virtualProcessor_->surfaceFrames_.clear();
 }
 

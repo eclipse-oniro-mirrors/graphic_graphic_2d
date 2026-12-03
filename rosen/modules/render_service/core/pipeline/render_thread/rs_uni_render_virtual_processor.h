@@ -178,12 +178,10 @@ private:
     Drawing::Rect visibleRect_;
     ScreenId virtualScreenId_ = INVALID_SCREEN_ID;
     NodeId mirroredScreenNodeId_ = INVALID_NODEID;
-    bool mergeHardwareEnabledFence_ = false;
     // Record source resolved on the screen path for this frame; never set by ordinary mirror.
     bool hasWindowRecordSource_ = false;
     ScreenRotation windowRecordRotation_ = ScreenRotation::ROTATION_0;
     ScreenRotation windowRecordCorrection_ = ScreenRotation::ROTATION_0;
-    NodeId windowRecordScreenNodeId_ = INVALID_NODEID;
     std::shared_ptr<RSSLRScaleFunction> slrManager_ = nullptr;
     bool drawMirrorCopy_ = false;
     bool displaySkipInMirror_ = false;

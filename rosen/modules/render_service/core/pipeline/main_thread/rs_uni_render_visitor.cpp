@@ -150,6 +150,15 @@ std::unordered_set<NodeId> RSUniRenderVisitor::allBlackList_;
 std::unordered_set<NodeId> RSUniRenderVisitor::allWhiteList_;
 bool RSUniRenderVisitor::isLastFrameRotating_ = false;
 
+void RSUniRenderVisitor::SynchronizeMirrorSources(const RSRenderNodeMap& nodeMap)
+{
+    nodeMap.TraverseScreenNodes([](const std::shared_ptr<RSScreenRenderNode>& node) {
+        if (node != nullptr) {
+            node->PublishMirrorSourcesFromDisplays();
+        }
+    });
+}
+
 RSUniRenderVisitor::RSUniRenderVisitor()
     : hwcVisitor_(std::make_unique<RSUniHwcVisitor>(*this)),
       curSurfaceDirtyManager_(std::make_shared<RSDirtyRegionManager>())
@@ -157,10 +166,11 @@ RSUniRenderVisitor::RSUniRenderVisitor()
     PartialRenderOptionInit();
     auto mainThread = RSMainThread::Instance();
     renderEngine_ = mainThread->GetRenderEngine();
+    SynchronizeMirrorSources(mainThread->GetContext().GetNodeMap());
     hasMirrorDisplay_ = mainThread->HasMirrorDisplay();
     hasMirrorUsedInDirtyRegion_ = RSUniDirtyComputeUtil::HasMirrorDisplay();
     hasMirrorUsedInSpecialLayer_ =
-        RSSpecialLayerUtils::HasMirrorDisplay(RSMainThread::Instance()->GetContext().GetNodeMap());
+        RSSpecialLayerUtils::HasMirrorDisplay(mainThread->GetContext().GetNodeMap());
     // when occlusion enabled is false, subTree do not skip, but not influence visible region
     isOcclusionEnabled_ = RSSystemProperties::GetOcclusionEnabled();
     isDrawingCacheEnabled_ = RSSystemParameters::GetDrawingCacheEnabled();
@@ -937,16 +947,6 @@ bool RSUniRenderVisitor::InitLogicalDisplayInfo(RSLogicalDisplayRenderNode& node
     curLogicalDisplayNode_->SetHasCaptureWindow(false);
     occlusionSurfaceOrder_ = TOP_OCCLUSION_SURFACES_NUM;
     DisplayMode displayMode = curLogicalDisplayNode_->GetDisplayMode();
-    auto mirrorSourceNode = curLogicalDisplayNode_->GetMirrorSource().lock();
-    auto mirrorSourceScreenNode = mirrorSourceNode ?
-        std::static_pointer_cast<RSScreenRenderNode>(mirrorSourceNode->GetParent().lock()) : nullptr;
-    if (displayMode == DisplayMode::MIRROR && mirrorSourceScreenNode) {
-        curScreenNode_->SetIsMirrorScreen(true);
-        curScreenNode_->SetMirrorSource(mirrorSourceScreenNode);
-    } else {
-        curScreenNode_->SetIsMirrorScreen(false);
-        curScreenNode_->ResetMirrorSource();
-    }
     UpdateCompositeType(*curScreenNode_, displayMode);
     curLogicalDisplayNode_->SetCompositeType(curScreenNode_->GetCompositeType());
     curScreenNode_->GetLogicalDisplayNodeDrawables().push_back(curLogicalDisplayNode_->GetRenderDrawable());
