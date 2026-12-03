@@ -85,20 +85,7 @@ public:
     {
         return hasWindowRecordDisplay_;
     }
-    // Effective white list of this screen, selected on the RS main thread in
-    // RSScreenRenderNode::UpdateRenderParams: either the per-frame id snapshot of a record-active
-    // display child, or the screen property white list -- one source or the other, never merged.
-    // Feeds the special-layer state checks only; window-record capture replaces the special-layer
-    // white list with its own record list afterward.
-    const std::unordered_set<NodeId>& GetEffectiveWhiteList() const
-    {
-        return effectiveWhiteList_;
-    }
-    void SetEffectiveWhiteList(std::unordered_set<NodeId> effectiveWhiteList)
-    {
-        effectiveWhiteList_ = std::move(effectiveWhiteList);
-        needSync_ = true;
-    }
+    void SetHasWindowRecordDisplay(bool hasWindowRecordDisplay);
     bool IsFirstVisitCrossNodeDisplay() const
     {
         return isFirstVisitCrossNodeDisplay_;
@@ -319,7 +306,6 @@ private:
     HdrStatus screenHDRStatus_ = HdrStatus::NO_HDR;
     bool isMirrorScreen_ = false;
     bool hasWindowRecordDisplay_ = false;
-    std::unordered_set<NodeId> effectiveWhiteList_ = {};
     bool isFirstVisitCrossNodeDisplay_ = false;
     bool hasChildCrossNode_ = false;
     bool isMainAndLeashSurfaceDirty_ = false;

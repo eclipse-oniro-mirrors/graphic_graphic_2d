@@ -684,7 +684,6 @@ void RSMainThread::Init(const std::shared_ptr<AppExecFwk::EventHandler>& handler
         WaitUntilUnmarshallingTaskFinished();
         ProcessCommand();
         RSLayerSplitManager::GetInstance()->MoveSplitSurfaceNode();
-        PublishWindowRecordMirrorSources();
         RsFrameBlurPredict::GetInstance().AdjustCurrentFrameDrawLargeAreaBlurFrequencyPredictively();
         UpdateSubSurfaceCnt();
         Animate(timestamp_);
@@ -1601,20 +1600,6 @@ void RSMainThread::ProcessCommand()
             break;
     }
     context_->purgeType_ = RSContext::PurgeType::NONE;
-}
-
-void RSMainThread::PublishWindowRecordMirrorSources()
-{
-    if (!context_) {
-        return;
-    }
-    // Publication must happen after tree updates and before animation/HWC/visitor construction so
-    // every mirror consumer observes the record-owned relation for the same frame.
-    context_->GetMutableNodeMap().TraverseScreenNodes([](const std::shared_ptr<RSScreenRenderNode>& screenNode) {
-        if (screenNode != nullptr) {
-            screenNode->PublishWindowRecordMirrorSource();
-        }
-    });
 }
 
 void RSMainThread::UpdateSubSurfaceCnt()
