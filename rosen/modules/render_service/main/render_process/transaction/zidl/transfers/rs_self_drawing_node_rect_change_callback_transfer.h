@@ -60,10 +60,15 @@ private:
 class SelfDrawingNodeRectChangeCallbackReply
     : public RSIpcPersistenceReplyBase<SelfDrawingNodeRectChangeCallbackReply> {
 public:
-    explicit SelfDrawingNodeRectChangeCallbackReply(int32_t result = Detail::REPLY_RESULT_PENDING)
+    explicit SelfDrawingNodeRectChangeCallbackReply(int32_t result)
         : result_(result) {}
 
-    int32_t GetResult() const { return result_; }
+    static std::shared_ptr<SelfDrawingNodeRectChangeCallbackReply> CreateForUnmarshalling()
+    {
+        return std::make_shared<SelfDrawingNodeRectChangeCallbackReply>(ERR_OK);
+    }
+
+    int32_t GetResult() const override { return result_; }
 
     bool Marshalling(Parcel& parcel) const override;
     bool Unmarshalling(Parcel& parcel) override;
@@ -74,7 +79,7 @@ public:
     SelfDrawingNodeRectChangeCallbackReply& operator=(SelfDrawingNodeRectChangeCallbackReply&&) = delete;
 
 private:
-    int32_t result_ = Detail::REPLY_RESULT_PENDING;
+    int32_t result_;
 };
 
 class SelfDrawingNodeRectChangeCallbackTransfer final
@@ -92,21 +97,13 @@ public:
     bool IsPersistent() const override { return true; }
     bool IsSync() const override { return true; }
     FanoutPolicy GetFanoutPolicy() const override { return FanoutPolicy::FAIL_FAST; }
-    int32_t GetReplyResult() const override
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        return replyData_ ? replyData_->GetResult() : Detail::REPLY_RESULT_PENDING;
-    }
 
     bool Apply(const sptr<RSRenderPipelineAgent>& agent) override;
+    int32_t ExtractResult() const override;
 
     bool ProxyMarshalling(Parcel& parcel) const override;
     [[nodiscard]] static std::shared_ptr<SelfDrawingNodeRectChangeCallbackTransfer> StubUnmarshalling(
         Parcel& parcel, uint32_t maxEntries, int32_t& errCode);
-    std::shared_ptr<RSIpcTransferBase> CopyTransfer() const override
-    {
-        return std::make_shared<SelfDrawingNodeRectChangeCallbackTransfer>(inputs_);
-    }
     void ClearPid(pid_t pid) override;
 
     SelfDrawingNodeRectChangeCallbackTransfer(const SelfDrawingNodeRectChangeCallbackTransfer&) = delete;
@@ -119,7 +116,7 @@ protected:
 
 private:
     static constexpr bool registered_ = true;
-    friend struct TransferRegistrationChecker<SelfDrawingNodeRectChangeCallbackTransfer>;
+    friend struct Detail::TransferRegistrationChecker<SelfDrawingNodeRectChangeCallbackTransfer>;
     std::map<pid_t, std::shared_ptr<SelfDrawingNodeRectChangeCallbackInput>> inputs_;
 };
 
@@ -148,10 +145,15 @@ private:
 class UnRegisterSelfDrawingNodeRectChangeCallbackReply
     : public RSIpcPersistenceReplyBase<UnRegisterSelfDrawingNodeRectChangeCallbackReply> {
 public:
-    explicit UnRegisterSelfDrawingNodeRectChangeCallbackReply(int32_t result = Detail::REPLY_RESULT_PENDING)
+    explicit UnRegisterSelfDrawingNodeRectChangeCallbackReply(int32_t result)
         : result_(result) {}
 
-    int32_t GetResult() const { return result_; }
+    static std::shared_ptr<UnRegisterSelfDrawingNodeRectChangeCallbackReply> CreateForUnmarshalling()
+    {
+        return std::make_shared<UnRegisterSelfDrawingNodeRectChangeCallbackReply>(ERR_OK);
+    }
+
+    int32_t GetResult() const override { return result_; }
 
     bool Marshalling(Parcel& parcel) const override;
     bool Unmarshalling(Parcel& parcel) override;
@@ -164,7 +166,7 @@ public:
         UnRegisterSelfDrawingNodeRectChangeCallbackReply&&) = delete;
 
 private:
-    int32_t result_ = Detail::REPLY_RESULT_PENDING;
+    int32_t result_;
 };
 
 class UnRegisterSelfDrawingNodeRectChangeCallbackTransfer final
@@ -186,18 +188,10 @@ public:
     bool IsPersistent() const override { return true; }
     bool IsSync() const override { return true; }
     FanoutPolicy GetFanoutPolicy() const override { return FanoutPolicy::FAIL_FAST; }
-    int32_t GetReplyResult() const override
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        return replyData_ ? replyData_->GetResult() : Detail::REPLY_RESULT_PENDING;
-    }
 
     bool Apply(const sptr<RSRenderPipelineAgent>& agent) override;
+    int32_t ExtractResult() const override;
     bool ProxyMarshalling(Parcel& parcel) const override;
-    std::shared_ptr<RSIpcTransferBase> CopyTransfer() const override
-    {
-        return std::make_shared<UnRegisterSelfDrawingNodeRectChangeCallbackTransfer>(inputData_);
-    }
     void ClearPid(pid_t) override {}
 
     UnRegisterSelfDrawingNodeRectChangeCallbackTransfer(
@@ -214,7 +208,7 @@ protected:
 
 private:
     static constexpr bool registered_ = true;
-    friend struct TransferRegistrationChecker<UnRegisterSelfDrawingNodeRectChangeCallbackTransfer>;
+    friend struct Detail::TransferRegistrationChecker<UnRegisterSelfDrawingNodeRectChangeCallbackTransfer>;
     std::shared_ptr<UnRegisterSelfDrawingNodeRectChangeCallbackInput> inputData_;
 };
 

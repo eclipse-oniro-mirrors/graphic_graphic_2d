@@ -47,7 +47,10 @@ public:
     bool OnUpdate(const RSRenderNode& content) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
-
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
     /**
      * @brief Called every frame during Prepare phase for all color pickers
      * @param darkMode Whether current system is in dark color mode

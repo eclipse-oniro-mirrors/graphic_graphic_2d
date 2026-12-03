@@ -25,12 +25,14 @@ class RSDepthRenderNodeDrawable : public RSRenderNodeDrawable {
 public:
     ~RSDepthRenderNodeDrawable() override = default;
     static RSRenderNodeDrawable::Ptr OnGenerate(std::shared_ptr<const RSRenderNode> node);
-
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
     RSRenderNodeDrawableType GetDrawableType() const override
     {
         return RSRenderNodeDrawableType::DEPTH_NODE_DRAWABLE;
     }
-
     void OnDraw(Drawing::Canvas& canvas) override;
     void OnCapture(Drawing::Canvas& canvas) override;
 

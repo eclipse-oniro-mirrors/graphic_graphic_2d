@@ -33,7 +33,6 @@ namespace OHOS {
 namespace ColorManager {
 #define DIMES_3 3
 #define DIMES_2 2
-#define DIMES_9 9
 
 using Vector3 = std::array<float, DIMES_3>;
 using Matrix3x3 = std::array<Vector3, DIMES_3>;

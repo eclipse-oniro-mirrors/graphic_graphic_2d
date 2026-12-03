@@ -296,7 +296,7 @@ public:
     {
         return hardCursorDrawableVec_;
     }
-    
+
     void SetPendingScreenRefreshRate(uint32_t rate)
     {
         pendingScreenRefreshRate_ = rate;
@@ -349,6 +349,22 @@ public:
         watermarkColCount_ = colCount;
     }
 
+    uint32_t GetWatermarkRowCount() const
+    {
+        return watermarkRowCount_;
+    }
+
+    uint32_t GetWatermarkColCount() const
+    {
+        return watermarkColCount_;
+    }
+
+    uint32_t GetWatermarkRowCount(const std::string& name) const;
+    uint32_t GetWatermarkColCount(const std::string& name) const;
+
+    void SetWatermarks(std::unordered_map<std::string, std::pair<std::shared_ptr<Drawing::Image>, pid_t>>& watermarks,
+        std::unordered_map<std::string, std::pair<uint32_t, uint32_t>>& gridCounts);
+
     void SetUifirstScale(float scaleFactor)
     {
         // scaleFactor must in (0,1]
@@ -369,23 +385,7 @@ public:
         // scaleFactor must in (0,1]
         return ROSEN_GNE(uifirstScale_, 0.0f) && ROSEN_LE(uifirstScale_, 1.0f) ? uifirstScale_ : 1.0f;
     }
-
-    uint32_t GetWatermarkRowCount() const
-    {
-        return watermarkRowCount_;
-    }
-
-    uint32_t GetWatermarkColCount() const
-    {
-        return watermarkColCount_;
-    }
-
-    uint32_t GetWatermarkRowCount(const std::string& name) const;
-    uint32_t GetWatermarkColCount(const std::string& name) const;
-
-    void SetWatermarks(std::unordered_map<std::string, std::pair<std::shared_ptr<Drawing::Image>, pid_t>>& watermarks,
-        std::unordered_map<std::string, std::pair<uint32_t, uint32_t>>& gridCounts);
-
+ 	 
     void SetOcclusionEnabled(bool isOcclusionEnabled)
     {
         isOcclusionEnabled_ = isOcclusionEnabled;

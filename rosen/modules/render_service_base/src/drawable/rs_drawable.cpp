@@ -29,6 +29,7 @@
 
 namespace OHOS::Rosen {
 using namespace TemplateUtils;
+
 namespace {
 using namespace DrawableV2;
 
@@ -149,7 +150,7 @@ static const std::array<RSDrawable::Generator, GEN_LUT_SIZE> g_drawableGenerator
     // Restore state
     nullptr,                                                         // RESTORE_CLIP_TO_BOUNDS
     RSOverlayNGShaderDrawable::OnGenerate,                           // OVERLAY_NG_SHADER,
-    RSEndBlenderDrawable::OnGenerate,                                // RESTORE_BLENDER,
+    RSEndBlenderDrawable::OnGenerate,                                // RESTORE_BLEND_MODE,
     RSForegroundFilterRestoreDrawable::OnGenerate,                   // RESTORE_FOREGROUND_FILTER
     nullptr,                                                         // RESTORE_ALL,
 };
@@ -157,7 +158,6 @@ static const std::array<RSDrawable::Generator, GEN_LUT_SIZE> g_drawableGenerator
 inline static bool HasPropertyDrawableInRange(
     const RSDrawable::Vec& drawableVec, RSDrawableSlot begin, RSDrawableSlot end) noexcept
 {
-    // Note: the loop range is [begin, end], both end is included.
     auto beginIt = drawableVec.lower_bound(static_cast<int8_t>(begin));
     auto endIt = drawableVec.upper_bound(static_cast<int8_t>(end));
     return std::any_of(beginIt, endIt, [](const auto& drawablePair) {
@@ -171,7 +171,7 @@ static uint8_t CalculateDrawableVecStatus(RSRenderNode& node, const RSDrawable::
     bool nodeNotEmpty = false;
     auto& properties = node.GetRenderProperties();
 
-    // ClipToBounds if either 1. is surface node, 2. has explicit clip properties, 3. has blend mode
+    // ClipToBounds if either 1. is surface node, 2. has explicit clip properties, 3. has blend mode or blender
     bool shouldClipToBounds = node.IsInstanceOf<RSSurfaceRenderNode>() || properties.GetClipToBounds() ||
                               properties.GetClipToRRect() || properties.GetClipBounds() != nullptr ||
                               properties.GetColorBlendMode() != static_cast<int>(RSColorBlendMode::NONE) ||
@@ -230,12 +230,12 @@ inline static void SaveRestoreHelper(RSDrawable::Vec& drawableVec, RSDrawableSlo
     }
     if (type == RSPaintFilterCanvas::kCanvas) {
         auto count = std::make_shared<uint32_t>(std::numeric_limits<uint32_t>::max());
-        drawableVec[static_cast<int8_t>(slot1)] = std::make_unique<RSSaveDrawable>(count);
-        drawableVec[static_cast<int8_t>(slot2)] = std::make_unique<RSRestoreDrawable>(count);
+        drawableVec[static_cast<size_t>(slot1)] = std::make_unique<RSSaveDrawable>(count);
+        drawableVec[static_cast<size_t>(slot2)] = std::make_unique<RSRestoreDrawable>(count);
     } else {
         auto status = std::make_shared<RSPaintFilterCanvas::SaveStatus>();
-        drawableVec[static_cast<int8_t>(slot1)] = std::make_unique<RSCustomSaveDrawable>(status, type);
-        drawableVec[static_cast<int8_t>(slot2)] = std::make_unique<RSCustomRestoreDrawable>(status);
+        drawableVec[static_cast<size_t>(slot1)] = std::make_unique<RSCustomSaveDrawable>(status, type);
+        drawableVec[static_cast<size_t>(slot2)] = std::make_unique<RSCustomRestoreDrawable>(status);
     }
 }
 
@@ -283,6 +283,7 @@ static void OptimizeBoundsSaveRestore(RSRenderNode& node, RSDrawable::Vec& drawa
             findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::CLIP_TO_BOUNDS)));
         assignOrEraseOnAccess(drawableVec, static_cast<int8_t>(RSDrawableSlot::FG_RESTORE_BOUNDS),
             findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::BG_RESTORE_BOUNDS)));
+
         return;
     }
 
@@ -507,7 +508,7 @@ bool RSDrawable::UpdateDirtySlots(
         } else if (auto& generator = g_drawableGeneratorLut[static_cast<int>(slot)]) {
             // If the slot is not created, call OnGenerate
             if (auto drawable = generator(node)) {
-                drawableVec[static_cast<int8_t>(slot)] = std::move(drawable);
+                drawableVec[static_cast<size_t>(slot)] = std::move(drawable);
                 drawableAddedOrRemoved = true;
             }
         }
@@ -523,7 +524,7 @@ bool RSDrawable::UpdateDirtySlots(
     return drawableAddedOrRemoved;
 }
 
-void RSDrawable::ResetPixelStretchSlot(const RSRenderNode &node, Vec &drawableVec)
+void RSDrawable::ResetPixelStretchSlot(const RSRenderNode &node, const Vec &drawableVec)
 {
     auto &sptrStretchDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::PIXEL_STRETCH));
     if (sptrStretchDrawable) {
@@ -534,16 +535,16 @@ void RSDrawable::ResetPixelStretchSlot(const RSRenderNode &node, Vec &drawableVe
     }
 }
 
-bool RSDrawable::CanFusePixelStretch(Vec &drawableVec)
+bool RSDrawable::CanFusePixelStretch(const Vec &drawableVec)
 {
     if (!findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)) ||
         !findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::PIXEL_STRETCH))) {
-            return false;
+        return false;
     }
 
     auto itStart = static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER) + 1;
     auto itEnd = static_cast<int8_t>(RSDrawableSlot::PIXEL_STRETCH);
-    // we do not fuze if drawableSlots between BACKGROUND_FILTER and PIXEL_STRETCH exist
+    // We do not fuze if drawableSlots between BACKGROUND_FILTER and PIXEL_STRETCH exist
     for (auto it = itStart; it < itEnd; ++it) {
         if (!fuzeStretchBlurSafeList.count(static_cast<RSDrawableSlot>(it)) && findMapValueRef(drawableVec, it)) {
             return false;
@@ -576,7 +577,7 @@ bool RSDrawable::FuzeDrawableSlots(const RSRenderNode& node, Vec& drawableVec)
     auto itEnd = static_cast<int8_t>(RSDrawableSlot::PIXEL_STRETCH);
     // We do not fuze if drawableSlots between BACKGROUND_FILTER and PIXEL_STRETCH exist
     for (auto it = itStart; it < itEnd; ++it) {
-        if (!fuzeStretchBlurSafeList.count(static_cast<RSDrawableSlot>(it)) && drawableVec[it]) {
+        if (!fuzeStretchBlurSafeList.count(static_cast<RSDrawableSlot>(it)) && findMapValueRef(drawableVec, it)) {
             return false;
         }
     }
@@ -595,7 +596,7 @@ void RSDrawable::UpdateSaveRestore(RSRenderNode& node, Vec& drawableVec, uint8_t
     // Step 3: Universal save/clip/restore optimization
 
     // Step 3.1: calculate new drawable map status
-    auto drawableVecStatusOld = drawableVecStatus;
+    auto drawableVecStatusOld = drawableVecStatus; // only to reserve DRAWABLE_VEC_NEED_CLEAR
     auto drawableVecStatusNew = CalculateDrawableVecStatus(node, drawableVec);
     drawableVecStatusNew = drawableVecStatusNew | (drawableVecStatusOld & DRAWABLE_VEC_NEED_CLEAR);
 

@@ -1094,7 +1094,6 @@ void RSEffectProperties::GenerateMaterialFilter()
         RS_OPTIONAL_TRACE_NAME_FMT("FROSTED_GLASS skip = %d dump: %s",
             static_cast<int>(GetMaterialNGFilter()->CanSkipFrame()),
             (GetMaterialNGFilter()->Dump(dumpStr), dumpStr.c_str()));
-        filter->SetSkipFrame(GetMaterialNGFilter()->CanSkipFrame());
     }
     GetFilterEffect().materialFilter_ = filter;
 }
@@ -1204,6 +1203,7 @@ std::shared_ptr<RSFilter> RSEffectProperties::GenerateLightBlurFilter(float radi
     }
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(radius));
     originalFilter->SetFilterType(RSFilter::BLUR);
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     return originalFilter;
 }
 
@@ -1236,6 +1236,7 @@ std::shared_ptr<RSFilter> RSEffectProperties::GenerateMaterialLightBlurFilter(
 
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(radius));
     originalFilter->SetFilterType(RSFilter::MATERIAL);
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     return originalFilter;
 }
 
@@ -1287,6 +1288,7 @@ void RSEffectProperties::GenerateBackgroundBlurFilter()
         }
     }
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(GetBackgroundBlurRadiusX()));
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     GetFilterEffect().backgroundFilter_ = originalFilter;
     GetFilterEffect().backgroundFilter_->SetFilterType(RSFilter::BLUR);
 }
@@ -1302,6 +1304,7 @@ void RSEffectProperties::GenerateBackgroundFuzedBlurFilter()
     }
     std::shared_ptr<RSDrawingFilter> originalFilter = std::make_shared<RSDrawingFilter>(mesaBlurShaderFilter);
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(GetBackgroundBlurRadiusX()));
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     GetFilterEffect().backgroundFilter_ = originalFilter;
     GetFilterEffect().backgroundFilter_->SetFilterType(RSFilter::BLUR);
 }
@@ -1376,6 +1379,7 @@ void RSEffectProperties::ComposeBackgroundMaterialBlurFilter(
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(GetBackgroundBlurRadius()));
     originalFilter->SetSaturationForHPS(GetBackgroundBlurSaturation());
     originalFilter->SetBrightnessForHPS(GetBackgroundBlurBrightness());
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     GetFilterEffect().backgroundFilter_ = originalFilter;
     GetFilterEffect().backgroundFilter_->SetFilterType(RSFilter::MATERIAL);
 }
@@ -1406,6 +1410,7 @@ void RSEffectProperties::GenerateBackgroundMaterialFuzedBlurFilter()
         GetBackgroundBlurColorMode(), GetBackgroundBlurMaskColor());
     originalFilter = originalFilter->Compose(std::static_pointer_cast<RSRenderFilterParaBase>(maskColorShaderFilter));
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(GetBackgroundBlurRadius()));
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     GetFilterEffect().backgroundFilter_ = originalFilter;
     GetFilterEffect().backgroundFilter_->SetFilterType(RSFilter::MATERIAL);
 }
@@ -1434,6 +1439,13 @@ void RSEffectProperties::GenerateAIBarFilter()
     }
     GetFilterEffect().backgroundFilter_ = originalFilter;
     GetFilterEffect().backgroundFilter_->SetFilterType(RSFilter::AIBAR);
+    // AIBar declares its own cache policy here: the scheduling behaviour is
+    // bound to this filter by declaration, not by FilterType lookup. AIBar
+    // also has no filter-local gating parameters: it is always allowed to skip.
+    // The scheduling decision (large area, interval, HWC reuse) stays in
+    // AIBarCachePolicy.
+    originalFilter->SetCachePolicy(FilterCachePolicyType::AIBAR);
+    originalFilter->SetSkipFrame(true);
 }
 
 void RSEffectProperties::GenerateWaterRippleFilter()
@@ -1518,6 +1530,7 @@ void RSEffectProperties::GenerateCompositingBlurFilter()
     }
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(GetCompositingBlurRadiusX()));
     originalFilter->SetFilterType(RSFilter::BLUR);
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     SetCompositingFilter(originalFilter);
 }
 
@@ -1533,6 +1546,7 @@ void RSEffectProperties::GenerateCompositingFuzedBlurFilter()
     std::shared_ptr<RSDrawingFilter> originalFilter = std::make_shared<RSDrawingFilter>(mesaBlurShaderFilter);
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(GetCompositingBlurRadiusX()));
     originalFilter->SetFilterType(RSFilter::BLUR);
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     SetCompositingFilter(originalFilter);
 }
 
@@ -1611,6 +1625,7 @@ void RSEffectProperties::ComposeCompositingMaterialBlurFilter(
     originalFilter->SetSaturationForHPS(GetCompositingBlurSaturation());
     originalFilter->SetBrightnessForHPS(GetCompositingBlurBrightness());
     originalFilter->SetFilterType(RSFilter::MATERIAL);
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     SetCompositingFilter(originalFilter);
 }
 
@@ -1641,6 +1656,7 @@ void RSEffectProperties::GenerateCompositingMaterialFuzedBlurFilter()
     originalFilter = originalFilter->Compose(std::static_pointer_cast<RSRenderFilterParaBase>(maskColorShaderFilter));
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(GetCompositingBlurRadius()));
     originalFilter->SetFilterType(RSFilter::MATERIAL);
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     SetCompositingFilter(originalFilter);
 }
 
@@ -1673,7 +1689,6 @@ void RSEffectProperties::ComposeNGRenderFilter(std::shared_ptr<RSFilter>& origin
             RS_OPTIONAL_TRACE_NAME_FMT("FROSTED_GLASS_BLUR skip = %d dump: %s",
                 static_cast<int>(filter->CanSkipFrame()),
                 (filter->Dump(dumpStr), dumpStr.c_str()));
-            originDrawingFilter->SetSkipFrame(filter->CanSkipFrame());
         }
     }
     originFilter = originDrawingFilter;

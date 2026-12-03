@@ -643,4 +643,36 @@ HWTEST_F(RSRenderModifierNGTest, FindPropertyType006, TestSize.Level1)
     // nullptr stored in map matches nullptr target
     EXPECT_EQ(modifier->FindPropertyType(nullTarget), ModifierNG::RSPropertyType::BOUNDS);
 }
+
+/**
+ * @tc.name: RSRenderModifierGetMemorySizeEmpty
+ * @tc.desc: A modifier with no properties reports exactly sizeof(RSRenderModifier).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderModifierNGTest, RSRenderModifierGetMemorySizeEmpty, TestSize.Level1)
+{
+    auto modifier = std::make_shared<ModifierNG::RSAlphaRenderModifier>();
+    ASSERT_NE(modifier, nullptr);
+    EXPECT_EQ(modifier->GetPropertySize(), 0u);
+    EXPECT_EQ(modifier->GetMemorySize(), sizeof(ModifierNG::RSRenderModifier));
+}
+
+/**
+ * @tc.name: RSRenderModifierGetMemorySizeWithProperty
+ * @tc.desc: GetMemorySize equals sizeof(RSRenderModifier) plus the attached property size.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderModifierNGTest, RSRenderModifierGetMemorySizeWithProperty, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderProperty<float>>();
+    ASSERT_GT(property->GetSize(), 0u);
+    auto modifier = std::make_shared<ModifierNG::RSAlphaRenderModifier>();
+    modifier->AttachProperty(ModifierNG::RSPropertyType::ALPHA, property);
+ 
+    EXPECT_EQ(modifier->GetPropertySize(), property->GetSize());
+    EXPECT_EQ(modifier->GetMemorySize(), sizeof(ModifierNG::RSRenderModifier) + property->GetSize());
+    EXPECT_GT(modifier->GetMemorySize(), sizeof(ModifierNG::RSRenderModifier));
+}
 } // namespace OHOS::Rosen

@@ -413,10 +413,6 @@ private:
     static void NotifyUIContextMessageReceived(uint32_t messageId);
     static void NotifyUIContextMessageProcessed(uint32_t messageId);
 
-#ifdef RS_MODIFIERS_DRAW_ENABLE
-    void InitHybridRender();
-#endif
-
     RSUIDirector() = default;
     RSUIDirector(const RSUIDirector&) = delete;
     RSUIDirector(const RSUIDirector&&) = delete;

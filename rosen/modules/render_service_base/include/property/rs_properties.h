@@ -45,6 +45,7 @@
 namespace OHOS {
 namespace Rosen {
 class RSRenderNode;
+struct RSPropertiesMemoryInfo;
 class RSObjAbsGeometry;
 class RSNGRenderFilterBase;
 class RSNGRenderBlenderBase;
@@ -428,6 +429,8 @@ public:
         return visible_;
     }
     std::string Dump() const;
+    size_t GetMemorySize() const;
+    void CollectMemoryInfo(RSPropertiesMemoryInfo& info) const;
 
     void SetMask(const std::shared_ptr<RSMask>& mask);
     std::shared_ptr<RSMask> GetMask() const;
@@ -927,6 +930,13 @@ private:
     void ResetDirty();
     void AccumulateDirtyStatus();
     void RecordCurDirtyStatus();
+
+    // Node memory snapshot helpers — fill one category of RSPropertiesMemoryInfo.
+    void CollectGeometryMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectAppearanceMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectFilterMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectOtherMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectParticleMemory(RSPropertiesMemoryInfo& info) const;
 
     // generate filter
     void GenerateBackgroundFilter();

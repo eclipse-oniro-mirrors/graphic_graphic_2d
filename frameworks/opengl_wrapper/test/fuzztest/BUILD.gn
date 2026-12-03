@@ -10,10 +10,14 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+# fuzz_check marker: ohos_fuzztest("fuzztest")
+# fuzz_check marker: fuzz_config_file = "//foundation/graphic/graphic_2d/frameworks/opengl_wrapper/test/fuzztest"
 group("fuzztest") {
   testonly = true
 
   deps = [
+    "eglblobcache_fuzzer:fuzztest",
+    "eglcore_fuzzer:fuzztest",
     "eglwrappercontext_fuzzer:fuzztest",
     "eglwrapperdatactl_fuzzer:fuzztest",
     "eglwrapperdisplay_fuzzer:fuzztest",
@@ -22,5 +26,6 @@ group("fuzztest") {
     "eglwrapperloader_fuzzer:fuzztest",
     "eglwrapperobject_fuzzer:fuzztest",
     "eglwrappersurface_fuzzer:fuzztest",
+    "threadprivatedatactl_fuzzer:fuzztest",
   ]
 }

@@ -851,48 +851,78 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, SetForceRefresh_SendRequestFail, 
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 }
 
-// ==================== CreatePixelMapFromSurface Tests ====================
+// ==================== CreatePixelMapFromSurfaceBuffer Tests ====================
 
 /**
- * @tc.name: CreatePixelMapFromSurface_NullSurface
- * @tc.desc: Test CreatePixelMapFromSurface with null surface
- *
+ * @tc.name: CreatePixelMapFromSurfaceBuffer_NullBuffer
+ * @tc.desc: Test CreatePixelMapFromSurfaceBuffer with null buffer, no request is sent
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
-HWTEST_F(RSServiceToRenderConnectionProxyTest, CreatePixelMapFromSurface_NullSurface, TestSize.Level1)
+HWTEST_F(RSServiceToRenderConnectionProxyTest, CreatePixelMapFromSurfaceBuffer_NullBuffer, TestSize.Level1)
 {
     auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
     auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).Times(0);
 
-    sptr<Surface> surface = nullptr;
     Rect srcRect = { 0, 0, 100, 100 };
     std::shared_ptr<Media::PixelMap> pixelMap;
-
-    ErrCode ret = mockProxy->CreatePixelMapFromSurface(surface, srcRect, pixelMap, false);
+    ErrCode ret = mockProxy->CreatePixelMapFromSurfaceBuffer(
+        nullptr, srcRect, GraphicTransformType::GRAPHIC_ROTATE_NONE, false, pixelMap);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    EXPECT_EQ(pixelMap, nullptr);
 }
 
 /**
- * @tc.name: CreatePixelMapFromSurface_SendRequestFail
- * @tc.desc: Test CreatePixelMapFromSurface when SendRequest
- * fails
+ * @tc.name: CreatePixelMapFromSurfaceBuffer_UnallocatedBuffer
+ * @tc.desc: Test CreatePixelMapFromSurfaceBuffer with a buffer without handle, writing the buffer fails
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
-HWTEST_F(RSServiceToRenderConnectionProxyTest, CreatePixelMapFromSurface_SendRequestFail, TestSize.Level1)
+HWTEST_F(RSServiceToRenderConnectionProxyTest, CreatePixelMapFromSurfaceBuffer_UnallocatedBuffer, TestSize.Level1)
 {
     auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
     auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).Times(0);
 
-    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(-1));
-
-    sptr<Surface> surface = nullptr;
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
     Rect srcRect = { 0, 0, 100, 100 };
     std::shared_ptr<Media::PixelMap> pixelMap;
-
-    ErrCode ret = mockProxy->CreatePixelMapFromSurface(surface, srcRect, pixelMap, false);
+    ErrCode ret = mockProxy->CreatePixelMapFromSurfaceBuffer(
+        buffer, srcRect, GraphicTransformType::GRAPHIC_ROTATE_90, true, pixelMap);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    EXPECT_EQ(pixelMap, nullptr);
+}
+
+/**
+ * @tc.name: CreatePixelMapFromSurfaceBuffer_SendRequestFail
+ * @tc.desc: Test CreatePixelMapFromSurfaceBuffer when SendRequest fails
+ * @tc.type: FUNC
+ * @tc.require: issueI9KXXE
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, CreatePixelMapFromSurfaceBuffer_SendRequestFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(-1));
+
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig config = {
+        .width = 100,
+        .height = 100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_MEM_DMA,
+    };
+    ASSERT_EQ(buffer->Alloc(config), GSERROR_OK);
+    Rect srcRect = { 0, 0, 100, 100 };
+    std::shared_ptr<Media::PixelMap> pixelMap;
+    ErrCode ret = mockProxy->CreatePixelMapFromSurfaceBuffer(
+        buffer, srcRect, GraphicTransformType::GRAPHIC_ROTATE_NONE, false, pixelMap);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    EXPECT_EQ(pixelMap, nullptr);
 }
 
 // ==================== SetLayerTop Tests ====================

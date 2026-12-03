@@ -88,6 +88,7 @@ struct DrawBuffer {
     int32_t w;
     int32_t h;
 };
+
 } // namespace Rosen
 } // namespace OHOS
 

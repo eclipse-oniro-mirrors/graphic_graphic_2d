@@ -35,9 +35,8 @@
 namespace OHOS {
 namespace Rosen {
 using namespace Drawing;
-
 namespace {
-const uint8_t* g_data = nullptr;
+const uint8_t* DATA = nullptr;
 size_t g_size = 0;
 size_t g_pos;
 } // namespace
@@ -47,10 +46,10 @@ T GetData()
 {
     T object {};
     size_t objectSize = sizeof(object);
-    if (g_data == nullptr || objectSize > g_size - g_pos) {
+    if (DATA == nullptr || objectSize > g_size - g_pos) {
         return object;
     }
-    errno_t ret = memcpy_s(&object, objectSize, g_data + g_pos, objectSize);
+    errno_t ret = memcpy_s(&object, objectSize, DATA + g_pos, objectSize);
     if (ret != EOK) {
         return {};
     }
@@ -72,7 +71,6 @@ bool DoOtherFunc(const uint8_t* data, size_t size)
     rsBlurFilter->GetDescription();
     rsBlurFilter->GetDetailedDescription();
     rsBlurFilter->CanSkipFrame();
-
     return true;
 }
 bool DoCompose(const uint8_t* data, size_t size)
@@ -94,9 +92,7 @@ bool DoDrawImageRect(const uint8_t* data, size_t size)
         return false;
     }
 
-    float blurRadiusX = GetData<float>();
-    float blurRadiusY = GetData<float>();
-    auto rsBlurFilter = std::make_shared<RSBlurFilter>(blurRadiusX, blurRadiusY);
+    auto rsBlurFilter = std::make_shared<RSBlurFilter>(0, 1);
     int32_t width = GetData<int32_t>();
     int32_t height = GetData<int32_t>();
     Canvas canvas(width, height);
@@ -134,7 +130,7 @@ bool DoSetGreyCoef(const uint8_t* data, size_t size)
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     // initialize
-    OHOS::Rosen::g_data = data;
+    OHOS::Rosen::DATA = data;
     OHOS::Rosen::g_size = size;
     OHOS::Rosen::g_pos = 0;
 

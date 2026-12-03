@@ -12,12 +12,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
- 
+
 #ifndef EFFECT_FILTER_FUZZER_H
 #define EFFECT_FILTER_FUZZER_H
- 
+
 #include <cstdint>
 #include <cstddef>
- 
+
 #define FUZZ_PROJECT_NAME "effectfilter_fuzzer"
 #endif

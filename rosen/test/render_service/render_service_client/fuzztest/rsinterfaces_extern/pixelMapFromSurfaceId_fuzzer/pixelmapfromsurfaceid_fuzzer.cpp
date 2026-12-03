@@ -17,6 +17,7 @@
 
 #include <fuzzer/FuzzedDataProvider.h>
 
+#include "surface_buffer.h"
 #include "transaction/rs_interfaces.h"
 #include "common/rs_common_def.h"
 
@@ -25,22 +26,48 @@ namespace Rosen {
 
 // Global RSInterfaces instance, initialized in LLVMFuzzerInitialize
 RSInterfaces* g_rsInterfaces = nullptr;
+// One allocated buffer reused by every run; allocating per run would make the fuzzer too slow.
+sptr<SurfaceBuffer> g_surfaceBuffer = nullptr;
 
 namespace {
-void DoCreatePixelMapFromSurfaceId(FuzzedDataProvider& fdp)
+constexpr int32_t BUFFER_WIDTH = 100;
+constexpr int32_t BUFFER_HEIGHT = 100;
+constexpr int32_t BUFFER_STRIDE_ALIGNMENT = 8;
+
+void InitSurfaceBuffer()
 {
-    // Construct surfaceId from fuzz data
-    uint64_t surfaceId = fdp.ConsumeIntegral<uint64_t>();
+    g_surfaceBuffer = SurfaceBuffer::Create();
+    if (g_surfaceBuffer == nullptr) {
+        return;
+    }
+    BufferRequestConfig config = {
+        .width = BUFFER_WIDTH,
+        .height = BUFFER_HEIGHT,
+        .strideAlignment = BUFFER_STRIDE_ALIGNMENT,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+    };
+    if (g_surfaceBuffer->Alloc(config) != GSERROR_OK) {
+        g_surfaceBuffer = nullptr;
+    }
+}
 
-    // Use fixed Rect for better test coverage
-    Rect srcRect = {0, 0, 100, 100};
-
-    // Construct transformEnabled flag
+void DoCreatePixelMapFromSurfaceBuffer(FuzzedDataProvider& fdp)
+{
+    // Sometimes pass a null buffer to cover the client-side check
+    sptr<SurfaceBuffer> buffer = fdp.ConsumeBool() ? g_surfaceBuffer : nullptr;
+    Rect srcRect;
+    srcRect.x = fdp.ConsumeIntegral<int32_t>();
+    srcRect.y = fdp.ConsumeIntegral<int32_t>();
+    srcRect.w = fdp.ConsumeIntegral<int32_t>();
+    srcRect.h = fdp.ConsumeIntegral<int32_t>();
+    // Out-of-range values are allowed on purpose: RS must reject them
+    auto transform = static_cast<GraphicTransformType>(fdp.ConsumeIntegral<int32_t>());
     bool transformEnabled = fdp.ConsumeBool();
 
-    // Call the interface
     std::shared_ptr<Media::PixelMap> result =
-        g_rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, srcRect, transformEnabled);
+        g_rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, srcRect, transform, transformEnabled);
     (void)result;
 }
 
@@ -54,6 +81,7 @@ extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
     // Initialize RSInterfaces
     OHOS::Rosen::g_rsInterfaces = &OHOS::Rosen::RSInterfaces::GetInstance();
+    OHOS::Rosen::InitSurfaceBuffer();
     return 0;
 }
 
@@ -67,7 +95,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     FuzzedDataProvider fdp(data, size);
 
     /* Run your code on data */
-    OHOS::Rosen::DoCreatePixelMapFromSurfaceId(fdp);
+    OHOS::Rosen::DoCreatePixelMapFromSurfaceBuffer(fdp);
 
     return 0;
 }

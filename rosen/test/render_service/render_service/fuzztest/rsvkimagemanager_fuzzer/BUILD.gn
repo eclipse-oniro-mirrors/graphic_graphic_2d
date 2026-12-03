@@ -31,7 +31,7 @@ ohos_fuzztest("RSVKImageManagerFuzzTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/render_layer",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/pipeline",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
+    "$graphic_2d_root/render_service/composer/composer_client/pipeline",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction/command",
@@ -41,7 +41,6 @@ ohos_fuzztest("RSVKImageManagerFuzzTest") {
 
   deps = [
     "$graphic_2d_root/rosen/modules/render_service:librender_service",
-    "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
     "../../../../../modules/composer:libcomposer",
@@ -49,7 +48,6 @@ ohos_fuzztest("RSVKImageManagerFuzzTest") {
 
   external_deps = [
     "hilog:libhilog",
-    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   ]
 
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {

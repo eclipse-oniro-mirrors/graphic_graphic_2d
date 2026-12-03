@@ -2549,6 +2549,7 @@ HWTEST_F(RSSubThreadCacheTest, GetCacheSurfaceColorSpaceConstRefTest, TestSize.L
  */
 HWTEST_F(RSSubThreadCacheTest, SubDrawOpincTest001, TestSize.Level1)
 {
+#ifdef DDGR_ENABLE_FEATURE_OPINC
     ASSERT_NE(surfaceDrawable_, nullptr);
     RSOpincManager::Instance().SetOPIncSwitch(true);
     DrawableV2::RSOpincDrawCache::SetScreenRectInfo({0, 0, 0, 0});
@@ -2566,6 +2567,7 @@ HWTEST_F(RSSubThreadCacheTest, SubDrawOpincTest001, TestSize.Level1)
 
     DrawableV2::RSOpincDrawCache::SetScreenRectInfo({0, 0, 0, 0});
     RSOpincManager::Instance().SetOPIncSwitch(false);
+#endif
 }
 
 /**

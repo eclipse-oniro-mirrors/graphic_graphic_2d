@@ -22,6 +22,7 @@
 #include <parameters.h>
 
 #include "binder_invoker.h"
+#include "buffer_utils.h"
 #include "gtest/gtest.h"
 #include "accesstoken_kit.h"
 #include "nativetoken_kit.h"
@@ -1006,7 +1007,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub0
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_VSYNC_CONNECTION)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(static_cast<uint32_t>(
-        RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE)), ERR_NULL_OBJECT);
+        RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_TOUCH_EVENT)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(static_cast<uint32_t>(
@@ -5923,11 +5924,17 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     std::vector<PixelMapInfo> pixelMapInfoVector = {};
     int32_t repCode = 0;
     connection->GetPixelMapByProcessId(pixelMapInfoVector, 0, repCode);
-    // test CreatePixelMapFromSurface
+    // test CreatePixelMapFromSurfaceBuffer
     {
         Rect srcRect;
         std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
-        connection->CreatePixelMapFromSurface(nullptr, srcRect, pixelMap, false);
+        EXPECT_EQ(connection->CreatePixelMapFromSurfaceBuffer(nullptr, srcRect,
+            GraphicTransformType::GRAPHIC_ROTATE_NONE, false, pixelMap), ERR_INVALID_VALUE);
+        // a non-null buffer passes the buffer check and reaches the null renderProcessManagerAgent_
+        sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+        ASSERT_NE(buffer, nullptr);
+        EXPECT_EQ(connection->CreatePixelMapFromSurfaceBuffer(buffer, srcRect,
+            GraphicTransformType::GRAPHIC_ROTATE_NONE, false, pixelMap), ERR_INVALID_VALUE);
     }
     // test SetWatermark
     std::string name("");
@@ -8706,7 +8713,70 @@ HWTEST_F(RSClientToServiceConnectionStubTest, ScheduleUniRenderThreadTaskLive001
     ASSERT_EQ(future.wait_for(std::chrono::seconds(1)), std::future_status::ready);
     EXPECT_TRUE(executed.load());
 }
- 
+
+/**
+ * @tc.name: CreatePixelMapFromSurfaceBufferStubTest001
+ * @tc.desc: Test CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER when the parcel carries no buffer
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CreatePixelMapFromSurfaceBufferStubTest001, TestSize.Level1)
+{
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    ASSERT_EQ(WriteSurfaceBufferImpl(data, 0, nullptr), GSERROR_OK);
+    data.WriteInt32(0);
+    data.WriteInt32(0);
+    data.WriteInt32(1);
+    data.WriteInt32(1);
+    data.WriteInt32(static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_NONE));
+    data.WriteBool(false);
+    EXPECT_EQ(connectionStub_->OnRemoteRequest(code, data, reply, option), ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: CreatePixelMapFromSurfaceBufferStubTest002
+ * @tc.desc: Test CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER with an out of range transform and with a valid one
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CreatePixelMapFromSurfaceBufferStubTest002, TestSize.Level1)
+{
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig config = {
+        .width = 100,
+        .height = 100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_MEM_DMA,
+    };
+    ASSERT_EQ(buffer->Alloc(config), GSERROR_OK);
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER);
+    auto request = [&buffer, code](int32_t transform) {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+        WriteSurfaceBufferImpl(data, buffer->GetSeqNum(), buffer);
+        data.WriteInt32(0);
+        data.WriteInt32(0);
+        data.WriteInt32(buffer->GetWidth());
+        data.WriteInt32(buffer->GetHeight());
+        data.WriteInt32(transform);
+        data.WriteBool(true);
+        return connectionStub_->OnRemoteRequest(code, data, reply, option);
+    };
+    EXPECT_EQ(request(static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_BUTT)), ERR_INVALID_DATA);
+    EXPECT_EQ(request(-1), ERR_INVALID_DATA);
+    EXPECT_EQ(request(static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_90)), ERR_NONE);
+}
+
 /**
  * @tc.name: SetUifirstScaleStubValidScaleFactorTest
  * @tc.desc: Test SET_UIFIRST_SCALE stub with valid scaleFactor in (0, 1]
@@ -8838,5 +8908,6 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubNotRssCallingTe
     auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_NE(ret, ERR_OK);
 }
+
 } // namespace OHOS::Rosen
 #endif

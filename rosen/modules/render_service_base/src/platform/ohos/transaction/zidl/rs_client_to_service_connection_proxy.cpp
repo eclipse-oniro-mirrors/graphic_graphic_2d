@@ -22,6 +22,7 @@
 #include <message_option.h>
 #include <message_parcel.h>
 #include <vector>
+#include "buffer_utils.h"
 #include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
 #include "transaction/rs_ashmem_helper.h"
@@ -203,56 +204,52 @@ ErrCode RSClientToServiceConnectionProxy::GetPixelMapByProcessId(
     return ERR_OK;
 }
 
-ErrCode RSClientToServiceConnectionProxy::CreatePixelMapFromSurface(sptr<Surface> surface,
-    const Rect &srcRect, std::shared_ptr<Media::PixelMap> &pixelMap, bool transformEnabled)
+ErrCode RSClientToServiceConnectionProxy::CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+    const Rect& srcRect, GraphicTransformType transform, bool transformEnabled,
+    std::shared_ptr<Media::PixelMap>& pixelMap)
 {
+    if (surfaceBuffer == nullptr) {
+        ROSEN_LOGE("CreatePixelMapFromSurfaceBuffer: surfaceBuffer is nullptr.");
+        return ERR_INVALID_VALUE;
+    }
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
-    if (surface == nullptr) {
-        return ERR_INVALID_VALUE;
-    }
-
-    auto producer = surface->GetProducer();
-    if (producer == nullptr) {
-        return ERR_INVALID_VALUE;
-    }
-
+    option.SetFlags(MessageOption::TF_SYNC);
     if (!data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor())) {
-        ROSEN_LOGE("CreatePixelMapFromSurface: WriteInterfaceToken RSIClientToServiceConnection::GetDescriptor() err.");
+        ROSEN_LOGE("CreatePixelMapFromSurfaceBuffer: WriteInterfaceToken err.");
         return ERR_INVALID_VALUE;
     }
-    if (!data.WriteRemoteObject(producer->AsObject())) {
-        ROSEN_LOGE("CreatePixelMapFromSurface: WriteRemoteObject producer->AsObject() err.");
+    GSError gsRet = WriteSurfaceBufferImpl(data, surfaceBuffer->GetSeqNum(), surfaceBuffer);
+    if (gsRet != GSERROR_OK) {
+        ROSEN_LOGE("CreatePixelMapFromSurfaceBuffer: WriteSurfaceBufferImpl err, ret=%{public}d.", gsRet);
         return ERR_INVALID_VALUE;
     }
     if (!data.WriteInt32(srcRect.x) || !data.WriteInt32(srcRect.y) ||
         !data.WriteInt32(srcRect.w) || !data.WriteInt32(srcRect.h)) {
-        ROSEN_LOGE("CreatePixelMapFromSurface: WriteInt32 srcRect err.");
+        ROSEN_LOGE("CreatePixelMapFromSurfaceBuffer: WriteInt32 srcRect err.");
         return ERR_INVALID_VALUE;
     }
-    if (!data.WriteBool(transformEnabled)) {
-        ROSEN_LOGE("CreatePixelMapFromSurface: WriteBool err.");
-        return -1;
+    if (!data.WriteInt32(static_cast<int32_t>(transform)) || !data.WriteBool(transformEnabled)) {
+        ROSEN_LOGE("CreatePixelMapFromSurfaceBuffer: Write transform err.");
+        return ERR_INVALID_VALUE;
     }
-    option.SetFlags(MessageOption::TF_SYNC);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE);
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER);
     int32_t err = SendRequest(code, data, reply, option);
     if (err != NO_ERROR) {
-        ROSEN_LOGE("RSClientToServiceConnectionProxy::CreatePixelMapFromSurface: Send Request err.");
+        ROSEN_LOGE("CreatePixelMapFromSurfaceBuffer: Send Request err, err=%{public}d.", err);
         return ERR_INVALID_VALUE;
     }
-
-    bool result{false};
+    bool result = false;
     if (!reply.ReadBool(result)) {
-        ROSEN_LOGE("CreatePixelMapFromSurface: Invalid data format.");
+        ROSEN_LOGE("CreatePixelMapFromSurfaceBuffer: Invalid data format.");
         return ERR_INVALID_VALUE;
     }
-
     if (result) {
         pixelMap.reset(Media::PixelMap::Unmarshalling(reply));
     } else {
-        ROSEN_LOGE("CreatePixelMapFromSurface: Read result false.");
+        ROSEN_LOGE("CreatePixelMapFromSurfaceBuffer: Read result false.");
     }
     return ERR_OK;
 }

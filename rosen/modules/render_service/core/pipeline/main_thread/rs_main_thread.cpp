@@ -95,7 +95,7 @@
 #include "feature/round_corner_display/rs_round_corner_display.h"
 #include "feature/round_corner_display/rs_round_corner_display_manager.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
-#include "feature/filter_cache_manager/rs_cache_update_manager.h"
+#include "feature/filter_cache_manager/rs_filter_skip_frame_controller.h"
 #include "pipeline/rs_base_render_node.h"
 #include "pipeline/render_thread/rs_base_surface_util.h"
 #include "pipeline/rs_canvas_drawing_render_node.h"
@@ -839,7 +839,7 @@ void RSMainThread::Init(const std::shared_ptr<AppExecFwk::EventHandler>& handler
     }
 
     handler_ = handler;
-    uint32_t timeForWatchDog = WATCHDOG_TIMEVAL;
+    uint32_t timeForWatchDog = RS_PROFILER_GET_PATCHED_WATCHDOG_TIME(WATCHDOG_TIMEVAL);
     int ret = HiviewDFX::Watchdog::GetInstance().AddThread("RenderService", handler_, timeForWatchDog);
     if (ret != 0) {
         RS_LOGW("Add watchdog thread failed");
@@ -1228,7 +1228,7 @@ void RSMainThread::GetFrontBufferDesiredPresentTimeStamp(
         desiredPresentTimeStamp = 0;
         return;
     }
- 
+
     int64_t videoCallPtsOffset = hgmRenderContext_->GetHgmRPEnergy()->GetVideoCallPtsOffset(pid, consumer->GetName());
     fronDesiredPresentTimeStamp = fronDesiredPresentTimeStamp > videoCallPtsOffset
                                       ? fronDesiredPresentTimeStamp - videoCallPtsOffset
@@ -1948,7 +1948,7 @@ void RSMainThread::ProcessDelegateCompositeCommand()
 #if !defined(ROSEN_CROSS_PLATFORM) && defined(RS_ENABLE_DELEGATE_COMPOSITE)
     isWebCommandOnly_ = false;
     if (RsDelegateCompositeCallbackManager::GetInstance().ProcessDelegateCompositeCommand(GetContext())) {
-        RS_TRACE_NAME("ProcessDelegateCompositeCommand request next vsync");
+        RS_TRACE_NAME("ProcessDelegateCompositeCommand request next vSync");
         RequestNextVSync();
     }
 #endif
@@ -2102,6 +2102,30 @@ void RSMainThread::ProcessSyncRSTransactionData(std::unique_ptr<RSTransactionDat
         RS_TRACE_NAME_FMT("Sync success, syncId:%" PRIu64 "", syncId);
         ProcessAllSyncTransactionData();
     }
+}
+
+void RSMainThread::HveHandleFilterNodes(const std::shared_ptr<RSSurfaceRenderNode>& surfaceNode)
+{
+    auto filterIds = HveFilter::GetHveFilter().GetFilterIds(surfaceNode->GetId());
+    if (!filterIds.empty()) {
+        auto geoPtr = surfaceNode->GetRenderProperties().GetBoundsGeometry();
+        Occlusion::Region belowDirty(Occlusion::Rect(geoPtr ? geoPtr->GetAbsRect() : surfaceNode->GetAbsDrawRect()));
+        for (const auto& id : filterIds) {
+            auto node = GetContext().GetNodeMap().GetRenderNode(id);
+            if (node == nullptr) {
+                RS_LOGD("%s: Invalid filter:[%{public}" PRIu64 "]", __func__, id);
+                continue;
+            }
+            node->SetContentDirty();
+            if (node->GetRenderProperties().GetMaterialFilter()) {
+                node->UpdateFilterCacheWithBelowDirty(belowDirty, RSDrawableSlot::MATERIAL_FILTER);
+            }
+            if (node->GetRenderProperties().GetBackgroundFilter()) {
+                node->UpdateFilterCacheWithBelowDirty(belowDirty);
+            }
+        }
+    }
+    HveFilter::GetHveFilter().ClearSurfaceToFilterNodeMap();
 }
 
 void RSMainThread::ProcessAllSyncTransactionData()
@@ -2295,28 +2319,14 @@ static bool CheckOverlayDisplayEnable()
 #endif
 }
 
-void RSMainThread::HveHandleFilterNodes(const std::shared_ptr<RSSurfaceRenderNode>& surfaceNode)
+bool RSMainThread::IsFoldScreenSwitching() const
 {
-    auto filterIds = HveFilter::GetHveFilter().GetFilterIds(surfaceNode->GetId());
-    if (!filterIds.empty()) {
-        auto geoPtr = surfaceNode->GetRenderProperties().GetBoundsGeometry();
-        Occlusion::Region belowDirty(Occlusion::Rect(geoPtr ? geoPtr->GetAbsRect() : surfaceNode->GetAbsDrawRect()));
-        for (const auto& id : filterIds) {
-            auto node = GetContext().GetNodeMap().GetRenderNode(id);
-            if (node == nullptr) {
-                RS_LOGD("%s: Invalid filter:[%{public}" PRIu64 "]", __func__, id);
-                continue;
-            }
-            node->SetContentDirty();
-            if (node->GetRenderProperties().GetMaterialFilter()) {
-                node->UpdateFilterCacheWithBelowDirty(belowDirty, RSDrawableSlot::MATERIAL_FILTER);
-            }
-            if (node->GetRenderProperties().GetBackgroundFilter()) {
-                node->UpdateFilterCacheWithBelowDirty(belowDirty);
-            }
-        }
-    }
-    HveFilter::GetHveFilter().ClearSurfaceToFilterNodeMap();
+    const auto& nodeMap = context_->GetNodeMap();
+    bool res = false;
+    nodeMap.TraverseScreenNodes([&res](const auto& screenNode) {
+        res |= screenNode->GetScreenProperty().IsScreenSwitching();
+    });
+    return res;
 }
 
 void RSMainThread::CollectInfoForHardwareComposer()
@@ -2494,16 +2504,6 @@ void RSMainThread::CollectInfoForHardwareComposer()
             node->GetLogicalDisplayNodeId(), node->GetRenderDrawable()));
     });
     prevHdrSwitchStatus_ = RSLuminanceControl::Get().IsHdrPictureOn();
-}
-
-bool RSMainThread::IsFoldScreenSwitching() const
-{
-    const auto& nodeMap = context_->GetNodeMap();
-    bool res = false;
-    nodeMap.TraverseScreenNodes([&res](const auto& screenNode) {
-        res |= screenNode->GetScreenProperty().IsScreenSwitching();
-    });
-    return res;
 }
 
 bool RSMainThread::IsMultiDisplay()
@@ -3110,7 +3110,7 @@ void RSMainThread::UniRender(std::shared_ptr<RSBaseRenderNode> rootNode)
     uint32_t refreshRate = impl::CalculateRefreshRate(rsPeriod);
     rsVsyncRateReduceManager_.ResetFrameValues(refreshRate);
     RS_TRACE_NAME_FMT("RSMainThread::UniRender refreshRate -> %u", refreshRate);
-    RSCacheUpdateManager::SetCurrentVsyncRefreshRate(refreshRate);
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(refreshRate);
 
     if (isHardwareForcedDisabled_) {
         uniVisitor->MarkHardwareForcedDisabled();
@@ -3449,8 +3449,6 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
     RSUniRenderThread::Instance().PostSyncTask([this, processor, screenNode]() mutable {
         RS_TRACE_NAME("DoDirectComposition PostProcess");
         auto screenId = screenNode->GetScreenId();
-        screenNode->ResetVideoHeadroomInfo();
-        auto& rsLuminance = RSLuminanceControl::Get();
         std::vector<RectI> refreshRects;
         uint32_t presentCount = 0;
         uint32_t tunnelCount = 0;
@@ -3461,12 +3459,8 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
             }
             RSTunnelRouteArbiter::GetAllLayerAndTunnelLayerCount(surfaceNode, presentCount, tunnelCount);
             SetHasSurfaceLockLayer(surfaceNode->GetFixRotationByUser());
-            HdrStatus status = surfaceNode->GetVideoHdrStatus();
-            if (float scaler; RSHdrUtil::UpdateSurfaceNodeNit(*surfaceNode, screenId, scaler)) {
-                uint32_t level = rsLuminance.ConvertScalerFromFloatToLevel(scaler);
-                screenNode->UpdateHeadroomMapIncrease(status, level);
-            }
-            screenNode->CollectHdrStatus(surfaceNode->GetId(), status);
+            RSHdrUtil::UpdateSurfaceNodeNit(*surfaceNode, screenId);
+            screenNode->CollectHdrStatus(surfaceNode->GetId(), surfaceNode->GetVideoHdrStatus());
             auto surfaceHandler = surfaceNode->GetRSSurfaceHandler();
             if (!surfaceNode->IsHardwareForcedDisabled()) {
                 auto params = static_cast<RSSurfaceRenderParams*>(surfaceNode->GetStagingRenderParams().get());
@@ -3519,10 +3513,10 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
 #ifdef RS_ENABLE_TV_SHUTTER_3D
         forceCloseHdr = forceCloseHdr || RSTvShutter3DManager::Instance().ShouldForceCloseHdr(*screenNode);
 #endif
-        rsLuminance.SetHdrStatus(screenId,
+        RSLuminanceControl::Get().SetHdrStatus(screenId,
             forceCloseHdr ? HdrStatus::NO_HDR : screenNode->GetDisplayHdrStatus());
         if (!screenNode->GetHDRPresent()) {
-            screenNode->SetBrightnessRatio(rsLuminance.GetHdrBrightnessRatio(screenId, 0));
+            screenNode->SetBrightnessRatio(RSLuminanceControl::Get().GetHdrBrightnessRatio(screenId, 0));
         }
         RSLuminanceControl::Get().HdrDimmingPostProcess(screenId);
         screenNode->SetLastDisplayHdrStatus(screenNode->GetDisplayHdrStatus());
@@ -4125,13 +4119,13 @@ bool RSMainThread::CheckSurfaceOcclusionNeedProcess(NodeId id)
 uint32_t RSMainThread::GetVsyncRefreshRate()
 {
     if (receiver_ == nullptr) {
-        RS_LOGE("GetVsyncRefreshRate VsyncReceiver is nullptr");
+        RS_LOGE("GetVsyncRefreshRate VSyncReceiver is nullptr");
         return 0;
     }
 
-    int64_t rsPerid = 0;
-    receiver_->GetVSyncPeriod(rsPerid);
-    return impl::CalculateRefreshRate(rsPerid);
+    int64_t rsPeriod = 0;
+    receiver_->GetVSyncPeriod(rsPeriod);
+    return impl::CalculateRefreshRate(rsPeriod);
 }
 
 void RSMainThread::RequestNextVSync(const std::string& fromWhom, int64_t lastVSyncTS, const int64_t& requestVsyncTime)
@@ -6539,13 +6533,12 @@ void RSMainThread::ProcessSplitTransactionCommands()
             pid_t completedPid = pid;
             it = pendingSplitTransactions_.erase(it);
             ProcessPendingCommandsDuringRebuild(completedPid);
-            context_->GetNodeMap().TraversalNodesByPid(completedPid,
-                [](const std::shared_ptr<RSBaseRenderNode>& node) {
-                    auto surfaceNode = node->ReinterpretCastTo<RSSurfaceRenderNode>();
-                    if (surfaceNode) {
-                        surfaceNode->SetRebuildingState(false);
-                    }
-                });
+            context_->GetNodeMap().TraversalNodesByPid(completedPid, [](const std::shared_ptr<RSBaseRenderNode>& node) {
+                auto surfaceNode = node->ReinterpretCastTo<RSSurfaceRenderNode>();
+                if (surfaceNode) {
+                    surfaceNode->SetRebuildingState(false);
+                }
+            });
         } else {
             // Stay on this pid to process its next transaction within the same frame budget;
             // the inner loop's time-slice check breaks and requests next vsync when the budget is exhausted.

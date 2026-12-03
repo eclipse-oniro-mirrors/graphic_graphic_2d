@@ -664,8 +664,8 @@ HWTEST_F(RSUIContextTest, DestroyModifiersDraw_WithNonNullAgent001, TestSize.Lev
     if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         return;
     }
-    // CreateCommitTransactionCallback initializes modifiersDrawAgent_
-    rsUIContext->CreateCommitTransactionCallback();
+    // InitCommitTransactionCallback initializes modifiersDrawAgent_
+    rsUIContext->InitCommitTransactionCallback();
     ASSERT_NE(rsUIContext->modifiersDrawAgent_, nullptr);
     // DestroyModifiersDraw with non-null modifiersDrawAgent_
     rsUIContext->DestroyModifiersDraw();
@@ -713,67 +713,97 @@ HWTEST_F(RSUIContextTest, DestroyModifiersDrawNullThreadTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: CreateCommitTransactionCallback_AlreadyInitialized001
- * @tc.desc: Test CreateCommitTransactionCallback when modifiersDrawAgent_ already exists
+ * @tc.name: InitCommitTransactionCallback_AlreadyInitialized001
+ * @tc.desc: Test InitCommitTransactionCallback idempotency when modifiersDrawAgent_ already exists
  * @tc.type:FUNC
  */
-HWTEST_F(RSUIContextTest, CreateCommitTransactionCallback_AlreadyInitialized001, TestSize.Level1)
+HWTEST_F(RSUIContextTest, InitCommitTransactionCallback_AlreadyInitialized001, TestSize.Level1)
 {
     auto rsUIContext = CreateRSUIContext();
     ASSERT_NE(rsUIContext, nullptr);
-    // First call initializes modifiersDrawAgent_
-    auto callback1 = rsUIContext->CreateCommitTransactionCallback();
-    ASSERT_NE(callback1, nullptr);
+    ASSERT_NE(rsUIContext->rsTransactionHandler_, nullptr);
+    // First call creates modifiersDrawAgent_ and registers the callback on the handler
+    rsUIContext->InitCommitTransactionCallback();
     ASSERT_NE(rsUIContext->modifiersDrawAgent_, nullptr);
-    // Second call: modifiersDrawAgent_ is already non-null → else branch
-    auto callback2 = rsUIContext->CreateCommitTransactionCallback();
-    ASSERT_NE(callback2, nullptr);
-    // Clean up
-    rsUIContext->modifiersDrawAgent_ = nullptr;
-    ASSERT_EQ(rsUIContext->modifiersDrawAgent_, nullptr);
+    ASSERT_NE(rsUIContext->rsTransactionHandler_->commitTransactionCallback_, nullptr);
+    auto agentBefore = rsUIContext->modifiersDrawAgent_;
+    // Second call early-returns: agent pointer unchanged and callback still registered.
+    // std::function has no viable operator== between two functions in libc++,
+    // so idempotency is verified via the agent pointer and callback truthiness.
+    rsUIContext->InitCommitTransactionCallback();
+    ASSERT_EQ(rsUIContext->modifiersDrawAgent_, agentBefore);
+    ASSERT_NE(rsUIContext->rsTransactionHandler_->commitTransactionCallback_, nullptr);
 }
 
 /**
- * @tc.name: CreateCommitTransactionCallback_NullModifiersDrawThread
- * @tc.desc: Test CreateCommitTransactionCallback returns nullptr when modifiersDrawAgent_ is null
+ * @tc.name: InitCommitTransactionCallback_NullTransactionHandler001
+ * @tc.desc: Test InitCommitTransactionCallback early-returns when rsTransactionHandler_ is null
  * @tc.type:FUNC
  */
-HWTEST_F(RSUIContextTest, CreateCommitTransactionCallback_NullModifiersDrawThread, TestSize.Level1)
+HWTEST_F(RSUIContextTest, InitCommitTransactionCallback_NullTransactionHandler001, TestSize.Level1)
 {
     auto rsUIContext = CreateRSUIContext();
     ASSERT_NE(rsUIContext, nullptr);
-    rsUIContext->modifiersDrawAgent_ = nullptr;
-    auto callback = rsUIContext->CreateCommitTransactionCallback();
-    ASSERT_NE(callback, nullptr);
+    ASSERT_NE(rsUIContext->rsTransactionHandler_, nullptr);
+    ASSERT_EQ(rsUIContext->modifiersDrawAgent_, nullptr);
+    // Null transaction handler → early return without creating modifiersDrawAgent_
+    auto savedHandler = rsUIContext->rsTransactionHandler_;
+    rsUIContext->rsTransactionHandler_ = nullptr;
+    rsUIContext->InitCommitTransactionCallback();
+    ASSERT_EQ(rsUIContext->modifiersDrawAgent_, nullptr);
+    // Restore handler → agent is created and callback registered normally
+    rsUIContext->rsTransactionHandler_ = savedHandler;
+    rsUIContext->InitCommitTransactionCallback();
+    ASSERT_NE(rsUIContext->modifiersDrawAgent_, nullptr);
+    ASSERT_NE(rsUIContext->rsTransactionHandler_->commitTransactionCallback_, nullptr);
 }
 
 /**
- * @tc.name: CreateCommitTransactionCallback_LambdaNullModifiersDrawThread
- * @tc.desc: Test CreateCommitTransactionCallback lambda when modifiersDrawAgent_ is null after Destroy
+ * @tc.name: InitCommitTransactionCallback_NullModifiersDrawThread
+ * @tc.desc: Test InitCommitTransactionCallback creates modifiersDrawAgent_ and registers the callback
  * @tc.type:FUNC
  */
-HWTEST_F(RSUIContextTest, CreateCommitTransactionCallback_LambdaNullModifiersDrawThread, TestSize.Level1)
+HWTEST_F(RSUIContextTest, InitCommitTransactionCallback_NullModifiersDrawThread, TestSize.Level1)
 {
     auto rsUIContext = CreateRSUIContext();
     ASSERT_NE(rsUIContext, nullptr);
-    auto callback = rsUIContext->CreateCommitTransactionCallback();
-    ASSERT_NE(callback, nullptr);
-    // Directly null out modifiersDrawAgent_ so lambda inner null-check triggers
+    ASSERT_NE(rsUIContext->rsTransactionHandler_, nullptr);
+    ASSERT_EQ(rsUIContext->modifiersDrawAgent_, nullptr);
+    // modifiersDrawAgent_ is null → initialization proceeds
+    rsUIContext->InitCommitTransactionCallback();
+    ASSERT_NE(rsUIContext->modifiersDrawAgent_, nullptr);
+    ASSERT_NE(rsUIContext->rsTransactionHandler_->commitTransactionCallback_, nullptr);
+}
+
+/**
+ * @tc.name: InitCommitTransactionCallback_LambdaNullModifiersDrawThread
+ * @tc.desc: Test registered commit callback early-returns when modifiersDrawAgent_ is null
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSUIContextTest, InitCommitTransactionCallback_LambdaNullModifiersDrawThread, TestSize.Level1)
+{
+    auto rsUIContext = CreateRSUIContext();
+    ASSERT_NE(rsUIContext, nullptr);
+    rsUIContext->InitCommitTransactionCallback();
+    ASSERT_NE(rsUIContext->rsTransactionHandler_->commitTransactionCallback_, nullptr);
+    // Null out modifiersDrawAgent_ so the registered lambda hits its null-check
     rsUIContext->modifiersDrawAgent_ = nullptr;
     ASSERT_EQ(rsUIContext->modifiersDrawAgent_, nullptr);
+    auto callback = rsUIContext->rsTransactionHandler_->commitTransactionCallback_;
     auto renderPipelineClient = std::make_shared<RSRenderPipelineClient>();
     auto transactionData = std::make_unique<RSTransactionData>();
     std::atomic<uint32_t> transactionDataIndex = 0;
-    // Should not crash, lambda returns early on null modifiersDrawAgent_
-    callback(renderPipelineClient, std::move(transactionData), transactionDataIndex);
+    // Should not crash, lambda returns early before touching canBlockUIThread_
+    ASSERT_NO_FATAL_FAILURE(callback(renderPipelineClient, std::move(transactionData), transactionDataIndex));
+    EXPECT_FALSE(rsUIContext->canBlockUIThread_);
 }
 
 /**
- * @tc.name: CreateCommitTransactionCallback_LambdaNullCanvasModifiersDrawAgent
- * @tc.desc: Test CreateCommitTransactionCallback lambda inner ScheduleTask when canvasModifiersDrawAgent_ is null
+ * @tc.name: InitCommitTransactionCallback_LambdaNullCanvasModifiersDrawAgent
+ * @tc.desc: Test registered commit callback when canvasModifiersDrawAgent_ is null
  * @tc.type:FUNC
  */
-HWTEST_F(RSUIContextTest, CreateCommitTransactionCallback_LambdaNullCanvasModifiersDrawAgent, TestSize.Level1)
+HWTEST_F(RSUIContextTest, InitCommitTransactionCallback_LambdaNullCanvasModifiersDrawAgent, TestSize.Level1)
 {
     auto rsUIContext = CreateRSUIContext();
     ASSERT_NE(rsUIContext, nullptr);
@@ -781,14 +811,15 @@ HWTEST_F(RSUIContextTest, CreateCommitTransactionCallback_LambdaNullCanvasModifi
         ASSERT_EQ(rsUIContext->canvasModifiersDrawAgent_, nullptr);
         return;
     }
-    auto callback = rsUIContext->CreateCommitTransactionCallback();
+    rsUIContext->InitCommitTransactionCallback();
+    auto callback = rsUIContext->rsTransactionHandler_->commitTransactionCallback_;
     ASSERT_NE(callback, nullptr);
     // Set canvasModifiersDrawAgent_ to null but keep modifiersDrawAgent_ alive
     rsUIContext->canvasModifiersDrawAgent_ = nullptr;
     auto renderPipelineClient = std::make_shared<RSRenderPipelineClient>();
     auto transactionData = std::make_unique<RSTransactionData>();
     std::atomic<uint32_t> transactionDataIndex = 0;
-    // Should not crash, ScheduleTask lambda skips CommitTransaction when agent is null
+    // Should not crash, the lambda only requires modifiersDrawAgent_ to be non-null here
     callback(renderPipelineClient, std::move(transactionData), transactionDataIndex);
     // canvasModifiersDrawAgent_ is null, but modifiersDrawAgent_ is non-null.
     // DestroyModifiersDraw now handles null canvasModifiersDrawAgent_ safely.
@@ -852,7 +883,7 @@ HWTEST_F(RSUIContextTest, FlushCanvasDrawingNodeBuffersTest003, TestSize.Level1)
     auto rsUIContext = CreateRSUIContext();
     auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
     EXPECT_NE(agent, nullptr);
-    rsUIContext->CreateCommitTransactionCallback();
+    rsUIContext->InitCommitTransactionCallback();
     rsUIContext->canvasDrawingNodeUpdated_ = true;
     rsUIContext->FlushCanvasDrawingNodeBuffers();
     if (RSSystemProperties::GetHybridRenderCanvasEnabled()) {
@@ -874,16 +905,15 @@ HWTEST_F(RSUIContextTest, FlushCanvasDrawingNodeBuffersTest003, TestSize.Level1)
 HWTEST_F(RSUIContextTest, RSModifiersDrawThreadDestroyTest001, TestSize.Level1)
 {
     auto rsUIContext = CreateRSUIContext();
-    rsUIContext->CreateCommitTransactionCallback();
+    rsUIContext->InitCommitTransactionCallback();
     ASSERT_NE(rsUIContext, nullptr);
     if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_NE(rsUIContext->modifiersDrawAgent_, nullptr);
         return;
     }
     ASSERT_NE(rsUIContext->modifiersDrawAgent_, nullptr);
-    // Start() is called inside CreateCommitTransactionCallback
-    auto callback = rsUIContext->CreateCommitTransactionCallback();
-    ASSERT_NE(callback, nullptr);
+    // The commit callback is registered inside InitCommitTransactionCallback
+    ASSERT_NE(rsUIContext->rsTransactionHandler_->commitTransactionCallback_, nullptr);
     ASSERT_TRUE(rsUIContext->modifiersDrawAgent_->modifiersDraw_->started_);
     rsUIContext->modifiersDrawAgent_->Destroy();
     ASSERT_FALSE(rsUIContext->modifiersDrawAgent_->modifiersDraw_->started_);
@@ -899,7 +929,7 @@ HWTEST_F(RSUIContextTest, RSModifiersDrawThreadDestroyTest001, TestSize.Level1)
 HWTEST_F(RSUIContextTest, RSModifiersDrawThreadDestroyTest002, TestSize.Level1)
 {
     auto rsUIContext = CreateRSUIContext();
-    rsUIContext->CreateCommitTransactionCallback();
+    rsUIContext->InitCommitTransactionCallback();
     ASSERT_NE(rsUIContext, nullptr);
     if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_NE(rsUIContext->modifiersDrawAgent_, nullptr);
@@ -924,7 +954,7 @@ HWTEST_F(RSUIContextTest, RSModifiersDrawThreadDestroyTest002, TestSize.Level1)
 HWTEST_F(RSUIContextTest, RSModifiersDrawThreadPostSyncTaskTest001, TestSize.Level1)
 {
     auto rsUIContext = CreateRSUIContext();
-    rsUIContext->CreateCommitTransactionCallback();
+    rsUIContext->InitCommitTransactionCallback();
     ASSERT_NE(rsUIContext, nullptr);
     if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_NE(rsUIContext->modifiersDrawAgent_, nullptr);
@@ -944,7 +974,7 @@ HWTEST_F(RSUIContextTest, RSModifiersDrawThreadPostSyncTaskTest001, TestSize.Lev
 HWTEST_F(RSUIContextTest, RSCanvasModifiersDrawDestroyTest001, TestSize.Level1)
 {
     auto rsUIContext = CreateRSUIContext();
-    rsUIContext->CreateCommitTransactionCallback();
+    rsUIContext->InitCommitTransactionCallback();
     ASSERT_NE(rsUIContext, nullptr);
     auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
     EXPECT_NE(agent, nullptr);
@@ -973,7 +1003,7 @@ HWTEST_F(RSUIContextTest, RSCanvasModifiersDrawDestroyTest002, TestSize.Level1)
     auto rsUIContext = CreateRSUIContext();
     auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
     EXPECT_NE(agent, nullptr);
-    rsUIContext->CreateCommitTransactionCallback();
+    rsUIContext->InitCommitTransactionCallback();
     ASSERT_NE(rsUIContext, nullptr);
     if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_NE(rsUIContext->canvasModifiersDrawAgent_, nullptr);
@@ -1003,7 +1033,7 @@ HWTEST_F(RSUIContextTest, RSCanvasModifiersDrawAgent_DestroyTest, TestSize.Level
     ASSERT_NE(rsUIContext, nullptr);
     auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
     EXPECT_NE(agent, nullptr);
-    rsUIContext->CreateCommitTransactionCallback();
+    rsUIContext->InitCommitTransactionCallback();
     if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_NE(rsUIContext->canvasModifiersDrawAgent_, nullptr);
         return;
@@ -1031,7 +1061,7 @@ HWTEST_F(RSUIContextTest, RSCanvasModifiersDraw_WaitAllTasksFinishTest001, TestS
     ASSERT_NE(rsUIContext, nullptr);
     auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
     EXPECT_NE(agent, nullptr);
-    rsUIContext->CreateCommitTransactionCallback();
+    rsUIContext->InitCommitTransactionCallback();
     if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_NE(rsUIContext->canvasModifiersDrawAgent_, nullptr);
         return;
@@ -1051,7 +1081,7 @@ HWTEST_F(RSUIContextTest, RSCanvasModifiersDraw_WaitAllTasksFinishTest001, TestS
 HWTEST_F(RSUIContextTest, RSModifiersDrawThread_WaitAllTasksFinishTest001, TestSize.Level1)
 {
     auto rsUIContext = CreateRSUIContext();
-    rsUIContext->CreateCommitTransactionCallback();
+    rsUIContext->InitCommitTransactionCallback();
     ASSERT_NE(rsUIContext, nullptr);
     auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
     EXPECT_NE(agent, nullptr);
@@ -1081,8 +1111,9 @@ HWTEST_F(RSUIContextTest, RSModifiersDrawThread_WaitAllTasksFinishTest002, TestS
         return;
     }
     ASSERT_EQ(rsUIContext->modifiersDrawAgent_, nullptr);
-    auto callback = rsUIContext->CreateCommitTransactionCallback();
-    ASSERT_NE(callback, nullptr);
+    rsUIContext->InitCommitTransactionCallback();
+    ASSERT_NE(rsUIContext->modifiersDrawAgent_, nullptr);
+    ASSERT_NE(rsUIContext->rsTransactionHandler_->commitTransactionCallback_, nullptr);
     ASSERT_TRUE(rsUIContext->modifiersDrawAgent_->modifiersDraw_->started_);
     rsUIContext->modifiersDrawAgent_->WaitAllTasksFinish();
     ASSERT_TRUE(rsUIContext->modifiersDrawAgent_->modifiersDraw_->started_);
@@ -1104,10 +1135,10 @@ HWTEST_F(RSUIContextTest, DestroyModifiersDrawClearsCallbackTest, TestSize.Level
         ASSERT_EQ(rsUIContext->modifiersDrawAgent_, nullptr);
         return;
     }
-    auto callback = rsUIContext->CreateCommitTransactionCallback();
-    ASSERT_NE(callback, nullptr);
-    rsUIContext->rsTransactionHandler_->commitTransactionCallback_ = callback;
+    rsUIContext->InitCommitTransactionCallback();
+    ASSERT_NE(rsUIContext->modifiersDrawAgent_, nullptr);
     ASSERT_NE(rsUIContext->rsTransactionHandler_, nullptr);
+    // InitCommitTransactionCallback registers the callback on the transaction handler
     ASSERT_NE(rsUIContext->rsTransactionHandler_->commitTransactionCallback_, nullptr);
     rsUIContext->DestroyModifiersDraw();
     ASSERT_EQ(rsUIContext->rsTransactionHandler_->commitTransactionCallback_, nullptr);
@@ -1124,7 +1155,7 @@ HWTEST_F(RSUIContextTest, FlushCanvasDrawingNodeBuffersNoBufferFlushedFlagTest, 
     ASSERT_NE(rsUIContext, nullptr);
     auto agent = rsUIContext->GetCanvasModifiersDrawAgent();
     EXPECT_NE(agent, nullptr);
-    rsUIContext->CreateCommitTransactionCallback();
+    rsUIContext->InitCommitTransactionCallback();
     if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_NE(rsUIContext, nullptr);
         return;
@@ -1207,7 +1238,7 @@ HWTEST_F(RSUIContextTest, DestroyModifiersDraw_ReturnValue001, TestSize.Level1)
 /**
  * @tc.name: CacheDirAndCommitTransactionCallbackTest001
  * @tc.desc: Test SetCacheDir with existing agent, GetCanvasModifiersDrawAgent with cacheDir,
- *           and CreateCommitTransactionCallback inner lambda with null modifiersDrawAgent_
+ *           and InitCommitTransactionCallback registered callback with null modifiersDrawAgent_
  * @tc.type: FUNC
  */
 HWTEST_F(RSUIContextTest, CacheDirAndCommitTransactionCallbackTest001, TestSize.Level1)
@@ -1233,36 +1264,20 @@ HWTEST_F(RSUIContextTest, CacheDirAndCommitTransactionCallbackTest001, TestSize.
     rsUIContext->SetCacheDir(testCacheDir);
     EXPECT_EQ(rsUIContext->cacheDir_, testCacheDir);
 
-    // Branch 3: CreateCommitTransactionCallback inner lambda with modifiersDrawAgent_ set to null
-    // after ScheduleTask posts the inner lambda but before it executes.
-    // Set agent to null first so that even if a race occurs and the inner lambda enters the
-    // if-branch, CommitTransaction safely skips the agent path.
+    // Branch 3: InitCommitTransactionCallback registers a commit callback whose lambda
+    // must early-return when modifiersDrawAgent_ is null, without touching canBlockUIThread_.
     rsUIContext->canvasModifiersDrawAgent_ = nullptr;
-    auto callback = rsUIContext->CreateCommitTransactionCallback();
+    rsUIContext->InitCommitTransactionCallback();
+    ASSERT_NE(rsUIContext->modifiersDrawAgent_, nullptr);
+    auto callback = rsUIContext->rsTransactionHandler_->commitTransactionCallback_;
     ASSERT_NE(callback, nullptr);
-    // Keep the thread alive so its event handler can still process the posted inner lambda
-    auto threadKeepAlive = rsUIContext->modifiersDrawAgent_;
-    ASSERT_NE(threadKeepAlive, nullptr);
+    // Null out modifiersDrawAgent_ so the registered lambda hits its null-check
+    rsUIContext->modifiersDrawAgent_ = nullptr;
     auto renderPipelineClient = std::make_shared<RSRenderPipelineClient>();
     auto transactionData = std::make_unique<RSTransactionData>();
     std::atomic<uint32_t> transactionDataIndex = 0;
-    callback(renderPipelineClient, std::move(transactionData), transactionDataIndex);
-    usleep(100000);
-    // Invoke the callback; the outer lambda passes the null-check on modifiersDrawAgent_
-    // and posts the inner lambda via ScheduleTask. After callback returns, set
-    // modifiersDrawAgent_ to null so the inner lambda enters the else branch.
-    transactionData = std::make_unique<RSTransactionData>();
-    callback(renderPipelineClient, std::move(transactionData), transactionDataIndex);
-    rsUIContext->modifiersDrawAgent_ = nullptr;
-    // Wait for the inner lambda to complete on the ModifiersDraw thread.
-    threadKeepAlive->WaitAllTasksFinish();
-    // The inner lambda saw modifiersDrawAgent_ == nullptr, logged the error,
-    // and called UnblockUIThread. Verify canBlockUIThread_ was reset.
+    ASSERT_NO_FATAL_FAILURE(callback(renderPipelineClient, std::move(transactionData), transactionDataIndex));
     EXPECT_FALSE(rsUIContext->canBlockUIThread_);
-
-    // Cleanup: destroy the kept-alive thread
-    threadKeepAlive->Destroy();
-    threadKeepAlive = nullptr;
 }
 #endif
 } // namespace OHOS::Rosen

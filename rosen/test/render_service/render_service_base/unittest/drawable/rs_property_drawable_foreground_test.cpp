@@ -2056,4 +2056,23 @@ HWTEST_F(RSPropertyDrawableForegroundTest, ColorNGFilterOnDrawEmptyClipBounds, T
     drawable->OnDraw(canvas.get(), &rect);
     SUCCEED();
 }
+
+/**
+ * @tc.name: RSForegroundFilterRestoreDrawableGetMemorySize
+ * @tc.desc: GetMemorySize reports the concrete size and adds both owned draw rects when present.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPropertyDrawableForegroundTest, RSForegroundFilterRestoreDrawableGetMemorySize, TestSize.Level1)
+{
+    auto drawable = std::make_shared<DrawableV2::RSForegroundFilterRestoreDrawable>();
+    EXPECT_EQ(drawable->GetStructSize(), sizeof(DrawableV2::RSForegroundFilterRestoreDrawable));
+    EXPECT_EQ(drawable->GetMemorySize(), drawable->GetStructSize());
+ 
+    drawable->stagingDrawRect_ = std::make_unique<RectF>();
+    drawable->drawRect_ = std::make_unique<RectF>();
+    const size_t expected = drawable->GetStructSize() + sizeof(RectF) + sizeof(RectF);
+    EXPECT_EQ(drawable->GetMemorySize(), expected);
+    EXPECT_GT(drawable->GetMemorySize(), drawable->GetStructSize());
+}
 } // namespace OHOS::Rosen

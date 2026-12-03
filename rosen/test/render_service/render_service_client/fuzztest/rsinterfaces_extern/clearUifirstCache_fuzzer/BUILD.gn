@@ -41,6 +41,8 @@ ohos_fuzztest("ClearUifirstCacheFuzzTest") {
     "-O0",
     "-Wno-unused-variable",
     "-fno-omit-frame-pointer",
+    "-Dprivate=public",
+    "-Dprotected=public",
   ]
 
   sources = [ "clearuifirstcache_fuzzer.cpp" ]

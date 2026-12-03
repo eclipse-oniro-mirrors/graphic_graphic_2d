@@ -47,7 +47,6 @@ ohos_fuzztest("RSClientPropertyFuzzTest") {
     "c_utils:utils",
     "eventhandler:libeventhandler",
     "hilog:libhilog",
-    "zlib:libz",
   ]
 }
 

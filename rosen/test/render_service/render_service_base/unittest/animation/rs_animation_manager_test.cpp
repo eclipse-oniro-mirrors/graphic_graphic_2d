@@ -371,4 +371,35 @@ HWTEST_F(RSAnimationManagerTest, GetParticleAnimationsTest001, TestSize.Level1)
     bool isEmpty = particleAnimations.empty();
     EXPECT_EQ(isEmpty, true);
 }
+
+/**
+ * @tc.name: GetMemorySizeEmptyTest
+ * @tc.desc: An empty manager owns only its object body, so GetMemorySize equals sizeof(RSAnimationManager).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSAnimationManagerTest, GetMemorySizeEmptyTest, TestSize.Level1)
+{
+    RSAnimationManager rsAnimationManager;
+    EXPECT_EQ(rsAnimationManager.GetMemorySize(), sizeof(RSAnimationManager));
+}
+
+/**
+ * @tc.name: GetMemorySizeWithAnimationTest
+ * @tc.desc: Adding an animation adds one map entry (pair + link) plus the animation's own memory.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSAnimationManagerTest, GetMemorySizeWithAnimationTest, TestSize.Level1)
+{
+    RSAnimationManager rsAnimationManager;
+    auto animation = std::make_shared<RSRenderAnimationMock>();
+    ASSERT_TRUE(rsAnimationManager.AddAnimation(animation));
+ 
+    const size_t expected = sizeof(RSAnimationManager) +
+        sizeof(std::pair<const AnimationId, std::shared_ptr<RSRenderAnimation>>) + sizeof(void*) +
+        animation->GetMemorySize();
+    EXPECT_EQ(rsAnimationManager.GetMemorySize(), expected);
+    EXPECT_GT(rsAnimationManager.GetMemorySize(), sizeof(RSAnimationManager));
+}
 }

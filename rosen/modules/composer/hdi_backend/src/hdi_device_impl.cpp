@@ -55,10 +55,9 @@ using IDisplayComposerInterfaceSptr_v5 = sptr<Composer::V1_5::IDisplayComposerIn
 using IDisplayComposerInterfaceSptr_v6 = sptr<Composer::V1_6::IDisplayComposerInterface>;
 using IDisplayComposerServiceExistSptr = sptr<OHOS::HDI::Display::Composer::V1_0::IDisplayComposer>;
 static IDisplayComposerInterfaceSptr_v5 g_composer;
-static IDisplayComposerInterfaceSptr_v5 g_composer_v5;
 static IDisplayComposerInterfaceSptr_v6 g_composer_v6;
 static IDisplayComposerServiceExistSptr g_composer_service;
-constexpr int GET_COMPOSER_DELAY_TIME = 100 * 1000;
+constexpr int GET_COMPOSER_DELAY_TIME = 20 * 1000;
 }
 
 class HwcDeathRecipient : public IRemoteObject::DeathRecipient {
@@ -92,6 +91,7 @@ bool HdiDeviceImpl::Init()
         IDisplayComposerServiceExistSptr remote = OHOS::HDI::Display::Composer::V1_0::IDisplayComposer::Get();
         if (remote != nullptr) {
             g_composer_service = remote;
+            HLOGI("%{public}s:get display_composer_service remote object success!", __func__);
             break;
         }
         HLOGD("%{public}s:get display_composer_service remote object failed!", __func__);
@@ -106,9 +106,8 @@ bool HdiDeviceImpl::Init()
         return true;
     }
     HLOGI("Composer::V1_6::IDisplayComposerInterface::Get fail, fallback to lower version");
-    g_composer_v5 = Composer::V1_5::IDisplayComposerInterface::Get();
-    if (g_composer_v5 != nullptr) {
-        g_composer = g_composer_v5;
+    g_composer = Composer::V1_5::IDisplayComposerInterface::Get();
+    if (g_composer != nullptr) {
         return true;
     }
     HLOGW("Composer::V1_5::IDisplayComposerInterface::Get fail, fallback to lower version");
@@ -118,6 +117,8 @@ bool HdiDeviceImpl::Init()
 void HdiDeviceImpl::Destroy()
 {
     g_composer = nullptr;
+    g_composer_v6 = nullptr;
+    g_composer_service = nullptr;
 }
 
 /* set & get device screen info begin */

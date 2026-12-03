@@ -49,6 +49,7 @@
 #include "image/gpu_context.h"
 #include "memory/rs_dfx_string.h"
 #include "memory/rs_memory_snapshot.h"
+#include "memory/rs_node_memory_info.h"
 #include "modifier_ng/rs_modifier_ng_type.h"
 #include "pipeline/rs_dirty_region_manager.h"
 #include "pipeline/rs_paint_filter_canvas.h"
@@ -70,6 +71,7 @@ class RSFilterDrawable;
 class RSRenderNodeDrawableAdapter;
 class RSRenderNodeShadowDrawable;
 }
+class RSFilterCachePlanner;
 class RSRenderParams;
 class RSContext;
 class RSNodeVisitor;
@@ -374,6 +376,25 @@ public:
 
     void DumpTree(int32_t depth, std::string& out) const;
 
+    // === Node-level memory snapshot ===
+    // CollectMemoryInfo fills |info| with this node's per-dimension memory
+    // breakdown. RSNodeMemoryInfo is a temporary object passed by reference;
+    // it is NOT stored on the node and does not increase resident memory.
+    // Subclasses override to add type-specific pointer members (e.g. surface
+    // buffer for RSSurfaceRenderNode) and to correct structSize via sizeof(*this).
+    virtual void CollectMemoryInfo(RSNodeMemoryInfo& info) const;
+    size_t EstimateContainerOverhead() const;
+    size_t EstimateMiscPtrSize(RSNodeMemoryInfo& info) const;
+ 
+    // Separated memory collection functions for properties and drawables.
+    // These fill the corresponding sub-structures and return their totalSize,
+    // so CollectMemoryInfo can aggregate without inline pointer-walking logic.
+    void CollectPropertiesMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectDrawableMemory(RSDrawableMemoryInfo& info) const;
+    void CollectModifiersMemory(RSModifiersMemoryInfo& info) const;
+    size_t EstimateMiscPtrSizeMembers(RSNodeMemoryInfo& info) const;
+    size_t EstimateMiscPtrSizeContainers(RSNodeMemoryInfo& info) const;
+
     virtual bool HasDisappearingTransition(bool recursive = true) const;
 
     void SetTunnelHandleChange(bool change)
@@ -646,7 +667,7 @@ public:
     bool HasValidDrawCmd() const;
     bool HasContentStyleModifierOnly() const;
 
-    size_t GetAllModifierSize();
+    size_t GetAllModifierSize() const;
 
     bool IsShadowValidLastFrame() const
     {
@@ -708,8 +729,6 @@ public:
     }
 
     float GetHDRBrightness() const;
-    void SetHDRUIBrightness(float brightness);
-
     bool GetCommandExecuted() const
     {
         return commandExecuted_;
@@ -756,7 +775,7 @@ public:
     void UpdatePendingPurgeFilterDirtyRect(RSDirtyRegionManager& dirtyManager, RSDrawableSlot slot);
     bool IsBackgroundInAppOrNodeSelfDirty() const
     {
-        return backgroundFilterInteractWithDirty_ || backgroundFilterRegionChanged_;
+        return backgroundFilterBelowDirty_ || backgroundFilterRegionChanged_;
     }
     void PostPrepareForBlurFilterNode(RSDirtyRegionManager& dirtyManager, bool needRequestNextVsync);
 #ifdef RS_ENABLE_GPU
@@ -769,7 +788,7 @@ public:
     // Return true if the cache interval of aibar has been successfully reduced; otherwise, return false.
     bool ForceReduceAIBarCacheInterval(bool intersectHwcDamage);
     void MarkForceClearFilterCacheWithInvisible();
-    void MarkFilterInForegroundFilterAndCheckNeedForceClearCache(NodeId offscreenCanvasNodeId);
+    void MarkFilterOffscreenNodeAndCheckNeedForceClearCache(NodeId offscreenCanvasNodeId);
 
     // used for renderGroup
     void SetDrawingCacheType(RSDrawingCacheType cacheType);
@@ -1050,7 +1069,7 @@ public:
 
     bool ChildHasVisibleHDRContent() const;
 
-    void SetHdrNum(bool flag, NodeId instanceRootNodeId, NodeId screenNodeId, HDRComponentType hdrType);
+    void SetHdrNum(bool flag, NodeId instanceRootNodeId, HDRComponentType hdrType);
 
     virtual void UpdateNodeColorSpace() {}
     void ResetNodeColorSpace();
@@ -1220,19 +1239,15 @@ protected:
     void ClearDrawableVec2();
     void UpdateDrawableEnableEDR();
 
-    void SetHdrPhotoHeadroom(uint32_t headroom);
-    void SetHdrEffectHeadroom(uint32_t headroom);
-    void SetHdrUIComponentHeadroom(uint32_t headroom);
-    uint32_t GetHdrPhotoHeadroom() const;
-    uint32_t GetHdrEffectHeadroom() const;
-    uint32_t GetHdrUIComponentHeadroom() const;
-
     void DrawPropertyDrawable(RSDrawableSlot slot, RSPaintFilterCanvas& canvas);
     void DrawPropertyDrawableRange(RSDrawableSlot begin, RSDrawableSlot end, RSPaintFilterCanvas& canvas);
 
 #ifdef RS_ENABLE_GPU
     std::shared_ptr<DrawableV2::RSFilterDrawable> GetFilterDrawable(bool isForeground) const;
     std::shared_ptr<DrawableV2::RSFilterDrawable> GetFilterDrawable(RSDrawableSlot slot) const;
+    // Returns the staging-side cache planner for the AIBar APIs, or nullptr when filter
+    // cache is disabled or the selected slot has no filter drawable.
+    RSFilterCachePlanner* GetAIBarCachePlanner(bool preferCompositing) const;
 
     bool InvokeFilterDrawable(RSDrawableSlot slot,
         std::function<void(std::shared_ptr<DrawableV2::RSFilterDrawable>)> checkMethodInvokeFunc);
@@ -1341,7 +1356,7 @@ private:
     CacheType cacheType_ = CacheType::NONE;
     bool isDrawingCacheChanged_ = false;
     bool backgroundFilterRegionChanged_ = false;
-    bool backgroundFilterInteractWithDirty_ = false;
+    bool backgroundFilterBelowDirty_ = false;
     // for UIExtension info collection
     bool childrenHasUIExtension_ = false;
     bool isForcePrepare_ = false;
@@ -1454,14 +1469,6 @@ private:
     void ShowSetIsOnetheTreeCntIfNeed(const std::string& funcName, NodeId nodeId, const std::string& nodeName);
 
     bool enableHdrEffect_ = false;
-    static constexpr uint32_t DEFAULT_HEADROOM_VALUE = 0U;
-    struct HeadroomInfo {
-        uint32_t hdrPhotoHeadroom = DEFAULT_HEADROOM_VALUE;
-        uint32_t hdrEffectHeadroom = DEFAULT_HEADROOM_VALUE;
-        uint32_t hdrUIComponentHeadroom = DEFAULT_HEADROOM_VALUE;
-    };
-    std::unique_ptr<HeadroomInfo> headroomInfo_ = nullptr;
-    void CheckHdrHeadroomInfoPointer();
 
     bool needUseCmdlistDrawRegion_ = false;
     RectF cmdlistDrawRegion_;

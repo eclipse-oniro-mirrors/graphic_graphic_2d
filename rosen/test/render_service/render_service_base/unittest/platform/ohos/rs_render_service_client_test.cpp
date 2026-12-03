@@ -190,23 +190,43 @@ HWTEST_F(RSServiceClientTest, GetTotalAppMemSize001, TestSize.Level1)
 }
 
 /**
- * @tc.name: CreatePixelMapFromSurfaceId Test
- * @tc.desc: CreatePixelMapFromSurfaceId Test
+ * @tc.name: CreatePixelMapFromSurfaceBuffer001
+ * @tc.desc: CreatePixelMapFromSurfaceBuffer returns nullptr for a null buffer without calling RS
  * @tc.type:FUNC
- * @tc.require: issuesI9K7SJ
+ * @tc.require:
  */
-HWTEST_F(RSServiceClientTest, CreatePixelMapFromSurfaceId001, TestSize.Level1)
+HWTEST_F(RSServiceClientTest, CreatePixelMapFromSurfaceBuffer001, TestSize.Level1)
 {
     ASSERT_NE(rsClient, nullptr);
-    auto csurface = IConsumerSurface::Create();
-    ASSERT_NE(csurface, nullptr);
-    auto producer = csurface->GetProducer();
-    auto psurface = Surface::CreateSurfaceAsProducer(producer);
-    ASSERT_NE(psurface, nullptr);
-    SurfaceUtils::GetInstance()->Add(psurface->GetUniqueId(), psurface);
     Rect srcRect = {0, 0, 100, 100};
-    rsClient->CreatePixelMapFromSurfaceId(psurface->GetUniqueId(), srcRect, false);
-    rsClient->CreatePixelMapFromSurfaceId(psurface->GetUniqueId(), srcRect, true);
+    EXPECT_EQ(rsClient->CreatePixelMapFromSurfaceBuffer(nullptr, srcRect, GRAPHIC_ROTATE_NONE, false), nullptr);
+    EXPECT_EQ(rsClient->CreatePixelMapFromSurfaceBuffer(nullptr, srcRect, GRAPHIC_ROTATE_90, true), nullptr);
+}
+
+/**
+ * @tc.name: CreatePixelMapFromSurfaceBuffer002
+ * @tc.desc: CreatePixelMapFromSurfaceBuffer sends an allocated buffer to RS
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceClientTest, CreatePixelMapFromSurfaceBuffer002, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig requestConfig = {
+        .width = 100,
+        .height = 100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+    };
+    ASSERT_EQ(buffer->Alloc(requestConfig), GSERROR_OK);
+    Rect srcRect = {0, 0, 100, 100};
+    // The result depends on whether RS runs in the test environment; this only checks the call is safe.
+    rsClient->CreatePixelMapFromSurfaceBuffer(buffer, srcRect, GRAPHIC_ROTATE_NONE, false);
+    rsClient->CreatePixelMapFromSurfaceBuffer(buffer, srcRect, GRAPHIC_ROTATE_90, true);
 }
 
 /**

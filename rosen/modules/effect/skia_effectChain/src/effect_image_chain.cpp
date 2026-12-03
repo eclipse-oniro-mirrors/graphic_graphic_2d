@@ -972,7 +972,9 @@ EffectImageChain::~EffectImageChain()
     if (gpuContext_ && forceReleaseGpuContext_) {
         gpuContext_->ReleaseResourcesAndAbandonContext();
 #if (defined(RS_ENABLE_VK) || defined(RS_ENABLE_GL)) && defined(USE_M133_SKIA)
-        gpuContext_ = nullptr;
+        if (isResetGpuContext_) {
+            gpuContext_ = nullptr;
+        }
 #endif
     }
 }

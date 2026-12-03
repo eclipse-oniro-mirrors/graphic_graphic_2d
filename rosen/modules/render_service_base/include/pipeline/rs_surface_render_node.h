@@ -728,7 +728,7 @@ public:
     virtual bool IsSubTreeNeedPrepare(bool filterInGlobal, bool isAccumGeoDirty, bool isOccluded = false) override;
     void Prepare(const std::shared_ptr<RSNodeVisitor>& visitor) override;
     void Process(const std::shared_ptr<RSNodeVisitor>& visitor) override;
-
+    void CollectMemoryInfo(RSNodeMemoryInfo& info) const override;
     void ProcessTransitionBeforeChildren(RSPaintFilterCanvas& canvas) override {}
     void ProcessAnimatePropertyBeforeChildren(RSPaintFilterCanvas& canvas, bool includeProperty) override;
     void ProcessRenderBeforeChildren(RSPaintFilterCanvas& canvas) override;
@@ -940,17 +940,6 @@ public:
         return hdrPhotoNum_ > 0 || hdrUIComponentNum_ > 0;
     }
 
-    bool GetHDRUIPresent() const
-    {
-        return hdrUIComponentNum_ > 0;
-    }
-
-    bool GetHDRImagePresent() const
-    {
-        return hdrPhotoNum_ > 0;
-    }
-    void SetRebuildingState(bool isRebuildingState);
-
     void IncreaseHDRNum(HDRComponentType hdrType);
     void ReduceHDRNum(HDRComponentType hdrType);
 
@@ -977,6 +966,8 @@ public:
 
     void NeedClearPreBuffer(std::set<uint64_t>& bufferCacheSet);
 #endif
+
+    void SetRebuildingState(bool isRebuildingState);
 
     const RectI& GetSrcRect() const
     {
@@ -2138,6 +2129,8 @@ protected:
     void RotateCorner(int rotationDegree, Vector4<int>& cornerRadius) const;
 
 private:
+    void CollectMemoryInfoPtrMembers(RSNodeMemoryInfo& info) const;
+    void CollectMemoryInfoContainers(RSNodeMemoryInfo& info) const;
     explicit RSSurfaceRenderNode(NodeId id, const std::weak_ptr<RSContext>& context = {},
         bool isTextureExportNode = false);
     explicit RSSurfaceRenderNode(const RSSurfaceRenderNodeConfig& config, const std::weak_ptr<RSContext>& context = {},
@@ -2358,7 +2351,6 @@ private:
     std::atomic<uint32_t> ancoFlags_ = 0;
     Drawing::GPUContext* grContext_ = nullptr;
     ScreenId screenId_ = INVALID_SCREEN_ID;
-    bool isRebuildingState_ = false;
     SurfaceId surfaceId_ = 0;
     uint64_t leashPersistentId_ = INVALID_LEASH_PERSISTENTID;
     struct GamutCollector
@@ -2554,6 +2546,8 @@ private:
     RSPaintFilterCanvas::SaveStatus renderNodeSaveCount_;
 
     bool isNewOnTree_ = false;
+
+    bool isRebuildingState_ = false;
 
     // Used for control-level occlusion culling scene info and culled nodes transmission.
     std::shared_ptr<OcclusionParams> occlusionParams_ = nullptr;

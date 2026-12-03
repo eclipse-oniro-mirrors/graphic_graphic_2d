@@ -23,6 +23,7 @@ namespace OHOS {
 namespace Rosen {
 
 RSInterfaces* g_rsInterfaces = nullptr;
+std::shared_ptr<RSRenderInterface> g_rsRenderInterfaces = nullptr;
 
 namespace {
 const uint8_t DO_SET_BRIGHTNESS_INFO_CHANGE_CALLBACK = 0;
@@ -47,7 +48,7 @@ void DoGetBrightnessInfo(FuzzedDataProvider& fdp)
     brightnessInfo.currentHeadroom = fdp.ConsumeFloatingPoint<float>();
     brightnessInfo.maxHeadroom = fdp.ConsumeFloatingPoint<float>();
     brightnessInfo.sdrNits = fdp.ConsumeFloatingPoint<float>();
-    g_rsInterfaces->GetBrightnessInfo(id, brightnessInfo);
+    g_rsRenderInterfaces->GetBrightnessInfo(id, brightnessInfo);
 }
 
 void DoGetScreenVCPFeature(FuzzedDataProvider& fdp)
@@ -76,6 +77,11 @@ void DoSetScreenVCPFeature(FuzzedDataProvider& fdp)
 extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
     OHOS::Rosen::g_rsInterfaces = &OHOS::Rosen::RSInterfaces::GetInstance();
+
+    auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
+    auto connectToRender =
+        OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    OHOS::Rosen::g_rsRenderInterfaces = std::make_shared<OHOS::Rosen::RSRenderInterface>(connectToRender);
     return 0;
 }
 
