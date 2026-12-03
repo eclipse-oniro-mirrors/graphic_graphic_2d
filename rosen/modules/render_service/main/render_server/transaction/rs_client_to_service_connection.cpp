@@ -2130,6 +2130,7 @@ void RSClientToServiceConnection::ReportGameStateData(GameStateData info)
     }
 }
 
+
 ErrCode RSClientToServiceConnection::SetCacheEnabledForRotation(bool isEnabled)
 {
     if (RSSystemProperties::GetCacheEnabledForRotation() == isEnabled) {
