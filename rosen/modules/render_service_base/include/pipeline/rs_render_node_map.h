@@ -107,6 +107,7 @@ public:
 
     uint32_t GetVisibleLeashWindowCount() const;
     uint64_t GetSize() const;
+    uint64_t GetSurfaceNodeMapSize() const;
 
     // call from main thread
     std::vector<NodeId> GetSelfDrawingNodeInProcess(pid_t pid);
