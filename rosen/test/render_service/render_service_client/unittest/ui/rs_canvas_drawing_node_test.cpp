@@ -669,17 +669,13 @@ HWTEST_F(RSCanvasDrawingNodeTest, OnCreate_NormalPath, TestSize.Level1)
     if (rsUIContext == nullptr) {
         GTEST_SKIP() << "RSUIContext not available";
     }
+    EXPECT_EQ(rsUIContext->GetCanvasModifiersDrawAgent(), nullptr);
     auto node = RSCanvasDrawingNode::Create(true, false, rsUIContext);
     ASSERT_NE(node, nullptr);
-    auto uiContext = node->GetRSUIContext();
-    if (uiContext != nullptr && uiContext->GetCanvasModifiersDrawAgent() != nullptr) {
-        // OnCreate was already called by Create(), verify it completed without crash
-        EXPECT_NE(uiContext->GetCanvasModifiersDrawAgent(), nullptr);
-        // Wait for async OnNodeCreate task to finish on worker thread
-        usleep(1000000); // 1s
-        // Proactively destroy CanvasModifiersDraw before test exits
-        uiContext->DestroyModifiersDraw();
-    }
+    // Wait for async OnNodeCreate task to finish on worker thread
+    usleep(1000000); // 1s
+    // Proactively destroy CanvasModifiersDraw before test exits
+    rsUIContext->DestroyModifiersDraw();
     EXPECT_NE(node, nullptr);
 }
 
