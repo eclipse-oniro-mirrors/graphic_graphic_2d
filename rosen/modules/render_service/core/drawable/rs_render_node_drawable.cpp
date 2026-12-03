@@ -1239,9 +1239,8 @@ bool RSRenderNodeDrawable::CheckIfNeedUpdateCache(RSRenderParams& params, int32_
         } else {
             bool hasFilter = params.ChildHasVisibleFilter() || params.ChildHasVisibleEffect() ||
                              params.HasChildExcludedFromNodeGroup();
-            if (hasFilter) {
-                RS_TRACE_NAME_FMT("DisableFreeze due to filter/effect or excluded child, id:%" PRIu64, nodeId_);
-            }
+            RS_TRACE_NAME_FMT("DisableFreeze check id:%" PRIu64 " updateTimes:%d hasFilter:%d",
+                nodeId_, updateTimes, hasFilter);
             return updateTimes == 0 && !hasFilter;
         }
     }
