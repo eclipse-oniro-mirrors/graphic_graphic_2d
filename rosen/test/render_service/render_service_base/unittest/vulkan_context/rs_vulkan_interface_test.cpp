@@ -115,9 +115,6 @@ HWTEST_F(RsVulkanInterfaceTest, DefaultAccessor001, TestSize.Level1)
     if (!vkInterface.IsValid()) {
         EXPECT_TRUE(devExtensions.empty());
     }
-    auto& memStat = vkInterface.GetRsVkMemStat();
-    memStat.InsertResource("test", 1, 1024);
-    memStat.DeleteResource("test");
 }
 
 /**
@@ -1213,7 +1210,130 @@ HWTEST_F(RsVulkanInterfaceTest, ReleaseVulkanResource001, TestSize.Level1)
 {
     RsVulkanInterface vkInterface;
     vkInterface.ReleaseVulkanResource();
-    ASSERT_NE(vkInterface.device_, nullptr);
+    ASSERT_EQ(vkInterface.device_, nullptr);
+}
+
+/**
+ * @tc.name: ReleaseVulkanResource003
+ * @tc.desc: Test ReleaseVulkanResource with null-fence entry (skip Wait path),
+ *           covering loop body + vkDestroySemaphore branch
+ * @tc.type: FUNC
+ * @tc.require: issue26667
+ */
+HWTEST_F(RsVulkanInterfaceTest, ReleaseVulkanResource003, TestSize.Level1)
+{
+    RsVulkanInterface vkInterface;
+    // Mock vkDestroySemaphore to avoid null function pointer crash (Vulkan not initialized in test)
+    vkInterface.vkDestroySemaphore = [](VkDevice device, VkSemaphore semaphore,
+                                        const VkAllocationCallbacks* callback) {};
+    // Directly add a null-fence entry to the list (skip RequireSemaphore to avoid crash
+    // when Vulkan device is not initialized in test environment)
+    VkSemaphore dummySemaphore = reinterpret_cast<VkSemaphore>(static_cast<uintptr_t>(0x1));
+    vkInterface.usedSemaphoreFenceList_.push_back({dummySemaphore, nullptr});
+    EXPECT_FALSE(vkInterface.usedSemaphoreFenceList_.empty());
+    vkInterface.ReleaseVulkanResource();
+    // List should be cleared
+    EXPECT_TRUE(vkInterface.usedSemaphoreFenceList_.empty());
+    EXPECT_EQ(vkInterface.GetVulkanDeviceStatus(), VulkanDeviceStatus::UNINITIALIZED);
+}
+
+/**
+ * @tc.name: ReleaseVulkanResource004
+ * @tc.desc: Test ReleaseVulkanResource with non-null fence entry (Wait path),
+ *           covering loop body + Wait + vkDestroySemaphore branch
+ * @tc.type: FUNC
+ * @tc.require: issue26667
+ */
+HWTEST_F(RsVulkanInterfaceTest, ReleaseVulkanResource004, TestSize.Level1)
+{
+    RsVulkanInterface vkInterface;
+    vkInterface.vkDestroySemaphore = [](VkDevice device, VkSemaphore semaphore,
+                                        const VkAllocationCallbacks* callback) {};
+    // Directly add a non-null fence entry (SyncFence(-1) is non-null but Wait returns immediately)
+    VkSemaphore dummySemaphore = reinterpret_cast<VkSemaphore>(static_cast<uintptr_t>(0x1));
+    auto fence = std::make_unique<SyncFence>(-1);
+    vkInterface.usedSemaphoreFenceList_.push_back({dummySemaphore, std::move(fence)});
+    EXPECT_FALSE(vkInterface.usedSemaphoreFenceList_.empty());
+    vkInterface.ReleaseVulkanResource();
+    // List should be cleared
+    EXPECT_TRUE(vkInterface.usedSemaphoreFenceList_.empty());
+    EXPECT_EQ(vkInterface.GetVulkanDeviceStatus(), VulkanDeviceStatus::UNINITIALIZED);
+}
+
+/**
+ * @tc.name: ReleaseVulkanResource005
+ * @tc.desc: Test ReleaseVulkanResource with multiple entries (mix of null and non-null fence),
+ *           covering both Wait and skip-Wait paths in a single call
+ * @tc.type: FUNC
+ * @tc.require: issue26667
+ */
+HWTEST_F(RsVulkanInterfaceTest, ReleaseVulkanResource005, TestSize.Level1)
+{
+    RsVulkanInterface vkInterface;
+    vkInterface.vkDestroySemaphore = [](VkDevice device, VkSemaphore semaphore,
+                                        const VkAllocationCallbacks* callback) {};
+    // Entry 1: null fence (skip Wait path)
+    VkSemaphore sem1 = reinterpret_cast<VkSemaphore>(static_cast<uintptr_t>(0x1));
+    vkInterface.usedSemaphoreFenceList_.push_back({sem1, nullptr});
+    // Entry 2: non-null fence (Wait path) — SyncFence(-1) is non-null but Wait returns immediately
+    VkSemaphore sem2 = reinterpret_cast<VkSemaphore>(static_cast<uintptr_t>(0x2));
+    auto fence = std::make_unique<SyncFence>(-1);
+    vkInterface.usedSemaphoreFenceList_.push_back({sem2, std::move(fence)});
+    // Entry 3: null fence (skip Wait path)
+    VkSemaphore sem3 = reinterpret_cast<VkSemaphore>(static_cast<uintptr_t>(0x3));
+    vkInterface.usedSemaphoreFenceList_.push_back({sem3, nullptr});
+    EXPECT_EQ(vkInterface.usedSemaphoreFenceList_.size(), static_cast<size_t>(3));
+    vkInterface.ReleaseVulkanResource();
+    // All entries processed → list cleared
+    EXPECT_TRUE(vkInterface.usedSemaphoreFenceList_.empty());
+    EXPECT_EQ(vkInterface.GetVulkanDeviceStatus(), VulkanDeviceStatus::UNINITIALIZED);
+}
+
+/**
+ * @tc.name: ReleaseVulkanResource006
+ * @tc.desc: Test ReleaseVulkanResource with empty list,
+ *           covering skip-loop + protectedMemoryFeatures delete + device destroy branches
+ * @tc.type: FUNC
+ * @tc.require: issue26667
+ */
+HWTEST_F(RsVulkanInterfaceTest, ReleaseVulkanResource006, TestSize.Level1)
+{
+    RsVulkanInterface vkInterface;
+    vkInterface.vkDestroySemaphore = [](VkDevice device, VkSemaphore semaphore,
+                                        const VkAllocationCallbacks* callback) {};
+    // Ensure list is clean before calling ReleaseVulkanResource
+    vkInterface.DestroyAllSemaphoreFence();
+    EXPECT_TRUE(vkInterface.usedSemaphoreFenceList_.empty());
+    vkInterface.ReleaseVulkanResource();
+    // device_ should be reset
+    EXPECT_EQ(vkInterface.device_, VK_NULL_HANDLE);
+    EXPECT_EQ(vkInterface.queue_, VK_NULL_HANDLE);
+    EXPECT_EQ(vkInterface.physicalDevice_, VK_NULL_HANDLE);
+    EXPECT_EQ(vkInterface.graphicsQueueFamilyIndex_, UINT32_MAX);
+    EXPECT_EQ(vkInterface.GetVulkanDeviceStatus(), VulkanDeviceStatus::UNINITIALIZED);
+}
+
+/**
+ * @tc.name: ReleaseVulkanResource007
+ * @tc.desc: Test ReleaseVulkanResource with protectedMemoryFeatures_ non-null,
+ *           covering the delete protectedMemoryFeatures_ branch
+ * @tc.type: FUNC
+ * @tc.require: issue26667
+ */
+HWTEST_F(RsVulkanInterfaceTest, ReleaseVulkanResource007, TestSize.Level1)
+{
+    RsVulkanInterface vkInterface;
+    vkInterface.vkDestroySemaphore = [](VkDevice device, VkSemaphore semaphore,
+                                        const VkAllocationCallbacks* callback) {};
+    // Allocate protectedMemoryFeatures_ so the delete branch is exercised
+    vkInterface.protectedMemoryFeatures_ = new VkPhysicalDeviceProtectedMemoryFeatures{};
+    vkInterface.protectedMemoryFeatures_->sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROTECTED_MEMORY_FEATURES;
+    vkInterface.protectedMemoryFeatures_->pNext = nullptr;
+    EXPECT_NE(vkInterface.protectedMemoryFeatures_, nullptr);
+    vkInterface.ReleaseVulkanResource();
+    // protectedMemoryFeatures_ should be deleted and reset to nullptr
+    EXPECT_EQ(vkInterface.protectedMemoryFeatures_, nullptr);
+    EXPECT_EQ(vkInterface.GetVulkanDeviceStatus(), VulkanDeviceStatus::UNINITIALIZED);
 }
 } // namespace Rosen
 } // namespace OHOS

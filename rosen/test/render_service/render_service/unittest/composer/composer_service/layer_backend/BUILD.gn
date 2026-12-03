@@ -70,6 +70,7 @@ lb_core_deps = [
 ]
 
 lb_ext_common = [
+  "samgr:samgr_proxy",
   "c_utils:utils",
   "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   "drivers_interface_display:libdisplay_commontype_proxy_2.0",

@@ -317,7 +317,7 @@ HWTEST_F(RSMarshallingHelperMockParcelTest, UnmarshallingPidPlusIdNoChangeIfZero
 
 HWTEST_F(RSMarshallingHelperMockParcelTest, UnmarshallingPidPlusIdNoChangeIfZero, Level1)
 {
-    uint64_t val = 42;
+    uint64_t val =42;
     parcel->WriteUint64(val);
     val = 0;
     bool ret = RSMarshallingHelper::UnmarshallingPidPlusIdNoChangeIfZero(*parcel, val);

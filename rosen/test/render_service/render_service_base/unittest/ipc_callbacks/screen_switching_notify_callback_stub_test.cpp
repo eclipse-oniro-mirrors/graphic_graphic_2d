@@ -111,4 +111,23 @@ HWTEST_F(RSScreenSwitchingNotifyCallbackStubTest, OnRemoteRequest004, TestSize.L
     EXPECT_TRUE(res != ERR_NONE);
 }
 
+/**
+ * @tc.name: OnRemoteRequest005
+ * @tc.desc: Verify function OnRemoteRequest
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSScreenSwitchingNotifyCallbackStubTest, OnRemoteRequest005, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    auto rsScreenSwitchingNotifyCallbackStub = std::make_shared<RSScreenSwitchingNotifyCallbackStubMock>();
+    ASSERT_NE(rsScreenSwitchingNotifyCallbackStub, nullptr);
+    uint32_t code = static_cast<uint32_t>(RSIScreenSwitchingNotifyCallbackInterfaceCode::ON_SCREEN_SWITCHING_NOTIFY);
+    data.WriteInterfaceToken(RSIScreenSwitchingNotifyCallback::GetDescriptor());
+    data.WriteBool(false);
+    int res = rsScreenSwitchingNotifyCallbackStub->OnRemoteRequest(code, data, reply, option);
+    EXPECT_TRUE(res == ERR_NONE);
+}
+
 } // namespace OHOS::Rosen

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022-2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2024 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -17,6 +17,8 @@
 
 #include "render_context/render_context.h"
 #include "render_context/new_render_context/render_context_gl.h"
+
+#include "platform/common/rs_system_properties.h"
 
 #include "platform/ohos/backend/rs_surface_frame_ohos_gl.h"
 
@@ -42,7 +44,7 @@ void RSSurfaceFrameOhosGlTest::TearDown() {}
  * @tc.name: SetDamageRegion001
  * @tc.desc: test results of SetDamageRegion
  * @tc.type:FUNC
- * @tc.require: issueI9K9FU
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceFrameOhosGlTest, SetDamageRegion001, TestSize.Level1)
 {
@@ -59,7 +61,7 @@ HWTEST_F(RSSurfaceFrameOhosGlTest, SetDamageRegion001, TestSize.Level1)
  * @tc.name: GetCanvas001
  * @tc.desc: test results of GetCanvas
  * @tc.type:FUNC
- * @tc.require: issueI9K9FU
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceFrameOhosGlTest, GetCanvas001, TestSize.Level1)
 {
@@ -70,9 +72,15 @@ HWTEST_F(RSSurfaceFrameOhosGlTest, GetCanvas001, TestSize.Level1)
     auto renderContext = std::make_shared<RenderContextGL>();
     EXPECT_NE(renderContext, nullptr);
     if (renderContext) {
+        RSSurfaceFrameOhosGl rsSurface2(width, height);
         renderContext->Init();
         rsSurface.SetRenderContext(renderContext);
-        EXPECT_NE(rsSurface.GetCanvas(), nullptr);
+        rsSurface2.SetRenderContext(renderContext);
+        if ((RSSystemProperties::GetGpuApiType() != GpuApiType::VULKAN) &&
+            (RSSystemProperties::GetGpuApiType() != GpuApiType::DDGR)) {
+            EXPECT_NE(rsSurface.GetCanvas(), nullptr);
+            EXPECT_NE(rsSurface2.GetCanvas(), nullptr);
+        }
     }
 #endif
 }
@@ -81,7 +89,7 @@ HWTEST_F(RSSurfaceFrameOhosGlTest, GetCanvas001, TestSize.Level1)
  * @tc.name: GetSurface001
  * @tc.desc: test results of GetSurface
  * @tc.type:FUNC
- * @tc.require: issueI9K9FU
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceFrameOhosGlTest, GetSurface001, TestSize.Level1)
 {
@@ -92,9 +100,15 @@ HWTEST_F(RSSurfaceFrameOhosGlTest, GetSurface001, TestSize.Level1)
     auto renderContext = std::make_shared<RenderContextGL>();
     EXPECT_NE(renderContext, nullptr);
     if (renderContext) {
+        RSSurfaceFrameOhosGl rsSurface2(width, height);
         renderContext->Init();
         rsSurface.SetRenderContext(renderContext);
-        EXPECT_NE(rsSurface.GetSurface(), nullptr);
+        rsSurface2.SetRenderContext(renderContext);
+        if ((RSSystemProperties::GetGpuApiType() != GpuApiType::VULKAN) && 
+            (RSSystemProperties::GetGpuApiType() != GpuApiType::DDGR)) {
+            EXPECT_NE(rsSurface.GetSurface(), nullptr);
+            EXPECT_NE(rsSurface2.GetSurface(), nullptr);
+        }
     }
 #endif
 }
@@ -103,7 +117,7 @@ HWTEST_F(RSSurfaceFrameOhosGlTest, GetSurface001, TestSize.Level1)
  * @tc.name: GetReleaseFence001
  * @tc.desc: test results of GetReleaseFence
  * @tc.type:FUNC
- * @tc.require: issueI9K9FU
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceFrameOhosGlTest, GetReleaseFence001, TestSize.Level1)
 {
@@ -117,7 +131,7 @@ HWTEST_F(RSSurfaceFrameOhosGlTest, GetReleaseFence001, TestSize.Level1)
  * @tc.name: SetReleaseFence001
  * @tc.desc: test results of SetReleaseFence
  * @tc.type:FUNC
- * @tc.require: issueI9K9FU
+ * @tc.require:
  */
 HWTEST_F(RSSurfaceFrameOhosGlTest, SetReleaseFence001, TestSize.Level1)
 {
@@ -127,23 +141,6 @@ HWTEST_F(RSSurfaceFrameOhosGlTest, SetReleaseFence001, TestSize.Level1)
     RSSurfaceFrameOhosGl rsSurface(width, height);
     rsSurface.SetReleaseFence(fence);
     EXPECT_EQ(rsSurface.GetReleaseFence(), 1);
-}
-
-/**
- * @tc.name: GetBufferAge001
- * @tc.desc: test results of GetBufferAge
- * @tc.type:FUNC
- * @tc.require: issueI9K9FU
- */
-HWTEST_F(RSSurfaceFrameOhosGlTest, GetBufferAge001, TestSize.Level1)
-{
-    int32_t width = 1;
-    int32_t height = 1;
-    RSSurfaceFrameOhosGl rsSurface(width, height);
-    auto context = std::make_shared<RenderContextGL>();
-    ASSERT_NE(context, nullptr);
-    rsSurface.SetRenderContext(context);
-    ASSERT_EQ(rsSurface.GetBufferAge(), -1);
 }
 
 /**

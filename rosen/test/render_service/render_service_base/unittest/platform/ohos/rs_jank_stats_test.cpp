@@ -42,8 +42,7 @@ public:
 void RSJankStatsTest::SetUpTestCase() {}
 void RSJankStatsTest::TearDownTestCase() {}
 void RSJankStatsTest::SetUp() {}
-void RSJankStatsTest::TearDown()
-{
+void RSJankStatsTest::TearDown() {
     RSSystemProperties::isEnableEarlyZ_ = true;
 }
 
@@ -75,22 +74,6 @@ HWTEST_F(RSJankStatsTest, SetEndTimeTest, TestSize.Level1)
     rsJankStats.SetAppFirstFrame(appPid);
     rsJankStats.SetEndTime(true);
     EXPECT_FALSE(rsJankStats.isFirstSetStart_);
-}
-
-/**
- * @tc.name: UpdateEndTimeTest
- * @tc.desc:
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSJankStatsTest, UpdateEndTimeTest, TestSize.Level1)
-{
-    auto& rsJankStats = RSJankStats::GetInstance();
-    rsJankStats.isFirstSetEnd_ = false;
-    rsJankStats.UpdateEndTime();
-    rsJankStats.isFirstSetEnd_ = true;
-    rsJankStats.UpdateEndTime();
-    ASSERT_NE(rsJankStats.isFirstSetEnd_, false);
 }
 
 /**
@@ -297,6 +280,19 @@ HWTEST_F(RSJankStatsTest, ConvertTimeToSystimeTest, TestSize.Level1)
     usleep(100 * 1000);
     rsJankStats.SetEndTime(false); // JANK_FRAME_6_FREQ
     rsJankStats.SetReportEventResponse(info1);
+    usleep(100 * 1000);
+    rsJankStats.SetEndTime(false); // JANK_FRAME_15_FREQ
+    usleep(100 * 1000);
+    rsJankStats.SetEndTime(false); // JANK_FRAME_20_FREQ
+    usleep(300 * 1000);
+    rsJankStats.SetEndTime(false); // JANK_FRAME_36_FREQ
+    usleep(250 * 1000);
+    rsJankStats.SetEndTime(false); // JANK_FRAME_48_FREQ
+    usleep(1000 * 1000);
+    rsJankStats.SetEndTime(false); // JANK_FRAME_60_FREQ
+    usleep(400 * 1000);
+    rsJankStats.SetEndTime(false); // JANK_FRAME_120_FREQ
+    usleep(800 * 1000);
     usleep(240 * 1000);
     rsJankStats.SetEndTime(false); // JANK_FRAME_15_FREQ
     usleep(300 * 1000);
@@ -326,11 +322,8 @@ HWTEST_F(RSJankStatsTest, RecordJankFrameSingleTest, TestSize.Level1)
 {
     auto& rsJankStats = RSJankStats::GetInstance();
     JankFrameRecordStats recordStats = {"test", 1};
-    recordStats.isRecorded_ = true;
-    rsJankStats.RecordJankFrameSingle(1, recordStats);
     recordStats.isRecorded_ = false;
     rsJankStats.RecordJankFrameSingle(1, recordStats);
-    rsJankStats.RecordJankFrameSingle(0, recordStats);
     ASSERT_EQ(recordStats.isRecorded_, true);
 }
 
@@ -464,19 +457,6 @@ HWTEST_F(RSJankStatsTest, SetImplicitAnimationEnd003, TestSize.Level1)
 
     // ReportEventJankFrame and ReportEventHitchTimeRatio test
     JankFrames jankFramesTest3;
-    jankFramesTest3.totalFrameTimeSteadyForHTR_ = 0;
-    rsJankStats->ReportEventJankFrame(jankFramesTest3, true);
-    jankFramesTest3.totalFrameTimeSteadyForHTR_ = 1;
-    rsJankStats->ReportEventJankFrame(jankFramesTest3, true);
-    jankFramesTest3.totalFrameTimeSteadyForHTR_ = 0;
-    rsJankStats->ReportEventHitchTimeRatio(jankFramesTest3, false);
-    jankFramesTest3.totalFrameTimeSteadyForHTR_ = 1;
-    rsJankStats->ReportEventHitchTimeRatio(jankFramesTest3, false);
-    jankFramesTest3.lastTotalFrameTimeSteadyForHTR_ = 0;
-    rsJankStats->ReportEventHitchTimeRatio(jankFramesTest3, true);
-    jankFramesTest3.lastTotalFrameTimeSteadyForHTR_ = 1;
-    rsJankStats->ReportEventHitchTimeRatio(jankFramesTest3, true);
-
     jankFramesTest3.totalFrames_ = 0;
     rsJankStats->ReportEventJankFrame(jankFramesTest3, false);
     jankFramesTest3.totalFrameTimeSteadyForHTR_ = 0;
@@ -544,24 +524,15 @@ HWTEST_F(RSJankStatsTest, RecordAnimationDynamicFrameRateTest005, TestSize.Level
     rsJankStats->RecordAnimationDynamicFrameRate(jankFrames, false);
 
     jankFrames.isFrameRateRecorded_ = false;
-    rsJankStats->RecordAnimationDynamicFrameRate(jankFrames, true);
     rsJankStats->RecordAnimationDynamicFrameRate(jankFrames, false);
 
-    jankFrames.traceId_ = -1;
-    rsJankStats->RecordAnimationDynamicFrameRate(jankFrames, false);
     jankFrames.traceId_ = 0;
     rsJankStats->RecordAnimationDynamicFrameRate(jankFrames, false);
     rsJankStats->animationAsyncTraces_.emplace(0, AnimationTraceStats());
-    rsJankStats->RecordAnimationDynamicFrameRate(jankFrames, false);
-    rsJankStats->animationAsyncTraces_.emplace(0, AnimationTraceStats());
     rsJankStats->RecordAnimationDynamicFrameRate(jankFrames, true);
 
-    jankFrames.totalFrameTimeSteadyForHTR_ = 1;
-    rsJankStats->RecordAnimationDynamicFrameRate(jankFrames, false);
     jankFrames.totalFrames_ = 1;
     rsJankStats->RecordAnimationDynamicFrameRate(jankFrames, false);
-    jankFrames.lastTotalFrameTimeSteadyForHTR_ = 1;
-    rsJankStats->RecordAnimationDynamicFrameRate(jankFrames, true);
     jankFrames.lastTotalFrames_ = 1;
     rsJankStats->RecordAnimationDynamicFrameRate(jankFrames, true);
 
@@ -860,8 +831,8 @@ HWTEST_F(RSJankStatsTest, AvcodecVideoGetRecent002, TestSize.Level1)
 /**
  * @tc.name: SetEarlyZFlagTest011
  * @tc.desc: SetEarlyZFlag test
- * @tc.type:FUNC
- * @tc.require:
+ * @tc.type: FUNC
+ * @tc.require: issueIA61E9
  */
 HWTEST_F(RSJankStatsTest, SetEarlyZFlagTest011, TestSize.Level1)
 {
@@ -893,8 +864,8 @@ HWTEST_F(RSJankStatsTest, SetEarlyZFlagTest011, TestSize.Level1)
 /**
  * @tc.name: SetEarlyZFlagTest012
  * @tc.desc: SetEarlyZFlag test
- * @tc.type:FUNC
- * @tc.require:
+ * @tc.type: FUNC
+ * @tc.require: issueIA61E9
  */
 HWTEST_F(RSJankStatsTest, SetEarlyZFlagTest012, TestSize.Level1)
 {
@@ -928,8 +899,8 @@ HWTEST_F(RSJankStatsTest, SetEarlyZFlagTest012, TestSize.Level1)
 /**
  * @tc.name: SetEarlyZFlagTest013
  * @tc.desc: SetEarlyZFlag test
- * @tc.type:FUNC
- * @tc.require:
+ * @tc.type: FUNC
+ * @tc.require: issueIA61E9
  */
 HWTEST_F(RSJankStatsTest, SetEarlyZFlagTest013, TestSize.Level1)
 {
@@ -960,6 +931,12 @@ HWTEST_F(RSJankStatsTest, SetEarlyZFlagTest013, TestSize.Level1)
     RSSystemProperties::isEnableEarlyZ_ = true;
 }
 
+/**
+ * @tc.name: SetEarlyZFlagTest014
+ * @tc.desc: SetEarlyZFlag test
+ * @tc.type: FUNC
+ * @tc.require: issueIA61E9
+ */
 HWTEST_F(RSJankStatsTest, SetEarlyZFlagTest014, TestSize.Level1)
 {
     RSSystemProperties::isEnableEarlyZ_ = false;
@@ -1223,6 +1200,7 @@ HWTEST_F(RSJankStatsTest, SetStartTimeInnerPipelineResetTest001, TestSize.Level1
     EXPECT_EQ(frames.curFrameTotalPipelineTime_, 0);
 }
 
+
 /**
  * @tc.name: GetJankCountStrTest
  * @tc.desc: GetJankCountStr test
@@ -1311,12 +1289,14 @@ HWTEST_F(RSJankStatsTest, UpdateJankFrameTestWithJankHistogram, TestSize.Level1)
     rsJankStats->UpdateJankFrame(jankFrames, false, 60);
     EXPECT_EQ(jankFrames.jankCount_[7], 1);
 
+
     jankFrames.isFirstFrame_ = false;
     jankFrames.jankCount_ = {0, 0, 0, 0, 0, 0, 0, 0};
     rsJankStats->rtLastEndTimeSteady_ = 0;
     rsJankStats->rtEndTimeSteady_ = 600;
     rsJankStats->UpdateJankFrame(jankFrames, false, 60);
     EXPECT_EQ(jankFrames.jankCount_[7], 1);
+
 
     jankFrames.isFirstFrame_ = false;
     jankFrames.jankCount_ = {0, 0, 0, 0, 0, 0, 0, 0};

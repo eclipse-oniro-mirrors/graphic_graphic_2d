@@ -19,6 +19,7 @@
 #include "gtest/gtest.h"
 #include "pipeline/rs_test_util.h"
 #include "memory/rs_netlink_manager.h"
+#include "mem_param.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -113,7 +114,7 @@ HWTEST_F(RSNetlinkManagerTest, RSNetlinkManagerStart001, TestSize.Level1)
     memParam.SetKernelReportEnabled(false);
     bool result = manager.Start();
     EXPECT_FALSE(result);
-
+    
     memParam.SetKernelReportEnabled(true);
     result = manager.Start();
     EXPECT_TRUE(result);

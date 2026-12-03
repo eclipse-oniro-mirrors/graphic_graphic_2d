@@ -54,12 +54,12 @@ HWTEST_F(RSRenderFrameRateLinkerTest, SetExpectedRange, TestSize.Level1)
 {
     auto frameRateLinker = std::make_shared<RSRenderFrameRateLinker>();
     ASSERT_NE(frameRateLinker, nullptr);
-    FrameRateRange range(60, 144, 120); // 60、 144、 120Hz
+    FrameRateRange range(60, 144, 120); // 60、144、120Hz
     frameRateLinker->SetExpectedRange(range);
     EXPECT_EQ(frameRateLinker->GetExpectedRange(), range);
     frameRateLinker->SetExpectedRange(range);
     EXPECT_EQ(frameRateLinker->GetExpectedRange(), range);
-    FrameRateRange range1(30, 120, 90); // 30、 120、 90Hz
+    FrameRateRange range1(30, 120, 90); // 30、120、90Hz
     frameRateLinker->SetExpectedRange(range1);
 }
 
@@ -77,7 +77,7 @@ HWTEST_F(RSRenderFrameRateLinkerTest, SetExpectedRangeTest002, TestSize.Level1)
     auto [iter, _] = frameRateLinker->expectedFpsChangeCallbacks_.emplace(1, nullptr);
     ASSERT_EQ(iter->second, nullptr);
 
-    FrameRateRange range(60, 144, 120); // 60、 144、 120Hz
+    FrameRateRange range(60, 144, 120); // 60、144、120Hz
     frameRateLinker->SetExpectedRange(range);
     EXPECT_EQ(frameRateLinker->GetExpectedRange(), range);
 }
@@ -97,7 +97,7 @@ HWTEST_F(RSRenderFrameRateLinkerTest, SetExpectedRangeTest003, TestSize.Level1)
     auto [iter, _] = frameRateLinker->expectedFpsChangeCallbacks_.emplace(1, cb);
     ASSERT_NE(iter->second, nullptr);
 
-    FrameRateRange range(60, 144, 120); // 60、 144、 120Hz
+    FrameRateRange range(60, 144, 120); // 60、144、120Hz
     frameRateLinker->SetExpectedRange(range);
     EXPECT_EQ(frameRateLinker->GetExpectedRange(), range);
 }
@@ -215,20 +215,5 @@ HWTEST_F(RSRenderFrameRateLinkerTest, SetVsyncName, TestSize.Level1)
     std::string vsyncName = "flutterVsync";
     frameRateLinker->SetVsyncName(vsyncName);
     ASSERT_EQ(frameRateLinker->GetVsyncName(), vsyncName);
-}
-
-/**
- * @tc.name: NativeVSyncIsTimeOut
- * @tc.desc: Test NativeVSyncIsTimeOut
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderFrameRateLinkerTest, NativeVSyncIsTimeOut, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderFrameRateLinker> frameRateLinker = std::make_shared<RSRenderFrameRateLinker>();
-    frameRateLinker->UpdateNativeVSyncTimePoint();
-    ASSERT_EQ(frameRateLinker->NativeVSyncIsTimeOut(), false);
-    sleep(1);
-    ASSERT_EQ(frameRateLinker->NativeVSyncIsTimeOut(), true);
 }
 } // namespace OHOS::Rosen

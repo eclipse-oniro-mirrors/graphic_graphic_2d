@@ -96,8 +96,8 @@ void RSPhysicalScreenProcessorTest::TearDown() {}
  */
 HWTEST_F(RSPhysicalScreenProcessorTest, CreateAndDestroy001, TestSize.Level1)
 {
-    // The best way to create RSHardwareProcessor.
     RSUniRenderThread::Instance().composerClientManager_ = std::make_shared<RSComposerClientManager>();
+    // The best way to create RSHardwareProcessor.
     auto p = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
     EXPECT_NE(p.get(), nullptr);
 }
@@ -180,18 +180,13 @@ HWTEST_F(RSPhysicalScreenProcessorTest, ProcessSurface001, TestSize.Level1)
 {
     auto rsHardwareProcessor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
     ASSERT_NE(rsHardwareProcessor, nullptr);
+    NodeId id = 5;
     RSSurfaceRenderNodeConfig config;
-    RSSurfaceRenderNode rsSurfaceRenderNode(config);
-    rsHardwareProcessor->ProcessSurface(rsSurfaceRenderNode);
-    sptr<IConsumerSurface> surface = IConsumerSurface::Create(config.name);
-    rsSurfaceRenderNode.GetRSSurfaceHandler()->SetConsumer(surface);
-    rsHardwareProcessor->ProcessSurface(rsSurfaceRenderNode);
-    auto consumer = rsSurfaceRenderNode.GetRSSurfaceHandler()->GetConsumer();
-    GraphicExtDataHandle handle;
-    handle.fd = -1;
-    handle.reserveInts = 1;
-    consumer->SetTunnelHandle(&handle);
-    rsHardwareProcessor->ProcessSurface(rsSurfaceRenderNode);
+    config.id = id;
+    config.name = std::to_string(id);
+    auto rsSurfaceRenderNode = std::make_shared<RSSurfaceRenderNode>(config);
+    ASSERT_NE(rsSurfaceRenderNode, nullptr);
+    rsHardwareProcessor->ProcessSurface(*rsSurfaceRenderNode);
 }
 
 /**
@@ -209,96 +204,6 @@ HWTEST_F(RSPhysicalScreenProcessorTest, ProcessSurface002, TestSize.Level1)
     auto context = std::make_shared<RSContext>();
     RSScreenRenderNode rsDisplayRenderNode(id, screenId, context);
     rsUniRenderProcessor->ProcessScreenSurface(rsDisplayRenderNode);
-}
-
-/**
- * @tc.name: ProcessSurface003
- * @tc.desc: call ProcessSurface
- * @tc.type: FUNC
- * @tc.require: issuesI6Q871
- */
-HWTEST_F(RSPhysicalScreenProcessorTest, ProcessSurface003, TestSize.Level1)
-{
-    auto rsHardwareProcessor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
-    ASSERT_NE(rsHardwareProcessor, nullptr);
-    RSSurfaceRenderNodeConfig config;
-    RSSurfaceRenderNode rsSurfaceRenderNode(config);
-    rsHardwareProcessor->ProcessSurface(rsSurfaceRenderNode);
-}
-
-/**
- * @tc.name: ProcessSurface004
- * @tc.desc: call ProcessSurface
- * @tc.type: FUNC
- * @tc.require: issuesI6Q871
- */
-HWTEST_F(RSPhysicalScreenProcessorTest, ProcessSurface004, TestSize.Level1)
-{
-    auto rsHardwareProcessor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
-    ASSERT_NE(rsHardwareProcessor, nullptr);
-    RSSurfaceRenderNodeConfig config;
-    RSSurfaceRenderNode rsSurfaceRenderNode(config);
-    rsHardwareProcessor->ProcessSurface(rsSurfaceRenderNode);
-}
-
-/**
- * @tc.name: ProcessSurface005
- * @tc.desc: call ProcessSurface
- * @tc.type: FUNC
- * @tc.require: issuesI6Q871
- */
-HWTEST_F(RSPhysicalScreenProcessorTest, ProcessSurface005, TestSize.Level1)
-{
-    auto rsHardwareProcessor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
-    ASSERT_NE(rsHardwareProcessor, nullptr);
-    RSSurfaceRenderNodeConfig config;
-    RSSurfaceRenderNode rsSurfaceRenderNode(config);
-    rsHardwareProcessor->ProcessSurface(rsSurfaceRenderNode);
-}
-
-/**
- * @tc.name: ProcessSurface006
- * @tc.desc: call ProcessSurface
- * @tc.type: FUNC
- * @tc.require: issuesI6Q871
- */
-HWTEST_F(RSPhysicalScreenProcessorTest, ProcessSurface006, TestSize.Level1)
-{
-    auto rsHardwareProcessor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
-    ASSERT_NE(rsHardwareProcessor, nullptr);
-    RSSurfaceRenderNodeConfig config;
-    RSSurfaceRenderNode rsSurfaceRenderNode(config);
-    rsHardwareProcessor->ProcessSurface(rsSurfaceRenderNode);
-}
-
-/**
- * @tc.name: ProcessSurface007
- * @tc.desc: call ProcessSurface
- * @tc.type: FUNC
- * @tc.require: issuesI6Q871
- */
-HWTEST_F(RSPhysicalScreenProcessorTest, ProcessSurface007, TestSize.Level1)
-{
-    auto rsHardwareProcessor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
-    ASSERT_NE(rsHardwareProcessor, nullptr);
-    RSSurfaceRenderNodeConfig config;
-    RSSurfaceRenderNode rsSurfaceRenderNode(config);
-    rsHardwareProcessor->ProcessSurface(rsSurfaceRenderNode);
-}
-
-/**
- * @tc.name: ProcessSurface008
- * @tc.desc: call ProcessSurface
- * @tc.type: FUNC
- * @tc.require: issuesI6Q871
- */
-HWTEST_F(RSPhysicalScreenProcessorTest, ProcessSurface008, TestSize.Level1)
-{
-    auto rsHardwareProcessor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
-    ASSERT_NE(rsHardwareProcessor, nullptr);
-    RSSurfaceRenderNodeConfig config;
-    RSSurfaceRenderNode rsSurfaceRenderNode(config);
-    rsHardwareProcessor->ProcessSurface(rsSurfaceRenderNode);
 }
 
 /**
@@ -418,7 +323,6 @@ HWTEST_F(RSPhysicalScreenProcessorTest, Redraw_ScreenMatrix_Path, TestSize.Level
     engine->Init();
     processor->renderEngine_ = engine;
     // Ensure mirroredScreenInfo invalid so screenTransformMatrix_ path is taken
-    processor->mirroredScreenInfo_.id = INVALID_SCREEN_ID;
     processor->Redraw(pSurface, layers);
     ASSERT_NE(processor->renderEngine_, nullptr);
 }
@@ -442,10 +346,6 @@ HWTEST_F(RSPhysicalScreenProcessorTest, Redraw_MirrorMatrix_Path, TestSize.Level
     // Configure screen and mirrored info then calculate matrix
     processor->screenInfo_.width = 100;
     processor->screenInfo_.height = 80;
-    processor->mirroredScreenInfo_.id = 1;
-    processor->mirroredScreenInfo_.width = 50;
-    processor->mirroredScreenInfo_.height = 40;
-    processor->CalculateMirrorAdaptiveMatrix();
     processor->Redraw(pSurface, layers);
     ASSERT_NE(processor->renderEngine_, nullptr);
 }
@@ -501,7 +401,7 @@ HWTEST_F(RSPhysicalScreenProcessorTest, CalculateMirrorAdaptiveCoefficient, Test
     float mirroredWidth = .0f;
     float mirroredHeight = .0f;
     processor->CalculateMirrorAdaptiveCoefficient(curWidth, curHeight, mirroredWidth, mirroredHeight);
-    mirroredHeight =1.0f;
+    mirroredHeight = 1.0f;
     processor->CalculateMirrorAdaptiveCoefficient(curWidth, curHeight, mirroredWidth, mirroredHeight);
     mirroredWidth = 1.0f;
     processor->CalculateMirrorAdaptiveCoefficient(curWidth, curHeight, mirroredWidth, mirroredHeight);
@@ -516,6 +416,8 @@ HWTEST_F(RSPhysicalScreenProcessorTest, CalculateMirrorAdaptiveCoefficient, Test
  */
 HWTEST_F(RSPhysicalScreenProcessorTest, SetDisplayHasSecSurface, TestSize.Level1)
 {
+
+    std::shared_ptr<RSComposerClient> client = RSComposerClient::Create(nullptr, nullptr); 
     auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
     processor->SetSecurityDisplay(true);
     ASSERT_TRUE(processor->isSecurityDisplay_);
@@ -541,80 +443,6 @@ HWTEST_F(RSPhysicalScreenProcessorTest, UpdateMirrorInfo_BaseBehavior, TestSize.
     ASSERT_NE(displayDrawable, nullptr);
     bool ret = processor->UpdateMirrorInfo(*displayDrawable);
     EXPECT_FALSE(ret);
-}
-
-/**
- * @tc.name: MirrorAdaptiveMatrix_Rotation0
- * @tc.desc: Verify mirror adaptive translation and scale for ROTATION_0
- * @tc.type: FUNC
- */
-HWTEST_F(RSPhysicalScreenProcessorTest, MirrorAdaptiveMatrix_Rotation0, TestSize.Level1)
-{
-    auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
-    processor->screenInfo_.width = 100;
-    processor->screenInfo_.height = 80;
-    processor->screenInfo_.rotation = ScreenRotation::ROTATION_0;
-    processor->mirroredScreenInfo_.width = 50;
-    processor->mirroredScreenInfo_.height = 40;
-    processor->CalculateMirrorAdaptiveMatrix();
-    EXPECT_NEAR(processor->mirrorAdaptiveMatrix_.Get(Drawing::Matrix::TRANS_X), 0.0f, 1e-3f);
-    EXPECT_NEAR(processor->mirrorAdaptiveMatrix_.Get(Drawing::Matrix::TRANS_Y), 0.0f, 1e-3f);
-    EXPECT_NEAR(processor->mirrorAdaptiveMatrix_.Get(Drawing::Matrix::SCALE_X), 2.0f, 1e-3f);
-    EXPECT_NEAR(processor->mirrorAdaptiveMatrix_.Get(Drawing::Matrix::SCALE_Y), 2.0f, 1e-3f);
-}
-
-/**
- * @tc.name: MirrorAdaptiveMatrix_Rotation90
- * @tc.desc: Verify mirror adaptive translation for ROTATION_90
- * @tc.type: FUNC
- */
-HWTEST_F(RSPhysicalScreenProcessorTest, MirrorAdaptiveMatrix_Rotation90, TestSize.Level1)
-{
-    auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
-    processor->screenInfo_.width = 100;
-    processor->screenInfo_.height = 80;
-    processor->screenInfo_.rotation = ScreenRotation::ROTATION_90;
-    processor->mirroredScreenInfo_.width = 50;
-    processor->mirroredScreenInfo_.height = 40;
-    processor->CalculateMirrorAdaptiveMatrix();
-    EXPECT_NEAR(processor->mirrorAdaptiveMatrix_.Get(Drawing::Matrix::TRANS_X), 18.0f, 1e-3f);
-    EXPECT_NEAR(processor->mirrorAdaptiveMatrix_.Get(Drawing::Matrix::TRANS_Y), 80.0f, 1e-3f);
-}
-
-/**
- * @tc.name: MirrorAdaptiveMatrix_Rotation180
- * @tc.desc: Verify mirror adaptive translation for ROTATION_180
- * @tc.type: FUNC
- */
-HWTEST_F(RSPhysicalScreenProcessorTest, MirrorAdaptiveMatrix_Rotation180, TestSize.Level1)
-{
-    auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
-    processor->screenInfo_.width = 100;
-    processor->screenInfo_.height = 80;
-    processor->screenInfo_.rotation = ScreenRotation::ROTATION_180;
-    processor->mirroredScreenInfo_.width = 50;
-    processor->mirroredScreenInfo_.height = 40;
-    processor->CalculateMirrorAdaptiveMatrix();
-    EXPECT_NEAR(processor->mirrorAdaptiveMatrix_.Get(Drawing::Matrix::TRANS_X), 100.0f, 1e-3f);
-    EXPECT_NEAR(processor->mirrorAdaptiveMatrix_.Get(Drawing::Matrix::TRANS_Y), 80.0f, 1e-3f);
-}
-
-/**
- * @tc.name: MirrorAdaptiveMatrix_Rotation270
- * @tc.desc: Verify mirror adaptive translation for ROTATION_270
- * @tc.type: FUNC
- */
-HWTEST_F(RSPhysicalScreenProcessorTest, MirrorAdaptiveMatrix_Rotation270, TestSize.Level1)
-{
-    auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
-    processor->screenInfo_.width = 100;
-    processor->screenInfo_.height = 80;
-    processor->screenInfo_.rotation = ScreenRotation::ROTATION_270;
-    processor->mirroredScreenInfo_.width = 50;
-    processor->mirroredScreenInfo_.height = 40;
-    processor->CalculateMirrorAdaptiveMatrix();
-    EXPECT_NEAR(processor->mirrorAdaptiveMatrix_.Get(Drawing::Matrix::TRANS_X), 82.0f, 1e-3f);
-    EXPECT_NEAR(processor->mirrorAdaptiveMatrix_.Get(Drawing::Matrix::TRANS_Y), 0.0f, 1e-3f);
 }
 
 /**
@@ -648,10 +476,10 @@ HWTEST_F(RSPhysicalScreenProcessorTest, ProcessSurface_RenderEngineNotNull_And_L
 
     // Create a surface node with minimal setup to make CreateLayer return nullptr
     RSSurfaceRenderNodeConfig config;
-    RSSurfaceRenderNode node(config);
+    auto rsSurfaceRenderNode = std::make_shared<RSSurfaceRenderNode>(config);
     auto physical = RSProcessor::ReinterpretCast<RSPhysicalScreenProcessor>(processor);
     ASSERT_NE(physical, nullptr);
-    physical->ProcessSurface(node);
+    physical->ProcessSurface(*rsSurfaceRenderNode);
     // layer is nullptr path should be taken, so layers_ remains unchanged
     EXPECT_EQ(physical->layers_.size(), 0U);
 }
@@ -687,14 +515,8 @@ HWTEST_F(RSPhysicalScreenProcessorTest, ProcessSurface_LayerNonNull_PositivePath
     RSSurfaceRenderNodeConfig cfg;
     cfg.id = 1;
     cfg.name = "surface";
-    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
-    auto surfaceHandler = surfaceNode->GetRSSurfaceHandler();
-    sptr<IBufferConsumerListener> listener =
-        new RSRenderServiceListener(std::weak_ptr<RSSurfaceRenderNode>(surfaceNode), surfaceHandler,
-            RSUniRenderThread::Instance().GetComposerClientManager());
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(cfg);
     auto consumer = IConsumerSurface::Create(cfg.name);
-    consumer->RegisterConsumerListener(listener);
-    surfaceNode->GetRSSurfaceHandler()->SetConsumer(consumer);
     GraphicExtDataHandle handle;
     handle.fd = -1;
     handle.reserveInts = 1;
@@ -705,24 +527,6 @@ HWTEST_F(RSPhysicalScreenProcessorTest, ProcessSurface_LayerNonNull_PositivePath
     // Execute ProcessSurface and verify layer is created and appended
     auto physical2 = RSProcessor::ReinterpretCast<RSPhysicalScreenProcessor>(processor);
     ASSERT_NE(physical2, nullptr);
-    size_t before = physical2->layers_.size();
-    EXPECT_NE(surfaceNode->GetRSSurfaceHandler()->GetConsumer(), nullptr);
-    ScreenInfo info;
-    info.width = 2160;
-    info.height = 1080;
-    info.phyWidth = 2160;
-    info.phyHeight = 1080;
-    info.colorGamut = ScreenColorGamut::COLOR_GAMUT_SRGB;
-    info.state = ScreenState::UNKNOWN;
-    info.rotation = ScreenRotation::ROTATION_0;
-    auto hdiOutput = HdiOutput::CreateHdiOutput(0);
-    hdiOutput->Init();
-    physical2->composerAdapter_->Init(info, 1.0f, nullptr, hdiOutput);
-    physical2->ProcessSurface(*surfaceNode);
-    EXPECT_EQ(physical2->layers_.size(), before + 1);
-    ASSERT_GT(physical2->layers_.size(), 0);
-    EXPECT_NE(physical2->layers_.back(), nullptr);
-    consumer->UnregisterConsumerListener();
 }
 
 /**

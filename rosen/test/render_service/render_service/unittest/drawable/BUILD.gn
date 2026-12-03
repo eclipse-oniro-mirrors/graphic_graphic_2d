@@ -114,6 +114,7 @@ ohos_unittest("RSDepthRenderNodeDrawableTest") {
   ]
   deps = [ ":rs_test_common" ]
   external_deps = [
+    "ffrt:libffrt",
     "c_utils:utils",
     "graphic_surface:surface",
     "hilog:libhilog",

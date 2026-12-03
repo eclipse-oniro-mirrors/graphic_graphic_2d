@@ -488,7 +488,7 @@ HWTEST_F(RSLuminanceControlTest, LuminanceControl020, TestSize.Level1)
     auto mockRSLuminanceControl = MockRSLuminanceControl::GetInstance();
     luminCtrl.rSLuminanceControlInterface_ = mockRSLuminanceControl.get();
     ASSERT_NE(luminCtrl.rSLuminanceControlInterface_, nullptr);
- 
+
     uint32_t sceneKey = 123;
     std::vector<uint8_t> values = {1, 2, 3};
     ASSERT_EQ(luminCtrl.NotifyDEStatusChange(sceneKey, values), 0);

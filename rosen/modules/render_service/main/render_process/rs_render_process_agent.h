@@ -25,7 +25,7 @@ class RSScreenProperty;
 class RSRenderProcessAgent : public RefBase {
 public:
     explicit RSRenderProcessAgent(RSRenderProcess& renderProcess) : renderProcess_(renderProcess) {}
-    ~RSRenderProcessAgent() override = default;
+    ~RSRenderProcessAgent() noexcept override = default;
 
     bool NotifyScreenConnectInfoToRender(const sptr<RSScreenProperty>& screenProperty,
         const sptr<IRSRenderToComposerConnection>& renderToComposerConn,

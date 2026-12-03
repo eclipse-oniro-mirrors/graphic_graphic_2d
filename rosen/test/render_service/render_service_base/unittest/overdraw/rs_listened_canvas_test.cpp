@@ -203,7 +203,6 @@ HWTEST_F(RSListenedCanvasTest, onDrawOval001, TestSize.Level1)
     Drawing::Rect rect;
     RSListenedCanvas listenedCanvas(canvas);
     auto listener = std::make_shared<MockRSCanvasListener>(canvas);
-    EXPECT_NE(listener, nullptr);
     listenedCanvas.DrawOval(rect);
     listenedCanvas.SetListener(listener);
     EXPECT_TRUE(listenedCanvas.listener_);
@@ -224,7 +223,6 @@ HWTEST_F(RSListenedCanvasTest, onDrawArc001, TestSize.Level1)
     Drawing::scalar sweepAngle = 0.2;
     RSListenedCanvas listenedCanvas(canvas);
     auto listener = std::make_shared<MockRSCanvasListener>(canvas);
-    EXPECT_NE(listener, nullptr);
     listenedCanvas.DrawArc(rect, startAngle, sweepAngle);
     listenedCanvas.SetListener(listener);
     EXPECT_TRUE(listenedCanvas.listener_);
@@ -243,7 +241,6 @@ HWTEST_F(RSListenedCanvasTest, onDrawPath001, TestSize.Level1)
     Drawing::Path path;
     RSListenedCanvas listenedCanvas(canvas);
     auto listener = std::make_shared<MockRSCanvasListener>(canvas);
-    EXPECT_NE(listener, nullptr);
     listenedCanvas.DrawPath(path);
     listenedCanvas.SetListener(listener);
     EXPECT_TRUE(listenedCanvas.listener_);
@@ -288,7 +285,6 @@ HWTEST_F(RSListenedCanvasTest, onDrawPoints001, TestSize.Level1)
     RSListenedCanvas listenedCanvas(canvas);
     listenedCanvas.DrawPoint(point);
     auto listener = std::make_shared<MockRSCanvasListener>(canvas);
-    EXPECT_NE(listener, nullptr);
     listenedCanvas.SetListener(listener);
     EXPECT_TRUE(listenedCanvas.listener_);
     listenedCanvas.DrawPoint(point);
@@ -542,17 +538,17 @@ HWTEST_F(RSListenedCanvasTest, DrawShadowStyleTest, TestSize.Level1)
     Drawing::Canvas canvas;
     RSListenedCanvas listenedCanvas(canvas);
     Drawing::Canvas canvasTest;
-    listenedCanvas.listener_ = nullptr;
     Drawing::Path path;
     Drawing::Point3 planeParams;
     Drawing::Point3 devLightPos;
     Drawing::Color ambientColor;
     Drawing::Color spotColor;
+    EXPECT_EQ(listenedCanvas.listener_, nullptr);
     listenedCanvas.DrawShadowStyle(path, planeParams, devLightPos, SET_XORY1,
         ambientColor, spotColor, Drawing::ShadowFlags::NONE, false);
     std::shared_ptr<RSCanvasListener> canvasListener = std::make_shared<RSCanvasListener>(canvasTest);
-    EXPECT_TRUE(canvasListener);
     listenedCanvas.listener_ = canvasListener;
+    EXPECT_NE(listenedCanvas.listener_, nullptr);
     listenedCanvas.DrawShadowStyle(path, planeParams, devLightPos, SET_XORY1,
         ambientColor, spotColor, Drawing::ShadowFlags::NONE, false);
 }
