@@ -17,6 +17,7 @@
 #include "variable_frame_rate/rs_variable_frame_rate.h"
 
 #include "pipeline/rs_surface_render_node.h"
+#include "feature_param/performance_feature/uifirst_param.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -783,5 +784,62 @@ HWTEST_F(RSUifirstFrameRateControlTest, IsSceneEnabledTest006, TestSize.Level1)
     RSUifirstFrameRateControl control;
     auto result = control.IsSceneEnabled(RSUifirstFrameRateControl::SceneId::EXIT_RECENT_2_HOME_ANI);
     EXPECT_TRUE(result || !result);
+}
+
+/**
+  * @tc.name: GetSceneIdTest011
+  * @tc.desc: Test GetSceneId with EXPAND_SCREEN_ROTATION_ANI
+  * @tc.type: FUNC
+  * @tc.require:#23839
+  */
+HWTEST_F(RSUifirstFrameRateControlTest, GetSceneIdTest011, TestSize.Level1)
+{
+    RSUifirstFrameRateControl control;
+    std::string sceneId = "EXPAND_SCREEN_ROTATION_ANI";
+    auto result = control.GetSceneId(sceneId);
+    EXPECT_EQ(result, RSUifirstFrameRateControl::SceneId::EXPAND_SCREEN_ROTATION_ANI);
+}
+ 
+/**
+  * @tc.name: GetSceneIdBitTest012
+  * @tc.desc: Test GetSceneIdBit with EXPAND_SCREEN_ROTATION_ANI
+  * @tc.type: FUNC
+  * @tc.require:#23839
+  */
+HWTEST_F(RSUifirstFrameRateControlTest, GetSceneIdBitTest012, TestSize.Level1)
+{
+    auto result = RSUifirstFrameRateControl::GetSceneIdBit(
+        RSUifirstFrameRateControl::SceneId::EXPAND_SCREEN_ROTATION_ANI);
+    EXPECT_EQ(result, RSUifirstFrameRateControl::FrameControlSceneBit::SCENE_EXPAND_SCREEN_ROTATION_ANI);
+}
+ 
+/**
+  * @tc.name: SetAnimationStartInfo010
+  * @tc.desc: Test SetAnimationStartInfo with EXPAND_SCREEN_ROTATION_ANI
+  * @tc.type: FUNC
+  * @tc.require:#23839
+  */
+HWTEST_F(RSUifirstFrameRateControlTest, SetAnimationStartInfo010, TestSize.Level1)
+{
+    RSUifirstFrameRateControl control;
+    DataBaseRs eventInfo;
+    eventInfo.sceneId = "EXPAND_SCREEN_ROTATION_ANI";
+    control.SetAnimationStartInfo(eventInfo);
+    EXPECT_TRUE(control.forceRefreshOnce_);
+}
+ 
+/**
+  * @tc.name: SetAnimationEndInfo009
+  * @tc.desc: Test SetAnimationEndInfo with EXPAND_SCREEN_ROTATION_ANI
+  * @tc.type: FUNC
+  * @tc.require:#23839
+  */
+HWTEST_F(RSUifirstFrameRateControlTest, SetAnimationEndInfo009, TestSize.Level1)
+{
+    RSUifirstFrameRateControl control;
+    DataBaseRs eventInfo;
+    eventInfo.sceneId = "EXPAND_SCREEN_ROTATION_ANI";
+    control.SetAnimationEndInfo(eventInfo);
+    EXPECT_TRUE(control.forceRefreshOnce_);
 }
 }
