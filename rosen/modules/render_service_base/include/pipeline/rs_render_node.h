@@ -1334,7 +1334,6 @@ private:
     // accumulate all children's region rect for dirty merging when any child has been removed
     bool hasRemovedChild_ = false;
     bool lastFrameSubTreeSkipped_ = false;
-    std::shared_ptr<RSAnimationManager> animationManager_;
     bool curFrameHasAnimation_ = false;
     bool childHasVisibleFilter_ = false;  // only collect visible children filter status
     bool childHasVisibleEffect_ = false;  // only collect visible children has useeffect
@@ -1447,6 +1446,7 @@ private:
     Drawing::Matrix oldMatrix_;
     Drawing::Matrix oldAbsMatrix_;
     mutable std::unique_ptr<RSDrawable::Vec> drawableVec_;
+    std::shared_ptr<RSAnimationManager> animationManager_;
     bool released_ = false;
     RSOpincCache opincCache_;
     std::unique_ptr<RSOpincRootCache> opincRootCache_ = nullptr;
