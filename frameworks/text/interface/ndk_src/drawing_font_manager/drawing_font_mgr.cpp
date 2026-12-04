@@ -58,6 +58,7 @@ OH_Drawing_FontMgr* OH_Drawing_FontMgrCreate()
 static FontStyleSet* CastToFontStyleSet(OH_Drawing_FontStyleSet* drawingFontStyleSet)
 {
     if (drawingFontStyleSet == nullptr) {
+        TEXT_LOGE("Invalid font style set");
         return nullptr;
     }
     std::lock_guard<std::mutex> lock(g_fontStyleSetLockMutex);

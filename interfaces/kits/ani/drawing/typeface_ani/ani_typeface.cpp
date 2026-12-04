@@ -55,6 +55,7 @@ AniTypeface::AniTypeface(std::shared_ptr<Typeface> typeface) : typeface_(std::mo
 bool AniTypeface::IsValidNativeObj(const void* ptr)
 {
     if (ptr == nullptr) {
+        ROSEN_LOGE("[ANI] typeface native object is null");
         return false;
     }
     std::lock_guard<std::mutex> lock(g_typefaceInstanceMutex);

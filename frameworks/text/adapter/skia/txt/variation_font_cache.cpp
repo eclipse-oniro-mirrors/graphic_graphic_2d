@@ -50,6 +50,7 @@ void VariationFontCache::SetCacheRemoveCallback(CacheRemoveCallback callback)
 void VariationFontCache::NotifyCacheRemoved(uint32_t variationUniqueId)
 {
     if (variationUniqueId == 0) {
+        TEXT_LOGW("invalid variation unique id");
         return;
     }
     // Snapshot the callback under the lock, then invoke it outside so the callback cannot race with

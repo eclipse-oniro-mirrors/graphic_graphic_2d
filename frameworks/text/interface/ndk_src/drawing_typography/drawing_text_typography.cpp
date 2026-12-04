@@ -1790,6 +1790,7 @@ void OH_Drawing_SetTypographyTextLineStyleFontFamilies(
         std::vector<std::string> rosenFontFamilies;
         for (int i = 0; i < fontFamiliesNumber; i++) {
             if (fontFamilies[i] == nullptr) {
+                TEXT_LOGW("Null font family at index %{public}d, skipped", i);
                 continue;
             }
             rosenFontFamilies.emplace_back(fontFamilies[i]);

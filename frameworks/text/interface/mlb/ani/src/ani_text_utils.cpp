@@ -39,6 +39,7 @@ AniNativeRegistry& AniNativeRegistry::GetInstance()
 void AniNativeRegistry::Register(const void* ptr, uint64_t typeId)
 {
     if (ptr == nullptr) {
+        TEXT_LOGE("Register a null native object");
         return;
     }
     std::lock_guard<std::mutex> lock(mutex_);
@@ -48,6 +49,7 @@ void AniNativeRegistry::Register(const void* ptr, uint64_t typeId)
 void AniNativeRegistry::Unregister(const void* ptr) noexcept
 {
     if (ptr == nullptr) {
+        TEXT_LOGE("Unregister a null native object");
         return;
     }
     std::lock_guard<std::mutex> lock(mutex_);
@@ -81,6 +83,7 @@ bool AniNativeRegistry::Take(const void* ptr, uint64_t typeId)
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = entries_.find(ptr);
     if (it == entries_.end() || it->second != typeId) {
+        TEXT_LOGE("Take an unregistered native object");
         return false;
     }
     entries_.erase(it);
@@ -277,6 +280,7 @@ AniTextResult ProbeFontFileLength(std::ifstream& file, const std::string& filePa
 {
     file.seekg(0, std::ios::end);
     if (file.fail()) {
+        TEXT_LOGE("Failed to seek file:%{public}s", filePath.c_str());
         return AniTextResult::Error(MLB::ERROR_FILE_SEEK_FAILED);
     }
     // tellg returns a 64-bit stream position; storing it in int truncated files above 2GB into a
@@ -327,6 +331,7 @@ AniTextResult AniTextUtils::ReadFile(const std::string& filePath, size_t& dataLe
     }
     data.reset(new (std::nothrow) uint8_t[dataLen]);
     if (data == nullptr) {
+        TEXT_LOGE("Failed to allocate font buffer, size %{public}zu", dataLen);
         file.close();
         return AniTextResult::Error(MLB::ERROR_FILE_READ_FAILED);
     }

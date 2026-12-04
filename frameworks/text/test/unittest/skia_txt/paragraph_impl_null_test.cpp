@@ -79,8 +79,9 @@ HWTEST_F(ParagraphImplNullStateTest, ParagraphImplNullParagraphQueriesTest, Test
 
     // Painting with a null canvas and reading style state must not touch the null paragraph either.
     paragraph->Paint(static_cast<Drawing::Canvas*>(nullptr), 0.0, 0.0);
+    paragraph->Paint(static_cast<Drawing::Canvas*>(nullptr), static_cast<Drawing::Path*>(nullptr), 0.0, 0.0);
+    EXPECT_EQ(paragraph->GetProcessState(), TextProcessState::INIT);
     (void)paragraph->GetParagraphStyle();
-    (void)paragraph->GetProcessState();
     (void)paragraph->GetTextDisplayState();
     (void)paragraph->MeasureText();
     (void)paragraph->GetTextPathsByIndex(0, 1); // 0 and 1 are character indices

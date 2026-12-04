@@ -288,6 +288,7 @@ napi_value JsRun::OnGetAdvances(napi_env env, napi_callback_info info)
     napi_value napiAdvances = nullptr;
     NAPI_CALL(env, napi_create_array(env, &napiAdvances));
     if (start < 0 || start >= glyphCount) {
+        TEXT_LOGW("Advances start %{public}" PRId64 " is outside the run, returning an empty array", start);
         return napiAdvances;
     }
     int64_t length = std::min<int64_t>(end, glyphCount - start);

@@ -139,12 +139,14 @@ static ani_status Init(ani_vm* vm, uint32_t* result)
 {
     ani_status ret = InitAniGlobalRef(vm);
     if (ret != ANI_OK) {
+        TEXT_LOGE("Failed to init ani global ref, ret %{public}d", static_cast<int>(ret));
         return ret;
     }
     ret = AniCleanerInit(vm);
     if (ret != ANI_OK) {
         // Without the cleaner binding the native instances created later would never be released,
         // so report the failure instead of loading the module in a half-initialised state.
+        TEXT_LOGE("Failed to init ani cleaner, ret %{public}d", static_cast<int>(ret));
         return ret;
     }
     return InitAllStruct<AniTypes>(vm, result, std::make_index_sequence<std::tuple_size_v<AniTypes>>());

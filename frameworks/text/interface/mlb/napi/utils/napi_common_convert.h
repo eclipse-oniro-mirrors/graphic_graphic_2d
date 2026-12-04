@@ -21,16 +21,23 @@
 
 namespace OHOS {
 namespace Rosen {
-// Converts a JS number to an enum value only when it falls inside [minValue, maxValue]; an
-// out-of-range value would otherwise be cast to an enumerator that does not exist.
+// Converts a JS number to an enum value. Callers historically passed raw numbers and the value was
+// cast unconditionally, so anything inside [minValue, maxValue] is taken as-is and anything outside
+// is clamped instead of rejected: rejecting would break callers that relied on the old behaviour,
+// while clamping keeps the stored enumerator inside the declared range.
 template <typename EnumType>
 bool ConvertEnumFromJsValueInRange(
     napi_env env, napi_value value, uint32_t minValue, uint32_t maxValue, EnumType& out)
 {
     uint32_t raw = 0;
-    if (value == nullptr || napi_get_value_uint32(env, value, &raw) != napi_ok ||
-        raw < minValue || raw > maxValue) {
+    if (value == nullptr || napi_get_value_uint32(env, value, &raw) != napi_ok) {
+        TEXT_LOGW("Failed to read the enum value from JS");
         return false;
+    }
+    if (raw < minValue || raw > maxValue) {
+        TEXT_LOGW("Enum value %{public}u out of range [%{public}u, %{public}u], clamped",
+            raw, minValue, maxValue);
+        raw = raw < minValue ? minValue : maxValue;
     }
     out = static_cast<EnumType>(raw);
     return true;
@@ -50,6 +57,7 @@ void SetEnumValueInRangeFromJS(napi_env env, napi_value argValue, const std::str
 {
     napi_value propertyValue = nullptr;
     if (!GetNamePropertyFromJS(env, argValue, str, propertyValue)) {
+        TEXT_LOGW("Failed to read the enum property %{public}s", str.c_str());
         return;
     }
 
@@ -63,6 +71,7 @@ void SetEnumValueFromJS(napi_env env, napi_value argValue, const std::string str
 {
     napi_value propertyValue = nullptr;
     if (!GetNamePropertyFromJS(env, argValue, str, propertyValue)) {
+        TEXT_LOGW("Failed to read the enum property %{public}s", str.c_str());
         return;
     }
 

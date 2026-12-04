@@ -252,6 +252,10 @@ double ParagraphImpl::GetGlyphsBoundsRight()
 
 OHOS::Rosen::Drawing::FontMetrics ParagraphImpl::MeasureText()
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph_ is null");
+        return {};
+    }
     return paragraph_->measureText();
 }
 
@@ -266,6 +270,10 @@ void ParagraphImpl::Paint(SkCanvas* canvas, double x, double y)
 
 void ParagraphImpl::Paint(Drawing::Canvas* canvas, double x, double y)
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph_ is null");
+        return;
+    }
     RSCanvasParagraphPainter painter(canvas, paints_);
     painter.SetAnimation(animationFunc_);
     painter.SetHmSymbols(hmSymbols_);
@@ -275,6 +283,10 @@ void ParagraphImpl::Paint(Drawing::Canvas* canvas, double x, double y)
 
 void ParagraphImpl::Paint(Drawing::Canvas* canvas, Drawing::Path* path, double hOffset, double vOffset)
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph_ is null");
+        return;
+    }
     RSCanvasParagraphPainter painter(canvas, paints_);
     painter.SetAnimation(animationFunc_);
     painter.SetForceReuseRasterResult(forceReuseRasterResult_);
@@ -697,6 +709,10 @@ ParagraphStyle ParagraphImpl::GetParagraphStyle() const
 
 TextProcessState ParagraphImpl::GetProcessState() const
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph_ is null");
+        return TextProcessState::INIT;
+    }
     skt::InternalState state = paragraph_->getState();
     TextProcessState resultState = TextProcessState::INIT;
     switch (state) {

@@ -148,6 +148,7 @@ bool IsCollectionFont(const std::string& fileName, int& outFontCount)
     // The count comes straight from the font file; narrowing an oversized value to int would turn it
     // into a negative count that callers cast back to a huge unsigned value.
     if (rawCount == 0 || rawCount > static_cast<uint32_t>(std::numeric_limits<int>::max())) {
+        LOGE("Drawing_Text [GetFontFileType] invalid ttc font count %{public}u", rawCount);
         outFontCount = 0;
         return false;
     }

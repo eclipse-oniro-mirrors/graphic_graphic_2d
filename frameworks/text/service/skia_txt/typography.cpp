@@ -61,6 +61,10 @@ double Typography::GetMaxWidth() const
 double Typography::GetHeight() const
 {
     std::shared_lock<std::shared_mutex> readLock(mutex_);
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return 0.0;
+    }
     return paragraph_->GetHeight();
 }
 
@@ -83,6 +87,10 @@ double Typography::GetLongestLineWithIndent() const
 double Typography::GetMinIntrinsicWidth()
 {
     std::shared_lock<std::shared_mutex> readLock(mutex_);
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return 0.0;
+    }
     return paragraph_->GetMinIntrinsicWidth();
 }
 
@@ -125,6 +133,10 @@ bool Typography::DidExceedMaxLines() const
 int Typography::GetLineCount() const
 {
     std::shared_lock<std::shared_mutex> readLock(mutex_);
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return 0;
+    }
     return paragraph_->GetLineCount();
 }
 
@@ -189,6 +201,10 @@ void Typography::Layout(double width)
 double Typography::GetGlyphsBoundsTop()
 {
     std::shared_lock<std::shared_mutex> readLock(mutex_);
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return 0.0;
+    }
     return paragraph_->GetGlyphsBoundsTop();
 }
 
@@ -215,6 +231,10 @@ double Typography::GetGlyphsBoundsLeft()
 double Typography::GetGlyphsBoundsRight()
 {
     std::shared_lock<std::shared_mutex> readLock(mutex_);
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return 0.0;
+    }
     return paragraph_->GetGlyphsBoundsRight();
 }
 
@@ -305,6 +325,10 @@ IndexAndAffinity Typography::GetGlyphIndexByCoordinate(double x, double y)
 
 IndexAndAffinity Typography::GetCharacterIndexByCoordinate(double x, double y, TextEncoding encodeType) const
 {
+    if (paragraph_ == nullptr) {
+        TEXT_LOGE("paragraph is null");
+        return IndexAndAffinity(0, Affinity::PREV);
+    }
     std::shared_lock<std::shared_mutex> readLock(mutex_);
     auto pos = paragraph_->GetCharacterPositionAtCoordinate(x, y, static_cast<SPText::TextEncoding>(encodeType));
     return Convert(pos);

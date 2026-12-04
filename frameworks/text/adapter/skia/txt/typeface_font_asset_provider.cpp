@@ -123,6 +123,7 @@ void TypefaceFontStyleSet::getStyle(int index, SkFontStyle* style, SkString* nam
 {
     std::shared_lock<std::shared_mutex> lock(mutex_);
     if (index < 0 || static_cast<size_t>(index) >= typefaces_.size()) {
+        TEXT_LOGE("style index %{public}d out of range", index);
         return;
     }
     if (style) {

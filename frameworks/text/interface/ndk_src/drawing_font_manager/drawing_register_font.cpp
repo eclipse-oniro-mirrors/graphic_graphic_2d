@@ -72,6 +72,7 @@ static uint32_t ReadFontFileData(std::ifstream& ifs, std::streamsize size, std::
 {
     // Validate the requested size before allocating the buffer.
     if (size <= 0) {
+        TEXT_LOGE("Invalid font file size %{public}" PRId64, static_cast<int64_t>(size));
         ifs.close();
         return ERROR_BUFFER_SIZE_ZERO;
     }
@@ -128,6 +129,7 @@ uint32_t LoadFontDataFromFile(const std::string& path, std::unique_ptr<char[]>& 
         return ERROR_GET_SIZE_FAILED;
     }
     if (size <= 0) {
+        TEXT_LOGE("Invalid font file size %{public}" PRId64, static_cast<int64_t>(size));
         ifs.close();
         return ERROR_BUFFER_SIZE_ZERO;
     }

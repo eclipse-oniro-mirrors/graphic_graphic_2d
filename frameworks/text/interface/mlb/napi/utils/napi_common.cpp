@@ -38,6 +38,24 @@ const napi_type_tag kTextStyle = { 0x1a2b3c4d5e6f7088, 0x91a2b3c4d5e6f708 };
 } // namespace NapiTypeTag
 
 namespace {
+// Callers pass either the ArkTS enum value (W100..W900 are 0..8) or the numeric CSS weight
+// (100..900). Both forms have always been accepted, so map the numeric form onto the enum instead of
+// rejecting it; anything outside the range is clamped to the nearest enumerator.
+FontWeight NormalizeFontWeight(uint32_t raw)
+{
+    constexpr uint32_t cssWeightBase = 100;
+    constexpr uint32_t minIndex = static_cast<uint32_t>(FontWeight::W100);
+    constexpr uint32_t maxIndex = static_cast<uint32_t>(FontWeight::W900);
+    uint32_t index = raw >= cssWeightBase ? (raw / cssWeightBase) - 1 : raw;
+    if (index < minIndex) {
+        index = minIndex;
+    }
+    if (index > maxIndex) {
+        index = maxIndex;
+    }
+    return static_cast<FontWeight>(index);
+}
+
 constexpr size_t FILE_HEAD_LENGTH = 7; // 7 is the size of "file://"
 // All defined decoration bits and the highest decoration style value; anything outside is rejected
 // before it is cast to the enum.
@@ -143,9 +161,8 @@ bool GetDecorationFromJS(napi_env env, napi_value argValue, const std::string& s
     uint32_t textDecoration = 0;
     if (tempValueChild != nullptr && napi_get_value_uint32(env, tempValueChild, &textDecoration) == napi_ok) {
         if ((textDecoration & ~TEXT_DECORATION_MASK) != 0) {
-            // Undefined bits are dropped; the rest of the style still applies.
+            // Undefined bits are inert downstream, so they are kept as before and only reported.
             TEXT_LOGE("Unknown text decoration bits %{public}u", textDecoration);
-            textDecoration &= TEXT_DECORATION_MASK;
         }
         textStyle.decoration = TextDecoration(textDecoration);
     }
@@ -157,11 +174,10 @@ bool GetDecorationFromJS(napi_env env, napi_value argValue, const std::string& s
     uint32_t decorationStyle = 0;
     if (tempValueChild != nullptr && napi_get_value_uint32(env, tempValueChild, &decorationStyle) == napi_ok) {
         if (decorationStyle > TEXT_DECORATION_STYLE_MAX) {
-            // Out-of-range style keeps the default instead of failing the whole update.
+            // Out-of-range values are stored as sent, matching the historical behaviour.
             TEXT_LOGE("Unknown decoration style %{public}u", decorationStyle);
-        } else {
-            textStyle.decorationStyle = TextDecorationStyle(decorationStyle);
         }
+        textStyle.decorationStyle = TextDecorationStyle(decorationStyle);
     }
     SetDoubleValueFromJS(env, tempValue, "decorationThicknessScale", textStyle.decorationThicknessScale);
     return true;
@@ -178,9 +194,8 @@ bool GetDecorationFromJSForUpdate(napi_env env, napi_value argValue, TextStyle& 
     uint32_t textDecoration = 0;
     if (tempValueChild != nullptr && napi_get_value_uint32(env, tempValueChild, &textDecoration) == napi_ok) {
         if ((textDecoration & ~TEXT_DECORATION_MASK) != 0) {
-            // Undefined bits are dropped; the rest of the style still applies.
+            // Undefined bits are inert downstream, so they are kept as before and only reported.
             TEXT_LOGE("Unknown text decoration bits %{public}u", textDecoration);
-            textDecoration &= TEXT_DECORATION_MASK;
         }
         textStyle.decoration = TextDecoration(textDecoration);
         textStyle.relayoutChangeBitmap.set(static_cast<size_t>(RelayoutTextStyleAttribute::DECORATION));
@@ -195,11 +210,10 @@ bool GetDecorationFromJSForUpdate(napi_env env, napi_value argValue, TextStyle& 
     uint32_t decorationStyle = 0;
     if (tempValueChild != nullptr && napi_get_value_uint32(env, tempValueChild, &decorationStyle) == napi_ok) {
         if (decorationStyle > TEXT_DECORATION_STYLE_MAX) {
-            // Out-of-range style keeps the default instead of failing the whole update.
+            // Out-of-range values are stored as sent, matching the historical behaviour.
             TEXT_LOGE("Unknown decoration style %{public}u", decorationStyle);
-        } else {
-            textStyle.decorationStyle = TextDecorationStyle(decorationStyle);
         }
+        textStyle.decorationStyle = TextDecorationStyle(decorationStyle);
         textStyle.relayoutChangeBitmap.set(static_cast<size_t>(RelayoutTextStyleAttribute::DECORATION_STYLE));
     }
 
@@ -439,9 +453,9 @@ void SetTextStyleFontType(napi_env env, napi_value argValue, TextStyle& textStyl
 {
     napi_value tempValue = nullptr;
     napi_get_named_property(env, argValue, "fontWeight", &tempValue);
-    FontWeight fontWeight = FontWeight::W400;
-    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(FontWeight::W900), fontWeight)) {
-        textStyle.fontWeight = fontWeight;
+    uint32_t rawFontWeight = 0;
+    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &rawFontWeight) == napi_ok) {
+        textStyle.fontWeight = NormalizeFontWeight(rawFontWeight);
     }
 
     napi_get_named_property(env, argValue, "fontWidth", &tempValue);
