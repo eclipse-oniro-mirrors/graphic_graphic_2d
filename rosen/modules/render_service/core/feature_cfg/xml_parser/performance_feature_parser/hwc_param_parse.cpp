@@ -81,6 +81,10 @@ int32_t HWCParamParse::ParseHwcInternal(FeatureParamMapType& featureMap, xmlNode
         } else if (name == "SplitScreenSourceTuning") {
             HWCParam::SetSplitScreenSourceTuning(isEnabled);
             RS_LOGI("parse SplitScreenSourceTuning %{public}d", HWCParam::IsSplitScreenSourceTuning());
+        } else if (name == "DualScreenDirectCompositionEnabled") {
+            HWCParam::SetDualScreenDirectCompositionEnabled(isEnabled);
+            RS_LOGI("parse DualScreenDirectCompositionEnabled %{public}d",
+                HWCParam::IsDualScreenDirectCompositionEnabled());
         }
     } else if (xmlParamType == PARSE_XML_FEATURE_MULTIPARAM) {
         if (ParseFeatureMultiParamForApp(*currNode, name) != PARSE_EXEC_SUCCESS) {
