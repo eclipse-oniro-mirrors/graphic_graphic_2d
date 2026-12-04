@@ -151,6 +151,10 @@ const std::unordered_map<RSModifierType, RSRenderModifier::ResetFunc>& RSRenderM
 
 void RSRenderModifier::AttachProperty(RSPropertyType type, const std::shared_ptr<RSRenderPropertyBase>& property)
 {
+    if (property == nullptr) {
+        RS_LOGW("RSRenderModifier::AttachProperty: null property, type: %{public}d, ignore.", static_cast<int>(type));
+        return;
+    }
     auto [it, isInserted] = properties_.try_emplace(type, property);
     if (!isInserted) {
         return;
@@ -208,6 +212,10 @@ void RSRenderModifier::OnAttachModifier(RSRenderNode& node)
     node.AddDirtyType(GetType());
     target_ = node.weak_from_this();
     for (auto& [type, property] : properties_) {
+        if (property == nullptr) {
+            RS_LOGW("%{public}s: null property, type: %{public}d, skip.", __func__, static_cast<int>(type));
+            continue;
+        }
         property->Attach(node, weak_from_this());
         property->UpdatePropertyUnitNG(type);
     }
@@ -222,6 +230,9 @@ void RSRenderModifier::OnDetachModifier()
         return;
     }
     for (auto& [type, property] : properties_) {
+        if (property == nullptr) {
+            continue;
+        }
         property->Detach();
     }
     node->SetDirty();
