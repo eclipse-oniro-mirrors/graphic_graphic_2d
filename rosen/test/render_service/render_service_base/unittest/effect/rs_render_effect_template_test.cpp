@@ -1112,6 +1112,94 @@ HWTEST_F(RSNGRenderEffectTemplateTest, FullMarshallingRoundTrip_WithCachePolicy,
 }
 
 /**
+ * @tc.name: GetMemorySize_EmptyChain_ReturnsStructSize
+ * @tc.desc: GetMemorySize with no nextEffect_ equals the body size of another empty same-type effect.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSNGRenderEffectTemplateTest, GetMemorySize_EmptyChain_ReturnsStructSize, TestSize.Level1)
+{
+    auto head = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
+    ASSERT_NE(head, nullptr);
+    auto sameType = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
+    ASSERT_NE(sameType, nullptr);
+ 
+    // Both chains are empty, so each reports only its own object body.
+    EXPECT_EQ(head->GetMemorySize(), sameType->GetMemorySize());
+    EXPECT_GT(head->GetMemorySize(), 0u);
+}
+
+/**
+ * @tc.name: GetMemorySize_ChainAccumulates
+ * @tc.desc: GetMemorySize adds the chained effect's GetMemorySize on top of its own object body.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSNGRenderEffectTemplateTest, GetMemorySize_ChainAccumulates, TestSize.Level1)
+{
+    constexpr size_t chainNodes = 2;
+    auto head = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
+    ASSERT_NE(head, nullptr);
+    auto tail = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
+    ASSERT_NE(tail, nullptr);
+ 
+    const size_t bodySize = head->GetMemorySize(); // empty chain == one object body
+    head->nextEffect_ = tail;
+ 
+    // head total = sizeof(head) + tail->GetMemorySize(); same type so both bodies are bodySize.
+    EXPECT_EQ(tail->GetMemorySize(), bodySize);
+    EXPECT_EQ(head->GetMemorySize(), bodySize + tail->GetMemorySize());
+    EXPECT_EQ(head->GetMemorySize(), bodySize * chainNodes);
+    EXPECT_GT(head->GetMemorySize(), bodySize);
+}
+
+namespace {
+// Minimal Base whose EFFECT_COUNT_LIMIT is small, so the bounded nextEffect_ walk inside
+// RSNGRenderEffectTemplate::GetMemorySize can be exercised without a 1000-deep chain.
+// The walk recurses through current->GetMemorySize(), so a production-sized (1000) chain is
+// computationally infeasible; a small limit exercises the same truncation branch cheaply.
+class SmallLimitEffectBase : public RSNGRenderEffectBase<SmallLimitEffectBase> {
+public:
+    static constexpr size_t EFFECT_COUNT_LIMIT = 3;
+};
+using SmallLimitEffect = RSNGRenderEffectTemplate<SmallLimitEffectBase,
+    RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT>;
+} // namespace
+
+/**
+ * @tc.name: GetMemorySize_ChainTruncatedAtLimit
+ * @tc.desc: The nextEffect_ walk stops after EFFECT_COUNT_LIMIT nodes; a successor beyond the limit is
+ *           not visited at the top level of the walk.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSNGRenderEffectTemplateTest, GetMemorySize_ChainTruncatedAtLimit, TestSize.Level1)
+{
+    constexpr size_t limit = SmallLimitEffectBase::EFFECT_COUNT_LIMIT;
+    // With limit == 3 the recursive walk yields 8x body for 3 successors and 15x for 4 successors
+    // (an unbounded walk over 4 successors would yield 16x, so 15x proves the 4th is not visited).
+    constexpr size_t atLimitMultiplier = 8;
+    constexpr size_t overLimitMultiplier = 15;
+    auto head = std::make_shared<SmallLimitEffect>();
+    ASSERT_NE(head, nullptr);
+    const size_t bodySize = head->GetMemorySize();
+ 
+    auto current = head;
+    for (size_t i = 0; i < limit; i++) {
+        auto next = std::make_shared<SmallLimitEffect>();
+        ASSERT_NE(next, nullptr);
+        current->nextEffect_ = next;
+        current = next;
+    }
+    EXPECT_EQ(head->GetMemorySize(), bodySize * atLimitMultiplier);
+ 
+    auto extra = std::make_shared<SmallLimitEffect>();
+    ASSERT_NE(extra, nullptr);
+    current->nextEffect_ = extra;
+    EXPECT_EQ(head->GetMemorySize(), bodySize * overLimitMultiplier);
+}
+
+/**
  * @tc.name: FullMarshallingRoundTrip_NoCachePolicy
  * @tc.desc: Verify full Marshalling + Unmarshalling round-trip works without cache policy trailer
  * @tc.type: FUNC

@@ -24,6 +24,7 @@
 #include "effect/rs_render_blender_base.h"
 #include "effect/rs_render_filter_base.h"
 #include "pipeline/rs_effect_render_node.h"
+#include "feature/uifirst/rs_drawable_updater.h"
 #include "pipeline/rs_render_node.h"
 
 using namespace testing;
@@ -42,6 +43,13 @@ public:
 
 // Concrete drawable that does NOT override the memory-DFX hooks, so the base defaults are exercised.
 class TestDefaultSizeDrawable : public RSDrawable {
+public:
+    void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override {}
+    void OnSync() override {}
+};
+
+// Minimal concrete instantiation of the RSDrawableHelper<U> template so its GetStructSize override is callable.
+class TestDrawableHelper : public RSDrawableHelper<int> {
 public:
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override {}
     void OnSync() override {}
@@ -573,6 +581,24 @@ HWTEST_F(RSDrawableTest, CalculateDirtySlotsNG_MultipleDirtyTypes, TestSize.Leve
     ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::ENV_FOREGROUND_COLOR) != dirtySlots.end());
     ASSERT_TRUE(dirtySlots.find(RSDrawableSlot::MATERIAL_SHADER) != dirtySlots.end());
 }
+
+/**
+ * @tc.name: RSDrawableHelperGetStructSize
+ * @tc.desc: RSDrawableHelper<U>::GetStructSize reports the concrete helper object size.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSDrawableTest, RSDrawableHelperGetStructSize, TestSize.Level1)
+{
+    auto drawable = std::make_shared<TestDrawableHelper>();
+    ASSERT_NE(drawable, nullptr);
+ 
+    // The subclass adds no data members, so its size matches the RSDrawableHelper<int> body the override measures.
+    EXPECT_EQ(drawable->GetStructSize(), sizeof(TestDrawableHelper));
+    EXPECT_EQ(drawable->GetStructSize(), sizeof(RSDrawableHelper<int>));
+    EXPECT_GE(drawable->GetMemorySize(), drawable->GetStructSize());
+}
+
 /**
  * @tc.name: RSDrawableGetStructSizeDefault
  * @tc.desc: Base RSDrawable default GetStructSize reports sizeof(RSDrawable) and GetMemorySize equals it.

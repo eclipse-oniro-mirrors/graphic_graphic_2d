@@ -5367,6 +5367,94 @@ HWTEST_F(RSPropertiesTest, CollectMemoryInfo_MemberDetailsPopulated, TestSize.Le
     EXPECT_TRUE(foundClipRRect);
 }
 
+namespace {
+constexpr float SANDBOX_POSITION = 16.f;
+} // namespace
+
+/**
+ * @tc.name: CollectMemoryInfo_SandboxAndDecorationCounted
+ * @tc.desc: SetSandBox allocates sandbox_ and SetForegroundColor allocates decoration_;
+ *           both unique_ptr members are folded into otherPtrSize with details.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPropertiesTest, CollectMemoryInfo_SandboxAndDecorationCounted, TestSize.Level1)
+{
+    RSProperties bare;
+    RSPropertiesMemoryInfo bareInfo;
+    bare.CollectMemoryInfo(bareInfo);
+ 
+    RSProperties properties;
+    properties.SetSandBox(Vector2f(SANDBOX_POSITION, SANDBOX_POSITION));
+    properties.SetForegroundColor(Color(0xff0000ff));
+    RSPropertiesMemoryInfo info;
+    properties.CollectMemoryInfo(info);
+ 
+    EXPECT_GT(info.otherPtrSize, bareInfo.otherPtrSize);
+    bool foundSandbox = false;
+    bool foundDecoration = false;
+    for (const auto& detail : info.memberDetails) {
+        if (detail.memberName == "sandbox_") {
+            foundSandbox = true;
+            EXPECT_EQ(detail.size, sizeof(Sandbox));
+            EXPECT_FALSE(detail.isShared);
+        }
+        if (detail.memberName == "decoration_") {
+            foundDecoration = true;
+            EXPECT_EQ(detail.size, sizeof(Decoration));
+        }
+    }
+    EXPECT_TRUE(foundSandbox);
+    EXPECT_TRUE(foundDecoration);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_FilterSkippedWhenOnlyShaderEffect
+ * @tc.desc: With effectProperties_ and a shader effect but no FilterEffect, the filter
+ *           accounting is skipped (filterSize stays 0) while the effect object counts.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPropertiesTest, CollectMemoryInfo_FilterSkippedWhenOnlyShaderEffect, TestSize.Level1)
+{
+    RSProperties properties;
+    // Creates effectProperties_ and the ShaderEffectParams, but no FilterEffectParams.
+    (void)properties.GetEffectProperties().GetShaderEffect();
+    RSPropertiesMemoryInfo info;
+ 
+    properties.CollectMemoryInfo(info);
+ 
+    EXPECT_EQ(info.filterSize, 0u);
+    EXPECT_GT(info.effectSize, 0u);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_PartialFilterMembers
+ * @tc.desc: Only the filters actually set are counted: null filter members contribute
+ *           nothing, so filterSize equals the single background filter's memory size.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPropertiesTest, CollectMemoryInfo_PartialFilterMembers, TestSize.Level1)
+{
+    RSProperties properties;
+    auto backgroundFilter = std::make_shared<RSFilter>();
+    properties.GetEffectProperties().SetBackgroundFilter(backgroundFilter);
+    RSPropertiesMemoryInfo info;
+ 
+    properties.CollectMemoryInfo(info);
+ 
+    EXPECT_EQ(info.filterSize, backgroundFilter->GetMemorySize());
+    uint32_t filterDetails = 0;
+    for (const auto& detail : info.memberDetails) {
+        if (detail.memberName == "backgroundFilter_") {
+            filterDetails++;
+            EXPECT_TRUE(detail.isShared);
+        }
+    }
+    EXPECT_EQ(filterDetails, 1u);
+}
+
 /**
  * @tc.name: CollectMemoryInfo_ParticleMembersCounted
  * @tc.desc: Particle field shared_ptrs in ShaderEffectParams add to particleSize.

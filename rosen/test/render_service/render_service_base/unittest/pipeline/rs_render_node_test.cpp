@@ -6929,6 +6929,142 @@ HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_DisappearingChildrenIdsEmptyWhenNon
     EXPECT_TRUE(plainInfo.disappearingChildrenIds.empty());
 }
 
+namespace {
+constexpr int8_t INVALID_DRAWABLE_SLOT = 100;
+constexpr uint32_t DISAPPEARING_TIMEOUT = 0;
+} // namespace
+
+/**
+ * @tc.name: CollectMemoryInfo_DrawableSlotNameFallback
+ * @tc.desc: A drawable stored under an out-of-range slot key keeps the walk alive and
+ *           is annotated with the generic "Slot[index]" fallback name.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_DrawableSlotNameFallback, TestSize.Level1)
+{
+    constexpr NodeId nodeId = 29;
+    auto node = std::make_shared<RSRenderNode>(nodeId, context);
+    node->drawableVec_ = std::make_unique<RSDrawable::Vec>();
+    auto drawable = std::make_shared<DrawableV2::RSBackgroundColorDrawable>();
+    (*node->drawableVec_)[INVALID_DRAWABLE_SLOT] = drawable;
+ 
+    RSNodeMemoryInfo info;
+    node->CollectMemoryInfo(info);
+ 
+    const auto& details = info.drawableDetail.drawableDetails;
+    ASSERT_EQ(details.size(), 1u);
+    EXPECT_EQ(details[0].slotName, "Slot[100]");
+    EXPECT_EQ(details[0].holderName, "drawableVec_");
+    EXPECT_EQ(details[0].totalSize, details[0].structSize + details[0].pointedSize);
+}
+
+/**
+ * @tc.name: CollectModifiersMemory_NullModifierSkipped
+ * @tc.desc: A null modifier entry in modifiersNG_ is skipped without producing a detail.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectModifiersMemory_NullModifierSkipped, TestSize.Level1)
+{
+    constexpr NodeId nodeId = 30;
+    auto node = std::make_shared<RSRenderNode>(nodeId, context);
+    node->modifiersNG_[ModifierNG::RSModifierType::BOUNDS].push_back(nullptr);
+ 
+    RSNodeMemoryInfo info;
+    node->CollectMemoryInfo(info);
+ 
+    EXPECT_TRUE(info.modifiersDetail.modifierDetails.empty());
+    EXPECT_EQ(info.modifiersSize, 0u);
+}
+
+/**
+ * @tc.name: EstimateMiscPtrSize_StagingUECChildrenCounted
+ * @tc.desc: The staging UEC children set is always allocated; each stored node adds
+ *           the set-node bookkeeping on top of the bare set-object size.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, EstimateMiscPtrSize_StagingUECChildrenCounted, TestSize.Level1)
+{
+    constexpr NodeId nodeId = 31;
+    constexpr NodeId childId = 32;
+    auto bare = std::make_shared<RSRenderNode>(nodeId, context);
+    RSNodeMemoryInfo bareInfo;
+    (void)bare->EstimateMiscPtrSize(bareInfo);
+    size_t bareSetSize = 0;
+    for (const auto& detail : bareInfo.pointerDetails) {
+        if (detail.memberName == "stagingUECChildren_") {
+            bareSetSize = detail.size;
+        }
+    }
+    ASSERT_EQ(bareSetSize, sizeof(std::unordered_set<std::shared_ptr<RSRenderNode>>));
+ 
+    auto node = std::make_shared<RSRenderNode>(nodeId, context);
+    node->stagingUECChildren_->insert(std::make_shared<RSRenderNode>(childId, context));
+    RSNodeMemoryInfo info;
+    (void)node->EstimateMiscPtrSize(info);
+ 
+    const size_t entrySize = sizeof(std::shared_ptr<RSRenderNode>) + sizeof(void*);
+    bool found = false;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "stagingUECChildren_") {
+            found = true;
+            EXPECT_EQ(detail.size, bareSetSize + entrySize);
+            EXPECT_TRUE(detail.isShared);
+        }
+    }
+    EXPECT_TRUE(found);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_DisappearingChildNullEntrySkipped
+ * @tc.desc: A null shared_ptr in disappearingChildren_ contributes container overhead
+ *           only; no id is recorded into disappearingChildrenIds.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_DisappearingChildNullEntrySkipped, TestSize.Level1)
+{
+    constexpr NodeId nodeId = 33;
+    auto node = std::make_shared<RSRenderNode>(nodeId, context);
+    node->disappearingChildren_.push_back({nullptr, DISAPPEARING_TIMEOUT});
+ 
+    RSNodeMemoryInfo info;
+    node->CollectMemoryInfo(info);
+ 
+    EXPECT_TRUE(info.disappearingChildrenIds.empty());
+    // The list entry itself still costs one pair of (weak holder, timeout) bookkeeping.
+    EXPECT_GE(info.containerOverhead, sizeof(std::pair<RSRenderNode::SharedPtr, uint32_t>));
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_DrawableVecNullEntrySkipped
+ * @tc.desc: A null entry in drawableVec_ is skipped without producing a drawable detail or crashing,
+ *           while its map slot still contributes container bookkeeping.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_DrawableVecNullEntrySkipped, TestSize.Level1)
+{
+    constexpr NodeId nodeId = 34;
+    auto node = std::make_shared<RSRenderNode>(nodeId, context);
+    auto& drawableVec = node->GetDrawableVec(__func__);
+    auto drawable = std::make_shared<DrawableV2::RSBackgroundColorDrawable>();
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_COLOR)] = drawable;
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::CHILDREN)] = nullptr;
+ 
+    RSNodeMemoryInfo info;
+    node->CollectMemoryInfo(info);
+ 
+    const auto& details = info.drawableDetail.drawableDetails;
+    ASSERT_EQ(details.size(), 1u);
+    EXPECT_EQ(details[0].holderName, "drawableVec_");
+    EXPECT_EQ(details[0].address, reinterpret_cast<uintptr_t>(drawable.get()));
+    // Both map slots (valid + null) are still counted into the container overhead.
+    EXPECT_GT(info.drawableDetail.containerOverhead, sizeof(RSDrawable::Vec));
+}
+
 /**
  * @tc.name: CollectMemoryInfo_DrawableDetailHolderAndTypeAnnotated
  * @tc.desc: Drawable details annotate slot entries with holder=drawableVec_/type=RSDrawable and the

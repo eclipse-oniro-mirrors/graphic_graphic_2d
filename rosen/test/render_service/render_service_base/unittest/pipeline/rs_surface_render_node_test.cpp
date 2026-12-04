@@ -3982,6 +3982,36 @@ HWTEST_F(RSSurfaceRenderNodeTest, CollectMemoryInfo_TunnelRuntimeStateCounted, T
 }
 
 /**
+ * @tc.name: CollectMemoryInfo_PipelineClientAndDelegateParamsCounted
+ * @tc.desc: rsRenderPipelineClient_ and delegateCompositeParams_ are counted after lazy creation.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, CollectMemoryInfo_PipelineClientAndDelegateParamsCounted, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config = { .id = id };
+    RSSurfaceRenderNode node(config);
+    node.ConnectToNodeInRenderService();
+    node.SetDelegateMode(true);
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    uint32_t found = 0;
+    for (const auto& detail : info.pointerDetails) {
+        bool isTarget = detail.memberName == "rsRenderPipelineClient_" ||
+            detail.memberName == "delegateCompositeParams_";
+        if (isTarget) {
+            found++;
+            EXPECT_TRUE(detail.isShared);
+            EXPECT_NE(detail.address, 0u);
+            EXPECT_GT(detail.size, 0u);
+        }
+    }
+    EXPECT_EQ(found, 2u);
+}
+
+/**
  * @tc.name: CollectMemoryInfo_LazyPtrMembersCounted
  * @tc.desc: Lazily-created singleFrameComposer_ and occlusionParams_ are counted with details.
  * @tc.type: FUNC
