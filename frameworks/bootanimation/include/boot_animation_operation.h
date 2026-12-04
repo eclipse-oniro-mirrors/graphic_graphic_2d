@@ -64,7 +64,7 @@ private:
     bool isSoundEnabled_ = true;
     int32_t windowWidth_;
     int32_t windowHeight_;
-    int32_t duration_;
+    int64_t duration_;
     Rosen::ScreenId currentScreenId_;
     OHOS::BootAnimationCallback callback_;
 

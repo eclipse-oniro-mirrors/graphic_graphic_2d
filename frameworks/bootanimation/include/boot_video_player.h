@@ -16,6 +16,8 @@
 #ifndef FRAMEWORKS_BOOTANIMATION_INCLUDE_BOOT_VIDEO_PLAYER_H
 #define FRAMEWORKS_BOOTANIMATION_INCLUDE_BOOT_VIDEO_PLAYER_H
 
+#include <atomic>
+
 #include "boot_player.h"
 
 namespace OHOS {
@@ -40,6 +42,7 @@ private:
 
     VSyncCallback vSyncCallback_;
     void *userData_;
+    std::atomic<bool> stopCalled_ { false };
 
 #ifdef PLAYER_FRAMEWORK_ENABLE
     friend class VideoPlayerCallback;

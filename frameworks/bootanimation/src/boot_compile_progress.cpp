@@ -114,8 +114,14 @@ void BootCompileProgress::Init(const std::string& configPath, const BootAnimatio
     ParseProgressConfig(configPath, progressConfigsMap_);
     Rosen::RSInterfaces& interface = Rosen::RSInterfaces::GetInstance();
     Rosen::RSScreenModeInfo modeInfo = interface.GetScreenActiveMode(config.screenId);
-    windowWidth_ = modeInfo.GetScreenWidth();
-    windowHeight_ = modeInfo.GetScreenHeight();
+    const int32_t screenWidth = modeInfo.GetScreenWidth();
+    const int32_t screenHeight = modeInfo.GetScreenHeight();
+    if (screenWidth <= 0 || screenHeight <= 0) {
+        LOGE("invalid screen active mode, width: %{public}d, height: %{public}d", screenWidth, screenHeight);
+        return;
+    }
+    windowWidth_ = screenWidth;
+    windowHeight_ = screenHeight;
     refreshRate_ = modeInfo.GetScreenRefreshRate();
 
     uint32_t width = 0;
