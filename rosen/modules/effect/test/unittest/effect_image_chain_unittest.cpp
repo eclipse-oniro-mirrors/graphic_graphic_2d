@@ -1584,6 +1584,7 @@ HWTEST_F(EffectImageChainUnittest, ResetGpuContextTest, TestSize.Level1)
     image->isResetGpuContext_ = false;
     image.reset();
     EXPECT_EQ(image, nullptr);
+    EffectImageChain::gpuContext_ = nullptr;
 }
 } // namespace Rosen
 } // namespace OHOS
