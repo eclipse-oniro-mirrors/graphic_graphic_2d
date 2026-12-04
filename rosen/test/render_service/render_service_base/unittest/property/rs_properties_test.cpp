@@ -458,6 +458,23 @@ HWTEST_F(RSPropertiesTest, Dump005, TestSize.Level1)
 }
 
 /**
+ * @tc.name: Dump006
+ * @tc.desc: test results of Dump with a valid LightUpEffect, sprintf_s succeeds and
+ *           LightUpEffect is dumped with the formatted degree
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSPropertiesTest, Dump006, TestSize.Level1)
+{
+    RSProperties properties;
+    constexpr float lightUpEffect = 0.5f; // differs from the 1.f no-effect marker
+    properties.SetLightUpEffect(lightUpEffect);
+    ASSERT_EQ(properties.GetLightUpEffect(), lightUpEffect);
+    std::string dumpInfo = properties.Dump();
+    EXPECT_TRUE(dumpInfo.find("LightUpEffect[0.5]") != std::string::npos);
+}
+
+/**
  * @tc.name: PixelStretchTest003
  * @tc.desc: test results of OnApplyModifiers pixelStretch and percent are invalid
  * @tc.type:FUNC

@@ -231,6 +231,52 @@ HWTEST_F(RSPropertyDrawableUtilsTest, DrawLightUpEffectTest010, testing::ext::Te
     rsPropertyDrawableUtilsTest2->DrawDynamicDim(&paintFilterCanvasTest2, 0.0f);
 }
 
+namespace {
+constexpr int32_t SNAPSHOT_SURFACE_SIZE = 10;
+} // namespace
+
+/**
+ * @tc.name: DrawLightUpEffectWithImageTest
+ * @tc.desc: DrawLightUpEffect with a raster surface whose snapshot is non-null, covering the
+ *           image-not-null branch, the light-up shader repaints the whole clip
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPropertyDrawableUtilsTest, DrawLightUpEffectWithImageTest, testing::ext::TestSize.Level1)
+{
+    std::shared_ptr<RSPropertyDrawableUtils> utils = std::make_shared<RSPropertyDrawableUtils>();
+    ASSERT_NE(utils, nullptr);
+    auto surface = Drawing::Surface::MakeRasterN32Premul(SNAPSHOT_SURFACE_SIZE, SNAPSHOT_SURFACE_SIZE);
+    ASSERT_NE(surface, nullptr);
+
+    RSPaintFilterCanvas paintFilterCanvas(surface.get());
+    // precondition of the target branch: snapshot of the current clip bounds is non-null
+    ASSERT_NE(surface->GetImageSnapshot(paintFilterCanvas.GetDeviceClipBounds(), false), nullptr);
+
+    constexpr float lightUpDegree = 0.5f; // valid degree within [0.0, 1.0]
+    utils->DrawLightUpEffect(&paintFilterCanvas, lightUpDegree);
+}
+
+/**
+ * @tc.name: DrawDynamicDimWithImageTest
+ * @tc.desc: DrawDynamicDim with a raster surface whose snapshot is non-null, covering the
+ *           image-not-null branch, the dynamic dim shader repaints the whole clip
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPropertyDrawableUtilsTest, DrawDynamicDimWithImageTest, testing::ext::TestSize.Level1)
+{
+    std::shared_ptr<RSPropertyDrawableUtils> utils = std::make_shared<RSPropertyDrawableUtils>();
+    ASSERT_NE(utils, nullptr);
+    auto surface = Drawing::Surface::MakeRasterN32Premul(SNAPSHOT_SURFACE_SIZE, SNAPSHOT_SURFACE_SIZE);
+    ASSERT_NE(surface, nullptr);
+
+    RSPaintFilterCanvas paintFilterCanvas(surface.get());
+    // precondition of the target branch: snapshot of the current clip bounds is non-null
+    ASSERT_NE(surface->GetImageSnapshot(paintFilterCanvas.GetDeviceClipBounds(), false), nullptr);
+
+    constexpr float dynamicDimDegree = 0.5f; // valid degree within [0.0, 1.0]
+    utils->DrawDynamicDim(&paintFilterCanvas, dynamicDimDegree);
+}
+
 /**
  * @tc.name: TransformativeShaderTest011
  * @tc.desc: MakeDynamicDimShader MakeBinarizationShader MakeLightUpShader test
@@ -278,6 +324,28 @@ HWTEST_F(RSPropertyDrawableUtilsTest, DrawBinarizationTest012, testing::ext::Tes
     Drawing::Surface surface;
     paintFilterCanvasTest.surface_ = &surface;
     rsPropertyDrawableUtilsTest->DrawBinarization(&paintFilterCanvasTest, aiInvert);
+}
+
+/**
+ * @tc.name: DrawBinarizationWithImageSnapshotTest
+ * @tc.desc: DrawBinarization with a raster surface whose snapshot is non-null, covering the
+ *           imageSnapshot-not-null branch, the binarization shader repaints the whole clip
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPropertyDrawableUtilsTest, DrawBinarizationWithImageSnapshotTest, testing::ext::TestSize.Level1)
+{
+    std::shared_ptr<RSPropertyDrawableUtils> utils = std::make_shared<RSPropertyDrawableUtils>();
+    ASSERT_NE(utils, nullptr);
+    auto surface = Drawing::Surface::MakeRasterN32Premul(SNAPSHOT_SURFACE_SIZE, SNAPSHOT_SURFACE_SIZE);
+    ASSERT_NE(surface, nullptr);
+
+    RSPaintFilterCanvas paintFilterCanvas(surface.get());
+    // precondition of the target branch: snapshot of the current clip bounds is non-null
+    ASSERT_NE(surface->GetImageSnapshot(paintFilterCanvas.GetDeviceClipBounds()), nullptr);
+
+    // aiInvert = (low, high, thresholdCenter, thresholdHalfWidth)
+    std::optional<Vector4f> aiInvert = Vector4f(1.0f, 1.0f, 0.5f, 0.5f);
+    utils->DrawBinarization(&paintFilterCanvas, aiInvert);
 }
 
 /**
