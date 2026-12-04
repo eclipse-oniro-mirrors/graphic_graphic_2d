@@ -58,7 +58,7 @@ HWTEST_F(NdkNullHandleTest, TextShadowNullHandlesTest, TestSize.Level0)
  */
 HWTEST_F(NdkNullHandleTest, TypographyStyleNullHandlesTest, TestSize.Level0)
 {
-    OH_Drawing_SetTypographyTextFontFamily(nullptr, "HarmonyOS");
+    OH_Drawing_SetTypographyTextFontFamily(nullptr, "openharmony");
     OH_Drawing_SetTypographyTextLocale(nullptr, "zh-Hans");
     OH_Drawing_SetTextStyleLocale(nullptr, "zh-Hans");
     OH_Drawing_SetTextStyleEllipsis(nullptr, "...");
