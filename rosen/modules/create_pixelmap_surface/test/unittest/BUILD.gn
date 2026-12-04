@@ -29,7 +29,7 @@ ohos_unittest("pixel_map_from_surface_test") {
   sources = [ "pixel_map_from_surface_test.cpp" ]
 
   deps = [ ":pixel_map_test_common" ]
-
+  
   external_deps = [
     "image_framework:image_native",
     "graphic_surface:surface",
@@ -70,7 +70,7 @@ ohos_static_library("pixel_map_test_common") {
 
   external_deps = [
     "c_utils:utils",
-    "googletest:gmock",
+    "googletest:gmock_main",
     "googletest:gtest_main",
     "graphic_surface:surface",
     "image_framework:image_native",

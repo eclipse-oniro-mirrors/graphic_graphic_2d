@@ -164,8 +164,7 @@ std::unique_ptr<SurfaceFrame> SurfaceOhosVulkan::NativeRequestFrame(int32_t widt
             auto& vkContext = RsVulkanContext::Get(RenderEngineType::BASIC_RENDER);
             VkSemaphore semaphore;
             CreateVkSemaphore(vkContext, &semaphore, nativeSurface);
-            nativeSurface.drawingSurface
-            Wait(1, semaphore);
+            nativeSurface.drawingSurface->Wait(1, semaphore);
         }
     }
     frame_ = std::make_unique<SurfaceFrameOhosVulkan>(nativeSurface.drawingSurface, width, height);
@@ -245,7 +244,7 @@ bool SurfaceOhosVulkan::NativeFlushFrame(std::unique_ptr<SurfaceFrame> &frame)
         return false;
     }
     surfaceList_.pop_front();
-    vkInterface->vkDestroySemaphore(vkInterface->GetDevice(), semaphore, nullptr);
+    vkInterface.vkDestroySemaphore(vkInterface->GetDevice(), semaphore, nullptr);
     surface.fence.reset();
     return true;
 }

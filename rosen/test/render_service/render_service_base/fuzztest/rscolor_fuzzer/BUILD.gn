@@ -45,10 +45,7 @@ ohos_fuzztest("RSColorFuzzTest") {
     "eventhandler:libeventhandler",
     "hilog:libhilog",
   ]
-  sources = [
-    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/src/common/rs_common_hook.cpp",
-    "rscolor_fuzzer.cpp"
-  ]
+  sources = [ "rscolor_fuzzer.cpp" ]
 }
 
 ###############################################################################

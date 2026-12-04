@@ -143,20 +143,18 @@ void BootAnimationStrategy::GetConnectToRenderMap(int count)
 void BootAnimationStrategy::OnScreenChanged(Rosen::ScreenId rsScreenId, Rosen::ScreenEvent screenEvent,
                                             Rosen::ScreenChangeReason reason, sptr<IRemoteObject> connectToRender)
 {
+    std::lock_guard<std::mutex> lock(connectToRenderMapMtx_);
     if (rsScreenId == Rosen::NONE_PHYSICAL_SCREEN_ID) {
         noScreen_ = true;
         return;
     }
-    {
-        std::lock_guard<std::mutex> lock(connectToRenderMapMtx_);
-        if (screenEvent == Rosen::ScreenEvent::CONNECTED && connectToRender != nullptr) {
-            LOGI("BootAnimationStrategy::%{public}s Screen connected:" BPUBU64 "", __func__, rsScreenId);
-            connectToRenderMap_.emplace(rsScreenId, connectToRender);
-        }
-        if (screenEvent == Rosen::ScreenEvent::DISCONNECTED) {
-            LOGI("BootAnimationStrategy::%{public}s Screen disconnected:" BPUBU64 "", __func__, rsScreenId);
-            connectToRenderMap_.erase(rsScreenId);
-        }
+    if (screenEvent == Rosen::ScreenEvent::CONNECTED && connectToRender != nullptr) {
+        LOGI("BootAnimationStrategy::%{public}s Screen connected:" BPUBU64 "", __func__, rsScreenId);
+        connectToRenderMap_.emplace(rsScreenId, connectToRender);
+    }
+    if (screenEvent == Rosen::ScreenEvent::DISCONNECTED) {
+        LOGI("BootAnimationStrategy::%{public}s Screen disconnected:" BPUBU64 "", __func__, rsScreenId);
+        connectToRenderMap_.erase(rsScreenId);
     }
 }
 

@@ -76,7 +76,7 @@ HWTEST_F(RSOpincCacheTest, UpdateSubTreeSupportFlag, TestSize.Level1)
 
     opincCache.subTreeSupportFlag_ = true;
     opincCache.UpdateSubTreeSupportFlag(true, true, true);
-    ASSERT_FALSE(opincCache.GetSubTreeSupportFlag());
+    ASSERT_FALSE(opincCache.GetSubTreeSupportFlag() );
 }
 
 /**

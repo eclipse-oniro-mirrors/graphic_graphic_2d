@@ -35,16 +35,12 @@ public:
     void TearDown() override;
 };
 
-void RsFrameReportTest::SetUpTestCase() {}
-void RsFrameReportTest::TearDownTestCase() {}
-void RsFrameReportTest::SetUp() {}
-void RsFrameReportTest::TearDown() {}
 #if defined (RS_ENABLE_VK) && !defined(ROSEN_ARKUI_X)
 class MockDlopen {
 public:
     MOCK_METHOD(void*, dlopen, (const char* filename, int flag));
 };
-
+ 
 class MockDlsym {
 public:
     MOCK_METHOD(void*, dlsym, (void* restrict, const char* funcname));
@@ -76,6 +72,11 @@ VkResult mockvkCreateInstance(const VkInstanceCreateInfo*, const VkAllocationCal
 VkResult (*mockvkCreateInstanceFunc)(const VkInstanceCreateInfo*, const VkAllocationCallbacks*, VkInstance*) =
     mockvkCreateInstance;
 #endif
+
+void RsFrameReportTest::SetUpTestCase() {}
+void RsFrameReportTest::TearDownTestCase() {}
+void RsFrameReportTest::SetUp() {}
+void RsFrameReportTest::TearDown() {}
 
 /**
  * @tc.name: NoBranchTestCase001
@@ -203,7 +204,7 @@ HWTEST_F(RsFrameReportTest, ReportUnmarshalData001, TestSize.Level1)
 HWTEST_F(RsFrameReportTest, ReportWindowInfo001, TestSize.Level1)
 {
     RsFrameReport::isInit.store(false);
-    RsFrameReport::mSetFrontWindowStatusHUAWEI = nullptr;
+    RsFrameReport::mSetFrontWindowStatusHuawei = nullptr;
     RsFrameReport::ReportWindowInfo(false, "com.test.app");
     EXPECT_TRUE(RsFrameReport::isInit.load());
 }
@@ -233,7 +234,7 @@ HWTEST_F(RsFrameReportTest, VkHandleDeleter001, TestSize.Level1)
     deleter(nullptr);
     EXPECT_TRUE(RsFrameReport::isInit.load());
 }
-
+ 
 /**
  * @tc.name: GetSetFrontWindowStatus
  * @tc.desc: test
@@ -243,7 +244,7 @@ HWTEST_F(RsFrameReportTest, VkHandleDeleter001, TestSize.Level1)
 HWTEST_F(RsFrameReportTest, GetSetFrontWindowStatus, TestSize.Level1)
 {
     RsFrameReport::vkGetDeviceProcAddr = nullptr;
-    bool result = RsFrameReport::GetSetFrontWindowStatusHUAWEI();
+    bool result = RsFrameReport::GetSetFrontWindowStatusHuawei();
     EXPECT_FALSE(result);
     RsFrameReport::isInit.store(false);
     RsFrameReport::InitializeVulkanExtensions();
@@ -375,10 +376,10 @@ HWTEST_F(RsFrameReportTest, GetVulkanFunctionPointersByInstance001, TestSize.Lev
 HWTEST_F(RsFrameReportTest, InitializeVulkanExtensions001, TestSize.Level1)
 {
     RsFrameReport::isInit.store(true);
-    RsFrameReport::mSetFrontWindowStatusHUAWEI = nullptr;
+    RsFrameReport::mSetFrontWindowStatusHuawei = nullptr;
     EXPECT_TRUE(RsFrameReport::InitializeVulkanExtensions());
     RsFrameReport::isInit.store(true);
-    RsFrameReport::mSetFrontWindowStatusHUAWEI = reinterpret_cast<PFN_vkSetFrontWindowStatusHUAWEI>(0x1234);
+    RsFrameReport::mSetFrontWindowStatusHuawei = reinterpret_cast<PFN_vkSetFrontWindowStatusHuawei>(0x1234);
     EXPECT_TRUE(RsFrameReport::InitializeVulkanExtensions());
 }
  

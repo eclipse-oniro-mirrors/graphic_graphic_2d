@@ -83,6 +83,8 @@ public:
         float radius, float saturation, float brightness, RSColor maskColor);
     static bool RSFilterSetPixelStretch(const RSProperties& property, const std::shared_ptr<RSFilter>& filter);
     static void RSFilterRemovePixelStretch(const std::shared_ptr<RSFilter>& filter);
+    static bool ApplyCoverageFilterRects(Drawing::Canvas* canvas, const Drawing::Rect* rect,
+        const std::shared_ptr<RSFilter>& filter, Drawing::RectI& snapshotRect, Drawing::RectI& drawRect);
     RSB_EXPORT static int GetAndResetBlurCnt();
     static void IncBlurCnt() { g_blurCnt++; }
     static void DecBlurCnt() { g_blurCnt--; }
@@ -98,6 +100,8 @@ private:
     static std::shared_ptr<Drawing::ColorFilter> GenerateMaterialColorFilter(float sat, float brt);
     static void ApplySDFShapeToMagnifier(
         const RSProperties& properties, const std::shared_ptr<RSNGRenderFilterBase>& renderFilter, NodeId nodeId);
+    static bool CalcPixelStretchRects(Drawing::Canvas& canvas, const Drawing::Rect& nodeBounds,
+        const std::shared_ptr<RSFilter>& filter, Drawing::RectI& snapshotRect, Drawing::RectI& drawRect);
     inline static std::atomic<int> g_blurCnt = 0;
 };
 } // namespace DrawableV2

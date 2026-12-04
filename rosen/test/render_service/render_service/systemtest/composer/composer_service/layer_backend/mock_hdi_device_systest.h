@@ -73,7 +73,7 @@ public:
     MOCK_METHOD2(SetDisplayReadBackSmq, int32_t(uint32_t, bool));
     MOCK_METHOD2(RegHwcEventCallback, int32_t(const RSHwcEventCallback&, void*));
     MOCK_METHOD2(GetScreenConnectionType, int32_t(uint32_t, GraphicDisplayConnectionType&));
-    MOCK_METHOD3(GetDisplayClientTargetProperty, int32_t(uint32_t, int32_t&, int32_t&));
+    MOCK_METHOD5(GetDisplayClientTargetProperty, int32_t(uint32_t, int32_t&, int32_t&, uint32_t&, uint32_t&));
     /* set & get device screen info end */
 
     /* set & get device layer info begin */

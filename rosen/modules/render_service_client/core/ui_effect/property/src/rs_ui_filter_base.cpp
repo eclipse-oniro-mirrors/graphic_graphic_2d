@@ -185,6 +185,21 @@ static std::unordered_map<RSNGEffectType, FilterCreator> creatorLUT = {
             return std::make_shared<RSNGStickerEmbossFilter>();
         }
     },
+    {RSNGEffectType::PIXEL_STRETCH, [] {
+            return std::make_shared<RSNGPixelStretchFilter>();
+        }},
+    {RSNGEffectType::PIXEL_STRETCH_PERCENT, [] {
+            auto filter = std::make_shared<RSNGPixelStretchPercentFilter>();
+            auto setFine = [](const std::shared_ptr<RSPropertyBase>& prop) {
+                prop->SetThresholdType(ThresholdType::FINE);
+            };
+            setFine(filter->Getter<PixelStretchPercentLeftTag>());
+            setFine(filter->Getter<PixelStretchPercentTopTag>());
+            setFine(filter->Getter<PixelStretchPercentRightTag>());
+            setFine(filter->Getter<PixelStretchPercentBottomTag>());
+            return filter;
+        }
+    },
 };
 
 namespace {
@@ -659,6 +674,38 @@ std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGDistortionCollapseFilt
     distortFilter->Setter<DistortionCollapseLBCornerTag>(para->GetLBCorner());
     distortFilter->Setter<DistortionCollapseRBCornerTag>(para->GetRBCorner());
     distortFilter->Setter<DistortionCollapseBarrelDistortionTag>(para->GetBarrelDistortion());
+    return filter;
+}
+
+std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGPixelStretchFilter(
+    const Vector4f& stretchPixels, int tileMode)
+{
+    auto filter = std::static_pointer_cast<RSNGPixelStretchFilter>(
+        RSNGFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    if (!filter || !stretchPixels.IsValid()) {
+        return filter;
+    }
+    filter->Setter<PixelStretchLeftTag>(stretchPixels.x_);
+    filter->Setter<PixelStretchTopTag>(stretchPixels.y_);
+    filter->Setter<PixelStretchRightTag>(stretchPixels.z_);
+    filter->Setter<PixelStretchBottomTag>(stretchPixels.w_);
+    filter->Setter<PixelStretchTileModeTag>(tileMode);
+    return filter;
+}
+
+std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGPixelStretchPercentFilter(
+    const Vector4f& stretchPercent, int tileMode)
+{
+    auto filter = std::static_pointer_cast<RSNGPixelStretchPercentFilter>(
+        RSNGFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
+    if (!filter || !stretchPercent.IsValid()) {
+        return filter;
+    }
+    filter->Setter<PixelStretchPercentLeftTag>(stretchPercent.x_);
+    filter->Setter<PixelStretchPercentTopTag>(stretchPercent.y_);
+    filter->Setter<PixelStretchPercentRightTag>(stretchPercent.z_);
+    filter->Setter<PixelStretchPercentBottomTag>(stretchPercent.w_);
+    filter->Setter<PixelStretchPercentTileModeTag>(tileMode);
     return filter;
 }
 

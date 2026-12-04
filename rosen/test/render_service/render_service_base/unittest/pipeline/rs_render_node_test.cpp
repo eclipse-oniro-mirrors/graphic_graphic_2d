@@ -22,13 +22,16 @@
 #include "common/rs_obj_abs_geometry.h"
 #include "dirty_region/rs_optimize_canvas_dirty_collector.h"
 #include "drawable/rs_color_picker_drawable.h"
+#include "drawable/rs_filter_drawable.h"
 #include "drawable/rs_misc_drawable.h"
 #include "drawable/rs_shader_drawable.h"
 #include "drawable/rs_property_drawable.h"
 #include "drawable/rs_property_drawable_background.h"
 #include "drawable/rs_property_drawable_foreground.h"
 #include "effect/rs_render_effect_common_def.h"
+#include "effect/rs_render_filter_base.h"
 #include "effect/rs_render_shader_base.h"
+#include "feature/filter_cache_manager/rs_filter_cache_manager.h"
 #include "feature/filter_cache_manager/rs_filter_cache_planner.h"
 #include "modifier_ng/custom/rs_custom_modifier.h"
 #include "modifier_ng/rs_modifier_ng_type.h"
@@ -7092,5 +7095,180 @@ HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_DrawableDetailHolderAndTypeAnnotate
     EXPECT_EQ(details[1].holderName, "renderDrawable_");
     EXPECT_EQ(details[1].slotName, "RenderDrawableAdapter");
 }
+
+/**
+ * @tc.name: UpdateDirtyRegionWithCoverageFilter
+ * @tc.desc: Solo pixel stretch expands UpdateDirtyRegion via GetPixelStretchDirtyRect while chained stretch skips it.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, UpdateDirtyRegionWithCoverageFilter, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
+    rsDirtyManager->SetSurfaceSize(1000, 1000);
+    RectI clipRect{ 0, 0, 1000, 1000 };
+    node.SetDirty();
+    node.shouldPaint_ = true;
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBounds(Vector4f(10.f, 10.f, 100.f, 100.f));
+    ASSERT_NE(properties.GetBoundsGeometry(), nullptr);
+    properties.GetBoundsGeometry()->UpdateMatrix(nullptr, std::nullopt);
+    properties.clipToBounds_ = true;
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    properties.SetDirty();
+    node.UpdateDirtyRegion(*rsDirtyManager, true, clipRect);
+    EXPECT_EQ(node.GetOldDirty(), RectI(5, 10, 106, 101));
+    EXPECT_FALSE(rsDirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
+
+    psFilter->nextEffect_ = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
+    node.SetDirty();
+    node.UpdateDirtyRegion(*rsDirtyManager, true, clipRect);
+    EXPECT_EQ(node.GetOldDirty(), RectI(10, 10, 100, 100));
+
+    psFilter->nextEffect_ = nullptr;
+    psFilter->Setter<PixelStretchRightRenderTag>(-5.f);
+    node.SetDirty();
+    node.UpdateDirtyRegion(*rsDirtyManager, true, clipRect);
+    EXPECT_EQ(node.GetOldDirty(), RectI(10, 10, 100, 100));
+
+    auto pctFilter = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
+    ASSERT_NE(pctFilter, nullptr);
+    pctFilter->Setter<PixelStretchPercentLeftRenderTag>(0.1f);
+    properties.SetCoverageNGFilter(pctFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    node.SetDirty();
+    node.UpdateDirtyRegion(*rsDirtyManager, true, clipRect);
+    EXPECT_EQ(node.GetOldDirty(), RectI(0, 10, 111, 101));
+}
+
+/**
+ * @tc.name: IsCoverageFilterValidBranches
+ * @tc.desc: IsCoverageFilterValid reflects drawable presence and fused-skip state.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, IsCoverageFilterValidBranches, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    EXPECT_FALSE(node.IsCoverageFilterValid());
+
+    auto coverageDrawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = coverageDrawable;
+    EXPECT_TRUE(node.IsCoverageFilterValid());
+
+    coverageDrawable->SetFusedSkip(true);
+    coverageDrawable->OnSync();
+    EXPECT_FALSE(node.IsCoverageFilterValid());
+}
+
+/**
+ * @tc.name: GetRSFilterWithSlotCoverageFilter
+ * @tc.desc: GetRSFilterWithSlot returns the generated coverage filter for COVERAGE_FILTER slot.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, GetRSFilterWithSlotCoverageFilter, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    EXPECT_EQ(node.GetRSFilterWithSlot(RSDrawableSlot::COVERAGE_FILTER), nullptr);
+
+    auto& properties = node.GetMutableRenderProperties();
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+    EXPECT_EQ(node.GetRSFilterWithSlot(RSDrawableSlot::COVERAGE_FILTER), properties.GetCoverageFilter());
+}
+
+/**
+ * @tc.name: MarkOffscreenFilterClearsCoverage
+ * @tc.desc: MarkFilterOffscreenNodeAndCheckNeedForceClearCache propagates offscreen node id to coverage slot.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, MarkOffscreenFilterClearsCoverage, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    auto coverageDrawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = coverageDrawable;
+    auto cachePlanner = coverageDrawable->GetCachePlanner();
+    ASSERT_NE(cachePlanner, nullptr);
+    StoreFeedback feedback;
+    feedback.lastCacheType = FilterCacheType::BOTH;
+    cachePlanner->ApplyStoreFeedback(feedback);
+
+    // Without coverage filter property, the coverage drawable is not touched.
+    node.MarkFilterOffscreenNodeAndCheckNeedForceClearCache(123);
+    EXPECT_FALSE(cachePlanner->IsForceClearFilterCache());
+
+    auto& properties = node.GetMutableRenderProperties();
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+
+    node.MarkFilterOffscreenNodeAndCheckNeedForceClearCache(123);
+    EXPECT_TRUE(cachePlanner->IsForceClearFilterCache());
+}
+
+/**
+ * @tc.name: CoverageCacheClearsOnRotateOrHide
+ * @tc.desc: Coverage filter cache force-clears on rotation change, rotation status change, and invisibility.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, CoverageCacheClearsOnRotateOrHide, TestSize.Level1)
+{
+#ifdef RS_ENABLE_GPU
+    if (!RSFilterCacheManager::IsFilterCacheEnabled()) {
+        GTEST_SKIP() << "filter cache disabled at runtime";
+    }
+    auto setupNode = [this]() {
+        auto node = std::make_shared<RSRenderNode>(id, context);
+        auto& properties = node->GetMutableRenderProperties();
+        auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+            RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+        psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+        properties.SetCoverageNGFilter(psFilter);
+        properties.GetEffectProperties().GenerateCoverageFilter();
+        node->GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] =
+            std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+        node->dirtySlots_.clear();
+        return node;
+    };
+
+    auto nodeRot = setupNode();
+    nodeRot->CheckBlurFilterCacheNeedForceClearOrSave(true, false);
+    auto rotDrawable = nodeRot->GetFilterDrawable(RSDrawableSlot::COVERAGE_FILTER);
+    ASSERT_NE(rotDrawable, nullptr);
+    ASSERT_NE(rotDrawable->GetCachePlanner(), nullptr);
+    EXPECT_TRUE(rotDrawable->GetCachePlanner()->IsForceClearFilterCache());
+
+    auto nodeRotStatus = setupNode();
+    nodeRotStatus->CheckBlurFilterCacheNeedForceClearOrSave(false, true);
+    auto rotStatusDrawable = nodeRotStatus->GetFilterDrawable(RSDrawableSlot::COVERAGE_FILTER);
+    ASSERT_NE(rotStatusDrawable, nullptr);
+    ASSERT_NE(rotStatusDrawable->GetCachePlanner(), nullptr);
+    EXPECT_TRUE(rotStatusDrawable->GetCachePlanner()->IsForceClearFilterCache());
+
+    auto nodeInvisible = setupNode();
+    nodeInvisible->MarkForceClearFilterCacheWithInvisible();
+    auto invisibleDrawable = nodeInvisible->GetFilterDrawable(RSDrawableSlot::COVERAGE_FILTER);
+    ASSERT_NE(invisibleDrawable, nullptr);
+    ASSERT_NE(invisibleDrawable->GetCachePlanner(), nullptr);
+    EXPECT_TRUE(invisibleDrawable->GetCachePlanner()->IsForceClearFilterCache());
+#else
+    GTEST_SKIP() << "RS_ENABLE_GPU disabled";
+#endif
+}
+
 } // namespace Rosen
 } // namespace OHOS

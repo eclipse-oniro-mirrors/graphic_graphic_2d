@@ -55,7 +55,7 @@ HWTEST_F(SpirvCacheParamParseTest, ParseFeatureParamTest, TestSize.Level1)
 
     xmlNode nextNode;
     nextNode.type = xmlElementType::XML_ELEMENT_NODE;
-    string name = "FeatureSwitch";
+    string name = "FeatureSingleParam";
     nextNode.name = reinterpret_cast<const xmlChar*>(name.c_str());
     node.xmlChildrenNode->next = &nextNode;
     res = paramParse.ParseFeatureParam(paramMapType, node);

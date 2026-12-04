@@ -44,7 +44,7 @@ public:
 
 class RSRenderNodeGCTest : public testing::Test {
 public:
-    typedef void (*GcTask)(RSTaskMessage::RSTask, const std::string&, int64_t,
+    typedef void (*gcTask)(RSTaskMessage::RSTask, const std::string&, int64_t,
         AppExecFwk::EventQueue::Priority);
     static void SetUpTestCase();
     static void TearDownTestCase();
@@ -100,12 +100,13 @@ void RSRenderNodeGCTest::ClearOffTreeBucketMap()
 void RSRenderNodeGCTest::ClearBgBucket()
 {
     auto& nodeGC = RSRenderNodeGC::Instance();
+    std::lock_guard<std::mutex> lock(nodeGC.nodeMutex_);
     while (!nodeGC.nodeBgBucket_.empty()) {
         nodeGC.nodeBgBucket_.pop();
     }
     nodeGC.bgReleasePending_ = false;
 }
- 
+
 void RSRenderNodeGCTest::ClearScbFreeQueue()
 {
     auto& allocator = RSRenderNodeAllocator::Instance();
@@ -119,7 +120,7 @@ void RSRenderNodeGCTest::ClearScbFreeQueue()
     ClearNodeBucket();
     ClearBgBucket();
 }
- 
+
 void RSRenderNodeGCTest::AddNodes(uint32_t nums, pid_t pid, NodeId startId,
     bool needInvalidNode, std::shared_ptr<RSBaseRenderNode> parent)
 {
@@ -154,6 +155,11 @@ void RSRenderNodeGCTest::AddCanvasNodes(uint32_t nums, NodeId startId)
     RSRenderNodeAllocator& nodeAllocator = RSRenderNodeAllocator::Instance();
     for (int i = 0; i < nums; i++) {
         const auto& renderNode = nodeAllocator.CreateRSCanvasRenderNode(startId + i);
+        // Add animation so MustReleaseOnMainThread returns true, ensuring nodes
+        // go to nodeBucket_ instead of nodeBgBucket_ during NodeDestructorInner
+        auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+        auto animation = std::make_shared<RSRenderCurveAnimation>(startId + i, 0, property, property, property);
+        renderNode->AddAnimation(animation);
         nodeGC.AddToOffTreeNodeBucket(renderNode);
         ConcreteRSRenderNodeDrawableAdapter::OnGenerate(renderNode);
     }
@@ -161,7 +167,7 @@ void RSRenderNodeGCTest::AddCanvasNodes(uint32_t nums, NodeId startId)
 
 void RSRenderNodeGCTest::SetUpTestCase()
 {
-    GcTask testTask = [](RSTaskMessage::RSTask task,
+    gcTask testTask = [](RSTaskMessage::RSTask task,
                 const std::string& str,
                 int64_t value,
                 AppExecFwk::EventQueue::Priority priority) {
@@ -360,6 +366,11 @@ HWTEST_F(RSRenderNodeGCTest, ReleaseDrawableMemory001, TestSize.Level1)
     DrawableV2::RSRenderNodeDrawableAdapter* ptrToNode = new ConcreteRSRenderNodeDrawableAdapter(otherNode);
     node.DrawableDestructorInner(ptrToNode);
     node.ReleaseDrawableMemory();
+    EXPECT_TRUE(node.drawableBucket_.size() == 0);
+
+    // Cover the "if (!ptr) { return; }" branch in DrawableDestructorInner:
+    // passing nullptr triggers the early return path.
+    node.DrawableDestructorInner(nullptr);
     EXPECT_TRUE(node.drawableBucket_.size() == 0);
 }
 
@@ -569,8 +580,98 @@ HWTEST_F(RSRenderNodeGCTest, ReleaseFromTree001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: ReleaseFromTree002
+ * @tc.desc: test results of ReleaseFromTree, priority != AppExecFwk::EventQueue::Priority::IDLE
+ * @tc.type: FUNC
+ * @tc.require: issueIAF9XV
+ */
+HWTEST_F(RSRenderNodeGCTest, ReleaseFromTree002, TestSize.Level1)
+{
+    RSRenderNodeGC& nodeGC = RSRenderNodeGC::Instance();
+    nodeGC.isEnable_.store(true);
+
+    auto drawableReleaseFunc = [this](bool highPriority){
+        RSRenderNodeGC::Instance().ReleaseDrawableMemory(highPriority);
+        taskFlag_ = GCLevel::HIGH;
+    };
+
+    auto imageReleaseFunc = [this](){
+        taskFlag_ = GCLevel::IMMEDIATE;
+    };
+
+    auto preTask = [&](){
+        ClearResource();
+        AddCanvasNodes(OFF_TREE_BUCKET_MAX_SIZE, 20000);
+        // just flag for test, HIGH for drawableReleaseFunc_, IMMEDIATE for imageReleaseFunc_
+        taskFlag_ = GCLevel::IDLE;
+    };
+
+    // no drawableReleaseFunc_ and no imageReleaseFunc_
+    {
+        preTask();
+        nodeGC.drawableReleaseFunc_ = nullptr;
+        nodeGC.imageReleaseFunc_ = nullptr;
+        nodeGC.ReleaseFromTree(AppExecFwk::EventQueue::Priority::HIGH);
+        EXPECT_EQ(nodeGC.offTreeBucketMap_.size(), 0);
+        EXPECT_EQ(nodeGC.offTreeBucket_.size(), 0);
+        EXPECT_EQ(nodeGC.nodeBucket_.size(), 0);
+
+        EXPECT_EQ(nodeGC.drawableBucket_.size(), 0);
+        EXPECT_EQ(taskFlag_, GCLevel::IDLE);
+    }
+
+    // drawableReleaseFunc_ but no imageReleaseFunc_
+    {
+        preTask();
+        nodeGC.SetDrawableReleaseFunc(drawableReleaseFunc);
+        nodeGC.imageReleaseFunc_ = nullptr;
+        nodeGC.ReleaseFromTree(AppExecFwk::EventQueue::Priority::HIGH);
+        EXPECT_EQ(nodeGC.offTreeBucketMap_.size(), 0);
+        EXPECT_EQ(nodeGC.offTreeBucket_.size(), 0);
+        EXPECT_EQ(nodeGC.nodeBucket_.size(), 0);
+
+        EXPECT_EQ(nodeGC.drawableBucket_.size(), 0);
+        EXPECT_EQ(taskFlag_, GCLevel::HIGH);
+    }
+
+    // no drawableReleaseFunc_ but has imageReleaseFunc_
+    {
+        preTask();
+        nodeGC.drawableReleaseFunc_ = nullptr;
+        nodeGC.SetImageReleaseFunc(imageReleaseFunc);
+
+        nodeGC.ReleaseFromTree(AppExecFwk::EventQueue::Priority::HIGH);
+        EXPECT_EQ(nodeGC.offTreeBucketMap_.size(), 0);
+        EXPECT_EQ(nodeGC.offTreeBucket_.size(), 0);
+        EXPECT_EQ(nodeGC.nodeBucket_.size(), 0);
+
+        EXPECT_EQ(nodeGC.drawableBucket_.size(), 0);
+        EXPECT_EQ(taskFlag_, GCLevel::IMMEDIATE);
+    }
+
+    // has drawableReleaseFunc_ but has imageReleaseFunc_
+    {
+        preTask();
+        nodeGC.SetDrawableReleaseFunc(drawableReleaseFunc);
+        nodeGC.SetImageReleaseFunc(imageReleaseFunc);
+
+        nodeGC.ReleaseFromTree(AppExecFwk::EventQueue::Priority::HIGH);
+        EXPECT_EQ(nodeGC.offTreeBucketMap_.size(), 0);
+        EXPECT_EQ(nodeGC.offTreeBucket_.size(), 0);
+        EXPECT_EQ(nodeGC.nodeBucket_.size(), 0);
+
+        EXPECT_EQ(nodeGC.drawableBucket_.size(), 0);
+        EXPECT_EQ(taskFlag_, GCLevel::IMMEDIATE);
+    }
+
+    EXPECT_EQ(nodeGC.offTreeBucket_.size(), 0);
+    EXPECT_EQ(nodeGC.offTreeBucketMap_.size(), 0);
+    nodeGC.ReleaseFromTree();
+}
+
+/**
  * @tc.name: ReleaseNodePidTest001
- * @tc.desc: ReleaseNodePid Test
+ * @tc.desc: ReleaseNodePid Test 
  * @tc.type: FUNC
  * @tc.require: issueIAF9XV
  */
@@ -585,7 +686,7 @@ HWTEST_F(RSRenderNodeGCTest, ReleaseNodePidTest001, TestSize.Level1)
  
 /**
  * @tc.name: ReleaseNodeNotOnTreeTest001
- * @tc.desc: ReleaseNodeNotOnTree Test
+ * @tc.desc: ReleaseNodeNotOnTree Test 
  * @tc.type: FUNC
  * @tc.require: issueIAF9XV
  */
@@ -603,7 +704,7 @@ HWTEST_F(RSRenderNodeGCTest, ReleaseNodeNotOnTreeTest001, TestSize.Level1)
  
 /**
  * @tc.name: ReleaseNodeMemNotOnTreeTest001
- * @tc.desc: ReleaseNodeMemNotOnTree Test
+ * @tc.desc: ReleaseNodeMemNotOnTree Test 
  * @tc.type: FUNC
  * @tc.require: issueIAF9XV
  */
@@ -1153,25 +1254,26 @@ HWTEST_F(RSRenderNodeGCTest, AddNodeToBgBucket001, TestSize.Level1)
 {
     RSRenderNodeGC& gc = RSRenderNodeGC::Instance();
     ClearBgBucket();
-    RSRenderNodeAllocator& nodeAllocator = RSRenderNodeAllocator::Instance();
+    // Use raw new to avoid NodeDestructor re-adding to bucket when shared_ptr goes out of scope
+    std::vector<std::unique_ptr<RSCanvasRenderNode>> holders;
 
     // Add one node, bg bucket should have 1 bucket with 1 element
-    auto ptr1 = nodeAllocator.CreateRSCanvasRenderNode(0);
-    gc.AddNodeToBgBucket(ptr1.get());
+    holders.push_back(std::make_unique<RSCanvasRenderNode>(0));
+    gc.AddNodeToBgBucket(holders.back().get());
     EXPECT_EQ(gc.nodeBgBucket_.size(), 1u);
     EXPECT_EQ(gc.nodeBgBucket_.front().size(), 1u);
 
     // Add BUCKET_MAX_SIZE - 1 more nodes, still 1 bucket
     for (int i = 1; i < BUCKET_MAX_SIZE; ++i) {
-        auto ptr = nodeAllocator.CreateRSCanvasRenderNode(i);
-        gc.AddNodeToBgBucket(ptr.get());
+        holders.push_back(std::make_unique<RSCanvasRenderNode>(i));
+        gc.AddNodeToBgBucket(holders.back().get());
     }
     EXPECT_EQ(gc.nodeBgBucket_.size(), 1u);
     EXPECT_EQ(gc.nodeBgBucket_.front().size(), static_cast<size_t>(BUCKET_MAX_SIZE));
 
     // Add one more, should split into 2 buckets
-    auto ptr2 = nodeAllocator.CreateRSCanvasRenderNode(BUCKET_MAX_SIZE);
-    gc.AddNodeToBgBucket(ptr2.get());
+    holders.push_back(std::make_unique<RSCanvasRenderNode>(BUCKET_MAX_SIZE));
+    gc.AddNodeToBgBucket(holders.back().get());
     EXPECT_EQ(gc.nodeBgBucket_.size(), 2u);
     ClearBgBucket();
 }
@@ -1197,19 +1299,20 @@ HWTEST_F(RSRenderNodeGCTest, ReleaseNodeOnBgThread001, TestSize.Level1)
 HWTEST_F(RSRenderNodeGCTest, ReleaseNodeOnBgThread002, TestSize.Level1)
 {
     RSRenderNodeGC& gc = RSRenderNodeGC::Instance();
-    RSRenderNodeAllocator& nodeAllocator = RSRenderNodeAllocator::Instance();
     ClearBgBucket();
 
-    // Add multiple buckets
-    auto ptr1 = nodeAllocator.CreateRSCanvasRenderNode(0);
-    auto ptr2 = nodeAllocator.CreateRSCanvasRenderNode(1);
-    gc.AddNodeToBgBucket(ptr1.get());
+    // Use raw new to avoid double-free: ReleaseNodeOnBgThread calls delete on nodes,
+    // but shared_ptr with NodeDestructor deleter would also try to release them.
+    std::vector<RSRenderNode*> nodes;
+    nodes.push_back(new RSCanvasRenderNode(0));
+    gc.AddNodeToBgBucket(nodes[0]);
     // Force a new bucket by filling the first one
     for (int i = 1; i < BUCKET_MAX_SIZE; ++i) {
-        auto ptr = nodeAllocator.CreateRSCanvasRenderNode(i + 100);
-        gc.AddNodeToBgBucket(ptr.get());
+        nodes.push_back(new RSCanvasRenderNode(i + 100));
+        gc.AddNodeToBgBucket(nodes.back());
     }
-    gc.AddNodeToBgBucket(ptr2.get());
+    nodes.push_back(new RSCanvasRenderNode(1));
+    gc.AddNodeToBgBucket(nodes.back());
     ASSERT_EQ(gc.nodeBgBucket_.size(), 2u);
 
     gc.ReleaseNodeOnBgThread();
@@ -1224,12 +1327,12 @@ HWTEST_F(RSRenderNodeGCTest, ReleaseNodeOnBgThread002, TestSize.Level1)
 HWTEST_F(RSRenderNodeGCTest, ReleaseNodeOnBgThread003, TestSize.Level1)
 {
     RSRenderNodeGC& gc = RSRenderNodeGC::Instance();
-    RSRenderNodeAllocator& nodeAllocator = RSRenderNodeAllocator::Instance();
     ClearBgBucket();
 
-    auto ptr = nodeAllocator.CreateRSCanvasRenderNode(0);
+    // Use raw new to avoid double-free from shared_ptr NodeDestructor deleter
+    auto* rawPtr = new RSCanvasRenderNode(0);
     std::queue<std::vector<RSRenderNode*>> tempQueue;
-    tempQueue.push({nullptr, ptr.get(), nullptr});
+    tempQueue.push({nullptr, rawPtr, nullptr});
     gc.nodeBgBucket_.swap(tempQueue);
     ASSERT_EQ(gc.nodeBgBucket_.size(), 1u);
 
@@ -1250,9 +1353,9 @@ HWTEST_F(RSRenderNodeGCTest, NodeDestructorInnerBgBucket001, TestSize.Level1)
 
     // RSRenderNode without animation -> MustReleaseOnMainThread returns false
     // -> routes to bg bucket when GetBgNodeReleaseEnabled is true (default)
-    RSRenderNodeAllocator& nodeAllocator = RSRenderNodeAllocator::Instance();
-    auto ptr = nodeAllocator.CreateRSCanvasRenderNode(0);
-    gc.NodeDestructorInner(ptr.get());
+    // Use raw new to avoid NodeDestructor re-adding when shared_ptr destructs
+    auto* rawPtr = new RSCanvasRenderNode(0);
+    gc.NodeDestructorInner(rawPtr);
     EXPECT_TRUE(gc.nodeBucket_.empty());
     EXPECT_EQ(gc.nodeBgBucket_.size(), 1u);
     ClearBgBucket();
@@ -1292,11 +1395,10 @@ HWTEST_F(RSRenderNodeGCTest, ReleaseNodeMemoryBgBucket001, TestSize.Level1)
     RSRenderNodeGC& gc = RSRenderNodeGC::Instance();
     ClearNodeBucket();
     ClearBgBucket();
-    RSRenderNodeAllocator& nodeAllocator = RSRenderNodeAllocator::Instance();
 
-    // Add nodes to bg bucket
-    auto ptr = nodeAllocator.CreateRSCanvasRenderNode(0);
-    gc.AddNodeToBgBucket(ptr.get());
+    // Use raw new to avoid NodeDestructor re-adding when shared_ptr destructs
+    auto* rawPtr = new RSCanvasRenderNode(0);
+    gc.AddNodeToBgBucket(rawPtr);
     ASSERT_FALSE(gc.nodeBgBucket_.empty());
 
     // ReleaseNodeMemory should post bg task when switch is on (default)

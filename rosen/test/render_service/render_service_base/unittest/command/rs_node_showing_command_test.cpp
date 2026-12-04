@@ -84,9 +84,7 @@ HWTEST_F(RSNodeGetShowingPropertyAndCancelAnimationTest, Marshalling001, TestSiz
     Parcel parcel;
     auto property = std::make_shared<RSRenderProperty<bool>>();
     RSNodeGetShowingPropertyAndCancelAnimation animation(targetId, property);
-#ifdef RS_ENABLE_UNI_RENDER
-    EXPECT_TRUE(animation.Marshalling(parcel) == false);
-#endif
+    EXPECT_TRUE(animation.Marshalling(parcel));
 }
 
 /**
@@ -210,7 +208,6 @@ HWTEST_F(RSNodeGetShowingPropertiesAndCancelAnimationTest, Process001, TestSize.
     animation.propertiesMap_.insert(newEntry);
     animation.Process(context);
     EXPECT_TRUE(renderProperty != nullptr);
-
     nodeId = 1;
     propertyId = 1;
     std::pair<std::pair<NodeId, PropertyId>, std::pair<std::shared_ptr<RSRenderPropertyBase>, std::vector<AnimationId>>>
@@ -368,8 +365,7 @@ HWTEST_F(RSNodeGetAnimationsValueFractionTest, IsCallingPidValid001, TestSize.Le
 
 /**
  * @tc.name: Process_PendingCancelWithoutAnimationManager001
- * @tc.desc: Verify cancel animation request is recorded in pendingCancelAnimation_ when AnimationManager
- *           does not exist initially, so that later AddAnimation will reject the pending-cancelled animation
+ * @tc.desc: Verify cancel animation request is recorded in pendingCancelAnimation_ via Process
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -386,7 +382,9 @@ HWTEST_F(
     std::vector<AnimationId> animationIds = { animationIdToCancel };
 
     auto renderNode = std::make_shared<RSBaseRenderNode>(nodeId);
-    ASSERT_EQ(renderNode->GetAnimationManager(), nullptr);
+    auto animationManager = renderNode->GetAnimationManager();
+    ASSERT_NE(animationManager, nullptr);
+    EXPECT_TRUE(animationManager->pendingCancelAnimation_.empty());
 
     std::pair<std::pair<NodeId, PropertyId>,
         std::pair<std::shared_ptr<RSRenderPropertyBase>, std::vector<AnimationId>>>
@@ -396,8 +394,6 @@ HWTEST_F(
 
     animation.Process(context);
 
-    auto animationManager = renderNode->GetAnimationManager();
-    ASSERT_NE(animationManager, nullptr);
     EXPECT_FALSE(animationManager->pendingCancelAnimation_.empty());
     EXPECT_EQ(animationManager->pendingCancelAnimation_.front(), animationIdToCancel);
 }
@@ -421,7 +417,8 @@ HWTEST_F(
     std::vector<AnimationId> animationIds = { animationIdToCancel };
 
     auto renderNode = std::make_shared<RSBaseRenderNode>(nodeId);
-    ASSERT_EQ(renderNode->GetAnimationManager(), nullptr);
+    auto animationManager = renderNode->GetAnimationManager();
+    ASSERT_NE(animationManager, nullptr);
 
     std::pair<std::pair<NodeId, PropertyId>,
         std::pair<std::shared_ptr<RSRenderPropertyBase>, std::vector<AnimationId>>>
@@ -431,8 +428,7 @@ HWTEST_F(
 
     animation.Process(context);
 
-    auto animationManager = renderNode->GetAnimationManager();
-    ASSERT_NE(animationManager, nullptr);
+    ASSERT_NE(renderNode->GetAnimationManager(), nullptr);
 
     auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
     auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);

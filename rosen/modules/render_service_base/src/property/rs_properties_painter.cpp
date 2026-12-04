@@ -707,11 +707,16 @@ void RSPropertiesPainter::DrawBackgroundEffect(
 void RSPropertiesPainter::GetPixelStretchDirtyRect(RectI& dirtyPixelStretch,
     const RSProperties& properties, const bool isAbsCoordinate)
 {
-    auto& pixelStretch = properties.GetPixelStretch();
-    if (pixelStretch.IsZero()) {
+    if (!properties.GetCoverageFilter()) {
         return;
     }
     auto boundsRect = properties.GetBoundsRect();
+    Vector4f pixelStretch;
+    int32_t tileMode = 0;
+    if (!RSNGRenderFilterHelper::GetPixelStretchParams(properties.GetCoverageNGFilter(),
+        boundsRect.width_, boundsRect.height_, pixelStretch, tileMode) || pixelStretch.IsZero()) {
+        return;
+    }
     auto scaledBounds = RectF(boundsRect.left_ - pixelStretch.x_, boundsRect.top_ - pixelStretch.y_,
         boundsRect.width_ + pixelStretch.x_ + pixelStretch.z_,
         boundsRect.height_ + pixelStretch.y_ + pixelStretch.w_);

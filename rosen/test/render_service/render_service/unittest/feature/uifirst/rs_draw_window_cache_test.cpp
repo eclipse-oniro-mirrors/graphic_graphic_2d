@@ -248,9 +248,8 @@ HWTEST_F(RSDrawWindowCacheTest, DealWithCachedWindow003, TestSize.Level1)
     DestroyNativeWindowBuffer(nativeWindowBuffer);
     auto vkTextureInfo = backendTexture_.GetTextureInfo().GetVKTextureInfo();
     auto cleanupHelper = new NativeBufferUtils::VulkanCleanupHelper(
-        RsVulkanContext::Get(RenderEngineType::BASIC_RENDER).GetRsVulkanInterface(),
-        vkTextureInfo->vkImage, vkTextureInfo->vkAlloc.memory);
-
+        RsVulkanContext::Get(RenderEngineType::BASIC_RENDER).GetRsVulkanInterface(), vkTextureInfo->vkImage, vkTextureInfo->vkAlloc.memory);
+    
     Drawing::BitmapFormat bFormat = Drawing::BitmapFormat{ Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_PREMUL };
     auto colorSpace = Drawing::ColorSpace::CreateSRGB();
     drawWindowCache.image_->BuildFromTexture(*gpuContext, backendTexture_.GetTextureInfo(),
@@ -336,11 +335,11 @@ HWTEST_F(RSDrawWindowCacheTest, DrawCache001, TestSize.Level1)
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas canvas(&drawingCanvas);
     RSRenderThreadParams uniParams;
-
+ 
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(1);
     auto surfaceDrawable = static_cast<DrawableV2::RSSurfaceRenderNodeDrawable*>(
         DrawableV2::RSSurfaceRenderNodeDrawable::OnGenerate(surfaceNode));
-
+ 
     Drawing::Bitmap bmp;
     Drawing::BitmapFormat format { Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_PREMUL };
     int32_t width = 100;
@@ -351,7 +350,7 @@ HWTEST_F(RSDrawWindowCacheTest, DrawCache001, TestSize.Level1)
     ASSERT_NE(image, nullptr);
     RSSurfaceRenderParams surfaceParams(1);
     RSDrawWindowCache::DrawCache(nullptr, canvas, surfaceParams, image);
-
+    
     ASSERT_NE(surfaceDrawable, nullptr);
     RSDrawWindowCache::DrawCache(surfaceDrawable, canvas, surfaceParams, nullptr);
 }
@@ -403,7 +402,7 @@ HWTEST_F(RSDrawWindowCacheTest, DealWithCachedWindow004, TestSize.Level1)
  * @tc.name: DealWithCachedWindowCrosNodeNoClearCacheTest
  * @tc.desc: Test DealWithCachedWindow cross node no need to clear cache branch
  * @tc.type: FUNC
- * @tc.require: issue26284
+ * @tc.require: issueIAVLLE
  */
 HWTEST_F(RSDrawWindowCacheTest, DealWithCachedWindowCrosNodeNoClearCacheTest, TestSize.Level1)
 {
@@ -416,7 +415,7 @@ HWTEST_F(RSDrawWindowCacheTest, DealWithCachedWindowCrosNodeNoClearCacheTest, Te
     bmp.ClearWithColor(Drawing::Color::COLOR_RED);
     drawWindowCache.image_ = bmp.MakeImage();
     ASSERT_TRUE(drawWindowCache.HasCache());
-
+ 
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas canvas(&drawingCanvas);
     auto surfaceNode = RSTestUtil::CreateSurfaceNode();
@@ -427,21 +426,21 @@ HWTEST_F(RSDrawWindowCacheTest, DealWithCachedWindowCrosNodeNoClearCacheTest, Te
     ASSERT_NE(surfaceParams, nullptr);
     surfaceParams->isCrossNode_ = true;
     RSRenderThreadParams uniParams;
-
+ 
     // cross node mirror screen -> no need to clear cache
     uniParams.SetIsMirrorScreen(true);
     uniParams.hasDisplayHdrOn_ = false;
     uniParams.SetIsFirstVisitCrossNodeDisplay(false);
     ASSERT_FALSE(drawWindowCache.DealWithCachedWindow(surfaceDrawable.get(), canvas, *surfaceParams, uniParams));
     ASSERT_TRUE(drawWindowCache.HasCache());
-
+ 
     // cross node first visit -> no need to clear cache
     uniParams.SetIsMirrorScreen(false);
     uniParams.hasDisplayHdrOn_ = false;
     uniParams.SetIsFirstVisitCrossNodeDisplay(true);
     ASSERT_FALSE(drawWindowCache.DealWithCachedWindow(surfaceDrawable.get(), canvas, *surfaceParams, uniParams));
     ASSERT_TRUE(drawWindowCache.HasCache());
-
+ 
     // cross node hdr on -> no need to clear cache
     uniParams.SetIsMirrorScreen(false);
     uniParams.hasDisplayHdrOn_ = true;

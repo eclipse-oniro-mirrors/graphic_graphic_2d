@@ -16,6 +16,11 @@
 #include <iostream>
 #include <optional>
 #include <string>
+#include <random>
+#include <thread>
+#include <mutex>
+#include <atomic>
+#include <vector>
 
 #include "transaction/rs_interfaces.h"
 
@@ -33,6 +38,7 @@ int main()
     std::cout << "========================================" << std::endl;
     std::cout << "1. Set exclusive screen (enter screenId)" << std::endl;
     std::cout << "2. Disable exclusive mode (pass nullopt)" << std::endl;
+    std::cout << "3. atuo run 200 times  (screenId rand)" << std::endl;
     std::cout << "0. Exit" << std::endl;
     std::cout << "========================================" << std::endl;
 
@@ -40,7 +46,7 @@ int main()
 
     while (true) {
         std::cout << std::endl;
-        std::cout << "Please select option (0-2): ";
+        std::cout << "Please select option (0-3): ";
         int option = -1;
         std::cin >> option;
 
@@ -58,8 +64,55 @@ int main()
             bool result = interfaces.SetHgmExclusiveScreen(std::nullopt);
             std::cout << "SetHgmExclusiveScreen(nullopt) returned: "
                       << (result ? "true (success)" : "false (failure)") << std::endl;
+        }  else if (option == 3) {
+            constexpr int TOTAL_CALLS = 200;
+            constexpr int THREAD_COUNT = 10;
+            constexpr int CALLS_PER_THREAD = TOTAL_CALLS / THREAD_COUNT;
+            constexpr int RAND_MAX_VAL = 20;
+            constexpr int RAND_THRESHOLD = 10;
+            std::mutex printMutex;
+            std::atomic<int> callIndex{0};
+
+            auto worker = [&](int threadId) {
+                std::random_device rd;
+                std::mt19937 gen(rd());
+                std::uniform_int_distribution<int> dist(0, RAND_MAX_VAL - 1);
+                for (int i = 0; i < CALLS_PER_THREAD; ++i) {
+                    int randVal = dist(gen);
+                    std::optional<ScreenId> screenIdOpt;
+                    if (randVal > RAND_THRESHOLD) {
+                        screenIdOpt = std::nullopt;
+                    } else {
+                        screenIdOpt = static_cast<ScreenId>(randVal);
+                    }
+                    bool result = interfaces.SetHgmExclusiveScreen(screenIdOpt);
+                    int idx = callIndex.fetch_add(1) + 1;
+                    {
+                        std::lock_guard<std::mutex> lock(printMutex);
+                        if (screenIdOpt.has_value()) {
+                            std::cout << "[Thread " << threadId << "] Call #" << idx
+                                      << ": SetHgmExclusiveScreen(screenId=" << screenIdOpt.value()
+                                      << ") returned: " << (result ? "true" : "false") << std::endl;
+                        } else {
+                            std::cout << "[Thread " << threadId << "] Call #" << idx
+                                      << ": SetHgmExclusiveScreen(nullopt)"
+                                      << " returned: " << (result ? "true" : "false") << std::endl;
+                        }
+                    }
+                }
+            };
+
+            std::vector<std::thread> threads;
+            threads.reserve(THREAD_COUNT);
+            for (int t = 0; t < THREAD_COUNT; ++t) {
+                threads.emplace_back(worker, t + 1);
+            }
+            for (auto& th : threads) {
+                th.join();
+            }
+            std::cout << "All " << TOTAL_CALLS << " calls completed." << std::endl;
         } else {
-            std::cout << "Invalid option, please enter 0, 1, or 2." << std::endl;
+            std::cout << "Invalid option, please enter 0, 1, 2, or 3." << std::endl;
         }
     }
 

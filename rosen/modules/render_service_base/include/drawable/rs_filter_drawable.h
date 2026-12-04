@@ -97,6 +97,8 @@ public:
 protected:
     virtual std::shared_ptr<RSFilter> GetFilter(const RSRenderNode& node) const = 0;
     virtual bool RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const = 0;
+    virtual void CalcFilterRects(Drawing::Canvas* canvas, const Drawing::Rect* rect,
+        Drawing::RectI& snapshotRect, Drawing::RectI& drawRect) const;
     virtual void RenderFilter(Drawing::Canvas* canvas, const Drawing::Rect* rect,
         const Drawing::RectI& snapshotRect, const Drawing::RectI& drawRect) const;
     virtual void SetFilterGeometry(Drawing::Canvas* canvas, const Drawing::Rect* rect,
@@ -151,8 +153,6 @@ private:
     virtual RectF GetDrawBound(const RectF& bound) const;
     virtual Drawing::RectI GetClipBound(const Drawing::Canvas& canvas) const;
     virtual void OnFilterUpdated(const RSRenderNode& node, const std::shared_ptr<RSFilter>& filter) {}
-    void CalcFilterRects(Drawing::Canvas* canvas, const Drawing::Rect* rect,
-        Drawing::RectI& snapshotRect, Drawing::RectI& drawRect) const;
     void ReportBlur(const Drawing::Rect* rect, int64_t startBlurTime) const;
 };
 
@@ -269,6 +269,47 @@ protected:
     void OnFilterUpdated(const RSRenderNode& node, const std::shared_ptr<RSFilter>& filter) override;
     Drawing::RectI GetAbsRenderEffectRect(const Drawing::Canvas& canvas, EffectRectType type,
         const RectF& bound, const Drawing::RectI& clipBound) const override;
+};
+
+// Coverage filter drawable: pixel stretch is currently the only effect on this slot.
+class RSCoverageFilterDrawable : public RSFilterDrawable {
+public:
+    RSCoverageFilterDrawable() = default;
+    ~RSCoverageFilterDrawable() override = default;
+
+    static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
+
+    // Main thread (Prepare / Fuze): set and query whether another filter path (currently pixel stretch Fuze)
+    // takes over drawing this coverage effect for the current frame.
+    void SetFusedSkip(bool skip)
+    {
+        stagingSkipDraw_ = skip;
+    }
+    bool IsFusedSkip() const
+    {
+        return stagingSkipDraw_;
+    }
+
+    void OnSync() override;
+    void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+
+protected:
+    std::shared_ptr<RSFilter> GetFilter(const RSRenderNode& node) const override;
+    bool RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    void CalcFilterRects(Drawing::Canvas* canvas, const Drawing::Rect* rect,
+        Drawing::RectI& snapshotRect, Drawing::RectI& drawRect) const override;
+
+private:
+    void OnFilterUpdated(const RSRenderNode& node, const std::shared_ptr<RSFilter>& filter) override;
+
+    bool skipDraw_ = false;        // render thread: synced state read by OnDraw()
+    bool stagingSkipDraw_ = false; // main thread: current-frame staging state
+    RectF boundsRect_;
+    RectF stagingBoundsRect_;
 };
 } // namespace DrawableV2
 } // namespace OHOS::Rosen

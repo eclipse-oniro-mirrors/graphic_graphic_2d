@@ -14,12 +14,15 @@
  */
 
 #include "gtest/gtest.h"
+#include "feature/drm/rs_drm_util.h"
 #include "feature/video_3d/rs_tv_shutter_3d_manager.h"
+#include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/mock/mock_rs_luminance_control.h"
 #include "pipeline/rs_paint_filter_canvas.h"
 #include "pipeline/rs_context.h"
 #include "pipeline/rs_screen_render_node.h"
 #include "pipeline/rs_surface_render_node.h"
+#include "pipeline/rs_test_util.h"
 #include "params/rs_screen_render_params.h"
 #include "screen_manager/rs_screen_property.h"
 #include "surface_buffer.h"
@@ -44,7 +47,10 @@ public:
     std::shared_ptr<RSContext> context_;
 };
 
-void RSTvShutter3DManagerTest::SetUpTestCase() {}
+void RSTvShutter3DManagerTest::SetUpTestCase()
+{
+    RSTestUtil::InitRenderNodeGC();
+}
 void RSTvShutter3DManagerTest::TearDownTestCase() {}
 
 void RSTvShutter3DManagerTest::SetUp()
@@ -1138,6 +1144,70 @@ HWTEST_F(RSTvShutter3DManagerTest, UpdateHwcNodeEnableByShutter3DLayer_012, Test
 }
 
 /**
+ * @tc.name: UpdateHwcNodeEnableByShutter3DLayer_013
+ * @tc.desc: Test 3D mode switch is skipped when DRM node is on the tree
+ * @tc.type: FUNC
+ * @tc.require
+ */
+HWTEST_F(RSTvShutter3DManagerTest, UpdateHwcNodeEnableByShutter3DLayer_013, TestSize.Level1)
+{
+    const NodeId screenNodeId = 3013;
+    const ScreenId screenId = 4013;
+
+    auto screenNode = CreateScreenNode(screenNodeId, screenId);
+    SetupScreenProperty(*screenNode, 1920, 1080, ScreenConnectionType::DISPLAY_CONNECTION_TYPE_INTERNAL);
+    ASSERT_EQ(screenNode->GetUIMode3D(), UIMode3D::MODE_2D);
+
+    auto drmNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(drmNode, nullptr);
+    drmNode->firstLevelNodeId_ = drmNode->GetId();
+    drmNode->isOnTheTree_ = true;
+    drmNode->instanceRootNodeId_ = drmNode->GetId();
+    RSMainThread::Instance()->GetContext().GetMutableNodeMap().RegisterRenderNode(drmNode);
+    RSDrmUtil::CollectDrmNodes(drmNode);
+    ASSERT_TRUE(RSDrmUtil::IsDRMNodesOnTheTree());
+
+    RSTvShutter3DManager::Instance().UpdateHwcNodeEnableByShutter3DLayer(
+        *screenNode, UIMode3D::MODE_SHUTTER_3D);
+    EXPECT_EQ(screenNode->GetUIMode3D(), UIMode3D::MODE_2D);
+
+    RSDrmUtil::ClearDrmNodes();
+    RSMainThread::Instance()->GetContext().GetMutableNodeMap().UnregisterRenderNode(drmNode->GetId());
+}
+
+/**
+ * @tc.name: UpdateHwcNodeEnableByShutter3DLayer_014
+ * @tc.desc: Test 3D mode switch proceeds when DRM node is collected but not on the tree
+ * @tc.type: FUNC
+ * @tc.require
+ */
+HWTEST_F(RSTvShutter3DManagerTest, UpdateHwcNodeEnableByShutter3DLayer_014, TestSize.Level2)
+{
+    const NodeId screenNodeId = 3014;
+    const ScreenId screenId = 4014;
+
+    auto screenNode = CreateScreenNode(screenNodeId, screenId);
+    SetupScreenProperty(*screenNode, 1920, 1080, ScreenConnectionType::DISPLAY_CONNECTION_TYPE_INTERNAL);
+
+    auto drmNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(drmNode, nullptr);
+    drmNode->firstLevelNodeId_ = drmNode->GetId();
+    drmNode->isOnTheTree_ = true;
+    drmNode->instanceRootNodeId_ = drmNode->GetId();
+    RSMainThread::Instance()->GetContext().GetMutableNodeMap().RegisterRenderNode(drmNode);
+    RSDrmUtil::CollectDrmNodes(drmNode);
+    drmNode->isOnTheTree_ = false;
+    ASSERT_FALSE(RSDrmUtil::IsDRMNodesOnTheTree());
+
+    RSTvShutter3DManager::Instance().UpdateHwcNodeEnableByShutter3DLayer(
+        *screenNode, UIMode3D::MODE_SHUTTER_3D);
+    EXPECT_EQ(screenNode->GetUIMode3D(), UIMode3D::MODE_SHUTTER_3D);
+
+    RSDrmUtil::ClearDrmNodes();
+    RSMainThread::Instance()->GetContext().GetMutableNodeMap().UnregisterRenderNode(drmNode->GetId());
+}
+
+/**
  * @tc.name: Process3DImage_001
  * @tc.desc: Test Process3DImage with null targetCanvas
  * @tc.type: FUNC
@@ -1342,6 +1412,26 @@ HWTEST_F(RSTvShutter3DManagerTest, Init3DContext_006, TestSize.Level2)
     EXPECT_NE(curCanvas2, savedFirstOffscreen);
     EXPECT_NE(RSTvShutter3DManager::Instance().GetOffscreenCanvas(), firstOffscreen);
     RSTvShutter3DManager::Instance().Release3DContext();
+}
+
+/**
+ * @tc.name: Init3DContext_007
+ * @tc.desc: Test Init3DContext fails when canvas has no surface
+ * @tc.type: FUNC
+ * @tc.require
+ */
+HWTEST_F(RSTvShutter3DManagerTest, Init3DContext_007, TestSize.Level2)
+{
+    RSTvShutter3DManager::Instance().SetVideoDimType(VideoDimType::VIDEO_DIM_TYPE_3D_SBS);
+    auto drawingCanvas = std::make_shared<Drawing::Canvas>(100, 100);
+    auto curCanvas = std::make_shared<RSPaintFilterCanvas>(drawingCanvas.get());
+    ASSERT_EQ(curCanvas->GetSurface(), nullptr);
+
+    bool result = RSTvShutter3DManager::Instance().Init3DContext(100, 100, curCanvas);
+    EXPECT_FALSE(result);
+    EXPECT_FALSE(RSTvShutter3DManager::Instance().Is3DEnabled(UIMode3D::MODE_SHUTTER_3D));
+    EXPECT_EQ(RSTvShutter3DManager::Instance().GetVideoDimType(), VideoDimType::VIDEO_DIM_TYPE_3D_SBS);
+    EXPECT_EQ(RSTvShutter3DManager::Instance().GetOffscreenCanvas(), nullptr);
 }
 
 /**

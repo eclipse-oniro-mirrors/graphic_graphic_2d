@@ -268,11 +268,10 @@ HWTEST_F(RSServiceToRenderConnectionTest, NotifyPackageEventTest, TestSize.Level
  */
 HWTEST_F(RSServiceToRenderConnectionTest, SetRogScreenResolutionTest001, TestSize.Level1)
 {
-    constexpr uint32_t kWidth = 1920;
-    constexpr uint32_t kHeight = 1080;
+    constexpr uint32_t WIDTH = 1920;
+    constexpr uint32_t HEIGHT = 1080;
     constexpr ScreenId screenId = 0;
-    ErrCode ret = g_rsConn->SetRogScreenResolution(screenId, kWidth, kHeight,
-        ScreenSamplingMode::DEVICE_DSS);
+    ErrCode ret = g_rsConn->SetRogScreenResolution(screenId, WIDTH, HEIGHT, ScreenSamplingMode::DEVICE_DSS);
     EXPECT_EQ(ret, ERR_OK);
 }
 
@@ -284,11 +283,10 @@ HWTEST_F(RSServiceToRenderConnectionTest, SetRogScreenResolutionTest001, TestSiz
  */
 HWTEST_F(RSServiceToRenderConnectionTest, SetRogScreenResolutionTest002, TestSize.Level1)
 {
-    constexpr uint32_t kWidth = 0;
-    constexpr uint32_t kHeight = 0;
+    constexpr uint32_t WIDTH = 0;
+    constexpr uint32_t HEIGHT = 0;
     constexpr ScreenId screenId = 0;
-    ErrCode ret = g_rsConn->SetRogScreenResolution(screenId, kWidth, kHeight,
-        ScreenSamplingMode::DEVICE_DSS);
+    ErrCode ret = g_rsConn->SetRogScreenResolution(screenId, WIDTH, HEIGHT, ScreenSamplingMode::DEVICE_DSS);
     EXPECT_EQ(ret, ERR_OK);
 }
 
@@ -378,8 +376,7 @@ HWTEST_F(RSServiceToRenderConnectionTest, UnRegisterSharedTypefaceTest001, TestS
     ret = g_rsConn->UnRegisterTypeface(uniqueId);
     EXPECT_TRUE(ret);
 }
-
-/**
+/*
  * @tc.name: NotifyScreenConnectInfoToRenderTest001
  * @tc.desc: Test NotifyScreenConnectInfoToRender with valid screen property and null connections
  * @tc.type: FUNC
@@ -393,6 +390,7 @@ HWTEST_F(RSServiceToRenderConnectionTest, NotifyScreenConnectInfoToRenderTest001
     screenProperty->Set<ScreenPropertyType::IS_VIRTUAL>(true);
     sptr<IRSRenderToComposerConnection> renderToComposerConn = nullptr;
     sptr<IRSComposerToRenderConnection> composerToRenderConn = nullptr;
+
     g_rsConn_1->NotifyScreenConnectInfoToRender(
         screenProperty, renderToComposerConn, composerToRenderConn);
     std::this_thread::sleep_for(std::chrono::milliseconds(SLEEP_TIME));

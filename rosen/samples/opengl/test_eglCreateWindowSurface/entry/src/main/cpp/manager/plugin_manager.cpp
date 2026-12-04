@@ -20,7 +20,7 @@
 #include <hilog/log.h>
 
 #include "plugin_manager.h"
-#include "common.h"
+#include "../common/common.h"
 
 namespace OHOS {
 PluginManager PluginManager::pluginmanager_;

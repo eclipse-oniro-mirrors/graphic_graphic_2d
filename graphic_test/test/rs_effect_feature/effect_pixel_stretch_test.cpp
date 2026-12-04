@@ -17,11 +17,20 @@
 #include "rs_graphic_test_img.h"
 
 #include "property/rs_properties.h"
+#include "ui_effect/property/include/rs_ui_filter_base.h"
 
 using namespace testing;
 using namespace testing::ext;
 
 namespace OHOS::Rosen {
+namespace {
+std::shared_ptr<RSNGFilterBase> CreatePixelStretchFilter(
+    const Vector4f& stretchSize, Drawing::TileMode tileMode, bool isPercent = false)
+{
+    return isPercent ? RSNGFilterHelper::CreateNGPixelStretchPercentFilter(stretchSize, static_cast<int>(tileMode)) :
+        RSNGFilterHelper::CreateNGPixelStretchFilter(stretchSize, static_cast<int>(tileMode));
+}
+} // namespace
 
 class PixelStretchTest : public RSGraphicTest {
 private:
@@ -46,7 +55,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Test1)
     Drawing::TileMode mode = Drawing::TileMode::CLAMP;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretch(pixelStretch, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretch, mode));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -61,7 +70,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Test2)
     Drawing::TileMode mode = Drawing::TileMode::CLAMP;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretch(pixelStretch, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretch, mode));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -76,7 +85,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Test3)
     Drawing::TileMode mode = Drawing::TileMode::CLAMP;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretch(pixelStretch, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretch, mode));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -91,7 +100,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Test4)
     Drawing::TileMode mode = Drawing::TileMode::CLAMP;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretch(pixelStretch, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretch, mode));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -106,7 +115,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Test5)
     Drawing::TileMode mode = Drawing::TileMode::CLAMP;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretch(pixelStretch, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretch, mode));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -121,7 +130,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Test6)
     Drawing::TileMode mode = Drawing::TileMode::REPEAT;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretch(pixelStretch, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretch, mode));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -136,7 +145,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Test7)
     Drawing::TileMode mode = Drawing::TileMode::REPEAT;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretch(pixelStretch, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretch, mode));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -151,7 +160,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Test8)
     Drawing::TileMode mode = Drawing::TileMode::REPEAT;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretch(pixelStretch, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretch, mode));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -166,7 +175,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Test9)
     Drawing::TileMode mode = Drawing::TileMode::REPEAT;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretch(pixelStretch, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretch, mode));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -181,7 +190,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Test10)
     Drawing::TileMode mode = Drawing::TileMode::REPEAT;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretch(pixelStretch, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretch, mode));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -196,7 +205,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Test11)
     Drawing::TileMode mode = Drawing::TileMode::MIRROR;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretch(pixelStretch, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretch, mode));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -211,7 +220,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Test12)
     Drawing::TileMode mode = Drawing::TileMode::MIRROR;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretch(pixelStretch, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretch, mode));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -226,7 +235,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Test13)
     Drawing::TileMode mode = Drawing::TileMode::MIRROR;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretch(pixelStretch, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretch, mode));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -241,7 +250,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Test14)
     Drawing::TileMode mode = Drawing::TileMode::MIRROR;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretch(pixelStretch, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretch, mode));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -256,7 +265,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Test15)
     Drawing::TileMode mode = Drawing::TileMode::MIRROR;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretch(pixelStretch, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretch, mode));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -271,7 +280,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Test16)
     Drawing::TileMode mode = Drawing::TileMode::DECAL;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretch(pixelStretch, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretch, mode));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -286,7 +295,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Percent_Test1)
     Drawing::TileMode mode = Drawing::TileMode::CLAMP;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretchPercent(pixelStretchPercent, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchPercent, mode, true));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -301,7 +310,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Percent_Test2)
     Drawing::TileMode mode = Drawing::TileMode::CLAMP;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretchPercent(pixelStretchPercent, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchPercent, mode, true));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -316,7 +325,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Percent_Test3)
     Drawing::TileMode mode = Drawing::TileMode::CLAMP;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretchPercent(pixelStretchPercent, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchPercent, mode, true));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -331,7 +340,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Percent_Test4)
     Drawing::TileMode mode = Drawing::TileMode::CLAMP;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretchPercent(pixelStretchPercent, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchPercent, mode, true));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -346,7 +355,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Percent_Test5)
     Drawing::TileMode mode = Drawing::TileMode::CLAMP;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretchPercent(pixelStretchPercent, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchPercent, mode, true));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -361,7 +370,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Percent_Test6)
     Drawing::TileMode mode = Drawing::TileMode::REPEAT;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretchPercent(pixelStretchPercent, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchPercent, mode, true));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -376,7 +385,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Percent_Test7)
     Drawing::TileMode mode = Drawing::TileMode::REPEAT;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretchPercent(pixelStretchPercent, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchPercent, mode, true));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -391,7 +400,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Percent_Test8)
     Drawing::TileMode mode = Drawing::TileMode::REPEAT;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretchPercent(pixelStretchPercent, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchPercent, mode, true));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -406,7 +415,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Percent_Test9)
     Drawing::TileMode mode = Drawing::TileMode::REPEAT;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretchPercent(pixelStretchPercent, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchPercent, mode, true));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -421,7 +430,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Percent_Test10)
     Drawing::TileMode mode = Drawing::TileMode::REPEAT;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretchPercent(pixelStretchPercent, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchPercent, mode, true));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -436,7 +445,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Percent_Test11)
     Drawing::TileMode mode = Drawing::TileMode::MIRROR;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretchPercent(pixelStretchPercent, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchPercent, mode, true));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -451,7 +460,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Percent_Test12)
     Drawing::TileMode mode = Drawing::TileMode::MIRROR;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretchPercent(pixelStretchPercent, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchPercent, mode, true));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -466,7 +475,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Percent_Test13)
     Drawing::TileMode mode = Drawing::TileMode::MIRROR;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretchPercent(pixelStretchPercent, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchPercent, mode, true));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -481,7 +490,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Percent_Test14)
     Drawing::TileMode mode = Drawing::TileMode::MIRROR;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretchPercent(pixelStretchPercent, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchPercent, mode, true));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -496,7 +505,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Percent_Test15)
     Drawing::TileMode mode = Drawing::TileMode::MIRROR;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretchPercent(pixelStretchPercent, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchPercent, mode, true));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }
@@ -511,7 +520,7 @@ GRAPHIC_TEST(PixelStretchTest, EFFECT_TEST, Set_Pixel_Stretch_Percent_Test16)
     Drawing::TileMode mode = Drawing::TileMode::DECAL;
     auto testNodeBackGround =
         SetUpNodeBgImage("/data/local/tmp/Images/backGroundImage.jpg", { x, y, sizeX, sizeY });
-    testNodeBackGround->SetPixelStretchPercent(pixelStretchPercent, mode);
+    testNodeBackGround->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchPercent, mode, true));
     GetRootNode()->AddChild(testNodeBackGround);
     RegisterNode(testNodeBackGround);
 }

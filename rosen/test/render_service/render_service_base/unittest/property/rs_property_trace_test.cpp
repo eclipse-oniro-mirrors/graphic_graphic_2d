@@ -15,8 +15,8 @@
 
 #include <gtest/gtest.h>
 
-#include "platform/common/rs_log.h"
 #include "property/rs_property_trace.h"
+#include "platform/common/rs_log.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -75,7 +75,7 @@ HWTEST_F(RSPropertyTraceTest, TracePropertiesByNodeName001, TestSize.Level1)
     std::string nodeName = "";
     RSPropertyTrace::GetInstance().TracePropertiesByNodeName(id, nodeName, properties);
     EXPECT_TRUE(!RSPropertyTrace::GetInstance().IsNeedPropertyTrace(nodeName));
-
+ 
     nodeName = "node";
     std::string info = "NODE_NAME:";
     RSPropertyTrace::GetInstance().DealNodeNameConfig(info);

@@ -55,7 +55,7 @@ HWTEST_F(RSBehindWindowFilterRenderModifierNGTest, OnSetDirtyTest, TestSize.Leve
     EXPECT_EQ(modifier.GetType(), ModifierNG::RSModifierType::BEHIND_WINDOW_FILTER);
     modifier.OnSetDirty();
     EXPECT_EQ(modifier.target_.lock(), nullptr);
-    
+
     NodeId nodeId = 1;
     std::shared_ptr<RSRenderNode> nodePtr = std::make_shared<RSCanvasRenderNode>(nodeId);
     std::weak_ptr<RSRenderNode> weakPtr = nodePtr;

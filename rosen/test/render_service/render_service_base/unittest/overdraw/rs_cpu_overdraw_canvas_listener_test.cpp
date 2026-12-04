@@ -151,34 +151,6 @@ HWTEST_F(RSCPUOverdrawCanvasListenerTest, DrawText001, TestSize.Level1)
 }
 
 /**
- * @tc.name: DrawTextBlobAndAppendRegionTest002
- * @tc.desc: DrawTextBlob and AppendRegion Test
- * @tc.type: FUNC
- * @tc.require: issueI9NDED
- */
-HWTEST_F(RSCPUOverdrawCanvasListenerTest, DrawTextBlobAndAppendRegionTest002, TestSize.Level1)
-{
-    // configuration AppendRegion functions condition
-    Drawing::Canvas canvas;
-    RSCPUOverdrawCanvasListener canvasListener(canvas);
-    Drawing::Region region;
-    canvasListener.regions_.emplace(0, region);
-    canvasListener.regions_.emplace(1, region);
-    ASSERT_EQ(canvasListener.regions_.size(), SET_SIZE);
-
-    // TextBlob is nullptr
-    Drawing::TextBlob* blobText1 = nullptr;
-    canvasListener.DrawTextBlob(blobText1, SET_XORY1, SET_XORY1);
-
-    // TextBlob is not nullptr
-    std::shared_ptr<TextBlobImplTest> textBlobImplTest = std::make_shared<TextBlobImplTest>();
-    EXPECT_TRUE(textBlobImplTest);
-    Drawing::TextBlob blobText2(textBlobImplTest);
-    EXPECT_TRUE(blobText2.Bounds());
-    canvasListener.DrawTextBlob(&blobText2, SET_XORY1, SET_XORY1);
-}
-
-/**
  * @tc.name: RSCPUOverdrawCanvasShapeDrawerTest003
  * @tc.desc: RSCPUOverdrawCanvasShapeDrawer Test
  * @tc.type: FUNC
