@@ -185,11 +185,10 @@ public:
 
     void ResetCrossNodesVisitedStatus();
 
-    void MarkFilterInForegroundFilterAndCheckNeedForceClearCache(RSRenderNode& node);
+    void MarkFilterOffscreenNodeAndCheckNeedForceClearCache(RSRenderNode& node);
 
     void UpdateOffscreenCanvasNodeId(RSCanvasRenderNode& node);
 
-    bool InitForDelegateMode(RSScreenRenderNode& node, std::shared_ptr<RSBaseRenderEngine> renderEngine);
     void GetScreenRotation(RSScreenRenderNode& node);
 private:
     /* Prepare relevant calculation */
@@ -223,6 +222,7 @@ private:
             }) != dfxUIFirstSurfaceNames_.end();
     }
     bool InitScreenInfo(RSScreenRenderNode& node);
+    void SynchronizeMirrorSources(const RSRenderNodeMap& nodeMap);
     bool InitLogicalDisplayInfo(RSLogicalDisplayRenderNode& node);
 
     void UpdateCompositeType(RSScreenRenderNode& node, DisplayMode mode);
@@ -424,8 +424,6 @@ void ProcessGpuOfflineForTopLayer(
     void HandleTunnelLayerId(RSSurfaceRenderNode& node);
 
     void UpdateChildBlurBehindWindowAbsMatrix(RSRenderNode& node);
-
-    void CheckFilterNeedEnableDebug(RSEffectRenderNode& node, bool hasEffectNodeInParent);
 
     void UpdateFixedSize(RSLogicalDisplayRenderNode& node);
 

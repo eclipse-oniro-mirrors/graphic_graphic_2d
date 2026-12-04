@@ -23,8 +23,7 @@ namespace OHOS {
 namespace Rosen {
 
 // Global RSInterfaces instance, initialized in LLVMFuzzerInitialize
-RSInterfaces* g_rsInterfaces = nullptr;
-
+std::shared_ptr<RSRenderInterface> g_rsRenderInterfaces = nullptr;
 namespace {
 const uint8_t DO_SET_GLOBAL_DARK_COLOR_MODE = 0;
 const uint8_t TARGET_SIZE = 1;
@@ -32,7 +31,7 @@ const uint8_t TARGET_SIZE = 1;
 void DoSetGlobalDarkColorMode(FuzzedDataProvider& fdp)
 {
     bool isDark = fdp.ConsumeBool();
-    g_rsInterfaces->SetGlobalDarkColorMode(isDark);
+    g_rsRenderInterfaces->SetGlobalDarkColorMode(isDark);
 }
 
 } // anonymous namespace
@@ -43,14 +42,17 @@ void DoSetGlobalDarkColorMode(FuzzedDataProvider& fdp)
 extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
     // Initialize RSInterfaces
-    OHOS::Rosen::g_rsInterfaces = &OHOS::Rosen::RSInterfaces::GetInstance();
+    auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
+    auto connectToRender =
+        OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    OHOS::Rosen::g_rsRenderInterfaces = std::make_shared<OHOS::Rosen::RSRenderInterface>(connectToRender);
     return 0;
 }
 
 /* Fuzzer entry point */
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
-    if (OHOS::Rosen::g_rsInterfaces == nullptr || data == nullptr) {
+    if (OHOS::Rosen::g_rsRenderInterfaces == nullptr || data == nullptr) {
         return -1;
     }
 

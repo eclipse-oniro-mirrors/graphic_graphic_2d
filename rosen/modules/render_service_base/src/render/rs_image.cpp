@@ -987,8 +987,8 @@ RSImage* RSImage::Unmarshalling(Parcel& parcel)
     uint32_t dynamicRangeMode = 0;
     int32_t degree = 0;
     int orientationFit;
-    if (!UnmarshalImageProperties(parcel, fitNum, repeatNum, radius, scale,
-        hasFitMatrix, fitMatrix, dynamicRangeMode, degree, orientationFit)) {
+    if (!UnmarshalImageProperties(parcel, fitNum, repeatNum, radius, scale, dynamicRangeMode, degree,
+                                  hasFitMatrix, fitMatrix, orientationFit)) {
         DecreaseCacheRefCount(uniqueId, useSkImage, pixelMap);
         return nullptr;
     }
@@ -1027,7 +1027,7 @@ bool RSImage::UnmarshalIdSizeAndNodeId(Parcel& parcel, uint64_t& uniqueId, int& 
 
 bool RSImage::UnmarshalImageProperties(
     Parcel& parcel, int& fitNum, int& repeatNum, std::vector<Drawing::Point>& radius, double& scale,
-    bool& hasFitMatrix, Drawing::Matrix& fitMatrix, uint32_t& dynamicRangeMode, int32_t& degree,
+    uint32_t& dynamicRangeMode, int32_t& degree, bool& hasFitMatrix, Drawing::Matrix& fitMatrix,
     int& orientationFitNum)
 {
     if (!RSMarshallingHelper::Unmarshalling(parcel, fitNum)) {
@@ -1086,5 +1086,26 @@ void RSImage::ProcessImageAfterCreation(RSImage* rsImage, const uint64_t uniqueI
     rsImage->MarkRenderServiceImage();
 }
 #endif
+
+// Memory DFX: CPU-heap bytes held by this image object. The compressed payload
+// (Drawing::Data, e.g. ASTC bytes) and CPU-allocated pixel map are counted; the
+// uploaded image_ texture is GPU-side and excluded by the node memory contract.
+size_t RSImage::GetMemorySize() const
+{
+    size_t total = sizeof(*this);
+    total += radius_.capacity() * sizeof(Drawing::Point);
+    if (compressData_) {
+        total += compressData_->GetSize();
+    }
+    if (pixelMap_) {
+        // Same allocator rule as RSRenderProperty<shared_ptr<PixelMap>>::GetSize():
+        // only HEAP_ALLOC/DEFAULT pixel data lives in the RS process CPU heap.
+        auto allocType = pixelMap_->GetAllocatorType();
+        if (allocType == Media::AllocatorType::HEAP_ALLOC || allocType == Media::AllocatorType::DEFAULT) {
+            total += static_cast<size_t>(pixelMap_->GetByteCount());
+        }
+    }
+    return total;
+}
 } // namespace Rosen
 } // namespace OHOS

@@ -33,6 +33,7 @@
 inline const std::string RENDER_NODE_NAME = "ScreenNode";
 
 namespace OHOS::Rosen {
+class RSScreenRenderParams;
 namespace DrawableV2 {
 class RSMultiScreenUtil;
 
@@ -41,6 +42,10 @@ public:
     ~RSScreenRenderNodeDrawable() override;
 
     static RSRenderNodeDrawable::Ptr OnGenerate(std::shared_ptr<const RSRenderNode> node);
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
     void OnDraw(Drawing::Canvas& canvas) override;
     void OnCapture(Drawing::Canvas& canvas) override {}
     void OnDrawVirtualExpand(std::shared_ptr<RSBaseRenderEngine> renderEngine, int32_t tid);

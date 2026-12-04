@@ -473,4 +473,46 @@ HWTEST_F(RSScreenRenderParamsTest, SetUIMode3D_004, TestSize.Level1)
     params.SetUIMode3D(UIMode3D::MODE_2D);
     EXPECT_EQ(params.GetUIMode3D(), UIMode3D::MODE_2D);
 }
+
+/**
+ * @tc.name: WindowRecordFieldsOnSync
+ * @tc.desc: Verify the window record display flag marks its own sync and OnSync copies it
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderParamsTest, WindowRecordFieldsOnSync, TestSize.Level1)
+{
+    constexpr NodeId id = TestSrc::limitNumber::Uint64[1];
+    RSScreenRenderParams source(id);
+    source.SetHasWindowRecordDisplay(true);
+    EXPECT_TRUE(source.NeedSync());
+    EXPECT_TRUE(source.HasWindowRecordDisplay());
+
+    std::unique_ptr<RSRenderParams> target = std::make_unique<RSScreenRenderParams>(id);
+    source.OnSync(target);
+    auto targetParams = static_cast<RSScreenRenderParams*>(target.get());
+    EXPECT_TRUE(targetParams->HasWindowRecordDisplay());
+
+    // An unchanged flag does not mark the params for sync again.
+    source.SetHasWindowRecordDisplay(true);
+    EXPECT_FALSE(source.NeedSync());
+}
+
+/**
+ * @tc.name: OnSyncHasPrivacyLayer
+ * @tc.desc: test OnSync syncs hasPrivacyLayer_ to target
+ * @tc.type: FUNC
+ * @tc.require: issue26721
+ */
+HWTEST_F(RSScreenRenderParamsTest, OnSyncHasPrivacyLayer, TestSize.Level1)
+{
+    constexpr NodeId id = TestSrc::limitNumber::Uint64[0];
+    RSScreenRenderParams params(id);
+    params.SetHasPrivacyLayer(true);
+    std::unique_ptr<RSRenderParams> target = std::make_unique<RSScreenRenderParams>(id);
+    ASSERT_NE(target, nullptr);
+    EXPECT_FALSE(static_cast<RSScreenRenderParams*>(target.get())->GetHasPrivacyLayer());
+    params.OnSync(target);
+    EXPECT_TRUE(static_cast<RSScreenRenderParams*>(target.get())->GetHasPrivacyLayer());
+}
 } // namespace OHOS::Rosen

@@ -15,6 +15,7 @@
 
 #include "effect/rs_render_filter_base.h"
 
+#include <cmath>
 #include <unordered_map>
 
 #include "ge_visual_effect.h"
@@ -29,9 +30,6 @@
 
 namespace OHOS {
 namespace Rosen {
-namespace {
-constexpr float MATERIAL_SKIP_BLUR_THRESHOLD = 25.0f;
-}
 using FilterCreator = std::function<std::shared_ptr<RSNGRenderFilterBase>()>;
 static std::unordered_map<RSNGEffectType, FilterCreator> creatorLUT = {
     {RSNGEffectType::BLUR, [] {
@@ -166,6 +164,18 @@ static std::unordered_map<RSNGEffectType, FilterCreator> creatorLUT = {
             return std::make_shared<RSNGRenderDynamicDimFilter>();
         }
     },
+    {RSNGEffectType::STICKER_EMBOSS_FILTER, [] {
+            return std::make_shared<RSNGRenderStickerEmbossFilter>();
+        }
+    },
+    {RSNGEffectType::PIXEL_STRETCH, [] {
+            return std::make_shared<RSNGRenderPixelStretchFilter>();
+        }
+    },
+    {RSNGEffectType::PIXEL_STRETCH_PERCENT, [] {
+            return std::make_shared<RSNGRenderPixelStretchPercentFilter>();
+        }
+    },
 };
 
 using FilterGetSnapshotRect = std::function<RectF(std::shared_ptr<RSNGRenderFilterBase>, RectF)>;
@@ -217,6 +227,23 @@ static std::unordered_map<RSNGEffectType, FilterGetSnapshotRect> getSnapshotRect
         }
     },
 };
+
+static RectF CalcPixelStretchDrawRect(const std::shared_ptr<RSNGRenderFilterBase>& filter, const RectF& rect)
+{
+    Vector4f pixelStretch;
+    int32_t tileMode = 0;
+    if (!RSNGRenderFilterHelper::IsPixelStretchValid(filter, rect.GetWidth(), rect.GetHeight()) ||
+        !RSNGRenderFilterHelper::GetPixelStretchParams(
+            filter, rect.GetWidth(), rect.GetHeight(), pixelStretch, tileMode)) {
+        return rect;
+    }
+    constexpr float EPS = 1e-5f;
+    if (pixelStretch.x_ > EPS || pixelStretch.y_ > EPS || pixelStretch.z_ > EPS || pixelStretch.w_ > EPS) {
+        return RectF(rect.left_ - pixelStretch.x_, rect.top_ - pixelStretch.y_,
+            rect.width_ + pixelStretch.x_ + pixelStretch.z_, rect.height_ + pixelStretch.y_ + pixelStretch.w_);
+    }
+    return rect;
+}
 
 using FilterGetDrawRect = std::function<RectF(std::shared_ptr<RSNGRenderFilterBase>, RectF)>;
 static std::unordered_map<RSNGEffectType, FilterGetDrawRect> getDrawRectLUT = {
@@ -277,31 +304,9 @@ static std::unordered_map<RSNGEffectType, FilterGetDrawRect> getDrawRectLUT = {
             float extension = std::ceil(extensionScale * radius);
             return rect.MakeOutset(extension);
         }
-    }
-};
-
-using CheckFilterSkipFrameFunc = std::function<bool(std::shared_ptr<RSNGRenderFilterBase>)>;
-static std::unordered_map<RSNGEffectType, CheckFilterSkipFrameFunc> checkFilterSkipLUT = {
-    {
-        RSNGEffectType::FROSTED_GLASS_BLUR, [](std::shared_ptr<RSNGRenderFilterBase> filter) {
-            auto frostedGlassBlur = std::static_pointer_cast<RSNGRenderFrostedGlassBlurFilter>(filter);
-            auto blurRadius = frostedGlassBlur->Getter<OHOS::Rosen::FrostedGlassBlurRadiusRenderTag>()->Get();
-            bool isSkipFrameEnable =
-                frostedGlassBlur->Getter<OHOS::Rosen::FrostedGlassBlurSkipFrameEnableRenderTag>()->Get();
-            RS_OPTIONAL_TRACE_NAME_FMT("FROSTED_GLASS_BLUR client set skip = %d", static_cast<int>(isSkipFrameEnable));
-            return isSkipFrameEnable && blurRadius > MATERIAL_SKIP_BLUR_THRESHOLD;
-        }
     },
-    {
-        RSNGEffectType::FROSTED_GLASS, [](std::shared_ptr<RSNGRenderFilterBase> filter) {
-            auto frostedGlass = std::static_pointer_cast<RSNGRenderFrostedGlassFilter>(filter);
-            auto blurRadius = frostedGlass->Getter<OHOS::Rosen::FrostedGlassBlurParamsRenderTag>()->Get();
-            bool isSkipFrameEnable = frostedGlass->Getter<OHOS::Rosen::FrostedGlassSkipFrameEnableRenderTag>()->Get();
-            RS_OPTIONAL_TRACE_NAME_FMT("FROSTED_GLASS client set skip = %d", static_cast<int>(isSkipFrameEnable));
-            return isSkipFrameEnable && (blurRadius[0] > MATERIAL_SKIP_BLUR_THRESHOLD ||
-                blurRadius[0] * blurRadius[1] > MATERIAL_SKIP_BLUR_THRESHOLD);
-        }
-    },
+    {RSNGEffectType::PIXEL_STRETCH, CalcPixelStretchDrawRect},
+    {RSNGEffectType::PIXEL_STRETCH_PERCENT, CalcPixelStretchDrawRect},
 };
 
 RSNGRenderFilterBase::~RSNGRenderFilterBase() = default;
@@ -456,6 +461,71 @@ RectF RSNGRenderFilterHelper::CalcRect(const std::shared_ptr<RSNGRenderFilterBas
     }
 }
 
+bool RSNGRenderFilterHelper::GetPixelStretchParams(const std::shared_ptr<RSNGRenderFilterBase>& filter,
+    float width, float height, Vector4f& size, int32_t& tileMode)
+{
+    if (!filter || !IsPixelStretchType(filter->GetType())) {
+        return false;
+    }
+    Vector4f raw;
+    int32_t mode = 0;
+    const bool isPercent = filter->GetType() == RSNGEffectType::PIXEL_STRETCH_PERCENT;
+    if (isPercent) {
+        auto stretch = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(filter);
+        raw = Vector4f(stretch->Getter<PixelStretchPercentLeftRenderTag>()->Get(),
+            stretch->Getter<PixelStretchPercentTopRenderTag>()->Get(),
+            stretch->Getter<PixelStretchPercentRightRenderTag>()->Get(),
+            stretch->Getter<PixelStretchPercentBottomRenderTag>()->Get());
+        mode = stretch->Getter<PixelStretchPercentTileModeRenderTag>()->Get();
+    } else {
+        auto stretch = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(filter);
+        raw = Vector4f(stretch->Getter<PixelStretchLeftRenderTag>()->Get(),
+            stretch->Getter<PixelStretchTopRenderTag>()->Get(),
+            stretch->Getter<PixelStretchRightRenderTag>()->Get(),
+            stretch->Getter<PixelStretchBottomRenderTag>()->Get());
+        mode = stretch->Getter<PixelStretchTileModeRenderTag>()->Get();
+    }
+    const Vector4f converted = isPercent ? Vector4f(raw.x_ * width, raw.y_ * height, raw.z_ * width, raw.w_ * height)
+                                         : raw;
+    if (!std::isfinite(converted.x_) || !std::isfinite(converted.y_) ||
+        !std::isfinite(converted.z_) || !std::isfinite(converted.w_)) {
+        return false;
+    }
+    size = converted;
+    tileMode = mode;
+    return true;
+}
+
+bool RSNGRenderFilterHelper::IsPixelStretchValid(
+    const std::shared_ptr<RSNGRenderFilterBase>& filter, float width, float height)
+{
+    Vector4f bands;
+    int32_t tileMode;
+    if (!RSNGRenderFilterHelper::GetPixelStretchParams(filter, width, height, bands, tileMode)) {
+        return false;
+    }
+    const auto [left, top, right, bottom] = std::tuple {bands.x_, bands.y_, bands.z_, bands.w_};
+    constexpr float EPS = 1e-5f;
+    if (std::abs(left) < EPS && std::abs(top) < EPS && std::abs(right) < EPS && std::abs(bottom) < EPS) {
+        return false;
+    }
+    bool hasPositive = left >= EPS || top >= EPS || right >= EPS || bottom >= EPS;
+    bool hasNegative = left <= -EPS || top <= -EPS || right <= -EPS || bottom <= -EPS;
+    return !(hasPositive && hasNegative);
+}
+
+bool RSNGRenderFilterHelper::IsCoverageFilterValid(
+    const std::shared_ptr<RSNGRenderFilterBase>& filter, float width, float height)
+{
+    if (!filter) {
+        return false;
+    }
+    if (filter->GetNext() == nullptr && IsPixelStretchType(filter->GetType())) {
+        return IsPixelStretchValid(filter, width, height);
+    }
+    return true;
+}
+
 void RSNGRenderFilterHelper::GetDescription(std::shared_ptr<RSNGRenderFilterBase>& filter, std::string& filterString)
 {
     if (!filter) {
@@ -472,13 +542,6 @@ void RSNGRenderFilterHelper::GetDescription(std::shared_ptr<RSNGRenderFilterBase
             filterString += "-";
         }
     }
-}
-
-bool RSNGRenderFilterTemplateHelper::CheckFilterSkipFrame(RSNGEffectType type,
-    const std::shared_ptr<RSNGRenderFilterBase>& filter)
-{
-    auto checkFunc = checkFilterSkipLUT.find(type);
-    return checkFunc != checkFilterSkipLUT.end() ? checkFunc->second(filter) : false;
 }
 
 bool RSNGRenderFilterHelper::HasCustomRegion(const std::shared_ptr<RSNGRenderFilterBase>& filter)

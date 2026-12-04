@@ -40,12 +40,12 @@ ohos_fuzztest("RSCanvasDmaBufferCacheFuzzTest") {
     "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg/xml_parser/performance_feature_parser",
     "$graphic_2d_root/rosen/modules/render_service_base/src",
     "$graphic_2d_root/rosen/test/include",
-    "//foundation/graphic/graphic_2d/rosen/modules/render_service/composer/composer_base/layer_backend",
-    "//foundation/graphic/graphic_2d/rosen/modules/render_service/composer/composer_base/render_layer",
-    "//foundation/graphic/graphic_2d/rosen/modules/render_service/composer/composer_base/pipeline",
-    "//foundation/graphic/graphic_2d/rosen/modules/render_service/composer/composer_base/transaction",
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service/composer/composer_client/layer_backend",
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service/composer/composer_client/render_layer",
     "//foundation/graphic/graphic_2d/rosen/modules/render_service/composer/composer_client/pipeline",
-    "//foundation/graphic/graphic_2d/rosen/modules/render_service/composer/composer_base/connection",
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service/composer/composer_client/transaction",
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service/composer/composer_client/pipeline",
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service/composer/composer_client/connection",
   ]
 
   deps = [

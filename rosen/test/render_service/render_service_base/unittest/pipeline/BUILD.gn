@@ -147,7 +147,6 @@ ohos_unittest("RSCanvasRenderNodeTest") {
   ]
   external_deps = [
     "c_utils:utils",
-    "drivers_interface_display:libdisplay_commontype_proxy_1.0",
     "eventhandler:libeventhandler",
     "googletest:gtest_main",
     "hilog:libhilog",
@@ -339,6 +338,7 @@ ohos_unittest("RSEffectUtilsTest") {
     "eventhandler:libeventhandler",
     "googletest:gmock_main",
     "googletest:gtest_main",
+    "graphics_effect:graphics_effect_core",
     "hilog:libhilog",
     "hitrace:hitrace_meter",
     "init:libbegetutil",

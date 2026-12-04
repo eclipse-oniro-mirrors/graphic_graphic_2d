@@ -519,7 +519,7 @@ HWTEST_F(HgmMultiAppStrategyTest, AppType, Function | SmallTest | Level0)
         multiAppStrategy_->GetVoteRes(strategyConfig);
         ASSERT_EQ(strategyConfig.min, fps0);
         ASSERT_EQ(strategyConfig.max, fps0);
-
+        
         multiAppStrategy_->HandlePkgsEvent({ otherPkgName + ":" + defaultPidStr + ":" + std::to_string(appType1) });
         multiAppStrategy_->GetVoteRes(strategyConfig);
         ASSERT_EQ(strategyConfig.min, fps1);
@@ -553,13 +553,13 @@ HWTEST_F(HgmMultiAppStrategyTest, LightFactor, Function | SmallTest | Level0)
             multiAppStrategy_->GetVoteRes(strategyConfig);
             ASSERT_EQ(strategyConfig.min, OledRefreshRate::OLED_NULL_HZ);
             ASSERT_EQ(strategyConfig.max, OledRefreshRate::OLED_120_HZ);
-
+ 
             multiAppStrategy_->lowAmbientStatus_ = true;
             multiAppStrategy_->HandleLightFactorStatus(LightFactorStatus::NORMAL_LOW);
             multiAppStrategy_->GetVoteRes(strategyConfig);
             ASSERT_EQ(strategyConfig.min, OledRefreshRate::OLED_NULL_HZ);
             ASSERT_EQ(strategyConfig.max, OledRefreshRate::OLED_120_HZ);
-
+ 
             multiAppStrategy_->HandleLightFactorStatus(LightFactorStatus::NORMAL_HIGH);
             multiAppStrategy_->GetVoteRes(strategyConfig);
             ASSERT_EQ(strategyConfig.min, OledRefreshRate::OLED_NULL_HZ);
@@ -572,12 +572,12 @@ HWTEST_F(HgmMultiAppStrategyTest, LightFactor, Function | SmallTest | Level0)
             multiAppStrategy_->GetVoteRes(strategyConfig);
             ASSERT_EQ(strategyConfig.min, OledRefreshRate::OLED_120_HZ);
             ASSERT_EQ(strategyConfig.max, OledRefreshRate::OLED_120_HZ);
-
+ 
             multiAppStrategy_->HandleLightFactorStatus(LightFactorStatus::MIDDLE_LEVEL);
             multiAppStrategy_->GetVoteRes(strategyConfig);
             ASSERT_EQ(strategyConfig.min, OledRefreshRate::OLED_NULL_HZ);
             ASSERT_EQ(strategyConfig.max, OledRefreshRate::OLED_120_HZ);
-
+ 
             multiAppStrategy_->HandleLightFactorStatus(LightFactorStatus::HIGH_LEVEL);
             multiAppStrategy_->GetVoteRes(strategyConfig);
             ASSERT_EQ(strategyConfig.min, OledRefreshRate::OLED_NULL_HZ);
@@ -599,7 +599,7 @@ HWTEST_F(HgmMultiAppStrategyTest, HandleLowAmbientStatus, Function | SmallTest |
         multiAppStrategy_->HandleLowAmbientStatus(true);
         ASSERT_EQ(multiAppStrategy_->lowAmbientStatus_, true);
     }
-
+ 
     for (bool status : {false, true}) {
         multiAppStrategy_->lowAmbientStatus_ = status;
         multiAppStrategy_->HandleLowAmbientStatus(false);
@@ -620,7 +620,7 @@ HWTEST_F(HgmMultiAppStrategyTest, BackgroundApp, Function | SmallTest | Level0)
         multiAppStrategy_->HandlePkgsEvent({ pkgName0 + ":" + std::to_string(pid0) });
         auto foregroundPidAppMap = multiAppStrategy_->GetForegroundPidApp();
         ASSERT_TRUE(foregroundPidAppMap.find(pid0) != foregroundPidAppMap.end());
-
+        
         multiAppStrategy_->HandlePkgsEvent({ pkgName1 + ":" + std::to_string(pid1) + ":" + std::to_string(gameType0) });
         foregroundPidAppMap = multiAppStrategy_->GetForegroundPidApp();
         auto backgroundPid = multiAppStrategy_->GetBackgroundPid();

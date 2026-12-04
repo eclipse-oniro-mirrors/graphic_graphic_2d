@@ -45,6 +45,7 @@
 #endif
 #include "parameters.h"
 #include "platform/common/rs_hisysevent.h"
+#include "common/rs_samgr_retry.h"
 #include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
 #include "platform/ohos/backend/rs_surface_ohos_gl.h"
@@ -327,19 +328,17 @@ void RSRenderComposer::ProcessComposerFrame(uint32_t currentRate, const Pipeline
         RSFrameStatsCollection::GetInstance().Increment(idx);
     }
 
-    if (RSSystemProperties::IsSuperFoldDisplay() && screenId_ == 0) {
-        std::vector<std::shared_ptr<RSLayer>> reviseLayers = layers;
+    std::vector<std::shared_ptr<RSLayer>> reviseLayers;
+    bool isSuperFoldDisplay = RSSystemProperties::IsSuperFoldDisplay() && screenId_ == 0;
+    if (isSuperFoldDisplay) {
+        reviseLayers = layers;
         ChangeLayersForActiveRectOutside(reviseLayers);
-        if (!isHwcDead_) {
-            hdiOutput_->SetRSLayers(reviseLayers);
-        }
-        lppLayerCollector_.AddLppLayerId(reviseLayers);
-    } else {
-        if (!isHwcDead_) {
-            hdiOutput_->SetRSLayers(layers);
-        }
-        lppLayerCollector_.AddLppLayerId(layers);
     }
+    auto& layersToUse = isSuperFoldDisplay ? reviseLayers : layers;
+    if (!isHwcDead_) {
+        hdiOutput_->SetRSLayers(layersToUse);
+    }
+    lppLayerCollector_.AddLppLayerId(layersToUse);
     ResetScreenRCDRedrawState(layers);
     bool isPowerOffing = (screenPowerStatus_.load() == ScreenPowerStatus::POWER_STATUS_OFFING);
     bool doRepaint = hdiOutput_->IsDeviceValid() && !shouldDropFrame && !isHwcDead_ && !isPowerOffing;
@@ -347,13 +346,10 @@ void RSRenderComposer::ProcessComposerFrame(uint32_t currentRate, const Pipeline
 #ifdef RS_ENABLE_TV_PQ_METADATA
         RSTvMetadataUtil::CombineMetadataForAllLayers(layers);
 #endif
-        if (hdiOutput_->GetReadBackDisabled() != pipelineParam.hasPrivacyLayer) {
-            HLOGI("SetReadBackDisable changed, screenId:%{public}" PRIu64 ", readBackDisabled:%{public}d",
-                screenId_, pipelineParam.hasPrivacyLayer);
-            hdiOutput_->SetReadBackDisable(pipelineParam.hasPrivacyLayer);
-        }
         hdiOutput_->Repaint();
         RecordTimestamp(pipelineParam.vsyncId);
+    } else if (isPowerOffing) {
+        hdiOutput_->ClearFence();
     }
     ReleaseLayerBuffersInfo releaseLayerInfo;
     releaseLayerInfo.screenId = screenId_;
@@ -1001,13 +997,15 @@ void RSRenderComposer::Redraw(const sptr<Surface>& surface, const std::vector<st
     RS_LOGD_IF(DEBUG_COMPOSER, "RsDebug Redraw flush frame buffer start");
     bool forceCPU = RSBaseRenderEngine::NeedForceCPU(layers);
     std::shared_ptr<Drawing::ColorSpace> drawingColorSpace = nullptr;
+    GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
+    uint32_t targetWidth = composerScreenInfo_.phyWidth;
+    uint32_t targetHeight = composerScreenInfo_.phyHeight;
 #ifdef USE_VIDEO_PROCESSING_ENGINE
     GraphicColorGamut colorGamut = ComputeTargetColorGamut(layers);
-    GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
-    GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers);
+    GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers, targetWidth, targetHeight);
     RS_LOGD_IF(DEBUG_COMPOSER, "Redraw computed target color gamut: %{public}d,"
         "pixel format: %{public}d, frame width: %{public}u, frame height: %{public}u",
-        colorGamut, pixelFormat, composerScreenInfo_.phyWidth, composerScreenInfo_.phyHeight);
+        colorGamut, pixelFormat, targetWidth, targetHeight);
     auto renderFrameConfig = RSBaseRenderUtil::GetFrameBufferRequestConfig(composerScreenInfo_,
         isProtected, colorGamut, pixelFormat);
     drawingColorSpace = RSBaseRenderEngine::ConvertColorGamutToDrawingColorSpace(colorGamut);
@@ -1022,9 +1020,11 @@ void RSRenderComposer::Redraw(const sptr<Surface>& surface, const std::vector<st
 #else
     auto renderFrameConfig = RSBaseRenderUtil::GetFrameBufferRequestConfig(composerScreenInfo_, isProtected);
 #endif
-    // override redraw frame buffer with physical screen resolution.
-    renderFrameConfig.width = static_cast<int32_t>(composerScreenInfo_.phyWidth);
-    renderFrameConfig.height = static_cast<int32_t>(composerScreenInfo_.phyHeight);
+    composerScreenInfo_.skipRogPostScale = (targetWidth != composerScreenInfo_.phyWidth ||
+        targetHeight != composerScreenInfo_.phyHeight);
+    // override redraw frame buffer with target resolution
+    renderFrameConfig.width = static_cast<int32_t>(targetWidth);
+    renderFrameConfig.height = static_cast<int32_t>(targetHeight);
 
     std::shared_ptr<RSSurfaceOhos> frameBufferSurfaceOhos;
     auto surfaceId = surface->GetUniqueId();
@@ -1075,21 +1075,21 @@ void RSRenderComposer::Redraw(const sptr<Surface>& surface, const std::vector<st
 void RSRenderComposer::SubScribeSystemAbility()
 {
     RS_LOGI("%{public}s", __func__);
-    sptr<ISystemAbilityManager> systemAbilityManager =
-        SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
-    if (!systemAbilityManager) {
-        RS_LOGE("%{public}s failed to get system ability manager client", __func__);
-        return;
-    }
     std::string threadName = "CompThread_" + std::to_string(screenId_);
     std::string strUid = std::to_string(getuid());
     std::string strPid = std::to_string(getpid());
     std::string strTid = std::to_string(gettid());
 
     saStatusChangeListener_ = new (std::nothrow)VSyncSystemAbilityListener(threadName, strUid, strPid, strTid);
-    int32_t ret = systemAbilityManager->SubscribeSystemAbility(RES_SCHED_SYS_ABILITY_ID, saStatusChangeListener_);
-    if (ret != ERR_OK) {
-        RS_LOGE("%{public}s subscribe system ability %{public}d failed.", __func__, RES_SCHED_SYS_ABILITY_ID);
+    if (saStatusChangeListener_ == nullptr) {
+        RS_LOGE("%{public}s saStatusChangeListener_ is nullptr", __func__);
+        return;
+    }
+    if (!RetrySamgrCall(__func__, [listener = saStatusChangeListener_](
+        const sptr<ISystemAbilityManager>& samgr) {
+        return samgr->SubscribeSystemAbility(RES_SCHED_SYS_ABILITY_ID, listener);
+    })) {
+        // subscription failure is not fatal; resched qos features stay unavailable for this thread
         saStatusChangeListener_ = nullptr;
     }
 }
@@ -1218,12 +1218,12 @@ bool RSRenderComposer::ConvertColorGamutToSpaceType(const GraphicColorGamut& col
 }
 
 bool RSRenderComposer::GetDisplayClientTargetProperty(GraphicPixelFormat& pixelFormat, GraphicColorGamut& colorGamut,
-    const std::vector<std::shared_ptr<RSLayer>>& layers)
+    const std::vector<std::shared_ptr<RSLayer>>& layers, uint32_t& width, uint32_t& height)
 {
     int32_t pixelFormatInt = 0;
     int32_t dataspaceInt = 0;
     if (hdiOutput_ != nullptr) {
-        int32_t ret = hdiOutput_->GetDisplayClientTargetProperty(pixelFormatInt, dataspaceInt);
+        int32_t ret = hdiOutput_->GetDisplayClientTargetProperty(pixelFormatInt, dataspaceInt, width, height);
         if (ret == GRAPHIC_DISPLAY_SUCCESS && pixelFormatInt >= GRAPHIC_PIXEL_FMT_CLUT8 &&
             pixelFormatInt < GRAPHIC_PIXEL_FMT_BUTT) {
             // Direct cast from int32_t to GraphicPixelFormat
@@ -1455,6 +1455,7 @@ void RSRenderComposer::UpdateTransactionData(std::shared_ptr<RSLayerTransactionD
 
     composerScreenInfo_ = transactionData->GetComposerScreenInfo();
     UpdateForSurfaceFps(transactionData->GetPipelineParam());
+    UpdateReadBackDisable(transactionData->GetPipelineParam());
 }
 
 void RSRenderComposer::UpdateForSurfaceFps(const PipelineParam& pipelineParam)
@@ -1484,6 +1485,15 @@ void RSRenderComposer::UpdateForSurfaceFps(const PipelineParam& pipelineParam)
                 pipelineParam.SurfaceFpsOpList[i].uniqueId);
             RSSurfaceFpsManager::GetInstance().UnregisterSurfaceFps(pipelineParam.SurfaceFpsOpList[i].surfaceNodeId);
         }
+    }
+}
+
+void RSRenderComposer::UpdateReadBackDisable(const PipelineParam& pipelineParam)
+{
+    if (hdiOutput_->GetReadBackDisabled() != pipelineParam.hasPrivacyLayer) {
+        HLOGI("SetReadBackDisable changed, screenId:%{public}" PRIu64 ", readBackDisabled:%{public}d -> %{public}d",
+            screenId_, hdiOutput_->GetReadBackDisabled(), pipelineParam.hasPrivacyLayer);
+        hdiOutput_->SetReadBackDisable(pipelineParam.hasPrivacyLayer);
     }
 }
 

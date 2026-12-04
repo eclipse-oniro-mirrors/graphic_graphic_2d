@@ -78,7 +78,7 @@ enum class RSIServiceToRenderConnectionInterfaceCode : CodeUnderlyingType {
     SET_BRIGHTNESS_INFO_CHANGE_CALLBACK = 0x00E007,
     SET_UI_MODE_3D = 0x00E008,
     SET_FORCE_REFRESH = 0x00F000,
-    CREATE_PIXEL_MAP_FROM_SURFACE = 0x00F001,
+    // 0x00F001 was CREATE_PIXEL_MAP_FROM_SURFACE; reserved, profiler recordings store raw code values
     SET_LAYER_TOP = 0x00F002,
     REGISTER_UIEXTENSION_CALLBACK = 0x00F003,
     SET_VMA_CACHE_STATUS = 0x00F005,
@@ -93,7 +93,9 @@ enum class RSIServiceToRenderConnectionInterfaceCode : CodeUnderlyingType {
     SET_APS_CONFIG_PARAMS = 0x00F016,
     NOTIFY_WINDOW_MODE_TYPE_EVENT = 0x00F017,
     AUTHORIZE_UIEXTENSION_PID = 0x00F018,
+    CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER = 0x00F019,
     SEND_TRANSFER = 0x00F100,
+    RELEASE_GPU_MEMORY = 0x00F101,
 };
 
 } // namespace Rosen

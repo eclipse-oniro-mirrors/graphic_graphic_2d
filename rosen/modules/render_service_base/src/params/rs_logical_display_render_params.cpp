@@ -53,6 +53,12 @@ void RSLogicalDisplayRenderParams::OnSync(const std::unique_ptr<RSRenderParams>&
     targetLogicalDisplayRenderParam->offsetY_ = offsetY_;
     targetLogicalDisplayRenderParam->fixedWidth_ = fixedWidth_;
     targetLogicalDisplayRenderParam->fixedHeight_ = fixedHeight_;
+    targetLogicalDisplayRenderParam->isWindowRecordConfigured_ = isWindowRecordConfigured_;
+    targetLogicalDisplayRenderParam->windowRecordRenderFit_ = windowRecordRenderFit_;
+    targetLogicalDisplayRenderParam->recordSurfaceDrawables_ = recordSurfaceDrawables_;
+    targetLogicalDisplayRenderParam->recordWhiteListIds_ = recordWhiteListIds_;
+    targetLogicalDisplayRenderParam->recordAnimationActive_ = recordAnimationActive_;
+    targetLogicalDisplayRenderParam->isOnVirtualScreen_ = isOnVirtualScreen_;
     targetLogicalDisplayRenderParam->hasDstAlphaBlendModeNode_ = hasDstAlphaBlendModeNode_;
 
     RSRenderParams::OnSync(target);

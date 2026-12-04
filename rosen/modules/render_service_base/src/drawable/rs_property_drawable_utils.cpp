@@ -428,7 +428,7 @@ void RSPropertyDrawableUtils::DrawForegroundFilter(RSPaintFilterCanvas& canvas,
 }
 
 void RSPropertyDrawableUtils::DrawColorFilter(
-    Drawing::Canvas* canvas, const std::shared_ptr<Drawing::ColorFilter>& colorFilter)
+    Drawing::Canvas* canvas, const std::shared_ptr<Drawing::ColorFilter>& colorFilter, bool isColorMatrixFilter)
 {
     if (canvas == nullptr) {
         ROSEN_LOGE("RSPropertyDrawableUtils::DrawColorFilter canvas is null");
@@ -452,121 +452,14 @@ void RSPropertyDrawableUtils::DrawColorFilter(
     auto clipBounds = canvas->GetLocalClipBounds();
     Drawing::AutoCanvasRestore acr(*canvas, false);
     Drawing::SaveLayerOps slo(&clipBounds, &brush, Drawing::SaveLayerOps::Flags::INIT_WITH_PREVIOUS);
-    canvas->SaveLayer(slo);
-}
-
-void RSPropertyDrawableUtils::DrawPixelStretch(Drawing::Canvas* canvas,
-    const std::optional<Vector4f>& pixelStretch, const RectF& boundsRect,
-    const bool boundsGeoValid, const Drawing::TileMode pixelStretchTileMode)
-{
-    if (!pixelStretch.has_value()) {
-        ROSEN_LOGD("RSPropertyDrawableUtils::DrawPixelStretch pixelStretch has no value");
-        return;
+    auto* paintFilterCanvas = static_cast<RSPaintFilterCanvas*>(canvas);
+    if (isColorMatrixFilter) {
+        paintFilterCanvas->SaveAlpha();
+        paintFilterCanvas->SetAlpha(1.0f);
     }
-    if (std::isinf(pixelStretch->x_) || std::isinf(pixelStretch->y_) ||
-        std::isinf(pixelStretch->z_) || std::isinf(pixelStretch->w_)) {
-        ROSEN_LOGD("RSPropertyDrawableUtils::DrawPixelStretch skip original pixelStretch");
-        return;
-    }
-    auto surface = canvas->GetSurface();
-    if (surface == nullptr) {
-        ROSEN_LOGE("RSPropertyDrawableUtils::DrawPixelStretch surface null");
-        return;
-    }
-
-    /*  Calculates the relative coordinates of the clipbounds
-        with respect to the origin of the current canvas coordinates */
-    Drawing::Matrix worldToLocalMat;
-    if (!canvas->GetTotalMatrix().Invert(worldToLocalMat)) {
-        ROSEN_LOGE("RSPropertyDrawableUtils::DrawPixelStretch get invert matrix failed.");
-        return;
-    }
-    Drawing::Rect localClipBounds;
-    canvas->Save();
-    canvas->ClipRect(Rect2DrawingRect(boundsRect), Drawing::ClipOp::INTERSECT, false);
-    auto tmpBounds = canvas->GetDeviceClipBounds();
-    RS_OPTIONAL_TRACE_NAME_FMT_LEVEL(TRACE_LEVEL_TWO,
-        "RSPropertyDrawableUtils::DrawPixelStretch, tmpBounds: %s", tmpBounds.ToString().c_str());
-    canvas->Restore();
-    Drawing::Rect clipBounds(
-        tmpBounds.GetLeft(), tmpBounds.GetTop(), tmpBounds.GetRight() - 1, tmpBounds.GetBottom() - 1);
-    Drawing::Rect fClipBounds(clipBounds.GetLeft(), clipBounds.GetTop(), clipBounds.GetRight(), clipBounds.GetBottom());
-
-    if (!worldToLocalMat.MapRect(localClipBounds, fClipBounds)) {
-        ROSEN_LOGE("RSPropertyDrawableUtils::DrawPixelStretch map rect failed.");
-        return;
-    }
-    auto bounds = Rect2DrawingRect(boundsRect);
-    if (!bounds.Intersect(localClipBounds)) {
-        ROSEN_LOGE("RSPropertyDrawableUtils::DrawPixelStretch intersect clipbounds failed");
-        return;
-    }
-
-    auto scaledBounds = Drawing::Rect(bounds.GetLeft() - pixelStretch->x_, bounds.GetTop() - pixelStretch->y_,
-        bounds.GetRight() + pixelStretch->z_, bounds.GetBottom() + pixelStretch->w_);
-    if (!scaledBounds.IsValid() || !bounds.IsValid() || !clipBounds.IsValid()) {
-        ROSEN_LOGE("RSPropertyDrawableUtils::DrawPixelStretch invalid scaled bounds");
-        return;
-    }
-
-    Drawing::RectI rectI(static_cast<int>(fClipBounds.GetLeft()), static_cast<int>(fClipBounds.GetTop()),
-        static_cast<int>(fClipBounds.GetRight()), static_cast<int>(fClipBounds.GetBottom()));
-    auto image = surface->GetImageSnapshot(rectI);
-    if (image == nullptr) {
-        ROSEN_LOGE("RSPropertyDrawableUtils::DrawPixelStretch image null");
-        return;
-    }
-
-    Drawing::Brush brush;
-    Drawing::Matrix inverseMat;
-    Drawing::Matrix rotateMat;
-    if (boundsGeoValid) {
-        auto transMat = canvas->GetTotalMatrix();
-        /* transMat.getSkewY() is the sin of the rotation angle(sin0 = 0,sin90 =1 sin180 = 0,sin270 = -1),
-            if transMat.getSkewY() is not 0 or -1 or 1,the rotation angle is not a multiple of 90,not Stretch*/
-        auto skewY = transMat.Get(Drawing::Matrix::SKEW_Y);
-        if (ROSEN_EQ(skewY, 0.f) || ROSEN_EQ(skewY, 1.f) || ROSEN_EQ(skewY, -1.f)) {
-        } else {
-            ROSEN_LOGD("rotate degree is not 0 or 90 or 180 or 270,return.");
-            return;
-        }
-        rotateMat.SetScale(transMat.Get(Drawing::Matrix::SCALE_X), transMat.Get(Drawing::Matrix::SCALE_Y));
-        rotateMat.Set(Drawing::Matrix::SKEW_X, transMat.Get(Drawing::Matrix::SKEW_X));
-        rotateMat.Set(Drawing::Matrix::SKEW_Y, transMat.Get(Drawing::Matrix::SKEW_Y));
-        rotateMat.PreTranslate(-bounds.GetLeft(), -bounds.GetTop());
-        rotateMat.PostTranslate(bounds.GetLeft(), bounds.GetTop());
-
-        Drawing::Rect transBounds;
-        rotateMat.MapRect(transBounds, bounds);
-        rotateMat.Set(Drawing::Matrix::TRANS_X, bounds.GetLeft() - transBounds.GetLeft());
-        rotateMat.Set(Drawing::Matrix::TRANS_Y, bounds.GetTop() - transBounds.GetTop());
-        if (!rotateMat.Invert(inverseMat)) {
-            ROSEN_LOGE("RSPropertyDrawableUtils::DrawPixelStretch get invert matrix failed.");
-        }
-    }
-
-    Drawing::AutoCanvasRestore acr(*canvas, true);
-    canvas->Translate(bounds.GetLeft(), bounds.GetTop());
-    Drawing::SamplingOptions samplingOptions;
-    constexpr static float EPS = 1e-5f;
-    if (pixelStretch->x_ > EPS || pixelStretch->y_ > EPS || pixelStretch->z_ > EPS || pixelStretch->w_ > EPS) {
-        brush.SetShaderEffect(Drawing::ShaderEffect::CreateImageShader(
-            *image, pixelStretchTileMode, pixelStretchTileMode, samplingOptions, inverseMat));
-        canvas->AttachBrush(brush);
-        canvas->DrawRect(Drawing::Rect(-pixelStretch->x_, -pixelStretch->y_,
-            -pixelStretch->x_ + scaledBounds.GetWidth(), -pixelStretch->y_ + scaledBounds.GetHeight()));
-        canvas->DetachBrush();
-    } else {
-        inverseMat.PostScale(
-            scaledBounds.GetWidth() / bounds.GetWidth(), scaledBounds.GetHeight() / bounds.GetHeight());
-        brush.SetShaderEffect(Drawing::ShaderEffect::CreateImageShader(
-            *image, pixelStretchTileMode, pixelStretchTileMode, samplingOptions, inverseMat));
-
-        canvas->Translate(-pixelStretch->x_, -pixelStretch->y_);
-        canvas->AttachBrush(brush);
-        canvas->DrawRect(Drawing::Rect(pixelStretch->x_, pixelStretch->y_, pixelStretch->x_ + bounds.GetWidth(),
-            pixelStretch->y_ + bounds.GetHeight()));
-        canvas->DetachBrush();
+    paintFilterCanvas->SaveLayer(slo);
+    if (isColorMatrixFilter) {
+        paintFilterCanvas->RestoreAlpha();
     }
 }
 

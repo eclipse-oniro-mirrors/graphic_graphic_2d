@@ -81,8 +81,6 @@ public:
     bool FirstFrameHasEffectChildren() const override;
     void MarkClearFilterCacheIfEffectChildrenChanged() override;
 
-    void MarkFilterDebugEnabled();
-
     void UpdateChildHasVisibleEffectWithoutEmptyRect();
 
     bool ChildHasVisibleEffectWithoutEmptyRect() const

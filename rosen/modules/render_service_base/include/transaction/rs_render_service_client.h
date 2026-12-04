@@ -125,8 +125,10 @@ public:
 
     int32_t GetPixelMapByProcessId(std::vector<PixelMapInfo>& pixelMapInfoVector, pid_t pid);
 
-    std::shared_ptr<Media::PixelMap> CreatePixelMapFromSurfaceId(uint64_t surfaceid,
-        const Rect &srcRect, bool transformEnabled = false);
+#ifndef ROSEN_CROSS_PLATFORM
+    std::shared_ptr<Media::PixelMap> CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+        const Rect& srcRect, GraphicTransformType transform, bool transformEnabled);
+#endif
 
     ScreenId GetDefaultScreenId();
     ScreenId GetActiveScreenId();
@@ -252,7 +254,7 @@ public:
     MemoryGraphic GetMemoryGraphic(int pid);
 
     std::vector<MemoryGraphic> GetMemoryGraphics();
-    
+
     std::vector<MemoryGraphic> GetMemoryGraphicsByRenderPid(int32_t renderPid);
 #endif // !ROSEN_ARKUI_X
     bool GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize);
@@ -440,6 +442,8 @@ public:
     bool SetVirtualScreenStatus(ScreenId id, VirtualScreenStatus screenStatus);
 
     void NotifyScreenSwitched();
+
+    void ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type);
 
     int32_t RegisterSelfDrawingNodeRectChangeCallback(
         const RectConstraint& constraint, const SelfDrawingNodeRectChangeCallback& callback);

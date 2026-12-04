@@ -15,8 +15,6 @@
 
 #include "gtest/gtest.h"
 
-#include <algorithm>
-
 #include "animation/rs_render_curve_animation.h"
 #include "params/rs_render_params.h"
 #include "pipeline/rs_base_render_node.h"
@@ -253,13 +251,13 @@ HWTEST_F(RSBaseRenderNodeTest, SetIsOnTheTree002, TestSize.Level1)
 HWTEST_F(RSBaseRenderNodeTest, AddCrossParentChildTest001, TestSize.Level1)
 {
     int32_t index = 1;
-    int32_t defaultIndex = 0;
+    int32_t index_ = 0;
     std::shared_ptr<RSSurfaceRenderNode> child = nullptr;
     std::shared_ptr<RSSurfaceRenderNode> child_;
     auto node = std::make_shared<RSBaseRenderNode>(id, context);
     EXPECT_NE(node, nullptr);
     node->AddCrossParentChild(child, index);
-    node->AddCrossParentChild(child_, defaultIndex);
+    node->AddCrossParentChild(child_, index_);
 }
 
 /**
@@ -595,6 +593,7 @@ HWTEST_F(RSBaseRenderNodeTest, SetStaticCached, TestSize.Level1)
     node->stagingRenderParams_ = std::make_unique<RSRenderParams>(0);
     EXPECT_NE(node->stagingRenderParams_, nullptr);
     bool isStaticCached = true;
+    node->InitRenderParams();
     node->SetStaticCached(isStaticCached);
     ASSERT_TRUE(node->isStaticCached_);
 
@@ -650,7 +649,7 @@ HWTEST_F(RSBaseRenderNodeTest, SetContainBootAnimation, TestSize.Level1)
     auto node = std::make_shared<RSBaseRenderNode>(id, context);
     bool isContainBootAnimation = true;
     node->SetContainBootAnimation(isContainBootAnimation);
-    ASSERT_FALSE(node->isContainBootAnimation_);
+    ASSERT_TRUE(node->isContainBootAnimation_);
 }
 
 /**
@@ -712,7 +711,6 @@ HWTEST_F(RSBaseRenderNodeTest, ResetParent, TestSize.Level1)
 HWTEST_F(RSBaseRenderNodeTest, DumpTree001, TestSize.Level1)
 {
     auto node = std::make_shared<RSBaseRenderNode>(id, context);
-    node->stagingRenderParams_ = std::make_unique<RSRenderParams>(id);
     int32_t depth = 0;
     std::string out = "string";
     node->DumpTree(depth, out);
@@ -728,7 +726,6 @@ HWTEST_F(RSBaseRenderNodeTest, DumpTree001, TestSize.Level1)
 HWTEST_F(RSBaseRenderNodeTest, DumpTree002, TestSize.Level1)
 {
     auto node = std::make_shared<RSBaseRenderNode>(id, context);
-    node->stagingRenderParams_ = std::make_unique<RSRenderParams>(id);
     int32_t depth = 0;
     std::string out = "";
     node->oldDirty_ = DEFAULT_RECT;
@@ -935,7 +932,7 @@ HWTEST_F(RSBaseRenderNodeTest, Animate001, TestSize.Level1)
     int64_t leftDelayTime = 0;
     int64_t nextFrameTime = 0;
     node->Animate(timestamp, leftDelayTime, nextFrameTime, period, isDisplaySyncEnabled);
- 
+
     node->displaySync_ = std::make_unique<RSRenderDisplaySync>(1);
     node->displaySync_->SetExpectedFrameRateRange({0, 120, 60});
     node->displaySync_->timestamp_ = 1000000000;
@@ -944,14 +941,14 @@ HWTEST_F(RSBaseRenderNodeTest, Animate001, TestSize.Level1)
     node->displaySync_->vsyncTriggerCount_ = 1;
     node->displaySync_->skipPeriodCount_ = 2;
     node->displaySync_->skipPeriodCountNeedUpdate_ = false;
- 
+
     timestamp = 1016666666;
     period = 8333333;
     leftDelayTime = 1;
     nextFrameTime = 1;
     node->Animate(timestamp, leftDelayTime, nextFrameTime, period, isDisplaySyncEnabled);
     EXPECT_EQ(leftDelayTime, 1);
- 
+
     ASSERT_TRUE(true);
 }
 
@@ -965,10 +962,10 @@ HWTEST_F(RSBaseRenderNodeTest, Animate002, TestSize.Level1)
 {
     auto node = std::make_shared<RSBaseRenderNode>(id, context);
     ASSERT_NE(node, nullptr);
- 
+
     node->displaySync_ = std::make_unique<RSRenderDisplaySync>(1);
     ASSERT_NE(node->displaySync_, nullptr);
- 
+
     node->displaySync_->SetExpectedFrameRateRange({0, 120, 5});
     node->displaySync_->timestamp_ = 1000000000;
     node->displaySync_->currentPeriod_ = 16666666;
@@ -976,21 +973,24 @@ HWTEST_F(RSBaseRenderNodeTest, Animate002, TestSize.Level1)
     node->displaySync_->vsyncTriggerCount_ = 60;
     node->displaySync_->skipPeriodCount_ = 12;
     node->displaySync_->skipPeriodCountNeedUpdate_ = true;
- 
+
     auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
     auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
     auto property2 = std::make_shared<RSRenderAnimatableProperty<float>>(1.0f);
     auto renderCurveAnimation = std::make_shared<RSRenderCurveAnimation>(
         ANIMATION_ID, PROPERTY_ID, property, property1, property2);
     node->AddAnimation(renderCurveAnimation);
- 
+
     int64_t timestamp = 1016666666;
     int64_t period = 16666666;
     bool isDisplaySyncEnabled = true;
     int64_t minLeftDelayTime = 1;
     int64_t nextFrameTime = 0;
+    if (!node->animationManager_) {
+        node->animationManager_ = std::make_shared<RSAnimationManager>();
+    }
     node->Animate(timestamp, minLeftDelayTime, nextFrameTime, period, isDisplaySyncEnabled);
- 
+
     EXPECT_EQ(minLeftDelayTime, 0);
 }
 
@@ -1084,7 +1084,7 @@ HWTEST_F(RSBaseRenderNodeTest, UpdateRenderStatus, TestSize.Level1)
     auto node = std::make_shared<RSBaseRenderNode>(id, context);
     RectI dirtyRegion(1, 1, 1, 1);
     bool isPartialRenderEnabled = false;
-    node->UpdateRenderStatus(dirtyRegion, isPartialRenderEnabled);
+    ASSERT_FALSE(node->UpdateRenderStatus(dirtyRegion, isPartialRenderEnabled));
 
     isPartialRenderEnabled = true;
     ASSERT_TRUE(node->UpdateRenderStatus(dirtyRegion, isPartialRenderEnabled));
@@ -1219,73 +1219,5 @@ HWTEST_F(RSBaseRenderNodeTest, UpdateAlwaysInvisibleNoDirty001, TestSize.Level1)
     EXPECT_FALSE(node->isLastVisible_);
     // dirtyStatus_ should be CLEAN (SetClean called in early-return path)
     EXPECT_EQ(node->dirtyStatus_, RSRenderNode::NodeDirty::CLEAN);
-}
-
-/**
- * @tc.name: CollectAllChildrenCycleSafe001
- * @tc.desc: A cyclic node tree can be built via AddChild (a child is also an ancestor, e.g. by
- *           external commands). CollectAllChildren must detect the re-entry and stop that branch
- *           instead of recursing until stack overflow; each reachable node is collected once.
- * @tc.type: FUNC
- */
-HWTEST_F(RSBaseRenderNodeTest, CollectAllChildrenCycleSafe001, TestSize.Level1)
-{
-    // build nodeA -> nodeB, then nodeB -> nodeA closes the cycle nodeA -> nodeB -> nodeA
-    auto nodeA = std::make_shared<RSBaseRenderNode>(id, context);
-    auto nodeB = std::make_shared<RSBaseRenderNode>(id + 1, context);
-    nodeA->AddChild(nodeB, -1);
-    nodeB->AddChild(nodeA, -1);
-    nodeA->GenerateFullChildrenList();
-    nodeB->GenerateFullChildrenList();
-
-    // without cycle guard this recursed nodeA -> nodeB -> nodeA ... until stack overflow
-    std::vector<NodeId> nodeIds;
-    nodeA->CollectAllChildren(nodeA, nodeIds);
-
-    EXPECT_EQ(nodeIds.size(), 2); // each reachable node collected exactly once
-    EXPECT_EQ(nodeIds.front(), nodeA->GetId());
-    for (auto nodeId : { nodeA->GetId(), nodeB->GetId() }) {
-        EXPECT_EQ(std::count(nodeIds.begin(), nodeIds.end(), nodeId), 1);
-    }
-
-    // traversal guard flags must be reset after the traversal, a second call gets the same result
-    std::vector<NodeId> nodeIdsAgain;
-    nodeA->CollectAllChildren(nodeA, nodeIdsAgain);
-    EXPECT_EQ(nodeIdsAgain, nodeIds);
-}
-
-/**
- * @tc.name: CollectAllChildrenCycleSafe002
- * @tc.desc: Same as CollectAllChildrenCycleSafe001 but with a deeper cycle nodeA -> nodeB ->
- *           nodeC -> nodeA; the traversal must terminate and collect each node exactly once.
- * @tc.type: FUNC
- */
-HWTEST_F(RSBaseRenderNodeTest, CollectAllChildrenCycleSafe002, TestSize.Level1)
-{
-    // build nodeA -> nodeB -> nodeC, then nodeC -> nodeA closes the cycle
-    auto nodeA = std::make_shared<RSBaseRenderNode>(id, context);
-    auto nodeB = std::make_shared<RSBaseRenderNode>(id + 1, context);
-    auto nodeC = std::make_shared<RSBaseRenderNode>(id + 2, context);
-    nodeA->AddChild(nodeB, -1);
-    nodeB->AddChild(nodeC, -1);
-    nodeC->AddChild(nodeA, -1);
-    nodeA->GenerateFullChildrenList();
-    nodeB->GenerateFullChildrenList();
-    nodeC->GenerateFullChildrenList();
-
-    // without cycle guard this recursed nodeA -> nodeB -> nodeC -> nodeA ... until stack overflow
-    std::vector<NodeId> nodeIds;
-    nodeA->CollectAllChildren(nodeA, nodeIds);
-
-    EXPECT_EQ(nodeIds.size(), 3); // each reachable node collected exactly once
-    EXPECT_EQ(nodeIds.front(), nodeA->GetId());
-    for (auto nodeId : { nodeA->GetId(), nodeB->GetId(), nodeC->GetId() }) {
-        EXPECT_EQ(std::count(nodeIds.begin(), nodeIds.end(), nodeId), 1);
-    }
-
-    // traversal guard flags must be reset after the traversal, a second call gets the same result
-    std::vector<NodeId> nodeIdsAgain;
-    nodeA->CollectAllChildren(nodeA, nodeIdsAgain);
-    EXPECT_EQ(nodeIdsAgain, nodeIds);
 }
 } // namespace OHOS::Rosen

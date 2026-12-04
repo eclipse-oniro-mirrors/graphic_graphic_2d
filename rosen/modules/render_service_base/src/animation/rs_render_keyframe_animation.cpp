@@ -27,6 +27,16 @@ RSRenderKeyframeAnimation::RSRenderKeyframeAnimation(AnimationId id, const Prope
     : RSRenderPropertyAnimation(id, propertyId, originValue)
 {}
 
+size_t RSRenderKeyframeAnimation::GetMemorySize() const
+{
+    size_t total = RSRenderAnimation::GetMemorySize();
+    total += keyframes_.capacity() * sizeof(decltype(keyframes_)::value_type);
+    total += durationKeyframes_.capacity() * sizeof(decltype(durationKeyframes_)::value_type);
+    // Keyframe values/interpolators are shared_ptrs and may be shared, so their
+    // pointees are not counted here.
+    return total;
+}
+
 void RSRenderKeyframeAnimation::DumpAnimationInfo(std::string& out) const
 {
     out.append("Type:RSRenderKeyframeAnimation");

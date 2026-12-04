@@ -26,6 +26,7 @@
 #include "feature/ui_capture/rs_divided_ui_capture.h"
 #include "pipeline/rs_render_thread.h"
 #include "ui/rs_proxy_node.h"
+#include "ui/rs_ui_director.h"
 #include "platform/common/rs_log.h"
 #include "render/rs_typeface_cache.h"
 #include "utils/typeface_map.h"
@@ -748,11 +749,13 @@ std::shared_ptr<VSyncReceiver> RSInterfaces::CreateVSyncReceiver(
     return renderServiceClient_->CreateVSyncReceiver(name, looper, id, windowNodeId, fromXcomponent);
 }
 
-std::shared_ptr<Media::PixelMap> RSInterfaces::CreatePixelMapFromSurfaceId(uint64_t surfaceId,
-    const Rect &srcRect, bool transformEnabled)
+#ifndef ROSEN_CROSS_PLATFORM
+std::shared_ptr<Media::PixelMap> RSInterfaces::CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+    const Rect& srcRect, GraphicTransformType transform, bool transformEnabled)
 {
-    return renderServiceClient_->CreatePixelMapFromSurfaceId(surfaceId, srcRect, transformEnabled);
+    return renderServiceClient_->CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, transform, transformEnabled);
 }
+#endif
 
 int32_t RSInterfaces::GetScreenHDRCapability(ScreenId id, RSScreenHDRCapability& screenHdrCapability)
 {
@@ -894,6 +897,17 @@ int32_t RSInterfaces::RegisterFirstFrameCommitCallback(const FirstFrameCommitCal
 int32_t RSInterfaces::UnRegisterFirstFrameCommitCallback()
 {
     return renderServiceClient_->RegisterFirstFrameCommitCallback(nullptr);
+}
+
+void RSInterfaces::RegisterUIContextMessageCallbacks(
+    const UIContextMessageCallback& messageReceivedCallback, const UIContextMessageCallback& messageProcessedCallback)
+{
+    RSUIDirector::SetUIContextMessageCallbacks(messageReceivedCallback, messageProcessedCallback);
+}
+
+void RSInterfaces::UnRegisterUIContextMessageCallbacks()
+{
+    RSUIDirector::ClearUIContextMessageCallbacks();
 }
 
 int32_t RSInterfaces::RegisterExposedEventCallback(
@@ -1223,6 +1237,13 @@ void RSInterfaces::NotifyScreenSwitched()
 
 void RSInterfaces::SetWindowContainer(NodeId nodeId, bool value)
 {
+}
+
+void RSInterfaces::ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type)
+{
+    ROSEN_LOGI("ReleaseGpuMemory nodeId:%{public}" PRIu64 ", type:%{public}d",
+        surfaceNodeId, static_cast<int>(type));
+    renderServiceClient_->ReleaseGpuMemory(surfaceNodeId, type);
 }
 
 int32_t RSInterfaces::RegisterSelfDrawingNodeRectChangeCallback(

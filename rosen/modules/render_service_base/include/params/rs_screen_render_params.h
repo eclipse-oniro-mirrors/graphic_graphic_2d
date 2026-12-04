@@ -17,6 +17,7 @@
 #define RENDER_SERVICE_BASE_PARAMS_RS_SCREEN_RENDER_PARAMS_H
 
 #include <memory>
+#include <unordered_set>
 
 #include "common/rs_macros.h"
 #include "common/rs_occlusion_region.h"
@@ -35,6 +36,11 @@ class RSB_EXPORT RSScreenRenderParams : public RSRenderParams {
 public:
     explicit RSScreenRenderParams(NodeId id);
     ~RSScreenRenderParams() override = default;
+
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
     void OnSync(const std::unique_ptr<RSRenderParams>& target) override;
 
@@ -75,6 +81,11 @@ public:
     {
         return isMirrorScreen_;
     }
+    bool HasWindowRecordDisplay() const
+    {
+        return hasWindowRecordDisplay_;
+    }
+    void SetHasWindowRecordDisplay(bool hasWindowRecordDisplay);
     bool IsFirstVisitCrossNodeDisplay() const
     {
         return isFirstVisitCrossNodeDisplay_;
@@ -294,6 +305,7 @@ private:
     uint32_t childDisplayCount_ = 0;
     HdrStatus screenHDRStatus_ = HdrStatus::NO_HDR;
     bool isMirrorScreen_ = false;
+    bool hasWindowRecordDisplay_ = false;
     bool isFirstVisitCrossNodeDisplay_ = false;
     bool hasChildCrossNode_ = false;
     bool isMainAndLeashSurfaceDirty_ = false;

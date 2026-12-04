@@ -61,6 +61,8 @@ public:
             case RSNGEffectType::INVALID: return "Invalid";
             case RSNGEffectType::NONE: return "None";
             case RSNGEffectType::BLUR: return "Blur";
+            case RSNGEffectType::PIXEL_STRETCH: return "PixelStretch";
+            case RSNGEffectType::PIXEL_STRETCH_PERCENT: return "PixelStretchPercent";
             case RSNGEffectType::DISPLACEMENT_DISTORT: return "DispDistort";
             case RSNGEffectType::SOUND_WAVE: return "SoundWave";
             case RSNGEffectType::EDGE_LIGHT: return "EdgeLight";
@@ -150,6 +152,9 @@ public:
             case RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER: return "ColorfulBrightnessBlender";
             case RSNGEffectType::BRIGHTNESS_BLENDER: return "BrightnessBlender";
             case RSNGEffectType::HDR_DARKEN_BLENDER: return "HdrDarkenBlender";
+            // names must match the GE params name= registry (GetFilterTypeFromString)
+            case RSNGEffectType::STICKER_LASER_SHADER: return "StickerLaser";
+            case RSNGEffectType::STICKER_EMBOSS_FILTER: return "StickerEmbossFilter";
             default: return "UNKNOWN";
         }
     }
@@ -271,6 +276,81 @@ public:
     virtual uint32_t CalculateHash() = 0;
     virtual void CalculateHashInner(uint32_t& hash) = 0;
     virtual bool CanSkipFrame() = 0;
+
+    // Recursively marshal type + properties for the effect chain (no end marker).
+    // Marshalling calls this, then writes end marker + optional trailer at head level.
+    virtual bool MarshalEffects(Parcel& parcel) const { return true; }
+
+    // Per-effect trailer data (additive, default no-op).
+    virtual uint32_t GetTrailerFlags() const { return 0; }
+    virtual bool OnMarshalTrailerData(Parcel& parcel, uint32_t flags) const { return true; }
+    [[nodiscard]] virtual bool OnUnmarshalTrailerData(Parcel& parcel, uint32_t flags) { return true; }
+
+    bool HasTrailersInChain() const
+    {
+        auto current = this;
+        while (current) {
+            if (current->GetTrailerFlags() != 0) {
+                return true;
+            }
+            current = current->nextEffect_.get();
+        }
+        return false;
+    }
+
+    bool MarshalTrailers(Parcel& parcel) const
+    {
+        uint32_t count = static_cast<uint32_t>(GetEffectCount());
+        if (!RSMarshallingHelper::Marshalling(parcel, count)) {
+            return false;
+        }
+        auto current = this;
+        for (uint32_t i = 0; i < count && current; i++) {
+            uint32_t flags = current->GetTrailerFlags();
+            if (!RSMarshallingHelper::Marshalling(parcel, flags)) {
+                return false;
+            }
+            if (!current->OnMarshalTrailerData(parcel, flags)) {
+                return false;
+            }
+            current = current->GetNext().get();
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool UnmarshalTrailers(Parcel& parcel)
+    {
+        uint32_t count = 0;
+        if (!RSMarshallingHelper::Unmarshalling(parcel, count)) {
+            return false;
+        }
+        auto current = this;
+        for (uint32_t i = 0; i < count && current; i++) {
+            uint32_t flags = 0;
+            if (!RSMarshallingHelper::Unmarshalling(parcel, flags)) {
+                return false;
+            }
+            // Reject unknown trailer flags to avoid silent data corruption
+            if (flags & ~TRAILER_FLAGS_SUPPORTED) {
+                return false;
+            }
+            if (!current->OnUnmarshalTrailerData(parcel, flags)) {
+                return false;
+            }
+            current = current->GetNext().get();
+        }
+        return true;
+    }
+
+    // Memory DFX: CPU-heap bytes of the concrete effect object. The default only
+    // knows the base-class size; concrete types get the exact size via the
+    // RSNGRenderEffectTemplate override (its property tags are stored inline in
+    // the object, so sizeof(*this) already covers them; their pointees are counted
+    // by the owning modifier properties, NOT here, to avoid double-counting).
+    virtual size_t GetMemorySize() const
+    {
+        return sizeof(Derived);
+    }
 
     bool ContainsType(RSNGEffectType type)
     {
@@ -407,7 +487,7 @@ public:
         Getter<Tag>()->Dump(out);
     }
 
-    bool Marshalling(Parcel& parcel) const override
+    bool MarshalEffects(Parcel& parcel) const override
     {
         auto count = Base::GetEffectCount();
         if (count >= Base::EFFECT_COUNT_LIMIT) {
@@ -427,9 +507,35 @@ public:
         }
 
         if (Base::nextEffect_) {
-            return Base::nextEffect_->Marshalling(parcel);
+            return Base::nextEffect_->MarshalEffects(parcel);
+        }
+        return true;
+    }
+
+    /* Effect chain wire format:
+     *   No trailer:  [type1][props1]...[typeN][propsN][END_OF_CHAIN]
+     *   With trailer: [type1][props1]...[typeN][propsN][END_OF_EFFECTS]
+     *                  [num_effects:u32][flags:u32][trailer_data]...  (per effect, head→tail)
+     *                  [END_OF_CHAIN]
+     * MarshalEffects writes type+props recursively (no end marker).
+     * Marshalling calls MarshalEffects, then writes END_OF_EFFECTS + trailer + END_OF_CHAIN
+     * at head level (full chain visible). Old clients without trailer write END_OF_CHAIN
+     * directly; new servers handle both formats.
+     */
+    bool Marshalling(Parcel& parcel) const override
+    {
+        if (!MarshalEffects(parcel)) {
+            return false;
         }
 
+        if (this->HasTrailersInChain()) {
+            if (!RSMarshallingHelper::Marshalling(parcel, END_OF_EFFECTS)) {
+                return false;
+            }
+            if (!this->MarshalTrailers(parcel)) {
+                return false;
+            }
+        }
         return RSMarshallingHelper::Marshalling(parcel, END_OF_CHAIN);
     }
 
@@ -506,6 +612,23 @@ public:
         }
         return isSkip;
     }
+ 
+    // Memory DFX: concrete-object size plus the whole nextEffect_ chain (each
+    // chained effect object is owned CPU heap referenced only from this chain).
+    // Property-tag pointees are excluded: they are attached as sub-properties and
+    // counted by the owning modifier's GetPropertySize to avoid double-counting.
+    size_t GetMemorySize() const override
+    {
+        size_t total = sizeof(*this);
+        auto current = Base::nextEffect_;
+        // EFFECT_COUNT_LIMIT bounds the walk so a malformed chain cannot hang a dump.
+        for (size_t count = 0; current && count < Base::EFFECT_COUNT_LIMIT; count++) {
+            total += current->GetMemorySize();
+            current = current->GetNext();
+        }
+        return total;
+    }
+
 protected:
     virtual bool CanCurrentFilterSkipFrame() override { return false; }
 

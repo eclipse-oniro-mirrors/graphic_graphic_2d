@@ -93,12 +93,10 @@ public:
         system::SetParameter("persist.rosen.debug.new_tunnel", oldValue_ ? "1" : "0");
         TunnelLayerParamTestAccess::SetNewTunnelEnabled(oldTunnelParamEnabled_);
     }
-
 private:
     bool oldValue_ = false;
     bool oldTunnelParamEnabled_ = false;
 };
-
 class BufferConsumerListener : public ::OHOS::IBufferConsumerListener {
 public:
     void OnBufferAvailable() override {}
@@ -1619,7 +1617,7 @@ HWTEST_F(RsRenderComposerTest, IsDropDirtyFrame_AllLayersMatch, TestSize.Level1)
     // Add multiple layers with matching size or uniRenderFlag=false
     for (int i = 0; i < 5; i++) {
         std::shared_ptr<RSRenderSurfaceLayer> layer = std::make_shared<RSRenderSurfaceLayer>();
-        layer->SetLayerSize({ 100, 100, 100, 100 }); // Matched size
+        layer->SetLayerSize({100, 100, 100, 100}); // Matched size
         layer->SetUniRenderFlag(true);
         layers.push_back(layer);
     }
@@ -2284,7 +2282,7 @@ HWTEST_F(RsRenderComposerTest, HandlePowerStatus_Offing, TestSize.Level1)
     rsRenderComposer_->HandlePowerStatus(ScreenPowerStatus::POWER_STATUS_OFFING);
     EXPECT_EQ(rsRenderComposer_->screenPowerStatus_.load(), ScreenPowerStatus::POWER_STATUS_OFFING);
 }
-
+ 
 /**
  * Function: HandlePowerStatus_NotOffing
  * Type: Function
@@ -2428,17 +2426,21 @@ HWTEST_F(RsRenderComposerTest, Redraw002, TestSize.Level1)
     GraphicColorGamut colorGamut = GRAPHIC_COLOR_GAMUT_SRGB;
     GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
     auto hdiOutput = HdiOutput::CreateHdiOutput(0);
-    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(testing::_, testing::_, testing::_))
+    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(testing::_, testing::_, testing::_, testing::_, testing::_))
         .WillRepeatedly(testing::Return(GRAPHIC_DISPLAY_NOT_SUPPORT));
     sptr<RSScreenProperty> property = new RSScreenProperty();
     auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(hdiOutput, property);
     tmpRsRenderComposer->hdiOutput_->SetHdiOutputDevice(hdiDeviceMock_);
-    bool ret = tmpRsRenderComposer->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers);
+    uint32_t targetWidth = 0;
+    uint32_t targetHeight = 0;
+    bool ret = tmpRsRenderComposer->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers,
+        targetWidth, targetHeight);
     EXPECT_FALSE(ret);
     tmpRsRenderComposer->Redraw(psurface, layers, hdiOutput);
-    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(testing::_, testing::_, testing::_))
+    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(testing::_, testing::_, testing::_, testing::_, testing::_))
         .WillRepeatedly(testing::Return(GRAPHIC_DISPLAY_SUCCESS));
-    ret = tmpRsRenderComposer->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers);
+    ret = tmpRsRenderComposer->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers,
+        targetWidth, targetHeight);
     EXPECT_TRUE(ret);
     tmpRsRenderComposer->Redraw(psurface, layers, hdiOutput);
 
@@ -2977,7 +2979,10 @@ HWTEST_F(RsRenderComposerTest, GetDisplayClientTargetProperty001, TestSize.Level
     GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
     auto hdiOutput = rsRenderComposer_->hdiOutput_;
     rsRenderComposer_->hdiOutput_ = nullptr;
-    bool ret = rsRenderComposer_->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers);
+    uint32_t targetWidth = 0;
+    uint32_t targetHeight = 0;
+    bool ret = rsRenderComposer_->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers,
+        targetWidth, targetHeight);
     EXPECT_EQ(pixelFormat, rsRenderComposer_->ComputeTargetPixelFormat(layers));
     EXPECT_FALSE(ret);
     rsRenderComposer_->hdiOutput_ = hdiOutput;
@@ -3585,6 +3590,92 @@ HWTEST_F(RsRenderComposerTest, CalculateDelayTime2, TestSize.Level1)
     EXPECT_GT(tmpRsRenderComposer->delayTime_, -1);
 
     tmpRsRenderComposer->uniRenderEngine_ = nullptr;
+}
+
+/**
+ * @tc.name: RecordTimestampForAS001
+ * @tc.desc: Test RecordTimestampForAS with status change
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RsRenderComposerTest, RecordTimestampForAS001, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(1u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    auto hgmHardwareUtil = tmpRsRenderComposer->hgmHardwareUtils_;
+
+    auto mgr = HgmCore::Instance().hgmFrameRateMgr_;
+    mgr->isAdaptive_.store(SupportASStatus::NOT_SUPPORT);
+    hgmHardwareUtil->RecordTimestampForAS(0);
+    ASSERT_TRUE(hgmHardwareUtil->asRecordRateParam_.frameTimestamps.empty());
+    ASSERT_GE(hgmHardwareUtil->asRecordRateParam_.highFpsFrameCount, 0);
+    ASSERT_FALSE(mgr->asStateForFps_.load());
+
+    mgr->isAdaptive_.store(SupportASStatus::SUPPORT_AS);
+    for (int i = 0; i < 6; i++) {
+        hgmHardwareUtil->RecordTimestampForAS(10000 * (i + 1));
+    }
+    for (int i = 0; i < 50; i++) {
+        hgmHardwareUtil->RecordTimestampForAS(10000 * (i + 7));
+    }
+    ASSERT_GE(hgmHardwareUtil->asRecordRateParam_.highFpsFrameCount, 50);
+    ASSERT_TRUE(mgr->asStateForFps_.load());
+    ASSERT_EQ(hgmHardwareUtil->asRecordRateParam_.frameTimestamps.size(), 6);
+
+    mgr->isAdaptive_.store(SupportASStatus::GAME_SCENE_SKIP);
+    hgmHardwareUtil->RecordTimestampForAS(570000);
+    ASSERT_TRUE(hgmHardwareUtil->asRecordRateParam_.frameTimestamps.empty());
+    ASSERT_EQ(hgmHardwareUtil->asRecordRateParam_.newIndex, 0);
+    ASSERT_EQ(hgmHardwareUtil->asRecordRateParam_.highFpsFrameCount, 0);
+    ASSERT_FALSE(mgr->asStateForFps_.load());
+}
+
+/**
+ * @tc.name: RecordTimestampForAS002
+ * @tc.desc: Test RecordTimestampForAS with SUPPORT_AS status and buffer management
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RsRenderComposerTest, RecordTimestampForAS002, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(1u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    auto hgmHardwareUtil = tmpRsRenderComposer->hgmHardwareUtils_;
+
+    auto mgr = HgmCore::Instance().hgmFrameRateMgr_;
+    mgr->isAdaptive_.store(SupportASStatus::SUPPORT_AS);
+    mgr->asStateForFps_.store(false);
+
+    for (int i = 0; i < 6; i++) {
+        hgmHardwareUtil->RecordTimestampForAS(10000 * i);
+    }
+    ASSERT_EQ(hgmHardwareUtil->asRecordRateParam_.frameTimestamps.size(), 6);
+    ASSERT_GE(hgmHardwareUtil->asRecordRateParam_.highFpsFrameCount, 0);
+    ASSERT_FALSE(mgr->asStateForFps_.load());
+
+    for (int i = 0; i < 50; i++) {
+        hgmHardwareUtil->RecordTimestampForAS(10000 * (i + 6));
+    }
+    ASSERT_EQ(hgmHardwareUtil->asRecordRateParam_.frameTimestamps.size(), 6);
+    ASSERT_GE(hgmHardwareUtil->asRecordRateParam_.highFpsFrameCount, 50);
+    ASSERT_TRUE(mgr->asStateForFps_.load());
+
+    for (int i = 0; i < 6; i++) {
+        hgmHardwareUtil->RecordTimestampForAS(10000 * (i + 56));
+    }
+    ASSERT_GE(hgmHardwareUtil->asRecordRateParam_.highFpsFrameCount, 50);
+    ASSERT_TRUE(mgr->asStateForFps_.load());
+
+    for (int i = 0; i < 6; i++) {
+        hgmHardwareUtil->RecordTimestampForAS(610000 + 30000 * (i + 1));
+    }
+    ASSERT_EQ(hgmHardwareUtil->asRecordRateParam_.frameTimestamps.size(), 6);
+    ASSERT_EQ(hgmHardwareUtil->asRecordRateParam_.highFpsFrameCount, 0);
+    ASSERT_FALSE(mgr->asStateForFps_.load());
 }
 
 /**
@@ -4489,24 +4580,42 @@ HWTEST_F(RsRenderComposerTest, ProcessComposerFrame_DoRepaintTrue, TestSize.Leve
  *                  3. call ProcessComposerFrame
  *                  4. verify readBackDisabled_ changed to true
  */
-HWTEST_F(RsRenderComposerTest, ProcessComposerFrame_HasPrivacyLayerChanged, TestSize.Level1)
+HWTEST_F(RsRenderComposerTest, UpdateReadBackDisable_HasPrivacyLayerChanged, TestSize.Level1)
 {
     auto output = std::make_shared<HdiOutput>(1u);
     output->Init();
     sptr<RSScreenProperty> property = new RSScreenProperty();
     auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
 
-    std::shared_ptr<RSRenderSurfaceLayer> layer = std::make_shared<RSRenderSurfaceLayer>();
-    layer->SetLayerSize({ 100, 100, 100, 100 });
-    layer->SetUniRenderFlag(false);
-    tmpRsRenderComposer->rsRenderComposerContext_->AddRSRenderLayer(1, layer);
-
     PipelineParam param;
     param.hasPrivacyLayer = true;
-    uint32_t currentRate = 60;
-    tmpRsRenderComposer->ProcessComposerFrame(currentRate, param);
+    tmpRsRenderComposer->UpdateReadBackDisable(param);
 
     EXPECT_TRUE(tmpRsRenderComposer->hdiOutput_->GetReadBackDisabled());
+}
+
+/**
+ * Function: UpdateReadBackDisable_HasPrivacyLayerNotChanged
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer
+ *                  2. set hasPrivacyLayer = false in PipelineParam (same as default)
+ *                  3. call UpdateReadBackDisable
+ *                  4. verify readBackDisabled_ stays false
+ */
+HWTEST_F(RsRenderComposerTest, UpdateReadBackDisable_HasPrivacyLayerNotChanged, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(1u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+
+    PipelineParam param;
+    param.hasPrivacyLayer = false;
+    tmpRsRenderComposer->UpdateReadBackDisable(param);
+
+    EXPECT_FALSE(tmpRsRenderComposer->hdiOutput_->GetReadBackDisabled());
 }
 
 /**
@@ -4944,6 +5053,8 @@ HWTEST_F(RsRenderComposerTest, ProcessComposerFrame_ComposerToRenderConnectionNo
     // Verify composerToRenderConnection_ remains not null
     EXPECT_NE(tmpRsRenderComposer->composerToRenderConnection_, nullptr);
 }
+
+
 
 /**
  * Function: ProcessComposerFrame_HardJankReport_True
@@ -8987,92 +9098,6 @@ HWTEST_F(RsRenderComposerTest, ContextRegisterPostTask_MultipleCalls_Ddgr, TestS
 #endif
 
 /**
- * @tc.name: RecordTimestampForAS001
- * @tc.desc: Test RecordTimestampForAS with status change
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RsRenderComposerTest, RecordTimestampForAS001, TestSize.Level1)
-{
-    auto output = std::make_shared<HdiOutput>(1u);
-    output->Init();
-    sptr<RSScreenProperty> property = new RSScreenProperty();
-    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
-    auto hgmHardwareUtil = tmpRsRenderComposer->hgmHardwareUtils_;
-
-    auto mgr = HgmCore::Instance().hgmFrameRateMgr_;
-    mgr->isAdaptive_.store(SupportASStatus::NOT_SUPPORT);
-    hgmHardwareUtil->RecordTimestampForAS(0);
-    ASSERT_TRUE(hgmHardwareUtil->asRecordRateParam_.frameTimestamps.empty());
-    ASSERT_GE(hgmHardwareUtil->asRecordRateParam_.highFpsFrameCount, 0);
-    ASSERT_FALSE(mgr->asStateForFps_.load());
-
-    mgr->isAdaptive_.store(SupportASStatus::SUPPORT_AS);
-    for (int i = 0; i < 6; i++) {
-        hgmHardwareUtil->RecordTimestampForAS(10000 * (i + 1));
-    }
-    for (int i = 0; i < 50; i++) {
-        hgmHardwareUtil->RecordTimestampForAS(10000 * (i + 7));
-    }
-    ASSERT_GE(hgmHardwareUtil->asRecordRateParam_.highFpsFrameCount, 50);
-    ASSERT_TRUE(mgr->asStateForFps_.load());
-    ASSERT_EQ(hgmHardwareUtil->asRecordRateParam_.frameTimestamps.size(), 6);
-
-    mgr->isAdaptive_.store(SupportASStatus::GAME_SCENE_SKIP);
-    hgmHardwareUtil->RecordTimestampForAS(570000);
-    ASSERT_TRUE(hgmHardwareUtil->asRecordRateParam_.frameTimestamps.empty());
-    ASSERT_EQ(hgmHardwareUtil->asRecordRateParam_.newIndex, 0);
-    ASSERT_EQ(hgmHardwareUtil->asRecordRateParam_.highFpsFrameCount, 0);
-    ASSERT_FALSE(mgr->asStateForFps_.load());
-}
-
-/**
- * @tc.name: RecordTimestampForAS002
- * @tc.desc: Test RecordTimestampForAS with SUPPORT_AS status and buffer management
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RsRenderComposerTest, RecordTimestampForAS002, TestSize.Level1)
-{
-    auto output = std::make_shared<HdiOutput>(1u);
-    output->Init();
-    sptr<RSScreenProperty> property = new RSScreenProperty();
-    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
-    auto hgmHardwareUtil = tmpRsRenderComposer->hgmHardwareUtils_;
-
-    auto mgr = HgmCore::Instance().hgmFrameRateMgr_;
-    mgr->isAdaptive_.store(SupportASStatus::SUPPORT_AS);
-    mgr->asStateForFps_.store(false);
-
-    for (int i = 0; i < 6; i++) {
-        hgmHardwareUtil->RecordTimestampForAS(10000 * i);
-    }
-    ASSERT_EQ(hgmHardwareUtil->asRecordRateParam_.frameTimestamps.size(), 6);
-    ASSERT_GE(hgmHardwareUtil->asRecordRateParam_.highFpsFrameCount, 0);
-    ASSERT_FALSE(mgr->asStateForFps_.load());
-
-    for (int i = 0; i < 50; i++) {
-        hgmHardwareUtil->RecordTimestampForAS(10000 * (i + 6));
-    }
-    ASSERT_EQ(hgmHardwareUtil->asRecordRateParam_.frameTimestamps.size(), 6);
-    ASSERT_GE(hgmHardwareUtil->asRecordRateParam_.highFpsFrameCount, 50);
-    ASSERT_TRUE(mgr->asStateForFps_.load());
-
-    for (int i = 0; i < 6; i++) {
-        hgmHardwareUtil->RecordTimestampForAS(10000 * (i + 56));
-    }
-    ASSERT_GE(hgmHardwareUtil->asRecordRateParam_.highFpsFrameCount, 50);
-    ASSERT_TRUE(mgr->asStateForFps_.load());
-
-    for (int i = 0; i < 6; i++) {
-        hgmHardwareUtil->RecordTimestampForAS(610000 + 30000 * (i + 1));
-    }
-    ASSERT_EQ(hgmHardwareUtil->asRecordRateParam_.frameTimestamps.size(), 6);
-    ASSERT_EQ(hgmHardwareUtil->asRecordRateParam_.highFpsFrameCount, 0);
-    ASSERT_FALSE(mgr->asStateForFps_.load());
-}
-
-/**
  * @tc.name: ResetScreenRCDRedrawState_EmptyLayers
  * @tc.desc: Test ResetScreenRCDRedrawState with empty layers vector
  * @tc.type: FUNC
@@ -9663,6 +9688,7 @@ HWTEST_F(RsRenderComposerTest, CommitTunnelLayerBySurfaceId001, TestSize.Level1)
     EXPECT_CALL(*hdiDeviceMock_, GetSupportedLayerPerFrameParameterKey())
         .WillRepeatedly(testing::ReturnRef(emptyParamKeys));
     output->SetRSLayers({ rsLayer });
+
     sptr<RSComposerToRenderConnection> connection = new RSComposerToRenderConnection();
     struct CallbackResult {
         uint64_t nodeId;
@@ -10056,12 +10082,15 @@ HWTEST_F(RsRenderComposerTest, GetDisplayClientTargetProperty_PixelFormatExceeds
     GraphicColorGamut colorGamut = GRAPHIC_COLOR_GAMUT_SRGB;
     GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
 
-    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(testing::_, testing::_, testing::_))
+    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(testing::_, testing::_, testing::_, testing::_, testing::_))
         .WillOnce(testing::DoAll(
             testing::SetArgReferee<1>(static_cast<int32_t>(GRAPHIC_PIXEL_FMT_BUTT)),
             testing::Return(GRAPHIC_DISPLAY_SUCCESS)));
 
-    bool ret = tmpRsRenderComposer->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers);
+    uint32_t targetWidth = 0;
+    uint32_t targetHeight = 0;
+    bool ret = tmpRsRenderComposer->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers,
+        targetWidth, targetHeight);
     EXPECT_FALSE(ret);
 }
 
@@ -10088,12 +10117,15 @@ HWTEST_F(RsRenderComposerTest, GetDisplayClientTargetProperty_PixelFormatValid, 
     GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
 
     constexpr int32_t validFormat = static_cast<int32_t>(GRAPHIC_PIXEL_FMT_RGBA_8888);
-    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(testing::_, testing::_, testing::_))
+    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(testing::_, testing::_, testing::_, testing::_, testing::_))
         .WillOnce(testing::DoAll(
             testing::SetArgReferee<1>(validFormat),
             testing::Return(GRAPHIC_DISPLAY_SUCCESS)));
 
-    bool ret = tmpRsRenderComposer->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers);
+    uint32_t targetWidth = 0;
+    uint32_t targetHeight = 0;
+    bool ret = tmpRsRenderComposer->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers,
+        targetWidth, targetHeight);
     EXPECT_TRUE(ret);
 }
 #endif // USE_VIDEO_PROCESSING_ENGINE
@@ -10457,6 +10489,38 @@ HWTEST_F(RsRenderComposerTest, ProcessComposerFrame_AutoSwitchDisabled, TestSize
     EXPECT_EQ(RSUniRenderUtil::GetFrameTimeInterval(), 100);
 
     composer->uniRenderEngine_ = nullptr;
+}
+
+/**
+ * Function: ProcessComposerFrame_PowerOffing_ClearFence
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer
+ *                  2. call HandlePowerStatus with POWER_STATUS_OFFING
+ *                  3. call ProcessComposerFrame with rate=60
+ *                  4. verify ClearFence is called
+ */
+HWTEST_F(RsRenderComposerTest, ProcessComposerFrame_PowerOffing_ClearFence, TestSize.Level1)
+{
+    constexpr uint32_t staleLayerId = 7001;
+    auto output = std::make_shared<HdiOutput>(25u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRSRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+
+    sptr<SyncFence> staleFence = sptr<SyncFence>::MakeSptr(-1);
+    output->layersId_.push_back(staleLayerId);
+    output->fences_.push_back(staleFence);
+
+    tmpRSRenderComposer->HandlePowerStatus(ScreenPowerStatus::POWER_STATUS_OFFING);
+
+    PipelineParam param;
+    uint32_t currentRate = 60;
+    tmpRSRenderComposer->ProcessComposerFrame(currentRate, param);
+
+    EXPECT_TRUE(output->layersId_.empty());
+    EXPECT_TRUE(output->fences_.empty());
 }
 } // namespace Rosen
 } // namespace OHOS

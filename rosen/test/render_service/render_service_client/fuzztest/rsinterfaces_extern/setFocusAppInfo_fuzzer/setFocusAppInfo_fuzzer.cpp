@@ -23,8 +23,7 @@ namespace OHOS {
 namespace Rosen {
 
 // Global RSInterfaces instance, initialized in LLVMFuzzerInitialize
-RSInterfaces* g_rsInterfaces = nullptr;
-
+std::shared_ptr<RSRenderInterface> g_rsInterfaces = nullptr;
 namespace {
 const uint8_t DO_SET_FOCUS_APP_INFO = 0;
 const uint8_t TARGET_SIZE = 1;
@@ -57,7 +56,10 @@ void DoSetFocusAppInfo(FuzzedDataProvider& fdp)
 extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
     // Initialize RSInterfaces
-    OHOS::Rosen::g_rsInterfaces = &OHOS::Rosen::RSInterfaces::GetInstance();
+    auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
+    auto connectToRender =
+        OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    OHOS::Rosen::g_rsInterfaces = std::make_shared<OHOS::Rosen::RSRenderInterface>(connectToRender);
     return 0;
 }
 

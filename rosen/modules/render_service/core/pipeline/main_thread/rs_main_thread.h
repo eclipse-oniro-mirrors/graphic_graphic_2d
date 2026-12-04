@@ -156,11 +156,7 @@ public:
     const std::shared_ptr<RSBaseRenderEngine> GetRenderEngine() const
     {
         RS_LOGD_IF(DEBUG_PIPELINE, "You'd better to call GetRenderEngine from RSUniRenderThread directly");
-#ifdef RS_ENABLE_GPU
         return isUniRender_ ? std::move(RSUniRenderThread::Instance().GetRenderEngine()) : renderEngine_;
-#else
-        return renderEngine_;
-#endif
     }
 
     RSContext& GetContext()
@@ -274,7 +270,7 @@ public:
         }
     }
     uint32_t SetSurfaceWatermark(pid_t pid, const std::string& name, std::shared_ptr<Media::PixelMap> watermark,
-        const std::vector<NodeId>& nodeIdList, SurfaceWatermarkType watermarkType, bool isSystemCalling = false,
+        const std::vector<NodeId>& nodeList, SurfaceWatermarkType watermarkType, bool isSystemCalling = false,
         uint32_t rowCount = 0, uint32_t colCount = 0);
     void ClearSurfaceWatermark(pid_t pid, const std::string& name, bool isSystemCalling);
     void ClearSurfaceWatermark(pid_t pid);
@@ -370,7 +366,7 @@ public:
     {
         skipJankAnimatorFrame_.store(skipJankAnimatorFrame);
     }
-    
+
     void SetFrameIsRender(bool isRender);
     const std::vector<std::shared_ptr<RSSurfaceRenderNode>>& GetSelfDrawingNodes() const;
 
@@ -418,6 +414,9 @@ public:
     }
 
     bool IsMultiDisplay();
+    // dual-screen direct composition is allowed only when dual-screen simultaneous display state is
+    // reported by screen property and both screens are independent UNI_RENDER_COMPOSITE screens
+    bool IsDualScreenDirectCompositionAllowed() const;
 
     bool GetMultiDisplayChange() const
     {
@@ -606,7 +605,6 @@ private:
     void SetFocusLeashWindowId();
     void PrintCurrentStatus();
     void UpdateGpuContextCacheSize();
-
     void AddDisableReason(const std::string& reason);
     void ResetDisableReasons();
     std::string GetDisableReasons() const;
@@ -624,6 +622,11 @@ private:
     int64_t GetCurrentSteadyTimeMs() const;
     float GetCurrentSteadyTimeMsFloat() const;
     void RequestNextVsyncForCachedCommand(std::string &transactionFlags, pid_t pid, uint64_t index);
+    // handles a transaction whose index does not follow lastIndex: past the skip limit it skips
+    // to the transaction (lastIndex = curIndex) and returns true so the caller consumes it;
+    // otherwise keeps waiting for the missing index and returns false so the caller stops at it
+    bool HandleTransactionIndexHole(pid_t pid, uint64_t curIndex, uint64_t& lastIndex,
+        size_t pendingCount, std::string& transactionFlags);
     void UpdateLuminanceAndColorTemp();
     void UpdateCompositionType(const std::shared_ptr<RSSurfaceRenderNode>& surfaceNode, UIMode3D uiMode3D);
 
@@ -667,18 +670,16 @@ private:
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
     void CleanCanvasCallbacksAndPendingBuffer(pid_t remotePid) noexcept;
 #endif
-
     void ProcessNeedAttachedNodes();
     void PostTryReclaimLastBuffer(const std::shared_ptr<RSSurfaceRenderNode>& surfaceNode,
         std::shared_ptr<RSSurfaceHandler> surfaceHandler);
 
     bool UpdateDoDirectCompositionFlagForDelegateMode(std::shared_ptr<TransactionDataMap>& transactionDataEffective);
     bool UpdateDoDirectCompositionFlagForDelegateMode(std::unique_ptr<RSTransactionData>& transactionData);
-    void UpdateNodeInfoForDelegateMode(const int64_t &rsNodeId, const std::shared_ptr<RSNodeVisitor>& uniVisitor,
-        std::set<NodeId>& quickPrepareNodeIds);
-    void TraverseNodeForDelegateMode();
-    void UpdateZorderForDelegateMode();
     void ProcessDelegateCompositeCommand();
+    void DoDirectCompositionForDelegateModeIfNeed(std::shared_ptr<RSBaseRenderNode>& rootNode);
+    void UpdateWillGoDirectCompositionFlag(bool& willGoDirectComposition, bool& delegateModeSupport);
+    void UpdateDirectCompositionFlagForDelegateMode();
 
     bool isUniRender_ = RSUniRenderJudgement::IsUniRender();
     bool needWaitUnmarshalFinished_ = true;
@@ -694,11 +695,9 @@ private:
     bool systemAnimatedScenesEnabled_ = false;
     mutable std::atomic_bool hasWiredMirrorDisplay_ = false;
     mutable std::atomic_bool hasVirtualMirrorDisplay_ = false;
-
     bool needDrawFrame_ = true;
     bool needPostAndWait_ = true;
     bool isLastFrameNeedPostAndWait_ = true;
-
     bool isNeedResetClearMemoryTask_ = false;
     bool watermarkFlag_ = false;
     bool lastWatermarkFlag_ = false;
@@ -795,6 +794,8 @@ private:
     TransactionDataMap cachedTransactionDataMap_;
     TransactionDataIndexMap effectiveTransactionDataIndexMap_;
     std::unordered_map<pid_t, uint64_t> transactionDataLastWaitTime_;
+    // per-pid vsync timestamp of the last missing-index error log, for log throttling
+    std::unordered_map<pid_t, uint64_t> transactionDataLastLogTime_;
 
     int64_t requestNextVsyncTime_ = -1;
     bool isHdrSwitchChanged_ = false;
@@ -836,7 +837,9 @@ private:
     // Enable HWCompose
     std::vector<std::shared_ptr<RSSurfaceRenderNode>> hardwareEnabledNodes_;
     DrawablesVec hardwareEnabledDrwawables_;
-    bool isHardwareEnabledBufferUpdated_ = false;
+    // screens (screenId) whose hardware-enabled node consumed a new buffer in current frame,
+    // per-screen replacement of the old global isHardwareEnabledBufferUpdated_ flag
+    std::unordered_set<ScreenId> hardwareBufferUpdatedScreens_;
     bool isHardwareForcedDisabled_ = false; // if app node has shadow or filter, disable hardware composer for all
     bool doDirectComposition_ = true;
     std::string directCompositionDisableReasons_;

@@ -15,6 +15,7 @@
 // Import the complete async request package
 import { AsyncCallback, Callback, BusinessError } from '@ohos.base';
 import image from '@ohos.multimedia.image';
+import type common2D from '@ohos.graphics.common2D';
 
 // RejectString
 type RejectString = (e: BusinessError<string>) => void;
@@ -57,7 +58,57 @@ namespace effectKit {
     blue: int;
     alpha: int;
   }
-  
+
+  /**
+   * Describes a 2D point, compatible with common2D.Point.
+   * @typedef Point
+   * @syscap SystemCapability.Multimedia.Image.Core
+   * @systemapi
+   * @stagemodelonly
+   * @since 26.1.0
+   */
+  export interface Point {
+    x?: double;
+    y?: double;
+  }
+
+  /**
+   * Emboss effect parameter set, used to configure the multiple light effects of the emboss effect,
+   * including refraction, edge lighting, shadow, spot light, and directional light.
+   * @typedef EmbossParam
+   * @syscap SystemCapability.Multimedia.Image.Core
+   * @systemapi
+   * @stagemodelonly
+   * @since 26.1.0
+   */
+  export interface EmbossParam {
+    refractionRate: double;
+    dirIntensity: double;
+    edgeLightWidth: double;
+    edgeLightFeatherRate: double;
+    edgeLightIntensity: double;
+    edgeDarkIntensity: double;
+    spotLightCenter: Point;
+    spotLightIntensity: double;
+    specPow: double;
+    specIntensity: double;
+  }
+
+  /**
+   * Iridescence effect parameter set, used to set the spectrum stripe density, spectrum direction,
+   * and flow progress.
+   * @typedef IridescenceParam
+   * @syscap SystemCapability.Multimedia.Image.Core
+   * @systemapi
+   * @stagemodelonly
+   * @since 26.1.0
+   */
+  export interface IridescenceParam {
+    frequency: double;
+    direction: Point;
+    progress: double;
+  }
+
   export interface Filter {
     /**
     * A blur effect is added to the image.
@@ -264,6 +315,38 @@ namespace effectKit {
     getGpuMemoryStatistics(): string;
 
     /**
+     * Adds the emboss effect to the filter linked list, and returns the head node of the linked list.
+     * This effect extracts the edges of non-transparent areas in the image to generate a transparent
+     * outline that presents the emboss reflection, and simulates multiple light effects including
+     * refraction, edge lighting, shadow, spot light, and directional light.
+     *
+     * @param { double } outlineWidth - Outline width, in px. Value range: [0, +∞).
+     * @param { EmbossParam } embossParam - Parameters of the multiple light effects of the emboss effect.
+     * @returns { Filter } Final image effect.
+     * @syscap SystemCapability.Multimedia.Image.Core
+     * @systemapi
+     * @stagemodelonly
+     * @since 26.1.0
+     */
+    emboss(outlineWidth: double, embossParam: EmbossParam): Filter;
+
+    /**
+     * Adds the iridescence and shadow effects to the filter linked list, and returns the head node
+     * of the linked list. This effect generates spectrum color bands on the image based on the
+     * spectrum parameters.
+     *
+     * @param { IridescenceParam } iridescenceParam - Spectrum-related parameters.
+     * @param { double } [outlineWidth] - Optional. Outline width, in px. Default value: 0.0.
+     * @param { ShadowOptions } [shadowOptions] - Optional. Shadow configuration parameters.
+     * @returns { Filter } Final image effect.
+     * @syscap SystemCapability.Multimedia.Image.Core
+     * @systemapi
+     * @stagemodelonly
+     * @since 26.1.0
+     */
+    iridescence(iridescenceParam: IridescenceParam, outlineWidth?: double, shadowOptions?: ShadowOptions): Filter;
+
+    /**
      * Adds the outline and shadow effects to the effect chain and returns the head node of the chain. This effect
      * extracts the contour of non-transparent areas in the image to generate an outline, and generates a projection
      * based on the shadow configuration.
@@ -361,7 +444,7 @@ namespace effectKit {
      * @stagemodelonly
      * @since 26.1.0 dynamic&static
      */
-    lightDirection?: Array<double>;
+    lightDirection?: common2D.Point;
     /**
      * Optional. Shadow offset distance, in px. Value range: [0, +∞). Default value: 0. Values outside the value
      * range are clamped to the boundary value. This parameter determines the shadow offset distance, and together
@@ -383,7 +466,7 @@ namespace effectKit {
      * @stagemodelonly
      * @since 26.1.0 dynamic&static
      */
-    color?: Array<double>;
+    color?: common2D.Color;
   }
 
   /**
@@ -511,16 +594,21 @@ namespace effectKit {
 
     public native setColorMatrixNative(colorMatrix: Array<double>): Filter;
 
+    public native embossNative(outlineWidth: double, embossParam: EmbossParam): Filter;
+
+    public native iridescenceNative(iridescenceParam: IridescenceParam, outlineWidth: double,
+      shadowOptions: Object): Filter;
+
     public native getPixelMapNative(): image.PixelMap;
 
     public native setGpuResourceTagNative(customTagId: int, customTagName: string): Filter;
 
     public native getGpuMemoryStatisticsNative(): string;
 
-    public native outlineNative(outlineWidth: double, shadowOptions: ShadowOptions): Filter;
+    public native outlineNative(outlineWidth: double, shadowOptions: Object): Filter;
 
-    public native halftoneNative(halftoneParam: HalftoneParam, outlineWidth: double,
-      shadowOptions: ShadowOptions): Filter;
+    public native halftoneNative(halftoneParam: Object, outlineWidth: double,
+      shadowOptions: Object): Filter;
 
     private static native kitTransferStaticNative(input: ESValue): Object;
 
@@ -574,6 +662,15 @@ namespace effectKit {
     public setColorMatrix(colorMatrix: Array<double>): Filter {
       return this.setColorMatrixNative(colorMatrix);
     }
+    public emboss(outlineWidth: double, embossParam: EmbossParam): Filter {
+      return this.embossNative(outlineWidth, embossParam);
+    }
+    public iridescence(iridescenceParam: IridescenceParam, outlineWidth?: double, shadowOptions?: ShadowOptions): Filter {
+      let width: double = outlineWidth !== undefined ? outlineWidth : 0.0;
+      return this.iridescenceNative(iridescenceParam, width,
+        shadowOptions ?? { radius: 0.0, lightDirection: { x: 0.0, y: 0.0 }, shadowDistance: 0.0,
+        color: { alpha: 26, red: 0, green: 0, blue: 0 } } as ShadowOptions);
+    }
     public getPixelMap(): image.PixelMap {
       return this.getPixelMapNative();
     }
@@ -584,11 +681,15 @@ namespace effectKit {
       return this.getGpuMemoryStatisticsNative();
     }
     public outline(outlineWidth: double, shadowOptions?: ShadowOptions): Filter {
-      return this.outlineNative(outlineWidth, shadowOptions ?? ({} as ShadowOptions));
+      return this.outlineNative(outlineWidth,
+        shadowOptions ?? { radius: 0.0, lightDirection: { x: 0.0, y: 0.0 }, shadowDistance: 0.0,
+        color: { alpha: 26, red: 0, green: 0, blue: 0 } } as ShadowOptions);
     }
     public halftone(halftoneParam: HalftoneParam, outlineWidth?: double, shadowOptions?: ShadowOptions): Filter {
       let width = outlineWidth !== undefined ? outlineWidth : 0.0;
-      return this.halftoneNative(halftoneParam, width, shadowOptions ?? ({} as ShadowOptions));
+      return this.halftoneNative(halftoneParam, width,
+        shadowOptions ?? { radius: 0.0, lightDirection: { x: 0.0, y: 0.0 }, shadowDistance: 0.0,
+        color: { alpha: 26, red: 0, green: 0, blue: 0 } } as ShadowOptions);
     }
     public static kitTransferStatic(input: Any): Object {
 	  return FilterInternal.kitTransferStaticNative(ESValue.wrap(input));

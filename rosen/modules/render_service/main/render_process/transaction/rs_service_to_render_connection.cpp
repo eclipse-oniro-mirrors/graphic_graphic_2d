@@ -216,10 +216,12 @@ ErrCode RSServiceToRenderConnection::SetHdrForceHwcEnabled(const std::string &no
     return renderPipelineAgent_->SetHdrForceHwcEnabled(nodeIdStr, isHdrForceHwcEnabled);
 }
 
-ErrCode RSServiceToRenderConnection::CreatePixelMapFromSurface(sptr<Surface> surface, const Rect &srcRect,
-    std::shared_ptr<Media::PixelMap> &pixelMap, bool transformEnabled)
+ErrCode RSServiceToRenderConnection::CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+    const Rect& srcRect, GraphicTransformType transform, bool transformEnabled,
+    std::shared_ptr<Media::PixelMap>& pixelMap)
 {
-    return renderPipelineAgent_->CreatePixelMapFromSurface(surface, srcRect, pixelMap, transformEnabled);
+    return renderPipelineAgent_->CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, transform,
+        transformEnabled, pixelMap);
 }
 
 int32_t RSServiceToRenderConnection::GetPidGpuMemoryInMB(pid_t pid, float &gpuMemInMB)
@@ -364,9 +366,18 @@ void RSServiceToRenderConnection::SetCacheEnabledForRotation(bool enabled)
 int32_t RSServiceToRenderConnection::SendTransfer(const std::shared_ptr<RSIpcTransferBase>& transfer)
 {
     if (renderPipelineAgent_ == nullptr || !transfer) {
-        return StatusCode::RS_CONNECTION_ERROR;
+        return ERR_NULL_OBJECT;
     }
-    return transfer->Apply(renderPipelineAgent_) ? StatusCode::SUCCESS : StatusCode::RS_CONNECTION_ERROR;
+    return transfer->Apply(renderPipelineAgent_) ? ERR_OK : ERR_INVALID_OPERATION;
+}
+
+void RSServiceToRenderConnection::ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type)
+{
+    if (renderPipelineAgent_ == nullptr) {
+        RS_LOGE("RSServiceToRenderConnection::ReleaseGpuMemory renderPipelineAgent_ is nullptr");
+        return;
+    }
+    renderPipelineAgent_->ReleaseGpuMemory(surfaceNodeId, type);
 }
 } // namespace Rosen
 } // namespace OHOS

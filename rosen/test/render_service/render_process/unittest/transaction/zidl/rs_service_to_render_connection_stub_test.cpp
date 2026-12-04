@@ -2299,7 +2299,7 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, SetUIMode3D_InvalidMode, TestSize.
 
 /**
  * @tc.name: SendRenderProcessData_InvalidTypeId
- * @tc.desc: SEND_TRANSFER with unregistered typeId returns ERR_INVALID_DATA
+ * @tc.desc: SEND_RENDER_PROCESS_DATA with unregistered typeId returns ERR_INVALID_DATA
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
@@ -2318,13 +2318,13 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, SendRenderProcessData_InvalidTypeI
 
 /**
  * @tc.name: SendRenderProcessData_SendTransferFail
- * @tc.desc: SEND_TRANSFER with valid payload but failing SendTransfer passes the error through
+ * @tc.desc: SEND_RENDER_PROCESS_DATA with valid payload but failing SendTransfer passes the error through
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
 HWTEST_F(RSServiceToRenderConnectionStubTest, SendRenderProcessData_SendTransferFail, TestSize.Level2)
 {
-    // A stub built with a null agent makes SendTransfer return RS_CONNECTION_ERROR after
+    // A stub built with a null agent makes SendTransfer return ERR_NULL_OBJECT after
     // deserialization, verifying the stub passes the send failure through instead of ERR_NONE.
     sptr<RSRenderPipelineAgent> nullAgent = nullptr;
     sptr<RSServiceToRenderConnection> nullAgentStub = sptr<RSServiceToRenderConnection>::MakeSptr(nullAgent);
@@ -2340,7 +2340,7 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, SendRenderProcessData_SendTransfer
     ASSERT_TRUE(data.WriteInt32(1));
     uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::SEND_TRANSFER);
     auto ret = nullAgentStub->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, StatusCode::RS_CONNECTION_ERROR);
+    EXPECT_EQ(ret, ERR_NULL_OBJECT);
 }
 
 /**
@@ -2369,7 +2369,7 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, SendRenderProcessData_SyncReplyWri
 
 /**
  * @tc.name: SendRenderProcessData_MissingTypeId
- * @tc.desc: SEND_TRANSFER with no typeId returns ERR_INVALID_DATA
+ * @tc.desc: SEND_RENDER_PROCESS_DATA with no typeId returns ERR_INVALID_DATA
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
@@ -2388,7 +2388,7 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, SendRenderProcessData_MissingTypeI
 
 /**
  * @tc.name: SendRenderProcessData_SetShowRefreshRateValid
- * @tc.desc: SEND_TRANSFER with valid SET_SHOW_REFRESH_RATE_ENABLED payload
+ * @tc.desc: SEND_RENDER_PROCESS_DATA with valid SET_SHOW_REFRESH_RATE_ENABLED payload
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
@@ -2410,7 +2410,7 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, SendRenderProcessData_SetShowRefre
 
 /**
  * @tc.name: SendRenderProcessData_MalformedPayload
- * @tc.desc: SEND_TRANSFER with valid typeId but malformed payload returns per-field errCode
+ * @tc.desc: SEND_RENDER_PROCESS_DATA with valid typeId but malformed payload returns per-field errCode
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
@@ -2431,7 +2431,7 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, SendRenderProcessData_MalformedPay
 
 /**
  * @tc.name: SendRenderProcessData_SetBehindValid
- * @tc.desc: SEND_TRANSFER with valid SET_BEHIND_WINDOW_FILTER_ENABLED payload
+ * @tc.desc: SEND_RENDER_PROCESS_DATA with valid SET_BEHIND_WINDOW_FILTER_ENABLED payload
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
@@ -2473,8 +2473,7 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, SendRenderProcessData_SelfDrawingO
 
 /**
  * @tc.name: SendRenderProcessData_SetWatermarkFeatureDisabled
- * @tc.desc: SET_WATERMARK gate: feature disabled silently skips (ERR_NONE);
- *           enabled with empty payload returns ERR_INVALID_DATA
+ * @tc.desc: SET_WATERMARK typeId with feature disabled - silent skip returns ERR_NONE; enabled - empty payload returns ERR_INVALID_DATA
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */

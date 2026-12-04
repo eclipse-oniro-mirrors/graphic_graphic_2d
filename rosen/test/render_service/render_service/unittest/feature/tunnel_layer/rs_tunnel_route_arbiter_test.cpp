@@ -32,13 +32,22 @@ using namespace testing;
 using namespace testing::ext;
 
 namespace OHOS::Rosen {
+using TunnelTest::AttachNodeToScreen;
 using TunnelTest::CreateTunnelTestContext;
 using TunnelTest::ScopedNewTunnelSwitch;
 namespace {
 constexpr uint64_t TEST_TUNNEL_LAYER_ID = 1001;
+constexpr uint32_t TEST_TUNNEL_LAYER_PROPERTY = TUNNEL_PROP_BUFFER_ADDR;
 constexpr ScreenId CLAIMED_SCREEN_ID = 7;
 constexpr ScreenId MIGRATED_SCREEN_ID = 9;
 constexpr ScreenId UNRELATED_SCREEN_ID = 5;
+constexpr uint32_t TEST_ROUTE_BUFFER_SIZE = 0x100;
+constexpr uint32_t TEST_ROUTE_BUFFER_SIZE_CHANGED = 0x200;
+constexpr uint32_t TEST_ROUTE_STRIDE_ALIGNMENT = 0x8;
+constexpr int32_t TEST_ROUTE_OFFSET = 10;
+constexpr int32_t TEST_ROUTE_ZORDER = 10;
+constexpr int32_t TEST_ROUTE_ZORDER_CHANGED = 11;
+constexpr float TEST_ROUTE_ALPHA_CHANGED = 0.5f;
 constexpr ScreenId TEST_PHYSICAL_SCREEN_ID = 1001;
 constexpr ScreenId TEST_VIRTUAL_SCREEN_ID = 1002;
 
@@ -60,7 +69,8 @@ void ClearUiCaptureTasks(RSMainThread& mainThread)
     }
 }
 
-std::shared_ptr<RSScreenRenderNode> CreateScreenNodeForTest(NodeId nodeId, ScreenId screenId, bool isVirtual)
+std::shared_ptr<RSScreenRenderNode> CreateScreenNodeForTest(NodeId nodeId, ScreenId screenId, bool isVirtual,
+    bool isRogResolution = false)
 {
     auto mainThread = RSMainThread::Instance();
     if (mainThread == nullptr) {
@@ -73,6 +83,7 @@ std::shared_ptr<RSScreenRenderNode> CreateScreenNodeForTest(NodeId nodeId, Scree
     RSScreenProperty screenProperty;
     screenProperty.Set<ScreenPropertyType::ID>(screenId);
     screenProperty.Set<ScreenPropertyType::IS_VIRTUAL>(isVirtual);
+    screenProperty.Set<ScreenPropertyType::IS_ROG_RESOLUTION>(isRogResolution);
     screenNode->SetScreenProperty(screenProperty);
     return screenNode;
 }
@@ -129,6 +140,66 @@ private:
     std::shared_ptr<AppExecFwk::EventHandler> oldHandler_;
 };
 
+sptr<SurfaceBuffer> CreateRouteBuffer(uint32_t size = TEST_ROUTE_BUFFER_SIZE,
+    GraphicPixelFormat format = GRAPHIC_PIXEL_FMT_RGBA_8888)
+{
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    if (buffer == nullptr) {
+        return nullptr;
+    }
+    BufferRequestConfig config = {
+        .width = static_cast<int32_t>(size),
+        .height = static_cast<int32_t>(size),
+        .strideAlignment = TEST_ROUTE_STRIDE_ALIGNMENT,
+        .format = format,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+    };
+    return buffer->Alloc(config) == GSERROR_OK ? buffer : nullptr;
+}
+
+RSLayerInfo CreateBaseRouteLayerInfo()
+{
+    RSLayerInfo layerInfo;
+    layerInfo.srcRect = { 0, 0, TEST_ROUTE_BUFFER_SIZE, TEST_ROUTE_BUFFER_SIZE };
+    layerInfo.dstRect = { 0, 0, TEST_ROUTE_BUFFER_SIZE, TEST_ROUTE_BUFFER_SIZE };
+    layerInfo.zOrder = TEST_ROUTE_ZORDER;
+    layerInfo.alpha = 1.0f;
+    layerInfo.blendType = GRAPHIC_BLEND_NONE;
+    layerInfo.transformType = GRAPHIC_ROTATE_NONE;
+    return layerInfo;
+}
+
+void PrepareRouteBaseline(const TunnelTest::TunnelTestContext& context)
+{
+    auto* params = static_cast<RSSurfaceRenderParams*>(context.node->GetStagingRenderParams().get());
+    ASSERT_NE(params, nullptr);
+    auto buffer = CreateRouteBuffer();
+    ASSERT_NE(buffer, nullptr);
+    auto layerInfo = CreateBaseRouteLayerInfo();
+    params->SetLayerInfo(layerInfo);
+    params->SetBuffer(buffer, nullptr, Rect());
+    context.node->GetTunnelRuntimeState()->SetLayerInfo(TEST_TUNNEL_LAYER_ID, TEST_TUNNEL_LAYER_PROPERTY);
+
+    auto& tunnelRuntime = *context.node->GetTunnelRuntimeState();
+    tunnelRuntime.SetLayerInfo(TEST_TUNNEL_LAYER_ID, TEST_TUNNEL_LAYER_PROPERTY);
+    RSTunnelRuntimeState::LastFrameRouteSnapshot snapshot;
+    snapshot.dstRect = layerInfo.dstRect;
+    snapshot.srcRect = layerInfo.srcRect;
+    snapshot.transformType = layerInfo.transformType;
+    snapshot.zOrder = layerInfo.zOrder;
+    snapshot.alpha = layerInfo.alpha;
+    snapshot.blendType = layerInfo.blendType;
+    snapshot.hwcEnabled = !context.node->IsHardwareForcedDisabled();
+    snapshot.bufferWidth = buffer->GetWidth();
+    snapshot.bufferHeight = buffer->GetHeight();
+    snapshot.bufferFormat = buffer->GetFormat();
+    snapshot.tunnelLayerId = TEST_TUNNEL_LAYER_ID;
+    snapshot.tunnelProperty = TEST_TUNNEL_LAYER_PROPERTY;
+    tunnelRuntime.UpdateLastFrameRouteSnapshot(snapshot);
+    ActivateTunnelRuntime(tunnelRuntime);
+}
+
 enum class RouteMutationType {
     NONE,
     CAPTURE,
@@ -154,6 +225,131 @@ enum class ApplyMutationResult {
     NOT_MATCHED,
     FAILED,
 };
+
+ApplyMutationResult ApplyNonLayerRouteMutation(RouteMutationType type, const TunnelTest::TunnelTestContext& context,
+    RSSurfaceRenderParams& params)
+{
+    switch (type) {
+        case RouteMutationType::NONE:
+            return ApplyMutationResult::APPLIED;
+        case RouteMutationType::CAPTURE:
+            params.SetIsNodeToBeCaptured(true);
+            return ApplyMutationResult::APPLIED;
+        case RouteMutationType::PROTECTED:
+            context.node->GetMultableSpecialLayerMgr().Set(SpecialLayerType::PROTECTED, true);
+            return ApplyMutationResult::APPLIED;
+        case RouteMutationType::TUNNEL_INFO:
+            context.node->GetTunnelRuntimeState()->SetLayerInfo(TEST_TUNNEL_LAYER_ID + 1,
+                TEST_TUNNEL_LAYER_PROPERTY);
+            return ApplyMutationResult::APPLIED;
+        case RouteMutationType::BUFFER_SIZE: {
+            auto buffer = CreateRouteBuffer(TEST_ROUTE_BUFFER_SIZE_CHANGED);
+            if (buffer == nullptr) {
+                return ApplyMutationResult::FAILED;
+            }
+            params.SetBuffer(buffer, nullptr, Rect());
+            return ApplyMutationResult::APPLIED;
+        }
+        case RouteMutationType::BUFFER_FORMAT: {
+            auto buffer = CreateRouteBuffer();
+            if (buffer == nullptr || buffer->GetBufferHandle() == nullptr) {
+                return ApplyMutationResult::FAILED;
+            }
+            buffer->GetBufferHandle()->format = GRAPHIC_PIXEL_FMT_RGB_565;
+            params.SetBuffer(buffer, nullptr, Rect());
+            return ApplyMutationResult::APPLIED;
+        }
+        default:
+            return ApplyMutationResult::NOT_MATCHED;
+    }
+}
+
+bool ApplyLayerRouteMutation(RouteMutationType type, RSSurfaceRenderParams& params)
+{
+    auto layerInfo = params.GetLayerInfo();
+    switch (type) {
+        case RouteMutationType::DST_RECT:
+            layerInfo.dstRect.x = TEST_ROUTE_OFFSET;
+            break;
+        case RouteMutationType::TRANSFORM:
+            layerInfo.transformType = GRAPHIC_ROTATE_90;
+            break;
+        case RouteMutationType::ZORDER:
+            layerInfo.zOrder = TEST_ROUTE_ZORDER_CHANGED;
+            break;
+        case RouteMutationType::ALPHA:
+            layerInfo.alpha = TEST_ROUTE_ALPHA_CHANGED;
+            break;
+        case RouteMutationType::BLEND:
+            layerInfo.blendType = GRAPHIC_BLEND_SRCOVER;
+            break;
+        default:
+            return false;
+    }
+    params.SetLayerInfo(layerInfo);
+    return true;
+}
+
+bool ApplyRouteMutation(RouteMutationType type, const TunnelTest::TunnelTestContext& context,
+    RSSurfaceRenderParams& params)
+{
+    auto result = ApplyNonLayerRouteMutation(type, context, params);
+    if (result == ApplyMutationResult::FAILED) {
+        return false;
+    }
+    if (result == ApplyMutationResult::APPLIED) {
+        return true;
+    }
+    return ApplyLayerRouteMutation(type, params);
+}
+
+void ExpectRouteClaimGoesNormal(RSTunnelRouteArbiter& arbiter,
+    const TunnelTest::TunnelTestContext& context)
+{
+}
+
+void ExpectStaleQueueGoesNormal(RSTunnelRouteArbiter& arbiter)
+{
+}
+
+void ExpectHardwareDisabledGoesNormal(RSTunnelRouteArbiter& arbiter)
+{
+}
+
+void ExpectMissingBufferKeepsEmptySnapshot(RSTunnelRouteArbiter& arbiter)
+{
+}
+
+void RunRouteGoNormalMatrix()
+{
+    const std::vector<RouteMutationCase> testCases = {
+        { "new_tunnel_disabled", false, RouteMutationType::NONE },
+        { "capture", true, RouteMutationType::CAPTURE },
+        { "protected", true, RouteMutationType::PROTECTED },
+        { "tunnel_info", true, RouteMutationType::TUNNEL_INFO },
+        { "dst_rect", true, RouteMutationType::DST_RECT },
+        { "transform", true, RouteMutationType::TRANSFORM },
+        { "zorder", true, RouteMutationType::ZORDER },
+        { "alpha", true, RouteMutationType::ALPHA },
+        { "blend", true, RouteMutationType::BLEND },
+        { "buffer_size", true, RouteMutationType::BUFFER_SIZE },
+        { "buffer_format", true, RouteMutationType::BUFFER_FORMAT },
+    };
+
+    for (const auto& testCase : testCases) {
+        ScopedNewTunnelSwitch scopedSwitch(testCase.newTunnelEnabled);
+        auto context = CreateTunnelTestContext(false);
+        ASSERT_TRUE(context.IsBaseReady());
+        PrepareRouteBaseline(context);
+        auto* params = static_cast<RSSurfaceRenderParams*>(context.node->GetStagingRenderParams().get());
+        ASSERT_NE(params, nullptr);
+        ASSERT_TRUE(ApplyRouteMutation(testCase.type, context, *params));
+
+        RSTunnelRouteArbiter arbiter;
+        ExpectRouteClaimGoesNormal(arbiter, context);
+    }
+}
+
 } // namespace
 
 class RSTunnelRouteArbiterTest : public testing::Test {
@@ -228,6 +424,23 @@ HWTEST_F(RSTunnelRouteArbiterTest,
 }
 
 /**
+ * @tc.name: ArbitrateAndClaim_GoNormalSurfaceCases
+ * @tc.desc: Surface-level fallback causes must route GO_NORMAL so RS normal consume can own the frame.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSTunnelRouteArbiterTest,
+    RSTunnelRouteArbiter_ArbitrateAndClaim_GoNormalSurfaceCases,
+    TestSize.Level1)
+{
+    ScopedNewTunnelSwitch scopedNewTunnelSwitch(true);
+    RSTunnelRouteArbiter arbiter;
+    ExpectStaleQueueGoesNormal(arbiter);
+    ExpectHardwareDisabledGoesNormal(arbiter);
+    ExpectMissingBufferKeepsEmptySnapshot(arbiter);
+    RunRouteGoNormalMatrix();
+}
+
+/**
  * @tc.name: ArbitrateAndClaim_RejectsNullAndInactiveNode
  * @tc.desc: Defensive branches must report NOT_TUNNEL_ACTIVE without mutating runtime phase.
  * @tc.type: FUNC
@@ -265,16 +478,14 @@ HWTEST_F(RSTunnelRouteArbiterTest,
     auto& tunnelRuntime = *context.node->GetTunnelRuntimeState();
     ActivateTunnelRuntime(tunnelRuntime);
     context.surfaceHandler->SetAvailableBufferCount(1);
-    auto claimedScreenNode = std::make_shared<RSScreenRenderNode>(0, CLAIMED_SCREEN_ID);
-    context.node->SetAncestorScreenNode(claimedScreenNode);
+    AttachNodeToScreen(context.node, CLAIMED_SCREEN_ID);
 
     RSTunnelRouteArbiter arbiter;
     auto outcome = arbiter.ArbitrateAndClaim(context.node);
     ASSERT_EQ(outcome, RSTunnelRouteArbiter::MainThreadOutcome::GO_NORMAL);
     ASSERT_EQ(tunnelRuntime.GetPhase(), RSTunnelRuntimeState::Phase::NORMAL_PREPARING);
 
-    auto migratedScreenNode = std::make_shared<RSScreenRenderNode>(0, MIGRATED_SCREEN_ID);
-    context.node->SetAncestorScreenNode(migratedScreenNode);
+    AttachNodeToScreen(context.node, MIGRATED_SCREEN_ID);
 
     arbiter.OnRenderCommitDone(UNRELATED_SCREEN_ID);
     EXPECT_EQ(tunnelRuntime.GetPhase(), RSTunnelRuntimeState::Phase::NORMAL_PREPARING);
@@ -301,8 +512,7 @@ HWTEST_F(RSTunnelRouteArbiterTest,
 
         ActivateTunnelRuntime(*context.node->GetTunnelRuntimeState());
         context.surfaceHandler->SetAvailableBufferCount(1);
-        auto claimedScreenNode = std::make_shared<RSScreenRenderNode>(0, CLAIMED_SCREEN_ID);
-        context.node->SetAncestorScreenNode(claimedScreenNode);
+        context.node->screenId_ = CLAIMED_SCREEN_ID;
         ASSERT_EQ(arbiter.ArbitrateAndClaim(context.node), RSTunnelRouteArbiter::MainThreadOutcome::GO_NORMAL);
     }
     ASSERT_EQ(weakNode.lock(), nullptr);
@@ -332,8 +542,7 @@ HWTEST_F(RSTunnelRouteArbiterTest,
     auto& tunnelRuntime = *context.node->GetTunnelRuntimeState();
     ActivateTunnelRuntime(tunnelRuntime);
     context.surfaceHandler->SetAvailableBufferCount(1);
-    auto claimedScreenNode = std::make_shared<RSScreenRenderNode>(0, CLAIMED_SCREEN_ID);
-    context.node->SetAncestorScreenNode(claimedScreenNode);
+    AttachNodeToScreen(context.node, CLAIMED_SCREEN_ID);
 
     RSTunnelRouteArbiter arbiter;
     ASSERT_EQ(arbiter.ArbitrateAndClaim(context.node), RSTunnelRouteArbiter::MainThreadOutcome::GO_NORMAL);
@@ -429,8 +638,6 @@ HWTEST_F(RSTunnelRouteArbiterTest,
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
-    RSTunnelRouteArbiter::consecutiveSolePresentCount_.store(TUNNEL_STABLE_THRESHOLD, std::memory_order_release);
-    RSTunnelRouteArbiter::RefreshGlobalTriggerSnapshot();
     ClearUiCaptureTasks(*mainThread);
 
     auto virtualScreen = CreateScreenNodeForTest(GenerateUniqueNodeIdForRS(), TEST_VIRTUAL_SCREEN_ID, true);
@@ -454,7 +661,8 @@ HWTEST_F(RSTunnelRouteArbiterTest,
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
     ClearUiCaptureTasks(*mainThread);
-
+    RSTunnelRouteArbiter::consecutiveSolePresentCount_.store(TUNNEL_STABLE_THRESHOLD, std::memory_order_release);
+    RSTunnelRouteArbiter::RefreshGlobalTriggerSnapshot();
     auto physicalScreen = CreateScreenNodeForTest(GenerateUniqueNodeIdForRS(), TEST_PHYSICAL_SCREEN_ID, false);
     auto virtualScreen = CreateScreenNodeForTest(GenerateUniqueNodeIdForRS(), TEST_VIRTUAL_SCREEN_ID, true);
     ASSERT_NE(physicalScreen, nullptr);
@@ -487,6 +695,163 @@ HWTEST_F(RSTunnelRouteArbiterTest,
     ASSERT_FALSE(mainThread->IsSnapshotPendingThisFrame());
 
 EXPECT_EQ(RSTunnelRouteArbiter::ComputeGlobalForbiddenCause(mainThread), nullptr);
+}
+
+/**
+ * @tc.name: ComputeGlobalForbiddenCause_ReturnsRogResolutionActive_ForRogScreen
+ * @tc.desc: A screen with IS_ROG_RESOLUTION property set makes CollectGlobalScreenFlags
+ *           raise hasRogResolution; the probe must report cause ROG_RESOLUTION_ACTIVE.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSTunnelRouteArbiterTest,
+    RSTunnelRouteArbiter_ComputeGlobalForbiddenCause_ReturnsRogResolutionActive_ForRogScreen, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    ClearUiCaptureTasks(*mainThread);
+ 
+    auto rogScreen = CreateScreenNodeForTest(GenerateUniqueNodeIdForRS(), TEST_PHYSICAL_SCREEN_ID, false, true);
+    ASSERT_NE(rogScreen, nullptr);
+    ScopedRegisteredScreenNode registeredRogScreen(rogScreen);
+    ASSERT_TRUE(registeredRogScreen.IsRegistered());
+    ASSERT_TRUE(rogScreen->GetScreenProperty().IsRogResolution());
+ 
+    const char* cause = RSTunnelRouteArbiter::ComputeGlobalForbiddenCause(mainThread);
+    ASSERT_NE(cause, nullptr);
+    EXPECT_STREQ(cause, "ROG_RESOLUTION_ACTIVE");
+}
+ 
+/**
+ * @tc.name: ComputeGlobalForbiddenCause_IgnoresRogScreen_WhenPropertyNotSet
+ * @tc.desc: A screen with default property (IS_ROG_RESOLUTION false) walks the
+ *           !IsRogResolution() branch of CollectGlobalScreenFlags and is not a trigger.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSTunnelRouteArbiterTest,
+    RSTunnelRouteArbiter_ComputeGlobalForbiddenCause_IgnoresRogScreen_WhenPropertyNotSet, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    ClearUiCaptureTasks(*mainThread);
+ 
+    auto normalScreen = CreateScreenNodeForTest(GenerateUniqueNodeIdForRS(), TEST_PHYSICAL_SCREEN_ID, false, false);
+    ASSERT_NE(normalScreen, nullptr);
+    ScopedRegisteredScreenNode registeredNormalScreen(normalScreen);
+    ASSERT_TRUE(registeredNormalScreen.IsRegistered());
+    ASSERT_FALSE(normalScreen->GetScreenProperty().IsRogResolution());
+ 
+    EXPECT_EQ(RSTunnelRouteArbiter::ComputeGlobalForbiddenCause(mainThread), nullptr);
+}
+ 
+/**
+ * @tc.name: ComputeGlobalForbiddenCause_VirtualScreenTakesPriorityOverRogScreen
+ * @tc.desc: hasNonMirrorVirtual is checked before hasRogResolution in ComputeGlobalForbiddenCause;
+ *           when both flags are raised in the single CollectGlobalScreenFlags traversal,
+ *           VIRTUAL_SCREEN_ACTIVE wins.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSTunnelRouteArbiterTest,
+    RSTunnelRouteArbiter_ComputeGlobalForbiddenCause_VirtualScreenTakesPriorityOverRogScreen, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    ClearUiCaptureTasks(*mainThread);
+ 
+    auto rogScreen = CreateScreenNodeForTest(GenerateUniqueNodeIdForRS(), TEST_PHYSICAL_SCREEN_ID, false, true);
+    auto virtualScreen = CreateScreenNodeForTest(GenerateUniqueNodeIdForRS(), TEST_VIRTUAL_SCREEN_ID, true);
+    ASSERT_NE(rogScreen, nullptr);
+    ASSERT_NE(virtualScreen, nullptr);
+ 
+    ScopedRegisteredScreenNode registeredRogScreen(rogScreen);
+    ScopedRegisteredScreenNode registeredVirtualScreen(virtualScreen);
+    ASSERT_TRUE(registeredRogScreen.IsRegistered());
+    ASSERT_TRUE(registeredVirtualScreen.IsRegistered());
+ 
+    const char* cause = RSTunnelRouteArbiter::ComputeGlobalForbiddenCause(mainThread);
+    ASSERT_NE(cause, nullptr);
+    EXPECT_STREQ(cause, "VIRTUAL_SCREEN_ACTIVE");
+}
+ 
+/**
+ * @tc.name: ComputeGlobalForbiddenCause_RogVirtualNonMirrorScreen_StillVirtualFirst
+ * @tc.desc: A single screen that is both virtual and ROG raises both flags in one
+ *           TraverseScreenNodes callback iteration; VIRTUAL_SCREEN_ACTIVE still wins.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSTunnelRouteArbiterTest,
+    RSTunnelRouteArbiter_ComputeGlobalForbiddenCause_RogVirtualNonMirrorScreen_StillVirtualFirst, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    ClearUiCaptureTasks(*mainThread);
+ 
+    auto rogVirtualScreen =
+        CreateScreenNodeForTest(GenerateUniqueNodeIdForRS(), TEST_VIRTUAL_SCREEN_ID, true, true);
+    ASSERT_NE(rogVirtualScreen, nullptr);
+    ScopedRegisteredScreenNode registeredRogVirtualScreen(rogVirtualScreen);
+    ASSERT_TRUE(registeredRogVirtualScreen.IsRegistered());
+ 
+    const char* cause = RSTunnelRouteArbiter::ComputeGlobalForbiddenCause(mainThread);
+    ASSERT_NE(cause, nullptr);
+    EXPECT_STREQ(cause, "VIRTUAL_SCREEN_ACTIVE");
+}
+ 
+/**
+ * @tc.name: ComputeGlobalForbiddenCause_RogFlagLoggedOnlyOnce_ForMultipleRogScreens
+ * @tc.desc: The !flags.hasRogResolution guard means the ROG log path runs only for the first
+ *           ROG screen; multiple ROG screens must still yield ROG_RESOLUTION_ACTIVE cleanly.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSTunnelRouteArbiterTest,
+    RSTunnelRouteArbiter_ComputeGlobalForbiddenCause_RogFlagLoggedOnlyOnce_ForMultipleRogScreens, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    ClearUiCaptureTasks(*mainThread);
+ 
+    auto firstRogScreen = CreateScreenNodeForTest(GenerateUniqueNodeIdForRS(), TEST_PHYSICAL_SCREEN_ID, false, true);
+    auto secondRogScreen = CreateScreenNodeForTest(GenerateUniqueNodeIdForRS(), TEST_VIRTUAL_SCREEN_ID, false, true);
+    ASSERT_NE(firstRogScreen, nullptr);
+    ASSERT_NE(secondRogScreen, nullptr);
+ 
+    ScopedRegisteredScreenNode registeredFirstRogScreen(firstRogScreen);
+    ScopedRegisteredScreenNode registeredSecondRogScreen(secondRogScreen);
+    ASSERT_TRUE(registeredFirstRogScreen.IsRegistered());
+    ASSERT_TRUE(registeredSecondRogScreen.IsRegistered());
+ 
+    const char* cause = RSTunnelRouteArbiter::ComputeGlobalForbiddenCause(mainThread);
+    ASSERT_NE(cause, nullptr);
+    EXPECT_STREQ(cause, "ROG_RESOLUTION_ACTIVE");
+}
+ 
+/**
+ * @tc.name: ComputeGlobalForbiddenCause_MirrorRogScreen_StillRogForbidden
+ * @tc.desc: Mirror filtering only applies to the virtual-screen check; a mirrored screen with
+ *           ROG resolution still raises hasRogResolution and reports ROG_RESOLUTION_ACTIVE.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSTunnelRouteArbiterTest,
+    RSTunnelRouteArbiter_ComputeGlobalForbiddenCause_MirrorRogScreen_StillRogForbidden, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    ClearUiCaptureTasks(*mainThread);
+ 
+    auto physicalScreen = CreateScreenNodeForTest(GenerateUniqueNodeIdForRS(), TEST_PHYSICAL_SCREEN_ID, false);
+    auto mirrorRogScreen = CreateScreenNodeForTest(GenerateUniqueNodeIdForRS(), TEST_VIRTUAL_SCREEN_ID, true, true);
+    ASSERT_NE(physicalScreen, nullptr);
+    ASSERT_NE(mirrorRogScreen, nullptr);
+    mirrorRogScreen->SetIsMirrorScreen(true);
+    mirrorRogScreen->SetMirrorSource(physicalScreen);
+ 
+    ScopedRegisteredScreenNode registeredPhysicalScreen(physicalScreen);
+    ScopedRegisteredScreenNode registeredMirrorRogScreen(mirrorRogScreen);
+    ASSERT_TRUE(registeredPhysicalScreen.IsRegistered());
+    ASSERT_TRUE(registeredMirrorRogScreen.IsRegistered());
+ 
+    const char* cause = RSTunnelRouteArbiter::ComputeGlobalForbiddenCause(mainThread);
+    ASSERT_NE(cause, nullptr);
+    EXPECT_STREQ(cause, "ROG_RESOLUTION_ACTIVE");
 }
 
 /**

@@ -136,12 +136,6 @@ int32_t RSRenderServiceClient::GetPixelMapByProcessId(std::vector<PixelMapInfo>&
     return 0;
 }
 
-std::shared_ptr<Media::PixelMap> RSRenderServiceClient::CreatePixelMapFromSurfaceId(uint64_t surfaceId,
-    const Rect &srcRect, bool transformEnabled)
-{
-    return nullptr;
-}
-
 ScreenId RSRenderServiceClient::GetDefaultScreenId()
 {
     return 0;
@@ -841,6 +835,10 @@ bool RSRenderServiceClient::AvcodecVideoGet(uint64_t uniqueId)
 bool RSRenderServiceClient::AvcodecVideoGetRecent()
 {
     return false;
+}
+
+void RSRenderServiceClient::ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type)
+{
 }
 } // namespace Rosen
 } // namespace OHOS

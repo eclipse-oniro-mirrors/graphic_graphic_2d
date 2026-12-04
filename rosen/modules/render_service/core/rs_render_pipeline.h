@@ -17,7 +17,9 @@
 #define RS_RENDER_PIPELINE_H
 
 #include <event_handler.h>
+#include <future>
 #include <map>
+#include <type_traits>
 #include <unordered_set>
 
 #include "common/rs_common_def.h"
@@ -96,6 +98,26 @@ public:
         return std::move(taskFuture);
     }
 
+    // schedules to the uni render thread and returns the future for a bounded wait; on timeout
+    // the task stays queued (wait_for never cancels it) and completes once the thread recovers;
+    // a null thread yields an immediately-ready future so callers keep their old no-op semantics
+    template<typename Task, typename Return = std::invoke_result_t<Task>>
+    std::future<Return> ScheduleUniRenderThreadTask(Task&& task)
+    {
+        if (uniRenderThread_ == nullptr) {
+            std::promise<Return> promise;
+            if constexpr (std::is_void_v<Return>) {
+                promise.set_value();
+            } else {
+                promise.set_value(Return{});
+            }
+            return promise.get_future();
+        }
+        auto [scheduledTask, taskFuture] = ST::ScheduledTask<Task>::Create(std::move(task));
+        PostUniRenderThreadTask([t(std::move(scheduledTask))]() { t->Run(); });
+        return std::move(taskFuture);
+    }
+
     void OnScreenConnected(const sptr<RSScreenProperty>& rsScreenProperty,
         const sptr<IRSRenderToComposerConnection>& renderToComposerConn,
         const sptr<IRSComposerToRenderConnection>& composerToRenderConn,
@@ -122,7 +144,7 @@ private:
     void InitDumper(const std::shared_ptr<AppExecFwk::EventHandler>& handler);
     bool RemoveConnection(pid_t remotePid, const sptr<RSIConnectionToken>& token);
     std::pair<sptr<RSIClientToRenderConnection>, uint64_t> AddConnection(pid_t remotePid, uint64_t tokenMaskId,
-        sptr<IRemoteObject>& token, sptr<RSIClientToRenderConnection> connectToRenderConnection);
+        const sptr<IRemoteObject>& token, const sptr<RSIClientToRenderConnection> connectToRenderConnection);
     std::pair<sptr<RSIClientToRenderConnection>, uint64_t> FindClientToRenderConnection(pid_t remotePid);
     void AddTransactionDataPidInfo(pid_t remotePid);
     RSMainThread* GetMainThread()

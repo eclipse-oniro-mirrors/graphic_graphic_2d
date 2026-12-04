@@ -29,13 +29,13 @@
 #include "animation/rs_implicit_animation_param.h"
 #include "animation/rs_implicit_animator.h"
 #include "animation/rs_transition.h"
+#include "command_modifier/rs_canvas_node_command_modifier.h"
 #include "common/rs_rect.h"
 #include "common/rs_vector4.h"
 #include "modifier_ng/appearance/rs_background_filter_modifier.h"
 #include "modifier_ng/appearance/rs_color_picker_modifier.h"
+#include "modifier_ng/appearance/rs_coverage_filter_modifier.h"
 #include "modifier_ng/appearance/rs_foreground_filter_modifier.h"
-#include "modifier_ng/appearance/rs_pixel_stretch_modifier.h"
-#include "modifier_ng/appearance/rs_pixel_stretch_modifier.h"
 #include "modifier_ng/background/rs_background_image_modifier.h"
 #include "modifier_ng/background/rs_background_image_modifier.h"
 #include "modifier_ng/custom/rs_content_style_modifier.h"
@@ -6275,40 +6275,7 @@ HWTEST_F(RSNodeTest, SetColorBlendApplyType, TestSize.Level1)
     EXPECT_EQ(rsNode->GetStagingProperties().GetColorBlendApplyType(), static_cast<int>(RSColorBlendApplyType::MAX));
 }
 
-/**
- * @tc.name: SetPixelStretch
- * @tc.desc: test results of SetPixelStretch
- * @tc.type: FUNC
- * @tc.require: issueI9KAZH
- */
-HWTEST_F(RSNodeTest, SetPixelStretch, TestSize.Level1)
-{
-    Vector4f stretchSize = { 1.f, 1.f, 1.f, 1.f }; // for test
-    auto rsNode = RSCanvasNode::Create();
-    Drawing::TileMode stretchTileMode = Drawing::TileMode::CLAMP;
-    rsNode->SetPixelStretch(stretchSize, stretchTileMode);
-    stretchTileMode = Drawing::TileMode::REPEAT;
-    rsNode->SetPixelStretch(stretchSize, stretchTileMode);
-    stretchTileMode = Drawing::TileMode::MIRROR;
-    rsNode->SetPixelStretch(stretchSize, stretchTileMode);
-    stretchTileMode = Drawing::TileMode::DECAL;
-    rsNode->SetPixelStretch(stretchSize, stretchTileMode);
-    EXPECT_EQ(stretchSize[0], 1.f);
-}
 
-/**
- * @tc.name: SetPixelStretchPercent
- * @tc.desc: test results of SetPixelStretchPercent
- * @tc.type: FUNC
- * @tc.require: issueI9KAZH
- */
-HWTEST_F(RSNodeTest, SetPixelStretchPercent, TestSize.Level1)
-{
-    Vector4f stretchPercent = { 1.f, 1.f, 1.f, 1.f }; // for test
-    auto rsNode = RSCanvasNode::Create();
-    rsNode->SetPixelStretchPercent(stretchPercent);
-    EXPECT_EQ(stretchPercent[0], 1.f);
-}
 
 /**
  * @tc.name: SetFlyOutParams
@@ -9555,82 +9522,8 @@ HWTEST_F(RSNodeTest, SetBgImageConfig002, TestSize.Level1)
     EXPECT_TRUE(ROSEN_EQ(bgImageModifier->GetBgImagePositionY(), config.positionY));
 }
 
-/**
- * @tc.name: SetPixelStretchConfig001
- * @tc.desc: test results of SetPixelStretch(PixelStretchConfig) with usePercent
- * @tc.type: FUNC
- * @tc.require: SR20260812036057
- */
-HWTEST_F(RSNodeTest, SetPixelStretchConfig001, TestSize.Level1)
-{
-    auto rsNode = CreateCanvasNode();
-    ASSERT_NE(rsNode, nullptr);
-    constexpr float STRETCH_VALUE = 10.0f; // for test
-    PixelStretchConfig config; // for test
-    config.usePercent = true;
-    config.vector = createV4fWithValue(STRETCH_VALUE);
-    config.tileMode = Drawing::TileMode::REPEAT;
-    rsNode->SetPixelStretch(config);
-    auto modifier = rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH);
-    ASSERT_NE(modifier, nullptr);
-    auto stretchModifier = std::static_pointer_cast<ModifierNG::RSPixelStretchModifier>(modifier);
-    // percent path: percent keeps value, stretch size cleared to zero
-    EXPECT_TRUE(stretchModifier->GetPixelStretchPercent().IsNearEqual(config.vector));
-    EXPECT_TRUE(stretchModifier->GetPixelStretchSize().IsNearEqual(Vector4f(0.f)));
-}
 
-/**
- * @tc.name: SetPixelStretchConfig002
- * @tc.desc: test results of SetPixelStretch(PixelStretchConfig) without usePercent
- * @tc.type: FUNC
- * @tc.require: SR20260812036057
- */
-HWTEST_F(RSNodeTest, SetPixelStretchConfig002, TestSize.Level1)
-{
-    auto rsNode = CreateCanvasNode();
-    ASSERT_NE(rsNode, nullptr);
-    constexpr float STRETCH_VALUE = 20.0f; // for test
-    PixelStretchConfig config; // for test
-    config.usePercent = false;
-    config.vector = createV4fWithValue(STRETCH_VALUE);
-    config.tileMode = Drawing::TileMode::MIRROR;
-    rsNode->SetPixelStretch(config);
-    auto modifier = rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH);
-    ASSERT_NE(modifier, nullptr);
-    auto stretchModifier = std::static_pointer_cast<ModifierNG::RSPixelStretchModifier>(modifier);
-    // size path: stretch size keeps value, percent cleared to zero
-    EXPECT_TRUE(stretchModifier->GetPixelStretchSize().IsNearEqual(config.vector));
-    EXPECT_TRUE(stretchModifier->GetPixelStretchPercent().IsNearEqual(Vector4f(0.f)));
-}
 
-/**
- * @tc.name: SetPixelStretchConfig003
- * @tc.desc: test results of SetPixelStretch(PixelStretchConfig) switching between percent and size
- * @tc.type: FUNC
- * @tc.require: SR20260812036057
- */
-HWTEST_F(RSNodeTest, SetPixelStretchConfig003, TestSize.Level1)
-{
-    auto rsNode = CreateCanvasNode();
-    ASSERT_NE(rsNode, nullptr);
-    constexpr float PERCENT_VALUE = 0.5f; // for test
-    constexpr float SIZE_VALUE = 30.0f; // for test
-    PixelStretchConfig percentConfig; // for test
-    percentConfig.usePercent = true;
-    percentConfig.vector = createV4fWithValue(PERCENT_VALUE);
-    rsNode->SetPixelStretch(percentConfig);
- 
-    PixelStretchConfig sizeConfig; // for test
-    sizeConfig.usePercent = false;
-    sizeConfig.vector = createV4fWithValue(SIZE_VALUE);
-    rsNode->SetPixelStretch(sizeConfig);
-    auto modifier = rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH);
-    ASSERT_NE(modifier, nullptr);
-    auto stretchModifier = std::static_pointer_cast<ModifierNG::RSPixelStretchModifier>(modifier);
-    // switch from percent to size: size is the latest value, percent cleared
-    EXPECT_TRUE(stretchModifier->GetPixelStretchSize().IsNearEqual(sizeConfig.vector));
-    EXPECT_TRUE(stretchModifier->GetPixelStretchPercent().IsNearEqual(Vector4f(0.f)));
-}
 
 /**
  * @tc.name: AddAndRemoveModifier001
@@ -9680,17 +9573,17 @@ HWTEST_F(RSNodeTest, RemoveModifiers001, TestSize.Level1)
     auto rsNode = CreateCanvasNode();
     ASSERT_NE(rsNode, nullptr);
     auto modifier1 = std::make_shared<ModifierNG::RSBackgroundImageModifier>();
-    auto modifier2 = std::make_shared<ModifierNG::RSPixelStretchModifier>();
+    auto modifier2 = std::make_shared<ModifierNG::RSCoverageFilterModifier>();
     rsNode->AddModifier(modifier1);
     rsNode->AddModifier(modifier2);
     ASSERT_NE(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), nullptr);
-    ASSERT_NE(rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH), nullptr);
+    ASSERT_NE(rsNode->GetModifierByType(ModifierNG::RSModifierType::COVERAGE_FILTER), nullptr);
  
     // batch remove with a null entry in the middle should only remove valid ones
     std::vector<std::shared_ptr<ModifierNG::RSModifier>> modifiers = { modifier1, nullptr, modifier2 };
     rsNode->RemoveModifiers(modifiers);
     EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), nullptr);
-    EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH), nullptr);
+    EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::COVERAGE_FILTER), nullptr);
 }
 
 /**
@@ -9743,9 +9636,9 @@ HWTEST_F(RSNodeTest, SwapModifier002, TestSize.Level1)
     rsNode->SwapModifier(modifier, modifier);
     EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), modifier);
     // swap with null old modifier should only add the new one
-    auto newModifier = std::make_shared<ModifierNG::RSPixelStretchModifier>();
+    auto newModifier = std::make_shared<ModifierNG::RSCoverageFilterModifier>();
     rsNode->SwapModifier(nullptr, newModifier);
-    EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH), newModifier);
+    EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::COVERAGE_FILTER), newModifier);
     EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), modifier);
     // swap with null new modifier should only remove the old one
     rsNode->SwapModifier(modifier, nullptr);
@@ -9806,80 +9699,8 @@ HWTEST_F(RSNodeTest, SetBgImageConfig002, TestSize.Level1)
     EXPECT_TRUE(ROSEN_EQ(bgImageModifier->GetBgImagePositionY(), config.positionY));
 }
 
-/**
- * @tc.name: SetPixelStretchConfig001
- * @tc.desc: test results of SetPixelStretch(PixelStretchConfig) with usePercent
- * @tc.type: FUNC
- * @tc.require: SR20260812036057
- */
-HWTEST_F(RSNodeTest, SetPixelStretchConfig001, TestSize.Level1)
-{
-    auto rsNode = CreateCanvasNode();
-    ASSERT_NE(rsNode, nullptr);
-    constexpr float STRETCH_VALUE = 10.0f; // for test
-    PixelStretchConfig config; // for test
-    config.usePercent = true;
-    config.vector = createV4fWithValue(STRETCH_VALUE);
-    rsNode->SetPixelStretch(config, Drawing::TileMode::REPEAT);
-    auto modifier = rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH);
-    ASSERT_NE(modifier, nullptr);
-    auto stretchModifier = std::static_pointer_cast<ModifierNG::RSPixelStretchModifier>(modifier);
-    // percent path: percent keeps value, stretch size cleared to zero
-    EXPECT_TRUE(stretchModifier->GetPixelStretchPercent().IsNearEqual(config.vector));
-    EXPECT_TRUE(stretchModifier->GetPixelStretchSize().IsNearEqual(Vector4f(0.f)));
-}
 
-/**
- * @tc.name: SetPixelStretchConfig002
- * @tc.desc: test results of SetPixelStretch(PixelStretchConfig) without usePercent
- * @tc.type: FUNC
- * @tc.require: SR20260812036057
- */
-HWTEST_F(RSNodeTest, SetPixelStretchConfig002, TestSize.Level1)
-{
-    auto rsNode = CreateCanvasNode();
-    ASSERT_NE(rsNode, nullptr);
-    constexpr float STRETCH_VALUE = 20.0f; // for test
-    PixelStretchConfig config; // for test
-    config.usePercent = false;
-    config.vector = createV4fWithValue(STRETCH_VALUE);
-    rsNode->SetPixelStretch(config, Drawing::TileMode::MIRROR);
-    auto modifier = rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH);
-    ASSERT_NE(modifier, nullptr);
-    auto stretchModifier = std::static_pointer_cast<ModifierNG::RSPixelStretchModifier>(modifier);
-    // size path: stretch size keeps value, percent cleared to zero
-    EXPECT_TRUE(stretchModifier->GetPixelStretchSize().IsNearEqual(config.vector));
-    EXPECT_TRUE(stretchModifier->GetPixelStretchPercent().IsNearEqual(Vector4f(0.f)));
-}
 
-/**
- * @tc.name: SetPixelStretchConfig003
- * @tc.desc: test results of SetPixelStretch(PixelStretchConfig) switching between percent and size
- * @tc.type: FUNC
- * @tc.require: SR20260812036057
- */
-HWTEST_F(RSNodeTest, SetPixelStretchConfig003, TestSize.Level1)
-{
-    auto rsNode = CreateCanvasNode();
-    ASSERT_NE(rsNode, nullptr);
-    constexpr float PERCENT_VALUE = 0.5f; // for test
-    constexpr float SIZE_VALUE = 30.0f; // for test
-    PixelStretchConfig percentConfig; // for test
-    percentConfig.usePercent = true;
-    percentConfig.vector = createV4fWithValue(PERCENT_VALUE);
-    rsNode->SetPixelStretch(percentConfig, Drawing::TileMode::CLAMP);
- 
-    PixelStretchConfig sizeConfig; // for test
-    sizeConfig.usePercent = false;
-    sizeConfig.vector = createV4fWithValue(SIZE_VALUE);
-    rsNode->SetPixelStretch(sizeConfig, Drawing::TileMode::DECAL);
-    auto modifier = rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH);
-    ASSERT_NE(modifier, nullptr);
-    auto stretchModifier = std::static_pointer_cast<ModifierNG::RSPixelStretchModifier>(modifier);
-    // switch from percent to size: size is the latest value, percent cleared
-    EXPECT_TRUE(stretchModifier->GetPixelStretchSize().IsNearEqual(sizeConfig.vector));
-    EXPECT_TRUE(stretchModifier->GetPixelStretchPercent().IsNearEqual(Vector4f(0.f)));
-}
 
 /**
  * @tc.name: AddAndRemoveModifier001
@@ -9929,17 +9750,17 @@ HWTEST_F(RSNodeTest, RemoveModifiers001, TestSize.Level1)
     auto rsNode = CreateCanvasNode();
     ASSERT_NE(rsNode, nullptr);
     auto modifier1 = std::make_shared<ModifierNG::RSBackgroundImageModifier>();
-    auto modifier2 = std::make_shared<ModifierNG::RSPixelStretchModifier>();
+    auto modifier2 = std::make_shared<ModifierNG::RSCoverageFilterModifier>();
     rsNode->AddModifier(modifier1);
     rsNode->AddModifier(modifier2);
     ASSERT_NE(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), nullptr);
-    ASSERT_NE(rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH), nullptr);
+    ASSERT_NE(rsNode->GetModifierByType(ModifierNG::RSModifierType::COVERAGE_FILTER), nullptr);
  
     // batch remove with a null entry in the middle should only remove valid ones
     std::vector<std::shared_ptr<ModifierNG::RSModifier>> modifiers = { modifier1, nullptr, modifier2 };
     rsNode->RemoveModifiers(modifiers);
     EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), nullptr);
-    EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH), nullptr);
+    EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::COVERAGE_FILTER), nullptr);
 }
 
 /**
@@ -9992,12 +9813,310 @@ HWTEST_F(RSNodeTest, SwapModifier002, TestSize.Level1)
     rsNode->SwapModifier(modifier, modifier);
     EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), modifier);
     // swap with null old modifier should only add the new one
-    auto newModifier = std::make_shared<ModifierNG::RSPixelStretchModifier>();
+    auto newModifier = std::make_shared<ModifierNG::RSCoverageFilterModifier>();
     rsNode->SwapModifier(nullptr, newModifier);
-    EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH), newModifier);
+    EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::COVERAGE_FILTER), newModifier);
     EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), modifier);
     // swap with null new modifier should only remove the old one
     rsNode->SwapModifier(modifier, nullptr);
     EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), nullptr);
+}
+/**
+ * @tc.name: SetColorMatrix001
+ * @tc.desc: After calling SetColorMatrix, the Modifier has ColorMatrix property set
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeTest, SetColorMatrix001, TestSize.Level1)
+{
+    auto rsNode = CreateCanvasNode();
+    ASSERT_NE(rsNode, nullptr);
+    Drawing::ColorMatrix colorMatrix;
+    colorMatrix.SetIdentity();
+    rsNode->SetColorMatrix(colorMatrix);
+    auto gotMatrix = rsNode->GetStagingProperties().GetColorMatrix();
+    EXPECT_EQ(gotMatrix, colorMatrix);
+}
+
+/**
+ * @tc.name: SetColorMatrixZeroMatrix001
+ * @tc.desc: Passing all-zero matrix doesn't crash
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeTest, SetColorMatrixZeroMatrix001, TestSize.Level1)
+{
+    auto rsNode = CreateCanvasNode();
+    ASSERT_NE(rsNode, nullptr);
+    Drawing::ColorMatrix zeroMatrix;
+    Drawing::scalar zeroArray[Drawing::ColorMatrix::MATRIX_SIZE] = { 0.0f };
+    zeroMatrix.SetArray(zeroArray);
+    rsNode->SetColorMatrix(zeroMatrix);
+    auto gotMatrix = rsNode->GetStagingProperties().GetColorMatrix();
+    EXPECT_EQ(gotMatrix, zeroMatrix);
+}
+
+/**
+ * @tc.name: SetColorMatrixNullopt001
+ * @tc.desc: Cover both nullopt branches of SetColorMatrix: nullopt without a prior value is a
+ *           no-op; nullopt after a value detaches COLOR_MATRIX and restores the default
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeTest, SetColorMatrixNullopt001, TestSize.Level1)
+{
+    Drawing::ColorMatrix defaultMatrix;
+ 
+    // Branch: nullopt without a prior value (no modifier created) is a no-op
+    auto emptyNode = CreateCanvasNode();
+    ASSERT_NE(emptyNode, nullptr);
+    emptyNode->SetColorMatrix(std::nullopt);
+    EXPECT_EQ(emptyNode->GetStagingProperties().GetColorMatrix(), defaultMatrix);
+
+    // Branch: nullopt after a value detaches COLOR_MATRIX and restores the default
+    auto rsNode = CreateCanvasNode();
+    ASSERT_NE(rsNode, nullptr);
+    Drawing::ColorMatrix colorMatrix;
+    colorMatrix.SetIdentity();
+    rsNode->SetColorMatrix(colorMatrix);
+    ASSERT_EQ(rsNode->GetStagingProperties().GetColorMatrix(), colorMatrix);
+
+    rsNode->SetColorMatrix(std::nullopt);
+    EXPECT_EQ(rsNode->GetStagingProperties().GetColorMatrix(), defaultMatrix);
+}
+
+// Test-only subclass exposing the protected cmd modifier queue for direct inspection.
+class TestRSCmdModifierQueueNode : public RSCanvasNode {
+public:
+    TestRSCmdModifierQueueNode() : RSCanvasNode(false) {}
+ 
+    void PushCmdModifier(const std::shared_ptr<RSCmdModifier>& modifier)
+    {
+        rsCmdModifierQueue_.push_back(modifier);
+    }
+ 
+    void PopFrontCmdModifier()
+    {
+        PopFrontRSCmdModifierQueue();
+    }
+ 
+    size_t GetCmdModifierQueueSize() const
+    {
+        return rsCmdModifierQueue_.size();
+    }
+ 
+    std::shared_ptr<RSCmdModifier> GetFrontCmdModifier() const
+    {
+        return rsCmdModifierQueue_.front();
+    }
+ 
+    std::list<std::shared_ptr<RSCmdModifier>>& GetCmdModifierQueue()
+    {
+        return rsCmdModifierQueue_;
+    }
+};
+
+/**
+ * @tc.name: PopFrontRSCmdModifierQueueEmpty001
+ * @tc.desc: PopFrontRSCmdModifierQueue on an empty queue keeps it empty
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeTest, PopFrontRSCmdModifierQueueEmpty001, TestSize.Level1)
+{
+    // Scenario: the modifier queue is empty.
+    // Expectation: popping performs no erase and the queue stays empty.
+    auto node = std::make_shared<TestRSCmdModifierQueueNode>();
+    ASSERT_NE(node, nullptr);
+    ASSERT_EQ(node->GetCmdModifierQueueSize(), 0u);
+ 
+    node->PopFrontCmdModifier();
+ 
+    EXPECT_EQ(node->GetCmdModifierQueueSize(), 0u);
+}
+
+/**
+ * @tc.name: PopFrontRSCmdModifierQueueNonDraw001
+ * @tc.desc: PopFrontRSCmdModifierQueue keeps modifiers without a draw slot
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeTest, PopFrontRSCmdModifierQueueNonDraw001, TestSize.Level1)
+{
+    // Scenario: queue contains only non-draw modifiers (GetDrawSlot == INVALID_DRAW_SLOT).
+    // Expectation: none are removed and the original order is preserved.
+    auto node = std::make_shared<TestRSCmdModifierQueueNode>();
+    ASSERT_NE(node, nullptr);
+    auto mod1 = std::make_shared<ClearRecordingCmdModifier>(node, ClearRecordingCmdParam{10, 20});
+    auto mod2 = std::make_shared<HdrPresentCmdModifier>(node, HdrPresentCmdParam{true});
+    node->PushCmdModifier(mod1);
+    node->PushCmdModifier(mod2);
+ 
+    node->PopFrontCmdModifier();
+ 
+    ASSERT_EQ(node->GetCmdModifierQueueSize(), 2u);
+    auto& queue = node->GetCmdModifierQueue();
+    auto it = queue.begin();
+    EXPECT_EQ(*it, mod1);
+    ++it;
+    EXPECT_EQ(*it, mod2);
+}
+
+/**
+ * @tc.name: PopFrontRSCmdModifierQueueSingleDraw001
+ * @tc.desc: PopFrontRSCmdModifierQueue removes the only draw modifier in the queue
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeTest, PopFrontRSCmdModifierQueueSingleDraw001, TestSize.Level1)
+{
+    // Scenario: queue holds a single draw modifier (FinishRecord) with a valid slot.
+    // Expectation: the first occurrence of its slot is erased, leaving the queue empty.
+    auto node = std::make_shared<TestRSCmdModifierQueueNode>();
+    ASSERT_NE(node, nullptr);
+    auto mod = std::make_shared<FinishRecordCmdModifier>(node, FinishRecordCmdParam{1, nullptr});
+    node->PushCmdModifier(mod);
+ 
+    node->PopFrontCmdModifier();
+ 
+    EXPECT_EQ(node->GetCmdModifierQueueSize(), 0u);
+}
+
+/**
+ * @tc.name: PopFrontRSCmdModifierQueueInvalidSlot001
+ * @tc.desc: PopFrontRSCmdModifierQueue keeps draw modifiers whose slot is INVALID_DRAW_SLOT
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeTest, PopFrontRSCmdModifierQueueInvalidSlot001, TestSize.Level1)
+{
+    // Scenario: a draw modifier carries INVALID_DRAW_SLOT (0), which means "no draw slot".
+    // Expectation: it is retained, just like a non-draw modifier.
+    auto node = std::make_shared<TestRSCmdModifierQueueNode>();
+    ASSERT_NE(node, nullptr);
+    auto mod = std::make_shared<FinishRecordCmdModifier>(
+        node, FinishRecordCmdParam{RSCmdModifier::INVALID_DRAW_SLOT, nullptr});
+    node->PushCmdModifier(mod);
+ 
+    node->PopFrontCmdModifier();
+ 
+    ASSERT_EQ(node->GetCmdModifierQueueSize(), 1u);
+    EXPECT_EQ(node->GetFrontCmdModifier(), mod);
+}
+
+/**
+ * @tc.name: PopFrontRSCmdModifierQueueDuplicateSlot001
+ * @tc.desc: PopFrontRSCmdModifierQueue removes only the oldest modifier of a duplicated draw slot
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeTest, PopFrontRSCmdModifierQueueDuplicateSlot001, TestSize.Level1)
+{
+    // Scenario: two draw modifiers share the same slot value.
+    // Expectation: only the first (oldest) one is erased; the later one is retained.
+    auto node = std::make_shared<TestRSCmdModifierQueueNode>();
+    ASSERT_NE(node, nullptr);
+    constexpr uint16_t slot = 5;
+    auto first = std::make_shared<FinishRecordCmdModifier>(node, FinishRecordCmdParam{slot, nullptr});
+    auto second = std::make_shared<DrawOnNodeCmdModifier>(node, DrawOnNodeCmdParam{slot, nullptr});
+    node->PushCmdModifier(first);
+    node->PushCmdModifier(second);
+ 
+    node->PopFrontCmdModifier();
+ 
+    ASSERT_EQ(node->GetCmdModifierQueueSize(), 1u);
+    EXPECT_EQ(node->GetFrontCmdModifier(), second);
+}
+
+/**
+ * @tc.name: PopFrontRSCmdModifierQueueDifferentSlots001
+ * @tc.desc: PopFrontRSCmdModifierQueue removes the oldest modifier of each distinct draw slot
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeTest, PopFrontRSCmdModifierQueueDifferentSlots001, TestSize.Level1)
+{
+    // Scenario: two draw modifiers use different slot values.
+    // Expectation: both distinct slots are cleared, leaving the queue empty.
+    auto node = std::make_shared<TestRSCmdModifierQueueNode>();
+    ASSERT_NE(node, nullptr);
+    auto first = std::make_shared<FinishRecordCmdModifier>(node, FinishRecordCmdParam{1, nullptr});
+    auto second = std::make_shared<DrawOnNodeCmdModifier>(node, DrawOnNodeCmdParam{2, nullptr});
+    node->PushCmdModifier(first);
+    node->PushCmdModifier(second);
+ 
+    node->PopFrontCmdModifier();
+ 
+    EXPECT_EQ(node->GetCmdModifierQueueSize(), 0u);
+}
+
+/**
+ * @tc.name: PopFrontRSCmdModifierQueueNullEntry001
+ * @tc.desc: PopFrontRSCmdModifierQueue skips null queue entries and clears draw modifiers
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeTest, PopFrontRSCmdModifierQueueNullEntry001, TestSize.Level1)
+{
+    // Scenario: queue contains a null shared_ptr followed by a draw modifier.
+    // Expectation: the null entry is retained (treated as no draw slot) and the draw modifier is erased.
+    auto node = std::make_shared<TestRSCmdModifierQueueNode>();
+    ASSERT_NE(node, nullptr);
+    auto mod = std::make_shared<FinishRecordCmdModifier>(node, FinishRecordCmdParam{3, nullptr});
+    node->PushCmdModifier(nullptr);
+    node->PushCmdModifier(mod);
+ 
+    node->PopFrontCmdModifier();
+ 
+    ASSERT_EQ(node->GetCmdModifierQueueSize(), 1u);
+    EXPECT_EQ(node->GetFrontCmdModifier().get(), nullptr);
+}
+
+/**
+ * @tc.name: PopFrontRSCmdModifierQueueInterleaved001
+ * @tc.desc: PopFrontRSCmdModifierQueue preserves order of non-draw and duplicate-slot modifiers
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeTest, PopFrontRSCmdModifierQueueInterleaved001, TestSize.Level1)
+{
+    // Scenario: non-draw and draw modifiers are interleaved, with slot 1 appearing twice.
+    // Expectation: non-draw modifiers and the second slot-1 modifier remain, in original order.
+    auto node = std::make_shared<TestRSCmdModifierQueueNode>();
+    ASSERT_NE(node, nullptr);
+    auto nonDrawA = std::make_shared<ClearRecordingCmdModifier>(node, ClearRecordingCmdParam{10, 20});
+    auto drawSlot1First = std::make_shared<FinishRecordCmdModifier>(node, FinishRecordCmdParam{1, nullptr});
+    auto nonDrawB = std::make_shared<HdrPresentCmdModifier>(node, HdrPresentCmdParam{true});
+    auto drawSlot2 = std::make_shared<DrawOnNodeCmdModifier>(node, DrawOnNodeCmdParam{2, nullptr});
+    auto drawSlot1Second = std::make_shared<DrawOnNodeCmdModifier>(node, DrawOnNodeCmdParam{1, nullptr});
+    node->PushCmdModifier(nonDrawA);
+    node->PushCmdModifier(drawSlot1First);
+    node->PushCmdModifier(nonDrawB);
+    node->PushCmdModifier(drawSlot2);
+    node->PushCmdModifier(drawSlot1Second);
+ 
+    node->PopFrontCmdModifier();
+ 
+    ASSERT_EQ(node->GetCmdModifierQueueSize(), 3u);
+    auto& queue = node->GetCmdModifierQueue();
+    auto it = queue.begin();
+    EXPECT_EQ(*it, nonDrawA);
+    ++it;
+    EXPECT_EQ(*it, nonDrawB);
+    ++it;
+    EXPECT_EQ(*it, drawSlot1Second);
+}
+
+/**
+ * @tc.name: PopFrontRSCmdModifierQueueNonAdjacentDuplicate001
+ * @tc.desc: PopFrontRSCmdModifierQueue keeps the last occurrence of a non-adjacent duplicated slot
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeTest, PopFrontRSCmdModifierQueueNonAdjacentDuplicate001, TestSize.Level1)
+{
+    // Scenario: slot 1, slot 2, slot 1 appear in that order.
+    // Expectation: the first slot-1 and the slot-2 are erased; the last slot-1 is retained.
+    auto node = std::make_shared<TestRSCmdModifierQueueNode>();
+    ASSERT_NE(node, nullptr);
+    auto firstSlot1 = std::make_shared<FinishRecordCmdModifier>(node, FinishRecordCmdParam{1, nullptr});
+    auto slot2 = std::make_shared<DrawOnNodeCmdModifier>(node, DrawOnNodeCmdParam{2, nullptr});
+    auto secondSlot1 = std::make_shared<DrawOnNodeCmdModifier>(node, DrawOnNodeCmdParam{1, nullptr});
+    node->PushCmdModifier(firstSlot1);
+    node->PushCmdModifier(slot2);
+    node->PushCmdModifier(secondSlot1);
+ 
+    node->PopFrontCmdModifier();
+ 
+    ASSERT_EQ(node->GetCmdModifierQueueSize(), 1u);
+    EXPECT_EQ(node->GetFrontCmdModifier(), secondSlot1);
 }
 } // namespace OHOS::Rosen

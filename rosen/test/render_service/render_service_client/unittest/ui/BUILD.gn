@@ -112,7 +112,11 @@ ohos_unittest("RSCanvasDrawingNodeTest") {
 ohos_unittest("RSCanvasNodeTest") {
   module_out_path = module_output_path
 
-  sources = [ "rs_canvas_node_test.cpp" ]
+  sources = [
+    "rs_canvas_node_test.cpp",
+    "rs_compositing_filter_node_test.cpp",
+    "rs_coverage_filter_node_test.cpp",
+  ]
 
   include_dirs = [ "$graphic_2d_root/rosen/test/include" ]
 

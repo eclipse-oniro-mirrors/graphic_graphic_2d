@@ -29,6 +29,7 @@
 #ifndef RENDER_SERVICE_CLIENT_CORE_UI_RS_DISPLAY_NODE_H
 #define RENDER_SERVICE_CLIENT_CORE_UI_RS_DISPLAY_NODE_H
 
+#include "common/rs_common_def.h"
 #include "ui/rs_node.h"
 #include "screen_manager/screen_types.h"
 
@@ -181,6 +182,17 @@ public:
      * @param virtualScreenMuteStatus Indicates the mute status of the virtual screen.
      */
     void SetVirtualScreenMuteStatus(bool virtualScreenMuteStatus);
+
+    /**
+     * @brief Sets the window-record configuration for this display.
+     *
+     * The first window list selects the source display and record bbox; the second list is also recorded but
+     * does not extend the bbox. An empty first list stops the current record session. Requests containing more
+     * than MAX_WINDOW_RECORD_SURFACE_NUM ids in either list are rejected locally without sending a transaction.
+     *
+     * @param config Indicates the window-record windows and fitting mode.
+     */
+    void SetWindowRecordConfig(const RSWindowRecordConfig& config);
 
 protected:
     explicit RSDisplayNode(const RSDisplayNodeConfig& config, std::shared_ptr<RSUIContext> rsUIContext = nullptr);

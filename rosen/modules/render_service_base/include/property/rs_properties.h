@@ -28,6 +28,7 @@
 #include "common/rs_obj_abs_geometry.h"
 #include "common/rs_rect.h"
 #include "common/rs_vector4.h"
+#include "effect/color_matrix.h"
 #include "property/rs_effect_properties.h"
 #include "property/rs_properties_def.h"
 #include "property/rs_spatial_effect_def.h"
@@ -44,6 +45,7 @@
 namespace OHOS {
 namespace Rosen {
 class RSRenderNode;
+struct RSPropertiesMemoryInfo;
 class RSObjAbsGeometry;
 class RSNGRenderFilterBase;
 class RSNGRenderBlenderBase;
@@ -361,6 +363,10 @@ public:
 
     void SetNGBlender(const std::shared_ptr<RSNGRenderBlenderBase>& blender);
     std::shared_ptr<RSNGRenderBlenderBase> GetNGBlender() const;
+    void SetNGAdaptiveDarkBlender(const std::shared_ptr<RSNGRenderBlenderBase>& blender);
+    std::shared_ptr<RSNGRenderBlenderBase> GetNGAdaptiveDarkBlender() const;
+    void SetNGAdaptiveLightBlender(const std::shared_ptr<RSNGRenderBlenderBase>& blender);
+    std::shared_ptr<RSNGRenderBlenderBase> GetNGAdaptiveLightBlender() const;
 
     bool DisableHWCForFilter() const;
     bool NeedClipHoleForRenderGroup() const;
@@ -423,6 +429,8 @@ public:
         return visible_;
     }
     std::string Dump() const;
+    size_t GetMemorySize() const;
+    void CollectMemoryInfo(RSPropertiesMemoryInfo& info) const;
 
     void SetMask(const std::shared_ptr<RSMask>& mask);
     std::shared_ptr<RSMask> GetMask() const;
@@ -519,6 +527,12 @@ public:
     std::shared_ptr<RSNGRenderFilterBase> GetCompositingNGFilter() const;
     void SetColorNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
     const std::shared_ptr<RSNGRenderFilterBase>& GetColorNGFilter() const;
+
+    // coverage filter
+    void SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
+    std::shared_ptr<RSNGRenderFilterBase> GetCoverageNGFilter() const;
+    std::shared_ptr<RSFilter> GetCoverageFilter() const;
+    RectI GetPixelStretchDirtyRect() const;
 
     const std::shared_ptr<RSFilter>& GetCompositingFilter() const
     {
@@ -664,22 +678,9 @@ public:
     void SetColorBlend(const std::optional<Color>& colorBlend);
     const std::optional<Color>& GetColorBlend() const;
 
-    // Pixel Stretch
-    void SetPixelStretch(const std::optional<Vector4f>& stretchSize);
-    void SetPixelStretchPercent(const std::optional<Vector4f>& stretchPercent);
-    void SetPixelStretchTileMode(int tileMode);
-    int GetPixelStretchTileMode() const;
-    inline const Vector4f GetPixelStretch() const
-    {
-        return GetEffectProperties().GetPixelStretch();
-    }
-    inline const Vector4f GetPixelStretchPercent() const
-    {
-        return GetEffectProperties().GetPixelStretchPercent();
-    }
-
-    RectI GetPixelStretchDirtyRect() const;
-
+    void SetColorMatrix(
+        const std::optional<Drawing::ColorMatrix>& colorMatrix);
+    const std::optional<Drawing::ColorMatrix>& GetColorMatrix() const;
     bool IsGreyCoefNeedUpdate() const
     {
         return GetEffectProperties().IsGreyCoefNeedUpdate();
@@ -919,7 +920,15 @@ private:
     void AccumulateDirtyStatus();
     void RecordCurDirtyStatus();
 
+    // Node memory snapshot helpers — fill one category of RSPropertiesMemoryInfo.
+    void CollectGeometryMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectAppearanceMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectFilterMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectOtherMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectParticleMemory(RSPropertiesMemoryInfo& info) const;
+
     // generate filter
+    void GenerateCoverageFilter();
     void GenerateBackgroundFilter();
     void GenerateCompositingFilter();
 
@@ -966,7 +975,6 @@ private:
     bool isDoubleSided_ = true;
     // partial update
     bool colorFilterNeedUpdate_ = false;
-    bool pixelStretchNeedUpdate_ = false;
     bool bgShaderNeedUpdate_ = false;
     bool filterNeedUpdate_ = false;
     bool visible_ = true;
@@ -1019,7 +1027,6 @@ private:
     // OnApplyModifiers hooks
     void CheckEmptyBounds();
     void GenerateColorFilter();
-    void CalculatePixelStretch();
     void CalculateFrameOffset();
 
     void UpdateFilter();

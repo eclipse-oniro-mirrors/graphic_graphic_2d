@@ -18,6 +18,7 @@
 
 #include "command/rs_command_templates.h"
 #include "common/rs_macros.h"
+#include "effect/color_matrix.h"
 #include "modifier_ng/rs_modifier_ng_type.h"
 #include "pipeline/rs_render_node.h"
 
@@ -78,6 +79,7 @@ enum RSNodeCommandType : uint16_t {
     UPDATE_MODIFIER_ATLAS_FRAME_INDEX = 0x0133,
     UPDATE_MODIFIER_CLIP_SHAPE = 0x0134,
     UPDATE_MODIFIER_NG_BLENDER_BASE_PTR = 0x0135,
+    UPDATE_MODIFIER_COLOR_MATRIX = 0x0136,
 
     SET_FREEZE = 0x0200,
     SET_DRAW_REGION = 0x0201,
@@ -86,7 +88,6 @@ enum RSNodeCommandType : uint16_t {
     SET_UIFIRST_SWITCH = 0x0204,
     SET_ENABLE_HDR_EFFECT = 0x0205,
     SET_NEED_USE_CMDLIST_DRAW_REGION = 0x0206,
-    SET_HDR_UI_BRIGHTNESS = 0x0207,
     SET_LAYER_MARK = 0x0208,
 
     REGISTER_GEOMETRY_TRANSITION = 0x0300,
@@ -185,7 +186,6 @@ public:
     static void SetOutOfParent(RSContext& context, NodeId nodeId, OutOfParentType outOfParent);
     static void SetTakeSurfaceForUIFlag(RSContext& context, NodeId nodeId);
     static void SetNeedUseCmdlistDrawRegion(RSContext &context, NodeId nodeId, bool needUseCmdlistDrawRegion);
-    static void SetHDRUIBrightness(RSContext& context, NodeId nodeId, float brightness);
     static void MarkLayer(RSContext& context, NodeId nodeId, bool isLayer);
 
     static void RegisterGeometryTransitionPair(RSContext& context, NodeId inNodeId, NodeId outNodeId,
@@ -434,10 +434,6 @@ ADD_COMMAND(RSSetNeedUseCmdlistDrawRegion,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, SET_NEED_USE_CMDLIST_DRAW_REGION,
         RSNodeCommandHelper::SetNeedUseCmdlistDrawRegion, NodeId, bool))
 
-ADD_COMMAND(RSSetHDRUIBrightness,
-    ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, SET_HDR_UI_BRIGHTNESS,
-        RSNodeCommandHelper::SetHDRUIBrightness, NodeId, float))
-
 ADD_COMMAND(
     RSMarkLayer,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, SET_LAYER_MARK,
@@ -473,6 +469,10 @@ ADD_COMMAND(RSModifierNGAttachProperty,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, MODIFIER_NG_ATTACH_PROPERTY,
         RSNodeCommandHelper::ModifierNGAttachProperty, NodeId,
         ModifierId, ModifierNG::RSModifierType, ModifierNG::RSPropertyType, std::shared_ptr<RSRenderPropertyBase>))
+ADD_PREFIX_COMMAND(RSUpdatePropertyColorMatrix,
+    ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, UPDATE_MODIFIER_COLOR_MATRIX,
+        RSNodeCommandHelper::UpdateProperty<Drawing::ColorMatrix>,
+        NodeId, Drawing::ColorMatrix, PropertyId, PropertyUpdateType))
 ADD_PREFIX_COMMAND(RSUpdatePropertyDrawCmdListNG,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, UPDATE_MODIFIER_DRAW_CMD_LIST_NG,
         RSNodeCommandHelper::UpdateModifierNGDrawCmdList,

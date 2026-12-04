@@ -464,7 +464,7 @@ HWTEST_F(VSyncManagerTest, OnScreenPropertyChangedWithNullProperty, Function | M
     sptr<ScreenPropertyBase> property = nullptr;
     size_t initialSize = vsyncManager_->physicalScreens_.size();
     vsyncManager_->OnScreenPropertyChanged(id, type, property, nullptr, isFoldScreen);
-    ASSERT_NE(vsyncManager_->physicalScreens_.size(), initialSize);
+    ASSERT_EQ(vsyncManager_->physicalScreens_.size(), initialSize);
 }
 } // namespace
 } // namespace Rosen

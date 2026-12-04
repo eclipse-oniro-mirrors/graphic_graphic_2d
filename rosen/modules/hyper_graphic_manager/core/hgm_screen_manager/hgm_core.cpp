@@ -301,7 +301,6 @@ void HgmCore::SetLtpoConfig()
         ltpoEnabled_ = 0;
         HGM_LOGW("failed to find switch strategy for LTPO");
     }
-
     if (auto iter = ltpoConfig.find("alignRate"); iter != ltpoConfig.end() && XMLParser::IsNumber(iter->second)) {
         alignRate_ = std::stoul(iter->second);
     } else {
@@ -413,7 +412,6 @@ int32_t HgmCore::SetScreenRefreshRate(ScreenId id, int32_t sceneId, int32_t rate
         HGM_LOGW("failed to get screen of: " PUBU64, id);
         return HGM_ERROR;
     }
-
     if (rate <= 0) {
         HGM_LOGW("refuse an illegal framerate: %{public}d", rate);
         return HGM_ERROR;
@@ -471,7 +469,6 @@ void HgmCore::NotifyScreenPowerStatus(ScreenId id, ScreenPowerStatus status)
     if (hgmFrameRateMgr_ != nullptr) {
         hgmFrameRateMgr_->HandleScreenPowerStatus(id, status);
     }
-
     if (refreshRateModeChangeCallback_ != nullptr) {
         auto refreshRateModeName = GetCurrentRefreshRateModeName();
         refreshRateModeChangeCallback_(refreshRateModeName);
@@ -483,7 +480,6 @@ void HgmCore::NotifyScreenRectFrameRateChange(ScreenId id, const Rect& activeRec
     if (hgmFrameRateMgr_ != nullptr) {
         hgmFrameRateMgr_->HandleScreenRectFrameRate(id, activeRect);
     }
-
     if (refreshRateModeChangeCallback_ != nullptr) {
         auto refreshRateModeName = GetCurrentRefreshRateModeName();
         refreshRateModeChangeCallback_(refreshRateModeName);
@@ -586,7 +582,6 @@ uint32_t HgmCore::GetScreenCurrentRefreshRate(ScreenId id) const
         HGM_LOGD("failed to find screen: " PUBU64, id);
         return static_cast<uint32_t>(EXEC_SUCCESS);
     }
-
     return screen->GetActiveRefreshRate();
 }
 
@@ -621,7 +616,6 @@ sptr<HgmScreen> HgmCore::GetScreen(ScreenId id) const
             return screen;
         }
     }
-
     return nullptr;
 }
 
@@ -633,7 +627,6 @@ std::vector<uint32_t> HgmCore::GetScreenSupportedRefreshRates(ScreenId id)
         HGM_LOGW("failed to find screen: " PUBU64, id);
         return std::vector<uint32_t>(static_cast<uint32_t>(EXEC_SUCCESS));
     }
-
     const auto& supportedRates = screen->GetSupportedRates();
     std::vector<uint32_t> retVec;
     retVec.assign(supportedRates.begin(), supportedRates.end());

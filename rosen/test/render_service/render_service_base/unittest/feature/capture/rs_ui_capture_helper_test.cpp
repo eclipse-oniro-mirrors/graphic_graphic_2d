@@ -43,9 +43,19 @@ HWTEST_F(RSUiCaptureHelperTest, UiCaptureCmdsExecutedFlagTest, TestSize.Level1)
 {
     NodeId id = 0;
     auto uiCaptureHelper = std::make_unique<RSUiCaptureHelper>();
-    uiCaptureHelper->InsertUiCaptureCmdsExecutedFlag(id, false);
+    uiCaptureHelper->InsertUiCaptureCmdsExecutedFlag(id, true);
     auto cmdFlag = uiCaptureHelper->GetUiCaptureCmdsExecutedFlag(id);
+    EXPECT_EQ(cmdFlag.first, true);
+
+    uiCaptureHelper->InsertUiCaptureCmdsExecutedFlag(id, false);
+    cmdFlag = uiCaptureHelper->GetUiCaptureCmdsExecutedFlag(id);
+    EXPECT_EQ(cmdFlag.first, true);
+
+    uiCaptureHelper->EraseUiCaptureCmdsExecutedFlag(id);
+    uiCaptureHelper->InsertUiCaptureCmdsExecutedFlag(id, false);
+    cmdFlag = uiCaptureHelper->GetUiCaptureCmdsExecutedFlag(id);
     EXPECT_EQ(cmdFlag.first, false);
+
     uiCaptureHelper->EraseUiCaptureCmdsExecutedFlag(id);
     cmdFlag = uiCaptureHelper->GetUiCaptureCmdsExecutedFlag(id);
     EXPECT_EQ(cmdFlag.first, true);

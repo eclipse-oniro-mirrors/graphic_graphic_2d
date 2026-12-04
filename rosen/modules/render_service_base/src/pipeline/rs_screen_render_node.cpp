@@ -20,6 +20,7 @@
 #include "common/rs_special_layer_manager.h"
 #include "display_engine/rs_display_effect_swing_control.h"
 #include "feature/hdr/rs_colorspace_util.h"
+#include "params/rs_logical_display_render_params.h"
 #include "params/rs_screen_render_params.h"
 #include "pipeline/rs_logical_display_render_node.h"
 #include "pipeline/rs_render_node.h"
@@ -49,6 +50,9 @@ RSScreenRenderNode::RSScreenRenderNode(
 RSScreenRenderNode::~RSScreenRenderNode()
 {
     RS_LOGI("RSScreen RSScreenRenderNode dtor id:%{public}" PRIu64 ", screenId:%{public}" PRIu64, GetId(), screenId_);
+    // Screen nodes can be released by the background GC thread, so mirror accounting must not run
+    // here: it touches the source screen's render params and pending-sync list. The owning
+    // RSMainThread::DestroyScreenNode() releases the relation on the main thread before unregister.
     MemoryTrack::Instance().RemoveNodeRecord(GetId());
     MemoryTrack::Instance().UnRegisterNodeMem(ExtractPid(GetId()),
         sizeof(*this), MEMORY_TYPE::MEM_RENDER_NODE);
@@ -61,6 +65,62 @@ void RSScreenRenderNode::CollectSurface(
 {
     for (auto& child : *node->GetSortedChildren()) {
         child->CollectSurface(child, vec, isUniRender, onlyFirstLevel);
+    }
+}
+
+std::shared_ptr<RSLogicalDisplayRenderNode> RSScreenRenderNode::GetWindowRecordDisplay() const
+{
+    if (!screenProperty_.IsVirtual() || GetChildrenCount() != 1) {
+        return nullptr;
+    }
+    auto firstChild = GetFirstChild();
+    auto displayNode = firstChild ? firstChild->ReinterpretCastTo<RSLogicalDisplayRenderNode>() : nullptr;
+    return displayNode != nullptr && displayNode->HasWindowRecordConfig() && displayNode->IsMirrorDisplay() ?
+        displayNode : nullptr;
+}
+
+void RSScreenRenderNode::PublishMirrorSourceFromDisplay(
+    const std::shared_ptr<RSLogicalDisplayRenderNode>& sourceDisplay)
+{
+    auto sourceScreenNode = sourceDisplay != nullptr ?
+        RSBaseRenderNode::ReinterpretCast<RSScreenRenderNode>(sourceDisplay->GetParent().lock()) : nullptr;
+    if (sourceScreenNode == nullptr) {
+        SetIsMirrorScreen(false);
+        ResetMirrorSource();
+        return;
+    }
+    // Set the mode flag before the relation: SetMirrorSource only binds on a mirror screen.
+    SetIsMirrorScreen(true);
+    SetMirrorSource(sourceScreenNode);
+}
+
+void RSScreenRenderNode::PublishMirrorSourcesFromDisplays()
+{
+    // Shared per-display publication: a record display refreshes its own source first, then the
+    // screen mirrors the display's current source (or nullptr outside MIRROR mode).
+    auto publishFromDisplay = [this](const std::shared_ptr<RSRenderNode>& node) {
+        auto displayNode = node != nullptr ?
+            RSBaseRenderNode::ReinterpretCast<RSLogicalDisplayRenderNode>(node) : nullptr;
+        if (displayNode == nullptr) {
+            return;
+        }
+        if (displayNode->HasWindowRecordConfig()) {
+            displayNode->PublishWindowRecordMirrorSource();
+        }
+        PublishMirrorSourceFromDisplay(
+            displayNode->IsMirrorDisplay() ? displayNode->GetMirrorSource().lock() : nullptr);
+    };
+    if (GetChildrenCount() == 1) {
+        publishFromDisplay(GetFirstChild());
+        return;
+    }
+    const auto children = GetChildrenList();
+    for (const auto& child : children) {
+        publishFromDisplay(child.lock());
+    }
+    // A virtual screen without a display cannot own a source: release a relation left by a detached display.
+    if (children.empty() && screenProperty_.IsVirtual()) {
+        PublishMirrorSourceFromDisplay(nullptr);
     }
 }
 
@@ -227,21 +287,64 @@ void RSScreenRenderNode::UpdateRenderParams()
         RS_LOGE("RSScreenRenderNode::UpdateRenderParams ScreenParams is null");
         return;
     }
+    auto recordDisplayNode = GetWindowRecordDisplay();
     auto mirroredNode = GetMirrorSource().lock();
-    if (mirroredNode) {
-        screenParams->mirrorSourceDrawable_ = mirroredNode->GetRenderDrawable();
-    } else {
-        screenParams->mirrorSourceDrawable_.reset();
-    }
+    // The record source is published through the ordinary mirror relation; record routing still
+    // takes precedence on the render thread, while HDR/LPP/special-layer consumers follow the
+    // whole source screen.
+    screenParams->mirrorSourceDrawable_ = mirroredNode ? mirroredNode->GetRenderDrawable() : nullptr;
+    screenParams->SetHasWindowRecordDisplay(recordDisplayNode != nullptr);
     screenParams->childDisplayCount_ = GetChildrenCount();
     screenParams->screenInfo_ = screenInfo_;
     screenParams->screenProperty_ = screenProperty_;
     screenParams->logicalDisplayNodeDrawables_ = std::move(logicalDisplayNodeDrawables_);
     screenParams->SetHasMirroredScreenChanged(hasMirroredScreenChanged_);
     RSRenderNode::UpdateRenderParams();
+    SyncEffectiveWhiteList(recordDisplayNode);
 #endif
 }
 // LCOV_EXCL_STOP
+
+#ifdef RS_ENABLE_GPU
+// Registers the white list this screen's capture consumes into ScreenSpecialLayerInfo: a record-active
+// screen takes its single display's capture white list, any other screen the screen property one.
+void RSScreenRenderNode::SyncEffectiveWhiteList(
+    const std::shared_ptr<RSLogicalDisplayRenderNode>& recordDisplayNode)
+{
+    // Only a node that registered the record white list has to write again once the session is
+    // gone; otherwise the screen property events own the entries.
+    if (recordDisplayNode == nullptr && !hasRegisteredRecordWhiteList_) {
+        return;
+    }
+    // Stable empty set for a record display without staging params; the property branch reuses it
+    // for the screen property copy. The reference stays valid for the remainder of this call.
+    const bool isRecording = recordDisplayNode != nullptr;
+    const RSLogicalDisplayRenderParams* displayParams = nullptr;
+    std::unordered_set<NodeId> fallbackWhiteList;
+    if (isRecording) {
+        // RSUniRenderVisitor::PostPrepare calls UpdateRenderParams for children before the parent
+        // screen. Consequently this parent-side call reads the record display's same-frame staging
+        // snapshot; do not reuse it from a path that does not provide that ordering guarantee.
+        displayParams = static_cast<const RSLogicalDisplayRenderParams*>(
+            recordDisplayNode->GetStagingRenderParams().get());
+    } else {
+        fallbackWhiteList = screenProperty_.GetWhiteList();
+    }
+    const auto& whiteList = displayParams != nullptr ?
+        displayParams->GetRecordWhiteListIds() : fallbackWhiteList;
+    // The visitor's allWhiteList_ query and virtual-screen occlusion culling read these entries.
+    // A record-active screen owns them and rewrites them every frame; otherwise the event path owns
+    // them and only a changed list is registered here.
+    const bool changed = whiteList != lastRegisteredWhiteList_;
+    if (isRecording || changed) {
+        ScreenSpecialLayerInfo::Update(SpecialLayerType::IS_WHITE_LIST, GetScreenId(), whiteList);
+    }
+    if (changed) {
+        lastRegisteredWhiteList_ = whiteList;
+    }
+    hasRegisteredRecordWhiteList_ = isRecording;
+}
+#endif
 
 // LCOV_EXCL_START
 void RSScreenRenderNode::UpdateSpecialLayerInfo()
@@ -854,7 +957,7 @@ void RSScreenRenderNode::SetLogicalCameraRotationCorrection(ScreenRotation logic
     }
     screenParams->SetLogicalCameraRotationCorrection(logicalCorrection);
     RS_LOGD_IF(DEBUG_NODE, "RSScreenRenderNode::SetLogicalCameraRotationCorrection: Node: %{public}" PRIu64
-            ", appRotationCorrection: %{public}u", GetId(), logicalCorrection);
+            ", logicalRotationCorrection: %{public}u", GetId(), logicalCorrection);
     if (stagingRenderParams_->NeedSync()) {
         AddToPendingSyncList();
     }
@@ -871,26 +974,6 @@ void RSScreenRenderNode::SetBootAnimation(bool isBootAnimation)
 bool RSScreenRenderNode::GetBootAnimation() const
 {
     return isBootAnimation_;
-}
-
-void RSScreenRenderNode::UpdateHeadroomMapIncrease(HdrStatus status, uint32_t level)
-{
-    headroomCounts_[status][level]++;
-}
-
-void RSScreenRenderNode::UpdateHeadroomMapDecrease(HdrStatus status, uint32_t level)
-{
-    auto& map = headroomCounts_[status];
-    if (map.count(level) && map[level] > 0U) {
-        map[level]--;
-    }
-}
-
-void RSScreenRenderNode::ResetVideoHeadroomInfo()
-{
-    headroomCounts_.erase(HdrStatus::HDR_VIDEO);
-    headroomCounts_.erase(HdrStatus::AI_HDR_VIDEO_GTM);
-    headroomCounts_.erase(HdrStatus::AI_HDR_VIDEO_GAINMAP);
 }
 
 void RSScreenRenderNode::SetHasForceHwcHdrSurface(bool hasForceHwcHdrSurface)

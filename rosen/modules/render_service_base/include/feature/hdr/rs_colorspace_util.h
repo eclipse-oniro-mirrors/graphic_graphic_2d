@@ -17,7 +17,6 @@
 #define RS_COLORSPACE_UTIL_H
 
 #include "color_space.h"
-
 #include "common/rs_macros.h"
 #include "draw/canvas.h"
 #include "effect/color_space.h"

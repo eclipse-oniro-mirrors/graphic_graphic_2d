@@ -88,7 +88,6 @@ bool RSSurfaceFpsFuzzTest(const uint8_t* data, size_t size)
     uint64_t uniqueId = GetData<uint64_t>();
 
     std::shared_ptr<RSSurfaceFps> surfaceFpsPtr = std::make_shared<RSSurfaceFps>(name, uniqueId);
-        surfaceFpsPtr->Dump(result);
     surfaceFpsPtr->RecordBufferTime(flushTimestamp, presentTimestamp);
     surfaceFpsPtr->Dump(result);
     surfaceFpsPtr->ClearDump();
@@ -108,8 +107,30 @@ bool RSFirstFrameNotifierTest(const uint8_t* data, size_t size)
 
     ScreenId screenId = GetData<ScreenId>();
     RSFirstFrameNotifier::GetInstance().OnFirstFrameCommitCallback(screenId);
-    RSFirstFrameNotifier::GetInstance().ExecIfFirstFrameCommit(screenId);
+    return true;
+}
+
+bool AddFirstFrameCommitScreen(const uint8_t* data, size_t size)
+{
+    if (data == nullptr) {
+        return false;
+    }
+
+    ScreenId screenId = GetData<ScreenId>();
     RSFirstFrameNotifier::GetInstance().AddFirstFrameCommitScreen(screenId);
+    return true;
+}
+
+bool ExecIfFirstFrameCommit(const uint8_t* data, size_t size)
+{
+    if (data == nullptr) {
+        return false;
+    }
+
+    ScreenId id = static_cast<ScreenId>(1);
+    RSFirstFrameNotifier::GetInstance().AddFirstFrameCommitScreen(id);
+    ScreenId screenId = GetData<ScreenId>();
+    RSFirstFrameNotifier::GetInstance().ExecIfFirstFrameCommit(screenId);
     return true;
 }
 
@@ -127,5 +148,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     /* Run your code on data */
     OHOS::Rosen::RSSurfaceFpsFuzzTest(data, size);
     OHOS::Rosen::RSFirstFrameNotifierTest(data, size);
+    OHOS::Rosen::AddFirstFrameCommitScreen(data, size);
+    OHOS::Rosen::ExecIfFirstFrameCommit(data, size);
     return 0;
 }

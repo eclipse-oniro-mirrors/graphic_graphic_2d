@@ -18,6 +18,8 @@
 #include <memory>
 #include <mutex>
 #include <unordered_map>
+#include <unordered_set>
+#include "common/rs_common_def.h"
 
 #ifndef ROSEN_CROSS_PLATFORM
 #include <ibuffer_consumer_listener.h>
@@ -41,6 +43,7 @@
 namespace OHOS {
 namespace Rosen {
 class RSSurfaceRenderNode;
+class RSLogicalDisplayRenderNode;
 class RSDynamicLayerSkipController;
 typedef void (*ReleaseDmaBufferTask)(uint64_t);
 
@@ -565,6 +568,17 @@ public:
 
     void SetHasMirrorScreen(bool hasMirrorScreen);
 
+    // Main thread only, called by RSUniRenderVisitor::SynchronizeMirrorSources once per frame. A record
+    // child publishes or loses its anchor first, then every child republishes this screen's relation in
+    // tree order, so the last child decides it whatever the node-map iteration order is. A virtual screen
+    // left without displays releases its relation.
+    void PublishMirrorSourcesFromDisplays();
+
+    // Main thread only. Publishes or resets this output screen's relation from an
+    // already-selected source display; the caller never asks this helper to reselect a window.
+    // Record teardown passes nullptr to release the relation together with the display's.
+    void PublishMirrorSourceFromDisplay(const std::shared_ptr<RSLogicalDisplayRenderNode>& sourceDisplay);
+
     void SetTargetSurfaceRenderNodeDrawable(DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr drawable);
 
     // Enable HWCompose
@@ -588,14 +602,6 @@ public:
     void SetVirtualSurfaceChanged(bool isChanged);
     void SetActiveRectChanged(bool isChanged);
 
-    using HeadroomMap = std::unordered_map<HdrStatus, std::unordered_map<uint32_t, uint32_t>>;
-    const HeadroomMap& GetHeadroomMap() const {
-        return headroomCounts_;
-    }
-    void UpdateHeadroomMapIncrease(HdrStatus status, uint32_t level);
-    void UpdateHeadroomMapDecrease(HdrStatus status, uint32_t level);
-    void ResetVideoHeadroomInfo();
-    
     void SetLogicalCameraRotationCorrection(ScreenRotation logicalCorrection);
     void SetHasForceHwcHdrSurface(bool hasForceHwcHdrSurface);
     void SetHdrForceHwcNodes(const std::unordered_map<NodeId, std::weak_ptr<RSSurfaceRenderNode>>& hdrForceHwcNodes);
@@ -611,6 +617,12 @@ protected:
 private:
     void InitRenderParams() override;
     void CollectHdrStatusMap(NodeId id, HdrStatus hdrStatus);
+    // Returns the single configured MIRROR record display.
+    std::shared_ptr<RSLogicalDisplayRenderNode> GetWindowRecordDisplay() const;
+#ifdef RS_ENABLE_GPU
+    // Registers the white list this screen's capture consumes into ScreenSpecialLayerInfo.
+    void SyncEffectiveWhiteList(const std::shared_ptr<RSLogicalDisplayRenderNode>& recordDisplayNode);
+#endif
     void ScaleSyncDirtyManagerForRogIfNeed(const std::shared_ptr<RSDirtyRegionManager>& syncDirtyManager) const;
 
     bool hasChildCrossNode_ = false;
@@ -690,9 +702,12 @@ private:
     NodeId targetSurfaceRenderNodeId_ = INVALID_NODEID;
     ScreenInfo screenInfo_;
     RSScreenProperty screenProperty_;
+    // Last white list this node registered into ScreenSpecialLayerInfo (IS_WHITE_LIST), used to
+    // gate the writes in SyncEffectiveWhiteList.
+    std::unordered_set<NodeId> lastRegisteredWhiteList_;
+    // True while the registry holds the record white list registered by this node.
+    bool hasRegisteredRecordWhiteList_ = false;
     friend class DisplayNodeCommandHelper;
-
-    HeadroomMap headroomCounts_;
 
     // Enable HWCompose
     RSHwcDisplayRecorder hwcDisplayRecorder_;

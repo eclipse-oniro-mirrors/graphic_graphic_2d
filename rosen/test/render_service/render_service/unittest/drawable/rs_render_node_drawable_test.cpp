@@ -425,6 +425,17 @@ HWTEST_F(RSRenderNodeDrawableTest, DrawDfxForCacheInfoTest, TestSize.Level1)
     RSRenderParams params(RSRenderNodeDrawableTest::id);
     RSPaintFilterCanvas paintFilterCanvas(&canvas);
     auto renderParams = std::make_unique<RSRenderParams>(0);
+
+    // isDrawingCacheEnabled_/isDrawingCacheDfxEnabled_/autoCacheDrawingEnable_ are static members;
+    // assemble them explicitly so the test does not depend on residue left by other test cases.
+    bool savedCacheEnabled = drawable->isDrawingCacheEnabled_;
+    bool savedDfxEnabled = drawable->isDrawingCacheDfxEnabled_;
+    bool savedAutoCache = drawable->autoCacheDrawingEnable_;
+
+    drawable->isDrawingCacheEnabled_ = false;
+    drawable->isDrawingCacheDfxEnabled_ = true;
+    drawable->autoCacheDrawingEnable_ = false;
+
     drawable->DrawDfxForCacheInfo(paintFilterCanvas, renderParams);
     ASSERT_FALSE(drawable->isDrawingCacheEnabled_);
     ASSERT_TRUE(drawable->isDrawingCacheDfxEnabled_);
@@ -439,6 +450,104 @@ HWTEST_F(RSRenderNodeDrawableTest, DrawDfxForCacheInfoTest, TestSize.Level1)
     drawable->isDrawingCacheDfxEnabled_ = false;
     drawable->DrawDfxForCacheInfo(paintFilterCanvas, renderParams);
     ASSERT_FALSE(drawable->isDrawingCacheDfxEnabled_);
+
+    drawable->isDrawingCacheEnabled_ = savedCacheEnabled;
+    drawable->isDrawingCacheDfxEnabled_ = savedDfxEnabled;
+    drawable->autoCacheDrawingEnable_ = savedAutoCache;
+}
+
+/**
+ * @tc.name: DrawDfxForCacheInfoTest002
+ * @tc.desc: Test DrawDfxForCacheInfo with isDrawingCacheEnabled_ false (covers branch 0)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeDrawableTest, DrawDfxForCacheInfoTest002, TestSize.Level1)
+{
+    auto drawable = RSRenderNodeDrawableTest::CreateDrawable();
+    ASSERT_TRUE(drawable != nullptr);
+    Drawing::Canvas canvas;
+    RSPaintFilterCanvas paintFilterCanvas(&canvas);
+    auto renderParams = std::make_unique<RSRenderParams>(0);
+
+    bool savedCacheEnabled = drawable->isDrawingCacheEnabled_;
+    bool savedDfxEnabled = drawable->isDrawingCacheDfxEnabled_;
+    bool savedAutoCache = drawable->autoCacheDrawingEnable_;
+
+    drawable->isDrawingCacheEnabled_ = false;
+    drawable->isDrawingCacheDfxEnabled_ = true;
+    drawable->autoCacheDrawingEnable_ = false;
+    EXPECT_NO_FATAL_FAILURE(drawable->DrawDfxForCacheInfo(paintFilterCanvas, renderParams));
+    // Early-return path: guard flags stay as configured after the call.
+    EXPECT_FALSE(drawable->isDrawingCacheEnabled_);
+    EXPECT_TRUE(drawable->isDrawingCacheDfxEnabled_);
+    EXPECT_FALSE(drawable->autoCacheDrawingEnable_);
+
+    drawable->isDrawingCacheEnabled_ = savedCacheEnabled;
+    drawable->isDrawingCacheDfxEnabled_ = savedDfxEnabled;
+    drawable->autoCacheDrawingEnable_ = savedAutoCache;
+}
+
+/**
+ * @tc.name: DrawDfxForCacheInfoTest003
+ * @tc.desc: Test DrawDfxForCacheInfo with all conditions true (covers full branch path)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeDrawableTest, DrawDfxForCacheInfoTest003, TestSize.Level1)
+{
+    auto drawable = RSRenderNodeDrawableTest::CreateDrawable();
+    ASSERT_TRUE(drawable != nullptr);
+    Drawing::Canvas canvas;
+    RSPaintFilterCanvas paintFilterCanvas(&canvas);
+    auto renderParams = std::make_unique<RSRenderParams>(0);
+
+    bool savedCacheEnabled = drawable->isDrawingCacheEnabled_;
+    bool savedDfxEnabled = drawable->isDrawingCacheDfxEnabled_;
+    bool savedAutoCache = drawable->autoCacheDrawingEnable_;
+
+    drawable->isDrawingCacheEnabled_ = true;
+    drawable->isDrawingCacheDfxEnabled_ = false;
+    drawable->autoCacheDrawingEnable_ = true;
+    EXPECT_NO_FATAL_FAILURE(drawable->DrawDfxForCacheInfo(paintFilterCanvas, renderParams));
+    // Auto-cache branch path: guard flags stay as configured after the call.
+    EXPECT_TRUE(drawable->isDrawingCacheEnabled_);
+    EXPECT_FALSE(drawable->isDrawingCacheDfxEnabled_);
+    EXPECT_TRUE(drawable->autoCacheDrawingEnable_);
+
+    drawable->isDrawingCacheEnabled_ = savedCacheEnabled;
+    drawable->isDrawingCacheDfxEnabled_ = savedDfxEnabled;
+    drawable->autoCacheDrawingEnable_ = savedAutoCache;
+}
+
+/**
+ * @tc.name: DrawDfxForCacheInfoTest004
+ * @tc.desc: Test DrawDfxForCacheInfo with cache enabled and dfx enabled
+ * @tc.type: FUNC
+ * @tc.require: #I9NVOG
+ */
+HWTEST_F(RSRenderNodeDrawableTest, DrawDfxForCacheInfoTest004, TestSize.Level1)
+{
+    auto drawable = RSRenderNodeDrawableTest::CreateDrawable();
+    ASSERT_TRUE(drawable != nullptr);
+    Drawing::Canvas canvas;
+    RSPaintFilterCanvas paintFilterCanvas(&canvas);
+    auto renderParams = std::make_unique<RSRenderParams>(0);
+
+    bool savedCacheEnabled = drawable->isDrawingCacheEnabled_;
+    bool savedDfxEnabled = drawable->isDrawingCacheDfxEnabled_;
+    bool savedAutoCache = drawable->autoCacheDrawingEnable_;
+
+    drawable->isDrawingCacheEnabled_ = true;
+    drawable->isDrawingCacheDfxEnabled_ = true;
+    drawable->autoCacheDrawingEnable_ = true;
+    EXPECT_NO_FATAL_FAILURE(drawable->DrawDfxForCacheInfo(paintFilterCanvas, renderParams));
+    // Full branch path: guard flags stay as configured after the call.
+    EXPECT_TRUE(drawable->isDrawingCacheEnabled_);
+    EXPECT_TRUE(drawable->isDrawingCacheDfxEnabled_);
+    EXPECT_TRUE(drawable->autoCacheDrawingEnable_);
+
+    drawable->isDrawingCacheEnabled_ = savedCacheEnabled;
+    drawable->isDrawingCacheDfxEnabled_ = savedDfxEnabled;
+    drawable->autoCacheDrawingEnable_ = savedAutoCache;
 }
 
 /**
@@ -735,14 +844,17 @@ HWTEST_F(RSRenderNodeDrawableTest, DrawWithoutChild, TestSize.Level1)
     Drawing::Canvas canvas;
     canvas.SetUICapture(true);
     NodeId id = 1;
-    RSUniRenderThread::GetCaptureParam().endNodeId_ = id;
+    // captureParam_ in RSUniRenderThread is process-global static state: assemble it
+    // explicitly so the test does not depend on residue left by other test cases.
+    CaptureParam savedParam = RSUniRenderThread::GetCaptureParam();
     CaptureParam param;
-    param.captureFinished_ = true;
+    param.isSnapshot_ = true;
+    param.isMirror_ = true;
+    param.endNodeId_ = id;
+    RSUniRenderThread::SetCaptureParam(param);
     drawable->OnDraw(canvas);
     ASSERT_TRUE(RSUniRenderThread::IsInCaptureProcess());
 
-    param.captureFinished_ = false;
-    param.isSnapshot_ = true;
     param.endNodeId_ = INVALID_NODEID;
     RSUniRenderThread::SetCaptureParam(param);
     drawable->OnDraw(canvas);
@@ -750,6 +862,9 @@ HWTEST_F(RSRenderNodeDrawableTest, DrawWithoutChild, TestSize.Level1)
     RSUniRenderThread::SetCaptureParam(param);
     drawable->OnDraw(canvas);
     ASSERT_TRUE(RSUniRenderThread::IsInCaptureProcess());
+
+    // Restore the static capture state so this test does not affect other test cases.
+    RSUniRenderThread::SetCaptureParam(savedParam);
 }
 
 /**
@@ -2287,4 +2402,30 @@ HWTEST_F(RSRenderNodeDrawableTest, DrawCachedImageWithDrawingFilter001, TestSize
     ASSERT_FALSE(RSSystemProperties::GetRecordingEnabled());
 }
 
+/**
+ * @tc.name: GetMemorySize_IncludesRenderParamsHeap
+ * @tc.desc: GetMemorySize equals at least the concrete struct size and exceeds the adapter base once
+ *           renderParams_ is set, covering the renderParams_ and struct contributions.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeDrawableTest, GetMemorySize_IncludesRenderParamsHeap, TestSize.Level1)
+{
+    constexpr NodeId id = 0xBEEF;
+    auto renderNode = std::make_shared<RSRenderNode>(id);
+    auto drawable = std::static_pointer_cast<RSRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(renderNode));
+    ASSERT_NE(drawable, nullptr);
+    ASSERT_NE(drawable->GetRenderParams(), nullptr);
+ 
+    const size_t structSize = drawable->GetStructSize();
+    const size_t memSize = drawable->GetMemorySize();
+    const size_t paramsStructSize = drawable->GetRenderParams()->GetStructSize();
+ 
+    EXPECT_EQ(structSize, sizeof(RSRenderNodeDrawable));
+    EXPECT_GE(memSize, structSize);
+    EXPECT_GT(memSize, sizeof(RSRenderNodeDrawableAdapter));
+    // renderParams_ contributes at least its own struct size on top of the drawable struct.
+    EXPECT_GE(memSize, structSize + paramsStructSize);
+}
 } // namespace OHOS::Rosen

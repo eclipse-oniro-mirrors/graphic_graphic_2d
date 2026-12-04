@@ -31,6 +31,7 @@
 #include "transaction/rs_render_service_client.h"
 #include "ui/rs_display_node.h"
 #include "ui/rs_surface_node.h"
+#include "ui/rs_ui_director.h"
 #include "ipc_callbacks/rs_iocclusion_change_callback.h"
 #include "rs_render_interface.h"
 
@@ -1079,15 +1080,20 @@ public:
         NodeId windowNodeId = 0,
         bool fromXcomponent = false);
 
+#ifndef ROSEN_CROSS_PLATFORM
     /**
-     * @brief Create a pixelmap obeject from surface id.
-     * @param surfaceId Indicates the id of surface.
-     * @param srcRect Indicates the area that requires a rectangle.
-     * @param transformEnabled Indicates the rotation toggle for the pixelmap interface.
-     * @return return a pixelmap obeject.
+     * @brief Copy a surface buffer into a new pixelmap in render service.
+     * The caller owns the buffer: it must keep the producer from writing to it and wait its fence
+     * before calling, because render service reads the buffer as it is.
+     * @param surfaceBuffer Indicates the buffer to copy. Protected buffers are rejected.
+     * @param srcRect Indicates the area to copy, in buffer coordinates.
+     * @param transform Indicates the transform of the surface the buffer comes from.
+     * @param transformEnabled Indicates whether to apply transform to the pixelmap.
+     * @return return a pixelmap object, or nullptr on failure.
      */
-    std::shared_ptr<Media::PixelMap> CreatePixelMapFromSurfaceId(uint64_t surfaceId,
-        const Rect &srcRect, bool transformEnabled = false);
+    std::shared_ptr<Media::PixelMap> CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+        const Rect& srcRect, GraphicTransformType transform, bool transformEnabled);
+#endif
 
     /**
      * @brief Register window occlusion change callback.
@@ -1152,6 +1158,27 @@ public:
      * @return UnRegister result, 0 success, else failed.
      */
     int32_t UnRegisterFirstFrameCommitCallback();
+
+    /**
+     * @brief Register UI context message lifecycle callbacks, forwarded to RSUIDirector.
+     *
+     * The received callback is triggered when a command is added to the UI context command
+     * map while RSUIDirector receives messages from the render service; the processed
+     * callback is triggered after the commands of the message have been processed on the
+     * UI task runner, right before requesting the next vsync. Both callbacks take the
+     * message id as input. The callbacks are shared by all RSUIDirector instances in
+     * this process. Registration and unregistration are thread safe.
+     * @param messageReceivedCallback Triggered when a UI context command is received.
+     * @param messageProcessedCallback Triggered when the received message has been processed.
+     */
+    void RegisterUIContextMessageCallbacks(const UIContextMessageCallback& messageReceivedCallback,
+        const UIContextMessageCallback& messageProcessedCallback);
+
+    /**
+     * @brief UnRegister UI context message lifecycle callbacks registered by
+     * RegisterUIContextMessageCallbacks.
+     */
+    void UnRegisterUIContextMessageCallbacks();
 
     /**
      * @brief Register the exposed event callback function.
@@ -1660,6 +1687,17 @@ public:
      * @return 0 means success, others failed.
      */
     int32_t GetFrameStabilityResult(const FrameStabilityTarget& target, bool& result);
+
+    /**
+     * @brief Release GPU memory for the specified SCB window
+     * @param surfaceNodeId The surface node id of the SCB window
+     * @param type The GPU memory type to release. MIPMAP is the derived/upgraded
+     * form of IMAGE_GPU: both belong to the same image and are managed
+     * uniformly in RSImageCache, so they are released together and
+     * expressed as a single value MIPMAP_AND_IMAGE_GPU. New types can
+     * be appended for future per-type cleanup logic.
+     */
+    void ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type);
 
 private:
     RSInterfaces();

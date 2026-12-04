@@ -178,10 +178,22 @@ enum class RSNGEffectType : int16_t {
     COLORFUL_BRIGHTNESS_BLENDER,
     BRIGHTNESS_BLENDER,
     HDR_DARKEN_BLENDER,
+    // new types must be appended after all existing entries: the values are
+    // written into IPC parcels and renumbering breaks old-parcel compatibility
+    STICKER_LASER_SHADER,
+    STICKER_EMBOSS_FILTER,
+    PIXEL_STRETCH_PERCENT,
 };
 
 using RSNGEffectTypeUnderlying = std::underlying_type<RSNGEffectType>::type;
 constexpr auto END_OF_CHAIN = static_cast<RSNGEffectTypeUnderlying>(RSNGEffectType::INVALID); // -1
+constexpr auto END_OF_EFFECTS = END_OF_CHAIN - 1; // -2, effects list done, trailer section follows
+
+// Trailer flag bits — each effect reports which trailer data it carries
+constexpr uint32_t TRAILER_FLAG_CACHE_POLICY = 1 << 0;
+// Mask of all trailer flags supported by this version. Unknown bits in
+// incoming flags cause unmarshal failure to avoid silent data corruption.
+constexpr uint32_t TRAILER_FLAGS_SUPPORTED = TRAILER_FLAG_CACHE_POLICY;
 
 } // namespace Rosen
 } // namespace OHOS

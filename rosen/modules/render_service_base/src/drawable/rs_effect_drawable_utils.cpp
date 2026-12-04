@@ -542,17 +542,26 @@ void RSEffectDrawableUtils::DrawFilter(Drawing::Canvas* canvas,
 bool RSEffectDrawableUtils::RSFilterSetPixelStretch(
     const RSProperties& property, const std::shared_ptr<RSFilter>& filter)
 {
-    if (!filter || !RSSystemProperties::GetMESABlurFuzedEnabled()) {
+    if (!filter || !filter->IsDrawingFilter() || !RSSystemProperties::GetMESABlurFuzedEnabled()) {
         return false;
     }
     auto drawingFilter = std::static_pointer_cast<RSDrawingFilter>(filter);
     auto mesaShaderFilter = drawingFilter->GetShaderFilterWithType(RSUIFilterType::MESA);
-    if (!mesaShaderFilter) {
+    if (!mesaShaderFilter || drawingFilter->GetNGRenderFilter() != nullptr) {
         return false;
     }
 
-    auto& pixelStretch = property.GetPixelStretch();
-    if (pixelStretch.IsZero()) {
+    // boundsRect must be taken before the params conversion; the ctor below needs its width/height.
+    const auto& boundsRect = property.GetBoundsRect();
+    const auto coverageNGFilter = property.GetCoverageNGFilter();
+    if (!coverageNGFilter || coverageNGFilter->GetNext() != nullptr ||
+        !RSNGRenderFilterHelper::IsPixelStretchType(coverageNGFilter->GetType())) {
+        return false;
+    }
+    Vector4f pixelStretch;
+    int32_t tileMode = 0;
+    if (!RSNGRenderFilterHelper::GetPixelStretchParams(coverageNGFilter,
+        boundsRect.width_, boundsRect.height_, pixelStretch, tileMode) || pixelStretch.IsZero()) {
         return false;
     }
 
@@ -562,13 +571,10 @@ bool RSEffectDrawableUtils::RSFilterSetPixelStretch(
         return false;
     }
 
-    ROSEN_LOGD("RSEffectDrawableUtils::DrawPixelStretch fuzed with MESABlur.");
-    const auto& boundsRect = property.GetBoundsRect();
-    auto tileMode = property.GetPixelStretchTileMode();
-    auto pixelStretchParams =
-        std::make_shared<RSPixelStretchParams>(std::abs(pixelStretch.x_), std::abs(pixelStretch.y_),
-                                               std::abs(pixelStretch.z_), std::abs(pixelStretch.w_),
-                                               tileMode, boundsRect.width_, boundsRect.height_);
+    ROSEN_LOGD("RSEffectDrawableUtils::RSFilterSetPixelStretch fuzed with MESABlur.");
+    auto pixelStretchParams = std::make_shared<RSPixelStretchParams>(std::abs(pixelStretch.x_),
+        std::abs(pixelStretch.y_), std::abs(pixelStretch.z_), std::abs(pixelStretch.w_),
+        tileMode, boundsRect.width_, boundsRect.height_);
     auto mesaBlurFilter = std::static_pointer_cast<RSMESABlurShaderFilter>(mesaShaderFilter);
     mesaBlurFilter->SetPixelStretchParams(pixelStretchParams);
     return true;
@@ -589,6 +595,92 @@ void RSEffectDrawableUtils::RSFilterRemovePixelStretch(const std::shared_ptr<RSF
     auto mesaBlurFilter = std::static_pointer_cast<RSMESABlurShaderFilter>(mesaShaderFilter);
     std::shared_ptr<RSPixelStretchParams> pixelStretchParams = nullptr;
     mesaBlurFilter->SetPixelStretchParams(pixelStretchParams);
+}
+
+bool RSEffectDrawableUtils::CalcPixelStretchRects(Drawing::Canvas& canvas, const Drawing::Rect& nodeBounds,
+    const std::shared_ptr<RSFilter>& filter, Drawing::RectI& snapshotRect, Drawing::RectI& drawRect)
+{
+    const auto ngFilter = (filter != nullptr && filter->IsDrawingFilter())
+        ? std::static_pointer_cast<RSDrawingFilter>(filter)->GetNGRenderFilter()
+        : nullptr;
+    Vector4f pixelStretch;
+    int32_t tileMode = 0;
+    if (!RSNGRenderFilterHelper::GetPixelStretchParams(
+        ngFilter, nodeBounds.GetWidth(), nodeBounds.GetHeight(), pixelStretch, tileMode)) {
+        return false;
+    }
+
+    /*  Calculates the relative coordinates of the clipbounds
+        with respect to the origin of the current canvas coordinates */
+    Drawing::Matrix worldToLocalMat;
+    if (!canvas.GetTotalMatrix().Invert(worldToLocalMat)) {
+        return false;
+    }
+    Drawing::Rect localClipBounds;
+    canvas.Save();
+    canvas.ClipRect(nodeBounds, Drawing::ClipOp::INTERSECT, false);
+    auto tmpBounds = canvas.GetDeviceClipBounds();
+    canvas.Restore();
+    Drawing::Rect clipBounds(
+        tmpBounds.GetLeft(), tmpBounds.GetTop(), tmpBounds.GetRight() - 1, tmpBounds.GetBottom() - 1);
+    Drawing::Rect fClipBounds(clipBounds.GetLeft(), clipBounds.GetTop(), clipBounds.GetRight(), clipBounds.GetBottom());
+    if (!worldToLocalMat.MapRect(localClipBounds, fClipBounds)) {
+        return false;
+    }
+    auto bounds = nodeBounds;
+    if (!bounds.Intersect(localClipBounds)) {
+        return false;
+    }
+
+    auto scaledBounds = Drawing::Rect(bounds.GetLeft() - pixelStretch.x_, bounds.GetTop() - pixelStretch.y_,
+        bounds.GetRight() + pixelStretch.z_, bounds.GetBottom() + pixelStretch.w_);
+    if (!scaledBounds.IsValid() || !bounds.IsValid() || !clipBounds.IsValid()) {
+        return false;
+    }
+
+    /* transMat.getSkewY() is the sin of the rotation angle(sin0 = 0,sin90 =1 sin180 = 0,sin270 = -1),
+        if transMat.getSkewY() is not 0 or -1 or 1,the rotation angle is not a multiple of 90,not Stretch*/
+    auto skewY = canvas.GetTotalMatrix().Get(Drawing::Matrix::SKEW_Y);
+    if (!ROSEN_EQ(skewY, 0.f) && !ROSEN_EQ(skewY, 1.f) && !ROSEN_EQ(skewY, -1.f)) {
+        ROSEN_LOGD("rotate degree is not 0 or 90 or 180 or 270,return.");
+        return false;
+    }
+
+    snapshotRect = Drawing::RectI(static_cast<int>(fClipBounds.GetLeft()), static_cast<int>(fClipBounds.GetTop()),
+        static_cast<int>(fClipBounds.GetRight()), static_cast<int>(fClipBounds.GetBottom()));
+    constexpr float EPS = 1e-5f;
+    const bool isPositive =
+        pixelStretch.x_ > EPS || pixelStretch.y_ > EPS || pixelStretch.z_ > EPS || pixelStretch.w_ > EPS;
+    canvas.Save();
+    canvas.ClipRect(isPositive ? scaledBounds : bounds, Drawing::ClipOp::INTERSECT, false);
+    drawRect = canvas.GetDeviceClipBounds();
+    canvas.Restore();
+    return !drawRect.IsEmpty();
+}
+
+bool RSEffectDrawableUtils::ApplyCoverageFilterRects(Drawing::Canvas* canvas, const Drawing::Rect* rect,
+    const std::shared_ptr<RSFilter>& filter, Drawing::RectI& snapshotRect, Drawing::RectI& drawRect)
+{
+    if (filter == nullptr || !filter->IsDrawingFilter()) {
+        return false;
+    }
+    const auto ngFilter = std::static_pointer_cast<RSDrawingFilter>(filter)->GetNGRenderFilter();
+    if (ngFilter == nullptr || ngFilter->GetNext() != nullptr ||
+        !RSNGRenderFilterHelper::IsPixelStretchType(ngFilter->GetType())) {
+        return false;
+    }
+    const float width = rect != nullptr ? rect->GetWidth() : 1.f;
+    const float height = rect != nullptr ? rect->GetHeight() : 1.f;
+    // refactor if more coverage filters are added
+    if (RSNGRenderFilterHelper::IsPixelStretchValid(ngFilter, width, height)) {
+        if (canvas == nullptr || rect == nullptr ||
+            !CalcPixelStretchRects(*canvas, *rect, filter, snapshotRect, drawRect)) {
+            snapshotRect = Drawing::RectI();
+            drawRect = Drawing::RectI();
+        }
+        return true;
+    }
+    return false;
 }
 
 std::shared_ptr<Drawing::ColorFilter> RSEffectDrawableUtils::GenerateMaterialColorFilter(float sat, float brt)
@@ -642,21 +734,8 @@ std::shared_ptr<RSFilter> RSEffectDrawableUtils::GenerateBehindWindowFilter(
     filter->SetSaturationForHPS(saturation);
     filter->SetBrightnessForHPS(brightness);
     filter->SetFilterType(RSFilter::MATERIAL);
+    filter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     return filter;
-}
-
-bool RSEffectDrawableUtils::IsBlurFilterType(const RSFilter::FilterType& filterType)
-{
-    switch (filterType) {
-        case RSFilter::BLUR:
-        case RSFilter::MATERIAL:
-        case RSFilter::LINEAR_GRADIENT_BLUR:
-        case RSFilter::FOREGROUND_EFFECT:
-        case RSFilter::MOTION_BLUR:
-            return true;
-        default:
-            return false;
-    }
 }
 
 float RSEffectDrawableUtils::GetBlurFilterRadius(const std::shared_ptr<RSFilter>& rsFilter)

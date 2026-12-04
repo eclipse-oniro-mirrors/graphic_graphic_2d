@@ -25,12 +25,12 @@ namespace {
     static const ani_double INVALID_PARAMETER = 401;
     static const ani_double ABNORMAL_PARAMETER = 18600001;
 
-    static const char *COLOR_SPACE_ENUM_NAME =
+    static const char* COLOR_SPACE_ENUM_NAME =
         "@ohos.graphics.colorSpaceManager.colorSpaceManager.ColorSpace";
-    static const char *COLOR_SPACE_MANAGER_CLS_NAME =
+    static const char* COLOR_SPACE_MANAGER_CLS_NAME =
         "@ohos.graphics.colorSpaceManager.colorSpaceManager.ColorSpaceManagerInner";
-    static const char *MAKE_POINT_METHOD_NAME = "makePoint";
-    static const char *NATIVE_PTR_FIELD_NAME = "nativePtr";
+    static const char* MAKE_POINT_METHOD_NAME = "makePoint";
+    static const char* NATIVE_PTR_FIELD_NAME = "nativePtr";
 
     ani_class gColorSpaceManagerCls = nullptr;
     ani_enum gEnumType = nullptr;

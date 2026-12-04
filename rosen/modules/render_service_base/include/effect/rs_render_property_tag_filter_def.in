@@ -276,3 +276,28 @@ DECLARE_NONANIMATABLE_PROPERTY_TAG(Binarization, ThresholdRange, float);
 DECLARE_NONANIMATABLE_PROPERTY_TAG(LightUpEffect, Value, float);
 
 DECLARE_NONANIMATABLE_PROPERTY_TAG(DynamicDim, Value, float);
+
+DECLARE_NONANIMATABLE_PROPERTY_TAG(StickerEmboss, Sticker, std::shared_ptr<Media::PixelMap>);
+DECLARE_ANIMATABLE_PROPERTY_TAG(StickerEmboss, OutlineWidth, float);
+DECLARE_ANIMATABLE_PROPERTY_TAG(StickerEmboss, RefractionRate, float);
+DECLARE_ANIMATABLE_PROPERTY_TAG(StickerEmboss, DirIntensity, float);
+DECLARE_ANIMATABLE_PROPERTY_TAG(StickerEmboss, EdgeLightWidth, float);
+DECLARE_ANIMATABLE_PROPERTY_TAG(StickerEmboss, EdgeLightFeatherRate, float);
+DECLARE_ANIMATABLE_PROPERTY_TAG(StickerEmboss, EdgeLightIntensity, Vector2f);
+DECLARE_ANIMATABLE_PROPERTY_TAG(StickerEmboss, SpotLightCenter, Vector2f);
+DECLARE_ANIMATABLE_PROPERTY_TAG(StickerEmboss, SpotLightIntensity, float);
+DECLARE_ANIMATABLE_PROPERTY_TAG(StickerEmboss, SpecPow, float);
+DECLARE_ANIMATABLE_PROPERTY_TAG(StickerEmboss, SpecIntensity, float);
+
+
+DECLARE_ANIMATABLE_PROPERTY_TAG(PixelStretch, Left, float);
+DECLARE_ANIMATABLE_PROPERTY_TAG(PixelStretch, Top, float);
+DECLARE_ANIMATABLE_PROPERTY_TAG(PixelStretch, Right, float);
+DECLARE_ANIMATABLE_PROPERTY_TAG(PixelStretch, Bottom, float);
+DECLARE_NONANIMATABLE_PROPERTY_TAG(PixelStretch, TileMode, int);
+
+DECLARE_ANIMATABLE_PROPERTY_TAG(PixelStretchPercent, Left, float);
+DECLARE_ANIMATABLE_PROPERTY_TAG(PixelStretchPercent, Top, float);
+DECLARE_ANIMATABLE_PROPERTY_TAG(PixelStretchPercent, Right, float);
+DECLARE_ANIMATABLE_PROPERTY_TAG(PixelStretchPercent, Bottom, float);
+DECLARE_NONANIMATABLE_PROPERTY_TAG(PixelStretchPercent, TileMode, int);

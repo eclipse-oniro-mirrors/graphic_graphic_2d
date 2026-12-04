@@ -88,8 +88,8 @@ public:
     virtual ErrCode GetPixelMapByProcessId(std::vector<PixelMapInfo>& pixelMapInfoVector, pid_t pid,
         int32_t& repCode) = 0;
 
-    virtual ErrCode CreatePixelMapFromSurface(sptr<Surface> surface,
-        const Rect &srcRect, std::shared_ptr<Media::PixelMap> &pixelMap, bool transformEnabled = false) = 0;
+    virtual ErrCode CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer, const Rect& srcRect,
+        GraphicTransformType transform, bool transformEnabled, std::shared_ptr<Media::PixelMap>& pixelMap) = 0;
 
     virtual ErrCode GetDefaultScreenId(uint64_t& screenId) = 0;
 
@@ -456,6 +456,8 @@ public:
     virtual void RemoveToken() = 0;
 
     virtual void RegisterRemoteRefreshCallback() = 0;
+
+    virtual void ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type) = 0;
 #endif
 };
 } // namespace Rosen

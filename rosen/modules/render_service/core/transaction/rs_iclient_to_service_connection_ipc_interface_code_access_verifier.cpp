@@ -654,12 +654,16 @@ bool RSIClientToServiceConnectionInterfaceCodeAccessVerifier::IsExclusiveVerific
             hasPermission = true;
             break;
         }
-        case static_cast<CodeUnderlyingType>(CodeEnumType::CREATE_PIXEL_MAP_FROM_SURFACE): {
+        case static_cast<CodeUnderlyingType>(CodeEnumType::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER): {
             hasPermission = true;
             break;
         }
         case static_cast<CodeUnderlyingType>(CodeEnumType::SET_SKIP_COLOR_SPACE_CONVERSION): {
             hasPermission = IsSystemCalling(codeEnumTypeName_ + "::SET_SKIP_COLOR_SPACE_CONVERSION");
+            break;
+        }
+        case static_cast<CodeUnderlyingType>(CodeEnumType::RELEASE_GPU_MEMORY): {
+            hasPermission = IsSystemCalling(codeEnumTypeName_ + "::RELEASE_GPU_MEMORY");
             break;
         }
         default: {

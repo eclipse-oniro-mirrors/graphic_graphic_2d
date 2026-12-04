@@ -14,6 +14,7 @@
  */
 #include "rs_uni_hwc_visitor.h"
 
+#include "feature/drm/rs_drm_util.h"
 #include "feature/hdr/rs_hdr_util.h"
 #include "feature/hwc/rs_uni_hwc_compute_util.h"
 #include "feature/hwc/rs_uni_hwc_prevalidate_util.h"
@@ -122,8 +123,8 @@ void RSUniHwcVisitor::UpdateDstRect(RSSurfaceRenderNode& node, const RectI& absR
         dstRect = dstRect.IntersectRect(clipRect);
     }
     const auto& screenProperty = uniRenderVisitor_.curScreenNode_->GetScreenProperty();
-    // Scale dstRect logical->physical only for hardware top surfaces under HDI ROG; hard-cursor surfaces are excluded.
-    if (node.IsHardwareEnabledTopSurface() && !node.GetHardCursorStatus() && screenProperty.GetHdiRogEnable()) {
+    // cursor needs logical->physical scaling unless HDI ROG already handles hard cursor.
+    if (node.IsHardwareEnabledTopSurface() && !(node.GetHardCursorStatus() && screenProperty.GetHdiRogEnable())) {
         auto widthRatio = uniRenderVisitor_.curScreenNode_->GetScreenInfo().GetRogWidthRatio();
         auto heightRatio = uniRenderVisitor_.curScreenNode_->GetScreenInfo().GetRogHeightRatio();
         dstRect.left_ = static_cast<int32_t>(std::floor(dstRect.left_ * widthRatio));
@@ -138,6 +139,7 @@ void RSUniHwcVisitor::UpdateDstRect(RSSurfaceRenderNode& node, const RectI& absR
     // Set the destination rectangle of the node
     node.SetDstRect(dstRect);
     node.SetDstRectWithoutRenderFit(dstRect);
+    RSDrmUtil::RecordDstRectDisplay(node, uniRenderVisitor_.curScreenNode_);
 }
 
 void RSUniHwcVisitor::UpdateHwcNodeByTransform(RSSurfaceRenderNode& node, const Drawing::Matrix& totalMatrix)
@@ -450,23 +452,24 @@ bool RSUniHwcVisitor::ProcessSolidLayerEnabledByTag(RSSurfaceRenderNode& node,
     if (!node.GetSolidLayerEnabled()) {
         return false;
     }
-    // Get background color from parent node (CanvasNode)
+    // Take color from parent CanvasNode if present, otherwise fall back to own background color
     Color solidColor = RgbPalette::Transparent();
     auto parent = node.GetParent().lock();
-    if (parent) {
+    if (parent && parent->GetType() == RSRenderNodeType::CANVAS_NODE) {
         solidColor = parent->GetRenderProperties().GetBackgroundColor();
         RS_OPTIONAL_TRACE_NAME_FMT("solidLayer: parent info, name:%s id:%" PRIu64 " parentId:%" PRIu64
             " parentType:%d parentColor:%08x",
             node.GetName().c_str(), node.GetId(), parent->GetId(),
             static_cast<int>(parent->GetType()), solidColor.AsArgbInt());
     } else {
-        RS_LOGW("solidLayer: parent is null, skip SolidLayer, name:%{public}s id:%{public}" PRIu64,
-            node.GetName().c_str(), node.GetId());
-        return false;
+        solidColor = node.GetRenderProperties().GetBackgroundColor();
+        RS_OPTIONAL_TRACE_FMT("solidLayer: parent is null or not CanvasNode, use own background color, "
+            "name:%s id:%" PRIu64 " color:%08x",
+            node.GetName().c_str(), node.GetId(), solidColor.AsArgbInt());
     }
     // Skip when color is fully transparent to avoid creating invisible layer occupying hardwareComposer slot
     if (solidColor.GetAlpha() == 0) {
-        RS_OPTIONAL_TRACE_FMT("solidLayer: parent color transparent, skip, name:%s id:%" PRIu64,
+        RS_OPTIONAL_TRACE_FMT("solidLayer: solid color transparent, skip, name:%s id:%" PRIu64,
             node.GetName().c_str(), node.GetId());
         return false;
     }
@@ -1585,23 +1588,7 @@ void RSUniHwcVisitor::UpdateHwcNodeInfo(RSSurfaceRenderNode& node,
         return;
     }
     UpdateHwcNodeByTransform(node, absMatrix);
-    // dstRect transform to global position after UpdateHwcNodeByTransform
-    UpdateDstRectByGlobalPosition(node);
     UpdateHwcNodeEnableByBufferSize(node);
-}
-
-void RSUniHwcVisitor::UpdateDstRectByGlobalPosition(RSSurfaceRenderNode& node)
-{
-    // dstRect transform to globalposition when node is move
-    if (node.GetHwcGlobalPositionEnabled()) {
-        auto dstRect = node.GetDstRect();
-        const auto& screenProperty = uniRenderVisitor_.curScreenNode_->GetScreenProperty();
-        dstRect.left_ += screenProperty.GetOffsetX();
-        dstRect.top_ += screenProperty.GetOffsetY();
-        RS_OPTIONAL_TRACE_FMT("hwc debug: name:%s id:%" PRIu64 " dstRect:[%s]",
-            node.GetName().c_str(), node.GetId(), dstRect.ToString().c_str());
-        node.SetDstRect(dstRect);
-    }
 }
 
 void RSUniHwcVisitor::UpdateRectInfoForDelegateMode(RSSurfaceRenderNode& node,

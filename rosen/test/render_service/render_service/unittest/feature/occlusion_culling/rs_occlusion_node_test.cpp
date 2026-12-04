@@ -462,6 +462,26 @@ HWTEST_F(RSOcclusionNodeTest, IsSubTreeShouldIgnoredTest003, TestSize.Level1)
 }
 
 /*
+ * @tc.name: IsSubTreeShouldIgnoredTest_CoverageFilter
+ * @tc.desc: Test IsSubTreeShouldIgnored when node has a coverage filter
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSOcclusionNodeTest, IsSubTreeShouldIgnoredTest_CoverageFilter, TestSize.Level1)
+{
+    std::shared_ptr<OcclusionNode> rootNode =
+        std::make_shared<OcclusionNode>(nodeId, RSRenderNodeType::CANVAS_NODE);
+    std::shared_ptr<RSRenderNode> renderNode = std::make_shared<RSRenderNode>(parentId);
+    RSProperties renderProperties;
+    constexpr float defaultSize{10};
+    renderProperties.SetBounds({defaultSize, defaultSize, defaultSize, defaultSize});
+    renderProperties.SetFrame({defaultSize, defaultSize, defaultSize, defaultSize});
+    EXPECT_FALSE(rootNode->IsSubTreeShouldIgnored(*renderNode, renderProperties));
+
+    renderProperties.GetEffectProperties().GetFilterEffect().coverageFilter_ = std::make_shared<RSFilter>();
+    EXPECT_TRUE(rootNode->IsSubTreeShouldIgnored(*renderNode, renderProperties));
+}
+
+/*
  * @tc.name: IsSubTreeShouldIgnoredTest004
  * @tc.desc: Test IsSubTreeShouldIgnored with non-positive scale
  * @tc.type: FUNC

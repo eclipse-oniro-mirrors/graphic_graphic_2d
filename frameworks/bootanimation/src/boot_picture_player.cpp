@@ -35,6 +35,11 @@ BootPicturePlayer::BootPicturePlayer(const PlayerParams& params)
 
 void BootPicturePlayer::Play()
 {
+    if (windowWidth_ <= 0 || windowHeight_ <= 0) {
+        LOGE("invalid screen size, width: %{public}d, height: %{public}d", windowWidth_, windowHeight_);
+        Stop();
+        return;
+    }
     auto& rsClient = OHOS::Rosen::RSInterfaces::GetInstance();
     int waitVsyncReceiverCreateTime = 0;
     while (receiver_ == nullptr && waitVsyncReceiverCreateTime < MAX_WAIT_VSYNCRECEIVER_CREATE_TIME) {

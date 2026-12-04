@@ -188,6 +188,18 @@ void RSSurfaceRenderNodeDrawable::ApplyCrossScreenOffset(RSPaintFilterCanvas& ca
     const RSSurfaceRenderParams& surfaceParams)
 {
     if (surfaceParams.GetGlobalPositionEnabled()) {
+        int32_t offsetX = offsetX_;
+        int32_t offsetY = offsetY_;
+        if (RSUniRenderThread::GetCaptureParam().isWindowRecord_) {
+            // The record bbox uses this surface's prepared geometry in its ancestor screen's coordinates.
+            auto screen = surfaceParams.GetAncestorScreenDrawable().lock();
+            if (screen && screen->GetNodeType() == RSRenderNodeType::SCREEN_NODE) {
+                const auto& screenParams = static_cast<const RSScreenRenderParams&>(*screen->GetRenderParams());
+                const auto& property = screenParams.GetScreenProperty();
+                offsetX = property.GetOffsetX();
+                offsetY = property.GetOffsetY();
+            }
+        }
         auto matrix = surfaceParams.GetMatrix();
         Drawing::Matrix inverseMatrix;
         if (!matrix.Invert(inverseMatrix)) {
@@ -195,15 +207,15 @@ void RSSurfaceRenderNodeDrawable::ApplyCrossScreenOffset(RSPaintFilterCanvas& ca
                     __func__, GetName().c_str());
         }
         canvas.ConcatMatrix(inverseMatrix);
-        canvas.Translate(-offsetX_, -offsetY_);
+        canvas.Translate(-offsetX, -offsetY);
         canvas.ConcatMatrix(matrix);
         if (!lastGlobalPositionEnabled_) {
             lastGlobalPositionEnabled_ = true;
             RS_LOGI("RSSurfaceRenderNodeDrawable::%{public}s Translate screenId=[%{public}" PRIu64 "] "
-                "offsetX=%{public}d offsetY=%{public}d", __func__, curDisplayScreenId_, offsetX_, offsetY_);
+                "offsetX=%{public}d offsetY=%{public}d", __func__, curDisplayScreenId_, offsetX, offsetY);
         }
         RS_TRACE_NAME_FMT("RSSurfaceRenderNodeDrawable::%s Translate screenId=[%" PRIu64 "] "
-            "offsetX=%d offsetY=%d", __func__, curDisplayScreenId_, offsetX_, offsetY_);
+            "offsetX=%d offsetY=%d", __func__, curDisplayScreenId_, offsetX, offsetY);
     } else if (lastGlobalPositionEnabled_) {
         lastGlobalPositionEnabled_ = false;
     }
@@ -244,6 +256,13 @@ void RSSurfaceRenderNodeDrawable::OnGeneralProcess(RSPaintFilterCanvas& canvas,
     if (surfaceParams.GetBuffer() != nullptr) {
         TryResumeLastBuffer(surfaceParams.GetBuffer());
         DealWithSelfDrawingNodeBuffer(canvas, surfaceParams, uniParams.GetVirtualScreenParallelManager());
+    } else if (surfaceParams.GetSolidLayerEnabled() && surfaceParams.GetHardwareEnabled() &&
+        !RSUniRenderThread::IsInCaptureProcess() &&
+        (!canvas.IsOnMultipleScreen() || surfaceParams.GetSpecialLayerMgr().Find(SpecialLayerType::PROTECTED)) &&
+        !surfaceParams.IsLayerTop()) {
+        // No-buffer SolidLayer granted by HWC: the region is covered by the HWC solid color layer
+        // below the GPU framebuffer, clip a transparent hole so the hardware layer shows through.
+        ClipHoleForSelfDrawingNode(canvas, surfaceParams);
     }
 
     if (isSelfDrawingSurface) {
@@ -646,8 +665,18 @@ NodeId RSSurfaceRenderNodeDrawable::GetWhiteListPersistentId(
 
     // 1 . sub thread drawing doesn't check the whitelist, so there is no need to get whiteList's persistentId
     // 2 . when the persistent id of the node doesn't match the whitelist, don't return the persistent id
-    return (canvas.GetIsParallelCanvas() || whiteList.find(persistentId) == whiteList.end()) ?
-        INVALID_LEASH_PERSISTENTID : persistentId;
+    if (canvas.GetIsParallelCanvas() || whiteList.find(persistentId) == whiteList.end()) {
+        // Only window record allows any surface to match the mixed whitelist by its own node id.
+        // Other captures match persistent ids only; parallel canvas keeps the existing behavior.
+        bool allowNodeIdFallback =
+            !canvas.GetIsParallelCanvas() && RSUniRenderThread::GetCaptureParam().isWindowRecord_;
+        if (allowNodeIdFallback && whiteList.find(surfaceParam.GetId()) != whiteList.end()) {
+            persistentId = surfaceParam.GetId();
+        } else {
+            persistentId = INVALID_LEASH_PERSISTENTID;
+        }
+    }
+    return persistentId;
 }
 
 void RSSurfaceRenderNodeDrawable::DrawUifirstContentChildren(Drawing::Canvas& canvas, const Drawing::Rect& rect)
@@ -862,8 +891,9 @@ void RSSurfaceRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
         return;
     }
 
-    // process white list
-    NodeId persistentId = uniParam->IsSecurityDisplay() ?
+    // process white list. A window-record capture traverses the normal draw path, so it must build
+    // the same whitelist root stack even while the real output security state stays false.
+    NodeId persistentId = (uniParam->IsSecurityDisplay() || RSUniRenderThread::GetCaptureParam().isWindowRecord_) ?
         GetWhiteListPersistentId(*surfaceParams, *rscanvas) : INVALID_LEASH_PERSISTENTID;
     AutoSpecialLayerStateRecover whiteListRecover(persistentId);
 

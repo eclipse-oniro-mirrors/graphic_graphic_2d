@@ -119,6 +119,14 @@ HWTEST_F(RSRenderDisplaySyncTest, OnFrameSkip, TestSize.Level1)
     isDisplaySyncEnabled = true;
     isFrameSkip = displaySync->OnFrameSkip(timestamp, period, isDisplaySyncEnabled);
     EXPECT_EQ(isFrameSkip, false);
+
+    displaySync->skipPeriodCountNeedUpdate_ = true;
+    displaySync->currentFrameRate_ = 0;
+    displaySync->currentPeriod_ = period;
+    timestamp = 107315354179;
+    isFrameSkip = displaySync->OnFrameSkip(timestamp, period, isDisplaySyncEnabled);
+    EXPECT_EQ(isFrameSkip, false);
+    EXPECT_EQ(displaySync->skipPeriodCount_, 1);
 }
 
 /**
@@ -217,6 +225,20 @@ HWTEST_F(RSRenderDisplaySyncTest, OnFrameSkipForAnimate002, TestSize.Level1)
     isFrameSkip = displaySync->OnFrameSkipForAnimate(timestamp, period, isDisplaySyncEnabled, nextFrameTime);
     EXPECT_EQ(isFrameSkip, false);
     EXPECT_EQ(nextFrameTime, 0);
+
+    displaySync->SetExpectedFrameRateRange(range);
+    displaySync->timestamp_ = 2000000000;
+    displaySync->currentPeriod_ = 8333333;
+    displaySync->currentFrameRate_ = 90;
+    displaySync->vsyncTriggerCount_ = 0;
+    displaySync->skipPeriodCount_ = 1;
+    displaySync->skipPeriodCountNeedUpdate_ = false;
+
+    timestamp = 2008333333;
+    period = 8333333;
+    nextFrameTime = 123;
+    isFrameSkip = displaySync->OnFrameSkipForAnimate(timestamp, period, isDisplaySyncEnabled, nextFrameTime);
+    EXPECT_EQ(isFrameSkip, false);
 }
 
 /**
@@ -248,6 +270,14 @@ HWTEST_F(RSRenderDisplaySyncTest, OnFrameSkipForAnimate003, TestSize.Level1)
     bool isFrameSkip = displaySync->OnFrameSkipForAnimate(timestamp, period, isDisplaySyncEnabled, nextFrameTime);
     EXPECT_EQ(isFrameSkip, false);
     EXPECT_EQ(nextFrameTime, 1024999999);
+
+    displaySync->skipPeriodCountNeedUpdate_ = true;
+    displaySync->currentFrameRate_ = 0;
+    displaySync->currentPeriod_ = period;
+    timestamp = 1033333332;
+    isFrameSkip = displaySync->OnFrameSkipForAnimate(timestamp, period, isDisplaySyncEnabled, nextFrameTime);
+    EXPECT_EQ(isFrameSkip, false);
+    EXPECT_EQ(displaySync->skipPeriodCount_, 1);
 }
 
 /**
@@ -261,7 +291,7 @@ HWTEST_F(RSRenderDisplaySyncTest, OnFrameSkipForAnimate004, TestSize.Level1)
     uint64_t id = 1;
     auto displaySync = std::make_shared<RSRenderDisplaySync>(id);
     ASSERT_NE(displaySync, nullptr);
- 
+
     FrameRateRange range = {0, 120, 5};
     displaySync->SetExpectedFrameRateRange(range);
     displaySync->timestamp_ = 1000000000;
@@ -270,7 +300,7 @@ HWTEST_F(RSRenderDisplaySyncTest, OnFrameSkipForAnimate004, TestSize.Level1)
     displaySync->vsyncTriggerCount_ = 100;
     displaySync->skipPeriodCount_ = 24;
     displaySync->skipPeriodCountNeedUpdate_ = false;
- 
+
     int64_t timestamp = 1016666666;
     int64_t period = 16666666;
     bool isDisplaySyncEnabled = true;

@@ -63,6 +63,7 @@ public:
     }
 
     void RegisterRemoteRefreshCallback() override;
+    void ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type) override;
 
 private:
     void CleanVirtualScreens() noexcept;
@@ -94,8 +95,8 @@ private:
 
     ErrCode GetPixelMapByProcessId(std::vector<PixelMapInfo>& pixelMapInfoVector, pid_t pid, int32_t& repCode) override;
 
-    ErrCode CreatePixelMapFromSurface(sptr<Surface> surface,
-        const Rect &srcRect, std::shared_ptr<Media::PixelMap> &pixelMap, bool transformEnabled = false) override;
+    ErrCode CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer, const Rect& srcRect,
+        GraphicTransformType transform, bool transformEnabled, std::shared_ptr<Media::PixelMap>& pixelMap) override;
 
     ErrCode GetDefaultScreenId(uint64_t& screenId) override;
 

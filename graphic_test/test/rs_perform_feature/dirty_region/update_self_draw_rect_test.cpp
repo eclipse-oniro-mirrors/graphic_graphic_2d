@@ -17,8 +17,10 @@
 
 #include "rs_graphic_test.h"
 #include "rs_graphic_test_director.h"
+#include "rs_graphic_test_director.h"
 #include "rs_graphic_test_img.h"
 #include "rs_graphic_test_utils.h"
+#include "ui_effect/property/include/rs_ui_filter_base.h"
 
 #include "transaction/rs_interfaces.h"
 
@@ -27,6 +29,13 @@ using namespace testing::ext;
 
 namespace OHOS::Rosen {
 namespace {
+std::shared_ptr<RSNGFilterBase> CreatePixelStretchFilter(
+    const Vector4f& stretchSize, Drawing::TileMode tileMode, bool isPercent = false)
+{
+    return isPercent ? RSNGFilterHelper::CreateNGPixelStretchPercentFilter(stretchSize, static_cast<int>(tileMode)) :
+        RSNGFilterHelper::CreateNGPixelStretchFilter(stretchSize, static_cast<int>(tileMode));
+}
+
 constexpr uint32_t COLOR_YELLOW = 0xFFFFFF00;
 constexpr uint32_t COLOR_BLUE = 0xFF0000FF;
 constexpr uint32_t COLOR_RED = 0xFFFF0000;
@@ -113,8 +122,8 @@ public:
         int duration = 500; // the animation lasts for 0.5 second
         protocol.SetDuration(duration);
         auto timingCurve = RSAnimationTimingCurve::EASE_IN_OUT;
-        std::shared_ptr<RSUIContext> rsUIContext;
-        RSNode::Animate(rsUIContext, protocol, timingCurve, [&]() {
+        auto rsUiContext = RSGraphicTestDirector::Instance().GetRSUIContext();
+        RSNode::Animate(rsUiContext, protocol, timingCurve, [&]() {
             canvasNode->SetTranslate(translate);
         }, []() {
             std::cout << "animation finish callback" << std::endl;
@@ -137,7 +146,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Image01)
 
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -165,7 +174,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, DrawRegion01)
 
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -192,7 +201,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Shader01)
 
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -214,7 +223,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Shadow01)
 
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -245,7 +254,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Shadow02)
     GetRootNode()->AddChild(testNode);
     GetRootNode()->AddChild(testNode2);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -270,7 +279,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Shadow03)
 
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -293,7 +302,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Shadow04)
 
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -316,7 +325,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Shadow05)
 
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -349,7 +358,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Shadow06)
     GetRootNode()->AddChild(testNode);
     GetRootNode()->AddChild(testNode2);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -392,7 +401,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Shadow07)
     GetRootNode()->AddChild(testNode2);
     GetRootNode()->AddChild(testNode3);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -417,7 +426,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Outline01)
 
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -443,7 +452,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Outline02)
 
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -488,7 +497,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Outline03)
     GetRootNode()->AddChild(testNode2);
     GetRootNode()->AddChild(testNode3);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -513,7 +522,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Border01)
 
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -558,7 +567,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Border02)
     GetRootNode()->AddChild(testNode2);
     GetRootNode()->AddChild(testNode3);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -574,12 +583,12 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, PixelStretch01)
     auto testNode = SetUpNodeBgImage(TEST_IMG_PATH, DEFAULT_BOUNDS);
     RegisterNode(testNode);
     testNode->SetTranslate({ 0, 0 });
-    testNode->SetPixelStretch(DEFAULT_PIXEL_STRETCH, Drawing::TileMode::CLAMP);
+    testNode->SetCoverageNGFilter(CreatePixelStretchFilter(DEFAULT_PIXEL_STRETCH, Drawing::TileMode::CLAMP));
     DoAnimation(testNode, DEFAULT_TRANSLATE);
 
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -597,28 +606,28 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, PixelStretch02)
     auto testNode = SetUpNodeBgImage(TEST_IMG_PATH, DEFAULT_BOUNDS);
     RegisterNode(testNode);
     testNode->SetTranslate({ 0, 0 });
-    testNode->SetPixelStretch(pixelStretchList[0], Drawing::TileMode::CLAMP);
+    testNode->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchList[0], Drawing::TileMode::CLAMP));
     DoAnimation(testNode, DEFAULT_TRANSLATE);
 
     Vector4f bounds2 = { 0, 800, 400, 400 };
     auto testNode2 = SetUpNodeBgImage(TEST_IMG_PATH, bounds2);
     RegisterNode(testNode2);
     testNode2->SetTranslate({ 0, 0 });
-    testNode2->SetPixelStretch(pixelStretchList[1], Drawing::TileMode::CLAMP);
+    testNode2->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchList[1], Drawing::TileMode::CLAMP));
     DoAnimation(testNode2, DEFAULT_TRANSLATE);
 
     Vector4f bounds3 = { 0, 1500, 400, 400 };
     auto testNode3 = SetUpNodeBgImage(TEST_IMG_PATH, bounds3);
     RegisterNode(testNode3);
     testNode3->SetTranslate({ 0, 0 });
-    testNode3->SetPixelStretch(pixelStretchList[2], Drawing::TileMode::CLAMP);
+    testNode3->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchList[2], Drawing::TileMode::CLAMP));
     DoAnimation(testNode3, DEFAULT_TRANSLATE);
 
     GetRootNode()->AddChild(testNode);
     GetRootNode()->AddChild(testNode2);
     GetRootNode()->AddChild(testNode3);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -637,28 +646,28 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, PixelStretch03)
     auto testNode = SetUpNodeBgImage(TEST_IMG_PATH, DEFAULT_BOUNDS);
     RegisterNode(testNode);
     testNode->SetTranslate({ 0, 0 });
-    testNode->SetPixelStretch(DEFAULT_PIXEL_STRETCH, modeList[0]);
+    testNode->SetCoverageNGFilter(CreatePixelStretchFilter(DEFAULT_PIXEL_STRETCH, modeList[0]));
     DoAnimation(testNode, DEFAULT_TRANSLATE);
 
     Vector4f bounds2 = { 0, 800, 400, 400 };
     auto testNode2 = SetUpNodeBgImage(TEST_IMG_PATH, bounds2);
     RegisterNode(testNode2);
     testNode2->SetTranslate({ 0, 0 });
-    testNode2->SetPixelStretch(DEFAULT_PIXEL_STRETCH, modeList[1]);
+    testNode2->SetCoverageNGFilter(CreatePixelStretchFilter(DEFAULT_PIXEL_STRETCH, modeList[1]));
     DoAnimation(testNode2, DEFAULT_TRANSLATE);
 
     Vector4f bounds3 = { 0, 1500, 400, 400 };
     auto testNode3 = SetUpNodeBgImage(TEST_IMG_PATH, bounds3);
     RegisterNode(testNode3);
     testNode3->SetTranslate({ 0, 0 });
-    testNode3->SetPixelStretch(DEFAULT_PIXEL_STRETCH, modeList[2]);
+    testNode3->SetCoverageNGFilter(CreatePixelStretchFilter(DEFAULT_PIXEL_STRETCH, modeList[2]));
     DoAnimation(testNode3, DEFAULT_TRANSLATE);
 
     GetRootNode()->AddChild(testNode);
     GetRootNode()->AddChild(testNode2);
     GetRootNode()->AddChild(testNode3);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -679,7 +688,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Foreground01)
 
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -711,7 +720,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Foreground02)
     GetRootNode()->AddChild(testNode);
     GetRootNode()->AddChild(testNode2);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -742,7 +751,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Distortion01)
     GetRootNode()->AddChild(testNodeBackGround);
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -773,7 +782,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Distortion02)
     GetRootNode()->AddChild(testNodeBackGround);
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -804,7 +813,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Distortion03)
     GetRootNode()->AddChild(testNodeBackGround);
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -835,7 +844,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, Distortion04)
     GetRootNode()->AddChild(testNodeBackGround);
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }

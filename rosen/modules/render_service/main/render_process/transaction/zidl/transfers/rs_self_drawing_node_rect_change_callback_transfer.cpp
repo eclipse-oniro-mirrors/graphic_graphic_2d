@@ -19,7 +19,7 @@
 #include <cstdint>
 
 #include "core/rs_render_pipeline_agent.h"
-#include "ipc_persistence/rs_ipc_persistence_manager.h"
+#include "rs_ipc_persistence_manager.h"
 #include "message_parcel.h"
 
 #include "common/rs_self_draw_rect_change_callback_constraint.h"
@@ -34,7 +34,7 @@ namespace Rosen {
 namespace {
 constexpr uint32_t MAX_PID_SIZE_NUMBER = 100000;
 constexpr size_t MAX_CALLBACK_INPUTS = 100;
-}
+} // namespace
 
 bool SelfDrawingNodeRectChangeCallbackInput::Marshalling(Parcel& parcel) const
 {
@@ -201,6 +201,12 @@ bool SelfDrawingNodeRectChangeCallbackTransfer::Apply(const sptr<RSRenderPipelin
     return true;
 }
 
+int32_t SelfDrawingNodeRectChangeCallbackTransfer::ExtractResult() const
+{
+    auto reply = GetReply();
+    return reply ? reply->GetResult() : ERR_OK;
+}
+
 bool SelfDrawingNodeRectChangeCallbackTransfer::ProxyMarshalling(Parcel& parcel) const
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -299,6 +305,12 @@ void UnRegisterSelfDrawingNodeRectChangeCallbackTransfer::Persist(IpcPersistence
     }
 }
 
+int32_t UnRegisterSelfDrawingNodeRectChangeCallbackTransfer::ExtractResult() const
+{
+    auto reply = GetReply();
+    return reply ? reply->GetResult() : ERR_OK;
+}
+
 bool UnRegisterSelfDrawingNodeRectChangeCallbackTransfer::ProxyMarshalling(Parcel& parcel) const
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -322,9 +334,9 @@ bool UnRegisterSelfDrawingNodeRectChangeCallbackTransfer::Apply(const sptr<RSRen
 // Explicit ODR-use: guarantee factory registration at static init time, independent of
 // whether any SelfDrawing Transfer is constructed before CreateTransferByTypeId.
 [[maybe_unused]] const auto* g_selfDrawingRegisterRegistrar =
-    &TransferRegistrationChecker<SelfDrawingNodeRectChangeCallbackTransfer>::registrar;
+    &Detail::TransferRegistrationChecker<SelfDrawingNodeRectChangeCallbackTransfer>::registrar;
 [[maybe_unused]] const auto* g_selfDrawingUnRegisterRegistrar =
-    &TransferRegistrationChecker<UnRegisterSelfDrawingNodeRectChangeCallbackTransfer>::registrar;
+    &Detail::TransferRegistrationChecker<UnRegisterSelfDrawingNodeRectChangeCallbackTransfer>::registrar;
 
 } // namespace Rosen
 } // namespace OHOS

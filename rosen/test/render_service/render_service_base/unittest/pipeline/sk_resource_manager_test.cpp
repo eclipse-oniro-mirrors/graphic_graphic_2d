@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2022 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -202,7 +202,7 @@ HWTEST_F(SKResourceManagerTest, ReleaseResource002, TestSize.Level1)
 HWTEST_F(SKResourceManagerTest, ReleaseResource003, TestSize.Level1)
 {
 #ifdef ROSEN_OHOS
-    const  uint32_t MAX_CHECK_SIZE = 20;
+    const uint32_t MAX_CHECK_SIZE = 20;
     RSTaskDispatcher::GetInstance().RegisterTaskDispatchFunc(gettid(), TaskDispatchFunc);
     skResManager_.ReleaseResource();
     sleep(1); // make sure release clean
@@ -222,8 +222,8 @@ HWTEST_F(SKResourceManagerTest, ReleaseResource003, TestSize.Level1)
             skResManager_.HoldResource(std::make_shared<Drawing::Image>());
             for (auto& images : skResManager_.images_) {
                 /* imagesMap hold resource. but size is over MAX_CHECK_SIZE
-                * so there maybe have resource need to release
-                */
+                 * so there maybe have resource need to release
+                 */
                 EXPECT_TRUE(images.second->HaveReleaseableResourceCheck());
             }
         }
@@ -241,8 +241,8 @@ HWTEST_F(SKResourceManagerTest, ReleaseResource003, TestSize.Level1)
         skResManager_.HoldResource(std::make_shared<Drawing::Surface>());
 
         /* skSurfacesMap hold resource. but size is over MAX_CHECK_SIZE
-        * so there maybe have resource need to release
-        */
+         * so there maybe have resource need to release
+         */
         EXPECT_TRUE(skResManager_.HaveReleaseableResourceCheck(skResManager_.skSurfaces_[gettid()]));
     }
 

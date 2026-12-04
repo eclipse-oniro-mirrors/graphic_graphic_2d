@@ -24,6 +24,7 @@
 #include "animation/rs_render_particle.h"
 #include "common/rs_common_def.h"
 #include "common/rs_macros.h"
+#include "effect/color_matrix.h"
 #include "modifier/rs_animatable_arithmetic.h"
 #include "modifier_ng/rs_modifier_ng_type.h"
 #include "pipeline/rs_draw_cmd_list.h"
@@ -110,8 +111,6 @@ enum class RSPropertyType : uint8_t {
     MOTION_BLUR_PARAM,
     VECTOR_EMITTER_UPDATER,
     PARTICLE_NOISE_FIELD,
-    PARTICLE_RIPPLE_FIELD,
-    PARTICLE_VELOCITY_FIELD,
     RS_MASK,
     WATER_RIPPLE_PARAMS,
     FLY_OUT_PARAMS,
@@ -131,6 +130,8 @@ enum class RSPropertyType : uint8_t {
     HRP_PLACEHOLDER_3, // HRP: delete it
     RS_NG_RENDER_SHAPE_BASE,
     HRP_PLACEHOLDER_4, // HRP: delete it
+    PARTICLE_RIPPLE_FIELD,
+    PARTICLE_VELOCITY_FIELD,
     DEPTH_CAMERA_PARA,
     DEPTH_LIGHT_PARA,
     PARTICLE_FIELDS,
@@ -138,6 +139,7 @@ enum class RSPropertyType : uint8_t {
     ATLAS_INFO,
     CLIP_SHAPE,
     RS_NG_RENDER_BLENDER_BASE,
+    COLOR_MATRIX,
 };
 
 enum class RSPropertyUnit : uint8_t {
@@ -536,7 +538,8 @@ protected:
 
     void SetValue(const std::shared_ptr<RSRenderPropertyBase>& value) override
     {
-        auto property = value->template CastToAnimatablePropertyOf<T>(__func__);
+        auto property = value ?
+            value->template CastToAnimatablePropertyOf<T>(__func__) : nullptr;
         if (property != nullptr) {
             RSRenderProperty<T>::Set(property->Get());
         }
@@ -785,7 +788,6 @@ bool RSRenderAnimatableProperty<AtlasInfo>::IsReachProgress(const std::shared_pt
 
 template<>
 size_t RSRenderProperty<Drawing::DrawCmdListPtr>::GetSize() const;
-
 template<>
 bool RSRenderProperty<Drawing::DrawCmdListPtr>::IsDrawCmdListProperty() const;
 
@@ -800,6 +802,35 @@ template<>
 void RSRenderProperty<SimpleDrawCmdListPtr>::Dump(std::string& out) const;
 template<>
 void RSRenderProperty<AtlasInfo>::Dump(std::string& out) const;
+
+// GetSize specializations for pointer-type properties (track heap memory)
+template<>
+size_t RSRenderProperty<std::shared_ptr<OHOS::Media::PixelMap>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderFilterBase>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderShaderBase>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderMaskBase>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSImage>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSPath>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderShapeBase>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderBlenderBase>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<ParticleNoiseFields>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<ParticleRippleFields>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<ParticleVelocityFields>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::shared_ptr<ParticleFieldCollection>>::GetSize() const;
+template<>
+size_t RSRenderProperty<std::vector<std::shared_ptr<EmitterUpdater>>>::GetSize() const;
+
 template<>
 void RSRenderProperty<std::shared_ptr<RSNGRenderFilterBase>>::OnAttach(RSRenderNode& node,
     std::weak_ptr<ModifierNG::RSRenderModifier> modifier);
@@ -875,7 +906,6 @@ void RSRenderProperty<std::shared_ptr<RSNGRenderBlenderBase>>::Set(
 class RSRenderParticleVector;
 extern template class RSRenderProperty<RSRenderParticleVector>;
 extern template class PROPERTY_EXPORT RSRenderProperty<SimpleDrawCmdListPtr>;
-extern template class RSRenderAnimatableProperty<std::shared_ptr<RSSimpleDrawCmdList>>;
 } // namespace Rosen
 } // namespace OHOS
 

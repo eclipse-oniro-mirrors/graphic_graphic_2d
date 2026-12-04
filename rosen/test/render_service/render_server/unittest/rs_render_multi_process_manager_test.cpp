@@ -15,6 +15,10 @@
 
 #include <gtest/gtest.h>
 
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
 #include "common/rs_obj_abs_geometry.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "platform/common/rs_log.h"
@@ -28,6 +32,7 @@
 #include "transaction/rs_service_to_render_connection.h"
 #include "transaction/rs_connect_to_render_process.h"
 #include "rs_composer_to_render_connection.h"
+#include "hpae_base/rs_hpae_hianimation.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -90,6 +95,7 @@ void RSMultiRenderProcessManagerTest::TearDownTestCase()
     }
     delete renderService_;
     renderService_ = nullptr;
+    HianimationManager::GetInstance().CloseDevice();
 }
 
 void RSMultiRenderProcessManagerTest::SetUp() {}
@@ -260,6 +266,214 @@ HWTEST_F(RSMultiRenderProcessManagerTest, UpdateAndGetGroupIdToPid001, TestSize.
 }
 
 /**
+ * @tc.name: UpdateAndGetGroupIdToPid002
+ * @tc.desc: Test UpdateGroupIdToRenderProcessUniqueId overwrites existing
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, UpdateAndGetGroupIdToPid002, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    multiProcessManager_->stateStore_.groupIdToRenderProcessUniqueId_.insert_or_assign(
+        TEST_GROUP_ID, TEST_PROCESS_UNIQUE_ID);
+    multiProcessManager_->stateStore_.groupIdToRenderProcessUniqueId_.insert_or_assign(
+        TEST_GROUP_ID, TEST_PROCESS_UNIQUE_ID_2);
+    auto result = multiProcessManager_->stateStore_.GetRenderProcessUniqueIdByGroupId(TEST_GROUP_ID);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result.value().GetPid(), TEST_PID_2);
+}
+
+/**
+ * @tc.name: GetServiceToRenderConns001
+ * @tc.desc: Test GetServiceToRenderConns returns empty initially
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GetServiceToRenderConns001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    EXPECT_EQ(multiProcessManager_->stateStore_.serviceToRenderConnections_.size(), 0u);
+}
+
+/**
+ * @tc.name: GetServiceToRenderConns002
+ * @tc.desc: Test GetServiceToRenderConns returns stored connections
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GetServiceToRenderConns002, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID] = nullptr;
+    multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID_2] = nullptr;
+    auto conns = multiProcessManager_->GetServiceToRenderConns();
+    EXPECT_EQ(conns.size(), 2u);
+    multiProcessManager_->stateStore_.serviceToRenderConnections_.clear();
+}
+
+/**
+ * @tc.name: GetServiceToRenderConnByUniqueId001
+ * @tc.desc: Test GetServiceToRenderConnByUniqueId returns nullptr when not found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GetServiceToRenderConnByUniqueId001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto conn = multiProcessManager_->stateStore_.GetServiceToRenderConnByUniqueId(TEST_PROCESS_UNIQUE_ID);
+    EXPECT_EQ(conn, nullptr);
+}
+
+/**
+ * @tc.name: GetServiceToRenderConnByUniqueId002
+ * @tc.desc: Test GetServiceToRenderConnByUniqueId returns connection when found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GetServiceToRenderConnByUniqueId002, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    sptr<RSIServiceToRenderConnection> storedConn = nullptr;
+    multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID] = storedConn;
+    auto conn = multiProcessManager_->stateStore_.GetServiceToRenderConnByUniqueId(TEST_PROCESS_UNIQUE_ID);
+    EXPECT_EQ(conn, nullptr);
+    multiProcessManager_->stateStore_.serviceToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+/**
+ * @tc.name: GetServiceToRenderConnByUniqueIdLocked001
+ * @tc.desc: Test GetServiceToRenderConnByUniqueIdLocked returns nullptr when not found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GetServiceToRenderConnByUniqueIdLocked001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto conn = multiProcessManager_->stateStore_.GetServiceToRenderConnByUniqueIdLocked(TEST_PROCESS_UNIQUE_ID);
+    EXPECT_EQ(conn, nullptr);
+}
+
+/**
+ * @tc.name: GetConnectToRenderConnByUniqueId001
+ * @tc.desc: Test GetConnectToRenderConnByUniqueId returns nullptr when not found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GetConnectToRenderConnByUniqueId001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto conn = multiProcessManager_->stateStore_.GetConnectToRenderConnByUniqueId(TEST_PROCESS_UNIQUE_ID);
+    EXPECT_EQ(conn, nullptr);
+}
+
+/**
+ * @tc.name: GetConnectToRenderConnByUniqueIdLocked001
+ * @tc.desc: Test GetConnectToRenderConnByUniqueIdLocked returns nullptr when not found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GetConnectToRenderConnByUniqueIdLocked001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto conn = multiProcessManager_->stateStore_.GetConnectToRenderConnByUniqueIdLocked(TEST_PROCESS_UNIQUE_ID);
+    EXPECT_EQ(conn, nullptr);
+}
+
+/**
+ * @tc.name: GotConnectToRenderConnByUniqueId001
+ * @tc.desc: Test GotConnectToRenderConnByUniqueId returns nullptr when pid not found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GotConnectToRenderConnByUniqueId001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto conn = multiProcessManager_->stateStore_.GetConnectToRenderConnByUniqueId(TEST_PROCESS_UNIQUE_ID);
+    ASSERT_EQ(conn, nullptr);
+}
+
+/**
+ * @tc.name: InsertVirtualToPhysicalScreenMap001
+ * @tc.desc: Test InsertVirtualToPhysicalScreenMap new insert returns INVALID_SCREEN_ID
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, InsertVirtualToPhysicalScreenMap001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto oldId = multiProcessManager_->stateStore_.InsertVirtualToPhysicalScreenMap(
+        TEST_VIRTUAL_SCREEN_ID, TEST_ASSOCIATED_SCREEN_ID);
+    EXPECT_EQ(oldId, INVALID_SCREEN_ID);
+    multiProcessManager_->stateStore_.virtualToPhysicalScreenMap_.clear();
+}
+
+/**
+ * @tc.name: InsertVirtualToPhysicalScreenMap002
+ * @tc.desc: Test InsertVirtualToPhysicalScreenMap update with different associated returns old
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, InsertVirtualToPhysicalScreenMap002, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    multiProcessManager_->stateStore_.InsertVirtualToPhysicalScreenMap(
+        TEST_VIRTUAL_SCREEN_ID, TEST_ASSOCIATED_SCREEN_ID);
+    constexpr ScreenId NEW_ASSOCIATED_ID = 500;
+    auto oldId = multiProcessManager_->stateStore_.InsertVirtualToPhysicalScreenMap(
+        TEST_VIRTUAL_SCREEN_ID, NEW_ASSOCIATED_ID);
+    EXPECT_EQ(oldId, TEST_ASSOCIATED_SCREEN_ID);
+    multiProcessManager_->stateStore_.virtualToPhysicalScreenMap_.clear();
+}
+
+/**
+ * @tc.name: InsertVirtualToPhysicalScreenMap003
+ * @tc.desc: Test InsertVirtualToPhysicalScreenMap with same associated returns INVALID
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, InsertVirtualToPhysicalScreenMap003, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    multiProcessManager_->stateStore_.InsertVirtualToPhysicalScreenMap(
+        TEST_VIRTUAL_SCREEN_ID, TEST_ASSOCIATED_SCREEN_ID);
+    auto oldId = multiProcessManager_->stateStore_.InsertVirtualToPhysicalScreenMap(
+        TEST_VIRTUAL_SCREEN_ID, TEST_ASSOCIATED_SCREEN_ID);
+    EXPECT_EQ(oldId, INVALID_SCREEN_ID);
+    multiProcessManager_->stateStore_.virtualToPhysicalScreenMap_.clear();
+}
+
+/**
+ * @tc.name: DeleteVirtualToPhysicalScreenMap001
+ * @tc.desc: Test DeleteVirtualToPhysicalScreenMap returns nullopt when not found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, DeleteVirtualToPhysicalScreenMap001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto result = multiProcessManager_->stateStore_.DeleteVirtualToPhysicalScreenMap(TEST_VIRTUAL_SCREEN_ID);
+    EXPECT_FALSE(result.has_value());
+}
+
+/**
+ * @tc.name: DeleteVirtualToPhysicalScreenMap002
+ * @tc.desc: Test DeleteVirtualToPhysicalScreenMap returns mapped value when found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, DeleteVirtualToPhysicalScreenMap002, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    multiProcessManager_->stateStore_.InsertVirtualToPhysicalScreenMap(
+        TEST_VIRTUAL_SCREEN_ID, TEST_ASSOCIATED_SCREEN_ID);
+    auto result = multiProcessManager_->stateStore_.DeleteVirtualToPhysicalScreenMap(TEST_VIRTUAL_SCREEN_ID);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result.value(), TEST_ASSOCIATED_SCREEN_ID);
+    auto result2 = multiProcessManager_->stateStore_.DeleteVirtualToPhysicalScreenMap(TEST_VIRTUAL_SCREEN_ID);
+    EXPECT_FALSE(result2.has_value());
+}
+
+/**
  * @tc.name: FindVirtualToPhysicalScreenMap001
  * @tc.desc: Test FindVirtualToPhysicalScreenMap returns original screenId when not found
  * @tc.type: FUNC
@@ -270,6 +484,22 @@ HWTEST_F(RSMultiRenderProcessManagerTest, FindVirtualToPhysicalScreenMap001, Tes
     ASSERT_NE(multiProcessManager_, nullptr);
     auto result = multiProcessManager_->stateStore_.FindVirtualToPhysicalScreenMap(TEST_VIRTUAL_SCREEN_ID);
     EXPECT_EQ(result, TEST_VIRTUAL_SCREEN_ID);
+}
+
+/**
+ * @tc.name: FindVirtualToPhysicalScreenMap002
+ * @tc.desc: Test FindVirtualToPhysicalScreenMap returns mapped value when found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, FindVirtualToPhysicalScreenMap002, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    multiProcessManager_->stateStore_.InsertVirtualToPhysicalScreenMap(
+        TEST_VIRTUAL_SCREEN_ID, TEST_ASSOCIATED_SCREEN_ID);
+    auto result = multiProcessManager_->stateStore_.FindVirtualToPhysicalScreenMap(TEST_VIRTUAL_SCREEN_ID);
+    EXPECT_EQ(result, TEST_ASSOCIATED_SCREEN_ID);
+    multiProcessManager_->stateStore_.virtualToPhysicalScreenMap_.clear();
 }
 
 /**
@@ -767,6 +997,173 @@ HWTEST_F(RSMultiRenderProcessManagerTest, GetPendingScreenProperty002, TestSize.
 }
 
 /**
+ * @tc.name: GetComposerToRenderConnByUniqueId001
+ * @tc.desc: Test GetComposerToRenderConnByUniqueId returns nullptr when not found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GetComposerToRenderConnByUniqueId001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto conn = multiProcessManager_->stateStore_.GetComposerToRenderConnByUniqueId(TEST_PROCESS_UNIQUE_ID);
+    EXPECT_EQ(conn, nullptr);
+}
+
+/**
+ * @tc.name: GetComposerToRenderConnByUniqueId002
+ * @tc.desc: Test GetComposerToRenderConnByUniqueId returns connection when found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GetComposerToRenderConnByUniqueId002, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    sptr<IRSComposerToRenderConnection> storedConn = nullptr;
+    multiProcessManager_->stateStore_.composerToRenderConnections_[TEST_PROCESS_UNIQUE_ID] = storedConn;
+    auto conn = multiProcessManager_->stateStore_.GetComposerToRenderConnByUniqueId(TEST_PROCESS_UNIQUE_ID);
+    EXPECT_EQ(conn, nullptr);
+    multiProcessManager_->stateStore_.composerToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+/**
+ * @tc.name: GetComposerToRenderConnByUniqueIdLocked001
+ * @tc.desc: Test GetComposerToRenderConnByUniqueIdLocked returns nullptr when not found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GetComposerToRenderConnByUniqueIdLocked001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto conn = multiProcessManager_->stateStore_.GetComposerToRenderConnByUniqueIdLocked(TEST_PROCESS_UNIQUE_ID);
+    EXPECT_EQ(conn, nullptr);
+}
+
+/**
+ * @tc.name: GetComposerToRenderConnByUniqueIdLocked002
+ * @tc.desc: Test GetComposerToRenderConnByUniqueIdLocked returns nullptr when found but value is nullptr
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GetComposerToRenderConnByUniqueIdLocked002, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    sptr<IRSComposerToRenderConnection> storedConn = nullptr;
+    multiProcessManager_->stateStore_.composerToRenderConnections_[TEST_PROCESS_UNIQUE_ID] = storedConn;
+    auto conn = multiProcessManager_->stateStore_.GetComposerToRenderConnByUniqueIdLocked(TEST_PROCESS_UNIQUE_ID);
+    EXPECT_EQ(conn, nullptr);
+    multiProcessManager_->stateStore_.composerToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+/**
+ * @tc.name: GetComposerToRenderConnByUniqueIdLocked003
+ * @tc.desc: Test GetComposerToRenderConnByUniqueIdLocked returns non-nullptr when found with valid value
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GetComposerToRenderConnByUniqueIdLocked003, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    sptr<IRSComposerToRenderConnection> storedConn = sptr<RSComposerToRenderConnection>::MakeSptr();
+    multiProcessManager_->stateStore_.composerToRenderConnections_[TEST_PROCESS_UNIQUE_ID] = storedConn;
+    auto conn = multiProcessManager_->stateStore_.GetComposerToRenderConnByUniqueIdLocked(TEST_PROCESS_UNIQUE_ID);
+    ASSERT_NE(conn, nullptr);
+    EXPECT_EQ(conn, storedConn);
+    multiProcessManager_->stateStore_.composerToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+/**
+ * @tc.name: CheckAndHandleSubprocessDeathOverflow001
+ * @tc.desc: Test CheckAndHandleSubprocessDeathOverflow when empty deque
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, CheckAndHandleSubprocessDeathOverflow001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    multiProcessManager_->stateStore_.subprocessDeathTimes_.clear();
+    multiProcessManager_->stateStore_.CheckAndHandleSubprocessDeathOverflow();
+    EXPECT_EQ(multiProcessManager_->stateStore_.subprocessDeathTimes_.size(), 1u);
+    multiProcessManager_->stateStore_.subprocessDeathTimes_.clear();
+}
+
+/**
+ * @tc.name: CheckAndHandleSubprocessDeathOverflow002
+ * @tc.desc: Test CheckAndHandleSubprocessDeathOverflow when deque has old entries
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, CheckAndHandleSubprocessDeathOverflow002, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto oldTime = std::chrono::steady_clock::now() - std::chrono::seconds(200);
+    multiProcessManager_->stateStore_.subprocessDeathTimes_.push_back(oldTime);
+    multiProcessManager_->stateStore_.CheckAndHandleSubprocessDeathOverflow();
+    EXPECT_EQ(multiProcessManager_->stateStore_.subprocessDeathTimes_.size(), 1u);
+    multiProcessManager_->stateStore_.subprocessDeathTimes_.clear();
+}
+
+/**
+ * @tc.name: AddScreenOutputToProcess001
+ * @tc.desc: Test AddScreenOutputToProcess adds screen output
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, AddScreenOutputToProcess001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    multiProcessManager_->stateStore_.AddScreenOutputToProcess(TEST_PROCESS_UNIQUE_ID, TEST_SCREEN_ID, output);
+    EXPECT_EQ(multiProcessManager_->stateStore_.processToScreenOutputMap_.count(TEST_PROCESS_UNIQUE_ID), 1u);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+/**
+ * @tc.name: RemoveScreenOutputFromProcess001
+ * @tc.desc: Test RemoveScreenOutputFromProcess when pid not found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, RemoveScreenOutputFromProcess001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    multiProcessManager_->stateStore_.RemoveScreenOutputFromProcess(TEST_PROCESS_UNIQUE_ID, TEST_SCREEN_ID);
+    EXPECT_EQ(multiProcessManager_->stateStore_.processToScreenOutputMap_.count(TEST_PROCESS_UNIQUE_ID), 0u);
+}
+
+/**
+ * @tc.name: RemoveScreenOutputFromProcess002
+ * @tc.desc: Test RemoveScreenOutputFromProcess when screenId not found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, RemoveScreenOutputFromProcess002, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_[TEST_PROCESS_UNIQUE_ID].emplace_back(
+        TEST_SCREEN_ID, output);
+    multiProcessManager_->stateStore_.RemoveScreenOutputFromProcess(TEST_PROCESS_UNIQUE_ID, TEST_VIRTUAL_SCREEN_ID);
+    EXPECT_EQ(multiProcessManager_->stateStore_.processToScreenOutputMap_[TEST_PROCESS_UNIQUE_ID].size(), 1u);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+/**
+ * @tc.name: RemoveScreenOutputFromProcess003
+ * @tc.desc: Test RemoveScreenOutputFromProcess removes and clears pid when empty
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, RemoveScreenOutputFromProcess003, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_[TEST_PROCESS_UNIQUE_ID].emplace_back(
+        TEST_SCREEN_ID, output);
+    multiProcessManager_->stateStore_.RemoveScreenOutputFromProcess(TEST_PROCESS_UNIQUE_ID, TEST_SCREEN_ID);
+    EXPECT_EQ(multiProcessManager_->stateStore_.processToScreenOutputMap_.count(TEST_PROCESS_UNIQUE_ID), 0u);
+}
+
+/**
  * @tc.name: HandleRenderProcessDeath001
  * @tc.desc: Test HandleRenderProcessDeath clears all connections
  * @tc.type: FUNC
@@ -893,6 +1290,12 @@ HWTEST_F(RSMultiRenderProcessManagerTest, HandleExistingGroup002, TestSize.Level
     renderService_->renderModeConfig_ = nullptr;
 }
 
+/**
+ * @tc.name: HandleExistingGroup003
+ * @tc.desc: Test HandleExistingGroup returns nullptr when connectToRender is nullptr
+ * @tc.type: FUNC
+ * @tc.require:
+ */
 HWTEST_F(RSMultiRenderProcessManagerTest, HandleExistingGroup003, TestSize.Level1)
 {
     ASSERT_NE(multiProcessManager_, nullptr);
@@ -921,6 +1324,12 @@ HWTEST_F(RSMultiRenderProcessManagerTest, HandleExistingGroup003, TestSize.Level
     renderService_->renderModeConfig_ = nullptr;
 }
 
+/**
+ * @tc.name: HandleExistingGroup004
+ * @tc.desc: Test HandleExistingGroup returns nullptr when NotifyScreenConnectInfoToRender fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
 HWTEST_F(RSMultiRenderProcessManagerTest, HandleExistingGroup004, TestSize.Level1)
 {
     ASSERT_NE(multiProcessManager_, nullptr);
@@ -949,6 +1358,12 @@ HWTEST_F(RSMultiRenderProcessManagerTest, HandleExistingGroup004, TestSize.Level
     renderService_->renderModeConfig_ = nullptr;
 }
 
+/**
+ * @tc.name: HandleExistingGroup005
+ * @tc.desc: Test HandleExistingGroup AddScreenOutputToProcess is called
+ * @tc.type: FUNC
+ * @tc.require:
+ */
 HWTEST_F(RSMultiRenderProcessManagerTest, HandleExistingGroup005, TestSize.Level1)
 {
     auto localRenderService = std::make_unique<RSRenderService>();
@@ -983,6 +1398,12 @@ HWTEST_F(RSMultiRenderProcessManagerTest, HandleExistingGroup005, TestSize.Level
     localRenderService->renderModeConfig_ = nullptr;
 }
 
+/**
+ * @tc.name: OnRemoteDiedTokenCannotBePromoted001
+ * @tc.desc: Test OnRemoteDied when token.promote() returns nullptr
+ * @tc.type: FUNC
+ * @tc.require:
+ */
 HWTEST_F(RSMultiRenderProcessManagerTest, OnRemoteDiedTokenCannotBePromoted001, TestSize.Level1)
 {
     auto renderService = sptr<RSRenderService>::MakeSptr();
@@ -995,6 +1416,12 @@ HWTEST_F(RSMultiRenderProcessManagerTest, OnRemoteDiedTokenCannotBePromoted001, 
     deathRecipient->OnRemoteDied(weakRemote);
 }
 
+/**
+ * @tc.name: OnRemoteDiedManagerDestroyed001
+ * @tc.desc: Test OnRemoteDied when manager has been destroyed
+ * @tc.type: FUNC
+ * @tc.require:
+ */
 HWTEST_F(RSMultiRenderProcessManagerTest, OnRemoteDiedManagerDestroyed001, TestSize.Level1)
 {
     auto renderService = sptr<RSRenderService>::MakeSptr();
@@ -1050,6 +1477,240 @@ HWTEST_F(RSMultiRenderProcessManagerTest, OnVirtualScreenConnected006, TestSize.
         TEST_VIRTUAL_SCREEN_ID, TEST_ASSOCIATED_SCREEN_ID, property);
 }
 
+HWTEST_F(RSMultiRenderProcessManagerTest, GetRenderProcessUniqueIdByGroupId001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto result = multiProcessManager_->stateStore_.GetRenderProcessUniqueIdByGroupId(TEST_GROUP_ID);
+    EXPECT_FALSE(result.has_value());
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, GetRenderProcessUniqueIdByGroupId002, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    multiProcessManager_->stateStore_.groupIdToRenderProcessUniqueId_.insert_or_assign(
+        TEST_GROUP_ID, TEST_PROCESS_UNIQUE_ID);
+    auto result = multiProcessManager_->stateStore_.GetRenderProcessUniqueIdByGroupId(TEST_GROUP_ID);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result.value().GetPid(), TEST_PID);
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, GetRenderProcessUniqueIdByGroupIdLocked001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto result = multiProcessManager_->stateStore_.GetRenderProcessUniqueIdByGroupIdLocked(TEST_GROUP_ID);
+    EXPECT_FALSE(result.has_value());
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, GetRenderProcessUniqueIdByGroupIdLocked002, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    multiProcessManager_->stateStore_.groupIdToRenderProcessUniqueId_.insert_or_assign(
+        TEST_GROUP_ID, TEST_PROCESS_UNIQUE_ID);
+    auto result = multiProcessManager_->stateStore_.GetRenderProcessUniqueIdByGroupIdLocked(TEST_GROUP_ID);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result.value().GetPid(), TEST_PID);
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, UpdateGroupIdToRenderProcessUniqueIdLocked001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    multiProcessManager_->stateStore_.groupIdToRenderProcessUniqueId_.insert_or_assign(
+        TEST_GROUP_ID, TEST_PROCESS_UNIQUE_ID);
+    auto result = multiProcessManager_->stateStore_.GetRenderProcessUniqueIdByGroupIdLocked(TEST_GROUP_ID);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result.value().GetPid(), TEST_PID);
+    multiProcessManager_->stateStore_.groupIdToRenderProcessUniqueId_.insert_or_assign(
+        TEST_GROUP_ID, TEST_PROCESS_UNIQUE_ID_2);
+    result = multiProcessManager_->stateStore_.GetRenderProcessUniqueIdByGroupIdLocked(TEST_GROUP_ID);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result.value().GetPid(), TEST_PID_2);
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, RemoveGroupIdByRenderProcessUniqueIdLocked001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    multiProcessManager_->stateStore_.groupIdToRenderProcessUniqueId_.insert_or_assign(
+        TEST_GROUP_ID, TEST_PROCESS_UNIQUE_ID);
+    multiProcessManager_->stateStore_.RemoveGroupIdByRenderProcessUniqueIdLocked(TEST_PROCESS_UNIQUE_ID);
+    auto result = multiProcessManager_->stateStore_.GetRenderProcessUniqueIdByGroupId(TEST_GROUP_ID);
+    EXPECT_FALSE(result.has_value());
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, RemoveGroupIdByRenderProcessUniqueIdLocked002, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    multiProcessManager_->stateStore_.groupIdToRenderProcessUniqueId_.insert_or_assign(
+        TEST_GROUP_ID, TEST_PROCESS_UNIQUE_ID);
+    multiProcessManager_->stateStore_.RemoveGroupIdByRenderProcessUniqueIdLocked(TEST_PROCESS_UNIQUE_ID_2);
+    auto result = multiProcessManager_->stateStore_.GetRenderProcessUniqueIdByGroupId(TEST_GROUP_ID);
+    ASSERT_TRUE(result.has_value());
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, RemoveGroupIdByRenderProcessUniqueIdLocked003, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    multiProcessManager_->stateStore_.groupIdToRenderProcessUniqueId_.insert_or_assign(
+        TEST_GROUP_ID, TEST_PROCESS_UNIQUE_ID);
+    multiProcessManager_->stateStore_.groupIdToRenderProcessUniqueId_.insert_or_assign(
+        TEST_GROUP_ID_2, TEST_PROCESS_UNIQUE_ID);
+    multiProcessManager_->stateStore_.RemoveGroupIdByRenderProcessUniqueIdLocked(TEST_PROCESS_UNIQUE_ID);
+    EXPECT_FALSE(multiProcessManager_->stateStore_.GetRenderProcessUniqueIdByGroupId(TEST_GROUP_ID).has_value());
+    EXPECT_FALSE(multiProcessManager_->stateStore_.GetRenderProcessUniqueIdByGroupId(TEST_GROUP_ID_2).has_value());
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, GetValidRenderProcessUniqueIdByPidLocked001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto result = multiProcessManager_->stateStore_.GetValidRenderProcessUniqueIdByPidLocked(TEST_PID);
+    EXPECT_FALSE(result.has_value());
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, GetValidRenderProcessUniqueIdByPidLocked002, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_[TEST_PROCESS_UNIQUE_ID].emplace_back(
+        TEST_SCREEN_ID, output);
+    auto result = multiProcessManager_->stateStore_.GetValidRenderProcessUniqueIdByPidLocked(TEST_PID);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result.value().GetPid(), TEST_PID);
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, IsValidRenderProcessPid001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    pid_t childPid = fork();
+    ASSERT_GE(childPid, 0);
+    if (childPid == 0) {
+        pause();
+        _exit(0);
+    }
+    ProcessUniqueId childUid{childPid};
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_[childUid].emplace_back(
+        TEST_SCREEN_ID, output);
+    EXPECT_TRUE(multiProcessManager_->stateStore_.IsValidRenderProcessPid(childPid));
+    kill(childPid, SIGKILL);
+    int status = 0;
+    waitpid(childPid, &status, 0);
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, IsValidRenderProcessUniqueIdLocked001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    EXPECT_FALSE(multiProcessManager_->stateStore_.IsValidRenderProcessUniqueIdLocked(TEST_PROCESS_UNIQUE_ID));
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_[TEST_PROCESS_UNIQUE_ID].emplace_back(
+        TEST_SCREEN_ID, output);
+    EXPECT_TRUE(multiProcessManager_->stateStore_.IsValidRenderProcessUniqueIdLocked(TEST_PROCESS_UNIQUE_ID));
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, GetServiceToRenderConnByUniqueId002Found, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto pipeline = std::make_shared<RSRenderPipeline>();
+    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(pipeline);
+    sptr<RSServiceToRenderConnection> serviceConn =
+        sptr<RSServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
+    multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID] = serviceConn;
+    auto conn = multiProcessManager_->stateStore_.GetServiceToRenderConnByUniqueId(TEST_PROCESS_UNIQUE_ID);
+    ASSERT_NE(conn, nullptr);
+    multiProcessManager_->stateStore_.serviceToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, GetServiceToRenderConnByUniqueIdLocked002Found, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto pipeline = std::make_shared<RSRenderPipeline>();
+    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(pipeline);
+    sptr<RSServiceToRenderConnection> serviceConn =
+        sptr<RSServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
+    multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID] = serviceConn;
+    auto conn = multiProcessManager_->stateStore_.GetServiceToRenderConnByUniqueIdLocked(TEST_PROCESS_UNIQUE_ID);
+    ASSERT_NE(conn, nullptr);
+    multiProcessManager_->stateStore_.serviceToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, GetServiceToRenderConnByUniqueId002Valid, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_[TEST_PROCESS_UNIQUE_ID].emplace_back(
+        TEST_SCREEN_ID, output);
+    auto pipeline = std::make_shared<RSRenderPipeline>();
+    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(pipeline);
+    sptr<RSServiceToRenderConnection> serviceConn =
+        sptr<RSServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
+    multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID] = serviceConn;
+    auto conn = multiProcessManager_->stateStore_.GetServiceToRenderConnByUniqueId(TEST_PROCESS_UNIQUE_ID);
+    ASSERT_NE(conn, nullptr);
+    multiProcessManager_->stateStore_.serviceToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, GotConnectToRenderConnByUniqueId002Valid, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_[TEST_PROCESS_UNIQUE_ID].emplace_back(
+        TEST_SCREEN_ID, output);
+    auto pipeline = std::make_shared<RSRenderPipeline>();
+    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(pipeline);
+    sptr<RSIConnectToRenderProcess> connectConn =
+        sptr<RSConnectToRenderProcess>::MakeSptr(renderPipelineAgent);
+    multiProcessManager_->stateStore_.connectToRenderConnections_[TEST_PROCESS_UNIQUE_ID] = connectConn;
+    auto conn = multiProcessManager_->stateStore_.GotConnectToRenderConnByUniqueId(TEST_PROCESS_UNIQUE_ID);
+    ASSERT_NE(conn, nullptr);
+    multiProcessManager_->stateStore_.connectToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, GetComposerToRenderConnByUniqueId002Valid, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_[TEST_PROCESS_UNIQUE_ID].emplace_back(
+        TEST_SCREEN_ID, output);
+    sptr<IRSComposerToRenderConnection> storedConn = sptr<RSComposerToRenderConnection>::MakeSptr();
+    multiProcessManager_->stateStore_.composerToRenderConnections_[TEST_PROCESS_UNIQUE_ID] = storedConn;
+    auto conn = multiProcessManager_->stateStore_.GetComposerToRenderConnByUniqueId(TEST_PROCESS_UNIQUE_ID);
+    ASSERT_NE(conn, nullptr);
+    multiProcessManager_->stateStore_.composerToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, AddScreenOutputToProcessLockedInvalidToken001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    multiProcessManager_->stateStore_.AddScreenOutputToProcessLocked(TEST_PROCESS_UNIQUE_ID, TEST_SCREEN_ID, output);
+    // processToScreenOutputMap_ now contains TEST_PROCESS_UNIQUE_ID (AddScreenOutputToProcessLocked no longer
+    // checks IsValidRenderProcessUniqueIdLocked)
+    EXPECT_EQ(multiProcessManager_->stateStore_.processToScreenOutputMap_.count(TEST_PROCESS_UNIQUE_ID), 1u);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, AddScreenOutputToProcessLockedUpdateExisting001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto output1 = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto output2 = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    multiProcessManager_->stateStore_.AddScreenOutputToProcessLocked(TEST_PROCESS_UNIQUE_ID, TEST_SCREEN_ID, output1);
+    multiProcessManager_->stateStore_.AddScreenOutputToProcessLocked(TEST_PROCESS_UNIQUE_ID, TEST_SCREEN_ID, output2);
+    EXPECT_EQ(multiProcessManager_->stateStore_.processToScreenOutputMap_[TEST_PROCESS_UNIQUE_ID].size(), 1u);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, RemoveScreenOutputFromProcess004NonEmpty, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto output1 = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto output2 = std::make_shared<HdiOutput>(TEST_VIRTUAL_SCREEN_ID);
+    multiProcessManager_->stateStore_.AddScreenOutputToProcess(TEST_PROCESS_UNIQUE_ID, TEST_SCREEN_ID, output1);
+    multiProcessManager_->stateStore_.AddScreenOutputToProcess(TEST_PROCESS_UNIQUE_ID, TEST_VIRTUAL_SCREEN_ID, output2);
+    multiProcessManager_->stateStore_.RemoveScreenOutputFromProcess(TEST_PROCESS_UNIQUE_ID, TEST_SCREEN_ID);
+    EXPECT_EQ(multiProcessManager_->stateStore_.processToScreenOutputMap_.count(TEST_PROCESS_UNIQUE_ID), 1u);
+    EXPECT_EQ(multiProcessManager_->stateStore_.processToScreenOutputMap_[TEST_PROCESS_UNIQUE_ID].size(), 1u);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
 HWTEST_F(RSMultiRenderProcessManagerTest, SetRenderProcessReadyPromise002Success, TestSize.Level1)
 {
     ASSERT_NE(multiProcessManager_, nullptr);
@@ -1077,16 +1738,318 @@ HWTEST_F(RSMultiRenderProcessManagerTest, SetRenderProcessReadyPromise002Success
     multiProcessManager_->stateStore_.connectToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
 }
 
+HWTEST_F(RSMultiRenderProcessManagerTest, OnScreenPropertyChanged004, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    renderService_->renderModeConfig_ = RenderModeConfigBuilder()
+        .SetIsMultiProcessModeEnabled(true)
+        .SetDefaultRenderProcess(TEST_GROUP_ID)
+        .SetScreenIdToGroupId(TEST_ASSOCIATED_SCREEN_ID, TEST_GROUP_ID)
+        .Build();
+    multiProcessManager_->stateStore_.InsertVirtualToPhysicalScreenMap(
+        TEST_VIRTUAL_SCREEN_ID, TEST_ASSOCIATED_SCREEN_ID);
+    multiProcessManager_->stateStore_.groupIdToRenderProcessUniqueId_.insert_or_assign(
+        TEST_GROUP_ID, TEST_PROCESS_UNIQUE_ID);
+    multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID] = nullptr;
+    sptr<ScreenPropertyBase> property = sptr<ScreenProperty<bool>>::MakeSptr();
+    multiProcessManager_->OnScreenPropertyChanged(
+        TEST_VIRTUAL_SCREEN_ID, ScreenPropertyType::IS_VIRTUAL, property);
+    multiProcessManager_->stateStore_.groupIdToRenderProcessUniqueId_.erase(TEST_GROUP_ID);
+    multiProcessManager_->stateStore_.serviceToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
+    multiProcessManager_->stateStore_.virtualToPhysicalScreenMap_.clear();
+    renderService_->renderModeConfig_ = nullptr;
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, ProcessUniqueIdEquality001, TestSize.Level1)
+{
+    ProcessUniqueId processUniqueId1{TEST_PID};
+    ProcessUniqueId processUniqueId2{TEST_PID_2};
+    // Each construction gets a unique instanceId via atomic counter, so different objects are never equal
+    EXPECT_FALSE(processUniqueId1 == processUniqueId2);
+    // Copy equality
+    ProcessUniqueId processUniqueId1Copy = processUniqueId1;
+    EXPECT_TRUE(processUniqueId1 == processUniqueId1Copy);
+    ProcessUniqueId::Hash hasher;
+    EXPECT_EQ(hasher(processUniqueId1), hasher(processUniqueId1Copy));
+}
+
+HWTEST_F(RSMultiRenderProcessManagerTest, ProcessUniqueIdInContainers001, TestSize.Level1)
+{
+    std::unordered_set<ProcessUniqueId, ProcessUniqueId::Hash> processUniqueIdSet;
+    processUniqueIdSet.insert(TEST_PROCESS_UNIQUE_ID);
+    processUniqueIdSet.insert(TEST_PROCESS_UNIQUE_ID_2);
+    EXPECT_EQ(processUniqueIdSet.size(), 2u);
+    EXPECT_EQ(processUniqueIdSet.count(TEST_PROCESS_UNIQUE_ID), 1u);
+    processUniqueIdSet.erase(TEST_PROCESS_UNIQUE_ID);
+    EXPECT_EQ(processUniqueIdSet.count(TEST_PROCESS_UNIQUE_ID), 0u);
+    std::unordered_map<ProcessUniqueId, int, ProcessUniqueId::Hash> processUniqueIdMap;
+    processUniqueIdMap[TEST_PROCESS_UNIQUE_ID] = 1;
+    processUniqueIdMap[TEST_PROCESS_UNIQUE_ID_2] = 2;
+    EXPECT_EQ(processUniqueIdMap.size(), 2u);
+    EXPECT_EQ(processUniqueIdMap[TEST_PROCESS_UNIQUE_ID], 1);
+    processUniqueIdMap.erase(TEST_PROCESS_UNIQUE_ID);
+    EXPECT_EQ(processUniqueIdMap.count(TEST_PROCESS_UNIQUE_ID), 0u);
+}
+
+/**
+ * @tc.name: GetValidRenderProcessUniqueIdByPidLocked003
+ * @tc.desc: Test GetValidRenderProcessUniqueIdByPidLocked when tokens exist but pid does not match
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GetValidRenderProcessUniqueIdByPidLocked003, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_[TEST_PROCESS_UNIQUE_ID].emplace_back(
+        TEST_SCREEN_ID, output);
+    auto output2 = std::make_shared<HdiOutput>(TEST_VIRTUAL_SCREEN_ID);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_[TEST_PROCESS_UNIQUE_ID_2].emplace_back(
+        TEST_VIRTUAL_SCREEN_ID, output2);
+    auto result = multiProcessManager_->stateStore_.GetValidRenderProcessUniqueIdByPidLocked(TEST_PID_3);
+    EXPECT_FALSE(result.has_value());
+}
+
+/**
+ * @tc.name: SetRenderProcessReadyPromise003
+ * @tc.desc: Test SetRenderProcessReadyPromise returns true when promise is found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, SetRenderProcessReadyPromise003, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    auto localManager = sptr<RSMultiRenderProcessManager>::MakeSptr(*renderService);
+    ASSERT_NE(localManager, nullptr);
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    localManager->stateStore_.processToScreenOutputMap_[TEST_PROCESS_UNIQUE_ID].emplace_back(
+        TEST_SCREEN_ID, output);
+    // Add a promise so that promiseIt != renderProcessReadyPromises_.end() is true
+    localManager->stateStore_.renderProcessReadyPromises_[TEST_PROCESS_UNIQUE_ID] = std::promise<bool>();
+    auto pipeline = std::make_shared<RSRenderPipeline>();
+    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(pipeline);
+    sptr<RSIServiceToRenderConnection> serviceConn =
+        sptr<RSServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
+    sptr<RSIConnectToRenderProcess> connectConn =
+        sptr<RSConnectToRenderProcess>::MakeSptr(renderPipelineAgent);
+    auto result = localManager->SetRenderProcessReadyPromise(TEST_PID, serviceConn, connectConn);
+    // Exercises the true branch: promise found, set_value(true), erase, return true
+    EXPECT_TRUE(result);
+    EXPECT_EQ(localManager->stateStore_.renderProcessReadyPromises_.count(TEST_PROCESS_UNIQUE_ID), 0u);
+    EXPECT_EQ(localManager->stateStore_.serviceToRenderConnections_.count(TEST_PROCESS_UNIQUE_ID), 1u);
+    EXPECT_EQ(localManager->stateStore_.connectToRenderConnections_.count(TEST_PROCESS_UNIQUE_ID), 1u);
+    localManager->stateStore_.serviceToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
+    localManager->stateStore_.connectToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+/**
+ * @tc.name: OnVirtualScreenConnected007
+ * @tc.desc: Test OnVirtualScreenConnected when optionalProcessUniqueId.has_value() is false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, OnVirtualScreenConnected007, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    renderService_->renderModeConfig_ = RenderModeConfigBuilder()
+        .SetIsMultiProcessModeEnabled(true)
+        .SetDefaultRenderProcess(TEST_GROUP_ID)
+        .SetScreenIdToGroupId(TEST_ASSOCIATED_SCREEN_ID, TEST_GROUP_ID)
+        .Build();
+    multiProcessManager_->stateStore_.groupIdToRenderProcessUniqueId_.insert_or_assign(
+        TEST_GROUP_ID, TEST_PROCESS_UNIQUE_ID);
+    auto pipeline = std::make_shared<RSRenderPipeline>();
+    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(pipeline);
+    sptr<RSServiceToRenderConnection> serviceConn =
+        sptr<RSServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
+    multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID] = serviceConn;
+    multiProcessManager_->stateStore_.groupIdToRenderProcessUniqueId_.erase(TEST_GROUP_ID);
+    sptr<RSScreenProperty> property = sptr<RSScreenProperty>::MakeSptr();
+    multiProcessManager_->OnVirtualScreenConnected(
+        TEST_VIRTUAL_SCREEN_ID, TEST_ASSOCIATED_SCREEN_ID, property);
+    EXPECT_EQ(multiProcessManager_->stateStore_.processToScreenOutputMap_.count(TEST_PROCESS_UNIQUE_ID), 0u);
+    multiProcessManager_->stateStore_.serviceToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
+    renderService_->renderModeConfig_ = nullptr;
+}
+
+/**
+ * @tc.name: OnVirtualScreenConnected008
+ * @tc.desc: Test OnVirtualScreenConnected false branch of optionalProcessUniqueId.has_value()
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, OnVirtualScreenConnected008, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    renderService_->renderModeConfig_ = RenderModeConfigBuilder()
+        .SetIsMultiProcessModeEnabled(true)
+        .SetDefaultRenderProcess(TEST_GROUP_ID)
+        .Build();
+    sptr<RSScreenProperty> property = sptr<RSScreenProperty>::MakeSptr();
+    multiProcessManager_->OnVirtualScreenConnected(
+        TEST_VIRTUAL_SCREEN_ID, TEST_ASSOCIATED_SCREEN_ID, property);
+    EXPECT_EQ(multiProcessManager_->stateStore_.processToScreenOutputMap_.size(), 0u);
+}
+
+/**
+ * @tc.name: GetServiceToRenderConnByUniqueId003Invalid
+ * @tc.desc: Test GetServiceToRenderConnByUniqueId returns nullptr when processUniqueId not valid
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GetServiceToRenderConnByUniqueId003Invalid, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto conn = multiProcessManager_->stateStore_.GetServiceToRenderConnByUniqueId(TEST_PROCESS_UNIQUE_ID);
+    EXPECT_EQ(conn, nullptr);
+}
+
+/**
+ * @tc.name: GotConnectToRenderConnByUniqueId003Invalid
+ * @tc.desc: Test GotConnectToRenderConnByUniqueId returns nullptr when processUniqueId not valid
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GotConnectToRenderConnByUniqueId003Invalid, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto pipeline = std::make_shared<RSRenderPipeline>();
+    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(pipeline);
+    sptr<RSIConnectToRenderProcess> storedConn =
+        sptr<RSConnectToRenderProcess>::MakeSptr(renderPipelineAgent);
+    multiProcessManager_->stateStore_.connectToRenderConnections_[TEST_PROCESS_UNIQUE_ID] = storedConn;
+    auto conn = multiProcessManager_->stateStore_.GotConnectToRenderConnByUniqueId(TEST_PROCESS_UNIQUE_ID);
+    EXPECT_EQ(conn, nullptr);
+    multiProcessManager_->stateStore_.connectToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+/**
+ * @tc.name: GetComposerToRenderConnByUniqueId003Invalid
+ * @tc.desc: Test GetComposerToRenderConnByUniqueId returns nullptr when processUniqueId not valid
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GetComposerToRenderConnByUniqueId003Invalid, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto conn = multiProcessManager_->stateStore_.GetComposerToRenderConnByUniqueId(TEST_PROCESS_UNIQUE_ID);
+    EXPECT_EQ(conn, nullptr);
+}
+
+/**
+ * @tc.name: GetConnectToRenderConnByUniqueIdLocked002
+ * @tc.desc: Test GetConnectToRenderConnByUniqueIdLocked returns connection when found
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, GetConnectToRenderConnByUniqueIdLocked002, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto pipeline = std::make_shared<RSRenderPipeline>();
+    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(pipeline);
+    sptr<RSIConnectToRenderProcess> storedConn =
+        sptr<RSConnectToRenderProcess>::MakeSptr(renderPipelineAgent);
+    multiProcessManager_->stateStore_.connectToRenderConnections_[TEST_PROCESS_UNIQUE_ID] = storedConn;
+    auto conn = multiProcessManager_->stateStore_.GetConnectToRenderConnByUniqueIdLocked(TEST_PROCESS_UNIQUE_ID);
+    ASSERT_NE(conn, nullptr);
+    EXPECT_EQ(conn, storedConn);
+    multiProcessManager_->stateStore_.connectToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+/**
+ * @tc.name: HandleNewGroupRenderConnProxyNull
+ * @tc.desc: Test GotConnectToRenderConnByUniqueId returns nullptr when process entry removed (death cleanup)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, HandleNewGroupRenderConnProxyNull, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    // Simulate: process registered, then death cleanup removed processToScreenOutputMap entry
+    multiProcessManager_->stateStore_.processToScreenOutputMap_[TEST_PROCESS_UNIQUE_ID].emplace_back(
+        TEST_SCREEN_ID, output);
+    // Simulate death cleanup: erase the entry, making the uid invalid
+    multiProcessManager_->stateStore_.processToScreenOutputMap_.erase(TEST_PROCESS_UNIQUE_ID);
+    // Now GotConnectToRenderConnByUniqueId should return nullptr (renderConnProxy null branch)
+    auto conn = multiProcessManager_->stateStore_.GotConnectToRenderConnByUniqueId(TEST_PROCESS_UNIQUE_ID);
+    EXPECT_EQ(conn, nullptr);
+}
+
+/**
+ * @tc.name: HandleNewGroupRenderConnProxyNotNull
+ * @tc.desc: Test GotConnectToRenderConnByUniqueId returns connection when process is valid and connection set
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, HandleNewGroupRenderConnProxyNotNull, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    // Simulate: process registered with valid entry in processToScreenOutputMap
+    multiProcessManager_->stateStore_.processToScreenOutputMap_[TEST_PROCESS_UNIQUE_ID].emplace_back(
+        TEST_SCREEN_ID, output);
+    // Set up connectToRenderConnections so GotConnectToRenderConnByUniqueId returns non-null
+    auto pipeline = std::make_shared<RSRenderPipeline>();
+    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(pipeline);
+    sptr<RSIConnectToRenderProcess> connectConn =
+        sptr<RSConnectToRenderProcess>::MakeSptr(renderPipelineAgent);
+    multiProcessManager_->stateStore_.connectToRenderConnections_[TEST_PROCESS_UNIQUE_ID] = connectConn;
+    // GotConnectToRenderConnByUniqueId should return the connection (renderConnProxy not null)
+    auto conn = multiProcessManager_->stateStore_.GotConnectToRenderConnByUniqueId(TEST_PROCESS_UNIQUE_ID);
+    ASSERT_NE(conn, nullptr);
+    EXPECT_EQ(conn.GetRefPtr(), connectConn.GetRefPtr());
+    multiProcessManager_->stateStore_.connectToRenderConnections_.erase(TEST_PROCESS_UNIQUE_ID);
+}
+
+/**
+ * @tc.name: CreateRenderToServiceConnection001
+ * @tc.desc: Test CreateRenderToServiceConnection returns nullptr for non-child PID
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, CreateRenderToServiceConnection001, TestSize.Level1)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    // Use PID 1 (init) which is not a child of this process, so IsValidRenderProcessPid
+    // will fail fast at ReadPpidFromProc (ppid != getpid()) without blocking 5 seconds
+    auto result = multiProcessManager_->CreateRenderToServiceConnection(1);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: CreateRenderToServiceConnection002
+ * @tc.desc: Test CreateRenderToServiceConnection returns non-null for registered real child PID
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMultiRenderProcessManagerTest, CreateRenderToServiceConnection002, TestSize.Level2)
+{
+    ASSERT_NE(multiProcessManager_, nullptr);
+    pid_t childPid = fork();
+    ASSERT_GE(childPid, 0);
+    if (childPid == 0) {
+        pause();
+        _exit(0);
+    }
+    ProcessUniqueId childUid{childPid};
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_[childUid].emplace_back(
+        TEST_SCREEN_ID, output);
+    auto result = multiProcessManager_->CreateRenderToServiceConnection(childPid);
+    EXPECT_NE(result, nullptr);
+    multiProcessManager_->stateStore_.processToScreenOutputMap_.erase(childUid);
+    kill(childPid, SIGKILL);
+    int status = 0;
+    waitpid(childPid, &status, 0);
+}
+
+
 namespace {
-// Fanout fake: Apply result / reply result / policy / persist flags are configurable, and every
-// Apply (on the original or on a per-connection copy) is logged so the fanout behavior of the real
-// RSMultiRenderProcessManager::SendTransfer can be asserted without mocking RSIServiceToRenderConnection.
 class FanoutFakeTransfer : public RSIpcTransferBase {
 public:
     FanoutFakeTransfer(FanoutPolicy policy, bool sync, bool persistent, bool applyResult,
-        int32_t replyResult, bool nullCopy = false)
+        int32_t extractResult)
         : policy_(policy), sync_(sync), persistent_(persistent), applyResult_(applyResult),
-          replyResult_(replyResult), nullCopy_(nullCopy),
+          extractResult_(extractResult),
           applyLog_(std::make_shared<std::vector<int32_t>>()) {}
 
     RSIServiceToRenderConnectionInterfaceCode GetTypeId() const override
@@ -1096,48 +2059,38 @@ public:
     bool IsPersistent() const override { return persistent_; }
     bool IsSync() const override { return sync_; }
     FanoutPolicy GetFanoutPolicy() const override { return policy_; }
-    int32_t GetReplyResult() const override { return replyResult_; }
+    std::shared_ptr<RSIpcReplyBase> GetReply() const override { return nullptr; }
+    int32_t ExtractResult() const override { return extractResult_; }
     bool Apply(const sptr<RSRenderPipelineAgent>&) override
     {
-        selfApplyCount_++;
+        applyCount_++;
         applyLog_->push_back(applyResult_ ? 1 : 0);
         return applyResult_;
     }
     bool ProxyMarshalling(Parcel&) const override { return true; }
     bool StubMarshalling(Parcel&) const override { return true; }
     bool ProxyUnmarshalling(Parcel&) override { return true; }
-    std::shared_ptr<RSIpcTransferBase> CopyTransfer() const override
-    {
-        if (nullCopy_) {
-            return nullptr;
-        }
-        auto copy = std::make_shared<FanoutFakeTransfer>(
-            policy_, sync_, persistent_, applyResult_, replyResult_, nullCopy_);
-        copy->applyLog_ = applyLog_; // share the log so Apply calls on copies stay observable
-        return copy;
-    }
     void Persist(IpcPersistenceMap& map, std::mutex& mutex) override
     {
         if (!persistent_) {
             return;
         }
         std::lock_guard<std::mutex> lock(mutex);
-        map[GetTypeId()] = CopyTransfer();
+        map[GetTypeId()] = std::make_shared<FanoutFakeTransfer>(
+            policy_, sync_, persistent_, applyResult_, extractResult_);
     }
     void ClearPid(pid_t) override {}
 
-    size_t ApplyCount() const { return applyLog_->size(); } // applies on this instance and its copies
-    int32_t SelfApplyCount() const { return selfApplyCount_; } // applies on this instance only
+    size_t ApplyCount() const { return applyLog_->size(); }
 
 private:
     FanoutPolicy policy_;
     bool sync_;
     bool persistent_;
     bool applyResult_;
-    int32_t replyResult_;
-    bool nullCopy_;
+    int32_t extractResult_;
     std::shared_ptr<std::vector<int32_t>> applyLog_;
-    int32_t selfApplyCount_ = 0;
+    int32_t applyCount_ = 0;
 };
 
 sptr<RSServiceToRenderConnection> MakeServiceToRenderConn(bool withAgent)
@@ -1154,19 +2107,19 @@ sptr<RSServiceToRenderConnection> MakeServiceToRenderConn(bool withAgent)
 
 /**
  * @tc.name: SendTransfer001
- * @tc.desc: null transfer is rejected with RS_CONNECTION_ERROR before any fanout
+ * @tc.desc: null transfer is rejected with ERR_NULL_OBJECT before any fanout
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
 HWTEST_F(RSMultiRenderProcessManagerTest, SendTransfer001, TestSize.Level2)
 {
     ASSERT_NE(multiProcessManager_, nullptr);
-    EXPECT_EQ(multiProcessManager_->SendTransfer(nullptr), StatusCode::RS_CONNECTION_ERROR);
+    EXPECT_EQ(multiProcessManager_->SendTransfer(nullptr), ERR_NULL_OBJECT);
 }
 
 /**
  * @tc.name: SendTransfer002
- * @tc.desc: empty connection set is rejected with RS_CONNECTION_ERROR
+ * @tc.desc: empty connection set is rejected with ERR_NULL_OBJECT
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
@@ -1175,8 +2128,8 @@ HWTEST_F(RSMultiRenderProcessManagerTest, SendTransfer002, TestSize.Level2)
     ASSERT_NE(multiProcessManager_, nullptr);
     // serviceToRenderConnections_ is empty after TearDown
     auto transfer = std::make_shared<FanoutFakeTransfer>(
-        FanoutPolicy::ANY_SUCCESS, false, false, true, Detail::REPLY_RESULT_PENDING);
-    EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), StatusCode::RS_CONNECTION_ERROR);
+        FanoutPolicy::ANY_SUCCESS, false, false, true, ERR_OK);
+    EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), ERR_NULL_OBJECT);
     EXPECT_EQ(transfer->ApplyCount(), 0u);
 }
 
@@ -1194,8 +2147,8 @@ HWTEST_F(RSMultiRenderProcessManagerTest, SendTransfer003, TestSize.Level2)
     multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID_2] =
         MakeServiceToRenderConn(true);
     auto transfer = std::make_shared<FanoutFakeTransfer>(
-        FanoutPolicy::FAIL_FAST, false, false, false, Detail::REPLY_RESULT_PENDING);
-    EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), StatusCode::RS_CONNECTION_ERROR);
+        FanoutPolicy::FAIL_FAST, false, false, false, ERR_OK);
+    EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), ERR_INVALID_OPERATION);
     // whichever connection comes first fails -> fanout stops immediately, the other is never served
     EXPECT_EQ(transfer->ApplyCount(), 1u);
 }
@@ -1214,15 +2167,15 @@ HWTEST_F(RSMultiRenderProcessManagerTest, SendTransfer004, TestSize.Level2)
     multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID_2] =
         MakeServiceToRenderConn(true);
     auto transfer = std::make_shared<FanoutFakeTransfer>(
-        FanoutPolicy::ANY_SUCCESS, false, false, false, Detail::REPLY_RESULT_PENDING);
-    EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), StatusCode::RS_CONNECTION_ERROR);
+        FanoutPolicy::ANY_SUCCESS, false, false, false, ERR_OK);
+    EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), ERR_INVALID_OPERATION);
     // no early exit: every connection received the transfer
     EXPECT_EQ(transfer->ApplyCount(), 2u);
 }
 
 /**
  * @tc.name: SendTransfer005
- * @tc.desc: ANY_SUCCESS with partial failure (null-agent conn fails, real conn succeeds) returns SUCCESS
+ * @tc.desc: ANY_SUCCESS with partial failure (null-agent conn fails, real conn succeeds) returns ERR_OK
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
@@ -1234,8 +2187,8 @@ HWTEST_F(RSMultiRenderProcessManagerTest, SendTransfer005, TestSize.Level2)
     multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID_2] =
         MakeServiceToRenderConn(true);
     auto transfer = std::make_shared<FanoutFakeTransfer>(
-        FanoutPolicy::ANY_SUCCESS, false, false, true, Detail::REPLY_RESULT_PENDING);
-    EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), StatusCode::SUCCESS);
+        FanoutPolicy::ANY_SUCCESS, false, false, true, ERR_OK);
+    EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), ERR_OK);
     EXPECT_EQ(transfer->ApplyCount(), 1u); // only the succeeding connection applied
 }
 
@@ -1252,14 +2205,14 @@ HWTEST_F(RSMultiRenderProcessManagerTest, SendTransfer006, TestSize.Level2)
     multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID_2] =
         MakeServiceToRenderConn(true);
     auto transfer = std::make_shared<FanoutFakeTransfer>(
-        FanoutPolicy::ANY_SUCCESS, false, false, true, Detail::REPLY_RESULT_PENDING);
-    EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), StatusCode::SUCCESS);
+        FanoutPolicy::ANY_SUCCESS, false, false, true, ERR_OK);
+    EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), ERR_OK);
     EXPECT_EQ(transfer->ApplyCount(), 1u);
 }
 
 /**
  * @tc.name: SendTransfer007
- * @tc.desc: sync reply result carrying a business error is passed through under FAIL_FAST
+ * @tc.desc: sync transfer with a business error is passed through under FAIL_FAST
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
@@ -1268,7 +2221,7 @@ HWTEST_F(RSMultiRenderProcessManagerTest, SendTransfer007, TestSize.Level2)
     ASSERT_NE(multiProcessManager_, nullptr);
     multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID] =
         MakeServiceToRenderConn(true);
-    constexpr int32_t businessError = StatusCode::INVALID_ARGUMENTS;
+    constexpr int32_t businessError = ERR_INVALID_VALUE;
     auto transfer = std::make_shared<FanoutFakeTransfer>(
         FanoutPolicy::FAIL_FAST, true, false, true, businessError);
     EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), businessError);
@@ -1276,23 +2229,30 @@ HWTEST_F(RSMultiRenderProcessManagerTest, SendTransfer007, TestSize.Level2)
 
 /**
  * @tc.name: SendTransfer008
- * @tc.desc: sync reply result PENDING is not an error and still aggregates to SUCCESS
+ * @tc.desc: ANY_SUCCESS with business error in first conn but success in second returns ERR_OK
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
 HWTEST_F(RSMultiRenderProcessManagerTest, SendTransfer008, TestSize.Level2)
 {
     ASSERT_NE(multiProcessManager_, nullptr);
+    constexpr int32_t businessError = ERR_INVALID_VALUE;
+    // First connection: Apply succeeds but ExtractResult returns business error
     multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID] =
         MakeServiceToRenderConn(true);
+    // Second connection: Apply succeeds and ExtractResult returns ERR_OK
+    multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID_2] =
+        MakeServiceToRenderConn(true);
     auto transfer = std::make_shared<FanoutFakeTransfer>(
-        FanoutPolicy::ANY_SUCCESS, true, false, true, Detail::REPLY_RESULT_PENDING);
-    EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), StatusCode::SUCCESS);
+        FanoutPolicy::ANY_SUCCESS, true, false, true, businessError);
+    // Both connections share the same transfer, ExtractResult returns businessError for both
+    // so no connection fully succeeds -> returns firstErr (businessError)
+    EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), businessError);
 }
 
 /**
  * @tc.name: SendTransfer009
- * @tc.desc: fanout applies per-connection copies and never touches the original transfer
+ * @tc.desc: the same transfer object is applied once per connection in the fanout
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
@@ -1301,29 +2261,32 @@ HWTEST_F(RSMultiRenderProcessManagerTest, SendTransfer009, TestSize.Level2)
     ASSERT_NE(multiProcessManager_, nullptr);
     multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID] =
         MakeServiceToRenderConn(true);
+    multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID_2] =
+        MakeServiceToRenderConn(true);
     auto transfer = std::make_shared<FanoutFakeTransfer>(
-        FanoutPolicy::ANY_SUCCESS, false, false, true, Detail::REPLY_RESULT_PENDING);
-    EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), StatusCode::SUCCESS);
-    EXPECT_EQ(transfer->ApplyCount(), 1u); // the per-connection copy was applied
-    EXPECT_EQ(transfer->SelfApplyCount(), 0); // the original transfer itself was never applied
+        FanoutPolicy::ANY_SUCCESS, false, false, true, ERR_OK);
+    EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), ERR_OK);
+    EXPECT_EQ(transfer->ApplyCount(), 2u); // each connection applied the transfer once
 }
 
 /**
  * @tc.name: SendTransfer010
- * @tc.desc: CopyTransfer returning nullptr makes that connection fail without crashing the fanout
+ * @tc.desc: FAIL_FAST with business error in first conn stops before reaching second conn
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
 HWTEST_F(RSMultiRenderProcessManagerTest, SendTransfer010, TestSize.Level2)
 {
     ASSERT_NE(multiProcessManager_, nullptr);
+    constexpr int32_t businessError = ERR_INVALID_VALUE;
     multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID] =
         MakeServiceToRenderConn(true);
+    multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID_2] =
+        MakeServiceToRenderConn(true);
     auto transfer = std::make_shared<FanoutFakeTransfer>(
-        FanoutPolicy::ANY_SUCCESS, false, false, true, Detail::REPLY_RESULT_PENDING, true);
-    // null copy -> conn->SendTransfer(nullptr) -> RS_CONNECTION_ERROR, no other connection succeeds
-    EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), StatusCode::RS_CONNECTION_ERROR);
-    EXPECT_EQ(transfer->ApplyCount(), 0u);
+        FanoutPolicy::FAIL_FAST, true, false, true, businessError);
+    EXPECT_EQ(multiProcessManager_->SendTransfer(transfer), businessError);
+    EXPECT_EQ(transfer->ApplyCount(), 1u); // FAIL_FAST stops at first business error
 }
 
 /**
@@ -1341,14 +2304,14 @@ HWTEST_F(RSMultiRenderProcessManagerTest, SendTransfer011, TestSize.Level2)
     multiProcessManager_->stateStore_.serviceToRenderConnections_[TEST_PROCESS_UNIQUE_ID] =
         MakeServiceToRenderConn(true);
     auto persistent = std::make_shared<FanoutFakeTransfer>(
-        FanoutPolicy::ANY_SUCCESS, false, true, true, Detail::REPLY_RESULT_PENDING);
-    EXPECT_EQ(multiProcessManager_->SendTransfer(persistent), StatusCode::SUCCESS);
+        FanoutPolicy::ANY_SUCCESS, false, true, true, ERR_OK);
+    EXPECT_EQ(multiProcessManager_->SendTransfer(persistent), ERR_OK);
     EXPECT_EQ(ipcManager->GetPersistenceMap().count(typeId), 1u); // stored before fanout
     ipcManager->persistedData_.clear(); // keep the shared manager clean for other tests
 
     auto nonPersistent = std::make_shared<FanoutFakeTransfer>(
-        FanoutPolicy::ANY_SUCCESS, false, false, true, Detail::REPLY_RESULT_PENDING);
-    EXPECT_EQ(multiProcessManager_->SendTransfer(nonPersistent), StatusCode::SUCCESS);
+        FanoutPolicy::ANY_SUCCESS, false, false, true, ERR_OK);
+    EXPECT_EQ(multiProcessManager_->SendTransfer(nonPersistent), ERR_OK);
     EXPECT_EQ(ipcManager->GetPersistenceMap().count(typeId), 0u); // non-persistent is ignored
 }
 

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#include <optional>
+
 #include "gtest/gtest.h"
 
 #include "drawable/rs_color_picker_drawable.h"
@@ -36,6 +38,34 @@ void RSColorPickerDrawableTest::SetUpTestCase() {}
 void RSColorPickerDrawableTest::TearDownTestCase() {}
 void RSColorPickerDrawableTest::SetUp() {}
 void RSColorPickerDrawableTest::TearDown() {}
+
+namespace {
+class FakeColorPickerManager : public IColorPickerManager {
+public:
+    explicit FakeColorPickerManager(std::optional<Drawing::ColorQuad> color) : color_(color) {}
+    ~FakeColorPickerManager() override = default;
+
+    std::optional<Drawing::ColorQuad> GetColorPick() override
+    {
+        ++callCount_;
+        return color_;
+    }
+
+    void ScheduleColorPick(RSPaintFilterCanvas&, const Drawing::Rect*, const ColorPickerParam&, NodeId) override {}
+    void SetSystemDarkColorMode(bool) override {}
+    void ResetColorMemory() override {}
+    ContrastColorScheme GetLastContrastColorScheme() override
+    {
+        return ContrastColorScheme::INVALID;
+    }
+    void HandleColorUpdate(Drawing::ColorQuad) override {}
+
+    int callCount_ = 0;
+
+private:
+    std::optional<Drawing::ColorQuad> color_;
+};
+} // namespace
 
 /**
  * @tc.name: RSColorPickerDrawable001
@@ -607,19 +637,24 @@ HWTEST_F(RSColorPickerDrawableTest, IsDrawingOffscreenMirror, TestSize.Level1)
     auto filterCanvas = std::make_shared<RSPaintFilterCanvas>(canvas.get());
     auto rect = std::make_shared<Drawing::Rect>();
 
+    // Keep the drawable eligible so the test also proves OnDraw does not consume the pick request.
+    drawable->needColorPick_ = true;
+
     // Set IsDrawingOffscreenMirror to true to trigger early return
     filterCanvas->SetIsDrawingOffscreenMirror(true);
 
     // OnDraw should return early without executing color picking
     drawable->OnDraw(filterCanvas.get(), rect.get());
 
-    // Verify the flag was set correctly
+    // Verify the flag was set correctly and the drawable state was left for the next frame
     EXPECT_TRUE(filterCanvas->GetIsDrawingOffscreenMirror());
+    EXPECT_TRUE(drawable->needColorPick_);
 
     // Test with IsDrawingOffscreenMirror set to false (normal case)
     filterCanvas->SetIsDrawingOffscreenMirror(false);
     drawable->OnDraw(filterCanvas.get(), rect.get());
     EXPECT_FALSE(filterCanvas->GetIsDrawingOffscreenMirror());
+    EXPECT_TRUE(drawable->needColorPick_);
 }
 
 /**
@@ -846,5 +881,81 @@ HWTEST_F(RSColorPickerDrawableTest, RSColorPickerDrawable033, TestSize.Level1)
     bool needSync = drawable->OnPrepare(true);
     EXPECT_TRUE(needSync);
     EXPECT_TRUE(drawable->stagingNeedColorPick_);
+}
+
+/**
+ * @tc.name: ColorPickerDrawableNoColorTest
+ * @tc.desc: When GetColorPick() reports no color the drawable leaves the canvas color picking state
+ *           untouched, so consumers keep using their fallback blender.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSColorPickerDrawableTest, ColorPickerDrawableNoColorTest, TestSize.Level1)
+{
+    NodeId id = 1;
+    auto manager = std::make_shared<FakeColorPickerManager>(std::nullopt);
+    DrawableV2::RSColorPickerDrawable drawable(false, id);
+    drawable.colorPickerManager_ = manager;
+
+    Drawing::Canvas canvas;
+    std::shared_ptr<RSPaintFilterCanvas> paintFilterCanvas = std::make_shared<RSPaintFilterCanvas>(&canvas);
+    ASSERT_FALSE(paintFilterCanvas->IsColorPickedReady());
+
+    Drawing::Rect rect(0, 0, 100, 100);
+    drawable.OnDraw(paintFilterCanvas.get(), &rect);
+    EXPECT_EQ(manager->callCount_, 1);
+    EXPECT_FALSE(paintFilterCanvas->IsColorPickedReady());
+    EXPECT_EQ(paintFilterCanvas->GetColorPickedFraction(), 0.0f);
+}
+
+/**
+ * @tc.name: ColorPickerDrawableHasColorTest
+ * @tc.desc: A valid ColorQuad from GetColorPick() is applied to the canvas, which marks color picking
+ *           as ready and exposes the low byte as the fraction.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSColorPickerDrawableTest, ColorPickerDrawableHasColorTest, TestSize.Level1)
+{
+    NodeId id = 1;
+    auto manager = std::make_shared<FakeColorPickerManager>(0x00000080u);
+    DrawableV2::RSColorPickerDrawable drawable(false, id);
+    drawable.colorPickerManager_ = manager;
+
+    Drawing::Canvas canvas;
+    std::shared_ptr<RSPaintFilterCanvas> paintFilterCanvas = std::make_shared<RSPaintFilterCanvas>(&canvas);
+    ASSERT_FALSE(paintFilterCanvas->IsColorPickedReady());
+
+    Drawing::Rect rect(0, 0, 100, 100);
+    drawable.OnDraw(paintFilterCanvas.get(), &rect);
+    EXPECT_EQ(manager->callCount_, 1);
+    EXPECT_TRUE(paintFilterCanvas->IsColorPickedReady());
+    EXPECT_EQ(paintFilterCanvas->envStack_.top().fractionColor_, 0x00000080u);
+    EXPECT_NEAR(paintFilterCanvas->GetColorPickedFraction(), 128.0f / 255.0f, 1e-6f);
+}
+
+/**
+ * @tc.name: ColorPickerStaleValueTest
+ * @tc.desc: A color picker that keeps returning the same value is applied on every frame: the fraction
+ *           stays stable and color picking never falls back to the not ready state.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSColorPickerDrawableTest, ColorPickerStaleValueTest, TestSize.Level1)
+{
+    NodeId id = 1;
+    auto manager = std::make_shared<FakeColorPickerManager>(0x00000040u);
+    DrawableV2::RSColorPickerDrawable drawable(false, id);
+    drawable.colorPickerManager_ = manager;
+
+    Drawing::Canvas canvas;
+    std::shared_ptr<RSPaintFilterCanvas> paintFilterCanvas = std::make_shared<RSPaintFilterCanvas>(&canvas);
+    Drawing::Rect rect(0, 0, 100, 100);
+    constexpr int drawTimes = 3;
+    for (int i = 0; i < drawTimes; ++i) {
+        drawable.OnDraw(paintFilterCanvas.get(), &rect);
+        EXPECT_TRUE(paintFilterCanvas->IsColorPickedReady());
+        EXPECT_EQ(paintFilterCanvas->envStack_.top().fractionColor_, 0x00000040u);
+        EXPECT_NEAR(paintFilterCanvas->GetColorPickedFraction(), 64.0f / 255.0f, 1e-6f);
+    }
+    // the stale value is re-applied once per frame instead of being cached or dropped
+    EXPECT_EQ(manager->callCount_, drawTimes);
 }
 } // namespace OHOS::Rosen

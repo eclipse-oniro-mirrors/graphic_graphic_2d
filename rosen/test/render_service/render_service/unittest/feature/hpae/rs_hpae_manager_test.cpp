@@ -16,6 +16,7 @@
 #include <parameter.h>
 #include <parameters.h>
 #include <unistd.h>
+#include "effect/rs_render_filter_base.h"
 #include "common/rs_common_def.h"
 #include "gtest/gtest.h"
 #include "feature/anco_manager/rs_anco_manager.h"
@@ -25,6 +26,7 @@
 #include "render/rs_filter.h"
 #include "render/rs_render_filter_base.h"
 #include "drawable/rs_property_drawable.h"
+#include "drawable/rs_drawable.h"
 #include "hpae_base/rs_hpae_base_data.h"
 #include "param/sys_param.h"
 
@@ -651,9 +653,16 @@ HWTEST_F(RSHpaeManagerTest, RegisterHpaeCallbackTest, TestSize.Level1)
     RSHpaeManager::GetInstance().RegisterHpaeCallback(node4, screenNode);
     ASSERT_EQ(RSHpaeManager::GetInstance().stagingHpaeStatus_.gotHpaeBlurNode, true);
 
-    Vector4f stretchSize(0.1f, 0.1f, 0.1f, 0.1f);
-    node4.renderProperties_.SetPixelStretch(stretchSize);
-    node4.dirtyTypesNG_.set(static_cast<size_t>(ModifierNG::RSModifierType::PIXEL_STRETCH), true);
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(0.1f);
+    psFilter->Setter<PixelStretchTopRenderTag>(0.1f);
+    psFilter->Setter<PixelStretchRightRenderTag>(0.1f);
+    psFilter->Setter<PixelStretchBottomRenderTag>(0.1f);
+    node4.renderProperties_.SetCoverageNGFilter(psFilter);
+    node4.renderProperties_.GetEffectProperties().GenerateCoverageFilter();
+    node4.dirtyTypesNG_.set(static_cast<size_t>(ModifierNG::RSModifierType::COVERAGE_FILTER), true);
     node4.UpdateDrawableVecV2();
     RSHpaeManager::GetInstance().stagingHpaeStatus_.gotHpaeBlurNode = false;
     screenNode->screenInfo_.phyWidth = 1000;
@@ -813,4 +822,83 @@ HWTEST_F(RSHpaeManagerTest, ReleaseIoBuffersTest, TestSize.Level1)
     EXPECT_EQ(hpaeManager.curIndex_, 0);
 }
 
-} // namespace OHOS::Rosen
+/**
+ * @tc.name: UpdateHpaeBlurNodeStatusWithZeroStretch
+ * @tc.desc: An all-zero pixel stretch is reported as no stretch and does not skip drawing.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSHpaeManagerTest, UpdateHpaeBlurNodeStatusWithZeroStretch, TestSize.Level1)
+{
+    auto screenNode = std::make_shared<RSScreenRenderNode>(DEFAULT_ID, DEFAULT_SCREEN_ID, context);
+    RSRenderNode node(20, context);
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    node.renderProperties_.SetCoverageNGFilter(psFilter);
+    node.renderProperties_.GetEffectProperties().GenerateCoverageFilter();
+    EXPECT_EQ(node.renderProperties_.GetCoverageFilter(), nullptr);
+    node.renderProperties_.SetBoundsWidth(1000);
+    node.renderProperties_.SetBoundsHeight(2000);
+    node.GetMutableRenderProperties().GetEffectProperties().SetBackgroundFilter(std::make_shared<RSDrawingFilter>());
+    node.stagingRenderParams_ = std::make_unique<RSRenderParams>(node.GetId());
+    node.dirtyTypesNG_.set(static_cast<size_t>(ModifierNG::RSModifierType::BACKGROUND_FILTER), true);
+    node.dirtyTypesNG_.set(static_cast<size_t>(ModifierNG::RSModifierType::COVERAGE_FILTER), true);
+    node.UpdateDrawableVecV2();
+    auto& drawableVec = node.GetDrawableVec(__func__);
+    EXPECT_EQ(drawableVec[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)], nullptr);
+
+    auto& status = RSHpaeManager::GetInstance().stagingHpaeStatus_;
+    status.gotHpaeBlurNode = false;
+    status.pixelStretch = Vector4f(1.f, 1.f, 1.f, 1.f);
+    RSHpaeManager::GetInstance().UpdateHpaeBlurNodeStatus(node, screenNode, 1000, 2000);
+    EXPECT_TRUE(status.gotHpaeBlurNode);
+    ASSERT_TRUE(status.pixelStretch.has_value());
+    EXPECT_FLOAT_EQ(status.pixelStretch->x_, 0.f);
+    EXPECT_FLOAT_EQ(status.pixelStretch->y_, 0.f);
+    EXPECT_FLOAT_EQ(status.pixelStretch->z_, 0.f);
+    EXPECT_FLOAT_EQ(status.pixelStretch->w_, 0.f);
+    EXPECT_FALSE(node.IsCoverageFilterValid());
+}
+
+/**
+ * @tc.name: UpdateHpaeBlurNodeStatusWithFusedDrawables
+ * @tc.desc: A negative stretch with both slots present is reported and marks the coverage drawable as skipped.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSHpaeManagerTest, UpdateHpaeBlurNodeStatusWithFusedDrawables, TestSize.Level1)
+{
+    auto screenNode = std::make_shared<RSScreenRenderNode>(DEFAULT_ID, DEFAULT_SCREEN_ID, context);
+    RSRenderNode node(21, context);
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(-5.f);
+    psFilter->Setter<PixelStretchBottomRenderTag>(-7.f);
+    node.renderProperties_.SetCoverageNGFilter(psFilter);
+    node.renderProperties_.GetEffectProperties().GenerateCoverageFilter();
+    node.renderProperties_.SetBoundsWidth(1000);
+    node.renderProperties_.SetBoundsHeight(2000);
+    node.GetMutableRenderProperties().GetEffectProperties().SetBackgroundFilter(std::make_shared<RSDrawingFilter>());
+    node.stagingRenderParams_ = std::make_unique<RSRenderParams>(node.GetId());
+    node.dirtyTypesNG_.set(static_cast<size_t>(ModifierNG::RSModifierType::BACKGROUND_FILTER), true);
+    node.dirtyTypesNG_.set(static_cast<size_t>(ModifierNG::RSModifierType::COVERAGE_FILTER), true);
+    node.UpdateDrawableVecV2();
+
+    auto& drawableVec = node.GetDrawableVec(__func__);
+    auto backgroundDrawable = drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)];
+    auto coverageDrawable = drawableVec[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)];
+    ASSERT_NE(backgroundDrawable, nullptr);
+    ASSERT_NE(coverageDrawable, nullptr);
+
+    auto& status = RSHpaeManager::GetInstance().stagingHpaeStatus_;
+    status.gotHpaeBlurNode = false;
+    RSHpaeManager::GetInstance().UpdateHpaeBlurNodeStatus(node, screenNode, 1000, 2000);
+    EXPECT_TRUE(status.gotHpaeBlurNode);
+    ASSERT_TRUE(status.pixelStretch.has_value());
+    EXPECT_FLOAT_EQ(status.pixelStretch->x_, -5.f);
+    EXPECT_FLOAT_EQ(status.pixelStretch->w_, -7.f);
+    coverageDrawable->OnSync();
+    EXPECT_FALSE(node.IsCoverageFilterValid());
+}
+
+} // namespace OHOS::Rosen

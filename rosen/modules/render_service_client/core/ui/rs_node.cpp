@@ -23,6 +23,7 @@
 #include <numeric>
 #include <vector>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -84,7 +85,7 @@
 #include "modifier_ng/appearance/rs_outline_modifier.h"
 #include "modifier_ng/appearance/rs_overlay_ng_shader_modifier.h"
 #include "modifier_ng/appearance/rs_particle_effect_modifier.h"
-#include "modifier_ng/appearance/rs_pixel_stretch_modifier.h"
+#include "modifier_ng/appearance/rs_coverage_filter_modifier.h"
 #include "modifier_ng/appearance/rs_shadow_modifier.h"
 #include "modifier_ng/appearance/rs_material_filter_modifier.h"
 #include "modifier_ng/appearance/rs_material_shader_modifier.h"
@@ -2251,34 +2252,50 @@ void RSNode::SetUICompositingFilter(const OHOS::Rosen::Filter* compositingFilter
         return;
     }
     std::array<uint16_t, static_cast<size_t>(SetUIXXFilterCascadeType::MAX_TYPE)> paramCounts = { 0 };
-    // To do: generate composed filter here. Now we just set compositing blur in v1.0.
-    auto filterParas = compositingFilter->GetAllPara();
+    std::shared_ptr<RSNGFilterBase> headFilter = nullptr;
+    auto& filterParas = compositingFilter->GetAllPara();
     for (const auto& filterPara : filterParas) {
         if (filterPara == nullptr) {
             continue;
         }
-        if (filterPara->GetParaType() == FilterPara::BLUR) {
-            paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::CP_BLUR)]++;
-            auto filterBlurPara = std::static_pointer_cast<FilterBlurPara>(filterPara);
-            auto blurRadius = filterBlurPara->GetRadius();
-            SetForegroundBlurRadiusX(blurRadius);
-            SetForegroundBlurRadiusY(blurRadius);
+        if (auto curFilter = RSNGFilterBase::Create(filterPara)) {
+            if (headFilter) {
+                headFilter->Append(curFilter);
+            } else {
+                headFilter = curFilter; // init headFilter
+            }
+            continue;
         }
-        if (filterPara->GetParaType() == FilterPara::PIXEL_STRETCH) {
-            paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::PIXEL_STRETCH)]++;
-            auto pixelStretchPara = std::static_pointer_cast<PixelStretchPara>(filterPara);
-            auto stretchPercent = pixelStretchPara->GetStretchPercent();
-            SetPixelStretchPercent(stretchPercent, pixelStretchPara->GetTileMode());
-        }
-        if (filterPara->GetParaType() == FilterPara::RADIUS_GRADIENT_BLUR) {
-            paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::RADIUS_GRADIENT_BLUR)]++;
-            auto radiusGradientBlurPara = std::static_pointer_cast<RadiusGradientBlurPara>(filterPara);
-            auto rsLinearGradientBlurPara = std::make_shared<RSLinearGradientBlurPara>(
-                radiusGradientBlurPara->GetBlurRadius(),
-                radiusGradientBlurPara->GetFractionStops(),
-                radiusGradientBlurPara->GetDirection());
-            rsLinearGradientBlurPara->isRadiusGradient_ = true;
-            SetLinearGradientBlurPara(rsLinearGradientBlurPara);
+        switch (filterPara->GetParaType()) {
+            case FilterPara::BLUR: {
+                paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::CP_BLUR)]++;
+                auto filterBlurPara = std::static_pointer_cast<FilterBlurPara>(filterPara);
+                auto blurRadius = filterBlurPara->GetRadius();
+                SetForegroundBlurRadiusX(blurRadius);
+                SetForegroundBlurRadiusY(blurRadius);
+                break;
+            }
+            case FilterPara::PIXEL_STRETCH: {
+                paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::PIXEL_STRETCH)]++;
+                auto pixelStretchPara = std::static_pointer_cast<PixelStretchPara>(filterPara);
+                auto ngFilter = RSNGFilterHelper::CreateNGPixelStretchPercentFilter(
+                    pixelStretchPara->GetStretchPercent(), static_cast<int>(pixelStretchPara->GetTileMode()));
+                SetCoverageNGFilter(ngFilter);
+                break;
+            }
+            case FilterPara::RADIUS_GRADIENT_BLUR: {
+                paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::RADIUS_GRADIENT_BLUR)]++;
+                auto radiusGradientBlurPara = std::static_pointer_cast<RadiusGradientBlurPara>(filterPara);
+                auto rsLinearGradientBlurPara = std::make_shared<RSLinearGradientBlurPara>(
+                    radiusGradientBlurPara->GetBlurRadius(),
+                    radiusGradientBlurPara->GetFractionStops(),
+                    radiusGradientBlurPara->GetDirection());
+                rsLinearGradientBlurPara->isRadiusGradient_ = true;
+                SetLinearGradientBlurPara(rsLinearGradientBlurPara);
+                break;
+            }
+            default:
+                break;
         }
     }
     if (std::accumulate(paramCounts.begin(), paramCounts.end(), 0) > 1 &&
@@ -2289,6 +2306,7 @@ void RSNode::SetUICompositingFilter(const OHOS::Rosen::Filter* compositingFilter
         params.paramCounts = paramCounts;
         ReportSetUIXXFilterCascade(params);
     }
+    SetCompositingNGFilter(headFilter);
 }
 
 void RSNode::SetUIForegroundFilter(const OHOS::Rosen::Filter* foregroundFilter)
@@ -2413,7 +2431,8 @@ void RSNode::SetVisualEffect(const VisualEffect* visualEffect)
             visualEffectPara->GetParaType() == VisualEffectPara::HARMONIUM_EFFECT ||
             visualEffectPara->GetParaType() == VisualEffectPara::FROSTED_GLASS_EFFECT ||
             visualEffectPara->GetParaType() == VisualEffectPara::SPATIAL_GLASS_EFFECT ||
-            visualEffectPara->GetParaType() == VisualEffectPara::GLASS_MARBLE_EFFECT) {
+            visualEffectPara->GetParaType() == VisualEffectPara::GLASS_MARBLE_EFFECT ||
+            visualEffectPara->GetParaType() == VisualEffectPara::STICKER_LASER_SHADER) {
             SetBackgroundNGShader(RSNGShaderBase::Create(visualEffectPara));
         }
 
@@ -2481,6 +2500,40 @@ void RSNode::SetNGBlender(const std::shared_ptr<RSNGBlenderBase>& blender)
         return;
     }
     SetPropertyNG<ModifierNG::RSBlendModifier, &ModifierNG::RSBlendModifier::SetNGBlenderBase>(blender);
+}
+
+void RSNode::SetAdaptiveBlender(const std::shared_ptr<RSNGBlenderBase>& darkBlender,
+    const std::shared_ptr<RSNGBlenderBase>& lightBlender)
+{
+    if (!darkBlender && !lightBlender) {
+        std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
+        CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
+        auto modifier = GetModifierCreatedBySetter(ModifierNG::RSModifierType::BLENDER);
+        if (modifier == nullptr) {
+            return;
+        }
+        if (modifier->HasProperty(ModifierNG::RSPropertyType::ADAPTIVE_DARK_BLENDER)) {
+            modifier->DetachProperty(ModifierNG::RSPropertyType::ADAPTIVE_DARK_BLENDER);
+        }
+        if (modifier->HasProperty(ModifierNG::RSPropertyType::ADAPTIVE_LIGHT_BLENDER)) {
+            modifier->DetachProperty(ModifierNG::RSPropertyType::ADAPTIVE_LIGHT_BLENDER);
+        }
+        return;
+    }
+    if (darkBlender == nullptr || lightBlender == nullptr) {
+        ROSEN_LOGE("RSNode::SetAdaptiveBlender node[%{public}" PRIu64 "]: one blender is null, "
+            "both must be non-null or both null", GetId());
+        return;
+    }
+    if (darkBlender->GetType() != RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER ||
+        lightBlender->GetType() != RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER) {
+        ROSEN_LOGE("RSNode::SetAdaptiveBlender node[%{public}" PRIu64
+            "]: only colorful brightness blender is supported", GetId());
+        return;
+    }
+
+    SetPropertyNG<ModifierNG::RSBlendModifier, &ModifierNG::RSBlendModifier::SetNGAdaptiveDarkBlender>(darkBlender);
+    SetPropertyNG<ModifierNG::RSBlendModifier, &ModifierNG::RSBlendModifier::SetNGAdaptiveLightBlender>(lightBlender);
 }
 
 void RSNode::SetForegroundEffectRadius(const float blurRadius)
@@ -2874,8 +2927,6 @@ void RSNode::SetHDRBrightness(const float& hdrBrightness)
 {
     SetPropertyNG<ModifierNG::RSHDRBrightnessModifier, &ModifierNG::RSHDRBrightnessModifier::SetHDRBrightness>(
         hdrBrightness);
-    std::unique_ptr<RSCommand> command = std::make_unique<RSSetHDRUIBrightness>(GetId(), hdrBrightness);
-    AddCommand(command, IsRenderServiceNode());
 }
 
 void RSNode::SetHDRBrightnessFactor(float factor)
@@ -2997,40 +3048,20 @@ void RSNode::SetColorBlendApplyType(RSColorBlendApplyType colorBlendApplyType)
         colorBlendApplyType);
 }
 
-void RSNode::SetPixelStretch(const Vector4f& stretchSize, Drawing::TileMode stretchTileMode)
+void RSNode::SetCoverageNGFilter(const std::shared_ptr<RSNGFilterBase>& filter)
 {
-    SetPropertyNG<ModifierNG::RSPixelStretchModifier, &ModifierNG::RSPixelStretchModifier::SetPixelStretchSize>(
-        stretchSize);
-    SetPropertyNG<ModifierNG::RSPixelStretchModifier, &ModifierNG::RSPixelStretchModifier::SetPixelStretchTileMode>(
-        static_cast<int>(stretchTileMode));
-}
-
-void RSNode::SetPixelStretchPercent(const Vector4f& stretchPercent, Drawing::TileMode stretchTileMode)
-{
-    SetPropertyNG<ModifierNG::RSPixelStretchModifier, &ModifierNG::RSPixelStretchModifier::SetPixelStretchPercent>(
-        stretchPercent);
-    SetPropertyNG<ModifierNG::RSPixelStretchModifier, &ModifierNG::RSPixelStretchModifier::SetPixelStretchTileMode>(
-        static_cast<int>(stretchTileMode));
-}
-
-void RSNode::SetPixelStretch(const PixelStretchConfig& config, Drawing::TileMode stretchTileMode)
-{
-    std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
-    if (config.usePercent) {
-        SetPropertyNGWithoutLock<ModifierNG::RSPixelStretchModifier,
-            &ModifierNG::RSPixelStretchModifier::SetPixelStretchPercent>(config.vector);
-        SetPropertyNGWithoutLock<ModifierNG::RSPixelStretchModifier,
-            &ModifierNG::RSPixelStretchModifier::SetPixelStretchSize>(Vector4f(0.f));
-    } else {
-        SetPropertyNGWithoutLock<ModifierNG::RSPixelStretchModifier,
-            &ModifierNG::RSPixelStretchModifier::SetPixelStretchSize>(config.vector);
-        SetPropertyNGWithoutLock<ModifierNG::RSPixelStretchModifier,
-            &ModifierNG::RSPixelStretchModifier::SetPixelStretchPercent>(Vector4f(0.f));
+    if (!filter) {
+        std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
+        auto modifier = GetModifierCreatedBySetter(ModifierNG::RSModifierType::COVERAGE_FILTER);
+        if (modifier != nullptr) {
+            modifier->DetachProperty(ModifierNG::RSPropertyType::COVERAGE_NG_FILTER);
+        }
+        return;
     }
-    SetPropertyNGWithoutLock<ModifierNG::RSPixelStretchModifier,
-        &ModifierNG::RSPixelStretchModifier::SetPixelStretchTileMode>(static_cast<int>(stretchTileMode));
+    SetPropertyNG<ModifierNG::RSCoverageFilterModifier,
+        &ModifierNG::RSCoverageFilterModifier::SetCoverageNGFilter>(filter);
 }
- 
+
 void RSNode::SetWaterRippleParams(const RSWaterRipplePara& params, float progress)
 {
     SetPropertyNG<ModifierNG::RSBackgroundFilterModifier,
@@ -3309,6 +3340,23 @@ void RSNode::ClearAllModifiers()
     }
     modifiersNG_.clear();
     properties_.clear();
+}
+
+void RSNode::PopFrontRSCmdModifierQueue()
+{
+    std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
+    // The render side handles RSCanvasNodeClearRecording by removing the oldest
+    // anonymous modifier from every draw slot (RemoveModifierNG). Mirror that here:
+    // drop the oldest queued modifier of each draw slot instead of only the front one.
+    std::set<uint16_t> clearedSlots;
+    for (auto it = rsCmdModifierQueue_.begin(); it != rsCmdModifierQueue_.end();) {
+        auto drawSlot = (*it) != nullptr ? (*it)->GetDrawSlot() : RSCmdModifier::INVALID_DRAW_SLOT;
+        if (drawSlot != RSCmdModifier::INVALID_DRAW_SLOT && clearedSlots.insert(drawSlot).second) {
+            it = rsCmdModifierQueue_.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 void RSNode::LoadRenderNodeIfNeed() const
@@ -3944,6 +3992,22 @@ void RSNode::SetColorBlend(uint32_t colorValue)
     auto colorBlend = Color::FromArgbInt(colorValue);
     SetPropertyNG<ModifierNG::RSCompositingFilterModifier, &ModifierNG::RSCompositingFilterModifier::SetColorBlend>(
         colorBlend);
+}
+
+void RSNode::SetColorMatrix(std::optional<Drawing::ColorMatrix> colorMatrix)
+{
+    if (!colorMatrix.has_value()) {
+        std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
+        CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
+        auto modifier = GetModifierCreatedBySetter(ModifierNG::RSModifierType::COMPOSITING_FILTER);
+        if (modifier != nullptr) {
+            modifier->DetachProperty(ModifierNG::RSPropertyType::COLOR_MATRIX);
+        }
+        return;
+    }
+    CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
+    SetPropertyNG<ModifierNG::RSCompositingFilterModifier,
+        &ModifierNG::RSCompositingFilterModifier::SetColorMatrix>(colorMatrix.value());
 }
 
 void RSNode::SetLightUpEffectDegree(float lightUpEffectDegree)

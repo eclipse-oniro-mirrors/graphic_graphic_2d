@@ -50,7 +50,7 @@ void RSCanvasNodeCommandHelper::Create(RSContext& context, NodeId id, bool isTex
     }
     node->ApplyInstanceIdentity(token, isSceneBoard);
     if (context.GetMutableNodeMap().UnRegisterUnTreeNode(id)) {
-        HILOG_COMM_ERROR("RSCanvasNodeCommandHelper::Create after add, id:%{public}" PRIu64 " ", id);
+        HILOG_COMM_ERROR("RSCanvasNodeCommandHelper::Create after add, id:%{public}" PRIu64 "", id);
         RS_TRACE_NAME_FMT("RSCanvasNodeCommandHelper::Create after add, id:%" PRIu64 " ", id);
     }
     context.GetMutableNodeMap().RegisterRenderNode(node);
@@ -121,17 +121,5 @@ void RSCanvasNodeCommandHelper::SetColorGamut(RSContext& context, NodeId nodeId,
         node->SetColorGamut(colorGamut);
     }
 }
-
-void RSCanvasNodeCommandHelper::SetPixelmap(
-    RSContext& context, NodeId nodeId, const std::shared_ptr<Media::PixelMap>& pixelMap)
-{
-    if (!pixelMap) {
-        return;
-    }
-    if (auto node = context.GetNodeMap().GetRenderNode<RSCanvasRenderNode>(nodeId)) {
-        node->OnSetPixelmap(pixelMap);
-    }
-}
-
 } // namespace Rosen
 } // namespace OHOS

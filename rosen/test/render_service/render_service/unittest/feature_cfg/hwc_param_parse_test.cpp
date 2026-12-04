@@ -53,6 +53,8 @@ const xmlChar HMS_APP_BUNDLE_KEY[] = "com.hms.test.app";
 const xmlChar HMS_APP_BUNDLE_VALUE[] = "1";
 const xmlChar HMS_APP_BUNDLE_VALUE_DISABLED[] = "0";
 
+const xmlChar DUAL_SCREEN_DIRECT_COMPOSITION_ENABLED[] = "DualScreenDirectCompositionEnabled";
+
 xmlAttribute CreateXmlAttribute(const xmlChar* key, const xmlChar* value, xmlAttributePtr next)
 {
     xmlAttribute attribute;
@@ -256,7 +258,7 @@ HWTEST_F(HwcParamParseTest, TestParseHwcInternal005, TestSize.Level1)
     xmlAttribute attrVal = CreateXmlAttribute(ATTRIBUTE_VALUE, reinterpret_cast<const xmlChar*>("1"), nullptr);
     xmlAttribute attrName = CreateXmlAttribute(ATTRIBUTE_NAME, SPLIT_SCREEN_SOURCE_TUNING, &attrVal);
     node.properties = reinterpret_cast<xmlAttrPtr>(&attrName);
- 
+
     FeatureParamMapType featureParam;
     featureParam["HwcConfig"] = std::make_shared<HWCParam>();
     HWCParamParse hwcParamParse;
@@ -316,6 +318,59 @@ HWTEST_F(HwcParamParseTest, TestParseHwcInternal007, TestSize.Level1)
     int32_t ret = hwcParamParse.ParseHwcInternal(featureParam, node);
     EXPECT_EQ(ret, PARSE_EXEC_SUCCESS);
     EXPECT_FALSE(HWCParam::IsEnableHwcOnWiredMirror());
+}
+
+/**
+ * @tc.name: TestParseHwcInternal008
+ * @tc.desc: Verify the ParseHwcInternal function for DualScreenDirectCompositionEnabled true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(HwcParamParseTest, TestParseHwcInternal008, TestSize.Level1)
+{
+    xmlNode node;
+    node.xmlChildrenNode = nullptr;
+    node.name = NODE_NAME_SWITCH;
+    node.type = XML_ELEMENT_NODE;
+
+    xmlAttribute attrVal = CreateXmlAttribute(ATTRIBUTE_VALUE, SWITCH_VALUE_TRUE, nullptr);
+    xmlAttribute attrName = CreateXmlAttribute(ATTRIBUTE_NAME,
+        DUAL_SCREEN_DIRECT_COMPOSITION_ENABLED, &attrVal);
+    node.properties = reinterpret_cast<xmlAttrPtr>(&attrName);
+
+    FeatureParamMapType featureParam;
+    featureParam["HwcConfig"] = std::make_shared<HWCParam>();
+    HWCParamParse hwcParamParse;
+    int32_t ret = hwcParamParse.ParseHwcInternal(featureParam, node);
+    EXPECT_EQ(ret, PARSE_EXEC_SUCCESS);
+    EXPECT_TRUE(HWCParam::IsDualScreenDirectCompositionEnabled());
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+}
+
+/**
+ * @tc.name: TestParseHwcInternal009
+ * @tc.desc: Verify the ParseHwcInternal function for DualScreenDirectCompositionEnabled false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(HwcParamParseTest, TestParseHwcInternal009, TestSize.Level1)
+{
+    xmlNode node;
+    node.xmlChildrenNode = nullptr;
+    node.name = NODE_NAME_SWITCH;
+    node.type = XML_ELEMENT_NODE;
+
+    xmlAttribute attrVal = CreateXmlAttribute(ATTRIBUTE_VALUE, SWITCH_VALUE_FALSE, nullptr);
+    xmlAttribute attrName = CreateXmlAttribute(ATTRIBUTE_NAME,
+        DUAL_SCREEN_DIRECT_COMPOSITION_ENABLED, &attrVal);
+    node.properties = reinterpret_cast<xmlAttrPtr>(&attrName);
+
+    FeatureParamMapType featureParam;
+    featureParam["HwcConfig"] = std::make_shared<HWCParam>();
+    HWCParamParse hwcParamParse;
+    int32_t ret = hwcParamParse.ParseHwcInternal(featureParam, node);
+    EXPECT_EQ(ret, PARSE_EXEC_SUCCESS);
+    EXPECT_FALSE(HWCParam::IsDualScreenDirectCompositionEnabled());
 }
 
 /**

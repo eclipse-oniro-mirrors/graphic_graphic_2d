@@ -150,7 +150,7 @@ enum class RSIClientToServiceConnectionInterfaceCode : CodeUnderlyingType {
     SET_SCREEN_FRAME_GRAVITY = 0x007008,
     SET_SKIP_COLOR_SPACE_CONVERSION = 0x007009,
     
-    CREATE_PIXEL_MAP_FROM_SURFACE = 0x008000,
+    // 0x008000 was CREATE_PIXEL_MAP_FROM_SURFACE; reserved, profiler recordings store raw code values
     GET_SCREEN_HDR_CAPABILITY = 0x008001,
     SET_PIXEL_FORMAT = 0x008002,
     GET_PIXEL_FORMAT = 0x008003,
@@ -164,6 +164,7 @@ enum class RSIClientToServiceConnectionInterfaceCode : CodeUnderlyingType {
     SET_SCREEN_SKIP_FRAME_INTERVAL = 0x00800B,
     SET_BRIGHTNESS_INFO_CHANGE_CALLBACK = 0x00800F,
     SET_POST_PROCESSING_SHADER = 0x008010,
+    CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER = 0x008011,
 
     SHOW_WATERMARK = 0x009000,
     SET_WATERMARK = 0x009001,
@@ -235,6 +236,7 @@ enum class RSIClientToServiceConnectionInterfaceCode : CodeUnderlyingType {
     SET_APS_CONFIG_PARAMS = 1015,
     NOTIFY_WINDOW_MODE_TYPE_EVENT = 1016,
     SET_HGM_EXCLUSIVE_SCREEN = 1017,
+    RELEASE_GPU_MEMORY = 1018,
 };
 } // namespace Rosen
 } // namespace OHOS

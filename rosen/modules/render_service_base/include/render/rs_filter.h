@@ -145,12 +145,56 @@ public:
         needSnapshotOutset_ = needSnapshotOutset;
     }
 
+    // Memory DFX: size of the concrete filter object. Subclasses should override
+    // this to return sizeof(*this).
+    virtual size_t GetStructSize() const
+    {
+        return sizeof(RSFilter);
+    }
+ 
+    // Memory DFX: CPU-heap bytes owned by this filter. GPU-backed resources
+    // (render filters, GE effect containers, drawing images) must be excluded.
+    virtual size_t GetMemorySize() const
+    {
+        return GetStructSize();
+    }
+
 protected:
     FilterType type_;
     uint32_t hash_ = 0;
     bool needSnapshotOutset_ = true;
     RSFilter();
     virtual RectF CalcRect(const RectF& bound, EffectRectType type) const { return bound; };
+};
+
+// Filter-type predicates shared by the drawable and feature layers so that the
+// classification of blur/AIBar filters has a single definition.
+inline bool IsBlurFilterType(RSFilter::FilterType filterType)
+{
+    switch (filterType) {
+        case RSFilter::BLUR:
+        case RSFilter::MATERIAL:
+        case RSFilter::LINEAR_GRADIENT_BLUR:
+        case RSFilter::FOREGROUND_EFFECT:
+        case RSFilter::MOTION_BLUR:
+            return true;
+        default:
+            return false;
+    }
+}
+
+inline bool IsAIBarFilterType(RSFilter::FilterType filterType)
+{
+    return filterType == RSFilter::AIBAR;
+}
+
+// Cache-scheduling policy profile declared by the filter itself. A filter announces which
+// cache policy drives it (e.g. AIBar filters declare AIBAR at creation); filters that declare
+// nothing stay at DEFAULT.
+enum class FilterCachePolicyType : uint8_t {
+    DEFAULT = 0, // no cache-scheduling opinion
+    LARGE_AREA, // large-area blur heuristics
+    AIBAR, // AIBar fixed-interval scheduling, set by AIBar filters
 };
 } // namespace Rosen
 } // namespace OHOS

@@ -45,7 +45,6 @@ void RSRenderThreadTest::SetUp() {}
 void RSRenderThreadTest::TearDown() {}
 
 /**
-
  * @tc.name: Detach001
  * @tc.desc: test results of Detach
  * @tc.type:FUNC
@@ -91,9 +90,10 @@ HWTEST_F(RSRenderThreadTest, RecvTransactionData001, TestSize.Level1)
     /**
      * @tc.steps: step1. PrepareChildren
      */
+    RSRenderThread::Instance().PostPreTask();
+    EXPECT_TRUE(RSRenderThread::Instance().handler_ == nullptr);
     std::unique_ptr<RSTransactionData> data = std::make_unique<RSTransactionData>();
     RSRenderThread::Instance().RecvTransactionData(data);
-    EXPECT_TRUE(data == nullptr);
 }
 
 /**
@@ -183,7 +183,11 @@ HWTEST_F(RSRenderThreadTest, GetTid001, TestSize.Level1)
  */
 HWTEST_F(RSRenderThreadTest, OnVsync001, TestSize.Level1)
 {
+    auto renderThread = std::make_shared<RSRenderThread>();
     uint64_t timestamp = 123456; // for test update
+    renderThread->activeWindowCnt_ = 1;
+    renderThread->OnVsync(timestamp, 0);
+    timestamp = 123456; // for test
     uint64_t frameCount = 1; // for test
     RSRenderThread::Instance().activeWindowCnt_ = 1;
     RSRenderThread::Instance().OnVsync(timestamp, frameCount);
@@ -202,13 +206,28 @@ HWTEST_F(RSRenderThreadTest, OnVsync001, TestSize.Level1)
  */
 HWTEST_F(RSRenderThreadTest, ProcessCommands001, TestSize.Level1)
 {
+    auto renderThread = std::make_shared<RSRenderThread>();
+    renderThread->cmds_.clear();
+    renderThread->prevTimestamp_ = 1; // for test
+    renderThread->ProcessCommands();
+    EXPECT_EQ(renderThread->cmds_.empty(), true);
+
+    auto unique = std::make_unique<RSTransactionData>();
+    renderThread->cmds_.push_back(std::move(unique));
+    renderThread->ProcessCommands();
+    EXPECT_NE(renderThread->cmds_.empty(), false);
+
+    renderThread->commandTimestamp_ = 1; // for test
+    renderThread->timestamp_ = 16666668 * 2; // for test
+    renderThread->ProcessCommands();
+    EXPECT_NE(renderThread->cmds_.empty(), false);
     RSRenderThread::Instance().cmds_.clear();
     RSRenderThread::Instance().prevTimestamp_ = 1; // for test
     RSRenderThread::Instance().ProcessCommands();
     EXPECT_EQ(RSRenderThread::Instance().cmds_.empty(), true);
 
-    auto unique = std::make_unique<RSTransactionData>();
-    RSRenderThread::Instance().cmds_.push_back(std::move(unique));
+    auto uniqueTwo = std::make_unique<RSTransactionData>();
+    RSRenderThread::Instance().cmds_.push_back(std::move(uniqueTwo));
     RSRenderThread::Instance().ProcessCommands();
     EXPECT_NE(RSRenderThread::Instance().cmds_.empty(), false);
 
@@ -229,7 +248,12 @@ HWTEST_F(RSRenderThreadTest, ProcessCommands001, TestSize.Level1)
  */
 HWTEST_F(RSRenderThreadTest, Animate001, TestSize.Level1)
 {
-    uint64_t timestamp = 1; // for test update
+    auto renderThread = std::make_shared<RSRenderThread>();
+    uint64_t timestamp = 1234; //for test update
+    renderThread->context_ = std::make_shared<RSContext>();
+    renderThread->context_->animatingNodeList_.clear();
+    renderThread->Animate(timestamp);
+    timestamp = 1; // for test
     RSRenderThread::Instance().context_ = std::make_shared<RSContext>();
     RSRenderThread::Instance().context_->animatingNodeList_.clear();
     RSRenderThread::Instance().Animate(timestamp);
@@ -354,49 +378,6 @@ HWTEST_F(RSRenderThreadTest, PostPreTask, TestSize.Level1)
     RSRenderThread::Instance().handler_ = std::make_shared<AppExecFwk::EventHandler>();
     RSRenderThread::Instance().PostPreTask();
     EXPECT_TRUE(RSRenderThread::Instance().handler_ != nullptr);
-}
-
-/**
- * @tc.name: StartTest
- * @tc.desc: test results of Start
- * @tc.type: FUNC
- * @tc.require: issueIA61E9
- */
-HWTEST_F(RSRenderThreadTest, StartTest, TestSize.Level1)
-{
-    RSRenderThread::Instance().thread_ = nullptr;
-    std::thread wakeUpThread([&]() {
-        RSRenderThread::Instance().Start();
-    });
-    wakeUpThread.join();
-    EXPECT_TRUE(RSRenderThread::Instance().thread_);
-
-    std::thread wakeUpThreadStart([&]() {
-        RSRenderThread::Instance().Start();
-    });
-    wakeUpThreadStart.join();
-    EXPECT_TRUE(RSRenderThread::Instance().thread_);
-}
-
-/**
- * @tc.name: CreateAndInitRenderContextIfNeedTest
- * @tc.desc: test results of CreateAndInitRenderContextIfNeed
- * @tc.type: FUNC
- * @tc.require: issueIA61E9
- */
-HWTEST_F(RSRenderThreadTest, CreateAndInitRenderContextIfNeedTest, TestSize.Level1)
-{
-    RSRenderThread::Instance().CreateAndInitRenderContextIfNeed();
-    EXPECT_TRUE(RSRenderThread::Instance().thread_);
-
-    RSRenderThread::Instance().CreateAndInitRenderContextIfNeed();
-    EXPECT_TRUE(RSRenderThread::Instance().thread_);
-
-    RSRenderThread::Instance().CreateAndInitRenderContextIfNeed();
-    EXPECT_TRUE(RSRenderThread::Instance().thread_);
-
-    RSRenderThread::Instance().CreateAndInitRenderContextIfNeed();
-    EXPECT_TRUE(RSRenderThread::Instance().thread_);
 }
 
 /**

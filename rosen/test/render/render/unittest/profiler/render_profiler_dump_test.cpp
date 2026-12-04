@@ -66,6 +66,7 @@ HWTEST(RenderProfilerDumpTest, DumpOffScreen, TestSize.Level1)
         "\"Frame\":[null,null,null,null]},\"IsPureContainer\":1,\"children\":[]}]}"
     };
     expected.append(1, '\0');
+    // A bare node has no coverage filter, so the default dump is byte-identical to the legacy output.
     EXPECT_EQ(out.GetDumpString(), expected);
 }
 
@@ -659,7 +660,13 @@ HWTEST(RenderProfilerDumpTest, DumpNodePropertiesDecoration, TestSize.Level1)
     auto node = std::make_shared<RSRenderNode>(nodeId++);
 
     node->GetMutableRenderProperties().SetCornerRadius({ 1, 2, 3, 4 });
-    node->GetMutableRenderProperties().SetPixelStretch(Vector4f { 5, 6, 7, 8 });
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+    psFilter->Setter<PixelStretchTopRenderTag>(6.f);
+    psFilter->Setter<PixelStretchRightRenderTag>(7.f);
+    psFilter->Setter<PixelStretchBottomRenderTag>(8.f);
+    node->GetMutableRenderProperties().SetCoverageNGFilter(psFilter);
     node->GetMutableRenderProperties().SetAlpha(0.5);
     node->GetMutableRenderProperties().SetSpherize(0.25);
     node->GetMutableRenderProperties().SetForegroundColor(Color(2, 3, 4, 5));
@@ -668,8 +675,11 @@ HWTEST(RenderProfilerDumpTest, DumpNodePropertiesDecoration, TestSize.Level1)
 
     RSProfiler::DumpNodePropertiesDecoration(node->GetRenderProperties(), out);
 
+    // The NG filter is dumped even before it is applied; only the four PixelStretch fields need the artifact.
+    std::string filterStr;
+    psFilter->Dump(filterStr);
     std::string expected { "\"CornerRadius\":[1,2,3,4],"
-                           "\"PixelStretch\":{\"left\":5,\"top\":6,\"right\":7,\"bottom\":8},"
+                           "\"CoverageFilter\":\"" + filterStr + "\","
                            "\"Alpha\":0.5,"
                            "\"Spherize\":0.25,"
                            "\"ForegroundColor\":\"#5020304 (ARGB)\","

@@ -17,8 +17,10 @@
 
 #include "rs_graphic_test.h"
 #include "rs_graphic_test_director.h"
+#include "rs_graphic_test_director.h"
 #include "rs_graphic_test_img.h"
 #include "rs_graphic_test_utils.h"
+#include "ui_effect/property/include/rs_ui_filter_base.h"
 
 #include "transaction/rs_interfaces.h"
 
@@ -27,6 +29,13 @@ using namespace testing::ext;
 
 namespace OHOS::Rosen {
 namespace {
+std::shared_ptr<RSNGFilterBase> CreatePixelStretchFilter(
+    const Vector4f& stretchSize, Drawing::TileMode tileMode, bool isPercent = false)
+{
+    return isPercent ? RSNGFilterHelper::CreateNGPixelStretchPercentFilter(stretchSize, static_cast<int>(tileMode)) :
+        RSNGFilterHelper::CreateNGPixelStretchFilter(stretchSize, static_cast<int>(tileMode));
+}
+
 constexpr uint32_t COLOR_RED = 0xFFFF0000;
 constexpr uint32_t SLEEP_TIME_FOR_PROXY = 1000000;
 constexpr int ABILITY_BGALPHA = 255;
@@ -99,7 +108,8 @@ public:
         int duration = 500; // the animation lasts for 0.5 seconds
         protocol.SetDuration(duration);
         auto timingCurve = RSAnimationTimingCurve::EASE_IN_OUT;
-        RSNode::Animate(nullptr, protocol, timingCurve, [&]() {
+        auto rsUiContext = RSGraphicTestDirector::Instance().GetRSUIContext();
+        RSNode::Animate(rsUiContext, protocol, timingCurve, [&]() {
             canvasNode->SetTranslate(translate);
         }, []() {
             std::cout << "animation finish callback" << std::endl;
@@ -117,7 +127,7 @@ GRAPHIC_N_TEST(DirtyRegionTest06, CONTENT_DISPLAY_TEST, PixelStretch01)
 {
     auto testNode = SetUpNodeBgImage(TEST_IMG_PATH, DEFAULT_LARGE_BOUNDS);
     RegisterNode(testNode);
-    testNode->SetPixelStretch(DEFAULT_PIXEL_STRETCH_BOUNDS, Drawing::TileMode::CLAMP);
+    testNode->SetCoverageNGFilter(CreatePixelStretchFilter(DEFAULT_PIXEL_STRETCH_BOUNDS, Drawing::TileMode::CLAMP));
 
     auto testNode2 = RSCanvasNode::Create(false, false, RSGraphicTestDirector::Instance().GetRSUIContext());
     RegisterNode(testNode2);
@@ -129,7 +139,7 @@ GRAPHIC_N_TEST(DirtyRegionTest06, CONTENT_DISPLAY_TEST, PixelStretch01)
     GetRootNode()->AddChild(testNode2);
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -144,7 +154,7 @@ GRAPHIC_N_TEST(DirtyRegionTest06, CONTENT_DISPLAY_TEST, PixelStretch02)
 {
     auto testNode = SetUpNodeBgImage(TEST_IMG_PATH, DEFAULT_LARGE_BOUNDS);
     RegisterNode(testNode);
-    testNode->SetPixelStretch(DEFAULT_PIXEL_STRETCH_BOUNDS, Drawing::TileMode::CLAMP);
+    testNode->SetCoverageNGFilter(CreatePixelStretchFilter(DEFAULT_PIXEL_STRETCH_BOUNDS, Drawing::TileMode::CLAMP));
 
     auto testNode2 = RSCanvasNode::Create(false, false, RSGraphicTestDirector::Instance().GetRSUIContext());
     RegisterNode(testNode2);
@@ -156,7 +166,7 @@ GRAPHIC_N_TEST(DirtyRegionTest06, CONTENT_DISPLAY_TEST, PixelStretch02)
     GetRootNode()->AddChild(testNode2);
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -171,7 +181,7 @@ GRAPHIC_N_TEST(DirtyRegionTest06, CONTENT_DISPLAY_TEST, PixelStretch03)
 {
     auto testNode = SetUpNodeBgImage(TEST_IMG_PATH, DEFAULT_LARGE_BOUNDS);
     RegisterNode(testNode);
-    testNode->SetPixelStretch(DEFAULT_PIXEL_STRETCH_BOUNDS, Drawing::TileMode::CLAMP);
+    testNode->SetCoverageNGFilter(CreatePixelStretchFilter(DEFAULT_PIXEL_STRETCH_BOUNDS, Drawing::TileMode::CLAMP));
 
     auto testNode2 = RSCanvasNode::Create(false, false, RSGraphicTestDirector::Instance().GetRSUIContext());
     RegisterNode(testNode2);
@@ -183,7 +193,7 @@ GRAPHIC_N_TEST(DirtyRegionTest06, CONTENT_DISPLAY_TEST, PixelStretch03)
     GetRootNode()->AddChild(testNode2);
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -198,7 +208,7 @@ GRAPHIC_N_TEST(DirtyRegionTest06, CONTENT_DISPLAY_TEST, PixelStretch04)
 {
     auto testNode = SetUpNodeBgImage(TEST_IMG_PATH, DEFAULT_LARGE_BOUNDS);
     RegisterNode(testNode);
-    testNode->SetPixelStretch(DEFAULT_PIXEL_STRETCH_BOUNDS, Drawing::TileMode::CLAMP);
+    testNode->SetCoverageNGFilter(CreatePixelStretchFilter(DEFAULT_PIXEL_STRETCH_BOUNDS, Drawing::TileMode::CLAMP));
 
     auto testNode2 = RSCanvasNode::Create(false, false, RSGraphicTestDirector::Instance().GetRSUIContext());
     RegisterNode(testNode2);
@@ -210,7 +220,7 @@ GRAPHIC_N_TEST(DirtyRegionTest06, CONTENT_DISPLAY_TEST, PixelStretch04)
     GetRootNode()->AddChild(testNode2);
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -225,7 +235,7 @@ GRAPHIC_N_TEST(DirtyRegionTest06, CONTENT_DISPLAY_TEST, PixelStretch05)
 {
     auto testNode = SetUpNodeBgImage(TEST_IMG_PATH, DEFAULT_LARGE_BOUNDS);
     RegisterNode(testNode);
-    testNode->SetPixelStretch(DEFAULT_PIXEL_STRETCH_BOUNDS, Drawing::TileMode::REPEAT);
+    testNode->SetCoverageNGFilter(CreatePixelStretchFilter(DEFAULT_PIXEL_STRETCH_BOUNDS, Drawing::TileMode::REPEAT));
 
     auto testNode2 = RSCanvasNode::Create(false, false, RSGraphicTestDirector::Instance().GetRSUIContext());
     RegisterNode(testNode2);
@@ -237,7 +247,7 @@ GRAPHIC_N_TEST(DirtyRegionTest06, CONTENT_DISPLAY_TEST, PixelStretch05)
     GetRootNode()->AddChild(testNode2);
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -252,7 +262,7 @@ GRAPHIC_N_TEST(DirtyRegionTest06, CONTENT_DISPLAY_TEST, PixelStretch06)
 {
     auto testNode = SetUpNodeBgImage(TEST_IMG_PATH, DEFAULT_LARGE_BOUNDS);
     RegisterNode(testNode);
-    testNode->SetPixelStretch(DEFAULT_PIXEL_STRETCH_BOUNDS, Drawing::TileMode::MIRROR);
+    testNode->SetCoverageNGFilter(CreatePixelStretchFilter(DEFAULT_PIXEL_STRETCH_BOUNDS, Drawing::TileMode::MIRROR));
 
     auto testNode2 = RSCanvasNode::Create(false, false, RSGraphicTestDirector::Instance().GetRSUIContext());
     RegisterNode(testNode2);
@@ -264,7 +274,7 @@ GRAPHIC_N_TEST(DirtyRegionTest06, CONTENT_DISPLAY_TEST, PixelStretch06)
     GetRootNode()->AddChild(testNode2);
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }
@@ -279,7 +289,7 @@ GRAPHIC_N_TEST(DirtyRegionTest06, CONTENT_DISPLAY_TEST, PixelStretch07)
 {
     auto testNode = SetUpNodeBgImage(TEST_IMG_PATH, DEFAULT_LARGE_BOUNDS);
     RegisterNode(testNode);
-    testNode->SetPixelStretch(DEFAULT_PIXEL_STRETCH_BOUNDS, Drawing::TileMode::DECAL);
+    testNode->SetCoverageNGFilter(CreatePixelStretchFilter(DEFAULT_PIXEL_STRETCH_BOUNDS, Drawing::TileMode::DECAL));
 
     auto testNode2 = RSCanvasNode::Create(false, false, RSGraphicTestDirector::Instance().GetRSUIContext());
     RegisterNode(testNode2);
@@ -291,7 +301,7 @@ GRAPHIC_N_TEST(DirtyRegionTest06, CONTENT_DISPLAY_TEST, PixelStretch07)
     GetRootNode()->AddChild(testNode2);
     GetRootNode()->AddChild(testNode);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
     TestCaseCapture();
 }

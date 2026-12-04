@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2023-2024 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -81,24 +81,6 @@ HWTEST_F(RSPointLightManagerTest, Instance003, TestSize.Level1)
     auto& instance1 = RSPointLightManager::Instance(0);
     auto& instance2 = RSPointLightManager::Instance(0);
     EXPECT_EQ(instance1.get(), instance2.get());
-}
-
-/**
- * @tc.name: Instance004
- * @tc.desc: test ReleaseInstance and re-create
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSPointLightManagerTest, Instance004, TestSize.Level1)
-{
-    RSPointLightManager::ReleaseInstance(0);
-    auto& instance1 = RSPointLightManager::Instance(0);
-    auto ptr1 = instance1.get();
-    RSPointLightManager::ReleaseInstance(0);
-    auto& instance2 = RSPointLightManager::Instance(0);
-    auto ptr2 = instance2.get();
-    EXPECT_NE(ptr1, ptr2);
-    RSPointLightManager::ReleaseInstance(0);
 }
 
 /**
@@ -212,12 +194,12 @@ HWTEST_F(RSPointLightManagerTest, RegisterIlluminated002, TestSize.Level1)
 }
 
 /**
- * @tc.name: RegisterLightSource003
+ * @tc.name: RegisterLightSourceReregisters
  * @tc.desc: test RegisterLightSource overwrites stale entry when same NodeId re-registers
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSPointLightManagerTest, RegisterLightSource003, TestSize.Level1)
+HWTEST_F(RSPointLightManagerTest, RegisterLightSourceReregisters, TestSize.Level1)
 {
     auto& instance = RSPointLightManager::Instance(0);
     instance->lightSourceNodeMap_.clear();
@@ -238,12 +220,12 @@ HWTEST_F(RSPointLightManagerTest, RegisterLightSource003, TestSize.Level1)
 }
 
 /**
- * @tc.name: RegisterIlluminated003
+ * @tc.name: RegisterIlluminatedReregisters
  * @tc.desc: test RegisterIlluminated overwrites stale entry when same NodeId re-registers
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSPointLightManagerTest, RegisterIlluminated003, TestSize.Level1)
+HWTEST_F(RSPointLightManagerTest, RegisterIlluminatedReregisters, TestSize.Level1)
 {
     auto& instance = RSPointLightManager::Instance(0);
     instance->illuminatedNodeMap_.clear();
@@ -594,12 +576,12 @@ HWTEST_F(RSPointLightManagerTest, PrepareLight002, TestSize.Level1)
     std::vector<std::weak_ptr<RSRenderNode>> dirtyList;
     instance->PrepareLight(map, dirtyList, true);
     EXPECT_TRUE(true);
-
+	
     std::shared_ptr<RSRenderNode> sharedRenderNode = std::make_shared<RSRenderNode>(1);
     map[1] = sharedRenderNode;
     instance->PrepareLight(map, dirtyList, true);
     EXPECT_TRUE(true);
-
+	
     std::shared_ptr<RSRenderNode> renderNode = std::make_shared<RSRenderNode>(1);
     dirtyList.push_back(renderNode);
     instance->PrepareLight(map, dirtyList, true);
@@ -667,7 +649,7 @@ HWTEST_F(RSPointLightManagerTest, PrepareLight004, TestSize.Level1)
     std::vector<std::weak_ptr<RSRenderNode>> dirtyList;
     instance->PrepareLight(map, dirtyList, true);
     EXPECT_TRUE(map.empty());
-
+	
     std::shared_ptr<RSRenderNode> sharedRenderNode = std::make_shared<RSRenderNode>(0);
     map[0] = sharedRenderNode;
     std::shared_ptr<RSRenderNode> renderNode = std::make_shared<RSRenderNode>(1);
@@ -727,6 +709,7 @@ HWTEST_F(RSPointLightManagerTest, PrepareLight005, TestSize.Level1)
     std::shared_ptr<RSRenderNode> lightSourceNode = std::make_shared<RSRenderNode>(1);
     dirtyList.push_back(lightSourceNode);
     instance->PrepareLight();
+    EXPECT_TRUE(instance->previousFrameIlluminatedNodeMap_.empty());
 }
 
 /**
@@ -814,12 +797,12 @@ HWTEST_F(RSPointLightManagerTest, CheckIlluminated003, TestSize.Level1)
 }
 
 /**
- * @tc.name: CheckIlluminated004
+ * @tc.name: CheckIlluminatedFalse
  * @tc.desc: test CheckIlluminated when light source is out of radius (isIlluminated false)
  * @tc.type: FUNC
  * @tc.require: issueI9RBVH
  */
-HWTEST_F(RSPointLightManagerTest, CheckIlluminated004, TestSize.Level1)
+HWTEST_F(RSPointLightManagerTest, CheckIlluminatedFalse, TestSize.Level1)
 {
     auto& instance = RSPointLightManager::Instance(0);
     auto lightSourceNode = std::make_shared<RSRenderNode>(1);
@@ -867,7 +850,7 @@ HWTEST_F(RSPointLightManagerTest, CheckIlluminated005, TestSize.Level1)
     illuminatedNode->GetMutableRenderProperties().boundsGeo_->width_ = 1.f;
     illuminatedNode->GetMutableRenderProperties().boundsGeo_->height_ = 1.f;
 
-    // Empty dirtyLightSourceList_ 鈫?notInList returns true 鈫?EnsureAbsMatrixUpdated called (no ctx, early return)
+    // Empty dirtyLightSourceList_ → notInList returns true → EnsureAbsMatrixUpdated called (no ctx, early return)
     instance->CheckIlluminated(lightSourceNode, illuminatedNode, false);
     EXPECT_TRUE(illuminatedNode->IsDirty());
 }
@@ -896,7 +879,7 @@ HWTEST_F(RSPointLightManagerTest, CheckIlluminated006, TestSize.Level1)
     illuminatedNode->GetMutableRenderProperties().boundsGeo_->width_ = 1.f;
     illuminatedNode->GetMutableRenderProperties().boundsGeo_->height_ = 1.f;
 
-    // Light source IS in dirtyLightSourceList_ 鈫?notInList returns false 鈫?EnsureAbsMatrixUpdated skipped
+    // Light source IS in dirtyLightSourceList_ → notInList returns false → EnsureAbsMatrixUpdated skipped
     instance->dirtyLightSourceList_.push_back(lightSourceNode);
     instance->CheckIlluminated(lightSourceNode, illuminatedNode, false);
     EXPECT_TRUE(illuminatedNode->IsDirty());
@@ -926,7 +909,7 @@ HWTEST_F(RSPointLightManagerTest, CheckIlluminated007, TestSize.Level1)
     illuminatedNode->GetMutableRenderProperties().boundsGeo_->width_ = 1.f;
     illuminatedNode->GetMutableRenderProperties().boundsGeo_->height_ = 1.f;
 
-    // Empty dirtyIlluminatedList_ 鈫?notInList returns true 鈫?EnsureAbsMatrixUpdated called (no ctx, early return)
+    // Empty dirtyIlluminatedList_ → notInList returns true → EnsureAbsMatrixUpdated called (no ctx, early return)
     instance->CheckIlluminated(lightSourceNode, illuminatedNode, true);
     EXPECT_TRUE(illuminatedNode->IsDirty());
 }
@@ -955,7 +938,7 @@ HWTEST_F(RSPointLightManagerTest, CheckIlluminated008, TestSize.Level1)
     illuminatedNode->GetMutableRenderProperties().boundsGeo_->width_ = 1.f;
     illuminatedNode->GetMutableRenderProperties().boundsGeo_->height_ = 1.f;
 
-    // Illuminated IS in dirtyIlluminatedList_ 鈫?notInList returns false 鈫?EnsureAbsMatrixUpdated skipped
+    // Illuminated IS in dirtyIlluminatedList_ → notInList returns false → EnsureAbsMatrixUpdated skipped
     instance->dirtyIlluminatedList_.push_back(illuminatedNode);
     instance->CheckIlluminated(lightSourceNode, illuminatedNode, true);
     EXPECT_TRUE(illuminatedNode->IsDirty());
@@ -985,7 +968,7 @@ HWTEST_F(RSPointLightManagerTest, CheckIlluminated009, TestSize.Level1)
     illuminatedNode->GetMutableRenderProperties().boundsGeo_->width_ = 1.f;
     illuminatedNode->GetMutableRenderProperties().boundsGeo_->height_ = 1.f;
 
-    // Dirty list has expired weak_ptr and a non-matching node 鈫?notInList returns true
+    // Dirty list has expired weak_ptr and a non-matching node → notInList returns true
     instance->dirtyLightSourceList_.push_back(std::weak_ptr<RSRenderNode>{});
     auto otherNode = std::make_shared<RSRenderNode>(999);
     instance->dirtyLightSourceList_.push_back(otherNode);
@@ -1003,7 +986,7 @@ HWTEST_F(RSPointLightManagerTest, EnsureAbsMatrixUpdated001, TestSize.Level1)
 {
     auto& instance = RSPointLightManager::Instance(0);
     auto node = std::make_shared<RSRenderNode>(0);
-    // GetInstanceRootNode returns null 鈫?early return, no crash
+    // GetInstanceRootNode returns null → early return, no crash
     instance->EnsureAbsMatrixUpdated(node);
     auto geo = node->GetRenderProperties().GetBoundsGeometry();
     EXPECT_TRUE(geo->GetAbsMatrix().IsIdentity());
@@ -1051,7 +1034,7 @@ HWTEST_F(RSPointLightManagerTest, EnsureAbsMatrixUpdated003, TestSize.Level1)
 
     auto childNode = std::make_shared<RSRenderNode>(1, context);
     childNode->instanceRootNodeId_ = 0;
-    // No parent chain 鈫?GetAbsMatrixReverse returns false 鈫?SetAbsMatrix not called
+    // No parent chain → GetAbsMatrixReverse returns false → SetAbsMatrix not called
 
     auto childGeo = childNode->GetRenderProperties().GetBoundsGeometry();
     EXPECT_TRUE(childGeo->GetAbsMatrix().IsIdentity());

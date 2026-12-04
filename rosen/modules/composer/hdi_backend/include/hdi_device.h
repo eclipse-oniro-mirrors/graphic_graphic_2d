@@ -122,7 +122,8 @@ public:
     virtual int32_t ClearClientBuffer(uint32_t screenId) = 0;
     virtual void Destroy() = 0;
     virtual int32_t RegHwcEventCallback(const RSHwcEventCallback& callback, void *data) = 0;
-    virtual int32_t GetDisplayClientTargetProperty(uint32_t screenId, int32_t& pixelFormat, int32_t& dataspace) = 0;
+    virtual int32_t GetDisplayClientTargetProperty(uint32_t screenId, int32_t& pixelFormat, int32_t& dataspace,
+        uint32_t& width, uint32_t& height) = 0;
     virtual int32_t SetTunnelLayerBuffer(uint32_t screenId, uint64_t tunnleId, const BufferHandle* inHandle,
         const int32_t acquireFence) = 0;
     virtual int32_t CommitTunnelLayer(uint32_t screenId, uint64_t tunnleId, int32_t& releaseFence) = 0;
