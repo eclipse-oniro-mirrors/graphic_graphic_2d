@@ -1164,20 +1164,9 @@ static bool GetObjectProperty(napi_env env, napi_value obj, const char* name, na
 
 static void ParsePoint(napi_env env, napi_value val, Drawing::PointF& point)
 {
-    auto getCoordinate = [env, val](const char* name, double& coord) {
-        napi_value prop = nullptr;
-        if (napi_get_named_property(env, val, name, &prop) != napi_ok) {
-            return false;
-        }
-        if (EffectKitNapiUtils::GetInstance().GetType(env, prop) == napi_undefined) {
-            coord = 0.0;
-            return true;
-        }
-        return napi_get_value_double(env, prop, &coord) == napi_ok && std::isfinite(coord);
-    };
     double x = 0.0;
     double y = 0.0;
-    if (!getCoordinate("x", x) || !getCoordinate("y", y)) {
+    if (!GetDoubleProperty(env, val, "x", x) || !GetDoubleProperty(env, val, "y", y)) {
         EFFECT_LOG_E("ParsePoint object property parse fail");
         return;
     }
@@ -1292,9 +1281,13 @@ napi_value FilterNapi::Outline(napi_env env, napi_callback_info info)
 
     double dWidth = 0.0;
     if (realArgc < requireArgc || EffectKitNapiUtils::GetInstance().GetType(env, argv[NUM_0]) != napi_number ||
-        napi_get_value_double(env, argv[NUM_0], &dWidth) != napi_ok || !std::isfinite(dWidth) || dWidth < 0.0) {
+        napi_get_value_double(env, argv[NUM_0], &dWidth) != napi_ok || !std::isfinite(dWidth)) {
         EFFECT_LOG_E("FilterNapi Outline outlineWidth is invalid, skip this filter");
         return _this;
+    }
+    if (dWidth < 0.0) {
+        EFFECT_LOG_I("FilterNapi Outline outlineWidth is negative, clamp to 0");
+        dWidth = 0.0;
     }
     float outlineWidth = static_cast<float>(dWidth);
 
