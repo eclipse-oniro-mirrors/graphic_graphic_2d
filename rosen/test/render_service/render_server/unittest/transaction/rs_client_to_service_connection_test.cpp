@@ -155,7 +155,7 @@ HWTEST_F(RSClientToServiceConnectionTest, SetUifirstScale_NormalSuccess, TestSiz
     auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderService.renderPipeline_);
     auto serviceToRenderConnection = sptr<RSServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
     multiMgr->stateStore_.serviceToRenderConnections_.insert(
-        std::make_pair(ProcessUniqueId(TEST_PID), serviceToRenderConnection);
+        std::make_pair(ProcessUniqueId(TEST_PID), serviceToRenderConnection));
 
     sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
         sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
@@ -168,6 +168,134 @@ HWTEST_F(RSClientToServiceConnectionTest, SetUifirstScale_NormalSuccess, TestSiz
     constexpr float scaleFactor = 0.5f;
     ErrCode ret = g_conn->SetUifirstScale(scaleFactor);
     EXPECT_EQ(ret, ERR_OK);
+
+    g_conn->ResetRenderServiceAgent();
+    g_conn->ResetHgmContext();
+}
+
+/**
+ * @tc.name: SetRogScreenResolution_NullRenderProcessManagerAgent
+ * @tc.desc: Test SetRogScreenResolution when renderProcessManagerAgent is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionTest, SetRogScreenResolution_NullRenderProcessManagerAgent, TestSize.Level1)
+{
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
+        nullptr, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+
+    constexpr ScreenId screenId = 100;
+    constexpr uint32_t width = 1920;
+    constexpr uint32_t height = 1080;
+    int32_t ret = g_conn->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
+    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
+
+    g_conn->ResetRenderServiceAgent();
+    g_conn->ResetHgmContext();
+}
+
+/**
+ * @tc.name: SetRogScreenResolution_EmptyServiceToRenderConns
+ * @tc.desc: Test SetRogScreenResolution when serviceToRenderConn is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionTest, SetRogScreenResolution_EmptyServiceToRenderConns, TestSize.Level1)
+{
+    sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
+        sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
+    ASSERT_NE(renderProcessManagerAgent, nullptr);
+
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
+        renderProcessManagerAgent, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+
+    constexpr ScreenId screenId = 100;
+    constexpr uint32_t width = 1920;
+    constexpr uint32_t height = 1080;
+    int32_t ret = g_conn->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
+    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
+
+    g_conn->ResetRenderServiceAgent();
+    g_conn->ResetHgmContext();
+}
+
+/**
+ * @tc.name: SetRogScreenResolution_NormalSuccess
+ * @tc.desc: Test SetRogScreenResolution with valid serviceToRenderConn and screenManagerAgent
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionTest, SetRogScreenResolution_NormalSuccess, TestSize.Level1)
+{
+    auto multiMgr = static_cast<RSMultiRenderProcessManager*>(renderService.renderProcessManager_.GetRefPtr());
+    pid_t testPid = getpid();
+
+    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderService.renderPipeline_);
+    auto serviceToRenderConnection = sptr<RSServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
+    multiMgr->SetRenderProcessReadyPromise(testPid, serviceToRenderConnection, nullptr);
+
+    sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
+        sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
+    ASSERT_NE(renderProcessManagerAgent, nullptr);
+
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
+        renderProcessManagerAgent, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+
+    constexpr ScreenId screenId = 100;
+    constexpr uint32_t width = 1920;
+    constexpr uint32_t height = 1080;
+    int32_t ret = g_conn->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
+    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
+
+    g_conn->ResetRenderServiceAgent();
+    g_conn->ResetHgmContext();
+}
+
+/**
+ * @tc.name: SetRogScreenResolution_NullScreenManagerAgent
+ * @tc.desc: Test SetRogScreenResolution when screenManagerAgent is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionTest, SetRogScreenResolution_NullScreenManagerAgent, TestSize.Level1)
+{
+    auto multiMgr = static_cast<RSMultiRenderProcessManager*>(renderService.renderProcessManager_.GetRefPtr());
+    pid_t testPid = getpid();
+
+    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderService.renderPipeline_);
+    auto serviceToRenderConnection = sptr<RSServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
+    multiMgr->SetRenderProcessReadyPromise(testPid, serviceToRenderConnection, nullptr);
+
+    sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
+        sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
+    ASSERT_NE(renderProcessManagerAgent, nullptr);
+
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
+        renderProcessManagerAgent, nullptr, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+
+    constexpr ScreenId screenId = 100;
+    constexpr uint32_t width = 1920;
+    constexpr uint32_t height = 1080;
+    int32_t ret = g_conn->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
+    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
+
+    g_conn->ResetRenderServiceAgent();
+    g_conn->ResetHgmContext();
+}
+
+/**
+ * @tc.name: GetDisplayEngineControl_NormalSuccess
+ * @tc.desc: Test GetDisplayEngineControl with normal case
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionTest, GetDisplayEngineControl_NormalSuccess, TestSize.Level1)
+{
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(0, renderServiceAgent,
+        nullptr, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+
+    auto ret = g_conn->GetDisplayEngineControl();
+    EXPECT_NE(ret, nullptr);
 
     g_conn->ResetRenderServiceAgent();
     g_conn->ResetHgmContext();

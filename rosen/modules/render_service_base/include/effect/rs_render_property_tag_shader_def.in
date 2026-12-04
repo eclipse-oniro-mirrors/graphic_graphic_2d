@@ -395,6 +395,8 @@ DECLARE_ANIMATABLE_PROPERTY_TAG(CosmosRing, HLInnerRadius, float);
 DECLARE_ANIMATABLE_PROPERTY_TAG(CosmosRing, HLOuterWidth, float);
 DECLARE_ANIMATABLE_PROPERTY_TAG(CosmosRing, HLInnerWidth, float);
 DECLARE_ANIMATABLE_PROPERTY_TAG(CosmosRing, HLDispersionStrength, float);
+DECLARE_ANIMATABLE_PROPERTY_TAG(CosmosRing, HLTintColor, Vector4f);
+DECLARE_ANIMATABLE_PROPERTY_TAG(CosmosRing, HLTintStrength, float);
 DECLARE_ANIMATABLE_PROPERTY_TAG(CosmosRing, HLP1OuterCenterAngle, float);
 DECLARE_ANIMATABLE_PROPERTY_TAG(CosmosRing, HLP1OuterArcSpan, float);
 DECLARE_ANIMATABLE_PROPERTY_TAG(CosmosRing, HLP1OuterBrightness, float);
