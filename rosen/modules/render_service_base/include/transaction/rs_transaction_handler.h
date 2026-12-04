@@ -99,6 +99,8 @@ public:
 
     void DumpCommand(std::string& out);
 
+    void EnableSetTokenToTransactionData(bool enabled);
+
 private:
     RSTransactionHandler(const RSTransactionHandler&) = delete;
     RSTransactionHandler(const RSTransactionHandler&&) = delete;
@@ -138,6 +140,7 @@ private:
     CommitTransactionCallback commitTransactionCallback_ = nullptr;
     std::atomic<uint32_t> transactionDataIndex_ = 0;
     TaskRunner taskRunner_ = TaskRunner();
+    std::atomic<bool> enableSetTokenToTransactionData_ { false };
 
     friend class RSUIDirector;
 };
