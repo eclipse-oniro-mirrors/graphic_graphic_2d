@@ -3633,9 +3633,7 @@ HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_UnreachableDepthTruncated, Te
 {
     ASSERT_NE(dumper_, nullptr);
     constexpr pid_t pid = 7979;
-    constexpr uint32_t xSeq = 1;
-    constexpr uint32_t qSeq = 2;
-    constexpr uint32_t rSeq = 3;
+    constexpr uint32_t xSeq = 1, qSeq = 2, rSeq = 3;
     constexpr uint32_t chainSeqBase = 10;
     constexpr uint32_t chainLen = 300; // deeper than the 256-step diagnostic parent walk
     constexpr size_t expectedUnreachableCount = 4; // X, Q, R + the id=0 fallback node
@@ -3649,10 +3647,8 @@ HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_UnreachableDepthTruncated, Te
     ASSERT_NE(nodeQ, nullptr);
     ASSERT_NE(nodeR, nullptr);
     std::vector<std::shared_ptr<RSRenderNode>> chain;
-    chain.reserve(chainLen);
     for (uint32_t i = 0; i < chainLen; ++i) {
-        chain.push_back(allocator.CreateRSCanvasRenderNode(MakeNodeIdForTopo(pid, chainSeqBase + i),
-            {}, false));
+        chain.push_back(allocator.CreateRSCanvasRenderNode(MakeNodeIdForTopo(pid, chainSeqBase + i), {}, false));
     }
     for (uint32_t i = 1; i < chainLen; ++i) {
         chain[i]->AddChild(chain[i - 1]); // chain[i-1].parent = chain[i], nothing registered

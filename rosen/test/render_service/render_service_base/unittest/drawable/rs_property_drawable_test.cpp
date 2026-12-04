@@ -510,8 +510,7 @@ HWTEST_F(RSPropertyDrawableTest, RSPropertyDrawableGetStructSize, TestSize.Level
  * @tc.name: RSPropertyDrawableGetMemorySizeAliasedStaging
  * @tc.desc: Known behavior: OHOS::Rosen::operator==(const SimpleDrawCmdListPtr&, const
  *           SimpleDrawCmdListPtr&) always returns false, so the shared_ptr operator!= used by
- *           GetMemorySize is always true and an aliased staging list is counted twice. The
- *           assertion documents the current behavior, not the dedup intent.
+ *           GetMemorySize is always true and an aliased staging list is counted twice.
  * @tc.type: FUNC
  * @tc.require: SR20260922905740
  */
