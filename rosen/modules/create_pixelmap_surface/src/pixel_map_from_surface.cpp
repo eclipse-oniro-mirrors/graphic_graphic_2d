@@ -96,11 +96,14 @@ static bool IsSurfaceBufferIntegrityValid(const sptr<SurfaceBuffer>& surfaceBuff
         return false;
     }
     BufferLayoutInfo layoutInfo = { handle->format, handle->width, handle->height, handle->stride, handle->size };
+    // Clear errno first, so the log shows 0 unless lseek itself failed rather than a value left by earlier work.
+    errno = 0;
     int64_t allocationSize = GetFdAllocationSize(handle->fd);
+    int fdErrno = errno;
     if (!IsBufferLayoutWithinSize(layoutInfo, allocationSize)) {
         RS_LOGE("[PixelMapFromSurface] SurfaceBuffer layout invalid: format=%{public}d w=%{public}d h=%{public}d "
             "stride=%{public}d size=%{public}d allocation=%{public}" PRId64 " errno=%{public}d", handle->format,
-            handle->width, handle->height, handle->stride, handle->size, allocationSize, errno);
+            handle->width, handle->height, handle->stride, handle->size, allocationSize, fdErrno);
         return false;
     }
     return true;

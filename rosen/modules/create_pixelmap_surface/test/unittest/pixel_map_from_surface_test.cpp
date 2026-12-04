@@ -206,6 +206,7 @@ HWTEST_F(PixelMapFromSurfaceTest, IsBufferLayoutWithinSize001, Function | Medium
     2. reject an RGBA-sized buffer whose format was changed to NV12
     3. reject NV12 when size does not cover the rounded-up chroma rows
     4. reject unsupported formats even when their geometry would fit
+    5. for an odd width, require the stride to cover the rounded-up chroma row of NV12 and P010
  */
 HWTEST_F(PixelMapFromSurfaceTest, IsBufferLayoutWithinSize002, Function | MediumTest| Level3)
 {
@@ -238,6 +239,14 @@ HWTEST_F(PixelMapFromSurfaceTest, IsBufferLayoutWithinSize002, Function | Medium
     ASSERT_FALSE(IsBufferLayoutWithinSize({ GRAPHIC_PIXEL_FMT_VENDER_PRIVATE1, width, height, width, rgbaSize },
         rgbaSize));
     ASSERT_FALSE(IsBufferLayoutWithinSize({ GRAPHIC_PIXEL_FMT_BUTT, width, height, rgbaStride, rgbaSize }, rgbaSize));
+
+    constexpr int32_t oddWidth = 1023;
+    ASSERT_TRUE(IsBufferLayoutWithinSize({ nv12, oddWidth, height, width, nv12Size }, nv12Size));
+    ASSERT_FALSE(IsBufferLayoutWithinSize({ nv12, oddWidth, height, oddWidth, nv12Size }, nv12Size));
+    ASSERT_TRUE(IsBufferLayoutWithinSize(
+        { GRAPHIC_PIXEL_FMT_YCBCR_P010, oddWidth, height, p010Stride, p010Size }, p010Size));
+    ASSERT_FALSE(IsBufferLayoutWithinSize(
+        { GRAPHIC_PIXEL_FMT_YCBCR_P010, oddWidth, height, oddWidth * 2, p010Size }, p010Size));
 }
 
 /*
@@ -246,27 +255,17 @@ HWTEST_F(PixelMapFromSurfaceTest, IsBufferLayoutWithinSize002, Function | Medium
 * Rank: Important(2)
 * EnvConditions: N/A
 * CaseDescription:
-    1. accept FP16 with a 2-byte stride per pixel and reject a 1-byte stride
-    2. accept RGBA_1010108 with a 4-byte stride per pixel and reject a smaller stride
-    3. reject either format when the layout exceeds size or the real allocation
+    1. reject FP16 and RGBA_1010108, which this module cannot convert, even when a generous layout would fit
  */
 HWTEST_F(PixelMapFromSurfaceTest, IsBufferLayoutWithinSize003, Function | MediumTest| Level3)
 {
-    constexpr int32_t fp16 = GRAPHIC_PIXEL_FMT_FP16;
-    constexpr int32_t rgba1010108 = GRAPHIC_PIXEL_FMT_RGBA_1010108;
     constexpr int32_t width = 1024;
     constexpr int32_t height = 1024;
-    constexpr int32_t fp16Stride = width * 2;
-    constexpr int32_t fp16Size = fp16Stride * height;
-    constexpr int32_t rgbaStride = width * 4;
-    constexpr int32_t rgbaSize = rgbaStride * height;
+    constexpr int32_t stride = width * 8;
+    constexpr int32_t size = stride * height;
 
-    ASSERT_TRUE(IsBufferLayoutWithinSize({ fp16, width, height, fp16Stride, fp16Size }, fp16Size));
-    ASSERT_FALSE(IsBufferLayoutWithinSize({ fp16, width, height, width, fp16Size }, fp16Size));
-    ASSERT_FALSE(IsBufferLayoutWithinSize({ fp16, width, height * 2, fp16Stride, fp16Size }, fp16Size));
-    ASSERT_TRUE(IsBufferLayoutWithinSize({ rgba1010108, width, height, rgbaStride, rgbaSize }, rgbaSize));
-    ASSERT_FALSE(IsBufferLayoutWithinSize({ rgba1010108, width, height, rgbaStride - 1, rgbaSize }, rgbaSize));
-    ASSERT_FALSE(IsBufferLayoutWithinSize({ rgba1010108, width, height, rgbaStride, rgbaSize }, rgbaSize - 1));
+    ASSERT_FALSE(IsBufferLayoutWithinSize({ GRAPHIC_PIXEL_FMT_FP16, width, height, stride, size }, size));
+    ASSERT_FALSE(IsBufferLayoutWithinSize({ GRAPHIC_PIXEL_FMT_RGBA_1010108, width, height, stride, size }, size));
 }
 
 /*
@@ -276,12 +275,11 @@ HWTEST_F(PixelMapFromSurfaceTest, IsBufferLayoutWithinSize003, Function | Medium
 * EnvConditions: DMA SurfaceBuffer allocation is available
 * CaseDescription:
     1. a freshly allocated SurfaceBuffer passes both the field check and the allocation size check
-    2. after raising height and size through the raw BufferHandle, both checks fail
+    2. after raising height and size past the real allocation through the raw BufferHandle, both checks fail
  */
 HWTEST_F(PixelMapFromSurfaceTest, SurfaceBufferIntegrity001, Function | MediumTest| Level3)
 {
     constexpr int32_t bufferSide = 100;
-    constexpr int32_t forgedHeightFactor = 2;
     BufferRequestConfig requestConfig = {
         .width = bufferSide,
         .height = bufferSide,
@@ -298,15 +296,20 @@ HWTEST_F(PixelMapFromSurfaceTest, SurfaceBufferIntegrity001, Function | MediumTe
     auto layoutOf = [](const BufferHandle* h) {
         return BufferLayoutInfo { h->format, h->width, h->height, h->stride, h->size };
     };
+    const int64_t allocationSize = GetFdAllocationSize(handle->fd);
+    ASSERT_GT(allocationSize, 0);
     ASSERT_TRUE(buffer->CheckBufferHandleFields());
-    ASSERT_TRUE(IsBufferLayoutWithinSize(layoutOf(handle), GetFdAllocationSize(handle->fd)));
+    ASSERT_TRUE(IsBufferLayoutWithinSize(layoutOf(handle), allocationSize));
 
+    // One row more than the real allocation holds, whatever size the dma-buf heap rounded it up to.
+    const int64_t forgedHeight = allocationSize / handle->stride + 1;
+    ASSERT_LE(forgedHeight * handle->stride, static_cast<int64_t>(std::numeric_limits<int32_t>::max()));
     const int32_t originalHeight = handle->height;
     const int32_t originalSize = handle->size;
-    handle->height = originalHeight * forgedHeightFactor;
+    handle->height = static_cast<int32_t>(forgedHeight);
     handle->size = handle->height * handle->stride;
     EXPECT_FALSE(buffer->CheckBufferHandleFields());
-    EXPECT_FALSE(IsBufferLayoutWithinSize(layoutOf(handle), GetFdAllocationSize(handle->fd)));
+    EXPECT_FALSE(IsBufferLayoutWithinSize(layoutOf(handle), allocationSize));
     handle->height = originalHeight;
     handle->size = originalSize;
 }

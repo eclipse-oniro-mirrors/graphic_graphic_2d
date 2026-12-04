@@ -24,12 +24,12 @@ constexpr int32_t BYTES_8BIT = 1;
 constexpr int32_t BYTES_16BIT = 2;
 constexpr int32_t BYTES_32BIT = 4;
 constexpr int32_t BYTES_64BIT = 8;
-constexpr int64_t YUV420_CHROMA_ROW_DIVISOR = 2;
+constexpr int64_t YUV420_CHROMA_SUBSAMPLING = 2;
 } // namespace
 
-// Supported formats are those RS composition renders (see GetColorTypeFromBufferFormat), the
-// YUV420 formats of camera and video, and FP16. Other formats have no layout rule here and are
-// rejected rather than imported with an unchecked size.
+// Supported formats are those this module can convert. RGBA_1010108 and FP16 are left out: neither the
+// Vulkan nor the GL path maps them, and the display HDI pixel size of RGBA_1010108 is not confirmed.
+// Other formats have no layout rule here and are rejected rather than imported with an unchecked size.
 PixelFormatLayout GetPixelFormatLayout(int32_t format)
 {
     switch (format) {
@@ -38,14 +38,10 @@ PixelFormatLayout GetPixelFormatLayout(int32_t format)
         case GRAPHIC_PIXEL_FMT_BGRA_8888:
         case GRAPHIC_PIXEL_FMT_BGRX_8888:
         case GRAPHIC_PIXEL_FMT_RGBA_1010102:
-        // 38 bits of data per pixel, so at least 4 bytes; replace with the display HDI pixel size once confirmed
-        case GRAPHIC_PIXEL_FMT_RGBA_1010108:
             return { BYTES_32BIT, false };
         case GRAPHIC_PIXEL_FMT_RGBA16_FLOAT:
             return { BYTES_64BIT, false };
         case GRAPHIC_PIXEL_FMT_RGB_565:
-        // single-channel half float: image_framework allocates PixelFormat::ALPHA_F16 with this format
-        case GRAPHIC_PIXEL_FMT_FP16:
             return { BYTES_16BIT, false };
         case GRAPHIC_PIXEL_FMT_YCBCR_420_SP:
         case GRAPHIC_PIXEL_FMT_YCRCB_420_SP:
@@ -81,7 +77,12 @@ bool IsBufferLayoutWithinSize(const BufferLayoutInfo& info, int64_t allocationSi
         info.size <= 0 || allocationSize <= 0) {
         return false;
     }
-    const int64_t minStride = static_cast<int64_t>(info.width) * static_cast<int64_t>(layout.bytesPerPixel);
+    // A YUV420 chroma row holds ceil(width / 2) samples of two components, so an odd width needs one more pixel.
+    int64_t minWidth = static_cast<int64_t>(info.width);
+    if (layout.hasHalfHeightChroma) {
+        minWidth = (minWidth + 1) / YUV420_CHROMA_SUBSAMPLING * YUV420_CHROMA_SUBSAMPLING;
+    }
+    const int64_t minStride = minWidth * static_cast<int64_t>(layout.bytesPerPixel);
     const int64_t firstPlaneSize = static_cast<int64_t>(info.height) * static_cast<int64_t>(info.stride);
     if (info.stride < minStride || firstPlaneSize > info.size || info.size > allocationSize) {
         return false;
@@ -91,7 +92,7 @@ bool IsBufferLayoutWithinSize(const BufferLayoutInfo& info, int64_t allocationSi
     }
     // firstPlaneSize <= size <= INT32_MAX here, so the sum below cannot overflow int64_t
     const int64_t chromaRows =
-        (static_cast<int64_t>(info.height) + YUV420_CHROMA_ROW_DIVISOR - 1) / YUV420_CHROMA_ROW_DIVISOR;
+        (static_cast<int64_t>(info.height) + YUV420_CHROMA_SUBSAMPLING - 1) / YUV420_CHROMA_SUBSAMPLING;
     return firstPlaneSize + chromaRows * static_cast<int64_t>(info.stride) <= info.size;
 }
 } // namespace Rosen

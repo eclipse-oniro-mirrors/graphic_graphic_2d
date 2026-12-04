@@ -31,7 +31,8 @@ struct BufferLayoutInfo {
 
 struct PixelFormatLayout {
     int32_t bytesPerPixel = 0; // 0 means the format is not supported
-    bool hasHalfHeightChroma = false; // YUV420: chroma adds ceil(height / 2) rows of stride bytes
+    // YUV420: chroma adds ceil(height / 2) rows of stride bytes, and a chroma row needs an even width
+    bool hasHalfHeightChroma = false;
 };
 
 PixelFormatLayout GetPixelFormatLayout(int32_t format);
@@ -39,7 +40,8 @@ PixelFormatLayout GetPixelFormatLayout(int32_t format);
 // Returns the real size of the memory behind fd, or -1 on failure.
 int64_t GetFdAllocationSize(int fd);
 
-// Checks stride >= width * bytesPerPixel and minimum layout of format <= size <= allocationSize.
+// Checks stride >= width * bytesPerPixel (width rounded up to even for YUV420)
+// and minimum layout of format <= size <= allocationSize.
 bool IsBufferLayoutWithinSize(const BufferLayoutInfo& info, int64_t allocationSize);
 
 template<typename RectType>
