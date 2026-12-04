@@ -38,24 +38,6 @@ const napi_type_tag kTextStyle = { 0x1a2b3c4d5e6f7088, 0x91a2b3c4d5e6f708 };
 } // namespace NapiTypeTag
 
 namespace {
-// Callers pass either the ArkTS enum value (W100..W900 are 0..8) or the numeric CSS weight
-// (100..900). Both forms have always been accepted, so map the numeric form onto the enum instead of
-// rejecting it; anything outside the range is clamped to the nearest enumerator.
-FontWeight NormalizeFontWeight(uint32_t raw)
-{
-    constexpr uint32_t cssWeightBase = 100;
-    constexpr uint32_t minIndex = static_cast<uint32_t>(FontWeight::W100);
-    constexpr uint32_t maxIndex = static_cast<uint32_t>(FontWeight::W900);
-    uint32_t index = raw >= cssWeightBase ? (raw / cssWeightBase) - 1 : raw;
-    if (index < minIndex) {
-        index = minIndex;
-    }
-    if (index > maxIndex) {
-        index = maxIndex;
-    }
-    return static_cast<FontWeight>(index);
-}
-
 constexpr size_t FILE_HEAD_LENGTH = 7; // 7 is the size of "file://"
 // All defined decoration bits and the highest decoration style value; anything outside is rejected
 // before it is cast to the enum.
@@ -453,9 +435,11 @@ void SetTextStyleFontType(napi_env env, napi_value argValue, TextStyle& textStyl
 {
     napi_value tempValue = nullptr;
     napi_get_named_property(env, argValue, "fontWeight", &tempValue);
-    uint32_t rawFontWeight = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &rawFontWeight) == napi_ok) {
-        textStyle.fontWeight = NormalizeFontWeight(rawFontWeight);
+    // The value is stored as sent: values above W900 were always clamped to the heaviest weight by
+    // the layout layer, and callers depend on that rendering, so the raw value must be preserved.
+    uint32_t fontWeight = 0;
+    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &fontWeight) == napi_ok) {
+        textStyle.fontWeight = FontWeight(fontWeight);
     }
 
     napi_get_named_property(env, argValue, "fontWidth", &tempValue);
