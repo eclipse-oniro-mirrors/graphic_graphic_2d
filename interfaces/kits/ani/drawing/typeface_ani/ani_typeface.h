@@ -26,16 +26,8 @@ class AniTypeface final {
 public:
     static constexpr char ZH_CN_TTF[] = "/system/fonts/HarmonyOS_Sans_SC.ttf";
 
-    explicit AniTypeface(std::shared_ptr<Typeface> typeface);
+    explicit AniTypeface(std::shared_ptr<Typeface> typeface) : typeface_(typeface) {}
     ~AniTypeface();
-
-    /**
-     * @brief Returns true when ptr is an AniTypeface instance created by this module.
-     *
-     * ArkTS exposes the native pointer as a writable 64-bit value, so consumers in other modules
-     * must validate it before dereferencing; anything not created here is rejected.
-     */
-    static bool IsValidNativeObj(const void* ptr);
 
     static ani_status AniInit(ani_env *env);
 

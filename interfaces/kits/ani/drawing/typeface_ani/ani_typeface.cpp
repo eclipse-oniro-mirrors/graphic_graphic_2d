@@ -24,43 +24,8 @@
 #include "tool_ani/ani_tool.h"
 #include "utils/typeface_hash_map.h"
 
-#include <mutex>
-#include <unordered_set>
-#include <utility>
-
 namespace OHOS::Rosen {
 namespace Drawing {
-namespace {
-std::mutex g_typefaceInstanceMutex;
-std::unordered_set<const void*> g_typefaceInstances;
-
-void RegisterTypefaceInstance(const void* ptr)
-{
-    std::lock_guard<std::mutex> lock(g_typefaceInstanceMutex);
-    g_typefaceInstances.insert(ptr);
-}
-
-void UnregisterTypefaceInstance(const void* ptr)
-{
-    std::lock_guard<std::mutex> lock(g_typefaceInstanceMutex);
-    g_typefaceInstances.erase(ptr);
-}
-} // namespace
-
-AniTypeface::AniTypeface(std::shared_ptr<Typeface> typeface) : typeface_(std::move(typeface))
-{
-    RegisterTypefaceInstance(this);
-}
-
-bool AniTypeface::IsValidNativeObj(const void* ptr)
-{
-    if (ptr == nullptr) {
-        ROSEN_LOGE("[ANI] typeface native object is null");
-        return false;
-    }
-    std::lock_guard<std::mutex> lock(g_typefaceInstanceMutex);
-    return g_typefaceInstances.find(ptr) != g_typefaceInstances.end();
-}
 ani_status AniTypeface::AniInit(ani_env *env)
 {
     ani_class cls = AniGlobalClass::GetInstance().typeface;
@@ -122,7 +87,6 @@ void AniTypeface::Constructor(ani_env* env, ani_object obj)
 
 AniTypeface::~AniTypeface()
 {
-    UnregisterTypefaceInstance(this);
     if (typeface_ != nullptr) {
         TypefaceHashMap::Release(typeface_->GetFullHash());
         typeface_ = nullptr;
