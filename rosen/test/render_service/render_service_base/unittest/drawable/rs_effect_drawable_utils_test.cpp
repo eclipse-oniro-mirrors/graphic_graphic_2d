@@ -1030,5 +1030,49 @@ HWTEST_F(RSEffectDrawableUtilsTest, SetPointLightData011, testing::ext::TestSize
     EXPECT_EQ(pls->Getter<PointLightLightIntensitiesRenderTag>()->Get().size(), 1u);
 }
 
+/**
+ * @tc.name: ApplySDFShapeToFilterColorMatrixBranches
+ * @tc.desc: The COLOR_MATRIX_FILTER branch injects the resolved SDF shape when present and the
+ *           default rrect fallback shape otherwise; a drawing filter without an NG render filter
+ *           bails out early and leaves the shape tag unset.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectDrawableUtilsTest, ApplySDFShapeToFilterColorMatrixBranches, testing::ext::TestSize.Level1)
+{
+    std::shared_ptr<DrawableV2::RSEffectDrawableUtils> drawableUtils =
+        std::make_shared<DrawableV2::RSEffectDrawableUtils>();
+    ASSERT_NE(drawableUtils, nullptr);
+
+    RSProperties properties;
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+    NodeId nodeId = 1;
+
+    auto ceFilter = std::static_pointer_cast<RSNGRenderColorMatrixFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::COLOR_MATRIX_FILTER));
+    ASSERT_NE(ceFilter, nullptr);
+    auto ceDrawingFilter = std::make_shared<RSDrawingFilter>();
+    ASSERT_NE(ceDrawingFilter, nullptr);
+
+    // Drawing filter without an NG render filter: early return, shape tag stays unset.
+    drawableUtils->ApplySDFShapeToFilter(properties, ceDrawingFilter, nodeId);
+    EXPECT_EQ(ceDrawingFilter->GetNGRenderFilter(), nullptr);
+    EXPECT_EQ(ceFilter->Getter<ColorMatrixShapeRenderTag>()->Get(), nullptr);
+
+    ceDrawingFilter->SetNGRenderFilter(ceFilter);
+
+    // Resolved SDF shape present: exactly the resolved shape is injected.
+    auto sdfShape = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_RRECT_SHAPE);
+    properties.SetSDFShape(sdfShape);
+    drawableUtils->ApplySDFShapeToFilter(properties, ceDrawingFilter, nodeId);
+    EXPECT_EQ(ceFilter->Getter<ColorMatrixShapeRenderTag>()->Get(),
+        RSPropertyDrawableUtils::GetResolvedSDFShape(properties));
+
+    // Without a resolved shape: the default rrect fallback is created and injected (never null).
+    properties.SetSDFShape(nullptr);
+    drawableUtils->ApplySDFShapeToFilter(properties, ceDrawingFilter, nodeId);
+    auto fallbackShape = ceFilter->Getter<ColorMatrixShapeRenderTag>()->Get();
+    ASSERT_NE(fallbackShape, nullptr);
+    EXPECT_EQ(fallbackShape->GetType(), RSNGEffectType::SDF_RRECT_SHAPE);
+}
 } // namespace OHOS::Rosen
 

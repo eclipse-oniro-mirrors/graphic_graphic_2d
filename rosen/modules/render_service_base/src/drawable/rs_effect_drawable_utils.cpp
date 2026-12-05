@@ -816,6 +816,16 @@ void RSEffectDrawableUtils::ApplySDFShapeToFilter(
         }
         return;
     }
+    if (renderFilter->GetType() == RSNGEffectType::COLOR_MATRIX_FILTER) {
+        const auto& filter = std::static_pointer_cast<RSNGRenderColorMatrixFilter>(renderFilter);
+        auto sdfShape = RSPropertyDrawableUtils::GetResolvedSDFShape(properties);
+        if (sdfShape == nullptr) {
+            sdfShape = CreateDefaultRRectShape(properties.GetRRectForSDF(), nodeId);
+        }
+        filter->Setter<ColorMatrixShapeRenderTag>(sdfShape, PropertyUpdateType::UPDATE_TYPE_ONLY_VALUE);
+        drawingFilter->SetNGRenderFilter(filter);
+        return;
+    }
     ApplySDFShapeToMagnifier(properties, renderFilter, nodeId);
     if (renderFilter->GetType() != RSNGEffectType::FROSTED_GLASS) {
         return;

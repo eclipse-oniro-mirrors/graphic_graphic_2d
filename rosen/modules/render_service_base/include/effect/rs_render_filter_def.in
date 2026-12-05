@@ -346,6 +346,11 @@ DECLARE_FILTER(StickerEmboss, STICKER_EMBOSS_FILTER,
     ADD_PROPERTY_TAG(StickerEmboss, SpecIntensity)
 );
 
+DECLARE_FILTER(ColorMatrix, COLOR_MATRIX_FILTER,
+    ADD_PROPERTY_TAG(ColorMatrix, Matrix),
+    ADD_PROPERTY_TAG(ColorMatrix, Shape)
+);
+
 DECLARE_FILTER(PixelStretch, PIXEL_STRETCH,
     ADD_PROPERTY_TAG(PixelStretch, Left),
     ADD_PROPERTY_TAG(PixelStretch, Top),

@@ -678,9 +678,6 @@ public:
     void SetColorBlend(const std::optional<Color>& colorBlend);
     const std::optional<Color>& GetColorBlend() const;
 
-    void SetColorMatrix(
-        const std::optional<Drawing::ColorMatrix>& colorMatrix);
-    const std::optional<Drawing::ColorMatrix>& GetColorMatrix() const;
     bool IsGreyCoefNeedUpdate() const
     {
         return GetEffectProperties().IsGreyCoefNeedUpdate();

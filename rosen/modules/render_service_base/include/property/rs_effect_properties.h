@@ -30,7 +30,6 @@
 #include "common/rs_vector3.h"
 #include "common/rs_vector4.h"
 #include "effect/color_filter.h"
-#include "effect/color_matrix.h"
 #include "property/rs_properties_def.h"
 #include "property/rs_spatial_effect_def.h"
 #include "render/rs_filter.h"
@@ -112,7 +111,6 @@ struct FilterEffectParams {
     std::optional<float> invert_;
     std::optional<float> hueRotate_;
     std::optional<Color> colorBlend_;
-    std::optional<Drawing::ColorMatrix> colorMatrix_;
 
     // common
     bool greyCoefNeedUpdate_ = false;
@@ -544,9 +542,6 @@ public:
     void SetColorBlend(const std::optional<Color>& colorBlend);
     const std::optional<Color>& GetColorBlend() const;
 
-    // colorMatrix_
-    void SetColorMatrix(const std::optional<Drawing::ColorMatrix>& colorMatrix);
-    const std::optional<Drawing::ColorMatrix>& GetColorMatrix() const;
     // greyCoefNeedUpdate_
     bool IsGreyCoefNeedUpdate() const;
     void SetGreyCoefNeedUpdate(bool needUpdate);
@@ -744,7 +739,6 @@ private:
     void GenerateColorFilterByInvert();
     void GenerateColorFilterByHueRotate();
     void GenerateColorFilterByColorBlend();
-    void GenerateColorFilterByColorMatrix();
 
     // generation helpers split from the top-level generation functions
     void GenerateBackgroundFuzedBlurFilter();

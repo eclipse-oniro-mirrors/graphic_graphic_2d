@@ -151,21 +151,4 @@ HWTEST_F(RSCompositingFilterModifierNGTypeTest, SetColorNGFilterNullptr, TestSiz
     EXPECT_EQ(modifier->GetColorNGFilter(), nullptr);
 }
 
-/**
- * @tc.name: SetAndGetColorMatrix001
- * @tc.desc: GetColorMatrix returns the default (identity) matrix before setting; after
- *           SetColorMatrix it returns the stored matrix
- * @tc.type: FUNC
- */
-HWTEST_F(RSCompositingFilterModifierNGTypeTest, SetAndGetColorMatrix001, TestSize.Level1)
-{
-    auto modifier = std::make_shared<ModifierNG::RSCompositingFilterModifier>();
-    Drawing::ColorMatrix defaultMatrix;
-    EXPECT_EQ(modifier->GetColorMatrix(), defaultMatrix);
-
-    Drawing::ColorMatrix colorMatrix;
-    colorMatrix.SetIdentity();
-    modifier->SetColorMatrix(colorMatrix);
-    EXPECT_EQ(modifier->GetColorMatrix(), colorMatrix);
-}
 } // namespace OHOS::Rosen

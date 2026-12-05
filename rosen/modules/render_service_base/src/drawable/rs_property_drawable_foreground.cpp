@@ -64,7 +64,6 @@ bool RSColorFilterDrawable::OnUpdate(const RSRenderNode& node)
     needSync_ = true;
     stagingFilter_ = colorFilter;
     stagingColorNGFilter_ = colorNGFilter;
-    stagingIsColorMatrixFilter_ = node.GetRenderProperties().GetColorMatrix().has_value();
     return true;
 }
 
@@ -94,7 +93,7 @@ void RSColorFilterDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect*
         canvas ? canvas->GetGPUContext() : nullptr, RSTagTracker::SOURCETYPE::SOURCE_RSCOLORFILTERDRAWABLE);
 #endif
     if (filter_) {
-        RSPropertyDrawableUtils::DrawColorFilter(canvas, filter_, isColorMatrixFilter_);
+        RSPropertyDrawableUtils::DrawColorFilter(canvas, filter_);
     }
     if (colorNGFilter_ && visualEffectContainer_) {
         RSEffectDrawableUtils::DrawColorNGFilter(

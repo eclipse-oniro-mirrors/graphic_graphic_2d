@@ -2851,4 +2851,482 @@ HWTEST_F(RSFilterDrawableTest, CoverageStretchOffscreenFailurePreservesVerticalL
     EXPECT_EQ(ReadSurfacePixelAt(controlSurface, canvasWidth, canvasHeight, 110, 50), expectedBody);
 }
 
+namespace {
+// 4x5 identity color matrix in Drawing::ColorMatrix layout (row 3 = alpha row at indices 15-19).
+const std::vector<float> COLOR_MATRIX_IDENTITY = {
+    1.f, 0.f, 0.f, 0.f, 0.f,
+    0.f, 1.f, 0.f, 0.f, 0.f,
+    0.f, 0.f, 1.f, 0.f, 0.f,
+    0.f, 0.f, 0.f, 1.f, 0.f,
+};
+ 
+std::shared_ptr<RSNGRenderColorMatrixFilter> MakeColorMatrixNGFilter()
+{
+    return std::static_pointer_cast<RSNGRenderColorMatrixFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::COLOR_MATRIX_FILTER));
+}
+ 
+void SetColorMatrixValue(const std::shared_ptr<RSNGRenderColorMatrixFilter>& ngFilter,
+    const std::vector<float>& matrix)
+{
+    ngFilter->Setter<ColorMatrixMatrixRenderTag>(matrix);
+}
+ 
+// Builds a coverage-filter drawable whose coverage slot carries the given NG filter, then syncs it.
+std::shared_ptr<DrawableV2::RSCoverageFilterDrawable> MakeCoverageDrawable(
+    const std::shared_ptr<RSRenderNode>& node, const std::shared_ptr<RSNGRenderFilterBase>& ngFilter)
+{
+    auto& properties = node->GetMutableRenderProperties();
+    properties.SetCoverageNGFilter(ngFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    auto drawable = std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(
+        DrawableV2::RSCoverageFilterDrawable::OnGenerate(*node));
+    if (drawable != nullptr) {
+        drawable->OnSync();
+    }
+    return drawable;
+}
+ 
+// Wraps a ColorMatrix NG filter in a drawing filter (the form carried by the coverage slot).
+std::shared_ptr<RSDrawingFilter> MakeColorMatrixDrawingFilter(
+    const std::shared_ptr<RSNGRenderColorMatrixFilter>& ngFilter)
+{
+    auto drawingFilter = std::make_shared<RSDrawingFilter>();
+    drawingFilter->SetNGRenderFilter(ngFilter);
+    return drawingFilter;
+}
+ 
+void ExpectMatrixEquals(const std::vector<float>& actual, const std::vector<float>& expected)
+{
+    ASSERT_EQ(actual.size(), expected.size());
+    for (size_t i = 0; i < expected.size(); i++) {
+        EXPECT_FLOAT_EQ(actual[i], expected[i]) << "index " << i;
+    }
+}
+} // namespace
+
+/**
+ * @tc.name: CoverageColorMatrixOnGenerateAndSyncSyncsRenderState
+ * @tc.desc: OnGenerate/OnUpdate/OnSync with a COLOR_MATRIX coverage filter moves the staged drawing
+ *           filter into the render-side slot and clears the pending-sync flag.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, CoverageColorMatrixOnGenerateAndSyncSyncsRenderState, TestSize.Level1)
+{
+    auto node = std::make_shared<RSRenderNode>(1);
+    ASSERT_NE(node, nullptr);
+    node->GetMutableRenderProperties().SetBounds(Vector4f(0.f, 0.f, 100.f, 50.f));
+    auto ngFilter = MakeColorMatrixNGFilter();
+    SetColorMatrixValue(ngFilter, COLOR_MATRIX_IDENTITY);
+    auto drawable = MakeCoverageDrawable(node, ngFilter);
+    ASSERT_NE(drawable, nullptr);
+    // OnSync moved the staged color-matrix drawing filter into the render-side slot.
+    ASSERT_NE(drawable->renderFilter_, nullptr);
+    ASSERT_TRUE(drawable->renderFilter_->IsDrawingFilter());
+    auto drawingFilter = std::static_pointer_cast<RSDrawingFilter>(drawable->renderFilter_);
+    EXPECT_EQ(drawingFilter->GetNGRenderFilter(), ngFilter);
+    // OnSync consumed the staged filter: no pending sync remains and the staging slot is empty.
+    EXPECT_FALSE(drawable->needSync_);
+    EXPECT_EQ(drawable->stagingFilter_, nullptr);
+    EXPECT_FALSE(drawable->skipDraw_);
+}
+
+/**
+ * @tc.name: CoverageColorMatrixOnSyncWithoutNewFilterKeepsRenderFilter
+ * @tc.desc: OnSync without a newly staged filter (needSync_ false) keeps the render-side filter,
+ *           so static frames keep the effect.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, CoverageColorMatrixOnSyncWithoutNewFilterKeepsRenderFilter, TestSize.Level1)
+{
+    auto node = std::make_shared<RSRenderNode>(1);
+    ASSERT_NE(node, nullptr);
+    auto ngFilter = MakeColorMatrixNGFilter();
+    SetColorMatrixValue(ngFilter, COLOR_MATRIX_IDENTITY);
+    auto drawable = MakeCoverageDrawable(node, ngFilter);
+    ASSERT_NE(drawable, nullptr);
+    ASSERT_NE(drawable->renderFilter_, nullptr);
+    EXPECT_FALSE(drawable->needSync_);
+    auto keptFilter = drawable->renderFilter_;
+    drawable->OnSync();
+    EXPECT_EQ(drawable->renderFilter_, keptFilter);
+}
+
+/**
+ * @tc.name: CoverageColorMatrixOnSyncNonColorMatrixReplacesRenderFilter
+ * @tc.desc: Re-syncing with a staged non-color-matrix coverage filter swaps the render-side filter to
+ *           the newly staged drawing filter.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, CoverageColorMatrixOnSyncNonColorMatrixReplacesRenderFilter, TestSize.Level1)
+{
+    auto node = std::make_shared<RSRenderNode>(1);
+    ASSERT_NE(node, nullptr);
+    auto ngFilter = MakeColorMatrixNGFilter();
+    SetColorMatrixValue(ngFilter, COLOR_MATRIX_IDENTITY);
+    auto drawable = MakeCoverageDrawable(node, ngFilter);
+    ASSERT_NE(drawable, nullptr);
+    ASSERT_NE(drawable->renderFilter_, nullptr);
+
+    // Stage a blur coverage filter on the same drawable: OnUpdate stages, OnSync swaps it in.
+    auto& properties = node->GetMutableRenderProperties();
+    auto blurFilter = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
+    properties.SetCoverageNGFilter(blurFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_TRUE(drawable->OnUpdate(*node));
+    drawable->OnSync();
+    ASSERT_NE(drawable->renderFilter_, nullptr);
+    ASSERT_TRUE(drawable->renderFilter_->IsDrawingFilter());
+    auto drawingFilter = std::static_pointer_cast<RSDrawingFilter>(drawable->renderFilter_);
+    EXPECT_EQ(drawingFilter->GetNGRenderFilter(), blurFilter);
+}
+
+/**
+ * @tc.name: CoverageColorMatrixOnSyncWithFusedSkip
+ * @tc.desc: Fused skip consumes the staged filter on sync: stagingFilter_ is cleared, skipDraw_
+ *           propagates to the render thread and no render-side filter is installed.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, CoverageColorMatrixOnSyncWithFusedSkip, TestSize.Level1)
+{
+    auto node = std::make_shared<RSRenderNode>(1);
+    ASSERT_NE(node, nullptr);
+    auto& properties = node->GetMutableRenderProperties();
+    auto ngFilter = MakeColorMatrixNGFilter();
+    SetColorMatrixValue(ngFilter, COLOR_MATRIX_IDENTITY);
+    properties.SetCoverageNGFilter(ngFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    auto drawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    ASSERT_TRUE(drawable->OnUpdate(*node));
+    drawable->SetFusedSkip(true);
+    drawable->OnSync();
+    EXPECT_EQ(drawable->stagingFilter_, nullptr);
+    EXPECT_TRUE(drawable->skipDraw_);
+    EXPECT_EQ(drawable->renderFilter_, nullptr);
+}
+
+/**
+ * @tc.name: CoverageColorMatrixDrawFilterSelectionBranches
+ * @tc.desc: DrawFilter with a null filter, a drawing filter without an NG filter, a drawing filter
+ *           carrying a non-color-matrix NG filter and a drawing filter carrying a valid COLOR_MATRIX
+ *           NG filter all route through the generic pipeline without crashing; the pristine matrix
+ *           tag is never mutated by the draw.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, CoverageColorMatrixDrawFilterSelectionBranches, TestSize.Level1)
+{
+    if (!RSSystemProperties::GetBlurEnabled()) {
+        GTEST_SKIP() << "blur disabled at runtime";
+    }
+    auto surface = Drawing::Surface::MakeRasterN32Premul(200, 200);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas paintCanvas(surface.get());
+    paintCanvas.SetDisableFilterCache(true);
+    std::unique_ptr<RSFilterCacheManager> cacheManager = nullptr;
+    NodeId nodeId = 1;
+
+    // 1. null filter
+    DrawableV2::RSEffectDrawableUtils::DrawFilter(&paintCanvas, nullptr, cacheManager, nodeId, false);
+    // 2. drawing filter without an NG render filter
+    auto emptyDrawing = std::make_shared<RSDrawingFilter>();
+    DrawableV2::RSEffectDrawableUtils::DrawFilter(&paintCanvas, emptyDrawing, cacheManager, nodeId, false);
+    // 3. drawing filter with a non-color-matrix NG filter
+    auto blurDrawing = std::make_shared<RSDrawingFilter>();
+    blurDrawing->SetNGRenderFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BLUR));
+    DrawableV2::RSEffectDrawableUtils::DrawFilter(&paintCanvas, blurDrawing, cacheManager, nodeId, false);
+    // 4. drawing filter with a valid COLOR_MATRIX NG filter (generic pipeline)
+    auto ngFilter = MakeColorMatrixNGFilter();
+    SetColorMatrixValue(ngFilter, COLOR_MATRIX_IDENTITY);
+    auto ceDrawing = MakeColorMatrixDrawingFilter(ngFilter);
+    DrawableV2::RSEffectDrawableUtils::DrawFilter(&paintCanvas, ceDrawing, cacheManager, nodeId, false);
+    // The pristine matrix tag is never mutated by the draw.
+    ExpectMatrixEquals(ngFilter->Getter<ColorMatrixMatrixRenderTag>()->Get(), COLOR_MATRIX_IDENTITY);
+}
+
+/**
+ * @tc.name: CoverageColorMatrixOnFilterUpdated
+ * @tc.desc: OnFilterUpdated resets stagingSkipDraw_ and injects the SDF shape (rrect fallback or the
+ *           resolved shape) into a drawing ColorMatrix filter; a non-drawing filter only resets the skip.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, CoverageColorMatrixOnFilterUpdated, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    node.GetMutableRenderProperties().SetBounds(Vector4f(0.f, 0.f, 100.f, 50.f));
+    auto drawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    drawable->stagingSkipDraw_ = true;
+
+    // Non-drawing filter: skip reset happens, no shape injection into a non-drawing filter.
+    auto plainFilter = std::make_shared<RSFilter>();
+    drawable->OnFilterUpdated(node, plainFilter);
+    EXPECT_FALSE(drawable->stagingSkipDraw_);
+
+    // Drawing ColorMatrix filter: the rrect fallback shape is injected into the NG filter.
+    auto ceFilter = MakeColorMatrixNGFilter();
+    auto drawingFilter = MakeColorMatrixDrawingFilter(ceFilter);
+    drawable->stagingSkipDraw_ = true;
+    drawable->OnFilterUpdated(node, drawingFilter);
+    EXPECT_FALSE(drawable->stagingSkipDraw_);
+    auto injected = ceFilter->Getter<ColorMatrixShapeRenderTag>()->Get();
+    ASSERT_NE(injected, nullptr);
+    EXPECT_EQ(injected->GetType(), RSNGEffectType::SDF_RRECT_SHAPE);
+
+    // Drawing ColorMatrix filter with a resolved SDF shape on the properties: that shape is injected.
+    auto sdfShape = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_RRECT_SHAPE);
+    node.GetMutableRenderProperties().SetSDFShape(sdfShape);
+    drawable->OnFilterUpdated(node, drawingFilter);
+    EXPECT_EQ(ceFilter->Getter<ColorMatrixShapeRenderTag>()->Get(),
+        RSPropertyDrawableUtils::GetResolvedSDFShape(node.GetRenderProperties()));
+    node.GetMutableRenderProperties().SetSDFShape(nullptr);
+}
+
+/**
+ * @tc.name: CoverageColorMatrixOnDrawGenericRoute
+ * @tc.desc: OnDraw with a non-color-matrix coverage filter routes through the base RenderFilter
+ *           (generic path) and does not crash on a headless canvas.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, CoverageColorMatrixOnDrawGenericRoute, TestSize.Level1)
+{
+    if (!RSSystemProperties::GetBlurEnabled()) {
+        GTEST_SKIP() << "blur disabled at runtime";
+    }
+    DrawableV2::RSCoverageFilterDrawable drawable;
+    auto blurDrawing = std::make_shared<RSDrawingFilter>();
+    blurDrawing->SetNGRenderFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BLUR));
+    drawable.renderFilter_ = blurDrawing;
+    auto surface = Drawing::Surface::MakeRasterN32Premul(200, 200);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas paintCanvas(surface.get());
+    paintCanvas.SetDisableFilterCache(true);
+    Drawing::Rect rect(0.f, 0.f, 100.f, 60.f);
+    drawable.OnDraw(&paintCanvas, &rect); // generic path, must not crash
+    EXPECT_NE(drawable.renderFilter_, nullptr);
+}
+
+/**
+ * @tc.name: CoverageColorMatrixDrawFilterRepeatedDrawsDoNotCompound
+ * @tc.desc: A COLOR_MATRIX filter draws through the generic pipeline: DrawFilter never folds the
+ *           canvas alpha into the matrix and never modifies the matrix tag, so repeated draws with
+ *           a 0.5 canvas alpha never compound; the canvas alpha is carried by the brushAlpha path
+ *           in RSDrawingFilter::DrawImageRect and stays unchanged across the draw.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, CoverageColorMatrixDrawFilterRepeatedDrawsDoNotCompound, TestSize.Level1)
+{
+    if (!RSSystemProperties::GetBlurEnabled()) {
+        GTEST_SKIP() << "blur disabled at runtime";
+    }
+    auto ngFilter = MakeColorMatrixNGFilter();
+    SetColorMatrixValue(ngFilter, COLOR_MATRIX_IDENTITY);
+    auto drawingFilter = MakeColorMatrixDrawingFilter(ngFilter);
+
+    auto surface = Drawing::Surface::MakeRasterN32Premul(200, 200);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas paintCanvas(surface.get());
+    paintCanvas.SetDisableFilterCache(true);
+    paintCanvas.SetAlpha(0.5f);
+    EXPECT_FLOAT_EQ(paintCanvas.GetAlpha(), 0.5f);
+    std::unique_ptr<RSFilterCacheManager> cacheManager = nullptr;
+
+    DrawableV2::RSEffectDrawableUtils::DrawFilter(&paintCanvas, drawingFilter, cacheManager, 1, false);
+    // The pristine tag is untouched after the first draw.
+    ExpectMatrixEquals(ngFilter->Getter<ColorMatrixMatrixRenderTag>()->Get(), COLOR_MATRIX_IDENTITY);
+    // A second draw reuses the same pristine tag: nothing accumulates across draws.
+    DrawableV2::RSEffectDrawableUtils::DrawFilter(&paintCanvas, drawingFilter, cacheManager, 1, false);
+    ExpectMatrixEquals(ngFilter->Getter<ColorMatrixMatrixRenderTag>()->Get(), COLOR_MATRIX_IDENTITY);
+    // Non-foreground (colorMatrix) draw: the canvas alpha is never reset nor folded.
+    EXPECT_FLOAT_EQ(paintCanvas.GetAlpha(), 0.5f);
+}
+
+/**
+ * @tc.name: CoverageColorMatrixDrawFilterEmptyMatrixDrawsGeneric
+ * @tc.desc: A COLOR_MATRIX filter without a 20-float matrix routes through the generic pipeline like
+ *           any other filter; the pristine matrix tag stays empty, the canvas alpha is untouched and
+ *           drawing does not crash.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, CoverageColorMatrixDrawFilterEmptyMatrixDrawsGeneric, TestSize.Level1)
+{
+    if (!RSSystemProperties::GetBlurEnabled()) {
+        GTEST_SKIP() << "blur disabled at runtime";
+    }
+    auto ngFilter = MakeColorMatrixNGFilter(); // matrix tag unset -> empty vector
+    ASSERT_TRUE(ngFilter->Getter<ColorMatrixMatrixRenderTag>()->Get().empty());
+    auto drawingFilter = MakeColorMatrixDrawingFilter(ngFilter);
+
+    auto surface = Drawing::Surface::MakeRasterN32Premul(200, 200);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas paintCanvas(surface.get());
+    paintCanvas.SetDisableFilterCache(true);
+    paintCanvas.SetAlpha(0.5f);
+    std::unique_ptr<RSFilterCacheManager> cacheManager = nullptr;
+
+    // Empty matrix: still the generic path, the pristine tag is never rewritten.
+    DrawableV2::RSEffectDrawableUtils::DrawFilter(&paintCanvas, drawingFilter, cacheManager, 1, false);
+    EXPECT_TRUE(ngFilter->Getter<ColorMatrixMatrixRenderTag>()->Get().empty());
+    EXPECT_FLOAT_EQ(paintCanvas.GetAlpha(), 0.5f);
+}
+
+/**
+ * @tc.name: CoverageColorMatrixDrawFilterKeepsCanvasAlpha
+ * @tc.desc: A COLOR_MATRIX filter is not a foreground filter, so DrawFilter takes the kNone
+ *           save/restore branch: the canvas alpha is neither folded into the matrix nor reset to
+ *           1.0 — it stays exactly as set before the draw (the alpha is naturally carried to the
+ *           RSDrawingFilter::DrawImageRect brushAlpha path at paste time). The pristine matrix tag
+ *           is never polluted, and a filter whose GE container was never OnSync-built also draws
+ *           through the same path without crashing.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, CoverageColorMatrixDrawFilterKeepsCanvasAlpha, TestSize.Level1)
+{
+    if (!RSSystemProperties::GetBlurEnabled()) {
+        GTEST_SKIP() << "blur disabled at runtime";
+    }
+    auto surface = Drawing::Surface::MakeRasterN32Premul(200, 200);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas paintCanvas(surface.get());
+    paintCanvas.SetDisableFilterCache(true);
+    std::unique_ptr<RSFilterCacheManager> cacheManager = nullptr; // raster -> imageSnapshot branch
+    NodeId nodeId = 1;
+
+    // (a) No OnSync -> GE container not built yet: the generic pipeline still draws without crashing.
+    auto noSyncNgFilter = MakeColorMatrixNGFilter();
+    SetColorMatrixValue(noSyncNgFilter, COLOR_MATRIX_IDENTITY);
+    auto noSyncDrawing = MakeColorMatrixDrawingFilter(noSyncNgFilter);
+    ASSERT_EQ(noSyncDrawing->GetGEContainer(), nullptr);
+    DrawableV2::RSEffectDrawableUtils::DrawFilter(&paintCanvas, noSyncDrawing, cacheManager, nodeId, false);
+    ExpectMatrixEquals(noSyncNgFilter->Getter<ColorMatrixMatrixRenderTag>()->Get(),
+        COLOR_MATRIX_IDENTITY);
+
+    // (b) OnSync-built GE container: the canvas alpha is preserved verbatim (no fold, no reset).
+    auto ngFilter = MakeColorMatrixNGFilter();
+    SetColorMatrixValue(ngFilter, COLOR_MATRIX_IDENTITY);
+    auto drawingFilter = MakeColorMatrixDrawingFilter(ngFilter);
+    drawingFilter->OnSync();
+    ASSERT_NE(drawingFilter->GetGEContainer(), nullptr);
+    paintCanvas.SetAlpha(0.5f);
+    ASSERT_FLOAT_EQ(paintCanvas.GetAlpha(), 0.5f);
+    DrawableV2::RSEffectDrawableUtils::DrawFilter(&paintCanvas, drawingFilter, cacheManager, nodeId, false);
+    EXPECT_FLOAT_EQ(paintCanvas.GetAlpha(), 0.5f);
+    // The pristine matrix tag is not polluted by the draw.
+    ExpectMatrixEquals(ngFilter->Getter<ColorMatrixMatrixRenderTag>()->Get(), COLOR_MATRIX_IDENTITY);
+
+    // (c) Alpha 1.0 draw: equally untouched, tag still pristine.
+    paintCanvas.SetAlpha(1.0f);
+    DrawableV2::RSEffectDrawableUtils::DrawFilter(&paintCanvas, drawingFilter, cacheManager, nodeId, false);
+    EXPECT_FLOAT_EQ(paintCanvas.GetAlpha(), 1.0f);
+    ExpectMatrixEquals(ngFilter->Getter<ColorMatrixMatrixRenderTag>()->Get(), COLOR_MATRIX_IDENTITY);
+}
+
+/**
+ * @tc.name: CoverageColorMatrixDrawFilterGenericRouteAlphaBalanced
+ * @tc.desc: With a null cache manager the raster surface drives the image-snapshot branch. A
+ *           COLOR_MATRIX filter routes through the generic pipeline without crashing; because it
+ *           is not a foreground filter, DrawFilter takes the kNone branch and never modifies the
+ *           canvas alpha (the alpha stays exactly as set before/after the draw) and the pristine
+ *           matrix tag is never polluted; a non-color-matrix filter also routes through the
+ *           generic pipeline without crashing.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, CoverageColorMatrixDrawFilterGenericRouteAlphaBalanced, TestSize.Level1)
+{
+    if (!RSSystemProperties::GetBlurEnabled()) {
+        GTEST_SKIP() << "blur disabled at runtime";
+    }
+    auto surface = Drawing::Surface::MakeRasterN32Premul(200, 200);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas paintCanvas(surface.get());
+    paintCanvas.SetDisableFilterCache(true);
+    std::unique_ptr<RSFilterCacheManager> cacheManager = nullptr; // raster -> imageSnapshot branch
+    NodeId nodeId = 1;
+
+    // COLOR_MATRIX filter: generic pipeline; kNone save/restore branch keeps the canvas alpha intact.
+    auto ngFilter = MakeColorMatrixNGFilter();
+    SetColorMatrixValue(ngFilter, COLOR_MATRIX_IDENTITY);
+    auto ceDrawing = MakeColorMatrixDrawingFilter(ngFilter);
+    paintCanvas.SetAlpha(0.5f);
+    ASSERT_FLOAT_EQ(paintCanvas.GetAlpha(), 0.5f);
+    DrawableV2::RSEffectDrawableUtils::DrawFilter(&paintCanvas, ceDrawing, cacheManager, nodeId, false);
+    // Non-foreground draw: the canvas alpha is never modified in the first place.
+    EXPECT_FLOAT_EQ(paintCanvas.GetAlpha(), 0.5f);
+    ExpectMatrixEquals(ngFilter->Getter<ColorMatrixMatrixRenderTag>()->Get(), COLOR_MATRIX_IDENTITY);
+
+    // A second draw at alpha 1.0 also leaves the alpha balanced and the tag untouched.
+    paintCanvas.SetAlpha(1.0f);
+    DrawableV2::RSEffectDrawableUtils::DrawFilter(&paintCanvas, ceDrawing, cacheManager, nodeId, false);
+    EXPECT_FLOAT_EQ(paintCanvas.GetAlpha(), 1.0f);
+    ExpectMatrixEquals(ngFilter->Getter<ColorMatrixMatrixRenderTag>()->Get(), COLOR_MATRIX_IDENTITY);
+
+    // Non-color-matrix filter: also generic pipeline, no crash, alpha preserved.
+    auto blurDrawing = std::make_shared<RSDrawingFilter>();
+    blurDrawing->SetNGRenderFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BLUR));
+    paintCanvas.SetAlpha(0.5f);
+    DrawableV2::RSEffectDrawableUtils::DrawFilter(&paintCanvas, blurDrawing, cacheManager, nodeId, false);
+    EXPECT_FLOAT_EQ(paintCanvas.GetAlpha(), 0.5f);
+}
+
+/**
+ * @tc.name: CoverageColorMatrixDrawFilterGuardAndSDFShape
+ * @tc.desc: DrawFilter bails out safely on a null canvas / null filter; a COLOR_MATRIX filter that
+ *           carries an SDF shape still routes through the generic pipeline without crashing and
+ *           leaves the pristine matrix tag untouched.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, CoverageColorMatrixDrawFilterGuardAndSDFShape, TestSize.Level1)
+{
+    if (!RSSystemProperties::GetBlurEnabled()) {
+        GTEST_SKIP() << "blur disabled at runtime";
+    }
+    auto ngFilter = MakeColorMatrixNGFilter();
+    SetColorMatrixValue(ngFilter, COLOR_MATRIX_IDENTITY);
+    auto drawingFilter = MakeColorMatrixDrawingFilter(ngFilter);
+    std::unique_ptr<RSFilterCacheManager> cacheManager = nullptr;
+
+    // null canvas guard
+    DrawableV2::RSEffectDrawableUtils::DrawFilter(nullptr, drawingFilter, cacheManager, 1, false);
+
+    auto surface = Drawing::Surface::MakeRasterN32Premul(200, 200);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas paintCanvas(surface.get());
+    paintCanvas.SetDisableFilterCache(true);
+
+    // null filter guard
+    DrawableV2::RSEffectDrawableUtils::DrawFilter(&paintCanvas, nullptr, cacheManager, 1, false);
+
+    // SDF shape carried by the NG filter: generic pipeline, no crash, pristine tag untouched.
+    ngFilter->Setter<ColorMatrixShapeRenderTag>(RSNGRenderShapeBase::Create(RSNGEffectType::SDF_RRECT_SHAPE));
+    DrawableV2::RSEffectDrawableUtils::DrawFilter(&paintCanvas, drawingFilter, cacheManager, 1, false);
+    ExpectMatrixEquals(ngFilter->Getter<ColorMatrixMatrixRenderTag>()->Get(), COLOR_MATRIX_IDENTITY);
+}
+
+/**
+ * @tc.name: CoverageColorMatrixOnFilterUpdatedNullFilter
+ * @tc.desc: OnFilterUpdated with a null filter takes the short-circuit false side of the
+ *           "filter && IsDrawingFilter()" branch: the staging skip flag is still reset and
+ *           nothing is injected; a subsequent update with a drawing ColorMatrix filter still
+ *           injects the SDF shape normally.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, CoverageColorMatrixOnFilterUpdatedNullFilter, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    node.GetMutableRenderProperties().SetBounds(Vector4f(0.f, 0.f, 100.f, 50.f));
+    auto drawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+
+    // Null filter: only the skip reset happens, no crash, no shape injection.
+    drawable->stagingSkipDraw_ = true;
+    drawable->OnFilterUpdated(node, nullptr);
+    EXPECT_FALSE(drawable->stagingSkipDraw_);
+
+    // A follow-up update with a drawing ColorMatrix filter still injects the fallback SDF shape.
+    auto ceFilter = MakeColorMatrixNGFilter();
+    auto drawingFilter = MakeColorMatrixDrawingFilter(ceFilter);
+    drawable->OnFilterUpdated(node, drawingFilter);
+    EXPECT_FALSE(drawable->stagingSkipDraw_);
+    auto injected = ceFilter->Getter<ColorMatrixShapeRenderTag>()->Get();
+    ASSERT_NE(injected, nullptr);
+    EXPECT_EQ(injected->GetType(), RSNGEffectType::SDF_RRECT_SHAPE);
+}
+
 } // namespace OHOS::Rosen

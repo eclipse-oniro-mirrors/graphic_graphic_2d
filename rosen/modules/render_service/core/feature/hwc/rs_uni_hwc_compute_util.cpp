@@ -833,6 +833,7 @@ bool RSUniHwcComputeUtil::IsBlendNeedChildNode(RSRenderNode& node)
         property.GetShadowColorStrategy() != SHADOW_COLOR_STRATEGY::COLOR_STRATEGY_NONE ||
         property.GetCompositingFilter() != nullptr ||
         property.GetColorNGFilter() != nullptr ||
+        property.GetCoverageFilter() != nullptr ||
         property.GetLinearGradientBlurPara() != nullptr ||
         property.IsNGBlenderValid() ||
         property.IsWaterRippleValid() ||
