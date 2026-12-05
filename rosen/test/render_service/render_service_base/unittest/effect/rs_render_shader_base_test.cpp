@@ -1224,8 +1224,10 @@ HWTEST_F(RSNGRenderShaderBaseTest, RefreshCacheSkipInterval_PerEffect_UpdatesInt
     ASSERT_EQ(config->perEffectPolicies.size(), 2u);
     auto store = ge->GetCacheStore();
     ASSERT_NE(store, nullptr);
-    const auto& key0 = config->perEffectPolicies[0].key;
-    const auto& key1 = config->perEffectPolicies[1].key;
+    // Copy the keys: push_back below may reallocate perEffectPolicies and
+    // invalidate references into the old storage.
+    const auto key0 = config->perEffectPolicies[0].key;
+    const auto key1 = config->perEffectPolicies[1].key;
     EXPECT_EQ(store->GetEffectSkipPolicy(key0).skipInterval, 3u);
     EXPECT_EQ(store->GetEffectSkipPolicy(key1).skipInterval, 4u);
     store->GetEffectCache(key0)->valid = true;
