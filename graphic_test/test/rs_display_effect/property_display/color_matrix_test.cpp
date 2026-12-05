@@ -120,6 +120,7 @@ public:
 /*
  * SetCoverageNGFilter + CreateNGColorEffectFilter (colorMatrix NG path): single merged screenshot
  * covering every color matrix scenario.
+ *   Block 1 (top-left, y = 10..490): 3x3 grid, each node with a different color matrix.
  *   Block 2 (y = 520..1700): five alpha rows, each row holds three identical nodes left to right:
  *     node 0 is the opaque reference (alpha = 1.0, no color matrix), node 1 has alpha = 0.3 without
  *     a color matrix, node 2 has alpha = 0.3 with the RGB scale color matrix. The five rows cover

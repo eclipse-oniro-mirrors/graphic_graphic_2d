@@ -74,7 +74,6 @@ void RSColorFilterDrawable::OnSync()
     }
     filter_ = std::move(stagingFilter_);
     colorNGFilter_ = std::move(stagingColorNGFilter_);
-    isColorMatrixFilter_ = stagingIsColorMatrixFilter_;
     if (colorNGFilter_) {
         RSNGRenderFilterHelper::GenerateGEVisualEffect(colorNGFilter_);
         auto visualEffectContainer = std::make_shared<Drawing::GEVisualEffectContainer>();

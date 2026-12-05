@@ -150,5 +150,4 @@ HWTEST_F(RSCompositingFilterModifierNGTypeTest, SetColorNGFilterNullptr, TestSiz
     modifier->SetColorNGFilter(nullptr);
     EXPECT_EQ(modifier->GetColorNGFilter(), nullptr);
 }
-
 } // namespace OHOS::Rosen
