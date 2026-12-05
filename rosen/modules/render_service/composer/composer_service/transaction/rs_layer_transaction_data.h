@@ -40,6 +40,8 @@ struct ComposerScreenInfo {
     float samplingTranslateY = 0.f;
     float samplingScale = 1.f;
     ScreenSamplingMode samplingMode = ScreenSamplingMode::DEVICE_DSS;
+    // DrawLayers skips ROG post-scale when true
+    bool skipRogPostScale = false;
     RectI activeRect;
     RectI maskRect;
     RectI reviseRect;

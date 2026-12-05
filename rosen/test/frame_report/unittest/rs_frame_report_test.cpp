@@ -204,7 +204,7 @@ HWTEST_F(RsFrameReportTest, ReportUnmarshalData001, TestSize.Level1)
 HWTEST_F(RsFrameReportTest, ReportWindowInfo001, TestSize.Level1)
 {
     RsFrameReport::isInit.store(false);
-    RsFrameReport::mSetFrontWindowStatusHuawei = nullptr;
+    RsFrameReport::mSetFrontWindowStatusHUAWEI = nullptr;
     RsFrameReport::ReportWindowInfo(false, "com.test.app");
     EXPECT_TRUE(RsFrameReport::isInit.load());
 }
@@ -244,7 +244,7 @@ HWTEST_F(RsFrameReportTest, VkHandleDeleter001, TestSize.Level1)
 HWTEST_F(RsFrameReportTest, GetSetFrontWindowStatus, TestSize.Level1)
 {
     RsFrameReport::vkGetDeviceProcAddr = nullptr;
-    bool result = RsFrameReport::GetSetFrontWindowStatusHuawei();
+    bool result = RsFrameReport::GetSetFrontWindowStatusHUAWEI();
     EXPECT_FALSE(result);
     RsFrameReport::isInit.store(false);
     RsFrameReport::InitializeVulkanExtensions();
@@ -376,10 +376,10 @@ HWTEST_F(RsFrameReportTest, GetVulkanFunctionPointersByInstance001, TestSize.Lev
 HWTEST_F(RsFrameReportTest, InitializeVulkanExtensions001, TestSize.Level1)
 {
     RsFrameReport::isInit.store(true);
-    RsFrameReport::mSetFrontWindowStatusHuawei = nullptr;
+    RsFrameReport::mSetFrontWindowStatusHUAWEI = nullptr;
     EXPECT_TRUE(RsFrameReport::InitializeVulkanExtensions());
     RsFrameReport::isInit.store(true);
-    RsFrameReport::mSetFrontWindowStatusHuawei = reinterpret_cast<PFN_vkSetFrontWindowStatusHuawei>(0x1234);
+    RsFrameReport::mSetFrontWindowStatusHUAWEI = reinterpret_cast<PFN_vkSetFrontWindowStatusHUAWEI>(0x1234);
     EXPECT_TRUE(RsFrameReport::InitializeVulkanExtensions());
 }
  

@@ -150,6 +150,6 @@ ohos_prebuilt_etc("VkLayer_Trace3D_json") {
   source = "trace3d/VkLayer_Trace3D.json"
   part_name = "graphic_2d"
   subsystem_name = "graphic"
-  module_install_dir = "etc/vulkan/implicit_layer.d"
+  module_install_dir = "etc/vulkan/trace3d/vulkan/implicit_layer.d"
 }
 ## Build VkLayer_Trace3D.json }}}

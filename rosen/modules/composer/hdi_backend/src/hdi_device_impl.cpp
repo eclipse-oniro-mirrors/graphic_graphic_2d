@@ -826,9 +826,20 @@ int32_t HdiDeviceImpl::RegHwcEventCallback(const RSHwcEventCallback& callback, v
     return g_composer->RegHwcEventCallback(callback, data);
 }
 
-int32_t HdiDeviceImpl::GetDisplayClientTargetProperty(uint32_t screenId, int32_t& pixelFormat, int32_t& dataspace)
+int32_t HdiDeviceImpl::GetDisplayClientTargetProperty(uint32_t screenId, int32_t& pixelFormat, int32_t& dataspace,
+    uint32_t& width, uint32_t& height)
 {
+    if (g_composer_v6 != nullptr) {
+        ClientTargetPropertyInfo info{pixelFormat, dataspace, width, height};
+        auto ret = g_composer_v6->GetDisplayClientTargetPropertyInfo(screenId, info);
+        pixelFormat = info.pixelFormat;
+        dataspace = info.dataspace;
+        width = info.width;
+        height = info.height;
+        return ret;
+    }
     CHECK_FUNC(g_composer);
+    // width/height out-params not yet provided by the underlying HDI interface; leave them unchanged.
     return g_composer->GetDisplayClientTargetProperty(screenId, pixelFormat, dataspace);
 }
 
