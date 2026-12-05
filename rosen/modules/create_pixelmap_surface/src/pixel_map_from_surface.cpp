@@ -110,7 +110,7 @@ static bool IsSurfaceBufferIntegrityValid(const sptr<SurfaceBuffer>& surfaceBuff
 }
 
 // LCOV_EXCL_START
-static sptr<SurfaceBuffer> LocalDmaMemAlloc(const uint32_t &width, const uint32_t &height,
+static sptr<SurfaceBuffer> AllocPixelMapDmaBuffer(const uint32_t &width, const uint32_t &height,
     const std::unique_ptr<Media::PixelMap>& pixelmap)
 {
 #if defined(_WIN32) || defined(_APPLE) || defined(A_PLATFORM) || defined(IOS_PLATFORM)
@@ -185,7 +185,7 @@ void DmaMem::ReleaseGLMemory()
 sptr<SurfaceBuffer> DmaMem::DmaMemAlloc(const uint32_t &width, const uint32_t &height,
     const std::unique_ptr<Media::PixelMap>& pixelmap)
 {
-    return LocalDmaMemAlloc(width, height, pixelmap);
+    return AllocPixelMapDmaBuffer(width, height, pixelmap);
 }
 
 sk_sp<SkSurface> DmaMem::GetSkSurfaceFromSurfaceBuffer(GrRecordingContext *context, sptr<SurfaceBuffer> surfaceBuffer)
@@ -264,16 +264,18 @@ private:
     void Clear() noexcept;
 #if defined(RS_ENABLE_VK)
     static void DeleteVkImage(void *context);
-    std::unique_ptr<OHOS::Media::PixelMap> GetPixelMapForVK(const OHOS::Media::Rect &srcRect);
+    // Source is surfaceBuffer_ (the caller's buffer); target is the DMA buffer behind the output PixelMap.
+    std::unique_ptr<OHOS::Media::PixelMap> ConvertToPixelMapVK(const OHOS::Media::Rect &srcRect);
 #endif
     std::unique_ptr<OHOS::Media::PixelMap> CreateForVK(
         const sptr<SurfaceBuffer> &surfaceBuffer, const OHOS::Media::Rect &srcRect);
-    void CanvasDrawImageRect(const Drawing::Paint& paint, const std::shared_ptr<Drawing::Image> &drawingImage,
-        const Drawing::Rect &srcDrawRect, const Drawing::Rect &dstRect, std::shared_ptr<Drawing::Canvas> &canvas);
-    bool CanvasDrawImage(const std::shared_ptr<Drawing::Image> &drawingImage, const OHOS::Media::Rect &srcRect,
+    void DrawImageRegion(const Drawing::Paint& paint, const std::shared_ptr<Drawing::Image> &sourceImage,
+        const Drawing::Rect &srcRegion, const Drawing::Rect &dstRegion, std::shared_ptr<Drawing::Canvas> &canvas);
+    // Applies the surface transform, then draws srcRect of the source to the whole canvas.
+    bool DrawSourceWithTransform(const std::shared_ptr<Drawing::Image> &sourceImage, const OHOS::Media::Rect &srcRect,
         std::shared_ptr<Drawing::Canvas> &canvas);
-    void CanvasDrawImageByShader(const std::shared_ptr<Drawing::Image> &drawingImage,
-        const Drawing::Rect &srcDrawRect, const Drawing::Rect &dstRect, std::shared_ptr<Drawing::Canvas> &canvas);
+    void DrawImageRegionByShader(const std::shared_ptr<Drawing::Image> &sourceImage,
+        const Drawing::Rect &srcRegion, const Drawing::Rect &dstRegion, std::shared_ptr<Drawing::Canvas> &canvas);
     void CreateMatrixBySurface(Drawing::Matrix& matrix, const OHOS::Media::Rect &srcRect);
     void ResetRotation90(Drawing::Matrix& matrix, const OHOS::Media::Rect &srcRect);
     void ResetRotation180(Drawing::Matrix& matrix, const OHOS::Media::Rect &srcRect);
@@ -286,10 +288,12 @@ private:
     void ResetFlipVerticalRot180(Drawing::Matrix& matrix, const OHOS::Media::Rect &srcRect);
     void ResetFlipHorizontalRot270(Drawing::Matrix& matrix, const OHOS::Media::Rect &srcRect);
     void ResetFlipVerticalRot270(Drawing::Matrix& matrix, const OHOS::Media::Rect &srcRect);
-    bool DrawImageRectVK(const std::shared_ptr<Drawing::Image> &drawingImage,
-        OHNativeWindowBuffer *nativeWindowBufferTmp, const sptr<SurfaceBuffer> &surfaceBufferTmp,
+    // Wraps the target buffer as a render target and draws the source image into it.
+    bool DrawToPixelMapBufferVK(const std::shared_ptr<Drawing::Image> &sourceImage,
+        OHNativeWindowBuffer *targetWindowBuffer, const sptr<SurfaceBuffer> &targetBuffer,
         const OHOS::Media::Rect &srcRect);
-    std::shared_ptr<Drawing::Image> CreateDrawingImage();
+    // Imports surfaceBuffer_ into Vulkan and wraps it as an image that can be sampled.
+    std::shared_ptr<Drawing::Image> ImportSourceImageVK();
 
     sptr<SurfaceBuffer> surfaceBuffer_ = nullptr;
     OHNativeWindowBuffer *nativeWindowBuffer_ = nullptr;
@@ -307,7 +311,7 @@ private:
         const sptr<SurfaceBuffer> &surfaceBuffer, const OHOS::Media::Rect &srcRect);
 
 #if defined(RS_ENABLE_VK)
-    mutable Drawing::BackendTexture backendTexture_ = {};
+    mutable Drawing::BackendTexture sourceTexture_ = {};
 #endif
 };
 
@@ -455,38 +459,38 @@ void PixelMapFromSurface::DeleteVkImage(void *context)
 }
 #endif
 
-void PixelMapFromSurface::CanvasDrawImageRect(const Drawing::Paint& paint,
-    const std::shared_ptr<Drawing::Image> &drawingImage, const Drawing::Rect &srcDrawRect,
-    const Drawing::Rect &dstRect, std::shared_ptr<Drawing::Canvas> &canvas)
+void PixelMapFromSurface::DrawImageRegion(const Drawing::Paint& paint,
+    const std::shared_ptr<Drawing::Image> &sourceImage, const Drawing::Rect &srcRegion,
+    const Drawing::Rect &dstRegion, std::shared_ptr<Drawing::Canvas> &canvas)
 {
 #if defined(RS_ENABLE_VK)
     canvas->AttachPaint(paint);
-    canvas->DrawImageRect(*drawingImage, srcDrawRect, dstRect,
+    canvas->DrawImageRect(*sourceImage, srcRegion, dstRegion,
         Drawing::SamplingOptions(Drawing::FilterMode::NEAREST),
         Drawing::SrcRectConstraint::STRICT_SRC_RECT_CONSTRAINT);
 #endif
 }
 
 // Draws P010/RGBA_1010102 content through an image shader so it can be converted to sRGB. The shader
-// matrix only maps srcDrawRect to dstRect; the surface transform is already on the canvas.
-void PixelMapFromSurface::CanvasDrawImageByShader(const std::shared_ptr<Drawing::Image> &drawingImage,
-    const Drawing::Rect &srcDrawRect, const Drawing::Rect &dstRect, std::shared_ptr<Drawing::Canvas> &canvas)
+// matrix only maps srcRegion to dstRegion; the surface transform is already on the canvas.
+void PixelMapFromSurface::DrawImageRegionByShader(const std::shared_ptr<Drawing::Image> &sourceImage,
+    const Drawing::Rect &srcRegion, const Drawing::Rect &dstRegion, std::shared_ptr<Drawing::Canvas> &canvas)
 {
 #if defined(RS_ENABLE_VK)
     Drawing::Paint paint;
     paint.SetStyle(Drawing::Paint::PaintStyle::PAINT_FILL);
-    auto sx = dstRect.GetWidth() / srcDrawRect.GetWidth();
-    auto sy = dstRect.GetHeight() / srcDrawRect.GetHeight();
-    auto tx = dstRect.GetLeft() - srcDrawRect.GetLeft() * sx;
-    auto ty = dstRect.GetTop() - srcDrawRect.GetTop() * sy;
+    auto sx = dstRegion.GetWidth() / srcRegion.GetWidth();
+    auto sy = dstRegion.GetHeight() / srcRegion.GetHeight();
+    auto tx = dstRegion.GetLeft() - srcRegion.GetLeft() * sx;
+    auto ty = dstRegion.GetTop() - srcRegion.GetTop() * sy;
     Drawing::Matrix shaderMatrix;
     shaderMatrix.SetScaleTranslate(sx, sy, tx, ty);
 
-    auto imageShader = Drawing::ShaderEffect::CreateImageShader(*drawingImage, Drawing::TileMode::CLAMP,
+    auto imageShader = Drawing::ShaderEffect::CreateImageShader(*sourceImage, Drawing::TileMode::CLAMP,
         Drawing::TileMode::CLAMP, Drawing::SamplingOptions(Drawing::FilterMode::NEAREST), shaderMatrix);
     if (!imageShader) {
-        RS_LOGE("[PixelMapFromSurface] CanvasDrawImage CreateImageShader fail");
-        CanvasDrawImageRect(paint, drawingImage, srcDrawRect, dstRect, canvas);
+        RS_LOGE("[PixelMapFromSurface] DrawImageRegionByShader CreateImageShader fail");
+        DrawImageRegion(paint, sourceImage, srcRegion, dstRegion, canvas);
         return;
     }
 #ifdef USE_VIDEO_PROCESSING_ENGINE
@@ -494,44 +498,44 @@ void PixelMapFromSurface::CanvasDrawImageByShader(const std::shared_ptr<Drawing:
     auto targetColorSpace = GRAPHIC_COLOR_GAMUT_SRGB;
     if (!RSColorSpaceConvert::Instance().ColorSpaceConvertor(imageShader, sfBuffer, paint, targetColorSpace, 0,
         DynamicRangeMode::STANDARD)) {
-        RS_LOGE("[PixelMapFromSurface] CanvasDrawImage ColorSpaceConvertor fail");
-        CanvasDrawImageRect(paint, drawingImage, srcDrawRect, dstRect, canvas);
+        RS_LOGE("[PixelMapFromSurface] DrawImageRegionByShader ColorSpaceConvertor fail");
+        DrawImageRegion(paint, sourceImage, srcRegion, dstRegion, canvas);
         return;
     }
 #endif // USE_VIDEO_PROCESSING_ENGINE
     canvas->AttachPaint(paint);
-    canvas->DrawRect(dstRect);
+    canvas->DrawRect(dstRegion);
 #endif
 }
 
-bool PixelMapFromSurface::CanvasDrawImage(const std::shared_ptr<Drawing::Image> &drawingImage,
+bool PixelMapFromSurface::DrawSourceWithTransform(const std::shared_ptr<Drawing::Image> &sourceImage,
     const OHOS::Media::Rect &srcRect, std::shared_ptr<Drawing::Canvas> &canvas)
 {
 #if defined(RS_ENABLE_VK)
 
-    RS_LOGD("CanvasDrawImage IN");
+    RS_LOGD("DrawSourceWithTransform IN");
     RS_LOGD("canvas width: %{public}d, height: %{public}d",
         canvas->GetWidth(), canvas->GetHeight());
 
-    Drawing::Rect srcDrawRect = Drawing::Rect(srcRect.left, srcRect.top, srcRect.width, srcRect.height);
-    Drawing::Rect dstRect = Drawing::Rect(0, 0, srcRect.width, srcRect.height);
+    Drawing::Rect srcRegion = Drawing::Rect(srcRect.left, srcRect.top, srcRect.width, srcRect.height);
+    Drawing::Rect dstRegion = Drawing::Rect(0, 0, srcRect.width, srcRect.height);
 
     // the surface transform (rotation/flip) applies to every format, including the shader path below
-    Drawing::Matrix matrix;
-    CreateMatrixBySurface(matrix, srcRect);
-    canvas->ConcatMatrix(matrix);
+    Drawing::Matrix transformMatrix;
+    CreateMatrixBySurface(transformMatrix, srcRect);
+    canvas->ConcatMatrix(transformMatrix);
     GraphicPixelFormat pixelFormat = static_cast<GraphicPixelFormat>(surfaceBuffer_->GetFormat());
     if (pixelFormat == GRAPHIC_PIXEL_FMT_YCBCR_P010 || pixelFormat == GRAPHIC_PIXEL_FMT_YCRCB_P010 ||
         pixelFormat == GRAPHIC_PIXEL_FMT_RGBA_1010102) {
-        if (ROSEN_LE(srcDrawRect.GetWidth(), 0.0f) || ROSEN_LE(srcDrawRect.GetHeight(), 0.0f)) {
-            RS_LOGE("[PixelMapFromSurface] CanvasDrawImage srcRect width or height is invalid");
+        if (ROSEN_LE(srcRegion.GetWidth(), 0.0f) || ROSEN_LE(srcRegion.GetHeight(), 0.0f)) {
+            RS_LOGE("[PixelMapFromSurface] DrawSourceWithTransform srcRect width or height is invalid");
             return false;
         }
-        CanvasDrawImageByShader(drawingImage, srcDrawRect, dstRect, canvas);
+        DrawImageRegionByShader(sourceImage, srcRegion, dstRegion, canvas);
     } else {
         Drawing::Paint paint;
         paint.SetStyle(Drawing::Paint::PaintStyle::PAINT_FILL);
-        CanvasDrawImageRect(paint, drawingImage, srcDrawRect, dstRect, canvas);
+        DrawImageRegion(paint, sourceImage, srcRegion, dstRegion, canvas);
     }
     return true;
 #else
@@ -539,24 +543,24 @@ bool PixelMapFromSurface::CanvasDrawImage(const std::shared_ptr<Drawing::Image> 
 #endif
 }
 
-bool PixelMapFromSurface::DrawImageRectVK(const std::shared_ptr<Drawing::Image> &drawingImage,
-    OHNativeWindowBuffer *nativeWindowBufferTmp, const sptr<SurfaceBuffer> &surfaceBufferTmp,
+bool PixelMapFromSurface::DrawToPixelMapBufferVK(const std::shared_ptr<Drawing::Image> &sourceImage,
+    OHNativeWindowBuffer *targetWindowBuffer, const sptr<SurfaceBuffer> &targetBuffer,
     const OHOS::Media::Rect &srcRect)
 {
 #if defined(RS_ENABLE_VK)
-    ScopedBytrace trace1(__func__);
+    ScopedBytrace trace(__func__);
     auto renderContext = RSBackgroundThread::Instance().GetRenderContext();
     if (renderContext == nullptr) {
-        RS_LOGE("DrawImageRectVK renderContext is null");
+        RS_LOGE("DrawToPixelMapBufferVK renderContext is null");
         return false;
     }
-    Drawing::BackendTexture backendTextureTmp = NativeBufferUtils::MakeBackendTextureFromNativeBuffer(
+    Drawing::BackendTexture targetTexture = NativeBufferUtils::MakeBackendTextureFromNativeBuffer(
         RsVulkanContext::Get(renderContext->GetType()).GetRsVulkanInterface(),
-        nativeWindowBufferTmp, surfaceBufferTmp->GetWidth(), surfaceBufferTmp->GetHeight());
-    if (!backendTextureTmp.IsValid()) {
+        targetWindowBuffer, targetBuffer->GetWidth(), targetBuffer->GetHeight());
+    if (!targetTexture.IsValid()) {
         return false;
     }
-    auto vkTextureInfo = backendTextureTmp.GetTextureInfo().GetVKTextureInfo();
+    auto vkTextureInfo = targetTexture.GetTextureInfo().GetVKTextureInfo();
     if (vkTextureInfo == nullptr) {
         return false;
     }
@@ -565,47 +569,47 @@ bool PixelMapFromSurface::DrawImageRectVK(const std::shared_ptr<Drawing::Image> 
     auto cleanUpHelper = new NativeBufferUtils::VulkanCleanupHelper(
         RsVulkanContext::Get(renderContext->GetType()).GetRsVulkanInterface(),
         vkTextureInfo->vkImage, vkTextureInfo->vkAlloc.memory);
-    std::shared_ptr<Drawing::Surface> drawingSurface = Drawing::Surface::MakeFromBackendTexture(
+    std::shared_ptr<Drawing::Surface> targetSurface = Drawing::Surface::MakeFromBackendTexture(
         RSBackgroundThread::Instance().GetShareGPUContext().get(),
-        backendTextureTmp.GetTextureInfo(),
+        targetTexture.GetTextureInfo(),
         Drawing::TextureOrigin::TOP_LEFT,
         1, Drawing::ColorType::COLORTYPE_RGBA_8888, nullptr,
         PixelMapFromSurface::DeleteVkImage, cleanUpHelper);
-    if (drawingSurface == nullptr) {
+    if (targetSurface == nullptr) {
         return false;
     }
-    auto canvas = drawingSurface->GetCanvas();
+    auto canvas = targetSurface->GetCanvas();
     if (canvas == nullptr) {
         return false;
     }
-    if (!CanvasDrawImage(drawingImage, srcRect, canvas)) {
+    if (!DrawSourceWithTransform(sourceImage, srcRect, canvas)) {
         return false;
     }
-    ScopedBytrace trace2("FlushAndSubmit");
-    drawingSurface->FlushAndSubmit(true);
+    ScopedBytrace flushTrace("FlushAndSubmit");
+    targetSurface->FlushAndSubmit(true);
     return true;
 #else
     return false;
 #endif
 }
 
-std::shared_ptr<Drawing::Image> PixelMapFromSurface::CreateDrawingImage()
+std::shared_ptr<Drawing::Image> PixelMapFromSurface::ImportSourceImageVK()
 {
 #if defined(RS_ENABLE_VK) && defined(RS_ENABLE_UNI_RENDER)
     ScopedBytrace trace(__func__);
     auto renderContext = RSBackgroundThread::Instance().GetRenderContext();
     if (renderContext == nullptr) {
-        RS_LOGE("CreateDrawingImage renderContext is null");
+        RS_LOGE("ImportSourceImageVK renderContext is null");
         return nullptr;
     }
-    backendTexture_ = NativeBufferUtils::MakeBackendTextureFromNativeBuffer(
+    sourceTexture_ = NativeBufferUtils::MakeBackendTextureFromNativeBuffer(
         RsVulkanContext::Get(renderContext->GetType()).GetRsVulkanInterface(),
         nativeWindowBuffer_, surfaceBuffer_->GetWidth(), surfaceBuffer_->GetHeight());
-    if (!backendTexture_.IsValid()) {
-        RS_LOGE("make backendTexture fail");
+    if (!sourceTexture_.IsValid()) {
+        RS_LOGE("make source texture fail");
         return nullptr;
     }
-    auto vkTextureInfo = backendTexture_.GetTextureInfo().GetVKTextureInfo();
+    auto vkTextureInfo = sourceTexture_.GetTextureInfo().GetVKTextureInfo();
     if (!vkTextureInfo) {
         RS_LOGE("make vkTextureInfo fail");
         return nullptr;
@@ -617,20 +621,20 @@ std::shared_ptr<Drawing::Image> PixelMapFromSurface::CreateDrawingImage()
             vkTextureInfo->vkImage, vkTextureInfo->vkAlloc.memory);
     Drawing::BitmapFormat bitmapFormat = { GetColorTypeFromVKFormat(vkTextureInfo->format),
         Drawing::AlphaType::ALPHATYPE_PREMUL };
-    std::shared_ptr<Drawing::Image> drawingImage = std::make_shared<Drawing::Image>();
-    if (!drawingImage) {
-        RS_LOGE("make drawingImage fail");
+    std::shared_ptr<Drawing::Image> sourceImage = std::make_shared<Drawing::Image>();
+    if (!sourceImage) {
+        RS_LOGE("make sourceImage fail");
         cleanUpHelper->UnRef();
         return nullptr;
     }
 
-    if (!drawingImage->BuildFromTexture(*(RSBackgroundThread::Instance().GetShareGPUContext().get()),
-        backendTexture_.GetTextureInfo(), Drawing::TextureOrigin::TOP_LEFT, bitmapFormat, nullptr,
+    if (!sourceImage->BuildFromTexture(*(RSBackgroundThread::Instance().GetShareGPUContext().get()),
+        sourceTexture_.GetTextureInfo(), Drawing::TextureOrigin::TOP_LEFT, bitmapFormat, nullptr,
         NativeBufferUtils::DeleteVkImage, cleanUpHelper)) {
-        RS_LOGE("drawingImage BuildFromTexture fail");
+        RS_LOGE("sourceImage BuildFromTexture fail");
         return nullptr;
     }
-    return drawingImage;
+    return sourceImage;
 #else
     return nullptr;
 #endif
@@ -643,60 +647,60 @@ std::unique_ptr<OHOS::Media::PixelMap> PixelMapFromSurface::CreateForVK(const sp
     ScopedBytrace trace(__func__);
     surfaceBuffer_ = surfaceBuffer;
     nativeWindowBuffer_ = CreateNativeWindowBufferFromSurfaceBuffer(&surfaceBuffer_);
-    return GetPixelMapForVK(srcRect);
+    return ConvertToPixelMapVK(srcRect);
 #else
     return nullptr;
 #endif
 }
 
 #if defined(RS_ENABLE_VK)
-std::unique_ptr<OHOS::Media::PixelMap> PixelMapFromSurface::GetPixelMapForVK(const OHOS::Media::Rect &srcRect)
+std::unique_ptr<OHOS::Media::PixelMap> PixelMapFromSurface::ConvertToPixelMapVK(const OHOS::Media::Rect &srcRect)
 {
     if (!nativeWindowBuffer_ || !surfaceBuffer_) {
-        RS_LOGE("GetPixelMapForVK nativeWindowBuffer_ or surfaceBuffer_ is null");
+        RS_LOGE("ConvertToPixelMapVK nativeWindowBuffer_ or surfaceBuffer_ is null");
         return nullptr;
     }
 
-    std::shared_ptr<Drawing::Image> drawingImage = CreateDrawingImage();
-    if (!drawingImage) {
+    std::shared_ptr<Drawing::Image> sourceImage = ImportSourceImageVK();
+    if (!sourceImage) {
         return nullptr;
     }
 
-    int32_t tmpWidth = srcRect.width;
-    int32_t tmpHeight = srcRect.height;
+    int32_t outputWidth = srcRect.width;
+    int32_t outputHeight = srcRect.height;
     if (ShouldSwapDimensions() && transformEnabled_) {
-        tmpWidth = srcRect.height;
-        tmpHeight = srcRect.width;
+        outputWidth = srcRect.height;
+        outputHeight = srcRect.width;
     }
     InitializationOptions options;
-    options.size.width = tmpWidth;
-    options.size.height = tmpHeight;
+    options.size.width = outputWidth;
+    options.size.height = outputHeight;
     options.srcPixelFormat = PixelFormat::RGBA_8888;
     options.pixelFormat = PixelFormat::RGBA_8888;
     auto pixelMap = PixelMap::Create(options);
     if (!pixelMap) {
-        RS_LOGE("create pixelMap fail in GetPixcelMapForVK");
+        RS_LOGE("create pixelMap fail in ConvertToPixelMapVK");
         return nullptr;
     }
 
-    sptr<SurfaceBuffer> surfaceBufferTmp = LocalDmaMemAlloc(tmpWidth, tmpHeight, pixelMap);
-    if (!surfaceBufferTmp) {
-        RS_LOGE("LocalDmaMemAlloc fail");
+    sptr<SurfaceBuffer> targetBuffer = AllocPixelMapDmaBuffer(outputWidth, outputHeight, pixelMap);
+    if (!targetBuffer) {
+        RS_LOGE("AllocPixelMapDmaBuffer fail");
         return nullptr;
     }
 
-    OHNativeWindowBuffer *nativeWindowBufferTmp = CreateNativeWindowBufferFromSurfaceBuffer(&surfaceBufferTmp);
-    if (!nativeWindowBufferTmp) {
+    OHNativeWindowBuffer *targetWindowBuffer = CreateNativeWindowBufferFromSurfaceBuffer(&targetBuffer);
+    if (!targetWindowBuffer) {
         RS_LOGE("CreateNativeWindowBufferFromSurfaceBuffer fail");
         return nullptr;
     }
 
-    if (!DrawImageRectVK(drawingImage, nativeWindowBufferTmp, surfaceBufferTmp, srcRect)) {
-        DestroyNativeWindowBuffer(nativeWindowBufferTmp);
-        RS_LOGE("DrawImageRectVK fail");
+    if (!DrawToPixelMapBufferVK(sourceImage, targetWindowBuffer, targetBuffer, srcRect)) {
+        DestroyNativeWindowBuffer(targetWindowBuffer);
+        RS_LOGE("DrawToPixelMapBufferVK fail");
         return nullptr;
     }
-    DestroyNativeWindowBuffer(nativeWindowBufferTmp);
+    DestroyNativeWindowBuffer(targetWindowBuffer);
     return pixelMap;
 }
 #endif
