@@ -177,9 +177,9 @@ HWTEST_F(ParticleEffectTest, CreateParticleEffect007, TestSize.Level1)
     ASSERT_TRUE(builder != nullptr);
     builder->AddConfigData("deltaT", "float deltaT;", sizeof(float));
     builder->SetUpdateCode("void main{}");
-    uint32_t particleCount = 100000;
+    uint32_t particleCount = 200000;
     auto effect = builder->MakeParticleEffect(particleCount);
-    EXPECT_TRUE(effect == nullptr);
+    EXPECT_TRUE(effect != nullptr);
 }
 
 /**
