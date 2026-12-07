@@ -4592,6 +4592,56 @@ HWTEST_F(RSPropertiesTest, GetCoverageFilterClearedWhenFilterRemoved, TestSize.L
 }
 
 /**
+ * @tc.name: OnApplyModifiersCoverageFilterValidityFlip
+ * @tc.desc: OnApplyModifiers only triggers UpdateFilter on geoDirty when coverage filter validity changes.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPropertiesTest, OnApplyModifiersCoverageFilterValidityFlip, TestSize.Level1)
+{
+    RSProperties properties;
+    auto zeroPercent = RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT);
+    ASSERT_NE(zeroPercent, nullptr);
+    properties.SetCoverageNGFilter(zeroPercent);
+    properties.OnApplyModifiers();
+    EXPECT_EQ(properties.GetCoverageFilter(), nullptr);
+    EXPECT_FALSE(properties.needFilter_);
+
+    // Residual all-zero PIXEL_STRETCH_PERCENT must not trigger UpdateFilter on geoDirty.
+    properties.GetEffectProperties().GetNodesEffect().useEffect_ = true;
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+    properties.OnApplyModifiers();
+    EXPECT_FALSE(properties.needFilter_);
+    properties.GetEffectProperties().GetNodesEffect().useEffect_ = false;
+
+    // Non-zero PIXEL_STRETCH_PERCENT becomes valid when finite non-empty bounds arrive.
+    auto validPercent = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
+    ASSERT_NE(validPercent, nullptr);
+    validPercent->Setter<PixelStretchPercentLeftRenderTag>(-0.1f);
+    properties.SetBounds(Vector4f(0.f, 0.f, 0.f, 0.f));
+    properties.SetCoverageNGFilter(validPercent);
+    properties.OnApplyModifiers();
+    EXPECT_EQ(properties.GetCoverageFilter(), nullptr);
+
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+    properties.OnApplyModifiers();
+    auto generated = properties.GetCoverageFilter();
+    ASSERT_NE(generated, nullptr);
+    EXPECT_TRUE(properties.needFilter_);
+
+    // Resizing while staying valid must not re-run UpdateFilter.
+    properties.SetBounds(Vector4f(0.f, 0.f, 200.f, 200.f));
+    properties.OnApplyModifiers();
+    EXPECT_EQ(properties.GetCoverageFilter(), generated);
+
+    // Shrinking back to empty bounds flips validity to false and clears coverageFilter_.
+    properties.SetBounds(Vector4f(0.f, 0.f, 0.f, 0.f));
+    properties.OnApplyModifiers();
+    EXPECT_EQ(properties.GetCoverageFilter(), nullptr);
+    EXPECT_FALSE(properties.needFilter_);
+}
+
+/**
  * @tc.name: PixelStretchDirtyRectFromCoverage
  * @tc.desc: GetPixelStretchDirtyRect computes stretch bounds from CoverageNGFilter.
  * @tc.type: FUNC
