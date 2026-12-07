@@ -23,6 +23,7 @@
 #include "rs_graphic_test_text.h"
 
 #include "effect/color_matrix.h"
+#include "ui_effect/property/include/rs_ui_filter_base.h"
 
 using namespace testing;
 using namespace testing::ext;
