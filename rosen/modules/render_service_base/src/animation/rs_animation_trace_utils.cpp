@@ -33,12 +33,13 @@ constexpr const char* GRAPHIC_TEST_MODE_TRACE_NAME = "sys.graphic.openTestModeTr
 constexpr size_t DURATION_KEYFRAME_VALUE_INDEX = 2;
 }
 bool RSAnimationTraceUtils::isDebugEnabled_ = false;
-bool RSAnimationTraceUtils::isTestModeEnabled_ = false;
+std::atomic<bool> RSAnimationTraceUtils::isTestModeEnabled_ = false;
+
 
 RSAnimationTraceUtils::RSAnimationTraceUtils()
 {
     isDebugEnabled_ = RSSystemProperties::GetAnimationTraceEnabled();
-    isTestModeEnabled_ = RSSystemProperties::GetTestModeEnabled();
+    isTestModeEnabled_.store(RSSystemProperties::GetTestModeEnabled(), std::memory_order_relaxed);
     RSSystemProperties::WatchSystemProperty(
         ANIMATION_TRACE_ENABLE_NAME, OnAnimationTraceEnabledChangedCallback, nullptr);
     RSSystemProperties::WatchSystemProperty(
@@ -67,12 +68,12 @@ RSAnimationTraceUtils& RSAnimationTraceUtils::GetInstance()
 void RSAnimationTraceUtils::OnAnimationTraceEnabledChangedCallback(const char* key, const char* value, void* context)
 {
     isDebugEnabled_ = RSSystemProperties::GetAnimationTraceEnabled();
-    isTestModeEnabled_ = RSSystemProperties::GetTestModeEnabled();
+    isTestModeEnabled_.store(RSSystemProperties::GetTestModeEnabled(), std::memory_order_relaxed);
 }
 
 bool RSAnimationTraceUtils::GetTestModeEnabled()
 {
-    return isTestModeEnabled_;
+    return isTestModeEnabled_.load(std::memory_order_relaxed);
 }
 
 std::string RSAnimationTraceUtils::GetColorString(const Color& value) const
