@@ -884,11 +884,27 @@ HWTEST_F(RSColorPickerDrawableTest, RSColorPickerDrawable033, TestSize.Level1)
 }
 
 /**
+ * @tc.name: RSColorPickerDrawableGetStructSize
+ * @tc.desc: GetStructSize returns sizeof(RSColorPickerDrawable) for the constructed drawable.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSColorPickerDrawableTest, RSColorPickerDrawableGetStructSize, TestSize.Level1)
+{
+    constexpr NodeId nodeId = 0;
+    DrawableV2::RSColorPickerDrawable drawable(false, nodeId);
+ 
+    EXPECT_EQ(drawable.GetStructSize(), sizeof(DrawableV2::RSColorPickerDrawable));
+    EXPECT_GE(drawable.GetMemorySize(), drawable.GetStructSize());
+}
+
+/**
  * @tc.name: ColorPickerDrawableNoColorTest
  * @tc.desc: When GetColorPick() reports no color the drawable leaves the canvas color picking state
  *           untouched, so consumers keep using their fallback blender.
  * @tc.type:FUNC
  */
+
 HWTEST_F(RSColorPickerDrawableTest, ColorPickerDrawableNoColorTest, TestSize.Level1)
 {
     NodeId id = 1;

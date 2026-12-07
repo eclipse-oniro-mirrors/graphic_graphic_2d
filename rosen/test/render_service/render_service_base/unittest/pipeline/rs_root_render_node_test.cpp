@@ -237,6 +237,57 @@ HWTEST_F(RSRootRenderNodeTest, CollectMemoryInfo_DirtyManagerCounted, TestSize.L
     EXPECT_TRUE(foundDirty);
 }
 
+namespace {
+// Minimal concrete RSSurface so the rsSurface_ memory branch can run; every
+// pure-virtual override is an empty stub, the counting only reads sizeof(*rsSurface_).
+class RSSurfaceStub final : public RSSurface {
+public:
+    bool IsValid() const override { return false; }
+    void SetUiTimeStamp(const std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override {}
+    std::unique_ptr<RSSurfaceFrame> RequestFrame(int32_t width, int32_t height, uint64_t uiTimestamp,
+        bool useAFBC, bool isProtected) override
+    {
+        return nullptr;
+    }
+    bool FlushFrame(std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override { return false; }
+    std::shared_ptr<RenderContext> GetRenderContext() override { return nullptr; }
+    void SetRenderContext(std::shared_ptr<RenderContext> context) override {}
+    GraphicColorGamut GetColorSpace() const override { return GraphicColorGamut::GRAPHIC_COLOR_GAMUT_NATIVE; }
+    void SetColorSpace(GraphicColorGamut colorSpace) override {}
+    uint32_t GetQueueSize() const override { return 0; }
+    void ClearBuffer() override {}
+    void ClearAllBuffer() override {}
+    void ResetBufferAge() override {}
+};
+} // namespace
+
+/**
+ * @tc.name: CollectMemoryInfo_RSSurfaceCounted
+ * @tc.desc: A non-null rsSurface_ is counted into miscPtrSize with a shared detail entry.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRootRenderNodeTest, CollectMemoryInfo_RSSurfaceCounted, TestSize.Level1)
+{
+    auto node = std::make_shared<RSRootRenderNode>(id, context);
+    node->rsSurface_ = std::make_shared<RSSurfaceStub>();
+    RSNodeMemoryInfo info;
+ 
+    node->CollectMemoryInfo(info);
+ 
+    bool found = false;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "rsSurface_") {
+            found = true;
+            EXPECT_EQ(detail.size, sizeof(RSSurface));
+            EXPECT_TRUE(detail.isShared);
+            EXPECT_EQ(detail.address, reinterpret_cast<uintptr_t>(node->rsSurface_.get()));
+        }
+    }
+    EXPECT_TRUE(found);
+    EXPECT_GE(info.miscPtrSize, sizeof(RSSurface));
+}
+
 /**
  * @tc.name: CollectMemoryInfo_ChildSurfaceNodeIdsCounted
  * @tc.desc: childSurfaceNodeIds_ element overhead is folded into miscPtrSize.

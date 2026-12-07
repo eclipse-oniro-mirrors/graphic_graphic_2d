@@ -3134,6 +3134,10 @@ size_t CountSubstring(const std::string& haystack, const std::string& needle)
  * @tc.desc: Two nodes that list each other as children are both excluded from the root traversal,
  *           so AppendUnreachableNodes must list both with reason=Cycle, emit the unreachable total
  *           after the Summary section, and AppendSummary must point at the [Unreachable Nodes] section.
+ *           Note: the NodeMap permanently contains the id=0 animation fallback node created in
+ *           RSRenderNodeMap::RSRenderNodeMap(); it is never counted because AddNode treats
+ *           nodeId 0 as the empty-info sentinel, so it is always listed as unreachable with
+ *           reason=Unknown and must be included in the expected unreachable count.
  * @tc.type: FUNC
  * @tc.require: SR20260922905740
  */
@@ -3144,6 +3148,7 @@ HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_UnreachableCycle, TestSize.Le
     constexpr uint32_t seqA = 1;
     constexpr uint32_t seqB = 2;
     constexpr size_t expectedCycleCount = 2;
+    constexpr size_t expectedUnreachableCount = 3; // nodeA, nodeB + the id=0 fallback node
     auto& allocator = RSRenderNodeAllocator::Instance();
     auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
     NodeId idA = MakeNodeIdForTopo(pid, seqA);
@@ -3168,10 +3173,14 @@ HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_UnreachableCycle, TestSize.Le
     nodeMap.UnregisterRenderNode(idA);
     nodeMap.UnregisterRenderNode(idB);
  
-    EXPECT_NE(dumpString.find("=== Unreachable Nodes (2, not counted in totals) ==="), std::string::npos);
+    EXPECT_NE(dumpString.find("=== Unreachable Nodes (" + std::to_string(expectedUnreachableCount) +
+        ", not counted in totals) ==="), std::string::npos);
     EXPECT_NE(dumpString.find("NodeId=" + std::to_string(idA) + "  type="), std::string::npos);
     EXPECT_NE(dumpString.find("NodeId=" + std::to_string(idB) + "  type="), std::string::npos);
     EXPECT_EQ(CountSubstring(dumpString, "reason=Cycle"), expectedCycleCount);
+    // The permanently registered id=0 fallback node is always listed with reason=Unknown.
+    EXPECT_NE(dumpString.find("  NodeId=0  type="), std::string::npos);
+    EXPECT_NE(dumpString.find("reason=Unknown"), std::string::npos);
     EXPECT_NE(dumpString.find("Total self memory:"), std::string::npos);
     EXPECT_NE(dumpString.find("Unreachable self memory:"), std::string::npos);
     auto summaryPos = dumpString.find("=== Summary ===");
@@ -3186,7 +3195,9 @@ HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_UnreachableCycle, TestSize.Le
  * @tc.name: DumpNodeMemSnapshot_UnreachableSelfReferenced
  * @tc.desc: A node that lists itself as a child (AddChild rejects self, so the link is wired directly)
  *           is excluded from the root traversal; AppendUnreachableNodes must report reason=SelfReferenced
- *           with parent equal to its own id.
+ *           with parent equal to its own id. The id=0 animation fallback node permanently lives in the
+ *           NodeMap, is never counted (nodeId 0 is the empty-info sentinel) and is therefore listed as
+ *           unreachable with reason=Unknown alongside the self-referenced node.
  * @tc.type: FUNC
  * @tc.require: SR20260922905740
  */
@@ -3195,6 +3206,7 @@ HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_UnreachableSelfReferenced, Te
     ASSERT_NE(dumper_, nullptr);
     constexpr pid_t pid = 7676;
     constexpr uint32_t seq = 1;
+    constexpr size_t expectedUnreachableCount = 2; // the node itself + the id=0 fallback node
     auto& allocator = RSRenderNodeAllocator::Instance();
     auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
     NodeId nodeId = MakeNodeIdForTopo(pid, seq);
@@ -3213,10 +3225,14 @@ HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_UnreachableSelfReferenced, Te
     node->SetParent(RSRenderNode::WeakPtr());
     nodeMap.UnregisterRenderNode(nodeId);
  
-    EXPECT_NE(dumpString.find("=== Unreachable Nodes (1, not counted in totals) ==="), std::string::npos);
+    EXPECT_NE(dumpString.find("=== Unreachable Nodes (" + std::to_string(expectedUnreachableCount) +
+        ", not counted in totals) ==="), std::string::npos);
     EXPECT_NE(dumpString.find("NodeId=" + std::to_string(nodeId) + "  type="), std::string::npos);
     EXPECT_NE(dumpString.find("parent=" + std::to_string(nodeId)), std::string::npos);
     EXPECT_NE(dumpString.find("reason=SelfReferenced"), std::string::npos);
+    // The permanently registered id=0 fallback node is always listed as unreachable.
+    EXPECT_NE(dumpString.find("  NodeId=0  type="), std::string::npos);
+    EXPECT_NE(dumpString.find("reason=Unknown"), std::string::npos);
 }
 
 /*
@@ -3224,7 +3240,8 @@ HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_UnreachableSelfReferenced, Te
  * @tc.desc: X's parent P is never registered, and X is listed by Q (which is in a Q<->R cycle) without
  *           being reparented. X is thus unreachable and its parent chain ends at a node missing from the
  *           NodeMap, so AppendUnreachableNodes must report reason=DanglingParent for X and reason=Cycle
- *           for Q and R.
+ *           for Q and R. The id=0 animation fallback node permanently lives in the NodeMap, is never
+ *           counted (nodeId 0 is the empty-info sentinel) and adds one more unreachable entry.
  * @tc.type: FUNC
  * @tc.require: SR20260922905740
  */
@@ -3237,6 +3254,7 @@ HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_UnreachableDanglingParent, Te
     constexpr uint32_t qSeq = 3;
     constexpr uint32_t rSeq = 4;
     constexpr size_t expectedCycleCount = 2;
+    constexpr size_t expectedUnreachableCount = 4; // X, Q, R + the id=0 fallback node
     auto& allocator = RSRenderNodeAllocator::Instance();
     auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
     NodeId idX = MakeNodeIdForTopo(pid, xSeq);
@@ -3271,16 +3289,22 @@ HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_UnreachableDanglingParent, Te
     nodeMap.UnregisterRenderNode(idQ);
     nodeMap.UnregisterRenderNode(idR);
  
-    EXPECT_NE(dumpString.find("=== Unreachable Nodes (3, not counted in totals) ==="), std::string::npos);
+    EXPECT_NE(dumpString.find("=== Unreachable Nodes (" + std::to_string(expectedUnreachableCount) +
+        ", not counted in totals) ==="), std::string::npos);
     EXPECT_NE(dumpString.find("NodeId=" + std::to_string(idX) + "  type="), std::string::npos);
     EXPECT_NE(dumpString.find("reason=DanglingParent"), std::string::npos);
     EXPECT_EQ(CountSubstring(dumpString, "reason=Cycle"), expectedCycleCount);
+    // The permanently registered id=0 fallback node is always listed as unreachable.
+    EXPECT_NE(dumpString.find("  NodeId=0  type="), std::string::npos);
+    EXPECT_NE(dumpString.find("reason=Unknown"), std::string::npos);
 }
 
 /*
  * @tc.name: DumpNodeMemSnapshot_NoUnreachableNodes
- * @tc.desc: A single ordinary root node is counted, so AppendUnreachableNodes emits nothing: no section
- *           header, no [Unreachable Nodes] warning reference, and no unreachable memory line.
+ * @tc.desc: A single ordinary root node is counted, so no test-node entry appears in the unreachable
+ *           section. The id=0 animation fallback node permanently lives in the NodeMap and is never
+ *           counted (nodeId 0 is the empty-info sentinel of AddNode), so the section is never fully
+ *           absent: it must contain exactly that one entry with reason=Unknown, and nothing else.
  * @tc.type: FUNC
  * @tc.require: SR20260922905740
  */
@@ -3289,6 +3313,8 @@ HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_NoUnreachableNodes, TestSize.
     ASSERT_NE(dumper_, nullptr);
     constexpr pid_t pid = 7878;
     constexpr uint32_t seq = 1;
+    constexpr size_t expectedUnreachableCount = 1; // only the id=0 fallback node
+    constexpr size_t expectedReasonLineCount = 1;  // one "reason=" line, for the fallback node
     auto& allocator = RSRenderNodeAllocator::Instance();
     auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
     NodeId nodeId = MakeNodeIdForTopo(pid, seq);
@@ -3303,8 +3329,356 @@ HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_NoUnreachableNodes, TestSize.
     nodeMap.UnregisterRenderNode(nodeId);
  
     EXPECT_NE(dumpString.find("=== Summary ==="), std::string::npos);
-    EXPECT_EQ(dumpString.find("=== Unreachable Nodes"), std::string::npos);
-    EXPECT_EQ(dumpString.find("[Unreachable Nodes]"), std::string::npos);
-    EXPECT_EQ(dumpString.find("Unreachable self memory:"), std::string::npos);
+    // Only the permanently registered id=0 fallback node may be listed as unreachable.
+    EXPECT_NE(dumpString.find("=== Unreachable Nodes (" + std::to_string(expectedUnreachableCount) +
+        ", not counted in totals) ==="), std::string::npos);
+    EXPECT_NE(dumpString.find("  NodeId=0  type="), std::string::npos);
+    EXPECT_NE(dumpString.find("reason=Unknown"), std::string::npos);
+    // No other node is unreachable: exactly one "reason=" line is present, and the ordinary
+    // test node must not have an unreachable entry line ("  NodeId=<id>  type=" prefix).
+    EXPECT_EQ(CountSubstring(dumpString, "reason="), expectedReasonLineCount);
+    EXPECT_EQ(dumpString.find("  NodeId=" + std::to_string(nodeId) + "  type="), std::string::npos);
+    EXPECT_NE(dumpString.find("Unreachable self memory:"), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpNodeMemSnapshot_ZeroIdFallsBackToAllNodes
+ * @tc.desc: A numeric argument "0" parses successfully but keeps nodeId == 0, so the
+ *           single-node branch is skipped and the all-nodes traversal runs instead.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_ZeroIdFallsBackToAllNodes, TestSize.Level1)
+{
+    ASSERT_NE(dumper_, nullptr);
+    std::unordered_set<std::u16string> argSets = { u"0" };
+    std::string dumpString;
+ 
+    dumper_->DumpNodeMemSnapshot(argSets, dumpString);
+ 
+    EXPECT_NE(dumpString.find("=== RS Node Memory Snapshot (All Nodes, Tree Traversal) ==="),
+        std::string::npos);
+    EXPECT_NE(dumpString.find("=== Summary ==="), std::string::npos);
+    EXPECT_EQ(dumpString.find("Node not found"), std::string::npos);
+    EXPECT_EQ(dumpString.find("Invalid node ID format:"), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpNodeMemSnapshot_InvalidIdWithDimensionFlag
+ * @tc.desc: An overflowing numeric id combined with a dimension flag still reports the
+ *           invalid-format message: ParseNodeMemSnapshotArgs returns early with the
+ *           invalid argument while the dimension flag has already been consumed.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_InvalidIdWithDimensionFlag, TestSize.Level1)
+{
+    ASSERT_NE(dumper_, nullptr);
+    // 2^64 == 18446744073709551616 > UINT64_MAX; strtoull sets ERANGE so SafeStrToU64 fails.
+    const std::u16string overflowId = u"18446744073709551616";
+    std::unordered_set<std::u16string> argSets = { overflowId, u"--self" };
+    std::string dumpString;
+ 
+    dumper_->DumpNodeMemSnapshot(argSets, dumpString);
+ 
+    EXPECT_EQ(dumpString.rfind("Invalid node ID format:", 0), 0u);
+    EXPECT_NE(dumpString.find("18446744073709551616"), std::string::npos);
+    EXPECT_EQ(dumpString.find("=== RS Node Memory Snapshot"), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpNodeMemSnapshot_SubtreeFlagWithNodeId
+ * @tc.desc: The --subtree flag combined with a node id selects the SUBTREE dimension for a
+ *           single-node snapshot (ParseNodeMemSnapshotArgs --subtree branch).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_SubtreeFlagWithNodeId, TestSize.Level1)
+{
+    ASSERT_NE(dumper_, nullptr);
+    constexpr pid_t pid = 8081;
+    constexpr uint32_t seq = 1;
+    auto& allocator = RSRenderNodeAllocator::Instance();
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    NodeId nodeId = MakeNodeIdForTopo(pid, seq);
+    auto node = allocator.CreateRSCanvasRenderNode(nodeId, {}, false);
+    ASSERT_NE(node, nullptr);
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(node));
+ 
+    std::string idStr = std::to_string(nodeId);
+    std::unordered_set<std::u16string> argSets = {
+        std::u16string(idStr.begin(), idStr.end()), u"--subtree" };
+    std::string dumpString;
+    dumper_->DumpNodeMemSnapshot(argSets, dumpString);
+    nodeMap.UnregisterRenderNode(nodeId);
+ 
+    EXPECT_NE(dumpString.find("=== RS Node Memory Snapshot ==="), std::string::npos);
+    EXPECT_NE(dumpString.find("Target: NodeId=" + std::to_string(nodeId)), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpNodeMemSnapshot_PointersDimensionAllNodes
+ * @tc.desc: The --pointers flag without a node id runs the all-nodes traversal with the
+ *           WITH_POINTERS dimension (ParseNodeMemSnapshotArgs --pointers branch).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_PointersDimensionAllNodes, TestSize.Level1)
+{
+    ASSERT_NE(dumper_, nullptr);
+    std::unordered_set<std::u16string> argSets = { u"--pointers" };
+    std::string dumpString;
+ 
+    dumper_->DumpNodeMemSnapshot(argSets, dumpString);
+ 
+    EXPECT_NE(dumpString.find("=== RS Node Memory Snapshot (All Nodes, Tree Traversal) ==="),
+        std::string::npos);
+    EXPECT_NE(dumpString.find("=== Summary ==="), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpNodeMemSnapshot_EmptyMapNoAverageLine
+ * @tc.desc: With only the permanently registered id=0 fallback node in the NodeMap nothing is
+ *           counted: totalNodeCount == 0 suppresses the "Average per node" line, nodeMapSize
+ *           (1) >= countedNodeIds.size() (0) yields skippedCount == 1 (WARNING emitted), and
+ *           the global dimension breakdown takes the AppendDimensionLine base == 0 branch
+ *           (no percentage suffix).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_EmptyMapNoAverageLine, TestSize.Level1)
+{
+    ASSERT_NE(dumper_, nullptr);
+    std::unordered_set<std::u16string> argSets = { u"--subtree" };
+    std::string dumpString;
+ 
+    dumper_->DumpNodeMemSnapshot(argSets, dumpString);
+ 
+    EXPECT_NE(dumpString.find("Total nodes: 0  (root nodes: 1"), std::string::npos);
+    EXPECT_NE(dumpString.find("WARNING: 1 node(s) in NodeMap were not counted"), std::string::npos);
+    EXPECT_EQ(dumpString.find("Average per node:"), std::string::npos);
+    EXPECT_NE(dumpString.find("=== Unreachable Nodes (1, not counted in totals) ==="), std::string::npos);
+    auto breakdownPos = dumpString.find("--- Global dimension breakdown ---");
+    ASSERT_NE(breakdownPos, std::string::npos);
+    auto linePos = dumpString.find("StructSize", breakdownPos);
+    ASSERT_NE(linePos, std::string::npos);
+    auto lineEnd = dumpString.find('\n', linePos);
+    ASSERT_NE(lineEnd, std::string::npos);
+    EXPECT_EQ(dumpString.substr(linePos, lineEnd - linePos).find('%'), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpNodeMemSnapshot_SummaryNoWarningUnregisteredChildren
+ * @tc.desc: A registered root with two unregistered children: the children are counted through
+ *           the root's subtree, so countedNodeIds (3) exceeds the NodeMap total (2). The
+ *           nodeMapSize >= countedNodeIds.size() branch is skipped and skippedCount stays 0:
+ *           no WARNING, and the totalNodeCount > 0 branch emits the "Average per node" line.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_SummaryNoWarningUnregisteredChildren, TestSize.Level1)
+{
+    ASSERT_NE(dumper_, nullptr);
+    constexpr pid_t pid = 8080;
+    constexpr uint32_t rootSeq = 1;
+    constexpr uint32_t childSeqA = 2;
+    constexpr uint32_t childSeqB = 3;
+    auto& allocator = RSRenderNodeAllocator::Instance();
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    auto root = allocator.CreateRSCanvasRenderNode(MakeNodeIdForTopo(pid, rootSeq), {}, false);
+    auto childA = allocator.CreateRSCanvasRenderNode(MakeNodeIdForTopo(pid, childSeqA), {}, false);
+    auto childB = allocator.CreateRSCanvasRenderNode(MakeNodeIdForTopo(pid, childSeqB), {}, false);
+    ASSERT_NE(root, nullptr);
+    ASSERT_NE(childA, nullptr);
+    ASSERT_NE(childB, nullptr);
+    root->AddChild(childA);
+    root->AddChild(childB);
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(root));
+ 
+    std::unordered_set<std::u16string> argSets = { u"--subtree" };
+    std::string dumpString;
+    dumper_->DumpNodeMemSnapshot(argSets, dumpString);
+ 
+    root->children_.clear();
+    nodeMap.UnregisterRenderNode(root->GetId());
+ 
+    EXPECT_EQ(dumpString.find("WARNING:"), std::string::npos);
+    EXPECT_NE(dumpString.find("Total nodes: 3  (root nodes: 2, inTree: 2, orphan: 1"),
+        std::string::npos);
+    EXPECT_NE(dumpString.find("NodeMap total: 2"), std::string::npos);
+    EXPECT_NE(dumpString.find("Average per node:"), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpNodeMemSnapshot_PerTypeStatisticsAndBreakdown
+ * @tc.desc: A counted node drives the per-type statistics section, and its type dimension
+ *           breakdown takes the count > 0 branch (AvgPerNode line emitted).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_PerTypeStatisticsAndBreakdown, TestSize.Level1)
+{
+    ASSERT_NE(dumper_, nullptr);
+    constexpr pid_t pid = 8181;
+    constexpr uint32_t canvasSeq = 1;
+    auto& allocator = RSRenderNodeAllocator::Instance();
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    auto node = allocator.CreateRSCanvasRenderNode(MakeNodeIdForTopo(pid, canvasSeq), {}, false);
+    ASSERT_NE(node, nullptr);
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(node));
+ 
+    std::unordered_set<std::u16string> argSets = { u"--subtree" };
+    std::string dumpString;
+    dumper_->DumpNodeMemSnapshot(argSets, dumpString);
+    nodeMap.UnregisterRenderNode(node->GetId());
+ 
+    EXPECT_NE(dumpString.find("--- Per-type statistics ---"), std::string::npos);
+    EXPECT_NE(dumpString.find("CANVAS_NODE: 1 nodes,"), std::string::npos);
+    EXPECT_NE(dumpString.find(", avg "), std::string::npos);
+    EXPECT_NE(dumpString.find("--- Per-type dimension breakdown ---"), std::string::npos);
+    EXPECT_NE(dumpString.find("[CANVAS_NODE] 1 nodes,"), std::string::npos);
+    EXPECT_NE(dumpString.find("AvgPerNode"), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpNodeMemSnapshot_MultiParentChildCountedOnce
+ * @tc.desc: Two roots both list the same registered child without reparenting it. The child is
+ *           collected under the first root's subtree, so AddNode's countedNodeIds dedup branch
+ *           (multi-parent path) drops the second occurrence: the totals must stay at 3.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_MultiParentChildCountedOnce, TestSize.Level1)
+{
+    ASSERT_NE(dumper_, nullptr);
+    constexpr pid_t pid = 8282;
+    constexpr uint32_t parentSeqA = 1;
+    constexpr uint32_t parentSeqB = 2;
+    constexpr uint32_t childSeq = 3;
+    auto& allocator = RSRenderNodeAllocator::Instance();
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    auto parentA = allocator.CreateRSCanvasRenderNode(MakeNodeIdForTopo(pid, parentSeqA), {}, false);
+    auto parentB = allocator.CreateRSCanvasRenderNode(MakeNodeIdForTopo(pid, parentSeqB), {}, false);
+    auto child = allocator.CreateRSCanvasRenderNode(MakeNodeIdForTopo(pid, childSeq), {}, false);
+    ASSERT_NE(parentA, nullptr);
+    ASSERT_NE(parentB, nullptr);
+    ASSERT_NE(child, nullptr);
+    parentA->children_.emplace_back(child);
+    parentB->children_.emplace_back(child);
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(parentA));
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(parentB));
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(child));
+ 
+    std::unordered_set<std::u16string> argSets = { u"--subtree" };
+    std::string dumpString;
+    dumper_->DumpNodeMemSnapshot(argSets, dumpString);
+ 
+    parentA->children_.clear();
+    parentB->children_.clear();
+    nodeMap.UnregisterRenderNode(parentA->GetId());
+    nodeMap.UnregisterRenderNode(parentB->GetId());
+    nodeMap.UnregisterRenderNode(child->GetId());
+ 
+    // child is collected under the first parent and deduped under the second: 3 counted nodes.
+    EXPECT_NE(dumpString.find("Total nodes: 3  (root nodes: 3, inTree: 0, orphan: 3"),
+        std::string::npos);
+    EXPECT_NE(dumpString.find("NodeMap total: 4"), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpNodeMemSnapshot_ExpiredChildEntriesSkipped
+ * @tc.desc: A root whose children list holds an expired weak reference: CollectChildNodeIds
+ *           skips the entry (the lock fails), so the child never lands in childNodeIds and
+ *           the snapshot only counts the root. The unreachable section still holds only the
+ *           permanently registered id=0 fallback node.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_ExpiredChildEntriesSkipped, TestSize.Level1)
+{
+    ASSERT_NE(dumper_, nullptr);
+    constexpr pid_t pid = 8383;
+    constexpr uint32_t rootSeq = 1;
+    auto& allocator = RSRenderNodeAllocator::Instance();
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    auto root = allocator.CreateRSCanvasRenderNode(MakeNodeIdForTopo(pid, rootSeq), {}, false);
+    ASSERT_NE(root, nullptr);
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(root));
+    // AddChildInner rejects an empty child, so wire an empty weak_ptr through the member.
+    root->children_.emplace_back(RSRenderNode::WeakPtr());
+ 
+    std::unordered_set<std::u16string> argSets = { u"--subtree" };
+    std::string dumpString;
+    dumper_->DumpNodeMemSnapshot(argSets, dumpString);
+ 
+    root->children_.clear();
+    nodeMap.UnregisterRenderNode(root->GetId());
+ 
+    EXPECT_NE(dumpString.find("Total nodes: 1  (root nodes: 2"), std::string::npos);
+    EXPECT_NE(dumpString.find("=== Unreachable Nodes (1, not counted in totals) ==="), std::string::npos);
+    EXPECT_NE(dumpString.find("  NodeId=0  type="), std::string::npos);
+}
+
+/*
+ * @tc.name: DumpNodeMemSnapshot_UnreachableDepthTruncated
+ * @tc.desc: X's parent chain is a 300-deep ladder of unregistered nodes, so the diagnostic
+ *           parent walk (MAX_PARENT_WALK == 256) runs out of steps and GetUnreachableReason
+ *           must report reason=DepthTruncated. Q lists X so X is never a traversal root, and
+ *           the Q<->R cycle keeps Q and R unreachable. The id=0 animation fallback node adds
+ *           the usual one extra unreachable entry.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_UnreachableDepthTruncated, TestSize.Level1)
+{
+    ASSERT_NE(dumper_, nullptr);
+    constexpr pid_t pid = 7979;
+    constexpr uint32_t xSeq = 1, qSeq = 2, rSeq = 3;
+    constexpr uint32_t chainSeqBase = 10;
+    constexpr uint32_t chainLen = 300; // deeper than the 256-step diagnostic parent walk
+    constexpr size_t expectedUnreachableCount = 4; // X, Q, R + the id=0 fallback node
+    auto& allocator = RSRenderNodeAllocator::Instance();
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    NodeId idX = MakeNodeIdForTopo(pid, xSeq);
+    auto nodeX = allocator.CreateRSCanvasRenderNode(idX, {}, false);
+    auto nodeQ = allocator.CreateRSCanvasRenderNode(MakeNodeIdForTopo(pid, qSeq), {}, false);
+    auto nodeR = allocator.CreateRSCanvasRenderNode(MakeNodeIdForTopo(pid, rSeq), {}, false);
+    ASSERT_NE(nodeX, nullptr);
+    ASSERT_NE(nodeQ, nullptr);
+    ASSERT_NE(nodeR, nullptr);
+    std::vector<std::shared_ptr<RSRenderNode>> chain;
+    for (uint32_t i = 0; i < chainLen; ++i) {
+        chain.push_back(allocator.CreateRSCanvasRenderNode(MakeNodeIdForTopo(pid, chainSeqBase + i), {}, false));
+    }
+    for (uint32_t i = 1; i < chainLen; ++i) {
+        chain[i]->AddChild(chain[i - 1]); // chain[i-1].parent = chain[i], nothing registered
+    }
+    chain[0]->AddChild(nodeX); // X.parent = chain[0] (unregistered, deep ladder)
+    nodeQ->children_.emplace_back(nodeX); // Q lists X so X is never a traversal root
+    nodeQ->AddChild(nodeR);
+    nodeR->AddChild(nodeQ); // Q <-> R cycle keeps Q and R unreachable
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(nodeX));
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(nodeQ));
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(nodeR));
+ 
+    std::unordered_set<std::u16string> argSets = { u"--subtree" };
+    std::string dumpString;
+    dumper_->DumpNodeMemSnapshot(argSets, dumpString);
+ 
+    for (uint32_t i = 0; i < chainLen; ++i) {
+        chain[i]->children_.clear();
+        chain[i]->SetParent(RSRenderNode::WeakPtr());
+    }
+    nodeQ->children_.clear();
+    nodeR->children_.clear();
+    nodeX->SetParent(RSRenderNode::WeakPtr());
+    nodeMap.UnregisterRenderNode(idX);
+    nodeMap.UnregisterRenderNode(nodeQ->GetId());
+    nodeMap.UnregisterRenderNode(nodeR->GetId());
+ 
+    EXPECT_NE(dumpString.find("=== Unreachable Nodes (" + std::to_string(expectedUnreachableCount) +
+        ", not counted in totals) ==="), std::string::npos);
+    EXPECT_NE(dumpString.find("NodeId=" + std::to_string(idX) + "  type="), std::string::npos);
+    EXPECT_NE(dumpString.find("reason=DepthTruncated"), std::string::npos);
 }
 } // namespace OHOS::Rosen
