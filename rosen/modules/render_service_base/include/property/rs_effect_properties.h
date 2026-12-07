@@ -426,7 +426,7 @@ public:
     std::shared_ptr<RSNGRenderFilterBase> GetCoverageNGFilter() const;
 
     // coverageFilter_
-    std::shared_ptr<RSFilter> GetCoverageFilter() const;
+    const std::shared_ptr<RSFilter>& GetCoverageFilter() const;
     void GenerateCoverageFilter(float boundsWidth = 1.f, float boundsHeight = 1.f);
     RectI GetPixelStretchDirtyRect(const RectI& dirtyRect, float boundsWidth = 0.f, float boundsHeight = 0.f) const;
 

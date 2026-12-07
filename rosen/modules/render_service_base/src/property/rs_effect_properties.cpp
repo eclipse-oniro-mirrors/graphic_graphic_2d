@@ -1052,12 +1052,13 @@ std::shared_ptr<RSNGRenderFilterBase> RSEffectProperties::GetCoverageNGFilter() 
     return nullptr;
 }
 
-std::shared_ptr<RSFilter> RSEffectProperties::GetCoverageFilter() const
+const std::shared_ptr<RSFilter>& RSEffectProperties::GetCoverageFilter() const
 {
+    static const std::shared_ptr<RSFilter> defaultValue = nullptr;
     if (filterEffect_ != nullptr) {
         return filterEffect_->coverageFilter_;
     }
-    return nullptr;
+    return defaultValue;
 }
 
 void RSEffectProperties::GenerateCoverageFilter(float boundsWidth, float boundsHeight)
