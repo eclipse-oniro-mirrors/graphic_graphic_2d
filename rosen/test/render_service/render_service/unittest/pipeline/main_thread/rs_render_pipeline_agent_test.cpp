@@ -13,8 +13,10 @@
  * limitations under the License.
  */
 
+#include <atomic>
 #include <memory>
 #include <unordered_set>
+#include <utility>
 
 #include <iremote_stub.h>
 #include "gtest/gtest.h"
@@ -29,11 +31,14 @@
 
 #include "common/rs_special_layer_manager.h"
 #include "consumer_surface.h"
+#include "display_engine/rs_luminance_control.h"
 #include "feature/capture/rs_surface_capture_task_parallel.h"
 #include "feature/hyper_graphic_manager/hgm_render_context.h"
+#include "ipc_callbacks/brightness_info_change_callback_stub.h"
 #include "ipc_callbacks/rs_frame_stability_callback_stub.h"
 #include "ipc_callbacks/rs_surface_occlusion_change_callback_stub.h"
 #include "pipeline/main_thread/rs_main_thread.h"
+#include "pipeline/mock/mock_rs_luminance_control.h"
 #include "pipeline/rs_surface_render_node.h"
 #include "rs_render_pipeline_agent.h"
 #include "rs_render_pipeline.h"
@@ -2028,6 +2033,70 @@ HWTEST_F(RSRenderPipelineAgentTest, SetBrightnessInfoChangeCallback001, TestSize
     auto callback = sptr<RSIBrightnessInfoChangeCallback>();
     auto ret = agent->SetBrightnessInfoChangeCallback(0, callback);
     ASSERT_EQ(ret, StatusCode::INVALID_ARGUMENTS);
+}
+
+/**
+ * @tc.name: OnScreenBacklightChanged_NotifyBrightnessInfo001
+ * @tc.desc: Verify a pure backlight change notifies the registered brightnessInfo change callback once,
+ *     and dedupes when the info is unchanged.
+ * @tc.type: FUNC
+ * @tc.require: issue27130
+ */
+HWTEST_F(RSRenderPipelineAgentTest, OnScreenBacklightChanged_NotifyBrightnessInfo001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    constexpr ScreenId screenId = 0;
+    constexpr uint32_t brightnessLevel = 100;
+    constexpr pid_t callbackPid = 1001;
+
+    class TestBrightnessInfoChangeCallback : public RSBrightnessInfoChangeCallbackStub {
+    public:
+        void OnBrightnessInfoChange(ScreenId screenId, const BrightnessInfo& brightnessInfo) override
+        {
+            callbackCount_++;
+            notifiedScreenId_ = screenId;
+            notifiedInfo_ = brightnessInfo;
+        }
+
+        std::atomic<uint32_t> callbackCount_ = 0;
+        ScreenId notifiedScreenId_ = INVALID_SCREEN_ID;
+        BrightnessInfo notifiedInfo_;
+    };
+
+    BrightnessInfo expectedInfo;
+    expectedInfo.currentHeadroom = 2.0f;
+    Mock::RSLuminanceControlInterfaceMock mockInterface;
+    mockInterface.isHdrOn_ = false;
+    EXPECT_CALL(mockInterface, SetSdrLuminance(_)).Times(AtLeast(1));
+    EXPECT_CALL(mockInterface, IsBrightnessInfoChanged(screenId)).WillOnce(Return(true)).WillOnce(Return(false));
+    EXPECT_CALL(mockInterface, GetBrightnessInfo(screenId)).WillOnce(Return(expectedInfo));
+
+    sptr<TestBrightnessInfoChangeCallback> callback = new TestBrightnessInfoChangeCallback();
+    mainThread->GetContext().SetBrightnessInfoChangeCallback(callbackPid, callback);
+    auto savedInterface = std::exchange(RSLuminanceControl::Get().rSLuminanceControlInterface_, &mockInterface);
+    // Restore the luminance interface and unregister the callback when this guard goes out of scope
+    std::shared_ptr<void> cleanUpGuard(nullptr, [mainThread, savedInterface](void*) {
+        RSLuminanceControl::Get().rSLuminanceControlInterface_ = savedInterface;
+        mainThread->GetContext().SetBrightnessInfoChangeCallback(callbackPid, nullptr);
+    });
+
+    auto pipeline = std::make_shared<RSRenderPipeline>();
+    pipeline->mainThread_ = mainThread;
+    pipeline->composerClientManager_ = std::make_shared<RSComposerClientManager>();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(pipeline);
+
+    // case 1: pure SDR backlight change notifies the registered callback once
+    agent->OnScreenBacklightChanged(RsScreenBrightnessData(screenId, brightnessLevel));
+    ASSERT_TRUE(mainThread->PostSyncTask([]() {}));
+    EXPECT_EQ(callback->callbackCount_.load(), 1u);
+    EXPECT_EQ(callback->notifiedScreenId_, screenId);
+    EXPECT_EQ(callback->notifiedInfo_, expectedInfo);
+
+    // case 2: unchanged brightness info is deduped, callback is not notified again
+    agent->OnScreenBacklightChanged(RsScreenBrightnessData(screenId, brightnessLevel));
+    ASSERT_TRUE(mainThread->PostSyncTask([]() {}));
+    EXPECT_EQ(callback->callbackCount_.load(), 1u);
 }
 
 /**
