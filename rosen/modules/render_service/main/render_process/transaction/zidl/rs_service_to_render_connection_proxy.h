@@ -129,6 +129,7 @@ public:
     int32_t AuthorizeUIExtensionPid(pid_t pid, NodeId nodeId, pid_t guestPid, bool authorized,
         bool enforceQuota) override;
     void SetCacheEnabledForRotation(bool enabled) override;
+    ErrCode TriggerImmediateCleanup(pid_t targetPid) override;
     void SetVmaCacheStatus(bool flag) override;
 
     int32_t SendTransfer(const std::shared_ptr<RSIpcTransferBase>& transfer) override;

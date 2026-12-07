@@ -118,6 +118,7 @@ private:
     // Hgm related
     std::shared_ptr<HgmContext> GetHgmContext() const;
     void HandlePowerStatus(ScreenId screenId, ScreenPowerStatus status);
+    void TriggerImmediateCleanupForPid(pid_t pid);
 
     // Game Scene Handler
     void InitGameFrameHandler();

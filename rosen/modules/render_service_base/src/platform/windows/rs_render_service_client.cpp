@@ -774,6 +774,14 @@ void RSRenderServiceClient::NotifyScreenSwitched()
 {
 }
 
+void RSRenderServiceClient::SetDelayedCleanupEnabled(bool enabled)
+{
+}
+
+void RSRenderServiceClient::TriggerImmediateCleanup(pid_t targetPid)
+{
+}
+
 int32_t RSRenderServiceClient::RegisterSelfDrawingNodeRectChangeCallback(
     const RectConstraint& constraint, const SelfDrawingNodeRectChangeCallback& callback)
 {

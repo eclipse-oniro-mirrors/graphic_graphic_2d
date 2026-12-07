@@ -3587,6 +3587,27 @@ int RSClientToServiceConnectionStub::OnRemoteRequest(
             }
             break;
         }
+        case static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_DELAYED_CLEANUP_ENABLED): {
+            bool isDelayedCleanup = false;
+            if (!data.ReadBool(isDelayedCleanup)) {
+                RS_LOGE(
+                    "RSClientToServiceConnectionStub::OnRemoteRequest SET_DELAYED_CLEANUP_ENABLED read bool failed");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            ret = SetDelayedCleanupEnabled(isDelayedCleanup);
+            break;
+        }
+        case static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::TRIGGER_IMMEDIATE_CLEANUP): {
+            pid_t targetPid { 0 };
+            if (!data.ReadInt32(targetPid)) {
+                RS_LOGE("RSClientToServiceConnectionStub::OnRemoteRequest TRIGGER_IMMEDIATE_CLEANUP read bool failed");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            ret = TriggerImmediateCleanup(targetPid);
+            break;
+        }
         case static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::PROFILER_SERVICE_OPEN_FILE): {
             uint32_t dirType { 0 };
             if (!data.ReadUint32(dirType)) {

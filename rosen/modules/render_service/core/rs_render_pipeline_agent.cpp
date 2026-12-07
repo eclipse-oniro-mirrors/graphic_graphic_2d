@@ -2677,6 +2677,21 @@ LayerComposeInfo RSRenderPipelineAgent::GetLayerComposeInfo()
     return layerComposeInfo;
 }
 
+ErrCode RSRenderPipelineAgent::TriggerImmediateCleanup(pid_t targetPid)
+{
+    auto pipeline = rsRenderPipeline_.lock();
+    if (pipeline == nullptr) {
+        RS_LOGW("%{public}s, pipeline is nullptr", __func__);
+        return ERR_INVALID_VALUE;
+    }
+    auto clientToRenderConnection = pipeline->FindClientToRenderConnection(targetPid).first;
+    if (clientToRenderConnection == nullptr) {
+        RS_LOGW("%{public}s, clientToRenderConnection is nullptr", __func__);
+        return ERR_INVALID_VALUE;
+    }
+    return clientToRenderConnection->TriggerImmediateCleanup();
+}
+
 HwcDisabledReasonInfos RSRenderPipelineAgent::GetHwcDisabledReasonInfo()
 {
     const auto& hwcDisabledReasonInfos = HwcDisabledReasonCollection::GetInstance().GetHwcDisabledReasonInfo();

@@ -246,7 +246,7 @@ void RSRenderServiceListener::OnCleanCache(uint32_t *bufSeqNum)
             node->OnCleanCache(tmpSet);
             handler->EnqueueAndFlushGPUCacheCleanup(tmpSet);
         });
-    RS_TRACE_NAME_FMT("RSRenderServiceListener::OnCleanCache cleanCacheBufSeqNum : %d, nodeId : %" PRId64,
+    RS_TRACE_NAME_FMT("RSRenderServiceListener::OnCleanCache cleanCacheBufSeqNum:%d nodeId:%" PRIu64,
                       bufSeqNumValue, nodeId_);
     CleanLayerBufferCache();
 }
@@ -277,7 +277,7 @@ void RSRenderServiceListener::OnGoBackground()
                 return;
             }
             if (node == nullptr) {
-                RS_LOGE("RSRenderServiceListener::OnGoBackground node is nullptr");
+                RS_LOGE("OnGoBackground node null");
                 handler->ResetBufferAvailableCount();
                 handler->CleanCache();
                 return;

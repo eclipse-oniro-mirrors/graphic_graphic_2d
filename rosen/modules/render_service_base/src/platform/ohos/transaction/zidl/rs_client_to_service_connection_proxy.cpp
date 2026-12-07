@@ -5906,6 +5906,54 @@ void RSClientToServiceConnectionProxy::ReleaseGpuMemory(NodeId surfaceNodeId, Gp
         ROSEN_LOGE("RSClientToServiceConnectionProxy::ReleaseGpuMemory SendRequest err.");
     }
 }
+
+ErrCode RSClientToServiceConnectionProxy::SetDelayedCleanupEnabled(bool isDelayedCleanup)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    if (!data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor())) {
+        ROSEN_LOGE("SetDelayedCleanupEnabled: WriteInterfaceToken GetDescriptor err.");
+        return ERR_INVALID_VALUE;
+    }
+    if (!data.WriteBool(isDelayedCleanup)) {
+        ROSEN_LOGE("SetDelayedCleanupEnabled: WriteBool err.");
+        return ERR_INVALID_VALUE;
+    }
+    option.SetFlags(MessageOption::TF_ASYNC);
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::SET_DELAYED_CLEANUP_ENABLED);
+    int32_t err = SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        ROSEN_LOGE("SetDelayedCleanupEnabled: Send Request err.");
+        return ERR_INVALID_VALUE;
+    }
+    return ERR_OK;
+}
+
+ErrCode RSClientToServiceConnectionProxy::TriggerImmediateCleanup(pid_t targetPid)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    if (!data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor())) {
+        ROSEN_LOGE("TriggerImmediateCleanup: WriteInterfaceToken GetDescriptor err.");
+        return ERR_INVALID_VALUE;
+    }
+    if (!data.WriteInt32(targetPid)) {
+        ROSEN_LOGE("TriggerImmediateCleanup: WriteInt32 targetPid err.");
+        return ERR_INVALID_VALUE;
+    }
+    option.SetFlags(MessageOption::TF_ASYNC);
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::TRIGGER_IMMEDIATE_CLEANUP);
+    int32_t err = SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        ROSEN_LOGE("TriggerImmediateCleanup: Send Request err.");
+        return ERR_INVALID_VALUE;
+    }
+    return ERR_OK;
+}
 #endif
 } // namespace Rosen
 } // namespace OHOS

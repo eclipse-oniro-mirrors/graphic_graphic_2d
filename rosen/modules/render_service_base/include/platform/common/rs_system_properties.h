@@ -413,7 +413,6 @@ public:
 
     static bool GetReleaseImageOneByOneFlag();
     static bool GetUIFirstDirtyFrameControlEnabled();
-
     static bool GetRebuildSceneEnabled();
     static bool IsRenderNodeRebuildEnabled();
     static bool RebuildDebugEnabled();

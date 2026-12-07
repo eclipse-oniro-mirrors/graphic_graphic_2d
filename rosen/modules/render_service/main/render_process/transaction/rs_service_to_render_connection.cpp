@@ -291,6 +291,10 @@ ErrCode RSServiceToRenderConnection::SetUifirstScale(float scaleFactor)
     RS_LOGD("RSServiceToRenderConnection::SetUifirstScale scaleFactor:%{public}f", scaleFactor);
     return renderPipelineAgent_->SetUifirstScale(scaleFactor);
 }
+ErrCode RSServiceToRenderConnection::TriggerImmediateCleanup(pid_t targetPid)
+{
+    return renderPipelineAgent_->TriggerImmediateCleanup(targetPid);
+}
 
 ErrCode RSServiceToRenderConnection::SetColorFollow(const std::string &nodeIdStr, bool isColorFollow)
 {

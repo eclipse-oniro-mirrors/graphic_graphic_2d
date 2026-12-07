@@ -133,6 +133,7 @@ static constexpr std::array descriptorCheckList = {
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::START_FRAME_STABILITY_COLLECTION),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::GET_FRAME_STABILITY_RESULT),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::UPDATE_FRAME_STABILITY_DETECTION),
+    static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_RENDER_DELAYED_CLEANUP_ENABLED),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::MARK_WEB_NODE),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_SURFACE_TRANSACTION_LISTENER),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::UNREGISTER_SURFACE_TRANSACTION_LISTENER),
@@ -1162,6 +1163,22 @@ int RSClientToRenderConnectionStub::OnRemoteRequest(
                 RSIClientToRenderConnectionInterfaceCodeAccessVerifier::codeEnumTypeName_ + \
                 "::TAKE_SURFACE_CAPTURE_WITH_ALL_WINDOWS");
             ret = TakeSurfaceCaptureWithAllWindows(id, cb, captureConfig, checkDrmAndSurfaceLock, permissions);
+            break;
+        }
+        case static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_RENDER_DELAYED_CLEANUP_ENABLED): {
+            bool isRenderDelayedCleanup = false;
+            if (!data.ReadBool(isRenderDelayedCleanup)) {
+                RS_LOGE("RSClientToRenderConnectionStub::SET_RENDER_DELAYED_CLEANUP_ENABLED read "
+                        "isRenderDelayedCleanup failed!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            ret = SetRenderDelayedCleanupEnabled(isRenderDelayedCleanup);
+            if (!reply.WriteInt32(ret)) {
+                RS_LOGE("RSClientToRenderConnectionStub::SET_RENDER_DELAYED_CLEANUP_ENABLED Write result failed!");
+                ret = ERR_INVALID_REPLY;
+                break;
+            }
             break;
         }
         case static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::FREEZE_SCREEN): {
