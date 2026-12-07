@@ -530,11 +530,12 @@ bool RSDrawable::UpdateDirtySlots(
 
 void RSDrawable::ResetPixelStretchSlot(const RSRenderNode &node, const Vec &drawableVec)
 {
-    auto &sptrStretchDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
-    if (sptrStretchDrawable) {
-        auto pixelStretchDrawable = std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(sptrStretchDrawable);
+    auto &coverageDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
+    if (coverageDrawable) {
+        auto coverageFilterDrawable =
+            std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(coverageDrawable);
         // Skip OnUpdate: the drawable is not drawn, so stagingFilter_ is not needed.
-        pixelStretchDrawable->SetFusedSkip(true);
+        coverageFilterDrawable->SetFusedSkip(true);
     }
 }
 
@@ -567,8 +568,8 @@ bool RSDrawable::FuzeDrawableSlots(const RSRenderNode& node, Vec& drawableVec)
 
     auto &filterDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER));
     auto bgFilterDrawable = std::static_pointer_cast<RSBackgroundFilterDrawable>(filterDrawable);
-    auto &stretchDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
-    auto pixelStretchDrawable = std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(stretchDrawable);
+    auto &coverageDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
+    auto coverageFilterDrawable = std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(coverageDrawable);
 
     const auto& properties = node.GetRenderProperties();
     const auto bgFilter = properties.GetBackgroundFilter();
@@ -582,18 +583,18 @@ bool RSDrawable::FuzeDrawableSlots(const RSRenderNode& node, Vec& drawableVec)
         RSNGRenderFilterHelper::IsPixelStretchType(coverageNGFilter->GetType());
 
     if (isTargetFilter && CanFusePixelStretch(drawableVec) && bgFilterDrawable->FuzePixelStretch(node)) {
-        pixelStretchDrawable->SetFusedSkip(true);
+        coverageFilterDrawable->SetFusedSkip(true);
 #ifdef USE_PRIMITIVE
-        pixelStretchDrawable->SetDirty();
+        coverageFilterDrawable->SetDirty();
 #endif
         return true;
     }
 
     bgFilterDrawable->RemovePixelStretch();
-    if (pixelStretchDrawable->IsFusedSkip()) {
-        pixelStretchDrawable->OnUpdate(node);
+    if (coverageFilterDrawable->IsFusedSkip()) {
+        coverageFilterDrawable->OnUpdate(node);
 #ifdef USE_PRIMITIVE
-        pixelStretchDrawable->SetDirty();
+        coverageFilterDrawable->SetDirty();
 #endif
     }
     return false;
