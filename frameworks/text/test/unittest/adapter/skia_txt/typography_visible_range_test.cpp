@@ -23,6 +23,7 @@
 #include "typography.h"
 #include "typography_create.h"
 #include "txt/text_bundle_config_parser.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -494,6 +495,9 @@ HWTEST_F(OhDrawingTypographyTest, TypographyGetVisibleTextRangesRTLMultiLineHead
  */
 HWTEST_F(OhDrawingTypographyTest, TypographyGetVisibleTextRangesHebrewRTLTest, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     std::unique_ptr<Typography> typography = CreateAndLayoutTypography(
         u"שלום עולם זהו טקסט ארוך", 300.0,
         [](TypographyStyle& style) {
@@ -514,6 +518,9 @@ HWTEST_F(OhDrawingTypographyTest, TypographyGetVisibleTextRangesHebrewRTLTest, T
  */
 HWTEST_F(OhDrawingTypographyTest, TypographyGetVisibleTextRangesMixedLTRRTLTest, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     std::unique_ptr<Typography> typography = CreateAndLayoutTypography(
         u"Hello מרון Text", 300.0,
         [](TypographyStyle& style) {

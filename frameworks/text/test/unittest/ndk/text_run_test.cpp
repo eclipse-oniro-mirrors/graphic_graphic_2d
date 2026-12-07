@@ -24,6 +24,8 @@
 #include "gtest/gtest.h"
 #include "string"
 
+#include "text_test_skip.h"
+
 #ifdef RS_ENABLE_VK
 #include "vulkan_context/rs_vulkan_context.h"
 #endif
@@ -34,6 +36,15 @@ using namespace testing::ext;
 namespace OHOS {
 namespace {
 constexpr static float FLOAT_DATA_EPSILON = 1e-6f;
+
+static void CheckRunGlyphAdvance(OH_Drawing_Array* advances, size_t index, float expectedAdvance)
+{
+    OH_Drawing_Point* advance = OH_Drawing_GetRunGlyphAdvanceByIndex(advances, index);
+    EXPECT_NE(advance, nullptr);
+    float x = 0.0;
+    OH_Drawing_PointGetX(advance, &x);
+    EXPECT_NEAR(x, expectedAdvance, FLOAT_DATA_EPSILON);
+}
 }
 
 class NdkRunTest : public testing::Test {
@@ -780,6 +791,9 @@ HWTEST_F(NdkRunTest, GlyphDrawingWithArabicLatinLigatureText, TestSize.Level0)
  */
 HWTEST_F(NdkRunTest, GlyphDrawingWithSanskritText, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     text_ = "क्Hello你好天成文测试का";
     PrepareCreateTextLineForGlyphDrawing();
     OH_Drawing_Run* run = OH_Drawing_GetRunByIndex(runs_, 0);
@@ -806,16 +820,8 @@ HWTEST_F(NdkRunTest, GlyphDrawingWithSanskritText, TestSize.Level0)
     size_t advancesSize = OH_Drawing_GetDrawingArraySize(advancesTest1);
     EXPECT_EQ(advancesSize, 2);
 
-    OH_Drawing_Point* advance = OH_Drawing_GetRunGlyphAdvanceByIndex(advancesTest1, 0);
-    EXPECT_NE(advance, nullptr);
-    float x = 0.0;
-    OH_Drawing_PointGetX(advance, &x);
-    EXPECT_NEAR(x, 76.799927, FLOAT_DATA_EPSILON);
-
-    advance = OH_Drawing_GetRunGlyphAdvanceByIndex(advancesTest1, 1);
-    EXPECT_NE(advance, nullptr);
-    OH_Drawing_PointGetX(advance, &x);
-    EXPECT_NEAR(x, 0.000000, FLOAT_DATA_EPSILON);
+    CheckRunGlyphAdvance(advancesTest1, 0, 76.799927);
+    CheckRunGlyphAdvance(advancesTest1, 1, 0.000000);
 
     run = OH_Drawing_GetRunByIndex(runs_, 3);
     OH_Drawing_Array* advancesTest2 = OH_Drawing_GetRunGlyphAdvances(run, 0, 2);
@@ -823,15 +829,8 @@ HWTEST_F(NdkRunTest, GlyphDrawingWithSanskritText, TestSize.Level0)
     advancesSize = OH_Drawing_GetDrawingArraySize(advancesTest2);
     EXPECT_EQ(advancesSize, 2);
 
-    advance = OH_Drawing_GetRunGlyphAdvanceByIndex(advancesTest2, 0);
-    EXPECT_NE(advance, nullptr);
-    OH_Drawing_PointGetX(advance, &x);
-    EXPECT_NEAR(x, 76.799927, FLOAT_DATA_EPSILON);
-
-    advance = OH_Drawing_GetRunGlyphAdvanceByIndex(advancesTest2, 1);
-    EXPECT_NE(advance, nullptr);
-    OH_Drawing_PointGetX(advance, &x);
-    EXPECT_NEAR(x, 25.899979, FLOAT_DATA_EPSILON);
+    CheckRunGlyphAdvance(advancesTest2, 0, 76.799927);
+    CheckRunGlyphAdvance(advancesTest2, 1, 25.899979);
 
     OH_Drawing_DestroyRunGlyphAdvances(advancesTest2);
     OH_Drawing_FontDestroy(font);
@@ -844,6 +843,9 @@ HWTEST_F(NdkRunTest, GlyphDrawingWithSanskritText, TestSize.Level0)
  */
 HWTEST_F(NdkRunTest, GlyphDrawingWithTibetanText, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     text_ = "གྷHello你好藏文测试སྒྲ";
     PrepareCreateTextLineForGlyphDrawing();
     OH_Drawing_Run* run = OH_Drawing_GetRunByIndex(runs_, 0);
@@ -897,6 +899,9 @@ HWTEST_F(NdkRunTest, GlyphDrawingWithTibetanText, TestSize.Level0)
  */
 HWTEST_F(NdkRunTest, GlyphDrawingWithThaiText, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     text_ = "\u0E01\u0E33\u0E41\u0E01Hello你好泰文测试";
     PrepareCreateTextLineForGlyphDrawing();
     OH_Drawing_Run* run = OH_Drawing_GetRunByIndex(runs_, 0);

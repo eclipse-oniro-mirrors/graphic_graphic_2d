@@ -14,6 +14,7 @@
  */
 
 #include "text_typography_test_common.h"
+#include "text_test_skip.h"
 
 namespace OHOS {
 
@@ -70,6 +71,9 @@ HWTEST_F(NdkTypographyTest, AddFontVariationWithNullptr, TestSize.Level0)
  */
 HWTEST_F(NdkTypographyTest, AddFontVariationWdthAxis, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
     ASSERT_NE(typoStyle, nullptr);
     OH_Drawing_TextStyle* textStyle = OH_Drawing_CreateTextStyle();
@@ -107,6 +111,9 @@ HWTEST_F(NdkTypographyTest, AddFontVariationWdthAxis, TestSize.Level0)
  */
 HWTEST_F(NdkTypographyTest, AddFontVariationWithNormalization, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
     ASSERT_NE(typoStyle, nullptr);
     OH_Drawing_TextStyle* textStyle = OH_Drawing_CreateTextStyle();

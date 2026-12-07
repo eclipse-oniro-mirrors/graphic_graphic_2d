@@ -15,6 +15,7 @@
 
 #include "rosen_text/ref_count_holder.h"
 #include "text_typography_test_common.h"
+#include "text_test_skip.h"
 
 namespace OHOS {
 
@@ -499,6 +500,9 @@ HWTEST_F(NdkTypographyTest, TypographyVerticalAlignMulti, TestSize.Level0)
  */
 HWTEST_F(NdkTypographyTest, TypographySplitRunsEllipsisAssameseNarrow, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     const char* text = "অসমীয়া ভাষা ভাৰতৰ উত্তৰ-পূৱাঞ্চলৰ অসম ৰাজ্যৰ মুখ্য ভাষা। ইয়াৰ \
         সমৃদ্ধ সাহিত্যিক পৰম্পৰা আৰু সাংস্কৃতিক ঐতিহ্য আছে।";
     // Test for layout width 119
@@ -519,6 +523,9 @@ HWTEST_F(NdkTypographyTest, TypographySplitRunsEllipsisAssameseNarrow, TestSize.
  */
 HWTEST_F(NdkTypographyTest, TypographySplitRunsEllipsisAssameseVeryNarrow, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     const char* text = "অসমীয়া ভাষা ভাৰতৰ উত্তৰ-পূৱাঞ্চলৰ অসম ৰাজ্যৰ মুখ্য ভাষা। ইয়াৰ \
         সমৃদ্ধ সাহিত্যিক পৰম্পৰা আৰু সাংস্কৃতিক ঐতিহ্য আছে।";
     // Test for layout width 64
