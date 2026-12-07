@@ -114,7 +114,8 @@ HWTEST_F(RSNGRenderMaskBaseTest, RSNGRenderMaskBaseUnmarshallingTest003, TestSiz
 
 /**
  * @tc.name: RSNGRenderMaskBaseUnmarshallingTest004
- * @tc.desc: Writing one valid mask type but no parameters should cause OnUnmarshalling to fail and return false
+ * @tc.desc: Marshalling and unmarshalling a two-node chain (RIPPLE_MASK -> PIXEL_MAP_MASK)
+ *           should restore both node types in order with a nullptr chain tail.
  * @tc.type: FUNC
  */
 HWTEST_F(RSNGRenderMaskBaseTest, RSNGRenderMaskBaseUnmarshallingTest004, TestSize.Level1)
@@ -125,13 +126,16 @@ HWTEST_F(RSNGRenderMaskBaseTest, RSNGRenderMaskBaseUnmarshallingTest004, TestSiz
     EXPECT_NE(next, nullptr);
     head->nextEffect_ = next;
     Parcel parcel;
-    head->Marshalling(parcel);
-
-    RSNGEffectTypeUnderlying ripple = static_cast<RSNGEffectTypeUnderlying>(RSNGEffectType::RIPPLE_MASK);
-    parcel.WriteUint32(ripple);
+    ASSERT_TRUE(head->Marshalling(parcel));
 
     std::shared_ptr<RSNGRenderMaskBase> result;
-    EXPECT_TRUE(RSNGRenderMaskBase::Unmarshalling(parcel, result));
+    ASSERT_TRUE(RSNGRenderMaskBase::Unmarshalling(parcel, result));
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetType(), RSNGEffectType::RIPPLE_MASK);
+    auto restoredNext = result->GetNext();
+    ASSERT_NE(restoredNext, nullptr);
+    EXPECT_EQ(restoredNext->GetType(), RSNGEffectType::PIXEL_MAP_MASK);
+    EXPECT_EQ(restoredNext->GetNext(), nullptr);
 }
 
 /**
@@ -174,13 +178,16 @@ HWTEST_F(RSNGRenderMaskBaseTest, RSNGRenderMaskBaseUnmarshallingTest006, TestSiz
     EXPECT_NE(next, nullptr);
     head->nextEffect_ = next;
     Parcel parcel;
-    head->Marshalling(parcel);
- 
-    RSNGEffectTypeUnderlying waveGradient = static_cast<RSNGEffectTypeUnderlying>(RSNGEffectType::WAVE_GRADIENT_MASK);
-    parcel.WriteUint32(waveGradient);
- 
+    ASSERT_TRUE(head->Marshalling(parcel));
+
     std::shared_ptr<RSNGRenderMaskBase> result;
-    EXPECT_TRUE(RSNGRenderMaskBase::Unmarshalling(parcel, result));
+    ASSERT_TRUE(RSNGRenderMaskBase::Unmarshalling(parcel, result));
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetType(), RSNGEffectType::WAVE_GRADIENT_MASK);
+    auto restoredNext = result->GetNext();
+    ASSERT_NE(restoredNext, nullptr);
+    EXPECT_EQ(restoredNext->GetType(), RSNGEffectType::RIPPLE_MASK);
+    EXPECT_EQ(restoredNext->GetNext(), nullptr);
 }
 
 /**
@@ -223,10 +230,16 @@ HWTEST_F(RSNGRenderMaskBaseTest, RSNGRenderMaskBaseUnmarshallingTest009, TestSiz
     EXPECT_NE(next, nullptr);
     head->nextEffect_ = next;
     Parcel parcel;
-    head->Marshalling(parcel);
- 
-    RSNGEffectTypeUnderlying doubleRipple = static_cast<RSNGEffectTypeUnderlying>(RSNGEffectType::DOUBLE_RIPPLE_MASK);
-    parcel.WriteUint32(doubleRipple);
+    ASSERT_TRUE(head->Marshalling(parcel));
+
+    std::shared_ptr<RSNGRenderMaskBase> result;
+    ASSERT_TRUE(RSNGRenderMaskBase::Unmarshalling(parcel, result));
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetType(), RSNGEffectType::DOUBLE_RIPPLE_MASK);
+    auto restoredNext = result->GetNext();
+    ASSERT_NE(restoredNext, nullptr);
+    EXPECT_EQ(restoredNext->GetType(), RSNGEffectType::RIPPLE_MASK);
+    EXPECT_EQ(restoredNext->GetNext(), nullptr);
 }
 
 } // namespace OHOS::Rosen

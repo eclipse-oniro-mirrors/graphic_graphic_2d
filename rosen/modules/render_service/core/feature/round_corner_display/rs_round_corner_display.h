@@ -23,8 +23,6 @@
 #include <mutex>
 #include <shared_mutex>
 #include <condition_variable>
-#include <initializer_list>
-#include <utility>
 #include "render_context/render_context.h"
 #include "event_handler.h"
 #include "pipeline/rs_paint_filter_canvas.h"
@@ -97,7 +95,7 @@ public:
 
     rs_rcd::RoundCornerHardware GetHardwareInfo()
     {
-        std::shared_lock<std::shared_mutex> lock(resourceMut_);
+        std::unique_lock<std::shared_mutex> lock(resourceMut_);
         UpdateParameter(updateFlag_);
         return hardInfo_;
     }

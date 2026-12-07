@@ -14,6 +14,7 @@
  */
 
 #include "gtest/gtest.h"
+#include "ui_effect/effect/include/frosted_glass_effect_para.h"
 #include "ui_effect/property/include/rs_ui_shader_base.h"
 
 using namespace testing;
@@ -34,12 +35,24 @@ void RSUIShaderBaseTest::SetUp() {}
 void RSUIShaderBaseTest::TearDown() {}
 
 /**
- * @tc.name: RSNGShaderBaseCreate001
+ * @tc.name: RSNGShaderBaseCreateHarmoniumEffect
+ * @tc.desc: Test
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSUIShaderBaseTest, RSNGShaderBaseCreateHarmoniumEffect, TestSize.Level1)
+{
+    auto shader = RSNGShaderBase::Create(RSNGEffectType::HARMONIUM_EFFECT);
+    EXPECT_NE(shader, nullptr);
+    EXPECT_EQ(shader->GetType(), RSNGEffectType::HARMONIUM_EFFECT);
+}
+
+/**
+ * @tc.name: RSNGShaderBaseCreateAIBARGlow
  * @tc.desc: Calling Create(RSNGEffectType::AIBAR_GLOW)
  *           should return a non-null RSNGAIBarGlow instance
  * @tc.type:FUNC
  */
-HWTEST_F(RSUIShaderBaseTest, RSNGShaderBaseCreate001, TestSize.Level1)
+HWTEST_F(RSUIShaderBaseTest, RSNGShaderBaseCreateAIBARGlow, TestSize.Level1)
 {
     auto shader = RSNGShaderBase::Create(RSNGEffectType::AIBAR_GLOW);
     EXPECT_NE(shader, nullptr);
@@ -47,26 +60,25 @@ HWTEST_F(RSUIShaderBaseTest, RSNGShaderBaseCreate001, TestSize.Level1)
 }
 
 /**
- * @tc.name: RSNGShaderBaseCreate002
+ * @tc.name: RSNGShaderBaseCreateRoundedRectFlowlight
  * @tc.desc: Calling Create(RSNGEffectType::ROUNDED_RECT_FLOWLIGHT)
  *           should return a non-null RSNGRoundedRectFlowlight instance
  * @tc.type:FUNC
  */
-HWTEST_F(RSUIShaderBaseTest, RSNGShaderBaseCreate002, TestSize.Level1)
+HWTEST_F(RSUIShaderBaseTest, RSNGShaderBaseCreateRoundedRectFlowlight, TestSize.Level1)
 {
     auto shader = RSNGShaderBase::Create(RSNGEffectType::ROUNDED_RECT_FLOWLIGHT);
     EXPECT_NE(shader, nullptr);
     EXPECT_EQ(shader->GetType(), RSNGEffectType::ROUNDED_RECT_FLOWLIGHT);
 }
 
-
 /**
- * @tc.name: RSNGShaderBaseCreate003
+ * @tc.name: RSNGShaderBaseCreateGradientFlowColors
  * @tc.desc: Calling Create(RSNGEffectType::GRADIENT_FLOW_COLORS)
  *           should return a non-null RSNGGradientFlowColors instance
  * @tc.type:FUNC
  */
-HWTEST_F(RSUIShaderBaseTest, RSNGShaderBaseCreate003, TestSize.Level1)
+HWTEST_F(RSUIShaderBaseTest, RSNGShaderBaseCreateGradientFlowColors, TestSize.Level1)
 {
     auto shader = RSNGShaderBase::Create(RSNGEffectType::GRADIENT_FLOW_COLORS);
     EXPECT_NE(shader, nullptr);
@@ -85,18 +97,17 @@ HWTEST_F(RSUIShaderBaseTest, RSNGShaderBaseCreateCircleFlowlight, TestSize.Level
     ASSERT_NE(shader, nullptr);
     EXPECT_EQ(shader->GetType(), RSNGEffectType::CIRCLE_FLOWLIGHT);
 }
-
+ 
 /**
- * @tc.name: RSNGShaderBaseCreateFlowLightSweep
- * @tc.desc: Calling Create(RSNGEffectType::FLOW_LIGHT_SWEEP)
- *           should return a non-null RSNGFlowLightSweep instance
+ * @tc.name: ConvertFrostedGlassEffectPara
+ * @tc.desc: Test ConvertFrostedGlassEffectPara
  * @tc.type:FUNC
  */
-HWTEST_F(RSUIShaderBaseTest, RSNGShaderBaseCreateFlowLightSweep, TestSize.Level1)
+HWTEST_F(RSUIShaderBaseTest, ConvertFrostedGlassEffectPara, TestSize.Level1)
 {
-    auto shader = RSNGShaderBase::Create(RSNGEffectType::FLOW_LIGHT_SWEEP);
+    auto para = std::make_shared<FrostedGlassEffectPara>();
+    auto shader = RSNGShaderBase::Create(para);
     EXPECT_NE(shader, nullptr);
-    EXPECT_EQ(shader->GetType(), RSNGEffectType::FLOW_LIGHT_SWEEP);
 }
 
 /**

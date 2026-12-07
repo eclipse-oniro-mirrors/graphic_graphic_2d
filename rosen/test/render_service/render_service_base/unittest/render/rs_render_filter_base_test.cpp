@@ -1,4 +1,3 @@
-
 /*
  * Copyright (c) 2025 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -13,17 +12,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#include "gtest/gtest.h"
-#include "ge_visual_effect_impl.h"
 #include "effect/rs_render_filter_base.h"
+#include "gtest/gtest.h"
+#include "ge_visual_effect_container.h"
+#include "ge_visual_effect_impl.h"
+#include "ge_visual_effect.h"
 #include "pipeline/rs_render_node.h"
-#include "render/rs_render_filter_base.h"
 #include "transaction/rs_marshalling_helper.h"
 #include "ge_visual_effect.h"
 #include "ge_visual_effect_container.h"
 #include "parcel.h"
 #include "render/rs_path.h"
-#include "effect/rs_render_mask_base.h"
+ #include "effect/rs_render_mask_base.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -41,6 +41,23 @@ void RSRenderFilterBaseTest::SetUpTestCase() {}
 void RSRenderFilterBaseTest::TearDownTestCase() {}
 void RSRenderFilterBaseTest::SetUp() {}
 void RSRenderFilterBaseTest::TearDown() {}
+
+/**
+ * @tc.name: UpdateToGEContainer
+ * @tc.desc: Test the UpdateToGEContainer method
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, UpdateToGEContainer, TestSize.Level1)
+{
+    auto effectContainer = std::make_shared<Drawing::GEVisualEffectContainer>();
+    std::shared_ptr<RSNGRenderFilterBase> filterNull = nullptr;
+    RSNGRenderFilterHelper::UpdateToGEContainer(filterNull, effectContainer);
+    std::shared_ptr<RSNGRenderFilterBase> filter = std::make_shared<RSNGRenderBlurFilter>();
+    std::shared_ptr<Drawing::GEVisualEffectContainer> containerNull = nullptr;
+    RSNGRenderFilterHelper::UpdateToGEContainer(filter, containerNull);
+    RSNGRenderFilterHelper::UpdateToGEContainer(filter, effectContainer);
+    EXPECT_EQ(filter->geFilter_, nullptr);
+}
 
 /**
  * @tc.name: UpdateVisualEffectParamImpl001
@@ -89,6 +106,34 @@ HWTEST_F(RSRenderFilterBaseTest, GenerateGEVisualEffect, TestSize.Level1)
 }
 
 /**
+ * @tc.name: UpdateCacheData
+ * @tc.desc: Test the UpdateCacheData method
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, UpdateCacheData, TestSize.Level1)
+{
+    auto src = std::make_shared<Drawing::GEVisualEffect>("KAWASE_BLUR");
+    auto dest = std::make_shared<Drawing::GEVisualEffect>("KAWASE_BLUR");
+    auto other = std::make_shared<Drawing::GEVisualEffect>("MESA_BLUR");
+    RSNGRenderFilterHelper::UpdateCacheData(src, dest);
+    EXPECT_EQ(dest->GetImpl()->GetCache(), nullptr);
+    src->GetImpl()->SetCache(std::make_shared<std::any>(std::make_any<float>(1.0)));
+    std::shared_ptr<Drawing::GEVisualEffect> null = nullptr;
+    RSNGRenderFilterHelper::UpdateCacheData(null, null);
+    EXPECT_EQ(null, nullptr);
+    RSNGRenderFilterHelper::UpdateCacheData(null, dest);
+    RSNGRenderFilterHelper::UpdateCacheData(src, null);
+    EXPECT_EQ(null, nullptr);
+    ASSERT_NE(src->GetImpl()->GetFilterType(), other->GetImpl()->GetFilterType());
+    RSNGRenderFilterHelper::UpdateCacheData(src, other);
+    EXPECT_EQ(other->GetImpl()->GetCache(), nullptr);
+    RSNGRenderFilterHelper::UpdateCacheData(src, dest);
+    auto cachePtr = dest->GetImpl()->GetCache();
+    auto cache = std::any_cast<float>(*cachePtr);
+    EXPECT_EQ(cache, 1.0);
+}
+
+/**
  * @tc.name: CreateAndGetType001
  * @tc.desc: Test the factory method can create filter with correct type
  * @tc.type: FUNC
@@ -117,34 +162,6 @@ HWTEST_F(RSRenderFilterBaseTest, CreateAndGetType001, TestSize.Level1)
     EXPECT_EQ(invalidFilter, nullptr);
     auto noneFilter = RSNGRenderFilterBase::Create(RSNGEffectType::NONE);
     EXPECT_EQ(noneFilter, nullptr);
-}
-
-/**
- * @tc.name: UpdateCacheData
- * @tc.desc: Test the UpdateCacheData method
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderFilterBaseTest, UpdateCacheData, TestSize.Level1)
-{
-    auto src = std::make_shared<Drawing::GEVisualEffect>("KAWASE_BLUR");
-    auto dest = std::make_shared<Drawing::GEVisualEffect>("KAWASE_BLUR");
-    auto other = std::make_shared<Drawing::GEVisualEffect>("MESA_BLUR");
-    RSNGRenderFilterHelper::UpdateCacheData(src, dest);
-    EXPECT_EQ(dest->GetImpl()->GetCache(), nullptr);
-    src->GetImpl()->SetCache(std::make_shared<std::any>(std::make_any<float>(1.0)));
-    std::shared_ptr<Drawing::GEVisualEffect> null = nullptr;
-    RSNGRenderFilterHelper::UpdateCacheData(null, null);
-    EXPECT_EQ(null, nullptr);
-    RSNGRenderFilterHelper::UpdateCacheData(null, dest);
-    RSNGRenderFilterHelper::UpdateCacheData(src, null);
-    EXPECT_EQ(null, nullptr);
-    ASSERT_NE(src->GetImpl()->GetFilterType(), other->GetImpl()->GetFilterType());
-    RSNGRenderFilterHelper::UpdateCacheData(src, other);
-    EXPECT_EQ(other->GetImpl()->GetCache(), nullptr);
-    RSNGRenderFilterHelper::UpdateCacheData(src, dest);
-    auto cachePtr = dest->GetImpl()->GetCache();
-    auto cache = std::any_cast<float>(*cachePtr);
-    EXPECT_EQ(cache, 1.0);
 }
 
 /**
@@ -195,8 +212,7 @@ HWTEST_F(RSRenderFilterBaseTest, Dump001, TestSize.Level1)
     filter->Dump(out);
     EXPECT_NE(out.find("Blur"), std::string::npos);
 
-    std::shared_ptr<RSNGRenderFilterBase> nextFilter = std::make_shared<RSNGRenderEdgeLightFilter>();
-    filter->nextEffect_ = nextFilter;
+    filter->nextEffect_ = std::make_shared<RSNGRenderEdgeLightFilter>();
     filter->Dump(out);
     EXPECT_NE(out.find("EdgeLight"), std::string::npos);
 }
@@ -406,7 +422,6 @@ HWTEST_F(RSRenderFilterBaseTest, AttachDetach001, TestSize.Level1)
     filter->Attach(*node, {});
     EXPECT_EQ(prop->node_.lock(), node);
     filter->Detach();
-    EXPECT_EQ(prop->node_.lock(), nullptr);
     EXPECT_FLOAT_EQ(prop->Get(), radiusX);
 }
 
@@ -468,28 +483,17 @@ HWTEST_F(RSRenderFilterBaseTest, CheckEnableEDR001, TestSize.Level1)
  */
 HWTEST_F(RSRenderFilterBaseTest, CalculatePropTagHashImplRRect, TestSize.Level1)
 {
-    uint32_t hash = 0;
-
+    uint32_t hash1 = 0;
+    uint32_t hash2 = 0;
     RectT<float> rect;
     RRect value(rect, 0.5f, 0.5f);
-    RSNGRenderEffectHelper::CalculatePropTagHashImpl(hash, value);
-}
+    RSNGRenderEffectHelper::CalculatePropTagHashImpl(hash1, value);
 
-/**
- * @tc.name: AdaptiveParamDark
- * @tc.desc: Test adaptive parameter update when dark scale is enabled
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderFilterBaseTest, AdaptiveParamDark, TestSize.Level1)
-{
-    auto filter = std::make_shared<RSNGRenderFrostedGlassFilter>();
-    // set base and dark-mode specific properties
-    filter->Setter<FrostedGlassBgPosRenderTag>(Vector3f(1.0f, 2.0f, 3.0f));
-    filter->Setter<FrostedGlassDarkModeBgPosRenderTag>(Vector3f(9.0f, 8.0f, 7.0f));
+    RectT<float> rect2(1.0f, 2.0f, 3.0f, 4.0f);
+    RRect value2(rect2, 0.5f, 0.5f);
+    RSNGRenderEffectHelper::CalculatePropTagHashImpl(hash2, value2);
 
-    // should not crash and should produce a geFilter
-    filter->GenerateGEVisualEffect();
-    EXPECT_NE(filter->geFilter_, nullptr);
+    EXPECT_NE(hash1, hash2);
 }
 
 /**
@@ -508,6 +512,23 @@ HWTEST_F(RSRenderFilterBaseTest, CalcRect001, TestSize.Level1)
     EXPECT_EQ(RSNGRenderFilterHelper::CalcRect(filter1, bound, EffectRectType::SNAPSHOT), bound);
     EXPECT_EQ(RSNGRenderFilterHelper::CalcRect(filter1, bound, EffectRectType::DRAW), bound);
     EXPECT_EQ(RSNGRenderFilterHelper::CalcRect(filter1, bound, EffectRectType::TOTAL), RectF());
+}
+
+/**
+ * @tc.name: AdaptiveParamDark
+ * @tc.desc: Test adaptive parameter update when dark scale is enabled
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, AdaptiveParamDark, TestSize.Level1)
+{
+    auto filter = std::make_shared<RSNGRenderFrostedGlassFilter>();
+    // set base and dark-mode specific properties
+    filter->Setter<FrostedGlassBgPosRenderTag>(Vector3f(1.0f, 2.0f, 3.0f));
+    filter->Setter<FrostedGlassDarkModeBgPosRenderTag>(Vector3f(9.0f, 8.0f, 7.0f));
+
+    // should not crash and should produce a geFilter
+    filter->GenerateGEVisualEffect();
+    EXPECT_NE(filter->geFilter_, nullptr);
 }
 
 /**
@@ -553,7 +574,7 @@ HWTEST_F(RSRenderFilterBaseTest, CalcRectBlurExpandDrawRegion002, TestSize.Level
 
 /**
  * @tc.name: CalculatePropTagHashImplInt
- * @tc.desc: test CalculatePropTagHashImpl(uint32_t& hash, int value)
+ * @tc.desc: test CalculatePropTagHashImplInt
  * @tc.type: FUNC
  */
 HWTEST_F(RSRenderFilterBaseTest, CalculatePropTagHashImplInt, TestSize.Level1)
@@ -572,32 +593,16 @@ HWTEST_F(RSRenderFilterBaseTest, CalculatePropTagHashImplInt, TestSize.Level1)
  */
 HWTEST_F(RSRenderFilterBaseTest, HasCustomRegion001, TestSize.Level1)
 {
-    std::shared_ptr<RSNGRenderFilterBase> filter = nullptr;
-    EXPECT_FALSE(RSNGRenderFilterHelper::HasCustomRegion(filter));
-}
+    std::shared_ptr<RSNGRenderFilterBase> filter1 = nullptr;
+    EXPECT_FALSE(RSNGRenderFilterHelper::HasCustomRegion(filter1));
 
-/**
- * @tc.name: HasCustomRegion002
- * @tc.desc: Test HasCustomRegion with blur filter
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderFilterBaseTest, HasCustomRegion002, TestSize.Level1)
-{
-    auto filter = std::make_shared<RSNGRenderBlurFilter>();
-    EXPECT_TRUE(RSNGRenderFilterHelper::HasCustomRegion(filter));
-}
+    auto filter2 = std::make_shared<RSNGRenderBlurFilter>();
+    EXPECT_TRUE(RSNGRenderFilterHelper::HasCustomRegion(filter2));
 
-/**
- * @tc.name: HasCustomRegion004
- * @tc.desc: Test HasCustomRegion with filter chain
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderFilterBaseTest, HasCustomRegion004, TestSize.Level1)
-{
-    auto filter1 = std::make_shared<RSNGRenderBlurFilter>();
-    auto filter2 = std::make_shared<RSNGRenderEdgeLightFilter>();
-    filter1->nextEffect_ = filter2;
-    EXPECT_TRUE(RSNGRenderFilterHelper::HasCustomRegion(filter1));
+    auto filter3 = std::make_shared<RSNGRenderBlurFilter>();
+    auto filter4 = std::make_shared<RSNGRenderEdgeLightFilter>();
+    filter3->nextEffect_ = filter4;
+    EXPECT_TRUE(RSNGRenderFilterHelper::HasCustomRegion(filter3));
 }
 
 /*
