@@ -3716,22 +3716,6 @@ bool RSMarshallingHelper::GetUseSharedMem(std::thread::id tid)
     return true;
 }
 
-bool RSMarshallingHelper::CheckReadPosition(Parcel& parcel)
-{
-    auto curPosition = parcel.GetReadPosition();
-    uint32_t positionRead{0};
-    if (!parcel.ReadUint32(positionRead)) {
-        ROSEN_LOGE("RSMarshallingHelper::CheckReadPosition Read positionRead failed");
-        return false;
-    }
-    if (positionRead != static_cast<uint32_t>(curPosition)) {
-        RS_LOGE("RSMarshallingHelper::CheckReadPosition failed, curPosition:%{public}zu, positionRead:%{public}u",
-            curPosition, positionRead);
-        return false;
-    }
-    return true;
-}
-
 void RSMarshallingHelper::SetCallingPid(pid_t callingPid)
 {
     g_callingPid = callingPid;

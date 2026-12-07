@@ -220,7 +220,8 @@ bool RSRenderNodeMap::RegisterRenderNode(const std::shared_ptr<RSBaseRenderNode>
     NodeId id = nodePtr->GetId();
     pid_t pid = ExtractPid(id);
     if (!(renderNodeMap_[pid].insert({ id, nodePtr })).second) {
-        ROSEN_LOGE("RegisterRenderNode insert to Map failed, pid:%{public}d, nodeId:%{public}" PRIu64 " ", static_cast<int32_t>(pid), id);
+        ROSEN_LOGE("RegisterRenderNode insert to Map failed, pid:%{public}d, nodeId:%{public}" PRIu64 " ",
+            static_cast<int32_t>(pid), id);
         return false;
     }
     nodePtr->OnRegister(context_);
@@ -284,13 +285,14 @@ void RSRenderNodeMap::UnregisterRenderNode(NodeId id)
     auto it = surfaceNodeMap_.find(id);
     if (it != surfaceNodeMap_.end()) {
         RemoveUIExtensionSurfaceNode(it->second);
-        surfaceNodeMap_.erase(id);
+        surfaceNodeMap_.erase(it);
     }
     residentSurfaceNodeMap_.erase(id);
     screenNodeMap_.erase(id);
     logicalDisplayNodeMap_.erase(id);
     canvasDrawingNodeMap_.erase(id);
     protectiveSolidNodeMap_.erase(id);
+
     auto removeIter = std::remove_if(needAttachedNode_.begin(), needAttachedNode_.end(), [id](const auto& node) {
         if (node && node->GetId() == id) {
             node->GetAttachedInfo() = std::nullopt;
@@ -511,7 +513,7 @@ void RSRenderNodeMap::DestroyTokenNode(pid_t pid, uint64_t token)
         bool shouldErase = (ExtractPid(pair.first) == pid) && pair.second &&
                            (pair.second->GetUIContextToken() == token) &&
                            !(pair.second->GetAncoFlags() & static_cast<uint32_t>(AncoFlags::IS_ANCO_NODE)) &&
-                           pair.second->IsSelfDrawingType();
+                           pair.second->IsSelfDrawingType() && !pair.second->GetIsTextureExportNode();
         if (shouldErase) {
             if (auto parent = pair.second->GetParent().lock()) {
                 parent->RemoveChildFromFulllist(pair.second->GetId());
@@ -590,15 +592,6 @@ void RSRenderNodeMap::TraversalNodesByPid(int pid,
             func(node);
         }
     }
-}
-
-size_t RSRenderNodeMap::GetNodeCountByPid(pid_t pid) const
-{
-    const auto& itr = renderNodeMap_.find(pid);
-    if (itr != renderNodeMap_.end()) {
-        return itr->second.size();
-    }
-    return 0;
 }
 
 void RSRenderNodeMap::TraverseCanvasDrawingNodes(

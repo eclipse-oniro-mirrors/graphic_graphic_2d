@@ -600,7 +600,6 @@ public:
     static void BeginNoSharedMem(std::thread::id tid);
     static void EndNoSharedMem();
     static bool GetUseSharedMem(std::thread::id tid);
-    static bool CheckReadPosition(Parcel& parcel);
 
     static void SetCallingPid(pid_t callingPid);
     static pid_t GetCallingPid();
