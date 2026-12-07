@@ -1343,6 +1343,28 @@ HWTEST_F(RSUniRenderVisitorTest, CheckMergeFilterDirtyWithPreDirty_004, TestSize
         disjointDirtyManager, Occlusion::Region(), FilterDirtyType::OPAQUE_SURFACE_FILTER);
     EXPECT_TRUE(disjointDirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
     EXPECT_EQ(disjointDirtyManager->GetFilterCollector().GetFilterDirtyRegionInfoList(true).size(), 1U);
+
+    constexpr NodeId fusedId = 102;
+    auto fusedNode = createCoverageNode(fusedId);
+    ASSERT_NE(fusedNode, nullptr);
+    ASSERT_NE(fusedNode->GetRenderProperties().GetCoverageFilter(), nullptr);
+    fusedNode->ResetPixelStretchSlot();
+    fusedNode->dirtySlots_.clear();
+    ASSERT_FALSE(fusedNode->IsCoverageFilterValid());
+    ScopedNodeReg fusedReg(nodeMap, fusedNode);
+
+    auto fusedDirtyManager = std::make_shared<RSDirtyRegionManager>();
+    FilterDirtyRegionInfo fusedInfo = {
+        .id_ = fusedNode->GetId(),
+        .filterDirty_ = Occlusion::Rect(DEFAULT_FILTER_RECT),
+        .belowDirty_ = Occlusion::Region(Occlusion::Rect(DEFAULT_RECT))
+    };
+    fusedDirtyManager->GetFilterCollector().CollectFilterDirtyRegionInfo(fusedInfo, false);
+    rsUniRenderVisitor->CheckMergeFilterDirtyWithPreDirty(
+        fusedDirtyManager, Occlusion::Region(), FilterDirtyType::OPAQUE_SURFACE_FILTER);
+    EXPECT_TRUE(fusedDirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
+    EXPECT_EQ(fusedDirtyManager->GetFilterCollector().GetFilterDirtyRegionInfoList(true).size(), 1U);
+    EXPECT_EQ(fusedNode->dirtySlots_.count(RSDrawableSlot::COVERAGE_FILTER), 0U);
 #else
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(rsUniRenderVisitor, nullptr);

@@ -2819,6 +2819,14 @@ HWTEST_F(RSRenderNodeTest2, IsCoverageFilterValidWithoutDrawable, TestSize.Level
 HWTEST_F(RSRenderNodeTest2, IsCoverageFilterValidWithDrawable, TestSize.Level1)
 {
     RSRenderNode node(id, context);
+    auto& properties = node.GetMutableRenderProperties();
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COVERAGE_FILTER)] =
         std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
     EXPECT_TRUE(node.IsCoverageFilterValid());
@@ -2833,6 +2841,14 @@ HWTEST_F(RSRenderNodeTest2, IsCoverageFilterValidWithDrawable, TestSize.Level1)
 HWTEST_F(RSRenderNodeTest2, IsCoverageFilterValidWithFusedSkip, TestSize.Level1)
 {
     RSRenderNode node(id, context);
+    auto& properties = node.GetMutableRenderProperties();
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
     auto drawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
     drawable->SetFusedSkip(true);
     drawable->OnSync();

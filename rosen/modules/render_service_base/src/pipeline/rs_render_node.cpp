@@ -924,6 +924,9 @@ bool RSRenderNode::CanFuzePixelStretch()
 
 bool RSRenderNode::IsCoverageFilterValid() const
 {
+    if (!GetRenderProperties().GetCoverageFilter()) {
+        return false;
+    }
     const auto drawablePtr =
         findMapValueRef(GetDrawableVec(__func__), static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
     if (!drawablePtr) {
@@ -3055,7 +3058,7 @@ void RSRenderNode::PostPrepareForBlurFilterNode(RSDirtyRegionManager& dirtyManag
         RSCacheFilterPara{properties.GetBackgroundFilter() || properties.GetNeedDrawBehindWindow(),
             RSDrawableSlot::BACKGROUND_FILTER},
         RSCacheFilterPara{properties.GetCompositingFilter() != nullptr, RSDrawableSlot::COMPOSITING_FILTER},
-        RSCacheFilterPara{properties.GetCoverageFilter() != nullptr, RSDrawableSlot::COVERAGE_FILTER}
+        RSCacheFilterPara{IsCoverageFilterValid(), RSDrawableSlot::COVERAGE_FILTER}
     };
     for (auto& p : filterDrawableVec) {
         auto filterDrawable = GetFilterDrawable(p.second);

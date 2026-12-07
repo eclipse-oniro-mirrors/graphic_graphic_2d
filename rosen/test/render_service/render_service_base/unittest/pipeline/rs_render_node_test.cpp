@@ -7023,6 +7023,16 @@ HWTEST_F(RSRenderNodeTest, IsCoverageFilterValidBranches, TestSize.Level1)
 
     auto coverageDrawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
     node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = coverageDrawable;
+    EXPECT_FALSE(node.IsCoverageFilterValid());
+
+    auto& properties = node.GetMutableRenderProperties();
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
     EXPECT_TRUE(node.IsCoverageFilterValid());
 
     coverageDrawable->SetFusedSkip(true);

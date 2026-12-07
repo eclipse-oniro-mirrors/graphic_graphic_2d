@@ -22,6 +22,7 @@
 #include "drawable/rs_color_picker_drawable.h"
 #include "drawable/rs_filter_drawable.h"
 #include "drawable/rs_property_drawable_foreground.h"
+#include "effect/rs_render_filter_base.h"
 #include "metadata_helper.h"
 #include "offscreen_render/rs_offscreen_render_thread.h"
 #include "params/rs_render_params.h"
@@ -332,6 +333,14 @@ HWTEST_F(RSRenderNodeUnitTest4, IsCoverageFilterValidWithoutDrawable, TestSize.L
 HWTEST_F(RSRenderNodeUnitTest4, IsCoverageFilterValidWithDrawable, TestSize.Level1)
 {
     RSRenderNode node(id, context);
+    auto& properties = node.GetMutableRenderProperties();
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COVERAGE_FILTER)] =
         std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
     EXPECT_TRUE(node.IsCoverageFilterValid());
@@ -345,6 +354,14 @@ HWTEST_F(RSRenderNodeUnitTest4, IsCoverageFilterValidWithDrawable, TestSize.Leve
 HWTEST_F(RSRenderNodeUnitTest4, IsCoverageFilterValidWithFusedSkip, TestSize.Level1)
 {
     RSRenderNode node(id, context);
+    auto& properties = node.GetMutableRenderProperties();
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
     auto drawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
     drawable->SetFusedSkip(true);
     drawable->OnSync();
