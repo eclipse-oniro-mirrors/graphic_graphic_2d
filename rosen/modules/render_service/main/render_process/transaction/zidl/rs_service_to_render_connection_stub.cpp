@@ -426,6 +426,10 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_DATA;
                 break;
             }
+            if (std::isnan(scaleFactor) || ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
+                ret = ERR_INVALID_DATA;
+                break;
+            }
             RS_LOGD("RSServiceToRenderStub::SetUifirstScale scaleFactor:%{public}f", scaleFactor);
             SetUifirstScale(scaleFactor);
             break;

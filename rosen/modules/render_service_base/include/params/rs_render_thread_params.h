@@ -368,7 +368,7 @@ public:
     void SetUifirstScale(float scaleFactor)
     {
         // scaleFactor must in (0,1]
-        if (ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
+        if (std::isnan(scaleFactor) || ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
             uifirstScale_ = 1.0f;
         } else {
             uifirstScale_ = scaleFactor;

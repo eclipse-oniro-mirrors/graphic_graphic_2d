@@ -2204,6 +2204,46 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, SetApsConfigParamsStub_SuccessMult
 }
 
 /**
+ * @tc.name: SetUifirstScale001
+ * @tc.desc: Test SetUifirstScale with valid scaleFactor
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionStubTest, SetUifirstScale001, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    option.SetFlags(MessageOption::TF_ASYNC);
+    ASSERT_TRUE(data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
+    uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    float scaleFactor = 0.5f;
+    data.WriteFloat(scaleFactor);
+ 
+    auto ret = g_connectionStub->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+ 
+/**
+ * @tc.name: SetUifirstScale002
+ * @tc.desc: Test SetUifirstScale when ReadFloat fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionStubTest, SetUifirstScale002, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    option.SetFlags(MessageOption::TF_ASYNC);
+    ASSERT_TRUE(data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
+    uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::SET_UIFIRST_SCALE);
+ 
+    auto ret = g_connectionStub->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
  * @tc.name: SetUIMode3D_EmptyData
  * @tc.desc: Test SetUIMode3D stub when data is empty.
  * @tc.type: FUNC

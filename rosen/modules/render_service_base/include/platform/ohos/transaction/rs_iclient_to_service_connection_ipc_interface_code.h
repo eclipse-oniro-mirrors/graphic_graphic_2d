@@ -206,7 +206,6 @@ enum class RSIClientToServiceConnectionInterfaceCode : CodeUnderlyingType {
     ON_EXPOSED_EVENT = 0x011001,
     GET_PID_GPU_MEMORY_IN_MB = 0X13000,
     GET_MAX_GPU_BUFFER_SIZE = 0X13001,
-    SET_UIFIRST_SCALE = 0X13003,
 
     PROFILER_SERVICE_OPEN_FILE = 0x014000,
     PROFILER_SERVICE_POPULATE_FILES = 0x014001,
@@ -216,6 +215,8 @@ enum class RSIClientToServiceConnectionInterfaceCode : CodeUnderlyingType {
     SET_SCREEN_VCP_FEATURE = 0x014004,
 
     AUTHORIZE_UIEXTENSION_PID = 0x014005,
+    // UiFirst
+    SET_UIFIRST_SCALE = 0x015000,
 
     // DisplayEngine control
     GET_DISPLAY_ENGINE_CONTROL = 0x016000,

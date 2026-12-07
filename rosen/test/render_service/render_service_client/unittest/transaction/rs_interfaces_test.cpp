@@ -1170,29 +1170,16 @@ HWTEST_F(RSInterfacesTest, SetUifirstScale001, TestSize.Level1)
     instance.renderServiceClient_ = nullptr;
     bool res = instance.SetUifirstScale(0.5f);
     EXPECT_FALSE(res);
-
     instance.renderServiceClient_ = std::make_unique<RSRenderServiceClient>();
     res = instance.SetUifirstScale(0.5f);
     EXPECT_FALSE(res);
-
     res = instance.SetUifirstScale(1.0f);
     EXPECT_FALSE(res);
-}
-
-/**
- * @tc.name: SetUifirstScale002
- * @tc.desc: test results of SetUifirstScale with different parameters
- * @tc.type: FUNC
- * @tc.require: issue24300
- */
-HWTEST_F(RSInterfacesTest, SetUifirstScale002, TestSize.Level1)
-{
-    RSInterfaces& instance = RSInterfaces::GetInstance();
-    instance.renderServiceClient_ = std::make_unique<RSRenderServiceClient>();
-    bool res = instance.SetUifirstScale(0.5f);
+    res = instance.SetUifirstScale(-1.0f);
     EXPECT_FALSE(res);
-
-    res = instance.SetUifirstScale(1.0f);
+    res = instance.SetUifirstScale(1.2f);
+    EXPECT_FALSE(res);
+    res = instance.SetUifirstScale(std::nanf(""));
     EXPECT_FALSE(res);
 }
 

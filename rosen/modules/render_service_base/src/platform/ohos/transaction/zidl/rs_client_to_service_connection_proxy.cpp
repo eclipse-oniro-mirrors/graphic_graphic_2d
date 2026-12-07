@@ -4051,7 +4051,8 @@ ErrCode RSClientToServiceConnectionProxy::SetUifirstScale(float scaleFactor)
     ROSEN_LOGD("RSClientToServiceConnectionProxy::SetUifirstScale scaleFactor:%{public}f", scaleFactor);
     int32_t err = SendRequest(code, data, reply, option);
     if (err != NO_ERROR) {
-        return ERR_INVALID_VALUE;
+        ROSEN_LOGE("RSClientToServiceConnectionProxy::SetUifirstScale: Send Request err=%{public}d", err);
+        return ERR_INVALID_OPERATION;
     }
     return ERR_OK;
 }
