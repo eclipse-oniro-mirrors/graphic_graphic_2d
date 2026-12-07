@@ -24,6 +24,7 @@ ohos_unittest("RSRenderServiceBaseDisplayEngineTest") {
 
   sources = [
     "rs_color_temperature_test.cpp",
+    "rs_display_effect_swing_control_test.cpp",
     "rs_luminance_control_test.cpp",
   ]
 

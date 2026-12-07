@@ -201,5 +201,10 @@ int32_t RSLuminanceControl::NotifyDEStatusChange(const uint32_t sceneKey, const 
 {
     return 0;
 }
+
+std::string RSLuminanceControl::GetPanelName(ScreenId screenId) const
+{
+    return "";
+}
 } // namespace Rosen
 } // namespace OHOS
