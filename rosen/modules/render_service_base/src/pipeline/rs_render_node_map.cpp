@@ -127,6 +127,11 @@ uint64_t RSRenderNodeMap::GetSize() const
     return static_cast<uint64_t>(mapSize);
 }
 
+uint64_t RSRenderNodeMap::GetSurfaceNodeMapSize() const
+{
+    return static_cast<uint64_t>(surfaceNodeMap_.size());
+}
+
 bool RSRenderNodeMap::IsResidentProcessNode(NodeId id) const
 {
     auto nodePid = ExtractPid(id);

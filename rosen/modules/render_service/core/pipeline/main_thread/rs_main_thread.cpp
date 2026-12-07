@@ -2282,6 +2282,7 @@ void RSMainThread::ConsumeAndUpdateAllNodes()
             }
         };
     }
+    RS_TRACE_NAME_FMT("TraverseSurfaceNodes size:%" PRIu64, nodeMap.GetSurfaceNodeMapSize());
     nodeMap.TraverseSurfaceNodes(consumeAndUpdateNode_);
     auto surfaceFpsOpList = GetSurfaceFpsOpList();
     pipelineParam_.SurfaceFpsOpNum = static_cast<uint32_t>(surfaceFpsOpList.size());
