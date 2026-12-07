@@ -54,6 +54,7 @@ public:
     void RegisterRemoteRefreshCallback() override;
 
     void SetDelayedResourceHandler(const sptr<RSDelayedResourceHandler>& handler);
+    pid_t GetRemotePid() const override { return remotePid_; }
 
 private:
     void CleanAll(bool toDelete = false) noexcept;
