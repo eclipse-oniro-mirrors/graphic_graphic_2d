@@ -3593,6 +3593,7 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
             RSFrameStabilityManager::GetInstance().RecordCurrentFrameDirty(screenId, refreshRects,
                 screenNode->GetScreenProperty().GetWidth() * screenNode->GetScreenProperty().GetHeight());
             processor->ProcessScreenSurface(*screenNode);
+            pipelineParam_.hasPrivacyLayer = screenNode->GetHasPrivacyLayer();
             composerClientManager_->UpdatePipelineParam(screenId, pipelineParam_);
             for (auto& node : protectiveSolidNodes_) {
                 if (node->GetScreenNodeId() != screenNodeId) {
