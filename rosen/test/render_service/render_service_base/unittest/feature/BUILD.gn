@@ -673,6 +673,7 @@ ohos_unittest("RSFilterCacheManagerTest") {
   module_out_path = module_output_path
 
   sources = [
+    "filter_cache_manager/rs_filter_cache_planner_test.cpp",
     "filter_cache_manager/rs_filter_cache_manager_test.cpp",
     "filter_cache_manager/rs_filter_cache_memory_controller_test.cpp",
   ]

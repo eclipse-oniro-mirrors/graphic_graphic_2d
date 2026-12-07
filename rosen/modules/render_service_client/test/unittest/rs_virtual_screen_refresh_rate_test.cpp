@@ -122,10 +122,12 @@ HWTEST_F(RSVirtualScreenRefreshRateTest, SetVirtualScreenRefreshRate002, Functio
     uint32_t actualRefreshRate = 0;
     std::cout << "Set virtualScreenId:" << virtualScreenId << ", maxRefreshRate:" << maxRefreshRate << std::endl;
     int32_t ret = rsInterfaces->SetVirtualScreenRefreshRate(virtualScreenId, maxRefreshRate, actualRefreshRate);
+    EXPECT_EQ(actualRefreshRate, 0);
     EXPECT_NE(ret, StatusCode::SUCCESS);
 
     // recover
     ret = rsInterfaces->SetVirtualScreenRefreshRate(virtualScreenId, 60, actualRefreshRate); // 60hz
+    EXPECT_EQ(actualRefreshRate, 60); // 60hz
     EXPECT_EQ(ret, StatusCode::SUCCESS);
 }
 
@@ -215,6 +217,7 @@ HWTEST_F(RSVirtualScreenRefreshRateTest, SetVirtualScreenRefreshRate005, Functio
     std::cout << "Set defaultScreenId:" << defaultScreenId << ", maxRefreshRate:" << maxRefreshRate << std::endl;
     int32_t ret = rsInterfaces->SetVirtualScreenRefreshRate(defaultScreenId, maxRefreshRate, actualRefreshRate);
     EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
+    EXPECT_EQ(actualRefreshRate, 0);
 }
 
 /*
@@ -227,10 +230,12 @@ HWTEST_F(RSVirtualScreenRefreshRateTest, SetVirtualScreenRefreshRate005, Functio
 HWTEST_F(RSVirtualScreenRefreshRateTest, SetVirtualScreenRefreshRate006, Function | SmallTest | Level1)
 {
     auto csurface = IConsumerSurface::Create();
+    EXPECT_NE(csurface, nullptr);
     auto producer = csurface->GetProducer();
     auto psurface = Surface::CreateSurfaceAsProducer(producer);
     uint32_t defaultWidth = 720; // 720px
     uint32_t defaultHeight = 1280; // 1280px
+    EXPECT_NE(psurface, nullptr);
 
     ScreenId virtualScreenId = rsInterfaces->CreateVirtualScreen(
         "virtualScreen01", defaultWidth, defaultHeight, psurface, INVALID_SCREEN_ID, -1);

@@ -63,6 +63,8 @@ namespace OHOS {
         uint32_t property = GetData<uint32_t>();
         int32_t pixelFormat = GetData<int32_t>();
         int32_t dataspace = GetData<int32_t>();
+        uint32_t width = GetData<uint32_t>();
+        uint32_t height = GetData<uint32_t>();
         uint8_t vcpCode = GetData<uint8_t>();
         uint16_t currentValue = GetData<uint16_t>();
         uint16_t maximumValue = GetData<uint16_t>();
@@ -79,7 +81,7 @@ namespace OHOS {
         device->SetTunnelLayerProperty(screenId, layerId, property);
         device->GetPresentTimestamp(screenId, layerId, timestamp);
         device->SetLayerMaskInfo(screenId, layerId, maskInfo);
-        device->GetDisplayClientTargetProperty(screenId, pixelFormat, dataspace);
+        device->GetDisplayClientTargetProperty(screenId, pixelFormat, dataspace, width, height);
 
         // DISPLAY ENGINE
         std::vector<std::string> keys = device->GetSupportedLayerPerFrameParameterKey();

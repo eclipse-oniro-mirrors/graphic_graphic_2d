@@ -150,13 +150,13 @@ bool OcclusionNode::IsSubTreeShouldIgnored(const RSRenderNode& node, const RSPro
     // Skip this subtree if the node has any properties that may cause it to be drawn outside of its bounds.
     const auto& drawRegion = renderProperties.GetDrawRegion();
     const auto& outline = renderProperties.GetOutline();
-    const auto& pixelStretch = renderProperties.GetPixelStretch();
     const auto& distortionK = renderProperties.GetDistortionK();
     auto foregroundFilter = RSUniRenderJudgement::IsUniRender() ? renderProperties.GetForegroundFilterCache()
         : renderProperties.GetForegroundFilter();
-    const bool hasOutBoundsProp = (drawRegion && !drawRegion->IsInsideOf(drawRect)) ||
-        renderProperties.IsShadowValid() || outline || !pixelStretch.IsZero() ||
-        foregroundFilter || (distortionK.has_value() && *distortionK > 0);
+    const bool hasOutBoundsProp =
+        (drawRegion && !drawRegion->IsInsideOf(drawRect)) || renderProperties.IsShadowValid() || outline ||
+        renderProperties.GetCoverageFilter() || foregroundFilter ||
+        (distortionK.has_value() && *distortionK > 0);
 
     return hasOutBoundsProp;
 }

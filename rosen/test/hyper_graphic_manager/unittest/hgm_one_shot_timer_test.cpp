@@ -103,6 +103,7 @@ HWTEST_F(HgmSimpleTimerTest, Stop_001, Function | SmallTest | Level1)
     timer.Stop();
 }
 
+
 /**
  * @tc.name  : HgmSimpleTimerTest
  * @tc.number: Loop_001

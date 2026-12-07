@@ -34,16 +34,14 @@
 #include "common/rs_vector4.h"
 #include "modifier_ng/appearance/rs_background_filter_modifier.h"
 #include "modifier_ng/appearance/rs_color_picker_modifier.h"
+#include "modifier_ng/appearance/rs_coverage_filter_modifier.h"
 #include "modifier_ng/appearance/rs_foreground_filter_modifier.h"
-#include "modifier_ng/appearance/rs_pixel_stretch_modifier.h"
-#include "modifier_ng/appearance/rs_pixel_stretch_modifier.h"
 #include "modifier_ng/background/rs_background_image_modifier.h"
 #include "modifier_ng/background/rs_background_image_modifier.h"
 #include "modifier_ng/custom/rs_content_style_modifier.h"
 #include "modifier_ng/geometry/rs_bounds_clip_modifier.h"
 #include "render/rs_filter.h"
 #include "render/rs_material_filter.h"
-#include "effect/color_matrix.h"
 #include "render/rs_shadow.h"
 #include "ui/rs_canvas_node.h"
 #include "ui/rs_display_node.h"
@@ -6277,40 +6275,7 @@ HWTEST_F(RSNodeTest, SetColorBlendApplyType, TestSize.Level1)
     EXPECT_EQ(rsNode->GetStagingProperties().GetColorBlendApplyType(), static_cast<int>(RSColorBlendApplyType::MAX));
 }
 
-/**
- * @tc.name: SetPixelStretch
- * @tc.desc: test results of SetPixelStretch
- * @tc.type: FUNC
- * @tc.require: issueI9KAZH
- */
-HWTEST_F(RSNodeTest, SetPixelStretch, TestSize.Level1)
-{
-    Vector4f stretchSize = { 1.f, 1.f, 1.f, 1.f }; // for test
-    auto rsNode = RSCanvasNode::Create();
-    Drawing::TileMode stretchTileMode = Drawing::TileMode::CLAMP;
-    rsNode->SetPixelStretch(stretchSize, stretchTileMode);
-    stretchTileMode = Drawing::TileMode::REPEAT;
-    rsNode->SetPixelStretch(stretchSize, stretchTileMode);
-    stretchTileMode = Drawing::TileMode::MIRROR;
-    rsNode->SetPixelStretch(stretchSize, stretchTileMode);
-    stretchTileMode = Drawing::TileMode::DECAL;
-    rsNode->SetPixelStretch(stretchSize, stretchTileMode);
-    EXPECT_EQ(stretchSize[0], 1.f);
-}
 
-/**
- * @tc.name: SetPixelStretchPercent
- * @tc.desc: test results of SetPixelStretchPercent
- * @tc.type: FUNC
- * @tc.require: issueI9KAZH
- */
-HWTEST_F(RSNodeTest, SetPixelStretchPercent, TestSize.Level1)
-{
-    Vector4f stretchPercent = { 1.f, 1.f, 1.f, 1.f }; // for test
-    auto rsNode = RSCanvasNode::Create();
-    rsNode->SetPixelStretchPercent(stretchPercent);
-    EXPECT_EQ(stretchPercent[0], 1.f);
-}
 
 /**
  * @tc.name: SetFlyOutParams
@@ -9557,82 +9522,8 @@ HWTEST_F(RSNodeTest, SetBgImageConfig002, TestSize.Level1)
     EXPECT_TRUE(ROSEN_EQ(bgImageModifier->GetBgImagePositionY(), config.positionY));
 }
 
-/**
- * @tc.name: SetPixelStretchConfig001
- * @tc.desc: test results of SetPixelStretch(PixelStretchConfig) with usePercent
- * @tc.type: FUNC
- * @tc.require: SR20260812036057
- */
-HWTEST_F(RSNodeTest, SetPixelStretchConfig001, TestSize.Level1)
-{
-    auto rsNode = CreateCanvasNode();
-    ASSERT_NE(rsNode, nullptr);
-    constexpr float STRETCH_VALUE = 10.0f; // for test
-    PixelStretchConfig config; // for test
-    config.usePercent = true;
-    config.vector = createV4fWithValue(STRETCH_VALUE);
-    config.tileMode = Drawing::TileMode::REPEAT;
-    rsNode->SetPixelStretch(config);
-    auto modifier = rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH);
-    ASSERT_NE(modifier, nullptr);
-    auto stretchModifier = std::static_pointer_cast<ModifierNG::RSPixelStretchModifier>(modifier);
-    // percent path: percent keeps value, stretch size cleared to zero
-    EXPECT_TRUE(stretchModifier->GetPixelStretchPercent().IsNearEqual(config.vector));
-    EXPECT_TRUE(stretchModifier->GetPixelStretchSize().IsNearEqual(Vector4f(0.f)));
-}
 
-/**
- * @tc.name: SetPixelStretchConfig002
- * @tc.desc: test results of SetPixelStretch(PixelStretchConfig) without usePercent
- * @tc.type: FUNC
- * @tc.require: SR20260812036057
- */
-HWTEST_F(RSNodeTest, SetPixelStretchConfig002, TestSize.Level1)
-{
-    auto rsNode = CreateCanvasNode();
-    ASSERT_NE(rsNode, nullptr);
-    constexpr float STRETCH_VALUE = 20.0f; // for test
-    PixelStretchConfig config; // for test
-    config.usePercent = false;
-    config.vector = createV4fWithValue(STRETCH_VALUE);
-    config.tileMode = Drawing::TileMode::MIRROR;
-    rsNode->SetPixelStretch(config);
-    auto modifier = rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH);
-    ASSERT_NE(modifier, nullptr);
-    auto stretchModifier = std::static_pointer_cast<ModifierNG::RSPixelStretchModifier>(modifier);
-    // size path: stretch size keeps value, percent cleared to zero
-    EXPECT_TRUE(stretchModifier->GetPixelStretchSize().IsNearEqual(config.vector));
-    EXPECT_TRUE(stretchModifier->GetPixelStretchPercent().IsNearEqual(Vector4f(0.f)));
-}
 
-/**
- * @tc.name: SetPixelStretchConfig003
- * @tc.desc: test results of SetPixelStretch(PixelStretchConfig) switching between percent and size
- * @tc.type: FUNC
- * @tc.require: SR20260812036057
- */
-HWTEST_F(RSNodeTest, SetPixelStretchConfig003, TestSize.Level1)
-{
-    auto rsNode = CreateCanvasNode();
-    ASSERT_NE(rsNode, nullptr);
-    constexpr float PERCENT_VALUE = 0.5f; // for test
-    constexpr float SIZE_VALUE = 30.0f; // for test
-    PixelStretchConfig percentConfig; // for test
-    percentConfig.usePercent = true;
-    percentConfig.vector = createV4fWithValue(PERCENT_VALUE);
-    rsNode->SetPixelStretch(percentConfig);
- 
-    PixelStretchConfig sizeConfig; // for test
-    sizeConfig.usePercent = false;
-    sizeConfig.vector = createV4fWithValue(SIZE_VALUE);
-    rsNode->SetPixelStretch(sizeConfig);
-    auto modifier = rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH);
-    ASSERT_NE(modifier, nullptr);
-    auto stretchModifier = std::static_pointer_cast<ModifierNG::RSPixelStretchModifier>(modifier);
-    // switch from percent to size: size is the latest value, percent cleared
-    EXPECT_TRUE(stretchModifier->GetPixelStretchSize().IsNearEqual(sizeConfig.vector));
-    EXPECT_TRUE(stretchModifier->GetPixelStretchPercent().IsNearEqual(Vector4f(0.f)));
-}
 
 /**
  * @tc.name: AddAndRemoveModifier001
@@ -9682,17 +9573,17 @@ HWTEST_F(RSNodeTest, RemoveModifiers001, TestSize.Level1)
     auto rsNode = CreateCanvasNode();
     ASSERT_NE(rsNode, nullptr);
     auto modifier1 = std::make_shared<ModifierNG::RSBackgroundImageModifier>();
-    auto modifier2 = std::make_shared<ModifierNG::RSPixelStretchModifier>();
+    auto modifier2 = std::make_shared<ModifierNG::RSCoverageFilterModifier>();
     rsNode->AddModifier(modifier1);
     rsNode->AddModifier(modifier2);
     ASSERT_NE(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), nullptr);
-    ASSERT_NE(rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH), nullptr);
+    ASSERT_NE(rsNode->GetModifierByType(ModifierNG::RSModifierType::COVERAGE_FILTER), nullptr);
  
     // batch remove with a null entry in the middle should only remove valid ones
     std::vector<std::shared_ptr<ModifierNG::RSModifier>> modifiers = { modifier1, nullptr, modifier2 };
     rsNode->RemoveModifiers(modifiers);
     EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), nullptr);
-    EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH), nullptr);
+    EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::COVERAGE_FILTER), nullptr);
 }
 
 /**
@@ -9745,9 +9636,9 @@ HWTEST_F(RSNodeTest, SwapModifier002, TestSize.Level1)
     rsNode->SwapModifier(modifier, modifier);
     EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), modifier);
     // swap with null old modifier should only add the new one
-    auto newModifier = std::make_shared<ModifierNG::RSPixelStretchModifier>();
+    auto newModifier = std::make_shared<ModifierNG::RSCoverageFilterModifier>();
     rsNode->SwapModifier(nullptr, newModifier);
-    EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH), newModifier);
+    EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::COVERAGE_FILTER), newModifier);
     EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), modifier);
     // swap with null new modifier should only remove the old one
     rsNode->SwapModifier(modifier, nullptr);
@@ -9808,80 +9699,8 @@ HWTEST_F(RSNodeTest, SetBgImageConfig002, TestSize.Level1)
     EXPECT_TRUE(ROSEN_EQ(bgImageModifier->GetBgImagePositionY(), config.positionY));
 }
 
-/**
- * @tc.name: SetPixelStretchConfig001
- * @tc.desc: test results of SetPixelStretch(PixelStretchConfig) with usePercent
- * @tc.type: FUNC
- * @tc.require: SR20260812036057
- */
-HWTEST_F(RSNodeTest, SetPixelStretchConfig001, TestSize.Level1)
-{
-    auto rsNode = CreateCanvasNode();
-    ASSERT_NE(rsNode, nullptr);
-    constexpr float STRETCH_VALUE = 10.0f; // for test
-    PixelStretchConfig config; // for test
-    config.usePercent = true;
-    config.vector = createV4fWithValue(STRETCH_VALUE);
-    rsNode->SetPixelStretch(config, Drawing::TileMode::REPEAT);
-    auto modifier = rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH);
-    ASSERT_NE(modifier, nullptr);
-    auto stretchModifier = std::static_pointer_cast<ModifierNG::RSPixelStretchModifier>(modifier);
-    // percent path: percent keeps value, stretch size cleared to zero
-    EXPECT_TRUE(stretchModifier->GetPixelStretchPercent().IsNearEqual(config.vector));
-    EXPECT_TRUE(stretchModifier->GetPixelStretchSize().IsNearEqual(Vector4f(0.f)));
-}
 
-/**
- * @tc.name: SetPixelStretchConfig002
- * @tc.desc: test results of SetPixelStretch(PixelStretchConfig) without usePercent
- * @tc.type: FUNC
- * @tc.require: SR20260812036057
- */
-HWTEST_F(RSNodeTest, SetPixelStretchConfig002, TestSize.Level1)
-{
-    auto rsNode = CreateCanvasNode();
-    ASSERT_NE(rsNode, nullptr);
-    constexpr float STRETCH_VALUE = 20.0f; // for test
-    PixelStretchConfig config; // for test
-    config.usePercent = false;
-    config.vector = createV4fWithValue(STRETCH_VALUE);
-    rsNode->SetPixelStretch(config, Drawing::TileMode::MIRROR);
-    auto modifier = rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH);
-    ASSERT_NE(modifier, nullptr);
-    auto stretchModifier = std::static_pointer_cast<ModifierNG::RSPixelStretchModifier>(modifier);
-    // size path: stretch size keeps value, percent cleared to zero
-    EXPECT_TRUE(stretchModifier->GetPixelStretchSize().IsNearEqual(config.vector));
-    EXPECT_TRUE(stretchModifier->GetPixelStretchPercent().IsNearEqual(Vector4f(0.f)));
-}
 
-/**
- * @tc.name: SetPixelStretchConfig003
- * @tc.desc: test results of SetPixelStretch(PixelStretchConfig) switching between percent and size
- * @tc.type: FUNC
- * @tc.require: SR20260812036057
- */
-HWTEST_F(RSNodeTest, SetPixelStretchConfig003, TestSize.Level1)
-{
-    auto rsNode = CreateCanvasNode();
-    ASSERT_NE(rsNode, nullptr);
-    constexpr float PERCENT_VALUE = 0.5f; // for test
-    constexpr float SIZE_VALUE = 30.0f; // for test
-    PixelStretchConfig percentConfig; // for test
-    percentConfig.usePercent = true;
-    percentConfig.vector = createV4fWithValue(PERCENT_VALUE);
-    rsNode->SetPixelStretch(percentConfig, Drawing::TileMode::CLAMP);
- 
-    PixelStretchConfig sizeConfig; // for test
-    sizeConfig.usePercent = false;
-    sizeConfig.vector = createV4fWithValue(SIZE_VALUE);
-    rsNode->SetPixelStretch(sizeConfig, Drawing::TileMode::DECAL);
-    auto modifier = rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH);
-    ASSERT_NE(modifier, nullptr);
-    auto stretchModifier = std::static_pointer_cast<ModifierNG::RSPixelStretchModifier>(modifier);
-    // switch from percent to size: size is the latest value, percent cleared
-    EXPECT_TRUE(stretchModifier->GetPixelStretchSize().IsNearEqual(sizeConfig.vector));
-    EXPECT_TRUE(stretchModifier->GetPixelStretchPercent().IsNearEqual(Vector4f(0.f)));
-}
 
 /**
  * @tc.name: AddAndRemoveModifier001
@@ -9931,17 +9750,17 @@ HWTEST_F(RSNodeTest, RemoveModifiers001, TestSize.Level1)
     auto rsNode = CreateCanvasNode();
     ASSERT_NE(rsNode, nullptr);
     auto modifier1 = std::make_shared<ModifierNG::RSBackgroundImageModifier>();
-    auto modifier2 = std::make_shared<ModifierNG::RSPixelStretchModifier>();
+    auto modifier2 = std::make_shared<ModifierNG::RSCoverageFilterModifier>();
     rsNode->AddModifier(modifier1);
     rsNode->AddModifier(modifier2);
     ASSERT_NE(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), nullptr);
-    ASSERT_NE(rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH), nullptr);
+    ASSERT_NE(rsNode->GetModifierByType(ModifierNG::RSModifierType::COVERAGE_FILTER), nullptr);
  
     // batch remove with a null entry in the middle should only remove valid ones
     std::vector<std::shared_ptr<ModifierNG::RSModifier>> modifiers = { modifier1, nullptr, modifier2 };
     rsNode->RemoveModifiers(modifiers);
     EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), nullptr);
-    EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH), nullptr);
+    EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::COVERAGE_FILTER), nullptr);
 }
 
 /**
@@ -9994,15 +9813,14 @@ HWTEST_F(RSNodeTest, SwapModifier002, TestSize.Level1)
     rsNode->SwapModifier(modifier, modifier);
     EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), modifier);
     // swap with null old modifier should only add the new one
-    auto newModifier = std::make_shared<ModifierNG::RSPixelStretchModifier>();
+    auto newModifier = std::make_shared<ModifierNG::RSCoverageFilterModifier>();
     rsNode->SwapModifier(nullptr, newModifier);
-    EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::PIXEL_STRETCH), newModifier);
+    EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::COVERAGE_FILTER), newModifier);
     EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), modifier);
     // swap with null new modifier should only remove the old one
     rsNode->SwapModifier(modifier, nullptr);
     EXPECT_EQ(rsNode->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), nullptr);
 }
-
 /**
  * @tc.name: SetColorMatrix001
  * @tc.desc: After calling SetColorMatrix, the Modifier has ColorMatrix property set

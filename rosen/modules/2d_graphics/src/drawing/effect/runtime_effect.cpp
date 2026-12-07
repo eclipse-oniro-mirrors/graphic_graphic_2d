@@ -47,12 +47,14 @@ RuntimeEffect::RuntimeEffect() noexcept : impl_(ImplFactory::CreateRuntimeEffect
 std::shared_ptr<RuntimeEffect> RuntimeEffect::CreateForShader(const std::string& sl,
     const RuntimeEffectOptions& options)
 {
-    return std::make_shared<RuntimeEffect>(sl, options);
+    auto effect = std::make_shared<RuntimeEffect>(sl, options);
+    effect->SetName(options.name);
+    return effect;
 }
 
 std::shared_ptr<RuntimeEffect> RuntimeEffect::CreateForShader(const std::string& sl)
 {
-    return std::make_shared<RuntimeEffect>(sl);
+    return CreateForShader(sl, RuntimeEffectOptions());
 }
 
 std::shared_ptr<RuntimeEffect> RuntimeEffect::CreateForES3Shader(const std::string& sl)

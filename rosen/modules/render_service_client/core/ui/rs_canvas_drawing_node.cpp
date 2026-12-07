@@ -199,17 +199,14 @@ void RSCanvasDrawingNode::OnCreate()
         RS_LOGE("RSCanvasDrawingNode::OnCreate, null uiContext, nodeId=%{public}" PRIu64, nodeId);
         return;
     }
-    auto canvasModifiersDrawAgent = uiContext->GetCanvasModifiersDrawAgent();
-    if (canvasModifiersDrawAgent == nullptr) {
-        RS_LOGE("RSCanvasDrawingNode::OnCreate, null canvasModifiersDrawAgent, nodeId=%{public}" PRIu64, nodeId);
-        return;
-    }
     auto renderInterface = uiContext->GetRSRenderInterface();
     if (renderInterface == nullptr) {
         RS_LOGE("RSCanvasDrawingNode::OnCreate, null renderInterface, nodeId=%{public}" PRIu64, nodeId);
         return;
     }
 
+    auto canvasModifiersDrawAgent = uiContext->GetCanvasModifiersDrawAgent(true);
+    uiContext->InitCommitTransactionCallback();
     static std::once_flag flag;
     std::call_once(flag,
         [renderInterface]() { renderInterface->GetMaxGpuBufferSize(maxGpuSupportedWidth_, maxGpuSupportedHeight_); });

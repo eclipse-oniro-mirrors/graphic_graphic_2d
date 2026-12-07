@@ -298,10 +298,14 @@ bool ReadZipFile(const std::string& srcFilePath, ImageStructVec& imgVec, FrameRa
         if (unzGetCurrentFileInfo(zipFile, &fileInfo, filename, MAX_FILE_NAME, nullptr, 0, nullptr, 0) != UNZ_OK) {
             return CloseZipFile(zipFile, false);
         }
-        size_t length = strlen(filename);
-        if (length > MAX_FILE_NAME || length == 0) {
+        const size_t length = static_cast<size_t>(fileInfo.size_filename);
+        if (length == 0 || length >= sizeof(filename)) {
             return CloseZipFile(zipFile, false);
         }
+        if (strnlen(filename, length) != length) {
+            return CloseZipFile(zipFile, false);
+        }
+        filename[length] = '\0';
         if (filename[length - 1] != '/') {
             if (unzOpenCurrentFile(zipFile) != UNZ_OK) {
                 return CloseZipFile(zipFile, false);

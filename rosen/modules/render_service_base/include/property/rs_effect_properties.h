@@ -54,6 +54,10 @@ struct FilterEffectParams {
     std::shared_ptr<RSFilter> materialFilter_ = nullptr;
     std::shared_ptr<RSNGRenderFilterBase> mtNGRenderFilter_ = nullptr; // for material filter render
 
+    // coverage filter
+    std::shared_ptr<RSFilter> coverageFilter_ = nullptr;
+    std::shared_ptr<RSNGRenderFilterBase> cvNGRenderFilter_ = nullptr;
+
     // background filter
     std::shared_ptr<RSFilter> backgroundFilter_ = nullptr;
     std::shared_ptr<RSNGRenderFilterBase> bgNGRenderFilter_ = nullptr; // for background render
@@ -109,9 +113,6 @@ struct FilterEffectParams {
     std::optional<float> hueRotate_;
     std::optional<Color> colorBlend_;
     std::optional<Drawing::ColorMatrix> colorMatrix_;
-
-    // pixel stretch
-    std::unique_ptr<RSPixelStretchPara> pixelStretchPara_ = nullptr;
 
     // common
     bool greyCoefNeedUpdate_ = false;
@@ -420,6 +421,15 @@ public:
     bool IgnorePropertiesContentDirty() const;
     void SetIgnorePropertiesContentDirty(bool ignore);
 
+    // cvNGRenderFilter_
+    void SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& filter);
+    std::shared_ptr<RSNGRenderFilterBase> GetCoverageNGFilter() const;
+
+    // coverageFilter_
+    std::shared_ptr<RSFilter> GetCoverageFilter() const;
+    void GenerateCoverageFilter(float boundsWidth = 1.f, float boundsHeight = 1.f);
+    RectI GetPixelStretchDirtyRect(const RectI& dirtyRect, float boundsWidth = 0.f, float boundsHeight = 0.f) const;
+
     // foregroundEffectRadius_
     void SetForegroundEffectRadius(float foregroundEffectRadius);
     float GetForegroundEffectRadius() const;
@@ -537,22 +547,6 @@ public:
     // colorMatrix_
     void SetColorMatrix(const std::optional<Drawing::ColorMatrix>& colorMatrix);
     const std::optional<Drawing::ColorMatrix>& GetColorMatrix() const;
-
-    // pixelStretchPara_
-    void SetPixelStretch(const std::optional<Vector4f>& stretchSize);
-    void SetPixelStretchPercent(const std::optional<Vector4f>& stretchPercent);
-    void SetPixelStretchTileMode(int tileMode);
-    int GetPixelStretchTileMode() const;
-    Vector4f GetPixelStretch() const;
-    Vector4f GetPixelStretchPercent() const;
-    // converts pixel stretch percent to size with the given bounds, needs existing stretch para
-    void ConvertPixelStretchPercentToSize(float width, float height);
-    void ResetPixelStretchPara();
-
-    // converts and validates pixel stretch params, returns true if stretch is valid and node should be drawn
-    bool CalculatePixelStretch(float boundsWidth, float boundsHeight);
-    RectI GetPixelStretchDirtyRect(const RectI& dirtyRect) const;
-
     // greyCoefNeedUpdate_
     bool IsGreyCoefNeedUpdate() const;
     void SetGreyCoefNeedUpdate(bool needUpdate);

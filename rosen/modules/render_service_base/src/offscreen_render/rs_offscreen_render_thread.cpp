@@ -16,7 +16,7 @@
 #include "offscreen_render/rs_offscreen_render_thread.h"
 #include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
-#if (defined(ROSEN_OHOS) && defined(RS_ENABLE_GPU))
+#ifdef ROSEN_OHOS
 #include "render_context/render_context.h"
 #endif
 
@@ -39,7 +39,7 @@ RSOffscreenRenderThread::RSOffscreenRenderThread()
     if (!RSSystemProperties::GetUniRenderEnabled()) {
         return;
     }
-#if (defined(ROSEN_OHOS) && defined(RS_ENABLE_GPU))
+#ifdef ROSEN_OHOS
     PostTask([this]() {
         renderContext_ = RenderContext::Create();
         renderContext_->Init();
@@ -81,7 +81,7 @@ const std::function<void()> RSOffscreenRenderThread::GetCaptureTask(NodeId nodeI
     return nullptr;
 }
 
-#if (defined(ROSEN_OHOS) && defined(RS_ENABLE_GPU))
+#ifdef ROSEN_OHOS
 const std::shared_ptr<RenderContext> RSOffscreenRenderThread::GetRenderContext()
 {
     if (!renderContext_) {

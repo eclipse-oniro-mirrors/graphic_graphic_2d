@@ -182,6 +182,7 @@ enum class RSNGEffectType : int16_t {
     // written into IPC parcels and renumbering breaks old-parcel compatibility
     STICKER_LASER_SHADER,
     STICKER_EMBOSS_FILTER,
+    PIXEL_STRETCH_PERCENT,
 };
 
 using RSNGEffectTypeUnderlying = std::underlying_type<RSNGEffectType>::type;

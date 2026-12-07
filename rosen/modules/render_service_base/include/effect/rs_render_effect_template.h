@@ -61,6 +61,8 @@ public:
             case RSNGEffectType::INVALID: return "Invalid";
             case RSNGEffectType::NONE: return "None";
             case RSNGEffectType::BLUR: return "Blur";
+            case RSNGEffectType::PIXEL_STRETCH: return "PixelStretch";
+            case RSNGEffectType::PIXEL_STRETCH_PERCENT: return "PixelStretchPercent";
             case RSNGEffectType::DISPLACEMENT_DISTORT: return "DispDistort";
             case RSNGEffectType::SOUND_WAVE: return "SoundWave";
             case RSNGEffectType::EDGE_LIGHT: return "EdgeLight";
@@ -340,6 +342,16 @@ public:
         return true;
     }
 
+    // Memory DFX: CPU-heap bytes of the concrete effect object. The default only
+    // knows the base-class size; concrete types get the exact size via the
+    // RSNGRenderEffectTemplate override (its property tags are stored inline in
+    // the object, so sizeof(*this) already covers them; their pointees are counted
+    // by the owning modifier properties, NOT here, to avoid double-counting).
+    virtual size_t GetMemorySize() const
+    {
+        return sizeof(Derived);
+    }
+
     bool ContainsType(RSNGEffectType type)
     {
         auto current = this;
@@ -600,6 +612,23 @@ public:
         }
         return isSkip;
     }
+ 
+    // Memory DFX: concrete-object size plus the whole nextEffect_ chain (each
+    // chained effect object is owned CPU heap referenced only from this chain).
+    // Property-tag pointees are excluded: they are attached as sub-properties and
+    // counted by the owning modifier's GetPropertySize to avoid double-counting.
+    size_t GetMemorySize() const override
+    {
+        size_t total = sizeof(*this);
+        auto current = Base::nextEffect_;
+        // EFFECT_COUNT_LIMIT bounds the walk so a malformed chain cannot hang a dump.
+        for (size_t count = 0; current && count < Base::EFFECT_COUNT_LIMIT; count++) {
+            total += current->GetMemorySize();
+            current = current->GetNext();
+        }
+        return total;
+    }
+
 protected:
     virtual bool CanCurrentFilterSkipFrame() override { return false; }
 

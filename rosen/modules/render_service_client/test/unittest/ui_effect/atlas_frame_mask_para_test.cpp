@@ -56,7 +56,7 @@ AtlasInfo MakeFullAtlasInfo()
     info.padding = ATLAS_TEST_PADDING;
     info.totalFrame = ATLAS_TEST_TOTAL_FRAME;
     info.frameIndex = ATLAS_TEST_FRAME_INDEX;
-    info.pixelMap = CreateTestPixelMap(64, 64); // 64 for image width and height
+    info.pixelMap = CreateTestPixelMap(64, 64);
     return info;
 }
 } // namespace

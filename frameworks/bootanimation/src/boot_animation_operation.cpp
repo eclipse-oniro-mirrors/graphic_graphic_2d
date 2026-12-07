@@ -26,7 +26,21 @@
 #include "ui/rs_ui_context.h"
 
 using namespace OHOS;
-static const int DELAY_TIME_MS = 1000;
+namespace {
+constexpr int64_t DELAY_TIME_MS = 1000;
+
+void StopAnimationByRunner(const std::shared_ptr<AppExecFwk::EventRunner>& runner)
+{
+    if (!system::GetBoolParameter(BOOT_ANIMATION_STARTED, false)) {
+        system::SetParameter(BOOT_ANIMATION_STARTED, "true");
+        LOGI("set boot animation started true");
+    }
+    if (runner != nullptr) {
+        runner->Stop();
+    }
+    LOGI("runner has called stop.");
+}
+} // namespace
 
 BootAnimationOperation::~BootAnimationOperation()
 {
@@ -49,8 +63,12 @@ void BootAnimationOperation::Init(const BootAnimationConfig& config, int32_t wid
     currentScreenId_ = config.screenId;
     windowWidth_ = width;
     windowHeight_ = height;
-    duration_ = duration * DELAY_TIME_MS;
+    duration_ = static_cast<int64_t>(duration) * DELAY_TIME_MS;
     connectToRender_ = connectToRender;
+    if (width <= 0 || height <= 0) {
+        LOGE("invalid screen size, width: %{public}d, height: %{public}d", width, height);
+        return;
+    }
     eventThread_ = std::thread([this, &config] { this->StartEventHandler(config); });
 }
 
@@ -163,9 +181,18 @@ void BootAnimationOperation::PlayVideo(const BootAnimationConfig& config)
     params.surface = rsSurfaceNode_ ? rsSurfaceNode_->GetSurface() : nullptr;
 #endif
     params.resPath = config.videoDefaultPath;
+    std::weak_ptr<AppExecFwk::EventHandler> weakHandler = mainHandler_;
+    std::weak_ptr<AppExecFwk::EventRunner> weakRunner = runner_;
     callback_ = {
-        .userData = this,
-        .callback = [this](void*) { this->StopBootAnimation(); },
+        .userData = nullptr,
+        .callback =
+            [weakHandler, weakRunner](void*) {
+                auto handler = weakHandler.lock();
+                if (handler == nullptr) {
+                    return;
+                }
+                handler->PostTask([weakRunner] { StopAnimationByRunner(weakRunner.lock()); });
+            },
     };
     params.callback = &callback_;
     params.screenId = currentScreenId_;
@@ -251,13 +278,7 @@ bool BootAnimationOperation::IsBootVideoEnabled(const BootAnimationConfig& confi
 void BootAnimationOperation::StopBootAnimation()
 {
     LOGI("StopBootAnimation");
-    if (!system::GetBoolParameter(BOOT_ANIMATION_STARTED, false)) {
-        system::SetParameter(BOOT_ANIMATION_STARTED, "true");
-        LOGI("set boot animation started true");
-    }
-    runner_->Stop();
-    LOGI("runner has called stop.");
-    mainHandler_ = nullptr;
+    StopAnimationByRunner(runner_);
 }
 
 bool BootAnimationOperation::InitRsGlCtx()

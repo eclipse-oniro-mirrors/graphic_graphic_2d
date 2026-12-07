@@ -27,7 +27,6 @@
 #include "pipeline/rs_render_node.h"
 #include "pipeline/rs_surface_handler.h"
 #include "property/rs_properties.h"
-#include "screen_manager/screen_types.h"
 #include "utils/matrix.h"
 #include "utils/region.h"
 
@@ -97,7 +96,7 @@ class RSB_EXPORT RSRenderParams {
 public:
     RSRenderParams(NodeId id) : id_(id)
     {
-        MemoryTrack::Instance().RegisterNodeMem(ExtractPid(id),
+        MemoryTrack::Instance().RegisterNodeMem(ExtractPid(GetId()),
             sizeof(*this), MEMORY_TYPE::MEM_RENDER_DRAWABLE_NODE);
     }
 
@@ -106,6 +105,18 @@ public:
         MemoryTrack::Instance().UnRegisterNodeMem(ExtractPid(GetId()),
             sizeof(*this), MEMORY_TYPE::MEM_RENDER_DRAWABLE_NODE);
     }
+
+    // Memory DFX: concrete object size. Derived classes override this so that
+    // sizeof(*this) reflects their extra members instead of the static base type.
+    virtual size_t GetStructSize() const
+    {
+        return sizeof(RSRenderParams);
+    }
+ 
+    // Memory DFX: CPU-heap bytes owned by this params object (struct + owned heap).
+    // Shared sub-objects (foregroundFilterCache_, layerParams_) are excluded to
+    // avoid double counting; derived-class container heap is not walked.
+    size_t GetMemorySize() const;
 
     void SetDirtyType(RSRenderParamsDirtyType dirtyType);
 
@@ -265,7 +276,6 @@ public:
     }
 
     bool NodeGroupHasChildInBlacklist() const;
-
     void SetNodeGroupHasChildInBlacklist(bool inBlacklist);
 
     inline bool IsLayerDirty() const
@@ -288,6 +298,7 @@ public:
     {
         return childHasVisibleEffect_;
     }
+
 
     // used for RenderGroup
     void SetCacheSize(Vector2f size)
@@ -394,13 +405,6 @@ public:
         return startingWindowFlag_;
     }
 
-    void SetDoubleSidedEnabled(bool isDoubleSided);
-
-    bool GetDoubleSidedEnabled() const
-    {
-        return isDoubleSided_;
-    }
-
     bool IsRepaintBoundary() const;
     void MarkRepaintBoundary(bool isRepaintBoundary);
 
@@ -425,6 +429,12 @@ public:
     std::string GetInstanceRootNodeName() const
     {
         return instanceRootNodeName_;
+    }
+
+    void SetDoubleSidedEnabled(bool isDoubleSided);
+    bool GetDoubleSidedEnabled() const
+    {
+        return isDoubleSided_;
     }
 
     // disable copy and move

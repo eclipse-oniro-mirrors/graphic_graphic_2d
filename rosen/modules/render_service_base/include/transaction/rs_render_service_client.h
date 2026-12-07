@@ -34,22 +34,22 @@
 
 #include "common/rs_event_def.h"
 #include "common/rs_self_draw_rect_change_callback_constraint.h"
+#include "ipc_callbacks/screen_supported_hdr_formats_callback.h"
 #include "ipc_callbacks/buffer_available_callback.h"
 #include "ipc_callbacks/iapplication_agent.h"
 #include "ipc_callbacks/rs_surface_buffer_callback.h"
 #include "ipc_callbacks/screen_change_callback.h"
-#include "ipc_callbacks/screen_supported_hdr_formats_callback.h"
 #include "ipc_callbacks/screen_switching_notify_callback.h"
-#include "ipc_callbacks/rs_transaction_callback.h"
+#include "ipc_callbacks/surface_capture_callback.h"
+#include <ipc_callbacks/rs_transaction_callback.h>
 #include "ipc_callbacks/rs_transaction_data_callback.h"
 #include "ipc_callbacks/rs_delegate_composite_callback.h"
 #include "memory/rs_memory_graphic.h"
 #include "platform/drawing/rs_surface.h"
 #endif
-#include "rs_render_service_client_info.h"
-#include "screen_manager/screen_types.h"
-#ifndef ENABLE_RS_PROXY
 #include "rs_hrp_service.h"
+#include "rs_render_service_client_info.h"
+#ifndef ENABLE_RS_PROXY
 #include "rs_irender_client.h"
 #include "variable_frame_rate/rs_variable_frame_rate.h"
 #include "screen_manager/rs_screen_capability.h"
@@ -79,9 +79,9 @@ namespace Rosen {
 using ScreenChangeCallback = std::function<void(ScreenId, ScreenEvent, ScreenChangeReason, sptr<IRemoteObject>)>;
 using BrightnessInfoChangeCallback = std::function<void(ScreenId, BrightnessInfo)>;
 using ScreenSwitchingNotifyCallback = std::function<void(bool)>;
-using ActiveScreenIdChangedCallback = std::function<void(ScreenId)>;
 using ScreenSupportedHDRFormatsCallback = std::function<void(ScreenId,
     std::vector<ScreenHDRFormat>& specialHdrFormats)>;
+using ActiveScreenIdChangedCallback = std::function<void(ScreenId)>;
 using BufferAvailableCallback = std::function<void()>;
 using BufferClearCallback = std::function<void()>;
 using OcclusionChangeCallback = std::function<void(std::shared_ptr<RSOcclusionData>)>;
@@ -102,10 +102,8 @@ class RSB_EXPORT RSRenderServiceClient
 public:
     RSRenderServiceClient() = default;
     virtual ~RSRenderServiceClient() = default;
-
     RSRenderServiceClient(const RSRenderServiceClient&) = delete;
     void operator=(const RSRenderServiceClient&) = delete;
-
 #ifndef ENABLE_RS_PROXY
     void CommitTransaction(std::unique_ptr<RSTransactionData>& transactionData) override;
     void ExecuteSynchronousTask(const std::shared_ptr<RSSyncTask>& task) override;
@@ -127,8 +125,10 @@ public:
 
     int32_t GetPixelMapByProcessId(std::vector<PixelMapInfo>& pixelMapInfoVector, pid_t pid);
 
-    std::shared_ptr<Media::PixelMap> CreatePixelMapFromSurfaceId(uint64_t surfaceid,
-        const Rect &srcRect, bool transformEnabled = false);
+#ifndef ROSEN_CROSS_PLATFORM
+    std::shared_ptr<Media::PixelMap> CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+        const Rect& srcRect, GraphicTransformType transform, bool transformEnabled);
+#endif
 
     ScreenId GetDefaultScreenId();
     ScreenId GetActiveScreenId();
@@ -136,9 +136,7 @@ public:
     std::vector<ScreenId> GetAllScreenIds();
 
 #ifndef ROSEN_CROSS_PLATFORM
-
     std::shared_ptr<RSSurface> CreateRSSurface(const sptr<Surface> &surface);
-
     ScreenId CreateVirtualScreen(const RSVirtualScreenOption& option, int32_t& errorCode);
 
     int32_t SetVirtualScreenSurface(ScreenId id, sptr<Surface> surface);
@@ -147,7 +145,6 @@ public:
     int32_t AddVirtualScreenSurface(
         ScreenId id, const std::vector<SurfaceRegionConfig>& surfaceConfigs);
     int32_t RemoveVirtualScreenSurface(ScreenId id, const std::vector<sptr<Surface>>& surfaces);
-
     // blacklist
     int32_t SetVirtualScreenBlackList(ScreenId id, const std::vector<NodeId>& blackList);
     int32_t AddVirtualScreenBlackList(ScreenId id, const std::vector<NodeId>& blackList);
@@ -170,10 +167,12 @@ public:
 
     int32_t SetCastScreenEnableSkipWindow(ScreenId id, bool enable);
 
-    bool SetWatermark(const std::string& name, std::shared_ptr<Media::PixelMap> watermark,
-        uint32_t rowCount = 0, uint32_t colCount = 0);
+    bool SetWatermark(const std::string& name, std::shared_ptr<Media::PixelMap> watermark, uint32_t rowCount = 0,
+        uint32_t colCount = 0);
 
     bool SetUifirstScale(float scaleFactor);
+
+    void DropFrameByPid(const std::vector<int32_t>& pidList, int32_t dropFrameLevel = 0);
 
     void RemoveVirtualScreen(ScreenId id);
 
@@ -198,8 +197,6 @@ public:
     int32_t SetBrightnessInfoChangeCallback(const BrightnessInfoChangeCallback& callback);
 
     uint32_t GetScreenCurrentRefreshRate(ScreenId id);
-
-    void ForceRefreshOneFrameWithNextVSync();
 
     int32_t GetCurrentRefreshRateMode();
 
@@ -230,6 +227,8 @@ public:
 
     void RepaintEverything();
 
+    void ForceRefreshOneFrameWithNextVSync();
+
     void DisablePowerOffRenderControl(ScreenId id);
 
     void SetScreenPowerStatus(ScreenId id, ScreenPowerStatus status);
@@ -255,7 +254,7 @@ public:
     MemoryGraphic GetMemoryGraphic(int pid);
 
     std::vector<MemoryGraphic> GetMemoryGraphics();
-    
+
     std::vector<MemoryGraphic> GetMemoryGraphicsByRenderPid(int32_t renderPid);
 #endif // !ROSEN_ARKUI_X
     bool GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize);
@@ -400,7 +399,7 @@ public:
 
 #ifndef ENABLE_RS_PROXY
     std::vector<ActiveDirtyRegionInfo> GetActiveDirtyRegionInfo();
- 
+
     GlobalDirtyRegionInfo GetGlobalDirtyRegionInfo();
 
     LayerComposeInfo GetLayerComposeInfo();
@@ -439,7 +438,7 @@ public:
 #endif
     void SetVirtualScreenUsingStatus(bool isVirtualScreenUsingStatus);
     void SetCurtainScreenUsingStatus(bool isCurtainScreenOn);
-    
+
     bool SetVirtualScreenStatus(ScreenId id, VirtualScreenStatus screenStatus);
 
     void NotifyScreenSwitched();
@@ -465,10 +464,13 @@ public:
 
     int32_t GetPidGpuMemoryInMB(pid_t pid, float& gpuMemInMB);
 
-    RetCodeHrpService ProfilerServiceOpenFile(const HrpServiceDirInfo& dirInfo,
-        const std::string& fileName, int32_t flags, int& outFd);
-    RetCodeHrpService ProfilerServicePopulateFiles(const HrpServiceDirInfo& dirInfo,
-        uint32_t firstFileIndex, std::vector<HrpServiceFileInfo>& outFiles);
+    /*
+     * @param outFd should be closed after call
+     */
+    RetCodeHrpService ProfilerServiceOpenFile(
+        const HrpServiceDirInfo& dirInfo, const std::string& fileName, int32_t flags, int& outFd);
+    RetCodeHrpService ProfilerServicePopulateFiles(
+        const HrpServiceDirInfo& dirInfo, uint32_t firstFileIndex, std::vector<HrpServiceFileInfo>& outFiles);
     bool ProfilerIsSecureScreen();
 
     void AvcodecVideoStart(const std::vector<uint64_t>& uniqueIdList,
@@ -478,7 +480,7 @@ public:
         const std::vector<std::string>& surfaceNameList, uint32_t fps);
 
     bool AvcodecVideoGet(uint64_t uniqueId);
- 
+
     bool AvcodecVideoGetRecent();
 
     void TriggerOnFinish(const FinishCallbackRet& ret) const;

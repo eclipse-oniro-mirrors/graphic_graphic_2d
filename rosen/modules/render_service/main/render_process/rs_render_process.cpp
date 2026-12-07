@@ -101,7 +101,8 @@ bool RSRenderProcess::Init()
     RS_LOGI("%{public}s", __func__);
     runner_ = AppExecFwk::EventRunner::Create(false);
     handler_ = std::make_shared<AppExecFwk::EventHandler>(runner_);
-    if (HiviewDFX::Watchdog::GetInstance().AddThread("RenderProcess", handler_, WATCHDOG_TIMEVAL) != 0) {
+    uint32_t timeForWatchDog = RS_PROFILER_GET_PATCHED_WATCHDOG_TIME(WATCHDOG_TIMEVAL);
+    if (HiviewDFX::Watchdog::GetInstance().AddThread("RenderProcess", handler_, timeForWatchDog) != 0) {
         RS_LOGW("%{public}s: Add watchdog thread failed", __func__);
     }
 

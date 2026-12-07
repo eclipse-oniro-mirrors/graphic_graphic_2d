@@ -37,7 +37,10 @@ public:
     ~RSLogicalDisplayRenderNodeDrawable() override;
 
     static RSRenderNodeDrawable::Ptr OnGenerate(std::shared_ptr<const RSRenderNode> node);
-
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
     void OnDraw(Drawing::Canvas& canvas) override;
     void OnCapture(Drawing::Canvas& canvas) override;
 
@@ -55,6 +58,16 @@ public:
     bool IsFirstTimeToProcessor() const
     {
         return isFirstTimeToProcessor_;
+    }
+
+    NodeId GetLastWindowRecordSourceId() const
+    {
+        return lastWindowRecordSourceId_;
+    }
+
+    void SetLastWindowRecordSourceId(NodeId sourceId)
+    {
+        lastWindowRecordSourceId_ = sourceId;
     }
 
     void SetWindowRecordBBox(const Drawing::RectI& bbox)
@@ -136,6 +149,7 @@ private:
     Drawing::RectI curVisibleRect_;
     Drawing::RectI lastVisibleRect_;
     Drawing::RectI windowRecordBBox_;
+    NodeId lastWindowRecordSourceId_ = INVALID_NODEID;
     std::shared_ptr<RSSLRScaleFunction> scaleManager_ = nullptr;
     bool isMirrorSLRCopy_ = false;
     bool isFirstTimeToProcessor_ = true;

@@ -66,7 +66,7 @@ void RSDumpManager::Register(RSDumpHander rsDumpHander)
         // If the module ID already exists, output a warning message
         RSDumpHander existingHander = rsDumpHanderMap_[rsDumpId];
         RS_LOGW("RSDumpManager::Register, rsDumpId %{public}d is already exist. "
-                "Existing tag = %{public}s, New tag = %{public}s",
+            "Existing tag = %{public}s, New tag = %{public}s",
             static_cast<int>(rsDumpId), existingHander.tag.c_str(), rsDumpHander.tag.c_str());
     } else {
         rsDumpHanderMap_[rsDumpId] = rsDumpHander;
@@ -231,7 +231,7 @@ bool RSDumpManager::WriteAshmemDataToParcel(Parcel &parcel, size_t size, const c
         RS_LOGE("WriteAshmemData map failed, errno:%{public}d", errno);
         return false;
     }
-    RS_LOGI("mmap success");
+    ROSEN_LOGI("mmap success");
 
     if (memcpy_s(ptr, size, dataPtr, size) != EOK) {
         ::munmap(ptr, size);
@@ -241,7 +241,6 @@ bool RSDumpManager::WriteAshmemDataToParcel(Parcel &parcel, size_t size, const c
     }
 
     RS_LOGI("memcpy mmap success");
-
     if (!WriteFileDescriptor(parcel, fd)) {
         ::munmap(ptr, size);
         ::close(fd);
@@ -315,6 +314,7 @@ void RSDumpManager::ReleaseMemory(int32_t allocType, void *addr, void *context, 
         }
     }
 }
+
 #else
 bool RSDumpManager::WriteFileDescriptor(Parcel &parcel, int fd)
 {

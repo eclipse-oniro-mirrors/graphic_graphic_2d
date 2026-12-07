@@ -74,6 +74,7 @@ HWTEST_F(MultiScreenParamParseTest, ParseFeatureParamTest, TestSize.Level1)
     ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
 }
 
+
 /**
  * @tc.name: ParseMultiScreenInternalTest
  * @tc.desc: Test ParseMultiScreenInternal
@@ -91,7 +92,7 @@ HWTEST_F(MultiScreenParamParseTest, ParseMultiScreenInternalTest, TestSize.Level
     xmlSetProp(&node, (const xmlChar*)("value"), (const xmlChar*)("true"));
     auto res = paramParse.ParseMultiScreenInternal(node);
     EXPECT_EQ(res, PARSE_EXEC_SUCCESS);
- 
+
     xmlSetProp(&node, (const xmlChar*)("name"), (const xmlChar*)("test01"));
     xmlSetProp(&node, (const xmlChar*)("value"), (const xmlChar*)("true"));
     res = paramParse.ParseMultiScreenInternal(node);
@@ -112,4 +113,5 @@ HWTEST_F(MultiScreenParamParseTest, ParseMultiScreenInternalTest, TestSize.Level
     res = paramParse.ParseMultiScreenInternal(node);
     EXPECT_EQ(res, PARSE_EXEC_SUCCESS);
 }
+
 }

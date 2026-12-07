@@ -43,15 +43,29 @@ namespace Rosen {
  */
 RsVulkanContext& RsVulkanContext::Get(RenderEngineType type)
 {
+    struct AllVulkanContexts {
+        RsVulkanContext basicRender;
+        RsVulkanContext unprotectedRedraw;
+#ifdef IS_ENABLE_DRM
+        RsVulkanContext protectedRedraw;
+    AllVulkanContexts()
+        : basicRender(false, true, RenderEngineType::BASIC_RENDER),
+          unprotectedRedraw(false, false, RenderEngineType::UNPROTECTED_REDRAW),
+          protectedRedraw(true, false, RenderEngineType::PROTECTED_REDRAW) {}
+#else
+    AllVulkanContexts()
+        : basicRender(false, true, RenderEngineType::BASIC_RENDER),
+          unprotectedRedraw(false, false, RenderEngineType::UNPROTECTED_REDRAW) {}
+#endif
+    };
+    static AllVulkanContexts allContexts;
     switch (type) {
         case RenderEngineType::UNPROTECTED_REDRAW: {
-            static RsVulkanContext unprotectedRedrawSingleton = RsVulkanContext(false, false, type);
-            return unprotectedRedrawSingleton;
+            return allContexts.unprotectedRedraw;
         }
-#ifdef IS_USE_DRM
+#ifdef IS_ENABLE_DRM
         case RenderEngineType::PROTECTED_REDRAW: {
-            static RsVulkanContext protectedRedrawSingleton = RsVulkanContext(true, false, type);
-            return protectedRedrawSingleton;
+            return allContexts.protectedRedraw;
         }
 #endif
         case RenderEngineType::BASIC_RENDER:
@@ -60,14 +74,14 @@ RsVulkanContext& RsVulkanContext::Get(RenderEngineType type)
             if (type != RenderEngineType::BASIC_RENDER) {
                 ROSEN_LOGE("RsVulkanContext::Get BASIC_RENDER but use wrong type %{public}d", static_cast<int>(type));
             }
-            static RsVulkanContext basicRenderSingleton = RsVulkanContext(false, true, RenderEngineType::BASIC_RENDER);
-            return basicRenderSingleton;
+            return allContexts.basicRender;
         }
     }
 }
 
 std::unique_ptr<RsVulkanContext> RsVulkanContext::GetForEffectKit()
 {
+    ROSEN_LOGD("RsVulkanContext::GetForEffectKit for effect kit");
     return std::make_unique<RsVulkanContext>(false, true, RenderEngineType::EFFECT_KIT);
 }
 
@@ -85,7 +99,8 @@ void RsVulkanContext::ReleaseContextForEffectKit(std::unique_ptr<RsVulkanContext
         vkContext->vulkanInterface_->ReleaseVulkanResource();
         vkContext->vulkanInterface_.reset();
     }
-    (void)vkContext.release();
+    (void)vkContext.reset();
+    ROSEN_LOGD("RsVulkanContext::ReleaseContextForEffectKit release finish");
 }
 
 RsVulkanContext::RsVulkanContext(bool isProtected, bool isHtsEnable, RenderEngineType type)

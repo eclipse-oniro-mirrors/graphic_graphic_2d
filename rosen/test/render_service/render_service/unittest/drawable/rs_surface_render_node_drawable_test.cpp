@@ -14,6 +14,8 @@
  */
 
 #include "gtest/gtest.h"
+#include "draw/brush.h"
+#include "draw/surface.h"
 #include "drawable/rs_screen_render_node_drawable.h"
 #include "drawable/rs_surface_render_node_drawable.h"
 #include "feature/special_layer/rs_special_layer_utils.h"
@@ -76,6 +78,54 @@ private:
     std::unordered_set<NodeId> savedWhiteList_;
 };
 
+// Counts Clear() calls with the transparent color, the only observable signal that
+// ClipHoleForSelfDrawingNode executed inside OnGeneralProcess.
+class ClipHoleSpyCanvas : public RSPaintFilterCanvas {
+public:
+    explicit ClipHoleSpyCanvas(Drawing::Canvas* canvas) : RSPaintFilterCanvas(canvas) {}
+
+    void Clear(Drawing::ColorQuad color) override
+    {
+        if (color == Drawing::Color::COLOR_TRANSPARENT) {
+            transparentClearCount_++;
+        }
+        RSPaintFilterCanvas::Clear(color);
+    }
+
+    void ResetCount()
+    {
+        transparentClearCount_ = 0;
+    }
+
+    int GetTransparentClearCount() const
+    {
+        return transparentClearCount_;
+    }
+
+private:
+    int transparentClearCount_ = 0;
+};
+
+// captureParam_ is process-wide capture state; save/restore isSnapshot_ here so an aborted
+// expectation does not leak the flag into other tests.
+class ScopedSnapshotFlag {
+public:
+    explicit ScopedSnapshotFlag(bool isSnapshot)
+        : saved_(RSUniRenderThread::GetCaptureParam().isSnapshot_)
+    {
+        RSUniRenderThread::GetCaptureParam().isSnapshot_ = isSnapshot;
+    }
+    ~ScopedSnapshotFlag()
+    {
+        RSUniRenderThread::GetCaptureParam().isSnapshot_ = saved_;
+    }
+    ScopedSnapshotFlag(const ScopedSnapshotFlag&) = delete;
+    ScopedSnapshotFlag& operator=(const ScopedSnapshotFlag&) = delete;
+
+private:
+    bool saved_;
+};
+
 class RSSurfaceRenderNodeDrawableTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -125,6 +175,64 @@ void RSSurfaceRenderNodeDrawableTest::SetUp()
     }
 }
 void RSSurfaceRenderNodeDrawableTest::TearDown() {}
+
+/**
+ * @tc.name: WindowRecordGlobalPositionOnRightScreen
+ * @tc.desc: A globally positioned window on the right screen lands at its prepared local pixel.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, WindowRecordGlobalPositionOnRightScreen, TestSize.Level1)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    auto params = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+    auto screenNode = std::make_shared<RSScreenRenderNode>(DEFAULT_ID, DEFAULT_ID);
+    auto screen = std::make_shared<RSScreenRenderNodeDrawable>(std::move(screenNode));
+    screen->renderParams_ = std::make_unique<RSScreenRenderParams>(DEFAULT_ID);
+    screen->renderParams_->SetNodeType(RSRenderNodeType::SCREEN_NODE);
+    auto& property = static_cast<RSScreenRenderParams&>(*screen->renderParams_).screenProperty_;
+    params->ancestorScreenDrawable_ = screen;
+    ScopedCaptureWhiteList capture({}, true);
+
+    Drawing::Bitmap bitmap;
+    ASSERT_TRUE(bitmap.Build(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE,
+        { Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_PREMUL }));
+    Drawing::Surface surface;
+    ASSERT_TRUE(surface.Bind(bitmap));
+    RSPaintFilterCanvas canvas(&surface);
+    Drawing::Brush brush;
+    brush.SetColor(Drawing::Color::COLOR_RED);
+    canvas.AttachBrush(brush);
+    auto expectLocalPixel = [&](int32_t screenX, bool globalPosition) {
+        property.Set<ScreenPropertyType::OFFSET>({ screenX, 0 });
+        params->SetGlobalPositionEnabled(globalPosition);
+        canvas.Clear(Drawing::Color::COLOR_TRANSPARENT);
+        canvas.Save();
+        surfaceDrawable_->ApplyCrossScreenOffset(canvas, *params);
+        const float x = globalPosition ? screenX : 0;
+        canvas.DrawRect(Drawing::Rect(x, 0, x + 1, 1));
+        canvas.Restore();
+        EXPECT_EQ(bitmap.GetColor(0, 0), Drawing::Color::COLOR_RED);
+    };
+    expectLocalPixel(DEFAULT_CANVAS_SIZE, true);
+    expectLocalPixel(0, true);
+    expectLocalPixel(DEFAULT_CANVAS_SIZE, false);
+
+    auto expectFallbackPixel = [&](const DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr& ancestor) {
+        property.Set<ScreenPropertyType::OFFSET>({ DEFAULT_CANVAS_SIZE, 0 });
+        params->ancestorScreenDrawable_ = ancestor;
+        params->SetGlobalPositionEnabled(true);
+        canvas.Clear(Drawing::Color::COLOR_TRANSPARENT);
+        canvas.Save();
+        surfaceDrawable_->ApplyCrossScreenOffset(canvas, *params);
+        canvas.DrawRect(Drawing::Rect(0, 0, 1, 1));
+        canvas.Restore();
+        EXPECT_EQ(bitmap.GetColor(0, 0), Drawing::Color::COLOR_RED);
+    };
+    // Missing or wrong-type ancestors keep the inherited offset instead of applying the property offset.
+    expectFallbackPixel(nullptr);
+    expectFallbackPixel(drawable_);
+}
 
 void RSSurfaceRenderNodeDrawableTest::CleanUpUniRenderEngine()
 {
@@ -238,27 +346,6 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, GetWhiteListPersistentId002, TestSize.
 }
 
 /**
- * @tc.name: GetWhiteListPersistentId004
- * @tc.desc: Test a matching leash persistent id still takes priority over the node-id fallback
- * @tc.type: FUNC
- * @tc.require: issues/26744
- */
-HWTEST_F(RSSurfaceRenderNodeDrawableTest, GetWhiteListPersistentId004, TestSize.Level2)
-{
-    ASSERT_NE(surfaceDrawable_, nullptr);
-    ASSERT_NE(drawable_->renderParams_, nullptr);
-    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
-    ASSERT_NE(surfaceParams, nullptr);
-    const NodeId nodeId = surfaceParams->GetId();
-    const NodeId persistentId = nodeId + 1;
-    surfaceParams->leashPersistentId_ = persistentId;
-
-    // Both ids match: the first leash persistent id match must win over the node-id fallback.
-    ScopedCaptureWhiteList captureWhiteList({nodeId, persistentId}, true);
-    EXPECT_EQ(surfaceDrawable_->GetWhiteListPersistentId(*surfaceParams, *canvas_), persistentId);
-}
-
-/**
  * @tc.name: GetWhiteListPersistentId006
  * @tc.desc: Test parallel canvas keeps persistent-id-only matching even for window record
  * @tc.type: FUNC
@@ -284,6 +371,27 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, GetWhiteListPersistentId006, TestSize.
     EXPECT_EQ(surfaceDrawable_->GetWhiteListPersistentId(*surfaceParams, *canvas_), surfaceParams->GetId());
 
     canvas_->SetIsParallelCanvas(savedParallelCanvas);
+}
+
+/**
+ * @tc.name: GetWhiteListPersistentId004
+ * @tc.desc: Test a matching leash persistent id still takes priority over the node-id fallback
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, GetWhiteListPersistentId004, TestSize.Level2)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    ASSERT_NE(drawable_->renderParams_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    const NodeId nodeId = surfaceParams->GetId();
+    const NodeId persistentId = nodeId + 1;
+    surfaceParams->leashPersistentId_ = persistentId;
+
+    // Both ids match: the first leash persistent id match must win over the node-id fallback.
+    ScopedCaptureWhiteList captureWhiteList({nodeId, persistentId}, true);
+    EXPECT_EQ(surfaceDrawable_->GetWhiteListPersistentId(*surfaceParams, *canvas_), persistentId);
 }
 
 /**
@@ -346,6 +454,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnDraw003, TestSize.Level1)
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetIsMirrorScreen(true);
     params->SetSecurityDisplay(true);
+    params->SetCompositeType(CompositeType::UNI_RENDER_COMPOSITE);
     RSUniRenderThread::Instance().Sync(std::move(params));
     RSUniRenderThread::Instance().SetBlackList(blackList);
     ASSERT_TRUE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
@@ -401,6 +510,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnDrawCursorHideSkip001, TestSize.Leve
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetIsMirrorScreen(true);
     params->SetSecurityDisplay(true);
+    params->SetCompositeType(CompositeType::UNI_RENDER_COMPOSITE);
     RSUniRenderThread::Instance().Sync(std::move(params));
     RSUniRenderThread::Instance().SetCursorMode(RSVirtualScreenCursorMode::HIDE);
     surfaceDrawable_->OnDraw(*canvas_);
@@ -472,6 +582,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnCapture003, TestSize.Level1)
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetIsMirrorScreen(true);
     params->SetSecurityDisplay(true);
+    params->SetCompositeType(CompositeType::UNI_RENDER_COMPOSITE);
     RSUniRenderThread::Instance().Sync(std::move(params));
     RSUniRenderThread::Instance().SetBlackList(blackList);
     ASSERT_TRUE(RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *canvas_));
@@ -599,6 +710,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnCaptureCursorHideSkip001, TestSize.L
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetIsMirrorScreen(true);
     params->SetSecurityDisplay(true);
+    params->SetCompositeType(CompositeType::UNI_RENDER_COMPOSITE);
     RSUniRenderThread::Instance().Sync(std::move(params));
     RSUniRenderThread::Instance().SetCursorMode(RSVirtualScreenCursorMode::HIDE);
     surfaceDrawable_->OnCapture(*canvas_);
@@ -1540,6 +1652,117 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnGeneralProcess_StoppedByRangeCapTest
     RSUniRenderThread::GetCaptureParam().endNodeId_ = INVALID_NODEID;
     surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
     EXPECT_FALSE(surfaceParams->GetBuffer());
+}
+
+/**
+ * @tc.name: OnGeneralProcess_NoBufferSolidLayerClipHole001
+ * @tc.desc: no-buffer SolidLayer granted by HWC clips hole in OnGeneralProcess; gating flags
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnGeneralProcess_NoBufferSolidLayerClipHole001, TestSize.Level1)
+{
+    auto& rtThread = RSUniRenderThread::Instance();
+    if (!rtThread.GetRSRenderThreadParams()) {
+        rtThread.Sync(std::make_unique<RSRenderThreadParams>());
+    }
+    if (!rtThread.uniRenderEngine_) {
+        rtThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    }
+
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable_->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    Drawing::Canvas drawingCanvas(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    ClipHoleSpyCanvas canvas(&drawingCanvas);
+    auto uniParams = std::make_shared<RSRenderThreadParams>();
+    ASSERT_NE(uniParams, nullptr);
+    uniParams->SetVirtualScreenParallelManager(std::make_shared<RSVirtualScreenParallelManager>());
+    surfaceParams->buffer_ = nullptr;
+    surfaceParams->SetLayerTop(false);
+
+    // no-buffer SolidLayer granted by HWC: clip hole executes
+    surfaceParams->SetSolidLayerEnabled(true);
+    surfaceParams->SetHardwareEnabled(true);
+    surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
+    EXPECT_GT(canvas.GetTransparentClearCount(), 0);
+
+    // SolidLayer disabled: no clip hole
+    canvas.ResetCount();
+    surfaceParams->SetSolidLayerEnabled(false);
+    surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
+    EXPECT_EQ(canvas.GetTransparentClearCount(), 0);
+
+    // HWC disabled: no clip hole
+    surfaceParams->SetSolidLayerEnabled(true);
+    surfaceParams->SetHardwareEnabled(false);
+    surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
+    EXPECT_EQ(canvas.GetTransparentClearCount(), 0);
+
+    // buffer present: self drawing node buffer path runs instead of the clip hole branch
+    surfaceParams->buffer_ = OHOS::SurfaceBuffer::Create();
+    surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
+    EXPECT_EQ(canvas.GetTransparentClearCount(), 0);
+    surfaceParams->buffer_ = nullptr;
+}
+
+/**
+ * @tc.name: OnGeneralProcess_NoBufferSolidLayerClipHole002
+ * @tc.desc: clip hole of no-buffer SolidLayer is skipped in capture, multiple screen, layer top
+ *           and DRM force disable cases
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnGeneralProcess_NoBufferSolidLayerClipHole002, TestSize.Level1)
+{
+    auto& rtThread = RSUniRenderThread::Instance();
+    if (!rtThread.GetRSRenderThreadParams()) {
+        rtThread.Sync(std::make_unique<RSRenderThreadParams>());
+    }
+    if (!rtThread.uniRenderEngine_) {
+        rtThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    }
+
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable_->renderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    Drawing::Canvas drawingCanvas(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    ClipHoleSpyCanvas canvas(&drawingCanvas);
+    auto uniParams = std::make_shared<RSRenderThreadParams>();
+    ASSERT_NE(uniParams, nullptr);
+    uniParams->SetVirtualScreenParallelManager(std::make_shared<RSVirtualScreenParallelManager>());
+    surfaceParams->buffer_ = nullptr;
+    surfaceParams->SetSolidLayerEnabled(true);
+    surfaceParams->SetHardwareEnabled(true);
+    surfaceParams->SetLayerTop(false);
+
+    // capture in progress: no clip hole
+    {
+        ScopedSnapshotFlag snapshot(true);
+        surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
+        EXPECT_EQ(canvas.GetTransparentClearCount(), 0);
+    }
+
+    // multiple screen without protected layer: no clip hole
+    canvas.ResetCount();
+    canvas.SetOnMultipleScreen(true);
+    surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
+    EXPECT_EQ(canvas.GetTransparentClearCount(), 0);
+    canvas.SetOnMultipleScreen(false);
+
+    // layer top: no clip hole
+    canvas.ResetCount();
+    surfaceParams->SetLayerTop(true);
+    surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
+    EXPECT_EQ(canvas.GetTransparentClearCount(), 0);
+    surfaceParams->SetLayerTop(false);
+
+    // DRM force disable: ClipHoleForSelfDrawingNode returns early
+    canvas.ResetCount();
+    surfaceParams->SetForceDisableClipHoleForDRM(true);
+    surfaceDrawable_->OnGeneralProcess(canvas, *surfaceParams, *uniParams, false);
+    EXPECT_EQ(canvas.GetTransparentClearCount(), 0);
+    surfaceParams->SetForceDisableClipHoleForDRM(false);
 }
 
 /**
@@ -4465,11 +4688,11 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnDrawTextCacheRestore008, TestSize.Le
 
     canvas_->canvas_->gpuContext_ = std::make_shared<Drawing::GPUContext>();
 
-    // mirror screen + node in skip list triggers early return after emplace
     std::unordered_set<NodeId> skipNodeIds = { surfaceParams->GetId() };
     RSUniRenderThread::Instance().SetBlackList(skipNodeIds);
     auto params = std::make_unique<RSRenderThreadParams>();
     params->SetIsMirrorScreen(true);
+    params->SetCompositeType(CompositeType::UNI_RENDER_COMPOSITE);
     RSUniRenderThread::Instance().Sync(std::move(params));
 
     CleanUpUniRenderEngine();

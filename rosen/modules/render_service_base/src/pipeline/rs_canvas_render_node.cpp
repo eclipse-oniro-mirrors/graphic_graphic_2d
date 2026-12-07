@@ -266,7 +266,7 @@ void RSCanvasRenderNode::ProcessAnimatePropertyAfterChildren(RSPaintFilterCanvas
 
 void RSCanvasRenderNode::ProcessTransitionAfterChildren(RSPaintFilterCanvas& canvas)
 {
-    DrawPropertyDrawableRange(RSDrawableSlot::PIXEL_STRETCH, RSDrawableSlot::RESTORE_ALL, canvas);
+    DrawPropertyDrawableRange(RSDrawableSlot::COVERAGE_FILTER, RSDrawableSlot::RESTORE_ALL, canvas);
 }
 
 void RSCanvasRenderNode::ProcessRenderAfterChildren(RSPaintFilterCanvas& canvas)
@@ -319,7 +319,7 @@ void RSCanvasRenderNode::InternalDrawContent(RSPaintFilterCanvas& canvas, bool n
     if (needApplyMatrix) {
         DrawPropertyDrawableRange(RSDrawableSlot::FOREGROUND_STYLE, RSDrawableSlot::RESTORE_ALL, canvas);
     } else {
-        DrawPropertyDrawableRange(RSDrawableSlot::FOREGROUND_STYLE, RSDrawableSlot::PIXEL_STRETCH, canvas);
+        DrawPropertyDrawableRange(RSDrawableSlot::FOREGROUND_STYLE, RSDrawableSlot::COVERAGE_FILTER, canvas);
     }
 }
 
@@ -419,6 +419,12 @@ void RSCanvasRenderNode::MarkNodeColorSpace(int8_t colorSpace)
     } else if (nodeColorSpace == GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3) {
         SetColorGamut(OHOS::ColorManager::ColorSpaceName::DISPLAY_P3);
     }
+}
+
+void RSCanvasRenderNode::CollectMemoryInfo(RSNodeMemoryInfo& info) const
+{
+    RSRenderNode::CollectMemoryInfo(info);
+    info.structSize = sizeof(*this);
 }
 } // namespace Rosen
 } // namespace OHOS

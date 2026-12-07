@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#include <cmath>
+
 #include "gtest/gtest.h"
 
 #include "drawable/rs_logical_display_render_node_drawable.h"
@@ -3215,4 +3217,247 @@ HWTEST_F(RSUniRenderProcessorTest, GetLayerInfo_PreBufferFromParamsWithOfflineTe
     EXPECT_EQ(result->GetPreBuffer(), preBuffer);
     EXPECT_EQ(result->GetBuffer(), buffer);
 }
+
+/**
+ * @tc.name: RoundRog_BasicTest001
+ * @tc.desc: Test RoundRog with typical Rog resolution (3120x2080 phy, 2340x1560 rog).
+ *      Verifies the integer rounding formula: (x * phySize * 2 + rogSize) / (2 * rogSize).
+ * @tc.type: FUNC
+ * @tc.require: issue27067
+ */
+HWTEST_F(RSUniRenderProcessorTest, RoundRog_BasicTest001, TestSize.Level1)
+{
+    ASSERT_NE(renderProcessor, nullptr);
+    constexpr uint32_t phyWidth = 3120;
+    constexpr uint32_t rogWidth = 2340;
+    constexpr uint32_t phyHeight = 2080;
+    constexpr uint32_t rogHeight = 1560;
+
+    constexpr int32_t xOne = 1;
+    constexpr int32_t xHundred = 100;
+    constexpr int32_t exp133 = 133;
+    constexpr int32_t xFiveHundred = 500;
+    constexpr int32_t exp677 = 667;
+
+    EXPECT_EQ(renderProcessor->RoundRog(0, phyWidth, rogWidth), 0);
+    EXPECT_EQ(renderProcessor->RoundRog(0, phyHeight, rogHeight), 0);
+
+    EXPECT_EQ(renderProcessor->RoundRog(xOne, phyWidth, rogWidth), xOne);
+
+    EXPECT_EQ(renderProcessor->RoundRog(xHundred, phyWidth, rogWidth), exp133);
+
+    EXPECT_EQ(renderProcessor->RoundRog(rogWidth, phyWidth, rogWidth), static_cast<int32_t>(phyWidth));
+
+    EXPECT_EQ(renderProcessor->RoundRog(rogHeight, phyHeight, rogHeight), static_cast<int32_t>(phyHeight));
+
+    EXPECT_EQ(renderProcessor->RoundRog(xFiveHundred, phyWidth, rogWidth), exp677);
+
+    constexpr uint32_t sameRes = 1080;
+    constexpr uint32_t step = 100;
+    for (uint32_t x = 0; x <= sameRes; x += step) {
+        EXPECT_EQ(renderProcessor->RoundRog(x, sameRes, sameRes),
+            static_cast<int32_t>(x))
+            <<"1:1 ratio fail at x="<< x;
+    }
+}
+
+/**
+ * @tc.name: RoundRog_BidirectionalConsistencyTest001
+ * @tc.desc: Test RoundRog bidirectional consistency:
+ *      RoundRog(RoundRog(x, phy, rog), rog, phy) == x for all x in [0, rogSize].
+ *      This is the core property that eliminates the 1-pixel deviation.
+ * @tc.type: FUNC
+ * @tc.require: issue27067
+ */
+HWTEST_F(RSUniRenderProcessorTest, RoundRog_BidirectionalConsistencyTest001, TestSize.Level1)
+{
+    ASSERT_NE(renderProcessor, nullptr);
+    constexpr uint32_t phyWidth = 3120;
+    constexpr uint32_t rogWidth = 2340;
+    constexpr uint32_t phyHeight = 2080;
+    constexpr uint32_t rogHeight = 1560;
+
+    for (uint32_t x = 0; x <= rogWidth; ++x) {
+        int32_t scaled = renderProcessor->RoundRog(x, phyWidth, rogWidth);
+        int32_t restored = renderProcessor->RoundRog(static_cast<uint32_t>(scaled), rogWidth, phyWidth);
+        EXPECT_EQ(restored, static_cast<int32_t>(x)) << "Width bidirectional fail at x =" << x;
+    }
+
+    for (uint32_t y = 0; y <= rogHeight; ++y) {
+        int32_t scaled = renderProcessor->RoundRog(y, phyHeight, rogHeight);
+        int32_t restored = renderProcessor->RoundRog(static_cast<uint32_t>(scaled), rogHeight, phyHeight);
+        EXPECT_EQ(restored, static_cast<int32_t>(y)) << "Height bidirectional fail at y =" << y;
+    }
+
+    constexpr uint32_t phyOdd = 3000;
+    constexpr uint32_t rogOdd = 2001;
+    for (uint32_t x = 0; x <= rogOdd; ++x) {
+        int32_t scaled = renderProcessor->RoundRog(x, phyOdd, rogOdd);
+        int32_t restored = renderProcessor->RoundRog(static_cast<uint32_t>(scaled), rogOdd, phyOdd);
+        EXPECT_EQ(restored, static_cast<int32_t>(x)) << "Odd rogSize bidrectional fail at x =" << x;
+    }
+}
+
+/**
+ * @tc.name: GetLayerInfo_RogScalingTest001
+ * @tc.desc: Test GetLayerInfo Rog scaling path (screenInfo.width/height != 0).
+ *      When Rog is enabled, dstRect is scaled via RoundRog (rog->phy).
+ *      Verifies the output layer size matches RoundRog-scaled boundaries.
+ * @tc.type: FUNC
+ * @tc.require: issue27067
+ */
+HWTEST_F(RSUniRenderProcessorTest, GetLayerInfo_RogScalingTest001, TestSize.Level1)
+{
+    ASSERT_NE(renderProcessor, nullptr);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    ASSERT_NE(composerClient, nullptr);
+    renderProcessor->composerClient_ = composerClient;
+
+    constexpr uint32_t phyWidth = 3120;
+    constexpr uint32_t rogWidth = 2340;
+    constexpr uint32_t phyHeight = 2080;
+    constexpr uint32_t rogHeight = 1560;
+
+    ScreenInfo screenInfo;
+    screenInfo.width = rogWidth;
+    screenInfo.height = rogHeight;
+    screenInfo.phyWidth = phyWidth;
+    screenInfo.phyHeight = phyHeight;
+    screenInfo.isSamplingOn = false;
+    renderProcessor->screenInfo_ = screenInfo;
+
+    ASSERT_NE(renderProcessor->uniComposerAdapter_, nullptr);
+    renderProcessor->uniComposerAdapter_->Init(screenInfo, composerClient);
+
+    constexpr int32_t dstX = 100;
+    constexpr int32_t dstY = 100;
+    constexpr int32_t dstW = 500;
+    constexpr int32_t dstH = 400;
+    constexpr int32_t right = dstX + dstW;
+    constexpr int32_t bottom = dstY + dstH;
+
+    RSSurfaceRenderParams params(0);
+    params.SetHwcGlobalPositionEnabled(false);
+    RSLayerInfo layerInfo;
+    layerInfo.layerType = GraphicLayerType::GRAPHIC_LAYER_TYPE_GRAPHIC;
+    layerInfo.dstRect = { dstX, dstY, dstW, dstH };
+    params.SetLayerInfo(layerInfo);
+
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    BufferRequestConfig cfg { dstW, dstH, 8, GRAPHIC_PIXEL_FMT_RGBA_8888,
+        BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA, 0 };
+    ASSERT_EQ(buffer->Alloc(cfg), GSERROR_OK);
+    sptr<IConsumerSurface> consumer = IConsumerSurface::Create("test");
+    sptr<SurfaceBuffer> preBuffer = nullptr;
+    sptr<SyncFence> acquireFence = nullptr;
+
+    RSLayerPtr result = renderProcessor->GetLayerInfo(params, buffer, preBuffer, consumer, acquireFence);
+    ASSERT_NE(result, nullptr);
+
+    int32_t expLeft = renderProcessor->RoundRog(dstX, phyWidth, rogWidth);
+    int32_t expTop = renderProcessor->RoundRog(dstY, phyHeight, rogHeight);
+    int32_t expRight = renderProcessor->RoundRog(right, phyWidth, rogWidth);
+    int32_t expBottom = renderProcessor->RoundRog(bottom, phyHeight, rogHeight);
+
+    const GraphicIRect& layerSize = result->GetLayerSize();
+    EXPECT_EQ(layerSize.x, expLeft);
+    EXPECT_EQ(layerSize.y, expTop);
+    EXPECT_EQ(layerSize.w, expRight - expLeft);
+    EXPECT_EQ(layerSize.h, expBottom - expTop);
+}
+
+/**
+ * @tc.name: RoundRog_DegenerateInputTest001
+ * @tc.desc: Test RoundRog guards:
+ *          - rogSize == 0: pass through fallback (same semantics as Get Rog*Ratio's 1.0)
+ *          - x < 0: pure ROG->phy mapping scales to a negative value (C++ integer
+ *          division truncates toward zero); the caller's Intersect crops is later
+ * @tc.type: FUNC
+ * @tc.require: issue27067
+ */
+HWTEST_F(RSUniRenderProcessorTest, RoundRog_DegenerateInputTest001, TestSize.Level1)
+{
+    ASSERT_NE(renderProcessor, nullptr);
+    constexpr int32_t phyWidth = 3120;
+    constexpr int32_t rogWidth = 2340;
+    constexpr int32_t phyHeight = 2080;
+    constexpr int32_t rogHeight = 1560;
+
+    EXPECT_EQ(renderProcessor->RoundRog(0, phyWidth, 0), 0);
+    EXPECT_EQ(renderProcessor->RoundRog(100, phyWidth, 0), 100);
+    EXPECT_EQ(renderProcessor->RoundRog(600, phyHeight, 0), 600);
+
+    EXPECT_EQ(renderProcessor->RoundRog(-100, phyWidth, rogWidth), -132);
+    EXPECT_EQ(renderProcessor->RoundRog(-30, phyHeight, rogHeight), -39);
+
+    EXPECT_EQ(renderProcessor->RoundRog(-100, phyWidth, 0), -100);
+}
+
+/**
+ * @tc.name: GetLayerInfo_NegativeDstRectTest001
+ * @tc.desc: Test GetLayerInfo with a partially off-screen layer (negative dstRect x/y)
+ *           while ROG scaling is enabled. RoundRog scales the negative ROG coordinates
+ *           to nagetive physical values and the caller's Intersect with the screen
+ *           crops them to 0; the right/bottom edges are scaled normally.
+ * @tc.type: FUNC
+ * @tc.require: issue27067
+ */
+HWTEST_F(RSUniRenderProcessorTest, GetLayerInfo_NegativeDstRectTest001, TestSize.Level1)
+{
+    ASSERT_NE(renderProcessor, nullptr);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    ASSERT_NE(composerClient, nullptr);
+    renderProcessor->composerClient_ = composerClient;
+
+    constexpr int32_t phyWidth = 3120;
+    constexpr int32_t rogWidth = 2340;
+    constexpr int32_t phyHeight = 2080;
+    constexpr int32_t rogHeight = 1560;
+
+    ScreenInfo screenInfo;
+    screenInfo.width = rogWidth;
+    screenInfo.height = rogHeight;
+    screenInfo.phyWidth = phyWidth;
+    screenInfo.phyHeight = phyHeight;
+    screenInfo.isSamplingOn = false;
+    renderProcessor->screenInfo_ = screenInfo;
+
+    ASSERT_NE(renderProcessor->uniComposerAdapter_, nullptr);
+    renderProcessor->uniComposerAdapter_->Init(screenInfo, composerClient);
+
+    constexpr int32_t dstX = -50;
+    constexpr int32_t dstY = -30;
+    constexpr int32_t dstW = 500;
+    constexpr int32_t dstH = 400;
+    constexpr int32_t right = dstX + dstW;
+    constexpr int32_t bottom = dstY + dstH;
+
+    RSSurfaceRenderParams params(0);
+    params.SetHwcGlobalPositionEnabled(false);
+    RSLayerInfo layerInfo;
+    layerInfo.layerType = GraphicLayerType::GRAPHIC_LAYER_TYPE_GRAPHIC;
+    layerInfo.dstRect = { dstX, dstY, dstW, dstH };
+    params.SetLayerInfo(layerInfo);
+
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    BufferRequestConfig cfg { dstW, dstH, 8, GRAPHIC_PIXEL_FMT_RGBA_8888,
+        BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA, 0 };
+    ASSERT_EQ(buffer->Alloc(cfg), GSERROR_OK);
+    sptr<IConsumerSurface> consumer = IConsumerSurface::Create("test");
+    sptr<SurfaceBuffer> preBuffer = nullptr;
+    sptr<SyncFence> acquireFence = nullptr;
+
+    RSLayerPtr result = renderProcessor->GetLayerInfo(params, buffer, preBuffer, consumer, acquireFence);
+    ASSERT_NE(result, nullptr);
+
+    int32_t expRight = renderProcessor->RoundRog(right, phyWidth, rogWidth);
+    int32_t expBottom = renderProcessor->RoundRog(bottom, phyHeight, rogHeight);
+
+    const GraphicIRect& layerSize = result->GetLayerSize();
+    EXPECT_EQ(layerSize.x, 0);
+    EXPECT_EQ(layerSize.y, 0);
+    EXPECT_EQ(layerSize.w, expRight);
+    EXPECT_EQ(layerSize.h, expBottom);
+}
+
 }

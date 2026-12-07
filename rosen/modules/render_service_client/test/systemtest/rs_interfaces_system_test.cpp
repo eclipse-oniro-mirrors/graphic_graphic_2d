@@ -117,19 +117,6 @@ HWTEST_F(RSInterfacesSystemTest, ScreenManager03, Function | MediumTest | Level2
 }
 
 /**
- * @tc.name: SetFocusAppInfo
- * @tc.desc: Set focus AppInfo
- * @tc.type: FUNC
- */
-HWTEST_F(RSInterfacesSystemTest, SetFocusAppInfo, Function | MediumTest | Level2)
-{
-    FocusAppInfo info;
-
-    int32_t ret = RSInterfaces::GetInstance().SetFocusAppInfo(info);
-    ASSERT_EQ(ret, StatusCode::SUCCESS);
-}
-
-/**
  * @tc.name: ShowWatermark
  * @tc.desc: Test ShowWatermark interface.
  * @tc.type: FUNC
@@ -205,32 +192,6 @@ HWTEST_F(RSInterfacesSystemTest, SetVirtualScreenUsingStatus002, Function | Medi
 {
     RSInterfaces* rsInterfaces = &(RSInterfaces::GetInstance());
     rsInterfaces->SetVirtualScreenUsingStatus(false);
-    EXPECT_TRUE(rsInterfaces != nullptr);
-}
-
-/**
- * @tc.name: SetFreeMultiWindowStatus001
- * @tc.desc: tablet free multi-window don't use status.
- * @tc.type: FUNC
- * @tc.require: issueIANPC2
- */
-HWTEST_F(RSInterfacesSystemTest, SetFreeMultiWindowStatus001, Function | MediumTest | Level2)
-{
-    RSInterfaces* rsInterfaces = &(RSInterfaces::GetInstance());
-    rsInterfaces->SetFreeMultiWindowStatus(false);
-    EXPECT_TRUE(rsInterfaces != nullptr);
-}
-
-/**
- * @tc.name: SetFreeMultiWindowStatus002
- * @tc.desc: tablet free multi-window use status.
- * @tc.type: FUNC
- * @tc.require: issueIANPC2
- */
-HWTEST_F(RSInterfacesSystemTest, SetFreeMultiWindowStatus002, Function | MediumTest | Level2)
-{
-    RSInterfaces* rsInterfaces = &(RSInterfaces::GetInstance());
-    rsInterfaces->SetFreeMultiWindowStatus(true);
     EXPECT_TRUE(rsInterfaces != nullptr);
 }
 

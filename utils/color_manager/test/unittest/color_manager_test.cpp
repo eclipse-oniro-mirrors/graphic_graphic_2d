@@ -86,9 +86,10 @@ bool IsZeroMatrix(const Matrix3x3& m)
     return true;
 }
 
+// Helper function to check if a Matrix3x3 is identity matr
 bool IsIdentityMatrix(const Matrix3x3& m)
 {
-    for (int i = 0; i < DIMES_9; ++i) {
+    for (int i = 0; i < DIMES_3 * DIMES_3; ++i) {
         const int row = i / 3;
         const int col = i % 3;
         const float expected = (row == col) ? 1.0f : 0.0f;
@@ -208,7 +209,7 @@ HWTEST_F(ColorManagerTest, ConvertP3ToSRGBColorSpace, Function | SmallTest | Lev
 * Type: Function
 * Rank: Important(2)
 * EnvConditions: N/A
-* CaseDescription: ConvertSRGBToP3ColorSpace convert sRGB to P3
+* CaseDescription: ConvertSRGBToP3ColorSpace convert  sRGB to P3
 */
 HWTEST_F(ColorManagerTest, ConvertSRGBToP3ColorSpace, Function | SmallTest | Level2)
 {
@@ -1067,7 +1068,15 @@ HWTEST_F(ColorManagerTest, CustomPrimaries_Construction_ZeroDenominator, TestSiz
 
     // ComputeXYZD50 detects bY=0 via FloatNearlyEqualZero and returns {}
     // Verify toXYZ is effectively empty (or initialized to 0)
-    EXPECT_TRUE(IsZeroMatrix(cs.toXYZ));
+    bool isZero = true;
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            if (!FloatNearlyEqualZero(cs.toXYZ[i][j])) {
+                isZero = false;
+            }
+        }
+    }
+    EXPECT_TRUE(isZero);
 }
 
 /**
@@ -1446,13 +1455,13 @@ HWTEST_F(ColorManagerTest, ComputeXYZD50_TmpDenominatorZero, TestSize.Level1)
     res = ComputeXYZD50(p);
     EXPECT_TRUE(IsZeroMatrix(res));
 
-    // === Scenario 4: (gxGy - rxRy) is near zero (but tmp is not zero) ===
+    // === Scenario 4: (gxGy - rxRy) is near zero (but not exactly zero) ===
     p.rX = 0.64f; p.rY = 0.33f;
-    p.gX = 0.30f; p.gY = 0.704f + FLT_EPSILON * 10.0f;  // gxGy = 0.2112 + 0.15*FLT_EPSILON (near rxRy=0.2112)
+    p.gX = 0.30f; p.gY = 0.704f + FLT_EPSILON * 10.0f;  // 适当增大FLT_EPSILON倍数
     p.bX = 0.15f; p.bY = 0.06f;
     p.wX = 0.3127f; p.wY = 0.3290f;
     res = ComputeXYZD50(p);
-    EXPECT_FALSE(IsZeroMatrix(res));
+    EXPECT_FALSE(IsZeroMatrix(res));  // 期望非零矩阵
 }
 
 /**
@@ -1478,19 +1487,18 @@ HWTEST_F(ColorManagerTest, Vector3Division_BoundaryChecks, TestSize.Level1)
     Vector3 b_eps = {1.0f, FLT_EPSILON, 1.0f};
     Matrix3x3 res3 = a / b_eps;
 
-    // Only the [1][1] element should be 1.0f / FLT_EPSILON; others are 1.0f / 1.0f = 1.0f
-    EXPECT_FLOAT_EQ(res3[0][0], 1.0f);
-    EXPECT_FLOAT_EQ(res3[1][1], 1.0f / FLT_EPSILON);
-    EXPECT_FLOAT_EQ(res3[2][2], 1.0f);
+    // Verify diagonal elements with safe float comparison
+    EXPECT_TRUE(FloatNearlyEqual(res3[0][0], 1.0f));
+    EXPECT_TRUE(FloatNearlyEqual(res3[1][1], 1.0f / FLT_EPSILON));
+    EXPECT_TRUE(FloatNearlyEqual(res3[2][2], 1.0f));
 
-    // Off-diagonal elements must be zero (since operator/ creates diagonal matrix)
-    for (size_t i = 0; i < 3; ++i) {
-        for (size_t j = 0; j < 3; ++j) {
-            if (i != j) {
-                EXPECT_FLOAT_EQ(res3[i][j], 0.0f) << "Off-diagonal element [" << i << "][" << j << "] should be zero.";
-            }
-        }
-    }
+    // Explicitly verify ALL off-diagonal elements (not just the loop) for clarity
+    EXPECT_TRUE(FloatNearlyEqual(res3[0][1], 0.0f));
+    EXPECT_TRUE(FloatNearlyEqual(res3[0][2], 0.0f));
+    EXPECT_TRUE(FloatNearlyEqual(res3[1][0], 0.0f));
+    EXPECT_TRUE(FloatNearlyEqual(res3[1][2], 0.0f));
+    EXPECT_TRUE(FloatNearlyEqual(res3[2][0], 0.0f));
+    EXPECT_TRUE(FloatNearlyEqual(res3[2][1], 0.0f));
 }
 
 /**

@@ -33,6 +33,7 @@ ohos_fuzztest("RSSurfaceOcclusionChangeCallbackProxyFuzzTest") {
     "../../../../../modules/render_service_client:render_service_client_src",
   ]
   external_deps = [
+    "samgr:samgr_proxy",
     "c_utils:utils",
     "eventhandler:libeventhandler",
     "hilog:libhilog",

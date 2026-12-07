@@ -15,13 +15,13 @@
 
 #include "drawable/rs_property_drawable.h"
 
+#include "rs_profiler.h"
 #include "rs_trace.h"
 
 #include "common/rs_optional_trace.h"
 #include "drawable/rs_property_drawable_utils.h"
 #include "effect/rs_render_shape_base.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
-#include "feature/filter_cache_manager/rs_cache_update_manager.h"
 #include "ge_render.h"
 #include "ge_visual_effect.h"
 #include "ge_visual_effect_container.h"
@@ -53,11 +53,25 @@ void RSPropertyDrawable::OnPurge()
     }
 }
 
+size_t RSPropertyDrawable::GetMemorySize() const
+{
+    size_t total = GetStructSize();
+    if (drawCmdList_) {
+        total += drawCmdList_->GetSize();
+    }
+    // Staging and render lists may alias the same object; count it only once.
+    if (stagingDrawCmdList_ && stagingDrawCmdList_ != drawCmdList_) {
+        total += stagingDrawCmdList_->GetSize();
+    }
+    total += propertyDescription_.capacity() + stagingPropertyDescription_.capacity();
+    return total;
+}
+
 void RSPropertyDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
 {
 #ifdef RS_ENABLE_GPU
-    RSTagTracker tagTracker(canvas ? canvas->GetGPUContext() : nullptr,
-        RSTagTracker::SOURCETYPE::SOURCE_RSPROPERTYDRAWABLE);
+    RSTagTracker tagTracker(
+        canvas ? canvas->GetGPUContext() : nullptr, RSTagTracker::SOURCETYPE::SOURCE_RSPROPERTYDRAWABLE);
 #endif
     if (drawCmdList_) {
         drawCmdList_->Playback(*canvas);
@@ -199,7 +213,7 @@ void RSClipToBoundsDrawable::OnSync()
     sdfDrawRect_ = stagingSdfDrawRect_;
 }
 
-void RSClipToBoundsDrawable::OnDraw(Drawing::Canvas *canvas, const Drawing::Rect *rect) const
+void RSClipToBoundsDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect *rect) const
 {
     switch (type_) {
         case RSClipToBoundsType::CLIP_PATH: {
@@ -223,11 +237,10 @@ void RSClipToBoundsDrawable::OnDraw(Drawing::Canvas *canvas, const Drawing::Rect
             break;
         }
         case RSClipToBoundsType::CLIP_IRECT: {
-            canvas->ClipIRect(Drawing::RectI(
-                static_cast<int>(boundsRect_.GetLeft()),
-                static_cast<int>(boundsRect_.GetTop()),
-                static_cast<int>(boundsRect_.GetRight()),
-                static_cast<int>(boundsRect_.GetBottom())), Drawing::ClipOp::INTERSECT);
+            canvas->ClipIRect(
+                Drawing::RectI(static_cast<int>(boundsRect_.GetLeft()), static_cast<int>(boundsRect_.GetTop()),
+                    static_cast<int>(boundsRect_.GetRight()), static_cast<int>(boundsRect_.GetBottom())),
+                Drawing::ClipOp::INTERSECT);
             break;
         }
         case RSClipToBoundsType::CLIP_RECT: {
@@ -243,8 +256,8 @@ void RSClipToBoundsDrawable::OnDraw(Drawing::Canvas *canvas, const Drawing::Rect
             geContainer_->SetGeometry(canvas->GetTotalMatrix(), *rect, *rect, rect->GetWidth(), rect->GetHeight());
             Drawing::Rect rectRelative { sdfDrawRect_ };
             rectRelative.MakeOutset(1, 1);
-            RSPaintFilterCanvas::DrawFunc customFunc = [geContainer = geContainer_,
-                rect = rectRelative](Drawing::Canvas& canvas) {
+            RSPaintFilterCanvas::DrawFunc customFunc = [geContainer = geContainer_, rect = rectRelative](
+                                                           Drawing::Canvas& canvas) {
                 auto geRender = std::make_shared<GraphicsEffectEngine::GERender>();
                 geRender->DrawShaderEffect(canvas, *geContainer, rect);
             };

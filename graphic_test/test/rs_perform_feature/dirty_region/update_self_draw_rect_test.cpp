@@ -20,6 +20,7 @@
 #include "rs_graphic_test_director.h"
 #include "rs_graphic_test_img.h"
 #include "rs_graphic_test_utils.h"
+#include "ui_effect/property/include/rs_ui_filter_base.h"
 
 #include "transaction/rs_interfaces.h"
 
@@ -28,6 +29,13 @@ using namespace testing::ext;
 
 namespace OHOS::Rosen {
 namespace {
+std::shared_ptr<RSNGFilterBase> CreatePixelStretchFilter(
+    const Vector4f& stretchSize, Drawing::TileMode tileMode, bool isPercent = false)
+{
+    return isPercent ? RSNGFilterHelper::CreateNGPixelStretchPercentFilter(stretchSize, static_cast<int>(tileMode)) :
+        RSNGFilterHelper::CreateNGPixelStretchFilter(stretchSize, static_cast<int>(tileMode));
+}
+
 constexpr uint32_t COLOR_YELLOW = 0xFFFFFF00;
 constexpr uint32_t COLOR_BLUE = 0xFF0000FF;
 constexpr uint32_t COLOR_RED = 0xFFFF0000;
@@ -575,7 +583,7 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, PixelStretch01)
     auto testNode = SetUpNodeBgImage(TEST_IMG_PATH, DEFAULT_BOUNDS);
     RegisterNode(testNode);
     testNode->SetTranslate({ 0, 0 });
-    testNode->SetPixelStretch(DEFAULT_PIXEL_STRETCH, Drawing::TileMode::CLAMP);
+    testNode->SetCoverageNGFilter(CreatePixelStretchFilter(DEFAULT_PIXEL_STRETCH, Drawing::TileMode::CLAMP));
     DoAnimation(testNode, DEFAULT_TRANSLATE);
 
     GetRootNode()->AddChild(testNode);
@@ -598,21 +606,21 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, PixelStretch02)
     auto testNode = SetUpNodeBgImage(TEST_IMG_PATH, DEFAULT_BOUNDS);
     RegisterNode(testNode);
     testNode->SetTranslate({ 0, 0 });
-    testNode->SetPixelStretch(pixelStretchList[0], Drawing::TileMode::CLAMP);
+    testNode->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchList[0], Drawing::TileMode::CLAMP));
     DoAnimation(testNode, DEFAULT_TRANSLATE);
 
     Vector4f bounds2 = { 0, 800, 400, 400 };
     auto testNode2 = SetUpNodeBgImage(TEST_IMG_PATH, bounds2);
     RegisterNode(testNode2);
     testNode2->SetTranslate({ 0, 0 });
-    testNode2->SetPixelStretch(pixelStretchList[1], Drawing::TileMode::CLAMP);
+    testNode2->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchList[1], Drawing::TileMode::CLAMP));
     DoAnimation(testNode2, DEFAULT_TRANSLATE);
 
     Vector4f bounds3 = { 0, 1500, 400, 400 };
     auto testNode3 = SetUpNodeBgImage(TEST_IMG_PATH, bounds3);
     RegisterNode(testNode3);
     testNode3->SetTranslate({ 0, 0 });
-    testNode3->SetPixelStretch(pixelStretchList[2], Drawing::TileMode::CLAMP);
+    testNode3->SetCoverageNGFilter(CreatePixelStretchFilter(pixelStretchList[2], Drawing::TileMode::CLAMP));
     DoAnimation(testNode3, DEFAULT_TRANSLATE);
 
     GetRootNode()->AddChild(testNode);
@@ -638,21 +646,21 @@ GRAPHIC_N_TEST(DirtyRegionTest03, CONTENT_DISPLAY_TEST, PixelStretch03)
     auto testNode = SetUpNodeBgImage(TEST_IMG_PATH, DEFAULT_BOUNDS);
     RegisterNode(testNode);
     testNode->SetTranslate({ 0, 0 });
-    testNode->SetPixelStretch(DEFAULT_PIXEL_STRETCH, modeList[0]);
+    testNode->SetCoverageNGFilter(CreatePixelStretchFilter(DEFAULT_PIXEL_STRETCH, modeList[0]));
     DoAnimation(testNode, DEFAULT_TRANSLATE);
 
     Vector4f bounds2 = { 0, 800, 400, 400 };
     auto testNode2 = SetUpNodeBgImage(TEST_IMG_PATH, bounds2);
     RegisterNode(testNode2);
     testNode2->SetTranslate({ 0, 0 });
-    testNode2->SetPixelStretch(DEFAULT_PIXEL_STRETCH, modeList[1]);
+    testNode2->SetCoverageNGFilter(CreatePixelStretchFilter(DEFAULT_PIXEL_STRETCH, modeList[1]));
     DoAnimation(testNode2, DEFAULT_TRANSLATE);
 
     Vector4f bounds3 = { 0, 1500, 400, 400 };
     auto testNode3 = SetUpNodeBgImage(TEST_IMG_PATH, bounds3);
     RegisterNode(testNode3);
     testNode3->SetTranslate({ 0, 0 });
-    testNode3->SetPixelStretch(DEFAULT_PIXEL_STRETCH, modeList[2]);
+    testNode3->SetCoverageNGFilter(CreatePixelStretchFilter(DEFAULT_PIXEL_STRETCH, modeList[2]));
     DoAnimation(testNode3, DEFAULT_TRANSLATE);
 
     GetRootNode()->AddChild(testNode);

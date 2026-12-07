@@ -1308,20 +1308,6 @@ void RSSurfaceRenderNode::SetHDRPresent(bool hasHdrPresent)
     }
 }
 
-void RSSurfaceRenderNode::SetRebuildingState(bool isRebuildingState)
-{
-    if (isRebuildingState_ == isRebuildingState) {
-        return;
-    }
-    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
-    if (surfaceParams == nullptr) {
-        return;
-    }
-    surfaceParams->SetRebuildingState(isRebuildingState);
-    AddToPendingSyncList();
-    isRebuildingState_ = isRebuildingState;
-}
-
 void RSSurfaceRenderNode::SetIsOnInternalScreen(bool isOnInternalScreen)
 {
     auto surfaceParam = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
@@ -2180,9 +2166,12 @@ void RSSurfaceRenderNode::UpdateHwcNodeLayerInfo(GraphicTransformType transform,
     if (dstRectDisplayNodeId_ != INVALID_NODEID || surfaceParams->GetLayerDstDisplayNodeId() != INVALID_NODEID) {
         surfaceParams->SetLayerDstDisplay(dstRectDisplayNodeId_);
     }
-    // SolidLayer node without buffer: force hardware enabled to allow solid color layer creation
+    // No-buffer SolidLayer node: hardware enabled only when the solid layer is actually granted
+    // (IsHwcEnabledBySolidLayer is set by RSUniHwcVisitor before this call); other nodes only
+    // follow the forced-disabled state, keeping regular HWC nodes unchanged.
     bool isSolidLayerNoBuffer = isSolidLayerEnabled_ && buffer == nullptr;
-    surfaceParams->SetHardwareEnabled(!IsHardwareForcedDisabled() || isSolidLayerNoBuffer);
+    surfaceParams->SetHardwareEnabled(!IsHardwareForcedDisabled() &&
+        (!isSolidLayerNoBuffer || surfaceParams->GetIsHwcEnabledBySolidLayer()));
     surfaceParams->SetSolidLayerEnabled(isSolidLayerEnabled_);
     surfaceParams->SetNeedMakeImage(IsHardwareNeedMakeImage());
     surfaceParams->SetLastFrameHardwareEnabled(isLastFrameHwcEnabled_);
@@ -4528,6 +4517,114 @@ void RSSurfaceRenderNode::UpdateDelegateRectToSurfaceParams()
     }
     surfaceParams->SetDelegateDstRect(GetDelegateDstRect());
     surfaceParams->SetDelegateSrcRect(GetDelegateSrcRect());
+}
+
+void RSSurfaceRenderNode::SetRebuildingState(bool isRebuildingState)
+{
+    if (isRebuildingState_ == isRebuildingState) {
+        return;
+    }
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
+    if (surfaceParams == nullptr) {
+        return;
+    }
+    surfaceParams->SetRebuildingState(isRebuildingState);
+    AddToPendingSyncList();
+    isRebuildingState_ = isRebuildingState;
+}
+
+namespace {
+void AddSurfacePtrDetail(RSNodeMemoryInfo& info, const char* name, const char* type,
+    bool isShared, size_t size, uintptr_t addr)
+{
+    info.miscPtrSize += size;
+    if (size > 0) {
+        info.pointerDetails.push_back({name, type, size, addr, isShared});
+    }
+}
+} // namespace
+
+void RSSurfaceRenderNode::CollectMemoryInfo(RSNodeMemoryInfo& info) const
+{
+    RSRenderNode::CollectMemoryInfo(info);
+    info.structSize = sizeof(*this);
+ 
+    // NOTE: Surface buffer pixel memory is intentionally NOT counted here.
+    // It is allocated from GPU/DMA-heap (GraphicBuffer via BufferQueue), not
+    // from the CPU heap, so it does not belong in a node-level CPU memory
+    // snapshot. See RSNodeMemoryInfo for the full rationale.
+    CollectMemoryInfoPtrMembers(info);
+    CollectMemoryInfoContainers(info);
+}
+
+void RSSurfaceRenderNode::CollectMemoryInfoPtrMembers(RSNodeMemoryInfo& info) const
+{
+    if (dirtyManager_) {
+        AddSurfacePtrDetail(info, "dirtyManager_", "shared_ptr", true,
+            sizeof(*dirtyManager_), reinterpret_cast<uintptr_t>(dirtyManager_.get()));
+    }
+    if (cacheSurfaceDirtyManager_) {
+        AddSurfacePtrDetail(info, "cacheSurfaceDirtyManager_", "shared_ptr", true,
+            sizeof(*cacheSurfaceDirtyManager_), reinterpret_cast<uintptr_t>(cacheSurfaceDirtyManager_.get()));
+    }
+    if (singleFrameComposer_) {
+        AddSurfacePtrDetail(info, "singleFrameComposer_", "shared_ptr", true,
+            sizeof(*singleFrameComposer_), reinterpret_cast<uintptr_t>(singleFrameComposer_.get()));
+    }
+    if (rsRenderPipelineClient_) {
+        AddSurfacePtrDetail(info, "rsRenderPipelineClient_", "shared_ptr", true,
+            sizeof(*rsRenderPipelineClient_), reinterpret_cast<uintptr_t>(rsRenderPipelineClient_.get()));
+    }
+    if (occlusionParams_) {
+        AddSurfacePtrDetail(info, "occlusionParams_", "shared_ptr", true,
+            sizeof(*occlusionParams_), reinterpret_cast<uintptr_t>(occlusionParams_.get()));
+    }
+    if (delegateCompositeParams_) {
+        AddSurfacePtrDetail(info, "delegateCompositeParams_", "shared_ptr", true,
+            sizeof(*delegateCompositeParams_), reinterpret_cast<uintptr_t>(delegateCompositeParams_.get()));
+    }
+    // surfaceHandler_ — CPU-side RSSurfaceHandler struct only.
+    // sizeof(*surfaceHandler_) counts the struct layout (sptr<SurfaceBuffer>
+    // is a raw pointer inside, NOT the GPU/DMA pixel buffer it references).
+    if (surfaceHandler_) {
+        AddSurfacePtrDetail(info, "surfaceHandler_", "shared_ptr", true,
+            sizeof(*surfaceHandler_), reinterpret_cast<uintptr_t>(surfaceHandler_.get()));
+    }
+    // RSTunnelRuntimeState is forward-declared, so sizeof(*ptr) is unavailable.
+    // Use sizeof(shared_ptr) as a lower-bound; the heap object itself is not
+    // counted (same approach as rsLayersPerScreen_ with incomplete RSLayer).
+    if (tunnelRuntimeState_) {
+        AddSurfacePtrDetail(info, "tunnelRuntimeState_", "shared_ptr", true,
+            sizeof(std::shared_ptr<RSTunnelRuntimeState>),
+            reinterpret_cast<uintptr_t>(tunnelRuntimeState_.get()));
+    }
+    // occlusionHandler_ / keyOcclusionNodeIds_ / culledNodes_ /
+    // culledEntireSubtree_ are private members of OcclusionParams (accessed via
+    // occlusionParams_). Their stack-side shared_ptr / container handles are
+    // already included in sizeof(*occlusionParams_) counted above. The heap
+    // objects they point to cannot be accessed from here (private + incomplete
+    // types), so they are not separately counted — a known underestimation.
+}
+
+void RSSurfaceRenderNode::CollectMemoryInfoContainers(RSNodeMemoryInfo& info) const
+{
+    // Vector/set/map members — CPU-side container element overhead only.
+    info.miscPtrSize += cloneCrossNodeVec_.size() * sizeof(std::shared_ptr<RSSurfaceRenderNode>);
+    info.miscPtrSize += childrenFilterNodes_.size() * sizeof(std::shared_ptr<RSRenderNode>);
+    info.miscPtrSize += drawingCacheNodes_.size() *
+                        sizeof(std::pair<const NodeId, std::weak_ptr<RSRenderNode>>);
+    info.miscPtrSize += privacyContentLayerIds_.size() * sizeof(NodeId);
+    info.miscPtrSize += intersectedRoundCornerAABBs_.size() * sizeof(RectI);
+    info.miscPtrSize += drmCornerRadiusInfo_.size() * sizeof(float);
+    info.miscPtrSize += childSurfaceNodeIds_.size() * sizeof(NodeId);
+    info.miscPtrSize += childrenFilterRects_.size() * sizeof(RectI);
+    info.miscPtrSize += abilityNodeIds_.size() * sizeof(NodeId);
+    info.miscPtrSize += childHardwareEnabledNodes_.size() * sizeof(WeakPtr);
+    info.miscPtrSize += childSubSurfaceNodes_.size() *
+                        sizeof(std::pair<const NodeId, RSSurfaceRenderNode::WeakPtr>);
+    info.miscPtrSize += childrenBlurBehindWindow_.size() * sizeof(NodeId);
+    info.miscPtrSize += crossNodeSkipDisplayConversionMatrices_.size() *
+                        sizeof(std::pair<const NodeId, Drawing::Matrix>);
 }
 } // namespace Rosen
 } // namespace OHOS

@@ -364,7 +364,7 @@ bool RSRenderPipelineClient::UnRegisterSurfaceNodeBufferReleaseListener()
     return false;
 }
 
-bool RSRenderPipelineClient::CleanDelegateModeBufferCmd(NodeId id)
+bool RSRenderPipelineClient::CleanDelegateModeBufferCmd(NodeId nodeId)
 {
     return false;
 }

@@ -49,6 +49,7 @@
 #include "image/gpu_context.h"
 #include "memory/rs_dfx_string.h"
 #include "memory/rs_memory_snapshot.h"
+#include "memory/rs_node_memory_info.h"
 #include "modifier_ng/rs_modifier_ng_type.h"
 #include "pipeline/rs_dirty_region_manager.h"
 #include "pipeline/rs_paint_filter_canvas.h"
@@ -70,6 +71,7 @@ class RSFilterDrawable;
 class RSRenderNodeDrawableAdapter;
 class RSRenderNodeShadowDrawable;
 }
+class RSFilterCachePlanner;
 class RSRenderParams;
 class RSContext;
 class RSNodeVisitor;
@@ -374,6 +376,25 @@ public:
 
     void DumpTree(int32_t depth, std::string& out) const;
 
+    // === Node-level memory snapshot ===
+    // CollectMemoryInfo fills |info| with this node's per-dimension memory
+    // breakdown. RSNodeMemoryInfo is a temporary object passed by reference;
+    // it is NOT stored on the node and does not increase resident memory.
+    // Subclasses override to add type-specific pointer members (e.g. surface
+    // buffer for RSSurfaceRenderNode) and to correct structSize via sizeof(*this).
+    virtual void CollectMemoryInfo(RSNodeMemoryInfo& info) const;
+    size_t EstimateContainerOverhead() const;
+    size_t EstimateMiscPtrSize(RSNodeMemoryInfo& info) const;
+ 
+    // Separated memory collection functions for properties and drawables.
+    // These fill the corresponding sub-structures and return their totalSize,
+    // so CollectMemoryInfo can aggregate without inline pointer-walking logic.
+    void CollectPropertiesMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectDrawableMemory(RSDrawableMemoryInfo& info) const;
+    void CollectModifiersMemory(RSModifiersMemoryInfo& info) const;
+    size_t EstimateMiscPtrSizeMembers(RSNodeMemoryInfo& info) const;
+    size_t EstimateMiscPtrSizeContainers(RSNodeMemoryInfo& info) const;
+
     virtual bool HasDisappearingTransition(bool recursive = true) const;
 
     void SetTunnelHandleChange(bool change)
@@ -646,7 +667,7 @@ public:
     bool HasValidDrawCmd() const;
     bool HasContentStyleModifierOnly() const;
 
-    size_t GetAllModifierSize();
+    size_t GetAllModifierSize() const;
 
     bool IsShadowValidLastFrame() const
     {
@@ -754,7 +775,7 @@ public:
     void UpdatePendingPurgeFilterDirtyRect(RSDirtyRegionManager& dirtyManager, RSDrawableSlot slot);
     bool IsBackgroundInAppOrNodeSelfDirty() const
     {
-        return backgroundFilterInteractWithDirty_ || backgroundFilterRegionChanged_;
+        return backgroundFilterBelowDirty_ || backgroundFilterRegionChanged_;
     }
     void PostPrepareForBlurFilterNode(RSDirtyRegionManager& dirtyManager, bool needRequestNextVsync);
 #ifdef RS_ENABLE_GPU
@@ -767,7 +788,7 @@ public:
     // Return true if the cache interval of aibar has been successfully reduced; otherwise, return false.
     bool ForceReduceAIBarCacheInterval(bool intersectHwcDamage);
     void MarkForceClearFilterCacheWithInvisible();
-    void MarkFilterInForegroundFilterAndCheckNeedForceClearCache(NodeId offscreenCanvasNodeId);
+    void MarkFilterOffscreenNodeAndCheckNeedForceClearCache(NodeId offscreenCanvasNodeId);
 
     // used for renderGroup
     void SetDrawingCacheType(RSDrawingCacheType cacheType);
@@ -1117,7 +1138,7 @@ public:
     bool IsForegroundFilterEnable();
     void ResetPixelStretchSlot();
     bool CanFuzePixelStretch();
-    bool IsPixelStretchValid() const;
+    bool IsCoverageFilterValid() const;
 
     void ResetRepaintBoundaryInfo();
     void UpdateRepaintBoundaryInfo(RSRenderNode& node);
@@ -1224,6 +1245,9 @@ protected:
 #ifdef RS_ENABLE_GPU
     std::shared_ptr<DrawableV2::RSFilterDrawable> GetFilterDrawable(bool isForeground) const;
     std::shared_ptr<DrawableV2::RSFilterDrawable> GetFilterDrawable(RSDrawableSlot slot) const;
+    // Returns the staging-side cache planner for the AIBar APIs, or nullptr when filter
+    // cache is disabled or the selected slot has no filter drawable.
+    RSFilterCachePlanner* GetAIBarCachePlanner(bool preferCompositing) const;
 
     bool InvokeFilterDrawable(RSDrawableSlot slot,
         std::function<void(std::shared_ptr<DrawableV2::RSFilterDrawable>)> checkMethodInvokeFunc);
@@ -1310,7 +1334,6 @@ private:
     // accumulate all children's region rect for dirty merging when any child has been removed
     bool hasRemovedChild_ = false;
     bool lastFrameSubTreeSkipped_ = false;
-    std::shared_ptr<RSAnimationManager> animationManager_;
     bool curFrameHasAnimation_ = false;
     bool childHasVisibleFilter_ = false;  // only collect visible children filter status
     bool childHasVisibleEffect_ = false;  // only collect visible children has useeffect
@@ -1332,7 +1355,7 @@ private:
     CacheType cacheType_ = CacheType::NONE;
     bool isDrawingCacheChanged_ = false;
     bool backgroundFilterRegionChanged_ = false;
-    bool backgroundFilterInteractWithDirty_ = false;
+    bool backgroundFilterBelowDirty_ = false;
     // for UIExtension info collection
     bool childrenHasUIExtension_ = false;
     bool isForcePrepare_ = false;
@@ -1423,6 +1446,7 @@ private:
     Drawing::Matrix oldMatrix_;
     Drawing::Matrix oldAbsMatrix_;
     mutable std::unique_ptr<RSDrawable::Vec> drawableVec_;
+    std::shared_ptr<RSAnimationManager> animationManager_;
     bool released_ = false;
     RSOpincCache opincCache_;
     std::unique_ptr<RSOpincRootCache> opincRootCache_ = nullptr;

@@ -256,31 +256,34 @@ ani_object AniFilter::SetColorMatrix(ani_env* env, ani_object obj, ani_object ar
 
 static bool GetDoubleProperty(ani_env* env, ani_object obj, const char* name, double& value)
 {
-    ani_double val = 0.0;
-    if (env->Object_GetPropertyByName_Double(obj, name, &val) != ANI_OK) {
-        return false;
+    auto isValid = [](ani_double v) {
+        return std::isfinite(v) &&
+            std::abs(v) <= static_cast<double>(std::numeric_limits<float>::max());
+    };
+    ani_double primitiveVal = 0.0;
+    if (env->Object_GetPropertyByName_Double(obj, name, &primitiveVal) == ANI_OK) {
+        if (!isValid(primitiveVal)) {
+            return false;
+        }
+        value = primitiveVal;
+        return true;
     }
-    if (!std::isfinite(val)) {
-        return false;
-    }
-    value = val;
-    return true;
-}
-
-static bool GetNumberElement(ani_env* env, ani_object arr, int index, double& value)
-{
+    // Optional double fields are boxed references in static ArkTS; read as ref then call toDouble()
     ani_ref ref {};
-    if (env->Object_CallMethodByName_Ref(arr, "$_get", "i:Y", &ref, (ani_int)index) != ANI_OK) {
+    if (env->Object_GetPropertyByName_Ref(obj, name, &ref) != ANI_OK) {
         return false;
     }
-    ani_double val = 0.0;
-    if (env->Object_CallMethodByName_Double(static_cast<ani_object>(ref), "toDouble", ":d", &val) != ANI_OK) {
+    ani_boolean isUndefined = ANI_TRUE;
+    env->Reference_IsUndefined(ref, &isUndefined);
+    if (isUndefined) {
         return false;
     }
-    if (!std::isfinite(val) || std::abs(val) > static_cast<double>(std::numeric_limits<float>::max())) {
+    ani_double boxedVal = 0.0;
+    if (env->Object_CallMethodByName_Double(static_cast<ani_object>(ref), "toDouble", ":d", &boxedVal) != ANI_OK ||
+        !isValid(boxedVal)) {
         return false;
     }
-    value = val;
+    value = boxedVal;
     return true;
 }
 
@@ -299,44 +302,34 @@ static bool GetObjectProperty(ani_env* env, ani_object obj, const char* name, an
     return true;
 }
 
-static void ParsePoint(ani_env* env, ani_array val, Drawing::PointF& point)
+static void ParsePoint(ani_env* env, ani_object val, Drawing::PointF& point)
 {
-    constexpr uint32_t pointIdxX = 0;
-    constexpr uint32_t pointIdxY = 1;
-    constexpr ani_size pointArrayLength = static_cast<ani_size>(2);
-    ani_size length = 0;
-    if (env->Array_GetLength(val, &length) != ANI_OK || length != pointArrayLength) {
-        EFFECT_LOG_E("ParsePoint array length must be 2, actual=%{public}u", static_cast<uint32_t>(length));
-        return;
-    }
     double x = 0.0;
     double y = 0.0;
-    if (!GetNumberElement(env, val, pointIdxX, x) || !GetNumberElement(env, val, pointIdxY, y)) {
-        EFFECT_LOG_E("ParsePoint array element parse fail");
+    if (!GetDoubleProperty(env, val, "x", x) || !GetDoubleProperty(env, val, "y", y)) {
+        EFFECT_LOG_E("ParsePoint object property parse fail");
         return;
     }
     point.Set(static_cast<float>(x), static_cast<float>(y));
 }
 
-static void ParseColor(ani_env* env, ani_array val, Drawing::Color& color)
+static void ParseColor(ani_env* env, ani_object val, Drawing::Color& color)
 {
-    constexpr uint32_t colorIdxR = 0;
-    constexpr uint32_t colorIdxG = 1;
-    constexpr uint32_t colorIdxB = 2;
-    constexpr uint32_t colorIdxA = 3;
-    constexpr ani_size colorArrayLength = static_cast<ani_size>(4);
-    ani_size length = 0;
-    if (env->Array_GetLength(val, &length) != ANI_OK || length != colorArrayLength) {
-        EFFECT_LOG_E("ParseColor array length must be 4, actual=%{public}u", static_cast<uint32_t>(length));
-        return;
-    }
+    auto getChannel = [env, val](const char* name, double& result) -> bool {
+        ani_int intVal = 0;
+        if (env->Object_GetPropertyByName_Int(val, name, &intVal) == ANI_OK) {
+            result = static_cast<double>(intVal);
+            return true;
+        }
+        return GetDoubleProperty(env, val, name, result);
+    };
     double r = 0.0;
     double g = 0.0;
     double b = 0.0;
     double a = 0.0;
-    if (!GetNumberElement(env, val, colorIdxR, r) || !GetNumberElement(env, val, colorIdxG, g) ||
-        !GetNumberElement(env, val, colorIdxB, b) || !GetNumberElement(env, val, colorIdxA, a)) {
-        EFFECT_LOG_E("ParseColor array element parse fail");
+    if (!getChannel("red", r) || !getChannel("green", g) ||
+        !getChannel("blue", b) || !getChannel("alpha", a)) {
+        EFFECT_LOG_E("ParseColor object property parse fail");
         return;
     }
     auto clampChannel = [](double v) -> uint32_t {
@@ -359,7 +352,7 @@ static ShadowOptions ParseShadowOptions(ani_env* env, ani_object val)
 
     ani_object lightDir = nullptr;
     if (GetObjectProperty(env, val, "lightDirection", lightDir)) {
-        ParsePoint(env, static_cast<ani_array>(lightDir), options.lightDirection);
+        ParsePoint(env, lightDir, options.lightDirection);
     }
 
     double shadowDistance = 0.0;
@@ -369,7 +362,7 @@ static ShadowOptions ParseShadowOptions(ani_env* env, ani_object val)
 
     ani_object colorVal = nullptr;
     if (GetObjectProperty(env, val, "color", colorVal)) {
-        ParseColor(env, static_cast<ani_array>(colorVal), options.color);
+        ParseColor(env, colorVal, options.color);
     }
 
     return options;
@@ -533,10 +526,14 @@ ani_object AniFilter::Outline(ani_env* env, ani_object obj, ani_double outlineWi
         EFFECT_LOG_E("AniFilter Outline GetFilterFromEnv failed");
         return AniEffectKitUtils::CreateAniUndefined(env);
     }
-    if (!std::isfinite(outlineWidth) || outlineWidth < 0.0) {
+    if (!std::isfinite(outlineWidth)) {
         EFFECT_LOG_E("AniFilter Outline outlineWidth is invalid, skip this filter");
         return AniEffectKitUtils::CreateAniObject(
             env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
+    }
+    if (outlineWidth < 0.0) {
+        EFFECT_LOG_I("AniFilter Outline outlineWidth is negative, clamp to 0");
+        outlineWidth = 0.0;
     }
     float width = static_cast<float>(outlineWidth);
     ShadowOptions options = ParseShadowOptions(env, shadowOptions);
@@ -793,19 +790,19 @@ ani_status AniFilter::Init(ani_env* env)
         ani_native_function { "setColorMatrixNative", nullptr,
             reinterpret_cast<void*>(OHOS::Rosen::AniFilter::SetColorMatrix) },
         ani_native_function { "outlineNative",
-            "dC{@ohos.effectKit.effectKit.ShadowOptions}:C{@ohos.effectKit.effectKit.Filter}",
+            "dC{std.core.Object}:C{@ohos.effectKit.effectKit.Filter}",
             reinterpret_cast<void*>(static_cast<ani_object(*)(ani_env*, ani_object, ani_double, ani_object)>
             (&OHOS::Rosen::AniFilter::Outline)) },
         ani_native_function { "halftoneNative",
-            "C{@ohos.effectKit.effectKit.HalftoneParam}"
-            "dC{@ohos.effectKit.effectKit.ShadowOptions}:C{@ohos.effectKit.effectKit.Filter}",
+            "C{std.core.Object}"
+            "dC{std.core.Object}:C{@ohos.effectKit.effectKit.Filter}",
             reinterpret_cast<void*>(static_cast<ani_object(*)(ani_env*, ani_object, ani_object, ani_double,
             ani_object)>(&OHOS::Rosen::AniFilter::Halftone)) },
         ani_native_function { "embossNative",
             "dC{@ohos.effectKit.effectKit.EmbossParam}:C{@ohos.effectKit.effectKit.Filter}",
             reinterpret_cast<void*>(OHOS::Rosen::AniFilter::Emboss) },
         ani_native_function { "iridescenceNative",
-            "C{@ohos.effectKit.effectKit.IridescenceParam}dC{@ohos.effectKit.effectKit.ShadowOptions}"
+            "C{@ohos.effectKit.effectKit.IridescenceParam}dC{std.core.Object}"
             ":C{@ohos.effectKit.effectKit.Filter}",
             reinterpret_cast<void*>(static_cast<ani_object(*)(ani_env*, ani_object, ani_object, ani_double,
                 ani_object)>(&OHOS::Rosen::AniFilter::Iridescence)) },

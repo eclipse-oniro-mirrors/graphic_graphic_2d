@@ -62,6 +62,11 @@ public:
     void UpdateRipple(float deltaTime);
     float CalculateForceStrength(float distance);
     bool IsPointInRegion(const Vector2f& point) const override;
+    // Memory DFX: no heap-owning members beyond the base, sizeof(*this) is exact.
+    size_t GetMemorySize() const override
+    {
+        return sizeof(*this);
+    }
 
     bool operator==(const ParticleRippleField& rhs) const
     {

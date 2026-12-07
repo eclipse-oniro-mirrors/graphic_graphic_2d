@@ -90,8 +90,8 @@ void RSColorFilterDrawable::OnSync()
 void RSColorFilterDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
 {
 #ifdef RS_ENABLE_GPU
-    RSTagTracker tagTracker(canvas ? canvas->GetGPUContext() : nullptr,
-        RSTagTracker::SOURCETYPE::SOURCE_RSCOLORFILTERDRAWABLE);
+    RSTagTracker tagTracker(
+        canvas ? canvas->GetGPUContext() : nullptr, RSTagTracker::SOURCETYPE::SOURCE_RSCOLORFILTERDRAWABLE);
 #endif
     if (filter_) {
         RSPropertyDrawableUtils::DrawColorFilter(canvas, filter_, isColorMatrixFilter_);
@@ -156,7 +156,8 @@ bool RSForegroundFilterDrawable::OnUpdate(const RSRenderNode& node)
     }
     if (rsFilter->IsDrawingFilter()) {
         const auto& drawingFilter = std::static_pointer_cast<RSDrawingFilter>(rsFilter);
-        RSEffectDrawableUtils::ApplySDFShapeToFilter(node.GetRenderProperties(), drawingFilter, node.GetId());
+        RSEffectDrawableUtils::ApplySDFShapeToFilter(node.GetRenderProperties(),
+            drawingFilter, node.GetId());
     }
     needSync_ = true;
     stagingBoundsRect_ = node.GetRenderProperties().GetBoundsRect();
@@ -241,7 +242,7 @@ void RSForegroundFilterRestoreDrawable::OnDraw(Drawing::Canvas* canvas, const Dr
     }
     if (foregroundFilter_ && foregroundFilter_->IsDrawingFilter() && rect) {
         auto drawingFilter = std::static_pointer_cast<RSDrawingFilter>(foregroundFilter_);
-        drawingFilter->SetGeometry(canvas->GetTotalMatrix(), canvas->GetDeviceClipBounds(), Drawing::Rect{},
+        drawingFilter->SetGeometry(canvas->GetTotalMatrix(), canvas->GetDeviceClipBounds(), Drawing::Rect {},
             rect->GetWidth(), rect->GetHeight());
     }
 
@@ -269,65 +270,6 @@ void RSForegroundFilterRestoreDrawable::OnSync()
         std::make_unique<RectF>(*stagingDrawRect_) : nullptr;
     boundsRect_ = stagingBoundsRect_;
     needSync_ = false;
-}
-
-RSDrawable::Ptr RSPixelStretchDrawable::OnGenerate(const RSRenderNode& node)
-{
-    if (auto ret = std::make_shared<RSPixelStretchDrawable>(); ret->OnUpdate(node)) {
-        return std::move(ret);
-    }
-    return nullptr;
-}
-
-bool RSPixelStretchDrawable::OnUpdate(const RSRenderNode& node)
-{
-    auto& pixelStretch = node.GetRenderProperties().GetPixelStretch();
-    if (pixelStretch.IsZero()) {
-        return false;
-    }
-    needSync_ = true;
-    stagingNodeId_ = node.GetId();
-    stagingPixelStretch_ = pixelStretch;
-    stagePixelStretchTileMode_ = node.GetRenderProperties().GetPixelStretchTileMode();
-    const auto& boundsGeo = node.GetRenderProperties().GetBoundsGeometry();
-    stagingBoundsGeoValid_ = boundsGeo && !boundsGeo->IsEmpty();
-    stagingBoundsRect_ = node.GetRenderProperties().GetBoundsRect();
-    return true;
-}
-
-void RSPixelStretchDrawable::SetPixelStretch(const std::optional<Vector4f>& pixelStretch)
-{
-    stagingPixelStretch_ = pixelStretch;
-}
-
-const std::optional<Vector4f>& RSPixelStretchDrawable::GetPixelStretch() const
-{
-    return stagingPixelStretch_;
-}
-
-void RSPixelStretchDrawable::OnSync()
-{
-    if (!needSync_) {
-        return;
-    }
-    renderNodeId_ = stagingNodeId_;
-    pixelStretch_ = std::move(stagingPixelStretch_);
-    pixelStretchTileMode_ = stagePixelStretchTileMode_;
-    boundsGeoValid_ = stagingBoundsGeoValid_;
-    stagingBoundsGeoValid_ = false;
-    boundsRect_ = stagingBoundsRect_;
-    stagingBoundsRect_.Clear();
-    needSync_ = false;
-}
-
-void RSPixelStretchDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
-{
-#ifdef RS_ENABLE_GPU
-    RSTagTracker tagTracker(canvas ? canvas->GetGPUContext() : nullptr,
-        RSTagTracker::SOURCETYPE::SOURCE_RSPIXELSTRETCHDRAWABLE);
-#endif
-    RSPropertyDrawableUtils::DrawPixelStretch(canvas, pixelStretch_, boundsRect_, boundsGeoValid_,
-        static_cast<Drawing::TileMode>(pixelStretchTileMode_));
 }
 
 RSDrawable::Ptr RSBorderDrawable::OnGenerate(const RSRenderNode& node)
@@ -359,7 +301,7 @@ bool RSBorderDrawable::IsSDFBorder(const RSProperties& properties,
 {
     return properties.GetSDFShape() && border->GetSDFShader() ? true : false;
 }
- 
+
 #ifdef USE_PRIMITIVE
 void RSBorderDrawable::OnSync()
 {
@@ -518,8 +460,8 @@ void RSOutlineDrawable::OnSync()
     isSDFOutline_ = stagingIsSDFOutline_;
     needSync_ = false;
 }
- 
- 
+
+
 bool RSOutlineDrawable::UsePrimList() const
 {
     if (isSDFOutline_) {

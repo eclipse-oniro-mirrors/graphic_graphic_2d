@@ -35,6 +35,11 @@ public:
         return RSRenderAnimationType::PROPERTY_ANIMATION;
     }
 
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+
     void DumpAnimationInfo(std::string& out) const override;
     void DumpProperty(std::string& out) const;
 

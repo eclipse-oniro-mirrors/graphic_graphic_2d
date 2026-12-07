@@ -561,6 +561,40 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnDrawTestWindowRecordMissingPr
 }
 
 /**
+ * @tc.name: OnDrawTestWindowRecordVirtualProcessor
+ * @tc.desc: Test a muted record session routes to the record mask on a real virtual processor
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, OnDrawTestWindowRecordVirtualProcessor, TestSize.Level2)
+{
+    ASSERT_NE(displayDrawable_, nullptr);
+    auto renderParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->GetRenderParams().get());
+    ASSERT_NE(renderParams, nullptr);
+    renderParams->shouldPaint_ = true;
+    renderParams->contentEmpty_ = false;
+    renderParams->SetOnVirtualScreen(true);
+    renderParams->displayMode_ = DisplayMode::MIRROR;
+    renderParams->virtualScreenMuteStatus_ = true;
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = {DEFAULT_ID};
+    renderParams->SetWindowRecordConfig(recordConfig);
+    ASSERT_TRUE(renderParams->IsRecordSessionActive());
+
+    auto virtualProcessor = std::make_shared<RSUniRenderVirtualProcessor>();
+    ASSERT_EQ(virtualProcessor->GetCanvas(), nullptr);
+    auto previousParams = std::move(RSRenderThreadParamsManager::Instance().renderThreadParams_);
+    auto uniParams = std::make_unique<RSRenderThreadParams>();
+    uniParams->SetRSProcessor(virtualProcessor);
+    RSUniRenderThread::Instance().Sync(std::move(uniParams));
+
+    displayDrawable_->OnDraw(*drawingFilterCanvas_);
+    EXPECT_TRUE(virtualProcessor->GetDisplaySkipInMirror());
+    EXPECT_EQ(displayDrawable_->GetDrawSkipType(), DrawSkipType::NONE);
+    RSRenderThreadParamsManager::Instance().SetRSRenderThreadParams(std::move(previousParams));
+}
+
+/**
  * @tc.name: OnDrawTestWindowRecordWrongProcessor
  * @tc.desc: Test record session routing when the render thread holds a non-virtual processor
  * @tc.type: FUNC

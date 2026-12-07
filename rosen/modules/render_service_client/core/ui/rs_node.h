@@ -110,19 +110,6 @@ struct BgImageConfig {
 };
  
 /**
- * @struct PixelStretchConfig
- *
- * @brief Batch config for pixel stretch effect properties, equivalent to calling
- *        SetPixelStretchPercent (or SetPixelStretch) plus SetPixelStretchTileMode
- *        one by one. When usePercent is true, vector is the stretch percent and the
- *        stretch size is cleared to zero, and vice versa.
- */
-struct PixelStretchConfig {
-    Vector4f vector;
-    bool usePercent = false;
-};
- 
-/**
  * @enum RSNodeState
  *
  * @brief Defines the state of RSNode.
@@ -1696,21 +1683,8 @@ public:
     void SetAttractionEffectFraction(float fraction);
     void SetAttractionEffectDstPoint(const Vector2f& destinationPoint);
 
-    void SetPixelStretch(const Vector4f& stretchSize, Drawing::TileMode stretchTileMode = Drawing::TileMode::CLAMP);
-    void SetPixelStretchPercent(const Vector4f& stretchPercent,
-        Drawing::TileMode stretchTileMode = Drawing::TileMode::CLAMP);
-    
-    /**
-     * @brief Batch sets the pixel stretch effect with a single lock. Equivalent to
-     *        calling SetPixelStretchPercent (or SetPixelStretch) and
-     *        SetPixelStretchTileMode one by one; the unused slot (percent or size)
-     *        is cleared to zero.
-     *
-     * @param config The batch config of pixel stretch effect.
-     */
-    void SetPixelStretch(const PixelStretchConfig &config,
-                         Drawing::TileMode stretchTileMode = Drawing::TileMode::CLAMP);
- 
+    void SetCoverageNGFilter(const std::shared_ptr<RSNGFilterBase>& filter);
+
     void SetWaterRippleParams(const RSWaterRipplePara& params, float progress);
     void SetFlyOutParams(const RSFlyOutPara& params, float degree);
 

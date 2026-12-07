@@ -23,6 +23,8 @@
 #include <fcntl.h>
 #include <fuzzer/FuzzedDataProvider.h>
 
+#include "buffer_utils.h"
+
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "transaction/rs_client_to_render_connection.h"
 #include "render_server/transaction/rs_client_to_service_connection.h"
@@ -1771,17 +1773,22 @@ bool DoSetVirtualScreenUsingStatus()
     return true;
 }
 
-bool DoCreatePixelMapFromSurface(const uint8_t* data, size_t size)
+bool DoCreatePixelMapFromSurfaceBuffer(const uint8_t* data, size_t size)
 {
     if (data == nullptr) {
         return false;
     }
 
-    sptr<IConsumerSurface> cSurface = IConsumerSurface::Create("FuzzTest");
-    sptr<IBufferProducer> bp = cSurface->GetProducer();
-    sptr<Surface> pSurface = Surface::CreateSurfaceAsProducer(bp);
-    if (pSurface == nullptr) {
-        return false;
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    BufferRequestConfig config = {
+        .width = static_cast<int32_t>(GetData<uint8_t>()) + 1,
+        .height = static_cast<int32_t>(GetData<uint8_t>()) + 1,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_MEM_DMA,
+    };
+    if (buffer == nullptr || buffer->Alloc(config) != GSERROR_OK) {
+        buffer = nullptr;
     }
 
     MessageParcel dataP;
@@ -1790,15 +1797,17 @@ bool DoCreatePixelMapFromSurface(const uint8_t* data, size_t size)
     if (!dataP.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor())) {
         return false;
     }
-    if (!dataP.WriteRemoteObject(pSurface->GetProducer()->AsObject())) {
+    if (WriteSurfaceBufferImpl(dataP, GetData<uint32_t>(), buffer) != GSERROR_OK) {
         return false;
     }
     if (!dataP.WriteInt32(GetData<int32_t>()) || !dataP.WriteInt32(GetData<int32_t>()) ||
-        !dataP.WriteInt32(GetData<int32_t>()) || !dataP.WriteInt32(GetData<int32_t>())) {
+        !dataP.WriteInt32(GetData<int32_t>()) || !dataP.WriteInt32(GetData<int32_t>()) ||
+        !dataP.WriteInt32(GetData<int32_t>()) || !dataP.WriteBool(GetData<bool>())) {
         return false;
     }
     option.SetFlags(MessageOption::TF_SYNC);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE);
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER);
     if (rsToServiceConnectionStub_ == nullptr) {
         return false;
     }
@@ -3683,7 +3692,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     OHOS::Rosen::DoSetCacheEnabledForRotation();
     OHOS::Rosen::DoSetVirtualScreenUsingStatus();
     OHOS::Rosen::DoSetOptimizeCanvasDirtyPidList();
-    OHOS::Rosen::DoCreatePixelMapFromSurface(data, size);
+    OHOS::Rosen::DoCreatePixelMapFromSurfaceBuffer(data, size);
     OHOS::Rosen::DoNotifyTouchEvent();
     OHOS::Rosen::DoGetMemoryGraphics();
     OHOS::Rosen::DoGetTotalAppMemSize();

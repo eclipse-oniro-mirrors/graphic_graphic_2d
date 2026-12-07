@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 #include <vector>
- 
+
 #include "gtest/gtest.h"
 
 #include "pipeline/rs_canvas_render_node.h"

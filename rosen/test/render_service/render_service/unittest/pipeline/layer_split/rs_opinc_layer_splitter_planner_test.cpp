@@ -1841,8 +1841,7 @@ HWTEST_F(RSOpincLayerSplitterPlannerTest, MoveSplitSurfaceNode_BufferNotConsumed
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSOpincLayerSplitterPlannerTest, MoveSplitSurfaceNode_BufferConsumed_ParentFound_ChildrenEmpty,
-    TestSize.Level0)
+HWTEST_F(RSOpincLayerSplitterPlannerTest, MoveSplitSurfaceNode_BufferConsumed_ParentFound_ChildrenEmpty, TestSize.Level0)
 {
     ASSERT_NE(planner_, nullptr);
     // Test Case: IsBufferConsumed true, parent not null, children list empty
@@ -1881,8 +1880,7 @@ HWTEST_F(RSOpincLayerSplitterPlannerTest, MoveSplitSurfaceNode_BufferConsumed_Pa
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSOpincLayerSplitterPlannerTest, MoveSplitSurfaceNode_BufferConsumed_ParentFound_ChildrenFrontIsSplit,
-    TestSize.Level0)
+HWTEST_F(RSOpincLayerSplitterPlannerTest, MoveSplitSurfaceNode_BufferConsumed_ParentFound_ChildrenFrontIsSplit, TestSize.Level0)
 {
     ASSERT_NE(planner_, nullptr);
     // Test Case: IsBufferConsumed true, parent not null, children front == splitSurfaceNode_
@@ -2534,8 +2532,7 @@ HWTEST_F(RSOpincLayerSplitterPlannerTest, UpdateBufferBounds_CurrentOffsetNonZer
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSOpincLayerSplitterPlannerTest, MoveSplitSurfaceNode_BufferConsumed_ParentFound_FrontNotSplit,
-    TestSize.Level0)
+HWTEST_F(RSOpincLayerSplitterPlannerTest, MoveSplitSurfaceNode_BufferConsumed_ParentFound_FrontNotSplit, TestSize.Level0)
 {
     ASSERT_NE(planner_, nullptr);
     // Test Case: IsBufferConsumed true, parent not null, children front != splitSurfaceNode_
@@ -3826,7 +3823,7 @@ HWTEST_F(RSOpincLayerSplitterPlannerTest, CollectOpIncNodes_NullGeoPtr, TestSize
 
 /**
  * @tc.name: CollectOpIncNodes_IsOverlapAlreadyTrue
- * @tc.desc: Test CollectOpIncNodes: isOverlap already true, second node skips CheckRectOverlap (line 249)
+ * @tc.desc: Test CollectOpIncNodes when isOverlap is already true so second opInc node skips CheckRectOverlap (line 249)
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -4051,7 +4048,7 @@ HWTEST_F(RSOpincLayerSplitterPlannerTest, UpdateBufferBounds_PlanStatusON_IsUpda
 
 /**
  * @tc.name: UpdateBufferBounds_PlanStatusON_GeoMatrixNull
- * @tc.desc: Test UpdateBufferBounds: planStatus=ON, isUpdateBuffer_=false, geoMatrix=null (returns true at 371)
+ * @tc.desc: Test UpdateBufferBounds when planStatus=ON, isUpdateBuffer_=false, geoMatrix=null (returns true at line 371)
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -4520,7 +4517,7 @@ HWTEST_F(RSOpincLayerSplitterPlannerTest, UpdateSplitPlan_IsBufferNotConsumed, T
 
 /**
  * @tc.name: UpdateSplitPlan_PlanStatusOFF_ToPREPARE
- * @tc.desc: Test UpdateSplitPlan: planStatus=OFF, needLeave_=false, IsBufferConsumed()=true (to PREPARE)
+ * @tc.desc: Test UpdateSplitPlan when planStatus=OFF, needLeave_=false, IsBufferConsumed()=true (transitions to PREPARE)
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -4573,7 +4570,7 @@ HWTEST_F(RSOpincLayerSplitterPlannerTest, ProcessPlanStatusAction_OFF_NoNeedLeav
 
 /**
  * @tc.name: ProcessPlanStatusAction_OFF_NoNeedLeave_ParentNotNull
- * @tc.desc: Test ProcessPlanStatusAction: OFF, !needLeave_, parent!=nullptr (Init, skip AddChild, SetColorSpaceInfo)
+ * @tc.desc: Test ProcessPlanStatusAction when OFF, !needLeave_, parent!=nullptr (Init + skip AddChild + SetColorSpaceInfo)
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -4888,7 +4885,7 @@ HWTEST_F(RSOpincLayerSplitterPlannerTest, SetColorSpaceInfo_SetColorSpaceInfoFai
 
 /**
  * @tc.name: CheckCanDoDirectComposition_VisitedNotEmpty_SizesEqual
- * @tc.desc: Test CheckCanDoDirectComposition: visitedNodeId_ not empty, sizes equal (line 153, fall through)
+ * @tc.desc: Test CheckCanDoDirectComposition when visitedNodeId_ not empty and sizes equal (line 153 both false, fall through)
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -5042,7 +5039,7 @@ HWTEST_F(RSOpincLayerSplitterPlannerTest, CheckCanDoDirectComposition_BoundsWOnl
 
 /**
  * @tc.name: CheckCanDoDirectComposition_TwoNodesMatch
- * @tc.desc: Test CheckCanDoDirectComposition: two nodes, offsets match (line 175 else, Vector2fNearEqual true)
+ * @tc.desc: Test CheckCanDoDirectComposition with two nodes, both offsets match (line 175 else branch, Vector2fNearEqual true)
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -5102,7 +5099,7 @@ HWTEST_F(RSOpincLayerSplitterPlannerTest, CheckCanDoDirectComposition_TwoNodesMa
 
 /**
  * @tc.name: CollectOpIncNodes_ChildIsSplitSurfaceNode_Identical
- * @tc.desc: Test CollectOpIncNodes: child is splitSurfaceNode_ (line 234, child == node)
+ * @tc.desc: Test CollectOpIncNodes when child is exactly the splitSurfaceNode_ (line 234, child != nullptr && child == node)
  * @tc.type: FUNC
  * @tc.require:
  */

@@ -163,7 +163,8 @@ public:
         return thirdFrameAheadPresentTime_;
     }
     void UpdateThirdFrameAheadPresentFence(const sptr<SyncFence>& fbFence, const PresentFenceMeta& meta = {});
-    int32_t GetDisplayClientTargetProperty(int32_t& pixelFormat, int32_t& dataspace);
+    int32_t GetDisplayClientTargetProperty(int32_t& pixelFormat, int32_t& dataspace,
+        uint32_t& width, uint32_t& height);
     int32_t GetLayerSolidFilledColor(uint64_t layerId, uint32_t& solidFilledColor);
     void FinalizePostCommit(bool commitSucceeded = true);
 

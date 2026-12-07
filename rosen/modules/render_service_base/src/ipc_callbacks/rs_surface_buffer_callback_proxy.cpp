@@ -92,6 +92,5 @@ void RSSurfaceBufferCallbackProxy::OnAfterAcquireBuffer(const AfterAcquireBuffer
         ROSEN_LOGE("RSSurfaceBufferCallbackProxy: SendRequest() error");
     }
 }
-
 } // namespace Rosen
 } // namespace OHOS

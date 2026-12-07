@@ -167,7 +167,9 @@ public:
     {
         auto res = std::make_shared<RSNGEffectTemplate>();
         std::apply([&res](const auto&... args) {
-                (res->template Setter<std::decay_t<decltype(args)>>(args.value_->Get()), ...);
+                ((res->template Setter<std::decay_t<decltype(args)>>(args.value_->Get()),
+                    RSNGEffectUtils::CopyThresholdType(
+                        args.value_, res->template Getter<std::decay_t<decltype(args)>>())), ...);
             },
             properties_);
         res->OnCopyCachePolicyFrom(*this);

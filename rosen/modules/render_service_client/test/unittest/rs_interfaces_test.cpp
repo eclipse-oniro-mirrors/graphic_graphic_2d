@@ -1931,12 +1931,12 @@ HWTEST_F(RSInterfacesTest, GetCurrentRefreshRateMode, Function | SmallTest | Lev
 }
 
 /*
- * @tc.name: CreatePixelMapFromSurfaceId
- * @tc.desc: Test CreatePixelMapFromSurfaceId.
+ * @tc.name: CreatePixelMapFromSurfaceBuffer
+ * @tc.desc: Test CreatePixelMapFromSurfaceBuffer.
  * @tc.type: FUNC
  * @tc.require: issueI9ABGS
  */
-HWTEST_F(RSInterfacesTest, CreatePixelMapFromSurfaceId001, Function | SmallTest | Level2)
+HWTEST_F(RSInterfacesTest, CreatePixelMapFromSurfaceBuffer001, Function | SmallTest | Level2)
 {
     ASSERT_NE(rsInterfaces, nullptr);
     auto cSurface = IConsumerSurface::Create();
@@ -1976,34 +1976,32 @@ HWTEST_F(RSInterfacesTest, CreatePixelMapFromSurfaceId001, Function | SmallTest 
         .w = 0x100,
         .h = 0x100,
     };
-    uint64_t surfaceId = static_cast<uint64_t>(cSurface->GetUniqueId());
-    auto utils = SurfaceUtils::GetInstance();
-    utils->Add(surfaceId, cSurface);
-    auto pixelMap = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect);
+    auto pixelMap = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_ROTATE_NONE, false);
+    EXPECT_EQ(rsInterfaces->CreatePixelMapFromSurfaceBuffer(nullptr, rect, GRAPHIC_ROTATE_NONE, false), nullptr);
 #if defined(RS_ENABLE_UNI_RENDER)
     ASSERT_NE(pixelMap, nullptr);
-    EXPECT_EQ(rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId,
-        {0, 0, 0, 0}), nullptr);
-    EXPECT_EQ(rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId,
-        {0, 0, width + 1, height + 1}), nullptr);
-    EXPECT_EQ(rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId,
-        {width - 1, height - 1, 2, 2}), nullptr);
-    EXPECT_NE(rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId,
-        {0, 0, width, height}), nullptr);
-    EXPECT_NE(rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId,
-        {width - 50, height - 50, 50, 50}), nullptr);
-    EXPECT_NE(rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId,
-        {width / 2, height/ 2, width / 2, height/ 2}), nullptr);
+    EXPECT_EQ(rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer,
+        {0, 0, 0, 0}, GRAPHIC_ROTATE_NONE, false), nullptr);
+    EXPECT_EQ(rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer,
+        {0, 0, width + 1, height + 1}, GRAPHIC_ROTATE_NONE, false), nullptr);
+    EXPECT_EQ(rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer,
+        {width - 1, height - 1, 2, 2}, GRAPHIC_ROTATE_NONE, false), nullptr);
+    EXPECT_NE(rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer,
+        {0, 0, width, height}, GRAPHIC_ROTATE_NONE, false), nullptr);
+    EXPECT_NE(rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer,
+        {width - 50, height - 50, 50, 50}, GRAPHIC_ROTATE_NONE, false), nullptr);
+    EXPECT_NE(rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer,
+        {width / 2, height/ 2, width / 2, height/ 2}, GRAPHIC_ROTATE_NONE, false), nullptr);
 #endif
 }
 
 /*
- * @tc.name: CreatePixelMapFromSurfaceId
- * @tc.desc: Test CreatePixelMapFromSurfaceId.
+ * @tc.name: CreatePixelMapFromSurfaceBuffer
+ * @tc.desc: Test CreatePixelMapFromSurfaceBuffer.
  * @tc.type: FUNC
  * @tc.require: issueI9ABGS
  */
-HWTEST_F(RSInterfacesTest, CreatePixelMapFromSurfaceId002, Function | SmallTest | Level2)
+HWTEST_F(RSInterfacesTest, CreatePixelMapFromSurfaceBuffer002, Function | SmallTest | Level2)
 {
     ASSERT_NE(rsInterfaces, nullptr);
     auto cSurface = IConsumerSurface::Create();
@@ -2043,27 +2041,16 @@ HWTEST_F(RSInterfacesTest, CreatePixelMapFromSurfaceId002, Function | SmallTest 
         .w = 0x200,
         .h = 0x100,
     };
-    uint64_t surfaceId = static_cast<uint64_t>(cSurface->GetUniqueId());
-    auto utils = SurfaceUtils::GetInstance();
-    utils->Add(surfaceId, cSurface);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_ROTATE_90);
-    auto pixelMap1 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, true);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_ROTATE_180);
-    auto pixelMap2 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, true);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_ROTATE_270);
-    auto pixelMap3 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, true);
+    auto pixelMap1 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_ROTATE_90, true);
+    auto pixelMap2 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_ROTATE_180, true);
+    auto pixelMap3 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_ROTATE_270, true);
 
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_ROTATE_90);
-    auto pixelMap4 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, false);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_ROTATE_180);
-    auto pixelMap5 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, false);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_ROTATE_270);
-    auto pixelMap6 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, false);
+    auto pixelMap4 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_ROTATE_90, false);
+    auto pixelMap5 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_ROTATE_180, false);
+    auto pixelMap6 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_ROTATE_270, false);
 
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_ROTATE_NONE);
-    auto pixelMap7 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, true);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_ROTATE_NONE);
-    auto pixelMap8 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, false);
+    auto pixelMap7 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_ROTATE_NONE, true);
+    auto pixelMap8 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_ROTATE_NONE, false);
 
 #if defined(RS_ENABLE_UNI_RENDER)
     ASSERT_NE(pixelMap1, nullptr);
@@ -2086,12 +2073,12 @@ HWTEST_F(RSInterfacesTest, CreatePixelMapFromSurfaceId002, Function | SmallTest 
 }
 
 /*
- * @tc.name: CreatePixelMapFromSurfaceId
- * @tc.desc: Test CreatePixelMapFromSurfaceId.
+ * @tc.name: CreatePixelMapFromSurfaceBuffer
+ * @tc.desc: Test CreatePixelMapFromSurfaceBuffer.
  * @tc.type: FUNC
  * @tc.require: issueI9ABGS
  */
-HWTEST_F(RSInterfacesTest, CreatePixelMapFromSurfaceId003, Function | SmallTest | Level2)
+HWTEST_F(RSInterfacesTest, CreatePixelMapFromSurfaceBuffer003, Function | SmallTest | Level2)
 {
     ASSERT_NE(rsInterfaces, nullptr);
     auto cSurface = IConsumerSurface::Create();
@@ -2131,26 +2118,15 @@ HWTEST_F(RSInterfacesTest, CreatePixelMapFromSurfaceId003, Function | SmallTest 
         .w = 0x200,
         .h = 0x100,
     };
-    uint64_t surfaceId = static_cast<uint64_t>(cSurface->GetUniqueId());
-    auto utils = SurfaceUtils::GetInstance();
-    utils->Add(surfaceId, cSurface);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_FLIP_H);
-    auto pixelMap1 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, true);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_FLIP_V);
-    auto pixelMap2 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, true);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_FLIP_H_ROT90);
-    auto pixelMap3 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, true);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_FLIP_V_ROT90);
-    auto pixelMap4 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, true);
+    auto pixelMap1 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_FLIP_H, true);
+    auto pixelMap2 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_FLIP_V, true);
+    auto pixelMap3 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_FLIP_H_ROT90, true);
+    auto pixelMap4 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_FLIP_V_ROT90, true);
 
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_FLIP_H);
-    auto pixelMap5 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, false);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_FLIP_V);
-    auto pixelMap6 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, false);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_FLIP_H_ROT90);
-    auto pixelMap7 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, false);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_FLIP_V_ROT90);
-    auto pixelMap8 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, false);
+    auto pixelMap5 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_FLIP_H, false);
+    auto pixelMap6 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_FLIP_V, false);
+    auto pixelMap7 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_FLIP_H_ROT90, false);
+    auto pixelMap8 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_FLIP_V_ROT90, false);
 
 #if defined(RS_ENABLE_UNI_RENDER)
     ASSERT_NE(pixelMap1, nullptr);
@@ -2173,12 +2149,12 @@ HWTEST_F(RSInterfacesTest, CreatePixelMapFromSurfaceId003, Function | SmallTest 
 }
 
 /*
- * @tc.name: CreatePixelMapFromSurfaceId
- * @tc.desc: Test CreatePixelMapFromSurfaceId.
+ * @tc.name: CreatePixelMapFromSurfaceBuffer
+ * @tc.desc: Test CreatePixelMapFromSurfaceBuffer.
  * @tc.type: FUNC
  * @tc.require: issueI9ABGS
  */
-HWTEST_F(RSInterfacesTest, CreatePixelMapFromSurfaceId004, Function | SmallTest | Level2)
+HWTEST_F(RSInterfacesTest, CreatePixelMapFromSurfaceBuffer004, Function | SmallTest | Level2)
 {
     ASSERT_NE(rsInterfaces, nullptr);
     auto cSurface = IConsumerSurface::Create();
@@ -2218,26 +2194,15 @@ HWTEST_F(RSInterfacesTest, CreatePixelMapFromSurfaceId004, Function | SmallTest 
         .w = 0x200,
         .h = 0x100,
     };
-    uint64_t surfaceId = static_cast<uint64_t>(cSurface->GetUniqueId());
-    auto utils = SurfaceUtils::GetInstance();
-    utils->Add(surfaceId, cSurface);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_FLIP_H_ROT180);
-    auto pixelMap1 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, true);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_FLIP_V_ROT180);
-    auto pixelMap2 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, true);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_FLIP_H_ROT270);
-    auto pixelMap3 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, true);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_FLIP_V_ROT270);
-    auto pixelMap4 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, true);
+    auto pixelMap1 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_FLIP_H_ROT180, true);
+    auto pixelMap2 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_FLIP_V_ROT180, true);
+    auto pixelMap3 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_FLIP_H_ROT270, true);
+    auto pixelMap4 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_FLIP_V_ROT270, true);
 
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_FLIP_H_ROT180);
-    auto pixelMap5 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, false);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_FLIP_V_ROT180);
-    auto pixelMap6 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, false);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_FLIP_H_ROT270);
-    auto pixelMap7 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, false);
-    pSurface->SetTransform(GraphicTransformType::GRAPHIC_FLIP_V_ROT270);
-    auto pixelMap8 = rsInterfaces->CreatePixelMapFromSurfaceId(surfaceId, rect, false);
+    auto pixelMap5 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_FLIP_H_ROT180, false);
+    auto pixelMap6 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_FLIP_V_ROT180, false);
+    auto pixelMap7 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_FLIP_H_ROT270, false);
+    auto pixelMap8 = rsInterfaces->CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_FLIP_V_ROT270, false);
 
 #if defined(RS_ENABLE_UNI_RENDER)
     ASSERT_NE(pixelMap1, nullptr);

@@ -1080,15 +1080,20 @@ public:
         NodeId windowNodeId = 0,
         bool fromXcomponent = false);
 
+#ifndef ROSEN_CROSS_PLATFORM
     /**
-     * @brief Create a pixelmap obeject from surface id.
-     * @param surfaceId Indicates the id of surface.
-     * @param srcRect Indicates the area that requires a rectangle.
-     * @param transformEnabled Indicates the rotation toggle for the pixelmap interface.
-     * @return return a pixelmap obeject.
+     * @brief Copy a surface buffer into a new pixelmap in render service.
+     * The caller owns the buffer: it must keep the producer from writing to it and wait its fence
+     * before calling, because render service reads the buffer as it is.
+     * @param surfaceBuffer Indicates the buffer to copy. Protected buffers are rejected.
+     * @param srcRect Indicates the area to copy, in buffer coordinates.
+     * @param transform Indicates the transform of the surface the buffer comes from.
+     * @param transformEnabled Indicates whether to apply transform to the pixelmap.
+     * @return return a pixelmap object, or nullptr on failure.
      */
-    std::shared_ptr<Media::PixelMap> CreatePixelMapFromSurfaceId(uint64_t surfaceId,
-        const Rect &srcRect, bool transformEnabled = false);
+    std::shared_ptr<Media::PixelMap> CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+        const Rect& srcRect, GraphicTransformType transform, bool transformEnabled);
+#endif
 
     /**
      * @brief Register window occlusion change callback.
