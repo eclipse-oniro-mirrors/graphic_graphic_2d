@@ -15,10 +15,13 @@
 
 #include "rs_rcd_image_loader.h"
 
-#include "common/rs_optional_trace.h"
-#include "common/rs_singleton.h"
+#include <utility>
+
 #include "feature/round_corner_display/rs_rcd_bitmap_utils.h"
 #include "rs_trace.h"
+
+#include "common/rs_optional_trace.h"
+#include "common/rs_singleton.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -117,21 +120,21 @@ void RCDImageRogFullyLoader::RcdChooseHardwareResource(int type, rs_rcd::ROGSett
                 break;
             }
             hardInfo.topLayer = std::make_shared<rs_rcd::RoundCornerLayer>(portrait->layerUp);
-            hardInfo.topLayer->curBitmap = bitmapTopPortrait_.get();
+            hardInfo.topLayer->curBitmap = bitmapTopPortrait_;
             break;
         case TOP_HIDDEN:
             if (portrait == std::nullopt) {
                 break;
             }
             hardInfo.topLayer = std::make_shared<rs_rcd::RoundCornerLayer>(portrait->layerHide);
-            hardInfo.topLayer->curBitmap = bitmapTopHidden_.get();
+            hardInfo.topLayer->curBitmap = bitmapTopHidden_;
             break;
         case TOP_LADS_ORIT:
             if (landscape == std::nullopt) {
                 break;
             }
             hardInfo.topLayer = std::make_shared<rs_rcd::RoundCornerLayer>(landscape->layerUp);
-            hardInfo.topLayer->curBitmap = bitmapTopLadsOrit_.get();
+            hardInfo.topLayer->curBitmap = bitmapTopLadsOrit_;
             break;
         default:
             RS_LOGE("[%{public}s] No showResourceType found with type %{public}d \n", __func__, type);
@@ -141,7 +144,7 @@ void RCDImageRogFullyLoader::RcdChooseHardwareResource(int type, rs_rcd::ROGSett
         return;
     }
     hardInfo.bottomLayer = std::make_shared<rs_rcd::RoundCornerLayer>(portrait->layerDown);
-    hardInfo.bottomLayer->curBitmap = bitmapBottomPortrait_.get();
+    hardInfo.bottomLayer->curBitmap = bitmapBottomPortrait_;
 }
 
 void RCDImageRogPartiallyLoader::RcdChooseHardwareResource(int type, rs_rcd::ROGSetting* rog,
@@ -199,13 +202,14 @@ void RCDImageRogPartiallyLoader::UpdateTopLayer(rs_rcd::RoundCornerHardware& har
         return;
     }
     RS_OPTIONAL_TRACE_NAME("RCDImageRogPartiallyLoader::UpdateTopLayer");
-    bitmapTop_ = RCDBitmapUtils::LoadBitmap(layer->fileName.c_str());
-    if (bitmapTop_ == nullptr) {
+    auto newBitmap = RCDBitmapUtils::LoadBitmap(layer->fileName.c_str());
+    if (newBitmap == nullptr) {
         RS_LOGE("RCDImageRogPartiallyLoader::UpdateTopLayer bitmap is null \n");
         return;
     }
+    bitmapTop_ = std::move(newBitmap);
     hardInfo.topLayer = layer;
-    hardInfo.topLayer->curBitmap = bitmapTop_.get();
+    hardInfo.topLayer->curBitmap = bitmapTop_;
 }
 
 void RCDImageRogPartiallyLoader::UpdateBottomLayer(rs_rcd::RoundCornerHardware& hardInfo,
@@ -219,13 +223,14 @@ void RCDImageRogPartiallyLoader::UpdateBottomLayer(rs_rcd::RoundCornerHardware& 
         return;
     }
     RS_OPTIONAL_TRACE_NAME("RCDImageRogPartiallyLoader::UpdateBottomLayer");
-    bitmapBottom_ = RCDBitmapUtils::LoadBitmap(layer->fileName.c_str());
-    if (bitmapBottom_ == nullptr) {
+    auto newBitmap = RCDBitmapUtils::LoadBitmap(layer->fileName.c_str());
+    if (newBitmap == nullptr) {
         RS_LOGE("RCDImageRogPartiallyLoader::UpdateBottomLayer bitmap is null \n");
         return;
     }
+    bitmapBottom_ = std::move(newBitmap);
     hardInfo.bottomLayer = layer;
-    hardInfo.bottomLayer->curBitmap = bitmapBottom_.get();
+    hardInfo.bottomLayer->curBitmap = bitmapBottom_;
 }
 } // namespace Rosen
 } // namespace OHOS

@@ -91,12 +91,12 @@ bool RSRcdSurfaceRenderNode::CreateSurface(sptr<IBufferConsumerListener> listene
         type = RoundCornerDisplayManager::RCDLayerType::BOTTOM;
     }
     auto consumer = IConsumerSurface::Create(surfaceName.c_str());
-    SetConsumer(consumer);
-    RSSingleton<RoundCornerDisplayManager>::GetInstance().AddLayer(surfaceName, renerTargetId_, type);
     if (consumer == nullptr) {
         RS_LOGE("RSRcdSurfaceRenderNode::CreateSurface get consumer surface fail");
         return false;
     }
+    SetConsumer(consumer);
+    RSSingleton<RoundCornerDisplayManager>::GetInstance().AddLayer(surfaceName, renerTargetId_, type);
     SurfaceError ret = consumer->RegisterConsumerListener(listener);
     if (ret != SURFACE_ERROR_OK) {
         RS_LOGE("RSRcdSurfaceRenderNode::CreateSurface RegisterConsumerListener fail");
@@ -110,7 +110,15 @@ bool RSRcdSurfaceRenderNode::CreateSurface(sptr<IBufferConsumerListener> listene
         return false;
     }
     auto client = std::static_pointer_cast<RSRenderServiceClient>(RSIRenderClient::CreateRenderServiceClient());
+    if (client == nullptr) {
+        RS_LOGE("RSRcdSurfaceRenderNode::CreateSurface CreateRenderServiceClient fail");
+        return false;
+    }
     surface_ = client->CreateRSSurface(surface);
+    if (surface_ == nullptr) {
+        RS_LOGE("RSRcdSurfaceRenderNode::CreateSurface CreateRSSurface fail");
+        return false;
+    }
     rcdExtInfo_.surfaceCreated = true;
     return true;
 }

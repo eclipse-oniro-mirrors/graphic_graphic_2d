@@ -69,8 +69,8 @@ bool RCDBitmapUtils::ExtractAlphaChannel(const Drawing::Bitmap& srcBitmap, Drawi
     // For both RGBA_8888 and BGRA_8888 layouts the alpha is the 4th byte (index 3),
     // so a single loop handles both formats.
     for (int32_t y = 0; y < height; y++) {
-        const uint8_t* srcRow = srcPixels + y * srcRowBytes;
-        uint8_t* dstRow = dstPixels + y * dstRowBytes;
+        const uint8_t* srcRow = srcPixels + static_cast<int64_t>(y) * srcRowBytes;
+        uint8_t* dstRow = dstPixels + static_cast<int64_t>(y) * dstRowBytes;
         // Point to the first alpha byte in the source row; alpha is the 4th byte
         // (index 3) for both RGBA_8888 and BGRA_8888 layouts. Advance srcPtr by
         // BYTES_PER_PIXEL_RGBA8888 and dstPtr by 1 on each iteration.

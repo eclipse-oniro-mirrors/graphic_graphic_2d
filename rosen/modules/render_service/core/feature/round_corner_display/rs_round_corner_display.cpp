@@ -305,11 +305,11 @@ void RoundCornerDisplay::PrintRCDInfo()
         hardInfo_.resourceChanged,
         hardInfo_.resourcePreparing);
     if (hardInfo_.topLayer != nullptr) {
-        RS_LOGW("[%{public}s] current hardware Info toplayer w h : %{public}u , %{public}u\n", __func__,
+        RS_LOGW("[%{public}s] current hardware Info toplayer w h : %{public}d , %{public}d\n", __func__,
             hardInfo_.topLayer->cldWidth, hardInfo_.topLayer->cldHeight);
     }
     if (hardInfo_.bottomLayer != nullptr) {
-        RS_LOGW("[%{public}s] current hardware Info bottomlayer w h : %{public}u , %{public}u\n", __func__,
+        RS_LOGW("[%{public}s] current hardware Info bottomlayer w h : %{public}d , %{public}d\n", __func__,
             hardInfo_.bottomLayer->cldWidth, hardInfo_.bottomLayer->cldHeight);
     }
     RS_LOGD("[%{public}s] end \n", __func__);
