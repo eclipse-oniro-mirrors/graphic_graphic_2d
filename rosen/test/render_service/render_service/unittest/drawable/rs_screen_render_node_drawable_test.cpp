@@ -369,7 +369,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkipTest, TestSize.Level
         ASSERT_EQ(result, false);
     }
 
-    RSUifirstManager::Instance().hasForceUpdateNode_ = true;
+    RSUifirstManager::Instance().hasForceUpdateScreen_.insert(params->GetScreenId());
     result = screenDrawable_->CheckScreenNodeSkip(*params, processor);
     ASSERT_EQ(result, false);
 
@@ -385,7 +385,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkipTest, TestSize.Level
     renderParams->forceCommitReason_ = 0;
     RSUniRenderThread::Instance().Sync(move(renderParams));
     RSMainThread::Instance()->isDirty_ = false;
-    RSUifirstManager::Instance().hasForceUpdateNode_ = false;
+    RSUifirstManager::Instance().hasForceUpdateScreen_.clear();
 
     params->isHDRStatusChanged_ = true;
     result = screenDrawable_->CheckScreenNodeSkip(*params, processor);
@@ -447,10 +447,11 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkipTest003, TestSize.Le
         RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
         
         params->SetMainAndLeashSurfaceDirty(false);
-        RSUifirstManager::Instance().hasForceUpdateNode_ = false;
+        RSUifirstManager::Instance().hasForceUpdateScreen_.clear();
         ASSERT_TRUE(screenDrawable_->CheckScreenNodeSkip(*params, uniProcessor));
-        RSUifirstManager::Instance().hasForceUpdateNode_ = true;
+        RSUifirstManager::Instance().hasForceUpdateScreen_.insert(params->GetScreenId());
         ASSERT_FALSE(screenDrawable_->CheckScreenNodeSkip(*params, uniProcessor));
+        RSUifirstManager::Instance().hasForceUpdateScreen_.clear();
     }
 
 /**

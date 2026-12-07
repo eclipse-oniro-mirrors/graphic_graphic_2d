@@ -227,7 +227,6 @@ void RSUifirstManager::ResetUifirstNode(std::shared_ptr<RSSurfaceRenderNode>& no
     RemoveFirstFrameCacheGeneratedNode(nodePtr->GetId());
     if (SetUifirstNodeEnableParam(*nodePtr, MultiThreadCacheType::NONE)) {
         // enable ->disable
-        SetNodeNeedForceUpdateFlag(true);
         auto screenId = GetScreenId(nodePtr->GetAncestorScreenNode());
         if (screenId != INVALID_SCREEN_ID) {
             hasForceUpdateScreen_.insert(screenId);
@@ -532,7 +531,6 @@ void RSUifirstManager::ProcessDoneNodeInner()
             drawable->GetRsSubThreadCache().CheckCacheSurface()) {
             drawable->GetRsSubThreadCache().UpdateCompletedCacheSurface();
             RenderGroupUpdate(drawable);
-            SetNodeNeedForceUpdateFlag(true);
             auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable->GetRenderParams().get());
             if (surfaceParams) {
                 auto screenId = GetScreenId(surfaceParams->GetAncestorScreenNode());
@@ -615,7 +613,6 @@ void RSUifirstManager::ProcessDoneNode()
 #ifdef RS_ENABLE_PREFETCH
     __builtin_prefetch(&pendingResetNodes_, 0, 1);
 #endif
-    SetNodeNeedForceUpdateFlag(false);
     hasForceUpdateScreen_.clear();
     ProcessDoneNodeInner();
 
