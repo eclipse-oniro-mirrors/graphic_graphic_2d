@@ -258,6 +258,16 @@ public:
         return hasGameScene_;
     }
 
+    void SetDvsyncNeedSkipRsCommitDelay(bool dvsyncNeedSkipRsCommitDelay)
+    {
+        dvsyncNeedSkipRsCommitDelay_ = dvsyncNeedSkipRsCommitDelay;
+    }
+
+    bool GetDvsyncNeedSkipRsCommitDelay() const
+    {
+        return dvsyncNeedSkipRsCommitDelay_;
+    }
+
     void SetHasLppVideo(bool hasLppVideo)
     {
         hasLppVideo_ = hasLppVideo;
@@ -716,6 +726,7 @@ private:
     uint64_t fastComposeTimeStampDiff_ = 0;
     bool hasGameScene_ = false;
     bool hasLppVideo_ = false;
+    bool dvsyncNeedSkipRsCommitDelay_ = false;
     uint32_t defaultScreenRefreshRate_ = 0;
     // RSDirtyRectsDfx dfx
     std::vector<std::string> dfxTargetSurfaceNames_;

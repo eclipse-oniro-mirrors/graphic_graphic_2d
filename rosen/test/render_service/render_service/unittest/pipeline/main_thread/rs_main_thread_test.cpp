@@ -24,6 +24,7 @@
 #include "limit_number.h"
 #include "pipeline/rs_test_util.h"
 #include "consumer_surface.h"
+#include "dvsync_lib_manager.h"
 
 #include "command/rs_base_node_command.h"
 #include "feature/tunnel_layer/rs_tunnel_layer_utils.h"
@@ -11122,6 +11123,68 @@ HWTEST_F(RSMainThreadTest, DoDirectCompositionForDelegateMode005, TestSize.Level
     EXPECT_TRUE(mainThread->doDirectComposition_);
     mainThread->doDirectComposition_ = false;
 }
+
+/**
+ * @tc.name: SetFrameInfo_DvsyncSkipRsCommitDelayOnlyAboveStandardRate
+ * @tc.desc: Test SetFrameInfo recalculates dvsyncNeedSkipRsCommitDelay at frame start per refresh rate band.
+ *           Above the standard rate the flag follows the dvsync lib result gated by the property switch;
+ *           at or below the standard rate it is always false.
+ * @tc.type: FUNC
+ * @tc.require: issue27103
+ */
+HWTEST_F(RSMainThreadTest, SetFrameInfo_DvsyncSkipRsCommitDelayOnlyAboveStandardRate, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    if (mainThread->rsVsyncManagerAgent_ == nullptr || mainThread->hgmRenderContext_ == nullptr) {
+        GTEST_SKIP() << "SetFrameInfo_DvsyncSkipRsCommitDelayOnlyAboveStandardRate requires vsync manager agent "
+                        "and hgm render context";
+    }
+
+    constexpr uint32_t highRefreshRate = STANDARD_REFRESH_RATE + 30;
+    constexpr uint32_t lowRefreshRate = STANDARD_REFRESH_RATE / 2;
+    auto savedPendingRate = mainThread->pipelineParam_.pendingScreenRefreshRate;
+    auto& dvsyncLibManager = DVSyncLibManager::Instance();
+    auto savedSkipDelayFunc = dvsyncLibManager.needSkipRsCommitDelayFunc_;
+    dvsyncLibManager.needSkipRsCommitDelayFunc_ = []() { return true; };
+
+    // The flag is checked per refresh rate band. Above the standard rate the dvsync lib decides whether to skip;
+    // at or below it the flag is always false, so 60Hz (the boundary) and 30Hz are both covered.
+
+    // 90Hz with the dvsync lib requiring a skip: the flag follows the system property switch.
+    mainThread->pipelineParam_.pendingScreenRefreshRate = highRefreshRate;
+    mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay = false;
+    mainThread->SetFrameInfo(0, false);
+    bool skipDelayHighRate = mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay;
+
+    // 60Hz, the boundary of the "above standard rate" condition, with the dvsync lib requiring a skip: stays false.
+    mainThread->pipelineParam_.pendingScreenRefreshRate = STANDARD_REFRESH_RATE;
+    mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay = true;
+    mainThread->SetFrameInfo(0, false);
+    bool skipDelayStandardRate = mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay;
+
+    // 30Hz, below the standard rate, with the dvsync lib requiring a skip: stays false.
+    mainThread->pipelineParam_.pendingScreenRefreshRate = lowRefreshRate;
+    mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay = true;
+    mainThread->SetFrameInfo(0, false);
+    bool skipDelayLowRate = mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay;
+
+    // 90Hz but the dvsync lib is not loaded: stays false.
+    dvsyncLibManager.needSkipRsCommitDelayFunc_ = nullptr;
+    mainThread->pipelineParam_.pendingScreenRefreshRate = highRefreshRate;
+    mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay = true;
+    mainThread->SetFrameInfo(0, false);
+    bool skipDelayWithoutLib = mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay;
+
+    dvsyncLibManager.needSkipRsCommitDelayFunc_ = savedSkipDelayFunc;
+    mainThread->pipelineParam_.pendingScreenRefreshRate = savedPendingRate;
+
+    EXPECT_EQ(skipDelayHighRate, RSSystemProperties::DvsyncSkipRsCommitDelayEnabled());
+    EXPECT_FALSE(skipDelayStandardRate);
+    EXPECT_FALSE(skipDelayLowRate);
+    EXPECT_FALSE(skipDelayWithoutLib);
+}
+
 namespace {
 // create an active screen node (with one child) for dual-screen direct composition tests;
 // dualScreenFlag marks it as reporting dual-screen simultaneous display state
