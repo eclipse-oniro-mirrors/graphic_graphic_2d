@@ -81,7 +81,7 @@ public:
 
     RSC_EXPORT static std::shared_ptr<RSNGFilterBase> CreateNGDynamicDimFilter(float value);
 
-    RSC_EXPORT static std::shared_ptr<RSNGFilterBase> CreateNGColorMatrixFilter(const Drawing::ColorMatrix& matrix);
+    RSC_EXPORT static std::shared_ptr<RSNGFilterBase> CreateNGColorEffectFilter(const Drawing::ColorMatrix& matrix);
 };
 } // namespace Rosen
 } // namespace OHOS

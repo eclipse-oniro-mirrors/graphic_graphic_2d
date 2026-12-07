@@ -764,12 +764,12 @@ std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGDynamicDimFilter(float
     return filter;
 }
 
-std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGColorMatrixFilter(const Drawing::ColorMatrix& matrix)
+std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGColorEffectFilter(const Drawing::ColorMatrix& matrix)
 {
     auto filter = std::static_pointer_cast<RSNGColorMatrixFilter>(
         RSNGFilterBase::Create(RSNGEffectType::COLOR_MATRIX_FILTER));
     if (filter == nullptr) {
-        ROSEN_LOGE("RSNGFilterHelper::CreateNGColorMatrixFilter create filter failed");
+        ROSEN_LOGE("RSNGFilterHelper::CreateNGColorEffectFilter create filter failed");
         return nullptr;
     }
     scalar array[Drawing::ColorMatrix::MATRIX_SIZE] = { 0 };
