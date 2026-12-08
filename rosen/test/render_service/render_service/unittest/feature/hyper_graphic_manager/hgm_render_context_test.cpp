@@ -271,6 +271,7 @@ HWTEST_F(HgmRenderContextTest, HandleAdaptiveVsyncConditionTest002, Function | S
     config.nodeType = RSSurfaceNodeType::SELF_DRAWING_NODE;
     auto surfaceNode3 = std::make_shared<RSSurfaceRenderNode>(config);
     surfaceNode3->SetIsOnTheTree(true, 2);
+    surfaceNode3->GetMutableRSSurfaceHandler()->SetCurrentFrameBufferConsumed();
     rsContext->GetMutableNodeMap().RegisterRenderNode(surfaceNode3);
     hgmRenderContext.HandleAdaptiveVsyncCondition(rsContext);
     EXPECT_EQ(hgmRenderContext.isGameNodeOnTree_.load(), false);
@@ -492,6 +493,7 @@ HWTEST_F(HgmRenderContextTest, HandleAdaptiveVsyncConditionForEmptyVisibleRegion
     config.nodeType = RSSurfaceNodeType::SELF_DRAWING_NODE;
     auto selfNode = std::make_shared<RSSurfaceRenderNode>(config);
     selfNode->SetIsOnTheTree(true, appNodeId);
+    selfNode->GetMutableRSSurfaceHandler()->SetCurrentFrameBufferConsumed();
     rsContext->GetMutableNodeMap().RegisterRenderNode(selfNode);
 
     hgmRenderContext.HandleAdaptiveVsyncCondition(rsContext);
@@ -499,6 +501,52 @@ HWTEST_F(HgmRenderContextTest, HandleAdaptiveVsyncConditionForEmptyVisibleRegion
 
     auto visibleRegion = Occlusion::Region(Occlusion::Rect{0, 0, 1000, 1000});
     appNode->SetVisibleRegion(visibleRegion);
+    hgmRenderContext.HandleAdaptiveVsyncCondition(rsContext);
+    EXPECT_FALSE(hgmRenderContext.isGameNodeOnTree_.load());
+}
+
+/**
+ * @tc.name: HandleAdaptiveVsyncConditionForEmptyBuffer
+ * @tc.desc: self-drawing node without consumed buffer does not block AS; setting consumed flag blocks it
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(HgmRenderContextTest, HandleAdaptiveVsyncConditionForNoConsumedBuffer, Function | SmallTest | Level1)
+{
+    sptr<RSIRenderToServiceConnection> renderToServiceConnection = nullptr;
+    HgmRenderContext hgmRenderContext(renderToServiceConnection);
+    auto rsContext = std::make_shared<RSContext>();
+    RSSurfaceRenderNodeConfig config;
+    hgmRenderContext.isAdaptive_.store(SupportASStatus::SUPPORT_AS);
+    hgmRenderContext.gameNodeName_ = "gameNode";
+
+    config.id = 1;
+    config.name = "ShellAssistantAnco_gameNode";
+    config.nodeType = RSSurfaceNodeType::SELF_DRAWING_NODE;
+    auto gameNode = std::make_shared<RSSurfaceRenderNode>(config);
+    gameNode->SetIsOnTheTree(true);
+    rsContext->GetMutableNodeMap().RegisterRenderNode(gameNode);
+
+    NodeId appNodeId = 2;
+    config.id = appNodeId;
+    config.name = "appNode";
+    config.nodeType = RSSurfaceNodeType::DEFAULT;
+    auto appNode = std::make_shared<RSSurfaceRenderNode>(config);
+    appNode->SetIsOnTheTree(true);
+    appNode->SetVisibleRegion(Occlusion::Region(Occlusion::Rect{0, 0, 1000, 1000}));
+    rsContext->GetMutableNodeMap().RegisterRenderNode(appNode);
+
+    config.id = 3;
+    config.name = "otherAppSelfNode";
+    config.nodeType = RSSurfaceNodeType::SELF_DRAWING_NODE;
+    auto selfNode = std::make_shared<RSSurfaceRenderNode>(config);
+    selfNode->SetIsOnTheTree(true, appNodeId);
+    rsContext->GetMutableNodeMap().RegisterRenderNode(selfNode);
+
+    hgmRenderContext.HandleAdaptiveVsyncCondition(rsContext);
+    EXPECT_TRUE(hgmRenderContext.isGameNodeOnTree_.load());
+
+    selfNode->GetMutableRSSurfaceHandler()->SetCurrentFrameBufferConsumed();
     hgmRenderContext.HandleAdaptiveVsyncCondition(rsContext);
     EXPECT_FALSE(hgmRenderContext.isGameNodeOnTree_.load());
 }
