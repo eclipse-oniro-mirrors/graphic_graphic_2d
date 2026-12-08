@@ -4274,6 +4274,7 @@ HWTEST_F(RSRenderNodeTest2, UpdateDrawRectAndDirtyRegionPixelStretchFractional, 
     psFilter->Setter<PixelStretchBottomRenderTag>(0.f);
     properties.GetEffectProperties().GenerateCoverageFilter();
 
+    dirtyManager.Clear();
     node.dirtySlots_.emplace(RSDrawableSlot::COVERAGE_FILTER);
     node.SetDirty();
     node.UpdateDrawRectAndDirtyRegion(dirtyManager, false, clipRect, Drawing::Matrix());
