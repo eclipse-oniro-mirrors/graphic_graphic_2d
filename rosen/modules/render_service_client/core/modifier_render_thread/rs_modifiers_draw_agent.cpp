@@ -35,10 +35,12 @@ void RSModifiersDrawAgent::CommitTransaction(std::shared_ptr<RSUIContext> uiCont
             RS_TRACE_NAME_FMT("Do CommitTransaction, index=%u", index);
             modifiersDraw->CommitTransaction(
                 uiContext->GetCanvasModifiersDrawAgent(), renderPipelineClient, data, transactionDataIndex);
-            // Move transactionData back to UI thread for destruction to avoid
-            // releasing it on the ModifiersDraw thread.
-            auto sharedData = std::shared_ptr<RSTransactionData>(std::move(data));
-            uiContext->PostTask([sharedData]() {});
+            // Destroy transactionData on UI thread: commands inside may hold JS-backed
+            // objects that must not be released on the ModifiersDraw thread. Only the posted
+            // task executes reset(), so destruction thread is deterministic.
+            uiContext->PostTask([ownedData = std::make_shared<std::unique_ptr<RSTransactionData>>(std::move(data))]() {
+                ownedData->reset();
+            });
             uiContext->UnblockUIThread();
         });
 }
