@@ -1348,6 +1348,7 @@ HWTEST_F(RSUniRenderVisitorTest, CheckMergeFilterDirtyWithPreDirty_004, TestSize
     auto fusedNode = createCoverageNode(fusedId);
     ASSERT_NE(fusedNode, nullptr);
     ASSERT_NE(fusedNode->GetRenderProperties().GetCoverageFilter(), nullptr);
+    ASSERT_TRUE(fusedNode->IsCoverageFilterValid());
     fusedNode->ResetPixelStretchSlot();
     ASSERT_FALSE(fusedNode->IsCoverageFilterValid());
     ScopedNodeReg fusedReg(nodeMap, fusedNode);

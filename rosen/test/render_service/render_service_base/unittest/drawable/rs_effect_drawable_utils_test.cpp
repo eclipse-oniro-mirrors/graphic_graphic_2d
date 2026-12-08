@@ -567,15 +567,12 @@ HWTEST_F(RSEffectDrawableUtilsTest, RSFilterRemovePixelStretchTest, testing::ext
     ASSERT_NE(rsFilter, nullptr);
     auto mesaBlurFilter = std::make_shared<RSMESABlurShaderFilter>(1);
     ASSERT_NE(mesaBlurFilter, nullptr);
+    auto pixelStretchParams = std::make_shared<RSPixelStretchParams>(5.f, 5.f, 5.f, 5.f, 0, 100.f, 100.f);
+    mesaBlurFilter->SetPixelStretchParams(pixelStretchParams);
+    ASSERT_NE(mesaBlurFilter->GetPixelStretchParams(), nullptr);
     rsFilter->InsertShaderFilter(mesaBlurFilter);
-    RSProperties properties;
-    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
-    properties.SetCoverageNGFilter(RSNGFilterHelper::CreateNGPixelStretchFilter(
-        Vector4f(-5.f, -5.f, -5.f, -5.f), 0 /* CLAMP */)->GetRenderEffect());
-    EXPECT_EQ(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter),
-        RSSystemProperties::GetMESABlurFuzedEnabled());
     drawableUtils->RSFilterRemovePixelStretch(rsFilter);
-    SUCCEED();
+    EXPECT_EQ(mesaBlurFilter->GetPixelStretchParams(), nullptr);
 }
 
 /**

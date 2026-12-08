@@ -2560,6 +2560,19 @@ HWTEST_F(RSFilterDrawableTest, CalcPixelStretchRectsRotationAndAxisBranches, Tes
     EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
         *canvas, Drawing::Rect(0.f, 0.f, 100.f, 100.f), std::make_shared<NonDrawingTestFilter>(),
         snapshotRect, drawRect));
+    auto zeroFilter = std::make_shared<RSDrawingFilter>();
+    zeroFilter->SetNGRenderFilter(RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
+        *canvas, Drawing::Rect(0.f, 0.f, 100.f, 100.f), zeroFilter, snapshotRect, drawRect));
+    auto mixedPs = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(mixedPs, nullptr);
+    mixedPs->Setter<PixelStretchLeftRenderTag>(5.f);
+    mixedPs->Setter<PixelStretchRightRenderTag>(-5.f);
+    auto mixedFilter = std::make_shared<RSDrawingFilter>();
+    mixedFilter->SetNGRenderFilter(mixedPs);
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
+        *canvas, Drawing::Rect(0.f, 0.f, 100.f, 100.f), mixedFilter, snapshotRect, drawRect));
     EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
         *canvas, Drawing::Rect(300.f, 300.f, 400.f, 400.f), filter, snapshotRect, drawRect));
 

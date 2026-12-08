@@ -7042,7 +7042,6 @@ HWTEST_F(RSRenderNodeTest, IsCoverageFilterValidBranches, TestSize.Level1)
     EXPECT_TRUE(node.IsCoverageFilterValid());
 
     coverageDrawable->SetFusedSkip(true);
-    coverageDrawable->OnSync();
     EXPECT_FALSE(node.IsCoverageFilterValid());
 
     node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = nullptr;

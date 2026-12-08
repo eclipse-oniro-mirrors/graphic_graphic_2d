@@ -397,18 +397,20 @@ HWTEST_F(RSPixelStretchRenderFilterTest, GetValidPixelStretchParamsPercent, Test
     auto filter = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(
         RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
     ASSERT_NE(filter, nullptr);
-    filter->Setter<PixelStretchPercentLeftRenderTag>(0.5f);
-    filter->Setter<PixelStretchPercentTopRenderTag>(0.25f);
-    filter->Setter<PixelStretchPercentRightRenderTag>(0.5f);
-    filter->Setter<PixelStretchPercentBottomRenderTag>(0.25f);
+    filter->Setter<PixelStretchPercentLeftRenderTag>(0.1f);
+    filter->Setter<PixelStretchPercentTopRenderTag>(0.2f);
+    filter->Setter<PixelStretchPercentRightRenderTag>(0.3f);
+    filter->Setter<PixelStretchPercentBottomRenderTag>(0.4f);
+    filter->Setter<PixelStretchPercentTileModeRenderTag>(2);
 
     Vector4f size;
     int32_t tileMode = 0;
     EXPECT_TRUE(RSNGRenderFilterHelper::GetValidPixelStretchParams(filter, 100.f, 200.f, size, tileMode));
-    EXPECT_FLOAT_EQ(size.x_, 50.f);
-    EXPECT_FLOAT_EQ(size.y_, 50.f);
-    EXPECT_FLOAT_EQ(size.z_, 50.f);
-    EXPECT_FLOAT_EQ(size.w_, 50.f);
+    EXPECT_FLOAT_EQ(size.x_, 10.f);
+    EXPECT_FLOAT_EQ(size.y_, 40.f);
+    EXPECT_FLOAT_EQ(size.z_, 30.f);
+    EXPECT_FLOAT_EQ(size.w_, 80.f);
+    EXPECT_EQ(tileMode, 2);
 }
 
 namespace {
@@ -542,6 +544,8 @@ HWTEST_F(RSPixelStretchRenderFilterTest, GetValidPixelStretchParamsRejectsZeroAn
     auto zero = RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH);
     ASSERT_NE(zero, nullptr);
     EXPECT_FALSE(RSNGRenderFilterHelper::GetValidPixelStretchParams(zero, 100.f, 200.f, size, tileMode));
+    EXPECT_EQ(size, Vector4f(9.f, 9.f, 9.f, 9.f));
+    EXPECT_EQ(tileMode, 7);
 
     auto mixed = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
         RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
@@ -550,7 +554,6 @@ HWTEST_F(RSPixelStretchRenderFilterTest, GetValidPixelStretchParamsRejectsZeroAn
     mixed->Setter<PixelStretchRightRenderTag>(-5.f);
     mixed->Setter<PixelStretchTileModeRenderTag>(2);
     EXPECT_FALSE(RSNGRenderFilterHelper::GetValidPixelStretchParams(mixed, 100.f, 200.f, size, tileMode));
-
     EXPECT_EQ(size, Vector4f(9.f, 9.f, 9.f, 9.f));
     EXPECT_EQ(tileMode, 7);
 }

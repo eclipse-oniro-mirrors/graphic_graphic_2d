@@ -2798,73 +2798,6 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags009, TestSize.Level1)
 }
 
 /**
- * @tc.name: IsCoverageFilterValidWithoutDrawable
- * @tc.desc: The coverage filter is invalid when the drawable is absent.
- * @tc.type: FUNC
- * @tc.require: issueICTJLI
- */
-HWTEST_F(RSRenderNodeTest2, IsCoverageFilterValidWithoutDrawable, TestSize.Level1)
-{
-    RSRenderNode node(id, context);
-    auto& properties = node.GetMutableRenderProperties();
-    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    ASSERT_NE(psFilter, nullptr);
-    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
-    properties.SetCoverageNGFilter(psFilter);
-    properties.GetEffectProperties().GenerateCoverageFilter();
-    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
-    node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COVERAGE_FILTER)] = nullptr;
-    EXPECT_FALSE(node.IsCoverageFilterValid());
-}
-
-/**
- * @tc.name: IsCoverageFilterValidWithDrawable
- * @tc.desc: The coverage filter is valid when the drawable is present and not skipped.
- * @tc.type: FUNC
- * @tc.require: issueICTJLI
- */
-HWTEST_F(RSRenderNodeTest2, IsCoverageFilterValidWithDrawable, TestSize.Level1)
-{
-    RSRenderNode node(id, context);
-    auto& properties = node.GetMutableRenderProperties();
-    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    ASSERT_NE(psFilter, nullptr);
-    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
-    properties.SetCoverageNGFilter(psFilter);
-    properties.GetEffectProperties().GenerateCoverageFilter();
-    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
-    node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COVERAGE_FILTER)] =
-        std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
-    EXPECT_TRUE(node.IsCoverageFilterValid());
-}
-
-/**
- * @tc.name: IsCoverageFilterValidWithFusedSkip
- * @tc.desc: The coverage filter is invalid when the drawable is fused-skipped.
- * @tc.type: FUNC
- * @tc.require: issueICTJLI
- */
-HWTEST_F(RSRenderNodeTest2, IsCoverageFilterValidWithFusedSkip, TestSize.Level1)
-{
-    RSRenderNode node(id, context);
-    auto& properties = node.GetMutableRenderProperties();
-    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    ASSERT_NE(psFilter, nullptr);
-    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
-    properties.SetCoverageNGFilter(psFilter);
-    properties.GetEffectProperties().GenerateCoverageFilter();
-    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
-    auto drawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
-    drawable->SetFusedSkip(true);
-    drawable->OnSync();
-    node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COVERAGE_FILTER)] = drawable;
-    EXPECT_FALSE(node.IsCoverageFilterValid());
-}
-
-/**
  * @tc.name: ResortChildrenTest02
  * @tc.desc:
  * @tc.type: FUNC
@@ -4235,14 +4168,16 @@ HWTEST_F(RSRenderNodeTest2, UpdateSelfDrawRectCoverageFilterBranches, TestSize.L
     // Mixed-sign pixel stretch is invalid and leaves selfDrawRect_ at node bounds.
     psFilter->Setter<PixelStretchRightRenderTag>(-5.f);
     properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_EQ(properties.GetCoverageFilter(), nullptr);
     node.UpdateSelfDrawRect();
     EXPECT_EQ(node.GetSelfDrawRect(), bounds);
 
-    // Solo negative pixel stretch does not expand selfDrawRect_.
+    // Solo negative pixel stretch keeps a valid coverage filter without expanding selfDrawRect_.
     psFilter->Setter<PixelStretchLeftRenderTag>(-5.f);
     psFilter->Setter<PixelStretchTopRenderTag>(-5.f);
     psFilter->Setter<PixelStretchBottomRenderTag>(-5.f);
     properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
     node.UpdateSelfDrawRect();
     EXPECT_EQ(node.GetSelfDrawRect(), bounds);
 
@@ -4321,11 +4256,14 @@ HWTEST_F(RSRenderNodeTest2, UpdateDrawRectAndDirtyRegionPixelStretchFractional, 
 
     RSDirtyRegionManager dirtyManager;
     const RectI clipRect(-100, -100, 1000, 1000);
+    node.shouldPaint_ = true;
     node.dirtySlots_.emplace(RSDrawableSlot::COVERAGE_FILTER);
     node.SetDirty();
     node.UpdateDrawRectAndDirtyRegion(dirtyManager, false, clipRect, Drawing::Matrix());
     EXPECT_EQ(node.GetSelfDrawRect(), RectF(-5.5f, -5.5f, 111.f, 111.f));
     EXPECT_EQ(node.GetAbsDrawRect(), RectI(-6, -6, 112, 112));
+    EXPECT_EQ(node.GetOldDirty(), RectI(-6, -6, 112, 112));
+    EXPECT_EQ(dirtyManager.GetCurrentFrameDirtyRegion(), RectI(-6, -6, 112, 112));
 
     properties.SetTranslate(Vector2f(0.f, 0.f));
     properties.SetPivot(Vector2f(0.f, 0.f));
@@ -4341,6 +4279,8 @@ HWTEST_F(RSRenderNodeTest2, UpdateDrawRectAndDirtyRegionPixelStretchFractional, 
     node.UpdateDrawRectAndDirtyRegion(dirtyManager, false, clipRect, Drawing::Matrix());
     EXPECT_EQ(node.GetSelfDrawRect(), RectF(-0.25f, 0.f, 100.5f, 100.f));
     EXPECT_EQ(node.GetAbsDrawRect(), RectI(-1, 0, 202, 200));
+    EXPECT_EQ(node.GetOldDirty(), RectI(-1, 0, 202, 200));
+    EXPECT_EQ(dirtyManager.GetCurrentFrameDirtyRegion(), RectI(-6, -6, 207, 206));
 }
 
 /**

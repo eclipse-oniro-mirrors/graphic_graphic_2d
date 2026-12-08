@@ -4649,6 +4649,7 @@ HWTEST_F(RSPropertiesTest, CoverageFilterUpdateFilterAndDisableHWCBranches, Test
     RSProperties clean;
     clean.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
     clean.OnApplyModifiers();
+    EXPECT_FALSE(clean.filterNeedUpdate_);
     clean.UpdateFilter();
     EXPECT_FALSE(clean.NeedFilter());
     EXPECT_FALSE(clean.NeedHwcFilter());
