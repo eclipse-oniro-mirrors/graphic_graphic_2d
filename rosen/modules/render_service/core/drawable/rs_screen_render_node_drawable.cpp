@@ -797,6 +797,7 @@ bool RSScreenRenderNodeDrawable::PrepareForDraw(std::shared_ptr<RSProcessor>& pr
                 .isForceRefresh = RSUniRenderThread::Instance().GetForceRefreshFlag(),
                 .hasGameScene = RSUniRenderThread::Instance().GetHasGameScene(),
                 .hasLppVideo = RSUniRenderThread::Instance().GetHasLppVideo(),
+                .dvsyncNeedSkipRsCommitDelay = RSUniRenderThread::Instance().GetDvsyncNeedSkipRsCommitDelay(),
                 .SurfaceFpsOpNum = RSUniRenderThread::Instance().GetSurfaceFpsOpNum(),
                 .SurfaceFpsOpList = RSUniRenderThread::Instance().GetSurfaceFpsOpList(),
                 .hasPrivacyLayer = params->GetHasPrivacyLayer(),
@@ -1034,7 +1035,7 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
     curCanvas_->SetDrawnRegion(params->GetDrawnRegion());
     curCanvas_->SetTargetColorGamut(params->GetNewColorSpace());
     curCanvas_->SetScreenId(curDisplayScreenId_);
-    curCanvas_->SetSkipColorSpaceConversion(params->GetScreenProperty().GetSkipColorSpaceConversion());
+    curCanvas_->SetSkipColorSpaceConversion(params->IsSkipColorSpaceConversion());
     curCanvas_->SetHdrOn(isHdrOn);
     curCanvas_->SetDisableFilterCache(params->GetZoomed());
     if (uniParam->IsPartialRenderEnabled() && (!uniParam->IsRegionDebugEnabled())) {

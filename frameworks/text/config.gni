@@ -83,6 +83,16 @@ template("text_unittest") {
                              "external_deps",
                              "defines",
                            ])
+    if (!defined(defines)) {
+      defines = []
+    }
+    if (is_emulator) {
+      defines += [ "ROSEN_EMULATOR" ]
+    }
+    if (!defined(include_dirs)) {
+      include_dirs = []
+    }
+    include_dirs += [ "$rosen_text_root/test/unittest/common/include" ]
     module_out_path = text_ut_out_path
     part_name = "graphic_2d"
     subsystem_name = "graphic"

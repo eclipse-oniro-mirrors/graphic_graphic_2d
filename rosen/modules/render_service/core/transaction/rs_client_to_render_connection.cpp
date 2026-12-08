@@ -226,7 +226,11 @@ void RSClientToRenderConnection::RSConnectionDeathRecipient::OnRemoteDied(const 
         return;
     }
 
-    rsConn->CleanAll(true);
+    if (rsConn->delayedResourceHandler_ && rsConn->delayedResourceHandler_->IsDelayedCleanupEnabled()) {
+        rsConn->delayedResourceHandler_->OnRemoteDied();
+    } else {
+        rsConn->CleanAll(true);
+    }
 }
 
 RSClientToRenderConnection::RSConnectionRefreshRecipient::RSConnectionRefreshRecipient(
@@ -866,6 +870,42 @@ void RSClientToRenderConnection::ReleaseCanvasDrawingNodeSurface(NodeId nodeId)
     }
 }
 #endif
+
+ErrCode RSClientToRenderConnection::SetRenderDelayedCleanupEnabled(bool isDelayedCleanup)
+{
+    if (delayedResourceHandler_ == nullptr) {
+        RS_LOGE("%{public}s delayedResourceHandler_ is nullptr", __func__);
+        return ERR_INVALID_VALUE;
+    }
+    delayedResourceHandler_->SetDelayedCleanupEnabled(isDelayedCleanup);
+    return ERR_OK;
+}
+
+ErrCode RSClientToRenderConnection::TriggerImmediateCleanup()
+{
+    if (delayedResourceHandler_ == nullptr) {
+        RS_LOGE("%{public}s delayedResourceHandler_ is nullptr", __func__);
+        return ERR_INVALID_VALUE;
+    }
+    delayedResourceHandler_->TriggerImmediateCleanup();
+    return ERR_OK;
+}
+
+void RSClientToRenderConnection::SetDelayedResourceHandler(const sptr<RSDelayedResourceHandler>& handler)
+{
+    delayedResourceHandler_ = handler;
+    if (handler) {
+        handler->SetRenderCleanupCallback([weakThis = wptr<RSClientToRenderConnection>(this)]() {
+            sptr<RSClientToRenderConnection> connection = weakThis.promote();
+            if (!connection) {
+                RS_LOGE("RSClientToRenderConnection::SetDelayedResourceHandler connection is nullptr");
+                return;
+            }
+            connection->CleanAll(true);
+        });
+    }
+}
+
 bool RSClientToRenderConnection::SetDelegateMode(NodeId id, bool isSetDelegateMode, pid_t pid)
 {
     if (renderPipelineAgent_ == nullptr) {

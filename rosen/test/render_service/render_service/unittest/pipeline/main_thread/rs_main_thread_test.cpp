@@ -24,6 +24,7 @@
 #include "limit_number.h"
 #include "pipeline/rs_test_util.h"
 #include "consumer_surface.h"
+#include "dvsync_lib_manager.h"
 
 #include "command/rs_base_node_command.h"
 #include "feature/tunnel_layer/rs_tunnel_layer_utils.h"
@@ -64,6 +65,7 @@
 #include "v2_2/cm_color_space.h"
 #include "pipeline/rs_render_node_gc.h"
 #include "pipeline/mock/mock_rs_color_temperature.h"
+#include "pipeline/mock/mock_rs_display_effect_swing_control.h"
 #include "pipeline/mock/mock_rs_luminance_control.h"
 #include "render/rs_high_performance_visual_engine.h"
 #include "render_process/transaction/rs_service_to_render_connection.h"
@@ -4224,6 +4226,66 @@ HWTEST_F(RSMainThreadTest, CollectInfoForHardwareComposer004, TestSize.Level1)
     mainThread->pendingSyncWindowCaptureTasks_.clear();
     mainThread->isUniRender_ = isUniRender;
     mainThread->doDirectComposition_ = doDirectComposition;
+}
+
+/**
+ * @tc.name: CollectInfoForHardwareComposerSwing001
+ * @tc.desc: Test CollectInfoForHardwareComposer in glasses-free 3D mode with swing control
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, CollectInfoForHardwareComposerSwing001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    bool isUniRender = mainThread->isUniRender_;
+    UIMode3D savedMode = mainThread->GetUIMode3D();
+ 
+    auto& swingControl = RSDisplayEffectSwingControl::Get();
+    auto savedInterface = swingControl.swingControlInterface_;
+    auto swingMock = std::make_shared<Mock::RSDisplayEffectSwingControlInterfaceMock>();
+    swingControl.swingControlInterface_ = swingMock.get();
+    EXPECT_CALL(*swingMock, IsSwingRegistered(_)).WillRepeatedly(Return(true));
+ 
+    // covers RSDisplayEffectSwingControl Init in MODE_GLASSESFREE_3D
+    mainThread->isUniRender_ = false;
+    mainThread->SetUIMode3D(UIMode3D::MODE_GLASSESFREE_3D);
+    mainThread->CollectInfoForHardwareComposer();
+ 
+    swingControl.swingControlInterface_ = savedInterface;
+    mainThread->SetUIMode3D(savedMode);
+    mainThread->isUniRender_ = isUniRender;
+    ASSERT_TRUE(true);
+}
+ 
+/**
+ * @tc.name: CollectInfoForHardwareComposerSwing002
+ * @tc.desc: Test CollectInfoForHardwareComposer screen nodes SetSwingEnabled path when uni render enabled
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, CollectInfoForHardwareComposerSwing002, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    bool isUniRender = mainThread->isUniRender_;
+    UIMode3D savedMode = mainThread->GetUIMode3D();
+ 
+    auto& swingControl = RSDisplayEffectSwingControl::Get();
+    auto savedInterface = swingControl.swingControlInterface_;
+    auto swingMock = std::make_shared<Mock::RSDisplayEffectSwingControlInterfaceMock>();
+    swingControl.swingControlInterface_ = swingMock.get();
+    EXPECT_CALL(*swingMock, IsSwingRegistered(_)).WillRepeatedly(Return(true));
+ 
+    // covers screen nodes SetSwingEnabled path when uni render is enabled
+    mainThread->isUniRender_ = true;
+    mainThread->SetUIMode3D(UIMode3D::MODE_GLASSESFREE_3D);
+    mainThread->CollectInfoForHardwareComposer();
+ 
+    swingControl.swingControlInterface_ = savedInterface;
+    mainThread->SetUIMode3D(savedMode);
+    mainThread->isUniRender_ = isUniRender;
+    ASSERT_TRUE(true);
 }
 
 /**
@@ -11122,6 +11184,68 @@ HWTEST_F(RSMainThreadTest, DoDirectCompositionForDelegateMode005, TestSize.Level
     EXPECT_TRUE(mainThread->doDirectComposition_);
     mainThread->doDirectComposition_ = false;
 }
+
+/**
+ * @tc.name: SetFrameInfo_DvsyncSkipRsCommitDelayOnlyAboveStandardRate
+ * @tc.desc: Test SetFrameInfo recalculates dvsyncNeedSkipRsCommitDelay at frame start per refresh rate band.
+ *           Above the standard rate the flag follows the dvsync lib result gated by the property switch;
+ *           at or below the standard rate it is always false.
+ * @tc.type: FUNC
+ * @tc.require: issue27103
+ */
+HWTEST_F(RSMainThreadTest, SetFrameInfo_DvsyncSkipRsCommitDelayOnlyAboveStandardRate, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    if (mainThread->rsVsyncManagerAgent_ == nullptr || mainThread->hgmRenderContext_ == nullptr) {
+        GTEST_SKIP() << "SetFrameInfo_DvsyncSkipRsCommitDelayOnlyAboveStandardRate requires vsync manager agent "
+                        "and hgm render context";
+    }
+
+    constexpr uint32_t highRefreshRate = STANDARD_REFRESH_RATE + 30;
+    constexpr uint32_t lowRefreshRate = STANDARD_REFRESH_RATE / 2;
+    auto savedPendingRate = mainThread->pipelineParam_.pendingScreenRefreshRate;
+    auto& dvsyncLibManager = DVSyncLibManager::Instance();
+    auto savedSkipDelayFunc = dvsyncLibManager.needSkipRsCommitDelayFunc_;
+    dvsyncLibManager.needSkipRsCommitDelayFunc_ = []() { return true; };
+
+    // The flag is checked per refresh rate band. Above the standard rate the dvsync lib decides whether to skip;
+    // at or below it the flag is always false, so 60Hz (the boundary) and 30Hz are both covered.
+
+    // 90Hz with the dvsync lib requiring a skip: the flag follows the system property switch.
+    mainThread->pipelineParam_.pendingScreenRefreshRate = highRefreshRate;
+    mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay = false;
+    mainThread->SetFrameInfo(0, false);
+    bool skipDelayHighRate = mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay;
+
+    // 60Hz, the boundary of the "above standard rate" condition, with the dvsync lib requiring a skip: stays false.
+    mainThread->pipelineParam_.pendingScreenRefreshRate = STANDARD_REFRESH_RATE;
+    mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay = true;
+    mainThread->SetFrameInfo(0, false);
+    bool skipDelayStandardRate = mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay;
+
+    // 30Hz, below the standard rate, with the dvsync lib requiring a skip: stays false.
+    mainThread->pipelineParam_.pendingScreenRefreshRate = lowRefreshRate;
+    mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay = true;
+    mainThread->SetFrameInfo(0, false);
+    bool skipDelayLowRate = mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay;
+
+    // 90Hz but the dvsync lib is not loaded: stays false.
+    dvsyncLibManager.needSkipRsCommitDelayFunc_ = nullptr;
+    mainThread->pipelineParam_.pendingScreenRefreshRate = highRefreshRate;
+    mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay = true;
+    mainThread->SetFrameInfo(0, false);
+    bool skipDelayWithoutLib = mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay;
+
+    dvsyncLibManager.needSkipRsCommitDelayFunc_ = savedSkipDelayFunc;
+    mainThread->pipelineParam_.pendingScreenRefreshRate = savedPendingRate;
+
+    EXPECT_EQ(skipDelayHighRate, RSSystemProperties::DvsyncSkipRsCommitDelayEnabled());
+    EXPECT_FALSE(skipDelayStandardRate);
+    EXPECT_FALSE(skipDelayLowRate);
+    EXPECT_FALSE(skipDelayWithoutLib);
+}
+
 namespace {
 // create an active screen node (with one child) for dual-screen direct composition tests;
 // dualScreenFlag marks it as reporting dual-screen simultaneous display state

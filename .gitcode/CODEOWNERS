@@ -28,7 +28,7 @@ rosen/modules/render_service/core/pipeline/ @lipeng123s
 rosen/test/render_service/ @lipeng123s
 
 [display-effect]
-rosen/modules/render_service_client/core/ui/ @xiaojianfeng_jeffery
+rosen/modules/render_service_client/core/ui/ @zhangxiangwei8
 rosen/modules/render_service_client/core/ui/rs_ui_context_manager.cpp @chuchengcheng
 rosen/modules/render_service_client/core/ui/rs_ui_context_manager.h @chuchengcheng
 rosen/modules/render_service_client/core/ui/rs_ui_context.h @chuchengcheng
@@ -42,7 +42,7 @@ rosen/modules/render_service_client/core/ui/rs_effect_node.h @hanamaru
 rosen/modules/render_service_client/core/ui/rs_union_node.cpp @hanamaru
 rosen/modules/render_service_client/core/ui/rs_union_node.h @hanamaru
 
-rosen/modules/render_service_base/include/pipeline/ @xiaojianfeng_jeffery
+rosen/modules/render_service_base/include/pipeline/ @zhangxiangwei8
 rosen/modules/render_service_base/include/pipeline/rs_dirty_region_manager.h @chenlushen
 rosen/modules/render_service_base/include/pipeline/rs_draw_cmd_list.h @hanamaru
 rosen/modules/render_service_base/include/pipeline/rs_effect_render_node.h @hanamaru
@@ -52,7 +52,7 @@ rosen/modules/render_service_base/include/pipeline/rs_render_display_sync.h @wh_
 rosen/modules/render_service_base/include/pipeline/rs_render_node_map.h @chuchengcheng
 rosen/modules/render_service_base/include/pipeline/rs_union_render_node.h @hanamaru
 
-rosen/modules/render_service_base/src/pipeline/ @xiaojianfeng_jeffery
+rosen/modules/render_service_base/src/pipeline/ @zhangxiangwei8
 rosen/modules/render_service_base/src/pipeline/rs_dirty_region_manager.cpp @chenlushen
 rosen/modules/render_service_base/src/pipeline/rs_draw_cmd_list.cpp @hanamaru
 rosen/modules/render_service_base/src/pipeline/rs_effect_render_node.cpp @hanamaru
@@ -62,7 +62,7 @@ rosen/modules/render_service_base/src/pipeline/rs_render_display_sync.cpp @wh_qw
 rosen/modules/render_service_base/src/pipeline/rs_render_node_map.cpp @chuchengcheng
 rosen/modules/render_service_base/src/pipeline/rs_union_render_node.cpp @hanamaru
 
-rosen/modules/render_service/core/drawable/ @xiaojianfeng_jeffery
+rosen/modules/render_service/core/drawable/ @zhangxiangwei8
 rosen/modules/render_service/core/drawable/rs_effect_render_node_drawable.cpp @hanamaru
 rosen/modules/render_service/core/drawable/rs_effect_render_node_drawable.h @hanamaru
 rosen/modules/render_service/core/drawable/rs_union_render_node_drawable.cpp @hanamaru
@@ -78,23 +78,23 @@ rosen/test/render_service/render_service_base/unittest/pipeline/rs_ui_render_dir
 rosen/test/render_service/render_service_client/unittest/ui/rs_ui_context_manager_test.cpp @gao_yufan
 
 [property-display]
-rosen/modules/render_service_client/core/modifier/ @xiaojianfeng_jeffery
-rosen/modules/render_service_client/core/modifier_ng/ @xiaojianfeng_jeffery
+rosen/modules/render_service_client/core/modifier/ @uhappy-jun
+rosen/modules/render_service_client/core/modifier_ng/ @uhappy-jun
 rosen/modules/render_service_client/core/modifier_ng/appearance/ @hanamaru
-rosen/modules/render_service_client/core/modifier_ng/appearance/rs_alpha_modifier.cpp @xiaojianfeng_jeffery
-rosen/modules/render_service_client/core/modifier_ng/appearance/rs_alpha_modifier.h @xiaojianfeng_jeffery
-rosen/modules/render_service_client/core/modifier_ng/appearance/rs_border_modifier.cpp @xiaojianfeng_jeffery
-rosen/modules/render_service_client/core/modifier_ng/appearance/rs_border_modifier.h @xiaojianfeng_jeffery
-rosen/modules/render_service_client/core/modifier_ng/appearance/rs_hdr_brightness_modifier.cpp @xiaojianfeng_jeffery
-rosen/modules/render_service_client/core/modifier_ng/appearance/rs_hdr_brightness_modifier.h @xiaojianfeng_jeffery
-rosen/modules/render_service_client/core/modifier_ng/appearance/rs_mask_modifier.cpp @xiaojianfeng_jeffery
-rosen/modules/render_service_client/core/modifier_ng/appearance/rs_mask_modifier.h @xiaojianfeng_jeffery
-rosen/modules/render_service_client/core/modifier_ng/appearance/rs_outline_modifier.cpp @xiaojianfeng_jeffery
-rosen/modules/render_service_client/core/modifier_ng/appearance/rs_outline_modifier.h @xiaojianfeng_jeffery
-rosen/modules/render_service_client/core/modifier_ng/appearance/rs_shadow_modifier.cpp @xiaojianfeng_jeffery
-rosen/modules/render_service_client/core/modifier_ng/appearance/rs_shadow_modifier.h @xiaojianfeng_jeffery
-rosen/modules/render_service_client/core/modifier_ng/appearance/rs_visibility_modifier.cpp @xiaojianfeng_jeffery
-rosen/modules/render_service_client/core/modifier_ng/appearance/rs_visibility_modifier.h @xiaojianfeng_jeffery
+rosen/modules/render_service_client/core/modifier_ng/appearance/rs_alpha_modifier.cpp @uhappy-jun
+rosen/modules/render_service_client/core/modifier_ng/appearance/rs_alpha_modifier.h @uhappy-jun
+rosen/modules/render_service_client/core/modifier_ng/appearance/rs_border_modifier.cpp @uhappy-jun
+rosen/modules/render_service_client/core/modifier_ng/appearance/rs_border_modifier.h @uhappy-jun
+rosen/modules/render_service_client/core/modifier_ng/appearance/rs_hdr_brightness_modifier.cpp @uhappy-jun
+rosen/modules/render_service_client/core/modifier_ng/appearance/rs_hdr_brightness_modifier.h @uhappy-jun
+rosen/modules/render_service_client/core/modifier_ng/appearance/rs_mask_modifier.cpp @uhappy-jun
+rosen/modules/render_service_client/core/modifier_ng/appearance/rs_mask_modifier.h @uhappy-jun
+rosen/modules/render_service_client/core/modifier_ng/appearance/rs_outline_modifier.cpp @uhappy-jun
+rosen/modules/render_service_client/core/modifier_ng/appearance/rs_outline_modifier.h @uhappy-jun
+rosen/modules/render_service_client/core/modifier_ng/appearance/rs_shadow_modifier.cpp @uhappy-jun
+rosen/modules/render_service_client/core/modifier_ng/appearance/rs_shadow_modifier.h @uhappy-jun
+rosen/modules/render_service_client/core/modifier_ng/appearance/rs_visibility_modifier.cpp @uhappy-jun
+rosen/modules/render_service_client/core/modifier_ng/appearance/rs_visibility_modifier.h @uhappy-jun
 
 rosen/modules/render_service_client/core/modifier_ng/background/rs_background_ng_shader_modifier.cpp @hanamaru
 rosen/modules/render_service_client/core/modifier_ng/background/rs_background_ng_shader_modifier.h @hanamaru
@@ -103,47 +103,47 @@ rosen/modules/render_service_client/core/modifier_ng/background/rs_background_sh
 rosen/modules/render_service_client/core/modifier_ng/foreground/rs_foreground_shader_modifier.cpp @hanamaru
 rosen/modules/render_service_client/core/modifier_ng/foreground/rs_foreground_shader_modifier.h @hanamaru
 
-rosen/modules/render_service_base/include/modifier/ @xiaojianfeng_jeffery
+rosen/modules/render_service_base/include/modifier/ @uhappy-jun
 
-rosen/modules/render_service_base/include/modifier_ng/ @xiaojianfeng_jeffery
+rosen/modules/render_service_base/include/modifier_ng/ @uhappy-jun
 
 rosen/modules/render_service_base/include/modifier_ng/appearance/ @hanamaru
-rosen/modules/render_service_base/include/modifier_ng/appearance/rs_alpha_render_modifier.h @xiaojianfeng_jeffery
-rosen/modules/render_service_base/include/modifier_ng/appearance/rs_border_render_modifier.h @xiaojianfeng_jeffery
-rosen/modules/render_service_base/include/modifier_ng/appearance/rs_hdr_brightness_render_modifier.h @xiaojianfeng_jeffery
-rosen/modules/render_service_base/include/modifier_ng/appearance/rs_mask_render_modifier.h @xiaojianfeng_jeffery
-rosen/modules/render_service_base/include/modifier_ng/appearance/rs_outline_render_modifier.h @xiaojianfeng_jeffery
-rosen/modules/render_service_base/include/modifier_ng/appearance/rs_shadow_render_modifier.h @xiaojianfeng_jeffery
-rosen/modules/render_service_base/include/modifier_ng/appearance/rs_visibility_render_modifier.h @xiaojianfeng_jeffery
+rosen/modules/render_service_base/include/modifier_ng/appearance/rs_alpha_render_modifier.h @uhappy-jun
+rosen/modules/render_service_base/include/modifier_ng/appearance/rs_border_render_modifier.h @uhappy-jun
+rosen/modules/render_service_base/include/modifier_ng/appearance/rs_hdr_brightness_render_modifier.h @uhappy-jun
+rosen/modules/render_service_base/include/modifier_ng/appearance/rs_mask_render_modifier.h @uhappy-jun
+rosen/modules/render_service_base/include/modifier_ng/appearance/rs_outline_render_modifier.h @uhappy-jun
+rosen/modules/render_service_base/include/modifier_ng/appearance/rs_shadow_render_modifier.h @uhappy-jun
+rosen/modules/render_service_base/include/modifier_ng/appearance/rs_visibility_render_modifier.h @uhappy-jun
 
 rosen/modules/render_service_base/include/modifier_ng/background/rs_background_ng_shader_render_modifier.h @hanamaru
 rosen/modules/render_service_base/include/modifier_ng/background/rs_background_shader_render_modifier.h @hanamaru
 rosen/modules/render_service_base/include/modifier_ng/foreground/rs_foreground_shader_render_modifier.h @hanamaru
 
-rosen/modules/render_service_base/src/modifier_ng/ @xiaojianfeng_jeffery
+rosen/modules/render_service_base/src/modifier_ng/ @uhappy-jun
 
 rosen/modules/render_service_base/src/modifier_ng/appearance/ @hanamaru
-rosen/modules/render_service_base/src/modifier_ng/appearance/rs_alpha_render_modifier.cpp @xiaojianfeng_jeffery
-rosen/modules/render_service_base/src/modifier_ng/appearance/rs_border_render_modifier.cpp @xiaojianfeng_jeffery
-rosen/modules/render_service_base/src/modifier_ng/appearance/rs_hdr_brightness_render_modifier.cpp @xiaojianfeng_jeffery
-rosen/modules/render_service_base/src/modifier_ng/appearance/rs_mask_render_modifier.cpp @xiaojianfeng_jeffery
-rosen/modules/render_service_base/src/modifier_ng/appearance/rs_outline_render_modifier.cpp @xiaojianfeng_jeffery
-rosen/modules/render_service_base/src/modifier_ng/appearance/rs_shadow_render_modifier.cpp @xiaojianfeng_jeffery
-rosen/modules/render_service_base/src/modifier_ng/appearance/rs_visibility_render_modifier.cpp @xiaojianfeng_jeffery
+rosen/modules/render_service_base/src/modifier_ng/appearance/rs_alpha_render_modifier.cpp @uhappy-jun
+rosen/modules/render_service_base/src/modifier_ng/appearance/rs_border_render_modifier.cpp @uhappy-jun
+rosen/modules/render_service_base/src/modifier_ng/appearance/rs_hdr_brightness_render_modifier.cpp @uhappy-jun
+rosen/modules/render_service_base/src/modifier_ng/appearance/rs_mask_render_modifier.cpp @uhappy-jun
+rosen/modules/render_service_base/src/modifier_ng/appearance/rs_outline_render_modifier.cpp @uhappy-jun
+rosen/modules/render_service_base/src/modifier_ng/appearance/rs_shadow_render_modifier.cpp @uhappy-jun
+rosen/modules/render_service_base/src/modifier_ng/appearance/rs_visibility_render_modifier.cpp @uhappy-jun
 
 rosen/modules/render_service_base/src/modifier_ng/background/rs_background_ng_shader_render_modifier.cpp @hanamaru
 rosen/modules/render_service_base/src/modifier_ng/background/rs_background_shader_render_modifier.cpp @hanamaru
 rosen/modules/render_service_base/src/modifier_ng/foreground/rs_foreground_shader_render_modifier.cpp @hanamaru
 
-rosen/modules/render_service_base/include/property/ @xiaojianfeng_jeffery
+rosen/modules/render_service_base/include/property/ @uhappy-jun
 rosen/modules/render_service_base/include/property/rs_color_picker_def.h @hanamaru
 rosen/modules/render_service_base/include/property/rs_point_light_manager.h @hanamaru
 
-rosen/modules/render_service_base/src/property/ @xiaojianfeng_jeffery
+rosen/modules/render_service_base/src/property/ @uhappy-jun
 rosen/modules/render_service_base/src/property/rs_point_light_manager.cpp @hanamaru
 
-rosen/modules/render_service_base/include/drawable/ @xiaojianfeng_jeffery
-rosen/modules/render_service_base/src/drawable/ @xiaojianfeng_jeffery
+rosen/modules/render_service_base/include/drawable/ @uhappy-jun
+rosen/modules/render_service_base/src/drawable/ @uhappy-jun
 rosen/modules/render_service_base/include/drawable/rs_color_picker_drawable.h @hanamaru
 rosen/modules/render_service_base/src/drawable/rs_color_picker_drawable.cpp @hanamaru
 rosen/modules/render_service_base/include/drawable/rs_shader_drawable.h @hanamaru
@@ -160,12 +160,12 @@ rosen/modules/render_service_base/src/effect/ @hanamaru
 rosen/modules/render_service_base/include/render/ @hanamaru
 rosen/modules/render_service_base/src/render/ @hanamaru
 
-rosen/modules/render_service_base/src/render/rs_image_base.cpp @xiaojianfeng_jeffery
-rosen/modules/render_service_base/src/render/rs_image_cache.cpp @xiaojianfeng_jeffery
-rosen/modules/render_service_base/src/render/rs_image.cpp @xiaojianfeng_jeffery
-rosen/modules/render_service_base/include/render/rs_image_base.h @xiaojianfeng_jeffery
-rosen/modules/render_service_base/include/render/rs_image_cache.h @xiaojianfeng_jeffery
-rosen/modules/render_service_base/include/render/rs_image.h @xiaojianfeng_jeffery
+rosen/modules/render_service_base/src/render/rs_image_base.cpp @uhappy-jun
+rosen/modules/render_service_base/src/render/rs_image_cache.cpp @uhappy-jun
+rosen/modules/render_service_base/src/render/rs_image.cpp @uhappy-jun
+rosen/modules/render_service_base/include/render/rs_image_base.h @uhappy-jun
+rosen/modules/render_service_base/include/render/rs_image_cache.h @uhappy-jun
+rosen/modules/render_service_base/include/render/rs_image.h @uhappy-jun
 
 [effect_feature]
 rosen/modules/render_service_base/src/feature/behind_window_filter/ @hanamaru
@@ -258,14 +258,14 @@ rosen/modules/render_service/core/pipeline/buffer_manager/rs_buffer_manager.cpp 
 rosen/modules/render_service/core/pipeline/buffer_manager/rs_buffer_manager.h @lipeng123s
 
 [ut_test_ui]
-rosen/test/render_service/render_service_client/unittest/ui/rs_canvas_callback_router_test.cpp @xiaojianfeng_jeffery
-rosen/test/render_service/render_service_client/unittest/ui/rs_canvas_drawing_node_test.cpp @xiaojianfeng_jeffery
-rosen/test/render_service/render_service_client/unittest/ui/rs_canvas_node_test.cpp @xiaojianfeng_jeffery
-rosen/test/render_service/render_service_client/unittest/ui/rs_node_dump_test.cpp @xiaojianfeng_jeffery
-rosen/test/render_service/render_service_client/unittest/ui/rs_node_test_2.cpp @xiaojianfeng_jeffery
-rosen/test/render_service/render_service_client/unittest/ui/rs_node_test.cpp @xiaojianfeng_jeffery
-rosen/test/render_service/render_service_client/unittest/ui/rs_root_node_test.cpp @xiaojianfeng_jeffery
-rosen/test/render_service/render_service_client/unittest/ui/rs_surface_node_test.cpp @xiaojianfeng_jeffery
+rosen/test/render_service/render_service_client/unittest/ui/rs_canvas_callback_router_test.cpp @zhangxiangwei8
+rosen/test/render_service/render_service_client/unittest/ui/rs_canvas_drawing_node_test.cpp @zhangxiangwei8
+rosen/test/render_service/render_service_client/unittest/ui/rs_canvas_node_test.cpp @zhangxiangwei8
+rosen/test/render_service/render_service_client/unittest/ui/rs_node_dump_test.cpp @zhangxiangwei8
+rosen/test/render_service/render_service_client/unittest/ui/rs_node_test_2.cpp @zhangxiangwei8
+rosen/test/render_service/render_service_client/unittest/ui/rs_node_test.cpp @zhangxiangwei8
+rosen/test/render_service/render_service_client/unittest/ui/rs_root_node_test.cpp @zhangxiangwei8
+rosen/test/render_service/render_service_client/unittest/ui/rs_surface_node_test.cpp @zhangxiangwei8
 rosen/test/render_service/render_service_client/unittest/ui/rs_ui_context_test.cpp.cpp @chuchengcheng
 rosen/test/render_service/render_service_client/unittest/ui/rs_ui_director_test.cpp.cpp @chuchengcheng
 

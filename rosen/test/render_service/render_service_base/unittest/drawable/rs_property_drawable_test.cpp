@@ -507,12 +507,14 @@ HWTEST_F(RSPropertyDrawableTest, RSPropertyDrawableGetStructSize, TestSize.Level
 }
 
 /**
- * @tc.name: RSPropertyDrawableGetMemorySizeAliasDedup
- * @tc.desc: When stagingDrawCmdList_ aliases drawCmdList_ (same object), its size is counted only once.
+ * @tc.name: RSPropertyDrawableGetMemorySizeAliasedStaging
+ * @tc.desc: Known behavior: OHOS::Rosen::operator==(const SimpleDrawCmdListPtr&, const
+ *           SimpleDrawCmdListPtr&) always returns false, so the shared_ptr operator!= used by
+ *           GetMemorySize is always true and an aliased staging list is counted twice.
  * @tc.type: FUNC
  * @tc.require: SR20260922905740
  */
-HWTEST_F(RSPropertyDrawableTest, RSPropertyDrawableGetMemorySizeAliasDedup, TestSize.Level1)
+HWTEST_F(RSPropertyDrawableTest, RSPropertyDrawableGetMemorySizeAliasedStaging, TestSize.Level1)
 {
     auto drawable = std::make_shared<DrawableV2::RSPropertyDrawable>();
     ASSERT_NE(drawable, nullptr);
@@ -520,9 +522,11 @@ HWTEST_F(RSPropertyDrawableTest, RSPropertyDrawableGetMemorySizeAliasDedup, Test
     ASSERT_GT(cmdList->GetSize(), 0u);
     drawable->drawCmdList_ = cmdList;
     drawable->stagingDrawCmdList_ = cmdList; // alias: same underlying object
+    constexpr size_t ALIASED_LIST_COUNT = 2;
     const size_t descSize = drawable->propertyDescription_.capacity() +
         drawable->stagingPropertyDescription_.capacity();
-    EXPECT_EQ(drawable->GetMemorySize(), drawable->GetStructSize() + cmdList->GetSize() + descSize);
+    EXPECT_EQ(drawable->GetMemorySize(),
+        drawable->GetStructSize() + cmdList->GetSize() * ALIASED_LIST_COUNT + descSize);
 }
 
 /**

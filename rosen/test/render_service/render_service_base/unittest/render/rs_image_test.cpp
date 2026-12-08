@@ -21,6 +21,7 @@
 #include "skia_canvas.h"
 #include "skia_surface.h"
 
+#include "utils/data.h"
 #include "draw/surface.h"
 #include "feature/image_detail_enhancer/rs_image_detail_enhancer_thread.h"
 #include "render/rs_image.h"
@@ -2072,6 +2073,43 @@ HWTEST_F(RSImageTest, CalcRepeatBounds_EdgeCaseOnePixelOverflow, TestSize.Level1
     EXPECT_EQ(maxX, 1);
     EXPECT_EQ(minY, 0);
     EXPECT_EQ(maxY, 1);
+}
+
+namespace {
+constexpr size_t MEMORY_COMPRESS_DATA_SIZE = 256;
+} // namespace
+
+/**
+ * @tc.name: RSImageGetMemorySize001
+ * @tc.desc: GetMemorySize counts the radius_ capacity and compressData_ payload; the
+ *           pixel map only contributes its bytes for HEAP_ALLOC/DEFAULT allocators.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSImageTest, RSImageGetMemorySize001, TestSize.Level1)
+{
+    auto rsImage = std::make_shared<RSImage>();
+    const size_t baseSize = sizeof(RSImage) + rsImage->radius_.capacity() * sizeof(Drawing::Point);
+    EXPECT_EQ(rsImage->GetMemorySize(), baseSize);
+ 
+    std::vector<uint8_t> compressBuffer(MEMORY_COMPRESS_DATA_SIZE, 0);
+    auto data = std::make_shared<Drawing::Data>();
+    ASSERT_TRUE(data->BuildWithCopy(compressBuffer.data(), compressBuffer.size()));
+    rsImage->compressData_ = data;
+    EXPECT_EQ(rsImage->GetMemorySize(), baseSize + data->GetSize());
+ 
+    auto pixelMap = std::make_shared<OHOS::Media::PixelMap>();
+    rsImage->pixelMap_ = pixelMap;
+    pixelMap->allocatorType_ = OHOS::Media::AllocatorType::DMA_ALLOC;
+    EXPECT_EQ(rsImage->GetMemorySize(), baseSize + data->GetSize());
+    pixelMap->allocatorType_ = OHOS::Media::AllocatorType::SHARE_MEM_ALLOC;
+    EXPECT_EQ(rsImage->GetMemorySize(), baseSize + data->GetSize());
+    pixelMap->allocatorType_ = OHOS::Media::AllocatorType::HEAP_ALLOC;
+    EXPECT_EQ(rsImage->GetMemorySize(), baseSize + data->GetSize() +
+        static_cast<size_t>(pixelMap->GetByteCount()));
+    pixelMap->allocatorType_ = OHOS::Media::AllocatorType::DEFAULT;
+    EXPECT_EQ(rsImage->GetMemorySize(), baseSize + data->GetSize() +
+        static_cast<size_t>(pixelMap->GetByteCount()));
 }
 
 /**

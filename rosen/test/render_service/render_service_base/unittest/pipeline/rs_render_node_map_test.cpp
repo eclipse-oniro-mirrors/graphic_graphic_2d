@@ -999,6 +999,153 @@ HWTEST_F(RSRenderNodeMapTest, GetProtectiveSolidNodeMapSize002, TestSize.Level1)
 }
 
 /**
+ * @tc.name: GetSurfaceNodeMapSize001
+ * @tc.desc: Test GetSurfaceNodeMapSize with empty surfaceNodeMap_
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeMapTest, GetSurfaceNodeMapSize001, TestSize.Level1)
+{
+    RSRenderNodeMap rsRenderNodeMap;
+    // constructor adds the animation fallback node into renderNodeMap_ only, not surfaceNodeMap_
+    EXPECT_EQ(rsRenderNodeMap.GetSurfaceNodeMapSize(), 0u);
+    EXPECT_EQ(rsRenderNodeMap.GetSize(), 1u);
+}
+
+/**
+ * @tc.name: GetSurfaceNodeMapSize002
+ * @tc.desc: Test GetSurfaceNodeMapSize counts SURFACE_NODE registrations only
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeMapTest, GetSurfaceNodeMapSize002, TestSize.Level1)
+{
+    RSRenderNodeMap rsRenderNodeMap;
+    constexpr pid_t pid = 1;
+    constexpr NodeId surfaceId = (static_cast<NodeId>(pid) << 32) | 1;
+    constexpr NodeId renderId = (static_cast<NodeId>(pid) << 32) | 2;
+    constexpr NodeId screenNodeId = (static_cast<NodeId>(pid) << 32) | 3;
+    constexpr NodeId canvasDrawingId = (static_cast<NodeId>(pid) << 32) | 4;
+    constexpr NodeId logicalDisplayId = (static_cast<NodeId>(pid) << 32) | 5;
+
+    // non-surface node types are not counted by GetSurfaceNodeMapSize
+    EXPECT_TRUE(rsRenderNodeMap.RegisterRenderNode(std::make_shared<RSRenderNode>(renderId)));
+    EXPECT_EQ(rsRenderNodeMap.GetSurfaceNodeMapSize(), 0u);
+    EXPECT_TRUE(rsRenderNodeMap.RegisterRenderNode(std::make_shared<RSScreenRenderNode>(screenNodeId, 1, context)));
+    EXPECT_EQ(rsRenderNodeMap.GetSurfaceNodeMapSize(), 0u);
+    EXPECT_TRUE(rsRenderNodeMap.RegisterRenderNode(std::make_shared<RSCanvasDrawingRenderNode>(canvasDrawingId)));
+    EXPECT_EQ(rsRenderNodeMap.GetSurfaceNodeMapSize(), 0u);
+    RSDisplayNodeConfig displayConfig;
+    EXPECT_TRUE(rsRenderNodeMap.RegisterRenderNode(
+        std::make_shared<RSLogicalDisplayRenderNode>(logicalDisplayId, displayConfig)));
+    EXPECT_EQ(rsRenderNodeMap.GetSurfaceNodeMapSize(), 0u);
+
+    // SURFACE_NODE registration is counted
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
+    EXPECT_TRUE(rsRenderNodeMap.RegisterRenderNode(surfaceNode));
+    EXPECT_EQ(rsRenderNodeMap.GetSurfaceNodeMapSize(), 1u);
+
+    // duplicate registration is rejected and does not change the size
+    EXPECT_FALSE(rsRenderNodeMap.RegisterRenderNode(surfaceNode));
+    EXPECT_EQ(rsRenderNodeMap.GetSurfaceNodeMapSize(), 1u);
+}
+
+/**
+ * @tc.name: GetSurfaceNodeMapSize003
+ * @tc.desc: Test GetSurfaceNodeMapSize after UnregisterRenderNode
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeMapTest, GetSurfaceNodeMapSize003, TestSize.Level1)
+{
+    RSRenderNodeMap rsRenderNodeMap;
+    constexpr pid_t pid = 1;
+    constexpr NodeId surfaceId = (static_cast<NodeId>(pid) << 32) | 1;
+    constexpr NodeId otherSurfaceId = (static_cast<NodeId>(pid) << 32) | 2;
+
+    EXPECT_TRUE(rsRenderNodeMap.RegisterRenderNode(std::make_shared<RSSurfaceRenderNode>(surfaceId)));
+    EXPECT_TRUE(rsRenderNodeMap.RegisterRenderNode(std::make_shared<RSSurfaceRenderNode>(otherSurfaceId)));
+    EXPECT_EQ(rsRenderNodeMap.GetSurfaceNodeMapSize(), 2u);
+
+    rsRenderNodeMap.UnregisterRenderNode(surfaceId);
+    EXPECT_EQ(rsRenderNodeMap.GetSurfaceNodeMapSize(), 1u);
+
+    // unregistering an unknown id keeps the size unchanged
+    rsRenderNodeMap.UnregisterRenderNode(otherSurfaceId + 1);
+    EXPECT_EQ(rsRenderNodeMap.GetSurfaceNodeMapSize(), 1u);
+}
+
+/**
+ * @tc.name: GetSurfaceNodeMapSize004
+ * @tc.desc: Test GetSurfaceNodeMapSize after FilterNodeByPid
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeMapTest, GetSurfaceNodeMapSize004, TestSize.Level1)
+{
+    RSRenderNodeMap rsRenderNodeMap;
+    constexpr pid_t pid1 = 1;
+    constexpr pid_t pid2 = 2;
+    constexpr NodeId surfaceId1 = (static_cast<NodeId>(pid1) << 32) | 1;
+    constexpr NodeId surfaceId1Another = (static_cast<NodeId>(pid1) << 32) | 2;
+    constexpr NodeId surfaceId2 = (static_cast<NodeId>(pid2) << 32) | 1;
+
+    EXPECT_TRUE(rsRenderNodeMap.RegisterRenderNode(std::make_shared<RSSurfaceRenderNode>(surfaceId1)));
+    EXPECT_TRUE(rsRenderNodeMap.RegisterRenderNode(std::make_shared<RSSurfaceRenderNode>(surfaceId1Another)));
+    EXPECT_TRUE(rsRenderNodeMap.RegisterRenderNode(std::make_shared<RSSurfaceRenderNode>(surfaceId2)));
+    EXPECT_EQ(rsRenderNodeMap.GetSurfaceNodeMapSize(), 3u);
+
+    // only surface nodes of the given pid are removed
+    rsRenderNodeMap.FilterNodeByPid(pid1, true);
+    EXPECT_EQ(rsRenderNodeMap.GetSurfaceNodeMapSize(), 1u);
+}
+
+/**
+ * @tc.name: GetSurfaceNodeMapSize005
+ * @tc.desc: Test GetSurfaceNodeMapSize after DestroyTokenNode
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeMapTest, GetSurfaceNodeMapSize005, TestSize.Level1)
+{
+    RSRenderNodeMap rsRenderNodeMap;
+    constexpr pid_t pid = 1;
+    constexpr uint64_t token = 1;
+    constexpr NodeId selfDrawingId = (static_cast<NodeId>(pid) << 32) | 1;
+    constexpr NodeId defaultId = (static_cast<NodeId>(pid) << 32) | 2;
+
+    // self drawing node with matching token is erased by DestroyTokenNode
+    RSSurfaceRenderNodeConfig selfDrawingConfig = {
+        .id = selfDrawingId, .nodeType = RSSurfaceNodeType::SELF_DRAWING_NODE };
+    auto selfDrawingNode = std::make_shared<RSSurfaceRenderNode>(selfDrawingConfig);
+    selfDrawingNode->SetUIContextToken(token);
+    EXPECT_TRUE(rsRenderNodeMap.RegisterRenderNode(selfDrawingNode));
+    // default node is not self drawing type, so it is kept
+    EXPECT_TRUE(rsRenderNodeMap.RegisterRenderNode(std::make_shared<RSSurfaceRenderNode>(defaultId)));
+    EXPECT_EQ(rsRenderNodeMap.GetSurfaceNodeMapSize(), 2u);
+
+    rsRenderNodeMap.DestroyTokenNode(pid, token);
+    EXPECT_EQ(rsRenderNodeMap.GetSurfaceNodeMapSize(), 1u);
+}
+
+/**
+ * @tc.name: GetSurfaceNodeMapSize006
+ * @tc.desc: Test GetSurfaceNodeMapSize with resident surface node counted once
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeMapTest, GetSurfaceNodeMapSize006, TestSize.Level1)
+{
+    RSRenderNodeMap rsRenderNodeMap;
+    constexpr pid_t pid = 1;
+    constexpr NodeId nodeId = (static_cast<NodeId>(pid) << 32) | 1;
+    RSSurfaceRenderNodeConfig config = {
+        .id = nodeId,
+        .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE,
+        .surfaceWindowType = SurfaceWindowType::SCB_DESKTOP,
+    };
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config);
+    EXPECT_TRUE(rsRenderNodeMap.RegisterRenderNode(surfaceNode));
+    // resident surface node is stored in both maps but counted once by GetSurfaceNodeMapSize
+    ASSERT_FALSE(rsRenderNodeMap.GetResidentSurfaceNodeMap().empty());
+    EXPECT_EQ(rsRenderNodeMap.GetSurfaceNodeMapSize(), 1u);
+}
+
+/**
  * @tc.name: TraverseProtectiveSolidNodes001
  * @tc.desc: Test TraverseProtectiveSolidNodes with empty map
  * @tc.type: FUNC

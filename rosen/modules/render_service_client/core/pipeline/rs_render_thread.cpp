@@ -17,14 +17,13 @@
 
 #include <cstdint>
 
-#include "delegate/rs_functional_delegate.h"
-#include "rs_frame_report.h"
 #include "rs_trace.h"
 #include "sandbox_utils.h"
 
 #include "animation/rs_animation_fraction.h"
 #include "command/rs_surface_node_command.h"
 #include "common/rs_background_thread.h"
+#include "delegate/rs_functional_delegate.h"
 #include "pipeline/rs_draw_cmd.h"
 #include "pipeline/rs_draw_cmd_list.h"
 #include "pipeline/rs_node_map.h"
@@ -39,6 +38,7 @@
 #include "render/rs_image_cache.h"
 #include "render/rs_typeface_cache.h"
 #include "render_context/shader_cache.h"
+#include "rs_frame_report.h"
 #include "text/font_event_callback.h"
 #include "transaction/rs_render_service_client.h"
 #include "ui/rs_surface_extractor.h"
@@ -139,10 +139,8 @@ RSRenderThread::RSRenderThread()
 #endif
         prevTimestamp_ = timestamp_;
         ProcessCommands();
-#ifdef RS_ENABLE_GPU
         ROSEN_LOGD("RSRenderThread DrawFrame(%{public}" PRIu64 ") in %{public}s",
             prevTimestamp_, renderContext_ ? "GPU" : "CPU");
-#endif
         Animate(prevTimestamp_);
         Render();
         SendCommands();
@@ -612,9 +610,9 @@ void RSRenderThread::Render()
     ResetHighContrastChanged();
     rootNode->Prepare(visitor_);
     rootNode->Process(visitor_);
+    isOverDrawEnabledOfLastFrame_ = isOverDrawEnabledOfCurFrame_;
     DrawableV2::RSRenderNodeDrawableAdapter::ClearResource();
     RSSurfaceBufferCallbackManager::Instance().RunSurfaceBufferCallback();
-    isOverDrawEnabledOfLastFrame_ = isOverDrawEnabledOfCurFrame_;
     ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
 }
 

@@ -517,5 +517,28 @@ HWTEST_F(RSNodeMemorySnapshotCollectorTest, FormatAsText_DrawableDetailHolderAnd
     EXPECT_NE(out.find("holder=drawableVec_"), std::string::npos);
 }
 
+/**
+ * @tc.name: Collect_ZeroIdChild_Skipped
+ * @tc.desc: A child whose collected nodeId is 0 is not attached to the tree (children empty, childCount 0).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSNodeMemorySnapshotCollectorTest, Collect_ZeroIdChild_Skipped, TestSize.Level1)
+{
+    constexpr NodeId parentId = 1000;
+    constexpr NodeId zeroChildId = 0;
+    RSNodeMemorySnapshotCollector collector;
+    auto root = std::make_shared<RSRenderNode>(parentId);
+    auto zeroChild = std::make_shared<RSRenderNode>(zeroChildId);
+    root->AddChild(zeroChild);
+    ASSERT_EQ(root->GetChildrenList().size(), 1u);
+ 
+    auto info = collector.Collect(root, RSNodeMemorySnapshotCollector::DumpDimension::SUBTREE);
+ 
+    EXPECT_EQ(info.nodeId, parentId);
+    EXPECT_EQ(info.childCount, 0u);
+    EXPECT_TRUE(info.children.empty());
+    EXPECT_EQ(info.subtreeTotalSize, info.GetSelfTotal());
+}
 } // namespace Rosen
 } // namespace OHOS

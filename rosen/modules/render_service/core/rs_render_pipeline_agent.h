@@ -246,6 +246,8 @@ public:
     bool UnRegisterSurfaceNodeBufferReleaseListener(pid_t pid);
     bool CleanDelegateModeBufferCmd(NodeId id, pid_t pid);
 
+    ErrCode TriggerImmediateCleanup(pid_t targetPid);
+
 #ifdef RS_MODIFIERS_DRAW_ENABLE
     sptr<Surface> CreateCanvasDrawingNodeSurface(NodeId nodeId, pid_t remotePid);
     void ReleaseCanvasDrawingNodeSurface(NodeId nodeId, pid_t remotePid);

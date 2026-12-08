@@ -79,9 +79,11 @@ private:
     // Reset and update children node's info like outOfParent and isRemoveChild
     void ResetAndPrepareChildrenNode(RSRenderNode& node, std::shared_ptr<RSBaseRenderNode> nodeParent);
     void ProcessSurfaceViewInRT(RSSurfaceRenderNode& node);
+#ifdef ROSEN_OHOS
     Drawing::Matrix CacRotationFromTransformType(GraphicTransformType transform, RectF& bounds);
     GraphicTransformType GetFlipTransform(GraphicTransformType transform);
     void FlipMatrix(GraphicTransformType transform, Drawing::Matrix& matrix, const RectF& bounds);
+#endif
 
     void ProcessShadowFirst(RSRenderNode& node);
 
@@ -104,8 +106,10 @@ private:
     RectF surfaceNodeParentBoundsRect_;
     std::vector<NodeId> childSurfaceNodeIds_;
     Drawing::Matrix parentSurfaceNodeMatrix_;
+#ifndef RS_ENABLE_UNI_RENDER
     // record parent surfaceNode to update absMatrix
     std::shared_ptr<RSRenderNode> parentSurfaceNode_ = nullptr;
+#endif
     std::optional<Drawing::RectI> effectRegion_ = std::nullopt;
     std::vector<std::shared_ptr<Drawing::DrawCmdList>> drawCmdListVector_;
 

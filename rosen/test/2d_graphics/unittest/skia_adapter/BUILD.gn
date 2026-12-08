@@ -24,6 +24,7 @@ if (!defined(graphic_2d_ext_feature_enable_ddgr) ||
     sources = [
       "$graphic_2d_root/rosen/modules/2d_graphics/src/drawing/engine_adapter/skia_adapter/skia_mask_filter.cpp",
       "$graphic_2d_root/rosen/modules/2d_graphics/src/drawing/engine_adapter/skia_adapter/skia_picture.cpp",
+      "$graphic_2d_root/rosen/modules/2d_graphics/src/drawing/engine_adapter/skia_adapter/skia_prim_list.cpp",
       "skia_bitmap_test.cpp",
       "skia_canvas_autocache_test.cpp",
       "skia_canvas_test.cpp",
@@ -49,6 +50,7 @@ if (!defined(graphic_2d_ext_feature_enable_ddgr) ||
       "skia_path_test.cpp",
       "skia_picture_test.cpp",
       "skia_pixmap_test.cpp",
+      "skia_prim_list_test.cpp",
       "skia_region_test.cpp",
       "skia_runtime_blender_builder_test.cpp",
       "skia_runtime_effect_test.cpp",

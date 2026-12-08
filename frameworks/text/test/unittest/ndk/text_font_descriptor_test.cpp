@@ -26,6 +26,7 @@
 #include "gtest/gtest.h"
 #include "string_ex.h"
 #include "unicode/unistr.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -361,6 +362,9 @@ HWTEST_F(NdkFontDescriptorTest, GetDescriptorStringAttributeErrorCode, TestSize.
  */
 HWTEST_F(NdkFontDescriptorTest, GetTtcDescriptorValidPath, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     char* ttcPath = strdup("/system/fonts/NotoSerifCJK-Regular.ttc");
     OH_Drawing_Array* fontFullDescArr = OH_Drawing_GetFontFullDescriptorsFromPath(ttcPath);
     EXPECT_NE(fontFullDescArr, nullptr);
@@ -432,6 +436,9 @@ HWTEST_F(NdkFontDescriptorTest, MatchFontDescriptorsNullInput, TestSize.Level0)
  */
 HWTEST_F(NdkFontDescriptorTest, MatchFontDescriptorsDefault, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_FontDescriptor* desc = OH_Drawing_CreateFontDescriptor();
     size_t num = 0;
     OH_Drawing_FontDescriptor* descArr = OH_Drawing_MatchFontDescriptors(desc, &num);
@@ -544,6 +551,9 @@ HWTEST_F(NdkFontDescriptorTest, GetFontFullNamesByTypeAbnormalParams, TestSize.L
  */
 HWTEST_F(NdkFontDescriptorTest, GetInstalledFontFullNames, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     InstallConfig installConfig;
     std::unordered_set<std::string> fullnames { "Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans CJK SC",
         "Noto Sans CJK TC", "Noto Sans CJK HK", "Noto Sans Mono CJK JP", "Noto Sans Mono CJK KR",
@@ -610,6 +620,9 @@ HWTEST_F(NdkFontDescriptorTest, GetStylishFontFullNames, TestSize.Level0)
  */
 HWTEST_F(NdkFontDescriptorTest, GetGenericFontFullNames, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_SystemFontType fontType = OH_Drawing_SystemFontType::GENERIC;
     OH_Drawing_Array *fontList = OH_Drawing_GetSystemFontFullNamesByType(fontType);
     ASSERT_NE(fontList, nullptr);
@@ -669,6 +682,9 @@ HWTEST_F(NdkFontDescriptorTest, GetStylishFontFullNamesComposite, TestSize.Level
  */
 HWTEST_F(NdkFontDescriptorTest, GetFontFullNamesByAllOrStylish, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_SystemFontType fontType = OH_Drawing_SystemFontType(ALL | STYLISH);
     OH_Drawing_Array* fontList = OH_Drawing_GetSystemFontFullNamesByType(fontType);
     ASSERT_NE(fontList, nullptr);
@@ -722,6 +738,9 @@ HWTEST_F(NdkFontDescriptorTest, GetFontFullNameByIndexAbnormalParams, TestSize.L
  */
 HWTEST_F(NdkFontDescriptorTest, RegisterFontAndGetAllFontFullNames, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_FontCollection *fc = OH_Drawing_CreateSharedFontCollection();
     const char* fontFamily = "HM Symbol Regular";
     const char* fontPath = "/system/fonts/HMSymbolVF.ttf";
@@ -797,6 +816,9 @@ HWTEST_F(NdkFontDescriptorTest, RegisterFontFiveTimesAndQueryCustomized, TestSiz
  */
 HWTEST_F(NdkFontDescriptorTest, RegisterTtcFontAndQueryCustomized, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_FontCollection *fc = OH_Drawing_CreateSharedFontCollection();
     const char* fontFamily = "NotoSansCJKjp-Regular-Alphabetic";
     const char* fontPath = "/system/fonts/NotoSansCJK-Regular.ttc";

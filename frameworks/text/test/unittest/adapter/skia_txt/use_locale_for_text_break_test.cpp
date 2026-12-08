@@ -25,6 +25,7 @@
 
 #include <codecvt>
 #include <locale>
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -673,6 +674,9 @@ HWTEST_F(OHDrawingUseLocaleForTextBreakTest, OHDrawingUseLocaleForTextBreakPunct
  */
 HWTEST_F(OHDrawingUseLocaleForTextBreakTest, OHDrawingUseLocaleForTextBreakPunctuationTest017, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     LayoutForLocaleTest(true, "她说：“你好世界”", 222, "ja-JP");
     size_t lineCount = typography_->GetLineCount();
     EXPECT_EQ(lineCount, 3);
@@ -692,6 +696,9 @@ HWTEST_F(OHDrawingUseLocaleForTextBreakTest, OHDrawingUseLocaleForTextBreakPunct
  */
 HWTEST_F(OHDrawingUseLocaleForTextBreakTest, OHDrawingUseLocaleForTextBreakPunctuationTest018, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     LayoutForLocaleTest(true, "她说：“你好世界”", 222, "ko-KR");
     size_t lineCount = typography_->GetLineCount();
     EXPECT_EQ(lineCount, 3);

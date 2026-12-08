@@ -506,6 +506,12 @@ public:
     void SetOnRenderProcessDiedCallback(const std::function<void()>& callback);
 
     /**
+     * @brief Enable or disable delayed cleanup for render resources.
+     * @param enabled true to enable delayed cleanup, false to disable.
+     */
+    void SetRenderDelayedCleanupEnabled(bool enabled);
+
+    /**
      * @brief Set surfaceNode delegate mode flag
      * @param id nodeId.
      * @param isDelegateMode Indicates whether enable.

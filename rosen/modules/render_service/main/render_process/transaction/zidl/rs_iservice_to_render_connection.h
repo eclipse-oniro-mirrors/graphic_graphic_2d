@@ -142,6 +142,7 @@ public:
         bool enforceQuota) = 0;
     virtual void ForceRefreshOneFrameWithNextVSync() = 0;
     virtual void SetCacheEnabledForRotation(bool enabled) = 0;
+    virtual ErrCode TriggerImmediateCleanup(pid_t targetPid) = 0;
 
     virtual int32_t SendTransfer(const std::shared_ptr<RSIpcTransferBase>& transfer) = 0;
 

@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 #include <parameter.h>
 #include <parameters.h>
+#include <string>
 #include <unistd.h>
 
 #include "param/sys_param.h"
@@ -353,6 +354,22 @@ HWTEST_F(RSSystemPropertiesTest, GetDrawMirrorCacheImageEnabled, TestSize.Level1
 HWTEST_F(RSSystemPropertiesTest, GetPixelmapDfxEnabled, TestSize.Level1)
 {
     ASSERT_FALSE(RSSystemProperties::GetPixelmapDfxEnabled());
+}
+
+/**
+ * @tc.name: GetColorPickerDumpEnabled
+ * @tc.desc: GetColorPickerDumpEnabled Test
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSSystemPropertiesTest, GetColorPickerDumpEnabled, TestSize.Level1)
+{
+    const std::string key = "persist.rosen.colorpicker.dump.enabled";
+    const std::string origin = system::GetParameter(key, "0");
+    system::SetParameter(key, "1");
+    EXPECT_TRUE(RSSystemProperties::GetColorPickerDumpEnabled());
+    system::SetParameter(key, "0");
+    EXPECT_FALSE(RSSystemProperties::GetColorPickerDumpEnabled());
+    system::SetParameter(key, origin);
 }
 
 /**

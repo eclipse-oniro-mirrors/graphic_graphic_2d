@@ -561,6 +561,12 @@ bool RSUniRenderThread::GetHasLppVideo() const
     return renderThreadParams ? renderThreadParams->GetHasLppVideo() : false;
 }
 
+bool RSUniRenderThread::GetDvsyncNeedSkipRsCommitDelay() const
+{
+    auto& renderThreadParams = GetRSRenderThreadParams();
+    return renderThreadParams ? renderThreadParams->GetDvsyncNeedSkipRsCommitDelay() : false;
+}
+
 uint32_t RSUniRenderThread::GetPendingScreenRefreshRate() const
 {
     auto& renderThreadParams = GetRSRenderThreadParams();

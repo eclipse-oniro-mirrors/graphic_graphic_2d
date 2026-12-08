@@ -2282,6 +2282,7 @@ void RSMainThread::ConsumeAndUpdateAllNodes()
             }
         };
     }
+    RS_TRACE_NAME_FMT("TraverseSurfaceNodes size:%" PRIu64, nodeMap.GetSurfaceNodeMapSize());
     nodeMap.TraverseSurfaceNodes(consumeAndUpdateNode_);
     auto surfaceFpsOpList = GetSurfaceFpsOpList();
     pipelineParam_.SurfaceFpsOpNum = static_cast<uint32_t>(surfaceFpsOpList.size());
@@ -3498,10 +3499,6 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
         return true;
     }
 
-    pipelineParam_.dvsyncNeedSkipRsCommitDelay =
-            RSSystemProperties::DvsyncSkipRsCommitDelayEnabled() &&
-            rsVsyncManagerAgent_ != nullptr && rsVsyncManagerAgent_->DvsyncNeedSkipRsCommitDelay();
-
     // submit screens sequentially in one sync task (main screen first) to keep the sync semantics
     // with render thread unchanged and a deterministic commit order
     RSUniRenderThread::Instance().PostSyncTask([this, composeScreens]() mutable {
@@ -3592,6 +3589,7 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
             RSFrameStabilityManager::GetInstance().RecordCurrentFrameDirty(screenId, refreshRects,
                 screenNode->GetScreenProperty().GetWidth() * screenNode->GetScreenProperty().GetHeight());
             processor->ProcessScreenSurface(*screenNode);
+            pipelineParam_.hasPrivacyLayer = screenNode->GetHasPrivacyLayer();
             composerClientManager_->UpdatePipelineParam(screenId, pipelineParam_);
             for (auto& node : protectiveSolidNodes_) {
                 if (node->GetScreenNodeId() != screenNodeId) {
@@ -3663,6 +3661,7 @@ void RSMainThread::Render()
         renderThreadParams_->SetVsyncId(pipelineParam_.vsyncId);
         renderThreadParams_->SetForceRefreshFlag(isForceRefresh_);
         renderThreadParams_->SetHasGameScene(pipelineParam_.hasGameScene);
+        renderThreadParams_->SetDvsyncNeedSkipRsCommitDelay(pipelineParam_.dvsyncNeedSkipRsCommitDelay);
         renderThreadParams_->SetPendingScreenRefreshRate(pipelineParam_.pendingScreenRefreshRate);
         renderThreadParams_->SetPendingConstraintRelativeTime(pipelineParam_.pendingConstraintRelativeTime);
         renderThreadParams_->SetForceCommitLayer(GetForceCommitReason());
@@ -6169,10 +6168,13 @@ void RSMainThread::SetFrameInfo(uint64_t frameCount, bool forceRefreshFlag)
     pipelineParam_.actualTimestamp = currentTimestamp;
     pipelineParam_.vsyncId = frameCount;
     pipelineParam_.hasGameScene = FrameReport::GetInstance().HasGameScene();
-    pipelineParam_.dvsyncNeedSkipRsCommitDelay = false;  // recalculated only in direct composition scene.
     auto &frameDeadline = RsFrameDeadlinePredict::GetInstance();
     uint32_t currentRate = pipelineParam_.pendingScreenRefreshRate ? pipelineParam_.pendingScreenRefreshRate :
         GetRefreshRate();
+    // Recalculated at frame start so both direct composition and normal render path share it.
+    pipelineParam_.dvsyncNeedSkipRsCommitDelay =
+        currentRate > STANDARD_REFRESH_RATE && rsVsyncManagerAgent_ != nullptr &&
+        rsVsyncManagerAgent_->DvsyncNeedSkipRsCommitDelay() && RSSystemProperties::DvsyncSkipRsCommitDelayEnabled();
     int64_t idealPeriod = IDEAL_PERIOD.count(currentRate) ? IDEAL_PERIOD[currentRate] : 0;
     bool ltpoEnabled = hgmRenderContext_->GetLtpoEnabled();
     frameDeadline.ReportRsFrameDeadline(currentRate, idealPeriod, ltpoEnabled, forceRefreshFlag);

@@ -247,6 +247,9 @@ public:
 
     virtual void SetFreeMultiWindowStatus(bool enable) = 0;
 
+    virtual ErrCode SetRenderDelayedCleanupEnabled(bool isDelayedCleanup) = 0;
+
+    virtual ErrCode TriggerImmediateCleanup() = 0;
     virtual bool SetDelegateMode(NodeId id, bool isSetDelegateMode, pid_t pid) = 0;
     virtual bool RegisterSurfaceTransactionListener(sptr<RSISurfaceTransactionListener> listener,
         uint64_t listenerId) = 0;

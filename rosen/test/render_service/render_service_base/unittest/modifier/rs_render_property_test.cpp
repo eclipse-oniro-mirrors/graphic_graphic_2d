@@ -3163,6 +3163,51 @@ HWTEST_F(RSRenderPropertyTest, ParticleFieldCollectionGetSize_MixedFields, TestS
 }
 
 /**
+ * @tc.name: PixelMapGetSize_DefaultAllocator
+ * @tc.desc: A DEFAULT-allocator pixel map is CPU-heap owned and its bytes are counted
+ *           just like HEAP_ALLOC.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, PixelMapGetSize_DefaultAllocator, TestSize.Level1)
+{
+    auto pixelMap = std::make_shared<OHOS::Media::PixelMap>();
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<OHOS::Media::PixelMap>>>(pixelMap, 1);
+ 
+    pixelMap->allocatorType_ = OHOS::Media::AllocatorType::DEFAULT;
+    EXPECT_EQ(prop->GetSize(), sizeof(*prop) + static_cast<size_t>(pixelMap->GetByteCount()));
+    EXPECT_GE(prop->GetSize(), sizeof(*prop));
+}
+
+/**
+ * @tc.name: EmitterUpdaterVectorGetSize_NullEntrySkipped
+ * @tc.desc: A null updater entry counts only its vector slot; a non-null entry adds
+ *           sizeof(EmitterUpdater) on top of the capacity term.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, EmitterUpdaterVectorGetSize_NullEntrySkipped, TestSize.Level1)
+{
+    std::vector<std::shared_ptr<EmitterUpdater>> updaters;
+    updaters.push_back(nullptr);
+    updaters.push_back(std::make_shared<EmitterUpdater>(0));
+    auto prop = std::make_shared<RSRenderProperty<std::vector<std::shared_ptr<EmitterUpdater>>>>(updaters, id);
+    // Mirror the by-value Get() copy the implementation measures, so capacity() agrees.
+    const auto stored = prop->Get();
+    const size_t expected = sizeof(*prop) +
+        stored.capacity() * sizeof(std::shared_ptr<EmitterUpdater>) + sizeof(EmitterUpdater);
+    EXPECT_EQ(prop->GetSize(), expected);
+    // A vector of only null entries adds the capacity term but no updater bodies.
+    std::vector<std::shared_ptr<EmitterUpdater>> nullUpdaters;
+    nullUpdaters.push_back(nullptr);
+    auto nullOnlyProp =
+        std::make_shared<RSRenderProperty<std::vector<std::shared_ptr<EmitterUpdater>>>>(nullUpdaters, id);
+    const auto storedNulls = nullOnlyProp->Get();
+    EXPECT_EQ(nullOnlyProp->GetSize(), sizeof(*nullOnlyProp) +
+        storedNulls.capacity() * sizeof(std::shared_ptr<EmitterUpdater>));
+}
+
+/**
  * @tc.name: EmitterUpdaterVectorGetSize_Formula
  * @tc.desc: The emitter-updater vector property adds the vector capacity plus
  *           sizeof(EmitterUpdater) per non-null updater.

@@ -121,6 +121,7 @@ void OH_Drawing_DestroyTypographyStyle(OH_Drawing_TypographyStyle* style)
 void OH_Drawing_SetTypographyTextDirection(OH_Drawing_TypographyStyle* style, int direction)
 {
     if (!style) {
+        TEXT_LOGE("Failed to set typography text direction: null typography style, please check the handle");
         return;
     }
     TextDirection textDirection;
@@ -144,6 +145,7 @@ void OH_Drawing_SetTypographyTextDirection(OH_Drawing_TypographyStyle* style, in
 void OH_Drawing_SetTypographyTextAlign(OH_Drawing_TypographyStyle* style, int align)
 {
     if (!style) {
+        TEXT_LOGE("Failed to set typography text align: null typography style, please check the handle");
         return;
     }
     TextAlign textAlign;
@@ -201,6 +203,7 @@ void OH_Drawing_DestroyTextStyle(OH_Drawing_TextStyle* style)
 void OH_Drawing_SetTextStyleColor(OH_Drawing_TextStyle* style, uint32_t color)
 {
     if (!style) {
+        TEXT_LOGE("Failed to set text style color: null text style, please check the handle");
         return;
     }
     ConvertToOriginalText<TextStyle>(style)->color.SetColorQuad(color);
@@ -209,6 +212,7 @@ void OH_Drawing_SetTextStyleColor(OH_Drawing_TextStyle* style, uint32_t color)
 void OH_Drawing_SetTextStyleFontSize(OH_Drawing_TextStyle* style, double fontSize)
 {
     if (!style) {
+        TEXT_LOGE("Failed to set text style font size: null text style, please check the handle");
         return;
     }
     ConvertToOriginalText<TextStyle>(style)->fontSize = fontSize;
@@ -264,6 +268,7 @@ static FontWeight GetFontWeight(int fontWeight)
 void OH_Drawing_SetTextStyleFontWeight(OH_Drawing_TextStyle* style, int fontWeight)
 {
     if (!style) {
+        TEXT_LOGE("Failed to set text style font weight: null text style, please check the handle");
         return;
     }
     FontWeight rosenFontWeight = GetFontWeight(fontWeight);
@@ -365,6 +370,7 @@ void OH_Drawing_SetTextStyleDecorationColor(OH_Drawing_TextStyle* style, uint32_
 void OH_Drawing_SetTextStyleFontHeight(OH_Drawing_TextStyle* style, double fontHeight)
 {
     if (!style) {
+        TEXT_LOGE("Failed to set text style font height: null text style, please check the handle");
         return;
     }
     ConvertToOriginalText<TextStyle>(style)->heightScale = fontHeight;
@@ -375,6 +381,7 @@ void OH_Drawing_SetTextStyleFontFamilies(
     OH_Drawing_TextStyle* style, int fontFamiliesNumber, const char* fontFamilies[])
 {
     if (style == nullptr || fontFamilies == nullptr) {
+        TEXT_LOGE("Failed to set text style font families: null text style or font families, please check the handles");
         return;
     }
     std::vector<std::string> rosenFontFamilies;
@@ -392,6 +399,7 @@ void OH_Drawing_SetTextStyleFontFamilies(
 void OH_Drawing_SetTextStyleFontStyle(OH_Drawing_TextStyle* style, int fontStyle)
 {
     if (!style) {
+        TEXT_LOGE("Failed to set text style font style: null text style, please check the handle");
         return;
     }
     FontStyle rosenFontStyle;
@@ -451,6 +459,7 @@ void OH_Drawing_DestroyTypographyHandler(OH_Drawing_TypographyCreate* handler)
 void OH_Drawing_TypographyHandlerPushTextStyle(OH_Drawing_TypographyCreate* handler, OH_Drawing_TextStyle* style)
 {
     if (!handler || !style) {
+        TEXT_LOGE("Failed to push text style: null handler or text style, please check the handles");
         return;
     }
     const TextStyle* rosenTextStyle = ConvertToOriginalText<TextStyle>(style);
@@ -507,6 +516,7 @@ void OH_Drawing_TypographyHandlerAddEncodedText(
 void OH_Drawing_TypographyHandlerPopTextStyle(OH_Drawing_TypographyCreate* handler)
 {
     if (!handler) {
+        TEXT_LOGE("Failed to pop text style: null handler, please check the handle");
         return;
     }
     ConvertToOriginalText<TypographyCreate>(handler)->PopStyle();
@@ -537,6 +547,7 @@ void OH_Drawing_DestroyTypography(OH_Drawing_Typography* typography)
 void OH_Drawing_TypographyLayout(OH_Drawing_Typography* typography, double maxWidth)
 {
     if (!typography) {
+        TEXT_LOGE("Failed to layout text: null typography, please check the handle");
         return;
     }
     GetTypography(typography)->Layout(maxWidth);
@@ -671,6 +682,7 @@ void OH_Drawing_TypographyPaint(
     OH_Drawing_Typography* typography, OH_Drawing_Canvas* canvas, double potisionX, double potisionY)
 {
     if (!typography || !canvas) {
+        TEXT_LOGE("Failed to paint text: null typography or canvas, please check the handles");
         return;
     }
     GetTypography(typography)
@@ -1305,6 +1317,7 @@ void OH_Drawing_TextStyleGetForegroundBrush(OH_Drawing_TextStyle* style, OH_Draw
 void OH_Drawing_SetTextStyleForegroundPen(OH_Drawing_TextStyle* style, OH_Drawing_Pen* foregroundPen)
 {
     if (style == nullptr || foregroundPen == nullptr) {
+        TEXT_LOGE("Failed to set text style foreground pen: null text style or pen, please check the handles");
         return;
     }
     ConvertToOriginalText<TextStyle>(style)->foregroundPen = *reinterpret_cast<Drawing::Pen*>(foregroundPen);
@@ -3739,11 +3752,13 @@ float OH_Drawing_GetTextTabLocation(OH_Drawing_TextTab* tab)
 size_t OH_Drawing_GetDrawingArraySize(OH_Drawing_Array* drawingArray)
 {
     if (drawingArray == nullptr) {
+        TEXT_LOGE("Failed to get drawing array size: null array, please check the handle");
         return 0;
     }
 
     ObjectArray* array = ConvertToOriginalText<ObjectArray>(drawingArray);
     if (array == nullptr) {
+        TEXT_LOGE("Failed to get drawing array size: invalid array, please check the handle");
         return 0;
     }
 

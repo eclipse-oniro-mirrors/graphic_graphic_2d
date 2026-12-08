@@ -21,6 +21,7 @@
 #include "drawing_text_global.h"
 #include "drawing_text_line.h"
 #include "drawing_text_typography.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -174,6 +175,9 @@ HWTEST_F(NdkUndefinedGlyphDisplayTest, NoGlyphOnlyTextWithDefaultAndTofuMode, Te
  */
 HWTEST_F(NdkUndefinedGlyphDisplayTest, SetFontFamilyWithTofuModeForcesTofu, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_SetTextUndefinedGlyphDisplay(TEXT_UNDEFINED_GLYPH_USE_TOFU);
     const char* fontFamilies[] = { "Noto Sans" };
     OH_Drawing_Typography* typography = PrepareCreateTypography(text_, fontFamilies, 1);

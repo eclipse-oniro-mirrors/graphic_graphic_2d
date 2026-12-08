@@ -4051,7 +4051,8 @@ ErrCode RSClientToServiceConnectionProxy::SetUifirstScale(float scaleFactor)
     ROSEN_LOGD("RSClientToServiceConnectionProxy::SetUifirstScale scaleFactor:%{public}f", scaleFactor);
     int32_t err = SendRequest(code, data, reply, option);
     if (err != NO_ERROR) {
-        return ERR_INVALID_VALUE;
+        ROSEN_LOGE("RSClientToServiceConnectionProxy::SetUifirstScale: Send Request err=%{public}d", err);
+        return ERR_INVALID_OPERATION;
     }
     return ERR_OK;
 }
@@ -5905,6 +5906,54 @@ void RSClientToServiceConnectionProxy::ReleaseGpuMemory(NodeId surfaceNodeId, Gp
     if (err != NO_ERROR) {
         ROSEN_LOGE("RSClientToServiceConnectionProxy::ReleaseGpuMemory SendRequest err.");
     }
+}
+
+ErrCode RSClientToServiceConnectionProxy::SetDelayedCleanupEnabled(bool isDelayedCleanup)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    if (!data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor())) {
+        ROSEN_LOGE("SetDelayedCleanupEnabled: WriteInterfaceToken GetDescriptor err.");
+        return ERR_INVALID_VALUE;
+    }
+    if (!data.WriteBool(isDelayedCleanup)) {
+        ROSEN_LOGE("SetDelayedCleanupEnabled: WriteBool err.");
+        return ERR_INVALID_VALUE;
+    }
+    option.SetFlags(MessageOption::TF_ASYNC);
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::SET_DELAYED_CLEANUP_ENABLED);
+    int32_t err = SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        ROSEN_LOGE("SetDelayedCleanupEnabled: Send Request err.");
+        return ERR_INVALID_VALUE;
+    }
+    return ERR_OK;
+}
+
+ErrCode RSClientToServiceConnectionProxy::TriggerImmediateCleanup(pid_t targetPid)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    if (!data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor())) {
+        ROSEN_LOGE("TriggerImmediateCleanup: WriteInterfaceToken GetDescriptor err.");
+        return ERR_INVALID_VALUE;
+    }
+    if (!data.WriteInt32(targetPid)) {
+        ROSEN_LOGE("TriggerImmediateCleanup: WriteInt32 targetPid err.");
+        return ERR_INVALID_VALUE;
+    }
+    option.SetFlags(MessageOption::TF_ASYNC);
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::TRIGGER_IMMEDIATE_CLEANUP);
+    int32_t err = SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        ROSEN_LOGE("TriggerImmediateCleanup: Send Request err.");
+        return ERR_INVALID_VALUE;
+    }
+    return ERR_OK;
 }
 #endif
 } // namespace Rosen

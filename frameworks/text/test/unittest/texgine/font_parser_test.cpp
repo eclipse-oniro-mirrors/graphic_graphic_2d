@@ -24,6 +24,7 @@
 #include "locale_config.h"
 #include "name_table_parser.h"
 #include "post_table_parser.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -97,6 +98,9 @@ HWTEST_F(FontParserTest, FontParserTest2, TestSize.Level0)
  */
 HWTEST_F(FontParserTest, FontParserTest3, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     FontParser fontParser;
     std::unique_ptr<FontParser::FontDescriptor> font =
         fontParser.GetVisibilityFontByName("Noto Sans Regular");

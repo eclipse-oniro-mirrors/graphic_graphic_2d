@@ -1236,6 +1236,29 @@ HWTEST_F(RSPaintFilterCanvasTest, ConvertToTypeTest, TestSize.Level1)
 }
 
 /**
+ * @tc.name: ConvertToTypeSkipColorSpaceConversionTest
+ * @tc.desc: Test ConvertToType with skip color space conversion on and off. The dropped color space only
+ *           affects the surface created inside ConvertToType, the caller's color space stays untouched.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSPaintFilterCanvasTest, ConvertToTypeSkipColorSpaceConversionTest, TestSize.Level1)
+{
+    constexpr int32_t canvasSize = 100;
+    auto colorSpace = Drawing::ColorSpace::CreateSRGB();
+    for (bool skipColorSpaceConversion : { false, true }) {
+        auto surface = Drawing::Surface::MakeRasterN32Premul(canvasSize, canvasSize);
+        ASSERT_NE(surface, nullptr);
+        RSPaintFilterCanvas canvas(surface.get());
+        canvas.SetCanvasReplacable(true);
+        canvas.SetSkipColorSpaceConversion(skipColorSpaceConversion);
+        canvas.ConvertToType(Drawing::ColorType::COLORTYPE_RGBA_F16, Drawing::ALPHATYPE_PREMUL, colorSpace);
+        ASSERT_NE(canvas.GetSurface(), nullptr);
+        EXPECT_NE(colorSpace, nullptr);
+    }
+}
+
+/**
  * @tc.name: ReplaceSurfaceTest
  * @tc.desc: ReplaceSurface Test
  * @tc.type:FUNC

@@ -13,10 +13,19 @@
  * limitations under the License.
  */
 
+#include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdio>
+#include <dirent.h>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <memory>
+#include <string>
+#include <unistd.h>
 #include <utility>
+#include <vector>
 
 #include "drawable/rs_color_picker_drawable.h"
 #include "feature/color_picker/rs_color_picker_manager.h"
@@ -744,5 +753,355 @@ HWTEST_F(RSColorPickerUtilsTest, RestoreContrastColorScheme004, TestSize.Level1)
     } else {
         SUCCEED();
     }
+}
+
+// ============================================================================
+// RSColorPickerUtils::DumpColorPickerSnapshot Tests
+// ============================================================================
+namespace {
+constexpr const char* COLOR_PICKER_DUMP_TEST_DIR = "/data/local/tmp";
+constexpr const char* COLOR_PICKER_DUMP_TEST_INVALID_DIR = "/data/local/tmp/color_picker_dump_not_exist";
+constexpr const char* COLOR_PICKER_DUMP_DEFAULT_DIR = "/data/service/el0/render_service";
+constexpr NodeId COLOR_PICKER_DUMP_TEST_NODE_ID = 1001;
+constexpr int32_t COLOR_PICKER_DUMP_TEST_SURFACE_SIZE = 32;
+constexpr int32_t COLOR_PICKER_DUMP_TEST_UNKNOWN_ENUM_VALUE = 100;
+
+std::shared_ptr<Drawing::Image> CreateRasterSnapshot(int32_t width, int32_t height)
+{
+    auto surface = Drawing::Surface::MakeRasterN32Premul(width, height);
+    if (surface == nullptr) {
+        return nullptr;
+    }
+    return surface->GetImageSnapshot();
+}
+
+std::vector<std::string> ListColorPickerDumpFiles(const std::string& dumpDir = COLOR_PICKER_DUMP_TEST_DIR)
+{
+    const std::string prefix = "cp_";
+    const std::string suffix = ".png";
+    std::vector<std::string> names;
+    DIR* dir = opendir(dumpDir.c_str());
+    if (dir == nullptr) {
+        return names;
+    }
+    struct dirent* entry = nullptr;
+    while ((entry = readdir(dir)) != nullptr) {
+        const std::string name = entry->d_name;
+        if (name.size() <= prefix.size() + suffix.size() || name.compare(0, prefix.size(), prefix) != 0 ||
+            name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0) {
+            continue;
+        }
+        names.emplace_back(name);
+    }
+    (void)closedir(dir);
+    return names;
+}
+
+std::vector<std::string> GetAddedColorPickerDumpFiles(
+    const std::vector<std::string>& before, const std::vector<std::string>& after)
+{
+    std::vector<std::string> added;
+    for (const auto& name : after) {
+        if (std::find(before.begin(), before.end(), name) == before.end()) {
+            added.emplace_back(name);
+        }
+    }
+    return added;
+}
+
+bool IsExpectedDumpFileName(const std::string& name, NodeId nodeId, const std::string& colorSpace,
+    const std::string& pixelFormat, const std::string& hdrTag)
+{
+    const std::string prefix = "cp_";
+    const std::string suffix = "_node" + std::to_string(static_cast<uint64_t>(nodeId)) + "_" + colorSpace + "_" +
+                               pixelFormat + "_" + hdrTag + ".png";
+    if (name.size() <= prefix.size() + suffix.size() || name.compare(0, prefix.size(), prefix) != 0 ||
+        name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0) {
+        return false;
+    }
+    const std::string timePart = name.substr(prefix.size(), name.size() - prefix.size() - suffix.size());
+    return std::all_of(timePart.begin(), timePart.end(), [](unsigned char ch) { return std::isdigit(ch) != 0; });
+}
+
+bool IsExpectedDumpFileNameForSurface(
+    const std::string& name, NodeId nodeId, Drawing::Surface& surface, const std::string& hdrTag)
+{
+    const auto imageInfo = surface.GetImageInfo();
+    return IsExpectedDumpFileName(name, nodeId, RSColorPickerUtils::GetDumpColorSpaceName(imageInfo.GetColorSpace()),
+        RSColorPickerUtils::GetDumpPixelFormatName(imageInfo.GetColorType()), hdrTag);
+}
+
+std::shared_ptr<Drawing::Surface> CreateDumpSurface(Drawing::ColorType colorType)
+{
+    return Drawing::Surface::MakeRaster(Drawing::ImageInfo(COLOR_PICKER_DUMP_TEST_SURFACE_SIZE,
+        COLOR_PICKER_DUMP_TEST_SURFACE_SIZE, colorType, Drawing::ALPHATYPE_PREMUL, nullptr));
+}
+} // namespace
+
+/**
+ * @tc.name: WriteColorPickerDumpFileNullData
+ * @tc.desc: Test WriteColorPickerDumpFile with null data
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerUtilsTest, WriteColorPickerDumpFileNullData, TestSize.Level1)
+{
+    const std::string path = std::string(COLOR_PICKER_DUMP_TEST_DIR) + "/cp_dump_ut_null.bin";
+    EXPECT_FALSE(RSColorPickerUtils::WriteColorPickerDumpFile(path, nullptr, sizeof(uint32_t)));
+    EXPECT_NE(access(path.c_str(), F_OK), 0);
+
+    const std::string emptyPath;
+    EXPECT_FALSE(RSColorPickerUtils::WriteColorPickerDumpFile(emptyPath, nullptr, 0));
+}
+
+/**
+ * @tc.name: WriteColorPickerDumpFileOpenFailed
+ * @tc.desc: Test WriteColorPickerDumpFile with an invalid directory
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerUtilsTest, WriteColorPickerDumpFileOpenFailed, TestSize.Level1)
+{
+    ASSERT_NE(access(COLOR_PICKER_DUMP_TEST_INVALID_DIR, F_OK), 0);
+    const char data[] = "color_picker_dump";
+    const std::string path = std::string(COLOR_PICKER_DUMP_TEST_INVALID_DIR) + "/cp_dump_ut.bin";
+    EXPECT_FALSE(RSColorPickerUtils::WriteColorPickerDumpFile(path, data, sizeof(data)));
+    EXPECT_NE(access(path.c_str(), F_OK), 0);
+}
+
+/**
+ * @tc.name: WriteColorPickerDumpFileShortWrite
+ * @tc.desc: Test WriteColorPickerDumpFile when the file can not be written
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerUtilsTest, WriteColorPickerDumpFileShortWrite, TestSize.Level1)
+{
+    if (access("/dev/full", F_OK) != 0) {
+        GTEST_SKIP() << "/dev/full is not available";
+        return;
+    }
+    const char data[] = "color_picker_dump";
+    EXPECT_FALSE(RSColorPickerUtils::WriteColorPickerDumpFile("/dev/full", data, sizeof(data)));
+}
+
+/**
+ * @tc.name: WriteColorPickerDumpFileSuccess
+ * @tc.desc: Test WriteColorPickerDumpFile writes the expected content
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerUtilsTest, WriteColorPickerDumpFileSuccess, TestSize.Level1)
+{
+    const std::string path = std::string(COLOR_PICKER_DUMP_TEST_DIR) + "/cp_dump_ut.bin";
+    const char data[] = "color_picker_dump";
+    ASSERT_TRUE(RSColorPickerUtils::WriteColorPickerDumpFile(path, data, sizeof(data)));
+
+    std::ifstream file(path, std::ios::binary);
+    ASSERT_TRUE(file.is_open());
+    const std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    EXPECT_EQ(content, std::string(data, sizeof(data)));
+    EXPECT_EQ(std::remove(path.c_str()), 0);
+}
+
+/**
+ * @tc.name: DumpColorPickerSnapshotDisabled
+ * @tc.desc: Test DumpColorPickerSnapshot does not write when the switch is disabled
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerUtilsTest, DumpColorPickerSnapshotDisabled, TestSize.Level1)
+{
+    auto snapshot = CreateRasterSnapshot(COLOR_PICKER_DUMP_TEST_SURFACE_SIZE, COLOR_PICKER_DUMP_TEST_SURFACE_SIZE);
+    ASSERT_NE(snapshot, nullptr);
+    auto surface = CreateDumpSurface(Drawing::COLORTYPE_RGBA_8888);
+    ASSERT_NE(surface, nullptr);
+    EXPECT_FALSE(RSColorPickerUtils::DumpColorPickerSnapshot(
+        snapshot, COLOR_PICKER_DUMP_TEST_NODE_ID, false, surface.get(), COLOR_PICKER_DUMP_TEST_DIR));
+}
+
+/**
+ * @tc.name: DumpColorPickerSnapshotNullSnapshot
+ * @tc.desc: Test DumpColorPickerSnapshot with null snapshot
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerUtilsTest, DumpColorPickerSnapshotNullSnapshot, TestSize.Level1)
+{
+    const auto before = ListColorPickerDumpFiles();
+    auto surface = CreateDumpSurface(Drawing::COLORTYPE_RGBA_8888);
+    ASSERT_NE(surface, nullptr);
+    EXPECT_FALSE(RSColorPickerUtils::DumpColorPickerSnapshot(
+        nullptr, COLOR_PICKER_DUMP_TEST_NODE_ID, true, surface.get(), COLOR_PICKER_DUMP_TEST_DIR));
+    EXPECT_TRUE(GetAddedColorPickerDumpFiles(before, ListColorPickerDumpFiles()).empty());
+}
+
+/**
+ * @tc.name: DumpColorPickerSnapshotEncodeFailed
+ * @tc.desc: Test DumpColorPickerSnapshot when the snapshot can not be encoded
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerUtilsTest, DumpColorPickerSnapshotEncodeFailed, TestSize.Level1)
+{
+    const auto before = ListColorPickerDumpFiles();
+    auto snapshot = std::make_shared<Drawing::Image>();
+    auto surface = CreateDumpSurface(Drawing::COLORTYPE_RGBA_8888);
+    ASSERT_NE(surface, nullptr);
+    EXPECT_FALSE(RSColorPickerUtils::DumpColorPickerSnapshot(
+        snapshot, COLOR_PICKER_DUMP_TEST_NODE_ID, true, surface.get(), COLOR_PICKER_DUMP_TEST_DIR));
+    EXPECT_TRUE(GetAddedColorPickerDumpFiles(before, ListColorPickerDumpFiles()).empty());
+}
+
+/**
+ * @tc.name: DumpColorPickerSnapshotWriteFailed
+ * @tc.desc: Test DumpColorPickerSnapshot with an invalid dump directory
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerUtilsTest, DumpColorPickerSnapshotWriteFailed, TestSize.Level1)
+{
+    ASSERT_NE(access(COLOR_PICKER_DUMP_TEST_INVALID_DIR, F_OK), 0);
+    auto snapshot = CreateRasterSnapshot(COLOR_PICKER_DUMP_TEST_SURFACE_SIZE, COLOR_PICKER_DUMP_TEST_SURFACE_SIZE);
+    ASSERT_NE(snapshot, nullptr);
+    const auto before = ListColorPickerDumpFiles();
+    auto surface = CreateDumpSurface(Drawing::COLORTYPE_RGBA_8888);
+    ASSERT_NE(surface, nullptr);
+    EXPECT_FALSE(RSColorPickerUtils::DumpColorPickerSnapshot(
+        snapshot, COLOR_PICKER_DUMP_TEST_NODE_ID, true, surface.get(), COLOR_PICKER_DUMP_TEST_INVALID_DIR));
+    EXPECT_TRUE(GetAddedColorPickerDumpFiles(before, ListColorPickerDumpFiles()).empty());
+}
+
+/**
+ * @tc.name: DumpColorPickerSnapshotSuccess
+ * @tc.desc: Test DumpColorPickerSnapshot writes the png file
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerUtilsTest, DumpColorPickerSnapshotSuccess, TestSize.Level1)
+{
+    auto snapshot = CreateRasterSnapshot(COLOR_PICKER_DUMP_TEST_SURFACE_SIZE, COLOR_PICKER_DUMP_TEST_SURFACE_SIZE);
+    ASSERT_NE(snapshot, nullptr);
+    const auto before = ListColorPickerDumpFiles();
+    auto surface = CreateDumpSurface(Drawing::COLORTYPE_RGBA_8888);
+    ASSERT_NE(surface, nullptr);
+    ASSERT_TRUE(RSColorPickerUtils::DumpColorPickerSnapshot(
+        snapshot, COLOR_PICKER_DUMP_TEST_NODE_ID, true, surface.get(), COLOR_PICKER_DUMP_TEST_DIR));
+    const auto added = GetAddedColorPickerDumpFiles(before, ListColorPickerDumpFiles());
+    ASSERT_EQ(added.size(), 1U);
+    EXPECT_TRUE(IsExpectedDumpFileNameForSurface(added[0], COLOR_PICKER_DUMP_TEST_NODE_ID, *surface, "sdr"));
+    EXPECT_EQ(std::remove((std::string(COLOR_PICKER_DUMP_TEST_DIR) + "/" + added[0]).c_str()), 0);
+}
+
+/**
+ * @tc.name: DumpColorPickerSnapshotHdrFileNames
+ * @tc.desc: Test DumpColorPickerSnapshot file name with hdr and sdr buffers
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerUtilsTest, DumpColorPickerSnapshotHdrFileNames, TestSize.Level1)
+{
+    auto snapshot = CreateRasterSnapshot(COLOR_PICKER_DUMP_TEST_SURFACE_SIZE, COLOR_PICKER_DUMP_TEST_SURFACE_SIZE);
+    ASSERT_NE(snapshot, nullptr);
+    struct DumpCase {
+        Drawing::ColorType colorType;
+        const char* hdrTag;
+    };
+    const std::vector<DumpCase> cases = {
+        { Drawing::COLORTYPE_RGBA_1010102, "hdr" },
+        { Drawing::COLORTYPE_RGBA_8888, "sdr" },
+    };
+    for (const auto& item : cases) {
+        auto surface = CreateDumpSurface(item.colorType);
+        if (surface == nullptr) {
+            GTEST_SKIP() << "raster surface is not supported for this color type";
+        }
+        const auto before = ListColorPickerDumpFiles();
+        ASSERT_TRUE(RSColorPickerUtils::DumpColorPickerSnapshot(
+            snapshot, COLOR_PICKER_DUMP_TEST_NODE_ID, true, surface.get(), COLOR_PICKER_DUMP_TEST_DIR));
+        const auto added = GetAddedColorPickerDumpFiles(before, ListColorPickerDumpFiles());
+        ASSERT_EQ(added.size(), 1U);
+        EXPECT_TRUE(IsExpectedDumpFileNameForSurface(added[0], COLOR_PICKER_DUMP_TEST_NODE_ID, *surface, item.hdrTag));
+        EXPECT_EQ(std::remove((std::string(COLOR_PICKER_DUMP_TEST_DIR) + "/" + added[0]).c_str()), 0);
+    }
+}
+
+/**
+ * @tc.name: DumpColorPickerSnapshotNullSurface
+ * @tc.desc: Test DumpColorPickerSnapshot with null surface
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerUtilsTest, DumpColorPickerSnapshotNullSurface, TestSize.Level1)
+{
+    const auto before = ListColorPickerDumpFiles();
+    auto snapshot = CreateRasterSnapshot(COLOR_PICKER_DUMP_TEST_SURFACE_SIZE, COLOR_PICKER_DUMP_TEST_SURFACE_SIZE);
+    ASSERT_NE(snapshot, nullptr);
+    EXPECT_FALSE(RSColorPickerUtils::DumpColorPickerSnapshot(
+        snapshot, COLOR_PICKER_DUMP_TEST_NODE_ID, true, nullptr, COLOR_PICKER_DUMP_TEST_DIR));
+    EXPECT_TRUE(GetAddedColorPickerDumpFiles(before, ListColorPickerDumpFiles()).empty());
+}
+
+/**
+ * @tc.name: DumpColorPickerSnapshotDefaultDir
+ * @tc.desc: Test DumpColorPickerSnapshot with the default dump directory
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerUtilsTest, DumpColorPickerSnapshotDefaultDir, TestSize.Level1)
+{
+    auto snapshot = CreateRasterSnapshot(COLOR_PICKER_DUMP_TEST_SURFACE_SIZE, COLOR_PICKER_DUMP_TEST_SURFACE_SIZE);
+    ASSERT_NE(snapshot, nullptr);
+    auto surface = CreateDumpSurface(Drawing::COLORTYPE_RGBA_8888);
+    ASSERT_NE(surface, nullptr);
+    const auto before = ListColorPickerDumpFiles(COLOR_PICKER_DUMP_DEFAULT_DIR);
+    EXPECT_NO_FATAL_FAILURE(
+        RSColorPickerUtils::DumpColorPickerSnapshot(snapshot, COLOR_PICKER_DUMP_TEST_NODE_ID, true, surface.get()));
+    const auto added = GetAddedColorPickerDumpFiles(before, ListColorPickerDumpFiles(COLOR_PICKER_DUMP_DEFAULT_DIR));
+    for (const auto& name : added) {
+        EXPECT_EQ(std::remove((std::string(COLOR_PICKER_DUMP_DEFAULT_DIR) + "/" + name).c_str()), 0);
+    }
+}
+
+/**
+ * @tc.name: DumpNameMapping
+ * @tc.desc: Test the color space name and pixel format name mapping
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerUtilsTest, DumpNameMapping, TestSize.Level1)
+{
+    EXPECT_EQ(RSColorPickerUtils::GetDumpColorSpaceName(nullptr), "none");
+    const std::vector<std::pair<Drawing::ColorSpace::ColorSpaceType, std::string>> colorSpaceCases = {
+        { Drawing::ColorSpace::ColorSpaceType::SRGB, "srgb" },
+        { Drawing::ColorSpace::ColorSpaceType::SRGB_LINEAR, "srgblinear" },
+        { Drawing::ColorSpace::ColorSpaceType::RGB, "rgb" },
+        { Drawing::ColorSpace::ColorSpaceType::REF_IMAGE, "refimage" },
+        { Drawing::ColorSpace::ColorSpaceType::NO_TYPE, "notype" },
+    };
+    for (const auto& item : colorSpaceCases) {
+        EXPECT_EQ(
+            RSColorPickerUtils::GetDumpColorSpaceName(std::make_shared<Drawing::ColorSpace>(item.first)), item.second);
+    }
+    auto unknownColorSpace = std::make_shared<Drawing::ColorSpace>(
+        static_cast<Drawing::ColorSpace::ColorSpaceType>(COLOR_PICKER_DUMP_TEST_UNKNOWN_ENUM_VALUE));
+    EXPECT_EQ(RSColorPickerUtils::GetDumpColorSpaceName(unknownColorSpace), "unknown");
+
+    const std::vector<std::pair<Drawing::ColorType, std::string>> formatCases = {
+        { Drawing::COLORTYPE_RGBA_8888, "rgba8888" },
+        { Drawing::COLORTYPE_BGRA_8888, "bgra8888" },
+        { Drawing::COLORTYPE_RGB_565, "rgb565" },
+        { Drawing::COLORTYPE_N32, "n32" },
+        { Drawing::COLORTYPE_RGBA_1010102, "rgba1010102" },
+    };
+    for (const auto& item : formatCases) {
+        EXPECT_EQ(RSColorPickerUtils::GetDumpPixelFormatName(item.first), item.second);
+    }
+    EXPECT_EQ(RSColorPickerUtils::GetDumpPixelFormatName(Drawing::COLORTYPE_UNKNOWN), "other");
+}
+
+/**
+ * @tc.name: ExtractSnapshotAndScheduleColorPickRasterSurface
+ * @tc.desc: Test ExtractSnapshotAndScheduleColorPick reaches the dump path with a raster surface
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSColorPickerUtilsTest, ExtractSnapshotAndScheduleColorPickRasterSurface, TestSize.Level1)
+{
+    auto surface =
+        Drawing::Surface::MakeRasterN32Premul(COLOR_PICKER_DUMP_TEST_SURFACE_SIZE, COLOR_PICKER_DUMP_TEST_SURFACE_SIZE);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas canvas(surface.get());
+    auto manager = std::make_shared<RSColorPickerManager>(COLOR_PICKER_DUMP_TEST_NODE_ID);
+    Drawing::Rect rect(0.0f, 0.0f, static_cast<float>(COLOR_PICKER_DUMP_TEST_SURFACE_SIZE),
+        static_cast<float>(COLOR_PICKER_DUMP_TEST_SURFACE_SIZE));
+    EXPECT_NO_FATAL_FAILURE(RSColorPickerUtils::ExtractSnapshotAndScheduleColorPick(
+        canvas, &rect, manager, COLOR_PICKER_DUMP_TEST_NODE_ID));
 }
 } // namespace OHOS::Rosen

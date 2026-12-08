@@ -2872,4 +2872,73 @@ HWTEST_F(RSRenderPipelineAgentTest, SetApsConfigParams_LTPO_InvalidEnum, TestSiz
     auto ret2 = agent->SetApsConfigParams(static_cast<ApsEventType>(100), params);
     EXPECT_EQ(ret2, ERR_OK);
 }
+ 
+/**
+ * @tc.name: SetUifirstScale_NullPipeline_ReturnInvalidValue
+ * @tc.desc: Verify SetUifirstScale returns ERR_INVALID_VALUE when pipeline is null.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_NullPipeline_ReturnInvalidValue, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+ 
+    constexpr float scaleFactor = 1.0f;
+    ErrCode ret = agent->SetUifirstScale(scaleFactor);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+ 
+/**
+ * @tc.name: SetUifirstScale_InvalidScaleFactor_ReturnInvalidValue
+ * @tc.desc: Verify SetUifirstScale returns ERR_INVALID_VALUE when scaleFactor is out of (0, 1] range.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_InvalidScaleFactor_ReturnInvalidValue, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = std::make_shared<RSRenderPipeline>();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+ 
+    constexpr float invalidScaleFactor = 1.5f;
+    ErrCode ret = agent->SetUifirstScale(invalidScaleFactor);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+ 
+/**
+ * @tc.name: SetUifirstScale_ZeroScaleFactor_ReturnInvalidValue
+ * @tc.desc: Verify SetUifirstScale returns ERR_INVALID_VALUE when scaleFactor is 0.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_ZeroScaleFactor_ReturnInvalidValue, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = std::make_shared<RSRenderPipeline>();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+ 
+    constexpr float scaleFactor = 0.0f;
+    ErrCode ret = agent->SetUifirstScale(scaleFactor);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+ 
+/**
+ * @tc.name: SetUifirstScale_ValidPipeline_ReturnOk
+ * @tc.desc: Verify SetUifirstScale returns ERR_OK when pipeline and mainThread exist.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_ValidPipeline_ReturnOk, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = std::make_shared<RSRenderPipeline>();
+    auto mainThread = RSMainThread::Instance();
+    auto runner = OHOS::AppExecFwk::EventRunner::Create(true);
+    mainThread->handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(runner);
+    mainThread->handler_->eventRunner_->Run();
+    renderPipeline->mainThread_ = mainThread;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+ 
+    constexpr float scaleFactor = 1.0f;
+    ErrCode ret = agent->SetUifirstScale(scaleFactor);
+    EXPECT_EQ(ret, ERR_OK);
+}
 } // namespace OHOS::Rosen
