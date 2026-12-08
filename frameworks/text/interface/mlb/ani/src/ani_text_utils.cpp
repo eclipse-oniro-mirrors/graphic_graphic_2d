@@ -290,15 +290,6 @@ AniTextResult ProbeFontFileLength(std::ifstream& file, const std::string& filePa
         TEXT_LOGE("Failed to get file length:%{public}s", filePath.c_str());
         return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
     }
-    if (length == 0) {
-        // An empty file keeps reporting ERROR_FILE_EMPTY, as callers already distinguish it.
-        TEXT_LOGE("File is empty: %{public}s", filePath.c_str());
-        return AniTextResult::Error(MLB::ERROR_FILE_EMPTY);
-    }
-    if (length > MAX_FONT_FILE_SIZE) {
-        TEXT_LOGE("File too large:%{public}s", filePath.c_str());
-        return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
-    }
     return AniTextResult::Success();
 }
 } // namespace
@@ -322,9 +313,19 @@ AniTextResult AniTextUtils::ReadFile(const std::string& filePath, size_t& dataLe
         file.close();
         return sizeResult;
     }
-    // ProbeFontFileLength already rejected empty and oversized files, so every length reaching this
-    // point is a valid allocation size.
+    // The allocation size is validated right here: an empty file keeps reporting ERROR_FILE_EMPTY and
+    // an oversized one is rejected before any buffer is requested.
     dataLen = static_cast<size_t>(length);
+    if (dataLen == 0) {
+        TEXT_LOGE("File is empty: %{public}s", filePath.c_str());
+        file.close();
+        return AniTextResult::Error(MLB::ERROR_FILE_EMPTY);
+    }
+    if (dataLen > static_cast<size_t>(MAX_FONT_FILE_SIZE)) {
+        TEXT_LOGE("File too large:%{public}s", filePath.c_str());
+        file.close();
+        return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
+    }
     data.reset(new (std::nothrow) uint8_t[dataLen]);
     if (data == nullptr) {
         TEXT_LOGE("Failed to allocate font buffer, size %{public}zu", dataLen);
