@@ -566,7 +566,13 @@ uint64_t RSProfiler::OnRemoteRequest(RSServiceToRenderConnectionStub* connection
 
 pid_t RSProfiler::GetCallingPid(RSClientToRenderConnectionStub* connection)
 {
-    const auto pid = connection ? connection->GetCallingPid() : 0;
+    if (connection == nullptr) {
+        return 0;
+    }
+    auto pid = connection->GetCallingPid();
+    if (pid == 0) {
+        pid = connection->GetRemotePid();
+    }
     if (!IsEnabled() || !IsPlaying()) {
         return pid;
     }
