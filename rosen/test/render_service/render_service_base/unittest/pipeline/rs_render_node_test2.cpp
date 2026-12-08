@@ -3330,42 +3330,6 @@ HWTEST_F(RSRenderNodeTest2, EffectRectNegativeCoverage, TestSize.Level1)
 }
 
 /**
- * @tc.name: UpdateSelfDrawRectWithPixelStretch
- * @tc.desc: Single pixel stretch updates selfDrawRect_ via generic effect rect only when dirty.
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeTest2, UpdateSelfDrawRectWithPixelStretch, TestSize.Level1)
-{
-    RSRenderNode node(id, context);
-    auto& properties = node.GetMutableRenderProperties();
-    const RectF bounds(0.f, 0.f, 100.f, 100.f);
-    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
-
-    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    ASSERT_NE(psFilter, nullptr);
-    psFilter->Setter<PixelStretchLeftRenderTag>(10.f);
-    psFilter->Setter<PixelStretchTopRenderTag>(10.f);
-    psFilter->Setter<PixelStretchRightRenderTag>(10.f);
-    psFilter->Setter<PixelStretchBottomRenderTag>(10.f);
-    properties.SetCoverageNGFilter(psFilter);
-    properties.GetEffectProperties().GenerateCoverageFilter();
-
-    node.dirtySlots_.clear();
-    node.UpdateSelfDrawRect();
-    EXPECT_EQ(node.GetSelfDrawRect(), bounds);
-
-    node.dirtySlots_.emplace(RSDrawableSlot::COVERAGE_FILTER);
-    node.UpdateSelfDrawRect();
-    EXPECT_EQ(node.GetSelfDrawRect(), RectF(-10.f, -10.f, 120.f, 120.f));
-
-    psFilter->Setter<PixelStretchRightRenderTag>(-10.f);
-    properties.GetEffectProperties().GenerateCoverageFilter();
-    node.UpdateSelfDrawRect();
-    EXPECT_EQ(node.GetSelfDrawRect(), bounds);
-}
-
-/**
  * @tc.name: CalVisibleFilterRect001
  * @tc.desc: CalVisibleFilterRect test
  * @tc.type: FUNC
@@ -4268,10 +4232,15 @@ HWTEST_F(RSRenderNodeTest2, UpdateSelfDrawRectCoverageFilterBranches, TestSize.L
     node.UpdateSelfDrawRect();
     EXPECT_EQ(node.GetSelfDrawRect(), RectF(-5.f, -5.f, 110.f, 110.f));
 
+    // Mixed-sign pixel stretch is invalid and leaves selfDrawRect_ at node bounds.
+    psFilter->Setter<PixelStretchRightRenderTag>(-5.f);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    node.UpdateSelfDrawRect();
+    EXPECT_EQ(node.GetSelfDrawRect(), bounds);
+
     // Solo negative pixel stretch does not expand selfDrawRect_.
     psFilter->Setter<PixelStretchLeftRenderTag>(-5.f);
     psFilter->Setter<PixelStretchTopRenderTag>(-5.f);
-    psFilter->Setter<PixelStretchRightRenderTag>(-5.f);
     psFilter->Setter<PixelStretchBottomRenderTag>(-5.f);
     properties.GetEffectProperties().GenerateCoverageFilter();
     node.UpdateSelfDrawRect();

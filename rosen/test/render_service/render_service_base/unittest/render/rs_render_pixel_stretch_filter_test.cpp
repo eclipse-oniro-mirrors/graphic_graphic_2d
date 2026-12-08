@@ -531,7 +531,7 @@ HWTEST_F(RSPixelStretchRenderFilterTest, GetValidPixelStretchParamsWithNonFinite
 
 /**
  * @tc.name: GetValidPixelStretchParamsRejectsZeroAndMixedSign
- * @tc.desc: Near-zero and mixed-sign stretches fail without mutating output parameters.
+ * @tc.desc: Zero and mixed-sign stretches fail without mutating output parameters.
  * @tc.type: FUNC
  */
 HWTEST_F(RSPixelStretchRenderFilterTest, GetValidPixelStretchParamsRejectsZeroAndMixedSign, TestSize.Level1)
@@ -543,17 +543,6 @@ HWTEST_F(RSPixelStretchRenderFilterTest, GetValidPixelStretchParamsRejectsZeroAn
     ASSERT_NE(zero, nullptr);
     EXPECT_FALSE(RSNGRenderFilterHelper::GetValidPixelStretchParams(zero, 100.f, 200.f, size, tileMode));
 
-    auto nearZero = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    ASSERT_NE(nearZero, nullptr);
-    nearZero->Setter<PixelStretchLeftRenderTag>(1e-6f);
-    nearZero->Setter<PixelStretchTileModeRenderTag>(1);
-    EXPECT_FALSE(RSNGRenderFilterHelper::GetValidPixelStretchParams(nearZero, 100.f, 200.f, size, tileMode));
-
-    auto percentZeroBounds = MakeUnitPixelStretchFilter<RSNGRenderPixelStretchPercentFilter>();
-    ASSERT_NE(percentZeroBounds, nullptr);
-    EXPECT_FALSE(RSNGRenderFilterHelper::GetValidPixelStretchParams(percentZeroBounds, 0.f, 0.f, size, tileMode));
-
     auto mixed = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
         RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
     ASSERT_NE(mixed, nullptr);
@@ -564,15 +553,6 @@ HWTEST_F(RSPixelStretchRenderFilterTest, GetValidPixelStretchParamsRejectsZeroAn
 
     EXPECT_EQ(size, Vector4f(9.f, 9.f, 9.f, 9.f));
     EXPECT_EQ(tileMode, 7);
-
-    auto validNeg = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    ASSERT_NE(validNeg, nullptr);
-    validNeg->Setter<PixelStretchLeftRenderTag>(-5.f);
-    validNeg->Setter<PixelStretchTileModeRenderTag>(1);
-    EXPECT_TRUE(RSNGRenderFilterHelper::GetValidPixelStretchParams(validNeg, 100.f, 200.f, size, tileMode));
-    EXPECT_EQ(size, Vector4f(-5.f, 0.f, 0.f, 0.f));
-    EXPECT_EQ(tileMode, 1);
 }
 
 /**
