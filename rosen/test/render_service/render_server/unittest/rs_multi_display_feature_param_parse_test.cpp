@@ -246,4 +246,153 @@ HWTEST_F(RSMultiDisplayFeatureParamParseTest, ParseCrossDomainFeature_NoSwitchNa
 
     xmlFreeDoc(doc);
 }
+
+/**
+ * @tc.name: ParseInterpolationFeature_OverflowDisplayId
+ * @tc.desc: test ParseInterpolationFeature skips params when displayId exceeds ULLONG_MAX
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMultiDisplayFeatureParamParseTest, ParseInterpolationFeature_OverflowDisplayId, TestSize.Level1)
+{
+    std::string xmlContent = (R"(<?xml version="1.0" encoding="UTF-8"?>
+        <interp_screen_feature name="switch" value="true">
+            <params displayId="99999999999999999999" realWidth="1280" realHeight="720" paramA="2" paramN="3"/>
+        </interp_screen_feature>)");
+    xmlDocPtr doc = StringToXmlDoc(xmlContent);
+    ASSERT_NE(doc, nullptr);
+    xmlNodePtr root = xmlDocGetRootElement(doc);
+    ASSERT_NE(root, nullptr);
+
+    auto result = RSMultiDisplayFeatureParamParse::ParseInterpolationFeature(*root);
+
+    EXPECT_EQ(result.enabled, true);
+    EXPECT_EQ(result.params.size(), 0);
+
+    xmlFreeDoc(doc);
+}
+
+/**
+ * @tc.name: ParseInterpolationFeature_NegativeParams
+ * @tc.desc: test ParseInterpolationFeature skips params with negative value
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMultiDisplayFeatureParamParseTest, ParseInterpolationFeature_NegativeParams, TestSize.Level1)
+{
+    std::string xmlContent = (R"(<?xml version="1.0" encoding="UTF-8"?>
+        <interp_screen_feature name="switch" value="true">
+            <params displayId="1" realWidth="-5" realHeight="720" paramA="2" paramN="3"/>
+        </interp_screen_feature>)");
+    xmlDocPtr doc = StringToXmlDoc(xmlContent);
+    ASSERT_NE(doc, nullptr);
+    xmlNodePtr root = xmlDocGetRootElement(doc);
+    ASSERT_NE(root, nullptr);
+
+    auto result = RSMultiDisplayFeatureParamParse::ParseInterpolationFeature(*root);
+
+    EXPECT_EQ(result.enabled, true);
+    EXPECT_EQ(result.params.size(), 0);
+
+    xmlFreeDoc(doc);
+}
+
+/**
+ * @tc.name: ParseInterpolationFeature_Uint32Overflow
+ * @tc.desc: test ParseInterpolationFeature skips params when field exceeds uint32_t range
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMultiDisplayFeatureParamParseTest, ParseInterpolationFeature_Uint32Overflow, TestSize.Level1)
+{
+    std::string xmlContent = (R"(<?xml version="1.0" encoding="UTF-8"?>
+        <interp_screen_feature name="switch" value="true">
+            <params displayId="1" realWidth="4294967296" realHeight="720" paramA="2" paramN="3"/>
+        </interp_screen_feature>)");
+    xmlDocPtr doc = StringToXmlDoc(xmlContent);
+    ASSERT_NE(doc, nullptr);
+    xmlNodePtr root = xmlDocGetRootElement(doc);
+    ASSERT_NE(root, nullptr);
+
+    auto result = RSMultiDisplayFeatureParamParse::ParseInterpolationFeature(*root);
+
+    EXPECT_EQ(result.enabled, true);
+    EXPECT_EQ(result.params.size(), 0);
+
+    xmlFreeDoc(doc);
+}
+
+/**
+ * @tc.name: ParseInterpolationFeature_UllongMaxDisplayId
+ * @tc.desc: test ParseInterpolationFeature accepts displayId equal to ULLONG_MAX
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMultiDisplayFeatureParamParseTest, ParseInterpolationFeature_UllongMaxDisplayId, TestSize.Level1)
+{
+    std::string xmlContent = (R"(<?xml version="1.0" encoding="UTF-8"?>
+        <interp_screen_feature name="switch" value="true">
+            <params displayId="18446744073709551615" realWidth="1280" realHeight="720" paramA="2" paramN="3"/>
+        </interp_screen_feature>)");
+    xmlDocPtr doc = StringToXmlDoc(xmlContent);
+    ASSERT_NE(doc, nullptr);
+    xmlNodePtr root = xmlDocGetRootElement(doc);
+    ASSERT_NE(root, nullptr);
+
+    auto result = RSMultiDisplayFeatureParamParse::ParseInterpolationFeature(*root);
+
+    EXPECT_EQ(result.enabled, true);
+    EXPECT_EQ(result.params.size(), 1);
+    auto it = result.params.find(18446744073709551615ULL);
+    EXPECT_NE(it, result.params.end());
+    EXPECT_EQ(it->second.displayId, 18446744073709551615ULL);
+
+    xmlFreeDoc(doc);
+}
+
+/**
+ * @tc.name: ParseCrossDomainFeature_OverflowDisplayId
+ * @tc.desc: test ParseCrossDomainFeature skips overflow item and keeps valid one
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMultiDisplayFeatureParamParseTest, ParseCrossDomainFeature_OverflowDisplayId, TestSize.Level1)
+{
+    std::string xmlContent = (R"(<?xml version="1.0" encoding="UTF-8"?>
+        <cross_domain_feature name="switch" value="true">
+            <params displayId="99999999999999999999"/>
+            <params displayId="1"/>
+        </cross_domain_feature>)");
+    xmlDocPtr doc = StringToXmlDoc(xmlContent);
+    ASSERT_NE(doc, nullptr);
+    xmlNodePtr root = xmlDocGetRootElement(doc);
+    ASSERT_NE(root, nullptr);
+
+    auto result = RSMultiDisplayFeatureParamParse::ParseCrossDomainFeature(*root);
+
+    EXPECT_EQ(result.enabled, true);
+    EXPECT_EQ(result.params.size(), 1);
+    EXPECT_NE(result.params.find(1), result.params.end());
+
+    xmlFreeDoc(doc);
+}
+
+/**
+ * @tc.name: ParseCrossDomainFeature_NegativeDisplayId
+ * @tc.desc: test ParseCrossDomainFeature skips negative displayId
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMultiDisplayFeatureParamParseTest, ParseCrossDomainFeature_NegativeDisplayId, TestSize.Level1)
+{
+    std::string xmlContent = (R"(<?xml version="1.0" encoding="UTF-8"?>
+        <cross_domain_feature name="switch" value="true">
+            <params displayId="-1"/>
+        </cross_domain_feature>)");
+    xmlDocPtr doc = StringToXmlDoc(xmlContent);
+    ASSERT_NE(doc, nullptr);
+    xmlNodePtr root = xmlDocGetRootElement(doc);
+    ASSERT_NE(root, nullptr);
+
+    auto result = RSMultiDisplayFeatureParamParse::ParseCrossDomainFeature(*root);
+
+    EXPECT_EQ(result.enabled, true);
+    EXPECT_EQ(result.params.size(), 0);
+
+    xmlFreeDoc(doc);
+}
 } // namespace OHOS::Rosen
