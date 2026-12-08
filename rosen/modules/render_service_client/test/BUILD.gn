@@ -1295,8 +1295,8 @@ ohos_executable("screen_special_layer_demo") {
   subsystem_name = "graphic"
 }
 
-ohos_executable("render_service_client_sdf_distort_demo") {
-  sources = [ "render_service_client_sdf_distort_demo.cpp" ]
+ohos_executable("magnifier_demo") {
+  sources = [ "render_service_client_magnifier_demo.cpp" ]
 
   sanitize = {
     cfi = true
