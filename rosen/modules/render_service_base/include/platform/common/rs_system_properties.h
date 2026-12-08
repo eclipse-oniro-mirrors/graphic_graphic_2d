@@ -212,6 +212,8 @@ public:
     static bool GetHwcRegionDfxEnabled();
     static bool GetDrawMirrorCacheImageEnabled();
     static bool GetPixelmapDfxEnabled();
+    // Dump the color picker snapshot for debugging when enabled
+    static bool GetColorPickerDumpEnabled();
     static bool GetAFBCEnabled();
     static bool GetReleaseResourceEnabled();
     static bool GetReclaimMemoryEnabled();

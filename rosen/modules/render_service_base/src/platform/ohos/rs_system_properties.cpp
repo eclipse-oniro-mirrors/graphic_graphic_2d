@@ -503,6 +503,16 @@ bool RSSystemProperties::GetPixelmapDfxEnabled()
     return ConvertToInt(enable, 0) != 0;
 }
 
+// Debug switch: enabling it makes the render thread encode and write a PNG for every color pick, which may
+// stall the render thread, increase power consumption and consume disk space. Keep it disabled by default.
+bool RSSystemProperties::GetColorPickerDumpEnabled()
+{
+    static CachedHandle g_Handle = CachedParameterCreate("persist.rosen.colorpicker.dump.enabled", "0");
+    int changed = 0;
+    const char *enable = CachedParameterGetChanged(g_Handle, &changed);
+    return ConvertToInt(enable, 0) != 0;
+}
+
 bool RSSystemProperties::GetAFBCEnabled()
 {
     static CachedHandle g_Handle = CachedParameterCreate("rosen.afbc.enabled", "1");
