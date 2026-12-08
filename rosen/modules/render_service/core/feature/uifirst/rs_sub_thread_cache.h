@@ -372,7 +372,7 @@ private:
     bool hasHdrPresent_ = false;
     GraphicColorGamut targetColorGamut_ = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB;
     ScreenId screenId_ = INVALID_SCREEN_ID;
-    bool skipColorSpaceConversion_ = false;
+    std::atomic<bool> skipColorSpaceConversion_ = false;
     uint32_t uifirstPostOrder_ = 0;
     static inline std::atomic<int> totalProcessedSurfaceCount_ = 0;
 

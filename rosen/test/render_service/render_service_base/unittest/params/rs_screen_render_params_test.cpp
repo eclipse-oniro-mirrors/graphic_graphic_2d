@@ -142,6 +142,28 @@ HWTEST_F(RSScreenRenderParamsTest, SetNewColorSpace, TestSize.Level1)
 }
 
 /**
+ * @tc.name: IsSkipColorSpaceConversion
+ * @tc.desc: Test IsSkipColorSpaceConversion needs both the screen property and the NATIVE color gamut
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderParamsTest, IsSkipColorSpaceConversion, TestSize.Level1)
+{
+    constexpr NodeId id = TestSrc::limitNumber::Uint64[6];
+    RSScreenRenderParams params(id);
+    params.SetNewColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_NATIVE);
+    params.screenProperty_.Set<ScreenPropertyType::SKIP_COLOR_SPACE_CONVERSION>(true);
+    EXPECT_TRUE(params.IsSkipColorSpaceConversion());
+
+    params.screenProperty_.Set<ScreenPropertyType::SKIP_COLOR_SPACE_CONVERSION>(false);
+    EXPECT_FALSE(params.IsSkipColorSpaceConversion());
+
+    params.screenProperty_.Set<ScreenPropertyType::SKIP_COLOR_SPACE_CONVERSION>(true);
+    params.SetNewColorSpace(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
+    EXPECT_FALSE(params.IsSkipColorSpaceConversion());
+}
+
+/**
  * @tc.name: SetDstColorSpace
  * @tc.desc:
  * @tc.type:FUNC
