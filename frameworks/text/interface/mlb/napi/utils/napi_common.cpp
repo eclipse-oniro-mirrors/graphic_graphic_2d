@@ -33,8 +33,6 @@ const napi_type_tag kRun = { 0x1a2b3c4d5e6f7083, 0x91a2b3c4d5e6f703 };
 const napi_type_tag kTextLine = { 0x1a2b3c4d5e6f7084, 0x91a2b3c4d5e6f704 };
 const napi_type_tag kLineTypeset = { 0x1a2b3c4d5e6f7085, 0x91a2b3c4d5e6f705 };
 const napi_type_tag kFontCollection = { 0x1a2b3c4d5e6f7086, 0x91a2b3c4d5e6f706 };
-const napi_type_tag kFontDescriptor = { 0x1a2b3c4d5e6f7087, 0x91a2b3c4d5e6f707 };
-const napi_type_tag kTextStyle = { 0x1a2b3c4d5e6f7088, 0x91a2b3c4d5e6f708 };
 } // namespace NapiTypeTag
 
 namespace {

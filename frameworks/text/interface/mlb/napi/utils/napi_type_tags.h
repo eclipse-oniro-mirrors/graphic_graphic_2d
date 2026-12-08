@@ -32,8 +32,6 @@ extern const napi_type_tag kRun;
 extern const napi_type_tag kTextLine;
 extern const napi_type_tag kLineTypeset;
 extern const napi_type_tag kFontCollection;
-extern const napi_type_tag kFontDescriptor;
-extern const napi_type_tag kTextStyle;
 } // namespace NapiTypeTag
 } // namespace Rosen
 } // namespace OHOS

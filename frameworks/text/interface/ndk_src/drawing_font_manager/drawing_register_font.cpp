@@ -128,17 +128,8 @@ uint32_t LoadFontDataFromFile(const std::string& path, std::unique_ptr<char[]>& 
         ifs.close();
         return ERROR_GET_SIZE_FAILED;
     }
-    if (size <= 0) {
-        TEXT_LOGE("Invalid font file size %{public}" PRId64, static_cast<int64_t>(size));
-        ifs.close();
-        return ERROR_BUFFER_SIZE_ZERO;
-    }
-    // A single font file above this bound is treated as malformed instead of being loaded into memory.
-    if (size > MAX_FONT_FILE_SIZE) {
-        TEXT_LOGE("Font file too large, size %{public}" PRId64, static_cast<int64_t>(size));
-        ifs.close();
-        return ERROR_GET_SIZE_FAILED;
-    }
+    // ReadFontFileData validates the size right before it allocates the buffer, so the check is kept
+    // there only.
     return ReadFontFileData(ifs, size, buffer);
 }
 
