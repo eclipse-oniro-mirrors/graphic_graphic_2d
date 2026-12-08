@@ -7009,6 +7009,12 @@ HWTEST_F(RSRenderNodeTest, UpdateDirtyRegionWithCoverageFilter, TestSize.Level1)
     node.SetDirty();
     node.UpdateDirtyRegion(*rsDirtyManager, true, clipRect);
     EXPECT_EQ(node.GetOldDirty(), RectI(0, 10, 111, 101));
+
+    properties.GetEffectProperties().GenerateCoverageFilter(0.f, 0.f);
+    ASSERT_EQ(properties.GetCoverageFilter(), nullptr);
+    node.SetDirty();
+    node.UpdateDirtyRegion(*rsDirtyManager, true, clipRect);
+    EXPECT_EQ(node.GetOldDirty(), RectI(10, 10, 100, 100));
 }
 
 /**

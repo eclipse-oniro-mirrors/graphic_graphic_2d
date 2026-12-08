@@ -2427,10 +2427,7 @@ void RSRenderNode::UpdateDirtyRegion(
         }
 
         // Add node's pixelStretch region to dirtyRect
-        const auto& coverageNGFilter = properties.GetCoverageNGFilter();
-        if (coverageNGFilter != nullptr && coverageNGFilter->GetNext() == nullptr &&
-            RSNGRenderFilterHelper::IsPixelStretchValid(
-                coverageNGFilter, properties.GetBoundsWidth(), properties.GetBoundsHeight())) {
+        if (properties.GetCoverageFilter()) {
             auto stretchDirtyRect = properties.GetPixelStretchDirtyRect();
             dirtyRect = dirtyRect.JoinRect(stretchDirtyRect);
         }
