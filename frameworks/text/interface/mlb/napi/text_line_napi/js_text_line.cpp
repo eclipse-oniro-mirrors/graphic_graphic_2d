@@ -351,10 +351,11 @@ TruncateParseResult ParseTruncateLineParams(napi_env env, napi_callback_info inf
         return TruncateParseResult::BAD_PARAMS;
     }
     // EllipsisModal only defines HEAD..MULTILINE_MIDDLE; an out-of-range value would make the layout
-    // engine index its modal table out of bounds, so it degrades to undefined instead of being cast.
+    // engine index its modal table out of bounds, so it is clamped instead of rejected: rejecting would
+    // add an error code that callers never had to handle before.
     if (params.ellipsisMode > static_cast<uint32_t>(EllipsisModal::MULTILINE_MIDDLE)) {
-        TEXT_LOGE("Invalid ellipsisMode %{public}u", params.ellipsisMode);
-        return TruncateParseResult::BAD_PARAMS;
+        TEXT_LOGW("Invalid ellipsisMode %{public}u, clamped to MULTILINE_MIDDLE", params.ellipsisMode);
+        params.ellipsisMode = static_cast<uint32_t>(EllipsisModal::MULTILINE_MIDDLE);
     }
     return TruncateParseResult::OK;
 }

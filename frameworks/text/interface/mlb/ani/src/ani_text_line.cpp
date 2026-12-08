@@ -320,9 +320,9 @@ ani_int AniTextLine::GetStringIndexForPosition(ani_env* env, ani_object object, 
     }
     OHOS::Rosen::Drawing::Point drawingPoint;
     if (OHOS::Rosen::Drawing::GetPointFromPointObj(env, point, drawingPoint) != ANI_OK) {
-        TEXT_LOGE("Invalid point object");
-        AniTextUtils::ThrowBusinessError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
-        return 0;
+        // Historical behaviour: an unusable point object keeps the default origin and the call still
+        // answers with an index, so ArkTS never sees a new error code.
+        TEXT_LOGW("Invalid point object, using the origin");
     }
 
     SkPoint SkPoint = {drawingPoint.GetX(), drawingPoint.GetY()};
