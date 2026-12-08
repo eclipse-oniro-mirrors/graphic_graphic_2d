@@ -32,6 +32,7 @@
 #include "filter/include/filter_spin_blur_para.h"
 #include "filter/include/filter_unmarshalling_singleton.h"
 #include "filter/include/filter_water_ripple_para.h"
+#include "mask/include/mask.h"
 #include "mask/include/radial_gradient_mask_para.h"
 
 namespace OHOS {
@@ -93,6 +94,7 @@ void RSUIEffectFilterTest::TearDownTestCase() {}
 void RSUIEffectFilterTest::SetUp()
 {
     Filter::RegisterUnmarshallingCallback();
+    Mask::RegisterUnmarshallingCallback();
 }
 
 void RSUIEffectFilterTest::TearDown() {}
