@@ -2554,6 +2554,12 @@ HWTEST_F(RSFilterDrawableTest, CalcPixelStretchRectsRotationAndAxisBranches, Tes
 
     Drawing::RectI snapshotRect;
     Drawing::RectI drawRect;
+    class NonDrawingTestFilter final : public RSFilter {};
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
+        *canvas, Drawing::Rect(0.f, 0.f, 100.f, 100.f), nullptr, snapshotRect, drawRect));
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
+        *canvas, Drawing::Rect(0.f, 0.f, 100.f, 100.f), std::make_shared<NonDrawingTestFilter>(),
+        snapshotRect, drawRect));
     EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
         *canvas, Drawing::Rect(300.f, 300.f, 400.f, 400.f), filter, snapshotRect, drawRect));
 

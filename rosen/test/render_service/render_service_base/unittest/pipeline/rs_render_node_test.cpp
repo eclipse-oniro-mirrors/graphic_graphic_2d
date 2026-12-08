@@ -7071,6 +7071,10 @@ HWTEST_F(RSRenderNodeTest, GetRSFilterWithSlotCoverageFilter, TestSize.Level1)
  */
 HWTEST_F(RSRenderNodeTest, MarkOffscreenFilterClearsCoverage, TestSize.Level1)
 {
+#ifdef RS_ENABLE_GPU
+    if (!RSFilterCacheManager::IsFilterCacheEnabled()) {
+        GTEST_SKIP() << "filter cache disabled at runtime";
+    }
     RSRenderNode node(id, context);
     auto coverageDrawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
     node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = coverageDrawable;
@@ -7095,6 +7099,9 @@ HWTEST_F(RSRenderNodeTest, MarkOffscreenFilterClearsCoverage, TestSize.Level1)
 
     node.MarkFilterOffscreenNodeAndCheckNeedForceClearCache(123);
     EXPECT_TRUE(cachePlanner->IsForceClearFilterCache());
+#else
+    GTEST_SKIP() << "RS_ENABLE_GPU disabled";
+#endif
 }
 
 /**

@@ -582,7 +582,7 @@ bool RSEffectDrawableUtils::RSFilterSetPixelStretch(
 
 void RSEffectDrawableUtils::RSFilterRemovePixelStretch(const std::shared_ptr<RSFilter>& filter)
 {
-    if (!filter) {
+    if (!filter || !filter->IsDrawingFilter()) {
         return;
     }
     auto drawingFilter = std::static_pointer_cast<RSDrawingFilter>(filter);
@@ -634,11 +634,11 @@ bool RSEffectDrawableUtils::CalcPixelStretchRects(Drawing::Canvas& canvas, const
 
     auto scaledBounds = Drawing::Rect(bounds.GetLeft() - pixelStretch.x_, bounds.GetTop() - pixelStretch.y_,
         bounds.GetRight() + pixelStretch.z_, bounds.GetBottom() + pixelStretch.w_);
-    if (!scaledBounds.IsValid() || !bounds.IsValid() || !clipBounds.IsValid()) {
+    if (!scaledBounds.IsValid() || !clipBounds.IsValid()) {
         return false;
     }
 
-    /* transMat.getSkewY() is the sin of the rotation angle(sin0 = 0,sin90 =1 sin180 = 0,sin270 = -1),
+    /* transMat.getSkewY() is the sin of the rotation angle(sin0 = 0,sin90 = 1 sin180 = 0,sin270 = -1),
         if transMat.getSkewY() is not 0 or -1 or 1,the rotation angle is not a multiple of 90,not Stretch*/
     auto skewY = canvas.GetTotalMatrix().Get(Drawing::Matrix::SKEW_Y);
     if (!ROSEN_EQ(skewY, 0.f) && !ROSEN_EQ(skewY, 1.f) && !ROSEN_EQ(skewY, -1.f)) {

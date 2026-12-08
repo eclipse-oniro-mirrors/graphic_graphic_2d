@@ -682,7 +682,7 @@ std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGPixelStretchFilter(
 {
     auto filter = std::static_pointer_cast<RSNGPixelStretchFilter>(
         RSNGFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    if (!filter || !stretchPixels.IsValid()) {
+    if (!stretchPixels.IsValid()) {
         return filter;
     }
     filter->Setter<PixelStretchLeftTag>(stretchPixels.x_);
@@ -698,7 +698,7 @@ std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGPixelStretchPercentFil
 {
     auto filter = std::static_pointer_cast<RSNGPixelStretchPercentFilter>(
         RSNGFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
-    if (!filter || !stretchPercent.IsValid()) {
+    if (!stretchPercent.IsValid()) {
         return filter;
     }
     filter->Setter<PixelStretchPercentLeftTag>(stretchPercent.x_);

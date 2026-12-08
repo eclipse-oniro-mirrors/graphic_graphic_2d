@@ -204,8 +204,9 @@ HWTEST_F(RSDrawableTest, FuzeDrawableSlotsFusedWithMesa, TestSize.Level1)
     ASSERT_NE(drawableVec[static_cast<size_t>(RSDrawableSlot::BACKGROUND_FILTER)], nullptr);
     auto stretchDrawable = std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(
         drawableVec[static_cast<size_t>(RSDrawableSlot::COVERAGE_FILTER)]);
-    ASSERT_TRUE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
-    EXPECT_TRUE(stretchDrawable->stagingSkipDraw_);
+    const bool fuzedEnabled = RSSystemProperties::GetMESABlurFuzedEnabled();
+    EXPECT_EQ(RSDrawable::FuzeDrawableSlots(node, drawableVec), fuzedEnabled);
+    EXPECT_EQ(stretchDrawable->stagingSkipDraw_, fuzedEnabled);
 }
 
 /**
@@ -966,6 +967,11 @@ HWTEST_F(RSDrawableTest, FuzeDrawableSlotsTargetFilterGuards, TestSize.Level1)
     drawableVec[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = coverageDrawable;
 
     // Missing background filter -> false.
+    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+
+    // Non-drawing background filter -> false without invalid downcast in RemovePixelStretch.
+    class NonDrawingTestFilter final : public RSFilter {};
+    bgDrawable->stagingFilter_ = std::make_shared<NonDrawingTestFilter>();
     EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
 
     // Background drawing filter without MESA -> false.

@@ -526,6 +526,12 @@ HWTEST_F(RSEffectDrawableUtilsTest, RSFilterSetPixelStretchGuardBranchesTest, Te
     properties.SetCoverageNGFilter(nanFilter);
     EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter));
 
+    // All-zero stretch passes GetPixelStretchParams but is rejected by pixelStretch.IsZero().
+    auto zeroFilter = RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH);
+    ASSERT_NE(zeroFilter, nullptr);
+    properties.SetCoverageNGFilter(zeroFilter);
+    EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter));
+
     // Negative percent pixel stretch fuses when the MESA fuzed switch is enabled.
     auto percentFilter = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(
         RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
@@ -546,8 +552,10 @@ HWTEST_F(RSEffectDrawableUtilsTest, RSFilterRemovePixelStretchTest, testing::ext
     std::shared_ptr<DrawableV2::RSEffectDrawableUtils> drawableUtils =
         std::make_shared<DrawableV2::RSEffectDrawableUtils>();
     ASSERT_NE(drawableUtils, nullptr);
-    // null filter
+    // null filter and non-drawing filter
+    class NonDrawingTestFilter final : public RSFilter {};
     drawableUtils->RSFilterRemovePixelStretch(nullptr);
+    drawableUtils->RSFilterRemovePixelStretch(std::make_shared<NonDrawingTestFilter>());
 
     // filter without MESA shader filter
     auto blurOnlyFilter = std::make_shared<RSDrawingFilter>();
