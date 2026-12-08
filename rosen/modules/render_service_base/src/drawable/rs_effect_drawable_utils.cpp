@@ -634,7 +634,7 @@ bool RSEffectDrawableUtils::CalcPixelStretchRects(Drawing::Canvas& canvas, const
 
     auto scaledBounds = Drawing::Rect(bounds.GetLeft() - pixelStretch.x_, bounds.GetTop() - pixelStretch.y_,
         bounds.GetRight() + pixelStretch.z_, bounds.GetBottom() + pixelStretch.w_);
-    if (!scaledBounds.IsValid() || !clipBounds.IsValid()) {
+    if (!scaledBounds.IsValid() || !bounds.IsValid() || !clipBounds.IsValid()) {
         return false;
     }
 
