@@ -794,7 +794,7 @@ int32_t RSRenderServiceClient::UnRegisterSelfDrawingNodeRectChangeCallback()
 }
 
 void RSRenderServiceClient::NotifyPageName(const std::string& packageName,
-    const std::string &pageName, bool isEnter)
+    const std::string& pageName, bool isEnter)
 {
 }
 
