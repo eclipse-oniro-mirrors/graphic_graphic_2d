@@ -1349,7 +1349,6 @@ HWTEST_F(RSUniRenderVisitorTest, CheckMergeFilterDirtyWithPreDirty_004, TestSize
     ASSERT_NE(fusedNode, nullptr);
     ASSERT_NE(fusedNode->GetRenderProperties().GetCoverageFilter(), nullptr);
     fusedNode->ResetPixelStretchSlot();
-    fusedNode->dirtySlots_.clear();
     ASSERT_FALSE(fusedNode->IsCoverageFilterValid());
     ScopedNodeReg fusedReg(nodeMap, fusedNode);
 
@@ -1364,7 +1363,6 @@ HWTEST_F(RSUniRenderVisitorTest, CheckMergeFilterDirtyWithPreDirty_004, TestSize
         fusedDirtyManager, Occlusion::Region(), FilterDirtyType::OPAQUE_SURFACE_FILTER);
     EXPECT_TRUE(fusedDirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
     EXPECT_EQ(fusedDirtyManager->GetFilterCollector().GetFilterDirtyRegionInfoList(true).size(), 1U);
-    EXPECT_EQ(fusedNode->dirtySlots_.count(RSDrawableSlot::COVERAGE_FILTER), 0U);
 #else
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
     ASSERT_NE(rsUniRenderVisitor, nullptr);

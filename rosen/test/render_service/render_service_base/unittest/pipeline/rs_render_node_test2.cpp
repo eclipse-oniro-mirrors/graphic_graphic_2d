@@ -4257,7 +4257,7 @@ HWTEST_F(RSRenderNodeTest2, UpdateSelfDrawRectCoverageFilterBranches, TestSize.L
     percentFilter->Setter<PixelStretchPercentRightRenderTag>(0.1f);
     percentFilter->Setter<PixelStretchPercentBottomRenderTag>(0.2f);
     properties.SetCoverageNGFilter(percentFilter);
-    properties.GetEffectProperties().GenerateCoverageFilter();
+    properties.GenerateCoverageFilter();
     node.UpdateSelfDrawRect();
     EXPECT_EQ(node.GetSelfDrawRect(), RectF(-10.f, -10.f, 120.f, 70.f));
 

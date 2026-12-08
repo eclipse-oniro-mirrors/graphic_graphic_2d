@@ -3039,7 +3039,7 @@ void RSRenderNode::PostPrepareForBlurFilterNode(RSDirtyRegionManager& dirtyManag
         RSCacheFilterPara{properties.GetBackgroundFilter() || properties.GetNeedDrawBehindWindow(),
             RSDrawableSlot::BACKGROUND_FILTER},
         RSCacheFilterPara{properties.GetCompositingFilter() != nullptr, RSDrawableSlot::COMPOSITING_FILTER},
-        RSCacheFilterPara{IsCoverageFilterValid(), RSDrawableSlot::COVERAGE_FILTER}
+        RSCacheFilterPara{properties.GetCoverageFilter() != nullptr, RSDrawableSlot::COVERAGE_FILTER}
     };
     for (auto& p : filterDrawableVec) {
         auto filterDrawable = GetFilterDrawable(p.second);

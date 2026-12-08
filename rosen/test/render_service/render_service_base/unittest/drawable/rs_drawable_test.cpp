@@ -987,17 +987,20 @@ HWTEST_F(RSDrawableTest, FuzeDrawableSlotsTargetFilterGuards, TestSize.Level1)
     const bool fuzedEnabled = RSSystemProperties::GetMESABlurFuzedEnabled();
     EXPECT_EQ(RSDrawable::FuzeDrawableSlots(node, drawableVec), fuzedEnabled);
     EXPECT_EQ(coverageDrawable->IsFusedSkip(), fuzedEnabled);
+    auto bgDrawingFilter = std::static_pointer_cast<RSDrawingFilter>(properties.GetBackgroundFilter());
+    ASSERT_NE(bgDrawingFilter, nullptr);
+    auto mesaFilter = std::static_pointer_cast<RSMESABlurShaderFilter>(
+        bgDrawingFilter->GetShaderFilterWithType(RSUIFilterType::MESA));
+    ASSERT_NE(mesaFilter, nullptr);
+    if (fuzedEnabled) {
+        EXPECT_NE(mesaFilter->GetPixelStretchParams(), nullptr);
+    }
 
     // Switching coverage filter to a non-stretch NG filter unfuses MESA and restores coverage draw.
     properties.SetCoverageNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BLUR));
     properties.GetEffectProperties().GenerateCoverageFilter();
     EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
     EXPECT_FALSE(coverageDrawable->IsFusedSkip());
-    auto bgDrawingFilter = std::static_pointer_cast<RSDrawingFilter>(properties.GetBackgroundFilter());
-    ASSERT_NE(bgDrawingFilter, nullptr);
-    auto mesaFilter = std::static_pointer_cast<RSMESABlurShaderFilter>(
-        bgDrawingFilter->GetShaderFilterWithType(RSUIFilterType::MESA));
-    ASSERT_NE(mesaFilter, nullptr);
     EXPECT_EQ(mesaFilter->GetPixelStretchParams(), nullptr);
 
     // Null coverage NG filter -> false.
