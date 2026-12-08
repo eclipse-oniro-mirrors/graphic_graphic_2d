@@ -704,36 +704,6 @@ void RSPropertiesPainter::DrawBackgroundEffect(
     canvas.SetEffectData(std::move(data));
 }
 
-void RSPropertiesPainter::GetPixelStretchDirtyRect(RectI& dirtyPixelStretch,
-    const RSProperties& properties, const bool isAbsCoordinate)
-{
-    if (!properties.GetCoverageFilter()) {
-        return;
-    }
-    const auto& coverageNGFilter = properties.GetCoverageNGFilter();
-    if (coverageNGFilter == nullptr || coverageNGFilter->GetNext() != nullptr) {
-        return;
-    }
-    auto boundsRect = properties.GetBoundsRect();
-    Vector4f pixelStretch;
-    int32_t tileMode = 0;
-    if (!RSNGRenderFilterHelper::GetPixelStretchParams(coverageNGFilter,
-        boundsRect.width_, boundsRect.height_, pixelStretch, tileMode) || pixelStretch.IsZero()) {
-        return;
-    }
-    auto scaledBounds = RectF(boundsRect.left_ - pixelStretch.x_, boundsRect.top_ - pixelStretch.y_,
-        boundsRect.width_ + pixelStretch.x_ + pixelStretch.z_,
-        boundsRect.height_ + pixelStretch.y_ + pixelStretch.w_);
-    auto geoPtr = properties.GetBoundsGeometry();
-    Drawing::Matrix matrix = (geoPtr && isAbsCoordinate) ? geoPtr->GetAbsMatrix() : Drawing::Matrix();
-    auto drawingRect = Rect2DrawingRect(scaledBounds);
-    matrix.MapRect(drawingRect, drawingRect);
-    dirtyPixelStretch.left_ = std::floor(drawingRect.GetLeft());
-    dirtyPixelStretch.top_ = std::floor(drawingRect.GetTop());
-    dirtyPixelStretch.width_ = std::ceil(drawingRect.GetWidth()) + PARAM_DOUBLE;
-    dirtyPixelStretch.height_ = std::ceil(drawingRect.GetHeight()) + PARAM_DOUBLE;
-}
-
 void RSPropertiesPainter::GetForegroundEffectDirtyRect(RectI& dirtyForegroundEffect,
     const RSProperties& properties, const bool isAbsCoordinate)
 {
