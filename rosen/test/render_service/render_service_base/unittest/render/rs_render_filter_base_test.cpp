@@ -64,8 +64,7 @@ HWTEST_F(RSRenderFilterBaseTest, UpdateToGEContainer, TestSize.Level1)
     auto chainedContainer = std::make_shared<Drawing::GEVisualEffectContainer>();
     RSNGRenderFilterHelper::UpdateToGEContainer(blurFilter, chainedContainer);
     auto& filters = chainedContainer->GetFilters();
-    EXPECT_EQ(filters.size(), 2u);
-    ASSERT_FALSE(filters.empty());
+    ASSERT_EQ(filters.size(), 2u);
     EXPECT_EQ(filters[0], blurFilter->geFilter_);
     EXPECT_EQ(filters[1], edgeLightFilter->geFilter_);
 }
