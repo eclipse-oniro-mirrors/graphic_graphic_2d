@@ -65,6 +65,7 @@ private:
     static napi_value Halftone(napi_env env, napi_callback_info info);
     static napi_value SetGpuResourceTag(napi_env env, napi_callback_info info);
     static napi_value GetGpuMemoryStatistics(napi_env env, napi_callback_info info);
+    static napi_value ReleaseGpuContext(napi_env env, napi_callback_info info);
 
     void AddEffectFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType);
     DrawingError Render(bool forceCPU);

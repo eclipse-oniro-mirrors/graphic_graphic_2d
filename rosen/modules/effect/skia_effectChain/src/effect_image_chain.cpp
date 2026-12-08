@@ -15,7 +15,10 @@
 
 #include "effect_image_chain.h"
 
+#include <vector>
+
 #include "common/rs_common_def.h"
+#include "effect_types.h"
 #include "effect_utils.h"
 #include "ge_external_dynamic_loader.h"
 #include "ge_mask_transition_shader_filter.h"
@@ -48,7 +51,7 @@
 #endif
 
 namespace OHOS::Rosen {
-thread_local std::shared_ptr<Drawing::GPUContext> EffectImageChain::gpuContext_ = nullptr;
+thread_local std::shared_ptr<Drawing::GPUContext> EffectImageChain::gpuContext_ = {};
 Drawing::ColorType ImageUtil::PixelFormatToDrawingColorType(const Media::PixelFormat& pixelFormat)
 {
     switch (pixelFormat) {
@@ -252,6 +255,7 @@ DrawingError EffectImageChain::PrepareNativeBuffer(
         ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
         return DrawingError::ERR_ILLEGAL_INPUT;
     }
+    usedGpuContext_ = true;
     CreateTagTracker();
 
     auto sbuffer = SurfaceBuffer::NativeBufferToSurfaceBuffer(dstNativeBuffer.get());
@@ -381,12 +385,10 @@ DrawingError EffectImageChain::ApplyEllipticalGradientBlur(float blurRadius, flo
         return DrawingError::ERR_ILLEGAL_INPUT;
     }
 
-    // CPU not supported
-    if (forceCPU_) {
+    std::lock_guard<std::mutex> lock(apiMutex_);
+    if (forceCPU_) { // CPU not supported
         return DrawingError::ERR_ILLEGAL_INPUT;
     }
-
-    std::lock_guard<std::mutex> lock(apiMutex_);
     if (!prepared_) { // blur need prepare first
         EFFECT_LOG_E("EffectImageChain::ApplyEllipticalGradientBlur: Not ready, need prepare first.");
         return DrawingError::ERR_NOT_PREPARED;
@@ -560,6 +562,7 @@ DrawingError EffectImageChain::ApplySDFCreation(int spreadFactor, bool generateD
 {
     ROSEN_TRACE_BEGIN(HITRACE_TAG_GRAPHIC_AGP, "EffectImageChain::ApplySDFCreation");
 
+    std::lock_guard<std::mutex> lock(apiMutex_);
     if (!prepared_) {
         EFFECT_LOG_E("EffectImageChain::ApplySDFCreation: Not ready, need prepare first.");
         return DrawingError::ERR_NOT_PREPARED;
@@ -568,8 +571,6 @@ DrawingError EffectImageChain::ApplySDFCreation(int spreadFactor, bool generateD
     if (forceCPU_) {
         return DrawingError::ERR_ILLEGAL_INPUT;
     }
-
-    std::lock_guard<std::mutex> lock(apiMutex_);
 
     if (filters_ != nullptr) {
         UpdateImage();
@@ -804,6 +805,11 @@ DrawingError EffectImageChain::DrawNativeBuffer()
             ret = DrawingError::ERR_NOT_PREPARED;
             break;
         }
+        if (gpuContext_ == nullptr) { // thread cache may be cleared by ReleaseGpuContext
+            EFFECT_LOG_E("EffectImageChain::DrawNativeBuffer: gpuContext is null, need prepare first.");
+            ret = DrawingError::ERR_SURFACE;
+            break;
+        }
         UpdateCanvas();
         DrawOnFilter();
 
@@ -951,7 +957,8 @@ std::shared_ptr<Drawing::Surface> EffectImageChain::CreateSurface(bool forceCPU)
         gpuContext_->SetResourceCacheLimits(0, 0);
     }
     CreateTagTracker();
-    
+    usedGpuContext_ = true;
+
     RS_TRACE_NAME_FMT("EffectImageChain::CreateGPUSurface Imageinfo:Image_Width:%d, Imageinfo_Height:%d",
         imageInfo_.GetWidth(), imageInfo_.GetHeight());
     return Drawing::Surface::MakeRenderTarget(gpuContext_.get(), false, imageInfo_);
@@ -965,23 +972,42 @@ EffectImageChain::~EffectImageChain()
 {
     std::lock_guard<std::mutex> lock(apiMutex_);
     image_.reset();
+#if defined(RS_ENABLE_VK) && defined(USE_M133_SKIA)
+    srcImage_.reset();
+#endif
     filters_.reset();
     canvas_.reset();
     surface_.reset();
     tagTracker_.reset();
-    if (gpuContext_ && forceReleaseGpuContext_) {
-        gpuContext_->ReleaseResourcesAndAbandonContext();
-#if (defined(RS_ENABLE_VK) || defined(RS_ENABLE_GL)) && defined(USE_M133_SKIA)
-        if (isResetGpuContext_) {
-            gpuContext_ = nullptr;
-        }
-#endif
+    if (usedGpuContext_ && gpuContext_ != nullptr) {
+        ReleaseContext(gpuContext_);
     }
 }
 
-void EffectImageChain::SetForceReleaseGpuContext(bool releaseGpuContext)
+void EffectImageChain::ReleaseContext(const std::shared_ptr<Drawing::GPUContext>& ctx)
 {
-    forceReleaseGpuContext_ = releaseGpuContext;
+    if (ctx == nullptr) {
+        return;
+    }
+    ctx->FlushAndSubmit(true);
+    // ReleaseResourcesAndAbandonContext only frees internal GPU resources and caches;
+    // the context object itself stays valid for later operations.
+    ctx->ReleaseResourcesAndAbandonContext();
+}
+
+void EffectImageChain::ReleaseGpuContext(int32_t* errorCode)
+{
+    auto setError = [errorCode](int32_t code) {
+        if (errorCode != nullptr) {
+            *errorCode = code;
+        }
+    };
+    if (gpuContext_ == nullptr) {
+        setError(EFFECT_NO_GPU_ENVIRONMENT);
+        return;
+    }
+    gpuContext_ = nullptr;
+    setError(EFFECT_SUCCESS);
 }
 
 void EffectImageChain::SetGpuResourceTag(uint32_t customTagId, const std::string& customTagName)

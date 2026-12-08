@@ -408,6 +408,22 @@ namespace effectKit {
      */
     getPixelMap(): image.PixelMap;
 
+    /**
+     * Releases the image buffers used by this process and the memory used by this thread that is
+     * associated with the GPU device.
+     *
+     * > **NOTE**
+     * >
+     * > Call this API only when the process will not perform rendering again in the near future; otherwise,
+     * > the next rendering incurs additional resource reallocation overhead.
+     *
+     * @syscap SystemCapability.Multimedia.Image.Core
+     * @stagemodelonly
+     * @form
+     * @atomicservice
+     * @since 26.1.0 dynamic&static
+     */
+    releaseGpuContext(): void;
   }
 
   /**
@@ -610,6 +626,8 @@ namespace effectKit {
     public native halftoneNative(halftoneParam: Object, outlineWidth: double,
       shadowOptions: Object): Filter;
 
+    public native releaseGpuContextNative(): void;
+
     private static native kitTransferStaticNative(input: ESValue): Object;
 
 	private static native kitTransferDynamicNative(nativeObj: long): ESValue;
@@ -690,6 +708,9 @@ namespace effectKit {
       return this.halftoneNative(halftoneParam, width,
         shadowOptions ?? { radius: 0.0, lightDirection: { x: 0.0, y: 0.0 }, shadowDistance: 0.0,
         color: { alpha: 26, red: 0, green: 0, blue: 0 } } as ShadowOptions);
+    }
+    public releaseGpuContext(): void {
+      this.releaseGpuContextNative();
     }
     public static kitTransferStatic(input: Any): Object {
 	  return FilterInternal.kitTransferStaticNative(ESValue.wrap(input));
