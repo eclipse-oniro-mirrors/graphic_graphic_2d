@@ -2013,11 +2013,7 @@ void RSRenderNode::CollectAndUpdateLocalPixelStretchRect()
     // update pixelStretch if pixelStretch changes
     RectI localPixelStretchRect;
     if (dirtySlots_.find(RSDrawableSlot::COVERAGE_FILTER) != dirtySlots_.end()) {
-        const auto& coverageNGFilter = GetRenderProperties().GetCoverageNGFilter();
-        if (coverageNGFilter != nullptr && coverageNGFilter->GetNext() == nullptr &&
-            RSNGRenderFilterHelper::IsPixelStretchType(coverageNGFilter->GetType())) {
-            RSPropertiesPainter::GetPixelStretchDirtyRect(localPixelStretchRect, GetRenderProperties(), false);
-        }
+        RSPropertiesPainter::GetPixelStretchDirtyRect(localPixelStretchRect, GetRenderProperties(), false);
     }
     selfDrawRect_ = selfDrawRect_.JoinRect(localPixelStretchRect.ConvertTo<float>());
 }
@@ -2444,7 +2440,6 @@ void RSRenderNode::UpdateDirtyRegion(
         // Add node's pixelStretch region to dirtyRect
         const auto& coverageNGFilter = properties.GetCoverageNGFilter();
         if (coverageNGFilter != nullptr && coverageNGFilter->GetNext() == nullptr &&
-            RSNGRenderFilterHelper::IsPixelStretchType(coverageNGFilter->GetType()) &&
             RSNGRenderFilterHelper::IsPixelStretchValid(
                 coverageNGFilter, properties.GetBoundsWidth(), properties.GetBoundsHeight())) {
             auto stretchDirtyRect = properties.GetPixelStretchDirtyRect();

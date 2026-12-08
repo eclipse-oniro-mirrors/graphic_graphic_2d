@@ -1079,14 +1079,13 @@ RectI RSEffectProperties::GetPixelStretchDirtyRect(
 {
     const auto& ngFilter = GetCoverageNGFilter();
     if (ngFilter == nullptr || ngFilter->GetNext() != nullptr ||
-        !RSNGRenderFilterHelper::IsPixelStretchType(ngFilter->GetType()) ||
         !RSNGRenderFilterHelper::IsPixelStretchValid(ngFilter, boundsWidth, boundsHeight)) {
         return dirtyRect;
     }
     Vector4f pixelStretch;
     int32_t tileMode = 0;
     if (!RSNGRenderFilterHelper::GetPixelStretchParams(
-        ngFilter, boundsWidth, boundsHeight, pixelStretch, tileMode) || pixelStretch.IsZero()) {
+        ngFilter, boundsWidth, boundsHeight, pixelStretch, tileMode)) {
         return dirtyRect;
     }
     auto scaledBounds = RectF(dirtyRect.left_ - pixelStretch.x_, dirtyRect.top_ - pixelStretch.y_,

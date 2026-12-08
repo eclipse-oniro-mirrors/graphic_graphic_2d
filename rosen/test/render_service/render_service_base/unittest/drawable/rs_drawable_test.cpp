@@ -971,15 +971,31 @@ HWTEST_F(RSDrawableTest, FuzeDrawableSlotsTargetFilterGuards, TestSize.Level1)
     // Background drawing filter without MESA -> false.
     auto nonMesaBg = std::make_shared<RSDrawingFilter>();
     properties.GetEffectProperties().SetBackgroundFilter(nonMesaBg);
+    ASSERT_TRUE(bgDrawable->OnUpdate(node));
     EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
 
-    // Restore valid MESA background filter; test null and non-stretch coverage NG filters.
+    // Restore valid MESA background filter; verify fusion succeeds, then guard null and non-stretch coverage filters.
     properties.SetBackgroundBlurRadius(10.f);
     properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
-    properties.SetCoverageNGFilter(nullptr);
-    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+    ASSERT_TRUE(bgDrawable->OnUpdate(node));
+    const bool fuzedEnabled = RSSystemProperties::GetMESABlurFuzedEnabled();
+    EXPECT_EQ(RSDrawable::FuzeDrawableSlots(node, drawableVec), fuzedEnabled);
+    EXPECT_EQ(coverageDrawable->IsFusedSkip(), fuzedEnabled);
 
+    // Switching coverage filter to a non-stretch NG filter unfuses MESA and restores coverage draw.
     properties.SetCoverageNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BLUR));
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+    EXPECT_FALSE(coverageDrawable->IsFusedSkip());
+    auto bgDrawingFilter = std::static_pointer_cast<RSDrawingFilter>(properties.GetBackgroundFilter());
+    ASSERT_NE(bgDrawingFilter, nullptr);
+    auto mesaFilter = std::static_pointer_cast<RSMESABlurShaderFilter>(
+        bgDrawingFilter->GetShaderFilterWithType(RSUIFilterType::MESA));
+    ASSERT_NE(mesaFilter, nullptr);
+    EXPECT_EQ(mesaFilter->GetPixelStretchParams(), nullptr);
+
+    // Null coverage NG filter -> false.
+    properties.SetCoverageNGFilter(nullptr);
     EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
 }
 } // namespace OHOS::Rosen

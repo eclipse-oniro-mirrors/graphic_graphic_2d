@@ -554,12 +554,12 @@ bool RSEffectDrawableUtils::RSFilterSetPixelStretch(
     // boundsRect must be taken before the params conversion; the ctor below needs its width/height.
     const auto& boundsRect = property.GetBoundsRect();
     const auto coverageNGFilter = property.GetCoverageNGFilter();
-    if (!coverageNGFilter || coverageNGFilter->GetNext() != nullptr ||
-        !RSNGRenderFilterHelper::IsPixelStretchType(coverageNGFilter->GetType())) {
+    if (!coverageNGFilter || coverageNGFilter->GetNext() != nullptr) {
         return false;
     }
     Vector4f pixelStretch;
     int32_t tileMode = 0;
+    // GetPixelStretchParams rejects non-pixelStretch coverage filters and non-finite results.
     if (!RSNGRenderFilterHelper::GetPixelStretchParams(coverageNGFilter,
         boundsRect.width_, boundsRect.height_, pixelStretch, tileMode) || pixelStretch.IsZero()) {
         return false;
@@ -665,13 +665,13 @@ bool RSEffectDrawableUtils::ApplyCoverageFilterRects(Drawing::Canvas* canvas, co
         return false;
     }
     const auto ngFilter = std::static_pointer_cast<RSDrawingFilter>(filter)->GetNGRenderFilter();
-    if (ngFilter == nullptr || ngFilter->GetNext() != nullptr ||
-        !RSNGRenderFilterHelper::IsPixelStretchType(ngFilter->GetType())) {
+    if (ngFilter == nullptr || ngFilter->GetNext() != nullptr) {
         return false;
     }
     const float width = rect != nullptr ? rect->GetWidth() : 1.f;
     const float height = rect != nullptr ? rect->GetHeight() : 1.f;
     // refactor if more coverage filters are added
+    // IsPixelStretchValid rejects non-pixelStretch coverage filters as well.
     if (RSNGRenderFilterHelper::IsPixelStretchValid(ngFilter, width, height)) {
         if (canvas == nullptr || rect == nullptr ||
             !CalcPixelStretchRects(*canvas, *rect, filter, snapshotRect, drawRect)) {

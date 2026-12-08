@@ -1576,6 +1576,24 @@ HWTEST_F(RSPropertiesPainterTest, GetPixelStretchDirtyRect002, TestSize.Level1)
     ASSERT_NE(properties.GetCoverageFilter(), nullptr);
     RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyRect, properties, false);
     EXPECT_TRUE(dirtyRect.IsEmpty());
+
+    // Chained pixel stretch filter skips solo legacy dirty rect.
+    properties.SetBounds(Vector4f(0.0f, 0.0f, 100.0f, 100.0f));
+    auto chainedStretch = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(chainedStretch, nullptr);
+    chainedStretch->Setter<PixelStretchLeftRenderTag>(5.0f);
+    chainedStretch->nextEffect_ = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
+    properties.SetCoverageNGFilter(chainedStretch);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+    RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyRect, properties, false);
+    EXPECT_TRUE(dirtyRect.IsEmpty());
+
+    // Null coverage NG filter with stale CoverageFilter skips dirty rect calculation.
+    properties.SetCoverageNGFilter(nullptr);
+    RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyRect, properties, false);
+    EXPECT_TRUE(dirtyRect.IsEmpty());
 }
 
 /**

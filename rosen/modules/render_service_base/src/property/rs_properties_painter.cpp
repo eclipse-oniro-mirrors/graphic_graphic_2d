@@ -710,10 +710,14 @@ void RSPropertiesPainter::GetPixelStretchDirtyRect(RectI& dirtyPixelStretch,
     if (!properties.GetCoverageFilter()) {
         return;
     }
+    const auto& coverageNGFilter = properties.GetCoverageNGFilter();
+    if (coverageNGFilter == nullptr || coverageNGFilter->GetNext() != nullptr) {
+        return;
+    }
     auto boundsRect = properties.GetBoundsRect();
     Vector4f pixelStretch;
     int32_t tileMode = 0;
-    if (!RSNGRenderFilterHelper::GetPixelStretchParams(properties.GetCoverageNGFilter(),
+    if (!RSNGRenderFilterHelper::GetPixelStretchParams(coverageNGFilter,
         boundsRect.width_, boundsRect.height_, pixelStretch, tileMode) || pixelStretch.IsZero()) {
         return;
     }
