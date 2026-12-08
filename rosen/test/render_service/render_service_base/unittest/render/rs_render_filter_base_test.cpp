@@ -57,6 +57,22 @@ HWTEST_F(RSRenderFilterBaseTest, UpdateToGEContainer, TestSize.Level1)
     RSNGRenderFilterHelper::UpdateToGEContainer(filter, containerNull);
     RSNGRenderFilterHelper::UpdateToGEContainer(filter, effectContainer);
     EXPECT_EQ(filter->geFilter_, nullptr);
+
+    std::shared_ptr<RSNGRenderFilterBase> blurFilter = std::make_shared<RSNGRenderBlurFilter>();
+    std::shared_ptr<RSNGRenderFilterBase> edgeLightFilter = std::make_shared<RSNGRenderEdgeLightFilter>();
+    RSNGRenderFilterHelper::GenerateGEVisualEffect(blurFilter);
+    RSNGRenderFilterHelper::GenerateGEVisualEffect(edgeLightFilter);
+    ASSERT_NE(blurFilter->geFilter_, nullptr);
+    ASSERT_NE(edgeLightFilter->geFilter_, nullptr);
+    blurFilter->nextEffect_ = edgeLightFilter;
+
+    auto chainedContainer = std::make_shared<Drawing::GEVisualEffectContainer>();
+    RSNGRenderFilterHelper::UpdateToGEContainer(blurFilter, chainedContainer);
+    auto& filters = chainedContainer->GetFilters();
+    EXPECT_EQ(filters.size(), 2u);
+    ASSERT_FALSE(filters.empty());
+    EXPECT_EQ(filters[0], blurFilter->geFilter_);
+    EXPECT_EQ(filters[1], edgeLightFilter->geFilter_);
 }
 
 /**
@@ -422,6 +438,7 @@ HWTEST_F(RSRenderFilterBaseTest, AttachDetach001, TestSize.Level1)
     filter->Attach(*node, {});
     EXPECT_EQ(prop->node_.lock(), node);
     filter->Detach();
+    EXPECT_EQ(prop->node_.lock(), nullptr);
     EXPECT_FLOAT_EQ(prop->Get(), radiusX);
 }
 
