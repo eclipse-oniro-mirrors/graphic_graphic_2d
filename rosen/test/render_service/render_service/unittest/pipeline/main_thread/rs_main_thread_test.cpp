@@ -8796,8 +8796,8 @@ HWTEST_F(RSMainThreadTest, GetProtectiveSolidNodes002, TestSize.Level1)
     ASSERT_NE(mainThread, nullptr);
 
     auto rsContext = std::make_shared<RSContext>();
-    auto node1 = std::make_shared<RSProtectiveSolidRenderNode>(100, rsContext);
-    auto node2 = std::make_shared<RSProtectiveSolidRenderNode>(200, rsContext);
+    auto node1 = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{100}, rsContext);
+    auto node2 = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{200}, rsContext);
 
     mainThread->protectiveSolidNodes_.clear();
     mainThread->protectiveSolidNodes_.emplace_back(node1);
@@ -8839,7 +8839,7 @@ HWTEST_F(RSMainThreadTest, GetProtectiveSolidDrawables002, TestSize.Level1)
     ASSERT_NE(mainThread, nullptr);
 
     auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSProtectiveSolidRenderNode>(100, rsContext);
+    auto node = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{100}, rsContext);
     auto drawable = node->GetRenderDrawable();
 
     mainThread->protectiveSolidDrawables_.clear();
@@ -11247,7 +11247,7 @@ HWTEST_F(RSMainThreadTest, SetFrameInfo_DvsyncSkipRsCommitDelayOnlyAboveStandard
 }
 
 namespace {
-// create an active screen node (with one child) for dual-screen direct composition tests;
+// create an active screen node (with one child) for multi-screen direct composition tests;
 // dualScreenFlag marks it as reporting dual-screen simultaneous display state
 std::shared_ptr<RSScreenRenderNode> CreateActiveScreenNode(NodeId nodeId, ScreenId screenId,
     bool dualScreenFlag, CompositeType compositeType = CompositeType::UNI_RENDER_COMPOSITE)
@@ -11267,12 +11267,12 @@ std::shared_ptr<RSScreenRenderNode> CreateActiveScreenNode(NodeId nodeId, Screen
 }
 
 /**
- * @tc.name: IsDualScreenDirectCompositionAllowed001
+ * @tc.name: IsMultiScreenDirectCompositionAllowed001
  * @tc.desc: Switch off returns false even if both screens are valid dual-screen state
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed001, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, IsMultiScreenDirectCompositionAllowed001, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
@@ -11282,19 +11282,19 @@ HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed001, TestSize.Lev
     mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenB);
 
     HWCParam::SetDualScreenDirectCompositionEnabled(false);
-    EXPECT_FALSE(mainThread->IsDualScreenDirectCompositionAllowed());
+    EXPECT_FALSE(mainThread->IsMultiScreenDirectCompositionAllowed());
 
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenB->GetId());
 }
 
 /**
- * @tc.name: IsDualScreenDirectCompositionAllowed002
+ * @tc.name: IsMultiScreenDirectCompositionAllowed002
  * @tc.desc: Switch on with only one active screen returns false
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed002, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, IsMultiScreenDirectCompositionAllowed002, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
@@ -11302,19 +11302,19 @@ HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed002, TestSize.Lev
     mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenA);
 
     HWCParam::SetDualScreenDirectCompositionEnabled(true);
-    EXPECT_FALSE(mainThread->IsDualScreenDirectCompositionAllowed());
+    EXPECT_FALSE(mainThread->IsMultiScreenDirectCompositionAllowed());
 
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
     HWCParam::SetDualScreenDirectCompositionEnabled(false);
 }
 
 /**
- * @tc.name: IsDualScreenDirectCompositionAllowed003
+ * @tc.name: IsMultiScreenDirectCompositionAllowed003
  * @tc.desc: Switch on with three active screens returns false
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed003, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, IsMultiScreenDirectCompositionAllowed003, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
@@ -11326,7 +11326,7 @@ HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed003, TestSize.Lev
     mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenC);
 
     HWCParam::SetDualScreenDirectCompositionEnabled(true);
-    EXPECT_FALSE(mainThread->IsDualScreenDirectCompositionAllowed());
+    EXPECT_FALSE(mainThread->IsMultiScreenDirectCompositionAllowed());
 
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenB->GetId());
@@ -11335,12 +11335,12 @@ HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed003, TestSize.Lev
 }
 
 /**
- * @tc.name: IsDualScreenDirectCompositionAllowed004
+ * @tc.name: IsMultiScreenDirectCompositionAllowed004
  * @tc.desc: Switch on with two active screens but only one reports dual-screen state returns false
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed004, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, IsMultiScreenDirectCompositionAllowed004, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
@@ -11350,7 +11350,7 @@ HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed004, TestSize.Lev
     mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenB);
 
     HWCParam::SetDualScreenDirectCompositionEnabled(true);
-    EXPECT_FALSE(mainThread->IsDualScreenDirectCompositionAllowed());
+    EXPECT_FALSE(mainThread->IsMultiScreenDirectCompositionAllowed());
 
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenB->GetId());
@@ -11358,12 +11358,12 @@ HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed004, TestSize.Lev
 }
 
 /**
- * @tc.name: IsDualScreenDirectCompositionAllowed005
+ * @tc.name: IsMultiScreenDirectCompositionAllowed005
  * @tc.desc: Switch on with one dual-screen screen not UNI_RENDER_COMPOSITE returns false
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed005, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, IsMultiScreenDirectCompositionAllowed005, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
@@ -11374,7 +11374,7 @@ HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed005, TestSize.Lev
     mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenB);
 
     HWCParam::SetDualScreenDirectCompositionEnabled(true);
-    EXPECT_FALSE(mainThread->IsDualScreenDirectCompositionAllowed());
+    EXPECT_FALSE(mainThread->IsMultiScreenDirectCompositionAllowed());
 
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenB->GetId());
@@ -11382,12 +11382,12 @@ HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed005, TestSize.Lev
 }
 
 /**
- * @tc.name: IsDualScreenDirectCompositionAllowed006
+ * @tc.name: IsMultiScreenDirectCompositionAllowed006
  * @tc.desc: Switch on with one dual-screen screen having mirror source returns false
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed006, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, IsMultiScreenDirectCompositionAllowed006, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
@@ -11399,7 +11399,7 @@ HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed006, TestSize.Lev
     mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenB);
 
     HWCParam::SetDualScreenDirectCompositionEnabled(true);
-    EXPECT_FALSE(mainThread->IsDualScreenDirectCompositionAllowed());
+    EXPECT_FALSE(mainThread->IsMultiScreenDirectCompositionAllowed());
 
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenB->GetId());
@@ -11407,12 +11407,12 @@ HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed006, TestSize.Lev
 }
 
 /**
- * @tc.name: IsDualScreenDirectCompositionAllowed007
+ * @tc.name: IsMultiScreenDirectCompositionAllowed007
  * @tc.desc: Switch on with two valid dual-screen UNI_RENDER_COMPOSITE screens returns true
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed007, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, IsMultiScreenDirectCompositionAllowed007, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
@@ -11422,7 +11422,7 @@ HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed007, TestSize.Lev
     mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenB);
 
     HWCParam::SetDualScreenDirectCompositionEnabled(true);
-    EXPECT_TRUE(mainThread->IsDualScreenDirectCompositionAllowed());
+    EXPECT_TRUE(mainThread->IsMultiScreenDirectCompositionAllowed());
 
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenB->GetId());
@@ -11430,12 +11430,12 @@ HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed007, TestSize.Lev
 }
 
 /**
- * @tc.name: IsDualScreenDirectCompositionAllowed008
+ * @tc.name: IsMultiScreenDirectCompositionAllowed008
  * @tc.desc: Childless screen is not counted, two valid dual-screen screens still return true
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed008, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, IsMultiScreenDirectCompositionAllowed008, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
@@ -11450,7 +11450,7 @@ HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed008, TestSize.Lev
     mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(childlessScreen);
 
     HWCParam::SetDualScreenDirectCompositionEnabled(true);
-    EXPECT_TRUE(mainThread->IsDualScreenDirectCompositionAllowed());
+    EXPECT_TRUE(mainThread->IsMultiScreenDirectCompositionAllowed());
 
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
     mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenB->GetId());
@@ -11459,12 +11459,12 @@ HWTEST_F(RSMainThreadTest, IsDualScreenDirectCompositionAllowed008, TestSize.Lev
 }
 
 /**
- * @tc.name: DualScreenDoDirectComposition001
+ * @tc.name: MultiScreenDoDirectComposition001
  * @tc.desc: Root without children returns false
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition001, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition001, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
@@ -11473,12 +11473,12 @@ HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition001, TestSize.Level1)
 }
 
 /**
- * @tc.name: DualScreenDoDirectComposition002
+ * @tc.name: MultiScreenDoDirectComposition002
  * @tc.desc: Active child which is not a screen node returns false
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition002, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition002, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
@@ -11490,12 +11490,12 @@ HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition002, TestSize.Level1)
 }
 
 /**
- * @tc.name: DualScreenDoDirectComposition003
+ * @tc.name: MultiScreenDoDirectComposition003
  * @tc.desc: Screen state not HDI_OUTPUT_ENABLE returns false
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition003, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition003, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
@@ -11509,12 +11509,12 @@ HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition003, TestSize.Level1)
 }
 
 /**
- * @tc.name: DualScreenDoDirectComposition004
+ * @tc.name: MultiScreenDoDirectComposition004
  * @tc.desc: Screen without hardware buffer update this frame is skipped and returns true
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition004, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition004, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
@@ -11526,12 +11526,12 @@ HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition004, TestSize.Level1)
 }
 
 /**
- * @tc.name: DualScreenDoDirectComposition005
+ * @tc.name: MultiScreenDoDirectComposition005
  * @tc.desc: Frozen screen is skipped and returns true
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition005, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition005, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
@@ -11545,12 +11545,12 @@ HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition005, TestSize.Level1)
 }
 
 /**
- * @tc.name: DualScreenDoDirectComposition006
- * @tc.desc: Dual-screen mode with all screens skipped returns true
+ * @tc.name: MultiScreenDoDirectComposition006
+ * @tc.desc: Multi-screen mode with all screens skipped returns true
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition006, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition006, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
@@ -11572,12 +11572,12 @@ HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition006, TestSize.Level1)
 }
 
 /**
- * @tc.name: DualScreenDoDirectComposition007
- * @tc.desc: Dual-screen mode with invalid composite type screen returns false
+ * @tc.name: MultiScreenDoDirectComposition007
+ * @tc.desc: Multi-screen mode with invalid composite type screen returns false
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition007, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition007, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
@@ -11599,12 +11599,12 @@ HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition007, TestSize.Level1)
 }
 
 /**
- * @tc.name: DualScreenDoDirectComposition008
+ * @tc.name: MultiScreenDoDirectComposition008
  * @tc.desc: Legacy mode only checks the first active screen, invalid second screen is ignored
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition008, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition008, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
@@ -11624,13 +11624,13 @@ HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition008, TestSize.Level1)
 }
 
 /**
- * @tc.name: DualScreenDoDirectComposition009
+ * @tc.name: MultiScreenDoDirectComposition009
  * @tc.desc: Screen in hardwareBufferUpdatedScreens (same id space as GetScreenNodeId) is not
  *           skipped and proceeds to processor creation
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSMainThreadTest, DualScreenDoDirectComposition009, TestSize.Level1)
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition009, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);

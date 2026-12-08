@@ -112,11 +112,11 @@ void HWCParam::SetSplitScreenSourceTuning(bool isEnable)
 
 bool HWCParam::IsDualScreenDirectCompositionEnabled()
 {
-    return isDualScreenDirectCompositionEnabled_;
+    return IsDualScreenDirectCompositionEnabled_;
 }
 
 void HWCParam::SetDualScreenDirectCompositionEnabled(bool isEnable)
 {
-    isDualScreenDirectCompositionEnabled_ = isEnable;
+    IsDualScreenDirectCompositionEnabled_ = isEnable;
 }
 } // namespace OHOS::Rosen
