@@ -797,6 +797,7 @@ bool RSScreenRenderNodeDrawable::PrepareForDraw(std::shared_ptr<RSProcessor>& pr
                 .isForceRefresh = RSUniRenderThread::Instance().GetForceRefreshFlag(),
                 .hasGameScene = RSUniRenderThread::Instance().GetHasGameScene(),
                 .hasLppVideo = RSUniRenderThread::Instance().GetHasLppVideo(),
+                .dvsyncNeedSkipRsCommitDelay = RSUniRenderThread::Instance().GetDvsyncNeedSkipRsCommitDelay(),
                 .SurfaceFpsOpNum = RSUniRenderThread::Instance().GetSurfaceFpsOpNum(),
                 .SurfaceFpsOpList = RSUniRenderThread::Instance().GetSurfaceFpsOpList(),
                 .hasPrivacyLayer = params->GetHasPrivacyLayer(),

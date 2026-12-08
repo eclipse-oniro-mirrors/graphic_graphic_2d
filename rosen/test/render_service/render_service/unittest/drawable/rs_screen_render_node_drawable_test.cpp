@@ -2591,6 +2591,52 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDraw_ActiveRectChanged_NullManager_No
 }
 
 /**
+ * @tc.name: PrepareForDraw_SyncDvsyncSkipFlagToPipelineParam
+ * @tc.desc: Test PrepareForDraw reassembles dvsyncNeedSkipRsCommitDelay from renderThreadParams
+ *           into the PipelineParam pushed to the composer client manager, for both flag values.
+ * @tc.type: FUNC
+ * @tc.require: issue27103
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, PrepareForDraw_SyncDvsyncSkipFlagToPipelineParam, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+    params->screenProperty_.Set<ScreenPropertyType::STATE>(static_cast<uint8_t>(ScreenState::HDI_OUTPUT_ENABLE));
+
+    auto composerClientManager = std::make_shared<RSComposerClientManager>();
+    composerClientManager->AddComposerClient(params->GetScreenId(), RSComposerClient::Create(nullptr, nullptr));
+    auto& rtThread = RSUniRenderThread::Instance();
+    auto savedManager = rtThread.composerClientManager_;
+    rtThread.composerClientManager_ = composerClientManager;
+
+    std::shared_ptr<RSProcessor> processor;
+    RSScreenRenderParams* screenParams = nullptr;
+    ScreenId paramScreenId = INVALID_SCREEN_ID;
+
+    auto renderParams = std::make_unique<RSRenderThreadParams>();
+    renderParams->SetDvsyncNeedSkipRsCommitDelay(true);
+    RSUniRenderThread::Instance().Sync(std::move(renderParams));
+    bool preparedWithFlag = screenDrawable_->PrepareForDraw(processor, screenParams, true, paramScreenId);
+    ScreenId drawnScreenId = paramScreenId;
+    bool skipDelayWithFlag = composerClientManager->GetPipelineParam(params->GetScreenId()).dvsyncNeedSkipRsCommitDelay;
+
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
+    bool preparedWithoutFlag = screenDrawable_->PrepareForDraw(processor, screenParams, true, paramScreenId);
+    bool skipDelayWithoutFlag =
+        composerClientManager->GetPipelineParam(params->GetScreenId()).dvsyncNeedSkipRsCommitDelay;
+
+    rtThread.composerClientManager_ = savedManager;
+
+    EXPECT_TRUE(preparedWithFlag);
+    EXPECT_EQ(drawnScreenId, params->GetScreenId());
+    EXPECT_TRUE(skipDelayWithFlag);
+    EXPECT_TRUE(preparedWithoutFlag);
+    EXPECT_FALSE(skipDelayWithoutFlag);
+}
+
+/**
  * @tc.name: SkipFrame_ByActiveRefreshRate_NullParams
  * @tc.desc: test SkipFrame SKIP_FRAME_BY_ACTIVE_REFRESH_RATE, params is nullptr (inner if short-circuit)
  * @tc.type: FUNC

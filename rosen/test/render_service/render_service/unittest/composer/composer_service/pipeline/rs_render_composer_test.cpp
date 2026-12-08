@@ -45,6 +45,7 @@
 #include "rs_render_surface_solid_filled_color_layer.h"
 #include "syspara/parameter.h"
 #include "syspara/parameters.h"
+#include "vsync_sampler.h"
 
 #include "common/rs_singleton.h"
 #include "pipeline/main_thread/rs_render_service_listener.h"
@@ -3589,6 +3590,52 @@ HWTEST_F(RsRenderComposerTest, CalculateDelayTime2, TestSize.Level1)
     tmpRsRenderComposer->CalculateDelayTime(hgmCore, 144, -1, param);
     EXPECT_GT(tmpRsRenderComposer->delayTime_, -1);
 
+    tmpRsRenderComposer->uniRenderEngine_ = nullptr;
+}
+
+/**
+ * Function: CalculateDelayTimeSkipCommitDelay
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer and set a valid hardware period
+ *                  2. confirm a positive delay without the flag
+ *                  3. set dvsyncNeedSkipRsCommitDelay and check delayTime is zero
+ */
+HWTEST_F(RsRenderComposerTest, CalculateDelayTimeSkipCommitDelay, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(1u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 1u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+
+    constexpr int64_t hardwarePeriodNs = 16666667;
+    constexpr int64_t frameTimestampNs = 1000000000;
+    constexpr uint32_t highRefreshRate = 120;
+    auto& vsyncSampler = static_cast<impl::VSyncSampler&>(*CreateVSyncSampler());
+    // SetPendingPeriod ignores zero, so the original value is restored through the member directly.
+    auto savedPendingPeriod = vsyncSampler.pendingPeriod_;
+    CreateVSyncSampler()->SetPendingPeriod(hardwarePeriodNs);
+
+    auto& hgmCore = HgmCore::Instance();
+    bool isLtpoMode = hgmCore.isLtpoMode_.load();
+    PipelineParam param;
+    param.frameTimestamp = frameTimestampNs;
+    for (bool ltpoMode : { false, true }) {
+        hgmCore.isLtpoMode_.store(ltpoMode);
+        int64_t delayTime = tmpRsRenderComposer->CalculateDelayTime(hgmCore, highRefreshRate, 0, param);
+        EXPECT_GT(delayTime, 0);
+
+        param.dvsyncNeedSkipRsCommitDelay = true;
+        delayTime = tmpRsRenderComposer->CalculateDelayTime(hgmCore, highRefreshRate, 0, param);
+        EXPECT_EQ(delayTime, 0);
+        param.dvsyncNeedSkipRsCommitDelay = false;
+    }
+
+    hgmCore.isLtpoMode_.store(isLtpoMode);
+    vsyncSampler.pendingPeriod_ = savedPendingPeriod;
     tmpRsRenderComposer->uniRenderEngine_ = nullptr;
 }
 

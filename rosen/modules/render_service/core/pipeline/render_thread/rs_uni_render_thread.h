@@ -81,6 +81,7 @@ public:
     bool GetForceRefreshFlag() const;
     bool GetHasGameScene() const;
     bool GetHasLppVideo() const;
+    bool GetDvsyncNeedSkipRsCommitDelay() const;
     uint32_t GetPendingScreenRefreshRate() const;
     uint64_t GetPendingConstraintRelativeTime() const;
     uint32_t GetDefaultScreenRefreshRate() const;
