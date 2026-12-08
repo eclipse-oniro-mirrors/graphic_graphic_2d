@@ -565,10 +565,8 @@ ani_object AniRun::GetAdvances(ani_env* env, ani_object object, ani_object range
 ani_object AniRun::NativeTransferStatic(ani_env* env, ani_class cls, ani_object input)
 {
     return AniTransferUtils::TransferStatic(env, input, [](ani_env* env, void* unwrapResult) {
-        if (!AniNativeRegistry::GetInstance().Validate(unwrapResult, AniRun::TYPE_ID)) {
-            TEXT_LOGE("native obj type mismatch");
-            return AniTextUtils::CreateAniUndefined(env);
-        }
+        // unwrapResult comes from arkts_esvalue_unwrap, so it is a NAPI-side object; the ANI
+        // instance registry only tracks ANI objects and would reject every valid input here.
         JsRun* jsRun = reinterpret_cast<JsRun*>(unwrapResult);
         if (jsRun == nullptr) {
             TEXT_LOGE("Null jsRun");

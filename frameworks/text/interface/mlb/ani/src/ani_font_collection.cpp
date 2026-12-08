@@ -325,10 +325,8 @@ std::shared_ptr<FontCollection> AniFontCollection::GetFontCollection()
 ani_object AniFontCollection::NativeTransferStatic(ani_env* env, ani_class cls, ani_object input)
 {
     return AniTransferUtils::TransferStatic(env, input, [](ani_env* env, void* unwrapResult) {
-        if (!AniNativeRegistry::GetInstance().Validate(unwrapResult, AniFontCollection::TYPE_ID)) {
-            TEXT_LOGE("native obj type mismatch");
-            return AniTextUtils::CreateAniUndefined(env);
-        }
+        // unwrapResult comes from arkts_esvalue_unwrap, so it is a NAPI-side object; the ANI
+        // instance registry only tracks ANI objects and would reject every valid input here.
         JsFontCollection* jsFontCollection = reinterpret_cast<JsFontCollection*>(unwrapResult);
         if (jsFontCollection == nullptr) {
             TEXT_LOGE("Null jsFontCollection");

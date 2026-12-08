@@ -87,6 +87,7 @@ void AniParagraphBuilder::Constructor(
         env->Object_CallMethodByName_Void(object, TEXT_BIND_NATIVE, "l:", reinterpret_cast<ani_long>(paragraphBuilder));
     if (ret != ANI_OK) {
         TEXT_LOGE("Failed to create ani TypographyCreate obj");
+        AniNativeRegistry::GetInstance().Unregister(paragraphBuilder);
         delete paragraphBuilder;
         paragraphBuilder = nullptr;
         AniTextUtils::ThrowBusinessError(env, TextErrorCode::ERROR_INVALID_PARAM, "AniParagraphBuilder create error.");
@@ -270,10 +271,8 @@ void AniParagraphBuilder::AddSymbol(ani_env* env, ani_object object, ani_int sym
 ani_object AniParagraphBuilder::NativeTransferStatic(ani_env* env, ani_class cls, ani_object input)
 {
     return AniTransferUtils::TransferStatic(env, input, [](ani_env* env, void* unwrapResult) {
-        if (!AniNativeRegistry::GetInstance().Validate(unwrapResult, AniParagraphBuilder::TYPE_ID)) {
-            TEXT_LOGE("native obj type mismatch");
-            return AniTextUtils::CreateAniUndefined(env);
-        }
+        // unwrapResult comes from arkts_esvalue_unwrap, so it is a NAPI-side object; the ANI
+        // instance registry only tracks ANI objects and would reject every valid input here.
         JsParagraphBuilder* jsParagraphBuilder = reinterpret_cast<JsParagraphBuilder*>(unwrapResult);
         if (jsParagraphBuilder == nullptr) {
             TEXT_LOGE("Null jsParagraphBuilder");

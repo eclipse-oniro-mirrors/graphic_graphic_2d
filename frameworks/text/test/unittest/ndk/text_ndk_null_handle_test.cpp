@@ -73,7 +73,8 @@ HWTEST_F(NdkNullHandleTest, TypographyStyleNullHandlesTest, TestSize.Level0)
 HWTEST_F(NdkNullHandleTest, FontDescriptorAndRegisterNullHandlesTest, TestSize.Level0)
 {
     OH_Drawing_DestroyFontDescriptors(nullptr, 0);
-    // A null collection must be reported as an error code instead of being dereferenced.
-    EXPECT_NE(OH_Drawing_RegisterFont(nullptr, "family", "/system/fonts/HMSymbolVF.ttf"), 0);
+    // A null collection must be reported as an error code instead of being dereferenced. The path is
+    // deliberately not an existing system font so the check does not depend on the product image.
+    EXPECT_NE(OH_Drawing_RegisterFont(nullptr, "family", "not_exist.ttf"), 0);
 }
 } // namespace OHOS

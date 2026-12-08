@@ -322,13 +322,9 @@ AniTextResult AniTextUtils::ReadFile(const std::string& filePath, size_t& dataLe
         file.close();
         return sizeResult;
     }
+    // ProbeFontFileLength already rejected empty and oversized files, so every length reaching this
+    // point is a valid allocation size.
     dataLen = static_cast<size_t>(length);
-    // The allocation site validates the size it is about to request.
-    if (dataLen == 0 || dataLen > static_cast<size_t>(MAX_FONT_FILE_SIZE)) {
-        TEXT_LOGE("Invalid allocation size: %{public}zu", dataLen);
-        file.close();
-        return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
-    }
     data.reset(new (std::nothrow) uint8_t[dataLen]);
     if (data == nullptr) {
         TEXT_LOGE("Failed to allocate font buffer, size %{public}zu", dataLen);

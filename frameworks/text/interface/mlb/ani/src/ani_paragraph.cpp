@@ -1005,10 +1005,8 @@ ani_object AniParagraph::GetParagraphStyle(ani_env* env, ani_object object)
 ani_object AniParagraph::NativeTransferStatic(ani_env* env, ani_class cls, ani_object input)
 {
     return AniTransferUtils::TransferStatic(env, input, [](ani_env* env, void* unwrapResult) {
-        if (!AniNativeRegistry::GetInstance().Validate(unwrapResult, AniParagraph::TYPE_ID)) {
-            TEXT_LOGE("native obj type mismatch");
-            return AniTextUtils::CreateAniUndefined(env);
-        }
+        // unwrapResult comes from arkts_esvalue_unwrap, so it is a NAPI-side object; the ANI
+        // instance registry only tracks ANI objects and would reject every valid input here.
         JsParagraph* jsParagraph = reinterpret_cast<JsParagraph*>(unwrapResult);
         if (jsParagraph == nullptr) {
             TEXT_LOGE("Null jsParagraph");

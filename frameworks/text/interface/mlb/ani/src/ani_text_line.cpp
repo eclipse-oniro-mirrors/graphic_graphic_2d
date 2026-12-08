@@ -416,10 +416,8 @@ ani_double AniTextLine::GetAlignmentOffset(
 ani_object AniTextLine::NativeTransferStatic(ani_env* env, ani_class cls, ani_object input)
 {
     return AniTransferUtils::TransferStatic(env, input, [](ani_env* env, void* unwrapResult) {
-        if (!AniNativeRegistry::GetInstance().Validate(unwrapResult, AniTextLine::TYPE_ID)) {
-            TEXT_LOGE("native obj type mismatch");
-            return AniTextUtils::CreateAniUndefined(env);
-        }
+        // unwrapResult comes from arkts_esvalue_unwrap, so it is a NAPI-side object; the ANI
+        // instance registry only tracks ANI objects and would reject every valid input here.
         JsTextLine* jsTextLine = reinterpret_cast<JsTextLine*>(unwrapResult);
         if (jsTextLine == nullptr) {
             TEXT_LOGE("Null jsTextLine");
