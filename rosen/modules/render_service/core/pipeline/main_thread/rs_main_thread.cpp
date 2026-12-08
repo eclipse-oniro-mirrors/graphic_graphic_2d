@@ -2581,17 +2581,20 @@ void RSMainThread::CheckIfHardwareForcedDisabled()
     bool isFoldScreenSwitching = IsFoldScreenSwitching();
 
     bool isExpandScreenOrWiredProjectionCase = itr != children->end();
-    bool enableHwcForWiredMirror = HWCParam::IsEnableHwcOnWiredMirror();
     bool multiScreenDirectAllowed = IsMultiScreenDirectCompositionAllowed();
-    bool disableByMultiDisplay = isMultiDisplay && isExpandScreenOrWiredProjectionCase &&
-        !enableHwcForWiredMirror && !multiScreenDirectAllowed;
-    isHardwareForcedDisabled_ = (!hasProtectedLayer_ &&
-        (isHardwareForcedDisabled_ || isFoldScreenSwitching || disableByMultiDisplay || hasColorFilter)) ||
+    bool enableHwcForWiredMirror = HWCParam::IsEnableHwcOnWiredMirror();
+    // Wired mirror can keep main screen hardware composer enabled when enableHwcForWiredMirror is on
+    bool disableByMultiDisplay = isMultiDisplay && !multiScreenDirectAllowed &&
+        isExpandScreenOrWiredProjectionCase && !enableHwcForWiredMirror;
+    isHardwareForcedDisabled_ =
+        (!hasProtectedLayer_ &&
+         (isHardwareForcedDisabled_ || isFoldScreenSwitching ||
+          disableByMultiDisplay || hasColorFilter)) ||
         CheckOverlayDisplayEnable();
     RS_OPTIONAL_TRACE_FMT("hwc debug: CheckIfHardwareForcedDisabled hasProtectedLayer:%d isHardwareForcedDisabled:%d"
-        " doWindowAnimate:%d isFoldScreenSwitching:%d isMultiDisplay:%d isExpandScreenOrWiredProjectionCase:%d"
+        " isFoldScreenSwitching:%d isMultiDisplay:%d isExpandScreenOrWiredProjectionCase:%d"
         " enableHwcForWiredMirror:%d hasColorFilter:%d overlayDisplayEnable:%d multiScreenDirectAllowed:%d",
-        hasProtectedLayer_, isHardwareForcedDisabled_, doWindowAnimate_.load(), isFoldScreenSwitching, isMultiDisplay,
+        hasProtectedLayer_, isHardwareForcedDisabled_, isFoldScreenSwitching, isMultiDisplay,
         isExpandScreenOrWiredProjectionCase, enableHwcForWiredMirror, hasColorFilter, CheckOverlayDisplayEnable(),
         multiScreenDirectAllowed);
     if (isMultiDisplay && !isHardwareForcedDisabled_ && !multiScreenDirectAllowed) {
@@ -3418,7 +3421,7 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
         auto screenNode = node->ReinterpretCastTo<RSScreenRenderNode>();
         if (!screenNode || screenNode->GetCompositeType() != CompositeType::UNI_RENDER_COMPOSITE) {
             RS_LOGE("DoDirectComposition screenNode state error");
-            AddDisableReason("screenNode state error");
+            RS_OPTIONAL_TRACE_NAME("hwc debug: disable directComposition by screenNode state error");
             return false;
         }
         screenNodes.emplace_back(screenNode);
@@ -3433,8 +3436,6 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
     }
 
     // Per-screen validation: any failed screen makes the whole frame fall back to GPU composition;
-    // a skipped screen (frozen, or without hardware buffer update this frame) is just not submitted
-    // and keeps its last submitted layers.
     std::vector<std::pair<std::shared_ptr<RSScreenRenderNode>, std::shared_ptr<RSProcessor>>> composeScreens;
     for (auto& screenNode : screenNodes) {
         if (UNLIKELY(screenNode->GetForceFreeze())) {
@@ -3463,7 +3464,8 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
             return false;
         }
 
-        auto processor = RSProcessorFactory::CreateProcessor(screenNode->GetCompositeType(), screenId);
+        std::shared_ptr<RSProcessor> processor = nullptr;
+        processor = RSProcessorFactory::CreateProcessor(screenNode->GetCompositeType(), screenId);
         auto renderEngine = GetRenderEngine();
         if (processor == nullptr || renderEngine == nullptr) {
             RS_LOGE("DoDirectComposition: RSProcessor or renderEngine is null!");
@@ -3476,8 +3478,7 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
             AddDisableReason("processor init failed");
             return false;
         }
-        auto drawable = screenNode->GetRenderDrawable();
-        if (drawable != nullptr) {
+        if (auto drawable = screenNode->GetRenderDrawable()) {
             auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(drawable);
             auto surfaceHandler = screenDrawable->GetRSSurfaceHandlerOnDraw();
             if (RSAncoManager::Instance()->AncoOptimizeScreenNode(surfaceHandler, hardwareEnabledNodes_,
@@ -3498,9 +3499,7 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
     // with render thread unchanged and a deterministic commit order
     RSUniRenderThread::Instance().PostSyncTask([this, composeScreens]() mutable {
         RS_TRACE_NAME("DoDirectComposition PostProcess");
-        for (auto& composeScreen : composeScreens) {
-            auto& screenNode = composeScreen.first;
-            auto& processor = composeScreen.second;
+        for (auto& [screenNode, processor] : composeScreens) {
             auto screenId = screenNode->GetScreenId();
             auto screenNodeId = screenNode->GetId();
             RS_TRACE_NAME_FMT("DoDirectComposition PostProcess screen %" PRIu64, screenId);
@@ -3512,10 +3511,10 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
                     RS_LOGE("DoDirectComposition: surfaceNode is null!");
                     continue;
                 }
+                RSTunnelRouteArbiter::GetAllLayerAndTunnelLayerCount(surfaceNode, presentCount, tunnelCount);
                 if (surfaceNode->GetScreenNodeId() != screenNodeId) {
                     continue;
                 }
-                RSTunnelRouteArbiter::GetAllLayerAndTunnelLayerCount(surfaceNode, presentCount, tunnelCount);
                 SetHasSurfaceLockLayer(surfaceNode->GetFixRotationByUser());
                 RSHdrUtil::UpdateSurfaceNodeNit(*surfaceNode, screenId);
                 screenNode->CollectHdrStatus(surfaceNode->GetId(), surfaceNode->GetVideoHdrStatus());
@@ -3523,13 +3522,12 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
                 if (!surfaceNode->IsHardwareForcedDisabled()) {
                     auto params = static_cast<RSSurfaceRenderParams*>(surfaceNode->GetStagingRenderParams().get());
                     // SolidLayerEnabled node without buffer: create solid color layer directly, skip buffer logic
-                    if (params->GetSolidLayerEnabled() && surfaceHandler && !surfaceHandler->GetBuffer()) {
+                    if (params != nullptr && params->GetSolidLayerEnabled() &&
+                        params->GetIsHwcEnabledBySolidLayer() &&
+                        surfaceHandler && !surfaceHandler->GetBuffer()) {
                         if (ProcessSolidLayerInDirectComposition(*surfaceNode, *surfaceHandler, *processor)) {
                             continue;
                         }
-                    }
-                    if (surfaceHandler == nullptr) {
-                        continue;
                     }
                     bool isCurrentFrameBufferConsumed = surfaceHandler->IsCurrentFrameBufferConsumed();
                     if (isCurrentFrameBufferConsumed) {
@@ -3578,7 +3576,7 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
             }
             RSLuminanceControl::Get().HdrDimmingPostProcess(screenId);
             screenNode->SetLastDisplayHdrStatus(screenNode->GetDisplayHdrStatus());
-            RSPointerWindowManager::Instance().HardCursorCreateLayerForDirect(processor, screenNode->GetId());
+            RSPointerWindowManager::Instance().HardCursorCreateLayerForDirect(processor, screenNodeId);
             auto rcdInfo = std::make_unique<RcdInfo>();
             DoScreenRcdTask(screenNode->GetId(), processor, rcdInfo, screenNode->GetScreenProperty());
             RSFrameStabilityManager::GetInstance().RecordCurrentFrameDirty(screenId, refreshRects,
