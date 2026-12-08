@@ -42,6 +42,16 @@ ohos_unittest("2d_graphics_recording_test") {
   if (graphic_2d_feature_enable_vulkan) {
     defines += [ "RS_ENABLE_VK" ]
   }
+  # enable HM-specific test content guarded in the test sources;
+  # only the HM trunk build has graphic_2d_ext deployed
+  if (path_exists("//foundation/graphic/graphic_2d_ext/graphic_2d_ext_config.gni")) {
+    defines += [ "ENABLE_HM_SYSTEM_TEST" ]
+  }
+
+  deps = [
+    "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
+    "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
+  ]
 
   external_deps = [
     "c_utils:utils",

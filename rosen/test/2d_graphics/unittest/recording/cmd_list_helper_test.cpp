@@ -1802,6 +1802,31 @@ HWTEST_F(CmdListHelperTest, AddParticleEffectToCmdListNull, TestSize.Level1)
     EXPECT_EQ(handle.size, 0);
 }
 
+#ifdef ENABLE_HM_SYSTEM_TEST
+/**
+ * @tc.name: AddParticleEffectToCmdList002
+ * @tc.desc: Test AddParticleEffectToCmdList with valid particle effect
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(CmdListHelperTest, AddParticleEffectToCmdListValid, TestSize.Level1)
+{
+    auto cmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(cmdList != nullptr);
+
+    auto builder = std::make_shared<ParticleBuilder>();
+    builder->SetUpdateCode("void main() { }");
+    auto particleEffect = builder->MakeParticleEffect(1024);
+    if (particleEffect == nullptr) {
+        GTEST_SKIP() << "DDGR impl not available";
+    }
+    ASSERT_NE(particleEffect, nullptr);
+
+    OpDataHandle handle = CmdListHelper::AddParticleEffectToCmdList(*cmdList, particleEffect);
+    EXPECT_TRUE(handle.size > 0);
+}
+#endif
+
 /**
  * @tc.name: AddParticleEffectToCmdList003
  * @tc.desc: Test AddParticleEffectToCmdList with zero max particle size (empty serialize data)
@@ -1870,6 +1895,61 @@ HWTEST_F(CmdListHelperTest, GetParticleEffectFromCmdListInvalid, TestSize.Level1
     auto particleEffect = CmdListHelper::GetParticleEffectFromCmdList(*cmdList, handle);
     EXPECT_EQ(particleEffect, nullptr);
 }
+
+#ifdef ENABLE_HM_SYSTEM_TEST
+/**
+ * @tc.name: GetParticleEffectFromCmdList002
+ * @tc.desc: Test GetParticleEffectFromCmdList with valid particle effect
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(CmdListHelperTest, GetParticleEffectFromCmdListValid, TestSize.Level1)
+{
+    auto cmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(cmdList != nullptr);
+
+    auto builder = std::make_shared<ParticleBuilder>();
+    builder->SetUpdateCode("void main() { }");
+    auto particleEffect = builder->MakeParticleEffect(1024);
+    if (particleEffect == nullptr) {
+        GTEST_SKIP() << "DDGR impl not available";
+    }
+    EXPECT_TRUE(particleEffect);
+
+    OpDataHandle handle = CmdListHelper::AddParticleEffectToCmdList(*cmdList, particleEffect);
+    auto retrievedEffect = CmdListHelper::GetParticleEffectFromCmdList(*cmdList, handle);
+    EXPECT_TRUE(retrievedEffect);
+}
+
+/**
+ * @tc.name: ParticleEffectRoundTrip001
+ * @tc.desc: Test particle effect round trip through cmdList
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(CmdListHelperTest, ParticleEffectRoundTrip, TestSize.Level1)
+{
+    auto cmdList = DrawCmdList::CreateFromData({ nullptr, 0 }, false);
+    ASSERT_TRUE(cmdList != nullptr);
+
+    auto builder = std::make_shared<ParticleBuilder>();
+    std::string configStr = "uniform TestBlock { float value; };";
+    builder->AddConfigData("testConfig", configStr, 16);
+    builder->SetUpdateCode("void main() { }");
+    auto originalEffect = builder->MakeParticleEffect(1024);
+    if (originalEffect == nullptr) {
+        GTEST_SKIP() << "DDGR impl not available";
+    }
+    ASSERT_NE(originalEffect, nullptr);
+
+    float data = 1.0f;
+    originalEffect->UpdateConfigData("testConfig", &data, 0, sizeof(data));
+
+    OpDataHandle handle = CmdListHelper::AddParticleEffectToCmdList(*cmdList, originalEffect);
+    auto retrievedEffect = CmdListHelper::GetParticleEffectFromCmdList(*cmdList, handle);
+    EXPECT_TRUE(retrievedEffect);
+}
+#endif
 
 /**
  * @tc.name: ValidateLattice001

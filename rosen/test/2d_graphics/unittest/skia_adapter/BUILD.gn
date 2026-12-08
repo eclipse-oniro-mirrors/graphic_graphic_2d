@@ -71,7 +71,12 @@ if (!defined(graphic_2d_ext_feature_enable_ddgr) ||
       "$graphic_2d_root/rosen/modules/2d_graphics/src/drawing/engine_adapter",
       "$graphic_2d_root/rosen/modules/2d_graphics/src/drawing",
     ]
+    # enable HM-specific test content guarded in the test sources;
+    # only the HM trunk build has graphic_2d_ext deployed
     defines = []
+    if (path_exists("//foundation/graphic/graphic_2d_ext/graphic_2d_ext_config.gni")) {
+      defines += [ "ENABLE_HM_SYSTEM_TEST" ]
+    }
     deps = [ "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics" ]
 
     external_deps = [
