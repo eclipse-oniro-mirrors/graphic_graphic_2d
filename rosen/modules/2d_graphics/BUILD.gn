@@ -237,6 +237,7 @@ template("graphics2d_source_set") {
       external_deps += [ "init:libbegetutil" ]
       sources += [ "$drawing_core_src_dir/utils/system_properties.cpp" ]
       sources += [ "$drawing_core_src_dir/utils/system_graphic_properties.cpp" ]
+      sources += [ "$drawing_core_src_dir/utils/sealed_memfd.cpp" ]
     } else if (platform == "android" || platform == "ios") {
       if (platform == "ios") {
         defines += [ "ROSEN_IOS" ]

@@ -1585,9 +1585,15 @@ int32_t RSClientToServiceConnection::RegisterAshmemTypeface(
         needUpdate = -1;
         return -1;
     }
-    int realSize = AshmemGetSize(sharedTypeface.fd_);
-    if (realSize < 0 || static_cast<uint32_t>(realSize) < sharedTypeface.size_) {
-        RS_LOGE("RegisterTypeface(ashmem), invalid ashmem size, %{public}s", sharedTypeface.ToString().c_str());
+    // lseek(SEEK_END) is used instead of fstat to query the size: fstat requires getattr
+    // permission on the fd, which SELinux denies for memfd files (EACCES) in app and
+    // render_service domains. lseek is not mediated by SELinux and works for memfd.
+    errno = 0;
+    off_t fileSize = lseek(sharedTypeface.fd_, 0, SEEK_END);
+    if (fileSize < 0 || static_cast<uint64_t>(fileSize) < sharedTypeface.size_) {
+        RS_LOGE("RegisterTypeface: invalid fd size, fileSize=%{public}lld errno=%{public}d "
+            "expected=%{public}u, %{public}s", static_cast<long long>(fileSize), errno,
+            sharedTypeface.size_, sharedTypeface.ToString().c_str());
         ::close(sharedTypeface.fd_);
         needUpdate = -1;
         return -1;
