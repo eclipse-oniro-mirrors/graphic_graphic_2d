@@ -41,8 +41,17 @@ void RSTypefaceCacheTest::SetUp() {}
 void RSTypefaceCacheTest::TearDown() {}
 
 // Add test function forward declaration
-void RemoveHashQueue(std::unordered_map<uint32_t, std::unordered_set<uint64_t>>& hashQueue, uint64_t uniqueId);
-void PurgeMapWithPid(pid_t pid, std::unordered_map<uint32_t, std::unordered_set<uint64_t>>& map);
+void RemoveHashQueue(
+    std::unordered_map<uint32_t, RSTypefaceCache::TypefaceQueueEntry>& hashQueue, uint64_t uniqueId);
+void PurgeMapWithPid(pid_t pid, std::unordered_map<uint32_t, RSTypefaceCache::TypefaceQueueEntry>& map);
+
+static RSTypefaceCache::TypefaceQueueEntry MakeQueueEntry(std::initializer_list<uint64_t> ids)
+{
+    RSTypefaceCache::TypefaceQueueEntry entry;
+    entry.waiters = ids;
+    entry.startTime = std::chrono::steady_clock::now();
+    return entry;
+}
 
 class MockRSTypefaceCache : public RSTypefaceCache {
 public:
@@ -673,7 +682,7 @@ HWTEST_F(RSTypefaceCacheTest, HasTypeface_002, TestSize.Level2)
     uint32_t hash = 2;
     EXPECT_TRUE(hash);
 
-    RSTypefaceCache::Instance().typefaceHashQueue_[hash] = std::unordered_set<uint64_t>{};
+    RSTypefaceCache::Instance().typefaceHashQueue_[hash] = MakeQueueEntry({});
     EXPECT_TRUE(RSTypefaceCache::Instance().typefaceHashQueue_.find(hash) !=
         RSTypefaceCache::Instance().typefaceHashQueue_.end());
     EXPECT_EQ(RSTypefaceCache::Instance().HasTypeface(uniqueId, hash), Drawing::REGISTERING);
@@ -709,27 +718,24 @@ HWTEST_F(RSTypefaceCacheTest, CacheDrawingTypeface_002, TestSize.Level2)
  * @tc.type:FUNC
  */
 HWTEST_F(RSTypefaceCacheTest, PurgeMapWithPidTest, TestSize.Level1) {
-    std::unordered_map<uint32_t, std::unordered_set<uint64_t>> testMap1 = {
-        {1, {0x0000000100010001, 0x0000000200020002, 0x0000000100030003}}, // pid 1, 2, 1
-        {2, {0x0000000300040004, 0x0000000100050005}}, // pid 3, 1
-        {3, {0x0000000200060006}} // pid 2
-    };
+    std::unordered_map<uint32_t, RSTypefaceCache::TypefaceQueueEntry> testMap1;
+    testMap1[1] = MakeQueueEntry({0x0000000100010001, 0x0000000200020002, 0x0000000100030003}); // pid 1, 2, 1
+    testMap1[2] = MakeQueueEntry({0x0000000300040004, 0x0000000100050005}); // pid 3, 1
+    testMap1[3] = MakeQueueEntry({0x0000000200060006}); // pid 2
     PurgeMapWithPid(1, testMap1);
-    EXPECT_EQ(testMap1[1].size(), 1);
-    EXPECT_EQ(testMap1[2].size(), 1);
-    EXPECT_EQ(testMap1[3].size(), 1);
+    EXPECT_EQ(testMap1[1].waiters.size(), 1);
+    EXPECT_EQ(testMap1[2].waiters.size(), 1);
+    EXPECT_EQ(testMap1[3].waiters.size(), 1);
 
-    std::unordered_map<uint32_t, std::unordered_set<uint64_t>> testMap2 = {
-        {1, {0x0000000100010001}}, // only contain pid 1
-        {2, {0x0000000200020002}}  // only contain pid 2
-    };
+    std::unordered_map<uint32_t, RSTypefaceCache::TypefaceQueueEntry> testMap2;
+    testMap2[1] = MakeQueueEntry({0x0000000100010001}); // only contain pid 1
+    testMap2[2] = MakeQueueEntry({0x0000000200020002}); // only contain pid 2
     PurgeMapWithPid(1, testMap2);
     EXPECT_EQ(testMap2.size(), 1);
 
-    std::unordered_map<uint32_t, std::unordered_set<uint64_t>> originalMap = {
-        {1, {0x0001000100010001, 0x0002000200020002}},
-        {2, {0x0003000300030003}}
-    };
+    std::unordered_map<uint32_t, RSTypefaceCache::TypefaceQueueEntry> originalMap;
+    originalMap[1] = MakeQueueEntry({0x0001000100010001, 0x0002000200020002});
+    originalMap[2] = MakeQueueEntry({0x0003000300030003});
     auto mapCopy = originalMap;
     PurgeMapWithPid(999, mapCopy); // 999 is no exist pid
     EXPECT_EQ(mapCopy.size(), originalMap.size());
@@ -741,16 +747,15 @@ HWTEST_F(RSTypefaceCacheTest, PurgeMapWithPidTest, TestSize.Level1) {
  * @tc.type:FUNC
  */
 HWTEST_F(RSTypefaceCacheTest, RemoveHashQueueTest, TestSize.Level1) {
-    std::unordered_map<uint32_t, std::unordered_set<uint64_t>> emptyMap;
+    std::unordered_map<uint32_t, RSTypefaceCache::TypefaceQueueEntry> emptyMap;
     RemoveHashQueue(emptyMap, 1001);
     EXPECT_TRUE(emptyMap.empty());
-    std::unordered_map<uint32_t, std::unordered_set<uint64_t>> testMap = {
-        {1, {1001, 1002, 1003}},
-        {2, {2001, 2002}},
-        {3, {3001}}
-    };
+    std::unordered_map<uint32_t, RSTypefaceCache::TypefaceQueueEntry> testMap;
+    testMap[1] = MakeQueueEntry({1001, 1002, 1003});
+    testMap[2] = MakeQueueEntry({2001, 2002});
+    testMap[3] = MakeQueueEntry({3001});
     RemoveHashQueue(testMap, 1002);
-    EXPECT_EQ(testMap[1].size(), 2);
+    EXPECT_EQ(testMap[1].waiters.size(), 2);
     RemoveHashQueue(testMap, 3001);
     EXPECT_EQ(testMap.size(), 2);
     auto mapSizeBefore = testMap.size();
@@ -1076,6 +1081,8 @@ HWTEST_F(RSTypefaceCacheTest, CacheDrawingTypeface_GeneralMemoryAccumulation001,
     RSTypefaceCache::Instance().typefaceHashMap_.clear();
     RSTypefaceCache::Instance().typefaceBaseHashMap_.clear();
     RSTypefaceCache::Instance().typefaceHashQueue_.clear();
+    RSTypefaceCache::Instance().pidBaseMap_.clear();
+    RSTypefaceCache::Instance().pidEntryCount_.clear();
     RSTypefaceCache::Instance().generalTypefaceTotalCpuMemory_ = 0;
 
     auto typeface = Drawing::Typeface::MakeDefault();
@@ -1092,12 +1099,13 @@ HWTEST_F(RSTypefaceCacheTest, CacheDrawingTypeface_GeneralMemoryAccumulation001,
     EXPECT_EQ(RSTypefaceCache::Instance().generalTypefaceTotalCpuMemory_, typefaceSize);
     EXPECT_NE(RSTypefaceCache::Instance().GetDrawingTypefaceCache(uniqueId1), nullptr);
 
-    // second cache of same typeface: counter still accumulates in the else branch
+    // second registration of the same typeface attaches another uniqueId to the same cached
+    // entry: the resident typeface is charged once, not once per reference.
     RSTypefaceCache::Instance().CacheDrawingTypeface(uniqueId2, typeface);
-    EXPECT_EQ(RSTypefaceCache::Instance().generalTypefaceTotalCpuMemory_, typefaceSize * 2);
+    EXPECT_EQ(RSTypefaceCache::Instance().generalTypefaceTotalCpuMemory_, typefaceSize);
     EXPECT_NE(RSTypefaceCache::Instance().GetDrawingTypefaceCache(uniqueId2), nullptr);
 
-    // removal should decrement the counter for non-FD typefaces
+    // removing one of the two references must not release the shared typeface
     RSTypefaceCache::Instance().RemoveDrawingTypefaceByGlobalUniqueId(uniqueId1);
     EXPECT_EQ(RSTypefaceCache::Instance().generalTypefaceTotalCpuMemory_, typefaceSize);
     RSTypefaceCache::Instance().RemoveDrawingTypefaceByGlobalUniqueId(uniqueId2);
@@ -1116,6 +1124,7 @@ HWTEST_F(RSTypefaceCacheTest, CacheDrawingTypeface_GeneralMemoryOverLimit001, Te
     RSTypefaceCache::Instance().typefaceHashMap_.clear();
     RSTypefaceCache::Instance().typefaceBaseHashMap_.clear();
     RSTypefaceCache::Instance().typefaceHashQueue_.clear();
+    RSTypefaceCache::Instance().pidEntryCount_.clear();
     // pre-set counter at the limit so the upcoming addition triggers the over-limit early return
     RSTypefaceCache::Instance().generalTypefaceTotalCpuMemory_ = RSTypefaceCache::GENERAL_TYPEFACE_MEMORY_LIMIT;
 
@@ -1186,6 +1195,8 @@ HWTEST_F(RSTypefaceCacheTest, RemoveHashMap_UnderflowGuard001, TestSize.Level1)
     RSTypefaceCache::Instance().typefaceHashMap_.clear();
     RSTypefaceCache::Instance().typefaceBaseHashMap_.clear();
     RSTypefaceCache::Instance().typefaceHashQueue_.clear();
+    RSTypefaceCache::Instance().pidBaseMap_.clear();
+    RSTypefaceCache::Instance().pidEntryCount_.clear();
     RSTypefaceCache::Instance().generalTypefaceTotalCpuMemory_ = 0;
 
     auto typeface = Drawing::Typeface::MakeDefault();
@@ -1325,6 +1336,7 @@ HWTEST_F(RSTypefaceCacheTest, CacheCapTest003, TestSize.Level3)
     RSTypefaceCache::Instance().typefaceBaseHashMap_.clear();
     RSTypefaceCache::Instance().typefaceHashQueue_.clear();
     RSTypefaceCache::Instance().pidBaseMap_.clear();
+    RSTypefaceCache::Instance().pidEntryCount_.clear();
 
     constexpr uint32_t perPidCap = 1024;
     constexpr uint32_t globalCap = 16384;
@@ -1479,5 +1491,209 @@ HWTEST_F(RSTypefaceCacheTest, ReplaySerializeZeroSizeTest001, TestSize.Level1)
     // Font should be skipped because GetSize() returns 0
     EXPECT_EQ(fontCount, 0u);
 }
+
+/**
+ * @tc.name: HasTypeface_PerPidEntryCap
+ * @tc.desc: Verify the per-pid uniqueId mapping cap (16384): once a pid fills its mappings through
+ *           the NEED_REGISTER_TYPEFACE dedup path, further dedup requests are rejected with
+ *           NO_REGISTER and are not queued, so typefaceHashCode_ stays bounded.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSTypefaceCacheTest, HasTypeface_PerPidEntryCap, TestSize.Level2)
+{
+    auto base = MakeRobotoTypeface();
+    ASSERT_NE(base, nullptr);
+    auto& cache = RSTypefaceCache::Instance();
+    constexpr pid_t pid = 444444; // dedicated pid so prior tests cannot affect the count
+    cache.RemoveDrawingTypefacesByPid(pid);
+    size_t baseline = cache.typefaceHashCode_.size();
+
+    uint64_t baseUniqueId = (static_cast<uint64_t>(pid) << 32) | 1;
+    ASSERT_TRUE(cache.CacheDrawingTypeface(baseUniqueId, base));
+    ASSERT_EQ(cache.typefaceHashCode_.size(), baseline + 1);
+    uint32_t hash = base->GetHash();
+    ASSERT_NE(hash, 0u);
+    // A static font's fullHash is its base hash, which is what the dedup path looks up.
+    ASSERT_EQ(cache.typefaceHashCode_[baseUniqueId], static_cast<uint64_t>(hash));
+
+    // The per-pid mapping cap is 16384 entries, including the base registered above.
+    constexpr uint32_t perPidCap = 16384;
+    for (uint32_t i = 2; i <= perPidCap; ++i) {
+        uint64_t uniqueId = (static_cast<uint64_t>(pid) << 32) | static_cast<uint64_t>(i);
+        if (cache.HasTypeface(uniqueId, hash) != Drawing::REGISTERED) {
+            ADD_FAILURE() << "unexpected rejection at entry " << i;
+            break;
+        }
+    }
+    EXPECT_EQ(cache.typefaceHashCode_.size(), baseline + perPidCap);
+
+    uint64_t overflowId = (static_cast<uint64_t>(pid) << 32) | static_cast<uint64_t>(perPidCap + 1);
+    EXPECT_EQ(cache.HasTypeface(overflowId, hash), Drawing::NO_REGISTER);
+    EXPECT_EQ(cache.typefaceHashCode_.size(), baseline + perPidCap);
+    // The capped path must not fall back to the wait queue.
+    EXPECT_EQ(cache.typefaceHashQueue_.count(hash), 0u);
+
+    cache.RemoveDrawingTypefacesByPid(pid);
+    EXPECT_EQ(cache.pidEntryCount_.count(pid), 0u);
+    EXPECT_EQ(cache.typefaceHashCode_.size(), baseline);
+}
+
+/**
+ * @tc.name: HasTypeface_QueueWaiterCap
+ * @tc.desc: Verify a single hash cannot accumulate more than 64 waiters: later callers are told to
+ *           register the typeface themselves instead of joining the queue.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSTypefaceCacheTest, HasTypeface_QueueWaiterCap, TestSize.Level1)
+{
+    auto& cache = RSTypefaceCache::Instance();
+    constexpr pid_t pid = 555555;
+    constexpr uint32_t hash = 0xDEAD0001;
+    cache.typefaceHashQueue_.clear();
+    cache.typefaceHashMap_.clear();
+    cache.typefaceHashCode_.clear();
+    cache.typefaceBaseHashMap_.clear();
+    cache.pidBaseMap_.clear();
+    cache.pidEntryCount_.clear();
+
+    constexpr uint32_t perHashCap = 64;
+    for (uint32_t i = 1; i <= perHashCap; ++i) {
+        uint64_t uniqueId = (static_cast<uint64_t>(pid) << 32) | i;
+        uint8_t rsp = cache.HasTypeface(uniqueId, hash);
+        if (i == 1) {
+            EXPECT_EQ(rsp, Drawing::NO_REGISTER); // first caller registers the typeface itself
+        } else {
+            EXPECT_EQ(rsp, Drawing::REGISTERING);
+        }
+    }
+    EXPECT_EQ(cache.typefaceHashQueue_[hash].waiters.size(), perHashCap);
+
+    uint64_t overflowId = (static_cast<uint64_t>(pid) << 32) | (perHashCap + 1);
+    EXPECT_EQ(cache.HasTypeface(overflowId, hash), Drawing::NO_REGISTER);
+    EXPECT_EQ(cache.typefaceHashQueue_[hash].waiters.size(), perHashCap);
+    cache.typefaceHashQueue_.clear();
+}
+
+/**
+ * @tc.name: HasTypeface_QueueHashCap
+ * @tc.desc: Verify the wait queue holds at most 1024 distinct hashes; once full, new hashes are not
+ *           queued and the caller is told to register the typeface itself.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSTypefaceCacheTest, HasTypeface_QueueHashCap, TestSize.Level2)
+{
+    auto& cache = RSTypefaceCache::Instance();
+    constexpr pid_t pid = 665544;
+    cache.typefaceHashQueue_.clear();
+    cache.typefaceHashMap_.clear();
+    cache.typefaceHashCode_.clear();
+    cache.typefaceBaseHashMap_.clear();
+    cache.pidBaseMap_.clear();
+    cache.pidEntryCount_.clear();
+
+    constexpr uint32_t hashCap = 1024;
+    for (uint32_t i = 0; i < hashCap; ++i) {
+        uint64_t uniqueId = (static_cast<uint64_t>(pid) << 32) | (0x100000 + i);
+        EXPECT_EQ(cache.HasTypeface(uniqueId, 0x1000 + i), Drawing::NO_REGISTER);
+    }
+    EXPECT_EQ(cache.typefaceHashQueue_.size(), hashCap);
+
+    uint64_t overflowId = (static_cast<uint64_t>(pid) << 32) | 0x200000;
+    EXPECT_EQ(cache.HasTypeface(overflowId, 0x2000), Drawing::NO_REGISTER);
+    EXPECT_EQ(cache.typefaceHashQueue_.size(), hashCap);
+    cache.typefaceHashQueue_.clear();
+}
+
+/**
+ * @tc.name: HasTypeface_QueueTimeout
+ * @tc.desc: Verify a queued hash whose registrant never completed is dropped after the timeout and
+ *           the caller is told to register the typeface itself, instead of waiting again.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSTypefaceCacheTest, HasTypeface_QueueTimeout, TestSize.Level1)
+{
+    auto& cache = RSTypefaceCache::Instance();
+    constexpr pid_t pid = 555556;
+    constexpr uint32_t hash = 0xDEAD0002;
+    cache.typefaceHashQueue_.clear();
+    cache.typefaceHashMap_.clear();
+    cache.typefaceHashCode_.clear();
+    cache.typefaceBaseHashMap_.clear();
+    cache.pidBaseMap_.clear();
+    cache.pidEntryCount_.clear();
+
+    RSTypefaceCache::TypefaceQueueEntry entry;
+    entry.waiters.insert((static_cast<uint64_t>(pid) << 32) | 1);
+    entry.startTime = std::chrono::steady_clock::now() - std::chrono::seconds(6);
+    cache.typefaceHashQueue_[hash] = entry;
+
+    uint64_t otherId = (static_cast<uint64_t>(pid) << 32) | 2;
+    EXPECT_EQ(cache.HasTypeface(otherId, hash), Drawing::NO_REGISTER);
+    EXPECT_EQ(cache.typefaceHashQueue_.count(hash), 0u);
+}
+
+/**
+ * @tc.name: InsertVariationTypeface_OriginPidMismatch
+ * @tc.desc: Verify a variation whose originId_ belongs to another process is rejected before the
+ *           base typeface is looked up.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSTypefaceCacheTest, InsertVariationTypeface_OriginPidMismatch, TestSize.Level1)
+{
+    Drawing::SharedTypeface sharedTypeface;
+    sharedTypeface.id_ = (static_cast<uint64_t>(1001) << 32) | 1;
+    sharedTypeface.originId_ = (static_cast<uint64_t>(1002) << 32) | 1;
+    EXPECT_EQ(RSTypefaceCache::Instance().InsertVariationTypeface(sharedTypeface), -1);
+}
+
+/**
+ * @tc.name: UpdateDrawingTypefaceRef_UniqueIdReuse
+ * @tc.desc: Verify re-registering one uniqueId with different variation coordinates replaces the
+ *           previous fullHash entry instead of orphaning it, so the cache stays bounded and the id
+ *           resolves to the newest clone.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSTypefaceCacheTest, UpdateDrawingTypefaceRef_UniqueIdReuse, TestSize.Level1)
+{
+    auto base = MakeRobotoTypeface();
+    ASSERT_NE(base, nullptr);
+    auto& cache = RSTypefaceCache::Instance();
+    constexpr pid_t pid = 333444;
+    cache.typefaceHashQueue_.clear();
+    cache.typefaceHashMap_.clear();
+    cache.typefaceHashCode_.clear();
+    cache.typefaceBaseHashMap_.clear();
+    cache.pidBaseMap_.clear();
+    cache.pidEntryCount_.clear();
+
+    uint64_t baseId = (static_cast<uint64_t>(pid) << 32) | 1;
+    ASSERT_TRUE(cache.CacheDrawingTypeface(baseId, base));
+    uint32_t hash = base->GetHash();
+    ASSERT_NE(hash, 0u);
+
+    Drawing::SharedTypeface sharedTypeface;
+    sharedTypeface.id_ = (static_cast<uint64_t>(pid) << 32) | 2;
+    sharedTypeface.hash_ = hash;
+    sharedTypeface.fd_ = base->GetFd();
+    sharedTypeface.hasFontArgs_ = true;
+    sharedTypeface.coords_ = {{2003265652, 100.0f}};
+    auto firstTypeface = cache.UpdateDrawingTypefaceRef(sharedTypeface);
+    ASSERT_NE(firstTypeface, nullptr);
+    uint64_t firstHash = cache.typefaceHashCode_[sharedTypeface.id_];
+    size_t entriesAfterFirst = cache.typefaceHashMap_.size();
+
+    // Same uniqueId, different coordinates: the stale mapping and its entry are released, so the
+    // cache size stays the same and the id resolves to the new clone.
+    sharedTypeface.coords_ = {{2003265652, 200.0f}};
+    auto secondTypeface = cache.UpdateDrawingTypefaceRef(sharedTypeface);
+    ASSERT_NE(secondTypeface, nullptr);
+    EXPECT_NE(secondTypeface, firstTypeface);
+    EXPECT_NE(cache.typefaceHashCode_[sharedTypeface.id_], firstHash);
+    EXPECT_EQ(cache.typefaceHashMap_.size(), entriesAfterFirst);
+    EXPECT_EQ(cache.GetDrawingTypefaceCache(sharedTypeface.id_), secondTypeface);
+
+    cache.RemoveDrawingTypefacesByPid(pid);
+}
+
 } // namespace Rosen
 } // namespace OHOS

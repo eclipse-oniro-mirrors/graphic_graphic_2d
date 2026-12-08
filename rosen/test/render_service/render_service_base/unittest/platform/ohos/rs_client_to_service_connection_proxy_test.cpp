@@ -82,7 +82,7 @@ void RSClientToServiceConnectionProxyTest::TearDownTestCase() {}
 void RSClientToServiceConnectionProxyTest::SetUp() {}
 void RSClientToServiceConnectionProxyTest::TearDown() {}
 // Add test function forward declaration
-void WaitNeedRegisterTypefaceReply(uint8_t rspRpc, int& retryCount);
+bool WaitNeedRegisterTypefaceReply(uint8_t rspRpc, int& retryCount);
 
 class IRemoteObjectMock : public IRemoteObject {
 public:
@@ -1413,12 +1413,16 @@ HWTEST_F(RSClientToServiceConnectionProxyTest, UnRegisterTypeface, TestSize.Leve
     EXPECT_FALSE(proxy->RegisterTypeface(1, typeface));
     ASSERT_TRUE(proxy->UnRegisterTypeface(1));
     int retryCount = 10;
-    WaitNeedRegisterTypefaceReply(Drawing::REGISTERING, retryCount);
+    EXPECT_TRUE(WaitNeedRegisterTypefaceReply(Drawing::REGISTERING, retryCount));
     EXPECT_EQ(retryCount, 11);
-    WaitNeedRegisterTypefaceReply(Drawing::REGISTERED, retryCount);
+    EXPECT_TRUE(WaitNeedRegisterTypefaceReply(Drawing::REGISTERED, retryCount));
     EXPECT_EQ(retryCount, 12);
-    retryCount = 30;
-    WaitNeedRegisterTypefaceReply(Drawing::REGISTERING, retryCount);
+    // The last probe is allowed to run, then the budget is spent and the caller must fall back
+    // to a full registration instead of polling again.
+    retryCount = 29;
+    EXPECT_FALSE(WaitNeedRegisterTypefaceReply(Drawing::REGISTERING, retryCount));
+    EXPECT_EQ(retryCount, 30);
+    EXPECT_FALSE(WaitNeedRegisterTypefaceReply(Drawing::REGISTERING, retryCount));
     EXPECT_EQ(retryCount, 30);
 }
 

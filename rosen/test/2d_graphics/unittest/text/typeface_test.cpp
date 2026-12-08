@@ -14,7 +14,9 @@
  */
 
 #include <cstddef>
+#include <fcntl.h>
 #include <fstream>
+#include <unistd.h>
 
 #include "file_ex.h"
 #include "gtest/gtest.h"
@@ -339,6 +341,69 @@ HWTEST_F(TypefaceTest, MakeFromAshmemTest003, TestSize.Level1)
         Drawing::Typeface::MakeFromAshmem(std::move(stream), args);
     ASSERT_NE(typeface, nullptr);
 }
+
+/**
+ * @tc.name: MakeFromAshmemInvalidFdTest
+ * @tc.desc: MakeFromAshmem rejects a shared typeface with no fd or zero size without reading.
+ * @tc.type: FUNC
+ */
+HWTEST_F(TypefaceTest, MakeFromAshmemInvalidFdTest, TestSize.Level1)
+{
+    Drawing::SharedTypeface noFd;
+    noFd.id_ = 1;
+    noFd.fd_ = -1;
+    noFd.size_ = 16;
+    EXPECT_EQ(Drawing::Typeface::MakeFromAshmem(noFd), nullptr);
+
+    Drawing::SharedTypeface noSize;
+    noSize.id_ = 1;
+    noSize.fd_ = open("/dev/null", O_RDONLY);
+    ASSERT_GE(noSize.fd_, 0);
+    noSize.size_ = 0;
+    EXPECT_EQ(Drawing::Typeface::MakeFromAshmem(noSize), nullptr);
+    close(noSize.fd_);
+}
+
+/**
+ * @tc.name: MakeFromAshmemPreadErrorTest
+ * @tc.desc: A non-seekable fd makes pread fail; the private copy fails closed instead of mapping it.
+ * @tc.type: FUNC
+ */
+HWTEST_F(TypefaceTest, MakeFromAshmemPreadErrorTest, TestSize.Level1)
+{
+    int fds[2] = {-1, -1};
+    ASSERT_EQ(pipe(fds), 0);
+    Drawing::SharedTypeface sharedTypeface;
+    sharedTypeface.id_ = 1;
+    sharedTypeface.fd_ = fds[0];
+    sharedTypeface.size_ = 16;
+    EXPECT_EQ(Drawing::Typeface::MakeFromAshmem(sharedTypeface), nullptr);
+    close(fds[0]);
+    close(fds[1]);
+}
+
+/**
+ * @tc.name: MakeFromAshmemPartialReadTest
+ * @tc.desc: A provider shorter than the advertised size yields a partial read followed by EOF; the
+ *           copy fails closed instead of handing a partially initialized font to Skia/FreeType.
+ * @tc.type: FUNC
+ */
+HWTEST_F(TypefaceTest, MakeFromAshmemPartialReadTest, TestSize.Level1)
+{
+    std::vector<char> content;
+    LoadBufferFromFile("/system/fonts/Roboto-Regular.ttf", content);
+    ASSERT_FALSE(content.empty());
+    int fd = open("/system/fonts/Roboto-Regular.ttf", O_RDONLY);
+    ASSERT_GE(fd, 0);
+    Drawing::SharedTypeface sharedTypeface;
+    sharedTypeface.id_ = 1;
+    sharedTypeface.fd_ = fd;
+    // Larger than the file: the first pread fills part of the buffer, the second returns 0.
+    sharedTypeface.size_ = static_cast<uint32_t>(content.size()) + 16;
+    EXPECT_EQ(Drawing::Typeface::MakeFromAshmem(sharedTypeface), nullptr);
+    close(fd);
+}
+
 } // namespace Drawing
 } // namespace Rosen
 } // namespace OHOS

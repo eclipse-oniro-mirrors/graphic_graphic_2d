@@ -15,6 +15,8 @@
 
 #include <iterator>
 #include <numeric>
+#include <chrono>
+#include <utility>
 #include <unistd.h>
 #include "memory/rs_memory_snapshot.h"
 #include "render/rs_typeface_cache.h"
@@ -50,6 +52,18 @@ static constexpr uint32_t MAX_TYPEFACE_COUNT_PER_PID = 1024;
 // hits EMFILE: each distinct fd-backed base holds one fd for its cache lifetime, and fd exhaustion
 // fails the whole process (sockets, buffers), not just registration.
 static constexpr size_t MAX_TYPEFACE_TOTAL_COUNT = 16384;
+// Cap on uniqueId mappings (typefaceHashCode_ entries) and on cached fullHash entries
+// (typefaceHashMap_). The distinct-base caps above cannot bound them: the NEED_REGISTER_TYPEFACE
+// dedup path adds a mapping for every client-chosen uniqueId, and a variation adds a mapping plus
+// a fullHash entry while sharing its base's quota.
+static constexpr size_t MAX_TYPEFACE_ENTRIES_PER_PID = 16384; // 16 x MAX_TYPEFACE_COUNT_PER_PID
+static constexpr size_t MAX_TYPEFACE_ENTRY_TOTAL = 65536;     // 4 x MAX_TYPEFACE_TOTAL_COUNT
+// Bounds for the concurrent-registration wait queue: per-hash waiters and distinct hashes.
+static constexpr size_t MAX_TYPEFACE_QUEUE_PER_HASH = 64;
+static constexpr size_t MAX_TYPEFACE_QUEUE_HASHES = 1024;
+// A queued hash whose registrant never publishes it must not make later callers wait forever.
+// Must not be shorter than the client retry budget (MAX_RETRY_COUNT * 150 ms = 4.5 s).
+static constexpr auto TYPEFACE_QUEUE_TIMEOUT = std::chrono::seconds(5);
 
 // Base identity = base hash, i.e. the low 32 bits of fullHash (high 32 bits hold variation
 // coords). Variations of one font share this identity and count once.
@@ -80,8 +94,28 @@ uint32_t RSTypefaceCache::GetTypefaceId(uint64_t uniqueId)
     return static_cast<uint32_t>(0xFFFFFFFF & uniqueId);
 }
 
+bool RSTypefaceCache::CanAddHashCodeEntry(pid_t pid) const
+{
+    if (typefaceHashCode_.size() >= MAX_TYPEFACE_ENTRY_TOTAL) {
+        RS_LOGW("RSTypefaceCache global entry cap reached, entries:%{public}zu", typefaceHashCode_.size());
+        return false;
+    }
+    auto countIt = pidEntryCount_.find(pid);
+    if (countIt != pidEntryCount_.end() && countIt->second >= MAX_TYPEFACE_ENTRIES_PER_PID) {
+        RS_LOGW("RSTypefaceCache per-pid entry cap reached, pid:%{public}d, entries:%{public}zu",
+            static_cast<int32_t>(pid), countIt->second);
+        return false;
+    }
+    return true;
+}
+
 bool RSTypefaceCache::CanAddEntry(pid_t pid, uint32_t baseHash) const
 {
+    // A mapping is about to be added, so bound it before the base checks: a variation or a dedup
+    // entry reuses an already-held base without growing the distinct-base count.
+    if (!CanAddHashCodeEntry(pid)) {
+        return false;
+    }
     auto pidIt = pidBaseMap_.find(pid);
     // Adding a ref to a base this pid already holds (e.g. a variation) never grows the count.
     if (pidIt != pidBaseMap_.end() && pidIt->second.count(baseHash)) {
@@ -113,7 +147,9 @@ void RSTypefaceCache::CommitHashCodeEntry(uint64_t uniqueId, uint64_t fullHash)
     }
     // Per-pid accounting only; the global distinct-base count is typefaceBaseHashMap_.size(),
     // maintained alongside the typeface data in CacheDrawingTypeface / RemoveHashMap.
-    pidBaseMap_[GetTypefacePid(uniqueId)][BaseHashOf(fullHash)]++;
+    pid_t pid = GetTypefacePid(uniqueId);
+    pidBaseMap_[pid][BaseHashOf(fullHash)]++;
+    pidEntryCount_[pid]++;
 }
 
 void RSTypefaceCache::DecPidBaseRef(pid_t pid, uint32_t baseHash)
@@ -134,14 +170,27 @@ void RSTypefaceCache::DecPidBaseRef(pid_t pid, uint32_t baseHash)
     }
 }
 
+void RSTypefaceCache::DecPidEntryCount(pid_t pid)
+{
+    auto it = pidEntryCount_.find(pid);
+    if (it == pidEntryCount_.end()) {
+        return;
+    }
+    if (it->second > 1) {
+        it->second -= 1;
+    } else {
+        pidEntryCount_.erase(it);
+    }
+}
+
 bool RSTypefaceCache::AddIfFound(uint64_t uniqueId, uint32_t hash)
 {
     auto iterator = typefaceHashMap_.find(hash);
     if (iterator == typefaceHashMap_.end()) {
         return false;
     }
-    // The HasTypeface dedup path is out of scope for cap enforcement, but the entry must
-    // still be accounted so the removal path stays balanced. `hash` is the base hash here.
+    // The dedup path does not add a resident typeface: it maps one more uniqueId to an already
+    // cached fullHash, so it is accounted on the mapping side by CommitHashCodeEntry only.
     CommitHashCodeEntry(uniqueId, hash);
     std::get<1>(iterator->second)++;
     pid_t pid = GetTypefacePid(uniqueId);
@@ -162,19 +211,48 @@ uint8_t RSTypefaceCache::HasTypeface(uint64_t uniqueId, uint32_t hash)
     if (hash) {
         // check if someone else has already registered this typeface, add ref count and
         // mapping if so.
-        if (AddIfFound(uniqueId, hash)) {
-            return Drawing::REGISTERED;
+        if (typefaceHashMap_.find(hash) != typefaceHashMap_.end()) {
+            if (!CanAddHashCodeEntry(GetTypefacePid(uniqueId))) {
+                // The mapping cannot be accounted. Report NO_REGISTER instead of REGISTERING so
+                // the caller takes the (rejected) full registration path rather than waiting for
+                // a mapping that will never be created.
+                RS_LOGW("HasTypeface mapping cap reached, pid:%{public}d, hash:%{public}u",
+                    static_cast<int32_t>(GetTypefacePid(uniqueId)), hash);
+                return Drawing::NO_REGISTER;
+            }
+            if (AddIfFound(uniqueId, hash)) {
+                return Drawing::REGISTERED;
+            }
         }
 
         // check if someone else is about to register this typeface -> queue uid
         auto iterator = typefaceHashQueue_.find(hash);
         if (iterator != typefaceHashQueue_.end()) {
-            iterator->second.insert(uniqueId);
-            RS_LOGD("TypefaceHashQueue find same hash:%{public}u, size:%{public}zu", hash, iterator->second.size());
+            auto& entry = iterator->second;
+            if (std::chrono::steady_clock::now() - entry.startTime > TYPEFACE_QUEUE_TIMEOUT) {
+                // The registrant never published this hash. Drop the stale entry and let this
+                // caller register the typeface itself instead of waiting again.
+                RS_LOGW("Typeface register wait timed out, hash:%{public}u, waiters:%{public}zu",
+                    hash, entry.waiters.size());
+                typefaceHashQueue_.erase(iterator);
+                return Drawing::NO_REGISTER;
+            }
+            if (entry.waiters.size() >= MAX_TYPEFACE_QUEUE_PER_HASH) {
+                RS_LOGW("Typeface register waiter cap reached, hash:%{public}u", hash);
+                return Drawing::NO_REGISTER;
+            }
+            entry.waiters.insert(uniqueId);
+            RS_LOGD("TypefaceHashQueue find same hash:%{public}u, size:%{public}zu", hash, entry.waiters.size());
             return Drawing::REGISTERING;
-        } else {
-            typefaceHashQueue_[hash] = { uniqueId };
         }
+        if (typefaceHashQueue_.size() >= MAX_TYPEFACE_QUEUE_HASHES) {
+            RS_LOGW("Typeface register queue cap reached, hashes:%{public}zu", typefaceHashQueue_.size());
+            return Drawing::NO_REGISTER;
+        }
+        TypefaceQueueEntry newEntry;
+        newEntry.waiters.insert(uniqueId);
+        newEntry.startTime = std::chrono::steady_clock::now();
+        typefaceHashQueue_.emplace(hash, std::move(newEntry));
     }
 
     return Drawing::NO_REGISTER;
@@ -276,8 +354,8 @@ void RSTypefaceCache::FulfillQueuedWaiters(uint64_t fullHash, uint64_t uniqueId)
     if (iterator == typefaceHashQueue_.end()) {
         return;
     }
-    for (const uint64_t cacheId : iterator->second) {
-        if (cacheId != uniqueId) {
+    for (const uint64_t cacheId : iterator->second.waiters) {
+        if (cacheId != uniqueId && CanAddHashCodeEntry(GetTypefacePid(cacheId))) {
             AddIfFound(cacheId, fullHash);
         }
     }
@@ -304,19 +382,30 @@ bool RSTypefaceCache::CacheDrawingTypeface(uint64_t uniqueId, std::shared_ptr<Dr
     if (enforceCap && !CanAddEntry(GetTypefacePid(uniqueId), BaseHashOf(fullHash))) {
         return false;
     }
-    // General (non-fd) typefaces are deserialized into the render-service process and count against a
-    // global CPU memory cap; fd-backed (new IPC) registrations carry their own ashmem and bypass it.
-    if (typeface->GetFd() == INVALID_FD) {
-        size_t newSize = generalTypefaceTotalCpuMemory_ + typeface->GetSize();
-        if (newSize > GENERAL_TYPEFACE_MEMORY_LIMIT) {
+    // Only a newly resident entry consumes the general (non-fd) CPU memory budget: attaching
+    // another uniqueId to an already cached fullHash shares the same typeface object. A hash
+    // collision re-keys the entry under this uniqueId, which does allocate a new resident typeface.
+    bool isNewEntry = true;
+    bool isCollisionRebind = false;
+    auto existingEntry = typefaceHashMap_.find(fullHash);
+    if (existingEntry != typefaceHashMap_.end()) {
+        isNewEntry = false;
+        isCollisionRebind =
+            std::get<0>(existingEntry->second)->GetFamilyName() != typeface->GetFamilyName();
+    }
+    bool chargesMemory = (isNewEntry || isCollisionRebind) && typeface->GetFd() == INVALID_FD;
+    if (chargesMemory) {
+        size_t typefaceSize = typeface->GetSize();
+        if (generalTypefaceTotalCpuMemory_ >= GENERAL_TYPEFACE_MEMORY_LIMIT ||
+            typefaceSize > GENERAL_TYPEFACE_MEMORY_LIMIT - generalTypefaceTotalCpuMemory_) {
             RS_LOGD("CacheDrawingTypeface general typeface total size too big.");
             return false;
         }
-        generalTypefaceTotalCpuMemory_ = newSize;
+        generalTypefaceTotalCpuMemory_ += typefaceSize;
     }
 
-    // The registration now succeeds: record the mapping, charge memory, then attach to an
-    // already-cached fullHash (dedup/collision) or insert a new one.
+    // The registration now succeeds: record the mapping, charge per-pid accounting, then attach to
+    // an already-cached fullHash (dedup/collision) or insert a new one.
     CommitHashCodeEntry(uniqueId, fullHash);
     pid_t pid = GetTypefacePid(uniqueId);
     if (pid) {
@@ -336,13 +425,14 @@ bool RSTypefaceCache::CacheDrawingTypeface(uint64_t uniqueId, std::shared_ptr<Dr
 }
 
 void RemoveHashQueue(
-    std::unordered_map<uint32_t, std::unordered_set<uint64_t>>& typefaceHashQueue, uint64_t globalUniqueId)
+    std::unordered_map<uint32_t, RSTypefaceCache::TypefaceQueueEntry>& typefaceHashQueue, uint64_t globalUniqueId)
 {
     for (auto& ref : typefaceHashQueue) {
-        auto it = ref.second.find(globalUniqueId);
-        if (it != ref.second.end()) {
-            ref.second.erase(it);
-            if (ref.second.empty()) {
+        auto& waiters = ref.second.waiters;
+        auto it = waiters.find(globalUniqueId);
+        if (it != waiters.end()) {
+            waiters.erase(it);
+            if (waiters.empty()) {
                 typefaceHashQueue.erase(ref.first);
             }
             return;
@@ -358,16 +448,18 @@ void RSTypefaceCache::RemoveHashMap(pid_t pid, std::unordered_map<uint64_t, Type
         if (pid) {
             MemorySnapshot::Instance().RemoveCpuMemory(pid, typeface->GetSize());
         }
+        ref -= 1;
+        if (ref != 0) {
+            return;
+        }
+        // The last reference is gone, so the resident typeface is released now; only now may the
+        // general typeface budget be given back.
         if (typeface->GetFd() == INVALID_FD) {
             if (generalTypefaceTotalCpuMemory_ >= typeface->GetSize()) {
                 generalTypefaceTotalCpuMemory_ -= typeface->GetSize();
             } else {
                 generalTypefaceTotalCpuMemory_ = 0;
             }
-        }
-        ref -= 1;
-        if (ref != 0) {
-            return;
         }
         typefaceHashMap.erase(hash_value);
         uint32_t baseHash = static_cast<uint32_t>(0xFFFFFFFF & hash_value);
@@ -395,6 +487,7 @@ void RSTypefaceCache::RemoveDrawingTypefaceByGlobalUniqueId(uint64_t globalUniqu
     auto fullHash = typefaceHashCode_[globalUniqueId];
     typefaceHashCode_.erase(globalUniqueId);
     DecPidBaseRef(GetTypefacePid(globalUniqueId), BaseHashOf(fullHash));
+    DecPidEntryCount(GetTypefacePid(globalUniqueId));
     RS_LOGI("RSTypefaceCache:Remove typeface, uniqueid:%{public}u", GetTypefaceId(globalUniqueId));
     RemoveHashMap(GetTypefacePid(globalUniqueId), typefaceHashMap_, fullHash);
 }
@@ -421,17 +514,30 @@ std::shared_ptr<Drawing::Typeface> RSTypefaceCache::UpdateDrawingTypefaceRef(Dra
         uint32_t fontArgsHash = CalculateFontArgsHash(sharedTypeface.coords_);
         fullHash = AssembleFullHash(fontArgsHash, sharedTypeface.hash_);
     }
+    // A uniqueId identifies one registered typeface. When a caller re-registers it with different
+    // content (e.g. a new variation instance), the previous fullHash entry must be released, or it
+    // would be orphaned with no owner and never freed.
+    auto mapping = typefaceHashCode_.find(sharedTypeface.id_);
+    bool replacesMapping = mapping != typefaceHashCode_.end() && mapping->second != fullHash;
+    uint64_t staleHash = replacesMapping ? mapping->second : 0;
     // Cap on the base identity (base hash), checked only once fullHash is known.
     if (!CanAddEntry(GetTypefacePid(sharedTypeface.id_), BaseHashOf(fullHash))) {
         return nullptr;
     }
     auto iter = typefaceHashMap_.find(fullHash);
     if (iter != typefaceHashMap_.end()) {
+        if (replacesMapping) {
+            typefaceHashCode_.erase(sharedTypeface.id_);
+            DecPidEntryCount(GetTypefacePid(sharedTypeface.id_));
+        }
         CommitHashCodeEntry(sharedTypeface.id_, fullHash);
         std::get<1>(iter->second) += 1;
         pid_t pid = GetTypefacePid(sharedTypeface.id_);
         if (pid) {
             MemorySnapshot::Instance().AddCpuMemory(pid, (std::get<0>(iter->second))->GetSize());
+        }
+        if (replacesMapping) {
+            ReleaseStaleMapping(sharedTypeface.id_, staleHash);
         }
         return std::get<0>(iter->second);
     } else if (sharedTypeface.hasFontArgs_) {
@@ -450,16 +556,47 @@ std::shared_ptr<Drawing::Typeface> RSTypefaceCache::UpdateDrawingTypefaceRef(Dra
             std::get<1>(baseTypeface->second)++;
             clonedTypeface->SetFd(std::get<0>(baseTypeface->second)->GetFd());
             clonedTypeface->SetHash(std::get<0>(baseTypeface->second)->GetHash());
+            if (replacesMapping) {
+                // Drop the old mapping only now that the replacement is certain, so a failed clone
+                // above cannot orphan the previous registration.
+                typefaceHashCode_.erase(sharedTypeface.id_);
+                DecPidEntryCount(GetTypefacePid(sharedTypeface.id_));
+            }
             CommitHashCodeEntry(sharedTypeface.id_, fullHash);
             typefaceHashMap_[fullHash] = std::make_tuple(clonedTypeface, 1);
+            // Mirror the per-uniqueId CPU accounting of the other registration paths so the
+            // removal path can subtract it again.
+            pid_t pid = GetTypefacePid(sharedTypeface.id_);
+            if (pid) {
+                MemorySnapshot::Instance().AddCpuMemory(pid, clonedTypeface->GetSize());
+            }
+            if (replacesMapping) {
+                ReleaseStaleMapping(sharedTypeface.id_, staleHash);
+            }
             return clonedTypeface;
         }
     }
     return nullptr;
 }
 
+void RSTypefaceCache::ReleaseStaleMapping(uint64_t uniqueId, uint64_t staleHash)
+{
+    pid_t pid = GetTypefacePid(uniqueId);
+    DecPidBaseRef(pid, BaseHashOf(staleHash));
+    RemoveHashMap(pid, typefaceHashMap_, staleHash);
+}
+
 int32_t RSTypefaceCache::InsertVariationTypeface(Drawing::SharedTypeface& sharedTypeface)
 {
+    // A variation may only be derived from a base registered by the same process: legit clients
+    // always build originId_ from their own pid (GenGlobalUniqueId), and the IPC layer enforces
+    // the same rule. Keep the cache itself safe for any future caller.
+    if (sharedTypeface.originId_ != 0 &&
+        GetTypefacePid(sharedTypeface.originId_) != GetTypefacePid(sharedTypeface.id_)) {
+        RS_LOGE("InsertVariationTypeface: origin pid mismatch, id:%{public}u, originId:%{public}u",
+            GetTypefaceId(sharedTypeface.id_), GetTypefaceId(sharedTypeface.originId_));
+        return -1;
+    }
     auto variationTypeface = GetDrawingTypefaceCache(sharedTypeface.id_);
     if (variationTypeface != nullptr) {
         RS_LOGD("InsertVariationTypeface: variationTypefaceId found in cache");
@@ -495,13 +632,13 @@ int32_t RSTypefaceCache::InsertVariationTypeface(Drawing::SharedTypeface& shared
     return clonedTypeface->GetFd();
 }
 
-void PurgeMapWithPid(pid_t pid, std::unordered_map<uint32_t, std::unordered_set<uint64_t>>& map)
+void PurgeMapWithPid(pid_t pid, std::unordered_map<uint32_t, RSTypefaceCache::TypefaceQueueEntry>& map)
 {
     // go through queued items;
     std::vector<uint32_t> removeList;
 
     for (auto& ref : map) {
-        std::unordered_set<uint64_t>& uniqueIdSet = ref.second;
+        std::unordered_set<uint64_t>& uniqueIdSet = ref.second.waiters;
         auto it = uniqueIdSet.begin();
         while (it != uniqueIdSet.end()) {
             uint64_t uid = *it;
@@ -537,10 +674,11 @@ void RSTypefaceCache::RemoveDrawingTypefacesByPid(pid_t pid)
             ++it;
         }
     }
-    // The whole pid is going away, so drop its per-pid base accounting in one shot. This is also
-    // robust against the hash-collision drift: a per-uniqueId decrement would key on
+    // The whole pid is going away, so drop its per-pid base and mapping accounting in one shot.
+    // This is also robust against the hash-collision drift: a per-uniqueId decrement would key on
     // BaseHashOf(uniqueId) rather than the committed base and could leave the pid non-empty.
     pidBaseMap_.erase(pid);
+    pidEntryCount_.erase(pid);
 }
 void RSTypefaceCache::AddDelayDestroyQueue(uint64_t globalUniqueId)
 {
@@ -565,10 +703,12 @@ void RSTypefaceCache::HandleDelayDestroyQueue()
 
 void RSTypefaceCache::Dump(DfxString& log) const
 {
-    RS_TRACE_NAME_FMT("RSTypefaceCache::Dump typefaceHashCode size:%d", typefaceHashCode_.size());
     std::lock_guard<std::mutex> lock(mapMutex_);
-    uint32_t totalMem = std::accumulate(typefaceHashMap_.begin(), typefaceHashMap_.end(), 0u,
-        [](uint32_t sum, const auto& item) { return sum + std::get<0>(item.second)->GetSize(); });
+    RS_TRACE_NAME_FMT("RSTypefaceCache::Dump typefaceHashCode size:%zu", typefaceHashCode_.size());
+    uint64_t totalMem = std::accumulate(typefaceHashMap_.begin(), typefaceHashMap_.end(), uint64_t{0},
+        [](uint64_t sum, const auto& item) {
+            return sum + static_cast<uint64_t>(std::get<0>(item.second)->GetSize());
+        });
     constexpr double KB = 1024.0;
     constexpr double MB = KB * KB;
     log.AppendFormat("RSTypefaceCache Dump:\n");

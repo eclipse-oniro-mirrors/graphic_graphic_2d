@@ -15,6 +15,7 @@
 #include "common/rs_background_thread.h"
 #include <atomic>
 #include <chrono>
+#include <fcntl.h>
 #include <future>
 #include <iremote_stub.h>
 #include <message_option.h>
@@ -5363,6 +5364,35 @@ HWTEST_F(RSClientToServiceConnectionStubTest, RegisterSharedTypefaceTest001, Tes
 }
 
 /**
+ * @tc.name: RegisterSharedTypefaceOriginPidTest
+ * @tc.desc: A variation typeface may only reference an origin typeface owned by the calling process.
+ *           A cross-process originId_ is rejected (needUpdate = -1), while a same-process origin
+ *           passes the ownership check and fails later at the cache lookup (needUpdate = 0).
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, RegisterSharedTypefaceOriginPidTest, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    pid_t pid = getpid();
+
+    Drawing::SharedTypeface crossPid;
+    crossPid.id_ = (static_cast<uint64_t>(pid) << 32) | 0x7FFFFFF1;
+    crossPid.originId_ = (static_cast<uint64_t>(pid + 1) << 32) | 2;
+    int32_t needUpdate = 0;
+    EXPECT_EQ(connectionStub_->RegisterTypeface(crossPid, needUpdate), -1);
+    EXPECT_EQ(needUpdate, -1);
+
+    Drawing::SharedTypeface samePid;
+    samePid.id_ = (static_cast<uint64_t>(pid) << 32) | 0x7FFFFFF2;
+    samePid.originId_ = (static_cast<uint64_t>(pid) << 32) | 0x7FFFFFF3;
+    needUpdate = -1;
+    // The referenced base is not cached in the test process, so the variation lookup fails; the
+    // point of this case is that the ownership check did not reject it (needUpdate stays 0).
+    EXPECT_EQ(connectionStub_->RegisterTypeface(samePid, needUpdate), -1);
+    EXPECT_EQ(needUpdate, 0);
+}
+
+/**
  * @tc.name: RegisterTypefaceTest001
  * @tc.desc: test register typeface and unregister typeface
  * @tc.type: FUNC
@@ -5496,6 +5526,29 @@ HWTEST_F(RSClientToServiceConnectionStubTest, RegisterTypefaceTest005, TestSize.
     sharedTypeface.size_ = 0;
     int32_t needUpdate = 0;
     EXPECT_EQ(connectionStub_->RegisterTypeface(sharedTypeface, needUpdate), -1);
+}
+
+/**
+ * @tc.name: RegisterTypefaceTest005B
+ * @tc.desc: A zero-size registration that carries a valid fd must close that fd on the invalid-
+ *           parameter path; the fd is owned by render service once the binder has duplicated it.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, RegisterTypefaceTest005B, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    int fd = open("/dev/null", O_RDONLY);
+    ASSERT_GE(fd, 0);
+    Drawing::SharedTypeface sharedTypeface;
+    sharedTypeface.id_ = 123;
+    sharedTypeface.originId_ = 0;
+    sharedTypeface.fd_ = fd;
+    sharedTypeface.size_ = 0;
+    int32_t needUpdate = 0;
+    EXPECT_EQ(connectionStub_->RegisterTypeface(sharedTypeface, needUpdate), -1);
+    EXPECT_EQ(needUpdate, -1);
+    // The descriptor must no longer be open in this process.
+    EXPECT_EQ(fcntl(fd, F_GETFD), -1);
 }
 
 /**
