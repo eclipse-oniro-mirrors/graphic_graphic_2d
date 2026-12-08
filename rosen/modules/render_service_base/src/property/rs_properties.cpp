@@ -1945,8 +1945,18 @@ std::shared_ptr<RSNGRenderBlenderBase> RSProperties::GetNGBlender() const
 
 bool RSProperties::IsNGBlenderValid() const
 {
-    return GetNGBlender() != nullptr || GetNGAdaptiveDarkBlender() != nullptr ||
-        GetNGAdaptiveLightBlender() != nullptr;
+    const auto& blender = GetNGBlender();
+    if (blender != nullptr) {
+        if (blender->GetType() == RSNGEffectType::BRIGHTNESS_BLENDER) {
+            const auto fraction = static_cast<const RSNGRenderBrightnessBlender*>(blender.get())
+                ->Getter<BrightnessBlenderFractionRenderTag>()->Get();
+            if (ROSEN_EQ(fraction, 1.0f)) {
+                return GetNGAdaptiveDarkBlender() != nullptr || GetNGAdaptiveLightBlender() != nullptr;
+            }
+        }
+        return true;
+    }
+    return GetNGAdaptiveDarkBlender() != nullptr || GetNGAdaptiveLightBlender() != nullptr;
 }
 
 namespace {

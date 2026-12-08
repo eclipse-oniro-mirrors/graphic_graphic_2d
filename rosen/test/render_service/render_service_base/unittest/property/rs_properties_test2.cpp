@@ -1590,6 +1590,46 @@ HWTEST_F(PropertiesTest, NGBlenderTest, TestSize.Level1)
 }
 
 /**
+ * @tc.name: NGBlenderBrightnessFractionGateTest
+ * @tc.desc: IsNGBlenderValid keeps the legacy IsFgBrightnessValid gate: a BRIGHTNESS_BLENDER with
+ *           Fraction == 1.0 is a no-op blender and must not drive pipeline judgements (needFilter_,
+ *           DisableHWCForFilter and so on), otherwise out-of-bounds content gets clipped while the
+ *           effect itself does nothing.
+ * @tc.type: FUNC
+ */
+HWTEST_F(PropertiesTest, NGBlenderBrightnessFractionGateTest, TestSize.Level1)
+{
+    RSProperties properties;
+    auto brightness = RSNGRenderBlenderBase::Create(RSNGEffectType::BRIGHTNESS_BLENDER);
+    ASSERT_NE(brightness, nullptr);
+    auto tagSetter = static_cast<RSNGRenderBrightnessBlender*>(brightness.get());
+
+    // fraction == 1.0 means disabled: the object is still stored (animation can attach to it),
+    // but pipeline judgements must see no valid blender
+    tagSetter->Setter<BrightnessBlenderFractionRenderTag>(1.0f);
+    properties.SetNGBlender(brightness);
+    EXPECT_EQ(properties.GetNGBlender(), brightness);
+    EXPECT_FALSE(properties.IsNGBlenderValid());
+    properties.UpdateFilter();
+    EXPECT_FALSE(properties.NeedFilter());
+    EXPECT_FALSE(properties.DisableHWCForFilter());
+
+    // effective fraction drives the filter path again
+    tagSetter->Setter<BrightnessBlenderFractionRenderTag>(0.5f);
+    EXPECT_TRUE(properties.IsNGBlenderValid());
+    properties.UpdateFilter();
+    EXPECT_TRUE(properties.NeedFilter());
+    EXPECT_TRUE(properties.DisableHWCForFilter());
+
+    // animation end state back to fraction == 1.0
+    tagSetter->Setter<BrightnessBlenderFractionRenderTag>(1.0f);
+    EXPECT_FALSE(properties.IsNGBlenderValid());
+    properties.UpdateFilter();
+    EXPECT_FALSE(properties.NeedFilter());
+    EXPECT_FALSE(properties.DisableHWCForFilter());
+}
+
+/**
  * @tc.name: NeedClipHoleForFilterTest
  * @tc.desc: test NeedClipHoleForFilter with different filter configurations
  * @tc.type: FUNC
