@@ -2263,7 +2263,7 @@ void RSSurfaceRenderNode::ResetSurfaceOpaqueRegion(const RectI& screeninfo, cons
     Occlusion::Rect dirtyRect { GetOldDirty() };
     transparentRegion_ = Occlusion::Region{ dirtyRect };
 
-    if (IsTransparent() && !NeedDrawBehindWindow()) {
+    if (IsAlphaTransparent()) {
         RS_OPTIONAL_TRACE_NAME_FMT("CalcOpaqueRegion [%s] transparent: OcclusionBg:[%d], alpha:[%f], IsEmpty:[%d]",
             GetName().c_str(), static_cast<int>(GetAbilityBgAlpha()), GetGlobalAlpha(), IsEmptyAppWindow());
         opaqueRegion_ = Occlusion::Region();
@@ -2648,7 +2648,7 @@ bool RSSurfaceRenderNode::CheckParticipateInOcclusion(bool isAnimationOcclusionS
     }
     // surface can't participate occlusion in transparent, animate, rotating, and sub surface scenes
     // specific animate can be used for occlusion
-    if ((IsTransparent() && !NeedDrawBehindWindow()) ||
+    if (IsAlphaTransparent() ||
         (GetAnimateState() && !isAnimationOcclusionScenes) || IsRotating() || IsSubSurfaceNode()) {
         return false;
     }
@@ -2742,7 +2742,7 @@ bool RSSurfaceRenderNode::CheckOpaqueRegionBaseInfo(const RectI& screeninfo, con
         // 3. Transparent/Non-trasparent container wndow switching.
         opaqueRegionBaseInfo_.isContainerWindowTransparent_ == isContainerWindowTransparent &&
         // 4. Transparent/Non-trasparent wndow switching.
-        opaqueRegionBaseInfo_.isTransparent_ == IsTransparent() &&
+        opaqueRegionBaseInfo_.isTransparent_ == IsAlphaTransparent() &&
         // 5. Round corner changed.
         opaqueRegionBaseInfo_.cornerRadius_ == cornerRadius &&
         opaqueRegionBaseInfo_.cornerRect_ == GetGlobalCornerRect() &&
@@ -2765,11 +2765,11 @@ void RSSurfaceRenderNode::SetOpaqueRegionBaseInfo(const RectI& screeninfo, const
     opaqueRegionBaseInfo_.isContainerWindowTransparent_ = isContainerWindowTransparent;
     opaqueRegionBaseInfo_.cornerRadius_ = cornerRadius;
     opaqueRegionBaseInfo_.cornerRect_ = GetGlobalCornerRect();
-    opaqueRegionBaseInfo_.isTransparent_ = IsTransparent();
+    opaqueRegionBaseInfo_.isTransparent_ = IsAlphaTransparent();
     opaqueRegionBaseInfo_.hasContainerWindow_ = HasContainerWindow();
     opaqueRegionBaseInfo_.containerConfig_ = containerConfig_;
     opaqueRegionBaseInfo_.needDrawBehindWindow_ = NeedDrawBehindWindow();
-    opaqueRegionBaseInfo_.absDrawBehindWindowRegion_ = NeedDrawBehindWindow() ? RectI() : GetFilterRect();
+    opaqueRegionBaseInfo_.absDrawBehindWindowRegion_ = NeedDrawBehindWindow() ? GetFilterRect() : RectI();
 }
 
 // [planning] Remove this after skia is upgraded, the clipRegion is supported

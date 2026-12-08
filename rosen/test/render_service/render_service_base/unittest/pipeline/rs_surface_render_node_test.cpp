@@ -606,6 +606,107 @@ HWTEST_F(RSSurfaceRenderNodeTest, ResetSurfaceOpaqueRegion11, TestSize.Level1)
 }
 
 /**
+ * @tc.name: ResetSurfaceOpaqueRegionWithAlphaTransparentAndBehindWindow
+ * @tc.desc: test ResetSurfaceOpaqueRegion when alpha is transparent and NeedDrawBehindWindow() returns true
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, ResetSurfaceOpaqueRegionWithAlphaTransparentAndBehindWindow, TestSize.Level1)
+{
+    auto surfaceRenderNode = std::make_shared<MockRSSurfaceRenderNode>(id);
+    ASSERT_NE(surfaceRenderNode, nullptr);
+    RectI screenRect { 0, 0, 2560, 1600 };
+    RectI absRect { 0, 100, 400, 500 };
+    surfaceRenderNode->SetAbilityBGAlpha(0);
+    surfaceRenderNode->SetGlobalAlpha(1.0f);
+    surfaceRenderNode->oldDirty_ = absRect;
+    surfaceRenderNode->oldDirtyInSurface_ = absRect;
+    Vector4<int> dstCornerRadius(0, 0, 0, 0);
+    EXPECT_CALL(*surfaceRenderNode, NeedDrawBehindWindow()).WillRepeatedly(testing::Return(true));
+    EXPECT_CALL(*surfaceRenderNode, GetFilterRect()).WillRepeatedly(testing::Return(defaultSmallRect));
+    surfaceRenderNode->ResetSurfaceOpaqueRegion(
+        screenRect, absRect, ScreenRotation::ROTATION_0, false, dstCornerRadius);
+    EXPECT_TRUE(surfaceRenderNode->opaqueRegion_.IsEmpty());
+}
+
+/**
+ * @tc.name: ResetSurfaceOpaqueRegionWithOpaqueAlphaAndBehindWindow
+ * @tc.desc: test ResetSurfaceOpaqueRegion keeps opaque region when alpha is opaque with behind window
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, ResetSurfaceOpaqueRegionWithOpaqueAlphaAndBehindWindow, TestSize.Level1)
+{
+    auto surfaceRenderNode = std::make_shared<MockRSSurfaceRenderNode>(id);
+    ASSERT_NE(surfaceRenderNode, nullptr);
+    RectI screenRect { 0, 0, 2560, 1600 };
+    RectI absRect { 0, 100, 400, 500 };
+    surfaceRenderNode->SetAbilityBGAlpha(255);
+    surfaceRenderNode->SetGlobalAlpha(1.0f);
+    surfaceRenderNode->oldDirty_ = absRect;
+    surfaceRenderNode->oldDirtyInSurface_ = absRect;
+    Vector4<int> dstCornerRadius(0, 0, 0, 0);
+    EXPECT_CALL(*surfaceRenderNode, NeedDrawBehindWindow()).WillRepeatedly(testing::Return(true));
+    EXPECT_CALL(*surfaceRenderNode, GetFilterRect()).WillRepeatedly(testing::Return(defaultSmallRect));
+    surfaceRenderNode->ResetSurfaceOpaqueRegion(
+        screenRect, absRect, ScreenRotation::ROTATION_0, false, dstCornerRadius);
+    EXPECT_FALSE(surfaceRenderNode->opaqueRegion_.IsEmpty());
+}
+
+/**
+ * @tc.name: CheckOpaqueRegionBaseInfoWithAlphaChangedWhenBehindWindow
+ * @tc.desc: test opaque region cache is invalidated when alpha transparency changes with behind window
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, CheckOpaqueRegionBaseInfoWithAlphaChangedWhenBehindWindow, TestSize.Level1)
+{
+    auto surfaceRenderNode = std::make_shared<MockRSSurfaceRenderNode>(id);
+    ASSERT_NE(surfaceRenderNode, nullptr);
+    RectI screenRect { 0, 0, 2560, 1600 };
+    RectI absRect { 0, 100, 400, 500 };
+    constexpr ScreenRotation screenRotation = ScreenRotation::ROTATION_0;
+    constexpr bool isContainerWindowTransparent = false;
+    Vector4<int> cornerRadius { 0, 0, 0, 0 };
+    surfaceRenderNode->SetAbilityBGAlpha(0);
+    surfaceRenderNode->SetGlobalAlpha(1.0f);
+    EXPECT_CALL(*surfaceRenderNode, NeedDrawBehindWindow()).WillRepeatedly(testing::Return(true));
+    EXPECT_CALL(*surfaceRenderNode, GetFilterRect()).WillRepeatedly(testing::Return(defaultSmallRect));
+
+    // Use the production writer instead of filling the cache by hand, so a mismatch between the key stored by
+    // SetOpaqueRegionBaseInfo and the key checked by CheckOpaqueRegionBaseInfo makes this test fail.
+    surfaceRenderNode->SetOpaqueRegionBaseInfo(
+        screenRect, absRect, screenRotation, isContainerWindowTransparent, cornerRadius);
+    EXPECT_TRUE(surfaceRenderNode->CheckOpaqueRegionBaseInfo(
+        screenRect, absRect, screenRotation, isContainerWindowTransparent, cornerRadius));
+
+    surfaceRenderNode->SetAbilityBGAlpha(255);
+    EXPECT_FALSE(surfaceRenderNode->CheckOpaqueRegionBaseInfo(
+        screenRect, absRect, screenRotation, isContainerWindowTransparent, cornerRadius));
+}
+
+/**
+ * @tc.name: CheckParticipateInOcclusionWithAlphaTransparentAndBehindWindow
+ * @tc.desc: test alpha transparent surface does not participate in occlusion even if it draws behind window
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, CheckParticipateInOcclusionWithAlphaTransparentAndBehindWindow, TestSize.Level1)
+{
+    auto surfaceRenderNode = std::make_shared<MockRSSurfaceRenderNode>(id);
+    ASSERT_NE(surfaceRenderNode, nullptr);
+    surfaceRenderNode->SetGlobalAlpha(1.0f);
+    EXPECT_CALL(*surfaceRenderNode, NeedDrawBehindWindow()).WillRepeatedly(testing::Return(true));
+
+    surfaceRenderNode->SetAbilityBGAlpha(0);
+    EXPECT_FALSE(surfaceRenderNode->CheckParticipateInOcclusion(true));
+
+    // When the alpha is opaque, drawing behind window must not prevent the surface from participating either.
+    surfaceRenderNode->SetAbilityBGAlpha(255);
+    EXPECT_TRUE(surfaceRenderNode->CheckParticipateInOcclusion(true));
+}
+
+/**
  * @tc.name: SetNodeCostTest
  * @tc.desc: function test
  * @tc.type:FUNC
