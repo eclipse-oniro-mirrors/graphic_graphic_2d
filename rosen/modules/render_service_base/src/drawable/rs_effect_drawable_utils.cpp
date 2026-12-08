@@ -559,9 +559,9 @@ bool RSEffectDrawableUtils::RSFilterSetPixelStretch(
     }
     Vector4f pixelStretch;
     int32_t tileMode = 0;
-    // GetPixelStretchParams rejects non-pixelStretch coverage filters and non-finite results.
-    if (!RSNGRenderFilterHelper::GetPixelStretchParams(coverageNGFilter,
-        boundsRect.width_, boundsRect.height_, pixelStretch, tileMode) || pixelStretch.IsZero()) {
+    // GetValidPixelStretchParams rejects non-pixelStretch coverage filters and invalid/near-zero results.
+    if (!RSNGRenderFilterHelper::GetValidPixelStretchParams(coverageNGFilter,
+        boundsRect.width_, boundsRect.height_, pixelStretch, tileMode)) {
         return false;
     }
 
@@ -605,7 +605,7 @@ bool RSEffectDrawableUtils::CalcPixelStretchRects(Drawing::Canvas& canvas, const
         : nullptr;
     Vector4f pixelStretch;
     int32_t tileMode = 0;
-    if (!RSNGRenderFilterHelper::GetPixelStretchParams(
+    if (!RSNGRenderFilterHelper::GetValidPixelStretchParams(
         ngFilter, nodeBounds.GetWidth(), nodeBounds.GetHeight(), pixelStretch, tileMode)) {
         return false;
     }

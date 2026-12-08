@@ -519,14 +519,14 @@ HWTEST_F(RSEffectDrawableUtilsTest, RSFilterSetPixelStretchGuardBranchesTest, Te
     properties.SetCoverageNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BLUR));
     EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter));
 
-    // Non-finite stretch params fail GetPixelStretchParams.
+    // Non-finite stretch params fail GetValidPixelStretchParams.
     auto nanFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
         RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
     nanFilter->Setter<PixelStretchLeftRenderTag>(std::numeric_limits<float>::quiet_NaN());
     properties.SetCoverageNGFilter(nanFilter);
     EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter));
 
-    // All-zero stretch passes GetPixelStretchParams but is rejected by pixelStretch.IsZero().
+    // All-zero stretch is rejected by GetValidPixelStretchParams.
     auto zeroFilter = RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH);
     ASSERT_NE(zeroFilter, nullptr);
     properties.SetCoverageNGFilter(zeroFilter);

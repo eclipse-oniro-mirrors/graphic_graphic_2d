@@ -153,8 +153,9 @@ public:
         return type == RSNGEffectType::PIXEL_STRETCH || type == RSNGEffectType::PIXEL_STRETCH_PERCENT;
     }
 
-    static RSB_EXPORT bool GetPixelStretchParams(const std::shared_ptr<RSNGRenderFilterBase>& filter, float width,
-        float height, Vector4f& size, int32_t& tileMode);
+    // Returns true only when filter holds a valid, finite, non-zero, same-sign pixel stretch.
+    static RSB_EXPORT bool GetValidPixelStretchParams(const std::shared_ptr<RSNGRenderFilterBase>& filter,
+        float width, float height, Vector4f& size, int32_t& tileMode);
 
     static RSB_EXPORT bool IsPixelStretchValid(
         const std::shared_ptr<RSNGRenderFilterBase>& filter, float width = 1.f, float height = 1.f);

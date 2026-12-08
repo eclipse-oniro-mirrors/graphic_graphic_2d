@@ -927,12 +927,12 @@ bool RSRenderNode::IsCoverageFilterValid() const
     if (!GetRenderProperties().GetCoverageFilter()) {
         return false;
     }
-    const auto drawablePtr =
+    const auto& drawablePtr =
         findMapValueRef(GetDrawableVec(__func__), static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
     if (!drawablePtr) {
         return false;
     }
-    auto coverageDrawable = std::static_pointer_cast<const DrawableV2::RSCoverageFilterDrawable>(drawablePtr);
+    const auto* coverageDrawable = static_cast<const DrawableV2::RSCoverageFilterDrawable*>(drawablePtr.get());
     return !coverageDrawable->IsFusedSkip();
 }
 

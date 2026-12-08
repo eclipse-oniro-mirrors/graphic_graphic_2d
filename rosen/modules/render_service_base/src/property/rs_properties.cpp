@@ -4691,12 +4691,10 @@ void RSProperties::OnApplyModifiers()
         // overwrite it.
         boundsGeo_->UpdateByMatrixFromSelf();
 
-        // Re-evaluate coverage filter validity against the updated bounds in UpdateFilter.
-        const auto& coverageNGFilter = GetCoverageNGFilter();
-        bool needUpdateCoverageFilter = coverageNGFilter != nullptr &&
-            (GetCoverageFilter() != nullptr) != RSNGRenderFilterHelper::IsCoverageFilterValid(
-                coverageNGFilter, GetBoundsWidth(), GetBoundsHeight());
-        if (needUpdateCoverageFilter) {
+        // Clear coverageFilter_ in UpdateFilter if it becomes invalid under the updated bounds.
+        if (GetCoverageFilter() != nullptr &&
+            !RSNGRenderFilterHelper::IsCoverageFilterValid(
+                GetCoverageNGFilter(), GetBoundsWidth(), GetBoundsHeight())) {
             filterNeedUpdate_ = true;
         }
     }
