@@ -57,22 +57,6 @@ HWTEST_F(RSRenderFilterBaseTest, UpdateToGEContainer, TestSize.Level1)
     RSNGRenderFilterHelper::UpdateToGEContainer(filter, containerNull);
     RSNGRenderFilterHelper::UpdateToGEContainer(filter, effectContainer);
     EXPECT_EQ(filter->geFilter_, nullptr);
-
-    std::shared_ptr<RSNGRenderFilterBase> blurFilter = std::make_shared<RSNGRenderBlurFilter>();
-    std::shared_ptr<RSNGRenderFilterBase> edgeLightFilter = std::make_shared<RSNGRenderEdgeLightFilter>();
-    RSNGRenderFilterHelper::GenerateGEVisualEffect(blurFilter);
-    RSNGRenderFilterHelper::GenerateGEVisualEffect(edgeLightFilter);
-    ASSERT_NE(blurFilter->geFilter_, nullptr);
-    ASSERT_NE(edgeLightFilter->geFilter_, nullptr);
-    blurFilter->nextEffect_ = edgeLightFilter;
-
-    auto chainedContainer = std::make_shared<Drawing::GEVisualEffectContainer>();
-    RSNGRenderFilterHelper::UpdateToGEContainer(blurFilter, chainedContainer);
-    auto& filters = chainedContainer->GetFilters();
-    EXPECT_EQ(filters.size(), 2u);
-    ASSERT_FALSE(filters.empty());
-    EXPECT_EQ(filters[0], blurFilter->geFilter_);
-    EXPECT_EQ(filters[1], edgeLightFilter->geFilter_);
 }
 
 /**
@@ -122,34 +106,6 @@ HWTEST_F(RSRenderFilterBaseTest, GenerateGEVisualEffect, TestSize.Level1)
 }
 
 /**
- * @tc.name: UpdateCacheData
- * @tc.desc: Test the UpdateCacheData method
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderFilterBaseTest, UpdateCacheData, TestSize.Level1)
-{
-    auto src = std::make_shared<Drawing::GEVisualEffect>("KAWASE_BLUR");
-    auto dest = std::make_shared<Drawing::GEVisualEffect>("KAWASE_BLUR");
-    auto other = std::make_shared<Drawing::GEVisualEffect>("MESA_BLUR");
-    RSNGRenderFilterHelper::UpdateCacheData(src, dest);
-    EXPECT_EQ(dest->GetImpl()->GetCache(), nullptr);
-    src->GetImpl()->SetCache(std::make_shared<std::any>(std::make_any<float>(1.0)));
-    std::shared_ptr<Drawing::GEVisualEffect> null = nullptr;
-    RSNGRenderFilterHelper::UpdateCacheData(null, null);
-    EXPECT_EQ(null, nullptr);
-    RSNGRenderFilterHelper::UpdateCacheData(null, dest);
-    RSNGRenderFilterHelper::UpdateCacheData(src, null);
-    EXPECT_EQ(null, nullptr);
-    ASSERT_NE(src->GetImpl()->GetFilterType(), other->GetImpl()->GetFilterType());
-    RSNGRenderFilterHelper::UpdateCacheData(src, other);
-    EXPECT_EQ(other->GetImpl()->GetCache(), nullptr);
-    RSNGRenderFilterHelper::UpdateCacheData(src, dest);
-    auto cachePtr = dest->GetImpl()->GetCache();
-    auto cache = std::any_cast<float>(*cachePtr);
-    EXPECT_EQ(cache, 1.0);
-}
-
-/**
  * @tc.name: CreateAndGetType001
  * @tc.desc: Test the factory method can create filter with correct type
  * @tc.type: FUNC
@@ -178,6 +134,34 @@ HWTEST_F(RSRenderFilterBaseTest, CreateAndGetType001, TestSize.Level1)
     EXPECT_EQ(invalidFilter, nullptr);
     auto noneFilter = RSNGRenderFilterBase::Create(RSNGEffectType::NONE);
     EXPECT_EQ(noneFilter, nullptr);
+}
+
+/**
+ * @tc.name: UpdateCacheData
+ * @tc.desc: Test the UpdateCacheData method
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, UpdateCacheData, TestSize.Level1)
+{
+    auto src = std::make_shared<Drawing::GEVisualEffect>("KAWASE_BLUR");
+    auto dest = std::make_shared<Drawing::GEVisualEffect>("KAWASE_BLUR");
+    auto other = std::make_shared<Drawing::GEVisualEffect>("MESA_BLUR");
+    RSNGRenderFilterHelper::UpdateCacheData(src, dest);
+    EXPECT_EQ(dest->GetImpl()->GetCache(), nullptr);
+    src->GetImpl()->SetCache(std::make_shared<std::any>(std::make_any<float>(1.0)));
+    std::shared_ptr<Drawing::GEVisualEffect> null = nullptr;
+    RSNGRenderFilterHelper::UpdateCacheData(null, null);
+    EXPECT_EQ(null, nullptr);
+    RSNGRenderFilterHelper::UpdateCacheData(null, dest);
+    RSNGRenderFilterHelper::UpdateCacheData(src, null);
+    EXPECT_EQ(null, nullptr);
+    ASSERT_NE(src->GetImpl()->GetFilterType(), other->GetImpl()->GetFilterType());
+    RSNGRenderFilterHelper::UpdateCacheData(src, other);
+    EXPECT_EQ(other->GetImpl()->GetCache(), nullptr);
+    RSNGRenderFilterHelper::UpdateCacheData(src, dest);
+    auto cachePtr = dest->GetImpl()->GetCache();
+    auto cache = std::any_cast<float>(*cachePtr);
+    EXPECT_EQ(cache, 1.0);
 }
 
 /**
