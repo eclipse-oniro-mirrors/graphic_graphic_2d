@@ -3421,7 +3421,7 @@ bool RSMainThread::DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNod
         auto screenNode = node->ReinterpretCastTo<RSScreenRenderNode>();
         if (!screenNode || screenNode->GetCompositeType() != CompositeType::UNI_RENDER_COMPOSITE) {
             RS_LOGE("DoDirectComposition screenNode state error");
-            RS_OPTIONAL_TRACE_NAME("hwc debug: disable directComposition by screenNode state error");
+            AddDisableReason("screenNode state error");
             return false;
         }
         screenNodes.emplace_back(screenNode);
