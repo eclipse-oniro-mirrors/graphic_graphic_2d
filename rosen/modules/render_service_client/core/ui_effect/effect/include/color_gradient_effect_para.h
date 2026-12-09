@@ -98,7 +98,6 @@ public:
     {
         return GRADIENT_BLEND_K;
     }
-
 private:
     std::vector<Vector4f> colors_;
     std::vector<Vector2f> positions_;

@@ -61,6 +61,7 @@ public:
     {
         return maskImage_;
     }
+    
 private:
     float progress_ = 0.0f;
     std::shared_ptr<Media::PixelMap> sourceImage_;

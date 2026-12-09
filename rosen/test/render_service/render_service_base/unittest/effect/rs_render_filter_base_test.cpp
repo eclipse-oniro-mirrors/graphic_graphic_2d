@@ -40,7 +40,7 @@ void RSNGRenderFilterBaseTest::TearDown() {}
 
 /**
  * @tc.name: UpdateToGEContainer001
- * @tc.desc: 
+ * @tc.desc:
  * @tc.type: FUNC
  */
 HWTEST_F(RSNGRenderFilterBaseTest, UpdateToGEContainer001, TestSize.Level1)

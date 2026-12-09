@@ -23,6 +23,7 @@ ohos_unittest("RSUIEffectTest") {
       "rs_ui_effect_mask_test.cpp",
       "rs_ui_effect_filter_test.cpp",
       "rs_ui_effect_effect_test.cpp",
+      "filter_direction_light_para_test.cpp",
       "atlas_frame_mask_para_test.cpp",
       "glass_marble_effect_para_test.cpp",
       "sticker_para_test.cpp",
