@@ -280,9 +280,39 @@ HWTEST_F(HgmHardwareUtilsTest, SwitchRefreshRateFoldDeviceTest, TestSize.Level1)
         rsScreen->property_.SetPowerStatus(ScreenPowerStatus::POWER_STATUS_SUSPEND);
         hgmHardwareUtils->SwitchRefreshRate(output, 0, pipelineParam);
     }
-
     hgmCore.SetScreenManager(orgScmFromHgm);
     hgmCore.RegisterScreenManagerCallbacks(orgCallbacks);
+}
+
+/**
+ * @tc.name: SwitchRefreshRateTest001
+ * @tc.desc: test HgmHardwareUtils.SwitchRefreshRate
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(HgmHardwareUtilsTest, SwitchRefreshRateTest001, TestSize.Level1)
+{
+    auto hgmHardwareUtils = std::make_shared<HgmHardwareUtils>();
+    ASSERT_NE(hgmHardwareUtils, nullptr);
+    OutputPtr output = HdiOutput::CreateHdiOutput(SCREEN_ID);
+    ASSERT_NE(output, nullptr);
+    auto screenManager = sptr<RSScreenManager>::MakeSptr();
+    ASSERT_NE(screenManager, nullptr);
+    auto& hgmCore = hgmHardwareUtils->hgmCore_;
+    RSScreenManager* orgScmFromHgm = hgmCore.GetScreenManager();
+    PipelineParam pipelineParam =
+        { .pendingScreenRefreshRate = 60, .frameTimestamp = 0, .pendingConstraintRelativeTime = 0, };
+    ScreenSize sSize = {720, 1080, 685, 1218};
+    bool isSelfOwnedScreen = false;
+    hgmCore.AddScreen(SCREEN_ID, 0, sSize, isSelfOwnedScreen);
+    // test when hgmCore_.GetFrameRateMgr() is nullptr
+    hgmCore.SetScreenManager(screenManager.GetRefPtr());
+    auto orgFrameRateMgr = hgmCore.GetFrameRateMgr();
+    hgmCore.hgmFrameRateMgr_ = nullptr;
+    hgmHardwareUtils->SwitchRefreshRate(output, 0, pipelineParam);
+    hgmCore.hgmFrameRateMgr_ = orgFrameRateMgr;
+
+    hgmCore.SetScreenManager(orgScmFromHgm);
 }
 
 /**

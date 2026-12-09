@@ -47,10 +47,7 @@ ohos_fuzztest("RSWindowKeyFrameNodeCommandFuzzTest") {
     "hilog:libhilog",
     "opengles:libGLES",
   ]
-  sources = [
-    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/src/common/rs_common_hook.cpp",
-    "rswindowkeyframenodecommand_fuzzer.cpp"
-  ]
+  sources = [ "rswindowkeyframenodecommand_fuzzer.cpp" ]
 }
 
 ###############################################################################
