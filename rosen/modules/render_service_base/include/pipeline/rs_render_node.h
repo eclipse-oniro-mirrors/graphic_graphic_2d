@@ -1404,6 +1404,8 @@ private:
     WeakPtr parent_;
     // including enlarged draw region
     RectF selfDrawRect_;
+    // keep the last solo pixel stretch rect for geometry-only updates
+    RectI localPixelStretchRect_;
     // map parentMatrix
     RectI absDrawRect_;
     RectI oldAbsDrawRect_;
@@ -1505,6 +1507,7 @@ private:
     bool UpdateBufferDirtyRegion(RectI& dirtyRect, const RectI& drawRegion);
     void CollectAndUpdateLocalShadowRect();
     void CollectAndUpdateLocalOutlineRect();
+    void CollectAndUpdateLocalPixelStretchRect();
     void CollectAndUpdateLocalForegroundEffectRect();
     void CollectAndUpdateLocalDistortionEffectRect();
     void CollectAndUpdateLocalEffectRect();

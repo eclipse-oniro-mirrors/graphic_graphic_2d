@@ -44,6 +44,8 @@ public:
         bool isAntiAlias = true, bool isSurfaceView = false);
     static void GetShadowDirtyRect(RectI& dirtyShadow, const RSProperties& properties,
         const RRect* rrect = nullptr, bool isAbsCoordinate = true, bool radiusInclude = true);
+    static void GetPixelStretchDirtyRect(RectI& dirtyPixelStretch,
+        const RSProperties& properties, const bool isAbsCoordinate = true);
     static void GetForegroundEffectDirtyRect(RectI& dirtyForegroundEffect,
         const RSProperties& properties, const bool isAbsCoordinate = true);
     static void GetForegroundNGFilterDirtyRect(RectI& dirtyForegroundEffect,

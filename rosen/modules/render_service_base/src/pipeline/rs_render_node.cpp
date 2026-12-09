@@ -2008,6 +2008,15 @@ void RSRenderNode::CollectAndUpdateLocalOutlineRect()
     selfDrawRect_ = selfDrawRect_.JoinRect(localOutlineRect.ConvertTo<float>());
 }
 
+void RSRenderNode::CollectAndUpdateLocalPixelStretchRect()
+{
+    if (dirtySlots_.find(RSDrawableSlot::COVERAGE_FILTER) != dirtySlots_.end()) {
+        RSPropertiesPainter::GetPixelStretchDirtyRect(
+            localPixelStretchRect_, GetRenderProperties(), false);
+    }
+    selfDrawRect_ = selfDrawRect_.JoinRect(localPixelStretchRect_.ConvertTo<float>());
+}
+
 void RSRenderNode::CollectAndUpdateLocalForegroundEffectRect()
 {
     // update foreground effect's dirty region if it changes
@@ -2109,6 +2118,7 @@ bool RSRenderNode::UpdateSelfDrawRect()
     }
     CollectAndUpdateLocalShadowRect();
     CollectAndUpdateLocalOutlineRect();
+    CollectAndUpdateLocalPixelStretchRect();
     CollectAndUpdateLocalDistortionEffectRect();
     CollectAndUpdateLocalEffectRect();
     return !selfDrawRect_.IsNearEqual(prevSelfDrawRect);
