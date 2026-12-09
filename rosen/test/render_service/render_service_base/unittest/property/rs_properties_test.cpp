@@ -4690,7 +4690,7 @@ HWTEST_F(RSPropertiesTest, PixelStretchDirtyRectFromCoverage, TestSize.Level1)
     properties.GetBoundsGeometry()->UpdateMatrix(nullptr, std::nullopt);
     properties.clipToBounds_ = true;
     const RectI baseDirty(10, 20, 100, 50);
-    EXPECT_EQ(properties.GetPixelStretchDirtyRect(), baseDirty);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(), RectI());
 
     auto absFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
         RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
@@ -4734,12 +4734,11 @@ HWTEST_F(RSPropertiesTest, PixelStretchDirtyRectGuardBranches, TestSize.Level1)
     properties.SetBounds(Vector4f(10.f, 20.f, 100.f, 50.f));
     properties.GetBoundsGeometry()->UpdateMatrix(nullptr, std::nullopt);
     properties.clipToBounds_ = true;
-    const RectI baseDirty(10, 20, 100, 50);
 
     auto blurFilter = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
     ASSERT_NE(blurFilter, nullptr);
     properties.SetCoverageNGFilter(blurFilter);
-    EXPECT_EQ(properties.GetPixelStretchDirtyRect(), baseDirty);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(), RectI());
 
     auto chainedStretch = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
         RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
@@ -4747,11 +4746,11 @@ HWTEST_F(RSPropertiesTest, PixelStretchDirtyRectGuardBranches, TestSize.Level1)
     chainedStretch->Setter<PixelStretchLeftRenderTag>(5.f);
     chainedStretch->nextEffect_ = blurFilter;
     properties.SetCoverageNGFilter(chainedStretch);
-    EXPECT_EQ(properties.GetPixelStretchDirtyRect(), baseDirty);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(), RectI());
 
     chainedStretch->nextEffect_ = nullptr;
     chainedStretch->Setter<PixelStretchRightRenderTag>(-5.f);
-    EXPECT_EQ(properties.GetPixelStretchDirtyRect(), baseDirty);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(), RectI());
 
     properties.boundsGeo_ = nullptr;
     EXPECT_EQ(properties.GetPixelStretchDirtyRect(), RectI());

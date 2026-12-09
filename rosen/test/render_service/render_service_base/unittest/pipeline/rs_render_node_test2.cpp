@@ -4285,6 +4285,91 @@ HWTEST_F(RSRenderNodeTest2, UpdateDrawRectAndDirtyRegionPixelStretchFractional, 
 }
 
 /**
+ * @tc.name: UpdateDirtyRegionSurfaceSmallDamageWithCoverageFilter
+ * @tc.desc: Non-stretch and chained coverage filters must not expand narrowed surface buffer damage back to node rect.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest2, UpdateDirtyRegionSurfaceSmallDamageWithCoverageFilter, TestSize.Level1)
+{
+#ifndef ROSEN_CROSS_PLATFORM
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(DEFAULT_NODE_ID);
+    ASSERT_NE(surfaceNode->GetRSSurfaceHandler(), nullptr);
+    auto buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    ASSERT_EQ(buffer->Alloc(requestConfig), GSERROR_OK);
+    surfaceNode->GetRSSurfaceHandler()->buffer_.buffer = buffer;
+    surfaceNode->SetHasSurfaceBuffer(true);
+    surfaceNode->shouldPaint_ = true;
+
+    auto& properties = surfaceNode->GetMutableRenderProperties();
+    properties.SetBounds(Vector4f(10.f, 10.f, 100.f, 100.f));
+    ASSERT_NE(properties.GetBoundsGeometry(), nullptr);
+    properties.GetBoundsGeometry()->UpdateMatrix(nullptr, std::nullopt);
+    properties.clipToBounds_ = true;
+
+    auto blur = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
+    ASSERT_NE(blur, nullptr);
+    properties.SetCoverageNGFilter(blur);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+
+    RSDirtyRegionManager dirtyManager;
+    dirtyManager.SetSurfaceSize(1000, 1000);
+    const RectI clipRect(0, 0, 1000, 1000);
+
+    // Warm-up frame establishes oldRectFromRenderProperties_ for the stable node bounds.
+    surfaceNode->GetRSSurfaceHandler()->buffer_.damageRect = { 5, 5, 10, 10 };
+    surfaceNode->SetDirty();
+    surfaceNode->UpdateDirtyRegion(dirtyManager, false, clipRect);
+    EXPECT_EQ(surfaceNode->GetOldDirty(), RectI(10, 10, 100, 100));
+
+    // Frame 1 (stable bounds, non-stretch BLUR): oldDirty_ narrows to the mapped damage rect.
+    dirtyManager.Clear();
+    surfaceNode->GetRSSurfaceHandler()->buffer_.damageRect = { 5, 5, 10, 10 };
+    surfaceNode->SetDirty();
+    surfaceNode->UpdateDirtyRegion(dirtyManager, false, clipRect);
+    EXPECT_EQ(surfaceNode->GetOldDirty(), RectI(15, 15, 10, 10));
+
+    // Frame 2 (stable bounds, non-stretch BLUR): consecutive small damage stays narrowed in dirtyManager.
+    dirtyManager.Clear();
+    surfaceNode->GetRSSurfaceHandler()->buffer_.damageRect = { 20, 20, 10, 10 };
+    surfaceNode->SetDirty();
+    surfaceNode->UpdateDirtyRegion(dirtyManager, false, clipRect);
+    EXPECT_EQ(surfaceNode->GetOldDirty(), RectI(30, 30, 10, 10));
+    EXPECT_EQ(dirtyManager.GetCurrentFrameDirtyRegion(), RectI(15, 15, 25, 25));
+
+    // Chained coverage filter (PIXEL_STRETCH -> BLUR) must also keep narrowed buffer damage.
+    auto chained = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(chained, nullptr);
+    chained->Setter<PixelStretchLeftRenderTag>(5.f);
+    chained->nextEffect_ = blur;
+    properties.SetCoverageNGFilter(chained);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+    dirtyManager.Clear();
+    surfaceNode->GetRSSurfaceHandler()->buffer_.damageRect = { 25, 25, 10, 10 };
+    surfaceNode->SetDirty();
+    surfaceNode->UpdateDirtyRegion(dirtyManager, false, clipRect);
+    EXPECT_EQ(surfaceNode->GetOldDirty(), RectI(35, 35, 10, 10));
+    EXPECT_EQ(dirtyManager.GetCurrentFrameDirtyRegion(), RectI(30, 30, 15, 15));
+
+    // Positive control: solo valid pixel stretch still expands dirtyRect via GetPixelStretchDirtyRect().
+    chained->nextEffect_ = nullptr;
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+    dirtyManager.Clear();
+    surfaceNode->GetRSSurfaceHandler()->buffer_.damageRect = { 25, 25, 10, 10 };
+    surfaceNode->SetDirty();
+    surfaceNode->UpdateDirtyRegion(dirtyManager, false, clipRect);
+    EXPECT_EQ(surfaceNode->GetOldDirty(), RectI(5, 10, 106, 101));
+    EXPECT_EQ(dirtyManager.GetCurrentFrameDirtyRegion(), RectI(5, 10, 106, 101));
+#else
+    GTEST_SKIP() << "ROSEN_CROSS_PLATFORM enabled";
+#endif
+}
+
+/**
  * @tc.name: CoverageFilterCacheClearsForOwnSlot
  * @tc.desc: A dirty coverage slot alone must force clear the cache.
  * @tc.type: FUNC

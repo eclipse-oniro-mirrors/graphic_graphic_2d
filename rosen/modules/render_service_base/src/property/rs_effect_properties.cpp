@@ -1083,7 +1083,7 @@ RectI RSEffectProperties::GetPixelStretchDirtyRect(
     if (ngFilter == nullptr || ngFilter->GetNext() != nullptr ||
         !RSNGRenderFilterHelper::GetValidPixelStretchParams(
             ngFilter, boundsWidth, boundsHeight, pixelStretch, tileMode)) {
-        return dirtyRect;
+        return RectI();
     }
     auto scaledBounds = RectF(dirtyRect.left_ - pixelStretch.x_, dirtyRect.top_ - pixelStretch.y_,
         dirtyRect.width_ + pixelStretch.x_ + pixelStretch.z_,

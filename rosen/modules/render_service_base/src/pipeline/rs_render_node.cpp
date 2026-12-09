@@ -2429,7 +2429,9 @@ void RSRenderNode::UpdateDirtyRegion(
         // Add node's pixelStretch region to dirtyRect
         if (properties.GetCoverageFilter()) {
             auto stretchDirtyRect = properties.GetPixelStretchDirtyRect();
-            dirtyRect = dirtyRect.JoinRect(stretchDirtyRect);
+            if (!stretchDirtyRect.IsEmpty()) {
+                dirtyRect = dirtyRect.JoinRect(stretchDirtyRect);
+            }
         }
 
         // Add node's foregroundEffect region to dirtyRect
