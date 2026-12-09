@@ -16,18 +16,18 @@
 #include "rs_multi_display_feature_param_parse.h"
 
 #include <charconv>
+#include <string>
 #include <system_error>
+#include <type_traits>
 
 #include "platform/common/rs_log.h"
 
 namespace OHOS::Rosen {
 namespace {
-constexpr uint32_t XML_STRING_MAX_LENGTH = 20;
-constexpr const char* ULLONG_MAX_STRING = "18446744073709551615";
-
 template<typename T>
 bool ParseUnsignedNumber(const std::string& str, T& value)
 {
+    static_assert(std::is_unsigned_v<T>, "ParseUnsignedNumber requires unsigned type");
     auto [ptr, ec] = std::from_chars(str.data(), str.data() + str.size(), value);
     return ec == std::errc() && ptr == str.data() + str.size();
 }
@@ -56,9 +56,7 @@ InterpolationFeature RSMultiDisplayFeatureParamParse::ParseInterpolationFeature(
             auto paramA = ExtractPropertyValue("paramA", *node);
             auto paramN = ExtractPropertyValue("paramN", *node);
             InterpolationParams param;
-            if (IsNumber(displayId) && IsNumber(realWidth) && IsNumber(realHeight) &&
-                IsNumber(paramA) && IsNumber(paramN) &&
-                ParseUnsignedNumber(displayId, param.displayId) &&
+            if (ParseUnsignedNumber(displayId, param.displayId) &&
                 ParseUnsignedNumber(realWidth, param.realWidth) &&
                 ParseUnsignedNumber(realHeight, param.realHeight) &&
                 ParseUnsignedNumber(paramA, param.paramA) &&
@@ -91,7 +89,7 @@ CrossDomainFeature RSMultiDisplayFeatureParamParse::ParseCrossDomainFeature(xmlN
         if (xmlStrcmp(node->name, reinterpret_cast<const xmlChar*>("params")) == 0) {
             auto displayId = ExtractPropertyValue("displayId", *node);
             ScreenId displayIdValue = 0;
-            if (IsNumber(displayId) && ParseUnsignedNumber(displayId, displayIdValue)) {
+            if (ParseUnsignedNumber(displayId, displayIdValue)) {
                 featureConfig.params.insert(displayIdValue);
             } else {
                 RS_LOGW("RSMultiDisplayFeature %{public}s CrossDomainFeature param is invalid.", __func__);
@@ -119,22 +117,5 @@ std::string RSMultiDisplayFeatureParamParse::ExtractPropertyValue(const std::str
     }
 
     return propValue;
-}
-
-bool RSMultiDisplayFeatureParamParse::IsNumber(const std::string& str)
-{
-    if (str.length() == 0 || str.length() > XML_STRING_MAX_LENGTH) {
-        return false;
-    }
-    auto number = static_cast<uint32_t>(std::count_if(str.begin(), str.end(), [](unsigned char c) {
-        return std::isdigit(c);
-    }));
-    if (number != str.length()) {
-        return false;
-    }
-    if (str.length() == XML_STRING_MAX_LENGTH && str > ULLONG_MAX_STRING) {
-        return false;
-    }
-    return true;
 }
 } // namespace OHOS::Rosen
