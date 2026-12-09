@@ -320,11 +320,11 @@ HWTEST_F(RSMultiDisplayFeatureParamParseTest, ParseInterpolationFeature_Uint32Ov
 }
 
 /**
- * @tc.name: ParseInterpolationFeature_UllongMaxDisplayId
- * @tc.desc: test ParseInterpolationFeature accepts displayId equal to ULLONG_MAX
+ * @tc.name: ParseInterpolationFeature_InvalidScreenId
+ * @tc.desc: test ParseInterpolationFeature rejects displayId equal to INVALID_SCREEN_ID
  * @tc.type: FUNC
  */
-HWTEST_F(RSMultiDisplayFeatureParamParseTest, ParseInterpolationFeature_UllongMaxDisplayId, TestSize.Level1)
+HWTEST_F(RSMultiDisplayFeatureParamParseTest, ParseInterpolationFeature_InvalidScreenId, TestSize.Level1)
 {
     std::string xmlContent = (R"(<?xml version="1.0" encoding="UTF-8"?>
         <interp_screen_feature name="switch" value="true">
@@ -338,10 +338,7 @@ HWTEST_F(RSMultiDisplayFeatureParamParseTest, ParseInterpolationFeature_UllongMa
     auto result = RSMultiDisplayFeatureParamParse::ParseInterpolationFeature(*root);
 
     EXPECT_EQ(result.enabled, true);
-    EXPECT_EQ(result.params.size(), 1);
-    auto it = result.params.find(18446744073709551615ULL);
-    EXPECT_NE(it, result.params.end());
-    EXPECT_EQ(it->second.displayId, 18446744073709551615ULL);
+    EXPECT_EQ(result.params.size(), 0);
 
     xmlFreeDoc(doc);
 }
@@ -392,6 +389,32 @@ HWTEST_F(RSMultiDisplayFeatureParamParseTest, ParseCrossDomainFeature_NegativeDi
 
     EXPECT_EQ(result.enabled, true);
     EXPECT_EQ(result.params.size(), 0);
+
+    xmlFreeDoc(doc);
+}
+
+/**
+ * @tc.name: ParseCrossDomainFeature_InvalidScreenId
+ * @tc.desc: test ParseCrossDomainFeature rejects displayId equal to INVALID_SCREEN_ID
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMultiDisplayFeatureParamParseTest, ParseCrossDomainFeature_InvalidScreenId, TestSize.Level1)
+{
+    std::string xmlContent = (R"(<?xml version="1.0" encoding="UTF-8"?>
+        <cross_domain_feature name="switch" value="true">
+            <params displayId="18446744073709551615"/>
+            <params displayId="1"/>
+        </cross_domain_feature>)");
+    xmlDocPtr doc = StringToXmlDoc(xmlContent);
+    ASSERT_NE(doc, nullptr);
+    xmlNodePtr root = xmlDocGetRootElement(doc);
+    ASSERT_NE(root, nullptr);
+
+    auto result = RSMultiDisplayFeatureParamParse::ParseCrossDomainFeature(*root);
+
+    EXPECT_EQ(result.enabled, true);
+    EXPECT_EQ(result.params.size(), 1);
+    EXPECT_NE(result.params.find(1), result.params.end());
 
     xmlFreeDoc(doc);
 }
