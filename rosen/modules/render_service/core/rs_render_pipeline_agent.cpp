@@ -36,6 +36,7 @@
 #include "feature/capture/rs_ui_capture_solo_task_parallel.h"
 #include "feature/capture/rs_surface_capture_task_parallel.h"
 #include "feature/frame_stability/rs_frame_stability_manager.h"
+#include "feature/hdr/rs_hdr_util.h"
 #include "feature/hwc/rs_uni_hwc_prevalidate_util.h"
 #include "feature/hwc_event/rs_uni_hwc_event_manager.h"
 #include "feature/hyper_graphic_manager/hgm_render_context.h"
@@ -2743,6 +2744,10 @@ void RSRenderPipelineAgent::OnScreenBacklightChanged(const RsScreenBrightnessDat
         });
         return;
     }
+    pipeline->PostMainThreadTask([renderPipeline = pipeline, screenId = brightnessData.screenId]() {
+        // notify brightnessInfo change directly for pure backlight change
+        RSHdrUtil::CheckNotifyCallback(renderPipeline->GetMainThread()->GetContext(), screenId);
+    });
     if (RSUniRenderJudgement::IsUniRender()) {
         pipeline->GetComposerClientManager()->SetScreenBacklight(brightnessData);
     } else {

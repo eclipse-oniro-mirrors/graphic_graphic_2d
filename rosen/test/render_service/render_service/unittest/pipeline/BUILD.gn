@@ -266,6 +266,7 @@ ohos_unittest("RSRenderPipelineAgentTest") {
   module_out_path = module_output_path
   sources = [
     "main_thread/rs_render_pipeline_agent_test.cpp",
+    "mock/mock_rs_luminance_control.cpp",
   ]
   deps = [
     ":rs_test_common",
@@ -276,6 +277,7 @@ ohos_unittest("RSRenderPipelineAgentTest") {
     "drivers_interface_display:display_commontype_idl_headers",
     "egl:libEGL",
     "eventhandler:libeventhandler",
+    "googletest:gmock",
     "graphic_surface:surface",
     "hilog:libhilog",
     "hisysevent:libhisysevent",
