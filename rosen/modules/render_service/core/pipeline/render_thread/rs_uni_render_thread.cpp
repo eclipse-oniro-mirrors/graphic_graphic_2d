@@ -783,6 +783,18 @@ std::shared_ptr<Drawing::Image> RSUniRenderThread::GetWatermarkImg()
     return renderThreadParams ? renderThreadParams->GetWatermarkImg() : nullptr;
 }
 
+uint32_t RSUniRenderThread::GetWatermarkRowCount() const
+{
+    auto& renderThreadParams = GetRSRenderThreadParams();
+    return renderThreadParams ? renderThreadParams->GetWatermarkRowCount() : 0;
+}
+
+uint32_t RSUniRenderThread::GetWatermarkColCount() const
+{
+    auto& renderThreadParams = GetRSRenderThreadParams();
+    return renderThreadParams ? renderThreadParams->GetWatermarkColCount() : 0;
+}
+
 bool RSUniRenderThread::GetWatermarkFlag() const
 {
     auto& renderThreadParams = GetRSRenderThreadParams();

@@ -3617,11 +3617,11 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, DrawWatermarkIfNeed003, TestSiz
 }
 
 /**
- * @tc.name: DrawWatermarkIfNeedGridTest
- * @tc.desc: Test DrawWatermarkIfNeed with grid watermark (rowCount > 0 && colCount > 0)
- * @tc.type: FUNC
- * @tc.require:
- */
+* @tc.name: DrawWatermarkIfNeedGridTest
+* @tc.desc: Test DrawWatermarkIfNeed with grid watermark (rowCount > 0 && colCount > 0)
+* @tc.type: FUNC
+* @tc.require:
+*/
 HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, DrawWatermarkIfNeedGridTest, TestSize.Level2)
 {
     ASSERT_NE(displayDrawable_, nullptr);
@@ -3645,9 +3645,8 @@ HWTEST_F(RSLogicalDisplayRenderNodeDrawableTest, DrawWatermarkIfNeedGridTest, Te
     auto rsRenderThreadParams = std::make_unique<RSRenderThreadParams>();
     rsRenderThreadParams->SetWatermark(true, img, 2, 2);
     RSUniRenderThread::Instance().Sync(std::move(rsRenderThreadParams));
-    auto& renderThreadParams = RSUniRenderThread::Instance().GetRSRenderThreadParams();
-    EXPECT_EQ(renderThreadParams->GetWatermarkRowCount(), 2);
-    EXPECT_EQ(renderThreadParams->GetWatermarkColCount(), 2);
+    EXPECT_EQ(RSUniRenderThread::Instance().GetWatermarkRowCount(), 2);
+    EXPECT_EQ(RSUniRenderThread::Instance().GetWatermarkColCount(), 2);
 
     Drawing::Canvas drawingCanvas(400, 400);
     RSPaintFilterCanvas canvas(&drawingCanvas);

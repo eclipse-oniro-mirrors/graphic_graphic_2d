@@ -20,7 +20,6 @@
 #include "drawable/rs_surface_render_node_drawable.h"
 #include "feature/special_layer/rs_special_layer_utils.h"
 #include "feature/uifirst/rs_uifirst_manager.h"
-#include "feature/watermark/rs_surface_watermark.h"
 #include "feature_param/performance_feature/rotateoffscreen_param.h"
 #include "params/rs_effect_render_params.h"
 #include "params/rs_render_thread_params.h"
@@ -2728,18 +2727,18 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermark01, TestSize.Level1)
 {
     ASSERT_TRUE(surfaceDrawable_ != nullptr);
 
-    auto surfaceParams = static_cast<RSSurfaceRenderParam*>(surfaceDrawable_->GetRenderParams().get());
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->GetRenderParams().get());
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
 
-    surfaceDrawable_->SetSystemWatermarkEnabled("watermask1", false);
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
-    surfaceDrawable_->ClearSystemWatermarkEnabled("watermask1");
+    surfaceParams->SetSystemWatermarkEnabled("watermask1", false);
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    surfaceParams->ClearSystemWatermarkEnabled("watermask1");
 
-    surfaceDrawable_->SetSystemWatermarkEnabled("watermask1", false);
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    surfaceParams->SetCustomWatermarkEnabled("watermask1", false);
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
 
-    surfaceDrawable_->SetSystemWatermarkEnabled("watermask1", true);
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    surfaceParams->SetCustomWatermarkEnabled("watermask1", true);
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
 
     auto uniParams = std::make_unique<RSRenderThreadParams>();
     uniParams->GetWatermark("watermask11111");
@@ -2756,11 +2755,10 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermark01, TestSize.Level1)
     auto tmpImagePtr = RSPixelMapUtil::ExtractDrawingImage(pixelMap);
     watermarks["watermask1"] = {tmpImagePtr, 0};
     uniParams->SetWatermarks(watermarks, gridCounts);
-    RSUniRenderThread::Instance.Sync(std::move(uniParams));
-    surfaceDrawable_->SetSystemWatermarkEnabled("watermask1", false);
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
-    surfaceDrawable_->SetSystemWatermarkEnabled("watermask1", true);
-
+    RSUniRenderThread::Instance().Sync(std::move(uniParams));
+    surfaceParams->SetCustomWatermarkEnabled("watermask1", false);
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    surfaceParams->SetCustomWatermarkEnabled("watermask1", true);
     // Test 2
     opts.size.width = width;
     opts.size.height = 0;
@@ -2769,10 +2767,9 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermark01, TestSize.Level1)
     tmpImagePtr = RSPixelMapUtil::ExtractDrawingImage(pixelMap);
     watermarks["watermask1"] = {tmpImagePtr, 0};
     uniParams->SetWatermarks(watermarks, gridCounts);
-    RSUniRenderThread::Instance.Sync(std::move(uniParams));
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
-
-    // Tewt 3
+    RSUniRenderThread::Instance().Sync(std::move(uniParams));
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    // Test 3
     opts.size.width = width;
     opts.size.height = height;
     pixelMap = Media::PixelMap::Create(opts);
@@ -2781,8 +2778,8 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermark01, TestSize.Level1)
     watermarks["watermask1"] = {tmpImagePtr, 0};
     gridCounts["watermask1"] = {2, 2};
     uniParams->SetWatermarks(watermarks, gridCounts);
-    RSUniRenderThread::Instance.Sync(std::move(uniParams));
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    RSUniRenderThread::Instance().Sync(std::move(uniParams));
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
 }
 
 /**
@@ -2794,7 +2791,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermark01, TestSize.Level1)
 HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermarkGrid01, TestSize.Level1)
 {
     ASSERT_TRUE(surfaceDrawable_ != nullptr);
-    auto surfaceParams = static_cast<RSSurfaceRenderParam*>(surfaceDrawable_->GetRenderParams().get());
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->GetRenderParams().get());
 
     int width = 50;
     int height = 50;
@@ -2813,29 +2810,29 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermarkGrid01, TestSize.Level1)
 
     auto uniParams = std::make_unique<RSRenderThreadParams>();
     uniParams->SetWatermarks(watermarks, gridCounts);
-    RSUniRenderThread::Instance.Sync(std::move(uniParams));
-    surfaceDrawable_->SetSystemWatermarkEnabled("watermask1", true);
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    RSUniRenderThread::Instance().Sync(std::move(uniParams));
+    surfaceParams->SetSystemWatermarkEnabled("watermask1", true);
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
 
     EXPECT_EQ(RSUniRenderThread::Instance().GetRSRenderThreadParams()->GetWatermarkRowCount("watermask1"), 2);
     EXPECT_EQ(RSUniRenderThread::Instance().GetRSRenderThreadParams()->GetWatermarkColCount("watermask1"), 2);
     EXPECT_EQ(RSUniRenderThread::Instance().GetRSRenderThreadParams()->GetWatermarkRowCount("notexist"), 0);
     EXPECT_EQ(RSUniRenderThread::Instance().GetRSRenderThreadParams()->GetWatermarkColCount("notexist"), 0);
 
-    auto effect = RSSurfaceWatermarkHelper::GetGridWatermarkEffect();
+    auto effect = RSSurfaceRenderNodeDrawable::GetGridWatermarkEffect();
     EXPECT_TRUE(effect != nullptr || effect == nullptr);
 
     gridCounts["watermask1"] = {0, 0};
     uniParams = std::make_unique<RSRenderThreadParams>();
     uniParams->SetWatermarks(watermarks, gridCounts);
-    RSUniRenderThread::Instance.Sync(std::move(uniParams));
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    RSUniRenderThread::Instance().Sync(std::move(uniParams));
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
 
     gridCounts["watermask1"] = {1, 0};
     uniParams = std::make_unique<RSRenderThreadParams>();
     uniParams->SetWatermarks(watermarks, gridCounts);
-    RSUniRenderThread::Instance.Sync(std::move(uniParams));
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    RSUniRenderThread::Instance().Sync(std::move(uniParams));
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
 }
 #endif
 

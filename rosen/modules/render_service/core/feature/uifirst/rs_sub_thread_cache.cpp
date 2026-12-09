@@ -28,7 +28,6 @@
 #include "draw/brush.h"
 #include "drawable/rs_surface_render_node_drawable.h"
 #include "feature/uifirst/rs_sub_thread_manager.h"
-#include "feature/watermark/rs_surface_watermark.h"
 #include "feature/uifirst/rs_uifirst_manager.h"
 #include "feature/opinc/rs_opinc_draw_cache.h"
 #include "memory/rs_tag_tracker.h"
@@ -1244,7 +1243,7 @@ bool RsSubThreadCache::DealWithUIFirstCache(DrawableV2::RSSurfaceRenderNodeDrawa
     if (needDrawInUniRenderThread) {
         surfaceDrawable->DrawForeground(canvas, bounds);
     }
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(canvas, surfaceParams);
+    surfaceDrawable->DrawCommSurfaceWatermark(canvas, surfaceParams);
     if (uniParams.GetUIFirstDebugEnabled()) {
         DrawUIFirstDfx(canvas, enableType, surfaceParams, drawCacheSuccess);
     }
