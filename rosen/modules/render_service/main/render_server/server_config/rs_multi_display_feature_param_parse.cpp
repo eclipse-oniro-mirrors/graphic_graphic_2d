@@ -16,6 +16,7 @@
 #include "rs_multi_display_feature_param_parse.h"
 
 #include <charconv>
+#include <cstdint>
 #include <string>
 #include <system_error>
 #include <type_traits>
@@ -24,10 +25,15 @@
 
 namespace OHOS::Rosen {
 namespace {
+constexpr uint32_t XML_STRING_MAX_LENGTH = 20;
+
 template<typename T>
 bool ParseUnsignedNumber(const std::string& str, T& value)
 {
     static_assert(std::is_unsigned_v<T>, "ParseUnsignedNumber requires unsigned type");
+    if (str.empty() || str.length() > XML_STRING_MAX_LENGTH) {
+        return false;
+    }
     auto [ptr, ec] = std::from_chars(str.data(), str.data() + str.size(), value);
     return ec == std::errc() && ptr == str.data() + str.size();
 }
