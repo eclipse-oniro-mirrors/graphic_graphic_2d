@@ -38,6 +38,7 @@
 #include "pipeline/rs_screen_render_node.h"
 #include "pipeline/rs_render_node.h"
 #include "pipeline/rs_union_render_node.h"
+#include "property/rs_properties_painter.h"
 #include "feature/color_picker/color_pick_alt_manager.h"
 #include "feature/color_picker/rs_persistent_contrast_color_scheme.h"
 #include "feature/persistent_property/rs_persistent_property_manager.h"
@@ -4164,6 +4165,10 @@ HWTEST_F(RSRenderNodeTest2, UpdateSelfDrawRectCoverageFilterBranches, TestSize.L
     node.dirtySlots_.emplace(RSDrawableSlot::COVERAGE_FILTER);
     node.UpdateSelfDrawRect();
     EXPECT_EQ(node.GetSelfDrawRect(), RectF(-5.f, -5.f, 112.f, 112.f));
+
+    RectI absDirtyRect;
+    RSPropertiesPainter::GetPixelStretchDirtyRect(absDirtyRect, properties, true);
+    EXPECT_EQ(absDirtyRect, RectI(-5, -5, 112, 112));
 
     node.dirtySlots_.clear();
     node.UpdateSelfDrawRect();
