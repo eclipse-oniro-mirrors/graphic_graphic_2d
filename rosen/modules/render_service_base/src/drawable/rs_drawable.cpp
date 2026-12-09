@@ -25,8 +25,10 @@
 #include "drawable/rs_property_drawable.h"
 #include "drawable/rs_property_drawable_background.h"
 #include "drawable/rs_property_drawable_foreground.h"
+#include "effect/rs_render_filter_base.h"
 #include "pipeline/rs_render_node.h"
 #include "pipeline/rs_surface_render_node.h"
+#include "render/rs_drawing_filter.h"
 
 namespace OHOS::Rosen {
 using namespace TemplateUtils;
@@ -569,9 +571,18 @@ bool RSDrawable::FuzeDrawableSlots(const RSRenderNode& node, Vec& drawableVec)
     auto &coverageDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
     auto coverageFilterDrawable = std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(coverageDrawable);
 
-    // Only solo negative pixel stretch fuses with pure MESA blur;
-    // non-stretch, chained, or non-MESA filters are rejected inside FuzePixelStretch.
-    if (CanFusePixelStretch(drawableVec) && bgFilterDrawable->FuzePixelStretch(node)) {
+    const auto& properties = node.GetRenderProperties();
+    const auto& bgFilter = properties.GetBackgroundFilter();
+    auto* bgDrawingFilter = (bgFilter && bgFilter->IsDrawingFilter())
+        ? static_cast<RSDrawingFilter*>(bgFilter.get()) : nullptr;
+    const auto coverageNGFilter = properties.GetCoverageNGFilter();
+    const bool isTargetFilter = bgDrawingFilter != nullptr &&
+        coverageNGFilter != nullptr && coverageNGFilter->GetNext() == nullptr &&
+        RSNGRenderFilterHelper::IsPixelStretchType(coverageNGFilter->GetType()) &&
+        bgDrawingFilter->GetNGRenderFilter() == nullptr &&
+        bgDrawingFilter->GetShaderFilterWithType(RSUIFilterType::MESA) != nullptr;
+
+    if (isTargetFilter && CanFusePixelStretch(drawableVec) && bgFilterDrawable->FuzePixelStretch(node)) {
         coverageFilterDrawable->SetFusedSkip(true);
 #ifdef USE_PRIMITIVE
         coverageFilterDrawable->SetDirty();

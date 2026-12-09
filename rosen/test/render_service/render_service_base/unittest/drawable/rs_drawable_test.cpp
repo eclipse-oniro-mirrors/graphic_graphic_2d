@@ -969,9 +969,11 @@ HWTEST_F(RSDrawableTest, FuzeDrawableSlotsTargetFilterGuards, TestSize.Level1)
     // Missing background filter -> false.
     EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
 
-    // Non-drawing background filter -> false without invalid downcast in RemovePixelStretch.
+    // Non-drawing background filter -> false without invalid downcast in FuzeDrawableSlots / RemovePixelStretch.
     class NonDrawingTestFilter final : public RSFilter {};
-    bgDrawable->stagingFilter_ = std::make_shared<NonDrawingTestFilter>();
+    auto nonDrawingBg = std::make_shared<NonDrawingTestFilter>();
+    properties.GetEffectProperties().SetBackgroundFilter(nonDrawingBg);
+    bgDrawable->stagingFilter_ = nonDrawingBg;
     EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
 
     // Background drawing filter without MESA -> false.
