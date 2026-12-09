@@ -15,11 +15,28 @@
 
 #include "rs_multi_display_feature_param_parse.h"
 
+#include <charconv>
+#include <cstdint>
+#include <string>
+#include <system_error>
+#include <type_traits>
+
 #include "platform/common/rs_log.h"
 
 namespace OHOS::Rosen {
 namespace {
 constexpr uint32_t XML_STRING_MAX_LENGTH = 20;
+
+template<typename T>
+bool ParseUnsignedNumber(const std::string& str, T& value)
+{
+    static_assert(std::is_unsigned_v<T>, "ParseUnsignedNumber requires unsigned type");
+    if (str.empty() || str.length() > XML_STRING_MAX_LENGTH) {
+        return false;
+    }
+    auto [ptr, ec] = std::from_chars(str.data(), str.data() + str.size(), value);
+    return ec == std::errc() && ptr == str.data() + str.size();
+}
 }
 
 InterpolationFeature RSMultiDisplayFeatureParamParse::ParseInterpolationFeature(xmlNode &featureNode)
@@ -45,13 +62,12 @@ InterpolationFeature RSMultiDisplayFeatureParamParse::ParseInterpolationFeature(
             auto paramA = ExtractPropertyValue("paramA", *node);
             auto paramN = ExtractPropertyValue("paramN", *node);
             InterpolationParams param;
-            if (IsNumber(displayId) && IsNumber(realWidth) && IsNumber(realHeight) &&
-                IsNumber(paramA) && IsNumber(paramN)) {
-                param.displayId = std::stoull(displayId);
-                param.realWidth = std::stoul(realWidth);
-                param.realHeight = std::stoul(realHeight);
-                param.paramA = std::stoul(paramA);
-                param.paramN = std::stoul(paramN);
+            if (ParseUnsignedNumber(displayId, param.displayId) &&
+                param.displayId < INVALID_SCREEN_ID &&
+                ParseUnsignedNumber(realWidth, param.realWidth) &&
+                ParseUnsignedNumber(realHeight, param.realHeight) &&
+                ParseUnsignedNumber(paramA, param.paramA) &&
+                ParseUnsignedNumber(paramN, param.paramN)) {
                 featureConfig.params[param.displayId] = param;
             } else {
                 RS_LOGW("RSMultiDisplayFeature %{public}s InterpolationFeature param is invalid.", __func__);
@@ -79,8 +95,9 @@ CrossDomainFeature RSMultiDisplayFeatureParamParse::ParseCrossDomainFeature(xmlN
         }
         if (xmlStrcmp(node->name, reinterpret_cast<const xmlChar*>("params")) == 0) {
             auto displayId = ExtractPropertyValue("displayId", *node);
-            if (IsNumber(displayId)) {
-                featureConfig.params.insert(std::stoull(displayId));
+            ScreenId displayIdValue = 0;
+            if (ParseUnsignedNumber(displayId, displayIdValue) && displayIdValue < INVALID_SCREEN_ID) {
+                featureConfig.params.insert(displayIdValue);
             } else {
                 RS_LOGW("RSMultiDisplayFeature %{public}s CrossDomainFeature param is invalid.", __func__);
             }
@@ -107,19 +124,5 @@ std::string RSMultiDisplayFeatureParamParse::ExtractPropertyValue(const std::str
     }
 
     return propValue;
-}
-
-bool RSMultiDisplayFeatureParamParse::IsNumber(const std::string& str)
-{
-    if (str.length() == 0 || str.length() > XML_STRING_MAX_LENGTH) {
-        return false;
-    }
-    auto digitCount = std::count_if(str.begin(), str.end(), [](unsigned char c) {
-        return std::isdigit(c);
-    });
-    bool allDigits = (digitCount == static_cast<ptrdiff_t>(str.length()));
-    bool negativeSign = (str.length() >= 2) && (str.compare(0, 1, "-") == 0) &&
-        (digitCount == static_cast<ptrdiff_t>(str.length()) - 1);
-    return allDigits || negativeSign;
 }
 } // namespace OHOS::Rosen

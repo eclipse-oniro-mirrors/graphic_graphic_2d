@@ -33,7 +33,6 @@ public:
     static CrossDomainFeature ParseCrossDomainFeature(xmlNode &featureNode);
 private:
     static std::string ExtractPropertyValue(const std::string &propName, xmlNode &node);
-    static bool IsNumber(const std::string& str);
 };
 } // namespace OHOS
 #endif // RS_MULTI_DISPLAY_FEATURE_PARSE_H
