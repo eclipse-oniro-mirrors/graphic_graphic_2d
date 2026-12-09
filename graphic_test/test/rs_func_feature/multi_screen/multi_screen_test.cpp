@@ -1060,6 +1060,7 @@ GRAPHIC_N_TEST(RSMultiScreenTest, CONTENT_DISPLAY_TEST, SetVirtualScreenBlackLis
     };
     auto displayNode2 = CreateDisplayNodeWithConfig(displayNodeConfig2, displayRect, SK_ColorBLACK);
     ASSERT_NE(displayNode2, nullptr);
+    displayNode2->SetSecurityDisplay(true);
     SendMessagesAndSleep();
 
     RSInterfaces::GetInstance().RemoveVirtualScreen(screenId1);
@@ -1706,6 +1707,7 @@ GRAPHIC_N_TEST(RSMultiScreenTest, CONTENT_DISPLAY_TEST, SetCastScreenEnableSkipW
     };
     auto displayNode2 = CreateDisplayNodeWithConfig(displayNodeConfig2, displayRect, SK_ColorBLACK);
     ASSERT_NE(displayNode2, nullptr);
+    displayNode2->SetSecurityDisplay(true);
     SendMessagesAndSleep();
 
     RSInterfaces::GetInstance().RemoveVirtualScreen(screenId1);
