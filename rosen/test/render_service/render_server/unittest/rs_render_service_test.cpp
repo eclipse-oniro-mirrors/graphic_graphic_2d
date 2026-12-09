@@ -77,6 +77,18 @@ RSRenderService::ConnectionEntry AddExistingTestConnection(
     renderService.pidConnectionCounts_[remotePid] = 1;
     return entry;
 }
+
+void CheckConnectionReuse(const sptr<RSRenderService>& renderService, const sptr<RSIConnectionToken>& token,
+    const RSRenderService::ConnectionEntry& entry, int callCount, std::atomic<int>& mismatchCount)
+{
+    for (int i = 0; i < callCount; ++i) {
+        auto result = renderService->CreateConnection(token);
+        if (result.first.GetRefPtr() != entry.serviceConn.GetRefPtr() ||
+            result.second.GetRefPtr() != entry.renderConn.GetRefPtr()) {
+            mismatchCount.fetch_add(1);
+        }
+    }
+}
 } // namespace
 
 class RSRenderServiceTest : public testing::Test {
@@ -380,23 +392,17 @@ HWTEST_F(RSRenderServiceTest, CreateConnectionRejectsDifferentPid001, TestSize.L
 
 HWTEST_F(RSRenderServiceTest, CreateConnectionConcurrentReuse001, TestSize.Level1)
 {
-    constexpr int THREAD_COUNT = 8;
-    constexpr int CALL_COUNT = 32;
+    constexpr int threadCount = 8;
+    constexpr int callCount = 32;
     auto renderService = sptr<RSRenderService>::MakeSptr();
     sptr<RSIConnectionToken> token = new OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>();
     auto entry = AddExistingTestConnection(*renderService, token);
     std::atomic<int> mismatchCount { 0 };
     std::vector<std::thread> workers;
 
-    for (int i = 0; i < THREAD_COUNT; ++i) {
-        workers.emplace_back([renderService, token, expectedService = entry.serviceConn.GetRefPtr(),
-                                 expectedRender = entry.renderConn.GetRefPtr(), &mismatchCount]() {
-            for (int j = 0; j < CALL_COUNT; ++j) {
-                auto result = renderService->CreateConnection(token);
-                if (result.first.GetRefPtr() != expectedService || result.second.GetRefPtr() != expectedRender) {
-                    mismatchCount.fetch_add(1);
-                }
-            }
+    for (int i = 0; i < threadCount; ++i) {
+        workers.emplace_back([renderService, token, &entry, callCount, &mismatchCount]() {
+            CheckConnectionReuse(renderService, token, entry, callCount, mismatchCount);
         });
     }
     for (auto& worker : workers) {
