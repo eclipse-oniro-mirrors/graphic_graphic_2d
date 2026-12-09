@@ -38,10 +38,10 @@
 #include "pipeline/render_thread/rs_uni_render_thread.h"
 #include "pipeline/render_thread/rs_uni_render_util.h"
 #include "pipeline/render_thread/rs_uni_render_virtual_processor.h"
-#include "pipeline/render_thread/rs_virtual_screen_parallel_manager.h"
 #include "pipeline/rs_logical_display_render_node.h"
 #include "pipeline/rs_paint_filter_canvas.h"
 #include "pipeline/rs_surface_render_node.h"
+#include "pipeline/render_thread/rs_virtual_screen_parallel_manager.h"
 #include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
 #include "rs_profiler_capture_recorder.h"
@@ -227,8 +227,7 @@ void RSMultiScreenUtil::ApplyMirrorSourceGeometry(RSScreenRenderNodeDrawable& dr
     }
 }
 
-// Wired physical mirror projection. A resolved source is always required; only the virtual record
-// mask may omit it.
+// Wired physical mirror projection. A resolved source is always required.
 bool RSMultiScreenUtil::DrawWiredMirrorScreen(RSScreenRenderNodeDrawable& drawable, RSScreenRenderParams& params,
     const std::shared_ptr<RSProcessor>& processor, RSUniRenderThread::BufferManagerGuard& bufferGuard)
 {
@@ -397,14 +396,14 @@ void RSMultiScreenUtil::HandleVirtualExtendScreen(
 
     RS_LOGD("RSMultiScreenUtil::%{public}s Expand screen.", __func__);
     bool isOpDropped = uniParam->IsOpDropped();
+    bool isVirtualExtendScreenDirty = uniParam->IsVirtualExpandScreenDirtyEnabled() &&
+        !uniParam->IsVirtualDirtyDfxEnabled();
     auto expandProcessor = RSProcessor::ReinterpretCast<RSUniRenderVirtualProcessor>(processor);
     if (!expandProcessor) {
         drawable.SetDrawSkipType(DrawSkipType::EXPAND_PROCESSOR_NULL);
         RS_LOGE("RSMultiScreenUtil::%{public}s expandProcessor is null!", __func__);
         return;
     }
-    bool isVirtualExtendScreenDirty = uniParam->IsVirtualExpandScreenDirtyEnabled() &&
-        !uniParam->IsVirtualDirtyDfxEnabled();
     uniParam->SetOpDropped(isVirtualExtendScreenDirty && !expandProcessor->IsMultiSurfaceExtendMode());
     RSDirtyRectsDfx rsDirtyRectsDfx(drawable);
     std::vector<RectI> damageRegionRects;
