@@ -17,11 +17,10 @@
 
 #include <utility>
 
-#include "feature/round_corner_display/rs_rcd_bitmap_utils.h"
-#include "rs_trace.h"
-
 #include "common/rs_optional_trace.h"
 #include "common/rs_singleton.h"
+#include "rs_rcd_bitmap_utils.h"
+#include "rs_trace.h"
 
 namespace OHOS {
 namespace Rosen {

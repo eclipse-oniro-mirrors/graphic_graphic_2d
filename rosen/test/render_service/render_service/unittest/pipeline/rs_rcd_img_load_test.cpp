@@ -377,7 +377,7 @@ HWTEST_F(RSRcdImageLoaderTest, RCDImageRogPartiallyLoaderUpdateTopLayerTest, Tes
     rs_rcd::RoundCornerHardware hardInfoWithBitmap;
     std::shared_ptr<Drawing::Bitmap> bitmap = std::make_shared<Drawing::Bitmap>();
     hardInfoWithBitmap.topLayer = std::make_shared<rs_rcd::RoundCornerLayer>(layer);
-    hardInfoWithBitmap.topLayer->curBitmap = bitmap.get();
+    hardInfoWithBitmap.topLayer->curBitmap = bitmap;
     loaderTrueTrue.UpdateTopLayer(hardInfoWithBitmap, layerPtr);
     EXPECT_TRUE(hardInfo.topLayer == nullptr);
 }
@@ -432,7 +432,7 @@ HWTEST_F(RSRcdImageLoaderTest, RCDImageRogPartiallyLoaderUpdateBottomLayerTest, 
     rs_rcd::RoundCornerHardware hardInfoWithBitmap;
     std::shared_ptr<Drawing::Bitmap> bitmap = std::make_shared<Drawing::Bitmap>();
     hardInfoWithBitmap.bottomLayer = std::make_shared<rs_rcd::RoundCornerLayer>(layer);
-    hardInfoWithBitmap.bottomLayer->curBitmap = bitmap.get();
+    hardInfoWithBitmap.bottomLayer->curBitmap = bitmap;
     loaderTrueTrue.UpdateBottomLayer(hardInfoWithBitmap, layerPtr);
     EXPECT_TRUE(hardInfoWithBitmap.bottomLayer != nullptr);
 
