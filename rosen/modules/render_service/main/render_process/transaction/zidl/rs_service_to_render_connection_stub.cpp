@@ -656,6 +656,7 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_DATA;
                 break;
             }
+            RS_PROFILER_PATCH_TYPEFACE_GLOBALID(data, sharedTypeface.id_);
             bool result = RegisterTypeface(sharedTypeface, false);
             if (!reply.WriteBool(result)) {
                 ret = ERR_INVALID_REPLY;
