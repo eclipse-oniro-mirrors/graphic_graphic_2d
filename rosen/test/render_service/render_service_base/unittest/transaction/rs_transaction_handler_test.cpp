@@ -653,6 +653,30 @@ HWTEST_F(RSTransactionHandlerTest, CommitSyncTransaction010, TestSize.Level1)
 }
 
 /**
+ * @tc.name: CommitSyncTransaction011
+ * @tc.desc: test CommitSyncTransaction carries token when EnableSetTokenToTransactionData is true
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSTransactionHandlerTest, CommitSyncTransaction011, TestSize.Level1)
+{
+    uint64_t token = 12345;
+    auto transaction = std::make_shared<RSTransactionHandler>(token, nullptr);
+    transaction->EnableSetTokenToTransactionData(true);
+    std::unique_ptr<RSIRenderClient> renderThreadClient = std::make_unique<MockRenderClient>();
+    auto mockClient = static_cast<MockRenderClient*>(renderThreadClient.get());
+    transaction->SetRenderThreadClient(renderThreadClient);
+    transaction->Begin();
+    std::unique_ptr<RSCommand> command =
+        std::make_unique<RSAnimationCallback>(1, 1, 1, AnimationCallbackEvent::FINISHED);
+    transaction->AddCommand(command, false, FollowType::FOLLOW_TO_PARENT, 1);
+    uint64_t timestamp = 1;
+    transaction->CommitSyncTransaction(1, timestamp, "abilityName");
+    EXPECT_EQ(mockClient->committedTransactions.size(), 1);
+    EXPECT_EQ(mockClient->committedTransactions[0]->GetToken(), token);
+}
+
+/**
  * @tc.name: MarkTransactionNeedSync001
  * @tc.desc: test
  * @tc.type:FUNC
@@ -1951,6 +1975,118 @@ HWTEST_F(RSTransactionHandlerTest, ProcessSyncTransactionStack011, TestSize.Leve
     // No elements should be committed if all are empty and none need sync
     EXPECT_EQ(mockClient.committedTransactions.size(), 0);
     EXPECT_TRUE(multiStack.empty());
+}
+
+/**
+ * @tc.name: ProcessSyncTransactionStack012
+ * @tc.desc: test ProcessSyncTransactionStack sets token when EnableSetTokenToTransactionData is true
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSTransactionHandlerTest, ProcessSyncTransactionStack012, TestSize.Level1)
+{
+    uint64_t token = 12345;
+    auto transaction = std::make_shared<RSTransactionHandler>(token, nullptr);
+    transaction->EnableSetTokenToTransactionData(true);
+    MockRenderClient mockClient;
+
+    std::stack<std::unique_ptr<RSTransactionData>> singleStack;
+    auto data = std::make_unique<RSTransactionData>();
+    NodeId nodeId = 1;
+    std::unique_ptr<RSCommand> command =
+        std::make_unique<RSAnimationCallback>(nodeId, 1, 1, AnimationCallbackEvent::FINISHED);
+    data->AddCommand(command, nodeId, FollowType::FOLLOW_TO_PARENT);
+    singleStack.emplace(std::move(data));
+
+    transaction->ProcessSyncTransactionStack(singleStack, mockClient, 1, 100, 1234, "testAbility");
+
+    EXPECT_EQ(mockClient.committedTransactions.size(), 1);
+    EXPECT_EQ(mockClient.committedTransactions[0]->GetToken(), token);
+}
+
+/**
+ * @tc.name: ProcessSyncTransactionStack013
+ * @tc.desc: test ProcessSyncTransactionStack keeps token zero by default
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSTransactionHandlerTest, ProcessSyncTransactionStack013, TestSize.Level1)
+{
+    uint64_t token = 12345;
+    auto transaction = std::make_shared<RSTransactionHandler>(token, nullptr);
+    MockRenderClient mockClient;
+
+    std::stack<std::unique_ptr<RSTransactionData>> singleStack;
+    auto data = std::make_unique<RSTransactionData>();
+    NodeId nodeId = 1;
+    std::unique_ptr<RSCommand> command =
+        std::make_unique<RSAnimationCallback>(nodeId, 1, 1, AnimationCallbackEvent::FINISHED);
+    data->AddCommand(command, nodeId, FollowType::FOLLOW_TO_PARENT);
+    singleStack.emplace(std::move(data));
+
+    transaction->ProcessSyncTransactionStack(singleStack, mockClient, 1, 100, 1234, "testAbility");
+
+    EXPECT_EQ(mockClient.committedTransactions.size(), 1);
+    EXPECT_EQ(mockClient.committedTransactions[0]->GetToken(), 0);
+}
+
+/**
+ * @tc.name: ProcessSyncTransactionStack014
+ * @tc.desc: test ProcessSyncTransactionStack keeps token zero after enable then disable
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSTransactionHandlerTest, ProcessSyncTransactionStack014, TestSize.Level1)
+{
+    uint64_t token = 12345;
+    auto transaction = std::make_shared<RSTransactionHandler>(token, nullptr);
+    transaction->EnableSetTokenToTransactionData(true);
+    transaction->EnableSetTokenToTransactionData(false);
+    MockRenderClient mockClient;
+
+    std::stack<std::unique_ptr<RSTransactionData>> singleStack;
+    auto data = std::make_unique<RSTransactionData>();
+    NodeId nodeId = 1;
+    std::unique_ptr<RSCommand> command =
+        std::make_unique<RSAnimationCallback>(nodeId, 1, 1, AnimationCallbackEvent::FINISHED);
+    data->AddCommand(command, nodeId, FollowType::FOLLOW_TO_PARENT);
+    singleStack.emplace(std::move(data));
+
+    transaction->ProcessSyncTransactionStack(singleStack, mockClient, 1, 100, 1234, "testAbility");
+
+    EXPECT_EQ(mockClient.committedTransactions.size(), 1);
+    EXPECT_EQ(mockClient.committedTransactions[0]->GetToken(), 0);
+}
+
+/**
+ * @tc.name: ProcessSyncTransactionStack015
+ * @tc.desc: test ProcessSyncTransactionStack sets token on all elements in FIFO order when enabled
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSTransactionHandlerTest, ProcessSyncTransactionStack015, TestSize.Level1)
+{
+    uint64_t token = 12345;
+    auto transaction = std::make_shared<RSTransactionHandler>(token, nullptr);
+    transaction->EnableSetTokenToTransactionData(true);
+    MockRenderClient mockClient;
+
+    std::stack<std::unique_ptr<RSTransactionData>> multiStack;
+    for (int i = 1; i <= 3; i++) {
+        auto data = std::make_unique<RSTransactionData>();
+        NodeId nodeId = i;
+        std::unique_ptr<RSCommand> command =
+            std::make_unique<RSAnimationCallback>(nodeId, i, i, AnimationCallbackEvent::FINISHED);
+        data->AddCommand(command, nodeId, FollowType::FOLLOW_TO_PARENT);
+        multiStack.emplace(std::move(data));
+    }
+
+    transaction->ProcessSyncTransactionStack(multiStack, mockClient, 3, 100, 1234, "testAbility");
+
+    EXPECT_EQ(mockClient.committedTransactions.size(), 3);
+    for (size_t i = 0; i < mockClient.committedTransactions.size(); i++) {
+        EXPECT_EQ(mockClient.committedTransactions[i]->GetToken(), token);
+    }
 }
 
 /**

@@ -332,6 +332,11 @@ void RSTransactionHandler::Commit(uint64_t timestamp)
     }
 }
 
+void RSTransactionHandler::EnableSetTokenToTransactionData(bool enabled)
+{
+    enableSetTokenToTransactionData_ = enabled;
+}
+
 void RSTransactionHandler::ProcessSyncTransactionStack(std::stack<std::unique_ptr<RSTransactionData>>& stack,
     RSIRenderClient& client, uint64_t syncId, uint64_t timestamp, pid_t tid, const std::string& abilityName)
 {
@@ -354,6 +359,9 @@ void RSTransactionHandler::ProcessSyncTransactionStack(std::stack<std::unique_pt
             data->tid_ = tid;
             data->abilityName_ = abilityName;
             data->SetSyncId(syncId);
+            if (enableSetTokenToTransactionData_) {
+                data->token_ = token_;
+            }
             client.CommitTransaction(data);
         }
         processingStack->pop();
