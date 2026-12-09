@@ -4170,6 +4170,7 @@ HWTEST_F(RSRenderNodeTest2, UpdateSelfDrawRectCoverageFilterBranches, TestSize.L
     RSPropertiesPainter::GetPixelStretchDirtyRect(absDirtyRect, properties, true);
     EXPECT_EQ(absDirtyRect, RectI(-5, -5, 112, 112));
 
+    // A clean slot keeps the last solo stretch rect, so the expansion survives geometry-only frames.
     node.dirtySlots_.clear();
     node.UpdateSelfDrawRect();
     EXPECT_EQ(node.GetSelfDrawRect(), RectF(-5.f, -5.f, 112.f, 112.f));
@@ -4191,6 +4192,7 @@ HWTEST_F(RSRenderNodeTest2, UpdateSelfDrawRectCoverageFilterBranches, TestSize.L
     ASSERT_NE(properties.GetCoverageFilter(), nullptr);
     node.UpdateSelfDrawRect();
     EXPECT_EQ(node.GetSelfDrawRect(), bounds);
+    EXPECT_EQ(node.localPixelStretchRect_, RectI(5, 5, 92, 92));
 
     // Solo positive percent pixel stretch resolves against node bounds.
     const RectF percentBounds(0.f, 0.f, 100.f, 50.f);
