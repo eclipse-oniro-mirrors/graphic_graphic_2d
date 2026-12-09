@@ -140,7 +140,7 @@ void RSUnmarshalThread::RecvParcel(std::shared_ptr<MessageParcel>& parcel, bool 
     }
     RSTaskMessage::RSTask task = [this, parcel = parcel, isPendingUnmarshal, isNonSystemAppCalling, callingPid,
                                      ashmemFdWorker = std::shared_ptr(std::move(ashmemFdWorker)), ashmemFlowControlUnit,
-                                     parcelNumber, isNoNeedWaitTask]() {
+                                     parcelNumber, isNoNeedWaitTask]() mutable {
         auto finishNoNeedWaitTask = [this, isNoNeedWaitTask]() {
             if (isNoNeedWaitTask) {
                 noNeedWaitTaskNum_.fetch_sub(1);
@@ -158,7 +158,7 @@ void RSUnmarshalThread::RecvParcel(std::shared_ptr<MessageParcel>& parcel, bool 
         if (ashmemFdWorker) {
             // ashmem parcel fds will be closed in ~AshmemFdWorker() instead of ~MessageParcel()
             parcel->FlushBuffer();
-            ashmemFdWorker->EnableManualCloseFds();
+            ashmemFdWorker.reset();
         }
         if (!transData) {
             finishNoNeedWaitTask();
