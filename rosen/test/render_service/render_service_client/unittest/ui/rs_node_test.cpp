@@ -17,6 +17,7 @@
 #include <limits>
 #include <memory>
 #include <thread>
+#include <tuple>
 
 #include "feature/composite_layer/rs_composite_layer_utils.h"
 #include "feature/hyper_graphic_manager/rs_frame_rate_policy.h"
@@ -29,10 +30,13 @@
 #include "animation/rs_implicit_animation_param.h"
 #include "animation/rs_implicit_animator.h"
 #include "animation/rs_transition.h"
+#include "command/rs_base_node_command.h"
 #include "command_modifier/rs_canvas_node_command_modifier.h"
+#include "common/rs_common_def.h"
 #include "common/rs_rect.h"
 #include "common/rs_vector4.h"
 #include "modifier_ng/appearance/rs_background_filter_modifier.h"
+#include "modifier_ng/appearance/rs_border_modifier.h"
 #include "modifier_ng/appearance/rs_color_picker_modifier.h"
 #include "modifier_ng/appearance/rs_coverage_filter_modifier.h"
 #include "modifier_ng/appearance/rs_foreground_filter_modifier.h"
@@ -43,6 +47,7 @@
 #include "render/rs_filter.h"
 #include "render/rs_material_filter.h"
 #include "render/rs_shadow.h"
+#include "transaction/rs_transaction_handler.h"
 #include "ui/rs_canvas_node.h"
 #include "ui/rs_display_node.h"
 #include "ui/rs_node.h"
@@ -70,6 +75,50 @@ using namespace testing;
 using namespace testing::ext;
 
 namespace OHOS::Rosen {
+namespace {
+constexpr uint64_t TEST_UI_CONTEXT_TOKEN = 0;
+constexpr int32_t TEST_CHILD_INDEX = 0;
+// Id 0 is occupied by the animation fallback node in the global node map, so lookups need a truly absent id.
+constexpr NodeId TEST_MISSING_NODE_ID = std::numeric_limits<NodeId>::max();
+
+std::shared_ptr<RSUIContext> CreateTestRSUIContext()
+{
+    OHOS::sptr<OHOS::IRemoteObject> connectToRenderRemote;
+    return std::make_shared<RSUIContext>(TEST_UI_CONTEXT_TOKEN, connectToRenderRemote);
+}
+
+std::shared_ptr<RSCanvasNode> CreateTestCanvasNode(const std::shared_ptr<RSUIContext>& rsUIContext)
+{
+    return RSCanvasNode::Create(true, false, rsUIContext);
+}
+
+unsigned long GetImplicitRemoteCommandCount(const std::shared_ptr<RSNode>& node)
+{
+    auto transaction = node->GetRSTransaction();
+    if (transaction == nullptr || transaction->implicitRemoteTransactionData_ == nullptr) {
+        return 0;
+    }
+    return transaction->implicitRemoteTransactionData_->GetCommandCount();
+}
+
+size_t CountAddChildCommands(const std::shared_ptr<RSNode>& node)
+{
+    auto transaction = node->GetRSTransaction();
+    if (transaction == nullptr || transaction->implicitRemoteTransactionData_ == nullptr) {
+        return 0;
+    }
+    size_t count = 0;
+    for (const auto& item : transaction->implicitRemoteTransactionData_->GetPayload()) {
+        const auto& command = std::get<2>(item);
+        if (command != nullptr && command->GetType() == RSCommandType::BASE_NODE &&
+            command->GetSubType() == RSBaseNodeCommandType::BASE_NODE_ADD_CHILD) {
+            ++count;
+        }
+    }
+    return count;
+}
+} // namespace
+
 constexpr static float FLOAT_DATA_ZERO = 0.0f;
 constexpr static float FLOAT_DATA_POSITIVE = 485.44f;
 constexpr static float FLOAT_DATA_NEGATIVE = -34.4f;
@@ -4946,7 +4995,8 @@ HWTEST_F(RSNodeTest, SetTextureExportTest001, TestSize.Level1)
  * @tc.name: SetTextureExportTest002
  * @tc.desc: Branches: exportTypeChangedCallback_ set (callback invoked);
  *           exportTypeChangedCallback_ null (callback skipped);
- *           GetNodeState()==INACTIVE (RebuildTree, return)
+ *           GetNodeState()==INACTIVE and texture export on -> render node created in RT (state ACTIVE);
+ *           GetNodeState()==INACTIVE and texture export off -> RebuildTree (state ACTIVE)
  * @tc.type: FUNC
  */
 HWTEST_F(RSNodeTest, SetTextureExportTest002, TestSize.Level1)
@@ -4960,12 +5010,21 @@ HWTEST_F(RSNodeTest, SetTextureExportTest002, TestSize.Level1)
     rsNode->SetTextureExport(true);
     ASSERT_TRUE(callbackCalled);
     ASSERT_TRUE(rsNode->IsTextureExportNode());
-    ASSERT_EQ(rsNode->GetNodeState(), RSNodeState::INACTIVE);
+    ASSERT_TRUE(rsNode->hasCreateRenderNodeInRT_);
+    ASSERT_EQ(rsNode->GetNodeState(), RSNodeState::ACTIVE);
+
+    // Turning texture export off on an INACTIVE node rebuilds the node in RS.
     rsNode->exportTypeChangedCallback_ = nullptr;
-    rsNode->isTextureExportNode_ = false;
-    rsNode->nodeState_ = RSNodeState::ACTIVE;
-    rsNode->SetTextureExport(true);
-    ASSERT_TRUE(rsNode->IsTextureExportNode());
+    rsNode->isTextureExportNode_ = true;
+    rsNode->hasCreateRenderNodeInRS_ = false;
+    rsNode->nodeState_ = RSNodeState::INACTIVE;
+    rsNode->SetTextureExport(false);
+    ASSERT_FALSE(rsNode->IsTextureExportNode());
+    ASSERT_EQ(rsNode->GetNodeState(), RSNodeState::ACTIVE);
+
+    // No-op branch: flag unchanged.
+    rsNode->SetTextureExport(false);
+    ASSERT_FALSE(rsNode->IsTextureExportNode());
 }
 
 /**
@@ -5533,74 +5592,6 @@ HWTEST_F(RSNodeTest, SetBounds001, TestSize.Level1)
     EXPECT_TRUE(ROSEN_EQ(rsNode->GetStagingProperties().GetBounds().y_, 1.f));
     EXPECT_TRUE(ROSEN_EQ(rsNode->GetStagingProperties().GetBounds().z_, 1.f));
     EXPECT_TRUE(ROSEN_EQ(rsNode->GetStagingProperties().GetBounds().w_, 1.f));
-}
-
-/**
- * @tc.name: LoadRenderNodeIfNeed001
- * @tc.desc: Test LoadRenderNodeIfNeed func with RSNode
- * @tc.type: FUNC
- * @tc.require: issue20607
- */
-HWTEST_F(RSNodeTest, LoadRenderNodeIfNeed001, TestSize.Level1)
-{
-    auto rsNode = RSCanvasNode::Create();
-    rsNode->lazyLoad_ = true;
-    rsNode->LoadRenderNodeIfNeed();
-    EXPECT_EQ(rsNode->lazyLoad_, false);
-}
-
-/**
- * @tc.name: LoadRenderNodeIfNeed002
- * @tc.desc: Test LoadRenderNodeIfNeed when commands count exceeds threshold
- * @tc.type: FUNC
- * @tc.require: issue20607
- */
-HWTEST_F(RSNodeTest, LoadRenderNodeIfNeed002, TestSize.Level1)
-{
-    auto rsNode = RSCanvasNode::Create();
-    rsNode->lazyLoad_ = true;
-
-    constexpr int commandSize{1024};
-    for (int i = 0; i < commandSize; ++i) {
-        rsNode->SetNodeName(std::to_string(i));
-    }
-    EXPECT_EQ(rsNode->lazyLoad_, false);
-}
-
-/**
- * @tc.name: LoadRenderNodeIfNeed003
- * @tc.desc: Test LoadRenderNodeIfNeed when child operation command is cached
- * @tc.type: FUNC
- * @tc.require: issue21188
- */
-HWTEST_F(RSNodeTest, LoadRenderNodeIfNeed003, TestSize.Level1)
-{
-    auto enable = RSSystemProperties::GetRSClientMultiInstanceEnabled();
-    if (enable) {
-        auto rsNode = RSCanvasNode::Create();
-        rsNode->lazyLoad_ = true;
-
-        auto uiDirector = RSUIDirector::Create(nullptr, nullptr);
-        uiDirector->Init(true, true);
-        auto rsUIContext = uiDirector->GetRSUIContext();
-        ASSERT_NE(rsUIContext, nullptr);
-        auto trueChild = RSCanvasNode::Create();
-        auto shadowChild = std::make_shared<RSCanvasNode>(trueChild->IsRenderServiceNode(), INVALID_NODEID,
-            trueChild->IsTextureExportNode(), rsUIContext);
-
-        rsNode->children_.emplace_back();
-        constexpr int index{1};
-        rsNode->AddChild(shadowChild, index);
-
-        constexpr int commandSize{64};
-        std::vector<RSCanvasNode::SharedPtr> children;
-        for (int n = 0; n < commandSize; ++n) {
-            auto child = RSCanvasNode::Create();
-            children.emplace_back(child);
-            rsNode->AddChild(child, n);
-        }
-        EXPECT_EQ(rsNode->lazyLoad_, false);
-    }
 }
 
 /**
@@ -7412,7 +7403,8 @@ HWTEST_F(RSNodeTest, AddChildTest002, TestSize.Level1)
         uiDirector1->Init(true, true);
         uiDirector2->Init(true, true);
         auto rsNode = RSCanvasNode::Create(false, false, uiDirector1->GetRSUIContext());
-        rsNode->LoadRenderNodeIfNeed();
+        // Mark the parent as active to emulate a node that has already been attached to the tree.
+        rsNode->nodeState_ = RSNodeState::ACTIVE;
         auto childNode = RSCanvasNode::Create(false, false, uiDirector2->GetRSUIContext());
         rsNode->AddChild(childNode, -1);
         auto uiContext1 = uiDirector1->GetRSUIContext();
@@ -7475,13 +7467,15 @@ HWTEST_F(RSNodeTest, AddChildTest003, TestSize.Level1)
 HWTEST_F(RSNodeTest, AddChildTest004, TestSize.Level1)
 {
     auto rsNode = RSCanvasNode::Create();
+    // Mark the parent as active so AddChild rebuilds the shadow child's node in the map.
+    rsNode->nodeState_ = RSNodeState::ACTIVE;
     auto trueChild = RSCanvasNode::Create();
+    trueChild->nodeState_ = RSNodeState::INACTIVE;
     auto shadowChild = std::make_shared<RSCanvasNode>(trueChild->IsRenderServiceNode(), trueChild->GetId(),
         trueChild->IsTextureExportNode(), trueChild->GetRSUIContext());
 
-    trueChild->lazyLoad_ = true;
     rsNode->AddChild(shadowChild, 1);
-    EXPECT_EQ(trueChild->lazyLoad_, false);
+    EXPECT_EQ(trueChild->GetNodeState(), RSNodeState::ACTIVE);
 }
 
 /**
@@ -7495,17 +7489,18 @@ HWTEST_F(RSNodeTest, AddChildTest005, TestSize.Level1)
     auto enable = RSSystemProperties::GetRSClientMultiInstanceEnabled();
     if (enable) {
         auto uiDirector = RSUIDirector::Create(nullptr, nullptr);
-        uiDirector->Init(true, true);
         auto rsUIContext = uiDirector->GetRSUIContext();
         ASSERT_NE(rsUIContext, nullptr);
         auto rsNode = RSCanvasNode::Create(false, false, rsUIContext);
+        // Mark the parent as active so AddChild takes the shadow-child branch.
+        rsNode->nodeState_ = RSNodeState::ACTIVE;
         auto trueChild = RSCanvasNode::Create();
+        trueChild->nodeState_ = RSNodeState::INACTIVE;
         auto shadowChild = std::make_shared<RSCanvasNode>(trueChild->IsRenderServiceNode(), INVALID_NODEID,
             trueChild->IsTextureExportNode(), trueChild->GetRSUIContext());
 
-        trueChild->lazyLoad_ = true;
         rsNode->AddChild(shadowChild, 1);
-        EXPECT_EQ(trueChild->lazyLoad_, true);
+        EXPECT_EQ(trueChild->GetNodeState(), RSNodeState::INACTIVE);
     }
 }
 
@@ -8267,6 +8262,9 @@ HWTEST_F(RSNodeTest, SetUIContextToken, TestSize.Level1)
         uiDirector->Init(true, true);
         auto uiContext = uiDirector->GetRSUIContext();
         rsNode = RSCanvasNode::Create(false, false, uiContext);
+        // Lazily created nodes stay INACTIVE until attached to the tree; rebuild first so
+        // SetUIContextToken has an existing render node to talk to.
+        rsNode->RebuildTree();
         rsNode->SetUIContextToken();
         ASSERT_NE(uiContext, nullptr);
         auto transaction = uiContext->GetRSTransaction();
@@ -8981,6 +8979,9 @@ HWTEST_F(RSNodeTest, RegenerateTreeHierarchyCommands002, TestSize.Level1)
     auto parentNode = RSCanvasNode::Create(false, false, rsUIContext);
     ASSERT_TRUE(parentNode != nullptr);
     parentNode->SetDrawNode();
+    // Lazily created nodes stay INACTIVE until attached to the tree; rebuild so that AddChild
+    // and RegenerateTreeHierarchyCommands deliver commands to the transaction.
+    parentNode->RebuildTree();
     auto childNode = RSCanvasNode::Create(false, false, rsUIContext);
     ASSERT_TRUE(childNode != nullptr);
     parentNode->AddChild(childNode, -1);
@@ -9268,7 +9269,8 @@ HWTEST_F(RSNodeTest, CheckAndWaitForNodeRebuild_ActiveRebuilding_WaitsAndReturns
 
 /**
  * @tc.name: HasCreateRenderNodeInRS_DefaultTrue
- * @tc.desc: Test HasCreateRenderNodeInRS returns true for a default non-texture-export node.
+ * @tc.desc: Test HasCreateRenderNodeInRS tracks whether the render node actually exists. A non-lazy default node
+ *           reports true immediately, while a lazy-created node reports false until RebuildTree creates it.
  * @tc.type: FUNC
  * @tc.require: issues30915
  */
@@ -9276,7 +9278,22 @@ HWTEST_F(RSNodeTest, HasCreateRenderNodeInRS_DefaultTrue, TestSize.Level1)
 {
     auto rsNode = RSCanvasNode::Create();
     ASSERT_NE(rsNode, nullptr);
-    EXPECT_TRUE(rsNode->HasCreateRenderNodeInRS());
+    if (!RSSystemProperties::GetRenderNodeLazyLoadEnabled()) {
+        EXPECT_TRUE(rsNode->HasCreateRenderNodeInRS());
+        return;
+    }
+    // Lazy creation defers the render node, so it exists on neither side yet.
+    EXPECT_FALSE(rsNode->HasCreateRenderNodeInRS());
+    EXPECT_FALSE(rsNode->hasCreateRenderNodeInRT_);
+    rsNode->RebuildTree();
+    // Rebuild creates the render node on the side selected by IsRenderServiceNode().
+    if (rsNode->IsRenderServiceNode()) {
+        EXPECT_TRUE(rsNode->HasCreateRenderNodeInRS());
+        EXPECT_FALSE(rsNode->hasCreateRenderNodeInRT_);
+    } else {
+        EXPECT_FALSE(rsNode->HasCreateRenderNodeInRS());
+        EXPECT_TRUE(rsNode->hasCreateRenderNodeInRT_);
+    }
 }
 
 /**
@@ -10119,4 +10136,244 @@ HWTEST_F(RSNodeTest, PopFrontRSCmdModifierQueueNonAdjacentDuplicate001, TestSize
     ASSERT_EQ(node->GetCmdModifierQueueSize(), 1u);
     EXPECT_EQ(node->GetFrontCmdModifier(), secondSlot1);
 }
+
+/**
+ * @tc.name: AddAnimationOnInactiveNodeRebuild001
+ * @tc.desc: AddAnimation always activates and rebuilds an INACTIVE node.
+ * @tc.type: FUNC
+ * @tc.require: issue27042
+ */
+HWTEST_F(RSNodeTest, AddAnimationOnInactiveNodeRebuild001, TestSize.Level1)
+{
+    auto rsUIContext = CreateTestRSUIContext();
+    auto node = CreateTestCanvasNode(rsUIContext);
+    ASSERT_NE(node, nullptr);
+    node->SetNodeState(RSNodeState::INACTIVE);
+
+    node->AddAnimation(std::make_shared<RSDummyAnimation>(rsUIContext));
+    EXPECT_EQ(node->GetNodeState(), RSNodeState::ACTIVE);
+    EXPECT_FALSE(node->animations_.empty());
+}
+
+/**
+ * @tc.name: RegisterTransitionPairDrawNode001
+ * @tc.desc: RegisterTransitionPair marks resolved in/out nodes as draw nodes and leaves unresolved ids untouched.
+ * @tc.type: FUNC
+ * @tc.require: issue27042
+ */
+HWTEST_F(RSNodeTest, RegisterTransitionPairDrawNode001, TestSize.Level1)
+{
+    auto rsUIContext = CreateTestRSUIContext();
+    auto inNode = CreateTestCanvasNode(rsUIContext);
+    auto outNode = CreateTestCanvasNode(rsUIContext);
+    auto hostNode = CreateTestCanvasNode(rsUIContext);
+    ASSERT_NE(inNode, nullptr);
+    ASSERT_NE(outNode, nullptr);
+    ASSERT_NE(hostNode, nullptr);
+    ASSERT_FALSE(inNode->GetIsDrawn());
+    ASSERT_FALSE(outNode->GetIsDrawn());
+    ASSERT_FALSE(hostNode->GetIsDrawn());
+
+    inNode->RegisterTransitionPair(rsUIContext, inNode->GetId(), outNode->GetId(), true);
+    EXPECT_TRUE(inNode->GetIsDrawn());
+    EXPECT_TRUE(outNode->GetIsDrawn());
+    EXPECT_TRUE(inNode->transitionPairInfo_.has_value());
+    EXPECT_TRUE(outNode->transitionPairInfo_.has_value());
+
+    // Ids missing from the node map keep both the draw-node flag and the transition pair untouched.
+    hostNode->RegisterTransitionPair(rsUIContext, TEST_MISSING_NODE_ID, TEST_MISSING_NODE_ID, false);
+    EXPECT_FALSE(hostNode->GetIsDrawn());
+    EXPECT_FALSE(hostNode->transitionPairInfo_.has_value());
+}
+
+/**
+ * @tc.name: AddChildRebuildByParentState001
+ * @tc.desc: AddChild only rebuilds the child onto the render side while the parent is ACTIVE.
+ * @tc.type: FUNC
+ * @tc.require: issue27042
+ */
+HWTEST_F(RSNodeTest, AddChildRebuildByParentState001, TestSize.Level1)
+{
+    auto rsUIContext = CreateTestRSUIContext();
+    auto activeParent = CreateTestCanvasNode(rsUIContext);
+    auto inactiveParent = CreateTestCanvasNode(rsUIContext);
+    auto childOfActiveParent = CreateTestCanvasNode(rsUIContext);
+    auto childOfInactiveParent = CreateTestCanvasNode(rsUIContext);
+    ASSERT_NE(activeParent, nullptr);
+    ASSERT_NE(inactiveParent, nullptr);
+    ASSERT_NE(childOfActiveParent, nullptr);
+    ASSERT_NE(childOfInactiveParent, nullptr);
+    activeParent->SetNodeState(RSNodeState::ACTIVE);
+    inactiveParent->SetNodeState(RSNodeState::INACTIVE);
+    childOfActiveParent->SetNodeState(RSNodeState::INACTIVE);
+    childOfInactiveParent->SetNodeState(RSNodeState::INACTIVE);
+
+    activeParent->AddChild(childOfActiveParent, -1);
+    inactiveParent->AddChild(childOfInactiveParent, -1);
+
+    EXPECT_EQ(childOfActiveParent->GetNodeState(), RSNodeState::ACTIVE);
+    EXPECT_EQ(childOfInactiveParent->GetNodeState(), RSNodeState::INACTIVE);
+}
+
+/**
+ * @tc.name: InactiveNodeModifierCacheAndFlush001
+ * @tc.desc: Modifiers added while INACTIVE are cached without commands and flushed by RebuildTree; ACTIVE nodes send
+ *           the command immediately.
+ * @tc.type: FUNC
+ * @tc.require: issue27042
+ */
+HWTEST_F(RSNodeTest, InactiveNodeModifierCacheAndFlush001, TestSize.Level1)
+{
+    auto rsUIContext = CreateTestRSUIContext();
+    auto node = CreateTestCanvasNode(rsUIContext);
+    ASSERT_NE(node, nullptr);
+    ASSERT_NE(node->GetRSTransaction(), nullptr);
+    node->SetNodeState(RSNodeState::INACTIVE);
+    auto countBefore = GetImplicitRemoteCommandCount(node);
+
+    // Cached while INACTIVE: no command is queued.
+    auto imageModifier = std::make_shared<ModifierNG::RSBackgroundImageModifier>();
+    node->AddModifier(imageModifier);
+    EXPECT_EQ(node->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), imageModifier);
+    EXPECT_EQ(GetImplicitRemoteCommandCount(node), countBefore);
+
+    // RebuildTree activates the node and replays the cached modifier.
+    node->RebuildTree();
+    EXPECT_EQ(node->GetNodeState(), RSNodeState::ACTIVE);
+    EXPECT_GT(GetImplicitRemoteCommandCount(node), countBefore);
+    EXPECT_EQ(node->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), imageModifier);
+
+    // ACTIVE node: the command is queued immediately.
+    auto activeCount = GetImplicitRemoteCommandCount(node);
+    auto borderModifier = std::make_shared<ModifierNG::RSBorderModifier>();
+    node->AddModifier(borderModifier);
+    EXPECT_EQ(node->GetModifierByType(ModifierNG::RSModifierType::BORDER), borderModifier);
+    EXPECT_EQ(GetImplicitRemoteCommandCount(node), activeCount + 1);
+}
+
+/**
+ * @tc.name: PropertyUpdateOnInactiveNode001
+ * @tc.desc: Property updates are dropped while the node is INACTIVE; once RebuildTree activates it, the next update
+ *           reaches the transaction.
+ * @tc.type: FUNC
+ * @tc.require: issue27042
+ */
+HWTEST_F(RSNodeTest, PropertyUpdateOnInactiveNode001, TestSize.Level1)
+{
+    auto rsUIContext = CreateTestRSUIContext();
+    auto node = CreateTestCanvasNode(rsUIContext);
+    ASSERT_NE(node, nullptr);
+    ASSERT_NE(node->GetRSTransaction(), nullptr);
+    node->SetNodeState(RSNodeState::INACTIVE);
+    auto property = std::make_shared<RSProperty<float>>(0.0f);
+    property->target_ = node;
+    auto countBefore = GetImplicitRemoteCommandCount(node);
+
+    // INACTIVE: the staging value changes but no command reaches the transaction.
+    property->Set(1.0f);
+    EXPECT_EQ(property->Get(), 1.0f);
+    EXPECT_EQ(GetImplicitRemoteCommandCount(node), countBefore);
+
+    // Once rebuild activates the node, the next update is delivered.
+    node->RebuildTree();
+    ASSERT_EQ(node->GetNodeState(), RSNodeState::ACTIVE);
+    auto activeCount = GetImplicitRemoteCommandCount(node);
+    property->Set(2.0f);
+    EXPECT_EQ(property->Get(), 2.0f);
+    EXPECT_EQ(GetImplicitRemoteCommandCount(node), activeCount + 1);
+}
+
+/**
+ * @tc.name: RebuildTreeSubtreeTraversal001
+ * @tc.desc: RebuildTree only descends into children that were inactive, and short-circuits ACTIVE children subtrees.
+ * @tc.type: FUNC
+ * @tc.require: issue27042
+ */
+HWTEST_F(RSNodeTest, RebuildTreeSubtreeTraversal001, TestSize.Level1)
+{
+    auto rsUIContext = CreateTestRSUIContext();
+    auto parentNode = CreateTestCanvasNode(rsUIContext);
+    auto activeChild = CreateTestCanvasNode(rsUIContext);
+    auto inactiveChild = CreateTestCanvasNode(rsUIContext);
+    auto activeGrandChild = CreateTestCanvasNode(rsUIContext);
+    auto inactiveGrandChild = CreateTestCanvasNode(rsUIContext);
+    ASSERT_NE(parentNode, nullptr);
+    ASSERT_NE(activeChild, nullptr);
+    ASSERT_NE(inactiveChild, nullptr);
+    ASSERT_NE(activeGrandChild, nullptr);
+    ASSERT_NE(inactiveGrandChild, nullptr);
+    activeChild->AddChild(activeGrandChild, TEST_CHILD_INDEX);
+    inactiveChild->AddChild(inactiveGrandChild, TEST_CHILD_INDEX);
+    parentNode->AddChild(activeChild, TEST_CHILD_INDEX);
+    parentNode->AddChild(inactiveChild, 1);
+
+    parentNode->SetNodeState(RSNodeState::INACTIVE);
+    activeChild->SetNodeState(RSNodeState::ACTIVE);
+    inactiveChild->SetNodeState(RSNodeState::INACTIVE);
+    activeGrandChild->SetNodeState(RSNodeState::INACTIVE);
+    inactiveGrandChild->SetNodeState(RSNodeState::INACTIVE);
+
+    parentNode->RebuildTree();
+
+    EXPECT_EQ(parentNode->GetNodeState(), RSNodeState::ACTIVE);
+    EXPECT_EQ(inactiveChild->GetNodeState(), RSNodeState::ACTIVE);
+    EXPECT_EQ(inactiveGrandChild->GetNodeState(), RSNodeState::ACTIVE);
+    // The ACTIVE child short-circuits ReCreateNodeInRender, so its subtree is not rebuilt.
+    EXPECT_EQ(activeGrandChild->GetNodeState(), RSNodeState::INACTIVE);
+}
+
+/**
+ * @tc.name: RebuildTreeEmitsAddChildCommand001
+ * @tc.desc: Rebuilding an INACTIVE parent activates the children and emits the AddChild command that AddChild had
+ *           to drop while the parent was INACTIVE.
+ * @tc.type: FUNC
+ * @tc.require: issue27042
+ */
+HWTEST_F(RSNodeTest, RebuildTreeEmitsAddChildCommand001, TestSize.Level1)
+{
+    auto rsUIContext = CreateTestRSUIContext();
+    auto parentNode = CreateTestCanvasNode(rsUIContext);
+    auto childNode = CreateTestCanvasNode(rsUIContext);
+    ASSERT_NE(parentNode, nullptr);
+    ASSERT_NE(childNode, nullptr);
+    ASSERT_NE(parentNode->GetRSTransaction(), nullptr);
+    parentNode->SetNodeState(RSNodeState::INACTIVE);
+    childNode->SetNodeState(RSNodeState::INACTIVE);
+
+    // AddChild on an INACTIVE parent defers the rebuild, so the child stays INACTIVE and no AddChild is sent yet.
+    parentNode->AddChild(childNode, TEST_CHILD_INDEX);
+    ASSERT_EQ(childNode->GetNodeState(), RSNodeState::INACTIVE);
+    ASSERT_EQ(CountAddChildCommands(parentNode), 0U);
+
+    parentNode->RebuildTree();
+
+    EXPECT_EQ(parentNode->GetNodeState(), RSNodeState::ACTIVE);
+    EXPECT_EQ(childNode->GetNodeState(), RSNodeState::ACTIVE);
+    EXPECT_EQ(CountAddChildCommands(parentNode), 1U);
+}
+
+/**
+ * @tc.name: CheckAndWaitForNodeRebuildActive001
+ * @tc.desc: CheckAndWaitForNodeRebuild returns true without waiting for a context-less node and for an ACTIVE node
+ *           whose context is already Normal.
+ * @tc.type: FUNC
+ * @tc.require: issue27042
+ */
+HWTEST_F(RSNodeTest, CheckAndWaitForNodeRebuildActive001, TestSize.Level1)
+{
+    // No UIContext: nothing to wait for.
+    auto nodeWithoutContext = RSCanvasNode::Create();
+    ASSERT_NE(nodeWithoutContext, nullptr);
+    EXPECT_TRUE(nodeWithoutContext->CheckAndWaitForNodeRebuild());
+
+    auto rsUIContext = CreateTestRSUIContext();
+    auto node = CreateTestCanvasNode(rsUIContext);
+    ASSERT_NE(node, nullptr);
+    node->SetNodeState(RSNodeState::ACTIVE);
+    ASSERT_EQ(rsUIContext->GetRebuildState(), RebuildState::Normal);
+
+    EXPECT_TRUE(node->CheckAndWaitForNodeRebuild());
+    EXPECT_EQ(node->GetNodeState(), RSNodeState::ACTIVE);
+}
+
 } // namespace OHOS::Rosen

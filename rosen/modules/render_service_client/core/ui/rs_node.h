@@ -116,8 +116,7 @@ struct BgImageConfig {
  */
 enum class RSNodeState : uint8_t {
     ACTIVE = 0,    // renderNode has been created on the render side, default value
-    INACTIVE,      // only client node exists, render side node has been destroyed (was created)
-    LAZY_LOAD      // only client node exists, service side node has not been created
+    INACTIVE,      // only client node exists, render side node has been destroyed or not been created
 };
 
 /**
@@ -329,7 +328,7 @@ public:
     /**
      * @brief Gets the node state as a string.
      *
-     * @return std::string The node state string (ACTIVE, INACTIVE, LAZY_LOAD, or empty).
+     * @return std::string The node state string (ACTIVE, INACTIVE, or UNKNOWN).
      */
     std::string DumpNodeState() const;
 
@@ -1990,7 +1989,6 @@ public:
         if (isDrawNode_) {
             return;
         }
-        LoadRenderNodeIfNeed();
         isDrawNode_ = true;
         if (GetType() == RSUINodeType::CANVAS_NODE && drawNodeChangeCallback_ != nullptr) {
             drawNodeChangeCallback_(shared_from_this(), false);
@@ -2021,7 +2019,7 @@ public:
      */
     RSNodeState GetNodeState() const
     {
-        return nodeState_;
+        return nodeState_.load(std::memory_order_relaxed);
     }
 
     void SetUIContextToken();
@@ -2179,8 +2177,6 @@ protected:
 
     void DumpModifiers(std::string& out) const;
 
-    mutable bool lazyLoad_ = false;
-    mutable RSNodeState nodeState_ = RSNodeState::ACTIVE;
     bool shadowNodeFlag_ = false;
     bool isRenderServiceNode_;
     bool isTextureExportNode_ = false;
@@ -2314,24 +2310,6 @@ protected:
      */
     bool FlushCachedModifiersRecursively();
 
-    bool IsLazyLoadCommand(const RSCommand& command) const
-    {
-        return std::find(lazyLoadCommandTypes_.begin(), lazyLoadCommandTypes_.end(),
-                   std::make_pair(command.GetType(), command.GetSubType())) != lazyLoadCommandTypes_.end();
-    }
-
-    bool IsChildOperationCommand(const RSCommand& command) const
-    {
-        return std::find(childOpCommandTypes_.begin(), childOpCommandTypes_.end(),
-            std::make_pair(command.GetType(), command.GetSubType())) != childOpCommandTypes_.end();
-    }
-
-    void AddLazyLoadCommand(std::unique_ptr<RSCommand>&& command, bool isRenderServiceCommand = false,
-        FollowType followType = FollowType::NONE, NodeId nodeId = 0)
-    {
-        lazyLoadCommands_.emplace_back(std::move(command), isRenderServiceCommand, followType, nodeId);
-    }
-
     /**
      * @brief Sets a property value for a specific modifier.
      *
@@ -2381,8 +2359,6 @@ protected:
 private:
     static void InitUniRenderEnabled();
 
-    static const std::array<std::pair<uint16_t, uint16_t>, 3> lazyLoadCommandTypes_; // <CommandType, CommandSubType>
-    static const std::array<std::pair<uint16_t, uint16_t>, 4> childOpCommandTypes_; // <CommandType, CommandSubType>
     NodeId id_;
     WeakPtr parent_;
     int32_t instanceId_ = INSTANCE_ID_UNDEFINED;
@@ -2500,16 +2476,18 @@ private:
     void AddModifierInner(const std::shared_ptr<ModifierNG::RSModifier> modifier, bool needLock = true);
     void RemoveModifierInner(const std::shared_ptr<ModifierNG::RSModifier> modifier, bool needLock = true);
 
-    void LoadRenderNodeIfNeed() const;
-    void ReleaseInRender();
+    void ReleaseInRender()
+    {
+        if (SetNodeState(RSNodeState::INACTIVE)) {
+            hasCreateRenderNodeInRS_ = false;
+            hasCreateRenderNodeInRT_ = false;
+        }
+    }
 
     void AddChildInner(SharedPtr child, int index);
 
     void RegenerateTreeHierarchyCommands();
 
-    bool AddCommandInner(std::unique_ptr<RSCommand>& command, bool isRenderServiceCommand,
-        FollowType followType, NodeId nodeId) const;
-    
     void _RebuildTreeInternal();
     void _RebuildTreeLevel(const std::vector<std::tuple<RSNode*, RSNode*, size_t>>& level);
 
@@ -2594,6 +2572,7 @@ private:
     bool isLayer_ = false;
     bool isLayerPartRender_ = false;
     bool isDrawNode_ = false;
+    mutable std::atomic<RSNodeState> nodeState_{RSNodeState::ACTIVE};
     // Used to identify whether the node has real drawing property
     DrawNodeType drawNodeType_ = DrawNodeType::PureContainerType;
     static std::atomic<bool> isNeedCallbackNodeChange_;
@@ -2626,30 +2605,9 @@ private:
         bool isInSameWindow = false;
     };
     std::optional<TransitionPairInfo> transitionPairInfo_;
-    struct CommandInfo {
-        CommandInfo()
-            : command_(nullptr), isRenderServiceCommand_(false),
-            followType_(FollowType::NONE), nodeId_(0)
-        {
-        }
-
-        CommandInfo(std::unique_ptr<RSCommand> command, bool isRenderServiceCommand,
-            FollowType followType, NodeId nodeId)
-            : command_(std::move(command)), isRenderServiceCommand_(isRenderServiceCommand),
-            followType_(followType), nodeId_(nodeId)
-        {
-        }
-
-        std::unique_ptr<RSCommand> command_;
-        bool isRenderServiceCommand_;
-        FollowType followType_;
-        NodeId nodeId_;
-    };
-    mutable std::vector<CommandInfo> lazyLoadCommands_;
 
     mutable std::recursive_mutex animationMutex_;
     mutable std::recursive_mutex propertyMutex_;
-    mutable std::recursive_mutex lazyLoadMutex_;
 
     ColorPickerCallback colorPickerCallback_;
 
