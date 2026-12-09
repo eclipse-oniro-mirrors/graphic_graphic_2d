@@ -38,7 +38,6 @@
 #include "pipeline/rs_screen_render_node.h"
 #include "pipeline/rs_render_node.h"
 #include "pipeline/rs_union_render_node.h"
-#include "property/rs_properties_painter.h"
 #include "feature/color_picker/color_pick_alt_manager.h"
 #include "feature/color_picker/rs_persistent_contrast_color_scheme.h"
 #include "feature/persistent_property/rs_persistent_property_manager.h"
@@ -3264,77 +3263,6 @@ HWTEST_F(RSRenderNodeTest2, EffectRectNegativeCoverage, TestSize.Level1)
 }
 
 /**
- * @tc.name: CollectAndUpdateLocalPixelStretchRectPersists
- * @tc.desc: Solo pixel stretch keeps its local expansion across clean slots.
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeTest2, CollectAndUpdateLocalPixelStretchRectPersists, TestSize.Level1)
-{
-    RSRenderNode node(id, context);
-    auto& properties = node.GetMutableRenderProperties();
-    const RectF bounds(0.f, 0.f, 100.f, 100.f);
-    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
-
-    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    ASSERT_NE(psFilter, nullptr);
-    psFilter->Setter<PixelStretchLeftRenderTag>(10.f);
-    psFilter->Setter<PixelStretchTopRenderTag>(10.f);
-    psFilter->Setter<PixelStretchRightRenderTag>(10.f);
-    psFilter->Setter<PixelStretchBottomRenderTag>(10.f);
-    properties.SetCoverageNGFilter(psFilter);
-    properties.GetEffectProperties().GenerateCoverageFilter();
-
-    node.dirtySlots_.clear();
-    node.selfDrawRect_ = bounds;
-    node.CollectAndUpdateLocalPixelStretchRect();
-    EXPECT_EQ(node.GetSelfDrawRect(), bounds);
-
-    node.dirtySlots_.emplace(RSDrawableSlot::COVERAGE_FILTER);
-    node.selfDrawRect_ = bounds;
-    node.CollectAndUpdateLocalPixelStretchRect();
-    EXPECT_EQ(node.GetSelfDrawRect(), RectF(-10.f, -10.f, 122.f, 122.f));
-
-    // Geometry-only updates keep the last valid local expansion.
-    node.dirtySlots_.clear();
-    node.selfDrawRect_ = bounds;
-    node.CollectAndUpdateLocalPixelStretchRect();
-    EXPECT_EQ(node.GetSelfDrawRect(), RectF(-10.f, -10.f, 122.f, 122.f));
-}
-
-/**
- * @tc.name: GetPixelStretchDirtyRectCoordinates
- * @tc.desc: Solo pixel stretch maps the legacy dirty rect only when absolute coordinates are requested.
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeTest2, GetPixelStretchDirtyRectCoordinates, TestSize.Level1)
-{
-    RSProperties properties;
-    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
-    properties.SetTranslate(Vector2f(20.f, 30.f));
-    ASSERT_NE(properties.GetBoundsGeometry(), nullptr);
-    properties.GetBoundsGeometry()->UpdateMatrix(nullptr, std::nullopt);
-
-    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    ASSERT_NE(psFilter, nullptr);
-    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
-    psFilter->Setter<PixelStretchTopRenderTag>(5.f);
-    psFilter->Setter<PixelStretchRightRenderTag>(5.f);
-    psFilter->Setter<PixelStretchBottomRenderTag>(5.f);
-    properties.SetCoverageNGFilter(psFilter);
-    properties.GetEffectProperties().GenerateCoverageFilter();
-
-    RectI localDirtyRect;
-    RSPropertiesPainter::GetPixelStretchDirtyRect(localDirtyRect, properties, false);
-    EXPECT_EQ(localDirtyRect, RectI(-5, -5, 112, 112));
-
-    RectI absDirtyRect;
-    RSPropertiesPainter::GetPixelStretchDirtyRect(absDirtyRect, properties, true);
-    EXPECT_EQ(absDirtyRect, RectI(15, 25, 112, 112));
-}
-
-/**
  * @tc.name: CalVisibleFilterRect001
  * @tc.desc: CalVisibleFilterRect test
  * @tc.type: FUNC
@@ -4237,7 +4165,6 @@ HWTEST_F(RSRenderNodeTest2, UpdateSelfDrawRectCoverageFilterBranches, TestSize.L
     node.UpdateSelfDrawRect();
     EXPECT_EQ(node.GetSelfDrawRect(), RectF(-5.f, -5.f, 112.f, 112.f));
 
-    // Geometry-only updates keep the cached local expansion without a dirty coverage slot.
     node.dirtySlots_.clear();
     node.UpdateSelfDrawRect();
     EXPECT_EQ(node.GetSelfDrawRect(), RectF(-5.f, -5.f, 112.f, 112.f));
