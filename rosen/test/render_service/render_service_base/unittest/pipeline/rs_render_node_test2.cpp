@@ -4335,7 +4335,7 @@ HWTEST_F(RSRenderNodeTest2, UpdateDirtyRegionSurfaceSmallDamageWithCoverageFilte
     surfaceNode->GetRSSurfaceHandler()->buffer_.damageRect = { 5, 5, 10, 10 };
     surfaceNode->SetDirty();
     surfaceNode->UpdateDirtyRegion(dirtyManager, false, clipRect);
-    EXPECT_EQ(surfaceNode->GetOldDirty(), RectI(10, 10, 100, 100));
+    EXPECT_EQ(surfaceNode->oldRectFromRenderProperties_, RectI(10, 10, 100, 100));
 
     // Frame 1 (stable bounds, non-stretch BLUR): oldDirty_ narrows to the mapped damage rect.
     dirtyManager.Clear();
