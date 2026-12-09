@@ -57,6 +57,7 @@ InterpolationFeature RSMultiDisplayFeatureParamParse::ParseInterpolationFeature(
             auto paramN = ExtractPropertyValue("paramN", *node);
             InterpolationParams param;
             if (ParseUnsignedNumber(displayId, param.displayId) &&
+                param.displayId < INVALID_SCREEN_ID &&
                 ParseUnsignedNumber(realWidth, param.realWidth) &&
                 ParseUnsignedNumber(realHeight, param.realHeight) &&
                 ParseUnsignedNumber(paramA, param.paramA) &&
@@ -89,7 +90,7 @@ CrossDomainFeature RSMultiDisplayFeatureParamParse::ParseCrossDomainFeature(xmlN
         if (xmlStrcmp(node->name, reinterpret_cast<const xmlChar*>("params")) == 0) {
             auto displayId = ExtractPropertyValue("displayId", *node);
             ScreenId displayIdValue = 0;
-            if (ParseUnsignedNumber(displayId, displayIdValue)) {
+            if (ParseUnsignedNumber(displayId, displayIdValue) && displayIdValue < INVALID_SCREEN_ID) {
                 featureConfig.params.insert(displayIdValue);
             } else {
                 RS_LOGW("RSMultiDisplayFeature %{public}s CrossDomainFeature param is invalid.", __func__);
