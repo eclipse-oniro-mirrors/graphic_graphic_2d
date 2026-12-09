@@ -114,17 +114,9 @@ public:
         isCardUiFirstOn_ = cardUiFirstSwitch;
     }
 
-    void SetNodeNeedForceUpdateFlag(bool flag)
-    {
-        hasForceUpdateNode_ = flag;
-    }
-
     bool HasForceUpdateNode(ScreenId screenId)
     {
-        if (UNLIKELY(uifirstType_ == UiFirstCcmType::MULTI)) {
-            return hasForceUpdateScreen_.find(screenId) != hasForceUpdateScreen_.end();
-        }
-        return hasForceUpdateNode_;
+        return hasForceUpdateScreen_.find(screenId) != hasForceUpdateScreen_.end();
     }
 
     void MergeOldDirty(NodeId id);
@@ -432,7 +424,6 @@ private:
     std::vector<std::shared_ptr<RSSurfaceRenderNode>> pendingResetWindowCachedNodes_;
 
     std::set<NodeId> collectedCardNodes_;
-    bool hasForceUpdateNode_ = false;
     std::set<ScreenId> hasForceUpdateScreen_;
     // event list
     std::mutex globalFrameEventMutex_;
