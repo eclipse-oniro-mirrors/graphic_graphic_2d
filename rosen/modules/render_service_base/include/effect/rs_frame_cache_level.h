@@ -37,23 +37,16 @@ enum class RSFrameSkipMode : int32_t {
 
 struct RSFrameSkipPolicy {
     RSFrameSkipMode mode = RSFrameSkipMode::NONE;
-    // Expected refresh rate in fps; <= 0 means unset (no rate-based skipping).
     int32_t targetRate = 0;
 };
 
 struct RSPerEffectCachePolicy {
-    // GEFrameCacheStore effect key (filter type + chain index), fixed at sync time;
-    // empty when no matching chained filter.
     std::string key;
     RSFrameSkipPolicy policy {};
 };
 
 struct RSShaderCacheConfig {
-    // Policy of the (last) CONTAINER-level effect.
     RSFrameSkipPolicy containerPolicy {};
-    // One entry per effect in the chain, aligned with the container's filter order.
-    // Empty means CONTAINER mode: RefreshCacheSkipInterval branches on this to refresh
-    // the container-level policy instead of per-effect entries.
     std::vector<RSPerEffectCachePolicy> perEffectPolicies;
 };
 

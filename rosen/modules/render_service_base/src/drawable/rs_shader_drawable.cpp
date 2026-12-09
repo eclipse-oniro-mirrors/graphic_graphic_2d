@@ -64,9 +64,6 @@ void RSShaderDrawable::OnSync()
     auto visualEffectContainer = std::make_shared<Drawing::GEVisualEffectContainer>();
     stagingShader_->AppendToGEContainer(visualEffectContainer);
     visualEffectContainer->UpdateCacheDataFrom(visualEffectContainer_);
-    // The snapshot and the container are republished as a pair within the same OnSync;
-    // OnDraw runs later on the render thread and reads the container together with the
-    // snapshot it was built from.
     cacheConfig_ = stagingShader_->ApplyCacheConfigToGEContainer(visualEffectContainer);
     visualEffectContainer_ = visualEffectContainer;
 
