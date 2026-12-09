@@ -580,7 +580,7 @@ SurfaceError SurfaceImage::OnBufferAvailable()
         std::lock_guard<std::mutex> lockGuard(listenerMutex_);
         OnUpdateBufferAvailableState(true);
         if (listener_ == nullptr) {
-            BLOGE("SurfaceImage::OnBufferAvailable listener is nullptr");
+            BLOGW_LIMIT("SurfaceImage::OnBufferAvailable listener is nullptr");
             return GSERROR_INVALID_OPERATING;
         }
         listener = listener_;
