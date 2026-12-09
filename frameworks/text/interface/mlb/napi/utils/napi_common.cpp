@@ -1461,7 +1461,10 @@ bool GetStartEndParams(napi_env env, napi_value arg, int64_t &start, int64_t &en
         return false;
     }
     bool isEndOk = ConvertFromJsValue(env, tempValue, end);
-    if (!isStartOk || !isEndOk || start < 0 || end < 0 || start > end) {
+    // The second member is not always an end index: Run::getGlyphs/getPositions/getStringIndices/
+    // getAdvances take it as a length, so { start: 10, end: 5 } legitimately means "start at 10, take
+    // 5". Only negative values are rejected here.
+    if (!isStartOk || !isEndOk || start < 0 || end < 0) {
         TEXT_LOGE("Invalid parameter, is start %{public}d, is end %{public}d, start %{public}" PRId64
         ", end %{public}" PRId64, isStartOk, isEndOk, start, end);
         return false;
