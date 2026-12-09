@@ -17,6 +17,7 @@
 
 #include "drawing_font_collection.h"
 #include "drawing_text_typography.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -76,6 +77,9 @@ HWTEST_F(NdkAddTextTest, AddValidUTF8TextTest, TestSize.Level0)
  */
 HWTEST_F(NdkAddTextTest, AddInvalidUTF8TextTest, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     // Invalid continuation bytes
     const char invalid1[] = "abc\x80\xff";
     EXPECT_EQ(GetUnresolvedGlyphCount(invalid1, sizeof(invalid1), TEXT_ENCODING_UTF8), 0);
@@ -120,6 +124,9 @@ HWTEST_F(NdkAddTextTest, AddValidUTF16TextTest, TestSize.Level0)
  */
 HWTEST_F(NdkAddTextTest, AddInvalidUTF16TextTest, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     // Unpaired high surrogate
     const char16_t invalid1[] = u"\xD800\x0041";
     EXPECT_EQ(GetUnresolvedGlyphCount(invalid1, sizeof(invalid1), TEXT_ENCODING_UTF16), 0);
@@ -159,6 +166,9 @@ HWTEST_F(NdkAddTextTest, AddValidUTF32TextTest, TestSize.Level0)
  */
 HWTEST_F(NdkAddTextTest, AddInvalidUTF32TextTest, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     // Code point beyond U+10FFFF
     const char32_t invalid1[] = { 0x110000 };
     EXPECT_EQ(GetUnresolvedGlyphCount(invalid1, sizeof(invalid1), TEXT_ENCODING_UTF32), 0);

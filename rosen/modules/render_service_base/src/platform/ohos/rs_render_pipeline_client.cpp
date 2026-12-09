@@ -602,6 +602,16 @@ bool RSRenderPipelineClient::SetWindowFreezeImmediately(NodeId id, bool isFreeze
     return true;
 }
 
+void RSRenderPipelineClient::SetRenderDelayedCleanupEnabled(bool enabled)
+{
+    auto clientToRenderConnection = RSRenderServiceConnectHub::GetClientToRenderConnection(tokenMaskId_);
+    if (clientToRenderConnection == nullptr) {
+        ROSEN_LOGE("%{public}s clientToRenderConnection_ == nullptr!", __func__);
+        return;
+    }
+    clientToRenderConnection->SetRenderDelayedCleanupEnabled(enabled);
+}
+
 bool RSRenderPipelineClient::TakeSurfaceCaptureWithAllWindows(NodeId id,
     std::shared_ptr<SurfaceCaptureCallback> callback, const RSSurfaceCaptureConfig& captureConfig,
     bool checkDrmAndSurfaceLock)

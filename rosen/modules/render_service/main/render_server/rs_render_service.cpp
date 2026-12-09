@@ -42,6 +42,7 @@
 #include "pipeline/render_thread/rs_uni_render_util.h"
 #include "transaction/rs_client_to_render_connection.h"
 #include "transaction/rs_render_to_service_connection.h"
+#include "delayed_resource/rs_delayed_resource_handler.h"
 
 #include "rs_render_to_composer_connection.h"
 #include "graphic_feature_param_manager.h"
@@ -350,6 +351,21 @@ std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>>
         newConn->RegisterRemoteRefreshCallback();
         newRenderConn->RegisterRemoteRefreshCallback();
     }
+
+    auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(remotePid);
+
+    handler->SetActiveConnectionCheckCallback(
+        [this](pid_t pid) -> bool {
+            std::lock_guard<std::mutex> lock(this->mutex_);
+            auto countIter = this->pidConnectionCounts_.find(pid);
+            return countIter != this->pidConnectionCounts_.end() && countIter->second > 1;
+        });
+
+    auto serviceConn = static_cast<RSClientToServiceConnection*>(newConn.GetRefPtr());
+    serviceConn->SetDelayedResourceHandler(handler);
+    auto renderConn = static_cast<RSClientToRenderConnection*>(newRenderConn.GetRefPtr());
+    renderConn->SetDelayedResourceHandler(handler);
+
     ConnectionEntry tmp;
     std::unique_lock<std::mutex> lock(mutex_);
     // if connections_ has the same token one, replace it.
@@ -441,6 +457,30 @@ std::shared_ptr<HgmContext> RSRenderService::GetHgmContext() const
 void RSRenderService::HandlePowerStatus(ScreenId screenId, ScreenPowerStatus status)
 {
     rsRenderComposerManager_->HandlePowerStatus(screenId, status);
+}
+
+void RSRenderService::TriggerImmediateCleanupForPid(pid_t pid)
+{
+    if (!handler_) {
+        RS_LOGE("RSRenderService::TriggerImmediateCleanupForPid handler_ is nullptr");
+        return;
+    }
+    sptr<RSDelayedResourceHandler> targetHandler;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (const auto& [token, entry] : connections_) {
+            auto serviceConn = static_cast<RSClientToServiceConnection*>(entry.serviceConn.GetRefPtr());
+            if (serviceConn != nullptr && serviceConn->remotePid_ == pid) {
+                targetHandler = serviceConn->delayedResourceHandler_;
+                break;
+            }
+        }
+    }
+    if (targetHandler) {
+        targetHandler->TriggerImmediateCleanup();
+    } else {
+        RS_LOGI("RSRenderService::TriggerImmediateCleanupForPid no handler found for pid=%{public}d", pid);
+    }
 }
 
 sptr<IRemoteObject> RSRenderService::ScreenManagerListener::OnScreenConnected(ScreenId screenId,

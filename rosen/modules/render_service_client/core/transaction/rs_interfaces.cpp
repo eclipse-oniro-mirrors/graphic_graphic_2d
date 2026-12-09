@@ -243,6 +243,13 @@ bool RSInterfaces::SetWatermark(const std::string& name, std::shared_ptr<Media::
 bool RSInterfaces::SetUifirstScale(float scaleFactor)
 {
 #ifdef ROSEN_OHOS
+    if (renderServiceClient_ == nullptr) {
+        return false;
+    }
+    if (std::isnan(scaleFactor)) {
+        ROSEN_LOGE("RSInterfaces::SetUifirstScale invalid scaleFactor:%{public}f", scaleFactor);
+        return false;
+    }
     scaleFactor = std::round(scaleFactor * 100.0f) / 100.0f;
     // scaleFactor must in (0,1]
     if (ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
@@ -1233,6 +1240,20 @@ void RSInterfaces::NotifyScreenSwitched()
     RS_TRACE_NAME("NotifyScreenSwitched");
     ROSEN_LOGI("RSInterfaces::%{public}s", __func__);
     renderServiceClient_->NotifyScreenSwitched();
+}
+
+void RSInterfaces::SetDelayedCleanupEnabled(bool enabled)
+{
+    RS_TRACE_NAME("SetDelayedCleanupEnabled");
+    ROSEN_LOGI("RSInterfaces::%{public}s enabled=%{public}d", __func__, enabled);
+    renderServiceClient_->SetDelayedCleanupEnabled(enabled);
+}
+
+void RSInterfaces::TriggerImmediateCleanup(pid_t targetPid)
+{
+    RS_TRACE_NAME("TriggerImmediateCleanup");
+    ROSEN_LOGI("RSInterfaces::%{public}s targetPid=%{public}d", __func__, static_cast<int>(targetPid));
+    renderServiceClient_->TriggerImmediateCleanup(targetPid);
 }
 
 void RSInterfaces::SetWindowContainer(NodeId nodeId, bool value)

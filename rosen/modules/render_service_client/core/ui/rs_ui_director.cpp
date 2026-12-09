@@ -475,9 +475,7 @@ void RSUIDirector::ReleaseRenderNode()
         if (!baseNode->HasCreateRenderNodeInRS()) {
             return;
         }
-        if (baseNode->GetNodeState() != RSNodeState::LAZY_LOAD) {
-            baseNode->ReleaseInRender();
-        }
+        baseNode->ReleaseInRender();
     });
 }
 

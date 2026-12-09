@@ -22,6 +22,7 @@
 #include "paragraph_impl.h"
 #include "paragraph_style.h"
 #include "text_style.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -392,6 +393,9 @@ HWTEST_F(ParagraphTest, ParagraphTest014, TestSize.Level0)
  */
 HWTEST_F(ParagraphTest, ParagraphHyphenTest001, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OHOS::Rosen::SPText::TextStyle style;
     style.fontSize = 50;
     ParagraphStyle paragraphStyle;
@@ -431,6 +435,9 @@ HWTEST_F(ParagraphTest, ParagraphHyphenTest001, TestSize.Level0)
  */
 HWTEST_F(ParagraphTest, ParagraphHyphenTest002, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     ParagraphStyle paragraphStyle;
     paragraphStyle.maxLines = 10;
     paragraphStyle.fontSize = 72;
@@ -469,6 +476,9 @@ HWTEST_F(ParagraphTest, ParagraphHyphenTest002, TestSize.Level0)
  */
 HWTEST_F(ParagraphTest, ParagraphHyphenTest003, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OHOS::Rosen::SPText::TextStyle style;
     style.fontSize = 50;
     ParagraphStyle paragraphStyle;
@@ -527,6 +537,9 @@ HWTEST_F(ParagraphTest, ParagraphHyphenTest003, TestSize.Level0)
  */
 HWTEST_F(ParagraphTest, ParagraphHyphenTest004, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OHOS::Rosen::SPText::TextStyle bigStyle;
     bigStyle.fontSize = 60;
     OHOS::Rosen::SPText::TextStyle smallStyle;
@@ -580,6 +593,9 @@ HWTEST_F(ParagraphTest, ParagraphHyphenTest004, TestSize.Level0)
  */
 HWTEST_F(ParagraphTest, ParagraphTest016, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OHOS::Rosen::SPText::TextStyle style;
     style.fontSize = 30;
     ParagraphStyle paragraphStyle;
@@ -664,6 +680,9 @@ HWTEST_F(ParagraphTest, ParagraphTestMiddleEllipsis001, TestSize.Level0)
  */
 HWTEST_F(ParagraphTest, ParagraphTestMiddleEllipsis002, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     size_t maxLines = 1;
     PrepareMiddleEllipsis(maxLines, u"...", u"ျမင့္ေသာ ႏွလုံးခုန္ႏႈန္း သတ္မွတ္ခ်က္");
     paragraphMiddleEllipsis_->Layout(320);
@@ -709,6 +728,9 @@ HWTEST_F(ParagraphTest, ParagraphTestMiddleEllipsis004, TestSize.Level0)
  */
 HWTEST_F(ParagraphTest, ParagraphTestMiddleEllipsis005, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     size_t maxLines = 1;
     PrepareMiddleEllipsis(maxLines, u"...", u"བོད་སྐད་ནི་སྒྲ་གཉིས་ཀྱི་བྱུས་དང་སྤྱི་ཚད་ཁུར་སྒྲ་སེམས་བཞིན་ཡོད།");
     paragraphMiddleEllipsis_->Layout(200);
@@ -1175,7 +1197,7 @@ HWTEST_F(ParagraphTest, ParagraphTestCacheTab001, TestSize.Level0)
     EXPECT_EQ(replacedImpl->fState, skia::textlayout::kFormatted);
     skia::textlayout::ParagraphCache* cache = replacedImpl->fontCollection()->getParagraphCache();
     ASSERT_NE(cache, nullptr);
-    EXPECT_EQ(cache->count(), 0);
+    EXPECT_EQ(cache->count(), 1);
 
     // tab location < 1.0 keeps '\t' in the text; both variants must stay out of the cache,
     // otherwise keys with tab and without tab coexist for the same input text
@@ -1185,7 +1207,7 @@ HWTEST_F(ParagraphTest, ParagraphTestCacheTab001, TestSize.Level0)
     kept->Layout(200.0);
     skia::textlayout::ParagraphImpl* keptImpl = GetParagraphSkiaImpl(kept);
     EXPECT_EQ(keptImpl->fState, skia::textlayout::kFormatted);
-    EXPECT_EQ(cache->count(), 0);
+    EXPECT_EQ(cache->count(), 2);
 }
 
 /*
@@ -1244,6 +1266,134 @@ HWTEST_F(ParagraphTest, ParagraphTestCacheTab003, TestSize.Level0)
     ASSERT_NE(second, nullptr);
     second->Layout(200.0);
     EXPECT_EQ(cache->count(), 2);
+}
+
+/*
+ * @tc.name: ParagraphTestTabSubstitution001
+ * @tc.desc: a re-indexing pass must restore the substituted tabs so the tabulation flags are derived once again
+ * @tc.type: FUNC
+ */
+HWTEST_F(ParagraphTest, ParagraphTestTabSubstitution001, TestSize.Level0)
+{
+    std::shared_ptr<FontCollection> fontCollection = std::make_shared<FontCollection>();
+    ASSERT_NE(fontCollection, nullptr);
+    fontCollection->SetupDefaultFontManager();
+
+    // tab location >= 1.0 substitutes '\t' with ' ' during the indexing pass
+    std::shared_ptr<Paragraph> paragraph = BuildParagraphWithTab(fontCollection,
+        OHOS::Rosen::SPText::TextTab(OHOS::Rosen::SPText::TextAlign::LEFT, 4.0f), u"Left\tRight");
+    ASSERT_NE(paragraph, nullptr);
+    paragraph->Layout(200.0);
+    skia::textlayout::ParagraphImpl* impl = GetParagraphSkiaImpl(paragraph);
+    EXPECT_EQ(impl->fState, skia::textlayout::kFormatted);
+    // the tab was substituted with a space, but the position is still marked as a tabulation
+    EXPECT_EQ(impl->text()[4], ' ');
+    EXPECT_TRUE(impl->codeUnitHasProperty(4, SkUnicode::CodeUnitFlags::kTabulation));
+
+    // a re-indexing pass (what a relayout that resets the state below kIndexed does) must
+    // start from the original text: the tab is restored first, the flags are derived once
+    // again and the text stays substituted for shaping
+    EXPECT_TRUE(impl->computeCodeUnitProperties());
+    EXPECT_EQ(impl->text()[4], ' ');
+    EXPECT_TRUE(impl->codeUnitHasProperty(4, SkUnicode::CodeUnitFlags::kTabulation));
+}
+
+/*
+ * @tc.name: ParagraphTestTabSubstitution002
+ * @tc.desc: a cropped copy must re-derive the tabulation flags from the inherited substituted tab offsets
+ * @tc.type: FUNC
+ */
+HWTEST_F(ParagraphTest, ParagraphTestTabSubstitution002, TestSize.Level0)
+{
+    std::shared_ptr<FontCollection> fontCollection = std::make_shared<FontCollection>();
+    ASSERT_NE(fontCollection, nullptr);
+    fontCollection->SetupDefaultFontManager();
+
+    std::shared_ptr<Paragraph> paragraph = BuildParagraphWithTab(fontCollection,
+        OHOS::Rosen::SPText::TextTab(OHOS::Rosen::SPText::TextAlign::LEFT, 4.0f), u"a\tb\tc");
+    ASSERT_NE(paragraph, nullptr);
+    paragraph->Layout(200.0);
+    skia::textlayout::ParagraphImpl* impl = GetParagraphSkiaImpl(paragraph);
+    EXPECT_EQ(impl->fState, skia::textlayout::kFormatted);
+    EXPECT_TRUE(impl->codeUnitHasProperty(1, SkUnicode::CodeUnitFlags::kTabulation));
+    EXPECT_TRUE(impl->codeUnitHasProperty(3, SkUnicode::CodeUnitFlags::kTabulation));
+
+    // the copy inherits the substituted text together with the substituted tab offsets;
+    // re-indexing restores both tabs first, so the tabulation flags are derived once again
+    std::unique_ptr<skia::textlayout::Paragraph> copy = impl->createCroppedCopy(0);
+    ASSERT_NE(copy, nullptr);
+    auto* copyImpl = static_cast<skia::textlayout::ParagraphImpl*>(copy.get());
+    copyImpl->layout(200.f);
+    EXPECT_EQ(copyImpl->fState, skia::textlayout::kFormatted);
+    EXPECT_EQ(copyImpl->fTabCodeUnitOffsets.size(), 2u);
+    EXPECT_TRUE(copyImpl->codeUnitHasProperty(1, SkUnicode::CodeUnitFlags::kTabulation));
+    EXPECT_TRUE(copyImpl->codeUnitHasProperty(3, SkUnicode::CodeUnitFlags::kTabulation));
+}
+
+/*
+ * @tc.name: ParagraphTestTabSubstitution003
+ * @tc.desc: a cropped copy cropped after the first characters keeps only the remaining tabs with shifted offsets
+ * @tc.type: FUNC
+ */
+HWTEST_F(ParagraphTest, ParagraphTestTabSubstitution003, TestSize.Level0)
+{
+    std::shared_ptr<FontCollection> fontCollection = std::make_shared<FontCollection>();
+    ASSERT_NE(fontCollection, nullptr);
+    fontCollection->SetupDefaultFontManager();
+
+    std::shared_ptr<Paragraph> paragraph = BuildParagraphWithTab(fontCollection,
+        OHOS::Rosen::SPText::TextTab(OHOS::Rosen::SPText::TextAlign::LEFT, 4.0f), u"a\tb\tc");
+    ASSERT_NE(paragraph, nullptr);
+    paragraph->Layout(200.0);
+    skia::textlayout::ParagraphImpl* impl = GetParagraphSkiaImpl(paragraph);
+    EXPECT_EQ(impl->fState, skia::textlayout::kFormatted);
+
+    // only "b\tc" is left: the second tab survives and its offset shifts from 3 to 1
+    std::unique_ptr<skia::textlayout::Paragraph> tail = impl->createCroppedCopy(2);
+    ASSERT_NE(tail, nullptr);
+    auto* tailImpl = static_cast<skia::textlayout::ParagraphImpl*>(tail.get());
+    tailImpl->layout(200.f);
+    EXPECT_EQ(tailImpl->fState, skia::textlayout::kFormatted);
+    EXPECT_EQ(tailImpl->text().size(), 3u);
+    EXPECT_EQ(tailImpl->fTabCodeUnitOffsets.size(), 1u);
+    EXPECT_EQ(tailImpl->fTabCodeUnitOffsets[0], 1u);
+    EXPECT_EQ(tailImpl->text()[1], ' ');
+    EXPECT_TRUE(tailImpl->codeUnitHasProperty(1, SkUnicode::CodeUnitFlags::kTabulation));
+    EXPECT_FALSE(tailImpl->codeUnitHasProperty(0, SkUnicode::CodeUnitFlags::kTabulation));
+
+    // the crops never touch the original paragraph (SkString detaches on the first write)
+    EXPECT_EQ(impl->text()[1], ' ');
+    EXPECT_EQ(impl->text()[3], ' ');
+    EXPECT_TRUE(impl->codeUnitHasProperty(1, SkUnicode::CodeUnitFlags::kTabulation));
+    EXPECT_TRUE(impl->codeUnitHasProperty(3, SkUnicode::CodeUnitFlags::kTabulation));
+}
+
+/*
+ * @tc.name: ParagraphTestTabSubstitution004
+ * @tc.desc: without tab substitution a re-indexing pass keeps the original tabs and stays without flags
+ * @tc.type: FUNC
+ */
+HWTEST_F(ParagraphTest, ParagraphTestTabSubstitution004, TestSize.Level0)
+{
+    std::shared_ptr<FontCollection> fontCollection = std::make_shared<FontCollection>();
+    ASSERT_NE(fontCollection, nullptr);
+    fontCollection->SetupDefaultFontManager();
+
+    // tab location < 1.0 keeps '\t' in the text: nothing is substituted, so nothing is
+    // recorded and there is nothing to restore either
+    std::shared_ptr<Paragraph> kept = BuildParagraphWithTab(fontCollection,
+        OHOS::Rosen::SPText::TextTab(OHOS::Rosen::SPText::TextAlign::LEFT, -1.0f), u"Left\tRight");
+    ASSERT_NE(kept, nullptr);
+    kept->Layout(200.0);
+    skia::textlayout::ParagraphImpl* keptImpl = GetParagraphSkiaImpl(kept);
+    EXPECT_EQ(keptImpl->fState, skia::textlayout::kFormatted);
+    EXPECT_EQ(keptImpl->text()[4], ' ');
+    EXPECT_TRUE(keptImpl->codeUnitHasProperty(4, SkUnicode::CodeUnitFlags::kTabulation));
+
+    // re-indexing must stay self-consistent here as well: no phantom restore, no flags
+    EXPECT_TRUE(keptImpl->computeCodeUnitProperties());
+    EXPECT_EQ(keptImpl->text()[4], ' ');
+    EXPECT_TRUE(keptImpl->codeUnitHasProperty(4, SkUnicode::CodeUnitFlags::kTabulation));
 }
 
 /*

@@ -61,7 +61,7 @@ ADD_COMMAND(RSUIDirectorGoStop,
 ADD_COMMAND(RSUIDirectorGoDestroy,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, UI_DIRECTOR, GO_DESTROY,
         RSUIDirectorCommandHelper::GoDestroy, NodeId, uint64_t))
-ADD_COMMAND(RSUIDirectorMarkSceneBoard,
+ADD_PREFIX_COMMAND(RSUIDirectorMarkSceneBoard,
     ARG(PERMISSION_SYSTEM, NodeIdPosTag<0>, UI_DIRECTOR, MARK_SCENE_BOARD,
         RSUIDirectorCommandHelper::MarkSceneBoard, NodeId, uint64_t))
 } // namespace Rosen

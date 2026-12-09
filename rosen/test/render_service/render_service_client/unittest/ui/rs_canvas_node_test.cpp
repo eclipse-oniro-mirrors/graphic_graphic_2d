@@ -3352,6 +3352,8 @@ HWTEST_F(RSCanvasNodeTest, SetBoundsChangedCallbackTest, TestSize.Level1)
 HWTEST_F(RSCanvasNodeTest, CreateRenderNodeForTextureExportSwitch, TestSize.Level1)
 {
     RSCanvasNode::SharedPtr canvasNode = RSCanvasNode::Create();
+    // Texture export switching only happens on a node whose render node already exists.
+    canvasNode->SetNodeState(RSNodeState::ACTIVE);
     canvasNode->CreateRenderNodeForTextureExportSwitch();
     ASSERT_TRUE(RSTransactionProxy::instance_ != nullptr);
 }

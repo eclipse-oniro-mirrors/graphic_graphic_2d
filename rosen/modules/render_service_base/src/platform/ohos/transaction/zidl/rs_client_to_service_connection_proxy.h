@@ -403,6 +403,10 @@ private:
 #endif
     ErrCode SendVideoRateInfo(const std::unordered_map<std::string, std::string>& videoRateInfo) override;
 
+    ErrCode SetDelayedCleanupEnabled(bool isDelayedCleanup) override;
+
+    ErrCode TriggerImmediateCleanup(pid_t targetPid) override;
+
     void RegisterRemoteRefreshCallback() override {};
 
     static inline BrokerDelegator<RSClientToServiceConnectionProxy> delegator_;

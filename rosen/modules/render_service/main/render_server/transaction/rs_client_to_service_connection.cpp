@@ -272,7 +272,11 @@ void RSClientToServiceConnection::RSConnectionDeathRecipient::OnRemoteDied(const
         return;
     }
 
-    rsConn->CleanAll(true);
+    if (rsConn->delayedResourceHandler_ && rsConn->delayedResourceHandler_->IsDelayedCleanupEnabled()) {
+        rsConn->delayedResourceHandler_->OnRemoteDied();
+    } else {
+        rsConn->CleanAll(true);
+    }
 }
 
 RSClientToServiceConnection::RSConnectionRefreshRecipient::RSConnectionRefreshRecipient(
@@ -488,7 +492,7 @@ ErrCode RSClientToServiceConnection::SetUifirstScale(float scaleFactor)
     RS_LOGD("RSClientToServiceConnection::SetUifirstScale scaleFactor:%{public}f", scaleFactor);
     if (renderProcessManagerAgent_ == nullptr) {
         RS_LOGE("%{public}s renderProcessManagerAgent_ is nullptr", __func__);
-        return ERR_INVALID_VALUE;
+        return ERR_NO_INIT;
     }
     auto serviceToRenderConns = renderProcessManagerAgent_->GetServiceToRenderConns();
     if (serviceToRenderConns.size() == 0) {
@@ -2133,7 +2137,6 @@ void RSClientToServiceConnection::ReportGameStateData(GameStateData info)
 
 ErrCode RSClientToServiceConnection::SetCacheEnabledForRotation(bool isEnabled)
 {
-    std::lock_guard<std::mutex> lock(mutex_);
     if (RSSystemProperties::GetCacheEnabledForRotation() == isEnabled) {
         return ERR_OK;
     }
@@ -2823,6 +2826,51 @@ bool RSClientToServiceConnection::ProfilerIsSecureScreen()
 #else
     return false;
 #endif
+}
+
+void RSClientToServiceConnection::SetDelayedResourceHandler(const sptr<RSDelayedResourceHandler>& handler)
+{
+    delayedResourceHandler_ = handler;
+    if (handler) {
+        handler->SetRenderCleanupCallback([weakThis = wptr<RSClientToServiceConnection>(this)]() {
+            sptr<RSClientToServiceConnection> connection = weakThis.promote();
+            if (!connection) {
+                RS_LOGE("RSClientToServiceConnection::SetDelayedResourceHandler connection is nullptr");
+                return;
+            }
+            connection->CleanAll(true);
+        });
+    }
+}
+
+ErrCode RSClientToServiceConnection::SetDelayedCleanupEnabled(bool isDelayedCleanup)
+{
+    if (delayedResourceHandler_) {
+        delayedResourceHandler_->SetDelayedCleanupEnabled(isDelayedCleanup);
+    }
+    return ERR_OK;
+}
+
+ErrCode RSClientToServiceConnection::TriggerImmediateCleanup(pid_t targetPid)
+{
+    if (renderServiceAgent_) {
+        renderServiceAgent_->TriggerImmediateCleanupForPid(targetPid);
+    }
+
+    if (renderProcessManagerAgent_ == nullptr) {
+        RS_LOGE("%{public}s renderProcessManagerAgent_ is nullptr", __func__);
+        return ERR_INVALID_VALUE;
+    }
+    auto serviceToRenderConns = renderProcessManagerAgent_->GetServiceToRenderConns();
+    if (serviceToRenderConns.size() == 0) {
+        RS_LOGE("%{public}s serviceToRenderConns is empty", __func__);
+        return ERR_INVALID_VALUE;
+    }
+
+    for (const auto& conn : serviceToRenderConns) {
+        conn->TriggerImmediateCleanup(targetPid);
+    }
+    return ERR_OK;
 }
 
 void RSClientToServiceConnection::ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type)

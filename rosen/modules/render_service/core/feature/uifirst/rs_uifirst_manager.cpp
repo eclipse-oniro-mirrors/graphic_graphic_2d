@@ -782,8 +782,7 @@ void RSUifirstManager::SyncHDRDisplayParam(std::shared_ptr<DrawableV2::RSSurface
     ScreenId id = screenParams->GetScreenId();
     auto& rsSubThreadCache = drawable->GetRsSubThreadCache();
     rsSubThreadCache.SetHDRPresent(isHdrOn);
-    bool skipColorSpaceConversion = screenParams->GetScreenProperty().GetSkipColorSpaceConversion();
-    rsSubThreadCache.SetSkipColorSpaceConversion(skipColorSpaceConversion);
+    rsSubThreadCache.SetSkipColorSpaceConversion(screenParams->IsSkipColorSpaceConversion());
     bool isScRGBEnable = RSSystemParameters::IsNeedScRGBForP3(screenParams->GetNewColorSpace()) &&
         GetUiFirstSwitch();
     GraphicColorGamut effectiveColorGamut = colorGamut;

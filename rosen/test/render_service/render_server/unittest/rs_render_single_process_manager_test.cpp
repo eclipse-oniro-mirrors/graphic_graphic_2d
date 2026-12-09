@@ -30,6 +30,7 @@
 #include "screen_manager/screen_types.h"
 #include "transaction/rs_client_to_render_connection.h"
 #include "transaction/rs_connect_to_render_process.h"
+#include "hpae_base/rs_hpae_hianimation.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -161,6 +162,8 @@ void RSRenderSingleProcessManagerTest::SetUpTestCase()
 }
 void RSRenderSingleProcessManagerTest::TearDownTestCase()
 {
+    HianimationManager::GetInstance().CloseDevice();
+
     // Clean up RSColorPickerThread GPU references before releasing engine
     auto& colorPickerThread = RSColorPickerThread::Instance();
 #if defined(RS_ENABLE_UNI_RENDER) && (defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK))
@@ -254,5 +257,46 @@ HWTEST_F(RSRenderSingleProcessManagerTest, OnVirtualScreenConnectedTest, TestSiz
     property->Set<ScreenPropertyType::IS_VIRTUAL>(true);
     renderService_.renderProcessManager_->OnVirtualScreenConnected(screenId_, INVALID_SCREEN_ID, property);
     ASSERT_TRUE(renderService_.renderProcessManager_);
+}
+
+/**
+ * @tc.name: GetServiceToRenderConnByPidMatchTest
+ * @tc.desc: Test GetServiceToRenderConnByPid returns connection when pid equals current process pid
+ * @tc.type: FUNC
+ * @tc.require: issueI9KXXE
+ */
+HWTEST_F(RSRenderSingleProcessManagerTest, GetServiceToRenderConnByPidMatchTest, TestSize.Level1)
+{
+    ASSERT_NE(renderService_.renderProcessManager_, nullptr);
+    auto conn = renderService_.renderProcessManager_->GetServiceToRenderConnByPid(getpid());
+    ASSERT_NE(conn, nullptr);
+}
+
+/**
+ * @tc.name: GetServiceToRenderConnByPidMismatchTest
+ * @tc.desc: Test GetServiceToRenderConnByPid returns nullptr when pid does not match current process pid
+ * @tc.type: FUNC
+ * @tc.require: issueI9KXXE
+ */
+HWTEST_F(RSRenderSingleProcessManagerTest, GetServiceToRenderConnByPidMismatchTest, TestSize.Level1)
+{
+    ASSERT_NE(renderService_.renderProcessManager_, nullptr);
+    constexpr pid_t mismatchPid = -3;
+    auto conn = renderService_.renderProcessManager_->GetServiceToRenderConnByPid(mismatchPid);
+    EXPECT_EQ(conn, nullptr);
+}
+
+/**
+ * @tc.name: GetServiceToRenderConnByPidZeroPidTest
+ * @tc.desc: Test GetServiceToRenderConnByPid returns nullptr for pid 0 (init process, never matches)
+ * @tc.type: FUNC
+ * @tc.require: issueI9KXXE
+ */
+HWTEST_F(RSRenderSingleProcessManagerTest, GetServiceToRenderConnByPidZeroPidTest, TestSize.Level1)
+{
+    ASSERT_NE(renderService_.renderProcessManager_, nullptr);
+    constexpr pid_t zeroPid = 0;
+    auto conn = renderService_.renderProcessManager_->GetServiceToRenderConnByPid(zeroPid);
+    EXPECT_EQ(conn, nullptr);
 }
 } // namespace OHOS::Rosen

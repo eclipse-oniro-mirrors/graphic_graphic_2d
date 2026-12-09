@@ -251,6 +251,11 @@ HWTEST_F(RSSubThreadCacheTest, DrawCacheSurfaceTest, TestSize.Level1)
         threadIndex, isUIFirst);
     EXPECT_TRUE(result);
 
+    surfaceDrawable_->GetRsSubThreadCache().cacheCompletedSurfaceInfo_.scaleRatio = 0.5f;
+    result = surfaceDrawable_->GetRsSubThreadCache().DrawCacheSurface(surfaceDrawable_.get(), rscanvas, boundSize,
+        threadIndex, isUIFirst);
+    EXPECT_TRUE(result);
+
     surfaceDrawable_->GetRsSubThreadCache().isOcclusionEnabled_ = false;
     system::SetParameter("debug.graphic.recording.enabled", recordingEnabled);
 #endif
@@ -278,6 +283,16 @@ HWTEST_F(RSSubThreadCacheTest, NeedInitCacheSurfaceTest, TestSize.Level1)
     surfaceDrawable_->GetRsSubThreadCache().cacheSurface_->cachedCanvas_ = std::make_shared<Drawing::Canvas>();
     result = surfaceDrawable_->GetRsSubThreadCache().NeedInitCacheSurface(surfaceParams);
     ASSERT_FALSE(result);
+
+    std::unique_ptr<RSRenderThreadParams> uniParam = std::make_unique<RSRenderThreadParams>();
+    RSRenderThreadParamsManager::Instance().SetRSRenderThreadParams(std::move(uniParam));
+    auto& params = RSUniRenderThread::Instance().GetRSRenderThreadParams();
+    ASSERT_NE(params, nullptr);
+    params->SetUifirstScale(0.5f);
+    surfaceDrawable_->GetRsSubThreadCache().lastScale_ = 1.0f;
+    result = surfaceDrawable_->GetRsSubThreadCache().NeedInitCacheSurface(surfaceParams);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(surfaceDrawable_->GetRsSubThreadCache().lastScale_, 0.5f);
 }
 
 /**

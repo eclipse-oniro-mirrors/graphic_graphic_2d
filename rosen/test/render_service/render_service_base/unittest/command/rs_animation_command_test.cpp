@@ -28,7 +28,7 @@ using namespace testing;
 using namespace testing::ext;
 
 namespace OHOS::Rosen {
-class RSAnimationCommandTest : public testing::Test {
+class RSAnimationCommandBaseTest : public testing::Test {
 public:
     static void SetUpTestCase();
     static void TearDownTestCase();
@@ -43,11 +43,11 @@ protected:
     static inline uint64_t token_;
 };
 
-void RSAnimationCommandTest::SetUpTestCase() {}
-void RSAnimationCommandTest::TearDownTestCase() {}
-void RSAnimationCommandTest::SetUp() {}
-void RSAnimationCommandTest::TearDown() {}
-void RSAnimationCommandTest::TestProcessor(
+void RSAnimationCommandBaseTest::SetUpTestCase() {}
+void RSAnimationCommandBaseTest::TearDownTestCase() {}
+void RSAnimationCommandBaseTest::SetUp() {}
+void RSAnimationCommandBaseTest::TearDown() {}
+void RSAnimationCommandBaseTest::TestProcessor(
     NodeId nodeId, AnimationId animId, uint64_t token, AnimationCallbackEvent event)
 {
     nodeId_ = nodeId;
@@ -55,7 +55,7 @@ void RSAnimationCommandTest::TestProcessor(
     token_ = token;
 }
 
-void RSAnimationCommandTest::TestDestroyInRenderProcessor(
+void RSAnimationCommandBaseTest::TestDestroyInRenderProcessor(
     NodeId nodeId, AnimationId animId, uint64_t token, float fraction, bool isReverseCycle)
 {
     nodeId_ = nodeId;
@@ -68,7 +68,7 @@ void RSAnimationCommandTest::TestDestroyInRenderProcessor(
  * @tc.desc: AnimationFinishCallback test.
  * @tc.type: FUNC
  */
-HWTEST_F(RSAnimationCommandTest, TestRSAnimationCommand001, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, TestRSAnimationCommand001, TestSize.Level1)
 {
     RSContext context;
     NodeId targetId = static_cast<NodeId>(-1);
@@ -88,7 +88,7 @@ HWTEST_F(RSAnimationCommandTest, TestRSAnimationCommand001, TestSize.Level1)
  * @tc.type: FUNC
  * @tc.require: issueI9P2KH
  */
-HWTEST_F(RSAnimationCommandTest, AnimationCallback001, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, AnimationCallback001, TestSize.Level1)
 {
     AnimationCommandHelper::AnimationCallbackProcessor processor = [](
         NodeId nodeId, AnimationId animId, uint64_t token, AnimationCallbackEvent event) {};
@@ -108,7 +108,7 @@ HWTEST_F(RSAnimationCommandTest, AnimationCallback001, TestSize.Level1)
  * @tc.type: FUNC
  * @tc.require: issueI9P2KH
  */
-HWTEST_F(RSAnimationCommandTest, CancelAnimation001, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CancelAnimation001, TestSize.Level1)
 {
     RSContext context;
     NodeId targetId = 1;
@@ -127,7 +127,7 @@ HWTEST_F(RSAnimationCommandTest, CancelAnimation001, TestSize.Level1)
  * @tc.type: FUNC
  * @tc.require: issueIA61E9
  */
-HWTEST_F(RSAnimationCommandTest, InteractiveAnimator001, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, InteractiveAnimator001, TestSize.Level1)
 {
     RSContext context;
     NodeId targetId = 0;
@@ -161,9 +161,8 @@ HWTEST_F(RSAnimationCommandTest, InteractiveAnimator001, TestSize.Level1)
  * @tc.desc: Verify CreateInteractiveAnimatorGroup with startImmediately=false
  * @tc.type: FUNC
  */
-HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup001, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CreateInteractiveAnimatorGroup001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup001 start";
     RSContext context;
     InteractiveImplictAnimatorId groupId = 10001;
     std::vector<std::pair<NodeId, AnimationId>> animations;
@@ -179,8 +178,6 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup001, TestSize.Lev
     auto timeDrivenAnimator = std::static_pointer_cast<RSRenderTimeDrivenGroupAnimator>(animator);
     EXPECT_TRUE(timeDrivenAnimator != nullptr);
     // Animator should not be started (state should be INITIALIZED, not RUNNING)
-
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup001 end";
 }
 
 /**
@@ -188,9 +185,8 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup001, TestSize.Lev
  * @tc.desc: Verify CreateInteractiveAnimatorGroup with startImmediately=true
  * @tc.type: FUNC
  */
-HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup002, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CreateInteractiveAnimatorGroup002, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup002 start";
     RSContext context;
     InteractiveImplictAnimatorId groupId = 10002;
     std::vector<std::pair<NodeId, AnimationId>> animations;
@@ -206,8 +202,6 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup002, TestSize.Lev
     auto timeDrivenAnimator = std::static_pointer_cast<RSRenderTimeDrivenGroupAnimator>(animator);
     EXPECT_TRUE(timeDrivenAnimator != nullptr);
     // Animator should be started (state should be RUNNING)
-
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup002 end";
 }
 
 /**
@@ -215,9 +209,8 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup002, TestSize.Lev
  * @tc.desc: Verify CreateInteractiveAnimatorGroup with empty animations vector
  * @tc.type: FUNC
  */
-HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup003, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CreateInteractiveAnimatorGroup003, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup003 start";
     RSContext context;
     InteractiveImplictAnimatorId groupId = 10003;
     std::vector<std::pair<NodeId, AnimationId>> animations; // Empty
@@ -229,8 +222,6 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup003, TestSize.Lev
 
     auto animator = context.GetInteractiveImplictAnimatorMap().GetInteractiveImplictAnimator(groupId);
     EXPECT_TRUE(animator != nullptr);
-
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup003 end";
 }
 
 /**
@@ -238,9 +229,8 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup003, TestSize.Lev
  * @tc.desc: Verify CreateInteractiveAnimatorGroup with multiple animations
  * @tc.type: FUNC
  */
-HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup004, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CreateInteractiveAnimatorGroup004, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup004 start";
     RSContext context;
     InteractiveImplictAnimatorId groupId = 10004;
     std::vector<std::pair<NodeId, AnimationId>> animations;
@@ -255,8 +245,6 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup004, TestSize.Lev
 
     auto animator = context.GetInteractiveImplictAnimatorMap().GetInteractiveImplictAnimator(groupId);
     EXPECT_TRUE(animator != nullptr);
-
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup004 end";
 }
 
 /**
@@ -264,9 +252,8 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup004, TestSize.Lev
  * @tc.desc: Verify CreateInteractiveAnimatorGroup with different timing protocols
  * @tc.type: FUNC
  */
-HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup005, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CreateInteractiveAnimatorGroup005, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup005 start";
     RSContext context;
     InteractiveImplictAnimatorId groupId = 10005;
     std::vector<std::pair<NodeId, AnimationId>> animations;
@@ -282,8 +269,6 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup005, TestSize.Lev
 
     auto animator = context.GetInteractiveImplictAnimatorMap().GetInteractiveImplictAnimator(groupId);
     EXPECT_TRUE(animator != nullptr);
-
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup005 end";
 }
 
 /**
@@ -291,9 +276,8 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup005, TestSize.Lev
  * @tc.desc: Verify CreateInteractiveAnimatorGroup registers animator in map
  * @tc.type: FUNC
  */
-HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup006, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CreateInteractiveAnimatorGroup006, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup006 start";
     RSContext context;
     InteractiveImplictAnimatorId groupId = 10006;
     std::vector<std::pair<NodeId, AnimationId>> animations;
@@ -308,8 +292,6 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup006, TestSize.Lev
     // Clean up
     AnimationCommandHelper::DestoryInteractiveAnimator(context, groupId);
     EXPECT_TRUE(context.GetInteractiveImplictAnimatorMap().GetInteractiveImplictAnimator(groupId) == nullptr);
-
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup006 end";
 }
 
 /**
@@ -317,9 +299,8 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup006, TestSize.Lev
  * @tc.desc: Verify CreateInteractiveAnimatorGroup covers both startImmediately branches
  * @tc.type: FUNC
  */
-HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup007, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CreateInteractiveAnimatorGroup007, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup007 start";
     RSContext context;
     std::vector<std::pair<NodeId, AnimationId>> animations;
     RSAnimationTimingProtocol timingProtocol;
@@ -336,8 +317,6 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup007, TestSize.Lev
     AnimationCommandHelper::CreateInteractiveAnimatorGroup(context, groupId2, animations, true, timingProtocol);
     auto animator2 = context.GetInteractiveImplictAnimatorMap().GetInteractiveImplictAnimator(groupId2);
     EXPECT_TRUE(animator2 != nullptr);
-
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup007 end";
 }
 
 /**
@@ -345,15 +324,13 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup007, TestSize.Lev
  * @tc.desc: Verify AnimationDestroyInRender with processor set
  * @tc.type: FUNC
  */
-HWTEST_F(RSAnimationCommandTest, AnimationDestroyInRender001, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, AnimationDestroyInRender001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest AnimationDestroyInRender001 start";
     AnimationCommandHelper::SetAnimationDestroyInRenderProcessor(TestDestroyInRenderProcessor);
     RSContext context;
     AnimationCommandHelper::AnimationDestroyInRender(
         context, 1, ANIMATION_ID, 0, 0.5f, false);
     AnimationCommandHelper::SetAnimationDestroyInRenderProcessor(nullptr);
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest AnimationDestroyInRender001 end";
 }
 
 /**
@@ -361,14 +338,12 @@ HWTEST_F(RSAnimationCommandTest, AnimationDestroyInRender001, TestSize.Level1)
  * @tc.desc: Verify AnimationDestroyInRender with null processor
  * @tc.type: FUNC
  */
-HWTEST_F(RSAnimationCommandTest, AnimationDestroyInRender002, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, AnimationDestroyInRender002, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest AnimationDestroyInRender002 start";
     AnimationCommandHelper::SetAnimationDestroyInRenderProcessor(nullptr);
     RSContext context;
     AnimationCommandHelper::AnimationDestroyInRender(
         context, 1, ANIMATION_ID, 0, 0.5f, true);
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest AnimationDestroyInRender002 end";
 }
 
 /**
@@ -376,12 +351,10 @@ HWTEST_F(RSAnimationCommandTest, AnimationDestroyInRender002, TestSize.Level1)
  * @tc.desc: Verify RebuildAnimation with null animation
  * @tc.type: FUNC
  */
-HWTEST_F(RSAnimationCommandTest, RebuildAnimation001, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, RebuildAnimation001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest RebuildAnimation001 start";
     RSContext context;
     AnimationCommandHelper::RebuildAnimation(context, 1, nullptr, 0.5f, false);
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest RebuildAnimation001 end";
 }
 
 /**
@@ -389,9 +362,8 @@ HWTEST_F(RSAnimationCommandTest, RebuildAnimation001, TestSize.Level1)
  * @tc.desc: Verify RebuildAnimation with null node
  * @tc.type: FUNC
  */
-HWTEST_F(RSAnimationCommandTest, RebuildAnimation002, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, RebuildAnimation002, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest RebuildAnimation002 start";
     RSContext context;
     auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
     auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
@@ -399,7 +371,6 @@ HWTEST_F(RSAnimationCommandTest, RebuildAnimation002, TestSize.Level1)
     auto animation = std::make_shared<RSRenderCurveAnimation>(
         ANIMATION_ID, 0, property, property1, property2);
     AnimationCommandHelper::RebuildAnimation(context, 99999, animation, 0.5f, false);
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest RebuildAnimation002 end";
 }
 
 /**
@@ -407,12 +378,10 @@ HWTEST_F(RSAnimationCommandTest, RebuildAnimation002, TestSize.Level1)
  * @tc.desc: Verify SetAnimationDestroyInRenderProcessor sets processor correctly
  * @tc.type: FUNC
  */
-HWTEST_F(RSAnimationCommandTest, SetAnimationDestroyInRenderProcessor001, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, SetAnimationDestroyInRenderProcessor001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest SetAnimationDestroyInRenderProcessor001 start";
     AnimationCommandHelper::SetAnimationDestroyInRenderProcessor(TestDestroyInRenderProcessor);
     AnimationCommandHelper::SetAnimationDestroyInRenderProcessor(nullptr);
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest SetAnimationDestroyInRenderProcessor001 end";
 }
 
 /**
@@ -420,11 +389,11 @@ HWTEST_F(RSAnimationCommandTest, SetAnimationDestroyInRenderProcessor001, TestSi
  * @tc.desc: Verify SetFractionInteractiveAnimator rejects NaN fraction
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, SetFractionInteractiveAnimator001, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, SetFractionInteractiveAnimator001, TestSize.Level1)
 {
     RSContext context;
     InteractiveImplictAnimatorId targetId = (1ULL << 32) | 1;
-    std::vector<std::pair<NodeId, AnimationId>> animations = {{(1ULL << 32) | 1, 1}};
+    std::vector<std::pair<NodeId, AnimationId>> animations = {{(1ULL << 32) | 1, (1ULL << 32) | 1}};
     AnimationCommandHelper::CreateInteractiveAnimator(context, targetId, animations, false);
     auto animator = context.GetInteractiveImplictAnimatorMap().GetInteractiveImplictAnimator(targetId);
     ASSERT_TRUE(animator != nullptr);
@@ -438,11 +407,11 @@ HWTEST_F(RSAnimationCommandTest, SetFractionInteractiveAnimator001, TestSize.Lev
  * @tc.desc: Verify SetFractionInteractiveAnimator rejects positive infinity
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, SetFractionInteractiveAnimator002, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, SetFractionInteractiveAnimator002, TestSize.Level1)
 {
     RSContext context;
     InteractiveImplictAnimatorId targetId = (1ULL << 32) | 1;
-    std::vector<std::pair<NodeId, AnimationId>> animations = {{(1ULL << 32) | 1, 1}};
+    std::vector<std::pair<NodeId, AnimationId>> animations = {{(1ULL << 32) | 1, (1ULL << 32) | 1}};
     AnimationCommandHelper::CreateInteractiveAnimator(context, targetId, animations, false);
     auto animator = context.GetInteractiveImplictAnimatorMap().GetInteractiveImplictAnimator(targetId);
     ASSERT_TRUE(animator != nullptr);
@@ -456,11 +425,11 @@ HWTEST_F(RSAnimationCommandTest, SetFractionInteractiveAnimator002, TestSize.Lev
  * @tc.desc: Verify SetFractionInteractiveAnimator rejects negative infinity
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, SetFractionInteractiveAnimator003, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, SetFractionInteractiveAnimator003, TestSize.Level1)
 {
     RSContext context;
     InteractiveImplictAnimatorId targetId = (1ULL << 32) | 1;
-    std::vector<std::pair<NodeId, AnimationId>> animations = {{(1ULL << 32) | 1, 1}};
+    std::vector<std::pair<NodeId, AnimationId>> animations = {{(1ULL << 32) | 1, (1ULL << 32) | 1}};
     AnimationCommandHelper::CreateInteractiveAnimator(context, targetId, animations, false);
     auto animator = context.GetInteractiveImplictAnimatorMap().GetInteractiveImplictAnimator(targetId);
     ASSERT_TRUE(animator != nullptr);
@@ -474,11 +443,11 @@ HWTEST_F(RSAnimationCommandTest, SetFractionInteractiveAnimator003, TestSize.Lev
  * @tc.desc: Verify SetFractionInteractiveAnimator accepts valid finite fraction
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, SetFractionInteractiveAnimator004, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, SetFractionInteractiveAnimator004, TestSize.Level1)
 {
     RSContext context;
     InteractiveImplictAnimatorId targetId = (1ULL << 32) | 1;
-    std::vector<std::pair<NodeId, AnimationId>> animations = {{(1ULL << 32) | 1, 1}};
+    std::vector<std::pair<NodeId, AnimationId>> animations = {{(1ULL << 32) | 1, (1ULL << 32) | 1}};
     AnimationCommandHelper::CreateInteractiveAnimator(context, targetId, animations, false);
     ASSERT_TRUE(context.GetInteractiveImplictAnimatorMap().GetInteractiveImplictAnimator(targetId) != nullptr);
     AnimationCommandHelper::SetFractionInteractiveAnimator(context, targetId, 0.5f);
@@ -489,11 +458,12 @@ HWTEST_F(RSAnimationCommandTest, SetFractionInteractiveAnimator004, TestSize.Lev
  * @tc.desc: Verify IsAnimationsPidValid returns true when all nodeIds match callerId pid
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, IsAnimationsPidValid001, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, IsAnimationsPidValid001, TestSize.Level1)
 {
     RSContext context;
     InteractiveImplictAnimatorId callerId = (1ULL << 32) | 1;
-    std::vector<std::pair<NodeId, AnimationId>> animations = {{(1ULL << 32) | 1, 1}, {(1ULL << 32) | 2, 2}};
+    std::vector<std::pair<NodeId, AnimationId>> animations = {
+        {(1ULL << 32) | 1, (1ULL << 32) | 1}, {(1ULL << 32) | 2, (1ULL << 32) | 2}};
     bool result = AnimationCommandHelper::IsAnimationsPidValid(context, callerId,
         animations, __PRETTY_FUNCTION__);
     EXPECT_TRUE(result);
@@ -504,7 +474,7 @@ HWTEST_F(RSAnimationCommandTest, IsAnimationsPidValid001, TestSize.Level1)
  * @tc.desc: Verify IsAnimationsPidValid returns false when nodeId pid differs from callerId
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, IsAnimationsPidValid002, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, IsAnimationsPidValid002, TestSize.Level1)
 {
     RSContext context;
     InteractiveImplictAnimatorId callerId = (1ULL << 32) | 1;
@@ -519,7 +489,7 @@ HWTEST_F(RSAnimationCommandTest, IsAnimationsPidValid002, TestSize.Level1)
  * @tc.desc: Verify IsAnimationsPidValid returns true for empty animations
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, IsAnimationsPidValid003, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, IsAnimationsPidValid003, TestSize.Level1)
 {
     RSContext context;
     InteractiveImplictAnimatorId callerId = (1ULL << 32) | 1;
@@ -534,11 +504,12 @@ HWTEST_F(RSAnimationCommandTest, IsAnimationsPidValid003, TestSize.Level1)
  * @tc.desc: Verify IsAnimationsPidValid returns true for mixed pid with mismatch first
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, IsAnimationsPidValid004, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, IsAnimationsPidValid004, TestSize.Level1)
 {
     RSContext context;
     InteractiveImplictAnimatorId callerId = (1ULL << 32) | 1;
-    std::vector<std::pair<NodeId, AnimationId>> animations = {{(2ULL << 32) | 1, 1}, {(1ULL << 32) | 2, 2}};
+    std::vector<std::pair<NodeId, AnimationId>> animations = {
+        {(2ULL << 32) | 1, (2ULL << 32) | 1}, {(1ULL << 32) | 2, (1ULL << 32) | 2}};
     bool result = AnimationCommandHelper::IsAnimationsPidValid(context, callerId,
         animations, __PRETTY_FUNCTION__);
     EXPECT_FALSE(result);
@@ -549,16 +520,49 @@ HWTEST_F(RSAnimationCommandTest, IsAnimationsPidValid004, TestSize.Level1)
  * @tc.desc: Verify IsAnimationsPidValid returns true when cross-pid nodeId is UIExtension
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, IsAnimationsPidValid005, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, IsAnimationsPidValid005, TestSize.Level1)
 {
     RSContext context;
     InteractiveImplictAnimatorId callerId = (1ULL << 32) | 1;
     NodeId uiExtNodeId = (2ULL << 32) | 1;
     context.GetMutableNodeMap().AuthorizeUIExtensionPid(uiExtNodeId, 1, true);
-    std::vector<std::pair<NodeId, AnimationId>> animations = {{uiExtNodeId, 1}};
+    std::vector<std::pair<NodeId, AnimationId>> animations = {{uiExtNodeId, (1ULL << 32) | 1}};
     bool result = AnimationCommandHelper::IsAnimationsPidValid(context, callerId,
         animations, __PRETTY_FUNCTION__);
     EXPECT_TRUE(result);
+}
+
+/**
+ * @tc.name: IsAnimationsPidValid006
+ * @tc.desc: Verify IsAnimationsPidValid returns false when animationId pid differs from callerId
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationCommandBaseTest, IsAnimationsPidValid006, TestSize.Level1)
+{
+    RSContext context;
+    InteractiveImplictAnimatorId callerId = (1ULL << 32) | 1;
+    NodeId nodeId = (1ULL << 32) | 1;
+    AnimationId forgedAnimId = (2ULL << 32) | 1;
+    std::vector<std::pair<NodeId, AnimationId>> animations = {{nodeId, forgedAnimId}};
+    bool result = AnimationCommandHelper::IsAnimationsPidValid(context, callerId,
+        animations, __PRETTY_FUNCTION__);
+    EXPECT_FALSE(result);
+}
+
+/**
+ * @tc.name: IsAnimationsPidValid007
+ * @tc.desc: Verify IsAnimationsPidValid returns false when second entry animationId pid differs
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationCommandBaseTest, IsAnimationsPidValid007, TestSize.Level1)
+{
+    RSContext context;
+    InteractiveImplictAnimatorId callerId = (1ULL << 32) | 1;
+    std::vector<std::pair<NodeId, AnimationId>> animations = {
+        {(1ULL << 32) | 1, (1ULL << 32) | 1}, {(1ULL << 32) | 2, (2ULL << 32) | 2}};
+    bool result = AnimationCommandHelper::IsAnimationsPidValid(context, callerId,
+        animations, __PRETTY_FUNCTION__);
+    EXPECT_FALSE(result);
 }
 
 /**
@@ -566,7 +570,7 @@ HWTEST_F(RSAnimationCommandTest, IsAnimationsPidValid005, TestSize.Level1)
  * @tc.desc: Verify CreateInteractiveAnimator rejects cross-pid animations
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorPidValid001, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CreateInteractiveAnimatorPidValid001, TestSize.Level1)
 {
     RSContext context;
     InteractiveImplictAnimatorId targetId = (1ULL << 32) | 1;
@@ -580,11 +584,11 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorPidValid001, TestSize.
  * @tc.desc: Verify CreateInteractiveAnimator accepts same-pid animations
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorPidValid002, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CreateInteractiveAnimatorPidValid002, TestSize.Level1)
 {
     RSContext context;
     InteractiveImplictAnimatorId targetId = (1ULL << 32) | 1;
-    std::vector<std::pair<NodeId, AnimationId>> animations = {{(1ULL << 32) | 1, 1}};
+    std::vector<std::pair<NodeId, AnimationId>> animations = {{(1ULL << 32) | 1, (1ULL << 32) | 1}};
     AnimationCommandHelper::CreateInteractiveAnimator(context, targetId, animations, false);
     EXPECT_TRUE(context.GetInteractiveImplictAnimatorMap().GetInteractiveImplictAnimator(targetId) != nullptr);
 }
@@ -594,7 +598,7 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorPidValid002, TestSize.
  * @tc.desc: Verify CreateInteractiveAnimatorGroup rejects cross-pid animations
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroupPidValid001, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CreateInteractiveAnimatorGroupPidValid001, TestSize.Level1)
 {
     RSContext context;
     InteractiveImplictAnimatorId groupId = (1ULL << 32) | 1;
@@ -610,11 +614,11 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroupPidValid001, Test
  * @tc.desc: Verify CreateInteractiveAnimatorGroup accepts same-pid animations
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroupPidValid002, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CreateInteractiveAnimatorGroupPidValid002, TestSize.Level1)
 {
     RSContext context;
     InteractiveImplictAnimatorId groupId = (1ULL << 32) | 1;
-    std::vector<std::pair<NodeId, AnimationId>> animations = {{(1ULL << 32) | 1, 1}};
+    std::vector<std::pair<NodeId, AnimationId>> animations = {{(1ULL << 32) | 1, (1ULL << 32) | 1}};
     RSAnimationTimingProtocol timingProtocol;
     AnimationCommandHelper::CreateInteractiveAnimatorGroup(context, groupId,
         animations, false, timingProtocol);
@@ -626,14 +630,14 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroupPidValid002, Test
  * @tc.desc: Verify InteractiveAnimatorAddAnimations rejects cross-pid animations
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, InteractiveAnimatorAddAnimationsPidValid001, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, InteractiveAnimatorAddAnimationsPidValid001, TestSize.Level1)
 {
     RSContext context;
     InteractiveImplictAnimatorId targetId = (1ULL << 32) | 1;
     AnimationCommandHelper::CreateInteractiveAnimator(context, targetId,
-        std::vector<std::pair<NodeId, AnimationId>>{{(1ULL << 32) | 1, 1}}, false);
+        std::vector<std::pair<NodeId, AnimationId>>{{(1ULL << 32) | 1, (1ULL << 32) | 1}}, false);
     ASSERT_TRUE(context.GetInteractiveImplictAnimatorMap().GetInteractiveImplictAnimator(targetId) != nullptr);
-    std::vector<std::pair<NodeId, AnimationId>> crossPidAnimations = {{(2ULL << 32) | 1, 2}};
+    std::vector<std::pair<NodeId, AnimationId>> crossPidAnimations = {{(2ULL << 32) | 1, (2ULL << 32) | 2}};
     AnimationCommandHelper::InteractiveAnimatorAddAnimations(context, targetId, crossPidAnimations);
     EXPECT_TRUE(context.GetInteractiveImplictAnimatorMap().GetInteractiveImplictAnimator(targetId) != nullptr);
 }
@@ -643,14 +647,14 @@ HWTEST_F(RSAnimationCommandTest, InteractiveAnimatorAddAnimationsPidValid001, Te
  * @tc.desc: Verify InteractiveAnimatorAddAnimations accepts same-pid animations
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, InteractiveAnimatorAddAnimationsPidValid002, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, InteractiveAnimatorAddAnimationsPidValid002, TestSize.Level1)
 {
     RSContext context;
     InteractiveImplictAnimatorId targetId = (1ULL << 32) | 1;
     AnimationCommandHelper::CreateInteractiveAnimator(context, targetId,
-        std::vector<std::pair<NodeId, AnimationId>>{{(1ULL << 32) | 1, 1}}, false);
+        std::vector<std::pair<NodeId, AnimationId>>{{(1ULL << 32) | 1, (1ULL << 32) | 1}}, false);
     ASSERT_TRUE(context.GetInteractiveImplictAnimatorMap().GetInteractiveImplictAnimator(targetId) != nullptr);
-    std::vector<std::pair<NodeId, AnimationId>> samePidAnimations = {{(1ULL << 32) | 2, 2}};
+    std::vector<std::pair<NodeId, AnimationId>> samePidAnimations = {{(1ULL << 32) | 2, (1ULL << 32) | 2}};
     AnimationCommandHelper::InteractiveAnimatorAddAnimations(context, targetId, samePidAnimations);
     EXPECT_TRUE(context.GetInteractiveImplictAnimatorMap().GetInteractiveImplictAnimator(targetId) != nullptr);
 }
@@ -660,9 +664,8 @@ HWTEST_F(RSAnimationCommandTest, InteractiveAnimatorAddAnimationsPidValid002, Te
  * @tc.desc: Verify CreateAnimation early returns when AddAnimation fails (duplicate)
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, CreateAnimation001, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CreateAnimation001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateAnimation001 start";
     auto context = std::make_shared<RSContext>();
     NodeId targetId = 1;
     auto node = std::make_shared<RSRenderNode>(targetId, context);
@@ -678,7 +681,6 @@ HWTEST_F(RSAnimationCommandTest, CreateAnimation001, TestSize.Level1)
     EXPECT_TRUE(animation->target_ != nullptr);
     AnimationCommandHelper::CreateAnimation(*context, targetId, animation);
     EXPECT_EQ(node->GetAnimationManager()->GetAnimationsSize(), 1u);
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateAnimation001 end";
 }
 
 /**
@@ -686,7 +688,7 @@ HWTEST_F(RSAnimationCommandTest, CreateAnimation001, TestSize.Level1)
  * @tc.desc: Verify CreateParticleAnimationNG does not attach a particle animation when AddAnimation fails
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, CreateParticleAnimationNGFailedDuplicate001, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CreateParticleAnimationNGFailedDuplicate001, TestSize.Level1)
 {
     auto context = std::make_shared<RSContext>();
     NodeId targetId = 2;
@@ -720,16 +722,14 @@ HWTEST_F(RSAnimationCommandTest, CreateParticleAnimationNGFailedDuplicate001, Te
  * @tc.desc: Verify CreateAnimation with null animation
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, CreateAnimation002, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CreateAnimation002, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateAnimation002 start";
     auto context = std::make_shared<RSContext>();
     NodeId targetId = 1;
     AnimationCommandHelper::CreateAnimation(*context, targetId, nullptr);
     auto node = context->GetNodeMap().GetRenderNode<RSRenderNode>(targetId);
     EXPECT_TRUE(node == nullptr || node->GetAnimationManager() == nullptr ||
         node->GetAnimationManager()->GetAnimationsSize() == 0u);
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateAnimation002 end";
 }
 
 /**
@@ -737,9 +737,8 @@ HWTEST_F(RSAnimationCommandTest, CreateAnimation002, TestSize.Level1)
  * @tc.desc: Verify RebuildAnimation early returns when AddAnimation fails (duplicate)
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, RebuildAnimation003, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, RebuildAnimation003, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest RebuildAnimation003 start";
     auto context = std::make_shared<RSContext>();
     NodeId targetId = 1;
     auto node = std::make_shared<RSRenderNode>(targetId, context);
@@ -754,7 +753,6 @@ HWTEST_F(RSAnimationCommandTest, RebuildAnimation003, TestSize.Level1)
     EXPECT_EQ(node->GetAnimationManager()->GetAnimationsSize(), 1u);
     AnimationCommandHelper::RebuildAnimation(*context, targetId, animation, 0.5f, false);
     EXPECT_EQ(node->GetAnimationManager()->GetAnimationsSize(), 1u);
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest RebuildAnimation003 end";
 }
 
 /**
@@ -762,9 +760,8 @@ HWTEST_F(RSAnimationCommandTest, RebuildAnimation003, TestSize.Level1)
  * @tc.desc: Verify RebuildAnimation succeeds when AddAnimation returns true
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, RebuildAnimation004, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, RebuildAnimation004, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest RebuildAnimation004 start";
     auto context = std::make_shared<RSContext>();
     NodeId targetId = 1;
     auto node = std::make_shared<RSRenderNode>(targetId, context);
@@ -778,7 +775,6 @@ HWTEST_F(RSAnimationCommandTest, RebuildAnimation004, TestSize.Level1)
     ASSERT_TRUE(node->GetAnimationManager() != nullptr);
     EXPECT_EQ(node->GetAnimationManager()->GetAnimationsSize(), 1u);
     EXPECT_TRUE(animation->target_ != nullptr);
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest RebuildAnimation004 end";
 }
 
 /**
@@ -787,9 +783,8 @@ HWTEST_F(RSAnimationCommandTest, RebuildAnimation004, TestSize.Level1)
  *           when called with the same groupId (get-or-create pattern)
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup008, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CreateInteractiveAnimatorGroup008, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup008 start";
     RSContext context;
     InteractiveImplictAnimatorId groupId = 10008;
     RSAnimationTimingProtocol timingProtocol;
@@ -808,7 +803,6 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup008, TestSize.Lev
     auto animator2 = context.GetInteractiveImplictAnimatorMap().GetInteractiveImplictAnimator(groupId);
     EXPECT_TRUE(animator2 != nullptr);
     EXPECT_EQ(animator1.get(), animator2.get());
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup008 end";
 }
 
 /**
@@ -817,9 +811,8 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup008, TestSize.Lev
  *           animator is not a TimeDrivenGroupAnimator (IsTimeDriven guard)
  * @tc.type:FUNC
  */
-HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup009, TestSize.Level1)
+HWTEST_F(RSAnimationCommandBaseTest, CreateInteractiveAnimatorGroup009, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup009 start";
     RSContext context;
     InteractiveImplictAnimatorId groupId = 10009;
     RSAnimationTimingProtocol timingProtocol;
@@ -837,7 +830,5 @@ HWTEST_F(RSAnimationCommandTest, CreateInteractiveAnimatorGroup009, TestSize.Lev
     EXPECT_TRUE(animator != nullptr);
     EXPECT_FALSE(animator->IsTimeDriven());
     EXPECT_EQ(animator.get(), nonTimeDriven.get());
-    GTEST_LOG_(INFO) << "RSAnimationCommandTest CreateInteractiveAnimatorGroup009 end";
 }
-
 } // namespace OHOS::Rosen

@@ -166,6 +166,7 @@ napi_value CreateJsError(napi_env env, int32_t errCode, const std::string& messa
 class UIEffectNapiUtils {
 public:
     static napi_valuetype GetType(napi_env env, napi_value root);
+    static bool IsSystemApp();
     static bool CheckPermission(const std::string& permission);
     static bool CheckNullOrUndefined(napi_env env, napi_value argv, const char* paramName);
 };

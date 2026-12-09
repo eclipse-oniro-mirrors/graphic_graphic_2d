@@ -47,7 +47,7 @@ HWTEST_F(RSSurfaceRenderNodeUtilsTest, IntersectHwcDamageWithTest, TestSize.Leve
     auto node = std::make_shared<RSSurfaceRenderNode>(id, context);
     EXPECT_FALSE(RSSurfaceRenderNodeUtils::IntersectHwcDamageWith(*node, rect));
 
-    node->nodeType_ = RSSurfaceNodeType::SELF_DRAWING_NODE;
+    node->SetSurfaceNodeType(RSSurfaceNodeType::SELF_DRAWING_NODE);
     node->SetHardwareEnabled(true);
     auto tempHandler = node->surfaceHandler_;
     node->surfaceHandler_ = nullptr;

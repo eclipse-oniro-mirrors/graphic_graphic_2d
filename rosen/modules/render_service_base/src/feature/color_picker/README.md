@@ -124,3 +124,29 @@ Main Thread: SendColorPickerCallback() → IPC
                     ↓
 Client: Application callback invoked
 ```
+
+## Debug Dump of the Color Picker Snapshot
+
+Set `persist.rosen.colorpicker.dump.enabled` to `1` to save the snapshot used for color picking as a PNG, so wrong
+contrast colors, unexpected theme switching and GPU readback failures can be analyzed on device.
+
+- file name: `cp_<timeMs>_node<nodeId>_<colorSpace>_<pixelFormat>_<hdr|sdr>.png`, `nodeId` is the RenderService
+  node owning the color picker (`ColorPicker: onDraw nodeId=` in the log)
+- `<colorSpace>` is `srgb`, `srgblinear`, `rgb`, `refimage`, `notype` or `none` (no color space), it records the
+  color space of the drawing surface buffer
+- `<pixelFormat>` is `rgba8888`, `bgra8888`, `rgb565`, `n32`, `rgba1010102` or `other`
+- `<hdr|sdr>` is `hdr` when the pixel format is `rgba1010102`, otherwise `sdr`
+- directory: `/data/service/el0/render_service`, next to the other RenderService debug files
+- the snapshot is the image of the color picker rect taken from the drawing surface, it is dumped on the render
+  thread right after the snapshot is created, so both the accelerated path and the fallback path are covered
+
+This is a debug only feature: when enabled the render thread may be stalled by the PNG encoding and there is no
+rate limit or file rotation, remember to disable it and delete the files after the issue is captured.
+
+```bash
+hdc shell param set persist.rosen.colorpicker.dump.enabled 1
+hdc shell hilog -T OHOS::RS | grep "ColorPicker dump"
+hdc shell ls -l /data/service/el0/render_service | grep cp_
+hdc file recv /data/service/el0/render_service/cp_xxx_node1001_srgb_rgba8888_sdr.png .
+hdc shell param set persist.rosen.colorpicker.dump.enabled 0
+```

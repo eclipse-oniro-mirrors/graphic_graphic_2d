@@ -2478,12 +2478,15 @@ int RSClientToServiceConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_DATA;
                 break;
             }
+            // scaleFactor must in (0,1]
+            if (std::isnan(scaleFactor) || ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
+                ret = ERR_INVALID_DATA;
+                break;
+            }
             ROSEN_LOGD("RSClientToServiceConnectionStub::SetUifirstScale scaleFactor:%{public}f", scaleFactor);
             ret = SetUifirstScale(scaleFactor);
             if (ret != ERR_OK) {
                 RS_LOGE("RSClientToServiceConnectionStub::SetUifirstScale SetUifirstScale failed!");
-                ret = ERR_INVALID_REPLY;
-                break;
             }
             break;
         }
@@ -3585,6 +3588,27 @@ int RSClientToServiceConnectionStub::OnRemoteRequest(
                 RS_LOGE("RSClientToServiceConnectionStub::AVCODEC_VIDEO_GET_RECENT Write status failed!");
                 ret = ERR_INVALID_REPLY;
             }
+            break;
+        }
+        case static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_DELAYED_CLEANUP_ENABLED): {
+            bool isDelayedCleanup = false;
+            if (!data.ReadBool(isDelayedCleanup)) {
+                RS_LOGE(
+                    "RSClientToServiceConnectionStub::OnRemoteRequest SET_DELAYED_CLEANUP_ENABLED read bool failed");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            ret = SetDelayedCleanupEnabled(isDelayedCleanup);
+            break;
+        }
+        case static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::TRIGGER_IMMEDIATE_CLEANUP): {
+            pid_t targetPid { 0 };
+            if (!data.ReadInt32(targetPid)) {
+                RS_LOGE("RSClientToServiceConnectionStub::OnRemoteRequest TRIGGER_IMMEDIATE_CLEANUP read bool failed");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            ret = TriggerImmediateCleanup(targetPid);
             break;
         }
         case static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::PROFILER_SERVICE_OPEN_FILE): {

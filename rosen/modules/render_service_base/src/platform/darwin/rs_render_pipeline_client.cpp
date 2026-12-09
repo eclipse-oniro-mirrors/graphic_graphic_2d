@@ -148,6 +148,10 @@ bool RSRenderPipelineClient::TakeSurfaceCaptureWithAllWindows(NodeId id,
     return true;
 }
 
+void RSRenderPipelineClient::SetRenderDelayedCleanupEnabled(bool enabled)
+{
+}
+
 bool RSRenderPipelineClient::FreezeScreen(NodeId id, bool isFreeze, bool needSync)
 {
     return true;
@@ -342,7 +346,7 @@ bool RSRenderPipelineClient::UnRegisterSurfaceNodeBufferReleaseListener()
     return false;
 }
 
-bool RSRenderPipelineClient::CleanDelegateModeBufferCmd(NodeId id)
+bool RSRenderPipelineClient::CleanDelegateModeBufferCmd(NodeId nodeId)
 {
     return false;
 }

@@ -41,7 +41,7 @@ void RSBufferClearCallbackProxy::OnBufferClear()
     option.SetFlags(MessageOption::TF_ASYNC);
     uint32_t code = static_cast<uint32_t>(RSIBufferClearCallbackInterfaceCode::ON_BUFFER_CLEAR);
     
-    auto  remote = Remote();
+    auto remote = Remote();
     if (remote == nullptr) {
         ROSEN_LOGE("RSBufferClearCallbackProxy::remote is null!");
         return;

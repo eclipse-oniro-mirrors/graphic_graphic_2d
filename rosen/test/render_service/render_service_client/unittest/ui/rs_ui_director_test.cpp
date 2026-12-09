@@ -1901,7 +1901,7 @@ HWTEST_F(RSUIDirectorTest, ReleaseRenderNodeTest001, TestSize.Level1)
  * @tc.name: ReleaseRenderNodeTest002
  * @tc.desc: Test RSUIDirector::ReleaseRenderNode; covers branches:
  *   !HasCreateRenderNodeInRS() -> skip release;
- *   GetNodeState() != LAZY_LOAD -> ReleaseInRender (state becomes INACTIVE);
+ *   HasCreateRenderNodeInRS() -> ReleaseInRender (state becomes INACTIVE);
  * @tc.type:FUNC
  */
 HWTEST_F(RSUIDirectorTest, ReleaseRenderNodeTest002, TestSize.Level1)
@@ -1920,7 +1920,7 @@ HWTEST_F(RSUIDirectorTest, ReleaseRenderNodeTest002, TestSize.Level1)
     director->ReleaseRenderNode();
     EXPECT_EQ(normalNode->GetNodeState(), RSNodeState::ACTIVE);
 
-    // Branch: GetNodeState() != LAZY_LOAD -> ReleaseInRender
+    // Branch: HasCreateRenderNodeInRS() -> ReleaseInRender
     auto activeNode = RSSurfaceNode::Create(c, RSSurfaceNodeType::DEFAULT, true, false,
         director->GetRSUIContext());
     ASSERT_NE(activeNode, nullptr);
@@ -1932,25 +1932,25 @@ HWTEST_F(RSUIDirectorTest, ReleaseRenderNodeTest002, TestSize.Level1)
 /**
  * @tc.name: ReleaseRenderNodeTest003
  * @tc.desc: Test RSUIDirector::ReleaseRenderNode; covers branch:
- *   GetNodeState() == LAZY_LOAD -> skip release;
+ *   GetNodeState() == INACTIVE -> ReleaseInRender keeps the node INACTIVE;
  * @tc.type:FUNC
  */
 HWTEST_F(RSUIDirectorTest, ReleaseRenderNodeTest003, TestSize.Level1)
 {
-    // Branch: GetNodeState() == LAZY_LOAD -> skip release
+    // Branch: GetNodeState() == INACTIVE -> release keeps the node INACTIVE
     auto director = CreateRSUIDirector();
     ASSERT_NE(director, nullptr);
     sptr<IRemoteObject> emptyRemote;
     director->rsUIContext_ = std::make_shared<RSUIContext>(5, emptyRemote);
     director->skipDestroyUIContext_ = false;
     RSSurfaceNodeConfig c;
-    auto lazyNode = RSSurfaceNode::Create(c, RSSurfaceNodeType::DEFAULT, true, false,
+    auto inactiveNode = RSSurfaceNode::Create(c, RSSurfaceNodeType::DEFAULT, true, false,
         director->GetRSUIContext());
-    ASSERT_NE(lazyNode, nullptr);
-    lazyNode->hasCreateRenderNodeInRS_ = true;
-    lazyNode->nodeState_ = RSNodeState::LAZY_LOAD;
+    ASSERT_NE(inactiveNode, nullptr);
+    inactiveNode->hasCreateRenderNodeInRS_ = true;
+    inactiveNode->nodeState_ = RSNodeState::INACTIVE;
     director->ReleaseRenderNode();
-    EXPECT_EQ(lazyNode->GetNodeState(), RSNodeState::LAZY_LOAD);
+    EXPECT_EQ(inactiveNode->GetNodeState(), RSNodeState::INACTIVE);
 }
 
 /**

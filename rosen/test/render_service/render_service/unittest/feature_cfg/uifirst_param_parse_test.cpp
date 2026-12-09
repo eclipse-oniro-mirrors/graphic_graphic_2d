@@ -237,7 +237,7 @@ HWTEST_F(UIFirstParamParseTest, ParseSubThreadFrameRateControlBySceneTest, TestS
 HWTEST_F(UIFirstParamParseTest, GetUIFirstSwitchTypeFrameControlEnabledTest, TestSize.Level1)
 {
     UIFirstParamParse uifirstParamParse;
-    
+
     // Test FrameControlEnabled type
     auto res = uifirstParamParse.GetUIFirstSwitchType("FrameControlEnabled");
     ASSERT_EQ(res, UIFirstSwitchType::FRAME_CONTROL_ENABLED);
@@ -257,7 +257,7 @@ HWTEST_F(UIFirstParamParseTest, ParseUIFirstInternalFrameControlEnabledTest, Tes
     node.xmlChildrenNode = nullptr;
     node.name = reinterpret_cast<const xmlChar*>("FeatureSwitch");
     node.type = XML_ELEMENT_NODE;
-
+        
     xmlAttribute attrVal = CreateXmlAttributeForTest(
         reinterpret_cast<const xmlChar*>("value"),
         reinterpret_cast<const xmlChar*>("true"),
@@ -267,7 +267,7 @@ HWTEST_F(UIFirstParamParseTest, ParseUIFirstInternalFrameControlEnabledTest, Tes
         reinterpret_cast<const xmlChar*>("FrameControlEnabled"),
         &attrVal);
     node.properties = reinterpret_cast<xmlAttrPtr>(&attrName);
-
+        
     auto res = uifirstParamParse.ParseUIFirstInternal(node);
     ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
     ASSERT_EQ(UIFirstParam::IsUIFirstFrameControlEnable(), true);

@@ -99,6 +99,13 @@ public:
         const RSSurfaceCaptureConfig& captureConfig, bool checkDrmAndSurfaceLock,
         RSSurfaceCapturePermissions permissions = RSSurfaceCapturePermissions()) override;
 
+    ErrCode SetRenderDelayedCleanupEnabled(bool isDelayedCleanup) override;
+
+    ErrCode TriggerImmediateCleanup() override
+    {
+        return ERR_OK;
+    }
+
     ErrCode FreezeScreen(NodeId id, bool isFreeze, bool needSync = false) override;
 
     void TakeUICaptureInRange(

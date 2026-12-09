@@ -256,14 +256,34 @@ ani_object AniFilter::SetColorMatrix(ani_env* env, ani_object obj, ani_object ar
 
 static bool GetDoubleProperty(ani_env* env, ani_object obj, const char* name, double& value)
 {
-    ani_double val = 0.0;
-    if (env->Object_GetPropertyByName_Double(obj, name, &val) != ANI_OK) {
+    auto isValid = [](ani_double v) {
+        return std::isfinite(v) &&
+            std::abs(v) <= static_cast<double>(std::numeric_limits<float>::max());
+    };
+    ani_double primitiveVal = 0.0;
+    if (env->Object_GetPropertyByName_Double(obj, name, &primitiveVal) == ANI_OK) {
+        if (!isValid(primitiveVal)) {
+            return false;
+        }
+        value = primitiveVal;
+        return true;
+    }
+    // Optional double fields are boxed references in static ArkTS; read as ref then call toDouble()
+    ani_ref ref {};
+    if (env->Object_GetPropertyByName_Ref(obj, name, &ref) != ANI_OK) {
         return false;
     }
-    if (!std::isfinite(val)) {
+    ani_boolean isUndefined = ANI_TRUE;
+    env->Reference_IsUndefined(ref, &isUndefined);
+    if (isUndefined) {
         return false;
     }
-    value = val;
+    ani_double boxedVal = 0.0;
+    if (env->Object_CallMethodByName_Double(static_cast<ani_object>(ref), "toDouble", ":d", &boxedVal) != ANI_OK ||
+        !isValid(boxedVal)) {
+        return false;
+    }
+    value = boxedVal;
     return true;
 }
 
@@ -286,11 +306,9 @@ static void ParsePoint(ani_env* env, ani_object val, Drawing::PointF& point)
 {
     double x = 0.0;
     double y = 0.0;
-    if (!GetDoubleProperty(env, val, "x", x)) {
-        x = 0.0;
-    }
-    if (!GetDoubleProperty(env, val, "y", y)) {
-        y = 0.0;
+    if (!GetDoubleProperty(env, val, "x", x) || !GetDoubleProperty(env, val, "y", y)) {
+        EFFECT_LOG_E("ParsePoint object property parse fail");
+        return;
     }
     point.Set(static_cast<float>(x), static_cast<float>(y));
 }
@@ -508,10 +526,14 @@ ani_object AniFilter::Outline(ani_env* env, ani_object obj, ani_double outlineWi
         EFFECT_LOG_E("AniFilter Outline GetFilterFromEnv failed");
         return AniEffectKitUtils::CreateAniUndefined(env);
     }
-    if (!std::isfinite(outlineWidth) || outlineWidth < 0.0) {
+    if (!std::isfinite(outlineWidth)) {
         EFFECT_LOG_E("AniFilter Outline outlineWidth is invalid, skip this filter");
         return AniEffectKitUtils::CreateAniObject(
             env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
+    }
+    if (outlineWidth < 0.0) {
+        EFFECT_LOG_I("AniFilter Outline outlineWidth is negative, clamp to 0");
+        outlineWidth = 0.0;
     }
     float width = static_cast<float>(outlineWidth);
     ShadowOptions options = ParseShadowOptions(env, shadowOptions);

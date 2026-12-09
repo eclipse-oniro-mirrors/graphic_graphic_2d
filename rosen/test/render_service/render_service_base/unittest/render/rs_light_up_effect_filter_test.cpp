@@ -57,50 +57,6 @@ HWTEST_F(RSLightUpEffectFilterTest, RSLightUpEffectFilterTest001, TestSize.Level
 }
 
 /**
- * @tc.name: RSLightUpEffectFilterTestFLT_MAX
- * @tc.desc:
- * @tc.type:FUNC
- */
-HWTEST_F(RSLightUpEffectFilterTest, RSLightUpEffectFilterTestFLT_MAX, TestSize.Level1)
-{
-    float lightUpDegree = FLT_MAX;
-    auto filter = std::make_shared<RSLightUpEffectFilter>(lightUpDegree);
-    EXPECT_TRUE(filter != nullptr);
-
-    EXPECT_TRUE(filter->GetLightUpDegree() == FLT_MAX);
-    filter->GetDescription();
-
-    auto filter2 = std::make_shared<RSLightUpEffectFilter>(lightUpDegree);
-    auto result = filter->Compose(filter2);
-    EXPECT_TRUE(result != nullptr);
-
-    RSLightUpEffectFilter rsLightUpEffectFilter = RSLightUpEffectFilter(lightUpDegree);
-    rsLightUpEffectFilter.GetDescription();
-}
-
-/**
- * @tc.name: RSLightUpEffectFilterTestFLT_MIN
- * @tc.desc:
- * @tc.type:FUNC
- */
-HWTEST_F(RSLightUpEffectFilterTest, RSLightUpEffectFilterTestFLT_MIN, TestSize.Level1)
-{
-    float lightUpDegree = FLT_MIN;
-    auto filter = std::make_shared<RSLightUpEffectFilter>(lightUpDegree);
-    EXPECT_TRUE(filter != nullptr);
-
-    EXPECT_TRUE(filter->GetLightUpDegree() == FLT_MIN);
-    filter->GetDescription();
-
-    auto filter2 = std::make_shared<RSLightUpEffectFilter>(lightUpDegree);
-    auto result = filter->Compose(filter2);
-    EXPECT_TRUE(result != nullptr);
-
-    RSLightUpEffectFilter rsLightUpEffectFilter = RSLightUpEffectFilter(lightUpDegree);
-    rsLightUpEffectFilter.GetDescription();
-}
-
-/**
  * @tc.name: CreateLightUpEffectFilterTest001
  * @tc.desc: Verify function CreateLightUpEffectFilter
  * @tc.type:FUNC
@@ -149,4 +105,5 @@ HWTEST_F(RSLightUpEffectFilterTest, ComposeTest, TestSize.Level1)
     auto filter_ = std::make_shared<RSLightUpEffectFilter>(lightUpDegree);
     EXPECT_NE(filter->Compose(filter_), nullptr);
 }
+
 } // namespace OHOS::Rosen

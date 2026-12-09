@@ -21,6 +21,7 @@
 #include "drawing_text_declaration.h"
 #include "gtest/gtest.h"
 #include "txt/platform.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -70,6 +71,9 @@ void NdkRegisterFontIndexTest::TearDown()
 
 void NdkRegisterFontIndexTest::SetUp()
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     fontCollection_ = OH_Drawing_CreateFontCollection();
     ASSERT_NE(fontCollection_, nullptr);
     LoadFontBuffers();

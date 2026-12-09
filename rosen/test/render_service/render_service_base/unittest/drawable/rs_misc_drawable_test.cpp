@@ -2058,7 +2058,10 @@ HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableGetMemorySize, TestSize.L
 {
     DrawableV2::RSBeginBlenderDrawable drawable;
     EXPECT_EQ(drawable.GetStructSize(), sizeof(DrawableV2::RSBeginBlenderDrawable));
-    EXPECT_EQ(drawable.GetMemorySize(), drawable.GetStructSize());
+    // Empty strings still hold SSO capacity, which GetMemorySize always counts.
+    const size_t emptyDescSize = drawable.propertyDescription_.capacity() +
+        drawable.stagingPropertyDescription_.capacity();
+    EXPECT_EQ(drawable.GetMemorySize(), drawable.GetStructSize() + emptyDescSize);
  
     constexpr size_t descLen = 64;
     constexpr size_t stagingDescLen = 32;
@@ -2067,6 +2070,25 @@ HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableGetMemorySize, TestSize.L
     const size_t expected = drawable.GetStructSize() + drawable.propertyDescription_.capacity() +
         drawable.stagingPropertyDescription_.capacity();
     EXPECT_EQ(drawable.GetMemorySize(), expected);
+    EXPECT_GT(drawable.GetMemorySize(), drawable.GetStructSize());
+}
+
+/**
+ * @tc.name: RSCustomModifierDrawableGetMemorySizeNullCmdListSkipped
+ * @tc.desc: Null cmd-list entries in both vectors are skipped; only the vector capacities are counted.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizeNullCmdListSkipped, TestSize.Level1)
+{
+    DrawableV2::RSCustomModifierDrawable drawable(ModifierNG::RSModifierType::INVALID);
+    drawable.drawCmdListVec_.push_back(nullptr);
+    drawable.stagingDrawCmdListVec_.push_back(nullptr);
+    const size_t vecSize = drawable.drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr) +
+        drawable.stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
+ 
+    // No cmd-list object size is added for the null entries.
+    EXPECT_EQ(drawable.GetMemorySize(), drawable.GetStructSize() + vecSize);
     EXPECT_GT(drawable.GetMemorySize(), drawable.GetStructSize());
 }
 

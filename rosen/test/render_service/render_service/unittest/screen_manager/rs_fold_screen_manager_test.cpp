@@ -12,6 +12,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
 #include "gtest/gtest.h"
 #include "gmock/gmock.h"
 #include <parameter.h>
@@ -54,7 +55,6 @@ void RSFoldScreenManagerTest::TearDownTestCase()
     delete rsScreenPreprocessor_;
     delete rsScreenManager_;
 }
-
 void RSFoldScreenManagerTest::SetUp() {}
 void RSFoldScreenManagerTest::TearDown() {}
 
@@ -100,57 +100,38 @@ HWTEST_F(RSFoldScreenManagerTest, GetActiveScreenId_001, TestSize.Level1)
     auto activeScreenId = foldScreenManager_->GetActiveScreenId();
     ASSERT_NE(INVALID_SCREEN_ID, activeScreenId);
 }
-
 /*
  * @tc.name: RegisterSensorCallbackTest001
- * @tc.desc: Test RegisterSensorCallback when hasRegisterSensorCallback_ is true
+ * @tc.desc: Test RegisterSensorCallback
  * @tc.type: FUNC
  * @tc.require: issueIBBM19
  */
 HWTEST_F(RSFoldScreenManagerTest, RegisterSensorCallbackTest001, TestSize.Level1)
 {
+    ASSERT_NE(foldScreenManager_, nullptr);
+    // when hasRegisterSensorCallback_ is true
     foldScreenManager_->hasRegisterSensorCallback_ = true;
     foldScreenManager_->RegisterSensorCallback();
-    ASSERT_NE(foldScreenManager_, nullptr);
-}
-
-/*
- * @tc.name: RegisterSensorCallbackTest002
- * @tc.desc: Test RegisterSensorCallback when hasRegisterSensorCallback_ is false
- * @tc.type: FUNC
- * @tc.require: issueIBBM19
- */
-HWTEST_F(RSFoldScreenManagerTest, RegisterSensorCallbackTest002, TestSize.Level1)
-{
+    // when hasRegisterSensorCallback_ is false
     foldScreenManager_->hasRegisterSensorCallback_ = false;
     foldScreenManager_->RegisterSensorCallback();
-    ASSERT_NE(foldScreenManager_, nullptr);
 }
 
 /*
  * @tc.name: UnRegisterSensorCallbackTest001
- * @tc.desc: Test UnRegisterSensorCallback when hasRegisterSensorCallback_ is false
+ * @tc.desc: Test UnRegisterSensorCallback
  * @tc.type: FUNC
  * @tc.require: issueIBBM19
  */
 HWTEST_F(RSFoldScreenManagerTest, UnRegisterSensorCallbackTest001, TestSize.Level1)
 {
+    ASSERT_NE(foldScreenManager_, nullptr);
+    // when hasRegisterSensorCallback_ is false
     foldScreenManager_->hasRegisterSensorCallback_ = false;
     foldScreenManager_->UnRegisterSensorCallback();
-    ASSERT_NE(foldScreenManager_, nullptr);
-}
-
-/*
- * @tc.name: UnRegisterSensorCallbackTest002
- * @tc.desc: Test UnRegisterSensorCallback when hasRegisterSensorCallback_ is true
- * @tc.type: FUNC
- * @tc.require: issueIBBM19
- */
-HWTEST_F(RSFoldScreenManagerTest, UnRegisterSensorCallbackTest002, TestSize.Level1)
-{
+    // when hasRegisterSensorCallback_ is true
     foldScreenManager_->hasRegisterSensorCallback_ = true;
     foldScreenManager_->UnRegisterSensorCallback();
-    ASSERT_NE(foldScreenManager_, nullptr);
 }
 
 /*
@@ -161,10 +142,11 @@ HWTEST_F(RSFoldScreenManagerTest, UnRegisterSensorCallbackTest002, TestSize.Leve
  */
 HWTEST_F(RSFoldScreenManagerTest, OnBootCompleteTest001, TestSize.Level1)
 {
+    ASSERT_NE(foldScreenManager_, nullptr);
     string key = "bootevent.boot.completed";
     string value = "false";
-    foldScreenManager_->OnBootComplete(key.c_str(), value.c_str(), nullptr);
-    ASSERT_NE(foldScreenManager_, nullptr);
+    void* context = nullptr;
+    foldScreenManager_->OnBootComplete(key.c_str(), value.c_str(), context);
 }
 
 /*
@@ -175,10 +157,11 @@ HWTEST_F(RSFoldScreenManagerTest, OnBootCompleteTest001, TestSize.Level1)
  */
 HWTEST_F(RSFoldScreenManagerTest, OnBootCompleteTest002, TestSize.Level1)
 {
+    ASSERT_NE(foldScreenManager_, nullptr);
     string key = "bootevent.boot.uncompleted";
     string value = "false";
-    foldScreenManager_->OnBootComplete(key.c_str(), value.c_str(), nullptr);
-    ASSERT_NE(foldScreenManager_, nullptr);
+    void* context = nullptr;
+    foldScreenManager_->OnBootComplete(key.c_str(), value.c_str(), context);
 }
 
 /*
@@ -189,10 +172,11 @@ HWTEST_F(RSFoldScreenManagerTest, OnBootCompleteTest002, TestSize.Level1)
  */
 HWTEST_F(RSFoldScreenManagerTest, OnBootCompleteTest003, TestSize.Level1)
 {
+    ASSERT_NE(foldScreenManager_, nullptr);
     string key = "bootevent.boot.uncompleted";
     string value = "true";
-    foldScreenManager_->OnBootComplete(key.c_str(), value.c_str(), nullptr);
-    ASSERT_NE(foldScreenManager_, nullptr);
+    void* context = nullptr;
+    foldScreenManager_->OnBootComplete(key.c_str(), value.c_str(), context);
 }
 
 /*
@@ -203,10 +187,11 @@ HWTEST_F(RSFoldScreenManagerTest, OnBootCompleteTest003, TestSize.Level1)
  */
 HWTEST_F(RSFoldScreenManagerTest, OnBootCompleteTest004, TestSize.Level1)
 {
+    ASSERT_NE(foldScreenManager_, nullptr);
     string key = "bootevent.boot.completed";
     string value = "true";
-    foldScreenManager_->OnBootComplete(key.c_str(), value.c_str(), nullptr);
-    ASSERT_NE(foldScreenManager_, nullptr);
+    void* context = nullptr;
+    foldScreenManager_->OnBootComplete(key.c_str(), value.c_str(), context);
 }
 
 /*
@@ -217,10 +202,11 @@ HWTEST_F(RSFoldScreenManagerTest, OnBootCompleteTest004, TestSize.Level1)
  */
 HWTEST_F(RSFoldScreenManagerTest, OnBootCompleteTest005, TestSize.Level1)
 {
+    ASSERT_NE(foldScreenManager_, nullptr);
     string key = "bootevent.boot.completed";
     string value = "true";
-    foldScreenManager_->OnBootComplete(key.c_str(), value.c_str(), foldScreenManager_);
-    ASSERT_NE(foldScreenManager_, nullptr);
+    void* context = static_cast<void*>(foldScreenManager_);
+    foldScreenManager_->OnBootComplete(key.c_str(), value.c_str(), context);
 }
 
 /*
@@ -231,21 +217,12 @@ HWTEST_F(RSFoldScreenManagerTest, OnBootCompleteTest005, TestSize.Level1)
  */
 HWTEST_F(RSFoldScreenManagerTest, HandlePostureDataTest001, TestSize.Level1)
 {
-    foldScreenManager_->HandlePostureData(nullptr);
     ASSERT_NE(foldScreenManager_, nullptr);
-}
+    foldScreenManager_->HandlePostureData(nullptr);
 
-/*
- * @tc.name: HandlePostureDataTest002
- * @tc.desc: Test HandlePostureData when event isn't nullptr but data is nullptr
- * @tc.type: FUNC
- * @tc.require: issueIBBM19
- */
-HWTEST_F(RSFoldScreenManagerTest, HandlePostureDataTest002, TestSize.Level1)
-{
+    ASSERT_NE(foldScreenManager_, nullptr);
     auto event = std::make_shared<SensorEvent>();
     foldScreenManager_->HandlePostureData(event.get());
-    ASSERT_NE(foldScreenManager_, nullptr);
 }
 
 /*
@@ -256,11 +233,11 @@ HWTEST_F(RSFoldScreenManagerTest, HandlePostureDataTest002, TestSize.Level1)
  */
 HWTEST_F(RSFoldScreenManagerTest, HandlePostureDataTest003, TestSize.Level1)
 {
+    ASSERT_NE(foldScreenManager_, nullptr);
     auto data = std::make_shared<uint8_t>(1000);
     auto event = std::make_shared<SensorEvent>();
     event->data = data.get();
     foldScreenManager_->HandlePostureData(event.get());
-    ASSERT_NE(foldScreenManager_, nullptr);
 }
 
 /*
@@ -271,11 +248,26 @@ HWTEST_F(RSFoldScreenManagerTest, HandlePostureDataTest003, TestSize.Level1)
  */
 HWTEST_F(RSFoldScreenManagerTest, HandlePostureDataTest004, TestSize.Level1)
 {
+    ASSERT_NE(foldScreenManager_, nullptr);
     auto data = std::make_shared<uint8_t>(1000);
     auto event = std::make_shared<SensorEvent>();
     event->data = data.get();
     event->dataLen = sizeof(data);
     foldScreenManager_->HandlePostureData(event.get());
+}
+
+/*
+ * @tc.name: SetExternalScreenIdTest
+ * @tc.desc: Test SetExternalScreenId
+ * @tc.type: FUNC
+ * @tc.require: issueIBBM19
+ */
+HWTEST_F(RSFoldScreenManagerTest, SetExternalScreenIdTest, TestSize.Level1)
+{
     ASSERT_NE(foldScreenManager_, nullptr);
+    foldScreenManager_->externalScreenId_ = INVALID_SCREEN_ID;
+    foldScreenManager_->SetExternalScreenId(0);
+    foldScreenManager_->SetExternalScreenId(0);
+    EXPECT_EQ(foldScreenManager_->externalScreenId_, 0);
 }
 } // namespace OHOS::Rosen

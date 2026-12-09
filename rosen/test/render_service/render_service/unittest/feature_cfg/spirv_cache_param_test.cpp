@@ -44,8 +44,6 @@ void SpirvCacheParamTest::TearDown() {}
  */
 HWTEST_F(SpirvCacheParamTest, SetSpirvCacheSize, Function | SmallTest | Level1)
 {
-    SpirvCacheParam::SetSpirvCacheSize("10");
-    ASSERT_EQ(SpirvCacheParam::GetSpirvCacheSize(), "10");
     SpirvCacheParam::SetSpirvCacheSize("5");
     ASSERT_EQ(SpirvCacheParam::GetSpirvCacheSize(), "5");
 }

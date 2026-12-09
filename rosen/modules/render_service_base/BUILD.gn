@@ -728,7 +728,7 @@ ohos_source_set("render_service_base_src") {
     "opengles:libGLES",
   ]
 
-  if (graphic_2d_feature_rs_enable_uni_render) {
+  if (rosen_is_ohos) {
     external_deps += [ "ability_runtime:ability_manager" ]
   }
 

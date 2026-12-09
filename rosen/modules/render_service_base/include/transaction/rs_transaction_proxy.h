@@ -63,7 +63,7 @@ public:
     void SetFlushEmptyCallback(FlushEmptyCallback flushEmptyCallback)
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        flushEmptyCallback_ = flushEmptyCallback;
+        flushEmptyCallback_ = std::move(flushEmptyCallback);
     }
 
     void SetSyncId(const uint64_t syncId)
@@ -125,6 +125,7 @@ private:
     uint32_t transactionDataIndex_ = 0;
     std::queue<std::string> taskNames_ {};
     std::mutex closeSyncFallBackMutex_;
+    friend class RSRenderServiceConnectHub;
 };
 } // namespace Rosen
 } // namespace OHOS

@@ -258,6 +258,16 @@ public:
         return hasGameScene_;
     }
 
+    void SetDvsyncNeedSkipRsCommitDelay(bool dvsyncNeedSkipRsCommitDelay)
+    {
+        dvsyncNeedSkipRsCommitDelay_ = dvsyncNeedSkipRsCommitDelay;
+    }
+
+    bool GetDvsyncNeedSkipRsCommitDelay() const
+    {
+        return dvsyncNeedSkipRsCommitDelay_;
+    }
+
     void SetHasLppVideo(bool hasLppVideo)
     {
         hasLppVideo_ = hasLppVideo;
@@ -368,7 +378,7 @@ public:
     void SetUifirstScale(float scaleFactor)
     {
         // scaleFactor must in (0,1]
-        if (ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
+        if (std::isnan(scaleFactor) || ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
             uifirstScale_ = 1.0f;
         } else {
             uifirstScale_ = scaleFactor;
@@ -716,6 +726,7 @@ private:
     uint64_t fastComposeTimeStampDiff_ = 0;
     bool hasGameScene_ = false;
     bool hasLppVideo_ = false;
+    bool dvsyncNeedSkipRsCommitDelay_ = false;
     uint32_t defaultScreenRefreshRate_ = 0;
     // RSDirtyRectsDfx dfx
     std::vector<std::string> dfxTargetSurfaceNames_;

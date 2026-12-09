@@ -46,6 +46,7 @@ ohos_unittest("RSDisplayEngineControlStubTest") {
 
   external_deps = [
     "googletest:gtest_main",
+    "hilog:libhilog",
   ]
 
   subsystem_name = "graphic"

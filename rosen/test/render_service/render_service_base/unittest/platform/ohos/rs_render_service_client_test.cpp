@@ -1661,6 +1661,36 @@ HWTEST_F(RSServiceClientTest, SetApsConfigParams_Success, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetUifirstScale001
+ * @tc.desc: Test SetUifirstScale with valid scaleFactor
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceClientTest, SetUifirstScale001, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    float scaleFactor = 0.5f;
+    // not rss calling so return false
+    EXPECT_FALSE(rsClient->SetUifirstScale(scaleFactor));
+    scaleFactor = 1.0f;
+    EXPECT_FALSE(rsClient->SetUifirstScale(scaleFactor));
+}
+ 
+/**
+ * @tc.name: SetUifirstScale002
+ * @tc.desc: Test SetUifirstScale with null connection
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceClientTest, SetUifirstScale002, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    RSRenderServiceConnectHub::Destroy();
+    EXPECT_FALSE(rsClient->SetUifirstScale(0.5f));
+    RSRenderServiceConnectHub::Init();
+}
+
+/**
  * @tc.name: CreateVirtualScreenWithOption001
  * @tc.desc: Test CreateVirtualScreen with RSVirtualScreenOption returns SUCCESS when service is connected
  * @tc.type: FUNC

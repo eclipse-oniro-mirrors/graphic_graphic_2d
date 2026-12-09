@@ -1565,6 +1565,21 @@ public:
     void NotifyScreenSwitched();
 
     /**
+     * @brief Enable or disable delayed resource cleanup for this process.
+     *        When enabled, process death triggers a delayed cleanup instead of immediate release.
+     * @param enabled true to enable delayed cleanup, false to disable.
+     */
+    void SetDelayedCleanupEnabled(bool enabled);
+
+    /**
+     * @brief Cancel any pending delayed cleanup and trigger immediate resource cleanup
+     *        for the specified process.
+     *        This call is idempotent; if cleanup has already executed, it is a no-op.
+     * @param targetPid The pid of the process whose resources should be cleaned up immediately.
+     */
+    void TriggerImmediateCleanup(pid_t targetPid);
+
+    /**
      * @brief Call RequestNextVsync to force refresh one frame with the interface.
      */
     void ForceRefreshOneFrameWithNextVSync();

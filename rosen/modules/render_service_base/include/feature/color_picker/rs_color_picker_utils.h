@@ -19,15 +19,20 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 #include <unordered_set>
 
 #include "common/rs_macros.h"
 #include "common/rs_rect.h"
 #include "draw/color.h"
 #include "image/image.h"
+#include "image/image_info.h"
 #include "platform/ohos/backend/rs_engine_header_ext.h"
 
 namespace OHOS::Rosen {
+namespace Drawing {
+class Surface;
+}
 
 class IColorPickerManager;
 class RSPaintFilterCanvas;
@@ -84,6 +89,45 @@ struct ColorPickerInfo {
  */
 std::unique_ptr<ColorPickerInfo> CreateColorPickerInfo(Drawing::Surface* drawingSurface,
     const std::shared_ptr<Drawing::Image>& snapshot, std::weak_ptr<IColorPickerManager> manager);
+
+/**
+ * @brief Write a color picker dump file.
+ *
+ * @param path The file path to write
+ * @param data The buffer to write
+ * @param size The buffer size in bytes
+ * @return true if the whole buffer is written, false otherwise
+ */
+bool WriteColorPickerDumpFile(const std::string& path, const void* data, size_t size);
+
+/**
+ * @brief Get the color space name used in the dump file name.
+ *
+ * @param colorSpace The color space of the color picker buffer, may be nullptr
+ * @return The short color space name
+ */
+std::string GetDumpColorSpaceName(const std::shared_ptr<Drawing::ColorSpace>& colorSpace);
+
+/**
+ * @brief Get the pixel format name used in the dump file name.
+ *
+ * @param colorType The color type of the color picker buffer
+ * @return The short pixel format name
+ */
+std::string GetDumpPixelFormatName(Drawing::ColorType colorType);
+
+/**
+ * @brief Dump the snapshot used for color picking as a PNG file for debugging.
+ *
+ * @param snapshot The snapshot used for color picking
+ * @param nodeId The RenderService node id owning the color picker
+ * @param enabled Whether the debug dump switch is enabled
+ * @param surface The drawing surface of the color picker buffer
+ * @param dumpDir The directory used to store the dump file, empty means the default RenderService directory
+ * @return true if the dump file is written, false otherwise
+ */
+bool DumpColorPickerSnapshot(const std::shared_ptr<Drawing::Image>& snapshot, NodeId nodeId, bool enabled,
+    Drawing::Surface* surface, const std::string& dumpDir = "");
 
 /**
  * @brief Common implementation for extracting snapshot and scheduling color pick.

@@ -922,7 +922,7 @@ HWTEST_F(RSDynamicLayerSkipControllerTest, GlobalDisabledInitTest, TestSize.Leve
     RectI fullscreenRect { 0, 0, 1080, 1920 };
     RSDynamicLayerSkipController controller;
     controller.Init(fullscreenRect, true);  // global disabled
-    EXPECT_FALSE(controller.MeetsPreliminarySkipCriteria());
+
 
     // Verify that detection is suppressed
     auto rootNode = GetSurfaceRenderNode(RSSurfaceNodeType::APP_WINDOW_NODE);

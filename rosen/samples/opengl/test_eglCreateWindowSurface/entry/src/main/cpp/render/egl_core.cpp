@@ -21,7 +21,7 @@
 #include <algorithm>
 #include "egl_core.h"
 #include "plugin_render.h"
-#include "common.h"
+#include "../common/common.h"
 
 namespace OHOS {
 bool EGLCore::EglContextInit(void *window, int width, int height)

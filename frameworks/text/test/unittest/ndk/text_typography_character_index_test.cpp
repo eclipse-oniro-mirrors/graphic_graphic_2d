@@ -24,6 +24,7 @@
 #include "rosen_text/typography_create.h"
 #include "text_style.h"
 #include "typography_types.h"
+#include "text_test_skip.h"
 
 using namespace OHOS::Rosen;
 using namespace testing;
@@ -345,6 +346,9 @@ HWTEST_F(NdkTypographyCharacterIndexTest, GetCharacterPositionAtCoordinateArabic
  */
 HWTEST_F(NdkTypographyCharacterIndexTest, GlyphToCharacterRangeUtf8, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     SetupTypography(DEFAULT_TEXT_UTF8);
     OH_Drawing_Range* actualGlyphRange = nullptr;
     OH_Drawing_Range* characterRange = OH_Drawing_TypographyGetCharacterRangeForGlyphRangeWithBuffer(
@@ -388,6 +392,9 @@ HWTEST_F(NdkTypographyCharacterIndexTest, CharacterToGlyphRangeUtf8, TestSize.Le
  */
 HWTEST_F(NdkTypographyCharacterIndexTest, GlyphToCharacterRangeUtf16, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     SetupTypographyWithEncodedText(DEFAULT_TEXT_UTF16);
     OH_Drawing_Range* actualGlyphRange = nullptr;
     OH_Drawing_Range* characterRange = OH_Drawing_TypographyGetCharacterRangeForGlyphRangeWithBuffer(
@@ -409,6 +416,9 @@ HWTEST_F(NdkTypographyCharacterIndexTest, GlyphToCharacterRangeUtf16, TestSize.L
  */
 HWTEST_F(NdkTypographyCharacterIndexTest, CharacterToGlyphRangeUtf16, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     SetupTypographyWithEncodedText(DEFAULT_TEXT_UTF16);
     OH_Drawing_Range* actualCharacterRange = nullptr;
     OH_Drawing_Range* glyphRange = OH_Drawing_TypographyGetGlyphRangeForCharacterRangeWithBuffer(

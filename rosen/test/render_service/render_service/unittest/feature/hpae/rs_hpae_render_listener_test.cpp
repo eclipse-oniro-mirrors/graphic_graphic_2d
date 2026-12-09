@@ -6,7 +6,7 @@
  *
  *     http://www.apache.org/licenses/LICENSE-2.0
  *
- * Unless required by applicable law or agreed to in writing, Hardware
+ * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
@@ -46,11 +46,11 @@ HWTEST_F(RSHpaeRenderListenerTest, OnBufferAvailableTest, TestSize.Level1)
     std::shared_ptr<RSSurfaceHandler> surfaceHandler1;
     auto rSHpaeRenderListener1 = RSHpaeRenderListener(surfaceHandler1);
     rSHpaeRenderListener1.OnBufferAvailable();
-
+    
     std::shared_ptr<RSSurfaceHandler> surfaceHandler2 = std::make_shared<RSSurfaceHandler>(0);
     auto rSHpaeRenderListener2 = RSHpaeRenderListener(surfaceHandler2);
     rSHpaeRenderListener2.OnBufferAvailable();
     ASSERT_TRUE(surfaceHandler2->GetAvailableBufferCount() == 1);
 }
 
-} // namesapce OHOS::Rosen
+} // namespace OHOS::Rosen

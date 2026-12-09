@@ -27,6 +27,7 @@
 #include "zidl/rs_client_to_render_connection_stub.h"
 #include "vsync_distributor.h"
 #include "core/rs_render_pipeline_agent.h"
+#include "delayed_resource/rs_delayed_resource_handler.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -51,6 +52,9 @@ public:
     }
 
     void RegisterRemoteRefreshCallback() override;
+
+    void SetDelayedResourceHandler(const sptr<RSDelayedResourceHandler>& handler);
+    pid_t GetRemotePid() const override { return remotePid_; }
 
 private:
     void CleanAll(bool toDelete = false) noexcept;
@@ -113,6 +117,10 @@ private:
 
     ErrCode SetWindowFreezeImmediately(NodeId id, bool isFreeze, sptr<RSISurfaceCaptureCallback> callback,
         const RSSurfaceCaptureConfig& captureConfig, const RSSurfaceCaptureBlurParam& blurParam) override;
+
+    ErrCode SetRenderDelayedCleanupEnabled(bool isDelayedCleanup) override;
+
+    ErrCode TriggerImmediateCleanup() override;
 
     ErrCode TakeSurfaceCaptureWithAllWindows(NodeId id, sptr<RSISurfaceCaptureCallback> callback,
         const RSSurfaceCaptureConfig& captureConfig, bool checkDrmAndSurfaceLock,
@@ -246,6 +254,7 @@ private:
     };
     friend class RSConnectionRefreshRecipient;
     sptr<RSConnectionRefreshRecipient> connRefreshRecipient_;
+    sptr<RSDelayedResourceHandler> delayedResourceHandler_;
 
     class RSApplicationRenderThreadDeathRecipient : public IRemoteObject::DeathRecipient {
     public:

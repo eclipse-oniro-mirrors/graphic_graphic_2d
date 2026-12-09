@@ -93,6 +93,11 @@ void RSRenderServiceAgent::RegisterHgmProcessCallback(HgmProcessCallback hgmProc
     hgmProcessCallback_ = std::move(hgmProcessCallback);
 }
 
+void RSRenderServiceAgent::TriggerImmediateCleanupForPid(pid_t pid)
+{
+    renderService_.TriggerImmediateCleanupForPid(pid);
+}
+
 void RSRenderServiceAgent::HandleGameSceneChanged() const
 {
     if (auto& handler = renderService_.GetGameFrameHandler()) {

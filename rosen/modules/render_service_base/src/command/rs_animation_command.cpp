@@ -348,6 +348,13 @@ bool AnimationCommandHelper::IsAnimationsPidValid(const RSContext& context, Inte
                 funcName, static_cast<int>(callingPid), nodeId);
             return false;
         }
+        pid_t animationPid = ExtractPid(animationId);
+        if (animationPid != callingPid) {
+            ROSEN_LOGE("%{public}s, callingPid [%{public}d] no permission on animation [%{public}" PRIu64 "]"
+                ", animationPid [%{public}d]",
+                funcName, static_cast<int>(callingPid), animationId, static_cast<int>(animationPid));
+            return false;
+        }
     }
     return true;
 }

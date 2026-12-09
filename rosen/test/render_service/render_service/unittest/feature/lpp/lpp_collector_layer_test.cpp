@@ -13,14 +13,14 @@
  * limitations under the License.
  */
 #include <memory>
- 
+
 #include "lpp/render_server/lpp_layer_collector.h"
 #include "gtest/gtest.h"
 #include "rs_surface_layer.h"
- 
+
 using namespace testing;
 using namespace testing::ext;
- 
+
 namespace OHOS::Rosen {
 class LppLayerCollectorTest : public testing::Test {
 public:
@@ -28,21 +28,21 @@ public:
     static void TearDownTestCase() {}
     void SetUp() override;
     void TearDown() override;
- 
+
 private:
     std::shared_ptr<LppLayerCollector> lppLayerCollector_;
 };
- 
+
 void LppLayerCollectorTest::SetUp()
 {
     lppLayerCollector_ = std::make_shared<LppLayerCollector>();
 }
- 
+
 void LppLayerCollectorTest::TearDown()
 {
     lppLayerCollector_ = nullptr;
 }
- 
+
 /**
  * @tc.name: AddLppLayerIdTest001
  * @tc.desc: Test AddLppLayerId when layers length is 0
@@ -52,15 +52,15 @@ void LppLayerCollectorTest::TearDown()
 HWTEST_F(LppLayerCollectorTest, AddLppLayerIdTest001, TestSize.Level1)
 {
     ASSERT_NE(lppLayerCollector_, nullptr);
- 
+
     std::vector<RSLayerPtr> layers;
     lppLayerCollector_->AddLppLayerId(layers);
- 
+
     const std::unordered_set<uint64_t>& lppLayerIds = lppLayerCollector_->GetLppLayerId();
- 
+
     EXPECT_TRUE(lppLayerIds.empty());
 }
- 
+
 /**
  * @tc.name: AddLppLayerIdTest002
  * @tc.desc: Test AddLppLayerId when !isLppLayer
@@ -70,16 +70,16 @@ HWTEST_F(LppLayerCollectorTest, AddLppLayerIdTest001, TestSize.Level1)
 HWTEST_F(LppLayerCollectorTest, AddLppLayerIdTest002, TestSize.Level1)
 {
     ASSERT_NE(lppLayerCollector_, nullptr);
- 
+
     std::vector<RSLayerPtr> layers;
     layers.push_back(nullptr);
- 
+
     lppLayerCollector_->AddLppLayerId(layers);
- 
+
     const std::unordered_set<uint64_t>& lppLayerIds = lppLayerCollector_->GetLppLayerId();
     EXPECT_TRUE(lppLayerIds.empty());
 }
- 
+
 /**
  * @tc.name: AddLppLayerIdTest003
  * @tc.desc: Test AddLppLayerId when isLppLayer == true
@@ -89,7 +89,7 @@ HWTEST_F(LppLayerCollectorTest, AddLppLayerIdTest002, TestSize.Level1)
 HWTEST_F(LppLayerCollectorTest, AddLppLayerIdTest004, TestSize.Level1)
 {
     ASSERT_NE(lppLayerCollector_, nullptr);
- 
+
     std::vector<RSLayerPtr> layers;
     layers.push_back(std::make_shared<RSSurfaceLayer>(0, nullptr));
     uint64_t nodeId = 100;
@@ -99,14 +99,14 @@ HWTEST_F(LppLayerCollectorTest, AddLppLayerIdTest004, TestSize.Level1)
         layer->SetTunnelLayerId(tunnelLayerId);
         layer->SetTunnelLayerProperty(LPP_LAYER_PROPERTY); // Assuming LPP_LAYER_PROPERTY means LPP
     }
- 
+
     lppLayerCollector_->AddLppLayerId(layers);
- 
+
     const std::unordered_set<uint64_t>& lppLayerIds = lppLayerCollector_->GetLppLayerId();
     EXPECT_FALSE(lppLayerIds.empty());
     EXPECT_EQ(lppLayerIds.size(), 1);
 }
- 
+
 /**
  * @tc.name: RemoveLayerIdTest001
  * @tc.desc: Test RemoveLayerId when layers is empty
@@ -119,14 +119,14 @@ HWTEST_F(LppLayerCollectorTest, RemoveLayerIdTest001, TestSize.Level1)
     uint64_t layerId = 100;
     lppLayerCollector_->lppLayerId_.insert(layerId);
     std::vector<RSLayerPtr> layers;
- 
+
     lppLayerCollector_->RemoveLayerId(layers);
- 
+
     const std::unordered_set<uint64_t>& lppLayerIds = lppLayerCollector_->GetLppLayerId();
     EXPECT_FALSE(lppLayerIds.empty());
     EXPECT_TRUE(lppLayerIds.find(layerId) != lppLayerIds.end());
 }
- 
+
 /**
  * @tc.name: RemoveLayerIdTest002
  * @tc.desc: Test RemoveLayerId when layers contain non-LPP layers
@@ -136,19 +136,19 @@ HWTEST_F(LppLayerCollectorTest, RemoveLayerIdTest001, TestSize.Level1)
 HWTEST_F(LppLayerCollectorTest, RemoveLayerIdTest002, TestSize.Level1)
 {
     ASSERT_NE(lppLayerCollector_, nullptr);
- 
+
     uint64_t layerId = 100;
     lppLayerCollector_->lppLayerId_.insert(layerId);
     std::vector<RSLayerPtr> layers;
     layers.push_back(nullptr);
- 
+
     lppLayerCollector_->RemoveLayerId(layers);
- 
+
     const std::unordered_set<uint64_t>& lppLayerIds = lppLayerCollector_->GetLppLayerId();
     EXPECT_FALSE(lppLayerIds.empty());
     EXPECT_TRUE(lppLayerIds.find(layerId) != lppLayerIds.end());
 }
- 
+
 /**
  * @tc.name: RemoveLayerIdTest003
  * @tc.desc: Test RemoveLayerId when layers contain LPP layers
@@ -158,7 +158,7 @@ HWTEST_F(LppLayerCollectorTest, RemoveLayerIdTest002, TestSize.Level1)
 HWTEST_F(LppLayerCollectorTest, RemoveLayerIdTest003, TestSize.Level1)
 {
     ASSERT_NE(lppLayerCollector_, nullptr);
- 
+
     uint64_t layerId = 100;
     uint64_t tunnelLayerId = 101;
     lppLayerCollector_->lppLayerId_.insert(layerId);
@@ -167,9 +167,9 @@ HWTEST_F(LppLayerCollectorTest, RemoveLayerIdTest003, TestSize.Level1)
     layers[0]->SetNodeId(layerId);
     layers[0]->SetTunnelLayerId(tunnelLayerId);
     layers[0]->SetTunnelLayerProperty(LPP_LAYER_PROPERTY); // Assuming LPP_LAYER_PROPERTY means LPP
- 
+
     lppLayerCollector_->RemoveLayerId(layers);
- 
+
     const std::unordered_set<uint64_t>& lppLayerIds = lppLayerCollector_->GetLppLayerId();
     EXPECT_TRUE(lppLayerIds.empty());
     EXPECT_TRUE(lppLayerIds.find(layerId) == lppLayerIds.end());
