@@ -301,29 +301,46 @@ HWTEST_F(RSNodeGetShowingPropertiesAndCancelAnimationTest, IsCallingPidValid001,
     RSContext context;
     uint64_t timeoutNS = 0;
     RSNodeGetShowingPropertiesAndCancelAnimation animation(timeoutNS);
-    NodeId nodeId = 0;
-    PropertyId propertyId = 0;
     auto renderProperty = std::make_shared<RSRenderProperty<bool>>();
-    std::vector<AnimationId> animationIds = { 0 };
-    std::pair<std::pair<NodeId, PropertyId>, std::pair<std::shared_ptr<RSRenderPropertyBase>, std::vector<AnimationId>>>
-        newEntry(std::make_pair(nodeId, propertyId), std::make_pair(renderProperty, animationIds));
-    animation.propertiesMap_.insert(newEntry);
-    EXPECT_TRUE(animation.IsCallingPidValid(0, context.GetNodeMap()));
-    EXPECT_FALSE(animation.IsCallingPidValid(1, context.GetNodeMap()));
-
     pid_t pid = 1;
-    nodeId = (static_cast<NodeId>(pid) << 32) | 1;
-    propertyId = 1;
+    NodeId nodeId = (static_cast<NodeId>(pid) << 32) | 1;
+    PropertyId propertyId = 1;
+    std::vector<AnimationId> animationIds = { (static_cast<AnimationId>(pid) << 32) | 1 };
+    animation.propertiesMap_.insert(std::make_pair(
+        std::make_pair(nodeId, propertyId), std::make_pair(renderProperty, animationIds)));
+    EXPECT_TRUE(animation.IsCallingPidValid(pid, context.GetNodeMap()));
+    EXPECT_FALSE(animation.IsCallingPidValid(0, context.GetNodeMap()));
+
+    NodeId hostNodeId = (2ULL << 32) | 1;
+    std::vector<AnimationId> guestAnimIds = { (static_cast<AnimationId>(pid) << 32) | 2 };
+    animation.propertiesMap_.insert(std::make_pair(
+        std::make_pair(hostNodeId, propertyId), std::make_pair(renderProperty, guestAnimIds)));
+    EXPECT_FALSE(animation.IsCallingPidValid(pid, context.GetNodeMap()));
+    EXPECT_TRUE(context.nodeMap.AuthorizeUIExtensionPid(hostNodeId, pid, true));
+    EXPECT_TRUE(animation.IsCallingPidValid(pid, context.GetNodeMap()));
+    EXPECT_FALSE(animation.IsCallingPidValid(0, context.GetNodeMap()));
+}
+
+/**
+ * @tc.name: IsCallingPidValid002
+ * @tc.desc: Verify IsCallingPidValid returns false when animationId pid differs from caller
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeGetShowingPropertiesAndCancelAnimationTest, IsCallingPidValid002, TestSize.Level1)
+{
+    RSContext context;
+    uint64_t timeoutNS = 0;
+    RSNodeGetShowingPropertiesAndCancelAnimation animation(timeoutNS);
+    pid_t pid = 1;
+    NodeId nodeId = (static_cast<NodeId>(pid) << 32) | 1;
+    PropertyId propertyId = 1;
+    auto renderProperty = std::make_shared<RSRenderProperty<bool>>();
+    AnimationId forgedAnimId = (2ULL << 32) | 1;
+    std::vector<AnimationId> animationIds = { forgedAnimId };
     std::pair<std::pair<NodeId, PropertyId>, std::pair<std::shared_ptr<RSRenderPropertyBase>, std::vector<AnimationId>>>
         entry(std::make_pair(nodeId, propertyId), std::make_pair(renderProperty, animationIds));
     animation.propertiesMap_.insert(entry);
-    animation.Process(context);
-    EXPECT_FALSE(animation.IsCallingPidValid(0, context.GetNodeMap()));
-    EXPECT_FALSE(animation.IsCallingPidValid(1, context.GetNodeMap()));
-
-    EXPECT_TRUE(context.nodeMap.AuthorizeUIExtensionPid(0, 1, true));
-    EXPECT_FALSE(animation.IsCallingPidValid(0, context.GetNodeMap()));
-    EXPECT_TRUE(animation.IsCallingPidValid(1, context.GetNodeMap()));
+    EXPECT_FALSE(animation.IsCallingPidValid(pid, context.GetNodeMap()));
 }
 
 /**
