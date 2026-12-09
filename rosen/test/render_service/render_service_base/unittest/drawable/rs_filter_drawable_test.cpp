@@ -1651,8 +1651,8 @@ HWTEST_F(RSFilterDrawableTest, CoverageFilterClipRectsOnNarrowSurface, TestSize.
     Drawing::Rect rect(0.f, 0.f, 100.f, 100.f);
     Drawing::RectI snapshotRect;
     Drawing::RectI drawRect;
-    ASSERT_TRUE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, rect, drawable.renderFilter_, snapshotRect, drawRect));
+    ASSERT_TRUE(DrawableV2::RSEffectDrawableUtils::ApplyCoverageFilterRects(
+        canvas.get(), &rect, drawable.renderFilter_, snapshotRect, drawRect));
 
     EXPECT_EQ(drawRect.GetRight(), 105);
     EXPECT_EQ(snapshotRect.GetRight(), 99);
@@ -1686,8 +1686,8 @@ HWTEST_F(RSFilterDrawableTest, CoverageFilterKeepsClipColumn, TestSize.Level1)
     Drawing::Rect rect(0.f, 0.f, 100.f, 100.f);
     Drawing::RectI snapshotRect;
     Drawing::RectI drawRect;
-    ASSERT_TRUE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, rect, drawable.renderFilter_, snapshotRect, drawRect));
+    ASSERT_TRUE(DrawableV2::RSEffectDrawableUtils::ApplyCoverageFilterRects(
+        canvas.get(), &rect, drawable.renderFilter_, snapshotRect, drawRect));
 
     EXPECT_EQ(drawRect.GetRight(), snapshotRect.GetRight());
     EXPECT_EQ(snapshotRect.GetRight(), 79);
@@ -1751,8 +1751,8 @@ HWTEST_F(RSFilterDrawableTest, CoverageFilterRightStretchKeepsLastVisibleColumn,
     Drawing::Rect rect(0.f, 0.f, 100.f, 100.f);
     Drawing::RectI snapshotRect;
     Drawing::RectI drawRect;
-    ASSERT_TRUE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, rect, drawable.renderFilter_, snapshotRect, drawRect));
+    ASSERT_TRUE(DrawableV2::RSEffectDrawableUtils::ApplyCoverageFilterRects(
+        canvas.get(), &rect, drawable.renderFilter_, snapshotRect, drawRect));
 
     EXPECT_EQ(drawRect.GetRight(), 80);
     EXPECT_EQ(snapshotRect.GetRight(), 79);
@@ -1789,8 +1789,8 @@ HWTEST_F(RSFilterDrawableTest, CoverageFilterKeepsSubpixelBandUnderScale, TestSi
     Drawing::Rect rect(0.f, 0.f, 100.f, 100.f);
     Drawing::RectI snapshotRect;
     Drawing::RectI drawRect;
-    ASSERT_TRUE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, rect, drawable.renderFilter_, snapshotRect, drawRect));
+    ASSERT_TRUE(DrawableV2::RSEffectDrawableUtils::ApplyCoverageFilterRects(
+        canvas.get(), &rect, drawable.renderFilter_, snapshotRect, drawRect));
 
     EXPECT_EQ(drawRect.GetRight(), 801);
     EXPECT_EQ(snapshotRect.GetRight(), 799);
@@ -1819,10 +1819,11 @@ HWTEST_F(RSFilterDrawableTest, CoverageFilterUsesClippedBoundsForFractionalTrans
     constexpr float origin = 99.7f;
     canvas->Translate(origin, origin);
     const auto parentClip = canvas->GetDeviceClipBounds();
+    Drawing::Rect rect(0.f, 0.f, 200.6f, 200.6f);
     Drawing::RectI snapshot;
     Drawing::RectI draw;
-    ASSERT_TRUE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(0.f, 0.f, 200.6f, 200.6f), filter, snapshot, draw));
+    ASSERT_TRUE(DrawableV2::RSEffectDrawableUtils::ApplyCoverageFilterRects(
+        canvas.get(), &rect, filter, snapshot, draw));
     EXPECT_EQ(snapshot, Drawing::RectI(100, 100, 299, 299));
     EXPECT_EQ(draw, Drawing::RectI(80, 80, 299, 299));
     EXPECT_EQ(canvas->GetDeviceClipBounds(), parentClip);
@@ -1835,13 +1836,6 @@ HWTEST_F(RSFilterDrawableTest, CoverageFilterUsesClippedBoundsForFractionalTrans
  */
 HWTEST_F(RSFilterDrawableTest, CoverageStretchRejectsSingularMatrix, TestSize.Level1)
 {
-    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    ASSERT_NE(psFilter, nullptr);
-    psFilter->Setter<PixelStretchRightRenderTag>(10.f);
-    auto filter = std::make_shared<RSDrawingFilter>();
-    filter->SetNGRenderFilter(psFilter);
-
     auto surface = Drawing::Surface::MakeRasterN32Premul(100, 100);
     ASSERT_NE(surface, nullptr);
     auto canvas = surface->GetCanvas();
@@ -1850,7 +1844,7 @@ HWTEST_F(RSFilterDrawableTest, CoverageStretchRejectsSingularMatrix, TestSize.Le
     Drawing::RectI snapshot;
     Drawing::RectI draw;
     EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(0, 0, 60, 60), filter, snapshot, draw));
+        *canvas, Drawing::Rect(0, 0, 60, 60), Vector4f(0.f, 0.f, 10.f, 0.f), snapshot, draw));
     EXPECT_TRUE(snapshot.IsEmpty());
     EXPECT_TRUE(draw.IsEmpty());
 }
@@ -1862,13 +1856,6 @@ HWTEST_F(RSFilterDrawableTest, CoverageStretchRejectsSingularMatrix, TestSize.Le
  */
 HWTEST_F(RSFilterDrawableTest, CoverageStretchRejectsFullyClippedSnapshot, TestSize.Level1)
 {
-    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    ASSERT_NE(psFilter, nullptr);
-    psFilter->Setter<PixelStretchRightRenderTag>(10.f);
-    auto filter = std::make_shared<RSDrawingFilter>();
-    filter->SetNGRenderFilter(psFilter);
-
     auto surface = Drawing::Surface::MakeRasterN32Premul(100, 100);
     ASSERT_NE(surface, nullptr);
     auto canvas = surface->GetCanvas();
@@ -1878,7 +1865,7 @@ HWTEST_F(RSFilterDrawableTest, CoverageStretchRejectsFullyClippedSnapshot, TestS
     Drawing::RectI snapshot;
     Drawing::RectI draw;
     EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(40, 40, 60, 60), filter, snapshot, draw));
+        *canvas, Drawing::Rect(40, 40, 60, 60), Vector4f(0.f, 0.f, 10.f, 0.f), snapshot, draw));
     EXPECT_TRUE(snapshot.IsEmpty());
     EXPECT_TRUE(draw.IsEmpty());
     EXPECT_EQ(canvas->GetDeviceClipBounds(), parentClip);
@@ -1901,10 +1888,11 @@ HWTEST_F(RSFilterDrawableTest, CoverageStretchRejectsOverflowingPercentBand, Tes
     ASSERT_NE(surface, nullptr);
     auto canvas = surface->GetCanvas();
     ASSERT_NE(canvas, nullptr);
+    Drawing::Rect rect(0, 0, 60, 60);
     Drawing::RectI snapshot;
     Drawing::RectI draw;
-    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(0, 0, 60, 60), filter, snapshot, draw));
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::ApplyCoverageFilterRects(
+        canvas.get(), &rect, filter, snapshot, draw));
     EXPECT_TRUE(snapshot.IsEmpty());
     EXPECT_TRUE(draw.IsEmpty());
 }
@@ -1929,10 +1917,11 @@ HWTEST_F(RSFilterDrawableTest, CoverageStretchInKeepsOutputInsideSnapshot, TestS
     ASSERT_NE(canvas, nullptr);
     canvas->ClipRect(Drawing::Rect(10, 10, 50, 50), Drawing::ClipOp::INTERSECT, false);
     const auto parentClip = canvas->GetDeviceClipBounds();
+    Drawing::Rect rect(0, 0, 60, 60);
     Drawing::RectI snapshot;
     Drawing::RectI draw;
-    ASSERT_TRUE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(0, 0, 60, 60), filter, snapshot, draw));
+    ASSERT_TRUE(DrawableV2::RSEffectDrawableUtils::ApplyCoverageFilterRects(
+        canvas.get(), &rect, filter, snapshot, draw));
     EXPECT_EQ(snapshot, Drawing::RectI(10, 10, 49, 49));
     EXPECT_EQ(draw, snapshot);
     EXPECT_EQ(canvas->GetDeviceClipBounds(), parentClip);
@@ -1945,31 +1934,25 @@ HWTEST_F(RSFilterDrawableTest, CoverageStretchInKeepsOutputInsideSnapshot, TestS
  */
 HWTEST_F(RSFilterDrawableTest, CoverageStretchRejectsNonRightAngleRotation, TestSize.Level1)
 {
-    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    ASSERT_NE(psFilter, nullptr);
-    psFilter->Setter<PixelStretchRightRenderTag>(10.f);
-    auto filter = std::make_shared<RSDrawingFilter>();
-    filter->SetNGRenderFilter(psFilter);
-
     auto surface = Drawing::Surface::MakeRasterN32Premul(200, 200);
     ASSERT_NE(surface, nullptr);
     auto canvas = surface->GetCanvas();
     ASSERT_NE(canvas, nullptr);
+    const Vector4f rightStretch(0.f, 0.f, 10.f, 0.f);
 
     canvas->Save();
     canvas->Rotate(45.f);
     Drawing::RectI snapshot;
     Drawing::RectI draw;
     EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(0.f, 0.f, 100.f, 100.f), filter, snapshot, draw));
+        *canvas, Drawing::Rect(0.f, 0.f, 100.f, 100.f), rightStretch, snapshot, draw));
     EXPECT_TRUE(snapshot.IsEmpty());
     EXPECT_TRUE(draw.IsEmpty());
     canvas->Restore();
 
     canvas->Rotate(90.f, 50.f, 50.f);
     ASSERT_TRUE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(0.f, 0.f, 100.f, 100.f), filter, snapshot, draw));
+        *canvas, Drawing::Rect(0.f, 0.f, 100.f, 100.f), rightStretch, snapshot, draw));
     EXPECT_FALSE(snapshot.IsEmpty());
     EXPECT_FALSE(draw.IsEmpty());
 }
@@ -2545,25 +2528,18 @@ HWTEST_F(RSFilterDrawableTest, CalcPixelStretchRectsRotationAndAxisBranches, Tes
     auto canvas = surface->GetCanvas();
     ASSERT_NE(canvas, nullptr);
 
-    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    ASSERT_NE(psFilter, nullptr);
-    psFilter->Setter<PixelStretchRightRenderTag>(10.f);
-    auto filter = std::make_shared<RSDrawingFilter>();
-    filter->SetNGRenderFilter(psFilter);
-
+    Drawing::Rect nodeRect(0.f, 0.f, 100.f, 100.f);
     Drawing::RectI snapshotRect;
     Drawing::RectI drawRect;
     class NonDrawingTestFilter final : public RSFilter {};
-    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(0.f, 0.f, 100.f, 100.f), nullptr, snapshotRect, drawRect));
-    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(0.f, 0.f, 100.f, 100.f), std::make_shared<NonDrawingTestFilter>(),
-        snapshotRect, drawRect));
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::ApplyCoverageFilterRects(
+        canvas.get(), &nodeRect, nullptr, snapshotRect, drawRect));
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::ApplyCoverageFilterRects(
+        canvas.get(), &nodeRect, std::make_shared<NonDrawingTestFilter>(), snapshotRect, drawRect));
     auto zeroFilter = std::make_shared<RSDrawingFilter>();
     zeroFilter->SetNGRenderFilter(RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(0.f, 0.f, 100.f, 100.f), zeroFilter, snapshotRect, drawRect));
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::ApplyCoverageFilterRects(
+        canvas.get(), &nodeRect, zeroFilter, snapshotRect, drawRect));
     auto mixedPs = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
         RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
     ASSERT_NE(mixedPs, nullptr);
@@ -2571,60 +2547,39 @@ HWTEST_F(RSFilterDrawableTest, CalcPixelStretchRectsRotationAndAxisBranches, Tes
     mixedPs->Setter<PixelStretchRightRenderTag>(-5.f);
     auto mixedFilter = std::make_shared<RSDrawingFilter>();
     mixedFilter->SetNGRenderFilter(mixedPs);
-    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(0.f, 0.f, 100.f, 100.f), mixedFilter, snapshotRect, drawRect));
-    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(300.f, 300.f, 400.f, 400.f), filter, snapshotRect, drawRect));
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::ApplyCoverageFilterRects(
+        canvas.get(), &nodeRect, mixedFilter, snapshotRect, drawRect));
 
-    auto overshrinkPs = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    ASSERT_NE(overshrinkPs, nullptr);
-    overshrinkPs->Setter<PixelStretchLeftRenderTag>(-60.f);
-    overshrinkPs->Setter<PixelStretchRightRenderTag>(-60.f);
-    auto overshrinkFilter = std::make_shared<RSDrawingFilter>();
-    overshrinkFilter->SetNGRenderFilter(overshrinkPs);
+    const Vector4f rightStretch(0.f, 0.f, 10.f, 0.f);
     EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(0.f, 0.f, 100.f, 100.f), overshrinkFilter, snapshotRect, drawRect));
+        *canvas, Drawing::Rect(300.f, 300.f, 400.f, 400.f), rightStretch, snapshotRect, drawRect));
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
+        *canvas, nodeRect, Vector4f(-60.f, 0.f, -60.f, 0.f), snapshotRect, drawRect));
 
     canvas->Save();
     Drawing::Matrix scaled90;
     scaled90.SetMatrix(0.f, -2.f, 100.f, 2.f, 0.f, 0.f, 0.f, 0.f, 1.f);
     canvas->SetMatrix(scaled90);
     EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(0.f, 0.f, 100.f, 100.f), filter, snapshotRect, drawRect));
+        *canvas, nodeRect, rightStretch, snapshotRect, drawRect));
     canvas->Restore();
 
     canvas->Save();
     canvas->Rotate(270.f, 50.f, 50.f);
     EXPECT_TRUE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(0.f, 0.f, 100.f, 100.f), filter, snapshotRect, drawRect));
+        *canvas, nodeRect, rightStretch, snapshotRect, drawRect));
     canvas->Restore();
 
-    auto negPs = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    negPs->Setter<PixelStretchLeftRenderTag>(-10.f);
-    auto negFilter = std::make_shared<RSDrawingFilter>();
-    negFilter->SetNGRenderFilter(negPs);
     EXPECT_TRUE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(20.f, 20.f, 120.f, 120.f), negFilter, snapshotRect, drawRect));
+        *canvas, Drawing::Rect(20.f, 20.f, 120.f, 120.f), Vector4f(-10.f, 0.f, 0.f, 0.f), snapshotRect, drawRect));
     EXPECT_EQ(drawRect, Drawing::RectI(20, 20, 119, 119));
 
-    auto topPs = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    topPs->Setter<PixelStretchTopRenderTag>(10.f);
-    auto topFilter = std::make_shared<RSDrawingFilter>();
-    topFilter->SetNGRenderFilter(topPs);
     EXPECT_TRUE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(20.f, 20.f, 120.f, 120.f), topFilter, snapshotRect, drawRect));
+        *canvas, Drawing::Rect(20.f, 20.f, 120.f, 120.f), Vector4f(0.f, 10.f, 0.f, 0.f), snapshotRect, drawRect));
     EXPECT_EQ(drawRect, Drawing::RectI(20, 10, 119, 119));
 
-    auto bottomPs = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    bottomPs->Setter<PixelStretchBottomRenderTag>(10.f);
-    auto bottomFilter = std::make_shared<RSDrawingFilter>();
-    bottomFilter->SetNGRenderFilter(bottomPs);
     EXPECT_TRUE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(20.f, 20.f, 120.f, 120.f), bottomFilter, snapshotRect, drawRect));
+        *canvas, Drawing::Rect(20.f, 20.f, 120.f, 120.f), Vector4f(0.f, 0.f, 0.f, 10.f), snapshotRect, drawRect));
     EXPECT_EQ(drawRect, Drawing::RectI(20, 20, 119, 129));
 }
 
@@ -2640,17 +2595,10 @@ HWTEST_F(RSFilterDrawableTest, CalcPixelStretchRectsInvertedClipBoundsReturnsFal
     auto canvas = surface->GetCanvas();
     ASSERT_NE(canvas, nullptr);
 
-    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    ASSERT_NE(psFilter, nullptr);
-    psFilter->Setter<PixelStretchRightRenderTag>(10.f);
-    auto filter = std::make_shared<RSDrawingFilter>();
-    filter->SetNGRenderFilter(psFilter);
-
     Drawing::RectI snapshotRect;
     Drawing::RectI drawRect;
     EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
-        *canvas, Drawing::Rect(-10.f, -10.f, 0.f, 0.f), filter, snapshotRect, drawRect));
+        *canvas, Drawing::Rect(-10.f, -10.f, 0.f, 0.f), Vector4f(0.f, 0.f, 10.f, 0.f), snapshotRect, drawRect));
 }
 
 /**
