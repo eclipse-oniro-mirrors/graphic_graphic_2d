@@ -118,6 +118,12 @@ private:
     // and its entry reference. The uniqueId mapping itself has already been dropped by the caller.
     // Assumes mapMutex_ is held.
     void ReleaseStaleMapping(uint64_t uniqueId, uint64_t staleHash);
+    // Helpers for UpdateDrawingTypefaceRef. Both assume mapMutex_ is held and that fullHash is not
+    // yet cached; they attach the caller's uniqueId to the entry (existing or freshly cloned).
+    std::shared_ptr<Drawing::Typeface> AttachCachedEntry(uint64_t uniqueId, uint64_t fullHash,
+        TypefaceTuple& entry, bool replacesMapping, uint64_t staleHash);
+    std::shared_ptr<Drawing::Typeface> CloneAndCacheEntry(Drawing::SharedTypeface& sharedTypeface,
+        uint64_t fullHash, bool replacesMapping, uint64_t staleHash);
     // Attaches uniqueId to an already-cached fullHash: bumps the refcount on a dedup, or re-keys
     // under uniqueId on a 32-bit hash collision. Returns true if an existing entry was attached;
     // false when fullHash is not cached (caller inserts a new entry). Assumes mapMutex_ is held.

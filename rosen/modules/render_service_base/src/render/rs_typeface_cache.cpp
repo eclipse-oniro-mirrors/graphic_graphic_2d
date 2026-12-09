@@ -506,17 +506,78 @@ std::shared_ptr<Drawing::Typeface> RSTypefaceCache::GetDrawingTypefaceCache(uint
     return nullptr;
 }
 
+static uint64_t ComputeUpdateFullHash(Drawing::SharedTypeface& sharedTypeface)
+{
+    if (!sharedTypeface.hasFontArgs_ || sharedTypeface.fd_ == INVALID_FD) {
+        return static_cast<uint64_t>(sharedTypeface.hash_);
+    }
+    return AssembleFullHash(CalculateFontArgsHash(sharedTypeface.coords_), sharedTypeface.hash_);
+}
+
+std::shared_ptr<Drawing::Typeface> RSTypefaceCache::AttachCachedEntry(uint64_t uniqueId, uint64_t fullHash,
+    TypefaceTuple& entry, bool replacesMapping, uint64_t staleHash)
+{
+    if (replacesMapping) {
+        typefaceHashCode_.erase(uniqueId);
+        DecPidEntryCount(GetTypefacePid(uniqueId));
+    }
+    CommitHashCodeEntry(uniqueId, fullHash);
+    std::get<1>(entry) += 1;
+    pid_t pid = GetTypefacePid(uniqueId);
+    if (pid) {
+        MemorySnapshot::Instance().AddCpuMemory(pid, std::get<0>(entry)->GetSize());
+    }
+    if (replacesMapping) {
+        ReleaseStaleMapping(uniqueId, staleHash);
+    }
+    return std::get<0>(entry);
+}
+
+std::shared_ptr<Drawing::Typeface> RSTypefaceCache::CloneAndCacheEntry(Drawing::SharedTypeface& sharedTypeface,
+    uint64_t fullHash, bool replacesMapping, uint64_t staleHash)
+{
+    auto baseTypeface = typefaceBaseHashMap_.find(BaseHashOf(fullHash));
+    if (baseTypeface == typefaceBaseHashMap_.end()) {
+        return nullptr;
+    }
+    RS_LOGD("UpdateDrawingTypefaceRef: Find same typeface in base cache, use existed base typeface.");
+    Drawing::FontArguments fontArgs;
+    fontArgs.SetCollectionIndex(sharedTypeface.index_);
+    fontArgs.SetVariationDesignPosition({sharedTypeface.coords_.data(), sharedTypeface.coords_.size()});
+    auto clonedTypeface = std::get<0>(baseTypeface->second)->MakeClone(fontArgs);
+    if (!clonedTypeface) {
+        RS_LOGE("UpdateDrawingTypefaceRef: Typeface clone failed");
+        return nullptr;
+    }
+    std::get<1>(baseTypeface->second)++;
+    clonedTypeface->SetFd(std::get<0>(baseTypeface->second)->GetFd());
+    clonedTypeface->SetHash(std::get<0>(baseTypeface->second)->GetHash());
+    if (replacesMapping) {
+        // Drop the old mapping only now that the replacement is certain, so a failed clone above
+        // cannot orphan the previous registration.
+        typefaceHashCode_.erase(sharedTypeface.id_);
+        DecPidEntryCount(GetTypefacePid(sharedTypeface.id_));
+    }
+    CommitHashCodeEntry(sharedTypeface.id_, fullHash);
+    typefaceHashMap_[fullHash] = std::make_tuple(clonedTypeface, 1);
+    // Mirror the per-uniqueId CPU accounting of the other registration paths so the removal path
+    // can subtract it again.
+    pid_t pid = GetTypefacePid(sharedTypeface.id_);
+    if (pid) {
+        MemorySnapshot::Instance().AddCpuMemory(pid, clonedTypeface->GetSize());
+    }
+    if (replacesMapping) {
+        ReleaseStaleMapping(sharedTypeface.id_, staleHash);
+    }
+    return clonedTypeface;
+}
+
 std::shared_ptr<Drawing::Typeface> RSTypefaceCache::UpdateDrawingTypefaceRef(Drawing::SharedTypeface& sharedTypeface)
 {
     std::lock_guard lock(mapMutex_);
-    uint64_t fullHash = static_cast<uint64_t>(sharedTypeface.hash_);
-    if (sharedTypeface.hasFontArgs_ && sharedTypeface.fd_ != INVALID_FD) {
-        uint32_t fontArgsHash = CalculateFontArgsHash(sharedTypeface.coords_);
-        fullHash = AssembleFullHash(fontArgsHash, sharedTypeface.hash_);
-    }
-    // A uniqueId identifies one registered typeface. When a caller re-registers it with different
-    // content (e.g. a new variation instance), the previous fullHash entry must be released, or it
-    // would be orphaned with no owner and never freed.
+    uint64_t fullHash = ComputeUpdateFullHash(sharedTypeface);
+    // A uniqueId identifies one registered typeface. Re-registering it with different content must
+    // release the previous fullHash entry, or it would be orphaned with no owner and never freed.
     auto mapping = typefaceHashCode_.find(sharedTypeface.id_);
     bool replacesMapping = mapping != typefaceHashCode_.end() && mapping->second != fullHash;
     uint64_t staleHash = replacesMapping ? mapping->second : 0;
@@ -526,57 +587,12 @@ std::shared_ptr<Drawing::Typeface> RSTypefaceCache::UpdateDrawingTypefaceRef(Dra
     }
     auto iter = typefaceHashMap_.find(fullHash);
     if (iter != typefaceHashMap_.end()) {
-        if (replacesMapping) {
-            typefaceHashCode_.erase(sharedTypeface.id_);
-            DecPidEntryCount(GetTypefacePid(sharedTypeface.id_));
-        }
-        CommitHashCodeEntry(sharedTypeface.id_, fullHash);
-        std::get<1>(iter->second) += 1;
-        pid_t pid = GetTypefacePid(sharedTypeface.id_);
-        if (pid) {
-            MemorySnapshot::Instance().AddCpuMemory(pid, (std::get<0>(iter->second))->GetSize());
-        }
-        if (replacesMapping) {
-            ReleaseStaleMapping(sharedTypeface.id_, staleHash);
-        }
-        return std::get<0>(iter->second);
-    } else if (sharedTypeface.hasFontArgs_) {
-        uint32_t baseHash = static_cast<uint32_t>(0xFFFFFFFF & fullHash);
-        auto baseTypeface = typefaceBaseHashMap_.find(baseHash);
-        if (baseTypeface != typefaceBaseHashMap_.end()) {
-            RS_LOGD("UpdateDrawingTypefaceRef: Find same typeface in base cache, use existed base typeface.");
-            Drawing::FontArguments fontArgs;
-            fontArgs.SetCollectionIndex(sharedTypeface.index_);
-            fontArgs.SetVariationDesignPosition({sharedTypeface.coords_.data(), sharedTypeface.coords_.size()});
-            auto clonedTypeface = std::get<0>(baseTypeface->second)->MakeClone(fontArgs);
-            if(!clonedTypeface) {
-                RS_LOGE("UpdateDrawingTypefaceRef: Typeface clone failed");
-                return nullptr;
-            }
-            std::get<1>(baseTypeface->second)++;
-            clonedTypeface->SetFd(std::get<0>(baseTypeface->second)->GetFd());
-            clonedTypeface->SetHash(std::get<0>(baseTypeface->second)->GetHash());
-            if (replacesMapping) {
-                // Drop the old mapping only now that the replacement is certain, so a failed clone
-                // above cannot orphan the previous registration.
-                typefaceHashCode_.erase(sharedTypeface.id_);
-                DecPidEntryCount(GetTypefacePid(sharedTypeface.id_));
-            }
-            CommitHashCodeEntry(sharedTypeface.id_, fullHash);
-            typefaceHashMap_[fullHash] = std::make_tuple(clonedTypeface, 1);
-            // Mirror the per-uniqueId CPU accounting of the other registration paths so the
-            // removal path can subtract it again.
-            pid_t pid = GetTypefacePid(sharedTypeface.id_);
-            if (pid) {
-                MemorySnapshot::Instance().AddCpuMemory(pid, clonedTypeface->GetSize());
-            }
-            if (replacesMapping) {
-                ReleaseStaleMapping(sharedTypeface.id_, staleHash);
-            }
-            return clonedTypeface;
-        }
+        return AttachCachedEntry(sharedTypeface.id_, fullHash, iter->second, replacesMapping, staleHash);
     }
-    return nullptr;
+    if (!sharedTypeface.hasFontArgs_) {
+        return nullptr;
+    }
+    return CloneAndCacheEntry(sharedTypeface, fullHash, replacesMapping, staleHash);
 }
 
 void RSTypefaceCache::ReleaseStaleMapping(uint64_t uniqueId, uint64_t staleHash)
