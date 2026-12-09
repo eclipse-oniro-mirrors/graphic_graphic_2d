@@ -160,37 +160,12 @@ static void ReleasePrivateFontBuffer(const void* /*ptr*/, void* context)
 
 // Copy the contents of an externally-supplied ashmem fd into a process-private
 // heap buffer that the original caller can no longer mutate.  This eliminates
-// the TOCTOU window in which the caller could rewrite the shared backing store
-// while Skia/FreeType is parsing it.  The copy goes through pread() rather than
-// mmap()+memcpy(): the provider may shrink the region after the size check
-// (ASHMEM_SET_SIZE), and touching a mapping beyond the truncated end would raise
-// SIGBUS in the render service.  pread() reports the short read instead of
-// faulting.  The source fd is NOT closed; the caller manages its lifetime.
-static bool CopyFontData(int32_t srcFd, uint32_t size, uint8_t* buffer)
-{
-    size_t copied = 0;
-    while (copied < size) {
-        // TEMP_FAILURE_RETRY keeps the EINTR retry in libc, so this loop only has to handle a
-        // genuine read error and a short read.
-        ssize_t readSize = TEMP_FAILURE_RETRY(
-            pread(srcFd, buffer + copied, size - copied, static_cast<off_t>(copied)));
-        if (readSize < 0) {
-            LOGE("MakePrivateFontCopy: pread failed, fd:%{public}d, errno:%{public}d", srcFd, errno);
-            return false;
-        }
-        if (readSize == 0) {
-            // The provider shrank the region after the size check: fail closed rather than hand
-            // Skia/FreeType a partially initialized font.
-            LOGE("MakePrivateFontCopy: short read, got %{public}u of %{public}u",
-                static_cast<uint32_t>(copied), size);
-            return false;
-        }
-        copied += static_cast<size_t>(readSize);
-    }
-    return true;
-}
-
-// Returns a PrivateFontBuffer whose data is the private copy, or nullptr on failure.
+// the TOCTOU window in which the caller could rewrite the MAP_SHARED backing
+// store while Skia/FreeType is parsing it.  A sealed memfd is deliberately NOT
+// used here: some platforms forbid mapping a sealed memfd at all (mmap returns
+// EPERM), so the private copy is kept in a plain heap buffer instead.  The
+// source fd is NOT closed; the caller manages its lifetime.  Returns a
+// PrivateFontBuffer whose data is the private copy, or nullptr on failure.
 static PrivateFontBuffer* MakePrivateFontCopy(int32_t srcFd, uint32_t size)
 {
     if (srcFd < 0 || size == 0) {
@@ -198,12 +173,25 @@ static PrivateFontBuffer* MakePrivateFontCopy(int32_t srcFd, uint32_t size)
         return nullptr;
     }
 
+    void* srcAddr = mmap(nullptr, size, PROT_READ, MAP_SHARED, srcFd, 0);
+    if (srcAddr == MAP_FAILED) {
+        LOGE("MakePrivateFontCopy: mmap src failed, fd:%{public}d, size:%{public}u, errno:%{public}d",
+            srcFd, size, errno);
+        return nullptr;
+    }
+
     auto* buffer = new (std::nothrow) uint8_t[size];
     if (buffer == nullptr) {
         LOGE("MakePrivateFontCopy: alloc buffer failed, fd:%{public}d, size:%{public}u", srcFd, size);
+        munmap(srcAddr, size);
         return nullptr;
     }
-    if (!CopyFontData(srcFd, size, buffer)) {
+
+    errno_t err = memcpy_s(buffer, size, srcAddr, size);
+    munmap(srcAddr, size);
+    if (err != EOK) {
+        LOGE("MakePrivateFontCopy: memcpy_s failed, err:%{public}d, fd:%{public}d, size:%{public}u",
+            err, srcFd, size);
         delete[] buffer;
         return nullptr;
     }
