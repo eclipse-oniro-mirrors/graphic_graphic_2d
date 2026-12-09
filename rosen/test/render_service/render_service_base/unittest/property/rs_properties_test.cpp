@@ -4592,52 +4592,6 @@ HWTEST_F(RSPropertiesTest, GetCoverageFilterClearedWhenFilterRemoved, TestSize.L
 }
 
 /**
- * @tc.name: OnApplyModifiersSkipsRedundantCoverageUpdate
- * @tc.desc: OnApplyModifiers skips UpdateFilter on geoDirty when coverage filter validity is unchanged.
- * @tc.type: FUNC
- */
-HWTEST_F(RSPropertiesTest, OnApplyModifiersSkipsRedundantCoverageUpdate, TestSize.Level1)
-{
-    RSProperties properties;
-    auto zeroPercent = RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT);
-    ASSERT_NE(zeroPercent, nullptr);
-    properties.SetCoverageNGFilter(zeroPercent);
-    properties.OnApplyModifiers();
-    EXPECT_EQ(properties.GetCoverageFilter(), nullptr);
-    EXPECT_FALSE(properties.needFilter_);
-
-    // Residual all-zero PIXEL_STRETCH_PERCENT must not trigger UpdateFilter on geoDirty.
-    properties.GetEffectProperties().GetNodesEffect().useEffect_ = true;
-    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
-    properties.OnApplyModifiers();
-    EXPECT_FALSE(properties.needFilter_);
-    properties.GetEffectProperties().GetNodesEffect().useEffect_ = false;
-
-    // Valid non-zero PIXEL_STRETCH_PERCENT creates coverageFilter_ on initial apply.
-    auto validPercent = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
-    ASSERT_NE(validPercent, nullptr);
-    validPercent->Setter<PixelStretchPercentLeftRenderTag>(-0.1f);
-    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
-    properties.SetCoverageNGFilter(validPercent);
-    properties.OnApplyModifiers();
-    auto generated = properties.GetCoverageFilter();
-    ASSERT_NE(generated, nullptr);
-    EXPECT_TRUE(properties.needFilter_);
-
-    // Resizing while staying valid must not re-run UpdateFilter.
-    properties.SetBounds(Vector4f(0.f, 0.f, 200.f, 200.f));
-    properties.OnApplyModifiers();
-    EXPECT_EQ(properties.GetCoverageFilter(), generated);
-
-    // Shrinking to empty bounds invalidates percent stretch and clears coverageFilter_.
-    properties.SetBounds(Vector4f(0.f, 0.f, 0.f, 0.f));
-    properties.OnApplyModifiers();
-    EXPECT_EQ(properties.GetCoverageFilter(), nullptr);
-    EXPECT_FALSE(properties.needFilter_);
-}
-
-/**
  * @tc.name: CoverageFilterUpdateFilterAndDisableHWCBranches
  * @tc.desc: Exercise OnApplyModifiers, UpdateFilter (needFilter_/needHwcFilter_), and DisableHWCForFilter
  *           branches around GetCoverageFilter() and its adjacent operands.

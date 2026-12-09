@@ -4691,10 +4691,10 @@ void RSProperties::OnApplyModifiers()
         // overwrite it.
         boundsGeo_->UpdateByMatrixFromSelf();
 
-        // Clear coverageFilter_ in UpdateFilter if it becomes invalid under the updated bounds.
-        if (GetCoverageFilter() != nullptr &&
-            !RSNGRenderFilterHelper::IsCoverageFilterValid(
-                GetCoverageNGFilter(), GetBoundsWidth(), GetBoundsHeight())) {
+        // Re-evaluate percent pixel stretch validity against the updated bounds in UpdateFilter.
+        const auto& coverageNGFilter = GetCoverageNGFilter();
+        if (coverageNGFilter != nullptr && coverageNGFilter->GetNext() == nullptr &&
+            coverageNGFilter->GetType() == RSNGEffectType::PIXEL_STRETCH_PERCENT) {
             filterNeedUpdate_ = true;
         }
     }
