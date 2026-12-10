@@ -128,13 +128,13 @@ void EglWrapperDisplay::UpdateQueryValue(EGLint *major, EGLint *minor)
         // 1 is major version, 5 is minor version.
         versionValue_ = (*major == 1 && *minor == 5) ? VERSION_VALUE_1_5 : VERSION_VALUE_1_4;
     }
-    vendorValue_ = VENDOR_VALUE;
-    clientApiValue_ = CLIENT_API_VALUE;
-    // Init holds refLockMutex_. Keep the buffer alive once an extension query can return it.
+    // Init holds refLockMutex_. Keep the buffers returned for fixed query values stable.
     if (!extensionValue_.empty()) {
         return;
     }
 
+    vendorValue_ = VENDOR_VALUE;
+    clientApiValue_ = CLIENT_API_VALUE;
     std::string extensions = EXTENSION_VALUE;
     auto isPartialFlushSupport = system::GetParameter("debug.swap.buffer.with.damage", "1");
     if (isPartialFlushSupport == "1") {
