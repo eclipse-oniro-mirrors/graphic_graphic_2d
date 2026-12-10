@@ -36,8 +36,8 @@ namespace Rosen {
 class VSyncDistributor;
 struct ConnectionInfo {
     std::string name_;
-    uint64_t postVSyncCount_;
-    ConnectionInfo(std::string name): postVSyncCount_(0)
+    uint64_t failPostVSyncCount_;
+    ConnectionInfo(const std::string& name): failPostVSyncCount_(0)
     {
         this->name_ = name;
     }

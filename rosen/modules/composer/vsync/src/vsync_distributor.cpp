@@ -57,6 +57,7 @@ constexpr uint32_t MAX_VSYNC_QUEUE_SIZE = 30;
 constexpr int32_t MAX_PID = 65536;
 constexpr int32_t ONE_SECOND = 1000000000;
 constexpr int64_t JITTER_TOLERANCE_NS = 1000000;
+constexpr uint64_t FAIL_POST_VSYNC_LOG_INTERVAL = 100;
 }
 
 VSyncConnection::VSyncConnectionDeathRecipient::VSyncConnectionDeathRecipient(
@@ -227,16 +228,19 @@ int32_t VSyncConnection::PostEvent(int64_t now, int64_t period, int64_t vsyncCou
         int64_t receiveData[3];
         socketPair->ReceiveData(receiveData, sizeof(receiveData));
         ret = socketPair->SendData(data, sizeof(data));
-        VLOGW("check pid:%{public}d", proxyPid_);
     }
     if (ret > -1) {
         ScopedDebugTrace successful("successful");
-        info_.postVSyncCount_++;
         if (gcNotifyTask_ != nullptr) {
             gcNotifyTask_(false);
         }
     } else {
         ScopedBytrace failed("failed");
+        // check the interval before increasing, so the initial zero counter also hits the log branch
+        if (info_.failPostVSyncCount_ % FAIL_POST_VSYNC_LOG_INTERVAL == 0) {
+            VLOGW("Post vsync failed " VPUBU64 " times, pid:%{public}d", info_.failPostVSyncCount_ + 1, proxyPid_);
+        }
+        info_.failPostVSyncCount_++;
     }
     return ret;
 }
@@ -686,7 +690,7 @@ void VSyncDistributor::ConnPostEvent(sptr<VSyncConnection> con, int64_t now, int
     DVSyncLibManager::Instance().SetAppRequestedStatus(con, false);
     int32_t ret = con->PostEvent(now, period, vsyncCount);
     VLOGD("Distributor name: %{public}s, Conn name: %{public}s, ret: %{public}d",
-        name_.c_str(), con->info_.name.c_str(), ret);
+        name_.c_str(), con->info_.name_.c_str(), ret);
     if (ret == 0 || ret == ERRNO_OTHER) {
         RemoveConnection(con);
     } else if (ret == ERRNO_EAGAIN) {
@@ -1042,7 +1046,7 @@ VsyncError VSyncDistributor::SetQosVSyncRateByPidPublic(uint32_t pid, uint32_t r
     for (const auto& windowId : tmpVec) {
         VsyncError ret = SetQosVSyncRateLocked(windowId, rate, isSystemAnimateScene);
         if (ret != VSYNC_ERROR_OK) {
-            VLOGD("windowId:%{public}" PRUint " is not exit", windowId);
+            VLOGD("windowId:%{public}" PRIu64 " is not exit", windowId);
             return VSYNC_ERROR_INVALID_ARGUMENTS;
         }
     }
