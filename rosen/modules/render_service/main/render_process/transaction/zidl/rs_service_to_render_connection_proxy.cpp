@@ -585,7 +585,7 @@ int32_t RSServiceToRenderConnectionProxy::AuthorizeUIExtensionPid(pid_t pid, Nod
         return RS_CONNECTION_ERROR;
     }
     uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::AUTHORIZE_UIEXTENSION_PID);
-    int32_t err = SendRequest(code, data, reply, option);
+    int32_t err = Remote()->SendRequest(code, data, reply, option);
     if (err != NO_ERROR) {
         return RS_CONNECTION_ERROR;
     }
