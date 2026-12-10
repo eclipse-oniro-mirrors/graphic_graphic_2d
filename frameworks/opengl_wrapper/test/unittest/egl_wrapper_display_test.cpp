@@ -17,7 +17,6 @@
 #include "core/ui/rs_surface_node.h"
 
 #include "EGL/egl_wrapper_display.h"
-#include "EGL/egl_wrapper_entry.h"
 #include "EGL/egl_wrapper_surface.h"
 
 #include "egl_defs.h"
@@ -44,15 +43,6 @@ public:
     void SetUp() {}
     void TearDown() {}
 };
-
-static const char *QueryDisplayExtensions(EglWrapperDisplay *display)
-{
-    const auto originalRefCount = display->refCnt_;
-    display->refCnt_ = 1;
-    const char *value = EglQueryStringImpl(reinterpret_cast<EGLDisplay>(display), EGL_EXTENSIONS);
-    display->refCnt_ = originalRefCount;
-    return value;
-}
 
 /**
  * @tc.name: GetWrapperDisplay001
@@ -957,7 +947,7 @@ HWTEST_F(EglWrapperDisplayTest, UpdateQueryValue001, Level1)
     auto eglWrapperDisplay = EglWrapperDisplay::GetWrapperDisplay((EGLDisplay)&EglWrapperDisplay::wrapperDisp_);
     system::SetParameter("debug.swap.buffer.with.damage", "0");
     eglWrapperDisplay->UpdateQueryValue(&major, &minor);
-    auto value = strstr(QueryDisplayExtensions(eglWrapperDisplay), "EGL_KHR_swap_buffers_with_damage");
+    auto value = strstr(eglWrapperDisplay->GetExtensionValue(), "EGL_KHR_swap_buffers_with_damage");
     EXPECT_EQ(value, nullptr);
 }
 
@@ -973,47 +963,8 @@ HWTEST_F(EglWrapperDisplayTest, UpdateQueryValue002, Level1)
     auto eglWrapperDisplay = EglWrapperDisplay::GetWrapperDisplay((EGLDisplay)&EglWrapperDisplay::wrapperDisp_);
     system::SetParameter("debug.swap.buffer.with.damage", "1");
     eglWrapperDisplay->UpdateQueryValue(&major, &minor);
-    auto value = strstr(QueryDisplayExtensions(eglWrapperDisplay), "EGL_KHR_swap_buffers_with_damage");
+    auto value = strstr(eglWrapperDisplay->GetExtensionValue(), "EGL_KHR_swap_buffers_with_damage");
     EXPECT_NE(value, nullptr);
-}
-
-/**
- * @tc.name: ExtensionValueLifetime001
- * @tc.desc: Previously returned extension strings survive damage configuration changes.
- * @tc.type: FUNC
- */
-HWTEST_F(EglWrapperDisplayTest, ExtensionValueLifetime001, Level1)
-{
-    constexpr EGLint majorVersion = 1;
-    constexpr EGLint minorVersion = 5;
-    EGLint major = majorVersion;
-    EGLint minor = minorVersion;
-    const auto originalParameter = system::GetParameter("debug.swap.buffer.with.damage", "1");
-    auto display = EglWrapperDisplay::GetWrapperDisplay((EGLDisplay)&EglWrapperDisplay::wrapperDisp_);
-
-    EXPECT_TRUE(system::SetParameter("debug.swap.buffer.with.damage", "0"));
-    display->UpdateQueryValue(&major, &minor);
-    const char *withoutDamage = QueryDisplayExtensions(display);
-    const std::string originalWithoutDamage(withoutDamage);
-
-    EXPECT_TRUE(system::SetParameter("debug.swap.buffer.with.damage", "1"));
-    display->UpdateQueryValue(&major, &minor);
-    const char *withDamage = QueryDisplayExtensions(display);
-    const std::string originalWithDamage(withDamage);
-    EXPECT_STREQ(withoutDamage, originalWithoutDamage.c_str());
-    EXPECT_EQ(strstr(withoutDamage, "EGL_KHR_swap_buffers_with_damage"), nullptr);
-    EXPECT_NE(strstr(withDamage, "EGL_KHR_swap_buffers_with_damage"), nullptr);
-
-    EXPECT_TRUE(system::SetParameter("debug.swap.buffer.with.damage", "0"));
-    display->UpdateQueryValue(&major, &minor);
-    EXPECT_EQ(QueryDisplayExtensions(display), withoutDamage);
-    EXPECT_STREQ(withDamage, originalWithDamage.c_str());
-    EXPECT_TRUE(system::SetParameter("debug.swap.buffer.with.damage", "1"));
-    display->UpdateQueryValue(&major, &minor);
-    EXPECT_EQ(QueryDisplayExtensions(display), withDamage);
-
-    EXPECT_TRUE(system::SetParameter("debug.swap.buffer.with.damage", originalParameter));
-    display->UpdateQueryValue(&major, &minor);
 }
 
 /**

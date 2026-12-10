@@ -38,8 +38,6 @@
 
 using namespace OHOS;
 namespace OHOS {
-__attribute__((visibility("hidden"))) const char *QueryExtensionCache();
-
 static inline void ClearError()
 {
     ThreadPrivateDataCtl::ClearError();
@@ -445,7 +443,7 @@ const char *EglQueryStringImpl(EGLDisplay dpy, EGLint name)
         case EGL_VERSION:
             return display->GetVersionValue();
         case EGL_EXTENSIONS:
-            return QueryExtensionCache();
+            return display->GetExtensionValue();
         case EGL_CLIENT_APIS:
             return display->GetClientApiValue();
         default:
