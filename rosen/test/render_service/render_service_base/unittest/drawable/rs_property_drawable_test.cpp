@@ -163,6 +163,35 @@ HWTEST_F(RSPropertyDrawableTest, OnUpdateTest004, TestSize.Level1)
 }
 
 /**
+ * @tc.name: OnUpdateTest005
+ * @tc.desc: class RSClipToBoundsDrawable OnUpdate with elliptical clipShape
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSPropertyDrawableTest, OnUpdateTest005, TestSize.Level1)
+{
+    constexpr float shapeLeft = 10.0f;
+    constexpr float shapeTop = 20.0f;
+    constexpr float shapeWidth = 100.0f;
+    constexpr float shapeHeight = 50.0f;
+    constexpr float radiusX = 4.0f;
+    constexpr float radiusY = 8.0f;
+    // Elliptical radii (rx != ry): clip rrect must keep ry instead of flattening it to rx.
+    RRect shape(RectT<float>(shapeLeft, shapeTop, shapeWidth, shapeHeight), radiusX, radiusY);
+
+    RSRenderNode nodeShape(0);
+    nodeShape.renderProperties_.clipShape_ = std::make_shared<RRect>(shape);
+    auto clipToBoundsDrawable = std::make_shared<DrawableV2::RSClipToBoundsDrawable>();
+    EXPECT_TRUE(clipToBoundsDrawable->OnUpdate(nodeShape));
+    EXPECT_EQ(clipToBoundsDrawable->stagingType_, RSClipToBoundsType::CLIP_RRECT);
+    for (int i = 0; i < static_cast<int>(Drawing::RoundRect::CORNER_NUMBER); i++) {
+        auto cornerPos = static_cast<Drawing::RoundRect::CornerPos>(i);
+        EXPECT_FLOAT_EQ(clipToBoundsDrawable->stagingClipRRect_.GetCornerRadius(cornerPos).GetX(), radiusX);
+        EXPECT_FLOAT_EQ(clipToBoundsDrawable->stagingClipRRect_.GetCornerRadius(cornerPos).GetY(), radiusY);
+    }
+}
+
+/**
  * @tc.name: RSClipToBoundsDrawableOnSyncTest
  * @tc.desc: class RSClipToBoundsDrawable OnSync test
  * @tc.type: FUNC

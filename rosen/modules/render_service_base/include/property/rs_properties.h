@@ -406,6 +406,7 @@ public:
     {
         return clipShape_ != nullptr;
     }
+    std::shared_ptr<RRect> GetClipShapeRRect() const;
     void SetClipBounds(const std::shared_ptr<RSPath>& path);
     const std::shared_ptr<RSPath>& GetClipBounds() const
     {

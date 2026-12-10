@@ -4312,6 +4312,54 @@ HWTEST_F(RSPropertiesTest, ResetClipShape001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: GetClipShapeRRect001
+ * @tc.desc: test GetClipShapeRRect returns nullptr when clipShape_ is not set
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPropertiesTest, GetClipShapeRRect001, TestSize.Level1)
+{
+    RSProperties properties;
+    EXPECT_EQ(properties.GetClipShapeRRect(), nullptr);
+}
+
+/**
+ * @tc.name: GetClipShapeRRect002
+ * @tc.desc: test GetClipShapeRRect adds bounds offset and keeps elliptical (rx != ry) radii
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPropertiesTest, GetClipShapeRRect002, TestSize.Level1)
+{
+    RSProperties properties;
+    constexpr float boundsLeft = 5.0f;
+    constexpr float boundsTop = 6.0f;
+    constexpr float boundsWidth = 300.0f;
+    constexpr float boundsHeight = 300.0f;
+    constexpr float shapeLeft = 10.0f;
+    constexpr float shapeTop = 20.0f;
+    constexpr float shapeWidth = 100.0f;
+    constexpr float shapeHeight = 50.0f;
+    constexpr float radiusX = 4.0f;
+    constexpr float radiusY = 8.0f;
+    constexpr int cornerCount = 4;
+    properties.SetBounds(Vector4f(boundsLeft, boundsTop, boundsWidth, boundsHeight));
+    // Elliptical radii (rx != ry) must be preserved instead of being flattened to rx.
+    RRect shape(RectT<float>(shapeLeft, shapeTop, shapeWidth, shapeHeight), radiusX, radiusY);
+    properties.SetClipShape(shape);
+
+    auto clipShapeRRect = properties.GetClipShapeRRect();
+    ASSERT_NE(clipShapeRRect, nullptr);
+    // Clip shape position is an offset relative to the node bounds.
+    EXPECT_FLOAT_EQ(clipShapeRRect->rect_.left_, boundsLeft + shapeLeft);
+    EXPECT_FLOAT_EQ(clipShapeRRect->rect_.top_, boundsTop + shapeTop);
+    EXPECT_FLOAT_EQ(clipShapeRRect->rect_.width_, shapeWidth);
+    EXPECT_FLOAT_EQ(clipShapeRRect->rect_.height_, shapeHeight);
+    for (int i = 0; i < cornerCount; i++) {
+        EXPECT_FLOAT_EQ(clipShapeRRect->radius_[i].x_, radiusX);
+        EXPECT_FLOAT_EQ(clipShapeRRect->radius_[i].y_, radiusY);
+    }
+}
+
+/**
  * @tc.name: ResetClipShape002
  * @tc.desc: test ResetClipShape when clipShape_ is already nullptr
  * @tc.type: FUNC

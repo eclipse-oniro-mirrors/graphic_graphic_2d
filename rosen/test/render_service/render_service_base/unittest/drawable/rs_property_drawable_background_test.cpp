@@ -146,6 +146,41 @@ HWTEST_F(RSRSBinarizationDrawableTest, RSShadowDrawable003, TestSize.Level1)
 }
 
 /**
+ * @tc.name: RSShadowDrawable006
+ * @tc.desc: Shadow with elliptical clipShape: path follows clipShape and SDF shadow is skipped
+ *           (shape priority: shadowPath > clipShape > clipBounds > RRect)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRSBinarizationDrawableTest, RSShadowDrawable006, TestSize.Level1)
+{
+    constexpr float shapeLeft = 10.0f;
+    constexpr float shapeTop = 20.0f;
+    constexpr float shapeWidth = 100.0f;
+    constexpr float shapeHeight = 50.0f;
+    constexpr float radiusX = 4.0f;
+    constexpr float radiusY = 8.0f;
+    NodeId id = 1;
+    RSRenderNode node(id);
+    // Elliptical clipShape (rx != ry) with no shadowPath/clipBounds: it must win over RRect.
+    RRect shape(RectT<float>(shapeLeft, shapeTop, shapeWidth, shapeHeight), radiusX, radiusY);
+    node.GetMutableRenderProperties().SetClipShape(shape);
+    node.GetMutableRenderProperties().SetShadowColor(Color());
+    node.GetMutableRenderProperties().SetShadowRadius(1.0f);
+    auto sdfShape = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_UNION_OP_SHAPE);
+    EXPECT_NE(sdfShape, nullptr);
+    node.GetMutableRenderProperties().SetSDFShape(sdfShape);
+    ASSERT_TRUE(node.GetRenderProperties().IsShadowValid());
+
+    std::shared_ptr<RSDrawable> drawable = DrawableV2::RSShadowDrawable::OnGenerate(node);
+    ASSERT_NE(drawable, nullptr);
+    auto shadowDrawable = std::static_pointer_cast<DrawableV2::RSShadowDrawable>(drawable);
+    // clipShape is set: SDF shadow must be skipped even though an SDF shape is configured.
+    EXPECT_EQ(shadowDrawable->stagingGeContainer_, nullptr);
+    Drawing::Rect expectedPathBounds(shapeLeft, shapeTop, shapeLeft + shapeWidth, shapeTop + shapeHeight);
+    EXPECT_EQ(shadowDrawable->stagingPath_.GetBounds(), expectedPathBounds);
+}
+
+/**
  * @tc.name: RSShadowDrawable004
  * @tc.desc: Test OnDraw with zero radius (solid shadow without blur)
  * @tc.type:FUNC
