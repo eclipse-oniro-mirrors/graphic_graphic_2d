@@ -48,7 +48,9 @@ public:
 
 private:
     std::unique_ptr<skia::textlayout::RunBase> runBase_;
-    const std::vector<PaintRecord>& paints_;
+    // Owning copy: the source vector may live on a shorter-lived object, a reference member
+    // would leave Paint/GetGlyphRuns reading freed memory.
+    std::vector<PaintRecord> paints_;
 };
 } // namespace SPText
 } // namespace Rosen

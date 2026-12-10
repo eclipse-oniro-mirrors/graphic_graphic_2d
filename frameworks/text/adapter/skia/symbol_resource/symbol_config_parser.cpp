@@ -19,6 +19,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <limits>
 #include <utility>
 
 #include "utils/text_log.h"
@@ -94,6 +95,8 @@ constexpr uint32_t DEFAULT_COLOR_HEX_LEN = 9;
 constexpr uint32_t DEFAULT_COLOR_STR_LEN = 7;
 constexpr uint32_t HEX_FLAG = 16;
 constexpr uint32_t BYTE_LEN = 8;
+// Each animation attribute field is packed into one byte of the 32-bit key.
+constexpr uint32_t BYTE_MASK = 0xFF;
 
 using SymbolKeyFunc = std::function<void(const char*, const cJSON*, RSSymbolLayersGroups&)>;
 using SymbolKeyFuncMap = std::unordered_map<std::string, SymbolKeyFunc>;
@@ -496,8 +499,9 @@ uint32_t SymbolConfigParser::EncodeAnimationAttribute(uint16_t groupSum,
     uint16_t animationMode, RSCommonSubType commonSubType)
 {
     uint32_t result = static_cast<uint32_t>(groupSum);
-    result = (result << BYTE_LEN) + static_cast<uint32_t>(animationMode);
-    result = (result << BYTE_LEN) + static_cast<uint32_t>(commonSubType);
+    // Mask each field so an out-of-range enum cannot bleed into the neighbouring byte.
+    result = (result << BYTE_LEN) | (static_cast<uint32_t>(animationMode) & BYTE_MASK);
+    result = (result << BYTE_LEN) | (static_cast<uint32_t>(commonSubType) & BYTE_MASK);
     return result;
 }
 
@@ -548,6 +552,12 @@ void SymbolConfigParser::ParseSymbolAnimationParas(const cJSON* root,
         }
         RSAnimationPara animationPara;
         ParseSymbolAnimationPara(item, animationPara);
+        // groupSum is packed into 16 bits; a larger count would silently truncate the key and make
+        // two different animation parameter sets collide in the map.
+        if (animationPara.groupParameters.size() > std::numeric_limits<uint16_t>::max()) {
+            TEXT_LOGE("Too many group parameters: %{public}zu", animationPara.groupParameters.size());
+            continue;
+        }
         uint32_t attributeKey = EncodeAnimationAttribute(animationPara.groupParameters.size(),
             animationPara.animationMode, animationPara.commonSubType);
         animationParas.emplace(attributeKey, animationPara);

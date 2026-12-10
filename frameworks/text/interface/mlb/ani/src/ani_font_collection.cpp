@@ -20,6 +20,7 @@
 #include <sys/stat.h>
 
 #include "ani_common.h"
+#include "ani_native_registry.h"
 #include "ani_resource_parser.h"
 #include "ani_text_utils.h"
 #include "ani_transfer_util.h"
@@ -141,10 +142,12 @@ AniFontCollection::AniFontCollection()
 void AniFontCollection::Constructor(ani_env* env, ani_object object)
 {
     AniFontCollection* aniFontCollection = new AniFontCollection();
+    AniNativeRegistry::GetInstance().Register(aniFontCollection, AniFontCollection::TYPE_ID);
     ani_status ret = env->Object_CallMethodByName_Void(
         object, TEXT_BIND_NATIVE, "l:", reinterpret_cast<ani_long>(aniFontCollection));
     if (ret != ANI_OK) {
         TEXT_LOGE("Failed to create ani font collection obj");
+        AniNativeRegistry::GetInstance().Unregister(aniFontCollection);
         delete aniFontCollection;
         aniFontCollection = nullptr;
         return;
@@ -154,11 +157,13 @@ void AniFontCollection::Constructor(ani_env* env, ani_object object)
 ani_object AniFontCollection::GetGlobalInstance(ani_env* env, ani_class cls)
 {
     AniFontCollection* aniFontCollection = new AniFontCollection();
+    AniNativeRegistry::GetInstance().Register(aniFontCollection, AniFontCollection::TYPE_ID);
     aniFontCollection->fontCollection_ = FontCollection::Create();
     ani_object obj = AniTextUtils::CreateAniObject(env, AniGlobalClass::GetInstance().fontCollection,
         AniGlobalMethod::GetInstance().fontCollection, reinterpret_cast<ani_long>(aniFontCollection));
     if (AniTextUtils::IsUndefined(env, obj)) {
         TEXT_LOGE("Failed to create ani font collection obj");
+        AniNativeRegistry::GetInstance().Unregister(aniFontCollection);
         delete aniFontCollection;
         aniFontCollection = nullptr;
         return nullptr;
@@ -169,6 +174,7 @@ ani_object AniFontCollection::GetGlobalInstance(ani_env* env, ani_class cls)
 ani_object AniFontCollection::GetLocalInstance(ani_env* env, ani_class cls)
 {
     AniFontCollection* aniFontCollection = new AniFontCollection();
+    AniNativeRegistry::GetInstance().Register(aniFontCollection, AniFontCollection::TYPE_ID);
 
     uint64_t envAddress = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(env));
     auto localInstance = FontCollectionMgr::GetInstance().GetLocalInstance(envAddress);
@@ -183,6 +189,7 @@ ani_object AniFontCollection::GetLocalInstance(ani_env* env, ani_class cls)
         AniGlobalMethod::GetInstance().fontCollection, reinterpret_cast<ani_long>(aniFontCollection));
     if (AniTextUtils::IsUndefined(env, obj)) {
         TEXT_LOGE("Failed to create ani font collection obj");
+        AniNativeRegistry::GetInstance().Unregister(aniFontCollection);
         delete aniFontCollection;
         return nullptr;
     }
@@ -196,6 +203,12 @@ AniTextResult AniFontCollection::OnLoadFontSync(
     ani_status ret = AniTextUtils::AniToStdStringUtf8(env, name, familyName);
     if (ret != ANI_OK) {
         return AniTextResult::BusinessInvalid();
+    }
+    // The face index comes from ArkTS as a signed int and is later used as a TTC face index;
+    // a negative value would be converted to a huge unsigned index.
+    if (index < 0) {
+        TEXT_LOGE("Invalid font index %{public}d", index);
+        return AniTextResult::Invalid();
     }
     auto aniFontCollection = AniTextUtils::GetNativeFromObj<AniFontCollection>(
         env, obj, AniGlobalMethod::GetInstance().fontCollectionGetNative);
@@ -312,17 +325,21 @@ std::shared_ptr<FontCollection> AniFontCollection::GetFontCollection()
 ani_object AniFontCollection::NativeTransferStatic(ani_env* env, ani_class cls, ani_object input)
 {
     return AniTransferUtils::TransferStatic(env, input, [](ani_env* env, void* unwrapResult) {
+        // unwrapResult comes from arkts_esvalue_unwrap, so it is a NAPI-side object; the ANI
+        // instance registry only tracks ANI objects and would reject every valid input here.
         JsFontCollection* jsFontCollection = reinterpret_cast<JsFontCollection*>(unwrapResult);
         if (jsFontCollection == nullptr) {
             TEXT_LOGE("Null jsFontCollection");
             return AniTextUtils::CreateAniUndefined(env);
         }
         AniFontCollection* aniFontCollection = new AniFontCollection();
+        AniNativeRegistry::GetInstance().Register(aniFontCollection, AniFontCollection::TYPE_ID);
         aniFontCollection->fontCollection_ = jsFontCollection->GetFontCollection();
         ani_object staticObj = AniTextUtils::CreateAniObject(env, AniGlobalClass::GetInstance().fontCollection,
             AniGlobalMethod::GetInstance().fontCollection, reinterpret_cast<ani_long>(aniFontCollection));
         if (AniTextUtils::IsUndefined(env, staticObj)) {
             TEXT_LOGE("Failed to create ani font collection obj");
+            AniNativeRegistry::GetInstance().Unregister(aniFontCollection);
             delete aniFontCollection;
             aniFontCollection = nullptr;
             return AniTextUtils::CreateAniUndefined(env);
@@ -335,6 +352,11 @@ ani_object AniFontCollection::NativeTransferDynamic(ani_env* aniEnv, ani_class c
 {
     return AniTransferUtils::TransferDynamic(aniEnv, nativeObj,
         [](napi_env napiEnv, ani_long nativeObj, napi_value objValue) -> napi_value {
+            if (!AniNativeRegistry::GetInstance().Validate(reinterpret_cast<const void*>(nativeObj),
+                AniFontCollection::TYPE_ID)) {
+                TEXT_LOGE("native obj type mismatch");
+                return nullptr;
+            }
             objValue = JsFontCollection::Init(napiEnv, objValue);
             napi_value dynamicObj = nullptr;
             napi_status status = JsFontCollection::CreateFontCollection(napiEnv, objValue, &dynamicObj);

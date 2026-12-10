@@ -184,7 +184,8 @@ int DefaultSymbolConfig::ParseConfigOfHmSymbol(const char* filePath)
     if (filePath == nullptr || strlen(filePath) == 0) {
         return ERROR_CONFIG_NOT_FOUND;
     }
-    Clear();
+    // Already holding mutex_ exclusively, so use the unlocked variant to avoid self-deadlock.
+    ClearUnlocked();
     cJSON* root = nullptr;
     int err = CheckConfigFile(filePath, root);
     if (err != NO_ERROR) {

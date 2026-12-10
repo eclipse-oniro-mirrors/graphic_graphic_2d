@@ -46,7 +46,7 @@ inline T1* ConvertToOriginalText(T2* ptr)
 
 [[maybe_unused]] static bool ConvertToString(const uint8_t* data, size_t len, std::string& fullNameString)
 {
-    if (data == nullptr || len == 0) {
+    if (data == nullptr || len == 0 || (len % sizeof(char16_t)) != 0) {
         return false;
     }
 
@@ -111,9 +111,11 @@ OH_Drawing_FontDescriptor* OH_Drawing_MatchFontDescriptors(OH_Drawing_FontDescri
 
 void OH_Drawing_DestroyFontDescriptors(OH_Drawing_FontDescriptor* descriptors, size_t num)
 {
-    if (descriptors == nullptr || num == 0) {
+    if (descriptors == nullptr) {
         return;
     }
+    // num == 0 is a valid state for a partially filled array (for example when the first copy
+    // failed), so the array itself must still be released.
     for (size_t i = 0; i < num; ++i) {
         free(descriptors[i].path);
         free(descriptors[i].postScriptName);

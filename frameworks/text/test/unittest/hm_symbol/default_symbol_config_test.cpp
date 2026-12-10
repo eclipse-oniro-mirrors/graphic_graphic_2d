@@ -233,6 +233,24 @@ HWTEST_F(DefaultSymbolConfigTest, GetSymbolLayersGroups003, TestSize.Level0)
     auto groups = DefaultSymbolConfig::GetInstance()->GetSymbolLayersGroups(UINT16_MAX); // non-existent GlyphID
     EXPECT_EQ(groups.symbolGlyphId, 0);
 }
+/**
+ * @tc.name: ClearIsIdempotent001
+ * @tc.desc: Clear is callable repeatedly and the locked parse path does not self-deadlock
+ * @tc.type: FUNC
+ */
+HWTEST_F(DefaultSymbolConfigTest, ClearIsIdempotent001, TestSize.Level0)
+{
+    DefaultSymbolConfig::GetInstance()->Clear();
+    DefaultSymbolConfig::GetInstance()->Clear();
+    // ParseConfigOfHmSymbol holds the config lock and calls the unlocked clear internally; a
+    // regression that locks inside Clear() would deadlock this call. The path is deliberately absent
+    // so the case does not depend on the product image, and the call still reaches the internal clear.
+    int result = DefaultSymbolConfig::GetInstance()->ParseConfigOfHmSymbol("not_exist_symbol_config.json");
+    EXPECT_NE(result, 0);   // 0 means NO_ERROR
+    DefaultSymbolConfig::GetInstance()->Clear();
+    auto groups = DefaultSymbolConfig::GetInstance()->GetSymbolLayersGroups(3);   // 3 is an existing GlyphID
+    EXPECT_EQ(groups.symbolGlyphId, 0);
+}
 } // namespace Symbol
 } // namespace Rosen
 } // namespace OHOS

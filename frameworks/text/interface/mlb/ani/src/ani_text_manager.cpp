@@ -21,6 +21,7 @@
 #include "ani_fontdescriptor.h"
 #include "ani_global_ref.h"
 #include "ani_line_typeset.h"
+#include "ani_native_registry.h"
 #include "ani_paragraph.h"
 #include "ani_paragraph_builder.h"
 #include "ani_run.h"
@@ -62,6 +63,13 @@ void SafeDelete(ani_long& ptrAddr)
 {
     if (ptrAddr != 0) {
         T* pointer = reinterpret_cast<T*>(ptrAddr);
+        // The cleaner receives its pointer and class name from the ArkTS side, so releasing is only
+        // allowed for a whitelisted instance of T; a forged or already released pointer is rejected.
+        if (!AniNativeRegistry::GetInstance().Take(reinterpret_cast<const void*>(ptrAddr), T::TYPE_ID)) {
+            TEXT_LOGE("Reject releasing unregistered native obj, type id %{public}" PRIu64, T::TYPE_ID);
+            ptrAddr = 0;
+            return;
+        }
         delete pointer;
         pointer = nullptr;
         ptrAddr = 0;
@@ -130,11 +138,18 @@ static ani_status AniCleanerInit(ani_vm* vm)
 static ani_status Init(ani_vm* vm, uint32_t* result)
 {
     ani_status ret = InitAniGlobalRef(vm);
-    if (ret == ANI_OK) {
-        AniCleanerInit(vm);
-        ret = InitAllStruct<AniTypes>(vm, result, std::make_index_sequence<std::tuple_size_v<AniTypes>>());
+    if (ret != ANI_OK) {
+        TEXT_LOGE("Failed to init ani global ref, ret %{public}d", static_cast<int>(ret));
+        return ret;
     }
-    return ret;
+    ret = AniCleanerInit(vm);
+    if (ret != ANI_OK) {
+        // Without the cleaner binding the native instances created later would never be released,
+        // so report the failure instead of loading the module in a half-initialised state.
+        TEXT_LOGE("Failed to init ani cleaner, ret %{public}d", static_cast<int>(ret));
+        return ret;
+    }
+    return InitAllStruct<AniTypes>(vm, result, std::make_index_sequence<std::tuple_size_v<AniTypes>>());
 }
 } // namespace OHOS::Text::ANI
 

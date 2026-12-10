@@ -18,6 +18,7 @@
 #include "draw/color.h"
 #include "text_config.h"
 #include "txt/paint_record.h"
+#include "utils/text_log.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -53,6 +54,12 @@ TextRect Convert(const SPText::TextBox& box)
 
 SPText::RectHeightStyle Convert(const TextRectHeightStyle& style)
 {
+    // The two enums are positionally aligned (TIGHT .. FOLLOW_BY_STRUT / TIGHT .. STRUT); an
+    // out-of-range value must not be forwarded as an enumerator that does not exist.
+    if (static_cast<uint32_t>(style) > static_cast<uint32_t>(TextRectHeightStyle::FOLLOW_BY_STRUT)) {
+        TEXT_LOGE("Unknown rect height style %{public}d", static_cast<int>(style));
+        return SPText::RectHeightStyle::TIGHT;
+    }
     return static_cast<SPText::RectHeightStyle>(style);
 }
 
@@ -130,11 +137,26 @@ SPText::ParagraphStyle Convert(const TypographyStyle& style)
 
 SPText::PlaceholderRun Convert(const PlaceholderSpan& run)
 {
+    // alignment/baseline come from the caller; clamp unknown values to the defaults instead of
+    // forwarding an enumerator that does not exist in the adapter enum.
+    SPText::PlaceholderAlignment alignment = SPText::PlaceholderAlignment::BASELINE;
+    if (static_cast<uint32_t>(run.alignment) <=
+        static_cast<uint32_t>(PlaceholderVerticalAlignment::FOLLOW_PARAGRAPH)) {
+        alignment = static_cast<SPText::PlaceholderAlignment>(run.alignment);
+    } else {
+        TEXT_LOGE("Unknown placeholder alignment %{public}d", static_cast<int>(run.alignment));
+    }
+    SPText::TextBaseline baseline = SPText::TextBaseline::ALPHABETIC;
+    if (static_cast<uint32_t>(run.baseline) <= static_cast<uint32_t>(TextBaseline::IDEOGRAPHIC)) {
+        baseline = static_cast<SPText::TextBaseline>(run.baseline);
+    } else {
+        TEXT_LOGE("Unknown placeholder baseline %{public}d", static_cast<int>(run.baseline));
+    }
     return {
         run.width,
         run.height,
-        static_cast<SPText::PlaceholderAlignment>(run.alignment),
-        static_cast<SPText::TextBaseline>(run.baseline),
+        alignment,
+        baseline,
         run.baselineOffset,
     };
 }

@@ -386,9 +386,10 @@ int FontConfigJson::ParseConfigList(const char* fname)
     // "font_dir", "fonts" - font attribute
     cJSON* item = root->child;
     while (item != nullptr) {
-        if (strcmp(item->string, "font_dir") == 0) {
+        // Elements of a JSON array have no key, so item->string may be null; strcmp on it crashes.
+        if (item->string != nullptr && strcmp(item->string, "font_dir") == 0) {
             ParseDir(item);
-        } else if (strcmp(item->string, "fonts") == 0) {
+        } else if (item->string != nullptr && strcmp(item->string, "fonts") == 0) {
             ParseFonts(item);
         }
         item = item->next;
@@ -426,7 +427,10 @@ int FontConfigJson::ParseFontMap(const cJSON* root, const char* key)
     }
     cJSON* item = filters->child;
     while (item != nullptr) {
-        (*fontFileMap)[item->string] = item->valuestring;
+        // A null key would construct std::string from nullptr and a null value would be read later.
+        if (item->string != nullptr && item->valuestring != nullptr) {
+            (*fontFileMap)[item->string] = item->valuestring;
+        }
         item = item->next;
     }
     return SUCCESSED;

@@ -60,7 +60,9 @@ public:
 
 private:
     std::shared_ptr<skia::textlayout::TextLineBase> textLineBase_;
-    const std::vector<PaintRecord>& paints_;
+    // Owning copy: the source vector may live on a shorter-lived object, a reference member
+    // would leave Paint/GetGlyphRuns reading freed memory.
+    std::vector<PaintRecord> paints_;
 };
 } // namepsace SPText
 } // namepsace Rosen

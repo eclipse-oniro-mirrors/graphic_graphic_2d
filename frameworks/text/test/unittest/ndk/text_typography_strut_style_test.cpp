@@ -246,3 +246,25 @@ HWTEST_F(NdkTypographyStrutStyleTest, StrutStyleNotTakeEffectWhenDisabled, TestS
     OH_Drawing_DestroyTypography(typography);
     OH_Drawing_DestroyTextStyle(textStyle);
 }
+
+/*
+ * @tc.name: SetStrutStyleNullFamilies
+ * @tc.desc: a strut style with a non-zero family count but a null array must be rejected, not read
+ * @tc.type: FUNC
+ */
+HWTEST_F(NdkTypographyStrutStyleTest, SetStrutStyleNullFamilies, TestSize.Level0)
+{
+    OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
+    ASSERT_NE(typoStyle, nullptr);
+    OH_Drawing_StrutStyle strutStyle = {};
+    strutStyle.size = 20.0;   // 20.0 is a font size in vp
+    strutStyle.familiesSize = 1;
+    strutStyle.families = nullptr;
+    // Reject the inconsistent combination instead of walking the null family array.
+    OH_Drawing_SetTypographyStyleTextStrutStyle(typoStyle, &strutStyle);
+    OH_Drawing_StrutStyle* readBack = OH_Drawing_TypographyStyleGetStrutStyle(typoStyle);
+    EXPECT_NE(readBack, nullptr);
+    EXPECT_EQ(readBack->familiesSize, 0u);
+    OH_Drawing_TypographyStyleDestroyStrutStyle(readBack);
+    OH_Drawing_DestroyTypographyStyle(typoStyle);
+}

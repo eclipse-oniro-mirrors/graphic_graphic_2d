@@ -14,7 +14,13 @@
  */
 
 #include "js_run.h"
+
+#include <algorithm>
+#include <cinttypes>
+#include <cstdint>
+
 #include "napi_common.h"
+#include "napi_type_tags.h"
 #include "utils/text_log.h"
 #include "canvas_napi/js_canvas.h"
 #include "font_napi/js_font.h"
@@ -41,8 +47,8 @@ napi_value JsRun::Constructor(napi_env env, napi_callback_info info)
         return nullptr;
     }
 
-    status = napi_wrap(env, jsThis, jsRun,
-        JsRun::Destructor, nullptr, nullptr);
+    status = napi_wrap_s(env, jsThis, jsRun,
+        JsRun::Destructor, nullptr, &NapiTypeTag::kRun, nullptr);
     if (status != napi_ok) {
         delete jsRun;
         TEXT_LOGE("Failed to wrap run, ret %{public}d", status);
@@ -159,7 +165,7 @@ std::shared_ptr<Run> JsRun::GetRun()
 
 napi_value JsRun::GetGlyphCount(napi_env env, napi_callback_info info)
 {
-    JsRun* me = CheckParamsAndGetThis<JsRun>(env, info);
+    JsRun* me = CheckParamsAndGetThisWithTag<JsRun>(env, info, &NapiTypeTag::kRun);
     return (me != nullptr) ? me->OnGetGlyphCount(env, info) : nullptr;
 }
 
@@ -175,7 +181,7 @@ napi_value JsRun::OnGetGlyphCount(napi_env env, napi_callback_info info)
 
 napi_value JsRun::GetGlyphs(napi_env env, napi_callback_info info)
 {
-    JsRun* me = CheckParamsAndGetThis<JsRun>(env, info);
+    JsRun* me = CheckParamsAndGetThisWithTag<JsRun>(env, info, &NapiTypeTag::kRun);
     return (me != nullptr) ? me->OnGetGlyphs(env, info) : nullptr;
 }
 
@@ -213,7 +219,7 @@ napi_value JsRun::OnGetGlyphs(napi_env env, napi_callback_info info)
 
 napi_value JsRun::GetPositions(napi_env env, napi_callback_info info)
 {
-    JsRun* me = CheckParamsAndGetThis<JsRun>(env, info);
+    JsRun* me = CheckParamsAndGetThisWithTag<JsRun>(env, info, &NapiTypeTag::kRun);
     return (me != nullptr) ? me->OnGetPositions(env, info) : nullptr;
 }
 
@@ -251,7 +257,7 @@ napi_value JsRun::OnGetPositions(napi_env env, napi_callback_info info)
 
 napi_value JsRun::GetAdvances(napi_env env, napi_callback_info info)
 {
-    JsRun* me = CheckParamsAndGetThis<JsRun>(env, info);
+    JsRun* me = CheckParamsAndGetThisWithTag<JsRun>(env, info, &NapiTypeTag::kRun);
     return (me != nullptr) ? me->OnGetAdvances(env, info) : nullptr;
 }
 
@@ -275,9 +281,19 @@ napi_value JsRun::OnGetAdvances(napi_env env, napi_callback_info info)
         return NapiGetUndefined(env);
     }
 
-    std::vector<Drawing::Point> advances = run_->GetAdvances(start, end);
+    // Run::GetAdvances takes (start, length); the length comes from the caller and is clamped to the
+    // remaining glyphs so the layout engine never reads past the run. An empty or out-of-range
+    // request is a legal query and answers with an empty array, as before.
+    int64_t glyphCount = static_cast<int64_t>(run_->GetGlyphCount());
     napi_value napiAdvances = nullptr;
     NAPI_CALL(env, napi_create_array(env, &napiAdvances));
+    if (start < 0 || start >= glyphCount) {
+        TEXT_LOGW("Advances start %{public}" PRId64 " is outside the run, returning an empty array", start);
+        return napiAdvances;
+    }
+    int64_t length = std::min<int64_t>(end, glyphCount - start);
+    std::vector<Drawing::Point> advances =
+        run_->GetAdvances(static_cast<uint32_t>(start), static_cast<uint32_t>(length));
     size_t advanceSize = advances.size();
     for (size_t index = 0; index < advanceSize; ++index) {
         NAPI_CALL(env, napi_set_element(env, napiAdvances, index,
@@ -288,7 +304,7 @@ napi_value JsRun::OnGetAdvances(napi_env env, napi_callback_info info)
 
 napi_value JsRun::GetTextDirection(napi_env env, napi_callback_info info)
 {
-    JsRun* me = CheckParamsAndGetThis<JsRun>(env, info);
+    JsRun* me = CheckParamsAndGetThisWithTag<JsRun>(env, info, &NapiTypeTag::kRun);
     return (me != nullptr) ? me->OnGetTextDirection(env, info) : nullptr;
 }
 
@@ -305,7 +321,7 @@ napi_value JsRun::OnGetTextDirection(napi_env env, napi_callback_info info)
 
 napi_value JsRun::GetOffsets(napi_env env, napi_callback_info info)
 {
-    JsRun* me = CheckParamsAndGetThis<JsRun>(env, info);
+    JsRun* me = CheckParamsAndGetThisWithTag<JsRun>(env, info, &NapiTypeTag::kRun);
     return (me != nullptr) ? me->OnGetOffsets(env, info) : nullptr;
 }
 
@@ -329,7 +345,7 @@ napi_value JsRun::OnGetOffsets(napi_env env, napi_callback_info info)
 
 napi_value JsRun::GetFont(napi_env env, napi_callback_info info)
 {
-    JsRun* me = CheckParamsAndGetThis<JsRun>(env, info);
+    JsRun* me = CheckParamsAndGetThisWithTag<JsRun>(env, info, &NapiTypeTag::kRun);
     return (me != nullptr) ? me->OnGetFont(env, info) : nullptr;
 }
 
@@ -363,7 +379,7 @@ napi_value JsRun::OnGetFont(napi_env env, napi_callback_info info)
 
 napi_value JsRun::Paint(napi_env env, napi_callback_info info)
 {
-    JsRun* me = CheckParamsAndGetThis<JsRun>(env, info);
+    JsRun* me = CheckParamsAndGetThisWithTag<JsRun>(env, info, &NapiTypeTag::kRun);
     return (me != nullptr) ? me->OnPaint(env, info) : nullptr;
 }
 
@@ -406,7 +422,7 @@ void JsRun::SetParagraph(std::shared_ptr<Typography> paragraph)
 
 napi_value JsRun::GetStringRange(napi_env env, napi_callback_info info)
 {
-    JsRun* me = CheckParamsAndGetThis<JsRun>(env, info);
+    JsRun* me = CheckParamsAndGetThisWithTag<JsRun>(env, info, &NapiTypeTag::kRun);
     return (me != nullptr) ? me->OnGetStringRange(env, info) : nullptr;
 }
 
@@ -438,7 +454,7 @@ napi_value JsRun::OnGetStringRange(napi_env env, napi_callback_info info)
 
 napi_value JsRun::GetStringIndices(napi_env env, napi_callback_info info)
 {
-    JsRun* me = CheckParamsAndGetThis<JsRun>(env, info);
+    JsRun* me = CheckParamsAndGetThisWithTag<JsRun>(env, info, &NapiTypeTag::kRun);
     return (me != nullptr) ? me->OnGetStringIndices(env, info) : nullptr;
 }
 
@@ -477,7 +493,7 @@ napi_value JsRun::OnGetStringIndices(napi_env env, napi_callback_info info)
 
 napi_value JsRun::GetImageBounds(napi_env env, napi_callback_info info)
 {
-    JsRun* me = CheckParamsAndGetThis<JsRun>(env, info);
+    JsRun* me = CheckParamsAndGetThisWithTag<JsRun>(env, info, &NapiTypeTag::kRun);
     return (me != nullptr) ? me->OnGetImageBounds(env, info) : nullptr;
 }
 
@@ -493,7 +509,7 @@ napi_value JsRun::OnGetImageBounds(napi_env env, napi_callback_info info)
 
 napi_value JsRun::GetTypographicBounds(napi_env env, napi_callback_info info)
 {
-    JsRun* me = CheckParamsAndGetThis<JsRun>(env, info);
+    JsRun* me = CheckParamsAndGetThisWithTag<JsRun>(env, info, &NapiTypeTag::kRun);
     return (me != nullptr) ? me->OnGetTypographicBounds(env, info) : nullptr;
 }
 
@@ -513,7 +529,7 @@ napi_value JsRun::OnGetTypographicBounds(napi_env env, napi_callback_info info)
 
 napi_value JsRun::GetTextStyle(napi_env env, napi_callback_info info)
 {
-    JsRun* me = CheckParamsAndGetThis<JsRun>(env, info);
+    JsRun* me = CheckParamsAndGetThisWithTag<JsRun>(env, info, &NapiTypeTag::kRun);
     return (me != nullptr) ? me->OnGetTextStyle(env, info) : nullptr;
 }
 

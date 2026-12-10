@@ -20,6 +20,7 @@
 
 #include "ani_common.h"
 #include "ani_drawing_utils.h"
+#include "ani_native_registry.h"
 #include "ani_run.h"
 #include "ani_text_rect_converter.h"
 #include "ani_text_utils.h"
@@ -104,6 +105,7 @@ ani_object AniTextLine::CreateTextLine(ani_env* env, std::shared_ptr<Rosen::Text
         return AniTextUtils::CreateAniUndefined(env);
     }
     AniTextLine* aniTextLine = new AniTextLine();
+    AniNativeRegistry::GetInstance().Register(aniTextLine, AniTextLine::TYPE_ID);
     aniTextLine->textLine_ = std::move(textLine);
     ani_object textLineObj = AniTextUtils::CreateAniObject(
         env, AniGlobalClass::GetInstance().textLine, AniGlobalMethod::GetInstance().textLine);
@@ -111,6 +113,7 @@ ani_object AniTextLine::CreateTextLine(ani_env* env, std::shared_ptr<Rosen::Text
         env->Object_CallMethodByName_Void(textLineObj, TEXT_BIND_NATIVE, "l:", reinterpret_cast<ani_long>(aniTextLine));
     if (ret != ANI_OK) {
         TEXT_LOGE("Failed to set type set textLine, ani_status %{public}d", ret);
+        AniNativeRegistry::GetInstance().Unregister(aniTextLine);
         delete aniTextLine;
         aniTextLine = nullptr;
         return AniTextUtils::CreateAniUndefined(env);
@@ -176,18 +179,16 @@ ani_object AniTextLine::GetGlyphRuns(ani_env* env, ani_object object)
             continue;
         }
         Run* runPtr = run.release();
+        // AniRun::CreateRun takes ownership of the run on every path (including failures), so the
+        // caller must not release it again; doing so caused a double free.
         ani_object aniObj = AniRun::CreateRun(env, runPtr);
         if (AniTextUtils::IsUndefined(env, aniObj)) {
             TEXT_LOGE("Failed to create run");
-            delete runPtr;
-            runPtr = nullptr;
             continue;
         }
         ani_status ret = env->Object_CallMethod_Void(arrayObj, AniGlobalMethod::GetInstance().arraySet, index, aniObj);
         if (ret != ANI_OK) {
             TEXT_LOGE("Failed to set runs item %{public}zu", index);
-            delete runPtr;
-            runPtr = nullptr;
             continue;
         }
         index++;
@@ -318,7 +319,11 @@ ani_int AniTextLine::GetStringIndexForPosition(ani_env* env, ani_object object, 
         return 0;
     }
     OHOS::Rosen::Drawing::Point drawingPoint;
-    OHOS::Rosen::Drawing::GetPointFromPointObj(env, point, drawingPoint);
+    if (OHOS::Rosen::Drawing::GetPointFromPointObj(env, point, drawingPoint) != ANI_OK) {
+        // Historical behaviour: an unusable point object keeps the default origin and the call still
+        // answers with an index, so ArkTS never sees a new error code.
+        TEXT_LOGW("Invalid point object, using the origin");
+    }
 
     SkPoint SkPoint = {drawingPoint.GetX(), drawingPoint.GetY()};
     return aniTextline->textLine_->GetStringIndexForPosition(SkPoint);
@@ -411,6 +416,8 @@ ani_double AniTextLine::GetAlignmentOffset(
 ani_object AniTextLine::NativeTransferStatic(ani_env* env, ani_class cls, ani_object input)
 {
     return AniTransferUtils::TransferStatic(env, input, [](ani_env* env, void* unwrapResult) {
+        // unwrapResult comes from arkts_esvalue_unwrap, so it is a NAPI-side object; the ANI
+        // instance registry only tracks ANI objects and would reject every valid input here.
         JsTextLine* jsTextLine = reinterpret_cast<JsTextLine*>(unwrapResult);
         if (jsTextLine == nullptr) {
             TEXT_LOGE("Null jsTextLine");
@@ -424,11 +431,13 @@ ani_object AniTextLine::NativeTransferStatic(ani_env* env, ani_class cls, ani_ob
             return AniTextUtils::CreateAniUndefined(env);
         }
         AniTextLine* aniTextLine = new AniTextLine();
+        AniNativeRegistry::GetInstance().Register(aniTextLine, AniTextLine::TYPE_ID);
         aniTextLine->textLine_ = textLineBase;
         ani_status ret = env->Object_CallMethodByName_Void(
             staticObj, TEXT_BIND_NATIVE, "l:", reinterpret_cast<ani_long>(aniTextLine));
         if (ret != ANI_OK) {
             TEXT_LOGE("Failed to create ani textLineBase obj, ret %{public}d", ret);
+            AniNativeRegistry::GetInstance().Unregister(aniTextLine);
             delete aniTextLine;
             aniTextLine = nullptr;
             return AniTextUtils::CreateAniUndefined(env);
@@ -441,6 +450,11 @@ ani_object AniTextLine::NativeTransferDynamic(ani_env* aniEnv, ani_class cls, an
 {
     return AniTransferUtils::TransferDynamic(aniEnv, nativeObj,
         [](napi_env napiEnv, ani_long nativeObj, napi_value objValue) -> napi_value {
+            if (!AniNativeRegistry::GetInstance().Validate(reinterpret_cast<const void*>(nativeObj),
+                AniTextLine::TYPE_ID)) {
+                TEXT_LOGE("native obj type mismatch");
+                return nullptr;
+            }
             napi_value dynamicObj = JsTextLine::CreateTextLine(napiEnv);
             if (!dynamicObj) {
                 TEXT_LOGE("Failed to create run");

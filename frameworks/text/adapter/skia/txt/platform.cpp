@@ -15,6 +15,7 @@
 
 #include "txt/platform.h"
 
+#include <cctype>
 #include <mutex>
 
 namespace OHOS {
@@ -75,7 +76,9 @@ std::shared_ptr<Drawing::FontMgr> GetDefaultFontManager()
 
 bool DefaultFamilyNameMgr::IsThemeFontFamily(std::string familyName)
 {
-    std::transform(familyName.begin(), familyName.end(), familyName.begin(), ::tolower);
+    // ::tolower requires an unsigned char (or EOF); a negative char is undefined behaviour.
+    std::transform(familyName.begin(), familyName.end(), familyName.begin(),
+        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return familyName.find(OHOS_THEME_FONT_LOW) == 0;
 }
 } // namespace SPText

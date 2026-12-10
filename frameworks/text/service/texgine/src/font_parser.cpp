@@ -433,6 +433,9 @@ std::string FontParser::ConvertToString(const std::string& src, const std::strin
 
 std::vector<FontParser::FontDescriptor> FontParser::GetVisibilityFonts(const std::string &locale)
 {
+    // Serialise the rebuild: SetFontDescriptor clears and refills visibilityFonts_, so two
+    // concurrent queries would read a half-written vector.
+    std::lock_guard<std::mutex> lock(visibilityMutex_);
     if (!SetFontDescriptor(GetLanguageId(locale))) {
         TEXT_LOGE("Failed to set visibility font descriptor");
     }

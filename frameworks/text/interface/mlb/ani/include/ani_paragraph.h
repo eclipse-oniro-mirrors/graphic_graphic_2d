@@ -17,6 +17,7 @@
 #define OHOS_TEXT_ANI_PARAGRAPH_H
 
 #include <ani.h>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -25,6 +26,9 @@
 namespace OHOS::Text::ANI {
 class AniParagraph final {
 public:
+    // Unique class id verified by AniNativeRegistry before any native pointer is dereferenced.
+    static constexpr uint64_t TYPE_ID = 0x7001;
+
     static ani_object SetTypography(ani_env* env, OHOS::Rosen::Typography* typography);
     static std::vector<ani_native_function> InitMethods(ani_env* env);
     static ani_status AniInit(ani_vm* vm, uint32_t* result);
