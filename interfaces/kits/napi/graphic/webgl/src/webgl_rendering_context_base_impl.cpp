@@ -14,6 +14,10 @@
  */
 #include "context/webgl_rendering_context_base_impl.h"
 
+#include <cmath>
+#include <initializer_list>
+#include <limits>
+
 #include "context/webgl2_rendering_context_base.h"
 #include "context/webgl_rendering_context_base.h"
 #include "napi/n_class.h"
@@ -31,6 +35,19 @@ constexpr GLint MAX_GL_NAME_LENGTH = 1024 * 1024;
 } // namespace
 using namespace std;
 WebGLRenderingContextBaseImpl::~WebGLRenderingContextBaseImpl() {}
+
+void WebGLRenderingContextBaseImpl::ReleaseObjects(napi_env env)
+{
+    if (env == nullptr) {
+        return;
+    }
+    for (auto& objects : objects_) {
+        for (const auto& item : objects) {
+            (void)napi_delete_reference(env, item.second);
+        }
+        objects.clear();
+    }
+}
 
 void WebGLRenderingContextBaseImpl::Init()
 {
@@ -260,6 +277,13 @@ napi_value WebGLRenderingContextBaseImpl::BindFrameBuffer(napi_env env, GLenum t
     WebGLFramebuffer* webGlFramebuffer = GetValidFrameBuffer(env, object);
     if (webGlFramebuffer == nullptr) {
         glBindFramebuffer(target, 0);
+        boundFrameBufferIds_[index] = WebGLFramebuffer::DEFAULT_FRAME_BUFFER;
+        if (target == GL_FRAMEBUFFER || target == GL_READ_FRAMEBUFFER) {
+            boundFrameBufferIds_[BoundFrameBufferType::READ_FRAMEBUFFER] = WebGLFramebuffer::DEFAULT_FRAME_BUFFER;
+        }
+        if (target == GL_FRAMEBUFFER || target == GL_DRAW_FRAMEBUFFER) {
+            boundFrameBufferIds_[BoundFrameBufferType::FRAMEBUFFER] = WebGLFramebuffer::DEFAULT_FRAME_BUFFER;
+        }
         return NVal::CreateNull(env).val_;
     }
 
@@ -611,7 +635,7 @@ napi_value WebGLRenderingContextBaseImpl::GetBufferParameter(napi_env env, GLenu
 napi_value WebGLRenderingContextBaseImpl::DeleteProgram(napi_env env, napi_value object)
 {
     WebGLProgram* webGlProgram = WebGLObject::GetObjectInstance<WebGLProgram>(env, object);
-    if (webGlProgram == nullptr) {
+    if (webGlProgram == nullptr || GetObjectInstance<WebGLProgram>(env, webGlProgram->GetProgramId()) != webGlProgram) {
         return NVal::CreateNull(env).val_;
     }
     uint32_t programId = webGlProgram->GetProgramId();
@@ -628,7 +652,7 @@ napi_value WebGLRenderingContextBaseImpl::DeleteProgram(napi_env env, napi_value
 
 napi_value WebGLRenderingContextBaseImpl::DeleteRenderBuffer(napi_env env, napi_value object)
 {
-    WebGLRenderbuffer* webGlRenderbuffer = WebGLObject::GetObjectInstance<WebGLRenderbuffer>(env, object);
+    WebGLRenderbuffer* webGlRenderbuffer = GetValidRenderBuffer(env, object);
     if (webGlRenderbuffer == nullptr) {
         return NVal::CreateNull(env).val_;
     }
@@ -700,7 +724,7 @@ napi_value WebGLRenderingContextBaseImpl::DeleteShader(napi_env env, napi_value 
 {
     uint32_t shaderId = WebGLShader::DEFAULT_SHADER_ID;
     WebGLShader* webGlShader = WebGLObject::GetObjectInstance<WebGLShader>(env, object);
-    if (webGlShader == nullptr) {
+    if (webGlShader == nullptr || GetObjectInstance<WebGLShader>(env, webGlShader->GetShaderId()) != webGlShader) {
         return NVal::CreateNull(env).val_;
     }
     shaderId = webGlShader->GetShaderId();
@@ -1124,7 +1148,7 @@ napi_value WebGLRenderingContextBaseImpl::GetVertexAttrib(napi_env env, GLenum p
             glGetVertexAttribfv(index, pname, reinterpret_cast<GLfloat*>(result));
             return writeBuffer.ToNormalArray(BUFFER_DATA_FLOAT_32, BUFFER_DATA_FLOAT_32);
         case BUFFER_DATA_INT_32:
-            glGetVertexAttribIuiv(index, pname, reinterpret_cast<GLuint*>(result));
+            glGetVertexAttribIiv(index, pname, reinterpret_cast<GLint*>(result));
             return writeBuffer.ToNormalArray(BUFFER_DATA_INT_32, BUFFER_DATA_INT_32);
         case BUFFER_DATA_UINT_32:
             glGetVertexAttribIuiv(index, pname, reinterpret_cast<GLuint*>(result));
@@ -2091,6 +2115,15 @@ napi_value WebGLRenderingContextBaseImpl::StencilFuncSeparate(
     napi_env env, GLenum face, GLenum func, GLint ref, GLuint mask)
 {
     LOGD("WebGL stencilFuncSeparate face %{public}u func %{public}u %{public}d %{public}u", face, func, ref, mask);
+    if (!CheckGLenum(func,
+            { WebGLRenderingContextBase::NEVER, WebGLRenderingContextBase::LESS, WebGLRenderingContextBase::EQUAL,
+                WebGLRenderingContextBase::LEQUAL, WebGLRenderingContextBase::GREATER,
+                WebGLRenderingContextBase::NOTEQUAL, WebGLRenderingContextBase::GEQUAL,
+                WebGLRenderingContextBase::ALWAYS },
+            {})) {
+        SET_ERROR(WebGLRenderingContextBase::INVALID_ENUM);
+        return NVal::CreateNull(env).val_;
+    }
     switch (face) {
         case WebGLRenderingContextBase::FRONT_AND_BACK: {
             stencilFuncRef_[0] = ref;
@@ -2113,16 +2146,51 @@ napi_value WebGLRenderingContextBaseImpl::StencilFuncSeparate(
             SET_ERROR_WITH_LOG(WebGLRenderingContextBase::INVALID_ENUM, "invalid face %{public}u", face);
             return NVal::CreateNull(env).val_;
     }
-    if (!CheckGLenum(func,
-        { WebGLRenderingContextBase::NEVER, WebGLRenderingContextBase::LESS, WebGLRenderingContextBase::EQUAL,
-            WebGLRenderingContextBase::LEQUAL, WebGLRenderingContextBase::GREATER,
-            WebGLRenderingContextBase::NOTEQUAL, WebGLRenderingContextBase::GEQUAL,
-            WebGLRenderingContextBase::ALWAYS }, {})) {
-        SET_ERROR(WebGLRenderingContextBase::INVALID_ENUM);
-        return NVal::CreateNull(env).val_;
-    }
     glStencilFuncSeparate(face, func, ref, mask);
     return NVal::CreateNull(env).val_;
+}
+
+template<class T>
+bool IsTextureParameterEnum(T parameter, std::initializer_list<GLenum> values)
+{
+    for (GLenum value : values) {
+        if (parameter == static_cast<T>(value)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+template<class T>
+GLenum CheckTextureParameterValue(GLenum pname, T parameter)
+{
+    bool valid = true;
+    switch (pname) {
+        case GL_TEXTURE_MIN_FILTER:
+            valid = IsTextureParameterEnum(
+                parameter, { GL_NEAREST, GL_LINEAR, GL_NEAREST_MIPMAP_NEAREST, GL_LINEAR_MIPMAP_NEAREST,
+                               GL_NEAREST_MIPMAP_LINEAR, GL_LINEAR_MIPMAP_LINEAR });
+            break;
+        case GL_TEXTURE_MAG_FILTER:
+            valid = IsTextureParameterEnum(parameter, { GL_NEAREST, GL_LINEAR });
+            break;
+        case GL_TEXTURE_COMPARE_FUNC:
+            valid = IsTextureParameterEnum(
+                parameter, { GL_NEVER, GL_LESS, GL_EQUAL, GL_LEQUAL, GL_GREATER, GL_NOTEQUAL, GL_GEQUAL, GL_ALWAYS });
+            break;
+        case GL_TEXTURE_COMPARE_MODE:
+            valid = IsTextureParameterEnum(parameter, { GL_NONE, GL_COMPARE_REF_TO_TEXTURE });
+            break;
+        case GL_TEXTURE_BASE_LEVEL:
+        case GL_TEXTURE_MAX_LEVEL:
+            return std::isfinite(static_cast<double>(parameter)) && parameter >= 0 &&
+                           static_cast<double>(parameter) <= std::numeric_limits<GLint>::max()
+                       ? GL_NO_ERROR
+                       : GL_INVALID_VALUE;
+        default:
+            break;
+    }
+    return valid ? GL_NO_ERROR : GL_INVALID_ENUM;
 }
 
 template<class T>
@@ -2166,7 +2234,7 @@ GLenum WebGLRenderingContextBaseImpl::CheckTexParameter(
         default:
             return WebGLRenderingContextBase::INVALID_ENUM;
     }
-    return WebGLRenderingContextBase::NO_ERROR;
+    return CheckTextureParameterValue(pname, param);
 }
 
 napi_value WebGLRenderingContextBaseImpl::TexParameteri(napi_env env, GLenum target, GLenum pname, GLint param)
@@ -2507,8 +2575,8 @@ bool WebGLRenderingContextBaseImpl::CheckAttachment(napi_env env, GLenum attachm
     if (!CheckGLenum(attachment, glSupport, {})) {
         if (IsHighWebGL()) {
             if (attachment < WebGLRenderingContextBase::COLOR_ATTACHMENT0 ||
-                attachment > WebGLRenderingContextBase::COLOR_ATTACHMENT0 +
-                static_cast<GLenum>(GetMaxColorAttachments())) {
+                attachment >=
+                    WebGLRenderingContextBase::COLOR_ATTACHMENT0 + static_cast<GLenum>(GetMaxColorAttachments())) {
                 return false;
             } else {
                 return true;
@@ -2667,9 +2735,6 @@ bool WebGLRenderingContextBaseImpl::CheckTextureTarget(napi_env env, GLenum targ
             index = BoundTextureType::TEXTURE_2D_ARRAY;
             break;
         default:
-            if (IsHighWebGL()) {
-                break;
-            }
             return false;
     }
     return true;
@@ -3093,7 +3158,7 @@ bool WebGLRenderingContextBaseImpl::CheckReadBufferMode(GLenum mode)
             if (mode < WebGLRenderingContextBase::COLOR_ATTACHMENT0) {
                 return false;
             }
-            if (mode > static_cast<GLenum>(WebGLRenderingContextBase::COLOR_ATTACHMENT0 + GetMaxColorAttachments())) {
+            if (mode >= static_cast<GLenum>(WebGLRenderingContextBase::COLOR_ATTACHMENT0 + GetMaxColorAttachments())) {
                 return false;
             }
             break;
@@ -3126,7 +3191,7 @@ WebGLBuffer* WebGLRenderingContextBaseImpl::GetValidBuffer(napi_env env, napi_va
     if (buffer == nullptr) {
         return nullptr;
     }
-    return GetObjectInstance<WebGLBuffer>(env, buffer->GetBufferId());
+    return GetObjectInstance<WebGLBuffer>(env, buffer->GetBufferId()) == buffer ? buffer : nullptr;
 }
 
 WebGLRenderbuffer* WebGLRenderingContextBaseImpl::GetValidRenderBuffer(napi_env env, napi_value object)
@@ -3135,7 +3200,8 @@ WebGLRenderbuffer* WebGLRenderingContextBaseImpl::GetValidRenderBuffer(napi_env 
     if (renderBuffer == nullptr) {
         return nullptr;
     }
-    return GetObjectInstance<WebGLRenderbuffer>(env, renderBuffer->GetRenderbuffer());
+    return GetObjectInstance<WebGLRenderbuffer>(env, renderBuffer->GetRenderbuffer()) == renderBuffer ? renderBuffer
+                                                                                                      : nullptr;
 }
 } // namespace Impl
 } // namespace Rosen
