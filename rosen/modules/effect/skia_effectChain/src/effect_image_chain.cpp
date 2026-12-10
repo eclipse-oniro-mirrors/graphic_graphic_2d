@@ -727,8 +727,8 @@ DrawingError EffectImageChain::ApplyWaterDropletTransitionFilter(const std::shar
 void EffectImageChain::DrawOnFilter()
 {
     ROSEN_TRACE_BEGIN(HITRACE_TAG_GRAPHIC_AGP, "EffectImageChain::DrawOnFilter");
-    if (image_ == nullptr) {
-        EFFECT_LOG_E("EffectImageChain::DrawOnFilter: image_ is null.");
+    if (canvas_ == nullptr || image_ == nullptr) {
+        EFFECT_LOG_E("EffectImageChain::DrawOnFilter: canvas_ or image_ is null.");
         ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
         return;
     }
@@ -938,6 +938,10 @@ std::shared_ptr<Drawing::Surface> EffectImageChain::CreateSurface(bool forceCPU)
 {
     if (forceCPU) { // dstPixelMap_ must not null by called
         auto address = const_cast<uint32_t*>(dstPixelMap_->GetPixel32(0, 0));
+        if (address == nullptr) {
+            EFFECT_LOG_E("EffectImageChain::CreateSurface: GetPixel32 returned null.");
+            return nullptr;
+        }
         return Drawing::Surface::MakeRasterDirect(imageInfo_, address, dstPixelMap_->GetRowStride());
     }
 
