@@ -591,7 +591,7 @@ public:
      */
     virtual bool OnAttemptPromoted(const void *);
 
-#ifndef EMULATOR_PLATFORM
+#ifdef OHOS_PLATFORM
     /**
      * @brief Check whether this RefBase object can be promoted by `wptr::Promote()`.
      *
