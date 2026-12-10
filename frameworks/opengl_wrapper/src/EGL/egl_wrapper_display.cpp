@@ -130,10 +130,15 @@ void EglWrapperDisplay::UpdateQueryValue(EGLint *major, EGLint *minor)
     }
     vendorValue_ = VENDOR_VALUE;
     clientApiValue_ = CLIENT_API_VALUE;
-    extensionValue_ = EXTENSION_VALUE;
+    // Init holds refLockMutex_. Keep the buffer alive once an extension query can return it.
+    if (!extensionValue_.empty()) {
+        return;
+    }
+
+    std::string extensions = EXTENSION_VALUE;
     auto isPartialFlushSupport = system::GetParameter("debug.swap.buffer.with.damage", "1");
     if (isPartialFlushSupport == "1") {
-        extensionValue_ = std::string(EXTENSION_VALUE) + std::string(SWAP_BUFFER_EXTENSIONS);
+        extensions += SWAP_BUFFER_EXTENSIONS;
         WLOGD("GetParameter debug.swap.buffer.with.damage 1");
     } else {
         WLOGD("GetParameter debug.swap.buffer.with.damage 0");
@@ -145,8 +150,9 @@ void EglWrapperDisplay::UpdateQueryValue(EGLint *major, EGLint *minor)
     hasWideColorAndHdrSupport_ = true;
 #endif
     if (hasColorSpaceSupport_ && hasWideColorAndHdrSupport_) {
-        extensionValue_ = extensionValue_ + std::string(WIDE_COLOR_AND_HDR_EXTENSIONS);
+        extensions += WIDE_COLOR_AND_HDR_EXTENSIONS;
     }
+    extensionValue_.swap(extensions);
 }
 
 EGLBoolean EglWrapperDisplay::Init(EGLint *major, EGLint *minor)
