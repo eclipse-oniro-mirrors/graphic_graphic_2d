@@ -24,6 +24,12 @@ ohos_unittest("2d_graphics_text_test") {
     "-Dprotected=public",
   ]
 
+  # enable HM-specific test content guarded in the test sources;
+  # only the HM trunk build has graphic_2d_ext deployed
+  if (path_exists("//foundation/graphic/graphic_2d_ext/graphic_2d_ext_config.gni")) {
+    defines = [ "ENABLE_HM_SYSTEM_TEST" ]
+  }
+
   sources = [
     "drawing_fontmgr_test.cpp",
     "font_feature_query_test.cpp",
