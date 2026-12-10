@@ -287,41 +287,8 @@ HWTEST_F(RSPropertiesPainterTest, GetShadowDirtyRect003, TestSize.Level1)
 }
 
 /**
- * @tc.name: GetShadowDirtyRect010
- * @tc.desc: shadow dirty rect follows clipShape (shadowPath > clipShape > clipBounds > RRect)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSPropertiesPainterTest, GetShadowDirtyRect010, TestSize.Level1)
-{
-    RectI dirtyShadow;
-    RSProperties properties;
-    constexpr float shapeLeft = 10.0f;
-    constexpr float shapeTop = 20.0f;
-    constexpr float shapeWidth = 100.0f;
-    constexpr float shapeHeight = 50.0f;
-    constexpr float radiusX = 4.0f;
-    constexpr float radiusY = 8.0f;
-    constexpr float outset = 1.0f;
-    constexpr float fallbackRRectWidth = 300.0f;
-    constexpr float fallbackRRectHeight = 300.0f;
-    properties.GetEffectProperties().GetFilterEffect().shadow_ = std::make_optional<RSShadow>();
-    ASSERT_TRUE(properties.IsShadowValid());
-    // Elliptical clipShape: dirty rect must come from clipShape instead of the larger rrect param.
-    RRect shape(RectT<float>(shapeLeft, shapeTop, shapeWidth, shapeHeight), radiusX, radiusY);
-    properties.SetClipShape(shape);
-    RRect fallbackRRect(RectT<float>(0.0f, 0.0f, fallbackRRectWidth, fallbackRRectHeight), 1.0f, 1.0f);
-
-    RSPropertiesPainter::GetShadowDirtyRect(dirtyShadow, properties, &fallbackRRect, true, false);
-    EXPECT_EQ(dirtyShadow.left_, static_cast<int>(shapeLeft - outset));
-    EXPECT_EQ(dirtyShadow.top_, static_cast<int>(shapeTop - outset));
-    EXPECT_EQ(dirtyShadow.width_, static_cast<int>(shapeWidth + 2 * outset));
-    EXPECT_EQ(dirtyShadow.height_, static_cast<int>(shapeHeight + 2 * outset));
-}
-
-/**
  * @tc.name: GetShadowDirtyRect011
- * @tc.desc: clipShape takes priority over clipBounds in shadow dirty rect
+ * @tc.desc: shadow dirty rect follows clipShape (shadowPath > clipShape > clipBounds > RRect)
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -336,8 +303,41 @@ HWTEST_F(RSPropertiesPainterTest, GetShadowDirtyRect011, TestSize.Level1)
     constexpr float radiusX = 4.0f;
     constexpr float radiusY = 8.0f;
     constexpr float outset = 1.0f;
+    constexpr float fallbackRRectWidth = 300.0f;
+    constexpr float fallbackRRectHeight = 300.0f;
+    properties.SetShadowRadius(10.f);
+    ASSERT_TRUE(properties.IsShadowValid());
+    // Elliptical clipShape: dirty rect must come from clipShape instead of the larger rrect param.
+    RRect shape(RectT<float>(shapeLeft, shapeTop, shapeWidth, shapeHeight), radiusX, radiusY);
+    properties.SetClipShape(shape);
+    RRect fallbackRRect(RectT<float>(0.0f, 0.0f, fallbackRRectWidth, fallbackRRectHeight), 1.0f, 1.0f);
+
+    RSPropertiesPainter::GetShadowDirtyRect(dirtyShadow, properties, &fallbackRRect, true, false);
+    EXPECT_EQ(dirtyShadow.left_, static_cast<int>(shapeLeft - outset));
+    EXPECT_EQ(dirtyShadow.top_, static_cast<int>(shapeTop - outset));
+    EXPECT_EQ(dirtyShadow.width_, static_cast<int>(shapeWidth + 2 * outset));
+    EXPECT_EQ(dirtyShadow.height_, static_cast<int>(shapeHeight + 2 * outset));
+}
+
+/**
+ * @tc.name: GetShadowDirtyRect012
+ * @tc.desc: clipShape takes priority over clipBounds in shadow dirty rect
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSPropertiesPainterTest, GetShadowDirtyRect012, TestSize.Level1)
+{
+    RectI dirtyShadow;
+    RSProperties properties;
+    constexpr float shapeLeft = 10.0f;
+    constexpr float shapeTop = 20.0f;
+    constexpr float shapeWidth = 100.0f;
+    constexpr float shapeHeight = 50.0f;
+    constexpr float radiusX = 4.0f;
+    constexpr float radiusY = 8.0f;
+    constexpr float outset = 1.0f;
     constexpr float clipBoundsSize = 120.0f;
-    properties.GetEffectProperties().GetFilterEffect().shadow_ = std::make_optional<RSShadow>();
+    properties.SetShadowRadius(10.f);
     ASSERT_TRUE(properties.IsShadowValid());
     Drawing::Path clipBoundsPath;
     clipBoundsPath.AddRect({ 0.0f, 0.0f, clipBoundsSize, clipBoundsSize });

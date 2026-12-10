@@ -4348,9 +4348,10 @@ HWTEST_F(RSPropertiesTest, GetClipShapeRRect002, TestSize.Level1)
 
     auto clipShapeRRect = properties.GetClipShapeRRect();
     ASSERT_NE(clipShapeRRect, nullptr);
-    // Clip shape position is an offset relative to the node bounds.
-    EXPECT_FLOAT_EQ(clipShapeRRect->rect_.left_, boundsLeft + shapeLeft);
-    EXPECT_FLOAT_EQ(clipShapeRRect->rect_.top_, boundsTop + shapeTop);
+    // GetBoundsRect() is always origin-based ({0, 0, width, height}), node position is carried by
+    // the abs geometry, so clipShape offsets stay relative to the bounds origin as-is.
+    EXPECT_FLOAT_EQ(clipShapeRRect->rect_.left_, shapeLeft);
+    EXPECT_FLOAT_EQ(clipShapeRRect->rect_.top_, shapeTop);
     EXPECT_FLOAT_EQ(clipShapeRRect->rect_.width_, shapeWidth);
     EXPECT_FLOAT_EQ(clipShapeRRect->rect_.height_, shapeHeight);
     for (int i = 0; i < cornerCount; i++) {
