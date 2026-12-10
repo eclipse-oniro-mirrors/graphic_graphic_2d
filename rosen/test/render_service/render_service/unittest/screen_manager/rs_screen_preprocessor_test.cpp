@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+ * Copyright (c) 2025 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -436,6 +436,37 @@ HWTEST_F(RSScreenPreprocessorTest, ReconnectProcessTest002, TestSize.Level1)
     ASSERT_NE(preprocessor_, nullptr);
     uint32_t screenId = 1000;
     auto output = std::make_shared<HdiOutput>(screenId);
+    preprocessor_->ReconnectProcess(output);
+}
+
+/*
+ * @tc.name: ReconnectProcessTest003
+ * @tc.desc: Test ReconnectProcess when screen property is nullptr (property == nullptr true branch)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenPreprocessorTest, ReconnectProcessTest003, TestSize.Level1)
+{
+    ASSERT_NE(preprocessor_, nullptr);
+    uint32_t screenId = 2000;
+    auto output = std::make_shared<HdiOutput>(screenId);
+    // No screen with this screenId in screenManager_, QueryScreenProperty returns nullptr
+    preprocessor_->ReconnectProcess(output);
+}
+
+/*
+ * @tc.name: ReconnectProcessTest004
+ * @tc.desc: Test ReconnectProcess when screen property exists (property == nullptr false branch)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenPreprocessorTest, ReconnectProcessTest004, TestSize.Level1)
+{
+    ASSERT_NE(preprocessor_, nullptr);
+    uint32_t screenId = 2001;
+    auto output = std::make_shared<HdiOutput>(screenId);
+    // Insert a screen with matching screenId so QueryScreenProperty returns non-null
+    preprocessor_->screenManager_.screens_[screenId] = std::make_shared<RSScreen>(screenId);
     preprocessor_->ReconnectProcess(output);
 }
 

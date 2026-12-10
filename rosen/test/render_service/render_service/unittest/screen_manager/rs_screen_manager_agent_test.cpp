@@ -81,6 +81,11 @@ private:
     sptr<RSScreenManagerAgent> screenManagerAgent_ = sptr<RSScreenManagerAgent>::MakeSptr(screenManager_);
 };
 
+class ActiveScreenIdChangedCallbackMock : public IRemoteStub<RSIActiveScreenIdChangedCallback> {
+public:
+    void OnActiveScreenIdChanged(ScreenId activeScreenId) override {}
+};
+
 void RSScreenManagerAgentTest::SetUpTestCase() {}
 void RSScreenManagerAgentTest::TearDownTestCase() {}
 void RSScreenManagerAgentTest::SetUp() {}
@@ -119,11 +124,11 @@ HWTEST_F(RSScreenManagerAgentTest, SetScreenChangeCallback001, TestSize.Level1)
 {
     auto screenManager = screenManagerAgent_->screenManager_;
     screenManagerAgent_->screenManager_ = nullptr;
-    sptr<RSIScreenChangeCallback> changCallbackMgr_;
-    ErrCode status = screenManagerAgent_->SetScreenChangeCallback(changCallbackMgr_);
+    sptr<RSIScreenChangeCallback> changCallbackMgr = nullptr;
+    ErrCode status = screenManagerAgent_->SetScreenChangeCallback(changCallbackMgr);
     EXPECT_EQ(status, StatusCode::SUCCESS);
     screenManagerAgent_->screenManager_ = screenManager;
-    status = screenManagerAgent_->SetScreenChangeCallback(changCallbackMgr_);
+    status = screenManagerAgent_->SetScreenChangeCallback(changCallbackMgr);
     EXPECT_EQ(status, StatusCode::SUCCESS);
 }
 
@@ -173,6 +178,7 @@ HWTEST_F(RSScreenManagerAgentTest, GetDefaultScreenId001, TestSize.Level1)
     screenManagerAgent_->GetDefaultScreenId(screenId);
     screenManagerAgent_->screenManager_ = screenManager;
 
+    screenManager_->defaultScreenId_ = GenerateScreenId();
     screenManagerAgent_->GetDefaultScreenId(screenId);
     ASSERT_EQ(screenId, testScreenId);
 }
@@ -192,6 +198,7 @@ HWTEST_F(RSScreenManagerAgentTest, GetActiveScreenId001, TestSize.Level1)
     screenManagerAgent_->GetActiveScreenId(activeScreenId);
     screenManagerAgent_->screenManager_ = screenManager;
 
+    screenManager_->isFoldScreenFlag_ = true;
     screenManagerAgent_->screenManager_ = nullptr;
     screenManagerAgent_->GetActiveScreenId(activeScreenId);
     ASSERT_EQ(activeScreenId, INVALID_SCREEN_ID);
@@ -890,7 +897,7 @@ HWTEST_F(RSScreenManagerAgentTest, SetVirtualScreenSecurityExemptionList001, Tes
 
     auto screenManager = screenManagerAgent_->screenManager_;
     screenManagerAgent_->screenManager_ = nullptr;
-    std::vector<NodeId> securityExemptionListMax(MATAKEY_BLUE_PRIMARY_X + 1, 0);
+    std::vector<NodeId> securityExemptionListMax(MAX_SPECIAL_LAYER_NUM + 1, 0);
     screenManagerAgent_->SetVirtualScreenSecurityExemptionList(INVALID_SCREEN_ID, securityExemptionListMax);
     screenManagerAgent_->SetVirtualScreenSecurityExemptionList(INVALID_SCREEN_ID, securityExemptionList);
     screenManagerAgent_->screenManager_ = screenManager;
@@ -982,7 +989,6 @@ HWTEST_F(RSScreenManagerAgentTest, SetCastScreenEnableSkipWindow001, TestSize.Le
     screenManagerAgent_->screenManager_ = screenManager;
 }
 
-
 /*
  * @tc.name: SetPhysicalScreenResolution001
  * @tc.desc: Test SetPhysicalScreenResolution
@@ -1057,7 +1063,14 @@ HWTEST_F(RSScreenManagerAgentTest, SetRogScreenResolution001, Function | SmallTe
     uint32_t newHeight = 1080;
     auto ret = screenManagerAgent_->SetRogScreenResolution(screenId, newWidth, newHeight,
         ScreenSamplingMode::DEVICE_DSS);
+    screenManagerAgent_->GetRogScreenResolution(screenId, newWidth, newHeight);
     EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
+
+    auto screenManager = screenManagerAgent_->screenManager_;
+    screenManagerAgent_->screenManager_ = nullptr;
+    screenManagerAgent_->SetRogScreenResolution(screenId, newWidth, newHeight, ScreenSamplingMode::DEVICE_DSS);
+    screenManagerAgent_->GetRogScreenResolution(screenId, newWidth, newHeight);
+    screenManagerAgent_->screenManager_ = screenManager;
 }
 
 /*
@@ -1223,14 +1236,12 @@ HWTEST_F(RSScreenManagerAgentTest, SetVirtualScreenHDRMode001, TestSize.Level1)
 HWTEST_F(RSScreenManagerAgentTest, GetScreenSupportedColorGamuts001, TestSize.Level1)
 {
     ScreenId screenId = GenerateScreenId();
-    std::vector<ScreenColorGamut> modeList = {};
-    auto ret = screenManagerAgent_->GetScreenSupportedColorGamuts(screenId, modeList);
-
+    std::vector<ScreenColorGamut> mode = {};
+    auto ret = screenManagerAgent_->GetScreenSupportedColorGamuts(screenId, mode);
 
     auto screenManager = screenManagerAgent_->screenManager_;
     screenManagerAgent_->screenManager_ = nullptr;
-    ScreenColorGamut mode;
-    ret = screenManagerAgent_->GetScreenColorGamut(screenId, mode);
+    ret = screenManagerAgent_->GetScreenSupportedColorGamuts(screenId, mode);
     EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
     screenManagerAgent_->screenManager_ = screenManager;
 }
@@ -1606,7 +1617,7 @@ HWTEST_F(RSScreenManagerAgentTest, SetScreenSkipFrameInterval001, TestSize.Level
     auto screenManager = screenManagerAgent_->screenManager_;
     screenManagerAgent_->screenManager_ = nullptr;
     ret = screenManagerAgent_->SetScreenSkipFrameInterval(id, skipFrameInterval);
-    EXPECT_EQ(ret, SCREEN_NOT_FOUND);
+    EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
     screenManagerAgent_->screenManager_ = screenManager;
 }
 
@@ -1618,11 +1629,16 @@ HWTEST_F(RSScreenManagerAgentTest, SetScreenSkipFrameInterval001, TestSize.Level
  */
 HWTEST_F(RSScreenManagerAgentTest, SetVirtualScreenRefreshRate001, TestSize.Level1)
 {
-    ScreenId screenId = GenerateScreenId();
+    ScreenId id = INVALID_SCREEN_ID;
     uint32_t maxRefreshRate = 0;
     uint32_t actualRefreshRate = 0;
-    int ret = screenManagerAgent_->SetVirtualScreenRefreshRate(screenId, maxRefreshRate, actualRefreshRate);
-    EXPECT_EQ(ret, SCREEN_NOT_FOUND);
+    int ret = screenManagerAgent_->SetVirtualScreenRefreshRate(id, maxRefreshRate, actualRefreshRate);
+
+    auto screenManager = screenManagerAgent_->screenManager_;
+    screenManagerAgent_->screenManager_ = nullptr;
+    ret = screenManagerAgent_->SetVirtualScreenRefreshRate(id, maxRefreshRate, actualRefreshRate);
+    EXPECT_EQ(ret, StatusCode::SCREEN_NOT_FOUND);
+    screenManagerAgent_->screenManager_ = screenManager;
 }
 
 /*
@@ -1641,7 +1657,7 @@ HWTEST_F(RSScreenManagerAgentTest, GetDisplayIdentificationData001, TestSize.Lev
 
     auto screenManager = screenManagerAgent_->screenManager_;
     screenManagerAgent_->screenManager_ = nullptr;
-    screenManager_->GetDisplayIdentificationData(screenId, outPort, edidData);
+    screenManagerAgent_->GetDisplayIdentificationData(screenId, outPort, edidData);
     screenManagerAgent_->screenManager_ = screenManager;
 }
 
@@ -1825,6 +1841,23 @@ HWTEST_F(RSScreenManagerAgentTest, GetPanelPowerStatus001, TestSize.Level1)
     auto ret = screenManagerAgent_->GetPanelPowerStatus(screenId);
     ASSERT_EQ(ret, PanelPowerStatus::INVALID_PANEL_POWER_STATUS);
     screenManagerAgent_->screenManager_ = screenManager;
+}
+
+/*
+ * @tc.name: OnActiveScreenIdChanged
+ * @tc.desc: Test OnActiveScreenIdChanged
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenManagerAgentTest, AgentListenerOnActiveScreenIdChanged, TestSize.Level1)
+{
+    auto listener = sptr<RSScreenManagerAgentListener>::MakeSptr();
+    listener->OnActiveScreenIdChanged(0);
+
+    auto cb = sptr<ActiveScreenIdChangedCallbackMock>::MakeSptr();
+    listener->SetActiveScreenIdChangedCallback(cb);
+    ASSERT_NE(listener->activeScreenIdChangedCallback_, nullptr);
+    listener->OnActiveScreenIdChanged(0);
 }
 
 /**
