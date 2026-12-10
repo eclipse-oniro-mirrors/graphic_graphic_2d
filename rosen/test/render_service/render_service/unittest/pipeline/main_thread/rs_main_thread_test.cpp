@@ -107,7 +107,7 @@ constexpr uint64_t REFRESH_PERIOD = 16666667;
 constexpr uint64_t SKIP_COMMAND_FREQ_LIMIT = 30;
 constexpr uint32_t DEFAULT_SCREEN_WIDTH = 480;
 constexpr uint32_t DEFAULT_SCREEN_HEIGHT = 320;
-constexpr uint32_t WAIT_HANDLER_TIME = 10000;
+constexpr uint32_t WAIT_THREAD_TIME = 4000;
 constexpr uint32_t MAX_BUFFER_RECLAIM_NUMS_IN_SINGLE_FRAME = 1;
 constexpr int32_t DRAWOP_THRESHOLD_TEST = 10000;
 constexpr int32_t COMMAND_THRESHOLD_TEST = 50000;
@@ -333,7 +333,7 @@ void RSMainThreadTest::TearDownTestCase()
         rtThread.uniRenderEngine_->gpuCacheManager_ = nullptr;
         rtThread.uniRenderEngine_ = nullptr;
     }
-    std::this_thread::sleep_for(std::chrono::seconds(WAIT_HANDLER_TIME));
+    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_THREAD_TIME));
     RSMainThread::Instance()->hgmRenderContext_ = nullptr;
     RSMainThread::Instance()->rsVsyncManagerAgent_ = nullptr;
     if (RSUniHwcPrevalidateUtil::GetInstance().preValidateHandle_ != nullptr) {
@@ -2843,6 +2843,34 @@ HWTEST_F(RSMainThreadTest, UniRender005, TestSize.Level2)
     mainThread->isCachedSurfaceUpdated_ = isCachedSurfaceUpdated;
     mainThread->hardwareBufferUpdatedScreens_ = hardwareBufferUpdatedScreens;
     mainThread->needDrawFrame_ = needDrawFrame;
+}
+
+/**
+ * @tc.name: UniRender006
+ * @tc.desc: UniRender consumes the color picker dirty flag and keeps the frame in the traversal path.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, UniRender006, TestSize.Level2)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSUniRenderEngine>();
+    mainThread->renderThreadParams_ = std::make_unique<RSRenderThreadParams>();
+    auto context = std::make_shared<RSContext>();
+    const std::shared_ptr<RSBaseRenderNode> rootNode = context->GetGlobalRootRenderNode();
+    auto rsContext = std::make_shared<RSContext>();
+    auto childDisplayNode = std::make_shared<RSScreenRenderNode>(1, 0, rsContext->weak_from_this());
+    rootNode->AddChild(childDisplayNode, 0);
+    rootNode->InitRenderParams();
+    childDisplayNode->InitRenderParams();
+
+    const bool savedColorPickerDirty = mainThread->isColorPickerDirty_;
+    mainThread->SetColorPickerDirty(true);
+    mainThread->UniRender(rootNode);
+    EXPECT_TRUE(mainThread->needDrawFrame_);
+    EXPECT_FALSE(mainThread->isColorPickerDirty_);
+    mainThread->isColorPickerDirty_ = savedColorPickerDirty;
 }
 
 /**
@@ -9650,6 +9678,41 @@ HWTEST_F(RSMainThreadTest, GetAllLayerAndTunnelLayerCount_MixedNodes_Accumulates
     EXPECT_EQ(tunnelCount, 1u);
 }
 
+namespace {
+/**
+ * Restores the main thread handler, the VSync receiver and the color picker dirty flag when a
+ * fatal assertion aborts a color picker test body, so later cases do not inherit a replaced
+ * handler, receiver or color picker refresh state.
+ */
+class ScopedColorPickerMainThreadGuard {
+public:
+    explicit ScopedColorPickerMainThreadGuard(const std::shared_ptr<AppExecFwk::EventHandler>& handler)
+        : mainThread_(*RSMainThread::Instance()),
+          savedHandler_(mainThread_.handler_),
+          savedReceiver_(mainThread_.receiver_),
+          savedColorPickerDirty_(mainThread_.isColorPickerDirty_)
+    {
+        mainThread_.handler_ = handler;
+    }
+
+    ~ScopedColorPickerMainThreadGuard()
+    {
+        mainThread_.receiver_ = savedReceiver_;
+        mainThread_.SetColorPickerDirty(savedColorPickerDirty_);
+        mainThread_.handler_ = savedHandler_;
+    }
+
+    ScopedColorPickerMainThreadGuard(const ScopedColorPickerMainThreadGuard&) = delete;
+    ScopedColorPickerMainThreadGuard& operator=(const ScopedColorPickerMainThreadGuard&) = delete;
+
+private:
+    RSMainThread& mainThread_;
+    std::shared_ptr<AppExecFwk::EventHandler> savedHandler_;
+    std::shared_ptr<VSyncReceiver> savedReceiver_;
+    bool savedColorPickerDirty_ = false;
+};
+} // namespace
+
 /**
  * @tc.name: ColorPickerNoticedNodeDirtyCallback001
  * @tc.desc: Test ColorPickerNoticedNodeDirtyCallback when node does not exist in nodeMap.
@@ -9664,20 +9727,21 @@ HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback001, TestSize.Leve
     ASSERT_NE(mainThread, nullptr);
 
     auto runner = AppExecFwk::EventRunner::Create("ColorPickerNodeNotExist");
-    mainThread->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    auto handler = std::make_shared<AppExecFwk::EventHandler>(runner);
     runner->Run();
+    ScopedColorPickerMainThreadGuard mainThreadGuard(handler);
 
     mainThread->SetDirtyFlag(false);
     mainThread->SetForceUpdateUniRenderFlag(false);
+    mainThread->SetColorPickerDirty(false);
 
     constexpr uint64_t nonExistentNodeId = 88888888;
     mainThread->ColorPickerNoticedNodeDirtyCallback(nonExistentNodeId);
-    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_HANDLER_TIME / 1000));
+    ASSERT_TRUE(mainThread->PostSyncTask([]() {}));
 
     EXPECT_FALSE(mainThread->GetDirtyFlag());
+    EXPECT_FALSE(mainThread->isColorPickerDirty_);
     EXPECT_FALSE(mainThread->forceUpdateUniRenderFlag_);
-
-    mainThread->handler_ = nullptr;
 }
 
 /**
@@ -9686,6 +9750,8 @@ HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback001, TestSize.Leve
  *           requested. Covers the true branch of "if (node)" and the true branch of
  *           "if (!IsRequestedNextVSync())". With receiver_ == nullptr,
  *           IsRequestedNextVSync() returns false, so RequestNextVSync() is called (no-op).
+ *           The callback no longer raises the global force-update flag, refresh is driven by
+ *           the dirty display recorded for the node's logical display.
  * @tc.type: FUNC
  */
 HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback002, TestSize.Level1)
@@ -9694,8 +9760,9 @@ HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback002, TestSize.Leve
     ASSERT_NE(mainThread, nullptr);
 
     auto runner = AppExecFwk::EventRunner::Create("ColorPickerNodeExistVSyncNotReq");
-    mainThread->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    auto handler = std::make_shared<AppExecFwk::EventHandler>(runner);
     runner->Run();
+    ScopedColorPickerMainThreadGuard mainThreadGuard(handler);
 
     auto node = std::make_shared<RSSurfaceRenderNode>(GenerateUniqueNodeIdForRS(), mainThread->context_);
     ASSERT_NE(node, nullptr);
@@ -9703,15 +9770,15 @@ HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback002, TestSize.Leve
 
     mainThread->SetDirtyFlag(false);
     mainThread->SetForceUpdateUniRenderFlag(false);
+    mainThread->SetColorPickerDirty(false);
 
     mainThread->ColorPickerNoticedNodeDirtyCallback(node->GetId());
-    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_HANDLER_TIME / 1000));
+    ASSERT_TRUE(mainThread->PostSyncTask([]() {}));
 
-    EXPECT_TRUE(mainThread->GetDirtyFlag());
-    EXPECT_TRUE(mainThread->forceUpdateUniRenderFlag_);
+    EXPECT_FALSE(mainThread->GetDirtyFlag());
+    EXPECT_TRUE(mainThread->isColorPickerDirty_);
+    EXPECT_FALSE(mainThread->forceUpdateUniRenderFlag_);
     EXPECT_EQ(node->GetDirtyStatus(), RSRenderNode::NodeDirty::DIRTY);
-
-    mainThread->handler_ = nullptr;
 }
 
 /**
@@ -9720,8 +9787,7 @@ HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback002, TestSize.Leve
  *           requested. Covers the true branch of "if (node)" and the false branch of
  *           "if (!IsRequestedNextVSync())". A VSyncReceiver with init_=true and
  *           RNVFlag_=true makes IsRequestedNextVSync() return true, so RequestNextVSync()
- *           is skipped while SetDirtyFlag / SetForceUpdateUniRenderFlag / node->SetDirty
- *           still execute.
+ *           is skipped while SetDirtyFlag / node->SetDirty still execute.
  * @tc.type: FUNC
  */
 HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback003, TestSize.Level1)
@@ -9730,8 +9796,9 @@ HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback003, TestSize.Leve
     ASSERT_NE(mainThread, nullptr);
 
     auto runner = AppExecFwk::EventRunner::Create("ColorPickerNodeExistVSyncReq");
-    mainThread->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    auto handler = std::make_shared<AppExecFwk::EventHandler>(runner);
     runner->Run();
+    ScopedColorPickerMainThreadGuard mainThreadGuard(handler);
 
     auto receiver = std::make_shared<VSyncReceiver>(nullptr, nullptr, nullptr, "ColorPickerTestReceiver");
     receiver->init_ = true;
@@ -9744,17 +9811,55 @@ HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback003, TestSize.Leve
 
     mainThread->SetDirtyFlag(false);
     mainThread->SetForceUpdateUniRenderFlag(false);
+    mainThread->SetColorPickerDirty(false);
 
     mainThread->ColorPickerNoticedNodeDirtyCallback(node->GetId());
-    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_HANDLER_TIME / 1000));
+    ASSERT_TRUE(mainThread->PostSyncTask([]() {}));
 
-    EXPECT_TRUE(mainThread->GetDirtyFlag());
-    EXPECT_TRUE(mainThread->forceUpdateUniRenderFlag_);
+    EXPECT_FALSE(mainThread->GetDirtyFlag());
+    EXPECT_TRUE(mainThread->isColorPickerDirty_);
+    EXPECT_FALSE(mainThread->forceUpdateUniRenderFlag_);
     EXPECT_EQ(node->GetDirtyStatus(), RSRenderNode::NodeDirty::DIRTY);
     EXPECT_TRUE(mainThread->IsRequestedNextVSync());
+}
 
-    mainThread->receiver_ = nullptr;
-    mainThread->handler_ = nullptr;
+/**
+ * @tc.name: ColorPickerNoticedNodeDirtyCallback004
+ * @tc.desc: Test ColorPickerNoticedNodeDirtyCallback marks the node's logical display as dirty instead of
+ *           raising the global force-update flag, so other screens are not forced to refresh.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback004, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+
+    auto runner = AppExecFwk::EventRunner::Create("ColorPickerDirtyDisplay");
+    auto handler = std::make_shared<AppExecFwk::EventHandler>(runner);
+    runner->Run();
+    ScopedColorPickerMainThreadGuard mainThreadGuard(handler);
+
+    constexpr NodeId LOGICAL_DISPLAY_NODE_ID = 1001;
+    auto node = std::make_shared<RSSurfaceRenderNode>(GenerateUniqueNodeIdForRS(), mainThread->context_);
+    ASSERT_NE(node, nullptr);
+    mainThread->context_->GetMutableNodeMap().RegisterRenderNode(node);
+    node->SetIsOnTheTree(true, node->GetId(), node->GetId(), INVALID_NODEID, INVALID_NODEID,
+        LOGICAL_DISPLAY_NODE_ID);
+
+    mainThread->SetDirtyFlag(false);
+    mainThread->SetForceUpdateUniRenderFlag(false);
+    mainThread->SetColorPickerDirty(false);
+    mainThread->context_->GetAndClearDirtyDisplayNodes();
+
+    mainThread->ColorPickerNoticedNodeDirtyCallback(node->GetId());
+    ASSERT_TRUE(mainThread->PostSyncTask([]() {}));
+
+    EXPECT_FALSE(mainThread->GetDirtyFlag());
+    EXPECT_TRUE(mainThread->isColorPickerDirty_);
+    EXPECT_FALSE(mainThread->forceUpdateUniRenderFlag_);
+    EXPECT_EQ(node->GetDirtyStatus(), RSRenderNode::NodeDirty::DIRTY);
+    auto dirtyDisplayNodes = mainThread->context_->GetAndClearDirtyDisplayNodes();
+    EXPECT_NE(dirtyDisplayNodes.find(LOGICAL_DISPLAY_NODE_ID), dirtyDisplayNodes.end());
 }
 
 /**

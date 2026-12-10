@@ -285,6 +285,10 @@ public:
     {
         forceUpdateUniRenderFlag_ = flag;
     }
+    void SetColorPickerDirty(bool isDirty)
+    {
+        isColorPickerDirty_ = isDirty;
+    }
     std::shared_ptr<Drawing::Image> GetWatermarkImg();
     bool GetWatermarkFlag();
 
@@ -707,6 +711,9 @@ private:
     bool isCachedSurfaceUpdated_ = false;
     // used for informing hgm the bundle name of SurfaceRenderNodes
     bool forceUpdateUniRenderFlag_ = false;
+    // Set by the color picker callbacks on the main thread and consumed by RSMainThread::UniRender().
+    // Only bypasses direct composition for the pick frame, without forcing every display to refresh.
+    bool isColorPickerDirty_ = false;
     // When true, every DisplayNode is prepared regardless of its dirty state. Set on boundary frames
     // (force refresh, screen power/screen topology change, capture, accessibility change) so that the
     // hetero display skip never drops a frame that must run.

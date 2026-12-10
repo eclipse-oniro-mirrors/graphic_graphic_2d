@@ -351,6 +351,109 @@ void RegisterColorPickerFilterChild(
     surfaceNode->visibleFilterChild_.push_back(filterNode->GetId());
 }
 
+constexpr NodeId COLOR_PICKER_LOGICAL_DISPLAY_ID = 1001;
+
+bool RegisterColorPickerSceneNodes(RSRenderNodeMap& nodeMap,
+    const std::vector<std::shared_ptr<RSBaseRenderNode>>& sceneNodes, std::vector<NodeId>& registeredIds)
+{
+    for (const auto& node : sceneNodes) {
+        if (!nodeMap.RegisterRenderNode(node)) {
+            for (auto id : registeredIds) {
+                nodeMap.UnregisterRenderNode(id);
+            }
+            registeredIds.clear();
+            return false;
+        }
+        registeredIds.push_back(node->GetId());
+    }
+    return true;
+}
+
+std::shared_ptr<RSRenderNode> PrepareColorPickerStateTaskScene(RSUniRenderVisitor& visitor,
+    std::shared_ptr<RSSurfaceRenderNode>& surfaceNode, std::shared_ptr<RSSurfaceRenderNode>& bottomSurfaceNode,
+    std::vector<NodeId>& registeredIds)
+{
+    const NodeId filterNodeId = GenerateUniqueNodeIdForRS();
+    visitor.curScreenNode_ = std::make_shared<RSScreenRenderNode>(1, 0, std::make_shared<RSContext>());
+
+    bottomSurfaceNode = CreateColorPickerTestSurface(GenerateUniqueNodeIdForRS());
+    bottomSurfaceNode->instanceRootNodeId_ = bottomSurfaceNode->GetId();
+    bottomSurfaceNode->GetDirtyManager()->MergeDirtyRect(RectI(0, 0, 100, 100));
+
+    surfaceNode = CreateColorPickerTestSurface(GenerateUniqueNodeIdForRS());
+    auto filterNode = std::make_shared<RSRenderNode>(
+        filterNodeId, RSMainThread::Instance()->GetContext().weak_from_this());
+    filterNode->GetMutableRenderProperties().boundsGeo_ = std::make_shared<RSObjAbsGeometry>();
+    filterNode->GetRenderProperties().GetBoundsGeometry()->absRect_ = { 0, 0, 500, 500 };
+    filterNode->instanceRootNodeId_ = surfaceNode->GetId();
+
+    auto params = std::make_shared<ColorPickerParam>();
+    params->strategy = ColorPickStrategyType::AVERAGE;
+    params->interval = 0;
+    auto drawable = std::make_shared<DrawableV2::RSColorPickerDrawable>(false, filterNodeId);
+    drawable->stagingState_ = DrawableV2::ColorPickerState::PREPARING;
+    drawable->stagingColorPicker_ = params;
+    filterNode->GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COLOR_PICKER)] = drawable;
+    filterNode->GetMutableRenderProperties().SetColorPickerStrategy(
+        static_cast<int>(ColorPickStrategyType::AVERAGE));
+    filterNode->GetMutableRenderProperties().SetColorPickerInterval(0);
+
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    const std::vector<std::shared_ptr<RSBaseRenderNode>> sceneNodes = { filterNode, surfaceNode,
+        bottomSurfaceNode };
+    if (!RegisterColorPickerSceneNodes(nodeMap, sceneNodes, registeredIds)) {
+        return nullptr;
+    }
+    filterNode->SetIsOnTheTree(true, surfaceNode->GetId(), surfaceNode->GetId(), INVALID_NODEID,
+        INVALID_NODEID, COLOR_PICKER_LOGICAL_DISPLAY_ID);
+    surfaceNode->visibleFilterChild_.push_back(filterNodeId);
+    visitor.curScreenNode_->GetAllMainAndLeashSurfaces().push_back(surfaceNode);
+    visitor.curScreenNode_->GetAllMainAndLeashSurfaces().push_back(bottomSurfaceNode);
+    return filterNode;
+}
+
+namespace {
+/**
+ * Restores the main thread handler, the color picker dirty flag and the nodes registered by
+ * PrepareColorPickerStateTaskScene when a fatal assertion aborts the test body.
+ */
+class ScopedColorPickerSceneGuard {
+public:
+    ScopedColorPickerSceneGuard(RSMainThread& mainThread,
+        const std::shared_ptr<AppExecFwk::EventHandler>& handler)
+        : mainThread_(mainThread),
+          savedHandler_(mainThread.handler_),
+          savedColorPickerDirty_(mainThread.isColorPickerDirty_)
+    {
+        mainThread_.handler_ = handler;
+    }
+
+    ~ScopedColorPickerSceneGuard()
+    {
+        auto& nodeMap = mainThread_.GetContext().GetMutableNodeMap();
+        for (auto id : registeredIds_) {
+            nodeMap.UnregisterRenderNode(id);
+        }
+        mainThread_.SetColorPickerDirty(savedColorPickerDirty_);
+        mainThread_.handler_ = savedHandler_;
+    }
+
+    void TrackRegisteredNodes(std::vector<NodeId> ids)
+    {
+        registeredIds_ = std::move(ids);
+    }
+
+    ScopedColorPickerSceneGuard(const ScopedColorPickerSceneGuard&) = delete;
+    ScopedColorPickerSceneGuard& operator=(const ScopedColorPickerSceneGuard&) = delete;
+
+private:
+    RSMainThread& mainThread_;
+    std::shared_ptr<AppExecFwk::EventHandler> savedHandler_;
+    bool savedColorPickerDirty_ = false;
+    std::vector<NodeId> registeredIds_;
+};
+} // namespace
+
 /**
  * @tc.name: ProcessFilterNodeObscured
  * @tc.desc: Test ProcessFilterNodeObscured
@@ -11357,6 +11460,45 @@ HWTEST_F(RSUniRenderVisitorTest, PrepareColorPickers005, TestSize.Level1)
 
     EXPECT_TRUE(colorPickerDrawable->stagingIsSystemDarkColorMode_);
     nodeMap.UnregisterRenderNode(filterNodeId);
+}
+
+/**
+ * @tc.name: PrepareColorPickers006
+ * @tc.desc: Test the color pick state transition only marks the main thread dirty and no longer raises the
+ *           global force-update flag, which would force every display to be prepared and committed.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUniRenderVisitorTest, PrepareColorPickers006, TestSize.Level1)
+{
+    auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
+    auto& mainThread = *RSMainThread::Instance();
+    ScopedColorPickerSceneGuard sceneGuard(mainThread, handler_);
+
+    std::shared_ptr<RSSurfaceRenderNode> surfaceNode = nullptr;
+    std::shared_ptr<RSSurfaceRenderNode> bottomSurfaceNode = nullptr;
+    std::vector<NodeId> registeredIds;
+    auto filterNode = PrepareColorPickerStateTaskScene(
+        *rsUniRenderVisitor, surfaceNode, bottomSurfaceNode, registeredIds);
+    sceneGuard.TrackRegisteredNodes(registeredIds);
+    ASSERT_NE(filterNode, nullptr);
+    ASSERT_NE(surfaceNode, nullptr);
+    ASSERT_NE(bottomSurfaceNode, nullptr);
+
+    mainThread.SetDirtyFlag(false);
+    mainThread.SetForceUpdateUniRenderFlag(false);
+    mainThread.SetColorPickerDirty(false);
+    mainThread.GetContext().GetAndClearDirtyDisplayNodes();
+    rsUniRenderVisitor->PrepareColorPickers();
+    ASSERT_TRUE(mainThread.PostSyncTask([]() {}));
+
+    auto colorPickerDrawable = filterNode->GetColorPickerDrawable();
+    ASSERT_NE(colorPickerDrawable, nullptr);
+    EXPECT_EQ(colorPickerDrawable->stagingState_, DrawableV2::ColorPickerState::COLOR_PICK_THIS_FRAME);
+    EXPECT_FALSE(mainThread.GetDirtyFlag());
+    EXPECT_TRUE(mainThread.isColorPickerDirty_);
+    EXPECT_FALSE(mainThread.forceUpdateUniRenderFlag_);
+    auto dirtyDisplayNodes = mainThread.GetContext().GetAndClearDirtyDisplayNodes();
+    EXPECT_NE(dirtyDisplayNodes.find(COLOR_PICKER_LOGICAL_DISPLAY_ID), dirtyDisplayNodes.end());
 }
 
 /**

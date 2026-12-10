@@ -494,8 +494,7 @@ void RSMainThread::ColorPickerNoticedNodeDirtyCallback(uint64_t nodeId)
         if (node) {
             RS_LOGD_IF(DEBUG_PIPELINE, "color picker notice material success: %{public}" PRIu64, nodeId);
             RS_OPTIONAL_TRACE_NAME_FMT("color picker notice material success: %" PRIu64, nodeId);
-            RSMainThread::Instance()->SetDirtyFlag();
-            RSMainThread::Instance()->SetForceUpdateUniRenderFlag(true);
+            RSMainThread::Instance()->SetColorPickerDirty(true);
             node->SetDirty(true);
             node->UpdateFilterCacheWithBelowDirty(
                 Occlusion::Rect(node->GetAbsDrawRect()), RSDrawableSlot::MATERIAL_FILTER);
@@ -3163,17 +3162,18 @@ void RSMainThread::UniRender(std::shared_ptr<RSBaseRenderNode> rootNode)
         !pendingSystemUiCaptureTasks_.empty() || !systemUiCaptureTasks_.empty() ||
         !pendingSyncWindowCaptureTasks_.empty() || !syncWindowCaptureTasks_.empty() ||
         !pendingWindowCapTasks_.empty() || !windowCapTasks_.empty();
-    bool willGoDirectComposition = doDirectComposition_ && !isDirty_ && !isAccessibilityConfigChanged_ &&
-                                   !isCachedSurfaceUpdated_ && pointerSkip && !hasPendingCaptureTasks;
+    bool willGoDirectComposition = doDirectComposition_ && !isDirty_ && !isColorPickerDirty_ &&
+                                   !isAccessibilityConfigChanged_ && !isCachedSurfaceUpdated_ && pointerSkip &&
+                                   !hasPendingCaptureTasks;
     bool delegateModeSupport = true;
 #if !defined(ROSEN_CROSS_PLATFORM) && defined(RS_ENABLE_DELEGATE_COMPOSITE)
     UpdateWillGoDirectCompositionFlag(willGoDirectComposition, delegateModeSupport);
 #endif
     RS_OPTIONAL_TRACE_NAME_FMT("hwc debug: needGoDirectComposition:[%d], isDirty:[%d], "
-        "isAccessibilityConfigChanged:[%d], isCachedSurfaceUpdated:[%d], pointerSkip:[%d], "
+        "isColorPickerDirty:[%d], isAccessibilityConfigChanged:[%d], isCachedSurfaceUpdated:[%d], pointerSkip:[%d], "
         "hasPendingCaptureTasks:[%d], delegateModeSupport:[%d]",
-        willGoDirectComposition, isDirty_.load(), isAccessibilityConfigChanged_, isCachedSurfaceUpdated_,
-        pointerSkip, hasPendingCaptureTasks, delegateModeSupport);
+        willGoDirectComposition, isDirty_.load(), isColorPickerDirty_, isAccessibilityConfigChanged_,
+        isCachedSurfaceUpdated_, pointerSkip, hasPendingCaptureTasks, delegateModeSupport);
     if (willGoDirectComposition) {
         doDirectComposition_ = !hardwareBufferUpdatedScreens_.empty();
         if (!doDirectComposition_) {
@@ -3316,6 +3316,7 @@ void RSMainThread::UniRender(std::shared_ptr<RSBaseRenderNode> rootNode)
     }
     screenPowerOnChanged_ = false;
     forceUpdateUniRenderFlag_ = false;
+    isColorPickerDirty_ = false;
     if (context_) {
         uint32_t visibleWinCount = context_->GetNodeMap().GetVisibleLeashWindowCount();
         context_->SetUnirenderVisibleLeashWindowCount(visibleWinCount);
