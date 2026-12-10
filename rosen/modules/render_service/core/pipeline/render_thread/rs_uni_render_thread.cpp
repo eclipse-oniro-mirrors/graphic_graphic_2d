@@ -195,6 +195,10 @@ void RSUniRenderThread::InitGrContext()
         return;
     }
     uniRenderEngine_->Init();
+#if (defined RS_ENABLE_VK)
+    RsVulkanContext::Get(RenderEngineType::PROTECTED_REDRAW);
+    RsVulkanContext::Get(RenderEngineType::UNPROTECTED_REDRAW);
+#endif
 #if (defined(RS_ENABLE_EGLIMAGE) && defined(RS_ENABLE_GPU)) || defined(RS_ENABLE_VK)
     uniRenderEngine_->SetVKImageCacheMapSize(90); // 90 : cache size
 #endif
