@@ -124,16 +124,15 @@ EglWrapperDisplay::~EglWrapperDisplay()
 
 void EglWrapperDisplay::UpdateQueryValue(EGLint *major, EGLint *minor)
 {
+    std::lock_guard<std::recursive_mutex> lock(refLockMutex_);
     if (minor != nullptr && major != nullptr) {
         // 1 is major version, 5 is minor version.
         versionValue_ = (*major == 1 && *minor == 5) ? VERSION_VALUE_1_5 : VERSION_VALUE_1_4;
     }
     vendorValue_ = VENDOR_VALUE;
     clientApiValue_ = CLIENT_API_VALUE;
-    extensionValue_ = EXTENSION_VALUE;
     auto isPartialFlushSupport = system::GetParameter("debug.swap.buffer.with.damage", "1");
     if (isPartialFlushSupport == "1") {
-        extensionValue_ = std::string(EXTENSION_VALUE) + std::string(SWAP_BUFFER_EXTENSIONS);
         WLOGD("GetParameter debug.swap.buffer.with.damage 1");
     } else {
         WLOGD("GetParameter debug.swap.buffer.with.damage 0");
@@ -144,9 +143,19 @@ void EglWrapperDisplay::UpdateQueryValue(EGLint *major, EGLint *minor)
 #ifdef USE_VIDEO_PROCESSING_ENGINE
     hasWideColorAndHdrSupport_ = true;
 #endif
-    if (hasColorSpaceSupport_ && hasWideColorAndHdrSupport_) {
-        extensionValue_ = extensionValue_ + std::string(WIDE_COLOR_AND_HDR_EXTENSIONS);
+    // Color space capabilities are fixed for this build; only the damage parameter selects the cache.
+    auto& cachedValue = isPartialFlushSupport == "1" ? extensionWithDamage_ : extensionWithoutDamage_;
+    if (cachedValue.empty()) {
+        cachedValue = EXTENSION_VALUE;
+        if (isPartialFlushSupport == "1") {
+            cachedValue += SWAP_BUFFER_EXTENSIONS;
+        }
+        if (hasColorSpaceSupport_ && hasWideColorAndHdrSupport_) {
+            cachedValue += WIDE_COLOR_AND_HDR_EXTENSIONS;
+        }
     }
+    // Published buffers must never be modified: callers may still be parsing an older query result.
+    extensionValue_.store(cachedValue.c_str(), std::memory_order_release);
 }
 
 EGLBoolean EglWrapperDisplay::Init(EGLint *major, EGLint *minor)
