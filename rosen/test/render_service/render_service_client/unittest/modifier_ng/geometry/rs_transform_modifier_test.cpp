@@ -24,6 +24,7 @@
 
 #include "common/rs_vector4.h"
 #include "modifier_ng/geometry/rs_transform_modifier.h"
+#include "ui/rs_canvas_node.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -177,5 +178,23 @@ HWTEST_F(RSTransformModifierNGTypeTest, ApplyGeometryTest, TestSize.Level1)
 
     auto modifier01 = std::make_shared<ModifierNG::RSTransformModifier>();
     EXPECT_EQ(modifier01->GetCameraDistance(), 0.f);
+}
+
+/**
+ * @tc.name: AddModifierMarksGeometryPropertyType
+ * @tc.desc: Test adding a transform modifier marks the node as GeometryPropertyType
+ * @tc.type: FUNC
+ * @tc.require: issue27141
+ */
+HWTEST_F(RSTransformModifierNGTypeTest, AddModifierMarksGeometryPropertyType, TestSize.Level1)
+{
+    auto node = RSCanvasNode::Create();
+    ASSERT_NE(node, nullptr);
+    EXPECT_EQ(node->GetDrawNodeType(), DrawNodeType::PureContainerType);
+
+    auto modifier = std::make_shared<ModifierNG::RSTransformModifier>();
+    node->AddModifier(modifier);
+    EXPECT_EQ(node->GetModifierByType(ModifierNG::RSModifierType::TRANSFORM), modifier);
+    EXPECT_EQ(node->GetDrawNodeType(), DrawNodeType::GeometryPropertyType);
 }
 } // namespace OHOS::Rosen

@@ -4998,6 +4998,9 @@ void RSNode::AddModifierInner(const std::shared_ptr<ModifierNG::RSModifier> modi
         if (modifierType == ModifierNG::RSModifierType::NODE_MODIFIER) {
             return;
         }
+        if (modifierType == ModifierNG::RSModifierType::TRANSFORM) {
+            SetDrawNodeType(DrawNodeType::GeometryPropertyType);
+        }
         NotifyPageNodeChanged();
         modifiersNG_.emplace(modifier->GetId(), modifier);
         if (GetNodeState() != RSNodeState::ACTIVE) {
