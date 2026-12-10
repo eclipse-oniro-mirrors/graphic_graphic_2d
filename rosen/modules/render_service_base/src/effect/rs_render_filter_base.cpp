@@ -176,6 +176,10 @@ static std::unordered_map<RSNGEffectType, FilterCreator> creatorLUT = {
             return std::make_shared<RSNGRenderPixelStretchPercentFilter>();
         }
     },
+    {RSNGEffectType::COLOR_MATRIX_FILTER, [] {
+            return std::make_shared<RSNGRenderColorMatrixFilter>();
+        }
+    },
 };
 
 using FilterGetSnapshotRect = std::function<RectF(std::shared_ptr<RSNGRenderFilterBase>, RectF)>;

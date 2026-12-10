@@ -428,7 +428,7 @@ void RSPropertyDrawableUtils::DrawForegroundFilter(RSPaintFilterCanvas& canvas,
 }
 
 void RSPropertyDrawableUtils::DrawColorFilter(
-    Drawing::Canvas* canvas, const std::shared_ptr<Drawing::ColorFilter>& colorFilter, bool isColorMatrixFilter)
+    Drawing::Canvas* canvas, const std::shared_ptr<Drawing::ColorFilter>& colorFilter)
 {
     if (canvas == nullptr) {
         ROSEN_LOGE("RSPropertyDrawableUtils::DrawColorFilter canvas is null");
@@ -453,14 +453,7 @@ void RSPropertyDrawableUtils::DrawColorFilter(
     Drawing::AutoCanvasRestore acr(*canvas, false);
     Drawing::SaveLayerOps slo(&clipBounds, &brush, Drawing::SaveLayerOps::Flags::INIT_WITH_PREVIOUS);
     auto* paintFilterCanvas = static_cast<RSPaintFilterCanvas*>(canvas);
-    if (isColorMatrixFilter) {
-        paintFilterCanvas->SaveAlpha();
-        paintFilterCanvas->SetAlpha(1.0f);
-    }
     paintFilterCanvas->SaveLayer(slo);
-    if (isColorMatrixFilter) {
-        paintFilterCanvas->RestoreAlpha();
-    }
 }
 
 Drawing::Path RSPropertyDrawableUtils::CreateShadowPath(const std::shared_ptr<RSPath> rsPath,

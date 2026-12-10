@@ -726,6 +726,10 @@ void RSCoverageFilterDrawable::OnFilterUpdated(const RSRenderNode& node, const s
     stagingBoundsRect_ = node.GetRenderProperties().GetBoundsRect();
     // EDR must be enabled here: the base OnUpdate no longer calls PostUpdate().
     CheckAndEnableEDR(filter);
+    if (filter && filter->IsDrawingFilter()) {
+        RSEffectDrawableUtils::ApplySDFShapeToFilter(node.GetRenderProperties(),
+            std::static_pointer_cast<RSDrawingFilter>(filter), node.GetId());
+    }
 }
 
 void RSCoverageFilterDrawable::OnSync()

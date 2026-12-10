@@ -23,6 +23,7 @@
 #include "ui_effect/property/include/rs_ui_template.h"
 
 #include "effect/rs_render_filter_base.h"
+#include "effect/color_matrix.h"
 #include "modifier/rs_property.h"
 #include "render/rs_render_filter_base.h"
 #include "render/rs_material_filter.h"
@@ -79,6 +80,8 @@ public:
     RSC_EXPORT static std::shared_ptr<RSNGFilterBase> CreateNGLightUpEffectFilter(float value);
 
     RSC_EXPORT static std::shared_ptr<RSNGFilterBase> CreateNGDynamicDimFilter(float value);
+
+    RSC_EXPORT static std::shared_ptr<RSNGFilterBase> CreateNGColorEffectFilter(const Drawing::ColorMatrix& matrix);
 };
 } // namespace Rosen
 } // namespace OHOS

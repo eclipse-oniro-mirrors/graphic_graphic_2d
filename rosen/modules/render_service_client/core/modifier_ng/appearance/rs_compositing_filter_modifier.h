@@ -50,8 +50,6 @@ public:
     std::shared_ptr<RSFilter> GetFilter() const;
     void SetLinearGradientBlurPara(const std::shared_ptr<RSLinearGradientBlurPara>& para);
     std::shared_ptr<RSLinearGradientBlurPara> GetLinearGradientBlurPara() const;
-    void SetColorMatrix(const Drawing::ColorMatrix& colorMatrix);
-    Drawing::ColorMatrix GetColorMatrix() const;
     void SetForegroundBlurRadius(float radius);
     float GetForegroundBlurRadius() const;
     void SetForegroundBlurSaturation(float saturation);

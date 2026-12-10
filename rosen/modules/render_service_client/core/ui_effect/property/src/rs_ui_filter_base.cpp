@@ -48,6 +48,8 @@
 
 #include "platform/common/rs_log.h"
 
+#include "effect/color_matrix.h"
+
 #undef LOG_TAG
 #define LOG_TAG "RSNGFilterBase"
 
@@ -198,6 +200,10 @@ static std::unordered_map<RSNGEffectType, FilterCreator> creatorLUT = {
             setFine(filter->Getter<PixelStretchPercentRightTag>());
             setFine(filter->Getter<PixelStretchPercentBottomTag>());
             return filter;
+        }
+    },
+    {RSNGEffectType::COLOR_MATRIX_FILTER, [] {
+            return std::make_shared<RSNGColorMatrixFilter>();
         }
     },
 };
@@ -755,6 +761,20 @@ std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGDynamicDimFilter(float
     auto filter = std::static_pointer_cast<RSNGDynamicDimFilter>(
         RSNGFilterBase::Create(RSNGEffectType::DYNAMIC_DIM));
     filter->Setter<DynamicDimValueTag>(value);
+    return filter;
+}
+
+std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGColorEffectFilter(const Drawing::ColorMatrix& matrix)
+{
+    auto filter = std::static_pointer_cast<RSNGColorMatrixFilter>(
+        RSNGFilterBase::Create(RSNGEffectType::COLOR_MATRIX_FILTER));
+    if (filter == nullptr) {
+        ROSEN_LOGE("RSNGFilterHelper::CreateNGColorEffectFilter create filter failed");
+        return nullptr;
+    }
+    scalar array[Drawing::ColorMatrix::MATRIX_SIZE] = { 0 };
+    matrix.GetArray(array);
+    filter->Setter<ColorMatrixMatrixTag>(std::vector<float>(array, array + Drawing::ColorMatrix::MATRIX_SIZE));
     return filter;
 }
 } // namespace Rosen
