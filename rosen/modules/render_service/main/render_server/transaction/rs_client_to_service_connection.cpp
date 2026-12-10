@@ -157,7 +157,7 @@ RSClientToServiceConnection::RSClientToServiceConnection(
         RS_LOGW("RSClientToServiceConnection: screenManagerAgent_ is nullptr");
     }
 
-    if (!vsyncManagerAgent_->IsVsyncAppDistributorExist()) {
+    if (!vsyncManagerAgent_ || !vsyncManagerAgent_->IsVsyncAppDistributorExist()) {
         RS_LOGW("RSClientToServiceConnection: appVSyncDistributor is nullptr");
     }
 }
@@ -356,7 +356,7 @@ ErrCode RSClientToServiceConnection::CreateVSyncConnection(sptr<IVSyncConnection
         const sptr<VSyncIConnectionToken>& token,
         VSyncConnParam vsyncConnParam)
 {
-    if (!vsyncManagerAgent_->IsVsyncAppDistributorExist()) {
+    if (!vsyncManagerAgent_ || !vsyncManagerAgent_->IsVsyncAppDistributorExist()) {
         vsyncConn = nullptr;
         return ERR_INVALID_VALUE;
     }
@@ -376,7 +376,7 @@ ErrCode RSClientToServiceConnection::CreateVSyncConnection(sptr<IVSyncConnection
         vsyncConn = nullptr;
         return ERR_INVALID_VALUE;
     }
-    if (isLinkerPid && hgmContext_ != nullptr) {
+    if (isLinkerPid && hgmContext_ && renderServiceAgent_) {
         bool isCreated = renderServiceAgent_->ScheduleTaskAndWait([hgmContext = hgmContext_, name, id,
             windowNodeId] {
             hgmContext->CreateFrameRateLinker(name, id, windowNodeId);
@@ -711,8 +711,8 @@ void RSClientToServiceConnection::RemoveVirtualScreen(ScreenId id)
 
 int32_t RSClientToServiceConnection::SetScreenChangeCallback(sptr<RSIScreenChangeCallback> callback)
 {
-    if (!screenManagerAgent_) {
-        RS_LOGE("%{public}s screenManagerAgent_ is nullptr", __func__);
+    if (!renderServiceAgent_ || !screenManagerAgent_) {
+        RS_LOGE("%{public}s renderServiceAgent_ or screenManagerAgent_ is nullptr", __func__);
         return StatusCode::SCREEN_NOT_FOUND;
     }
 
@@ -821,8 +821,8 @@ void RSClientToServiceConnection::SyncFrameRateRange(FrameRateLinkerId id,
 
 void RSClientToServiceConnection::UnregisterFrameRateLinker(FrameRateLinkerId id)
 {
-    if (hgmContext_ == nullptr) {
-        RS_LOGD("%{public}s hgmContext is nullptr", __func__);
+    if (renderServiceAgent_ == nullptr || hgmContext_ == nullptr) {
+        RS_LOGD("%{public}s renderServiceAgent or hgmContext is nullptr", __func__);
         return;
     }
     bool isUnregistered = renderServiceAgent_->ScheduleTaskAndWait([hgmContext = hgmContext_, id] {
@@ -1872,6 +1872,10 @@ ErrCode RSClientToServiceConnection::NotifyLightFactorStatus(int32_t lightFactor
 
 void RSClientToServiceConnection::NotifyPackageEvent(uint32_t listSize, const std::vector<std::string>& packageList)
 {
+    if (!renderProcessManagerAgent_) {
+        RS_LOGE("%{public}s renderProcessManagerAgent_ is nullptr", __func__);
+        return;
+    }
     auto activeScreenId = HgmCore::Instance().GetActiveScreenId();
     auto serviceToRenderConn = renderProcessManagerAgent_->GetServiceToRenderConn(activeScreenId);
     if (serviceToRenderConn) {
@@ -2264,6 +2268,10 @@ ErrCode RSClientToServiceConnection::GetHdrOnDuration(int64_t& hdrOnDuration)
 
 ErrCode RSClientToServiceConnection::SetVmaCacheStatus(bool flag)
 {
+    if (!renderProcessManagerAgent_) {
+        RS_LOGE("%{public}s renderProcessManagerAgent is nullptr", __func__);
+        return ERR_INVALID_VALUE;
+    }
     auto serviceToRenderConns = renderProcessManagerAgent_->GetServiceToRenderConns();
     if (serviceToRenderConns.size() == 0) {
         RS_LOGE("%{public}s serviceToRenderConns is empty", __func__);
@@ -2344,6 +2352,10 @@ void RSClientToServiceConnection::SetVirtualScreenUsingStatus(bool isVirtualScre
 
 ErrCode RSClientToServiceConnection::SetCurtainScreenUsingStatus(bool isCurtainScreenOn)
 {
+    if (renderProcessManagerAgent_ == nullptr) {
+        RS_LOGE("%{public}s renderProcessManagerAgent_ is nullptr", __func__);
+        return ERR_INVALID_VALUE;
+    }
     auto serviceToRenderConns = renderProcessManagerAgent_->GetServiceToRenderConns();
     if (serviceToRenderConns.empty()) {
         RS_LOGE("%{public}s serviceToRenderConns is empty", __func__);
@@ -2357,6 +2369,10 @@ ErrCode RSClientToServiceConnection::SetCurtainScreenUsingStatus(bool isCurtainS
 
 ErrCode RSClientToServiceConnection::SetOptimizeCanvasDirtyPidList(const std::vector<int32_t>& pidList)
 {
+    if (renderProcessManagerAgent_ == nullptr) {
+        RS_LOGE("%{public}s renderProcessManagerAgent_ is nullptr", __func__);
+        return ERR_INVALID_VALUE;
+    }
     if (pidList.size() > PIDLIST_SIZE_MAX) {
         return ERR_INVALID_VALUE;
     }
@@ -2485,6 +2501,10 @@ ErrCode RSClientToServiceConnection::SetHdrForceHwcEnabled(const std::string& no
 
 ErrCode RSClientToServiceConnection::SetForceRefresh(const std::string& nodeIdStr, bool isForceRefresh)
 {
+    if (renderProcessManagerAgent_ == nullptr) {
+        RS_LOGE("%{public}s renderProcessManagerAgent_ is nullptr", __func__);
+        return ERR_INVALID_VALUE;
+    }
     auto serviceToRenderConns = renderProcessManagerAgent_->GetServiceToRenderConns();
     if (serviceToRenderConns.empty()) {
         RS_LOGE("%{public}s serviceToRenderConns is empty", __func__);

@@ -47,6 +47,7 @@
 #include "pipeline/rs_logical_display_render_node.h"
 #include "render/rs_typeface_cache.h"
 #include "transaction/rs_client_to_render_connection.h"
+#include "transaction/rs_client_to_service_connection.h"
 #include "transaction/rs_service_to_render_connection.h"
 #include "surface_capture_param.h"
 #include "graphic_feature_param_manager.h"
@@ -114,6 +115,7 @@ static std::mutex g_mutexFirstFrameMarshalling;
 static std::mutex g_mutexJobMarshallingTick;
 static std::atomic<uint32_t> g_jobTickTaskCount = 0;
 static std::atomic<uint64_t> g_counterOnRemoteRequest = 0;
+static int g_frameAwakeCounter = 0;
 
 #define RESERVED_REPLAY_PAUSE_OK "PlaybackPauseAt OK"
 #define RESERVED_REPLAY_PAUSE_FAILED "PlaybackPauseAt REJECT is_playing=false"
@@ -192,6 +194,14 @@ void PostTask(Thread& thread, pid_t tid, std::function<void()>&& task, bool wait
     } else if (task) {
         thread.PostTask(std::move(task));
     }
+}
+
+std::u16string GetConnectionType(MessageParcel& parcel)
+{
+    const auto offset = parcel.GetReadPosition();
+    auto token = parcel.ReadInterfaceToken();
+    parcel.RewindRead(offset);
+    return token;
 }
 
 } // namespace
@@ -555,13 +565,14 @@ uint64_t RSProfiler::OnRemoteRequest(RSClientToRenderConnectionStub* connection,
 uint64_t RSProfiler::OnRemoteRequest(RSClientToServiceConnectionStub* connection, uint32_t code, MessageParcel& parcel,
     MessageParcel& reply, MessageOption& option)
 {
-    return 0;
+    const auto pid = connection ? static_cast<const RSClientToServiceConnection*>(connection)->remotePid_ : 0;
+    return connection ? ProcessRemoteRequest(pid, code, parcel, option) : 0;
 }
 
 uint64_t RSProfiler::OnRemoteRequest(RSServiceToRenderConnectionStub* connection, uint32_t code, MessageParcel& parcel,
     MessageParcel& reply, MessageOption& option)
 {
-    return ProcessRemoteRequest(0u, code, parcel, option);
+    return connection ? ProcessRemoteRequest(0u, code, parcel, option) : 0;
 }
 
 pid_t RSProfiler::GetCallingPid(RSClientToRenderConnectionStub* connection)
@@ -579,33 +590,30 @@ pid_t RSProfiler::GetCallingPid(RSClientToRenderConnectionStub* connection)
 
     const std::lock_guard<std::mutex> guard(connectionMutex_);
     const auto found = std::find_if(connections_.begin(), connections_.end(),
-        [&connection](const auto& pair) { return pair.second.GetRefPtr() == connection; });
+        [&connection](const auto& pair) { return pair.second.first.GetRefPtr() == connection; });
     return (found != connections_.end()) ? found->first : pid;
 }
 
 void RSProfiler::CreateMockConnection(pid_t pid)
 {
-    if (!IsEnabled() || !renderPipeline_ || GetMockConnection(pid)) {
+    if (!IsEnabled() || !renderPipeline_ || GetMockConnection(pid, RSIClientToRenderConnection::GetDescriptor())) {
         return;
     }
 
     constexpr auto needRefresh = false;
-    const auto token = new IRemoteStub<RSIConnectionToken>();
-    if (!token) {
-        HRPE("%{public}s: Cannot create connection token: %d", __func__, pid);
+    const auto pipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline_);
+    const auto clientToRender = sptr<RSClientToRenderConnection>::MakeSptr(pid, pipelineAgent, nullptr, needRefresh);
+    if (!clientToRender) {
+        HRPE("%{public}s: Cannot create mock render connection", __func__);
         return;
     }
 
-    const auto connection =
-        new RSClientToRenderConnection(pid, new RSRenderPipelineAgent(renderPipeline_), token->AsObject(), needRefresh);
-    if (!connection) {
-        HRPE("%{public}s: Cannot create mock connection: %d", __func__, pid);
-        return;
-    }
+    const auto clientToService =
+        sptr<RSClientToServiceConnection>::MakeSptr(pid, nullptr, nullptr, nullptr, nullptr, nullptr, needRefresh);
 
     renderPipeline_->AddTransactionDataPidInfo(pid);
     const std::lock_guard<std::mutex> guard(connectionMutex_);
-    connections_[pid] = connection;
+    connections_[pid] = { clientToRender, clientToService };
 }
 
 void RSProfiler::PurgeMockConnections()
@@ -616,7 +624,7 @@ void RSProfiler::PurgeMockConnections()
     connections_.clear();
 }
 
-sptr<IRemoteObject> RSProfiler::GetMockConnection(pid_t pid)
+sptr<IRemoteObject> RSProfiler::GetMockConnection(pid_t pid, const std::u16string& type)
 {
     if (Utils::GetMockPid(0) == pid) {
         return serviceToRenderConnection_ ? serviceToRenderConnection_->AsObject() : nullptr;
@@ -624,7 +632,14 @@ sptr<IRemoteObject> RSProfiler::GetMockConnection(pid_t pid)
 
     const std::lock_guard<std::mutex> guard(connectionMutex_);
     const auto found = connections_.find(pid);
-    return (found != connections_.end()) ? found->second->AsObject() : nullptr;
+    if (found == connections_.end()) {
+        return nullptr;
+    }
+    const auto& [clientToRender, clientToService] = found->second;
+    if (type == RSIClientToServiceConnection::GetDescriptor()) {
+        return clientToService ? clientToService->AsObject() : nullptr;
+    }
+    return clientToRender ? clientToRender->AsObject() : nullptr;
 }
 
 void RSProfiler::OnFlagChangedCallback(const char *key, const char *value, void *context)
@@ -929,6 +944,11 @@ void RSProfiler::OnFrameEnd()
     }
 
     BetaRecordOnFrameEnd();
+
+    if (g_frameAwakeCounter > 0) {
+        AwakeRenderServiceThread();
+        g_frameAwakeCounter--;
+    }
 }
 
 void RSProfiler::CalcNodeWeigthOnFrameEnd(uint64_t frameLength)
@@ -2018,6 +2038,10 @@ void RSProfiler::RecordStop(const ArgList& args)
             RecordSave();
         }
 
+        // ANIME START TIMES
+        const auto headerAnimeStartTimes = AnimeGetStartTimesFlattened(g_recordStartTime);
+        g_recordFile.AddAnimeStartTimes(headerAnimeStartTimes);
+
         g_recordFile.Close();
         g_recordStartTime = 0.0;
         g_lastCacheImageCount = 0;
@@ -2198,6 +2222,10 @@ void RSProfiler::PlaybackStop(const ArgList& args)
     PurgeMockConnections();
 
     SendMessage("Playback stop"); // RESERVED!
+
+    constexpr int awakeCounter = 20; // execute seq in 20 frames, let all RSCommands in the queue to be executed
+    g_frameAwakeCounter = awakeCounter;
+    AwakeRenderServiceThread();
 }
 
 double RSProfiler::PlaybackDeltaTime()
@@ -2259,7 +2287,7 @@ double RSProfiler::PlaybackUpdate(double deltaTime, double eofTime, double advan
         AlignedMessageParcel parcel;
         MessageOption option;
         if (ReadRemoteRequest(data, pid, code, parcel.parcel, option)) {
-            if (const auto connection = GetMockConnection(Utils::GetMockPid(pid))) {
+            if (const auto connection = GetMockConnection(Utils::GetMockPid(pid), GetConnectionType(parcel.parcel))) {
                 MessageParcel reply;
                 connection->SendRequest(code, parcel.parcel, reply, option);
             }
