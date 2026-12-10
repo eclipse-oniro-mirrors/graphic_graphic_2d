@@ -23,8 +23,6 @@
 #include <mutex>
 #include <shared_mutex>
 #include <condition_variable>
-#include <initializer_list>
-#include <utility>
 #include "render_context/render_context.h"
 #include "event_handler.h"
 #include "pipeline/rs_paint_filter_canvas.h"

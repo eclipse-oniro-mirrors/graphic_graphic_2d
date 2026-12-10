@@ -279,7 +279,8 @@ std::shared_ptr<RSNGSDFEdgeLightEffect> CreateSDFEdgeLightEffect(float a)
     sdfEdgeLightEffect->Setter<SDFEdgeLightEffectInnerBorderBloomWidthTag>(20.0f);
     sdfEdgeLightEffect->Setter<SDFEdgeLightEffectOuterBorderBloomWidthTag>(20.0f);
     sdfEdgeLightEffect->Setter<SDFEdgeLightEffectColorTag>(Rosen::Vector3f(1.0f, 0.0f, 1.0f));
-    sdfEdgeLightEffect->Setter<SDFEdgeLightEffectLightMaskTag>(std::static_pointer_cast<RSNGMaskBase>(frameGradientMask));
+    sdfEdgeLightEffect->Setter<SDFEdgeLightEffectLightMaskTag>(
+        std::static_pointer_cast<RSNGMaskBase>(frameGradientMask));
     return sdfEdgeLightEffect;
 }
 

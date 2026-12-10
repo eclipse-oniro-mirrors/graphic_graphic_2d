@@ -31,7 +31,7 @@ RSNGDotMatrixShaderAdapter::RSNGDotMatrixShaderAdapter()
     shader_ = std::make_shared<Rosen::RSNGDotMatrixShader>();
 }
 
-RSNGDotMatrixShaderAdapter::~RSNGDotMatrixShaderAdapter(){};
+RSNGDotMatrixShaderAdapter::~RSNGDotMatrixShaderAdapter() {}
 
 void RSNGDotMatrixShaderAdapter::SetNormalParams(Rosen::Drawing::Color dotColor, float dotSpacing, float dotRadius)
 {

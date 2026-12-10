@@ -2484,7 +2484,15 @@ private:
         inline int RoundFloor(float length)
         {
             // if a float value is very close to a integer (< 0.05f), return round value
-            return std::abs(length - std::round(length)) < 0.05f ? std::round(length) : std::floor(length);
+            if (!std::isfinite(length)) {
+                return 0;
+            }
+            float val = std::abs(length - std::round(length)) < 0.05f ? std::round(length) : std::floor(length);
+            int result = static_cast<int>(std::clamp(
+                static_cast<double>(val),
+                static_cast<double>(std::numeric_limits<int>::min()),
+                static_cast<double>(std::numeric_limits<int>::max())));
+            return result;
         }
     public:
         bool hasContainerWindow_ = false;                // set to false as default, set by arkui

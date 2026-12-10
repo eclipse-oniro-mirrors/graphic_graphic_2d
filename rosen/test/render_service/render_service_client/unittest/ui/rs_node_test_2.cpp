@@ -1797,7 +1797,7 @@ HWTEST_F(RSNodeTest2, SetCoverageNGShader001, TestSize.Level1)
 
 /**
  * @tc.name: SetBorderSDFShader001
- * @tc.desc: test results of SetBorderSDFShader
+ * @tc.desc: test results of SetMaterialNGFilter
  * @tc.type: FUNC
  */
 HWTEST_F(RSNodeTest2, SetBorderSDFShader001, TestSize.Level1)

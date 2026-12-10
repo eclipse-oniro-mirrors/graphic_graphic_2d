@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Huawei Device Co., Ltd.
+# Copyright (c) 2024 Huawei Device Co., Ltd.
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 # You may obtain a copy of the License at
@@ -13,7 +13,7 @@
 
 import("//build/test.gni")
 import("//foundation/graphic/graphic_2d/graphic_config.gni")
-import("$graphic_2d_root/ace_platforms.gni")
+import("//foundation/graphic/graphic_2d/ace_platforms.gni")
 
 module_output_path = "graphic_2d/graphic_2d/render_service_base/effect"
 
@@ -24,6 +24,8 @@ ohos_unittest("RSRenderServiceBaseRSEffectTest") {
   sources = [
     "rs_render_blender_base_test.cpp",
     "rs_render_effect_template_test.cpp",
+    "rs_render_filter_base_test.cpp",
+    "rs_render_mask_base_test.cpp",
     "rs_render_shader_base_test.cpp",
     "rs_render_shader_template_test.cpp",
     "rs_render_shape_base_test.cpp"

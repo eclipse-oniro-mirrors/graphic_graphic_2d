@@ -16,7 +16,7 @@
 #include "rs_rcd_surface_render_node.h"
 #include <fstream>
 #include "common/rs_singleton.h"
-#include "feature/round_corner_display/rs_rcd_bitmap_utils.h"
+#include "rs_rcd_bitmap_utils.h"
 #include "platform/common/rs_log.h"
 #include "transaction/rs_render_service_client.h"
 #include "pipeline/rs_canvas_render_node.h"

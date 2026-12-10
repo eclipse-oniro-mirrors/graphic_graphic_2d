@@ -245,7 +245,8 @@ HWTEST_F(RSUIMaskBaseTest, RSNGMaskBaseCreate013, TestSize.Level1)
 
 /**
  * @tc.name: RSNGMaskBaseCreate014
- * @tc.desc: Calling Create(RSNGEffectType::WAVE_DISTURBANCE_MASK) should return a non-null RSNGWaveDisturbanceMask instance
+ * @tc.desc: Calling Create(RSNGEffectType::WAVE_DISTURBANCE_MASK)
+ *           should return a non-null RSNGWaveDisturbanceMask instance
  * @tc.type: FUNC
  */
 HWTEST_F(RSUIMaskBaseTest, RSNGMaskBaseCreate014, TestSize.Level1)
