@@ -7019,7 +7019,7 @@ HWTEST_F(RSRenderNodeTest, UpdateDirtyRegionWithCoverageFilter, TestSize.Level1)
 
 /**
  * @tc.name: IsCoverageFilterValidBranches
- * @tc.desc: IsCoverageFilterValid reflects drawable presence and fused-skip state.
+ * @tc.desc: IsCoverageFilterValid reflects the coverage filter, drawable presence and fused-skip state.
  * @tc.type: FUNC
  */
 HWTEST_F(RSRenderNodeTest, IsCoverageFilterValidBranches, TestSize.Level1)

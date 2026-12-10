@@ -4176,13 +4176,14 @@ HWTEST_F(RSRenderNodeTest2, UpdateSelfDrawRectCoverageFilterBranches, TestSize.L
     EXPECT_EQ(node.GetSelfDrawRect(), RectF(-5.f, -5.f, 112.f, 112.f));
     node.dirtySlots_.emplace(RSDrawableSlot::COVERAGE_FILTER);
 
-    // Mixed-sign pixel stretch is invalid and leaves selfDrawRect_ at node bounds.
-    node.localPixelStretchRect_ = RectI();
+    // Mixed-sign pixel stretch clears the coverage filter, so the recompute bails out and the cached local
+    // rect survives; selfDrawRect_ keeps the previous expansion until a valid stretch overwrites it.
     psFilter->Setter<PixelStretchRightRenderTag>(-5.f);
     properties.GetEffectProperties().GenerateCoverageFilter();
     ASSERT_EQ(properties.GetCoverageFilter(), nullptr);
     node.UpdateSelfDrawRect();
-    EXPECT_EQ(node.GetSelfDrawRect(), bounds);
+    EXPECT_EQ(node.localPixelStretchRect_, RectI(-5, -5, 112, 112));
+    EXPECT_EQ(node.GetSelfDrawRect(), RectF(-5.f, -5.f, 112.f, 112.f));
 
     // Solo negative pixel stretch keeps a valid coverage filter without expanding selfDrawRect_.
     psFilter->Setter<PixelStretchLeftRenderTag>(-5.f);
@@ -4195,7 +4196,6 @@ HWTEST_F(RSRenderNodeTest2, UpdateSelfDrawRectCoverageFilterBranches, TestSize.L
     EXPECT_EQ(node.localPixelStretchRect_, RectI(5, 5, 92, 92));
 
     // Solo positive percent pixel stretch resolves against node bounds.
-    const RectF percentBounds(0.f, 0.f, 100.f, 50.f);
     properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 50.f));
     auto percentFilter = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(
         RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
@@ -4209,12 +4209,12 @@ HWTEST_F(RSRenderNodeTest2, UpdateSelfDrawRectCoverageFilterBranches, TestSize.L
     node.UpdateSelfDrawRect();
     EXPECT_EQ(node.GetSelfDrawRect(), RectF(-10.f, -10.f, 122.f, 72.f));
 
-    // Null coverage filter keeps selfDrawRect_ at node bounds.
-    node.localPixelStretchRect_ = RectI();
+    // Removing the filter also bails out, so the percent rect computed above stays cached.
     properties.SetCoverageNGFilter(nullptr);
     properties.GetEffectProperties().GenerateCoverageFilter();
     node.UpdateSelfDrawRect();
-    EXPECT_EQ(node.GetSelfDrawRect(), percentBounds);
+    EXPECT_EQ(node.localPixelStretchRect_, RectI(-10, -10, 122, 72));
+    EXPECT_EQ(node.GetSelfDrawRect(), RectF(-10.f, -10.f, 122.f, 72.f));
 }
 
 /**

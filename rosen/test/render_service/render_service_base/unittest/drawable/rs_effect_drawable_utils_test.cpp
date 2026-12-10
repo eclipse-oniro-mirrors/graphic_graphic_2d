@@ -450,6 +450,8 @@ HWTEST_F(RSEffectDrawableUtilsTest, RSFilterSetPixelStretchTest, testing::ext::T
     ASSERT_NE(mesaBlurFilter, nullptr);
     rsFilter->InsertShaderFilter(mesaBlurFilter);
 
+    // No coverage NG filter yet (filterEffect_ still empty) -> bail out before parsing the stretch params.
+    EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter));
     // negative stretch factors -> fuzed when the MESA fuzed switch is on (platform dependent)
     bool fuzedEnabled = RSSystemProperties::GetMESABlurFuzedEnabled();
     properties.SetCoverageNGFilter(RSNGFilterHelper::CreateNGPixelStretchFilter(

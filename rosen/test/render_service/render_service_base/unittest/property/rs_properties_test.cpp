@@ -4593,8 +4593,8 @@ HWTEST_F(RSPropertiesTest, GetCoverageFilterClearedWhenFilterRemoved, TestSize.L
 
 /**
  * @tc.name: CoverageFilterUpdateFilterAndDisableHWCBranches
- * @tc.desc: Exercise OnApplyModifiers, UpdateFilter (needFilter_/needHwcFilter_), and DisableHWCForFilter
- *           branches around GetCoverageFilter() and its adjacent operands.
+ * @tc.desc: Exercise the OnApplyModifiers clean path plus UpdateFilter (needFilter_/needHwcFilter_) and
+ *           DisableHWCForFilter operand branches around GetCoverageFilter().
  * @tc.type: FUNC
  */
 HWTEST_F(RSPropertiesTest, CoverageFilterUpdateFilterAndDisableHWCBranches, TestSize.Level1)

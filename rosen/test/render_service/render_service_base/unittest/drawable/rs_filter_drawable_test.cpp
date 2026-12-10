@@ -1830,6 +1830,26 @@ HWTEST_F(RSFilterDrawableTest, CoverageFilterUsesClippedBoundsForFractionalTrans
 }
 
 /**
+ * @tc.name: CoverageStretchRejectsSingularMatrix
+ * @tc.desc: A collapsed axis prevents mapping the snapshot to local coordinates.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, CoverageStretchRejectsSingularMatrix, TestSize.Level1)
+{
+    auto surface = Drawing::Surface::MakeRasterN32Premul(100, 100);
+    ASSERT_NE(surface, nullptr);
+    auto canvas = surface->GetCanvas();
+    ASSERT_NE(canvas, nullptr);
+    canvas->Scale(0.f, 1.f);
+    Drawing::RectI snapshot;
+    Drawing::RectI draw;
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
+        *canvas, Drawing::Rect(0, 0, 60, 60), Vector4f(0.f, 0.f, 10.f, 0.f), snapshot, draw));
+    EXPECT_TRUE(snapshot.IsEmpty());
+    EXPECT_TRUE(draw.IsEmpty());
+}
+
+/**
  * @tc.name: CoverageStretchRejectsFullyClippedSnapshot
  * @tc.desc: An empty source stops rectangle calculation and preserves the parent clip.
  * @tc.type: FUNC
@@ -1909,7 +1929,7 @@ HWTEST_F(RSFilterDrawableTest, CoverageStretchInKeepsOutputInsideSnapshot, TestS
 
 /**
  * @tc.name: CoverageStretchRejectsNonRightAngleRotation
- * @tc.desc: Non-multiple-of-90 rotation skips pixel stretch rect calculation while 90-degree rotation succeeds.
+ * @tc.desc: A 45-degree rotation is rejected while mapping the clip to local coordinates; 90 degrees succeed.
  * @tc.type: FUNC
  */
 HWTEST_F(RSFilterDrawableTest, CoverageStretchRejectsNonRightAngleRotation, TestSize.Level1)
@@ -2498,7 +2518,7 @@ HWTEST_F(RSFilterDrawableTest, ApplyCoverageFilterRectsGuardBranches, TestSize.L
 
 /**
  * @tc.name: CalcPixelStretchRectsRotationAndAxisBranches
- * @tc.desc: Exercise disjoint clip, invalid scaledBounds, 2x+90deg/270deg rotation, and per-axis positive branches.
+ * @tc.desc: Exercise disjoint clip, invalid scaledBounds, skewY guard and per-axis branches.
  * @tc.type: FUNC
  */
 HWTEST_F(RSFilterDrawableTest, CalcPixelStretchRectsRotationAndAxisBranches, TestSize.Level1)
@@ -2543,6 +2563,24 @@ HWTEST_F(RSFilterDrawableTest, CalcPixelStretchRectsRotationAndAxisBranches, Tes
     EXPECT_TRUE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
         *canvas, Drawing::Rect(20.f, 20.f, 120.f, 120.f), Vector4f(0.f, 0.f, 0.f, 10.f), snapshotRect, drawRect));
     EXPECT_EQ(drawRect, Drawing::RectI(20, 20, 119, 129));
+}
+
+/**
+ * @tc.name: CalcPixelStretchRectsInvertedClipBoundsReturnsFalse
+ * @tc.desc: An inverted device clip bounds is rejected without producing any output rect.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, CalcPixelStretchRectsInvertedClipBoundsReturnsFalse, TestSize.Level1)
+{
+    auto surface = Drawing::Surface::MakeRasterN32Premul(200, 200);
+    ASSERT_NE(surface, nullptr);
+    auto canvas = surface->GetCanvas();
+    ASSERT_NE(canvas, nullptr);
+
+    Drawing::RectI snapshotRect;
+    Drawing::RectI drawRect;
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::CalcPixelStretchRects(
+        *canvas, Drawing::Rect(-10.f, -10.f, 0.f, 0.f), Vector4f(0.f, 0.f, 10.f, 0.f), snapshotRect, drawRect));
 }
 
 /**
