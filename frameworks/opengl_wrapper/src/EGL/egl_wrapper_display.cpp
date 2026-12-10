@@ -124,7 +124,6 @@ EglWrapperDisplay::~EglWrapperDisplay()
 
 void EglWrapperDisplay::UpdateQueryValue(EGLint *major, EGLint *minor)
 {
-    std::lock_guard<std::recursive_mutex> lock(refLockMutex_);
     if (minor != nullptr && major != nullptr) {
         // 1 is major version, 5 is minor version.
         versionValue_ = (*major == 1 && *minor == 5) ? VERSION_VALUE_1_5 : VERSION_VALUE_1_4;
