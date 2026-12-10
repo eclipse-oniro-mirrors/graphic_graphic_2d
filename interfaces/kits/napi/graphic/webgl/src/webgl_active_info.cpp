@@ -17,29 +17,36 @@
 
 #include "napi/n_class.h"
 #include "napi/n_func_arg.h"
-#include "util/log.h"
 #include "napi/n_val.h"
+#include "napi/native_node_api.h"
+#include "util/log.h"
 
 namespace OHOS {
 namespace Rosen {
 using namespace std;
+
+namespace {
+constexpr napi_type_tag WEBGL_ACTIVE_INFO_TYPE_TAG = { 0x50630e64b38b468bULL, 0x99c2814f81da6f3cULL };
+} // namespace
+
 WebGLActiveInfo* WebGLActiveInfo::GetWebGLActiveInfo(napi_env env, napi_callback_info info)
 {
     NFuncArg funcArg(env, info);
     if (!funcArg.InitArgs(NARG_CNT::ZERO)) {
         return nullptr;
     }
-    if (funcArg.GetThisVar() == nullptr) {
+    napi_value receiver = funcArg.GetThisVar();
+    if (receiver == nullptr) {
         LOGE("WebGLActiveInfo::GetWebGLActiveInfo GetThisVar failed.");
         return nullptr;
     }
-    WebGLActiveInfo* webGLActiveInfo = nullptr;
-    napi_status status = napi_unwrap(env, funcArg.GetThisVar(), (void**)&webGLActiveInfo);
-    if (status != napi_ok) {
-        LOGE("napi_unwrap webGLActiveInfo failed.");
+    void* entity = nullptr;
+    napi_status status = napi_unwrap_s(env, receiver, &WEBGL_ACTIVE_INFO_TYPE_TAG, &entity);
+    if (status != napi_ok || entity == nullptr) {
+        LOGE("Invalid WebGLActiveInfo receiver.");
         return nullptr;
     }
-    return webGLActiveInfo;
+    return static_cast<WebGLActiveInfo*>(entity);
 }
 
 napi_value WebGLActiveInfo::GetActiveName(napi_env env, napi_callback_info info)
@@ -86,12 +93,17 @@ napi_value WebGLActiveInfo::Constructor(napi_env env, napi_callback_info info)
         return nullptr;
     }
 
+    napi_value receiver = funcArg.GetThisVar();
     unique_ptr<WebGLActiveInfo> webGlActiveInfo = make_unique<WebGLActiveInfo>();
-    if (!NClass::SetEntityFor<WebGLActiveInfo>(env, funcArg.GetThisVar(), move(webGlActiveInfo))) {
-        LOGE("SetEntityFor webGlActiveInfo failed.");
+    napi_status status = napi_wrap_s(env, receiver, webGlActiveInfo.get(),
+        [](napi_env, void* data, void*) { delete static_cast<WebGLActiveInfo*>(data); },
+        nullptr, &WEBGL_ACTIVE_INFO_TYPE_TAG, nullptr);
+    if (status != napi_ok) {
+        LOGE("napi_wrap_s WebGLActiveInfo failed.");
         return nullptr;
     }
-    return funcArg.GetThisVar();
+    webGlActiveInfo.release();
+    return receiver;
 }
 
 bool WebGLActiveInfo::Export(napi_env env, napi_value exports)
