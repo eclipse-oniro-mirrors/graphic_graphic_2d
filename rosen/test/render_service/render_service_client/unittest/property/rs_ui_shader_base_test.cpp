@@ -175,15 +175,15 @@ HWTEST_F(RSUIShaderBaseTest, EnableCache_Chain_PropagatesToAllEffects, TestSize.
     ASSERT_NE(tail, nullptr);
     head->nextEffect_ = tail;
 
-    head->EnableCache(RSFrameCacheLevel::CONTAINER, { RSFrameSkipMode::FIXED_INTERVAL, 5 });
+    head->EnableCache(RSFrameCacheLevel::CONTAINER, { RSFrameSkipMode::FIXED_RATE, 5 });
 
     EXPECT_EQ(head->GetFrameCacheLevel(), RSFrameCacheLevel::CONTAINER);
-    EXPECT_EQ(head->GetFrameSkipPolicy().mode, RSFrameSkipMode::FIXED_INTERVAL);
-    EXPECT_EQ(head->GetFrameSkipPolicy().skipInterval, 5u);
+    EXPECT_EQ(head->GetFrameSkipPolicy().mode, RSFrameSkipMode::FIXED_RATE);
+    EXPECT_EQ(head->GetFrameSkipPolicy().targetRate, 5);
 
     EXPECT_EQ(tail->GetFrameCacheLevel(), RSFrameCacheLevel::CONTAINER);
-    EXPECT_EQ(tail->GetFrameSkipPolicy().mode, RSFrameSkipMode::FIXED_INTERVAL);
-    EXPECT_EQ(tail->GetFrameSkipPolicy().skipInterval, 5u);
+    EXPECT_EQ(tail->GetFrameSkipPolicy().mode, RSFrameSkipMode::FIXED_RATE);
+    EXPECT_EQ(tail->GetFrameSkipPolicy().targetRate, 5);
 }
 
 /**
@@ -199,7 +199,7 @@ HWTEST_F(RSUIShaderBaseTest, SetValue_CachePolicyNeedsSync_ReturnsFalse, TestSiz
 
     auto newShader = RSNGShaderBase::Create(RSNGEffectType::AIBAR_GLOW);
     ASSERT_NE(newShader, nullptr);
-    newShader->EnableCache(RSFrameCacheLevel::CONTAINER, { RSFrameSkipMode::FIXED_INTERVAL, 3 });
+    newShader->EnableCache(RSFrameCacheLevel::CONTAINER, { RSFrameSkipMode::FIXED_RATE, 3 });
     newShader->GetRenderEffect();
 
     RSNode node(false);

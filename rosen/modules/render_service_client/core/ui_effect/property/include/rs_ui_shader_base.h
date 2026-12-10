@@ -64,7 +64,7 @@ public:
     {
         return other.stagingCacheLevel_ != cacheLevel_ ||
             other.stagingSkipPolicy_.mode != skipPolicy_.mode ||
-            other.stagingSkipPolicy_.skipInterval != skipPolicy_.skipInterval;
+            other.stagingSkipPolicy_.targetRate != skipPolicy_.targetRate;
     }
 
 protected:

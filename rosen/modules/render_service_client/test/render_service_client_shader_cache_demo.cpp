@@ -38,17 +38,24 @@
 //       Shader params never change; only SetBackgroundColor animates.
 //       Expects: first frame miss+update, subsequent frames cache hit
 //       (background color change must not invalidate shader cache).
-//   8 — CONTAINER + FIXED_INTERVAL(skip=3), shader fixed, node position animated
+//   8 — CONTAINER + FIXED_RATE(15fps), shader fixed, node position animated
 //       Shader params unchanged but canvasHash changes every frame (position),
-//       so condHash is false and FIXED_INTERVAL skip logic is exercised:
-//       miss+update → 3 hits (skip) → miss+update → ...
-//   9 — CONTAINER + FIXED_INTERVAL(skip=3), shader animated A<->B
-//       Params change every frame, but FIXED_INTERVAL still skips N frames
-//       between re-renders (unlike ON_PARAM_SAME which would miss every frame).
-//   10 — CONTAINER + FIXED_INTERVAL(skip=3), shader fixed, no animation
+//       so condHash is false and FIXED_RATE skip logic is exercised:
+//       miss+update -> interval hits -> miss+update -> ... (interval depends on
+//       the realtime vsync rate, e.g. skip 3 frames at 60 Hz)
+//   9 — CONTAINER + FIXED_RATE(15fps), shader animated A<->B
+//       Params change every frame, but FIXED_RATE still skips frames between
+//       re-renders (unlike ON_PARAM_SAME which would miss every frame).
+//   10 — CONTAINER + FIXED_RATE(15fps), shader fixed, no animation
 //       Params and canvas both stable → condHash always true → every frame
-//       hits after initial miss+update (FIXED_INTERVAL must not break normal
+//       hits after initial miss+update (FIXED_RATE must not break normal
 //       content-hit path).
+//   11 — CONTAINER/PER_EFFECT mutual exclusion, 2-effect chain A->B.
+//       Three phases: A,B both PER_EFFECT → A flips to CONTAINER (B keeps
+//       PER_EFFECT) → A flips back to PER_EFFECT.
+//       Expects: perEffect traces (idx=0/1) in phases 1 and 3; container
+//       traces only in phase 2 (one CONTAINER effect wins the whole chain);
+//       level re-arm must not leave a stale level from the previous phase.
 //   no arg — prints usage.
 //
 // Prerequisites:
@@ -86,11 +93,13 @@ constexpr int CASE_PER_EFFECT_ON_PARAM_CHAIN = 4;
 constexpr int CASE_NONE_CACHE = 5;
 constexpr int CASE_PER_EFFECT_CHAIN_B_ONLY = 6;
 constexpr int CASE_CONTAINER_BG_ANIM = 7;
-constexpr int CASE_FIXED_INTERVAL_POS_ANIM = 8;
-constexpr int CASE_FIXED_INTERVAL_SHADER_ANIM = 9;
-constexpr int CASE_FIXED_INTERVAL_NO_ANIM = 10;
-// Fixed-interval cases skip this many frames between cache re-renders.
-constexpr uint32_t DEMO_SKIP_INTERVAL = 3;
+constexpr int CASE_FIXED_RATE_POS_ANIM = 8;
+constexpr int CASE_FIXED_RATE_SHADER_ANIM = 9;
+constexpr int CASE_FIXED_RATE_NO_ANIM = 10;
+constexpr int CASE_LEVEL_EXCLUSION = 11;
+// Fixed-rate cases target this fps; the skip frame count is derived against
+// the realtime vsync rate on the render side (15 fps keeps skip 3 at 60 Hz).
+constexpr int32_t DEMO_TARGET_RATE = 15;
 // Sleep long enough to observe two full animation cycles per test phase.
 constexpr unsigned int MS_PER_SECOND = 1000;
 constexpr unsigned int OBSERVE_ANIMATION_CYCLES = 2;
@@ -175,19 +184,28 @@ std::shared_ptr<RSNGShaderBase> CreateGradientShader(
         {1.0f, 1.0f});
 }
 
+// Same as CreateGradientChain, but also hands out the tail effect so callers
+// can give the two chained effects different cache policies.
+std::shared_ptr<RSNGShaderBase> CreateGradientChainPair(
+    const Vector4f& a0, const Vector4f& a1, const Vector4f& b0, const Vector4f& b1,
+    std::shared_ptr<RSNGShaderBase>& tail)
+{
+    auto head = CreateGradientShader(a0, a1);
+    tail = CreateGradientShader(b0, b1);
+    if (!head) {
+        return tail;
+    }
+    if (tail) {
+        head->Append(tail);
+    }
+    return head;
+}
+
 std::shared_ptr<RSNGShaderBase> CreateGradientChain(
     const Vector4f& a0, const Vector4f& a1, const Vector4f& b0, const Vector4f& b1)
 {
-    auto shaderA = CreateGradientShader(a0, a1);
-    if (!shaderA) {
-        return nullptr;
-    }
-    auto shaderB = CreateGradientShader(b0, b1);
-    if (!shaderB) {
-        return shaderA;
-    }
-    shaderA->Append(shaderB);
-    return shaderA;
+    std::shared_ptr<RSNGShaderBase> tail;
+    return CreateGradientChainPair(a0, a1, b0, b1, tail);
 }
 
 class ShaderCacheDemo {
@@ -235,8 +253,10 @@ public:
             return;
         }
 
-        if (testCase >= CASE_FIXED_INTERVAL_POS_ANIM) {
-            DispatchFixedIntervalCase(testCase);
+        if (testCase == CASE_LEVEL_EXCLUSION) {
+            TestLevelExclusion();
+        } else if (testCase >= CASE_FIXED_RATE_POS_ANIM && testCase <= CASE_FIXED_RATE_NO_ANIM) {
+            DispatchFixedRateCase(testCase);
         } else {
             DispatchCachePolicyCase(testCase);
         }
@@ -288,21 +308,21 @@ private:
         }
     }
 
-    // Cases 8-10: fixed-interval skip scenarios.
-    void DispatchFixedIntervalCase(int testCase)
+    // Cases 8-10: fixed-rate skip scenarios.
+    void DispatchFixedRateCase(int testCase)
     {
         switch (testCase) {
-            case CASE_FIXED_INTERVAL_POS_ANIM:
-                TestSkipFrameFixed("CONTAINER + FIXED_INTERVAL(skip=3), shader fixed, pos animated",
-                    RSFrameCacheLevel::CONTAINER, RSFrameSkipMode::FIXED_INTERVAL, DEMO_SKIP_INTERVAL, ShaderStateA());
+            case CASE_FIXED_RATE_POS_ANIM:
+                TestSkipFrameFixed("CONTAINER + FIXED_RATE(15fps), shader fixed, pos animated",
+                    RSFrameCacheLevel::CONTAINER, RSFrameSkipMode::FIXED_RATE, DEMO_TARGET_RATE, ShaderStateA());
                 break;
-            case CASE_FIXED_INTERVAL_SHADER_ANIM:
-                TestPhase("CONTAINER + FIXED_INTERVAL(skip=3), shader animated", RSFrameCacheLevel::CONTAINER,
-                    RSFrameSkipMode::FIXED_INTERVAL, DEMO_SKIP_INTERVAL, ShaderStateA(), ShaderStateB());
+            case CASE_FIXED_RATE_SHADER_ANIM:
+                TestPhase("CONTAINER + FIXED_RATE(15fps), shader animated", RSFrameCacheLevel::CONTAINER,
+                    RSFrameSkipMode::FIXED_RATE, DEMO_TARGET_RATE, ShaderStateA(), ShaderStateB());
                 break;
-            case CASE_FIXED_INTERVAL_NO_ANIM:
-                TestSkipFrameNoAnim("CONTAINER + FIXED_INTERVAL(skip=3), shader fixed, no anim",
-                    RSFrameCacheLevel::CONTAINER, RSFrameSkipMode::FIXED_INTERVAL, DEMO_SKIP_INTERVAL, ShaderStateA());
+            case CASE_FIXED_RATE_NO_ANIM:
+                TestSkipFrameNoAnim("CONTAINER + FIXED_RATE(15fps), shader fixed, no anim",
+                    RSFrameCacheLevel::CONTAINER, RSFrameSkipMode::FIXED_RATE, DEMO_TARGET_RATE, ShaderStateA());
                 break;
             default:
                 PrintUsage();
@@ -320,20 +340,22 @@ private:
         std::cout << "  5: NONE (no cache)" << std::endl;
         std::cout << "  6: PER_EFFECT + ON_PARAM_SAME (chain, A stable / B change)" << std::endl;
         std::cout << "  7: CONTAINER + ON_PARAM_SAME (shader fixed, bg animated)" << std::endl;
-        std::cout << "  8: CONTAINER + FIXED_INTERVAL(skip=3), shader fixed, pos animated" << std::endl;
-        std::cout << "  9: CONTAINER + FIXED_INTERVAL(skip=3), shader animated" << std::endl;
-        std::cout << "  10: CONTAINER + FIXED_INTERVAL(skip=3), shader fixed, no anim" << std::endl;
+        std::cout << "  8: CONTAINER + FIXED_RATE(15fps), shader fixed, pos animated" << std::endl;
+        std::cout << "  9: CONTAINER + FIXED_RATE(15fps), shader animated" << std::endl;
+        std::cout << "  10: CONTAINER + FIXED_RATE(15fps), shader fixed, no anim" << std::endl;
+        std::cout << "  11: level exclusion (A flips PER_EFFECT->CONTAINER->PER_EFFECT, B stays PER_EFFECT)"
+                  << std::endl;
     }
     // Set shader A with cache, then start repeating animation to shader B.
     // Server-side interpolation drives param changes; client just sends commands.
     void TestPhase(const char* label, RSFrameCacheLevel level,
-        RSFrameSkipMode mode, uint32_t skipInterval,
+        RSFrameSkipMode mode, int32_t targetRate,
         std::shared_ptr<RSNGShaderBase> shaderA, std::shared_ptr<RSNGShaderBase> shaderB)
     {
         std::cout << "\n=== " << label << " ===" << std::endl;
 
         if (shaderA) {
-            shaderA->EnableCache(level, {mode, skipInterval});
+            shaderA->EnableCache(level, {mode, targetRate});
         }
         canvasNode_->SetBackgroundNGShader(shaderA);
         rsUiDirector_->SendMessages();
@@ -346,7 +368,7 @@ private:
 
         RSNode::Animate(uiContext_, protocol, RSAnimationTimingCurve::EASE_IN_OUT, [&]() {
             if (shaderB) {
-                shaderB->EnableCache(level, {mode, skipInterval});
+                shaderB->EnableCache(level, {mode, targetRate});
             }
             canvasNode_->SetBackgroundNGShader(shaderB);
         });
@@ -393,14 +415,14 @@ private:
     // contentHash is derived from shader params only, so cache should hit
     // every frame after the initial miss+update.
     void TestBgColorAnimation(const char* label, RSFrameCacheLevel level,
-        RSFrameSkipMode mode, uint32_t skipInterval,
+        RSFrameSkipMode mode, int32_t targetRate,
         std::shared_ptr<RSNGShaderBase> shader,
         uint32_t bgColorA, uint32_t bgColorB)
     {
         std::cout << "\n=== " << label << " ===" << std::endl;
 
         if (shader) {
-            shader->EnableCache(level, {mode, skipInterval});
+            shader->EnableCache(level, {mode, targetRate});
         }
         canvasNode_->SetBackgroundNGShader(shader);
         canvasNode_->SetBackgroundColor(bgColorA);
@@ -427,23 +449,23 @@ private:
     }
 
     // Shader params are fixed but node position animates, causing canvasHash to
-    // change every frame. This makes condHash false, so FIXED_INTERVAL skip logic
-    // is exercised: miss+update → skipInterval hits → miss+update → ...
+    // change every frame. This makes condHash false, so FIXED_RATE skip logic
+    // is exercised: miss+update -> skip hits -> miss+update -> ...
     void TestSkipFrameFixed(const char* label, RSFrameCacheLevel level,
-        RSFrameSkipMode mode, uint32_t skipInterval,
+        RSFrameSkipMode mode, int32_t targetRate,
         std::shared_ptr<RSNGShaderBase> shader)
     {
         std::cout << "\n=== " << label << " ===" << std::endl;
 
         if (shader) {
-            shader->EnableCache(level, {mode, skipInterval});
+            shader->EnableCache(level, {mode, targetRate});
         }
         canvasNode_->SetBackgroundNGShader(shader);
         canvasNode_->SetBounds(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT);
         rsUiDirector_->SendMessages();
         rsUiDirector_->FlushModifier();
-        std::cout << "  shader set (fixed), skipInterval=" << skipInterval
-                  << " (expect miss+update every " << (skipInterval + 1) << " frames)" << std::endl;
+        std::cout << "  shader set (fixed), targetRate=" << targetRate
+                  << " fps (expect miss+update every ceil(vsyncRate/targetRate) frames)" << std::endl;
 
         RSAnimationTimingProtocol protocol;
         protocol.SetDuration(ANIMATION_DURATION_MS);
@@ -465,23 +487,23 @@ private:
         std::cout << "  test done" << std::endl;
     }
 
-    // FIXED_INTERVAL with shader and canvas both stable. condHash is always
+    // FIXED_RATE with shader and canvas both stable. condHash is always
     // true, so every frame hits after the initial miss+update. This verifies
-    // that FIXED_INTERVAL mode does not break the normal content-hit path.
+    // that FIXED_RATE mode does not break the normal content-hit path.
     void TestSkipFrameNoAnim(const char* label, RSFrameCacheLevel level,
-        RSFrameSkipMode mode, uint32_t skipInterval,
+        RSFrameSkipMode mode, int32_t targetRate,
         std::shared_ptr<RSNGShaderBase> shader)
     {
         std::cout << "\n=== " << label << " ===" << std::endl;
 
         if (shader) {
-            shader->EnableCache(level, {mode, skipInterval});
+            shader->EnableCache(level, {mode, targetRate});
         }
         canvasNode_->SetBackgroundNGShader(shader);
         rsUiDirector_->SendMessages();
         rsUiDirector_->FlushModifier();
-        std::cout << "  shader set (fixed, no animation), skipInterval=" << skipInterval
-                  << " (expect first miss+update, then all hits)" << std::endl;
+        std::cout << "  shader set (fixed, no animation), targetRate=" << targetRate
+                  << " fps (expect first miss+update, then all hits)" << std::endl;
 
         sleep(ANIMATION_DURATION_MS / MS_PER_SECOND * OBSERVE_ANIMATION_CYCLES);
 
@@ -489,6 +511,77 @@ private:
         rsUiDirector_->SendMessages();
         rsUiDirector_->FlushModifier();
         std::cout << "  test done" << std::endl;
+    }
+
+    // One phase of the level-exclusion case: fresh A->B chain where effect A
+    // carries levelA and effect B always stays PER_EFFECT, then animate
+    // A<->B chain states. EnableCache propagates down the chain, so set the
+    // head level first and re-set the tail afterwards to keep B unchanged.
+    void LevelExclusionPhase(const char* label, RSFrameCacheLevel levelA)
+    {
+        std::cout << "\n=== " << label << " ===" << std::endl;
+
+        std::shared_ptr<RSNGShaderBase> tailA;
+        auto chainA = ChainStateA(tailA);
+        std::shared_ptr<RSNGShaderBase> tailB;
+        auto chainB = ChainStateB(tailB);
+        auto applyLevels = [levelA](const std::shared_ptr<RSNGShaderBase>& head,
+            const std::shared_ptr<RSNGShaderBase>& tail) {
+            if (head) {
+                head->EnableCache(levelA, {RSFrameSkipMode::ON_PARAM_SAME, 0});
+            }
+            if (tail) {
+                tail->EnableCache(RSFrameCacheLevel::PER_EFFECT, {RSFrameSkipMode::ON_PARAM_SAME, 0});
+            }
+        };
+        applyLevels(chainA, tailA);
+        applyLevels(chainB, tailB);
+
+        canvasNode_->SetBackgroundNGShader(chainA);
+        rsUiDirector_->SendMessages();
+        rsUiDirector_->FlushModifier();
+        std::cout << "  chain A set (expect miss+update)" << std::endl;
+
+        RSAnimationTimingProtocol protocol;
+        protocol.SetDuration(ANIMATION_DURATION_MS);
+        protocol.SetRepeatCount(-1);
+
+        auto animations = RSNode::Animate(uiContext_, protocol, RSAnimationTimingCurve::EASE_IN_OUT,
+            [&]() { canvasNode_->SetBackgroundNGShader(chainB); });
+
+        rsUiDirector_->SendMessages();
+        rsUiDirector_->FlushModifier();
+        std::cout << "  animation A<->B started (repeat=-1, "
+                  << ANIMATION_DURATION_MS << "ms)" << std::endl;
+
+        sleep(ANIMATION_DURATION_MS / MS_PER_SECOND * OBSERVE_ANIMATION_CYCLES);
+
+        // Animate already closed the implicit animation; finish the repeat=-1 animation
+        // so it does not stack with the next phase's animation on the same property.
+        for (const auto& animation : animations) {
+            if (animation) {
+                animation->Finish();
+            }
+        }
+        std::cout << "  phase done" << std::endl;
+    }
+
+    // Case 11: CONTAINER and PER_EFFECT are mutually exclusive on one chain.
+    // Effect A flips PER_EFFECT -> CONTAINER -> PER_EFFECT while effect B stays
+    // PER_EFFECT. A single CONTAINER effect must win the whole chain in
+    // phase 2, and both phases around it must restore pure per-effect traces.
+    void TestLevelExclusion()
+    {
+        LevelExclusionPhase("A,B = PER_EFFECT (expect perEffect idx=0/1 traces)",
+            RSFrameCacheLevel::PER_EFFECT);
+        LevelExclusionPhase("A = CONTAINER, B = PER_EFFECT (expect container traces only)",
+            RSFrameCacheLevel::CONTAINER);
+        LevelExclusionPhase("A = PER_EFFECT again (expect perEffect idx=0/1 traces)",
+            RSFrameCacheLevel::PER_EFFECT);
+
+        canvasNode_->SetBackgroundNGShader(nullptr);
+        rsUiDirector_->SendMessages();
+        rsUiDirector_->FlushModifier();
     }
 
     // Shader states
@@ -502,17 +595,27 @@ private:
         return CreateGradientShader(
             Vector4f(0.0f, 1.0f, 0.0f, 1.0f), Vector4f(1.0f, 1.0f, 0.0f, 1.0f));
     }
+    std::shared_ptr<RSNGShaderBase> ChainStateA(std::shared_ptr<RSNGShaderBase>& tail)
+    {
+        return CreateGradientChainPair(
+            Vector4f(1.0f, 0.0f, 0.0f, 1.0f), Vector4f(0.0f, 0.0f, 1.0f, 1.0f),
+            Vector4f(0.5f, 0.0f, 1.0f, 1.0f), Vector4f(1.0f, 0.5f, 0.0f, 1.0f), tail);
+    }
     std::shared_ptr<RSNGShaderBase> ChainStateA()
     {
-        return CreateGradientChain(
-            Vector4f(1.0f, 0.0f, 0.0f, 1.0f), Vector4f(0.0f, 0.0f, 1.0f, 1.0f),
-            Vector4f(0.5f, 0.0f, 1.0f, 1.0f), Vector4f(1.0f, 0.5f, 0.0f, 1.0f));
+        std::shared_ptr<RSNGShaderBase> tail;
+        return ChainStateA(tail);
+    }
+    std::shared_ptr<RSNGShaderBase> ChainStateB(std::shared_ptr<RSNGShaderBase>& tail)
+    {
+        return CreateGradientChainPair(
+            Vector4f(0.0f, 1.0f, 0.0f, 1.0f), Vector4f(1.0f, 1.0f, 0.0f, 1.0f),
+            Vector4f(0.0f, 0.5f, 1.0f, 1.0f), Vector4f(1.0f, 0.0f, 0.5f, 1.0f), tail);
     }
     std::shared_ptr<RSNGShaderBase> ChainStateB()
     {
-        return CreateGradientChain(
-            Vector4f(0.0f, 1.0f, 0.0f, 1.0f), Vector4f(1.0f, 1.0f, 0.0f, 1.0f),
-            Vector4f(0.0f, 0.5f, 1.0f, 1.0f), Vector4f(1.0f, 0.0f, 0.5f, 1.0f));
+        std::shared_ptr<RSNGShaderBase> tail;
+        return ChainStateB(tail);
     }
     // Chain where effect A is always red→blue (fixed), only effect B changes
     std::shared_ptr<RSNGShaderBase> ChainOnlyBChangeA()
