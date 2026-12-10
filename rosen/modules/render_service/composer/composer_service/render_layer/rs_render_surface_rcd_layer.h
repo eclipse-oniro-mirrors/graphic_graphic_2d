@@ -17,6 +17,7 @@
 #define RENDER_SERVICE_COMPOSER_SERVICE_RENDER_LAYER_RS_SURFACE_RENDER_RCD_LAYER_H
 
 #include <string>
+#include <limits>
 #include "common/rs_anco_type.h"
 #include "hdi_display_type.h"
 #include "iconsumer_surface.h"
@@ -56,7 +57,7 @@ public:
     void ClearCacheImage()
     {
         image_ = nullptr;
-        id_ = 0;
+        id_ = std::numeric_limits<uint32_t>::max(); // cached Id，Initialize a variable with an invalid value
     }
 
     std::shared_ptr<Drawing::Image> GetCacheImage() const
@@ -82,7 +83,7 @@ private:
     std::shared_ptr<Media::PixelMap> pixelMap_ = nullptr;
     std::shared_ptr<Drawing::Image> image_ = nullptr; // cached for redraw
     bool isRedraw_ = false;
-    uint32_t id_ = 0; // cached pixelmapId
+    uint32_t id_ = std::numeric_limits<uint32_t>::max(); // cached Id，Initialize a variable with an invalid value
 };
 } // namespace Rosen
 } // namespace OHOS

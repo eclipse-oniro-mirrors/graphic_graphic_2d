@@ -95,6 +95,7 @@ public:
 
     rs_rcd::RoundCornerHardware GetHardwareInfo()
     {
+        // UpdateParameter mutates hardInfo_ and may reload bitmaps, so readers need exclusive access.
         std::unique_lock<std::shared_mutex> lock(resourceMut_);
         UpdateParameter(updateFlag_);
         return hardInfo_;
@@ -112,7 +113,7 @@ public:
 
     bool IsNotchNeedUpdate(bool notchStatus)
     {
-        std::shared_lock<std::shared_mutex> lock(resourceMut_);
+        std::unique_lock<std::shared_mutex> lock(resourceMut_);
         bool result = notchStatus != lastNotchStatus_;
         lastNotchStatus_ = notchStatus;
         return result;
