@@ -67,7 +67,7 @@ bool DoSomethingInterestingWithMyAPI(const uint8_t* data, size_t size, RSContext
     g_pos = 0;
     NodeId nodeId = GetData<NodeId>();
     NodeId linkNodeId = GetData<NodeId>();
-    RSWindowKeyFrameNodeCommandHelper::Create(rsContext, nodeId, GetData<bool>());
+    RSWindowKeyFrameNodeCommandHelper::Create(rsContext, nodeId, GetData<bool>(), GetData<uint64_t>());
     RSWindowKeyFrameNodeCommandHelper::LinkNode(rsContext, nodeId, linkNodeId);
     return true;
 }
