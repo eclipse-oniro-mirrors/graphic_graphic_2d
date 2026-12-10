@@ -15,9 +15,7 @@
 #ifndef FRAMEWORKS_OPENGL_WRAPPER_EGL_WRAPPER_DISPLAY_H
 #define FRAMEWORKS_OPENGL_WRAPPER_EGL_WRAPPER_DISPLAY_H
 
-#include <atomic>
 #include <mutex>
-#include <string>
 #include <unordered_set>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -81,7 +79,7 @@ public:
 
     inline const char *GetExtensionValue() const
     {
-        return extensionValue_.load(std::memory_order_acquire);
+        return extensionValue_.c_str();
     }
     // LCOV_EXCL_STOP
 
@@ -145,10 +143,7 @@ private:
     std::string versionValue_ {};
     std::string vendorValue_ {};
     std::string clientApiValue_ {};
-    // Each cache is built once and retained until display destruction, including across Terminate().
-    std::string extensionWithoutDamage_ {};
-    std::string extensionWithDamage_ {};
-    std::atomic<const char *> extensionValue_ { "" };
+    std::string extensionValue_ {};
     bool hasColorSpaceSupport_ = false;
     bool hasWideColorAndHdrSupport_ = false;
 };

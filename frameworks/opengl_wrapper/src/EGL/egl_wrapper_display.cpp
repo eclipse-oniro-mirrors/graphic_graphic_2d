@@ -15,6 +15,7 @@
 
 #include "egl_wrapper_display.h"
 
+#include <atomic>
 #include "egl_defs.h"
 #if USE_IGRAPHICS_EXTENDS_HOOKS
 #include "egl_wrapper_hook.h"
@@ -112,6 +113,17 @@ static constexpr const char *SWAP_BUFFER_EXTENSIONS =
 
 EglWrapperDisplay EglWrapperDisplay::wrapperDisp_;
 
+namespace {
+std::string extensionWithoutDamage;
+std::string extensionWithDamage;
+std::atomic<const char *> currentExtensionValue { "" };
+}
+
+__attribute__((visibility("hidden"))) const char *QueryExtensionCache()
+{
+    return currentExtensionValue.load(std::memory_order_acquire);
+}
+
 EglWrapperDisplay::EglWrapperDisplay() noexcept : disp_(EGL_NO_DISPLAY), refCnt_(0)
 {
     WLOGD("");
@@ -143,7 +155,7 @@ void EglWrapperDisplay::UpdateQueryValue(EGLint *major, EGLint *minor)
     hasWideColorAndHdrSupport_ = true;
 #endif
     // Color space capabilities are fixed for this build; only the damage parameter selects the cache.
-    auto& cachedValue = isPartialFlushSupport == "1" ? extensionWithDamage_ : extensionWithoutDamage_;
+    auto& cachedValue = isPartialFlushSupport == "1" ? extensionWithDamage : extensionWithoutDamage;
     if (cachedValue.empty()) {
         cachedValue = EXTENSION_VALUE;
         if (isPartialFlushSupport == "1") {
@@ -154,7 +166,7 @@ void EglWrapperDisplay::UpdateQueryValue(EGLint *major, EGLint *minor)
         }
     }
     // Published buffers must never be modified: callers may still be parsing an older query result.
-    extensionValue_.store(cachedValue.c_str(), std::memory_order_release);
+    currentExtensionValue.store(cachedValue.c_str(), std::memory_order_release);
 }
 
 EGLBoolean EglWrapperDisplay::Init(EGLint *major, EGLint *minor)
