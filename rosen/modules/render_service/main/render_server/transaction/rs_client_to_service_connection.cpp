@@ -2832,7 +2832,7 @@ void RSClientToServiceConnection::SetDelayedResourceHandler(const sptr<RSDelayed
 {
     delayedResourceHandler_ = handler;
     if (handler) {
-        handler->SetRenderCleanupCallback([weakThis = wptr<RSClientToServiceConnection>(this)]() {
+        handler->SetServiceCleanupCallback([weakThis = wptr<RSClientToServiceConnection>(this)]() {
             sptr<RSClientToServiceConnection> connection = weakThis.promote();
             if (!connection) {
                 RS_LOGE("RSClientToServiceConnection::SetDelayedResourceHandler connection is nullptr");
