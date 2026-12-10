@@ -184,6 +184,7 @@ enum class RSNGEffectType : int16_t {
     STICKER_EMBOSS_FILTER,
     PIXEL_STRETCH_PERCENT,
     COLOR_MATRIX_FILTER,
+    SWEEP_LIGHT_PARTICLE,
 };
 
 using RSNGEffectTypeUnderlying = std::underlying_type<RSNGEffectType>::type;

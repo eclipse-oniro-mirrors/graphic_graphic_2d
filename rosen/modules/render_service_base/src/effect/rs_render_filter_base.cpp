@@ -180,6 +180,10 @@ static std::unordered_map<RSNGEffectType, FilterCreator> creatorLUT = {
             return std::make_shared<RSNGRenderColorMatrixFilter>();
         }
     },
+    {RSNGEffectType::SWEEP_LIGHT_PARTICLE, [] {
+            return std::make_shared<RSNGRenderSweepLightParticleFilter>();
+        }
+    },
 };
 
 using FilterGetSnapshotRect = std::function<RectF(std::shared_ptr<RSNGRenderFilterBase>, RectF)>;
