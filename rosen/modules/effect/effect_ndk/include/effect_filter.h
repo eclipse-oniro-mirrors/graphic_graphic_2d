@@ -336,6 +336,25 @@ EffectErrorCode OH_Filter_GetGpuMemoryStatistics(OH_Filter* filter,
 EffectErrorCode OH_Filter_GetEffectNativeBuffer(
     OH_Filter *filter, OH_NativeBuffer *dstNativeBuffer, int32_t *syncFenceFd, bool releaseGpuContext);
 
+/**
+ * @brief Releases the image buffers used by this process and the memory used by this thread that
+ * is associated with the GPU device.
+ *
+ * Call this API only when the process will not perform
+ * rendering again in the near future; otherwise, the next rendering incurs additional
+ * resource reallocation overhead.
+ *
+ * @param filter [in] Filter pointer, which needs to be created through OH_Filter_CreateEffect. Cannot be NULL.
+ * @return <ul>
+ *         <li>{@link EffectErrorCode#EFFECT_SUCCESS} if the operation is successful.</li>
+ *         <li>{@link EffectErrorCode#EFFECT_BAD_PARAMETER} if filter is NULL.</li>
+ *         <li>{@link EffectErrorCode#EFFECT_NO_GPU_ENVIRONMENT} if there is no available GPU environment.</li>
+ *         <li>{@link EffectErrorCode#EFFECT_RESOURCE_RELEASE_ERROR} if the GPU resource release fails.</li>
+ *         </ul>
+ * @since 26.1.0
+ */
+EffectErrorCode OH_Filter_ReleaseGpuContext(OH_Filter* filter);
+
 #ifdef __cplusplus
 }
 #endif

@@ -26,6 +26,8 @@
 #include <unordered_map>
 
 #include "effect_errors.h"
+#include "effect_image_chain.h"
+#include "effect_types.h"
 #include "effect_utils.h"
 #include "effect/shader_effect.h"
 #include "filter_napi.h"
@@ -762,6 +764,20 @@ ani_object AniFilter::kitTransferDynamicEffect(ani_env* env,  ani_class cls, ani
     return result;
 }
 
+void AniFilter::ReleaseGpuContext(ani_env* env, ani_object obj)
+{
+    AniFilter* thisFilter = AniEffectKitUtils::GetFilterFromEnv(env, obj);
+    if (thisFilter == nullptr) {
+        EFFECT_LOG_E("AniFilter ReleaseGpuContext GetFilterFromEnv fail");
+        return;
+    }
+    int32_t errorCode = EFFECT_SUCCESS;
+    EffectImageChain::ReleaseGpuContext(&errorCode);
+    if (errorCode != EFFECT_SUCCESS) {
+        EFFECT_LOG_E("AniFilter ReleaseGpuContext fail, errorCode: %{public}d", errorCode);
+    }
+}
+
 ani_status AniFilter::Init(ani_env* env)
 {
     static const char* className = ANI_CLASS_FILTER.c_str();
@@ -813,6 +829,8 @@ ani_status AniFilter::Init(ani_env* env)
             reinterpret_cast<void*>(OHOS::Rosen::AniFilter::SetGpuResourceTag) },
         ani_native_function { "getGpuMemoryStatisticsNative", ":C{std.core.String}",
             reinterpret_cast<void*>(OHOS::Rosen::AniFilter::GetGpuMemoryStatistics) },
+        ani_native_function { "releaseGpuContextNative", nullptr,
+            reinterpret_cast<void*>(OHOS::Rosen::AniFilter::ReleaseGpuContext) },
     };
     ani_status ret = env->Class_BindNativeMethods(cls, methods.data(), methods.size());
     if (ret != ANI_OK) {

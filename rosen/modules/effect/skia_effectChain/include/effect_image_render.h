@@ -288,7 +288,6 @@ public:
         std::shared_ptr<OH_NativeBuffer>& dstNativeBuffer,
         const std::vector<std::shared_ptr<EffectImageFilter>>& effectFilters,
         int32_t* syncFenceFd,
-        bool releaseGpuContext,
         uint32_t customTagId = 0, const std::string& customTagName = "",
         std::string* gpuMemoryStatistics = nullptr);
 #endif

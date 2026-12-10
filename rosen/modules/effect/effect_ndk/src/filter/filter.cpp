@@ -58,8 +58,7 @@ std::string Filter::GetGpuMemoryStatistics() const
     return gpuMemoryStatistics_;
 }
 
-bool Filter::RenderNativeBuffer(
-    bool forceCPU, OH_NativeBuffer *dstNativeBuffer, int32_t *syncFenceFd, bool releaseGpuContext)
+bool Filter::RenderNativeBuffer(bool forceCPU, OH_NativeBuffer *dstNativeBuffer, int32_t *syncFenceFd)
 {
     if (dstNativeBuffer == nullptr) {
         return false;
@@ -74,7 +73,7 @@ bool Filter::RenderNativeBuffer(
     }
     auto dstNativeBufferSharedPtr = std::shared_ptr<OH_NativeBuffer>(dstNativeBuffer, [](OH_NativeBuffer* p) {});
     auto error = imageRender.RenderNativeBuffer(srcPixelMap_, dstNativeBufferSharedPtr, effectFilters_, syncFenceFd,
-        releaseGpuContext, customTagId_, tagName, &gpuMemoryStatistics_);
+        customTagId_, tagName, &gpuMemoryStatistics_);
     return error == DrawingError::ERR_OK;
 }
 

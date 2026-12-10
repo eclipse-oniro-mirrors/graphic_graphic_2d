@@ -455,7 +455,7 @@ HWTEST_F(EffectTagTrackerUnittest, EffectImageRenderNativeBufferStatistics001, T
     std::string statistics;
     EffectImageRender imageRender;
     auto ret = imageRender.RenderNativeBuffer(
-        srcPixelMap, dst, imageFilters, &syncFenceFd, true, 33, "nativeScene", &statistics);
+        srcPixelMap, dst, imageFilters, &syncFenceFd, 33, "nativeScene", &statistics);
     ASSERT_EQ(ret, DrawingError::ERR_OK);
     EXPECT_NE(statistics.find("nativeScene"), std::string::npos);
     EXPECT_NE(statistics.find(TEST_STATISTICS_TITLE), std::string::npos);
@@ -523,13 +523,13 @@ HWTEST_F(EffectTagTrackerUnittest, FilterNullInputRender001, TestSize.Level1)
     EXPECT_EQ(emptyFilter.GetPixelMap(true), nullptr);
 
     int32_t syncFenceFd = -1;
-    EXPECT_FALSE(emptyFilter.RenderNativeBuffer(false, nullptr, &syncFenceFd, false));
+    EXPECT_FALSE(emptyFilter.RenderNativeBuffer(false, nullptr, &syncFenceFd));
 
     const int32_t width = 4;
     const int32_t height = 4;
     OH_NativeBuffer* dstBuffer = CreateTestNativeBuffer(width, height);
     ASSERT_NE(dstBuffer, nullptr);
-    EXPECT_FALSE(emptyFilter.RenderNativeBuffer(false, dstBuffer, &syncFenceFd, false));
+    EXPECT_FALSE(emptyFilter.RenderNativeBuffer(false, dstBuffer, &syncFenceFd));
     OH_NativeBuffer_Unreference(dstBuffer);
 }
 
