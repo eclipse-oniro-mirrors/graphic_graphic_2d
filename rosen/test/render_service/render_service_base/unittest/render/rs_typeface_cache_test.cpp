@@ -1501,8 +1501,13 @@ HWTEST_F(RSTypefaceCacheTest, ReplaySerializeZeroSizeTest001, TestSize.Level1)
  */
 HWTEST_F(RSTypefaceCacheTest, HasTypeface_PerPidEntryCap, TestSize.Level2)
 {
-    auto base = MakeRobotoTypeface();
+    // A non-fd typeface with an explicit hash is keyed by the base hash itself, which is exactly
+    // what the NEED_REGISTER_TYPEFACE dedup path passes to HasTypeface. A real variation font is
+    // keyed by variation-coords + base hash and would never reach the dedup branch this way.
+    auto base = Drawing::Typeface::MakeDefault();
     ASSERT_NE(base, nullptr);
+    constexpr uint32_t hash = 0x51A2B3C4;
+    base->SetHash(hash);
     auto& cache = RSTypefaceCache::Instance();
     constexpr pid_t pid = 444444; // dedicated pid so prior tests cannot affect the count
     cache.RemoveDrawingTypefacesByPid(pid);
@@ -1511,9 +1516,6 @@ HWTEST_F(RSTypefaceCacheTest, HasTypeface_PerPidEntryCap, TestSize.Level2)
     uint64_t baseUniqueId = (static_cast<uint64_t>(pid) << 32) | 1;
     ASSERT_TRUE(cache.CacheDrawingTypeface(baseUniqueId, base));
     ASSERT_EQ(cache.typefaceHashCode_.size(), baseline + 1);
-    uint32_t hash = base->GetHash();
-    ASSERT_NE(hash, 0u);
-    // A static font's fullHash is its base hash, which is what the dedup path looks up.
     ASSERT_EQ(cache.typefaceHashCode_[baseUniqueId], static_cast<uint64_t>(hash));
 
     // The per-pid mapping cap is 16384 entries, including the base registered above.
