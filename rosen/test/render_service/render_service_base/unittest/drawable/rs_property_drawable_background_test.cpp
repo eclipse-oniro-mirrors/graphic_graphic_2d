@@ -146,12 +146,12 @@ HWTEST_F(RSRSBinarizationDrawableTest, RSShadowDrawable003, TestSize.Level1)
 }
 
 /**
- * @tc.name: RSShadowDrawable006
+ * @tc.name: RSShadowDrawable012
  * @tc.desc: Shadow with elliptical clipShape: path follows clipShape and SDF shadow is skipped
  *           (shape priority: shadowPath > clipShape > clipBounds > RRect)
  * @tc.type: FUNC
  */
-HWTEST_F(RSRSBinarizationDrawableTest, RSShadowDrawable006, TestSize.Level1)
+HWTEST_F(RSRSBinarizationDrawableTest, RSShadowDrawable012, TestSize.Level1)
 {
     constexpr float shapeLeft = 10.0f;
     constexpr float shapeTop = 20.0f;
