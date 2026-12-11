@@ -116,7 +116,7 @@ std::shared_ptr<Paragraph> BuildCorpusParagraph(TextVerticalAlign mode, SPText::
     size_t index = 0;
     for (const auto& segment : corpus.segments) {
         SPText::TextStyle style;
-        style.color = (index % 2 == 0) ? SK_ColorBLACK : SK_ColorRED;
+        style.color = (index % 2 == 0) ? SK_ColorBLACK : SK_ColorRED; // 2 Use different color by index parity
         style.fontSize = segment.fontSize;
         builder->PushStyle(style);
         builder->AddText(segment.text);
@@ -252,8 +252,11 @@ void RunCorpusForMode(const CorpusCase& corpus, TextVerticalAlign mode,
         size_t maxLines;
     };
     const EllipsisConfig configs[] = { { SPText::EllipsisModal::TAIL, K_MAX_LINES_SINGLE },
-        { SPText::EllipsisModal::HEAD, K_MAX_LINES_SINGLE }, { SPText::EllipsisModal::MIDDLE, K_MAX_LINES_SINGLE },
-        { SPText::EllipsisModal::TAIL, K_MAX_LINES_MULTI }, { SPText::EllipsisModal::MULTILINE_HEAD, K_MAX_LINES_MULTI } };
+        { SPText::EllipsisModal::HEAD, K_MAX_LINES_SINGLE },
+        { SPText::EllipsisModal::MIDDLE, K_MAX_LINES_SINGLE },
+        { SPText::EllipsisModal::TAIL, K_MAX_LINES_MULTI },
+        { SPText::EllipsisModal::MULTILINE_HEAD, K_MAX_LINES_MULTI }
+    };
     const double widths[] = { K_TINY_LAYOUT_WIDTH, K_NARROW_LAYOUT_WIDTH };
     for (const auto& config : configs) {
         for (double width : widths) {
