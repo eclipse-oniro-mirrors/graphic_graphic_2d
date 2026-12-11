@@ -509,7 +509,7 @@ void RSCanvasDrawingNode::SetRSUIContext(std::shared_ptr<RSUIContext> rsUIContex
         return;
     }
     auto newUIContext = GetRSUIContext();
-    if (newUIContext == nullptr || newUIContext == oldUIContext) {
+    if (newUIContext == oldUIContext) {
         return;
     }
     auto newCanvasModifiersDrawAgent = newUIContext->GetCanvasModifiersDrawAgent(true);

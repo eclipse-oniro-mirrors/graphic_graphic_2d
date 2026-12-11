@@ -21,6 +21,9 @@
 #include "image/gpu_context.h"
 #include "image/image.h"
 #include "platform/drawing/rs_surface.h"
+#include "platform/ohos/backend/rs_surface_ohos_vulkan.h"
+#include "external_window.h"
+#include "iconsumer_surface.h"
 #include "render_context/render_context.h"
 #include "transaction/rs_render_interface.h"
 #include "vulkan_context/rs_vulkan_context.h"
@@ -90,11 +93,22 @@ public:
     int setRenderContextCount_ = 0;
 };
 
-// Same fixture names as rs_canvas_modifiers_draw_test.cpp so gtest groups the cases
-// under identical test suites. All members are defined inline here: the out-of-line
-// definitions live in the other TU as strong symbols, inline definitions emit weak
-// symbols only, so no duplicate-symbol conflict at link time.
-class RSCanvasModifiersDrawableTest : public testing::Test {
+// Minimal RSSurfaceOhosVulkan subclass: deriving from RSSurfaceOhosVulkan (not RSSurface)
+// makes the std::static_pointer_cast<RSSurfaceOhosVulkan> downcast inside DetachDrawable a
+// legal derived-to-base conversion instead of undefined behavior on a plain RSSurface stub.
+// CancelBufferForCurrentFrame is safe on a never-RequestFrame'd instance: it only does
+// flushState_.Reset() and then early-returns on the empty surface list, without touching
+// any NativeWindow buffer. Intentionally a distinct class from TestRSSurfaceOhosVulkan in
+// rs_canvas_modifiers_draw_test.cpp so the two TUs hold no diverging same-name definitions.
+class TestSurfaceOhosVulkanForDetach : public RSSurfaceOhosVulkan {
+public:
+    explicit TestSurfaceOhosVulkanForDetach(const sptr<Surface>& producer) : RSSurfaceOhosVulkan(producer) {}
+};
+
+// Distinct fixture names (suffixed with 2) from rs_canvas_modifiers_draw_test.cpp so
+// the two TUs define fully independent test classes with no ODR overlap. All members
+// are defined inline here, keeping this TU self-contained.
+class RSCanvasModifiersDrawableTest2 : public testing::Test {
 public:
     static void SetUpTestCase() {}
     static void TearDownTestCase() {}
@@ -102,7 +116,7 @@ public:
     void TearDown() override {}
 };
 
-class RSCanvasModifiersDrawTest : public testing::Test {
+class RSCanvasModifiersDrawTest2 : public testing::Test {
 public:
     static void SetUpTestCase() {}
     static void TearDownTestCase() {}
@@ -140,6 +154,14 @@ Drawing::BitmapFormat MigrationBitmapFormat()
 {
     return { Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_PREMUL };
 }
+
+// Real consumer/producer pair so the RSSurfaceOhosVulkan base can be constructed.
+std::shared_ptr<TestSurfaceOhosVulkanForDetach> CreateDetachTestProducerSurface()
+{
+    sptr<IConsumerSurface> cSurface = IConsumerSurface::Create("DetachTestSurface");
+    sptr<IBufferProducer> bp = cSurface->GetProducer();
+    return std::make_shared<TestSurfaceOhosVulkanForDetach>(Surface::CreateSurfaceAsProducer(bp));
+}
 } // namespace
 
 /**
@@ -147,7 +169,7 @@ Drawing::BitmapFormat MigrationBitmapFormat()
  * @tc.desc: Draw composites snapshotImage_ once and consumes it after buffer is ready
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasModifiersDrawableTest, Draw_SnapshotImageCompositedAndConsumed001, TestSize.Level1)
+HWTEST_F(RSCanvasModifiersDrawableTest2, Draw_SnapshotImageCompositedAndConsumed001, TestSize.Level1)
 {
     RSCanvasModifiersDrawable drawable;
     drawable.producerSurface_ = std::make_shared<RSSurfaceStubForTest>();
@@ -172,7 +194,7 @@ HWTEST_F(RSCanvasModifiersDrawableTest, Draw_SnapshotImageCompositedAndConsumed0
  * @tc.desc: Draw skips snapshot compositing when buffer request fails
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasModifiersDrawableTest, Draw_SnapshotImageWithoutBufferRequested001, TestSize.Level1)
+HWTEST_F(RSCanvasModifiersDrawableTest2, Draw_SnapshotImageWithoutBufferRequested001, TestSize.Level1)
 {
     RSCanvasModifiersDrawable drawable;
     drawable.producerSurface_ = std::make_shared<RSSurfaceStubForTest>();
@@ -194,7 +216,7 @@ HWTEST_F(RSCanvasModifiersDrawableTest, Draw_SnapshotImageWithoutBufferRequested
  * @tc.desc: Reset clears snapshotImage_ along with other surface state
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasModifiersDrawableTest, Reset_ClearsSnapshotImage001, TestSize.Level1)
+HWTEST_F(RSCanvasModifiersDrawableTest2, Reset_ClearsSnapshotImage001, TestSize.Level1)
 {
     RSCanvasModifiersDrawable drawable;
     drawable.width_ = MIGRATION_TEST_SURFACE_SIZE;
@@ -214,7 +236,7 @@ HWTEST_F(RSCanvasModifiersDrawableTest, Reset_ClearsSnapshotImage001, TestSize.L
  * @tc.desc: GetImage returns the snapshot directly when present, without consuming it
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasModifiersDrawableTest, GetImage_ReturnsSnapshotWithoutConsuming001, TestSize.Level1)
+HWTEST_F(RSCanvasModifiersDrawableTest2, GetImage_ReturnsSnapshotWithoutConsuming001, TestSize.Level1)
 {
     auto context = CreateInertCanvasModifiersContext();
     ASSERT_NE(context, nullptr);
@@ -236,7 +258,7 @@ HWTEST_F(RSCanvasModifiersDrawableTest, GetImage_ReturnsSnapshotWithoutConsuming
  * @tc.desc: GetImage returns null on null gpuContext even when a snapshot exists (check order)
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasModifiersDrawableTest, GetImage_NullGpuContextBeforeSnapshot001, TestSize.Level1)
+HWTEST_F(RSCanvasModifiersDrawableTest2, GetImage_NullGpuContextBeforeSnapshot001, TestSize.Level1)
 {
     auto context = CreateInertCanvasModifiersContext();
     ASSERT_NE(context, nullptr);
@@ -255,7 +277,7 @@ HWTEST_F(RSCanvasModifiersDrawableTest, GetImage_NullGpuContextBeforeSnapshot001
  * @tc.desc: GetImage returns null when no snapshot and drawingSurface_ is null
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasModifiersDrawableTest, GetImage_NullDrawingSurfaceWithSnapshotEmpty001, TestSize.Level1)
+HWTEST_F(RSCanvasModifiersDrawableTest2, GetImage_NullDrawingSurfaceWithSnapshotEmpty001, TestSize.Level1)
 {
     auto context = CreateInertCanvasModifiersContext();
     ASSERT_NE(context, nullptr);
@@ -273,7 +295,7 @@ HWTEST_F(RSCanvasModifiersDrawableTest, GetImage_NullDrawingSurfaceWithSnapshotE
  * @tc.desc: DetachDrawable returns null when the node is not in drawableMap_
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasModifiersDrawTest, DetachDrawable_NodeNotFound001, TestSize.Level1)
+HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_NodeNotFound001, TestSize.Level1)
 {
     auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
     ASSERT_NE(canvasModifiersDraw, nullptr);
@@ -289,7 +311,7 @@ HWTEST_F(RSCanvasModifiersDrawTest, DetachDrawable_NodeNotFound001, TestSize.Lev
  * @tc.desc: DetachDrawable skips snapshot for a never-drawn drawable and resets thread-bound state
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasModifiersDrawTest, DetachDrawable_NotDrawnSkipsSnapshot001, TestSize.Level1)
+HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_NotDrawnSkipsSnapshot001, TestSize.Level1)
 {
     auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
     ASSERT_NE(canvasModifiersDraw, nullptr);
@@ -323,7 +345,7 @@ HWTEST_F(RSCanvasModifiersDrawTest, DetachDrawable_NotDrawnSkipsSnapshot001, Tes
  * @tc.desc: DetachDrawable snapshot path fails gracefully when gpuContext is unavailable
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasModifiersDrawTest, DetachDrawable_DrawnWithoutGpuContext001, TestSize.Level1)
+HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_DrawnWithoutGpuContext001, TestSize.Level1)
 {
     auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
     ASSERT_NE(canvasModifiersDraw, nullptr);
@@ -352,7 +374,7 @@ HWTEST_F(RSCanvasModifiersDrawTest, DetachDrawable_DrawnWithoutGpuContext001, Te
  * @tc.desc: DetachDrawable snapshot path fails gracefully when drawingSurface_ is null
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasModifiersDrawTest, DetachDrawable_DrawnWithoutDrawingSurface001, TestSize.Level1)
+HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_DrawnWithoutDrawingSurface001, TestSize.Level1)
 {
     auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
     ASSERT_NE(canvasModifiersDraw, nullptr);
@@ -381,7 +403,7 @@ HWTEST_F(RSCanvasModifiersDrawTest, DetachDrawable_DrawnWithoutDrawingSurface001
  * @tc.desc: DetachDrawable takes the carried snapshot on the drawn path (GetImage snapshot short-circuit)
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasModifiersDrawTest, DetachDrawable_SnapshotCarriedOver001, TestSize.Level1)
+HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_SnapshotCarriedOver001, TestSize.Level1)
 {
     auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
     ASSERT_NE(canvasModifiersDraw, nullptr);
@@ -414,34 +436,90 @@ HWTEST_F(RSCanvasModifiersDrawTest, DetachDrawable_SnapshotCarriedOver001, TestS
 }
 
 /**
- * @tc.name: AttachDrawable_NullDrawable001
- * @tc.desc: AttachDrawable ignores a null drawable
+ * @tc.name: DetachDrawable_BufferDirtySubmitsAndCancels001
+ * @tc.desc: DetachDrawable submits pending buffers and cancels the current frame when bufferDirty_
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasModifiersDrawTest, AttachDrawable_NullDrawable001, TestSize.Level1)
+HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_BufferDirtySubmitsAndCancels001, TestSize.Level1)
 {
     auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
     ASSERT_NE(canvasModifiersDraw, nullptr);
+    // inert GPUContext: Submit() early-returns on its null grContext_, environment independent
+    canvasModifiersDraw->canvasModifiersContext_->gpuContext_ = std::make_shared<Drawing::GPUContext>();
+    auto snapshot = CreateMigrationSnapshotImage();
+    ASSERT_NE(snapshot, nullptr);
+    auto& drawable = canvasModifiersDraw->drawableMap_[MIGRATION_TEST_NODE_ID];
+    drawable.nodeId_ = MIGRATION_TEST_NODE_ID;
+    drawable.hasDrawn_ = true;
+    drawable.bufferDirty_ = true;
+    drawable.width_ = MIGRATION_TEST_SURFACE_SIZE;
+    drawable.height_ = MIGRATION_TEST_SURFACE_SIZE;
+    // OhosVulkan-derived mock so the static_pointer_cast downcast in DetachDrawable is legal;
+    // CancelBufferForCurrentFrame on it early-returns on the empty surface list
+    drawable.producerSurface_ = CreateDetachTestProducerSurface();
+    ASSERT_NE(drawable.producerSurface_, nullptr);
+    // no drawingSurface_: GetImage takes the snapshot short-circuit before the null-surface guard
+    drawable.bufferRequested_ = true;
+    drawable.snapshotImage_ = snapshot;
 
-    canvasModifiersDraw->AttachDrawable(MIGRATION_TEST_NODE_ID, nullptr);
+    auto detached = canvasModifiersDraw->DetachDrawable(MIGRATION_TEST_NODE_ID);
 
+    ASSERT_NE(detached, nullptr);
     EXPECT_TRUE(canvasModifiersDraw->drawableMap_.empty());
+    // the bufferDirty_ branch ran: pending submit + frame cancel executed without crash,
+    // then bufferDirty_ was reset
+    EXPECT_FALSE(detached->bufferDirty_);
+    EXPECT_EQ(detached->snapshotImage_, snapshot);
+    EXPECT_EQ(detached->drawingSurface_, nullptr);
+    EXPECT_FALSE(detached->bufferRequested_);
+    EXPECT_GT(canvasModifiersDraw->lastGpuContextActiveTime_, 0);
 }
 
 /**
- * @tc.name: AttachDrawable_NullProducerSurface001
- * @tc.desc: AttachDrawable ignores a drawable whose producer surface is null
+ * @tc.name: DetachDrawable_BufferDirtyCancelsWithoutDrawn001
+ * @tc.desc: DetachDrawable cancels the current frame on bufferDirty_ even when never drawn
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasModifiersDrawTest, AttachDrawable_NullProducerSurface001, TestSize.Level1)
+HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_BufferDirtyCancelsWithoutDrawn001, TestSize.Level1)
 {
     auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
     ASSERT_NE(canvasModifiersDraw, nullptr);
+    auto& drawable = canvasModifiersDraw->drawableMap_[MIGRATION_TEST_NODE_ID];
+    drawable.nodeId_ = MIGRATION_TEST_NODE_ID;
+    // hasDrawn_=false skips the snapshot block entirely, so only the frame-cancel
+    // branch of the bufferDirty_ path runs
+    drawable.hasDrawn_ = false;
+    drawable.bufferDirty_ = true;
+    drawable.bufferRequested_ = true;
+    drawable.producerSurface_ = CreateDetachTestProducerSurface();
+    ASSERT_NE(drawable.producerSurface_, nullptr);
+
+    auto detached = canvasModifiersDraw->DetachDrawable(MIGRATION_TEST_NODE_ID);
+
+    ASSERT_NE(detached, nullptr);
+    EXPECT_TRUE(canvasModifiersDraw->drawableMap_.empty());
+    // frame cancel ran without crash and bufferDirty_ was reset afterwards
+    EXPECT_FALSE(detached->bufferDirty_);
+    // never drawn: no snapshot was taken, thread-bound state was stripped
+    EXPECT_EQ(detached->snapshotImage_, nullptr);
+    EXPECT_EQ(detached->drawingSurface_, nullptr);
+    EXPECT_FALSE(detached->bufferRequested_);
+}
+
+/**
+ * @tc.name: AttachDrawable_RejectsInvalidDrawable001
+ * @tc.desc: AttachDrawable ignores both a null drawable and a drawable whose producer surface is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasModifiersDrawTest2, AttachDrawable_RejectsInvalidDrawable001, TestSize.Level1)
+{
+    auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
+    ASSERT_NE(canvasModifiersDraw, nullptr);
+    canvasModifiersDraw->AttachDrawable(MIGRATION_TEST_NODE_ID, nullptr);
+    EXPECT_TRUE(canvasModifiersDraw->drawableMap_.empty());
     auto drawable = std::make_shared<RSCanvasModifiersDrawable>();
     drawable->producerSurface_ = nullptr;
-
     canvasModifiersDraw->AttachDrawable(MIGRATION_TEST_NODE_ID, drawable);
-
     EXPECT_TRUE(canvasModifiersDraw->drawableMap_.empty());
 }
 
@@ -472,7 +550,7 @@ private:
 };
 } // namespace
 
-HWTEST_F(RSCanvasModifiersDrawTest, AttachDrawable_NullGpuContext001, TestSize.Level1)
+HWTEST_F(RSCanvasModifiersDrawTest2, AttachDrawable_NullGpuContext001, TestSize.Level1)
 {
     // Temporarily null the VK interface to simulate GPU context unavailability, so
     // GetGpuContext() returns null and AttachDrawable takes the rejection branch on
@@ -499,7 +577,7 @@ HWTEST_F(RSCanvasModifiersDrawTest, AttachDrawable_NullGpuContext001, TestSize.L
  * @tc.desc: AttachDrawable rebinds the producer surface and stores the drawable via move
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasModifiersDrawTest, AttachDrawable_StoresAndRebinds001, TestSize.Level1)
+HWTEST_F(RSCanvasModifiersDrawTest2, AttachDrawable_StoresAndRebinds001, TestSize.Level1)
 {
     auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
     ASSERT_NE(canvasModifiersDraw, nullptr);
