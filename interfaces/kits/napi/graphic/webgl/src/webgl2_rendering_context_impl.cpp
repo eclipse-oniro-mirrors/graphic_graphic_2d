@@ -1914,8 +1914,8 @@ napi_value WebGL2RenderingContextImpl::FrameBufferTextureLayer(
         SET_ERROR_WITH_LOG(WebGLRenderingContextBase::INVALID_ENUM, "can not find bind frame buffer");
         return NVal::CreateNull(env).val_;
     }
-    if (!frameBuffer->AddAttachment(
-            target, attachment, static_cast<GLuint>(textureId), webGlTexture->GetTarget(), layer.level)) {
+    if (!frameBuffer->AddAttachment(target, attachment, static_cast<GLuint>(textureId),
+        webGlTexture->GetTarget(), layer.level)) {
         SET_ERROR(WebGLRenderingContextBase::OUT_OF_MEMORY);
     }
     return NVal::CreateNull(env).val_;

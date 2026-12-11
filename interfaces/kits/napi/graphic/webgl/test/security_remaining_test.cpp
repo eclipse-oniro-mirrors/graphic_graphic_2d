@@ -18,7 +18,8 @@
 namespace {
 using namespace WebGLSecurityTest;
 const char* const FIXTURES = R"TEST(
-#include <cassert>
+#include <cstdio>
+#include <cstdlib>
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
@@ -31,8 +32,14 @@ const char* const FIXTURES = R"TEST(
 using namespace std;
 using napi_env = void*;
 using napi_value = void*;
-#define LOGD(...) ((void)0)
-#define SET_ERROR(error) SetError(error)
+template<class... Args> void IgnoreLog(Args&&...) {}
+void Check(bool condition)
+{
+    if (!condition) {
+        std::fputs("WebGL boundary regression failed\n", stderr);
+        std::abort();
+    }
+}
 GLenum pendingError = GL_NO_ERROR;
 int transformDeletes = 0;
 const GLubyte* driverVersion = nullptr;
@@ -96,13 +103,13 @@ void TestReusedNames()
     WebGLRenderingContextBaseImpl context;
     WebGLBuffer oldBuffer, newBuffer;
     context.buffer = &newBuffer;
-    assert(context.GetValidBuffer(nullptr, &oldBuffer) == nullptr);
-    assert(context.GetValidBuffer(nullptr, &newBuffer) == &newBuffer);
-    assert(context.GetValidBuffer(nullptr, nullptr) == nullptr);
+    Check(context.GetValidBuffer(nullptr, &oldBuffer) == nullptr);
+    Check(context.GetValidBuffer(nullptr, &newBuffer) == &newBuffer);
+    Check(context.GetValidBuffer(nullptr, nullptr) == nullptr);
     WebGLRenderbuffer oldRenderbuffer, newRenderbuffer;
     context.renderbuffer = &newRenderbuffer;
-    assert(context.GetValidRenderBuffer(nullptr, &oldRenderbuffer) == nullptr);
-    assert(context.GetValidRenderBuffer(nullptr, &newRenderbuffer) == &newRenderbuffer);
+    Check(context.GetValidRenderBuffer(nullptr, &oldRenderbuffer) == nullptr);
+    Check(context.GetValidRenderBuffer(nullptr, &newRenderbuffer) == &newRenderbuffer);
 }
 void TestTransformFeedbackErrors()
 {
@@ -113,71 +120,71 @@ void TestTransformFeedbackErrors()
     pendingError = GL_INVALID_ENUM;
     transformDeletes = 0;
     context.DeleteTransformFeedback(nullptr, &feedback);
-    assert(transformDeletes == 1 && context.deletedObjects == 1);
-    assert(context.feedback == nullptr && feedback.name == 0 && context.boundTransformFeedback_ == 0);
-    assert(context.lastError_ == GL_INVALID_ENUM);
+    Check(transformDeletes == 1 && context.deletedObjects == 1);
+    Check(context.feedback == nullptr && feedback.name == 0 && context.boundTransformFeedback_ == 0);
+    Check(context.lastError_ == GL_INVALID_ENUM);
     WebGLTransformFeedback oldFeedback, newFeedback;
     context.feedback = &newFeedback;
     context.DeleteTransformFeedback(nullptr, &oldFeedback);
-    assert(transformDeletes == 1 && context.feedback == &newFeedback);
+    Check(transformDeletes == 1 && context.feedback == &newFeedback);
 }
 void TestTextureEnums()
 {
-    assert(CheckTextureParameterValue(GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR) == GL_NO_ERROR);
-    assert(CheckTextureParameterValue(GL_TEXTURE_MAG_FILTER, GL_LINEAR_MIPMAP_LINEAR) == GL_INVALID_ENUM);
-    assert(CheckTextureParameterValue(GL_TEXTURE_MAG_FILTER, float(GL_NEAREST)) == GL_NO_ERROR);
-    assert(CheckTextureParameterValue(GL_TEXTURE_MAG_FILTER, numeric_limits<float>::quiet_NaN()) == GL_INVALID_ENUM);
-    assert(CheckTextureParameterValue(GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE) == GL_NO_ERROR);
-    assert(CheckTextureParameterValue(GL_TEXTURE_COMPARE_MODE, UINT32_MAX) == GL_INVALID_ENUM);
-    assert(CheckTextureParameterValue(GL_TEXTURE_COMPARE_FUNC, GL_LESS) == GL_NO_ERROR);
-    assert(CheckTextureParameterValue(GL_TEXTURE_COMPARE_FUNC, UINT32_MAX) == GL_INVALID_ENUM);
-    assert(CheckTextureParameterValue(GL_TEXTURE_BASE_LEVEL, -1) == GL_INVALID_VALUE);
-    assert(CheckTextureParameterValue(GL_TEXTURE_BASE_LEVEL, numeric_limits<float>::quiet_NaN()) == GL_INVALID_VALUE);
-    assert(CheckTextureParameterValue(GL_TEXTURE_MAX_LEVEL, numeric_limits<double>::infinity()) == GL_INVALID_VALUE);
-    assert(CheckTextureParameterValue(GL_TEXTURE_MAX_LEVEL, numeric_limits<GLint>::max()) == GL_NO_ERROR);
+    Check(CheckTextureParameterValue(GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR) == GL_NO_ERROR);
+    Check(CheckTextureParameterValue(GL_TEXTURE_MAG_FILTER, GL_LINEAR_MIPMAP_LINEAR) == GL_INVALID_ENUM);
+    Check(CheckTextureParameterValue(GL_TEXTURE_MAG_FILTER, float(GL_NEAREST)) == GL_NO_ERROR);
+    Check(CheckTextureParameterValue(GL_TEXTURE_MAG_FILTER, numeric_limits<float>::quiet_NaN()) == GL_INVALID_ENUM);
+    Check(CheckTextureParameterValue(GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE) == GL_NO_ERROR);
+    Check(CheckTextureParameterValue(GL_TEXTURE_COMPARE_MODE, UINT32_MAX) == GL_INVALID_ENUM);
+    Check(CheckTextureParameterValue(GL_TEXTURE_COMPARE_FUNC, GL_LESS) == GL_NO_ERROR);
+    Check(CheckTextureParameterValue(GL_TEXTURE_COMPARE_FUNC, UINT32_MAX) == GL_INVALID_ENUM);
+    Check(CheckTextureParameterValue(GL_TEXTURE_BASE_LEVEL, -1) == GL_INVALID_VALUE);
+    Check(CheckTextureParameterValue(GL_TEXTURE_BASE_LEVEL, numeric_limits<float>::quiet_NaN()) == GL_INVALID_VALUE);
+    Check(CheckTextureParameterValue(GL_TEXTURE_MAX_LEVEL, numeric_limits<double>::infinity()) == GL_INVALID_VALUE);
+    Check(CheckTextureParameterValue(GL_TEXTURE_MAX_LEVEL, numeric_limits<GLint>::max()) == GL_NO_ERROR);
 }
 void TestStencilAndLineWidth()
 {
     GLenum operations[] = {GL_KEEP, GL_ZERO, GL_REPLACE, GL_INCR, GL_DECR, GL_INVERT, GL_INCR_WRAP, GL_DECR_WRAP};
-    for (auto operation : operations) assert(IsStencilOperation(operation));
-    assert(!IsStencilOperation(UINT32_MAX));
-    assert(!IsValidLineWidth(numeric_limits<double>::quiet_NaN()));
-    assert(!IsValidLineWidth(0.0) && !IsValidLineWidth(-1.0));
-    assert(IsValidLineWidth(1.0) && IsValidLineWidth(numeric_limits<double>::infinity()));
-    assert(ToGLLineWidth(1.0) == 1.0f);
-    assert(isinf(ToGLLineWidth(numeric_limits<double>::max())));
+    for (auto operation : operations) Check(IsStencilOperation(operation));
+    Check(!IsStencilOperation(UINT32_MAX));
+    Check(!IsValidLineWidth(numeric_limits<double>::quiet_NaN()));
+    Check(!IsValidLineWidth(0.0) && !IsValidLineWidth(-1.0));
+    Check(IsValidLineWidth(1.0) && IsValidLineWidth(numeric_limits<double>::infinity()));
+    Check(ToGLLineWidth(1.0) == 1.0f);
+    Check(isinf(ToGLLineWidth(numeric_limits<double>::max())));
 }
 void TestClientWaitBounds()
 {
-    assert(CheckClientWaitSyncFlags(0) && CheckClientWaitSyncFlags(GL_SYNC_FLUSH_COMMANDS_BIT));
-    assert(!CheckClientWaitSyncFlags(int64_t(1) << 32) && !CheckClientWaitSyncFlags(-1));
-    assert(CheckClientWaitSyncArguments(0, 0) == GL_NO_ERROR);
-    assert(CheckClientWaitSyncArguments(GL_SYNC_FLUSH_COMMANDS_BIT, 0) == GL_NO_ERROR);
-    assert(CheckClientWaitSyncArguments(0, 1) == GL_INVALID_OPERATION);
-    assert(CheckClientWaitSyncArguments(0, -1) == GL_INVALID_OPERATION);
-    assert(CheckClientWaitSyncArguments(0, numeric_limits<GLint64>::max()) == GL_INVALID_OPERATION);
-    assert(CheckClientWaitSyncArguments(UINT32_MAX, 0) == GL_INVALID_OPERATION);
+    Check(CheckClientWaitSyncFlags(0) && CheckClientWaitSyncFlags(GL_SYNC_FLUSH_COMMANDS_BIT));
+    Check(!CheckClientWaitSyncFlags(int64_t(1) << 32) && !CheckClientWaitSyncFlags(-1));
+    Check(CheckClientWaitSyncArguments(0, 0) == GL_NO_ERROR);
+    Check(CheckClientWaitSyncArguments(GL_SYNC_FLUSH_COMMANDS_BIT, 0) == GL_NO_ERROR);
+    Check(CheckClientWaitSyncArguments(0, 1) == GL_INVALID_OPERATION);
+    Check(CheckClientWaitSyncArguments(0, -1) == GL_INVALID_OPERATION);
+    Check(CheckClientWaitSyncArguments(0, numeric_limits<GLint64>::max()) == GL_INVALID_OPERATION);
+    Check(CheckClientWaitSyncArguments(UINT32_MAX, 0) == GL_INVALID_OPERATION);
 }
 void TestTextureUnitBounds()
 {
     vector<GLuint> bindings;
     GLuint name = 0;
-    assert(!GetTextureUnitBinding(bindings, 0, name));
+    Check(!GetTextureUnitBinding(bindings, 0, name));
     bindings = {GL_TEXTURE0, GL_TEXTURE1};
-    assert(GetTextureUnitBinding(bindings, 0, name) && name == GL_TEXTURE0);
-    assert(GetTextureUnitBinding(bindings, 1, name) && name == GL_TEXTURE1);
-    assert(!GetTextureUnitBinding(bindings, bindings.size(), name));
-    assert(!GetTextureUnitBinding(bindings, UINT32_MAX, name));
+    Check(GetTextureUnitBinding(bindings, 0, name) && name == GL_TEXTURE0);
+    Check(GetTextureUnitBinding(bindings, 1, name) && name == GL_TEXTURE1);
+    Check(!GetTextureUnitBinding(bindings, bindings.size(), name));
+    Check(!GetTextureUnitBinding(bindings, UINT32_MAX, name));
 }
 void TestNullVersion()
 {
     WebGL2RenderingContextImpl context;
     driverVersion = nullptr;
-    assert(context.GetVersionString(nullptr, GL_VERSION, "WebGL 2.0 (") == nullptr);
-    assert(context.lastError_ == GL_INVALID_OPERATION);
+    Check(context.GetVersionString(nullptr, GL_VERSION, "WebGL 2.0 (") == nullptr);
+    Check(context.lastError_ == GL_INVALID_OPERATION);
     driverVersion = reinterpret_cast<const GLubyte*>("driver");
-    assert(context.GetVersionString(nullptr, GL_VERSION, "WebGL 2.0 (") != nullptr);
-    assert(returnedString == "WebGL 2.0 (driver)");
+    Check(context.GetVersionString(nullptr, GL_VERSION, "WebGL 2.0 (") != nullptr);
+    Check(returnedString == "WebGL 2.0 (driver)");
 }
 int main()
 {
@@ -216,6 +223,8 @@ std::string ProductionBodies(const std::filesystem::path& module)
     AppendBodies(result, module / "src/webgl2_rendering_context_base.cpp", { "static bool CheckClientWaitSyncFlags(" });
     AppendBodies(result, module / "src/webgl2_rendering_context_override.cpp",
         { "static bool GetTextureUnitBinding(", "napi_value WebGL2RenderingContextImpl::GetVersionString(" });
+    Replace(result, "LOGD(", "IgnoreLog(");
+    Replace(result, "SET_ERROR(", "SetError(");
     return result;
 }
 
@@ -233,8 +242,8 @@ std::string TimeoutDeclaration(const std::filesystem::path& module)
 
 int main(int argc, char** argv)
 {
-    constexpr int MIN_ARGUMENTS = 3;
-    if (argc < MIN_ARGUMENTS) {
+    constexpr int minArguments = 3;
+    if (argc < minArguments) {
         std::fprintf(stderr, "Usage: %s <webgl-module-directory> <c++-compiler> [include-directory ...]\n", argv[0]);
         return EXIT_FAILURE;
     }

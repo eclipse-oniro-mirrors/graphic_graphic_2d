@@ -24,7 +24,7 @@ const char* const FIXTURES = R"TEST(
 #include <GLES3/gl31.h>
 #include <GLES2/gl2ext.h>
 using namespace std;
-#define LOGD(...) ((void)0)
+template<class... Args> constexpr void IgnoreLog(Args&&...) {}
 struct TexImageArg {
     GLenum target = GL_TEXTURE_2D;
     GLint width = 2, height = 2, depth = 1;
@@ -65,11 +65,11 @@ constexpr GLenum Upload(size_t bytes, bool tight = false, GLenum type = GL_UNSIG
     arg.type = type;
     return impl.CheckImageSourceUnpackData(arg, WebGLImageSource {bytes}, tight);
 }
-static_assert(Upload(12) == GL_INVALID_OPERATION, "RGB row padding must be included");
-static_assert(Upload(13) == GL_INVALID_OPERATION, "one-byte-short buffer must fail");
-static_assert(Upload(14) == GL_NO_ERROR, "exact padded buffer must pass");
-static_assert(Upload(12, true) == GL_NO_ERROR, "tight image upload must remain supported");
-static_assert(Upload(24, false, GL_HALF_FLOAT_OES) == GL_NO_ERROR, "WebGL1 half float must pass");
+
+
+
+
+
 constexpr GLenum StridedUpload(size_t bytes, bool is3D)
 {
     WebGLRenderingContextBaseImpl impl;
@@ -84,10 +84,10 @@ constexpr GLenum StridedUpload(size_t bytes, bool is3D)
     arg.depth = is3D ? 2 : 1;
     return impl.CheckImageSourceUnpackData(arg, WebGLImageSource {bytes}, false);
 }
-static_assert(StridedUpload(43, false) == GL_INVALID_OPERATION, "2D skips must count");
-static_assert(StridedUpload(44, false) == GL_NO_ERROR, "exact 2D strided range must pass");
-static_assert(StridedUpload(171, true) == GL_INVALID_OPERATION, "3D image skips must count");
-static_assert(StridedUpload(172, true) == GL_NO_ERROR, "exact 3D strided range must pass");
+
+
+
+
 constexpr bool InvalidUpload()
 {
     WebGLRenderingContextBaseImpl impl;
@@ -104,7 +104,21 @@ constexpr bool InvalidUpload()
     arg.type = GL_FLOAT;
     return impl.CheckImageSourceUnpackData(arg, {SIZE_MAX}, false) == GL_INVALID_OPERATION;
 }
-static_assert(InvalidUpload(), "negative sizes, PBO confusion and overflow must fail");
+
+
+void TestUploads()
+{
+    Check(Upload(12) == GL_INVALID_OPERATION, "RGB row padding must be included");
+    Check(Upload(13) == GL_INVALID_OPERATION, "one-byte-short buffer must fail");
+    Check(Upload(14) == GL_NO_ERROR, "exact padded buffer must pass");
+    Check(Upload(12, true) == GL_NO_ERROR, "tight image upload must remain supported");
+    Check(Upload(24, false, GL_HALF_FLOAT_OES) == GL_NO_ERROR, "WebGL1 half float must pass");
+    Check(StridedUpload(43, false) == GL_INVALID_OPERATION, "2D skips must count");
+    Check(StridedUpload(44, false) == GL_NO_ERROR, "exact 2D strided range must pass");
+    Check(StridedUpload(171, true) == GL_INVALID_OPERATION, "3D image skips must count");
+    Check(StridedUpload(172, true) == GL_NO_ERROR, "exact 3D strided range must pass");
+    Check(InvalidUpload(), "negative sizes, PBO confusion and overflow must fail");
+}
 )TEST";
 
 const char* const STATE_TESTS = R"TEST(
@@ -117,13 +131,12 @@ constexpr bool ShaderState()
     if (!program.AttachShader(0, 7) || program.attachedShader_[0] != 7) return false;
     return !program.AttachShader(2, 11) && !program.DetachShader(2, 11);
 }
-static_assert(ShaderState(), "fragment-first attachment and bounds must work");
-static_assert(GetContextAttr("alpha", "alpha", 4) == "false", "short attributes must not throw");
-static_assert(GetContextAttr("\"alpha\":true", "alpha", 4) == "true");
-static_assert(GetContextAttr("\"premultipliedAlpha\":true", "premultipliedAlpha", 4) == "true");
-static_assert(GetContextAttr("\"preserveDrawingBuffer\":true", "preserveDrawingBuffer", 4) == "true");
-static_assert(GetContextAttr("\"powerPreference\":\"high-performance\"", "powerPreference", 16)
-    == "high-performance");
+
+
+
+
+
+
 constexpr bool CompressedErrors()
 {
     WebGLRenderingContextBaseImpl impl;
@@ -138,39 +151,48 @@ constexpr bool CompressedErrors()
     arg.depth = 1;
     return impl.CheckCompressedTexData(arg, 16) == GL_NO_ERROR;
 }
-static_assert(CompressedErrors(), "compressed size failures must carry an error");
+
+
+void TestState()
+{
+    Check(ShaderState(), "fragment-first attachment and bounds must work");
+    Check(GetContextAttr("alpha", "alpha", 4) == "false", "short attributes must not throw");
+    Check(GetContextAttr("\"alpha\":true", "alpha", 4) == "true");
+    Check(GetContextAttr("\"premultipliedAlpha\":true", "premultipliedAlpha", 4) == "true");
+    Check(GetContextAttr("\"preserveDrawingBuffer\":true", "preserveDrawingBuffer", 4) == "true");
+    Check(GetContextAttr("\"powerPreference\":\"high-performance\"", "powerPreference", 16)
+    == "high-performance");
+    Check(CompressedErrors(), "compressed size failures must carry an error");
+}
 )TEST";
 
 const char* const RUNTIME_CHECKS = R"TEST(
 #include <cstdio>
 #include <cstdlib>
-#define TEST_NAME_IMPL(n) runtime_check_##n
-#define TEST_NAME(n) TEST_NAME_IMPL(n)
-#define RUNTIME_CHECK(condition, ...) \
-    static bool TEST_NAME(__COUNTER__) = [] { \
-        if (!(condition)) { \
-            std::fprintf(stderr, "failed: %s\n", #condition); \
-            std::abort(); \
-        } \
-        return true; \
-    }()
-int main() { return 0; }
+void Check(bool condition, const char* message = "production-helper regression failed")
+{
+    if (!condition) {
+        std::fprintf(stderr, "%s\n", message);
+        std::abort();
+    }
+}
 )TEST";
 
 std::string HelperBodies(const std::filesystem::path& module)
 {
     auto draw = Read(module / "src/webgl_rendering_context_draw.cpp");
     std::string result;
-    for (const auto* name :
-        { "CompressedBlockFormat", "CompressedPvrtcFormat", "PixelUnpackLayout", "PixelUnpackState" }) {
+    const char* const structures[] = { "CompressedBlockFormat", "CompressedPvrtcFormat", "PixelUnpackLayout",
+        "PixelUnpackState" };
+    for (const auto* name : structures) {
         result += Extract(draw, "struct " + std::string(name)) + ";\n";
     }
-    for (const auto* marker :
-        { "bool CheckedAdd(", "bool CheckedMultiply(", "bool GetPixelBytes(", "bool ComputeBlockBytes(",
-            "bool ComputePvrtcBytes(", "bool ComputeCompressedSliceBytes(", "bool ComputeCompressedBytesRequired(",
-            "GLenum BuildPixelUnpackLayout(", "bool ComputePixelUnpackSkipBytes(", "bool AddPixelUnpackDataBytes(",
-            "GLenum WebGLRenderingContextBaseImpl::CheckImageSourceUnpackData(",
-            "GLenum WebGLRenderingContextBaseImpl::CheckCompressedTexData(" }) {
+    const char* const functions[] = { "bool CheckedAdd(", "bool CheckedMultiply(", "bool GetPixelBytes(",
+        "bool ComputeBlockBytes(", "bool ComputePvrtcBytes(", "bool ComputeCompressedSliceBytes(",
+        "bool ComputeCompressedBytesRequired(", "GLenum BuildPixelUnpackLayout(", "bool ComputePixelUnpackSkipBytes(",
+        "bool AddPixelUnpackDataBytes(", "GLenum WebGLRenderingContextBaseImpl::CheckImageSourceUnpackData(",
+        "GLenum WebGLRenderingContextBaseImpl::CheckCompressedTexData(" };
+    for (const auto* marker : functions) {
         result += "constexpr " + Extract(draw, marker) + "\n";
     }
     auto base = Read(module / "src/webgl_rendering_context_base_impl.cpp");
@@ -195,8 +217,8 @@ std::string StateBodies(const std::filesystem::path& module)
 
 int main(int argc, char** argv)
 {
-    constexpr int MIN_ARGUMENTS = 3;
-    if (argc < MIN_ARGUMENTS) {
+    constexpr int minArguments = 3;
+    if (argc < minArguments) {
         std::fprintf(stderr, "Usage: %s <webgl-module-directory> <c++-compiler> [include-directory ...]\n", argv[0]);
         return EXIT_FAILURE;
     }
@@ -204,7 +226,8 @@ int main(int argc, char** argv)
         std::filesystem::path module(argv[1]);
         std::string source =
             std::string(FIXTURES) + HelperBodies(module) + StateBodies(module) + UPLOAD_TESTS + STATE_TESTS;
-        Replace(source, "static_assert(", "RUNTIME_CHECK(");
+        Replace(source, "LOGD(", "IgnoreLog(");
+        source += "int main() { TestUploads(); TestState(); return 0; }\n";
         int result = RunHarness(std::string(RUNTIME_CHECKS) + source, argc, argv);
         if (result == EXIT_SUCCESS) {
             std::puts("PASS: 17 production-helper assertions (ASan/UBSan/leak checking)");

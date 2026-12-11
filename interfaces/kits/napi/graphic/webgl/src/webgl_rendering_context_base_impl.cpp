@@ -2115,12 +2115,12 @@ napi_value WebGLRenderingContextBaseImpl::StencilFuncSeparate(
     napi_env env, GLenum face, GLenum func, GLint ref, GLuint mask)
 {
     LOGD("WebGL stencilFuncSeparate face %{public}u func %{public}u %{public}d %{public}u", face, func, ref, mask);
-    if (!CheckGLenum(func,
-            { WebGLRenderingContextBase::NEVER, WebGLRenderingContextBase::LESS, WebGLRenderingContextBase::EQUAL,
-                WebGLRenderingContextBase::LEQUAL, WebGLRenderingContextBase::GREATER,
-                WebGLRenderingContextBase::NOTEQUAL, WebGLRenderingContextBase::GEQUAL,
-                WebGLRenderingContextBase::ALWAYS },
-            {})) {
+    const std::initializer_list<GLenum> validFunctions = {
+        WebGLRenderingContextBase::NEVER, WebGLRenderingContextBase::LESS, WebGLRenderingContextBase::EQUAL,
+        WebGLRenderingContextBase::LEQUAL, WebGLRenderingContextBase::GREATER, WebGLRenderingContextBase::NOTEQUAL,
+        WebGLRenderingContextBase::GEQUAL, WebGLRenderingContextBase::ALWAYS
+    };
+    if (!CheckGLenum(func, validFunctions, {})) {
         SET_ERROR(WebGLRenderingContextBase::INVALID_ENUM);
         return NVal::CreateNull(env).val_;
     }

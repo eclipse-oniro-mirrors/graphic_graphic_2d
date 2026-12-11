@@ -14,7 +14,8 @@
  */
 
 #include <atomic>
-#include <cassert>
+#include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <string>
@@ -28,6 +29,14 @@ namespace {
 using OHOS::Rosen::NClass;
 using OHOS::Rosen::ObjectManager;
 using OHOS::Rosen::WebGLRenderingContextBasicBase;
+void Check(bool condition)
+{
+    if (!condition) {
+        std::fputs("WebGL ownership regression failed\n", stderr);
+        std::abort();
+    }
+}
+
 struct FakeObject {
     void* data = nullptr;
     napi_finalize finalizer = nullptr;
@@ -59,12 +68,12 @@ struct FakeReference {
     napi_env env;
     napi_value object;
 };
-thread_local napi_status wrapStatus = napi_ok;
-std::atomic<int> destroyedCount { 0 };
+thread_local napi_status g_wrapStatus = napi_ok;
+std::atomic<int> g_destroyedCount { 0 };
 struct TrackedEntity {
     ~TrackedEntity()
     {
-        ++destroyedCount;
+        ++g_destroyedCount;
     }
 };
 struct OtherEntity {};
@@ -85,12 +94,12 @@ void TestFailedWrap(napi_status status)
 {
     FakeEnv env;
     FakeObject object;
-    wrapStatus = status;
-    int before = destroyedCount;
-    assert(!NClass::SetEntityFor(env.Value(), Value(object), std::make_unique<TrackedEntity>()));
-    assert(destroyedCount == before + 1);
-    assert(object.data == nullptr && object.finalizer == nullptr);
-    wrapStatus = napi_ok;
+    g_wrapStatus = status;
+    int before = g_destroyedCount;
+    Check(!NClass::SetEntityFor(env.Value(), Value(object), std::make_unique<TrackedEntity>()));
+    Check(g_destroyedCount == before + 1);
+    Check(object.data == nullptr && object.finalizer == nullptr);
+    g_wrapStatus = napi_ok;
 }
 
 void TestNativeIdentity()
@@ -100,23 +109,23 @@ void TestNativeIdentity()
     FakeObject object;
     auto entity = std::make_unique<TrackedEntity>();
     auto* expected = entity.get();
-    assert(NClass::SetEntityFor(first.Value(), Value(object), std::move(entity)));
-    assert(NClass::GetEntityOf<TrackedEntity>(first.Value(), Value(object)) == expected);
-    assert(NClass::GetEntityOf<OtherEntity>(first.Value(), Value(object)) == nullptr);
-    assert(NClass::GetEntityOf<TrackedEntity>(second.Value(), Value(object)) == nullptr);
+    Check(NClass::SetEntityFor(first.Value(), Value(object), std::move(entity)));
+    Check(NClass::GetEntityOf<TrackedEntity>(first.Value(), Value(object)) == expected);
+    Check(NClass::GetEntityOf<OtherEntity>(first.Value(), Value(object)) == nullptr);
+    Check(NClass::GetEntityOf<TrackedEntity>(second.Value(), Value(object)) == nullptr);
     FakeObject foreign;
     foreign.data = reinterpret_cast<void*>(1);
-    assert(NClass::GetEntityOf<TrackedEntity>(first.Value(), Value(foreign)) == nullptr);
-    int before = destroyedCount;
+    Check(NClass::GetEntityOf<TrackedEntity>(first.Value(), Value(foreign)) == nullptr);
+    int before = g_destroyedCount;
     Finalize(first.Value(), object);
-    assert(destroyedCount == before + 1);
-    assert(NClass::GetEntityOf<TrackedEntity>(first.Value(), Value(object)) == nullptr);
+    Check(g_destroyedCount == before + 1);
+    Check(NClass::GetEntityOf<TrackedEntity>(first.Value(), Value(object)) == nullptr);
 }
 
 void RegisterNestedClass(napi_env env)
 {
     static FakeObject nested;
-    assert(NClass::SaveClass(env, "Nested", Value(nested)));
+    Check(NClass::SaveClass(env, "Nested", Value(nested)));
 }
 
 void TestEnvironmentCleanup()
@@ -127,19 +136,19 @@ void TestEnvironmentCleanup()
     FakeEnv first;
     FakeEnv second;
     firstConstructor.onConstruct = RegisterNestedClass;
-    assert(NClass::SaveClass(first.Value(), "SharedName", Value(firstConstructor)));
-    assert(NClass::SaveClass(second.Value(), "SharedName", Value(secondConstructor)));
-    assert(NClass::InstantiateClass(first.Value(), "SharedName", {}) == Value(firstConstructor));
-    assert(NClass::InstantiateClass(second.Value(), "SharedName", {}) == Value(secondConstructor));
-    assert(NClass::SetEntityFor(first.Value(), Value(instance), std::make_unique<TrackedEntity>()));
+    Check(NClass::SaveClass(first.Value(), "SharedName", Value(firstConstructor)));
+    Check(NClass::SaveClass(second.Value(), "SharedName", Value(secondConstructor)));
+    Check(NClass::InstantiateClass(first.Value(), "SharedName", {}) == Value(firstConstructor));
+    Check(NClass::InstantiateClass(second.Value(), "SharedName", {}) == Value(secondConstructor));
+    Check(NClass::SetEntityFor(first.Value(), Value(instance), std::make_unique<TrackedEntity>()));
     first.Cleanup();
-    assert(first.referencesCreated == first.referencesDeleted);
-    assert(NClass::InstantiateClass(first.Value(), "SharedName", {}) == nullptr);
-    assert(NClass::GetEntityOf<TrackedEntity>(first.Value(), Value(instance)) == nullptr);
-    assert(NClass::InstantiateClass(second.Value(), "SharedName", {}) == Value(secondConstructor));
+    Check(first.referencesCreated == first.referencesDeleted);
+    Check(NClass::InstantiateClass(first.Value(), "SharedName", {}) == nullptr);
+    Check(NClass::GetEntityOf<TrackedEntity>(first.Value(), Value(instance)) == nullptr);
+    Check(NClass::InstantiateClass(second.Value(), "SharedName", {}) == Value(secondConstructor));
     Finalize(first.Value(), instance);
     second.Cleanup();
-    assert(second.referencesCreated == second.referencesDeleted);
+    Check(second.referencesCreated == second.referencesDeleted);
 }
 
 void TestContextIsolationAndPinning()
@@ -151,22 +160,22 @@ void TestContextIsolationAndPinning()
     auto* a = reinterpret_cast<WebGLRenderingContextBasicBase*>(&firstNative);
     auto* b = reinterpret_cast<WebGLRenderingContextBasicBase*>(&secondNative);
     auto& manager = ObjectManager::GetInstance();
-    assert(manager.AddWebGLObject(first.Value(), false, "same-id", a));
-    assert(manager.AddWebGLObject(second.Value(), true, "same-id", b));
-    assert(manager.GetWebGLContext(first.Value(), false, "same-id") == nullptr);
-    assert(manager.GetWebGLContext(first.Value(), false, "same-id", false) == a);
-    assert(manager.GetWebGLContext(first.Value(), true, "same-id", false) == nullptr);
-    assert(manager.GetWebGLContext(second.Value(), true, "same-id", false) == b);
+    Check(manager.AddWebGLObject(first.Value(), false, "same-id", a));
+    Check(manager.AddWebGLObject(second.Value(), true, "same-id", b));
+    Check(manager.GetWebGLContext(first.Value(), false, "same-id") == nullptr);
+    Check(manager.GetWebGLContext(first.Value(), false, "same-id", false) == a);
+    Check(manager.GetWebGLContext(first.Value(), true, "same-id", false) == nullptr);
+    Check(manager.GetWebGLContext(second.Value(), true, "same-id", false) == b);
     FakeObject live;
     napi_ref reference = nullptr;
-    assert(napi_create_reference(first.Value(), Value(live), 0, &reference) == napi_ok);
+    Check(napi_create_reference(first.Value(), Value(live), 0, &reference) == napi_ok);
     manager.SetContextReference(first.Value(), a, reference);
-    assert(manager.GetWebGLContext(first.Value(), false, "same-id") == a);
+    Check(manager.GetWebGLContext(first.Value(), false, "same-id") == a);
     live.collected = true;
-    assert(manager.GetWebGLContext(first.Value(), false, "same-id") == nullptr);
+    Check(manager.GetWebGLContext(first.Value(), false, "same-id") == nullptr);
     manager.DeleteWebGLObject(first.Value(), false, a);
     manager.DeleteWebGLObject(second.Value(), true, b);
-    assert(napi_delete_reference(first.Value(), reference) == napi_ok);
+    Check(napi_delete_reference(first.Value(), reference) == napi_ok);
 }
 
 void TestContextCleanupBeforeFinalizer()
@@ -175,31 +184,31 @@ void TestContextCleanupBeforeFinalizer()
     int native = 0;
     auto* context = reinterpret_cast<WebGLRenderingContextBasicBase*>(&native);
     auto& manager = ObjectManager::GetInstance();
-    assert(manager.AddWebGLObject(env.Value(), false, "closing", context));
+    Check(manager.AddWebGLObject(env.Value(), false, "closing", context));
     env.Cleanup();
-    assert(manager.GetWebGLContext(env.Value(), false, "closing", false) == nullptr);
+    Check(manager.GetWebGLContext(env.Value(), false, "closing", false) == nullptr);
     manager.DeleteWebGLObject(env.Value(), false, context);
 }
 
 void TestConcurrentRegistries()
 {
-    constexpr int THREAD_COUNT = 8;
-    constexpr int ITERATIONS = 64;
+    constexpr int threadCount = 8;
+    constexpr int iterations = 64;
     std::vector<std::thread> threads;
-    int before = destroyedCount;
-    for (int i = 0; i < THREAD_COUNT; ++i) {
+    int before = g_destroyedCount;
+    for (int i = 0; i < threadCount; ++i) {
         threads.emplace_back([] {
             FakeEnv env;
             int native = 0;
             auto* context = reinterpret_cast<WebGLRenderingContextBasicBase*>(&native);
             auto& manager = ObjectManager::GetInstance();
-            for (int iteration = 0; iteration < ITERATIONS; ++iteration) {
+            for (int iteration = 0; iteration < iterations; ++iteration) {
                 FakeObject object;
-                assert(NClass::SetEntityFor(env.Value(), Value(object), std::make_unique<TrackedEntity>()));
-                assert(NClass::GetEntityOf<TrackedEntity>(env.Value(), Value(object)) == object.data);
-                assert(manager.AddWebGLObject(env.Value(), true, "thread-id", context));
-                assert(manager.GetWebGLContext(env.Value(), true, "thread-id", false) == context);
-                assert(manager.IsWebGL2Context(context));
+                Check(NClass::SetEntityFor(env.Value(), Value(object), std::make_unique<TrackedEntity>()));
+                Check(NClass::GetEntityOf<TrackedEntity>(env.Value(), Value(object)) == object.data);
+                Check(manager.AddWebGLObject(env.Value(), true, "thread-id", context));
+                Check(manager.GetWebGLContext(env.Value(), true, "thread-id", false) == context);
+                Check(manager.IsWebGL2Context(context));
                 manager.DeleteWebGLObject(env.Value(), true, context);
                 Finalize(env.Value(), object);
             }
@@ -208,7 +217,7 @@ void TestConcurrentRegistries()
     for (auto& thread : threads) {
         thread.join();
     }
-    assert(destroyedCount == before + THREAD_COUNT * ITERATIONS);
+    Check(g_destroyedCount == before + threadCount * iterations);
 }
 
 void TestGlobalContextLimit()
@@ -218,9 +227,9 @@ void TestGlobalContextLimit()
     auto* context = reinterpret_cast<WebGLRenderingContextBasicBase*>(&native);
     auto& manager = ObjectManager::GetInstance();
     for (size_t i = 0; i < ObjectManager::MAX_WEBGL_CONTEXT_COUNT; ++i) {
-        assert(manager.AddWebGLObject(env.Value(), false, std::to_string(i), context));
+        Check(manager.AddWebGLObject(env.Value(), false, std::to_string(i), context));
     }
-    assert(!manager.AddWebGLObject(env.Value(), false, "over-limit", context));
+    Check(!manager.AddWebGLObject(env.Value(), false, "over-limit", context));
     for (size_t i = 0; i < ObjectManager::MAX_WEBGL_CONTEXT_COUNT; ++i) {
         manager.DeleteWebGLObject(env.Value(), false, context);
     }
@@ -231,12 +240,12 @@ void TestGlobalContextLimit()
 // all registry and ownership decisions execute the production implementation.
 extern "C" napi_status napi_wrap(napi_env, napi_value object, void* data, napi_finalize finalizer, void*, napi_ref*)
 {
-    if (wrapStatus == napi_ok) {
+    if (g_wrapStatus == napi_ok) {
         auto* value = reinterpret_cast<FakeObject*>(object);
         value->data = data;
         value->finalizer = finalizer;
     }
-    return wrapStatus;
+    return g_wrapStatus;
 }
 
 extern "C" napi_status napi_unwrap(napi_env, napi_value object, void** data)
@@ -253,7 +262,7 @@ extern "C" napi_status napi_add_env_cleanup_hook(napi_env env, void (*hook)(void
 {
     auto& hooks = reinterpret_cast<FakeEnv*>(env)->hooks;
     for (const auto& existing : hooks) {
-        assert(existing.first != hook || existing.second != data);
+        Check(existing.first != hook || existing.second != data);
     }
     hooks.emplace_back(hook, data);
     return napi_ok;
@@ -269,7 +278,7 @@ extern "C" napi_status napi_create_reference(napi_env env, napi_value object, ui
 extern "C" napi_status napi_delete_reference(napi_env env, napi_ref reference)
 {
     auto* value = reinterpret_cast<FakeReference*>(reference);
-    assert(value->env == env);
+    Check(value->env == env);
     ++reinterpret_cast<FakeEnv*>(env)->referencesDeleted;
     delete value;
     return napi_ok;
@@ -278,7 +287,7 @@ extern "C" napi_status napi_delete_reference(napi_env env, napi_ref reference)
 extern "C" napi_status napi_get_reference_value(napi_env env, napi_ref reference, napi_value* result)
 {
     auto* value = reinterpret_cast<FakeReference*>(reference);
-    assert(value->env == env);
+    Check(value->env == env);
     *result = reinterpret_cast<FakeObject*>(value->object)->collected ? nullptr : value->object;
     return napi_ok;
 }

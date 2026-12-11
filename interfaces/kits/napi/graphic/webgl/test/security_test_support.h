@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <stdexcept>
 #include <string>
@@ -32,7 +33,7 @@
 // Usage: <test> <webgl-module-directory> <c++-compiler> [include-directory ...]
 // This preserves production algorithms without copying them into dependency fixtures.
 namespace WebGLSecurityTest {
-inline std::string Read(const std::filesystem::path& path)
+static std::string Read(const std::filesystem::path& path)
 {
     std::ifstream stream(path);
     if (!stream) {
@@ -46,7 +47,7 @@ inline std::string Read(const std::filesystem::path& path)
     return value;
 }
 
-inline void Replace(std::string& source, const std::string& from, const std::string& to)
+static void Replace(std::string& source, const std::string& from, const std::string& to)
 {
     size_t position = 0;
     while ((position = source.find(from, position)) != std::string::npos) {
@@ -55,7 +56,7 @@ inline void Replace(std::string& source, const std::string& from, const std::str
     }
 }
 
-inline std::string Extract(const std::string& source, const std::string& marker)
+static std::string Extract(const std::string& source, const std::string& marker)
 {
     auto start = source.find(marker);
     auto opening = source.find('{', start);
@@ -72,7 +73,7 @@ inline std::string Extract(const std::string& source, const std::string& marker)
     throw std::runtime_error("Unclosed declaration: " + marker);
 }
 
-inline int Run(const std::vector<std::string>& command)
+static int Run(const std::vector<std::string>& command)
 {
     std::vector<char*> arguments;
     for (const auto& argument : command) {
@@ -123,7 +124,7 @@ private:
     std::filesystem::path path_;
 };
 
-inline int RunHarness(const std::string& source, int argc, char** argv)
+static int RunHarness(const std::string& source, int argc, char** argv)
 {
     TemporaryDirectory directory;
     auto input = directory.Path() / "regression.cpp";
@@ -136,8 +137,8 @@ inline int RunHarness(const std::string& source, int argc, char** argv)
     }
     std::vector<std::string> command { argv[2], "-std=c++20", "-O1", "-g", "-fsanitize=address,undefined",
         "-fno-omit-frame-pointer" };
-    constexpr int FIRST_INCLUDE = 3;
-    for (int index = FIRST_INCLUDE; index < argc; ++index) {
+    constexpr int firstInclude = 3;
+    for (int index = firstInclude; index < argc; ++index) {
         command.push_back("-I" + std::string(argv[index]));
     }
     command.insert(command.end(), { input.string(), "-o", executable.string() });

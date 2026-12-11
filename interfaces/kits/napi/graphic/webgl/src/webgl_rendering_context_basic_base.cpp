@@ -31,6 +31,12 @@ extern "C" {
 using namespace std;
 namespace OHOS {
 namespace Rosen {
+namespace {
+constexpr int BOOLEAN_ATTRIBUTE_LENGTH = sizeof("true") - 1;
+constexpr int HIGH_PERFORMANCE_LENGTH = sizeof("high-performance") - 1;
+constexpr int LOW_POWER_LENGTH = sizeof("low-power") - 1;
+constexpr int DEFAULT_POWER_LENGTH = sizeof("default") - 1;
+} // namespace
 
 Impl::WebGLRenderingContextBaseImpl& WebGLRenderingContextBasicBase::GetWebGLRenderingContextImpl()
 {
@@ -144,8 +150,8 @@ bool WebGLRenderingContextBasicBase::CreateSurface()
 string WebGLRenderingContextBasicBase::GetContextAttr(const std::string& str, const std::string& key, int value)
 {
     size_t item = str.find(key);
-    constexpr size_t KEY_VALUE_SEPARATOR_LENGTH = 2; // Closing quote and colon in serialized attributes.
-    const size_t keyLength = key.size() + KEY_VALUE_SEPARATOR_LENGTH;
+    constexpr size_t keyValueSeparatorLength = 2; // Closing quote and colon in serialized attributes.
+    const size_t keyLength = key.size() + keyValueSeparatorLength;
     if (item != string::npos && keyLength <= str.size() - item) {
         size_t valueStart = item + keyLength;
         if (valueStart < str.size() && str[valueStart] == '"') {
@@ -168,37 +174,37 @@ bool WebGLRenderingContextBasicBase::SetWebGLContextAttributes(const std::vector
         }
     }
     for (size_t i = 1; i < vec.size(); i++) {
-        if (GetContextAttr(vec[i], "alpha", 4) == "true") {
+        if (GetContextAttr(vec[i], "alpha", BOOLEAN_ATTRIBUTE_LENGTH) == "true") {
             webGlContextAttributes_->alpha_ = true;
         }
-        if (GetContextAttr(vec[i], "depth", 4) == "true") {
+        if (GetContextAttr(vec[i], "depth", BOOLEAN_ATTRIBUTE_LENGTH) == "true") {
             webGlContextAttributes_->depth_ = true;
         }
-        if (GetContextAttr(vec[i], "stencil", 4) == "true") {
+        if (GetContextAttr(vec[i], "stencil", BOOLEAN_ATTRIBUTE_LENGTH) == "true") {
             webGlContextAttributes_->stencil_ = true;
         }
-        if (GetContextAttr(vec[i], "premultipliedAlpha", 4) == "true") {
+        if (GetContextAttr(vec[i], "premultipliedAlpha", BOOLEAN_ATTRIBUTE_LENGTH) == "true") {
             webGlContextAttributes_->premultipliedAlpha_ = true;
         }
-        if (GetContextAttr(vec[i], "preserveDrawingBuffer", 4) == "true") {
+        if (GetContextAttr(vec[i], "preserveDrawingBuffer", BOOLEAN_ATTRIBUTE_LENGTH) == "true") {
             webGlContextAttributes_->preserveDrawingBuffer_ = true;
         }
-        if (GetContextAttr(vec[i], "failIfMajorPerformanceCaveat", 4) == "true") {
+        if (GetContextAttr(vec[i], "failIfMajorPerformanceCaveat", BOOLEAN_ATTRIBUTE_LENGTH) == "true") {
             webGlContextAttributes_->failIfMajorPerformanceCaveat_ = true;
         }
-        if (GetContextAttr(vec[i], "desynchronized", 4) == "true") {
+        if (GetContextAttr(vec[i], "desynchronized", BOOLEAN_ATTRIBUTE_LENGTH) == "true") {
             webGlContextAttributes_->desynchronized_ = true;
         }
-        string highPerformance = GetContextAttr(vec[i], "powerPreference", 16);
+        string highPerformance = GetContextAttr(vec[i], "powerPreference", HIGH_PERFORMANCE_LENGTH);
         if (highPerformance == "high-performance") {
             webGlContextAttributes_->powerPreference_ = highPerformance;
             return true;
         }
-        string lowPower = GetContextAttr(vec[i], "powerPreference", 9);
+        string lowPower = GetContextAttr(vec[i], "powerPreference", LOW_POWER_LENGTH);
         if (lowPower == "low-power") {
             webGlContextAttributes_->powerPreference_ = lowPower;
         } else {
-            if (GetContextAttr(vec[i], "powerPreference", 7) == "default") {
+            if (GetContextAttr(vec[i], "powerPreference", DEFAULT_POWER_LENGTH) == "default") {
                 webGlContextAttributes_->powerPreference_ = "default";
             }
         }
