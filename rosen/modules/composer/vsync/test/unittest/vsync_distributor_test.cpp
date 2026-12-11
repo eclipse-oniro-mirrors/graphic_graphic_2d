@@ -68,7 +68,6 @@ void VSyncDistributorTest::TearDownTestCase()
 
 void RequestNativeVSyncCallbackTest() {};
 namespace {
-
 /*
 * Function: AddConnection001
 * Type: Function
@@ -2575,7 +2574,7 @@ HWTEST_F(VSyncDistributorTest, PostEventEagainRetryTest001, Function | MediumTes
 
     // PostEvent: the first SendData hits EAGAIN, the retry block frees one record and the resend succeeds
     ret = conn->PostEvent(10000000, 8333333, 1);
-    EXPECT_GT(ret, -1);
+    EXPECT_GT(ret, 0);
     // the success path never touches the failure counter
     EXPECT_EQ(conn->info_.failPostVSyncCount_, 0);
 }

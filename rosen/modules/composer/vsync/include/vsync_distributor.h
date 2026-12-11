@@ -20,7 +20,6 @@
 #include <refbase.h>
 
 #include <cstdint>
-
 #include <mutex>
 #include <vector>
 #include <set>
