@@ -155,7 +155,6 @@ ohos_unittest("vsync_distributor_test") {
   ]
 
   external_deps = [
-    "eventhandler:libeventhandler",
     "samgr:samgr_proxy",
     "googletest:gmock_main",
     "ipc:ipc_core",
@@ -267,10 +266,7 @@ ohos_unittest("vsync_present_fence_test") {
 
   deps = [ ":vsync_test_common" ]
 
-  external_deps = [
-    "c_utils:utils",
-    "eventhandler:libeventhandler",
-  ]
+  external_deps = [ "c_utils:utils" ]
 }
 
 ## UnitTest vsync_present_fence_test }}}

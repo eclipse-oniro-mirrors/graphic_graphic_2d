@@ -143,7 +143,6 @@ ohos_unittest("RsGameFrameHandlerTest") {
   ]
 
   external_deps = [
-    "eventhandler:libeventhandler",
     "ability_base:base",
     "ability_base:want",
     "ability_runtime:abilitykit_native",

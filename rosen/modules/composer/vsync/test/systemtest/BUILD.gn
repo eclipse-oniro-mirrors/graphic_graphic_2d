@@ -917,7 +917,6 @@ ohos_unittest("vsync_sample_test_st") {
     "../..:libvsync",
   ]
   external_deps = [
-    "eventhandler:libeventhandler",
     "access_token:libaccesstoken_sdk",
     "cJSON:cjson",
     "c_utils:utils",
