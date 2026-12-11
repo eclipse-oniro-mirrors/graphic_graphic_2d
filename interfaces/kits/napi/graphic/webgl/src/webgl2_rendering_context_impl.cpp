@@ -699,14 +699,14 @@ napi_value WebGL2RenderingContextImpl::CreateTransformFeedback(napi_env env)
 
 napi_value WebGL2RenderingContextImpl::DeleteTransformFeedback(napi_env env, napi_value obj)
 {
-    uint32_t transformFeedbackId = WebGLTransformFeedback::DEFAULT_TRANSFORM_FEEDBACK;
     WebGLTransformFeedback* webGlTransformFeedback = WebGLObject::GetObjectInstance<WebGLTransformFeedback>(env, obj);
-    if (webGlTransformFeedback == nullptr ||
-        GetObjectInstance<WebGLTransformFeedback>(env, webGlTransformFeedback->GetTransformFeedback()) !=
-            webGlTransformFeedback) {
+    if (webGlTransformFeedback == nullptr) {
         return NVal::CreateNull(env).val_;
     }
-    transformFeedbackId = webGlTransformFeedback->GetTransformFeedback();
+    const uint32_t transformFeedbackId = webGlTransformFeedback->GetTransformFeedback();
+    if (GetObjectInstance<WebGLTransformFeedback>(env, transformFeedbackId) != webGlTransformFeedback) {
+        return NVal::CreateNull(env).val_;
+    }
     (void)GetError_();
     glDeleteTransformFeedbacks(1, &transformFeedbackId);
     GLenum error = glGetError();

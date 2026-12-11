@@ -13,6 +13,10 @@
  * limitations under the License.
  */
 
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+
 #include "security_test_support.h"
 
 namespace {
@@ -66,10 +70,6 @@ constexpr GLenum Upload(size_t bytes, bool tight = false, GLenum type = GL_UNSIG
     return impl.CheckImageSourceUnpackData(arg, WebGLImageSource {bytes}, tight);
 }
 
-
-
-
-
 constexpr GLenum StridedUpload(size_t bytes, bool is3D)
 {
     WebGLRenderingContextBaseImpl impl;
@@ -84,9 +84,6 @@ constexpr GLenum StridedUpload(size_t bytes, bool is3D)
     arg.depth = is3D ? 2 : 1;
     return impl.CheckImageSourceUnpackData(arg, WebGLImageSource {bytes}, false);
 }
-
-
-
 
 constexpr bool InvalidUpload()
 {
@@ -104,7 +101,6 @@ constexpr bool InvalidUpload()
     arg.type = GL_FLOAT;
     return impl.CheckImageSourceUnpackData(arg, {SIZE_MAX}, false) == GL_INVALID_OPERATION;
 }
-
 
 void TestUploads()
 {
@@ -132,11 +128,6 @@ constexpr bool ShaderState()
     return !program.AttachShader(2, 11) && !program.DetachShader(2, 11);
 }
 
-
-
-
-
-
 constexpr bool CompressedErrors()
 {
     WebGLRenderingContextBaseImpl impl;
@@ -151,7 +142,6 @@ constexpr bool CompressedErrors()
     arg.depth = 1;
     return impl.CheckCompressedTexData(arg, 16) == GL_NO_ERROR;
 }
-
 
 void TestState()
 {

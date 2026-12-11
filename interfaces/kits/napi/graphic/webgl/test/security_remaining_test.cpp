@@ -13,6 +13,12 @@
  * limitations under the License.
  */
 
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <initializer_list>
+#include <stdexcept>
+
 #include "security_test_support.h"
 
 namespace {

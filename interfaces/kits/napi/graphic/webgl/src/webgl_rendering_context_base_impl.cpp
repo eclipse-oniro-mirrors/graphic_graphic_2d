@@ -2574,13 +2574,11 @@ bool WebGLRenderingContextBaseImpl::CheckAttachment(napi_env env, GLenum attachm
 
     if (!CheckGLenum(attachment, glSupport, {})) {
         if (IsHighWebGL()) {
-            if (attachment < WebGLRenderingContextBase::COLOR_ATTACHMENT0 ||
-                attachment >=
-                    WebGLRenderingContextBase::COLOR_ATTACHMENT0 + static_cast<GLenum>(GetMaxColorAttachments())) {
+            if (attachment < WebGLRenderingContextBase::COLOR_ATTACHMENT0) {
                 return false;
-            } else {
-                return true;
             }
+            return attachment <
+                WebGLRenderingContextBase::COLOR_ATTACHMENT0 + static_cast<GLenum>(GetMaxColorAttachments());
         }
         return false;
     }
