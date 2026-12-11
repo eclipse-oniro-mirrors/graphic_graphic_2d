@@ -22,6 +22,9 @@
 #include "mock_hdi_device.h"
 #include "pipeline/rs_uni_render_judgement.h"
 #include "rs_render_service.h"
+#if defined(RS_ENABLE_VK) && !defined(ROSEN_ARKUI_X)
+#include "rs_frame_report.h"
+#endif
 #include "rs_render_process_manager.h"
 #include "render_server/rs_render_multi_process_manager.h"
 #include "pipeline/main_thread/rs_main_thread.h"
@@ -39,6 +42,7 @@
 #include "rs_game_frame_handler.h"
 #include "graphic_feature_param_manager.h"
 #include "vsync_distributor.h"
+#include "hpae_base/rs_hpae_hianimation.h"
 #include "pipeline/render_thread/rs_uni_render_thread.h"
 #include "platform/common/rs_system_properties.h"
 #include "feature/color_picker/rs_color_picker_thread.h"
@@ -81,9 +85,23 @@ void RSRenderServiceTest::TearDownTestCase()
             uniRenderEngine->skContext_ = nullptr;
         }
         uniRenderEngine.reset();
+#if defined(RS_ENABLE_UNI_RENDER) && (defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK))
+        RSColorPickerThread::Instance().gpuContext_.reset();
+        RSColorPickerThread::Instance().renderContext_.reset();
+        RSBackgroundThread::Instance().gpuContext_.reset();
+        RSBackgroundThread::Instance().renderContext_.reset();
+#endif
     }
+    HianimationManager::GetInstance().CloseDevice();
     screenManager_ = nullptr;
     vsyncManager_ = nullptr;
+    // Reset static std::function in RsFrameReport before exit.
+    // Empty std::function destructor is a no-op, avoiding SIGSEGV during atexit destruction.
+    // See: cppcrash-RenderServiceTest SIGSEGV in ~function() during exit.
+#if defined(RS_ENABLE_VK) && !defined(ROSEN_ARKUI_X)
+    RsFrameReport::dlopenFunc = nullptr;
+    RsFrameReport::dlsymFunc = nullptr;
+#endif
 }
 
 void RSRenderServiceTest::SetUp() {}
@@ -91,6 +109,7 @@ void RSRenderServiceTest::SetUp() {}
 void RSRenderServiceTest::TearDown()
 {
     usleep(SLEEP_TIME);
+    HianimationManager::GetInstance().CloseDevice();
 }
 
 HWTEST_F(RSRenderServiceTest, InitRenderServerConfig001, TestSize.Level1)
@@ -157,23 +176,6 @@ HWTEST_F(RSRenderServiceTest, RenderProcessManagerInit001, TestSize.Level1)
     }
     renderService->RenderProcessManagerInit();
     ASSERT_NE(renderService->renderProcessManager_, nullptr);
-    if (renderService->vsyncManager_ != nullptr) {
-        auto rsDistributor = renderService->vsyncManager_->GetVsyncRSDistributor();
-        if (rsDistributor != nullptr) {
-            auto conn = rsDistributor->GetVSyncConnection(0);
-            if (conn != nullptr) {
-                conn->CloseReceiveFd();
-            }
-        }
-    }
-}
-
-HWTEST_F(RSRenderServiceTest, SAMgrRegister001, TestSize.Level1)
-{
-    auto renderService = sptr<RSRenderService>::MakeSptr();
-    ASSERT_NE(renderService, nullptr);
-    bool result = renderService->SAMgrRegister();
-    ASSERT_FALSE(result);
 }
 
 /**
@@ -206,6 +208,14 @@ HWTEST_F(RSRenderServiceTest, RenderProcessManagerInit002, TestSize.Level1)
     EXPECT_CALL(*hdiDeviceMock, RegScreenVBlankIdleCallback(_, _)).WillOnce(testing::Return(0));
     EXPECT_TRUE(renderService->RenderProcessManagerInit());
     backend->device_ = origDevice;
+}
+
+HWTEST_F(RSRenderServiceTest, SAMgrRegister001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    bool result = renderService->SAMgrRegister();
+    ASSERT_FALSE(result);
 }
 
 HWTEST_F(RSRenderServiceTest, SAMgrRegister002, TestSize.Level1)
@@ -471,6 +481,84 @@ HWTEST_F(RSRenderServiceTest, HandlePowerStatus003, TestSize.Level1)
     renderService->rsRenderComposerManager_ = std::make_shared<RSRenderComposerManager>(renderService->handler_);
     ScreenPowerStatus status = ScreenPowerStatus::POWER_STATUS_OFF_FAKE;
     renderService->HandlePowerStatus(TEST_SCREEN_ID, status);
+}
+
+HWTEST_F(RSRenderServiceTest, OnProcessDisconnected001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    auto runner = AppExecFwk::EventRunner::Create(false);
+    renderService->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    renderService->screenManager_ = sptr<RSScreenManager>::MakeSptr();
+    renderService->vsyncManager_ = sptr<RSVsyncManager>::MakeSptr();
+    renderService->vsyncManager_->init(renderService->screenManager_);
+    renderService->rsRenderComposerManager_ = std::make_shared<RSRenderComposerManager>(renderService->handler_);
+    renderService->hgmContext_ = nullptr;
+
+    auto originalUniRenderType = RSUniRenderJudgement::uniRenderEnabledType_;
+    RSUniRenderJudgement::uniRenderEnabledType_ = UniRenderEnabledType::UNI_RENDER_ENABLED_FOR_ALL;
+
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    renderService->rsRenderComposerManager_->OnScreenConnected(output, property);
+
+    RSRenderService::ScreenManagerListener listener(*renderService);
+    listener.OnProcessDisconnected(TEST_SCREEN_ID);
+
+    RSUniRenderJudgement::uniRenderEnabledType_ = originalUniRenderType;
+}
+
+HWTEST_F(RSRenderServiceTest, OnProcessDisconnected002, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    auto runner = AppExecFwk::EventRunner::Create(false);
+    renderService->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    renderService->screenManager_ = sptr<RSScreenManager>::MakeSptr();
+    renderService->vsyncManager_ = sptr<RSVsyncManager>::MakeSptr();
+    renderService->vsyncManager_->init(renderService->screenManager_);
+    renderService->rsRenderComposerManager_ = std::make_shared<RSRenderComposerManager>(renderService->handler_);
+
+    auto func = [](bool forceUpdate, ScreenId activeScreenId) {};
+    auto rsDistributor = sptr<VSyncDistributor>::MakeSptr(nullptr, "rs");
+    auto appDistributor = sptr<VSyncDistributor>::MakeSptr(nullptr, "app");
+    auto runner2 = AppExecFwk::EventRunner::Create(false);
+    auto handler = std::make_shared<AppExecFwk::EventHandler>(runner2);
+    auto frameRateMgr = std::make_shared<HgmFrameRateManager>();
+    renderService->hgmContext_ =
+        std::make_shared<HgmContext>(handler, frameRateMgr, func, appDistributor, rsDistributor);
+
+    auto originalUniRenderType = RSUniRenderJudgement::uniRenderEnabledType_;
+    RSUniRenderJudgement::uniRenderEnabledType_ = UniRenderEnabledType::UNI_RENDER_ENABLED_FOR_ALL;
+
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    renderService->rsRenderComposerManager_->OnScreenConnected(output, property);
+
+    RSRenderService::ScreenManagerListener listener(*renderService);
+    listener.OnProcessDisconnected(TEST_SCREEN_ID);
+
+    RSUniRenderJudgement::uniRenderEnabledType_ = originalUniRenderType;
+}
+/**
+ * @tc.name: RegisterRenderProcessConnection002
+ * @tc.desc: Test RegisterRenderProcessConnection returns nullptr when pid is not valid (false branch)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceTest, RegisterRenderProcessConnection002, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    auto runner = AppExecFwk::EventRunner::Create(false);
+    renderService->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    auto multiProcessManager = sptr<RSMultiRenderProcessManager>::MakeSptr(*renderService);
+    renderService->renderProcessManager_ = multiProcessManager;
+    // processToScreenOutputMap_ is empty, IsValidRenderProcessPid returns false for any pid
+    auto result = renderService->RegisterRenderProcessConnection();
+    EXPECT_EQ(result, nullptr);
 }
 
 /**

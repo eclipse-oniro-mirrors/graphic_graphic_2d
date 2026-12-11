@@ -17,14 +17,107 @@ import("//foundation/graphic/graphic_2d/graphic_config.gni")
 
 module_output_path = "graphic_2d/graphic_2d/rosen_engine/render_service/screen_manager"
 
-##############################  RSScreenManagerTest  ##################################
-ohos_unittest("RSScreenManagerTest") {
+
+##############################  RSScreenManagerAgentTest  ##################################
+ohos_unittest("RSScreenManagerAgentTest") {
   module_out_path = module_output_path
   sanitize = {
     cfi = true
     cfi_cross_dso = true
     debug = true
   }
+
+  sources = [
+    "rs_screen_manager_agent_test.cpp",
+  ]
+
+  include_dirs = [
+    "$graphic_2d_root/rosen/modules/render_service",
+    "$graphic_2d_root/rosen/modules/render_service/core",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/layer_backend",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/render_layer",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/pipeline",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction/command",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection/zidl",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection/zidl",
+    "$graphic_2d_root/rosen/modules/render_service/screen_manager",
+    "$graphic_2d_root/rosen/modules/render_service/screen_manager/public",
+    "$graphic_2d_root/rosen/modules/render_service_base/include",
+    "$graphic_2d_root/rosen/modules/render_service_base/src",
+    "$graphic_2d_root/rosen/modules/render_service_client/core",
+    "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core",
+    "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/config",
+    "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/frame_rate_manager",
+    "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/hgm_screen_manager",
+    "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/soft_vsync_manager",
+    "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/utils",
+    "$graphic_2d_root/rosen/modules/hyper_graphic_manager/frame_rate_vote",
+  ]
+
+  deps = [
+    "$graphic_2d_root/rosen/modules/composer:libcomposer",
+    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
+    "$graphic_2d_root/rosen/modules/hyper_graphic_manager:libhyper_graphic_manager",
+    "$graphic_2d_root/rosen/modules/render_service:librender_service",
+    "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
+    "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
+    "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
+  ]
+
+  external_deps = [
+    "accessibility:accessibilityconfig",
+    "c_utils:utils",
+    "eventhandler:libeventhandler",
+    "googletest:gmock_main",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+    "init:libbegetutil",
+    "samgr:samgr_proxy",
+    "hisysevent:libhisysevent",
+  ]
+
+  # Add memmgr client dependency when memory manager integration is enabled so
+  # headers like app_state_subscriber.h are available to unit tests.
+  if (use_memmgr_plugin || use_memmgr) {
+    external_deps += [ "memmgr:memmgrclient" ]
+  }
+
+  if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
+    external_deps += [ "sensor:sensor_interface_native" ]
+    defines = [ "RS_SUBSCRIBE_SENSOR_ENABLE" ]
+  }
+
+  if (defined(global_parts_info) &&
+      defined(global_parts_info.resourceschedule_resource_schedule_service)) {
+    external_deps += [ "resource_schedule_service:ressched_client" ]
+    defines += [ "RES_SCHED_ENABLE" ]
+  }
+
+  subsystem_name = "graphic"
+
+  cflags = [
+    "-Wall",
+    "-Werror",
+    "-g3",
+    "-Dprivate=public",
+    "-Dprotected=public",
+  ]
+}
+
+##############################  RSScreenManagerTest  ##################################
+ohos_unittest("RSScreenManagerTest") {
+  module_out_path = module_output_path
+
+  sanitize = {
+    cfi = true
+    cfi_cross_dso = true
+    debug = true
+  }
+
   sources = [
     "../pipeline/mock/mock_hdi_device.cpp",
     "rs_screen_manager_test.cpp",
@@ -44,16 +137,21 @@ ohos_unittest("RSScreenManagerTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection/zidl",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/pipeline",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/connection",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction/command",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection/zidl",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection/zidl",
     "$graphic_2d_root/rosen/modules/render_service_base/include",
+    "$graphic_2d_root/rosen/modules/render_service_base/src",
     "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core",
     "$graphic_2d_root/rosen/modules/hyper_graphic_manager/frame_rate_vote",
     "$graphic_2d_root/rosen/modules/render_service/vsync",
+    "$graphic_2d_root/rosen/modules/render_service/screen_manager",
+    "$graphic_2d_root/rosen/test/include",
+    "$graphic_2d_root/rosen/test/render_service/render_service/unittest/pipeline/mock",
+    "$graphic_2d_root/rosen/modules/render_service_base/src/platform/ohos/backend",
   ]
 
   deps = [
@@ -142,7 +240,7 @@ ohos_unittest("RSScreenCallbackManagerTest") {
     "eventhandler:libeventhandler",
     "googletest:gmock_main",
     "googletest:gtest_main",
-    "samgr:samgr_proxy",
+    "hilog:libhilog",
   ]
 
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
@@ -162,103 +260,15 @@ ohos_unittest("RSScreenCallbackManagerTest") {
   ]
 }
 
-##############################  RSScreenManagerAgentTest  ##################################
-ohos_unittest("RSScreenManagerAgentTest") {
-  module_out_path = module_output_path
-  sanitize = {
-    cfi = true
-    cfi_cross_dso = true
-    debug = true
-  }
-  sources = [
-    "rs_screen_manager_agent_test.cpp",
-  ]
-
-  include_dirs = [
-    "$graphic_2d_root/rosen/modules/render_service",
-    "$graphic_2d_root/rosen/modules/render_service/core",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/layer_backend",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/render_layer",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/pipeline",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction/command",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/connection",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection/zidl",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection/zidl",
-    "$graphic_2d_root/rosen/modules/render_service/screen_manager",
-    "$graphic_2d_root/rosen/modules/render_service/screen_manager/public",
-    "$graphic_2d_root/rosen/modules/render_service_base/include",
-    "$graphic_2d_root/rosen/modules/render_service_base/src",
-    "$graphic_2d_root/rosen/modules/render_service_client/core",
-    "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core",
-    "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/config",
-    "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/frame_rate_manager",
-    "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/hgm_screen_manager",
-    "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/soft_vsync_manager",
-    "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/utils",
-    "$graphic_2d_root/rosen/modules/hyper_graphic_manager/frame_rate_vote",
-    "$graphic_2d_root/rosen/modules/render_service/vsync",
-  ]
-
-  deps = [
-    "$graphic_2d_root/rosen/modules/composer:libcomposer",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
-    "$graphic_2d_root/rosen/modules/hyper_graphic_manager:libhyper_graphic_manager",
-    "$graphic_2d_root/rosen/modules/render_service:librender_service",
-    "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
-    "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
-    "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
-  ]
-
-  external_deps = [
-    "accessibility:accessibilityconfig",
-    "c_utils:utils",
-    "eventhandler:libeventhandler",
-    "googletest:gmock_main",
-    "googletest:gtest_main",
-    "hilog:libhilog",
-    "init:libbegetutil",
-    "samgr:samgr_proxy",
-    "hisysevent:libhisysevent",
-  ]
-
-  if (use_memmgr_plugin || use_memmgr) {
-    external_deps += [ "memmgr:memmgrclient" ]
-  }
-
-  if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
-    external_deps += [ "sensor:sensor_interface_native" ]
-    defines = [ "RS_SUBSCRIBE_SENSOR_ENABLE" ]
-  }
-
-  if (defined(global_parts_info) &&
-      defined(global_parts_info.resourceschedule_resource_schedule_service)) {
-    external_deps += [ "resource_schedule_service:ressched_client" ]
-    defines += [ "RES_SCHED_ENABLE" ]
-  }
-
-  subsystem_name = "graphic"
-
-  cflags = [
-    "-Wall",
-    "-Werror",
-    "-g3",
-    "-Dprivate=public",
-    "-Dprotected=public",
-  ]
-}
-
 ##############################  RSScreenPreprocessorTest  ##################################
 ohos_unittest("RSScreenPreprocessorTest") {
   module_out_path = module_output_path
-
+ 
   sources = [
     "../pipeline/mock/mock_hdi_device.cpp",
     "rs_screen_preprocessor_test.cpp",
   ]
-
+ 
   include_dirs = [
     "$graphic_2d_root/rosen/modules/render_service",
     "$graphic_2d_root/rosen/modules/render_service/core",
@@ -269,7 +279,7 @@ ohos_unittest("RSScreenPreprocessorTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction/command",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/connection",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection/zidl",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection/zidl",
     "$graphic_2d_root/rosen/modules/render_service_base/include",
@@ -282,10 +292,9 @@ ohos_unittest("RSScreenPreprocessorTest") {
     "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/soft_vsync_manager",
     "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/utils",
     "$graphic_2d_root/rosen/modules/hyper_graphic_manager/frame_rate_vote",
-    "$graphic_2d_root/rosen/modules/render_service/vsync",
     "$graphic_2d_root/rosen/test/render_service/render_service/unittest/pipeline/mock",
   ]
-
+ 
   deps = [
     "$graphic_2d_root/rosen/modules/composer:libcomposer",
     "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
@@ -295,7 +304,7 @@ ohos_unittest("RSScreenPreprocessorTest") {
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
   ]
-
+ 
   external_deps = [
     "accessibility:accessibilityconfig",
     "c_utils:utils",
@@ -307,26 +316,26 @@ ohos_unittest("RSScreenPreprocessorTest") {
     "samgr:samgr_proxy",
     "hisysevent:libhisysevent",
   ]
-
+ 
   # Add memmgr client dependency when memory manager integration is enabled so
   # headers like app_state_subscriber.h are available to unit tests.
   if (use_memmgr_plugin || use_memmgr) {
     external_deps += [ "memmgr:memmgrclient" ]
   }
-
+ 
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
     defines = [ "RS_SUBSCRIBE_SENSOR_ENABLE" ]
   }
-
+ 
   if (defined(global_parts_info) &&
       defined(global_parts_info.resourceschedule_resource_schedule_service)) {
     external_deps += [ "resource_schedule_service:ressched_client" ]
     defines += [ "RES_SCHED_ENABLE" ]
   }
-
+ 
   subsystem_name = "graphic"
-
+ 
   cflags = [
     "-Wall",
     "-Werror",
@@ -339,11 +348,11 @@ ohos_unittest("RSScreenPreprocessorTest") {
 ##############################  RSFoldScreenManagerTest  ##################################
 ohos_unittest("RSFoldScreenManagerTest") {
   module_out_path = module_output_path
-
+ 
   sources = [
     "rs_fold_screen_manager_test.cpp",
   ]
-
+ 
   include_dirs = [
     "$graphic_2d_root/rosen/modules/render_service",
     "$graphic_2d_root/rosen/modules/render_service/core",
@@ -354,7 +363,7 @@ ohos_unittest("RSFoldScreenManagerTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction/command",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/connection",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection/zidl",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection/zidl",
     "$graphic_2d_root/rosen/modules/render_service_base/include",
@@ -368,7 +377,7 @@ ohos_unittest("RSFoldScreenManagerTest") {
     "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/utils",
     "$graphic_2d_root/rosen/modules/hyper_graphic_manager/frame_rate_vote",
   ]
-
+ 
   deps = [
     "$graphic_2d_root/rosen/modules/composer:libcomposer",
     "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
@@ -378,7 +387,7 @@ ohos_unittest("RSFoldScreenManagerTest") {
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
   ]
-
+ 
   external_deps = [
     "accessibility:accessibilityconfig",
     "c_utils:utils",
@@ -390,26 +399,26 @@ ohos_unittest("RSFoldScreenManagerTest") {
     "samgr:samgr_proxy",
     "hisysevent:libhisysevent",
   ]
-
+ 
   # Add memmgr client dependency when memory manager integration is enabled so
   # headers like app_state_subscriber.h are available to unit tests.
   if (use_memmgr_plugin || use_memmgr) {
     external_deps += [ "memmgr:memmgrclient" ]
   }
-
+ 
   if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
     external_deps += [ "sensor:sensor_interface_native" ]
     defines = [ "RS_SUBSCRIBE_SENSOR_ENABLE" ]
   }
-
+ 
   if (defined(global_parts_info) &&
       defined(global_parts_info.resourceschedule_resource_schedule_service)) {
     external_deps += [ "resource_schedule_service:ressched_client" ]
     defines += [ "RES_SCHED_ENABLE" ]
   }
-
+ 
   subsystem_name = "graphic"
-
+ 
   cflags = [
     "-Wall",
     "-Werror",
@@ -478,7 +487,6 @@ ohos_unittest("RSScreenTest") {
     cfi_cross_dso = true
     debug = true
   }
-
   sources = [
     "../pipeline/mock/mock_hdi_device.cpp",
     "../pipeline/mock/mock_rs_luminance_control.cpp",
@@ -503,7 +511,7 @@ ohos_unittest("RSScreenTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend",
+    "$graphic_2d_root/rosen/modules/render_service",
     "$graphic_2d_root/rosen/modules/render_service/main",
     "$graphic_2d_root/rosen/modules/render_service/main/render_server",
     "$graphic_2d_root/rosen/modules/render_service/main/render_server/transaction/zidl",
@@ -511,14 +519,13 @@ ohos_unittest("RSScreenTest") {
     "$graphic_2d_root/rosen/modules/render_service/main/render_process",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/layer",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/connection",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/layer_backend",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/pipeline",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/render_layer",
+    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/layer_backend",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/pipeline",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/render_layer",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_base/transaction",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction/command",
-    "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection/zidl",
     "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection/zidl",
     "$graphic_2d_root/rosen/modules/render_service/screen_manager",
     "$graphic_2d_root/rosen/modules/render_service/screen_manager/callback",
@@ -560,32 +567,7 @@ ohos_unittest("RSScreenTest") {
 ###############################################################################
 config("screen_manager_test") {
   #visibility = [ ":*" ]
-  include_dirs = [
-  "$graphic_2d_root/rosen/modules/render_service/core",
-  "$graphic_2d_root/rosen/modules/render_service_base/src",
-  "$graphic_2d_root/rosen/modules/render_service_client/core",
-  "$graphic_2d_root/rosen/include",
-  "$graphic_2d_root/rosen/test/include",
-  "$graphic_2d_root/rosen/test/render_service/render_service/unittest/pipeline/mock",
-  "$graphic_2d_root/rosen/modules/render_service/main",
-  "$graphic_2d_root/rosen/modules/render_service/main/render_server",
-  "$graphic_2d_root/rosen/modules/render_service/main/render_server/transaction/zidl",
-  "$graphic_2d_root/rosen/modules/render_service/main/render_process/transaction/zidl",
-  "$graphic_2d_root/rosen/modules/render_service/main/render_process",
-  "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/layer",
-  "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
-  "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection",
-  "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend",
-  "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/layer_backend",
-  "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/pipeline",
-  "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/render_layer",
-  "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction",
-  "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/connection/zidl",
-  "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection/zidl",
-  "$graphic_2d_root/rosen/modules/render_servic", 
-  "$graphic_2d_root/rosen/modules/render_service/screen_manager",
-  "$graphic_2d_root/rosen/modules/render_service/screen_manager/callback",
-  ]
+  include_dirs = [ "$graphic_2d_root/rosen/modules/render_service/core" ]
 }
 
 ###############################################################################
@@ -603,22 +585,50 @@ config("screen_test") {
 ##############################  DemoGetScreenCapabilityTest  ##################################
 ohos_unittest("DemoGetScreenCapabilityTest") {
   module_out_path = module_output_path
-
+ 
   sources = [ "demo_get_screen_capability.cpp" ]
-
+ 
   include_dirs = [
     "$graphic_2d_root/rosen/modules/render_service_client/core/transaction",
     "$graphic_2d_root/rosen/modules/render_service_base/include/screen_manager",
   ]
-
+ 
   deps = [
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
   ]
-
+ 
   part_name = "graphic_2d"
   subsystem_name = "graphic"
+ 
+  cflags = [
+    "-Wall",
+    "-Werror",
+    "-g3",
+    "-Dprivate=public",
+    "-Dprotected=public",
+  ]
+}
 
+##############################  DemoDisplayVCPFeatureTest  ##################################
+ohos_unittest("DemoDisplayVCPFeatureTest") {
+  module_out_path = module_output_path
+ 
+  sources = [ "demo_display_vcp_feature.cpp" ]
+ 
+  include_dirs = [
+    "$graphic_2d_root/rosen/modules/render_service_client/core/transaction",
+    "$graphic_2d_root/rosen/modules/render_service_base/include/screen_manager",
+  ]
+ 
+  deps = [
+    "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
+    "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
+  ]
+ 
+  part_name = "graphic_2d"
+  subsystem_name = "graphic"
+ 
   cflags = [
     "-Wall",
     "-Werror",
