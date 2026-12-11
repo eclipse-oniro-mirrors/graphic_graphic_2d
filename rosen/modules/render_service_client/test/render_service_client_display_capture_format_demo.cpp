@@ -689,6 +689,7 @@ int main(int argc, char* argv[])
         usleep(POLL_INTERVAL_US);
         waitedMs += POLL_INTERVAL_MS;
     }
+    usleep(200000);
     RemoveVirtualScreen(source.virtualScreenId);
     if (!callback->IsDone()) {
         cout << "timeout waiting capture callback, capture may be rejected (check CAPTURE_SCREEN permission)" << endl;
