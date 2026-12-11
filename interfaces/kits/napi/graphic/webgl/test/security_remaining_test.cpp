@@ -1,34 +1,23 @@
-#!/usr/bin/env python3
-# Copyright (c) 2026 Huawei Device Co., Ltd.
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
+/*
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
-"""Run selected production validation/deletion bodies with controlled GL boundaries.
+#include "security_test_support.h"
 
-Fixtures provide native handles and GL/NAPI boundary results, not copies of the
-validation algorithms. This is a host regression test, not a GPU/JS integration test.
-"""
-
-import argparse
-import os
-from pathlib import Path
-import re
-import subprocess
-import tempfile
-
-from security_regression_test import extract
-
-
-FIXTURES = r"""
+namespace {
+using namespace WebGLSecurityTest;
+const char* const FIXTURES = R"TEST(
 #include <cassert>
 #include <cmath>
 #include <cstdint>
@@ -99,9 +88,9 @@ struct WebGL2RenderingContextImpl : WebGLRenderingContextBaseImpl {
     napi_value DeleteTransformFeedback(napi_env, napi_value);
     napi_value GetVersionString(napi_env, GLenum, const char*);
 };
-"""
+)TEST";
 
-TESTS = r"""
+const char* const TESTS = R"TEST(
 void TestReusedNames()
 {
     WebGLRenderingContextBaseImpl context;
@@ -201,57 +190,65 @@ int main()
     TestNullVersion();
     return 0;
 }
-"""
+)TEST";
 
-
-def production_bodies(module):
-    sources = {
-        "src/webgl_rendering_context_base_impl.cpp": [
-            "WebGLBuffer* WebGLRenderingContextBaseImpl::GetValidBuffer(",
-            "WebGLRenderbuffer* WebGLRenderingContextBaseImpl::GetValidRenderBuffer(",
-            "GLenum WebGLRenderingContextBaseImpl::GetError_(",
-            "template<class T>\nbool IsTextureParameterEnum(",
-            "template<class T>\nGLenum CheckTextureParameterValue(",
-        ],
-        "src/webgl2_rendering_context_impl.cpp": [
-            "napi_value WebGL2RenderingContextImpl::DeleteTransformFeedback(",
-            "static GLenum CheckClientWaitSyncArguments(",
-        ],
-        "src/webgl_rendering_context_base.cpp": [
-            "static bool IsStencilOperation(", "static bool IsValidLineWidth(", "static GLfloat ToGLLineWidth(",
-        ],
-        "src/webgl2_rendering_context_base.cpp": ["static bool CheckClientWaitSyncFlags("],
-        "src/webgl2_rendering_context_override.cpp": [
-            "static bool GetTextureUnitBinding(",
-            "napi_value WebGL2RenderingContextImpl::GetVersionString(",
-        ],
+void AppendBodies(std::string& result, const std::filesystem::path& file, std::initializer_list<const char*> markers)
+{
+    auto source = Read(file);
+    for (const auto* marker : markers) {
+        result += Extract(source, marker) + "\n";
     }
-    return [extract((module / name).read_text(), marker)
-            for name, markers in sources.items() for marker in markers]
+}
 
+std::string ProductionBodies(const std::filesystem::path& module)
+{
+    std::string result;
+    AppendBodies(result, module / "src/webgl_rendering_context_base_impl.cpp",
+        { "WebGLBuffer* WebGLRenderingContextBaseImpl::GetValidBuffer(",
+            "WebGLRenderbuffer* WebGLRenderingContextBaseImpl::GetValidRenderBuffer(",
+            "GLenum WebGLRenderingContextBaseImpl::GetError_(", "template<class T>\nbool IsTextureParameterEnum(",
+            "template<class T>\nGLenum CheckTextureParameterValue(" });
+    AppendBodies(result, module / "src/webgl2_rendering_context_impl.cpp",
+        { "napi_value WebGL2RenderingContextImpl::DeleteTransformFeedback(",
+            "static GLenum CheckClientWaitSyncArguments(" });
+    AppendBodies(result, module / "src/webgl_rendering_context_base.cpp",
+        { "static bool IsStencilOperation(", "static bool IsValidLineWidth(", "static GLfloat ToGLLineWidth(" });
+    AppendBodies(result, module / "src/webgl2_rendering_context_base.cpp", { "static bool CheckClientWaitSyncFlags(" });
+    AppendBodies(result, module / "src/webgl2_rendering_context_override.cpp",
+        { "static bool GetTextureUnitBinding(", "napi_value WebGL2RenderingContextImpl::GetVersionString(" });
+    return result;
+}
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cxx", default="c++")
-    parser.add_argument("--include-dir", action="append", default=[])
-    args = parser.parse_args()
-    module = Path(__file__).resolve().parents[1]
-    header = (module / "include/context/webgl2_rendering_context_impl.h").read_text()
-    declaration = re.search(r"static constexpr GLint64 MAX_CLIENT_WAIT_TIMEOUT_NS = [^;]+;", header).group()
-    source = "\n\n".join([FIXTURES.replace("/*MAX_WAIT_DECL*/", declaration), *production_bodies(module), TESTS])
-    with tempfile.TemporaryDirectory(prefix="webgl-remaining-") as directory:
-        harness = Path(directory) / "regression.cpp"
-        harness.write_text(source, encoding="utf-8")
-        executable = Path(directory) / "regression"
-        command = [args.cxx, "-std=c++17", "-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
-        command += [f"-I{path}" for path in args.include_dir] + [str(harness), "-o", str(executable)]
-        subprocess.run(command, check=True)
-        environment = os.environ.copy()
-        environment["ASAN_OPTIONS"] = "detect_leaks=1:halt_on_error=1"
-        environment["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
-        subprocess.run([str(executable)], check=True, env=environment)
-    print("PASS: 7 remaining-alert production-body groups (ASan/UBSan/leak checking)")
+std::string TimeoutDeclaration(const std::filesystem::path& module)
+{
+    auto header = Read(module / "include/context/webgl2_rendering_context_impl.h");
+    auto start = header.find("static constexpr GLint64 MAX_CLIENT_WAIT_TIMEOUT_NS = ");
+    auto end = header.find(';', start);
+    if (start == std::string::npos || end == std::string::npos) {
+        throw std::runtime_error("Missing client wait limit declaration");
+    }
+    return header.substr(start, end - start + 1);
+}
+} // namespace
 
-
-if __name__ == "__main__":
-    main()
+int main(int argc, char** argv)
+{
+    constexpr int MIN_ARGUMENTS = 3;
+    if (argc < MIN_ARGUMENTS) {
+        std::fprintf(stderr, "Usage: %s <webgl-module-directory> <c++-compiler> [include-directory ...]\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+    try {
+        std::filesystem::path module(argv[1]);
+        std::string fixtures = FIXTURES;
+        Replace(fixtures, "/*MAX_WAIT_DECL*/", TimeoutDeclaration(module));
+        int result = RunHarness(fixtures + ProductionBodies(module) + TESTS, argc, argv);
+        if (result == EXIT_SUCCESS) {
+            std::puts("PASS: 7 production-body groups (ASan/UBSan/leak checking)");
+        }
+        return result;
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "%s\n", error.what());
+        return EXIT_FAILURE;
+    }
+}

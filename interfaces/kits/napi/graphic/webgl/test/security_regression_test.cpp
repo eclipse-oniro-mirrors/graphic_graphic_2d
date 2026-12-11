@@ -1,33 +1,23 @@
-#!/usr/bin/env python3
-# Copyright (c) 2026 Huawei Device Co., Ltd.
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
+/*
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
-"""Check production helper bodies by constant evaluation or host execution.
+#include "security_test_support.h"
 
-Only dependency fixtures and test inputs are supplied here. Function bodies are
-read from the current checkout, never reimplemented. constexpr/storage qualifiers
-are adapted only in the temporary harness. This does not execute a GL driver,
-NAPI, or the device application and is not a replacement for product tests.
-"""
-
-import argparse
-import os
-from pathlib import Path
-import subprocess
-import tempfile
-
-
-FIXTURES = r"""
+namespace {
+using namespace WebGLSecurityTest;
+const char* const FIXTURES = R"TEST(
 #include <algorithm>
 #include <cstdint>
 #include <string>
@@ -65,9 +55,9 @@ struct WebGLProgram {
     constexpr bool AttachShader(uint32_t, uint32_t);
     constexpr bool DetachShader(uint32_t, uint32_t);
 };
-"""
+)TEST";
 
-UPLOAD_TESTS = r"""
+const char* const UPLOAD_TESTS = R"TEST(
 constexpr GLenum Upload(size_t bytes, bool tight = false, GLenum type = GL_UNSIGNED_BYTE)
 {
     WebGLRenderingContextBaseImpl impl;
@@ -115,9 +105,9 @@ constexpr bool InvalidUpload()
     return impl.CheckImageSourceUnpackData(arg, {SIZE_MAX}, false) == GL_INVALID_OPERATION;
 }
 static_assert(InvalidUpload(), "negative sizes, PBO confusion and overflow must fail");
-"""
+)TEST";
 
-STATE_TESTS = r"""
+const char* const STATE_TESTS = R"TEST(
 constexpr bool ShaderState()
 {
     WebGLProgram program;
@@ -149,9 +139,9 @@ constexpr bool CompressedErrors()
     return impl.CheckCompressedTexData(arg, 16) == GL_NO_ERROR;
 }
 static_assert(CompressedErrors(), "compressed size failures must carry an error");
-"""
+)TEST";
 
-RUNTIME_CHECKS = r"""
+const char* const RUNTIME_CHECKS = R"TEST(
 #include <cstdio>
 #include <cstdlib>
 #define TEST_NAME_IMPL(n) runtime_check_##n
@@ -165,96 +155,63 @@ RUNTIME_CHECKS = r"""
         return true; \
     }()
 int main() { return 0; }
-"""
+)TEST";
 
+std::string HelperBodies(const std::filesystem::path& module)
+{
+    auto draw = Read(module / "src/webgl_rendering_context_draw.cpp");
+    std::string result;
+    for (const auto* name :
+        { "CompressedBlockFormat", "CompressedPvrtcFormat", "PixelUnpackLayout", "PixelUnpackState" }) {
+        result += Extract(draw, "struct " + std::string(name)) + ";\n";
+    }
+    for (const auto* marker :
+        { "bool CheckedAdd(", "bool CheckedMultiply(", "bool GetPixelBytes(", "bool ComputeBlockBytes(",
+            "bool ComputePvrtcBytes(", "bool ComputeCompressedSliceBytes(", "bool ComputeCompressedBytesRequired(",
+            "GLenum BuildPixelUnpackLayout(", "bool ComputePixelUnpackSkipBytes(", "bool AddPixelUnpackDataBytes(",
+            "GLenum WebGLRenderingContextBaseImpl::CheckImageSourceUnpackData(",
+            "GLenum WebGLRenderingContextBaseImpl::CheckCompressedTexData(" }) {
+        result += "constexpr " + Extract(draw, marker) + "\n";
+    }
+    auto base = Read(module / "src/webgl_rendering_context_base_impl.cpp");
+    auto count = Extract(base, "uint32_t WebGLRenderingContextBaseImpl::GetFormatComponentCount(");
+    Replace(count, "static constexpr", "constexpr");
+    return "constexpr " + count + "\n" + result;
+}
 
-def extract(source, marker):
-    start = source.index(marker)
-    opening = source.index("{", start)
-    depth = 0
-    for end in range(opening, len(source)):
-        depth += (source[end] == "{") - (source[end] == "}")
-        if depth == 0:
-            return source[start:end + 1]
-    raise ValueError(f"Unclosed declaration: {marker}")
+std::string StateBodies(const std::filesystem::path& module)
+{
+    auto program = Read(module / "src/webgl_program.cpp");
+    std::string result;
+    for (const auto* name : { "AttachShader", "DetachShader" }) {
+        result += "constexpr " + Extract(program, "bool WebGLProgram::" + std::string(name) + "(") + "\n";
+    }
+    auto basic = Read(module / "src/webgl_rendering_context_basic_base.cpp");
+    auto attr = Extract(basic, "string WebGLRenderingContextBasicBase::GetContextAttr(");
+    Replace(attr, "WebGLRenderingContextBasicBase::", "");
+    return result + "constexpr " + attr + "\n";
+}
+} // namespace
 
-
-def helper_bodies(module):
-    draw = (module / "src/webgl_rendering_context_draw.cpp").read_text()
-    structs = ["CompressedBlockFormat", "CompressedPvrtcFormat", "PixelUnpackLayout", "PixelUnpackState"]
-    result = [extract(draw, f"struct {name}") + ";" for name in structs]
-    functions = [
-        "bool CheckedAdd(", "bool CheckedMultiply(", "bool GetPixelBytes(",
-        "bool ComputeBlockBytes(", "bool ComputePvrtcBytes(",
-        "bool ComputeCompressedSliceBytes(", "bool ComputeCompressedBytesRequired(",
-        "GLenum BuildPixelUnpackLayout(", "bool ComputePixelUnpackSkipBytes(",
-        "bool AddPixelUnpackDataBytes(",
-        "GLenum WebGLRenderingContextBaseImpl::CheckImageSourceUnpackData(",
-        "GLenum WebGLRenderingContextBaseImpl::CheckCompressedTexData(",
-    ]
-    result += ["constexpr " + extract(draw, marker) for marker in functions]
-    base = (module / "src/webgl_rendering_context_base_impl.cpp").read_text()
-    count = extract(base, "uint32_t WebGLRenderingContextBaseImpl::GetFormatComponentCount(")
-    result.insert(0, "constexpr " + count.replace("static constexpr", "constexpr"))
-    return result
-
-
-def state_bodies(module):
-    program = (module / "src/webgl_program.cpp").read_text()
-    result = ["constexpr " + extract(program, f"bool WebGLProgram::{name}(")
-              for name in ("AttachShader", "DetachShader")]
-    basic = (module / "src/webgl_rendering_context_basic_base.cpp").read_text()
-    attr = extract(basic, "string WebGLRenderingContextBasicBase::GetContextAttr(")
-    result.append("constexpr " + attr.replace("WebGLRenderingContextBasicBase::", ""))
-    return result
-
-
-def run_harness(args, harness, executable):
-    if args.run_native:
-        command = [args.clang, "-std=c++20", "-g", "-O1", "-fsanitize=address,undefined",
-                   "-fno-omit-frame-pointer", f"--sysroot={args.sysroot}"]
-        command += [f"-I{path}" for path in args.include_dir]
-        command += [str(harness), "-o", str(executable)]
-    else:
-        command = [args.clang, f"--target={args.target}", f"--sysroot={args.sysroot}",
-                   "-std=c++20", "-fsyntax-only", str(harness)]
-    result = subprocess.run(command, check=False, capture_output=True, text=True)
-    if result.returncode == 0 and args.run_native:
-        environment = os.environ.copy()
-        environment["ASAN_OPTIONS"] = "detect_leaks=1:halt_on_error=1"
-        environment["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
-        result = subprocess.run([str(executable)], check=False, capture_output=True,
-                                text=True, env=environment)
-    if result.returncode:
-        print(result.stderr)
-    return result.returncode
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--clang", required=True)
-    parser.add_argument("--sysroot", required=True)
-    parser.add_argument("--target", default="aarch64-linux-ohos")
-    parser.add_argument("--run-native", action="store_true",
-                        help="Run assertions on the host with ASan, UBSan and leak checking")
-    parser.add_argument("--include-dir", action="append", default=[])
-    args = parser.parse_args()
-    module = Path(__file__).resolve().parents[1]
-    parts = [FIXTURES, *helper_bodies(module), *state_bodies(module), UPLOAD_TESTS, STATE_TESTS]
-    source = "\n\n".join(parts)
-    if args.run_native:
-        source = RUNTIME_CHECKS + source.replace("static_assert(", "RUNTIME_CHECK(")
-    with tempfile.TemporaryDirectory(prefix="webgl-security-") as directory:
-        harness = Path(directory) / "regression.cpp"
-        harness.write_text(source, encoding="utf-8")
-        result = run_harness(args, harness, Path(directory) / "regression")
-        if result:
-            return result
-    assertions = (UPLOAD_TESTS + STATE_TESTS).count("static_assert(")
-    mode = "native ASan/UBSan/leak checking" if args.run_native else args.target
-    print(f"PASS: {assertions} production-helper regression assertions ({mode})")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+int main(int argc, char** argv)
+{
+    constexpr int MIN_ARGUMENTS = 3;
+    if (argc < MIN_ARGUMENTS) {
+        std::fprintf(stderr, "Usage: %s <webgl-module-directory> <c++-compiler> [include-directory ...]\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+    try {
+        std::filesystem::path module(argv[1]);
+        std::string source =
+            std::string(FIXTURES) + HelperBodies(module) + StateBodies(module) + UPLOAD_TESTS + STATE_TESTS;
+        Replace(source, "static_assert(", "RUNTIME_CHECK(");
+        int result = RunHarness(std::string(RUNTIME_CHECKS) + source, argc, argv);
+        if (result == EXIT_SUCCESS) {
+            std::puts("PASS: 17 production-helper assertions (ASan/UBSan/leak checking)");
+        }
+        return result;
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "%s\n", error.what());
+        return EXIT_FAILURE;
+    }
+}
