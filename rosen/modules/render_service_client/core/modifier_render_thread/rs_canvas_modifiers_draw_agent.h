@@ -56,6 +56,8 @@ private:
 
     std::unique_ptr<RSCommand> SyncAndWait();
 
+    void MoveDrawableTo(NodeId nodeId, std::shared_ptr<RSCanvasModifiersDrawAgent> targetAgent);
+
     void WaitAllTasksFinish();
 
     void Destroy();
