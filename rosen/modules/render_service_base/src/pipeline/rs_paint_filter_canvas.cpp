@@ -1789,6 +1789,25 @@ bool RSPaintFilterCanvas::GetRecordDrawable() const
 {
     return recordDrawable_;
 }
+bool RSPaintFilterCanvas::HasBlender() const
+{
+    return !envStack_.empty() && envStack_.top().blender_ != nullptr;
+}
+
+bool RSPaintFilterCanvas::HasValidPen() const
+{
+#ifdef SKP_RECORDING_ENABLED
+    for (auto* item : pCanvasList_) {
+        if (item != nullptr && item->GetMutablePen().IsValid()) {
+            return true;
+        }
+    }
+    return false;
+#else
+    return canvas_ != nullptr && canvas_->GetMutablePen().IsValid();
+#endif
+}
+
 bool RSPaintFilterCanvas::HasOffscreenLayer() const
 {
     return envStack_.top().hasOffscreenLayer_;

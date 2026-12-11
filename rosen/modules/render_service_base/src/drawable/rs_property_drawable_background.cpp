@@ -135,6 +135,32 @@ void RSShadowDrawable::OnSync()
     needSync_ = false;
 }
 
+static bool CanSkipTransparentRadiusShadow(Drawing::Canvas* canvas, const Color& shadowColor)
+{
+    if (canvas == nullptr || shadowColor.GetAlpha() != 0) {
+        return false;
+    }
+    auto argb = Drawing::Color::ColorQuadSetARGB(
+        shadowColor.GetAlpha(), shadowColor.GetRed(), shadowColor.GetGreen(), shadowColor.GetBlue());
+    if (argb == Drawing::Color::COLOR_FOREGROUND || shadowColor.IsPlaceholder()) {
+        return false;
+    }
+    if (canvas->GetDrawingType() != Drawing::DrawingType::PAINT_FILTER) {
+        return false;
+    }
+    auto* paintFilterCanvas = static_cast<RSPaintFilterCanvas*>(canvas);
+    if (paintFilterCanvas->HasBlender() || paintFilterCanvas->HasValidPen()) {
+        return false;
+    }
+    auto stencilVal = canvas->GetStencilVal();
+    if (stencilVal > 0) {
+        --stencilVal;
+    }
+    bool usesStencil =
+        stencilVal > Drawing::Canvas::INVALID_STENCIL_VAL && stencilVal < canvas->GetMaxStencilVal();
+    return !usesStencil;
+}
+
 void RSShadowDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
 {
     if (geContainer_) {
@@ -166,6 +192,9 @@ void RSShadowDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect
         return;
     }
     if (ROSEN_GNE(radius_, 0.f)) {
+        if (CanSkipTransparentRadiusShadow(canvas, shadowColor)) {
+            return;
+        }
         RSPropertyDrawableUtils::DrawShadowMaskFilter(canvas, path, offsetX_, offsetY_,
             radius_, isFilled_, shadowColor);
         return;
