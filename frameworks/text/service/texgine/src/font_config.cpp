@@ -88,7 +88,7 @@ char* FontConfig::GetFileData(const char* fname, int& size)
             return nullptr;
         }
 #else
-            memset(data, 0, size);
+        memset(data, 0, size);
 #endif
         (void)fread(data, size, 1, fp);
         fclose(fp);
@@ -121,7 +121,7 @@ int FontConfig::ParseFont(const cJSON* root)
         return FAILED;
     }
     int size = cJSON_GetArraySize(filters);
-    for (int i = 0; i < size;i++) {
+    for (int i = 0; i < size; i++) {
         cJSON* item = cJSON_GetArrayItem(filters, i);
         if (cJSON_IsString(item)) {
             fontSet_.emplace_back(rootPath_ + std::string(item->valuestring));
