@@ -127,5 +127,6 @@ group("test") {
   deps = [
     "hdi_backend/test:test",
     "vsync/test:test",
+    "native_vsync/test:test",
   ]
 }
