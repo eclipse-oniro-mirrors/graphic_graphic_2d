@@ -44,7 +44,6 @@ namespace OHOS {
 namespace Rosen {
 namespace {
 constexpr int32_t SOFT_VSYNC_PERIOD = 16;
-constexpr int32_t ERRNO_EAGAIN = -1;
 constexpr int32_t ERRNO_OTHER = -2;
 constexpr int32_t THREAD_PRIORTY = -6;
 constexpr int32_t SCHED_PRIORITY = 2;
@@ -57,7 +56,6 @@ constexpr uint32_t MAX_VSYNC_QUEUE_SIZE = 30;
 constexpr int32_t MAX_PID = 65536;
 constexpr int32_t ONE_SECOND = 1000000000;
 constexpr int64_t JITTER_TOLERANCE_NS = 1000000;
-constexpr uint64_t FAIL_POST_VSYNC_LOG_INTERVAL = 100;
 }
 
 VSyncConnection::VSyncConnectionDeathRecipient::VSyncConnectionDeathRecipient(
@@ -236,11 +234,12 @@ int32_t VSyncConnection::PostEvent(int64_t now, int64_t period, int64_t vsyncCou
         }
     } else {
         ScopedBytrace failed("failed");
-        // check the interval before increasing, so the initial zero counter also hits the log branch
-        if (info_.failPostVSyncCount_ % FAIL_POST_VSYNC_LOG_INTERVAL == 0) {
-            VLOGW("Post vsync failed " VPUBU64 " times, pid:%{public}d", info_.failPostVSyncCount_ + 1, proxyPid_);
-        }
         info_.failPostVSyncCount_++;
+        // log the first failure and every FAIL_POST_VSYNC_LOG_INTERVAL-th failure
+        if (info_.failPostVSyncCount_ == 1 ||
+            info_.failPostVSyncCount_ % FAIL_POST_VSYNC_LOG_INTERVAL == 0) {
+            VLOGW("Post vsync failed " VPUBU64 " times, pid:%{public}d", info_.failPostVSyncCount_, proxyPid_);
+        }
     }
     return ret;
 }

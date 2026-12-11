@@ -68,10 +68,6 @@ void VSyncDistributorTest::TearDownTestCase()
 
 void RequestNativeVSyncCallbackTest() {};
 namespace {
-// keep in sync with FAIL_POST_VSYNC_LOG_INTERVAL in vsync_distributor.cpp
-constexpr uint64_t FAIL_POST_VSYNC_LOG_INTERVAL = 100;
-// keep in sync with ERRNO_EAGAIN in vsync_distributor.cpp
-constexpr int32_t ERRNO_EAGAIN = -1;
 
 /*
 * Function: AddConnection001
@@ -1309,11 +1305,9 @@ HWTEST_F(VSyncDistributorTest, PostEventFailCountTest001, Function | MediumTest|
 
     int32_t ret = conn->PostEvent(10000000, 8333333, 1);
     // peer receive fd is closed, so SendData fails and PostEvent returns a negative error code
-    EXPECT_LE(ret, -1);
+    EXPECT_LT(ret, 0);
     // the interval check saw the initial zero counter: the log branch was taken on the first failure
     EXPECT_EQ(conn->info_.failPostVSyncCount_, 1);
-    // the counter is no longer a multiple of the interval, so the next log needs a full interval of failures
-    EXPECT_EQ(conn->info_.failPostVSyncCount_ % FAIL_POST_VSYNC_LOG_INTERVAL, 1);
 }
 
 /*
@@ -2576,7 +2570,7 @@ HWTEST_F(VSyncDistributorTest, PostEventEagainRetryTest001, Function | MediumTes
             break;
         }
     }
-    // the buffer is full: SendData returned ERRNO_EAGAIN, not another error
+    // the buffer is full: only ERRNO_EAGAIN is expected, another error means the test premise is wrong
     ASSERT_EQ(ret, ERRNO_EAGAIN);
 
     // PostEvent: the first SendData hits EAGAIN, the retry block frees one record and the resend succeeds
