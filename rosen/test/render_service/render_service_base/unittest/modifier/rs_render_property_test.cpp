@@ -2791,7 +2791,6 @@ HWTEST_F(RSRenderPropertyTest, RSImageGetSize_NullptrAndNotNull, TestSize.Level1
 
 namespace {
 constexpr float FIELD_SIZE = 100.f;
-constexpr float FIELD_CENTER = 50.f;
 constexpr float FIELD_QUERY_OFFSET = 25.f;
 constexpr float NOISE_FREQUENCY = 1.f;
 constexpr float NOISE_AMPLITUDE = 1.f;
@@ -2809,7 +2808,7 @@ constexpr size_t FLOATS_PER_POINT = 2;
 std::shared_ptr<ParticleNoiseField> MakeNoiseField()
 {
     // center (0,0) + size (100,100): the region is (-50,50) x [-50,50), so FIELD_QUERY_OFFSET
-    // is strictly inside while (FIELD_CENTER, FIELD_CENTER) lies exactly on the right edge.
+    // is strictly inside while (FIELD_SIZE * 0.5, FIELD_SIZE * 0.5) lies exactly on the right edge.
     return std::make_shared<ParticleNoiseField>(1, ShapeType::RECT, Vector2f(FIELD_SIZE, FIELD_SIZE),
         Vector2f(0.f, 0.f), 0, NOISE_SCALE, NOISE_FREQUENCY, NOISE_AMPLITUDE);
 }
