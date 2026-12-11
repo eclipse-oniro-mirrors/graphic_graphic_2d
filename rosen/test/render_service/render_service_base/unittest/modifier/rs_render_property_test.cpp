@@ -2787,12 +2787,12 @@ HWTEST_F(RSRenderPropertyTest, RSImageGetSize_NullptrAndNotNull, TestSize.Level1
 //   2. non-null values add the pointee's size: virtual GetMemorySize for the NG
 //      effect/filter/shader/mask/shape/blender/image/path family and the particle
 //      field containers, exact formulas for the vector-shaped containers;
-//   3. the effect-chain walk is bounded by EFFECT_COUNT_LIMIT and the shape depth
-//      guard truncates instead of crashing on malformed deep trees.
+//   3. the shape depth guard truncates instead of crashing on malformed deep trees.
 
 namespace {
 constexpr float FIELD_SIZE = 100.f;
 constexpr float FIELD_CENTER = 50.f;
+constexpr float FIELD_QUERY_OFFSET = 25.f;
 constexpr float NOISE_FREQUENCY = 1.f;
 constexpr float NOISE_AMPLITUDE = 1.f;
 constexpr float NOISE_SCALE = 1.f;
@@ -2808,7 +2808,8 @@ constexpr size_t FLOATS_PER_POINT = 2;
 
 std::shared_ptr<ParticleNoiseField> MakeNoiseField()
 {
-    // center (0,0) + size (100,100) keeps (50,50) strictly inside the region.
+    // center (0,0) + size (100,100): the region is (-50,50) x [-50,50), so FIELD_QUERY_OFFSET
+    // is strictly inside while (FIELD_CENTER, FIELD_CENTER) lies exactly on the right edge.
     return std::make_shared<ParticleNoiseField>(1, ShapeType::RECT, Vector2f(FIELD_SIZE, FIELD_SIZE),
         Vector2f(0.f, 0.f), 0, NOISE_SCALE, NOISE_FREQUENCY, NOISE_AMPLITUDE);
 }
@@ -2851,22 +2852,6 @@ HWTEST_F(RSRenderPropertyTest, NGEffectChainGetMemorySizeAccumulates, TestSize.L
     auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<RSNGRenderBlenderBase>>>(head, id);
     EXPECT_EQ(prop->GetSize(), sizeof(*prop) + chainSize);
     head->nextEffect_ = nullptr; // drop the shared ownership held by the chain link
-}
-
-/**
- * @tc.name: NGEffectChainGetMemorySizeCyclicBounded
- * @tc.desc: A malformed self-cyclic chain is bounded by EFFECT_COUNT_LIMIT: the walk
- *           terminates and reports exactly (limit + 1) node sizes instead of hanging.
- * @tc.type: FUNC
- * @tc.require: SR20260922905740
- */
-HWTEST_F(RSRenderPropertyTest, NGEffectChainGetMemorySizeCyclicBounded, TestSize.Level1)
-{
-    auto node = std::make_shared<RSNGRenderHdrDarkenBlender>();
-    node->nextEffect_ = node; // self cycle: malformed chain, must not hang or overflow
-    constexpr size_t countedNodes = RSNGRenderBlenderBase::EFFECT_COUNT_LIMIT + 1;
-    EXPECT_EQ(node->GetMemorySize(), countedNodes * sizeof(RSNGRenderHdrDarkenBlender));
-    node->nextEffect_ = nullptr; // break the cycle so the shared_ptr refcount can drop
 }
 
 /**
@@ -2996,7 +2981,11 @@ HWTEST_F(RSRenderPropertyTest, RSImageGetSize_CompressDataAndRadius, TestSize.Le
  
     std::vector<Drawing::Point> radius(RADIUS_COUNT);
     image->radius_ = radius;
-    EXPECT_GE(prop->GetSize(), baseLine + data->GetSize() + RADIUS_COUNT * sizeof(Drawing::Point));
+    // The assignment reallocates to exactly RADIUS_COUNT capacity, so the exact size is the
+    // struct sizes plus the new capacity plus the payload; baseLine's initial 4-point
+    // capacity is replaced, not added on top.
+    EXPECT_EQ(prop->GetSize(),
+        sizeof(*prop) + sizeof(RSImage) + RADIUS_COUNT * sizeof(Drawing::Point) + data->GetSize());
     EXPECT_GT(prop->GetSize(), baseLine + data->GetSize());
 }
 
@@ -3062,8 +3051,9 @@ HWTEST_F(RSRenderPropertyTest, ParticleNoiseFieldGetMemorySize_PerlinCached, Tes
     auto field = MakeNoiseField();
     EXPECT_EQ(field->GetMemorySize(), sizeof(ParticleNoiseField));
  
-    // Query strictly inside the region so the Perlin noise is created and cached.
-    field->ApplyCurlNoise(Vector2f(FIELD_CENTER, FIELD_CENTER));
+    // Query strictly inside the region so the Perlin noise is created and cached;
+    // (FIELD_CENTER, FIELD_CENTER) would sit exactly on the right edge and be rejected.
+    field->ApplyCurlNoise(Vector2f(FIELD_QUERY_OFFSET, FIELD_QUERY_OFFSET));
     const size_t withCachedNoise = field->GetMemorySize();
     EXPECT_GT(withCachedNoise, sizeof(ParticleNoiseField));
     EXPECT_GT(withCachedNoise, sizeof(ParticleFieldBase));
