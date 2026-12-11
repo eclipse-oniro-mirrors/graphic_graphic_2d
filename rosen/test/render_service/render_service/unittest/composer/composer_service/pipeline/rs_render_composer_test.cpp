@@ -72,7 +72,6 @@ using namespace testing::ext;
 
 namespace OHOS {
 namespace Rosen {
-constexpr int32_t MAX_SETRATE_RETRY_COUNT = 20;
 
 class TunnelLayerParamTestAccess : public TunnelLayerParam {
 public:

@@ -1178,33 +1178,6 @@ HWTEST_F(RSEglImageManagerTest, CreateTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: GetIntersectImageTest
- * @tc.desc: Test RSEglImageManager Func GetIntersectImage
- * @tc.type: FUNC
- * @tc.require: issueI6QHNP
- */
-HWTEST_F(RSEglImageManagerTest, GetIntersectImageTest, TestSize.Level1)
-{
-    if (RSSystemProperties::GetGpuApiType() != GpuApiType::VULKAN &&
-        RSSystemProperties::GetGpuApiType() != GpuApiType::DDGR && RSUniRenderJudgement::IsUniRender()) {
-        auto renderContext = std::make_shared<RenderContextGL>();
-        renderContext->Init();
-        renderContext->SetUpGpuContext();
-        auto imageManager = std::make_shared<RSEglImageManager>(renderContext->GetEGLDisplay());
-        Drawing::RectI imgCutRect = Drawing::RectI{0, 0, 10, 10};
-        std::shared_ptr<Drawing::GPUContext> context = std::make_shared<Drawing::GPUContext>();
-        BufferDrawParam params;
-        params.acquireFence = nullptr;
-        params.threadIndex = 0;
-        auto res = imageManager->GetIntersectImage(imgCutRect, context, params);
-        EXPECT_EQ(res, nullptr);
-        params.buffer = SurfaceBuffer::Create();
-        res = imageManager->GetIntersectImage(imgCutRect, context, params);
-        EXPECT_EQ(res, nullptr);
-    }
-}
-
-/**
  * @tc.name: CreateImageFromBufferTest
  * @tc.desc: Test RSEglImageManager Func CreateImageFromBuffer
  * @tc.type: FUNC

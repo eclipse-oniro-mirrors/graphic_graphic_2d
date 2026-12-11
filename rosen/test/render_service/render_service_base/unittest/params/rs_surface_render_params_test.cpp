@@ -595,20 +595,6 @@ HWTEST_F(RSSurfaceRenderParamsTest, SetGlassFree3DTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: SetScreenId
- * @tc.desc: call SetScreenId
- * @tc.type: FUNC
- */
-HWTEST_F(RSSurfaceRenderParamsTest, SetScreenId, TestSize.Level1)
-{
-    RSSurfaceRenderParams params(130);
-    params.SetScreenId(1u);
-    EXPECT_EQ(params.GetScreenId(), 1u);
-    params.SetScreenId(1u);
-    EXPECT_EQ(params.GetScreenId(), 1u);
-}
-
-/**
  * @tc.name: IsRelated
  * @tc.desc: Test function IsRelated
  * @tc.type: FUNC

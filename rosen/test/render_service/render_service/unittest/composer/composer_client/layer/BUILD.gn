@@ -260,8 +260,6 @@ ohos_unittest("RSSurfaceSolidFilledColorLayerTest") {
 
   external_deps = [
     "c_utils:utils",
-    "egl:libGlES",
-    "opengles:libGLES",
     "eventhandler:libeventhandler",
     "googletest:gmock_main",
     "googletest:gtest_main",
