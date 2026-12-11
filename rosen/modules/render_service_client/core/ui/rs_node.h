@@ -2027,7 +2027,7 @@ public:
      *
      * @param rsUIContext A shared pointer to the RSUIContext object.
      */
-    void SetRSUIContext(std::shared_ptr<RSUIContext> rsUIContext);
+    virtual void SetRSUIContext(std::shared_ptr<RSUIContext> rsUIContext);
 
     /**
      * @brief Sets whether to skip check in multi-instance.
