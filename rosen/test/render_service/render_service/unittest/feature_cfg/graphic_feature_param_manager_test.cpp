@@ -98,5 +98,27 @@ HWTEST_F(GraphicFeatureParamManagerTest, VectorlengthTest, Function | SmallTest 
     ASSERT_EQ(static_cast<size_t>(FeatureModule::ENUM_LENGTH), std::size(FEATURE_CONFIGS));
     ASSERT_EQ(static_cast<size_t>(FeatureModule::ENUM_LENGTH), std::size(FEATURE_MODULES));
 }
+
+/**
+ * @tc.name: FeatureModuleConfigMappingTest
+ * @tc.desc: Verify FEATURE_CONFIGS indices match FeatureModule enum values
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(GraphicFeatureParamManagerTest, FeatureModuleConfigMappingTest, Function | SmallTest | Level1)
+{
+    EXPECT_EQ(FEATURE_CONFIGS[FeatureModule::MEM], "MemConfig");
+    EXPECT_EQ(FEATURE_CONFIGS[FeatureModule::MULTISCREEN], "MultiScreenConfig");
+    EXPECT_EQ(FEATURE_CONFIGS[FeatureModule::SPECIALLAYER], "SpecialLayerConfig");
+    EXPECT_EQ(FEATURE_CONFIGS[FeatureModule::OCCLUSION_CULLING], "OcclusionCullingConfig");
+    EXPECT_EQ(FEATURE_CONFIGS[FeatureModule::OPInc], "OPIncConfig");
+    EXPECT_EQ(FEATURE_CONFIGS[FeatureModule::UIFirst], "UIFirstConfig");
+    EXPECT_EQ(FEATURE_CONFIGS[FeatureModule::FILTER], "FilterConfig");
+    GraphicFeatureParamManager::GetInstance().Init();
+    EXPECT_NE(GraphicFeatureParamManager::GetInstance().GetFeatureParam("MemConfig"), nullptr);
+    EXPECT_NE(GraphicFeatureParamManager::GetInstance().GetFeatureParam("OPIncConfig"), nullptr);
+    EXPECT_NE(GraphicFeatureParamManager::GetInstance().GetFeatureParam("UIFirstConfig"), nullptr);
+    EXPECT_NE(GraphicFeatureParamManager::GetInstance().GetFeatureParam("FilterConfig"), nullptr);
+}
 } // namespace Rosen
 } // namespace OHOS
