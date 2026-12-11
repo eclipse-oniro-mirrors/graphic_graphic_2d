@@ -58,10 +58,26 @@ void RSOcclusionHandler::CollectRootNode(const RSRenderNode& node)
         itNode->second : std::make_shared<OcclusionNode>(node.GetId(), node.GetType());
     rootOcclusionNode_ = ocNode;
     rootNode_ = node.weak_from_this();
+    UpdateRootAbsMatrixInverse(node);
     ocNode->MarkAsRootOcclusionNode();
     ocNode->UpdateClipRect(node);
     ocNode->UpdateChildrenOutOfRectInfo(node.HasChildrenOutOfRect());
     occlusionNodes_[ocNode->GetId()] = ocNode;
+}
+
+void RSOcclusionHandler::UpdateRootAbsMatrixInverse(const RSRenderNode& node)
+{
+    const auto& geoPtr = node.GetRenderProperties().GetBoundsGeometry();
+    Drawing::Matrix absMatrixInverse;
+    if (geoPtr != nullptr && geoPtr->GetAbsMatrix().Invert(absMatrixInverse)) {
+        rootAbsMatrixInverse_ = absMatrixInverse;
+    } else {
+        // The inverse is unavailable, so absolute rects cannot be mapped back to the root local coordinate.
+        // Keep the optional empty so callers fall back to the conservative no-filter-clipping behavior.
+        RS_TRACE_NAME_FMT("RSOcclusionHandler::UpdateRootAbsMatrixInverse node id = %" PRIu64
+            ", bounds geometry is null or abs matrix is not invertible", node.GetId());
+        rootAbsMatrixInverse_.reset();
+    }
 }
 
 void RSOcclusionHandler::CollectNodeInner(const RSRenderNode& node)
@@ -85,7 +101,7 @@ void RSOcclusionHandler::CollectNodeInner(const RSRenderNode& node)
     auto ocNode = (itNode != occlusionNodes_.end() && itNode->second != nullptr) ?
         itNode->second : std::make_shared<OcclusionNode>(nodeId, node.GetType());
     parentOcNode->ForwardOrderInsert(ocNode);
-    ocNode->CollectNodeProperties(node);
+    ocNode->CollectNodeProperties(node, rootAbsMatrixInverse_);
     ocNode->CalculateNodeAllBounds();
     ocNode->UpdateChildrenOutOfRectInfo(node.HasChildrenOutOfRect());
     occlusionNodes_[nodeId] = ocNode;
@@ -96,6 +112,9 @@ void RSOcclusionHandler::CollectSubTree(const RSRenderNode& node,
 {
     if (isSubTreeNeedPrepare) {
         return;
+    }
+    if (node.GetId() == rootNodeId_) {
+        UpdateRootAbsMatrixInverse(node);
     }
     // When the subtree does not need to be prepared, it does not mean that all nodes in the subtree remain unchanged,
     // because when a node is deleted, its grandparent node is marked dirty, not its parent node.
