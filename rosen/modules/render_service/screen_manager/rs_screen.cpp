@@ -51,10 +51,10 @@ std::map<GraphicColorGamut, GraphicCM_ColorSpaceType> RSScreen::RS_TO_COMMON_COL
     {GRAPHIC_COLOR_GAMUT_SRGB, GRAPHIC_CM_SRGB_FULL},
     {GRAPHIC_COLOR_GAMUT_ADOBE_RGB, GRAPHIC_CM_ADOBERGB_FULL},
     {GRAPHIC_COLOR_GAMUT_DISPLAY_P3, GRAPHIC_CM_P3_FULL},
-    {GRAPHIC_COLOR_GAMUT_BT2020, GRAPHIC_CM_DISPLAY_BT2020_SRGB},
+    {GRAPHIC_COLOR_GAMUT_BT2020, GRAPHIC_CM_P3_FULL},
     {GRAPHIC_COLOR_GAMUT_BT2100_PQ, GRAPHIC_CM_BT2020_PQ_FULL},
     {GRAPHIC_COLOR_GAMUT_BT2100_HLG, GRAPHIC_CM_BT2020_HLG_FULL},
-    {GRAPHIC_COLOR_GAMUT_DISPLAY_BT2020, GRAPHIC_CM_DISPLAY_BT2020_SRGB},
+    {GRAPHIC_COLOR_GAMUT_DISPLAY_BT2020, GRAPHIC_CM_P3_FULL},
     {GRAPHIC_COLOR_GAMUT_NATIVE, GRAPHIC_CM_COLORSPACE_NONE},
 };
 std::map<GraphicCM_ColorSpaceType, GraphicColorGamut> RSScreen::COMMON_COLOR_SPACE_TYPE_TO_RS_MAP {
@@ -101,7 +101,7 @@ RSScreen::RSScreen(ScreenId id)
     PhysicalScreenInit();
 #ifdef RS_MULTI_DISPLAY_FEATURES
     InterpolationFeatureInit();
-    HILOG_COMM_WARN("init physical: {id: %{public}" PRIu64 ", render w * h: [%{public}u * %{public}u], "
+    RS_LOGI("init physical: {id: %{public}" PRIu64 ", render w * h: [%{public}u * %{public}u], "
         "physical w * h: [%{public}u * %{public}u], screenType: %{public}u}", id, property_.GetWidth(),
         property_.GetHeight(), property_.GetPhyWidth(), property_.GetPhyHeight(), property_.GetScreenType());
 #else
@@ -282,7 +282,7 @@ void RSScreen::InterpolationFeatureInit() noexcept
         if (interpolationHelper_) {
             interpolationHelper_->BackupAndModifyDisplayInfo(capability_, supportedModes_);
             property_.SetResolution(std::make_pair(realWidth, realHeight));
-            HILOG_COMM_INFO("%{public}s: screenId:%{public}" PRIu64 " interpolation enabled, "
+            RS_LOGI("%{public}s: screenId:%{public}" PRIu64 " interpolation enabled, "
                 "resolution spoofed [%{public}u x %{public}u] -> [%{public}u x %{public}u]",
                 __func__, id, phyWidth, phyHeight, realWidth, realHeight);
         }
@@ -536,7 +536,7 @@ void RSScreen::SetRogResolution(uint32_t width, uint32_t height, ScreenSamplingM
     }
 
     if (width == 0 || height == 0) {
-        RS_LOGD("%{public}s: width: %{public}u, height: %{public}u.", __func__, width, height);
+        RS_LOGD_IF(DEBUG_PIPELINE, "%{public}s: width: %{public}u, height: %{public}u.", __func__, width, height);
         return;
     }
 
@@ -1483,7 +1483,7 @@ int32_t RSScreen::GetScreenSupportedColorSpaces(std::vector<GraphicCM_ColorSpace
 
 int32_t RSScreen::GetScreenColorSpace(GraphicCM_ColorSpaceType& colorSpace) const
 {
-    ScreenColorGamut curGamut;
+    ScreenColorGamut curGamut = ScreenColorGamut::COLOR_GAMUT_INVALID;
     int32_t result = GetScreenColorGamut(curGamut);
     if (result != StatusCode::SUCCESS) {
         RS_LOGE("%{public}s failed, GetScreenColorGamut returned error", __func__);
