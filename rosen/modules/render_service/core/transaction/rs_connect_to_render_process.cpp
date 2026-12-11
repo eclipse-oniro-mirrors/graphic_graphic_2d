@@ -35,10 +35,35 @@ std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSConnectToRenderProcess:
     RS_PROFILER_ON_CREATE_CONNECTION(remotePid);
     auto newRenderConn =
         sptr<RSClientToRenderConnection>::MakeSptr(remotePid, renderPipelineAgent_, tokenObj, needRefresh);
+    newRenderConn->MarkAsUnpublished();
     auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(remotePid);
     newRenderConn->SetDelayedResourceHandler(handler);
-    renderPipelineAgent_->AddTransactionDataPidInfo(remotePid);
-    return renderPipelineAgent_->AddConnection(remotePid, tokenMaskId, tokenObj, newRenderConn);
+    if (!newRenderConn->RegisterConnectionDeathRecipient()) {
+        std::lock_guard<std::mutex> connLock(newRenderConn->mutex_);
+        // This object was never published; do not run PID-wide cleanup from its destructor.
+        newRenderConn->cleanDone_ = true;
+        return { nullptr, INVALID_TOKEN_MASK_ID };
+    }
+    auto result = renderPipelineAgent_->AddConnection(remotePid, tokenMaskId, tokenObj, newRenderConn);
+    bool isNewConnection = result.first.GetRefPtr() == newRenderConn.GetRefPtr();
+    if (isNewConnection && !newRenderConn->Activate()) {
+        renderPipelineAgent_->RemoveConnection(remotePid, token);
+        return { nullptr, INVALID_TOKEN_MASK_ID };
+    }
+    if (!isNewConnection) {
+        // AddConnection reused the published connection for this PID; the new object was never published.
+        std::lock_guard<std::mutex> connLock(newRenderConn->mutex_);
+        newRenderConn->cleanDone_ = true;
+    }
+    if (tokenObj->IsObjectDead()) {
+        // IPC marks the proxy dead before OnRemoteDied; the callback may have missed removal before AddConnection.
+        renderPipelineAgent_->RemoveConnection(remotePid, token);
+        return { nullptr, INVALID_TOKEN_MASK_ID };
+    }
+    if (needRefresh && isNewConnection) {
+        newRenderConn->RegisterRemoteRefreshCallback();
+    }
+    return result;
 }
 
 std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSConnectToRenderProcess::FindClientToRenderConnection()

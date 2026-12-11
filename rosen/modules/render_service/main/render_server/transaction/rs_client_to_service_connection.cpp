@@ -142,12 +142,6 @@ RSClientToServiceConnection::RSClientToServiceConnection(
       vsyncManagerAgent_(vsyncManagerAgent),
       needRefresh_(needRefresh)
 {
-    if (token_ == nullptr || !token_->AddDeathRecipient(connDeathRecipient_)) {
-        RS_LOGW("RSClientToServiceConnection: Failed to set death recipient.");
-    }
-    if (needRefresh_) {
-        RegisterRemoteRefreshCallback();
-    }
     if (renderServiceAgent_ == nullptr) {
         RS_LOGE("RSClientToServiceConnection: renderServiceAgent_ is nullptr");
     } else {
@@ -219,7 +213,12 @@ void RSClientToServiceConnection::CleanAll(bool toDelete) noexcept
         if (cleanDone_) {
             return;
         }
+        if (renderServiceAgent_) {
+            // Mark before cleanup so connection publication can never race past a completed check.
+            cleanDone_ = true;
+        }
     }
+
     if (renderProcessManagerAgent_) {
         if (auto mgr = renderProcessManagerAgent_->GetIpcPersistenceManager()) {
             mgr->ClearPid(remotePid_);
@@ -233,11 +232,6 @@ void RSClientToServiceConnection::CleanAll(bool toDelete) noexcept
     RS_TRACE_NAME("RSClientToServiceConnection CleanAll begin, remotePid: " + std::to_string(remotePid_));
 
     CleanForRefresh();
-
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        cleanDone_ = true;
-    }
 
     if (toDelete) {
         auto token = iface_cast<RSIConnectionToken>(GetToken());
