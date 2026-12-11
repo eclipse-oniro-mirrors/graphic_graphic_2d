@@ -204,6 +204,8 @@ enum class RSIClientToServiceConnectionInterfaceCode : CodeUnderlyingType {
     GET_SCREEN_VCP_FEATURE = 0x014003,
     SET_SCREEN_VCP_FEATURE = 0x014004,
 
+    AUTHORIZE_UIEXTENSION_PID = 0x014005,
+
 // Special invocation. Do not change it.
     NOTIFY_LIGHT_FACTOR_STATUS = 1000,
     NOTIFY_PACKAGE_EVENT = 1001,
