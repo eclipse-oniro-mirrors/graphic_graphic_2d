@@ -2318,6 +2318,12 @@ int RSClientToServiceConnectionStub::OnRemoteRequest(
                 ::close(sharedTypeface.fd_);
                 break;
             }
+            if (sharedTypeface.originId_ != 0) {
+                // Profiler replay rewrites recorded global ids to the replay process. originId_
+                // carries a recorded pid just like id_, so it must be patched the same way before
+                // the ownership check in RegisterTypeface.
+                RS_PROFILER_PATCH_TYPEFACE_GLOBALID(data, sharedTypeface.originId_);
+            }
             // safe check
             if (IsValidCallingPid(ExtractPid(sharedTypeface.id_), callingPid)) {
                 RS_PROFILER_PATCH_TYPEFACE_GLOBALID(data, sharedTypeface.id_);

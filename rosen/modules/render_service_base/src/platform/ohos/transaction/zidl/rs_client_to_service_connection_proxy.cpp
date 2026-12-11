@@ -36,7 +36,10 @@ namespace {
 #ifndef ENABLE_RS_PROXY
 static constexpr size_t ASHMEM_SIZE_THRESHOLD = 200 * 1024; // cannot > 500K in TF_ASYNC mode
 static constexpr int MAX_RETRY_COUNT = 30;
-static constexpr int RETRY_WAIT_TIME_US = 5000; // wait 5ms before retry SendRequest
+static constexpr int RETRY_WAIT_TIME_US = 5000; // base retry interval: 5 ms
+// A concurrent registrant may still be transferring and parsing a large font, so each probe
+// waits 30 base intervals (150 ms). Total blocking budget: MAX_RETRY_COUNT * the interval = 4.5 s.
+static constexpr int RETRY_WAIT_INTERVAL_US = RETRY_WAIT_TIME_US * 30;
 static constexpr int MAX_SECURITY_EXEMPTION_LIST_NUMBER = 1024; // securityExemptionList size not exceed 1024
 static constexpr uint32_t EDID_DATA_MAX_SIZE = 64 * 1024;
 static constexpr int MAX_VOTER_SIZE = 100; // SetWindowExpectedRefreshRate map size not exceed 100
@@ -3239,17 +3242,21 @@ bool RSClientToServiceConnectionProxy::SetVirtualMirrorScreenScaleMode(ScreenId 
     return result;
 }
 
-void WaitNeedRegisterTypefaceReply(uint8_t rspRpc, int& retryCount)
+// Returns true when the caller should probe again; false once the retry budget is spent so the
+// caller falls back to a full typeface registration. Every request for another probe sleeps
+// first, so a registrant that never completes can never turn the caller into a busy loop.
+bool WaitNeedRegisterTypefaceReply(uint8_t rspRpc, int& retryCount)
 {
     RS_LOGD_IF(DEBUG_IPC, "Check need register state:%{public}hhu", rspRpc);
     if (retryCount >= MAX_RETRY_COUNT) {
         RS_LOGW("Other process is registering too long, need reload full typeface.");
-        return;
+        return false;
     }
     if (rspRpc == Drawing::REGISTERING) {
-        usleep(RETRY_WAIT_TIME_US * 30); // wait 30 ms
+        usleep(RETRY_WAIT_INTERVAL_US);
     }
     retryCount++;
+    return retryCount < MAX_RETRY_COUNT;
 }
 
 bool FullTypefaceHead(MessageParcel& data, uint64_t globalUniqueId, uint32_t hash)
@@ -3297,11 +3304,10 @@ bool RSClientToServiceConnectionProxy::RegisterTypeface(uint64_t globalUniqueId,
                 RS_LOGW("Check if RegisterTypeface is needed failed, err:%{public}d", err);
                 return false;
             }
-            WaitNeedRegisterTypefaceReply(rspRpc, retryCount);
             if (rspRpc == Drawing::REGISTERED) {
                 return true;
             }
-        } while (rspRpc == Drawing::REGISTERING && retryCount <= MAX_RETRY_COUNT);
+        } while (rspRpc == Drawing::REGISTERING && WaitNeedRegisterTypefaceReply(rspRpc, retryCount));
     }
 
     RSMarshallingHelper::Marshalling(data, typeface);
