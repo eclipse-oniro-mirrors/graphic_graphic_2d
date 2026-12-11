@@ -170,6 +170,10 @@ bool RSClientToRenderConnection::Activate()
         return false;
     }
     isPublished_ = true;
+    // Registering the pid state must stay inside mutex_: CleanAll() marks cleanDone_ under the same lock, so
+    // moving this call out would let a concurrent cleanup finish before the pid entry is added and leave it
+    // behind. Lock order is connection mutex_ then the main thread transaction data lock; no path takes them
+    // in the opposite order.
     if (renderPipelineAgent_ != nullptr) {
         renderPipelineAgent_->AddTransactionDataPidInfo(remotePid_);
     }

@@ -47,7 +47,14 @@ std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSConnectToRenderProcess:
     auto result = renderPipelineAgent_->AddConnection(remotePid, tokenMaskId, tokenObj, newRenderConn);
     bool isNewConnection = result.first.GetRefPtr() == newRenderConn.GetRefPtr();
     if (isNewConnection && !newRenderConn->Activate()) {
-        renderPipelineAgent_->RemoveConnection(remotePid, token);
+        // The connection was discarded by a concurrent cleanup, which leaves the pipeline entry to us: this is the
+        // only place that can drop it. A failure means the entry now belongs to another token and must stay.
+        if (!renderPipelineAgent_->RemoveConnection(remotePid, token)) {
+            RS_LOGW("%{public}s: connection for pid %{public}d was already replaced", __func__, remotePid);
+        }
+        // Never delivered to the client, so its destructor must not clean up the pid entry either.
+        std::lock_guard<std::mutex> connLock(newRenderConn->mutex_);
+        newRenderConn->cleanDone_ = true;
         return { nullptr, INVALID_TOKEN_MASK_ID };
     }
     if (!isNewConnection) {
@@ -57,7 +64,15 @@ std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSConnectToRenderProcess:
     }
     if (tokenObj->IsObjectDead()) {
         // IPC marks the proxy dead before OnRemoteDied; the callback may have missed removal before AddConnection.
-        renderPipelineAgent_->RemoveConnection(remotePid, token);
+        // A failed rollback here only happens for a reused entry that belongs to another token, which must stay.
+        if (!renderPipelineAgent_->RemoveConnection(remotePid, token)) {
+            RS_LOGW("%{public}s: connection for pid %{public}d was not owned by the dead token", __func__, remotePid);
+        }
+        if (isNewConnection) {
+            // The connection never reached the client; keep its destructor away from PID-wide cleanup.
+            std::lock_guard<std::mutex> connLock(newRenderConn->mutex_);
+            newRenderConn->cleanDone_ = true;
+        }
         return { nullptr, INVALID_TOKEN_MASK_ID };
     }
     if (needRefresh && isNewConnection) {

@@ -47,6 +47,8 @@
 namespace OHOS {
 namespace Rosen {
 class RSRenderComposerManager;
+class RSClientToServiceConnection;
+class RSClientToRenderConnection;
 class RSRenderService : public RSRenderServiceStub {
 public:
     RSRenderService() = default;
@@ -99,6 +101,9 @@ private:
     std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>> GetConnection(
         const sptr<RSIConnectionToken>& token) override;
     bool RemoveConnection(const sptr<RSIConnectionToken>& token) override;
+    // Keeps a connection pair that never reached connections_ away from PID-wide cleanup on destruction.
+    static void MarkConnectionsDiscarded(
+        RSClientToServiceConnection* serviceConn, RSClientToRenderConnection* renderConn);
 
     std::pair<sptr<IRSRenderToComposerConnection>, sptr<VSyncConnection>> GetProcessInfo(
         ScreenId screenId, sptr<IRemoteObject> vsyncToken);
