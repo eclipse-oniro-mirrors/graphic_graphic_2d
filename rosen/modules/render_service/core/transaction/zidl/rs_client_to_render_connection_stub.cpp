@@ -71,7 +71,7 @@ constexpr size_t MAX_CAPTURE_BLACK_LIST_SIZE = 1024;
 const uint32_t RS_IPC_QOS_LEVEL = 7;
 constexpr const char* RS_BUNDLE_NAME = "client_to_render";
 #endif
-
+constexpr uint32_t MAX_WATERMARK_GRID_COUNT = 255;
 static constexpr std::array descriptorCheckList = {
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_FOCUS_APP_INFO),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::GET_BRIGHTNESS_INFO),
@@ -1544,6 +1544,14 @@ int RSClientToRenderConnectionStub::OnRemoteRequest(
             }
             if (!data.ReadUint32(colCount)) {
                 RS_LOGE("RSClientToRenderConnectionStub::SET_SURFACE_WATERMARK Read colCount failed!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            if (rowCount > MAX_WATERMARK_GRID_COUNT || colCount > MAX_WATERMARK_GRID_COUNT) {
+                ROSEN_LOGE("RSClientToRenderConnectionStub::SET_SURFACE_WATERMARK failed, rowCount[%{public}u] or "
+                           "colCount[%{public}u] out of range",
+                    rowCount,
+                    colCount);
                 ret = ERR_INVALID_DATA;
                 break;
             }
