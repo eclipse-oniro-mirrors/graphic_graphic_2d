@@ -107,7 +107,7 @@ std::shared_ptr<Drawing::ShaderEffect> RSSLRScaleFunction::GetSLRShaderEffect(fl
 
     int width = SLR_MAX_WIN_SIZE;
     Drawing::BitmapFormat format = { Drawing::ColorType::COLORTYPE_N32, Drawing::AlphaType::ALPHATYPE_OPAQUE };
-   
+
     Drawing::Bitmap bitmap;
     bitmap.Build(width, dstWidth, format, width * sizeof(uint32_t));
 
