@@ -16,6 +16,7 @@
 #include "gtest/gtest.h"
 
 #include <atomic>
+#include <limits>
 #include <thread>
 
 #include <parameters.h>
@@ -63,6 +64,10 @@ constexpr ScreenId TEST_SCREEN_ID = 1;
 constexpr NodeId TEST_NODE_ID = 100;
 constexpr int32_t SLEEP_TIME = 5000;
 
+constexpr int MAX_DEATH_RECIPIENT_SUCCESS_COUNT = std::numeric_limits<int>::max();
+// The second AddDeathRecipient call belongs to the render connection (service connection registers first).
+constexpr int FIRE_DEATH_ON_REGISTRATION_COUNT = 2;
+
 RSRenderService::ConnectionEntry MakeTestConnectionEntry(const sptr<IRemoteObject>& tokenObj, pid_t remotePid)
 {
     sptr<RSVsyncManagerAgent> vsyncAgent = new RSVsyncManagerAgent(nullptr, nullptr, nullptr);
@@ -92,6 +97,75 @@ void CheckConnectionReuse(const sptr<RSRenderService>& renderService, const sptr
             mismatchCount.fetch_add(1);
         }
     }
+}
+
+/**
+ * @brief Connection token whose death registration result, death state and remote object are test controlled.
+ *
+ * A plain IPC stub always rejects AddDeathRecipient, so the publication success path and the
+ * already-dead token path of RSRenderService::CreateConnection need a controllable token.
+ */
+class RSRenderServiceTestToken : public OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken> {
+public:
+    explicit RSRenderServiceTestToken(int deathRecipientSuccessCount = MAX_DEATH_RECIPIENT_SUCCESS_COUNT,
+        bool objectDead = false, bool validObject = true, int fireDeathOnCount = 0)
+        : deathRecipientSuccessCount_(deathRecipientSuccessCount), objectDead_(objectDead),
+          validObject_(validObject), fireDeathOnCount_(fireDeathOnCount)
+    {}
+    ~RSRenderServiceTestToken() noexcept override = default;
+
+    bool AddDeathRecipient(const sptr<IRemoteObject::DeathRecipient>& recipient) override
+    {
+        ++addDeathRecipientCount_;
+        if (recipient != nullptr && fireDeathOnCount_ == addDeathRecipientCount_) {
+            // Simulate IPC reporting the token death while the connection is still being published.
+            recipient->OnRemoteDied(AsObject());
+        }
+        return addDeathRecipientCount_ <= deathRecipientSuccessCount_;
+    }
+
+    bool RemoveDeathRecipient(const sptr<IRemoteObject::DeathRecipient>& recipient) override
+    {
+        (void)recipient;
+        return true;
+    }
+
+    bool AddRefreshRecipient(const sptr<IRemoteObject::RefreshRecipient>& recipient) override
+    {
+        (void)recipient;
+        ++addRefreshRecipientCount_;
+        return true;
+    }
+
+    bool IsObjectDead() const override
+    {
+        return objectDead_;
+    }
+
+    sptr<IRemoteObject> AsObject() override
+    {
+        if (!validObject_) {
+            return nullptr;
+        }
+        return OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>::AsObject();
+    }
+
+    int addDeathRecipientCount_ = 0;
+    int addRefreshRecipientCount_ = 0;
+
+private:
+    int deathRecipientSuccessCount_ = 0;
+    bool objectDead_ = false;
+    bool validObject_ = true;
+    int fireDeathOnCount_ = 0;
+};
+
+void InitNewConnectionTestEnv(const sptr<RSRenderService>& renderService)
+{
+    // CreateNewConnection needs a vsync manager and a render process manager to build live connections.
+    renderService->screenManager_ = sptr<RSScreenManager>::MakeSptr();
+    renderService->vsyncManager_ = sptr<RSVsyncManager>::MakeSptr();
+    renderService->renderProcessManager_ = sptr<RSMultiRenderProcessManager>::MakeSptr(*renderService);
 }
 } // namespace
 
@@ -421,6 +495,170 @@ HWTEST_F(RSRenderServiceTest, CreateConnectionConcurrentReuse001, TestSize.Level
     EXPECT_EQ(mismatchCount.load(), 0);
     EXPECT_EQ(renderService->connections_.size(), 1);
     EXPECT_EQ(renderService->pidConnectionCounts_[entry.remotePid], 1);
+}
+
+/**
+ * @tc.name: CreateConnectionNewConnection001
+ * @tc.desc: Test a new connection pair is published with refresh recipients when needRefresh is true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceTest, CreateConnectionNewConnection001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    InitNewConnectionTestEnv(renderService);
+    sptr<RSRenderServiceTestToken> token = new RSRenderServiceTestToken();
+
+    auto result = renderService->CreateConnection(token, true);
+    ASSERT_NE(result.first, nullptr);
+    ASSERT_NE(result.second, nullptr);
+    pid_t remotePid = renderService->GetCallingPid();
+    EXPECT_EQ(renderService->connections_.size(), 1);
+    EXPECT_EQ(renderService->pidConnectionCounts_[remotePid], 1);
+
+    auto serviceConn = static_cast<RSClientToServiceConnection*>(result.first.GetRefPtr());
+    auto renderConn = static_cast<RSClientToRenderConnection*>(result.second.GetRefPtr());
+    EXPECT_TRUE(serviceConn->needRefresh_);
+    EXPECT_NE(serviceConn->connRefreshRecipient_, nullptr);
+    EXPECT_NE(renderConn->connRefreshRecipient_, nullptr);
+    EXPECT_TRUE(renderConn->isPublished_);
+    EXPECT_EQ(token->addRefreshRecipientCount_, 2);
+}
+
+/**
+ * @tc.name: CreateConnectionNewConnectionWithoutRefresh001
+ * @tc.desc: Test a new connection pair is published without refresh recipients when needRefresh is false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceTest, CreateConnectionNewConnectionWithoutRefresh001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    InitNewConnectionTestEnv(renderService);
+    sptr<RSRenderServiceTestToken> token = new RSRenderServiceTestToken();
+
+    auto result = renderService->CreateConnection(token, false);
+    ASSERT_NE(result.first, nullptr);
+    ASSERT_NE(result.second, nullptr);
+    auto serviceConn = static_cast<RSClientToServiceConnection*>(result.first.GetRefPtr());
+    auto renderConn = static_cast<RSClientToRenderConnection*>(result.second.GetRefPtr());
+    EXPECT_FALSE(serviceConn->needRefresh_);
+    EXPECT_EQ(serviceConn->connRefreshRecipient_, nullptr);
+    EXPECT_EQ(renderConn->connRefreshRecipient_, nullptr);
+    EXPECT_EQ(token->addRefreshRecipientCount_, 0);
+}
+
+/**
+ * @tc.name: CreateConnectionServiceDeathRecipientFailure001
+ * @tc.desc: Test a failed service connection death registration discards the pair before publication
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceTest, CreateConnectionServiceDeathRecipientFailure001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    InitNewConnectionTestEnv(renderService);
+    // Both registrations are attempted even when the first one fails; the half-built pair is discarded after that.
+    sptr<RSRenderServiceTestToken> token = new RSRenderServiceTestToken(0);
+
+    auto result = renderService->CreateConnection(token);
+    EXPECT_EQ(result.first, nullptr);
+    EXPECT_EQ(result.second, nullptr);
+    EXPECT_TRUE(renderService->connections_.empty());
+    EXPECT_EQ(renderService->pidConnectionCounts_[renderService->GetCallingPid()], 0);
+    EXPECT_EQ(token->addDeathRecipientCount_, 2);
+}
+
+/**
+ * @tc.name: CreateConnectionRenderDeathRecipientFailure001
+ * @tc.desc: Test a failed render connection death registration discards the pair before publication
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceTest, CreateConnectionRenderDeathRecipientFailure001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    InitNewConnectionTestEnv(renderService);
+    // The first registration succeeds, the second one fails: a half-registered pair must not be published.
+    sptr<RSRenderServiceTestToken> token = new RSRenderServiceTestToken(1);
+
+    auto result = renderService->CreateConnection(token);
+    EXPECT_EQ(result.first, nullptr);
+    EXPECT_EQ(result.second, nullptr);
+    EXPECT_TRUE(renderService->connections_.empty());
+    EXPECT_EQ(token->addDeathRecipientCount_, 2);
+}
+
+/**
+ * @tc.name: CreateConnectionNullTokenObject001
+ * @tc.desc: Test an empty token remote object is rejected without touching the connection table
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceTest, CreateConnectionNullTokenObject001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    InitNewConnectionTestEnv(renderService);
+    sptr<RSRenderServiceTestToken> token = new RSRenderServiceTestToken(
+        MAX_DEATH_RECIPIENT_SUCCESS_COUNT, false, false);
+
+    auto result = renderService->CreateConnection(token);
+    EXPECT_EQ(result.first, nullptr);
+    EXPECT_EQ(result.second, nullptr);
+    EXPECT_TRUE(renderService->connections_.empty());
+    EXPECT_EQ(token->addDeathRecipientCount_, 0);
+}
+
+/**
+ * @tc.name: CreateConnectionDiscardedBeforeActivate001
+ * @tc.desc: Test a render connection cleaned during registration is not published, Activate refuses it
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceTest, CreateConnectionDiscardedBeforeActivate001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    InitNewConnectionTestEnv(renderService);
+    // The token reports its death while the render connection is being registered; the cleanup is immediate
+    // because the delayed resource handler created by the production code starts disabled.
+    // Activate() then refuses the connection, so the pair is dropped before publication.
+    sptr<RSRenderServiceTestToken> token = new RSRenderServiceTestToken(
+        MAX_DEATH_RECIPIENT_SUCCESS_COUNT, false, true, FIRE_DEATH_ON_REGISTRATION_COUNT);
+
+    auto result = renderService->CreateConnection(token);
+    EXPECT_EQ(result.first, nullptr);
+    EXPECT_EQ(result.second, nullptr);
+    EXPECT_TRUE(renderService->connections_.empty());
+    EXPECT_EQ(renderService->pidConnectionCounts_[renderService->GetCallingPid()], 0);
+    EXPECT_EQ(token->addDeathRecipientCount_, 2);
+}
+
+/**
+ * @tc.name: CreateConnectionDeadToken001
+ * @tc.desc: Test a token that died during construction is never published
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceTest, CreateConnectionDeadToken001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    InitNewConnectionTestEnv(renderService);
+    // IPC marks a proxy dead before OnRemoteDied, so a dead token must never be published.
+    sptr<RSRenderServiceTestToken> token = new RSRenderServiceTestToken(
+        MAX_DEATH_RECIPIENT_SUCCESS_COUNT, true);
+
+    auto result = renderService->CreateConnection(token);
+    EXPECT_EQ(result.first, nullptr);
+    EXPECT_EQ(result.second, nullptr);
+    EXPECT_TRUE(renderService->connections_.empty());
+    EXPECT_EQ(renderService->pidConnectionCounts_[renderService->GetCallingPid()], 0);
 }
 
 HWTEST_F(RSRenderServiceTest, RemoveConnection001, TestSize.Level1)
