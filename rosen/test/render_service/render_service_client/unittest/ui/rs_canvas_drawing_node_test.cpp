@@ -991,7 +991,7 @@ constexpr uint64_t TEST_CONTEXT_TOKEN_TARGET = 0x20261211;
 std::shared_ptr<RSUIContext> CreateLocalRSUIContext(uint64_t token)
 {
     sptr<IRemoteObject> emptyRemote = nullptr;
-    return std::shared_ptr<RSUIContext>(new RSUIContext(token, emptyRemote));
+    return std::make_shared<RSUIContext>(token, emptyRemote);
 }
 } // namespace
 
