@@ -331,7 +331,7 @@ HWTEST_F(RSScreenRenderParamsTest, SetHasMirroredScreenChanged, TestSize.Level1)
  * @tc.name: SetLogicalCameraRotationCorrection
  * @tc.desc: test result of SetLogicalCameraRotationCorrection
  * @tc.type: FUNC
- * @tc.require: issue20471
+ * @tc.require: issue
  */
 HWTEST_F(RSScreenRenderParamsTest, SetLogicalCameraRotationCorrection, TestSize.Level1)
 {
@@ -362,6 +362,53 @@ HWTEST_F(RSScreenRenderParamsTest, HasForceHwcHdrSurfaceTest, TestSize.Level1)
     params.SetHasForceHwcHdrSurface(true);
     EXPECT_EQ(params.needSync_, true);
     EXPECT_EQ(params.GetHasForceHwcHdrSurface(), true);
+}
+
+/**
+ * @tc.name: SetScreenRotationForDelegate_EqualRotation_True
+ * @tc.desc: Test SetScreenRotationForDelegate when rotation equals old rotation (line 405 condition true)
+ *           Branch: if (rotation == rotation_) -> true
+ *           Should return early without setting needSync_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderParamsTest, SetScreenRotationForDelegate_EqualRotation_True, TestSize.Level1)
+{
+    constexpr NodeId id = TestSrc::limitNumber::Uint64[0];
+    RSScreenRenderParams params(id);
+    ScreenRotation rotation = ScreenRotation::ROTATION_90;
+    params.SetScreenRotationForDelegate(rotation);
+    EXPECT_EQ(params.GetScreenRotationForDelegate(), rotation);
+
+    params.needSync_ = false;
+    params.SetScreenRotationForDelegate(rotation);
+    EXPECT_EQ(params.GetScreenRotationForDelegate(), rotation);
+    EXPECT_EQ(params.needSync_, false);
+}
+
+/**
+ * @tc.name: SetScreenRotationForDelegate_DifferentRotation_False
+ * @tc.desc: Test SetScreenRotationForDelegate when rotation differs from old rotation (line 405 condition false)
+ *           Branch: if (rotation == rotation_) -> false
+ *           Should update rotation and set needSync_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderParamsTest, SetScreenRotationForDelegate_DifferentRotation_False, TestSize.Level1)
+{
+    constexpr NodeId id = TestSrc::limitNumber::Uint64[0];
+    RSScreenRenderParams params(id);
+    ScreenRotation rotation1 = ScreenRotation::ROTATION_90;
+    ScreenRotation rotation2 = ScreenRotation::ROTATION_180;
+
+    params.SetScreenRotationForDelegate(rotation1);
+    EXPECT_EQ(params.GetScreenRotationForDelegate(), rotation1);
+    EXPECT_EQ(params.needSync_, true);
+
+    params.needSync_ = false;
+    params.SetScreenRotationForDelegate(rotation2);
+    EXPECT_EQ(params.GetScreenRotationForDelegate(), rotation2);
+    EXPECT_EQ(params.needSync_, true);
 }
 
 /**
@@ -497,6 +544,24 @@ HWTEST_F(RSScreenRenderParamsTest, SetUIMode3D_004, TestSize.Level1)
 }
 
 /**
+ * @tc.name: OnSyncHasPrivacyLayer
+ * @tc.desc: test OnSync syncs hasPrivacyLayer_ to target
+ * @tc.type: FUNC
+ * @tc.require: issue26721
+ */
+HWTEST_F(RSScreenRenderParamsTest, OnSyncHasPrivacyLayer, TestSize.Level1)
+{
+    constexpr NodeId id = TestSrc::limitNumber::Uint64[0];
+    RSScreenRenderParams params(id);
+    params.SetHasPrivacyLayer(true);
+    std::unique_ptr<RSRenderParams> target = std::make_unique<RSScreenRenderParams>(id);
+    ASSERT_NE(target, nullptr);
+    EXPECT_FALSE(static_cast<RSScreenRenderParams*>(target.get())->GetHasPrivacyLayer());
+    params.OnSync(target);
+    EXPECT_TRUE(static_cast<RSScreenRenderParams*>(target.get())->GetHasPrivacyLayer());
+}
+
+/**
  * @tc.name: WindowRecordFieldsOnSync
  * @tc.desc: Verify the window record display flag marks its own sync and OnSync copies it
  * @tc.type: FUNC
@@ -518,23 +583,5 @@ HWTEST_F(RSScreenRenderParamsTest, WindowRecordFieldsOnSync, TestSize.Level1)
     // An unchanged flag does not mark the params for sync again.
     source.SetHasWindowRecordDisplay(true);
     EXPECT_FALSE(source.NeedSync());
-}
-
-/**
- * @tc.name: OnSyncHasPrivacyLayer
- * @tc.desc: test OnSync syncs hasPrivacyLayer_ to target
- * @tc.type: FUNC
- * @tc.require: issue26721
- */
-HWTEST_F(RSScreenRenderParamsTest, OnSyncHasPrivacyLayer, TestSize.Level1)
-{
-    constexpr NodeId id = TestSrc::limitNumber::Uint64[0];
-    RSScreenRenderParams params(id);
-    params.SetHasPrivacyLayer(true);
-    std::unique_ptr<RSRenderParams> target = std::make_unique<RSScreenRenderParams>(id);
-    ASSERT_NE(target, nullptr);
-    EXPECT_FALSE(static_cast<RSScreenRenderParams*>(target.get())->GetHasPrivacyLayer());
-    params.OnSync(target);
-    EXPECT_TRUE(static_cast<RSScreenRenderParams*>(target.get())->GetHasPrivacyLayer());
 }
 } // namespace OHOS::Rosen

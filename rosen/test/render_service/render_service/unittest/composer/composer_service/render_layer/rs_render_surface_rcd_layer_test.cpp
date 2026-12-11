@@ -53,8 +53,8 @@ public:
  * CaseDescription: 1. create RCD layer and Zorder command
  *                  2. call UpdateRSLayerCmd
  *                  3. expect GetZorder equals set value
- *                   cover branch: command != nullptr (line 46 false), rsRenderLayer != nullptr (line 54 false),
- *                               it != cmdHandlers_.end() (line 58 true)
+ *                  cover branch: command != nullptr (line 46 false), rsRenderLayer != nullptr (line 54 false),
+ *                                it != cmdHandlers_.end() (line 58 true)
  */
 HWTEST(RSRenderSurfaceRCDLayerTest, UpdateRSLayerCmd_Zorder_Applied, TestSize.Level1)
 {
@@ -78,7 +78,7 @@ HWTEST(RSRenderSurfaceRCDLayerTest, UpdateRSLayerCmd_Zorder_Applied, TestSize.Le
 HWTEST(RSRenderSurfaceRCDLayerTest, UpdateRSLayerCmd_NullCommand_NoCrash, TestSize.Level1)
 {
     auto layer = std::make_shared<RSRenderSurfaceRCDLayer>();
-    std::shared_ptr<RSRenderLayerCmd> nullCmd = nullptr;
+    std::shared_ptr<RSRenderLayerZorderCmd> nullCmd = nullptr;
     layer->UpdateRSLayerCmd(nullCmd);
     EXPECT_EQ(layer->GetZorder(), 0u);
 }
@@ -91,8 +91,8 @@ HWTEST(RSRenderSurfaceRCDLayerTest, UpdateRSLayerCmd_NullCommand_NoCrash, TestSi
  * CaseDescription: 1. create RCD layer and a command with INVALID type
  *                  2. call UpdateRSLayerCmd
  *                  3. expect no crash and no property change
- *                   cover branch: command != nullptr (line 46 false), rsRenderLayer != nullptr (line 54 false),
- *                               it == cmdHandlers_.end() (line 58 false) -> else branch
+ *                  cover branch: command != nullptr (line 46 false), rsRenderLayer != nullptr (line 54 false),
+ *                                it == cmdHandlers_.end() (line 58 false) -> else branch
  */
 HWTEST(RSRenderSurfaceRCDLayerTest, UpdateRSLayerCmd_InvalidType_NoCrash, TestSize.Level1)
 {
@@ -236,6 +236,23 @@ HWTEST(RSRenderSurfaceRCDLayerTest, UpdateRSLayerCmd_Regions_And_Timestamp_Appli
 }
 
 /**
+ * Function: UpdateRSLayerCmd_DelegateModeCropRect_Applied
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: apply DelegateModeCropRect commands
+ */
+HWTEST(RSRenderSurfaceRCDLayerTest, UpdateRSLayerCmd_DelegateModeCropRect_Applied, TestSize.Level1)
+{
+    auto layer = std::make_shared<RSRenderSurfaceRCDLayer>();
+    GraphicIRect r {2, 3, 4, 5};
+    auto propRect = std::make_shared<RSRenderLayerCmdProperty<GraphicIRect>>(r);
+    auto cmdRect = std::make_shared<RSRenderLayerDelegateSrcRectCmd>(propRect);
+    layer->UpdateRSLayerCmd(cmdRect);
+    EXPECT_EQ(layer->delegateSrcRect_.w, 4);
+}
+
+/**
  * Function: UpdateRSLayerCmd_ColorSpace_And_Matrix_Applied
  * Type: Function
  * Rank: Important(2)
@@ -313,6 +330,21 @@ HWTEST(RSRenderSurfaceRCDLayerTest, UpdateRSLayerCmd_UseDeviceOffline_And_Ignore
     auto cmdIgnore = std::make_shared<RSRenderLayerIgnoreAlphaCmd>(propIgnore);
     layer->UpdateRSLayerCmd(cmdIgnore);
     EXPECT_TRUE(layer->GetIgnoreAlpha());
+}
+
+/**
+ * Function: UpdateRSLayerCmd_DelegateMode_Applied
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: apply DelegateMode
+ */
+HWTEST(RSRenderSurfaceRCDLayerTest, UpdateRSLayerCmd_DelegateMode_Applied, TestSize.Level1)
+{
+    auto layer = std::make_shared<RSRenderSurfaceRCDLayer>();
+    auto delegateMode = std::make_shared<RSRenderLayerCmdProperty<bool>>(true);
+    auto delegateModeCmd = std::make_shared<RSRenderLayerDelegateModeCmd>(delegateMode);
+    layer->UpdateRSLayerCmd(delegateModeCmd);
+    EXPECT_TRUE(layer->GetDelegateMode());
 }
 
 /**

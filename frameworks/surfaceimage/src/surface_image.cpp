@@ -578,6 +578,7 @@ SurfaceError SurfaceImage::OnBufferAvailable()
     EGLContext context = nullptr;
     {
         std::lock_guard<std::mutex> lockGuard(listenerMutex_);
+        // check here maybe a messagequeue, flag instead now
         OnUpdateBufferAvailableState(true);
         if (listener_ == nullptr) {
             BLOGE("SurfaceImage::OnBufferAvailable listener is nullptr");

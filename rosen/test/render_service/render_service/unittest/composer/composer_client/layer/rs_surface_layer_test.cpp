@@ -848,6 +848,111 @@ HWTEST_F(RSSurfaceLayerTest, BufferOwnerCount_UnknownSeq_NoRemoval, Function | S
 }
 
 /**
+ * @tc.name: SetDelegateMode001
+ * @tc.desc: Test SetDelegateMode when isDelegateMode_ == isDelegateMode - true branch
+ *           Condition: isDelegateMode_ == isDelegateMode -> true, return early
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceLayerTest, SetDelegateMode001, Function | SmallTest | Level2)
+{
+    auto lyr = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    ASSERT_NE(lyr, nullptr);
+    lyr->isDelegateMode_ = true;
+    lyr->SetDelegateMode(true);
+    EXPECT_EQ(lyr->GetDelegateMode(), true);
+}
+
+/**
+ * @tc.name: SetDelegateMode002
+ * @tc.desc: Test SetDelegateMode when isDelegateMode_ != isDelegateMode - false branch
+ *           Condition: isDelegateMode_ == isDelegateMode -> false, set new value
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceLayerTest, SetDelegateMode002, Function | SmallTest | Level2)
+{
+    auto lyr = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    ASSERT_NE(lyr, nullptr);
+    lyr->isDelegateMode_ = false;
+    lyr->SetDelegateMode(true);
+    EXPECT_EQ(lyr->GetDelegateMode(), true);
+}
+
+/**
+ * @tc.name: SetDelegateMode003
+ * @tc.desc: Test SetDelegateMode when isDelegateMode_ != isDelegateMode - false branch
+ *           Condition: isDelegateMode_ == isDelegateMode -> false, set to false
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceLayerTest, SetDelegateMode003, Function | SmallTest | Level2)
+{
+    auto lyr = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    ASSERT_NE(lyr, nullptr);
+    lyr->isDelegateMode_ = true;
+    lyr->SetDelegateMode(false);
+    EXPECT_EQ(lyr->GetDelegateMode(), false);
+}
+
+/**
+ * @tc.name: SetDelegateModeCropRect001
+ * @tc.desc: Test SetDelegateSrcRect when delegateSrcRect_ == crop - true branch
+ *           Condition: delegateSrcRect_ == crop -> true, return early
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceLayerTest, SetDelegateModeCropRect001, Function | SmallTest | Level2)
+{
+    auto lyr = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    ASSERT_NE(lyr, nullptr);
+    GraphicIRect rect = {10, 20, 100, 200};
+    lyr->delegateSrcRect_ = rect;
+    lyr->SetDelegateSrcRect(rect);
+    EXPECT_EQ(lyr->GetDelegateSrcRect().x, rect.x);
+    EXPECT_EQ(lyr->GetDelegateSrcRect().y, rect.y);
+    EXPECT_EQ(lyr->GetDelegateSrcRect().w, rect.w);
+    EXPECT_EQ(lyr->GetDelegateSrcRect().h, rect.h);
+}
+
+/**
+ * @tc.name: SetDelegateModeCropRect002
+ * @tc.desc: Test SetDelegateSrcRect when delegateSrcRect_ != crop - false branch
+ *           Condition: delegateSrcRect_ == crop -> false, set new value
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceLayerTest, SetDelegateModeCropRect002, Function | SmallTest | Level2)
+{
+    auto lyr = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    ASSERT_NE(lyr, nullptr);
+    GraphicIRect oldRect = {0, 0, 50, 50};
+    lyr->delegateSrcRect_ = oldRect;
+    GraphicIRect newRect = {10, 20, 100, 200};
+    lyr->SetDelegateSrcRect(newRect);
+    EXPECT_EQ(lyr->GetDelegateSrcRect().x, newRect.x);
+    EXPECT_EQ(lyr->GetDelegateSrcRect().y, newRect.y);
+    EXPECT_EQ(lyr->GetDelegateSrcRect().w, newRect.w);
+    EXPECT_EQ(lyr->GetDelegateSrcRect().h, newRect.h);
+}
+
+/**
+ * @tc.name: SetDelegateModeCropRect003
+ * @tc.desc: Test SetDelegateSrcRect with zero rect - false branch
+ *           Condition: delegateSrcRect_ == crop -> false (different values)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceLayerTest, SetDelegateModeCropRect003, Function | SmallTest | Level2)
+{
+    auto lyr = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    ASSERT_NE(lyr, nullptr);
+    GraphicIRect oldRect = {10, 20, 100, 200};
+    lyr->delegateSrcRect_ = oldRect;
+    GraphicIRect zeroRect = {0, 0, 0, 0};
+    lyr->SetDelegateSrcRect(zeroRect);
+    lyr->SetDelegateSrcRect(zeroRect);
+    EXPECT_EQ(lyr->GetDelegateSrcRect().x, 0);
+    EXPECT_EQ(lyr->GetDelegateSrcRect().y, 0);
+    EXPECT_EQ(lyr->GetDelegateSrcRect().w, 0);
+    EXPECT_EQ(lyr->GetDelegateSrcRect().h, 0);
+}
+
+/**
  * @tc.name: SetOriginalBufferOwnerCount_BasicTest
  * @tc.desc: Verify SetOriginalBufferOwnerCount stores and AddRefs for new buffer
  * @tc.type: FUNC
@@ -966,31 +1071,6 @@ HWTEST_F(RSSurfaceLayerTest, HasBufferOwnerCountById_ReturnsFalse_AfterPop, Func
     auto popped = lyr->PopBufferOwnerCountById(50u);
     ASSERT_NE(popped, nullptr);
     EXPECT_FALSE(lyr->HasBufferOwnerCountById(50u));
-}
-
-/**
- * @tc.name: SetDelegateSrcRectCoverage001
- * @tc.desc: cover both edges of `if (delegateSrcRect_ == crop)` in RSSurfaceLayer::SetDelegateSrcRect
- *           (the newly added early-return branch introduced by this PR).
- * @tc.type: FUNC
- */
-HWTEST_F(RSSurfaceLayerTest, SetDelegateSrcRectCoverage001, Function | SmallTest | Level2)
-{
-    auto lyr = std::make_shared<RSSurfaceLayer>(0, nullptr);
-    ASSERT_NE(lyr, nullptr);
-    GraphicIRect v {10, 20, 30, 40};
-    // not-equal edge: initial delegateSrcRect_ is {0} != v, setter proceeds and pushes cmd
-    lyr->SetDelegateSrcRect(v);
-    auto got = lyr->GetDelegateSrcRect();
-    EXPECT_EQ(got.x, v.x);
-    EXPECT_EQ(got.y, v.y);
-    EXPECT_EQ(got.w, v.w);
-    EXPECT_EQ(got.h, v.h);
-    // equal edge: same value triggers early return without state change
-    lyr->SetDelegateSrcRect(v);
-    got = lyr->GetDelegateSrcRect();
-    EXPECT_EQ(got.x, v.x);
-    EXPECT_EQ(got.y, v.y);
 }
 } // namespace Rosen
 } // namespace OHOS

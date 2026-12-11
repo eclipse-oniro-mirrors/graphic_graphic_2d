@@ -793,6 +793,96 @@ HWTEST_F(RSEglImageManagerTest, UniRenderManyDistinctBufferIdsQueueEmpty001, Tes
 }
 
 /**
+ * @tc.name: CheckcacheQueueSize001
+ * @tc.desc: CheckcacheQueueSize
+ * @tc.type: FUNC
+ * @tc.require: issueI32801
+ */
+HWTEST_F(RSEglImageManagerTest, CheckcacheQueueSize001, TestSize.Level1)
+{
+    EXPECT_NE(eglImageManager_, nullptr);
+    if (eglImageManager_ == nullptr) {
+        return;
+    }
+    size_t size = eglImageManager_->cacheQueue_.size();
+
+    sptr<SurfaceBuffer> buffer = new SurfaceBufferImpl();
+    EXPECT_NE(buffer, nullptr);
+    if (buffer == nullptr) {
+        return;
+    }
+    BufferRequestConfig requestConfig = {
+        .width = 0x100,
+        .height = 0x100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+        .colorGamut = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB,
+    };
+
+    auto ret = buffer->Alloc(requestConfig);
+    EXPECT_EQ(ret, GSERROR_OK);
+    if (ret != GSERROR_OK) {
+        return;
+    }
+
+    auto textureId = eglImageManager_->CreateEglImageCacheFromBuffer(buffer, 0);
+    EXPECT_NE(textureId, 0);
+    if (RSUniRenderJudgement::IsUniRender()) {
+        EXPECT_EQ(eglImageManager_->cacheQueue_.size(), size);
+    } else {
+        EXPECT_EQ(eglImageManager_->cacheQueue_.size(), size + 1);
+    }
+}
+
+/**
+ * @tc.name: CheckcacheQueueSize002
+ * @tc.desc: CheckcacheQueueSize
+ * @tc.type: FUNC
+ * @tc.require: issueI32801
+ */
+HWTEST_F(RSEglImageManagerTest, CheckcacheQueueSize002, TestSize.Level1)
+{
+    EXPECT_NE(eglImageManager_, nullptr);
+    if (eglImageManager_ == nullptr) {
+        return;
+    }
+    size_t size = eglImageManager_->cacheQueue_.size();
+
+    sptr<SurfaceBuffer> buffer = new SurfaceBufferImpl();
+    EXPECT_NE(buffer, nullptr);
+    if (buffer == nullptr) {
+        return;
+    }
+    BufferRequestConfig requestConfig = {
+        .width = 0x100,
+        .height = 0x100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+        .colorGamut = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB,
+    };
+
+    auto ret = buffer->Alloc(requestConfig);
+    EXPECT_EQ(ret, GSERROR_OK);
+    if (ret != GSERROR_OK) {
+        return;
+    }
+
+    eglImageManager_->isUniRender_ = true;
+    auto textureId = eglImageManager_->CreateEglImageCacheFromBuffer(buffer, 0);
+    EXPECT_NE(textureId, 0);
+    EXPECT_EQ(eglImageManager_->cacheQueue_.size(), size);
+
+    eglImageManager_->isUniRender_ = false;
+    textureId = eglImageManager_->CreateEglImageCacheFromBuffer(buffer, 0);
+    EXPECT_NE(textureId, 0);
+    EXPECT_EQ(eglImageManager_->cacheQueue_.size(), size + 1);
+}
+
+/**
  * @tc.name: CreateInvalidImageCache001
  * @tc.desc: Create invalid cache with invalid egl params.
  * @tc.type: FUNC
@@ -1088,28 +1178,30 @@ HWTEST_F(RSEglImageManagerTest, CreateTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: CreateImageFromBufferTest
- * @tc.desc: Test RSEglImageManager Func CreateImageFromBuffer
+ * @tc.name: GetIntersectImageTest
+ * @tc.desc: Test RSEglImageManager Func GetIntersectImage
  * @tc.type: FUNC
  * @tc.require: issueI6QHNP
  */
-HWTEST_F(RSEglImageManagerTest, CreateImageFromBufferTest, TestSize.Level1)
+HWTEST_F(RSEglImageManagerTest, GetIntersectImageTest, TestSize.Level1)
 {
-        int canvasHeight = 10;
-        int canvasWidth = 10;
-    std::unique_ptr<Drawing::Canvas> drawingCanvas = std::make_unique<Drawing::Canvas>(canvasHeight, canvasWidth);
-    std::shared_ptr<RSPaintFilterCanvas> canvas = std::make_shared<RSPaintFilterCanvas>(drawingCanvas.get());
-        BufferDrawParam params;
-        params.buffer = nullptr;
-        params.acquireFence = nullptr;
-        params.threadIndex = 0;
-        std::shared_ptr<Drawing::ColorSpace> drawingColorSpace = nullptr;
+    if (RSSystemProperties::GetGpuApiType() != GpuApiType::VULKAN &&
+        RSSystemProperties::GetGpuApiType() != GpuApiType::DDGR && RSUniRenderJudgement::IsUniRender()) {
         auto renderContext = std::make_shared<RenderContextGL>();
         renderContext->Init();
         renderContext->SetUpGpuContext();
-    std::shared_ptr<RSImageManager> imageManager = std::make_shared<RSEglImageManager>(renderContext->GetEGLDisplay());
-        auto res = imageManager->CreateImageFromBuffer(*canvas, params, drawingColorSpace);
+        auto imageManager = std::make_shared<RSEglImageManager>(renderContext->GetEGLDisplay());
+        Drawing::RectI imgCutRect = Drawing::RectI{0, 0, 10, 10};
+        std::shared_ptr<Drawing::GPUContext> context = std::make_shared<Drawing::GPUContext>();
+        BufferDrawParam params;
+        params.acquireFence = nullptr;
+        params.threadIndex = 0;
+        auto res = imageManager->GetIntersectImage(imgCutRect, context, params);
         EXPECT_EQ(res, nullptr);
+        params.buffer = SurfaceBuffer::Create();
+        res = imageManager->GetIntersectImage(imgCutRect, context, params);
+        EXPECT_EQ(res, nullptr);
+    }
 }
 
 /**
@@ -1134,7 +1226,7 @@ HWTEST_F(RSEglImageManagerTest, CreateImageFromBufferTest002, TestSize.Level1)
         params.acquireFence = nullptr;
         params.threadIndex = 0;
         std::shared_ptr<Drawing::ColorSpace> drawingColorSpace = nullptr;
-        std::shared_ptr<RenderContextGL> renderContext = std::make_shared<RenderContextGL>();
+        auto renderContext = std::make_shared<RenderContextGL>();
         renderContext->Init();
         renderContext->SetUpGpuContext();
         auto imageManager = std::make_shared<RSEglImageManager>(renderContext->GetEGLDisplay());
@@ -1174,7 +1266,7 @@ HWTEST_F(RSEglImageManagerTest, CreateImageFromBufferTest003, TestSize.Level1)
         if (auto displayNode = node->ReinterpretCastTo<RSScreenRenderNode>()) {
             sptr<OHOS::SurfaceBuffer> buffer = surfaceHandler->GetBuffer();
             sptr<SyncFence> acquireFence;
-            std::shared_ptr<RenderContextGL> renderContext = std::make_shared<RenderContextGL>();
+            auto renderContext = std::make_shared<RenderContextGL>();
             renderContext->Init();
             renderContext->SetUpGpuContext();
             auto eglImageManager = std::make_shared<RSEglImageManager>(renderContext->GetEGLDisplay());
@@ -1195,6 +1287,7 @@ HWTEST_F(RSEglImageManagerTest, CreateImageFromBufferTest003, TestSize.Level1)
     }
 }
 
+
 /**
  * @tc.name: GetIntersectImageTest
  * @tc.desc: Test RSEglImageManager Func GetIntersectImage
@@ -1203,33 +1296,25 @@ HWTEST_F(RSEglImageManagerTest, CreateImageFromBufferTest003, TestSize.Level1)
  */
 HWTEST_F(RSEglImageManagerTest, GetIntersectImageTest, TestSize.Level1)
 {
+    if (RSSystemProperties::GetGpuApiType() != GpuApiType::VULKAN &&
+        RSSystemProperties::GetGpuApiType() != GpuApiType::DDGR && RSUniRenderJudgement::IsUniRender()) {
         auto renderContext = std::make_shared<RenderContextGL>();
         renderContext->Init();
         renderContext->SetUpGpuContext();
-    std::shared_ptr<RSImageManager> imageManager = std::make_shared<RSEglImageManager>(renderContext->GetEGLDisplay());
+        auto imageManager = std::make_shared<RSEglImageManager>(renderContext->GetEGLDisplay());
         Drawing::RectI imgCutRect = Drawing::RectI{0, 0, 10, 10};
         std::shared_ptr<Drawing::GPUContext> context = std::make_shared<Drawing::GPUContext>();
         BufferDrawParam params;
         params.acquireFence = nullptr;
         params.threadIndex = 0;
-        params.buffer = SurfaceBuffer::Create();
-    // Allocate memory for the buffer to avoid crash in eglCreateImageKHR
-    if (params.buffer != nullptr) {
-        BufferRequestConfig requestConfig = {
-            .width = 10,
-            .height = 10,
-            .strideAlignment = 0x8,
-            .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
-            .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
-            .timeout = 0,
-        };
-        params.buffer->Alloc(requestConfig);
-        // MapEglImageFromSurfaceBuffer will fail because GPU context is not properly set up
-        // This test verifies the function doesn't crash
         auto res = imageManager->GetIntersectImage(imgCutRect, context, params);
+        EXPECT_EQ(res, nullptr);
+        params.buffer = SurfaceBuffer::Create();
+        res = imageManager->GetIntersectImage(imgCutRect, context, params);
         EXPECT_EQ(res, nullptr);
     }
 }
+
 
 /**
  * @tc.name: GetIntersectImageTest002
@@ -1256,16 +1341,6 @@ HWTEST_F(RSEglImageManagerTest, GetIntersectImageTest002, TestSize.Level1)
         int64_t timestamp = 0;
         Rect damage;
         sptr<OHOS::SurfaceBuffer> buffer = new SurfaceBufferImpl(0);
-        // Allocate memory for the buffer to avoid crash in eglCreateImageKHR
-        BufferRequestConfig requestConfig = {
-            .width = 10,
-            .height = 10,
-            .strideAlignment = 0x8,
-            .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
-            .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
-            .timeout = 0,
-        };
-        buffer->Alloc(requestConfig);
         surfaceHandler->SetBuffer(buffer, params.acquireFence, damage, timestamp, nullptr);
         ASSERT_NE(node, nullptr);
         if (auto displayNode = node->ReinterpretCastTo<RSScreenRenderNode>()) {

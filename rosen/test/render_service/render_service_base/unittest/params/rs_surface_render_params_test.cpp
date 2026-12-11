@@ -595,6 +595,20 @@ HWTEST_F(RSSurfaceRenderParamsTest, SetGlassFree3DTest, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetScreenId
+ * @tc.desc: call SetScreenId
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetScreenId, TestSize.Level1)
+{
+    RSSurfaceRenderParams params(130);
+    params.SetScreenId(1u);
+    EXPECT_EQ(params.GetScreenId(), 1u);
+    params.SetScreenId(1u);
+    EXPECT_EQ(params.GetScreenId(), 1u);
+}
+
+/**
  * @tc.name: IsRelated
  * @tc.desc: Test function IsRelated
  * @tc.type: FUNC
@@ -747,6 +761,96 @@ HWTEST_F(RSSurfaceRenderParamsTest, SetNeedClearRelatedCacheTest, TestSize.Level
     EXPECT_EQ(params.IsNeedClearRelatedCache(), false);
     params.SetNeedClearRelatedCache(true);
     EXPECT_EQ(params.IsNeedClearRelatedCache(), true);
+}
+
+/**
+ * @tc.name: SetDelegateDstRect_EqualRect_True
+ * @tc.desc: Test SetDelegateDstRect when new rect equals old rect (line 911 condition true)
+ *           Branch: if (delegateDstRect_ == rect) -> true
+ *           Should return early without setting needSync_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetDelegateDstRect_EqualRect_True, TestSize.Level1)
+{
+    RSSurfaceRenderParams params(DEFAULT_NODEID);
+    RectF rect(10, 20, 100, 200);
+    params.SetDelegateDstRect(rect);
+    EXPECT_EQ(params.GetDelegateDstRect(), rect);
+
+    params.needSync_ = false;
+    params.SetDelegateDstRect(rect);
+    EXPECT_EQ(params.GetDelegateDstRect(), rect);
+    EXPECT_EQ(params.needSync_, false);
+}
+
+/**
+ * @tc.name: SetDelegateDstRect_DifferentRect_False
+ * @tc.desc: Test SetDelegateDstRect when new rect differs from old rect (line 911 condition false)
+ *           Branch: if (delegateDstRect_ == rect) -> false
+ *           Should update rect and set needSync_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetDelegateDstRect_DifferentRect_False, TestSize.Level1)
+{
+    RSSurfaceRenderParams params(DEFAULT_NODEID);
+    RectF rect1(10, 20, 100, 200);
+    RectF rect2(30, 40, 150, 250);
+
+    params.SetDelegateDstRect(rect1);
+    EXPECT_EQ(params.GetDelegateDstRect(), rect1);
+    EXPECT_EQ(params.needSync_, true);
+
+    params.needSync_ = false;
+    params.SetDelegateDstRect(rect2);
+    EXPECT_EQ(params.GetDelegateDstRect(), rect2);
+    EXPECT_EQ(params.needSync_, true);
+}
+
+/**
+ * @tc.name: SetDelegateSrcRect_EqualRect_True
+ * @tc.desc: Test SetDelegateSrcRect when new rect equals old rect (line 925 condition true)
+ *           Branch: if (delegateSrcRect_ == rect) -> true
+ *           Should return early without setting needSync_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetDelegateSrcRect_EqualRect_True, TestSize.Level1)
+{
+    RSSurfaceRenderParams params(DEFAULT_NODEID);
+    RectF rect(50, 60, 200, 300);
+    params.SetDelegateSrcRect(rect);
+    EXPECT_EQ(params.GetDelegateSrcRect(), rect);
+
+    params.needSync_ = false;
+    params.SetDelegateSrcRect(rect);
+    EXPECT_EQ(params.GetDelegateSrcRect(), rect);
+    EXPECT_EQ(params.needSync_, false);
+}
+
+/**
+ * @tc.name: SetDelegateSrcRect_DifferentRect_False
+ * @tc.desc: Test SetDelegateSrcRect when new rect differs from old rect (line 925 condition false)
+ *           Branch: if (delegateSrcRect_ == rect) -> false
+ *           Should update rect and set needSync_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetDelegateSrcRect_DifferentRect_False, TestSize.Level1)
+{
+    RSSurfaceRenderParams params(DEFAULT_NODEID);
+    RectF rect1(50, 60, 200, 300);
+    RectF rect2(70, 80, 250, 350);
+
+    params.SetDelegateSrcRect(rect1);
+    EXPECT_EQ(params.GetDelegateSrcRect(), rect1);
+    EXPECT_EQ(params.needSync_, true);
+
+    params.needSync_ = false;
+    params.SetDelegateSrcRect(rect2);
+    EXPECT_EQ(params.GetDelegateSrcRect(), rect2);
+    EXPECT_EQ(params.needSync_, true);
 }
 
 /**

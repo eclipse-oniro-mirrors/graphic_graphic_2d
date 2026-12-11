@@ -53,6 +53,7 @@ public:
 void RSDropFrameProcessorTest::SetUpTestCase()
 {
     RSTestUtil::InitRenderNodeGC();
+    RSMainThread::Instance()->composerClientManager_ = std::make_shared<RSComposerClientManager>();
 }
 
 void RSDropFrameProcessorTest::TearDownTestCase()
@@ -62,6 +63,7 @@ void RSDropFrameProcessorTest::TearDownTestCase()
     psurf = nullptr;
     rsNode = nullptr;
     rsParentNode = nullptr;
+    RSMainThread::Instance()->composerClientManager_ = nullptr;
 }
 
 void RSDropFrameProcessorTest::SetUp() {}
@@ -75,7 +77,6 @@ void RSDropFrameProcessorTest::TearDown() {}
  */
 HWTEST_F(RSDropFrameProcessorTest, DropFrameProcessorTest001, TestSize.Level1)
 {
-    RSMainThread::Instance()->composerClientManager_ = std::make_shared<RSComposerClientManager>();
     RSSurfaceRenderNodeConfig config;
     rsNode = std::make_shared<RSSurfaceRenderNode>(config);
     rsNode->GetRSSurfaceHandler()->SetConsumer(nullptr);
