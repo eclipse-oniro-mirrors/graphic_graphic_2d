@@ -503,9 +503,18 @@ HWTEST_F(RSCanvasModifiersDrawableTest, RequestBufferAndDrawHistory_InheritCheck
     EXPECT_EQ(drawable.drawingSurface_, surfaceA);
 }
 
-// CreateProducerSurface with valid renderInterface: covers line 78 (std::call_once + GetResourceCacheLimits)
-// and lines 80-84 (producerSurface_ and drawCmdListCache_ assignment).
-// Requires Vulkan and IPC to be available; skipped when render service is not reachable.
+/**
+ * @tc.name: CreateProducerSurface_WithRenderInterface001
+ * @tc.desc: CreateProducerSurface with a valid renderInterface assigns producerSurface_ and
+ *           drawCmdListCache_ in pairs; assertions hold with the HybridRenderCanvas switch on or
+ *           off (that gate lives in RSCanvasDrawingNode, not in this unit) and with or without a
+ *           GPU context. No per-context assertion on maxGpuResourceBytes_ after a successful
+ *           create: the once_flag behind GetGpuCacheLimits is a process-global static, so its
+ *           write lands only on the first successfully creating context in the process; whether
+ *           this case is that first one depends on execution order. The failed-create ==0
+ *           assertion stays valid because this context is never written on that path
+ * @tc.type: FUNC
+ */
 HWTEST_F(RSCanvasModifiersDrawableTest, CreateProducerSurface_WithRenderInterface001, TestSize.Level1)
 {
     auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
@@ -519,11 +528,12 @@ HWTEST_F(RSCanvasModifiersDrawableTest, CreateProducerSurface_WithRenderInterfac
     RSCanvasModifiersDrawable drawable;
     drawable.nodeId_ = RSNode::GenerateId();
     drawable.CreateProducerSurface(context, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB);
-    if (RSSystemProperties::GetHybridRenderCanvasEnabled() && context->gpuContext_ != nullptr) {
-        EXPECT_NE(drawable.producerSurface_, nullptr);
+    if (drawable.producerSurface_ != nullptr) {
+        // surface created: drawCmdListCache_ is assigned in pairs with producerSurface_
         EXPECT_NE(drawable.drawCmdListCache_, nullptr);
     } else {
-        EXPECT_EQ(drawable.producerSurface_, nullptr);
+        // surface creation failed (render service unreachable): nothing assigned, and this
+        // context's maxGpuResourceBytes_ is never written regardless of once_flag consumption
         EXPECT_EQ(drawable.drawCmdListCache_, nullptr);
         EXPECT_EQ(context->maxGpuResourceBytes_, 0u);
     }
