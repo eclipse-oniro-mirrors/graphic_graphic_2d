@@ -427,6 +427,10 @@ public:
      * @brief Get a list of pixelmap information, each node of the component node tree will have a pixelmap.
      * @param node can be rootNode、surfaceNode、canvasNode、CanvasDrawingNode.
      * @param stopNodeId Indicates the first node to capture. INVALID_NODEID starts from the first child.
+     * Pass a previous result's stopNodeId only when that call stopped early: its error code was
+     * CAPTURE_MEMORY_LIMIT_EXCEEDED or CAPTURE_TIMEOUT, and the returned stopNodeId was not the last node
+     * of the tree (i.e. there is remaining content to capture). A stopNodeId no longer in the subtree
+     * (e.g. already removed) fails with CAPTURE_NO_NODE; restart with INVALID_NODEID instead.
      * @return Returns the capture result, including the error code and the node at which capture stopped.
      */
     RSSurfaceCaptureSoloResult TakeSurfaceCaptureSoloNodeList(std::shared_ptr<RSNode> node,

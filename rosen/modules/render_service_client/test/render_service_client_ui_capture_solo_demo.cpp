@@ -375,10 +375,15 @@ int main()
     std::shared_ptr<MySurfaceCaptureCallback> mySurfaceCaptureCallback =
         std::make_shared<MySurfaceCaptureCallback>();
     cout << "rootNode id is " << rootNode->GetId() << endl;
+    auto renderInterface = rsUiDirector->GetRSUIContext()->GetRSRenderInterface();
+    if (!renderInterface) {
+        cout << "get RSRenderInterface failed" << endl;
+        return -1;
+    }
 
     // add and remove from tree
     std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector;
-    pixelMapIdPairVector = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(rootNode).pixelMapIdPairVector;
+    pixelMapIdPairVector = renderInterface->TakeSurfaceCaptureSoloNodeList(rootNode).pixelMapIdPairVector;
     sleep(2);
 
     cout << "vector size is " << pixelMapIdPairVector.size() << endl;
@@ -392,10 +397,9 @@ int main()
 
     cout << "removing from tree... " << endl;
     surfaceNode1->RemoveChild(myLittleRootNode);
-    RSTransaction::FlushImplicitTransaction();
     rsUiDirector->SendMessages();
     sleep(2);
-    pixelMapIdPairVector = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(rootNode).pixelMapIdPairVector;
+    pixelMapIdPairVector = renderInterface->TakeSurfaceCaptureSoloNodeList(rootNode).pixelMapIdPairVector;
     sleep(2);
     cout << "vector size is " << pixelMapIdPairVector.size() << endl;
     for (auto pixPair : pixelMapIdPairVector) {
@@ -408,10 +412,9 @@ int main()
 
     cout << "adding to tree... " << endl;
     surfaceNode1->AddChild(myLittleRootNode, -1);
-    RSTransaction::FlushImplicitTransaction();
     rsUiDirector->SendMessages();
     sleep(2);
-    pixelMapIdPairVector = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(rootNode).pixelMapIdPairVector;
+    pixelMapIdPairVector = renderInterface->TakeSurfaceCaptureSoloNodeList(rootNode).pixelMapIdPairVector;
     sleep(2);
     cout << "vector size is " << pixelMapIdPairVector.size() << endl;
     for (auto pixPair : pixelMapIdPairVector) {
@@ -421,6 +424,42 @@ int main()
             cout << "nodeBoundsWidth is " << pixMap->GetWidth() << endl;
         }
     }
+
+    // memory limit: boundaryNode predicts 8400 * 8400 * 4 = 282240000 bytes and just fits into the
+    // 512MiB (536870912) budget (headroom 254630912), so it IS captured; hugeNode needs another
+    // 282240000 bytes: 282240000 + 282240000 = 564480000 > 536870912, so the pre-check rejects
+    // the NEXT node before any pixelmap is allocated for it; tailNode is left uncaptured
+    cout << "memory limit exceeded scenario... " << endl;
+    auto boundaryNode = RSCanvasNode::Create(false, false, rsUiDirector->GetRSUIContext());
+    boundaryNode->SetBounds(0, 0, 8400, 8400);
+    boundaryNode->SetFrame(0, 0, 8400, 8400);
+    boundaryNode->SetBackgroundColor(SK_ColorGRAY);
+    canvasNode2->AddChild(boundaryNode, -1);
+    auto hugeNode = RSCanvasNode::Create(false, false, rsUiDirector->GetRSUIContext());
+    hugeNode->SetBounds(0, 0, 8400, 8400);
+    hugeNode->SetFrame(0, 0, 8400, 8400);
+    hugeNode->SetBackgroundColor(SK_ColorDKGRAY);
+    canvasNode2->AddChild(hugeNode, -1);
+    auto tailNode = RSCanvasNode::Create(false, false, rsUiDirector->GetRSUIContext());
+    tailNode->SetBounds(0, 0, 300, 300);
+    tailNode->SetFrame(0, 0, 300, 300);
+    tailNode->SetBackgroundColor(SK_ColorCYAN);
+    canvasNode2->AddChild(tailNode, -1);
+    rsUiDirector->SendMessages();
+    sleep(2);
+
+    auto firstResult = renderInterface->TakeSurfaceCaptureSoloNodeList(rootNode);
+    cout << "first pass errorCode is " << static_cast<int>(firstResult.errorCode) << ", vector size is "
+        << firstResult.pixelMapIdPairVector.size() << ", stopNodeId is " << firstResult.stopNodeId << endl;
+
+    // remove the memory-hog node from the rootNode tree, then resume from the first uncaptured node
+    cout << "remove hugeNode and resume capture... " << endl;
+    canvasNode2->RemoveChild(hugeNode);
+    rsUiDirector->SendMessages();
+    sleep(2);
+    auto secondResult = renderInterface->TakeSurfaceCaptureSoloNodeList(rootNode, tailNode->GetId());
+    cout << "resume pass errorCode is " << static_cast<int>(secondResult.errorCode) << ", vector size is "
+        << secondResult.pixelMapIdPairVector.size() << endl;
 
     rootNode->RemoveFromTree();
     surfaceNode->SetVisible(false);

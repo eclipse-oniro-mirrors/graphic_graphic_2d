@@ -59,12 +59,13 @@ namespace Rosen {
 
 namespace {
 constexpr auto CAPTURE_SOLO_NODE_TIMEOUT = std::chrono::seconds(8);
-constexpr uint64_t CAPTURE_SOLO_NODE_MEMORY_LIMIT = 2ULL * 1024 * 1024 * 1024;
+constexpr uint64_t CAPTURE_SOLO_NODE_MEMORY_LIMIT = (1ULL * 1024 * 1024 * 1024) / 2;
 constexpr uint64_t RGBA_8888_BYTES_PER_PIXEL = 4;
 
 bool IsPixelMapMemoryLimitExceeded(NodeId nodeId, const RSSurfaceCaptureConfig& captureConfig,
-    uint64_t currentSize)
+    uint64_t currentSize, uint64_t& predictedSize)
 {
+    predictedSize = 0;
     auto node = RSMainThread::Instance()->GetContext().GetNodeMap().GetRenderNode(nodeId);
     if (!node) {
         return false;
@@ -76,6 +77,7 @@ bool IsPixelMapMemoryLimitExceeded(NodeId nodeId, const RSSurfaceCaptureConfig& 
         return false;
     }
     const long double pixelMapSize = static_cast<long double>(width) * height * RGBA_8888_BYTES_PER_PIXEL;
+    predictedSize = static_cast<uint64_t>(pixelMapSize);
     return currentSize >= CAPTURE_SOLO_NODE_MEMORY_LIMIT ||
         pixelMapSize > CAPTURE_SOLO_NODE_MEMORY_LIMIT - currentSize;
 }
@@ -83,9 +85,15 @@ bool IsPixelMapMemoryLimitExceeded(NodeId nodeId, const RSSurfaceCaptureConfig& 
 bool CaptureNodeWithMemoryLimit(NodeId nodeId, const RSSurfaceCaptureConfig& captureConfig,
     RSSurfaceCaptureSoloResult& result, uint64_t& pixelMapMemorySize)
 {
-    if (IsPixelMapMemoryLimitExceeded(nodeId, captureConfig, pixelMapMemorySize)) {
+    uint64_t predictedSize = 0;
+    if (IsPixelMapMemoryLimitExceeded(nodeId, captureConfig, pixelMapMemorySize, predictedSize)) {
+        RS_TRACE_NAME_FMT("RSUiCaptureSoloTaskParallel::CaptureSoloNode memory limit exceeded, nodeId:%" PRIu64
+            ", currentSize:%" PRIu64 ", predictedSize:%" PRIu64 ", limit:%" PRIu64,
+            nodeId, pixelMapMemorySize, predictedSize, CAPTURE_SOLO_NODE_MEMORY_LIMIT);
         RS_LOGW("RSUiCaptureSoloTaskParallel::CaptureSoloNode memory limit exceeded, nodeId:[%{public}" PRIu64
-            "], currentSize:[%{public}" PRIu64 "]", nodeId, pixelMapMemorySize);
+            "], currentSize:[%{public}" PRIu64 "], predictedSize:[%{public}" PRIu64
+            "], limit:[%{public}" PRIu64 "]",
+            nodeId, pixelMapMemorySize, predictedSize, CAPTURE_SOLO_NODE_MEMORY_LIMIT);
         result.errorCode = CaptureError::CAPTURE_MEMORY_LIMIT_EXCEEDED;
         result.stopNodeId = nodeId;
         return false;

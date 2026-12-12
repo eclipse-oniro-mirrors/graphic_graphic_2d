@@ -23,6 +23,7 @@
 #include "transaction/rs_interfaces.h"
 #include "ui/rs_canvas_node.h"
 #include "ui/rs_effect_node.h"
+#include "ui/rs_ui_context.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -191,7 +192,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     recordingCanvas->DrawTextBlob(textblob.get(), 50, 50);
     recordingCanvas->DetachBrush();
     canvasNode->FinishRecording();
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -217,7 +218,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     canvasNode->SetBackgroundColor(SK_ColorYELLOW);
     canvasNode->SetAlpha(0.5f);
     surfaceNode->AddChild(canvasNode, -1);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -243,7 +244,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     canvasNode->SetBackgroundColor(0x5500ff00);
     canvasNode->SetColorBlendMode(RSColorBlendMode::XOR);
     surfaceNode->AddChild(canvasNode, -1);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -285,7 +286,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     rosenImage->SetImageRepeat(3);
     rosenImage->SetImageFit(static_cast<int>(ImageFit::FILL));
     canvasNode->SetBgImage(rosenImage);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -317,7 +318,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     childNode->SetTranslate({100, 100});
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(childNode);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -350,7 +351,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     childNode->SetRotation(45);
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(childNode);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -383,7 +384,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     childNode->SetScale(0.5);
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(childNode);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -416,7 +417,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     childNode->SetBackgroundColor(SK_ColorBLACK);
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(childNode);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -458,7 +459,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     rosenImage->SetImageRepeat(3);
     rosenImage->SetImageFit(static_cast<int>(ImageFit::FILL));
     canvasNode->SetBgImage(rosenImage);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -499,7 +500,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     rosenImage->SetImageRepeat(3);
     rosenImage->SetImageFit(static_cast<int>(ImageFit::FILL));
     canvasNode->SetBgImage(rosenImage);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -537,7 +538,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     childNode->SetBackgroundColor(SK_ColorBLUE);
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(childNode);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -568,7 +569,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     childNode->SetBackgroundColor(SK_ColorBLUE);
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(childNode);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     childNode->SetBackgroundColor(SK_ColorGREEN);
@@ -618,7 +619,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     rosenImage->SetImageRepeat(3);
     rosenImage->SetImageFit(static_cast<int>(ImageFit::FILL));
     childNode->SetBgImage(rosenImage);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     childNode->SetBackgroundColor(SK_ColorGREEN);
@@ -657,7 +658,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     testNodeBackGround->SetBackgroundBlurBrightness(brightness);
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -695,7 +696,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     testNodeBackGround->SetBackgroundBlurBrightness(brightness);
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -733,7 +734,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     testNodeBackGround->SetBackgroundBlurBrightness(brightness);
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -780,7 +781,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -827,7 +828,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -874,7 +875,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -921,7 +922,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -968,7 +969,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1015,7 +1016,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1062,7 +1063,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1109,7 +1110,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1156,7 +1157,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1203,7 +1204,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1248,7 +1249,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1293,7 +1294,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1338,7 +1339,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1383,7 +1384,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1428,7 +1429,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1473,7 +1474,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1518,7 +1519,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1565,7 +1566,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1612,7 +1613,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1659,7 +1660,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1706,7 +1707,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1753,7 +1754,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1800,7 +1801,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1847,7 +1848,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1894,7 +1895,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1933,7 +1934,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -1972,7 +1973,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -2011,7 +2012,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -2050,7 +2051,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -2089,7 +2090,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -2128,7 +2129,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -2168,7 +2169,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -2208,7 +2209,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -2248,7 +2249,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -2288,7 +2289,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -2328,7 +2329,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -2368,7 +2369,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -2408,7 +2409,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -2448,7 +2449,7 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     surfaceNode->AddChild(canvasNode, -1);
     canvasNode->AddChild(testNodeBackGround);
 
-    RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
     auto list = RSInterfaces::GetInstance().TakeSurfaceCaptureSoloNodeList(canvasNode);
@@ -2458,5 +2459,72 @@ GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_
     // created node should be registered to preserve ref_count
     RegisterNode(canvasNode);
     RegisterNode(testNodeBackGround);
+}
+
+/*
+ * @tc.name: GRAPHIC_TEST_SOLONODE_SURFACE_CAPTURE_56
+ * @tc.desc: test solonode surface capture resume past the rejected node after memory limit exceeded
+ * @tc.type: FUNC
+ */
+GRAPHIC_N_TEST(RSSoloNodeSurfaceCaptureTest, CONTENT_DISPLAY_TEST, GRAPHIC_TEST_SOLONODE_SURFACE_CAPTURE_56)
+{
+    auto surfaceNode = CreateTestSurfaceNode();
+    GetRootNode()->SetTestSurface(surfaceNode);
+    auto canvasNode = RSCanvasNode::Create(false, false, RSGraphicTestDirector::Instance().GetRSUIContext());
+    canvasNode->SetBounds({0, 0, 600, 600});
+    canvasNode->SetFrame({0, 0, 600, 600});
+    canvasNode->SetBackgroundColor(SK_ColorYELLOW);
+    auto normalChild = RSCanvasNode::Create(false, false, RSGraphicTestDirector::Instance().GetRSUIContext());
+    normalChild->SetBounds({0, 0, 300, 300});
+    normalChild->SetFrame({0, 0, 300, 300});
+    normalChild->SetBackgroundColor(SK_ColorBLUE);
+    // boundaryNode predicts 8400 * 8400 * 4 = 282240000 bytes and just fits into the 512MiB
+    // (536870912) budget (headroom 254630912), so it IS captured; hugeNode needs another
+    // 282240000 bytes: 282240000 + 282240000 = 564480000 > 536870912, so the pre-check
+    // rejects the NEXT node before any pixelmap is allocated for it
+    auto boundaryNode = RSCanvasNode::Create(false, false, RSGraphicTestDirector::Instance().GetRSUIContext());
+    boundaryNode->SetBounds({0, 0, 8400, 8400});
+    boundaryNode->SetFrame({0, 0, 8400, 8400});
+    boundaryNode->SetBackgroundColor(SK_ColorGRAY);
+    auto hugeNode = RSCanvasNode::Create(false, false, RSGraphicTestDirector::Instance().GetRSUIContext());
+    hugeNode->SetBounds({0, 0, 8400, 8400});
+    hugeNode->SetFrame({0, 0, 8400, 8400});
+    hugeNode->SetBackgroundColor(SK_ColorDKGRAY);
+    auto tailNode = RSCanvasNode::Create(false, false, RSGraphicTestDirector::Instance().GetRSUIContext());
+    tailNode->SetBounds({0, 0, 200, 200});
+    tailNode->SetFrame({0, 0, 200, 200});
+    tailNode->SetBackgroundColor(SK_ColorGREEN);
+    surfaceNode->AddChild(canvasNode, -1);
+    canvasNode->AddChild(normalChild);
+    canvasNode->AddChild(boundaryNode);
+    canvasNode->AddChild(hugeNode);
+    canvasNode->AddChild(tailNode);
+    RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
+    usleep(SLEEP_TIME_FOR_PROXY);
+
+    auto renderInterface = RSGraphicTestDirector::Instance().GetRSUIContext()->GetRSRenderInterface();
+    ASSERT_NE(renderInterface, nullptr);
+
+    // buffer every captured pixelmap of both passes and save them all at once in the end
+    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> allPixels;
+
+    // first pass stops at hugeNode: partial results plus the memory-limit error and stopNodeId
+    auto first = renderInterface->TakeSurfaceCaptureSoloNodeList(canvasNode);
+    allPixels.insert(allPixels.end(), first.pixelMapIdPairVector.begin(), first.pixelMapIdPairVector.end());
+
+    // keep every node in the tree and resume from the first node after the rejected one:
+    // the capture call itself completes successfully, hugeNode is simply skipped
+    auto second = renderInterface->TakeSurfaceCaptureSoloNodeList(canvasNode, tailNode->GetId());
+    allPixels.insert(allPixels.end(), second.pixelMapIdPairVector.begin(), second.pixelMapIdPairVector.end());
+
+    for (auto pixel : allPixels) {
+        SavePixelToFile(pixel.second);
+    }
+    // created node should be registered to preserve ref_count
+    RegisterNode(canvasNode);
+    RegisterNode(normalChild);
+    RegisterNode(boundaryNode);
+    RegisterNode(hugeNode);
+    RegisterNode(tailNode);
 }
 }
