@@ -92,7 +92,7 @@ public:
         const std::shared_ptr<RSFilter>& rsFilter, std::optional<RectF> drawRect = std::nullopt);
     static void DrawColorFilter(Drawing::Canvas* canvas, const std::shared_ptr<Drawing::ColorFilter>& colorFilter);
     static Drawing::Path CreateShadowPath(const std::shared_ptr<RSPath> rsPath,
-        const std::shared_ptr<RSPath>& clipBounds, const RRect& rrect);
+        const std::shared_ptr<RSPath>& clipBounds, const std::shared_ptr<RRect>& shapeRrect, const RRect& rrect);
     static void DrawShadow(Drawing::Canvas* canvas, Drawing::Path& path, const float& offsetX, const float& offsetY,
         const float& elevation, const bool& isFilled, Color spotColor, const bool& useBoundsClip, const RRect& bounds);
     static void DrawShadowMaskFilter(Drawing::Canvas* canvas, Drawing::Path& path, const float& offsetX,

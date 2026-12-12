@@ -115,11 +115,69 @@ HWTEST_F(RSPropertyDrawableUtilsTest, RRect2DrawingRRectAndCreateShadowPathTest0
     EXPECT_NE(rsPath, nullptr);
     std::shared_ptr<RSPath> clipBounds = std::make_shared<RSPath>();
     RRect rrect(RectT<float>(0.0f, 0.0f, 1.0f, 1.0f), 0.0f, 1.0f);
-    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, rrect);
+    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, nullptr, rrect);
     rsPath = nullptr;
-    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, rrect);
+    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, nullptr, rrect);
     clipBounds = nullptr;
-    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, rrect);
+    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, nullptr, rrect);
+}
+
+/**
+ * @tc.name: RRect2DrawingRRectAndCreateShadowPathTest002
+ * @tc.desc: CreateShadowPath with clipShape: shapeRrect wins over clipBounds/rrect
+ *           (shape priority: shadowPath > clipShape > clipBounds > RRect)
+ * @tc.type: FUNC
+ * @tc.require:issueI9SCBR
+ */
+HWTEST_F(RSPropertyDrawableUtilsTest, RRect2DrawingRRectAndCreateShadowPathTest002, testing::ext::TestSize.Level1)
+{
+    constexpr float shadowRectSize = 10.0f;
+    constexpr float clipBoundsLeft = 5.0f;
+    constexpr float clipBoundsTop = 5.0f;
+    constexpr float clipBoundsRight = 15.0f;
+    constexpr float clipBoundsBottom = 15.0f;
+    constexpr float shapeOffset = 10.0f;
+    constexpr float shapeSize = 20.0f;
+    constexpr float shapeRadiusX = 2.0f;
+    constexpr float shapeRadiusY = 3.0f;
+    constexpr float fallbackRRectSize = 30.0f;
+    constexpr float fallbackRRectRadius = 5.0f;
+
+    Drawing::Path shadowDrawingPath;
+    shadowDrawingPath.AddRect({ 0.0f, 0.0f, shadowRectSize, shadowRectSize });
+    std::shared_ptr<RSPath> shadowPath = RSPath::CreateRSPath(shadowDrawingPath);
+    EXPECT_NE(shadowPath, nullptr);
+
+    Drawing::Path clipBoundsDrawingPath;
+    clipBoundsDrawingPath.AddRect({ clipBoundsLeft, clipBoundsTop, clipBoundsRight, clipBoundsBottom });
+    std::shared_ptr<RSPath> clipBounds = RSPath::CreateRSPath(clipBoundsDrawingPath);
+    EXPECT_NE(clipBounds, nullptr);
+
+    // Elliptical clipShape (rx != ry): radii must be preserved instead of flattened to rx.
+    auto shapeRrect = std::make_shared<RRect>(
+        RectT<float>(shapeOffset, shapeOffset, shapeSize, shapeSize), shapeRadiusX, shapeRadiusY);
+    RRect fallbackRRect(RectT<float>(0.0f, 0.0f, fallbackRRectSize, fallbackRRectSize),
+        fallbackRRectRadius, fallbackRRectRadius);
+    Drawing::Path expectedShapePath;
+    expectedShapePath.AddRoundRect(RSPropertyDrawableUtils::RRect2DrawingRRect(*shapeRrect));
+
+    // 1. A valid shadowPath wins over shapeRrect/clipBounds/rrect.
+    Drawing::Path result = RSPropertyDrawableUtils::CreateShadowPath(
+        shadowPath, clipBounds, shapeRrect, fallbackRRect);
+    EXPECT_EQ(result.GetBounds(), shadowDrawingPath.GetBounds());
+
+    // 2. Without shadowPath, a non-null shapeRrect (elliptical) wins over clipBounds/rrect.
+    result = RSPropertyDrawableUtils::CreateShadowPath(nullptr, clipBounds, shapeRrect, fallbackRRect);
+    EXPECT_EQ(result.GetBounds(), expectedShapePath.GetBounds());
+    EXPECT_EQ(result.GetBounds(),
+        Drawing::Rect(shapeOffset, shapeOffset, shapeOffset + shapeSize, shapeOffset + shapeSize));
+
+    // 3. A shadowPath whose drawing path is invalid/empty falls through to shapeRrect.
+    std::shared_ptr<RSPath> emptyShadowPath = RSPath::CreateRSPath();
+    EXPECT_NE(emptyShadowPath, nullptr);
+    EXPECT_FALSE(emptyShadowPath->GetDrawingPath().IsValid());
+    result = RSPropertyDrawableUtils::CreateShadowPath(emptyShadowPath, clipBounds, shapeRrect, fallbackRRect);
+    EXPECT_EQ(result.GetBounds(), expectedShapePath.GetBounds());
 }
 
 /**

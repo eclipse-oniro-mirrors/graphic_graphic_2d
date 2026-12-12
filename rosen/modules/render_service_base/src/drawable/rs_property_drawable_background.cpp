@@ -88,7 +88,9 @@ bool RSShadowDrawable::OnUpdate(const RSRenderNode& node)
 
     auto shadowPath = properties.GetShadowPath();
     auto clipBounds = properties.GetClipBounds();
-    stagingPath_ = RSPropertyDrawableUtils::CreateShadowPath(shadowPath, clipBounds, properties.GetRRect());
+    auto shapeRRect = properties.GetClipShapeRRect();
+    stagingPath_ = RSPropertyDrawableUtils::CreateShadowPath(shadowPath, clipBounds, shapeRRect,
+        properties.GetRRect());
     stagingOffsetX_ = properties.GetShadowOffsetX();
     stagingOffsetY_ = properties.GetShadowOffsetY();
     stagingElevation_ = properties.GetShadowElevation();
@@ -102,10 +104,10 @@ bool RSShadowDrawable::OnUpdate(const RSRenderNode& node)
     needSync_ = true;
 
     stagingGeContainer_ = nullptr;
-    // Shadow shape priority: shadowPath > clipBounds > SDF shape > RRect.
-    // If shadowPath or clipBounds is set, path_ already carries the correct shape
+    // Shadow shape priority: shadowPath > clipShape > clipBounds > RRect.
+    // If shadowPath, clipShape or clipBounds is set, path_ already carries the correct shape
     // from CreateShadowPath above, so skip SDF shadow and use the normal draw path.
-    if (shadowPath || clipBounds) {
+    if (shadowPath || shapeRRect != nullptr || clipBounds) {
         return true;
     }
     auto sdfShape = properties.GetSDFShape();

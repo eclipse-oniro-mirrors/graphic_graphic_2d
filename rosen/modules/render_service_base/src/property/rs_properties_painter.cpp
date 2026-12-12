@@ -268,6 +268,8 @@ void RSPropertiesPainter::GetShadowDirtyRect(RectI& dirtyShadow, const RSPropert
     Drawing::Path path;
     if (properties.GetShadowPath() && properties.GetShadowPath()->GetDrawingPath().IsValid()) {
         path = properties.GetShadowPath()->GetDrawingPath();
+    } else if (auto clipShapeRRect = properties.GetClipShapeRRect()) {
+        path.AddRoundRect(RRect2DrawingRRect(*clipShapeRRect));
     } else if (properties.GetClipBounds()) {
         path = properties.GetClipBounds()->GetDrawingPath();
     } else {
@@ -352,6 +354,9 @@ void RSPropertiesPainter::DrawShadow(const RSProperties& properties, RSPaintFilt
     };
     if (properties.GetShadowPath() && properties.GetShadowPath()->GetDrawingPath().IsValid()) {
         path = properties.GetShadowPath()->GetDrawingPath();
+        clipForShadow();
+    } else if (auto clipShapeRRect = properties.GetClipShapeRRect()) {
+        path.AddRoundRect(RRect2DrawingRRect(*clipShapeRRect));
         clipForShadow();
     } else if (properties.GetClipBounds()) {
         path = properties.GetClipBounds()->GetDrawingPath();

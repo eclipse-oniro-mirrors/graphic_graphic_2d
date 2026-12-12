@@ -2662,6 +2662,20 @@ RRect RSProperties::GetRRect() const
     return RRect(GetBoundsRect(), GetCornerRadius());
 }
 
+std::shared_ptr<RRect> RSProperties::GetClipShapeRRect() const
+{
+    if (clipShape_ == nullptr) {
+        return nullptr;
+    }
+    // Clip shape position is an offset relative to the node bounds; keep the elliptical radii.
+    auto bounds = GetBoundsRect();
+    RectF rect(bounds.left_ + clipShape_->rect_.left_, bounds.top_ + clipShape_->rect_.top_,
+        clipShape_->rect_.width_, clipShape_->rect_.height_);
+    const Vector2f radii[4] = { clipShape_->radius_[0], clipShape_->radius_[1],
+        clipShape_->radius_[2], clipShape_->radius_[3] };
+    return std::make_shared<RRect>(rect, radii);
+}
+
 RRect RSProperties::GetInnerRRect() const
 {
     auto rect = GetBoundsRect();
