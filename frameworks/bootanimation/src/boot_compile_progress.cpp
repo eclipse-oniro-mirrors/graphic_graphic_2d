@@ -550,7 +550,6 @@ void BootCompileProgress::SetSpecialProgressFrame(int32_t screenId)
 
 void BootCompileProgress::SetFrame()
 {
- 
     int32_t tempScreenId = screenStatus_ == -1 ? static_cast<int32_t>(screenId_) : screenStatus_;
     if (isRogMode_) {
         SetFrameForRog(tempScreenId);
