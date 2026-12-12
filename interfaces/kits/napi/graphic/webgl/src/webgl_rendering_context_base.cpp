@@ -1636,33 +1636,6 @@ napi_value WebGLRenderingContextBase::StencilMaskSeparate(napi_env env, napi_cal
     return context->GetWebGLRenderingContextImpl().StencilMaskSeparate(env, face, static_cast<GLuint>(mask));
 }
 
-napi_value WebGLRenderingContextBase::StencilOp(napi_env env, napi_callback_info info)
-{
-    NFuncArg funcArg(env, info);
-    if (!funcArg.InitArgs(NARG_CNT::THREE)) {
-        return NVal::CreateNull(env).val_;
-    }
-    bool succ = false;
-    GLenum fail = 0;
-    tie(succ, fail) = NVal(env, funcArg[NARG_POS::FIRST]).ToGLenum();
-    if (!succ) {
-        fail = WebGLRenderingContextBase::KEEP;
-    }
-    GLenum zfail = 0;
-    tie(succ, zfail) = NVal(env, funcArg[NARG_POS::SECOND]).ToGLenum();
-    if (!succ) {
-        zfail = WebGLRenderingContextBase::KEEP;
-    }
-    GLenum zpass = 0;
-    tie(succ, zpass) = NVal(env, funcArg[NARG_POS::THIRD]).ToGLenum();
-    if (!succ) {
-        zpass = WebGLRenderingContextBase::KEEP;
-    }
-    LOGD("WebGL stencilOp fail %{public}u zpass zfail %{public}u %{public}u", fail, zfail, zpass);
-    glStencilOp(fail, zfail, zpass);
-    return NVal::CreateNull(env).val_;
-}
-
 static bool IsStencilOperation(GLenum operation)
 {
     switch (operation) {
@@ -1690,6 +1663,30 @@ static bool GetStencilOperation(napi_env env, napi_value value, GLenum& operatio
     bool success = false;
     tie(success, operation) = NVal(env, value).ToGLenum();
     return success && IsStencilOperation(operation);
+}
+
+napi_value WebGLRenderingContextBase::StencilOp(napi_env env, napi_callback_info info)
+{
+    NFuncArg funcArg(env, info);
+    if (!funcArg.InitArgs(NARG_CNT::THREE)) {
+        return NVal::CreateNull(env).val_;
+    }
+    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    if (context == nullptr) {
+        return NVal::CreateNull(env).val_;
+    }
+    GLenum fail = GL_KEEP;
+    GLenum zfail = GL_KEEP;
+    GLenum zpass = GL_KEEP;
+    if (!GetStencilOperation(env, funcArg[NARG_POS::FIRST], fail) ||
+        !GetStencilOperation(env, funcArg[NARG_POS::SECOND], zfail) ||
+        !GetStencilOperation(env, funcArg[NARG_POS::THIRD], zpass)) {
+        context->GetWebGLRenderingContextImpl().SetError(INVALID_ENUM);
+        return NVal::CreateNull(env).val_;
+    }
+    LOGD("WebGL stencilOp fail %{public}u zfail %{public}u zpass %{public}u", fail, zfail, zpass);
+    glStencilOp(fail, zfail, zpass);
+    return NVal::CreateNull(env).val_;
 }
 
 napi_value WebGLRenderingContextBase::StencilOpSeparate(napi_env env, napi_callback_info info)

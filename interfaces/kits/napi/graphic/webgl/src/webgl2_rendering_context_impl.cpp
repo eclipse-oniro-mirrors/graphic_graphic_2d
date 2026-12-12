@@ -151,6 +151,9 @@ napi_value WebGL2RenderingContextImpl::DeleteQuery(napi_env env, napi_value obje
         return NVal::CreateNull(env).val_;
     }
     queryId = webGlQuery->GetQuery();
+    if (GetObjectInstance<WebGLQuery>(env, queryId) != webGlQuery) {
+        return NVal::CreateNull(env).val_;
+    }
     glDeleteQueries(1, &queryId);
     DeleteObject<WebGLQuery>(env, queryId);
     uint32_t index = 0;
@@ -595,6 +598,7 @@ napi_value WebGL2RenderingContextImpl::DeleteSync(napi_env env, napi_value syncO
     if (syncId == 0) {
         return NVal::CreateNull(env).val_;
     }
+    (void)GetError_();
     glDeleteSync(reinterpret_cast<GLsync>(syncId));
     GLenum error = glGetError();
     if (error != GL_NO_ERROR) {

@@ -1596,6 +1596,10 @@ napi_value WebGL2RenderingContextBase::GetTransformFeedbackVarying(napi_env env,
 napi_value WebGL2RenderingContextBase::PauseTransformFeedback(napi_env env, napi_callback_info info)
 {
     NFuncArg funcArg(env, info);
+    if (!funcArg.InitArgs(NARG_CNT::ZERO) ||
+        GetWebGL2RenderingContext(env, funcArg.GetThisVar()) == nullptr) {
+        return NVal::CreateNull(env).val_;
+    }
     glPauseTransformFeedback();
     return NVal::CreateNull(env).val_;
 }
@@ -1603,6 +1607,10 @@ napi_value WebGL2RenderingContextBase::PauseTransformFeedback(napi_env env, napi
 napi_value WebGL2RenderingContextBase::ResumeTransformFeedback(napi_env env, napi_callback_info info)
 {
     NFuncArg funcArg(env, info);
+    if (!funcArg.InitArgs(NARG_CNT::ZERO) ||
+        GetWebGL2RenderingContext(env, funcArg.GetThisVar()) == nullptr) {
+        return NVal::CreateNull(env).val_;
+    }
     glResumeTransformFeedback();
     return NVal::CreateNull(env).val_;
 }

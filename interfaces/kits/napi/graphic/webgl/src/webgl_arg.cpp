@@ -1101,7 +1101,7 @@ void TexSubImage2DArg::Dump(const std::string& info) const
 void TexSubImage3DArg::Dump(const std::string& info) const
 {
     TexImageArg::Dump(info);
-    LOGD("xOffset %{public}u yOffset %{public}u zOffset %{public}u", xOffset, yOffset, zOffset);
+    LOGD("xOffset %{public}d yOffset %{public}d zOffset %{public}d", xOffset, yOffset, zOffset);
 }
 
 void PixelsArg::Dump(const std::string& info) const

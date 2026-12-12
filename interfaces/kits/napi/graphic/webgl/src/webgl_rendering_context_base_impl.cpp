@@ -582,34 +582,18 @@ napi_value WebGLRenderingContextBaseImpl::DeleteFrameBuffer(napi_env env, napi_v
         return NVal::CreateNull(env).val_;
     }
     GLuint frameBufferId = webGlFramebuffer->GetFramebuffer();
+    if (GetObjectInstance<WebGLFramebuffer>(env, frameBufferId) != webGlFramebuffer) {
+        return NVal::CreateNull(env).val_;
+    }
     DeleteObject<WebGLFramebuffer>(env, frameBufferId);
+    // GL deletion unbinds this framebuffer; unrelated framebuffer bindings must remain intact.
     glDeleteFramebuffers(1, &frameBufferId);
-    GLenum target = 0;
-    if (!IsHighWebGL()) {
-        if (boundFrameBufferIds_[BoundFrameBufferType::FRAMEBUFFER] == frameBufferId) {
-            boundFrameBufferIds_[BoundFrameBufferType::FRAMEBUFFER] = 0;
-        }
-        target = webGlFramebuffer->GetTarget();
-    } else {
-        if (frameBufferId == boundFrameBufferIds_[BoundFrameBufferType::FRAMEBUFFER]) {
-            if (frameBufferId == boundFrameBufferIds_[BoundFrameBufferType::READ_FRAMEBUFFER]) {
-                target = GL_FRAMEBUFFER;
-                boundFrameBufferIds_[BoundFrameBufferType::FRAMEBUFFER] = 0;
-                boundFrameBufferIds_[BoundFrameBufferType::READ_FRAMEBUFFER] = 0;
-            } else {
-                target = GL_DRAW_FRAMEBUFFER;
-                boundFrameBufferIds_[BoundFrameBufferType::FRAMEBUFFER] = 0;
-            }
-        } else if (frameBufferId == boundFrameBufferIds_[BoundFrameBufferType::READ_FRAMEBUFFER]) {
-            target = GL_READ_FRAMEBUFFER;
-            boundFrameBufferIds_[BoundFrameBufferType::READ_FRAMEBUFFER] = 0;
+    for (auto& binding : boundFrameBufferIds_) {
+        if (binding == frameBufferId) {
+            binding = WebGLFramebuffer::DEFAULT_FRAME_BUFFER;
         }
     }
-    if (target) {
-        glBindFramebuffer(target, 0);
-    }
-    LOGD("WebGL deleteFramebuffer target %{public}u framebufferId %{public}u result %{public}u",
-        target, frameBufferId, GetError_());
+    LOGD("WebGL deleteFramebuffer framebufferId %{public}u result %{public}u", frameBufferId, GetError_());
     return NVal::CreateNull(env).val_;
 }
 
@@ -807,6 +791,9 @@ napi_value WebGLRenderingContextBaseImpl::DeleteTexture(napi_env env, napi_value
         return NVal::CreateNull(env).val_;
     }
     uint32_t texture = webGlTexture->GetTexture();
+    if (GetObjectInstance<WebGLTexture>(env, texture) != webGlTexture) {
+        return NVal::CreateNull(env).val_;
+    }
     LOGD("WebGL deleteTexture textureId %{public}u", texture);
     WebGLFramebuffer* framebufferBinding = GetBoundFrameBuffer(env, WebGLRenderingContextBase::FRAMEBUFFER);
     if (framebufferBinding) {
