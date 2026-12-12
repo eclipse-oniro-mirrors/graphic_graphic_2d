@@ -283,6 +283,7 @@ napi_value WebGLRenderingContextBaseImpl::BindFrameBuffer(napi_env env, GLenum t
         }
         if (target == GL_FRAMEBUFFER || target == GL_DRAW_FRAMEBUFFER) {
             boundFrameBufferIds_[BoundFrameBufferType::FRAMEBUFFER] = WebGLFramebuffer::DEFAULT_FRAME_BUFFER;
+            boundFrameBufferIds_[BoundFrameBufferType::DRAW_FRAMEBUFFER] = WebGLFramebuffer::DEFAULT_FRAME_BUFFER;
         }
         return NVal::CreateNull(env).val_;
     }
@@ -300,6 +301,7 @@ napi_value WebGLRenderingContextBaseImpl::BindFrameBuffer(napi_env env, GLenum t
     }
     if (target == GL_FRAMEBUFFER || target == GL_DRAW_FRAMEBUFFER) {
         boundFrameBufferIds_[BoundFrameBufferType::FRAMEBUFFER] = frameBufferId;
+        boundFrameBufferIds_[BoundFrameBufferType::DRAW_FRAMEBUFFER] = frameBufferId;
     }
 
     if (webGlFramebuffer) {

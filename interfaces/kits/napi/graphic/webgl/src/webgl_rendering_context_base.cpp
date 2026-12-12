@@ -1682,6 +1682,11 @@ static bool IsStencilOperation(GLenum operation)
 
 static bool GetStencilOperation(napi_env env, napi_value value, GLenum& operation)
 {
+    // Preserve the existing optional-argument behavior while validating explicit enums.
+    if (NVal(env, value).IsUndefined()) {
+        operation = GL_KEEP;
+        return true;
+    }
     bool success = false;
     tie(success, operation) = NVal(env, value).ToGLenum();
     return success && IsStencilOperation(operation);

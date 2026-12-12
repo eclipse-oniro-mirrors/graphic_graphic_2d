@@ -2555,9 +2555,6 @@ bool WebGL2RenderingContextImpl::CheckBufferBindTarget(GLenum target)
 bool WebGL2RenderingContextImpl::CheckTransformFeedbackBuffer(GLenum target, WebGLBuffer* buffer)
 {
     if (target == GL_TRANSFORM_FEEDBACK_BUFFER) {
-        if (boundBufferIds_[BoundBufferType::UNIFORM_BUFFER] == buffer->GetBufferId()) {
-            return false;
-        }
         LOGD("boundIndexedUniformBuffers_ %{public}zu", boundIndexedUniformBuffers_.size());
         for (const auto& item : boundIndexedUniformBuffers_) {
             if (item.second.bufferId == buffer->GetBufferId()) {
