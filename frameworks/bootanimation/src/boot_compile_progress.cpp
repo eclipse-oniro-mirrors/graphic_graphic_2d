@@ -131,7 +131,8 @@ void BootCompileProgress::Init(const std::string& configPath, const BootAnimatio
     interface.GetRogScreenResolution(config.screenId, width, height);
     rogWidth_ = static_cast<int32_t>(width);
     rogHeight_ = static_cast<int32_t>(height);
-    isRogMode_ = (rogWidth_ > 0 && rogHeight_ > 0 && std::max(rogWidth_, rogHeight_) != std::max(windowWidth_, windowHeight_));
+    isRogMode_ = (rogWidth_ > 0 && rogHeight_ > 0 &&
+        std::max(rogWidth_, rogHeight_) != std::max(windowWidth_, windowHeight_));
 
     fontSize_ = isWearable_ ? FONT_SIZE_WEARABLE :
         TranslateVp2Pixel(std::min(windowWidth_, windowHeight_), isOther_ ? FONT_SIZE_OTHER : FONT_SIZE_PHONE);
@@ -404,7 +405,8 @@ void BootCompileProgress::SetFrameForRogRotation(BootAnimationProgressConfig& co
 {
     float rogPercent = static_cast<float>(rogWidth_) / windowWidth_;
     rsCanvasNode_->SetBounds(0, 0, rogWidth_, rogHeight_);
-    float frameHeight = (config.progressFrameHeight != -1) ? (config.progressFrameHeight * rogPercent) : (rogWidth_ * HEIGHT_PERCENT);
+    float frameHeight = (config.progressFrameHeight != -1) ?
+        (config.progressFrameHeight * rogPercent) : (rogWidth_ * HEIGHT_PERCENT);
     fontSize_ = (config.progressFontSize != -1) ? (config.progressFontSize * rogPercent)
         : TranslateVp2Pixel(rogHeight_, isOther_ ? FONT_SIZE_OTHER : FONT_SIZE_PHONE);
     currentRadius_ = (config.progressRadiusSize != -1) ? (config.progressRadiusSize * rogPercent)
