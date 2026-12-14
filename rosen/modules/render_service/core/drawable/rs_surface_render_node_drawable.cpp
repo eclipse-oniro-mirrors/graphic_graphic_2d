@@ -56,6 +56,7 @@
 #endif
 
 #include "platform/common/rs_log.h"
+#include "platform/ohos/rs_jank_stats_helper.h"
 #include "platform/ohos/rs_node_stats.h"
 #include "utils/rect.h"
 #include "utils/region.h"
@@ -541,6 +542,23 @@ void RSSurfaceRenderNodeDrawable::ApplyCanvasScalingIfDownscaleEnabled()
     }
 }
 
+#ifdef OHOS_PLATFORM
+void RSSurfaceRenderNodeDrawable::MarkSkipJankAnimatorFrame()
+{
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(GetRenderParams().get());
+    if (surfaceParams == nullptr || !surfaceParams->GetNeedOffscreen() ||
+        gettid() != RSUniRenderThread::Instance().GetTid()) {
+        return;
+    }
+    ScreenId screenId = curCanvas_->GetScreenId();
+    if (screenId == INVALID_SCREEN_ID) {
+        RS_LOGD("RSSurfaceRenderNodeDrawable::MarkSkipJankAnimatorFrame screenId is invalid");
+        return;
+    }
+    RSJankStatsRenderFrameHelper::GetInstance().SetSkipJankAnimatorFrame(screenId, true);
+}
+#endif
+
 bool RSSurfaceRenderNodeDrawable::PrepareOffscreenRender()
 {
     // cleanup
@@ -587,6 +605,9 @@ bool RSSurfaceRenderNodeDrawable::PrepareOffscreenRender()
             offscreenRotationInfo_->offscreenSurface_ = curCanvas_->GetSurface()->MakeSurface(
                 offscreenRotationInfo_->maxRenderSize_, offscreenRotationInfo_->maxRenderSize_);
         }
+#ifdef OHOS_PLATFORM
+        MarkSkipJankAnimatorFrame();
+#endif
     }
     if (offscreenRotationInfo_->offscreenSurface_ == nullptr) {
         RS_LOGE("RSSurfaceRenderNodeDrawable::PrepareOffscreenRender, offscreenSurface is nullptr");

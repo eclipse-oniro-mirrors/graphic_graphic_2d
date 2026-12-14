@@ -34,6 +34,7 @@
 #include "drawable/rs_render_node_drawable_adapter.h"
 #include "gfx/fps_info/rs_surface_fps_manager.h"
 #include "memory/rs_memory_snapshot.h"
+#include "platform/ohos/rs_jank_stats_helper.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -123,6 +124,25 @@ public:
 
 private:
     bool saved_;
+};
+
+// tid_ is process-wide render-thread state; save/restore so an aborted expectation
+// does not leak the test thread tid into other tests.
+class ScopedRenderThreadTid {
+public:
+    explicit ScopedRenderThreadTid(pid_t tid) : saved_(RSUniRenderThread::Instance().tid_)
+    {
+        RSUniRenderThread::Instance().tid_ = tid;
+    }
+    ~ScopedRenderThreadTid()
+    {
+        RSUniRenderThread::Instance().tid_ = saved_;
+    }
+    ScopedRenderThreadTid(const ScopedRenderThreadTid&) = delete;
+    ScopedRenderThreadTid& operator=(const ScopedRenderThreadTid&) = delete;
+
+private:
+    pid_t saved_;
 };
 
 class RSSurfaceRenderNodeDrawableTest : public testing::Test {
@@ -1267,6 +1287,138 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, PrepareOffscreenRenderTest004, TestSiz
     uniParams->screenInfo_.height = DEFAULT_CANVAS_SIZE;
     ASSERT_TRUE(surfaceDrawable_->PrepareOffscreenRender());
     ASSERT_TRUE(surfaceDrawable_->curCanvas_->GetSurface());
+}
+
+/**
+ * @tc.name: MarkSkipJankAnimatorFrameTest001
+ * @tc.desc: Mark current screen skip jank animator frame when need offscreen on render thread
+ * @tc.type: FUNC
+ * @tc.require: issue27166
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, MarkSkipJankAnimatorFrameTest001, TestSize.Level1)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->GetRenderParams().get());
+    ASSERT_NE(surfaceParams, nullptr);
+    surfaceParams->SetNeedOffscreen(true);
+    std::shared_ptr<Drawing::Surface> surface =
+        Drawing::Surface::MakeRasterN32Premul(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas paintFilterCanvas(surface.get());
+    constexpr ScreenId testScreenId = 1;
+    paintFilterCanvas.SetScreenId(testScreenId);
+    surfaceDrawable_->curCanvas_ = &paintFilterCanvas;
+    ScopedRenderThreadTid scopedTid(gettid());
+    auto& jankHelper = RSJankStatsRenderFrameHelper::GetInstance();
+    jankHelper.JankStatsStart();
+    surfaceDrawable_->MarkSkipJankAnimatorFrame();
+    EXPECT_EQ(jankHelper.rtSkipJankAnimatorFrameMap_.count(testScreenId), 1);
+    EXPECT_TRUE(jankHelper.rtSkipJankAnimatorFrameMap_.at(testScreenId));
+    jankHelper.JankStatsStart();
+}
+
+/**
+ * @tc.name: MarkSkipJankAnimatorFrameTest002
+ * @tc.desc: No skip jank mark when needOffscreen false, screenId invalid or not on render thread
+ * @tc.type: FUNC
+ * @tc.require: issue27166
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, MarkSkipJankAnimatorFrameTest002, TestSize.Level1)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->GetRenderParams().get());
+    ASSERT_NE(surfaceParams, nullptr);
+    std::shared_ptr<Drawing::Surface> surface =
+        Drawing::Surface::MakeRasterN32Premul(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas paintFilterCanvas(surface.get());
+    constexpr ScreenId testScreenId = 1;
+    paintFilterCanvas.SetScreenId(testScreenId);
+    surfaceDrawable_->curCanvas_ = &paintFilterCanvas;
+    ScopedRenderThreadTid scopedTid(gettid());
+    auto& jankHelper = RSJankStatsRenderFrameHelper::GetInstance();
+
+    // case1: needOffscreen is false, no mark
+    jankHelper.JankStatsStart();
+    surfaceDrawable_->MarkSkipJankAnimatorFrame();
+    EXPECT_TRUE(jankHelper.rtSkipJankAnimatorFrameMap_.empty());
+
+    // case2: canvas screenId is invalid, no mark and no INVALID_SCREEN_ID entry
+    surfaceParams->SetNeedOffscreen(true);
+    paintFilterCanvas.SetScreenId(INVALID_SCREEN_ID);
+    jankHelper.JankStatsStart();
+    surfaceDrawable_->MarkSkipJankAnimatorFrame();
+    EXPECT_TRUE(jankHelper.rtSkipJankAnimatorFrameMap_.empty());
+
+    // case3: not on render thread, no mark
+    paintFilterCanvas.SetScreenId(testScreenId);
+    RSUniRenderThread::Instance().tid_ = gettid() + 1;
+    jankHelper.JankStatsStart();
+    surfaceDrawable_->MarkSkipJankAnimatorFrame();
+    EXPECT_TRUE(jankHelper.rtSkipJankAnimatorFrameMap_.empty());
+    jankHelper.JankStatsStart();
+}
+
+/**
+ * @tc.name: MarkSkipJankAnimatorFrameTest003
+ * @tc.desc: No skip jank mark when render params is null even on render thread with valid screenId
+ * @tc.type: FUNC
+ * @tc.require: issue27166
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, MarkSkipJankAnimatorFrameTest003, TestSize.Level1)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    std::shared_ptr<Drawing::Surface> surface =
+        Drawing::Surface::MakeRasterN32Premul(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas paintFilterCanvas(surface.get());
+    constexpr ScreenId testScreenId = 1;
+    paintFilterCanvas.SetScreenId(testScreenId);
+    surfaceDrawable_->curCanvas_ = &paintFilterCanvas;
+    surfaceDrawable_->renderParams_ = nullptr;
+    ScopedRenderThreadTid scopedTid(gettid());
+    auto& jankHelper = RSJankStatsRenderFrameHelper::GetInstance();
+    jankHelper.JankStatsStart();
+    surfaceDrawable_->MarkSkipJankAnimatorFrame();
+    EXPECT_TRUE(jankHelper.rtSkipJankAnimatorFrameMap_.empty());
+    jankHelper.JankStatsStart();
+}
+
+/**
+ * @tc.name: PrepareOffscreenRenderSkipJankTest001
+ * @tc.desc: Skip jank mark only on the frame creating offscreen surface, never block offscreen render
+ * @tc.type: FUNC
+ * @tc.require: issue27166
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, PrepareOffscreenRenderSkipJankTest001, TestSize.Level1)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    surfaceDrawable_->offscreenRotationInfo_ = std::make_shared<OffscreenRotationInfo>();
+    std::shared_ptr<Drawing::Surface> surface =
+        Drawing::Surface::MakeRasterN32Premul(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas paintFilterCanvas(surface.get());
+    constexpr ScreenId testScreenId = 1;
+    paintFilterCanvas.SetScreenId(testScreenId);
+    surfaceDrawable_->curCanvas_ = &paintFilterCanvas;
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->GetRenderParams().get());
+    ASSERT_NE(surfaceParams, nullptr);
+    surfaceParams->SetNeedOffscreen(true);
+    ScopedRenderThreadTid scopedTid(gettid());
+    auto& jankHelper = RSJankStatsRenderFrameHelper::GetInstance();
+
+    // first call creates offscreen surface and marks skip
+    jankHelper.JankStatsStart();
+    ASSERT_TRUE(surfaceDrawable_->PrepareOffscreenRender());
+    EXPECT_EQ(jankHelper.rtSkipJankAnimatorFrameMap_.count(testScreenId), 1);
+    EXPECT_TRUE(jankHelper.rtSkipJankAnimatorFrameMap_.at(testScreenId));
+
+    // second call reuses offscreen surface, no mark
+    jankHelper.JankStatsStart();
+    surfaceDrawable_->curCanvas_ = &paintFilterCanvas;
+    ASSERT_TRUE(surfaceDrawable_->PrepareOffscreenRender());
+    EXPECT_TRUE(jankHelper.rtSkipJankAnimatorFrameMap_.empty());
+    jankHelper.JankStatsStart();
 }
 
 /**
