@@ -857,12 +857,7 @@ napi_value WebGL2RenderingContextImpl::TexStorage2D(napi_env env, const TexStora
         SET_ERROR_WITH_LOG(result, "CheckTexStorage failed");
         return NVal::CreateNull(env).val_;
     }
-    (void)GetError_();
     glTexStorage2D(arg.target, arg.levels, arg.internalFormat, arg.width, arg.height);
-    if (GLenum uploadError = glGetError(); uploadError != GL_NO_ERROR) {
-        SET_ERROR(uploadError);
-        return NVal::CreateNull(env).val_;
-    }
     texture->SetTexStorageInfo(&arg);
     return NVal::CreateNull(env).val_;
 }
@@ -884,12 +879,7 @@ napi_value WebGL2RenderingContextImpl::TexStorage3D(napi_env env, const TexStora
         SET_ERROR(WebGLRenderingContextBase::INVALID_VALUE);
         return NVal::CreateNull(env).val_;
     }
-    (void)GetError_();
     glTexStorage3D(arg.target, arg.levels, arg.internalFormat, arg.width, arg.height, arg.depth);
-    if (GLenum uploadError = glGetError(); uploadError != GL_NO_ERROR) {
-        SET_ERROR(uploadError);
-        return NVal::CreateNull(env).val_;
-    }
     texture->SetTexStorageInfo(&arg);
     LOGD("WebGL texStorage3D result %{public}u", GetError_());
     return NVal::CreateNull(env).val_;
@@ -965,13 +955,8 @@ napi_value WebGL2RenderingContextImpl::TexImage3D(napi_env env, const TexImageAr
             return NVal::CreateNull(env).val_;
         }
     }
-    (void)GetError_();
     glTexImage3D(imgArg.target, imgArg.level, imgArg.internalFormat, imgArg.width, imgArg.height, imgArg.depth,
         imgArg.border, imgArg.format, imgArg.type, data);
-    if (GLenum uploadError = glGetError(); uploadError != GL_NO_ERROR) {
-        SET_ERROR(uploadError);
-        return NVal::CreateNull(env).val_;
-    }
     texture->SetTextureLevel({ imgArg.target, imgArg.level,
         imgArg.internalFormat, imgArg.width, imgArg.height, imgArg.depth, imgArg.type });
     LOGD("WebGL2 texImage3D result %{public}u", GetError_());
@@ -1018,13 +1003,8 @@ napi_value WebGL2RenderingContextImpl::TexImage3D(
             return NVal::CreateNull(env).val_;
         }
     }
-    (void)GetError_();
     glTexImage3D(imgArg.target, imgArg.level, imgArg.internalFormat, imgArg.width, imgArg.height, imgArg.depth,
         imgArg.border, imgArg.format, imgArg.type, data);
-    if (GLenum uploadError = glGetError(); uploadError != GL_NO_ERROR) {
-        SET_ERROR(uploadError);
-        return NVal::CreateNull(env).val_;
-    }
     texture->SetTextureLevel(imgArg);
     LOGD("WebGL2 texImage3D result %{public}u", GetError_());
     return NVal::CreateNull(env).val_;
@@ -1312,13 +1292,8 @@ napi_value WebGL2RenderingContextImpl::CompressedTexImage3D(
         }
         data = source == nullptr ? nullptr : reinterpret_cast<void*>(source + offsetBytes);
     }
-    (void)GetError_();
     glCompressedTexImage3D(imgArg.target, imgArg.level, imgArg.internalFormat, imgArg.width, imgArg.height,
         imgArg.depth, imgArg.border, length, data);
-    if (GLenum uploadError = glGetError(); uploadError != GL_NO_ERROR) {
-        SET_ERROR(uploadError);
-        return NVal::CreateNull(env).val_;
-    }
     texture->SetTextureLevel({ imgArg.target, imgArg.level, imgArg.internalFormat, imgArg.width, imgArg.height,
         imgArg.depth, GL_UNSIGNED_BYTE });
     LOGD("WebGL2 compressedTexImage3D result %{public}u", GetError_());

@@ -54,14 +54,6 @@ public:
     explicit WebGLProgram() : programId_(0) {};
     WebGLProgram(napi_env env, napi_value exports);
     ~WebGLProgram();
-    bool CanAttachShader(uint32_t index) const
-    {
-        return index < (sizeof(attachedShader_) / sizeof(attachedShader_[0])) && attachedShader_[index] == 0;
-    }
-    bool CanDetachShader(uint32_t index, uint32_t shaderId) const
-    {
-        return index < (sizeof(attachedShader_) / sizeof(attachedShader_[0])) && attachedShader_[index] == shaderId;
-    }
     bool AttachShader(uint32_t index, uint32_t shaderId);
     bool DetachShader(uint32_t index, uint32_t shaderId);
 private:

@@ -476,25 +476,13 @@ napi_value WebGLRenderingContextBaseImpl::AttachShader(napi_env env, napi_value 
     }
     uint32_t shaderId = webGlShader->GetShaderId();
     uint32_t programId = webGLProgram->GetProgramId();
-    if (GetObjectInstance<WebGLProgram>(env, programId) != webGLProgram ||
-        GetObjectInstance<WebGLShader>(env, shaderId) != webGlShader) {
-        SET_ERROR(WebGLRenderingContextBase::INVALID_OPERATION);
-        return NVal::CreateNull(env).val_;
-    }
     LOGD("WebGL attach shader programId %{public}u, shaderId %{public}u", programId, shaderId);
     uint32_t index = 0;
-    if (!CheckShaderType(env, webGlShader->GetShaderType(), index) || !webGLProgram->CanAttachShader(index)) {
+    if (!CheckShaderType(env, webGlShader->GetShaderType(), index) || !webGLProgram->AttachShader(index, shaderId)) {
         SET_ERROR_WITH_LOG(WebGLRenderingContextBase::INVALID_OPERATION, "WebGL attach shader invalid shader");
         return NVal::CreateNull(env).val_;
     }
-    (void)GetError_();
     glAttachShader(static_cast<GLuint>(programId), static_cast<GLuint>(shaderId));
-    GLenum error = glGetError();
-    if (error != GL_NO_ERROR) {
-        SET_ERROR(error);
-        return NVal::CreateNull(env).val_;
-    }
-    (void)webGLProgram->AttachShader(index, shaderId);
     return NVal::CreateNull(env).val_;
 }
 
@@ -512,29 +500,13 @@ napi_value WebGLRenderingContextBaseImpl::DetachShader(napi_env env, napi_value 
     }
     uint32_t shaderId = webGlShader->GetShaderId();
     uint32_t programId = webGLProgram->GetProgramId();
-    auto* registeredProgram = GetObjectInstance<WebGLProgram>(env, programId);
-    auto* registeredShader = GetObjectInstance<WebGLShader>(env, shaderId);
-    // Deleted but still attached shaders retain their GL name until they are detached.
-    if ((registeredProgram != nullptr && registeredProgram != webGLProgram) ||
-        (registeredShader != nullptr && registeredShader != webGlShader) ||
-        !glIsProgram(programId) || !glIsShader(shaderId)) {
-        SET_ERROR(WebGLRenderingContextBase::INVALID_OPERATION);
-        return NVal::CreateNull(env).val_;
-    }
     LOGD("WebGL detach shader programId %{public}u, shaderId %{public}u", programId, shaderId);
     uint32_t index = 0;
-    if (!CheckShaderType(env, webGlShader->GetShaderType(), index) || !webGLProgram->CanDetachShader(index, shaderId)) {
+    if (!CheckShaderType(env, webGlShader->GetShaderType(), index) || !webGLProgram->DetachShader(index, shaderId)) {
         SET_ERROR_WITH_LOG(WebGLRenderingContextBase::INVALID_OPERATION, "Invalid shader");
         return NVal::CreateNull(env).val_;
     }
-    (void)GetError_();
     glDetachShader(static_cast<GLuint>(programId), static_cast<GLuint>(shaderId));
-    GLenum error = glGetError();
-    if (error != GL_NO_ERROR) {
-        SET_ERROR(error);
-        return NVal::CreateNull(env).val_;
-    }
-    (void)webGLProgram->DetachShader(index, shaderId);
     return NVal::CreateNull(env).val_;
 }
 
@@ -3197,8 +3169,7 @@ WebGLFramebuffer* WebGLRenderingContextBaseImpl::GetValidFrameBuffer(napi_env en
     if (webGlFramebuffer == nullptr) {
         return nullptr;
     }
-    return GetObjectInstance<WebGLFramebuffer>(env, webGlFramebuffer->GetFramebuffer()) == webGlFramebuffer ?
-        webGlFramebuffer : nullptr;
+    return GetObjectInstance<WebGLFramebuffer>(env, webGlFramebuffer->GetFramebuffer());
 }
 
 WebGLBuffer* WebGLRenderingContextBaseImpl::GetValidBuffer(napi_env env, napi_value object)

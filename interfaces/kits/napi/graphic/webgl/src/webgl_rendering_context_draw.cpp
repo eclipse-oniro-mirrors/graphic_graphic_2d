@@ -446,18 +446,12 @@ GLenum WebGLRenderingContextBaseImpl::CheckImageSourceUnpackData(
 void WebGLRenderingContextBaseImpl::TexImage2D_(
     const TexImageArg& imgArg, WebGLTexture* texture, const void* pixels, bool changeUnpackAlignment)
 {
-    (void)GetError_();
     if (changeUnpackAlignment) {
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     }
     glTexImage2D(imgArg.target, imgArg.level, imgArg.internalFormat, imgArg.width, imgArg.height, imgArg.border,
         imgArg.format, imgArg.type, pixels);
-    GLenum error = glGetError();
-    if (error == GL_NO_ERROR) {
-        texture->SetTextureLevel(imgArg);
-    } else {
-        SET_ERROR(error);
-    }
+    texture->SetTextureLevel(imgArg);
 
     if (changeUnpackAlignment) {
         glPixelStorei(GL_UNPACK_ALIGNMENT, unpackAlignment_);
@@ -1157,13 +1151,8 @@ napi_value WebGLRenderingContextBaseImpl::CompressedTexImage2D(
         return NVal::CreateNull(env).val_;
     }
 
-    (void)GetError_();
     glCompressedTexImage2D(imgArg.target, imgArg.level, imgArg.internalFormat, imgArg.width, imgArg.height,
         imgArg.border, imageSize, reinterpret_cast<void*>(offset));
-    if (GLenum uploadError = glGetError(); uploadError != GL_NO_ERROR) {
-        SET_ERROR(uploadError);
-        return NVal::CreateNull(env).val_;
-    }
     WebGLTexture* texture = GetBoundTexture(env, imgArg.target, true);
     if (texture != nullptr) {
         texture->SetTextureLevel(
@@ -1222,13 +1211,8 @@ napi_value WebGLRenderingContextBaseImpl::CompressedTexImage2D(
         return NVal::CreateNull(env).val_;
     }
     GLvoid* data = (source == nullptr) ? nullptr : static_cast<GLvoid*>(source + offsetBytes);
-    (void)GetError_();
     glCompressedTexImage2D(imgArg.target, imgArg.level, imgArg.internalFormat, imgArg.width, imgArg.height,
         imgArg.border, static_cast<GLsizei>(length), data);
-    if (GLenum uploadError = glGetError(); uploadError != GL_NO_ERROR) {
-        SET_ERROR(uploadError);
-        return NVal::CreateNull(env).val_;
-    }
 
     WebGLTexture* texture = GetBoundTexture(env, imgArg.target, true);
     if (texture != nullptr) {
@@ -1410,13 +1394,8 @@ napi_value WebGLRenderingContextBaseImpl::CopyTexImage2D(napi_env env, const Cop
         return NVal::CreateNull(env).val_;
     }
 
-    (void)GetError_();
     glCopyTexImage2D(imgArg.target, imgArg.level, imgArg.internalFormat, imgArg.x, imgArg.y, imgArg.width,
         imgArg.height, imgArg.border);
-    if (GLenum uploadError = glGetError(); uploadError != GL_NO_ERROR) {
-        SET_ERROR(uploadError);
-        return NVal::CreateNull(env).val_;
-    }
 
     texture->SetTextureLevel({ imgArg.target, imgArg.level, imgArg.internalFormat,
         imgArg.width, imgArg.height, 1, 1 });
