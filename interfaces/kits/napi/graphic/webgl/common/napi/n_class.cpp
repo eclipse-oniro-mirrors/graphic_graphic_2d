@@ -20,74 +20,126 @@ namespace Rosen {
 using namespace std;
 NClass &NClass::GetInstance()
 {
-    static NClass nClass;
-    return nClass;
+    // Environment cleanup hooks can run late in shutdown. The registry itself has process lifetime.
+    static NClass* nClass = new NClass;
+    return *nClass;
 }
-NClass::~NClass()
+
+NClass::~NClass() = default;
+
+NClass::EnvClasses* NClass::EnsureEnv(napi_env env)
 {
-    lock_guard<std::mutex> lock(exClassMapLock);
-    if (env && !exClassMap.empty()) {
-        auto it = exClassMap.begin();
-        while (it != exClassMap.end()) {
-            napi_delete_reference(env, it->second);
-            it = exClassMap.erase(it);
+    if (env == nullptr) {
+        return nullptr;
+    }
+    auto result = environments_.try_emplace(env);
+    if (result.second && napi_add_env_cleanup_hook(env, CleanupEnv, env) != napi_ok) {
+        environments_.erase(result.first);
+        return nullptr;
+    }
+    return &result.first->second;
+}
+
+void NClass::CleanupEnv(void* data)
+{
+    auto env = static_cast<napi_env>(data);
+    auto& registry = GetInstance();
+    EnvClasses classes;
+    {
+        lock_guard<std::mutex> lock(registry.registryMutex_);
+        auto it = registry.environments_.find(env);
+        if (it == registry.environments_.end()) {
+            return;
         }
+        classes = std::move(it->second);
+        registry.environments_.erase(it);
+    }
+    // The hook runs while env is valid; never call NAPI from the process static destructor.
+    for (const auto& item : classes.constructors) {
+        (void)napi_delete_reference(env, item.second);
+    }
+}
+
+bool NClass::RegisterEntity(napi_env env, void* entity, const void* type)
+{
+    if (entity == nullptr) {
+        return false;
+    }
+    auto& registry = GetInstance();
+    lock_guard<std::mutex> lock(registry.registryMutex_);
+    auto* classes = registry.EnsureEnv(env);
+    return classes != nullptr && classes->entities.emplace(entity, type).second;
+}
+
+bool NClass::HasEntity(napi_env env, void* entity, const void* type)
+{
+    auto& registry = GetInstance();
+    lock_guard<std::mutex> lock(registry.registryMutex_);
+    auto it = registry.environments_.find(env);
+    if (it == registry.environments_.end()) {
+        return false;
+    }
+    auto object = it->second.entities.find(entity);
+    return object != it->second.entities.end() && object->second == type;
+}
+
+void NClass::UnregisterEntity(napi_env env, void* entity)
+{
+    auto& registry = GetInstance();
+    lock_guard<std::mutex> lock(registry.registryMutex_);
+    auto it = registry.environments_.find(env);
+    if (it != registry.environments_.end()) {
+        it->second.entities.erase(entity);
     }
 }
 
 tuple<bool, napi_value> NClass::DefineClass(napi_env env, string className, napi_callback constructor,
     vector<napi_property_descriptor> &&properties)
 {
-    napi_value classVal = nullptr;
-    NClass &nClass = NClass::GetInstance();
-    lock_guard(nClass.exClassMapLock);
-    if (nClass.env != nullptr && env != nClass.env) {
-        return { false, nullptr };
-    }
-    napi_status stat = napi_define_class(env, className.c_str(), className.length(), constructor,
-        nullptr, properties.size(), properties.data(), &classVal);
-    return { stat == napi_ok, classVal };
+    napi_value classValue = nullptr;
+    napi_status status = napi_define_class(env, className.c_str(), className.length(), constructor, nullptr,
+        properties.size(), properties.data(), &classValue);
+    return { status == napi_ok, classValue };
 }
 
 bool NClass::SaveClass(napi_env env, string className, napi_value exClass)
 {
-    NClass &nClass = NClass::GetInstance();
-    lock_guard(nClass.exClassMapLock);
-    if (nClass.env != nullptr && env != nClass.env) {
+    auto& registry = GetInstance();
+    lock_guard<std::mutex> lock(registry.registryMutex_);
+    auto* classes = registry.EnsureEnv(env);
+    if (classes == nullptr) {
         return false;
     }
-    
-    if (nClass.exClassMap.find(className) != nClass.exClassMap.end()) {
+    if (classes->constructors.find(className) != classes->constructors.end()) {
         return true;
     }
-
-    napi_ref constructor;
-    napi_status res = napi_create_reference(env, exClass, 2, &constructor);
-    if (res == napi_ok) {
-        nClass.env = env;
-        nClass.exClassMap.insert({ className, constructor });
+    napi_ref constructor = nullptr;
+    if (napi_create_reference(env, exClass, 1, &constructor) != napi_ok || constructor == nullptr) {
+        return false;
     }
-    return res == napi_ok;
+    classes->constructors.emplace(className, constructor);
+    return true;
 }
 
 napi_value NClass::InstantiateClass(napi_env env, string className, vector<napi_value> args)
 {
-    NClass &nClass = NClass::GetInstance();
-    lock_guard(nClass.exClassMapLock);
-
-    auto it = nClass.exClassMap.find(className);
-    if (it == nClass.exClassMap.end()) {
-        return nullptr;
+    auto& registry = GetInstance();
+    napi_value constructor = nullptr;
+    {
+        lock_guard<std::mutex> lock(registry.registryMutex_);
+        auto classes = registry.environments_.find(env);
+        if (classes == registry.environments_.end()) {
+            return nullptr;
+        }
+        auto it = classes->second.constructors.find(className);
+        if (it == classes->second.constructors.end() ||
+            napi_get_reference_value(env, it->second, &constructor) != napi_ok || constructor == nullptr) {
+            return nullptr;
+        }
     }
-    napi_value cons = nullptr;
-    napi_status status = napi_get_reference_value(env, it->second, &cons);
-    if (status != napi_ok) {
-        return nullptr;
-    }
-
+    // The local constructor handle stays rooted while JS runs, without holding the registry mutex.
     napi_value instance = nullptr;
-    status = napi_new_instance(env, cons, args.size(), args.data(), &instance);
-    if (status != napi_ok) {
+    if (napi_new_instance(env, constructor, args.size(), args.data(), &instance) != napi_ok) {
         return nullptr;
     }
     return instance;

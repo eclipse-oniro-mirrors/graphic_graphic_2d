@@ -18,10 +18,16 @@
 #include "napi/n_class.h"
 #include "napi/n_func_arg.h"
 #include "napi/n_val.h"
+#include "util/egl_manager.h"
 
 namespace OHOS {
 namespace Rosen {
 using namespace std;
+WebGLSync::~WebGLSync()
+{
+    EglManager::GetInstance().ReleaseSync(sync_);
+}
+
 napi_value WebGLSync::Constructor(napi_env env, napi_callback_info info)
 {
     NFuncArg funcArg(env, info);

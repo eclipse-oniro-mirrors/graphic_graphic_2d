@@ -106,6 +106,7 @@ public:
     virtual ~WebGLRenderingContextBaseImpl();
 
     virtual void Init();
+    void ReleaseObjects(napi_env env);
 
     // common interface
     bool IsHighWebGL()
@@ -346,6 +347,8 @@ protected:
     GLenum CheckDrawArrays(napi_env env, GLenum mode, GLint first, GLsizei count, GLsizei instanceCount = 1);
     GLenum CheckVertexAttribPointer(napi_env env, const VertexAttribArg& vertexInfo);
     GLenum CheckCopyTexSubImage(napi_env env, const CopyTexSubImageArg& imgArg);
+    GLenum CheckImageSourceUnpackData(
+        const TexImageArg& arg, const WebGLImageSource& source, bool changeUnpackAlignment);
     GLenum CheckTextureDataBuffer(const TexImageArg& info, const WebGLReadBufferArg *bufferData);
     GLenum GetBoundFrameBufferColorFormat(napi_env env);
     GLenum CheckReadBufferAndGetInfo(napi_env env, GLuint* frameBufferId, GLenum* format, GLenum* type);

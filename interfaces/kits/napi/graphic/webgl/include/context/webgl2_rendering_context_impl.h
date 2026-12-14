@@ -32,6 +32,8 @@ enum BoundQueryType : uint32_t {
 
 class WebGL2RenderingContextImpl : public WebGLRenderingContextBaseImpl {
 public:
+    // Keep the advertised zero timeout and enforce polling rather than blocking the JS thread.
+    static constexpr GLint64 MAX_CLIENT_WAIT_TIMEOUT_NS = 0;
     explicit WebGL2RenderingContextImpl(int32_t version, WebGLRenderingContextBasicBase *base)
         : WebGLRenderingContextBaseImpl(version, base) {}
     ~WebGL2RenderingContextImpl() override {}
@@ -180,6 +182,8 @@ private:
         size_t bufferByteLen, size_t& byteOffset);
     void SaveBoundVertexArrayState();
     void RestoreVertexArrayState(GLuint vertexArrayId);
+    napi_value GetTextureUnitParameter(napi_env env, GLenum pname);
+    napi_value GetVersionString(napi_env env, GLenum pname, const char* prefix);
     napi_value HandleFrameBufferPname(
         napi_env env, GLenum target, GLenum attachment, GLenum pname, WebGLAttachment* attachmentObject);
 
