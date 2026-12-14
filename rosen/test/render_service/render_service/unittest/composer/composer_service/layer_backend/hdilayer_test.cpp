@@ -5455,6 +5455,58 @@ HWTEST_F(HdiLayerTest, SetPerFrameLayerVcldParamTest005, Function | MediumTest| 
 }
 
 /**
+ * Function: SetPerFrameLayerVcldParamTest
+ * Type: Function
+ * Rank: Important(1)
+ * EnvConditions: N/A
+ * CaseDescription: 1. Call SetPerFrameLayerVcldParam()
+ *                  2. check ret
+ */
+ HWTEST_F(HdiLayerTest, SetPerFrameLayerVcldParamTest006, Function | MediumTest| Level1)
+{
+    ASSERT_NE(hdiLayer_, nullptr);
+    auto prevRSLayer = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    RSVcldParam preLayerVcldInfo;
+    preLayerVcldInfo.enable = true;
+    prevRSLayer->SetVcldInfo(preLayerVcldInfo);
+    hdiLayer_->prevRSLayer_ = prevRSLayer;
+    RSVcldParam curVcldParam;
+    curVcldParam.enable = true;
+    hdiLayer_->rsLayer_->SetVcldInfo(curVcldParam);
+    EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameterSmq(_, _, "VcldParam", _))
+        .Times(1)
+        .WillOnce(testing::Return(GRAPHIC_DISPLAY_SUCCESS));
+    auto ret = hdiLayer_->SetPerFrameLayerVcldParam();
+    ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
+}
+
+/**
+ * Function: SetPerFrameLayerVcldParamTest
+ * Type: Function
+ * Rank: Important(1)
+ * EnvConditions: N/A
+ * CaseDescription: 1. Call SetPerFrameLayerVcldParam()
+ *                  2. check ret
+ */
+ HWTEST_F(HdiLayerTest, SetPerFrameLayerVcldParamTest007, Function | MediumTest| Level1)
+{
+    ASSERT_NE(hdiLayer_, nullptr);
+    auto prevRSLayer = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    RSVcldParam preLayerVcldInfo;
+    preLayerVcldInfo.enable = false;
+    prevRSLayer->SetVcldInfo(preLayerVcldInfo);
+    hdiLayer_->prevRSLayer_ = prevRSLayer;
+    RSVcldParam curVcldParam;
+    curVcldParam.enable = true;
+    hdiLayer_->rsLayer_->SetVcldInfo(curVcldParam);
+    EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameterSmq(_, _, "VcldParam", _))
+        .Times(1)
+        .WillOnce(testing::Return(GRAPHIC_DISPLAY_SUCCESS));
+    auto ret = hdiLayer_->SetPerFrameLayerVcldParam();
+    ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
+}
+
+/**
  * Function: SetPerFrameLayerSolidFillParam_PrevNotNull_SolidAndSizeMatch_True
  * Type: Function
  * Rank: Important(1)

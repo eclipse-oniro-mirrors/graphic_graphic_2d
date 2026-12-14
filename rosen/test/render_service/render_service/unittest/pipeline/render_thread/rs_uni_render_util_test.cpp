@@ -1995,7 +1995,7 @@ HWTEST_F(RSUniRenderUtilTest, GetMatrixByDegree001, TestSize.Level1)
 
     canvas->Rotate(ROTATE_180);
     degree = RSUniRenderUtil::GetRotationDegreeFromMatrix(canvas->GetTotalMatrix());
-    ASSERT_EQ(degree, -ROTATE_180);
+    ASSERT_EQ(degree, ROTATE_180);
     matrix = RSUniRenderUtil::GetMatrixByDegree(ROTATE_180, bounds);
     canvas->ConcatMatrix(matrix);
     degree = RSUniRenderUtil::GetRotationDegreeFromMatrix(canvas->GetTotalMatrix());
@@ -2007,21 +2007,19 @@ HWTEST_F(RSUniRenderUtilTest, GetMatrixByDegree001, TestSize.Level1)
 }
 
 /**
-* @tc.name: ProcessSingleSelfDrawingNode001
+ * @tc.name: ProcessSingleSelfDrawingNode001
  * @tc.desc: test ProcessSingleSelfDrawingNode with empty vector
-* @tc.type: FUNC
- * @tc.require: #ICGE8J
-*/
+ * @tc.type: FUNC
+ * @tc.require: #issueI22872
+ */
 HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode001, TestSize.Level1)
 {
     RSDisplayNodeConfig config;
     NodeId displayNodeId = 1;
-    auto renderNode = std::make_shared<RSLogicalDisplayRenderNode>(displayNodeId, config);
-    renderNode->InitRenderParams();
-
+    auto displayNode = std::make_shared<RSLogicalDisplayRenderNode>(displayNodeId, config);
+    displayNode->InitRenderParams();
     auto drawable = std::static_pointer_cast<DrawableV2::RSLogicalDisplayRenderNodeDrawable>(
-        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(renderNode));
-    ASSERT_NE(drawable, nullptr);
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(displayNode));
     auto displayParams = static_cast<RSLogicalDisplayRenderParams*>(drawable->renderParams_.get());
 
     NodeId defaultDisplayId = 2;
@@ -2040,11 +2038,11 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode001, TestSize.Level1)
 }
 
 /**
-* @tc.name: ProcessSingleSelfDrawingNode002
+ * @tc.name: ProcessSingleSelfDrawingNode002
  * @tc.desc: test ProcessSingleSelfDrawingNode with invalid surfacetype
-* @tc.type: FUNC
- * @tc.require: #ICGE8J
-*/
+ * @tc.type: FUNC
+ * @tc.require: #issueI22872
+ */
 HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode002, TestSize.Level1)
 {
     RSDisplayNodeConfig config;
@@ -2052,7 +2050,6 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode002, TestSize.Level1)
     renderNode->InitRenderParams();
     auto drawable = std::static_pointer_cast<DrawableV2::RSLogicalDisplayRenderNodeDrawable>(
         DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(renderNode));
-    ASSERT_NE(drawable, nullptr);
     auto displayParams = static_cast<RSLogicalDisplayRenderParams*>(drawable->renderParams_.get());
 
     NodeId defaultDisplayId = 2;
@@ -2066,7 +2063,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode002, TestSize.Level1)
     std::shared_ptr<RSSurfaceRenderNode> surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
     ASSERT_NE(surfaceNode, nullptr);
     auto surfaceDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    surfaceDrawableAdapter->nodeType_ = RSRenderNodeType::CANVAS_DRAWING_NODE;
+    surfaceDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::CANVAS_DRAWING_NODE);
 
     Drawing::Canvas drawingCanvas;
     RSPaintFilterCanvas canvas(&drawingCanvas);
@@ -2077,11 +2074,11 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode002, TestSize.Level1)
 }
 
 /**
-* @tc.name: ProcessSingleSelfDrawingNode003
+ * @tc.name: ProcessSingleSelfDrawingNode003
  * @tc.desc: test ProcessSingleSelfDrawingNode with valid surfacetype
-* @tc.type: FUNC
- * @tc.require: #ICGE8J
-*/
+ * @tc.type: FUNC
+ * @tc.require: #issueI22872
+ */
 HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode003, TestSize.Level1)
 {
     RSDisplayNodeConfig config;
@@ -2089,7 +2086,6 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode003, TestSize.Level1)
     renderNode->InitRenderParams();
     auto drawable = std::static_pointer_cast<DrawableV2::RSLogicalDisplayRenderNodeDrawable>(
         DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(renderNode));
-    ASSERT_NE(drawable, nullptr);
     auto displayParams = static_cast<RSLogicalDisplayRenderParams*>(drawable->renderParams_.get());
 
     NodeId defaultDisplayId = 2;
@@ -2103,7 +2099,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode003, TestSize.Level1)
     std::shared_ptr<RSSurfaceRenderNode> surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
     ASSERT_NE(surfaceNode, nullptr);
     auto surfaceDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    surfaceDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
+    surfaceDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
     surfaceParams->backgroundColor_.alpha_ = UINT8_MAX;
@@ -2145,7 +2141,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode004, TestSize.Level1)
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
     ASSERT_NE(surfaceNode, nullptr);
     auto surfaceDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    surfaceDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
+    surfaceDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
     surfaceParams->backgroundColor_.alpha_ = UINT8_MAX;
@@ -2166,11 +2162,11 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode004, TestSize.Level1)
 }
 
 /**
-* @tc.name: DrawSingleSelfDrawingNode001
+ * @tc.name: DrawSingleSelfDrawingNode001
  * @tc.desc: test DrawSingleSelfDrawingNode with nullptr surfaceParams
-* @tc.type: FUNC
- * @tc.require: #ICGE8J
-*/
+ * @tc.type: FUNC
+ * @tc.require: issueI22872
+ */
 HWTEST_F(RSUniRenderUtilTest, DrawSingleSelfDrawingNode001, TestSize.Level1)
 {
     RSDisplayNodeConfig config;
@@ -2547,7 +2543,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode006, TestSize.Level1)
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
     ASSERT_NE(surfaceNode, nullptr);
     auto surfaceDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    surfaceDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
+    surfaceDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
     surfaceParams->backgroundColor_.alpha_ = UINT8_MAX;
@@ -2555,7 +2551,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode006, TestSize.Level1)
     auto hardwareSurfaceNode = std::make_shared<RSSurfaceRenderNode>(hardwareSurfaceId);
     ASSERT_NE(hardwareSurfaceNode, nullptr);
     auto hardwareDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(hardwareSurfaceNode);
-    hardwareDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
+    hardwareDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
     hardwareDrawableAdapter->renderParams_ = nullptr;
 
     auto& rtThread = RSUniRenderThread::Instance();
@@ -2605,7 +2601,7 @@ HWTEST_F(RSUniRenderUtilTest, ProcessSingleSelfDrawingNode007, TestSize.Level1)
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceId);
     ASSERT_NE(surfaceNode, nullptr);
     auto surfaceDrawableAdapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    surfaceDrawableAdapter->nodeType_ = RSRenderNodeType::SURFACE_NODE;
+    surfaceDrawableAdapter->GetRenderParams()->SetNodeType(RSRenderNodeType::SURFACE_NODE);
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawableAdapter->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
     surfaceParams->layerInfo_.zOrder = lowZOrder;

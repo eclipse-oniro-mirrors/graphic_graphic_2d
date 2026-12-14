@@ -255,5 +255,96 @@ HWTEST_F(RSLayerContextTest, ClearFrameBuffersTest, Function | SmallTest | Level
     sptr<SurfaceBuffer> sbuffer = sptr<SurfaceBufferImpl>::MakeSptr();
     context->PreAllocProtectedFrameBuffers(sbuffer);
 }
+
+/**
+ * @tc.name: GetUniRsLayerTest
+ * @tc.desc: Test GetUniRsLayer returns layer with uni render flag
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSLayerContextTest, GetUniRsLayerTest, Function | SmallTest | Level2)
+{
+    auto output = std::make_shared<HdiOutput>(screenId);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    sMgr->OnScreenConnected(output, property);
+    auto conn = sMgr->GetRSComposerConnection(0);
+    sptr<IRSRenderToComposerConnection> ifaceConn = conn;
+    auto context = std::make_shared<RSComposerContext>(ifaceConn);
+    EXPECT_NE(context, nullptr);
+
+    EXPECT_EQ(context->GetUniRsLayer(), nullptr);
+
+    auto layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    layer->SetNodeId(0);
+    layer->SetUniRenderFlag(true);
+    context->AddRSLayer(layer);
+
+    auto uniLayer = context->GetUniRsLayer();
+    EXPECT_NE(uniLayer, nullptr);
+    EXPECT_TRUE(uniLayer->GetUniRenderFlag());
+}
+
+/**
+ * @tc.name: GetUniRsLayer_NoUniRenderLayerTest
+ * @tc.desc: Test GetUniRsLayer returns nullptr when no uni render layer exists
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSLayerContextTest, GetUniRsLayer_NoUniRenderLayerTest, Function | SmallTest | Level2)
+{
+    auto output = std::make_shared<HdiOutput>(screenId);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    sMgr->OnScreenConnected(output, property);
+    auto conn = sMgr->GetRSComposerConnection(0);
+    sptr<IRSRenderToComposerConnection> ifaceConn = conn;
+    auto context = std::make_shared<RSComposerContext>(ifaceConn);
+    EXPECT_NE(context, nullptr);
+
+    auto layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    layer->SetNodeId(0);
+    layer->SetUniRenderFlag(false);
+    context->AddRSLayer(layer);
+
+    EXPECT_EQ(context->GetUniRsLayer(), nullptr);
+}
+
+/**
+ * @tc.name: GetUniRsLayer_MultipleLayersTest
+ * @tc.desc: Test GetUniRsLayer returns first uni render layer when multiple layers exist
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSLayerContextTest, GetUniRsLayer_MultipleLayersTest, Function | SmallTest | Level2)
+{
+    auto output = std::make_shared<HdiOutput>(screenId);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    sMgr->OnScreenConnected(output, property);
+    auto conn = sMgr->GetRSComposerConnection(0);
+    sptr<IRSRenderToComposerConnection> ifaceConn = conn;
+    auto context = std::make_shared<RSComposerContext>(ifaceConn);
+    EXPECT_NE(context, nullptr);
+
+    auto layer1 = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    layer1->SetNodeId(0);
+    layer1->SetUniRenderFlag(false);
+    context->AddRSLayer(layer1);
+
+    auto layer2 = std::make_shared<RSSurfaceLayer>(1, nullptr);
+    layer2->SetNodeId(1);
+    layer2->SetUniRenderFlag(true);
+    context->AddRSLayer(layer2);
+
+    auto layer3 = std::make_shared<RSSurfaceLayer>(2, nullptr);
+    layer3->SetNodeId(2);
+    layer3->SetUniRenderFlag(true);
+    context->AddRSLayer(layer3);
+
+    auto uniLayer = context->GetUniRsLayer();
+    EXPECT_NE(uniLayer, nullptr);
+    EXPECT_TRUE(uniLayer->GetUniRenderFlag());
+}
 } // namespace Rosen
 } // namespace OHOS

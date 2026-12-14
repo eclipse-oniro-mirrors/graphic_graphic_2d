@@ -1096,6 +1096,8 @@ HdiOutput::PresentPipelineDecision HdiOutput::ProcessPresentPipelineLocked(
 {
     PresentPipelineDecision decision;
     const bool isTunnelMeta = meta.nodeId != 0;
+    // When the fence is unavailable, the tunnel path reports the cached value,
+    // while the main path reports nothing. Then clear the cache.
     if (timestamp == SyncFence::FENCE_PENDING_TIMESTAMP) {
         decision.reportValid = isTunnelMeta && pendingPresentTs_ != 0;
         decision.reportTs = pendingPresentTs_;
@@ -1103,6 +1105,9 @@ HdiOutput::PresentPipelineDecision HdiOutput::ProcessPresentPipelineLocked(
         lastReadWasTunnel_ = isTunnelMeta;
         return decision;
     }
+    // Main-path fence: the pipeline produces nothing. The signal is already this frame's
+    // present time, so the caller reports it as before. Save it as the anchor for the next
+    // entry, and stop the pipeline.
     if (!isTunnelMeta) {
         lastMainPresentTs_ = static_cast<uint64_t>(timestamp);
         pendingPresentTs_ = 0;
@@ -1110,15 +1115,24 @@ HdiOutput::PresentPipelineDecision HdiOutput::ProcessPresentPipelineLocked(
         return decision;
     }
     const bool isLastTunnelFence = IsLastTunnelFrameInRingLocked();
+    // Entry (main→tunnel): T1 has no fence of its own, so use the midpoint of the last
+    // main-path present time and this signal as its approximate present time.
     if (!lastReadWasTunnel_) {
         decision.reportValid = lastMainPresentTs_ != 0;
         decision.reportTs = (lastMainPresentTs_ + static_cast<uint64_t>(timestamp)) / PRESENT_TIME_AVERAGE_DIVISOR;
+        // Cache this signal for the next frame, unless this is an isolated commit (the last
+        // tunnel fence): its signal would repeat the next main-path signal, so drop it (dedup).
         pendingPresentTs_ = isLastTunnelFence ? 0 : static_cast<uint64_t>(timestamp);
     } else if (isLastTunnelFence) {
+        // Exit (tunnel→main): report the cached value, which is the real present time of
+        // the last tunnel frame Tn and matches this fence's meta. Drop the new signal: the
+        // first main-path fence will report the same value, so this avoids duplication.
         decision.reportValid = pendingPresentTs_ != 0;
         decision.reportTs = pendingPresentTs_;
         pendingPresentTs_ = 0;
     } else {
+        // Tunnel steady state: report the cached value (the real present time of the frame
+        // this meta belongs to), then cache this signal for the next frame.
         decision.reportValid = pendingPresentTs_ != 0;
         decision.reportTs = pendingPresentTs_;
         pendingPresentTs_ = static_cast<uint64_t>(timestamp);

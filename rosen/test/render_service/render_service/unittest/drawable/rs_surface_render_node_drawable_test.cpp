@@ -54,30 +54,6 @@ public:
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override {};
 };
 
-// CaptureParam and the render-thread white list are shared process state; install the record-capture
-// inputs here and restore the caller's values even when an expectation aborts the test.
-class ScopedCaptureWhiteList {
-public:
-    ScopedCaptureWhiteList(std::unordered_set<NodeId> whiteList, bool isWindowRecord)
-        : savedCaptureParam_(RSUniRenderThread::GetCaptureParam()),
-          savedWhiteList_(RSUniRenderThread::Instance().GetWhiteList())
-    {
-        RSUniRenderThread::Instance().SetWhiteList(std::move(whiteList));
-        RSUniRenderThread::GetCaptureParam().isWindowRecord_ = isWindowRecord;
-    }
-    ~ScopedCaptureWhiteList()
-    {
-        RSUniRenderThread::SetCaptureParam(savedCaptureParam_);
-        RSUniRenderThread::Instance().SetWhiteList(savedWhiteList_);
-    }
-    ScopedCaptureWhiteList(const ScopedCaptureWhiteList&) = delete;
-    ScopedCaptureWhiteList& operator=(const ScopedCaptureWhiteList&) = delete;
-
-private:
-    CaptureParam savedCaptureParam_;
-    std::unordered_set<NodeId> savedWhiteList_;
-};
-
 // Counts Clear() calls with the transparent color, the only observable signal that
 // ClipHoleForSelfDrawingNode executed inside OnGeneralProcess.
 class ClipHoleSpyCanvas : public RSPaintFilterCanvas {
@@ -126,6 +102,30 @@ private:
     bool saved_;
 };
 
+// CaptureParam and the render-thread white list are shared process state; install the record-capture
+// inputs here and restore the caller's values even when an expectation aborts the test.
+class ScopedCaptureWhiteList {
+public:
+    ScopedCaptureWhiteList(std::unordered_set<NodeId> whiteList, bool isWindowRecord)
+        : savedCaptureParam_(RSUniRenderThread::GetCaptureParam()),
+          savedWhiteList_(RSUniRenderThread::Instance().GetWhiteList())
+    {
+        RSUniRenderThread::Instance().SetWhiteList(std::move(whiteList));
+        RSUniRenderThread::GetCaptureParam().isWindowRecord_ = isWindowRecord;
+    }
+    ~ScopedCaptureWhiteList()
+    {
+        RSUniRenderThread::SetCaptureParam(savedCaptureParam_);
+        RSUniRenderThread::Instance().SetWhiteList(savedWhiteList_);
+    }
+    ScopedCaptureWhiteList(const ScopedCaptureWhiteList&) = delete;
+    ScopedCaptureWhiteList& operator=(const ScopedCaptureWhiteList&) = delete;
+
+private:
+    CaptureParam savedCaptureParam_;
+    std::unordered_set<NodeId> savedWhiteList_;
+};
+
 // tid_ is process-wide render-thread state; save/restore so an aborted expectation
 // does not leak the test thread tid into other tests.
 class ScopedRenderThreadTid {
@@ -164,6 +164,9 @@ public:
 void RSSurfaceRenderNodeDrawableTest::SetUpTestCase()
 {
     CleanUpUniRenderEngine();
+    auto& renderNodeGC = RSRenderNodeGC::Instance();
+    renderNodeGC.nodeBucket_ = std::queue<std::vector<RSRenderNode*>>();
+    renderNodeGC.drawableBucket_ = std::queue<std::vector<DrawableV2::RSRenderNodeDrawableAdapter*>>();
 }
 
 void RSSurfaceRenderNodeDrawableTest::TearDownTestCase()
@@ -324,7 +327,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, GetWhiteListPersistentId001, TestSize.
     ASSERT_NE(drawable_->renderParams_, nullptr);
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->renderParams_.get());
     ASSERT_NE(surfaceParams, nullptr);
-    surfaceParams->leashPersistentId_ = surfaceDrawable_->nodeId_;
+    surfaceParams->leashPersistentId_ = surfaceDrawable_->id_;
 
     RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
     std::unordered_set<NodeId> whiteList = {surfaceParams->leashPersistentId_};
@@ -633,7 +636,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnCapture004, TestSize.Level1)
     captureParam.isSystemCalling_ = false;
     RSUniRenderThread::SetCaptureParam(captureParam);
 
-    surfaceParams->privacyContentLayerIds_.insert(surfaceDrawable_->nodeId_);
+    surfaceParams->privacyContentLayerIds_.insert(surfaceDrawable_->GetId());
     ASSERT_TRUE(surfaceParams->HasPrivacyContentLayer());
 
     surfaceDrawable_->OnCapture(*canvas_);
@@ -666,7 +669,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, OnCapture005, TestSize.Level1)
     captureParam.isSystemCalling_ = true;
     RSUniRenderThread::SetCaptureParam(captureParam);
 
-    surfaceParams->privacyContentLayerIds_.insert(surfaceDrawable_->nodeId_);
+    surfaceParams->privacyContentLayerIds_.insert(surfaceDrawable_->GetId());
     ASSERT_TRUE(surfaceParams->HasPrivacyContentLayer());
 
     surfaceDrawable_->OnCapture(*canvas_);

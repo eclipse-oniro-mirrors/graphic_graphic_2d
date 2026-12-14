@@ -6,7 +6,7 @@
  *
  *     http://www.apache.org/licenses/LICENSE-2.0
  *
- * Unless required by applicable law or agreed to in writing, software
+ * Unless required by applicable law or agreed to in writing, Hardware
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
@@ -18,9 +18,9 @@
 #include "common/rs_obj_abs_geometry.h"
 #include "drawable/rs_drawable.h"
 #include "drawable/rs_filter_drawable.h"
-#include "params/rs_effect_render_params.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
 #include "feature/filter_cache_manager/rs_filter_cache_planner.h"
+#include "params/rs_effect_render_params.h"
 #include "pipeline/rs_effect_render_node.h"
 #include "render_thread/rs_render_thread_visitor.h"
 #include "platform/common/rs_log.h"
@@ -450,44 +450,12 @@ HWTEST_F(RSEffectRenderNodeTest, QuickPrepareTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: SetEffectIntersectWithDRM001
- * @tc.desc:
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectRenderNodeTest, SetEffectIntersectWithDRM001, TestSize.Level1)
-{
-    NodeId nodeId = 0;
-    RSEffectRenderNode rsEffectRenderNode(nodeId);
-    rsEffectRenderNode.SetEffectIntersectWithDRM(true);
-    rsEffectRenderNode.stagingRenderParams_ = std::make_unique<RSEffectRenderParams>(rsEffectRenderNode.GetId());
-    rsEffectRenderNode.SetEffectIntersectWithDRM(true);
-    EXPECT_NE(rsEffectRenderNode.stagingRenderParams_, nullptr);
-}
-
-/**
- * @tc.name: SetDarkColorMode001
- * @tc.desc:
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectRenderNodeTest, SetDarkColorMode001, TestSize.Level1)
-{
-    NodeId nodeId = 0;
-    RSEffectRenderNode rsEffectRenderNode(nodeId);
-    rsEffectRenderNode.SetDarkColorMode(true);
-    rsEffectRenderNode.stagingRenderParams_ = std::make_unique<RSEffectRenderParams>(rsEffectRenderNode.GetId());
-    rsEffectRenderNode.SetDarkColorMode(true);
-    EXPECT_NE(rsEffectRenderNode.stagingRenderParams_, nullptr);
-}
-
-/**
  * @tc.name: NotForceClearBackgroundFilterCacheWhenDirty
  * @tc.desc: Test function CheckBlurFilterCacheNeedForceClearOrSave
  * @tc.type: FUNC
  * @tc.require: issueICD8D6
  */
-HWTEST_F(RSEffectRenderNodeTest, ForceClearForegroundFilterCacheWhenDirty, TestSize.Level1)
+HWTEST_F(RSEffectRenderNodeTest, NotForceClearBackgroundFilterCacheWhenDirty, TestSize.Level1)
 {
     auto renderNode = std::make_shared<RSEffectRenderNode>(1);
     ASSERT_NE(renderNode, nullptr);

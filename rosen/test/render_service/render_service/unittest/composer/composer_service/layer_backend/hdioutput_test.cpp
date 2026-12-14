@@ -3922,7 +3922,7 @@ HWTEST_F(HdiOutputTest, DumpLayerInfoForSplitRender_LayerWithoutRSLayer_Skipped,
  *                  2. call DumpLayerInfoForSplitRender
  *                  3. verify line 836 condition is false
  */
-HWTEST_F(HdiOutputTest, DumpLayerInfoForSplitRender_ValidLayerInsolidRSLayerIdMap_Processed,
+HWTEST_F(HdiOutputTest, DumpLayerInfoForSplitRender_ValidLayerInSolidSurfaceIdMap_Processed,
     Function | MediumTest | Level1)
 {
     auto hdiOutput = HdiOutputTest::hdiOutput_;

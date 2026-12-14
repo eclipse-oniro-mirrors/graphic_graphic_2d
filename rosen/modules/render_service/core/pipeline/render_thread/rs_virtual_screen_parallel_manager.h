@@ -64,7 +64,6 @@ private:
     std::shared_ptr<ffrt::queue> AssignThreadIndex(ScreenId screenId);
     std::shared_ptr<RSUniRenderEngine> GetVirtualScreenRenderEngine(ScreenId screenId);
     void SyncCollectedInfo(const std::unordered_set<NodeId>& nodeIds);
-    void FilterExcessScreenNodes();
     void VirtualScreenRenderTask(std::shared_ptr<RSRenderThreadParams> renderThreadParams,
         ScreenDrawableInfo info, int32_t tid);
     bool CreateVirtualThread();
@@ -72,7 +71,6 @@ private:
     ffrt::mutex taskMutex_;
     std::unordered_set<NodeId> virtualScreenNodeIds_;
     std::unordered_set<NodeId> stagingNodeIds_;
-    std::unordered_set<ScreenId> excludedScreenIds_;
     ffrt::condition_variable taskCondition_;
     ffrt::condition_variable screenTaskCondition_;
     size_t pendingTaskCount_ = 0;
@@ -80,7 +78,7 @@ private:
     std::unordered_map<ScreenId, size_t> screenTaskCountMap_;
     std::unordered_map<ScreenId, std::shared_ptr<RSUniRenderEngine>> uniRenderEngineMap_;
     std::unordered_map<ScreenId, int32_t> screenIdToTidMap_;
-    std::unordered_map<ScreenId, std::shared_ptr<RSUniRenderEngine>> tidToUniRenderEngineMap_;
+    std::unordered_map<int32_t, std::shared_ptr<RSUniRenderEngine>> tidToUniRenderEngineMap_;
     std::unordered_set<int32_t> usedTidSet_;
     int32_t virtualScreenCnt_ = 0;
     std::shared_ptr<AppExecFwk::EventRunner> virtualThreadRunner_ = nullptr;

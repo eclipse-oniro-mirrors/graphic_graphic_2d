@@ -72,6 +72,7 @@ using namespace testing::ext;
 
 namespace OHOS {
 namespace Rosen {
+
 class TunnelLayerParamTestAccess : public TunnelLayerParam {
 public:
     static void SetNewTunnelEnabled(bool isEnable)
@@ -771,7 +772,6 @@ private:
     GraphicLayerColor layerColor_ {};
     GraphicLayerColor backgroundColor_ {};
     std::vector<float> cornerRadiusInfo_;
-    RSVcldParam vcldInfo_{};
     std::vector<float> colorTransform_;
     GraphicColorDataSpace colorSpace_ = GraphicColorDataSpace::GRAPHIC_COLOR_DATA_SPACE_UNKNOWN;
     std::vector<GraphicHDRMetaData> metaData_;
@@ -814,6 +814,7 @@ private:
     bool useDeviceOffline_ {false};
     HpaeOriginalInfo hpaeOriginalInfo_;
     std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> originalBufferOwnerCount_;
+    RSVcldParam vcldInfo_{};
 };
 }
 
@@ -1608,7 +1609,7 @@ HWTEST_F(RsRenderComposerTest, IsDropDirtyFrame_AllLayersMatch, TestSize.Level1)
     system::SetParameter("const.window.foldscreen.type", "6,0,0,0");
     auto output = std::make_shared<HdiOutput>(0u);
     output->Init();
-    sptr<RSScreenProperty> property = new RSScreenProperty();
+    sptr<RSScreenProperty> property = sptr<RSScreenProperty>::MakeSptr();
     auto rsRenderComposerTmp = std::make_shared<RSRenderComposer>(output, property);
 
     rsRenderComposerTmp->activeRect_ = { 100, 100, 100, 100 };
