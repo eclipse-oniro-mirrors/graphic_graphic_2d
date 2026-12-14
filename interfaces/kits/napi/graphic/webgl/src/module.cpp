@@ -46,13 +46,13 @@ template<class T>
 static T* GetOrCreateWebGLContext(napi_env env, napi_value exports, bool webGL2, const string& contextId)
 {
     auto& objectManager = ObjectManager::GetInstance();
-    T* context = static_cast<T*>(objectManager.GetWebGLContext(env, webGL2, contextId, false));
+    T* context = static_cast<T*>(objectManager.GetWebGLContext(webGL2, contextId));
     if (context != nullptr) {
         return context;
     }
 
     auto newContext = make_unique<T>(env, exports);
-    if (!objectManager.AddWebGLObject(env, webGL2, contextId, newContext.get())) {
+    if (!objectManager.AddWebGLObject(webGL2, contextId, newContext.get())) {
         LOGE("WebGL context count exceeds the supported limit");
         return nullptr;
     }
@@ -107,9 +107,6 @@ static napi_value Export(napi_env env, napi_value exports)
             return nullptr;
         }
         if (!webGl2RenderingContext->SetWebGLContextAttributes(vec) || !webGl2RenderingContext->Export(env, exports)) {
-            if (webGl2RenderingContext->contextRef_ == nullptr) {
-                delete webGl2RenderingContext;
-            }
             return nullptr;
         }
     } else if (webgl1Str == "webgl") {
@@ -119,9 +116,6 @@ static napi_value Export(napi_env env, napi_value exports)
             return nullptr;
         }
         if (!webGlRenderingContext->SetWebGLContextAttributes(vec) || !webGlRenderingContext->Export(env, exports)) {
-            if (webGlRenderingContext->contextRef_ == nullptr) {
-                delete webGlRenderingContext;
-            }
             return nullptr;
         }
     } else {

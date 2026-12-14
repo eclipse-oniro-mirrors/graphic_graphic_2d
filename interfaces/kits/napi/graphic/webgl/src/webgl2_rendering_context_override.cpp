@@ -33,66 +33,27 @@ namespace OHOS {
 namespace Rosen {
 namespace Impl {
 using namespace std;
-static bool GetTextureUnitBinding(const std::vector<GLuint>& bindings, GLuint unit, GLuint& binding)
-{
-    if (unit >= bindings.size()) {
-        return false;
-    }
-    binding = bindings[unit];
-    return true;
-}
-
-napi_value WebGL2RenderingContextImpl::GetTextureUnitParameter(napi_env env, GLenum pname)
-{
-    const std::vector<GLuint>* bindings = nullptr;
-    switch (pname) {
-        case GL_SAMPLER_BINDING:
-            bindings = &samplerUnits_;
-            break;
-        case GL_TEXTURE_BINDING_2D_ARRAY:
-            bindings = &boundTexture_[BoundTextureType::TEXTURE_2D_ARRAY];
-            break;
-        case GL_TEXTURE_BINDING_3D:
-            bindings = &boundTexture_[BoundTextureType::TEXTURE_3D];
-            break;
-        default:
-            SET_ERROR(GL_INVALID_ENUM);
-            return NVal::CreateNull(env).val_;
-    }
-    GLuint binding = 0;
-    if (!GetTextureUnitBinding(*bindings, activeTextureIndex_, binding)) {
-        SET_ERROR(GL_INVALID_OPERATION);
-        return NVal::CreateNull(env).val_;
-    }
-    return pname == GL_SAMPLER_BINDING ? GetObject<WebGLSampler>(env, binding) : GetObject<WebGLTexture>(env, binding);
-}
-
-napi_value WebGL2RenderingContextImpl::GetVersionString(napi_env env, GLenum pname, const char* prefix)
-{
-    const GLubyte* version = glGetString(pname);
-    if (version == nullptr) {
-        SET_ERROR(WebGLRenderingContextBase::INVALID_OPERATION);
-        return NVal::CreateNull(env).val_;
-    }
-    std::string result(prefix);
-    result += reinterpret_cast<const char*>(version);
-    result += ")";
-    return NVal::CreateUTF8String(env, result).val_;
-}
-
 napi_value WebGL2RenderingContextImpl::GetParameter(napi_env env, GLenum pname)
 {
     switch (pname) {
-        case GL_SHADING_LANGUAGE_VERSION:
-            return GetVersionString(env, pname, "WebGL GLSL ES 3.00 (");
-        case GL_VERSION:
-            return GetVersionString(env, pname, "WebGL 2.0 (");
+        case GL_SHADING_LANGUAGE_VERSION: {
+            std::string str("WebGL GLSL ES 3.00 (");
+            str += std::string(const_cast<char*>(reinterpret_cast<const char*>(glGetString(pname))));
+            str += ")";
+            return NVal::CreateUTF8String(env, str).val_;
+        }
+        case GL_VERSION: {
+            std::string str("WebGL 2.0 (");
+            str += std::string(const_cast<char*>(reinterpret_cast<const char*>(glGetString(pname))));
+            str += ")";
+            return NVal::CreateUTF8String(env, str).val_;
+        }
         case GL_COPY_READ_BUFFER_BINDING:
             return GetObject<WebGLBuffer>(env, boundBufferIds_[BoundBufferType::COPY_READ_BUFFER]);
         case GL_COPY_WRITE_BUFFER_BINDING:
             return GetObject<WebGLBuffer>(env, boundBufferIds_[BoundBufferType::COPY_WRITE_BUFFER]);
         case GL_DRAW_FRAMEBUFFER_BINDING:
-            return GetObject<WebGLFramebuffer>(env, boundFrameBufferIds_[BoundFrameBufferType::DRAW_FRAMEBUFFER]);
+            return GetObject<WebGLBuffer>(env, boundFrameBufferIds_[BoundFrameBufferType::DRAW_FRAMEBUFFER]);
         case GL_FRAGMENT_SHADER_DERIVATIVE_HINT:
             return WebGLArg::GetUint32Parameter(env, pname);
         case GL_MAX_3D_TEXTURE_SIZE:
@@ -122,9 +83,6 @@ napi_value WebGL2RenderingContextImpl::GetParameter(napi_env env, GLenum pname)
         case GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT:
         case GL_UNPACK_IMAGE_HEIGHT:
         case GL_UNPACK_ROW_LENGTH:
-        case GL_UNPACK_SKIP_IMAGES:
-        case GL_UNPACK_SKIP_PIXELS:
-        case GL_UNPACK_SKIP_ROWS:
             return WebGLArg::GetInt32Parameter(env, pname);
         case GL_MAX_UNIFORM_BLOCK_SIZE:
         case GL_MAX_SERVER_WAIT_TIMEOUT:
@@ -143,9 +101,12 @@ napi_value WebGL2RenderingContextImpl::GetParameter(napi_env env, GLenum pname)
         case GL_SAMPLE_COVERAGE:
         case GL_TRANSFORM_FEEDBACK_ACTIVE:
         case GL_TRANSFORM_FEEDBACK_PAUSED:
+        case GL_UNPACK_SKIP_IMAGES:
+        case GL_UNPACK_SKIP_PIXELS:
+        case GL_UNPACK_SKIP_ROWS:
             return WebGLArg::GetBoolParameter(env, pname);
         case WebGL2RenderingContextBase::MAX_CLIENT_WAIT_TIMEOUT_WEBGL:
-            return NVal::CreateInt64(env, MAX_CLIENT_WAIT_TIMEOUT_NS).val_;
+            return WebGLArg::GetInt32Parameter(env, WebGL2RenderingContextBase::MAX_CLIENT_WAIT_TIMEOUT_WEBGL);
         case GL_READ_BUFFER:{
             WebGLFramebuffer* readFrameBuffer = GetBoundFrameBuffer(env, GL_READ_FRAMEBUFFER);
             GLenum value = readFrameBuffer != nullptr ? readFrameBuffer->GetReadBufferMode() : defaultReadBufferMode_;
@@ -160,9 +121,11 @@ napi_value WebGL2RenderingContextImpl::GetParameter(napi_env env, GLenum pname)
         case GL_UNIFORM_BUFFER_BINDING:
             return GetObject<WebGLBuffer>(env, boundBufferIds_[BoundBufferType::UNIFORM_BUFFER]);
         case GL_SAMPLER_BINDING:
+            return GetObject<WebGLSampler>(env, samplerUnits_[activeTextureIndex_]);
         case GL_TEXTURE_BINDING_2D_ARRAY:
+            return GetObject<WebGLTexture>(env, boundTexture_[BoundTextureType::TEXTURE_2D_ARRAY][activeTextureIndex_]);
         case GL_TEXTURE_BINDING_3D:
-            return GetTextureUnitParameter(env, pname);
+            return GetObject<WebGLTexture>(env, boundTexture_[BoundTextureType::TEXTURE_3D][activeTextureIndex_]);
         case GL_VERTEX_ARRAY_BINDING:
             return GetObject<WebGLVertexArrayObject>(env, boundVertexArrayId_);
         default:
@@ -343,7 +306,7 @@ napi_value WebGL2RenderingContextImpl::GetFrameBufferAttachmentParameter(
     napi_env env, GLenum target, GLenum attachment, GLenum pname)
 {
     WebGLFramebuffer* frameBuffer = GetBoundFrameBuffer(env, target);
-    if (!CheckGetFrameBufferAttachmentParameter(env, target, attachment, frameBuffer)) {
+    if (CheckGetFrameBufferAttachmentParameter(env, target, attachment, frameBuffer)) {
         return NVal::CreateNull(env).val_;
     }
 

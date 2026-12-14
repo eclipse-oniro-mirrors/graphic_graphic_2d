@@ -31,21 +31,6 @@ extern "C" {
 using namespace std;
 namespace OHOS {
 namespace Rosen {
-namespace {
-constexpr int BOOLEAN_ATTRIBUTE_LENGTH = sizeof("true") - 1;
-constexpr int HIGH_PERFORMANCE_LENGTH = sizeof("high-performance") - 1;
-constexpr int LOW_POWER_LENGTH = sizeof("low-power") - 1;
-constexpr int DEFAULT_POWER_LENGTH = sizeof("default") - 1;
-} // namespace
-
-Impl::WebGLRenderingContextBaseImpl& WebGLRenderingContextBasicBase::GetWebGLRenderingContextImpl()
-{
-    // Dispatch through the registered native type, rather than downcasting sibling context classes.
-    if (ObjectManager::GetInstance().IsWebGL2Context(this)) {
-        return static_cast<WebGL2RenderingContext*>(this)->GetWebGL2RenderingContextImpl();
-    }
-    return static_cast<WebGLRenderingContext*>(this)->GetWebGLRenderingContextImpl();
-}
 
 WebGLRenderingContextBasicBase::~WebGLRenderingContextBasicBase()
 {
@@ -147,17 +132,13 @@ bool WebGLRenderingContextBasicBase::CreateSurface()
     return true;
 }
 
-string WebGLRenderingContextBasicBase::GetContextAttr(const std::string& str, const std::string& key, int value)
+string WebGLRenderingContextBasicBase::GetContextAttr(
+    const std::string& str, const std::string& key, int keyLength, int value)
 {
     size_t item = str.find(key);
-    constexpr size_t keyValueSeparatorLength = 2; // Closing quote and colon in serialized attributes.
-    const size_t keyLength = key.size() + keyValueSeparatorLength;
-    if (item != string::npos && keyLength <= str.size() - item) {
-        size_t valueStart = item + keyLength;
-        if (valueStart < str.size() && str[valueStart] == '"') {
-            ++valueStart;
-        }
-        return str.substr(valueStart, value);
+    if (item != string::npos) {
+        string itemVar = str.substr(item + keyLength, value);
+        return itemVar;
     }
     return "false";
 }
@@ -174,37 +155,39 @@ bool WebGLRenderingContextBasicBase::SetWebGLContextAttributes(const std::vector
         }
     }
     for (size_t i = 1; i < vec.size(); i++) {
-        if (GetContextAttr(vec[i], "alpha", BOOLEAN_ATTRIBUTE_LENGTH) == "true") {
+        if (GetContextAttr(vec[i], "alpha", 7, 4) == "true") { // 7 alpha length  4 true
             webGlContextAttributes_->alpha_ = true;
         }
-        if (GetContextAttr(vec[i], "depth", BOOLEAN_ATTRIBUTE_LENGTH) == "true") {
+        if (GetContextAttr(vec[i], "depth", 7, 4) == "true") { // 7 depth length  4 true
             webGlContextAttributes_->depth_ = true;
         }
-        if (GetContextAttr(vec[i], "stencil", BOOLEAN_ATTRIBUTE_LENGTH) == "true") {
+        if (GetContextAttr(vec[i], "stencil", 9, 4) == "true") { // 9 stencil length  4 true
             webGlContextAttributes_->stencil_ = true;
         }
-        if (GetContextAttr(vec[i], "premultipliedAlpha", BOOLEAN_ATTRIBUTE_LENGTH) == "true") {
+        if (GetContextAttr(vec[i], "premultipliedAlpha", 23, 4) == "true") { // 23 premultipliedAlpha length  4 true
             webGlContextAttributes_->premultipliedAlpha_ = true;
         }
-        if (GetContextAttr(vec[i], "preserveDrawingBuffer", BOOLEAN_ATTRIBUTE_LENGTH) == "true") {
+        // 18 preserveDrawingBuffer length 4 true
+        if (GetContextAttr(vec[i], "preserveDrawingBuffer", 18, 4) == "true") {
             webGlContextAttributes_->preserveDrawingBuffer_ = true;
         }
-        if (GetContextAttr(vec[i], "failIfMajorPerformanceCaveat", BOOLEAN_ATTRIBUTE_LENGTH) == "true") {
+        // 30 failIfMajorPerformanceCaveat length  4 true
+        if (GetContextAttr(vec[i], "failIfMajorPerformanceCaveat", 30, 4) == "true") {
             webGlContextAttributes_->failIfMajorPerformanceCaveat_ = true;
         }
-        if (GetContextAttr(vec[i], "desynchronized", BOOLEAN_ATTRIBUTE_LENGTH) == "true") {
+        if (GetContextAttr(vec[i], "desynchronized", 16, 4) == "true") { // 16 desynchronized length 4 true
             webGlContextAttributes_->desynchronized_ = true;
         }
-        string highPerformance = GetContextAttr(vec[i], "powerPreference", HIGH_PERFORMANCE_LENGTH);
+        string highPerformance = GetContextAttr(vec[i], "powerPreference", 18, 16); // 18 16 powerPreference length
         if (highPerformance == "high-performance") {
             webGlContextAttributes_->powerPreference_ = highPerformance;
             return true;
         }
-        string lowPower = GetContextAttr(vec[i], "powerPreference", LOW_POWER_LENGTH);
+        string lowPower = GetContextAttr(vec[i], "powerPreference", 18, 9); // 18 9 powerPreference length
         if (lowPower == "low-power") {
             webGlContextAttributes_->powerPreference_ = lowPower;
         } else {
-            if (GetContextAttr(vec[i], "powerPreference", DEFAULT_POWER_LENGTH) == "default") {
+            if (GetContextAttr(vec[i], "powerPreference", 18, 7) == "default") { // 18 7 powerPreference length
                 webGlContextAttributes_->powerPreference_ = "default";
             }
         }
@@ -226,32 +209,30 @@ napi_value WebGLRenderingContextBasicBase::GetContextInstance(napi_env env,
             env, className.c_str(), NAPI_AUTO_LENGTH, constructor, nullptr, 0, nullptr, &contextClass);
         if (status != napi_ok || contextClass == nullptr) {
             LOGE("WebGL GetContextInstance napi_define_class failed %{public}u", status);
-            return nullptr;
+            return NVal::CreateNull(env).val_;
         }
         status = napi_new_instance(env, contextClass, 0, nullptr, &instanceValue);
         if (status != napi_ok || instanceValue == nullptr) {
             LOGE("WebGL GetContextInstance napi_new_instance failed %{public}u", status);
-            return nullptr;
+            return NVal::CreateNull(env).val_;
+        }
+        status = napi_wrap(env, instanceValue, static_cast<void*>(this), finalize_cb, nullptr, nullptr);
+        if (status != napi_ok) {
+            LOGE("WebGL GetContextInstance napi_wrap failed %{public}u", status);
+            return NVal::CreateNull(env).val_;
         }
         napi_ref contextRef = nullptr;
         status = napi_create_reference(env, instanceValue, 0, &contextRef);
         if (status != napi_ok || contextRef == nullptr) {
             LOGE("WebGL GetContextInstance napi_create_reference failed %{public}u", status);
-            return nullptr;
-        }
-        status = napi_wrap(env, instanceValue, static_cast<void*>(this), finalize_cb, nullptr, nullptr);
-        if (status != napi_ok) {
-            (void)napi_delete_reference(env, contextRef);
-            LOGE("WebGL GetContextInstance napi_wrap failed %{public}u", status);
-            return nullptr;
+            return NVal::CreateNull(env).val_;
         }
         contextRef_ = contextRef;
-        ObjectManager::GetInstance().SetContextReference(env, this, contextRef_);
     } else {
         napi_status status = napi_get_reference_value(env, contextRef_, &instanceValue);
         if (status != napi_ok || instanceValue == nullptr) {
             LOGE("WebGL GetContextInstance napi_get_reference_value failed %{public}u", status);
-            return nullptr;
+            return NVal::CreateNull(env).val_;
         }
     }
     return instanceValue;

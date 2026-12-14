@@ -15,9 +15,7 @@
 
 #include "util/egl_manager.h"
 
-#include <GLES3/gl3.h>
 #include <cstddef>
-
 #include "EGL/egl.h"
 #include "EGL/eglplatform.h"
 #include "__config"
@@ -62,49 +60,9 @@ EGLConfig EglManager::GetConfig(int version, EGLDisplay eglDisplay)
 
 void EglManager::MakeCurrentIfNeeded(EGLSurface newEGLSurface)
 {
-    if (!initialized_ || newEGLSurface == EGL_NO_SURFACE) {
-        return;
-    }
-    if (eglGetCurrentContext() != eglContext_ || eglGetCurrentSurface(EGL_DRAW) != newEGLSurface ||
-        eglGetCurrentSurface(EGL_READ) != newEGLSurface) {
-        if (eglMakeCurrent(eglDisplay_, newEGLSurface, newEGLSurface, eglContext_) != EGL_TRUE) {
-            LOGE("EglManager MakeCurrent failed %{public}x", eglGetError());
-            return;
-        }
-    }
-    currentSurface_ = newEGLSurface;
-    FlushPendingSyncs();
-}
-
-void EglManager::ReleaseSync(int64_t sync)
-{
-    if (sync == 0) {
-        return;
-    }
-    if (eglContext_ != EGL_NO_CONTEXT && eglGetCurrentContext() == eglContext_) {
-        glDeleteSync(reinterpret_cast<GLsync>(sync));
-        return;
-    }
-    {
-        std::lock_guard<std::mutex> lock(syncMutex_);
-        pendingSyncs_.push_back(sync);
-    }
-    FlushPendingSyncs();
-}
-
-void EglManager::FlushPendingSyncs()
-{
-    // GC may run without our GL context. Delete on a thread where the owning context is current.
-    if (eglContext_ == EGL_NO_CONTEXT || eglGetCurrentContext() != eglContext_) {
-        return;
-    }
-    std::vector<int64_t> pending;
-    {
-        std::lock_guard<std::mutex> lock(syncMutex_);
-        pending.swap(pendingSyncs_);
-    }
-    for (int64_t sync : pending) {
-        glDeleteSync(reinterpret_cast<GLsync>(sync));
+    if (currentSurface_ != newEGLSurface) {
+        currentSurface_ = newEGLSurface;
+        eglMakeCurrent(eglDisplay_, currentSurface_, currentSurface_, eglContext_);
     }
 }
 
@@ -159,18 +117,14 @@ void EglManager::CreateContext(int version)
         EGL_NONE
     };
     eglContext_ = eglCreateContext(eglDisplay_, eglConfig_, nullptr, attrib3List);
-    if (eglContext_ == EGL_NO_CONTEXT) {
-        LOGE("EglManager Init eglCreateContext error %{public}x", eglGetError());
-        eglDestroySurface(eglDisplay_, currentSurface_);
-        currentSurface_ = EGL_NO_SURFACE;
+    int error = eglGetError();
+    if (error == EGL_SUCCESS) {
+        LOGD("EglManager Init Create mEGLContext ok");
+    } else {
+        LOGE("EglManager Init eglCreateContext error %{public}x", error);
         return;
     }
-    if (eglMakeCurrent(eglDisplay_, currentSurface_, currentSurface_, eglContext_) != EGL_TRUE) {
-        eglDestroyContext(eglDisplay_, eglContext_);
-        eglDestroySurface(eglDisplay_, currentSurface_);
-        eglContext_ = EGL_NO_CONTEXT;
-        currentSurface_ = EGL_NO_SURFACE;
-    }
+    eglMakeCurrent(eglDisplay_, currentSurface_, currentSurface_, eglContext_);
 }
 
 void EglManager::Init()
@@ -178,6 +132,7 @@ void EglManager::Init()
     if (initialized_) {
         return;
     }
+    initialized_ = true;
     LOGD("EglManager Init.");
     if (eglContext_ != nullptr) {
         LOGE("EglManager Init mEGLContext is already init.");
@@ -205,18 +160,10 @@ void EglManager::Init()
         eglConfig_ = EglManager::GetConfig(version, eglDisplay_);
         if (eglConfig_ == NULL) {
             LOGE("EglManager Init config ERROR again");
-            eglTerminate(eglDisplay_);
-            eglDisplay_ = EGL_NO_DISPLAY;
             return;
         }
     }
     CreateContext(version);
-    initialized_ = eglContext_ != EGL_NO_CONTEXT && currentSurface_ != EGL_NO_SURFACE;
-    if (!initialized_) {
-        eglTerminate(eglDisplay_);
-        eglDisplay_ = EGL_NO_DISPLAY;
-        eglConfig_ = nullptr;
-    }
 }
 } // namespace Rosen
 } // namespace OHOS

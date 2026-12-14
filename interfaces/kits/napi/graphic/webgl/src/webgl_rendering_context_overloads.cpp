@@ -38,14 +38,14 @@ extern "C" {
 namespace OHOS {
 namespace Rosen {
 using namespace std;
-static WebGLRenderingContextBasicBase* GetWebGLRenderingContextBase(napi_env env, napi_value thisVar)
+static WebGLRenderingContext* GetWebGLRenderingContextBase(napi_env env, napi_value thisVar)
 {
-    return Util::GetContextObject(env, thisVar);
+    return static_cast<WebGLRenderingContext*>(Util::GetContextObject(env, thisVar));
 }
 
 constexpr GLint SINGLE_SLICE_DEPTH = 1;
 
-static int64_t GetOffset(napi_env env, napi_value data, WebGLRenderingContextBasicBase* context)
+static int64_t GetOffset(napi_env env, napi_value data, WebGLRenderingContext* context)
 {
     if (NVal(env, data).IsNull()) {
         return 0;
@@ -66,7 +66,7 @@ napi_value WebGLRenderingContextOverloads::BufferData(napi_env env, napi_callbac
     if (!funcArg.InitArgs(NARG_CNT::THREE, NARG_CNT::FIVE)) {
         return NVal::CreateNull(env).val_;
     }
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     if (context == nullptr) {
         return NVal::CreateNull(env).val_;
     }
@@ -110,7 +110,7 @@ napi_value WebGLRenderingContextOverloads::BufferSubData(napi_env env, napi_call
         return NVal::CreateNull(env).val_;
     }
 
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     if (context == nullptr) {
         return NVal::CreateNull(env).val_;
     }
@@ -142,7 +142,7 @@ napi_value WebGLRenderingContextOverloads::CompressedTexImage2D(napi_env env, na
         return NVal::CreateNull(env).val_;
     }
 
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     if (context == nullptr) {
         return NVal::CreateNull(env).val_;
     }
@@ -212,7 +212,7 @@ napi_value WebGLRenderingContextOverloads::CompressedTexSubImage2D(napi_env env,
     if (!funcArg.InitArgs(NARG_CNT::EIGHT, NARG_CNT::TEN)) {
         return NVal::CreateNull(env).val_;
     }
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     if (context == nullptr) {
         return NVal::CreateNull(env).val_;
     }
@@ -288,7 +288,7 @@ napi_value WebGLRenderingContextOverloads::ReadPixels(napi_env env, napi_callbac
         return NVal::CreateNull(env).val_;
     }
 
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     if (context == nullptr) {
         return NVal::CreateNull(env).val_;
     }
@@ -347,7 +347,7 @@ napi_value WebGLRenderingContextOverloads::TexImage2D(napi_env env, napi_callbac
         return NVal::CreateNull(env).val_;
     }
 
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     if (context == nullptr) {
         return NVal::CreateNull(env).val_;
     }
@@ -424,7 +424,7 @@ napi_value WebGLRenderingContextOverloads::TexSubImage2D(napi_env env, napi_call
         return NVal::CreateNull(env).val_;
     }
 
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     if (context == nullptr) {
         return NVal::CreateNull(env).val_;
     }
@@ -506,7 +506,7 @@ napi_value WebGLRenderingContextOverloads::Uniform1fv(napi_env env, napi_callbac
     if (!succ) {
         return NVal::CreateNull(env).val_;
     }
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     return (context == nullptr) ? nullptr : context->GetWebGLRenderingContextImpl().UniformFv(env,
         funcArg[NARG_POS::FIRST], funcArg[NARG_POS::SECOND], &extInfo);
 }
@@ -518,7 +518,7 @@ napi_value WebGLRenderingContextOverloads::Uniform2fv(napi_env env, napi_callbac
         return NVal::CreateNull(env).val_;
     }
 
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     if (context == nullptr) {
         return NVal::CreateNull(env).val_;
     }
@@ -538,7 +538,7 @@ napi_value WebGLRenderingContextOverloads::Uniform3fv(napi_env env, napi_callbac
         return NVal::CreateNull(env).val_;
     }
 
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     if (context == nullptr) {
         return NVal::CreateNull(env).val_;
     }
@@ -558,7 +558,7 @@ napi_value WebGLRenderingContextOverloads::Uniform4fv(napi_env env, napi_callbac
         return NVal::CreateNull(env).val_;
     }
 
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     if (context == nullptr) {
         return NVal::CreateNull(env).val_;
     }
@@ -578,7 +578,7 @@ napi_value WebGLRenderingContextOverloads::Uniform1iv(napi_env env, napi_callbac
         return NVal::CreateNull(env).val_;
     }
 
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     if (context == nullptr) {
         return NVal::CreateNull(env).val_;
     }
@@ -599,7 +599,7 @@ napi_value WebGLRenderingContextOverloads::Uniform2iv(napi_env env, napi_callbac
         return NVal::CreateNull(env).val_;
     }
 
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     if (context == nullptr) {
         return NVal::CreateNull(env).val_;
     }
@@ -619,7 +619,7 @@ napi_value WebGLRenderingContextOverloads::Uniform3iv(napi_env env, napi_callbac
         return NVal::CreateNull(env).val_;
     }
 
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     if (context == nullptr) {
         return NVal::CreateNull(env).val_;
     }
@@ -639,7 +639,7 @@ napi_value WebGLRenderingContextOverloads::Uniform4iv(napi_env env, napi_callbac
         return NVal::CreateNull(env).val_;
     }
 
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     if (context == nullptr) {
         return NVal::CreateNull(env).val_;
     }
@@ -669,7 +669,7 @@ napi_value WebGLRenderingContextOverloads::UniformMatrix2fv(napi_env env, napi_c
     if (!succ) {
         return NVal::CreateNull(env).val_;
     }
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     return (context == nullptr) ? nullptr : context->GetWebGLRenderingContextImpl().UniformMatrixFv(env,
         funcArg[NARG_POS::FIRST], funcArg[NARG_POS::THIRD], transpose, &extInfo);
 }
@@ -691,7 +691,7 @@ napi_value WebGLRenderingContextOverloads::UniformMatrix3fv(napi_env env, napi_c
     if (!succ) {
         return NVal::CreateNull(env).val_;
     }
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     return (context == nullptr) ? nullptr : context->GetWebGLRenderingContextImpl().UniformMatrixFv(env,
         funcArg[NARG_POS::FIRST], funcArg[NARG_POS::THIRD], transpose, &extInfo);
 }
@@ -714,7 +714,7 @@ napi_value WebGLRenderingContextOverloads::UniformMatrix4fv(napi_env env, napi_c
     if (!succ) {
         return NVal::CreateNull(env).val_;
     }
-    WebGLRenderingContextBasicBase* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
+    WebGLRenderingContext* context = GetWebGLRenderingContextBase(env, funcArg.GetThisVar());
     return (context == nullptr) ? nullptr : context->GetWebGLRenderingContextImpl().UniformMatrixFv(env,
         funcArg[NARG_POS::FIRST], funcArg[NARG_POS::THIRD], transpose, &extInfo);
 }
