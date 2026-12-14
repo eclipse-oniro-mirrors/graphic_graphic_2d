@@ -1278,6 +1278,10 @@ bool RSSurfaceRenderNode::CheckCloneCircle(std::shared_ptr<RSSurfaceRenderNode> 
 
 void RSSurfaceRenderNode::SetForceUIFirst(bool forceUIFirst)
 {
+    if (forceUIFirst != uifirstState_.forceUIFirst) {
+        ROSEN_LOGI("RSSurfaceRenderNode::SetForceUIFirst id:%{public}" PRIu64 ", isForceUIFirst: %{public}d -> "
+            "%{public}d", GetId(), uifirstState_.forceUIFirst, forceUIFirst);
+    }
     if (forceUIFirst) {
         uifirstState_.forceStateChanged = true;
     }
