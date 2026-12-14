@@ -15,8 +15,6 @@
 
 #include "util/util.h"
 
-#include "util/egl_manager.h"
-
 namespace OHOS {
 namespace Rosen {
 using namespace std;
@@ -82,8 +80,7 @@ WebGLRenderingContextBasicBase *Util::GetContextObject(napi_env env, napi_value 
         return nullptr;
     }
     string webgl2Str = info[0].substr(webglItem, 6); // length of webgl2
-    EglManager::GetInstance().FlushPendingSyncs();
-    return ObjectManager::GetInstance().GetWebGLContext(env, webgl2Str == "webgl2", contextId);
+    return ObjectManager::GetInstance().GetWebGLContext(webgl2Str == "webgl2", contextId);
 }
 } // namespace Rosen
 } // namespace OHOS

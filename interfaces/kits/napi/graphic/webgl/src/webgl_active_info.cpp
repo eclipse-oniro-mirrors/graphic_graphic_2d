@@ -33,7 +33,13 @@ WebGLActiveInfo* WebGLActiveInfo::GetWebGLActiveInfo(napi_env env, napi_callback
         LOGE("WebGLActiveInfo::GetWebGLActiveInfo GetThisVar failed.");
         return nullptr;
     }
-    return NClass::GetEntityOf<WebGLActiveInfo>(env, funcArg.GetThisVar());
+    WebGLActiveInfo* webGLActiveInfo = nullptr;
+    napi_status status = napi_unwrap(env, funcArg.GetThisVar(), (void**)&webGLActiveInfo);
+    if (status != napi_ok) {
+        LOGE("napi_unwrap webGLActiveInfo failed.");
+        return nullptr;
+    }
+    return webGLActiveInfo;
 }
 
 napi_value WebGLActiveInfo::GetActiveName(napi_env env, napi_callback_info info)

@@ -1356,7 +1356,6 @@ bool WebGL2RenderingContext::Export(napi_env env, napi_value exports)
         [](napi_env env, void* data, void* hint) {
             auto entity = static_cast<WebGL2RenderingContext*>(data);
             LOGD("WebGL WebGL2RenderingContext::delete");
-            ObjectManager::GetInstance().DeleteWebGLObject(env, true, entity);
             if (entity->contextRef_) {
                 napi_delete_reference(env, entity->contextRef_);
             }
@@ -1777,8 +1776,7 @@ string WebGL2RenderingContext::GetClassName()
 WebGL2RenderingContext::~WebGL2RenderingContext()
 {
     LOGD("WebGL2RenderingContext::~WebGL2RenderingContext");
-    ObjectManager::GetInstance().DeleteWebGLObject(exports_.env_, true, this);
-    contextImpl_.ReleaseObjects(exports_.env_);
+    ObjectManager::GetInstance().DeleteWebGLObject(true, this);
 }
 } // namespace Rosen
 } // namespace OHOS
