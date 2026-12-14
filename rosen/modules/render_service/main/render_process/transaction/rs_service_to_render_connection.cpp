@@ -200,6 +200,11 @@ ErrCode RSServiceToRenderConnection::SetRogScreenResolution(ScreenId screenId, u
     return errCode;
 }
 
+void RSServiceToRenderConnection::ClearSurfaceWatermark(pid_t pid, const std::string& name)
+{
+    renderPipelineAgent_->ClearSurfaceWatermark(pid, name, true);
+}
+
 void RSServiceToRenderConnection::ForceRefreshOneFrameWithNextVSync()
 {
     renderPipelineAgent_->ForceRefreshOneFrameWithNextVSync();
@@ -294,6 +299,11 @@ ErrCode RSServiceToRenderConnection::SetUifirstScale(float scaleFactor)
 ErrCode RSServiceToRenderConnection::TriggerImmediateCleanup(pid_t targetPid)
 {
     return renderPipelineAgent_->TriggerImmediateCleanup(targetPid);
+}
+
+ErrCode RSServiceToRenderConnection::DropFrameByPid(const std::vector<int32_t>& pidList, int32_t dropFrameLevel)
+{
+    return renderPipelineAgent_->DropFrameByPid(pidList, dropFrameLevel);
 }
 
 ErrCode RSServiceToRenderConnection::SetColorFollow(const std::string &nodeIdStr, bool isColorFollow)

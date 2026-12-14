@@ -35,6 +35,7 @@
 namespace OHOS {
 namespace Rosen {
 namespace {
+static constexpr uint32_t MAX_DROP_FRAME_PID_LIST_SIZE = 1024;
 #ifdef RS_ENABLE_TV_PQ_METADATA
 constexpr uint32_t MAX_VIDEO_INFO_SIZE = 32; // video rate info max map size
 #endif
@@ -251,7 +252,7 @@ ErrCode RSServiceToRenderConnectionProxy::CreatePixelMapFromSurfaceBuffer(sptr<S
     return ERR_OK;
 }
 
-ErrCode RSServiceToRenderConnectionProxy::SetLayerTop(const std::string& nodeIdStr, bool isTop)
+ErrCode RSServiceToRenderConnectionProxy::SetLayerTop(const std::string &nodeIdStr, bool isTop)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -319,25 +320,6 @@ ErrCode RSServiceToRenderConnectionProxy::GetTotalAppMemSize(float& cpuMemSize, 
         return READ_PARCEL_ERR;
     }
     return ERR_OK;
-}
-
-void RSServiceToRenderConnectionProxy::ForceRefreshOneFrameWithNextVSync()
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    if (!data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor())) {
-        ROSEN_LOGE("RSServiceToRenderConnectionProxy::ForceRefreshOneFrameWithNextVSync: Send Request err.");
-        return;
-    }
-    option.SetFlags(MessageOption::TF_SYNC);
-    uint32_t code =
-        static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::FORCE_REFRESH_ONE_FRAME_WITH_NEXT_VSYNC);
-    int32_t err = SendRequest(code, data, reply, option);
-    if (err != NO_ERROR) {
-        ROSEN_LOGE("%{public}s: Send Request err.", __func__);
-        return;
-    }
 }
 
 void RSServiceToRenderConnectionProxy::ReportDataBaseRs(
@@ -906,7 +888,7 @@ ErrCode RSServiceToRenderConnectionProxy::GetSurfaceRootNodeId(NodeId& windowNod
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
-    option.SetFlags(MessageOption::TF_SYNC);
+    option.SetFlags(MessageOption::TF_ASYNC);
     if (!data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor())) {
         ROSEN_LOGE("%{public}s: WriteInterfaceToken GetDescriptor err.", __func__);
         return ERR_INVALID_VALUE;
@@ -955,7 +937,7 @@ ErrCode RSServiceToRenderConnectionProxy::SetUifirstScale(float scaleFactor)
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
-    option.SetFlags(MessageOption::TF_ASYNC);
+    option.SetFlags(MessageOption::TF_SYNC);
     if (!data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor())) {
         ROSEN_LOGE("SetUifirstScale: WriteInterfaceToken GetDescriptor err.");
         return WRITE_PARCEL_ERR;
@@ -970,6 +952,34 @@ ErrCode RSServiceToRenderConnectionProxy::SetUifirstScale(float scaleFactor)
     if (err != NO_ERROR) {
         RS_LOGE("RSServiceToRenderConnectionProxy::SetUifirstScale: send request err.");
         return RS_CONNECTION_ERROR;
+    }
+    return ERR_OK;
+}
+
+ErrCode RSServiceToRenderConnectionProxy::DropFrameByPid(
+    const std::vector<int32_t>& pidList, int32_t dropFrameLevel)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    option.SetFlags(MessageOption::TF_ASYNC);
+    if (!data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor())) {
+        ROSEN_LOGE("%{public}s: WriteInterfaceToken GetDescriptor err.", __func__);
+        return ERR_INVALID_VALUE;
+    }
+    if (pidList.size() > MAX_DROP_FRAME_PID_LIST_SIZE || !data.WriteInt32Vector(pidList)) {
+        ROSEN_LOGE("%{public}s: WriteInt32Vector pidList err.", __func__);
+        return ERR_INVALID_VALUE;
+    }
+    if (!data.WriteInt32(dropFrameLevel)) {
+        ROSEN_LOGE("%{public}s: WriteInt32 dropFrameLevel err.", __func__);
+        return ERR_INVALID_VALUE;
+    }
+    uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::DROP_FRAME_BY_PID);
+    int32_t err = Remote()->SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        ROSEN_LOGE("%{public}s: Send Request err.", __func__);
+        return ERR_INVALID_VALUE;
     }
     return ERR_OK;
 }
@@ -1477,7 +1487,51 @@ ErrCode RSServiceToRenderConnectionProxy::SetRogScreenResolution(ScreenId screen
     return replyMessage;
 }
 
-ErrCode RSServiceToRenderConnectionProxy::SetColorFollow(const std::string& nodeIdStr, bool isColorFollow)
+void RSServiceToRenderConnectionProxy::ForceRefreshOneFrameWithNextVSync()
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    if (!data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor())) {
+        ROSEN_LOGE("RSServiceToRenderConnectionProxy::ForceRefreshOneFrameWithNextVSync: Send Request err.");
+        return;
+    }
+    option.SetFlags(MessageOption::TF_SYNC);
+    uint32_t code =
+        static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::FORCE_REFRESH_ONE_FRAME_WITH_NEXT_VSYNC);
+    int32_t err = SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        return;
+    }
+}
+
+void RSServiceToRenderConnectionProxy::ClearSurfaceWatermark(pid_t pid, const std::string& name)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    option.SetFlags(MessageOption::TF_ASYNC);
+    if (!data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor())) {
+        ROSEN_LOGE("%{public}s: WriteInterfaceToken failed.", __func__);
+        return;
+    }
+    if (!data.WriteInt32(pid)) {
+        ROSEN_LOGE("%{public}s: Write pid failed.", __func__);
+        return;
+    }
+    if (!data.WriteString(name)) {
+        ROSEN_LOGE("%{public}s: Write name failed.", __func__);
+        return;
+    }
+    uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::CLEAR_SURFACE_WATERMARK);
+    int32_t err = Remote()->SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        ROSEN_LOGE("%{public}s: SendRequest failed, err is %{public}d.", __func__, err);
+        return;
+    }
+}
+
+ErrCode RSServiceToRenderConnectionProxy::SetColorFollow(const std::string &nodeIdStr, bool isColorFollow)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -1646,15 +1700,16 @@ LayerComposeInfo RSServiceToRenderConnectionProxy::GetLayerComposeInfo()
     int32_t uniformRenderFrameNumber{0};
     int32_t offlineComposeFrameNumber{0};
     int32_t redrawFrameNumber{0};
+    int32_t drawImageNumber{0};
     int32_t directCompositionFrameNumber{0};
     if (!reply.ReadInt32(uniformRenderFrameNumber) || !reply.ReadInt32(offlineComposeFrameNumber) ||
-        !reply.ReadInt32(redrawFrameNumber) ||
+        !reply.ReadInt32(redrawFrameNumber) || !reply.ReadInt32(drawImageNumber) ||
         !reply.ReadInt32(directCompositionFrameNumber)) {
         ROSEN_LOGE("%{public}s: Read parcel failed", __func__);
         return layerComposeInfo;
     }
     return LayerComposeInfo(uniformRenderFrameNumber, offlineComposeFrameNumber, redrawFrameNumber,
-        0, directCompositionFrameNumber);
+        drawImageNumber, directCompositionFrameNumber);
 }
 
 HwcDisabledReasonInfos RSServiceToRenderConnectionProxy::GetHwcDisabledReasonInfo()

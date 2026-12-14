@@ -35,6 +35,7 @@ namespace OHOS {
 namespace Rosen {
 namespace {
 constexpr uint32_t MAX_LIST_SIZE = 50;
+constexpr uint32_t MAX_DROP_FRAME_PID_LIST_SIZE = 1024;
 #ifdef RS_ENABLE_TV_PQ_METADATA
 constexpr uint32_t MAX_VIDEO_INFO_SIZE = 32; // video rate info max map size
 #endif
@@ -417,6 +418,26 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
                 break;
             }
             ret = TriggerImmediateCleanup(targetPid);
+            break;
+        }
+        case static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::DROP_FRAME_BY_PID): {
+            std::vector<int32_t> pidList;
+            if (!data.ReadInt32Vector(&pidList)) {
+                RS_LOGE("RSServiceToRenderStub::DROP_FRAME_BY_PID Read pidList failed!");
+                ret = ERR_INVALID_REPLY;
+                break;
+            }
+            if (pidList.size() > MAX_DROP_FRAME_PID_LIST_SIZE) {
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            int32_t dropFrameLevel = 0;
+            if (!data.ReadInt32(dropFrameLevel)) {
+                RS_LOGE("RSServiceToRenderStub::DROP_FRAME_BY_PID Read dropFrameLevel failed!");
+                ret = ERR_INVALID_REPLY;
+                break;
+            }
+            ret = DropFrameByPid(pidList, dropFrameLevel);
             break;
         }
         case static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::SET_UIFIRST_SCALE): {
@@ -826,7 +847,7 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_DATA;
                 break;
             }
-            if (samplingMode > static_cast<uint32_t>(ScreenSamplingMode::MAX)) {
+            if (samplingMode >= static_cast<uint32_t>(ScreenSamplingMode::MAX)) {
                 RS_LOGE("RSServiceToRenderStub::SET_ROG_SCREEN_RESOLUTION Invalid parameter,"
                     " samplingMode: %{public}u", samplingMode);
                 ret = ERR_INVALID_DATA;
@@ -836,9 +857,21 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
                 static_cast<ScreenSamplingMode>(samplingMode));
             RS_LOGI("SET_ROG_SCREEN_RESOLUTION replyMsg: %{public}d", replyMessage);
             if (!reply.WriteInt32(replyMessage)) {
-                RS_LOGE("RSServiceToRenderStub::SET_ROG_SCREEN_RESOLUTION Write reply failed");
+                RS_LOGE("RSServiceToRenderStub::SET_ROG_SCREEN_RESOLUTION Write reply failed!");
                 ret = ERR_INVALID_REPLY;
+                break;
             }
+            break;
+        }
+        case static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::CLEAR_SURFACE_WATERMARK): {
+            pid_t pid{0};
+            std::string name;
+            if (!data.ReadInt32(pid) || !data.ReadString(name)) {
+                RS_LOGE("RSServiceToRenderStub::CLEAR_SURFACE_WATERMARK Read parcel failed!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            ClearSurfaceWatermark(pid, name);
             break;
         }
         case static_cast<uint32_t>(
@@ -919,6 +952,7 @@ int RSServiceToRenderConnectionStub::OnRemoteRequest(
             if (!reply.WriteInt32(layerComposeInfo.uniformRenderFrameNumber) ||
                 !reply.WriteInt32(layerComposeInfo.offlineComposeFrameNumber) ||
                 !reply.WriteInt32(layerComposeInfo.redrawFrameNumber) ||
+                !reply.WriteInt32(layerComposeInfo.drawImageNumber) ||
                 !reply.WriteInt32(layerComposeInfo.directCompositionFrameNumber)) {
                 RS_LOGE("RSServiceToRenderStub::GET_LAYER_COMPOSE_INFO Write LayerComposeInfo failed!");
                 ret = ERR_INVALID_REPLY;

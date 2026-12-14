@@ -49,8 +49,8 @@ public:
 
     // Screen Manager
     virtual int32_t NotifyScreenRefresh(ScreenId id) = 0;
-    virtual void OnScreenBacklightChanged(const RsScreenBrightnessData& brightnessData) = 0;
     virtual void OnGlobalBlacklistChanged(const std::unordered_set<NodeId>& globalBlackList) = 0;
+    virtual void OnScreenBacklightChanged(const RsScreenBrightnessData& brightnessData) = 0;
 
     // Partial Render
     virtual int32_t SetBrightnessInfoChangeCallback(pid_t pid, sptr<RSIBrightnessInfoChangeCallback> callback) = 0;
@@ -78,6 +78,8 @@ public:
     virtual ErrCode GetPixelMapByProcessId(
         std::vector<PixelMapInfo>& pixelMapInfoVector, pid_t pid, int32_t& repCode) = 0;
     virtual void SetCurtainScreenUsingStatus(bool isCurtainScreenOn) = 0;
+
+    virtual ErrCode DropFrameByPid(const std::vector<int32_t>& pidList, int32_t dropFrameLevel = 0) = 0;
 
     // uifirstscale
     virtual ErrCode SetUifirstScale(float scaleFactor) = 0;
@@ -124,7 +126,6 @@ public:
 
     // Others
     virtual ErrCode SetColorFollow(const std::string& nodeIdStr, bool isColorFollow) = 0;
-    virtual ErrCode RepaintEverything() = 0;
     virtual ErrCode SetLayerTop(const std::string& nodeIdStr, bool isTop) = 0;
     virtual ErrCode SetHdrForceHwcEnabled(const std::string& nodeIdStr, bool isHdrForceHwcEnabled) = 0;
     virtual ErrCode CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer, const Rect& srcRect,
@@ -134,6 +135,8 @@ public:
     virtual ErrCode SetForceRefresh(const std::string& nodeIdStr, bool isForceRefresh) = 0;
     virtual int32_t RegisterUIExtensionCallback(pid_t pid, uint64_t userId, sptr<RSIUIExtensionCallback> callback,
         bool unobscured = false) = 0;
+    virtual ErrCode RepaintEverything() = 0;
+    virtual void ClearSurfaceWatermark(pid_t pid, const std::string& name) = 0;
     virtual ErrCode SetRogScreenResolution(ScreenId screenId, uint32_t width, uint32_t height,
         ScreenSamplingMode samplingMode) = 0;
     // forwarded from render_service: host (pid) authorizes/revokes a guest pid for a

@@ -74,6 +74,8 @@ public:
     ErrCode GetPixelMapByProcessId(std::vector<PixelMapInfo>& pixelMapInfoVector, pid_t pid, int32_t& repCode) override;
     void SetCurtainScreenUsingStatus(bool isCurtainScreenOn) override;
 
+    ErrCode DropFrameByPid(const std::vector<int32_t>& pidList, int32_t dropFrameLevel = 0) override;
+
     // uifirstcale
     ErrCode SetUifirstScale(float scaleFactor) override;
 
@@ -127,14 +129,15 @@ public:
     ErrCode SetHdrForceHwcEnabled(const std::string& nodeIdStr, bool isHdrForceHwcEnabled) override;
     ErrCode CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer, const Rect& srcRect,
         GraphicTransformType transform, bool transformEnabled, std::shared_ptr<Media::PixelMap>& pixelMap) override;
+    void SetVmaCacheStatus(bool flag) override;
     ErrCode SetForceRefresh(const std::string& nodeIdStr, bool isForceRefresh) override;
     int32_t RegisterUIExtensionCallback(pid_t pid, uint64_t userId, sptr<RSIUIExtensionCallback> callback,
         bool unobscured = false) override;
+    void ClearSurfaceWatermark(pid_t pid, const std::string& name) override;
     int32_t AuthorizeUIExtensionPid(pid_t pid, NodeId nodeId, pid_t guestPid, bool authorized,
         bool enforceQuota) override;
     void SetCacheEnabledForRotation(bool enabled) override;
     ErrCode TriggerImmediateCleanup(pid_t targetPid) override;
-    void SetVmaCacheStatus(bool flag) override;
 
     int32_t SendTransfer(const std::shared_ptr<RSIpcTransferBase>& transfer) override;
 
