@@ -859,7 +859,7 @@ HWTEST_F(RSUifirstManagerTest, CheckIfAppWindowHasAnimation003, TestSize.Level1)
  * @tc.name: IsAnimationOverlapRecordScene001
  * @tc.desc: Test IsAnimationOverlapRecordScene with record scenes and other scenes
  * @tc.type: FUNC
- * @tc.require: issueAnimationOverlap
+ * @tc.require: issue26284
  */
 HWTEST_F(RSUifirstManagerTest, IsAnimationOverlapRecordScene001, TestSize.Level1)
 {
@@ -898,7 +898,7 @@ HWTEST_F(RSUifirstManagerTest, IsAnimationOverlapRecordScene001, TestSize.Level1
  * @tc.name: IsLeashWindowCacheAnimationOverlap001
  * @tc.desc: Test IsLeashWindowCache marks node when uifirst is disabled by animation overlap
  * @tc.type: FUNC
- * @tc.require: issueAnimationOverlap
+ * @tc.require: issue26284
  */
 HWTEST_F(RSUifirstManagerTest, IsLeashWindowCacheAnimationOverlap001, TestSize.Level1)
 {
@@ -950,7 +950,7 @@ HWTEST_F(RSUifirstManagerTest, IsLeashWindowCacheAnimationOverlap001, TestSize.L
  * @tc.name: UpdateUifirstNodesAnimationOverlapReset001
  * @tc.desc: Test UpdateUifirstNodes resets animation overlap mark when window has no animation
  * @tc.type: FUNC
- * @tc.require: issueAnimationOverlap
+ * @tc.require: issue26284
  */
 HWTEST_F(RSUifirstManagerTest, UpdateUifirstNodesAnimationOverlapReset001, TestSize.Level1)
 {
@@ -978,7 +978,7 @@ HWTEST_F(RSUifirstManagerTest, UpdateUifirstNodesAnimationOverlapReset001, TestS
  * @tc.name: UifirstDisabledByAnimationOverlapSync001
  * @tc.desc: Test set/get of uifirstDisabledByAnimationOverlap and sync from main thread to RT
  * @tc.type: FUNC
- * @tc.require: issueAnimationOverlap
+ * @tc.require: issue26284
  */
 HWTEST_F(RSUifirstManagerTest, UifirstDisabledByAnimationOverlapSync001, TestSize.Level1)
 {
@@ -1027,7 +1027,7 @@ HWTEST_F(RSUifirstManagerTest, UifirstDisabledByAnimationOverlapSync001, TestSiz
  * @tc.name: UifirstDisabledByAnimationOverlapNullParams001
  * @tc.desc: Test Set/GetUifirstDisabledByAnimationOverlap when staging render params is null
  * @tc.type: FUNC
- * @tc.require: issueAnimationOverlap
+ * @tc.require: issue26284
  */
 HWTEST_F(RSUifirstManagerTest, UifirstDisabledByAnimationOverlapNullParams001, TestSize.Level1)
 {
@@ -2017,6 +2017,58 @@ HWTEST_F(RSUifirstManagerTest, PrepareCurrentFrameEvent001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: PrepareCurrentFrameEvent002
+ * @tc.desc: Test PrepareCurrentFrameEvent clears disableNodes when hasNewResponseEvent_ is true
+ * @tc.type: FUNC
+ * @tc.require: issueIADDL3
+ */
+HWTEST_F(RSUifirstManagerTest, PrepareCurrentFrameEvent002, TestSize.Level1)
+{
+    constexpr int64_t PRE_EXISTING_UNIQUE_ID = 999;
+    constexpr NodeId DISABLED_NODE_ID = 100;
+
+    uifirstManager_.globalFrameEvent_.clear();
+    uifirstManager_.hasNewResponseEvent_ = false;
+
+    RSUifirstManager::EventInfo existingEvent;
+    existingEvent.startTime = GetCurSysTime();
+    existingEvent.uniqueId = PRE_EXISTING_UNIQUE_ID;
+    existingEvent.disableNodes.insert(DISABLED_NODE_ID);
+    uifirstManager_.globalFrameEvent_.push_back(existingEvent);
+    ASSERT_EQ(uifirstManager_.globalFrameEvent_.front().uniqueId, PRE_EXISTING_UNIQUE_ID);
+    ASSERT_FALSE(uifirstManager_.hasNewResponseEvent_);
+    ASSERT_FALSE(uifirstManager_.globalFrameEvent_.front().disableNodes.empty());
+
+    DataBaseRs info;
+    info.uniqueId = 1;
+    info.appPid = 1;
+    info.sceneId = "test";
+    uifirstManager_.OnProcessEventResponse(info);
+
+    EXPECT_TRUE(uifirstManager_.hasNewResponseEvent_);
+    EXPECT_FALSE(uifirstManager_.globalFrameEvent_.front().disableNodes.empty());
+
+    uifirstManager_.PrepareCurrentFrameEvent();
+
+    EXPECT_FALSE(uifirstManager_.hasNewResponseEvent_);
+    ASSERT_FALSE(uifirstManager_.globalFrameEvent_.empty());
+    EXPECT_EQ(uifirstManager_.globalFrameEvent_.front().uniqueId, PRE_EXISTING_UNIQUE_ID);
+    EXPECT_TRUE(uifirstManager_.globalFrameEvent_.front().disableNodes.empty());
+
+    uifirstManager_.globalFrameEvent_.front().disableNodes.insert(DISABLED_NODE_ID + 1);
+    ASSERT_FALSE(uifirstManager_.globalFrameEvent_.front().disableNodes.empty());
+
+    uifirstManager_.PrepareCurrentFrameEvent();
+
+    EXPECT_FALSE(uifirstManager_.hasNewResponseEvent_);
+    ASSERT_FALSE(uifirstManager_.globalFrameEvent_.empty());
+    EXPECT_FALSE(uifirstManager_.globalFrameEvent_.front().disableNodes.empty());
+
+    uifirstManager_.globalFrameEvent_.clear();
+    uifirstManager_.hasNewResponseEvent_ = false;
+}
+
+/**
  * @tc.name: OnProcessAnimateScene001
  * @tc.desc: Test OnProcessAnimateScene
  * @tc.type: FUNC
@@ -2131,6 +2183,85 @@ HWTEST_F(RSUifirstManagerTest, GetSubNodeIsTransparent, TestSize.Level1)
     children.push_back(rssNode);
     node->fullChildrenList_ = std::make_shared<std::vector<std::shared_ptr<RSRenderNode>>>(children);
     ASSERT_EQ(uifirstManager_.GetSubNodeIsTransparent(*node, dfxMsg), true);
+}
+
+/**
+ * @tc.name: GetSubNodeIsTransparent_AbilityBgAlpha
+ * @tc.desc: test ability bg alpha of app window child in leash window
+ * @tc.type: FUNC
+ * @tc.require: issueIBMDEJ
+ */
+HWTEST_F(RSUifirstManagerTest, GetSubNodeIsTransparent_AbilityBgAlpha, TestSize.Level1)
+{
+    uifirstManager_.currentFrameEvent_.clear();
+    const uint8_t semiTransparentAlpha = 128;
+    std::string dfxMsg;
+    NodeId leashId = static_cast<uint64_t>(1);
+
+    auto leashNode = std::make_shared<RSSurfaceRenderNode>(leashId);
+    ASSERT_NE(leashNode, nullptr);
+    leashNode->SetSurfaceNodeType(RSSurfaceNodeType::LEASH_WINDOW_NODE);
+
+    // case 1: app window child with semi-transparent ability bg alpha -> transparent
+    auto semiAppWindow = std::make_shared<RSSurfaceRenderNode>(leashId + 1);
+    semiAppWindow->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+    semiAppWindow->SetGlobalAlpha(1.0f);
+    semiAppWindow->SetAbilityBGAlpha(semiTransparentAlpha);
+    std::vector<std::shared_ptr<RSRenderNode>> semiChildren;
+    semiChildren.push_back(semiAppWindow);
+    leashNode->fullChildrenList_ = std::make_shared<std::vector<std::shared_ptr<RSRenderNode>>>(semiChildren);
+    ASSERT_EQ(uifirstManager_.GetSubNodeIsTransparent(*leashNode, dfxMsg), true);
+
+    // case 2: app window child with fully opaque ability bg alpha -> not transparent
+    auto opaqueAppWindow = std::make_shared<RSSurfaceRenderNode>(leashId + 2);
+    opaqueAppWindow->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+    opaqueAppWindow->SetGlobalAlpha(1.0f);
+    opaqueAppWindow->SetAbilityBGAlpha(UINT8_MAX);
+    opaqueAppWindow->AddChild(std::make_shared<RSCanvasRenderNode>(leashId + 3));
+    std::vector<std::shared_ptr<RSRenderNode>> opaqueChildren;
+    opaqueChildren.push_back(opaqueAppWindow);
+    leashNode->fullChildrenList_ = std::make_shared<std::vector<std::shared_ptr<RSRenderNode>>>(opaqueChildren);
+    ASSERT_EQ(uifirstManager_.GetSubNodeIsTransparent(*leashNode, dfxMsg), false);
+}
+
+/**
+ * @tc.name: GetSubNodeIsTransparent_AppWindowIgnoreGlobalAlpha
+ * @tc.desc: app window child ignores global alpha, non-app-window child does not
+ * @tc.type: FUNC
+ * @tc.require: issueIBMDEJ
+ */
+HWTEST_F(RSUifirstManagerTest, GetSubNodeIsTransparent_AppWindowIgnoreGlobalAlpha, TestSize.Level1)
+{
+    uifirstManager_.currentFrameEvent_.clear();
+    const float halfAlpha = 0.5f;
+    std::string dfxMsg;
+    NodeId leashId = static_cast<uint64_t>(1);
+
+    auto leashNode = std::make_shared<RSSurfaceRenderNode>(leashId);
+    ASSERT_NE(leashNode, nullptr);
+    leashNode->SetSurfaceNodeType(RSSurfaceNodeType::LEASH_WINDOW_NODE);
+
+    // case 1: app window child with opaque ability bg, global alpha < 1 -> not transparent
+    // for app window only ability bg alpha is checked, global alpha is ignored
+    auto appWindow = std::make_shared<RSSurfaceRenderNode>(leashId + 1);
+    appWindow->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+    appWindow->SetGlobalAlpha(halfAlpha);
+    appWindow->SetAbilityBGAlpha(UINT8_MAX);
+    std::vector<std::shared_ptr<RSRenderNode>> appChildren;
+    appChildren.push_back(appWindow);
+    leashNode->fullChildrenList_ = std::make_shared<std::vector<std::shared_ptr<RSRenderNode>>>(appChildren);
+    ASSERT_EQ(uifirstManager_.GetSubNodeIsTransparent(*leashNode, dfxMsg), false);
+
+    // case 2: non-app-window child with opaque ability bg, global alpha < 1 -> transparent
+    // non-app-window still checks global alpha through IsAlphaTransparent
+    auto nonAppWindow = std::make_shared<RSSurfaceRenderNode>(leashId + 2);
+    nonAppWindow->SetSurfaceNodeType(RSSurfaceNodeType::SELF_DRAWING_NODE);
+    nonAppWindow->SetGlobalAlpha(halfAlpha);
+    nonAppWindow->SetAbilityBGAlpha(UINT8_MAX);
+    std::vector<std::shared_ptr<RSRenderNode>> nonAppChildren;
+    nonAppChildren.push_back(nonAppWindow);
+    leashNode->fullChildrenList_ = std::make_shared<std::vector<std::shared_ptr<RSRenderNode>>>(nonAppChildren);
+    ASSERT_EQ(uifirstManager_.GetSubNodeIsTransparent(*leashNode, dfxMsg), true);
 }
 
 /**
@@ -2739,7 +2870,7 @@ HWTEST_F(RSUifirstManagerTest, ProcessDoneNodeInner002, TestSize.Level1)
 /**
  * @tc.name: MergeOldDirtyToDirtyManager001
  * @tc.desc: Test MergeOldDirtyToDirtyManager early return when GetUIFirstDirtyFrameControlEnabled is true
- *            and HandleUIFirstDirtyFrameControl returns false
+ *           and HandleUIFirstDirtyFrameControl returns false
  * @tc.type: FUNC
  * @tc.require: issueDTS2026052746214
  */
@@ -2794,57 +2925,5 @@ HWTEST_F(RSUifirstManagerTest, GetUIFirstDirtyFrameControlEnabled002, TestSize.L
     uifirstManager_.isUIFirstFrameControlEnable_ = isFrameControlEnable;
     system::SetParameter("rosen.ui.first.dirty.frame.control.enabled", checkType ? "1" : "0");
     uifirstManager_.uifirstType_ = uifirstType;
-}
-
-/**
- * @tc.name: PrepareCurrentFrameEvent002
- * @tc.desc: Test PrepareCurrentFrameEvent clears disableNodes when hasNewResponseEvent_ is true
- * @tc.type: FUNC
- * @tc.require: issue26075
- */
-HWTEST_F(RSUifirstManagerTest, PrepareCurrentFrameEvent002, TestSize.Level1)
-{
-    constexpr int64_t PRE_EXISTING_UNIQUE_ID = 999;
-    constexpr NodeId DISABLED_NODE_ID = 100;
-
-    uifirstManager_.globalFrameEvent_.clear();
-    uifirstManager_.hasNewResponseEvent_ = false;
-
-    RSUifirstManager::EventInfo existingEvent;
-    existingEvent.startTime = GetCurSysTime();
-    existingEvent.uniqueId = PRE_EXISTING_UNIQUE_ID;
-    existingEvent.disableNodes.insert(DISABLED_NODE_ID);
-    uifirstManager_.globalFrameEvent_.push_back(existingEvent);
-    ASSERT_EQ(uifirstManager_.globalFrameEvent_.front().uniqueId, PRE_EXISTING_UNIQUE_ID);
-    ASSERT_FALSE(uifirstManager_.hasNewResponseEvent_);
-    ASSERT_FALSE(uifirstManager_.globalFrameEvent_.front().disableNodes.empty());
-
-    DataBaseRs info;
-    info.uniqueId = 1;
-    info.appPid = 1;
-    info.sceneId = "test";
-    uifirstManager_.OnProcessEventResponse(info);
-
-    EXPECT_TRUE(uifirstManager_.hasNewResponseEvent_);
-    EXPECT_FALSE(uifirstManager_.globalFrameEvent_.front().disableNodes.empty());
-
-    uifirstManager_.PrepareCurrentFrameEvent();
-
-    EXPECT_FALSE(uifirstManager_.hasNewResponseEvent_);
-    ASSERT_FALSE(uifirstManager_.globalFrameEvent_.empty());
-    EXPECT_EQ(uifirstManager_.globalFrameEvent_.front().uniqueId, PRE_EXISTING_UNIQUE_ID);
-    EXPECT_TRUE(uifirstManager_.globalFrameEvent_.front().disableNodes.empty());
-
-    uifirstManager_.globalFrameEvent_.front().disableNodes.insert(DISABLED_NODE_ID + 1);
-    ASSERT_FALSE(uifirstManager_.globalFrameEvent_.front().disableNodes.empty());
-
-    uifirstManager_.PrepareCurrentFrameEvent();
-
-    EXPECT_FALSE(uifirstManager_.hasNewResponseEvent_);
-    ASSERT_FALSE(uifirstManager_.globalFrameEvent_.empty());
-    EXPECT_FALSE(uifirstManager_.globalFrameEvent_.front().disableNodes.empty());
-
-    uifirstManager_.globalFrameEvent_.clear();
-    uifirstManager_.hasNewResponseEvent_ = false;
 }
 }

@@ -373,13 +373,13 @@ HWTEST_F(RSVsyncRateReduceManagerTest, CalcRates002, TestSize.Level1)
     surfaceVRateInfo.visibleRegion = Occlusion::Region(Occlusion::Rect(10, 10, 100, 100));
     surfaceVRateInfo.visibleRegionBehindWindow = Occlusion::Region(Occlusion::Rect(RectI()));
     rateReduceManager.surfaceVRateMap_[nodeId] = surfaceVRateInfo;
-  
+
     rateReduceManager.CalcRates();
     auto iter = rateReduceManager.vSyncRateMap_.find(nodeId);
     ASSERT_NE(rateReduceManager.vSyncRateMap_.end(), iter);
     EXPECT_EQ(2, iter->second);
 }
- 
+
 /**
  * @tc.name: GetRateByBalanceLevel001
  * @tc.desc: Test GetRateByBalanceLevel processing.
@@ -424,11 +424,11 @@ HWTEST_F(RSVsyncRateReduceManagerTest, GetRateByBalanceLevel002, TestSize.Level1
     rateReduceManager.curRatesLevel_ = 1;
     rateReduceManager.rsRefreshRate_ = 120;
     EXPECT_EQ(4, rateReduceManager.GetRateByBalanceLevel(-1.0));
- 
+
     rateReduceManager.curRatesLevel_ = 3;
     rateReduceManager.rsRefreshRate_ = 60;
     EXPECT_EQ(2, rateReduceManager.GetRateByBalanceLevel(-1.0));
- 
+
     rateReduceManager.curRatesLevel_ = 5;
     rateReduceManager.rsRefreshRate_ = 60;
     EXPECT_EQ(2, rateReduceManager.GetRateByBalanceLevel(-1.0));
