@@ -48,7 +48,8 @@ public:
 
     explicit WebGLSync() : sync_(0) {};
     WebGLSync(napi_env env, napi_value exports) : NExporter(env, exports), sync_(0) {};
-    ~WebGLSync() {};
+    ~WebGLSync();
+
 private:
     int64_t sync_;
 };

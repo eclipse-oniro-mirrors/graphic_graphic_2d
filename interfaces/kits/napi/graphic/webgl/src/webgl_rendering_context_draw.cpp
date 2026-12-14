@@ -106,6 +106,7 @@ bool GetPixelBytes(GLenum type, uint32_t components, size_t& bytes)
         case GL_SHORT:
         case GL_UNSIGNED_SHORT:
         case GL_HALF_FLOAT:
+        case GL_HALF_FLOAT_OES:
             componentSize = sizeof(uint16_t);
             break;
         case GL_INT:
@@ -259,11 +260,18 @@ bool ComputeCompressedBytesRequired(const TexImageArg& imgArg, size_t& out, GLen
 {
     size_t sliceBytes = 0;
     if (!ComputeCompressedSliceBytes(imgArg, sliceBytes, err)) {
+        if (err == WebGLRenderingContextBase::NO_ERROR) {
+            err = WebGLRenderingContextBase::INVALID_VALUE;
+        }
         return false;
     }
     bool is3D = imgArg.target == GL_TEXTURE_3D || imgArg.target == GL_TEXTURE_2D_ARRAY;
     size_t depth = is3D ? static_cast<size_t>(imgArg.depth) : 1;
-    return CheckedMultiply(sliceBytes, depth, out);
+    if (!CheckedMultiply(sliceBytes, depth, out)) {
+        err = WebGLRenderingContextBase::INVALID_VALUE;
+        return false;
+    }
+    return true;
 }
 
 struct PixelUnpackLayout {
@@ -411,15 +419,45 @@ GLenum WebGLRenderingContextBaseImpl::CheckPixelUnpackData(
     return CheckPixelUnpackBufferRange(env, offset, static_cast<GLsizeiptr>(required));
 }
 
+GLenum WebGLRenderingContextBaseImpl::CheckImageSourceUnpackData(
+    const TexImageArg& arg, const WebGLImageSource& source, bool changeUnpackAlignment)
+{
+    if (boundBufferIds_[BoundBufferType::PIXEL_UNPACK_BUFFER] != 0) {
+        return WebGLRenderingContextBase::INVALID_OPERATION;
+    }
+    if (arg.width < 0 || arg.height < 0 || arg.depth < 0) {
+        return WebGLRenderingContextBase::INVALID_VALUE;
+    }
+    PixelUnpackState state { unpackRowLength_, unpackImageHeight_, unpackSkipPixels_, unpackSkipRows_,
+        unpackSkipImages_, changeUnpackAlignment ? 1 : unpackAlignment_ };
+    PixelUnpackLayout layout {};
+    GLenum error = BuildPixelUnpackLayout(arg, GetFormatComponentCount(arg.format), state, layout);
+    if (error != WebGLRenderingContextBase::NO_ERROR) {
+        return error;
+    }
+    size_t required = 0;
+    if (!ComputePixelUnpackSkipBytes(layout, required) || !AddPixelUnpackDataBytes(layout, required) ||
+        required > source.GetImageSourceByteLength()) {
+        return WebGLRenderingContextBase::INVALID_OPERATION;
+    }
+    return WebGLRenderingContextBase::NO_ERROR;
+}
+
 void WebGLRenderingContextBaseImpl::TexImage2D_(
     const TexImageArg& imgArg, WebGLTexture* texture, const void* pixels, bool changeUnpackAlignment)
 {
+    (void)GetError_();
     if (changeUnpackAlignment) {
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     }
     glTexImage2D(imgArg.target, imgArg.level, imgArg.internalFormat, imgArg.width, imgArg.height, imgArg.border,
         imgArg.format, imgArg.type, pixels);
-    texture->SetTextureLevel(imgArg);
+    GLenum error = glGetError();
+    if (error == GL_NO_ERROR) {
+        texture->SetTextureLevel(imgArg);
+    } else {
+        SET_ERROR(error);
+    }
 
     if (changeUnpackAlignment) {
         glPixelStorei(GL_UNPACK_ALIGNMENT, unpackAlignment_);
@@ -463,6 +501,13 @@ napi_value WebGLRenderingContextBaseImpl::TexImage2D(
         }
         changeUnpackAlignment = unpackFlipY_ || unpackPremultiplyAlpha_;
         data = imageSource.GetImageSourceData();
+    }
+    if (data != nullptr) {
+        error = CheckImageSourceUnpackData(imgArg, imageSource, changeUnpackAlignment);
+        if (error != WebGLRenderingContextBase::NO_ERROR) {
+            SET_ERROR_WITH_LOG(error, "image source unpack range is invalid");
+            return NVal::CreateNull(env).val_;
+        }
     }
     TexImage2D_(imgArg, texture, data, changeUnpackAlignment);
     LOGD("WebGL texImage2D target %{public}u result %{public}u", imgArg.target, GetError_());
@@ -509,6 +554,13 @@ napi_value WebGLRenderingContextBaseImpl::TexImage2D(napi_env env, const TexImag
         imgArg.type = GL_FLOAT;
     }
 
+    if (data != nullptr) {
+        error = CheckImageSourceUnpackData(imgArg, imageSource, unpackAlignment_ != 1);
+        if (error != WebGLRenderingContextBase::NO_ERROR) {
+            SET_ERROR_WITH_LOG(error, "image source unpack range is invalid");
+            return NVal::CreateNull(env).val_;
+        }
+    }
     TexImage2D_(imgArg, texture, data, unpackAlignment_ != 1);
     LOGD("WebGL texImage2D target %{public}u result %{public}u", imgArg.target, GetError_());
     return NVal::CreateNull(env).val_;
@@ -615,11 +667,6 @@ napi_value WebGLRenderingContextBaseImpl::TexSubImage2D(
         return NVal::CreateNull(env).val_;
     }
 
-    if (!texture->CheckValid(imgArg.target, imgArg.level)) {
-        SET_ERROR_WITH_LOG(WebGLRenderingContextBase::INVALID_OPERATION, " invalid texture level");
-        return NVal::CreateNull(env).val_;
-    }
-
     GLvoid* data = nullptr;
     WebGLImageSource imageSource(env, version_, unpackFlipY_, unpackPremultiplyAlpha_);
     bool changeUnpackAlignment = false;
@@ -649,6 +696,11 @@ napi_value WebGLRenderingContextBaseImpl::TexSubImage2D(
         // The UNSIGNED_INT_10F_11F_11F_REV type pack/unpack isn't implemented.
         imgArg.type = GL_FLOAT;
     }
+    error = CheckImageSourceUnpackData(imgArg, imageSource, changeUnpackAlignment);
+    if (error != WebGLRenderingContextBase::NO_ERROR) {
+        SET_ERROR_WITH_LOG(error, "image source unpack range is invalid");
+        return NVal::CreateNull(env).val_;
+    }
     TexSubImage2D_(imgArg, texture, data, changeUnpackAlignment);
     LOGD("WebGL texSubImage2D target %{public}u result %{public}u", imgArg.target, GetError_());
     return NVal::CreateNull(env).val_;
@@ -675,6 +727,9 @@ napi_value WebGLRenderingContextBaseImpl::TexSubImage2D(
         data = imageSource.GetImageSourceData();
         imgArg.width = imageSource.GetWidth();
         imgArg.height = imageSource.GetHeight();
+    } else {
+        SET_ERROR_WITH_LOG(WebGLRenderingContextBase::INVALID_VALUE, "image source is null");
+        return NVal::CreateNull(env).val_;
     }
     imgArg.Dump("WebGL texSubImage2D");
     error = CheckTexImage(env, imgArg, texture);
@@ -687,7 +742,12 @@ napi_value WebGLRenderingContextBaseImpl::TexSubImage2D(
         SET_ERROR_WITH_LOG(error, "WebGL texSubImage2D CheckTexSubImage2D failed");
         return NVal::CreateNull(env).val_;
     }
-    TexSubImage2D_(imgArg, texture, data, unpackAlignment_);
+    error = CheckImageSourceUnpackData(imgArg, imageSource, unpackAlignment_ != 1);
+    if (error != WebGLRenderingContextBase::NO_ERROR) {
+        SET_ERROR_WITH_LOG(error, "image source unpack range is invalid");
+        return NVal::CreateNull(env).val_;
+    }
+    TexSubImage2D_(imgArg, texture, data, unpackAlignment_ != 1);
     LOGD("WebGL texSubImage2D target %{public}u result %{public}u", imgArg.target, GetError_());
     return NVal::CreateNull(env).val_;
 }
@@ -1097,8 +1157,13 @@ napi_value WebGLRenderingContextBaseImpl::CompressedTexImage2D(
         return NVal::CreateNull(env).val_;
     }
 
+    (void)GetError_();
     glCompressedTexImage2D(imgArg.target, imgArg.level, imgArg.internalFormat, imgArg.width, imgArg.height,
         imgArg.border, imageSize, reinterpret_cast<void*>(offset));
+    if (GLenum uploadError = glGetError(); uploadError != GL_NO_ERROR) {
+        SET_ERROR(uploadError);
+        return NVal::CreateNull(env).val_;
+    }
     WebGLTexture* texture = GetBoundTexture(env, imgArg.target, true);
     if (texture != nullptr) {
         texture->SetTextureLevel(
@@ -1157,8 +1222,13 @@ napi_value WebGLRenderingContextBaseImpl::CompressedTexImage2D(
         return NVal::CreateNull(env).val_;
     }
     GLvoid* data = (source == nullptr) ? nullptr : static_cast<GLvoid*>(source + offsetBytes);
+    (void)GetError_();
     glCompressedTexImage2D(imgArg.target, imgArg.level, imgArg.internalFormat, imgArg.width, imgArg.height,
         imgArg.border, static_cast<GLsizei>(length), data);
+    if (GLenum uploadError = glGetError(); uploadError != GL_NO_ERROR) {
+        SET_ERROR(uploadError);
+        return NVal::CreateNull(env).val_;
+    }
 
     WebGLTexture* texture = GetBoundTexture(env, imgArg.target, true);
     if (texture != nullptr) {
@@ -1340,8 +1410,13 @@ napi_value WebGLRenderingContextBaseImpl::CopyTexImage2D(napi_env env, const Cop
         return NVal::CreateNull(env).val_;
     }
 
+    (void)GetError_();
     glCopyTexImage2D(imgArg.target, imgArg.level, imgArg.internalFormat, imgArg.x, imgArg.y, imgArg.width,
         imgArg.height, imgArg.border);
+    if (GLenum uploadError = glGetError(); uploadError != GL_NO_ERROR) {
+        SET_ERROR(uploadError);
+        return NVal::CreateNull(env).val_;
+    }
 
     texture->SetTextureLevel({ imgArg.target, imgArg.level, imgArg.internalFormat,
         imgArg.width, imgArg.height, 1, 1 });
@@ -1412,6 +1487,9 @@ GLenum WebGLRenderingContextBaseImpl::CheckTexImage(napi_env env, const TexImage
 GLenum WebGLRenderingContextBaseImpl::CheckTexSubImage2D(
     napi_env env, const TexSubImage2DArg& imgArg, WebGLTexture* texture)
 {
+    if (!texture->CheckValid(imgArg.target, imgArg.level)) {
+        return WebGLRenderingContextBase::INVALID_OPERATION;
+    }
     if (imgArg.xOffset < 0 || imgArg.yOffset < 0) {
         LOGE("WebGL CheckTexSubImage2D invalid xOffset %{public}d", imgArg.xOffset);
         return WebGLRenderingContextBase::INVALID_VALUE;
@@ -1520,7 +1598,7 @@ GLenum WebGLRenderingContextBaseImpl::CheckCompressedTexDimensions(const TexImag
 
 GLenum WebGLRenderingContextBaseImpl::CheckCompressedTexData(const TexImageArg& imgArg, size_t dataLen)
 {
-    if (imgArg.width < 0 || imgArg.height < 0) {
+    if (imgArg.width < 0 || imgArg.height < 0 || imgArg.depth < 0) {
         return WebGLRenderingContextBase::INVALID_VALUE;
     }
     size_t bytesRequired = 0;

@@ -16,9 +16,12 @@
 #ifndef WEBGL_EGL_MANAGER_H
 #define WEBGL_EGL_MANAGER_H
 
-#include <GLES2/gl2.h>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
+#include <GLES2/gl2.h>
+#include <cstdint>
+#include <mutex>
+#include <vector>
 
 #ifdef __cplusplus
 extern "C" {
@@ -67,6 +70,8 @@ public:
     void MakeCurrentIfNeeded(EGLSurface newEGLSurface);
 
     void Init();
+    void ReleaseSync(int64_t sync);
+    void FlushPendingSyncs();
 
     EGLSurface CreateSurface(NativeWindow* window);
 
@@ -82,6 +87,8 @@ private:
     EGLSurface currentSurface_;
     NativeWindow *eglWindow_ = nullptr;
     bool initialized_ = false;
+    std::mutex syncMutex_;
+    std::vector<int64_t> pendingSyncs_;
     int32_t eglWidth_ = 0;
     int32_t eglHeight_ = 0;
 };
