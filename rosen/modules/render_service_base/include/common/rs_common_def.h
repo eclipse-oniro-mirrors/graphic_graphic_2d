@@ -691,6 +691,11 @@ struct RSSurfaceRenderNodeConfig {
     std::string bundleName = "";
 };
 
+struct RSProtectiveSolidNodeConfig {
+    NodeId id = 0;
+    std::string name = "protectiveSolidNode";
+};
+
 enum class HDRType : uint32_t {
     DEFAULT = 0,
     AIHDR = 1,

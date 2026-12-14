@@ -124,6 +124,7 @@ public:
     void UpdateFocusNodeId(NodeId focusNodeId);
     bool IsNeedProcessBySingleFrameComposer(std::unique_ptr<RSTransactionData>& rsTransactionData);
     void ProcessDataBySingleFrameComposer(std::unique_ptr<RSTransactionData>& rsTransactionData);
+    void RecvAndProcessRSTransactionDataImmediately(std::unique_ptr<RSTransactionData>& rsTransactionData);
     void RecvRSTransactionData(std::unique_ptr<RSTransactionData>& rsTransactionData);
     void RequestNextVSync(
         const std::string& fromWhom = "unknown", int64_t lastVSyncTS = 0, const int64_t& requestVsyncTime = 0);
@@ -217,6 +218,7 @@ public:
 
     void SetFocusAppInfo(const FocusAppInfo& info);
     const std::unordered_map<NodeId, bool>& GetCacheCmdSkippedNodes() const;
+    std::string GetFocusAppBundleName() const;
 
     sptr<RSVsyncManagerAgent> rsVsyncManagerAgent_ = nullptr;
 
@@ -414,9 +416,9 @@ public:
     }
 
     bool IsMultiDisplay();
-    // dual-screen direct composition is allowed only when dual-screen simultaneous display state is
+    // multi-screen direct composition is allowed only when dual-screen simultaneous display state is
     // reported by screen property and both screens are independent UNI_RENDER_COMPOSITE screens
-    bool IsDualScreenDirectCompositionAllowed() const;
+    bool IsMultiScreenDirectCompositionAllowed() const;
 
     bool GetMultiDisplayChange() const
     {
@@ -606,9 +608,12 @@ private:
     void PrintCurrentStatus();
     void UpdateGpuContextCacheSize();
     void AddDisableReason(const std::string& reason);
-    void ResetDisableReasons();
-    std::string GetDisableReasons() const;
-
+    inline void ResetDisableReasons()
+    {
+        directCompositionDisableReasons_.clear();
+        isDirectCompositionDisableTraceTruncated_ = false;
+    }
+    inline const std::string GetDisableReasons() const { return directCompositionDisableReasons_; }
 #if defined(RS_ENABLE_CHIPSET_VSYNC)
     void ConnectChipsetVsyncSer();
     void SetVsyncInfo(uint64_t timestamp);
@@ -636,6 +641,7 @@ private:
         std::queue<std::tuple<NodeId, std::function<void()>>>& ready);
     void UIExtensionNodesTraverseAndCallback();
     bool CheckUIExtensionCallbackDataChanged() const;
+    bool CheckUnobscuredUIExtensionCallbackDataChanged() const;
     void RequestNextVSyncInner(VSyncReceiver::FrameCallback callback,
         const std::string& fromWhom = "unknown", int64_t lastVSyncTS = 0, const int64_t& requestVsyncTime = 0);
 
@@ -756,6 +762,8 @@ private:
     std::atomic<int32_t> focusAppPid_ = -1;
     std::atomic<int32_t> focusAppUid_ = -1;
     std::atomic<uint32_t> requestNextVsyncNum_ = 0;
+    std::atomic<uint32_t> requestNextVsyncLogSkipNum_ = 0;
+    std::atomic<uint32_t> requestNextVsyncLogRepeatNum_ = 0;
     std::atomic<uint32_t> drawingRequestNextVsyncNum_ = 0;
     uint64_t curTime_ = 0;
     uint64_t timestamp_ = 0;
@@ -770,6 +778,8 @@ private:
     uint32_t appPid_ = 0;
     uint64_t lastFocusNodeId_ = 0;
     uint64_t appWindowId_ = 0;
+    int64_t preIdealPeriod_ = 0;
+    int64_t preExtraReserve_ = 0;
     ScreenId screenNodeScreenId_ = 0;
     std::atomic<uint64_t> focusNodeId_ = 0;
     std::atomic<uint64_t> frameCount_ = 0;
@@ -905,6 +915,7 @@ private:
     std::mutex uiExtensionMutex_;
     UIExtensionCallbackData uiExtensionCallbackData_;
     UIExtensionCallbackData unobscureduiExtensionCallbackData_;
+    bool lastFrameUnobscuredUIExtensionDataEmpty_ = false;
     // <pid, <uid, callback>>
     std::map<pid_t, std::pair<uint64_t, sptr<RSIUIExtensionCallback>>> uiExtensionListenners_ = {};
     std::map<pid_t, std::pair<uint64_t, sptr<RSIUIExtensionCallback>>> uiUnobscuredExtensionListenners_ = {};

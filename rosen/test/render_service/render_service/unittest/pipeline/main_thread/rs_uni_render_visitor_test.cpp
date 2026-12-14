@@ -11981,7 +11981,7 @@ HWTEST_F(RSUniRenderVisitorTest, QuickPrepareProtectiveSolidRenderNode001, TestS
 
     auto rsContext = std::make_shared<RSContext>();
     rsContext->GetMutableNodeMap().Initialize(rsContext);
-    auto node = std::make_shared<RSProtectiveSolidRenderNode>(100, rsContext);
+    auto node = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{100}, rsContext);
     ASSERT_NE(node, nullptr);
     rsContext->GetMutableNodeMap().RegisterRenderNode(node);
 
@@ -12001,7 +12001,7 @@ HWTEST_F(RSUniRenderVisitorTest, QuickPrepareProtectiveSolidRenderNode002, TestS
 
     auto rsContext = std::make_shared<RSContext>();
     rsContext->GetMutableNodeMap().Initialize(rsContext);
-    auto node = std::make_shared<RSProtectiveSolidRenderNode>(200, rsContext);
+    auto node = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{200}, rsContext);
     ASSERT_NE(node, nullptr);
     rsContext->GetMutableNodeMap().RegisterRenderNode(node);
 
@@ -12021,7 +12021,7 @@ HWTEST_F(RSUniRenderVisitorTest, QuickPrepareProtectiveSolidRenderNode003, TestS
 
     auto rsContext = std::make_shared<RSContext>();
     rsContext->GetMutableNodeMap().Initialize(rsContext);
-    auto node = std::make_shared<RSProtectiveSolidRenderNode>(300, rsContext);
+    auto node = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{300}, rsContext);
     ASSERT_NE(node, nullptr);
     rsContext->GetMutableNodeMap().RegisterRenderNode(node);
     node->GetMutableRenderProperties().SetBounds(Vector4f(100, 200, 300, 400));
@@ -12042,7 +12042,7 @@ HWTEST_F(RSUniRenderVisitorTest, QuickPrepareProtectiveSolidRenderNode004, TestS
 
     auto rsContext = std::make_shared<RSContext>();
     rsContext->GetMutableNodeMap().Initialize(rsContext);
-    auto node = std::make_shared<RSProtectiveSolidRenderNode>(400, rsContext);
+    auto node = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{400}, rsContext);
     ASSERT_NE(node, nullptr);
     rsContext->GetMutableNodeMap().RegisterRenderNode(node);
     node->GetMutableRenderProperties().SetAlpha(0.5f);
@@ -12066,7 +12066,7 @@ HWTEST_F(RSUniRenderVisitorTest, QuickPrepareProtectiveSolidRenderNode005, TestS
     NodeId screenNodeId = 10;
     rsUniRenderVisitor->curScreenNode_ = std::make_shared<RSScreenRenderNode>(screenNodeId, 0, rsContext);
 
-    auto node = std::make_shared<RSProtectiveSolidRenderNode>(500, rsContext);
+    auto node = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{500}, rsContext);
     ASSERT_NE(node, nullptr);
     rsContext->GetMutableNodeMap().RegisterRenderNode(node);
 
@@ -12086,11 +12086,11 @@ HWTEST_F(RSUniRenderVisitorTest, QuickPrepareProtectiveSolidRenderNode006, TestS
 
     auto rsContext = std::make_shared<RSContext>();
     rsContext->GetMutableNodeMap().Initialize(rsContext);
-    auto node = std::make_shared<RSProtectiveSolidRenderNode>(600, rsContext);
+    auto node = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{600}, rsContext);
     ASSERT_NE(node, nullptr);
     rsContext->GetMutableNodeMap().RegisterRenderNode(node);
     node->GetMutableRenderProperties().SetBounds(Vector4f(10, 20, 100, 200));
-    node->GetMutableRenderProperties().SetAlpha(0.8f);
+    node->SetGlobalAlpha(0.8f);
 
     rsUniRenderVisitor->QuickPrepareProtectiveSolidRenderNode(*node, false);
 
