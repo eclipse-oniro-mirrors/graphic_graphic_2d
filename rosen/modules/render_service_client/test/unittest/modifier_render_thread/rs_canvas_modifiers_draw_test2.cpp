@@ -507,6 +507,104 @@ HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_BufferDirtyCancelsWithoutDra
 }
 
 /**
+ * @tc.name: DetachDrawable_DrawnWithoutProducerSurface001
+ * @tc.desc: DetachDrawable skips the snapshot block when a drawn drawable has no producer surface
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_DrawnWithoutProducerSurface001, TestSize.Level1)
+{
+    auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
+    ASSERT_NE(canvasModifiersDraw, nullptr);
+    auto& drawable = canvasModifiersDraw->drawableMap_[MIGRATION_TEST_NODE_ID];
+    drawable.nodeId_ = MIGRATION_TEST_NODE_ID;
+    drawable.hasDrawn_ = true;
+    // bufferDirty_ must stay false: the frame-cancel branch would dereference the null surface
+    drawable.bufferDirty_ = false;
+    drawable.width_ = MIGRATION_TEST_SURFACE_SIZE;
+    drawable.height_ = MIGRATION_TEST_SURFACE_SIZE;
+    drawable.producerSurface_ = nullptr;
+
+    auto detached = canvasModifiersDraw->DetachDrawable(MIGRATION_TEST_NODE_ID);
+
+    ASSERT_NE(detached, nullptr);
+    EXPECT_TRUE(canvasModifiersDraw->drawableMap_.empty());
+    // no producer surface: snapshot block guard fails, no snapshot is taken
+    EXPECT_EQ(detached->snapshotImage_, nullptr);
+    EXPECT_EQ(detached->drawingSurface_, nullptr);
+    EXPECT_FALSE(detached->bufferDirty_);
+}
+
+/**
+ * @tc.name: DetachDrawable_DrawnZeroSizeSkipsSnapshot001
+ * @tc.desc: DetachDrawable skips the snapshot block for zero width or zero height drawables
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_DrawnZeroSizeSkipsSnapshot001, TestSize.Level1)
+{
+    auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
+    ASSERT_NE(canvasModifiersDraw, nullptr);
+    // zero width: the size guard fails at width
+    auto& drawable = canvasModifiersDraw->drawableMap_[MIGRATION_TEST_NODE_ID];
+    drawable.nodeId_ = MIGRATION_TEST_NODE_ID;
+    drawable.hasDrawn_ = true;
+    drawable.bufferDirty_ = false;
+    drawable.width_ = 0;
+    drawable.height_ = MIGRATION_TEST_SURFACE_SIZE;
+    drawable.producerSurface_ = std::make_shared<RSSurfaceStubForTest>();
+    // zero height: the size guard fails at height
+    auto& drawable2 = canvasModifiersDraw->drawableMap_[MIGRATION_TEST_NODE_ID + 1];
+    drawable2.nodeId_ = MIGRATION_TEST_NODE_ID + 1;
+    drawable2.hasDrawn_ = true;
+    drawable2.bufferDirty_ = false;
+    drawable2.width_ = MIGRATION_TEST_SURFACE_SIZE;
+    drawable2.height_ = 0;
+    drawable2.producerSurface_ = std::make_shared<RSSurfaceStubForTest>();
+
+    auto detached = canvasModifiersDraw->DetachDrawable(MIGRATION_TEST_NODE_ID);
+    auto detached2 = canvasModifiersDraw->DetachDrawable(MIGRATION_TEST_NODE_ID + 1);
+
+    ASSERT_NE(detached, nullptr);
+    ASSERT_NE(detached2, nullptr);
+    EXPECT_TRUE(canvasModifiersDraw->drawableMap_.empty());
+    // invalid size: no snapshot is taken on either path
+    EXPECT_EQ(detached->snapshotImage_, nullptr);
+    EXPECT_EQ(detached2->snapshotImage_, nullptr);
+    EXPECT_FALSE(detached->bufferDirty_);
+    EXPECT_FALSE(detached2->bufferDirty_);
+}
+
+/**
+ * @tc.name: DetachDrawable_BufferDirtySkipsSubmitOnNullGpuContext001
+ * @tc.desc: DetachDrawable skips Submit but still cancels the frame when gpuContext is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_BufferDirtySkipsSubmitOnNullGpuContext001, TestSize.Level1)
+{
+    auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
+    ASSERT_NE(canvasModifiersDraw, nullptr);
+    // gpuContext_ member stays null: Submit is skipped, GetImage then fails on the gpuContext guard
+    auto& drawable = canvasModifiersDraw->drawableMap_[MIGRATION_TEST_NODE_ID];
+    drawable.nodeId_ = MIGRATION_TEST_NODE_ID;
+    drawable.hasDrawn_ = true;
+    drawable.bufferDirty_ = true;
+    drawable.width_ = MIGRATION_TEST_SURFACE_SIZE;
+    drawable.height_ = MIGRATION_TEST_SURFACE_SIZE;
+    // bufferDirty_=true reaches the frame-cancel downcast, so an OhosVulkan-derived surface is required
+    drawable.producerSurface_ = CreateDetachTestProducerSurface();
+    ASSERT_NE(drawable.producerSurface_, nullptr);
+
+    auto detached = canvasModifiersDraw->DetachDrawable(MIGRATION_TEST_NODE_ID);
+
+    ASSERT_NE(detached, nullptr);
+    EXPECT_TRUE(canvasModifiersDraw->drawableMap_.empty());
+    // Submit skipped, GetImage returned null on the null gpuContext, frame still cancelled
+    EXPECT_EQ(detached->snapshotImage_, nullptr);
+    EXPECT_FALSE(detached->bufferDirty_);
+    EXPECT_EQ(detached->drawingSurface_, nullptr);
+    EXPECT_GT(canvasModifiersDraw->lastGpuContextActiveTime_, 0);
+}
+
+/**
  * @tc.name: AttachDrawable_RejectsInvalidDrawable001
  * @tc.desc: AttachDrawable ignores both a null drawable and a drawable whose producer surface is null
  * @tc.type: FUNC
@@ -595,6 +693,13 @@ HWTEST_F(RSCanvasModifiersDrawTest2, AttachDrawable_StoresAndRebinds001, TestSiz
     EXPECT_EQ(stored.producerSurface_, stub);
     EXPECT_EQ(stub->setRenderContextCount_, 1);
     EXPECT_GT(canvasModifiersDraw->lastGpuContextActiveTime_, 0);
+    // second attach on a non-empty map covers the map-size != 1 branch (clean task not restarted)
+    auto drawable2 = std::make_shared<RSCanvasModifiersDrawable>();
+    auto stub2 = std::make_shared<RSSurfaceStubForTest>();
+    drawable2->producerSurface_ = stub2;
+    canvasModifiersDraw->AttachDrawable(MIGRATION_TEST_NODE_ID + 1, drawable2);
+    ASSERT_EQ(canvasModifiersDraw->drawableMap_.size(), 2u);
+    EXPECT_EQ(stub2->setRenderContextCount_, 1);
     // stop the worker thread started by the clean-free-buffers repost inside AttachDrawable
     canvasModifiersDraw->Destroy();
 }
