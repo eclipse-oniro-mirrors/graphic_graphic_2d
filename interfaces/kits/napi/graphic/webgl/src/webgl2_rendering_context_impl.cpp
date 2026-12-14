@@ -151,6 +151,9 @@ napi_value WebGL2RenderingContextImpl::DeleteQuery(napi_env env, napi_value obje
         return NVal::CreateNull(env).val_;
     }
     queryId = webGlQuery->GetQuery();
+    if (GetObjectInstance<WebGLQuery>(env, queryId) != webGlQuery) {
+        return NVal::CreateNull(env).val_;
+    }
     glDeleteQueries(1, &queryId);
     DeleteObject<WebGLQuery>(env, queryId);
     uint32_t index = 0;
@@ -581,7 +584,7 @@ napi_value WebGL2RenderingContextImpl::IsSync(napi_env env, napi_value syncObj)
     }
     int64_t syncId = webGlSync->GetSync();
     GLboolean returnValue = glIsSync(reinterpret_cast<GLsync>(syncId));
-    LOGD("WebGL2 isSync syncId %{public}" PRIi64 " result %{public}d", syncId, returnValue);
+    LOGD("WebGL2 isSync result %{public}d", returnValue);
     return NVal::CreateBool(env, static_cast<bool>(returnValue)).val_;
 }
 
@@ -595,6 +598,7 @@ napi_value WebGL2RenderingContextImpl::DeleteSync(napi_env env, napi_value syncO
     if (syncId == 0) {
         return NVal::CreateNull(env).val_;
     }
+    (void)GetError_();
     glDeleteSync(reinterpret_cast<GLsync>(syncId));
     GLenum error = glGetError();
     if (error != GL_NO_ERROR) {
@@ -602,8 +606,17 @@ napi_value WebGL2RenderingContextImpl::DeleteSync(napi_env env, napi_value syncO
         return NVal::CreateNull(env).val_;
     }
     webGlSync->SetSync(0);
-    LOGD("WebGL2 deleteSync syncId %{public}" PRIi64, syncId);
+    LOGD("WebGL2 deleteSync");
     return NVal::CreateNull(env).val_;
+}
+
+static GLenum CheckClientWaitSyncArguments(GLbitfield flags, GLint64 timeout)
+{
+    if (timeout < 0 || timeout > WebGL2RenderingContextImpl::MAX_CLIENT_WAIT_TIMEOUT_NS ||
+        (flags & ~GL_SYNC_FLUSH_COMMANDS_BIT) != 0) {
+        return GL_INVALID_OPERATION;
+    }
+    return GL_NO_ERROR;
 }
 
 napi_value WebGL2RenderingContextImpl::ClientWaitSync(
@@ -615,14 +628,13 @@ napi_value WebGL2RenderingContextImpl::ClientWaitSync(
         return NVal::CreateInt64(env, WebGL2RenderingContextBase::WAIT_FAILED).val_;
     }
     int64_t syncId = webGlSync->GetSync();
-    if (timeout < WebGL2RenderingContextBase::TIMEOUT_IGNORED) {
-        SET_ERROR_WITH_LOG(WebGLRenderingContextBase::INVALID_VALUE, "timeout %{public}" PRIi64, timeout);
+    if (CheckClientWaitSyncArguments(flags, timeout) != GL_NO_ERROR) {
+        SET_ERROR(WebGLRenderingContextBase::INVALID_OPERATION);
         return NVal::CreateInt64(env, WebGL2RenderingContextBase::WAIT_FAILED).val_;
     }
-    GLuint64 timeout64 = (timeout == -1) ? GL_TIMEOUT_IGNORED : static_cast<GLuint64>(timeout);
+    GLuint64 timeout64 = static_cast<GLuint64>(timeout);
     GLenum returnValue = glClientWaitSync(reinterpret_cast<GLsync>(syncId), flags, timeout64);
-    LOGD("WebGL2 clientWaitSync syncId = %{public}d %{public}u result %{public}u",
-         static_cast<int>(syncId), returnValue, GetError_());
+    LOGD("WebGL2 clientWaitSync status %{public}u result %{public}u", returnValue, GetError_());
     return NVal::CreateInt64(env, static_cast<int64_t>(returnValue)).val_;
 }
 
@@ -652,7 +664,7 @@ napi_value WebGL2RenderingContextImpl::GetSyncParameter(napi_env env, napi_value
         return NVal::CreateNull(env).val_;
     }
     int64_t syncId = webGlSync->GetSync();
-    LOGD("WebGL2 getSyncParameter syncId %{public}" PRIi64 " pname %{public}u ", syncId, pname);
+    LOGD("WebGL2 getSyncParameter pname %{public}u", pname);
     if (CheckInList(pname, { GL_OBJECT_TYPE, GL_SYNC_STATUS, GL_SYNC_CONDITION, GL_SYNC_FLAGS })) {
         GLint value = 0;
         GLsizei length = -1;
@@ -674,6 +686,10 @@ napi_value WebGL2RenderingContextImpl::CreateTransformFeedback(napi_env env)
     }
     GLuint transformFeedbackId = 0;
     glGenTransformFeedbacks(1, &transformFeedbackId);
+    if (transformFeedbackId == 0) {
+        SET_ERROR(WebGLRenderingContextBase::OUT_OF_MEMORY);
+        return NVal::CreateNull(env).val_;
+    }
     webGlTransformFeedback->SetTransformFeedback(transformFeedbackId);
     LOGD("WebGL2 createTransformFeedback transformFeedbackId %{public}u", transformFeedbackId);
     if (!AddObject<WebGLTransformFeedback>(env, transformFeedbackId, objTransformFeedback)) {
@@ -687,12 +703,15 @@ napi_value WebGL2RenderingContextImpl::CreateTransformFeedback(napi_env env)
 
 napi_value WebGL2RenderingContextImpl::DeleteTransformFeedback(napi_env env, napi_value obj)
 {
-    uint32_t transformFeedbackId = WebGLTransformFeedback::DEFAULT_TRANSFORM_FEEDBACK;
     WebGLTransformFeedback* webGlTransformFeedback = WebGLObject::GetObjectInstance<WebGLTransformFeedback>(env, obj);
     if (webGlTransformFeedback == nullptr) {
         return NVal::CreateNull(env).val_;
     }
-    transformFeedbackId = webGlTransformFeedback->GetTransformFeedback();
+    const uint32_t transformFeedbackId = webGlTransformFeedback->GetTransformFeedback();
+    if (GetObjectInstance<WebGLTransformFeedback>(env, transformFeedbackId) != webGlTransformFeedback) {
+        return NVal::CreateNull(env).val_;
+    }
+    (void)GetError_();
     glDeleteTransformFeedbacks(1, &transformFeedbackId);
     GLenum error = glGetError();
     if (error != GL_NO_ERROR) {
@@ -718,7 +737,7 @@ napi_value WebGL2RenderingContextImpl::IsTransformFeedback(napi_env env, napi_va
     LOGD("WebGL2 isTransformFeedback transformFeedbackId %{public}u bound %{public}u",
         transformFeedbackId, boundTransformFeedback_);
     if (GetObjectInstance<WebGLTransformFeedback>(env, transformFeedbackId) != nullptr &&
-        boundTransformFeedback_ == transformFeedbackId) {
+        glIsTransformFeedback(transformFeedbackId) == GL_TRUE) {
         return NVal::CreateBool(env, true).val_;
     }
     return NVal::CreateBool(env, false).val_;
@@ -838,7 +857,12 @@ napi_value WebGL2RenderingContextImpl::TexStorage2D(napi_env env, const TexStora
         SET_ERROR_WITH_LOG(result, "CheckTexStorage failed");
         return NVal::CreateNull(env).val_;
     }
+    (void)GetError_();
     glTexStorage2D(arg.target, arg.levels, arg.internalFormat, arg.width, arg.height);
+    if (GLenum uploadError = glGetError(); uploadError != GL_NO_ERROR) {
+        SET_ERROR(uploadError);
+        return NVal::CreateNull(env).val_;
+    }
     texture->SetTexStorageInfo(&arg);
     return NVal::CreateNull(env).val_;
 }
@@ -860,7 +884,12 @@ napi_value WebGL2RenderingContextImpl::TexStorage3D(napi_env env, const TexStora
         SET_ERROR(WebGLRenderingContextBase::INVALID_VALUE);
         return NVal::CreateNull(env).val_;
     }
+    (void)GetError_();
     glTexStorage3D(arg.target, arg.levels, arg.internalFormat, arg.width, arg.height, arg.depth);
+    if (GLenum uploadError = glGetError(); uploadError != GL_NO_ERROR) {
+        SET_ERROR(uploadError);
+        return NVal::CreateNull(env).val_;
+    }
     texture->SetTexStorageInfo(&arg);
     LOGD("WebGL texStorage3D result %{public}u", GetError_());
     return NVal::CreateNull(env).val_;
@@ -929,8 +958,20 @@ napi_value WebGL2RenderingContextImpl::TexImage3D(napi_env env, const TexImageAr
         }
     }
 
+    if (data != nullptr) {
+        GLenum unpackError = CheckImageSourceUnpackData(imgArg, imageSource, false);
+        if (unpackError != WebGLRenderingContextBase::NO_ERROR) {
+            SET_ERROR_WITH_LOG(unpackError, "image source unpack range is invalid");
+            return NVal::CreateNull(env).val_;
+        }
+    }
+    (void)GetError_();
     glTexImage3D(imgArg.target, imgArg.level, imgArg.internalFormat, imgArg.width, imgArg.height, imgArg.depth,
         imgArg.border, imgArg.format, imgArg.type, data);
+    if (GLenum uploadError = glGetError(); uploadError != GL_NO_ERROR) {
+        SET_ERROR(uploadError);
+        return NVal::CreateNull(env).val_;
+    }
     texture->SetTextureLevel({ imgArg.target, imgArg.level,
         imgArg.internalFormat, imgArg.width, imgArg.height, imgArg.depth, imgArg.type });
     LOGD("WebGL2 texImage3D result %{public}u", GetError_());
@@ -970,8 +1011,20 @@ napi_value WebGL2RenderingContextImpl::TexImage3D(
         SET_ERROR_WITH_LOG(WebGLRenderingContextBase::INVALID_VALUE, "texture is nullptr");
         return NVal::CreateNull(env).val_;
     }
+    if (data != nullptr) {
+        GLenum unpackError = CheckImageSourceUnpackData(imgArg, imageSource, false);
+        if (unpackError != WebGLRenderingContextBase::NO_ERROR) {
+            SET_ERROR_WITH_LOG(unpackError, "image source unpack range is invalid");
+            return NVal::CreateNull(env).val_;
+        }
+    }
+    (void)GetError_();
     glTexImage3D(imgArg.target, imgArg.level, imgArg.internalFormat, imgArg.width, imgArg.height, imgArg.depth,
         imgArg.border, imgArg.format, imgArg.type, data);
+    if (GLenum uploadError = glGetError(); uploadError != GL_NO_ERROR) {
+        SET_ERROR(uploadError);
+        return NVal::CreateNull(env).val_;
+    }
     texture->SetTextureLevel(imgArg);
     LOGD("WebGL2 texImage3D result %{public}u", GetError_());
     return NVal::CreateNull(env).val_;
@@ -1061,6 +1114,13 @@ napi_value WebGL2RenderingContextImpl::TexSubImage3D(napi_env env, const TexSubI
         SET_ERROR_WITH_LOG(result, "CheckTexSubImage3D failed");
         return NVal::CreateNull(env).val_;
     }
+    if (data != nullptr) {
+        GLenum unpackError = CheckImageSourceUnpackData(imgArg, imageSource, false);
+        if (unpackError != WebGLRenderingContextBase::NO_ERROR) {
+            SET_ERROR_WITH_LOG(unpackError, "image source unpack range is invalid");
+            return NVal::CreateNull(env).val_;
+        }
+    }
     glTexSubImage3D(imgArg.target, imgArg.level, imgArg.xOffset, imgArg.yOffset, imgArg.zOffset, imgArg.width,
         imgArg.height, imgArg.depth, imgArg.format, imgArg.type, data);
     LOGD("WebGL2 texSubImage3D result %{public}u", GetError_());
@@ -1095,6 +1155,13 @@ napi_value WebGL2RenderingContextImpl::TexSubImage3D(
         return NVal::CreateNull(env).val_;
     }
 
+    if (data != nullptr) {
+        GLenum unpackError = CheckImageSourceUnpackData(imgArg, imageSource, changeUnpackAlignment);
+        if (unpackError != WebGLRenderingContextBase::NO_ERROR) {
+            SET_ERROR_WITH_LOG(unpackError, "image source unpack range is invalid");
+            return NVal::CreateNull(env).val_;
+        }
+    }
     if (changeUnpackAlignment) {
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     }
@@ -1245,8 +1312,13 @@ napi_value WebGL2RenderingContextImpl::CompressedTexImage3D(
         }
         data = source == nullptr ? nullptr : reinterpret_cast<void*>(source + offsetBytes);
     }
+    (void)GetError_();
     glCompressedTexImage3D(imgArg.target, imgArg.level, imgArg.internalFormat, imgArg.width, imgArg.height,
         imgArg.depth, imgArg.border, length, data);
+    if (GLenum uploadError = glGetError(); uploadError != GL_NO_ERROR) {
+        SET_ERROR(uploadError);
+        return NVal::CreateNull(env).val_;
+    }
     texture->SetTextureLevel({ imgArg.target, imgArg.level, imgArg.internalFormat, imgArg.width, imgArg.height,
         imgArg.depth, GL_UNSIGNED_BYTE });
     LOGD("WebGL2 compressedTexImage3D result %{public}u", GetError_());
@@ -1848,17 +1920,33 @@ napi_value WebGL2RenderingContextImpl::FrameBufferTextureLayer(
         SET_ERROR(WebGLRenderingContextBase::INVALID_VALUE);
         return NVal::CreateNull(env).val_;
     }
+    if (!CheckAttachment(env, attachment)) {
+        SET_ERROR(WebGLRenderingContextBase::INVALID_ENUM);
+        return NVal::CreateNull(env).val_;
+    }
+    if (layer.level < 0 || layer.layer < 0) {
+        SET_ERROR(WebGLRenderingContextBase::INVALID_VALUE);
+        return NVal::CreateNull(env).val_;
+    }
     textureId = static_cast<int32_t>(webGlTexture->GetTexture());
+    (void)GetError_();
     glFramebufferTextureLayer(target, attachment, textureId, layer.level, layer.layer);
-    LOGD("WebGL frameBufferTextureLayer texture %{public}d result %{public}u", textureId, GetError_());
+    GLenum error = glGetError();
+    if (error != GL_NO_ERROR) {
+        SET_ERROR(error);
+        return NVal::CreateNull(env).val_;
+    }
+    LOGD("WebGL frameBufferTextureLayer texture %{public}d", textureId);
 
     WebGLFramebuffer* frameBuffer = GetBoundFrameBuffer(env, target);
     if (frameBuffer == nullptr) {
         SET_ERROR_WITH_LOG(WebGLRenderingContextBase::INVALID_ENUM, "can not find bind frame buffer");
         return NVal::CreateNull(env).val_;
     }
-    frameBuffer->AddAttachment(
-        target, attachment, static_cast<GLuint>(textureId), webGlTexture->GetTarget(), layer.level);
+    if (!frameBuffer->AddAttachment(target, attachment, static_cast<GLuint>(textureId),
+        webGlTexture->GetTarget(), layer.level)) {
+        SET_ERROR(WebGLRenderingContextBase::OUT_OF_MEMORY);
+    }
     return NVal::CreateNull(env).val_;
 }
 

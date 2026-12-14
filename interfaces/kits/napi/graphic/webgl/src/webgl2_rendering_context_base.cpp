@@ -42,7 +42,11 @@ namespace Rosen {
 using namespace std;
 static WebGL2RenderingContext* GetWebGL2RenderingContext(napi_env env, napi_value thisVar)
 {
-    return reinterpret_cast<WebGL2RenderingContext*>(Util::GetContextObject(env, thisVar));
+    auto* context = Util::GetContextObject(env, thisVar);
+    if (context == nullptr || !ObjectManager::GetInstance().IsWebGL2Context(context)) {
+        return nullptr;
+    }
+    return static_cast<WebGL2RenderingContext*>(context);
 }
 
 napi_value WebGL2RenderingContextBase::DrawBuffers(napi_env env, napi_callback_info info)
@@ -459,6 +463,11 @@ napi_value WebGL2RenderingContextBase::DeleteSync(napi_env env, napi_callback_in
         context->GetWebGL2RenderingContextImpl().DeleteSync(env, funcArg[NARG_POS::FIRST]);
 }
 
+static bool CheckClientWaitSyncFlags(int64_t flags)
+{
+    return flags == 0 || flags == GL_SYNC_FLUSH_COMMANDS_BIT;
+}
+
 napi_value WebGL2RenderingContextBase::ClientWaitSync(napi_env env, napi_callback_info info)
 {
     NFuncArg funcArg(env, info);
@@ -478,6 +487,10 @@ napi_value WebGL2RenderingContextBase::ClientWaitSync(napi_env env, napi_callbac
         return NVal::CreateInt64(env, WebGL2RenderingContextBase::WAIT_FAILED).val_;
     }
     WebGL2RenderingContext* context = GetWebGL2RenderingContext(env, funcArg.GetThisVar());
+    if (context != nullptr && !CheckClientWaitSyncFlags(flags)) {
+        context->GetWebGL2RenderingContextImpl().SetError(WebGLRenderingContextBase::INVALID_OPERATION);
+        return NVal::CreateInt64(env, WAIT_FAILED).val_;
+    }
     return (context == nullptr) ? NVal::CreateInt64(env, WebGL2RenderingContextBase::WAIT_FAILED).val_ :
         context->GetWebGL2RenderingContextImpl().ClientWaitSync(
         env, funcArg[NARG_POS::FIRST], static_cast<GLbitfield>(flags), timeout);
@@ -1583,6 +1596,10 @@ napi_value WebGL2RenderingContextBase::GetTransformFeedbackVarying(napi_env env,
 napi_value WebGL2RenderingContextBase::PauseTransformFeedback(napi_env env, napi_callback_info info)
 {
     NFuncArg funcArg(env, info);
+    if (!funcArg.InitArgs(NARG_CNT::ZERO) ||
+        GetWebGL2RenderingContext(env, funcArg.GetThisVar()) == nullptr) {
+        return NVal::CreateNull(env).val_;
+    }
     glPauseTransformFeedback();
     return NVal::CreateNull(env).val_;
 }
@@ -1590,6 +1607,10 @@ napi_value WebGL2RenderingContextBase::PauseTransformFeedback(napi_env env, napi
 napi_value WebGL2RenderingContextBase::ResumeTransformFeedback(napi_env env, napi_callback_info info)
 {
     NFuncArg funcArg(env, info);
+    if (!funcArg.InitArgs(NARG_CNT::ZERO) ||
+        GetWebGL2RenderingContext(env, funcArg.GetThisVar()) == nullptr) {
+        return NVal::CreateNull(env).val_;
+    }
     glResumeTransformFeedback();
     return NVal::CreateNull(env).val_;
 }
