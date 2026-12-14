@@ -581,7 +581,7 @@ SurfaceError SurfaceImage::OnBufferAvailable()
         // check here maybe a messagequeue, flag instead now
         OnUpdateBufferAvailableState(true);
         if (listener_ == nullptr) {
-            BLOGE("SurfaceImage::OnBufferAvailable listener is nullptr");
+            BLOGW_LIMIT("SurfaceImage::OnBufferAvailable listener is nullptr");
             return GSERROR_INVALID_OPERATING;
         }
         listener = listener_;

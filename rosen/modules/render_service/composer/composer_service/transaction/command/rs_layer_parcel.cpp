@@ -37,8 +37,6 @@ void RSLayerParcelHelper::DestroyRSLayerCmd(std::shared_ptr<RSRenderComposerCont
         ROSEN_LOGD("%{public}s remove rsLayer", __func__);
         context->RemoveRSRenderLayer(layerId);
     }
-    ROSEN_LOGI("%{public}s rslayermap size:%{public}d", __func__,
-        static_cast<int32_t>(context->GetRSRenderLayerCount()));
 }
 
 void RSLayerParcelHelper::UpdateRSLayerCmd(std::shared_ptr<RSRenderComposerContext> context, RSLayerId layerId,
