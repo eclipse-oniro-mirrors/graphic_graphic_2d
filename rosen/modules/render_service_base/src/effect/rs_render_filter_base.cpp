@@ -233,7 +233,7 @@ static RectF CalcPixelStretchDrawRect(const std::shared_ptr<RSNGRenderFilterBase
     Vector4f pixelStretch;
     int32_t tileMode = 0;
     if (!RSNGRenderFilterHelper::GetValidPixelStretchParams(
-            filter, rect.GetWidth(), rect.GetHeight(), pixelStretch, tileMode)) {
+        filter, rect.GetWidth(), rect.GetHeight(), pixelStretch, tileMode)) {
         return rect;
     }
     constexpr float EPS = 1e-5f;
