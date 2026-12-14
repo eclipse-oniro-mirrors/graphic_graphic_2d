@@ -1560,6 +1560,19 @@ bool RSClientToServiceConnection::RegisterTypeface(uint64_t globalUniqueId,
 
 int32_t RSClientToServiceConnection::RegisterTypeface(Drawing::SharedTypeface& sharedTypeface, int32_t& needUpdate)
 {
+    // A variation may only derive from a base typeface registered by the same process: legit
+    // clients always build originId_ from their own pid (GenGlobalUniqueId), and the stub has
+    // already matched id_'s pid against the caller. Reject a cross-process origin here so the
+    // base font of another app can never be cloned into this caller's cache.
+    if (sharedTypeface.originId_ != 0 &&
+        RSTypefaceCache::GetTypefacePid(sharedTypeface.originId_) !=
+        RSTypefaceCache::GetTypefacePid(sharedTypeface.id_)) {
+        RS_LOGE("RegisterTypeface: origin pid mismatch, id:%{public}u, originId:%{public}u",
+            RSTypefaceCache::GetTypefaceId(sharedTypeface.id_),
+            RSTypefaceCache::GetTypefaceId(sharedTypeface.originId_));
+        needUpdate = -1;
+        return -1;
+    }
     if (sharedTypeface.originId_ > 0) {
         return RegisterVariationTypeface(sharedTypeface, needUpdate);
     }
@@ -2858,7 +2871,7 @@ void RSClientToServiceConnection::SetDelayedResourceHandler(const sptr<RSDelayed
 {
     delayedResourceHandler_ = handler;
     if (handler) {
-        handler->SetRenderCleanupCallback([weakThis = wptr<RSClientToServiceConnection>(this)]() {
+        handler->SetServiceCleanupCallback([weakThis = wptr<RSClientToServiceConnection>(this)]() {
             sptr<RSClientToServiceConnection> connection = weakThis.promote();
             if (!connection) {
                 RS_LOGE("RSClientToServiceConnection::SetDelayedResourceHandler connection is nullptr");

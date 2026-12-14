@@ -20,7 +20,6 @@
 #include "drawable/rs_surface_render_node_drawable.h"
 #include "feature/special_layer/rs_special_layer_utils.h"
 #include "feature/uifirst/rs_uifirst_manager.h"
-#include "feature/watermark/rs_surface_watermark.h"
 #include "feature_param/performance_feature/rotateoffscreen_param.h"
 #include "params/rs_effect_render_params.h"
 #include "params/rs_render_thread_params.h"
@@ -35,6 +34,7 @@
 #include "drawable/rs_render_node_drawable_adapter.h"
 #include "gfx/fps_info/rs_surface_fps_manager.h"
 #include "memory/rs_memory_snapshot.h"
+#include "platform/ohos/rs_jank_stats_helper.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -124,6 +124,25 @@ public:
 private:
     CaptureParam savedCaptureParam_;
     std::unordered_set<NodeId> savedWhiteList_;
+};
+
+// tid_ is process-wide render-thread state; save/restore so an aborted expectation
+// does not leak the test thread tid into other tests.
+class ScopedRenderThreadTid {
+public:
+    explicit ScopedRenderThreadTid(pid_t tid) : saved_(RSUniRenderThread::Instance().tid_)
+    {
+        RSUniRenderThread::Instance().tid_ = tid;
+    }
+    ~ScopedRenderThreadTid()
+    {
+        RSUniRenderThread::Instance().tid_ = saved_;
+    }
+    ScopedRenderThreadTid(const ScopedRenderThreadTid&) = delete;
+    ScopedRenderThreadTid& operator=(const ScopedRenderThreadTid&) = delete;
+
+private:
+    pid_t saved_;
 };
 
 class RSSurfaceRenderNodeDrawableTest : public testing::Test {
@@ -1271,6 +1290,138 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, PrepareOffscreenRenderTest004, TestSiz
     uniParams->screenInfo_.height = DEFAULT_CANVAS_SIZE;
     ASSERT_TRUE(surfaceDrawable_->PrepareOffscreenRender());
     ASSERT_TRUE(surfaceDrawable_->curCanvas_->GetSurface());
+}
+
+/**
+ * @tc.name: MarkSkipJankAnimatorFrameTest001
+ * @tc.desc: Mark current screen skip jank animator frame when need offscreen on render thread
+ * @tc.type: FUNC
+ * @tc.require: issue27166
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, MarkSkipJankAnimatorFrameTest001, TestSize.Level1)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->GetRenderParams().get());
+    ASSERT_NE(surfaceParams, nullptr);
+    surfaceParams->SetNeedOffscreen(true);
+    std::shared_ptr<Drawing::Surface> surface =
+        Drawing::Surface::MakeRasterN32Premul(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas paintFilterCanvas(surface.get());
+    constexpr ScreenId testScreenId = 1;
+    paintFilterCanvas.SetScreenId(testScreenId);
+    surfaceDrawable_->curCanvas_ = &paintFilterCanvas;
+    ScopedRenderThreadTid scopedTid(gettid());
+    auto& jankHelper = RSJankStatsRenderFrameHelper::GetInstance();
+    jankHelper.JankStatsStart();
+    surfaceDrawable_->MarkSkipJankAnimatorFrame();
+    EXPECT_EQ(jankHelper.rtSkipJankAnimatorFrameMap_.count(testScreenId), 1);
+    EXPECT_TRUE(jankHelper.rtSkipJankAnimatorFrameMap_.at(testScreenId));
+    jankHelper.JankStatsStart();
+}
+
+/**
+ * @tc.name: MarkSkipJankAnimatorFrameTest002
+ * @tc.desc: No skip jank mark when needOffscreen false, screenId invalid or not on render thread
+ * @tc.type: FUNC
+ * @tc.require: issue27166
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, MarkSkipJankAnimatorFrameTest002, TestSize.Level1)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->GetRenderParams().get());
+    ASSERT_NE(surfaceParams, nullptr);
+    std::shared_ptr<Drawing::Surface> surface =
+        Drawing::Surface::MakeRasterN32Premul(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas paintFilterCanvas(surface.get());
+    constexpr ScreenId testScreenId = 1;
+    paintFilterCanvas.SetScreenId(testScreenId);
+    surfaceDrawable_->curCanvas_ = &paintFilterCanvas;
+    ScopedRenderThreadTid scopedTid(gettid());
+    auto& jankHelper = RSJankStatsRenderFrameHelper::GetInstance();
+
+    // case1: needOffscreen is false, no mark
+    jankHelper.JankStatsStart();
+    surfaceDrawable_->MarkSkipJankAnimatorFrame();
+    EXPECT_TRUE(jankHelper.rtSkipJankAnimatorFrameMap_.empty());
+
+    // case2: canvas screenId is invalid, no mark and no INVALID_SCREEN_ID entry
+    surfaceParams->SetNeedOffscreen(true);
+    paintFilterCanvas.SetScreenId(INVALID_SCREEN_ID);
+    jankHelper.JankStatsStart();
+    surfaceDrawable_->MarkSkipJankAnimatorFrame();
+    EXPECT_TRUE(jankHelper.rtSkipJankAnimatorFrameMap_.empty());
+
+    // case3: not on render thread, no mark
+    paintFilterCanvas.SetScreenId(testScreenId);
+    RSUniRenderThread::Instance().tid_ = gettid() + 1;
+    jankHelper.JankStatsStart();
+    surfaceDrawable_->MarkSkipJankAnimatorFrame();
+    EXPECT_TRUE(jankHelper.rtSkipJankAnimatorFrameMap_.empty());
+    jankHelper.JankStatsStart();
+}
+
+/**
+ * @tc.name: MarkSkipJankAnimatorFrameTest003
+ * @tc.desc: No skip jank mark when render params is null even on render thread with valid screenId
+ * @tc.type: FUNC
+ * @tc.require: issue27166
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, MarkSkipJankAnimatorFrameTest003, TestSize.Level1)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    std::shared_ptr<Drawing::Surface> surface =
+        Drawing::Surface::MakeRasterN32Premul(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas paintFilterCanvas(surface.get());
+    constexpr ScreenId testScreenId = 1;
+    paintFilterCanvas.SetScreenId(testScreenId);
+    surfaceDrawable_->curCanvas_ = &paintFilterCanvas;
+    surfaceDrawable_->renderParams_ = nullptr;
+    ScopedRenderThreadTid scopedTid(gettid());
+    auto& jankHelper = RSJankStatsRenderFrameHelper::GetInstance();
+    jankHelper.JankStatsStart();
+    surfaceDrawable_->MarkSkipJankAnimatorFrame();
+    EXPECT_TRUE(jankHelper.rtSkipJankAnimatorFrameMap_.empty());
+    jankHelper.JankStatsStart();
+}
+
+/**
+ * @tc.name: PrepareOffscreenRenderSkipJankTest001
+ * @tc.desc: Skip jank mark only on the frame creating offscreen surface, never block offscreen render
+ * @tc.type: FUNC
+ * @tc.require: issue27166
+ */
+HWTEST_F(RSSurfaceRenderNodeDrawableTest, PrepareOffscreenRenderSkipJankTest001, TestSize.Level1)
+{
+    ASSERT_NE(surfaceDrawable_, nullptr);
+    surfaceDrawable_->offscreenRotationInfo_ = std::make_shared<OffscreenRotationInfo>();
+    std::shared_ptr<Drawing::Surface> surface =
+        Drawing::Surface::MakeRasterN32Premul(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas paintFilterCanvas(surface.get());
+    constexpr ScreenId testScreenId = 1;
+    paintFilterCanvas.SetScreenId(testScreenId);
+    surfaceDrawable_->curCanvas_ = &paintFilterCanvas;
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->GetRenderParams().get());
+    ASSERT_NE(surfaceParams, nullptr);
+    surfaceParams->SetNeedOffscreen(true);
+    ScopedRenderThreadTid scopedTid(gettid());
+    auto& jankHelper = RSJankStatsRenderFrameHelper::GetInstance();
+
+    // first call creates offscreen surface and marks skip
+    jankHelper.JankStatsStart();
+    ASSERT_TRUE(surfaceDrawable_->PrepareOffscreenRender());
+    EXPECT_EQ(jankHelper.rtSkipJankAnimatorFrameMap_.count(testScreenId), 1);
+    EXPECT_TRUE(jankHelper.rtSkipJankAnimatorFrameMap_.at(testScreenId));
+
+    // second call reuses offscreen surface, no mark
+    jankHelper.JankStatsStart();
+    surfaceDrawable_->curCanvas_ = &paintFilterCanvas;
+    ASSERT_TRUE(surfaceDrawable_->PrepareOffscreenRender());
+    EXPECT_TRUE(jankHelper.rtSkipJankAnimatorFrameMap_.empty());
+    jankHelper.JankStatsStart();
 }
 
 /**
@@ -2731,18 +2882,18 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermark01, TestSize.Level1)
 {
     ASSERT_TRUE(surfaceDrawable_ != nullptr);
 
-    auto surfaceParams = static_cast<RSSurfaceRenderParam*>(surfaceDrawable_->GetRenderParams().get());
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->GetRenderParams().get());
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
 
-    surfaceDrawable_->SetSystemWatermarkEnabled("watermask1", false);
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
-    surfaceDrawable_->ClearSystemWatermarkEnabled("watermask1");
+    surfaceParams->SetSystemWatermarkEnabled("watermask1", false);
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    surfaceParams->ClearSystemWatermarkEnabled("watermask1");
 
-    surfaceDrawable_->SetSystemWatermarkEnabled("watermask1", false);
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    surfaceParams->SetCustomWatermarkEnabled("watermask1", false);
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
 
-    surfaceDrawable_->SetSystemWatermarkEnabled("watermask1", true);
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    surfaceParams->SetCustomWatermarkEnabled("watermask1", true);
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
 
     auto uniParams = std::make_unique<RSRenderThreadParams>();
     uniParams->GetWatermark("watermask11111");
@@ -2759,11 +2910,10 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermark01, TestSize.Level1)
     auto tmpImagePtr = RSPixelMapUtil::ExtractDrawingImage(pixelMap);
     watermarks["watermask1"] = {tmpImagePtr, 0};
     uniParams->SetWatermarks(watermarks, gridCounts);
-    RSUniRenderThread::Instance.Sync(std::move(uniParams));
-    surfaceDrawable_->SetSystemWatermarkEnabled("watermask1", false);
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
-    surfaceDrawable_->SetSystemWatermarkEnabled("watermask1", true);
-
+    RSUniRenderThread::Instance().Sync(std::move(uniParams));
+    surfaceParams->SetCustomWatermarkEnabled("watermask1", false);
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    surfaceParams->SetCustomWatermarkEnabled("watermask1", true);
     // Test 2
     opts.size.width = width;
     opts.size.height = 0;
@@ -2772,10 +2922,9 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermark01, TestSize.Level1)
     tmpImagePtr = RSPixelMapUtil::ExtractDrawingImage(pixelMap);
     watermarks["watermask1"] = {tmpImagePtr, 0};
     uniParams->SetWatermarks(watermarks, gridCounts);
-    RSUniRenderThread::Instance.Sync(std::move(uniParams));
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
-
-    // Tewt 3
+    RSUniRenderThread::Instance().Sync(std::move(uniParams));
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    // Test 3
     opts.size.width = width;
     opts.size.height = height;
     pixelMap = Media::PixelMap::Create(opts);
@@ -2784,8 +2933,8 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermark01, TestSize.Level1)
     watermarks["watermask1"] = {tmpImagePtr, 0};
     gridCounts["watermask1"] = {2, 2};
     uniParams->SetWatermarks(watermarks, gridCounts);
-    RSUniRenderThread::Instance.Sync(std::move(uniParams));
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    RSUniRenderThread::Instance().Sync(std::move(uniParams));
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
 }
 
 /**
@@ -2797,7 +2946,7 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermark01, TestSize.Level1)
 HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermarkGrid01, TestSize.Level1)
 {
     ASSERT_TRUE(surfaceDrawable_ != nullptr);
-    auto surfaceParams = static_cast<RSSurfaceRenderParam*>(surfaceDrawable_->GetRenderParams().get());
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable_->GetRenderParams().get());
 
     int width = 50;
     int height = 50;
@@ -2816,29 +2965,29 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, DrawWatermarkGrid01, TestSize.Level1)
 
     auto uniParams = std::make_unique<RSRenderThreadParams>();
     uniParams->SetWatermarks(watermarks, gridCounts);
-    RSUniRenderThread::Instance.Sync(std::move(uniParams));
-    surfaceDrawable_->SetSystemWatermarkEnabled("watermask1", true);
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    RSUniRenderThread::Instance().Sync(std::move(uniParams));
+    surfaceParams->SetSystemWatermarkEnabled("watermask1", true);
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
 
     EXPECT_EQ(RSUniRenderThread::Instance().GetRSRenderThreadParams()->GetWatermarkRowCount("watermask1"), 2);
     EXPECT_EQ(RSUniRenderThread::Instance().GetRSRenderThreadParams()->GetWatermarkColCount("watermask1"), 2);
     EXPECT_EQ(RSUniRenderThread::Instance().GetRSRenderThreadParams()->GetWatermarkRowCount("notexist"), 0);
     EXPECT_EQ(RSUniRenderThread::Instance().GetRSRenderThreadParams()->GetWatermarkColCount("notexist"), 0);
 
-    auto effect = RSSurfaceWatermarkHelper::GetGridWatermarkEffect();
+    auto effect = RSSurfaceRenderNodeDrawable::GetGridWatermarkEffect();
     EXPECT_TRUE(effect != nullptr || effect == nullptr);
 
     gridCounts["watermask1"] = {0, 0};
     uniParams = std::make_unique<RSRenderThreadParams>();
     uniParams->SetWatermarks(watermarks, gridCounts);
-    RSUniRenderThread::Instance.Sync(std::move(uniParams));
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    RSUniRenderThread::Instance().Sync(std::move(uniParams));
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
 
     gridCounts["watermask1"] = {1, 0};
     uniParams = std::make_unique<RSRenderThreadParams>();
     uniParams->SetWatermarks(watermarks, gridCounts);
-    RSUniRenderThread::Instance.Sync(std::move(uniParams));
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
+    RSUniRenderThread::Instance().Sync(std::move(uniParams));
+    surfaceDrawable_->DrawCommSurfaceWatermark(*canvas_, *surfaceParams);
 }
 #endif
 

@@ -767,7 +767,7 @@ HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageUifirstScaleTest, TestSize.Lev
  * @tc.name: DrawableCacheWithSkImageSurfaceParamsNullTest
  * @tc.desc: Test DrawableCacheWithSkImage when surface params is null
  * @tc.type: FUNC
- * @tc.require: issueI9NVOG
+ * @tc.require: issue26284
  */
 HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageSurfaceParamsNullTest, TestSize.Level1)
 {
@@ -789,7 +789,7 @@ HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageSurfaceParamsNullTest, TestSiz
  * @tc.name: DrawableCacheWithSkImageHdrSurfaceBranchTest
  * @tc.desc: Test DrawableCacheWithSkImage hdr surface branch
  * @tc.type: FUNC
- * @tc.require: issueI9NVOG
+ * @tc.require: issue26284
  */
 HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageHdrSurfaceBranchTest, TestSize.Level1)
 {
@@ -818,7 +818,7 @@ HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageHdrSurfaceBranchTest, TestSize
  * @tc.name: DrawableCacheWithSkImageNonHdrBranchTest
  * @tc.desc: Test DrawableCacheWithSkImage non-hdr surface and no color space change branch
  * @tc.type: FUNC
- * @tc.require: issueI9NVOG
+ * @tc.require: issue26284
  */
 HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageNonHdrBranchTest, TestSize.Level1)
 {
@@ -847,7 +847,7 @@ HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageNonHdrBranchTest, TestSize.Lev
  * @tc.name: DrawableCacheWithSkImageColorSpaceChangeBranchTest
  * @tc.desc: Test DrawableCacheWithSkImage color space change branch
  * @tc.type: FUNC
- * @tc.require: issueI9NVOG
+ * @tc.require: issue26284
  */
 HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageColorSpaceChangeBranchTest, TestSize.Level1)
 {
@@ -868,5 +868,22 @@ HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageColorSpaceChangeBranchTest, Te
 
     curThread->DrawableCacheWithSkImage(nodeDrawable);
     EXPECT_NE(subCache.GetTargetColorGamut(), subCache.GetCacheSurfaceColorSpace());
+}
+
+/**
+ * @tc.name: DumpMemNullNodeTest
+ * @tc.desc: Verify function DumpMem traverses null surface node
+ * @tc.type:FUNC
+ * @tc.require: issue26284
+ */
+HWTEST_F(RsSubThreadTest, DumpMemNullNodeTest, TestSize.Level1)
+{
+    std::shared_ptr<RenderContext> renderContext = RenderContext::Create();
+    auto curThread = std::make_shared<RSSubThread>(renderContext, 0);
+    DfxString log;
+    curThread->grContext_ = std::make_shared<Drawing::GPUContext>();
+    RSMainThread::Instance()->GetContext().GetMutableNodeMap().surfaceNodeMap_.emplace(0xFFFFF, nullptr);
+    curThread->DumpMem(log, false);
+    EXPECT_TRUE(curThread->grContext_);
 }
 } // namespace OHOS::Rosen

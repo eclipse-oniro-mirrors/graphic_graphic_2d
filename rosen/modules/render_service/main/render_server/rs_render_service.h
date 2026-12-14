@@ -94,6 +94,8 @@ private:
     sptr<IRemoteObject> RegisterRenderProcessConnection() override;
     std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>> CreateConnection(
         const sptr<RSIConnectionToken>& token, bool needRefresh = false) override;
+    std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>> CreateNewConnection(
+        const sptr<IRemoteObject>& tokenObj, pid_t remotePid, bool needRefresh);
     std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>> GetConnection(
         const sptr<RSIConnectionToken>& token) override;
     bool RemoveConnection(const sptr<RSIConnectionToken>& token) override;
@@ -141,6 +143,7 @@ private:
     // To be used by single process
     std::shared_ptr<RSRenderPipeline> renderPipeline_ = nullptr;
 
+    std::mutex connectionCreateMutex_;
     mutable std::mutex mutex_;
     struct ConnectionEntry {
         sptr<RSIClientToServiceConnection> serviceConn;

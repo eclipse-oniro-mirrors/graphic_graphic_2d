@@ -39,6 +39,9 @@ void RSModifiersDrawAgent::CommitTransaction(std::shared_ptr<RSUIContext> uiCont
             // objects that must not be released on the ModifiersDraw thread. Only the posted
             // task executes reset(), so destruction thread is deterministic.
             uiContext->PostTask([ownedData = std::make_shared<std::unique_ptr<RSTransactionData>>(std::move(data))]() {
+                // reset() here is on the inner unique_ptr (deletes the data immediately, on this
+                // UI thread), NOT on the outer shared_ptr (which would only drop one reference
+                // and leave the destruction thread to whichever copy dies last).
                 ownedData->reset();
             });
             uiContext->UnblockUIThread();

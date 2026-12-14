@@ -128,6 +128,11 @@ void EglWrapperDisplay::UpdateQueryValue(EGLint *major, EGLint *minor)
         // 1 is major version, 5 is minor version.
         versionValue_ = (*major == 1 && *minor == 5) ? VERSION_VALUE_1_5 : VERSION_VALUE_1_4;
     }
+    // Init holds refLockMutex_. Keep the buffers returned for fixed query values stable.
+    if (!extensionValue_.empty()) {
+        return;
+    }
+
     vendorValue_ = VENDOR_VALUE;
     clientApiValue_ = CLIENT_API_VALUE;
     extensionValue_ = EXTENSION_VALUE;

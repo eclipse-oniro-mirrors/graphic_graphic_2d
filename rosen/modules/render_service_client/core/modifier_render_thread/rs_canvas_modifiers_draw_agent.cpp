@@ -16,6 +16,7 @@
 #include "modifier_render_thread/rs_canvas_modifiers_draw_agent.h"
 
 #include "common/rs_common_utils.h"
+#include "platform/common/rs_log.h"
 
 namespace OHOS::Rosen {
 RSCanvasModifiersDrawAgent::RSCanvasModifiersDrawAgent(std::weak_ptr<RSRenderInterface> weakRenderInterface)
@@ -119,6 +120,28 @@ std::unique_ptr<RSCommand> RSCanvasModifiersDrawAgent::SyncAndWait()
     canvasModifiersDraw_->PostSyncTask(
         [canvasModifiersDraw = canvasModifiersDraw_, &command] { command = canvasModifiersDraw->SyncAndWait(); });
     return command;
+}
+
+void RSCanvasModifiersDrawAgent::MoveDrawableTo(NodeId nodeId, std::shared_ptr<RSCanvasModifiersDrawAgent> targetAgent)
+{
+    auto targetCanvasModifiersDraw = targetAgent != nullptr ? targetAgent->canvasModifiersDraw_ : nullptr;
+    if (targetCanvasModifiersDraw == nullptr) {
+        RS_LOGE("RSCanvasModifiersDrawAgent::MoveDrawableTo, null target agent, nodeId=%{public}" PRIu64, nodeId);
+        return;
+    }
+    if (targetCanvasModifiersDraw == canvasModifiersDraw_) {
+        return;
+    }
+    std::shared_ptr<RSCanvasModifiersDrawable> drawable;
+    canvasModifiersDraw_->PostSyncTask([canvasModifiersDraw = canvasModifiersDraw_, nodeId, &drawable] {
+        drawable = canvasModifiersDraw->DetachDrawable(nodeId);
+    });
+    if (drawable == nullptr) {
+        return;
+    }
+    targetCanvasModifiersDraw->PostSyncTask([targetCanvasModifiersDraw, nodeId, &drawable] {
+        targetCanvasModifiersDraw->AttachDrawable(nodeId, drawable);
+    });
 }
 
 void RSCanvasModifiersDrawAgent::WaitAllTasksFinish()

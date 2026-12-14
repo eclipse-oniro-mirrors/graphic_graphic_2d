@@ -457,11 +457,13 @@ void RSPropertyDrawableUtils::DrawColorFilter(
 }
 
 Drawing::Path RSPropertyDrawableUtils::CreateShadowPath(const std::shared_ptr<RSPath> rsPath,
-    const std::shared_ptr<RSPath>& clipBounds, const RRect& rrect)
+    const std::shared_ptr<RSPath>& clipBounds, const std::shared_ptr<RRect>& shapeRrect, const RRect& rrect)
 {
     Drawing::Path path;
     if (rsPath && rsPath->GetDrawingPath().IsValid()) {
         path = rsPath->GetDrawingPath();
+    } else if (shapeRrect != nullptr) {
+        path.AddRoundRect(RRect2DrawingRRect(*shapeRrect));
     } else if (clipBounds) {
         path = clipBounds->GetDrawingPath();
     } else {

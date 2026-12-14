@@ -15,6 +15,9 @@
 
 #include "gtest/gtest.h"
 
+#include <atomic>
+#include <thread>
+
 #include <parameters.h>
 #include <iservice_registry.h>
 #include <system_ability_definition.h>
@@ -22,6 +25,9 @@
 #include "mock_hdi_device.h"
 #include "pipeline/rs_uni_render_judgement.h"
 #include "rs_render_service.h"
+#if defined(RS_ENABLE_VK) && !defined(ROSEN_ARKUI_X)
+#include "rs_frame_report.h"
+#endif
 #include "rs_render_process_manager.h"
 #include "render_server/rs_render_multi_process_manager.h"
 #include "pipeline/main_thread/rs_main_thread.h"
@@ -39,10 +45,12 @@
 #include "rs_game_frame_handler.h"
 #include "graphic_feature_param_manager.h"
 #include "vsync_distributor.h"
+#include "hpae_base/rs_hpae_hianimation.h"
 #include "pipeline/render_thread/rs_uni_render_thread.h"
 #include "platform/common/rs_system_properties.h"
 #include "feature/color_picker/rs_color_picker_thread.h"
 #include "common/rs_background_thread.h"
+#include "common/rs_common_def.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -54,7 +62,38 @@ constexpr int32_t VALID_FD = 1;
 constexpr ScreenId TEST_SCREEN_ID = 1;
 constexpr NodeId TEST_NODE_ID = 100;
 constexpr int32_t SLEEP_TIME = 5000;
+
+RSRenderService::ConnectionEntry MakeTestConnectionEntry(const sptr<IRemoteObject>& tokenObj, pid_t remotePid)
+{
+    sptr<RSVsyncManagerAgent> vsyncAgent = new RSVsyncManagerAgent(nullptr, nullptr, nullptr);
+    sptr<RSIClientToServiceConnection> serviceConn =
+        new RSClientToServiceConnection(remotePid, nullptr, nullptr, nullptr, tokenObj, vsyncAgent);
+    sptr<RSIClientToRenderConnection> renderConn = new RSClientToRenderConnection(remotePid, nullptr, tokenObj);
+    return { serviceConn, renderConn, remotePid };
 }
+
+RSRenderService::ConnectionEntry AddExistingTestConnection(
+    RSRenderService& renderService, const sptr<RSIConnectionToken>& token)
+{
+    pid_t remotePid = renderService.GetCallingPid();
+    auto entry = MakeTestConnectionEntry(token->AsObject(), remotePid);
+    renderService.connections_[token->AsObject()] = entry;
+    renderService.pidConnectionCounts_[remotePid] = 1;
+    return entry;
+}
+
+void CheckConnectionReuse(const sptr<RSRenderService>& renderService, const sptr<RSIConnectionToken>& token,
+    const RSRenderService::ConnectionEntry& entry, int callCount, std::atomic<int>& mismatchCount)
+{
+    for (int i = 0; i < callCount; ++i) {
+        auto result = renderService->CreateConnection(token);
+        if (result.first.GetRefPtr() != entry.serviceConn.GetRefPtr() ||
+            result.second.GetRefPtr() != entry.renderConn.GetRefPtr()) {
+            mismatchCount.fetch_add(1);
+        }
+    }
+}
+} // namespace
 
 class RSRenderServiceTest : public testing::Test {
 public:
@@ -81,9 +120,23 @@ void RSRenderServiceTest::TearDownTestCase()
             uniRenderEngine->skContext_ = nullptr;
         }
         uniRenderEngine.reset();
+#if defined(RS_ENABLE_UNI_RENDER) && (defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK))
+        RSColorPickerThread::Instance().gpuContext_.reset();
+        RSColorPickerThread::Instance().renderContext_.reset();
+        RSBackgroundThread::Instance().gpuContext_.reset();
+        RSBackgroundThread::Instance().renderContext_.reset();
+#endif
     }
+    HianimationManager::GetInstance().CloseDevice();
     screenManager_ = nullptr;
     vsyncManager_ = nullptr;
+    // Reset static std::function in RsFrameReport before exit.
+    // Empty std::function destructor is a no-op, avoiding SIGSEGV during atexit destruction.
+    // See: cppcrash-RenderServiceTest SIGSEGV in ~function() during exit.
+#if defined(RS_ENABLE_VK) && !defined(ROSEN_ARKUI_X)
+    RsFrameReport::dlopenFunc = nullptr;
+    RsFrameReport::dlsymFunc = nullptr;
+#endif
 }
 
 void RSRenderServiceTest::SetUp() {}
@@ -91,6 +144,7 @@ void RSRenderServiceTest::SetUp() {}
 void RSRenderServiceTest::TearDown()
 {
     usleep(SLEEP_TIME);
+    HianimationManager::GetInstance().CloseDevice();
 }
 
 HWTEST_F(RSRenderServiceTest, InitRenderServerConfig001, TestSize.Level1)
@@ -157,23 +211,6 @@ HWTEST_F(RSRenderServiceTest, RenderProcessManagerInit001, TestSize.Level1)
     }
     renderService->RenderProcessManagerInit();
     ASSERT_NE(renderService->renderProcessManager_, nullptr);
-    if (renderService->vsyncManager_ != nullptr) {
-        auto rsDistributor = renderService->vsyncManager_->GetVsyncRSDistributor();
-        if (rsDistributor != nullptr) {
-            auto conn = rsDistributor->GetVSyncConnection(0);
-            if (conn != nullptr) {
-                conn->CloseReceiveFd();
-            }
-        }
-    }
-}
-
-HWTEST_F(RSRenderServiceTest, SAMgrRegister001, TestSize.Level1)
-{
-    auto renderService = sptr<RSRenderService>::MakeSptr();
-    ASSERT_NE(renderService, nullptr);
-    bool result = renderService->SAMgrRegister();
-    ASSERT_FALSE(result);
 }
 
 /**
@@ -206,6 +243,14 @@ HWTEST_F(RSRenderServiceTest, RenderProcessManagerInit002, TestSize.Level1)
     EXPECT_CALL(*hdiDeviceMock, RegScreenVBlankIdleCallback(_, _)).WillOnce(testing::Return(0));
     EXPECT_TRUE(renderService->RenderProcessManagerInit());
     backend->device_ = origDevice;
+}
+
+HWTEST_F(RSRenderServiceTest, SAMgrRegister001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    bool result = renderService->SAMgrRegister();
+    ASSERT_FALSE(result);
 }
 
 HWTEST_F(RSRenderServiceTest, SAMgrRegister002, TestSize.Level1)
@@ -297,6 +342,85 @@ HWTEST_F(RSRenderServiceTest, CreateConnection001, TestSize.Level1)
     auto result = renderService->CreateConnection(token);
     EXPECT_EQ(result.first, nullptr);
     EXPECT_EQ(result.second, nullptr);
+}
+
+HWTEST_F(RSRenderServiceTest, CreateConnectionExistingToken001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    sptr<RSIConnectionToken> token = new OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>();
+    auto entry = AddExistingTestConnection(*renderService, token);
+
+    auto first = renderService->CreateConnection(token);
+    auto second = renderService->CreateConnection(token, true);
+    ASSERT_EQ(first.first.GetRefPtr(), entry.serviceConn.GetRefPtr());
+    ASSERT_EQ(first.second.GetRefPtr(), entry.renderConn.GetRefPtr());
+    ASSERT_EQ(second.first.GetRefPtr(), entry.serviceConn.GetRefPtr());
+    ASSERT_EQ(second.second.GetRefPtr(), entry.renderConn.GetRefPtr());
+    EXPECT_EQ(renderService->connections_.size(), 1);
+    EXPECT_EQ(renderService->pidConnectionCounts_[entry.remotePid], 1);
+
+    // needRefresh is creation-time state; reuse must not register another refresh recipient.
+    auto serviceConn = static_cast<RSClientToServiceConnection*>(entry.serviceConn.GetRefPtr());
+    auto renderConn = static_cast<RSClientToRenderConnection*>(entry.renderConn.GetRefPtr());
+    EXPECT_EQ(serviceConn->connRefreshRecipient_, nullptr);
+    EXPECT_EQ(renderConn->connRefreshRecipient_, nullptr);
+}
+
+HWTEST_F(RSRenderServiceTest, CreateConnectionExistingTokenAtLimit001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    sptr<RSIConnectionToken> token = new OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>();
+    auto entry = AddExistingTestConnection(*renderService, token);
+    renderService->pidConnectionCounts_[entry.remotePid] = MAX_CONNECTION_COUNT_PER_PID;
+
+    auto reused = renderService->CreateConnection(token);
+    EXPECT_EQ(reused.first.GetRefPtr(), entry.serviceConn.GetRefPtr());
+    EXPECT_EQ(reused.second.GetRefPtr(), entry.renderConn.GetRefPtr());
+
+    sptr<RSIConnectionToken> newToken = new OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>();
+    auto rejected = renderService->CreateConnection(newToken);
+    EXPECT_EQ(rejected.first, nullptr);
+    EXPECT_EQ(rejected.second, nullptr);
+    EXPECT_EQ(renderService->connections_.size(), 1);
+    EXPECT_EQ(renderService->pidConnectionCounts_[entry.remotePid], MAX_CONNECTION_COUNT_PER_PID);
+}
+
+HWTEST_F(RSRenderServiceTest, CreateConnectionRejectsDifferentPid001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    sptr<RSIConnectionToken> token = new OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>();
+    pid_t remotePid = renderService->GetCallingPid();
+    auto entry = MakeTestConnectionEntry(token->AsObject(), remotePid + 1);
+    renderService->connections_[token->AsObject()] = entry;
+
+    auto result = renderService->CreateConnection(token);
+    EXPECT_EQ(result.first, nullptr);
+    EXPECT_EQ(result.second, nullptr);
+    ASSERT_EQ(renderService->connections_.size(), 1);
+    EXPECT_EQ(renderService->connections_[token->AsObject()].serviceConn.GetRefPtr(), entry.serviceConn.GetRefPtr());
+}
+
+HWTEST_F(RSRenderServiceTest, CreateConnectionConcurrentReuse001, TestSize.Level1)
+{
+    constexpr int threadCount = 8;
+    constexpr int callCount = 32;
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    sptr<RSIConnectionToken> token = new OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>();
+    auto entry = AddExistingTestConnection(*renderService, token);
+    std::atomic<int> mismatchCount { 0 };
+    std::vector<std::thread> workers;
+
+    for (int i = 0; i < threadCount; ++i) {
+        workers.emplace_back([renderService, token, &entry, callCount, &mismatchCount]() {
+            CheckConnectionReuse(renderService, token, entry, callCount, mismatchCount);
+        });
+    }
+    for (auto& worker : workers) {
+        worker.join();
+    }
+    EXPECT_EQ(mismatchCount.load(), 0);
+    EXPECT_EQ(renderService->connections_.size(), 1);
+    EXPECT_EQ(renderService->pidConnectionCounts_[entry.remotePid], 1);
 }
 
 HWTEST_F(RSRenderServiceTest, RemoveConnection001, TestSize.Level1)
@@ -471,6 +595,84 @@ HWTEST_F(RSRenderServiceTest, HandlePowerStatus003, TestSize.Level1)
     renderService->rsRenderComposerManager_ = std::make_shared<RSRenderComposerManager>(renderService->handler_);
     ScreenPowerStatus status = ScreenPowerStatus::POWER_STATUS_OFF_FAKE;
     renderService->HandlePowerStatus(TEST_SCREEN_ID, status);
+}
+
+HWTEST_F(RSRenderServiceTest, OnProcessDisconnected001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    auto runner = AppExecFwk::EventRunner::Create(false);
+    renderService->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    renderService->screenManager_ = sptr<RSScreenManager>::MakeSptr();
+    renderService->vsyncManager_ = sptr<RSVsyncManager>::MakeSptr();
+    renderService->vsyncManager_->init(renderService->screenManager_);
+    renderService->rsRenderComposerManager_ = std::make_shared<RSRenderComposerManager>(renderService->handler_);
+    renderService->hgmContext_ = nullptr;
+
+    auto originalUniRenderType = RSUniRenderJudgement::uniRenderEnabledType_;
+    RSUniRenderJudgement::uniRenderEnabledType_ = UniRenderEnabledType::UNI_RENDER_ENABLED_FOR_ALL;
+
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    renderService->rsRenderComposerManager_->OnScreenConnected(output, property);
+
+    RSRenderService::ScreenManagerListener listener(*renderService);
+    listener.OnProcessDisconnected(TEST_SCREEN_ID);
+
+    RSUniRenderJudgement::uniRenderEnabledType_ = originalUniRenderType;
+}
+
+HWTEST_F(RSRenderServiceTest, OnProcessDisconnected002, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    auto runner = AppExecFwk::EventRunner::Create(false);
+    renderService->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    renderService->screenManager_ = sptr<RSScreenManager>::MakeSptr();
+    renderService->vsyncManager_ = sptr<RSVsyncManager>::MakeSptr();
+    renderService->vsyncManager_->init(renderService->screenManager_);
+    renderService->rsRenderComposerManager_ = std::make_shared<RSRenderComposerManager>(renderService->handler_);
+
+    auto func = [](bool forceUpdate, ScreenId activeScreenId) {};
+    auto rsDistributor = sptr<VSyncDistributor>::MakeSptr(nullptr, "rs");
+    auto appDistributor = sptr<VSyncDistributor>::MakeSptr(nullptr, "app");
+    auto runner2 = AppExecFwk::EventRunner::Create(false);
+    auto handler = std::make_shared<AppExecFwk::EventHandler>(runner2);
+    auto frameRateMgr = std::make_shared<HgmFrameRateManager>();
+    renderService->hgmContext_ =
+        std::make_shared<HgmContext>(handler, frameRateMgr, func, appDistributor, rsDistributor);
+
+    auto originalUniRenderType = RSUniRenderJudgement::uniRenderEnabledType_;
+    RSUniRenderJudgement::uniRenderEnabledType_ = UniRenderEnabledType::UNI_RENDER_ENABLED_FOR_ALL;
+
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    renderService->rsRenderComposerManager_->OnScreenConnected(output, property);
+
+    RSRenderService::ScreenManagerListener listener(*renderService);
+    listener.OnProcessDisconnected(TEST_SCREEN_ID);
+
+    RSUniRenderJudgement::uniRenderEnabledType_ = originalUniRenderType;
+}
+/**
+ * @tc.name: RegisterRenderProcessConnection002
+ * @tc.desc: Test RegisterRenderProcessConnection returns nullptr when pid is not valid (false branch)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceTest, RegisterRenderProcessConnection002, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    auto runner = AppExecFwk::EventRunner::Create(false);
+    renderService->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    auto multiProcessManager = sptr<RSMultiRenderProcessManager>::MakeSptr(*renderService);
+    renderService->renderProcessManager_ = multiProcessManager;
+    // processToScreenOutputMap_ is empty, IsValidRenderProcessPid returns false for any pid
+    auto result = renderService->RegisterRenderProcessConnection();
+    EXPECT_EQ(result, nullptr);
 }
 
 /**

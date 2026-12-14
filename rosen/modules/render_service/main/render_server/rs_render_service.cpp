@@ -306,41 +306,15 @@ std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>>
     return {iter->second.serviceConn, iter->second.renderConn};
 }
 
-std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>> RSRenderService::CreateConnection(
-    const sptr<RSIConnectionToken>& token, bool needRefresh)
+std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>> RSRenderService::CreateNewConnection(
+    const sptr<IRemoteObject>& tokenObj, pid_t remotePid, bool needRefresh)
 {
-    if (!token) {
-        RS_LOGE("CreateConnection failed, mainThread or token is nullptr");
-        return std::make_pair(nullptr, nullptr);
-    }
-    pid_t remotePid = GetCallingPid();
-    RS_PROFILER_ON_CREATE_CONNECTION(remotePid);
-
-    auto tokenObj = token->AsObject();
-    // Reject brand-new connections beyond the per-pid cap so a single caller cannot
-    // exhaust RenderService connections and memory. Reusing an existing token (reconnect)
-    // is allowed and does not count as a new connection.
-    {
-        std::unique_lock<std::mutex> lock(mutex_);
-        if (connections_.find(tokenObj) == connections_.end() &&
-            pidConnectionCounts_[remotePid] >= MAX_CONNECTION_COUNT_PER_PID) {
-            RS_LOGE("CreateConnection rejected: connection count for pid[%{public}d] reaches limit %{public}u",
-                remotePid, MAX_CONNECTION_COUNT_PER_PID);
-            return std::make_pair(nullptr, nullptr);
-        }
-    }
-
     sptr<RSScreenManagerAgent> screenManagerAgent = new RSScreenManagerAgent(screenManager_);
     sptr<RSRenderServiceAgent> renderServiceAgent = sptr<RSRenderServiceAgent>::MakeSptr(*this);
     sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
         sptr<RSRenderProcessManagerAgent>::MakeSptr(renderProcessManager_);
-    sptr<RSIClientToServiceConnection> newConn(new RSClientToServiceConnection(remotePid,
-        renderServiceAgent,
-        renderProcessManagerAgent,
-        screenManagerAgent,
-        tokenObj,
-        vsyncManager_->GetVsyncManagerAgent(),
-        needRefresh));
+    sptr<RSIClientToServiceConnection> newConn(new RSClientToServiceConnection(remotePid, renderServiceAgent,
+        renderProcessManagerAgent, screenManagerAgent, tokenObj, vsyncManager_->GetVsyncManagerAgent(), needRefresh));
     sptr<RSRenderPipelineAgent> renderPipelineAgent = new RSRenderPipelineAgent(renderPipeline_);
     sptr<RSIClientToRenderConnection> newRenderConn(
         new RSClientToRenderConnection(remotePid, renderPipelineAgent, tokenObj, needRefresh));
@@ -353,37 +327,64 @@ std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>>
     }
 
     auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(remotePid);
-
-    handler->SetActiveConnectionCheckCallback(
-        [this](pid_t pid) -> bool {
-            std::lock_guard<std::mutex> lock(this->mutex_);
-            auto countIter = this->pidConnectionCounts_.find(pid);
-            return countIter != this->pidConnectionCounts_.end() && countIter->second > 1;
-        });
+    handler->SetActiveConnectionCheckCallback([this](pid_t pid) -> bool {
+        std::lock_guard<std::mutex> lock(this->mutex_);
+        auto countIter = this->pidConnectionCounts_.find(pid);
+        return countIter != this->pidConnectionCounts_.end() && countIter->second > 1;
+    });
 
     auto serviceConn = static_cast<RSClientToServiceConnection*>(newConn.GetRefPtr());
     serviceConn->SetDelayedResourceHandler(handler);
     auto renderConn = static_cast<RSClientToRenderConnection*>(newRenderConn.GetRefPtr());
     renderConn->SetDelayedResourceHandler(handler);
+    return { newConn, newRenderConn };
+}
 
-    ConnectionEntry tmp;
-    std::unique_lock<std::mutex> lock(mutex_);
-    // if connections_ has the same token one, replace it.
-    auto it = connections_.find(tokenObj);
-    bool isReplacement = (it != connections_.end());
-    if (isReplacement) {
-        tmp = it->second;
-    } else if (pidConnectionCounts_[remotePid] >= MAX_CONNECTION_COUNT_PER_PID) {
-        // Re-check under lock: a concurrent request may have hit the cap meanwhile.
-        RS_LOGE("CreateConnection rejected: connection count for pid[%{public}d] reaches limit %{public}u",
-            remotePid, MAX_CONNECTION_COUNT_PER_PID);
-        lock.unlock();
+std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>> RSRenderService::CreateConnection(
+    const sptr<RSIConnectionToken>& token, bool needRefresh)
+{
+    if (!token) {
+        RS_LOGE("CreateConnection failed, mainThread or token is nullptr");
         return std::make_pair(nullptr, nullptr);
     }
-    connections_[tokenObj] = {newConn, newRenderConn, remotePid};
-    if (!isReplacement) {
-        pidConnectionCounts_[remotePid]++;
+    pid_t remotePid = GetCallingPid();
+    RS_PROFILER_ON_CREATE_CONNECTION(remotePid);
+
+    auto tokenObj = token->AsObject();
+    // Only one creator may construct and insert a connection at a time. This avoids constructing a duplicate
+    // whose destructor could clean resources belonging to the already-published connection for the same pid.
+    std::lock_guard<std::mutex> createLock(connectionCreateMutex_);
+    {
+        std::unique_lock<std::mutex> lock(mutex_);
+        auto it = connections_.find(tokenObj);
+        if (it != connections_.end()) {
+            const auto& entry = it->second;
+            if (entry.remotePid != remotePid) {
+                RS_LOGE("CreateConnection rejected: token belongs to pid[%{public}d], caller pid[%{public}d]",
+                    entry.remotePid, remotePid);
+                return std::make_pair(nullptr, nullptr);
+            }
+            // Reuse is idempotent: needRefresh is a creation-time option and must not add recipients again.
+            return std::make_pair(entry.serviceConn, entry.renderConn);
+        }
+        if (pidConnectionCounts_[remotePid] >= MAX_CONNECTION_COUNT_PER_PID) {
+            RS_LOGE("CreateConnection rejected: connection count for pid[%{public}d] reaches limit %{public}u",
+                remotePid, MAX_CONNECTION_COUNT_PER_PID);
+            return std::make_pair(nullptr, nullptr);
+        }
     }
+
+    auto [newConn, newRenderConn] = CreateNewConnection(tokenObj, remotePid, needRefresh);
+
+    std::unique_lock<std::mutex> lock(mutex_);
+    // connectionCreateMutex_ prevents another creator from inserting the same token while construction is outside
+    // mutex_. Only CreateConnection inserts entries, so emplace must succeed without replacing a live connection.
+    auto inserted = connections_.emplace(tokenObj, ConnectionEntry { newConn, newRenderConn, remotePid }).second;
+    if (!inserted) {
+        RS_LOGE("CreateConnection failed: token was unexpectedly inserted during construction");
+        return std::make_pair(nullptr, nullptr);
+    }
+    pidConnectionCounts_[remotePid]++;
     lock.unlock();
     return std::make_pair(newConn, newRenderConn);
 }

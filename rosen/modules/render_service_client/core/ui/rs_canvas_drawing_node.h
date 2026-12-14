@@ -143,6 +143,10 @@ public:
     void OnSurfaceBufferChanged(sptr<SurfaceBuffer> buffer, uint32_t resetSurfaceIndex);
 #endif
 
+#ifdef RS_MODIFIERS_DRAW_ENABLE
+    void SetRSUIContext(std::shared_ptr<RSUIContext> rsUIContext) override;
+#endif
+
 protected:
     RSCanvasDrawingNode(
         bool isRenderServiceNode, bool isTextureExportNode = false, std::shared_ptr<RSUIContext> rsUIContext = nullptr);

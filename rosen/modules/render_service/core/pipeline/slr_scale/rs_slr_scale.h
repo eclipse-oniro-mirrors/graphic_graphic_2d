@@ -52,7 +52,7 @@ public:
     {
         return scaleMatrix_;
     }
-    
+
     int GetKernelSize() const
     {
         return kernelSize_;

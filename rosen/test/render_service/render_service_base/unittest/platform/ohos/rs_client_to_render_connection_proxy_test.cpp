@@ -83,7 +83,7 @@ void RSClientToRenderConnectionProxyTest::TearDownTestCase() {}
 void RSClientToRenderConnectionProxyTest::SetUp() {}
 void RSClientToRenderConnectionProxyTest::TearDown() {}
 // Add test function forward declaration
-void WaitNeedRegisterTypefaceReply(uint8_t rspRpc, int& retryCount);
+bool WaitNeedRegisterTypefaceReply(uint8_t rspRpc, int& retryCount);
 
 class IRemoteObjectMock : public IRemoteObject {
 public:

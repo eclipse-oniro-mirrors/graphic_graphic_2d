@@ -17,6 +17,7 @@
 #define RENDER_SERVICE_BASE_RENDER_RENDER_RS_TYPEFACE_CACHE_H
 
 #include <cstdint>
+#include <chrono>
 #include <unordered_map>
 #include <list>
 #include <unordered_set>
@@ -87,6 +88,15 @@ public:
     };
     void Dump(DfxString& log) const;
 
+    // Entry of the concurrent-registration wait queue. A hash is enqueued by the first caller that
+    // needs to register it; later callers wait (REGISTERING) until the registrant publishes the
+    // typeface or the entry times out. startTime is the enqueue time and is never refreshed, so a
+    // stalled registrant cannot keep the entry alive by attracting new waiters.
+    struct TypefaceQueueEntry {
+        std::unordered_set<uint64_t> waiters;
+        std::chrono::steady_clock::time_point startTime;
+    };
+
 private:
     bool AddIfFound(uint64_t uniqueId, uint32_t hash);
     void RemoveHashMap(pid_t pid, std::unordered_map<uint64_t, TypefaceTuple>& typefaceHashMap,
@@ -95,10 +105,25 @@ private:
     // Returns true if a new entry with this base hash may be committed under the per-pid and
     // global base caps. A variation that shares an already-held base is always allowed.
     bool CanAddEntry(pid_t pid, uint32_t baseHash) const;
-    // Inserts the uniqueId->hash mapping and updates per-pid base accounting. The global
+    // Returns true if one more uniqueId mapping may be committed for this pid. The distinct-base
+    // caps cannot bound these mappings: the NEED_REGISTER_TYPEFACE dedup path adds a mapping for
+    // every client-chosen uniqueId, and a variation adds a mapping while sharing its base quota.
+    bool CanAddHashCodeEntry(pid_t pid) const;
+    // Inserts the uniqueId->hash mapping and updates per-pid base/entry accounting. The global
     // distinct-base count is typefaceBaseHashMap_.size(), maintained with the typeface data.
     void CommitHashCodeEntry(uint64_t uniqueId, uint64_t fullHash);
     void DecPidBaseRef(pid_t pid, uint32_t baseHash);
+    void DecPidEntryCount(pid_t pid);
+    // Releases the fullHash entry a replaced uniqueId used to point at: drops its per-pid base ref
+    // and its entry reference. The uniqueId mapping itself has already been dropped by the caller.
+    // Assumes mapMutex_ is held.
+    void ReleaseStaleMapping(uint64_t uniqueId, uint64_t staleHash);
+    // Helpers for UpdateDrawingTypefaceRef. Both assume mapMutex_ is held and that fullHash is not
+    // yet cached; they attach the caller's uniqueId to the entry (existing or freshly cloned).
+    std::shared_ptr<Drawing::Typeface> AttachCachedEntry(uint64_t uniqueId, uint64_t fullHash,
+        TypefaceTuple& entry, bool replacesMapping, uint64_t staleHash);
+    std::shared_ptr<Drawing::Typeface> CloneAndCacheEntry(Drawing::SharedTypeface& sharedTypeface,
+        uint64_t fullHash, bool replacesMapping, uint64_t staleHash);
     // Attaches uniqueId to an already-cached fullHash: bumps the refcount on a dedup, or re-keys
     // under uniqueId on a 32-bit hash collision. Returns true if an existing entry was attached;
     // false when fullHash is not cached (caller inserts a new entry). Assumes mapMutex_ is held.
@@ -123,10 +148,13 @@ private:
     // so they share quota and count once. The per-pid distinct-base count is the inner map's
     // size(); the global distinct-base count is typefaceBaseHashMap_.size(). Guarded by mapMutex_.
     std::unordered_map<pid_t, std::unordered_map<uint32_t, uint32_t>> pidBaseMap_;
+    // Per-pid count of uniqueId mappings (typefaceHashCode_ entries), kept in step with
+    // CommitHashCodeEntry and the two removal paths. Guarded by mapMutex_.
+    std::unordered_map<pid_t, size_t> pidEntryCount_;
 
     mutable std::mutex listMutex_;
     std::list<RSTypefaceRef> delayDestroyTypefaces_;
-    std::unordered_map<uint32_t, std::unordered_set<uint64_t>> typefaceHashQueue_;
+    std::unordered_map<uint32_t, TypefaceQueueEntry> typefaceHashQueue_;
     size_t generalTypefaceTotalCpuMemory_ = 0;
 };
 } // namespace Rosen

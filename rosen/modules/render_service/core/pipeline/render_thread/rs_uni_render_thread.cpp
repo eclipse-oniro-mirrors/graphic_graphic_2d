@@ -195,6 +195,10 @@ void RSUniRenderThread::InitGrContext()
         return;
     }
     uniRenderEngine_->Init();
+#if (defined RS_ENABLE_VK)
+    RsVulkanContext::Get(RenderEngineType::PROTECTED_REDRAW);
+    RsVulkanContext::Get(RenderEngineType::UNPROTECTED_REDRAW);
+#endif
 #if (defined(RS_ENABLE_EGLIMAGE) && defined(RS_ENABLE_GPU)) || defined(RS_ENABLE_VK)
     uniRenderEngine_->SetVKImageCacheMapSize(90); // 90 : cache size
 #endif
@@ -787,6 +791,18 @@ std::shared_ptr<Drawing::Image> RSUniRenderThread::GetWatermarkImg()
 {
     auto& renderThreadParams = GetRSRenderThreadParams();
     return renderThreadParams ? renderThreadParams->GetWatermarkImg() : nullptr;
+}
+
+uint32_t RSUniRenderThread::GetWatermarkRowCount() const
+{
+    auto& renderThreadParams = GetRSRenderThreadParams();
+    return renderThreadParams ? renderThreadParams->GetWatermarkRowCount() : 0;
+}
+
+uint32_t RSUniRenderThread::GetWatermarkColCount() const
+{
+    auto& renderThreadParams = GetRSRenderThreadParams();
+    return renderThreadParams ? renderThreadParams->GetWatermarkColCount() : 0;
 }
 
 bool RSUniRenderThread::GetWatermarkFlag() const

@@ -17,6 +17,8 @@
 
 #ifdef RS_MODIFIERS_DRAW_ENABLE
 #include "modifier_render_thread/rs_canvas_modifiers_draw_agent.h"
+#include "image/gpu_context.h"
+#include "platform/drawing/rs_surface.h"
 #endif
 #include "modifier_ng/rs_render_modifier_ng.h"
 #include "ui/rs_canvas_drawing_node.h"
@@ -570,6 +572,63 @@ HWTEST_F(RSCanvasDrawingNodeTest, ResetSurface_ForceDisableDmaPreAllocateTest, T
 #endif
 
 #ifdef RS_MODIFIERS_DRAW_ENABLE
+// Minimal RSSurface stub for unit tests. All methods are no-ops; SetRenderContext
+// records the rebinding count so tests can verify surface rebind across draw threads.
+class RSSurfaceStubForTest : public RSSurface {
+public:
+    RSSurfaceStubForTest() = default;
+    ~RSSurfaceStubForTest() override = default;
+
+    bool IsValid() const override
+    {
+        return true;
+    }
+
+    void SetUiTimeStamp(const std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override {}
+
+    std::unique_ptr<RSSurfaceFrame> RequestFrame(int32_t width, int32_t height, uint64_t uiTimestamp = 0,
+        bool useAFBC = true, bool isProtected = false) override
+    {
+        return nullptr;
+    }
+
+    bool FlushFrame(std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override
+    {
+        return false;
+    }
+
+    std::shared_ptr<RenderContext> GetRenderContext() override
+    {
+        return renderContext_;
+    }
+
+    void SetRenderContext(std::shared_ptr<RenderContext> context) override
+    {
+        renderContext_ = context;
+        setRenderContextCount_++;
+    }
+
+    GraphicColorGamut GetColorSpace() const override
+    {
+        return GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB;
+    }
+
+    void SetColorSpace(GraphicColorGamut colorSpace) override {}
+
+    uint32_t GetQueueSize() const override
+    {
+        return 0;
+    }
+
+    void ClearBuffer() override {}
+
+    void ClearAllBuffer() override {}
+
+    void ResetBufferAge() override {}
+
+    int setRenderContextCount_ = 0;
+};
+
 /**
  * @tc.name: RenderInClientTest001
  * @tc.desc: Test RenderInClient with null drawCmdList
@@ -922,6 +981,128 @@ HWTEST_F(RSCanvasDrawingNodeTest, Create_SceneBoardDisablesHybridEnabled, TestSi
     RSCanvasDrawingNode::preAllocateDmaCcm_ = savedDma;
     RSUIContextManager::MutableInstance().DestroyContext(ctx->GetToken());
     EXPECT_FALSE(hybridEnabled);
+}
+
+namespace {
+constexpr uint64_t TEST_CONTEXT_TOKEN_SOURCE = 0x20261210;
+constexpr uint64_t TEST_CONTEXT_TOKEN_TARGET = 0x20261211;
+
+// Build an RSUIContext outside of the manager so multiple distinct contexts can coexist.
+std::shared_ptr<RSUIContext> CreateLocalRSUIContext(uint64_t token)
+{
+    sptr<IRemoteObject> emptyRemote = nullptr;
+    return std::make_shared<RSUIContext>(token, emptyRemote);
+}
+} // namespace
+
+/**
+ * @tc.name: SetRSUIContext_001_OldContextWithoutAgent
+ * @tc.desc: Test SetRSUIContext early-returns when the old context has no draw agent
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasDrawingNodeTest, SetRSUIContext_001_OldContextWithoutAgent, TestSize.Level1)
+{
+    RSCanvasDrawingNode::preAllocateDmaCcm_ = false;
+    // node without context: no old agent, early return after the base class assignment
+    auto node = RSCanvasDrawingNode::Create(true, true);
+    ASSERT_NE(node, nullptr);
+    auto newContext = CreateLocalRSUIContext(TEST_CONTEXT_TOKEN_TARGET);
+    ASSERT_NE(newContext, nullptr);
+
+    node->SetRSUIContext(newContext);
+
+    EXPECT_EQ(node->GetRSUIContext(), newContext);
+    // early return: no agent may be lazily created on the new context
+    EXPECT_EQ(newContext->GetCanvasModifiersDrawAgent(), nullptr);
+}
+
+/**
+ * @tc.name: SetRSUIContext_002_SameContext
+ * @tc.desc: Test SetRSUIContext early-returns when new context equals the old one
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasDrawingNodeTest, SetRSUIContext_002_SameContext, TestSize.Level1)
+{
+    RSCanvasDrawingNode::preAllocateDmaCcm_ = false;
+    auto context = CreateLocalRSUIContext(TEST_CONTEXT_TOKEN_SOURCE);
+    ASSERT_NE(context, nullptr);
+    auto node = RSCanvasDrawingNode::Create(true, true, context);
+    ASSERT_NE(node, nullptr);
+    auto savedAgent = context->GetCanvasModifiersDrawAgent(true);
+    ASSERT_NE(savedAgent, nullptr);
+
+    node->SetRSUIContext(context);
+
+    EXPECT_EQ(node->GetRSUIContext(), context);
+    // same context: no drawable move, agent untouched
+    EXPECT_EQ(context->GetCanvasModifiersDrawAgent(), savedAgent);
+    EXPECT_TRUE(savedAgent->canvasModifiersDraw_->drawableMap_.empty());
+    savedAgent->canvasModifiersDraw_->Destroy();
+}
+
+/**
+ * @tc.name: SetRSUIContext_003_NullNewContext
+ * @tc.desc: Test SetRSUIContext ignores a null new context
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasDrawingNodeTest, SetRSUIContext_003_NullNewContext, TestSize.Level1)
+{
+    RSCanvasDrawingNode::preAllocateDmaCcm_ = false;
+    auto context = CreateLocalRSUIContext(TEST_CONTEXT_TOKEN_SOURCE);
+    ASSERT_NE(context, nullptr);
+    auto node = RSCanvasDrawingNode::Create(true, true, context);
+    ASSERT_NE(node, nullptr);
+    auto agent = context->GetCanvasModifiersDrawAgent(true);
+    ASSERT_NE(agent, nullptr);
+
+    node->SetRSUIContext(nullptr);
+
+    // base class rejects null: node keeps the old context, no migration attempted
+    EXPECT_EQ(node->GetRSUIContext(), context);
+    EXPECT_TRUE(agent->canvasModifiersDraw_->drawableMap_.empty());
+    agent->canvasModifiersDraw_->Destroy();
+}
+
+/**
+ * @tc.name: SetRSUIContext_004_MigratesDrawableToNewContext
+ * @tc.desc: Test SetRSUIContext moves the drawable from old context agent to the new one
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasDrawingNodeTest, SetRSUIContext_004_MigratesDrawableToNewContext, TestSize.Level1)
+{
+    RSCanvasDrawingNode::preAllocateDmaCcm_ = false;
+    auto oldContext = CreateLocalRSUIContext(TEST_CONTEXT_TOKEN_SOURCE);
+    auto newContext = CreateLocalRSUIContext(TEST_CONTEXT_TOKEN_TARGET);
+    ASSERT_NE(oldContext, nullptr);
+    ASSERT_NE(newContext, nullptr);
+    auto node = RSCanvasDrawingNode::Create(true, true, oldContext);
+    ASSERT_NE(node, nullptr);
+    auto oldAgent = oldContext->GetCanvasModifiersDrawAgent(true);
+    ASSERT_NE(oldAgent, nullptr);
+    // seed a drawable for this node on the old context's draw, as a real draw thread would
+    auto stub = std::make_shared<RSSurfaceStubForTest>();
+    auto& drawable = oldAgent->canvasModifiersDraw_->drawableMap_[node->GetId()];
+    drawable.nodeId_ = node->GetId();
+    drawable.hasDrawn_ = false;
+    drawable.bufferDirty_ = false;
+    drawable.producerSurface_ = stub;
+    auto newAgent = newContext->GetCanvasModifiersDrawAgent(true);
+    ASSERT_NE(newAgent, nullptr);
+    // inert GPUContext placeholder so the target attach guard passes
+    newAgent->canvasModifiersDraw_->canvasModifiersContext_->gpuContext_ =
+        std::make_shared<Drawing::GPUContext>();
+
+    node->SetRSUIContext(newContext);
+
+    EXPECT_EQ(node->GetRSUIContext(), newContext);
+    // the drawable left the old context and arrived at the new context with its surface
+    EXPECT_TRUE(oldAgent->canvasModifiersDraw_->drawableMap_.empty());
+    auto& newMap = newAgent->canvasModifiersDraw_->drawableMap_;
+    ASSERT_EQ(newMap.size(), 1u);
+    EXPECT_EQ(newMap[node->GetId()].producerSurface_, stub);
+    EXPECT_EQ(stub->setRenderContextCount_, 1);
+    oldAgent->canvasModifiersDraw_->Destroy();
+    newAgent->canvasModifiersDraw_->Destroy();
 }
 #endif
 } // namespace OHOS::Rosen

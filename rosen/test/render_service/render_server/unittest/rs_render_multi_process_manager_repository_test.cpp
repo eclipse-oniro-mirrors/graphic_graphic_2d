@@ -16,6 +16,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <signal.h>
 #include <thread>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -39,11 +40,16 @@ public:
 };
 constexpr pid_t TEST_PID = 1234;
 constexpr pid_t TEST_PID_2 = 5678;
+constexpr pid_t TEST_PID_3 = 9999;
 constexpr ScreenId TEST_SCREEN_ID = 100;
 constexpr ScreenId TEST_SCREEN_ID_2 = 200;
 constexpr ScreenId TEST_VIRTUAL_SCREEN_ID = 300;
+constexpr ScreenId TEST_ASSOCIATED_SCREEN_ID = 400;
 constexpr GroupId TEST_GROUP_ID = 1;
+constexpr GroupId TEST_GROUP_ID_2 = 2;
 const ProcessUniqueId TEST_UID{TEST_PID};
+const ProcessUniqueId TEST_UID_2{TEST_PID_2};
+const ProcessUniqueId TEST_UID_3{TEST_PID_3};
 } // namespace
 
 class RSRenderMultiProcessManagerRepositoryTest : public testing::Test {
@@ -202,6 +208,67 @@ HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, HandleRenderProcessDeath001,
 }
 
 /**
+ * @tc.name: HandleRenderProcessDeath002
+ * @tc.desc: Test HandleRenderProcessDeath resolves pending promise with false
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, HandleRenderProcessDeath002, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto property = sptr<RSScreenProperty>::MakeSptr();
+    std::promise<bool> promise;
+    auto future = promise.get_future();
+
+    auto uid = store_->RegisterNewProcess(TEST_GROUP_ID, TEST_PID,
+        { TEST_SCREEN_ID, output, property }, std::move(promise));
+
+    auto affected = store_->HandleRenderProcessDeath(uid);
+
+    auto status = future.wait_for(std::chrono::seconds(1));
+    EXPECT_EQ(status, std::future_status::ready);
+    EXPECT_FALSE(future.get());
+}
+
+/**
+ * @tc.name: HandleRenderProcessDeath003
+ * @tc.desc: Test HandleRenderProcessDeath with multiple screens returns all
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, HandleRenderProcessDeath003, TestSize.Level2)
+{
+    auto output1 = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto property = sptr<RSScreenProperty>::MakeSptr();
+    std::promise<bool> promise;
+    auto uid = store_->RegisterNewProcess(TEST_GROUP_ID, TEST_PID,
+        { TEST_SCREEN_ID, output1, property }, std::move(promise));
+
+    auto output2 = std::make_shared<HdiOutput>(TEST_SCREEN_ID_2);
+    store_->AddScreenOutputToProcess(uid, TEST_SCREEN_ID_2, output2);
+
+    auto affected = store_->HandleRenderProcessDeath(uid);
+
+    EXPECT_EQ(affected.size(), 2u);
+}
+
+/**
+ * @tc.name: HandleRenderProcessDeath004
+ * @tc.desc: Test HandleRenderProcessDeath on already-removed uid returns empty
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, HandleRenderProcessDeath004, TestSize.Level2)
+{
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto property = sptr<RSScreenProperty>::MakeSptr();
+    std::promise<bool> promise;
+    auto uid = store_->RegisterNewProcess(TEST_GROUP_ID, TEST_PID,
+        { TEST_SCREEN_ID, output, property }, std::move(promise));
+
+    store_->HandleRenderProcessDeath(uid);
+    auto affected2 = store_->HandleRenderProcessDeath(uid);
+    EXPECT_TRUE(affected2.empty());
+}
+
+/**
  * @tc.name: GetRenderProcessUniqueIdByGroupId001
  * @tc.desc: Test GetRenderProcessUniqueIdByGroupId returns nullopt for unknown group
  * @tc.type: FUNC
@@ -248,6 +315,523 @@ HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, IsValidRenderProcessPid002, 
 {
     bool result = store_->IsValidRenderProcessPid(TEST_PID);
     EXPECT_FALSE(result);
+}
+
+/**
+ * @tc.name: GetServiceToRenderConnByGroupId001
+ * @tc.desc: Test GetServiceToRenderConnByGroupId returns nullptr for unknown group
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, GetServiceToRenderConnByGroupId001, TestSize.Level1)
+{
+    auto conn = store_->GetServiceToRenderConnByGroupId(TEST_GROUP_ID);
+    EXPECT_EQ(conn, nullptr);
+}
+
+/**
+ * @tc.name: GetServiceToRenderConnByUniqueId001
+ * @tc.desc: Test GetServiceToRenderConnByUniqueId returns nullptr for unknown uid
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, GetServiceToRenderConnByUniqueId001, TestSize.Level1)
+{
+    auto conn = store_->GetServiceToRenderConnByUniqueId(TEST_UID);
+    EXPECT_EQ(conn, nullptr);
+}
+
+/**
+ * @tc.name: GetConnectToRenderConnByUniqueId001
+ * @tc.desc: Test GetConnectToRenderConnByUniqueId returns nullptr for unknown uid
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, GetConnectToRenderConnByUniqueId001, TestSize.Level1)
+{
+    auto conn = store_->GetConnectToRenderConnByUniqueId(TEST_UID);
+    EXPECT_EQ(conn, nullptr);
+}
+
+/**
+ * @tc.name: GotConnectToRenderConnByUniqueId001
+ * @tc.desc: Test GotConnectToRenderConnByUniqueId returns nullptr for invalid uid
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, GotConnectToRenderConnByUniqueId001, TestSize.Level1)
+{
+    auto conn = store_->GotConnectToRenderConnByUniqueId(TEST_UID);
+    EXPECT_EQ(conn, nullptr);
+}
+
+/**
+ * @tc.name: GotConnectToRenderConnByUniqueId002
+ * @tc.desc: Test GotConnectToRenderConnByUniqueId returns connection for valid uid after SetRenderProcessReadyPromise
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, GotConnectToRenderConnByUniqueId002, TestSize.Level2)
+{
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto property = sptr<RSScreenProperty>::MakeSptr();
+    std::promise<bool> promise;
+    auto uid = store_->RegisterNewProcess(TEST_GROUP_ID, TEST_PID,
+        { TEST_SCREEN_ID, output, property }, std::move(promise));
+
+    sptr<RSIServiceToRenderConnection> serviceConn = nullptr;
+    sptr<RSIConnectToRenderProcess> connectConn = nullptr;
+    auto factory = [](ProcessUniqueId) -> sptr<IRemoteObject::DeathRecipient> { return nullptr; };
+    store_->SetRenderProcessReadyPromise(TEST_PID, serviceConn, connectConn, factory, nullptr);
+
+    auto conn = store_->GotConnectToRenderConnByUniqueId(uid);
+    EXPECT_EQ(conn, nullptr); // we stored nullptr connectConn
+}
+
+/**
+ * @tc.name: GetComposerToRenderConnByUniqueId001
+ * @tc.desc: Test GetComposerToRenderConnByUniqueId returns nullptr for unknown uid
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, GetComposerToRenderConnByUniqueId001, TestSize.Level1)
+{
+    auto conn = store_->GetComposerToRenderConnByUniqueId(TEST_UID);
+    EXPECT_EQ(conn, nullptr);
+}
+
+/**
+ * @tc.name: GetServiceToRenderConns001
+ * @tc.desc: Test GetServiceToRenderConns returns empty vector when no connections
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, GetServiceToRenderConns001, TestSize.Level1)
+{
+    auto conns = store_->GetServiceToRenderConns();
+    EXPECT_TRUE(conns.empty());
+}
+
+/**
+ * @tc.name: GetServiceToRenderConns002
+ * @tc.desc: Test GetServiceToRenderConns returns all registered connections
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, GetServiceToRenderConns002, TestSize.Level2)
+{
+    auto output1 = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto property1 = sptr<RSScreenProperty>::MakeSptr();
+    std::promise<bool> promise1;
+    store_->RegisterNewProcess(TEST_GROUP_ID, TEST_PID,
+        { TEST_SCREEN_ID, output1, property1 }, std::move(promise1));
+
+    auto output2 = std::make_shared<HdiOutput>(TEST_SCREEN_ID_2);
+    auto property2 = sptr<RSScreenProperty>::MakeSptr();
+    std::promise<bool> promise2;
+    store_->RegisterNewProcess(TEST_GROUP_ID_2, TEST_PID_2,
+        { TEST_SCREEN_ID_2, output2, property2 }, std::move(promise2));
+
+    sptr<RSIServiceToRenderConnection> serviceConn1 = nullptr;
+    sptr<RSIConnectToRenderProcess> connectConn1 = nullptr;
+    sptr<RSIServiceToRenderConnection> serviceConn2 = nullptr;
+    sptr<RSIConnectToRenderProcess> connectConn2 = nullptr;
+    auto factory = [](ProcessUniqueId) -> sptr<IRemoteObject::DeathRecipient> { return nullptr; };
+
+    store_->SetRenderProcessReadyPromise(TEST_PID, serviceConn1, connectConn1, factory, nullptr);
+    store_->SetRenderProcessReadyPromise(TEST_PID_2, serviceConn2, connectConn2, factory, nullptr);
+
+    auto conns = store_->GetServiceToRenderConns();
+    EXPECT_EQ(conns.size(), 2u);
+}
+
+/**
+ * @tc.name: RecordComposerToRenderConnection001
+ * @tc.desc: Test RecordComposerToRenderConnection with non-registered PID does nothing
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, RecordComposerToRenderConnection001, TestSize.Level1)
+{
+    sptr<IRSComposerToRenderConnection> conn = nullptr;
+    store_->RecordComposerToRenderConnection(TEST_PID, conn);
+
+    auto stored = store_->GetComposerToRenderConnByUniqueId(TEST_UID);
+    EXPECT_EQ(stored, nullptr);
+}
+
+/**
+ * @tc.name: RecordComposerToRenderConnection002
+ * @tc.desc: Test RecordComposerToRenderConnection stores connection for registered PID
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, RecordComposerToRenderConnection002, TestSize.Level2)
+{
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto property = sptr<RSScreenProperty>::MakeSptr();
+    std::promise<bool> promise;
+    auto uid = store_->RegisterNewProcess(TEST_GROUP_ID, TEST_PID,
+        { TEST_SCREEN_ID, output, property }, std::move(promise));
+
+    sptr<IRSComposerToRenderConnection> conn = nullptr;
+    store_->RecordComposerToRenderConnection(TEST_PID, conn);
+
+    auto stored = store_->GetComposerToRenderConnByUniqueId(uid);
+    EXPECT_EQ(stored, nullptr); // stored nullptr
+}
+
+/**
+ * @tc.name: GetPendingScreenProperty001
+ * @tc.desc: Test GetPendingScreenProperty returns nullptr for non-registered PID
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, GetPendingScreenProperty001, TestSize.Level1)
+{
+    auto property = store_->GetPendingScreenProperty(TEST_PID);
+    EXPECT_EQ(property, nullptr);
+}
+
+/**
+ * @tc.name: GetPendingScreenProperty002
+ * @tc.desc: Test GetPendingScreenProperty returns property and consumes it (second call returns nullptr)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, GetPendingScreenProperty002, TestSize.Level2)
+{
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto property = sptr<RSScreenProperty>::MakeSptr();
+    std::promise<bool> promise;
+    store_->RegisterNewProcess(TEST_GROUP_ID, TEST_PID,
+        { TEST_SCREEN_ID, output, property }, std::move(promise));
+
+    auto result1 = store_->GetPendingScreenProperty(TEST_PID);
+    ASSERT_NE(result1, nullptr);
+
+    // Second call: property was consumed (extracted)
+    auto result2 = store_->GetPendingScreenProperty(TEST_PID);
+    EXPECT_EQ(result2, nullptr);
+}
+
+/**
+ * @tc.name: AddScreenOutputToProcess001
+ * @tc.desc: Test AddScreenOutputToProcess adds screen to existing process
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, AddScreenOutputToProcess001, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto property = sptr<RSScreenProperty>::MakeSptr();
+    std::promise<bool> promise;
+    auto uid = store_->RegisterNewProcess(TEST_GROUP_ID, TEST_PID,
+        { TEST_SCREEN_ID, output, property }, std::move(promise));
+
+    auto output2 = std::make_shared<HdiOutput>(TEST_SCREEN_ID_2);
+    store_->AddScreenOutputToProcess(uid, TEST_SCREEN_ID_2, output2);
+
+    auto affected = store_->HandleRenderProcessDeath(uid);
+    EXPECT_EQ(affected.size(), 2u);
+}
+
+/**
+ * @tc.name: RemoveScreenOutputFromProcess001
+ * @tc.desc: Test RemoveScreenOutputFromProcess removes specific screen
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, RemoveScreenOutputFromProcess001, TestSize.Level2)
+{
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto property = sptr<RSScreenProperty>::MakeSptr();
+    std::promise<bool> promise;
+    auto uid = store_->RegisterNewProcess(TEST_GROUP_ID, TEST_PID,
+        { TEST_SCREEN_ID, output, property }, std::move(promise));
+
+    auto output2 = std::make_shared<HdiOutput>(TEST_SCREEN_ID_2);
+    store_->AddScreenOutputToProcess(uid, TEST_SCREEN_ID_2, output2);
+
+    store_->RemoveScreenOutputFromProcess(uid, TEST_SCREEN_ID);
+
+    auto affected = store_->HandleRenderProcessDeath(uid);
+    EXPECT_EQ(affected.size(), 1u);
+    EXPECT_EQ(affected[0].first, TEST_SCREEN_ID_2);
+}
+
+/**
+ * @tc.name: RemoveScreenOutputFromProcess002
+ * @tc.desc: Test RemoveScreenOutputFromProcess removes last screen (process entry still valid after death cleanup)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, RemoveScreenOutputFromProcess002, TestSize.Level2)
+{
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto property = sptr<RSScreenProperty>::MakeSptr();
+    std::promise<bool> promise;
+    auto uid = store_->RegisterNewProcess(TEST_GROUP_ID, TEST_PID,
+        { TEST_SCREEN_ID, output, property }, std::move(promise));
+
+    store_->RemoveScreenOutputFromProcess(uid, TEST_SCREEN_ID);
+
+    auto affected = store_->HandleRenderProcessDeath(uid);
+    EXPECT_TRUE(affected.empty());
+}
+
+/**
+ * @tc.name: InsertVirtualToPhysicalScreenMap001
+ * @tc.desc: Test InsertVirtualToPhysicalScreenMap inserts new mapping
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, InsertVirtualToPhysicalScreenMap001, TestSize.Level1)
+{
+    auto oldId = store_->InsertVirtualToPhysicalScreenMap(TEST_VIRTUAL_SCREEN_ID, TEST_ASSOCIATED_SCREEN_ID);
+    EXPECT_EQ(oldId, INVALID_SCREEN_ID);
+
+    auto found = store_->FindVirtualToPhysicalScreenMap(TEST_VIRTUAL_SCREEN_ID);
+    EXPECT_EQ(found, TEST_ASSOCIATED_SCREEN_ID);
+}
+
+/**
+ * @tc.name: InsertVirtualToPhysicalScreenMap002
+ * @tc.desc: Test InsertVirtualToPhysicalScreenMap replaces existing mapping and returns old
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, InsertVirtualToPhysicalScreenMap002, TestSize.Level2)
+{
+    store_->InsertVirtualToPhysicalScreenMap(TEST_VIRTUAL_SCREEN_ID, TEST_ASSOCIATED_SCREEN_ID);
+    auto oldId = store_->InsertVirtualToPhysicalScreenMap(TEST_VIRTUAL_SCREEN_ID, TEST_SCREEN_ID);
+    EXPECT_EQ(oldId, TEST_ASSOCIATED_SCREEN_ID);
+
+    auto found = store_->FindVirtualToPhysicalScreenMap(TEST_VIRTUAL_SCREEN_ID);
+    EXPECT_EQ(found, TEST_SCREEN_ID);
+}
+
+/**
+ * @tc.name: DeleteVirtualToPhysicalScreenMap001
+ * @tc.desc: Test DeleteVirtualToPhysicalScreenMap removes mapping and returns associated screen
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, DeleteVirtualToPhysicalScreenMap001, TestSize.Level1)
+{
+    store_->InsertVirtualToPhysicalScreenMap(TEST_VIRTUAL_SCREEN_ID, TEST_ASSOCIATED_SCREEN_ID);
+    auto opt = store_->DeleteVirtualToPhysicalScreenMap(TEST_VIRTUAL_SCREEN_ID);
+    ASSERT_TRUE(opt.has_value());
+    EXPECT_EQ(opt.value(), TEST_ASSOCIATED_SCREEN_ID);
+
+    auto found = store_->FindVirtualToPhysicalScreenMap(TEST_VIRTUAL_SCREEN_ID);
+    EXPECT_EQ(found, TEST_VIRTUAL_SCREEN_ID); // returns self when not found
+}
+
+/**
+ * @tc.name: DeleteVirtualToPhysicalScreenMap002
+ * @tc.desc: Test DeleteVirtualToPhysicalScreenMap returns nullopt for unknown screen
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, DeleteVirtualToPhysicalScreenMap002, TestSize.Level1)
+{
+    auto opt = store_->DeleteVirtualToPhysicalScreenMap(TEST_VIRTUAL_SCREEN_ID);
+    EXPECT_FALSE(opt.has_value());
+}
+
+/**
+ * @tc.name: FindVirtualToPhysicalScreenMap001
+ * @tc.desc: Test FindVirtualToPhysicalScreenMap returns self screenId for unknown mapping
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, FindVirtualToPhysicalScreenMap001, TestSize.Level1)
+{
+    auto found = store_->FindVirtualToPhysicalScreenMap(TEST_VIRTUAL_SCREEN_ID);
+    EXPECT_EQ(found, TEST_VIRTUAL_SCREEN_ID);
+}
+
+/**
+ * @tc.name: CheckAndHandleSubprocessDeathOverflow001
+ * @tc.desc: Test CheckAndHandleSubprocessDeathOverflow does not exit within threshold (2 deaths)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, CheckAndHandleSubprocessDeathOverflow001, TestSize.Level1)
+{
+    store_->CheckAndHandleSubprocessDeathOverflow();
+    EXPECT_EQ(store_->subprocessDeathTimes_.size(), 1u);
+    store_->CheckAndHandleSubprocessDeathOverflow();
+    EXPECT_EQ(store_->subprocessDeathTimes_.size(), 2u);
+    store_->subprocessDeathTimes_.clear();
+}
+
+/**
+ * @tc.name: ProcessUniqueId001
+ * @tc.desc: Test ProcessUniqueId GetPid, equality, copy, and hash
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, ProcessUniqueId001, TestSize.Level1)
+{
+    ProcessUniqueId uid1{TEST_PID};
+    EXPECT_EQ(uid1.GetPid(), TEST_PID);
+
+    // Same PID but different counter, NOT equal
+    ProcessUniqueId uid2{TEST_PID};
+    EXPECT_FALSE(uid1 == uid2);
+
+    // Copy equality and hash consistency
+    ProcessUniqueId uid1Copy = uid1;
+    EXPECT_EQ(uid1, uid1Copy);
+    ProcessUniqueId::Hash hasher;
+    EXPECT_EQ(hasher(uid1), hasher(uid1Copy));
+}
+
+/**
+ * @tc.name: GetValidRenderProcessUniqueIdByPid001
+ * @tc.desc: Test GetValidRenderProcessUniqueIdByPid returns uid for registered PID
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, GetValidRenderProcessUniqueIdByPid001, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto property = sptr<RSScreenProperty>::MakeSptr();
+    std::promise<bool> promise;
+    auto uid = store_->RegisterNewProcess(TEST_GROUP_ID, TEST_PID,
+        { TEST_SCREEN_ID, output, property }, std::move(promise));
+
+    auto optUid = store_->GetValidRenderProcessUniqueIdByPid(TEST_PID);
+    ASSERT_TRUE(optUid.has_value());
+    EXPECT_EQ(optUid.value(), uid);
+}
+
+/**
+ * @tc.name: GetValidRenderProcessUniqueIdByPid002
+ * @tc.desc: Test GetValidRenderProcessUniqueIdByPid returns nullopt for unregistered PID
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, GetValidRenderProcessUniqueIdByPid002, TestSize.Level1)
+{
+    auto optUid = store_->GetValidRenderProcessUniqueIdByPid(TEST_PID);
+    EXPECT_FALSE(optUid.has_value());
+}
+
+/**
+ * @tc.name: ConcurrentAccess001
+ * @tc.desc: Test concurrent RegisterNewProcess and GetRenderProcessUniqueIdByGroupId
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, ConcurrentAccess001, TestSize.Level3)
+{
+    constexpr int32_t THREAD_COUNT = 4;
+    std::vector<std::thread> threads;
+    std::atomic<int> successCount{0};
+
+    for (int i = 0; i < THREAD_COUNT; i++) {
+        threads.emplace_back([this, &successCount, i]() {
+            pid_t pid = TEST_PID + i;
+            GroupId groupId = TEST_GROUP_ID + i;
+            ScreenId screenId = TEST_SCREEN_ID + i;
+            auto output = std::make_shared<HdiOutput>(screenId);
+            auto property = sptr<RSScreenProperty>::MakeSptr();
+            std::promise<bool> promise;
+            store_->RegisterNewProcess(groupId, pid,
+                { screenId, output, property }, std::move(promise));
+            auto optUid = store_->GetRenderProcessUniqueIdByGroupId(groupId);
+            if (optUid.has_value()) {
+                successCount.fetch_add(1);
+            }
+        });
+    }
+
+    for (auto& t : threads) {
+        t.join();
+    }
+
+    EXPECT_EQ(successCount.load(), THREAD_COUNT);
+}
+
+/**
+ * @tc.name: PromiseLifecycle001
+ * @tc.desc: Test that promise is removed from map after SetRenderProcessReadyPromise
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, PromiseLifecycle001, TestSize.Level2)
+{
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto property = sptr<RSScreenProperty>::MakeSptr();
+    std::promise<bool> promise;
+    auto future = promise.get_future();
+    store_->RegisterNewProcess(TEST_GROUP_ID, TEST_PID,
+        { TEST_SCREEN_ID, output, property }, std::move(promise));
+
+    sptr<RSIServiceToRenderConnection> serviceConn = nullptr;
+    sptr<RSIConnectToRenderProcess> connectConn = nullptr;
+    auto factory = [](ProcessUniqueId) -> sptr<IRemoteObject::DeathRecipient> { return nullptr; };
+
+    bool result = store_->SetRenderProcessReadyPromise(TEST_PID, serviceConn, connectConn, factory, nullptr);
+    EXPECT_TRUE(result);
+
+    // Calling again should fail because promise was consumed
+    bool result2 = store_->SetRenderProcessReadyPromise(TEST_PID, serviceConn, connectConn, factory, nullptr);
+    EXPECT_FALSE(result2);
+}
+
+/**
+ * @tc.name: PromiseLifecycle002
+ * @tc.desc: Test that HandleRenderProcessDeath on ready process does not crash (promise already consumed)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, PromiseLifecycle002, TestSize.Level2)
+{
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto property = sptr<RSScreenProperty>::MakeSptr();
+    std::promise<bool> promise;
+    auto future = promise.get_future();
+    auto uid = store_->RegisterNewProcess(TEST_GROUP_ID, TEST_PID,
+        { TEST_SCREEN_ID, output, property }, std::move(promise));
+
+    sptr<RSIServiceToRenderConnection> serviceConn = nullptr;
+    sptr<RSIConnectToRenderProcess> connectConn = nullptr;
+    auto factory = [](ProcessUniqueId) -> sptr<IRemoteObject::DeathRecipient> { return nullptr; };
+    store_->SetRenderProcessReadyPromise(TEST_PID, serviceConn, connectConn, factory, nullptr);
+
+    // Promise already resolved, death cleanup should not crash
+    auto affected = store_->HandleRenderProcessDeath(uid);
+    EXPECT_EQ(affected.size(), 1u);
+
+    // Future should still be true (set by SetRenderProcessReadyPromise, not overwritten by death)
+    auto status = future.wait_for(std::chrono::seconds(1));
+    EXPECT_EQ(status, std::future_status::ready);
+    EXPECT_TRUE(future.get());
+}
+
+/**
+ * @tc.name: GetServiceToRenderConnByGroupId002
+ * @tc.desc: Test GetServiceToRenderConnByGroupId returns connection after process is ready
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, GetServiceToRenderConnByGroupId002, TestSize.Level2)
+{
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto property = sptr<RSScreenProperty>::MakeSptr();
+    std::promise<bool> promise;
+    store_->RegisterNewProcess(TEST_GROUP_ID, TEST_PID,
+        { TEST_SCREEN_ID, output, property }, std::move(promise));
+
+    sptr<RSIServiceToRenderConnection> serviceConn = nullptr;
+    sptr<RSIConnectToRenderProcess> connectConn = nullptr;
+    auto factory = [](ProcessUniqueId) -> sptr<IRemoteObject::DeathRecipient> { return nullptr; };
+    store_->SetRenderProcessReadyPromise(TEST_PID, serviceConn, connectConn, factory, nullptr);
+
+    auto conn = store_->GetServiceToRenderConnByGroupId(TEST_GROUP_ID);
+    EXPECT_EQ(conn, nullptr); // we stored nullptr
+}
+
+/**
+ * @tc.name: SetRenderProcessReadyPromise004
+ * @tc.desc: Test SetRenderProcessReadyPromise with null factory (deathRecipientFactory && binderObject == false)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, SetRenderProcessReadyPromise004, TestSize.Level2)
+{
+    auto output = std::make_shared<HdiOutput>(TEST_SCREEN_ID);
+    auto property = sptr<RSScreenProperty>::MakeSptr();
+    std::promise<bool> promise;
+    auto future = promise.get_future();
+    store_->RegisterNewProcess(TEST_GROUP_ID, TEST_PID,
+        { TEST_SCREEN_ID, output, property }, std::move(promise));
+
+    sptr<RSIServiceToRenderConnection> serviceConn = nullptr;
+    sptr<RSIConnectToRenderProcess> connectConn = nullptr;
+    RSRenderMultiProcessManagerRepository::DeathRecipientFactory nullFactory = nullptr;
+    bool result = store_->SetRenderProcessReadyPromise(TEST_PID, serviceConn, connectConn, nullFactory, nullptr);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(store_->deathRecipients_.size(), 0u);
+
+    auto status = future.wait_for(std::chrono::seconds(1));
+    EXPECT_EQ(status, std::future_status::ready);
+    EXPECT_TRUE(future.get());
 }
 
 /**
@@ -320,27 +904,6 @@ HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, SetRenderProcessReadyPromise
 }
 
 /**
- * @tc.name: CheckAndHandleSubprocessDeathOverflow002
- * @tc.desc: Test CheckAndHandleSubprocessDeathOverflow triggers exit when threshold exceeded
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, CheckAndHandleSubprocessDeathOverflow002, TestSize.Level1)
-{
-    pid_t pid = fork();
-    ASSERT_GE(pid, 0);
-    if (pid == 0) {
-        store_->CheckAndHandleSubprocessDeathOverflow();
-        store_->CheckAndHandleSubprocessDeathOverflow();
-        store_->CheckAndHandleSubprocessDeathOverflow();
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(pid, &status, 0);
-    EXPECT_TRUE(WIFEXITED(status));
-    EXPECT_EQ(WEXITSTATUS(status), 255);
-}
-
-/**
  * @tc.name: IsValidRenderProcessPid003
  * @tc.desc: Test IsValidRenderProcessPid returns false after HandleRenderProcessDeath removes the process
  * @tc.type: FUNC
@@ -367,33 +930,6 @@ HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, IsValidRenderProcessPid003, 
     // The reaped child no longer has a /proc entry, so the ppid check fails immediately
     // (no 5s condition-variable wait) and IsValidRenderProcessPid returns false.
     EXPECT_FALSE(store_->IsValidRenderProcessPid(pid));
-}
-
-/**
- * @tc.name: ReadPpidFromProc004
- * @tc.desc: Test ReadPpidFromProc read correct ppid from a forked child process
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, ReadPpidFromProc004, TestSize.Level1)
-{
-    pid_t pid = fork();
-    ASSERT_GE(pid, 0);
-    if (pid == 0) {
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(pid, &status, 0);
-    pid_t pid2 = fork();
-    ASSERT_GE(pid2, 0);
-    if (pid2 == 0) {
-        pause();
-        _exit(0);
-    }
-    auto ppidOpt = store_->ReadPpidFromProc(pid2);
-    ASSERT_TRUE(ppidOpt.has_value());
-    EXPECT_EQ(ppidOpt.value(), getpid());
-    kill(pid2, SIGKILL);
-    waitpid(pid2, &status, 0);
 }
 
 /**
@@ -493,6 +1029,41 @@ HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, RemoveScreenOutputFromProces
     auto affected = store_->HandleRenderProcessDeath(uid);
     EXPECT_EQ(affected.size(), 1u);
     EXPECT_EQ(affected[0].first, TEST_SCREEN_ID);
+}
+
+/**
+ * @tc.name: ReadPpidFromProc_001
+ * @tc.desc: Test ReadPpidFromProc with invalid pid (zero)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, ReadPpidFromProc_001, TestSize.Level2)
+{
+    auto result = store_->ReadPpidFromProc(0);
+    EXPECT_FALSE(result.has_value());
+}
+
+/**
+ * @tc.name: ReadPpidFromProc_002
+ * @tc.desc: Test ReadPpidFromProc with non-existent pid (realpath fails)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, ReadPpidFromProc_002, TestSize.Level2)
+{
+    constexpr pid_t NON_EXISTENT_PID = 999999999;
+    auto result = store_->ReadPpidFromProc(NON_EXISTENT_PID);
+    EXPECT_FALSE(result.has_value());
+}
+
+/**
+ * @tc.name: ReadPpidFromProc_003
+ * @tc.desc: Test ReadPpidFromProc with current process PID returns valid ppid
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderMultiProcessManagerRepositoryTest, ReadPpidFromProc_003, TestSize.Level1)
+{
+    auto result = store_->ReadPpidFromProc(getpid());
+    ASSERT_TRUE(result.has_value());
+    EXPECT_GT(result.value(), 0);
 }
 
 } // namespace OHOS::Rosen

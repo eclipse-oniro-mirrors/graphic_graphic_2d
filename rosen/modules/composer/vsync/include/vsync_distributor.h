@@ -19,6 +19,7 @@
 
 #include <refbase.h>
 
+#include <cstdint>
 #include <mutex>
 #include <vector>
 #include <set>
@@ -33,11 +34,14 @@
 
 namespace OHOS {
 namespace Rosen {
+constexpr uint64_t FAIL_POST_VSYNC_LOG_INTERVAL = 100;
+constexpr int32_t ERRNO_EAGAIN = -1;
+
 class VSyncDistributor;
 struct ConnectionInfo {
     std::string name_;
-    uint64_t postVSyncCount_;
-    ConnectionInfo(std::string name): postVSyncCount_(0)
+    uint64_t failPostVSyncCount_;
+    ConnectionInfo(const std::string& name): failPostVSyncCount_(0)
     {
         this->name_ = name;
     }

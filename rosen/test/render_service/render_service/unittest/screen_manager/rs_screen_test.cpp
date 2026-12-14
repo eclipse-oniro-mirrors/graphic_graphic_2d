@@ -2046,6 +2046,100 @@ HWTEST_F(RSScreenTest, GetScreenSupportedHDRFormats_004, testing::ext::TestSize.
 }
 
 /*
+ * @tc.name: GetScreenSupportedHDRFormats_005
+ * @tc.desc: GetScreenSupportedHDRFormats with callback for virtual screen
+ * @tc.type: FUNC
+ * @tc.require: issueI8ECTE
+ */
+HWTEST_F(RSScreenTest, GetScreenSupportedHDRFormats_005, testing::ext::TestSize.Level1)
+{
+    VirtualScreenConfigs config;
+    auto virtualScreen = std::make_shared<RSScreen>(config);
+    std::vector<ScreenHDRFormat> hdrFormats;
+    bool callbackCalled = false;
+    auto callback = sptr<CustomScreenSupportedHDRFormatsCallback>(new CustomScreenSupportedHDRFormatsCallback(
+        [&callbackCalled](ScreenId id, std::vector<ScreenHDRFormat> &formats) { callbackCalled = true; }));
+    ASSERT_EQ(virtualScreen->GetScreenSupportedHDRFormats(hdrFormats, callback), StatusCode::SUCCESS);
+    // Virtual screen should not trigger callback
+    ASSERT_FALSE(callbackCalled);
+}
+
+/*
+ * @tc.name: GetScreenSupportedHDRFormats_006
+ * @tc.desc: GetScreenSupportedHDRFormats for physical screen without callback
+ * @tc.type: FUNC
+ * @tc.require: issueI8ECTE
+ */
+HWTEST_F(RSScreenTest, GetScreenSupportedHDRFormats_006, testing::ext::TestSize.Level1)
+{
+    auto rsScreen = std::make_shared<RSScreen>(0);
+    // Set some supported HDR formats
+    rsScreen->supportedPhysicalHDRFormats_.push_back(ScreenHDRFormat::VIDEO_HDR10);
+    rsScreen->supportedPhysicalHDRFormats_.push_back(ScreenHDRFormat::VIDEO_HLG);
+
+    std::vector<ScreenHDRFormat> hdrFormats;
+    EXPECT_EQ(rsScreen->GetScreenSupportedHDRFormats(hdrFormats), StatusCode::SUCCESS);
+    EXPECT_EQ(hdrFormats.size(), 5);
+}
+
+/*
+ * @tc.name: GetScreenSupportedHDRFormats_007
+ * @tc.desc: GetScreenSupportedHDRFormats for physical screen with callback
+ * @tc.type: FUNC
+ * @tc.require: issueI8ECTE
+ */
+HWTEST_F(RSScreenTest, GetScreenSupportedHDRFormats_007, testing::ext::TestSize.Level1)
+{
+    ScreenId id = 0;
+    auto rsScreen = std::make_shared<RSScreen>(id);
+    // Set some supported HDR formats
+    rsScreen->supportedPhysicalHDRFormats_.push_back(ScreenHDRFormat::VIDEO_HDR10);
+    rsScreen->supportedPhysicalHDRFormats_.push_back(ScreenHDRFormat::VIDEO_HLG);
+
+    bool callbackCalled = false;
+    auto callback = sptr<CustomScreenSupportedHDRFormatsCallback>(new CustomScreenSupportedHDRFormatsCallback(
+        [&callbackCalled](ScreenId id, std::vector<ScreenHDRFormat> &formats) { callbackCalled = true; }));
+
+    std::vector<ScreenHDRFormat> hdrFormats;
+    EXPECT_EQ(rsScreen->GetScreenSupportedHDRFormats(hdrFormats, callback), StatusCode::SUCCESS);
+}
+
+/*
+ * @tc.name: GetScreenSupportedHDRFormatsCallBack_001
+ * @tc.desc: GetScreenSupportedHDRFormatsCallBack with null callback
+ * @tc.type: FUNC
+ * @tc.require: issueI8ECTE
+ */
+HWTEST_F(RSScreenTest, GetScreenSupportedHDRFormatsCallBack_001, testing::ext::TestSize.Level1)
+{
+    auto rsScreen = std::make_shared<RSScreen>(0);
+    // Should not crash with null callback
+    rsScreen->GetScreenSupportedHDRFormatsCallBack(nullptr);
+    EXPECT_FALSE(rsScreen->specialHDRFormatsInit_);
+}
+
+/*
+ * @tc.name: GetScreenSupportedHDRFormatsCallBack_002
+ * @tc.desc: GetScreenSupportedHDRFormatsCallBack with valid callback
+ * @tc.type: FUNC
+ * @tc.require: issueI8ECTE
+ */
+HWTEST_F(RSScreenTest, GetScreenSupportedHDRFormatsCallBack_002, testing::ext::TestSize.Level1)
+{
+    ScreenId id = 0;
+    auto rsScreen = std::make_shared<RSScreen>(id);
+
+    std::vector<ScreenHDRFormat> callbackFormats;
+
+    sptr<RSIScreenSupportedHdrFormatsCallback> callback =
+        new CustomScreenSupportedHDRFormatsCallback([](ScreenId id, std::vector<ScreenHDRFormat> &hdrFormats) {});
+
+    rsScreen->GetScreenSupportedHDRFormatsCallBack(callback);
+
+    EXPECT_TRUE(rsScreen->specialHDRFormatsInit_);
+}
+
+/*
  * @tc.name: GetScreenHDRFormat_001
  * @tc.desc: GetScreenHDRFormat Test, IsVirtual() return false, supportedPhysicalHDRFormats_.size() == 0
  * @tc.type: FUNC
@@ -2842,7 +2936,7 @@ HWTEST_F(RSScreenTest, PhysicalScreenInit, testing::ext::TestSize.Level1)
     rsScreen = std::make_shared<RSScreen>(id);
     ASSERT_NE(nullptr, rsScreen);
     rsScreen->property_.SetConnectionType(ScreenConnectionType::DISPLAY_CONNECTION_TYPE_EXTERNAL);
-    EXPECT_NE(rsScreen->property_.GetSkipFrameStrategy(), SKIP_FRAME_BY_ACTIVE_REFRESH_RATE);
+    EXPECT_EQ(rsScreen->property_.GetSkipFrameStrategy(), SKIP_FRAME_BY_ACTIVE_REFRESH_RATE);
 
     id = 0;
     auto oriVal = MultiScreenParam::IsSkipFrameByActiveRefreshRate();
@@ -3140,6 +3234,24 @@ HWTEST_F(RSScreenTest, WriteHisyseventEpsLcdInfo_001, TestSize.Level1)
 
     // Test with same mode (no event expected)
     rsScreen->WriteHisyseventEpsLcdInfo(newMode);
+}
+
+/*
+ * @tc.name: SetSamplingOption_001
+ * @tc.desc: Test SetSamplingOption
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenTest, SetSamplingOption_001, TestSize.Level1)
+{
+    auto rsScreen = std::make_shared<RSScreen>(0);
+    ASSERT_NE(rsScreen, nullptr);
+
+    rsScreen->property_.SetSamplingOption(true, 1.5f, 2.5f, 0.8f);
+    EXPECT_TRUE(rsScreen->property_.GetIsSamplingOn());
+    EXPECT_FLOAT_EQ(rsScreen->property_.GetSamplingTranslateX(), 1.5f);
+    EXPECT_FLOAT_EQ(rsScreen->property_.GetSamplingTranslateY(), 2.5f);
+    EXPECT_FLOAT_EQ(rsScreen->property_.GetSamplingScale(), 0.8f);
 }
 
 /*
@@ -3671,6 +3783,54 @@ HWTEST_F(RSScreenTest, SetScreenSwitchStatusTest, TestSize.Level1)
     rsScreen->hdiScreen_ = nullptr;
     rsScreen->SetScreenSwitchStatus(false);
     EXPECT_EQ(rsScreen->hdiScreen_, nullptr);
+
+    rsScreen->property_.GetOffsetX();
+    rsScreen->property_.GetOffsetY();
+    rsScreen->property_.GetScreenColorGamut();
+    rsScreen->property_.GetScreenCorrection();
+    rsScreen->property_.GetActiveRect();
+    rsScreen->property_.GetMaskRect();
+    rsScreen->property_.GetReviseRect();
+    rsScreen->property_.GetScreenHDRFormat();
+    rsScreen->property_.GetVisibleRectSupportRotation();
+    rsScreen->property_.GetSecurityMask();
+    rsScreen->property_.GetCastScreenEnableSkipWindow();
+    rsScreen->property_.GetScreenScaleMode();
+    rsScreen->property_.GetScreenStatus();
+    rsScreen->property_.GetSupportedColorGamuts();
+}
+
+/*
+ * @tc.name: SetRogResolutionTest
+ * @tc.desc: SetRogResolution Test
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+
+HWTEST_F(RSScreenTest, SetRogResolutionTest, TestSize.Level1)
+{
+    auto rsScreen = std::make_shared<RSScreen>(0);
+    EXPECT_NE(rsScreen, nullptr);
+    EXPECT_NE(rsScreen->hdiScreen_, nullptr);
+    uint32_t width = 100;
+    uint32_t height = 100;
+    rsScreen->property_.SetPhysicalModeParams(width, height, 60);
+    ASSERT_EQ(rsScreen->property_.GetPhyWidth(), 100);
+    ASSERT_EQ(rsScreen->property_.GetPhyHeight(), 100);
+    EXPECT_CALL(*hdiDeviceMock_, SetScreenOverlayResolution(_, _, _)).WillRepeatedly(testing::Return(1));
+    rsScreen->hdiScreen_->device_ = hdiDeviceMock_;
+    rsScreen->SetRogResolution(width -1, height, ScreenSamplingMode::DEVICE_DSS);
+    rsScreen->SetRogResolution(width, height - 1, ScreenSamplingMode::DEVICE_DSS);
+    rsScreen->SetRogResolution(width -1, height - 1, ScreenSamplingMode::DEVICE_DSS);
+    EXPECT_CALL(*hdiDeviceMock_, SetScreenOverlayResolution(_, _, _)).WillRepeatedly(testing::Return(-1));
+    rsScreen->hdiScreen_->device_ = hdiDeviceMock_;
+    rsScreen->SetRogResolution(width -1, height, ScreenSamplingMode::DEVICE_DSS);
+    rsScreen->SetRogResolution(width, height - 1, ScreenSamplingMode::DEVICE_DSS);
+    rsScreen->SetRogResolution(width -1, height - 1, ScreenSamplingMode::DEVICE_DSS);
+    rsScreen->isRogResolution_ = false;
+    ASSERT_EQ(rsScreen->GetRogResolution(width, height), StatusCode::INVALID_ARGUMENTS);
+    rsScreen->SetRogResolution(width, 0, ScreenSamplingMode::DEVICE_DSS);
+    rsScreen->SetRogResolution(0, height, ScreenSamplingMode::DEVICE_DSS);
 }
 
 /**

@@ -2431,10 +2431,20 @@ HWTEST_F(RSUniRenderVirtualProcessorTest, InitForRenderThread_WindowRecordMirror
 {
     ASSERT_NE(virtualProcessor_, nullptr);
     ASSERT_NE(screenDrawable_, nullptr);
-    ASSERT_NE(displayDrawable_, nullptr);
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->renderParams_.get());
     ASSERT_NE(params, nullptr);
-    auto outputDisplayParams = static_cast<RSLogicalDisplayRenderParams*>(displayDrawable_->renderParams_.get());
+    // The fixture's displayDrawable_ is a raw pointer whose owning node dies in SetUp (the adapter
+    // cache stores only weak refs), so shared_from_this() on it would throw bad_weak_ptr. Build a
+    // live output display drawable owned here, as the CanvasInit cases do.
+    RSDisplayNodeConfig outputConfig;
+    auto outputDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(24, outputConfig);
+    outputDisplayNode->InitRenderParams();
+    auto outputDisplayDrawable =
+        std::static_pointer_cast<RSLogicalDisplayRenderNodeDrawable>(outputDisplayNode->GetRenderDrawable());
+    ASSERT_NE(outputDisplayDrawable, nullptr);
+    ASSERT_NE(outputDisplayDrawable->GetRenderParams(), nullptr);
+    auto outputDisplayParams =
+        static_cast<RSLogicalDisplayRenderParams*>(outputDisplayDrawable->GetRenderParams().get());
     ASSERT_NE(outputDisplayParams, nullptr);
 
     // Real mirror-source screen and display drawables reachable from the output snapshots.
@@ -2459,7 +2469,7 @@ HWTEST_F(RSUniRenderVirtualProcessorTest, InitForRenderThread_WindowRecordMirror
     sourceDisplayParams->SetScreenRotation(ScreenRotation::ROTATION_90);
 
     params->mirrorSourceDrawable_ = sourceScreenNode->GetRenderDrawable();
-    params->logicalDisplayNodeDrawables_ = { displayDrawable_->shared_from_this() };
+    params->logicalDisplayNodeDrawables_ = { outputDisplayDrawable };
     outputDisplayParams->mirrorSourceDrawable_ = sourceDisplayDrawable;
 
     // Record source true side: rotation and correction feed the record sizing path.
@@ -2479,7 +2489,7 @@ HWTEST_F(RSUniRenderVirtualProcessorTest, InitForRenderThread_WindowRecordMirror
 
     EXPECT_EQ(virtualProcessor_->renderFrameConfig_.format, GRAPHIC_PIXEL_FMT_RGBA_1010102);
     EXPECT_EQ(virtualProcessor_->renderFrameConfig_.colorGamut, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
-    // The shared mirror-source drawable also supplies the fence-merge target for record output.
+    // Record is not a mirror, so the fence merge must still target the record source screen
     EXPECT_EQ(virtualProcessor_->mirroredScreenNodeId_, sourceScreenNode->GetId());
 }
 

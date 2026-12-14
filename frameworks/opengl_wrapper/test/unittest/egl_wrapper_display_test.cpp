@@ -935,36 +935,48 @@ HWTEST_F(EglWrapperDisplayTest, SwapBuffersWithDamageEXT003, Level1)
     ASSERT_EQ(EGL_FALSE, result);
     delete surface;
 }
+static void CheckInitialDamageExtension(bool withDamage)
+{
+    constexpr const char *parameter = "debug.swap.buffer.with.damage";
+    constexpr int parameterTimeoutSeconds = 3;
+    const auto previousValue = system::GetParameter(parameter, "1");
+    const char *initialValue = withDamage ? "1" : "0";
+    const char *newValue = withDamage ? "0" : "1";
+
+    EglWrapperDisplay display;
+    ASSERT_TRUE(system::SetParameter(parameter, initialValue));
+    EXPECT_EQ(0, WaitParameter(parameter, initialValue, parameterTimeoutSeconds));
+    display.UpdateQueryValue(nullptr, nullptr);
+    const std::string extensions = display.GetExtensionValue();
+    EXPECT_EQ(withDamage, extensions.find("EGL_KHR_swap_buffers_with_damage") != std::string::npos);
+
+    EXPECT_TRUE(system::SetParameter(parameter, newValue));
+    EXPECT_EQ(0, WaitParameter(parameter, newValue, parameterTimeoutSeconds));
+    display.UpdateQueryValue(nullptr, nullptr);
+    EXPECT_STREQ(extensions.c_str(), display.GetExtensionValue());
+
+    EXPECT_TRUE(system::SetParameter(parameter, previousValue));
+    EXPECT_EQ(0, WaitParameter(parameter, previousValue.c_str(), parameterTimeoutSeconds));
+}
+
 /**
  * @tc.name: UpdateQueryValue001
- * @tc.desc:
+ * @tc.desc: The initial extension list excludes swap damage and keeps that result on later updates.
  * @tc.type: FUNC
  */
 HWTEST_F(EglWrapperDisplayTest, UpdateQueryValue001, Level1)
 {
-    EGLint major;
-    EGLint minor;
-    auto eglWrapperDisplay = EglWrapperDisplay::GetWrapperDisplay((EGLDisplay)&EglWrapperDisplay::wrapperDisp_);
-    system::SetParameter("debug.swap.buffer.with.damage", "0");
-    eglWrapperDisplay->UpdateQueryValue(&major, &minor);
-    auto value = strstr(eglWrapperDisplay->GetExtensionValue(), "EGL_KHR_swap_buffers_with_damage");
-    EXPECT_EQ(value, nullptr);
+    CheckInitialDamageExtension(false);
 }
 
 /**
  * @tc.name: UpdateQueryValue002
- * @tc.desc:
+ * @tc.desc: The initial extension list includes swap damage and keeps that result on later updates.
  * @tc.type: FUNC
  */
 HWTEST_F(EglWrapperDisplayTest, UpdateQueryValue002, Level1)
 {
-    EGLint major;
-    EGLint minor;
-    auto eglWrapperDisplay = EglWrapperDisplay::GetWrapperDisplay((EGLDisplay)&EglWrapperDisplay::wrapperDisp_);
-    system::SetParameter("debug.swap.buffer.with.damage", "1");
-    eglWrapperDisplay->UpdateQueryValue(&major, &minor);
-    auto value = strstr(eglWrapperDisplay->GetExtensionValue(), "EGL_KHR_swap_buffers_with_damage");
-    EXPECT_NE(value, nullptr);
+    CheckInitialDamageExtension(true);
 }
 
 /**

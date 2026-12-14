@@ -16,6 +16,7 @@
 #include "feature/occlusion_culling/rs_occlusion_node.h"
 
 #include <sstream>
+#include "common/rs_obj_abs_geometry.h"
 #include "common/rs_optional_trace.h"
 #include "feature/opinc/rs_opinc_manager.h"
 #include "platform/common/rs_log.h"
@@ -87,12 +88,34 @@ void OcclusionNode::RemoveSubTree(std::unordered_map<NodeId, std::shared_ptr<Occ
     occlusionNodes.erase(id_);
 }
 
-void OcclusionNode::CollectNodeProperties(const RSRenderNode& node)
+void OcclusionNode::CollectNodeProperties(const RSRenderNode& node,
+    const std::optional<Drawing::Matrix>& rootAbsMatrixInverse)
 {
     // Nodes that do not participate in occlusion culling still need to collect filter information
     const auto& renderProperties = node.GetRenderProperties();
     needFilter_ = renderProperties.NeedFilter();
-    filterRect_ = ComputeOuter(node.GetFilterRegion());
+    // filterRegion_ is in the absolute screen coordinate. Map it back to the local coordinate of the
+    // occlusion tree root (the root surface node, whose abs matrix maps local to screen) so that it can
+    // be compared with coverage rects, which are also maintained in that local coordinate.
+    auto filterRegion = node.GetFilterRegion();
+    if (filterRegion.IsEmpty()) {
+        filterRect_ = RectI16();
+    } else if (rootAbsMatrixInverse.has_value()) {
+        if (rootAbsMatrixInverse->IsIdentity()) {
+            // The root matrix inverse is identity, so the mapping is a no-op and filterRegion is already
+            // in the root local coordinate.
+            filterRect_ = ComputeOuter(filterRegion);
+        } else {
+            auto localFilterRect = RSObjAbsGeometry::MapRectWithoutRounding(
+                filterRegion.ConvertTo<float>(), *rootAbsMatrixInverse);
+            filterRect_ = ComputeOuter(localFilterRect);
+        }
+    } else {
+        // The root absolute matrix inverse is unavailable, so filterRegion cannot be mapped back to the
+        // root local coordinate. Treat the filter region as the maximum valid rect so the coverage is
+        // never wrongly clipped and nodes behind the filter are not culled.
+        filterRect_ = GetMaxValidRectI().ConvertTo<int16_t>();
+    }
 
     auto parentShared = parentOcNode_.lock();
     isSubTreeIgnored_ = (parentShared == nullptr) || parentShared->isSubTreeIgnored_ ||
@@ -170,9 +193,12 @@ void OcclusionNode::CalculateDrawRect(const RSRenderNode& node, const RSProperti
     const auto& translate = renderProperties.GetTranslate();
     const auto& center = renderProperties.GetPivot();
     auto clipRRect = renderProperties.GetClipRRect().rect_;
+    auto frameOffsetX = renderProperties.GetFrameOffsetX();
+    auto frameOffsetY = renderProperties.GetFrameOffsetY();
     // If the node has invalid properties, ignore the subtree.
     isSubTreeIgnored_ |= !localScale_.IsValid() || !IsValid(localAlpha_) || !cornerRadius_.IsValid() ||
-        !originBounds.IsValid() || !translate.IsValid() || !center.IsValid() || !clipRRect.IsValid();
+        !originBounds.IsValid() || !translate.IsValid() || !center.IsValid() || !clipRRect.IsValid() ||
+        !std::isfinite(frameOffsetX) || !std::isfinite(frameOffsetY);
     if (isSubTreeIgnored_) {
         return;
     }
@@ -194,11 +220,11 @@ void OcclusionNode::CalculateDrawRect(const RSRenderNode& node, const RSProperti
     TransformByCenterScalingAndTranslation(drawRect_, centerPoint, localScale_, translate);
     // Frame position is used as the offset
     localPosition_ = {drawRect_.GetLeft(), drawRect_.GetTop()};
-    if (renderProperties.GetFrameOffsetX() != 0) {
-        localPosition_.x_ += localScale_.x_ * renderProperties.GetFrameOffsetX();
+    if (frameOffsetX != 0) {
+        localPosition_.x_ += localScale_.x_ * frameOffsetX;
     }
-    if (renderProperties.GetFrameOffsetY() != 0) {
-        localPosition_.y_ += localScale_.y_ * renderProperties.GetFrameOffsetY();
+    if (frameOffsetY != 0) {
+        localPosition_.y_ += localScale_.y_ * frameOffsetY;
     }
 }
 

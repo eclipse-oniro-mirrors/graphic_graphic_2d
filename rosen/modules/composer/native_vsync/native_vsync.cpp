@@ -203,7 +203,7 @@ int OH_NativeVSync_SetExpectedFrameRateRange(OH_NativeVSync* nativeVsync, OH_Nat
     }
     OHOS::Rosen::FrameRateRange frameRateRange(range->min, range->max, range->expected,
         OHOS::Rosen::NATIVE_VSYNC_FRAME_RATE_TYPE);
-    VLOGI("NativeVsyncExpectedRateRange:{%{public}d, %{public}d, %{public}d}",
+    VLOGD("NativeVsyncExpectedRateRange:{%{public}d, %{public}d, %{public}d}",
         range->min, range->max, range->expected);
     if (nativeVSync->frameRateLinker_->IsEnable()) {
         nativeVSync->frameRateLinker_->UpdateFrameRateRangeImme(frameRateRange);

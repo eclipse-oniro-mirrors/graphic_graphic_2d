@@ -130,15 +130,13 @@ void HgmRenderContext::HandleAdaptiveVsyncCondition(const std::shared_ptr<RSCont
         }
         if (surfaceNode->IsOnTheTree() &&
             surfaceNode->GetSurfaceNodeType() == RSSurfaceNodeType::SELF_DRAWING_NODE) {
-            auto appNode = RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(
-                nodeMap.GetRenderNode(surfaceNode->GetInstanceRootNodeId()));
             const auto& nodeName = surfaceNode->GetName();
             bool isGameNode = (gameNodeName_ == nodeName) ||
                 (!gameNodeName_.empty() && nodeName.find(gameNodeName_) != std::string::npos &&
                  nodeName.rfind(SHELL_ASSISTANT_ANCO_PREFIX, 0) == 0);
             if (isGameNode) {
                 isGameSelfNodeOnTree = true;
-            } else if (!appNode || !appNode->GetVisibleRegion().IsEmpty()) {
+            } else if (IsSelfDrawingNodeRequestingRefresh(surfaceNode, nodeMap)) {
                 isOtherSelfNodeOnTree = true;
                 return true;
             }
@@ -154,6 +152,17 @@ void HgmRenderContext::HandleAdaptiveVsyncCondition(const std::shared_ptr<RSCont
     RS_TRACE_NAME_FMT(
         "%s: game: %d, other: %d, window count: %u, animate: %d",
         __func__, isGameSelfNodeOnTree, isOtherSelfNodeOnTree, windowCount, isAnimateRunning);
+}
+
+bool HgmRenderContext::IsSelfDrawingNodeRequestingRefresh(const std::shared_ptr<RSSurfaceRenderNode>& surfaceNode,
+    const RSRenderNodeMap& nodeMap) const
+{
+    auto appNode = RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(
+        nodeMap.GetRenderNode(surfaceNode->GetInstanceRootNodeId()));
+    bool isAppVisible = !appNode || !appNode->GetVisibleRegion().IsEmpty();
+    auto surfaceHandler = surfaceNode->GetRSSurfaceHandler();
+    bool isFrameConsumed = surfaceHandler != nullptr && surfaceHandler->IsCurrentFrameBufferConsumed();
+    return isAppVisible && isFrameConsumed;
 }
 
 void HgmRenderContext::SetServiceToProcessInfo(sptr<HgmServiceToProcessInfo> serviceToProcessInfo,

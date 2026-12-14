@@ -3355,7 +3355,8 @@ void RSNode::DoFlushModifier()
     if (!modifiersNG_.empty()) {
         std::unique_ptr<RSCommand> removeAllModifiersCommand = std::make_unique<RSRemoveAllModifiersNG>(GetId());
         AddCommand(removeAllModifiersCommand, IsRenderServiceNode(), GetFollowType(), GetId());
-        for (const auto& [_, modifier] : modifiersNG_) {
+        auto modifiersNG = modifiersNG_;
+        for (const auto& [_, modifier] : modifiersNG) {
             if (modifier->IsCustom()) {
                 std::static_pointer_cast<ModifierNG::RSCustomModifier>(modifier)->UpdateDrawCmdList();
             }
