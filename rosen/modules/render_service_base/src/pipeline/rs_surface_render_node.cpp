@@ -3424,12 +3424,19 @@ void RSSurfaceRenderNode::UpdatePropertyFromConsumer()
 
     int32_t fixed = -1;
     consumer->GetFixedRotation(fixed);
+    bool oldFixRotationByUser = isFixRotationByUser_;
     if (fixed >= 0) {
         bool fixedRotation = (fixed == 1);
         auto surfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
         surfaceParams->SetFixRotationByUser(fixedRotation);
         isFixRotationByUser_ = fixedRotation;
         RS_LOGD_IF(DEBUG_NODE, "RSSurfaceRenderNode, update fixed rotation to = %{public}d", fixedRotation);
+        if (oldFixRotationByUser != fixedRotation) {
+            // fixRotationByUser changed, so rotationCorrectionDegree needs to be recomputed on a
+            // full prepare. Writing staging params alone does not mark the node dirty; otherwise a
+            // skipped subtree keeps consuming the stale correction until an unrelated dirty event.
+            SetDirty();
+        }
     }
 }
 #endif
