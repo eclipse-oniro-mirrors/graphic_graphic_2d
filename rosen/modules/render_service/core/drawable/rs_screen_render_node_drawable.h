@@ -256,6 +256,10 @@ private:
     bool lastIsRegionClipped_ = false;
 #endif
     friend class RSMultiScreenUtil;
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    bool isCrossDomainChecked_ = false;
+    bool isInCrossDomain_ = false;
+#endif
 };
 
 void DrawEdgeGradientStrip(RSPaintFilterCanvas& canvas, float left, float top, float right, float bottom,
