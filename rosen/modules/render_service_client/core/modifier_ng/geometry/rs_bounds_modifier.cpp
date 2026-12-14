@@ -108,4 +108,5 @@ void RSBoundsModifier::ApplyGeometry(const std::shared_ptr<RSObjAbsGeometry>& ge
         geometry->SetRect(bounds.x_, bounds.y_, bounds.z_, bounds.w_);
     }
 }
+
 } // namespace OHOS::Rosen::ModifierNG

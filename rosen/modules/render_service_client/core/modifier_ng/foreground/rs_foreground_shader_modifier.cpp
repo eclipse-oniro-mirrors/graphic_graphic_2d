@@ -14,7 +14,6 @@
  */
 
 #include "modifier_ng/foreground/rs_foreground_shader_modifier.h"
-
 namespace OHOS::Rosen::ModifierNG {
 void RSForegroundShaderModifier::SetForegroundShader(const std::shared_ptr<RSNGShaderBase>& foregroundShader)
 {
