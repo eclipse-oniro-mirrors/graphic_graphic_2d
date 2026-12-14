@@ -31,10 +31,14 @@ namespace {
         = "/data/service/el1/public/edm/config/system/all/graphic/bootanimation/bootanimation_custom_config.json";
     const std::string SYS_PARAM_IS_ENTERPRISE_DEVICE = "const.edm.is_enterprise_device_provisioned";
 #ifdef IS_CAR
-    // 0: 不满足启动条件 1: 普通冷启动场景 2: 鸡叫冷启动场景（要投票，但是不能播开机动画）
-    static constexpr int BOOT_CONDITION_NOT_SATISFIED = 0;
-    static constexpr int NORMAL_COLD_BOOT = 1;
-    static constexpr int SCHEDULED_REBOOT_COLD_BOOT = 2;
+    // 0: 电源状态str，休眠，不播开机动画
+    // 1: 电源状态standby，提前投票，持续等待active
+    // 2: 电源状态active，冷启动，播开机动画
+    // -1: 异常场景
+    static constexpr int BOOT_CONDITION_NOT_SATISFIED = -1;
+    static constexpr int POWER_STR = 0;
+    static constexpr int POWER_STANDBY = 1;
+    static constexpr int POWER_ACTIVE = 2;
 #endif
 }
 
@@ -43,18 +47,12 @@ void BootAnimationController::Start()
     LOGI("BootAnimationController START");
 #ifdef IS_CAR
     int powerState = WaitPowerStateChange();
-    if (powerState == NORMAL_COLD_BOOT) {
-        LOGI("normal cold boot, play boot animation");
-    } else if (powerState == SCHEDULED_REBOOT_COLD_BOOT) {
-        if (!system::GetBoolParameter(BOOT_ANIMATION_READY, false)) {
-            system::SetParameter(BOOT_ANIMATION_READY, "true");
-        }
-        if (!system::GetBoolParameter(BOOT_ANIMATION_STARTED, false)) {
-            system::SetParameter(BOOT_ANIMATION_STARTED, "true");
-        }
-        system::SetParameter(BOOT_ANIMATION_FINISHED, "true");
+    if (powerState == POWER_STR) {
+        LOGI("power state STR, vote boot animation complete without playing");
+        VoteBootAnimationComplete();
         return;
     }
+    LOGI("power state %{public}d, normal cold boot, play boot animation", powerState);
 #endif
     WaitRenderServiceInit();
     std::string path = GetConfigFilePath();
@@ -99,15 +97,35 @@ int BootAnimationController::WaitPowerStateChange() const
     }
     LOGI("WaitPowerStateChange find function success");
     int powerState = BOOT_CONDITION_NOT_SATISFIED;
-    while (powerState == BOOT_CONDITION_NOT_SATISFIED) {
+    bool bootEventVoted = false;
+    while (true) {
         powerState = CheckPowerStateFunc();
-        if (powerState == BOOT_CONDITION_NOT_SATISFIED) {
-            usleep(SLEEP_TIME_US);
+        if (powerState == POWER_ACTIVE || powerState == POWER_STR) {
+            break;
         }
+        if (powerState == POWER_STANDBY && !bootEventVoted) {
+            VoteBootAnimationComplete();
+            bootEventVoted = true;
+        }
+        usleep(SLEEP_TIME_US);
     }
     dlclose(handler);
     LOGI("WaitPowerStateChange End, powerState: %{public}d", powerState);
     return powerState;
+}
+
+void BootAnimationController::VoteBootAnimationComplete() const
+{
+    if (!system::GetBoolParameter(BOOT_ANIMATION_READY, false)) {
+        system::SetParameter(BOOT_ANIMATION_READY, "true");
+    }
+    if (!system::GetBoolParameter(BOOT_ANIMATION_STARTED, false)) {
+        system::SetParameter(BOOT_ANIMATION_STARTED, "true");
+    }
+    if (!system::GetBoolParameter(BOOT_ANIMATION_FINISHED, false)) {
+        system::SetParameter(BOOT_ANIMATION_FINISHED, "true");
+    }
+    LOGI("boot animation voted complete");
 }
 #endif
 
