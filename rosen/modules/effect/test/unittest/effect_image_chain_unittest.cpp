@@ -65,6 +65,7 @@ public:
     MOCK_METHOD(int32_t, GetHeight, ());
     MOCK_METHOD(Media::PixelFormat, GetPixelFormat, ());
     MOCK_METHOD(Media::AlphaType, GetAlphaType, ());
+    MOCK_METHOD(const uint32_t*, GetPixel32, (int32_t x, int32_t y));
 };
 
 /**
@@ -2004,6 +2005,39 @@ HWTEST_F(EffectImageChainUnittest, ReleaseApisTolerateNullArgs, TestSize.Level1)
     // default parameter errorCode = nullptr must not crash on the release API
     EffectImageChain::ReleaseGpuContext();
     EXPECT_EQ(EffectImageChain::gpuContext_, nullptr);
+}
+
+/**
+ * @tc.name: DrawOnFilterNullCheck001
+ * @tc.desc: test DrawOnFilter returns safely when canvas_ and image_ are nullptr
+ */
+HWTEST_F(EffectImageChainUnittest, DrawOnFilterNullCheck001, TestSize.Level1)
+{
+    auto chain = std::make_shared<EffectImageChain>();
+    ASSERT_NE(chain, nullptr);
+    chain->DrawOnFilter();
+}
+
+/**
+ * @tc.name: CreateSurfaceGetPixel32Null001
+ * @tc.desc: test CreateSurface returns nullptr when GetPixel32 returns null
+ */
+HWTEST_F(EffectImageChainUnittest, CreateSurfaceGetPixel32Null001, TestSize.Level1)
+{
+    auto chain = std::make_shared<EffectImageChain>();
+    ASSERT_NE(chain, nullptr);
+
+    auto mockPixelMap = std::make_shared<MockPixelMap>();
+    ASSERT_NE(mockPixelMap, nullptr);
+    EXPECT_CALL(*mockPixelMap, GetPixel32(0, 0)).WillOnce(testing::Return(nullptr));
+
+    chain->dstPixelMap_ = mockPixelMap;
+    chain->imageInfo_ = Drawing::ImageInfo { 1, 1,
+        Drawing::ColorType::COLORTYPE_RGBA_8888,
+        Drawing::AlphaType::ALPHATYPE_PREMUL, nullptr };
+
+    auto surface = chain->CreateSurface(true);
+    ASSERT_EQ(surface, nullptr);
 }
 
 } // namespace Rosen
