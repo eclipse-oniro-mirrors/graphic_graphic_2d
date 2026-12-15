@@ -50,7 +50,7 @@ public:
         progress_ = UIEffect::GetLimitedPara(progress, WAVE_DISTURBANCE_MASK_PROGRESS_LIMITS);
     }
 
-    float GetProgress()
+    const float& GetProgress() const
     {
         return progress_;
     }
