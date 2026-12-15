@@ -310,7 +310,7 @@ void RSRenderService::MarkConnectionsDiscarded(
     RSClientToServiceConnection* serviceConn, RSClientToRenderConnection* renderConn)
 {
     auto markDiscarded = [](auto* connection) {
-        // This object was never published. Do not let its destructor run PID-wide cleanup.
+        // This object was not successfully published. Do not let its destructor run PID-wide cleanup.
         // The pid state registered by Activate() is intentionally left behind: it is an empty per-pid placeholder
         // that the next cleanup or pid reuse resets, while cleaning here would tear down the state of the live
         // connection that still owns the pid.
@@ -319,6 +319,18 @@ void RSRenderService::MarkConnectionsDiscarded(
     };
     markDiscarded(serviceConn);
     markDiscarded(renderConn);
+}
+
+bool RSRenderService::PublishConnections(RSClientToServiceConnection* serviceConn,
+    RSClientToRenderConnection* renderConn, const sptr<IRemoteObject>& tokenObj)
+{
+    std::scoped_lock connectionLock(serviceConn->mutex_, renderConn->mutex_);
+    if (tokenObj == nullptr || tokenObj->IsObjectDead() || serviceConn->cleanDone_ || renderConn->cleanDone_) {
+        return false;
+    }
+    serviceConn->isPublished_ = true;
+    renderConn->isPublished_ = true;
+    return true;
 }
 
 std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>> RSRenderService::CreateNewConnection(
@@ -345,10 +357,13 @@ std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>>
     });
 
     auto serviceConn = static_cast<RSClientToServiceConnection*>(newConn.GetRefPtr());
+    {
+        std::lock_guard<std::mutex> connLock(serviceConn->mutex_);
+        serviceConn->isPublished_ = false;
+    }
     serviceConn->SetDelayedResourceHandler(handler);
     auto renderConn = static_cast<RSClientToRenderConnection*>(newRenderConn.GetRefPtr());
-    // The pair is only published to connections_ after every registration below succeeds, so keep the render
-    // connection's destructor away from PID-wide cleanup until Activate() has run.
+    // Keep both connections away from PID-wide cleanup until the pair is inserted and published together.
     renderConn->MarkAsUnpublished();
     renderConn->SetDelayedResourceHandler(handler);
 
@@ -368,13 +383,40 @@ std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>>
         MarkConnectionsDiscarded(serviceConn, renderConn);
         return { nullptr, nullptr };
     }
-    if (serviceConn->needRefresh_) {
-        newConn->RegisterRemoteRefreshCallback();
-    }
-    if (renderConn->needRefresh_) {
-        newRenderConn->RegisterRemoteRefreshCallback();
-    }
     return { newConn, newRenderConn };
+}
+
+std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>>
+RSRenderService::InsertAndPublishConnection(
+    const sptr<IRemoteObject>& tokenObj, const ConnectionEntry& entry, bool needRefresh)
+{
+    auto serviceConn = static_cast<RSClientToServiceConnection*>(entry.serviceConn.GetRefPtr());
+    auto renderConn = static_cast<RSClientToRenderConnection*>(entry.renderConn.GetRefPtr());
+    std::unique_lock<std::mutex> lock(mutex_);
+    // Only CreateConnection inserts entries while holding connectionCreateMutex_, so emplace must not replace one.
+    auto [iter, inserted] = connections_.emplace(tokenObj, entry);
+    if (!inserted) {
+        RS_LOGE("CreateConnection failed: token was unexpectedly inserted during construction");
+        lock.unlock();
+        MarkConnectionsDiscarded(serviceConn, renderConn);
+        return { nullptr, nullptr };
+    }
+
+    // Keep GetConnection from observing the pair before publication. Death callbacks release their connection lock
+    // before removing the table entry, so taking both connection locks under mutex_ has no reverse nested lock path.
+    if (!PublishConnections(serviceConn, renderConn, tokenObj)) {
+        connections_.erase(iter);
+        lock.unlock();
+        MarkConnectionsDiscarded(serviceConn, renderConn);
+        return { nullptr, nullptr };
+    }
+    pidConnectionCounts_[entry.remotePid]++;
+    lock.unlock();
+    if (needRefresh) {
+        entry.serviceConn->RegisterRemoteRefreshCallback();
+        entry.renderConn->RegisterRemoteRefreshCallback();
+    }
+    return { entry.serviceConn, entry.renderConn };
 }
 
 std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>> RSRenderService::CreateConnection(
@@ -404,7 +446,8 @@ std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>>
             // Reuse is idempotent: needRefresh is a creation-time option and must not add recipients again.
             return std::make_pair(entry.serviceConn, entry.renderConn);
         }
-        if (pidConnectionCounts_[remotePid] >= MAX_CONNECTION_COUNT_PER_PID) {
+        auto countIter = pidConnectionCounts_.find(remotePid);
+        if (countIter != pidConnectionCounts_.end() && countIter->second >= MAX_CONNECTION_COUNT_PER_PID) {
             RS_LOGE("CreateConnection rejected: connection count for pid[%{public}d] reaches limit %{public}u",
                 remotePid, MAX_CONNECTION_COUNT_PER_PID);
             return std::make_pair(nullptr, nullptr);
@@ -416,33 +459,7 @@ std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>>
         return std::make_pair(nullptr, nullptr);
     }
 
-    std::unique_lock<std::mutex> lock(mutex_);
-    // connectionCreateMutex_ prevents another creator from inserting the same token while construction is outside
-    // mutex_. Only CreateConnection inserts entries, so emplace must succeed without replacing a live connection.
-    auto [iter, inserted] = connections_.emplace(tokenObj, ConnectionEntry { newConn, newRenderConn, remotePid });
-    if (!inserted) {
-        RS_LOGE("CreateConnection failed: token was unexpectedly inserted during construction");
-        lock.unlock();
-        // Discarding takes the connection locks, so it runs outside mutex_ to keep the lock order shallow.
-        MarkConnectionsDiscarded(static_cast<RSClientToServiceConnection*>(newConn.GetRefPtr()),
-            static_cast<RSClientToRenderConnection*>(newRenderConn.GetRefPtr()));
-        return std::make_pair(nullptr, nullptr);
-    }
-
-    // IPC marks a proxy dead before dispatching OnRemoteDied. A callback may have missed RemoveConnection before
-    // emplace, so never publish a connection whose token has already died.
-    if (tokenObj->IsObjectDead()) {
-        connections_.erase(iter);
-        lock.unlock();
-        // The pair never reached the client, so it must not clean up the pid entry of a live connection. Discarding
-        // outside mutex_ keeps the lock order shallow.
-        MarkConnectionsDiscarded(static_cast<RSClientToServiceConnection*>(newConn.GetRefPtr()),
-            static_cast<RSClientToRenderConnection*>(newRenderConn.GetRefPtr()));
-        return std::make_pair(nullptr, nullptr);
-    }
-    pidConnectionCounts_[remotePid]++;
-    lock.unlock();
-    return std::make_pair(newConn, newRenderConn);
+    return InsertAndPublishConnection(tokenObj, { newConn, newRenderConn, remotePid }, needRefresh);
 }
 
 bool RSRenderService::RemoveConnection(const sptr<RSIConnectionToken>& token)

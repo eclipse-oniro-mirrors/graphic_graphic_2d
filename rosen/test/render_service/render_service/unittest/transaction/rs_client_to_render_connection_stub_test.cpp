@@ -88,7 +88,7 @@ namespace OHOS::Rosen {
  */
 class RSClientToRenderConnectionTestToken : public IRemoteStub<RSIConnectionToken> {
 public:
-    RSClientToRenderConnectionTestToken() = default;
+    explicit RSClientToRenderConnectionTestToken(bool objectDead = false) : objectDead_(objectDead) {}
     ~RSClientToRenderConnectionTestToken() noexcept override = default;
 
     bool AddDeathRecipient(const sptr<IRemoteObject::DeathRecipient>& recipient) override
@@ -104,7 +104,15 @@ public:
         return true;
     }
 
+    bool IsObjectDead() const override
+    {
+        return objectDead_;
+    }
+
     int addDeathRecipientCount_ = 0;
+
+private:
+    bool objectDead_ = false;
 };
 class RSClientToRenderConnectionStubTest : public testing::Test {
 public:
@@ -2826,6 +2834,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkTest002, TestS
     pid_t pid = getpid();
     data.WriteInt32(pid);
     std::string name = "testWatermark";
+    std::vector<NodeId> nodeList;
     data.WriteString(name);
 
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
@@ -6096,6 +6105,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, RegisterConnectionDeathRecipientTes
     sptr<RSClientToRenderConnection> noTokenConnection = new RSClientToRenderConnection(0, nullptr, nullptr);
     ASSERT_NE(noTokenConnection, nullptr);
     EXPECT_FALSE(noTokenConnection->RegisterConnectionDeathRecipient());
+    EXPECT_FALSE(noTokenConnection->MarkAsPublished());
 
     sptr<RSClientToRenderConnection> stubTokenConnection =
         new RSClientToRenderConnection(0, nullptr, token_->AsObject());
@@ -6135,7 +6145,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, MarkAsUnpublishedCleanAllTest001, T
 
 /**
  * @tc.name: ActivateTest001
- * @tc.desc: Test Activate never publishes a connection whose cleanup has already been serialized
+ * @tc.desc: Test Activate prepares state without publishing and refuses discarded connections
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -6157,12 +6167,26 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ActivateTest001, TestSize.Level1)
     cleanedConnection->CleanAll();
     EXPECT_TRUE(cleanedConnection->cleanDone_);
     EXPECT_FALSE(cleanedConnection->Activate());
+    EXPECT_FALSE(cleanedConnection->MarkAsPublished());
+    EXPECT_FALSE(cleanedConnection->IsReusable());
 
     sptr<RSClientToRenderConnection> activatedConnection =
         new RSClientToRenderConnection(TEST_PUBLISHED_PID, renderPipelineAgent_, token_->AsObject());
     ASSERT_NE(activatedConnection, nullptr);
+    activatedConnection->MarkAsUnpublished();
     EXPECT_TRUE(activatedConnection->Activate());
+    EXPECT_FALSE(activatedConnection->isPublished_);
+    EXPECT_FALSE(activatedConnection->IsReusable());
+    EXPECT_TRUE(activatedConnection->MarkAsPublished());
     EXPECT_TRUE(activatedConnection->isPublished_);
+    EXPECT_TRUE(activatedConnection->IsReusable());
+
+    sptr<RSClientToRenderConnectionTestToken> deadToken = new RSClientToRenderConnectionTestToken(true);
+    sptr<RSClientToRenderConnection> deadConnection =
+        new RSClientToRenderConnection(TEST_PUBLISHED_PID, nullptr, deadToken->AsObject());
+    deadConnection->MarkAsUnpublished();
+    EXPECT_FALSE(deadConnection->MarkAsPublished());
+    EXPECT_FALSE(deadConnection->IsReusable());
 }
 
 /**

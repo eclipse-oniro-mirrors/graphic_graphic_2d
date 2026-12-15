@@ -480,6 +480,7 @@ private:
     sptr<RSDelayedResourceHandler> delayedResourceHandler_;
 
     mutable std::mutex mutex_;
+    bool isPublished_ = true;
     bool cleanDone_ = false;
     const std::string VOTER_SCENE_BLUR = "VOTER_SCENE_BLUR";
     const std::string VOTER_SCENE_GPU = "VOTER_SCENE_GPU";

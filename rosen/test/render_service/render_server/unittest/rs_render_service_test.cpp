@@ -65,8 +65,9 @@ constexpr NodeId TEST_NODE_ID = 100;
 constexpr int32_t SLEEP_TIME = 5000;
 
 constexpr int MAX_DEATH_RECIPIENT_SUCCESS_COUNT = std::numeric_limits<int>::max();
+constexpr int FIRE_SERVICE_DEATH_ON_REGISTRATION_COUNT = 1;
 // The second AddDeathRecipient call belongs to the render connection (service connection registers first).
-constexpr int FIRE_DEATH_ON_REGISTRATION_COUNT = 2;
+constexpr int FIRE_RENDER_DEATH_ON_REGISTRATION_COUNT = 2;
 
 RSRenderService::ConnectionEntry MakeTestConnectionEntry(const sptr<IRemoteObject>& tokenObj, pid_t remotePid)
 {
@@ -522,6 +523,7 @@ HWTEST_F(RSRenderServiceTest, CreateConnectionNewConnection001, TestSize.Level1)
     EXPECT_TRUE(serviceConn->needRefresh_);
     EXPECT_NE(serviceConn->connRefreshRecipient_, nullptr);
     EXPECT_NE(renderConn->connRefreshRecipient_, nullptr);
+    EXPECT_TRUE(serviceConn->isPublished_);
     EXPECT_TRUE(renderConn->isPublished_);
     EXPECT_EQ(token->addRefreshRecipientCount_, 2);
 }
@@ -568,7 +570,8 @@ HWTEST_F(RSRenderServiceTest, CreateConnectionServiceDeathRecipientFailure001, T
     EXPECT_EQ(result.first, nullptr);
     EXPECT_EQ(result.second, nullptr);
     EXPECT_TRUE(renderService->connections_.empty());
-    EXPECT_EQ(renderService->pidConnectionCounts_[renderService->GetCallingPid()], 0);
+    EXPECT_EQ(renderService->pidConnectionCounts_.find(renderService->GetCallingPid()),
+        renderService->pidConnectionCounts_.end());
     EXPECT_EQ(token->addDeathRecipientCount_, 2);
 }
 
@@ -629,13 +632,37 @@ HWTEST_F(RSRenderServiceTest, CreateConnectionDiscardedBeforeActivate001, TestSi
     // because the delayed resource handler created by the production code starts disabled.
     // Activate() then refuses the connection, so the pair is dropped before publication.
     sptr<RSRenderServiceTestToken> token = new RSRenderServiceTestToken(
-        MAX_DEATH_RECIPIENT_SUCCESS_COUNT, false, true, FIRE_DEATH_ON_REGISTRATION_COUNT);
+        MAX_DEATH_RECIPIENT_SUCCESS_COUNT, false, true, FIRE_RENDER_DEATH_ON_REGISTRATION_COUNT);
 
     auto result = renderService->CreateConnection(token);
     EXPECT_EQ(result.first, nullptr);
     EXPECT_EQ(result.second, nullptr);
     EXPECT_TRUE(renderService->connections_.empty());
-    EXPECT_EQ(renderService->pidConnectionCounts_[renderService->GetCallingPid()], 0);
+    EXPECT_EQ(renderService->pidConnectionCounts_.find(renderService->GetCallingPid()),
+        renderService->pidConnectionCounts_.end());
+    EXPECT_EQ(token->addDeathRecipientCount_, 2);
+}
+
+/**
+ * @tc.name: CreateConnectionDiscardedServiceBeforePublication001
+ * @tc.desc: Test service cleanup during registration prevents publication of the whole pair
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceTest, CreateConnectionDiscardedServiceBeforePublication001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    InitNewConnectionTestEnv(renderService);
+    sptr<RSRenderServiceTestToken> token = new RSRenderServiceTestToken(
+        MAX_DEATH_RECIPIENT_SUCCESS_COUNT, false, true, FIRE_SERVICE_DEATH_ON_REGISTRATION_COUNT);
+
+    auto result = renderService->CreateConnection(token);
+    EXPECT_EQ(result.first, nullptr);
+    EXPECT_EQ(result.second, nullptr);
+    EXPECT_TRUE(renderService->connections_.empty());
+    EXPECT_EQ(renderService->pidConnectionCounts_.find(renderService->GetCallingPid()),
+        renderService->pidConnectionCounts_.end());
     EXPECT_EQ(token->addDeathRecipientCount_, 2);
 }
 
@@ -658,7 +685,8 @@ HWTEST_F(RSRenderServiceTest, CreateConnectionDeadToken001, TestSize.Level1)
     EXPECT_EQ(result.first, nullptr);
     EXPECT_EQ(result.second, nullptr);
     EXPECT_TRUE(renderService->connections_.empty());
-    EXPECT_EQ(renderService->pidConnectionCounts_[renderService->GetCallingPid()], 0);
+    EXPECT_EQ(renderService->pidConnectionCounts_.find(renderService->GetCallingPid()),
+        renderService->pidConnectionCounts_.end());
 }
 
 HWTEST_F(RSRenderServiceTest, RemoveConnection001, TestSize.Level1)

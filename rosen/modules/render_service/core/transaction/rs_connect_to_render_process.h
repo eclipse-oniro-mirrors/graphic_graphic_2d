@@ -23,6 +23,7 @@
 
 namespace OHOS {
 namespace Rosen {
+class RSClientToRenderConnection;
 class RSConnectToRenderProcess : public RSConnectToRenderProcessStub {
 public:
     explicit RSConnectToRenderProcess(sptr<RSRenderPipelineAgent> renderPipelineAgent)
@@ -33,6 +34,8 @@ public:
 private:
     std::pair<sptr<RSIClientToRenderConnection>, uint64_t> CreateRenderConnection(uint64_t tokenMaskId,
         const sptr<RSIConnectionToken>& token, bool needRefresh) override;
+    bool ActivateAndPublishConnection(pid_t remotePid, const sptr<RSIConnectionToken>& token,
+        const sptr<RSClientToRenderConnection>& connection);
     bool RemoveConnection(uint64_t tokenMaskId) override;
     const sptr<RSRenderPipelineAgent> renderPipelineAgent_;
 };

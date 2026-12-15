@@ -59,7 +59,10 @@ public:
 private:
     bool RegisterConnectionDeathRecipient();
     void MarkAsUnpublished();
+    void MarkAsDiscarded();
+    bool MarkAsPublished();
     bool Activate();
+    bool IsReusable() const;
     void CleanAll(bool toDelete = false) noexcept;
     void CleanForRefresh() noexcept;
     void CleanPreBufferCache() noexcept;

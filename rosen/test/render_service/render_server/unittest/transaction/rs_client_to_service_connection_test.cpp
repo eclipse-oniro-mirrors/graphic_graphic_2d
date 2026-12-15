@@ -336,4 +336,16 @@ HWTEST_F(RSClientToServiceConnectionTest, CleanAllMarksCleanDoneBeforeCleanup, T
     g_conn->CleanAll();
     EXPECT_TRUE(g_conn->cleanDone_);
 }
+
+HWTEST_F(RSClientToServiceConnectionTest, CleanAllDiscardsUnpublishedConnection, TestSize.Level1)
+{
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(TEST_PID, renderServiceAgent,
+        nullptr, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+    g_conn->isPublished_ = false;
+
+    g_conn->CleanAll(true);
+    EXPECT_TRUE(g_conn->cleanDone_);
+    EXPECT_FALSE(g_conn->isPublished_);
+}
 } // namespace OHOS::Rosen

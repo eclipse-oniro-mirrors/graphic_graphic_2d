@@ -22,6 +22,7 @@
 #include "core/rs_render_pipeline.h"
 #include "platform/ohos/transaction/rs_iconnect_to_render_process_ipc_interface_code.h"
 #include "platform/ohos/transaction/rs_irender_connection_token.h"
+#include "transaction/rs_client_to_render_connection.h"
 #include "transaction/rs_connect_to_render_process.h"
 #include "transaction/zidl/rs_connect_to_render_process_stub.h"
 
@@ -90,6 +91,11 @@ public:
     bool IsObjectDead() const override
     {
         return objectDead_;
+    }
+
+    void SetObjectDead(bool objectDead)
+    {
+        objectDead_ = objectDead;
     }
 
     int addDeathRecipientCount_ = 0;
@@ -402,6 +408,95 @@ HWTEST_F(RSConnectToRenderProcessStubTest, CreateRenderConnectionDeadTokenTest, 
     // The dead connection was already removed during publication.
     EXPECT_FALSE(agent->RemoveConnection(remotePid, token));
 
+    pipeline = nullptr;
+}
+
+/**
+ * @tc.name: CreateRenderConnectionRejectsPublishingEntryTest
+ * @tc.desc: Test a concurrent creator cannot reuse an unpublished entry
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSConnectToRenderProcessStubTest, CreateRenderConnectionRejectsPublishingEntryTest,
+    testing::ext::TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> pipeline = std::make_shared<RSRenderPipeline>();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(pipeline);
+    RSConnectToRenderProcess connectToRenderProcess(agent);
+    sptr<RSConnectToRenderProcessTestToken> pendingToken = new RSConnectToRenderProcessTestToken(true);
+    sptr<RSClientToRenderConnection> pending =
+        new RSClientToRenderConnection(connectToRenderProcess.GetCallingPid(), agent, pendingToken->AsObject());
+    pending->MarkAsUnpublished();
+    pid_t remotePid = connectToRenderProcess.GetCallingPid();
+    auto added = agent->AddConnection(remotePid, TEST_TOKEN_MASK_ID, pendingToken->AsObject(), pending);
+    ASSERT_EQ(added.first.GetRefPtr(), pending.GetRefPtr());
+
+    sptr<RSConnectToRenderProcessTestToken> secondToken = new RSConnectToRenderProcessTestToken(true);
+    auto result = connectToRenderProcess.CreateRenderConnection(TEST_OTHER_TOKEN_MASK_ID, secondToken, false);
+    EXPECT_EQ(result.first.GetRefPtr(), nullptr);
+    EXPECT_EQ(connectToRenderProcess.FindClientToRenderConnection().first.GetRefPtr(), nullptr);
+
+    pending->MarkAsPublished();
+    auto found = connectToRenderProcess.FindClientToRenderConnection();
+    EXPECT_EQ(found.first.GetRefPtr(), pending.GetRefPtr());
+    EXPECT_TRUE(agent->RemoveConnection(remotePid, pendingToken));
+    pending->MarkAsDiscarded();
+    pipeline = nullptr;
+}
+
+/**
+ * @tc.name: CreateRenderConnectionRejectsDeadPublishedTokenTest
+ * @tc.desc: Test a new token cannot reuse an old connection whose token has died
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSConnectToRenderProcessStubTest, CreateRenderConnectionRejectsDeadPublishedTokenTest,
+    testing::ext::TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> pipeline = std::make_shared<RSRenderPipeline>();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(pipeline);
+    RSConnectToRenderProcess connectToRenderProcess(agent);
+    sptr<RSConnectToRenderProcessTestToken> publishedToken = new RSConnectToRenderProcessTestToken(true);
+    pid_t remotePid = connectToRenderProcess.GetCallingPid();
+    auto published = connectToRenderProcess.CreateRenderConnection(TEST_TOKEN_MASK_ID, publishedToken, false);
+    ASSERT_NE(published.first, nullptr);
+    publishedToken->SetObjectDead(true);
+
+    sptr<RSConnectToRenderProcessTestToken> secondToken = new RSConnectToRenderProcessTestToken(true);
+    auto result = connectToRenderProcess.CreateRenderConnection(TEST_OTHER_TOKEN_MASK_ID, secondToken, false);
+    EXPECT_EQ(result.first.GetRefPtr(), nullptr);
+    EXPECT_EQ(connectToRenderProcess.FindClientToRenderConnection().first.GetRefPtr(), nullptr);
+    EXPECT_EQ(agent->FindClientToRenderConnection(remotePid).first.GetRefPtr(), published.first.GetRefPtr());
+    EXPECT_TRUE(agent->RemoveConnection(remotePid, publishedToken));
+    static_cast<RSClientToRenderConnection*>(published.first.GetRefPtr())->MarkAsDiscarded();
+    pipeline = nullptr;
+}
+
+/**
+ * @tc.name: CreateRenderConnectionRejectsCleanedEntryTest
+ * @tc.desc: Test a new token cannot reuse a connection after its cleanup has started
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSConnectToRenderProcessStubTest, CreateRenderConnectionRejectsCleanedEntryTest,
+    testing::ext::TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> pipeline = std::make_shared<RSRenderPipeline>();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(pipeline);
+    RSConnectToRenderProcess connectToRenderProcess(agent);
+    sptr<RSConnectToRenderProcessTestToken> publishedToken = new RSConnectToRenderProcessTestToken(true);
+    pid_t remotePid = connectToRenderProcess.GetCallingPid();
+    auto published = connectToRenderProcess.CreateRenderConnection(TEST_TOKEN_MASK_ID, publishedToken, false);
+    ASSERT_NE(published.first, nullptr);
+    auto publishedConn = static_cast<RSClientToRenderConnection*>(published.first.GetRefPtr());
+    publishedConn->MarkAsDiscarded();
+
+    sptr<RSConnectToRenderProcessTestToken> secondToken = new RSConnectToRenderProcessTestToken(true);
+    auto result = connectToRenderProcess.CreateRenderConnection(TEST_OTHER_TOKEN_MASK_ID, secondToken, false);
+    EXPECT_EQ(result.first.GetRefPtr(), nullptr);
+    EXPECT_EQ(connectToRenderProcess.FindClientToRenderConnection().first.GetRefPtr(), nullptr);
+    EXPECT_EQ(agent->FindClientToRenderConnection(remotePid).first.GetRefPtr(), published.first.GetRefPtr());
+    EXPECT_TRUE(agent->RemoveConnection(remotePid, publishedToken));
     pipeline = nullptr;
 }
 

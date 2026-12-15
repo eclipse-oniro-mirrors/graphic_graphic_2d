@@ -23,6 +23,19 @@
 
 namespace OHOS {
 namespace Rosen {
+bool RSConnectToRenderProcess::ActivateAndPublishConnection(pid_t remotePid,
+    const sptr<RSIConnectionToken>& token, const sptr<RSClientToRenderConnection>& connection)
+{
+    if (connection->Activate() && connection->MarkAsPublished()) {
+        return true;
+    }
+    if (!renderPipelineAgent_->RemoveConnection(remotePid, token)) {
+        RS_LOGW("%{public}s: connection for pid %{public}d was already replaced", __func__, remotePid);
+    }
+    connection->MarkAsDiscarded();
+    return false;
+}
+
 std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSConnectToRenderProcess::CreateRenderConnection(
     uint64_t tokenMaskId, const sptr<RSIConnectionToken>& token, bool needRefresh)
 {
@@ -39,41 +52,33 @@ std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSConnectToRenderProcess:
     auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(remotePid);
     newRenderConn->SetDelayedResourceHandler(handler);
     if (!newRenderConn->RegisterConnectionDeathRecipient()) {
-        std::lock_guard<std::mutex> connLock(newRenderConn->mutex_);
-        // This object was never published; do not run PID-wide cleanup from its destructor.
-        newRenderConn->cleanDone_ = true;
+        newRenderConn->MarkAsDiscarded();
         return { nullptr, INVALID_TOKEN_MASK_ID };
     }
     auto result = renderPipelineAgent_->AddConnection(remotePid, tokenMaskId, tokenObj, newRenderConn);
     bool isNewConnection = result.first.GetRefPtr() == newRenderConn.GetRefPtr();
-    if (isNewConnection && !newRenderConn->Activate()) {
-        // The connection was discarded by a concurrent cleanup, which leaves the pipeline entry to us: this is the
-        // only place that can drop it. A failure means the entry now belongs to another token and must stay.
-        if (!renderPipelineAgent_->RemoveConnection(remotePid, token)) {
-            RS_LOGW("%{public}s: connection for pid %{public}d was already replaced", __func__, remotePid);
-        }
-        // Never delivered to the client, so its destructor must not clean up the pid entry either.
-        std::lock_guard<std::mutex> connLock(newRenderConn->mutex_);
-        newRenderConn->cleanDone_ = true;
+    if (result.first == nullptr) {
+        newRenderConn->MarkAsDiscarded();
+        return { nullptr, INVALID_TOKEN_MASK_ID };
+    }
+    if (isNewConnection && !ActivateAndPublishConnection(remotePid, token, newRenderConn)) {
         return { nullptr, INVALID_TOKEN_MASK_ID };
     }
     if (!isNewConnection) {
-        // AddConnection reused the published connection for this PID; the new object was never published.
-        std::lock_guard<std::mutex> connLock(newRenderConn->mutex_);
-        newRenderConn->cleanDone_ = true;
-    }
-    if (tokenObj->IsObjectDead()) {
-        // IPC marks the proxy dead before OnRemoteDied; the callback may have missed removal before AddConnection.
-        // A failed rollback here only happens for a reused entry that belongs to another token, which must stay.
-        if (!renderPipelineAgent_->RemoveConnection(remotePid, token)) {
-            RS_LOGW("%{public}s: connection for pid %{public}d was not owned by the dead token", __func__, remotePid);
+        newRenderConn->MarkAsDiscarded();
+        auto reusedConn = static_cast<RSClientToRenderConnection*>(result.first.GetRefPtr());
+        if (!reusedConn->IsReusable()) {
+            RS_LOGW("%{public}s: connection for pid %{public}d is not reusable", __func__, remotePid);
+            return { nullptr, INVALID_TOKEN_MASK_ID };
         }
-        if (isNewConnection) {
-            // The connection never reached the client; keep its destructor away from PID-wide cleanup.
-            std::lock_guard<std::mutex> connLock(newRenderConn->mutex_);
-            newRenderConn->cleanDone_ = true;
+        if (tokenObj->IsObjectDead()) {
+            // A failed rollback for a reused entry means it belongs to another token and must stay.
+            if (!renderPipelineAgent_->RemoveConnection(remotePid, token)) {
+                RS_LOGW("%{public}s: connection for pid %{public}d was not owned by the dead token",
+                    __func__, remotePid);
+            }
+            return { nullptr, INVALID_TOKEN_MASK_ID };
         }
-        return { nullptr, INVALID_TOKEN_MASK_ID };
     }
     if (needRefresh && isNewConnection) {
         newRenderConn->RegisterRemoteRefreshCallback();
@@ -84,7 +89,15 @@ std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSConnectToRenderProcess:
 std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSConnectToRenderProcess::FindClientToRenderConnection()
 {
     pid_t remotePid = GetCallingPid();
-    return renderPipelineAgent_->FindClientToRenderConnection(remotePid);
+    auto result = renderPipelineAgent_->FindClientToRenderConnection(remotePid);
+    if (result.first == nullptr) {
+        return result;
+    }
+    auto connection = static_cast<RSClientToRenderConnection*>(result.first.GetRefPtr());
+    if (!connection->IsReusable()) {
+        return { nullptr, INVALID_TOKEN_MASK_ID };
+    }
+    return result;
 }
 bool RSConnectToRenderProcess::RemoveConnection(uint64_t tokenMaskId)
 {

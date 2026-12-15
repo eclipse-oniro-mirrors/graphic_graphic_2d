@@ -213,6 +213,10 @@ void RSClientToServiceConnection::CleanAll(bool toDelete) noexcept
         if (cleanDone_) {
             return;
         }
+        if (!isPublished_) {
+            cleanDone_ = true;
+            return;
+        }
         if (renderServiceAgent_) {
             // Mark before cleanup so connection publication can never race past a completed check.
             cleanDone_ = true;
