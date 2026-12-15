@@ -1976,7 +1976,7 @@ int RSClientToRenderConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_DATA;
                 break;
             }
-            bool result;
+            bool result = false;
             int32_t repCode = GetFrameStabilityResult(target, result);
             if (repCode != 0) {
                 RS_LOGE("GET_FRAME_STABILITY_RESULT Get result failed!");
