@@ -48,7 +48,7 @@ static bool DecodeAlphaBitmap(std::shared_ptr<Drawing::Image> image, Drawing::Bi
 
 /**
  * @brief Decode a Drawing::Image into a Drawing::Bitmap.
- * @param image the soure image to decoded; must not be nullptr.
+ * @param image the source image to decode; must not be nullptr.
  * @param bitmap Output parameter to receive the decoded bitmap.
  * @return True if the bitmap is created successfully; false otherwise.
  */
