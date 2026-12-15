@@ -2585,6 +2585,20 @@ bool WebGL2RenderingContextImpl::CheckTransformFeedbackBuffer(GLenum target, Web
 {
     if (target == GL_TRANSFORM_FEEDBACK_BUFFER) {
         LOGD("boundIndexedUniformBuffers_ %{public}zu", boundIndexedUniformBuffers_.size());
+        // WebGL2: a buffer bound to a generic binding point cannot also be bound to transform feedback.
+        static constexpr BoundBufferType genericTypes[] = {
+            BoundBufferType::ARRAY_BUFFER,
+            BoundBufferType::COPY_READ_BUFFER,
+            BoundBufferType::COPY_WRITE_BUFFER,
+            BoundBufferType::UNIFORM_BUFFER,
+            BoundBufferType::PIXEL_PACK_BUFFER,
+            BoundBufferType::PIXEL_UNPACK_BUFFER,
+        };
+        for (auto type : genericTypes) {
+            if (boundBufferIds_[type] == buffer->GetBufferId()) {
+                return false;
+            }
+        }
         for (const auto& item : boundIndexedUniformBuffers_) {
             if (item.second.bufferId == buffer->GetBufferId()) {
                 return false;
