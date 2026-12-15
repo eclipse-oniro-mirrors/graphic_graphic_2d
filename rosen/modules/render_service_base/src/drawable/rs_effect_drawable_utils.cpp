@@ -303,6 +303,19 @@ std::shared_ptr<RSNGRenderShaderBase> RSEffectDrawableUtils::FindShader(
     return nullptr;
 }
 
+bool RSEffectDrawableUtils::CheckPointLightValid(const RSProperties& properties)
+{
+    const auto& illuminated = properties.GetIlluminated();
+    if (!illuminated || !illuminated->IsIlluminatedValid()) {
+        return false;
+    }
+    auto& lightMap = illuminated->GetLightSourcesAndPosMap();
+    if (lightMap.empty()) {
+        return false;
+    }
+    return true;
+}
+
 void RSEffectDrawableUtils::SetPointLightData(
     const std::shared_ptr<RSNGRenderShaderBase>& shader, const RSRenderNode& node)
 {
@@ -312,6 +325,10 @@ void RSEffectDrawableUtils::SetPointLightData(
     }
     auto pointLightShader = std::static_pointer_cast<RSNGRenderPointLight>(rsNGShader);
     const auto& properties = node.GetRenderProperties();
+    if (!CheckPointLightValid(properties)) {
+        ClearPointLight(*pointLightShader);
+        return; // invalid POINT_LIGHT
+    }
 
     pointLightShader->Setter<PointLightIlluminatedTypeRenderTag>(static_cast<int>(properties.GetIlluminatedType()));
     pointLightShader->Setter<PointLightBloomRenderTag>(properties.GetBloom());
@@ -320,7 +337,7 @@ void RSEffectDrawableUtils::SetPointLightData(
 
     // GEO property
     auto sdfShape = RSPropertyDrawableUtils::GetResolvedSDFShape(properties);
-    pointLightShader->Setter<PointLightShapeRenderTag>(sdfShape);
+    pointLightShader->Setter<PointLightShapeRenderTag>(sdfShape, PropertyUpdateType::UPDATE_TYPE_ONLY_VALUE);
 
     auto propRRect = properties.GetRRect();
     auto borderWidth = std::max(0.0f, std::ceil(properties.GetIlluminatedBorderWidth()));

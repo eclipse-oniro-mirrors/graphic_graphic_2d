@@ -94,6 +94,7 @@ public:
 
     static void SetPointLightData(
         const std::shared_ptr<RSNGRenderShaderBase>& shader, const RSRenderNode& node);
+    static bool CheckPointLightValid(const RSProperties& properties);
 private:
     static std::shared_ptr<RSNGRenderShapeBase> CreateDefaultRRectShape(const RRect& sdfRRect, NodeId nodeId);
     static void ClipVisibleRect(RSPaintFilterCanvas* canvas);
