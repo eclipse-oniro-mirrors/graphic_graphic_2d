@@ -328,7 +328,12 @@ RSSurfaceCaptureSoloResult RSRenderInterface::TakeSurfaceCaptureSoloNodeList(
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.isSoloNodeUiCapture = true;
     if (RSSystemProperties::GetUniRenderEnabled()) {
-        return renderPipelineClient_->TakeSurfaceCaptureSoloNode(node->GetId(), captureConfig, stopNodeId);
+        auto result = renderPipelineClient_->TakeSurfaceCaptureSoloNode(node->GetId(), captureConfig, stopNodeId);
+        if (result.errorCode != CaptureError::CAPTURE_OK) {
+            RS_TRACE_NAME_FMT("RSRenderInterface::TakeSurfaceCaptureSoloNodeList failed, errorCode:%d, "
+                "stopNodeId:%" PRIu64, static_cast<int32_t>(result.errorCode), result.stopNodeId);
+        }
+        return result;
     }
     ROSEN_LOGE("RSRenderInterface::TakeSurfaceCaptureSoloNodeList UniRender is not enabled return");
     result.errorCode = CaptureError::AUTO_NOT_SUPPORT;
