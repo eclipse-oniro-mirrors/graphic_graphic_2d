@@ -918,6 +918,10 @@ RSSurfaceCaptureSoloResult RSClientToRenderConnectionProxy::TakeSurfaceCaptureSo
         return result;
     }
     result.errorCode = static_cast<CaptureError>(errorCode);
+    if (result.errorCode != CaptureError::CAPTURE_OK) {
+        RS_TRACE_NAME_FMT("RSClientToRenderConnectionProxy::TakeSurfaceCaptureSoloNode failed, errorCode:%d, "
+            "stopNodeId:%" PRIu64, errorCode, result.stopNodeId);
+    }
     return result;
 }
 
