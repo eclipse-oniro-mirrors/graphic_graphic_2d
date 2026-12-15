@@ -111,8 +111,10 @@ drawType = isSnapshot_ ? RSSpecialLayerUtils::GetDrawTypeInSnapshot(surfaceParam
   `HasMirrorDisplay`）、状态聚合（`GetSpecialLayerStateInVisibleRect` /
   `GetSpecialLayerStateInSubTree`、`DealWithSpecialLayer`、`UpdateScreenSpecialLayer`）、
   黑名单合并（`GetMergeBlackListInMainThread` / `GetMergeBlackListInRenderThread`、
-  `UpdateInfoWithGlobalBlackList`）、白名单矩形（`CollectWhiteListRect` /
-  `SetWhiteListRectToMetaData`，矩形经 Metadata 传给 HWC）、调试 dump（`DumpScreenSpecialLayer`）。
+  `UpdateInfoWithGlobalBlackList`）、渲染参数组装（`BuildSpecialLayerRenderParam`，仅渲染线程，
+  `isWiredScreen` 为真时不填光标与白名单字段）、白名单矩形（`CollectWhiteListRect` /
+  `ProcessWhiteListRect`，白名单与镜像源屏幕求交后的 crop 经 Metadata 传给 HWC（空 rect 也照常上报，
+  保持既有约定），FORCE_RENDER 光标按同一 crop 裁剪画布（空 crop 时跳过裁剪）、调试 dump（`DumpScreenSpecialLayer`）。
 
 ## 黑白名单管理
 
@@ -248,7 +250,7 @@ KB 对比实验中曾出现遗漏 stub token 校验注册（第 4 项）导致�
 | 全局黑名单仅对 `EnableSkipWindow` 屏生效 | `GetMergeBlackListIn*` 分支 | 跳窗能力是虚拟屏内容过滤的前提，未开启的屏不做名单过滤 |
 | 白名单根 ID 用栈 | `whiteListRootIds_` + `AutoSpecialLayerStateRecover` | 绘制过程嵌套进出白名单子树，RAII 保证状态恢复 |
 | 截屏单 surface 用白遮罩 | `DRAW_WHITE`（单 surface 无 blur/自截屏） | 与多 surface 黑遮罩区分，保持单窗口截屏的视觉语义 |
-| 白名单矩形经 Metadata 传 HWC | `SetWhiteListRectToMetaData` | 虚拟屏白名单区域需要硬件合成侧感知 |
+| 白名单矩形经 Metadata 传 HWC | `ProcessWhiteListRect` | 虚拟屏白名单区域需要硬件合成侧感知；FORCE_RENDER 光标豁免 id 白名单，按同一 crop 裁剪画布防止光标越界 |
 | 黑名单变更异步生效 | `PostMainThreadTask` 更新主线程登记表 | 名单变更在服务端 IPC 线程发起，渲染状态必须在主线程更新 |
 
 ## 已知风险
