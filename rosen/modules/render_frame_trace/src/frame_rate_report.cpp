@@ -31,7 +31,7 @@ bool FrameRateReport::SendFrameRates(const std::unordered_map<int, uint32_t>& ra
         return true;
     }
     #ifdef QOS_MANAGER
-    OHOS::ConcurrentTask::DeadlineReply ddlReply;
+    OHOS::ConcurrentTask::DeadlineReply ddlReply = {};
     OHOS::ConcurrentTask::ConcurrentTaskClient::GetInstance().QueryDeadline(
         OHOS::ConcurrentTask::DDL_RATE, ddlReply, rates);
     return ddlReply.setStatus;
