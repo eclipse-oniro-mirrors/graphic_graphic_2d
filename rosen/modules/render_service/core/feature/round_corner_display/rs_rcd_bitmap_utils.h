@@ -36,13 +36,30 @@ static bool ExtractAlphaChannel(const Drawing::Bitmap& srcBitmap, Drawing::Bitma
 // RGBA_8888, which is the format expected by the hardware composer buffer.
 static bool ConvertAlpha8ToRgba8888(const Drawing::Bitmap& srcBitmap, Drawing::Bitmap& dstBitmap);
 
-// load single image as Drawingimage
+/**
+ * @brief Load an image from the round corner display config directory.
+ * @param path The relative file path under the config directory.
+ * @param img Output parameter to receive the decoded Drawing::Image.
+ * @return True if the image is loaded and decoded successfully; false otherwise.
+ */
 static bool LoadImg(const char* path, std::shared_ptr<Drawing::Image>& img);
 
 static bool DecodeAlphaBitmap(std::shared_ptr<Drawing::Image> image, Drawing::Bitmap &bitmap);
 
+/**
+ * @brief Decode a Drawing::Image into a Drawing::Bitmap.
+ * @param image the soure image to decoded; must not be nullptr.
+ * @param bitmap Output parameter to receive the decoded bitmap.
+ * @return True if the bitmap is created successfully; false otherwise.
+ */
 static bool DecodeBitmap(std::shared_ptr<Drawing::Image> image, Drawing::Bitmap &bitmap);
 
+/**
+ * @brief Load a bitmap from the round corner display config directory.
+ *        This is a convenience wrapper that combines LoadImg and DecodeBitmap.
+ * @param path The relative file path under the config directory.
+ * @return A shared pointer to the loaded bitmap, or nullptr on failure.
+ */
 static std::shared_ptr<Drawing::Bitmap> LoadBitmap(const char* path);
 
 // Reuse the decoded image when the resource config is identical to avoid

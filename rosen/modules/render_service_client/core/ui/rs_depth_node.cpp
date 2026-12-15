@@ -38,7 +38,6 @@ RSDepthNode::SharedPtr RSDepthNode::Create(bool isRenderServiceNode, bool isText
         node->GetUIContextToken());
     node->AddCommand(command, node->IsRenderServiceNode());
     // Create carries the token; no follow-up SetUIContextToken.
-
     return node;
 }
 
