@@ -137,6 +137,7 @@ void RSCanvasModifiersDrawable::CreateProducerSurface(
     auto producerSurface = std::make_shared<RSSurfaceOhosVulkan>(surface);
     producerSurface->SetRenderContext(canvasModifiersContext->renderContext_);
     producerSurface->SetTimeOut(2); // Timeout 2ms
+    producerSurface->SetBufferFlushedByServer(true);
     producerSurface_ = producerSurface;
     drawCmdListCache_ = std::make_unique<std::vector<Drawing::DrawCmdListPtr>>();
 
