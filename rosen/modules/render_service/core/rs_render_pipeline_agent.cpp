@@ -2237,7 +2237,21 @@ ErrCode RSRenderPipelineAgent::SetApsConfigParams(
             layerSplitManager->SetEnabled(enabled);
         }
         return ERR_OK;
-    } else if (event == ApsEventType::FILTER_CACHE_FRAME) {
+    }
+    if (event == ApsEventType::SELF_DRAWING_LTPO ) {
+        RSMainThread::Instance()->PostTask([params]() { RSMainThread::Instance()->SetAdapterLtpoConfig(params); });
+    }
+    if (event == ApsEventType::VCLD) {
+        // FF_SURF: video content is opaque
+        if (auto it = params.find("FF_SURF"); it != params.end()) {
+            std::string surfaceOpaqueType = it->first;
+            RSMainThread::Instance()->PostTask([surfaceOpaqueType]() {
+                RsCommonHook::Instance().SetSurfaceOpaqueType(surfaceOpaqueType);
+            });
+        }
+        return ERR_OK;
+    }
+    if (event == ApsEventType::FILTER_CACHE_FRAME) {
         std::string appName = "";
         int rate = 0;
         auto itName = params.find("BUNDLE_NAME");
@@ -2258,19 +2272,6 @@ ErrCode RSRenderPipelineAgent::SetApsConfigParams(
             RSEffectUtils::UpdateSurfaceFilterRate(appName, rate, mainThread->GetContext().GetNodeMap());
         };
         pipeline->PostMainThreadTask(updateSurfaceFilterRateTask);
-    }
-    if (event == ApsEventType::SELF_DRAWING_LTPO ) {
-        RSMainThread::Instance()->PostTask([params]() { RSMainThread::Instance()->SetAdapterLtpoConfig(params); });
-    }
-    if (event == ApsEventType::VCLD) {
-        // FF_SURF: video content is opaque
-        if (auto it = params.find("FF_SURF"); it != params.end()) {
-            std::string surfaceOpaqueType = it->first;
-            RSMainThread::Instance()->PostTask([surfaceOpaqueType]() {
-                RsCommonHook::Instance().SetSurfaceOpaqueType(surfaceOpaqueType);
-            });
-        }
-        return ERR_OK;
     }
     return ERR_OK;
 }
