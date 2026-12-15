@@ -797,11 +797,11 @@ BufferDrawParam RSUniRenderUtil::CreateBufferDrawParam(
     Drawing::Filter filter;
     filter.SetFilterQuality(Drawing::Filter::FilterQuality::LOW);
     params.paint.SetFilter(filter);
- 
+
     auto boundWidth = nodeParams->GetBounds().GetWidth();
     auto boundHeight = nodeParams->GetBounds().GetHeight();
     params.dstRect = Drawing::Rect(0, 0, boundWidth, boundHeight);
- 
+
     const sptr<SurfaceBuffer> buffer = nodeParams->GetBuffer();
     if (buffer == nullptr) {
         return params;
@@ -814,12 +814,12 @@ BufferDrawParam RSUniRenderUtil::CreateBufferDrawParam(
     if (consumer == nullptr) {
         return params;
     }
- 
+
     GraphicAlphaType alphaType = GraphicAlphaType::GRAPHIC_ALPHATYPE_PREMUL;
     if (consumer->GetAlphaType(alphaType) == GSERROR_OK) {
         params.alphaType = static_cast<Drawing::AlphaType>(alphaType);
     }
- 
+
     auto transform = GraphicTransformType::GRAPHIC_ROTATE_NONE;
     if (consumer->GetSurfaceBufferTransformType(buffer, &transform) != GSERROR_OK) {
         RS_LOGE("RSUniRenderUtil::CreateBufferDrawParam GetSurfaceBufferTransformType failed");
