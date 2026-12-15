@@ -727,8 +727,13 @@ DrawingError EffectImageChain::ApplyWaterDropletTransitionFilter(const std::shar
 void EffectImageChain::DrawOnFilter()
 {
     ROSEN_TRACE_BEGIN(HITRACE_TAG_GRAPHIC_AGP, "EffectImageChain::DrawOnFilter");
-    if (canvas_ == nullptr || image_ == nullptr) {
-        EFFECT_LOG_E("EffectImageChain::DrawOnFilter: canvas_ or image_ is null.");
+    if (canvas_ == nullptr) {
+        EFFECT_LOG_E("EffectImageChain::DrawOnFilter: canvas_ is null.");
+        ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
+        return;
+    }
+    if (image_ == nullptr) {
+        EFFECT_LOG_E("EffectImageChain::DrawOnFilter: image_ is null.");
         ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
         return;
     }
