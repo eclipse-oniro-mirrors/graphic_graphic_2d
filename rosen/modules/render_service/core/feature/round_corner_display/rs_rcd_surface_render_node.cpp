@@ -91,8 +91,6 @@ bool RSRcdSurfaceRenderNode::CreateSurface(sptr<IBufferConsumerListener> listene
         type = RoundCornerDisplayManager::RCDLayerType::BOTTOM;
     }
     auto consumer = IConsumerSurface::Create(surfaceName.c_str());
-    SetConsumer(consumer);
-    RSSingleton<RoundCornerDisplayManager>::GetInstance().AddLayer(surfaceName, renerTargetId_, type);
     if (consumer == nullptr) {
         RS_LOGE("RSRcdSurfaceRenderNode::CreateSurface get consumer surface fail");
         return false;
