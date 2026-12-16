@@ -16,6 +16,8 @@
 #include <gtest/gtest.h>
 #include <hilog/log.h>
 #include <memory>
+#include <chrono>
+#include <thread>
 #include <unistd.h>
 
 #include "surface_buffer_impl.h"
@@ -43,6 +45,7 @@
 #include "pipeline/rs_uni_render_judgement.h"
 #include "draw/surface.h"
 #include "image/image_info.h"
+#include "ui/rs_ui_director.h"
 using namespace testing::ext;
 
 namespace OHOS {
@@ -64,6 +67,13 @@ public:
     {
         rsInterfaces_ = &RSInterfaces::GetInstance();
 
+        // create the director once per suite and keep it: every node below is created from
+        // its UIContext, and it is destroyed only after the final SendMessages (demo pattern)
+        DisplayId displayId = rsInterfaces_->GetDefaultScreenId();
+        auto connectToRender = rsInterfaces_->GetConnectToRenderToken(displayId);
+        rsUiDirector_ = RSUIDirector::Create(connectToRender);
+        rsUiDirector_->SendMessages();
+
         RSTestUtil::InitRenderNodeGC();
         ScreenId screenId = rsInterfaces_->GetDefaultScreenId();
         RSScreenModeInfo modeInfo = rsInterfaces_->GetScreenActiveMode(screenId);
@@ -73,8 +83,8 @@ public:
         mirrorConfig_.mirrorNodeId = screenId;
         displayNode_ = RSDisplayNode::Create(mirrorConfig_);
 
-        RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
-        usleep(SLEEP_TIME_FOR_PROXY);
+        rsUiDirector_->SendMessages();
+        std::this_thread::sleep_for(std::chrono::microseconds(SLEEP_TIME_FOR_PROXY));
     }
 
     static void TearDownTestCase()
@@ -108,8 +118,14 @@ public:
             rtThread.uniRenderEngine_->protectedRenderContext_ = nullptr;
             rtThread.uniRenderEngine_ = nullptr;
         }
-        RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
-        usleep(SLEEP_TIME_FOR_PROXY);
+        // destroy all nodes first, then send the accumulated commands once
+        surfaceNode_ = nullptr;
+        canvasNode_ = nullptr;
+        canvasDrawingNode_ = nullptr;
+        // destroy the director only after the last SendMessages: it must outlive every node
+        rsUiDirector_->SendMessages();
+        rsUiDirector_ = nullptr;
+        std::this_thread::sleep_for(std::chrono::microseconds(SLEEP_TIME_FOR_PROXY));
     }
 
     static void InitRenderContext()
@@ -133,24 +149,27 @@ public:
             canvasNode_ = nullptr;
 
             RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
-            usleep(SLEEP_TIME_FOR_PROXY);
-        }
+            std::this_thread::sleep_for(std::chrono::microseconds(SLEEP_TIME_FOR_PROXY));
     }
 
     std::shared_ptr<RSSurfaceNode> SetUpSurface()
     {
+        // create every node from the suite-level director's UIContext (demo pattern);
+        // no flush here: the accumulated commands are sent once in TearDown
+        auto uiContext = rsUiDirector_->GetRSUIContext();
         RSSurfaceNodeConfig config;
-        surfaceNode_ = RSSurfaceNode::Create(config);
+        surfaceNode_ = RSSurfaceNode::Create(config, RSSurfaceNodeType::APP_WINDOW_NODE, true, false,
+            uiContext);
         surfaceNode_->SetBounds(0.0f, 0.0f, DEFAULT_BOUNDS_WIDTH, DEFAULT_BOUNDS_HEIGHT);
         surfaceNode_->SetFrame(0.0f, 0.0f, DEFAULT_BOUNDS_WIDTH, DEFAULT_BOUNDS_HEIGHT);
         surfaceNode_->SetBackgroundColor(Drawing::Color::COLOR_RED);
 
-        canvasNode_ = RSCanvasNode::Create();
+        canvasNode_ = RSCanvasNode::Create(false, false, uiContext);
         canvasNode_->SetBounds(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
         canvasNode_->SetFrame(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
         canvasNode_->SetBackgroundColor(Drawing::Color::COLOR_YELLOW);
 
-        canvasDrawingNode_ = RSCanvasDrawingNode::Create();
+        canvasDrawingNode_ = RSCanvasDrawingNode::Create(false, false, uiContext);
         canvasDrawingNode_->SetBounds(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
         canvasDrawingNode_->SetFrame(0.0f, 0.0f, HALF_BOUNDS_WIDTH, HALF_BOUNDS_HEIGHT);
         canvasDrawingNode_->SetBackgroundColor(Drawing::Color::COLOR_YELLOW);
@@ -158,8 +177,7 @@ public:
         canvasNode_->AddChild(canvasDrawingNode_, -1);
         surfaceNode_->AddChild(canvasNode_, -1);
         displayNode_->AddChild(surfaceNode_, -1);
-        RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
-        usleep(SLEEP_TIME_FOR_PROXY);
+        std::this_thread::sleep_for(std::chrono::microseconds(SLEEP_TIME_FOR_PROXY));
 
         return surfaceNode_;
     }
@@ -181,6 +199,7 @@ public:
     static std::shared_ptr<RenderContext> renderContext_;
     static RSDisplayNodeConfig mirrorConfig_;
     static std::shared_ptr<RSDisplayNode> displayNode_;
+    static std::shared_ptr<RSUIDirector> rsUiDirector_;
 
     std::shared_ptr<RSSurfaceNode> surfaceNode_;
     std::shared_ptr<RSCanvasNode> canvasNode_;
@@ -191,6 +210,7 @@ std::shared_ptr<RenderContext> RSUiCaptureSoloTaskParallelTest::renderContext_ =
 RSDisplayNodeConfig RSUiCaptureSoloTaskParallelTest::mirrorConfig_ = { INVALID_SCREEN_ID, DisplayMode::MIRROR,
     INVALID_SCREEN_ID };
 std::shared_ptr<RSDisplayNode> RSUiCaptureSoloTaskParallelTest::displayNode_ = nullptr;
+std::shared_ptr<RSUIDirector> RSUiCaptureSoloTaskParallelTest::rsUiDirector_ = nullptr;
 
 #ifdef RS_ENABLE_UNI_RENDER
 /*
