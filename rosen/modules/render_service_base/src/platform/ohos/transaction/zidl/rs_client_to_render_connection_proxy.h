@@ -31,7 +31,8 @@ public:
     virtual ~RSClientToRenderConnectionProxy() noexcept = default;
 
     ErrCode CommitTransaction(std::unique_ptr<RSTransactionData>& transactionData) override;
-    ErrCode ExecuteSynchronousTask(const std::shared_ptr<RSSyncTask>& task) override;
+    ErrCode ExecuteSynchronousTask(const std::shared_ptr<RSSyncTask>& task,
+        std::shared_ptr<Parcel> replyParcel = nullptr) override;
 
     bool FillParcelWithTransactionData(std::unique_ptr<RSTransactionData>& transactionData,
         std::shared_ptr<MessageParcel>& data);

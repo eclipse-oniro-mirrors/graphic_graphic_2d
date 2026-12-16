@@ -14,11 +14,15 @@
  */
 
 #include <atomic>
+#include <chrono>
+#include <future>
 #include <memory>
+#include <thread>
 #include <unordered_set>
 #include <utility>
 
 #include <iremote_stub.h>
+#include <message_parcel.h>
 #include "gtest/gtest.h"
 
 #include "memory/rs_memory_snapshot.h"
@@ -2722,6 +2726,44 @@ public:
     void Process(RSContext&) override { success_ = true; }
 };
 
+class MockSyncTaskWithReply : public RSSyncTask {
+public:
+    explicit MockSyncTaskWithReply(uint64_t timeoutNS) : RSSyncTask(timeoutNS) {}
+    bool Marshalling(Parcel& parcel) const override { return parcel.WriteInt32(magicValue); }
+    bool CheckHeader(Parcel&) const override { return true; }
+    bool ReadFromParcel(Parcel&) override { return true; }
+    void Process(RSContext&) override { success_ = true; }
+    static constexpr int32_t magicValue = 42;
+};
+
+class MockSyncTaskMarshalFail : public RSSyncTask {
+public:
+    explicit MockSyncTaskMarshalFail(uint64_t timeoutNS) : RSSyncTask(timeoutNS) {}
+    bool Marshalling(Parcel&) const override { return false; }
+    bool CheckHeader(Parcel&) const override { return true; }
+    bool ReadFromParcel(Parcel&) override { return true; }
+    void Process(RSContext&) override { success_ = true; }
+};
+
+class MockSyncTaskGated : public RSSyncTask {
+public:
+    explicit MockSyncTaskGated(uint64_t timeoutNS) : RSSyncTask(timeoutNS) {}
+    bool Marshalling(Parcel& parcel) const override { return parcel.WriteInt32(magicValue); }
+    bool CheckHeader(Parcel&) const override { return true; }
+    bool ReadFromParcel(Parcel&) override { return true; }
+    void Process(RSContext&) override
+    {
+        started_.store(true, std::memory_order_release);
+        gate_->get_future().wait();
+        success_ = true;
+        finished_.store(true, std::memory_order_release);
+    }
+    static constexpr int32_t magicValue = 42;
+    std::atomic<bool> started_{false};
+    std::atomic<bool> finished_{false};
+    std::shared_ptr<std::promise<void>> gate_ = std::make_shared<std::promise<void>>();
+};
+
 /**
  * @tc.name: ExecuteSynchronousTask_NullTask_NoCrash
  * @tc.desc: Verify ExecuteSynchronousTask does not crash when task is null
@@ -2734,7 +2776,7 @@ HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_NullTask_NoCrash, Tes
     sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
     ASSERT_NE(agent, nullptr);
 
-    agent->ExecuteSynchronousTask(nullptr);
+    agent->ExecuteSynchronousTask(nullptr, nullptr);
 }
 
 /**
@@ -2749,7 +2791,7 @@ HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_NullPipeline_TaskNotE
     ASSERT_NE(agent, nullptr);
 
     auto task = std::make_shared<MockSyncTask>(1000000000);
-    agent->ExecuteSynchronousTask(task);
+    agent->ExecuteSynchronousTask(task, nullptr);
     EXPECT_FALSE(task->IsSuccess());
 }
 
@@ -2766,7 +2808,7 @@ HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_NormalPath_TaskExecut
     ASSERT_NE(agent, nullptr);
 
     auto task = std::make_shared<MockSyncTask>(1000000000);
-    agent->ExecuteSynchronousTask(task);
+    agent->ExecuteSynchronousTask(task, nullptr);
     EXPECT_TRUE(task->IsSuccess());
 }
 
@@ -2792,14 +2834,14 @@ HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_Timeout_TaskNotExecut
     blockFuture.wait();
 
     auto task = std::make_shared<MockSyncTask>(1000000);
-    auto ret = agent->ExecuteSynchronousTask(task);
+    auto ret = agent->ExecuteSynchronousTask(task, nullptr);
     EXPECT_EQ(ret, ERR_TIMED_OUT);
     EXPECT_FALSE(task->IsSuccess());
 }
 
 /**
  * @tc.name: ExecuteSynchronousTask_NullMainThread_TaskNotExecuted
- * @tc.desc: Verify ExecuteSynchronousTask does not execute task when mainThread is null
+ * @tc.desc: Verify ExecuteSynchronousTask returns ERR_INVALID_VALUE when mainThread is null
  * @tc.type: FUNC
  */
 HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_NullMainThread_TaskNotExecuted, TestSize.Level1)
@@ -2810,8 +2852,110 @@ HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_NullMainThread_TaskNo
     ASSERT_NE(agent, nullptr);
 
     auto task = std::make_shared<MockSyncTask>(1000000000);
-    agent->ExecuteSynchronousTask(task);
+    auto ret = agent->ExecuteSynchronousTask(task, nullptr);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
     EXPECT_FALSE(task->IsSuccess());
+}
+
+/**
+ * @tc.name: ExecuteSynchronousTask_WithReplyParcel_MarshallingSucceeds
+ * @tc.desc: Verify Marshalling runs on the main thread and reply parcel has data
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_WithReplyParcel_MarshallingSucceeds, TestSize.Level1)
+{
+    auto renderPipeline = std::make_shared<RSRenderPipeline>();
+    renderPipeline->mainThread_ = mainThread_;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    auto replyParcel = std::make_shared<Parcel>();
+    auto task = std::make_shared<MockSyncTaskWithReply>(1000000000);
+    auto ret = agent->ExecuteSynchronousTask(task, replyParcel);
+    EXPECT_EQ(ret, ERR_OK);
+    EXPECT_TRUE(task->IsSuccess());
+    EXPECT_GT(replyParcel->GetDataSize(), 0);
+    replyParcel->RewindRead(0);
+    EXPECT_EQ(replyParcel->ReadInt32(), MockSyncTaskWithReply::magicValue);
+}
+
+/**
+ * @tc.name: ExecuteSynchronousTask_WithReplyParcel_MarshallingFails
+ * @tc.desc: Verify ExecuteSynchronousTask returns ERR_INVALID_STATE when Marshalling fails
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_WithReplyParcel_MarshallingFails, TestSize.Level1)
+{
+    auto renderPipeline = std::make_shared<RSRenderPipeline>();
+    renderPipeline->mainThread_ = mainThread_;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    auto replyParcel = std::make_shared<Parcel>();
+    auto task = std::make_shared<MockSyncTaskMarshalFail>(1000000000);
+    auto ret = agent->ExecuteSynchronousTask(task, replyParcel);
+    EXPECT_EQ(ret, ERR_INVALID_STATE);
+    EXPECT_TRUE(task->IsSuccess());
+}
+
+/**
+ * @tc.name: ExecuteSynchronousTask_WithReplyParcel_Timeout_NoCrash
+ * @tc.desc: Verify no crash when reply parcel is set and timeout occurs before main thread starts
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_WithReplyParcel_Timeout_NoCrash, TestSize.Level1)
+{
+    auto renderPipeline = std::make_shared<RSRenderPipeline>();
+    renderPipeline->mainThread_ = mainThread_;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    auto blockDone = std::make_shared<std::promise<void>>();
+    auto blockFuture = blockDone->get_future();
+    mainThread_->handler_->PostTask([blockDone]() {
+        blockDone->set_value();
+        usleep(200000);
+    });
+    blockFuture.wait();
+
+    auto replyParcel = std::make_shared<Parcel>();
+    auto task = std::make_shared<MockSyncTaskWithReply>(1000000);
+    auto ret = agent->ExecuteSynchronousTask(task, replyParcel);
+    EXPECT_EQ(ret, ERR_TIMED_OUT);
+    EXPECT_FALSE(task->IsSuccess());
+}
+
+/**
+ * @tc.name: ExecuteSynchronousTask_WithReplyParcel_TimeoutMainThreadStarted_NoCrash
+ * @tc.desc: Verify no UAF when timeout occurs after main thread started;
+ *           shared_ptr keeps Parcel alive, Marshalling completes safely
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ExecuteSynchronousTask_WithReplyParcel_TimeoutMainThreadStarted_NoCrash,
+    TestSize.Level1)
+{
+    auto renderPipeline = std::make_shared<RSRenderPipeline>();
+    renderPipeline->mainThread_ = mainThread_;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    auto replyParcel = std::make_shared<Parcel>();
+    auto task = std::make_shared<MockSyncTaskGated>(200000000);
+    auto ret = agent->ExecuteSynchronousTask(task, replyParcel);
+    EXPECT_EQ(ret, ERR_TIMED_OUT);
+    EXPECT_TRUE(task->started_.load(std::memory_order_acquire));
+    EXPECT_FALSE(task->finished_.load(std::memory_order_acquire));
+
+    // Release gate; main thread finishes Process + Marshalling while IPC thread
+    // has already returned. shared_ptr keeps Parcel alive — verify data is valid.
+    task->gate_->set_value();
+    for (int i = 0; i < 100 && !task->finished_.load(std::memory_order_acquire); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    ASSERT_TRUE(task->finished_.load(std::memory_order_acquire));
+    EXPECT_GT(replyParcel->GetDataSize(), 0);
+    replyParcel->RewindRead(0);
+    EXPECT_EQ(replyParcel->ReadInt32(), MockSyncTaskGated::magicValue);
 }
 
 /**

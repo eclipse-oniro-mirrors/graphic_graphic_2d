@@ -4543,7 +4543,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest001, 
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 
     // Test ExecuteSynchronousTask
-    ret = agent->ExecuteSynchronousTask(nullptr);
+    ret = agent->ExecuteSynchronousTask(nullptr, nullptr);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 
     // Test SetGlobalDarkColorMode

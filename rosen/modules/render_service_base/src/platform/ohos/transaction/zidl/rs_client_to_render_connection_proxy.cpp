@@ -205,7 +205,8 @@ bool RSClientToRenderConnectionProxy::FillParcelWithTransactionData(
     return true;
 }
 
-ErrCode RSClientToRenderConnectionProxy::ExecuteSynchronousTask(const std::shared_ptr<RSSyncTask>& task)
+ErrCode RSClientToRenderConnectionProxy::ExecuteSynchronousTask(
+    const std::shared_ptr<RSSyncTask>& task, std::shared_ptr<Parcel> replyParcel)
 {
     if (task == nullptr) {
         return ERR_INVALID_VALUE;

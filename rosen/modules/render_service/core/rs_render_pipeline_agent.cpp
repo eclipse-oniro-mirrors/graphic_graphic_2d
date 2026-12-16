@@ -225,28 +225,38 @@ sptr<IApplicationAgent> RSRenderPipelineAgent::UnRegisterApplicationAgent(uint32
     return app;
 }
 
-ErrCode RSRenderPipelineAgent::ExecuteSynchronousTask(const std::shared_ptr<RSSyncTask>& task)
+ErrCode RSRenderPipelineAgent::ExecuteSynchronousTask(
+    const std::shared_ptr<RSSyncTask>& task, std::shared_ptr<Parcel> replyParcel)
 {
     auto pipeline = rsRenderPipeline_.lock();
-    if (task == nullptr || pipeline == nullptr) {
-        RS_LOGW("ExecuteSynchronousTask, task or rsRenderPipeline is null!");
-        return ERR_INVALID_STATE;
+    auto mainThread = pipeline ? pipeline->GetMainThread() : nullptr;
+    if (task == nullptr || pipeline == nullptr || mainThread == nullptr) {
+        RS_LOGW("ExecuteSynchronousTask, task or rsRenderPipeline or mainThread is null!");
+        return ERR_INVALID_VALUE;
     }
-    // After a synchronous task times out, it will no longer be executed.
     auto canExecute = std::make_shared<std::atomic<bool>>(true);
+    // Capture replyParcel by value (shared_ptr copy) so the main thread never
+    // touches caller-owned state. The shared_ptr keeps the Parcel alive even
+    // after the IPC thread returns on timeout — no UAF, no data race.
     std::chrono::nanoseconds span(std::min(task->GetTimeout(), MAX_TIME_OUT_NS));
-    auto future = pipeline->ScheduleMainThreadTask([task, mainThread = pipeline->GetMainThread(), canExecute] {
-        if (mainThread == nullptr) {
-            return;
-        }
+    auto future = pipeline->ScheduleMainThreadTask([task, mainThread, canExecute, replyParcel]() -> bool {
         if (canExecute->exchange(false)) {
             task->Process(mainThread->GetContext());
+            // Marshalling reads live node properties; run it on the main thread
+            // right after Process to avoid racing with subsequent property writes.
+            if (replyParcel) {
+                return task->Marshalling(*replyParcel);
+            }
         }
+        return true;
     });
     if (future.wait_for(span) != std::future_status::ready) {
         canExecute->exchange(false);
-        RS_LOGW("ExecuteSynchronousTask timed out, skip Marshalling to avoid data race with Process");
+        RS_LOGW("ExecuteSynchronousTask timed out");
         return ERR_TIMED_OUT;
+    }
+    if (!future.get()) {
+        return ERR_INVALID_STATE;
     }
     return ERR_OK;
 }
