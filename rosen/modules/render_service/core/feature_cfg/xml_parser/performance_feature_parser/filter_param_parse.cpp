@@ -21,6 +21,7 @@
 #include "platform/common/rs_system_properties.h"
 #include "property/rs_properties.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "feature/filter_cache_manager/rs_filter_cache_memory_controller.h"
 #include "system/rs_system_parameters.h"
 
 #define XML_KEY_NAME "name"
@@ -30,6 +31,7 @@
 #define XML_PARAM_BLUR_ADAPTIVE_ADJUST "BlurAdaptiveAdjust"
 #define XML_PARAM_MESABLUR_ALL_ENABLED "MesablurAllEnabled"
 #define XML_PARAM_SIMPLIFIED_MESA_MODE "SimplifiedMesaMode"
+#define XML_PARAM_FILTER_CACHE_SIZE_THRESHOLD "FilterCacheSizeThreshold"
 
 namespace OHOS::Rosen {
 
@@ -86,6 +88,11 @@ int32_t FilterParamParse::ParseFilterCacheInternal(xmlNode &node)
             int num = stoi(val);
             FilterParam::SetSimplifiedMesaMode(num);
             RS_LOGI("FilterParamParse parse SetSimplifiedMesaMode %{public}d", FilterParam::GetSimplifiedMesaMode());
+        } else if (name == XML_PARAM_FILTER_CACHE_SIZE_THRESHOLD && IsNumber(val)) {
+            int num = stoi(val);
+            FilterParam::SetFilterCacheSizeThresold(num);
+            RS_LOGI("FilterParamParse parse SetFilterCacheSizeThresold %{public}d",
+                FilterParam::GetFilterCacheSizeThresold());
         } else {
             RS_LOGD("FilterParamParse unknown feature name");
         }
@@ -98,6 +105,7 @@ void FilterParamParse::FilterCCMInit()
 {
     RSFilterCacheManager::SetEffectMergeEnabledByCCM(FilterParam::IsEffectMergeEnable());
     RSFilterCacheManager::SetFilterCacheEnabledByCCM(FilterParam::IsFilterCacheEnable());
+    RSFilterCacheMemoryController::SetFilterCacheSizeThresholdByCCM(FilterParam::GetFilterCacheSizeThresold());
     RSProperties::SetBlurAdaptiveAdjustEnabledByCCM(FilterParam::IsBlurAdaptiveAdjust());
     GraphicsEffectEngine::GERender::SetMesablurAllEnabledByCCM(FilterParam::IsMesablurAllEnable());
     GEMESABlurShaderFilter::SetMesaModeByCCM(FilterParam::GetSimplifiedMesaMode());
