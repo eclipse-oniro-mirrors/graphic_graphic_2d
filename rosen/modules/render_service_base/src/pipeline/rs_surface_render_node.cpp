@@ -720,10 +720,15 @@ void RSSurfaceRenderNode::QuickPrepare(const std::shared_ptr<RSNodeVisitor>& vis
     visitor->QuickPrepareSurfaceRenderNode(*this, isParentPrepareInReverseOrder);
 }
 
+bool RSSurfaceRenderNode::IsFirstFrameReadyToDraw()
+{
+    return Rosen::IsFirstFrameReadyToDraw(*this);
+}
+
 bool RSSurfaceRenderNode::IsUIBufferAvailable()
 {
     return ((IsAppWindow() || IsScbScreen() || IsUIExtension()) && !IsNotifyUIBufferAvailable() &&
-            IsFirstFrameReadyToDraw(*this));
+            IsFirstFrameReadyToDraw());
 }
 
 bool RSSurfaceRenderNode::IsSubTreeNeedPrepare(bool filterInGlobal, bool isAccumGeoDirty, bool isOccluded)
@@ -3548,6 +3553,15 @@ NodeId RSSurfaceRenderNode::GetUifirstStartingWindowId() const
 #else
     return INVALID_NODEID;
 #endif
+}
+
+void RSSurfaceRenderNode::SetUifirstContentReady(bool contentReady)
+{
+    auto stagingSurfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
+    if (stagingSurfaceParams) {
+        stagingSurfaceParams->SetUifirstContentReady(contentReady);
+        AddToPendingSyncList();
+    }
 }
 
 void RSSurfaceRenderNode::SetUifirstDisabledByAnimationOverlap(bool disabled)

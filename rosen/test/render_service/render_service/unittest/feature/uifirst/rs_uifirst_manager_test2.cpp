@@ -2078,15 +2078,95 @@ HWTEST_F(RSUifirstManagerTest2, NotifyUIStartingWindowTest002, TestSize.Level1)
     uifirstManager.NotifyUIStartingWindow(id, waitUifirstFrame, surfaceDrawable, true);
     ASSERT_TRUE(appWindow->IsWaitUifirstFirstFrame());
 
-    // test success cancel wait uifirst frame
+    // test child drawn by subthread but completed cache content not ready, still wait uifirst
     appWindow->SetWaitUifirstFirstFrame(true);
     waitUifirstFrame = false;
     subCache.cacheCompletedSurfaceInfo_.processedNodeCount = 10;
     subCache.cacheCompletedSurfaceInfo_.processedSubSurfaceNodeIds.emplace(appWindow->GetId());
+    subCache.cacheCompletedSurfaceInfo_.uifirstContentReady = false;
+    uifirstManager.NotifyUIStartingWindow(id, waitUifirstFrame, surfaceDrawable, true);
+    ASSERT_TRUE(appWindow->IsWaitUifirstFirstFrame());
+
+    // test success cancel wait uifirst frame when completed cache content is ready
+    appWindow->SetWaitUifirstFirstFrame(true);
+    waitUifirstFrame = false;
+    subCache.cacheCompletedSurfaceInfo_.uifirstContentReady = true;
     uifirstManager.NotifyUIStartingWindow(id, waitUifirstFrame, surfaceDrawable, true);
     ASSERT_FALSE(appWindow->IsWaitUifirstFirstFrame());
 
     nodeMap.UnregisterRenderNode(id);
+}
+
+/**
+ * @tc.name: UpdateStartingWindowContentReadyTest001
+ * @tc.desc: Test UpdateStartingWindowContentReady early return and no-match branches
+ * @tc.type:FUNC
+ * @tc.require: issue27213
+ */
+HWTEST_F(RSUifirstManagerTest2, UpdateStartingWindowContentReadyTest001, TestSize.Level1)
+{
+    RSUifirstManager uifirstManager;
+    auto leashNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(leashNode, nullptr);
+    auto* leashParams = static_cast<RSSurfaceRenderParams*>(leashNode->GetStagingRenderParams().get());
+    ASSERT_NE(leashParams, nullptr);
+
+    // no starting window -> early return
+    leashNode->SetUifirstStartingWindowId(Rosen::INVALID_NODEID);
+    uifirstManager.UpdateStartingWindowContentReady(*leashNode);
+    EXPECT_FALSE(leashParams->GetUifirstContentReady());
+
+    // has starting window but only null child -> skip null child, loop ends
+    leashNode->SetUifirstStartingWindowId(100);
+    auto nullChildren = std::make_shared<std::vector<std::shared_ptr<RSRenderNode>>>();
+    nullChildren->emplace_back(nullptr);
+    leashNode->fullChildrenList_ = nullChildren;
+    uifirstManager.UpdateStartingWindowContentReady(*leashNode);
+    EXPECT_FALSE(leashParams->GetUifirstContentReady());
+
+    // non-surface child (cast to null) and non content app surface child -> loop ends without match
+    leashNode->AddChild(std::make_shared<RSCanvasRenderNode>(101));
+    auto leashChild = RSTestUtil::CreateSurfaceNode();
+    leashChild->SetSurfaceNodeType(RSSurfaceNodeType::LEASH_WINDOW_NODE);
+    leashNode->AddChild(leashChild);
+    leashNode->GenerateFullChildrenList();
+    uifirstManager.UpdateStartingWindowContentReady(*leashNode);
+    EXPECT_FALSE(leashParams->GetUifirstContentReady());
+}
+
+/**
+ * @tc.name: UpdateStartingWindowContentReadyTest002
+ * @tc.desc: Test UpdateStartingWindowContentReady stamps content app window ready state
+ * @tc.type:FUNC
+ * @tc.require: issue27213
+ */
+HWTEST_F(RSUifirstManagerTest2, UpdateStartingWindowContentReadyTest002, TestSize.Level1)
+{
+    RSUifirstManager uifirstManager;
+    auto leashNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(leashNode, nullptr);
+    auto* leashParams = static_cast<RSSurfaceRenderParams*>(leashNode->GetStagingRenderParams().get());
+    ASSERT_NE(leashParams, nullptr);
+    leashNode->SetUifirstStartingWindowId(100);
+
+    auto appWindow = RSTestUtil::CreateSurfaceNode(
+        { .id = 201, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE,
+            .surfaceWindowType = SurfaceWindowType::SYSTEM_SCB_WINDOW });
+    ASSERT_NE(appWindow, nullptr);
+    leashNode->AddChild(appWindow);
+    leashNode->GenerateFullChildrenList();
+
+    // content app window not ready to draw -> stamp false
+    uifirstManager.UpdateStartingWindowContentReady(*leashNode);
+    EXPECT_FALSE(leashParams->GetUifirstContentReady());
+
+    // content app window ready to draw -> stamp true
+    auto canvasNode = std::make_shared<RSCanvasRenderNode>(202);
+    canvasNode->GetMutableRenderProperties().SetFrame({ 10, 10, 10, 10 });
+    appWindow->AddChild(canvasNode);
+    appWindow->GenerateFullChildrenList();
+    uifirstManager.UpdateStartingWindowContentReady(*leashNode);
+    EXPECT_TRUE(leashParams->GetUifirstContentReady());
 }
 
 /**

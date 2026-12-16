@@ -3252,7 +3252,7 @@ HWTEST_F(RSSurfaceRenderNodeTest, SetRelatedSourceNodeTest, TestSize.Level1)
 /**
  * @tc.name: SetUifirstStartingWindowIdTest
  * @tc.desc: Test set uifirst starting window id
- * @tc.type:FUNC
+ * @tc.type: FUNC
  * @tc.require: issue21674
  */
 HWTEST_F(RSSurfaceRenderNodeTest, SetUifirstStartingWindowIdTest, TestSize.Level1)
@@ -3267,6 +3267,62 @@ HWTEST_F(RSSurfaceRenderNodeTest, SetUifirstStartingWindowIdTest, TestSize.Level
     node->stagingRenderParams_ = std::make_unique<RSSurfaceRenderParams>(id);
     node->SetUifirstStartingWindowId(startingWindowId);
     EXPECT_EQ(node->GetUifirstStartingWindowId(), startingWindowId);
+}
+
+/**
+ * @tc.name: SetUifirstContentReadyTest
+ * @tc.desc: Test SetUifirstContentReady with null/valid staging params and needSync state
+ * @tc.type: FUNC
+ * @tc.require: issue27213
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, SetUifirstContentReadyTest, TestSize.Level1)
+{
+    NodeId id = 1;
+    auto ctx = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(id, ctx);
+    node->context_ = ctx;
+
+    // staging params is null -> no-op without crash
+    node->stagingRenderParams_ = nullptr;
+    node->SetUifirstContentReady(true);
+    EXPECT_EQ(node->stagingRenderParams_, nullptr);
+
+    // staging params valid and NeedSync true -> add to pending sync list
+    node->stagingRenderParams_ = std::make_unique<RSSurfaceRenderParams>(id);
+    auto* surfaceParams = static_cast<RSSurfaceRenderParams*>(node->stagingRenderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    node->addedToPendingSyncList_ = false;
+    node->SetUifirstContentReady(true);
+    EXPECT_TRUE(surfaceParams->GetUifirstContentReady());
+
+    // same value -> params early return, NeedSync stays false, not added again
+    surfaceParams->SetNeedSync(false);
+    node->addedToPendingSyncList_ = false;
+    node->SetUifirstContentReady(true);
+    EXPECT_TRUE(surfaceParams->GetUifirstContentReady());
+}
+
+/**
+ * @tc.name: IsFirstFrameReadyToDrawDirect001
+ * @tc.desc: Test public IsFirstFrameReadyToDraw interface directly
+ * @tc.type: FUNC
+ * @tc.require: issue27213
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, IsFirstFrameReadyToDrawDirect001, TestSize.Level2)
+{
+    NodeId id = 1;
+    RSSurfaceRenderNodeConfig config = { .id = id, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE,
+        .surfaceWindowType = SurfaceWindowType::SYSTEM_SCB_WINDOW };
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config);
+    ASSERT_NE(surfaceNode, nullptr);
+    // no ready child
+    EXPECT_FALSE(surfaceNode->IsFirstFrameReadyToDraw());
+
+    auto canvasNode = std::make_shared<RSCanvasRenderNode>(id + 1);
+    canvasNode->GetMutableRenderProperties().SetFrame({ 10, 10, 10, 10 });
+    surfaceNode->AddChild(canvasNode);
+    surfaceNode->GenerateFullChildrenList();
+    EXPECT_TRUE(surfaceNode->IsFirstFrameReadyToDraw());
 }
 
 /**

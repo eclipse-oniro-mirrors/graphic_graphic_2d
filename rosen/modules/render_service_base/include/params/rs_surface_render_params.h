@@ -302,6 +302,20 @@ public:
         return uifirstParams_.startingWindowId;
     }
 
+    void SetUifirstContentReady(bool contentReady)
+    {
+        if (uifirstParams_.uifirstContentReady == contentReady) {
+            return;
+        }
+        uifirstParams_.uifirstContentReady = contentReady;
+        needSync_ = true;
+    }
+
+    bool GetUifirstContentReady() const
+    {
+        return uifirstParams_.uifirstContentReady;
+    }
+
     void SetUifirstChildrenDirtyRectParam(const RectI& rect)
     {
         uifirstParams_.childrenDirtyRect = rect;
