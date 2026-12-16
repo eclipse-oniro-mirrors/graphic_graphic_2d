@@ -106,7 +106,7 @@ ani_object AniFilter::Blur(ani_env* env, ani_object obj, ani_double param)
         radius = static_cast<float>(param);
     }
     auto blur = EffectImageFilter::Blur(radius, tileMode);
-    aniFilter->AddNextFilter(blur, "blur");
+    aniFilter->AddNextFilter(blur, FILTER_TYPE_BLUR);
 
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), "l:", reinterpret_cast<ani_long>(aniFilter));
@@ -120,7 +120,7 @@ ani_object AniFilter::Grayscale(ani_env* env, ani_object obj)
         return AniEffectKitUtils::CreateAniUndefined(env);
     }
     auto grayscale = EffectImageFilter::Grayscale();
-    aniFilter->AddNextFilter(grayscale, "grayscale");
+    aniFilter->AddNextFilter(grayscale, FILTER_TYPE_GRAYSCALE);
 
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -179,7 +179,7 @@ ani_object AniFilter::Blur(ani_env* env, ani_object obj, ani_double param, ani_e
     Drawing::TileMode tileMode = static_cast<Drawing::TileMode>(enumIndex);
 
     auto blur = EffectImageFilter::Blur(radius, tileMode);
-    aniFilter->AddNextFilter(blur, "blur");
+    aniFilter->AddNextFilter(blur, FILTER_TYPE_BLUR);
 
     return AniEffectKitUtils::CreateAniObject(env, ANI_CLASS_FILTER.c_str(), nullptr,
         reinterpret_cast<ani_long>(aniFilter));
@@ -199,7 +199,7 @@ ani_object AniFilter::Brightness(ani_env* env, ani_object obj, ani_double param)
     }
 
     auto brightness = EffectImageFilter::Brightness(bright);
-    aniFilter->AddNextFilter(brightness, "brightness");
+    aniFilter->AddNextFilter(brightness, FILTER_TYPE_BRIGHTNESS);
 
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -214,7 +214,7 @@ ani_object AniFilter::Invert(ani_env* env, ani_object obj)
     }
 
     auto invert = EffectImageFilter::Invert();
-    aniFilter->AddNextFilter(invert, "invert");
+    aniFilter->AddNextFilter(invert, FILTER_TYPE_INVERT);
 
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -250,7 +250,7 @@ ani_object AniFilter::SetColorMatrix(ani_env* env, ani_object obj, ani_object ar
     colorMatrix.SetArray(matrix);
 
     auto applyColorMatrix = EffectImageFilter::ApplyColorMatrix(colorMatrix);
-    aniFilter->AddNextFilter(applyColorMatrix, "setColorMatrix");
+    aniFilter->AddNextFilter(applyColorMatrix, FILTER_TYPE_SET_COLOR_MATRIX);
 
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -543,7 +543,7 @@ ani_object AniFilter::Outline(ani_env* env, ani_object obj, ani_double outlineWi
     ShadowOptions options = ParseShadowOptions(env, shadowOptions);
     auto outline = EffectImageFilter::Outline(width, options);
     if (outline != nullptr) {
-        aniFilter->AddNextFilter(outline, "outline");
+        aniFilter->AddNextFilter(outline, FILTER_TYPE_OUTLINE);
     }
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -569,7 +569,7 @@ ani_object AniFilter::Halftone(ani_env* env, ani_object obj, ani_object halftone
     ShadowOptions options = ParseShadowOptions(env, shadowOptions);
     auto halftone = EffectImageFilter::Halftone(params, width, options);
     if (halftone != nullptr) {
-        aniFilter->AddNextFilter(halftone, "halftone");
+        aniFilter->AddNextFilter(halftone, FILTER_TYPE_HALFTONE);
     }
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -667,13 +667,16 @@ ani_object AniFilter::SetGpuResourceTag(ani_env* env, ani_object obj, ani_int ta
     if (tagName != nullptr) {
         ani_size len = 0;
         if (env->String_GetUTF8Size(tagName, &len) == ANI_OK && len > 0) {
-            std::vector<char> buf(len + 1);
+            // String_GetUTF8 rejects undersized buffers (ANI_BUFFER_TO_SMALL), so cap the fetch
+            // at the parse limit with a byte-range substring fetch; overlong tails are not copied.
+            const ani_size fetchLen = std::min<ani_size>(len, MAX_CUSTOM_TAG_NAME_LEN);
+            std::vector<char> buf(fetchLen + 1);
             ani_size realLen = 0;
-            if (env->String_GetUTF8(tagName, buf.data(), len + 1, &realLen) == ANI_OK) {
+            if (env->String_GetUTF8SubString(tagName, 0, fetchLen, buf.data(), fetchLen + 1, &realLen) == ANI_OK) {
                 buf[realLen] = '\0';
                 name = std::string(buf.data(), realLen);
             } else {
-                EFFECT_LOG_E("SetGpuResourceTag String_GetUTF8 failed");
+                EFFECT_LOG_E("SetGpuResourceTag String_GetUTF8SubString failed");
             }
         }
     }

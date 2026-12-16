@@ -1021,31 +1021,36 @@ void EffectImageChain::ReleaseGpuContext(int32_t* errorCode)
 
 void EffectImageChain::SetGpuResourceTag(uint32_t customTagId, const std::string& customTagName)
 {
+    std::lock_guard<std::mutex> lock(apiMutex_);
     customTagId_ = customTagId;
     customTagName_ = customTagName;
 }
 
-EffectTagTracker* EffectImageChain::GetEffectTagTracker() const
+std::shared_ptr<EffectTagTracker> EffectImageChain::GetEffectTagTracker() const
 {
-    return tagTracker_.get();
+    std::lock_guard<std::mutex> lock(apiMutex_);
+    return tagTracker_;
 }
 
 bool EffectImageChain::GetGpuMemoryStatistics(std::string& result) const
 {
-    const EffectTagTracker* tracker = GetEffectTagTracker();
-    if (tracker == nullptr) {
+    std::lock_guard<std::mutex> lock(apiMutex_);
+    if (tagTracker_ == nullptr) {
         return false;
     }
-    return tracker->GetGpuMemoryStatistics(result);
+    return tagTracker_->GetGpuMemoryStatistics(result);
 }
 
 void EffectImageChain::CreateTagTracker()
 {
+    if (tagTracker_) {
+        tagTracker_->SetTagEnd();
+    }
     tagTracker_.reset();
     if (customTagId_ != 0 || !customTagName_.empty()) {
-        tagTracker_ = std::make_unique<EffectTagTracker>(gpuContext_, customTagId_, customTagName_);
+        tagTracker_ = std::make_shared<EffectTagTracker>(gpuContext_, customTagId_, customTagName_);
     } else {
-        tagTracker_ = std::make_unique<EffectTagTracker>(gpuContext_);
+        tagTracker_ = std::make_shared<EffectTagTracker>(gpuContext_);
     }
 }
 

@@ -971,6 +971,7 @@ HWTEST_F(EffectFilterUnittest, OH_Filter_GetEffectNativeBuffer001, TestSize.Leve
     ASSERT_TRUE(OH_Filter_CreateEffect(*pixMap, &filter) == EFFECT_SUCCESS);
 
     int32_t syncFenceFd = -1;
+    SyncFenceFdGuard syncFenceFdGuard(&syncFenceFd);
     OH_NativeBuffer *buffer = CreateNativeBuffer(4, 4, GRAPHIC_PIXEL_FMT_RGBA_8888);
     ASSERT_TRUE(buffer != nullptr);
 
@@ -1007,6 +1008,7 @@ HWTEST_F(EffectFilterUnittest, OH_Filter_GetEffectNativeBuffer002, TestSize.Leve
     ASSERT_TRUE(OH_Filter_Invert(filter) == EFFECT_SUCCESS);
 
     int32_t syncFenceFd = -1;
+    SyncFenceFdGuard syncFenceFdGuard(&syncFenceFd);
     OH_NativeBuffer *buffer = CreateNativeBuffer(4, 4, GRAPHIC_PIXEL_FMT_YCBCR_420_SP);
     if (buffer != nullptr) {
         ASSERT_TRUE(OH_Filter_GetEffectNativeBuffer(filter, buffer, &syncFenceFd, false)
@@ -1118,6 +1120,7 @@ HWTEST_F(EffectFilterUnittest, OH_Filter_GetGpuMemoryStatistics001, TestSize.Lev
  * @tc.desc: Test GetGpuMemoryStatistics after a GPU rendering with the default tag.
  * @tc.type: FUNC
  */
+#if defined(RS_ENABLE_VK) && !defined(ROSEN_ARKUI_X)
 HWTEST_F(EffectFilterUnittest, OH_Filter_GetGpuMemoryStatistics002, TestSize.Level1)
 {
     GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_GetGpuMemoryStatistics002 start";
@@ -1148,12 +1151,14 @@ HWTEST_F(EffectFilterUnittest, OH_Filter_GetGpuMemoryStatistics002, TestSize.Lev
     OH_PixelmapNative_Release(*pixMap);
     GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_GetGpuMemoryStatistics002 end";
 }
+#endif
 
 /**
  * @tc.name: OH_Filter_SetGpuResourceTagAndGetStatistics001
  * @tc.desc: Test the full flow: set a custom tag, render and get statistics.
  * @tc.type: FUNC
  */
+#if defined(RS_ENABLE_VK) && !defined(ROSEN_ARKUI_X)
 HWTEST_F(EffectFilterUnittest, OH_Filter_SetGpuResourceTagAndGetStatistics001, TestSize.Level1)
 {
     GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_SetGpuResourceTagAndGetStatistics001 start";
@@ -1196,6 +1201,7 @@ HWTEST_F(EffectFilterUnittest, OH_Filter_SetGpuResourceTagAndGetStatistics001, T
     OH_PixelmapNative_Release(*pixMap);
     GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_SetGpuResourceTagAndGetStatistics001 end";
 }
+#endif
 
 /**
  * @tc.name: OH_Filter_ReleaseGpuContext001

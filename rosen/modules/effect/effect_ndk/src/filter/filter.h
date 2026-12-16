@@ -63,6 +63,8 @@ private:
     std::string customTagName_;
     std::vector<std::string> filterTypeNames_;
     std::string gpuMemoryStatistics_;
+    // Guards the tag and statistics fields shared between the API thread and the render thread.
+    mutable std::mutex customTagMutex_;
 };
 }
 }

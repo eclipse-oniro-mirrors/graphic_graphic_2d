@@ -399,10 +399,11 @@ DrawingError EffectImageRender::RenderNativeBuffer(const std::shared_ptr<Media::
         }
 
         if (gpuMemoryStatistics != nullptr) {
+            *gpuMemoryStatistics = "";
             effectImage->GetGpuMemoryStatistics(*gpuMemoryStatistics);
         }
     } while (false);
- 
+
     ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
     return ret;
 }

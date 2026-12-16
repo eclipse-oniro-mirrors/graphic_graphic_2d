@@ -286,37 +286,51 @@ EffectErrorCode OH_Filter_MapColorByBrightness(OH_Filter* filter, OH_Filter_MapC
 /**
  * @brief Creates a effect with gamma correction, and then add to the filter.
  *
- * @param filter The OH_Filter pointer will be operated.
- * @param gamma Gamma correction coefficient: 1 means original image, < 1 makes image darker,
+ * @param filter [in] The OH_Filter pointer will be operated.
+ * @param gamma [in] Gamma correction coefficient: 1 means original image, < 1 makes image darker,
  *        > 1 makes it brighter; must be > 0, otherwise no effect.
- * @return Returns {@link EffectErrorCode}.
+ * @return <ul>
+ *         <li>{@link EffectErrorCode#EFFECT_SUCCESS} if the operation is successful.</li>
+ *         <li>{@link EffectErrorCode#EFFECT_BAD_PARAMETER} if filter is NULL or the operation fails.</li>
+ *         </ul>
  * @since 24
- * @version 1.0
  */
 EffectErrorCode OH_Filter_GammaCorrection(OH_Filter* filter, float gamma);
 
 /**
  * @brief Sets a custom GPU resource tag for the filter, used for GPU memory tracking.
+ * This interface is for DFX purposes only.
  *
- * @param filter The OH_Filter pointer will be operated.
- * @param customTagId Custom tag ID set by the application. Use 0 for no custom tag.
- * @param customTagName Custom tag name set by the application. Can be NULL.
- * @return Returns {@link EffectErrorCode}.
- * @since 24
- * @version 1.0
+ * @param filter [in] The OH_Filter pointer will be operated.
+ * @param customTagId [in] Custom tag ID set by the application. Use 0 for no custom tag.
+ * @param customTagName [in] Custom tag name set by the application. Can be NULL.
+ *        It has a maximum of 64 characters and the excess part is automatically truncated.
+ *        If it is an empty string, the default tag name generated from the applied filter
+ *        types is used.
+ * @return <ul>
+ *         <li>{@link EffectErrorCode#EFFECT_SUCCESS} if the operation is successful.</li>
+ *         <li>{@link EffectErrorCode#EFFECT_BAD_PARAMETER} if filter is NULL.</li>
+ *         </ul>
+ * @since 26.1.0
  */
 EffectErrorCode OH_Filter_SetGpuResourceTag(OH_Filter* filter,
     uint32_t customTagId, const char* customTagName);
 
 /**
  * @brief Obtains the GPU memory statistics of the last GPU rendering of the filter.
+ * This interface is for DFX purposes only.
  *
- * @param filter The OH_Filter pointer will be operated.
- * @param gpuMemoryStatistics Pointer to receive the statistics string. Cannot be NULL.
- *        The caller must release it with free() after use.
- * @return Returns {@link EffectErrorCode}.
- * @since 24
- * @version 1.0
+ * @param filter [in] The OH_Filter pointer will be operated.
+ * @param gpuMemoryStatistics [out] Pointer to receive the statistics string. Cannot be NULL.
+ *        The caller must release it with free() after use. An empty string is returned when
+ *        there are no statistics (such as when CPU rendering is used, no rendering has been
+ *        performed, or GPU memory collection is disabled).
+ * @return <ul>
+ *         <li>{@link EffectErrorCode#EFFECT_SUCCESS} if the operation is successful.</li>
+ *         <li>{@link EffectErrorCode#EFFECT_BAD_PARAMETER} if filter or gpuMemoryStatistics is NULL.</li>
+ *         <li>{@link EffectErrorCode#EFFECT_UNKNOWN_ERROR} if memory allocation fails.</li>
+ *         </ul>
+ * @since 26.1.0
  */
 EffectErrorCode OH_Filter_GetGpuMemoryStatistics(OH_Filter* filter,
     char** gpuMemoryStatistics);
@@ -327,11 +341,17 @@ EffectErrorCode OH_Filter_GetGpuMemoryStatistics(OH_Filter* filter,
  * The user is suggested to align the size and format with the input pixelmap when creating the effect.
  * Only support GPU.
  *
- * @param filter The OH_Filter pointer will be operated.
- * @param nativeBuffer The OH_NativeBuffer pointer will be operated.
- * @return Returns {@link EffectErrorCode}.
+ * @param filter [in] The OH_Filter pointer will be operated.
+ * @param nativeBuffer [in] The OH_NativeBuffer pointer will be operated.
+ * @param syncFenceFd [out] Pointer to receive the sync fence fd of the rendering result. Cannot be NULL.
+ *        The caller must close the fd after use.
+ * @param releaseGpuContext [in] Whether to release the GPU context after rendering.
+ * @return <ul>
+ *         <li>{@link EffectErrorCode#EFFECT_SUCCESS} if the operation is successful.</li>
+ *         <li>{@link EffectErrorCode#EFFECT_BAD_PARAMETER} if filter or nativeBuffer is NULL,
+ *             or the rendering fails.</li>
+ *         </ul>
  * @since 24
- * @version 1.0
  */
 EffectErrorCode OH_Filter_GetEffectNativeBuffer(
     OH_Filter *filter, OH_NativeBuffer *dstNativeBuffer, int32_t *syncFenceFd, bool releaseGpuContext);
