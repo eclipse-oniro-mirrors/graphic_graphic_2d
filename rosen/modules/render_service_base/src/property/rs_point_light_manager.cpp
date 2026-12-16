@@ -49,7 +49,7 @@ const std::unique_ptr<RSPointLightManager>& RSPointLightManager::Instance(NodeId
 void RSPointLightManager::ReleaseInstance(NodeId logicalDisplayNodeId)
 {
     auto it = g_managersLUT.find(logicalDisplayNodeId);
-    if ( it != g_managersLUT.end() ) {
+    if (it != g_managersLUT.end()) {
         it->second.reset();
         g_managersLUT.erase(it);
     }
