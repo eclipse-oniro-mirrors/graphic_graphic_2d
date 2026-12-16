@@ -249,32 +249,52 @@ HWTEST_F(RSUiCaptureSoloTaskParallelTest, CaptureSoloNodeResume, Function | Smal
     constexpr uint64_t rootId = 11;
     constexpr uint64_t childId = 12;
     constexpr uint64_t missingId = 13;
+    constexpr uint64_t foreignId = 15;
     const uint64_t pidPrefix = static_cast<uint64_t>(getpid()) << bits;
     const NodeId rootNodeId = pidPrefix | rootId;
     const NodeId childNodeId = pidPrefix | childId;
     const NodeId missingNodeId = pidPrefix | missingId;
+    // a child whose pid differs from the root: the traversal pid filter must skip it
+    const NodeId foreignNodeId = (static_cast<uint64_t>(getpid() + 1) << bits) | foreignId;
     auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
     auto rootNode = std::make_shared<RSSurfaceRenderNode>(rootNodeId, std::make_shared<RSContext>(), true);
     auto childNode = std::make_shared<RSSurfaceRenderNode>(childNodeId, std::make_shared<RSContext>(), true);
+    auto foreignNode = std::make_shared<RSSurfaceRenderNode>(foreignNodeId, std::make_shared<RSContext>(), true);
     nodeMap.RegisterRenderNode(rootNode);
     nodeMap.RegisterRenderNode(childNode);
+    nodeMap.RegisterRenderNode(foreignNode);
     rootNode->AddChild(childNode, -1);
+    rootNode->AddChild(foreignNode, -1);
+    // AddChild only marks the children list dirty; CollectAllChildren walks the full children list
+    // which is generated during ApplyModifiers, so drive it here like the render pipeline does.
+    rootNode->ApplyModifiers();
 
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.scaleX = 0.0f;
     captureConfig.scaleY = 0.0f;
-    auto result = RSUiCaptureSoloTaskParallel::CaptureSoloNode(rootNodeId, captureConfig, childNodeId);
+
+    // full traversal without stopNodeId: the foreign-pid child is skipped, root and child are captured
+    auto result = RSUiCaptureSoloTaskParallel::CaptureSoloNode(rootNodeId, captureConfig);
+    EXPECT_EQ(result.pixelMapIdPairVector.size(), 2u);
+    EXPECT_EQ(result.pixelMapIdPairVector.front().first, rootNodeId);
+    EXPECT_EQ(result.errorCode, CaptureError::CAPTURE_OK);
+    EXPECT_EQ(result.stopNodeId, INVALID_NODEID);
+
+    // resume from the specified node: traversal starts at childNodeId
+    result = RSUiCaptureSoloTaskParallel::CaptureSoloNode(rootNodeId, captureConfig, childNodeId);
     ASSERT_EQ(result.pixelMapIdPairVector.size(), 1);
     EXPECT_EQ(result.pixelMapIdPairVector.front().first, childNodeId);
     EXPECT_EQ(result.errorCode, CaptureError::CAPTURE_OK);
     EXPECT_EQ(result.stopNodeId, INVALID_NODEID);
 
+    // stopNodeId not in the collected list: fails fast with CAPTURE_NO_NODE
     result = RSUiCaptureSoloTaskParallel::CaptureSoloNode(rootNodeId, captureConfig, missingNodeId);
     EXPECT_TRUE(result.pixelMapIdPairVector.empty());
     EXPECT_EQ(result.errorCode, CaptureError::CAPTURE_NO_NODE);
     EXPECT_EQ(result.stopNodeId, missingNodeId);
     nodeMap.UnregisterRenderNode(rootNodeId);
     nodeMap.UnregisterRenderNode(childNodeId);
+    nodeMap.UnregisterRenderNode(foreignNodeId);
 }
 
 /*
@@ -287,7 +307,11 @@ HWTEST_F(RSUiCaptureSoloTaskParallelTest, CaptureSoloNodeMemoryLimit, Function |
 {
     constexpr uint32_t bits = 32u;
     constexpr uint64_t rootId = 14;
-    constexpr float largeNodeSize = 32768.0f;
+    // 12000 * 12000 * 4 = 576000000 bytes exceeds the 512MiB (536870912) budget on its own,
+    // so the pre-check rejects the node before any pixelmap is allocated. The 8400-based
+    // cumulative pair from graphic_test cannot trigger here: unit tests produce no real
+    // pixelmap, so the accumulated size stays 0 and only a single oversized node can exceed.
+    constexpr float largeNodeSize = 12000.0f;
     const NodeId rootNodeId = (static_cast<uint64_t>(getpid()) << bits) | rootId;
     auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
     auto rootNode = std::make_shared<RSSurfaceRenderNode>(rootNodeId, std::make_shared<RSContext>(), true);

@@ -376,7 +376,7 @@ int main()
     for (auto pixPair : pixelMapIdPairVector) {
         auto pixMap = pixPair.second;
         if (pixMap) {
-            string fileName = "/data/local/capture_solo_demo_full_" + to_string(index++) + ".png";
+            string fileName = "/data/local/Test1_capture_solo_demo_full_" + to_string(index++) + ".png";
             if (!WriteToPngWithPixelMap(fileName, *pixMap)) {
                 cout << "dump " << fileName << " failed" << endl;
             }
@@ -389,11 +389,11 @@ int main()
     sleep(2);
     pixelMapIdPairVector = renderInterface->TakeSurfaceCaptureSoloNodeList(rootNode).pixelMapIdPairVector;
     sleep(4);
-    int index = 0;
+    index = 0;
     for (auto pixPair : pixelMapIdPairVector) {
         auto pixMap = pixPair.second;
         if (pixMap) {
-            string fileName = "/data/local/capture_solo_demo_removed_" + to_string(index++) + ".png";
+            string fileName = "/data/local/Test2_capture_solo_demo_removed_" + to_string(index++) + ".png";
             if (!WriteToPngWithPixelMap(fileName, *pixMap)) {
                 cout << "dump " << fileName << " failed" << endl;
             }
@@ -406,12 +406,12 @@ int main()
     sleep(2);
     pixelMapIdPairVector = renderInterface->TakeSurfaceCaptureSoloNodeList(rootNode).pixelMapIdPairVector;
     sleep(4);
-    int index = 0;
+    index = 0;
 
     for (auto pixPair : pixelMapIdPairVector) {
         auto pixMap = pixPair.second;
         if (pixMap) {
-            string fileName = "/data/local/capture_solo_demo_readded_" + to_string(index++) + ".png";
+            string fileName = "/data/local/Test3_capture_solo_demo_readded_" + to_string(index++) + ".png";
             if (!WriteToPngWithPixelMap(fileName, *pixMap)) {
                 cout << "dump " << fileName << " failed" << endl;
             }
