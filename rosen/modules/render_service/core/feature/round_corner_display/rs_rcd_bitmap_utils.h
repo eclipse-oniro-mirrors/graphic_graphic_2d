@@ -39,8 +39,9 @@ static bool ConvertAlpha8ToRgba8888(const Drawing::Bitmap& srcBitmap, Drawing::B
 /**
  * @brief Load an image from the round corner display config directory.
  * @param path The relative file path under the config directory.
- * @param img Output parameter to receive the decoded Drawing::Image.
- * @return True if the image is loaded and decoded successfully; false otherwise.
+ * @param img Output parameter to receive the Drawing::Image created from encoded data;
+ *        pixels may be lazily decoded on first use.
+ * @return True if the file is read and Drawing::Image is created from encoded data; false otherwise.
  */
 static bool LoadImg(const char* path, std::shared_ptr<Drawing::Image>& img);
 
