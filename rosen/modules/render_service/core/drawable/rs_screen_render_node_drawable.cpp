@@ -29,6 +29,7 @@
 #include "rs_trace.h"
 #include "system/rs_system_parameters.h"
 #ifdef RS_MULTI_DISPLAY_FEATURES
+#include "rs_multi_display_feature_param.h"
 #include "rs_multi_display_post_processing_utils.h"
 #endif
 
@@ -287,6 +288,20 @@ std::unique_ptr<RSRenderFrame> RSScreenRenderNodeDrawable::RequestFrame(
         params.GetNewColorSpace(), params.GetNewPixelFormat(), GetLastPixelFormat());
 
     bool isHebc = true;
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    if (UNLIKELY(!isCrossDomainChecked_)) {
+        isInCrossDomain_ = RSMultiDisplayFeatureParam::IsCrossDomainFeatureEnable() &&
+            RSMultiDisplayFeatureParam::IsScreenInCrossDomain(params.GetScreenId());
+        isCrossDomainChecked_ = true;
+        if (isInCrossDomain_) {
+            RS_LOGD("RSScreenRenderNodeDrawable::RequestFrame screenId %{public}" PRIu64 " is cross domain, "
+                "request frame not use hebc", params.GetScreenId());
+        }
+    }
+    if (isInCrossDomain_) {
+        isHebc = false;
+    }
+#endif
     if (RSAncoManager::Instance()->GetAncoHebcStatus() == AncoHebcStatus::NOT_USE_HEBC) {
         isHebc = false;
         RS_LOGI("anco request frame not use hebc");
