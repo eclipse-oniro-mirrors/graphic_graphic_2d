@@ -605,15 +605,15 @@ OH_Drawing_String* OH_Drawing_GetFontPathsByType(OH_Drawing_SystemFontType fontT
  * @since 26.1.0
  * @release OH_Drawing_FreeFontFamilyMappings {outCopiedMappings}
  */
-OH_Drawing_ErrorCode OH_Drawing_CopyFontFamilyMappings(const OH_Drawing_FontFamilyMapping*** outCopiedMappings,
-    uint32_t* outBorrowedCount);
+OH_Drawing_ErrorCode OH_Drawing_CopyFontFamilyMappings(const OH_Drawing_FontFamilyMapping ***outCopiedMappings,
+    uint32_t *outBorrowedCount);
 
 /**
  * @brief Releases a font family mapping table.
  * @param mappings [in] Pointer to the font family mapping table.
  * @since 26.1.0
  */
-void OH_Drawing_FreeFontFamilyMappings(const OH_Drawing_FontFamilyMapping** mappings);
+void OH_Drawing_FreeFontFamilyMappings(const OH_Drawing_FontFamilyMapping **mappings);
 
 /**
  * @brief Obtains the source font family name from a specified font family mapping object.
@@ -633,8 +633,8 @@ void OH_Drawing_FreeFontFamilyMappings(const OH_Drawing_FontFamilyMapping** mapp
  *         </ul>
  * @since 26.1.0
  */
-OH_Drawing_ErrorCode OH_Drawing_GetSourceFamilyFromMapping(const OH_Drawing_FontFamilyMapping* mapping,
-    const char** outBorrowedSourceFamily);
+OH_Drawing_ErrorCode OH_Drawing_GetSourceFamilyFromMapping(const OH_Drawing_FontFamilyMapping *mapping,
+    const char **outBorrowedSourceFamily);
 
 /**
  * @brief Obtains the number of target font families contained in a specified font family mapping object.
@@ -651,8 +651,8 @@ OH_Drawing_ErrorCode OH_Drawing_GetSourceFamilyFromMapping(const OH_Drawing_Font
  *         </ul>
  * @since 26.1.0
  */
-OH_Drawing_ErrorCode OH_Drawing_GetTargetCountFromMapping(const OH_Drawing_FontFamilyMapping* mapping,
-    uint32_t* outBorrowedTargetCount);
+OH_Drawing_ErrorCode OH_Drawing_GetTargetCountFromMapping(const OH_Drawing_FontFamilyMapping *mapping,
+    uint32_t *outBorrowedTargetCount);
 
 /**
  * @brief Obtains the target font family name from a specified font family mapping object based on the index.
@@ -676,8 +676,8 @@ OH_Drawing_ErrorCode OH_Drawing_GetTargetCountFromMapping(const OH_Drawing_FontF
  *         </ul>
  * @since 26.1.0
  */
-OH_Drawing_ErrorCode OH_Drawing_GetTargetFamilyFromMapping(const OH_Drawing_FontFamilyMapping* mapping,
-    uint32_t index, const char** outBorrowedTargetFamily);
+OH_Drawing_ErrorCode OH_Drawing_GetTargetFamilyFromMapping(const OH_Drawing_FontFamilyMapping *mapping,
+    uint32_t index, const char **outBorrowedTargetFamily);
 
 #ifdef __cplusplus
 }

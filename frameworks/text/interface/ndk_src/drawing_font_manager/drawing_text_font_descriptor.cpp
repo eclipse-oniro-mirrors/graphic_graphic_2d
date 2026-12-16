@@ -623,8 +623,8 @@ struct OH_Drawing_FontFamilyMapping {
     std::vector<std::string> targetFonts;
 };
 
-OH_Drawing_ErrorCode OH_Drawing_CopyFontFamilyMappings(const OH_Drawing_FontFamilyMapping*** outCopiedMappings,
-    uint32_t* outBorrowedCount)
+OH_Drawing_ErrorCode OH_Drawing_CopyFontFamilyMappings(const OH_Drawing_FontFamilyMapping ***outCopiedMappings,
+    uint32_t *outBorrowedCount)
 {
     if (outCopiedMappings == nullptr || outBorrowedCount == nullptr) {
         return OH_DRAWING_ERROR_INCORRECT_PARAMETER;
@@ -677,7 +677,7 @@ OH_Drawing_ErrorCode OH_Drawing_CopyFontFamilyMappings(const OH_Drawing_FontFami
     return OH_DRAWING_SUCCESS;
 }
 
-void OH_Drawing_FreeFontFamilyMappings(const OH_Drawing_FontFamilyMapping** mappings)
+void OH_Drawing_FreeFontFamilyMappings(const OH_Drawing_FontFamilyMapping **mappings)
 {
     if (mappings == nullptr) {
         return;
@@ -689,8 +689,8 @@ void OH_Drawing_FreeFontFamilyMappings(const OH_Drawing_FontFamilyMapping** mapp
     free(const_cast<OH_Drawing_FontFamilyMapping**>(mappings));
 }
 
-OH_Drawing_ErrorCode OH_Drawing_GetSourceFamilyFromMapping(const OH_Drawing_FontFamilyMapping* mapping,
-    const char** outBorrowedSourceFamily)
+OH_Drawing_ErrorCode OH_Drawing_GetSourceFamilyFromMapping(const OH_Drawing_FontFamilyMapping *mapping,
+    const char **outBorrowedSourceFamily)
 {
     if (mapping == nullptr || outBorrowedSourceFamily == nullptr) {
         return OH_DRAWING_ERROR_INCORRECT_PARAMETER;
@@ -699,8 +699,8 @@ OH_Drawing_ErrorCode OH_Drawing_GetSourceFamilyFromMapping(const OH_Drawing_Font
     return OH_DRAWING_SUCCESS;
 }
 
-OH_Drawing_ErrorCode OH_Drawing_GetTargetCountFromMapping(const OH_Drawing_FontFamilyMapping* mapping,
-    uint32_t* outBorrowedTargetCount)
+OH_Drawing_ErrorCode OH_Drawing_GetTargetCountFromMapping(const OH_Drawing_FontFamilyMapping *mapping,
+    uint32_t *outBorrowedTargetCount)
 {
     if (mapping == nullptr || outBorrowedTargetCount == nullptr) {
         return OH_DRAWING_ERROR_INCORRECT_PARAMETER;
@@ -709,8 +709,8 @@ OH_Drawing_ErrorCode OH_Drawing_GetTargetCountFromMapping(const OH_Drawing_FontF
     return OH_DRAWING_SUCCESS;
 }
 
-OH_Drawing_ErrorCode OH_Drawing_GetTargetFamilyFromMapping(const OH_Drawing_FontFamilyMapping* mapping,
-    uint32_t index, const char** outBorrowedTargetFamily)
+OH_Drawing_ErrorCode OH_Drawing_GetTargetFamilyFromMapping(const OH_Drawing_FontFamilyMapping *mapping,
+    uint32_t index, const char **outBorrowedTargetFamily)
 {
     if (mapping == nullptr || outBorrowedTargetFamily == nullptr) {
         return OH_DRAWING_ERROR_INCORRECT_PARAMETER;
