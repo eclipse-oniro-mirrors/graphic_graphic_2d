@@ -45,8 +45,6 @@
 #include "drawing_types.h"
 #include "drawing_error_code.h"
 
-typedef struct OH_Drawing_FontFamilyMapping OH_Drawing_FontFamilyMapping;
-
 #ifdef __cplusplus
 extern "C" {
 #endif
