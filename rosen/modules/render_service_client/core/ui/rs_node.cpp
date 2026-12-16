@@ -3740,6 +3740,8 @@ void RSNode::MarkUifirstNode(bool isUifirstNode)
     if (isUifirstNode_ == isUifirstNode) {
         return;
     }
+    ROSEN_LOGI("RSNode::MarkUifirstNode, Id: %{public}" PRIu64 ", isUifirstNode: %{public}d -> %{public}d", GetId(),
+        isUifirstNode_, isUifirstNode);
     isUifirstNode_ = isUifirstNode;
     SetRSCmdProperty<IsUifirstNodeCmdModifier>(IsUifirstNodeCmdParam{
         isUifirstNode
@@ -3752,6 +3754,9 @@ void RSNode::MarkUifirstNode(bool isForceFlag, bool isUifirstEnable)
     if (isForceFlag == isForceFlag_ && isUifirstEnable_ == isUifirstEnable) {
         return;
     }
+    ROSEN_LOGI("RSNode::MarkUifirstNode, Id: %{public}" PRIu64 ", isForceFlag: %{public}d -> %{public}d, "
+        "isUifirstEnable: %{public}d -> %{public}d", GetId(), isForceFlag_, isForceFlag, isUifirstEnable_,
+        isUifirstEnable);
     isForceFlag_ = isForceFlag;
     isUifirstEnable_ = isUifirstEnable;
     SetRSCmdProperty<IsForceUifirstNodeCmdModifier>(IsForceUifirstNodeCmdParam{
@@ -3799,6 +3804,8 @@ void RSNode::SetUIFirstSwitch(RSUIFirstSwitch uiFirstSwitch)
     if (uiFirstSwitch_ == uiFirstSwitch) {
         return;
     }
+    ROSEN_LOGI("RSNode::SetUIFirstSwitch, Id: %{public}" PRIu64 ", switch: %{public}d -> %{public}d", GetId(),
+        static_cast<int>(uiFirstSwitch_), static_cast<int>(uiFirstSwitch));
     uiFirstSwitch_ = uiFirstSwitch;
     SetRSCmdProperty<UIFirstSwitchCmdModifier>(UIFirstSwitchCmdParam{
         uiFirstSwitch
