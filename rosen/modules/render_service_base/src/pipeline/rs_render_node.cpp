@@ -1654,8 +1654,8 @@ void RSRenderNode::SetDirty(bool forceAddToActiveList)
         auto displayNodeId = GetLogicalDisplayNodeId();
         if (displayNodeId == INVALID_NODEID && IsOnTheTree() &&
             GetType() == RSRenderNodeType::SURFACE_NODE) {
-            RS_LOGE("RSRenderNode::SetDirty on-tree surface[%{public}" PRIu64 "] has no display node",
-                GetId());
+            RS_LOGE_LIMIT(__func__, __line__,
+                "RSRenderNode::SetDirty on-tree surface[%{public}" PRIu64 "] has no display node", GetId());
         }
         context->AddDirtyDisplayNode(displayNodeId);
     }

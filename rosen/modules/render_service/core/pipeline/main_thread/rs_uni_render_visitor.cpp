@@ -2599,14 +2599,16 @@ void RSUniRenderVisitor::QuickPrepareChildren(RSRenderNode& node)
             if (!child) {
                 return;
             }
-            if (ShouldSkipDisplayNode(*child)) {
-                LogDisplaySkipStateChange(*child, true);
-                RS_TRACE_NAME_FMT("RSUniRender:skip QuickPrepareLogicalDisplayRenderNode "
-                    "nodeId[%" PRIu64 "] screen powered off powerStatus[%d]", child->GetId(),
-                    static_cast<int>(GetCurScreenPowerStatus()));
-                return;
+            if (child->GetType() == RSRenderNodeType::LOGICAL_DISPLAY_NODE) {
+                if (ShouldSkipDisplayNode(*child)) {
+                    LogDisplaySkipStateChange(*child, true);
+                    RS_TRACE_NAME_FMT("RSUniRender:skip QuickPrepareLogicalDisplayRenderNode "
+                        "nodeId[%" PRIu64 "] screen powered off powerStatus[%d]", child->GetId(),
+                        static_cast<int>(GetCurScreenPowerStatus()));
+                    return;
+                }
+                LogDisplaySkipStateChange(*child, false);
             }
-            LogDisplaySkipStateChange(*child, false);
             rsScreenNodeChildNum_++;
             auto containerDirty = curContainerDirty_;
             curDirty_ = child->IsDirty();
@@ -2630,14 +2632,16 @@ void RSUniRenderVisitor::QuickPrepareChildren(RSRenderNode& node)
             if (!child) {
                 return;
             }
-            if (ShouldSkipDisplayNode(*child)) {
-                LogDisplaySkipStateChange(*child, true);
-                RS_TRACE_NAME_FMT("RSUniRender:skip QuickPrepareLogicalDisplayRenderNode "
-                    "nodeId[%" PRIu64 "] screen powered off powerStatus[%d]", child->GetId(),
-                    static_cast<int>(GetCurScreenPowerStatus()));
-                return;
+            if (child->GetType() == RSRenderNodeType::LOGICAL_DISPLAY_NODE) {
+                if (ShouldSkipDisplayNode(*child)) {
+                    LogDisplaySkipStateChange(*child, true);
+                    RS_TRACE_NAME_FMT("RSUniRender:skip QuickPrepareLogicalDisplayRenderNode "
+                        "nodeId[%" PRIu64 "] screen powered off powerStatus[%d]", child->GetId(),
+                        static_cast<int>(GetCurScreenPowerStatus()));
+                    return;
+                }
+                LogDisplaySkipStateChange(*child, false);
             }
-            LogDisplaySkipStateChange(*child, false);
             rsScreenNodeChildNum_++;
             curDirty_ = child->IsDirty();
             child->SetFirstLevelCrossNode(node.IsFirstLevelCrossNode() || child->IsCrossNode());

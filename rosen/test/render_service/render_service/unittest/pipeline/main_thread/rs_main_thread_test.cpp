@@ -22,6 +22,7 @@
 
 #include "gtest/gtest.h"
 #include "limit_number.h"
+#include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_test_util.h"
 #include "consumer_surface.h"
 #include "dvsync_lib_manager.h"
@@ -8265,6 +8266,48 @@ HWTEST_F(RSMainThreadTest, CheckWindowCapTasks009, TestSize.Level1)
 
     mainThread->pendingWindowCapTasks_.clear();
     mainThread->windowCapTasks_ = std::queue<std::tuple<NodeId, std::function<void()>>>();
+}
+
+/**
+ * @tc.name: CheckWindowCapTasks010
+ * @tc.desc: Test CheckWindowCapTasks when node was destroyed and re-registered with same NodeId but
+ *           different type (not an RSSurfaceRenderNode), task should fall back to windowCapTasks_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, CheckWindowCapTasks010, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    ASSERT_NE(mainThread->context_, nullptr);
+
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    NodeId nodeId = surfaceNode->GetId();
+    pid_t pid = ExtractPid(nodeId);
+    surfaceNode.reset();
+
+    auto canvasNode = std::make_shared<RSCanvasRenderNode>(nodeId);
+    ASSERT_NE(canvasNode, nullptr);
+    mainThread->context_->nodeMap.renderNodeMap_[pid][nodeId] = canvasNode;
+
+    mainThread->pendingWindowCapTasks_.clear();
+    mainThread->windowCapTasks_ = std::queue<std::tuple<NodeId, std::function<void()>>>();
+
+    bool taskExecuted = false;
+    std::function<void()> task = [&taskExecuted]() { taskExecuted = true; };
+    uint64_t startTime = mainThread->context_->GetSyncCaptureHelper().GetCurrentSteadyTimeMs();
+
+    mainThread->pendingWindowCapTasks_.emplace_back(nodeId, task, startTime, 0, false);
+
+    mainThread->CheckWindowCapTasks();
+
+    ASSERT_EQ(mainThread->windowCapTasks_.size(), 1u);
+    ASSERT_TRUE(mainThread->pendingWindowCapTasks_.empty());
+    EXPECT_FALSE(taskExecuted);
+    mainThread->pendingWindowCapTasks_.clear();
+    mainThread->windowCapTasks_ = std::queue<std::tuple<NodeId, std::function<void()>>>();
+    mainThread->context_->nodeMap.renderNodeMap_[pid].clear();
 }
 
 /**

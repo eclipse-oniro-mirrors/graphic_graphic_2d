@@ -7594,6 +7594,47 @@ HWTEST_F(RSUniRenderVisitorTest, QuickPrepareChildren003, TestSize.Level2)
 }
 
 /**
+ * @tc.name: QuickPrepareChildren004
+ * @tc.desc: Test QuickPrepareChildren still skips a LOGICAL_DISPLAY_NODE child in the hetero projection scenario
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniRenderVisitorTest, QuickPrepareChildren004, TestSize.Level2)
+{
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    auto rsContext = std::make_shared<RSContext>();
+
+    constexpr NodeId screenNodeId = 1;
+    constexpr ScreenId physicalScreenId = 1;
+    auto screenNode = std::make_shared<RSScreenRenderNode>(screenNodeId, physicalScreenId, rsContext);
+    screenNode->screenProperty_.Set<ScreenPropertyType::POWER_STATUS>(ScreenPowerStatus::POWER_STATUS_OFF);
+
+    constexpr NodeId virtualScreenNodeId = 902008;
+    constexpr ScreenId virtualScreenId = 8;
+    auto virtualScreenNode = std::make_shared<RSScreenRenderNode>(virtualScreenNodeId, virtualScreenId, rsContext);
+    virtualScreenNode->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    RSDisplayNodeConfig displayConfig;
+    constexpr NodeId expandDisplayNodeId = 304;
+    auto expandDisplayNode = std::make_shared<RSLogicalDisplayRenderNode>(expandDisplayNodeId, displayConfig);
+    expandDisplayNode->SetDisplayMode(DisplayMode::EXPAND);
+    virtualScreenNode->AddChild(expandDisplayNode);
+    virtualScreenNode->GenerateFullChildrenList();
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(virtualScreenNode));
+
+    auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
+    ASSERT_NE(rsUniRenderVisitor, nullptr);
+    rsUniRenderVisitor->curScreenNode_ = screenNode;
+    rsUniRenderVisitor->heteroProjectionScreenSkipEnabled_ = true;
+    rsUniRenderVisitor->SetDirtyDisplayNodes({expandDisplayNodeId});
+
+    rsUniRenderVisitor->QuickPrepareChildren(*virtualScreenNode);
+
+    EXPECT_EQ(rsUniRenderVisitor->GetSkippedDisplayNodes().count(expandDisplayNodeId), 1u);
+
+    nodeMap.UnregisterRenderNode(virtualScreenNodeId);
+}
+
+/**
  * @tc.name: ProcessAncoNode001
  * @tc.desc: Test ProcessAncoNode without buffer
  * @tc.type: FUNC

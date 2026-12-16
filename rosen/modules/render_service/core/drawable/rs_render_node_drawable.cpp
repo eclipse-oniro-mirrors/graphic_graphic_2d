@@ -1036,7 +1036,7 @@ std::shared_ptr<Drawing::Image> RSRenderNodeDrawable::GetCachedImage(RSPaintFilt
     auto lock = RenderGroupCacheLock();
     auto cachedImg = GetRenderGroupCachedImage();
     if (!GetRenderGroupCachedSurface() || !cachedImg) {
-        RS_LOGE("RSRenderNodeDrawable::GetRenderGroupCachedImage invalid cached surface");
+        RS_LOGE_LIMIT(__func__, __line__, "RSRenderNodeDrawable::GetRenderGroupCachedImage invalid cached surface");
         return nullptr;
     }
     auto gpuContext = canvas.GetGPUContext();
