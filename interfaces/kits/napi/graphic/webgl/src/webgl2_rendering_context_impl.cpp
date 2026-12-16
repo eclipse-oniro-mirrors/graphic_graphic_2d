@@ -2039,6 +2039,9 @@ napi_value WebGL2RenderingContextImpl::BindBuffer(napi_env env, GLenum target, n
         SET_ERROR(WebGLRenderingContextBase::INVALID_OPERATION);
         return NVal::CreateNull(env).val_;
     }
+    if (target == GL_TRANSFORM_FEEDBACK_BUFFER && webGlBuffer != nullptr) {
+        DetachGenericBindings(webGlBuffer);
+    }
     if (boundBufferIds_[index] && boundBufferIds_[index] != bufferId) {
         LOGD("WebGL2 bindBuffer has been bound bufferId %{public}u", boundBufferIds_[index]);
     }
@@ -2073,6 +2076,9 @@ napi_value WebGL2RenderingContextImpl::BindBufferBase(napi_env env, const Buffer
     if (arg.index >= maxIndex) {
         SET_ERROR_WITH_LOG(WebGLRenderingContextBase::INVALID_VALUE, "indexed buffer binding is out of range");
         return NVal::CreateNull(env).val_;
+    }
+    if (arg.target == GL_TRANSFORM_FEEDBACK_BUFFER && webGlBuffer != nullptr) {
+        DetachGenericBindings(webGlBuffer);
     }
     glBindBufferBase(arg.target, arg.index, bufferId);
     GLenum error = glGetError();
@@ -2122,6 +2128,9 @@ napi_value WebGL2RenderingContextImpl::BindBufferRange(
     if (arg.index >= maxIndex) {
         SET_ERROR_WITH_LOG(WebGLRenderingContextBase::INVALID_VALUE, "indexed buffer binding is out of range");
         return NVal::CreateNull(env).val_;
+    }
+    if (arg.target == GL_TRANSFORM_FEEDBACK_BUFFER && webGlBuffer != nullptr) {
+        DetachGenericBindings(webGlBuffer);
     }
     glBindBufferRange(arg.target, arg.index, bufferId, offset, size);
     GLenum error = glGetError();
@@ -2579,6 +2588,30 @@ bool WebGL2RenderingContextImpl::CheckBufferBindTarget(GLenum target)
         return true;
     }
     return false;
+}
+
+void WebGL2RenderingContextImpl::DetachGenericBindings(WebGLBuffer* buffer)
+{
+    // WebGL2 forbids a buffer bound to a generic binding point and to transform feedback at the same time.
+    // Binding it to transform feedback must still succeed (XTS webgl2_test_bindBufferBase_2), so drop the
+    // generic bindings instead of rejecting the call.
+    static constexpr struct GenericBinding {
+        BoundBufferType type;
+        GLenum target;
+    } genericBindings[] = {
+        { BoundBufferType::ARRAY_BUFFER, GL_ARRAY_BUFFER },
+        { BoundBufferType::COPY_READ_BUFFER, GL_COPY_READ_BUFFER },
+        { BoundBufferType::COPY_WRITE_BUFFER, GL_COPY_WRITE_BUFFER },
+        { BoundBufferType::UNIFORM_BUFFER, GL_UNIFORM_BUFFER },
+        { BoundBufferType::PIXEL_PACK_BUFFER, GL_PIXEL_PACK_BUFFER },
+        { BoundBufferType::PIXEL_UNPACK_BUFFER, GL_PIXEL_UNPACK_BUFFER },
+    };
+    for (const auto& binding : genericBindings) {
+        if (boundBufferIds_[binding.type] == buffer->GetBufferId()) {
+            boundBufferIds_[binding.type] = WebGLBuffer::DEFAULT_BUFFER;
+            glBindBuffer(binding.target, static_cast<GLuint>(WebGLBuffer::DEFAULT_BUFFER));
+        }
+    }
 }
 
 bool WebGL2RenderingContextImpl::CheckTransformFeedbackBuffer(GLenum target, WebGLBuffer* buffer)

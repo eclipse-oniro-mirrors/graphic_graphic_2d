@@ -501,7 +501,7 @@ napi_value WebGLRenderingContextBase::BlendFuncSeparate(napi_env env, napi_callb
     }
     LOGD("WebGL blendFuncSeparate srcRGB %{public}u, dstAlpha %{public}u, dstRGB %{public}u, srcAlpha %{public}u",
         srcRGB, dstAlpha, dstRGB, srcAlpha);
-    if (!CheckBlendFuncFactors(srcRGB, dstRGB)) {
+    if (!CheckBlendFuncFactors(srcRGB, dstRGB) || !CheckBlendFuncFactors(srcAlpha, dstAlpha)) {
         context->GetWebGLRenderingContextImpl().SetError(WebGLRenderingContextBase::INVALID_OPERATION);
         return NVal::CreateNull(env).val_;
     }

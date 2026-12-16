@@ -177,6 +177,7 @@ private:
     bool CheckQueryTarget(napi_env env, GLenum target, uint32_t& index);
     bool CheckStorageInternalFormat(napi_env env, GLenum internalFormat);
     bool CheckTransformFeedbackBuffer(GLenum target, WebGLBuffer* buffer);
+    void DetachGenericBindings(WebGLBuffer* buffer);
     bool CheckTransformFeedbackBindings(napi_env env);
     bool CheckClearBufferOffsetValid(int64_t srcOffset, size_t requiredElementCount, size_t elementSize,
         size_t bufferByteLen, size_t& byteOffset);
