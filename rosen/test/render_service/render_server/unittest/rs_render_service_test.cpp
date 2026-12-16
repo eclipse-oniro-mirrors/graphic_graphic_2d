@@ -460,6 +460,34 @@ HWTEST_F(RSRenderServiceTest, CreateConnectionExistingTokenAtLimit001, TestSize.
     EXPECT_EQ(renderService->pidConnectionCounts_[entry.remotePid], MAX_CONNECTION_COUNT_PER_PID);
 }
 
+HWTEST_F(RSRenderServiceTest, CreateConnectionReuseRejectsDiscardedServiceConnection001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    sptr<RSIConnectionToken> token = new OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>();
+    auto entry = AddExistingTestConnection(*renderService, token);
+    auto serviceConn = static_cast<RSClientToServiceConnection*>(entry.serviceConn.GetRefPtr());
+    serviceConn->MarkAsDiscarded();
+
+    auto result = renderService->CreateConnection(token);
+    EXPECT_EQ(result.first, nullptr);
+    EXPECT_EQ(result.second, nullptr);
+    EXPECT_EQ(renderService->connections_.size(), 1);
+}
+
+HWTEST_F(RSRenderServiceTest, CreateConnectionReuseRejectsDiscardedRenderConnection001, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    sptr<RSIConnectionToken> token = new OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>();
+    auto entry = AddExistingTestConnection(*renderService, token);
+    auto renderConn = static_cast<RSClientToRenderConnection*>(entry.renderConn.GetRefPtr());
+    renderConn->MarkAsDiscarded();
+
+    auto result = renderService->CreateConnection(token);
+    EXPECT_EQ(result.first, nullptr);
+    EXPECT_EQ(result.second, nullptr);
+    EXPECT_EQ(renderService->connections_.size(), 1);
+}
+
 HWTEST_F(RSRenderServiceTest, CreateConnectionRejectsDifferentPid001, TestSize.Level1)
 {
     auto renderService = sptr<RSRenderService>::MakeSptr();

@@ -72,6 +72,10 @@ public:
     void ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type) override;
 
 private:
+    bool IsReusable() const;
+    void MarkAsUnpublished();
+    void MarkAsDiscarded();
+
     void CleanVirtualScreens() noexcept;
 
     void CleanForRefresh() noexcept;

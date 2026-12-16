@@ -164,6 +164,24 @@ RSClientToServiceConnection::~RSClientToServiceConnection() noexcept
     CleanAll();
 }
 
+bool RSClientToServiceConnection::IsReusable() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return isPublished_ && !cleanDone_ && token_ != nullptr && !token_->IsObjectDead();
+}
+
+void RSClientToServiceConnection::MarkAsUnpublished()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    isPublished_ = false;
+}
+
+void RSClientToServiceConnection::MarkAsDiscarded()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    cleanDone_ = true;
+}
+
 void RSClientToServiceConnection::RegisterRemoteRefreshCallback()
 {
     RS_LOGI("RSClientToServiceConnection::RegisterRemoteRefreshCallback");

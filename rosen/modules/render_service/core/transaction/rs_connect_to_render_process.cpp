@@ -44,8 +44,25 @@ std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSConnectToRenderProcess:
         return {nullptr, INVALID_TOKEN_MASK_ID};
     }
     auto tokenObj = token->AsObject();
+    if (tokenObj == nullptr || tokenObj->IsObjectDead()) {
+        RS_LOGW("%{public}s: token object is nullptr or dead.", __func__);
+        return {nullptr, INVALID_TOKEN_MASK_ID};
+    }
     pid_t remotePid = GetCallingPid();
     RS_PROFILER_ON_CREATE_CONNECTION(remotePid);
+
+    // Fast path: repeated CREATE_CONNECTION requests for a pid reuse the published connection without constructing
+    // and registering callbacks on a throwaway duplicate.
+    auto existing = renderPipelineAgent_->FindClientToRenderConnection(remotePid);
+    if (existing.first != nullptr) {
+        auto reusedConn = static_cast<RSClientToRenderConnection*>(existing.first.GetRefPtr());
+        if (reusedConn->IsReusable()) {
+            return existing;
+        }
+        RS_LOGW("%{public}s: connection for pid %{public}d is not reusable", __func__, remotePid);
+        return { nullptr, INVALID_TOKEN_MASK_ID };
+    }
+
     auto newRenderConn =
         sptr<RSClientToRenderConnection>::MakeSptr(remotePid, renderPipelineAgent_, tokenObj, needRefresh);
     newRenderConn->MarkAsUnpublished();
@@ -67,20 +84,12 @@ std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSConnectToRenderProcess:
     if (!isNewConnection) {
         newRenderConn->MarkAsDiscarded();
         auto reusedConn = static_cast<RSClientToRenderConnection*>(result.first.GetRefPtr());
-        if (!reusedConn->IsReusable()) {
+        if (!reusedConn->IsReusable() || tokenObj->IsObjectDead()) {
             RS_LOGW("%{public}s: connection for pid %{public}d is not reusable", __func__, remotePid);
             return { nullptr, INVALID_TOKEN_MASK_ID };
         }
-        if (tokenObj->IsObjectDead()) {
-            // A failed rollback for a reused entry means it belongs to another token and must stay.
-            if (!renderPipelineAgent_->RemoveConnection(remotePid, token)) {
-                RS_LOGW("%{public}s: connection for pid %{public}d was not owned by the dead token",
-                    __func__, remotePid);
-            }
-            return { nullptr, INVALID_TOKEN_MASK_ID };
-        }
     }
-    if (needRefresh && isNewConnection) {
+    if (needRefresh && isNewConnection && newRenderConn->IsReusable()) {
         newRenderConn->RegisterRemoteRefreshCallback();
     }
     return result;

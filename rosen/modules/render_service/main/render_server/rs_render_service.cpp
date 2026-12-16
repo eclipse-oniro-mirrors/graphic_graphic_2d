@@ -309,16 +309,11 @@ std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>>
 void RSRenderService::MarkConnectionsDiscarded(
     RSClientToServiceConnection* serviceConn, RSClientToRenderConnection* renderConn)
 {
-    auto markDiscarded = [](auto* connection) {
-        // This object was not successfully published. Do not let its destructor run PID-wide cleanup.
-        // The pid state registered by Activate() is intentionally left behind: it is an empty per-pid placeholder
-        // that the next cleanup or pid reuse resets, while cleaning here would tear down the state of the live
-        // connection that still owns the pid.
-        std::lock_guard<std::mutex> connLock(connection->mutex_);
-        connection->cleanDone_ = true;
-    };
-    markDiscarded(serviceConn);
-    markDiscarded(renderConn);
+    // The pid state registered by Activate() is intentionally left behind: it is an empty per-pid placeholder that
+    // the next cleanup or pid reuse resets, while cleaning here would tear down the state of the live connection
+    // that still owns the pid.
+    serviceConn->MarkAsDiscarded();
+    renderConn->MarkAsDiscarded();
 }
 
 bool RSRenderService::PublishConnections(RSClientToServiceConnection* serviceConn,
@@ -357,10 +352,7 @@ std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>>
     });
 
     auto serviceConn = static_cast<RSClientToServiceConnection*>(newConn.GetRefPtr());
-    {
-        std::lock_guard<std::mutex> connLock(serviceConn->mutex_);
-        serviceConn->isPublished_ = false;
-    }
+    serviceConn->MarkAsUnpublished();
     serviceConn->SetDelayedResourceHandler(handler);
     auto renderConn = static_cast<RSClientToRenderConnection*>(newRenderConn.GetRefPtr());
     // Keep both connections away from PID-wide cleanup until the pair is inserted and published together.
@@ -412,9 +404,9 @@ RSRenderService::InsertAndPublishConnection(
     }
     pidConnectionCounts_[entry.remotePid]++;
     lock.unlock();
-    if (needRefresh) {
-        entry.serviceConn->RegisterRemoteRefreshCallback();
-        entry.renderConn->RegisterRemoteRefreshCallback();
+    if (needRefresh && serviceConn->IsReusable() && renderConn->IsReusable()) {
+        serviceConn->RegisterRemoteRefreshCallback();
+        renderConn->RegisterRemoteRefreshCallback();
     }
     return { entry.serviceConn, entry.renderConn };
 }
@@ -430,6 +422,10 @@ std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>>
     RS_PROFILER_ON_CREATE_CONNECTION(remotePid);
 
     auto tokenObj = token->AsObject();
+    if (tokenObj == nullptr || tokenObj->IsObjectDead()) {
+        RS_LOGE("CreateConnection failed: token object is nullptr or dead");
+        return std::make_pair(nullptr, nullptr);
+    }
     // Only one creator may construct and insert a connection at a time. This avoids constructing a duplicate
     // whose destructor could clean resources belonging to the already-published connection for the same pid.
     std::lock_guard<std::mutex> createLock(connectionCreateMutex_);
@@ -441,6 +437,13 @@ std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>>
             if (entry.remotePid != remotePid) {
                 RS_LOGE("CreateConnection rejected: token belongs to pid[%{public}d], caller pid[%{public}d]",
                     entry.remotePid, remotePid);
+                return std::make_pair(nullptr, nullptr);
+            }
+            auto serviceConn = static_cast<RSClientToServiceConnection*>(entry.serviceConn.GetRefPtr());
+            auto renderConn = static_cast<RSClientToRenderConnection*>(entry.renderConn.GetRefPtr());
+            if (serviceConn == nullptr || renderConn == nullptr ||
+                !serviceConn->IsReusable() || !renderConn->IsReusable()) {
+                RS_LOGW("CreateConnection rejected: connection for pid[%{public}d] is not reusable", remotePid);
                 return std::make_pair(nullptr, nullptr);
             }
             // Reuse is idempotent: needRefresh is a creation-time option and must not add recipients again.
