@@ -49,7 +49,7 @@ const std::unique_ptr<RSPointLightManager>& RSPointLightManager::Instance(NodeId
 void RSPointLightManager::ReleaseInstance(NodeId logicalDisplayNodeId)
 {
     auto it = g_managersLUT.find(logicalDisplayNodeId);
-    if (it != g_managersLUT.end()) {
+    if ( it != g_managersLUT.end() ) {
         it->second.reset();
         g_managersLUT.erase(it);
     }
@@ -359,8 +359,8 @@ void RSPointLightManager::MarkIlluminatedNodeDirty(const std::shared_ptr<RSRende
     if (!illuminatedNodePtr) {
         return;
     }
-    // The illuminated nodes's point light properties did not change, so it's point light drawable slot was not marked
-    // dirty, we need to manually mark point light slot dirty.
+    // The illuminated nodes's point light properties did not change, so it's point light drawable slots were not
+    // marked dirty, we need to manually mark point light slots dirty.
     illuminatedNodePtr->UpdatePointLightDirtySlot();
     if (illuminatedNodePtr->IsOnTheTree()) {
         illuminatedNodePtr->SetDirty();
