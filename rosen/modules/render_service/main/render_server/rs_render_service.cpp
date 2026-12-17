@@ -360,10 +360,7 @@ std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>>
     renderConn->SetDelayedResourceHandler(handler);
 
     // Register external callbacks only after sptr ownership and all connection state have been established.
-    bool serviceRegistered = tokenObj != nullptr && tokenObj->AddDeathRecipient(serviceConn->connDeathRecipient_);
-    if (!serviceRegistered) {
-        RS_LOGW("RSClientToServiceConnection: Failed to set death recipient.");
-    }
+    bool serviceRegistered = serviceConn->RegisterConnectionDeathRecipient();
     bool renderRegistered = renderConn->RegisterConnectionDeathRecipient();
     if (!serviceRegistered || !renderRegistered) {
         MarkConnectionsDiscarded(serviceConn, renderConn);

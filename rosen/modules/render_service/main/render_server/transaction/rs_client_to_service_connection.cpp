@@ -164,6 +164,15 @@ RSClientToServiceConnection::~RSClientToServiceConnection() noexcept
     CleanAll();
 }
 
+bool RSClientToServiceConnection::RegisterConnectionDeathRecipient()
+{
+    if (token_ == nullptr || !token_->AddDeathRecipient(connDeathRecipient_)) {
+        RS_LOGW("RSClientToServiceConnection: Failed to set death recipient.");
+        return false;
+    }
+    return true;
+}
+
 bool RSClientToServiceConnection::IsReusable() const
 {
     std::lock_guard<std::mutex> lock(mutex_);

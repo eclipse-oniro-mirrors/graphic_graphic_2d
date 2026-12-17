@@ -72,6 +72,7 @@ public:
     void ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type) override;
 
 private:
+    bool RegisterConnectionDeathRecipient();
     bool IsReusable() const;
     void MarkAsUnpublished();
     void MarkAsDiscarded();
