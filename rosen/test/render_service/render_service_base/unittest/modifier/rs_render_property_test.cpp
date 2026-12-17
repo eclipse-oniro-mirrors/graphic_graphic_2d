@@ -1636,6 +1636,8 @@ HWTEST_F(RSRenderPropertyTest, RSNGRenderBlenderBasePropertyIPC, TestSize.Level1
     EXPECT_EQ(blenderProp->Get()->GetType(), RSNGEffectType::HDR_DARKEN_BLENDER);
     auto outHdrDarken = std::static_pointer_cast<RSNGRenderHdrDarkenBlender>(blenderProp->Get());
     EXPECT_FLOAT_EQ(outHdrDarken->Getter<HdrDarkenBlenderHdrBrightnessRatioRenderTag>()->Get(), 2.0f);
+#else
+    GTEST_SKIP() << "Blender property IPC round-trip is not implemented on this platform";
 #endif // ROSEN_OHOS
 }
 
