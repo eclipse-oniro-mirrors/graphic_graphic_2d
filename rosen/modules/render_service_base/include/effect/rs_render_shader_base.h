@@ -21,6 +21,7 @@
 #include "effect/rs_frame_cache_level.h"
 #include "effect/rs_render_effect_template.h"
 #include "effect/rs_render_property_tag.h"
+#include "effect/rs_render_shader_traits.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -85,6 +86,8 @@ public:
         return true;
     }
 
+    virtual bool IsParamsValid() const { return true; }
+
 private:
     bool OnMarshalCachePolicy(Parcel& parcel) const
     {
@@ -125,6 +128,7 @@ private:
     }
 
 protected:
+    virtual bool OnIsParamsValid() const { return true; }
     RSFrameCacheLevel cacheLevel_ = RSFrameCacheLevel::NONE;
     RSFrameSkipPolicy skipPolicy_ {};
 
@@ -147,22 +151,43 @@ public:
         if (ge == nullptr) {
             return;
         }
-        RS_OPTIONAL_TRACE_FMT("RSRenderShader, Type: %s paramStr: %s",
+        auto isValid = OnIsParamsValid();
+        RS_OPTIONAL_TRACE_FMT("RSRenderShader, Type: %s isvalid: %d, paramStr: %s",
             RSNGRenderEffectHelper::GetEffectTypeString(Type).c_str(),
+            static_cast<int>(isValid),
             EffectTemplateBase::DumpProperties().c_str());
-        auto geShader = RSNGRenderEffectHelper::CreateGEVisualEffect(Type);
-        std::apply([&geShader](const auto&... propTag) {
-            (RSNGRenderEffectHelper::UpdateVisualEffectParam<std::decay_t<decltype(propTag)>>(geShader, propTag), ...);
-            },
-            EffectTemplateBase::properties_);
-        RSNGRenderEffectHelper::AppendToGEContainer(ge, geShader);
+        if (isValid) {
+            auto geShader = RSNGRenderEffectHelper::CreateGEVisualEffect(Type);
+            std::apply([&geShader](const auto&... propTag) {
+                (RSNGRenderEffectHelper::UpdateVisualEffectParam<std::decay_t<decltype(propTag)>>(geShader, propTag),
+                    ...);
+                },
+                EffectTemplateBase::properties_);
+            RSNGRenderEffectHelper::AppendToGEContainer(ge, geShader);
+        }
         if (EffectTemplateBase::nextEffect_) {
             EffectTemplateBase::nextEffect_->AppendToGEContainer(ge);
         }
     }
 
+    bool IsParamsValid() const override
+    {
+        bool isValid = OnIsParamsValid();
+        if (EffectTemplateBase::nextEffect_) {
+            isValid |= EffectTemplateBase::nextEffect_->IsParamsValid(); // Any valid one will proceed to rendering
+        }
+        return isValid;
+    }
+
 protected:
+    bool OnIsParamsValid() const override
+    {
+        return RSNGRenderShaderTraits<Type>::IsParamsValid(this->shared_from_this());
+    }
     virtual void OnGenerateGEVisualEffect(std::shared_ptr<Drawing::GEVisualEffect>) {}
+
+private:
+    template<RSNGEffectType friendType> friend class RSNGRenderShaderTraits;
 };
 
 class RSNGRenderShaderHelper {
