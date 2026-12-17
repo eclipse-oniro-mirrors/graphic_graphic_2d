@@ -990,6 +990,11 @@ std::vector<MemoryGraphic> RSInterfaces::GetMemoryGraphicsByRenderPid(int32_t re
     return renderServiceClient_->GetMemoryGraphicsByRenderPid(renderPid);
 }
 
+uint64_t RSInterfaces::GetRenderServiceGLMemory(int32_t renderPid)
+{
+    return renderServiceClient_->GetRenderServiceGLMemory(renderPid);
+}
+
 #endif // !ROSEN_ARKUI_X
 bool RSInterfaces::GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize)
 {

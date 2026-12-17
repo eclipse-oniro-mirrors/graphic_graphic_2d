@@ -154,6 +154,7 @@ static constexpr std::array descriptorCheckList = {
     static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_MEMORY_GRAPHIC),
     static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_MEMORY_GRAPHICS),
     static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_MEMORY_GRAPHICS_BY_RENDER_PID),
+    static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY),
     static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_TOTAL_APP_MEM_SIZE),
     static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::REPORT_JANK_STATS),
     static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_LIGHT_FACTOR_STATUS),
@@ -1448,6 +1449,22 @@ int RSClientToServiceConnectionStub::OnRemoteRequest(
                     ret = ERR_INVALID_REPLY;
                     break;
                 }
+            }
+            break;
+        }
+        case static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY): {
+            int32_t renderPid{0};
+            if (!data.ReadInt32(renderPid)) {
+                RS_LOGE("RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY read renderPid "
+                        "failed!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            uint64_t glMemory = GetRenderServiceGLMemory(renderPid);
+            if (!reply.WriteUint64(glMemory)) {
+                RS_LOGE(
+                    "RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY write glMemory failed");
+                ret = ERR_INVALID_REPLY;
             }
             break;
         }

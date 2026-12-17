@@ -1873,7 +1873,33 @@ ErrCode RSRenderPipelineAgent::GetMemoryGraphics(std::vector<MemoryGraphic>& mem
     auto context = pipeline->GetUniRenderThread()->GetRenderEngine()->GetRenderContext()->GetDrGPUContext();
     if (enable) {
         pipeline->PostUniRenderThreadSyncTask(
-            [&context, &memoryGraphics, &pids] { MemoryManager::CountMemory(pids, context, memoryGraphics); });
+            [&context, &memoryGraphics, &pids] {
+                MemoryManager::CountMemory(pids, context, memoryGraphics);
+            });
+        return ERR_OK;
+    } else {
+        return ERR_INVALID_VALUE;
+    }
+}
+
+ErrCode RSRenderPipelineAgent::GetRenderServiceGLMemory(uint64_t& glMemory)
+{
+    auto pipeline = rsRenderPipeline_.lock();
+    if (pipeline == nullptr) {
+        return ERR_INVALID_VALUE;
+    }
+
+    bool enable = RSUniRenderJudgement::IsUniRender();
+    if (pipeline->GetUniRenderThread() == nullptr ||
+        pipeline->GetUniRenderThread()->GetRenderEngine() == nullptr ||
+        pipeline->GetUniRenderThread()->GetRenderEngine()->GetRenderContext() == nullptr) {
+        return ERR_INVALID_VALUE;
+    }
+
+    auto context = pipeline->GetUniRenderThread()->GetRenderEngine()->GetRenderContext()->GetDrGPUContext();
+    if (enable) {
+        pipeline->PostUniRenderThreadSyncTask(
+            [&context, &glMemory] { glMemory = MemoryManager::GetRenderServiceGLMemory(context); });
         return ERR_OK;
     } else {
         return ERR_INVALID_VALUE;

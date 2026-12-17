@@ -70,6 +70,7 @@ public:
     virtual ErrCode AvcodecVideoGetRecent() = 0;
     virtual ErrCode GetMemoryGraphic(int pid, MemoryGraphic& memoryGraphic) = 0;
     virtual ErrCode GetMemoryGraphics(std::vector<MemoryGraphic>& memoryGraphics) = 0;
+    virtual ErrCode GetRenderServiceGLMemory(uint64_t& glMemory) = 0;
 
     // Dfx
     virtual void DoDump(std::unordered_set<std::u16string>& argSets, sptr<RSIDumpCallback> callback) = 0;

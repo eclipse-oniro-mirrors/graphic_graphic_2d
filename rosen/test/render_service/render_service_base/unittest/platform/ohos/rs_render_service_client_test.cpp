@@ -1782,5 +1782,19 @@ HWTEST_F(RSServiceClientTest, ReleaseGpuMemory_UnsupportedType, TestSize.Level1)
     ASSERT_NE(rsClient, nullptr);
     EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1002, GpuMemoryType::MAX));
 }
+
+/**
+ * @tc.name: GetRenderServiceGLMemory001
+ * @tc.desc: Test GetRenderServiceGLMemory returns 0 when no connection is available
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceClientTest, GetRenderServiceGLMemory001, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    int32_t renderPid = 100;
+    uint64_t glMemory = rsClient->GetRenderServiceGLMemory(renderPid);
+    EXPECT_EQ(glMemory, 0u);
+}
 } // namespace Rosen
 } // namespace OHOS

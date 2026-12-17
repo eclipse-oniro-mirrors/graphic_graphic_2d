@@ -285,6 +285,11 @@ ErrCode RSServiceToRenderConnection::GetMemoryGraphics(std::vector<MemoryGraphic
     return renderPipelineAgent_->GetMemoryGraphics(memoryGraphics);
 }
 
+ErrCode RSServiceToRenderConnection::GetRenderServiceGLMemory(uint64_t& glMemory)
+{
+    return renderPipelineAgent_->GetRenderServiceGLMemory(glMemory);
+}
+
 ErrCode RSServiceToRenderConnection::GetPixelMapByProcessId(std::vector<PixelMapInfo>& pixelMapInfoVector,
     pid_t pid, int32_t& repCode)
 {

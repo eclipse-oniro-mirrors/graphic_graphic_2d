@@ -1261,6 +1261,25 @@ std::vector<MemoryGraphic> RSClientToServiceConnection::GetMemoryGraphicsByRende
     return memoryGraphics;
 }
 
+uint64_t RSClientToServiceConnection::GetRenderServiceGLMemory(int32_t renderPid)
+{
+    if (renderProcessManagerAgent_ == nullptr) {
+        RS_LOGE("GetRenderServiceGLMemory renderProcessManagerAgent_ is nullptr");
+        return 0;
+    }
+    auto conn = renderProcessManagerAgent_->GetServiceToRenderConnByPid(renderPid);
+    if (conn == nullptr) {
+        RS_LOGE("GetRenderServiceGLMemory no conn for pid %{public}d", renderPid);
+        return 0;
+    }
+    uint64_t glMemory = 0;
+    if (conn->GetRenderServiceGLMemory(glMemory) != ERR_OK) {
+        RS_LOGE("GetRenderServiceGLMemory failed pid %{public}d", renderPid);
+        return 0;
+    }
+    return glMemory;
+}
+
 std::vector<RSScreenModeInfo> RSClientToServiceConnection::GetScreenSupportedModes(ScreenId id)
 {
     if (!screenManagerAgent_) {

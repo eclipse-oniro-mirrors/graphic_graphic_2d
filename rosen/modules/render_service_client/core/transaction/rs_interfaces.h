@@ -555,6 +555,13 @@ public:
      * @return a vector of MemoryGraphic, include all application GPU memory.
      */
     std::vector<MemoryGraphic> GetMemoryGraphicsByRenderPid(int32_t renderPid);
+
+    /**
+     * @brief Statistics of render service GL memory by render pid.
+     * @param renderPid pid of render service.
+     * @return GL memory size in KB.
+     */
+    uint64_t GetRenderServiceGLMemory(int32_t renderPid);
 #endif // !ROSEN_ARKUI_X
     /**
      * @brief Get total App memory size.
