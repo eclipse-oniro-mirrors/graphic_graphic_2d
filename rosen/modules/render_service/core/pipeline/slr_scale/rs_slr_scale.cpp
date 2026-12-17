@@ -287,6 +287,10 @@ std::shared_ptr<Drawing::RuntimeShaderBuilder> RSSLRScaleFunction::SLRImageShade
         return nullptr;
     }
     slrShaderBuilder_->SetChild("imageShader", imageShader);
+    if (!widthEffect_ || !heightEffect_) {
+        RS_LOGE("RSSLRScaleFunction::SLRImageShader widthEffect_ or heightEffect_ is null");
+        return nullptr;
+    }
     slrShaderBuilder_->SetChild("widthShader", widthEffect_);
     slrShaderBuilder_->SetChild("heightShader", heightEffect_);
 
