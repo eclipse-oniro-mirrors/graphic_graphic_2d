@@ -145,10 +145,11 @@ public:
     {
         if (surfaceNode_) {
             displayNode_->RemoveChild(surfaceNode_);
+            // destroy all nodes first, then send the accumulated commands once
             surfaceNode_ = nullptr;
             canvasNode_ = nullptr;
-
-            RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
+            canvasDrawingNode_ = nullptr;
+            rsUiDirector_->SendMessages();
             std::this_thread::sleep_for(std::chrono::microseconds(SLEEP_TIME_FOR_PROXY));
         }
     }
@@ -201,10 +202,9 @@ public:
     static RSDisplayNodeConfig mirrorConfig_;
     static std::shared_ptr<RSDisplayNode> displayNode_;
     static std::shared_ptr<RSUIDirector> rsUiDirector_;
-
-    std::shared_ptr<RSSurfaceNode> surfaceNode_;
-    std::shared_ptr<RSCanvasNode> canvasNode_;
-    std::shared_ptr<RSCanvasDrawingNode> canvasDrawingNode_;
+    static std::shared_ptr<RSSurfaceNode> surfaceNode_;
+    static std::shared_ptr<RSCanvasNode> canvasNode_;
+    static std::shared_ptr<RSCanvasDrawingNode> canvasDrawingNode_;
 };
 RSInterfaces* RSUiCaptureSoloTaskParallelTest::rsInterfaces_ = nullptr;
 std::shared_ptr<RenderContext> RSUiCaptureSoloTaskParallelTest::renderContext_ = nullptr;
@@ -212,6 +212,9 @@ RSDisplayNodeConfig RSUiCaptureSoloTaskParallelTest::mirrorConfig_ = { INVALID_S
     INVALID_SCREEN_ID };
 std::shared_ptr<RSDisplayNode> RSUiCaptureSoloTaskParallelTest::displayNode_ = nullptr;
 std::shared_ptr<RSUIDirector> RSUiCaptureSoloTaskParallelTest::rsUiDirector_ = nullptr;
+std::shared_ptr<RSSurfaceNode> RSUiCaptureSoloTaskParallelTest::surfaceNode_ = nullptr;
+std::shared_ptr<RSCanvasNode> RSUiCaptureSoloTaskParallelTest::canvasNode_ = nullptr;
+std::shared_ptr<RSCanvasDrawingNode> RSUiCaptureSoloTaskParallelTest::canvasDrawingNode_ = nullptr;
 
 #ifdef RS_ENABLE_UNI_RENDER
 /*
