@@ -607,7 +607,7 @@ bool VSyncGenerator::UpdateChangeDataLocked(int64_t now, int64_t referenceTime, 
         modelChanged = true;
         expectTimeFlag_ = true;
     } else {
-        if ((changingGeneratorRefreshRate_ == PROMOTE_REFRESHRATE) && (currRefreshRate_ == 60) && needChange_) {
+        if ((changingGeneratorRefreshRate_ == PROMOTE_REFRESHRATE) && (currRefreshRate_ == 60) && needPromoteRefreshRates_) {
             RS_TRACE_NAME_FMT("UpdateChangeDataLocked, refreshRateChange current:%u, target:%u",
                 currRefreshRate_, changingGeneratorRefreshRate_);
                 needPromoteRefreshRates_ = false;
