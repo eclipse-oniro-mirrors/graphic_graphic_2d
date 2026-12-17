@@ -1547,7 +1547,7 @@ HWTEST_F(OH_Drawing_TypographyTest, OH_Drawing_TypographySplitRunsText004, TestS
     ASSERT_NE(paragraph, nullptr);
     auto runs = static_cast<skia::textlayout::ParagraphImpl*>(paragraph->paragraph_.get())->runs();
     EXPECT_EQ(defaultRuns.size(), 1);
-    EXPECT_EQ(runs.size(), paragraph->GetLineCount());
+    EXPECT_EQ(runs.size(), 1);
 }
 
 /*
