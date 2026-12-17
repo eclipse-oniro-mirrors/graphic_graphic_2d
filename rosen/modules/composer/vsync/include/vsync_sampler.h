@@ -19,12 +19,14 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
-#include <event_handler.h>
 #include <refbase.h>
 #include "graphic_common.h"
 #include <screen_manager/screen_types.h>
 
 namespace OHOS {
+namespace AppExecFwk {
+class EventHandler;
+}
 namespace Rosen {
 class VSyncSampler : public RefBase {
 public:
