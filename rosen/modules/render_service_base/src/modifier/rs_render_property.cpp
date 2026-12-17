@@ -1401,9 +1401,10 @@ template<>
 bool RSRenderAnimatableProperty<AtlasInfo>::IsNearEqual(
     const std::shared_ptr<RSRenderPropertyBase>& value, float zeroThreshold) const
 {
-    auto other = std::static_pointer_cast<const RSRenderAnimatableProperty<AtlasInfo>>(value);
+    auto other = value ? value->CastToAnimatablePropertyOf<AtlasInfo>(__func__) : nullptr;
     if (!other) {
-        ROSEN_LOGE("RSRenderAnimatableProperty<AtlasInfo>::%{public}s: the value is nullptr", __func__);
+        ROSEN_LOGE("RSRenderAnimatableProperty<AtlasInfo>::%{public}s: the value is nullptr or type mismatch",
+            __func__);
         return true;
     }
     return std::abs(stagingValue_.frameIndex - other->Get().frameIndex) < zeroThreshold;
@@ -1414,14 +1415,18 @@ bool RSRenderAnimatableProperty<AtlasInfo>::IsAbsNearEqual(
     const std::shared_ptr<RSRenderPropertyBase>& target,
     const std::shared_ptr<RSRenderPropertyBase>& threshold) const
 {
-    auto targetAnimatableProperty = std::static_pointer_cast<const RSRenderAnimatableProperty<AtlasInfo>>(target);
+    auto targetAnimatableProperty =
+        target ? target->CastToAnimatablePropertyOf<AtlasInfo>(__func__) : nullptr;
     if (!targetAnimatableProperty) {
-        ROSEN_LOGE("RSRenderAnimatableProperty<AtlasInfo>::%{public}s: the target is nullptr", __func__);
+        ROSEN_LOGE("RSRenderAnimatableProperty<AtlasInfo>::%{public}s: the target is nullptr or type mismatch",
+            __func__);
         return false;
     }
-    auto thresholdAnimatableProperty = std::static_pointer_cast<const RSRenderAnimatableProperty<AtlasInfo>>(threshold);
+    auto thresholdAnimatableProperty =
+        threshold ? threshold->CastToAnimatablePropertyOf<AtlasInfo>(__func__) : nullptr;
     if (!thresholdAnimatableProperty) {
-        ROSEN_LOGE("RSRenderAnimatableProperty<AtlasInfo>::%{public}s: the threshold is nullptr", __func__);
+        ROSEN_LOGE("RSRenderAnimatableProperty<AtlasInfo>::%{public}s: the threshold is nullptr or type mismatch",
+            __func__);
         return false;
     }
     return std::abs(stagingValue_.frameIndex - targetAnimatableProperty->Get().frameIndex) <
@@ -1431,9 +1436,11 @@ bool RSRenderAnimatableProperty<AtlasInfo>::IsAbsNearEqual(
 template<>
 void RSRenderAnimatableProperty<AtlasInfo>::TakeAbsMaxFrom(const std::shared_ptr<RSRenderPropertyBase>& target)
 {
-    auto targetAnimatableProperty = std::static_pointer_cast<const RSRenderAnimatableProperty<AtlasInfo>>(target);
+    auto targetAnimatableProperty =
+        target ? target->CastToAnimatablePropertyOf<AtlasInfo>(__func__) : nullptr;
     if (!targetAnimatableProperty) {
-        ROSEN_LOGE("RSRenderAnimatableProperty<AtlasInfo>::%{public}s: the target is nullptr", __func__);
+        ROSEN_LOGE("RSRenderAnimatableProperty<AtlasInfo>::%{public}s: the target is nullptr or type mismatch",
+            __func__);
         return;
     }
     if (std::abs(targetAnimatableProperty->Get().frameIndex) > std::abs(stagingValue_.frameIndex)) {
@@ -1445,8 +1452,8 @@ template<>
 bool RSRenderAnimatableProperty<AtlasInfo>::IsReachProgress(const std::shared_ptr<RSRenderPropertyBase>& start,
     const std::shared_ptr<RSRenderPropertyBase>& end, float threshold) const
 {
-    auto startProp = std::static_pointer_cast<const RSRenderAnimatableProperty<AtlasInfo>>(start);
-    auto endProp = std::static_pointer_cast<const RSRenderAnimatableProperty<AtlasInfo>>(end);
+    auto startProp = start ? start->CastToAnimatablePropertyOf<AtlasInfo>(__func__) : nullptr;
+    auto endProp = end ? end->CastToAnimatablePropertyOf<AtlasInfo>(__func__) : nullptr;
     if (!startProp || !endProp) {
         return false;
     }
