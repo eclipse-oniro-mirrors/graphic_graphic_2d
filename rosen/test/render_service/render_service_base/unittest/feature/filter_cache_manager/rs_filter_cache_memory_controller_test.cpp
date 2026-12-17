@@ -55,6 +55,7 @@ void RSFilterCacheMemoryControllerTest::SetUp()
 void RSFilterCacheMemoryControllerTest::TearDown()
 {
     // Clean up any test state
+    RSFilterCacheMemoryController::SetFilterCacheSizeThresholdByCCM(0);
     controller_->SetScreenRectInfo(Drawing::RectI(0, 0, 0, 0));
 }
 
@@ -212,6 +213,23 @@ TEST_F(RSFilterCacheMemoryControllerTest, IsFilterCacheMemExceedThreshold_AboveT
     controller_->ReplaceFilterCacheMem(0, aboveThreshold);
     
     EXPECT_TRUE(controller_->IsFilterCacheMemExceedThreshold());
+}
+
+// Test IsFilterCacheMemExceedThreshold with positive CCM configured threshold
+TEST_F(RSFilterCacheMemoryControllerTest, IsFilterCacheMemExceedThreshold_PositiveCCMThreshold)
+{
+    controller_->cacheMem_ = 0;
+    controller_->cacheCount_ = 0;
+    // Positive CCM threshold overrides the screen based threshold
+    RSFilterCacheMemoryController::SetFilterCacheSizeThresholdByCCM(1000);
+    // CacheMem (2000) is far below the screen based threshold (1920 * 1080 * 4.5),
+    // but reaches the configured CCM threshold (1000)
+    controller_->ReplaceFilterCacheMem(0, 2000);
+    EXPECT_TRUE(controller_->IsFilterCacheMemExceedThreshold());
+
+    // CacheMem below the configured CCM threshold
+    controller_->ReplaceFilterCacheMem(2000, 999);
+    EXPECT_FALSE(controller_->IsFilterCacheMemExceedThreshold());
 }
 
 // Test thread safety with concurrent operations
