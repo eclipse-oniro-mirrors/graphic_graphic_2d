@@ -19,6 +19,12 @@
 #include "effect_image_chain.h"
 
 namespace OHOS::Rosen {
+
+// Type names of the built-in EffectImageFilter instances. They feed the default GPU resource
+// tag name and must stay aligned with the EffectKit API names.
+constexpr const char* FILTER_TYPE_EMBOSS = "emboss";
+constexpr const char* FILTER_TYPE_IRIDESCENCE = "iridescence";
+
 class EffectImageFilter {
 public:
     virtual ~EffectImageFilter() = default;

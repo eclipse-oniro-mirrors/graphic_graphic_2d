@@ -690,7 +690,7 @@ napi_value FilterNapi::Emboss(napi_env env, napi_callback_info info)
     auto emboss = EffectImageFilter::StickerEmboss(params);
     EFFECT_NAPI_CHECK_RET_D(emboss != nullptr, _this,
         EFFECT_LOG_E("FilterNapi Emboss create filter fail"));
-    thisFilter->AddEffectFilter(emboss, "emboss");
+    thisFilter->AddEffectFilter(emboss, FILTER_TYPE_EMBOSS);
     return _this;
 }
 
@@ -768,7 +768,7 @@ napi_value FilterNapi::Iridescence(napi_env env, napi_callback_info info)
     auto iridescence = EffectImageFilter::StickerLaserShader(params);
     EFFECT_NAPI_CHECK_RET_D(iridescence != nullptr, _this,
         EFFECT_LOG_E("FilterNapi Iridescence create filter fail"));
-    thisFilter->AddEffectFilter(iridescence, "iridescence");
+    thisFilter->AddEffectFilter(iridescence, FILTER_TYPE_IRIDESCENCE);
     return _this;
 }
 

@@ -308,9 +308,11 @@ static void ParsePoint(ani_env* env, ani_object val, Drawing::PointF& point)
 {
     double x = 0.0;
     double y = 0.0;
-    if (!GetDoubleProperty(env, val, "x", x) || !GetDoubleProperty(env, val, "y", y)) {
-        EFFECT_LOG_E("ParsePoint object property parse fail");
-        return;
+    if (!GetDoubleProperty(env, val, "x", x)) {
+        x = 0.0;
+    }
+    if (!GetDoubleProperty(env, val, "y", y)) {
+        y = 0.0;
     }
     point.Set(static_cast<float>(x), static_cast<float>(y));
 }
@@ -597,7 +599,7 @@ ani_object AniFilter::Emboss(ani_env* env, ani_object obj, ani_double outlineWid
     // the sticker is the effect chain input image, supplied by EffectImageChain on apply
     auto emboss = EffectImageFilter::StickerEmboss(params);
     if (emboss != nullptr) {
-        aniFilter->AddNextFilter(emboss, "emboss");
+        aniFilter->AddNextFilter(emboss, FILTER_TYPE_EMBOSS);
     }
 
     return AniEffectKitUtils::CreateAniObject(
@@ -630,7 +632,7 @@ ani_object AniFilter::Iridescence(ani_env* env, ani_object obj, ani_object iride
     // the sticker is the effect chain input image, supplied by EffectImageChain on apply
     auto iridescence = EffectImageFilter::StickerLaserShader(params);
     if (iridescence != nullptr) {
-        aniFilter->AddNextFilter(iridescence, "iridescence");
+        aniFilter->AddNextFilter(iridescence, FILTER_TYPE_IRIDESCENCE);
     }
 
     return AniEffectKitUtils::CreateAniObject(
