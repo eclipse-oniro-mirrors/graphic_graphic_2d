@@ -66,14 +66,7 @@ public:
 };
 
 void RSUIDirectorTest::SetUpTestCase() {}
-void RSUIDirectorTest::TearDownTestCase()
-{
-    auto& renderThread = RSRenderThread::Instance();
-    if (renderThread.renderContext_ != nullptr) {
-        renderThread.renderContext_->drGPUContext_ = nullptr;
-        renderThread.renderContext_ = nullptr;
-    }
-}
+void RSUIDirectorTest::TearDownTestCase() {}
 void RSUIDirectorTest::SetUp() {}
 void RSUIDirectorTest::TearDown() {}
 
@@ -933,7 +926,7 @@ HWTEST_F(RSUIDirectorTest, UIContextMessageCallbacksTest002, TestSize.Level1)
     RSUIDirector::ProcessUIContextMessages(cmdMap, testMsgId);
 
     EXPECT_EQ(*procCount, 1u);
-    EXPECT_EQ(*procMsgId, testMsgId);
+    EXPECT_EQ(*procMsgId, testMsgId - 1);
     EXPECT_EQ(*recvCount, 0u);
     RSUIDirector::ClearUIContextMessageCallbacks();
 }

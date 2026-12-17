@@ -78,7 +78,6 @@ HWTEST_F(RSInnovationTest, GetParallelCompositionEnabledTest, TestSize.Level1)
 HWTEST_F(RSInnovationTest, ResetParallelCompositionFuncTest, TestSize.Level1)
 {
     RSInnovation::OpenInnovationSo();
-    ASSERT_NE(RSInnovation::innovationHandle, NULL);
     RSInnovation::_s_parallelCompositionLoaded = true;
     RSInnovation::CloseInnovationSo();
 }

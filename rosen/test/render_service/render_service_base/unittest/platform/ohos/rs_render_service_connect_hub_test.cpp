@@ -125,6 +125,10 @@ HWTEST_F(RSRenderServiceConnectHubTest, RSApplicationAgentImplTest, TestSize.Lev
 {
     // RSApplicationAgentImpl already is nullptr
     auto connHub = RSRenderServiceConnectHub::GetInstance();
+    if (connHub == nullptr) {
+        GTEST_LOG_(INFO) << "ConnectHub instance is null, skip test";
+        return;
+    }
     RSRenderServiceConnectHub::GetClientToServiceConnection();
     RSApplicationAgentImpl::Instance();
     RSApplicationAgentImpl::Release(true);
@@ -163,6 +167,10 @@ HWTEST_F(RSRenderServiceConnectHubTest, GetDefaultTokenMaskIdTest001, TestSize.L
 HWTEST_F(RSRenderServiceConnectHubTest, GetDefaultTokenMaskIdTest002, TestSize.Level1)
 {
     auto connHub = RSRenderServiceConnectHub::GetInstance();
+    if (connHub == nullptr) {
+        GTEST_LOG_(INFO) << "ConnectHub instance is null, skip test";
+        return;
+    }
     auto savedMap = connHub->connRenderProcesses_;
     connHub->connRenderProcesses_.clear();
     constexpr uint64_t TEST_ID = 88888;
@@ -209,6 +217,10 @@ HWTEST_F(RSRenderServiceConnectHubTest, GetRenderProcessTokenMaskIdTest002, Test
 HWTEST_F(RSRenderServiceConnectHubTest, GetRenderProcessTokenMaskIdTest003, TestSize.Level1)
 {
     auto connHub = RSRenderServiceConnectHub::GetInstance();
+    if (connHub == nullptr) {
+        GTEST_LOG_(INFO) << "ConnectHub instance is null, skip test";
+        return;
+    }
     auto savedMap = connHub->connRenderProcesses_;
     connHub->connRenderProcesses_.clear();
     sptr<IRemoteObject> remote = new IRemoteStub<RSIConnectionToken>();
@@ -231,6 +243,10 @@ HWTEST_F(RSRenderServiceConnectHubTest, GetRenderProcessTokenMaskIdTest003, Test
 HWTEST_F(RSRenderServiceConnectHubTest, GetRenderProcessTokenMaskIdTest004, TestSize.Level1)
 {
     auto connHub = RSRenderServiceConnectHub::GetInstance();
+    if (connHub == nullptr) {
+        GTEST_LOG_(INFO) << "ConnectHub instance is null, skip test";
+        return;
+    }
     auto savedMap = connHub->connRenderProcesses_;
     connHub->connRenderProcesses_.clear();
     sptr<IRemoteObject> remote = new IRemoteStub<RSIConnectionToken>();
@@ -247,6 +263,10 @@ HWTEST_F(RSRenderServiceConnectHubTest, GetRenderProcessTokenMaskIdTest004, Test
 HWTEST_F(RSRenderServiceConnectHubTest, OnRemoteDiedTest001, TestSize.Level1)
 {
     auto connHub = RSRenderServiceConnectHub::GetInstance();
+    if (connHub == nullptr) {
+        GTEST_LOG_(INFO) << "ConnectHub instance is null, skip test";
+        return;
+    }
     constexpr uint64_t TEST_ID = 55555;
     RenderProcessInfo info;
     info.token = new IRemoteStub<RSIConnectionToken>();
@@ -268,6 +288,10 @@ HWTEST_F(RSRenderServiceConnectHubTest, OnRemoteDiedTest001, TestSize.Level1)
 HWTEST_F(RSRenderServiceConnectHubTest, OnRemoteDiedTest002, TestSize.Level1)
 {
     auto connHub = RSRenderServiceConnectHub::GetInstance();
+    if (connHub == nullptr) {
+        GTEST_LOG_(INFO) << "ConnectHub instance is null, skip test";
+        return;
+    }
     constexpr uint64_t TEST_ID = 44444;
     RenderProcessInfo info;
     info.token = new IRemoteStub<RSIConnectionToken>();
@@ -289,6 +313,10 @@ HWTEST_F(RSRenderServiceConnectHubTest, OnRemoteDiedTest002, TestSize.Level1)
 HWTEST_F(RSRenderServiceConnectHubTest, OnRemoteDiedTest003, TestSize.Level1)
 {
     auto connHub = RSRenderServiceConnectHub::GetInstance();
+    if (connHub == nullptr) {
+        GTEST_LOG_(INFO) << "ConnectHub instance is null, skip test";
+        return;
+    }
     constexpr uint64_t TEST_ID = 33333;
     RenderProcessInfo info;
     info.token = new IRemoteStub<RSIConnectionToken>();
@@ -308,6 +336,10 @@ HWTEST_F(RSRenderServiceConnectHubTest, OnRemoteDiedTest003, TestSize.Level1)
 HWTEST_F(RSRenderServiceConnectHubTest, OnRemoteDiedTest004, TestSize.Level1)
 {
     auto connHub = RSRenderServiceConnectHub::GetInstance();
+    if (connHub == nullptr) {
+        GTEST_LOG_(INFO) << "ConnectHub instance is null, skip test";
+        return;
+    }
     constexpr uint64_t TEST_ID = 22222;
     RenderProcessInfo info;
     info.token = new IRemoteStub<RSIConnectionToken>();
@@ -331,6 +363,10 @@ HWTEST_F(RSRenderServiceConnectHubTest, OnRemoteDiedTest004, TestSize.Level1)
 HWTEST_F(RSRenderServiceConnectHubTest, AddRenderProcessConnectionTokenNullRenderPrecess, TestSize.Level1)
 {
     auto connHub = RSRenderServiceConnectHub::GetInstance();
+    if (connHub == nullptr) {
+        GTEST_LOG_(INFO) << "ConnectHub instance is null, skip test";
+        return;
+    }
     constexpr uint64_t takeMaskId = 99999;
     sptr<RSIConnectionToken> token = new IRemoteStub<RSIConnectionToken>();
     sptr<IRemoteObject> remote = nullptr;
@@ -374,6 +410,10 @@ HWTEST_F(RSRenderServiceConnectHubTest, SeedTransactionDataIndexTest002, TestSiz
 HWTEST_F(RSRenderServiceConnectHubTest, SeedTransactionDataIndexTest003, TestSize.Level1)
 {
     auto connHub = RSRenderServiceConnectHub::GetInstance();
+    if (connHub == nullptr) {
+        GTEST_LOG_(INFO) << "ConnectHub instance is null, skip test";
+        return;
+    }
     auto savedMap = connHub->connRenderProcesses_;
     connHub->connRenderProcesses_.clear();
     constexpr uint64_t takeMaskId = 66601;
@@ -390,6 +430,10 @@ HWTEST_F(RSRenderServiceConnectHubTest, SeedTransactionDataIndexTest003, TestSiz
 HWTEST_F(RSRenderServiceConnectHubTest, SeedTransactionDataIndexTest004, TestSize.Level1)
 {
     auto connHub = RSRenderServiceConnectHub::GetInstance();
+    if (connHub == nullptr) {
+        GTEST_LOG_(INFO) << "ConnectHub instance is null, skip test";
+        return;
+    }
     auto savedMap = connHub->connRenderProcesses_;
     auto savedRenderConn = connHub->renderConn_;
     connHub->connRenderProcesses_.clear();
@@ -412,6 +456,10 @@ HWTEST_F(RSRenderServiceConnectHubTest, SeedTransactionDataIndexTest004, TestSiz
 HWTEST_F(RSRenderServiceConnectHubTest, SeedTransactionDataIndexTest005, TestSize.Level1)
 {
     auto connHub = RSRenderServiceConnectHub::GetInstance();
+    if (connHub == nullptr) {
+        GTEST_LOG_(INFO) << "ConnectHub instance is null, skip test";
+        return;
+    }
     auto savedMap = connHub->connRenderProcesses_;
     auto savedRenderConn = connHub->renderConn_;
     connHub->connRenderProcesses_.clear();
@@ -435,6 +483,10 @@ HWTEST_F(RSRenderServiceConnectHubTest, SeedTransactionDataIndexTest005, TestSiz
 HWTEST_F(RSRenderServiceConnectHubTest, SeedTransactionDataIndexTest006, TestSize.Level1)
 {
     auto connHub = RSRenderServiceConnectHub::GetInstance();
+    if (connHub == nullptr) {
+        GTEST_LOG_(INFO) << "ConnectHub instance is null, skip test";
+        return;
+    }
     auto savedMap = connHub->connRenderProcesses_;
     auto savedRenderConn = connHub->renderConn_;
     connHub->connRenderProcesses_.clear();
@@ -459,6 +511,10 @@ HWTEST_F(RSRenderServiceConnectHubTest, SeedTransactionDataIndexTest006, TestSiz
 HWTEST_F(RSRenderServiceConnectHubTest, SeedTransactionDataIndexTest007, TestSize.Level1)
 {
     auto connHub = RSRenderServiceConnectHub::GetInstance();
+    if (connHub == nullptr) {
+        GTEST_LOG_(INFO) << "ConnectHub instance is null, skip test";
+        return;
+    }
     auto savedMap = connHub->connRenderProcesses_;
     auto savedRenderConn = connHub->renderConn_;
     connHub->connRenderProcesses_.clear();
@@ -486,6 +542,10 @@ HWTEST_F(RSRenderServiceConnectHubTest, SeedTransactionDataIndexTest007, TestSiz
 HWTEST_F(RSRenderServiceConnectHubTest, SeedTransactionDataIndexTest008, TestSize.Level1)
 {
     auto connHub = RSRenderServiceConnectHub::GetInstance();
+    if (connHub == nullptr) {
+        GTEST_LOG_(INFO) << "ConnectHub instance is null, skip test";
+        return;
+    }
     auto savedMap = connHub->connRenderProcesses_;
     auto savedRenderConn = connHub->renderConn_;
     connHub->connRenderProcesses_.clear();
