@@ -136,12 +136,6 @@ int32_t RSRenderServiceClient::GetPixelMapByProcessId(std::vector<PixelMapInfo>&
     return 0;
 }
 
-std::shared_ptr<Media::PixelMap> RSRenderServiceClient::CreatePixelMapFromSurfaceId(uint64_t surfaceId,
-    const Rect &srcRect, bool transformEnabled)
-{
-    return nullptr;
-}
-
 ScreenId RSRenderServiceClient::GetDefaultScreenId()
 {
     return 0;
@@ -499,8 +493,7 @@ int32_t RSRenderServiceClient::GetDisplayIdentificationData(ScreenId id, uint8_t
 }
 
 int32_t RSRenderServiceClient::SetVirtualScreenSecurityExemptionList(
-    ScreenId id,
-    const std::vector<NodeId>& securityExemptionList)
+    ScreenId id, const std::vector<NodeId>& securityExemptionList, bool exemptAll)
 {
     return {};
 }
@@ -780,6 +773,14 @@ void RSRenderServiceClient::NotifyScreenSwitched()
 {
 }
 
+void RSRenderServiceClient::SetDelayedCleanupEnabled(bool enabled)
+{
+}
+
+void RSRenderServiceClient::TriggerImmediateCleanup(pid_t targetPid)
+{
+}
+
 int32_t RSRenderServiceClient::RegisterSelfDrawingNodeRectChangeCallback(
     const RectConstraint& constraint, const SelfDrawingNodeRectChangeCallback& callback)
 {
@@ -842,6 +843,10 @@ bool RSRenderServiceClient::AvcodecVideoGet(uint64_t uniqueId)
 bool RSRenderServiceClient::AvcodecVideoGetRecent()
 {
     return false;
+}
+
+void RSRenderServiceClient::ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type)
+{
 }
 } // namespace Rosen
 } // namespace OHOS

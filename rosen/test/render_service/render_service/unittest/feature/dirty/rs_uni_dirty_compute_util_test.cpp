@@ -26,7 +26,9 @@
 #include "drawable/rs_color_picker_drawable.h"
 #include "drawable/rs_property_drawable.h"
 #include "drawable/rs_surface_render_node_drawable.h"
+#include "effect/rs_render_filter_base.h"
 #include "feature/dirty/rs_uni_dirty_compute_util.h"
+#include "feature/filter_cache_manager/rs_filter_cache_manager.h"
 #include "params/rs_surface_render_params.h"
 #include "params/rs_logical_display_render_params.h"
 #include "pipeline/main_thread/rs_main_thread.h"
@@ -554,7 +556,7 @@ HWTEST_F(RSUniDirtyComputeUtilTest, GenerateFilterDirtyRegionInfo_001, TestSize.
     effectNode->GetMutableRenderProperties().boundsGeo_->absRect_ = DEFAULT_RECT1;  // mock filter rect.
 
     FilterDirtyRegionInfo filterInfo =
-        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true);
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true, false);
     ASSERT_TRUE(filterInfo.filterDirty_.Area() == filterInfo.intersectRegion_.Area());
 }
 
@@ -577,7 +579,7 @@ HWTEST_F(RSUniDirtyComputeUtilTest, GenerateFilterDirtyRegionInfo_002, TestSize.
     effectNode->GetMutableRenderProperties().boundsGeo_->absRect_ = DEFAULT_RECT1;
 
     FilterDirtyRegionInfo filterInfo =
-        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true);
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true, false);
     EXPECT_TRUE(filterInfo.filterDirty_.Area() > 0);
 }
 
@@ -598,8 +600,117 @@ HWTEST_F(RSUniDirtyComputeUtilTest, GenerateFilterDirtyRegionInfo_003, TestSize.
     effectNode->GetMutableRenderProperties().boundsGeo_->absRect_ = DEFAULT_RECT1;
 
     FilterDirtyRegionInfo filterInfo =
-        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true);
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true, false);
     EXPECT_TRUE(filterInfo.filterDirty_.Area() > 0);
+}
+
+/**
+ * @tc.name: GenerateFilterDirtyRegionInfo_004
+ * @tc.desc: test GenerateFilterDirtyRegionInfo with filter cache disabled by draw context
+ * @tc.type: FUNC
+ * @tc.require: issue26800
+ */
+HWTEST_F(RSUniDirtyComputeUtilTest, GenerateFilterDirtyRegionInfo_004, TestSize.Level1)
+{
+    std::shared_ptr<RSContext> context = std::make_shared<RSContext>();
+    NodeId id = 1;
+    auto effectNode = std::make_shared<RSEffectRenderNode>(id, context->weak_from_this());
+    effectNode->GetMutableRenderProperties().boundsGeo_->absRect_ = DEFAULT_RECT1;
+
+    FilterDirtyRegionInfo disabledInfo =
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true, true);
+    EXPECT_TRUE(disabledInfo.forceDisablePartialRender_);
+
+    FilterDirtyRegionInfo notForcedInfo =
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true, false);
+    EXPECT_FALSE(notForcedInfo.forceDisablePartialRender_);
+}
+
+/**
+ * @tc.name: GenerateFilterDirtyRegionInfo_005
+ * @tc.desc: test GenerateFilterDirtyRegionInfo with valid and fused-skip coverage filter
+ * @tc.type: FUNC
+ * @tc.require: issue26800
+ */
+HWTEST_F(RSUniDirtyComputeUtilTest, GenerateFilterDirtyRegionInfo_005, TestSize.Level1)
+{
+    std::shared_ptr<RSContext> context = std::make_shared<RSContext>();
+    ASSERT_NE(context, nullptr);
+    auto createCoverageEffectNode = [&context](NodeId id) -> std::shared_ptr<RSEffectRenderNode> {
+        auto effectNode = std::make_shared<RSEffectRenderNode>(id, context->weak_from_this());
+        auto& properties = effectNode->GetMutableRenderProperties();
+        properties.boundsGeo_->absRect_ = DEFAULT_RECT1;
+
+        auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+            RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+        if (psFilter == nullptr) {
+            return nullptr;
+        }
+        psFilter->Setter<PixelStretchRightRenderTag>(10.f);
+        properties.SetCoverageNGFilter(psFilter);
+        properties.GetEffectProperties().GenerateCoverageFilter();
+        effectNode->stagingRenderParams_ = std::make_unique<RSRenderParams>(effectNode->GetId());
+        effectNode->dirtyTypesNG_.set(static_cast<size_t>(ModifierNG::RSModifierType::COVERAGE_FILTER), true);
+        effectNode->UpdateDrawableVecV2();
+        return effectNode;
+    };
+
+#if defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK)
+    struct ScopedFilterCacheEnabled {
+        bool prev_ = RSFilterCacheManager::filterCacheEnabled_.load();
+        ~ScopedFilterCacheEnabled()
+        {
+            RSFilterCacheManager::filterCacheEnabled_.store(prev_);
+        }
+    } cacheGuard;
+
+    RSFilterCacheManager::filterCacheEnabled_.store(true);
+    auto cacheOnNode = createCoverageEffectNode(1);
+    ASSERT_NE(cacheOnNode, nullptr);
+    ASSERT_NE(cacheOnNode->GetRenderProperties().GetCoverageFilter(), nullptr);
+    ASSERT_TRUE(cacheOnNode->GetRenderProperties().GetCoverageFilter()->IsDrawingFilter());
+    ASSERT_NE(
+        cacheOnNode->GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)], nullptr);
+
+    FilterDirtyRegionInfo cacheOnValidInfo =
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*cacheOnNode, std::nullopt, true, false);
+    EXPECT_TRUE(cacheOnValidInfo.forceDisablePartialRender_);
+    cacheOnNode->ResetPixelStretchSlot();
+    FilterDirtyRegionInfo cacheOnFusedInfo =
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*cacheOnNode, std::nullopt, true, false);
+    EXPECT_FALSE(cacheOnFusedInfo.forceDisablePartialRender_);
+
+    RSFilterCacheManager::filterCacheEnabled_.store(false);
+    auto cacheOffNode = createCoverageEffectNode(2);
+    ASSERT_NE(cacheOffNode, nullptr);
+    ASSERT_NE(cacheOffNode->GetRenderProperties().GetCoverageFilter(), nullptr);
+    ASSERT_TRUE(cacheOffNode->GetRenderProperties().GetCoverageFilter()->IsDrawingFilter());
+    ASSERT_NE(
+        cacheOffNode->GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)], nullptr);
+
+    FilterDirtyRegionInfo cacheOffValidInfo =
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*cacheOffNode, std::nullopt, true, false);
+    EXPECT_TRUE(cacheOffValidInfo.forceDisablePartialRender_);
+    cacheOffNode->ResetPixelStretchSlot();
+    FilterDirtyRegionInfo cacheOffFusedInfo =
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*cacheOffNode, std::nullopt, true, false);
+    EXPECT_FALSE(cacheOffFusedInfo.forceDisablePartialRender_);
+#else
+    auto effectNode = createCoverageEffectNode(1);
+    ASSERT_NE(effectNode, nullptr);
+    ASSERT_NE(effectNode->GetRenderProperties().GetCoverageFilter(), nullptr);
+    ASSERT_TRUE(effectNode->GetRenderProperties().GetCoverageFilter()->IsDrawingFilter());
+    ASSERT_NE(
+        effectNode->GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)], nullptr);
+
+    FilterDirtyRegionInfo validCoverageInfo =
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true, false);
+    EXPECT_TRUE(validCoverageInfo.forceDisablePartialRender_);
+    effectNode->ResetPixelStretchSlot();
+    FilterDirtyRegionInfo fusedSkipInfo =
+        RSUniFilterDirtyComputeUtil::GenerateFilterDirtyRegionInfo(*effectNode, std::nullopt, true, false);
+    EXPECT_FALSE(fusedSkipInfo.forceDisablePartialRender_);
+#endif
 }
 
 /**
@@ -996,9 +1107,7 @@ HWTEST_F(RSUniDirtyComputeUtilTest, CheckCurrentFrameHasDirtyInVirtual001, TestS
     mirroredScreenParams->logicalDisplayNodeDrawables_.emplace_back(displayDrawable);
     
     ASSERT_NE(screenManager_, nullptr);
-    NodeType cursorType = 12;
-    std::vector<NodeType> typeBlackList = {cursorType};
-    screenManager_->SetVirtualScreenTypeBlackList(logicalScreenNodeId, typeBlackList);
+    screenManager_->SetVirtualScreenCursorMode(logicalScreenNodeId, RSVirtualScreenCursorMode::HIDE);
 
     screenDrawable->syncDirtyManager_->typeHwcDirtyRegion_ =
         {{RSSurfaceNodeType::CURSOR_NODE, defaultDirtyRect}};
@@ -1080,6 +1189,53 @@ HWTEST_F(RSUniDirtyComputeUtilTest, CheckCurrentFrameHasDirtyInVirtual002, TestS
     ASSERT_NE(mirroredScreenDrawable, nullptr);
     mirroredScreenDrawable->renderParams_ = nullptr;
     EXPECT_FALSE(RSUniDirtyComputeUtil::CheckCurrentFrameHasDirtyInVirtual(*mirroredScreenDrawable));
+}
+
+/**
+ * @tc.name: CheckCurrentFrameHasDirtyInVirtual003
+ * @tc.desc: test CheckCurrentFrameHasDirtyInVirtual ignores CURSOR_NODE type hwc dirty when cursorMode is HIDE
+ * @tc.type: FUNC
+ * @tc.require: issue26859
+ */
+HWTEST_F(RSUniDirtyComputeUtilTest, CheckCurrentFrameHasDirtyInVirtual003, TestSize.Level2)
+{
+    NodeId defaultScreenNodeId = 0;
+    NodeId mirroredScreenNodeId = 1;
+    NodeId logicalScreenNodeId = 2;
+    ScreenId screenId = 1;
+    std::shared_ptr<RSContext> context = std::make_shared<RSContext>();
+    std::shared_ptr<RSScreenRenderNode> screenNode =
+        std::make_shared<RSScreenRenderNode>(defaultScreenNodeId, screenId, context);
+    screenNode->InitRenderParams();
+
+    RSScreenRenderNodeDrawable* mirroredScreenDrawable =
+        GenerateScreenDrawableById(mirroredScreenNodeId, screenId + 1, context);
+    ASSERT_NE(mirroredScreenDrawable, nullptr);
+    auto screenDrawable = static_cast<RSScreenRenderNodeDrawable*>(screenNode->renderDrawable_.get());
+    ASSERT_NE(screenDrawable, nullptr);
+    mirroredScreenDrawable->renderParams_ = std::make_unique<RSScreenRenderParams>(mirroredScreenNodeId);
+    auto mirroredScreenParams = static_cast<RSScreenRenderParams*>(mirroredScreenDrawable->GetRenderParams().get());
+    ASSERT_NE(mirroredScreenParams, nullptr);
+    mirroredScreenParams->mirrorSourceDrawable_ = screenNode->GetRenderDrawable();
+    screenDrawable->syncDirtyManager_ = std::make_shared<RSDirtyRegionManager>();
+    ASSERT_NE(screenDrawable->syncDirtyManager_, nullptr);
+
+    RSLogicalDisplayRenderNodeDrawable* displayDrawable =
+        GenerateLogicalscreenDrawableById(logicalScreenNodeId, context);
+    ASSERT_NE(displayDrawable, nullptr);
+    displayDrawable->renderParams_ = std::make_unique<RSLogicalDisplayRenderParams>(logicalScreenNodeId);
+    mirroredScreenParams->logicalDisplayNodeDrawables_.emplace_back(displayDrawable);
+
+    // HIDE mode filters the CURSOR_NODE type hwc dirty out
+    mirroredScreenParams->screenProperty_.Set<ScreenPropertyType::CURSOR_RENDER_MODE>(
+        static_cast<uint8_t>(RSVirtualScreenCursorMode::HIDE));
+    screenDrawable->syncDirtyManager_->typeHwcDirtyRegion_ = { { RSSurfaceNodeType::CURSOR_NODE, DEFAULT_RECT1 } };
+    ASSERT_FALSE(RSUniDirtyComputeUtil::CheckCurrentFrameHasDirtyInVirtual(*mirroredScreenDrawable));
+
+    // non-cursor type hwc dirty still triggers refresh
+    screenDrawable->syncDirtyManager_->typeHwcDirtyRegion_ = { { RSSurfaceNodeType::CURSOR_NODE, DEFAULT_RECT1 },
+        { RSSurfaceNodeType::APP_WINDOW_NODE, DEFAULT_RECT1 } };
+    ASSERT_TRUE(RSUniDirtyComputeUtil::CheckCurrentFrameHasDirtyInVirtual(*mirroredScreenDrawable));
 }
 
 /**

@@ -22,6 +22,7 @@
 #include "text/font_mgr.h"
 #include "text/typeface.h"
 #include "utils/object_mgr.h"
+#include "utils/text_log.h"
 
 using namespace OHOS;
 using namespace Rosen;
@@ -52,6 +53,22 @@ OH_Drawing_FontMgr* OH_Drawing_FontMgrCreate()
     std::lock_guard<std::mutex> lock(g_fontMgrLockMutex);
     g_fontMgrMap.insert({ fontMgr.get(), fontMgr });
     return (OH_Drawing_FontMgr*)fontMgr.get();
+}
+
+static std::shared_ptr<FontStyleSet> CastToFontStyleSet(OH_Drawing_FontStyleSet* drawingFontStyleSet)
+{
+    if (drawingFontStyleSet == nullptr) {
+        TEXT_LOGE("Invalid font style set");
+        return nullptr;
+    }
+    std::lock_guard<std::mutex> lock(g_fontStyleSetLockMutex);
+    auto it = g_fontStyleSetMap.find(drawingFontStyleSet);
+    if (it != g_fontStyleSetMap.end()) {
+        // Hand out a strong reference: it keeps the object alive for the whole call even if another
+        // thread destroys the handle right after this lock is released.
+        return it->second;
+    }
+    return nullptr;
 }
 
 void OH_Drawing_FontMgrDestroy(OH_Drawing_FontMgr* drawingFontMgr)
@@ -119,6 +136,11 @@ OH_Drawing_FontStyleSet* OH_Drawing_FontMgrCreateFontStyleSet(OH_Drawing_FontMgr
 {
     FontMgr* fontMgr = CastToFontMgr(drawingFontMgr);
     if (fontMgr == nullptr || index < 0) {
+        return nullptr;
+    }
+    // index comes from the caller; CreateStyleSet would be asked for a family that does not exist.
+    if (index >= fontMgr->CountFamilies()) {
+        TEXT_LOGE("Font family index %{public}d out of range", index);
         return nullptr;
     }
     FontStyleSet* fontStyleSet = fontMgr->CreateStyleSet(index);
@@ -202,7 +224,10 @@ OH_Drawing_Typeface* OH_Drawing_FontStyleSetCreateTypeface(OH_Drawing_FontStyleS
     if (fontStyleSet == nullptr || index < 0) {
         return nullptr;
     }
-    FontStyleSet* converFontStyleSet = reinterpret_cast<FontStyleSet*>(fontStyleSet);
+    std::shared_ptr<FontStyleSet> converFontStyleSet = CastToFontStyleSet(fontStyleSet);
+    if (converFontStyleSet == nullptr) {
+        return nullptr;
+    }
     auto drawingTypeface = converFontStyleSet->CreateTypeface(index);
     if (!drawingTypeface) {
         return nullptr;
@@ -219,12 +244,15 @@ OH_Drawing_FontStyleStruct OH_Drawing_FontStyleSetGetStyle(
     fontStyleStruct.weight = FONT_WEIGHT_400;
     fontStyleStruct.width = FONT_WIDTH_NORMAL;
     fontStyleStruct.slant = FONT_STYLE_NORMAL;
+    // The out parameter must be cleared on every failure path, including the argument check below.
+    if (styleName != nullptr) {
+        *styleName = nullptr;
+    }
     if (styleName == nullptr || fontStyleSet == nullptr || index < 0) {
         return fontStyleStruct;
     }
-    FontStyleSet* converFontStyleSet = reinterpret_cast<FontStyleSet*>(fontStyleSet);
+    std::shared_ptr<FontStyleSet> converFontStyleSet = CastToFontStyleSet(fontStyleSet);
     if (converFontStyleSet == nullptr) {
-        *styleName = nullptr;
         return fontStyleStruct;
     }
     FontStyle tempFontStyle;
@@ -266,7 +294,9 @@ void OH_Drawing_FontStyleSetFreeStyleName(char** styleName)
 OH_Drawing_Typeface* OH_Drawing_FontStyleSetMatchStyle(
     OH_Drawing_FontStyleSet* fontStyleSet, OH_Drawing_FontStyleStruct fontStyleStruct)
 {
-    FontStyleSet* converFontStyleSet = reinterpret_cast<FontStyleSet*>(fontStyleSet);
+    // Validate the handle against the registry instead of trusting the raw pointer, otherwise a
+    // caller-controlled value (or an already destroyed set) is dereferenced as a FontStyleSet.
+    std::shared_ptr<FontStyleSet> converFontStyleSet = CastToFontStyleSet(fontStyleSet);
     if (converFontStyleSet == nullptr) {
         return nullptr;
     }
@@ -282,7 +312,7 @@ OH_Drawing_Typeface* OH_Drawing_FontStyleSetMatchStyle(
 
 int OH_Drawing_FontStyleSetCount(OH_Drawing_FontStyleSet* fontStyleSet)
 {
-    FontStyleSet* converFontStyleSet = reinterpret_cast<FontStyleSet*>(fontStyleSet);
+    std::shared_ptr<FontStyleSet> converFontStyleSet = CastToFontStyleSet(fontStyleSet);
     if (converFontStyleSet == nullptr) {
         return 0;
     }

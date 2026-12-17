@@ -615,7 +615,7 @@ int32_t RSRenderInterface::GetMaxGpuBufferSize(uint32_t& maxWidth, uint32_t& max
         RSRenderThread::Instance().PostSyncTask(queryGpuLimits);
         return querySuccess ? 0 : -1;
     } else {
-        RS_LOGI("UniRender, using render pipeline");
+        RS_LOGD("UniRender, using render pipeline");
         return renderPipelineClient_->GetMaxGpuBufferSize(maxWidth, maxHeight);
     }
 }
@@ -798,6 +798,13 @@ void RSRenderInterface::SetOnRenderProcessDiedCallback(const std::function<void(
         return;
     }
     renderPipelineClient_->SetOnRenderProcessDiedCallback(callback);
+}
+
+void RSRenderInterface::SetRenderDelayedCleanupEnabled(bool enabled)
+{
+    RS_TRACE_NAME("SetRenderDelayedCleanupEnabled");
+    ROSEN_LOGI("RSRenderInterface::%{public}s enabled=%{public}d", __func__, enabled);
+    renderPipelineClient_->SetRenderDelayedCleanupEnabled(enabled);
 }
 
 bool RSRenderInterface::SetDelegateMode(NodeId id, bool isDelegateMode)

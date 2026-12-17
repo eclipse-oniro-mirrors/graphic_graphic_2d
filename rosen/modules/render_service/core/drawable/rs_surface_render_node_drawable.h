@@ -57,10 +57,12 @@ public:
     ~RSSurfaceRenderNodeDrawable();
 
     static RSRenderNodeDrawable::Ptr OnGenerate(std::shared_ptr<const RSRenderNode> node);
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
     void OnDraw(Drawing::Canvas& canvas) override;
     void OnCapture(Drawing::Canvas& canvas) override;
-    bool CheckIfSurfaceSkipInMirrorOrScreenshot(
-        const RSSurfaceRenderParams& surfaceParams, const RSPaintFilterCanvas& canvas);
 
     const std::string& GetName() const
     {
@@ -198,6 +200,13 @@ private:
     void DrawRectWithColor(RSPaintFilterCanvas& canvas, const RSSurfaceRenderParams& surfaceParams,
         const Drawing::Color& color, bool applyCrossScreenOffset = false);
 
+    // Watermark
+    void DrawCommSurfaceWatermark(RSPaintFilterCanvas& canvas, const RSSurfaceRenderParams& params);
+    void DrawWatermark(RSPaintFilterCanvas& canvas, const RSSurfaceRenderParams& surfaceParams,
+        const SurfaceWatermarkType &watermarkType);
+
+    static std::shared_ptr<Drawing::RuntimeEffect> GetGridWatermarkEffect();
+
     /* draw local magnification region */
     void DrawMagnificationRegion(RSPaintFilterCanvas& canvas, const RSSurfaceRenderParams& surfaceParams);
 
@@ -209,6 +218,9 @@ private:
 
     int GetMaxRenderSizeForRotationOffscreen(int& offscreenWidth, int& offscreenHeight);
     void ApplyCanvasScalingIfDownscaleEnabled();
+#ifdef OHOS_PLATFORM
+    void MarkSkipJankAnimatorFrame();
+#endif
     void SetCulledNodesToCanvas(RSPaintFilterCanvas* canvas, const RSSurfaceRenderParams* surfaceParams);
     NodeId GetWhiteListPersistentId(const RSSurfaceRenderParams& surfaceParam, const RSPaintFilterCanvas& canvas);
 

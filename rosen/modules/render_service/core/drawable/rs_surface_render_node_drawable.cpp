@@ -16,16 +16,17 @@
 #include "drawable/rs_surface_render_node_drawable.h"
 
 #include "acquire_fence_manager.h"
+#include "effect/runtime_effect.h"
 #include "effect/runtime_shader_builder.h"
-#include "feature/watermark/rs_surface_watermark.h"
 #include "impl_interface/region_impl.h"
 #include "rs_trace.h"
 #include "rs_frame_report.h"
+
 #include "common/rs_background_thread.h"
 #include "common/rs_color.h"
 #include "common/rs_common_def.h"
-#include "common/rs_optional_trace.h"
 #include "common/rs_obj_abs_geometry.h"
+#include "common/rs_optional_trace.h"
 #include "common/rs_special_layer_manager.h"
 #include "display_engine/rs_luminance_control.h"
 #include "draw/brush.h"
@@ -55,6 +56,7 @@
 #endif
 
 #include "platform/common/rs_log.h"
+#include "platform/ohos/rs_jank_stats_helper.h"
 #include "platform/ohos/rs_node_stats.h"
 #include "utils/rect.h"
 #include "utils/region.h"
@@ -188,6 +190,18 @@ void RSSurfaceRenderNodeDrawable::ApplyCrossScreenOffset(RSPaintFilterCanvas& ca
     const RSSurfaceRenderParams& surfaceParams)
 {
     if (surfaceParams.GetGlobalPositionEnabled()) {
+        int32_t offsetX = offsetX_;
+        int32_t offsetY = offsetY_;
+        if (RSUniRenderThread::GetCaptureParam().isWindowRecord_) {
+            // The record bbox uses this surface's prepared geometry in its ancestor screen's coordinates.
+            auto screen = surfaceParams.GetAncestorScreenDrawable().lock();
+            if (screen && screen->GetNodeType() == RSRenderNodeType::SCREEN_NODE) {
+                const auto& screenParams = static_cast<const RSScreenRenderParams&>(*screen->GetRenderParams());
+                const auto& property = screenParams.GetScreenProperty();
+                offsetX = property.GetOffsetX();
+                offsetY = property.GetOffsetY();
+            }
+        }
         auto matrix = surfaceParams.GetMatrix();
         Drawing::Matrix inverseMatrix;
         if (!matrix.Invert(inverseMatrix)) {
@@ -195,15 +209,15 @@ void RSSurfaceRenderNodeDrawable::ApplyCrossScreenOffset(RSPaintFilterCanvas& ca
                     __func__, GetName().c_str());
         }
         canvas.ConcatMatrix(inverseMatrix);
-        canvas.Translate(-offsetX_, -offsetY_);
+        canvas.Translate(-offsetX, -offsetY);
         canvas.ConcatMatrix(matrix);
         if (!lastGlobalPositionEnabled_) {
             lastGlobalPositionEnabled_ = true;
             RS_LOGI("RSSurfaceRenderNodeDrawable::%{public}s Translate screenId=[%{public}" PRIu64 "] "
-                "offsetX=%{public}d offsetY=%{public}d", __func__, curDisplayScreenId_, offsetX_, offsetY_);
+                "offsetX=%{public}d offsetY=%{public}d", __func__, curDisplayScreenId_, offsetX, offsetY);
         }
         RS_TRACE_NAME_FMT("RSSurfaceRenderNodeDrawable::%s Translate screenId=[%" PRIu64 "] "
-            "offsetX=%d offsetY=%d", __func__, curDisplayScreenId_, offsetX_, offsetY_);
+            "offsetX=%d offsetY=%d", __func__, curDisplayScreenId_, offsetX, offsetY);
     } else if (lastGlobalPositionEnabled_) {
         lastGlobalPositionEnabled_ = false;
     }
@@ -244,6 +258,13 @@ void RSSurfaceRenderNodeDrawable::OnGeneralProcess(RSPaintFilterCanvas& canvas,
     if (surfaceParams.GetBuffer() != nullptr) {
         TryResumeLastBuffer(surfaceParams.GetBuffer());
         DealWithSelfDrawingNodeBuffer(canvas, surfaceParams, uniParams.GetVirtualScreenParallelManager());
+    } else if (surfaceParams.GetSolidLayerEnabled() && surfaceParams.GetHardwareEnabled() &&
+        !RSUniRenderThread::IsInCaptureProcess() &&
+        (!canvas.IsOnMultipleScreen() || surfaceParams.GetSpecialLayerMgr().Find(SpecialLayerType::PROTECTED)) &&
+        !surfaceParams.IsLayerTop()) {
+        // No-buffer SolidLayer granted by HWC: the region is covered by the HWC solid color layer
+        // below the GPU framebuffer, clip a transparent hole so the hardware layer shows through.
+        ClipHoleForSelfDrawingNode(canvas, surfaceParams);
     }
 
     if (isSelfDrawingSurface) {
@@ -271,7 +292,7 @@ void RSSurfaceRenderNodeDrawable::OnGeneralProcess(RSPaintFilterCanvas& canvas,
     // 5. Draw foreground of this node by the main canvas.
     DrawForeground(canvas, bounds);
 
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(canvas, surfaceParams);
+    DrawCommSurfaceWatermark(canvas, surfaceParams);
 
     if (surfaceParams.IsCrossNode() &&
         uniParams.GetCrossNodeOffScreenStatus() == CrossNodeOffScreenRenderDebugType::ENABLE_DFX) {
@@ -344,6 +365,117 @@ void RSSurfaceRenderNodeDrawable::DrawMagnificationRegion(
     return ;
 }
 
+void RSSurfaceRenderNodeDrawable::DrawCommSurfaceWatermark(RSPaintFilterCanvas& canvas,
+    const RSSurfaceRenderParams& params)
+{
+    if (params.IsSystemWatermarkEmpty() && params.IsCustomWatermarkEmpty()) {
+        RS_LOGD("SurfaceNodeDrawable DrawSurfaceWatermark Name:%{public}s Id:%{public}" PRIu64
+            " water mark count is zero", GetName().c_str(), params.GetId());
+        return;
+    }
+    RS_TRACE_NAME("RSSurfaceRenderNodeDrawable::DrawWatermark");
+    for (auto watermarkType = static_cast<uint8_t>(CUSTOM_WATER_MARK);
+            watermarkType <= static_cast<uint8_t>(SYSTEM_WATER_MARK); watermarkType++) {
+        DrawWatermark(canvas, params, static_cast<SurfaceWatermarkType>(watermarkType));
+    }
+}
+
+std::shared_ptr<Drawing::RuntimeEffect> RSSurfaceRenderNodeDrawable::GetGridWatermarkEffect()
+{
+    static std::shared_ptr<Drawing::RuntimeEffect> effect = []() {
+        static constexpr char prog[] = R"(
+            uniform shader watermark;
+            uniform float2 surfaceSize;
+            uniform float2 imageSize;
+            uniform float2 gridCount;
+            half4 main(float2 coords) {
+                float cellW = surfaceSize.x / gridCount.x;
+                float cellH = surfaceSize.y / gridCount.y;
+                float localX = coords.x - cellW * floor(coords.x / cellW);
+                float localY = coords.y - cellH * floor(coords.y / cellH);
+                float offsetX = (cellW - imageSize.x) / 2.0;
+                float offsetY = (cellH - imageSize.y) / 2.0;
+                float sampleX = localX - offsetX;
+                float sampleY = localY - offsetY;
+                if (sampleX < 0.0 || sampleX > imageSize.x || sampleY < 0.0 || sampleY > imageSize.y) {
+                    return half4(0.0);
+                }
+                return watermark.eval(float2(sampleX, sampleY));
+            }
+        )";
+        return Drawing::RuntimeEffect::CreateForShader(prog);
+    }();
+    return effect;
+}
+
+void RSSurfaceRenderNodeDrawable::DrawWatermark(RSPaintFilterCanvas& canvas,
+    const RSSurfaceRenderParams& params, const SurfaceWatermarkType &watermarkType)
+{
+    auto& renderThreadParams = RSUniRenderThread::Instance().GetRSRenderThreadParams();
+    if (!renderThreadParams) {
+        RS_LOGE("SurfaceNodeDrawable DrawWatermark renderThreadParams is nullptr");
+        return;
+    }
+    auto surfaceRect = params.GetBounds();
+    for (auto& [name, isEnabled] : params.GetSurfaceWatermarkEnabledMap(watermarkType)) {
+        if (!isEnabled) {
+            continue;
+        }
+        auto imagePtr = renderThreadParams->GetWatermark(name);
+        if (!imagePtr || imagePtr->GetWidth() == 0 || imagePtr->GetHeight() == 0) {
+            continue;
+        }
+        uint32_t rowCount = renderThreadParams->GetWatermarkRowCount(name);
+        uint32_t colCount = renderThreadParams->GetWatermarkColCount(name);
+        bool useGrid = (rowCount > 0 && colCount > 0);
+        if (useGrid) {
+            float cellW = surfaceRect.GetWidth() / static_cast<float>(colCount);
+            float cellH = surfaceRect.GetHeight() / static_cast<float>(rowCount);
+            float imageW = static_cast<float>(imagePtr->GetWidth());
+            float imageH = static_cast<float>(imagePtr->GetHeight());
+            if (imageW > cellW || imageH > cellH) {
+                useGrid = false;
+            }
+        }
+        if (useGrid) {
+            auto effect = RSSurfaceRenderNodeDrawable::GetGridWatermarkEffect();
+            if (effect) {
+                Drawing::RuntimeShaderBuilder builder(effect);
+                builder.SetChild("watermark",
+                    Drawing::ShaderEffect::CreateImageShader(
+                        *imagePtr, Drawing::TileMode::CLAMP, Drawing::TileMode::CLAMP,
+                        Drawing::SamplingOptions(), Drawing::Matrix()));
+                builder.SetUniform("surfaceSize", surfaceRect.GetWidth(), surfaceRect.GetHeight());
+                builder.SetUniform("imageSize",
+                    static_cast<float>(imagePtr->GetWidth()),
+                    static_cast<float>(imagePtr->GetHeight()));
+                builder.SetUniform("gridCount",
+                    static_cast<float>(colCount),
+                    static_cast<float>(rowCount));
+                auto shader = builder.MakeShader(nullptr, false);
+                if (shader) {
+                    Drawing::Brush brush;
+                    brush.SetShaderEffect(shader);
+                    canvas.Save();
+                    canvas.Translate(surfaceRect.GetLeft(), surfaceRect.GetTop());
+                    canvas.AttachBrush(brush);
+                    canvas.DrawRect(Drawing::Rect(0, 0, surfaceRect.GetWidth(), surfaceRect.GetHeight()));
+                    canvas.DetachBrush();
+                    canvas.Restore();
+                }
+            }
+        } else {
+            Drawing::Brush brush;
+            brush.SetShaderEffect(Drawing::ShaderEffect::CreateImageShader(
+                *imagePtr, Drawing::TileMode::REPEAT, Drawing::TileMode::REPEAT,
+                Drawing::SamplingOptions(), Drawing::Matrix()));
+            canvas.AttachBrush(brush);
+            canvas.DrawRect(surfaceRect);
+            canvas.DetachBrush();
+        }
+    }
+}
+
 Drawing::Region RSSurfaceRenderNodeDrawable::CalculateVisibleDirtyRegion(
     RSSurfaceRenderParams& surfaceParams, RSSurfaceRenderNodeDrawable& surfaceDrawable, bool isOffscreen) const
 {
@@ -410,6 +542,23 @@ void RSSurfaceRenderNodeDrawable::ApplyCanvasScalingIfDownscaleEnabled()
     }
 }
 
+#ifdef OHOS_PLATFORM
+void RSSurfaceRenderNodeDrawable::MarkSkipJankAnimatorFrame()
+{
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(GetRenderParams().get());
+    if (surfaceParams == nullptr || !surfaceParams->GetNeedOffscreen() ||
+        gettid() != RSUniRenderThread::Instance().GetTid()) {
+        return;
+    }
+    ScreenId screenId = curCanvas_->GetScreenId();
+    if (screenId == INVALID_SCREEN_ID) {
+        RS_LOGD("RSSurfaceRenderNodeDrawable::MarkSkipJankAnimatorFrame screenId is invalid");
+        return;
+    }
+    RSJankStatsRenderFrameHelper::GetInstance().SetSkipJankAnimatorFrame(screenId, true);
+}
+#endif
+
 bool RSSurfaceRenderNodeDrawable::PrepareOffscreenRender()
 {
     // cleanup
@@ -456,6 +605,9 @@ bool RSSurfaceRenderNodeDrawable::PrepareOffscreenRender()
             offscreenRotationInfo_->offscreenSurface_ = curCanvas_->GetSurface()->MakeSurface(
                 offscreenRotationInfo_->maxRenderSize_, offscreenRotationInfo_->maxRenderSize_);
         }
+#ifdef OHOS_PLATFORM
+        MarkSkipJankAnimatorFrame();
+#endif
     }
     if (offscreenRotationInfo_->offscreenSurface_ == nullptr) {
         RS_LOGE("RSSurfaceRenderNodeDrawable::PrepareOffscreenRender, offscreenSurface is nullptr");
@@ -568,12 +720,12 @@ void RSSurfaceRenderNodeDrawable::PreprocessUnobscuredUEC(RSPaintFilterCanvas& c
         return;
     }
     canvas.ResetMatrix();
-    auto& unobscuredUECMatrixMap = GetUnobscuredUECMatrixMap();
-    if (unobscuredUECMatrixMap.find(GetId()) == unobscuredUECMatrixMap.end()) {
+    Drawing::Matrix matrix;
+    if (!TryGetUnobscuredUECMatrix(GetId(), matrix)) {
         RS_LOGE("PreprocessUnobscuredUEC can't find matrix of cached node in unobscuredMatrixMap");
         return;
     }
-    canvas.ConcatMatrix(unobscuredUECMatrixMap.at(GetId()));
+    canvas.ConcatMatrix(matrix);
 }
 
 bool RSSurfaceRenderNodeDrawable::DrawCacheImageForMultiScreenView(RSPaintFilterCanvas& canvas,
@@ -646,8 +798,18 @@ NodeId RSSurfaceRenderNodeDrawable::GetWhiteListPersistentId(
 
     // 1 . sub thread drawing doesn't check the whitelist, so there is no need to get whiteList's persistentId
     // 2 . when the persistent id of the node doesn't match the whitelist, don't return the persistent id
-    return (canvas.GetIsParallelCanvas() || whiteList.find(persistentId) == whiteList.end()) ?
-        INVALID_LEASH_PERSISTENTID : persistentId;
+    if (canvas.GetIsParallelCanvas() || whiteList.find(persistentId) == whiteList.end()) {
+        // Only window record allows any surface to match the mixed whitelist by its own node id.
+        // Other captures match persistent ids only; parallel canvas keeps the existing behavior.
+        bool allowNodeIdFallback =
+            !canvas.GetIsParallelCanvas() && RSUniRenderThread::GetCaptureParam().isWindowRecord_;
+        if (allowNodeIdFallback && whiteList.find(surfaceParam.GetId()) != whiteList.end()) {
+            persistentId = surfaceParam.GetId();
+        } else {
+            persistentId = INVALID_LEASH_PERSISTENTID;
+        }
+    }
+    return persistentId;
 }
 
 void RSSurfaceRenderNodeDrawable::DrawUifirstContentChildren(Drawing::Canvas& canvas, const Drawing::Rect& rect)
@@ -862,12 +1024,13 @@ void RSSurfaceRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
         return;
     }
 
-    // process white list
-    NodeId persistentId = uniParam->IsSecurityDisplay() ?
+    // process white list. A window-record capture traverses the normal draw path, so it must build
+    // the same whitelist root stack even while the real output security state stays false.
+    NodeId persistentId = (uniParam->IsSecurityDisplay() || RSUniRenderThread::GetCaptureParam().isWindowRecord_) ?
         GetWhiteListPersistentId(*surfaceParams, *rscanvas) : INVALID_LEASH_PERSISTENTID;
     AutoSpecialLayerStateRecover whiteListRecover(persistentId);
 
-    if (CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *rscanvas)) {
+    if (RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *rscanvas)) {
         SetDrawSkipType(DrawSkipType::SURFACE_SKIP_IN_MIRROR);
         RS_TRACE_NAME_FMT("RSSurfaceRenderNodeDrawable::OnDraw surface skipped in mirror name:[%s] id:%" PRIu64,
             name_.c_str(), surfaceParams->GetId());
@@ -1308,7 +1471,7 @@ void RSSurfaceRenderNodeDrawable::OnCapture(Drawing::Canvas& canvas)
     NodeId persistentId = GetWhiteListPersistentId(*surfaceParams, *rscanvas);
     AutoSpecialLayerStateRecover whiteListRecover(persistentId);
 
-    if (CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *rscanvas)) {
+    if (RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(*surfaceParams, *rscanvas)) {
         SetDrawSkipType(DrawSkipType::SURFACE_SKIP_IN_MIRROR);
         RS_TRACE_NAME_FMT("RSSurfaceRenderNodeDrawable::OnCapture surface skipped in mirror name:[%s] id:%" PRIu64,
             name_.c_str(), surfaceParams->GetId());
@@ -1353,46 +1516,6 @@ void RSSurfaceRenderNodeDrawable::OnCapture(Drawing::Canvas& canvas)
 
     CaptureSurface(*rscanvas, *surfaceParams);
     RSRenderNodeDrawable::SnapshotProcessedNodeCountInc();
-}
-
-bool RSSurfaceRenderNodeDrawable::CheckIfSurfaceSkipInMirrorOrScreenshot(
-    const RSSurfaceRenderParams& surfaceParams, const RSPaintFilterCanvas& canvas)
-{
-    const auto& uniParam = RSUniRenderThread::Instance().GetRSRenderThreadParams();
-    const auto& captureParam = RSUniRenderThread::GetCaptureParam();
-    bool isScreenshot = captureParam.isSnapshot_ && !captureParam.isSingleSurface_;
-    // no need to check if not in mirror or screenshot or security display
-    if (uniParam && !uniParam->IsMirrorScreen() && !uniParam->IsSecurityDisplay() && !isScreenshot) {
-        return false;
-    }
-    // Check black list.
-    const auto& blackList = RSUniRenderThread::Instance().GetBlackList();
-    if (blackList.find(surfaceParams.GetLeashPersistentId()) != blackList.end()) {
-        RS_LOGD("RSSurfaceRenderNodeDrawable::CheckIfSurfaceSkipInMirrorOrScreenshot: "
-            "(LeashPersistentId:[%{public}" PRIu64 "]) is in black list", surfaceParams.GetLeashPersistentId());
-        return true;
-    }
-    if (blackList.find(surfaceParams.GetId()) != blackList.end()) {
-        RS_LOGD("RSSurfaceRenderNodeDrawable::CheckIfSurfaceSkipInMirrorOrScreenshot: "
-            "(surfaceParamsId:[%{public}" PRIu64 "]) is in black list", surfaceParams.GetId());
-        return true;
-    }
-    // Check type black list.
-    const auto& typeBlackList = RSUniRenderThread::Instance().GetTypeBlackList();
-    NodeType nodeType = static_cast<NodeType>(surfaceParams.GetSurfaceNodeType());
-    if (typeBlackList.find(nodeType) != typeBlackList.end()) {
-        RS_LOGD("RSSurfaceRenderNodeDrawable::CheckIfSurfaceSkipInMirrorOrScreenshot: "
-            "(surfaceNodeType:[%{public}u]) is in type black list", nodeType);
-        return true;
-    }
-    // Check white list (don't check sub thread drawing).
-    if (!canvas.GetIsParallelCanvas() && !IsWhiteListNode()) {
-        RS_LOGD("RSSurfaceRenderNodeDrawable::CheckIfSurfaceSkipInMirrorOrScreenshot: "
-            "(id:[%{public}" PRIu64 "]) isn't in white list", surfaceParams.GetId());
-        return true;
-    }
-
-    return false;
 }
 
 bool RSSurfaceRenderNodeDrawable::IsVisibleRegionEqualOnPhysicalAndVirtual(RSSurfaceRenderParams& surfaceParams)

@@ -17,10 +17,13 @@
 
 #include <parameters.h>
 
+#include "common/rs_common_def.h"
 #include "common/rs_special_layer_manager.h"
 #include "composer/composer_client/pipeline/rs_composer_client_manager.h"
 #include "engine/rs_uni_render_engine.h"
 #include "drawable/rs_logical_display_render_node_drawable.h"
+#include "drawable/rs_render_node_drawable.h"
+#include "drawable/rs_surface_render_node_drawable.h"
 #include "feature/dirty/rs_uni_dirty_compute_util.h"
 #include "feature/special_layer/rs_special_layer_utils.h"
 #include "feature/multi_screen/rs_multi_screen_util.h"
@@ -37,6 +40,8 @@
 #include "render/rs_pixel_map_util.h"
 #include "screen_manager/rs_screen.h"
 #include "screen_manager/rs_screen_property.h"
+#include "screen_manager/screen_types.h"
+#include "utils/rect.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -49,10 +54,84 @@ constexpr NodeId SCREEN_NODE_ID = DEFAULT_ID + 1;
 constexpr NodeId DISPLAY_NODE_ID = DEFAULT_ID + 2;
 constexpr NodeId MIRROR_SOURCE_SCREEN_NODE_ID = DEFAULT_ID + 3;
 constexpr NodeId MIRROR_SOURCE_DISPLAY_NODE_ID = DEFAULT_ID + 4;
+constexpr NodeId RECORD_SURFACE_NODE_ID = DEFAULT_ID + 5;
 constexpr int32_t DEFAULT_CANVAS_SIZE = 100;
 constexpr ScreenId SCREEN_ID = 10086;
 constexpr uint32_t DEFAULT_CANVAS_WIDTH = 800;
 constexpr uint32_t DEFAULT_CANVAS_HEIGHT = 600;
+
+void ExpectRect(const Drawing::RectI& rect, int32_t left, int32_t top, int32_t right, int32_t bottom)
+{
+    EXPECT_EQ(rect.GetLeft(), left);
+    EXPECT_EQ(rect.GetTop(), top);
+    EXPECT_EQ(rect.GetRight(), right);
+    EXPECT_EQ(rect.GetBottom(), bottom);
+}
+
+// Record capture reads and rewrites the thread-local capture param; start from a clean value and
+// restore the caller's state on every exit.
+class ScopedCaptureParam {
+public:
+    ScopedCaptureParam()
+        : saved_(RSUniRenderThread::GetCaptureParam())
+    {
+        RSUniRenderThread::SetCaptureParam(CaptureParam());
+    }
+    ~ScopedCaptureParam()
+    {
+        RSUniRenderThread::SetCaptureParam(saved_);
+    }
+    ScopedCaptureParam(const ScopedCaptureParam&) = delete;
+    ScopedCaptureParam& operator=(const ScopedCaptureParam&) = delete;
+
+private:
+    CaptureParam saved_;
+};
+
+// Pushes a real producer surface with no frame so SetScreenInfoForWindowRecord has a queue to
+// write producer metadata into, then the test reads it back through Surface::GetScreenInfo.
+sptr<Surface> PushScreenInfoSurface(RSUniRenderVirtualProcessor& processor)
+{
+    auto consumer = IConsumerSurface::Create("RSMultiScreenUtilScreenInfo");
+    if (consumer == nullptr) {
+        return nullptr;
+    }
+    auto producer = consumer->GetProducer();
+    if (producer == nullptr) {
+        return nullptr;
+    }
+    auto surface = Surface::CreateSurfaceAsProducer(producer);
+    if (surface == nullptr) {
+        return nullptr;
+    }
+    SurfaceFrameConfig config;
+    config.surface = surface;
+    processor.surfaceFrames_.push_back(std::move(config));
+    return surface;
+}
+
+// Reads back the producer metadata a record frame writes for the current and original rects.
+void ExpectSurfaceScreenInfo(const sptr<Surface>& surface, int32_t currentW, int32_t currentH,
+    int32_t originalW, int32_t originalH)
+{
+    if (surface == nullptr) {
+        ADD_FAILURE() << "screen-info surface is null";
+        return;
+    }
+    Rect currentRect = { -1, -1, -1, -1 };
+    Rect originalRect = { -1, -1, -1, -1 };
+    float angle = -1.0f;
+    EXPECT_EQ(surface->GetScreenInfo(currentRect, originalRect, angle), GSERROR_OK);
+    EXPECT_EQ(currentRect.x, 0);
+    EXPECT_EQ(currentRect.y, 0);
+    EXPECT_EQ(currentRect.w, currentW);
+    EXPECT_EQ(currentRect.h, currentH);
+    EXPECT_EQ(originalRect.x, 0);
+    EXPECT_EQ(originalRect.y, 0);
+    EXPECT_EQ(originalRect.w, originalW);
+    EXPECT_EQ(originalRect.h, originalH);
+    EXPECT_EQ(angle, 0.0f);
+}
 } // namespace
 class RSMultiScreenUtilTest : public testing::Test {
 public:
@@ -60,11 +139,13 @@ public:
     std::shared_ptr<RSLogicalDisplayRenderNode> mirrorSourceDisplayNode_;
     std::shared_ptr<RSScreenRenderNode> screenNode_;
     std::shared_ptr<RSScreenRenderNode> mirrorSourceScreenNode_;
+    std::shared_ptr<RSSurfaceRenderNode> recordSurfaceNode_;
 
     RSLogicalDisplayRenderNodeDrawable* displayDrawable_ = nullptr;
     RSLogicalDisplayRenderNodeDrawable* mirrorSourceDisplayDrawable_ = nullptr;
     RSScreenRenderNodeDrawable* screenDrawable_ = nullptr;
     RSScreenRenderNodeDrawable* mirrorSourceScreenDrawable_ = nullptr;
+    DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr recordSurfaceDrawable_ = nullptr;
 
     RSLogicalDisplayRenderParams* displayParams_ = nullptr;
     RSLogicalDisplayRenderParams* mirrorSourceDisplayParams_ = nullptr;
@@ -80,6 +161,17 @@ public:
     static void TearDownTestCase();
     void SetUp() override;
     void TearDown() override;
+
+    // Arms the display-level record gates so a case can then break exactly one of them. The
+    // screen-visible child list and the output skip state stay in the test body: they are the
+    // preconditions a multi-display or repeated-call case varies.
+    void ArmWindowRecordDisplayGates(RSLogicalDisplayRenderParams& params,
+        const DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr& source,
+        const DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr& bbox);
+
+    // Arms an active record capture on a virtual MIRROR output with a distinct paintable source and
+    // the already published mirror relation.
+    void ArmWindowRecordCapture(RSLogicalDisplayRenderParams& params);
 };
 
 void RSMultiScreenUtilTest::SetUpTestCase()
@@ -100,7 +192,8 @@ void RSMultiScreenUtilTest::SetUp()
     displayNode_ = std::make_shared<RSLogicalDisplayRenderNode>(DISPLAY_NODE_ID, config);
     mirrorSourceScreenNode_ = std::make_shared<RSScreenRenderNode>(MIRROR_SOURCE_SCREEN_NODE_ID, SCREEN_ID);
     mirrorSourceDisplayNode_ = std::make_shared<RSLogicalDisplayRenderNode>(MIRROR_SOURCE_DISPLAY_NODE_ID, config);
-    if (!displayNode_ || !mirrorSourceDisplayNode_ || !screenNode_ || !mirrorSourceScreenNode_) {
+    recordSurfaceNode_ = std::make_shared<RSSurfaceRenderNode>(RECORD_SURFACE_NODE_ID);
+    if (!displayNode_ || !mirrorSourceDisplayNode_ || !screenNode_ || !mirrorSourceScreenNode_ || !recordSurfaceNode_) {
         FAIL() << "Failed to create node!";
     }
 
@@ -117,7 +210,14 @@ void RSMultiScreenUtilTest::SetUp()
         std::static_pointer_cast<RSScreenRenderNodeDrawable>(mirrorSourceScreenNode_->renderDrawable_).get();
     mirrorSourceDisplayDrawable_ =
         std::static_pointer_cast<RSLogicalDisplayRenderNodeDrawable>(mirrorSourceDisplayNode_->renderDrawable_).get();
-    if (!displayDrawable_ || !mirrorSourceDisplayDrawable_ || !screenDrawable_ || !mirrorSourceScreenDrawable_) {
+    recordSurfaceDrawable_ = DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr(
+        RSSurfaceRenderNodeDrawable::OnGenerate(recordSurfaceNode_));
+    if (recordSurfaceDrawable_ != nullptr) {
+        recordSurfaceDrawable_->renderParams_ = std::make_unique<RSSurfaceRenderParams>(RECORD_SURFACE_NODE_ID);
+        recordSurfaceDrawable_->renderParams_->SetNodeType(RSRenderNodeType::SURFACE_NODE);
+    }
+    if (!displayDrawable_ || !mirrorSourceDisplayDrawable_ || !screenDrawable_ || !mirrorSourceScreenDrawable_ ||
+        !recordSurfaceDrawable_) {
         FAIL() << "Failed to create drawable!";
     }
 
@@ -192,6 +292,7 @@ void RSMultiScreenUtilTest::TearDown()
     mirrorSourceDisplayDrawable_ = nullptr;
     screenDrawable_ = nullptr;
     mirrorSourceScreenDrawable_ = nullptr;
+    recordSurfaceDrawable_.reset();
     displayParams_ = nullptr;
     mirrorSourceDisplayParams_ = nullptr;
     screenParams_ = nullptr;
@@ -200,11 +301,47 @@ void RSMultiScreenUtilTest::TearDown()
     mirrorSourceDisplayNode_.reset();
     screenNode_.reset();
     mirrorSourceScreenNode_.reset();
+    recordSurfaceNode_.reset();
     canvas_.reset();
     paintFilterCanvas_.reset();
     virtualProcessor_.reset();
     // clear RSRenderThreadParams after each testcase
     RSRenderThreadParamsManager::Instance().renderThreadParams_ = std::make_unique<RSRenderThreadParams>();
+}
+
+void RSMultiScreenUtilTest::ArmWindowRecordDisplayGates(RSLogicalDisplayRenderParams& params,
+    const DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr& source,
+    const DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr& bbox)
+{
+    params.SetWindowRecordConfig({ .surfaceNodeIds = { RECORD_SURFACE_NODE_ID } });
+    params.SetOnVirtualScreen(true);
+    params.displayMode_ = DisplayMode::MIRROR;
+    params.SetShouldPaint(true);
+    params.mirrorSourceDrawable_ = source;
+    source->GetRenderParams()->SetShouldPaint(true);
+    params.recordWhiteListIds_ = { RECORD_SURFACE_NODE_ID };
+    params.recordSurfaceDrawables_ = { bbox };
+    static_cast<RSSurfaceRenderParams&>(*bbox->GetRenderParams()).SetAbsDrawRect({ 0, 0, 100, 100 });
+}
+
+void RSMultiScreenUtilTest::ArmWindowRecordCapture(RSLogicalDisplayRenderParams& params)
+{
+    ASSERT_NE(displayDrawable_, nullptr);
+    ASSERT_NE(paintFilterCanvas_, nullptr);
+    ASSERT_NE(mirrorSourceDisplayDrawable_, nullptr);
+    ASSERT_NE(mirrorSourceDisplayParams_, nullptr);
+    displayDrawable_->curCanvas_ = paintFilterCanvas_.get();
+    params.SetWindowRecordConfig({ .surfaceNodeIds = { RECORD_SURFACE_NODE_ID } });
+    params.SetOnVirtualScreen(true);
+    params.displayMode_ = DisplayMode::MIRROR;
+    // The record display consumes the already published mirror relation; it must not select a
+    // second source during the draw pass.
+    params.mirrorSourceDrawable_ = mirrorSourceDisplayNode_->GetRenderDrawable();
+    params.recordWhiteListIds_ = { RECORD_SURFACE_NODE_ID };
+    // A direct display draw consumes the cached output bbox and needs no surface rect snapshot.
+    params.recordSurfaceDrawables_.clear();
+    displayDrawable_->SetWindowRecordBBox(Drawing::RectI(0, 0, 100, 100));
+    mirrorSourceDisplayParams_->SetShouldPaint(true);
 }
 
 /**
@@ -330,26 +467,26 @@ HWTEST_F(RSMultiScreenUtilTest, HandleMirrorScreenTest001, TestSize.Level1)
 
     // when uniParam is nullptr
     RSRenderThreadParamsManager::Instance().SetRSRenderThreadParams(nullptr);
-    RSMultiScreenUtil::HandleMirrorScreen(*screenDrawable_, *mirrorSourceScreenParams_, *screenParams_, processor);
+    RSMultiScreenUtil::HandleMirrorScreen(*screenDrawable_, mirrorSourceScreenParams_, *screenParams_, processor);
 
     // restore uniParam for other test cases
     auto uniRenderThreadParams = std::make_unique<RSRenderThreadParams>();
     RSRenderThreadParamsManager::Instance().SetRSRenderThreadParams(std::move(uniRenderThreadParams));
 
     // when processor is nullptr
-    RSMultiScreenUtil::HandleMirrorScreen(*screenDrawable_, *mirrorSourceScreenParams_, *screenParams_, nullptr);
+    RSMultiScreenUtil::HandleMirrorScreen(*screenDrawable_, mirrorSourceScreenParams_, *screenParams_, nullptr);
 
     // when processor is not nullptr but init failed
     screenParams_->screenProperty_.Set<ScreenPropertyType::SCREEN_STATUS>(static_cast<uint32_t>(VIRTUAL_SCREEN_PAUSE));
     bool res = processor->InitForRenderThread(*screenDrawable_, RSUniRenderThread::Instance().GetRenderEngine());
     EXPECT_FALSE(res);
-    RSMultiScreenUtil::HandleMirrorScreen(*screenDrawable_, *mirrorSourceScreenParams_, *screenParams_, processor);
+    RSMultiScreenUtil::HandleMirrorScreen(*screenDrawable_, mirrorSourceScreenParams_, *screenParams_, processor);
     EXPECT_NE(mirrorSourceScreenParams_, nullptr);
 }
 
 /**
  * @tc.name: HandleMirrorScreenTest002
- * @tc.desc: Test HandleMirrorScreen
+ * @tc.desc: Ordinary virtual mirror rejects a null source before init and reports processor init failure
  * @tc.type: FUNC
  * @tc.require: #ICQ74B
  */
@@ -357,17 +494,18 @@ HWTEST_F(RSMultiScreenUtilTest, HandleMirrorScreenTest002, TestSize.Level1)
 {
     auto& uniParam = RSUniRenderThread::Instance().GetRSRenderThreadParams();
     EXPECT_NE(uniParam, nullptr);
-
     auto processor = std::make_shared<RSUniRenderVirtualProcessor>();
+    screenParams_->hasWindowRecordDisplay_ = false;
 
-    screenParams_->screenProperty_.Set<ScreenPropertyType::SCREEN_STATUS>(static_cast<uint32_t>(VIRTUAL_SCREEN_PLAY));
-    bool res = processor->InitForRenderThread(*screenDrawable_, RSUniRenderThread::Instance().GetRenderEngine());
-    EXPECT_FALSE(res);
-    processor->SetDisplaySkipInMirror(true);
-    RSMultiScreenUtil::HandleMirrorScreen(*screenDrawable_, *mirrorSourceScreenParams_, *screenParams_, processor);
-    processor->SetDisplaySkipInMirror(false);
-    RSMultiScreenUtil::HandleMirrorScreen(*screenDrawable_, *mirrorSourceScreenParams_, *screenParams_, processor);
-    EXPECT_NE(mirrorSourceScreenParams_, nullptr);
+    screenDrawable_->SetDrawSkipType(DrawSkipType::NONE);
+    EXPECT_FALSE(RSMultiScreenUtil::HandleMirrorScreen(*screenDrawable_, nullptr, *screenParams_, processor));
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+    EXPECT_TRUE(processor->surfaceFrames_.empty());
+
+    EXPECT_FALSE(RSMultiScreenUtil::HandleMirrorScreen(*screenDrawable_, mirrorSourceScreenParams_,
+        *screenParams_, processor));
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_ENGINE_NULL);
+    EXPECT_TRUE(processor->surfaceFrames_.empty());
 }
 
 /**
@@ -1309,6 +1447,54 @@ HWTEST_F(RSMultiScreenUtilTest, DrawVirtualMirrorDisplayTest004, TestSize.Level1
 }
 
 /**
+ * @tc.name: HandleMirrorDisplayRecordForcesRebuildTest001
+ * @tc.desc: A record output always rebuilds its published source while ordinary mirror still selects the
+ *           whole-screen cache; the record whitelist is injected with the real security state
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSMultiScreenUtilTest, HandleMirrorDisplayRecordForcesRebuildTest001, TestSize.Level1)
+{
+    ASSERT_NE(displayDrawable_, nullptr);
+    ASSERT_NE(displayParams_, nullptr);
+    ASSERT_NE(mirrorSourceDisplayNode_, nullptr);
+    ASSERT_NE(virtualProcessor_, nullptr);
+    ASSERT_NE(paintFilterCanvas_, nullptr);
+
+    auto uniParams = std::make_unique<RSRenderThreadParams>();
+    RSUniRenderThread::Instance().Sync(std::move(uniParams));
+    virtualProcessor_->canvas_ = paintFilterCanvas_;
+    auto surface = PushScreenInfoSurface(*virtualProcessor_);
+    ASSERT_NE(surface, nullptr);
+    mirrorSourceScreenDrawable_->cacheImgForCapture_ = std::make_shared<Drawing::Image>();
+    ASSERT_NE(mirrorSourceScreenDrawable_->GetCacheImgForCapture(), nullptr);
+
+    // Ordinary mirror keeps its cache/rebuild decision: a valid whole-screen cache selects FROM_CACHE.
+    displayParams_->SetWindowRecordConfig({});
+    displayParams_->mirrorSourceDrawable_ = mirrorSourceDisplayNode_->GetRenderDrawable();
+    RSMultiScreenUtil::HandleMirrorDisplay(*displayDrawable_, *displayParams_, virtualProcessor_);
+    EXPECT_TRUE(virtualProcessor_->GetDrawVirtualMirrorCopy());
+    EXPECT_EQ(displayDrawable_->lastFrameRenderStrategy_, RenderStrategy::DRAW_VIRTUAL_MIRROR_FROM_CACHE);
+
+    // Record forces REBUILD even though the same cache image exists.
+    ArmWindowRecordDisplayGates(*displayParams_, mirrorSourceDisplayNode_->GetRenderDrawable(),
+        recordSurfaceDrawable_);
+    displayParams_->recordSurfaceDrawables_.clear();
+    displayDrawable_->SetWindowRecordBBox(Drawing::RectI(0, 0, 100, 100));
+    RSMultiScreenUtil::HandleMirrorDisplay(*displayDrawable_, *displayParams_, virtualProcessor_);
+    EXPECT_FALSE(virtualProcessor_->GetDrawVirtualMirrorCopy());
+    EXPECT_EQ(displayDrawable_->lastFrameRenderStrategy_, RenderStrategy::DRAW_VIRTUAL_MIRROR_REBUILD);
+    // The common special-layer state carries the record whitelist with the real (false) security state.
+    EXPECT_EQ(displayDrawable_->lastSpecialLayerRenderParam_.whiteList,
+        std::unordered_set<NodeId>({ RECORD_SURFACE_NODE_ID }));
+    EXPECT_FALSE(displayDrawable_->lastSpecialLayerRenderParam_.securityDisplay);
+
+    // Content keeps the existing producer metadata: original window bbox and current buffer rect.
+    ExpectSurfaceScreenInfo(surface, DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE,
+        DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+}
+
+/**
  * @tc.name: DrawVirtualMirrorFromCacheTest001
  * @tc.desc: Test DrawVirtualMirrorFromCache when drawable or params is nullptr
  * @tc.type: FUNC
@@ -1317,10 +1503,13 @@ HWTEST_F(RSMultiScreenUtilTest, DrawVirtualMirrorDisplayTest004, TestSize.Level1
 HWTEST_F(RSMultiScreenUtilTest, DrawVirtualMirrorFromCacheTest001, TestSize.Level1)
 {
     RSRenderThreadParams uniParam;
+    // The entry value must survive every early return through the shared render params.
+    uniParam.SetOpDropped(true);
 
     // when the canvas of processor is nullptr
     virtualProcessor_->canvas_ = nullptr;
     RSMultiScreenUtil::DrawVirtualMirrorFromCache(*displayDrawable_, *displayParams_, virtualProcessor_, uniParam);
+    EXPECT_TRUE(uniParam.IsOpDropped());
     // when mirrorSourceScreenParams is nullptr
     mirrorSourceScreenDrawable_->renderParams_ = nullptr;
     RSMultiScreenUtil::DrawVirtualMirrorFromCache(*displayDrawable_, *displayParams_, virtualProcessor_, uniParam);
@@ -1357,8 +1546,11 @@ HWTEST_F(RSMultiScreenUtilTest, DrawVirtualMirrorFromCacheTest002, TestSize.Leve
 
     // when default, isVirtualDirtyEnabled_ is false
     uniParam.isVirtualDirtyEnabled_ = false;
+    uniParam.SetOpDropped(true);
     RSMultiScreenUtil::DrawVirtualMirrorFromCache(*displayDrawable_, *displayParams_, virtualProcessor_, uniParam);
     EXPECT_FALSE(uniParam.IsVirtualDirtyEnabled());
+    // The completed capture path restores the entry opDropped value as well.
+    EXPECT_TRUE(uniParam.IsOpDropped());
 
     // when isVirtualDirtyEnabled_ is true
     uniParam.isVirtualDirtyEnabled_ = true;
@@ -1467,6 +1659,18 @@ HWTEST_F(RSMultiScreenUtilTest, DrawVirtualMirrorFromCacheTest006, TestSize.Leve
 
     uniParam.isVirtualDirtyEnabled_ = false;
     RSMultiScreenUtil::DrawVirtualMirrorFromCache(*displayDrawable_, *displayParams_, virtualProcessor_, uniParam);
+
+    // A display-skip request returns before capture params are replaced and restores the entry op-drop value.
+    ScopedCaptureParam captureParamRestorer;
+    RSUniRenderThread::GetCaptureParam().isWindowRecord_ = true;
+    uniParam.isVirtualDirtyEnabled_ = true;
+    uniParam.SetOpDropped(true);
+    displayDrawable_->enableVisibleRect_ = false;
+    virtualProcessor_->SetDisplaySkipInMirror(true);
+    RSMultiScreenUtil::DrawVirtualMirrorFromCache(*displayDrawable_, *displayParams_, virtualProcessor_, uniParam);
+    EXPECT_TRUE(uniParam.IsOpDropped());
+    EXPECT_TRUE(RSUniRenderThread::GetCaptureParam().isWindowRecord_);
+    virtualProcessor_->SetDisplaySkipInMirror(false);
     EXPECT_NE(displayDrawable_, nullptr);
 }
 
@@ -1722,6 +1926,38 @@ HWTEST_F(RSMultiScreenUtilTest, DrawVirtualMirrorRebuildTest002, TestSize.Level1
 }
 
 /**
+ * @tc.name: DrawVirtualMirrorRebuildWindowRecordSecurityTest001
+ * @tc.desc: A source-wide security layer does not mask record output, but still masks an ordinary mirror
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSMultiScreenUtilTest, DrawVirtualMirrorRebuildWindowRecordSecurityTest001, TestSize.Level1)
+{
+    RSRenderThreadParams uniParam;
+    ArmWindowRecordCapture(*displayParams_);
+    displayParams_->isSecurityDisplay_ = true;
+    mirrorSourceDisplayParams_->specialLayerManager_.Set(SpecialLayerType::HAS_SECURITY, true);
+    screenParams_->screenProperty_.Set<ScreenPropertyType::VIRTUAL_SEC_LAYER_OPTION>(0);
+    auto surface = PushScreenInfoSurface(*virtualProcessor_);
+    ASSERT_NE(surface, nullptr);
+
+    displayDrawable_->virtualDirtyNeedRefresh_ = false;
+    virtualProcessor_->SetDisplaySkipInMirror(false);
+    RSMultiScreenUtil::DrawVirtualMirrorRebuild(*displayDrawable_, *displayParams_, virtualProcessor_, uniParam);
+    EXPECT_FALSE(displayDrawable_->virtualDirtyNeedRefresh_);
+    EXPECT_FALSE(virtualProcessor_->GetDisplaySkipInMirror());
+    ExpectSurfaceScreenInfo(surface, DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE,
+        DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+
+    // The same source security state keeps the original full-output mask for a non-record mirror.
+    displayParams_->SetWindowRecordConfig({});
+    ASSERT_FALSE(displayParams_->IsRecordSessionActive());
+    displayDrawable_->virtualDirtyNeedRefresh_ = false;
+    RSMultiScreenUtil::DrawVirtualMirrorRebuild(*displayDrawable_, *displayParams_, virtualProcessor_, uniParam);
+    EXPECT_TRUE(displayDrawable_->virtualDirtyNeedRefresh_);
+}
+
+/**
  * @tc.name: DrawVirtualMirrorRebuildTest003
  * @tc.desc: Test DrawVirtualMirrorRebuild when uniParam.IsVirtualDirtyEnabled() && !enableVisibleRect
  * @tc.type: FUNC
@@ -1783,6 +2019,201 @@ HWTEST_F(RSMultiScreenUtilTest, DrawVirtualMirrorRebuildTest004, TestSize.Level1
     // restore
     system::SetParameter("rosen.uni.virtualSelfDrawOptEnabled.enabled", "1");
     EXPECT_TRUE(RSSystemProperties::GetVirtualSelfDrawOptEnabled());
+}
+
+/**
+ * @tc.name: HandleWindowRecordScreenRejectsUnsupportedRotationTest001
+ * @tc.desc: Invalid source rotation or correction is rejected before publishing the record source
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSMultiScreenUtilTest, HandleWindowRecordScreenRejectsUnsupportedRotationTest001, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(displayNode_, nullptr);
+    ASSERT_NE(mirrorSourceDisplayNode_, nullptr);
+    ASSERT_NE(mirrorSourceDisplayParams_, nullptr);
+    ASSERT_NE(mirrorSourceScreenParams_, nullptr);
+    auto sourceAdapter = mirrorSourceDisplayNode_->GetRenderDrawable();
+    ASSERT_NE(sourceAdapter, nullptr);
+    ASSERT_NE(sourceAdapter->GetRenderParams(), nullptr);
+    auto processor = std::make_shared<RSUniRenderVirtualProcessor>();
+
+    auto arm = [&]() {
+        screenParams_->logicalDisplayNodeDrawables_ = { displayNode_->GetRenderDrawable() };
+        screenParams_->hasWindowRecordDisplay_ = true;
+        screenDrawable_->SetDrawSkipType(DrawSkipType::NONE);
+        ArmWindowRecordDisplayGates(*displayParams_, sourceAdapter, recordSurfaceDrawable_);
+        processor->hasWindowRecordSource_ = false;
+        processor->surfaceFrames_.clear();
+    };
+    auto run = [&](ScreenRotation rotation, ScreenRotation correction) {
+        arm();
+        mirrorSourceDisplayParams_->SetScreenRotation(rotation);
+        mirrorSourceScreenParams_->screenProperty_.Set<ScreenPropertyType::CORRECTION>(
+            static_cast<uint32_t>(correction));
+        RSMultiScreenUtil::HandleWindowRecordScreen(*screenDrawable_, *screenParams_, processor);
+    };
+
+    const std::pair<ScreenRotation, ScreenRotation> invalidCases[] = {
+        { ScreenRotation::INVALID_SCREEN_ROTATION, ScreenRotation::ROTATION_0 },
+        { static_cast<ScreenRotation>(-1), ScreenRotation::ROTATION_0 },
+        { ScreenRotation::ROTATION_0, ScreenRotation::INVALID_SCREEN_ROTATION },
+        { ScreenRotation::ROTATION_0, static_cast<ScreenRotation>(-1) },
+    };
+    for (const auto& [rotation, correction] : invalidCases) {
+        run(rotation, correction);
+        EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+        EXPECT_FALSE(processor->hasWindowRecordSource_);
+        EXPECT_TRUE(processor->surfaceFrames_.empty());
+    }
+
+    run(ScreenRotation::ROTATION_270, ScreenRotation::ROTATION_90);
+    EXPECT_NE(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+    EXPECT_TRUE(processor->hasWindowRecordSource_);
+}
+
+/**
+ * @tc.name: WindowRecordMaskMetadataFailureRequestsCancelTest001
+ * @tc.desc: Null and zero-size mask canvases request cancellation instead of publishing invalid metadata
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSMultiScreenUtilTest, WindowRecordMaskMetadataFailureRequestsCancelTest001, TestSize.Level1)
+{
+    ASSERT_NE(displayDrawable_, nullptr);
+    ASSERT_NE(displayParams_, nullptr);
+    ASSERT_NE(paintFilterCanvas_, nullptr);
+    const bool prevMute = displayParams_->GetVirtualScreenMuteStatus();
+    auto processor = std::make_shared<RSUniRenderVirtualProcessor>();
+    processor->SetDisplaySkipInMirror(false);
+    ArmWindowRecordCapture(*displayParams_);
+
+    displayParams_->virtualScreenMuteStatus_ = true;
+    displayDrawable_->virtualDirtyNeedRefresh_ = false;
+    processor->canvas_ = nullptr;
+    RSMultiScreenUtil::HandleMirrorDisplay(*displayDrawable_, *displayParams_, processor);
+    EXPECT_TRUE(processor->GetDisplaySkipInMirror());
+    EXPECT_FALSE(displayDrawable_->virtualDirtyNeedRefresh_);
+
+    processor->SetDisplaySkipInMirror(false);
+    displayDrawable_->virtualDirtyNeedRefresh_ = false;
+    Drawing::Canvas zeroCanvas(0, 0);
+    auto zeroFilterCanvas = std::make_shared<RSPaintFilterCanvas>(&zeroCanvas);
+    processor->canvas_ = zeroFilterCanvas;
+    displayDrawable_->curCanvas_ = zeroFilterCanvas.get();
+    RSRenderThreadParams uniParam;
+    RSMultiScreenUtil::DrawVirtualMirrorRebuild(*displayDrawable_, *displayParams_, processor, uniParam);
+    EXPECT_TRUE(processor->GetDisplaySkipInMirror());
+    EXPECT_FALSE(displayDrawable_->virtualDirtyNeedRefresh_);
+
+    displayParams_->virtualScreenMuteStatus_ = prevMute;
+    displayParams_->recordWhiteListIds_.clear();
+    displayParams_->mirrorSourceDrawable_.reset();
+    displayParams_->SetWindowRecordConfig(RSWindowRecordConfig());
+    displayParams_->SetOnVirtualScreen(false);
+    displayDrawable_->curCanvas_ = paintFilterCanvas_.get();
+    displayDrawable_->SetWindowRecordBBox(Drawing::RectI());
+}
+
+/**
+ * @tc.name: HandleMirrorDisplayRecordMaskWithoutSourceTest001
+ * @tc.desc: A muted record output draws a full-output mask without a source or record whitelist
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSMultiScreenUtilTest, HandleMirrorDisplayRecordMaskWithoutSourceTest001, TestSize.Level1)
+{
+    ASSERT_NE(displayDrawable_, nullptr);
+    ASSERT_NE(displayParams_, nullptr);
+    ASSERT_NE(displayNode_, nullptr);
+    ASSERT_NE(virtualProcessor_, nullptr);
+    ASSERT_NE(paintFilterCanvas_, nullptr);
+
+    const bool prevMute = displayParams_->GetVirtualScreenMuteStatus();
+    auto surface = PushScreenInfoSurface(*virtualProcessor_);
+    ASSERT_NE(surface, nullptr);
+    virtualProcessor_->canvas_ = paintFilterCanvas_;
+
+    ArmWindowRecordDisplayGates(*displayParams_, displayNode_->GetRenderDrawable(),
+        recordSurfaceDrawable_);
+    displayParams_->recordWhiteListIds_.clear();
+    displayParams_->recordSurfaceDrawables_.clear();
+    displayParams_->mirrorSourceDrawable_.reset();
+    displayDrawable_->SetWindowRecordBBox(Drawing::RectI());
+    ASSERT_TRUE(displayParams_->GetMirrorSourceDrawable().expired());
+    ASSERT_TRUE(displayParams_->GetRecordWhiteListIds().empty());
+
+    displayParams_->virtualScreenMuteStatus_ = true;
+    displayDrawable_->virtualDirtyNeedRefresh_ = false;
+    paintFilterCanvas_->SetDisableFilterCache(true);
+    RSMultiScreenUtil::HandleMirrorDisplay(*displayDrawable_, *displayParams_, virtualProcessor_);
+    EXPECT_TRUE(displayDrawable_->virtualDirtyNeedRefresh_);
+    EXPECT_FALSE(paintFilterCanvas_->GetDisableFilterCache());
+    ExpectSurfaceScreenInfo(surface, DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE, 0, 0);
+
+    displayParams_->virtualScreenMuteStatus_ = false;
+    displayDrawable_->virtualDirtyNeedRefresh_ = false;
+    paintFilterCanvas_->SetDisableFilterCache(true);
+    RSMultiScreenUtil::HandleMirrorDisplay(*displayDrawable_, *displayParams_, virtualProcessor_);
+    EXPECT_FALSE(displayDrawable_->virtualDirtyNeedRefresh_);
+    EXPECT_TRUE(paintFilterCanvas_->GetDisableFilterCache());
+
+    displayParams_->virtualScreenMuteStatus_ = prevMute;
+    displayDrawable_->curCanvas_ = paintFilterCanvas_.get();
+}
+
+/**
+ * @tc.name: DrawVirtualMirrorRebuildHdrGateTest001
+ * @tc.desc: A record rebuild keeps SDR canvas handling and never enables the HDR virtual-screen canvas even
+ *           when the output screen reports HDRPresent, while an ordinary rebuild still enables it
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSMultiScreenUtilTest, DrawVirtualMirrorRebuildHdrGateTest001, TestSize.Level1)
+{
+    ASSERT_NE(virtualProcessor_, nullptr);
+    ASSERT_NE(paintFilterCanvas_, nullptr);
+    ASSERT_NE(screenParams_, nullptr);
+    screenParams_->SetHDRPresent(true);
+    ASSERT_TRUE(screenParams_->GetHDRPresent());
+    ASSERT_FALSE(paintFilterCanvas_->GetHdrOn());
+    ASSERT_FALSE(paintFilterCanvas_->GetHDREnabledVirtualScreen());
+    const auto prevDisplayMode = displayParams_->displayMode_;
+
+    // Record rebuild: SDR-only canvas, flagged as a multi-screen draw.
+    {
+        RSRenderThreadParams uniParam;
+        ArmWindowRecordCapture(*displayParams_);
+        ASSERT_TRUE(displayParams_->IsRecordSessionActive());
+        RSMultiScreenUtil::DrawVirtualMirrorRebuild(*displayDrawable_, *displayParams_, virtualProcessor_, uniParam);
+        EXPECT_FALSE(paintFilterCanvas_->GetHdrOn());
+        EXPECT_FALSE(paintFilterCanvas_->GetHDREnabledVirtualScreen());
+        EXPECT_TRUE(paintFilterCanvas_->IsOnMultipleScreen());
+    }
+
+    // Leave the record session so the ordinary arm of the HDR gate runs.
+    displayParams_->SetWindowRecordConfig({});
+    displayParams_->SetOnVirtualScreen(false);
+    displayParams_->displayMode_ = prevDisplayMode;
+    displayParams_->recordWhiteListIds_.clear();
+    displayParams_->mirrorSourceDrawable_.reset();
+    displayParams_->mirrorSourceDrawable_ = mirrorSourceDisplayNode_->GetRenderDrawable();
+    mirrorSourceDisplayParams_->SetShouldPaint(true);
+
+    {
+        RSRenderThreadParams uniParam;
+        uniParam.SetVirtualDirtyEnabled(false);
+        ASSERT_FALSE(displayParams_->IsRecordSessionActive());
+        RSMultiScreenUtil::DrawVirtualMirrorRebuild(*displayDrawable_, *displayParams_, virtualProcessor_, uniParam);
+        EXPECT_TRUE(paintFilterCanvas_->GetHdrOn());
+        EXPECT_TRUE(paintFilterCanvas_->GetHDREnabledVirtualScreen());
+    }
+
+    displayDrawable_->SetWindowRecordBBox(Drawing::RectI());
+    paintFilterCanvas_->SetHdrOn(false);
+    paintFilterCanvas_->SetHDREnabledVirtualScreen(false);
+    paintFilterCanvas_->SetOnMultipleScreen(false);
 }
 
 /**
@@ -1954,4 +2385,583 @@ HWTEST_F(RSMultiScreenUtilTest, GetMultiScreenParamsTest001, TestSize.Level1)
     RSMultiScreenUtil::GetMultiScreenParams(*displayParams_);
     EXPECT_EQ(screenDrawable_, nullptr);
 }
+
+/**
+ * @tc.name: ComputeGravityRectTest001
+ * @tc.desc: Invalid sizes return an empty rect, STRETCH fills the canvas, aspect-fit centers the content,
+ *           and top-left placement maps canvas (0,0) to a different buffer corner per rotation
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSMultiScreenUtilTest, ComputeGravityRectTest001, TestSize.Level1)
+{
+    // content size is the divisor: zero and negative values must not reach the float scale path
+    ExpectRect(RSMultiScreenUtil::ComputeGravityRect(800, 600, 0, 300, WindowRecordFit::ASPECT_FIT_CENTER), 0, 0, 0, 0);
+    ExpectRect(RSMultiScreenUtil::ComputeGravityRect(800, 600, 300, -1, WindowRecordFit::ASPECT_FIT_TOP_LEFT),
+        0, 0, 0, 0);
+    // canvas size is guarded here so every caller can rely on the returned rect
+    ExpectRect(RSMultiScreenUtil::ComputeGravityRect(-800, 600, 300, 300, WindowRecordFit::ASPECT_FIT_CENTER),
+        0, 0, 0, 0);
+    ExpectRect(RSMultiScreenUtil::ComputeGravityRect(800, -600, 300, 300, WindowRecordFit::ASPECT_FIT_CENTER),
+        0, 0, 0, 0);
+
+    // STRETCH has the same invalid-size guard, then fills the canvas independently of source aspect.
+    ExpectRect(RSMultiScreenUtil::ComputeGravityRect(800, 600, 0, 300, WindowRecordFit::STRETCH), 0, 0, 0, 0);
+    ExpectRect(RSMultiScreenUtil::ComputeGravityRect(800, 600, 500, 1000, WindowRecordFit::STRETCH),
+        0, 0, 800, 600);
+
+    // canvas 800x600, content 500x1000: scale 0.6 -> 300x600, centered horizontally; fit ignores rotation
+    ExpectRect(RSMultiScreenUtil::ComputeGravityRect(800, 600, 500, 1000, WindowRecordFit::ASPECT_FIT_CENTER),
+        250, 0, 550, 600);
+    // canvas 800x600, content 1000x500: scale 0.8 -> 800x400, centered vertically
+    ExpectRect(RSMultiScreenUtil::ComputeGravityRect(800, 600, 1000, 500, WindowRecordFit::ASPECT_FIT_CENTER),
+        0, 100, 800, 500);
+
+    // canvas 800x600, content 500x1000: scaled size 300x600; 0/90 and 180/270 coincide for this data set,
+    // but all four rotation arms must still execute.
+    ExpectRect(RSMultiScreenUtil::ComputeGravityRect(800, 600, 500, 1000, WindowRecordFit::ASPECT_FIT_TOP_LEFT),
+        0, 0, 300, 600);
+    ExpectRect(RSMultiScreenUtil::ComputeGravityRect(800, 600, 500, 1000, WindowRecordFit::ASPECT_FIT_TOP_LEFT,
+        ScreenRotation::ROTATION_90), 0, 0, 300, 600);
+    ExpectRect(RSMultiScreenUtil::ComputeGravityRect(800, 600, 500, 1000, WindowRecordFit::ASPECT_FIT_TOP_LEFT,
+        ScreenRotation::ROTATION_180), 500, 0, 800, 600);
+    ExpectRect(RSMultiScreenUtil::ComputeGravityRect(800, 600, 500, 1000, WindowRecordFit::ASPECT_FIT_TOP_LEFT,
+        ScreenRotation::ROTATION_270), 500, 0, 800, 600);
+
+    // canvas 800x600, content 1000x500: scaled size 800x400 (distinct shape keeps the same placement rules)
+    ExpectRect(RSMultiScreenUtil::ComputeGravityRect(800, 600, 1000, 500, WindowRecordFit::ASPECT_FIT_TOP_LEFT),
+        0, 0, 800, 400);
+}
+
+/**
+ * @tc.name: HandleWindowRecordScreenGateLadderTest001
+ * @tc.desc: Screen-level record gates skip before a buffer request only for their own condition, animation
+ *           freezes a contributing window until it settles while mute outranks the freeze, and only an
+ *           all-gates-open frame reaches the processor check
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSMultiScreenUtilTest, HandleWindowRecordScreenGateLadderTest001, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenParams_, nullptr);
+    ASSERT_NE(displayParams_, nullptr);
+    ASSERT_NE(displayNode_, nullptr);
+    ASSERT_NE(screenNode_, nullptr);
+    ASSERT_NE(mirrorSourceDisplayNode_, nullptr);
+    // The output display owns the record config; a distinct source drawable keeps the source
+    // paintability gate from being masked by the output gate.
+    auto sourceDrawable = mirrorSourceDisplayNode_->GetRenderDrawable();
+    auto bboxDrawable = recordSurfaceDrawable_;
+    ASSERT_NE(sourceDrawable, nullptr);
+    ASSERT_NE(sourceDrawable->GetRenderParams(), nullptr);
+    const bool prevShouldPaint = sourceDrawable->GetRenderParams()->GetShouldPaint();
+    const auto prevDisplayMode = displayParams_->displayMode_;
+
+    auto arm = [&]() {
+        screenParams_->logicalDisplayNodeDrawables_ = { displayNode_->GetRenderDrawable() };
+        screenDrawable_->SetDrawSkipType(DrawSkipType::NONE);
+        ArmWindowRecordDisplayGates(*displayParams_, sourceDrawable, bboxDrawable);
+    };
+    auto run = [&](std::shared_ptr<RSProcessor> processor = nullptr) {
+        RSMultiScreenUtil::HandleWindowRecordScreen(*screenDrawable_, *screenParams_, processor);
+    };
+
+    // Record ids without the virtual-screen flag are not an active session.
+    arm();
+    displayParams_->SetOnVirtualScreen(false);
+    EXPECT_FALSE(displayParams_->IsRecordSessionActive());
+    ASSERT_FALSE(displayParams_->GetRecordWhiteListIds().empty());
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+
+    // Two output displays are rejected before any display state or bbox cache is touched.
+    const Drawing::RectI ownerSentinel(1, 2, 3, 4);
+    const Drawing::RectI laterSentinel(11, 22, 33, 44);
+    arm();
+    displayDrawable_->SetWindowRecordBBox(ownerSentinel);
+    mirrorSourceDisplayDrawable_->SetWindowRecordBBox(laterSentinel);
+    screenParams_->logicalDisplayNodeDrawables_ =
+        { displayNode_->GetRenderDrawable(), mirrorSourceDisplayNode_->GetRenderDrawable() };
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+    EXPECT_EQ(displayDrawable_->GetWindowRecordBBox(), ownerSentinel);
+    EXPECT_EQ(mirrorSourceDisplayDrawable_->GetWindowRecordBBox(), laterSentinel);
+
+    // A null entry and a wrong-type entry are rejected independently before any downcast.
+    arm();
+    screenParams_->logicalDisplayNodeDrawables_ = { nullptr };
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+
+    arm();
+    screenParams_->logicalDisplayNodeDrawables_ = { screenNode_->GetRenderDrawable() };
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+
+    arm();
+    displayParams_->mirrorSourceDrawable_.reset();
+    ASSERT_TRUE(displayParams_->GetMirrorSourceDrawable().expired());
+    ASSERT_FALSE(displayParams_->GetRecordWhiteListIds().empty());
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+
+    // A source display that should not be painted skips before the processor gate.
+    arm();
+    sourceDrawable->GetRenderParams()->SetShouldPaint(false);
+    EXPECT_TRUE(displayParams_->GetShouldPaint());
+    EXPECT_FALSE(displayParams_->GetMirrorSourceDrawable().expired());
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+
+    // The output display has its own paintability gate, independent of the source.
+    arm();
+    displayParams_->SetShouldPaint(false);
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+
+    // A muted output bypasses source, whitelist and bbox gates, then reaches the processor check.
+    arm();
+    displayParams_->virtualScreenMuteStatus_ = true;
+    displayParams_->mirrorSourceDrawable_.reset();
+    displayParams_->recordWhiteListIds_.clear();
+    displayParams_->recordSurfaceDrawables_.clear();
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_ENGINE_NULL);
+    displayParams_->virtualScreenMuteStatus_ = false;
+
+    // Null source params are rejected independently of source paintability.
+    arm();
+    auto savedSourceParams = std::move(sourceDrawable->renderParams_);
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+    sourceDrawable->renderParams_ = std::move(savedSourceParams);
+
+    // A non-paintable configured surface skips before the processor gate.
+    arm();
+    displayParams_->recordSurfaceDrawables_.clear();
+    EXPECT_FALSE(displayParams_->GetMirrorSourceDrawable().expired());
+    EXPECT_TRUE(sourceDrawable->GetRenderParams()->GetShouldPaint());
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+
+    arm();
+    displayParams_->recordWhiteListIds_.clear();
+    ASSERT_FALSE(displayParams_->GetMirrorSourceDrawable().expired());
+    ASSERT_TRUE(displayParams_->GetRecordWhiteListIds().empty());
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+
+    // Every loop gate satisfied: execution reaches the processor gate.
+    arm();
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_ENGINE_NULL);
+    // A non-null but non-virtual processor is rejected distinctly from the missing processor.
+    arm();
+    run(std::make_shared<RSUniRenderProcessor>());
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::EXPAND_PROCESSOR_NULL);
+
+    // A contributing window that animates freezes the output after the content gates: the frame is
+    // skipped and no bbox is cached.
+    arm();
+    displayParams_->SetRecordSnapshot({ bboxDrawable }, { RECORD_SURFACE_NODE_ID }, true);
+    EXPECT_TRUE(displayParams_->IsRecordAnimationActive());
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+    EXPECT_EQ(displayDrawable_->GetWindowRecordBBox(), Drawing::RectI());
+
+    // Once the animation ends, the normal path resumes, publishes the valid bbox and only fails at
+    // the later processor gate.
+    arm();
+    displayParams_->SetRecordSnapshot({ bboxDrawable }, { RECORD_SURFACE_NODE_ID }, false);
+    EXPECT_FALSE(displayParams_->IsRecordAnimationActive());
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_ENGINE_NULL);
+    EXPECT_EQ(displayDrawable_->GetWindowRecordBBox(), Drawing::RectI(0, 0, 100, 100));
+
+    // The mute mask takes precedence over the animation freeze and still reaches the content path.
+    arm();
+    displayParams_->virtualScreenMuteStatus_ = true;
+    displayParams_->SetRecordSnapshot({ bboxDrawable }, { RECORD_SURFACE_NODE_ID }, true);
+    EXPECT_TRUE(displayParams_->IsRecordAnimationActive());
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_ENGINE_NULL);
+    displayParams_->virtualScreenMuteStatus_ = false;
+
+    displayParams_->recordWhiteListIds_.clear();
+    displayParams_->mirrorSourceDrawable_.reset();
+    displayParams_->SetWindowRecordConfig({});
+    displayParams_->SetOnVirtualScreen(false);
+    displayParams_->displayMode_ = prevDisplayMode;
+    screenParams_->logicalDisplayNodeDrawables_ = { displayNode_->GetRenderDrawable() };
+    displayDrawable_->SetWindowRecordBBox(Drawing::RectI());
+    mirrorSourceDisplayDrawable_->SetWindowRecordBBox(Drawing::RectI());
+    sourceDrawable->GetRenderParams()->SetShouldPaint(prevShouldPaint);
+}
+
+/**
+ * @tc.name: HandleWindowRecordScreenBBoxTest001
+ * @tc.desc: Screen-level record geometry merges only live windows with valid absDrawRect, shrinks when
+ *           a contributor disappears, and rejects empty or unrepresentable rects
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSMultiScreenUtilTest, HandleWindowRecordScreenBBoxTest001, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenParams_, nullptr);
+    ASSERT_NE(displayParams_, nullptr);
+    ASSERT_NE(displayDrawable_, nullptr);
+    ASSERT_NE(displayNode_, nullptr);
+    ASSERT_NE(mirrorSourceDisplayNode_, nullptr);
+    ASSERT_NE(mirrorSourceScreenNode_, nullptr);
+    ASSERT_NE(screenNode_, nullptr);
+
+    auto sourceDrawable = displayNode_->GetRenderDrawable();
+    constexpr NodeId FIRST_RECORD_SURFACE_ID = RECORD_SURFACE_NODE_ID + 100;
+    constexpr NodeId SECOND_RECORD_SURFACE_ID = RECORD_SURFACE_NODE_ID + 101;
+    constexpr NodeId OVERFLOW_RECORD_SURFACE_ID = RECORD_SURFACE_NODE_ID + 102;
+    auto firstNode = std::make_shared<RSSurfaceRenderNode>(FIRST_RECORD_SURFACE_ID);
+    auto secondNode = std::make_shared<RSSurfaceRenderNode>(SECOND_RECORD_SURFACE_ID);
+    auto overflowNode = std::make_shared<RSSurfaceRenderNode>(OVERFLOW_RECORD_SURFACE_ID);
+    auto firstDrawable = DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr(
+        RSSurfaceRenderNodeDrawable::OnGenerate(firstNode));
+    auto secondDrawable = DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr(
+        RSSurfaceRenderNodeDrawable::OnGenerate(secondNode));
+    auto overflowDrawable = DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr(
+        RSSurfaceRenderNodeDrawable::OnGenerate(overflowNode));
+    ASSERT_NE(sourceDrawable, nullptr);
+    ASSERT_NE(firstDrawable, nullptr);
+    ASSERT_NE(secondDrawable, nullptr);
+    ASSERT_NE(overflowDrawable, nullptr);
+    firstDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(FIRST_RECORD_SURFACE_ID);
+    secondDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(SECOND_RECORD_SURFACE_ID);
+    overflowDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(OVERFLOW_RECORD_SURFACE_ID);
+    firstDrawable->renderParams_->SetNodeType(RSRenderNodeType::SURFACE_NODE);
+    secondDrawable->renderParams_->SetNodeType(RSRenderNodeType::SURFACE_NODE);
+    overflowDrawable->renderParams_->SetNodeType(RSRenderNodeType::SURFACE_NODE);
+    ASSERT_NE(sourceDrawable->GetRenderParams(), nullptr);
+    ASSERT_NE(firstDrawable->GetRenderParams(), nullptr);
+    ASSERT_NE(secondDrawable->GetRenderParams(), nullptr);
+    ASSERT_NE(overflowDrawable->GetRenderParams(), nullptr);
+    auto& firstParams = static_cast<RSSurfaceRenderParams&>(*firstDrawable->GetRenderParams());
+    auto& secondParams = static_cast<RSSurfaceRenderParams&>(*secondDrawable->GetRenderParams());
+    auto& overflowParams = static_cast<RSSurfaceRenderParams&>(*overflowDrawable->GetRenderParams());
+    const bool prevShouldPaint = sourceDrawable->GetRenderParams()->GetShouldPaint();
+    const RectI prevFirstDrawRect = firstParams.GetAbsDrawRect();
+    const RectI prevSecondDrawRect = secondParams.GetAbsDrawRect();
+    const RectI prevOverflowDrawRect = overflowParams.GetAbsDrawRect();
+    const auto prevDisplayMode = displayParams_->displayMode_;
+
+    auto arm = [&]() {
+        screenParams_->logicalDisplayNodeDrawables_ = { displayNode_->GetRenderDrawable() };
+        screenDrawable_->SetDrawSkipType(DrawSkipType::NONE);
+        ArmWindowRecordDisplayGates(*displayParams_, sourceDrawable, firstDrawable);
+    };
+    auto run = [&]() { RSMultiScreenUtil::HandleWindowRecordScreen(*screenDrawable_, *screenParams_, nullptr); };
+
+    // An empty main-window drawable snapshot is rejected before bbox consumption.
+    arm();
+    displayParams_->recordSurfaceDrawables_.clear();
+    ASSERT_FALSE(displayParams_->GetRecordWhiteListIds().empty());
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+
+    // A zero-area sole contributor yields no bbox from its absDrawRect.
+    arm();
+    firstParams.SetAbsDrawRect({ 0, 0, 0, 0 });
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+
+    // Two live windows merge their absDrawRect geometry.
+    arm();
+    firstParams.SetAbsDrawRect({ 10, 20, 100, 200 });
+    secondParams.SetAbsDrawRect({ 50, 60, 200, 160 });
+    displayParams_->recordSurfaceDrawables_ = { firstDrawable, secondDrawable };
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_ENGINE_NULL);
+    EXPECT_EQ(displayDrawable_->GetWindowRecordBBox(), Drawing::RectI(10, 20, 200, 200));
+
+    // Removing the first contributor shrinks the same frame's bbox to the remaining window.
+    displayParams_->recordSurfaceDrawables_ = { RSRenderNodeDrawableAdapter::WeakPtr(), secondDrawable };
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_ENGINE_NULL);
+    EXPECT_EQ(displayDrawable_->GetWindowRecordBBox(), Drawing::RectI(50, 60, 200, 160));
+
+    // Params-less and expired drawables are ignored with a live contributor, but all invalid
+    // contributors fail closed instead of reusing another window's previous bbox.
+    auto savedSecondParams = std::move(secondDrawable->renderParams_);
+    displayParams_->recordSurfaceDrawables_ = {
+        RSRenderNodeDrawableAdapter::WeakPtr(), secondDrawable, firstDrawable };
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_ENGINE_NULL);
+    EXPECT_EQ(displayDrawable_->GetWindowRecordBBox(), Drawing::RectI(10, 20, 100, 200));
+    displayParams_->recordSurfaceDrawables_ = { RSRenderNodeDrawableAdapter::WeakPtr(), secondDrawable };
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+    secondDrawable->renderParams_ = std::move(savedSecondParams);
+
+    // A contributor whose right/bottom edge overflows int32 is excluded while the ordinary valid
+    // rect still owns the bbox.
+    arm();
+    firstParams.SetAbsDrawRect({ 100, 100, 200, 200 });
+    constexpr int32_t NEAR_INT32_MAX = 0x7FFFFF00;
+    constexpr int32_t OVERFLOW_SIZE = 0x400;
+    overflowParams.SetAbsDrawRect({ NEAR_INT32_MAX, NEAR_INT32_MAX, OVERFLOW_SIZE, OVERFLOW_SIZE });
+    ASSERT_FALSE(overflowParams.GetAbsDrawRect().IsEmpty());
+    displayParams_->recordSurfaceDrawables_ = { firstDrawable, overflowDrawable };
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_ENGINE_NULL);
+    EXPECT_EQ(displayDrawable_->GetWindowRecordBBox(), Drawing::RectI(100, 100, 200, 200));
+
+    // No representable contributor clears the previously cached bbox and skips the frame.
+    firstParams.SetAbsDrawRect({ 0, 0, 0, 0 });
+    run();
+    EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::SKIP_FRAME);
+    EXPECT_EQ(displayDrawable_->GetWindowRecordBBox(), Drawing::RectI());
+
+    displayParams_->recordSurfaceDrawables_.clear();
+    displayParams_->recordWhiteListIds_.clear();
+    displayParams_->mirrorSourceDrawable_.reset();
+    displayParams_->SetWindowRecordConfig({});
+    displayParams_->SetOnVirtualScreen(false);
+    displayParams_->displayMode_ = prevDisplayMode;
+    screenParams_->logicalDisplayNodeDrawables_ = { displayNode_->GetRenderDrawable() };
+    displayDrawable_->SetWindowRecordBBox(Drawing::RectI());
+    sourceDrawable->GetRenderParams()->SetShouldPaint(prevShouldPaint);
+    firstParams.SetAbsDrawRect(prevFirstDrawRect);
+    secondParams.SetAbsDrawRect(prevSecondDrawRect);
+    overflowParams.SetAbsDrawRect(prevOverflowDrawRect);
+}
+
+/**
+ * @tc.name: HandleMirrorDisplayRecordGatesAndRotationTest001
+ * @tc.desc: Display-level record early returns keep the save stack, capture param and filter lists untouched;
+ *           a passing frame latches first-time/source-change rotation and follows same-source rotation changes
+ *           only under the output canvas-rotation flag
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSMultiScreenUtilTest, HandleMirrorDisplayRecordGatesAndRotationTest001, TestSize.Level1)
+{
+    ASSERT_NE(displayDrawable_, nullptr);
+    ASSERT_NE(displayParams_, nullptr);
+    ASSERT_NE(displayNode_, nullptr);
+    ASSERT_NE(screenNode_, nullptr);
+    ASSERT_NE(mirrorSourceDisplayNode_, nullptr);
+    ASSERT_NE(mirrorSourceDisplayDrawable_, nullptr);
+    ASSERT_NE(virtualProcessor_, nullptr);
+    ASSERT_NE(paintFilterCanvas_, nullptr);
+
+    auto sourceDrawable = std::static_pointer_cast<RSRenderNodeDrawable>(
+        mirrorSourceDisplayNode_->GetRenderDrawable());
+    ASSERT_NE(sourceDrawable, nullptr);
+    ASSERT_NE(sourceDrawable->GetRenderParams(), nullptr);
+    const bool prevShouldPaint = sourceDrawable->GetRenderParams()->GetShouldPaint();
+    const auto prevOriginRotation = displayDrawable_->GetOriginScreenRotation();
+    const auto prevDisplayMode = displayParams_->displayMode_;
+    ScopedCaptureParam captureParamRestorer;
+
+    const uint32_t saveCount = paintFilterCanvas_->GetSaveCount();
+    const bool prevWindowRecordFlag = RSUniRenderThread::GetCaptureParam().isWindowRecord_;
+    const auto prevWhiteList = RSUniRenderThread::Instance().GetWhiteList();
+    auto expectNoSideEffect = [&]() {
+        EXPECT_EQ(paintFilterCanvas_->GetSaveCount(), saveCount);
+        EXPECT_EQ(RSUniRenderThread::GetCaptureParam().isWindowRecord_, prevWindowRecordFlag);
+        EXPECT_EQ(RSUniRenderThread::Instance().GetWhiteList(), prevWhiteList);
+        EXPECT_TRUE(RSUniRenderThread::GetCaptureParam().isSnapshot_);
+    };
+    auto arm = [&]() {
+        virtualProcessor_->canvas_ = paintFilterCanvas_;
+        ArmWindowRecordCapture(*displayParams_);
+        RSUniRenderThread::GetCaptureParam().isSnapshot_ = true;
+    };
+    auto run = [&]() {
+        RSMultiScreenUtil::HandleMirrorDisplay(*displayDrawable_, *displayParams_, virtualProcessor_);
+    };
+
+    // A record session with a non-virtual processor is rejected before any capture or canvas state.
+    arm();
+    RSMultiScreenUtil::HandleMirrorDisplay(*displayDrawable_, *displayParams_,
+        std::make_shared<RSUniRenderProcessor>());
+    EXPECT_EQ(displayDrawable_->GetDrawSkipType(), DrawSkipType::EXPAND_PROCESSOR_NULL);
+    expectNoSideEffect();
+
+    // null canvas: return before any capture or canvas state is touched.
+    arm();
+    virtualProcessor_->canvas_ = nullptr;
+    run();
+    expectNoSideEffect();
+
+    // Empty record whitelist with a live, paintable source.
+    arm();
+    displayParams_->recordWhiteListIds_.clear();
+    ASSERT_TRUE(displayParams_->GetRecordWhiteListIds().empty());
+    ASSERT_FALSE(displayParams_->GetMirrorSourceDrawable().expired());
+    run();
+    expectNoSideEffect();
+
+    // Published source relation missing.
+    arm();
+    displayParams_->mirrorSourceDrawable_.reset();
+    ASSERT_TRUE(displayParams_->GetMirrorSourceDrawable().expired());
+    ASSERT_FALSE(displayParams_->GetRecordWhiteListIds().empty());
+    run();
+    expectNoSideEffect();
+
+    // Source is a logical display but not paintable.
+    arm();
+    ASSERT_TRUE(sourceDrawable->ShouldPaint());
+    sourceDrawable->GetRenderParams()->SetShouldPaint(false);
+    ASSERT_FALSE(sourceDrawable->ShouldPaint());
+    run();
+    expectNoSideEffect();
+
+    // No cached or recomputable geometry: must fail before capture.
+    arm();
+    displayDrawable_->SetWindowRecordBBox(Drawing::RectI());
+    displayParams_->recordSurfaceDrawables_.clear();
+    run();
+    expectNoSideEffect();
+
+    // A passing frame latches the first-time source rotation.
+    mirrorSourceDisplayParams_->SetScreenRotation(ScreenRotation::ROTATION_0);
+    arm();
+    ASSERT_TRUE(displayParams_->IsRecordSessionActive());
+    run();
+    EXPECT_EQ(displayDrawable_->GetOriginScreenRotation(), ScreenRotation::ROTATION_0);
+
+    // Without the output canvas-rotation flag the latched origin stays fixed on rotation changes.
+    mirrorSourceDisplayParams_->SetScreenRotation(ScreenRotation::ROTATION_90);
+    arm();
+    run();
+    EXPECT_EQ(displayDrawable_->GetOriginScreenRotation(), ScreenRotation::ROTATION_0);
+
+    // Switching source re-latches the origin. B's correction must not be combined with A's origin.
+    constexpr NodeId SOURCE_SCREEN_NODE_ID_B = MIRROR_SOURCE_DISPLAY_NODE_ID + 1;
+    constexpr NodeId SOURCE_DISPLAY_NODE_ID_B = SOURCE_SCREEN_NODE_ID_B + 1;
+    RSDisplayNodeConfig sourceConfigB;
+    sourceConfigB.screenId = SCREEN_ID + 1;
+    auto sourceScreenNodeB = std::make_shared<RSScreenRenderNode>(SOURCE_SCREEN_NODE_ID_B, SCREEN_ID + 1);
+    auto sourceDisplayNodeB =
+        std::make_shared<RSLogicalDisplayRenderNode>(SOURCE_DISPLAY_NODE_ID_B, sourceConfigB);
+    sourceScreenNodeB->InitRenderParams();
+    sourceDisplayNodeB->InitRenderParams();
+    ASSERT_NE(sourceDisplayNodeB->GetRenderDrawable(), nullptr);
+    ASSERT_NE(sourceScreenNodeB->GetRenderDrawable(), nullptr);
+    auto sourceDrawableB =
+        std::static_pointer_cast<RSRenderNodeDrawable>(sourceDisplayNodeB->GetRenderDrawable());
+    auto sourceParamsB = static_cast<RSLogicalDisplayRenderParams*>(sourceDrawableB->GetRenderParams().get());
+    auto sourceScreenParamsB =
+        static_cast<RSScreenRenderParams*>(sourceScreenNodeB->GetRenderDrawable()->GetRenderParams().get());
+    ASSERT_NE(sourceParamsB, nullptr);
+    ASSERT_NE(sourceScreenParamsB, nullptr);
+    sourceParamsB->renderNodeType_ = sourceDisplayNodeB->GetType();
+    sourceParamsB->SetAncestorScreenDrawable(sourceScreenNodeB->GetRenderDrawable());
+    sourceParamsB->SetScreenRotation(ScreenRotation::ROTATION_90);
+    sourceParamsB->SetShouldPaint(true);
+    sourceScreenParamsB->renderNodeType_ = sourceScreenNodeB->GetType();
+    sourceScreenParamsB->screenProperty_.Set<ScreenPropertyType::CORRECTION>(
+        static_cast<uint32_t>(ScreenRotation::ROTATION_90));
+    arm();
+    displayParams_->mirrorSourceDrawable_ = sourceDisplayNodeB->GetRenderDrawable();
+    run();
+    EXPECT_EQ(displayDrawable_->GetOriginScreenRotation(), ScreenRotation::ROTATION_90);
+
+    // With the canvas-rotation flag the origin re-latches every frame through the quadrants.
+    screenParams_->screenProperty_.Set<ScreenPropertyType::CANVAS_ROTATION>(true);
+    mirrorSourceDisplayParams_->SetScreenRotation(ScreenRotation::ROTATION_90);
+    arm();
+    run();
+    EXPECT_EQ(displayDrawable_->GetOriginScreenRotation(), ScreenRotation::ROTATION_90);
+
+    mirrorSourceDisplayParams_->SetScreenRotation(ScreenRotation::ROTATION_180);
+    arm();
+    run();
+    EXPECT_EQ(displayDrawable_->GetOriginScreenRotation(), ScreenRotation::ROTATION_180);
+
+    mirrorSourceDisplayParams_->SetScreenRotation(ScreenRotation::ROTATION_270);
+    arm();
+    run();
+    EXPECT_EQ(displayDrawable_->GetOriginScreenRotation(), ScreenRotation::ROTATION_270);
+    screenParams_->screenProperty_.Set<ScreenPropertyType::CANVAS_ROTATION>(false);
+
+    // An empty cached bbox fails closed instead of being recomputed again in the display layer.
+    auto recordSource = mirrorSourceDisplayNode_->GetRenderDrawable();
+    ASSERT_NE(recordSource, nullptr);
+    ASSERT_NE(recordSource->GetRenderParams(), nullptr);
+    displayDrawable_->SetOriginScreenRotation(ScreenRotation::ROTATION_0);
+    mirrorSourceDisplayParams_->SetScreenRotation(ScreenRotation::ROTATION_0);
+    displayDrawable_->SetWindowRecordBBox(Drawing::RectI());
+    displayParams_->recordSurfaceDrawables_ = { recordSource };
+    displayParams_->recordWhiteListIds_ = { RECORD_SURFACE_NODE_ID };
+    virtualProcessor_->canvas_ = paintFilterCanvas_;
+    EXPECT_FALSE(RSMultiScreenUtil::DrawWindowRecordContent(*displayDrawable_, *displayParams_, *virtualProcessor_,
+        *sourceDrawable, *mirrorSourceDisplayParams_, *screenParams_));
+    virtualProcessor_->surfaceFrames_.clear();
+
+    displayDrawable_->SetOriginScreenRotation(prevOriginRotation);
+    displayDrawable_->curCanvas_ = paintFilterCanvas_.get();
+    displayDrawable_->SetWindowRecordBBox(Drawing::RectI());
+    displayParams_->recordSurfaceDrawables_.clear();
+    displayParams_->recordWhiteListIds_.clear();
+    displayParams_->mirrorSourceDrawable_.reset();
+    displayParams_->SetWindowRecordConfig({});
+    displayParams_->SetOnVirtualScreen(false);
+    displayParams_->displayMode_ = prevDisplayMode;
+    sourceDrawable->GetRenderParams()->SetShouldPaint(prevShouldPaint);
+    mirrorSourceDisplayParams_->SetScreenRotation(ScreenRotation::ROTATION_0);
+}
+
+/**
+ * @tc.name: DrawWindowRecordContentRenderFitTest001
+ * @tc.desc: Record capture reads the fit generated into the params: ASPECT_FIT_CENTER centers the content in the
+ *           output while the default top-left fit pins it
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSMultiScreenUtilTest, DrawWindowRecordContentRenderFitTest001, TestSize.Level1)
+{
+    ASSERT_NE(displayDrawable_, nullptr);
+    ASSERT_NE(displayParams_, nullptr);
+    ASSERT_NE(mirrorSourceDisplayParams_, nullptr);
+    ASSERT_NE(screenParams_, nullptr);
+    ASSERT_NE(virtualProcessor_, nullptr);
+    auto sourceDrawable = std::static_pointer_cast<RSRenderNodeDrawable>(
+        mirrorSourceDisplayNode_->GetRenderDrawable());
+    ASSERT_NE(sourceDrawable, nullptr);
+
+    ArmWindowRecordCapture(*displayParams_);
+    // Half-height content makes the two fits place it differently in the square output.
+    displayDrawable_->SetWindowRecordBBox(Drawing::RectI(0, 0, 100, 50));
+    auto expectFitRect = [&](WindowRecordFit fit, int32_t expectTop) {
+        displayParams_->SetWindowRecordConfig({ .renderFit = fit, .surfaceNodeIds = { RECORD_SURFACE_NODE_ID } });
+        auto surface = PushScreenInfoSurface(*virtualProcessor_);
+        ASSERT_NE(surface, nullptr);
+        ASSERT_TRUE(RSMultiScreenUtil::DrawWindowRecordContent(*displayDrawable_, *displayParams_,
+            *virtualProcessor_, *sourceDrawable, *mirrorSourceDisplayParams_, *screenParams_));
+        Rect currentRect = { -1, -1, -1, -1 };
+        Rect originalRect = { -1, -1, -1, -1 };
+        float angle = -1.0f;
+        ASSERT_EQ(surface->GetScreenInfo(currentRect, originalRect, angle), GSERROR_OK);
+        EXPECT_EQ(currentRect.x, 0);
+        EXPECT_EQ(currentRect.y, expectTop);
+        EXPECT_EQ(currentRect.w, 100);
+        EXPECT_EQ(currentRect.h, 50);
+        EXPECT_EQ(originalRect.w, 100);
+        EXPECT_EQ(originalRect.h, 50);
+        virtualProcessor_->surfaceFrames_.clear();
+    };
+    expectFitRect(WindowRecordFit::ASPECT_FIT_CENTER, 25);
+    expectFitRect(WindowRecordFit::ASPECT_FIT_TOP_LEFT, 0);
+
+    // Capture failure aborts the content draw and restores the canvas save count.
+    const auto saveCount = paintFilterCanvas_->GetSaveCount();
+    displayParams_->recordWhiteListIds_.clear();
+    EXPECT_FALSE(RSMultiScreenUtil::DrawWindowRecordContent(*displayDrawable_, *displayParams_, *virtualProcessor_,
+        *sourceDrawable, *mirrorSourceDisplayParams_, *screenParams_));
+    EXPECT_EQ(paintFilterCanvas_->GetSaveCount(), saveCount);
+    displayParams_->recordWhiteListIds_ = { RECORD_SURFACE_NODE_ID };
+}
+
 } // namespace OHOS::Rosen

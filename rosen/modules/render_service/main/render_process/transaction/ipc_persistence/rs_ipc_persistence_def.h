@@ -23,6 +23,7 @@
 #include <unordered_map>
 
 #include <parcel.h>
+#include "errors.h"
 #include "render_process/transaction/zidl/rs_iservice_to_render_connection_ipc_interface_code.h"
 
 namespace OHOS {
@@ -35,7 +36,6 @@ enum class FanoutPolicy : uint32_t {
 
 namespace Detail {
 constexpr uint32_t MAX_PERSIST_MAP_SIZE = 100;
-constexpr int32_t REPLY_RESULT_PENDING = -1;
 } // namespace Detail
 
 class RSRenderPipelineAgent;
@@ -43,6 +43,23 @@ class RSIpcTransferBase;
 
 using IpcPersistenceMap =
     std::unordered_map<RSIServiceToRenderConnectionInterfaceCode, std::shared_ptr<RSIpcTransferBase>>;
+
+class RSIpcReplyBase {
+public:
+    virtual ~RSIpcReplyBase() = default;
+    virtual int32_t GetResult() const = 0;
+
+    virtual bool Marshalling(Parcel& parcel) const = 0;
+    virtual bool Unmarshalling(Parcel& parcel) = 0;
+
+    RSIpcReplyBase(const RSIpcReplyBase&) = delete;
+    RSIpcReplyBase& operator=(const RSIpcReplyBase&) = delete;
+    RSIpcReplyBase(RSIpcReplyBase&&) = delete;
+    RSIpcReplyBase& operator=(RSIpcReplyBase&&) = delete;
+
+protected:
+    RSIpcReplyBase() = default;
+};
 
 class RSIpcTransferBase {
 public:
@@ -53,7 +70,8 @@ public:
     virtual bool IsPersistent() const = 0; // true: persist and replay on render process restart
     virtual bool IsSync() const = 0; // true: sync IPC, reply marshalled back to proxy
     virtual FanoutPolicy GetFanoutPolicy() const = 0; // fanout aggregation rule across render processes
-    virtual int32_t GetReplyResult() const { return Detail::REPLY_RESULT_PENDING; }
+    virtual std::shared_ptr<RSIpcReplyBase> GetReply() const = 0;
+    virtual int32_t ExtractResult() const = 0;
 
     virtual void Persist(IpcPersistenceMap& map, std::mutex& mutex) = 0;
     virtual void ClearPid(pid_t pid) = 0;
@@ -63,8 +81,6 @@ public:
     virtual bool ProxyMarshalling(Parcel& parcel) const = 0;
     virtual bool StubMarshalling(Parcel& parcel) const = 0;
     virtual bool ProxyUnmarshalling(Parcel& parcel) = 0;
-
-    virtual std::shared_ptr<RSIpcTransferBase> CopyTransfer() const = 0;
 
     RSIpcTransferBase(const RSIpcTransferBase&) = delete;
     RSIpcTransferBase& operator=(const RSIpcTransferBase&) = delete;
@@ -99,12 +115,9 @@ protected:
 };
 
 template<typename Derived>
-class RSIpcPersistenceReplyBase {
+class RSIpcPersistenceReplyBase : public RSIpcReplyBase {
 public:
-    virtual ~RSIpcPersistenceReplyBase() = default;
-
-    virtual bool Marshalling(Parcel& parcel) const = 0;
-    virtual bool Unmarshalling(Parcel& parcel) = 0;
+    ~RSIpcPersistenceReplyBase() override = default;
 
     RSIpcPersistenceReplyBase(const RSIpcPersistenceReplyBase&) = delete;
     RSIpcPersistenceReplyBase& operator=(const RSIpcPersistenceReplyBase&) = delete;
@@ -117,6 +130,12 @@ protected:
 
 class RSIpcEmptyReply final : public RSIpcPersistenceReplyBase<RSIpcEmptyReply> {
 public:
+    RSIpcEmptyReply() = default;
+    static std::shared_ptr<RSIpcEmptyReply> CreateForUnmarshalling()
+    {
+        return std::make_shared<RSIpcEmptyReply>();
+    }
+    int32_t GetResult() const override { return ERR_OK; }
     bool Marshalling(Parcel& parcel) const override
     {
         (void)parcel;
@@ -129,6 +148,7 @@ public:
     }
 };
 
+namespace Detail {
 template<RSIServiceToRenderConnectionInterfaceCode TypeId, typename TransferClass>
 class RSIpcPersistentTransferRegister;
 
@@ -137,15 +157,22 @@ struct TransferRegistrationChecker {
     static constexpr bool Check = TransferClass::registered_;
     static const RSIpcPersistentTransferRegister<TransferClass::TypeId, TransferClass> registrar;
 };
+} // namespace Detail
 
 template<typename Derived, typename InputData, typename ReplyData>
 class RSIpcTransferCRTP : public RSIpcTransferBase {
 public:
     RSIpcTransferCRTP()
     {
-        static_assert(TransferRegistrationChecker<Derived>::Check,
+        static_assert(Detail::TransferRegistrationChecker<Derived>::Check,
             "Transfer must declare static bool registered_ (required by RSIpcPersistentTransferRegister)");
-        [[maybe_unused]] auto* reg = &TransferRegistrationChecker<Derived>::registrar;
+        [[maybe_unused]] auto* reg = &Detail::TransferRegistrationChecker<Derived>::registrar;
+    }
+
+    std::shared_ptr<RSIpcReplyBase> GetReply() const override
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return replyData_;
     }
 
     bool StubMarshalling(Parcel& parcel) const override
@@ -161,7 +188,7 @@ public:
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!replyData_) {
-            replyData_ = std::make_shared<ReplyData>();
+            replyData_ = ReplyData::CreateForUnmarshalling();
         }
         return replyData_->Unmarshalling(parcel);
     }

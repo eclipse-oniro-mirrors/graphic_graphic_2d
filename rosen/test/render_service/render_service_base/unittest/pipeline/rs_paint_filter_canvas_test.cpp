@@ -17,6 +17,7 @@
 
 #include "pipeline/rs_paint_filter_canvas.h"
 #include "render/rs_filter.h"
+#include "effect/particle_effect.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -1232,6 +1233,29 @@ HWTEST_F(RSPaintFilterCanvasTest, ConvertToTypeTest, TestSize.Level1)
     colorType = Drawing::ColorType::COLORTYPE_RGBA_1010102;
     paintFilterCanvas->ConvertToType(colorType, alphaType, colorSpace);
     EXPECT_NE(paintFilterCanvas->surface_, nullptr);
+}
+
+/**
+ * @tc.name: ConvertToTypeSkipColorSpaceConversionTest
+ * @tc.desc: Test ConvertToType with skip color space conversion on and off. The dropped color space only
+ *           affects the surface created inside ConvertToType, the caller's color space stays untouched.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSPaintFilterCanvasTest, ConvertToTypeSkipColorSpaceConversionTest, TestSize.Level1)
+{
+    constexpr int32_t canvasSize = 100;
+    auto colorSpace = Drawing::ColorSpace::CreateSRGB();
+    for (bool skipColorSpaceConversion : { false, true }) {
+        auto surface = Drawing::Surface::MakeRasterN32Premul(canvasSize, canvasSize);
+        ASSERT_NE(surface, nullptr);
+        RSPaintFilterCanvas canvas(surface.get());
+        canvas.SetCanvasReplacable(true);
+        canvas.SetSkipColorSpaceConversion(skipColorSpaceConversion);
+        canvas.ConvertToType(Drawing::ColorType::COLORTYPE_RGBA_F16, Drawing::ALPHATYPE_PREMUL, colorSpace);
+        ASSERT_NE(canvas.GetSurface(), nullptr);
+        EXPECT_NE(colorSpace, nullptr);
+    }
 }
 
 /**
@@ -2859,6 +2883,48 @@ HWTEST_F(RSPaintFilterCanvasTest, SetSkipColorSpaceConversionTest, TestSize.Leve
     RSPaintFilterCanvas canvas(&drawingCanvas);
     canvas.SetSkipColorSpaceConversion(true);
     EXPECT_EQ(canvas.GetSkipColorSpaceConversion(), true);
+}
+
+/**
+ * @tc.name: DrawParticleTest
+ * @tc.desc: Test RSPaintFilterCanvasBase::DrawParticle forwarding to canvas_
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPaintFilterCanvasTest, DrawParticleTest, TestSize.Level1)
+{
+    auto particle = std::make_shared<Drawing::ParticleEffect>();
+    paintFilterCanvas_->DrawParticle(particle);
+    EXPECT_TRUE(paintFilterCanvas_);
+    // nullptr particle should not crash; forwarding still completes
+    paintFilterCanvas_->DrawParticle(nullptr);
+    EXPECT_TRUE(paintFilterCanvas_);
+}
+
+/**
+ * @tc.name: GetColorPickedFractionTest
+ * @tc.desc: Cover GetColorPickedFraction / IsColorPickedReady for both the empty env stack and a
+ *           color-picked canvas.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPaintFilterCanvasTest, GetColorPickedFractionTest, TestSize.Level1)
+{
+    Drawing::Canvas canvas;
+    RSPaintFilterCanvas paintFilterCanvas(&canvas);
+    // the constructor pre-pushes one default env (fractionColor_ = 0, not ready)
+    EXPECT_EQ(paintFilterCanvas.GetColorPickedFraction(), 0.0f);
+    EXPECT_FALSE(paintFilterCanvas.IsColorPickedReady());
+
+    // explicity emptied env stack: both helpers takes the early-return branch
+    paintFilterCanvas.envStack_.pop();
+    EXPECT_EQ(paintFilterCanvas.GetColorPickedFraction(), -1.0f);
+    EXPECT_FALSE(paintFilterCanvas.IsColorPickedReady());
+
+    RSPaintFilterCanvas::Env env = { RSColor(), nullptr, nullptr, nullptr, false };
+    paintFilterCanvas.envStack_.push(env);
+    paintFilterCanvas.envStack_.top().fractionColor_ = 0x00000080;
+    paintFilterCanvas.envStack_.top().fractionColorReady_ = true;
+    EXPECT_NEAR(paintFilterCanvas.GetColorPickedFraction(), 128.f / 255.f, 1e-6f);
+    EXPECT_TRUE(paintFilterCanvas.IsColorPickedReady());
 }
 
 } // namespace Rosen

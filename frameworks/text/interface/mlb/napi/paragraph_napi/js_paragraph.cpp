@@ -14,11 +14,13 @@
  */
 
 #include "js_paragraph.h"
+#include <cinttypes>
 #include <cmath>
 #include "canvas_napi/js_canvas.h"
 #include "draw/canvas.h"
 #include "napi_async_work.h"
 #include "napi_common.h"
+#include "napi_type_tags.h"
 #include "paragraph_builder_napi/js_paragraph_builder.h"
 #include "path_napi/js_path.h"
 #include "recording/recording_canvas.h"
@@ -70,9 +72,9 @@ NapiTextResult ParseRangeAndEncodingFromJs(napi_env env, napi_value rangeObj,
         return NapiTextResult::Invalid("Invalid params.");
     }
 
-    // Business logic validation
+    // start and end are size_t: an inverted or empty range is the only invalid shape left here.
     if (params.start >= params.end) {
-        TEXT_LOGE("Invalid range: start >= end");
+        TEXT_LOGE("Invalid range: start %{public}zu, end %{public}zu", params.start, params.end);
         return NapiTextResult::Error(MLB::ERROR_INVALID_PARAM, "Invalid parameters");
     }
 
@@ -158,8 +160,8 @@ napi_value JsParagraph::Constructor(napi_env env, napi_callback_info info)
         return nullptr;
     }
 
-    status = napi_wrap(env, jsThis, jsParagraph,
-        JsParagraph::Destructor, nullptr, nullptr);
+    status = napi_wrap_s(env, jsThis, jsParagraph,
+        JsParagraph::Destructor, nullptr, &NapiTypeTag::kParagraph, nullptr);
     if (status != napi_ok) {
         delete jsParagraph;
         TEXT_LOGE("Failed to wrap paragraph, ret %{public}d", status);
@@ -221,7 +223,7 @@ void JsParagraph::Destructor(napi_env env, void *nativeObject, void *finalize)
 
 napi_value JsParagraph::Layout(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnLayout(env, info) : nullptr;
 }
 
@@ -250,7 +252,7 @@ napi_value JsParagraph::OnLayout(napi_env env, napi_callback_info info)
 
 napi_value JsParagraph::Paint(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnPaint(env, info) : nullptr;
 }
 
@@ -288,7 +290,7 @@ napi_value JsParagraph::OnPaint(napi_env env, napi_callback_info info)
 
 napi_value JsParagraph::PaintOnPath(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnPaintOnPath(env, info) : nullptr;
 }
 
@@ -323,7 +325,7 @@ napi_value JsParagraph::OnPaintOnPath(napi_env env, napi_callback_info info)
 
 napi_value JsParagraph::GetMaxWidth(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetMaxWidth(env, info) : nullptr;
 }
 
@@ -339,7 +341,7 @@ napi_value JsParagraph::OnGetMaxWidth(napi_env env, napi_callback_info info)
 
 napi_value JsParagraph::GetHeight(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetHeight(env, info) : nullptr;
 }
 
@@ -355,7 +357,7 @@ napi_value JsParagraph::OnGetHeight(napi_env env, napi_callback_info info)
 
 napi_value JsParagraph::GetLongestLine(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetLongestLine(env, info) : nullptr;
 }
 
@@ -371,7 +373,7 @@ napi_value JsParagraph::OnGetLongestLine(napi_env env, napi_callback_info info)
 
 napi_value JsParagraph::GetLongestLineWithIndent(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetLongestLineWithIndent(env, info) : nullptr;
 }
 
@@ -387,7 +389,7 @@ napi_value JsParagraph::OnGetLongestLineWithIndent(napi_env env, napi_callback_i
 
 napi_value JsParagraph::GetMinIntrinsicWidth(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetMinIntrinsicWidth(env, info) : nullptr;
 }
 
@@ -403,7 +405,7 @@ napi_value JsParagraph::OnGetMinIntrinsicWidth(napi_env env, napi_callback_info 
 
 napi_value JsParagraph::GetMaxIntrinsicWidth(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetMaxIntrinsicWidth(env, info) : nullptr;
 }
 
@@ -419,7 +421,7 @@ napi_value JsParagraph::OnGetMaxIntrinsicWidth(napi_env env, napi_callback_info 
 
 napi_value JsParagraph::GetAlphabeticBaseline(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetAlphabeticBaseline(env, info) : nullptr;
 }
 
@@ -435,7 +437,7 @@ napi_value JsParagraph::OnGetAlphabeticBaseline(napi_env env, napi_callback_info
 
 napi_value JsParagraph::GetIdeographicBaseline(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetIdeographicBaseline(env, info) : nullptr;
 }
 
@@ -451,9 +453,62 @@ napi_value JsParagraph::OnGetIdeographicBaseline(napi_env env, napi_callback_inf
 
 napi_value JsParagraph::GetRectsForRange(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetRectsForRange(env, info) : nullptr;
 }
+
+namespace {
+// The binding distinguishes a wrong argument count (throws 401, as before) from unusable
+// parameters (returns undefined, as before): XTS pins both behaviours.
+enum class RectsParseResult {
+    OK,
+    BAD_ARG_COUNT,
+    BAD_PARAMS,
+};
+
+struct RectsForRangeParams {
+    size_t start = 0;
+    size_t end = 0;
+    TextRectWidthStyle wstyle = TextRectWidthStyle::TIGHT;
+    TextRectHeightStyle hstyle = TextRectHeightStyle::TIGHT;
+};
+
+RectsParseResult ParseRectsForRangeParams(napi_env env, napi_callback_info info, RectsForRangeParams& params)
+{
+    size_t argc = ARGC_THREE;
+    napi_value argv[ARGC_THREE] = {nullptr};
+    napi_status status = napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    if (status != napi_ok || argc < ARGC_THREE) {
+        TEXT_LOGE("Failed to get parameter, argc %{public}zu, ret %{public}d", argc, status);
+        return RectsParseResult::BAD_ARG_COUNT;
+    }
+    napi_valuetype valueType = napi_undefined;
+    if (argv[0] == nullptr || napi_typeof(env, argv[0], &valueType) != napi_ok || valueType != napi_object) {
+        TEXT_LOGE("Invalid argv[0]");
+        return RectsParseResult::BAD_PARAMS;
+    }
+    napi_value tempValue = nullptr;
+    napi_get_named_property(env, argv[0], "start", &tempValue);
+    if (tempValue == nullptr || !ConvertFromJsValue(env, tempValue, params.start)) {
+        TEXT_LOGE("Failed to get start property");
+        return RectsParseResult::BAD_PARAMS;
+    }
+    tempValue = nullptr;
+    napi_get_named_property(env, argv[0], "end", &tempValue);
+    if (tempValue == nullptr || !ConvertFromJsValue(env, tempValue, params.end)) {
+        TEXT_LOGE("Failed to get end property");
+        return RectsParseResult::BAD_PARAMS;
+    }
+    if (argv[ARGC_ONE] == nullptr || !ConvertFromJsValue(env, argv[ARGC_ONE], params.wstyle) ||
+        argv[ARGC_TWO] == nullptr || !ConvertFromJsValue(env, argv[ARGC_TWO], params.hstyle)) {
+        TEXT_LOGE("Failed to convert rect style");
+        return RectsParseResult::BAD_PARAMS;
+    }
+    // An empty or inverted range is a legal query that yields no rects; the layout engine already
+    // returns an empty list for it, so it must not be rejected here.
+    return RectsParseResult::OK;
+}
+} // namespace
 
 napi_value JsParagraph::OnGetRectsForRange(napi_env env, napi_callback_info info)
 {
@@ -461,42 +516,16 @@ napi_value JsParagraph::OnGetRectsForRange(napi_env env, napi_callback_info info
         TEXT_LOGE("Null paragraph");
         return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
     }
-    size_t argc = ARGC_THREE;
-    napi_value argv[ARGC_THREE] = {nullptr};
-    napi_status status = napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    if (status != napi_ok || argc < ARGC_THREE) {
-        TEXT_LOGE("Failed to get parameter, argc %{public}zu, ret %{public}d", argc, status);
+    RectsForRangeParams params;
+    RectsParseResult parseResult = ParseRectsForRangeParams(env, info, params);
+    if (parseResult == RectsParseResult::BAD_ARG_COUNT) {
         return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
     }
-    napi_valuetype valueType = napi_undefined;
-    if (argv[0] == nullptr || napi_typeof(env, argv[0], &valueType) != napi_ok || valueType != napi_object) {
-        TEXT_LOGE("Invalid argv[0]");
+    if (parseResult == RectsParseResult::BAD_PARAMS) {
         return NapiGetUndefined(env);
     }
-    napi_value tempValue = nullptr;
-    size_t start = 0;
-    size_t end = 0;
-    TextRectWidthStyle wstyle;
-    TextRectHeightStyle hstyle;
-    napi_get_named_property(env, argv[0], "start", &tempValue);
-    if (tempValue == nullptr) {
-        TEXT_LOGE("Failed to get start property");
-        return NapiGetUndefined(env);
-    }
-    bool isStartOk = ConvertFromJsValue(env, tempValue, start);
-    tempValue = nullptr;
-    napi_get_named_property(env, argv[0], "end", &tempValue);
-    if (tempValue == nullptr) {
-        TEXT_LOGE("Failed to get end property");
-        return NapiGetUndefined(env);
-    }
-    bool isEndOk = ConvertFromJsValue(env, tempValue, end);
-    if (!(isStartOk && isEndOk && argv[ARGC_ONE] != nullptr && ConvertFromJsValue(env, argv[ARGC_ONE], wstyle) &&
-        argv[ARGC_TWO] != nullptr && ConvertFromJsValue(env, argv[ARGC_TWO], hstyle))) {
-        TEXT_LOGE("Failed to convert, start ok:%{public}d, end ok:%{public}d", isStartOk, isEndOk);
-        return NapiGetUndefined(env);
-    }
-    std::vector<TextRect> rectsForRange = paragraph_->GetTextRectsByBoundary(start, end, hstyle, wstyle);
+    std::vector<TextRect> rectsForRange =
+        paragraph_->GetTextRectsByBoundary(params.start, params.end, params.hstyle, params.wstyle);
     napi_value returnrectsForRange = nullptr;
     NAPI_CALL(env, napi_create_array(env, &returnrectsForRange));
     int num = static_cast<int>(rectsForRange.size());
@@ -509,7 +538,7 @@ napi_value JsParagraph::OnGetRectsForRange(napi_env env, napi_callback_info info
 
 napi_value JsParagraph::GetRectsForPlaceholders(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetRectsForPlaceholders(env, info) : nullptr;
 }
 
@@ -534,7 +563,7 @@ napi_value JsParagraph::OnGetRectsForPlaceholders(napi_env env, napi_callback_in
 
 napi_value JsParagraph::GetGlyphPositionAtCoordinate(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetGlyphPositionAtCoordinate(env, info) : nullptr;
 }
 
@@ -564,7 +593,7 @@ napi_value JsParagraph::OnGetGlyphPositionAtCoordinate(napi_env env, napi_callba
 
 napi_value JsParagraph::GetCharacterPositionAtCoordinate(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetCharacterPositionAtCoordinate(env, info) : nullptr;
 }
 
@@ -602,7 +631,7 @@ napi_value JsParagraph::OnGetCharacterPositionAtCoordinate(napi_env env, napi_ca
 
 napi_value JsParagraph::GetCharacterRangeForGlyphRange(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetCharacterRangeForGlyphRange(env, info) : nullptr;
 }
 
@@ -646,7 +675,7 @@ napi_value JsParagraph::OnGetCharacterRangeForGlyphRange(napi_env env, napi_call
 
 napi_value JsParagraph::GetGlyphRangeForCharacterRange(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetGlyphRangeForCharacterRange(env, info) : nullptr;
 }
 
@@ -690,7 +719,7 @@ napi_value JsParagraph::OnGetGlyphRangeForCharacterRange(napi_env env, napi_call
 
 napi_value JsParagraph::GetWordBoundary(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetWordBoundary(env, info) : nullptr;
 }
 
@@ -718,7 +747,7 @@ napi_value JsParagraph::OnGetWordBoundary(napi_env env, napi_callback_info info)
 
 napi_value JsParagraph::GetLineCount(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetLineCount(env, info) : nullptr;
 }
 
@@ -734,7 +763,7 @@ napi_value JsParagraph::OnGetLineCount(napi_env env, napi_callback_info info)
 
 napi_value JsParagraph::GetLineHeight(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetLineHeight(env, info) : nullptr;
 }
 
@@ -762,7 +791,7 @@ napi_value JsParagraph::OnGetLineHeight(napi_env env, napi_callback_info info)
 
 napi_value JsParagraph::GetLineWidth(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetLineWidth(env, info) : nullptr;
 }
 
@@ -790,7 +819,7 @@ napi_value JsParagraph::OnGetLineWidth(napi_env env, napi_callback_info info)
 
 napi_value JsParagraph::DidExceedMaxLines(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnDidExceedMaxLines(env, info) : nullptr;
 }
 
@@ -806,7 +835,7 @@ napi_value JsParagraph::OnDidExceedMaxLines(napi_env env, napi_callback_info inf
 
 napi_value JsParagraph::GetActualTextRange(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetActualTextRange(env, info) : nullptr;
 }
 
@@ -840,7 +869,7 @@ napi_value JsParagraph::OnGetActualTextRange(napi_env env, napi_callback_info in
 
 napi_value JsParagraph::GetVisibleTextRanges(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetVisibleTextRanges(env, info) : nullptr;
 }
 
@@ -871,7 +900,7 @@ napi_value JsParagraph::GetLineMetrics(napi_env env, napi_callback_info info)
     size_t argc = ARGC_ONE;
     napi_value argv[ARGC_ONE] = {nullptr};
     napi_status status = napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     if (status == napi_ok && argc < ARGC_ONE) {
         return (me != nullptr) ? me->OnGetLineMetrics(env, info) : nullptr;
     }
@@ -923,7 +952,7 @@ napi_value JsParagraph::OnGetLineMetricsAt(napi_env env, napi_callback_info info
 
 napi_value JsParagraph::GetFontMetricsByTextStyle(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetFontMetricsByTextStyle(env, info) : nullptr;
 }
 
@@ -952,7 +981,7 @@ napi_value JsParagraph::OnGetFontMetricsByTextStyle(napi_env env, napi_callback_
 
 napi_value JsParagraph::GetLineFontMetrics(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetLineFontMetrics(env, info) : nullptr;
 }
 
@@ -1044,7 +1073,7 @@ napi_value JsParagraph::CreateJsTypography(napi_env env, std::shared_ptr<Typogra
 
 napi_value JsParagraph::GetTextLines(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetTextLines(env, info) : nullptr;
 }
 
@@ -1072,7 +1101,7 @@ napi_value JsParagraph::OnGetTextLines(napi_env env, [[maybe_unused]] napi_callb
             continue;
         }
         JsTextLine* jsTextLine = nullptr;
-        napi_unwrap(env, itemObject, reinterpret_cast<void**>(&jsTextLine));
+        napi_unwrap_s(env, itemObject, &NapiTypeTag::kTextLine, reinterpret_cast<void**>(&jsTextLine));
         if (!jsTextLine) {
             TEXT_LOGE("Failed to unwrap text line");
             continue;
@@ -1087,7 +1116,7 @@ napi_value JsParagraph::OnGetTextLines(napi_env env, [[maybe_unused]] napi_callb
 
 napi_value JsParagraph::LayoutAsync(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnLayoutAsync(env, info) : nullptr;
 }
 
@@ -1112,15 +1141,14 @@ napi_value JsParagraph::OnLayoutAsync(napi_env env, napi_callback_info info)
 
     context->GetCbInfo(env, info, inputParser);
 
-    auto executor = [context]() {
+    // The executor runs on a worker thread; holding a shared_ptr keeps the typography alive even if
+    // the JS object is collected meanwhile, and avoids touching the JS wrapper off the JS thread.
+    std::shared_ptr<Typography> paragraph = paragraph_;
+    auto executor = [context, paragraph]() {
         TEXT_ERROR_CHECK(context != nullptr, return, "Context is null");
-
-        auto* jsParagraph = reinterpret_cast<JsParagraph*>(context->native);
-        NAPI_CHECK_ARGS(context, jsParagraph != nullptr, napi_generic_failure,
-            TextErrorCode::ERROR_INVALID_PARAM, return, "JsParagraph is nullptr");
-        NAPI_CHECK_ARGS(context, jsParagraph->paragraph_ != nullptr, napi_generic_failure,
+        NAPI_CHECK_ARGS(context, paragraph != nullptr, napi_generic_failure,
             TextErrorCode::ERROR_INVALID_PARAM, return, "Inner paragraph is null");
-        jsParagraph->paragraph_->Layout(context->width);
+        paragraph->Layout(context->width);
     };
 
     auto complete = [env](napi_value& output) {
@@ -1131,7 +1159,7 @@ napi_value JsParagraph::OnLayoutAsync(napi_env env, napi_callback_info info)
 
 napi_value JsParagraph::UpdateColor(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnUpdateColor(env, info) : nullptr;
 }
 
@@ -1158,7 +1186,7 @@ napi_value JsParagraph::OnUpdateColor(napi_env env, napi_callback_info info)
 
 napi_value JsParagraph::UpdateDecoration(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnUpdateDecoration(env, info) : nullptr;
 }
 
@@ -1182,7 +1210,7 @@ napi_value JsParagraph::OnUpdateDecoration(napi_env env, napi_callback_info info
 
 napi_value JsParagraph::LayoutWithConstraints(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnLayoutWithConstraints(env, info) : nullptr;
 }
 
@@ -1208,7 +1236,7 @@ napi_value JsParagraph::OnLayoutWithConstraints(napi_env env, napi_callback_info
 
 napi_value JsParagraph::GetProcessState(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetProcessState(env, info) : nullptr;
 }
 
@@ -1224,7 +1252,7 @@ napi_value JsParagraph::OnGetProcessState(napi_env env, napi_callback_info info)
 
 napi_value JsParagraph::GetTextDisplayState(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetTextDisplayState(env, info) : nullptr;
 }
 
@@ -1240,7 +1268,7 @@ napi_value JsParagraph::OnGetTextDisplayState(napi_env env, napi_callback_info i
 
 napi_value JsParagraph::GetParagraphStyle(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnGetParagraphStyle(env, info) : nullptr;
 }
 
@@ -1282,7 +1310,7 @@ napi_value JsParagraph::IsStrutStyleEqual(napi_env env, napi_callback_info info)
 
 napi_value JsParagraph::ForceReuseRasterResult(napi_env env, napi_callback_info info)
 {
-    JsParagraph* me = CheckParamsAndGetThis<JsParagraph>(env, info);
+    JsParagraph* me = CheckParamsAndGetThisWithTag<JsParagraph>(env, info, &NapiTypeTag::kParagraph);
     return (me != nullptr) ? me->OnForceReuseRasterResult(env, info) : nullptr;
 }
 

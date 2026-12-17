@@ -419,6 +419,14 @@ bool RSSystemProperties::GetVirtualExpandScreenSkipEnabled()
     return ConvertToInt(enable, 1) != 0;
 }
 
+bool RSSystemProperties::GetHeteroProjectionScreenSkipEnabled()
+{
+    static CachedHandle g_Handle = CachedParameterCreate("rosen.uni.heteroprojectionscreenskip.enabled", "1");
+    int changed = 0;
+    const char *enable = CachedParameterGetChanged(g_Handle, &changed);
+    return ConvertToInt(enable, 1) != 0;
+}
+
 bool RSSystemProperties::GetReleaseResourceEnabled()
 {
     static CachedHandle g_Handle = CachedParameterCreate("persist.release.gpuresource.enabled", "1");
@@ -490,6 +498,16 @@ bool RSSystemProperties::GetDrawMirrorCacheImageEnabled()
 bool RSSystemProperties::GetPixelmapDfxEnabled()
 {
     static CachedHandle g_Handle = CachedParameterCreate("rosen.pixelmapdfx.enabled", "0");
+    int changed = 0;
+    const char *enable = CachedParameterGetChanged(g_Handle, &changed);
+    return ConvertToInt(enable, 0) != 0;
+}
+
+// Debug switch: enabling it makes the render thread encode and write a PNG for every color pick, which may
+// stall the render thread, increase power consumption and consume disk space. Keep it disabled by default.
+bool RSSystemProperties::GetColorPickerDumpEnabled()
+{
+    static CachedHandle g_Handle = CachedParameterCreate("persist.rosen.colorpicker.dump.enabled", "0");
     int changed = 0;
     const char *enable = CachedParameterGetChanged(g_Handle, &changed);
     return ConvertToInt(enable, 0) != 0;
@@ -1831,6 +1849,13 @@ uint32_t RSSystemProperties::GetUnmarshalParallelMinDataSize()
     static uint32_t unmarshalParallelMinDataSize = static_cast<uint32_t>(
         system::GetIntParameter("persist.sys.graphic.unmarshalParallel.minSize", 204800)); // 200KB
     return unmarshalParallelMinDataSize;
+}
+
+bool RSSystemProperties::GetCommandLengthPrefixEnabled()
+{
+    static bool commandLengthPrefixEnabled =
+        std::atoi((system::GetParameter("persist.sys.graphic.commandLenPrefix.enabled", "0")).c_str()) != 0;
+    return commandLengthPrefixEnabled;
 }
 
 bool RSSystemProperties::GetSceneBoardIsPcMode()

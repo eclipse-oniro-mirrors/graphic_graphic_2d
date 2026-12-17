@@ -44,6 +44,7 @@ ohos_unittest("RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest") {
   include_dirs = [
     "mock",
     "$graphic_2d_root/rosen/modules/render_service_profiler",
+    "$graphic_2d_root/rosen/modules/render_service_profiler/trace3dapi",
   ]
   sources = [
     "mock/mock_accesstoken_kit.cpp",
@@ -102,6 +103,7 @@ ohos_unittest("RSClientToServiceConnectionStubTest") {
   module_out_path = module_output_path
   include_dirs = [
     "mock",
+    "$graphic_2d_root/rosen/modules/render_service_profiler/trace3dapi",
   ]
   sources = [
     "mock/mock_accesstoken_kit.cpp",

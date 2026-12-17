@@ -23,6 +23,7 @@
 #include "message_parcel.h"
 
 #include "common/rs_vector4.h"
+#include "effect/color_matrix.h"
 #include "modifier_ng/appearance/rs_compositing_filter_modifier.h"
 #include "ui_effect/property/include/rs_ui_filter_base.h"
 

@@ -20,6 +20,7 @@
 #include "image_source.h"
 #include "pixel_map.h"
 #include "transaction/rs_transaction.h"
+#include "transaction/rs_interfaces.h"
 #include "ui/rs_canvas_node.h"
 #include "ui/rs_root_node.h"
 #include "ui/rs_surface_node.h"
@@ -33,7 +34,7 @@ using namespace OHOS;
 using namespace OHOS::Rosen;
 constexpr uint64_t SCREEN_ID = 0;
 namespace {
-const std::string DEFAULT_IMAGE_PATH = "/data/local/tmp/bg_test.jpg";
+const std::string DEFAULT_IMAGE_PATH = "/data/local/tmp/backgroundImage.jpg";
 
 constexpr int WINDOW_OFFSET = 200;
 constexpr int WINDOW_WIDTH = 1500;
@@ -48,7 +49,7 @@ constexpr uint32_t MAGNIFIER_BORDER_COLOR = 0xFFFFFF80;
 constexpr float MAGNIFIER_SHADOW_SIZE = 80.0f;
 constexpr float MAGNIFIER_SHADOW_STRENGTH = 0.05f;
 
-constexpr float WAIT_TIME = 5.0f;
+constexpr int WAIT_TIME = 5;
 constexpr float ANIMATION_TIME = 2000.0f;
 constexpr float ANIMATION_INTERVAL = 1000.0f;
 
@@ -66,8 +67,7 @@ std::shared_ptr<Media::PixelMap> DecodePixelMap(
     std::unique_ptr<Media::ImageSource> imageSource =
         Media::ImageSource::CreateImageSource(pathName, Media::SourceOptions(), errCode);
     if (imageSource == nullptr || errCode != 0) {
-        std::cout << "DecodePixelMap: create image source failed, imageSource: " << imageSource <<
-         ", errCode: " << errCode << std::endl;
+        std::cout << "DecodePixelMap: create image source failed, errCode: " << errCode << std::endl;
         return nullptr;
     }
 
@@ -75,8 +75,7 @@ std::shared_ptr<Media::PixelMap> DecodePixelMap(
     decodeOpt.allocatorType = allocatorType;
     std::shared_ptr<Media::PixelMap> pixelmap = imageSource->CreatePixelMap(decodeOpt, errCode);
     if (pixelmap == nullptr || errCode != 0) {
-        std::cout << "DecodePixelMap: create pixel map failed, pixelmap: " << pixelmap <<
-         ", errCode: " << errCode << std::endl;
+        std::cout << "DecodePixelMap: create pixel map failed, errCode: " << errCode << std::endl;
         return nullptr;
     }
     return pixelmap;
@@ -125,16 +124,23 @@ std::shared_ptr<RSNGShapeBase> InitSDFRRectShape(RRect rrect)
     return rootShape;
 }
 
+std::shared_ptr<RSUIDirector> CreateRSUIDirector()
+{
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender);
+    return rsUiDirector;
+}
+
 class MagnifierTestDemo {
 public:
     MagnifierTestDemo()
     {
-        rsUiDirector_ = RSUIDirector::Create(nullptr, nullptr);
+        rsUiDirector_ = CreateRSUIDirector();
         if (rsUiDirector_ == nullptr) {
             std::cout << "Failed to create ui director!" << std::endl;
             return;
         }
-        rsUiDirector_->Init(true, true);
         uiContext_ = rsUiDirector_->GetRSUIContext();
         if (uiContext_ == nullptr) {
             std::cout << "ui context is nullptr!" << std::endl;
@@ -246,8 +252,10 @@ public:
 
     ~MagnifierTestDemo() noexcept
     {
-        if (initSuccess_) {
+        if (surfaceNode_ != nullptr) {
             surfaceNode_->DetachToDisplay(SCREEN_ID);
+        }
+        if (initSuccess_ && transaction_ != nullptr) {
             transaction_->FlushImplicitTransaction();
         }
     }
@@ -294,8 +302,9 @@ public:
                 std::cout << "Failed to create SDF RRect shape for animation frame " << index << std::endl;
                 continue;
             }
-            RSNode::AddDurationKeyFrame(uiContext_, ANIMATION_INTERVAL, timingCurve, [&]() {
-                canvasNode_->SetSDFShape(rRectShapeNow);
+            auto currentShape = rRectShapeNow;
+            RSNode::AddDurationKeyFrame(uiContext_, ANIMATION_INTERVAL, timingCurve, [this, currentShape]() {
+                canvasNode_->SetSDFShape(currentShape);
             });
         }
         RSNode::CloseImplicitAnimation(uiContext_);
@@ -322,9 +331,7 @@ private:
 
 int main()
 {
-    {
-        MagnifierTestDemo demo;
-        demo.Run();
-    }
+    MagnifierTestDemo demo;
+    demo.Run();
     return 0;
 }

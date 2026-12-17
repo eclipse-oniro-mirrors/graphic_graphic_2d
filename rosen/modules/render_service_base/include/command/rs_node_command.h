@@ -61,7 +61,7 @@ enum RSNodeCommandType : uint16_t {
     UPDATE_MODIFIER_NG_SHADER_BASE_PTR = 0X0122,
     UPDATE_MODIFIER_NG_MASK_BASE_PTR = 0X0123,
     UPDATE_MODIFIER_PIXEL_MAP = 0x0124,
-    UPDATE_MODIFIER_SHADOW_BLENDER_PARA = 0x0125,
+    // 0x0125 deleted, do not use this value never
     UPDATE_MODIFIER_VECTOR_VECTOR2F = 0x0126,
     UPDATE_MODIFIER_SHORT = 0x0127,
     UPDATE_MODIFIER_DRAW_CMD_LIST = 0x0128,
@@ -69,7 +69,7 @@ enum RSNodeCommandType : uint16_t {
     UPDATE_MODIFIER_VELOCITY_FIELD_PTR = 0x012A,
     UPDATE_MODIFIER_NG_SHAPE_BASE_PTR = 0x012B,
     UPDATE_MODIFIER_VECTOR_VECTOR4F = 0x012C,
-    UPDATE_MODIFIER_HDR_DARKEN_BLENDER_PARA = 0x012D,
+    // 0x012D deleted, do not use this value never
     UPDATE_MODIFIER_DEPTH_CAMERA_PARA = 0x012E,
     UPDATE_MODIFIER_DEPTH_LIGHT_PARA = 0x012F,
     // 0x0130 deleted, do not use this value never
@@ -77,6 +77,7 @@ enum RSNodeCommandType : uint16_t {
     UPDATE_MODIFIER_ATLAS_INFO = 0x0132,
     UPDATE_MODIFIER_ATLAS_FRAME_INDEX = 0x0133,
     UPDATE_MODIFIER_CLIP_SHAPE = 0x0134,
+    UPDATE_MODIFIER_NG_BLENDER_BASE_PTR = 0x0135,
 
     SET_FREEZE = 0x0200,
     SET_DRAW_REGION = 0x0201,
@@ -85,7 +86,6 @@ enum RSNodeCommandType : uint16_t {
     SET_UIFIRST_SWITCH = 0x0204,
     SET_ENABLE_HDR_EFFECT = 0x0205,
     SET_NEED_USE_CMDLIST_DRAW_REGION = 0x0206,
-    SET_HDR_UI_BRIGHTNESS = 0x0207,
     SET_LAYER_MARK = 0x0208,
 
     REGISTER_GEOMETRY_TRANSITION = 0x0300,
@@ -129,6 +129,8 @@ enum RSNodeCommandType : uint16_t {
     COLOR_PICKER_CALLBACK = 0x0e00,
 
     SORT_CHILDREN_BY_INDEX = 0x0f00,
+
+    NODE_TARGET_RATE = 0x1000,
 };
 
 class RSB_EXPORT RSNodeCommandHelper {
@@ -169,6 +171,7 @@ public:
         bool includeProperty);
     static void ExcludedFromNodeGroup(RSContext& context, NodeId nodeId, bool isExcluded);
     static void MarkRepaintBoundary(RSContext& context, NodeId nodeId, bool isRepaintBoundary);
+    static void SetNodeTargetRate(RSContext& context, NodeId nodeId, uint32_t nodeTargetRate);
     static void MarkNodeSingleFrameComposer(RSContext& context, NodeId nodeId, bool isNodeFasterDraw);
     static void MarkSuggestOpincNode(RSContext& context, NodeId nodeId, bool isOpincNode, bool isNeedCalculate);
     static void MarkLayerPartRender(RSContext& context, NodeId nodeId, bool isLayerPartRender);
@@ -181,14 +184,13 @@ public:
     static void SetOutOfParent(RSContext& context, NodeId nodeId, OutOfParentType outOfParent);
     static void SetTakeSurfaceForUIFlag(RSContext& context, NodeId nodeId);
     static void SetNeedUseCmdlistDrawRegion(RSContext &context, NodeId nodeId, bool needUseCmdlistDrawRegion);
-    static void SetHDRUIBrightness(RSContext& context, NodeId nodeId, float brightness);
     static void MarkLayer(RSContext& context, NodeId nodeId, bool isLayer);
 
     static void RegisterGeometryTransitionPair(RSContext& context, NodeId inNodeId, NodeId outNodeId,
         const bool isInSameWindow);
     static void UnregisterGeometryTransitionPair(RSContext& context, NodeId inNodeId, NodeId outNodeId);
 
-    using DumpNodeTreeProcessor = std::function<void(NodeId, pid_t, uint64_t, uint32_t)>;
+    using DumpNodeTreeProcessor = void (*)(NodeId, pid_t, uint64_t, uint32_t);
     static void DumpClientNodeTree(RSContext& context, NodeId nodeId, pid_t pid, uint64_t token, uint32_t taskId);
     static RSB_EXPORT void SetDumpNodeTreeProcessor(DumpNodeTreeProcessor processor);
 
@@ -258,6 +260,10 @@ ADD_COMMAND(RSUpdatePropertyNGShapeBase,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, UPDATE_MODIFIER_NG_SHAPE_BASE_PTR,
         RSNodeCommandHelper::UpdateProperty<std::shared_ptr<RSNGRenderShapeBase>>,
         NodeId, std::shared_ptr<RSNGRenderShapeBase>, PropertyId, PropertyUpdateType))
+ADD_COMMAND(RSUpdatePropertyNGBlenderBase,
+    ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, UPDATE_MODIFIER_NG_BLENDER_BASE_PTR,
+        RSNodeCommandHelper::UpdateProperty<std::shared_ptr<RSNGRenderBlenderBase>>,
+        NodeId, std::shared_ptr<RSNGRenderBlenderBase>, PropertyId, PropertyUpdateType))
 ADD_COMMAND(RSUpdatePropertyImage,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, UPDATE_MODIFIER_IMAGE_PTR,
         RSNodeCommandHelper::UpdateProperty<std::shared_ptr<RSImage>>,
@@ -333,10 +339,10 @@ ADD_COMMAND(RSUpdatePropertyVector4f,
 ADD_COMMAND(RSUpdatePropertyRRect,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, UPDATE_MODIFIER_RRECT,
         RSNodeCommandHelper::UpdateProperty<RRect>, NodeId, RRect, PropertyId, PropertyUpdateType))
-ADD_COMMAND(RSUpdatePropertyClipShape,
+ADD_PREFIX_COMMAND(RSUpdatePropertyClipShape,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, UPDATE_MODIFIER_CLIP_SHAPE,
         RSNodeCommandHelper::UpdateProperty<RRect>, NodeId, RRect, PropertyId, PropertyUpdateType))
-ADD_COMMAND(RSUpdatePropertyDrawCmdList,
+ADD_PREFIX_COMMAND(RSUpdatePropertyDrawCmdList,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, UPDATE_MODIFIER_DRAW_CMD_LIST,
         RSNodeCommandHelper::UpdatePropertyDrawCmdList, NodeId,
         Drawing::DrawCmdListPtr, PropertyId, PropertyUpdateType))
@@ -352,15 +358,6 @@ ADD_COMMAND(RSUpdatePropertyPixelMap,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, UPDATE_MODIFIER_PIXEL_MAP,
         RSNodeCommandHelper::UpdateProperty<std::shared_ptr<Media::PixelMap>>, NodeId,
         std::shared_ptr<Media::PixelMap>, PropertyId, PropertyUpdateType))
-ADD_COMMAND(RSUpdatePropertyShadowBlenderPara,
-    ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, UPDATE_MODIFIER_SHADOW_BLENDER_PARA,
-        RSNodeCommandHelper::UpdateProperty<RSShadowBlenderPara>, NodeId,
-        RSShadowBlenderPara, PropertyId, PropertyUpdateType))
-
-ADD_COMMAND(RSUpdatePropertyHdrDarkenBlenderPara,
-    ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, UPDATE_MODIFIER_HDR_DARKEN_BLENDER_PARA,
-        RSNodeCommandHelper::UpdateProperty<RSHdrDarkenBlenderPara>, NodeId,
-        RSHdrDarkenBlenderPara, PropertyId, PropertyUpdateType))
 
 ADD_COMMAND(RSUpdatePropertyShort,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, UPDATE_MODIFIER_SHORT,
@@ -391,6 +388,9 @@ ADD_COMMAND(RSExcludedFromNodeGroup,
 ADD_COMMAND(RSMarkRepaintBoundary,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, MARK_REPAINT_BOUNDARY,
         RSNodeCommandHelper::MarkRepaintBoundary, NodeId, bool))
+ADD_COMMAND(RSSetNodeTargetRate,
+    ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, NODE_TARGET_RATE,
+        RSNodeCommandHelper::SetNodeTargetRate, NodeId, uint32_t))
 ADD_COMMAND(RSMarkNodeSingleFrameComposer,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, MARK_NODE_SINGLE_FRAME_COMPOSER,
         RSNodeCommandHelper::MarkNodeSingleFrameComposer, NodeId, bool))
@@ -432,10 +432,6 @@ ADD_COMMAND(RSSetNeedUseCmdlistDrawRegion,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, SET_NEED_USE_CMDLIST_DRAW_REGION,
         RSNodeCommandHelper::SetNeedUseCmdlistDrawRegion, NodeId, bool))
 
-ADD_COMMAND(RSSetHDRUIBrightness,
-    ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, SET_HDR_UI_BRIGHTNESS,
-        RSNodeCommandHelper::SetHDRUIBrightness, NodeId, float))
-
 ADD_COMMAND(
     RSMarkLayer,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, SET_LAYER_MARK,
@@ -471,7 +467,7 @@ ADD_COMMAND(RSModifierNGAttachProperty,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, MODIFIER_NG_ATTACH_PROPERTY,
         RSNodeCommandHelper::ModifierNGAttachProperty, NodeId,
         ModifierId, ModifierNG::RSModifierType, ModifierNG::RSPropertyType, std::shared_ptr<RSRenderPropertyBase>))
-ADD_COMMAND(RSUpdatePropertyDrawCmdListNG,
+ADD_PREFIX_COMMAND(RSUpdatePropertyDrawCmdListNG,
     ARG(PERMISSION_APP, NodeIdPosTag<0>, RS_NODE, UPDATE_MODIFIER_DRAW_CMD_LIST_NG,
         RSNodeCommandHelper::UpdateModifierNGDrawCmdList,
         NodeId, Drawing::DrawCmdListPtr, PropertyId))

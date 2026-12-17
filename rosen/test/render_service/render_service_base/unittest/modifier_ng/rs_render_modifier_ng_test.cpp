@@ -106,6 +106,10 @@ HWTEST_F(RSRenderModifierNGTest, AttachPropertyTest, TestSize.Level1)
     modifier->OnAttachModifier(*node);
     modifier->AttachProperty(ModifierNG::RSPropertyType::CONTENT_STYLE, property);
     EXPECT_TRUE(modifier->HasProperty(ModifierNG::RSPropertyType::CONTENT_STYLE));
+
+    auto modifier1 = std::make_shared<ModifierNG::RSAlphaRenderModifier>();
+    modifier1->AttachProperty(ModifierNG::RSPropertyType::ALPHA, nullptr);
+    EXPECT_FALSE(modifier1->HasProperty(ModifierNG::RSPropertyType::ALPHA));
 }
 
 /**
@@ -416,9 +420,10 @@ HWTEST_F(RSRenderModifierNGTest, ApplyLegacyPropertyTest, TestSize.Level1)
  */
 HWTEST_F(RSRenderModifierNGTest, ApplyLegacyPropertyNullPropertyTest, TestSize.Level1)
 {
-    auto modifier = std::make_shared<ModifierNG::RSAlphaRenderModifier>();
+    auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier(
+        ModifierNG::RSModifierType::ALPHA, std::shared_ptr<RSRenderProperty<float>>(nullptr), 0,
+        ModifierNG::RSPropertyType::ALPHA);
     RSProperties properties;
-    modifier->AttachProperty(ModifierNG::RSPropertyType::ALPHA, nullptr);
     EXPECT_TRUE(modifier->HasProperty(ModifierNG::RSPropertyType::ALPHA));
     // null property must be skipped, alpha stays default
     modifier->ApplyLegacyProperty(properties);
@@ -432,11 +437,11 @@ HWTEST_F(RSRenderModifierNGTest, ApplyLegacyPropertyNullPropertyTest, TestSize.L
  */
 HWTEST_F(RSRenderModifierNGTest, ConvertDrawCmdListToSimpleNullPropertyTest, TestSize.Level1)
 {
-    auto modifier =
-        std::make_shared<ModifierNG::RSCustomRenderModifier<ModifierNG::RSModifierType::TRANSITION_STYLE>>();
+    auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier(
+        ModifierNG::RSModifierType::CONTENT_STYLE, std::shared_ptr<RSRenderProperty<float>>(nullptr), 0,
+        ModifierNG::RSPropertyType::BOUNDS);
     auto property = std::make_shared<RSRenderProperty<float>>();
     modifier->AttachProperty(ModifierNG::RSPropertyType::ALPHA, property);
-    modifier->AttachProperty(ModifierNG::RSPropertyType::BOUNDS, nullptr);
     modifier->ConvertDrawCmdListToSimple();
     EXPECT_TRUE(modifier->HasProperty(ModifierNG::RSPropertyType::ALPHA));
     EXPECT_TRUE(modifier->HasProperty(ModifierNG::RSPropertyType::BOUNDS));
@@ -637,10 +642,68 @@ HWTEST_F(RSRenderModifierNGTest, FindPropertyType005, TestSize.Level1)
  */
 HWTEST_F(RSRenderModifierNGTest, FindPropertyType006, TestSize.Level1)
 {
-    auto modifier = std::make_shared<RSMaxRenderModifier>();
-    modifier->AttachProperty(ModifierNG::RSPropertyType::BOUNDS, nullptr);
+    auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier(
+        ModifierNG::RSModifierType::BOUNDS, std::shared_ptr<RSRenderProperty<Vector4f>>(nullptr), 0,
+        ModifierNG::RSPropertyType::BOUNDS);
     std::shared_ptr<RSRenderPropertyBase> nullTarget = nullptr;
     // nullptr stored in map matches nullptr target
     EXPECT_EQ(modifier->FindPropertyType(nullTarget), ModifierNG::RSPropertyType::BOUNDS);
+}
+
+/**
+ * @tc.name: RSRenderModifierGetMemorySizeEmpty
+ * @tc.desc: A modifier with no properties reports exactly sizeof(RSRenderModifier).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderModifierNGTest, RSRenderModifierGetMemorySizeEmpty, TestSize.Level1)
+{
+    auto modifier = std::make_shared<ModifierNG::RSAlphaRenderModifier>();
+    ASSERT_NE(modifier, nullptr);
+    EXPECT_EQ(modifier->GetPropertySize(), 0u);
+    EXPECT_EQ(modifier->GetMemorySize(), sizeof(ModifierNG::RSRenderModifier));
+}
+
+/**
+ * @tc.name: RSRenderModifierGetMemorySizeWithProperty
+ * @tc.desc: GetMemorySize equals sizeof(RSRenderModifier) plus the attached property size.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderModifierNGTest, RSRenderModifierGetMemorySizeWithProperty, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderProperty<float>>();
+    ASSERT_GT(property->GetSize(), 0u);
+    auto modifier = std::make_shared<ModifierNG::RSAlphaRenderModifier>();
+    modifier->AttachProperty(ModifierNG::RSPropertyType::ALPHA, property);
+ 
+    EXPECT_EQ(modifier->GetPropertySize(), property->GetSize());
+    EXPECT_EQ(modifier->GetMemorySize(), sizeof(ModifierNG::RSRenderModifier) + property->GetSize());
+    EXPECT_GT(modifier->GetMemorySize(), sizeof(ModifierNG::RSRenderModifier));
+}
+
+/**
+ * @tc.name: OnAttachDeatchModifierNullPropertyTest
+ * @tc.desc: OnAttachModifier and OnDetachModifier skip null properties in the map without crash
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderModifierNGTest, OnAttachDeatchModifierNullPropertyTest, TestSize.Level1)
+{
+    auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier(
+        ModifierNG::RSModifierType::ALPHA, std::shared_ptr<RSRenderProperty<float>>(nullptr), 0,
+        ModifierNG::RSPropertyType::ALPHA);
+    ASSERT_NE(modifier, nullptr);
+    NodeId nodeId = 1;
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(nodeId);
+    modifier->OnAttachModifier(*node);
+    EXPECT_TRUE(modifier->IsAttached());
+    // Add a valid property so OnDetachModifirer covers both null-skip and detach branches
+    auto property = std::make_shared<RSRenderProperty<float>>();
+    modifier->AttachProperty(ModifierNG::RSPropertyType::BOUNDS, property);
+    modifier->OnDetachModifier();
+    EXPECT_FALSE(modifier->IsAttached());
+    // target_ is empty, this call takes the node == nullptr branch, but should not crash
+    modifier->OnDetachModifier();
+    EXPECT_FALSE(modifier->IsAttached());
 }
 } // namespace OHOS::Rosen

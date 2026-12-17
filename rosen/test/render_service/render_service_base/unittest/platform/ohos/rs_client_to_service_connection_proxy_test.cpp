@@ -82,7 +82,7 @@ void RSClientToServiceConnectionProxyTest::TearDownTestCase() {}
 void RSClientToServiceConnectionProxyTest::SetUp() {}
 void RSClientToServiceConnectionProxyTest::TearDown() {}
 // Add test function forward declaration
-void WaitNeedRegisterTypefaceReply(uint8_t rspRpc, int& retryCount);
+bool WaitNeedRegisterTypefaceReply(uint8_t rspRpc, int& retryCount);
 
 class IRemoteObjectMock : public IRemoteObject {
 public:
@@ -1413,12 +1413,16 @@ HWTEST_F(RSClientToServiceConnectionProxyTest, UnRegisterTypeface, TestSize.Leve
     EXPECT_FALSE(proxy->RegisterTypeface(1, typeface));
     ASSERT_TRUE(proxy->UnRegisterTypeface(1));
     int retryCount = 10;
-    WaitNeedRegisterTypefaceReply(Drawing::REGISTERING, retryCount);
+    EXPECT_TRUE(WaitNeedRegisterTypefaceReply(Drawing::REGISTERING, retryCount));
     EXPECT_EQ(retryCount, 11);
-    WaitNeedRegisterTypefaceReply(Drawing::REGISTERED, retryCount);
+    EXPECT_TRUE(WaitNeedRegisterTypefaceReply(Drawing::REGISTERED, retryCount));
     EXPECT_EQ(retryCount, 12);
-    retryCount = 30;
-    WaitNeedRegisterTypefaceReply(Drawing::REGISTERING, retryCount);
+    // The last probe is allowed to run, then the budget is spent and the caller must fall back
+    // to a full registration instead of polling again.
+    retryCount = 29;
+    EXPECT_FALSE(WaitNeedRegisterTypefaceReply(Drawing::REGISTERING, retryCount));
+    EXPECT_EQ(retryCount, 30);
+    EXPECT_FALSE(WaitNeedRegisterTypefaceReply(Drawing::REGISTERING, retryCount));
     EXPECT_EQ(retryCount, 30);
 }
 
@@ -2643,6 +2647,34 @@ HWTEST_F(RSClientToServiceConnectionProxyTest, SetApsConfigParams_Success, TestS
 }
 
 /**
+ * @tc.name: SetUifirstScale_Normal_Success
+ * @tc.desc: Test SetUifirstScale with normal case
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, SetUifirstScale_Normal_Success, TestSize.Level1)
+{
+    float scaleFactor = 0.5f;
+    auto ret = proxy->SetUifirstScale(scaleFactor);
+    // not rss calling so return false
+    EXPECT_NE(ret, ERR_OK);
+}
+ 
+/**
+ * @tc.name: SetUifirstScale_SendRequestFail
+ * @tc.desc: Test SetUifirstScale when SendRequest fails
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, SetUifirstScale_SendRequestFail, TestSize.Level1)
+{
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock;
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    EXPECT_CALL(*remoteObject, SendRequest(code, _, _, _)).WillRepeatedly(testing::Return(-1));
+    auto ret = mockProxy->SetUifirstScale(0.5f);
+    EXPECT_EQ(ret, ERR_INVALID_OPERATION);
+}
+
+/**
  * @tc.name: GetDisplayEngineControl_Success
  * @tc.desc: Test GetDisplayEngineControl with successful response
  * @tc.type: FUNC
@@ -2996,6 +3028,78 @@ HWTEST_F(RSClientToServiceConnectionProxyTest, CreateVirtualScreen_WriteHdrModeW
     auto id = mockProxy->CreateVirtualScreen(option, errorCode);
     EXPECT_EQ(id, expectedId);
     EXPECT_EQ(errorCode, StatusCode::SUCCESS);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_SendRequestFailed
+ * @tc.desc: Test ReleaseGpuMemory when SendRequest returns non-NO_ERROR, should not crash
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, ReleaseGpuMemory_SendRequestFailed, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    ASSERT_NE(mockProxy, nullptr);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Return(-1));
+
+    mockProxy->ReleaseGpuMemory(3001, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    ASSERT_TRUE(true);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_Success
+ * @tc.desc: Test ReleaseGpuMemory with SendRequest returning NO_ERROR, should complete normally
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, ReleaseGpuMemory_Success, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    ASSERT_NE(mockProxy, nullptr);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillRepeatedly(testing::Return(NO_ERROR));
+
+    mockProxy->ReleaseGpuMemory(3002, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    ASSERT_TRUE(true);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_VerifyParcelContent
+ * @tc.desc: Test ReleaseGpuMemory writes correct IPC code, surfaceNodeId and type to parcel
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, ReleaseGpuMemory_VerifyParcelContent, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    ASSERT_NE(mockProxy, nullptr);
+
+    const NodeId expectedNodeId = 3003;
+    const GpuMemoryType expectedType = GpuMemoryType::MIPMAP_AND_IMAGE_GPU;
+    const uint32_t expectedCode =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillOnce([&](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption&) {
+            EXPECT_EQ(code, expectedCode);
+            data.ReadInterfaceToken();
+            uint64_t nodeId = 0;
+            EXPECT_TRUE(data.ReadUint64(nodeId));
+            EXPECT_EQ(nodeId, expectedNodeId);
+            uint8_t typeVal = 0;
+            EXPECT_TRUE(data.ReadUint8(typeVal));
+            EXPECT_EQ(typeVal, static_cast<uint8_t>(expectedType));
+            return NO_ERROR;
+        });
+
+    mockProxy->ReleaseGpuMemory(expectedNodeId, expectedType);
+    ASSERT_TRUE(true);
 }
 } // namespace Rosen
 } // namespace OHOS

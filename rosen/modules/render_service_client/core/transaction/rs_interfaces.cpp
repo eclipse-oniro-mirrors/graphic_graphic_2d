@@ -26,6 +26,7 @@
 #include "feature/ui_capture/rs_divided_ui_capture.h"
 #include "pipeline/rs_render_thread.h"
 #include "ui/rs_proxy_node.h"
+#include "ui/rs_ui_director.h"
 #include "platform/common/rs_log.h"
 #include "render/rs_typeface_cache.h"
 #include "utils/typeface_map.h"
@@ -123,9 +124,29 @@ int32_t RSInterfaces::SetVirtualScreenBlackList(ScreenId id, const std::vector<N
     return renderServiceClient_->SetVirtualScreenBlackList(id, blackList);
 }
 
-int32_t RSInterfaces::SetVirtualScreenTypeBlackList(ScreenId id, std::vector<NodeType>& typeBlackListVector)
+namespace {
+bool HasCursorNodeType(const std::vector<NodeType>& typeList)
 {
-    return renderServiceClient_->SetVirtualScreenTypeBlackList(id, typeBlackListVector);
+    constexpr NodeType CURSOR_NODE_TYPE = static_cast<NodeType>(RSSurfaceNodeType::CURSOR_NODE);
+    return std::find(typeList.cbegin(), typeList.cend(), CURSOR_NODE_TYPE) != typeList.cend();
+}
+} // namespace
+
+int32_t RSInterfaces::SetVirtualScreenCursorMode(ScreenId id, RSVirtualScreenCursorMode mode)
+{
+    return renderServiceClient_->SetVirtualScreenCursorMode(id, mode);
+}
+
+int32_t RSInterfaces::SetVirtualScreenTypeBlackList(ScreenId id, const std::vector<NodeType>& typeBlackListVector)
+{
+    return SetVirtualScreenCursorMode(id, HasCursorNodeType(typeBlackListVector) ?
+        RSVirtualScreenCursorMode::HIDE : RSVirtualScreenCursorMode::DEFAULT);
+}
+
+int32_t RSInterfaces::SetVirtualScreenTypeWhiteList(ScreenId id, const std::vector<NodeType>& typeWhiteListVector)
+{
+    return SetVirtualScreenCursorMode(id, HasCursorNodeType(typeWhiteListVector) ?
+        RSVirtualScreenCursorMode::FORCE_RENDER : RSVirtualScreenCursorMode::DEFAULT);
 }
 
 int32_t RSInterfaces::AddVirtualScreenBlackList(ScreenId id, const std::vector<NodeId>& blackList)
@@ -149,10 +170,9 @@ int32_t RSInterfaces::RemoveVirtualScreenWhiteList(ScreenId id, const std::vecto
 }
 
 int32_t RSInterfaces::SetVirtualScreenSecurityExemptionList(
-    ScreenId id,
-    const std::vector<NodeId>& securityExemptionList)
+    ScreenId id, const std::vector<NodeId>& securityExemptionList, bool exemptAll)
 {
-    return renderServiceClient_->SetVirtualScreenSecurityExemptionList(id, securityExemptionList);
+    return renderServiceClient_->SetVirtualScreenSecurityExemptionList(id, securityExemptionList, exemptAll);
 }
 
 int32_t RSInterfaces::SetScreenSecurityMask(ScreenId id, std::shared_ptr<Media::PixelMap> securityMask)
@@ -223,6 +243,13 @@ bool RSInterfaces::SetWatermark(const std::string& name, std::shared_ptr<Media::
 bool RSInterfaces::SetUifirstScale(float scaleFactor)
 {
 #ifdef ROSEN_OHOS
+    if (renderServiceClient_ == nullptr) {
+        return false;
+    }
+    if (std::isnan(scaleFactor)) {
+        ROSEN_LOGE("RSInterfaces::SetUifirstScale invalid scaleFactor:%{public}f", scaleFactor);
+        return false;
+    }
     scaleFactor = std::round(scaleFactor * 100.0f) / 100.0f;
     // scaleFactor must in (0,1]
     if (ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
@@ -262,7 +289,7 @@ int32_t RSInterfaces::SetScreenChangeCallback(const ScreenChangeCallback &callba
 
 sptr<IRemoteObject> RSInterfaces::GetConnectToRenderToken(ScreenId screenId)
 {
-    ROSEN_LOGI("ccc: RSInterfaces::%{public}s, %{public}" PRIu64, __func__, screenId);
+    RS_LOGI_LIMIT("RSInterfaces::%{public}s, %{public}" PRIu64, __func__, screenId);
     return renderServiceClient_->GetConnectToRenderToken(screenId);
 }
 
@@ -729,11 +756,13 @@ std::shared_ptr<VSyncReceiver> RSInterfaces::CreateVSyncReceiver(
     return renderServiceClient_->CreateVSyncReceiver(name, looper, id, windowNodeId, fromXcomponent);
 }
 
-std::shared_ptr<Media::PixelMap> RSInterfaces::CreatePixelMapFromSurfaceId(uint64_t surfaceId,
-    const Rect &srcRect, bool transformEnabled)
+#ifndef ROSEN_CROSS_PLATFORM
+std::shared_ptr<Media::PixelMap> RSInterfaces::CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+    const Rect& srcRect, GraphicTransformType transform, bool transformEnabled)
 {
-    return renderServiceClient_->CreatePixelMapFromSurfaceId(surfaceId, srcRect, transformEnabled);
+    return renderServiceClient_->CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, transform, transformEnabled);
 }
+#endif
 
 int32_t RSInterfaces::GetScreenHDRCapability(ScreenId id, RSScreenHDRCapability& screenHdrCapability)
 {
@@ -875,6 +904,17 @@ int32_t RSInterfaces::RegisterFirstFrameCommitCallback(const FirstFrameCommitCal
 int32_t RSInterfaces::UnRegisterFirstFrameCommitCallback()
 {
     return renderServiceClient_->RegisterFirstFrameCommitCallback(nullptr);
+}
+
+void RSInterfaces::RegisterUIContextMessageCallbacks(
+    const UIContextMessageCallback& messageReceivedCallback, const UIContextMessageCallback& messageProcessedCallback)
+{
+    RSUIDirector::SetUIContextMessageCallbacks(messageReceivedCallback, messageProcessedCallback);
+}
+
+void RSInterfaces::UnRegisterUIContextMessageCallbacks()
+{
+    RSUIDirector::ClearUIContextMessageCallbacks();
 }
 
 int32_t RSInterfaces::RegisterExposedEventCallback(
@@ -1202,8 +1242,29 @@ void RSInterfaces::NotifyScreenSwitched()
     renderServiceClient_->NotifyScreenSwitched();
 }
 
+void RSInterfaces::SetDelayedCleanupEnabled(bool enabled)
+{
+    RS_TRACE_NAME("SetDelayedCleanupEnabled");
+    ROSEN_LOGI("RSInterfaces::%{public}s enabled=%{public}d", __func__, enabled);
+    renderServiceClient_->SetDelayedCleanupEnabled(enabled);
+}
+
+void RSInterfaces::TriggerImmediateCleanup(pid_t targetPid)
+{
+    RS_TRACE_NAME("TriggerImmediateCleanup");
+    ROSEN_LOGI("RSInterfaces::%{public}s targetPid=%{public}d", __func__, static_cast<int>(targetPid));
+    renderServiceClient_->TriggerImmediateCleanup(targetPid);
+}
+
 void RSInterfaces::SetWindowContainer(NodeId nodeId, bool value)
 {
+}
+
+void RSInterfaces::ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type)
+{
+    ROSEN_LOGI("ReleaseGpuMemory nodeId:%{public}" PRIu64 ", type:%{public}d",
+        surfaceNodeId, static_cast<int>(type));
+    renderServiceClient_->ReleaseGpuMemory(surfaceNodeId, type);
 }
 
 int32_t RSInterfaces::RegisterSelfDrawingNodeRectChangeCallback(

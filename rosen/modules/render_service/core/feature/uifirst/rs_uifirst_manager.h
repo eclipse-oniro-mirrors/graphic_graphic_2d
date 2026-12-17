@@ -114,17 +114,9 @@ public:
         isCardUiFirstOn_ = cardUiFirstSwitch;
     }
 
-    void SetNodeNeedForceUpdateFlag(bool flag)
-    {
-        hasForceUpdateNode_ = flag;
-    }
-
     bool HasForceUpdateNode(ScreenId screenId)
     {
-        if (UNLIKELY(uifirstType_ == UiFirstCcmType::MULTI)) {
-            return hasForceUpdateScreen_.find(screenId) != hasForceUpdateScreen_.end();
-        }
-        return hasForceUpdateNode_;
+        return hasForceUpdateScreen_.find(screenId) != hasForceUpdateScreen_.end();
     }
 
     void MergeOldDirty(NodeId id);
@@ -267,9 +259,6 @@ private:
     RSUifirstManager(const RSUifirstManager&&);
     RSUifirstManager& operator=(const RSUifirstManager&);
     RSUifirstManager& operator=(const RSUifirstManager&&);
-    void PushPendingMissionCenterScene(SystemAnimatedScenes scene);
-    // return the ended scene only when all pending animations have ended
-    SystemAnimatedScenes PopPendingMissionCenterScene();
 
     void PostSubTask(NodeId id);
     void UpdateCompletedSurface(NodeId id);
@@ -360,6 +349,13 @@ private:
     void CheckAndBlockFirstFrameCallback(RSSurfaceRenderNode& surfaceNode) const;
     void HandleAppWindowChildrenDirty(const std::shared_ptr<RSSurfaceRenderNode>& node);
     bool HandleUIFirstDirtyFrameControl(const std::shared_ptr<RSSurfaceRenderNode>& node);
+    void PushPendingMissionCenterScene(SystemAnimatedScenes scene);
+    // return the ended scene only when all pending animations have ended
+    SystemAnimatedScenes PopPendingMissionCenterScene();
+    // check if appWindow belong to SCB
+    bool IsSceneBoardWindow(const RSSurfaceRenderNode& node);
+    // Trace focus AppWindow's Pid
+    void TraceFocusAppWindowPid(RSSurfaceRenderNode& node);
 
     bool rotationChanged_ = false;
     bool isUiFirstOn_ = false;
@@ -432,7 +428,6 @@ private:
     std::vector<std::shared_ptr<RSSurfaceRenderNode>> pendingResetWindowCachedNodes_;
 
     std::set<NodeId> collectedCardNodes_;
-    bool hasForceUpdateNode_ = false;
     std::set<ScreenId> hasForceUpdateScreen_;
     // event list
     std::mutex globalFrameEventMutex_;

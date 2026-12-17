@@ -55,11 +55,11 @@ public:
         releaseFence = new SyncFence(dup(STDIN_FILENO));
         return returnValue;
     }
+    void SetScreenLinearMatrix(const std::vector<float>& matrix) override {}
 
     void ClearFrameBuffers() override {}
     void ClearRedrawGPUCompositionCache(const std::unordered_set<uint64_t>& bufferIds) override {}
     void SetScreenBacklight(uint32_t level) override {}
-    void SetScreenLinearMatrix(const std::vector<float>& matirx) override {}
     void SetComposerToRenderConnection(const sptr<IRSComposerToRenderConnection>& composerToRenderConn) override {}
     void PreAllocProtectedFrameBuffers(const sptr<SurfaceBuffer>& buffer) override {}
     void MarkTunnelSurfaceInvalid(uint64_t surfaceId) override
@@ -134,6 +134,7 @@ HWTEST_F(RSRenderToComposerConnectionProxyTest, ProxyStub_AllCommands, TestSize.
     ASSERT_NE(obj, nullptr);
 
     std::unique_ptr<RSLayerTransactionData> tx = std::make_unique<RSLayerTransactionData>();
+
     tx->GetPayload().emplace_back(static_cast<uint64_t>(1u), std::shared_ptr<RSLayerParcel>(nullptr));
     EXPECT_FALSE(proxy.CommitLayers(tx));
 
@@ -247,6 +248,7 @@ HWTEST_F(RSRenderToComposerConnectionProxyTest, Proxy_CommitLayers_MultipleParce
     RSRenderToComposerConnectionProxy proxy(stub->AsObject());
 
     std::unique_ptr<RSLayerTransactionData> tx = std::make_unique<RSLayerTransactionData>();
+
     tx->GetPayload().emplace_back(static_cast<uint64_t>(101u), std::shared_ptr<RSLayerParcel>(nullptr));
     tx->GetPayload().emplace_back(static_cast<uint64_t>(102u), std::shared_ptr<RSLayerParcel>(nullptr));
 

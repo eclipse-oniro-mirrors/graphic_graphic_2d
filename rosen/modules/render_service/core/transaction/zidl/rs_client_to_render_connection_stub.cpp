@@ -71,7 +71,7 @@ constexpr size_t MAX_CAPTURE_BLACK_LIST_SIZE = 1024;
 const uint32_t RS_IPC_QOS_LEVEL = 7;
 constexpr const char* RS_BUNDLE_NAME = "client_to_render";
 #endif
-
+constexpr uint32_t MAX_WATERMARK_GRID_COUNT = 255;
 static constexpr std::array descriptorCheckList = {
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_FOCUS_APP_INFO),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::GET_BRIGHTNESS_INFO),
@@ -133,6 +133,7 @@ static constexpr std::array descriptorCheckList = {
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::START_FRAME_STABILITY_COLLECTION),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::GET_FRAME_STABILITY_RESULT),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::UPDATE_FRAME_STABILITY_DETECTION),
+    static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_RENDER_DELAYED_CLEANUP_ENABLED),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::MARK_WEB_NODE),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_SURFACE_TRANSACTION_LISTENER),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::UNREGISTER_SURFACE_TRANSACTION_LISTENER),
@@ -284,6 +285,18 @@ void RSClientToRenderConnectionStub::SetQos()
 int RSClientToRenderConnectionStub::OnRemoteRequest(
     uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option)
 {
+#if defined(RS_MULTI_DISPLAY_FEATURES)
+    // Multi-display products require every client to hold a dedicated render-process connection;
+    // the default connection is only the construction-time placeholder. Reject all requests on it
+    // before any side effect so client fallback paths (see RSRenderPipelineClient::CommitTransaction)
+    // fail fast server-side instead of silently bypassing the client-side guard.
+    if (isDefaultConnection_) {
+        RS_LOGE_LIMIT(__func__, __line__,
+            "RSClientToRenderConnectionStub::OnRemoteRequest rejected on default connection, code:%{public}u",
+            code);
+        return ERR_INVALID_STATE;
+    }
+#endif
     uint32_t parcelNumber = RS_PROFILER_ON_REMOTE_REQUEST(this, code, data, reply, option);
     AshmemFdContainer::SetIsUnmarshalThread(false);
     const pid_t callingPid = RS_PROFILER_GET_CALLING_PID(this);
@@ -1152,6 +1165,22 @@ int RSClientToRenderConnectionStub::OnRemoteRequest(
             ret = TakeSurfaceCaptureWithAllWindows(id, cb, captureConfig, checkDrmAndSurfaceLock, permissions);
             break;
         }
+        case static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_RENDER_DELAYED_CLEANUP_ENABLED): {
+            bool isRenderDelayedCleanup = false;
+            if (!data.ReadBool(isRenderDelayedCleanup)) {
+                RS_LOGE("RSClientToRenderConnectionStub::SET_RENDER_DELAYED_CLEANUP_ENABLED read "
+                        "isRenderDelayedCleanup failed!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            ret = SetRenderDelayedCleanupEnabled(isRenderDelayedCleanup);
+            if (!reply.WriteInt32(ret)) {
+                RS_LOGE("RSClientToRenderConnectionStub::SET_RENDER_DELAYED_CLEANUP_ENABLED Write result failed!");
+                ret = ERR_INVALID_REPLY;
+                break;
+            }
+            break;
+        }
         case static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::FREEZE_SCREEN): {
             NodeId id { 0 };
             if (!RSMarshallingHelper::UnmarshallingPidPlusId(data, id)) {
@@ -1515,6 +1544,14 @@ int RSClientToRenderConnectionStub::OnRemoteRequest(
             }
             if (!data.ReadUint32(colCount)) {
                 RS_LOGE("RSClientToRenderConnectionStub::SET_SURFACE_WATERMARK Read colCount failed!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            if (rowCount > MAX_WATERMARK_GRID_COUNT || colCount > MAX_WATERMARK_GRID_COUNT) {
+                ROSEN_LOGE("RSClientToRenderConnectionStub::SET_SURFACE_WATERMARK failed, rowCount[%{public}u] or "
+                           "colCount[%{public}u] out of range",
+                    rowCount,
+                    colCount);
                 ret = ERR_INVALID_DATA;
                 break;
             }
@@ -1939,7 +1976,7 @@ int RSClientToRenderConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_DATA;
                 break;
             }
-            bool result;
+            bool result = false;
             int32_t repCode = GetFrameStabilityResult(target, result);
             if (repCode != 0) {
                 RS_LOGE("GET_FRAME_STABILITY_RESULT Get result failed!");

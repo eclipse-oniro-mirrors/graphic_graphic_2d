@@ -60,7 +60,7 @@ namespace {
         { OHOS::ColorManager::ColorSpaceName::H_LOG_FULL, ColorSpaceName::BT2020_LOG_FULL },
         { OHOS::ColorManager::ColorSpaceName::H_LOG, ColorSpaceName::BT2020_LOG_LIMIT },
     };
- 
+
     int GetOHColorSpaceName(OHOS::ColorManager::ColorSpaceName csName)
     {
         auto it = NATIVE_TO_OH_COLOR_SPACE_NAME_MAP.find(csName);

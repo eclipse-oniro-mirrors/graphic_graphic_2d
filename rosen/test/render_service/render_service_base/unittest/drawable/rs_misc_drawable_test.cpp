@@ -15,11 +15,14 @@
 
 #include "gtest/gtest.h"
 
+#include "drawable/rs_blender_drawable_utils.h"
 #include "drawable/rs_misc_drawable.h"
+#include "effect/rs_render_blender_base.h"
 #include "drawable/rs_render_node_drawable_adapter.h"
 #include "pipeline/rs_canvas_drawing_render_node.h"
 #include "pipeline/rs_render_node.h"
 #include "modifier_ng/foreground/rs_env_foreground_color_render_modifier.h"
+#include "property/rs_properties.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -302,38 +305,7 @@ HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawable001, TestSize.Level1)
     RSRenderNode node(id);
     ASSERT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
 
-    std::optional<RSDynamicBrightnessPara> params = { RSDynamicBrightnessPara() };
-    node.GetMutableRenderProperties().SetFgBrightnessParams(params);
-    node.GetMutableRenderProperties().SetFgBrightnessFract(0.0f);
-    ASSERT_NE(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
-    
-    std::optional<RSDynamicBrightnessPara> paramsTwo = std::nullopt;
-    node.GetMutableRenderProperties().SetFgBrightnessParams(paramsTwo);
     node.GetMutableRenderProperties().SetColorBlendMode(12);
-    auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
-        DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
-    ASSERT_NE(drawable, nullptr);
-
-    drawable->OnSync();
-    ASSERT_FALSE(drawable->needSync_);
-    drawable->OnSync();
-    ASSERT_FALSE(drawable->needSync_);
-}
-
-/**
- * @tc.name: RSBeginBlenderDrawable002
- * @tc.desc: Test OnGenerate for shadow blender
- * @tc.type:FUNC
- * @tc.require: issueICLU4I
- */
-HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawable002, TestSize.Level1)
-{
-    NodeId id = 1;
-    RSRenderNode node(id);
-    ASSERT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
-
-    auto params = std::optional<RSShadowBlenderPara>({0, 0, 0, 0});
-    node.GetMutableRenderProperties().SetShadowBlenderParams(params);
     auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
         DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
     ASSERT_NE(drawable, nullptr);
@@ -370,112 +342,289 @@ HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawable003, TestSize.Level1)
     EXPECT_NE(filterCanvas->envStack_.top().blender_, nullptr);
 }
 
-
 /**
- * @tc.name: RSBeginBlenderDrawable004
- * @tc.desc: Test OnGenerate for hdrDarken blender
+ * @tc.name: RSBeginBlenderDrawable008
+ * @tc.desc: Test OnGenerate/OnUpdate for the NG blender path. Covers the store-only NG object,
+ *           the RSBlenderDrawableUtils unpacking (MakeColorfulBrightnessFromNG), NG-over-legacy
+ *           priority in OnUpdate, and the NG EDR check in PostUpdate.
  * @tc.type:FUNC
- * @tc.require: issueICLU4I
+ * @tc.require:
  */
-HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawable004, TestSize.Level1)
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawable008, TestSize.Level1)
 {
     NodeId id = 1;
     RSRenderNode node(id);
     ASSERT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
 
-    auto params = std::optional<RSHdrDarkenBlenderPara>({ 1.0, { 0.299, 0.587, 0.114 } });
-    node.GetMutableRenderProperties().SetHdrDarkenBlenderParams(params);
+    auto ngBlender = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    ASSERT_NE(ngBlender, nullptr);
+    auto colorfulBlender = std::static_pointer_cast<RSNGRenderColorfulBrightnessBlender>(ngBlender);
+    colorfulBlender->Setter<ColorfulBrightnessBlenderDarkenWeightRenderTag>(1.0f);
+    colorfulBlender->Setter<ColorfulBrightnessBlenderFractionRenderTag>(0.5f);
+    colorfulBlender->Setter<ColorfulBrightnessBlenderCubicRateRenderTag>(0.1f);
+    colorfulBlender->Setter<ColorfulBrightnessBlenderQuadRateRenderTag>(0.2f);
+    colorfulBlender->Setter<ColorfulBrightnessBlenderLinearRateRenderTag>(0.3f);
+    colorfulBlender->Setter<ColorfulBrightnessBlenderDegreeRenderTag>(0.4f);
+    colorfulBlender->Setter<ColorfulBrightnessBlenderSaturationRenderTag>(0.5f);
+    colorfulBlender->Setter<ColorfulBrightnessBlenderPositiveCoeffRenderTag>(Vector3f(0.6f, 0.7f, 0.8f));
+    colorfulBlender->Setter<ColorfulBrightnessBlenderNegativeCoeffRenderTag>(Vector3f(0.9f, 0.1f, 0.2f));
+    colorfulBlender->Setter<ColorfulBrightnessBlenderVibrancyStrengthRenderTag>(0.33f);
+    colorfulBlender->Setter<ColorfulBrightnessBlenderLumaDiffRenderTag>(0.88f);
+    // legacy flat params use hdrEnabled_ = false; NG uses true, so EDR can only come from the NG path
+    colorfulBlender->Setter<ColorfulBrightnessBlenderHdrEnabledRenderTag>(true);
+    colorfulBlender->Setter<ColorfulBrightnessBlenderTintedColorPercentRenderTag>(0.66f);
+
+    node.GetMutableRenderProperties().SetNGBlender(ngBlender);
     auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
         DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
     ASSERT_NE(drawable, nullptr);
+    // NG EDR check: hdrEnabled_ is only true on the NG side
+    ASSERT_TRUE(drawable->GetEnableEDR());
+    drawable->OnSync();
+    ASSERT_FALSE(drawable->needSync_);
+    drawable->OnSync();
+    ASSERT_FALSE(drawable->needSync_);
 
-    drawable->OnSync();
-    ASSERT_FALSE(drawable->needSync_);
-    drawable->OnSync();
-    ASSERT_FALSE(drawable->needSync_);
+    // clear NG: no legacy flat fallback exists any more, the drawable must not regenerate
+    node.GetMutableRenderProperties().SetNGBlender(nullptr);
+    auto drawableLegacy = DrawableV2::RSBeginBlenderDrawable::OnGenerate(node);
+    ASSERT_EQ(drawableLegacy, nullptr);
 }
 
 /**
- * @tc.name: RSBeginBlenderDrawable005
- * @tc.desc: Test OnGenerate for hdrDarken blender
+ * @tc.name: RSBeginBlenderDrawable009
+ * @tc.desc: Test OnGenerate/OnUpdate for the NG BRIGHTNESS_BLENDER path. Covers the
+ *           RSBlenderDrawableUtils unpacking (MakeBrightnessFromNG packs 9 tags into
+ *           RSDynamicBrightnessPara) and the NG EDR check driven by the HdrEnabled tag.
  * @tc.type:FUNC
- * @tc.require: issueICLU4I
+ * @tc.require:
  */
-HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawable005, TestSize.Level1)
-{
-    NodeId id = 2;
-    RSRenderNode node(id);
-    ASSERT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
-
-    auto params = std::optional<RSHdrDarkenBlenderPara>({1.0});
-    node.GetMutableRenderProperties().SetHdrDarkenBlenderParams(params);
-    auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
-        DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
-    ASSERT_NE(drawable, nullptr);
-
-    auto params1 = node.GetMutableRenderProperties().GetHdrDarkenBlenderParams();
-    ASSERT_EQ(params1, params);
-    drawable->OnSync();
-    ASSERT_FALSE(drawable->needSync_);
-    drawable->OnSync();
-    ASSERT_FALSE(drawable->needSync_);
-}
-
-/**
- * @tc.name: RSBeginBlenderDrawable006
- * @tc.desc: Test OnGenerate for hdrDarken blender
- * @tc.type:FUNC
- * @tc.require: issueICLU4I
- */
-HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawable006, TestSize.Level1)
-{
-    NodeId id = 2;
-    RSRenderNode node(id);
-    ASSERT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
-
-    auto params = std::optional<RSHdrDarkenBlenderPara>({ 1.0, { 0.2, 0.5, 0.1 } });
-    node.GetMutableRenderProperties().SetHdrDarkenBlenderParams(params);
-    auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
-        DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
-    ASSERT_NE(drawable, nullptr);
-
-    auto params1 = node.GetMutableRenderProperties().GetHdrDarkenBlenderParams();
-    ASSERT_EQ(params1, params);
-    drawable->OnSync();
-    ASSERT_FALSE(drawable->needSync_);
-    drawable->OnSync();
-    ASSERT_FALSE(drawable->needSync_);
-}
-
-/**
- * @tc.name: RSBeginBlenderDrawable007
- * @tc.desc: Test OnGenerate/OnUpdate for colorful blender. Covers the new
- *           IsColorfulBrightnessBlenderValid() branch (E1) in OnUpdate. The debug-trace-level
- *           check (E2/E3) is environment-dependent and only one path is exercised.
- * @tc.type:FUNC
- * @tc.require: issueICLU4I
- */
-HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawable007, TestSize.Level1)
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawable009, TestSize.Level1)
 {
     NodeId id = 1;
     RSRenderNode node(id);
     ASSERT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
 
-    auto paramValue = RSColorfulBrightnessBlenderPara(1.0f, 0.5f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f,
-        Vector3f(0.6f, 0.7f, 0.8f), Vector3f(0.9f, 0.1f, 0.2f), 0.33f, 0.88f);
-    node.GetMutableRenderProperties().SetColorfulBrightnessBlenderParams(
-        std::make_unique<RSColorfulBrightnessBlenderPara>(paramValue));
+    auto ngBlender = RSNGRenderBlenderBase::Create(RSNGEffectType::BRIGHTNESS_BLENDER);
+    ASSERT_NE(ngBlender, nullptr);
+    auto brightnessBlender = std::static_pointer_cast<RSNGRenderBrightnessBlender>(ngBlender);
+    brightnessBlender->Setter<BrightnessBlenderFractionRenderTag>(0.5f);
+    brightnessBlender->Setter<BrightnessBlenderCubicRateRenderTag>(0.1f);
+    brightnessBlender->Setter<BrightnessBlenderQuadRateRenderTag>(0.2f);
+    brightnessBlender->Setter<BrightnessBlenderLinearRateRenderTag>(0.3f);
+    brightnessBlender->Setter<BrightnessBlenderDegreeRenderTag>(0.4f);
+    brightnessBlender->Setter<BrightnessBlenderSaturationRenderTag>(0.5f);
+    brightnessBlender->Setter<BrightnessBlenderPositiveCoeffRenderTag>(Vector3f(0.6f, 0.7f, 0.8f));
+    brightnessBlender->Setter<BrightnessBlenderNegativeCoeffRenderTag>(Vector3f(0.9f, 0.1f, 0.2f));
+    brightnessBlender->Setter<BrightnessBlenderHdrEnabledRenderTag>(true);
+
+    node.GetMutableRenderProperties().SetNGBlender(ngBlender);
     auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
         DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
     ASSERT_NE(drawable, nullptr);
+    // NG EDR check: hdrEnabled tag is true only on the NG side
+    ASSERT_TRUE(drawable->GetEnableEDR());
+    drawable->OnSync();
+    ASSERT_FALSE(drawable->needSync_);
 
-    const auto* params1 = node.GetMutableRenderProperties().GetColorfulBrightnessBlenderParams();
-    ASSERT_NE(params1, nullptr);
-    ASSERT_EQ(*params1, paramValue);
+    // clear NG: no legacy flat fallback for this node, drawable is not generated any more
+    node.GetMutableRenderProperties().SetNGBlender(nullptr);
+    ASSERT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
+}
+
+/**
+ * @tc.name: RSBeginBlenderDrawable010
+ * @tc.desc: Test OnGenerate/OnUpdate for the NG HDR_DARKEN_BLENDER path. Covers the
+ *           RSBlenderDrawableUtils unpacking (MakeHdrDarkenFromNG builds RSHdrDarkenBlenderPara from
+ *           2 tags). HDR darken has no EDR switch, so GetEnableEDR stays false.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawable010, TestSize.Level1)
+{
+    NodeId id = 1;
+    RSRenderNode node(id);
+    ASSERT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
+
+    auto ngBlender = RSNGRenderBlenderBase::Create(RSNGEffectType::HDR_DARKEN_BLENDER);
+    ASSERT_NE(ngBlender, nullptr);
+    auto hdrDarkenBlender = std::static_pointer_cast<RSNGRenderHdrDarkenBlender>(ngBlender);
+    hdrDarkenBlender->Setter<HdrDarkenBlenderHdrBrightnessRatioRenderTag>(2.0f);
+    hdrDarkenBlender->Setter<HdrDarkenBlenderGrayscaleFactorRenderTag>(Vector3f(0.299f, 0.587f, 0.114f));
+
+    node.GetMutableRenderProperties().SetNGBlender(ngBlender);
+    auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
+        DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
+    ASSERT_NE(drawable, nullptr);
+    ASSERT_FALSE(drawable->GetEnableEDR());
     drawable->OnSync();
     ASSERT_FALSE(drawable->needSync_);
+
+    // clear NG: no legacy flat fallback for this node, drawable is not generated any more
+    node.GetMutableRenderProperties().SetNGBlender(nullptr);
+    ASSERT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
+}
+
+/**
+ * @tc.name: RSBeginBlenderDrawable012
+ * @tc.desc: Test the invalid-parameter fallback of the NG BRIGHTNESS_BLENDER path:
+ *           fraction == 1.0 makes MakeBrightnessFromNG return nullptr (mirroring the
+ *           legacy IsFgBrightnessValid gate), OnUpdate falls back to the blendMode path.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawable012, TestSize.Level1)
+{
+    NodeId id = 1;
+    RSRenderNode node(id);
+
+    auto ngBlender = RSNGRenderBlenderBase::Create(RSNGEffectType::BRIGHTNESS_BLENDER);
+    ASSERT_NE(ngBlender, nullptr);
+    auto brightnessBlender = std::static_pointer_cast<RSNGRenderBrightnessBlender>(ngBlender);
+    // fraction == 1.0 means no fg brightness effect
+    brightnessBlender->Setter<BrightnessBlenderFractionRenderTag>(1.0f);
+    node.GetMutableRenderProperties().SetNGBlender(ngBlender);
+    ASSERT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
+
+    // with blendMode set, the invalid NG blender falls back to the blendMode path
+    node.GetMutableRenderProperties().SetColorBlendMode(12);
+    auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
+        DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
+    ASSERT_NE(drawable, nullptr);
+    ASSERT_FALSE(drawable->GetEnableEDR());
     drawable->OnSync();
     ASSERT_FALSE(drawable->needSync_);
+}
+
+/**
+ * @tc.name: RSBlenderDrawableUtilsMakeBlenderFromNG001
+ * @tc.desc: Test RSBlenderDrawableUtils::MakeBlenderFromNG entry checks and all registered types:
+ *           nullptr input returns nullptr, the 3 registered types return a non-null Drawing blender.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBlenderDrawableUtilsMakeBlenderFromNG001, TestSize.Level1)
+{
+    // nullptr entry check (OnUpdate guards it, so it is only reachable via a direct call)
+    EXPECT_EQ(RSBlenderDrawableUtils::MakeBlenderFromNG(nullptr), nullptr);
+
+    EXPECT_NE(RSBlenderDrawableUtils::MakeBlenderFromNG(
+                  RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER)),
+        nullptr);
+    EXPECT_NE(RSBlenderDrawableUtils::MakeBlenderFromNG(
+                  RSNGRenderBlenderBase::Create(RSNGEffectType::BRIGHTNESS_BLENDER)),
+        nullptr);
+    EXPECT_NE(RSBlenderDrawableUtils::MakeBlenderFromNG(
+                  RSNGRenderBlenderBase::Create(RSNGEffectType::HDR_DARKEN_BLENDER)),
+        nullptr);
+}
+
+/**
+ * @tc.name: RSBlenderDrawableUtilsMakeBlenderFromNGUnknownType001
+ * @tc.desc: Test the unregistered-type branch of MakeBlenderFromNG: a blender whose GetType() has
+ *           no maker in the LUT falls back to nullptr (the caller then uses the blendMode path).
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBlenderDrawableUtilsMakeBlenderFromNGUnknownType001, TestSize.Level1)
+{
+    // test-local type without a registered maker (all shipped types are registered)
+    using RSNGRenderUnknownBlender = RSNGRenderBlenderTemplate<RSNGEffectType::NONE>;
+    auto unknownBlender = std::make_shared<RSNGRenderUnknownBlender>();
+    ASSERT_NE(unknownBlender, nullptr);
+    EXPECT_EQ(unknownBlender->GetType(), RSNGEffectType::NONE);
+    EXPECT_EQ(RSBlenderDrawableUtils::MakeBlenderFromNG(unknownBlender), nullptr);
+}
+
+/**
+ * @tc.name: RSBlenderDrawableUtilsGetNGBlenderEnableEDR001
+ * @tc.desc: Test all branches of RSBlenderDrawableUtils::GetNGBlenderEnableEDR: no blender,
+ *           colorful/brightness blenders driven by their HdrEnabled tag, and other types
+ *           (no EDR switch) returning false.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBlenderDrawableUtilsGetNGBlenderEnableEDR001, TestSize.Level1)
+{
+    RSProperties properties;
+    // no NG blender stored
+    EXPECT_FALSE(RSBlenderDrawableUtils::GetNGBlenderEnableEDR(properties));
+
+    // colorful blender: EDR follows the HdrEnabled tag
+    auto colorfulBlender = std::static_pointer_cast<RSNGRenderColorfulBrightnessBlender>(
+        RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER));
+    ASSERT_NE(colorfulBlender, nullptr);
+    properties.SetNGBlender(colorfulBlender);
+    EXPECT_FALSE(RSBlenderDrawableUtils::GetNGBlenderEnableEDR(properties));
+    colorfulBlender->Setter<ColorfulBrightnessBlenderHdrEnabledRenderTag>(true);
+    EXPECT_TRUE(RSBlenderDrawableUtils::GetNGBlenderEnableEDR(properties));
+
+    // brightness blender: EDR follows the HdrEnabled tag
+    auto brightnessBlender = std::static_pointer_cast<RSNGRenderBrightnessBlender>(
+        RSNGRenderBlenderBase::Create(RSNGEffectType::BRIGHTNESS_BLENDER));
+    ASSERT_NE(brightnessBlender, nullptr);
+    properties.SetNGBlender(brightnessBlender);
+    EXPECT_FALSE(RSBlenderDrawableUtils::GetNGBlenderEnableEDR(properties));
+    brightnessBlender->Setter<BrightnessBlenderHdrEnabledRenderTag>(true);
+    EXPECT_TRUE(RSBlenderDrawableUtils::GetNGBlenderEnableEDR(properties));
+
+    // other blender types have no EDR switch
+    properties.SetNGBlender(RSNGRenderBlenderBase::Create(RSNGEffectType::HDR_DARKEN_BLENDER));
+    EXPECT_FALSE(RSBlenderDrawableUtils::GetNGBlenderEnableEDR(properties));
+}
+
+/**
+ * @tc.name: RSBlenderDrawableUtilsMakeDynamicBrightnessBlender001
+ * @tc.desc: Test RSBlenderDrawableUtils::MakeDynamicBrightnessBlender branch selection by direct
+ *           calls: the linear case (rates.x==0 && rates.y==0 && fraction==0) with both swap
+ *           outcomes (minusSat>0 / minusSat<=0) and the non-linear case with enableHdr on/off.
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBlenderDrawableUtilsMakeDynamicBrightnessBlender001, TestSize.Level1)
+{
+    // linear case, minusSat > 0: posCoeff/negCoeff keep their order
+    RSDynamicBrightnessPara linearSwapFalse;
+    linearSwapFalse.rates_ = Vector4f(0.0f, 0.0f, 1.0f, 1.0f);
+    linearSwapFalse.fraction_ = 0.0f;
+    linearSwapFalse.saturation_ = 0.5f;
+    EXPECT_NE(RSBlenderDrawableUtils::MakeDynamicBrightnessBlender(linearSwapFalse), nullptr);
+
+    // linear case, minusSat <= 0: posCoeff/negCoeff are swapped
+    RSDynamicBrightnessPara linearSwapTrue;
+    linearSwapTrue.rates_ = Vector4f(0.0f, 0.0f, 1.0f, 1.0f);
+    linearSwapTrue.fraction_ = 0.0f;
+    linearSwapTrue.saturation_ = 1.5f;
+    EXPECT_NE(RSBlenderDrawableUtils::MakeDynamicBrightnessBlender(linearSwapTrue), nullptr);
+
+    // non-linear case, enableHdr off: headroom stays 1.0
+    RSDynamicBrightnessPara nonLinearHdrOff;
+    nonLinearHdrOff.rates_ = Vector4f(0.1f, 0.2f, 0.3f, 0.4f);
+    nonLinearHdrOff.fraction_ = 0.5f;
+    nonLinearHdrOff.saturation_ = 0.5f;
+    EXPECT_NE(RSBlenderDrawableUtils::MakeDynamicBrightnessBlender(nonLinearHdrOff), nullptr);
+
+    // non-linear case, enableHdr on: headroom becomes EFFECT_MAX_LUMINANCE
+    RSDynamicBrightnessPara nonLinearHdrOn;
+    nonLinearHdrOn.rates_ = Vector4f(0.1f, 0.2f, 0.3f, 0.4f);
+    nonLinearHdrOn.fraction_ = 0.5f;
+    nonLinearHdrOn.saturation_ = 0.5f;
+    nonLinearHdrOn.enableHdr_ = true;
+    EXPECT_NE(RSBlenderDrawableUtils::MakeDynamicBrightnessBlender(nonLinearHdrOn), nullptr);
+
+    // short-circuit arm of the linear condition: rates.x==0 with rates.y!=0 (second operand false)
+    RSDynamicBrightnessPara secondOperandFalse;
+    secondOperandFalse.rates_ = Vector4f(0.0f, 0.2f, 0.3f, 0.4f);
+    secondOperandFalse.fraction_ = 0.5f;
+    secondOperandFalse.saturation_ = 0.5f;
+    EXPECT_NE(RSBlenderDrawableUtils::MakeDynamicBrightnessBlender(secondOperandFalse), nullptr);
+
+    // short-circuit arm of the linear condition: rates.x==0 && rates.y==0 with fraction!=0 (third operand false)
+    RSDynamicBrightnessPara thirdOperandFalse;
+    thirdOperandFalse.rates_ = Vector4f(0.0f, 0.0f, 0.3f, 0.4f);
+    thirdOperandFalse.fraction_ = 0.5f;
+    thirdOperandFalse.saturation_ = 0.5f;
+    EXPECT_NE(RSBlenderDrawableUtils::MakeDynamicBrightnessBlender(thirdOperandFalse), nullptr);
 }
 
 /**
@@ -791,7 +940,7 @@ HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawable_OnPurge003, TestSize.L
 
 /**
  * @tc.name: RSBeginBlenderDrawable_PostUpdate001
- * @tc.desc: Test PostUpdate sets enableEDREffect via FgBrightnessEnableEDR
+ * @tc.desc: Test PostUpdate sets enableEDREffect via the NG BRIGHTNESS_BLENDER HdrEnabled tag
  * @tc.type: FUNC
  */
 HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawable_PostUpdate001, TestSize.Level1)
@@ -799,10 +948,11 @@ HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawable_PostUpdate001, TestSize.
     NodeId id = 1;
     RSRenderNode node(id);
     node.screenNodeId_ = 42;
-    std::optional<RSDynamicBrightnessPara> params = { RSDynamicBrightnessPara() };
-    node.GetMutableRenderProperties().SetFgBrightnessParams(params);
-    node.GetMutableRenderProperties().SetFgBrightnessFract(0.0f);
-    node.GetMutableRenderProperties().SetFgBrightnessHdr(true);
+    auto ngBlender = RSNGRenderBlenderBase::Create(RSNGEffectType::BRIGHTNESS_BLENDER);
+    ASSERT_NE(ngBlender, nullptr);
+    auto brightnessBlender = std::static_pointer_cast<RSNGRenderBrightnessBlender>(ngBlender);
+    brightnessBlender->Setter<BrightnessBlenderHdrEnabledRenderTag>(true);
+    node.GetMutableRenderProperties().SetNGBlender(ngBlender);
     auto drawable = std::make_shared<DrawableV2::RSBeginBlenderDrawable>();
     drawable->PostUpdate(node);
     EXPECT_TRUE(drawable->enableEDREffect_);
@@ -811,7 +961,7 @@ HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawable_PostUpdate001, TestSize.
 
 /**
  * @tc.name: RSBeginBlenderDrawable_PostUpdate002
- * @tc.desc: Test PostUpdate with ColorfulBrightnessBlenderEnableEDR
+ * @tc.desc: Test PostUpdate with the NG COLORFUL_BRIGHTNESS_BLENDER HdrEnabled tag
  * @tc.type: FUNC
  */
 HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawable_PostUpdate002, TestSize.Level1)
@@ -819,10 +969,11 @@ HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawable_PostUpdate002, TestSize.
     NodeId id = 1;
     RSRenderNode node(id);
     node.screenNodeId_ = 99;
-    auto paramValue = RSColorfulBrightnessBlenderPara(1.0f, 0.5f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f,
-        Vector3f(0.6f, 0.7f, 0.8f), Vector3f(0.9f, 0.1f, 0.2f), 0.33f, 0.88f, true);
-    node.GetMutableRenderProperties().SetColorfulBrightnessBlenderParams(
-        std::make_unique<RSColorfulBrightnessBlenderPara>(paramValue));
+    auto ngBlender = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    ASSERT_NE(ngBlender, nullptr);
+    auto colorfulBlender = std::static_pointer_cast<RSNGRenderColorfulBrightnessBlender>(ngBlender);
+    colorfulBlender->Setter<ColorfulBrightnessBlenderHdrEnabledRenderTag>(true);
+    node.GetMutableRenderProperties().SetNGBlender(ngBlender);
     auto drawable = std::make_shared<DrawableV2::RSBeginBlenderDrawable>();
     drawable->PostUpdate(node);
     EXPECT_TRUE(drawable->enableEDREffect_);
@@ -1292,4 +1443,678 @@ HWTEST_F(RSChildrenDrawableTest, RSRenderNodeDrawableAdapterOnGenerate011, TestS
     node->renderDrawable_ = nullptr;
     DrawableV2::RSRenderNodeDrawableAdapter::RenderNodeDrawableCache_.clear();
 }
+/**
+ * @tc.name: RSBeginBlenderDrawableAdaptive001
+ * @tc.desc: Test the adaptive NG blender channel: OnGenerate needs both blenders, EDR follows
+ *           their HdrEnabled tags, and clearing one of them removes the drawable again.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableAdaptive001, TestSize.Level1)
+{
+    NodeId id = 1;
+    RSRenderNode node(id);
+    ASSERT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
+
+    auto dark = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    auto light = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    ASSERT_NE(dark, nullptr);
+    ASSERT_NE(light, nullptr);
+    std::static_pointer_cast<RSNGRenderColorfulBrightnessBlender>(dark)
+        ->Setter<ColorfulBrightnessBlenderHdrEnabledRenderTag>(true);
+    std::static_pointer_cast<RSNGRenderColorfulBrightnessBlender>(light)
+        ->Setter<ColorfulBrightnessBlenderHdrEnabledRenderTag>(true);
+
+    auto& properties = node.GetMutableRenderProperties();
+    // only one side set: the adaptive channel stays inactive
+    properties.SetNGAdaptiveDarkBlender(dark);
+    ASSERT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
+
+    properties.SetNGAdaptiveLightBlender(light);
+    auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
+        DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
+    ASSERT_NE(drawable, nullptr);
+    ASSERT_TRUE(drawable->GetEnableEDR());
+    drawable->OnSync();
+
+    // EDR requires both sides to enable HDR
+    std::static_pointer_cast<RSNGRenderColorfulBrightnessBlender>(light)
+        ->Setter<ColorfulBrightnessBlenderHdrEnabledRenderTag>(false);
+    auto drawableSdr = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
+        DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
+    ASSERT_NE(drawableSdr, nullptr);
+    ASSERT_FALSE(drawableSdr->GetEnableEDR());
+
+    properties.SetNGAdaptiveLightBlender(nullptr);
+    ASSERT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
+}
+
+/**
+ * @tc.name: RSBeginBlenderDrawableAdaptive002
+ * @tc.desc: Test OnDraw with an adaptive blender and a color-picked canvas: the fraction is taken
+ *           from the canvas, the interpolated blender is cached and reused for the same fraction.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableAdaptive002, TestSize.Level1)
+{
+    NodeId id = 1;
+    RSRenderNode node(id);
+    auto dark = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    auto light = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    ASSERT_NE(dark, nullptr);
+    ASSERT_NE(light, nullptr);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetNGAdaptiveDarkBlender(dark);
+    properties.SetNGAdaptiveLightBlender(light);
+
+    auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
+        DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
+    ASSERT_NE(drawable, nullptr);
+    drawable->OnSync();
+
+    Drawing::Canvas canvas;
+    std::shared_ptr<RSPaintFilterCanvas> paintFilterCanvas = std::make_shared<RSPaintFilterCanvas>(&canvas);
+    RSPaintFilterCanvas::Env env = { RSColor(), nullptr, nullptr, nullptr, false };
+    paintFilterCanvas->envStack_.push(env);
+
+    Drawing::Rect rect(0, 0, 100, 100);
+    // fraction 0x80/255: color picking is ready and the adaptive channel becomes active
+    paintFilterCanvas->SetColorPicked(0x00000080);
+    ASSERT_TRUE(paintFilterCanvas->IsColorPickedReady());
+
+    drawable->OnDraw(paintFilterCanvas.get(), &rect);
+    ASSERT_NE(drawable->activeBlender_, nullptr);
+    auto firstBlender = drawable->activeBlender_;
+    EXPECT_NEAR(drawable->lastFraction_, 128.0f / 255.0f, 1e-6f);
+
+    // same fraction again: the cached object is reused instead of being rebuilt
+    drawable->OnDraw(paintFilterCanvas.get(), &rect);
+    EXPECT_EQ(drawable->activeBlender_, firstBlender);
+
+    // a different fraction rebuilds a new blender object
+    paintFilterCanvas->SetColorPicked(0x00000040);
+    drawable->OnDraw(paintFilterCanvas.get(), &rect);
+    ASSERT_NE(drawable->activeBlender_, nullptr);
+    EXPECT_NE(drawable->activeBlender_, firstBlender);
+    EXPECT_NEAR(drawable->lastFraction_, 64.0f / 255.0f, 1e-6f);
+}
+
+/**
+ * @tc.name: RSBlenderDrawableUtilsAdaptive001
+ * @tc.desc: Test MakeAdaptiveBlenderFromNG parameter checks and the adaptive EDR helper branches.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBlenderDrawableUtilsAdaptive001, TestSize.Level1)
+{
+    auto dark = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    auto light = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    ASSERT_NE(dark, nullptr);
+    ASSERT_NE(light, nullptr);
+
+    // both present: the interpolation path is executed
+    RSBlenderDrawableUtils::MakeAdaptiveBlenderFromNG(dark, light, 0.5f);
+
+    // either side missing: rejected up front
+    EXPECT_EQ(RSBlenderDrawableUtils::MakeAdaptiveBlenderFromNG(nullptr, light, 0.5f), nullptr);
+    EXPECT_EQ(RSBlenderDrawableUtils::MakeAdaptiveBlenderFromNG(dark, nullptr, 0.5f), nullptr);
+    EXPECT_EQ(RSBlenderDrawableUtils::MakeAdaptiveBlenderFromNG(nullptr, nullptr, 0.5f), nullptr);
+
+    // the lerp hdrEnabled_ conjunction: from-dark true with to-light false, then both true
+    auto darkHdr = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    auto lightHdr = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    ASSERT_NE(darkHdr, nullptr);
+    ASSERT_NE(lightHdr, nullptr);
+    std::static_pointer_cast<RSNGRenderColorfulBrightnessBlender>(darkHdr)
+        ->Setter<ColorfulBrightnessBlenderHdrEnabledRenderTag>(true);
+    RSBlenderDrawableUtils::MakeAdaptiveBlenderFromNG(darkHdr, lightHdr, 0.5f);
+    std::static_pointer_cast<RSNGRenderColorfulBrightnessBlender>(lightHdr)
+        ->Setter<ColorfulBrightnessBlenderHdrEnabledRenderTag>(true);
+    RSBlenderDrawableUtils::MakeAdaptiveBlenderFromNG(darkHdr, lightHdr, 0.5f);
+
+    RSProperties properties;
+    EXPECT_FALSE(RSBlenderDrawableUtils::GetNGAdaptiveBlenderEnableEDR(properties));
+    properties.SetNGAdaptiveDarkBlender(dark);
+    EXPECT_FALSE(RSBlenderDrawableUtils::GetNGAdaptiveBlenderEnableEDR(properties));
+    properties.SetNGAdaptiveLightBlender(light);
+    EXPECT_FALSE(RSBlenderDrawableUtils::GetNGAdaptiveBlenderEnableEDR(properties));
+    std::static_pointer_cast<RSNGRenderColorfulBrightnessBlender>(dark)
+        ->Setter<ColorfulBrightnessBlenderHdrEnabledRenderTag>(true);
+    std::static_pointer_cast<RSNGRenderColorfulBrightnessBlender>(light)
+        ->Setter<ColorfulBrightnessBlenderHdrEnabledRenderTag>(true);
+    EXPECT_TRUE(RSBlenderDrawableUtils::GetNGAdaptiveBlenderEnableEDR(properties));
+}
+
+/**
+ * @tc.name: RSBeginBlenderDrawableAdaptive003
+ * @tc.desc: Cover the remaining adaptive drawable branches: non paint-filter canvas, color picking
+ *           not ready, adaptive channel incomplete, and the fraction cache hit/miss.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableAdaptive003, TestSize.Level1)
+{
+    NodeId id = 1;
+    RSRenderNode node(id);
+    auto dark = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    auto light = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    ASSERT_NE(dark, nullptr);
+    ASSERT_NE(light, nullptr);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetNGAdaptiveDarkBlender(dark);
+    properties.SetNGAdaptiveLightBlender(light);
+
+    auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
+        DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
+    ASSERT_NE(drawable, nullptr);
+    drawable->OnSync();
+
+    Drawing::Rect rect(0, 0, 100, 100);
+
+    // plain canvas: OnDraw returns before touching the adaptive channel
+    Drawing::Canvas plainCanvas;
+    drawable->OnDraw(&plainCanvas, &rect);
+
+    // paint filter canvas without a color pick result
+    std::shared_ptr<RSPaintFilterCanvas> paintFilterCanvas =
+        std::make_shared<RSPaintFilterCanvas>(&plainCanvas);
+    RSPaintFilterCanvas::Env env = { RSColor(), nullptr, nullptr, nullptr, false };
+    paintFilterCanvas->envStack_.push(env);
+    drawable->OnDraw(paintFilterCanvas.get(), &rect);
+
+    // only one adaptive blender present: the channel is inactive
+    auto savedLight = drawable->adaptiveLightBlender_;
+    drawable->adaptiveLightBlender_ = nullptr;
+    paintFilterCanvas->envStack_.top().fractionColorReady_ = true;
+    paintFilterCanvas->envStack_.top().fractionColor_ = 0x00000080;
+    drawable->OnDraw(paintFilterCanvas.get(), &rect);
+    drawable->adaptiveLightBlender_ = savedLight;
+
+    // color pick ready: interpolated blender is built (result depends on the runtime effect)
+    drawable->OnDraw(paintFilterCanvas.get(), &rect);
+
+    // cover the fraction cache branches deterministically
+    drawable->activeBlender_ = std::make_shared<Drawing::Blender>();
+    drawable->lastFraction_ = 0.5f;
+    drawable->UpdateAdaptiveBlender(0.5f);   // cache hit: early return
+    drawable->UpdateAdaptiveBlender(0.25f);  // cache miss: rebuild
+
+    // both adaptive slots cleared: MakeAdaptiveBlenderFromNG returns nullptr and lastFraction_
+    // keeps its previous value (the "no blender built" branch)
+    drawable->adaptiveLightBlender_ = nullptr;
+    drawable->adaptiveDarkBlender_ = nullptr;
+    drawable->activeBlender_ = nullptr;
+    drawable->lastFraction_ = -2.0f;
+    drawable->UpdateAdaptiveBlender(0.75f);
+    EXPECT_EQ(drawable->lastFraction_, -2.0f);
+    SUCCEED();
+}
+
+/**
+ * @tc.name: RSBeginBlenderDrawableAdaptive004
+ * @tc.desc: Cover the OnUpdate fallback branch: an NG blender of an unmakable type leaves
+ *           stagingBlender_ empty, so the blendMode path takes over and the drawable is
+ *           generated by the legacy blender instead.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableAdaptive004, TestSize.Level1)
+{
+    NodeId id = 1;
+    RSRenderNode node(id);
+    // an unknow-type NG blender cannot be unpacked (MakeBlenderFromNG returns nullptr)
+    node.GetMutableRenderProperties().SetNGBlender(
+        RSNGRenderBlenderBase::Create(RSNGEffectType::NONE));
+    ASSERT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
+
+    // with a blendMode set, the legacy blender takes over the failed NG unpacking
+    node.GetMutableRenderProperties().SetColorBlendMode(12);
+    auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
+        DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
+    ASSERT_NE(drawable, nullptr);
+    drawable->OnSync();
+    EXPECT_NE(drawable->blender_, nullptr);
+}
+
+/**
+ * @tc.name: RSBeginBlenderDrawableAdaptive005
+ * @tc.desc: Verify the OnDraw guard: a drawable carrying only the adaptive channel (no NG/blendMode
+ *           blender and no usable interpolation result) must return early and keep the blender
+ *           inherited from ancestors untouched instead of clearing it.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableAdaptive005, TestSize.Level1)
+{
+    NodeId id = 1;
+    RSRenderNode node(id);
+    auto dark = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    auto light = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    ASSERT_NE(dark, nullptr);
+    ASSERT_NE(light, nullptr);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetNGAdaptiveDarkBlender(dark);
+    properties.SetNGAdaptiveLightBlender(light);
+
+    auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
+        DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
+    ASSERT_NE(drawable, nullptr);
+    drawable->OnSync();
+    // the node sets only the adaptive channel, so there is no legacy blender to fall back to
+    EXPECT_EQ(drawable->blender_, nullptr);
+
+    Drawing::Canvas canvas;
+    std::shared_ptr<RSPaintFilterCanvas> paintFilterCanvas = std::make_shared<RSPaintFilterCanvas>(&canvas);
+    // an ancestor blender is already active on the canvas
+    auto ancestorBlender = std::make_shared<Drawing::Blender>();
+    paintFilterCanvas->envStack_.top().blender_ = ancestorBlender;
+
+    Drawing::Rect rect(0, 0, 100, 100);
+    // color picking not ready: nothing to apply, the inherited blender must stay intact
+    drawable->OnDraw(paintFilterCanvas.get(), &rect);
+    EXPECT_EQ(paintFilterCanvas->envStack_.top().blender_, ancestorBlender);
+
+    // adaptive channel incomplete (light side missing) with picking ready: hasAdaptive is false,
+    // the guard still returns without touching the inherited blender
+    auto saveLight = drawable->adaptiveLightBlender_;
+    drawable->adaptiveLightBlender_ = nullptr;
+    paintFilterCanvas->envStack_.top().fractionColorReady_ = true;
+    paintFilterCanvas->envStack_.top().fractionColor_ = 0x00000080;
+    drawable->OnDraw(paintFilterCanvas.get(), &rect);
+    EXPECT_EQ(paintFilterCanvas->envStack_.top().blender_, ancestorBlender);
+    drawable->adaptiveLightBlender_ = saveLight;
+
+    // color picking ready and interpolation succeeds: useAdaptive becomes true, the guard is
+    // bypass and the interpolated blender replaces the inherited one
+    drawable->OnDraw(paintFilterCanvas.get(), &rect);
+    if (drawable->activeBlender_ != nullptr) {
+        EXPECT_EQ(paintFilterCanvas->envStack_.top().blender_, drawable->activeBlender_);
+    }
+}
+
+/**
+ * @tc.name: RSBeginBlenderDrawableFallbackNoPickerTest
+ * @tc.desc: A complete adaptive pair whose color picker never became ready must fall back to the
+ *           regular blender and leave the adaptive cache untouched.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableFallbackNoPickerTest, TestSize.Level1)
+{
+    NodeId id = 1;
+    RSRenderNode node(id);
+    auto& properties = node.GetMutableRenderProperties();
+
+    auto dark = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    auto light = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    auto brightness = RSNGRenderBlenderBase::Create(RSNGEffectType::BRIGHTNESS_BLENDER);
+    ASSERT_NE(dark, nullptr);
+    ASSERT_NE(light, nullptr);
+    ASSERT_NE(brightness, nullptr);
+    std::static_pointer_cast<RSNGRenderBrightnessBlender>(brightness)
+        ->Setter<BrightnessBlenderFractionRenderTag>(0.5f);
+
+    properties.SetNGBlender(brightness);
+    properties.SetNGAdaptiveDarkBlender(dark);
+    properties.SetNGAdaptiveLightBlender(light);
+
+    auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
+        DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
+    ASSERT_NE(drawable, nullptr);
+    drawable->OnSync();
+    ASSERT_NE(drawable->blender_, nullptr);
+    EXPECT_EQ(drawable->adaptiveDarkBlender_, dark);
+    EXPECT_EQ(drawable->adaptiveLightBlender_, light);
+
+    Drawing::Canvas canvas;
+    std::shared_ptr<RSPaintFilterCanvas> paintFilterCanvas = std::make_shared<RSPaintFilterCanvas>(&canvas);
+    RSPaintFilterCanvas::Env env = { RSColor(), nullptr, nullptr, nullptr, false };
+    auto inheritedBlender = std::make_shared<Drawing::Blender>();
+    env.blender_ = inheritedBlender;
+    paintFilterCanvas->envStack_.push(env);
+
+    Drawing::Rect rect(0, 0, 100, 100);
+    drawable->OnDraw(paintFilterCanvas.get(), &rect);
+    // the picker never delivered a color, so the regular blender replaces the inherited one
+    EXPECT_EQ(paintFilterCanvas->envStack_.top().blender_, drawable->blender_);
+    EXPECT_NE(paintFilterCanvas->envStack_.top().blender_, inheritedBlender);
+    EXPECT_EQ(drawable->activeBlender_, nullptr);
+    EXPECT_EQ(drawable->lastFraction_, -1.0f);
+}
+
+/**
+ * @tc.name: RSBeginBlenderDrawableFallbackSingleSideTest
+ * @tc.desc: A single adaptive side does not form a usable channel: with a regular blender the drawable
+ *           keeps falling back to it even when color picking is ready, and without any blender the
+ *           drawable is not generated at all.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableFallbackSingleSideTest, TestSize.Level1)
+{
+    auto dark = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    auto light = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    auto brightness = RSNGRenderBlenderBase::Create(RSNGEffectType::BRIGHTNESS_BLENDER);
+    ASSERT_NE(dark, nullptr);
+    ASSERT_NE(light, nullptr);
+    ASSERT_NE(brightness, nullptr);
+    std::static_pointer_cast<RSNGRenderBrightnessBlender>(brightness)
+        ->Setter<BrightnessBlenderFractionRenderTag>(0.5f);
+
+    // dark side only, plus a regular blender so that the drawable still exists
+    RSRenderNode nodeWithBlender(1);
+    auto& properties = nodeWithBlender.GetMutableRenderProperties();
+    properties.SetNGBlender(brightness);
+    properties.SetNGAdaptiveDarkBlender(dark);
+    auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
+        DrawableV2::RSBeginBlenderDrawable::OnGenerate(nodeWithBlender));
+    ASSERT_NE(drawable, nullptr);
+    drawable->OnSync();
+    EXPECT_NE(drawable->adaptiveDarkBlender_, nullptr);
+    EXPECT_EQ(drawable->adaptiveLightBlender_, nullptr);
+
+    Drawing::Canvas canvas;
+    std::shared_ptr<RSPaintFilterCanvas> paintFilterCanvas = std::make_shared<RSPaintFilterCanvas>(&canvas);
+    RSPaintFilterCanvas::Env env = { RSColor(), nullptr, nullptr, nullptr, false };
+    paintFilterCanvas->envStack_.push(env);
+    // even a ready picker must not enable a single sided adaptive channel
+    paintFilterCanvas->SetColorPicked(0x00000080);
+    ASSERT_TRUE(paintFilterCanvas->IsColorPickedReady());
+
+    Drawing::Rect rect(0, 0, 100, 100);
+    drawable->OnDraw(paintFilterCanvas.get(), &rect);
+    EXPECT_EQ(paintFilterCanvas->envStack_.top().blender_, drawable->blender_);
+    EXPECT_EQ(drawable->activeBlender_, nullptr);
+
+    // light side only and no regular blender: no drawable is generated
+    RSRenderNode nodeWithoutBlender(2);
+    nodeWithoutBlender.GetMutableRenderProperties().SetNGAdaptiveLightBlender(light);
+    EXPECT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(nodeWithoutBlender), nullptr);
+}
+
+/**
+ * @tc.name: RSBeginBlenderDrawableNoBlenderTest
+ * @tc.desc: Without any regular blender and without a complete adaptive pair the drawable does not
+ *           activate, and drawing keeps the blender inherited from the ancestors untouched.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableNoBlenderTest, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    node.GetMutableRenderProperties().SetColorBlendMode(static_cast<int>(RSColorBlendMode::NONE));
+    EXPECT_EQ(DrawableV2::RSBeginBlenderDrawable::OnGenerate(node), nullptr);
+
+    DrawableV2::RSBeginBlenderDrawable drawable;
+    EXPECT_FALSE(drawable.OnUpdate(node));
+    EXPECT_EQ(drawable.blender_, nullptr);
+    EXPECT_EQ(drawable.adaptiveDarkBlender_, nullptr);
+    EXPECT_EQ(drawable.adaptiveLightBlender_, nullptr);
+
+    Drawing::Canvas canvas;
+    std::shared_ptr<RSPaintFilterCanvas> paintFilterCanvas = std::make_shared<RSPaintFilterCanvas>(&canvas);
+    RSPaintFilterCanvas::Env env = { RSColor(), nullptr, nullptr, nullptr, false };
+    auto inheritedBlender = std::make_shared<Drawing::Blender>();
+    env.blender_ = inheritedBlender;
+    paintFilterCanvas->envStack_.push(env);
+    paintFilterCanvas->SetColorPicked(0x00000080);
+
+    Drawing::Rect rect(0, 0, 100, 100);
+    drawable.OnDraw(paintFilterCanvas.get(), &rect);
+    // nothing to blend: the inherited canvas blender is preserved
+    EXPECT_EQ(paintFilterCanvas->envStack_.top().blender_, inheritedBlender);
+    EXPECT_EQ(drawable.activeBlender_, nullptr);
+}
+
+/**
+ * @tc.name: RSBeginBlenderDrawableNonPaintFilterTest
+ * @tc.desc: A canvas that is not a paint filter canvas is rejected before the adaptive branch, so the
+ *           per-frame interpolation cache is not touched.
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableNonPaintFilterTest, TestSize.Level1)
+{
+    NodeId id = 1;
+    RSRenderNode node(id);
+    auto dark = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    auto light = RSNGRenderBlenderBase::Create(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER);
+    ASSERT_NE(dark, nullptr);
+    ASSERT_NE(light, nullptr);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetNGAdaptiveDarkBlender(dark);
+    properties.SetNGAdaptiveLightBlender(light);
+
+    auto drawable = std::static_pointer_cast<DrawableV2::RSBeginBlenderDrawable>(
+        DrawableV2::RSBeginBlenderDrawable::OnGenerate(node));
+    ASSERT_NE(drawable, nullptr);
+    drawable->OnSync();
+
+    // sentinel values prove that the non paint filter canvas is rejected before the adaptive branch
+    constexpr float sentinelFraction = 0.25f;
+    drawable->lastFraction_ = sentinelFraction;
+
+    Drawing::Canvas canvas;
+    ASSERT_NE(canvas.GetDrawingType(), Drawing::DrawingType::PAINT_FILTER);
+    Drawing::Rect rect(0, 0, 100, 100);
+    drawable->OnDraw(&canvas, &rect);
+    EXPECT_EQ(drawable->activeBlender_, nullptr);
+    EXPECT_EQ(drawable->lastFraction_, sentinelFraction);
+}
+
+/**
+ * @tc.name: RSChildrenDrawableGetMemorySizeEmpty
+ * @tc.desc: An empty RSChildrenDrawable owns only its object body (both vectors have zero capacity).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSChildrenDrawableGetMemorySizeEmpty, TestSize.Level1)
+{
+    DrawableV2::RSChildrenDrawable drawable;
+    EXPECT_EQ(drawable.GetStructSize(), sizeof(DrawableV2::RSChildrenDrawable));
+    EXPECT_EQ(drawable.GetMemorySize(), drawable.GetStructSize());
+}
+
+/**
+ * @tc.name: RSChildrenDrawableGetMemorySizeVectors
+ * @tc.desc: GetMemorySize adds the back-buffer capacity of both child vectors, not the child adapters.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSChildrenDrawableGetMemorySizeVectors, TestSize.Level1)
+{
+    DrawableV2::RSChildrenDrawable drawable;
+    drawable.childrenDrawableVec_.push_back(nullptr);
+    drawable.childrenDrawableVec_.push_back(nullptr);
+    drawable.stagingChildrenDrawableVec_.push_back(nullptr);
+    const size_t expected = drawable.GetStructSize() +
+        drawable.childrenDrawableVec_.capacity() * sizeof(std::shared_ptr<DrawableV2::RSRenderNodeDrawableAdapter>) +
+        drawable.stagingChildrenDrawableVec_.capacity() *
+            sizeof(std::shared_ptr<DrawableV2::RSRenderNodeDrawableAdapter>);
+    EXPECT_EQ(drawable.GetMemorySize(), expected);
+    EXPECT_GT(drawable.GetMemorySize(), drawable.GetStructSize());
+}
+
+/**
+ * @tc.name: RSCustomModifierDrawableGetMemorySizeEmpty
+ * @tc.desc: An empty RSCustomModifierDrawable owns only its object body.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizeEmpty, TestSize.Level1)
+{
+    DrawableV2::RSCustomModifierDrawable drawable(ModifierNG::RSModifierType::INVALID);
+    EXPECT_EQ(drawable.GetStructSize(), sizeof(DrawableV2::RSCustomModifierDrawable));
+    EXPECT_EQ(drawable.GetMemorySize(), drawable.GetStructSize());
+}
+
+/**
+ * @tc.name: RSCustomModifierDrawableGetMemorySizeDedup
+ * @tc.desc: A cmd list present in both vectors is counted once; a distinct staging list is counted too.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizeDedup, TestSize.Level1)
+{
+    DrawableV2::RSCustomModifierDrawable drawable(ModifierNG::RSModifierType::INVALID);
+    auto shared = std::make_shared<RSSimpleDrawCmdList>();
+    auto distinct = std::make_shared<RSSimpleDrawCmdList>();
+    ASSERT_GT(shared->GetSize(), 0u);
+    ASSERT_GT(distinct->GetSize(), 0u);
+    drawable.drawCmdListVec_.push_back(shared);
+    drawable.stagingDrawCmdListVec_.push_back(shared); // alias of the render list
+    drawable.stagingDrawCmdListVec_.push_back(distinct);
+    const size_t vecSize = drawable.drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr) +
+        drawable.stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
+    EXPECT_EQ(drawable.GetMemorySize(),
+        drawable.GetStructSize() + vecSize + shared->GetSize() + distinct->GetSize());
+}
+
+/**
+ * @tc.name: RSCustomModifierDrawableGetMemorySizePropertyOwned
+ * @tc.desc: A cmd list sourced from the modifier property is counted by GetMemorySize like any other
+ *           list; ownership tracking was removed to keep the accounting simple.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizePropertyOwned, TestSize.Level1)
+{
+    constexpr int32_t cmdListWidth = 100;
+    constexpr int32_t cmdListHeight = 200;
+    NodeId id = 1;
+    RSRenderNode node(id);
+    auto cmdList = std::make_shared<RSSimpleDrawCmdList>(cmdListWidth, cmdListHeight,
+        std::vector<std::shared_ptr<Drawing::DrawOpItem>>{std::make_shared<Drawing::FlushOpItem>()});
+    ASSERT_FALSE(cmdList->IsEmpty());
+    auto property = std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>(cmdList, 0);
+    auto modifier = std::make_shared<ModifierNG::RSCustomRenderModifier<ModifierNG::RSModifierType::CONTENT_STYLE>>();
+    modifier->properties_[ModifierNG::RSPropertyType::CONTENT_STYLE] = property;
+    modifier->properties_[ModifierNG::RSPropertyType::CUSTOM_INDEX] =
+        std::make_shared<RSRenderProperty<int16_t>>(0, 0);
+    node.AddModifier(modifier);
+ 
+    DrawableV2::RSCustomModifierDrawable drawable(ModifierNG::RSModifierType::CONTENT_STYLE);
+    ASSERT_TRUE(drawable.OnUpdate(node));
+    drawable.OnSync();
+    ASSERT_EQ(drawable.drawCmdListVec_.size(), 1u);
+    const size_t vecSize = drawable.drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr) +
+        drawable.stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
+    // counting is unconditional: struct + vector back-buffers + cmd list contents
+    EXPECT_EQ(drawable.GetMemorySize(), drawable.GetStructSize() + vecSize + cmdList->GetSize());
+}
+
+/**
+ * @tc.name: RSCustomModifierDrawableGetMemorySizeCanvasNodeOwned
+ * @tc.desc: Cmd lists taken from the canvas drawing node are counted by the drawable.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizeCanvasNodeOwned, TestSize.Level1)
+{
+    constexpr int32_t cmdListWidth = 100;
+    constexpr int32_t cmdListHeight = 200;
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(1);
+    auto cmdList = std::make_shared<RSSimpleDrawCmdList>(cmdListWidth, cmdListHeight,
+        std::vector<std::shared_ptr<Drawing::DrawOpItem>>{std::make_shared<Drawing::FlushOpItem>()});
+    ASSERT_FALSE(cmdList->IsEmpty());
+    node->drawCmdListsNG_[ModifierNG::RSModifierType::CONTENT_STYLE].emplace_back(cmdList);
+    auto modifier = std::make_shared<ModifierNG::RSCustomRenderModifier<ModifierNG::RSModifierType::CONTENT_STYLE>>();
+    modifier->properties_[ModifierNG::RSPropertyType::CONTENT_STYLE] =
+        std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>();
+    node->AddModifier(modifier);
+ 
+    DrawableV2::RSCustomModifierDrawable drawable(ModifierNG::RSModifierType::CONTENT_STYLE);
+    ASSERT_TRUE(drawable.OnUpdate(*node));
+    drawable.OnSync();
+    ASSERT_EQ(drawable.drawCmdListVec_.size(), 1u);
+    const size_t vecSize = drawable.drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr) +
+        drawable.stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
+    EXPECT_EQ(drawable.GetMemorySize(), drawable.GetStructSize() + vecSize + cmdList->GetSize());
+}
+
+/**
+ * @tc.name: RSCustomModifierDrawableGetMemorySizeBothVectors
+ * @tc.desc: GetMemorySize counts the contents of every cmd list in both vectors unconditionally; a
+ *           list referenced by both vectors is counted once per vector.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizeBothVectors, TestSize.Level1)
+{
+    auto shared = std::make_shared<RSSimpleDrawCmdList>();
+    auto distinct = std::make_shared<RSSimpleDrawCmdList>();
+    ASSERT_GT(shared->GetSize(), 0u);
+    ASSERT_GT(distinct->GetSize(), 0u);
+
+    // counting is per-vector: shared sits in both vectors and is counted once per vector
+    DrawableV2::RSCustomModifierDrawable drawable(ModifierNG::RSModifierType::INVALID);
+    drawable.drawCmdListVec_.push_back(shared);
+    drawable.stagingDrawCmdListVec_.push_back(shared);
+    drawable.stagingDrawCmdListVec_.push_back(distinct);
+    const size_t vecSize = drawable.drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr) +
+        drawable.stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
+    EXPECT_EQ(drawable.GetMemorySize(),
+        drawable.GetStructSize() + vecSize + 2 * shared->GetSize() + distinct->GetSize());
+}
+
+/**
+ * @tc.name: RSBeginBlenderDrawableGetMemorySize
+ * @tc.desc: GetMemorySize adds the two property-description string capacities and excludes the blenders.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSBeginBlenderDrawableGetMemorySize, TestSize.Level1)
+{
+    DrawableV2::RSBeginBlenderDrawable drawable;
+    EXPECT_EQ(drawable.GetStructSize(), sizeof(DrawableV2::RSBeginBlenderDrawable));
+    // Empty strings still hold SSO capacity, which GetMemorySize always counts.
+    const size_t emptyDescSize = drawable.propertyDescription_.capacity() +
+        drawable.stagingPropertyDescription_.capacity();
+    EXPECT_EQ(drawable.GetMemorySize(), drawable.GetStructSize() + emptyDescSize);
+ 
+    constexpr size_t descLen = 64;
+    constexpr size_t stagingDescLen = 32;
+    drawable.propertyDescription_ = std::string(descLen, 'a');
+    drawable.stagingPropertyDescription_ = std::string(stagingDescLen, 'b');
+    const size_t expected = drawable.GetStructSize() + drawable.propertyDescription_.capacity() +
+        drawable.stagingPropertyDescription_.capacity();
+    EXPECT_EQ(drawable.GetMemorySize(), expected);
+    EXPECT_GT(drawable.GetMemorySize(), drawable.GetStructSize());
+}
+
+/**
+ * @tc.name: RSCustomModifierDrawableGetMemorySizeNullCmdListSkipped
+ * @tc.desc: Null cmd-list entries in both vectors are skipped; only the vector capacities are counted.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSCustomModifierDrawableGetMemorySizeNullCmdListSkipped, TestSize.Level1)
+{
+    DrawableV2::RSCustomModifierDrawable drawable(ModifierNG::RSModifierType::INVALID);
+    drawable.drawCmdListVec_.push_back(nullptr);
+    drawable.stagingDrawCmdListVec_.push_back(nullptr);
+    const size_t vecSize = drawable.drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr) +
+        drawable.stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
+ 
+    // No cmd-list object size is added for the null entries.
+    EXPECT_EQ(drawable.GetMemorySize(), drawable.GetStructSize() + vecSize);
+    EXPECT_GT(drawable.GetMemorySize(), drawable.GetStructSize());
+}
+
+/**
+ * @tc.name: RSMiscDrawableGetStructSize
+ * @tc.desc: Representative misc drawables report their concrete object size and GetMemorySize >= GetStructSize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSChildrenDrawableTest, RSMiscDrawableGetStructSize, TestSize.Level1)
+{
+    DrawableV2::RSBeginBlenderDrawable beginBlender;
+    EXPECT_EQ(beginBlender.GetStructSize(), sizeof(DrawableV2::RSBeginBlenderDrawable));
+    EXPECT_GE(beginBlender.GetMemorySize(), beginBlender.GetStructSize());
+ 
+    DrawableV2::RSEndBlenderDrawable endBlender;
+    EXPECT_EQ(endBlender.GetStructSize(), sizeof(DrawableV2::RSEndBlenderDrawable));
+    EXPECT_GE(endBlender.GetMemorySize(), endBlender.GetStructSize());
+ 
+    DrawableV2::RSEnvFGColorDrawable envFgColor;
+    EXPECT_EQ(envFgColor.GetStructSize(), sizeof(DrawableV2::RSEnvFGColorDrawable));
+    EXPECT_GE(envFgColor.GetMemorySize(), envFgColor.GetStructSize());
+ 
+    DrawableV2::RSCustomClipToFrameDrawable clipToFrame;
+    EXPECT_EQ(clipToFrame.GetStructSize(), sizeof(DrawableV2::RSCustomClipToFrameDrawable));
+    EXPECT_GE(clipToFrame.GetMemorySize(), clipToFrame.GetStructSize());
+}
+
 } // namespace OHOS::Rosen

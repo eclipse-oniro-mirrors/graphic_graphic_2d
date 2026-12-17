@@ -19,16 +19,20 @@
 
 #include "common/rs_common_tools.h"
 #include "drawable/rs_color_picker_drawable.h"
+#include "drawable/rs_filter_drawable.h"
 #include "drawable/rs_misc_drawable.h"
 #include "drawable/rs_shader_drawable.h"
 #include "drawable/rs_property_drawable.h"
 #include "drawable/rs_property_drawable_background.h"
 #include "drawable/rs_property_drawable_foreground.h"
+#include "effect/rs_render_filter_base.h"
 #include "pipeline/rs_render_node.h"
 #include "pipeline/rs_surface_render_node.h"
+#include "render/rs_drawing_filter.h"
 
 namespace OHOS::Rosen {
 using namespace TemplateUtils;
+
 namespace {
 using namespace DrawableV2;
 
@@ -51,7 +55,7 @@ static const std::unordered_map<ModifierNG::RSModifierType, RSDrawableSlot> g_pr
     { ModifierNG::RSModifierType::DYNAMIC_LIGHT_UP,             RSDrawableSlot::DYNAMIC_LIGHT_UP },
     { ModifierNG::RSModifierType::SHADOW,                       RSDrawableSlot::SHADOW },
     { ModifierNG::RSModifierType::MASK,                         RSDrawableSlot::MASK },
-    { ModifierNG::RSModifierType::PIXEL_STRETCH,                RSDrawableSlot::PIXEL_STRETCH },
+    { ModifierNG::RSModifierType::COVERAGE_FILTER,              RSDrawableSlot::COVERAGE_FILTER },
     { ModifierNG::RSModifierType::USE_EFFECT,                   RSDrawableSlot::USE_EFFECT },
     { ModifierNG::RSModifierType::BLENDER,                      RSDrawableSlot::BLENDER },
     { ModifierNG::RSModifierType::COVERAGE_NG_SHADER,           RSDrawableSlot::COVERAGE_NG_SHADER },
@@ -144,12 +148,12 @@ static const std::array<RSDrawable::Generator, GEN_LUT_SIZE> g_drawableGenerator
     RSBorderDrawable::OnGenerate,                                    // BORDER,
     ModifierGenerator<ModifierNG::RSModifierType::OVERLAY_STYLE>,    // OVERLAY,
     RSParticleDrawable::OnGenerate,                                  // PARTICLE_EFFECT,
-    RSPixelStretchDrawable::OnGenerate,                              // PIXEL_STRETCH,
+    RSCoverageFilterDrawable::OnGenerate,                            // COVERAGE_FILTER,
 
     // Restore state
     nullptr,                                                         // RESTORE_CLIP_TO_BOUNDS
     RSOverlayNGShaderDrawable::OnGenerate,                           // OVERLAY_NG_SHADER,
-    RSEndBlenderDrawable::OnGenerate,                                // RESTORE_BLENDER,
+    RSEndBlenderDrawable::OnGenerate,                                // RESTORE_BLEND_MODE,
     RSForegroundFilterRestoreDrawable::OnGenerate,                   // RESTORE_FOREGROUND_FILTER
     nullptr,                                                         // RESTORE_ALL,
 };
@@ -157,7 +161,6 @@ static const std::array<RSDrawable::Generator, GEN_LUT_SIZE> g_drawableGenerator
 inline static bool HasPropertyDrawableInRange(
     const RSDrawable::Vec& drawableVec, RSDrawableSlot begin, RSDrawableSlot end) noexcept
 {
-    // Note: the loop range is [begin, end], both end is included.
     auto beginIt = drawableVec.lower_bound(static_cast<int8_t>(begin));
     auto endIt = drawableVec.upper_bound(static_cast<int8_t>(end));
     return std::any_of(beginIt, endIt, [](const auto& drawablePair) {
@@ -171,11 +174,11 @@ static uint8_t CalculateDrawableVecStatus(RSRenderNode& node, const RSDrawable::
     bool nodeNotEmpty = false;
     auto& properties = node.GetRenderProperties();
 
-    // ClipToBounds if either 1. is surface node, 2. has explicit clip properties, 3. has blend mode
+    // ClipToBounds if either 1. is surface node, 2. has explicit clip properties, 3. has blend mode or blender
     bool shouldClipToBounds = node.IsInstanceOf<RSSurfaceRenderNode>() || properties.GetClipToBounds() ||
                               properties.GetClipToRRect() || properties.GetClipBounds() != nullptr ||
                               properties.GetColorBlendMode() != static_cast<int>(RSColorBlendMode::NONE) ||
-                              properties.IsFgBlenderEffectValid();
+                              properties.IsNGBlenderValid();
     if (shouldClipToBounds) {
         result |= DrawableVecStatus::CLIP_TO_BOUNDS;
     }
@@ -230,12 +233,12 @@ inline static void SaveRestoreHelper(RSDrawable::Vec& drawableVec, RSDrawableSlo
     }
     if (type == RSPaintFilterCanvas::kCanvas) {
         auto count = std::make_shared<uint32_t>(std::numeric_limits<uint32_t>::max());
-        drawableVec[static_cast<int8_t>(slot1)] = std::make_unique<RSSaveDrawable>(count);
-        drawableVec[static_cast<int8_t>(slot2)] = std::make_unique<RSRestoreDrawable>(count);
+        drawableVec[static_cast<size_t>(slot1)] = std::make_unique<RSSaveDrawable>(count);
+        drawableVec[static_cast<size_t>(slot2)] = std::make_unique<RSRestoreDrawable>(count);
     } else {
         auto status = std::make_shared<RSPaintFilterCanvas::SaveStatus>();
-        drawableVec[static_cast<int8_t>(slot1)] = std::make_unique<RSCustomSaveDrawable>(status, type);
-        drawableVec[static_cast<int8_t>(slot2)] = std::make_unique<RSCustomRestoreDrawable>(status);
+        drawableVec[static_cast<size_t>(slot1)] = std::make_unique<RSCustomSaveDrawable>(status, type);
+        drawableVec[static_cast<size_t>(slot2)] = std::make_unique<RSCustomRestoreDrawable>(status);
     }
 }
 
@@ -283,6 +286,7 @@ static void OptimizeBoundsSaveRestore(RSRenderNode& node, RSDrawable::Vec& drawa
             findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::CLIP_TO_BOUNDS)));
         assignOrEraseOnAccess(drawableVec, static_cast<int8_t>(RSDrawableSlot::FG_RESTORE_BOUNDS),
             findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::BG_RESTORE_BOUNDS)));
+
         return;
     }
 
@@ -369,13 +373,14 @@ constexpr std::array boundsDirtyTypes = {
     RSDrawableSlot::FOREGROUND_COLOR,
     RSDrawableSlot::COVERAGE_NG_SHADER,
     RSDrawableSlot::BORDER,
-    RSDrawableSlot::PIXEL_STRETCH,
+    RSDrawableSlot::COVERAGE_FILTER,
     RSDrawableSlot::OVERLAY_NG_SHADER,
     RSDrawableSlot::RESTORE_FOREGROUND_FILTER,
 };
 constexpr std::array frameDirtyTypes = {
     RSDrawableSlot::CLIP_TO_FRAME,
     RSDrawableSlot::COMPOSITING_FILTER,
+    RSDrawableSlot::COVERAGE_FILTER,
 };
 constexpr std::array borderDirtyTypes = {
     RSDrawableSlot::BACKGROUND_COLOR,
@@ -383,7 +388,7 @@ constexpr std::array borderDirtyTypes = {
     RSDrawableSlot::BACKGROUND_IMAGE,
 };
 constexpr std::array bgfilterDirtyTypes = {
-    RSDrawableSlot::PIXEL_STRETCH,
+    RSDrawableSlot::COVERAGE_FILTER,
 };
 constexpr std::array stretchDirtyTypes = {
     RSDrawableSlot::BACKGROUND_FILTER,
@@ -472,8 +477,8 @@ std::unordered_set<RSDrawableSlot> RSDrawable::CalculateDirtySlotsNG(
         dirtySlots.emplace(RSDrawableSlot::RESTORE_FOREGROUND_FILTER);
     }
 
-    // if pixel-stretch changed, mark affected drawables as dirty
-    if (dirtySlots.count(RSDrawableSlot::PIXEL_STRETCH)) {
+    // if coverage filter changed, mark affected drawables as dirty
+    if (dirtySlots.count(RSDrawableSlot::COVERAGE_FILTER)) {
         MarkAffectedSlots(stretchDirtyTypes, drawableVec, dirtySlots);
     }
     // if background filter changed, mark affected drawables as dirty
@@ -507,7 +512,7 @@ bool RSDrawable::UpdateDirtySlots(
         } else if (auto& generator = g_drawableGeneratorLut[static_cast<int>(slot)]) {
             // If the slot is not created, call OnGenerate
             if (auto drawable = generator(node)) {
-                drawableVec[static_cast<int8_t>(slot)] = std::move(drawable);
+                drawableVec[static_cast<size_t>(slot)] = std::move(drawable);
                 drawableAddedOrRemoved = true;
             }
         }
@@ -523,27 +528,26 @@ bool RSDrawable::UpdateDirtySlots(
     return drawableAddedOrRemoved;
 }
 
-void RSDrawable::ResetPixelStretchSlot(const RSRenderNode &node, Vec &drawableVec)
+void RSDrawable::ResetPixelStretchSlot(const RSRenderNode &node, const Vec &drawableVec)
 {
-    auto &sptrStretchDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::PIXEL_STRETCH));
+    auto &sptrStretchDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
     if (sptrStretchDrawable) {
-        auto pixelStretchDrawable = std::static_pointer_cast<RSPixelStretchDrawable>(sptrStretchDrawable);
-        pixelStretchDrawable->OnUpdate(node);
-        float INFTY = std::numeric_limits<float>::infinity();
-        pixelStretchDrawable->SetPixelStretch(Vector4f{INFTY, INFTY, INFTY, INFTY});
+        auto pixelStretchDrawable = std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(sptrStretchDrawable);
+        // Skip OnUpdate: the drawable is not drawn, so stagingFilter_ is not needed.
+        pixelStretchDrawable->SetFusedSkip(true);
     }
 }
 
-bool RSDrawable::CanFusePixelStretch(Vec &drawableVec)
+bool RSDrawable::CanFusePixelStretch(const Vec &drawableVec)
 {
     if (!findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)) ||
-        !findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::PIXEL_STRETCH))) {
-            return false;
+        !findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER))) {
+        return false;
     }
 
     auto itStart = static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER) + 1;
-    auto itEnd = static_cast<int8_t>(RSDrawableSlot::PIXEL_STRETCH);
-    // we do not fuze if drawableSlots between BACKGROUND_FILTER and PIXEL_STRETCH exist
+    auto itEnd = static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER);
+    // we do not fuze if drawableSlots between BACKGROUND_FILTER and COVERAGE_FILTER exist
     for (auto it = itStart; it < itEnd; ++it) {
         if (!fuzeStretchBlurSafeList.count(static_cast<RSDrawableSlot>(it)) && findMapValueRef(drawableVec, it)) {
             return false;
@@ -557,35 +561,41 @@ bool RSDrawable::FuzeDrawableSlots(const RSRenderNode& node, Vec& drawableVec)
     // fuze the pixel stretch with MESA blur
     if (!RSSystemProperties::GetMESABlurFuzedEnabled() ||
         !findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)) ||
-        !findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::PIXEL_STRETCH))) {
+        !findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER))) {
         return false;
     }
 
     auto &filterDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER));
     auto bgFilterDrawable = std::static_pointer_cast<RSBackgroundFilterDrawable>(filterDrawable);
-    bgFilterDrawable->RemovePixelStretch();
+    auto &stretchDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
+    auto pixelStretchDrawable = std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(stretchDrawable);
 
-    auto &stretchDrawable = findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::PIXEL_STRETCH));
-    auto pixelStretchDrawable = std::static_pointer_cast<RSPixelStretchDrawable>(stretchDrawable);
-    pixelStretchDrawable->OnUpdate(node);
+    const auto& properties = node.GetRenderProperties();
+    const auto bgFilter = properties.GetBackgroundFilter();
+    const auto bgDrawingFilter = (bgFilter && bgFilter->IsDrawingFilter())
+        ? std::static_pointer_cast<RSDrawingFilter>(bgFilter) : nullptr;
+    const auto coverageNGFilter = properties.GetCoverageNGFilter();
+    const bool isTargetFilter = bgDrawingFilter != nullptr &&
+        bgDrawingFilter->GetShaderFilterWithType(RSUIFilterType::MESA) != nullptr &&
+        bgDrawingFilter->GetNGRenderFilter() == nullptr &&
+        coverageNGFilter != nullptr && coverageNGFilter->GetNext() == nullptr &&
+        RSNGRenderFilterHelper::IsPixelStretchType(coverageNGFilter->GetType());
+
+    if (isTargetFilter && CanFusePixelStretch(drawableVec) && bgFilterDrawable->FuzePixelStretch(node)) {
+        pixelStretchDrawable->SetFusedSkip(true);
 #ifdef USE_PRIMITIVE
-    pixelStretchDrawable->SetDirty();
+        pixelStretchDrawable->SetDirty();
 #endif
-
-    auto itStart = static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER) + 1;
-    auto itEnd = static_cast<int8_t>(RSDrawableSlot::PIXEL_STRETCH);
-    // We do not fuze if drawableSlots between BACKGROUND_FILTER and PIXEL_STRETCH exist
-    for (auto it = itStart; it < itEnd; ++it) {
-        if (!fuzeStretchBlurSafeList.count(static_cast<RSDrawableSlot>(it)) && drawableVec[it]) {
-            return false;
-        }
-    }
-    if (bgFilterDrawable->FuzePixelStretch(node)) {
-        float INFTY = std::numeric_limits<float>::infinity();
-        pixelStretchDrawable->SetPixelStretch(Vector4f{ INFTY, INFTY, INFTY, INFTY });
         return true;
     }
 
+    bgFilterDrawable->RemovePixelStretch();
+    if (pixelStretchDrawable->IsFusedSkip()) {
+        pixelStretchDrawable->OnUpdate(node);
+#ifdef USE_PRIMITIVE
+        pixelStretchDrawable->SetDirty();
+#endif
+    }
     return false;
 }
 
@@ -595,7 +605,7 @@ void RSDrawable::UpdateSaveRestore(RSRenderNode& node, Vec& drawableVec, uint8_t
     // Step 3: Universal save/clip/restore optimization
 
     // Step 3.1: calculate new drawable map status
-    auto drawableVecStatusOld = drawableVecStatus;
+    auto drawableVecStatusOld = drawableVecStatus; // only to reserve DRAWABLE_VEC_NEED_CLEAR
     auto drawableVecStatusNew = CalculateDrawableVecStatus(node, drawableVec);
     drawableVecStatusNew = drawableVecStatusNew | (drawableVecStatusOld & DRAWABLE_VEC_NEED_CLEAR);
 

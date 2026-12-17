@@ -82,8 +82,16 @@ void RSSurfaceOhosVulkan::SetNativeWindowInfo(int32_t width, int32_t height, boo
 {
     if (width != mWidth || height != mHeight) {
         flushState_.Reset();
-        for (auto &[key, val] : mSurfaceMap) {
-            NativeWindowCancelBuffer(mNativeWindow, key);
+        if (!mBufferFlushedByServer) {
+            for (auto& [key, val] : mSurfaceMap) {
+                NativeWindowCancelBuffer(mNativeWindow, key);
+            }
+        } else {
+            // Only buffers still in mSurfaceList are unsubmitted; cancel them, but leave the handed-off
+            // ones untouched so the pending server FlushBuffer does not hit RELEASED state.
+            for (auto* buffer : mSurfaceList) {
+                NativeWindowCancelBuffer(mNativeWindow, buffer);
+            }
         }
         mSurfaceMap.clear();
         mSurfaceList.clear();

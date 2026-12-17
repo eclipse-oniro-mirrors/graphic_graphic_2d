@@ -84,9 +84,7 @@ HWTEST_F(RSNodeGetShowingPropertyAndCancelAnimationTest, Marshalling001, TestSiz
     Parcel parcel;
     auto property = std::make_shared<RSRenderProperty<bool>>();
     RSNodeGetShowingPropertyAndCancelAnimation animation(targetId, property);
-#ifdef RS_ENABLE_UNI_RENDER
-    EXPECT_TRUE(animation.Marshalling(parcel) == false);
-#endif
+    EXPECT_TRUE(animation.Marshalling(parcel));
 }
 
 /**
@@ -210,7 +208,6 @@ HWTEST_F(RSNodeGetShowingPropertiesAndCancelAnimationTest, Process001, TestSize.
     animation.propertiesMap_.insert(newEntry);
     animation.Process(context);
     EXPECT_TRUE(renderProperty != nullptr);
-
     nodeId = 1;
     propertyId = 1;
     std::pair<std::pair<NodeId, PropertyId>, std::pair<std::shared_ptr<RSRenderPropertyBase>, std::vector<AnimationId>>>
@@ -304,29 +301,46 @@ HWTEST_F(RSNodeGetShowingPropertiesAndCancelAnimationTest, IsCallingPidValid001,
     RSContext context;
     uint64_t timeoutNS = 0;
     RSNodeGetShowingPropertiesAndCancelAnimation animation(timeoutNS);
-    NodeId nodeId = 0;
-    PropertyId propertyId = 0;
     auto renderProperty = std::make_shared<RSRenderProperty<bool>>();
-    std::vector<AnimationId> animationIds = { 0 };
-    std::pair<std::pair<NodeId, PropertyId>, std::pair<std::shared_ptr<RSRenderPropertyBase>, std::vector<AnimationId>>>
-        newEntry(std::make_pair(nodeId, propertyId), std::make_pair(renderProperty, animationIds));
-    animation.propertiesMap_.insert(newEntry);
-    EXPECT_TRUE(animation.IsCallingPidValid(0, context.GetNodeMap()));
-    EXPECT_FALSE(animation.IsCallingPidValid(1, context.GetNodeMap()));
-
     pid_t pid = 1;
-    nodeId = (static_cast<NodeId>(pid) << 32) | 1;
-    propertyId = 1;
+    NodeId nodeId = (static_cast<NodeId>(pid) << 32) | 1;
+    PropertyId propertyId = 1;
+    std::vector<AnimationId> animationIds = { (static_cast<AnimationId>(pid) << 32) | 1 };
+    animation.propertiesMap_.insert(std::make_pair(
+        std::make_pair(nodeId, propertyId), std::make_pair(renderProperty, animationIds)));
+    EXPECT_TRUE(animation.IsCallingPidValid(pid, context.GetNodeMap()));
+    EXPECT_FALSE(animation.IsCallingPidValid(0, context.GetNodeMap()));
+
+    NodeId hostNodeId = (2ULL << 32) | 1;
+    std::vector<AnimationId> guestAnimIds = { (static_cast<AnimationId>(pid) << 32) | 2 };
+    animation.propertiesMap_.insert(std::make_pair(
+        std::make_pair(hostNodeId, propertyId), std::make_pair(renderProperty, guestAnimIds)));
+    EXPECT_FALSE(animation.IsCallingPidValid(pid, context.GetNodeMap()));
+    EXPECT_TRUE(context.nodeMap.AuthorizeUIExtensionPid(hostNodeId, pid, true));
+    EXPECT_TRUE(animation.IsCallingPidValid(pid, context.GetNodeMap()));
+    EXPECT_FALSE(animation.IsCallingPidValid(0, context.GetNodeMap()));
+}
+
+/**
+ * @tc.name: IsCallingPidValid002
+ * @tc.desc: Verify IsCallingPidValid returns false when animationId pid differs from caller
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeGetShowingPropertiesAndCancelAnimationTest, IsCallingPidValid002, TestSize.Level1)
+{
+    RSContext context;
+    uint64_t timeoutNS = 0;
+    RSNodeGetShowingPropertiesAndCancelAnimation animation(timeoutNS);
+    pid_t pid = 1;
+    NodeId nodeId = (static_cast<NodeId>(pid) << 32) | 1;
+    PropertyId propertyId = 1;
+    auto renderProperty = std::make_shared<RSRenderProperty<bool>>();
+    AnimationId forgedAnimId = (2ULL << 32) | 1;
+    std::vector<AnimationId> animationIds = { forgedAnimId };
     std::pair<std::pair<NodeId, PropertyId>, std::pair<std::shared_ptr<RSRenderPropertyBase>, std::vector<AnimationId>>>
         entry(std::make_pair(nodeId, propertyId), std::make_pair(renderProperty, animationIds));
     animation.propertiesMap_.insert(entry);
-    animation.Process(context);
-    EXPECT_FALSE(animation.IsCallingPidValid(0, context.GetNodeMap()));
-    EXPECT_FALSE(animation.IsCallingPidValid(1, context.GetNodeMap()));
-
-    EXPECT_TRUE(context.nodeMap.AuthorizeUIExtensionPid(0, 1, true));
-    EXPECT_FALSE(animation.IsCallingPidValid(0, context.GetNodeMap()));
-    EXPECT_TRUE(animation.IsCallingPidValid(1, context.GetNodeMap()));
+    EXPECT_FALSE(animation.IsCallingPidValid(pid, context.GetNodeMap()));
 }
 
 /**
@@ -368,8 +382,7 @@ HWTEST_F(RSNodeGetAnimationsValueFractionTest, IsCallingPidValid001, TestSize.Le
 
 /**
  * @tc.name: Process_PendingCancelWithoutAnimationManager001
- * @tc.desc: Verify cancel animation request is recorded in pendingCancelAnimation_ when AnimationManager
- *           does not exist initially, so that later AddAnimation will reject the pending-cancelled animation
+ * @tc.desc: Verify cancel animation request is recorded in pendingCancelAnimation_ via Process
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -386,7 +399,9 @@ HWTEST_F(
     std::vector<AnimationId> animationIds = { animationIdToCancel };
 
     auto renderNode = std::make_shared<RSBaseRenderNode>(nodeId);
-    ASSERT_EQ(renderNode->GetAnimationManager(), nullptr);
+    auto animationManager = renderNode->GetAnimationManager();
+    ASSERT_NE(animationManager, nullptr);
+    EXPECT_TRUE(animationManager->pendingCancelAnimation_.empty());
 
     std::pair<std::pair<NodeId, PropertyId>,
         std::pair<std::shared_ptr<RSRenderPropertyBase>, std::vector<AnimationId>>>
@@ -396,8 +411,6 @@ HWTEST_F(
 
     animation.Process(context);
 
-    auto animationManager = renderNode->GetAnimationManager();
-    ASSERT_NE(animationManager, nullptr);
     EXPECT_FALSE(animationManager->pendingCancelAnimation_.empty());
     EXPECT_EQ(animationManager->pendingCancelAnimation_.front(), animationIdToCancel);
 }
@@ -421,7 +434,8 @@ HWTEST_F(
     std::vector<AnimationId> animationIds = { animationIdToCancel };
 
     auto renderNode = std::make_shared<RSBaseRenderNode>(nodeId);
-    ASSERT_EQ(renderNode->GetAnimationManager(), nullptr);
+    auto animationManager = renderNode->GetAnimationManager();
+    ASSERT_NE(animationManager, nullptr);
 
     std::pair<std::pair<NodeId, PropertyId>,
         std::pair<std::shared_ptr<RSRenderPropertyBase>, std::vector<AnimationId>>>
@@ -431,8 +445,7 @@ HWTEST_F(
 
     animation.Process(context);
 
-    auto animationManager = renderNode->GetAnimationManager();
-    ASSERT_NE(animationManager, nullptr);
+    ASSERT_NE(renderNode->GetAnimationManager(), nullptr);
 
     auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
     auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);

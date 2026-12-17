@@ -13,7 +13,7 @@
 
 import("//build/test.gni")
 import("//foundation/graphic/graphic_2d/graphic_config.gni")
-import("$graphic_2d_root/ace_platforms.gni")
+import("//foundation/graphic/graphic_2d/ace_platforms.gni")
 
 module_output_path = "graphic_2d/graphic_2d/render_service_base/ipc_callbacks"
 
@@ -53,7 +53,11 @@ ohos_unittest("RSRenderServiceBaseIpcCallBacksTest") {
     "rs_uiextension_callback_stub_test.cpp",
     "screen_change_callback_proxy_test.cpp",
     "screen_change_callback_stub_test.cpp",
+    "screen_supported_hdr_formats_callback_proxy_test.cpp",
+    "screen_supported_hdr_formats_callback_stub_test.cpp",
     "brightness_info_change_callback_stub_test.cpp",
+    "screen_switching_notify_callback_proxy_test.cpp",
+    "screen_switching_notify_callback_stub_test.cpp",
     "surface_capture_callback_proxy_test.cpp",
     "surface_capture_callback_stub_test.cpp",
   ]
@@ -177,6 +181,53 @@ ohos_unittest("RSExposedEventCallbackTest") {
 
   subsystem_name = "graphic"
 }
+
+##############################  RSDelegateCompositeCallbackTest  ##################################
+ohos_unittest("RSDelegateCompositeCallbackTest") {
+  module_out_path = module_output_path
+
+  sources = [
+    "rs_delegate_composite_callback_proxy_test.cpp",
+    "rs_delegate_composite_callback_stub_test.cpp",
+  ]
+
+  cflags = [
+    "-Dprivate=public",
+    "-Dprotected=public",
+  ]
+
+  configs = [
+    ":render_test",
+    "$graphic_2d_root/rosen/modules/render_service_base:export_config",
+  ]
+
+  include_dirs = [
+    "$graphic_2d_root/rosen/modules/render_service_base/include",
+    "$graphic_2d_root/rosen/modules/render_service_client/core",
+    "$graphic_2d_root/rosen/include",
+    "$graphic_2d_root/rosen/test/include",
+    "$graphic_2d_root/rosen/modules/render_service_base/src",
+    "$graphic_2d_root/rosen/modules/render_service/core",
+    "$graphic_2d_root/rosen/modules/2d_graphics/src/drawing/engine_adapter",
+  ]
+
+  deps = [
+    "$graphic_2d_root/rosen/modules/render_service_base:render_service_base_src",
+    "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
+    "$graphic_2d_root/rosen/modules/render_service_client:render_service_client_src",
+  ]
+
+  external_deps = [
+    "c_utils:utils",
+    "eventhandler:libeventhandler",
+    "graphics_effect:graphics_effect_core",
+    "hilog:libhilog",
+    "hitrace:hitrace_meter",
+    "init:libbegetutil",
+  ]
+
+  subsystem_name = "graphic"
+}
 ###############################################################################
 
 config("render_test") {
@@ -191,5 +242,6 @@ group("unittest") {
     ":RSRenderServiceBaseIpcCallBacksTest",
     ":RSFrameStabilityCallbackTest",
     ":RSExposedEventCallbackTest",
+    ":RSDelegateCompositeCallbackTest",
   ]
 }

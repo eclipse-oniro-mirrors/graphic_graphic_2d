@@ -19,17 +19,20 @@
 #include <cstdint>
 #include <fuzzer/FuzzedDataProvider.h>
 #include <securec.h>
+#include <unistd.h>
 
 #include "command/rs_root_node_command.h"
+#include "pipeline/rs_render_node_gc.h"
 
 namespace OHOS {
 namespace Rosen {
+auto g_pid = getpid();
 bool DoRootNodeCommand(FuzzedDataProvider& fdp)
 {
     RSContext context;
-    NodeId id = fdp.ConsumeIntegral<NodeId>();
+    auto id = static_cast<NodeId>(g_pid) << 32;
     bool isTextureExportNode = fdp.ConsumeBool();
-    NodeId surfaceNodeId = fdp.ConsumeIntegral<NodeId>();
+    NodeId surfaceNodeId = id;
     uint64_t token = fdp.ConsumeIntegral<uint64_t>();
     bool flag = fdp.ConsumeBool();
     float width = fdp.ConsumeFloatingPoint<float>();
@@ -40,6 +43,8 @@ bool DoRootNodeCommand(FuzzedDataProvider& fdp)
     RootNodeCommandHelper::AttachToUniSurfaceNode(context, id, surfaceNodeId);
     RootNodeCommandHelper::SetEnableRender(context, id, flag);
     RootNodeCommandHelper::UpdateSuggestedBufferSize(context, id, width, height);
+    context.GetMutableNodeMap().FilterNodeByPid(getpid(), true);
+    RSRenderNodeGC::Instance().ReleaseNodeMemory(true);
     return true;
 }
 } // namespace Rosen

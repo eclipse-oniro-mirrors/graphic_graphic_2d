@@ -51,6 +51,14 @@ public:
     static RSRenderNodeDrawable::Ptr OnGenerate(std::shared_ptr<const RSRenderNode> node);
 
     void Draw(Drawing::Canvas& canvas) override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+ 
+    // Memory DFX: struct + owned CPU heap. GPU/DMA-backed members (cached
+    // images/surfaces) and shared objects are intentionally excluded.
+    size_t GetMemorySize() const override;
     virtual void OnDraw(Drawing::Canvas& canvas);
 #ifdef USE_PRIMITIVE
     void DrawPrim(Drawing::Canvas& canvas) override;
@@ -73,8 +81,6 @@ public:
     }
 
     bool ShouldPaint() const;
-
-    bool IsWhiteListNode();
 
     static int GetTotalProcessedNodeCount();
     static void TotalProcessedNodeCountInc();
@@ -200,8 +206,8 @@ protected:
     bool BufferNeedUpdate(std::shared_ptr<Drawing::Surface>& cacheSurface,
         bool isNeedFP16, GraphicColorGamut colorGamut) const;
     void UpdateCacheSurface(Drawing::Canvas& canvas, const RSRenderParams& params);
-    void TraverseSubTreeAndDrawFilterWithClip(
-        Drawing::Canvas& canvas, const RSRenderParams& params, bool includeProperty = false);
+    void TraverseSubTreeAndDrawFilterWithClip(Drawing::Canvas& canvas, const RSRenderParams& params,
+        bool includeProperty = false);
     bool UpdateCurRenderGroupCacheRootFilterState(const RSRenderParams& params);
     bool SkipDrawByWhiteList(Drawing::Canvas& canvas);
     void SetShouldClipHole(bool value) override;

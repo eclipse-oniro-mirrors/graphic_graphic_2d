@@ -43,6 +43,9 @@
 
 namespace OHOS::Rosen {
 
+#define RESERVED_REDRAW_OK "RedrawFrame OK"
+#define RESERVED_REDRAW_FAILED "RedrawFrame REJECT no main thread"
+
 const RSProfiler::CommandRegistry RSProfiler::COMMANDS = {
     { "rstree_kill_node", KillNode },
     { "rstree_setparent", AttachChild },
@@ -100,6 +103,7 @@ const RSProfiler::CommandRegistry RSProfiler::COMMANDS = {
     { "rsrecord_replay_immediate", PlaybackSetImmediate },
     { "build_test_tree", BuildTestTree },
     { "clear_test_tree", ClearTestTree },
+    { "redraw_frame", RedrawFrame },
 };
 
 void RSProfiler::Invoke(const std::vector<std::string>& line)
@@ -362,7 +366,15 @@ void RSProfiler::AttachChild(const ArgList& args)
 
 void RSProfiler::GetDeviceInfo(const ArgList& args)
 {
-    SendMessage("%s", RSTelemetry::GetDeviceInfoString().data());
+    if (args.Empty() || args.Includes("telemetry")) {
+        SendMessage("Telemetry:%s", RSTelemetry::GetDeviceInfoString().data());
+    }
+
+    if (args.Includes("fonts")) {
+        DfxString fonts;
+        RSTypefaceCache::Instance().Dump(fonts);
+        SendMessage("Font cache:\n%s", fonts.GetString().data());
+    }
 }
 
 void RSProfiler::GetDeviceFrequency(const ArgList& args)
@@ -447,5 +459,16 @@ void RSProfiler::RecordMetrics(const ArgList& args)
     SendMessage("METRICS: %s", RsMetricGetList().data());
 }
 
+void RSProfiler::RedrawFrame(const ArgList& args)
+{
+    if (!mainThread_) {
+        SendMessage(RESERVED_REDRAW_FAILED);
+        return;
+    }
+    mainThread_->RequestNextVSync();
+    mainThread_->SetAccessibilityConfigChanged();
+    mainThread_->SetDirtyFlag();
+    SendMessage(RESERVED_REDRAW_OK);
+}
 
 } // namespace OHOS::Rosen

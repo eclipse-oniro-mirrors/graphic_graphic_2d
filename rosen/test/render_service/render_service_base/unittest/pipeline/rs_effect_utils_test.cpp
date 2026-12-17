@@ -18,9 +18,15 @@
 
 #include "common/rs_common_def.h"
 #include "common/rs_obj_abs_geometry.h"
+#include "drawable/rs_property_drawable.h"
+#include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "pipeline/ge_shader_cache.h"
 #include "pipeline/rs_canvas_render_node.h"
+#include "pipeline/rs_context.h"
 #include "pipeline/rs_effect_render_node.h"
 #include "pipeline/rs_effect_utils.h"
+#include "pipeline/rs_paint_filter_canvas.h"
+#include "pipeline/rs_surface_render_node.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -33,7 +39,7 @@ public:
     static void TearDownTestCase();
     void SetUp() override;
     void TearDown() override;
-    static inline NodeId id;
+    static inline NodeId id = 1;
     static inline std::weak_ptr<RSContext> context = {};
 };
 
@@ -294,6 +300,302 @@ HWTEST_F(RSEffectUtilsTest, HasValidEffectTest001, TestSize.Level1)
     testNode->SetGlobalAlpha(1.0f);
     rootSurfaceNode->RemoveChild(effectNode);
     EXPECT_FALSE(RSEffectUtils::HasValidEffect(rootSurfaceNode.get()));
+}
+
+/**
+ * @tc.name: UpdateNodeFilterRateToDrawableTest001
+ * @tc.desc: test UpdateNodeFilterApsRateToDrawable and UpdateNodeFilterAppRateToDrawable on node without filter
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectUtilsTest, UpdateNodeFilterRateToDrawableTest001, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    auto materialDrawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
+    materialDrawable->cachePlanner_ = std::make_unique<RSFilterCachePlanner>();
+    node.drawableVec_ = std::make_unique<RSDrawable::Vec>();
+    (*node.drawableVec_)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = materialDrawable;
+
+    // node without any filter properties: rates must not be written to the drawable
+    RSEffectUtils::UpdateNodeFilterApsRateToDrawable(node, 30);
+    RSEffectUtils::UpdateNodeFilterAppRateToDrawable(node, 60);
+    EXPECT_EQ(materialDrawable->cachePlanner_->skipFrameController_.nodeFilterApsRate_, INVALID_FILTER_RATE);
+    EXPECT_EQ(materialDrawable->cachePlanner_->skipFrameController_.nodeFilterAppRate_, INVALID_FILTER_RATE);
+}
+
+/**
+ * @tc.name: UpdateNodeFilterRateToDrawableTest002
+ * @tc.desc: test UpdateNodeFilterApsRateToDrawable and UpdateNodeFilterAppRateToDrawable with filter properties but
+ *           no filter drawable
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectUtilsTest, UpdateNodeFilterRateToDrawableTest002, TestSize.Level1)
+{
+    auto node = std::make_shared<RSCanvasRenderNode>(id, context);
+    node->GetMutableRenderProperties().GetEffectProperties().GetFilterEffect().materialFilter_ =
+        std::make_shared<RSFilter>();
+    node->GetMutableRenderProperties().GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
+    node->GetMutableRenderProperties().GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
+    node->drawableVec_ = std::make_unique<RSDrawable::Vec>();
+
+    // filter properties are set but no filter drawable exists: nothing is created or updated
+    RSEffectUtils::UpdateNodeFilterApsRateToDrawable(*node, 30);
+    RSEffectUtils::UpdateNodeFilterAppRateToDrawable(*node, 60);
+    EXPECT_EQ((*node->drawableVec_)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)], nullptr);
+    EXPECT_EQ((*node->drawableVec_)[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)], nullptr);
+    EXPECT_EQ((*node->drawableVec_)[static_cast<int8_t>(RSDrawableSlot::COMPOSITING_FILTER)], nullptr);
+}
+
+/**
+ * @tc.name: UpdateNodeFilterRateToDrawableTest003
+ * @tc.desc: test UpdateNodeFilterApsRateToDrawable and UpdateNodeFilterAppRateToDrawable write rates into filter
+ *           drawables through InvokeFilterDrawable and GetFilterDrawable
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectUtilsTest, UpdateNodeFilterRateToDrawableTest003, TestSize.Level1)
+{
+    auto node = std::make_shared<RSCanvasRenderNode>(id, context);
+    node->GetMutableRenderProperties().GetEffectProperties().GetFilterEffect().materialFilter_ =
+        std::make_shared<RSFilter>();
+    node->GetMutableRenderProperties().GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
+
+    auto materialDrawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
+    materialDrawable->cachePlanner_ = std::make_unique<RSFilterCachePlanner>();
+    auto compositingDrawable = std::make_shared<DrawableV2::RSCompositingFilterDrawable>();
+    compositingDrawable->cachePlanner_ = std::make_unique<RSFilterCachePlanner>();
+    node->drawableVec_ = std::make_unique<RSDrawable::Vec>();
+    (*node->drawableVec_)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = materialDrawable;
+    (*node->drawableVec_)[static_cast<int8_t>(RSDrawableSlot::COMPOSITING_FILTER)] = compositingDrawable;
+
+    RSEffectUtils::UpdateNodeFilterApsRateToDrawable(*node, 30);
+    EXPECT_EQ(materialDrawable->cachePlanner_->skipFrameController_.nodeFilterApsRate_, 30);
+    EXPECT_EQ(compositingDrawable->cachePlanner_->skipFrameController_.nodeFilterApsRate_, 30);
+
+    RSEffectUtils::UpdateNodeFilterAppRateToDrawable(*node, 60);
+    EXPECT_EQ(materialDrawable->cachePlanner_->skipFrameController_.nodeFilterAppRate_, 60);
+    EXPECT_EQ(compositingDrawable->cachePlanner_->skipFrameController_.nodeFilterAppRate_, 60);
+}
+
+/**
+ * @tc.name: UpdateNodeFilterRateToDrawableTest004
+ * @tc.desc: test UpdateNodeFilterApsRateToDrawable and UpdateNodeFilterAppRateToDrawable skip filter drawables
+ *           whose cachePlanner is nullptr, while still updating drawables that own a planner
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectUtilsTest, UpdateNodeFilterRateToDrawableTest004, TestSize.Level1)
+{
+    auto node = std::make_shared<RSCanvasRenderNode>(id, context);
+    node->GetMutableRenderProperties().GetEffectProperties().GetFilterEffect().materialFilter_ =
+        std::make_shared<RSFilter>();
+    node->GetMutableRenderProperties().GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
+    node->GetMutableRenderProperties().GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
+
+    // material and compositing drawables have no cache planner; background drawable owns one
+    auto materialDrawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
+    materialDrawable->cachePlanner_ = nullptr;
+    auto backgroundDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    backgroundDrawable->cachePlanner_ = std::make_unique<RSFilterCachePlanner>();
+    auto compositingDrawable = std::make_shared<DrawableV2::RSCompositingFilterDrawable>();
+    compositingDrawable->cachePlanner_ = nullptr;
+    node->drawableVec_ = std::make_unique<RSDrawable::Vec>();
+    (*node->drawableVec_)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = materialDrawable;
+    (*node->drawableVec_)[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] = backgroundDrawable;
+    (*node->drawableVec_)[static_cast<int8_t>(RSDrawableSlot::COMPOSITING_FILTER)] = compositingDrawable;
+
+    // nullptr cachePlanner must be skipped without crash; the valid planner is still updated
+    RSEffectUtils::UpdateNodeFilterApsRateToDrawable(*node, 30);
+    RSEffectUtils::UpdateNodeFilterAppRateToDrawable(*node, 60);
+
+    EXPECT_EQ(materialDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(compositingDrawable->cachePlanner_, nullptr);
+    ASSERT_NE(backgroundDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(backgroundDrawable->cachePlanner_->skipFrameController_.nodeFilterApsRate_, 30);
+    EXPECT_EQ(backgroundDrawable->cachePlanner_->skipFrameController_.nodeFilterAppRate_, 60);
+}
+
+/**
+ * @tc.name: UpdateSurfaceFilterRate001
+ * @tc.desc: test UpdateSurfaceFilterRate updates matched surface nodes only
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectUtilsTest, UpdateSurfaceFilterRate001, TestSize.Level1)
+{
+    auto ctx = std::make_shared<RSContext>();
+    ASSERT_NE(ctx, nullptr);
+    auto& nodeMap = ctx->GetMutableNodeMap();
+
+    constexpr NodeId matchedId = 920101;
+    constexpr NodeId unmatchedId = 920102;
+    RSSurfaceRenderNodeConfig matchedConfig = { .id = matchedId, .name = "demo_surface" };
+    RSSurfaceRenderNodeConfig unmatchedConfig = { .id = unmatchedId, .name = "other_surface" };
+    auto matchedNode = std::make_shared<RSSurfaceRenderNode>(matchedConfig, ctx);
+    auto unmatchedNode = std::make_shared<RSSurfaceRenderNode>(unmatchedConfig, ctx);
+    ASSERT_NE(matchedNode, nullptr);
+    ASSERT_NE(unmatchedNode, nullptr);
+    nodeMap.RegisterRenderNode(matchedNode);
+    nodeMap.RegisterRenderNode(unmatchedNode);
+
+    // suffix after last dot must be contained in node name to match
+    RSEffectUtils::UpdateSurfaceFilterRate("com.test.demo", 30, ctx->GetNodeMap());
+    EXPECT_EQ(matchedNode->GetApsFilterRate(), 30);
+    EXPECT_EQ(unmatchedNode->GetApsFilterRate(), INVALID_FILTER_RATE);
+
+    // zero rate is still applied to matched nodes
+    RSEffectUtils::UpdateSurfaceFilterRate("com.test.demo", 0, ctx->GetNodeMap());
+    EXPECT_EQ(matchedNode->GetApsFilterRate(), 0);
+    EXPECT_EQ(unmatchedNode->GetApsFilterRate(), INVALID_FILTER_RATE);
+
+    nodeMap.UnregisterRenderNode(matchedId);
+    nodeMap.UnregisterRenderNode(unmatchedId);
+}
+
+/**
+ * @tc.name: UpdateSurfaceFilterRate002
+ * @tc.desc: test UpdateSurfaceFilterRate with empty suffix updates nothing
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectUtilsTest, UpdateSurfaceFilterRate002, TestSize.Level1)
+{
+    auto ctx = std::make_shared<RSContext>();
+    ASSERT_NE(ctx, nullptr);
+    auto& nodeMap = ctx->GetMutableNodeMap();
+
+    constexpr NodeId nodeId = 920103;
+    RSSurfaceRenderNodeConfig config = { .id = nodeId, .name = "demo_surface" };
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, ctx);
+    ASSERT_NE(surfaceNode, nullptr);
+    nodeMap.RegisterRenderNode(surfaceNode);
+    surfaceNode->SetApsFilterRate(30);
+
+    // param without dot: suffix is empty, no surface should be updated
+    RSEffectUtils::UpdateSurfaceFilterRate("nodotparam", 60, ctx->GetNodeMap());
+    EXPECT_EQ(surfaceNode->GetApsFilterRate(), 30);
+
+    nodeMap.UnregisterRenderNode(nodeId);
+}
+
+/**
+ * @tc.name: UpdateSurfaceFilterRate003
+ * @tc.desc: test UpdateSurfaceFilterRate with trailing dot param updates nothing
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectUtilsTest, UpdateSurfaceFilterRate003, TestSize.Level1)
+{
+    auto ctx = std::make_shared<RSContext>();
+    ASSERT_NE(ctx, nullptr);
+    auto& nodeMap = ctx->GetMutableNodeMap();
+
+    constexpr NodeId nodeId = 920104;
+    RSSurfaceRenderNodeConfig config = { .id = nodeId, .name = "demo_surface" };
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, ctx);
+    ASSERT_NE(surfaceNode, nullptr);
+    nodeMap.RegisterRenderNode(surfaceNode);
+    surfaceNode->SetApsFilterRate(30);
+
+    // param ending with a dot: suffix after last dot is empty, no surface should be updated
+    RSEffectUtils::UpdateSurfaceFilterRate("com.test.", 60, ctx->GetNodeMap());
+    EXPECT_EQ(surfaceNode->GetApsFilterRate(), 30);
+
+    nodeMap.UnregisterRenderNode(nodeId);
+}
+
+/**
+ * @tc.name: UpdateSurfaceFilterRate004
+ * @tc.desc: test UpdateSurfaceFilterRate skips null surface entries without crash
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectUtilsTest, UpdateSurfaceFilterRate004, TestSize.Level1)
+{
+    auto ctx = std::make_shared<RSContext>();
+    ASSERT_NE(ctx, nullptr);
+    auto& nodeMap = ctx->GetMutableNodeMap();
+
+    constexpr NodeId nodeId = 920105;
+    constexpr NodeId nullEntryId = 920106;
+    RSSurfaceRenderNodeConfig config = { .id = nodeId, .name = "demo_surface" };
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, ctx);
+    ASSERT_NE(surfaceNode, nullptr);
+    nodeMap.RegisterRenderNode(surfaceNode);
+    // a null entry in the surface map exercises the null surfaceNode branch in the traversal lambda
+    nodeMap.surfaceNodeMap_[nullEntryId] = nullptr;
+
+    RSEffectUtils::UpdateSurfaceFilterRate("com.test.demo", 60, ctx->GetNodeMap());
+    // traversal continues past the null entry and updates matched node
+    EXPECT_EQ(surfaceNode->GetApsFilterRate(), 60);
+
+    nodeMap.UnregisterRenderNode(nodeId);
+    nodeMap.surfaceNodeMap_.erase(nullEntryId);
+}
+
+/**
+ * @tc.name: Init_RegistersCreator
+ * @tc.desc: Verify Init registers a non-empty offscreen canvas creator in GEShaderCache
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectUtilsTest, Init_RegistersCreator, TestSize.Level1)
+{
+    GEShaderCache::SetOffscreenCanvasCreator(nullptr);
+    EXPECT_FALSE(GEShaderCache::offscreenCanvasCreator_);
+    RSEffectUtils::Init();
+    EXPECT_TRUE(GEShaderCache::offscreenCanvasCreator_);
+}
+
+/**
+ * @tc.name: Init_Creator_NoSurface_ReturnsNull
+ * @tc.desc: Verify the registered creator returns empty result when canvas has no surface
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectUtilsTest, Init_Creator_NoSurface_ReturnsNull, TestSize.Level1)
+{
+    RSEffectUtils::Init();
+    ASSERT_TRUE(GEShaderCache::offscreenCanvasCreator_);
+
+    Drawing::Canvas canvas(100, 100);
+    EXPECT_EQ(canvas.GetSurface(), nullptr);
+
+    auto result = GEShaderCache::offscreenCanvasCreator_(canvas, 50, 50);
+    EXPECT_FALSE(result.surface);
+    EXPECT_FALSE(result.canvas);
+}
+
+/**
+ * @tc.name: Init_Creator_ZeroDimensions_ReturnsNull
+ * @tc.desc: Verify the registered creator returns empty result when MakeSurface(0,0) fails on a surface with no backend
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectUtilsTest, Init_Creator_ZeroDimensions_ReturnsNull, TestSize.Level1)
+{
+    RSEffectUtils::Init();
+    ASSERT_TRUE(GEShaderCache::offscreenCanvasCreator_);
+
+    Drawing::Canvas canvas(100, 100);
+    Drawing::Surface surface;
+    RSPaintFilterCanvas paintFilterCanvas(&canvas);
+    paintFilterCanvas.surface_ = &surface;
+    ASSERT_NE(paintFilterCanvas.GetSurface(), nullptr);
+
+    auto result = GEShaderCache::offscreenCanvasCreator_(paintFilterCanvas, 0, 0);
+    EXPECT_FALSE(result.surface);
+    EXPECT_FALSE(result.canvas);
+}
+
+/**
+ * @tc.name: Init_Creator_ValidSurface_ReturnsCanvas
+ * @tc.desc: Verify the registered creator returns both surface and canvas when MakeSurface succeeds
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectUtilsTest, Init_Creator_ValidSurface_ReturnsCanvas, TestSize.Level1)
+{
+    RSEffectUtils::Init();
+    ASSERT_TRUE(GEShaderCache::offscreenCanvasCreator_);
+
+    auto surface = Drawing::Surface::MakeRasterN32Premul(200, 200);
+    ASSERT_NE(surface, nullptr);
+    RSPaintFilterCanvas paintFilterCanvas(surface.get());
+    ASSERT_NE(paintFilterCanvas.GetSurface(), nullptr);
+
+    auto result = GEShaderCache::offscreenCanvasCreator_(paintFilterCanvas, 100, 100);
+    EXPECT_NE(result.surface, nullptr);
+    EXPECT_NE(result.canvas, nullptr);
 }
 } // namespace Rosen
 } // namespace OHOS

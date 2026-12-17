@@ -1,22 +1,22 @@
 /*
-* Copyright (c) 2025 Huawei Device Co., Ltd.
-* Licensed under the Apache License, Version 2.0 (the "License");
-* you may not use this file except in compliance with the License.
-* You may obtain a copy of the License at
-*
-*     http://www.apache.org/licenses/LICENSE-2.0
-*
-* Unless required by applicable law or agreed to in writing, software
-* distributed under the License is distributed on an "AS IS" BASIS,
-* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-* See the License for the specific language governing permissions and
-* limitations under the License.
-*/
-
+ * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 #include "gtest/gtest.h"
 #include <parameter.h>
 #include <parameters.h>
 #include <unistd.h>
+
 #include "param/sys_param.h"
 
 #include "hpae_base/rs_hpae_base_data.h"
@@ -66,23 +66,23 @@ bool RSHpaeBaseDataTest::FloatEqual(float a, float b)
 bool RSHpaeBaseDataTest::Vector2fEqual(const Vector2f& a, const Vector2f& b)
 {
     bool ret = std::fabs(a.x_ - b.x_) < EPSILON;
-    ret &=(std::fabs(a.y_ - b.y_) < EPSILON);
+    ret &= (std::fabs(a.y_ - b.y_) < EPSILON);
     return ret;
 }
 
 bool RSHpaeBaseDataTest::Vector4fEqual(const Vector4f& a, const Vector4f& b)
 {
     bool ret = std::fabs(a.x_ - b.x_) < EPSILON;
-    ret &=(std::fabs(a.y_ - b.y_) < EPSILON);
-    ret &=(std::fabs(a.z_ - b.z_) < EPSILON);
-    ret &=(std::fabs(a.w_ - b.w_) < EPSILON);
+    ret &= (std::fabs(a.y_ - b.y_) < EPSILON);
+    ret &= (std::fabs(a.z_ - b.z_) < EPSILON);
+    ret &= (std::fabs(a.w_ - b.w_) < EPSILON);
     return ret;
 }
 
 /**
  * @tc.name: SetHpaeInputBufferTest
  * @tc.desc: Verify function SetHpaeInputBuffer
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require:
  */
 HWTEST_F(RSHpaeBaseDataTest, SetHpaeInputBufferTest, TestSize.Level1)
@@ -96,7 +96,7 @@ HWTEST_F(RSHpaeBaseDataTest, SetHpaeInputBufferTest, TestSize.Level1)
 /**
  * @tc.name: SetHpaeOutputBufferTest
  * @tc.desc: Verify function SetHpaeOutputBuffer
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require:
  */
 HWTEST_F(RSHpaeBaseDataTest, SetHpaeOutputBufferTest, TestSize.Level1)
@@ -110,7 +110,7 @@ HWTEST_F(RSHpaeBaseDataTest, SetHpaeOutputBufferTest, TestSize.Level1)
 /**
  * @tc.name: RequestHpaeInputBufferTest
  * @tc.desc: Verify function RequestHpaeInputBuffer
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require:
  */
 HWTEST_F(RSHpaeBaseDataTest, RequestHpaeInputBufferTest, TestSize.Level1)
@@ -129,7 +129,7 @@ HWTEST_F(RSHpaeBaseDataTest, RequestHpaeInputBufferTest, TestSize.Level1)
 /**
  * @tc.name: RequestHpaeOutputBufferTest
  * @tc.desc: Verify function RequestHpaeOutputBuffer
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require:
  */
 HWTEST_F(RSHpaeBaseDataTest, RequestHpaeOutputBufferTest, TestSize.Level1)
@@ -148,7 +148,7 @@ HWTEST_F(RSHpaeBaseDataTest, RequestHpaeOutputBufferTest, TestSize.Level1)
 /**
  * @tc.name: SyncHpaeStatusTest
  * @tc.desc: Verify function SyncHpaeStatus
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require:
  */
 HWTEST_F(RSHpaeBaseDataTest, SyncHpaeStatusTest, TestSize.Level1)
@@ -174,7 +174,7 @@ HWTEST_F(RSHpaeBaseDataTest, SyncHpaeStatusTest, TestSize.Level1)
     EXPECT_EQ(tileMode, 2);
     float blurRadius = hpaeBaseData.GetBlurRadius();
     EXPECT_TRUE(FloatEqual(blurRadius, 3.0f));
-    float brightness  = hpaeBaseData.GetBrightness();
+    float brightness = hpaeBaseData.GetBrightness();
     EXPECT_TRUE(FloatEqual(brightness, 4.0f));
     float saturation = hpaeBaseData.GetSaturation();
     EXPECT_TRUE(FloatEqual(saturation, 5.0f));
@@ -183,7 +183,7 @@ HWTEST_F(RSHpaeBaseDataTest, SyncHpaeStatusTest, TestSize.Level1)
 /**
  * @tc.name: SwapPixelStretchTest
  * @tc.desc: Verify function SwapPixelStretch
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require:
  */
 HWTEST_F(RSHpaeBaseDataTest, SwapPixelStretchTest, TestSize.Level1)
@@ -201,7 +201,7 @@ HWTEST_F(RSHpaeBaseDataTest, SwapPixelStretchTest, TestSize.Level1)
 /**
  * @tc.name: GetPixelStretchTest
  * @tc.desc: Verify function GetPixelStretch
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require:
  */
 HWTEST_F(RSHpaeBaseDataTest, GetPixelStretchTest, TestSize.Level1)
@@ -223,7 +223,7 @@ HWTEST_F(RSHpaeBaseDataTest, GetPixelStretchTest, TestSize.Level1)
 /**
  * @tc.name: GetGreyCoefTest
  * @tc.desc: Verify function GetGreyCoef
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require:
  */
 HWTEST_F(RSHpaeBaseDataTest, GetGreyCoefTest, TestSize.Level1)
@@ -245,12 +245,13 @@ HWTEST_F(RSHpaeBaseDataTest, GetGreyCoefTest, TestSize.Level1)
 /**
  * @tc.name: IsFirstFrameTest
  * @tc.desc: Verify function SetIsFirstFrame/GetIsFirstFrame
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require:
  */
 HWTEST_F(RSHpaeBaseDataTest, IsFirstFrameTest, TestSize.Level1)
 {
     RSHpaeBaseData hpaeBaseData;
+
     hpaeBaseData.SetIsFirstFrame(false);
     EXPECT_FALSE(hpaeBaseData.isFirstFrame_);
 
@@ -264,7 +265,7 @@ HWTEST_F(RSHpaeBaseDataTest, IsFirstFrameTest, TestSize.Level1)
 /**
  * @tc.name: NeedResetTest
  * @tc.desc: Verify function GetNeedReset/SetResetDone
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require:
  */
 HWTEST_F(RSHpaeBaseDataTest, NeedResetTest, TestSize.Level1)
@@ -282,7 +283,7 @@ HWTEST_F(RSHpaeBaseDataTest, NeedResetTest, TestSize.Level1)
 /**
  * @tc.name: BlurContentChangedTest
  * @tc.desc: Verify function SetBlurContentChanged/GetBlurContentChanged
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require:
  */
 HWTEST_F(RSHpaeBaseDataTest, BlurContentChangedTest, TestSize.Level1)
@@ -290,7 +291,6 @@ HWTEST_F(RSHpaeBaseDataTest, BlurContentChangedTest, TestSize.Level1)
     RSHpaeBaseData hpaeBaseData;
 
     hpaeBaseData.SetBlurContentChanged(true);
-    
     EXPECT_TRUE(hpaeBaseData.blurContentChanged_);
 
     bool blurContentChanged = hpaeBaseData.GetBlurContentChanged();
@@ -300,7 +300,7 @@ HWTEST_F(RSHpaeBaseDataTest, BlurContentChangedTest, TestSize.Level1)
 /**
  * @tc.name: BufferUsedTest
  * @tc.desc: Verify function NotifyBufferUsed/GetBufferUsed
- * @tc.type: FUNC
+ * @tc.type:FUNC
  * @tc.require:
  */
 HWTEST_F(RSHpaeBaseDataTest, BufferUsedTest, TestSize.Level1)

@@ -16,6 +16,8 @@
 #ifndef RENDER_SERVICE_CLIENT_CORE_PROPERTY_RS_PROPERTIES_DEF_H
 #define RENDER_SERVICE_CLIENT_CORE_PROPERTY_RS_PROPERTIES_DEF_H
 
+#include <algorithm>
+
 #include "common/rs_common_def.h"
 #include "utils/matrix.h"
 
@@ -33,8 +35,6 @@ class RSShader;
 
 constexpr float INVALID_INTENSITY = -1.f;
 constexpr int RGB_NUM = 3;
-constexpr float SHADOW_BLENDER_LOWER_LIMIT = -100.f;
-constexpr float SHADOW_BLENDER_UPPER_LIMIT = 100.f;
 
 enum class Gravity : int32_t {
     CENTER = 0,
@@ -173,33 +173,7 @@ struct RSDynamicBrightnessPara {
     bool operator==(const RSDynamicBrightnessPara& other) const
     {
         return (rates_ == other.rates_ && saturation_ == other.saturation_ && posCoeff_ == other.posCoeff_ &&
-            negCoeff_ == other.negCoeff_ && fraction_ == other.fraction_);
-    }
-};
-
-struct RSShadowBlenderPara {
-    float cubic_ = 0.0f;
-    float quadratic_ = 0.0f;
-    float linear_ = 0.0f;
-    float constant_ = 0.0f;
-
-    RSShadowBlenderPara() = default;
-
-    RSShadowBlenderPara(float cubic, float quadratic, float linear, float constant)
-        : cubic_(cubic), quadratic_(quadratic), linear_(linear), constant_(constant) {}
-
-    inline bool IsValid() const
-    {
-        return ROSEN_GNE(cubic_, SHADOW_BLENDER_LOWER_LIMIT) && ROSEN_LNE(cubic_, SHADOW_BLENDER_UPPER_LIMIT) &&
-            ROSEN_GNE(quadratic_, SHADOW_BLENDER_LOWER_LIMIT) && ROSEN_LNE(quadratic_, SHADOW_BLENDER_UPPER_LIMIT) &&
-            ROSEN_GNE(linear_, SHADOW_BLENDER_LOWER_LIMIT) && ROSEN_LNE(linear_, SHADOW_BLENDER_UPPER_LIMIT) &&
-            ROSEN_GNE(constant_, SHADOW_BLENDER_LOWER_LIMIT) && ROSEN_LNE(constant_, SHADOW_BLENDER_UPPER_LIMIT);
-    }
-
-    bool operator==(const RSShadowBlenderPara& other) const
-    {
-        return (cubic_ == other.cubic_ && quadratic_ == other.quadratic_ &&
-            linear_ == other.linear_ && constant_ == other.constant_);
+            negCoeff_ == other.negCoeff_ && fraction_ == other.fraction_ && enableHdr_ == other.enableHdr_);
     }
 };
 
@@ -476,16 +450,6 @@ struct RSDynamicLightUpPara {
     bool operator==(const RSDynamicLightUpPara& other) const
     {
         return ROSEN_EQ(rate, other.rate) && ROSEN_EQ(degree, other.degree);
-    }
-};
-
-struct RSPixelStretchPara {
-    Vector4f size {};
-    Vector4f percent {};
-    int tileMode = 0;
-    bool operator==(const RSPixelStretchPara& other) const
-    {
-        return size == other.size && percent == other.percent && tileMode == other.tileMode;
     }
 };
 

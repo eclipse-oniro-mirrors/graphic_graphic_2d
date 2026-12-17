@@ -29,7 +29,7 @@ bool RSRenderProcessAgent::NotifyScreenConnectInfoToRender(const sptr<RSScreenPr
     const sptr<IRSComposerToRenderConnection>& composerToRenderConn)
 {
     return renderProcess_.handler_->PostSyncTask([this, screenProperty, renderToComposerConn, composerToRenderConn] {
-        RS_LOGI("%{public}s: screenId[%{public}" PRIu64 "] width[%{public}d] height[%{public}d]", __func__,
+        RS_LOGI("screenId[%{public}" PRIu64 "] width[%{public}d] height[%{public}d]",
             screenProperty->GetScreenId(), screenProperty->GetWidth(), screenProperty->GetHeight());
         renderProcess_.renderPipeline_->OnScreenConnected(
             screenProperty, renderToComposerConn, composerToRenderConn, nullptr);
@@ -39,7 +39,7 @@ bool RSRenderProcessAgent::NotifyScreenConnectInfoToRender(const sptr<RSScreenPr
 bool RSRenderProcessAgent::NotifyScreenDisconnectInfoToRender(ScreenId screenId)
 {
     return renderProcess_.handler_->PostSyncTask([this, screenId] {
-        RS_LOGI("%{public}s: screenId[%{public}" PRIu64 "]", __func__, screenId);
+        RS_LOGI("screenId[%{public}" PRIu64 "]", screenId);
         renderProcess_.renderPipeline_->OnScreenDisconnected(screenId);
     });
 }

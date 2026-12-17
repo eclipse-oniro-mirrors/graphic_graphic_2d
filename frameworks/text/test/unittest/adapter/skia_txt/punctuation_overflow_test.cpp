@@ -19,6 +19,7 @@
 #include "typography.h"
 #include "typography_create.h"
 #include "txt/text_bundle_config_parser.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -411,6 +412,9 @@ HWTEST_F(PunctuationOverflowTest, PunctuationOverflowTest014, TestSize.Level0)
  */
 HWTEST_F(PunctuationOverflowTest, PunctuationOverflowTest015, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     double textWidth = MeasureTextWidth(u"테스트 문장 테스트", fontSize);
     auto typEnabled = BuildAndLayout(u"테스트 문장 테스트.", CreateConfig(fontSize, textWidth, true));
     auto typDisabled = BuildAndLayout(u"테스트 문장 테스트.", CreateConfig(fontSize, textWidth, false));
@@ -536,6 +540,9 @@ HWTEST_F(PunctuationOverflowTest, PunctuationOverflowTest020, TestSize.Level0)
  */
 HWTEST_F(PunctuationOverflowTest, PunctuationOverflowTest021, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     double textWidth = MeasureTextWidth(u"עברית", fontSize);
     auto typEnabled = BuildAndLayout(
         u"עברית.", CreateConfigWithDirection(fontSize, textWidth, true, TextDirection::RTL));

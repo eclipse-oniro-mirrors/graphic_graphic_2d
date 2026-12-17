@@ -17,6 +17,7 @@
 #define OHOS_TEXT_ANI_TEXT_LINE_H
 
 #include <ani.h>
+#include <cstdint>
 #include <memory>
 
 #include "text_line_base.h"
@@ -25,6 +26,9 @@
 namespace OHOS::Text::ANI {
 class AniTextLine final {
 public:
+    // Unique class id verified by AniNativeRegistry before any native pointer is dereferenced.
+    static constexpr uint64_t TYPE_ID = 0x7004;
+
     static ani_status AniInit(ani_vm* vm, uint32_t* result);
     static ani_object CreateTextLine(ani_env* env, std::shared_ptr<Rosen::TextLineBase> textLine);
 

@@ -67,17 +67,7 @@ public:
         if (NVal(env, obj).IsNull()) {
             return nullptr;
         }
-        NExporter* webGLObj = nullptr;
-        napi_status status = napi_unwrap(env, obj, (void **)&webGLObj);
-        if (status != napi_ok || webGLObj == nullptr) {
-            return nullptr;
-        }
-        if (webGLObj->GetClassName() == T::className) {
-            return static_cast<T *>(webGLObj);
-        }
-        LOGE("Invalid object input object %{public}s real %{public}s",
-            webGLObj->GetClassName().c_str(), T::className.c_str());
-        return nullptr;
+        return NClass::GetEntityOf<T>(env, obj);
     }
 };
 } // namespace Rosen

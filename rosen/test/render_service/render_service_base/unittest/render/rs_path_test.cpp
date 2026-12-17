@@ -37,13 +37,13 @@ void RSPathTest::TearDownTestCase() {}
 void RSPathTest::SetUp() {}
 void RSPathTest::TearDown() {}
 
-static const int START_X = 20;
-static const int START_Y = 20;
+static const int startX = 20;
+static const int startY = 20;
 
 static Drawing::Path CreateDrawingPath()
 {
     Drawing::Path path;
-    path.MoveTo(START_X, START_Y);
+    path.MoveTo(startX, startY);
     return path;
 }
 
@@ -83,6 +83,19 @@ HWTEST_F(RSPathTest, GetDrawingPathTest001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetSkiaPathTest
+ * @tc.desc:
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPathTest, SetSkiaPathTest, TestSize.Level1)
+{
+    Drawing::Path path = CreateDrawingPath();
+    RSPath rsPath;
+    rsPath.SetDrawingPath(path);
+    ASSERT_NE(&path, rsPath.drPath_);
+}
+
+/**
  * @tc.name: ReverseTest001
  * @tc.desc:
  * @tc.type: FUNC
@@ -94,7 +107,7 @@ HWTEST_F(RSPathTest, ReverseTest001, TestSize.Level1)
     auto reveseRsPath = rsPath->Reverse();
     EXPECT_NE(rsPath, reveseRsPath);
 }
-
+ 
 /**
  * @tc.name: GetDistanceTest
  * @tc.desc:
@@ -105,19 +118,9 @@ HWTEST_F(RSPathTest, GetDistanceTest, TestSize.Level1)
     Drawing::Path path = CreateDrawingPath();
     auto rsPath = RSPath::CreateRSPath(path);
     EXPECT_EQ(rsPath->GetDistance(), path.GetLength(false));
-}
-
-/**
- * @tc.name: SetSkiaPathTest
- * @tc.desc:
- * @tc.type: FUNC
- */
-HWTEST_F(RSPathTest, SetSkiaPathTest, TestSize.Level1)
-{
-    Drawing::Path path = CreateDrawingPath();
-    RSPath rsPath;
-    rsPath.SetDrawingPath(path);
-    ASSERT_NE(&path, rsPath.drPath_);
+    RSPath rsPathTwo;
+    rsPathTwo.SetDrawingPath(path);
+    rsPathTwo.SetDrawingPath(path);
 }
 
 /**
@@ -156,6 +159,51 @@ HWTEST_F(RSPathTest, ReverseTest002, TestSize.Level1)
 {
     RSPath rsPath;
     EXPECT_NE(rsPath.Reverse(), nullptr);
+}
+
+namespace {
+constexpr float MEMORY_PATH_START = 0.f;
+constexpr float MEMORY_PATH_MIDDLE = 10.f;
+constexpr float MEMORY_PATH_END = 20.f;
+constexpr size_t VERB_SIZE = 1;
+constexpr size_t FLOATS_PER_POINT = 2;
+} // namespace
+
+/**
+ * @tc.name: RSPathGetMemorySize001
+ * @tc.desc: GetMemorySize returns sizeof(RSPath) when drPath_ is null and adds the
+ *           wrapped Drawing::Path plus verb/point arrays when drPath_ is set.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPathTest, RSPathGetMemorySize001, TestSize.Level1)
+{
+    // drPath_ == nullptr branch: only the RSPath object body is owned.
+    // The default constructor allocates drPath_, so release it to reach the null branch.
+    RSPath nullPath;
+    delete nullPath.drPath_;
+    nullPath.drPath_ = nullptr;
+    EXPECT_EQ(nullPath.GetMemorySize(), sizeof(RSPath));
+ 
+    // drPath_ != nullptr branch: struct plus wrapped path plus verb/point arrays.
+    Drawing::Path drawingPath;
+    drawingPath.MoveTo(MEMORY_PATH_START, MEMORY_PATH_START);
+    drawingPath.LineTo(MEMORY_PATH_MIDDLE, MEMORY_PATH_START);
+    drawingPath.LineTo(MEMORY_PATH_END, MEMORY_PATH_MIDDLE);
+    auto rsPath = RSPath::CreateRSPath(drawingPath);
+    ASSERT_NE(rsPath, nullptr);
+    const auto& stored = rsPath->GetDrawingPath();
+    EXPECT_NE(stored.CountVerbs(), 0);
+    EXPECT_NE(stored.CountPoints(), 0);
+    const size_t expected = sizeof(RSPath) + sizeof(Drawing::Path) +
+        static_cast<size_t>(stored.CountVerbs()) * VERB_SIZE +
+        static_cast<size_t>(stored.CountPoints()) * FLOATS_PER_POINT * sizeof(float);
+    EXPECT_EQ(rsPath->GetMemorySize(), expected);
+    EXPECT_GT(rsPath->GetMemorySize(), sizeof(RSPath));
+ 
+    // Back to the null branch once the wrapped path is cleared.
+    rsPath->drPath_ = nullptr;
+    EXPECT_EQ(rsPath->GetMemorySize(), sizeof(RSPath));
 }
 
 /**

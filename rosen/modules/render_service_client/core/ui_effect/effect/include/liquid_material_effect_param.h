@@ -142,7 +142,7 @@ public:
     {
         enable_ = enable;
     }
-
+ 
     const bool& GetEnable() const
     {
         return enable_;

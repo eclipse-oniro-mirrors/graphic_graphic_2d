@@ -94,6 +94,41 @@ auto g_pid = getpid();
 constexpr const int WAIT_HANDLER_TIME = 1; // 1s
 constexpr const int WAIT_HANDLER_TIME_COUNT = 5;
 
+// void WriteUnirenderConfig(std::string& tag)
+// {
+//     std::ofstream file;
+//     file.open(CONFIG_FILE);
+//     if (file.is_open()) {
+//         file << tag << "\r";
+//         file.close();
+//     }
+// }
+
+// std::string ReadUnirenderConfig()
+// {
+//     std::ifstream file(CONFIG_FILE);
+//     if (file.is_open()) {
+//         std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+//         file.close();
+//         return content;
+//     }
+//     return "";
+// }
+
+// void SetUp(FuzzedDataProvider& fdp)
+// {
+//     g_originTag = ReadUnirenderConfig();
+//     bool enableForAll = fdp.ConsumeBool();
+//     std::string tag = enableForAll ? "ENABLED_FOR_ALL" : "DISABLED";
+//     WriteUnirenderConfig(tag);
+//     RSUniRenderJudgement::InitUniRenderConfig();
+// }
+
+// void TearDown()
+// {
+//     WriteUnirenderConfig(g_originTag);
+// }
+
 void WaitHandlerTask(RSMainThread* mainThread, RSUniRenderThread* uniRenderThread)
 {
     if (mainThread == nullptr || mainThread->handler_ == nullptr ||
@@ -535,6 +570,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         return -1;
     }
     auto fdp = FuzzedDataProvider(data, size);
+    // OHOS::Rosen::SetUp(fdp);
     /* Run your code on data */
     uint8_t tarPos = fdp.ConsumeIntegral<uint8_t>() % OHOS::Rosen::TARGET_SIZE;
     if (tarPos == OHOS::Rosen::DO_GET_SCREEN_SUPPORTED_HDRFORMATS) {
@@ -572,5 +608,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     } else {
         // do nothing
     }
+    // OHOS::Rosen::TearDown();
     return 0;
 }

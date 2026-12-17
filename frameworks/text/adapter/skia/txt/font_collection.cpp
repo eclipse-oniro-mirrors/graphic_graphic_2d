@@ -191,11 +191,21 @@ void FontCollection::UpdateDefaultFamiliesInner()
         defaultFontFamilies.emplace_back(family);
     }
     sktFontCollection_->setDefaultFontManager(defaultFontManager_, std::move(defaultFontFamilies));
+    // Mirror the theme families into the skparagraph collection so shaping fast
+    // paths know that the default-family resolution prefers a theme font.
+    std::vector<SkString> themeFontFamilies;
+    for (const std::string& family :
+        OHOS::Rosen::SPText::DefaultFamilyNameMgr::GetInstance().GetThemeFontFamilies()) {
+        themeFontFamilies.emplace_back(family);
+    }
+    sktFontCollection_->setThemeFamilyNames(themeFontFamilies);
 }
 
 void FontCollection::UpdateDefaultFamilies()
 {
-    std::shared_lock lock(collectionMutex_);
+    // The inner call mutates sktFontCollection_ (default font manager and theme families), so an
+    // exclusive lock is required; a shared lock let two updaters race with each other.
+    std::unique_lock lock(collectionMutex_);
     UpdateDefaultFamiliesInner();
 }
 

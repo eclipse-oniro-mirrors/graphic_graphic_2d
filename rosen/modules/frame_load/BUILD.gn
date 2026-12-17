@@ -53,6 +53,7 @@ ohos_source_set("frame_load") {
     ]
 
     external_deps = [
+        "samgr:samgr_proxy",
         "hilog:libhilog",
         "libxml2:libxml2",
         "skia:skia_canvaskit",
@@ -63,6 +64,6 @@ ohos_source_set("frame_load") {
         "$graphic_2d_root/rosen/modules/frame_report:frame_report",
     ]
 
-      part_name = "graphic_2d"
-      subsystem_name = "graphic"
+    part_name = "graphic_2d"
+    subsystem_name = "graphic"
 }

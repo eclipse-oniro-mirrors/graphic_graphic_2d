@@ -998,6 +998,76 @@ std::shared_ptr<RSNGRenderFilterBase> RSEffectProperties::GetForegroundNGFilter(
     return nullptr;
 }
 
+bool RSEffectProperties::IgnorePropertiesContentDirty() const
+{
+    if (filterEffect_ != nullptr) {
+        return filterEffect_->ignorePropertiesContentDirty_;
+    }
+    return false;
+}
+
+void RSEffectProperties::SetIgnorePropertiesContentDirty(bool ignore)
+{
+    GetFilterEffect().ignorePropertiesContentDirty_ = ignore;
+}
+
+void RSEffectProperties::SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& filter)
+{
+    GetFilterEffect().cvNGRenderFilter_ = filter;
+}
+
+std::shared_ptr<RSNGRenderFilterBase> RSEffectProperties::GetCoverageNGFilter() const
+{
+    if (filterEffect_ != nullptr) {
+        return filterEffect_->cvNGRenderFilter_;
+    }
+    return nullptr;
+}
+
+std::shared_ptr<RSFilter> RSEffectProperties::GetCoverageFilter() const
+{
+    if (filterEffect_ != nullptr) {
+        return filterEffect_->coverageFilter_;
+    }
+    return nullptr;
+}
+
+void RSEffectProperties::GenerateCoverageFilter(float boundsWidth, float boundsHeight)
+{
+    auto ngFilter = GetCoverageNGFilter();
+    if (!RSNGRenderFilterHelper::IsCoverageFilterValid(ngFilter, boundsWidth, boundsHeight)) {
+        WITH_FILTER_EFFECT(coverageFilter_ = nullptr);
+        return;
+    }
+    auto filter = std::make_shared<RSDrawingFilter>();
+    filter->SetNGRenderFilter(ngFilter);
+    filter->SetFilterType(RSFilter::COMPOUND_EFFECT);
+    GetFilterEffect().coverageFilter_ = filter;
+}
+
+RectI RSEffectProperties::GetPixelStretchDirtyRect(
+    const RectI& dirtyRect, float boundsWidth, float boundsHeight) const
+{
+    const auto& ngFilter = GetCoverageNGFilter();
+    if (ngFilter == nullptr || ngFilter->GetNext() != nullptr ||
+        !RSNGRenderFilterHelper::IsPixelStretchType(ngFilter->GetType()) ||
+        !RSNGRenderFilterHelper::IsPixelStretchValid(ngFilter, boundsWidth, boundsHeight)) {
+        return dirtyRect;
+    }
+    Vector4f pixelStretch;
+    int32_t tileMode = 0;
+    if (!RSNGRenderFilterHelper::GetPixelStretchParams(
+        ngFilter, boundsWidth, boundsHeight, pixelStretch, tileMode) || pixelStretch.IsZero()) {
+        return dirtyRect;
+    }
+    auto scaledBounds = RectF(dirtyRect.left_ - pixelStretch.x_, dirtyRect.top_ - pixelStretch.y_,
+        dirtyRect.width_ + pixelStretch.x_ + pixelStretch.z_,
+        dirtyRect.height_ + pixelStretch.y_ + pixelStretch.w_);
+    auto scaledIBounds = RectI(std::floor(scaledBounds.left_), std::floor(scaledBounds.top_),
+        std::ceil(scaledBounds.width_) + 1, std::ceil(scaledBounds.height_) + 1);
+    return dirtyRect.JoinRect(scaledIBounds);
+}
+
 void RSEffectProperties::SetMaterialNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& filter)
 {
     GetFilterEffect().mtNGRenderFilter_ = filter;
@@ -1053,7 +1123,6 @@ void RSEffectProperties::GenerateMaterialFilter()
         RS_OPTIONAL_TRACE_NAME_FMT("FROSTED_GLASS skip = %d dump: %s",
             static_cast<int>(GetMaterialNGFilter()->CanSkipFrame()),
             (GetMaterialNGFilter()->Dump(dumpStr), dumpStr.c_str()));
-        filter->SetSkipFrame(GetMaterialNGFilter()->CanSkipFrame());
     }
     GetFilterEffect().materialFilter_ = filter;
 }
@@ -1163,6 +1232,7 @@ std::shared_ptr<RSFilter> RSEffectProperties::GenerateLightBlurFilter(float radi
     }
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(radius));
     originalFilter->SetFilterType(RSFilter::BLUR);
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     return originalFilter;
 }
 
@@ -1195,6 +1265,7 @@ std::shared_ptr<RSFilter> RSEffectProperties::GenerateMaterialLightBlurFilter(
 
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(radius));
     originalFilter->SetFilterType(RSFilter::MATERIAL);
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     return originalFilter;
 }
 
@@ -1246,6 +1317,7 @@ void RSEffectProperties::GenerateBackgroundBlurFilter()
         }
     }
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(GetBackgroundBlurRadiusX()));
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     GetFilterEffect().backgroundFilter_ = originalFilter;
     GetFilterEffect().backgroundFilter_->SetFilterType(RSFilter::BLUR);
 }
@@ -1261,6 +1333,7 @@ void RSEffectProperties::GenerateBackgroundFuzedBlurFilter()
     }
     std::shared_ptr<RSDrawingFilter> originalFilter = std::make_shared<RSDrawingFilter>(mesaBlurShaderFilter);
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(GetBackgroundBlurRadiusX()));
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     GetFilterEffect().backgroundFilter_ = originalFilter;
     GetFilterEffect().backgroundFilter_->SetFilterType(RSFilter::BLUR);
 }
@@ -1335,6 +1408,7 @@ void RSEffectProperties::ComposeBackgroundMaterialBlurFilter(
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(GetBackgroundBlurRadius()));
     originalFilter->SetSaturationForHPS(GetBackgroundBlurSaturation());
     originalFilter->SetBrightnessForHPS(GetBackgroundBlurBrightness());
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     GetFilterEffect().backgroundFilter_ = originalFilter;
     GetFilterEffect().backgroundFilter_->SetFilterType(RSFilter::MATERIAL);
 }
@@ -1365,6 +1439,7 @@ void RSEffectProperties::GenerateBackgroundMaterialFuzedBlurFilter()
         GetBackgroundBlurColorMode(), GetBackgroundBlurMaskColor());
     originalFilter = originalFilter->Compose(std::static_pointer_cast<RSRenderFilterParaBase>(maskColorShaderFilter));
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(GetBackgroundBlurRadius()));
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     GetFilterEffect().backgroundFilter_ = originalFilter;
     GetFilterEffect().backgroundFilter_->SetFilterType(RSFilter::MATERIAL);
 }
@@ -1393,6 +1468,13 @@ void RSEffectProperties::GenerateAIBarFilter()
     }
     GetFilterEffect().backgroundFilter_ = originalFilter;
     GetFilterEffect().backgroundFilter_->SetFilterType(RSFilter::AIBAR);
+    // AIBar declares its own cache policy here: the scheduling behaviour is
+    // bound to this filter by declaration, not by FilterType lookup. AIBar
+    // also has no filter-local gating parameters: it is always allowed to skip.
+    // The scheduling decision (large area, interval, HWC reuse) stays in
+    // AIBarCachePolicy.
+    originalFilter->SetCachePolicy(FilterCachePolicyType::AIBAR);
+    originalFilter->SetSkipFrame(true);
 }
 
 void RSEffectProperties::GenerateWaterRippleFilter()
@@ -1477,6 +1559,7 @@ void RSEffectProperties::GenerateCompositingBlurFilter()
     }
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(GetCompositingBlurRadiusX()));
     originalFilter->SetFilterType(RSFilter::BLUR);
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     SetCompositingFilter(originalFilter);
 }
 
@@ -1492,6 +1575,7 @@ void RSEffectProperties::GenerateCompositingFuzedBlurFilter()
     std::shared_ptr<RSDrawingFilter> originalFilter = std::make_shared<RSDrawingFilter>(mesaBlurShaderFilter);
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(GetCompositingBlurRadiusX()));
     originalFilter->SetFilterType(RSFilter::BLUR);
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     SetCompositingFilter(originalFilter);
 }
 
@@ -1570,6 +1654,7 @@ void RSEffectProperties::ComposeCompositingMaterialBlurFilter(
     originalFilter->SetSaturationForHPS(GetCompositingBlurSaturation());
     originalFilter->SetBrightnessForHPS(GetCompositingBlurBrightness());
     originalFilter->SetFilterType(RSFilter::MATERIAL);
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     SetCompositingFilter(originalFilter);
 }
 
@@ -1600,6 +1685,7 @@ void RSEffectProperties::GenerateCompositingMaterialFuzedBlurFilter()
     originalFilter = originalFilter->Compose(std::static_pointer_cast<RSRenderFilterParaBase>(maskColorShaderFilter));
     originalFilter->SetSkipFrame(RSDrawingFilter::CanSkipFrame(GetCompositingBlurRadius()));
     originalFilter->SetFilterType(RSFilter::MATERIAL);
+    originalFilter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     SetCompositingFilter(originalFilter);
 }
 
@@ -1632,7 +1718,6 @@ void RSEffectProperties::ComposeNGRenderFilter(std::shared_ptr<RSFilter>& origin
             RS_OPTIONAL_TRACE_NAME_FMT("FROSTED_GLASS_BLUR skip = %d dump: %s",
                 static_cast<int>(filter->CanSkipFrame()),
                 (filter->Dump(dumpStr), dumpStr.c_str()));
-            originDrawingFilter->SetSkipFrame(filter->CanSkipFrame());
         }
     }
     originFilter = originDrawingFilter;
@@ -1720,7 +1805,20 @@ void RSEffectProperties::GenerateForegroundFilter(const ForegroundFilterParams& 
         CreateHDRUIBrightnessFilter(params.hdrUIBrightness, params.needGenFgFilterCache);
     } else if (GetForegroundNGFilter()) {
         RSNGRenderFilterHelper::PrepareForForeground(GetFilterEffect().fgNGRenderFilter_);
-        ComposeNGRenderFilter(GetFilterEffect().foregroundFilter_, GetForegroundNGFilter(), params.rotationAngle);
+        // Particle aggregation takes the FOREGROUND_FILTER_CACHE path, storing into
+        // foregroundFilterCache_ to avoid redrawing the subtree every frame. Other NGFilters
+        // take the drawable path (foregroundFilter_).
+        bool useCachePath = false;
+        auto& targetFilter = useCachePath ? GetFilterEffect().foregroundFilterCache_
+                                         : GetFilterEffect().foregroundFilter_;
+        ComposeNGRenderFilter(targetFilter, GetForegroundNGFilter(), params.rotationAngle);
+        // Per-frame progress changes must not invalidate the subtree cache. ignorePropertiesContentDirty_
+        // defaults to false; the particle-aggregation cache path sets it true so that IsContentDirty()
+        // evaluates contentDirty_ && !ignore, suppressing spuriously triggered contentDirty_.
+        // The next frame's ResetDirty sets it back to false to restore normal dirty evaluation.
+        if (useCachePath) {
+            SetIgnorePropertiesContentDirty(true);
+        }
     } else if (GetColorAdaptive()) {
         SetForegroundFilterCache(std::make_shared<RSColorAdaptiveFilter>());
     }
@@ -1821,116 +1919,6 @@ void RSEffectProperties::UpdateBackgroundShader(const std::shared_ptr<RSShader>&
     if (bgNGRenderShader_ && bgNGRenderShader_->ContainsType(RSNGEffectType::HARMONIUM_EFFECT)) {
         RSNGRenderShaderHelper::SetCornerRadius(bgNGRenderShader_, cornerRadius);
     }
-}
-
-void RSEffectProperties::SetPixelStretch(const std::optional<Vector4f>& stretchSize)
-{
-    if (stretchSize.has_value()) {
-        if (!GetFilterEffect().pixelStretchPara_) {
-            GetFilterEffect().pixelStretchPara_ = std::make_unique<RSPixelStretchPara>();
-        }
-        GetFilterEffect().pixelStretchPara_->size = stretchSize.value();
-    } else if (GetFilterEffect().pixelStretchPara_) {
-        GetFilterEffect().pixelStretchPara_->size = Vector4f();
-    }
-}
-
-void RSEffectProperties::SetPixelStretchPercent(const std::optional<Vector4f>& stretchPercent)
-{
-    if (stretchPercent.has_value()) {
-        if (!GetFilterEffect().pixelStretchPara_) {
-            GetFilterEffect().pixelStretchPara_ = std::make_unique<RSPixelStretchPara>();
-        }
-        GetFilterEffect().pixelStretchPara_->percent = stretchPercent.value();
-    } else if (GetFilterEffect().pixelStretchPara_) {
-        GetFilterEffect().pixelStretchPara_->percent = Vector4f();
-    }
-}
-
-void RSEffectProperties::SetPixelStretchTileMode(int tileMode)
-{
-    if (!GetFilterEffect().pixelStretchPara_) {
-        GetFilterEffect().pixelStretchPara_ = std::make_unique<RSPixelStretchPara>();
-    }
-    GetFilterEffect().pixelStretchPara_->tileMode = std::clamp<int>(tileMode,
-        static_cast<int>(Drawing::TileMode::CLAMP), static_cast<int>(Drawing::TileMode::DECAL));
-}
-
-int RSEffectProperties::GetPixelStretchTileMode() const
-{
-    if (filterEffect_ && filterEffect_->pixelStretchPara_) {
-        return filterEffect_->pixelStretchPara_->tileMode;
-    }
-    return 0;
-}
-
-Vector4f RSEffectProperties::GetPixelStretch() const
-{
-    return filterEffect_ && filterEffect_->pixelStretchPara_ ? filterEffect_->pixelStretchPara_->size : Vector4f();
-}
-
-Vector4f RSEffectProperties::GetPixelStretchPercent() const
-{
-    return filterEffect_ && filterEffect_->pixelStretchPara_ ? filterEffect_->pixelStretchPara_->percent : Vector4f();
-}
-
-void RSEffectProperties::ConvertPixelStretchPercentToSize(float width, float height)
-{
-    if (!GetFilterEffect().pixelStretchPara_) {
-        GetFilterEffect().pixelStretchPara_ = std::make_unique<RSPixelStretchPara>();
-    }
-    GetFilterEffect().pixelStretchPara_->size = GetPixelStretchPercent() * Vector4f(width, height, width, height);
-}
-
-void RSEffectProperties::ResetPixelStretchPara()
-{
-    if (filterEffect_ != nullptr) {
-        filterEffect_->pixelStretchPara_.reset();
-    }
-}
-
-bool RSEffectProperties::CalculatePixelStretch(float boundsWidth, float boundsHeight)
-{
-    // no pixel stretch
-    if (GetPixelStretch().IsZero() && GetPixelStretchPercent().IsZero()) {
-        return false;
-    }
-    // convert pixel stretch percent to pixel stretch
-    if (!GetPixelStretchPercent().IsZero()) {
-        if (std::isinf(boundsWidth) || std::isinf(boundsHeight)) {
-            return false;
-        }
-        ConvertPixelStretchPercentToSize(boundsWidth, boundsHeight);
-    }
-    constexpr static float EPS = 1e-5f;
-    const auto& pixelStretch = GetPixelStretch();
-    // parameter check: near zero
-    if (std::abs(pixelStretch.x_) < EPS && std::abs(pixelStretch.y_) < EPS &&
-        std::abs(pixelStretch.z_) < EPS && std::abs(pixelStretch.w_) < EPS) {
-        ResetPixelStretchPara();
-        return false;
-    }
-    // parameter check: all >= 0 or all <= 0
-    if ((pixelStretch.x_ < EPS && pixelStretch.y_ < EPS && pixelStretch.z_ < EPS &&
-        pixelStretch.w_ < EPS) ||
-        (pixelStretch.x_ > -EPS && pixelStretch.y_ > -EPS && pixelStretch.z_ > -EPS &&
-            pixelStretch.w_ > -EPS)) {
-        return true;
-    }
-    ResetPixelStretchPara();
-    return false;
-}
-
-RectI RSEffectProperties::GetPixelStretchDirtyRect(const RectI& dirtyRect) const
-{
-    const auto& pixelStretch = GetPixelStretch();
-    auto scaledBounds = RectF(dirtyRect.left_ - pixelStretch.x_, dirtyRect.top_ - pixelStretch.y_,
-        dirtyRect.width_ + pixelStretch.x_ + pixelStretch.z_,
-        dirtyRect.height_ + pixelStretch.y_ + pixelStretch.w_);
-
-    auto scaledIBounds = RectI(std::floor(scaledBounds.left_), std::floor(scaledBounds.top_),
-        std::ceil(scaledBounds.width_) + 1, std::ceil(scaledBounds.height_) + 1);
-    return dirtyRect.JoinRect(scaledIBounds);
 }
 
 void RSEffectProperties::SetDistortionK(const std::optional<float>& distortionK)
@@ -2447,131 +2435,6 @@ const std::shared_ptr<ParticleFieldCollection>& RSEffectProperties::GetParticleF
 }
 
 // blender effect params
-void RSEffectProperties::SetFgBrightnessRates(const Vector4f& rates)
-{
-    if (!GetFgBrightnessParams().has_value()) {
-        GetBlenderEffect().fgBrightnessParams_ = std::make_optional<RSDynamicBrightnessPara>();
-    }
-    GetBlenderEffect().fgBrightnessParams_->rates_ = rates;
-}
-
-void RSEffectProperties::SetFgBrightnessSaturation(const float& saturation)
-{
-    if (!GetFgBrightnessParams().has_value()) {
-        GetBlenderEffect().fgBrightnessParams_ = std::make_optional<RSDynamicBrightnessPara>();
-    }
-    GetBlenderEffect().fgBrightnessParams_->saturation_ = saturation;
-}
-
-void RSEffectProperties::SetFgBrightnessPosCoeff(const Vector4f& coeff)
-{
-    if (!GetFgBrightnessParams().has_value()) {
-        GetBlenderEffect().fgBrightnessParams_ = std::make_optional<RSDynamicBrightnessPara>();
-    }
-    GetBlenderEffect().fgBrightnessParams_->posCoeff_ = coeff;
-}
-
-void RSEffectProperties::SetFgBrightnessNegCoeff(const Vector4f& coeff)
-{
-    if (!GetFgBrightnessParams().has_value()) {
-        GetBlenderEffect().fgBrightnessParams_ = std::make_optional<RSDynamicBrightnessPara>();
-    }
-    GetBlenderEffect().fgBrightnessParams_->negCoeff_ = coeff;
-}
-
-void RSEffectProperties::SetFgBrightnessFract(const float& fraction)
-{
-    if (!GetFgBrightnessParams().has_value()) {
-        GetBlenderEffect().fgBrightnessParams_ = std::make_optional<RSDynamicBrightnessPara>();
-    }
-    GetBlenderEffect().fgBrightnessParams_->fraction_ = fraction;
-}
-
-void RSEffectProperties::SetFgBrightnessHdr(bool enableHdr)
-{
-    if (!GetFgBrightnessParams().has_value()) {
-        GetBlenderEffect().fgBrightnessParams_ = std::make_optional<RSDynamicBrightnessPara>();
-    }
-    GetBlenderEffect().fgBrightnessParams_->enableHdr_ = enableHdr;
-}
-
-void RSEffectProperties::SetFgBrightnessParams(const std::optional<RSDynamicBrightnessPara>& params)
-{
-    GetBlenderEffect().fgBrightnessParams_ = params;
-}
-
-std::optional<RSDynamicBrightnessPara> RSEffectProperties::GetFgBrightnessParams() const
-{
-    if (blenderEffect_ != nullptr) {
-        return blenderEffect_->fgBrightnessParams_;
-    }
-    return std::nullopt;
-}
-
-bool RSEffectProperties::IsFgBrightnessValid() const
-{
-    const auto& fgBrightnessParams = GetFgBrightnessParams();
-    return fgBrightnessParams.has_value() && fgBrightnessParams->IsValid();
-}
-
-bool RSEffectProperties::GetFgBrightnessEnableEDR() const
-{
-    const auto& fgBrightnessParams = GetFgBrightnessParams();
-    return fgBrightnessParams.has_value() && fgBrightnessParams->enableHdr_ && IsFgBrightnessValid();
-}
-
-std::string RSEffectProperties::GetFgBrightnessDescription() const
-{
-    const auto& fgBrightnessParams = GetFgBrightnessParams();
-    if (!fgBrightnessParams.has_value()) {
-        return "fgBrightnessParams_ is nullopt";
-    }
-    std::string description =
-        "ForegroundBrightness, cubicCoeff: " + std::to_string(fgBrightnessParams->rates_.x_) +
-        ", quadCoeff: " + std::to_string(fgBrightnessParams->rates_.y_) +
-        ", rate: " + std::to_string(fgBrightnessParams->rates_.z_) +
-        ", lightUpDegree: " + std::to_string(fgBrightnessParams->rates_.w_) +
-        ", saturation: " + std::to_string(fgBrightnessParams->saturation_) +
-        ", fgBrightnessFract: " + std::to_string(fgBrightnessParams->fraction_) +
-        ", fgBrightnessHdr: " + std::to_string(fgBrightnessParams->enableHdr_);
-    return description;
-}
-
-Vector4f RSEffectProperties::GetFgBrightnessRates() const
-{
-    const auto& fgBrightnessParams = GetFgBrightnessParams();
-    return fgBrightnessParams ? fgBrightnessParams->rates_ : Vector4f();
-}
-
-float RSEffectProperties::GetFgBrightnessSaturation() const
-{
-    return GetFgBrightnessParams() ? GetFgBrightnessParams()->saturation_ : 0.0f;
-}
-
-Vector4f RSEffectProperties::GetFgBrightnessPosCoeff() const
-{
-    const auto& fgBrightnessParams = GetFgBrightnessParams();
-    return fgBrightnessParams ? fgBrightnessParams->posCoeff_ : Vector4f();
-}
-
-Vector4f RSEffectProperties::GetFgBrightnessNegCoeff() const
-{
-    const auto& fgBrightnessParams = GetFgBrightnessParams();
-    return fgBrightnessParams ? fgBrightnessParams->negCoeff_ : Vector4f();
-}
-
-float RSEffectProperties::GetFgBrightnessFract() const
-{
-    const auto& fgBrightnessParams = GetFgBrightnessParams();
-    return fgBrightnessParams ? fgBrightnessParams->fraction_ : 1.0f;
-}
-
-bool RSEffectProperties::GetFgBrightnessHdr() const
-{
-    const auto& fgBrightnessParams = GetFgBrightnessParams();
-    return fgBrightnessParams ? fgBrightnessParams->enableHdr_ : false;
-}
-
 void RSEffectProperties::SetBgBrightnessRates(const Vector4f& rates)
 {
     if (!GetBgBrightnessParams().has_value()) {
@@ -2676,115 +2539,6 @@ bool RSEffectProperties::IsBgBrightnessValid() const
 {
     const auto& bgBrightnessParams = GetBgBrightnessParams();
     return bgBrightnessParams.has_value() && bgBrightnessParams->IsValid();
-}
-
-void RSEffectProperties::SetShadowBlenderParams(const std::optional<RSShadowBlenderPara>& params)
-{
-    GetBlenderEffect().shadowBlenderParams_ = params;
-}
-
-std::optional<RSShadowBlenderPara> RSEffectProperties::GetShadowBlenderParams() const
-{
-    if (blenderEffect_ != nullptr) {
-        return blenderEffect_->shadowBlenderParams_;
-    }
-    return std::nullopt;
-}
-
-bool RSEffectProperties::IsShadowBlenderValid() const
-{
-    const auto& shadowBlenderParams = GetShadowBlenderParams();
-    return shadowBlenderParams.has_value() && shadowBlenderParams->IsValid();
-}
-
-std::string RSEffectProperties::GetShadowBlenderDescription() const
-{
-    const auto& shadowBlenderParams = GetShadowBlenderParams();
-    if (!shadowBlenderParams.has_value()) {
-        return "shadowBlenderParams_ is nullopt";
-    }
-    std::string description =
-        "ShadowBlender, cubic: " + std::to_string(shadowBlenderParams->cubic_) +
-        ", quadratic: " + std::to_string(shadowBlenderParams->quadratic_) +
-        ", linear: " + std::to_string(shadowBlenderParams->linear_) +
-        ", constant: " + std::to_string(shadowBlenderParams->constant_);
-    return description;
-}
-
-void RSEffectProperties::SetHdrDarkenBlenderParams(const std::optional<RSHdrDarkenBlenderPara>& params)
-{
-    GetBlenderEffect().hdrDarkenBlenderParams_ = params;
-}
-
-std::optional<RSHdrDarkenBlenderPara> RSEffectProperties::GetHdrDarkenBlenderParams() const
-{
-    if (blenderEffect_ != nullptr) {
-        return blenderEffect_->hdrDarkenBlenderParams_;
-    }
-    return std::nullopt;
-}
-
-bool RSEffectProperties::IsHdrDarkenBlenderValid() const
-{
-    const auto& hdrDarkenBlenderParams = GetHdrDarkenBlenderParams();
-    return hdrDarkenBlenderParams.has_value();
-}
-
-std::string RSEffectProperties::GetHdrDarkenBlenderDescription() const
-{
-    const auto& hdrDarkenBlenderParams = GetHdrDarkenBlenderParams();
-    if (!hdrDarkenBlenderParams.has_value()) {
-        return "hdrDarkenBlenderParams is nullopt";
-    }
-    std::string description =
-        "HdrDarkenBlender, hdrBrightnessRatio: " + std::to_string(hdrDarkenBlenderParams->hdrBrightnessRatio_) +
-        ", grayscaleFactor.r: " + std::to_string(hdrDarkenBlenderParams->grayscaleFactor_.x_) +
-        ", grayscaleFactor.g: " + std::to_string(hdrDarkenBlenderParams->grayscaleFactor_.y_) +
-        ", grayscaleFactor.b: " + std::to_string(hdrDarkenBlenderParams->grayscaleFactor_.z_);
-    return description;
-}
-
-void RSEffectProperties::SetColorfulBrightnessBlenderParams(std::unique_ptr<RSColorfulBrightnessBlenderPara> params)
-{
-    GetBlenderEffect().colorfulBrightnessBlenderParams_ = std::move(params);
-}
-
-const RSColorfulBrightnessBlenderPara* RSEffectProperties::GetColorfulBrightnessBlenderParams() const
-{
-    if (blenderEffect_ && blenderEffect_->colorfulBrightnessBlenderParams_) {
-        return blenderEffect_->colorfulBrightnessBlenderParams_.get();
-    }
-    return nullptr;
-}
-
-bool RSEffectProperties::IsColorfulBrightnessBlenderValid() const
-{
-    return GetColorfulBrightnessBlenderParams() != nullptr;
-}
-
-std::string RSEffectProperties::GetColorfulBrightnessBlenderDescription() const
-{
-    const auto* params = GetColorfulBrightnessBlenderParams();
-    if (params == nullptr) {
-        return "colorfulBrightnessBlenderParams is nullopt";
-    }
-    return "ColorfulBrightnessBlender, darkenWeight: " + std::to_string(params->darkenWeight_) +
-           ", fraction: " + std::to_string(params->fraction_) +
-           ", cubicRate: " + std::to_string(params->cubicRate_) +
-           ", quadRate: " + std::to_string(params->quadRate_) +
-           ", linearRate: " + std::to_string(params->linearRate_) +
-           ", degree: " + std::to_string(params->degree_) +
-           ", saturation: " + std::to_string(params->saturation_) +
-           ", positiveCoeff.x: " + std::to_string(params->positiveCoeff_.x_) +
-           ", positiveCoeff.y: " + std::to_string(params->positiveCoeff_.y_) +
-           ", positiveCoeff.z: " + std::to_string(params->positiveCoeff_.z_) +
-           ", negativeCoeff.x: " + std::to_string(params->negativeCoeff_.x_) +
-           ", negativeCoeff.y: " + std::to_string(params->negativeCoeff_.y_) +
-           ", negativeCoeff.z: " + std::to_string(params->negativeCoeff_.z_) +
-           ", vibrancyStrength: " + std::to_string(params->vibrancyStrength_) +
-           ", lumaDiff: " + std::to_string(params->lumaDiff_) +
-           ", hdrEnabled: " + std::to_string(params->hdrEnabled_) +
-           ", tintedColorPercent: " + std::to_string(params->tintedColorPercent_);
 }
 
 void RSEffectProperties::SetColorBlendMode(int colorBlendMode)

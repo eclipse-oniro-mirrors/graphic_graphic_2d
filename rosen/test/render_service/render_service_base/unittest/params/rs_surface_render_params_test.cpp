@@ -398,7 +398,7 @@ HWTEST_F(RSSurfaceRenderParamsTest, SetForceRefresh_002, TestSize.Level2)
 {
     RSSurfaceRenderParams params(115);
     params.needSync_ = false;
-    params.isForceRefresh_  = false;
+    params.isForceRefresh_ = false;
 
     bool isForceRefresh = !params.isForceRefresh_;
     params.SetForceRefresh(isForceRefresh);
@@ -737,7 +737,7 @@ HWTEST_F(RSSurfaceRenderParamsTest, SwapRelatedRenderParamsTest, TestSize.Level1
 /**
  * @tc.name: SetNeedClearRelatedCacheTest
  * @tc.desc: Test SetNeedClearRelatedCache
- * @tc.type:FUNC
+ * @tc.type: FUNC
  * @tc.require: issues22651
  */
 HWTEST_F(RSSurfaceRenderParamsTest, SetNeedClearRelatedCacheTest, TestSize.Level1)
@@ -747,6 +747,96 @@ HWTEST_F(RSSurfaceRenderParamsTest, SetNeedClearRelatedCacheTest, TestSize.Level
     EXPECT_EQ(params.IsNeedClearRelatedCache(), false);
     params.SetNeedClearRelatedCache(true);
     EXPECT_EQ(params.IsNeedClearRelatedCache(), true);
+}
+
+/**
+ * @tc.name: SetDelegateDstRect_EqualRect_True
+ * @tc.desc: Test SetDelegateDstRect when new rect equals old rect (line 911 condition true)
+ *           Branch: if (delegateDstRect_ == rect) -> true
+ *           Should return early without setting needSync_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetDelegateDstRect_EqualRect_True, TestSize.Level1)
+{
+    RSSurfaceRenderParams params(DEFAULT_NODEID);
+    RectF rect(10, 20, 100, 200);
+    params.SetDelegateDstRect(rect);
+    EXPECT_EQ(params.GetDelegateDstRect(), rect);
+
+    params.needSync_ = false;
+    params.SetDelegateDstRect(rect);
+    EXPECT_EQ(params.GetDelegateDstRect(), rect);
+    EXPECT_EQ(params.needSync_, false);
+}
+
+/**
+ * @tc.name: SetDelegateDstRect_DifferentRect_False
+ * @tc.desc: Test SetDelegateDstRect when new rect differs from old rect (line 911 condition false)
+ *           Branch: if (delegateDstRect_ == rect) -> false
+ *           Should update rect and set needSync_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetDelegateDstRect_DifferentRect_False, TestSize.Level1)
+{
+    RSSurfaceRenderParams params(DEFAULT_NODEID);
+    RectF rect1(10, 20, 100, 200);
+    RectF rect2(30, 40, 150, 250);
+
+    params.SetDelegateDstRect(rect1);
+    EXPECT_EQ(params.GetDelegateDstRect(), rect1);
+    EXPECT_EQ(params.needSync_, true);
+
+    params.needSync_ = false;
+    params.SetDelegateDstRect(rect2);
+    EXPECT_EQ(params.GetDelegateDstRect(), rect2);
+    EXPECT_EQ(params.needSync_, true);
+}
+
+/**
+ * @tc.name: SetDelegateSrcRect_EqualRect_True
+ * @tc.desc: Test SetDelegateSrcRect when new rect equals old rect (line 925 condition true)
+ *           Branch: if (delegateSrcRect_ == rect) -> true
+ *           Should return early without setting needSync_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetDelegateSrcRect_EqualRect_True, TestSize.Level1)
+{
+    RSSurfaceRenderParams params(DEFAULT_NODEID);
+    RectF rect(50, 60, 200, 300);
+    params.SetDelegateSrcRect(rect);
+    EXPECT_EQ(params.GetDelegateSrcRect(), rect);
+
+    params.needSync_ = false;
+    params.SetDelegateSrcRect(rect);
+    EXPECT_EQ(params.GetDelegateSrcRect(), rect);
+    EXPECT_EQ(params.needSync_, false);
+}
+
+/**
+ * @tc.name: SetDelegateSrcRect_DifferentRect_False
+ * @tc.desc: Test SetDelegateSrcRect when new rect differs from old rect (line 925 condition false)
+ *           Branch: if (delegateSrcRect_ == rect) -> false
+ *           Should update rect and set needSync_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetDelegateSrcRect_DifferentRect_False, TestSize.Level1)
+{
+    RSSurfaceRenderParams params(DEFAULT_NODEID);
+    RectF rect1(50, 60, 200, 300);
+    RectF rect2(70, 80, 250, 350);
+
+    params.SetDelegateSrcRect(rect1);
+    EXPECT_EQ(params.GetDelegateSrcRect(), rect1);
+    EXPECT_EQ(params.needSync_, true);
+
+    params.needSync_ = false;
+    params.SetDelegateSrcRect(rect2);
+    EXPECT_EQ(params.GetDelegateSrcRect(), rect2);
+    EXPECT_EQ(params.needSync_, true);
 }
 
 /**
@@ -768,102 +858,141 @@ HWTEST_F(RSSurfaceRenderParamsTest, SetRebuildingState001, TestSize.Level1)
 }
 
 /**
- * @tc.name: SetRebuildingStateOnSync001
- * @tc.desc: Test OnSync deep-copies isRebuildingState_ from staging to target
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSSurfaceRenderParamsTest, SetRebuildingStateOnSync001, TestSize.Level1)
-{
-    RSSurfaceRenderParams source(DEFAULT_NODEID);
-    source.SetRebuildingState(true);
-    ASSERT_TRUE(source.isRebuildingState_);
-    std::unique_ptr<RSRenderParams> target = std::make_unique<RSSurfaceRenderParams>(DEFAULT_NODEID);
-    ASSERT_NE(target, nullptr);
-    EXPECT_FALSE(static_cast<RSSurfaceRenderParams*>(target.get())->isRebuildingState_);
-    source.OnSync(target);
-    EXPECT_TRUE(static_cast<RSSurfaceRenderParams*>(target.get())->isRebuildingState_);
-}
-
-/**
- * @tc.name: GetScreenInfoIfNeedRogScaleNotDefaultParams
- * @tc.desc: test GetScreenInfoIfNeedRogScale returns false when params type is not default
+ * @tc.name: GetRogScaleIfNeedNotDefaultParams
+ * @tc.desc: test GetRogScaleIfNeed returns false when params type is not default
  * @tc.type: FUNC
  * @tc.require: issue25993
  */
-HWTEST_F(RSSurfaceRenderParamsTest, GetScreenInfoIfNeedRogScaleNotDefaultParams, TestSize.Level2)
+HWTEST_F(RSSurfaceRenderParamsTest, GetRogScaleIfNeedNotDefaultParams, TestSize.Level2)
 {
     RSSurfaceRenderParams params(DEFAULT_NODEID);
     auto screenNode = CreateScreenNodeWithSamplingMode(ScreenSamplingMode::DEVICE_GPU);
     params.SetAncestorScreenNode(screenNode);
     params.SetParamsType(RSRenderParamsType::RS_PARAM_OWNED_BY_DRAWABLE);
 
-    ScreenInfo screenInfo;
-    ASSERT_FALSE(params.GetScreenInfoIfNeedRogScale(screenInfo));
+    float rogWidthRatio = 0.f;
+    float rogHeightRatio = 0.f;
+    ASSERT_FALSE(params.GetRogScaleIfNeed(rogWidthRatio, rogHeightRatio));
 }
 
 /**
- * @tc.name: GetScreenInfoIfNeedRogScaleNoScreenNode
- * @tc.desc: test GetScreenInfoIfNeedRogScale returns false without ancestor screen node
+ * @tc.name: GetRogScaleIfNeedNoScreenNode
+ * @tc.desc: test GetRogScaleIfNeed returns false without ancestor screen node
  * @tc.type: FUNC
  * @tc.require: issue25993
  */
-HWTEST_F(RSSurfaceRenderParamsTest, GetScreenInfoIfNeedRogScaleNoScreenNode, TestSize.Level2)
+HWTEST_F(RSSurfaceRenderParamsTest, GetRogScaleIfNeedNoScreenNode, TestSize.Level2)
 {
     RSSurfaceRenderParams params(DEFAULT_NODEID);
 
-    ScreenInfo screenInfo;
-    ASSERT_FALSE(params.GetScreenInfoIfNeedRogScale(screenInfo));
+    float rogWidthRatio = 0.f;
+    float rogHeightRatio = 0.f;
+    ASSERT_FALSE(params.GetRogScaleIfNeed(rogWidthRatio, rogHeightRatio));
 }
 
 /**
- * @tc.name: GetScreenInfoIfNeedRogScaleNotDeviceGpu
- * @tc.desc: test GetScreenInfoIfNeedRogScale returns false when sampling mode is not DEVICE_GPU
+ * @tc.name: GetRogScaleIfNeedNotDeviceGpu
+ * @tc.desc: test GetRogScaleIfNeed returns false when sampling mode is not DEVICE_GPU
  * @tc.type: FUNC
  * @tc.require: issue25993
  */
-HWTEST_F(RSSurfaceRenderParamsTest, GetScreenInfoIfNeedRogScaleNotDeviceGpu, TestSize.Level2)
+HWTEST_F(RSSurfaceRenderParamsTest, GetRogScaleIfNeedNotDeviceGpu, TestSize.Level2)
 {
     RSSurfaceRenderParams params(DEFAULT_NODEID);
     auto screenNode = CreateScreenNodeWithSamplingMode(ScreenSamplingMode::OFFSCREEN);
     params.SetAncestorScreenNode(screenNode);
 
-    ScreenInfo screenInfo;
-    ASSERT_FALSE(params.GetScreenInfoIfNeedRogScale(screenInfo));
+    float rogWidthRatio = 0.f;
+    float rogHeightRatio = 0.f;
+    ASSERT_FALSE(params.GetRogScaleIfNeed(rogWidthRatio, rogHeightRatio));
 }
 
 /**
- * @tc.name: GetScreenInfoIfNeedRogScaleInvalidWidthRatio
- * @tc.desc: test GetScreenInfoIfNeedRogScale returns false when rog width ratio is invalid
+ * @tc.name: GetRogScaleIfNeedInvalidWidthRatio
+ * @tc.desc: test GetRogScaleIfNeed returns false when rog width ratio is invalid
  * @tc.type: FUNC
  * @tc.require: issue25993
  */
-HWTEST_F(RSSurfaceRenderParamsTest, GetScreenInfoIfNeedRogScaleInvalidWidthRatio, TestSize.Level2)
+HWTEST_F(RSSurfaceRenderParamsTest, GetRogScaleIfNeedInvalidWidthRatio, TestSize.Level2)
 {
     RSSurfaceRenderParams params(DEFAULT_NODEID);
     // phyWidth is zero so width ratio is zero, which is invalid
     auto screenNode = CreateScreenNodeWithSamplingMode(ScreenSamplingMode::DEVICE_GPU, 0u, ROG_PHY_HEIGHT);
     params.SetAncestorScreenNode(screenNode);
 
-    ScreenInfo screenInfo;
-    ASSERT_FALSE(params.GetScreenInfoIfNeedRogScale(screenInfo));
+    float rogWidthRatio = 0.f;
+    float rogHeightRatio = 0.f;
+    ASSERT_FALSE(params.GetRogScaleIfNeed(rogWidthRatio, rogHeightRatio));
 }
 
 /**
- * @tc.name: GetScreenInfoIfNeedRogScaleInvalidHeightRatio
- * @tc.desc: test GetScreenInfoIfNeedRogScale returns false when rog height ratio is invalid
+ * @tc.name: GetRogScaleIfNeedInvalidHeightRatio
+ * @tc.desc: test GetRogScaleIfNeed returns false when rog height ratio is invalid
  * @tc.type: FUNC
  * @tc.require: issue25993
  */
-HWTEST_F(RSSurfaceRenderParamsTest, GetScreenInfoIfNeedRogScaleInvalidHeightRatio, TestSize.Level2)
+HWTEST_F(RSSurfaceRenderParamsTest, GetRogScaleIfNeedInvalidHeightRatio, TestSize.Level2)
 {
     RSSurfaceRenderParams params(DEFAULT_NODEID);
     // phyHeight is zero so height ratio is zero, which is invalid
     auto screenNode = CreateScreenNodeWithSamplingMode(ScreenSamplingMode::DEVICE_GPU, ROG_PHY_WIDTH, 0u);
     params.SetAncestorScreenNode(screenNode);
 
-    ScreenInfo screenInfo;
-    ASSERT_FALSE(params.GetScreenInfoIfNeedRogScale(screenInfo));
+    float rogWidthRatio = 0.f;
+    float rogHeightRatio = 0.f;
+    ASSERT_FALSE(params.GetRogScaleIfNeed(rogWidthRatio, rogHeightRatio));
+}
+
+/**
+ * @tc.name: GetRogScaleIfNeedDeviceGpu
+ * @tc.desc: test GetRogScaleIfNeed returns true and outputs rog ratios for DEVICE_GPU
+ * @tc.type: FUNC
+ * @tc.require: issue25993
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, GetRogScaleIfNeedDeviceGpu, TestSize.Level2)
+{
+    RSSurfaceRenderParams params(DEFAULT_NODEID);
+    auto screenNode = CreateScreenNodeWithSamplingMode(ScreenSamplingMode::DEVICE_GPU);
+    params.SetAncestorScreenNode(screenNode);
+
+    float rogWidthRatio = 0.f;
+    float rogHeightRatio = 0.f;
+    ASSERT_TRUE(params.GetRogScaleIfNeed(rogWidthRatio, rogHeightRatio));
+    EXPECT_FLOAT_EQ(rogWidthRatio, static_cast<float>(ROG_RATIO));
+    EXPECT_FLOAT_EQ(rogHeightRatio, static_cast<float>(ROG_RATIO));
+}
+ 
+/**
+ * @tc.name: GetRogScaleIfNeedScreenPropertyUpdate
+ * @tc.desc: test rog scale query follows screen sampling mode and render resolution updates
+ * @tc.type: FUNC
+ * @tc.require: issue25993
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, GetRogScaleIfNeedScreenPropertyUpdate, TestSize.Level2)
+{
+    RSSurfaceRenderParams params(DEFAULT_NODEID);
+    auto screenNode = CreateScreenNodeWithSamplingMode(ScreenSamplingMode::DEVICE_GPU);
+    params.SetAncestorScreenNode(screenNode);
+
+    float rogWidthRatio = 0.f;
+    float rogHeightRatio = 0.f;
+    ASSERT_TRUE(params.GetRogScaleIfNeed(rogWidthRatio, rogHeightRatio));
+
+    screenNode->UpdateScreenProperty(ScreenPropertyType::SAMPLING_MODE,
+        sptr<ScreenProperty<uint32_t>>::MakeSptr(static_cast<uint32_t>(ScreenSamplingMode::OFFSCREEN)));
+    ASSERT_FALSE(params.GetRogScaleIfNeed(rogWidthRatio, rogHeightRatio));
+
+    screenNode->UpdateScreenProperty(ScreenPropertyType::SAMPLING_MODE,
+        sptr<ScreenProperty<uint32_t>>::MakeSptr(static_cast<uint32_t>(ScreenSamplingMode::DEVICE_GPU)));
+    ASSERT_TRUE(params.GetRogScaleIfNeed(rogWidthRatio, rogHeightRatio));
+    EXPECT_FLOAT_EQ(rogWidthRatio, static_cast<float>(ROG_RATIO));
+
+    auto resolution = resolutionValType(ROG_PHY_WIDTH, ROG_PHY_HEIGHT);
+    screenNode->UpdateScreenProperty(
+        ScreenPropertyType::RENDER_RESOLUTION, sptr<ScreenProperty<resolutionValType>>::MakeSptr(resolution));
+    ASSERT_TRUE(params.GetRogScaleIfNeed(rogWidthRatio, rogHeightRatio));
+    EXPECT_FLOAT_EQ(rogWidthRatio, 1.f);
+    EXPECT_FLOAT_EQ(rogHeightRatio, 1.f);
 }
 
 /**
@@ -961,6 +1090,24 @@ HWTEST_F(RSSurfaceRenderParamsTest, ClipAndScaleDirtyManager003, TestSize.Level2
 }
 
 /**
+ * @tc.name: SetRebuildingStateOnSync001
+ * @tc.desc: Test OnSync deep-copies isRebuildingState_ from staging to target
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetRebuildingStateOnSync001, TestSize.Level1)
+{
+    RSSurfaceRenderParams source(DEFAULT_NODEID);
+    source.SetRebuildingState(true);
+    ASSERT_TRUE(source.isRebuildingState_);
+    std::unique_ptr<RSRenderParams> target = std::make_unique<RSSurfaceRenderParams>(DEFAULT_NODEID);
+    ASSERT_NE(target, nullptr);
+    EXPECT_FALSE(static_cast<RSSurfaceRenderParams*>(target.get())->isRebuildingState_);
+    source.OnSync(target);
+    EXPECT_TRUE(static_cast<RSSurfaceRenderParams*>(target.get())->isRebuildingState_);
+}
+
+/**
  * @tc.name: SetUifirstDisabledByAnimationOverlap001
  * @tc.desc: Test SetUifirstDisabledByAnimationOverlap with needSync behavior
  * @tc.type: FUNC
@@ -996,5 +1143,88 @@ HWTEST_F(RSSurfaceRenderParamsTest, SetUifirstDisabledByAnimationOverlapOnSync00
     EXPECT_FALSE(static_cast<RSSurfaceRenderParams*>(target.get())->GetUifirstDisabledByAnimationOverlap());
     source.OnSync(target);
     EXPECT_TRUE(static_cast<RSSurfaceRenderParams*>(target.get())->GetUifirstDisabledByAnimationOverlap());
+}
+
+/**
+ * @tc.name: SetCrossNodeLayerConversionMatrix001
+ * @tc.desc: Test the layer conversion is kept apart from the skip display conversion and is synced to the target
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetCrossNodeLayerConversionMatrix001, TestSize.Level1)
+{
+    constexpr NodeId displayId = 1;
+    Drawing::Matrix matrix;
+    matrix.PostTranslate(100.0f, 50.0f);
+    RSSurfaceRenderParams source(DEFAULT_NODEID);
+    source.SetCrossNodeLayerConversionMatrix(displayId, matrix);
+    EXPECT_TRUE(source.needSync_);
+    EXPECT_TRUE(source.GetCrossNodeSkipDisplayConversionMatrix().empty());
+    source.needSync_ = false;
+    source.SetCrossNodeLayerConversionMatrix(displayId, matrix); // same value -> early return
+    EXPECT_FALSE(source.needSync_);
+
+    std::unique_ptr<RSRenderParams> target = std::make_unique<RSSurfaceRenderParams>(DEFAULT_NODEID);
+    source.OnSync(target);
+    const auto& matrices = static_cast<RSSurfaceRenderParams*>(target.get())->GetCrossNodeLayerConversionMatrices();
+    auto it = matrices.find(displayId);
+    ASSERT_NE(it, matrices.end());
+    EXPECT_EQ(it->second, matrix);
+}
+
+HWTEST_F(RSSurfaceRenderParamsTest, SetLayerDstDisplayNeedSync, TestSize.Level1)
+{
+    constexpr NodeId PREPARED_ID = 10;
+    constexpr NodeId OTHER_ID = 11;
+    RSSurfaceRenderParams params(DEFAULT_NODEID);
+    EXPECT_EQ(params.GetLayerDstDisplayNodeId(), INVALID_NODEID);
+    params.SetNeedSync(false);
+    params.SetLayerDstDisplay(INVALID_NODEID);
+    EXPECT_FALSE(params.NeedSync());
+    params.SetLayerDstDisplay(PREPARED_ID);
+    EXPECT_EQ(params.GetLayerDstDisplayNodeId(), PREPARED_ID);
+    EXPECT_TRUE(params.NeedSync());
+    params.SetNeedSync(false);
+    params.SetLayerDstDisplay(PREPARED_ID);
+    EXPECT_FALSE(params.NeedSync());
+    params.SetLayerDstDisplay(OTHER_ID);
+    EXPECT_EQ(params.GetLayerDstDisplayNodeId(), OTHER_ID);
+    EXPECT_TRUE(params.NeedSync());
+    params.SetNeedSync(false);
+    params.SetLayerDstDisplay(INVALID_NODEID);
+    EXPECT_EQ(params.GetLayerDstDisplayNodeId(), INVALID_NODEID);
+    EXPECT_TRUE(params.NeedSync());
+}
+
+HWTEST_F(RSSurfaceRenderParamsTest, LayerDstDisplayAndConversionOnSync, TestSize.Level1)
+{
+    constexpr NodeId PREPARED_ID = 10;
+    constexpr NodeId TARGET_ID = 11;
+    const Drawing::Point offset(100.0f, 50.0f);
+    RSSurfaceRenderParams source(DEFAULT_NODEID);
+    Drawing::Matrix matrix;
+    matrix.Translate(offset.GetX(), offset.GetY());
+    source.SetLayerDstDisplay(PREPARED_ID);
+    source.SetCrossNodeLayerConversionMatrix(PREPARED_ID, Drawing::Matrix());
+    source.SetCrossNodeLayerConversionMatrix(TARGET_ID, matrix);
+    std::unique_ptr<RSRenderParams> target = std::make_unique<RSSurfaceRenderParams>(DEFAULT_NODEID);
+    auto targetParams = static_cast<RSSurfaceRenderParams*>(target.get());
+    source.OnSync(target);
+    EXPECT_EQ(targetParams->GetLayerDstDisplayNodeId(), PREPARED_ID);
+    const auto& matrices = targetParams->GetCrossNodeLayerConversionMatrices();
+    const auto prepared = matrices.find(PREPARED_ID);
+    const auto converted = matrices.find(TARGET_ID);
+    ASSERT_NE(prepared, matrices.end());
+    ASSERT_NE(converted, matrices.end());
+    EXPECT_TRUE(prepared->second.IsIdentity());
+    EXPECT_EQ(converted->second, matrix);
+    EXPECT_TRUE(targetParams->GetCrossNodeSkipDisplayConversionMatrix().empty());
+    source.SetNeedSync(false);
+    source.SetLayerDstDisplay(INVALID_NODEID);
+    source.crossNodeLayerConversionMatrices_.clear();
+    EXPECT_TRUE(source.NeedSync());
+    source.OnSync(target);
+    EXPECT_EQ(targetParams->GetLayerDstDisplayNodeId(), INVALID_NODEID);
+    EXPECT_TRUE(targetParams->GetCrossNodeLayerConversionMatrices().empty());
 }
 } // namespace OHOS::Rosen

@@ -3352,6 +3352,8 @@ HWTEST_F(RSCanvasNodeTest, SetBoundsChangedCallbackTest, TestSize.Level1)
 HWTEST_F(RSCanvasNodeTest, CreateRenderNodeForTextureExportSwitch, TestSize.Level1)
 {
     RSCanvasNode::SharedPtr canvasNode = RSCanvasNode::Create();
+    // Texture export switching only happens on a node whose render node already exists.
+    canvasNode->SetNodeState(RSNodeState::ACTIVE);
     canvasNode->CreateRenderNodeForTextureExportSwitch();
     ASSERT_TRUE(RSTransactionProxy::instance_ != nullptr);
 }
@@ -3657,21 +3659,6 @@ HWTEST_F(RSCanvasNodeTest, ConstructorWithNodeId, TestSize.Level1)
     RSCanvasNode canvasNode(isRenderServiceNode, id);
     EXPECT_EQ(canvasNode.IsRenderServiceNode(), isRenderServiceNode);
     EXPECT_EQ(canvasNode.GetId(), id);
-}
-
-/**
- * @tc.name: SetPixelmap
- * @tc.desc: Test SetPixelmap
- * @tc.type: FUNC
- * @tc.require: IBFOIN
- */
-HWTEST_F(RSCanvasNodeTest, SetPixelmap, TestSize.Level1)
-{
-    RSCanvasNode::SharedPtr canvasNode = RSCanvasNode::Create();
-    canvasNode->SetPixelmap(nullptr);
-    auto pixelmap = std::make_shared<OHOS::Media::PixelMap>();
-    EXPECT_NE(pixelmap, nullptr);
-    canvasNode->SetPixelmap(pixelmap);
 }
 
 /**

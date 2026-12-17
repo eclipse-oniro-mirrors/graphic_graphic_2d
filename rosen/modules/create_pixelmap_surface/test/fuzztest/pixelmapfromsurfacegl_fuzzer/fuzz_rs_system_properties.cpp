@@ -18,6 +18,7 @@
 namespace OHOS {
 namespace Rosen {
 const GpuApiType RSSystemProperties::systemGpuApiType_ = GpuApiType::OPENGL;
+
 int RSSystemProperties::GetDumpFrameNum()
 {
     return 0;
@@ -123,6 +124,11 @@ bool RSSystemProperties::GetVirtualExpandScreenDirtyEnabled()
     return false;
 }
 
+bool RSSystemProperties::GetHeteroProjectionScreenSkipEnabled()
+{
+    return false;
+}
+
 bool RSSystemProperties::GetOcclusionEnabled()
 {
     return {};
@@ -131,6 +137,11 @@ bool RSSystemProperties::GetOcclusionEnabled()
 bool RSSystemProperties::GetVkQueuePriorityEnable()
 {
     return false;
+}
+
+bool RSSystemProperties::GetSurfaceNodeWatermarkEnabled()
+{
+    return {};
 }
 
 std::string RSSystemProperties::GetRSEventProperty(const std::string &paraName)
@@ -238,11 +249,6 @@ float RSSystemProperties::GetAnimationScale()
     return 1.f;
 }
 
-bool RSSystemProperties::GetCacheOptimizeRotateEnable()
-{
-    return false;
-}
-
 bool RSSystemProperties::GetProxyNodeDebugEnabled()
 {
     return false;
@@ -258,17 +264,17 @@ int RSSystemProperties::GetFilterCacheUpdateInterval()
     return 0;
 }
 
+bool RSSystemProperties::GetDynamicBrightnessEnabled()
+{
+    return true;
+}
+
 bool RSSystemProperties::GetMaskLinearBlurEnabled()
 {
     return true;
 }
 
 bool RSSystemProperties::GetMotionBlurEnabled()
-{
-    return true;
-}
-
-bool RSSystemProperties::GetDynamicBrightnessEnabled()
 {
     return true;
 }
@@ -410,11 +416,6 @@ bool RSSystemProperties::GetBlurExtraFilterEnabled()
     return false;
 }
 
-bool RSSystemProperties::GetDiscardCanvasBeforeFilterEnabled()
-{
-    return false;
-}
-
 bool RSSystemProperties::GetEffectMergeEnabled()
 {
     return true;
@@ -426,11 +427,6 @@ bool RSSystemProperties::GetDumpUICaptureEnabled()
 }
 
 bool RSSystemProperties::GetDumpUIPixelmapEnabled()
-{
-    return false;
-}
-
-bool RSSystemProperties::GetTransactionTerminateEnabled()
 {
     return false;
 }
@@ -455,6 +451,11 @@ bool RSSystemProperties::GetPixelmapDfxEnabled()
     return false;
 }
 
+bool RSSystemProperties::GetColorPickerDumpEnabled()
+{
+    return false;
+}
+
 SubTreePrepareCheckType RSSystemProperties::GetSubTreePrepareCheckType()
 {
     return SubTreePrepareCheckType::ENABLED;
@@ -475,7 +476,7 @@ bool RSSystemProperties::IsForceClient()
     return false;
 }
 
-bool RSSystemProperties::GetGpuOverDrawBufferOptimizeEnabled()
+bool RSSystemProperties::GetTransactionTerminateEnabled()
 {
     return false;
 }
@@ -495,14 +496,19 @@ bool RSSystemProperties::GetOptBatchRemovingOnRemoteDiedEnabled()
     return false;
 }
 
-std::string RSSystemProperties::GetVersionType()
+bool RSSystemProperties::GetGpuOverDrawBufferOptimizeEnabled()
 {
-    return "";
+    return false;
 }
 
 bool RSSystemProperties::GetHwcDirtyRegionEnabled()
 {
     return false;
+}
+
+std::string RSSystemProperties::GetVersionType()
+{
+    return "";
 }
 
 bool RSSystemProperties::GetDrmMarkedFilterEnabled()

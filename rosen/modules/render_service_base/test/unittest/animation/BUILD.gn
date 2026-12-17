@@ -21,6 +21,7 @@ ohos_unittest("RSRenderAnimationTest") {
   module_out_path = module_output_path
 
   sources = [
+    "../../../../render_service_base/src/common/rs_common_hook.cpp",
     "rs_animation_fraction_test.cpp",
     "rs_animation_manager_test.cpp",
     "rs_animation_timing_protocol_test.cpp",
@@ -36,6 +37,7 @@ ohos_unittest("RSRenderAnimationTest") {
     "rs_render_interpolating_spring_animation_test.cpp",
     "rs_render_keyframe_animation_test.cpp",
     "rs_particle_field_base_test.cpp",
+    "rs_render_particle_pool_test.cpp",
     "rs_particle_noise_field_test.cpp",
     "rs_render_particle_animation_test.cpp",
     "rs_render_particle_effector_test.cpp",
@@ -59,8 +61,8 @@ ohos_unittest("RSRenderAnimationTest") {
   configs = [ ":rs_render_animation_test_config" ]
 
   deps = [
-    "../../../../render_service_base:librender_service_base",
     "../../../../render_service_base:render_service_base_src",
+    "../../../../render_service_base/src/platform:platform",
   ]
 
   external_deps = [

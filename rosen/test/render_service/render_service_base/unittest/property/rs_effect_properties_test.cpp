@@ -866,103 +866,6 @@ HWTEST_F(RSEffectPropertiesTest, MaterialFilter001, TestSize.Level1)
 }
 
 /**
- * @tc.name: PixelStretch001
- * @tc.desc: test SetPixelStretch/GetPixelStretch with value, nullopt and without para branches
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, PixelStretch001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_EQ(properties.GetPixelStretch(), Vector4f());
-
-    // nullopt without para
-    properties.SetPixelStretch(std::nullopt);
-    EXPECT_EQ(properties.GetPixelStretch(), Vector4f());
-
-    Vector4f stretch { 1.f, 2.f, 3.f, 4.f };
-    properties.SetPixelStretch(stretch);
-    EXPECT_EQ(properties.GetPixelStretch(), stretch);
-    // second set reuses para
-    properties.SetPixelStretch(stretch);
-    EXPECT_EQ(properties.GetPixelStretch(), stretch);
-
-    // nullopt with para resets size
-    properties.SetPixelStretch(std::nullopt);
-    EXPECT_EQ(properties.GetPixelStretch(), Vector4f());
-}
-
-/**
- * @tc.name: PixelStretchPercent001
- * @tc.desc: test SetPixelStretchPercent/GetPixelStretchPercent/ConvertPixelStretchPercentToSize branches
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, PixelStretchPercent001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_EQ(properties.GetPixelStretchPercent(), Vector4f());
-
-    // nullopt without para
-    properties.SetPixelStretchPercent(std::nullopt);
-    EXPECT_EQ(properties.GetPixelStretchPercent(), Vector4f());
-
-    // convert without para creates para
-    properties.ConvertPixelStretchPercentToSize(100.f, 200.f);
-    EXPECT_EQ(properties.GetPixelStretch(), Vector4f());
-
-    Vector4f percent { 0.5f, 0.5f, 0.5f, 0.5f };
-    properties.SetPixelStretchPercent(percent);
-    EXPECT_EQ(properties.GetPixelStretchPercent(), percent);
-    properties.SetPixelStretchPercent(percent);
-    EXPECT_EQ(properties.GetPixelStretchPercent(), percent);
-
-    properties.ConvertPixelStretchPercentToSize(100.f, 200.f);
-    EXPECT_EQ(properties.GetPixelStretch(), Vector4f(50.f, 100.f, 50.f, 100.f));
-
-    // nullopt with para resets percent
-    properties.SetPixelStretchPercent(std::nullopt);
-    EXPECT_EQ(properties.GetPixelStretchPercent(), Vector4f());
-}
-
-/**
- * @tc.name: PixelStretchTileMode001
- * @tc.desc: test SetPixelStretchTileMode clamp branches and GetPixelStretchTileMode
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, PixelStretchTileMode001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_EQ(properties.GetPixelStretchTileMode(), 0);
-
-    properties.SetPixelStretchTileMode(100);
-    EXPECT_EQ(properties.GetPixelStretchTileMode(), static_cast<int>(Drawing::TileMode::DECAL));
-    properties.SetPixelStretchTileMode(-1);
-    EXPECT_EQ(properties.GetPixelStretchTileMode(), static_cast<int>(Drawing::TileMode::CLAMP));
-    properties.SetPixelStretchTileMode(static_cast<int>(Drawing::TileMode::MIRROR));
-    EXPECT_EQ(properties.GetPixelStretchTileMode(), static_cast<int>(Drawing::TileMode::MIRROR));
-}
-
-/**
- * @tc.name: ResetPixelStretchPara001
- * @tc.desc: test ResetPixelStretchPara with and without filter effect params
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, ResetPixelStretchPara001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    // without filter effect params
-    properties.ResetPixelStretchPara();
-    EXPECT_EQ(properties.GetPixelStretch(), Vector4f());
-
-    properties.SetPixelStretch(Vector4f { 1.f, 1.f, 1.f, 1.f });
-    properties.ResetPixelStretchPara();
-    EXPECT_EQ(properties.GetPixelStretch(), Vector4f());
-}
-
-/**
  * @tc.name: Distortion001
  * @tc.desc: test SetDistortionK/GetDistortionK/SetDistortionDirty/GetDistortionDirty/IsDistortionKValid branches
  * @tc.type:FUNC
@@ -1243,214 +1146,6 @@ HWTEST_F(RSEffectPropertiesTest, NodesEffect001, TestSize.Level1)
 }
 
 /**
- * @tc.name: FgBrightnessParams001
- * @tc.desc: test SetFgBrightnessParams/GetFgBrightnessParams/IsFgBrightnessValid branches
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, FgBrightnessParams001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_FALSE(properties.GetFgBrightnessParams().has_value());
-    EXPECT_FALSE(properties.IsFgBrightnessValid());
-
-    properties.SetFgBrightnessParams(std::nullopt);
-    EXPECT_FALSE(properties.GetFgBrightnessParams().has_value());
-
-    RSDynamicBrightnessPara params;
-    properties.SetFgBrightnessParams(params);
-    EXPECT_EQ(properties.GetFgBrightnessParams(), params);
-    // default fraction 1.0 is invalid
-    EXPECT_FALSE(properties.IsFgBrightnessValid());
-
-    params.fraction_ = 0.5f;
-    properties.SetFgBrightnessParams(params);
-    EXPECT_EQ(properties.GetFgBrightnessParams(), params);
-    EXPECT_TRUE(properties.IsFgBrightnessValid());
-}
-
-/**
- * @tc.name: FgBrightnessMembers001
- * @tc.desc: test all FgBrightness member setters with lazy para creation and reuse
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, FgBrightnessMembers001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    Vector4f rates { 1.f, 2.f, 3.f, 4.f };
-    properties.SetFgBrightnessRates(rates);
-    properties.SetFgBrightnessRates(rates);
-    properties.SetFgBrightnessSaturation(0.5f);
-    properties.SetFgBrightnessSaturation(0.6f);
-    properties.SetFgBrightnessPosCoeff(rates);
-    properties.SetFgBrightnessPosCoeff(rates);
-    properties.SetFgBrightnessNegCoeff(rates);
-    properties.SetFgBrightnessNegCoeff(rates);
-    properties.SetFgBrightnessFract(0.5f);
-    properties.SetFgBrightnessFract(0.6f);
-    properties.SetFgBrightnessHdr(true);
-    properties.SetFgBrightnessHdr(false);
-
-    auto params = properties.GetFgBrightnessParams();
-    ASSERT_TRUE(params.has_value());
-    EXPECT_EQ(params->rates_, rates);
-    EXPECT_EQ(params->saturation_, 0.6f);
-    EXPECT_EQ(params->posCoeff_, rates);
-    EXPECT_EQ(params->negCoeff_, rates);
-    EXPECT_EQ(params->fraction_, 0.6f);
-    EXPECT_EQ(params->enableHdr_, false);
-}
-
-/**
- * @tc.name: FgBrightnessEnableEDR001
- * @tc.desc: test GetFgBrightnessEnableEDR branches
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, FgBrightnessEnableEDR001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_FALSE(properties.GetFgBrightnessEnableEDR());
-
-    RSDynamicBrightnessPara params;
-    params.enableHdr_ = false;
-    params.fraction_ = 0.5f;
-    properties.SetFgBrightnessParams(params);
-    EXPECT_FALSE(properties.GetFgBrightnessEnableEDR());
-
-    params.enableHdr_ = true;
-    params.fraction_ = 1.0f;
-    properties.SetFgBrightnessParams(params);
-    EXPECT_FALSE(properties.GetFgBrightnessEnableEDR());
-
-    params.enableHdr_ = true;
-    params.fraction_ = 0.5f;
-    properties.SetFgBrightnessParams(params);
-    EXPECT_TRUE(properties.GetFgBrightnessEnableEDR());
-}
-
-/**
- * @tc.name: FgBrightnessDescription001
- * @tc.desc: test GetFgBrightnessDescription with and without params
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, FgBrightnessDescription001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_EQ(properties.GetFgBrightnessDescription(), "fgBrightnessParams_ is nullopt");
-
-    RSDynamicBrightnessPara params;
-    params.fraction_ = 0.5f;
-    properties.SetFgBrightnessParams(params);
-    std::string description = properties.GetFgBrightnessDescription();
-    EXPECT_NE(description.find("ForegroundBrightness"), std::string::npos);
-    EXPECT_NE(description.find("fgBrightnessHdr: 0"), std::string::npos);
-}
-
-/**
- * @tc.name: ShadowBlender001
- * @tc.desc: test SetShadowBlenderParams/GetShadowBlenderParams/IsShadowBlenderValid/GetShadowBlenderDescription
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, ShadowBlender001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_FALSE(properties.GetShadowBlenderParams().has_value());
-    EXPECT_FALSE(properties.IsShadowBlenderValid());
-    EXPECT_EQ(properties.GetShadowBlenderDescription(), "shadowBlenderParams_ is nullopt");
-
-    properties.SetShadowBlenderParams(std::nullopt);
-    EXPECT_FALSE(properties.GetShadowBlenderParams().has_value());
-
-    RSShadowBlenderPara params { 1.f, 1.f, 1.f, 1.f };
-    properties.SetShadowBlenderParams(params);
-    EXPECT_EQ(properties.GetShadowBlenderParams(), params);
-    EXPECT_TRUE(properties.IsShadowBlenderValid());
-    std::string description = properties.GetShadowBlenderDescription();
-    EXPECT_NE(description.find("ShadowBlender"), std::string::npos);
-
-    // out of range values are invalid
-    RSShadowBlenderPara invalidParams { -1000.f, 0.f, 0.f, 0.f };
-    properties.SetShadowBlenderParams(invalidParams);
-    EXPECT_FALSE(properties.IsShadowBlenderValid());
-}
-
-/**
- * @tc.name: HdrDarkenBlender001
- * @tc.desc: test SetHdrDarkenBlenderParams/GetHdrDarkenBlenderParams/IsHdrDarkenBlenderValid/
- *           GetHdrDarkenBlenderDescription
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, HdrDarkenBlender001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_FALSE(properties.GetHdrDarkenBlenderParams().has_value());
-    EXPECT_FALSE(properties.IsHdrDarkenBlenderValid());
-    EXPECT_EQ(properties.GetHdrDarkenBlenderDescription(), "hdrDarkenBlenderParams is nullopt");
-
-    RSHdrDarkenBlenderPara params { 1.5f, Vector3f { 0.3f, 0.6f, 0.1f } };
-    properties.SetHdrDarkenBlenderParams(params);
-    EXPECT_EQ(properties.GetHdrDarkenBlenderParams(), params);
-    EXPECT_TRUE(properties.IsHdrDarkenBlenderValid());
-    std::string description = properties.GetHdrDarkenBlenderDescription();
-    EXPECT_NE(description.find("HdrDarkenBlender"), std::string::npos);
-}
-
-/**
- * @tc.name: ColorfulBrightnessBlender001
- * @tc.desc: test SetColorfulBrightnessBlenderParams/GetColorfulBrightnessBlenderParams/
- *           IsColorfulBrightnessBlenderValid/GetColorfulBrightnessBlenderDescription
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, ColorfulBrightnessBlender001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_EQ(properties.GetColorfulBrightnessBlenderParams(), nullptr);
-    EXPECT_FALSE(properties.IsColorfulBrightnessBlenderValid());
-    EXPECT_EQ(properties.GetColorfulBrightnessBlenderDescription(), "colorfulBrightnessBlenderParams is nullopt");
-
-    properties.SetColorfulBrightnessBlenderParams(nullptr);
-    EXPECT_EQ(properties.GetColorfulBrightnessBlenderParams(), nullptr);
-    EXPECT_FALSE(properties.IsColorfulBrightnessBlenderValid());
-
-    auto params = std::make_unique<RSColorfulBrightnessBlenderPara>(1.f, 0.5f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f,
-        Vector3f { 1.f, 1.f, 1.f }, Vector3f { 1.f, 1.f, 1.f }, 0.33f, 0.88f, true, 0.66f);
-    const RSColorfulBrightnessBlenderPara* paramsPtr = params.get();
-    properties.SetColorfulBrightnessBlenderParams(std::move(params));
-    EXPECT_EQ(properties.GetColorfulBrightnessBlenderParams(), paramsPtr);
-    EXPECT_TRUE(properties.IsColorfulBrightnessBlenderValid());
-    std::string description = properties.GetColorfulBrightnessBlenderDescription();
-    EXPECT_NE(description.find("ColorfulBrightnessBlender"), std::string::npos);
-    EXPECT_NE(description.find("hdrEnabled: 1"), std::string::npos);
-}
-
-/**
- * @tc.name: ColorfulBrightnessBlenderMember001
- * @tc.desc: test SetColorfulBrightnessBlenderMember template lazy creation and reuse
- * @tc.type:FUNC
- * @tc.require:
- */
-HWTEST_F(RSEffectPropertiesTest, ColorfulBrightnessBlenderMember001, TestSize.Level1)
-{
-    RSEffectProperties properties;
-    EXPECT_EQ(properties.GetColorfulBrightnessBlenderParams(), nullptr);
-
-    properties.SetColorfulBrightnessBlenderMember(&RSColorfulBrightnessBlenderPara::darkenWeight_, 1.0f);
-    const auto* params = properties.GetColorfulBrightnessBlenderParams();
-    ASSERT_NE(params, nullptr);
-    EXPECT_EQ(params->darkenWeight_, 1.0f);
-
-    properties.SetColorfulBrightnessBlenderMember(&RSColorfulBrightnessBlenderPara::saturation_, 0.5f);
-    EXPECT_EQ(properties.GetColorfulBrightnessBlenderParams()->saturation_, 0.5f);
-    EXPECT_EQ(properties.GetColorfulBrightnessBlenderParams()->darkenWeight_, 1.0f);
-}
-
-/**
  * @tc.name: ColorBlend001
  * @tc.desc: test SetColorBlendMode/GetColorBlendMode/SetColorBlendApplyType/GetColorBlendApplyType/
  *           SetColorBlend/GetColorBlend with clamp branches
@@ -1505,6 +1200,297 @@ HWTEST_F(RSEffectPropertiesTest, SetShadowClipType001, TestSize.Level1)
     // update on existing shadow_ does not recreate it
     properties.SetShadowClipType(ShadowClipType::DEFAULT_SHAPE);
     EXPECT_EQ(properties.GetShadow()->GetClipType(), ShadowClipType::DEFAULT_SHAPE);
+}
+
+/**
+ * @tc.name: IgnorePropertiesContentDirty001
+ * @tc.desc: Test IgnorePropertiesContentDirty/SetIgnorePropertiesContentDirty getter and setter
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, IgnorePropertiesContentDirty001, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    // default false
+    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
+    properties.SetIgnorePropertiesContentDirty(false);
+    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
+    properties.SetIgnorePropertiesContentDirty(true);
+    EXPECT_TRUE(properties.IgnorePropertiesContentDirty());
+}
+
+/**
+ * @tc.name: GenerateForegroundFilter_ParticleAggregationCache001
+ * @tc.desc: Test PARTICLE_AGGREGATION takes drawable path even when needGenFgFilterCache is true
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, GenerateForegroundFilter_ParticleAggregationCache001, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    properties.SetForegroundNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::PARTICLE_AGGREGATION));
+    ForegroundFilterParams params;
+    params.needGenFgFilterCache = true; // cache path disabled: this flag no longer routes to cache
+    params.hdrUIBrightness = 1.0f; // avoid HDR branch so the NG filter branch is reached
+    properties.GenerateForegroundFilter(params);
+    // useCachePath is fixed to false: composed filter goes into foregroundFilter_,
+    // foregroundFilterCache_ stays null, and ignorePropertiesContentDirty_ keeps false
+    EXPECT_NE(properties.GetForegroundFilter(), nullptr);
+    EXPECT_EQ(properties.GetForegroundFilterCache(), nullptr);
+    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
+}
+
+/**
+ * @tc.name: GenerateForegroundFilter_ParticleAggregationNoCache001
+ * @tc.desc: Test PARTICLE_AGGREGATION foreground filter uses drawable path with default params
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, GenerateForegroundFilter_ParticleAggregationNoCache001, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    properties.SetForegroundNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::PARTICLE_AGGREGATION));
+    ForegroundFilterParams params;
+    params.needGenFgFilterCache = false; // drawable path, dirty stays default
+    params.hdrUIBrightness = 1.0f;
+    properties.GenerateForegroundFilter(params);
+    // drawable path: composed filter in foregroundFilter_, cache null, no dirty suppression
+    EXPECT_NE(properties.GetForegroundFilter(), nullptr);
+    EXPECT_EQ(properties.GetForegroundFilterCache(), nullptr);
+    EXPECT_FALSE(properties.IgnorePropertiesContentDirty());
+}
+
+/**
+ * @tc.name: GenerateCoverageFilterWithoutFilter
+ * @tc.desc: GenerateCoverageFilter clears the drawing filter when no NG filter is set.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, GenerateCoverageFilterWithoutFilter, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    properties.GenerateCoverageFilter();
+    EXPECT_EQ(properties.GetCoverageFilter(), nullptr);
+}
+
+/**
+ * @tc.name: GenerateCoverageFilterWithValidPixelStretch
+ * @tc.desc: GenerateCoverageFilter creates a drawing filter for a valid pixel stretch filter.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, GenerateCoverageFilterWithValidPixelStretch, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    auto filter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(filter, nullptr);
+    filter->Setter<PixelStretchLeftRenderTag>(5.f);
+    properties.SetCoverageNGFilter(filter);
+    properties.GenerateCoverageFilter();
+    EXPECT_NE(properties.GetCoverageFilter(), nullptr);
+}
+
+/**
+ * @tc.name: GenerateCoverageFilterWithZeroPixelStretch
+ * @tc.desc: GenerateCoverageFilter skips an all-zero pixel stretch filter.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, GenerateCoverageFilterWithZeroPixelStretch, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    auto filter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(filter, nullptr);
+    properties.SetCoverageNGFilter(filter);
+    properties.GenerateCoverageFilter();
+    EXPECT_EQ(properties.GetCoverageFilter(), nullptr);
+}
+
+/**
+ * @tc.name: GenerateCoverageFilterWithMixedSignPixelStretch
+ * @tc.desc: GenerateCoverageFilter skips a mixed-sign pixel stretch filter.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, GenerateCoverageFilterWithMixedSignPixelStretch, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    auto filter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(filter, nullptr);
+    filter->Setter<PixelStretchLeftRenderTag>(5.f);
+    filter->Setter<PixelStretchBottomRenderTag>(-5.f);
+    properties.SetCoverageNGFilter(filter);
+    properties.GenerateCoverageFilter();
+    EXPECT_EQ(properties.GetCoverageFilter(), nullptr);
+}
+
+/**
+ * @tc.name: GenerateCoverageFilterWithNonPixelStretchFilter
+ * @tc.desc: GenerateCoverageFilter accepts any valid NG filter type.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, GenerateCoverageFilterWithNonPixelStretchFilter, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    auto filter = std::static_pointer_cast<RSNGRenderBlurFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::BLUR));
+    ASSERT_NE(filter, nullptr);
+    filter->Setter<BlurRadiusXRenderTag>(10.f);
+    properties.SetCoverageNGFilter(filter);
+    properties.GenerateCoverageFilter();
+    EXPECT_NE(properties.GetCoverageFilter(), nullptr);
+}
+
+/**
+ * @tc.name: GenerateCoverageFilterAfterFilterRemoved
+ * @tc.desc: GenerateCoverageFilter clears the drawing filter after the NG filter is removed.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, GenerateCoverageFilterAfterFilterRemoved, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    auto filter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(filter, nullptr);
+    filter->Setter<PixelStretchLeftRenderTag>(5.f);
+    properties.SetCoverageNGFilter(filter);
+    properties.GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+    properties.SetCoverageNGFilter(nullptr);
+    properties.GenerateCoverageFilter();
+    EXPECT_EQ(properties.GetCoverageFilter(), nullptr);
+}
+
+/**
+ * @tc.name: GenerateCoverageFilterKeepsValidChainedTail
+ * @tc.desc: Zero head stretch keeps a valid chained tail while clearing a solo zero stretch.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, GenerateCoverageFilterKeepsValidChainedTail, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    auto zeroHead = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    auto blurTail = std::static_pointer_cast<RSNGRenderBlurFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::BLUR));
+    ASSERT_NE(zeroHead, nullptr);
+    ASSERT_NE(blurTail, nullptr);
+    blurTail->Setter<BlurRadiusXRenderTag>(10.f);
+    zeroHead->nextEffect_ = blurTail;
+    properties.SetCoverageNGFilter(zeroHead);
+    properties.GenerateCoverageFilter();
+    EXPECT_NE(properties.GetCoverageFilter(), nullptr);
+
+    zeroHead->nextEffect_ = nullptr;
+    properties.GenerateCoverageFilter();
+    EXPECT_EQ(properties.GetCoverageFilter(), nullptr);
+}
+
+/**
+ * @tc.name: PixelStretchDirtyRectBranches
+ * @tc.desc: Verify RSEffectProperties::GetPixelStretchDirtyRect for solo, percent, chained, and zero-size branches.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, PixelStretchDirtyRectBranches, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    const RectI dirtyRect(10, 20, 100, 50);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 100.f, 50.f), dirtyRect);
+
+    auto stretch = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(stretch, nullptr);
+    stretch->Setter<PixelStretchLeftRenderTag>(5.f);
+    stretch->Setter<PixelStretchTopRenderTag>(6.f);
+    stretch->Setter<PixelStretchRightRenderTag>(7.f);
+    stretch->Setter<PixelStretchBottomRenderTag>(8.f);
+    properties.SetCoverageNGFilter(stretch);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 100.f, 50.f), RectI(5, 14, 113, 65));
+
+    stretch->nextEffect_ = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 100.f, 50.f), dirtyRect);
+
+    stretch->nextEffect_ = nullptr;
+    stretch->Setter<PixelStretchRightRenderTag>(-5.f);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 100.f, 50.f), dirtyRect);
+
+    auto pct = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
+    ASSERT_NE(pct, nullptr);
+    pct->Setter<PixelStretchPercentLeftRenderTag>(0.1f);
+    pct->Setter<PixelStretchPercentTopRenderTag>(0.2f);
+    pct->Setter<PixelStretchPercentRightRenderTag>(0.1f);
+    pct->Setter<PixelStretchPercentBottomRenderTag>(0.2f);
+    properties.SetCoverageNGFilter(pct);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 100.f, 50.f), RectI(0, 10, 121, 71));
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 0.f, 0.f), dirtyRect);
+}
+
+/**
+ * @tc.name: GenerateCoverageFilterSkipsNearZeroStretch
+ * @tc.desc: GenerateCoverageFilter skips solo pixel stretches below 1e-5f.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, GenerateCoverageFilterSkipsNearZeroStretch, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    auto pxSmall = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(pxSmall, nullptr);
+    pxSmall->Setter<PixelStretchRightRenderTag>(0.000005f);
+    properties.SetCoverageNGFilter(pxSmall);
+    properties.GenerateCoverageFilter();
+    EXPECT_EQ(properties.GetCoverageFilter(), nullptr);
+
+    auto pxValid = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(pxValid, nullptr);
+    pxValid->Setter<PixelStretchRightRenderTag>(10.f);
+    properties.SetCoverageNGFilter(pxValid);
+    properties.GenerateCoverageFilter();
+    EXPECT_NE(properties.GetCoverageFilter(), nullptr);
+}
+
+/**
+ * @tc.name: PercentAndAbsoluteEquivalentStretchMatchAtRealBounds
+ * @tc.desc: Equivalent percent and pixel stretches share coverage filter retention and dirty rect at real bounds.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, PercentAndAbsoluteEquivalentStretchMatchAtRealBounds, TestSize.Level1)
+{
+    constexpr float width = 1000.f;
+    constexpr float height = 100.f;
+    const RectI dirtyRect(0, 0, 1000, 100);
+    RSEffectProperties properties;
+
+    auto pctFilter = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
+    ASSERT_NE(pctFilter, nullptr);
+    pctFilter->Setter<PixelStretchPercentRightRenderTag>(0.000005f);
+    properties.SetCoverageNGFilter(pctFilter);
+    properties.GenerateCoverageFilter(width, height);
+    EXPECT_NE(properties.GetCoverageFilter(), nullptr);
+    const RectI pctDirtyRect = properties.GetPixelStretchDirtyRect(dirtyRect, width, height);
+    EXPECT_EQ(pctDirtyRect, RectI(0, 0, 1002, 101));
+
+    auto absFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(absFilter, nullptr);
+    absFilter->Setter<PixelStretchRightRenderTag>(0.005f);
+    properties.SetCoverageNGFilter(absFilter);
+    properties.GenerateCoverageFilter(width, height);
+    EXPECT_NE(properties.GetCoverageFilter(), nullptr);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, width, height), pctDirtyRect);
+
+    auto tinyAbsFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(tinyAbsFilter, nullptr);
+    tinyAbsFilter->Setter<PixelStretchRightRenderTag>(0.000005f);
+    properties.SetCoverageNGFilter(tinyAbsFilter);
+    properties.GenerateCoverageFilter(width, height);
+    EXPECT_EQ(properties.GetCoverageFilter(), nullptr);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, width, height), dirtyRect);
+
+    properties.SetCoverageNGFilter(pctFilter);
+    properties.GenerateCoverageFilter(1.f, height);
+    EXPECT_EQ(properties.GetCoverageFilter(), nullptr);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 1.f, height), dirtyRect);
 }
 } // namespace Rosen
 } // namespace OHOS

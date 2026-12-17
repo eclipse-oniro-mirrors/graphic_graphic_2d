@@ -30,6 +30,7 @@
 #define RENDER_SERVICE_CLIENT_CORE_UI_RS_UI_CONTEXT_H
 
 #include <atomic>
+#include <condition_variable>
 #include <functional>
 #include <iremote_object.h>
 #include <memory>
@@ -294,10 +295,10 @@ private:
 #ifdef RS_MODIFIERS_DRAW_ENABLE
     void SetCacheDir(const std::string& cacheFilePath);
 
-    CommitTransactionCallback CreateCommitTransactionCallback();
+    void InitCommitTransactionCallback();
     void UnblockUIThread();
 
-    std::shared_ptr<RSCanvasModifiersDrawAgent> GetCanvasModifiersDrawAgent();
+    std::shared_ptr<RSCanvasModifiersDrawAgent> GetCanvasModifiersDrawAgent(bool willCreate = false);
 
     void OnCanvasDrawingNodeUpdate()
     {

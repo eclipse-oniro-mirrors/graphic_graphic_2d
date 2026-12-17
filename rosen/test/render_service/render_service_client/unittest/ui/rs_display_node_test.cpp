@@ -14,6 +14,8 @@
  */
 
 #include "gtest/gtest.h"
+#include "common/rs_common_def.h"
+#include "command/rs_display_node_command.h"
 #include "transaction/rs_interfaces.h"
 #include "ui/rs_display_node.h"
 
@@ -494,4 +496,60 @@ HWTEST_F(RSDisplayNodeTest, ClearModifierByPid003, TestSize.Level1)
     }
 }
 #endif
+
+/**
+ * @tc.name: SetWindowRecordConfigTest001
+ * @tc.desc: SetWindowRecordConfig queues a bounded config with both lists and drops an oversized list,
+ *           first or second, before IPC.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSDisplayNodeTest, SetWindowRecordConfigTest001, TestSize.Level1)
+{
+    RSDisplayNodeConfig config;
+    config.screenId = 6000;
+    RSDisplayNode::SharedPtr displayNode = RSDisplayNode::Create(config);
+    ASSERT_NE(displayNode, nullptr);
+
+    auto transactionProxy = RSTransactionProxy::GetInstance();
+    ASSERT_NE(transactionProxy, nullptr);
+    // Clear the commands queued by Create.
+    transactionProxy->FlushImplicitTransaction();
+    ASSERT_TRUE(transactionProxy->IsEmpty());
+
+    // Phase 1: the accepted config must reach RSTransactionProxy as a queued render-service command.
+    RSWindowRecordConfig recordConfig;
+    recordConfig.renderFit = WindowRecordFit::ASPECT_FIT_CENTER;
+    recordConfig.surfaceNodeIds = { 1, 2 };
+    recordConfig.nonBboxSurfaceNodeIds = { 3, 4 };
+    displayNode->SetWindowRecordConfig(recordConfig);
+    auto& payload = transactionProxy->implicitRemoteTransactionData_->GetPayload();
+    ASSERT_EQ(payload.size(), 1u);
+    auto& [targetNodeId, followType, command] = payload.front();
+    EXPECT_EQ(targetNodeId, displayNode->GetId());
+    ASSERT_NE(command, nullptr);
+    EXPECT_EQ(command->GetType(), DISPLAY_NODE);
+    EXPECT_EQ(command->GetSubType(), DISPLAY_NODE_SET_WINDOW_RECORD_CONFIG);
+    EXPECT_EQ(command->GetNodeId(), displayNode->GetId());
+    auto recordCommand = static_cast<RSDisplayNodeSetWindowRecordConfig*>(command.get());
+    ASSERT_NE(recordCommand, nullptr);
+    const auto& actualConfig = std::get<1>(recordCommand->params_);
+    EXPECT_EQ(actualConfig.renderFit, recordConfig.renderFit);
+    EXPECT_EQ(actualConfig.surfaceNodeIds, recordConfig.surfaceNodeIds);
+    EXPECT_EQ(actualConfig.nonBboxSurfaceNodeIds, recordConfig.nonBboxSurfaceNodeIds);
+    transactionProxy->FlushImplicitTransaction();
+    EXPECT_TRUE(transactionProxy->IsEmpty());
+
+    // Phase 2: an id list above the cap is dropped early, so no command is queued for it.
+    RSWindowRecordConfig oversizedConfig;
+    oversizedConfig.surfaceNodeIds.assign(MAX_WINDOW_RECORD_SURFACE_NUM + 1, 1);
+    displayNode->SetWindowRecordConfig(oversizedConfig);
+    EXPECT_TRUE(transactionProxy->IsEmpty());
+
+    // Phase 3: an oversized second list is dropped just like the first list, so no command is queued.
+    RSWindowRecordConfig oversizedNonBboxConfig;
+    oversizedNonBboxConfig.surfaceNodeIds = { 1 };
+    oversizedNonBboxConfig.nonBboxSurfaceNodeIds.assign(MAX_WINDOW_RECORD_SURFACE_NUM + 1, 1);
+    displayNode->SetWindowRecordConfig(oversizedNonBboxConfig);
+    EXPECT_TRUE(transactionProxy->IsEmpty());
+}
 } // namespace OHOS::Rosen

@@ -16,6 +16,7 @@
 #ifndef OHOS_ANI_TEXT_UTILS_H
 #define OHOS_ANI_TEXT_UTILS_H
 #include <ani.h>
+#include <cinttypes>
 #include <memory>
 #include <optional>
 #include <string>
@@ -25,6 +26,7 @@
 #include "ani_common.h"
 #include "ani_enum.h"
 #include "ani_global_ref.h"
+#include "ani_native_registry.h"
 #include "utils/text_log.h"
 
 namespace OHOS::Text::ANI {
@@ -129,12 +131,24 @@ T* AniTextUtils::GetNativeFromObj(ani_env* env, ani_object obj, const ani_method
         TEXT_LOGE("Failed to get native obj, ret %{public}d", ret);
         return nullptr;
     }
-    T* object = reinterpret_cast<T*>(nativeObj);
-    if (object == nullptr) {
+    if (nativeObj == 0) {
         TEXT_LOGE("object is null");
         return nullptr;
     }
-    return object;
+    // The pointer is read from the ArkTS object, where nativeObj is a writable 64-bit field, so it
+    // must be a whitelisted instance of exactly T before it is dereferenced.
+    const void* address = reinterpret_cast<const void*>(nativeObj);
+    constexpr uint64_t typeId = AniNativeTypeId<T>::VALUE;
+    if (typeId != 0) {
+        if (!AniNativeRegistry::GetInstance().Validate(address, typeId)) {
+            TEXT_LOGE("native obj type mismatch for type id %{public}" PRIu64, typeId);
+            return nullptr;
+        }
+    } else if (AniNativeRegistry::GetInstance().Contains(address)) {
+        TEXT_LOGE("native obj is owned by the text module, type mismatch");
+        return nullptr;
+    }
+    return reinterpret_cast<T*>(nativeObj);
 };
 
 template <typename EnumType>
@@ -143,14 +157,24 @@ ani_status AniTextUtils::ReadOptionalEnumField(ani_env* env, ani_object obj, con
 {
     ani_ref ref = nullptr;
     ani_status result = AniTextUtils::ReadOptionalField(env, obj, getPropertyMethod, ref);
-    if (result == ANI_OK && ref != nullptr) {
-        ani_size index = 0;
-        result = env->EnumItem_GetIndex(reinterpret_cast<ani_enum_item>(ref), &index);
-        if (result == ANI_OK && index < enumValues.size()) {
-            value = static_cast<EnumType>(enumValues[index]);
-        }
+    if (result != ANI_OK) {
+        return result;
     }
-    return result;
+    if (ref == nullptr) {
+        return ANI_OK;   // not set: the caller keeps its default value
+    }
+    ani_size index = 0;
+    result = env->EnumItem_GetIndex(reinterpret_cast<ani_enum_item>(ref), &index);
+    if (result != ANI_OK) {
+        return result;
+    }
+    if (index >= enumValues.size()) {
+        // Out-of-range items keep the caller's default instead of failing the whole call.
+        TEXT_LOGE("Enum index %{public}zu out of range", index);
+        return ANI_OK;
+    }
+    value = static_cast<EnumType>(enumValues[index]);
+    return ANI_OK;
 };
 
 template <typename EnumType>
@@ -159,14 +183,26 @@ ani_status AniTextUtils::ReadEnumField(ani_env* env, ani_object obj, const std::
 {
     ani_ref ref = nullptr;
     ani_status result = env->Object_CallMethod_Ref(obj, getPropertyMethod, &ref);
-    if (result == ANI_OK && ref != nullptr) {
-        ani_size index = 0;
-        result = env->EnumItem_GetIndex(reinterpret_cast<ani_enum_item>(ref), &index);
-        if (result == ANI_OK && index < enumValues.size()) {
-            value = static_cast<EnumType>(enumValues[index]);
-        }
+    if (result != ANI_OK) {
+        return result;
     }
-    return result;
+    if (ref == nullptr) {
+        // A null item leaves the default in place; keeping the call successful preserves the
+        // behaviour ArkTS callers already rely on.
+        TEXT_LOGE("Enum field is null");
+        return ANI_OK;
+    }
+    ani_size index = 0;
+    result = env->EnumItem_GetIndex(reinterpret_cast<ani_enum_item>(ref), &index);
+    if (result != ANI_OK) {
+        return result;
+    }
+    if (index >= enumValues.size()) {
+        TEXT_LOGE("Enum index %{public}zu out of range", index);
+        return ANI_OK;
+    }
+    value = static_cast<EnumType>(enumValues[index]);
+    return ANI_OK;
 };
 
 template <typename T, typename Converter>
@@ -183,6 +219,15 @@ ani_status AniTextUtils::ReadOptionalArrayField(
         return result;
     }
 
+    // The property is declared as an array in ArkTS but arrives as a raw ref; reading a non-array
+    // ref as ani_array is undefined behaviour.
+    ani_boolean isArray = ANI_FALSE;
+    result = env->Object_InstanceOf(
+        reinterpret_cast<ani_object>(ref), AniGlobalClass::GetInstance().aniArray, &isArray);
+    if (result != ANI_OK || !isArray) {
+        TEXT_LOGE("Field is not an array");
+        return ANI_INVALID_ARGS;
+    }
     ani_array arrayObj = reinterpret_cast<ani_array>(ref);
     ani_size length;
     result = env->Array_GetLength(arrayObj, &length);
@@ -214,6 +259,15 @@ ani_status AniTextUtils::ReadArrayField(
         return result;
     }
 
+    // The property is declared as an array in ArkTS but arrives as a raw ref; reading a non-array
+    // ref as ani_array is undefined behaviour.
+    ani_boolean isArray = ANI_FALSE;
+    result = env->Object_InstanceOf(
+        reinterpret_cast<ani_object>(ref), AniGlobalClass::GetInstance().aniArray, &isArray);
+    if (result != ANI_OK || !isArray) {
+        TEXT_LOGE("Field is not an array");
+        return ANI_INVALID_ARGS;
+    }
     ani_array arrayObj = reinterpret_cast<ani_array>(ref);
     ani_size length;
     result = env->Array_GetLength(arrayObj, &length);

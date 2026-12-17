@@ -26,6 +26,7 @@
 
 namespace OHOS {
 namespace Rosen {
+class RSSurfaceRenderNode;
 class RSB_EXPORT RSLogicalDisplayRenderNode : public RSRenderNode {
 public:
     using WeakPtr = std::weak_ptr<RSLogicalDisplayRenderNode>;
@@ -171,6 +172,32 @@ public:
     bool IsMirrorDisplay() const;
     void SetVirtualScreenMuteStatus(bool virtualScreenMuteStatus);
     bool GetVirtualScreenMuteStatus() const;
+
+    // Stores the record config only (main thread, command application). The ids are resolved
+    // every frame in UpdateRenderParams() -> ResolveWindowRecordSnapshot(), so a config that
+    // arrives before its window nodes exist is picked up on a later frame instead of being
+    // dropped permanently. Only surfaceNodeIds starts or stops the session and selects the source
+    // display; nonBboxSurfaceNodeIds just joins the capture white list. The capture white list
+    // keeps nonzero ids from both lists only while at least one main window in the first list resolves.
+    void SetWindowRecordConfig(const RSWindowRecordConfig& config);
+
+    const RSWindowRecordConfig& GetWindowRecordConfig() const { return windowRecordConfig_; }
+    bool HasWindowRecordConfig() const { return !windowRecordConfig_.surfaceNodeIds.empty(); }
+
+    // Main thread only, called from RSScreenRenderNode::PublishMirrorSourcesFromDisplays before the visitor
+    // reads mirror state. Publishes this frame's record anchor as the mirror relation without
+    // touching staging params; UpdateRenderParams() later builds the complete record snapshot.
+    void PublishWindowRecordMirrorSource();
+
+    // Main thread only, ends the record session. Clears the config, then releases both record-owned
+    // mirror layers: this display's mirror relation and the parent output screen's relation derived
+    // from it. Empty config with no source is the unified paused MIRROR output state; there is no
+    // separate wait latch.
+    void EndWindowRecordSession();
+
+    // true when this display is bound to a virtual screen (the SetWindowRecordConfig path gates on this)
+    bool IsOnVirtualScreen() const;
+
     void SetDisplaySpecialSurfaceChanged(bool displaySpecialSurfaceChanged);
 
     void SetBootAnimation(bool isBootAnimation) override;
@@ -260,6 +287,21 @@ private:
     CompositeType compositeType_ = CompositeType::HARDWARE_COMPOSITE;
     DisplayMode displayMode_ = DisplayMode::INVALID;
     bool hasCaptureWindow_ = false;
+
+    RSWindowRecordConfig windowRecordConfig_;
+
+    // Main thread only. Resolves windowRecordConfig_.surfaceNodeIds into render-thread safe
+    // snapshots of main-window surface drawables, the mixed-id capture white list, and whether any
+    // contributing window or its ancestors animate. Doing this here is what lets the render thread
+    // avoid RSRenderNodeMap and RSRenderNode entirely: both are main-thread exclusive and unlocked.
+    void ResolveWindowRecordSnapshot(RSLogicalDisplayRenderParams& param);
+
+    // Main thread only, called by EndWindowRecordSession(): drops the config. Never called alone,
+    // so a session cannot end without releasing both relations.
+    void ClearWindowRecordSession()
+    {
+        windowRecordConfig_ = {};
+    }
 
     bool isBootAnimation_ = false;
 

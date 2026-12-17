@@ -258,8 +258,8 @@ bool RSIClientToServiceConnectionInterfaceCodeAccessVerifier::IsExclusiveVerific
             hasPermission = IsSystemCalling(codeEnumTypeName_ + "::SET_VIRTUAL_SCREEN_BLACKLIST");
             break;
         }
-        case static_cast<CodeUnderlyingType>(CodeEnumType::SET_VIRTUAL_SCREEN_TYPE_BLACKLIST): {
-            hasPermission = IsSystemCalling(codeEnumTypeName_ + "::SET_VIRTUAL_SCREEN_TYPE_BLACKLIST");
+        case static_cast<CodeUnderlyingType>(CodeEnumType::SET_VIRTUAL_SCREEN_CURSOR_MODE): {
+            hasPermission = IsSystemCalling(codeEnumTypeName_ + "::SET_VIRTUAL_SCREEN_CURSOR_MODE");
             break;
         }
         case static_cast<CodeUnderlyingType>(CodeEnumType::ADD_VIRTUAL_SCREEN_BLACKLIST): {
@@ -390,6 +390,14 @@ bool RSIClientToServiceConnectionInterfaceCodeAccessVerifier::IsExclusiveVerific
         }
         case static_cast<CodeUnderlyingType>(CodeEnumType::NOTIFY_SOFT_VSYNC_RATE_DISCOUNT_EVENT): {
             hasPermission = IsSystemCalling(codeEnumTypeName_ + "::NOTIFY_SOFT_VSYNC_RATE_DISCOUNT_EVENT");
+            break;
+        }
+        case static_cast<CodeUnderlyingType>(CodeEnumType::SET_DELAYED_CLEANUP_ENABLED): {
+            hasPermission = IsSystemCalling(codeEnumTypeName_ + "::SET_DELAYED_CLEANUP_ENABLED");
+            break;
+        }
+        case static_cast<CodeUnderlyingType>(CodeEnumType::TRIGGER_IMMEDIATE_CLEANUP): {
+            hasPermission = IsSystemCalling(codeEnumTypeName_ + "::TRIGGER_IMMEDIATE_CLEANUP");
             break;
         }
         case static_cast<CodeUnderlyingType>(CodeEnumType::NOTIFY_DYNAMIC_MODE_EVENT): {
@@ -654,12 +662,16 @@ bool RSIClientToServiceConnectionInterfaceCodeAccessVerifier::IsExclusiveVerific
             hasPermission = true;
             break;
         }
-        case static_cast<CodeUnderlyingType>(CodeEnumType::CREATE_PIXEL_MAP_FROM_SURFACE): {
+        case static_cast<CodeUnderlyingType>(CodeEnumType::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER): {
             hasPermission = true;
             break;
         }
         case static_cast<CodeUnderlyingType>(CodeEnumType::SET_SKIP_COLOR_SPACE_CONVERSION): {
             hasPermission = IsSystemCalling(codeEnumTypeName_ + "::SET_SKIP_COLOR_SPACE_CONVERSION");
+            break;
+        }
+        case static_cast<CodeUnderlyingType>(CodeEnumType::RELEASE_GPU_MEMORY): {
+            hasPermission = IsSystemCalling(codeEnumTypeName_ + "::RELEASE_GPU_MEMORY");
             break;
         }
         default: {

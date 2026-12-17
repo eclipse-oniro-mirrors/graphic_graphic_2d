@@ -37,6 +37,7 @@ private:
     static constexpr char RS_FILTER_WATER_RIPPLE_RIPPLE_CENTER_X[] = "RIPPLE_CENTER_X";
     static constexpr char RS_FILTER_WATER_RIPPLE_RIPPLE_CENTER_Y[] = "RIPPLE_CENTER_Y";
     static constexpr char RS_FILTER_WATER_RIPPLE_RIPPLE_MODE[] = "RIPPLE_MODE";
+
     float progress_ = 0.0f;
     uint32_t waveCount_ = 0.0f;
     float rippleCenterX_ = 0.0f;

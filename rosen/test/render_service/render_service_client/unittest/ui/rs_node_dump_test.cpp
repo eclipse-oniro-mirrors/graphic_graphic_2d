@@ -111,61 +111,6 @@ HWTEST_F(RSNodeDumpTest, SetNodeStateInactiveToActive, TestSize.Level1)
 }
 
 /**
- * @tc.name: SetNodeStateLazyLoadToActive
- * @tc.desc: Test valid state transition from LAZY_LOAD to ACTIVE
- * @tc.type: FUNC
- */
-HWTEST_F(RSNodeDumpTest, SetNodeStateLazyLoadToActive, TestSize.Level1)
-{
-    auto node = TestableRSNode::Create();
-    ASSERT_NE(node, nullptr);
-    node->nodeState_ = RSNodeState::LAZY_LOAD;
-    EXPECT_TRUE(node->SetNodeState(RSNodeState::ACTIVE));
-    EXPECT_EQ(node->GetNodeState(), RSNodeState::ACTIVE);
-}
-
-/**
- * @tc.name: SetNodeStateActiveToLazyLoadInvalid
- * @tc.desc: Test invalid state transition from ACTIVE to LAZY_LOAD
- * @tc.type: FUNC
- */
-HWTEST_F(RSNodeDumpTest, SetNodeStateActiveToLazyLoadInvalid, TestSize.Level1)
-{
-    auto node = TestableRSNode::Create();
-    ASSERT_NE(node, nullptr);
-    EXPECT_FALSE(node->SetNodeState(RSNodeState::LAZY_LOAD));
-    EXPECT_EQ(node->GetNodeState(), RSNodeState::ACTIVE);
-}
-
-/**
- * @tc.name: SetNodeStateInactiveToLazyLoadInvalid
- * @tc.desc: Test invalid state transition from INACTIVE to LAZY_LOAD
- * @tc.type: FUNC
- */
-HWTEST_F(RSNodeDumpTest, SetNodeStateInactiveToLazyLoadInvalid, TestSize.Level1)
-{
-    auto node = TestableRSNode::Create();
-    ASSERT_NE(node, nullptr);
-    node->SetNodeState(RSNodeState::INACTIVE);
-    EXPECT_FALSE(node->SetNodeState(RSNodeState::LAZY_LOAD));
-    EXPECT_EQ(node->GetNodeState(), RSNodeState::INACTIVE);
-}
-
-/**
- * @tc.name: SetNodeStateLazyLoadToInactiveInvalid
- * @tc.desc: Test invalid state transition from LAZY_LOAD to INACTIVE
- * @tc.type: FUNC
- */
-HWTEST_F(RSNodeDumpTest, SetNodeStateLazyLoadToInactiveInvalid, TestSize.Level1)
-{
-    auto node = TestableRSNode::Create();
-    ASSERT_NE(node, nullptr);
-    node->nodeState_ = RSNodeState::LAZY_LOAD;
-    EXPECT_FALSE(node->SetNodeState(RSNodeState::INACTIVE));
-    EXPECT_EQ(node->GetNodeState(), RSNodeState::LAZY_LOAD);
-}
-
-/**
  * @tc.name: GetRSCmdModifierEmpty
  * @tc.desc: Test GetRSCmdModifier returns nullptr when no modifiers exist
  * @tc.type: FUNC
@@ -336,19 +281,6 @@ HWTEST_F(RSNodeDumpTest, DumpNodeStateInactive, TestSize.Level1)
     ASSERT_NE(node, nullptr);
     node->nodeState_ = RSNodeState::INACTIVE;
     EXPECT_EQ(node->DumpNodeState(), "INACTIVE");
-}
-
-/**
- * @tc.name: DumpNodeStateLazyLoad
- * @tc.desc: Test DumpNodeState returns LAZY_LOAD string
- * @tc.type: FUNC
- */
-HWTEST_F(RSNodeDumpTest, DumpNodeStateLazyLoad, TestSize.Level1)
-{
-    auto node = TestableRSNode::Create();
-    ASSERT_NE(node, nullptr);
-    node->nodeState_ = RSNodeState::LAZY_LOAD;
-    EXPECT_EQ(node->DumpNodeState(), "LAZY_LOAD");
 }
 
 /**

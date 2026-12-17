@@ -23,7 +23,7 @@ namespace OHOS {
 namespace Rosen {
 
 // Global RSInterfaces instance, initialized in LLVMFuzzerInitialize
-RSInterfaces* g_rsInterfaces = nullptr;
+std::shared_ptr<RSRenderInterface> g_rsRenderInterfaces = nullptr;
 
 namespace {
 const uint8_t DO_TAKE_SURFACE_CAPTURE = 0;
@@ -79,7 +79,7 @@ void DoTakeSurfaceCapture(FuzzedDataProvider& fdp)
     // Test with NodeId
     uint64_t nodeId = fdp.ConsumeIntegral<uint64_t>();
     auto callback = std::make_shared<SurfaceCaptureFuture>();
-    g_rsInterfaces->TakeSurfaceCapture(nodeId, callback, captureConfig);
+    g_rsRenderInterfaces->TakeSurfaceCapture(nodeId, callback, captureConfig);
 }
 
 void DoTakeSelfSurfaceCapture(FuzzedDataProvider& fdp)
@@ -108,7 +108,7 @@ void DoTakeSelfSurfaceCapture(FuzzedDataProvider& fdp)
     captureConfig.mainScreenRect.bottom_ = fdp.ConsumeFloatingPoint<float>();
 
     auto callback = std::make_shared<SurfaceCaptureFuture>();
-    g_rsInterfaces->TakeSelfSurfaceCapture(surfaceNode, callback, captureConfig);
+    g_rsRenderInterfaces->TakeSelfSurfaceCapture(surfaceNode, callback, captureConfig);
 }
 
 void DoTakeSurfaceCaptureSolo(FuzzedDataProvider& fdp)
@@ -117,7 +117,7 @@ void DoTakeSurfaceCaptureSolo(FuzzedDataProvider& fdp)
     surfaceConfig.surfaceId = fdp.ConsumeIntegral<uint64_t>();
     auto node = RSSurfaceNode::Create(surfaceConfig);
 
-    auto result = g_rsInterfaces->TakeSurfaceCaptureSoloNodeList(node);
+    auto result = g_rsRenderInterfaces->TakeSurfaceCaptureSoloNodeList(node);
     (void)result;
 }
 
@@ -139,7 +139,7 @@ void DoTakeUICaptureInRange(FuzzedDataProvider& fdp)
     float scaleY = fdp.ConsumeFloatingPoint<float>();
     bool isSync = fdp.ConsumeBool();
 
-    g_rsInterfaces->TakeUICaptureInRange(beginNode, endNode, useBeginNodeSize,
+    g_rsRenderInterfaces->TakeUICaptureInRange(beginNode, endNode, useBeginNodeSize,
         callback, scaleX, scaleY, isSync);
 }
 
@@ -171,7 +171,7 @@ void DoSetWindowFreezeImmediately(FuzzedDataProvider& fdp)
     captureConfig.mainScreenRect.right_ = fdp.ConsumeFloatingPoint<float>();
     captureConfig.mainScreenRect.bottom_ = fdp.ConsumeFloatingPoint<float>();
 
-    g_rsInterfaces->SetWindowFreezeImmediately(surfaceNode, isFreeze, callback, captureConfig);
+    g_rsRenderInterfaces->SetWindowFreezeImmediately(surfaceNode, isFreeze, callback, captureConfig);
 }
 
 } // namespace
@@ -183,14 +183,17 @@ void DoSetWindowFreezeImmediately(FuzzedDataProvider& fdp)
 extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
 {
     // Pre-initialize RSInterfaces singleton to avoid runtime initialization overhead
-    OHOS::Rosen::g_rsInterfaces = &OHOS::Rosen::RSInterfaces::GetInstance();
+    auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
+    auto connectToRender =
+        OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    OHOS::Rosen::g_rsRenderInterfaces = std::make_shared<OHOS::Rosen::RSRenderInterface>(connectToRender);
     return 0;
 }
 
 /* Fuzzer entry point */
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
-    if (OHOS::Rosen::g_rsInterfaces == nullptr || data == nullptr) {
+    if (OHOS::Rosen::g_rsRenderInterfaces == nullptr || data == nullptr) {
         return -1;
     }
 

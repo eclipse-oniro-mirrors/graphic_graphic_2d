@@ -40,8 +40,8 @@ enum class PlaceholderVerticalAlignment {
 struct PlaceholderSpan {
     double width = 0.0;
     double height = 0.0;
-    PlaceholderVerticalAlignment alignment;
-    TextBaseline baseline;
+    PlaceholderVerticalAlignment alignment = PlaceholderVerticalAlignment::OFFSET_AT_BASELINE;
+    TextBaseline baseline = TextBaseline::ALPHABETIC;
     double baselineOffset = 0.0;
 };
 

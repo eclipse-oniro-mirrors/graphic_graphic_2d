@@ -512,7 +512,7 @@ bool WebGLImageSource::BuildPixelMapFromSource(
     if (errorCode != 0) {
         return false;
     }
-    LOGD("WebGl ImageSource  [%{public}u %{public}u] pixelFormat %{public}u colorSpace %{public}u"
+    LOGD("WebGl ImageSource  [%{public}d %{public}d] pixelFormat %{public}u colorSpace %{public}u"
         " alphaType  %{public}u", imageInfo.size.width, imageInfo.size.height, imageInfo.pixelFormat,
         imageInfo.colorSpace, imageInfo.alphaType);
     imageOption_.width = imageInfo.size.width;
@@ -932,6 +932,17 @@ WebGLReadBufferArg *WebGLImageSource::GetWebGLReadBuffer() const
     return readBuffer_ == nullptr ? nullptr : readBuffer_.get();
 }
 
+size_t WebGLImageSource::GetImageSourceByteLength() const
+{
+    if (pixelMap_ != nullptr) {
+        return pixelMap_->GetByteCount();
+    }
+    if (readBuffer_ == nullptr || srcOffset_ > readBuffer_->GetBufferLength()) {
+        return 0;
+    }
+    return readBuffer_->GetBufferLength() - srcOffset_;
+}
+
 GLvoid* WebGLImageSource::GetImageSourceData() const
 {
     if (pixelMap_ == nullptr) {
@@ -1084,13 +1095,13 @@ void TexStorageArg::Dump(const std::string& info) const
 void TexSubImage2DArg::Dump(const std::string& info) const
 {
     TexImageArg::Dump(info);
-    LOGD("xOffset %{public}u yOffset %{public}u", xOffset, yOffset);
+    LOGD("xOffset %{public}d yOffset %{public}d", xOffset, yOffset);
 }
 
 void TexSubImage3DArg::Dump(const std::string& info) const
 {
     TexImageArg::Dump(info);
-    LOGD("xOffset %{public}u yOffset %{public}u zOffset %{public}u", xOffset, yOffset, zOffset);
+    LOGD("xOffset %{public}d yOffset %{public}d zOffset %{public}d", xOffset, yOffset, zOffset);
 }
 
 void PixelsArg::Dump(const std::string& info) const

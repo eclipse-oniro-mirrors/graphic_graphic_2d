@@ -30,6 +30,7 @@
 #include "drawable/rs_surface_render_node_drawable.h"
 #include "feature/anco_manager/rs_anco_manager.h"
 #include "feature/dirty/rs_uni_dirty_compute_util.h"
+#include "feature/drm/rs_drm_util.h"
 // hpae offline
 #include "feature/hwc/hpae_offline/rs_offline_processor.h"
 #include "feature/hwc/hpae_offline/rs_offline_util.h"
@@ -70,6 +71,7 @@ bool RSUniRenderProcessor::Init(RSScreenRenderNode& node, std::shared_ptr<RSBase
     if (!RSProcessor::Init(node, renderEngine)) {
         return false;
     }
+    screenNodeId_ = node.GetId();
     // In uni render mode, we can handle screen rotation in the rendering process,
     // so we do not need to handle rotation in composer adapter any more,
     // just pass the buffer to composer straightly.
@@ -84,6 +86,7 @@ bool RSUniRenderProcessor::InitForRenderThread(DrawableV2::RSScreenRenderNodeDra
     if (!RSProcessor::InitForRenderThread(screenDrawable, renderEngine)) {
         return false;
     }
+    screenNodeId_ = screenDrawable.GetId();
     // In uni render mode, we can handle screen rotation in the rendering process,
     // so we do not need to handle rotation in composer adapter any more,
     // just pass the buffer to composer straightly.
@@ -144,7 +147,8 @@ void RSUniRenderProcessor::PostProcess()
         RSUniRenderThread::Instance().NotifyCommitDone(screenInfo_.id);
     }
 
-    LayerComposeCollection::GetInstance().UpdateUniformOrOfflineComposeFrameNumberForDFX(layers_.size());
+    LayerComposeCollection::GetInstance().UpdateUniformOrOfflineComposeFrameNumberForDFX(
+        layers_.size(), hasRcdLayer_);
     RS_LOGD_IF(DEBUG_PIPELINE, "RSUniRenderProcessor::PostProcess layers_:%{public}zu", layers_.size());
 }
 
@@ -211,12 +215,11 @@ void RSUniRenderProcessor::CreateLayer(RSSurfaceRenderNode& node, RSSurfaceRende
 
     RS_OPTIONAL_TRACE_NAME_FMT(
         "CreateLayer name:%s ScreenId:%llu zorder:%d layerRect:[%d, %d, %d, %d] cropRect:[%d, %d, %d, %d]"
-        "dirty:[%d, %d, %d, %d] buffer:[%d, %d] alpha:[%f] type:[%d] transform:[%d]",
-        offlineResult ? "DeviceOfflineLayer" : node.GetName().c_str(), screenInfo_.id, layerInfo.zOrder,
-        layerRect.x, layerRect.y, layerRect.w, layerRect.h,
-        cropRect.x, cropRect.y, cropRect.w, cropRect.h,
-        dirtyRect.x, dirtyRect.y, dirtyRect.w, dirtyRect.h, buffer->GetSurfaceBufferWidth(),
-        buffer->GetSurfaceBufferHeight(), layerInfo.alpha, layer->GetType(), layer->GetTransform());
+        "dirty:[%d, %d, %d, %d] buffer:[%d, %d] alpha:[%f] type:[%d] generation[%d] transform:[%d]",
+        offlineResult ? "DeviceOfflineLayer" : node.GetName().c_str(), screenInfo_.id, layerInfo.zOrder, layerRect.x,
+        layerRect.y, layerRect.w, layerRect.h, cropRect.x, cropRect.y, cropRect.w, cropRect.h, dirtyRect.x, dirtyRect.y,
+        dirtyRect.w, dirtyRect.h, buffer->GetSurfaceBufferWidth(), buffer->GetSurfaceBufferHeight(), layerInfo.alpha,
+        layer->GetType(), layer->GetTunnelLayerGeneration(), layer->GetTransform());
     if (!offlineResult) {
         HandleDelegateComposerLayer(layer, params);
     }
@@ -358,6 +361,17 @@ bool RSUniRenderProcessor::GetForceClientForDRM(RSSurfaceRenderParams& params)
     return forceClientForDRM;
 }
 
+int32_t RSUniRenderProcessor::RoundRog(int32_t x, uint32_t phySize, uint32_t rogSize)
+{
+    constexpr int32_t factor = 2;
+    const int32_t phySizeInt = static_cast<int32_t>(phySize);
+    const int32_t rogSizeInt = static_cast<int32_t>(rogSize);
+    if (rogSizeInt == 0) {
+        return x;
+    }
+    return static_cast<int32_t>((static_cast<int64_t>(x) * phySizeInt * factor + rogSizeInt) / (factor * rogSizeInt));
+}
+
 RSLayerPtr RSUniRenderProcessor::GetLayerInfo(RSSurfaceRenderParams& params, sptr<SurfaceBuffer>& buffer,
     sptr<SurfaceBuffer>& preBuffer, const sptr<IConsumerSurface>& consumer, const sptr<SyncFence>& acquireFence,
     const std::shared_ptr<ProcessOfflineResult>& offlineResult)
@@ -373,11 +387,16 @@ RSLayerPtr RSUniRenderProcessor::GetLayerInfo(RSSurfaceRenderParams& params, spt
     }
     layer->SetNodeId(params.GetId());  // node id only for dfx
     auto layerInfo = params.layerInfo_;
-    if (params.GetHwcGlobalPositionEnabled()) {
-        // dst and matrix transform to screen position
-        layerInfo.matrix.PostTranslate(-offsetX_, -offsetY_);
-        layerInfo.dstRect.x -= offsetX_;
-        layerInfo.dstRect.y -= offsetY_;
+    bool isCrossNodeLayer = false;
+    // Mirror DRM layers get a screen-local matrix from DRMCreateLayer at draw time, so neither the
+    // cross-node conversion nor the offset fallback should touch them. The processor is recreated every
+    // frame, so isMirror_ never outlives the mirror composition it was set for.
+    if (params.GetHwcGlobalPositionEnabled() && !isMirror_) {
+        if (RSDrmUtil::ConvertCrossNodeLayerInfo(params, screenNodeId_, layerInfo)) {
+            isCrossNodeLayer = true;
+        } else {
+            layerInfo.matrix.PostTranslate(-offsetX_, -offsetY_);
+        }
     }
     layer->SetNeedBilinearInterpolation(params.NeedBilinearInterpolation());
     layer->SetSurface(consumer);
@@ -419,15 +438,19 @@ RSLayerPtr RSUniRenderProcessor::GetLayerInfo(RSSurfaceRenderParams& params, spt
     layer->SetAlpha(alpha);
     GraphicIRect dstRect = { layerInfo.dstRect.x, layerInfo.dstRect.y, layerInfo.dstRect.w, layerInfo.dstRect.h };
     if (layerInfo.layerType != GraphicLayerType::GRAPHIC_LAYER_TYPE_CURSOR) {
-        auto rogWidthRatio = uniComposerAdapter_->GetScreenInfo().GetRogWidthRatio();
-        auto rogHeightRatio = uniComposerAdapter_->GetScreenInfo().GetRogHeightRatio();
+        auto screenInfo = uniComposerAdapter_->GetScreenInfo();
         Drawing::Rect originDstRect = { dstRect.x, dstRect.y, dstRect.x + dstRect.w, dstRect.y + dstRect.h };
-        Drawing::Rect adjustedDstRect = { static_cast<int32_t>(std::floor(originDstRect.GetLeft() * rogWidthRatio)),
-            static_cast<int32_t>(std::floor(originDstRect.GetTop() * rogHeightRatio)),
-            static_cast<int32_t>(std::ceil(originDstRect.GetRight() * rogWidthRatio)),
-            static_cast<int32_t>(std::ceil(originDstRect.GetBottom() * rogHeightRatio)) };
-        Drawing::Rect screen = { 0.f, 0.f,
-            uniComposerAdapter_->GetScreenInfo().phyWidth, uniComposerAdapter_->GetScreenInfo().phyHeight };
+        Drawing::Rect adjustedDstRect = {
+            RoundRog(static_cast<int32_t>(originDstRect.GetLeft()), screenInfo.phyWidth, screenInfo.width),
+            RoundRog(static_cast<int32_t>(originDstRect.GetTop()), screenInfo.phyHeight, screenInfo.height),
+            RoundRog(static_cast<int32_t>(originDstRect.GetRight()), screenInfo.phyWidth, screenInfo.width),
+            RoundRog(static_cast<int32_t>(originDstRect.GetBottom()), screenInfo.phyHeight, screenInfo.height)
+        };
+        Drawing::Rect screen = { 0.f, 0.f, screenInfo.phyWidth, screenInfo.phyHeight };
+        if (isCrossNodeLayer && offlineResult == nullptr) {
+            // the dstRect is clipped to the screen below, the srcRect has to be cropped with it to avoid stretching
+            RSDrmUtil::CropCrossNodeLayerInfo(adjustedDstRect, screen, layerInfo);
+        }
         adjustedDstRect.Intersect(screen);
         dstRect = { adjustedDstRect.left_, adjustedDstRect.top_,
             adjustedDstRect.GetWidth(), adjustedDstRect.GetHeight() };
@@ -650,6 +673,7 @@ void RSUniRenderProcessor::ProcessRcdSurface(RSRcdSurfaceRenderNode& node)
         return;
     }
     layers_.emplace_back(layer);
+    hasRcdLayer_ = true;
 }
 
 void RSUniRenderProcessor::CreateProtectiveSolidLayer(RSProtectiveSolidRenderNode& node, RSSurfaceRenderParams& params)

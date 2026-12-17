@@ -346,8 +346,7 @@ void DoGetCurrentRefreshRateMode()
 
 void DoGetScreenSupportedRefreshRates()
 {
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_REFRESH_RATES);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_SCREEN_SUPPORTED_REFRESH_RATES);
 
     MessageOption option;
     MessageParcel dataParcel;

@@ -19,18 +19,25 @@
 #include <cstdint>
 #include <fuzzer/FuzzedDataProvider.h>
 #include <securec.h>
+#include <unistd.h>
 
 #include "command/rs_effect_node_command.h"
+#include "pipeline/rs_render_node_gc.h"
+#include "common/rs_background_thread.h"
 
 namespace OHOS {
 namespace Rosen {
+auto g_pid = getpid();
 bool DoEffectNodeCommand(FuzzedDataProvider& fdp)
 {
     RSContext context;
-    NodeId id = fdp.ConsumeIntegral<NodeId>();
+    auto nodeId = static_cast<NodeId>(g_pid) << 32;
     bool isTextureExportNode = fdp.ConsumeBool();
 
-    EffectNodeCommandHelper::Create(context, id, isTextureExportNode);
+    EffectNodeCommandHelper::Create(context, nodeId, isTextureExportNode);
+    context.GetMutableNodeMap().FilterNodeByPid(getpid(), true);
+    RSRenderNodeGC::Instance().ReleaseNodeMemory(true);
+    RSBackgroundThread::Instance().PostSyncTask([]() {});
     return true;
 }
 } // namespace Rosen

@@ -168,8 +168,8 @@ public:
     void AddBlackList(const std::vector<NodeId>& blackList);
     void RemoveBlackList(const std::vector<NodeId>& blackList);
 
-    // type blacklist
-    void SetTypeBlackList(const std::unordered_set<uint8_t>& typeBlackList);
+    // cursor rendering switches on a virtual screen
+    void SetCursorMode(RSVirtualScreenCursorMode mode);
 
     // post processing shader
     void SetPostProcessingShader(const std::vector<uint8_t>& param);
@@ -181,6 +181,7 @@ public:
     void RemoveWhiteList(const std::vector<NodeId>& whiteList);
 
     void SetSecurityExemptionList(const std::vector<uint64_t>& securityExemptionList);
+    void SetSecurityExemptAll(bool exemptAll);
 
     int32_t SetSecurityMask(std::shared_ptr<Media::PixelMap> securityMask);
 
@@ -261,7 +262,7 @@ private:
     std::atomic<int32_t> backlightLevel_ = INVALID_BACKLIGHT_VALUE;
     std::atomic<bool> hasLogBackLightAfterPowerStatusChanged_ = false;
 
-    bool isRogResolution_ = false;
+    std::atomic<bool> isRogResolution_ {false};
 
     OnPropertyChangeCallback onPropertyChange_;
     RSScreenThreadSafeProperty property_;

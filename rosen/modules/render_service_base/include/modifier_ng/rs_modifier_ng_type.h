@@ -44,7 +44,7 @@ enum class RSModifierType : uint16_t {
     DYNAMIC_LIGHT_UP = 14,
     SHADOW = 15,
     MASK = 16,
-    PIXEL_STRETCH = 17,
+    COVERAGE_FILTER = 17,
     USE_EFFECT = 18,
     BLENDER = 19,
 
@@ -129,7 +129,7 @@ public:
             case RSModifierType::DYNAMIC_LIGHT_UP: return "DynamicLightUp";
             case RSModifierType::SHADOW: return "Shadow";
             case RSModifierType::MASK: return "Mask";
-            case RSModifierType::PIXEL_STRETCH: return "PixelStretch";
+            case RSModifierType::COVERAGE_FILTER: return "CoverageFilter";
             case RSModifierType::USE_EFFECT: return "UseEffect";
             case RSModifierType::BLENDER: return "Blender";
             case RSModifierType::COVERAGE_NG_SHADER: return "CoverageNGShader";
@@ -208,33 +208,11 @@ public:
             case RSPropertyType::LINEAR_GRADIENT_BLUR_PARA: return "LinearGradientBlurPara";
             case RSPropertyType::DYNAMIC_LIGHT_UP_RATE: return "DynamicLightUpRate";
             case RSPropertyType::DYNAMIC_LIGHT_UP_DEGREE: return "DynamicLightUpDegree";
-            case RSPropertyType::FG_BRIGHTNESS_RATES: return "FgBrightnessRates";
-            case RSPropertyType::FG_BRIGHTNESS_SATURATION: return "FgBrightnessSaturation";
-            case RSPropertyType::FG_BRIGHTNESS_POSCOEFF: return "FgBrightnessPoscoeff";
-            case RSPropertyType::FG_BRIGHTNESS_NEGCOEFF: return "FgBrightnessNegcoeff";
-            case RSPropertyType::FG_BRIGHTNESS_FRACTION: return "FgBrightnessFraction";
-            case RSPropertyType::FG_BRIGHTNESS_HDR: return "FgBrightnessHdr";
             case RSPropertyType::BG_BRIGHTNESS_RATES: return "BgBrightnessRates";
             case RSPropertyType::BG_BRIGHTNESS_SATURATION: return "BgBrightnessSaturation";
             case RSPropertyType::BG_BRIGHTNESS_POSCOEFF: return "BgBrightnessPoscoeff";
             case RSPropertyType::BG_BRIGHTNESS_NEGCOEFF: return "BgBrightnessNegcoeff";
             case RSPropertyType::BG_BRIGHTNESS_FRACTION: return "BgBrightnessFraction";
-            case RSPropertyType::SHADOW_BLENDER_PARAMS: return "ShadowBlenderParams";
-            case RSPropertyType::HDR_DARKEN_BLENDER_PARAMS: return "HdrDarkenBlenderParams";
-            case RSPropertyType::COLORFUL_BRIGHTNESS_DARKEN_WEIGHT: return "ColorfulBrightnessDarkenWeight";
-            case RSPropertyType::COLORFUL_BRIGHTNESS_FRACTION: return "ColorfulBrightnessFraction";
-            case RSPropertyType::COLORFUL_BRIGHTNESS_CUBIC_RATE: return "ColorfulBrightnessCubicRate";
-            case RSPropertyType::COLORFUL_BRIGHTNESS_QUAD_RATE: return "ColorfulBrightnessQuadRate";
-            case RSPropertyType::COLORFUL_BRIGHTNESS_LINEAR_RATE: return "ColorfulBrightnessLinearRate";
-            case RSPropertyType::COLORFUL_BRIGHTNESS_DEGREE: return "ColorfulBrightnessDegree";
-            case RSPropertyType::COLORFUL_BRIGHTNESS_SATURATION: return "ColorfulBrightnessSaturation";
-            case RSPropertyType::COLORFUL_BRIGHTNESS_POSITIVE_COEFF: return "ColorfulBrightnessPositiveCoeff";
-            case RSPropertyType::COLORFUL_BRIGHTNESS_NEGATIVE_COEFF: return "ColorfulBrightnessNegativeCoeff";
-            case RSPropertyType::COLORFUL_BRIGHTNESS_VIBRANCY_STRENGTH: return "ColorfulBrightnessVibrancyStrength";
-            case RSPropertyType::COLORFUL_BRIGHTNESS_LUMA_DIFF: return "ColorfulBrightnessLumaDiff";
-            case RSPropertyType::COLORFUL_BRIGHTNESS_HDR_ENABLED: return "ColorfulBrightnessHdrEnabled";
-            case RSPropertyType::COLORFUL_BRIGHTNESS_TINTED_COLOR_PERCENT:
-                return "ColorfulBrightnessTintedColorPercent";
             case RSPropertyType::FRAME_GRAVITY: return "FrameGravity";
             case RSPropertyType::CLIP_RRECT: return "ClipRrect";
             case RSPropertyType::CLIP_BOUNDS: return "ClipBounds";
@@ -251,9 +229,6 @@ public:
             case RSPropertyType::SHADOW_COLOR_STRATEGY: return "ShadowColorStrategy";
             case RSPropertyType::MASK: return "Mask";
             case RSPropertyType::SPHERIZE: return "Spherize";
-            case RSPropertyType::PIXEL_STRETCH_SIZE: return "PixelStretchSize";
-            case RSPropertyType::PIXEL_STRETCH_PERCENT: return "PixelStretchPercent";
-            case RSPropertyType::PIXEL_STRETCH_TILE_MODE: return "PixelStretchTileMode";
             case RSPropertyType::USE_EFFECT: return "UseEffect";
             case RSPropertyType::USE_EFFECT_TYPE: return "UseEffectType";
             case RSPropertyType::COLOR_BLEND_MODE: return "ColorBlendMode";
@@ -349,6 +324,7 @@ public:
             case RSPropertyType::GRAVITY_HOT_ZONE: return "UnionGravityHotZone";
             case RSPropertyType::SDF_SHAPE: return "SDFShape";
             case RSPropertyType::MATERIAL_NG_FILTER: return "MaterialNGFilter";
+            case RSPropertyType::COVERAGE_NG_FILTER: return "CoverageNGFilter";
             case RSPropertyType::COLOR_PICKER_PLACEHOLDER : return "ColorPickerPlaceholder";
             case RSPropertyType::COLOR_PICKER_STRATEGY : return "ColorPickerStrategy";
             case RSPropertyType::COLOR_PICKER_INTERVAL : return "ColorPickerInterval";
@@ -371,6 +347,10 @@ public:
             case RSPropertyType::MATERIAL_SHADER: return "MaterialShader";
             case RSPropertyType::OVERLAY_NG_SHADER: return "OverlayNGShader";
             case RSPropertyType::CLIP_SHAPE: return "ClipShape";
+            case RSPropertyType::FOREGROUND_NG_BLENDER: return "ForegroundNGBlender";
+            case RSPropertyType::COLOR_MATRIX: return "ColorMatrix";
+            case RSPropertyType::ADAPTIVE_DARK_BLENDER: return "AdaptiveDarkBlender";
+            case RSPropertyType::ADAPTIVE_LIGHT_BLENDER: return "AdaptiveLightBlender";
             default: return "Unknown";
         }
         return "Unknown";

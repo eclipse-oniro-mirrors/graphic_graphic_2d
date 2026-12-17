@@ -40,12 +40,15 @@
 #include "ui_effect/filter/include/filter_motion_blur_para.h"
 #include "ui_effect/filter/include/filter_spin_blur_para.h"
 #include "ui_effect/filter/include/filter_variable_radius_blur_para.h"
+#include "ui_effect/filter/include/filter_sticker_emboss_para.h"
 
 #include "ui_effect/property/include/rs_ui_color_gradient_filter.h"
 #include "ui_effect/property/include/rs_ui_mask_base.h"
 #include "ui_effect/property/include/rs_ui_shape_base.h"
 
 #include "platform/common/rs_log.h"
+
+#include "effect/color_matrix.h"
 
 #undef LOG_TAG
 #define LOG_TAG "RSNGFilterBase"
@@ -178,6 +181,29 @@ static std::unordered_map<RSNGEffectType, FilterCreator> creatorLUT = {
     },
     {RSNGEffectType::DYNAMIC_DIM, [] {
             return std::make_shared<RSNGDynamicDimFilter>();
+        }
+    },
+    {RSNGEffectType::STICKER_EMBOSS_FILTER, [] {
+            return std::make_shared<RSNGStickerEmbossFilter>();
+        }
+    },
+    {RSNGEffectType::PIXEL_STRETCH, [] {
+            return std::make_shared<RSNGPixelStretchFilter>();
+        }},
+    {RSNGEffectType::PIXEL_STRETCH_PERCENT, [] {
+            auto filter = std::make_shared<RSNGPixelStretchPercentFilter>();
+            auto setFine = [](const std::shared_ptr<RSPropertyBase>& prop) {
+                prop->SetThresholdType(ThresholdType::FINE);
+            };
+            setFine(filter->Getter<PixelStretchPercentLeftTag>());
+            setFine(filter->Getter<PixelStretchPercentTopTag>());
+            setFine(filter->Getter<PixelStretchPercentRightTag>());
+            setFine(filter->Getter<PixelStretchPercentBottomTag>());
+            return filter;
+        }
+    },
+    {RSNGEffectType::COLOR_MATRIX_FILTER, [] {
+            return std::make_shared<RSNGColorMatrixFilter>();
         }
     },
 };
@@ -548,6 +574,29 @@ std::shared_ptr<RSNGFilterBase> ConvertMotionBlurPara(std::shared_ptr<FilterPara
 }
 } // namespace
 
+std::shared_ptr<RSNGFilterBase> ConvertStickerEmbossPara(std::shared_ptr<FilterPara> filterPara)
+{
+    auto filter = RSNGFilterBase::Create(RSNGEffectType::STICKER_EMBOSS_FILTER);
+    if (filter == nullptr || filterPara == nullptr) {
+        ROSEN_LOGE("ConvertStickerEmbossPara filter or filterPara is nullptr");
+        return nullptr;
+    }
+    auto stickerEmbossFilter = std::static_pointer_cast<RSNGStickerEmbossFilter>(filter);
+    auto stickerEmbossPara = std::static_pointer_cast<StickerEmbossPara>(filterPara);
+    stickerEmbossFilter->Setter<StickerEmbossStickerTag>(stickerEmbossPara->GetSticker());
+    stickerEmbossFilter->Setter<StickerEmbossOutlineWidthTag>(stickerEmbossPara->GetOutlineWidth());
+    stickerEmbossFilter->Setter<StickerEmbossRefractionRateTag>(stickerEmbossPara->GetRefractionRate());
+    stickerEmbossFilter->Setter<StickerEmbossDirIntensityTag>(stickerEmbossPara->GetDirIntensity());
+    stickerEmbossFilter->Setter<StickerEmbossEdgeLightWidthTag>(stickerEmbossPara->GetEdgeLightWidth());
+    stickerEmbossFilter->Setter<StickerEmbossEdgeLightFeatherRateTag>(stickerEmbossPara->GetEdgeLightFeatherRate());
+    stickerEmbossFilter->Setter<StickerEmbossEdgeLightIntensityTag>(stickerEmbossPara->GetEdgeLightIntensity());
+    stickerEmbossFilter->Setter<StickerEmbossSpotLightCenterTag>(stickerEmbossPara->GetSpotLightCenter());
+    stickerEmbossFilter->Setter<StickerEmbossSpotLightIntensityTag>(stickerEmbossPara->GetSpotLightIntensity());
+    stickerEmbossFilter->Setter<StickerEmbossSpecPowTag>(stickerEmbossPara->GetSpecPow());
+    stickerEmbossFilter->Setter<StickerEmbossSpecIntensityTag>(stickerEmbossPara->GetSpecIntensity());
+    return stickerEmbossFilter;
+}
+
 static std::unordered_map<FilterPara::ParaType, FilterConvertor> convertorLUT = {
     { FilterPara::ParaType::DISPLACEMENT_DISTORT, ConvertDisplacementDistortFilterPara },
     { FilterPara::ParaType::EDGE_LIGHT, ConvertEdgeLightFilterPara },
@@ -570,6 +619,7 @@ static std::unordered_map<FilterPara::ParaType, FilterConvertor> convertorLUT = 
     { FilterPara::ParaType::HEAT_DISTORTION, ConvertHeatDistortionFilterPara },
     { FilterPara::ParaType::BLUR_BUBBLES_RISE, ConvertBlurBubblesRiseFilterPara },
     { FilterPara::ParaType::MOTION_BLUR, ConvertMotionBlurPara },
+    { FilterPara::ParaType::STICKER_EMBOSS_FILTER, ConvertStickerEmbossPara },
 };
 
 std::shared_ptr<RSNGFilterBase> RSNGFilterBase::Create(RSNGEffectType type)
@@ -633,6 +683,38 @@ std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGDistortionCollapseFilt
     return filter;
 }
 
+std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGPixelStretchFilter(
+    const Vector4f& stretchPixels, int tileMode)
+{
+    auto filter = std::static_pointer_cast<RSNGPixelStretchFilter>(
+        RSNGFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    if (!filter || !stretchPixels.IsValid()) {
+        return filter;
+    }
+    filter->Setter<PixelStretchLeftTag>(stretchPixels.x_);
+    filter->Setter<PixelStretchTopTag>(stretchPixels.y_);
+    filter->Setter<PixelStretchRightTag>(stretchPixels.z_);
+    filter->Setter<PixelStretchBottomTag>(stretchPixels.w_);
+    filter->Setter<PixelStretchTileModeTag>(tileMode);
+    return filter;
+}
+
+std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGPixelStretchPercentFilter(
+    const Vector4f& stretchPercent, int tileMode)
+{
+    auto filter = std::static_pointer_cast<RSNGPixelStretchPercentFilter>(
+        RSNGFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
+    if (!filter || !stretchPercent.IsValid()) {
+        return filter;
+    }
+    filter->Setter<PixelStretchPercentLeftTag>(stretchPercent.x_);
+    filter->Setter<PixelStretchPercentTopTag>(stretchPercent.y_);
+    filter->Setter<PixelStretchPercentRightTag>(stretchPercent.z_);
+    filter->Setter<PixelStretchPercentBottomTag>(stretchPercent.w_);
+    filter->Setter<PixelStretchPercentTileModeTag>(tileMode);
+    return filter;
+}
+
 std::shared_ptr<RSNGShapeBase> RSNGFilterHelper::CreateNGSDFDistortOpShape(
     std::shared_ptr<VisualEffectPara> effectPara)
 {
@@ -679,6 +761,20 @@ std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGDynamicDimFilter(float
     auto filter = std::static_pointer_cast<RSNGDynamicDimFilter>(
         RSNGFilterBase::Create(RSNGEffectType::DYNAMIC_DIM));
     filter->Setter<DynamicDimValueTag>(value);
+    return filter;
+}
+
+std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGColorEffectFilter(const Drawing::ColorMatrix& matrix)
+{
+    auto filter = std::static_pointer_cast<RSNGColorMatrixFilter>(
+        RSNGFilterBase::Create(RSNGEffectType::COLOR_MATRIX_FILTER));
+    if (filter == nullptr) {
+        ROSEN_LOGE("RSNGFilterHelper::CreateNGColorEffectFilter create filter failed");
+        return nullptr;
+    }
+    scalar array[Drawing::ColorMatrix::MATRIX_SIZE] = { 0 };
+    matrix.GetArray(array);
+    filter->Setter<ColorMatrixMatrixTag>(std::vector<float>(array, array + Drawing::ColorMatrix::MATRIX_SIZE));
     return filter;
 }
 } // namespace Rosen

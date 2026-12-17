@@ -19,6 +19,9 @@
 #include <cstdint>
 #include <securec.h>
 
+#include "common/rs_common_def.h"
+#include "pipeline/rs_node_map.h"
+#include "transaction/rs_transaction_proxy.h"
 #include "ui/rs_display_node.h"
 
 namespace OHOS {
@@ -27,6 +30,21 @@ namespace {
 const uint8_t* DATA = nullptr;
 size_t g_size = 0;
 size_t g_pos;
+
+void FlushCommands()
+{
+    auto proxy = RSTransactionProxy::GetInstance();
+    if (proxy != nullptr) {
+        proxy->FlushImplicitTransaction();
+    }
+}
+
+void UnregisterNode(const RSDisplayNode::SharedPtr& node)
+{
+    if (node != nullptr) {
+        RSNodeMap::MutableInstance().UnregisterNode(node->GetId());
+    }
+}
 
 /*
  * describe: get data from outside untrusted data(DATA) which size is according to sizeof(T)
@@ -46,6 +64,26 @@ T GetData()
     }
     g_pos += objectSize;
     return object;
+}
+
+RSWindowRecordConfig GetWindowRecordConfigFromData()
+{
+    RSWindowRecordConfig recordConfig;
+    // Map one byte onto every declared fit without casting arbitrary enum values.
+    const uint8_t renderFitBits = GetData<uint8_t>();
+    constexpr uint8_t fitCount = static_cast<uint8_t>(WindowRecordFit::STRETCH) + 1;
+    recordConfig.renderFit = static_cast<WindowRecordFit>(renderFitBits % fitCount);
+    // Bounded id count; includes the over-cap MAX_WINDOW_RECORD_SURFACE_NUM + 1 value.
+    size_t idCount = GetData<uint16_t>() % (MAX_WINDOW_RECORD_SURFACE_NUM + 2);
+    for (size_t i = 0; i < idCount; ++i) {
+        recordConfig.surfaceNodeIds.push_back(GetData<NodeId>());
+    }
+    // The second (non-bbox) list is bounded by the same per-list cap.
+    size_t nonBboxIdCount = GetData<uint16_t>() % (MAX_WINDOW_RECORD_SURFACE_NUM + 2);
+    for (size_t i = 0; i < nonBboxIdCount; ++i) {
+        recordConfig.nonBboxSurfaceNodeIds.push_back(GetData<NodeId>());
+    }
+    return recordConfig;
 }
 
 inline RSDisplayNodeConfig GetRSDisplayNodeConfigFromData()
@@ -69,6 +107,7 @@ bool Init(const uint8_t* data, size_t size)
         return false;
     }
 
+    FlushCommands();
     DATA = data;
     g_size = size;
     g_pos = 0;
@@ -83,6 +122,8 @@ bool DoCreate()
     if (!displayNode) {
         return false;
     }
+    UnregisterNode(displayNode);
+    FlushCommands();
     return true;
 }
 
@@ -96,6 +137,8 @@ bool DoMarshalling()
     }
     Parcel parcel;
     displayNode->Marshalling(parcel);
+    UnregisterNode(displayNode);
+    FlushCommands();
     return true;
 }
 
@@ -111,7 +154,10 @@ bool DoUnmarshalling()
     parcel.WriteUint64(GetData<uint64_t>());
     parcel.WriteUint64(GetData<uint64_t>());
     parcel.WriteUint8(GetData<uint8_t>());
-    displayNode->Unmarshalling(parcel);
+    auto unmarshalledNode = displayNode->Unmarshalling(parcel);
+    UnregisterNode(unmarshalledNode);
+    UnregisterNode(displayNode);
+    FlushCommands();
     return true;
 }
 
@@ -125,6 +171,8 @@ bool DoSetScreenId()
     }
     uint64_t screenId = GetData<uint64_t>();
     displayNode->SetScreenId(screenId);
+    UnregisterNode(displayNode);
+    FlushCommands();
     return true;
 }
 
@@ -138,6 +186,8 @@ bool DoSetSecurityDisplay()
     }
     bool isSecurityDisplay = GetData<bool>();
     displayNode->SetSecurityDisplay(isSecurityDisplay);
+    UnregisterNode(displayNode);
+    FlushCommands();
     return true;
 }
 
@@ -151,6 +201,8 @@ bool DoSetScreenRotation()
     }
     uint32_t rotation = GetData<uint32_t>();
     displayNode->SetScreenRotation(rotation);
+    UnregisterNode(displayNode);
+    FlushCommands();
     return true;
 }
 
@@ -164,6 +216,8 @@ bool DoSetDisplayMode()
     }
     RSDisplayNodeConfig config2 = GetRSDisplayNodeConfigFromData();
     displayNode->SetDisplayNodeConfig(config2);
+    UnregisterNode(displayNode);
+    FlushCommands();
     return true;
 }
 
@@ -177,20 +231,8 @@ bool DoSetBootAnimation()
     }
     bool isBootAnimation = GetData<bool>();
     displayNode->SetBootAnimation(isBootAnimation);
-    return true;
-}
-
-bool DoCreateNode()
-{
-    // test
-    RSDisplayNodeConfig config;
-    RSDisplayNode::SharedPtr displayNode = RSDisplayNode::Create(config);
-    if (!displayNode) {
-        return false;
-    }
-    RSDisplayNodeConfig config2;
-    NodeId nodeId = GetData<NodeId>();
-    displayNode->CreateDisplayNode(config2, nodeId);
+    UnregisterNode(displayNode);
+    FlushCommands();
     return true;
 }
 
@@ -204,7 +246,23 @@ bool DoSetVirtualScreenMuteStatus()
     }
     bool muteStatus = GetData<bool>();
     displayNode->SetVirtualScreenMuteStatus(muteStatus);
-    
+
+    UnregisterNode(displayNode);
+    FlushCommands();
+    return true;
+}
+
+bool DoSetWindowRecordConfig()
+{
+    RSDisplayNodeConfig config;
+    RSDisplayNode::SharedPtr displayNode = RSDisplayNode::Create(config);
+    if (!displayNode) {
+        return false;
+    }
+    RSWindowRecordConfig recordConfig = GetWindowRecordConfigFromData();
+    displayNode->SetWindowRecordConfig(recordConfig);
+    UnregisterNode(displayNode);
+    FlushCommands();
     return true;
 }
 } // namespace Rosen
@@ -226,7 +284,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     OHOS::Rosen::DoSetScreenRotation();
     OHOS::Rosen::DoSetDisplayMode();
     OHOS::Rosen::DoSetBootAnimation();
-    OHOS::Rosen::DoCreateNode();
     OHOS::Rosen::DoSetVirtualScreenMuteStatus();
+    OHOS::Rosen::DoSetWindowRecordConfig();
     return 0;
 }

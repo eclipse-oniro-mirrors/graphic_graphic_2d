@@ -52,6 +52,29 @@
 #include "pipeline/rs_screen_render_node.h"
 #include "pipeline/rs_logical_display_render_node.h"
 #include "transaction/rs_ashmem_helper.h"
+#include "utils/sealed_memfd.h"
+
+#include "parameters.h"
+
+#ifndef TRACE3D_CORE_API_NO_NAMESPACE
+#define TRACE3D_CORE_API_NO_NAMESPACE
+#endif
+
+#define TRACE3D_CORE_API_INIT() Trace3DCoreInitRS()
+#include "trace3d/api_core/trace3d_api_core.h"
+
+const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS()
+{
+    static const TRACE3D_CORE_API_TABLE *apiTablePtr = nullptr;
+    static std::once_flag initFlag;
+    std::call_once(initFlag, []() {
+        if (OHOS::system::GetParameter(TRACE3D_PROFILER_ENABLED_PARAM, "0") == "1" ||
+            OHOS::system::GetParameter(TRACE3D_PROFILER_ENABLED_PARAM_PERSIST, "0") == "1") {
+            apiTablePtr = TRACE3D_CoreInitImpl();
+        }
+    });
+    return apiTablePtr;
+}
 
 namespace OHOS::Rosen {
 std::atomic_bool RSProfiler::recordAbortRequested_ = false;
@@ -97,6 +120,9 @@ static std::atomic<bool> g_marshalFirstFrameThread = false;
 
 static std::atomic<uint64_t> g_counterParseTransactionDataStart = 0;
 static std::atomic<uint64_t> g_counterParseTransactionDataEnd = 0;
+
+static std::atomic<bool> g_isGPUMeasureMode = false;
+static std::atomic<bool> g_isTrace3DProfilerEnabled = false;
 
 constexpr size_t GetParcelMaxCapacity()
 {
@@ -214,6 +240,42 @@ bool RSProfiler::IsWriteEmulationMode()
 bool RSProfiler::IsSavingMode()
 {
     return GetMode() == Mode::SAVING;
+}
+
+bool RSProfiler::IsGPUMeasureMode()
+{
+    return g_isGPUMeasureMode;
+}
+
+bool RSProfiler::IsTrace3DProfilerEnabled()
+{
+    static std::once_flag initFlag;
+    std::call_once(initFlag, []() {
+        if (OHOS::system::GetParameter(TRACE3D_PROFILER_ENABLED_PARAM, "0") == "1" ||
+            OHOS::system::GetParameter(TRACE3D_PROFILER_ENABLED_PARAM_PERSIST, "0") == "1") {
+            g_isTrace3DProfilerEnabled = true;
+        }
+    });
+    return g_isTrace3DProfilerEnabled;
+}
+
+const TRACE3D_CORE_API_TABLE* RSProfiler::GetTrace3DApi()
+{
+    return TRACE3D_CORE_API_INIT();
+}
+
+uint32_t RSProfiler::GetPatchedWatchdogTime(uint32_t watchdogTime)
+{
+    constexpr uint32_t TRACE3D_WATCHDOG_MAGNIFIER = 3;
+    if (IsTrace3DProfilerEnabled()) {
+        watchdogTime *= TRACE3D_WATCHDOG_MAGNIFIER;
+    }
+    return watchdogTime;
+}
+
+void RSProfiler::SetGPUMeasureMode(bool mode)
+{
+    g_isGPUMeasureMode = mode;
 }
 
 void RSProfiler::AddLightBlursMetrics(uint32_t areaBlurs)
@@ -1654,8 +1716,9 @@ void CacheSharedTypeface(uint64_t id, const Drawing::SharedTypeface& typeface)
         IsTypefaceVariation(typeface)) {
         return;
     }
-
-    const auto data = ::mmap(nullptr, typeface.size_, PROT_READ, MAP_SHARED, typeface.fd_, 0);
+    // fd_ is a sealed memfd (O_RDWR): a MAP_SHARED read-only mapping is rejected with
+    // EPERM after F_SEAL_WRITE, so map privately over the same page-cache pages.
+    const auto data = ::mmap(nullptr, typeface.size_, PROT_READ, MAP_PRIVATE, typeface.fd_, 0);
     if (data && (data != MAP_FAILED)) { // NOLINT
         CacheAshmemData(id, reinterpret_cast<const uint8_t*>(data), typeface.size_);
         ::munmap(data, typeface.size_);
@@ -1671,38 +1734,38 @@ bool FetchSharedTypeface(uint64_t id, Drawing::SharedTypeface& typeface)
         return false;
     }
 
-    const auto file = AshmemCreate("HRPSharedTypeface", typeface.size_);
-    if ((file == INVALID_FD) || (AshmemSetProt(file, PROT_READ | PROT_WRITE) != EOK)) {
-        ::close(file);
-        HRPE("FetchSharedTypeface: Cannot create typeface file");
-        return false;
-    }
-
+    // Variation placeholder: receiver clones the cached base typeface and never
+    // reads fd_ content, so an empty region is enough to satisfy the fd slot.
     if (IsTypefaceVariation(typeface)) {
+        const auto file = AshmemCreate("HRPSharedTypeface", typeface.size_);
+        if ((file == INVALID_FD) || (AshmemSetProt(file, PROT_READ | PROT_WRITE) != EOK)) {
+            ::close(file);
+            HRPE("FetchSharedTypeface: Cannot create typeface file");
+            return false;
+        }
         typeface.fd_ = file;
         return true;
     }
 
     const auto cached = GetCachedAshmemData(id, typeface.size_);
     if (!cached) {
-        ::close(file);
         HRPE("FetchSharedTypeface: Cannot get cached data");
         return false;
     }
 
-    const auto data = ::mmap(nullptr, typeface.size_, PROT_WRITE, MAP_SHARED, file, 0);
-    if (data && (data != MAP_FAILED)) { // NOLINT
-        if (::memcpy_s(data, typeface.size_, cached, typeface.size_) == EOK) {
-            ::munmap(data, typeface.size_);
-            typeface.fd_ = file;
-            return true;
-        }
-        ::munmap(data, typeface.size_);
+    // Replay data must be rebuilt as a sealed memfd: unsealed fds are rejected
+    // by the fail-closed F_GET_SEALS check in Typeface::MakeFromAshmem.
+    auto* pm = Drawing::MakeSealedMemfdFromData(cached, typeface.size_);
+    if (pm == nullptr) {
+        HRPE("FetchSharedTypeface: Cannot create sealed memfd");
+        return false;
     }
-
-    ::close(file);
-    HRPE("FetchSharedTypeface: Copy failed");
-    return false;
+    ::munmap(pm->addr, pm->len);
+    pm->addr = nullptr; // cleared so ReleaseSealedMemfdMapping does not munmap it again
+    typeface.fd_ = pm->fd;
+    pm->fd = -1; // ownership transferred to typeface.fd_
+    Drawing::ReleaseSealedMemfdMapping(nullptr, pm);
+    return true;
 }
 
 void RSProfiler::WriteSharedTypeface(Parcel& parcel, const Drawing::SharedTypeface& typeface)

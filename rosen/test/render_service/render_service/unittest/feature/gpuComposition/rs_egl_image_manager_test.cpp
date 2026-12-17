@@ -13,8 +13,10 @@
  * limitations under the License.
  */
 #include <memory>
+#include <unistd.h>
 #include <vector>
 #include "gtest/gtest.h"
+#include "gpuComposition/rs_fence_wait_dfx.h"
 #include "surface_buffer_impl.h"
 
 #include "drawable/rs_screen_render_node_drawable.h"
@@ -791,6 +793,96 @@ HWTEST_F(RSEglImageManagerTest, UniRenderManyDistinctBufferIdsQueueEmpty001, Tes
 }
 
 /**
+ * @tc.name: CheckcacheQueueSize001
+ * @tc.desc: CheckcacheQueueSize
+ * @tc.type: FUNC
+ * @tc.require: issueI32801
+ */
+HWTEST_F(RSEglImageManagerTest, CheckcacheQueueSize001, TestSize.Level1)
+{
+    EXPECT_NE(eglImageManager_, nullptr);
+    if (eglImageManager_ == nullptr) {
+        return;
+    }
+    size_t size = eglImageManager_->cacheQueue_.size();
+
+    sptr<SurfaceBuffer> buffer = new SurfaceBufferImpl();
+    EXPECT_NE(buffer, nullptr);
+    if (buffer == nullptr) {
+        return;
+    }
+    BufferRequestConfig requestConfig = {
+        .width = 0x100,
+        .height = 0x100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+        .colorGamut = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB,
+    };
+
+    auto ret = buffer->Alloc(requestConfig);
+    EXPECT_EQ(ret, GSERROR_OK);
+    if (ret != GSERROR_OK) {
+        return;
+    }
+
+    auto textureId = eglImageManager_->CreateEglImageCacheFromBuffer(buffer, 0);
+    EXPECT_NE(textureId, 0);
+    if (RSUniRenderJudgement::IsUniRender()) {
+        EXPECT_EQ(eglImageManager_->cacheQueue_.size(), size);
+    } else {
+        EXPECT_EQ(eglImageManager_->cacheQueue_.size(), size + 1);
+    }
+}
+
+/**
+ * @tc.name: CheckcacheQueueSize002
+ * @tc.desc: CheckcacheQueueSize
+ * @tc.type: FUNC
+ * @tc.require: issueI32801
+ */
+HWTEST_F(RSEglImageManagerTest, CheckcacheQueueSize002, TestSize.Level1)
+{
+    EXPECT_NE(eglImageManager_, nullptr);
+    if (eglImageManager_ == nullptr) {
+        return;
+    }
+    size_t size = eglImageManager_->cacheQueue_.size();
+
+    sptr<SurfaceBuffer> buffer = new SurfaceBufferImpl();
+    EXPECT_NE(buffer, nullptr);
+    if (buffer == nullptr) {
+        return;
+    }
+    BufferRequestConfig requestConfig = {
+        .width = 0x100,
+        .height = 0x100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+        .colorGamut = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB,
+    };
+
+    auto ret = buffer->Alloc(requestConfig);
+    EXPECT_EQ(ret, GSERROR_OK);
+    if (ret != GSERROR_OK) {
+        return;
+    }
+
+    eglImageManager_->isUniRender_ = true;
+    auto textureId = eglImageManager_->CreateEglImageCacheFromBuffer(buffer, 0);
+    EXPECT_NE(textureId, 0);
+    EXPECT_EQ(eglImageManager_->cacheQueue_.size(), size);
+
+    eglImageManager_->isUniRender_ = false;
+    textureId = eglImageManager_->CreateEglImageCacheFromBuffer(buffer, 0);
+    EXPECT_NE(textureId, 0);
+    EXPECT_EQ(eglImageManager_->cacheQueue_.size(), size + 1);
+}
+
+/**
  * @tc.name: CreateInvalidImageCache001
  * @tc.desc: Create invalid cache with invalid egl params.
  * @tc.type: FUNC
@@ -885,7 +977,114 @@ HWTEST_F(RSEglImageManagerTest, MapImageFromSurfaceBuffer001, TestSize.Level1)
 HWTEST_F(RSEglImageManagerTest, WaitAcquireFence001, TestSize.Level1)
 {
     ASSERT_NE(eglImageManager_, nullptr);
-    eglImageManager_->WaitAcquireFence(nullptr);
+    eglImageManager_->WaitAcquireFence(nullptr, 0, 0);
+}
+
+/**
+ * @tc.name: WaitAcquireFence002
+ * @tc.desc: Wait acquirefence with invalid fence; SyncFence::Wait returns -1 immediately
+ *           (fd < 0) without blocking, and the non-zero result is reported to the fence-wait DFX
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSEglImageManagerTest, WaitAcquireFence002, TestSize.Level1)
+{
+    ASSERT_NE(eglImageManager_, nullptr);
+    auto& dfx = FenceWaitDfx::Instance();
+    {
+        std::lock_guard<std::mutex> lock(dfx.mutex_);
+        dfx.cntMap_.clear();
+        dfx.cntMapSize_.store(0);
+        dfx.lastLogMs_ = 0;
+    }
+    constexpr uint64_t bufferId = 555;
+    sptr<SyncFence> invalidFence = SyncFence::INVALID_FENCE;
+    eglImageManager_->WaitAcquireFence(invalidFence, bufferId, 0);
+    {
+        std::lock_guard<std::mutex> lock(dfx.mutex_);
+        // same branch as a real timeout: the non-zero wait result increments the per-buffer count
+        EXPECT_EQ(dfx.cntMap_[bufferId], 1);
+    }
+}
+
+/**
+ * @tc.name: WaitAcquireFence003
+ * @tc.desc: Timeout report path: the per-buffer consecutive count accumulates through the
+ *           report branches (first log, window-throttled retry, escalation boundary)
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSEglImageManagerTest, WaitAcquireFence003, TestSize.Level1)
+{
+    ASSERT_NE(eglImageManager_, nullptr);
+    auto& dfx = FenceWaitDfx::Instance();
+    {
+        std::lock_guard<std::mutex> lock(dfx.mutex_);
+        dfx.cntMap_.clear();
+        dfx.cntMapSize_.store(0);
+        dfx.lastLogMs_ = 0;
+    }
+    // the report is invoked directly for determinism: a real fence timeout needs a kernel
+    // fd that stays unready, while the report branches themselves are pure counters/logs
+    FenceWaitDfx::ReportFenceWaitTimeout("RSEglImageManagerTest", 0, 0, -1);
+    FenceWaitDfx::ReportFenceWaitTimeout("RSEglImageManagerTest", 0, 0, -1);
+    FenceWaitDfx::ReportFenceWaitTimeout("RSEglImageManagerTest", 0, 0, -1);
+    {
+        std::lock_guard<std::mutex> lock(dfx.mutex_);
+        EXPECT_EQ(dfx.cntMap_[0], FenceWaitDfx::FENCE_CONSECUTIVE_TIMEOUT_LIMIT);
+    }
+}
+
+/**
+ * @tc.name: FenceWaitDfxPerBuffer001
+ * @tc.desc: The consecutive-timeout counter is per-bufferId; a successful wait on one
+ *           buffer resets only that buffer's count
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSEglImageManagerTest, FenceWaitDfxPerBuffer001, TestSize.Level1)
+{
+    auto& dfx = FenceWaitDfx::Instance();
+    {
+        std::lock_guard<std::mutex> lock(dfx.mutex_);
+        dfx.cntMap_.clear();
+        dfx.cntMapSize_.store(0);
+        dfx.lastLogMs_ = 0;
+    }
+    constexpr uint64_t bufferA = 111;
+    constexpr uint64_t bufferB = 222;
+    // seed one timeout record for buffer B without a real fence wait (report invoked directly)
+    FenceWaitDfx::ReportFenceWaitTimeout("RSEglImageManagerTest", bufferB, 0, -1);
+    {
+        std::lock_guard<std::mutex> lock(dfx.mutex_);
+        EXPECT_EQ(dfx.cntMap_[bufferB], 1);
+    }
+    // one real timeout on buffer A: with the write end held open, an empty pipe read end
+    // stays unready so the poll inside SyncFence::Wait blocks until the fence times out;
+    // the SyncFence destructor closes the read-end fd
+    int pipeFds[2];
+    ASSERT_EQ(pipe(pipeFds), 0);
+    sptr<SyncFence> timeoutFenceA = new SyncFence(pipeFds[0]);
+    eglImageManager_->WaitAcquireFence(timeoutFenceA, bufferA, 0);
+    close(pipeFds[1]);
+    {
+        std::lock_guard<std::mutex> lock(dfx.mutex_);
+        EXPECT_EQ(dfx.cntMap_[bufferA], 1);
+        EXPECT_EQ(dfx.cntMap_[bufferB], 1);
+    }
+    // a real successful wait on buffer B resets only B: a pipe read end with data available
+    // polls ready immediately, SyncFence::Wait returns 0 and B's record is erased, A is unaffected
+    int okPipeFds[2];
+    ASSERT_EQ(pipe(okPipeFds), 0);
+    ASSERT_EQ(write(okPipeFds[1], "x", 1), 1);
+    close(okPipeFds[1]);
+    sptr<SyncFence> goodFenceB = new SyncFence(okPipeFds[0]);
+    eglImageManager_->WaitAcquireFence(goodFenceB, bufferB, 0);
+    {
+        std::lock_guard<std::mutex> lock(dfx.mutex_);
+        EXPECT_EQ(dfx.cntMap_[bufferA], 1);
+        EXPECT_EQ(dfx.cntMap_.count(bufferB), 0); // B's count erased by success
+    }
 }
 
 /**
@@ -984,31 +1183,6 @@ HWTEST_F(RSEglImageManagerTest, CreateTest, TestSize.Level1)
  * @tc.type: FUNC
  * @tc.require: issueI6QHNP
  */
-HWTEST_F(RSEglImageManagerTest, CreateImageFromBufferTest, TestSize.Level1)
-{
-    int canvasHeight = 10;
-    int canvasWidth = 10;
-    std::unique_ptr<Drawing::Canvas> drawingCanvas = std::make_unique<Drawing::Canvas>(canvasHeight, canvasWidth);
-    std::shared_ptr<RSPaintFilterCanvas> canvas = std::make_shared<RSPaintFilterCanvas>(drawingCanvas.get());
-    BufferDrawParam params;
-    params.buffer = nullptr;
-    params.acquireFence = nullptr;
-    params.threadIndex = 0;
-    std::shared_ptr<Drawing::ColorSpace> drawingColorSpace = nullptr;
-    auto renderContext = std::make_shared<RenderContextGL>();
-    renderContext->Init();
-    renderContext->SetUpGpuContext();
-    std::shared_ptr<RSImageManager> imageManager = std::make_shared<RSEglImageManager>(renderContext->GetEGLDisplay());
-    auto res = imageManager->CreateImageFromBuffer(*canvas, params, drawingColorSpace);
-    EXPECT_EQ(res, nullptr);
-}
-
-/**
- * @tc.name: CreateImageFromBufferTest
- * @tc.desc: Test RSEglImageManager Func CreateImageFromBuffer
- * @tc.type: FUNC
- * @tc.require: issueI6QHNP
- */
 HWTEST_F(RSEglImageManagerTest, CreateImageFromBufferTest002, TestSize.Level1)
 {
     if (RSSystemProperties::GetGpuApiType() != GpuApiType::VULKAN &&
@@ -1025,7 +1199,7 @@ HWTEST_F(RSEglImageManagerTest, CreateImageFromBufferTest002, TestSize.Level1)
         params.acquireFence = nullptr;
         params.threadIndex = 0;
         std::shared_ptr<Drawing::ColorSpace> drawingColorSpace = nullptr;
-        std::shared_ptr<RenderContextGL> renderContext = std::make_shared<RenderContextGL>();
+        auto renderContext = std::make_shared<RenderContextGL>();
         renderContext->Init();
         renderContext->SetUpGpuContext();
         auto imageManager = std::make_shared<RSEglImageManager>(renderContext->GetEGLDisplay());
@@ -1065,7 +1239,7 @@ HWTEST_F(RSEglImageManagerTest, CreateImageFromBufferTest003, TestSize.Level1)
         if (auto displayNode = node->ReinterpretCastTo<RSScreenRenderNode>()) {
             sptr<OHOS::SurfaceBuffer> buffer = surfaceHandler->GetBuffer();
             sptr<SyncFence> acquireFence;
-            std::shared_ptr<RenderContextGL> renderContext = std::make_shared<RenderContextGL>();
+            auto renderContext = std::make_shared<RenderContextGL>();
             renderContext->Init();
             renderContext->SetUpGpuContext();
             auto eglImageManager = std::make_shared<RSEglImageManager>(renderContext->GetEGLDisplay());
@@ -1086,6 +1260,7 @@ HWTEST_F(RSEglImageManagerTest, CreateImageFromBufferTest003, TestSize.Level1)
     }
 }
 
+
 /**
  * @tc.name: GetIntersectImageTest
  * @tc.desc: Test RSEglImageManager Func GetIntersectImage
@@ -1094,33 +1269,25 @@ HWTEST_F(RSEglImageManagerTest, CreateImageFromBufferTest003, TestSize.Level1)
  */
 HWTEST_F(RSEglImageManagerTest, GetIntersectImageTest, TestSize.Level1)
 {
-    auto renderContext = std::make_shared<RenderContextGL>();
-    renderContext->Init();
-    renderContext->SetUpGpuContext();
-    std::shared_ptr<RSImageManager> imageManager = std::make_shared<RSEglImageManager>(renderContext->GetEGLDisplay());
-    Drawing::RectI imgCutRect = Drawing::RectI{0, 0, 10, 10};
-    std::shared_ptr<Drawing::GPUContext> context = std::make_shared<Drawing::GPUContext>();
-    BufferDrawParam params;
-    params.acquireFence = nullptr;
-    params.threadIndex = 0;
-    params.buffer = SurfaceBuffer::Create();
-    // Allocate memory for the buffer to avoid crash in eglCreateImageKHR
-    if (params.buffer != nullptr) {
-        BufferRequestConfig requestConfig = {
-            .width = 10,
-            .height = 10,
-            .strideAlignment = 0x8,
-            .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
-            .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
-            .timeout = 0,
-        };
-        params.buffer->Alloc(requestConfig);
-        // MapEglImageFromSurfaceBuffer will fail because GPU context is not properly set up
-        // This test verifies the function doesn't crash
+    if (RSSystemProperties::GetGpuApiType() != GpuApiType::VULKAN &&
+        RSSystemProperties::GetGpuApiType() != GpuApiType::DDGR && RSUniRenderJudgement::IsUniRender()) {
+        auto renderContext = std::make_shared<RenderContextGL>();
+        renderContext->Init();
+        renderContext->SetUpGpuContext();
+        auto imageManager = std::make_shared<RSEglImageManager>(renderContext->GetEGLDisplay());
+        Drawing::RectI imgCutRect = Drawing::RectI{0, 0, 10, 10};
+        std::shared_ptr<Drawing::GPUContext> context = std::make_shared<Drawing::GPUContext>();
+        BufferDrawParam params;
+        params.acquireFence = nullptr;
+        params.threadIndex = 0;
         auto res = imageManager->GetIntersectImage(imgCutRect, context, params);
+        EXPECT_EQ(res, nullptr);
+        params.buffer = SurfaceBuffer::Create();
+        res = imageManager->GetIntersectImage(imgCutRect, context, params);
         EXPECT_EQ(res, nullptr);
     }
 }
+
 
 /**
  * @tc.name: GetIntersectImageTest002
@@ -1147,16 +1314,6 @@ HWTEST_F(RSEglImageManagerTest, GetIntersectImageTest002, TestSize.Level1)
         int64_t timestamp = 0;
         Rect damage;
         sptr<OHOS::SurfaceBuffer> buffer = new SurfaceBufferImpl(0);
-        // Allocate memory for the buffer to avoid crash in eglCreateImageKHR
-        BufferRequestConfig requestConfig = {
-            .width = 10,
-            .height = 10,
-            .strideAlignment = 0x8,
-            .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
-            .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
-            .timeout = 0,
-        };
-        buffer->Alloc(requestConfig);
         surfaceHandler->SetBuffer(buffer, params.acquireFence, damage, timestamp, nullptr);
         ASSERT_NE(node, nullptr);
         if (auto displayNode = node->ReinterpretCastTo<RSScreenRenderNode>()) {

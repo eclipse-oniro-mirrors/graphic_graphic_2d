@@ -16,25 +16,23 @@
 #include <gtest/gtest.h>
 #include <parameters.h>
 
-#include "common/rs_occlusion_region.h"
-#include "common/rs_rect.h"
-#include "hpae_base/rs_hpae_base_data.h"
-#include "hpae_base/rs_hpae_filter_cache_manager.h"
-#include "render/rs_drawing_filter.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "platform/common/rs_system_properties.h"
 #include "feature/filter_cache_manager/rs_filter_cache_memory_controller.h"
-#include "effect/rs_render_filter_base.h"
+#include "hpae_base/rs_hpae_filter_cache_backend.h"
 #include "ge_cache_provider.h"
 #include "ge_visual_effect_container.h"
+#include "hpae_base/rs_hpae_base_data.h"
+#include "hpae_base/rs_hpae_filter_cache_manager.h"
+#include "effect/rs_render_filter_base.h"
+#include "render/rs_drawing_filter.h"
 #include "render/rs_filter.h"
 #include "render/rs_high_performance_visual_engine.h"
 #include "render/rs_render_aibar_filter.h"
-#include "render/rs_render_kawase_blur_filter.h"
 #include "skia_adapter/skia_surface.h"
 #include "skia_canvas.h"
 #include "skia_surface.h"
-#include "utils/rect.h"
-#include "utils/region.h"
+#include "filter_cache_test_base.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -49,18 +47,80 @@ public:
     bool Store(const IGECache& cache) override { return true; }
 };
 
-class RSFilterCacheManagerTest : public testing::Test {
+// Controllable IFilterCacheBackend used to drive both the success (0) and
+// failure (non-zero) branches of RSFilterCacheManager::DrawFilterUsingHpae.
+class MockFilterCacheBackend : public IFilterCacheBackend {
 public:
-    static void SetUpTestCase();
-    static void TearDownTestCase();
+    int DrawFilter(RSPaintFilterCanvas& canvas, const std::shared_ptr<RSFilter>& filter,
+        bool shouldClearFilteredCache) override
+    {
+        drawFilterCalled_ = true;
+        return drawFilterResult_;
+    }
 
+    void ResetFilterCache(std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedSnapshot,
+        std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedFilteredSnapshot,
+        RectI snapshotRegion) override
+    {
+        resetCalled_ = true;
+        cachedSnapshot_ = std::move(cachedSnapshot);
+        cachedFilteredSnapshot_ = std::move(cachedFilteredSnapshot);
+        snapshotRegion_ = snapshotRegion;
+    }
+
+    void InvalidateFilterCache(FilterClearType clearType) override
+    {
+        invalidateCalled_ = true;
+    }
+
+    std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> GetCachedSnapshot() const override
+    {
+        return cachedSnapshot_;
+    }
+
+    std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> GetCachedFilteredSnapshot() const override
+    {
+        return cachedFilteredSnapshot_;
+    }
+
+    RectI GetSnapshotRegion() const override
+    {
+        return snapshotRegion_;
+    }
+
+    bool BlurContentChanged() const override
+    {
+        return blurContentChanged_;
+    }
+
+    bool UseCacheImage() const override
+    {
+        return useCacheImage_;
+    }
+
+    int drawFilterResult_ = 0;
+    bool drawFilterCalled_ = false;
+    bool resetCalled_ = false;
+    bool invalidateCalled_ = false;
+    bool blurContentChanged_ = false;
+    bool useCacheImage_ = false;
+    std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedSnapshot_ = nullptr;
+    std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> cachedFilteredSnapshot_ = nullptr;
+    RectI snapshotRegion_;
+};
+
+// ── RSFilterCacheManagerTest ──────────────────────────────────────────────────────
+// Exercises the render-phase RSFilterCacheManager API (DrawFilter, snapshots, cache
+// invalidation, static config, and the new sync entry points).
+class RSFilterCacheManagerTest : public FilterCacheTestBase {
+public:
     static void BuildCache(std::shared_ptr<RSFilterCacheManager> manager)
     {
         if (manager == nullptr) {
             return;
         }
 
-        manager->lastCacheType_ = FilterCacheType::SNAPSHOT;
+        manager->storeFeedback_.lastCacheType = FilterCacheType::SNAPSHOT;
         manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
         manager->cachedFilteredSnapshot_ = nullptr;
     }
@@ -71,63 +131,11 @@ public:
             return;
         }
 
-        manager->lastCacheType_ = FilterCacheType::FILTERED_SNAPSHOT;
+        manager->storeFeedback_.lastCacheType = FilterCacheType::FILTERED_SNAPSHOT;
         manager->cachedSnapshot_ = nullptr;
         manager->cachedFilteredSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
     }
-
-    void SetUp() override;
-    void TearDown() override;
-
-    static const uint32_t NUM_10 = 10;
-    static const uint32_t NUM_20 = 20;
-    static const uint32_t NUM_40 = 40;
-    static const uint32_t NUM_50 = 50;
-
-    std::shared_ptr<RSDrawingFilter> cannotSkipFrameFilter_ = nullptr;
-    std::shared_ptr<RSDrawingFilter> canSkipFrameFilter1_ = nullptr;
-    std::shared_ptr<RSDrawingFilter> canSkipFrameFilter2_ = nullptr;
-    std::shared_ptr<RSDrawingFilter> aibarFilter_ = nullptr;
-    Occlusion::Region drawnRegion_;
 };
-
-void RSFilterCacheManagerTest::SetUpTestCase() {}
-
-void RSFilterCacheManagerTest::TearDownTestCase() {}
-
-void RSFilterCacheManagerTest::SetUp()
-{
-    Occlusion::Region region1(Occlusion::Rect(0, 0, 500, 1000));
-    drawnRegion_.OrSelf(region1);
-    Occlusion::Region region2(Occlusion::Rect(1000, 0, 1500, 1000));
-    drawnRegion_.OrSelf(region2);
-    Occlusion::Region region3(Occlusion::Rect(500, 250, 999, 750));
-    drawnRegion_.OrSelf(region3);
-
-    cannotSkipFrameFilter_ = std::make_shared<RSDrawingFilter>(std::make_shared<RSRenderFilterParaBase>());
-    cannotSkipFrameFilter_->SetSkipFrame(false);
-    cannotSkipFrameFilter_->hash_ = NUM_10;
-
-    canSkipFrameFilter1_ = std::make_shared<RSDrawingFilter>(std::make_shared<RSRenderFilterParaBase>());
-    canSkipFrameFilter1_->SetSkipFrame(true);
-    canSkipFrameFilter1_->hash_ = NUM_20;
-
-    canSkipFrameFilter2_ = std::make_shared<RSDrawingFilter>(std::make_shared<RSRenderFilterParaBase>());
-    canSkipFrameFilter2_->SetSkipFrame(true);
-    canSkipFrameFilter2_->hash_ = NUM_40;
-
-    aibarFilter_ = std::make_shared<RSDrawingFilter>(std::make_shared<RSAIBarShaderFilter>());
-    cannotSkipFrameFilter_->SetSkipFrame(false);
-    aibarFilter_->hash_ = NUM_50;
-}
-
-void RSFilterCacheManagerTest::TearDown()
-{
-    cannotSkipFrameFilter_.reset();
-    canSkipFrameFilter1_.reset();
-    canSkipFrameFilter2_.reset();
-    aibarFilter_.reset();
-}
 
 /**
  * @tc.name: GetCacheStateTest
@@ -137,7 +145,7 @@ void RSFilterCacheManagerTest::TearDown()
  */
 HWTEST_F(RSFilterCacheManagerTest, GetCacheStateTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
+    auto manager = std::make_shared<RSFilterCacheManager>();
     Drawing::Bitmap bmp;
     Drawing::BitmapFormat format {Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_OPAQUE};
     bmp.Build(300, 300, format); // bitmap width and height
@@ -146,19 +154,19 @@ HWTEST_F(RSFilterCacheManagerTest, GetCacheStateTest, TestSize.Level1)
     image->BuildFromBitmap(bmp);
     Drawing::RectI cachedRectSize {0, 0, 300, 300};
     std::string ss1, ss2;
-    EXPECT_EQ(rsFilterCacheManager->GetCacheState(), "No valid cache found.");
-    rsFilterCacheManager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    rsFilterCacheManager->cachedSnapshot_->cachedImage_ = image;
-    rsFilterCacheManager->cachedSnapshot_->cachedRect_ = cachedRectSize;
+    EXPECT_EQ(manager->GetCacheState(), "No valid cache found.");
+    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    manager->cachedSnapshot_->cachedImage_ = image;
+    manager->cachedSnapshot_->cachedRect_ = cachedRectSize;
     ss1 += "Snapshot found in cache. Generating filtered image using cached data."
         " cachedRect: (0, 0, 300, 300), CacheImageWidth: 300, CacheImageHeight: 300, timestamp: 0";
-    EXPECT_EQ(rsFilterCacheManager->GetCacheState(), ss1);
-    rsFilterCacheManager->cachedFilteredSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    rsFilterCacheManager->cachedFilteredSnapshot_->cachedImage_ = image;
-    rsFilterCacheManager->cachedFilteredSnapshot_->cachedRect_ = cachedRectSize;
+    EXPECT_EQ(manager->GetCacheState(), ss1);
+    manager->cachedFilteredSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    manager->cachedFilteredSnapshot_->cachedImage_ = image;
+    manager->cachedFilteredSnapshot_->cachedRect_ = cachedRectSize;
     ss2 += "Filtered image found in cache. Reusing cached result."
         " cachedRect: (0, 0, 300, 300), CacheImageWidth: 300, CacheImageHeight: 300, timestamp: 0";
-    EXPECT_EQ(rsFilterCacheManager->GetCacheState(), ss2);
+    EXPECT_EQ(manager->GetCacheState(), ss2);
 }
 
 /**
@@ -169,10 +177,10 @@ HWTEST_F(RSFilterCacheManagerTest, GetCacheStateTest, TestSize.Level1)
  */
 HWTEST_F(RSFilterCacheManagerTest, CacheInfoTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    rsFilterCacheManager->cachedFilteredSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    rsFilterCacheManager->cachedFilteredSnapshot_->cachedImage_ = nullptr;
-    EXPECT_EQ(rsFilterCacheManager->cachedFilteredSnapshot_->GetInfo(), "No valid cacheImage found.");
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    manager->cachedFilteredSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    manager->cachedFilteredSnapshot_->cachedImage_ = nullptr;
+    EXPECT_EQ(manager->cachedFilteredSnapshot_->GetInfo(), "No valid cacheImage found.");
 }
 
 /**
@@ -183,19 +191,19 @@ HWTEST_F(RSFilterCacheManagerTest, CacheInfoTest, TestSize.Level1)
  */
 HWTEST_F(RSFilterCacheManagerTest, DrawFilterWithoutSnapshotTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
+    auto manager = std::make_shared<RSFilterCacheManager>();
     Drawing::Canvas canvas;
     RSPaintFilterCanvas filterCanvas(&canvas);
     auto shaderFilter = std::make_shared<RSRenderFilterParaBase>();
     auto filter = std::make_shared<RSDrawingFilter>(shaderFilter);
     Drawing::RectI dst;
-    EXPECT_EQ(rsFilterCacheManager->cachedSnapshot_, nullptr);
-    EXPECT_FALSE(rsFilterCacheManager->DrawFilterWithoutSnapshot(filterCanvas, filter, dst, true));
-    EXPECT_FALSE(rsFilterCacheManager->DrawFilterWithoutSnapshot(filterCanvas, filter, dst, false));
-    rsFilterCacheManager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    EXPECT_FALSE(rsFilterCacheManager->DrawFilterWithoutSnapshot(filterCanvas, filter, dst, true));
-    rsFilterCacheManager->cachedSnapshot_->cachedImage_ = std::make_shared<Drawing::Image>();
-    EXPECT_TRUE(rsFilterCacheManager->DrawFilterWithoutSnapshot(filterCanvas, filter, dst, true));
+    EXPECT_EQ(manager->cachedSnapshot_, nullptr);
+    EXPECT_FALSE(manager->DrawFilterWithoutSnapshot(filterCanvas, filter, dst, true));
+    EXPECT_FALSE(manager->DrawFilterWithoutSnapshot(filterCanvas, filter, dst, false));
+    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    EXPECT_FALSE(manager->DrawFilterWithoutSnapshot(filterCanvas, filter, dst, true));
+    manager->cachedSnapshot_->cachedImage_ = std::make_shared<Drawing::Image>();
+    EXPECT_TRUE(manager->DrawFilterWithoutSnapshot(filterCanvas, filter, dst, true));
 }
 
 /**
@@ -206,7 +214,7 @@ HWTEST_F(RSFilterCacheManagerTest, DrawFilterWithoutSnapshotTest, TestSize.Level
  */
 HWTEST_F(RSFilterCacheManagerTest, DrawFilterTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
+    auto manager = std::make_shared<RSFilterCacheManager>();
     Drawing::Canvas canvas;
     RSPaintFilterCanvas filterCanvas(&canvas);
     auto shaderFilter = std::make_shared<RSRenderFilterParaBase>();
@@ -215,9 +223,9 @@ HWTEST_F(RSFilterCacheManagerTest, DrawFilterTest, TestSize.Level1)
     // for test
     std::optional<Drawing::RectI> srcRect(Drawing::RectI { 0, 0, 100, 100 });
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 100, 100 });
-    rsFilterCacheManager->DrawFilter(filterCanvas, filter, 0, true, shouldClearFilteredCache, srcRect, dstRect);
+    manager->DrawFilter(filterCanvas, filter, 0, true, shouldClearFilteredCache, srcRect, dstRect);
     EXPECT_TRUE(filterCanvas.GetDeviceClipBounds().IsEmpty());
-    rsFilterCacheManager->DrawFilter(filterCanvas, filter, 10, true, shouldClearFilteredCache, srcRect, dstRect);
+    manager->DrawFilter(filterCanvas, filter, 10, true, shouldClearFilteredCache, srcRect, dstRect);
 }
 
 /**
@@ -228,7 +236,7 @@ HWTEST_F(RSFilterCacheManagerTest, DrawFilterTest, TestSize.Level1)
  */
 HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
+    auto manager = std::make_shared<RSFilterCacheManager>();
     Drawing::Canvas canvas;
     RSPaintFilterCanvas filterCanvas(&canvas);
     auto shaderFilter = std::make_shared<RSRenderFilterParaBase>();
@@ -237,12 +245,8 @@ HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataTest, TestSize.Level
     NodeId id = 1;
     std::optional<Drawing::RectI> srcRect(Drawing::RectI { 0, 0, 100, 100 });
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 100, 100 });
-    rsFilterCacheManager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
+    manager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
     EXPECT_TRUE(filterCanvas.GetDeviceClipBounds().IsEmpty());
-
-    // test for HveFilter
-    HveFilter::GetHveFilter().PushHveFilterSurfaceNodeMapping(id, 1);
-    rsFilterCacheManager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
 }
 
 /**
@@ -253,17 +257,17 @@ HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataTest, TestSize.Level
  */
 HWTEST_F(RSFilterCacheManagerTest, TakeSnapshotTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
+    auto manager = std::make_shared<RSFilterCacheManager>();
     Drawing::Canvas canvas;
     RSPaintFilterCanvas filterCanvas(&canvas);
     auto shaderFilter = std::make_shared<RSRenderFilterParaBase>();
     auto filter = std::make_shared<RSDrawingFilter>(shaderFilter);
     // for test
     Drawing::RectI srcRect(0, 0, 100, 100);
-    rsFilterCacheManager->TakeSnapshot(filterCanvas, filter, srcRect);
+    manager->TakeSnapshot(filterCanvas, filter, srcRect);
     EXPECT_EQ(filterCanvas.GetSurface(), nullptr);
     filterCanvas.surface_ = new Drawing::Surface();
-    rsFilterCacheManager->TakeSnapshot(filterCanvas, filter, srcRect);
+    manager->TakeSnapshot(filterCanvas, filter, srcRect);
     EXPECT_NE(filterCanvas.GetSurface(), nullptr);
     SurfaceNodeInfo info;
     info.surfaceImage_ = std::make_shared<Drawing::Image>();
@@ -273,9 +277,9 @@ HWTEST_F(RSFilterCacheManagerTest, TakeSnapshotTest, TestSize.Level1)
     info.solidLayerColor_ = RgbPalette::Black();
     info.surfaceNodeId_ = 1;
     HveFilter::GetHveFilter().PushSurfaceNodeInfo(info);
-    rsFilterCacheManager->TakeSnapshot(filterCanvas, filter, srcRect);
+    manager->TakeSnapshot(filterCanvas, filter, srcRect);
     HveFilter::GetHveFilter().ClearSurfaceNodeInfo();
-    rsFilterCacheManager->TakeSnapshot(filterCanvas, filter, srcRect);
+    manager->TakeSnapshot(filterCanvas, filter, srcRect);
 }
 
 /**
@@ -310,6 +314,33 @@ HWTEST_F(RSFilterCacheManagerTest, GenerateFilteredSnapshotTest, TestSize.Level1
     manager->cachedSnapshot_->cachedImage_ = std::make_shared<Drawing::Image>();
     manager->GenerateFilteredSnapshot(canvas, filter, dstRect);
     EXPECT_TRUE(manager->cachedSnapshot_->cachedImage_ != nullptr);
+}
+
+/**
+ * @tc.name: GenerateFilteredSnapshotTest002
+ * @tc.desc: test results of GenerateFilteredSnapshot refractOut not zero
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterCacheManagerTest, GenerateFilteredSnapshotTest002, TestSize.Level1)
+{
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    Drawing::Canvas drawingCanvas;
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+    std::shared_ptr<Drawing::ImageFilter> imageFilter = std::make_shared<Drawing::ImageFilter>();
+    std::shared_ptr<RSDrawingFilter> filter = std::make_shared<RSDrawingFilter>(imageFilter, 0);
+    filter->visualEffectContainer_ = std::make_shared<Drawing::GEVisualEffectContainer>();
+    Drawing::RectI dstRect(0, 0, 10, 10);
+
+    const Drawing::ImageInfo info =
+        Drawing::ImageInfo {200, 200, Drawing::COLORTYPE_N32, Drawing::ALPHATYPE_OPAQUE};
+    auto surface = Drawing::Surface::MakeRaster(info);
+    canvas.surface_ = surface.get();
+
+    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    manager->cachedSnapshot_->cachedImage_ = std::make_shared<Drawing::Image>();
+
+    manager->GenerateFilteredSnapshot(canvas, filter, dstRect);
+    EXPECT_TRUE(manager->cachedFilteredSnapshot_ != nullptr);
 }
 
 /**
@@ -355,7 +386,7 @@ HWTEST_F(RSFilterCacheManagerTest, DrawCachedFilteredSnapshotTest, TestSize.Leve
     EXPECT_EQ(materialFilter->GetFilterType(), RSFilter::MATERIAL);
     manager->DrawCachedFilteredSnapshot(canvas, dstRect, materialFilter);
 
-    dstRect = Drawing::RectI { 0, 0, 50, 50 };
+    dstRect = Drawing::RectI(0, 0, 50, 50);
     EXPECT_FALSE(manager->CanDiscardCanvas(canvas, dstRect));
     manager->DrawCachedFilteredSnapshot(canvas, dstRect, nullptr);
 }
@@ -369,16 +400,20 @@ HWTEST_F(RSFilterCacheManagerTest, DrawCachedFilteredSnapshotTest, TestSize.Leve
 HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest, TestSize.Level1)
 {
     auto manager = std::make_shared<RSFilterCacheManager>();
-    manager->InvalidateFilterCache(FilterCacheType::BOTH);
+    manager->InvalidateFilterCache(FilterClearType::BOTH, "test");
     EXPECT_TRUE(manager->cachedFilteredSnapshot_ == nullptr);
 
-    manager->InvalidateFilterCache(FilterCacheType::SNAPSHOT);
+    manager->InvalidateFilterCache(FilterClearType::SNAPSHOT, "test");
     EXPECT_TRUE(manager->cachedFilteredSnapshot_ == nullptr);
 
-    manager->InvalidateFilterCache(FilterCacheType::FILTERED_SNAPSHOT);
+    manager->InvalidateFilterCache(FilterClearType::FILTERED_SNAPSHOT, "test");
     EXPECT_TRUE(manager->cachedFilteredSnapshot_ == nullptr);
 
-    manager->InvalidateFilterCache(FilterCacheType::NONE);
+    manager->backend_ = nullptr;
+    manager->InvalidateFilterCache(FilterClearType::BOTH, "test");
+    EXPECT_TRUE(manager->cachedFilteredSnapshot_ == nullptr);
+
+    manager->InvalidateFilterCache(FilterClearType::NONE, "test");
     EXPECT_TRUE(manager->cachedSnapshot_ == nullptr);
     EXPECT_TRUE(manager->cachedFilteredSnapshot_ == nullptr);
 }
@@ -391,12 +426,11 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest, TestSize.Level1)
  */
 HWTEST_F(RSFilterCacheManagerTest, SetAndGetFilterInvalidTest, TestSize.Level1)
 {
-    auto manager = std::make_shared<RSFilterCacheManager>();
-    manager->SetFilterInvalid(true);
-    EXPECT_TRUE(manager->GetFilterInvalid());
+    RSFilterCacheManager::SetFilterInvalid(true);
+    EXPECT_TRUE(RSFilterCacheManager::GetFilterInvalid());
 
-    manager->SetFilterInvalid(false);
-    EXPECT_FALSE(manager->GetFilterInvalid());
+    RSFilterCacheManager::SetFilterInvalid(false);
+    EXPECT_FALSE(RSFilterCacheManager::GetFilterInvalid());
 }
 
 /**
@@ -422,11 +456,6 @@ HWTEST_F(RSFilterCacheManagerTest, GetCachedTypeTest, TestSize.Level1)
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_NE(manager->cachedFilteredSnapshot_, nullptr);
     EXPECT_EQ(manager->GetCachedType(), FilterCacheType::FILTERED_SNAPSHOT);
-
-    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    EXPECT_NE(manager->cachedSnapshot_, nullptr);
-    EXPECT_NE(manager->cachedFilteredSnapshot_, nullptr);
-    EXPECT_EQ(manager->GetCachedType(), FilterCacheType::SNAPSHOT);
 }
 
 /**
@@ -437,18 +466,18 @@ HWTEST_F(RSFilterCacheManagerTest, GetCachedTypeTest, TestSize.Level1)
  */
 HWTEST_F(RSFilterCacheManagerTest, ValidateParamsTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
+    auto manager = std::make_shared<RSFilterCacheManager>();
     Drawing::Canvas canvas;
     RSPaintFilterCanvas filterCanvas(&canvas);
     std::optional<Drawing::RectI> srcRect;
     std::optional<Drawing::RectI> dstRect;
-    auto [src1, dst1] = rsFilterCacheManager->ValidateParams(filterCanvas, srcRect, dstRect);
+    auto [src1, dst1] = manager->ValidateParams(filterCanvas, srcRect, dstRect);
     EXPECT_EQ(src1, filterCanvas.GetRoundInDeviceClipBounds());
     EXPECT_EQ(dst1, filterCanvas.GetRoundInDeviceClipBounds());
     // for test
     srcRect = Drawing::RectI { 0, 0, 100, 100 };
     dstRect = Drawing::RectI { 0, 0, 100, 100 };
-    auto [src2, dst2] = rsFilterCacheManager->ValidateParams(filterCanvas, srcRect, dstRect);
+    auto [src2, dst2] = manager->ValidateParams(filterCanvas, srcRect, dstRect);
     EXPECT_EQ(src2, srcRect);
     EXPECT_EQ(dst2, dstRect);
 }
@@ -461,98 +490,9 @@ HWTEST_F(RSFilterCacheManagerTest, ValidateParamsTest, TestSize.Level1)
  */
 HWTEST_F(RSFilterCacheManagerTest, CompactFilterCacheTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    rsFilterCacheManager->CompactFilterCache();
-}
-
-/**
- * @tc.name: SwapDataAndInitStagingFlags
- * @tc.desc: test results of SwapDataAndInitStagingFlags
- * @tc.type: FUNC
- * @tc.require: issueIA5FLZ
- */
-HWTEST_F(RSFilterCacheManagerTest, SwapDataAndInitStagingFlagsTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_unique<RSFilterCacheManager>();
-    auto rsStagingFilterCacheManager = std::make_unique<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    EXPECT_NE(rsStagingFilterCacheManager, nullptr);
-
-    rsStagingFilterCacheManager->stagingFilterHashChanged_ = true;
-    rsStagingFilterCacheManager->SwapDataAndInitStagingFlags(rsFilterCacheManager);
-    EXPECT_FALSE(rsStagingFilterCacheManager->stagingFilterHashChanged_);
-    rsFilterCacheManager.reset();
-    rsStagingFilterCacheManager->SwapDataAndInitStagingFlags(rsFilterCacheManager);
-}
-
-/**
- * @tc.name: WouldDrawLargeAreaBlur
- * @tc.desc: test results of WouldDrawLargeAreaBlur
- * @tc.type: FUNC
- * @tc.require: issueIA5FLZ
- */
-HWTEST_F(RSFilterCacheManagerTest, WouldDrawLargeAreaBlurTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    EXPECT_FALSE(rsFilterCacheManager->WouldDrawLargeAreaBlur());
-    rsFilterCacheManager->stagingIsLargeArea_ = true;
-    rsFilterCacheManager->canSkipFrame_ = false;
-    EXPECT_TRUE(rsFilterCacheManager->WouldDrawLargeAreaBlur());
-    rsFilterCacheManager->canSkipFrame_ = true;
-    rsFilterCacheManager->cacheUpdateInterval_ = 1;
-    rsFilterCacheManager->stagingFilterInteractWithDirty_ = true;
-    EXPECT_TRUE(rsFilterCacheManager->WouldDrawLargeAreaBlur());
-    rsFilterCacheManager->cacheUpdateInterval_ = 0;
-    EXPECT_FALSE(rsFilterCacheManager->WouldDrawLargeAreaBlur());
-}
-
-/**
- * @tc.name: WouldDrawLargeAreaBlurPrecisely
- * @tc.desc: test results of WouldDrawLargeAreaBlurPrecisely
- * @tc.type: FUNC
- * @tc.require: issueIA5FLZ
- */
-HWTEST_F(RSFilterCacheManagerTest, WouldDrawLargeAreaBlurPrecisely, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-
-    EXPECT_FALSE(rsFilterCacheManager->WouldDrawLargeAreaBlurPrecisely());
-    rsFilterCacheManager->stagingIsLargeArea_ = true; // default value is false
-    EXPECT_TRUE(rsFilterCacheManager->WouldDrawLargeAreaBlurPrecisely());
-
-    rsFilterCacheManager->stagingForceClearCache_ = true; // default value is false
-    EXPECT_TRUE(rsFilterCacheManager->WouldDrawLargeAreaBlurPrecisely());
-    rsFilterCacheManager->stagingForceClearCache_ = false;
-
-    EXPECT_TRUE(rsFilterCacheManager->WouldDrawLargeAreaBlurPrecisely());
-    rsFilterCacheManager->stagingFilterHashChanged_ = true; // default value is false
-    rsFilterCacheManager->WouldDrawLargeAreaBlurPrecisely();
-    rsFilterCacheManager->canSkipFrame_ = true; // default value is false
-    rsFilterCacheManager->WouldDrawLargeAreaBlurPrecisely();
-
-    rsFilterCacheManager->stagingFilterHashChanged_ = false; // reset value
-    EXPECT_FALSE(rsFilterCacheManager->WouldDrawLargeAreaBlurPrecisely());
-    rsFilterCacheManager->stagingFilterRegionChanged_ = true; // default value is false
-    rsFilterCacheManager->WouldDrawLargeAreaBlurPrecisely();
-    rsFilterCacheManager->stagingFilterHashChanged_ = true;
-    rsFilterCacheManager->WouldDrawLargeAreaBlurPrecisely();
-    rsFilterCacheManager->stagingFilterInteractWithDirty_ = true; // default value is false
-    rsFilterCacheManager->WouldDrawLargeAreaBlurPrecisely();
-
-    rsFilterCacheManager->cacheUpdateInterval_ = 0;
-    EXPECT_TRUE(rsFilterCacheManager->WouldDrawLargeAreaBlurPrecisely());
-    rsFilterCacheManager->cacheUpdateInterval_ = 1;
-    rsFilterCacheManager->WouldDrawLargeAreaBlurPrecisely();
-
-    rsFilterCacheManager->lastCacheType_ = FilterCacheType::FILTERED_SNAPSHOT;
-    EXPECT_TRUE(rsFilterCacheManager->WouldDrawLargeAreaBlurPrecisely());
-    rsFilterCacheManager->stagingFilterHashChanged_ = false;
-    EXPECT_FALSE(rsFilterCacheManager->WouldDrawLargeAreaBlurPrecisely());
-    rsFilterCacheManager->lastCacheType_ = FilterCacheType::SNAPSHOT;
-    EXPECT_FALSE(rsFilterCacheManager->WouldDrawLargeAreaBlurPrecisely());
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    EXPECT_NE(manager, nullptr);
+    manager->CompactFilterCache();
 }
 
 /**
@@ -563,41 +503,41 @@ HWTEST_F(RSFilterCacheManagerTest, WouldDrawLargeAreaBlurPrecisely, TestSize.Lev
  */
 HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheValidForOcclusionTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    rsFilterCacheManager->IsFilterCacheValidForOcclusion();
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    EXPECT_NE(manager, nullptr);
+    manager->IsFilterCacheValidForOcclusion();
     // cacheType: FilterCacheType::NONE
-    rsFilterCacheManager->cachedSnapshot_ = nullptr;
-    rsFilterCacheManager->cachedFilteredSnapshot_ = nullptr;
-    EXPECT_FALSE(rsFilterCacheManager->IsFilterCacheValidForOcclusion());
+    manager->cachedSnapshot_ = nullptr;
+    manager->cachedFilteredSnapshot_ = nullptr;
+    EXPECT_FALSE(manager->IsFilterCacheValidForOcclusion());
 
     // cacheType: FilterCacheType::SNAPSHOT
-    rsFilterCacheManager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    ASSERT_NE(rsFilterCacheManager->cachedSnapshot_, nullptr);
-    rsFilterCacheManager->cachedFilteredSnapshot_ = nullptr;
-    EXPECT_TRUE(rsFilterCacheManager->IsFilterCacheValidForOcclusion());
-    rsFilterCacheManager->renderClearType_ = FilterCacheType::SNAPSHOT;
-    rsFilterCacheManager->InvalidateFilterCache(rsFilterCacheManager->renderClearType_);
-    EXPECT_FALSE(rsFilterCacheManager->IsFilterCacheValidForOcclusion());
+    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    ASSERT_NE(manager->cachedSnapshot_, nullptr);
+    manager->cachedFilteredSnapshot_ = nullptr;
+    EXPECT_TRUE(manager->IsFilterCacheValidForOcclusion());
+    manager->cacheContext_.clearType = FilterClearType::SNAPSHOT;
+    manager->InvalidateFilterCache(manager->cacheContext_.clearType, "test");
+    EXPECT_FALSE(manager->IsFilterCacheValidForOcclusion());
 
     // cacheType: FilterCacheType::BOTH
-    rsFilterCacheManager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    ASSERT_NE(rsFilterCacheManager->cachedSnapshot_, nullptr);
-    rsFilterCacheManager->cachedFilteredSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    ASSERT_NE(rsFilterCacheManager->cachedFilteredSnapshot_, nullptr);
-    EXPECT_TRUE(rsFilterCacheManager->IsFilterCacheValidForOcclusion());
-    rsFilterCacheManager->renderClearType_ = FilterCacheType::BOTH;
-    rsFilterCacheManager->InvalidateFilterCache(rsFilterCacheManager->renderClearType_);
-    EXPECT_FALSE(rsFilterCacheManager->IsFilterCacheValidForOcclusion());
+    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    ASSERT_NE(manager->cachedSnapshot_, nullptr);
+    manager->cachedFilteredSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    ASSERT_NE(manager->cachedFilteredSnapshot_, nullptr);
+    EXPECT_TRUE(manager->IsFilterCacheValidForOcclusion());
+    manager->cacheContext_.clearType = FilterClearType::BOTH;
+    manager->InvalidateFilterCache(manager->cacheContext_.clearType, "test");
+    EXPECT_FALSE(manager->IsFilterCacheValidForOcclusion());
 
     // cacheType: FilterCacheType::FILTERED_SNAPSHOT
-    rsFilterCacheManager->cachedSnapshot_ = nullptr;
-    rsFilterCacheManager->cachedFilteredSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    ASSERT_NE(rsFilterCacheManager->cachedFilteredSnapshot_, nullptr);
-    EXPECT_TRUE(rsFilterCacheManager->IsFilterCacheValidForOcclusion());
-    rsFilterCacheManager->renderClearType_ = FilterCacheType::FILTERED_SNAPSHOT;
-    rsFilterCacheManager->InvalidateFilterCache(rsFilterCacheManager->renderClearType_);
-    EXPECT_FALSE(rsFilterCacheManager->IsFilterCacheValidForOcclusion());
+    manager->cachedSnapshot_ = nullptr;
+    manager->cachedFilteredSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    ASSERT_NE(manager->cachedFilteredSnapshot_, nullptr);
+    EXPECT_TRUE(manager->IsFilterCacheValidForOcclusion());
+    manager->cacheContext_.clearType = FilterClearType::FILTERED_SNAPSHOT;
+    manager->InvalidateFilterCache(manager->cacheContext_.clearType, "test");
+    EXPECT_FALSE(manager->IsFilterCacheValidForOcclusion());
 }
 
 /**
@@ -608,537 +548,25 @@ HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheValidForOcclusionTest, TestSize.
  */
 HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheValidForPartialRenderTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    EXPECT_NE(manager, nullptr);
 
     // cacheType: FilterCacheType::NONE
-    rsFilterCacheManager->cachedSnapshot_ = nullptr;
-    rsFilterCacheManager->cachedFilteredSnapshot_ = nullptr;
-    EXPECT_FALSE(rsFilterCacheManager->IsFilterCacheValidForPartialRender());
+    manager->cachedSnapshot_ = nullptr;
+    manager->cachedFilteredSnapshot_ = nullptr;
+    EXPECT_FALSE(manager->IsFilterCacheValidForPartialRender());
 
     // cacheType: FilterCacheType::SNAPSHOT
-    rsFilterCacheManager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    ASSERT_NE(rsFilterCacheManager->cachedSnapshot_, nullptr);
-    rsFilterCacheManager->cachedFilteredSnapshot_ = nullptr;
-    EXPECT_FALSE(rsFilterCacheManager->IsFilterCacheValidForPartialRender());
+    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    ASSERT_NE(manager->cachedSnapshot_, nullptr);
+    manager->cachedFilteredSnapshot_ = nullptr;
+    EXPECT_FALSE(manager->IsFilterCacheValidForPartialRender());
 
     // cacheType: FilterCacheType::FILTERED_SNAPSHOT
-    rsFilterCacheManager->cachedSnapshot_ = nullptr;
-    rsFilterCacheManager->cachedFilteredSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    ASSERT_NE(rsFilterCacheManager->cachedFilteredSnapshot_, nullptr);
-    EXPECT_TRUE(rsFilterCacheManager->IsFilterCacheValidForPartialRender());
-}
-
-/**
- * @tc.name: IsForceUseFilterCache
- * @tc.desc: test results of IsForceUseFilterCache
- * @tc.type: FUNC
- * @tc.require: issueIA5FLZ
- */
-HWTEST_F(RSFilterCacheManagerTest, IsForceUseFilterCacheTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-
-    rsFilterCacheManager->MarkFilterForceUseCache(true);
-    EXPECT_TRUE(rsFilterCacheManager->IsForceUseFilterCache());
-    rsFilterCacheManager->MarkFilterForceUseCache(false);
-    EXPECT_FALSE(rsFilterCacheManager->IsForceUseFilterCache());
-
-    rsFilterCacheManager->MarkFilterForceClearCache();
-    EXPECT_TRUE(rsFilterCacheManager->IsForceClearFilterCache());
-    rsFilterCacheManager->stagingForceClearCache_ = false;
-    EXPECT_FALSE(rsFilterCacheManager->IsForceClearFilterCache());
-
-    rsFilterCacheManager->stagingFilterRegionChanged_ = false;
-    rsFilterCacheManager->MarkFilterRegionChanged();
-    EXPECT_TRUE(rsFilterCacheManager->stagingFilterRegionChanged_);
-
-    rsFilterCacheManager->stagingFilterInteractWithDirty_ = false;
-    rsFilterCacheManager->MarkFilterRegionInteractWithDirty();
-    EXPECT_TRUE(rsFilterCacheManager->stagingFilterInteractWithDirty_);
-
-    rsFilterCacheManager->stagingForceClearCacheForLastFrame_ = false;
-    rsFilterCacheManager->MarkForceClearCacheWithLastFrame();
-    EXPECT_TRUE(rsFilterCacheManager->stagingForceClearCacheForLastFrame_);
-
-    rsFilterCacheManager->stagingIsLargeArea_ = false;
-    rsFilterCacheManager->MarkFilterRegionIsLargeArea();
-    EXPECT_TRUE(rsFilterCacheManager->stagingIsLargeArea_);
-
-    rsFilterCacheManager->stagingIsEffectNode_ = false;
-    rsFilterCacheManager->MarkEffectNode();
-    EXPECT_TRUE(rsFilterCacheManager->stagingIsEffectNode_);
-
-    rsFilterCacheManager->stagingFilterInteractWithDirty_ = false;
-    rsFilterCacheManager->pendingPurge_ = true;
-    EXPECT_TRUE(rsFilterCacheManager->NeedPendingPurge());
-    rsFilterCacheManager->stagingFilterInteractWithDirty_ = true;
-    rsFilterCacheManager->pendingPurge_ = false;
-    EXPECT_FALSE(rsFilterCacheManager->NeedPendingPurge());
-    rsFilterCacheManager->stagingFilterInteractWithDirty_ = true;
-    rsFilterCacheManager->pendingPurge_ = true;
-    EXPECT_FALSE(rsFilterCacheManager->NeedPendingPurge());
-
-    rsFilterCacheManager->stagingFilterInteractWithDirty_ = true;
-    rsFilterCacheManager->stagingRotationChanged_ = true;
-    rsFilterCacheManager->cacheUpdateInterval_=1;
-    EXPECT_TRUE(rsFilterCacheManager->IsSkippingFrame());
-    rsFilterCacheManager->cacheUpdateInterval_=0;
-    EXPECT_FALSE(rsFilterCacheManager->IsSkippingFrame());
-    rsFilterCacheManager->cacheUpdateInterval_=1;
-    rsFilterCacheManager->stagingFilterInteractWithDirty_ = false;
-    rsFilterCacheManager->stagingRotationChanged_ = false;
-    EXPECT_FALSE(rsFilterCacheManager->IsSkippingFrame());
-}
-
-/**
- * @tc.name: MarkRotationChanged
- * @tc.desc: test results of MarkRotationChanged
- * @tc.type: FUNC
- * @tc.require: issueIA5FLZ
- */
-HWTEST_F(RSFilterCacheManagerTest, MarkRotationChangedTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-
-    rsFilterCacheManager->stagingRotationChanged_ = false;
-    rsFilterCacheManager->MarkRotationChanged();
-    EXPECT_TRUE(rsFilterCacheManager->stagingRotationChanged_);
-
-    rsFilterCacheManager->stagingIsOccluded_ = false;
-    rsFilterCacheManager->MarkNodeIsOccluded(true);
-    EXPECT_TRUE(rsFilterCacheManager->stagingIsOccluded_);
-
-    rsFilterCacheManager->isFilterCacheValid_ = true;
-    EXPECT_TRUE(rsFilterCacheManager->IsFilterCacheValid());
-    rsFilterCacheManager->isFilterCacheValid_ = false;
-    EXPECT_FALSE(rsFilterCacheManager->IsFilterCacheValid());
-}
-
-/**
- * @tc.name: RecordFilterInfos
- * @tc.desc: test results of RecordFilterInfos
- * @tc.type: FUNC
- * @tc.require: issueIA5FLZ
- */
-HWTEST_F(RSFilterCacheManagerTest, RecordFilterInfosTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    std::shared_ptr<RSDrawingFilter> rsFilter = nullptr;
-    rsFilterCacheManager->RecordFilterInfos(rsFilter);
-    std::shared_ptr<RSRenderFilterParaBase> shaderFilter = std::make_shared<RSRenderFilterParaBase>();
-    EXPECT_NE(shaderFilter, nullptr);
-    rsFilterCacheManager->stagingCachedFilterHash_ = 1;
-    rsFilter = std::make_shared<RSDrawingFilter>(shaderFilter);
-    rsFilterCacheManager->RecordFilterInfos(rsFilter);
-    EXPECT_EQ(rsFilterCacheManager->stagingCachedFilterHash_, rsFilter->Hash());
-
-    // RSProperties::FilterCacheEnabled is true
-    rsFilterCacheManager->ClearFilterCache();
-    rsFilterCacheManager->filterType_ = RSFilter::AIBAR;
-    rsFilterCacheManager->stagingIsOccluded_ = true;
-    rsFilterCacheManager->ClearFilterCache();
-    rsFilterCacheManager->renderIsEffectNode_ = true;
-    rsFilterCacheManager->ClearFilterCache();
-    rsFilterCacheManager->stagingIsOccluded_ = false;
-    rsFilterCacheManager->stagingFilterRegionChanged_ = true;
-    rsFilterCacheManager->stagingClearType_ = FilterCacheType::FILTERED_SNAPSHOT;
-    rsFilterCacheManager->cachedFilteredSnapshot_ =
-    std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    rsFilterCacheManager->ClearFilterCache();
-
-    rsFilterCacheManager->pendingPurge_ = true;
-    rsFilterCacheManager->UpdateFlags(FilterCacheType::NONE, false);
-    EXPECT_FALSE(rsFilterCacheManager->pendingPurge_);
-    rsFilterCacheManager->stagingFilterInteractWithDirty_ = true;
-    rsFilterCacheManager->cacheUpdateInterval_ = 3;
-    rsFilterCacheManager->UpdateFlags(FilterCacheType::NONE, true);
-    EXPECT_EQ(rsFilterCacheManager->cacheUpdateInterval_, 2);
-    rsFilterCacheManager->stagingFilterInteractWithDirty_ = false;
-    rsFilterCacheManager->stagingRotationChanged_ = true;
-    rsFilterCacheManager->UpdateFlags(FilterCacheType::NONE, true);
-    EXPECT_EQ(rsFilterCacheManager->cacheUpdateInterval_, 1);
-    rsFilterCacheManager->stagingRotationChanged_ = false;
-    rsFilterCacheManager->filterType_ = RSFilter::AIBAR;
-    rsFilterCacheManager->UpdateFlags(FilterCacheType::NONE, true);
-    EXPECT_EQ(rsFilterCacheManager->cacheUpdateInterval_, 1);
-    rsFilterCacheManager->stagingIsAIBarInteractWithHWC_ = true;
-    rsFilterCacheManager->cacheUpdateInterval_ = 0;
-    rsFilterCacheManager->UpdateFlags(FilterCacheType::NONE, true);
-    EXPECT_EQ(rsFilterCacheManager->cacheUpdateInterval_, 0);
-    rsFilterCacheManager->cacheUpdateInterval_ = 3;
-    rsFilterCacheManager->stagingIsAIBarInteractWithHWC_ = true;
-    rsFilterCacheManager->UpdateFlags(FilterCacheType::NONE, true);
-    EXPECT_EQ(rsFilterCacheManager->cacheUpdateInterval_, 2);
-}
-
-/**
- * @tc.name: ReduceCacheUpdateIntervalIfPendingPurgeTest
- * @tc.desc: test results of ReduceCacheUpdateIntervalIfPendingPurge
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterCacheManagerTest, ReduceCacheUpdateIntervalIfPendingPurgeTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-
-    rsFilterCacheManager->cacheUpdateInterval_ = 0;
-    EXPECT_FALSE(rsFilterCacheManager->ReduceCacheUpdateIntervalIfPendingPurge());
-
-    rsFilterCacheManager->cacheUpdateInterval_ = 1;
-    EXPECT_TRUE(rsFilterCacheManager->ReduceCacheUpdateIntervalIfPendingPurge());
-    rsFilterCacheManager->pendingPurge_ = true;
-    EXPECT_TRUE(rsFilterCacheManager->ReduceCacheUpdateIntervalIfPendingPurge());
-}
-
-/**
- * @tc.name: CheckAndUpdateAIBarCacheStatus
- * @tc.desc: test results of CheckAndUpdateAIBarCacheStatus
- * @tc.type: FUNC
- * @tc.require: issueIA5FLZ
- */
-HWTEST_F(RSFilterCacheManagerTest, CheckAndUpdateAIBarCacheStatusTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-
-    EXPECT_FALSE(rsFilterCacheManager->CheckAndUpdateAIBarCacheStatus(false));
-    rsFilterCacheManager->filterType_ = RSFilter::AIBAR;
-    EXPECT_FALSE(rsFilterCacheManager->CheckAndUpdateAIBarCacheStatus(false));
-    rsFilterCacheManager->cacheUpdateInterval_ = 1;
-    rsFilterCacheManager->stagingForceClearCacheForLastFrame_ = true;
-    EXPECT_FALSE(rsFilterCacheManager->CheckAndUpdateAIBarCacheStatus(false));
-    rsFilterCacheManager->stagingForceClearCacheForLastFrame_ = false;
-    EXPECT_TRUE(rsFilterCacheManager->CheckAndUpdateAIBarCacheStatus(false));
-    rsFilterCacheManager->pendingPurge_ = false;
-    EXPECT_TRUE(rsFilterCacheManager->CheckAndUpdateAIBarCacheStatus(false));
-    EXPECT_TRUE(rsFilterCacheManager->CheckAndUpdateAIBarCacheStatus(true));
-    rsFilterCacheManager->pendingPurge_ = true;
-    EXPECT_TRUE(rsFilterCacheManager->CheckAndUpdateAIBarCacheStatus(false));
-    EXPECT_TRUE(rsFilterCacheManager->CheckAndUpdateAIBarCacheStatus(true));
-}
-
-/**
- * @tc.name: MarkNeedClearFilterCache
- * @tc.desc: test results of MarkNeedClearFilterCache
- * @tc.type: FUNC
- * @tc.require: issueIA5FLZ
- */
-HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    NodeId nodeId = 0;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-    rsFilterCacheManager->isFilterCacheValid_ = true;
-    rsFilterCacheManager->stagingForceClearCacheForLastFrame_ = true;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-    EXPECT_FALSE(rsFilterCacheManager->isFilterCacheValid_);
-    rsFilterCacheManager->stagingForceClearCacheForLastFrame_ = false;
-    rsFilterCacheManager->lastCacheType_ = FilterCacheType::NONE;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-    rsFilterCacheManager->lastCacheType_ = FilterCacheType::SNAPSHOT;
-    rsFilterCacheManager->stagingForceUseCache_ = true;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-    rsFilterCacheManager->stagingForceUseCache_ = false;
-    rsFilterCacheManager->stagingForceClearCache_ = true;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-    rsFilterCacheManager->stagingForceClearCache_ = false;
-    rsFilterCacheManager->stagingFilterRegionChanged_ = true;
-    rsFilterCacheManager->stagingRotationChanged_ = false;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-    rsFilterCacheManager->stagingFilterRegionChanged_ = false;
-    rsFilterCacheManager->stagingFilterInteractWithDirty_ = false;
-    rsFilterCacheManager->pendingPurge_ = true;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-    rsFilterCacheManager->stagingFilterInteractWithDirty_ = true;
-    rsFilterCacheManager->cacheUpdateInterval_ = 0;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-    rsFilterCacheManager->stagingFilterInteractWithDirty_ = false;
-    rsFilterCacheManager->pendingPurge_ = false;
-    rsFilterCacheManager->stagingRotationChanged_ = true;
-    rsFilterCacheManager->cacheUpdateInterval_ = 0;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-    rsFilterCacheManager->cacheUpdateInterval_ = 1;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-}
-
-/**
- * @tc.name: MarkNeedClearFilterCacheForSkipFrameWithBelowDirty
- * @tc.desc: test results of MarkNeedClearFilterCache
- * @tc.type: FUNC
- * @tc.require: issueICD8D6
- */
-HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForSkipFrameWithBelowDirty, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    BuildFilteredCache(rsFilterCacheManager);
-
-    rsFilterCacheManager->RecordFilterInfos(canSkipFrameFilter1_);
-    rsFilterCacheManager->stagingFilterHashChanged_ = false;
-    rsFilterCacheManager->MarkFilterRegionIsLargeArea();
-    rsFilterCacheManager->cacheUpdateInterval_ = 1;
-
-    rsFilterCacheManager->MarkFilterRegionInteractWithDirty();
-
-    NodeId nodeId = 0;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-
-    EXPECT_EQ(rsFilterCacheManager->stagingClearType_, FilterCacheType::NONE);
-    EXPECT_EQ(rsFilterCacheManager->cacheUpdateInterval_, 0);
-}
-
-/**
- * @tc.name: MarkNeedClearFilterCacheForSkipFrameWithHashChangeAndFilteredCache
- * @tc.desc: test results of MarkNeedClearFilterCache
- * @tc.type: FUNC
- * @tc.require: issueICD8D6
- */
-HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForSkipFrameWithHashChangeAndFilteredCache, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    BuildFilteredCache(rsFilterCacheManager);
-
-    rsFilterCacheManager->RecordFilterInfos(canSkipFrameFilter1_);
-    rsFilterCacheManager->RecordFilterInfos(canSkipFrameFilter2_);
-    rsFilterCacheManager->MarkFilterRegionIsLargeArea();
-    rsFilterCacheManager->cacheUpdateInterval_ = 1;
-
-    NodeId nodeId = 0;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-
-    EXPECT_EQ(rsFilterCacheManager->stagingClearType_, FilterCacheType::FILTERED_SNAPSHOT);
-}
-
-/**
- * @tc.name: MarkNeedClearFilterCacheForSkipFrameWithPrimaryAndOffscreen
- * @tc.desc: test results of MarkNeedClearFilterCache
- * @tc.type: FUNC
- * @tc.require: issueICD8D6
- */
-HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForSkipFrameWithPrimaryAndOffscreen, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    BuildFilteredCache(rsFilterCacheManager);
-    rsFilterCacheManager->lastCacheType_ = FilterCacheType::FILTERED_SNAPSHOT;
-
-    rsFilterCacheManager->RecordFilterInfos(canSkipFrameFilter1_);
-    rsFilterCacheManager->MarkFilterRegionIsLargeArea();
-    rsFilterCacheManager->cacheUpdateInterval_ = 1;
-    rsFilterCacheManager->lastOffscreenNodeId_ = 1000;
-    rsFilterCacheManager->MarkInForegroundFilterAndCheckNeedForceClearCache(INVALID_NODEID);
-
-    NodeId nodeId = 0;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-
-    EXPECT_EQ(rsFilterCacheManager->stagingClearType_, FilterCacheType::BOTH);
-}
-
-/**
- * @tc.name: MarkInForegroundFilterAndCheckNeedForceClearCacheWithNoneCacheType
- * @tc.desc: test MarkInForegroundFilterAndCheckNeedForceClearCache when lastCacheType is NONE
- * @tc.type: FUNC
- * @tc.require: issue24382
- */
-HWTEST_F(RSFilterCacheManagerTest, MarkInForegroundFilterAndCheckNeedForceClearCacheWithNoneCacheType, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-
-    rsFilterCacheManager->lastCacheType_ = FilterCacheType::NONE;
-    rsFilterCacheManager->lastOffscreenNodeId_ = 1000;
-    rsFilterCacheManager->stagingForceClearCache_ = false;
-
-    rsFilterCacheManager->MarkInForegroundFilterAndCheckNeedForceClearCache(INVALID_NODEID);
-
-    EXPECT_FALSE(rsFilterCacheManager->stagingForceClearCache_);
-    EXPECT_EQ(rsFilterCacheManager->offscreenNodeId_, INVALID_NODEID);
-}
-
-/**
- * @tc.name: MarkNeedClearFilterCacheForSkipFrameWithFilterRegionChange
- * @tc.desc: test results of MarkNeedClearFilterCache
- * @tc.type: FUNC
- * @tc.require: issueICD8D6
- */
-HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForSkipFrameWithFilterRegionChange, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    BuildFilteredCache(rsFilterCacheManager);
-
-    rsFilterCacheManager->RecordFilterInfos(canSkipFrameFilter1_);
-    rsFilterCacheManager->MarkFilterRegionIsLargeArea();
-    rsFilterCacheManager->cacheUpdateInterval_ = 1;
-
-    rsFilterCacheManager->MarkFilterRegionChanged();
-
-    NodeId nodeId = 0;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-
-    EXPECT_EQ(rsFilterCacheManager->stagingClearType_, FilterCacheType::BOTH);
-}
-
-/**
- * @tc.name: MarkNeedClearFilterCacheForRotationChange
- * @tc.desc: test results of MarkNeedClearFilterCache
- * @tc.type: FUNC
- * @tc.require: issueICD8D6
- */
-HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForRotationChange, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    BuildFilteredCache(rsFilterCacheManager);
-
-    rsFilterCacheManager->RecordFilterInfos(canSkipFrameFilter1_);
-    rsFilterCacheManager->MarkFilterRegionIsLargeArea();
-    rsFilterCacheManager->cacheUpdateInterval_ = 0;
-
-    rsFilterCacheManager->MarkRotationChanged();
-
-    NodeId nodeId = 0;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-
-    EXPECT_EQ(rsFilterCacheManager->stagingClearType_, FilterCacheType::BOTH);
-}
-
-/**
- * @tc.name: MarkNeedClearFilterCacheForBelowDirty
- * @tc.desc: test results of MarkNeedClearFilterCache
- * @tc.type: FUNC
- * @tc.require: issueICD8D6
- */
-HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForBelowDirty, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    BuildFilteredCache(rsFilterCacheManager);
-
-    rsFilterCacheManager->RecordFilterInfos(cannotSkipFrameFilter_);
-    rsFilterCacheManager->MarkFilterRegionInteractWithDirty();
-
-    NodeId nodeId = 0;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-
-    EXPECT_EQ(rsFilterCacheManager->stagingClearType_, FilterCacheType::BOTH);
-}
-
-/**
- * @tc.name: MarkNeedClearFilterCacheForFilterRegionChange
- * @tc.desc: test results of MarkNeedClearFilterCache
- * @tc.type: FUNC
- * @tc.require: issueICD8D6
- */
-HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForFilterRegionChange, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    BuildFilteredCache(rsFilterCacheManager);
-
-    rsFilterCacheManager->MarkFilterRegionChanged();
-
-    NodeId nodeId = 0;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-
-    EXPECT_EQ(rsFilterCacheManager->stagingClearType_, FilterCacheType::BOTH);
-}
-
-/**
- * @tc.name: MarkNeedClearFilterCacheForHashChangeWithFilteredCache
- * @tc.desc: test results of MarkNeedClearFilterCache
- * @tc.type: FUNC
- * @tc.require: issueICD8D6
- */
-HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForHashChangeWithFilteredCache, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    BuildFilteredCache(rsFilterCacheManager);
-    rsFilterCacheManager->RecordFilterInfos(canSkipFrameFilter1_);
-    rsFilterCacheManager->RecordFilterInfos(canSkipFrameFilter2_);
-
-    NodeId nodeId = 0;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-
-    EXPECT_EQ(rsFilterCacheManager->stagingClearType_, FilterCacheType::FILTERED_SNAPSHOT);
-}
-
-/**
- * @tc.name: MarkNeedClearFilterCacheForHashChangeWithSnapshotCache
- * @tc.desc: test results of MarkNeedClearFilterCache
- * @tc.type: FUNC
- * @tc.require: issueICD8D6
- */
-HWTEST_F(RSFilterCacheManagerTest, MarkNeedClearFilterCacheForHashChangeWithSnapshotCache, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    BuildCache(rsFilterCacheManager);
-    rsFilterCacheManager->RecordFilterInfos(canSkipFrameFilter1_);
-    rsFilterCacheManager->RecordFilterInfos(canSkipFrameFilter2_);
-
-    NodeId nodeId = 0;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-
-    EXPECT_EQ(rsFilterCacheManager->stagingClearType_, FilterCacheType::FILTERED_SNAPSHOT);
-}
-
-/**
- * @tc.name: ClearFilterCacheForPendingPurgeWithoutDirty
- * @tc.desc: test results of MarkNeedClearFilterCache
- * @tc.type: FUNC
- * @tc.require: issueICD8D6
- */
-HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheForPendingPurgeWithoutDirty, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    BuildCache(rsFilterCacheManager);
-    rsFilterCacheManager->pendingPurge_ = true;
-
-    NodeId nodeId = 0;
-    rsFilterCacheManager->MarkNeedClearFilterCache(nodeId);
-
-    EXPECT_EQ(rsFilterCacheManager->stagingClearType_, FilterCacheType::BOTH);
-}
-
-/**
- * @tc.name: DrawCachedFilteredSnapShotTest002
- * @tc.desc: test results of DrawCachedFilteredSnapShot
- * @tc.type: FUNC
- * @tc.require: wz
- */
-HWTEST_F(RSFilterCacheManagerTest, DrawCachedFilteredSnapShotTest002, TestSize.Level1)
-{
-    auto manager = std::make_shared<RSFilterCacheManager>();
-    Drawing::Canvas drawingCanvas;
-    RSPaintFilterCanvas canvas(&drawingCanvas);
-    auto shaderFilter = std::make_shared<RSRenderFilterParaBase>();
-    auto filter = std::make_shared<RSDrawingFilter>(shaderFilter);
-    std::shared_ptr<Drawing::ImageFilter> imageFilter = std::make_shared<Drawing::ImageFilter>();
-    manager->isHpaeCachedFilteredSnapshot_ = true;
-    Drawing::RectI detRect;
-    manager->DrawCachedFilteredSnapshot(canvas, detRect, filter);
-    EXPECT_TRUE(manager->cachedFilteredSnapshot_ == nullptr);
-
+    manager->cachedSnapshot_ = nullptr;
     manager->cachedFilteredSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    manager->cachedFilteredSnapshot_->cachedImage_ = std::make_shared<Drawing::Image>();
-
-    canvas.visibleRect_.right_ = 10;
-    canvas.visibleRect_.bottom_ = 10;
-    manager->DrawCachedFilteredSnapshot(canvas, detRect, filter);
-    EXPECT_TRUE(manager->cachedFilteredSnapshot_->cachedImage_ != nullptr);
-
-    manager->isHpaeCachedFilteredSnapshot_ = false;
-    manager->DrawCachedFilteredSnapshot(canvas, detRect, filter);
-    EXPECT_TRUE(manager->cachedFilteredSnapshot_->cachedImage_ != nullptr);
+    ASSERT_NE(manager->cachedFilteredSnapshot_, nullptr);
+    EXPECT_TRUE(manager->IsFilterCacheValidForPartialRender());
 }
 
 /**
@@ -1149,26 +577,27 @@ HWTEST_F(RSFilterCacheManagerTest, DrawCachedFilteredSnapShotTest002, TestSize.L
  */
 HWTEST_F(RSFilterCacheManagerTest, ForceUpdateCacheByHpaeTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    rsFilterCacheManager->belowDirty_ = false;
-    rsFilterCacheManager->forceUseCache_ = true;
-    ASSERT_FALSE(rsFilterCacheManager->ForceUpadateCacheByHpae());
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    EXPECT_NE(manager, nullptr);
+    manager->cacheContext_.filterBelowDirty = false;
+    manager->cacheContext_.forceUseCache = true;
+    manager->CompactFilterCache();
+    ASSERT_FALSE(manager->ForceUpadateCacheByHpae());
 
-    rsFilterCacheManager->forceUseCache_ = false;
-    rsFilterCacheManager->filterType_ = RSFilter::AIBAR;
-    rsFilterCacheManager->CompactFilterCache();
-    ASSERT_FALSE(rsFilterCacheManager->ForceUpadateCacheByHpae());
+    manager->cacheContext_.forceUseCache = false;
+    manager->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;
+    manager->CompactFilterCache();
+    ASSERT_FALSE(manager->ForceUpadateCacheByHpae());
 
-    rsFilterCacheManager->forceUseCache_ = true;
-    rsFilterCacheManager->filterType_ = RSFilter::AIBAR;
-    rsFilterCacheManager->CompactFilterCache();
-    ASSERT_FALSE(rsFilterCacheManager->ForceUpadateCacheByHpae());
+    manager->cacheContext_.forceUseCache = true;
+    manager->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;
+    manager->CompactFilterCache();
+    ASSERT_FALSE(manager->ForceUpadateCacheByHpae());
 
-    rsFilterCacheManager->forceUseCache_ = false;
-    rsFilterCacheManager->filterType_ = RSFilter::NONE;
-    rsFilterCacheManager->CompactFilterCache();
-    ASSERT_FALSE(rsFilterCacheManager->ForceUpadateCacheByHpae());
+    manager->cacheContext_.forceUseCache = false;
+    manager->cacheContext_.cachePolicy = FilterCachePolicyType::DEFAULT;
+    manager->CompactFilterCache();
+    ASSERT_FALSE(manager->ForceUpadateCacheByHpae());
 }
 
 /**
@@ -1179,16 +608,15 @@ HWTEST_F(RSFilterCacheManagerTest, ForceUpdateCacheByHpaeTest, TestSize.Level1)
  */
 HWTEST_F(RSFilterCacheManagerTest, CompactFilterCacheTest002, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    rsFilterCacheManager->belowDirty_ = true;
-    rsFilterCacheManager->CompactFilterCache();
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    EXPECT_NE(manager, nullptr);
+    manager->cacheContext_.filterBelowDirty = true;
+    manager->CompactFilterCache();
 
     RSHpaeBaseData::GetInstance().SetBlurContentChanged(true);
-    rsFilterCacheManager->belowDirty_ = false;
-    rsFilterCacheManager->forceUseCache_ = false;
-    rsFilterCacheManager->filterType_ = RSFilter::AIBAR;
-    rsFilterCacheManager->CompactFilterCache();
+    manager->cacheContext_.filterBelowDirty = false;
+    manager->cacheContext_.forceUseCache = false;
+    manager->CompactFilterCache();
 }
 
 /**
@@ -1199,27 +627,26 @@ HWTEST_F(RSFilterCacheManagerTest, CompactFilterCacheTest002, TestSize.Level1)
  */
 HWTEST_F(RSFilterCacheManagerTest, ResetFilterCacheTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
-    auto region = rsFilterCacheManager->GetSnapshotRegion();
-    rsFilterCacheManager->ResetFilterCache(nullptr, nullptr, region, true);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    EXPECT_NE(manager, nullptr);
+    auto region = manager->snapshotRegion_;
+    manager->ResetFilterCache(nullptr, nullptr, region, true);
 
-    auto cachedSnapshot =
-        std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    auto cachedSnapshot = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
     ASSERT_NE(cachedSnapshot, nullptr);
-    rsFilterCacheManager->ResetFilterCache(cachedSnapshot, nullptr, region, true);
+    manager->ResetFilterCache(cachedSnapshot, nullptr, region, true);
 
     cachedSnapshot->cachedImage_ = std::make_shared<Drawing::Image>();
     ASSERT_NE(cachedSnapshot->cachedImage_, nullptr);
-    rsFilterCacheManager->ResetFilterCache(cachedSnapshot, nullptr, region, true);
+    manager->ResetFilterCache(cachedSnapshot, nullptr, region, true);
 
     auto cachedFilteredSnapshot = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
     ASSERT_NE(cachedFilteredSnapshot, nullptr);
-    rsFilterCacheManager->ResetFilterCache(cachedSnapshot, cachedFilteredSnapshot, region, true);
+    manager->ResetFilterCache(cachedSnapshot, cachedFilteredSnapshot, region, true);
 
     cachedFilteredSnapshot->cachedImage_ = std::make_shared<Drawing::Image>();
     ASSERT_NE(cachedFilteredSnapshot->cachedImage_, nullptr);
-    rsFilterCacheManager->ResetFilterCache(cachedSnapshot, cachedFilteredSnapshot, region, true);
+    manager->ResetFilterCache(cachedSnapshot, cachedFilteredSnapshot, region, true);
 }
 
 /**
@@ -1230,24 +657,103 @@ HWTEST_F(RSFilterCacheManagerTest, ResetFilterCacheTest, TestSize.Level1)
  */
 HWTEST_F(RSFilterCacheManagerTest, DrawFilterUsingHpaeTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    EXPECT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
     Drawing::Canvas canvas;
     RSPaintFilterCanvas filterCanvas(&canvas);
     auto shaderFilter = std::make_shared<RSRenderFilterParaBase>();
     auto filter = std::make_shared<RSDrawingFilter>(shaderFilter);
-    auto hpaeCacheManager = std::make_shared<RSHpaeFilterCacheManager>();
-    ASSERT_FALSE(rsFilterCacheManager->DrawFilterUsingHpae(filterCanvas, filter, hpaeCacheManager, 1));
+    ASSERT_FALSE(manager->DrawFilterUsingHpae(filterCanvas, filter, 1));
 
-    hpaeCacheManager.reset(new RSHpaeFilterCacheManager());
-    ASSERT_FALSE(rsFilterCacheManager->DrawFilterUsingHpae(filterCanvas, filter, hpaeCacheManager,
-                                                           RSHpaeBaseData::GetInstance().GetBlurNodeId() + 1));
-    hpaeCacheManager.reset(new RSHpaeFilterCacheManager());
-    ASSERT_FALSE(rsFilterCacheManager->DrawFilterUsingHpae(filterCanvas, filter, hpaeCacheManager,
-                                                           RSHpaeBaseData::GetInstance().GetBlurNodeId()));
+    ASSERT_FALSE(manager->DrawFilterUsingHpae(filterCanvas, filter,
+                                            RSHpaeBaseData::GetInstance().GetBlurNodeId() + 1));
+    ASSERT_FALSE(manager->DrawFilterUsingHpae(filterCanvas, filter,
+                                            RSHpaeBaseData::GetInstance().GetBlurNodeId()));
 
-    ASSERT_FALSE(rsFilterCacheManager->DrawFilterUsingHpae(filterCanvas, filter, nullptr,
-                  RSHpaeBaseData::GetInstance().GetBlurNodeId()));
+    // Inject a controllable backend so both outcomes of
+    // `0 == backend_->DrawFilter(...)` can be exercised.
+    HpaeStatus hpaeStatus;
+    hpaeStatus.gotHpaeBlurNode = true;
+    hpaeStatus.blurNodeId = 100;
+    RSHpaeBaseData::GetInstance().SyncHpaeStatus(hpaeStatus);
+
+    auto mockBackend = std::make_unique<MockFilterCacheBackend>();
+    auto* mockBackendPtr = mockBackend.get();
+    mockBackendPtr->drawFilterResult_ = 0;
+    mockBackendPtr->useCacheImage_ = false;
+    manager->backend_ = std::move(mockBackend);
+
+    // backend_->DrawFilter() == 0: cache is refreshed and true is returned.
+    ASSERT_TRUE(manager->DrawFilterUsingHpae(filterCanvas, filter, hpaeStatus.blurNodeId));
+    EXPECT_TRUE(mockBackendPtr->drawFilterCalled_);
+    EXPECT_TRUE(mockBackendPtr->resetCalled_);
+    EXPECT_TRUE(manager->storeFeedback_.lastHpaeClearCache);
+
+    // backend_->DrawFilter() != 0: backend cache is invalidated and false is returned.
+    mockBackendPtr->drawFilterResult_ = -1;
+    mockBackendPtr->invalidateCalled_ = false;
+    ASSERT_FALSE(manager->DrawFilterUsingHpae(filterCanvas, filter, hpaeStatus.blurNodeId));
+    EXPECT_TRUE(mockBackendPtr->drawFilterCalled_);
+    EXPECT_TRUE(mockBackendPtr->invalidateCalled_);
+
+    // Restore global HPAE state so other cases are unaffected.
+    RSHpaeBaseData::GetInstance().SyncHpaeStatus(HpaeStatus {});
+
+    manager->backend_ = nullptr;
+    ASSERT_FALSE(manager->DrawFilterUsingHpae(filterCanvas, filter,
+                                            RSHpaeBaseData::GetInstance().GetBlurNodeId()));
+}
+
+/**
+ * @tc.name: GeneratedCachedEffectDataTest
+ * @tc.desc: test results of GeneratedCachedEffectData001
+ * @tc.type: FUNC
+ * @tc.require: issueIA5FLZ
+ */
+HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataTest002, TestSize.Level1)
+{
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    Drawing::Canvas canvas;
+    RSPaintFilterCanvas filterCanvas(&canvas);
+    auto shaderFilter = std::make_shared<RSRenderFilterParaBase>();
+    auto filter = std::make_shared<RSDrawingFilter>(shaderFilter);
+    // for test
+
+    NodeId id = 1;
+    auto surfacePtr = std::make_shared<Drawing::Surface>();
+    surfacePtr->impl_ = std::make_shared<Drawing::SkiaSurface>();
+    RSPaintFilterCanvas newCanvas(&canvas);
+    newCanvas.surface_ = surfacePtr.get();
+    std::optional<Drawing::RectI> srcRect(Drawing::RectI { 0, 0, 100, 100 });
+    std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 100, 100 });
+
+    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    auto ret = manager->IsCacheValid();
+    EXPECT_EQ(ret, true);
+
+    manager->snapshotNeedUpdate_ = true;
+    manager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
+    EXPECT_EQ(filterCanvas.GetDeviceClipBounds().IsEmpty(), true);
+
+    newCanvas.surface_ = nullptr;
+    manager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
+
+    RSHpaeBaseData::GetInstance().SetBlurContentChanged(true);
+    manager->cacheContext_.forceUseCache = false;
+    manager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
+
+    manager->snapshotNeedUpdate_ = false;
+    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    manager->snapshotNeedUpdate_ = true;
+    manager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
+    EXPECT_EQ(manager->snapshotNeedUpdate_, true);
+
+    // test for HveFilter
+    HveFilter::GetHveFilter().PushHveFilterSurfaceNodeMapping(id, 1);
+    HveFilter::GetHveFilter().Sync();
+    manager->cachedSnapshot_ = nullptr;
+    manager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
+    EXPECT_EQ(manager->snapshotNeedUpdate_, true);
 }
 
 /**
@@ -1258,8 +764,8 @@ HWTEST_F(RSFilterCacheManagerTest, DrawFilterUsingHpaeTest, TestSize.Level1)
  */
 HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectDataTest001, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     // Create test image
     Drawing::Bitmap bmp;
@@ -1274,13 +780,13 @@ HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectDataTest001, TestSize.Leve
 
     // Test replacing null cache with valid data
     constexpr uint64_t testTimestamp = 12345;
-    rsFilterCacheManager->ReplaceCachedEffectData(
-        testImage, testRect, testTimestamp, rsFilterCacheManager->cachedSnapshot_);
+    manager->ReplaceCachedEffectData(
+        testImage, testRect, testTimestamp, manager->cachedSnapshot_);
 
-    ASSERT_NE(rsFilterCacheManager->cachedSnapshot_, nullptr);
-    EXPECT_EQ(rsFilterCacheManager->cachedSnapshot_->cachedImage_, testImage);
-    EXPECT_EQ(rsFilterCacheManager->cachedSnapshot_->cachedRect_, testRect);
-    EXPECT_EQ(rsFilterCacheManager->cachedSnapshot_->timestamp_, testTimestamp);
+    ASSERT_NE(manager->cachedSnapshot_, nullptr);
+    EXPECT_EQ(manager->cachedSnapshot_->cachedImage_, testImage);
+    EXPECT_EQ(manager->cachedSnapshot_->cachedRect_, testRect);
+    EXPECT_EQ(manager->cachedSnapshot_->timestamp_, testTimestamp);
 }
 
 /**
@@ -1291,8 +797,8 @@ HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectDataTest001, TestSize.Leve
  */
 HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectDataTest002, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     // Create initial cache data
     Drawing::Bitmap bmp1;
@@ -1303,7 +809,7 @@ HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectDataTest002, TestSize.Leve
     image1->BuildFromBitmap(bmp1);
     Drawing::RectI rect1(0, 0, 100, 100);
 
-    rsFilterCacheManager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>(image1, rect1);
+    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>(image1, rect1);
 
     // Create new cache data to replace
     Drawing::Bitmap bmp2;
@@ -1316,13 +822,13 @@ HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectDataTest002, TestSize.Leve
 
     // Replace existing cache
     constexpr uint64_t testTimestamp = 67890;
-    rsFilterCacheManager->ReplaceCachedEffectData(
-        replaceImage, rect2, testTimestamp, rsFilterCacheManager->cachedSnapshot_);
+    manager->ReplaceCachedEffectData(
+        replaceImage, rect2, testTimestamp, manager->cachedSnapshot_);
 
-    ASSERT_NE(rsFilterCacheManager->cachedSnapshot_, nullptr);
-    EXPECT_EQ(rsFilterCacheManager->cachedSnapshot_->cachedImage_, replaceImage);
-    EXPECT_EQ(rsFilterCacheManager->cachedSnapshot_->cachedRect_, rect2);
-    EXPECT_EQ(rsFilterCacheManager->cachedSnapshot_->timestamp_, testTimestamp);
+    ASSERT_NE(manager->cachedSnapshot_, nullptr);
+    EXPECT_EQ(manager->cachedSnapshot_->cachedImage_, replaceImage);
+    EXPECT_EQ(manager->cachedSnapshot_->cachedRect_, rect2);
+    EXPECT_EQ(manager->cachedSnapshot_->timestamp_, testTimestamp);
 }
 
 /**
@@ -1333,8 +839,8 @@ HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectDataTest002, TestSize.Leve
  */
 HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectDataTest003, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     // Create test image
     Drawing::Bitmap bmp;
@@ -1348,13 +854,13 @@ HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectDataTest003, TestSize.Leve
 
     // Test replacing filtered cache
     constexpr uint64_t testTimestamp = 11111;
-    rsFilterCacheManager->ReplaceCachedEffectData(
-        filteredImage, testRect, testTimestamp, rsFilterCacheManager->cachedFilteredSnapshot_);
+    manager->ReplaceCachedEffectData(
+        filteredImage, testRect, testTimestamp, manager->cachedFilteredSnapshot_);
 
-    ASSERT_NE(rsFilterCacheManager->cachedFilteredSnapshot_, nullptr);
-    EXPECT_EQ(rsFilterCacheManager->cachedFilteredSnapshot_->cachedImage_, filteredImage);
-    EXPECT_EQ(rsFilterCacheManager->cachedFilteredSnapshot_->cachedRect_, testRect);
-    EXPECT_EQ(rsFilterCacheManager->cachedFilteredSnapshot_->timestamp_, testTimestamp);
+    ASSERT_NE(manager->cachedFilteredSnapshot_, nullptr);
+    EXPECT_EQ(manager->cachedFilteredSnapshot_->cachedImage_, filteredImage);
+    EXPECT_EQ(manager->cachedFilteredSnapshot_->cachedRect_, testRect);
+    EXPECT_EQ(manager->cachedFilteredSnapshot_->timestamp_, testTimestamp);
 }
 
 /**
@@ -1365,8 +871,8 @@ HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectDataTest003, TestSize.Leve
  */
 HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectDataTest004, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     // Create test image
     Drawing::Bitmap bmp;
@@ -1383,7 +889,7 @@ HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectDataTest004, TestSize.Leve
 
     // Test with null target cache (should handle gracefully)
     constexpr uint64_t testTimestamp = 22222;
-    rsFilterCacheManager->ReplaceCachedEffectData(nullTestImage, testRect, testTimestamp, nullTargetCache);
+    manager->ReplaceCachedEffectData(nullTestImage, testRect, testTimestamp, nullTargetCache);
 
     EXPECT_NE(nullTargetCache, nullptr);
     EXPECT_EQ(nullTargetCache->timestamp_, testTimestamp);
@@ -1397,8 +903,8 @@ HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectDataTest004, TestSize.Leve
  */
 HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheMemExceedThresholdTest001, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     // Set screen size to 1920x1080
     Drawing::RectI screenRect(0, 0, 1920, 1080);
@@ -1406,7 +912,7 @@ HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheMemExceedThresholdTest001, TestS
 
     // Note: We can't directly set cacheMem_ since it's private,
     // but we can test the threshold logic indirectly
-    EXPECT_FALSE(rsFilterCacheManager->IsFilterCacheMemExceedThreshold());
+    EXPECT_FALSE(manager->IsFilterCacheMemExceedThreshold());
 }
 
 /**
@@ -1417,8 +923,8 @@ HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheMemExceedThresholdTest001, TestS
  */
 HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheMemExceedThresholdTest002, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     // Set 4K screen size
     Drawing::RectI screenRect4K(0, 0, 3840, 2160);
@@ -1426,7 +932,7 @@ HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheMemExceedThresholdTest002, TestS
 
     // Calculate threshold for 4K: 3840 * 2160 * 4.5 = 37,324,800
     // The method should work with large screen sizes
-    EXPECT_FALSE(rsFilterCacheManager->IsFilterCacheMemExceedThreshold());
+    EXPECT_FALSE(manager->IsFilterCacheMemExceedThreshold());
 }
 
 /**
@@ -1437,15 +943,15 @@ HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheMemExceedThresholdTest002, TestS
  */
 HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheMemExceedThresholdTest003, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     // Set zero screen dimensions
     Drawing::RectI zeroScreenRect(0, 0, 0, 0);
     RSFilterCacheMemoryController::Instance().SetScreenRectInfo(zeroScreenRect);
 
     // With zero screen dimensions, any cache should exceed threshold (0 * 0 * 4.5 = 0)
-    EXPECT_TRUE(rsFilterCacheManager->IsFilterCacheMemExceedThreshold());
+    EXPECT_TRUE(manager->IsFilterCacheMemExceedThreshold());
 }
 
 /**
@@ -1456,8 +962,8 @@ HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheMemExceedThresholdTest003, TestS
  */
 HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheMemExceedThresholdTest004, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     // Set small screen size (mobile)
     Drawing::RectI smallScreenRect(0, 0, 720, 1280);
@@ -1465,7 +971,7 @@ HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheMemExceedThresholdTest004, TestS
 
     // Calculate threshold: 720 * 1280 * 4.5 = 4,147,200
     // Method should work with different screen sizes
-    EXPECT_FALSE(rsFilterCacheManager->IsFilterCacheMemExceedThreshold());
+    EXPECT_FALSE(manager->IsFilterCacheMemExceedThreshold());
 }
 
 /**
@@ -1476,22 +982,22 @@ HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheMemExceedThresholdTest004, TestS
  */
 HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheMemExceedThresholdTest005, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     // Test portrait orientation
     Drawing::RectI portraitScreenRect(0, 0, 1080, 1920);
     RSFilterCacheMemoryController::Instance().SetScreenRectInfo(portraitScreenRect);
 
     // Calculate threshold: 1080 * 1920 * 4.5 = 9,331,200 (same as landscape)
-    EXPECT_FALSE(rsFilterCacheManager->IsFilterCacheMemExceedThreshold());
+    EXPECT_FALSE(manager->IsFilterCacheMemExceedThreshold());
 
     // Test square screen
     Drawing::RectI squareScreenRect(0, 0, 1080, 1080);
     RSFilterCacheMemoryController::Instance().SetScreenRectInfo(squareScreenRect);
 
     // Calculate threshold: 1080 * 1080 * 4.5 = 5,248,800
-    EXPECT_FALSE(rsFilterCacheManager->IsFilterCacheMemExceedThreshold());
+    EXPECT_FALSE(manager->IsFilterCacheMemExceedThreshold());
 }
 
 /**
@@ -1502,8 +1008,8 @@ HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheMemExceedThresholdTest005, TestS
  */
 HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheMemExceedThresholdTest006, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     // Test with extremely large screen size (8K)
     Drawing::RectI largeScreenRect(0, 0, 7680, 4320);
@@ -1511,7 +1017,7 @@ HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheMemExceedThresholdTest006, TestS
 
     // Calculate threshold: 7680 * 4320 * 4.5 = 149,299,200
     // Method should handle large values without overflow
-    EXPECT_FALSE(rsFilterCacheManager->IsFilterCacheMemExceedThreshold());
+    EXPECT_FALSE(manager->IsFilterCacheMemExceedThreshold());
 }
 
 /**
@@ -1522,8 +1028,8 @@ HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheMemExceedThresholdTest006, TestS
  */
 HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectDataTest005, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     // Create initial cache with provider
     Drawing::Bitmap bmp1;
@@ -1535,7 +1041,7 @@ HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectDataTest005, TestSize.Leve
     Drawing::RectI rect1(0, 0, 100, 100);
 
     // Create cache with a mock provider (in real implementation, this would be IGECacheProvider)
-    rsFilterCacheManager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>(image1, rect1);
+    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>(image1, rect1);
 
     // Create new image to replace
     Drawing::Bitmap bmp2;
@@ -1548,13 +1054,13 @@ HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectDataTest005, TestSize.Leve
 
     // Replace should preserve the provider
     constexpr uint64_t testTimestamp = 33333;
-    rsFilterCacheManager->ReplaceCachedEffectData(
-        providerTestImage, rect2, testTimestamp, rsFilterCacheManager->cachedSnapshot_);
+    manager->ReplaceCachedEffectData(
+        providerTestImage, rect2, testTimestamp, manager->cachedSnapshot_);
 
-    ASSERT_NE(rsFilterCacheManager->cachedSnapshot_, nullptr);
-    EXPECT_EQ(rsFilterCacheManager->cachedSnapshot_->cachedImage_, providerTestImage);
-    EXPECT_EQ(rsFilterCacheManager->cachedSnapshot_->cachedRect_, rect2);
-    EXPECT_EQ(rsFilterCacheManager->cachedSnapshot_->timestamp_, testTimestamp);
+    ASSERT_NE(manager->cachedSnapshot_, nullptr);
+    EXPECT_EQ(manager->cachedSnapshot_->cachedImage_, providerTestImage);
+    EXPECT_EQ(manager->cachedSnapshot_->cachedRect_, rect2);
+    EXPECT_EQ(manager->cachedSnapshot_->timestamp_, testTimestamp);
 }
 
 /**
@@ -1585,7 +1091,7 @@ HWTEST_F(RSFilterCacheManagerTest, GetFrameTimestampTest002, TestSize.Level1)
 
 /**
  * @tc.name: InvalidateFilterCacheTest001
- * @tc.desc: test InvalidateFilterCache with FilterCacheType::BOTH
+ * @tc.desc: test InvalidateFilterCache with FilterClearType::BOTH
  * @tc.type: FUNC
  * @tc.require: issueIA5FLZ
  */
@@ -1609,7 +1115,7 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest001, TestSize.Level1
     EXPECT_NE(manager->cachedFilteredSnapshot_, nullptr);
 
     // Invalidate both caches
-    manager->InvalidateFilterCache(FilterCacheType::BOTH);
+    manager->InvalidateFilterCache(FilterClearType::BOTH, "test");
 
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
@@ -1617,7 +1123,7 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest001, TestSize.Level1
 
 /**
  * @tc.name: InvalidateFilterCacheTest002
- * @tc.desc: test InvalidateFilterCache with FilterCacheType::SNAPSHOT
+ * @tc.desc: test InvalidateFilterCache with FilterClearType::SNAPSHOT
  * @tc.type: FUNC
  * @tc.require: issueIA5FLZ
  */
@@ -1641,7 +1147,7 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest002, TestSize.Level1
     EXPECT_NE(manager->cachedFilteredSnapshot_, nullptr);
 
     // Invalidate only snapshot cache
-    manager->InvalidateFilterCache(FilterCacheType::SNAPSHOT);
+    manager->InvalidateFilterCache(FilterClearType::SNAPSHOT, "test");
 
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_NE(manager->cachedFilteredSnapshot_, nullptr);
@@ -1652,7 +1158,7 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest002, TestSize.Level1
 
 /**
  * @tc.name: InvalidateFilterCacheTest003
- * @tc.desc: test InvalidateFilterCache with FilterCacheType::FILTERED_SNAPSHOT
+ * @tc.desc: test InvalidateFilterCache with FilterClearType::FILTERED_SNAPSHOT
  * @tc.type: FUNC
  * @tc.require: issueIA5FLZ
  */
@@ -1676,7 +1182,7 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest003, TestSize.Level1
     EXPECT_NE(manager->cachedFilteredSnapshot_, nullptr);
 
     // Invalidate only filtered snapshot cache
-    manager->InvalidateFilterCache(FilterCacheType::FILTERED_SNAPSHOT);
+    manager->InvalidateFilterCache(FilterClearType::FILTERED_SNAPSHOT, "test");
 
     EXPECT_NE(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
@@ -1701,15 +1207,15 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest004, TestSize.Level1
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
 
     // Invalidate null caches (should not crash)
-    manager->InvalidateFilterCache(FilterCacheType::BOTH);
+    manager->InvalidateFilterCache(FilterClearType::BOTH, "test");
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
 
-    manager->InvalidateFilterCache(FilterCacheType::SNAPSHOT);
+    manager->InvalidateFilterCache(FilterClearType::SNAPSHOT, "test");
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
 
-    manager->InvalidateFilterCache(FilterCacheType::FILTERED_SNAPSHOT);
+    manager->InvalidateFilterCache(FilterClearType::FILTERED_SNAPSHOT, "test");
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
 }
@@ -1740,7 +1246,7 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest005, TestSize.Level1
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
 
     // Invalidate both caches (one is null)
-    manager->InvalidateFilterCache(FilterCacheType::BOTH);
+    manager->InvalidateFilterCache(FilterClearType::BOTH, "test");
 
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
@@ -1779,7 +1285,7 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest006, TestSize.Level1
     EXPECT_NE(manager->cachedFilteredSnapshot_, nullptr);
 
     // Invalidate both caches
-    manager->InvalidateFilterCache(FilterCacheType::BOTH);
+    manager->InvalidateFilterCache(FilterClearType::BOTH, "test");
 
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
@@ -1811,19 +1317,19 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest007, TestSize.Level1
     EXPECT_NE(manager->cachedFilteredSnapshot_, nullptr);
 
     // Call invalidate multiple times
-    manager->InvalidateFilterCache(FilterCacheType::SNAPSHOT);
+    manager->InvalidateFilterCache(FilterClearType::SNAPSHOT, "test");
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_NE(manager->cachedFilteredSnapshot_, nullptr);
 
-    manager->InvalidateFilterCache(FilterCacheType::SNAPSHOT); // Second call on null cache
+    manager->InvalidateFilterCache(FilterClearType::SNAPSHOT, "test"); // Second call on null cache
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_NE(manager->cachedFilteredSnapshot_, nullptr);
 
-    manager->InvalidateFilterCache(FilterCacheType::FILTERED_SNAPSHOT);
+    manager->InvalidateFilterCache(FilterClearType::FILTERED_SNAPSHOT, "test");
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
 
-    manager->InvalidateFilterCache(FilterCacheType::BOTH); // Both already null
+    manager->InvalidateFilterCache(FilterClearType::BOTH, "test"); // Both already null
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
 }
@@ -1839,9 +1345,9 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest008, TestSize.Level1
     auto manager = std::make_shared<RSFilterCacheManager>();
     ASSERT_NE(manager, nullptr);
 
-    // Set up HPAE cache manager
+    // Set up HPAE cache backend
     auto hpaeCacheManager = std::make_shared<RSHpaeFilterCacheManager>();
-    manager->hpaeCacheManager_ = hpaeCacheManager;
+    manager->backend_ = std::make_unique<HpaeFilterCacheBackend>(hpaeCacheManager);
 
     // Set up caches
     Drawing::Bitmap bmp1;
@@ -1858,7 +1364,7 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest008, TestSize.Level1
     EXPECT_NE(manager->cachedFilteredSnapshot_, nullptr);
 
     // Invalidate with HPAE cache manager present
-    manager->InvalidateFilterCache(FilterCacheType::BOTH);
+    manager->InvalidateFilterCache(FilterClearType::BOTH, "test");
 
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
@@ -1890,47 +1396,8 @@ HWTEST_F(RSFilterCacheManagerTest, InvalidateFilterCacheTest009, TestSize.Level1
     EXPECT_NE(manager->cachedFilteredSnapshot_, nullptr);
 
     // Call with default parameter (should be BOTH)
-    manager->InvalidateFilterCache(); // Default is FilterCacheType::BOTH
+    manager->InvalidateFilterCache(FilterClearType::BOTH, "test");
 
-    EXPECT_EQ(manager->cachedSnapshot_, nullptr);
-    EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
-}
-
-/**
- * @tc.name: ClearFilterCacheTest001
- * @tc.desc: test ClearFilterCache when filterType_ == RSFilter::AIBAR && stagingIsOccluded_ is true
- * @tc.type: FUNC
- * @tc.require: issueIA5FLZ
- */
-HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest001, TestSize.Level1)
-{
-    auto manager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(manager, nullptr);
-
-    // Set up AIBAR filter type and occluded state to trigger the specific branch
-    manager->filterType_ = RSFilter::AIBAR;
-    manager->stagingIsOccluded_ = true;
-
-    // Set up caches to verify they get invalidated with FilterCacheType::BOTH
-    Drawing::Bitmap bmp1;
-    Drawing::BitmapFormat format1 { Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_OPAQUE };
-    bmp1.Build(200, 200, format1);
-    auto image1 = std::make_shared<Drawing::Image>();
-    image1->BuildFromBitmap(bmp1);
-    Drawing::RectI rect1(0, 0, 200, 200);
-
-    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>(image1, rect1);
-    manager->cachedFilteredSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>(image1, rect1);
-
-    EXPECT_NE(manager->cachedSnapshot_, nullptr);
-    EXPECT_NE(manager->cachedFilteredSnapshot_, nullptr);
-
-    // Call ClearFilterCache - this should trigger the branch:
-    // Since filterType_ == RSFilter::AIBAR && stagingIsOccluded_ is true, it should call
-    // InvalidateFilterCache(FilterCacheType::BOTH)
-    manager->ClearFilterCache();
-
-    // Verify both caches are invalidated (FilterCacheType::BOTH was used)
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
 }
@@ -1971,10 +1438,10 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest002, TestSize.Level1)
     EXPECT_TRUE(manager->IsFilterCacheMemExceedThreshold());
 
     // Call ClearFilterCache - this should trigger the branch:
-    // Since IsFilterCacheMemExceedThreshold() is true, it should call InvalidateFilterCache(FilterCacheType::BOTH)
+    // Since IsFilterCacheMemExceedThreshold() is true, it should call InvalidateFilterCache(FilterClearType::BOTH)
     manager->ClearFilterCache();
 
-    // Verify both caches are invalidated (FilterCacheType::BOTH was used)
+    // Verify both caches are invalidated (FilterClearType::BOTH was used)
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
 }
@@ -1993,8 +1460,7 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest003, TestSize.Level1)
     ASSERT_NE(manager, nullptr);
 
     // Set both conditions to true: AIBAR filter type + occluded AND memory threshold exceeded
-    manager->filterType_ = RSFilter::AIBAR;
-    manager->stagingIsOccluded_ = true;
+    manager->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;
 
     // Set screen rect to very small size to make any cache exceed threshold
     Drawing::RectI zeroScreenRect(0, 0, 1, 1);
@@ -2019,10 +1485,10 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest003, TestSize.Level1)
     EXPECT_TRUE(manager->IsFilterCacheMemExceedThreshold());
 
     // Call ClearFilterCache - this should trigger the branch:
-    // Both conditions are true, should call InvalidateFilterCache(FilterCacheType::BOTH)
+    // Both conditions are true, should call InvalidateFilterCache(FilterClearType::BOTH)
     manager->ClearFilterCache();
 
-    // Verify both caches are invalidated (FilterCacheType::BOTH was used)
+    // Verify both caches are invalidated (FilterClearType::BOTH was used)
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
 }
@@ -2042,9 +1508,8 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest004, TestSize.Level1)
 
     // Set conditions to NOT trigger the specific branch:
     // AIBAR filter but not occluded, and memory threshold not exceeded
-    manager->filterType_ = RSFilter::AIBAR;
-    manager->stagingIsOccluded_ = false;                   // Not occluded
-    manager->renderClearType_ = FilterCacheType::SNAPSHOT; // Set a specific clear type
+    manager->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;
+    manager->cacheContext_.clearType = FilterClearType::SNAPSHOT;
 
     // Set normal screen size
     Drawing::RectI normalScreenRect(0, 0, 1920, 1080);
@@ -2068,12 +1533,12 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest004, TestSize.Level1)
     EXPECT_FALSE(manager->IsFilterCacheMemExceedThreshold());
 
     // Call ClearFilterCache - this should NOT trigger the specific branch:
-    // Both conditions are false, should call InvalidateFilterCache(renderClearType_) instead of BOTH
+    // Both conditions are false, should call InvalidateFilterCache(cacheContext_.clearType) instead of BOTH
     manager->ClearFilterCache();
 
-    // Since renderClearType_ is SNAPSHOT, only snapshot should be invalidated, not filtered snapshot
-    // However, in this test we can't easily control renderClearType_ from ClearFilterCache internals
-    // The important thing is that the branch was NOT taken, meaning it used renderClearType_ instead of BOTH
+    // Since cacheContext_.clearType is SNAPSHOT, only snapshot should be invalidated, not filtered snapshot
+    // However, in this test we can't easily control cacheContext_.clearType from ClearFilterCache internals
+    // The important thing is that the branch was NOT taken, meaning it used cacheContext_.clearType instead of BOTH
     EXPECT_TRUE(true); // Test passes if we reach here without triggering the BOTH branch
 }
 
@@ -2091,8 +1556,7 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest005, TestSize.Level1)
     ASSERT_NE(manager, nullptr);
 
     // Set AIBAR filter type and occluded state to trigger the specific branch
-    manager->filterType_ = RSFilter::AIBAR;
-    manager->stagingIsOccluded_ = true;
+    manager->cacheContext_.cachePolicy = FilterCachePolicyType::AIBAR;
 
     // Start with null caches (edge case)
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
@@ -2105,30 +1569,31 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest005, TestSize.Level1)
     EXPECT_EQ(manager->cachedSnapshot_, nullptr);
     EXPECT_EQ(manager->cachedFilteredSnapshot_, nullptr);
 }
+
 /**
  * @tc.name: ClearFilterCacheTest006
- * @tc.desc: test renderIsEffectNode_ || renderIsSkipFrame_ and renderFilterHashChanged_ set
+ * @tc.desc: test cacheContext_.isEffectNode || cacheContext_.isSkipFrame and cacheContext_.filterHashChanged set
  * @tc.type: FUNC
  */
 HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest006, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
-    rsFilterCacheManager->renderIsEffectNode_ = true;
-    rsFilterCacheManager->renderFilterHashChanged_ = true;
-    rsFilterCacheManager->cachedFilteredSnapshot_ =
+    manager->cacheContext_.isEffectNode = true;
+    manager->cacheContext_.filterHashChanged = true;
+    manager->cachedFilteredSnapshot_ =
         std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    rsFilterCacheManager->lastCacheType_ = FilterCacheType::FILTERED_SNAPSHOT;
+    manager->storeFeedback_.lastCacheType = FilterCacheType::FILTERED_SNAPSHOT;
 
-    rsFilterCacheManager->ClearFilterCache();
-    EXPECT_TRUE(rsFilterCacheManager->renderClearFilteredCacheAfterDrawing_);
+    manager->ClearFilterCache();
+    EXPECT_TRUE(manager->holdSnapshotAfterClear_);
 
-    rsFilterCacheManager->renderIsEffectNode_ = false;
-    rsFilterCacheManager->renderIsSkipFrame_ = true;
-    rsFilterCacheManager->renderFilterHashChanged_ = false;
-    rsFilterCacheManager->ClearFilterCache();
-    EXPECT_FALSE(rsFilterCacheManager->renderClearFilteredCacheAfterDrawing_);
+    manager->cacheContext_.isEffectNode = false;
+    manager->cacheContext_.isSkipFrame = true;
+    manager->cacheContext_.filterHashChanged = false;
+    manager->ClearFilterCache();
+    EXPECT_FALSE(manager->holdSnapshotAfterClear_);
 }
 
 /**
@@ -2139,8 +1604,8 @@ HWTEST_F(RSFilterCacheManagerTest, ClearFilterCacheTest006, TestSize.Level1)
  */
 HWTEST_F(RSFilterCacheManagerTest, DrawFilterSrcIsEmptyWithCacheValidTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     Drawing::Canvas canvas;
     RSPaintFilterCanvas filterCanvas(&canvas);
@@ -2153,18 +1618,18 @@ HWTEST_F(RSFilterCacheManagerTest, DrawFilterSrcIsEmptyWithCacheValidTest, TestS
     auto image = std::make_shared<Drawing::Image>();
     image->BuildFromBitmap(bmp);
 
-    rsFilterCacheManager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>(image,
+    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>(image,
         Drawing::RectI(0, 0, 100, 100));
-    rsFilterCacheManager->cachedFilteredSnapshot_ =
+    manager->cachedFilteredSnapshot_ =
         std::make_shared<RSPaintFilterCanvas::CachedEffectData>(image, Drawing::RectI(0, 0, 100, 100));
 
-    EXPECT_TRUE(rsFilterCacheManager->IsCacheValid());
+    EXPECT_TRUE(manager->IsCacheValid());
 
     std::optional<Drawing::RectI> srcRect(Drawing::RectI { 0, 0, 0, 0 });
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 100, 100 });
 
     bool shouldClearFilteredCache = false;
-    rsFilterCacheManager->DrawFilter(filterCanvas, filter, 0, true, shouldClearFilteredCache, srcRect, dstRect);
+    manager->DrawFilter(filterCanvas, filter, 0, true, shouldClearFilteredCache, srcRect, dstRect);
 
     EXPECT_TRUE(filterCanvas.GetDeviceClipBounds().IsEmpty());
 }
@@ -2177,24 +1642,24 @@ HWTEST_F(RSFilterCacheManagerTest, DrawFilterSrcIsEmptyWithCacheValidTest, TestS
  */
 HWTEST_F(RSFilterCacheManagerTest, DrawFilterSrcIsEmptyWithCacheInvalidTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     Drawing::Canvas canvas;
     RSPaintFilterCanvas filterCanvas(&canvas);
     auto shaderFilter = std::make_shared<RSRenderFilterParaBase>();
     auto filter = std::make_shared<RSDrawingFilter>(shaderFilter);
 
-    rsFilterCacheManager->cachedSnapshot_ = nullptr;
-    rsFilterCacheManager->cachedFilteredSnapshot_ = nullptr;
+    manager->cachedSnapshot_ = nullptr;
+    manager->cachedFilteredSnapshot_ = nullptr;
 
-    EXPECT_FALSE(rsFilterCacheManager->IsCacheValid());
+    EXPECT_FALSE(manager->IsCacheValid());
 
     std::optional<Drawing::RectI> srcRect(Drawing::RectI { 0, 0, 0, 0 });
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 100, 100 });
 
     bool shouldClearFilteredCache = false;
-    rsFilterCacheManager->DrawFilter(filterCanvas, filter, 0, true, shouldClearFilteredCache, srcRect, dstRect);
+    manager->DrawFilter(filterCanvas, filter, 0, true, shouldClearFilteredCache, srcRect, dstRect);
 
     EXPECT_TRUE(filterCanvas.GetDeviceClipBounds().IsEmpty());
 }
@@ -2207,8 +1672,8 @@ HWTEST_F(RSFilterCacheManagerTest, DrawFilterSrcIsEmptyWithCacheInvalidTest, Tes
  */
 HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataSrcIsEmptyWithCacheValidTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     Drawing::Canvas canvas;
     RSPaintFilterCanvas filterCanvas(&canvas);
@@ -2221,19 +1686,19 @@ HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataSrcIsEmptyWithCacheV
     auto image = std::make_shared<Drawing::Image>();
     image->BuildFromBitmap(bmp);
 
-    rsFilterCacheManager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>(image,
+    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>(image,
         Drawing::RectI(0, 0, 100, 100));
-    rsFilterCacheManager->cachedFilteredSnapshot_ =
+    manager->cachedFilteredSnapshot_ =
         std::make_shared<RSPaintFilterCanvas::CachedEffectData>(image, Drawing::RectI(0, 0, 100, 100));
-    rsFilterCacheManager->snapshotNeedUpdate_ = false;
+    manager->snapshotNeedUpdate_ = false;
 
-    EXPECT_TRUE(rsFilterCacheManager->IsCacheValid());
+    EXPECT_TRUE(manager->IsCacheValid());
 
     NodeId id = 1;
     std::optional<Drawing::RectI> srcRect(Drawing::RectI { 0, 0, 0, 0 });
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 100, 100 });
 
-    auto result = rsFilterCacheManager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
+    auto result = manager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
 
     EXPECT_NE(result, nullptr);
 }
@@ -2246,24 +1711,24 @@ HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataSrcIsEmptyWithCacheV
  */
 HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataSrcIsEmptyWithCacheInvalidTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     Drawing::Canvas canvas;
     RSPaintFilterCanvas filterCanvas(&canvas);
     auto shaderFilter = std::make_shared<RSRenderFilterParaBase>();
     auto filter = std::make_shared<RSDrawingFilter>(shaderFilter);
 
-    rsFilterCacheManager->cachedSnapshot_ = nullptr;
-    rsFilterCacheManager->cachedFilteredSnapshot_ = nullptr;
+    manager->cachedSnapshot_ = nullptr;
+    manager->cachedFilteredSnapshot_ = nullptr;
 
-    EXPECT_FALSE(rsFilterCacheManager->IsCacheValid());
+    EXPECT_FALSE(manager->IsCacheValid());
 
     NodeId id = 1;
     std::optional<Drawing::RectI> srcRect(Drawing::RectI { 0, 0, 0, 0 });
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 100, 100 });
 
-    auto result = rsFilterCacheManager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
+    auto result = manager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
 
     EXPECT_EQ(result, nullptr);
 }
@@ -2276,8 +1741,8 @@ HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataSrcIsEmptyWithCacheI
  */
 HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataSrcIsEmptyWithSnapshotNeedUpdateTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     Drawing::Canvas canvas;
     RSPaintFilterCanvas filterCanvas(&canvas);
@@ -2290,19 +1755,19 @@ HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataSrcIsEmptyWithSnapsh
     auto image = std::make_shared<Drawing::Image>();
     image->BuildFromBitmap(bmp);
 
-    rsFilterCacheManager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>(image,
+    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>(image,
         Drawing::RectI(0, 0, 100, 100));
-    rsFilterCacheManager->cachedFilteredSnapshot_ =
+    manager->cachedFilteredSnapshot_ =
         std::make_shared<RSPaintFilterCanvas::CachedEffectData>(image, Drawing::RectI(0, 0, 100, 100));
-    rsFilterCacheManager->snapshotNeedUpdate_ = true;
+    manager->snapshotNeedUpdate_ = true;
 
-    EXPECT_TRUE(rsFilterCacheManager->IsCacheValid());
+    EXPECT_TRUE(manager->IsCacheValid());
 
     NodeId id = 1;
     std::optional<Drawing::RectI> srcRect(Drawing::RectI { 0, 0, 0, 0 });
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 100, 100 });
 
-    auto result = rsFilterCacheManager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
+    auto result = manager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
 
     EXPECT_EQ(result, nullptr);
 }
@@ -2315,8 +1780,8 @@ HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataSrcIsEmptyWithSnapsh
  */
 HWTEST_F(RSFilterCacheManagerTest, DrawFilterDstIsEmptyTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     Drawing::Canvas canvas;
     RSPaintFilterCanvas filterCanvas(&canvas);
@@ -2327,9 +1792,9 @@ HWTEST_F(RSFilterCacheManagerTest, DrawFilterDstIsEmptyTest, TestSize.Level1)
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 0, 0 });
 
     bool shouldClearFilteredCache = false;
-    rsFilterCacheManager->DrawFilter(filterCanvas, filter, 0, true, shouldClearFilteredCache, srcRect, dstRect);
+    manager->DrawFilter(filterCanvas, filter, 0, true, shouldClearFilteredCache, srcRect, dstRect);
 
-    EXPECT_EQ(rsFilterCacheManager->cachedSnapshot_, nullptr);
+    EXPECT_EQ(manager->cachedSnapshot_, nullptr);
 }
 
 /**
@@ -2351,7 +1816,7 @@ HWTEST_F(RSFilterCacheManagerTest, CreateOffscreenSurfaceTest, TestSize.Level1)
             Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_OPAQUE);
         auto surface = Drawing::Surface::MakeRaster(info);
         ASSERT_NE(surface, nullptr);
-        
+
         auto offscreenSurface = manager->CreateOffscreenSurface(surface.get(), offscreenRect, nullptr);
         EXPECT_NE(offscreenSurface, nullptr);
     }
@@ -2400,8 +1865,8 @@ HWTEST_F(RSFilterCacheManagerTest, CreateOffscreenSurfaceTest, TestSize.Level1)
  */
 HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataDstIsEmptyTest, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     Drawing::Canvas canvas;
     RSPaintFilterCanvas filterCanvas(&canvas);
@@ -2412,7 +1877,7 @@ HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataDstIsEmptyTest, Test
     std::optional<Drawing::RectI> srcRect(Drawing::RectI { 0, 0, 100, 100 });
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 0, 0 });
 
-    auto result = rsFilterCacheManager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
+    auto result = manager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
 
     EXPECT_EQ(result, nullptr);
 }
@@ -2425,12 +1890,12 @@ HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectDataDstIsEmptyTest, Test
  */
 HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheValidForOcclusion001, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
-    rsFilterCacheManager->offscreenNodeId_ = INVALID_NODEID;
+    manager->cacheContext_.offscreenNodeId = INVALID_NODEID;
 
-    EXPECT_FALSE(rsFilterCacheManager->IsFilterCacheValidForOcclusion());
+    EXPECT_FALSE(manager->IsFilterCacheValidForOcclusion());
 }
 
 /**
@@ -2441,13 +1906,13 @@ HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheValidForOcclusion001, TestSize.L
  */
 HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheValidForOcclusion002, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
-    rsFilterCacheManager->cachedFilteredSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    rsFilterCacheManager->offscreenNodeId_ = 1000;
+    manager->cachedFilteredSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    manager->cacheContext_.offscreenNodeId = 1000;
 
-    EXPECT_FALSE(rsFilterCacheManager->IsFilterCacheValidForOcclusion());
+    EXPECT_FALSE(manager->IsFilterCacheValidForOcclusion());
 }
 
 /**
@@ -2459,13 +1924,13 @@ HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheValidForOcclusion002, TestSize.L
  */
 HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheValidForOcclusion003, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
-    rsFilterCacheManager->cachedFilteredSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    rsFilterCacheManager->offscreenNodeId_ = INVALID_NODEID;
+    manager->cachedFilteredSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    manager->cacheContext_.offscreenNodeId = INVALID_NODEID;
 
-    EXPECT_TRUE(rsFilterCacheManager->IsFilterCacheValidForOcclusion());
+    EXPECT_TRUE(manager->IsFilterCacheValidForOcclusion());
 }
 
 /**
@@ -2475,8 +1940,8 @@ HWTEST_F(RSFilterCacheManagerTest, IsFilterCacheValidForOcclusion003, TestSize.L
  */
 HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectData_WithCacheProvider, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
 
     Drawing::Bitmap bmp;
     Drawing::BitmapFormat format { Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_OPAQUE };
@@ -2491,10 +1956,10 @@ HWTEST_F(RSFilterCacheManagerTest, ReplaceCachedEffectData_WithCacheProvider, Te
     ASSERT_NE(cacheProvider, nullptr);
 
     constexpr uint64_t testTimestamp = 12345;
-    rsFilterCacheManager->ReplaceCachedEffectData(
-        testImage, testRect, testTimestamp, rsFilterCacheManager->cachedSnapshot_, cacheProvider);
-    ASSERT_NE(rsFilterCacheManager->cachedSnapshot_, nullptr);
-    EXPECT_EQ(rsFilterCacheManager->cachedSnapshot_->cachedImage_, testImage);
+    manager->ReplaceCachedEffectData(
+        testImage, testRect, testTimestamp, manager->cachedSnapshot_, cacheProvider);
+    ASSERT_NE(manager->cachedSnapshot_, nullptr);
+    EXPECT_EQ(manager->cachedSnapshot_->cachedImage_, testImage);
 }
 
 /**
@@ -2512,7 +1977,7 @@ HWTEST_F(RSFilterCacheManagerTest, GenerateFilteredSnapshot_NonFrostedGlassBlur,
     filter->visualEffectContainer_ = std::make_shared<Drawing::GEVisualEffectContainer>();
 
     auto surface = Drawing::Surface::MakeRaster(
-        Drawing::ImageInfo(200, 200, Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_OPAQUE));
+        Drawing::ImageInfo{200, 200, Drawing::COLORTYPE_N32, Drawing::ALPHATYPE_OPAQUE});
     canvas.surface_ = surface.get();
 
     manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
@@ -2524,13 +1989,13 @@ HWTEST_F(RSFilterCacheManagerTest, GenerateFilteredSnapshot_NonFrostedGlassBlur,
 }
 
 /**
- * @tc.name: GenerateCachedEffectData_SurfaceValidForSnapshotUpdate
+ * @tc.name: GeneratedCachedEffectData_SurfaceValidForSnapshotUpdate
  * @tc.desc: test GenerateFilteredSnapshot with valid surface for snapshot update
  * @tc.type: FUNC
  */
-HWTEST_F(RSFilterCacheManagerTest, GenerateCachedEffectData_SurfaceValidForSnapshotUpdate, TestSize.Level1)
+HWTEST_F(RSFilterCacheManagerTest, GeneratedCachedEffectData_SurfaceValidForSnapshotUpdate, TestSize.Level1)
 {
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
+    auto manager = std::make_shared<RSFilterCacheManager>();
     Drawing::Canvas canvas;
     RSPaintFilterCanvas filterCanvas(&canvas);
     auto shaderFilter = std::make_shared<RSRenderFilterParaBase>();
@@ -2538,20 +2003,97 @@ HWTEST_F(RSFilterCacheManagerTest, GenerateCachedEffectData_SurfaceValidForSnaps
     NodeId id = 1;
 
     auto surface = Drawing::Surface::MakeRaster(
-        Drawing::ImageInfo(100, 100, Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_OPAQUE));
+        Drawing::ImageInfo{100, 100, Drawing::COLORTYPE_N32, Drawing::ALPHATYPE_OPAQUE});
     filterCanvas.surface_ = surface.get();
 
     std::optional<Drawing::RectI> srcRect(Drawing::RectI { 0, 0, 100, 100 });
     std::optional<Drawing::RectI> dstRect(Drawing::RectI { 0, 0, 100, 100 });
 
-    rsFilterCacheManager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    ASSERT_NE(rsFilterCacheManager->cachedSnapshot_, nullptr);
-    rsFilterCacheManager->cachedSnapshot_->cachedImage_ = std::make_shared<Drawing::Image>();
-    EXPECT_NE(rsFilterCacheManager->cachedSnapshot_->cachedImage_, nullptr);
-    rsFilterCacheManager->isFilterCacheValid_ = true;
-    rsFilterCacheManager->snapshotNeedUpdate_ = true;
-    rsFilterCacheManager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
+    manager->cachedSnapshot_ = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
+    ASSERT_NE(manager->cachedSnapshot_, nullptr);
+    manager->cachedSnapshot_->cachedImage_ = std::make_shared<Drawing::Image>();
+    EXPECT_NE(manager->cachedSnapshot_->cachedImage_, nullptr);
+    manager->snapshotNeedUpdate_ = true;
+    manager->GeneratedCachedEffectData(filterCanvas, filter, id, srcRect, dstRect);
 }
+
+/**
+ * @tc.name: ApplyCacheContextTest
+ * @tc.desc: test ApplyCacheContext propagates FilterCacheContext fields into the manager
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterCacheManagerTest, ApplyCacheContextTest, TestSize.Level1)
+{
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
+
+    FilterCacheContext frameContext;
+    frameContext.filterHashChanged = true;
+    frameContext.forceClearCacheForLastFrame = true;
+    frameContext.isEffectNode = true;
+    frameContext.isSkipFrame = true;
+    frameContext.clearType = FilterClearType::BOTH;
+    frameContext.filterRegionChanged = true;
+    frameContext.forceUseCache = true;
+    frameContext.filterBelowDirty = true;
+    frameContext.cachePolicy = FilterCachePolicyType::AIBAR;
+    frameContext.offscreenNodeId = 1234;
+
+    manager->ApplyCacheContext(frameContext);
+
+    EXPECT_TRUE(manager->cacheContext_.filterHashChanged);
+    EXPECT_TRUE(manager->cacheContext_.forceClearCacheForLastFrame);
+    EXPECT_TRUE(manager->cacheContext_.isEffectNode);
+    EXPECT_TRUE(manager->cacheContext_.isSkipFrame);
+    EXPECT_EQ(manager->cacheContext_.clearType, FilterClearType::BOTH);
+    EXPECT_TRUE(manager->cacheContext_.filterRegionChanged);
+    EXPECT_TRUE(manager->cacheContext_.forceUseCache);
+    EXPECT_TRUE(manager->cacheContext_.filterBelowDirty);
+    EXPECT_EQ(manager->cacheContext_.cachePolicy, FilterCachePolicyType::AIBAR);
+    EXPECT_EQ(manager->cacheContext_.offscreenNodeId, 1234);
+}
+
+/**
+ * @tc.name: BuildStoreFeedbackTest
+ * @tc.desc: test BuildStoreFeedback reports lastCacheType and lastHpaeClearCache
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterCacheManagerTest, BuildStoreFeedbackTest, TestSize.Level1)
+{
+    auto manager = std::make_shared<RSFilterCacheManager>();
+    ASSERT_NE(manager, nullptr);
+
+    manager->storeFeedback_.lastCacheType = FilterCacheType::SNAPSHOT;
+    manager->storeFeedback_.lastHpaeClearCache = true;
+    auto feedback = manager->BuildStoreFeedback();
+    EXPECT_EQ(feedback.lastCacheType, FilterCacheType::SNAPSHOT);
+    EXPECT_TRUE(feedback.lastHpaeClearCache);
+
+    manager->storeFeedback_.lastCacheType = FilterCacheType::NONE;
+    manager->storeFeedback_.lastHpaeClearCache = false;
+    feedback = manager->BuildStoreFeedback();
+    EXPECT_EQ(feedback.lastCacheType, FilterCacheType::NONE);
+    EXPECT_FALSE(feedback.lastHpaeClearCache);
+}
+
+/**
+ * @tc.name: StaticConfigTest
+ * @tc.desc: test static config helpers moved to RSFilterCacheManager
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterCacheManagerTest, StaticConfigTest, TestSize.Level1)
+{
+    RSFilterCacheManager::SetEffectMergeEnabledByCCM(true);
+    EXPECT_TRUE(RSFilterCacheManager::IsEffectMergeEnabled());
+    RSFilterCacheManager::SetEffectMergeEnabledByCCM(false);
+    EXPECT_FALSE(RSFilterCacheManager::IsEffectMergeEnabled());
+
+    RSFilterCacheManager::SetFilterCacheEnabledByCCM(true);
+    EXPECT_TRUE(RSFilterCacheManager::IsFilterCacheEnabled());
+    RSFilterCacheManager::SetFilterCacheEnabledByCCM(false);
+    EXPECT_FALSE(RSFilterCacheManager::IsFilterCacheEnabled());
+}
+
 
 /**
  * @tc.name: GetCachedImageRegionTest001
@@ -2597,166 +2139,6 @@ HWTEST_F(RSFilterCacheManagerTest, GetCachedImageRegionTest002, TestSize.Level1)
     EXPECT_EQ(region.GetTop(), 20);
     EXPECT_EQ(region.GetWidth(), 100);
     EXPECT_EQ(region.GetHeight(), 100);
-}
-
-/**
- * @tc.name: ReduceCacheUpdateIntervalTest001
- * @tc.desc: test ReduceCacheUpdateInterval when cacheUpdateInterval_ <= 0, should return false
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterCacheManagerTest, ReduceCacheUpdateIntervalTest001, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
-
-    rsFilterCacheManager->cacheUpdateInterval_ = 0;
-    EXPECT_FALSE(rsFilterCacheManager->ReduceCacheUpdateInterval());
-
-    rsFilterCacheManager->cacheUpdateInterval_ = -1;
-    EXPECT_FALSE(rsFilterCacheManager->ReduceCacheUpdateInterval());
-}
-
-/**
- * @tc.name: ReduceCacheUpdateIntervalTest002
- * @tc.desc: test ReduceCacheUpdateInterval when cacheUpdateInterval_ > 0, should decrement and set pendingPurge_
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterCacheManagerTest, ReduceCacheUpdateIntervalTest002, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
-
-    rsFilterCacheManager->cacheUpdateInterval_ = 3;
-    rsFilterCacheManager->pendingPurge_ = false;
-    EXPECT_TRUE(rsFilterCacheManager->ReduceCacheUpdateInterval());
-    EXPECT_EQ(rsFilterCacheManager->cacheUpdateInterval_, 2);
-    EXPECT_TRUE(rsFilterCacheManager->pendingPurge_);
-
-    EXPECT_TRUE(rsFilterCacheManager->ReduceCacheUpdateInterval());
-    EXPECT_EQ(rsFilterCacheManager->cacheUpdateInterval_, 1);
-
-    EXPECT_TRUE(rsFilterCacheManager->ReduceCacheUpdateInterval());
-    EXPECT_EQ(rsFilterCacheManager->cacheUpdateInterval_, 0);
-
-    EXPECT_FALSE(rsFilterCacheManager->ReduceCacheUpdateInterval());
-}
-
-/**
- * @tc.name: GetCachedSnapshotAndFilteredSnapshotTest
- * @tc.desc: test GetCachedSnapshot and GetCachedFilteredSnapshot getters
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterCacheManagerTest, GetCachedSnapshotAndFilteredSnapshotTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
-
-    EXPECT_EQ(rsFilterCacheManager->GetCachedSnapshot(), nullptr);
-    EXPECT_EQ(rsFilterCacheManager->GetCachedFilteredSnapshot(), nullptr);
-
-    auto snapshot = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    rsFilterCacheManager->cachedSnapshot_ = snapshot;
-    EXPECT_EQ(rsFilterCacheManager->GetCachedSnapshot(), snapshot);
-
-    auto filteredSnapshot = std::make_shared<RSPaintFilterCanvas::CachedEffectData>();
-    rsFilterCacheManager->cachedFilteredSnapshot_ = filteredSnapshot;
-    EXPECT_EQ(rsFilterCacheManager->GetCachedFilteredSnapshot(), filteredSnapshot);
-}
-
-/**
- * @tc.name: GetSnapshotRegionTest
- * @tc.desc: test GetSnapshotRegion getter
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterCacheManagerTest, GetSnapshotRegionTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
-
-    auto region = rsFilterCacheManager->GetSnapshotRegion();
-    EXPECT_EQ(region.GetLeft(), 0);
-    EXPECT_EQ(region.GetTop(), 0);
-    EXPECT_EQ(region.GetWidth(), 0);
-    EXPECT_EQ(region.GetHeight(), 0);
-
-    rsFilterCacheManager->snapshotRegion_ = RectI(50, 60, 200, 300);
-    region = rsFilterCacheManager->GetSnapshotRegion();
-    EXPECT_EQ(region.GetLeft(), 50);
-    EXPECT_EQ(region.GetTop(), 60);
-    EXPECT_EQ(region.GetWidth(), 200);
-    EXPECT_EQ(region.GetHeight(), 300);
-}
-
-/**
- * @tc.name: LastHpaeClearCacheTest
- * @tc.desc: test LastHpaeClearCache getter
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterCacheManagerTest, LastHpaeClearCacheTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
-
-    EXPECT_FALSE(rsFilterCacheManager->LastHpaeClearCache());
-
-    rsFilterCacheManager->lastHpaeClearCache_ = true;
-    EXPECT_TRUE(rsFilterCacheManager->LastHpaeClearCache());
-
-    rsFilterCacheManager->lastHpaeClearCache_ = false;
-    EXPECT_FALSE(rsFilterCacheManager->LastHpaeClearCache());
-}
-
-/**
- * @tc.name: ClearCacheAfterDrawingTest
- * @tc.desc: test ClearCacheAfterDrawing getter
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterCacheManagerTest, ClearCacheAfterDrawingTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
-
-    EXPECT_FALSE(rsFilterCacheManager->ClearCacheAfterDrawing());
-
-    rsFilterCacheManager->renderClearFilteredCacheAfterDrawing_ = true;
-    EXPECT_TRUE(rsFilterCacheManager->ClearCacheAfterDrawing());
-
-    rsFilterCacheManager->renderClearFilteredCacheAfterDrawing_ = false;
-    EXPECT_FALSE(rsFilterCacheManager->ClearCacheAfterDrawing());
-}
-
-/**
- * @tc.name: GetFilterTypeTest
- * @tc.desc: test GetFilterType getter
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterCacheManagerTest, GetFilterTypeTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
-
-    EXPECT_EQ(rsFilterCacheManager->GetFilterType(), RSFilter::NONE);
-
-    rsFilterCacheManager->filterType_ = RSFilter::MATERIAL;
-    EXPECT_EQ(rsFilterCacheManager->GetFilterType(), RSFilter::MATERIAL);
-
-    rsFilterCacheManager->filterType_ = RSFilter::AIBAR;
-    EXPECT_EQ(rsFilterCacheManager->GetFilterType(), RSFilter::AIBAR);
-}
-
-/**
- * @tc.name: MarkDebugEnabledTest
- * @tc.desc: test MarkDebugEnabled sets debugEnabled_ to true
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterCacheManagerTest, MarkDebugEnabledTest, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
-
-    EXPECT_FALSE(rsFilterCacheManager->debugEnabled_);
-    rsFilterCacheManager->MarkDebugEnabled();
-    EXPECT_TRUE(rsFilterCacheManager->debugEnabled_);
 }
 
 /**
@@ -2809,45 +2191,5 @@ HWTEST_F(RSFilterCacheManagerTest, SetFilterCacheEnabledByCCMTest002, TestSize.L
     EXPECT_TRUE(true);
 }
 
-/**
- * @tc.name: MarkInForegroundFilterAndCheckNeedForceClearCacheWithCacheType
- * @tc.desc: test MarkInForegroundFilterAndCheckNeedForceClearCache when nodeId changes and cache type is not NONE,
- *           should mark force clear cache
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterCacheManagerTest, MarkInForegroundFilterAndCheckNeedForceClearCacheWithCacheType, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
-
-    rsFilterCacheManager->lastCacheType_ = FilterCacheType::SNAPSHOT;
-    rsFilterCacheManager->lastOffscreenNodeId_ = 1000;
-    rsFilterCacheManager->stagingForceClearCache_ = false;
-
-    rsFilterCacheManager->MarkInForegroundFilterAndCheckNeedForceClearCache(2000);
-
-    EXPECT_TRUE(rsFilterCacheManager->stagingForceClearCache_);
-    EXPECT_EQ(rsFilterCacheManager->offscreenNodeId_, 2000);
-}
-
-/**
- * @tc.name: MarkInForegroundFilterAndCheckNeedForceClearCacheSameNodeId
- * @tc.desc: test MarkInForegroundFilterAndCheckNeedForceClearCache when nodeId is the same, should not force clear
- * @tc.type: FUNC
- */
-HWTEST_F(RSFilterCacheManagerTest, MarkInForegroundFilterAndCheckNeedForceClearCacheSameNodeId, TestSize.Level1)
-{
-    auto rsFilterCacheManager = std::make_shared<RSFilterCacheManager>();
-    ASSERT_NE(rsFilterCacheManager, nullptr);
-
-    rsFilterCacheManager->lastCacheType_ = FilterCacheType::SNAPSHOT;
-    rsFilterCacheManager->lastOffscreenNodeId_ = 1000;
-    rsFilterCacheManager->stagingForceClearCache_ = false;
-
-    rsFilterCacheManager->MarkInForegroundFilterAndCheckNeedForceClearCache(1000);
-
-    EXPECT_FALSE(rsFilterCacheManager->stagingForceClearCache_);
-    EXPECT_EQ(rsFilterCacheManager->offscreenNodeId_, 1000);
-}
 } // namespace Rosen
 } // namespace OHOS

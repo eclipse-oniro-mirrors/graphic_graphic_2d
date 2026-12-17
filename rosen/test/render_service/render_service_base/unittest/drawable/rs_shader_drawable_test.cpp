@@ -19,6 +19,7 @@
 #include "drawable/rs_shader_drawable.h"
 #include "effect/rs_render_shader_base.h"
 #include "effect/rs_render_shape_base.h"
+#include "feature/filter_cache_manager/rs_filter_skip_frame_controller.h"
 #include "render/rs_effect_luminance_manager.h"
 #include "ge_image_cache_provider.h"
 #include "ge_visual_effect_container.h"
@@ -40,7 +41,12 @@ public:
 void RSShaderDrawableTest::SetUpTestCase() {}
 void RSShaderDrawableTest::TearDownTestCase() {}
 void RSShaderDrawableTest::SetUp() {}
-void RSShaderDrawableTest::TearDown() {}
+void RSShaderDrawableTest::TearDown()
+{
+    // The vsync refresh rate is process-global static state shared with the cache
+    // interval conversion; always restore it so rate-sensitive tests stay isolated.
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(0);
+}
 
 namespace {
 // Testable base class that drives the RSShaderDrawable template method with a controllable
@@ -182,6 +188,52 @@ HWTEST_F(RSShaderDrawableTest, RSShaderDrawableBaseOnSync003, TestSize.Level1)
 }
 
 /**
+ * @tc.name: RSShaderDrawableBaseOnSync004
+ * @tc.desc: Base OnSync with a cache policy stores the config snapshot in cacheConfig_
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSShaderDrawableTest, RSShaderDrawableBaseOnSync004, TestSize.Level1)
+{
+    RSRenderNode node(0);
+    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::AURORA_NOISE);
+    ASSERT_NE(shader, nullptr);
+    shader->SetCachePolicy(RSFrameCacheLevel::CONTAINER, { RSFrameSkipMode::FIXED_RATE, 30 });
+    auto drawable = std::make_shared<TestableShaderDrawable>();
+    ASSERT_NE(drawable, nullptr);
+    drawable->SetTestShader(shader);
+    EXPECT_TRUE(drawable->OnUpdate(node));
+    // 30 fps against 120 Hz vsync -> skip ceil(120/30) - 1 = 3 frames.
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(120);
+    drawable->OnSync();
+    ASSERT_NE(drawable->visualEffectContainer_, nullptr);
+    ASSERT_NE(drawable->cacheConfig_, nullptr);
+    auto store = drawable->visualEffectContainer_->GetCacheStore();
+    ASSERT_NE(store, nullptr);
+    EXPECT_EQ(store->GetCacheLevel(), GEFrameCacheLevel::CONTAINER);
+    EXPECT_EQ(store->GetSkipPolicy().skipInterval, 3u);
+}
+
+/**
+ * @tc.name: RSShaderDrawableBaseOnSync005
+ * @tc.desc: Base OnSync with no cache policy leaves cacheConfig_ null
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSShaderDrawableTest, RSShaderDrawableBaseOnSync005, TestSize.Level1)
+{
+    RSRenderNode node(0);
+    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::AURORA_NOISE);
+    ASSERT_NE(shader, nullptr);
+    auto drawable = std::make_shared<TestableShaderDrawable>();
+    ASSERT_NE(drawable, nullptr);
+    drawable->SetTestShader(shader);
+    EXPECT_TRUE(drawable->OnUpdate(node));
+    drawable->OnSync();
+    ASSERT_NE(drawable->visualEffectContainer_, nullptr);
+    EXPECT_EQ(drawable->cacheConfig_, nullptr);
+    EXPECT_EQ(drawable->visualEffectContainer_->GetCacheStore(), nullptr);
+}
+
+/**
  * @tc.name: RSShaderDrawableBaseOnDraw001
  * @tc.desc: Base OnDraw returns early on null canvas
  * @tc.type: FUNC
@@ -254,6 +306,72 @@ HWTEST_F(RSShaderDrawableTest, RSShaderDrawableBaseOnDraw004, TestSize.Level1)
     canvas->SetEffectIntersectWithDRM(true);
     drawable->OnDraw(canvas.get(), rect.get());
     ASSERT_TRUE(true);
+}
+
+/**
+ * @tc.name: RSShaderDrawableBaseOnDraw005
+ * @tc.desc: Base OnDraw with cacheStore set and compatible canvas (alpha 1.0, no blender)
+ *           keeps the container cache compatible.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSShaderDrawableTest, RSShaderDrawableBaseOnDraw005, TestSize.Level1)
+{
+    RSRenderNode node(0);
+    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::AURORA_NOISE);
+    ASSERT_NE(shader, nullptr);
+    shader->SetCachePolicy(RSFrameCacheLevel::CONTAINER, { RSFrameSkipMode::NONE, 0 });
+    auto drawable = std::make_shared<TestableShaderDrawable>();
+    ASSERT_NE(drawable, nullptr);
+    drawable->SetTestShader(shader);
+    EXPECT_TRUE(drawable->OnUpdate(node));
+    drawable->OnSync();
+    ASSERT_NE(drawable->visualEffectContainer_, nullptr);
+    auto cacheStore = drawable->visualEffectContainer_->GetCacheStore();
+    ASSERT_NE(cacheStore, nullptr);
+
+    drawable->drawRect_ = RectF(0, 0, 100, 100);
+    auto baseCanvas = std::make_shared<Drawing::Canvas>();
+    auto canvas = std::make_shared<RSPaintFilterCanvas>(baseCanvas.get());
+    auto rect = std::make_shared<Drawing::Rect>(0, 0, 100, 100);
+    // Default canvas: alpha == 1.0 and no blender, so MarkCacheIncompatible(false).
+    drawable->OnDraw(canvas.get(), rect.get());
+    EXPECT_FALSE(cacheStore->IsCacheIncompatible());
+}
+
+/**
+ * @tc.name: RSShaderDrawableBaseOnDraw006
+ * @tc.desc: Base OnDraw refreshes the skip interval from cacheConfig_ without
+ *           invalidating the container cache
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSShaderDrawableTest, RSShaderDrawableBaseOnDraw006, TestSize.Level1)
+{
+    RSRenderNode node(0);
+    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::AURORA_NOISE);
+    ASSERT_NE(shader, nullptr);
+    shader->SetCachePolicy(RSFrameCacheLevel::CONTAINER, { RSFrameSkipMode::FIXED_RATE, 30 });
+    auto drawable = std::make_shared<TestableShaderDrawable>();
+    ASSERT_NE(drawable, nullptr);
+    drawable->SetTestShader(shader);
+    EXPECT_TRUE(drawable->OnUpdate(node));
+    // 30 fps against 120 Hz vsync -> skip ceil(120/30) - 1 = 3 frames at sync.
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(120);
+    drawable->OnSync();
+    ASSERT_NE(drawable->visualEffectContainer_, nullptr);
+    auto store = drawable->visualEffectContainer_->GetCacheStore();
+    ASSERT_NE(store, nullptr);
+    store->GetContainerCacheData().valid = true;
+
+    drawable->drawRect_ = RectF(0, 0, 100, 100);
+    auto baseCanvas = std::make_shared<Drawing::Canvas>();
+    auto canvas = std::make_shared<RSPaintFilterCanvas>(baseCanvas.get());
+    auto rect = std::make_shared<Drawing::Rect>(0, 0, 100, 100);
+
+    // vsync drops to 60 Hz: refresh re-derives skip ceil(60/30) - 1 = 1 frame.
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(60);
+    drawable->OnDraw(canvas.get(), rect.get());
+    EXPECT_EQ(store->GetSkipPolicy().skipInterval, 1u);
+    EXPECT_TRUE(store->IsContainerCacheValid());
 }
 
 /**
@@ -1122,7 +1240,7 @@ HWTEST_F(RSShaderDrawableTest, RSCoverageNGShaderDrawableOnGenerate002, TestSize
     ASSERT_NE(coverageDrawable, nullptr);
 
     auto result = coverageDrawable->OnGenerate(renderNode);
-    EXPECT_EQ(result, nullptr);
+    EXPECT_NE(result, nullptr);
 }
 
 /**
@@ -1562,6 +1680,21 @@ HWTEST_F(RSShaderDrawableTest, RSBackgroundNGShaderDrawableOnUpdateNoSDFShape001
 
     EXPECT_TRUE(drawable->OnUpdate(node));
 }
-
+/**
+ * @tc.name: RSShaderDrawableGetStructSize
+ * @tc.desc: Representative shader drawables report their concrete object size and GetMemorySize >= GetStructSize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSShaderDrawableTest, RSShaderDrawableGetStructSize, TestSize.Level1)
+{
+    DrawableV2::RSMaterialShaderDrawable material;
+    EXPECT_EQ(material.GetStructSize(), sizeof(DrawableV2::RSMaterialShaderDrawable));
+    EXPECT_GE(material.GetMemorySize(), material.GetStructSize());
+ 
+    DrawableV2::RSBackgroundNGShaderDrawable background;
+    EXPECT_EQ(background.GetStructSize(), sizeof(DrawableV2::RSBackgroundNGShaderDrawable));
+    EXPECT_GE(background.GetMemorySize(), background.GetStructSize());
+}
 } // namespace OHOS::Rosen
 

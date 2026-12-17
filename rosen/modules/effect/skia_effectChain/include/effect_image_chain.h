@@ -16,21 +16,38 @@
 #ifndef EFFECT_IMAGE_CHAIN_H
 #define EFFECT_IMAGE_CHAIN_H
 
-#include <atomic>
 #include <memory>
 #include <mutex>
 
+#include "effect_tag_tracker.h"
 #include "ge_shader_filter_params.h"
 #include "ge_shader_filter_params_for_kits.h"
 #include "ge_shader_mask.h"
 #include "include/draw/canvas.h"
+#include "include/draw/color.h"
 #include "include/draw/surface.h"
 #include "include/effect/image_filter.h"
+#include "include/utils/point.h"
 #include "pixel_map.h"
 #include "render_context/render_context.h"
 
 namespace OHOS::Rosen {
-class RsVulkanContext;
+struct ShadowOptions {
+    float radius = 0.0f;
+    Drawing::PointF lightDirection;
+    float shadowDistance = 0.0f;
+    Drawing::Color color = Drawing::Color(0, 0, 0, 26);
+};
+
+struct HalftoneParam {
+    float gridSize = 0.0f;
+    float maxRadiusRatio = 1.0f;
+    float lumCoeff = 0.0f;
+    float colorWidthRatio = 0.5f;
+    float saturation = 1.0f;
+    float smoothness = 0.0f;
+    float angle = 0.0f;
+};
 
 enum class DrawingError {
     ERR_OK = 0,
@@ -72,7 +89,6 @@ private:
 
 class EffectImageChain {
 public:
-    EffectImageChain();
     ~EffectImageChain();
 
     DrawingError Prepare(const std::shared_ptr<Media::PixelMap>& srcPixelMap, bool forceCPU);
@@ -89,23 +105,31 @@ public:
     DrawingError ApplySDFCreation(int spreadFactor, bool generateDerivs);
     DrawingError ApplyWaterGlass(const std::shared_ptr<Drawing::GEWaterGlassDataParams>& waterGlassDate);
     DrawingError ApplyReededGlass(const std::shared_ptr<Drawing::GEReededGlassDataParams>& reededGlassDate);
+    DrawingError ApplyStickerEmboss(const std::shared_ptr<Drawing::GEStickerEmbossFilterParams>& stickerEmbossData);
+    DrawingError ApplyStickerLaserShader(const std::shared_ptr<Drawing::GEStickerLaserShaderParams>& stickerLaserData);
     DrawingError ApplyMaskTransitionFilter(const std::shared_ptr<Media::PixelMap>& topLayerMap,
         const std::shared_ptr<Drawing::GEShaderMask>& mask, float factor, bool inverse);
     DrawingError ApplyWaterDropletTransitionFilter(const std::shared_ptr<Media::PixelMap>& topLayerMap,
         const std::shared_ptr<Drawing::GEWaterDropletTransitionFilterParams>& geWaterDropletParams);
+    DrawingError ApplyOutline(float outlineWidth, const ShadowOptions& shadowOptions);
+    DrawingError ApplyHalftone(const HalftoneParam& halftoneParam, float outlineWidth,
+        const ShadowOptions& shadowOptions);
 
     DrawingError Draw();
     DrawingError DrawNativeBuffer();
     int32_t GetfenceId();
 
     std::shared_ptr<Media::PixelMap> GetPixelMap();
-    static void ReleaseCaches(int32_t* errorCode = nullptr);
+    void SetGpuResourceTag(uint32_t customTagId, const std::string& customTagName);
+    EffectTagTracker* GetEffectTagTracker() const;
+    bool GetGpuMemoryStatistics(std::string& result) const;
     static void ReleaseGpuContext(int32_t* errorCode = nullptr);
 
 private:
     bool CheckPixelMap(const std::shared_ptr<Media::PixelMap>& pixelMap);
     DrawingError InitWithoutCanvas(const std::shared_ptr<Media::PixelMap>& srcPixelMap);
     std::shared_ptr<Drawing::Surface> CreateSurface(bool forceCPU);
+    void CreateTagTracker();
     DrawingError ApplyMesaBlur(float radius, const Drawing::TileMode& tileMode,
         bool isDirection = false, float angle = 0.0);
     DrawingError ApplyHpsBlur(float radius);
@@ -115,7 +139,7 @@ private:
     void ScaleCanvas(float scaleX, float scaleY);
     void UpdateImage();
 
-    std::mutex apiMutex_;
+    mutable std::mutex apiMutex_;
 
     bool prepared_ = false;
     bool forceCPU_ = true;
@@ -132,15 +156,11 @@ private:
 
     std::shared_ptr<RenderContext> renderContext_ = nullptr;
     static thread_local std::shared_ptr<Drawing::GPUContext> gpuContext_;
-    std::shared_ptr<Drawing::GPUContext> gpuContextRef_ = nullptr;
-    static std::atomic<RsVulkanContext*> processVkContext_;
-    static std::mutex vkContextMutex_;
-    static std::atomic<uint32_t> activeChainCount_;
-    static std::atomic<bool> gpuEnvInitialized_;
+    // true when this chain obtained the thread's cached GPU context (GPU path);
+    // gates the per-render resource release (abandon) in the destructor
+    bool usedGpuContext_ = false;
 
-    static void EnsureVkContext();
     static void ReleaseContext(const std::shared_ptr<Drawing::GPUContext>& ctx);
-    static void ReleaseVkContext(RsVulkanContext* vkCtx);
 
     int32_t fenceId_ = -1;
     std::shared_ptr<Drawing::Canvas> canvas_ = nullptr;
@@ -150,6 +170,10 @@ private:
     Drawing::Rect surfaceRec_{};
     Drawing::FilterMode filterMode_ = Drawing::FilterMode::LINEAR;
     Drawing::MipmapMode mipmapMode_ = Drawing::MipmapMode::LINEAR;
+
+    uint32_t customTagId_ = 0;
+    std::string customTagName_;
+    std::unique_ptr<EffectTagTracker> tagTracker_ = nullptr;
 };
 } // namespace OHOS::Rosen
 #endif // EFFECT_IMAGE_CHAIN_H

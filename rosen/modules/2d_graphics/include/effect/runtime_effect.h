@@ -16,6 +16,8 @@
 #ifndef RUNTIME_EFFECT_H
 #define RUNTIME_EFFECT_H
 
+#include <string>
+
 #include "drawing/engine_adapter/impl_interface/runtime_effect_impl.h"
 
 #include "effect/blender.h"
@@ -32,6 +34,7 @@ public:
     bool useAF = false;
     bool useHighpLocalCoords = false;
     bool needDrawingslToSksl = true;
+    std::string name;
 };
 
 class DRAWING_API RuntimeEffect {
@@ -75,6 +78,16 @@ public:
         return DrawingType::COMMON;
     }
 
+    void SetName(const std::string& name)
+    {
+        name_ = name;
+    }
+
+    const std::string& GetName() const
+    {
+        return name_;
+    }
+
     template<typename T>
     T* GetImpl() const
     {
@@ -86,6 +99,7 @@ protected:
 
 private:
     std::shared_ptr<RuntimeEffectImpl> impl_;
+    std::string name_;
 };
 } // namespace Drawing
 } // namespace Rosen

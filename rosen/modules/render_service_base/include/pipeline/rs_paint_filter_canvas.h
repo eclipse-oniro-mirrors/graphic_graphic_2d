@@ -25,7 +25,6 @@
 #include "common/rs_color.h"
 #include "common/rs_macros.h"
 #include "common/rs_occlusion_region.h"
-#include "common/rs_rect.h"
 #include "draw/canvas.h"
 #include "draw/surface.h"
 #include "platform/ohos/backend/rs_engine_header_ext.h"
@@ -73,6 +72,7 @@ public:
     void DrawOval(const Drawing::Rect& oval) override;
     void DrawCircle(const Drawing::Point& centerPt, Drawing::scalar radius) override;
     void DrawPath(const Drawing::Path& path) override;
+    void DrawParticle(std::shared_ptr<Drawing::ParticleEffect> particle) override;
     void DrawPathWithStencil(const Drawing::Path& path, uint32_t stencilVal) override;
     void DrawBackground(const Drawing::Brush& brush) override;
     void DrawShadow(const Drawing::Path& path, const Drawing::Point3& planeParams,
@@ -261,11 +261,17 @@ public:
     void RestoreEnvToCount(int count);
     void SetColorPicked(Drawing::ColorQuad color);
     Drawing::ColorQuad GetColorPicked(ColorPlaceholder placeholder) const;
+    float GetColorPickedFraction() const;
+    bool IsColorPickedReady() const
+    {
+        return !envStack_.empty() && envStack_.top().fractionColorReady_;
+    }
 
     // blendmode and blender related
     void SaveLayer(const Drawing::SaveLayerOps& saveLayerOps) override;
     void SetBlendMode(std::optional<int> blendMode);
     void SetBlender(std::shared_ptr<Drawing::Blender>);
+    std::shared_ptr<Drawing::Blender> GetBlender() const;
     bool HasOffscreenLayer() const;
 
     // round corner related
@@ -651,6 +657,7 @@ private:
     bool isDrawingOffscreenMirror_ = false;
     std::shared_ptr<CacheBehindWindowData> cacheBehindWindowData_ = nullptr;
     Occlusion::Region drawnRegion_;
+
     uint32_t threadId_;
     std::weak_ptr<Drawing::Surface> weakSurface_;
     uint8_t subTreeDrawStatus_ = DEFAULT_STATE;

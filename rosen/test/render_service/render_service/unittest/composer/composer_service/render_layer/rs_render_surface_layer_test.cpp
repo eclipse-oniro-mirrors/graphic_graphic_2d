@@ -248,6 +248,23 @@ HWTEST(RSRenderSurfaceLayerTest, UpdateRSLayerCmd_Visible_And_Dirty_Regions_Appl
 }
 
 /**
+ * Function: UpdateRSLayerCmd_DelegateModeCropRect_Applied
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: apply DelegateModeCropRect commands and verify sizes
+ */
+HWTEST(RSRenderSurfaceLayerTest, UpdateRSLayerCmd_DelegateModeCropRect_Applied, TestSize.Level1)
+{
+    auto layer = std::make_shared<RSRenderSurfaceLayer>();
+    GraphicIRect r {5, 6, 7, 8};
+    auto propRect = std::make_shared<RSRenderLayerCmdProperty<GraphicIRect>>(r);
+    auto cmdRect = std::make_shared<RSRenderLayerDelegateSrcRectCmd>(propRect);
+    layer->UpdateRSLayerCmd(cmdRect);
+    EXPECT_EQ(layer->delegateSrcRect_.x, 5);
+    EXPECT_EQ(layer->delegateSrcRect_.h, 8);
+}
+
+/**
  * Function: UpdateRSLayerCmd_TunnelHandleChange_And_NodeId_Applied
  * Type: Function
  * Rank: Important(2)
@@ -389,6 +406,21 @@ HWTEST(RSRenderSurfaceLayerTest, UpdateRSLayerCmd_UseDeviceOffline_And_IgnoreAlp
     auto cmdIgnore = std::make_shared<RSRenderLayerIgnoreAlphaCmd>(propIgnore);
     layer->UpdateRSLayerCmd(cmdIgnore);
     EXPECT_TRUE(layer->GetIgnoreAlpha());
+}
+
+/**
+ * Function: UpdateRSLayerCmd_DelegateMode_Applied
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: apply DelegateMode and verify
+ */
+HWTEST(RSRenderSurfaceLayerTest, UpdateRSLayerCmd_DelegateMode_Applied, TestSize.Level1)
+{
+    auto layer = std::make_shared<RSRenderSurfaceLayer>();
+    auto delagateMode = std::make_shared<RSRenderLayerCmdProperty<bool>>(true);
+    auto delagateModeCmd = std::make_shared<RSRenderLayerDelegateModeCmd>(delagateMode);
+    layer->UpdateRSLayerCmd(delagateModeCmd);
+    EXPECT_TRUE(layer->GetDelegateMode());
 }
 
 /**
@@ -717,11 +749,14 @@ HWTEST(RSRenderSurfaceLayerTest, CopyLayerInfo_CopiesSelectedFields, TestSize.Le
         std::make_shared<RSRenderLayerCmdProperty<bool>>(false)));
     src->UpdateRSLayerCmd(std::make_shared<RSRenderLayerUseDeviceOfflineCmd>(
         std::make_shared<RSRenderLayerCmdProperty<bool>>(true)));
+    src->UpdateRSLayerCmd(std::make_shared<RSRenderLayerDelegateModeCmd>(
+        std::make_shared<RSRenderLayerCmdProperty<bool>>(true)));
     src->UpdateRSLayerCmd(std::make_shared<RSRenderLayerIgnoreAlphaCmd>(
         std::make_shared<RSRenderLayerCmdProperty<bool>>(true)));
     src->UpdateRSLayerCmd(std::make_shared<RSRenderLayerAncoSrcRectCmd>(
         std::make_shared<RSRenderLayerCmdProperty<GraphicIRect>>(GraphicIRect{11, 12, 13, 14})));
-
+    src->UpdateRSLayerCmd(std::make_shared<RSRenderLayerDelegateSrcRectCmd>(
+        std::make_shared<RSRenderLayerCmdProperty<GraphicIRect>>(GraphicIRect{1, 2, 3, 4})));
     dst->CopyLayerInfo(src);
 
     EXPECT_EQ(dst->GetZorder(), 5u);
@@ -750,7 +785,7 @@ HWTEST(RSRenderSurfaceLayerTest, CopyLayerInfo_CopiesSelectedFields, TestSize.Le
  * Type: Function
  * Rank: Important(2)
  * CaseDescription: src has isDelegateMode=true; after CopyLayerInfo dst's
- *                  delegateModeCropRect_ is updated to src's value
+ *                  delegateSrcRect_ is updated to src's value
  *                  (covers TRUE path of new `if (isDelegateMode_)` branch in CopyLayerInfo).
  */
 HWTEST(RSRenderSurfaceLayerTest, CopyLayerInfo_DelegateModeTrue_UpdatesCropRect, TestSize.Level1)
@@ -778,7 +813,7 @@ HWTEST(RSRenderSurfaceLayerTest, CopyLayerInfo_DelegateModeTrue_UpdatesCropRect,
  * Type: Function
  * Rank: Important(2)
  * CaseDescription: src has isDelegateMode=false; after CopyLayerInfo dst's
- *                  delegateModeCropRect_ is NOT overwritten by src
+ *                  delegateSrcRect_ is NOT overwritten by src
  *                  (covers FALSE path of new `if (isDelegateMode_)` branch in CopyLayerInfo).
  */
 HWTEST(RSRenderSurfaceLayerTest, CopyLayerInfo_DelegateModeFalse_PreservesCropRect, TestSize.Level1)

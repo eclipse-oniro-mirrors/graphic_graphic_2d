@@ -16,6 +16,7 @@
 #ifndef RENDER_SERVICE_CLIENT_CORE_MODIFIER_NG_APPEARANCE_RS_COMPOSITING_FILTER_MODIFIER_H
 #define RENDER_SERVICE_CLIENT_CORE_MODIFIER_NG_APPEARANCE_RS_COMPOSITING_FILTER_MODIFIER_H
 
+#include "effect/color_matrix.h"
 #include "modifier_ng/rs_modifier_ng.h"
 
 namespace OHOS::Rosen::ModifierNG {

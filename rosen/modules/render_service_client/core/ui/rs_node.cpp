@@ -23,6 +23,7 @@
 #include <numeric>
 #include <vector>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -47,6 +48,8 @@
 #include "ui_effect/property/include/rs_ui_filter_base.h"
 #include "ui_effect/property/include/rs_ui_shader_base.h"
 #include "ui_effect/property/include/rs_ui_mask_base.h"
+#include "ui_effect/property/include/rs_ui_blender_base.h"
+#include "ui_effect/effect/include/blender_base.h"
 #include "ui_effect/property/include/rs_ui_shape_base.h"
 
 #include "animation/rs_animation.h"
@@ -82,7 +85,7 @@
 #include "modifier_ng/appearance/rs_outline_modifier.h"
 #include "modifier_ng/appearance/rs_overlay_ng_shader_modifier.h"
 #include "modifier_ng/appearance/rs_particle_effect_modifier.h"
-#include "modifier_ng/appearance/rs_pixel_stretch_modifier.h"
+#include "modifier_ng/appearance/rs_coverage_filter_modifier.h"
 #include "modifier_ng/appearance/rs_shadow_modifier.h"
 #include "modifier_ng/appearance/rs_material_filter_modifier.h"
 #include "modifier_ng/appearance/rs_material_shader_modifier.h"
@@ -176,19 +179,6 @@ static const std::unordered_map<RSUINodeType, std::string> RSUINodeTypeStrs = {
 
 std::once_flag flag_;
 } // namespace
-
-const std::array<std::pair<uint16_t, uint16_t>, 3> RSNode::lazyLoadCommandTypes_{{
-    {RSCommandType::RS_NODE, RSNodeCommandType::ADD_MODIFIER_NG},
-    {RSCommandType::RS_NODE, RSNodeCommandType::MARK_REPAINT_BOUNDARY},
-    {RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_DESTROY}
-}};
-
-const std::array<std::pair<uint16_t, uint16_t>, 4> RSNode::childOpCommandTypes_{{
-    {RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_ADD_CHILD},
-    {RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_REMOVE_CHILD},
-    {RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_CLEAR_CHILDREN},
-    {RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_MOVE_CHILD}
-}};
 
 RSNode::RSNode(bool isRenderServiceNode, NodeId id, bool isTextureExportNode, std::shared_ptr<RSUIContext> rsUIContext,
     bool isOnTheTree)
@@ -368,6 +358,16 @@ void RSNode::SetFrameNodeInfo(int32_t id, std::string tag)
 #endif
 }
 
+void RSNode::AppSetNodeRate(int32_t nodeTargetRate)
+{
+    if (nodeTargetRate_ == nodeTargetRate) {
+        return;
+    }
+    nodeTargetRate_ = nodeTargetRate;
+    RS_OPTIONAL_TRACE_NAME_FMT("RSNode::AppSetNodeRate nodeTargetRate is [%d]", nodeTargetRate_);
+    SetRSCmdProperty<NodeTargetRateCmdModifier>(NodeTargetRateCmdParam { nodeTargetRate_ });
+}
+
 int32_t RSNode::GetFrameNodeId()
 {
     return frameNodeId_;
@@ -438,7 +438,7 @@ void RSNode::AddDurationKeyFrame(const std::shared_ptr<RSUIContext> rsUIContext,
 bool RSNode::IsImplicitAnimationOpen(const std::shared_ptr<RSUIContext> rsUIContext)
 {
     if (rsUIContext == nullptr) {
-        ROSEN_LOGE("RSNode::IsImplicitAnimationOpen, rsUIContext is null!");
+        RS_LOGE_LIMIT(__func__, __line__, "RSNode::IsImplicitAnimationOpen, rsUIContext is null!");
         return false;
     }
     auto implicitAnimator = rsUIContext->GetRSImplicitAnimator();
@@ -578,8 +578,6 @@ void RSNode::AddAnimationInner(const std::shared_ptr<RSAnimation>& animation)
     std::unique_lock<std::recursive_mutex> lock(animationMutex_);
     animations_.emplace(animation->GetId(), animation);
     animatingPropertyNum_[animation->GetPropertyId()]++;
-    SetDrawNode();
-    SetDrawNodeType(DrawNodeType::DrawPropertyType);
 }
 
 void RSNode::RemoveAnimationInner(const std::shared_ptr<RSAnimation>& animation)
@@ -1798,6 +1796,21 @@ void RSNode::SetBgImagePositionY(float positionY)
         positionY);
 }
 
+void RSNode::SetBgImageConfig(const BgImageConfig& config)
+{
+    std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
+    SetPropertyNGWithoutLock<ModifierNG::RSBackgroundImageModifier,
+        &ModifierNG::RSBackgroundImageModifier::SetBgImageWidth>(config.width);
+    SetPropertyNGWithoutLock<ModifierNG::RSBackgroundImageModifier,
+        &ModifierNG::RSBackgroundImageModifier::SetBgImageHeight>(config.height);
+    SetPropertyNGWithoutLock<ModifierNG::RSBackgroundImageModifier,
+        &ModifierNG::RSBackgroundImageModifier::SetBgImagePositionX>(config.positionX);
+    SetPropertyNGWithoutLock<ModifierNG::RSBackgroundImageModifier,
+        &ModifierNG::RSBackgroundImageModifier::SetBgImagePositionY>(config.positionY);
+    SetPropertyNGWithoutLock<ModifierNG::RSBackgroundImageModifier,
+        &ModifierNG::RSBackgroundImageModifier::SetBgImageInnerRect>(config.innerRect);
+}
+
 // set inner border color
 void RSNode::SetBorderColor(uint32_t colorValue)
 {
@@ -2224,34 +2237,50 @@ void RSNode::SetUICompositingFilter(const OHOS::Rosen::Filter* compositingFilter
         return;
     }
     std::array<uint16_t, static_cast<size_t>(SetUIXXFilterCascadeType::MAX_TYPE)> paramCounts = { 0 };
-    // To do: generate composed filter here. Now we just set compositing blur in v1.0.
-    auto filterParas = compositingFilter->GetAllPara();
+    std::shared_ptr<RSNGFilterBase> headFilter = nullptr;
+    auto& filterParas = compositingFilter->GetAllPara();
     for (const auto& filterPara : filterParas) {
         if (filterPara == nullptr) {
             continue;
         }
-        if (filterPara->GetParaType() == FilterPara::BLUR) {
-            paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::CP_BLUR)]++;
-            auto filterBlurPara = std::static_pointer_cast<FilterBlurPara>(filterPara);
-            auto blurRadius = filterBlurPara->GetRadius();
-            SetForegroundBlurRadiusX(blurRadius);
-            SetForegroundBlurRadiusY(blurRadius);
+        if (auto curFilter = RSNGFilterBase::Create(filterPara)) {
+            if (headFilter) {
+                headFilter->Append(curFilter);
+            } else {
+                headFilter = curFilter; // init headFilter
+            }
+            continue;
         }
-        if (filterPara->GetParaType() == FilterPara::PIXEL_STRETCH) {
-            paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::PIXEL_STRETCH)]++;
-            auto pixelStretchPara = std::static_pointer_cast<PixelStretchPara>(filterPara);
-            auto stretchPercent = pixelStretchPara->GetStretchPercent();
-            SetPixelStretchPercent(stretchPercent, pixelStretchPara->GetTileMode());
-        }
-        if (filterPara->GetParaType() == FilterPara::RADIUS_GRADIENT_BLUR) {
-            paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::RADIUS_GRADIENT_BLUR)]++;
-            auto radiusGradientBlurPara = std::static_pointer_cast<RadiusGradientBlurPara>(filterPara);
-            auto rsLinearGradientBlurPara = std::make_shared<RSLinearGradientBlurPara>(
-                radiusGradientBlurPara->GetBlurRadius(),
-                radiusGradientBlurPara->GetFractionStops(),
-                radiusGradientBlurPara->GetDirection());
-            rsLinearGradientBlurPara->isRadiusGradient_ = true;
-            SetLinearGradientBlurPara(rsLinearGradientBlurPara);
+        switch (filterPara->GetParaType()) {
+            case FilterPara::BLUR: {
+                paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::CP_BLUR)]++;
+                auto filterBlurPara = std::static_pointer_cast<FilterBlurPara>(filterPara);
+                auto blurRadius = filterBlurPara->GetRadius();
+                SetForegroundBlurRadiusX(blurRadius);
+                SetForegroundBlurRadiusY(blurRadius);
+                break;
+            }
+            case FilterPara::PIXEL_STRETCH: {
+                paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::PIXEL_STRETCH)]++;
+                auto pixelStretchPara = std::static_pointer_cast<PixelStretchPara>(filterPara);
+                auto ngFilter = RSNGFilterHelper::CreateNGPixelStretchPercentFilter(
+                    pixelStretchPara->GetStretchPercent(), static_cast<int>(pixelStretchPara->GetTileMode()));
+                SetCoverageNGFilter(ngFilter);
+                break;
+            }
+            case FilterPara::RADIUS_GRADIENT_BLUR: {
+                paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::RADIUS_GRADIENT_BLUR)]++;
+                auto radiusGradientBlurPara = std::static_pointer_cast<RadiusGradientBlurPara>(filterPara);
+                auto rsLinearGradientBlurPara = std::make_shared<RSLinearGradientBlurPara>(
+                    radiusGradientBlurPara->GetBlurRadius(),
+                    radiusGradientBlurPara->GetFractionStops(),
+                    radiusGradientBlurPara->GetDirection());
+                rsLinearGradientBlurPara->isRadiusGradient_ = true;
+                SetLinearGradientBlurPara(rsLinearGradientBlurPara);
+                break;
+            }
+            default:
+                break;
         }
     }
     if (std::accumulate(paramCounts.begin(), paramCounts.end(), 0) > 1 &&
@@ -2262,6 +2291,7 @@ void RSNode::SetUICompositingFilter(const OHOS::Rosen::Filter* compositingFilter
         params.paramCounts = paramCounts;
         ReportSetUIXXFilterCascade(params);
     }
+    SetCompositingNGFilter(headFilter);
 }
 
 void RSNode::SetUIForegroundFilter(const OHOS::Rosen::Filter* foregroundFilter)
@@ -2386,7 +2416,8 @@ void RSNode::SetVisualEffect(const VisualEffect* visualEffect)
             visualEffectPara->GetParaType() == VisualEffectPara::HARMONIUM_EFFECT ||
             visualEffectPara->GetParaType() == VisualEffectPara::FROSTED_GLASS_EFFECT ||
             visualEffectPara->GetParaType() == VisualEffectPara::SPATIAL_GLASS_EFFECT ||
-            visualEffectPara->GetParaType() == VisualEffectPara::GLASS_EFFECT) {
+            visualEffectPara->GetParaType() == VisualEffectPara::GLASS_MARBLE_EFFECT ||
+            visualEffectPara->GetParaType() == VisualEffectPara::STICKER_LASER_SHADER) {
             SetBackgroundNGShader(RSNGShaderBase::Create(visualEffectPara));
         }
 
@@ -2416,147 +2447,78 @@ void RSNode::SetVisualEffect(const VisualEffect* visualEffect)
 void RSNode::SetBlender(const Blender* blender)
 {
     if (blender == nullptr) {
-        ROSEN_LOGE("RSNode::SetBlender: blender is null!");
+        SetNGBlender(nullptr);
         return;
     }
 
-    if (Blender::BRIGHTNESS_BLENDER == blender->GetBlenderType()) {
-        auto brightnessBlender = static_cast<const BrightnessBlender*>(blender);
+    auto convertAndSet = [this](const Blender* source) {
+        auto ngBlender = RSNGBlenderBase::Create(source);
+        if (ngBlender == nullptr && source != nullptr) {
+            return; // convertor failure already logged in Create
+        }
+        SetNGBlender(ngBlender);
+    };
+
+    if (Blender::BLENDER_BASE == blender->GetBlenderType()) {
+        convertAndSet(static_cast<const BlenderBase*>(blender)->GetBlender());
+        return;
+    }
+
+    if (Blender::BRIGHTNESS_BLENDER == blender->GetBlenderType() ||
+        Blender::COLORFUL_BRIGHTNESS_BLENDER == blender->GetBlenderType() ||
+        Blender::HDR_DARKEN_BLENDER == blender->GetBlenderType()) {
+        convertAndSet(blender);
+    }
+}
+
+void RSNode::SetNGBlender(const std::shared_ptr<RSNGBlenderBase>& blender)
+{
+    if (!blender) {
+        std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
+        CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
         auto modifier = GetModifierCreatedBySetter(ModifierNG::RSModifierType::BLENDER);
-        if (modifier) {
-            DetachColorfulBrightnessBlenderProperties(modifier);
+        // nothing to detach: null or no FOREGROUND_NG_BLENDER property (it may also carry only COLOR_BLEND_MODE etc.).
+        if (modifier == nullptr || !modifier->HasProperty(ModifierNG::RSPropertyType::FOREGROUND_NG_BLENDER)) {
+            return;
         }
-        SetFgBrightnessFract(brightnessBlender->GetFraction());
-        SetFgBrightnessParams({ brightnessBlender->GetLinearRate(), brightnessBlender->GetDegree(),
-            brightnessBlender->GetCubicRate(), brightnessBlender->GetQuadRate(), brightnessBlender->GetSaturation(),
-            { brightnessBlender->GetPositiveCoeff().x_, brightnessBlender->GetPositiveCoeff().y_,
-                brightnessBlender->GetPositiveCoeff().z_ },
-            { brightnessBlender->GetNegativeCoeff().x_, brightnessBlender->GetNegativeCoeff().y_,
-                brightnessBlender->GetNegativeCoeff().z_ }});
-        if (brightnessBlender->GetHdr() && ROSEN_LNE(brightnessBlender->GetFraction(), 1.0f)) {
-            SetFgBrightnessHdr(brightnessBlender->GetHdr());
-        }
-    } else if (Blender::COLORFUL_BRIGHTNESS_BLENDER == blender->GetBlenderType()) {
-        auto colorfulBrightnessBlender = static_cast<const ColorfulBrightnessBlender*>(blender);
+        modifier->DetachProperty(ModifierNG::RSPropertyType::FOREGROUND_NG_BLENDER);
+        return;
+    }
+    SetPropertyNG<ModifierNG::RSBlendModifier, &ModifierNG::RSBlendModifier::SetNGBlenderBase>(blender);
+}
+
+void RSNode::SetAdaptiveBlender(const std::shared_ptr<RSNGBlenderBase>& darkBlender,
+    const std::shared_ptr<RSNGBlenderBase>& lightBlender)
+{
+    if (!darkBlender && !lightBlender) {
+        std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
+        CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
         auto modifier = GetModifierCreatedBySetter(ModifierNG::RSModifierType::BLENDER);
-        if (modifier) {
-            DetachFgBrightnessProperties(modifier);
+        if (modifier == nullptr) {
+            return;
         }
-        ApplyColorfulBrightnessBlender(*colorfulBrightnessBlender);
-    } else if (Blender::SHADOW_BLENDER == blender->GetBlenderType()) {
-        auto shadowBlender = static_cast<const ShadowBlender*>(blender);
-        SetShadowBlenderParams({ shadowBlender->GetCubicCoeff(), shadowBlender->GetQuadraticCoeff(),
-            shadowBlender->GetLinearCoeff(), shadowBlender->GetConstantTerm() });
-    } else if (Blender::HDR_DARKEN_BLENDER == blender->GetBlenderType()) {
-        auto hdrDarkenBlender = static_cast<const HdrDarkenBlender*>(blender);
-        SetHdrDarkenBlenderParams({ hdrDarkenBlender->GetHdrBrightnessRatio(),
-            hdrDarkenBlender->GetGrayscaleFactor() });
+        if (modifier->HasProperty(ModifierNG::RSPropertyType::ADAPTIVE_DARK_BLENDER)) {
+            modifier->DetachProperty(ModifierNG::RSPropertyType::ADAPTIVE_DARK_BLENDER);
+        }
+        if (modifier->HasProperty(ModifierNG::RSPropertyType::ADAPTIVE_LIGHT_BLENDER)) {
+            modifier->DetachProperty(ModifierNG::RSPropertyType::ADAPTIVE_LIGHT_BLENDER);
+        }
+        return;
     }
-}
+    if (darkBlender == nullptr || lightBlender == nullptr) {
+        ROSEN_LOGE("RSNode::SetAdaptiveBlender node[%{public}" PRIu64 "]: one blender is null, "
+            "both must be non-null or both null", GetId());
+        return;
+    }
+    if (darkBlender->GetType() != RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER ||
+        lightBlender->GetType() != RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER) {
+        ROSEN_LOGE("RSNode::SetAdaptiveBlender node[%{public}" PRIu64
+            "]: only colorful brightness blender is supported", GetId());
+        return;
+    }
 
-void RSNode::DetachFgBrightnessProperties(const std::shared_ptr<ModifierNG::RSModifier>& modifier)
-{
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::FG_BRIGHTNESS_RATES)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::FG_BRIGHTNESS_RATES);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::FG_BRIGHTNESS_SATURATION)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::FG_BRIGHTNESS_SATURATION);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::FG_BRIGHTNESS_POSCOEFF)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::FG_BRIGHTNESS_POSCOEFF);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::FG_BRIGHTNESS_NEGCOEFF)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::FG_BRIGHTNESS_NEGCOEFF);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::FG_BRIGHTNESS_FRACTION)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::FG_BRIGHTNESS_FRACTION);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::FG_BRIGHTNESS_HDR)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::FG_BRIGHTNESS_HDR);
-    }
-}
-
-void RSNode::DetachColorfulBrightnessBlenderProperties(const std::shared_ptr<ModifierNG::RSModifier>& modifier)
-{
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_DARKEN_WEIGHT)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_DARKEN_WEIGHT);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_FRACTION)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_FRACTION);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_CUBIC_RATE)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_CUBIC_RATE);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_QUAD_RATE)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_QUAD_RATE);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_LINEAR_RATE)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_LINEAR_RATE);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_DEGREE)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_DEGREE);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_SATURATION)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_SATURATION);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_POSITIVE_COEFF)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_POSITIVE_COEFF);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_NEGATIVE_COEFF)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_NEGATIVE_COEFF);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_VIBRANCY_STRENGTH)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_VIBRANCY_STRENGTH);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_LUMA_DIFF)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_LUMA_DIFF);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_HDR_ENABLED)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_HDR_ENABLED);
-    }
-    if (modifier->HasProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_TINTED_COLOR_PERCENT)) {
-        modifier->DetachProperty(ModifierNG::RSPropertyType::COLORFUL_BRIGHTNESS_TINTED_COLOR_PERCENT);
-    }
-}
-
-void RSNode::SetShadowBlenderParams(const RSShadowBlenderPara& params)
-{
-    SetPropertyNG<ModifierNG::RSBlendModifier, &ModifierNG::RSBlendModifier::SetShadowBlenderParams>(params);
-}
-
-void RSNode::SetHdrDarkenBlenderParams(const RSHdrDarkenBlenderPara& params)
-{
-    SetPropertyNG<ModifierNG::RSBlendModifier, &ModifierNG::RSBlendModifier::SetHdrDarkenBlenderParams>(params);
-}
-
-void RSNode::ApplyColorfulBrightnessBlender(const ColorfulBrightnessBlender& blender)
-{
-    SetPropertyNG<ModifierNG::RSBlendModifier,
-        &ModifierNG::RSBlendModifier::SetColorfulBrightnessDarkenWeight>(blender.GetDarkenWeight());
-    SetPropertyNG<ModifierNG::RSBlendModifier,
-        &ModifierNG::RSBlendModifier::SetColorfulBrightnessFraction>(blender.GetFraction());
-    SetPropertyNG<ModifierNG::RSBlendModifier,
-        &ModifierNG::RSBlendModifier::SetColorfulBrightnessCubicRate>(blender.GetCubicRate());
-    SetPropertyNG<ModifierNG::RSBlendModifier,
-        &ModifierNG::RSBlendModifier::SetColorfulBrightnessQuadRate>(blender.GetQuadRate());
-    SetPropertyNG<ModifierNG::RSBlendModifier,
-        &ModifierNG::RSBlendModifier::SetColorfulBrightnessLinearRate>(blender.GetLinearRate());
-    SetPropertyNG<ModifierNG::RSBlendModifier,
-        &ModifierNG::RSBlendModifier::SetColorfulBrightnessDegree>(blender.GetDegree());
-    SetPropertyNG<ModifierNG::RSBlendModifier,
-        &ModifierNG::RSBlendModifier::SetColorfulBrightnessSaturation>(blender.GetSaturation());
-    SetPropertyNG<ModifierNG::RSBlendModifier,
-        &ModifierNG::RSBlendModifier::SetColorfulBrightnessPositiveCoeff>(blender.GetPositiveCoeff());
-    SetPropertyNG<ModifierNG::RSBlendModifier,
-        &ModifierNG::RSBlendModifier::SetColorfulBrightnessNegativeCoeff>(blender.GetNegativeCoeff());
-    SetPropertyNG<ModifierNG::RSBlendModifier,
-        &ModifierNG::RSBlendModifier::SetColorfulBrightnessVibrancyStrength>(blender.GetVibrancyStrength());
-    SetPropertyNG<ModifierNG::RSBlendModifier,
-        &ModifierNG::RSBlendModifier::SetColorfulBrightnessLumaDiff>(blender.GetLumaDiff());
-    SetPropertyNG<ModifierNG::RSBlendModifier,
-        &ModifierNG::RSBlendModifier::SetColorfulBrightnessHdrEnabled>(blender.GetHdrEnabled());
-    SetPropertyNG<ModifierNG::RSBlendModifier,
-        &ModifierNG::RSBlendModifier::SetColorfulBrightnessTintedColorPercent>(blender.GetTintedColorPercent());
+    SetPropertyNG<ModifierNG::RSBlendModifier, &ModifierNG::RSBlendModifier::SetNGAdaptiveDarkBlender>(darkBlender);
+    SetPropertyNG<ModifierNG::RSBlendModifier, &ModifierNG::RSBlendModifier::SetNGAdaptiveLightBlender>(lightBlender);
 }
 
 void RSNode::SetForegroundEffectRadius(const float blurRadius)
@@ -2764,45 +2726,6 @@ void RSNode::SetDynamicLightUpDegree(const float lightUpDegree)
         lightUpDegree);
 }
 
-void RSNode::SetFgBrightnessParams(const RSDynamicBrightnessPara& params)
-{
-    // Compatible with original interfaces
-    SetFgBrightnessRates(params.rates_);
-    SetFgBrightnessSaturation(params.saturation_);
-    SetFgBrightnessPosCoeff(params.posCoeff_);
-    SetFgBrightnessNegCoeff(params.negCoeff_);
-}
-
-void RSNode::SetFgBrightnessRates(const Vector4f& rates)
-{
-    SetPropertyNG<ModifierNG::RSBlendModifier, &ModifierNG::RSBlendModifier::SetFgBrightnessRates>(rates);
-}
-
-void RSNode::SetFgBrightnessSaturation(const float& saturation)
-{
-    SetPropertyNG<ModifierNG::RSBlendModifier, &ModifierNG::RSBlendModifier::SetFgBrightnessSaturation>(saturation);
-}
-
-void RSNode::SetFgBrightnessPosCoeff(const Vector4f& coeff)
-{
-    SetPropertyNG<ModifierNG::RSBlendModifier, &ModifierNG::RSBlendModifier::SetFgBrightnessPosCoeff>(coeff);
-}
-
-void RSNode::SetFgBrightnessNegCoeff(const Vector4f& coeff)
-{
-    SetPropertyNG<ModifierNG::RSBlendModifier, &ModifierNG::RSBlendModifier::SetFgBrightnessNegCoeff>(coeff);
-}
-
-void RSNode::SetFgBrightnessFract(const float& fract)
-{
-    SetPropertyNG<ModifierNG::RSBlendModifier, &ModifierNG::RSBlendModifier::SetFgBrightnessFract>(fract);
-}
-
-void RSNode::SetFgBrightnessHdr(const bool hdr)
-{
-    SetPropertyNG<ModifierNG::RSBlendModifier, &ModifierNG::RSBlendModifier::SetFgBrightnessHdr>(hdr);
-}
-
 void RSNode::SetBgBrightnessParams(const RSDynamicBrightnessPara& params)
 {
     // Compatible with original interfaces
@@ -2989,8 +2912,6 @@ void RSNode::SetHDRBrightness(const float& hdrBrightness)
 {
     SetPropertyNG<ModifierNG::RSHDRBrightnessModifier, &ModifierNG::RSHDRBrightnessModifier::SetHDRBrightness>(
         hdrBrightness);
-    std::unique_ptr<RSCommand> command = std::make_unique<RSSetHDRUIBrightness>(GetId(), hdrBrightness);
-    AddCommand(command, IsRenderServiceNode());
 }
 
 void RSNode::SetHDRBrightnessFactor(float factor)
@@ -3112,20 +3033,18 @@ void RSNode::SetColorBlendApplyType(RSColorBlendApplyType colorBlendApplyType)
         colorBlendApplyType);
 }
 
-void RSNode::SetPixelStretch(const Vector4f& stretchSize, Drawing::TileMode stretchTileMode)
+void RSNode::SetCoverageNGFilter(const std::shared_ptr<RSNGFilterBase>& filter)
 {
-    SetPropertyNG<ModifierNG::RSPixelStretchModifier, &ModifierNG::RSPixelStretchModifier::SetPixelStretchSize>(
-        stretchSize);
-    SetPropertyNG<ModifierNG::RSPixelStretchModifier, &ModifierNG::RSPixelStretchModifier::SetPixelStretchTileMode>(
-        static_cast<int>(stretchTileMode));
-}
-
-void RSNode::SetPixelStretchPercent(const Vector4f& stretchPercent, Drawing::TileMode stretchTileMode)
-{
-    SetPropertyNG<ModifierNG::RSPixelStretchModifier, &ModifierNG::RSPixelStretchModifier::SetPixelStretchPercent>(
-        stretchPercent);
-    SetPropertyNG<ModifierNG::RSPixelStretchModifier, &ModifierNG::RSPixelStretchModifier::SetPixelStretchTileMode>(
-        static_cast<int>(stretchTileMode));
+    if (!filter) {
+        std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
+        auto modifier = GetModifierCreatedBySetter(ModifierNG::RSModifierType::COVERAGE_FILTER);
+        if (modifier != nullptr) {
+            modifier->DetachProperty(ModifierNG::RSPropertyType::COVERAGE_NG_FILTER);
+        }
+        return;
+    }
+    SetPropertyNG<ModifierNG::RSCoverageFilterModifier,
+        &ModifierNG::RSCoverageFilterModifier::SetCoverageNGFilter>(filter);
 }
 
 void RSNode::SetWaterRippleParams(const RSWaterRipplePara& params, float progress)
@@ -3408,49 +3327,21 @@ void RSNode::ClearAllModifiers()
     properties_.clear();
 }
 
-void RSNode::LoadRenderNodeIfNeed() const
+void RSNode::PopFrontRSCmdModifierQueue()
 {
-    std::unique_lock<std::recursive_mutex> lock(lazyLoadMutex_);
-    if (!lazyLoad_) {
-        return;
-    }
-
-    for (auto& command : lazyLoadCommands_) {
-        AddCommandInner(command.command_, command.isRenderServiceCommand_, command.followType_, command.nodeId_);
-    }
-    lazyLoadCommands_.clear();
-    lazyLoad_ = false;
-    if (nodeState_ == RSNodeState::LAZY_LOAD) {
-        nodeState_ = RSNodeState::ACTIVE;
-    } else {
-        RS_LOGE("LoadRenderNodeIfNeed: nodeState_ is not LAZY_LOAD, nodeId: %{public}" PRIu64
-            ", current state: %{public}d", id_, static_cast<int>(nodeState_));
-    }
-    int index{0};
-    for (auto weakChild : children_) {
-        auto child = weakChild.lock();
-        if (child == nullptr) {
-            continue;
+    std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
+    // The render side handles RSCanvasNodeClearRecording by removing the oldest
+    // anonymous modifier from every draw slot (RemoveModifierNG). Mirror that here:
+    // drop the oldest queued modifier of each draw slot instead of only the front one.
+    std::set<uint16_t> clearedSlots;
+    for (auto it = rsCmdModifierQueue_.begin(); it != rsCmdModifierQueue_.end();) {
+        auto drawSlot = (*it) != nullptr ? (*it)->GetDrawSlot() : RSCmdModifier::INVALID_DRAW_SLOT;
+        if (drawSlot != RSCmdModifier::INVALID_DRAW_SLOT && clearedSlots.insert(drawSlot).second) {
+            it = rsCmdModifierQueue_.erase(it);
+        } else {
+            ++it;
         }
-        // since LoadRenderNodeIfNeed may called before addchild,
-        // we must rebuildtree here incase child node can not be found in map
-        child->RebuildTree();
-        // construct command using child's GetHierarchyCommandNodeId(), not GetId()
-        auto childId = child->GetHierarchyCommandNodeId();
-        std::unique_ptr<RSCommand> command = std::make_unique<RSBaseNodeAddChild>(id_, childId, index);
-        AddCommandInner(command, IsRenderServiceNode(), GetFollowType(), id_);
-        if (child->GetRSUIContext() != GetRSUIContext()) {
-            std::unique_ptr<RSCommand> child_command = std::make_unique<RSBaseNodeAddChild>(id_, childId, index);
-            child->AddCommandInner(child_command, IsRenderServiceNode(), GetFollowType(), id_);
-        }
-        ++index;
     }
-    NotifyPageNodeChanged();
-}
-
-void RSNode::ReleaseInRender()
-{
-    SetNodeState(RSNodeState::INACTIVE);
 }
 
 void RSNode::DoFlushModifier()
@@ -3464,7 +3355,8 @@ void RSNode::DoFlushModifier()
     if (!modifiersNG_.empty()) {
         std::unique_ptr<RSCommand> removeAllModifiersCommand = std::make_unique<RSRemoveAllModifiersNG>(GetId());
         AddCommand(removeAllModifiersCommand, IsRenderServiceNode(), GetFollowType(), GetId());
-        for (const auto& [_, modifier] : modifiersNG_) {
+        auto modifiersNG = modifiersNG_;
+        for (const auto& [_, modifier] : modifiersNG) {
             if (modifier->IsCustom()) {
                 std::static_pointer_cast<ModifierNG::RSCustomModifier>(modifier)->UpdateDrawCmdList();
             }
@@ -3730,17 +3622,23 @@ void RSNode::RegisterTransitionPair(const std::shared_ptr<RSUIContext> rsUIConte
     }
     RS_TRACE_NAME_FMT("RSNode::RegisterTransitionPair inNodeId: %" PRIu64 " outNodeId: %" PRIu64 " isInSameWindow: %d",
         inNodeId, outNodeId, isInSameWindow);
+    if (auto inNode = rsUIContext->GetNodeMap().GetNode<RSNode>(inNodeId)) {
+        inNode->transitionPairInfo_.reset();
+        inNode->SetDrawNode();
+        inNode->RebuildTree();
+        inNode->transitionPairInfo_ = TransitionPairInfo{ inNodeId, outNodeId, isInSameWindow };
+    }
+    if (auto outNode = rsUIContext->GetNodeMap().GetNode<RSNode>(outNodeId)) {
+        outNode->transitionPairInfo_.reset();
+        outNode->SetDrawNode();
+        outNode->RebuildTree();
+        outNode->transitionPairInfo_ = TransitionPairInfo{ inNodeId, outNodeId, isInSameWindow };
+    }
     std::unique_ptr<RSCommand> command = std::make_unique<RSRegisterGeometryTransitionNodePair>(inNodeId, outNodeId,
         isInSameWindow);
     auto transaction = rsUIContext->GetRSTransaction();
     if (transaction != nullptr) {
         transaction->AddCommand(command, true);
-    }
-    if (auto inNode = rsUIContext->GetNodeMap().GetNode<RSNode>(inNodeId)) {
-        inNode->transitionPairInfo_ = TransitionPairInfo{ inNodeId, outNodeId, isInSameWindow };
-    }
-    if (auto outNode = rsUIContext->GetNodeMap().GetNode<RSNode>(outNodeId)) {
-        outNode->transitionPairInfo_ = TransitionPairInfo{ inNodeId, outNodeId, isInSameWindow };
     }
 }
 
@@ -3842,6 +3740,8 @@ void RSNode::MarkUifirstNode(bool isUifirstNode)
     if (isUifirstNode_ == isUifirstNode) {
         return;
     }
+    ROSEN_LOGI("RSNode::MarkUifirstNode, Id: %{public}" PRIu64 ", isUifirstNode: %{public}d -> %{public}d", GetId(),
+        isUifirstNode_, isUifirstNode);
     isUifirstNode_ = isUifirstNode;
     SetRSCmdProperty<IsUifirstNodeCmdModifier>(IsUifirstNodeCmdParam{
         isUifirstNode
@@ -3854,6 +3754,9 @@ void RSNode::MarkUifirstNode(bool isForceFlag, bool isUifirstEnable)
     if (isForceFlag == isForceFlag_ && isUifirstEnable_ == isUifirstEnable) {
         return;
     }
+    ROSEN_LOGI("RSNode::MarkUifirstNode, Id: %{public}" PRIu64 ", isForceFlag: %{public}d -> %{public}d, "
+        "isUifirstEnable: %{public}d -> %{public}d", GetId(), isForceFlag_, isForceFlag, isUifirstEnable_,
+        isUifirstEnable);
     isForceFlag_ = isForceFlag;
     isUifirstEnable_ = isUifirstEnable;
     SetRSCmdProperty<IsForceUifirstNodeCmdModifier>(IsForceUifirstNodeCmdParam{
@@ -3901,6 +3804,8 @@ void RSNode::SetUIFirstSwitch(RSUIFirstSwitch uiFirstSwitch)
     if (uiFirstSwitch_ == uiFirstSwitch) {
         return;
     }
+    ROSEN_LOGI("RSNode::SetUIFirstSwitch, Id: %{public}" PRIu64 ", switch: %{public}d -> %{public}d", GetId(),
+        static_cast<int>(uiFirstSwitch_), static_cast<int>(uiFirstSwitch));
     uiFirstSwitch_ = uiFirstSwitch;
     SetRSCmdProperty<UIFirstSwitchCmdModifier>(UIFirstSwitchCmdParam{
         uiFirstSwitch
@@ -4100,13 +4005,7 @@ NodeId RSNode::GenerateId()
 
 void RSNode::InitUniRenderEnabled()
 {
-    static bool inited = false;
-    if (!inited) {
-        inited = true;
-        g_isUniRenderEnabled = RSSystemProperties::GetUniRenderEnabled();
-        g_isSceneBoardEnable = RSSystemProperties::IsSceneBoardEnabled();
-        ROSEN_LOGD("RSNode::InitUniRenderEnabled:%{public}d", g_isUniRenderEnabled);
-    }
+    g_isUniRenderEnabled = RSSystemProperties::GetUniRenderEnabled();
 }
 
 bool RSNode::IsUniRenderEnabled() const
@@ -4163,22 +4062,8 @@ bool RSNode::FlushCachedModifiersRecursively()
 
 bool RSNode::SetNodeState(RSNodeState state)
 {
-    RSNodeState oldState = nodeState_;
-    if (oldState == state) {
-        return true;
-    }
-    bool isValidTransition = (oldState == RSNodeState::ACTIVE && state == RSNodeState::INACTIVE) ||
-                            (oldState == RSNodeState::INACTIVE && state == RSNodeState::ACTIVE) ||
-                            (oldState == RSNodeState::LAZY_LOAD && state == RSNodeState::ACTIVE);
-    
-    if (isValidTransition) {
-        nodeState_ = state;
-        return true;
-    } else {
-        ROSEN_LOGE("RSNode::SetNodeState: invalid state transition nodeid %{public}" PRIu64
-            ", from %{public}d to %{public}d", GetId(), static_cast<int>(oldState), static_cast<int>(state));
-        return false;
-    }
+    nodeState_.store(state, std::memory_order_relaxed);
+    return true;
 }
 
 void RSNode::AddChild(SharedPtr child, int index)
@@ -4187,7 +4072,14 @@ void RSNode::AddChild(SharedPtr child, int index)
         ROSEN_LOGE("RSNode::AddChild, child is nullptr");
         return;
     }
-    child->RebuildTree();
+    if (GetNodeState() == RSNodeState::ACTIVE) {
+        if (child->shadowNodeFlag_) {
+            if (SharedPtr childInMap = GetNodeInMap(child->GetId())) {
+                childInMap->RebuildTree();
+            }
+        }
+        child->RebuildTree();
+    }
     if (!IsTextureExportNode() && child->IsTextureExportNode() && AddCompositeNodeChild(child, index)) {
         return;
     }
@@ -4201,13 +4093,6 @@ void RSNode::AddChild(SharedPtr child, int index)
     }
     if (frameNodeId_ < 0) {
         child->SetDrawNode();
-    }
-    if (child->shadowNodeFlag_) {
-        if (SharedPtr childInMap = GetNodeInMap(child->GetId())) {
-            childInMap->LoadRenderNodeIfNeed();
-        }
-    } else {
-        child->LoadRenderNodeIfNeed();
     }
     AddChildInner(child, index);
 }
@@ -4515,15 +4400,16 @@ void RSNode::ClearChildren()
 
 bool RSNode::ReCreateNodeInRender()
 {
-    if (GetNodeState() == RSNodeState::LAZY_LOAD) {
-        // Skip rebuilding the LAZY_LOAD node itself, but keep rebuilding its subtree.
-        return true;
-    }
     if (GetNodeState() == RSNodeState::ACTIVE) {
         // ACTIVE node don't need rebuild
         return false;
     }
     SetNodeState(RSNodeState::ACTIVE);
+    if (IsRenderServiceNode()) {
+        hasCreateRenderNodeInRS_ = true;
+    } else {
+        hasCreateRenderNodeInRT_ = true;
+    }
     // 恢复node
     CreateRenderNode();
 
@@ -4593,9 +4479,6 @@ void RSNode::RebuildTree()
     if (GetNodeState() != RSNodeState::INACTIVE) {
         return;
     }
-    if (auto rsUIContext = GetRSUIContext()) {
-        rsUIContext->SetRebuildState(RebuildState::Rebuilding);
-    }
     if (isTextureExportNode_) {
         return;
     }
@@ -4622,7 +4505,7 @@ void RSNode::_RebuildTreeLevel(const std::vector<std::tuple<RSNode*, RSNode*, si
     if (level.empty()) {
         return;
     }
- 
+
     std::vector<std::tuple<RSNode*, RSNode*, size_t>> nextLevel;
     for (const auto& [node, parent, childIndex] : level) {
         if (node->ReCreateNodeInRender()) {
@@ -4633,14 +4516,11 @@ void RSNode::_RebuildTreeLevel(const std::vector<std::tuple<RSNode*, RSNode*, si
                 }
             }
         }
- 
-        if (GetNodeState() != RSNodeState::LAZY_LOAD) {
-            // LAZY_LOAD will rebuild its child relationship in LoadRenderNodeIfNeed
-            auto childId = node->GetHierarchyCommandNodeId();
-            auto parentId = parent->GetHierarchyCommandNodeId();
-            std::unique_ptr<RSCommand> command = std::make_unique<RSBaseNodeAddChild>(parentId, childId, childIndex);
-            AddCommand(command, IsRenderServiceNode(), GetFollowType(), parentId);
-        }
+
+        auto childId = node->GetHierarchyCommandNodeId();
+        auto parentId = parent->GetHierarchyCommandNodeId();
+        std::unique_ptr<RSCommand> command = std::make_unique<RSBaseNodeAddChild>(parentId, childId, childIndex);
+        AddCommand(command, IsRenderServiceNode(), GetFollowType(), parentId);
     }
     _RebuildTreeLevel(nextLevel);
 }
@@ -4651,7 +4531,7 @@ bool RSNode::CheckAndWaitForNodeRebuild()
     if (rsUIContext == nullptr) {
         return true;
     }
-    if (nodeState_ == RSNodeState::ACTIVE) {
+    if (GetNodeState() == RSNodeState::ACTIVE) {
         RebuildState states = rsUIContext->GetRebuildState();
         if (states == RebuildState::Normal) {
             return true;
@@ -4659,6 +4539,7 @@ bool RSNode::CheckAndWaitForNodeRebuild()
             return rsUIContext->WaitForRebuildNormal();
         }
     }
+    rsUIContext->SetRebuildState(RebuildState::Rebuilding);
     RebuildTree();
     if (auto transaction = GetRSTransaction()) {
         transaction->FlushImplicitTransaction();
@@ -4685,10 +4566,11 @@ void RSNode::SetTextureExport(bool isTextureExportNode)
     if (exportTypeChangedCallback_) {
         exportTypeChangedCallback_(isTextureExportNode);
     }
-    if (GetNodeState() == RSNodeState::INACTIVE) {
+    if (!isTextureExportNode_ && GetNodeState() == RSNodeState::INACTIVE) {
         RebuildTree();
         return;
     }
+    SetNodeState(RSNodeState::ACTIVE);
     if ((isTextureExportNode_ && !hasCreateRenderNodeInRT_) ||
         (!isTextureExportNode_ && !hasCreateRenderNodeInRS_)) {
         CreateRenderNodeForTextureExportSwitch();
@@ -4806,6 +4688,7 @@ std::string RSCmdModifierTypeToString(RSCmdModifierType type)
         { RSCmdModifierType::EXCLUDE_NODE_GROUP,               "EXCLUDE_NODE_GROUP" },
         { RSCmdModifierType::MARK_NODE_SINGLE_FRAME_COMPOSER,  "MARK_NODE_SINGLE_FRAME_COMPOSER" },
         { RSCmdModifierType::IS_REPAINT_BOUNDARY,              "IS_REPAINT_BOUNDARY" },
+        { RSCmdModifierType::NODE_TARGET_RATE,                 "NODE_TARGET_RATE" },
         { RSCmdModifierType::MARK_OPINC_NODE,                  "MARK_OPINC_NODE" },
         { RSCmdModifierType::IS_UIFIRST_NODE,                  "IS_UIFIRST_NODE" },
         { RSCmdModifierType::IS_FORCE_UIFIRST_NODE,            "IS_FORCE_UIFIRST_NODE" },
@@ -4916,8 +4799,8 @@ std::string RSNode::DumpNodeState() const
             return "ACTIVE";
         case RSNodeState::INACTIVE:
             return "INACTIVE";
-        case RSNodeState::LAZY_LOAD:
-            return "LAZY_LOAD";
+        default:
+            return "UNKNOWN";
     }
 }
 
@@ -4990,7 +4873,6 @@ std::string RSNode::DumpNode(int depth) const
         ss << std::to_string(child.lock() ? child.lock()->GetId() : -1) << " ";
     }
     ss << "]";
-    ss << " lazyLoad[" << std::to_string(lazyLoad_) << "]";
     ss << " nodeState[" << DumpNodeState() << "]";
     ss << " isDrawNode[" << GetIsDrawn() << "]";
 
@@ -5046,9 +4928,12 @@ void RSNode::SetInstanceId(int32_t instanceId)
     }
 }
 
-bool RSNode::AddCommandInner(std::unique_ptr<RSCommand>& command, bool isRenderServiceCommand,
+bool RSNode::AddCommand(std::unique_ptr<RSCommand>& command, bool isRenderServiceCommand,
     FollowType followType, NodeId nodeId) const
 {
+    if (GetNodeState() != RSNodeState::ACTIVE) {
+        return true;
+    }
     auto transaction = GetRSTransaction();
     if (transaction != nullptr) {
         transaction->AddCommand(command, isRenderServiceCommand, followType, nodeId);
@@ -5061,31 +4946,6 @@ bool RSNode::AddCommandInner(std::unique_ptr<RSCommand>& command, bool isRenderS
         transactionProxy->AddCommand(command, isRenderServiceCommand, followType, nodeId);
     }
     return true;
-}
-
-bool RSNode::AddCommand(std::unique_ptr<RSCommand>& command, bool isRenderServiceCommand,
-    FollowType followType, NodeId nodeId) const
-{
-    {
-        std::unique_lock<std::recursive_mutex> lock(lazyLoadMutex_);
-        if (lazyLoad_) {
-            constexpr size_t maxLazyCommandSize{8};
-            if (IsLazyLoadCommand(*command) && lazyLoadCommands_.size() < maxLazyCommandSize) {
-                lazyLoadCommands_.emplace_back(std::move(command), isRenderServiceCommand, followType, nodeId);
-                return true;
-            }
-            // lazy loaded nodes intercept child operations
-            if (IsChildOperationCommand(*command)) {
-                constexpr size_t maxChildrenSize{8};
-                if (children_.size() >= maxChildrenSize) {
-                    LoadRenderNodeIfNeed();
-                }
-                return true;
-            }
-            LoadRenderNodeIfNeed();
-        }
-    }
-    return AddCommandInner(command, isRenderServiceCommand, followType, nodeId);
 }
 
 uint64_t RSNode::GetUIContextToken() const
@@ -5123,8 +4983,16 @@ void RSNode::SetPropertyNodeChangeCallback(PropertyNodeChangeCallback callback)
 
 void RSNode::AddModifier(const std::shared_ptr<ModifierNG::RSModifier> modifier)
 {
+    AddModifierInner(modifier);
+}
+
+void RSNode::AddModifierInner(const std::shared_ptr<ModifierNG::RSModifier> modifier, bool needLock)
+{
     {
-        std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
+        std::unique_lock<std::recursive_mutex> lock(propertyMutex_, std::defer_lock);
+        if (needLock) {
+            lock.lock();
+        }
         CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
         if (modifier == nullptr) {
             RS_LOGE("RSNode::AddModifier: null modifier, nodeId=%{public}" PRIu64, id_);
@@ -5138,8 +5006,14 @@ void RSNode::AddModifier(const std::shared_ptr<ModifierNG::RSModifier> modifier)
         if (modifierType == ModifierNG::RSModifierType::NODE_MODIFIER) {
             return;
         }
+        if (modifierType == ModifierNG::RSModifierType::TRANSFORM) {
+            SetDrawNodeType(DrawNodeType::GeometryPropertyType);
+        }
         NotifyPageNodeChanged();
         modifiersNG_.emplace(modifier->GetId(), modifier);
+        if (GetNodeState() != RSNodeState::ACTIVE) {
+            return;
+        }
     }
     if (modifier->IsCustom()) {
         std::static_pointer_cast<ModifierNG::RSCustomModifier>(modifier)->UpdateDrawCmdList();
@@ -5147,7 +5021,10 @@ void RSNode::AddModifier(const std::shared_ptr<ModifierNG::RSModifier> modifier)
 
     std::shared_ptr<ModifierNG::RSRenderModifier> renderModifier = nullptr;
     {
-        std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
+        std::unique_lock<std::recursive_mutex> lock(propertyMutex_, std::defer_lock);
+        if (needLock) {
+            lock.lock();
+        }
         renderModifier = modifier->CreateRenderModifier();
     }
     std::unique_ptr<RSCommand> command = std::make_unique<RSAddModifierNG>(id_, renderModifier);
@@ -5163,8 +5040,27 @@ void RSNode::AddModifier(const std::shared_ptr<ModifierNG::RSModifier> modifier)
 
 void RSNode::RemoveModifier(const std::shared_ptr<ModifierNG::RSModifier> modifier)
 {
+    RemoveModifierInner(modifier);
+}
+
+void RSNode::RemoveModifiers(
+    const std::vector<std::shared_ptr<ModifierNG::RSModifier>>& modifiers)
+{
+    std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
+    for (auto &modifier : modifiers) {
+        if (modifier) {
+            RemoveModifierInner(modifier, false);
+        }
+    }
+}
+ 
+void RSNode::RemoveModifierInner(const std::shared_ptr<ModifierNG::RSModifier> modifier, bool needLock)
+{
     {
-        std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
+        std::unique_lock<std::recursive_mutex> lock(propertyMutex_, std::defer_lock);
+        if (needLock) {
+            lock.lock();
+        }
         CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
         if (modifier == nullptr) {
             RS_LOGE("RSNode::RemoveModifier: null modifier, nodeId=%{public}" PRIu64, id_);
@@ -5186,6 +5082,17 @@ void RSNode::RemoveModifier(const std::shared_ptr<ModifierNG::RSModifier> modifi
             std::make_unique<RSRemoveModifierNG>(id_, modifier->GetType(), modifier->GetId());
         AddCommand(cmdForRemote, true, GetFollowType(), id_);
     }
+}
+
+void RSNode::SwapModifier(const std::shared_ptr<ModifierNG::RSModifier> &oldModifier,
+                          const std::shared_ptr<ModifierNG::RSModifier> &newModifier)
+{
+    if (oldModifier == newModifier) {
+        return;
+    }
+    std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
+    RemoveModifierInner(oldModifier, false);
+    AddModifierInner(newModifier, false);
 }
 
 const std::shared_ptr<RSPropertyBase> RSNode::GetPropertyById(const PropertyId& propertyId)

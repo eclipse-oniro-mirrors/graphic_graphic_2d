@@ -21,12 +21,27 @@
 #include "font_collection_mgr.h"
 #include "font_napi/js_typeface.h"
 #include "napi_common.h"
+#include "napi_type_tags.h"
 #include "text_style.h"
 #include "utils/text_log.h"
 
 namespace OHOS::Rosen {
+namespace NapiTypeTag {
+const napi_type_tag kParagraph = { 0x1a2b3c4d5e6f7081, 0x91a2b3c4d5e6f701 };
+const napi_type_tag kParagraphBuilder = { 0x1a2b3c4d5e6f7082, 0x91a2b3c4d5e6f702 };
+const napi_type_tag kRun = { 0x1a2b3c4d5e6f7083, 0x91a2b3c4d5e6f703 };
+const napi_type_tag kTextLine = { 0x1a2b3c4d5e6f7084, 0x91a2b3c4d5e6f704 };
+const napi_type_tag kLineTypeset = { 0x1a2b3c4d5e6f7085, 0x91a2b3c4d5e6f705 };
+const napi_type_tag kFontCollection = { 0x1a2b3c4d5e6f7086, 0x91a2b3c4d5e6f706 };
+} // namespace NapiTypeTag
+
 namespace {
 constexpr size_t FILE_HEAD_LENGTH = 7; // 7 is the size of "file://"
+// All defined decoration bits and the highest decoration style value; anything outside is rejected
+// before it is cast to the enum.
+constexpr uint32_t TEXT_DECORATION_MASK = static_cast<uint32_t>(TextDecoration::UNDERLINE) |
+    static_cast<uint32_t>(TextDecoration::OVERLINE) | static_cast<uint32_t>(TextDecoration::LINE_THROUGH);
+constexpr uint32_t TEXT_DECORATION_STYLE_MAX = static_cast<uint32_t>(TextDecorationStyle::WAVY);
 };
 
 void BindNativeFunction(napi_env env, napi_value object, const char* name, const char* moduleName, napi_callback func)
@@ -125,6 +140,10 @@ bool GetDecorationFromJS(napi_env env, napi_value argValue, const std::string& s
     napi_get_named_property(env, tempValue, "textDecoration", &tempValueChild);
     uint32_t textDecoration = 0;
     if (tempValueChild != nullptr && napi_get_value_uint32(env, tempValueChild, &textDecoration) == napi_ok) {
+        if ((textDecoration & ~TEXT_DECORATION_MASK) != 0) {
+            // Undefined bits are inert downstream, so they are kept as before and only reported.
+            TEXT_LOGE("Unknown text decoration bits %{public}u", textDecoration);
+        }
         textStyle.decoration = TextDecoration(textDecoration);
     }
 
@@ -134,6 +153,10 @@ bool GetDecorationFromJS(napi_env env, napi_value argValue, const std::string& s
     napi_get_named_property(env, tempValue, "decorationStyle", &tempValueChild);
     uint32_t decorationStyle = 0;
     if (tempValueChild != nullptr && napi_get_value_uint32(env, tempValueChild, &decorationStyle) == napi_ok) {
+        if (decorationStyle > TEXT_DECORATION_STYLE_MAX) {
+            // Out-of-range values are stored as sent, matching the historical behaviour.
+            TEXT_LOGE("Unknown decoration style %{public}u", decorationStyle);
+        }
         textStyle.decorationStyle = TextDecorationStyle(decorationStyle);
     }
     SetDoubleValueFromJS(env, tempValue, "decorationThicknessScale", textStyle.decorationThicknessScale);
@@ -150,6 +173,10 @@ bool GetDecorationFromJSForUpdate(napi_env env, napi_value argValue, TextStyle& 
     napi_get_named_property(env, argValue, "textDecoration", &tempValueChild);
     uint32_t textDecoration = 0;
     if (tempValueChild != nullptr && napi_get_value_uint32(env, tempValueChild, &textDecoration) == napi_ok) {
+        if ((textDecoration & ~TEXT_DECORATION_MASK) != 0) {
+            // Undefined bits are inert downstream, so they are kept as before and only reported.
+            TEXT_LOGE("Unknown text decoration bits %{public}u", textDecoration);
+        }
         textStyle.decoration = TextDecoration(textDecoration);
         textStyle.relayoutChangeBitmap.set(static_cast<size_t>(RelayoutTextStyleAttribute::DECORATION));
     }
@@ -162,6 +189,10 @@ bool GetDecorationFromJSForUpdate(napi_env env, napi_value argValue, TextStyle& 
     napi_get_named_property(env, argValue, "decorationStyle", &tempValueChild);
     uint32_t decorationStyle = 0;
     if (tempValueChild != nullptr && napi_get_value_uint32(env, tempValueChild, &decorationStyle) == napi_ok) {
+        if (decorationStyle > TEXT_DECORATION_STYLE_MAX) {
+            // Out-of-range values are stored as sent, matching the historical behaviour.
+            TEXT_LOGE("Unknown decoration style %{public}u", decorationStyle);
+        }
         textStyle.decorationStyle = TextDecorationStyle(decorationStyle);
         textStyle.relayoutChangeBitmap.set(static_cast<size_t>(RelayoutTextStyleAttribute::DECORATION_STYLE));
     }
@@ -390,8 +421,10 @@ void SetTextStyleBaseType(napi_env env, napi_value argValue, TextStyle& textStyl
     SetBoolValueFromJS(env, argValue, "halfLeading", textStyle.halfLeading);
     SetBoolValueFromJS(env, argValue, "heightOnly", textStyle.heightOnly);
     textStyle.heightScale = textStyle.heightScale < 0 ? 0 : textStyle.heightScale;
-    SetEnumValueFromJS(env, argValue, "badgeType", textStyle.badgeType);
-    SetEnumValueFromJS(env, argValue, "lineHeightStyle", textStyle.lineHeightStyle);
+    SetEnumValueInRangeFromJS(env, argValue, "badgeType",
+        static_cast<uint32_t>(TextBadgeType::SUBSCRIPT), textStyle.badgeType);
+    SetEnumValueInRangeFromJS(env, argValue, "lineHeightStyle",
+        static_cast<uint32_t>(LineHeightStyle::kFontHeight), textStyle.lineHeightStyle);
     SetDoubleValueFromJS(env, argValue, "lineHeightMinimum", textStyle.minLineHeight);
     SetDoubleValueFromJS(env, argValue, "lineHeightMaximum", textStyle.maxLineHeight);
 }
@@ -400,31 +433,32 @@ void SetTextStyleFontType(napi_env env, napi_value argValue, TextStyle& textStyl
 {
     napi_value tempValue = nullptr;
     napi_get_named_property(env, argValue, "fontWeight", &tempValue);
+    // The value is stored as sent: values above W900 were always clamped to the heaviest weight by
+    // the layout layer, and callers depend on that rendering, so the raw value must be preserved.
     uint32_t fontWeight = 0;
     if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &fontWeight) == napi_ok) {
         textStyle.fontWeight = FontWeight(fontWeight);
     }
 
     napi_get_named_property(env, argValue, "fontWidth", &tempValue);
-    uint32_t fontWidth = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &fontWidth) == napi_ok) {
-        textStyle.fontWidth = FontWidth(fontWidth);
+    FontWidth fontWidth = FontWidth::NORMAL;
+    if (ConvertEnumFromJsValueInRange(env, tempValue, static_cast<uint32_t>(FontWidth::ULTRA_CONDENSED),
+        static_cast<uint32_t>(FontWidth::ULTRA_EXPANDED), fontWidth)) {
+        textStyle.fontWidth = fontWidth;
     }
 
     napi_get_named_property(env, argValue, "fontStyle", &tempValue);
-    uint32_t fontStyle = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &fontStyle) == napi_ok) {
-        textStyle.fontStyle = FontStyle(fontStyle);
+    FontStyle fontStyle = FontStyle::NORMAL;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(FontStyle::OBLIQUE), fontStyle)) {
         // Let OBLIQUE be equal to ITALIC, it's a temp modify.
-        if (textStyle.fontStyle == FontStyle::OBLIQUE) {
-            textStyle.fontStyle = FontStyle::ITALIC;
-        }
+        textStyle.fontStyle = (fontStyle == FontStyle::OBLIQUE) ? FontStyle::ITALIC : fontStyle;
     }
 
     napi_get_named_property(env, argValue, "fontEdging", &tempValue);
-    uint32_t fontEdging = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &fontEdging) == napi_ok) {
-        textStyle.fontEdging = Drawing::FontEdging(fontEdging);
+    Drawing::FontEdging fontEdging = Drawing::FontEdging::ANTI_ALIAS;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(Drawing::FontEdging::SUBPIXEL_ANTI_ALIAS),
+        fontEdging)) {
+        textStyle.fontEdging = fontEdging;
     }
 
     SetDoubleValueFromJS(env, argValue, "fontSize", textStyle.fontSize);
@@ -496,9 +530,9 @@ void ParsePartTextStyle(napi_env env, napi_value argValue, TextStyle& textStyle)
 {
     napi_value tempValue = nullptr;
     napi_get_named_property(env, argValue, "baseline", &tempValue);
-    uint32_t baseline = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &baseline) == napi_ok) {
-        textStyle.baseline = TextBaseline(baseline);
+    TextBaseline baseline = TextBaseline::ALPHABETIC;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(TextBaseline::IDEOGRAPHIC), baseline)) {
+        textStyle.baseline = baseline;
     }
 
     GetDecorationFromJS(env, argValue, "decoration", textStyle);
@@ -567,9 +601,9 @@ static void SetAlignValueForParagraphStyle(napi_env env, napi_value argValue, Ty
     }
     napi_value tempValue = nullptr;
     napi_get_named_property(env, argValue, "align", &tempValue);
-    uint32_t align = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &align) == napi_ok) {
-        pographyStyle.textAlign = TextAlign(align);
+    TextAlign align = TextAlign::LEFT;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(TextAlign::END), align)) {
+        pographyStyle.textAlign = align;
     }
 }
 
@@ -586,16 +620,16 @@ bool GetParagraphStyleFromJS(napi_env env, napi_value argValue, TypographyStyle&
     }
     tempValue = nullptr;
     napi_get_named_property(env, argValue, "textDirection", &tempValue);
-    uint32_t textDirection = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &textDirection) == napi_ok) {
-        pographyStyle.textDirection = TextDirection(textDirection);
+    TextDirection textDirection = TextDirection::LTR;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(TextDirection::LTR), textDirection)) {
+        pographyStyle.textDirection = textDirection;
     }
     SetAlignValueForParagraphStyle(env, argValue, pographyStyle);
     tempValue = nullptr;
     napi_get_named_property(env, argValue, "wordBreak", &tempValue);
-    uint32_t wordBreak = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &wordBreak) == napi_ok) {
-        pographyStyle.wordBreakType = WordBreakType(wordBreak);
+    WordBreakType wordBreak = WordBreakType::NORMAL;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(WordBreakType::BREAK_HYPHEN), wordBreak)) {
+        pographyStyle.wordBreakType = wordBreak;
     }
     tempValue = nullptr;
     napi_get_named_property(env, argValue, "maxLines", &tempValue);
@@ -605,9 +639,9 @@ bool GetParagraphStyleFromJS(napi_env env, napi_value argValue, TypographyStyle&
     }
     tempValue = nullptr;
     napi_get_named_property(env, argValue, "breakStrategy", &tempValue);
-    uint32_t breakStrategy = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &breakStrategy) == napi_ok) {
-        pographyStyle.breakStrategy = BreakStrategy(breakStrategy);
+    BreakStrategy breakStrategy = BreakStrategy::GREEDY;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(BreakStrategy::BALANCED), breakStrategy)) {
+        pographyStyle.breakStrategy = breakStrategy;
     }
 
     napi_value strutStyleValue = nullptr;
@@ -691,18 +725,21 @@ bool GetPlaceholderSpanFromJS(napi_env env, napi_value argValue, PlaceholderSpan
     }
     tempValue = nullptr;
     napi_get_named_property(env, argValue, "align", &tempValue);
-    uint32_t align = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &align) == napi_ok) {
-        placeholderSpan.alignment = PlaceholderVerticalAlignment(align);
+    PlaceholderVerticalAlignment alignment = PlaceholderVerticalAlignment::OFFSET_AT_BASELINE;
+    if (ConvertEnumFromJsValue(env, tempValue,
+        static_cast<uint32_t>(PlaceholderVerticalAlignment::FOLLOW_PARAGRAPH), alignment)) {
+        placeholderSpan.alignment = alignment;
     } else {
+        TEXT_LOGE("Invalid placeholder alignment");
         return false;
     }
     tempValue = nullptr;
     napi_get_named_property(env, argValue, "baseline", &tempValue);
-    uint32_t baseline = 0;
-    if (tempValue != nullptr && napi_get_value_uint32(env, tempValue, &baseline) == napi_ok) {
-        placeholderSpan.baseline = TextBaseline(baseline);
+    TextBaseline textBaseline = TextBaseline::ALPHABETIC;
+    if (ConvertEnumFromJsValue(env, tempValue, static_cast<uint32_t>(TextBaseline::IDEOGRAPHIC), textBaseline)) {
+        placeholderSpan.baseline = textBaseline;
     } else {
+        TEXT_LOGE("Invalid placeholder baseline");
         return false;
     }
     tempValue = nullptr;
@@ -1424,6 +1461,9 @@ bool GetStartEndParams(napi_env env, napi_value arg, int64_t &start, int64_t &en
         return false;
     }
     bool isEndOk = ConvertFromJsValue(env, tempValue, end);
+    // The second member is not always an end index: Run::getGlyphs/getPositions/getStringIndices/
+    // getAdvances take it as a length, so { start: 10, end: 5 } legitimately means "start at 10, take
+    // 5". Only negative values are rejected here.
     if (!isStartOk || !isEndOk || start < 0 || end < 0) {
         TEXT_LOGE("Invalid parameter, is start %{public}d, is end %{public}d, start %{public}" PRId64
         ", end %{public}" PRId64, isStartOk, isEndOk, start, end);

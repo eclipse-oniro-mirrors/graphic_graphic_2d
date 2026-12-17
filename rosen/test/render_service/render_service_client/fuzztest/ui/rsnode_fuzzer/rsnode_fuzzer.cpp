@@ -185,6 +185,7 @@ void RSNodeFuzzTestInner01(std::shared_ptr<RSSurfaceNode> surfaceNode)
     surfaceNode->SetScale(scale);
     surfaceNode->SetScaleX(GetData<float>());
     surfaceNode->SetScaleY(GetData<float>());
+    surfaceNode->SetScaleZ(GetData<float>());
 
     surfaceNode->SetSkew(GetData<float>());
     surfaceNode->SetSkew(GetData<float>(), GetData<float>());
@@ -240,7 +241,7 @@ void RSNodeFuzzTestInner02(std::shared_ptr<RSSurfaceNode> surfaceNode)
     surfaceNode->SetShadowAlpha(GetData<float>());
     surfaceNode->SetShadowElevation(GetData<float>());
     surfaceNode->SetShadowRadius(GetData<float>());
-    surfaceNode->SetShadowClipType(GetData<int>());
+    surfaceNode->SetShadowClipType(static_cast<ShadowClipType>(GetData<int>()));
 
     surfaceNode->SetFrameGravity(GetData<Gravity>());
     surfaceNode->SetClipToBounds(GetData<bool>());

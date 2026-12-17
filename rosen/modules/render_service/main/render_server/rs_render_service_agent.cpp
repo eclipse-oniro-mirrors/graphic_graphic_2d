@@ -15,12 +15,21 @@
 
 #include "rs_render_service_agent.h"
 #include "hgm_core.h"
+#include "platform/common/rs_log.h"
+#include "rs_trace.h"
 
 #undef LOG_TAG
 #define LOG_TAG "RSRenderServiceAgent"
 
 namespace OHOS {
 namespace Rosen {
+void RSRenderServiceAgent::ReportSyncTaskTimeout(int64_t timeoutMs)
+{
+    RS_TRACE_NAME_FMT("RSRenderServiceAgent sync task timeout, waitMs: %ld", static_cast<long>(timeoutMs));
+    RS_LOGE("%{public}s: wait main thread task timeout after [%{public}ld] ms, main thread may be stuck",
+        __func__, static_cast<long>(timeoutMs));
+}
+
 void RSRenderServiceAgent::PostTaskImmediate(const std::function<void()>& task)
 {
     auto& handler = renderService_.handler_;
@@ -60,7 +69,6 @@ void RSRenderServiceAgent::GetRefreshInfoToSP(std::string& dumpString, NodeId no
 
 void RSRenderServiceAgent::FpsDump(std::string& dumpString, const std::string& arg)
 {
-    RS_LOGI("RSRenderServiceAgent::FpsDump");
     renderService_.FpsDump(dumpString, arg);
 }
 
@@ -74,6 +82,13 @@ void RSRenderServiceAgent::RemoveToken(const sptr<RSIConnectionToken>& token)
     renderService_.RemoveConnection(token);
 }
 
+void RSRenderServiceAgent::HandleGameSceneChanged() const
+{
+    if (auto& handler = renderService_.GetGameFrameHandler()) {
+        handler->HandleGameSceneChanged();
+    }
+}
+
 std::pair<sptr<IRSRenderToComposerConnection>, sptr<VSyncConnection>> RSRenderServiceAgent::GetProcessInfo(
     ScreenId screenId, sptr<IRemoteObject> vsyncToken)
 {
@@ -85,11 +100,9 @@ void RSRenderServiceAgent::RegisterHgmProcessCallback(HgmProcessCallback hgmProc
     hgmProcessCallback_ = std::move(hgmProcessCallback);
 }
 
-void RSRenderServiceAgent::HandleGameSceneChanged() const
+void RSRenderServiceAgent::TriggerImmediateCleanupForPid(pid_t pid)
 {
-    if (auto& handler = renderService_.GetGameFrameHandler()) {
-        handler->HandleGameSceneChanged();
-    }
+    renderService_.TriggerImmediateCleanupForPid(pid);
 }
 } // namespace Rosen
 } // namespace OHOS

@@ -222,20 +222,20 @@ int32_t RSRenderServiceClient::GetPixelMapByProcessId(std::vector<PixelMapInfo>&
     return repCode;
 }
 
-std::shared_ptr<Media::PixelMap> RSRenderServiceClient::CreatePixelMapFromSurfaceId(uint64_t surfaceId,
-    const Rect &srcRect, bool transformEnabled)
+std::shared_ptr<Media::PixelMap> RSRenderServiceClient::CreatePixelMapFromSurfaceBuffer(
+    sptr<SurfaceBuffer> surfaceBuffer, const Rect& srcRect, GraphicTransformType transform, bool transformEnabled)
 {
+    if (surfaceBuffer == nullptr) {
+        return nullptr;
+    }
     auto clientToService = RSConnectHub::GetClientToServiceConnection();
     if (clientToService == nullptr) {
         return nullptr;
     }
-    sptr<Surface> surface = SurfaceUtils::GetInstance()->GetSurface(surfaceId);
-    if (surface == nullptr) {
-        return nullptr;
-    }
     std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
-    return clientToService->CreatePixelMapFromSurface(surface, srcRect, pixelMap,
-        transformEnabled) == ERR_OK ? pixelMap : nullptr;
+    ErrCode ret = clientToService->CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, transform,
+        transformEnabled, pixelMap);
+    return ret == ERR_OK ? pixelMap : nullptr;
 }
 
 void RSRenderServiceClient::ForceRefreshOneFrameWithNextVSync()
@@ -307,14 +307,15 @@ int32_t RSRenderServiceClient::SetVirtualScreenBlackList(ScreenId id, const std:
     return clientToService->SetVirtualScreenBlackList(id, blackList);
 }
 
-int32_t RSRenderServiceClient::SetVirtualScreenTypeBlackList(ScreenId id, std::vector<NodeType>& typeBlackListVector)
+int32_t RSRenderServiceClient::SetVirtualScreenCursorMode(ScreenId id, RSVirtualScreenCursorMode mode)
 {
     auto clientToService = RSConnectHub::GetClientToServiceConnection();
     if (clientToService == nullptr) {
+        RS_LOGE("RSRenderServiceClient::%{public}s clientToService is null!", __func__);
         return RENDER_SERVICE_NULL;
     }
     int32_t repCode = SUCCESS;
-    clientToService->SetVirtualScreenTypeBlackList(id, typeBlackListVector, repCode);
+    clientToService->SetVirtualScreenCursorMode(id, mode, repCode);
     return repCode;
 }
 
@@ -395,15 +396,14 @@ bool RSRenderServiceClient::SetUifirstScale(float scaleFactor)
 }
 
 int32_t RSRenderServiceClient::SetVirtualScreenSecurityExemptionList(
-    ScreenId id,
-    const std::vector<NodeId>& securityExemptionList)
+    ScreenId id, const std::vector<NodeId>& securityExemptionList, bool exemptAll)
 {
     auto clientToService = RSConnectHub::GetClientToServiceConnection();
     if (clientToService == nullptr) {
         return RENDER_SERVICE_NULL;
     }
 
-    return clientToService->SetVirtualScreenSecurityExemptionList(id, securityExemptionList);
+    return clientToService->SetVirtualScreenSecurityExemptionList(id, securityExemptionList, exemptAll);
 }
 
 int32_t RSRenderServiceClient::SetScreenSecurityMask(ScreenId id,
@@ -2028,6 +2028,26 @@ void RSRenderServiceClient::NotifyScreenSwitched()
     clientToService->NotifyScreenSwitched();
 }
 
+void RSRenderServiceClient::SetDelayedCleanupEnabled(bool enabled)
+{
+    auto clientToService = RSRenderServiceConnectHub::GetClientToServiceConnection();
+    if (clientToService == nullptr) {
+        ROSEN_LOGE("RSRenderServiceClient::%{public}s clientToService is nullptr", __func__);
+        return;
+    }
+    clientToService->SetDelayedCleanupEnabled(enabled);
+}
+
+void RSRenderServiceClient::TriggerImmediateCleanup(pid_t targetPid)
+{
+    auto clientToService = RSRenderServiceConnectHub::GetClientToServiceConnection();
+    if (clientToService == nullptr) {
+        ROSEN_LOGE("RSRenderServiceClient::%{public}s clientToService is nullptr", __func__);
+        return;
+    }
+    clientToService->TriggerImmediateCleanup(targetPid);
+}
+
 class CustomSelfDrawingNodeRectChangeCallback : public RSSelfDrawingNodeRectChangeCallbackStub
 {
 public:
@@ -2252,6 +2272,16 @@ bool RSRenderServiceClient::AvcodecVideoGetRecent()
         return false;
     }
     return true;
+}
+
+void RSRenderServiceClient::ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type)
+{
+    auto clientToService = RSConnectHub::GetClientToServiceConnection();
+    if (!clientToService) {
+        ROSEN_LOGE("RSRenderServiceClient::ReleaseGpuMemory clientToService is nullptr!");
+        return;
+    }
+    clientToService->ReleaseGpuMemory(surfaceNodeId, type);
 }
 #endif
 } // namespace Rosen

@@ -60,6 +60,7 @@ public:
     static void ReleaseUnlockAndSafeCacheGpuResource(Drawing::GPUContext* grContext);
     static float GetAppGpuMemoryInMB(Drawing::GPUContext* gpuContext);
     static void InitMemoryLimit();
+    static void PurgeMidnightClean();
     static void SetGpuMemoryLimit(Drawing::GPUContext* gpuContext);
     static void MemoryOverCheck(Drawing::GPUContext* gpuContext);
     static bool MemoryOverflow(pid_t pid, size_t overflowMemory, bool isGpu);
@@ -85,6 +86,7 @@ public:
     static void DumpNodesInfoForReport(std::string& log, const pid_t pid);
     static void GpuReportFromKernel(const std::string& recvInfo);
     static bool UpdateGpuInfoFromEngine(pid_t pid, size_t memorySize, bool isAdd);
+    static bool IsAbnormalProcessFromEngine(pid_t pid);
 private:
     // rs memory = rs + skia cpu + skia gpu
     static void DumpRenderServiceMemory(DfxString& log, bool isLite = false);

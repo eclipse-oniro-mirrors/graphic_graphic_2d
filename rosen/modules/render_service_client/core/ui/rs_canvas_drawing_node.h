@@ -29,6 +29,8 @@
 #ifndef RENDER_SERVICE_CLIENT_CORE_UI_RS_CANVAS_DRAWING_NODE_H
 #define RENDER_SERVICE_CLIENT_CORE_UI_RS_CANVAS_DRAWING_NODE_H
 
+#include <atomic>
+
 #include "pixel_map.h"
 
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
@@ -65,7 +67,7 @@ public:
 
     /**
      * @brief Gets the type of the RSNode.
-     * 
+     *
      * @return The type of the RSNode.
      */
     RSUINodeType GetType() const override
@@ -80,7 +82,7 @@ public:
 
     /**
      * @brief Create a new RSCanvasDrawingNode instance.
-     * 
+     *
      * @param isRenderServiceNode Indicates if the node is a render service node.
      * @param isTextureExportNode Indicates if the node is a texture export node.
      * @param rsUIContext The RSUIContext to be used.
@@ -94,7 +96,7 @@ public:
      *
      * @param bitmap The bitmap object to store the retrieved drawing content.
      * @param drawCmdList Optional parameter specifying a list of drawing commands to apply. Defaults to nullptr.
-     * @param rect Optional parameter specifying the rectangular region to retrieve. 
+     * @param rect Optional parameter specifying the rectangular region to retrieve.
      * @return true if the bitmap is successfully retrieved; false otherwise.
      */
     bool GetBitmap(Drawing::Bitmap& bitmap,
@@ -141,6 +143,10 @@ public:
     void OnSurfaceBufferChanged(sptr<SurfaceBuffer> buffer, uint32_t resetSurfaceIndex);
 #endif
 
+#ifdef RS_MODIFIERS_DRAW_ENABLE
+    void SetRSUIContext(std::shared_ptr<RSUIContext> rsUIContext) override;
+#endif
+
 protected:
     RSCanvasDrawingNode(
         bool isRenderServiceNode, bool isTextureExportNode = false, std::shared_ptr<RSUIContext> rsUIContext = nullptr);
@@ -169,9 +175,9 @@ protected:
     bool SetNodeState(RSNodeState state) override;
 
     bool IsSkipContentModifierDraw() override;
- 
+
     void SetSkipContentModifierDraw(bool skip) override;
- 
+
 #ifdef RS_MODIFIERS_DRAW_ENABLE
     void OnFinishRecording(Drawing::DrawCmdListPtr& drawCmdList, ModifierNG::RSModifierType modifierType) override;
     bool RenderInClient(Drawing::DrawCmdListPtr drawCmdList) override;
@@ -184,6 +190,8 @@ private:
     void RegisterNodeMap() override;
 
 #ifdef RS_MODIFIERS_DRAW_ENABLE
+    static void MarkAsSceneBoard();
+
     void OnCreate();
 
     void ResetSurfaceForClientRender(int width, int height);
@@ -237,13 +245,16 @@ private:
     static inline uint32_t maxGpuSupportedWidth_ = 0;
     static inline uint32_t maxGpuSupportedHeight_ = 0;
     static inline bool globalHybridEnabled_ = false;
+    static inline std::atomic<bool> isSceneBoard_ = false;
 
     bool skipContentModifierDraw_ = false;
- 
+
     bool sizeOutOfGpuLimit_ = false;
 #endif
 
     bool hybridEnabled_ = false;
+
+    friend class RSUIContext;
 };
 } // namespace Rosen
 } // namespace OHOS

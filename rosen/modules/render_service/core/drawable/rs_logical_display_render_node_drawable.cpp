@@ -169,6 +169,21 @@ void RSLogicalDisplayRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
     ScreenId paramScreenId = params->GetScreenId();
     RSEffectLuminanceManager::GetInstance().SetCurrentScreenId(paramScreenId);
     RSEffectLuminanceManager::GetInstance().SetHdrPipelineStatus(screenParams->GetHDRPresent());
+    if (params->IsRecordSessionActive()) {
+        auto virtualProcessor = RSProcessor::ReinterpretCast<RSUniRenderVirtualProcessor>(processor);
+        if (!virtualProcessor) {
+            // Record sessions run on a virtual screen whose processor is a virtual processor; a
+            // mismatch would otherwise silently drop the frame while reporting a normal draw.
+            SetDrawSkipType(DrawSkipType::EXPAND_PROCESSOR_NULL);
+            RS_LOGE("RSLogicalDisplayRenderNodeDrawable::%{public}s record requires virtual processor,"
+                " nodeId[%{public}" PRIu64 "]", __func__, GetId());
+            return;
+        }
+        // Record is a virtual-mirror subcase: the shared mirror entry forces a rebuild and owns
+        // record output preparation. A source-less mask is handled inside that entry.
+        RSMultiScreenUtil::HandleMirrorDisplay(*this, *params, processor);
+        return;
+    }
     auto mirroredRenderParams = mirroredDrawable ? mirroredDrawable->GetRenderParams().get() : nullptr;
     if (mirroredRenderParams) {
         RSMultiScreenUtil::HandleMirrorDisplay(*this, *params, processor);
@@ -332,8 +347,8 @@ void RSLogicalDisplayRenderNodeDrawable::OnCapture(Drawing::Canvas& canvas)
     }
 
     auto specialLayerType = RSSpecialLayerUtils::GetSpecialLayerStateInSubTree(*params, screenParam);
-    // Screenshot blackList, exclude surfaceNode in blackList while capturing displayNode
-    auto currentBlackList = RSUniRenderThread::Instance().GetBlackList();
+    const auto& currentBlackList = RSUniRenderThread::GetCaptureParam().isSnapshot_ ?
+        RSUniRenderThread::GetCaptureParam().blackList_ : RSUniRenderThread::Instance().GetBlackList();
     if (specialLayerType != DisplaySpecialLayerState::NO_SPECIAL_LAYER || screenProperty.GetIsSamplingOn() ||
         UNLIKELY(RSUniRenderThread::GetCaptureParam().isMirror_) || screenDrawable->IsRenderSkipIfScreenOff() ||
         !currentBlackList.empty() || UNLIKELY(noBuffer)) {
@@ -544,10 +559,10 @@ std::vector<RectI> RSLogicalDisplayRenderNodeDrawable::CalculateVirtualDirty(
     auto mirrorDisplayParams =
         static_cast<RSLogicalDisplayRenderParams*>(mirrorDisplayDrawable->GetRenderParams().get());
 
-    bool specialLayerChange = lastTypeBlackList_ != currentTypeBlackList_ || lastBlackList_ != currentBlackList_ ||
+    // Special layer (cursor) redraws if global param, mirrored display flag, or culled visible/sec-layer rect changed.
+    bool specialLayerChange = lastSpecialLayerRenderParam_ != uniParam->GetSpecialLayerRenderParam() ||
         (mirrorDisplayParams && mirrorDisplayParams->IsSpecialLayerChanged()) ||
-        lastSecExemption_ != curSecExemption_ || (enableVisibleRect_ && (lastVisibleRect_ != curVisibleRect_ ||
-        params.HasSecLayerInVisibleRectChanged()));
+        (enableVisibleRect_ && (lastVisibleRect_ != curVisibleRect_ || params.HasSecLayerInVisibleRectChanged()));
     bool needRefresh = !(lastCanvasMatrix_ == canvasMatrix) || !(lastMirrorMatrix_ == mirrorParams->GetMatrix()) ||
         uniParam->GetForceMirrorScreenDirty() || uniParam->GetVirtualDirtyRefresh() || virtualDirtyNeedRefresh_ ||
         curScreenParams->GetHasMirroredScreenChanged() || specialLayerChange ||
@@ -576,9 +591,9 @@ std::vector<RectI> RSLogicalDisplayRenderNodeDrawable::CalculateVirtualDirty(
     RectI hwcRect = mirroredDrawable->GetSyncDirtyManager()->GetHwcDirtyRegion();
     const std::map<RSSurfaceNodeType, RectI>& typeHwcRectList =
         mirroredDrawable->GetSyncDirtyManager()->GetTypeHwcDirtyRegion();
+    bool hideCursor = uniParam->GetSpecialLayerRenderParam().cursorMode == RSVirtualScreenCursorMode::HIDE;
     for (auto& typeHwcRect : typeHwcRectList) {
-        NodeType nodeType = static_cast<NodeType>(typeHwcRect.first);
-        if (currentTypeBlackList_.find(nodeType) == currentTypeBlackList_.end()) {
+        if (!(hideCursor && typeHwcRect.first == RSSurfaceNodeType::CURSOR_NODE)) {
             hwcRect = hwcRect.JoinRect(typeHwcRect.second);
         }
     }
@@ -668,7 +683,8 @@ std::vector<RectI> RSLogicalDisplayRenderNodeDrawable::CalculateVirtualDirtyForW
     bool needRefresh = !(lastCanvasMatrix_ == canvasMatrix) || !(lastMirrorMatrix_ == mirroredParams->GetMatrix()) ||
         uniParam->GetForceMirrorScreenDirty() || lastEnableVisibleRect_ != enableVisibleRect_ ||
         (enableVisibleRect_ && lastVisibleRect_ != curVisibleRect_) ||
-        lastBlackList_ != currentBlackList_ || uniParam->GetVirtualDirtyRefresh() || virtualDirtyNeedRefresh_;
+        lastSpecialLayerRenderParam_.blackList != uniParam->GetSpecialLayerRenderParam().blackList ||
+        uniParam->GetVirtualDirtyRefresh() || virtualDirtyNeedRefresh_;
     if (needRefresh) {
         curScreenDrawable.GetSyncDirtyManager()->ResetDirtyAsSurfaceSize();
         virtualDirtyNeedRefresh_ = false;
@@ -746,7 +762,6 @@ void RSLogicalDisplayRenderNodeDrawable::DrawSecurityMask()
     // Set canvas to black if imagePtr is null
     auto image = RSPixelMapUtil::ExtractDrawingImage(imagePtr);
     if (!image || image->GetWidth() == 0 || image->GetHeight() == 0) {
-        RS_LOGE("RSLogicalDisplayRenderNodeDrawable::%{public}s, image is invalid, SetCanvasBlack", __func__);
         RS_TRACE_NAME_FMT("%s, image is invalid, SetCanvasBlack", __func__);
         curCanvas_->Clear(Drawing::Color::COLOR_BLACK);
         curCanvas_->SetDisableFilterCache(false);
@@ -1039,6 +1054,11 @@ void RSLogicalDisplayRenderNodeDrawable::PrepareOffscreenRender(
                 colorType = RSBaseRenderUtil::GetColorTypeFromBufferFormat(screenParams->GetNewPixelFormat());
                 colorSpace =
                     RSBaseRenderEngine::ConvertColorGamutToDrawingColorSpace(screenParams->GetNewColorSpace());
+            }
+            // Skip mode: the offscreen must not carry a color space either, otherwise wide gamut content is
+            // converted into it (sRGB by default) and those values survive to the end.
+            if (screenParams->IsSkipColorSpaceConversion()) {
+                colorSpace = nullptr;
             }
             RS_LOGD("RS_EDR canvasReplacable:%{public}d, colorType:%{public}d", canvasReplacable, colorType);
             Drawing::ImageInfo info = {

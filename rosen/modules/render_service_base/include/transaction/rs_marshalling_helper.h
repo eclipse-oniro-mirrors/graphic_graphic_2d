@@ -68,6 +68,7 @@ class RSNGRenderFilterBase;
 class RSNGRenderMaskBase;
 class RSNGRenderShaderBase;
 class RSNGRenderShapeBase;
+class RSNGRenderBlenderBase;
 class RSImage;
 class RSImageBase;
 class RSMask;
@@ -297,6 +298,7 @@ public:
     DECLARE_FUNCTION_OVERLOAD(std::shared_ptr<RSNGRenderMaskBase>)
     DECLARE_FUNCTION_OVERLOAD(std::shared_ptr<RSNGRenderShaderBase>)
     DECLARE_FUNCTION_OVERLOAD(std::shared_ptr<RSNGRenderShapeBase>)
+    DECLARE_FUNCTION_OVERLOAD(std::shared_ptr<RSNGRenderBlenderBase>)
     DECLARE_FUNCTION_OVERLOAD(std::shared_ptr<RSMask>)
     DECLARE_FUNCTION_OVERLOAD(std::shared_ptr<RSImage>)
     DECLARE_FUNCTION_OVERLOAD(std::shared_ptr<RSImageBase>)
@@ -544,6 +546,37 @@ public:
         return Unmarshalling(parcel, val.first) && Unmarshalling(parcel, val.second);
     }
 
+    static bool Marshalling(Parcel& parcel, const RSWindowRecordConfig& val)
+    {
+        // First list first, second list after it; each list carries its own bound.
+        return Marshalling(parcel, static_cast<int32_t>(val.renderFit)) &&
+               Marshalling(parcel, val.surfaceNodeIds, MAX_WINDOW_RECORD_SURFACE_NUM) &&
+               Marshalling(parcel, val.nonBboxSurfaceNodeIds, MAX_WINDOW_RECORD_SURFACE_NUM);
+    }
+
+    static bool Unmarshalling(Parcel& parcel, RSWindowRecordConfig& val)
+    {
+        int32_t renderFit = 0;
+        if (!Unmarshalling(parcel, renderFit) ||
+            renderFit < static_cast<int32_t>(WindowRecordFit::ASPECT_FIT_TOP_LEFT) ||
+            renderFit > static_cast<int32_t>(WindowRecordFit::STRETCH)) {
+            return false; // out-of-range enum from an untrusted parcel: drop the config
+        }
+        val.renderFit = static_cast<WindowRecordFit>(renderFit);
+        if (!Unmarshalling(parcel, val.surfaceNodeIds, MAX_WINDOW_RECORD_SURFACE_NUM)) {
+            val.surfaceNodeIds.clear();
+            val.nonBboxSurfaceNodeIds.clear();
+            return false;
+        }
+        if (!Unmarshalling(parcel, val.nonBboxSurfaceNodeIds, MAX_WINDOW_RECORD_SURFACE_NUM)) {
+            // Either list failing drops the whole config; never keep a half-decoded list pair.
+            val.surfaceNodeIds.clear();
+            val.nonBboxSurfaceNodeIds.clear();
+            return false;
+        }
+        return true;
+    }
+
     template<typename T, typename... Args>
     static bool Marshalling(Parcel& parcel, const T& first, const Args&... args)
     {
@@ -565,7 +598,6 @@ public:
     static void BeginNoSharedMem(std::thread::id tid);
     static void EndNoSharedMem();
     static bool GetUseSharedMem(std::thread::id tid);
-    static bool CheckReadPosition(Parcel& parcel);
 
     static void SetCallingPid(pid_t callingPid);
     static pid_t GetCallingPid();

@@ -12,14 +12,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
- 
+
 #include <gtest/gtest.h>
 #include "rs_trace.h"
 #include "platform/common/rs_log.h"
- 
+
 using namespace testing;
 using namespace testing::ext;
- 
+
 namespace OHOS {
 namespace Rosen {
 class RSTraceTest : public testing::Test {
@@ -29,12 +29,12 @@ public:
     void SetUp() override;
     void TearDown() override;
 };
- 
+
 void RSTraceTest::SetUpTestCase() {}
 void RSTraceTest::TearDownTestCase() {}
 void RSTraceTest::SetUp() {}
 void RSTraceTest::TearDown() {}
- 
+
 /**
  * @tc.name: RSUserLogTest
  * @tc.desc:

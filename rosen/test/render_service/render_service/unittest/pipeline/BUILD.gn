@@ -266,6 +266,7 @@ ohos_unittest("RSRenderPipelineAgentTest") {
   module_out_path = module_output_path
   sources = [
     "main_thread/rs_render_pipeline_agent_test.cpp",
+    "mock/mock_rs_luminance_control.cpp",
   ]
   deps = [
     ":rs_test_common",
@@ -276,6 +277,7 @@ ohos_unittest("RSRenderPipelineAgentTest") {
     "drivers_interface_display:display_commontype_idl_headers",
     "egl:libEGL",
     "eventhandler:libeventhandler",
+    "googletest:gmock",
     "graphic_surface:surface",
     "hilog:libhilog",
     "hisysevent:libhisysevent",
@@ -520,6 +522,11 @@ ohos_unittest("RSUniRenderThreadTest") {
       "drivers_interface_display:libdisplay_commontype_proxy_1.0",
       "video_processing_engine:videoprocessingengine",
     ]
+  }
+  if (defined(global_parts_info) &&
+      defined(global_parts_info.resourceschedule_resource_schedule_service)) {
+    external_deps += [ "resource_schedule_service:ressched_client" ]
+    defines += [ "RES_SCHED_ENABLE" ]
   }
 }
 
@@ -1105,6 +1112,7 @@ ohos_unittest("RSUniRenderVisitorTest") {
 ohos_unittest("RSMainThreadTest") {
   module_out_path = module_output_path
   sources = [
+    "$graphic_2d_root/rosen/modules/render_service_base/src/pipeline/rs_canvas_render_node.cpp",
     "main_thread/rs_main_thread_test.cpp",
     "mock/mock_rs_luminance_control.cpp"
   ]
@@ -1165,6 +1173,7 @@ ohos_unittest("RSMainThreadProfilerTest") {
     "$graphic_2d_root/rosen/modules/render_service_base/src/platform:platform",
   ]
   external_deps = [
+    "samgr:samgr_proxy",
     "eventhandler:libeventhandler",
     "c_utils:utils",
     "drivers_interface_display:display_commontype_idl_headers",
@@ -1340,7 +1349,6 @@ if (is_emulator) {
       "rs_rcd_img_load_test.cpp",
       "rs_round_corner_display_test.cpp",
       "rs_round_corner_display_test_common.cpp",
-      "rs_round_corner_display_test_part2.cpp",
       "rs_round_corner_display_test_part3.cpp",
     ]
   
@@ -1755,6 +1763,7 @@ ohos_unittest("RSLayerSplitManagerTest") {
   ]
   defines = []
   external_deps = [
+    "samgr:samgr_proxy",
     "c_utils:utils",
     "drivers_interface_display:display_commontype_idl_headers",
     "egl:libEGL",

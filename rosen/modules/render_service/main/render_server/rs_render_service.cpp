@@ -25,6 +25,7 @@
 #include <unistd.h>
 
 #include "common/rs_common_def.h"
+#include "common/rs_samgr_retry.h"
 #include "dfx/rs_service_dump_manager.h"
 #include "engine/rs_base_render_engine.h"
 #include "feature/tunnel_layer/rs_tunnel_layer_helper.h"
@@ -41,6 +42,7 @@
 #include "pipeline/render_thread/rs_uni_render_util.h"
 #include "transaction/rs_client_to_render_connection.h"
 #include "transaction/rs_render_to_service_connection.h"
+#include "delayed_resource/rs_delayed_resource_handler.h"
 
 #include "rs_render_to_composer_connection.h"
 #include "graphic_feature_param_manager.h"
@@ -89,7 +91,7 @@ bool RSRenderService::Init()
     // Initialize runner_, handler_, and watchdog
     runner_ = AppExecFwk::EventRunner::Create(false);
     handler_ = std::make_shared<AppExecFwk::EventHandler>(runner_);
-    uint32_t timeForWatchDog = WATCHDOG_TIMEVAL;
+    uint32_t timeForWatchDog = RS_PROFILER_GET_PATCHED_WATCHDOG_TIME(WATCHDOG_TIMEVAL);
     int ret = HiviewDFX::Watchdog::GetInstance().AddThread("RenderService", handler_, timeForWatchDog);
     if (ret != 0) {
         RS_LOGW("%{public}s: Add watchdog thread failed", __func__);
@@ -116,7 +118,10 @@ bool RSRenderService::Init()
     }
 
     // Create multi-process/single-process mode
-    RenderProcessManagerInit();
+    // some devices fail the screen pipeline init here (unsupported HDI registrations); exiting fails the boot
+    if (!RenderProcessManagerInit()) {
+        RS_LOGE("%{public}s: render process manager init failed", __func__);
+    }
 
     // Register with system ability manager
     if (!SAMgrRegister()) {
@@ -234,7 +239,7 @@ void RSRenderService::FeatureComponentInit()
     InitGameFrameHandler();
 }
 
-void RSRenderService::RenderProcessManagerInit()
+bool RSRenderService::RenderProcessManagerInit()
 {
     RS_LOGI("%{public}s:", __func__);
     HgmProcessCallback hgmProcessCallback = nullptr;
@@ -248,9 +253,12 @@ void RSRenderService::RenderProcessManagerInit()
     renderProcessManager_ = RSRenderProcessManager::Create(*this, std::move(hgmProcessCallback));
     auto screenManagerListener = sptr<ScreenManagerListener>::MakeSptr(*this);
     screenManager_->RegisterCoreListener(screenManagerListener);
-    if (screenManager_->Init(handler_)) {
-        RS_LOGI("%{public}s: ScreenManager init Success", __func__);
+    if (!screenManager_->Init(handler_)) {
+        RS_LOGE("%{public}s: ScreenManager init failed", __func__);
+        return false;
     }
+    RS_LOGI("%{public}s: ScreenManager init Success", __func__);
+    return true;
 }
 
 bool RSRenderService::SAMgrRegister()
@@ -263,14 +271,9 @@ bool RSRenderService::SAMgrRegister()
         return false;
     }
 
-    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
-    if (samgr == nullptr) {
-        RS_LOGE("%{public}s: GetSystemAbilityManager fail", __func__);
-        return false;
-    }
-    samgr->AddSystemAbility(RENDER_SERVICE, this);
-
-    return true;
+    return RetrySamgrCall(__func__, [this](const sptr<ISystemAbilityManager>& samgr) {
+        return samgr->AddSystemAbility(RENDER_SERVICE, this);
+    });
 }
 
 void RSRenderService::Run()
@@ -303,6 +306,40 @@ std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>>
     return {iter->second.serviceConn, iter->second.renderConn};
 }
 
+std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>> RSRenderService::CreateNewConnection(
+    const sptr<IRemoteObject>& tokenObj, pid_t remotePid, bool needRefresh)
+{
+    sptr<RSScreenManagerAgent> screenManagerAgent = new RSScreenManagerAgent(screenManager_);
+    sptr<RSRenderServiceAgent> renderServiceAgent = sptr<RSRenderServiceAgent>::MakeSptr(*this);
+    sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
+        sptr<RSRenderProcessManagerAgent>::MakeSptr(renderProcessManager_);
+    sptr<RSIClientToServiceConnection> newConn(new RSClientToServiceConnection(remotePid, renderServiceAgent,
+        renderProcessManagerAgent, screenManagerAgent, tokenObj, vsyncManager_->GetVsyncManagerAgent(), needRefresh));
+    sptr<RSRenderPipelineAgent> renderPipelineAgent = new RSRenderPipelineAgent(renderPipeline_);
+    sptr<RSIClientToRenderConnection> newRenderConn(
+        new RSClientToRenderConnection(remotePid, renderPipelineAgent, tokenObj, needRefresh));
+    // Tag the construction-time default connection; on multi-display products the stub rejects
+    // any request on it (see RSClientToRenderConnectionStub::OnRemoteRequest).
+    newRenderConn->MarkAsDefaultConnection();
+    if (needRefresh) {
+        newConn->RegisterRemoteRefreshCallback();
+        newRenderConn->RegisterRemoteRefreshCallback();
+    }
+
+    auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(remotePid);
+    handler->SetActiveConnectionCheckCallback([this](pid_t pid) -> bool {
+        std::lock_guard<std::mutex> lock(this->mutex_);
+        auto countIter = this->pidConnectionCounts_.find(pid);
+        return countIter != this->pidConnectionCounts_.end() && countIter->second > 1;
+    });
+
+    auto serviceConn = static_cast<RSClientToServiceConnection*>(newConn.GetRefPtr());
+    serviceConn->SetDelayedResourceHandler(handler);
+    auto renderConn = static_cast<RSClientToRenderConnection*>(newRenderConn.GetRefPtr());
+    renderConn->SetDelayedResourceHandler(handler);
+    return { newConn, newRenderConn };
+}
+
 std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>> RSRenderService::CreateConnection(
     const sptr<RSIConnectionToken>& token, bool needRefresh)
 {
@@ -314,55 +351,40 @@ std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>>
     RS_PROFILER_ON_CREATE_CONNECTION(remotePid);
 
     auto tokenObj = token->AsObject();
-    // Reject brand-new connections beyond the per-pid cap so a single caller cannot
-    // exhaust RenderService connections and memory. Reusing an existing token (reconnect)
-    // is allowed and does not count as a new connection.
+    // Only one creator may construct and insert a connection at a time. This avoids constructing a duplicate
+    // whose destructor could clean resources belonging to the already-published connection for the same pid.
+    std::lock_guard<std::mutex> createLock(connectionCreateMutex_);
     {
         std::unique_lock<std::mutex> lock(mutex_);
-        if (connections_.find(tokenObj) == connections_.end() &&
-            pidConnectionCounts_[remotePid] >= MAX_CONNECTION_COUNT_PER_PID) {
+        auto it = connections_.find(tokenObj);
+        if (it != connections_.end()) {
+            const auto& entry = it->second;
+            if (entry.remotePid != remotePid) {
+                RS_LOGE("CreateConnection rejected: token belongs to pid[%{public}d], caller pid[%{public}d]",
+                    entry.remotePid, remotePid);
+                return std::make_pair(nullptr, nullptr);
+            }
+            // Reuse is idempotent: needRefresh is a creation-time option and must not add recipients again.
+            return std::make_pair(entry.serviceConn, entry.renderConn);
+        }
+        if (pidConnectionCounts_[remotePid] >= MAX_CONNECTION_COUNT_PER_PID) {
             RS_LOGE("CreateConnection rejected: connection count for pid[%{public}d] reaches limit %{public}u",
                 remotePid, MAX_CONNECTION_COUNT_PER_PID);
             return std::make_pair(nullptr, nullptr);
         }
     }
 
-    sptr<RSScreenManagerAgent> screenManagerAgent = new RSScreenManagerAgent(screenManager_);
-    sptr<RSRenderServiceAgent> renderServiceAgent = sptr<RSRenderServiceAgent>::MakeSptr(*this);
-    sptr<RSRenderProcessManagerAgent> renderProcessManagerAgent =
-        sptr<RSRenderProcessManagerAgent>::MakeSptr(renderProcessManager_);
-    sptr<RSIClientToServiceConnection> newConn(new RSClientToServiceConnection(remotePid,
-        renderServiceAgent,
-        renderProcessManagerAgent,
-        screenManagerAgent,
-        tokenObj,
-        vsyncManager_->GetVsyncManagerAgent(),
-        needRefresh));
-    sptr<RSRenderPipelineAgent> renderPipelineAgent = new RSRenderPipelineAgent(renderPipeline_);
-    sptr<RSIClientToRenderConnection> newRenderConn(
-        new RSClientToRenderConnection(remotePid, renderPipelineAgent, tokenObj, needRefresh));
-    if (needRefresh) {
-        newConn->RegisterRemoteRefreshCallback();
-        newRenderConn->RegisterRemoteRefreshCallback();
-    }
-    ConnectionEntry tmp;
+    auto [newConn, newRenderConn] = CreateNewConnection(tokenObj, remotePid, needRefresh);
+
     std::unique_lock<std::mutex> lock(mutex_);
-    // if connections_ has the same token one, replace it.
-    auto it = connections_.find(tokenObj);
-    bool isReplacement = (it != connections_.end());
-    if (isReplacement) {
-        tmp = it->second;
-    } else if (pidConnectionCounts_[remotePid] >= MAX_CONNECTION_COUNT_PER_PID) {
-        // Re-check under lock: a concurrent request may have hit the cap meanwhile.
-        RS_LOGE("CreateConnection rejected: connection count for pid[%{public}d] reaches limit %{public}u",
-            remotePid, MAX_CONNECTION_COUNT_PER_PID);
-        lock.unlock();
+    // connectionCreateMutex_ prevents another creator from inserting the same token while construction is outside
+    // mutex_. Only CreateConnection inserts entries, so emplace must succeed without replacing a live connection.
+    auto inserted = connections_.emplace(tokenObj, ConnectionEntry { newConn, newRenderConn, remotePid }).second;
+    if (!inserted) {
+        RS_LOGE("CreateConnection failed: token was unexpectedly inserted during construction");
         return std::make_pair(nullptr, nullptr);
     }
-    connections_[tokenObj] = {newConn, newRenderConn, remotePid};
-    if (!isReplacement) {
-        pidConnectionCounts_[remotePid]++;
-    }
+    pidConnectionCounts_[remotePid]++;
     lock.unlock();
     return std::make_pair(newConn, newRenderConn);
 }
@@ -436,6 +458,30 @@ std::shared_ptr<HgmContext> RSRenderService::GetHgmContext() const
 void RSRenderService::HandlePowerStatus(ScreenId screenId, ScreenPowerStatus status)
 {
     rsRenderComposerManager_->HandlePowerStatus(screenId, status);
+}
+
+void RSRenderService::TriggerImmediateCleanupForPid(pid_t pid)
+{
+    if (!handler_) {
+        RS_LOGE("RSRenderService::TriggerImmediateCleanupForPid handler_ is nullptr");
+        return;
+    }
+    sptr<RSDelayedResourceHandler> targetHandler;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (const auto& [token, entry] : connections_) {
+            auto serviceConn = static_cast<RSClientToServiceConnection*>(entry.serviceConn.GetRefPtr());
+            if (serviceConn != nullptr && serviceConn->remotePid_ == pid) {
+                targetHandler = serviceConn->delayedResourceHandler_;
+                break;
+            }
+        }
+    }
+    if (targetHandler) {
+        targetHandler->TriggerImmediateCleanup();
+    } else {
+        RS_LOGI("RSRenderService::TriggerImmediateCleanupForPid no handler found for pid=%{public}d", pid);
+    }
 }
 
 sptr<IRemoteObject> RSRenderService::ScreenManagerListener::OnScreenConnected(ScreenId screenId,
@@ -598,12 +644,6 @@ void RSRenderService::ScreenManagerListener::OnProcessDisconnected(ScreenId scre
 void RSRenderService::SubScribeSystemAbility()
 {
     RS_LOGI("%{public}s", __func__);
-    sptr<ISystemAbilityManager> systemAbilityManager =
-        SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
-    if (!systemAbilityManager) {
-        RS_LOGE("%{public}s failed to get system ability manager client", __func__);
-        return;
-    }
     std::string threadName = "RSMainThread";
     std::string strUid = std::to_string(getuid());
     std::string strPid = std::to_string(getpid());
@@ -614,9 +654,11 @@ void RSRenderService::SubScribeSystemAbility()
         RS_LOGE("SubScribeSystemAbility new VSyncSystemAbilityListener failed");
         return;
     }
-    int32_t ret = systemAbilityManager->SubscribeSystemAbility(RES_SCHED_SYS_ABILITY_ID, saStatusChangeListener_);
-    if (ret != ERR_OK) {
-        RS_LOGE("%{public}s subscribe system ability %{public}d failed.", __func__, RES_SCHED_SYS_ABILITY_ID);
+    if (!RetrySamgrCall(__func__, [listener = saStatusChangeListener_](
+        const sptr<ISystemAbilityManager>& samgr) {
+        return samgr->SubscribeSystemAbility(RES_SCHED_SYS_ABILITY_ID, listener);
+    })) {
+        // subscription failure is not fatal; resched qos features stay unavailable for this thread
         saStatusChangeListener_ = nullptr;
     }
 }

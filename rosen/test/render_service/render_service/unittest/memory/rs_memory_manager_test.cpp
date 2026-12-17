@@ -48,6 +48,42 @@ public:
 
 void RSMemoryManagerTest::SetUpTestCase()
 {
+    auto& rtThread = RSUniRenderThread::Instance();
+    if (rtThread.uniRenderEngine_) {
+        if (rtThread.uniRenderEngine_->renderContext_) {
+            rtThread.uniRenderEngine_->renderContext_->drGPUContext_ = nullptr;
+        }
+        if (rtThread.uniRenderEngine_->protectedRenderContext_) {
+            rtThread.uniRenderEngine_->protectedRenderContext_->drGPUContext_ = nullptr;
+        }
+        rtThread.uniRenderEngine_->skContext_ = nullptr;
+        rtThread.uniRenderEngine_->renderContext_ = nullptr;
+        rtThread.uniRenderEngine_->protectedRenderContext_ = nullptr;
+        rtThread.uniRenderEngine_->imageManager_ = nullptr;
+        rtThread.uniRenderEngine_->gpuCacheManager_ = nullptr;
+#ifdef USE_VIDEO_PROCESSING_ENGINE
+        rtThread.uniRenderEngine_->colorSpaceConverterDisplay_ = nullptr;
+#endif
+        rtThread.uniRenderEngine_ = nullptr;
+    }
+    auto mainThread = RSMainThread::Instance();
+    if (mainThread && mainThread->renderEngine_) {
+        if (mainThread->renderEngine_->renderContext_) {
+            mainThread->renderEngine_->renderContext_->drGPUContext_ = nullptr;
+        }
+        if (mainThread->renderEngine_->protectedRenderContext_) {
+            mainThread->renderEngine_->protectedRenderContext_->drGPUContext_ = nullptr;
+        }
+        mainThread->renderEngine_->skContext_ = nullptr;
+        mainThread->renderEngine_->renderContext_ = nullptr;
+        mainThread->renderEngine_->protectedRenderContext_ = nullptr;
+        mainThread->renderEngine_->imageManager_ = nullptr;
+        mainThread->renderEngine_->gpuCacheManager_ = nullptr;
+#ifdef USE_VIDEO_PROCESSING_ENGINE
+        mainThread->renderEngine_->colorSpaceConverterDisplay_ = nullptr;
+#endif
+        mainThread->renderEngine_ = nullptr;
+    }
     RSTestUtil::InitRenderNodeGC();
 }
 
@@ -64,6 +100,42 @@ void RSMemoryManagerTest::TearDownTestCase()
     renderNodeMap.screenNodeMap_.clear();
     renderNodeMap.canvasDrawingNodeMap_.clear();
     renderNodeMap.uiExtensionSurfaceNodes_.clear();
+
+    auto& rtThread = RSUniRenderThread::Instance();
+    if (rtThread.uniRenderEngine_) {
+        if (rtThread.uniRenderEngine_->renderContext_) {
+            rtThread.uniRenderEngine_->renderContext_->drGPUContext_ = nullptr;
+        }
+        if (rtThread.uniRenderEngine_->protectedRenderContext_) {
+            rtThread.uniRenderEngine_->protectedRenderContext_->drGPUContext_ = nullptr;
+        }
+        rtThread.uniRenderEngine_->skContext_ = nullptr;
+        rtThread.uniRenderEngine_->renderContext_ = nullptr;
+        rtThread.uniRenderEngine_->protectedRenderContext_ = nullptr;
+        rtThread.uniRenderEngine_->imageManager_ = nullptr;
+        rtThread.uniRenderEngine_->gpuCacheManager_ = nullptr;
+#ifdef USE_VIDEO_PROCESSING_ENGINE
+        rtThread.uniRenderEngine_->colorSpaceConverterDisplay_ = nullptr;
+#endif
+        rtThread.uniRenderEngine_ = nullptr;
+    }
+    if (mainThread && mainThread->renderEngine_) {
+        if (mainThread->renderEngine_->renderContext_) {
+            mainThread->renderEngine_->renderContext_->drGPUContext_ = nullptr;
+        }
+        if (mainThread->renderEngine_->protectedRenderContext_) {
+            mainThread->renderEngine_->protectedRenderContext_->drGPUContext_ = nullptr;
+        }
+        mainThread->renderEngine_->skContext_ = nullptr;
+        mainThread->renderEngine_->renderContext_ = nullptr;
+        mainThread->renderEngine_->protectedRenderContext_ = nullptr;
+        mainThread->renderEngine_->imageManager_ = nullptr;
+        mainThread->renderEngine_->gpuCacheManager_ = nullptr;
+#ifdef USE_VIDEO_PROCESSING_ENGINE
+        mainThread->renderEngine_->colorSpaceConverterDisplay_ = nullptr;
+#endif
+        mainThread->renderEngine_ = nullptr;
+    }
 }
 
 void RSMemoryManagerTest::SetUp() {}
@@ -939,6 +1011,29 @@ HWTEST_F(RSMemoryManagerTest, SetGpuMemoryLimit002, testing::ext::TestSize.Level
 }
 
 /**
+ * @tc.name: SetGpuMemoryLimit003
+ * @tc.desc: Verify SetGpuMemoryLimit forwards the limit and the callbacks to the gpuContext when
+ *     both gpuContext and gpuMemoryControl_ are valid, then restores the sentinel value so the
+ *     shared static state does not leak into subsequent tests.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMemoryManagerTest, SetGpuMemoryLimit003, testing::ext::TestSize.Level1)
+{
+    Drawing::GPUContext* gpuContext = new Drawing::GPUContext;
+    ASSERT_NE(gpuContext, nullptr);
+    // Configure a real limit so the main path runs through SkiaGPUContext (no-op impls).
+    constexpr uint64_t testGpuMemoryLimit = 2048UL * 1024 * 1024; // 2 GiB
+    MemoryManager::gpuMemoryControl_ = testGpuMemoryLimit;
+    // Should not crash; SkiaGPUContext implementations are no-ops.
+    MemoryManager::SetGpuMemoryLimit(gpuContext);
+    EXPECT_EQ(MemoryManager::gpuMemoryControl_, testGpuMemoryLimit);
+    // Restore the uninitialized sentinel to avoid polluting other tests.
+    MemoryManager::gpuMemoryControl_ = UINT64_MAX;
+    delete gpuContext;
+}
+
+/**
  * @tc.name: MemoryOverflow001
  * @tc.desc: Test MemoryOverflow
  * @tc.type: FUNC
@@ -1553,7 +1648,11 @@ HWTEST_F(RSMemoryManagerTest, GpuReportFromKernel001, TestSize.Level1)
         }
         rtThread2.uniRenderEngine_->skContext_ = nullptr;
         rtThread2.uniRenderEngine_->renderContext_ = nullptr;
+        rtThread2.uniRenderEngine_->protectedRenderContext_ = nullptr;
+        rtThread2.uniRenderEngine_->imageManager_ = nullptr;
+        rtThread2.uniRenderEngine_->gpuCacheManager_ = nullptr;
     }
+    rtThread2.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
     auto renderContext = RenderContext::Create();
     renderContext->Init();
     RSUniRenderThread::Instance().uniRenderEngine_->renderContext_ = renderContext;
@@ -2277,4 +2376,105 @@ HWTEST_F(RSMemoryManagerTest, MemoryOverReportWithQuotaTest001, TestSize.Level1)
     std::filesystem::remove(filePath);
 }
 
+/**
+ * @tc.name: IsAbnormalProcessFromEngineTest001
+ * @tc.desc: Test IsAbnormalProcessFromEngine.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMemoryManagerTest, IsAbnormalProcessFromEngineTest001, TestSize.Level1)
+{
+    pid_t pid = 5001;
+    std::set<pid_t> exitedPids = {pid};
+    MemorySnapshot::Instance().EraseSnapshotInfoByPid(exitedPids);
+
+    // Not abnormal initially
+    ASSERT_FALSE(MemoryManager::IsAbnormalProcessFromEngine(pid));
+
+    // mark as abnormal
+    MemorySnapshot::Instance().SetAbnormalProcess(pid);
+    ASSERT_TRUE(MemoryManager::IsAbnormalProcessFromEngine(pid));
+
+    pid = 0;
+    ASSERT_FALSE(MemoryManager::IsAbnormalProcessFromEngine(pid));
+
+    // Cleanup
+    MemorySnapshot::Instance().EraseSnapshotInfoByPid(exitedPids);
+}
+
+/**
+ * @tc.name: IsAbnormalProcessFromEngineTest002
+ * @tc.desc: Verify IsAbnormalProcessFromeEngine distinguishes between multiple processes: only the
+ *     pid that was marked abnormal returns true while another pid in the same set returns false.
+ *     Also verifies that pid == 0 short-circuts to false even when it has been marked abnormal.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMemoryManagerTest, IsAbnormalProcessFromEngineTest002, TestSize.Level1)
+{
+    constexpr pid_t abnormalPid = 6001;
+    constexpr pid_t normalPid = 6002;
+    std::set<pid_t> exitedPids = {abnormalPid, normalPid};
+    // Ensure a clean starting state for both pids.
+    MemorySnapshot::Instance().EraseSnapshotInfoByPid(exitedPids);
+    ASSERT_FALSE(MemoryManager::IsAbnormalProcessFromEngine(abnormalPid));
+    ASSERT_FALSE(MemoryManager::IsAbnormalProcessFromEngine(normalPid));
+
+    // Mark only abnormalPid as abnormal.
+    MemorySnapshot::Instance().SetAbnormalProcess(abnormalPid);
+    ASSERT_TRUE(MemoryManager::IsAbnormalProcessFromEngine(abnormalPid));
+    ASSERT_FALSE(MemoryManager::IsAbnormalProcessFromEngine(normalPid));
+
+    // pid == 0 must short-circuit to false regardless of the abnormal set.
+    MemorySnapshot::Instance().SetAbnormalProcess(0);
+    ASSERT_FALSE(MemoryManager::IsAbnormalProcessFromEngine(0));
+
+    // Removing the abnormal mark should make the pid report as normal again.
+    MemorySnapshot::Instance().RemoveAbnormalProcess(abnormalPid);
+    ASSERT_FALSE(MemoryManager::IsAbnormalProcessFromEngine(abnormalPid));
+
+    // Cleanup
+    MemorySnapshot::Instance().RemoveAbnormalProcess(0);
+    MemorySnapshot::Instance().EraseSnapshotInfoByPid(exitedPids);
+}
+
+/**
+ * @tc.name: PurgeMidnightCleanTest001
+ * @tc.desc: Verify PurgeMidnightClean does not crash when RSUniRenderThread has no render engine;
+ *           the posted task should handle nullptr gracefully.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMemoryManagerTest, PurgeMidnightCleanTest001, TestSize.Level1)
+{
+    g_logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+    auto& rtThread = RSUniRenderThread::Instance();
+    auto savedEngine = rtThread.uniRenderEngine_;
+    rtThread.uniRenderEngine_ = nullptr;
+    MemoryManager::PurgeMidnightClean();
+    rtThread.uniRenderEngine_ = savedEngine;
+    // task is not executed because handler_ is null in test env; no error log should be produced
+    EXPECT_TRUE(g_logMsg.find("renderEngine is nullptr") == std::string::npos);
+}
+
+/**
+ * @tc.name: PurgeMidnightCleanTest002
+ * @tc.desc: Verify PurgeMidnightClean does not crash when RSUniRenderThread has a render engine
+ *           but the render context is nullptr.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMemoryManagerTest, PurgeMidnightCleanTest002, TestSize.Level1)
+{
+    g_logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+    auto& rtThread = RSUniRenderThread::Instance();
+    auto savedEngine = rtThread.uniRenderEngine_;
+    rtThread.uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    MemoryManager::PurgeMidnightClean();
+    rtThread.uniRenderEngine_ = savedEngine;
+    // task is not executed because handler_ is null in test env; no error log should be produced
+    EXPECT_TRUE(g_logMsg.find("renderContext is nullptr") == std::string::npos);
+}
 } // namespace OHOS::Rosen

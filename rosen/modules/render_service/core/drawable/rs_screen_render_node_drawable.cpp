@@ -29,6 +29,7 @@
 #include "rs_trace.h"
 #include "system/rs_system_parameters.h"
 #ifdef RS_MULTI_DISPLAY_FEATURES
+#include "rs_multi_display_feature_param.h"
 #include "rs_multi_display_post_processing_utils.h"
 #endif
 
@@ -60,6 +61,7 @@
 #include "feature/hdr/rs_hdr_util.h"
 #include "feature/uifirst/rs_sub_thread_manager.h"
 #include "info_collection/rs_frame_stats_collection.h"
+#include "info_collection/rs_gpu_dirty_region_collection.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/main_thread/rs_uni_render_listener.h"
 #include "pipeline/render_thread/rs_uni_render_thread.h"
@@ -84,6 +86,7 @@
 #include "render/rs_pixel_map_util.h"
 // dfx
 #include "drawable/dfx/rs_dirty_rects_dfx.h"
+#include "drawable/dfx/rs_hwc_region_dfx.h"
 #include "drawable/dfx/rs_skp_capture_dfx.h"
 #include "platform/ohos/overdraw/rs_overdraw_controller.h"
 #include "utils/performanceCaculate.h"
@@ -227,6 +230,7 @@ RSScreenRenderNodeDrawable::~RSScreenRenderNodeDrawable()
     auto curScreenId = params ? params->GetScreenId() : INVALID_SCREEN_ID;
     auto manager = params ? params->GetVirtualScreenParallelManager() : nullptr;
     if (manager) {
+        ClearVirtualSurfaces();
         manager->CleanupThreadResources(curScreenId);
     }
     RSUniRenderThread::Instance().UnRegisterCond(curScreenId);
@@ -284,6 +288,20 @@ std::unique_ptr<RSRenderFrame> RSScreenRenderNodeDrawable::RequestFrame(
         params.GetNewColorSpace(), params.GetNewPixelFormat(), GetLastPixelFormat());
 
     bool isHebc = true;
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    if (UNLIKELY(!isCrossDomainChecked_)) {
+        isInCrossDomain_ = RSMultiDisplayFeatureParam::IsCrossDomainFeatureEnable() &&
+            RSMultiDisplayFeatureParam::IsScreenInCrossDomain(params.GetScreenId());
+        isCrossDomainChecked_ = true;
+        if (isInCrossDomain_) {
+            RS_LOGD("RSScreenRenderNodeDrawable::RequestFrame screenId %{public}" PRIu64 " is cross domain, "
+                "request frame not use hebc", params.GetScreenId());
+        }
+    }
+    if (isInCrossDomain_) {
+        isHebc = false;
+    }
+#endif
     if (RSAncoManager::Instance()->GetAncoHebcStatus() == AncoHebcStatus::NOT_USE_HEBC) {
         isHebc = false;
         RS_LOGI("anco request frame not use hebc");
@@ -406,6 +424,7 @@ bool RSScreenRenderNodeDrawable::CheckScreenNodeSkip(
             RSFrameStatsCollection::GetInstance().Increment(
                 FrameStatsCounter::ToIndex(FrameStatsCounter::RSUniRenderThread::SkipCommitFrames));
         }
+        GpuDirtyRegionCollection::GetInstance().AddSkipCommitFramesForDFX();
         return true;
     }
 
@@ -605,7 +624,7 @@ bool RSScreenRenderNodeDrawable::PrepareForDraw(std::shared_ptr<RSProcessor>& pr
     RSScreenRenderParams*& params, bool isVirtualExpandSkip, ScreenId& paramScreenId,
     std::shared_ptr<RSBaseRenderEngine> renderEngine)
 {
-    RSSpecialLayerManager::ClearWhiteListRootIds();
+    WhiteListRootIdStack::ClearWhiteListRootIds();
     Drawing::GPUResourceTag::SetCurrentNodeId(GetId());
     SetDrawSkipType(DrawSkipType::NONE);
 
@@ -687,7 +706,7 @@ bool RSScreenRenderNodeDrawable::PrepareForDraw(std::shared_ptr<RSProcessor>& pr
     RSRenderNodeDrawable::InitDfxForCacheInfo();
     CompositeType compositeType = params->GetCompositeType();
     // set for cache and draw cross node in extended screen model
-    uniParam->SetIsMirrorScreen(params->IsMirrorScreen());
+    uniParam->SetIsMirrorScreen(params->IsMirrorScreen() || params->HasWindowRecordDisplay());
     uniParam->SetCurrentVisitDisplayDrawableId(GetId());
     uniParam->SetIsFirstVisitCrossNodeDisplay(params->IsFirstVisitCrossNodeDisplay());
     uniParam->SetCompositeType(compositeType);
@@ -793,6 +812,7 @@ bool RSScreenRenderNodeDrawable::PrepareForDraw(std::shared_ptr<RSProcessor>& pr
                 .isForceRefresh = RSUniRenderThread::Instance().GetForceRefreshFlag(),
                 .hasGameScene = RSUniRenderThread::Instance().GetHasGameScene(),
                 .hasLppVideo = RSUniRenderThread::Instance().GetHasLppVideo(),
+                .dvsyncNeedSkipRsCommitDelay = RSUniRenderThread::Instance().GetDvsyncNeedSkipRsCommitDelay(),
                 .SurfaceFpsOpNum = RSUniRenderThread::Instance().GetSurfaceFpsOpNum(),
                 .SurfaceFpsOpList = RSUniRenderThread::Instance().GetSurfaceFpsOpList(),
                 .hasPrivacyLayer = params->GetHasPrivacyLayer(),
@@ -821,11 +841,25 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
     }
     RS_TRACE_NAME_FMT("RSScreenRenderNodeDrawable::OnDraw[%" PRIu64 "][%" PRIu64"] zoomed(%d)",
         paramScreenId, GetId(), params->GetZoomed());
+    if (params->HasWindowRecordDisplay()) {
+        RSMultiScreenUtil::HandleWindowRecordScreen(*this, *params, processor);
+        return;
+    }
     auto mirroredDrawable = params->GetMirrorSourceDrawable().lock();
     auto mirrorSourceParams =
         mirroredDrawable ? static_cast<RSScreenRenderParams*>(mirroredDrawable->GetRenderParams().get()) : nullptr;
     if (mirrorSourceParams) {
-        RSMultiScreenUtil::HandleMirrorScreen(*this, *mirrorSourceParams, *params, processor);
+        RSMultiScreenUtil::HandleMirrorScreen(*this, mirrorSourceParams, *params, processor);
+        return;
+    }
+    if (params->GetCompositeType() == CompositeType::UNI_RENDER_VIRTUAL_MIRROR_COMPOSITE) {
+        // Four-state output contract: a virtual MIRROR output without usable source params is
+        // paused, even muted, and must not request a buffer or PostProcess. This covers both an
+        // absent source drawable and a source drawable whose params are not ready yet. A
+        // record-active output returned above with its record gates; an ordinary source mirror
+        // returned with valid params too.
+        RS_TRACE_NAME_FMT("RSScreenRenderNodeDrawable::%s paused virtual mirror output, skip", __func__);
+        SetDrawSkipType(DrawSkipType::SKIP_FRAME);
         return;
     }
     if (params->GetCompositeType() == CompositeType::UNI_RENDER_VIRTUAL_EXPAND_COMPOSITE ||
@@ -1016,7 +1050,7 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
     curCanvas_->SetDrawnRegion(params->GetDrawnRegion());
     curCanvas_->SetTargetColorGamut(params->GetNewColorSpace());
     curCanvas_->SetScreenId(curDisplayScreenId_);
-    curCanvas_->SetSkipColorSpaceConversion(params->GetScreenProperty().GetSkipColorSpaceConversion());
+    curCanvas_->SetSkipColorSpaceConversion(params->IsSkipColorSpaceConversion());
     curCanvas_->SetHdrOn(isHdrOn);
     curCanvas_->SetDisableFilterCache(params->GetZoomed());
     if (uniParam->IsPartialRenderEnabled() && (!uniParam->IsRegionDebugEnabled())) {
@@ -1090,6 +1124,7 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
                 curCanvas_->ConcatMatrix(params->GetSlrMatrix());
             }
             rsDirtyRectsDfx.OnDraw(*curCanvas_);
+            RSHwcRegionDfx::Draw(*curCanvas_);
             curCanvas_->Restore();
             DrawCurtainScreen();
             bool displayP3Enable = (params->GetNewColorSpace() == GRAPHIC_COLOR_GAMUT_DISPLAY_P3);

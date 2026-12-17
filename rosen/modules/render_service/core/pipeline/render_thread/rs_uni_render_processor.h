@@ -70,6 +70,7 @@ private:
         sptr<SurfaceBuffer>& prebuffer, const sptr<IConsumerSurface>& consumer, const sptr<SyncFence>& acquireFence,
         const std::shared_ptr<ProcessOfflineResult>& offlineResult = nullptr);
     void CreateSolidColorLayer(RSLayerPtr layer, RSSurfaceRenderParams& params);
+    int32_t RoundRog(int32_t x, uint32_t phySize, uint32_t rogSize);
     void ConfigureSolidColorLayer(RSLayerPtr& layer, NodeId nodeId,
         RSSurfaceRenderParams& params, const GraphicIRect& boundsDst, const GraphicIRect& boundsSrc);
     void HandleTunnelLayerParameters(RSSurfaceRenderParams& params, RSLayerPtr& layer);
@@ -78,6 +79,9 @@ private:
     RSLayerPtr uniLayer_ = nullptr;
     std::shared_ptr<RSComposerClient> composerClient_ = nullptr;
     bool hasTunnelLayer_ = false;
+    bool hasRcdLayer_ = false;
+    // Node id of the screen this processor composes on, picks the cross node conversion recorded for this screen.
+    NodeId screenNodeId_ = INVALID_NODEID;
 };
 } // namespace Rosen
 } // namespace OHOS

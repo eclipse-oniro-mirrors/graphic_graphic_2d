@@ -198,10 +198,27 @@ void AniParagraphStyleConverter::ParseFontFamiliesToNative(
     ani_env* env, ani_array obj, std::vector<std::string>& fontFamilies)
 {
     ani_size arrayLength = 0;
-    env->Array_GetLength(obj, &arrayLength);
+    ani_status status = env->Array_GetLength(obj, &arrayLength);
+    if (status != ANI_OK) {
+        TEXT_LOGE("Failed to get font families length, ret %{public}d", status);
+        return;
+    }
     for (size_t i = 0; i < arrayLength; i++) {
         ani_ref tempString = nullptr;
-        env->Array_Get(obj, i, &tempString);
+        status = env->Array_Get(obj, i, &tempString);
+        if (status != ANI_OK || tempString == nullptr) {
+            TEXT_LOGE("Failed to get font family at %{public}zu", i);
+            continue;
+        }
+        // The array is typed as string[] in ArkTS but the element is read as a raw ref; a non-string
+        // element would be handed to the UTF-8 converter as if it were a string.
+        ani_boolean isString = ANI_FALSE;
+        env->Object_InstanceOf(reinterpret_cast<ani_object>(tempString),
+            AniGlobalClass::GetInstance().aniString, &isString);
+        if (!isString) {
+            TEXT_LOGE("Font family at %{public}zu is not a string", i);
+            continue;
+        }
         ani_string aniTempString = reinterpret_cast<ani_string>(tempString);
         std::string fontFamiliesString;
         ani_status ret = AniTextUtils::AniToStdStringUtf8(env, aniTempString, fontFamiliesString);

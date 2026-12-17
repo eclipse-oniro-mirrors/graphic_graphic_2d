@@ -746,6 +746,19 @@ ani_status InitAniGlobalRef(ani_vm* vm)
     AniGlobalEnum::GetInstance().Init(env);
     AniGlobalMethod::GetInstance().Init(env);
     AniGlobalField::GetInstance().Init(env);
+
+    // Every native entry point dereferences these handles without re-checking them; a missing one
+    // would turn any later call into a null ANI handle dereference, so fail the load instead.
+    const AniGlobalClass& classes = AniGlobalClass::GetInstance();
+    const AniGlobalMethod& methods = AniGlobalMethod::GetInstance();
+    if (classes.aniString == nullptr || classes.paragraph == nullptr || classes.paragraphBuilder == nullptr ||
+        classes.run == nullptr || classes.textLine == nullptr || classes.textStyle == nullptr ||
+        methods.fontCollectionGetNative == nullptr || methods.paragraphBuilderGetNative == nullptr ||
+        methods.paragraphGetNative == nullptr || methods.runGetNative == nullptr ||
+        methods.textLineGetNative == nullptr) {
+        TEXT_LOGE("Global ANI refs are incomplete");
+        return ANI_ERROR;
+    }
     return ANI_OK;
 }
 

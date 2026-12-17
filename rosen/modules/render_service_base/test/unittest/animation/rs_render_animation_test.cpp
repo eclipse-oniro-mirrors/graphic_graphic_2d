@@ -20,6 +20,7 @@
 #include "animation/rs_render_interactive_implict_animator.h"
 #include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_context.h"
+#include "transaction/rs_marshalling_helper.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -120,11 +121,9 @@ void RSRenderAnimationTest::TearDown() {}
  */
 HWTEST_F(RSRenderAnimationTest, Pause001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Pause001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     renderAnimation->Pause();
     EXPECT_TRUE(renderAnimation != nullptr);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Pause001 end";
 }
 
 /**
@@ -134,11 +133,9 @@ HWTEST_F(RSRenderAnimationTest, Pause001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, Resume001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Resume001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     renderAnimation->Resume();
     EXPECT_TRUE(renderAnimation != nullptr);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Resume001 end";
 }
 
 /**
@@ -148,11 +145,9 @@ HWTEST_F(RSRenderAnimationTest, Resume001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, FinishOnCurrentPosition001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnCurrentPosition001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     renderAnimation->FinishOnCurrentPosition();
     EXPECT_TRUE(renderAnimation != nullptr);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnCurrentPosition001 end";
 }
 
 /**
@@ -162,11 +157,9 @@ HWTEST_F(RSRenderAnimationTest, FinishOnCurrentPosition001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, IsFinished001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest IsFinished001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     auto result = renderAnimation->IsFinished();
     EXPECT_TRUE(result == false);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest IsFinished001 end";
 }
 
 /**
@@ -176,13 +169,11 @@ HWTEST_F(RSRenderAnimationTest, IsFinished001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, SetReversed001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest SetReversed001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     renderAnimation->SetReversed(true);
     renderAnimation->Start();
     renderAnimation->SetReversed(true);
     EXPECT_TRUE(renderAnimation != nullptr);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest SetReversed001 end";
 }
 
 /**
@@ -192,7 +183,6 @@ HWTEST_F(RSRenderAnimationTest, SetReversed001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, GetTargetName001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest GetTargetName001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     auto renderNode = std::make_shared<RSCanvasRenderNode>(NODE_ID);
     std::string nodeName = "1"; // for test
@@ -202,8 +192,6 @@ HWTEST_F(RSRenderAnimationTest, GetTargetName001, TestSize.Level1)
     renderAnimation->Attach(renderNode.get());
     auto name = renderAnimation->GetTargeName();
     EXPECT_EQ(name, nodeName);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest GetTargetName001 end";
 }
 
 /**
@@ -213,7 +201,6 @@ HWTEST_F(RSRenderAnimationTest, GetTargetName001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, FlipDirection001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FlipDirection001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     renderAnimation->FlipDirection();
@@ -221,8 +208,6 @@ HWTEST_F(RSRenderAnimationTest, FlipDirection001, TestSize.Level1)
 
     renderAnimation->FlipDirection();
     EXPECT_TRUE(renderAnimation != nullptr);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FlipDirection001 end";
 }
 
 /**
@@ -232,14 +217,11 @@ HWTEST_F(RSRenderAnimationTest, FlipDirection001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, ResumeGroupWaiting001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest ResumeGroupWaiting001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: !IsPaused() -> return early
     renderAnimation->ResumeGroupWaiting();
     // Should return without doing anything when not paused
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest ResumeGroupWaiting001 end";
 }
 
 /**
@@ -249,7 +231,6 @@ HWTEST_F(RSRenderAnimationTest, ResumeGroupWaiting001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, ResumeGroupWaiting002, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest ResumeGroupWaiting002 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: IsPaused() -> state_ = GROUP_WAITING
@@ -258,8 +239,6 @@ HWTEST_F(RSRenderAnimationTest, ResumeGroupWaiting002, TestSize.Level1)
     renderAnimation->ResumeGroupWaiting();
 
     EXPECT_TRUE(renderAnimation->IsGroupWaiting());
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest ResumeGroupWaiting002 end";
 }
 
 /**
@@ -269,14 +248,11 @@ HWTEST_F(RSRenderAnimationTest, ResumeGroupWaiting002, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, Restart001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Restart001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: !IsRunning() && !IsGroupWaiting() -> return early
     renderAnimation->Restart();
     // Should return without doing anything when not running
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Restart001 end";
 }
 
 /**
@@ -286,15 +262,12 @@ HWTEST_F(RSRenderAnimationTest, Restart001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, Restart002, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Restart002 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: IsRunning() || IsGroupWaiting() -> execute restart logic
     renderAnimation->Start();
     renderAnimation->Restart();
     EXPECT_TRUE(renderAnimation->IsRunning());
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Restart002 end";
 }
 
 /**
@@ -304,7 +277,6 @@ HWTEST_F(RSRenderAnimationTest, Restart002, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, Restart003, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Restart003 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: IsGroupWaiting() -> execute restart logic
@@ -315,8 +287,6 @@ HWTEST_F(RSRenderAnimationTest, Restart003, TestSize.Level1)
 
     renderAnimation->Restart();
     EXPECT_TRUE(renderAnimation->IsRunning());
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Restart003 end";
 }
 
 /**
@@ -326,7 +296,6 @@ HWTEST_F(RSRenderAnimationTest, Restart003, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, IsGroupWaiting001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest IsGroupWaiting001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: state_ == GROUP_WAITING -> return true
@@ -335,8 +304,6 @@ HWTEST_F(RSRenderAnimationTest, IsGroupWaiting001, TestSize.Level1)
     renderAnimation->ResumeGroupWaiting();
 
     EXPECT_TRUE(renderAnimation->IsGroupWaiting());
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest IsGroupWaiting001 end";
 }
 
 /**
@@ -346,7 +313,6 @@ HWTEST_F(RSRenderAnimationTest, IsGroupWaiting001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, IsGroupWaiting002, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest IsGroupWaiting002 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: state_ != GROUP_WAITING -> return false
@@ -354,8 +320,6 @@ HWTEST_F(RSRenderAnimationTest, IsGroupWaiting002, TestSize.Level1)
 
     renderAnimation->Start();
     EXPECT_FALSE(renderAnimation->IsGroupWaiting());
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest IsGroupWaiting002 end";
 }
 
 /**
@@ -365,7 +329,6 @@ HWTEST_F(RSRenderAnimationTest, IsGroupWaiting002, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, IsGroupAnimationChild001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest IsGroupAnimationChild001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: isGroupAnimationChild_ == true -> return true
@@ -377,8 +340,6 @@ HWTEST_F(RSRenderAnimationTest, IsGroupAnimationChild001, TestSize.Level1)
 
     renderAnimation->SetGroupAnimator(groupAnimator);
     EXPECT_TRUE(renderAnimation->IsGroupAnimationChild());
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest IsGroupAnimationChild001 end";
 }
 
 /**
@@ -388,13 +349,10 @@ HWTEST_F(RSRenderAnimationTest, IsGroupAnimationChild001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, IsGroupAnimationChild002, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest IsGroupAnimationChild002 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: isGroupAnimationChild_ == false -> return false
     EXPECT_FALSE(renderAnimation->IsGroupAnimationChild());
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest IsGroupAnimationChild002 end";
 }
 
 /**
@@ -404,7 +362,6 @@ HWTEST_F(RSRenderAnimationTest, IsGroupAnimationChild002, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, SetGroupAnimator001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest SetGroupAnimator001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     RSContext context;
@@ -415,8 +372,6 @@ HWTEST_F(RSRenderAnimationTest, SetGroupAnimator001, TestSize.Level1)
 
     renderAnimation->SetGroupAnimator(groupAnimator);
     EXPECT_TRUE(renderAnimation->IsGroupAnimationChild());
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest SetGroupAnimator001 end";
 }
 
 /**
@@ -426,14 +381,11 @@ HWTEST_F(RSRenderAnimationTest, SetGroupAnimator001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, RemoveFromGroupAnimator001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest RemoveFromGroupAnimator001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: !isGroupAnimationChild_ -> return early
     renderAnimation->RemoveFromGroupAnimator();
     // Should return without doing anything
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest RemoveFromGroupAnimator001 end";
 }
 
 /**
@@ -443,7 +395,6 @@ HWTEST_F(RSRenderAnimationTest, RemoveFromGroupAnimator001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, RemoveFromGroupAnimator002, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest RemoveFromGroupAnimator002 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: isGroupAnimationChild_ && groupAnimator_.lock() valid
@@ -458,8 +409,6 @@ HWTEST_F(RSRenderAnimationTest, RemoveFromGroupAnimator002, TestSize.Level1)
 
     renderAnimation->RemoveFromGroupAnimator();
     // Should call RemoveActiveChildAnimation
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest RemoveFromGroupAnimator002 end";
 }
 
 /**
@@ -469,7 +418,6 @@ HWTEST_F(RSRenderAnimationTest, RemoveFromGroupAnimator002, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, RemoveFromGroupAnimator003, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest RemoveFromGroupAnimator003 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: isGroupAnimationChild_ && groupAnimator_.lock() == nullptr
@@ -487,8 +435,6 @@ HWTEST_F(RSRenderAnimationTest, RemoveFromGroupAnimator003, TestSize.Level1)
 
     renderAnimation->RemoveFromGroupAnimator();
     // Should handle nullptr gracefully
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest RemoveFromGroupAnimator003 end";
 }
 
 /**
@@ -498,7 +444,6 @@ HWTEST_F(RSRenderAnimationTest, RemoveFromGroupAnimator003, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingNeedUpdateStartTimeTrue, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateOnGroupWaitingNeedUpdateStartTimeTrue start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: needUpdateStartTime_ == true -> SetStartTime
@@ -508,8 +453,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingNeedUpdateStartTimeTrue, Te
 
     int64_t time = 100;
     renderAnimation->AnimateOnGroupWaiting(time, false);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateOnGroupWaitingNeedUpdateStartTimeTrue end";
 }
 
 /**
@@ -519,7 +462,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingNeedUpdateStartTimeTrue, Te
  */
 HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingNeedUpdateStartTimeFalse, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateOnGroupWaitingNeedUpdateStartTimeFalse start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: needUpdateStartTime_ = false
@@ -531,8 +473,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingNeedUpdateStartTimeFalse, T
 
     // Second call with needUpdateStartTime_ = false
     renderAnimation->AnimateOnGroupWaiting(200, false);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateOnGroupWaitingNeedUpdateStartTimeFalse end";
 }
 
 /**
@@ -542,7 +482,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingNeedUpdateStartTimeFalse, T
  */
 HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingDeltaTimeZero, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateOnGroupWaitingDeltaTimeZero start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: deltaTime <= 0 -> stay in GROUP_WAITING
@@ -554,8 +493,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingDeltaTimeZero, TestSize.Lev
     renderAnimation->AnimateOnGroupWaiting(time, false);
 
     EXPECT_TRUE(renderAnimation->IsGroupWaiting());
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateOnGroupWaitingDeltaTimeZero end";
 }
 
 /**
@@ -565,7 +502,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingDeltaTimeZero, TestSize.Lev
  */
 HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingUpdateReturnsFalse, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateOnGroupWaitingUpdateReturnsFalse start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: deltaTime > 0 && UpdateGroupWaitingTime returns false
@@ -581,8 +517,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingUpdateReturnsFalse, TestSiz
     renderAnimation->AnimateOnGroupWaiting(time, false);
 
     EXPECT_TRUE(renderAnimation->IsGroupWaiting());
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateOnGroupWaitingUpdateReturnsFalse end";
 }
 
 /**
@@ -592,7 +526,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingUpdateReturnsFalse, TestSiz
  */
 HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingTransitionToRunning, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateOnGroupWaitingTransitionToRunning start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     renderAnimation->Start();
@@ -607,8 +540,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingTransitionToRunning, TestSi
     renderAnimation->AnimateOnGroupWaiting(200, false);
 
     EXPECT_TRUE(renderAnimation->IsRunning());
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateOnGroupWaitingTransitionToRunning end";
 }
 
 /**
@@ -618,7 +549,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingTransitionToRunning, TestSi
  */
 HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingWithIsCustom, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateOnGroupWaitingWithIsCustom start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     renderAnimation->Start();
@@ -627,8 +557,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingWithIsCustom, TestSize.Leve
 
     int64_t time = 100;
     renderAnimation->AnimateOnGroupWaiting(time, true);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateOnGroupWaitingWithIsCustom end";
 }
 
 /**
@@ -638,7 +566,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateOnGroupWaitingWithIsCustom, TestSize.Leve
  */
 HWTEST_F(RSRenderAnimationTest, Finish001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Finish001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: all states are false -> should return early
@@ -649,8 +576,6 @@ HWTEST_F(RSRenderAnimationTest, Finish001, TestSize.Level1)
     renderAnimation->Finish();
     // State should remain INITIALIZED (not changed to FINISHED)
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::INITIALIZED);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Finish001 end";
 }
 
 /**
@@ -660,7 +585,6 @@ HWTEST_F(RSRenderAnimationTest, Finish001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, Finish002, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Finish002 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Set to PAUSED state
@@ -674,8 +598,6 @@ HWTEST_F(RSRenderAnimationTest, Finish002, TestSize.Level1)
 
     renderAnimation->Finish();
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::FINISHED);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Finish002 end";
 }
 
 /**
@@ -685,7 +607,6 @@ HWTEST_F(RSRenderAnimationTest, Finish002, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, Finish003, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Finish003 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Set to RUNNING state
@@ -698,8 +619,6 @@ HWTEST_F(RSRenderAnimationTest, Finish003, TestSize.Level1)
 
     renderAnimation->Finish();
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::FINISHED);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Finish003 end";
 }
 
 /**
@@ -709,7 +628,6 @@ HWTEST_F(RSRenderAnimationTest, Finish003, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, Finish004, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Finish004 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Set to GROUP_WAITING state
@@ -724,8 +642,6 @@ HWTEST_F(RSRenderAnimationTest, Finish004, TestSize.Level1)
 
     renderAnimation->Finish();
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::FINISHED);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Finish004 end";
 }
 
 /**
@@ -735,14 +651,11 @@ HWTEST_F(RSRenderAnimationTest, Finish004, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, FinishOnPositionNotRunning, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnPositionNotRunning start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: all states false + pos = START -> should return early
     renderAnimation->FinishOnPosition(RSInteractiveAnimationPosition::START);
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::INITIALIZED);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnPositionNotRunning end";
 }
 
 /**
@@ -752,15 +665,12 @@ HWTEST_F(RSRenderAnimationTest, FinishOnPositionNotRunning, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, FinishOnPositionRunningAtStart, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnPositionRunningAtStart start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: IsRunning() = true + pos = START -> should succeed
     renderAnimation->Start();
     renderAnimation->FinishOnPosition(RSInteractiveAnimationPosition::START);
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::FINISHED);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnPositionRunningAtStart end";
 }
 
 /**
@@ -770,15 +680,12 @@ HWTEST_F(RSRenderAnimationTest, FinishOnPositionRunningAtStart, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, FinishOnPositionRunningAtEnd, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnPositionRunningAtEnd start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: IsRunning() = true + pos = END -> should succeed
     renderAnimation->Start();
     renderAnimation->FinishOnPosition(RSInteractiveAnimationPosition::END);
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::FINISHED);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnPositionRunningAtEnd end";
 }
 
 /**
@@ -788,7 +695,6 @@ HWTEST_F(RSRenderAnimationTest, FinishOnPositionRunningAtEnd, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, FinishOnPositionPausedAtStart, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnPositionPausedAtStart start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: IsPaused() = true + pos = START -> should succeed
@@ -797,8 +703,6 @@ HWTEST_F(RSRenderAnimationTest, FinishOnPositionPausedAtStart, TestSize.Level1)
     EXPECT_TRUE(renderAnimation->IsPaused());
     renderAnimation->FinishOnPosition(RSInteractiveAnimationPosition::START);
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::FINISHED);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnPositionPausedAtStart end";
 }
 
 /**
@@ -808,7 +712,6 @@ HWTEST_F(RSRenderAnimationTest, FinishOnPositionPausedAtStart, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, FinishOnPositionGroupWaitingAtEnd, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnPositionGroupWaitingAtEnd start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: IsGroupWaiting() = true + pos = END -> should succeed
@@ -818,8 +721,6 @@ HWTEST_F(RSRenderAnimationTest, FinishOnPositionGroupWaitingAtEnd, TestSize.Leve
     EXPECT_TRUE(renderAnimation->IsGroupWaiting());
     renderAnimation->FinishOnPosition(RSInteractiveAnimationPosition::END);
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::FINISHED);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnPosition005 end";
 }
 
 /**
@@ -829,7 +730,6 @@ HWTEST_F(RSRenderAnimationTest, FinishOnPositionGroupWaitingAtEnd, TestSize.Leve
  */
 HWTEST_F(RSRenderAnimationTest, FinishOnCurrentPositionNotRunning, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnCurrentPositionNotRunning start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: all states false -> should return early
@@ -839,8 +739,6 @@ HWTEST_F(RSRenderAnimationTest, FinishOnCurrentPositionNotRunning, TestSize.Leve
 
     renderAnimation->FinishOnCurrentPosition();
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::INITIALIZED);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnCurrentPositionNotRunning end";
 }
 
 /**
@@ -850,7 +748,6 @@ HWTEST_F(RSRenderAnimationTest, FinishOnCurrentPositionNotRunning, TestSize.Leve
  */
 HWTEST_F(RSRenderAnimationTest, FinishOnCurrentPositionRunning, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnCurrentPositionRunning start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: IsRunning() = true -> should succeed
@@ -859,8 +756,6 @@ HWTEST_F(RSRenderAnimationTest, FinishOnCurrentPositionRunning, TestSize.Level1)
 
     renderAnimation->FinishOnCurrentPosition();
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::FINISHED);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnCurrentPositionRunning end";
 }
 
 /**
@@ -870,7 +765,6 @@ HWTEST_F(RSRenderAnimationTest, FinishOnCurrentPositionRunning, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, FinishOnCurrentPositionPaused, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnCurrentPositionPaused start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: IsPaused() = true -> should succeed
@@ -880,8 +774,6 @@ HWTEST_F(RSRenderAnimationTest, FinishOnCurrentPositionPaused, TestSize.Level1)
 
     renderAnimation->FinishOnCurrentPosition();
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::FINISHED);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnCurrentPosition004 end";
 }
 
 /**
@@ -891,7 +783,6 @@ HWTEST_F(RSRenderAnimationTest, FinishOnCurrentPositionPaused, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, FinishOnCurrentPositionGroupWaiting, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnCurrentPositionGroupWaiting start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: IsGroupWaiting() = true -> should succeed
@@ -902,8 +793,6 @@ HWTEST_F(RSRenderAnimationTest, FinishOnCurrentPositionGroupWaiting, TestSize.Le
 
     renderAnimation->FinishOnCurrentPosition();
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::FINISHED);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest FinishOnCurrentPositionGroupWaiting end";
 }
 
 /**
@@ -913,7 +802,6 @@ HWTEST_F(RSRenderAnimationTest, FinishOnCurrentPositionGroupWaiting, TestSize.Le
  */
 HWTEST_F(RSRenderAnimationTest, PauseNotRunning, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest PauseNotRunning start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: not running and not group waiting -> should return early
@@ -923,8 +811,6 @@ HWTEST_F(RSRenderAnimationTest, PauseNotRunning, TestSize.Level1)
     renderAnimation->Pause();
     // State should remain INITIALIZED (not changed to PAUSED)
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::INITIALIZED);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest PauseNotRunning end";
 }
 
 /**
@@ -934,7 +820,6 @@ HWTEST_F(RSRenderAnimationTest, PauseNotRunning, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, PauseFromRunning, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest PauseFromRunning start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: IsRunning() = true -> should succeed
@@ -944,8 +829,6 @@ HWTEST_F(RSRenderAnimationTest, PauseFromRunning, TestSize.Level1)
 
     renderAnimation->Pause();
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::PAUSED);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest PauseFromRunning end";
 }
 
 /**
@@ -955,7 +838,6 @@ HWTEST_F(RSRenderAnimationTest, PauseFromRunning, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, PauseFromGroupWaiting, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest PauseFromGroupWaiting start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Cover branch: IsGroupWaiting() = true -> should succeed
@@ -966,8 +848,6 @@ HWTEST_F(RSRenderAnimationTest, PauseFromGroupWaiting, TestSize.Level1)
 
     renderAnimation->Pause();
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::PAUSED);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest PauseFromGroupWaiting end";
 }
 
 /**
@@ -977,7 +857,6 @@ HWTEST_F(RSRenderAnimationTest, PauseFromGroupWaiting, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, AnimateWithGroupWaiting, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateWithGroupWaiting start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Set up GROUP_WAITING state
@@ -994,8 +873,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateWithGroupWaiting, TestSize.Level1)
 
     EXPECT_FALSE(result);
     EXPECT_TRUE(renderAnimation->IsGroupWaiting());
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateWithGroupWaiting end";
 }
 
 /**
@@ -1005,7 +882,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateWithGroupWaiting, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, AnimateAlreadyFinished, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateAlreadyFinished start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Set to FINISHED state
@@ -1020,8 +896,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateAlreadyFinished, TestSize.Level1)
     bool result = renderAnimation->Animate(200, minLeftDelayTime, false);
 
     EXPECT_TRUE(result);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateAlreadyFinished end";
 }
 
 /**
@@ -1031,7 +905,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateAlreadyFinished, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, AnimatePausedState, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimatePausedState start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Set to PAUSED state
@@ -1046,8 +919,6 @@ HWTEST_F(RSRenderAnimationTest, AnimatePausedState, TestSize.Level1)
     bool result = renderAnimation->Animate(200, minLeftDelayTime, false);
 
     EXPECT_FALSE(result);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimatePausedState end";
 }
 
 /**
@@ -1057,7 +928,6 @@ HWTEST_F(RSRenderAnimationTest, AnimatePausedState, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, AnimateGroupChildFinished, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateGroupChildFinished start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     // Set as group animation child
@@ -1075,8 +945,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateGroupChildFinished, TestSize.Level1)
 
     // Verify: animation should be in GROUP_WAITING state
     EXPECT_TRUE(renderAnimation->IsGroupWaiting());
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateGroupChildFinished end";
 }
 
 /**
@@ -1086,7 +954,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateGroupChildFinished, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, AnimateNonGroupChildFinished, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateNonGroupChildFinished start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     renderAnimation->Start();
@@ -1098,8 +965,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateNonGroupChildFinished, TestSize.Level1)
     bool result = renderAnimation->Animate(2000, minLeftDelayTime, false);
 
     EXPECT_TRUE(result);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateNonGroupChildFinished end";
 }
 
 /**
@@ -1109,7 +974,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateNonGroupChildFinished, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, AnimateSameFrameTime, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateSameFrameTime start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     renderAnimation->Start();
@@ -1123,8 +987,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateSameFrameTime, TestSize.Level1)
 
     // Since animation is RUNNING, should return false (not finished)
     EXPECT_FALSE(result);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateSameFrameTime end";
 }
 
 /**
@@ -1134,7 +996,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateSameFrameTime, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, AnimateSetStartTime, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateSetStartTime start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
 
     renderAnimation->Start();
@@ -1145,8 +1006,6 @@ HWTEST_F(RSRenderAnimationTest, AnimateSetStartTime, TestSize.Level1)
 
     // Animation is running, not finished
     EXPECT_FALSE(result);
-
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest AnimateSetStartTime end";
 }
 
 /**
@@ -1156,10 +1015,8 @@ HWTEST_F(RSRenderAnimationTest, AnimateSetStartTime, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, GetType001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest GetType001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     EXPECT_EQ(renderAnimation->GetType(), RSRenderAnimationType::UNKNOWN);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest GetType001 end";
 }
 
 /**
@@ -1169,10 +1026,8 @@ HWTEST_F(RSRenderAnimationTest, GetType001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, GetCurrentFraction001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest GetCurrentFraction001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     EXPECT_FLOAT_EQ(renderAnimation->GetCurrentFraction(), 0.f);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest GetCurrentFraction001 end";
 }
 
 /**
@@ -1182,10 +1037,8 @@ HWTEST_F(RSRenderAnimationTest, GetCurrentFraction001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, GetCurrentIsReverseCycle001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest GetCurrentIsReverseCycle001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     EXPECT_FALSE(renderAnimation->GetCurrentIsReverseCycle());
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest GetCurrentIsReverseCycle001 end";
 }
 
 /**
@@ -1195,7 +1048,6 @@ HWTEST_F(RSRenderAnimationTest, GetCurrentIsReverseCycle001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, Rebuild001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Rebuild001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     renderAnimation->Start();
     constexpr float TEST_FRACTION = 0.5f;
@@ -1203,7 +1055,6 @@ HWTEST_F(RSRenderAnimationTest, Rebuild001, TestSize.Level1)
     renderAnimation->Rebuild(TEST_FRACTION, TEST_TIME, false);
     EXPECT_FLOAT_EQ(renderAnimation->GetCurrentFraction(), TEST_FRACTION);
     EXPECT_FLOAT_EQ(renderAnimation->lastRebuildFraction_, TEST_FRACTION);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Rebuild001 end";
 }
 
 /**
@@ -1213,7 +1064,6 @@ HWTEST_F(RSRenderAnimationTest, Rebuild001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, Rebuild002, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Rebuild002 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     renderAnimation->Start();
     int64_t minLeftDelayTime = 0;
@@ -1223,7 +1073,6 @@ HWTEST_F(RSRenderAnimationTest, Rebuild002, TestSize.Level1)
     renderAnimation->Rebuild(TEST_FRACTION, TEST_TIME, true);
     EXPECT_FLOAT_EQ(renderAnimation->GetCurrentFraction(), TEST_FRACTION);
     EXPECT_FLOAT_EQ(renderAnimation->lastRebuildFraction_, TEST_FRACTION);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Rebuild002 end";
 }
 
 /**
@@ -1233,14 +1082,12 @@ HWTEST_F(RSRenderAnimationTest, Rebuild002, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, Rebuild003, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Rebuild003 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     renderAnimation->Start();
     constexpr float TEST_FRACTION = 0.7f;
     constexpr int64_t TEST_TIME = 3000;
     renderAnimation->Rebuild(TEST_FRACTION, TEST_TIME, true);
     EXPECT_FLOAT_EQ(renderAnimation->GetCurrentFraction(), TEST_FRACTION);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest Rebuild003 end";
 }
 
 /**
@@ -1250,7 +1097,6 @@ HWTEST_F(RSRenderAnimationTest, Rebuild003, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, ParseParamInvalidSpeed001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest ParseParamInvalidSpeed001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     Parcel parcel;
     parcel.WriteUint64(0);
@@ -1269,7 +1115,6 @@ HWTEST_F(RSRenderAnimationTest, ParseParamInvalidSpeed001, TestSize.Level1)
     parcel.WriteUint64(0);
     bool result = renderAnimation->ParseParam(parcel);
     EXPECT_FALSE(result);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest ParseParamInvalidSpeed001 end";
 }
 
 /**
@@ -1279,7 +1124,6 @@ HWTEST_F(RSRenderAnimationTest, ParseParamInvalidSpeed001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, ParseParamInvalidSpeed002, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest ParseParamInvalidSpeed002 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     Parcel parcel;
     parcel.WriteUint64(0);
@@ -1298,7 +1142,6 @@ HWTEST_F(RSRenderAnimationTest, ParseParamInvalidSpeed002, TestSize.Level1)
     parcel.WriteUint64(0);
     bool result = renderAnimation->ParseParam(parcel);
     EXPECT_FALSE(result);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest ParseParamInvalidSpeed002 end";
 }
 
 /**
@@ -1308,7 +1151,6 @@ HWTEST_F(RSRenderAnimationTest, ParseParamInvalidSpeed002, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, ParseParamInvalidSpeed003, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest ParseParamInvalidSpeed003 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     Parcel parcel;
     parcel.WriteUint64(0);
@@ -1327,7 +1169,6 @@ HWTEST_F(RSRenderAnimationTest, ParseParamInvalidSpeed003, TestSize.Level1)
     parcel.WriteUint64(0);
     bool result = renderAnimation->ParseParam(parcel);
     EXPECT_FALSE(result);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest ParseParamInvalidSpeed003 end";
 }
 
 /**
@@ -1337,7 +1178,6 @@ HWTEST_F(RSRenderAnimationTest, ParseParamInvalidSpeed003, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, ParseParamInvalidSpeed004, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest ParseParamInvalidSpeed004 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     Parcel parcel;
     parcel.WriteUint64(0);
@@ -1356,7 +1196,6 @@ HWTEST_F(RSRenderAnimationTest, ParseParamInvalidSpeed004, TestSize.Level1)
     parcel.WriteUint64(0);
     bool result = renderAnimation->ParseParam(parcel);
     EXPECT_FALSE(result);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest ParseParamInvalidSpeed004 end";
 }
 
 /**
@@ -1366,7 +1205,6 @@ HWTEST_F(RSRenderAnimationTest, ParseParamInvalidSpeed004, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, ParseParamValidSpeed001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest ParseParamValidSpeed001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     Parcel parcel;
     parcel.WriteUint64(0);
@@ -1385,7 +1223,6 @@ HWTEST_F(RSRenderAnimationTest, ParseParamValidSpeed001, TestSize.Level1)
     parcel.WriteUint64(0);
     bool result = renderAnimation->ParseParam(parcel);
     EXPECT_TRUE(result);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest ParseParamValidSpeed001 end";
 }
 
 /**
@@ -1395,7 +1232,6 @@ HWTEST_F(RSRenderAnimationTest, ParseParamValidSpeed001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, GroupReverseCycle001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest GroupReverseCycle001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     // default false
     EXPECT_FALSE(renderAnimation->GetGroupReverseCycle());
@@ -1405,7 +1241,6 @@ HWTEST_F(RSRenderAnimationTest, GroupReverseCycle001, TestSize.Level1)
 
     renderAnimation->SetGroupReverseCycle(false);
     EXPECT_FALSE(renderAnimation->GetGroupReverseCycle());
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest GroupReverseCycle001 end";
 }
 
 /**
@@ -1415,7 +1250,6 @@ HWTEST_F(RSRenderAnimationTest, GroupReverseCycle001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, NeedUpdateStartTime001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest NeedUpdateStartTime001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     // default needUpdateStartTime_ is true
     EXPECT_TRUE(renderAnimation->GetNeedUpdateStartTime());
@@ -1425,7 +1259,6 @@ HWTEST_F(RSRenderAnimationTest, NeedUpdateStartTime001, TestSize.Level1)
 
     renderAnimation->SetNeedUpdateStartTime(true);
     EXPECT_TRUE(renderAnimation->GetNeedUpdateStartTime());
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest NeedUpdateStartTime001 end";
 }
 
 /**
@@ -1435,7 +1268,6 @@ HWTEST_F(RSRenderAnimationTest, NeedUpdateStartTime001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, GroupAutoReverse001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest GroupAutoReverse001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     // default false
     EXPECT_FALSE(renderAnimation->GetGroupAutoReverse());
@@ -1445,7 +1277,6 @@ HWTEST_F(RSRenderAnimationTest, GroupAutoReverse001, TestSize.Level1)
 
     renderAnimation->SetGroupAutoReverse(false);
     EXPECT_FALSE(renderAnimation->GetGroupAutoReverse());
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest GroupAutoReverse001 end";
 }
 
 /**
@@ -1455,7 +1286,6 @@ HWTEST_F(RSRenderAnimationTest, GroupAutoReverse001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, GroupRepeatCount001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest GroupRepeatCount001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     // default 0
     EXPECT_EQ(renderAnimation->GetGroupRepeatCount(), 0);
@@ -1465,7 +1295,6 @@ HWTEST_F(RSRenderAnimationTest, GroupRepeatCount001, TestSize.Level1)
 
     renderAnimation->SetGroupRepeatCount(3);
     EXPECT_EQ(renderAnimation->GetGroupRepeatCount(), 3);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest GroupRepeatCount001 end";
 }
 
 /**
@@ -1475,7 +1304,6 @@ HWTEST_F(RSRenderAnimationTest, GroupRepeatCount001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, OnRestartInRestartEarlyReturn001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest OnRestartInRestartEarlyReturn001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     // Not running, not groupWaiting -> Restart returns early, OnRestart not called
     EXPECT_FALSE(renderAnimation->IsRunning());
@@ -1483,7 +1311,6 @@ HWTEST_F(RSRenderAnimationTest, OnRestartInRestartEarlyReturn001, TestSize.Level
     renderAnimation->Restart();
     // State should NOT become RUNNING (early return)
     EXPECT_NE(renderAnimation->GetState(), AnimationState::RUNNING);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest OnRestartInRestartEarlyReturn001 end";
 }
 
 /**
@@ -1493,14 +1320,12 @@ HWTEST_F(RSRenderAnimationTest, OnRestartInRestartEarlyReturn001, TestSize.Level
  */
 HWTEST_F(RSRenderAnimationTest, OnRestartInRestartRunning001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest OnRestartInRestartRunning001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     renderAnimation->Start();
     EXPECT_TRUE(renderAnimation->IsRunning());
     // Running -> Restart proceeds, calls OnRestart (default no-op in base class)
     renderAnimation->Restart();
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::RUNNING);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest OnRestartInRestartRunning001 end";
 }
 
 /**
@@ -1510,7 +1335,6 @@ HWTEST_F(RSRenderAnimationTest, OnRestartInRestartRunning001, TestSize.Level1)
  */
 HWTEST_F(RSRenderAnimationTest, OnRestartInRestartGroupWaiting001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest OnRestartInRestartGroupWaiting001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     renderAnimation->Start();
     renderAnimation->Pause();
@@ -1519,7 +1343,6 @@ HWTEST_F(RSRenderAnimationTest, OnRestartInRestartGroupWaiting001, TestSize.Leve
     // GroupWaiting -> Restart proceeds, calls OnRestart
     renderAnimation->Restart();
     EXPECT_EQ(renderAnimation->GetState(), AnimationState::RUNNING);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest OnRestartInRestartGroupWaiting001 end";
 }
 
 /**
@@ -1529,7 +1352,6 @@ HWTEST_F(RSRenderAnimationTest, OnRestartInRestartGroupWaiting001, TestSize.Leve
  */
 HWTEST_F(RSRenderAnimationTest, GetGroupEndFractionOnRenderAnimation001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest GetGroupEndFractionOnRenderAnimation001 start";
     auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
     // Default: groupAutoReverse false, returns same as animationFraction_.GetEndFraction()
     EXPECT_FLOAT_EQ(renderAnimation->GetGroupEndFraction(), renderAnimation->animationFraction_.GetEndFraction());
@@ -1538,7 +1360,103 @@ HWTEST_F(RSRenderAnimationTest, GetGroupEndFractionOnRenderAnimation001, TestSiz
     renderAnimation->SetGroupRepeatCount(2);
     // groupAutoReverse true + even count + forward -> 0.0f
     EXPECT_FLOAT_EQ(renderAnimation->GetGroupEndFraction(), 0.0f);
-    GTEST_LOG_(INFO) << "RSRenderAnimationTest GetGroupEndFractionOnRenderAnimation001 end";
+}
+
+/**
+ * @tc.name: ParseParamPidMismatch001
+ * @tc.desc: Verify ParseParam rejects id with mismatched PID when callingPid != 0
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSRenderAnimationTest, ParseParamPidMismatch001, TestSize.Level1)
+{
+    constexpr pid_t fakeCallingPid = 9999;
+    constexpr pid_t otherPid = 1234;
+    RSMarshallingHelper::SetCallingPid(fakeCallingPid);
+
+    auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
+    Parcel parcel;
+    uint64_t forgedId = (static_cast<uint64_t>(otherPid) << 32) | 1;
+    parcel.WriteUint64(forgedId);
+    parcel.WriteInt32(1);
+    parcel.WriteInt32(0);
+    parcel.WriteFloat(1.0f);
+    parcel.WriteInt32(0);
+    parcel.WriteBool(false);
+    parcel.WriteBool(false);
+    parcel.WriteInt32(0);
+    parcel.WriteBool(false);
+    parcel.WriteInt32(0);
+    parcel.WriteInt32(0);
+    parcel.WriteInt32(0);
+    parcel.WriteInt32(0);
+    parcel.WriteUint64(0);
+    bool result = renderAnimation->ParseParam(parcel);
+    EXPECT_FALSE(result);
+
+    RSMarshallingHelper::SetCallingPid(0);
+}
+
+/**
+ * @tc.name: ParseParamPidMatch001
+ * @tc.desc: Verify ParseParam accepts id with matching PID when callingPid != 0
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSRenderAnimationTest, ParseParamPidMatch001, TestSize.Level1)
+{
+    constexpr pid_t fakeCallingPid = 9999;
+    RSMarshallingHelper::SetCallingPid(fakeCallingPid);
+
+    auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
+    Parcel parcel;
+    uint64_t matchingId = (static_cast<uint64_t>(fakeCallingPid) << 32) | 1;
+    parcel.WriteUint64(matchingId);
+    parcel.WriteInt32(1);
+    parcel.WriteInt32(0);
+    parcel.WriteFloat(1.0f);
+    parcel.WriteInt32(0);
+    parcel.WriteBool(false);
+    parcel.WriteBool(false);
+    parcel.WriteInt32(0);
+    parcel.WriteBool(false);
+    parcel.WriteInt32(0);
+    parcel.WriteInt32(0);
+    parcel.WriteInt32(0);
+    parcel.WriteInt32(0);
+    parcel.WriteUint64(0);
+    bool result = renderAnimation->ParseParam(parcel);
+    EXPECT_TRUE(result);
+
+    RSMarshallingHelper::SetCallingPid(0);
+}
+
+/**
+ * @tc.name: ParseParamPidSkip001
+ * @tc.desc: Verify ParseParam skips PID check when callingPid == 0
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSRenderAnimationTest, ParseParamPidSkip001, TestSize.Level1)
+{
+    RSMarshallingHelper::SetCallingPid(0);
+
+    auto renderAnimation = std::make_shared<RSRenderAnimationMock>();
+    Parcel parcel;
+    uint64_t anyPidId = (static_cast<uint64_t>(1234) << 32) | 1;
+    parcel.WriteUint64(anyPidId);
+    parcel.WriteInt32(1);
+    parcel.WriteInt32(0);
+    parcel.WriteFloat(1.0f);
+    parcel.WriteInt32(0);
+    parcel.WriteBool(false);
+    parcel.WriteBool(false);
+    parcel.WriteInt32(0);
+    parcel.WriteBool(false);
+    parcel.WriteInt32(0);
+    parcel.WriteInt32(0);
+    parcel.WriteInt32(0);
+    parcel.WriteInt32(0);
+    parcel.WriteUint64(0);
+    bool result = renderAnimation->ParseParam(parcel);
+    EXPECT_TRUE(result);
 }
 
 } // namespace Rosen

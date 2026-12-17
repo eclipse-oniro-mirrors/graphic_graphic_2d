@@ -15,6 +15,7 @@
 
 #include "rs_render_multi_process_manager.h"
 
+#include <climits>
 #include <csignal>
 #include <fcntl.h>
 #include <future>
@@ -43,6 +44,11 @@ int32_t ForkAndExec(GroupId groupId)
     std::string processName = "render_service:" + std::to_string(groupId);
     const char* argv0 = processName.c_str();
     const char* execPath = "/system/bin/render_process";
+    char realExecPath[PATH_MAX] = {0};
+    if (realpath(execPath, realExecPath) == nullptr) {
+        RS_LOGE("%{public}s: failed to canonicalize exec path %{public}s", __func__, execPath);
+        return -1;
+    }
     long maxfd = sysconf(_SC_OPEN_MAX);
     if (maxfd < 0) {
         maxfd = DEFAULT_MAX_FD;
@@ -60,7 +66,7 @@ int32_t ForkAndExec(GroupId groupId)
             _exit(-1);
         }
         char* argv[] = { const_cast<char*>(argv0), nullptr };
-        if (execv(execPath, argv) == -1) {
+        if (execv(realExecPath, argv) == -1) {
             _exit(-1);
         }
         return 0;
@@ -357,7 +363,7 @@ int32_t RSMultiRenderProcessManager::SendTransfer(const std::shared_ptr<RSIpcTra
 {
     if (!transfer) {
         RS_LOGE("%{public}s: transfer is nullptr", __func__);
-        return StatusCode::RS_CONNECTION_ERROR;
+        return ERR_NULL_OBJECT;
     }
 
     auto persistenceManager = GetIpcPersistenceManager();
@@ -369,44 +375,43 @@ int32_t RSMultiRenderProcessManager::SendTransfer(const std::shared_ptr<RSIpcTra
     auto conns = GetServiceToRenderConns();
     if (conns.empty()) {
         RS_LOGE("%{public}s: serviceToRenderConns is empty", __func__);
-        return StatusCode::RS_CONNECTION_ERROR;
+        return ERR_NULL_OBJECT;
     }
     auto policy = transfer->GetFanoutPolicy();
     bool anySuccess = false;
-    int32_t firstErr = StatusCode::RS_CONNECTION_ERROR;
+    int32_t firstErr = ERR_NULL_OBJECT;
+    int32_t lastSuccessResult = ERR_OK;
     for (const auto& conn : conns) {
         if (!conn) {
             RS_LOGE("%{public}s: conn is nullptr", __func__);
             continue;
         }
-        auto perConnTransfer = transfer->CopyTransfer();
-        int32_t ret = conn->SendTransfer(perConnTransfer);
-        if (ret != StatusCode::SUCCESS) {
+        int32_t ret = conn->SendTransfer(transfer);
+        if (ret != ERR_OK) {
             RS_LOGE("%{public}s: SendTransfer failed, err=%{public}d", __func__, ret);
             if (policy == FanoutPolicy::FAIL_FAST) {
                 return ret;
             }
-            if (firstErr == StatusCode::RS_CONNECTION_ERROR) {
+            if (firstErr == ERR_NULL_OBJECT) {
                 firstErr = ret;
             }
             continue;
         }
-        anySuccess = true;
-        int32_t result = perConnTransfer->GetReplyResult();
-        bool isReplyErr =
-            result != Detail::REPLY_RESULT_PENDING && result != StatusCode::SUCCESS;
-        if (!isReplyErr) {
+        int32_t result = transfer->ExtractResult();
+        if (result != ERR_OK) {
+            if (policy == FanoutPolicy::FAIL_FAST) {
+                return result;
+            }
+            if (firstErr == ERR_NULL_OBJECT) {
+                firstErr = result;
+            }
             continue;
         }
-        if (policy == FanoutPolicy::FAIL_FAST) {
-            return result;
-        }
-        if (firstErr == StatusCode::RS_CONNECTION_ERROR) {
-            firstErr = result;
-        }
+        lastSuccessResult = result;
+        anySuccess = true;
     }
     if (anySuccess) {
-        return StatusCode::SUCCESS;
+        return lastSuccessResult;
     }
     return firstErr;
 }

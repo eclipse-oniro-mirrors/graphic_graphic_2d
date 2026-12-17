@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -13,11 +13,13 @@
  * limitations under the License.
  */
 
+#include "ge_visual_effect_container.h"
 #include "gtest/gtest.h"
 #include "parcel.h" // Assumed definition of Parcel
-#include "ge_visual_effect_container.h"
+
 #include "effect/rs_render_shader_base.h"
 #include "effect/rs_render_shape_base.h"
+#include "feature/filter_cache_manager/rs_filter_skip_frame_controller.h"
 #include "transaction/rs_marshalling_helper.h"
 using namespace testing;
 using namespace testing::ext;
@@ -33,11 +35,16 @@ public:
 void RSNGRenderShaderBaseTest::SetUpTestCase() {}
 void RSNGRenderShaderBaseTest::TearDownTestCase() {}
 void RSNGRenderShaderBaseTest::SetUp() {}
-void RSNGRenderShaderBaseTest::TearDown() {}
+void RSNGRenderShaderBaseTest::TearDown()
+{
+    // The vsync refresh rate is process-global static state shared with the cache
+    // interval conversion; always restore it so rate-sensitive tests stay isolated.
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(0);
+}
 
 /**
  * @tc.name: Create001
- * @tc.desc: Verify that the create method returns a non-empty instance for the registered shader type
+ * @tc.desc: Verify that the Create method returns the correct instance for a registered type
  * @tc.type: FUNC
  */
 HWTEST_F(RSNGRenderShaderBaseTest, Create001, TestSize.Level1)
@@ -61,10 +68,9 @@ HWTEST_F(RSNGRenderShaderBaseTest, Create001, TestSize.Level1)
     auto harmoniumEffect = RSNGRenderShaderBase::Create(RSNGEffectType::HARMONIUM_EFFECT);
     EXPECT_NE(harmoniumEffect, nullptr);
 }
-
 /**
  * @tc.name: Create002
- * @tc.desc: Test that the create method returns a nullptr
+ * @tc.desc: Verify that the Create method returns nullptr for unknown types
  * @tc.type: FUNC
  */
 HWTEST_F(RSNGRenderShaderBaseTest, Create002, TestSize.Level1)
@@ -96,7 +102,7 @@ HWTEST_F(RSNGRenderShaderBaseTest, GetShaderTypeString001, TestSize.Level1)
 
 /**
  * @tc.name: Dump001
- * @tc.desc: Test Dump with one effect type
+ * @tc.desc: Verify that the Dump method outputs the type name followed by a colon when there is no next effect.
  * @tc.type: FUNC
  */
 HWTEST_F(RSNGRenderShaderBaseTest, Dump001, TestSize.Level1)
@@ -114,7 +120,7 @@ HWTEST_F(RSNGRenderShaderBaseTest, Dump001, TestSize.Level1)
 
 /**
  * @tc.name: Dump002
- * @tc.desc: Test Dump with two effect type
+ * @tc.desc: Verify that the dump includes the separator and the next effect when there is a chain of effects.
  * @tc.type: FUNC
  */
 HWTEST_F(RSNGRenderShaderBaseTest, Dump002, TestSize.Level1)
@@ -138,7 +144,7 @@ HWTEST_F(RSNGRenderShaderBaseTest, Dump002, TestSize.Level1)
 
 /**
  * @tc.name: AppendToGEContainerTest
- * @tc.desc: Test AppendToGEContainerTest
+ * @tc.desc: Verify the AppendToGEContainer method
  * @tc.type: FUNC
  */
 HWTEST_F(RSNGRenderShaderBaseTest, AppendToGEContainerTest, TestSize.Level1)
@@ -158,7 +164,7 @@ HWTEST_F(RSNGRenderShaderBaseTest, AppendToGEContainerTest, TestSize.Level1)
 
 /**
  * @tc.name: Unmarshalling001
- * @tc.desc: Test Unmarshalling with valid parcel
+ * @tc.desc: Verify that the Unmarshalling method returns true and correctly generates a effect
  * @tc.type: FUNC
  */
 HWTEST_F(RSNGRenderShaderBaseTest, Unmarshalling001, TestSize.Level1)
@@ -176,7 +182,7 @@ HWTEST_F(RSNGRenderShaderBaseTest, Unmarshalling001, TestSize.Level1)
 
 /**
  * @tc.name: Unmarshalling002
- * @tc.desc: Test Unmarshalling with two valid parcel
+ * @tc.desc: Verify that the Unmarshalling method returns true and correctly links two effects
  * @tc.type: FUNC
  */
 HWTEST_F(RSNGRenderShaderBaseTest, Unmarshalling002, TestSize.Level1)
@@ -227,31 +233,6 @@ HWTEST_F(RSNGRenderShaderBaseTest, Unmarshalling004, TestSize.Level1)
     std::shared_ptr<RSNGRenderShaderBase> invalidDataShader;
     bool ret = RSNGRenderShaderBase::Unmarshalling(invalidDataParcel, invalidDataShader);
     EXPECT_FALSE(ret);
-}
-
-/**
- * @tc.name: CheckEnableEDR001
- * @tc.desc: 验证 Unmarshalling 方法在链式Parcel（两节点）时返回true并正确链接两个实例
- * @tc.type: FUNC
- */
-HWTEST_F(RSNGRenderShaderBaseTest, CheckEnableEDR001, TestSize.Level1)
-{
-    auto head = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
-    auto next = RSNGRenderShaderBase::Create(RSNGEffectType::AURORA_NOISE);
-    EXPECT_NE(head, nullptr);
-    EXPECT_NE(next, nullptr);
-    head->nextEffect_ = next;
-    Parcel parcel;
-    EXPECT_TRUE(head->Marshalling(parcel));
-    std::shared_ptr<RSNGRenderShaderBase> val;
-    bool result = RSNGRenderShaderBase::Unmarshalling(parcel, val);
-    EXPECT_TRUE(result);
-    // Verify head and next are correctly linked
-    EXPECT_NE(val, nullptr);
-    EXPECT_EQ(val->GetType(), RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
-    auto chained = val->nextEffect_;
-    EXPECT_NE(chained, nullptr);
-    EXPECT_EQ(chained->GetType(), RSNGEffectType::AURORA_NOISE);
 }
 
 /**
@@ -312,6 +293,7 @@ HWTEST_F(RSNGRenderShaderBaseTest, SetCornerRadius001, TestSize.Level1)
     {
         head = RSNGRenderShaderBase::Create(RSNGEffectType::BORDER_LIGHT);
         RSNGRenderShaderHelper::SetCornerRadius(head, cornerRadius);
+        // float* val;
         while (head) {
             if (head->GetType() == RSNGEffectType::BORDER_LIGHT) {
                 auto borderLightShader = std::static_pointer_cast<RSNGRenderBorderLight>(head);
@@ -319,7 +301,7 @@ HWTEST_F(RSNGRenderShaderBaseTest, SetCornerRadius001, TestSize.Level1)
                 EXPECT_NE(val, nullptr);
                 EXPECT_EQ(val->Get(), cornerRadius);
             }
-        head = head->nextEffect_;
+            head = head->nextEffect_;
         }
     }
     {
@@ -383,8 +365,8 @@ HWTEST_F(RSNGRenderShaderBaseTest, CalcRect003, TestSize.Level1)
         PropertyUpdateType::UPDATE_TYPE_ONLY_VALUE);
     RectF bound(0.0f, 0.0f, 100.0f, 100.0f);
     RectF result = RSNGRenderShaderHelper::CalcRect(shader, bound);
-    RectF expected(-maxBorderWidth, -maxBorderWidth, 100.0f + maxBorderWidth * 2.0f,
-        100.0f + maxBorderWidth * 2.0f);
+    RectF expected(-maxBorderWidth, -maxBorderWidth,
+        100.0f + maxBorderWidth * 2.0f, 100.0f + maxBorderWidth * 2.0f);
     EXPECT_TRUE(result == expected);
 }
 /**
@@ -499,6 +481,90 @@ HWTEST_F(RSNGRenderShaderBaseTest, CalcRect007, TestSize.Level1)
 }
 
 /**
+ * @tc.name: FrostedGlassEffectCalcRect001
+ * @tc.desc: test CalcRect with FROSTED_GLASS_EFFECT and shape nullptr
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNGRenderShaderBaseTest, FrostedGlassEffectCalcRect001, TestSize.Level1)
+{
+    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::FROSTED_GLASS_EFFECT);
+    ASSERT_NE(shader, nullptr);
+    auto frostedGlassEffect = std::static_pointer_cast<RSNGRenderFrostedGlassEffect>(shader);
+
+    std::shared_ptr<RSNGRenderShapeBase> nullShape = nullptr;
+    frostedGlassEffect->Setter<FrostedGlassEffectShapeRenderTag>(nullShape,
+        PropertyUpdateType::UPDATE_TYPE_ONLY_VALUE);
+
+    RectF bound(0.0f, 0.0f, 100.0f, 100.0f);
+    RectF result = RSNGRenderShaderHelper::CalcRect(shader, bound);
+    EXPECT_TRUE(result == bound);
+}
+
+/**
+ * @tc.name: FrostedGlassEffectCalcRect002
+ * @tc.desc: test CalcRect with FROSTED_GLASS_EFFECT and shape with empty TransformDrawRect
+ * @tc.type: FUNC
++ */
+HWTEST_F(RSNGRenderShaderBaseTest, FrostedGlassEffectCalcRect002, TestSize.Level1)
+{
+    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::FROSTED_GLASS_EFFECT);
+    ASSERT_NE(shader, nullptr);
+    auto frostedGlassEffect = std::static_pointer_cast<RSNGRenderFrostedGlassEffect>(shader);
+
+    auto shape = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_RRECT_SHAPE);
+    ASSERT_NE(shape, nullptr);
+    EXPECT_TRUE(shape->GetTransformDrawRect().IsEmpty());
+
+    frostedGlassEffect->Setter<FrostedGlassEffectShapeRenderTag>(shape,
+        PropertyUpdateType::UPDATE_TYPE_ONLY_VALUE);
+
+    RectF bound(0.0f, 0.0f, 100.0f, 100.0f);
+    RSNGRenderShaderHelper::CalcRect(shader, bound);
+    EXPECT_FALSE(shape->GetTransformDrawRect().IsEmpty());
+}
+
+/**
+ * @tc.name: FrostedGlassEffectCalcRect003
+ * @tc.desc: test CalcRect with FROSTED_GLASS_EFFECT and shape with non-empty TransformDrawRect
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNGRenderShaderBaseTest, FrostedGlassEffectCalcRect003, TestSize.Level1)
+{
+    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::FROSTED_GLASS_EFFECT);
+    ASSERT_NE(shader, nullptr);
+    auto frostedGlassEffect = std::static_pointer_cast<RSNGRenderFrostedGlassEffect>(shader);
+
+    auto shape = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_RRECT_SHAPE);
+    ASSERT_NE(shape, nullptr);
+    shape->transformDrawRect_ = RectF(10.0f, 10.0f, 80.0f, 80.0f);
+    EXPECT_FALSE(shape->GetTransformDrawRect().IsEmpty());
+
+    frostedGlassEffect->Setter<FrostedGlassEffectShapeRenderTag>(shape,
+        PropertyUpdateType::UPDATE_TYPE_ONLY_VALUE);
+
+    RectF bound(0.0f, 0.0f, 100.0f, 100.0f);
+    RectF result = RSNGRenderShaderHelper::CalcRect(shader, bound);
+    EXPECT_TRUE(result == shape->GetTransformDrawRect());
+}
+
+HWTEST_F(RSNGRenderShaderBaseTest, CalcRect_NeedUpdateFalse, TestSize.Level1)
+{
+    RectF bound(10.0f, 20.0f, 100.0f, 200.0f);
+    auto shape = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_UNION_OP_SHAPE);
+
+    ASSERT_NE(shape, nullptr);
+    EXPECT_TRUE(shape->GetTransformDrawRect().IsEmpty());
+
+    RectF result = RSNGRenderShapeHelper::CalcRect(shape, bound, false);
+
+    EXPECT_FLOAT_EQ(result.GetLeft(), bound.GetLeft());
+    EXPECT_FLOAT_EQ(result.GetTop(), bound.GetTop());
+    EXPECT_FLOAT_EQ(result.GetWidth(), bound.GetWidth());
+    EXPECT_FLOAT_EQ(result.GetHeight(), bound.GetHeight());
+    EXPECT_TRUE(shape->GetTransformDrawRect().IsEmpty());
+}
+
+/*
  * @tc.name: CreateBorderSDFShader001
  * @tc.desc: Verify that Create returns a non-null instance for BORDER_SDF_SHADER type
  * @tc.type: FUNC
@@ -508,6 +574,29 @@ HWTEST_F(RSNGRenderShaderBaseTest, CreateBorderSDFShader001, TestSize.Level1)
     auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::BORDER_SDF_SHADER);
     EXPECT_NE(shader, nullptr);
     EXPECT_EQ(shader->GetType(), RSNGEffectType::BORDER_SDF_SHADER);
+}
+
+/**
+* @tc.name: Create003
+* @tc.desc: Verify SPATIAL_GLASS_EFFECT shader creation returns non-empty instance
+* @tc.type: FUNC
+*/
+HWTEST_F(RSNGRenderShaderBaseTest, Create003, TestSize.Level1)
+{
+    auto spatialGlassEffect = RSNGRenderShaderBase::Create(RSNGEffectType::SPATIAL_GLASS_EFFECT);
+    EXPECT_NE(spatialGlassEffect, nullptr);
+    EXPECT_EQ(spatialGlassEffect->GetType(), RSNGEffectType::SPATIAL_GLASS_EFFECT);
+}
+
+/**
+* @tc.name: GetShaderTypeString002
+* @tc.desc: Test GetEffectTypeString returns correct string for SPATIAL_GLASS_EFFECT
+* @tc.type: FUNC
+*/
+HWTEST_F(RSNGRenderShaderBaseTest, GetShaderTypeString002, TestSize.Level1)
+{
+    EXPECT_EQ(RSNGRenderEffectHelper::GetEffectTypeString(RSNGEffectType::SPATIAL_GLASS_EFFECT),
+        "SpatialGlassEffect");
 }
 
 /**
@@ -550,7 +639,7 @@ HWTEST_F(RSNGRenderShaderBaseTest, BorderSDFLGColorPropertyTags001, TestSize.Lev
 }
 
 /**
-* @tc.name: DistortChromaShaderCreate
+ * @tc.name: DistortChromaShaderCreate
  * @tc.desc: Test creating DistortChroma shader and verify type
  * @tc.type: FUNC
  */
@@ -970,5 +1059,294 @@ HWTEST_F(RSNGRenderShaderBaseTest, ColorGradientEffectShaderContains, TestSize.L
     EXPECT_TRUE(shader->Contains<ColorGradientEffectPosition1RenderTag>());
     EXPECT_TRUE(shader->Contains<ColorGradientEffectColorNumberRenderTag>());
     EXPECT_TRUE(shader->Contains<ColorGradientEffectBrightnessRenderTag>());
+}
+
+/**
+ * @tc.name: ApplyCacheConfigToGEContainer_NullContainer
+ * @tc.desc: Verify ApplyCacheConfigToGEContainer handles null container gracefully
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNGRenderShaderBaseTest, ApplyCacheConfigToGEContainer_NullContainer, TestSize.Level1)
+{
+    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
+    ASSERT_NE(shader, nullptr);
+    shader->SetCachePolicy(RSFrameCacheLevel::PER_EFFECT, { RSFrameSkipMode::NONE, 0 });
+    std::shared_ptr<Drawing::GEVisualEffectContainer> ge = nullptr;
+    EXPECT_EQ(shader->ApplyCacheConfigToGEContainer(ge), nullptr);
+    EXPECT_EQ(ge, nullptr);
+}
+
+/**
+ * @tc.name: ApplyCacheConfigToGEContainer_AllNone_RemovesCacheStore
+ * @tc.desc: Verify ApplyCacheConfigToGEContainer removes cache store when all effects have NONE level
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNGRenderShaderBaseTest, ApplyCacheConfigToGEContainer_AllNone_RemovesCacheStore, TestSize.Level1)
+{
+    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
+    ASSERT_NE(shader, nullptr);
+    auto ge = std::make_shared<Drawing::GEVisualEffectContainer>();
+    ge->EnsureCacheStore();
+    EXPECT_NE(ge->GetCacheStore(), nullptr);
+    shader->ApplyCacheConfigToGEContainer(ge);
+    EXPECT_EQ(ge->GetCacheStore(), nullptr);
+}
+
+/**
+ * @tc.name: ApplyCacheConfigToGEContainer_AllNone_ReturnsNullConfig
+ * @tc.desc: Verify ApplyCacheConfigToGEContainer returns null config for all-NONE chains
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNGRenderShaderBaseTest, ApplyCacheConfigToGEContainer_AllNone_ReturnsNullConfig, TestSize.Level1)
+{
+    auto head = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
+    ASSERT_NE(head, nullptr);
+    auto tail = RSNGRenderShaderBase::Create(RSNGEffectType::DOT_MATRIX_SHADER);
+    ASSERT_NE(tail, nullptr);
+    head->nextEffect_ = tail;
+
+    auto ge = std::make_shared<Drawing::GEVisualEffectContainer>();
+    EXPECT_EQ(head->ApplyCacheConfigToGEContainer(ge), nullptr);
+}
+
+/**
+ * @tc.name: ApplyCacheConfigToGEContainer_Container_KeepsContainerPolicyOnly
+ * @tc.desc: Verify the returned config keeps only containerPolicy for CONTAINER chains
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNGRenderShaderBaseTest, ApplyCacheConfigToGEContainer_Container_KeepsContainerPolicyOnly, TestSize.Level1)
+{
+    auto head = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
+    ASSERT_NE(head, nullptr);
+    head->SetCachePolicy(RSFrameCacheLevel::PER_EFFECT, { RSFrameSkipMode::ON_PARAM_SAME, 20 });
+    auto tail = RSNGRenderShaderBase::Create(RSNGEffectType::DOT_MATRIX_SHADER);
+    ASSERT_NE(tail, nullptr);
+    tail->SetCachePolicy(RSFrameCacheLevel::CONTAINER, { RSFrameSkipMode::FIXED_RATE, 30 });
+    head->nextEffect_ = tail;
+
+    auto ge = std::make_shared<Drawing::GEVisualEffectContainer>();
+    head->AppendToGEContainer(ge);
+    auto config = head->ApplyCacheConfigToGEContainer(ge);
+    ASSERT_NE(config, nullptr);
+    EXPECT_EQ(config->containerPolicy.mode, RSFrameSkipMode::FIXED_RATE);
+    EXPECT_EQ(config->containerPolicy.targetRate, 30);
+    EXPECT_TRUE(config->perEffectPolicies.empty());
+}
+
+/**
+ * @tc.name: ApplyCacheConfigToGEContainer_PerEffect_KeepsSlotAlignment
+ * @tc.desc: Verify the returned config backfills NONE slots so policies align with filters
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNGRenderShaderBaseTest, ApplyCacheConfigToGEContainer_PerEffect_KeepsSlotAlignment, TestSize.Level1)
+{
+    auto head = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
+    ASSERT_NE(head, nullptr);
+    head->SetCachePolicy(RSFrameCacheLevel::PER_EFFECT, { RSFrameSkipMode::ON_PARAM_SAME, 20 });
+    auto mid = RSNGRenderShaderBase::Create(RSNGEffectType::AURORA_NOISE);
+    ASSERT_NE(mid, nullptr);
+    auto tail = RSNGRenderShaderBase::Create(RSNGEffectType::DOT_MATRIX_SHADER);
+    ASSERT_NE(tail, nullptr);
+    tail->SetCachePolicy(RSFrameCacheLevel::PER_EFFECT, { RSFrameSkipMode::FIXED_RATE, 30 });
+    head->nextEffect_ = mid;
+    mid->nextEffect_ = tail;
+
+    auto ge = std::make_shared<Drawing::GEVisualEffectContainer>();
+    head->AppendToGEContainer(ge);
+    auto config = head->ApplyCacheConfigToGEContainer(ge);
+    ASSERT_NE(config, nullptr);
+    ASSERT_EQ(config->perEffectPolicies.size(), 3u);
+    EXPECT_FALSE(config->perEffectPolicies[0].key.empty());
+    EXPECT_EQ(config->perEffectPolicies[0].policy.mode, RSFrameSkipMode::ON_PARAM_SAME);
+    EXPECT_EQ(config->perEffectPolicies[0].policy.targetRate, 20);
+    EXPECT_EQ(config->perEffectPolicies[1].policy.mode, RSFrameSkipMode::NONE);
+    EXPECT_EQ(config->perEffectPolicies[1].policy.targetRate, 0);
+    EXPECT_EQ(config->perEffectPolicies[2].policy.mode, RSFrameSkipMode::FIXED_RATE);
+    EXPECT_EQ(config->perEffectPolicies[2].policy.targetRate, 30);
+}
+
+/**
+ * @tc.name: RefreshCacheSkipInterval_UpdatesIntervalWithoutInvalidation
+ * @tc.desc: Verify RefreshCacheSkipInterval re-derives the interval after a rate change
+ *           and keeps the cached container image valid
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNGRenderShaderBaseTest, RefreshCacheSkipInterval_UpdatesIntervalWithoutInvalidation, TestSize.Level1)
+{
+    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::AURORA_NOISE);
+    ASSERT_NE(shader, nullptr);
+    shader->SetCachePolicy(RSFrameCacheLevel::CONTAINER, { RSFrameSkipMode::FIXED_RATE, 30 });
+    auto ge = std::make_shared<Drawing::GEVisualEffectContainer>();
+    shader->AppendToGEContainer(ge);
+
+    // 30 fps against 120 Hz vsync -> skip ceil(120/30) - 1 = 3 frames.
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(120);
+    auto config = shader->ApplyCacheConfigToGEContainer(ge);
+    ASSERT_NE(config, nullptr);
+    auto store = ge->GetCacheStore();
+    ASSERT_NE(store, nullptr);
+    EXPECT_EQ(store->GetSkipPolicy().skipInterval, 3u);
+
+    // Simulate a cached container image produced under the old interval.
+    store->GetContainerCacheData().valid = true;
+
+    // vsync rate drops to 60 Hz: the refresh must only re-derive the interval.
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(60);
+    RSNGRenderShaderBase::RefreshCacheSkipInterval(config.get(), ge);
+    EXPECT_EQ(store->GetSkipPolicy().skipInterval, 1u);
+    EXPECT_TRUE(store->IsContainerCacheValid());
+}
+
+/**
+ * @tc.name: RefreshCacheSkipInterval_PerEffect_UpdatesIntervalsWithoutInvalidation
+ * @tc.desc: Verify RefreshCacheSkipInterval re-derives each per-effect interval after a
+ *           rate change, skips empty-key slots and keeps per-effect caches valid
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNGRenderShaderBaseTest, RefreshCacheSkipInterval_PerEffect_UpdatesIntervalsWithoutInvalidation,
+    TestSize.Level1)
+{
+    auto head = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
+    ASSERT_NE(head, nullptr);
+    head->SetCachePolicy(RSFrameCacheLevel::PER_EFFECT, { RSFrameSkipMode::FIXED_RATE, 30 });
+    auto tail = RSNGRenderShaderBase::Create(RSNGEffectType::DOT_MATRIX_SHADER);
+    ASSERT_NE(tail, nullptr);
+    tail->SetCachePolicy(RSFrameCacheLevel::PER_EFFECT, { RSFrameSkipMode::FIXED_RATE, 24 });
+    head->nextEffect_ = tail;
+
+    auto ge = std::make_shared<Drawing::GEVisualEffectContainer>();
+    head->AppendToGEContainer(ge);
+
+    // At 120 Hz: 30 fps -> skip 3, 24 fps -> skip 4.
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(120);
+    auto config = head->ApplyCacheConfigToGEContainer(ge);
+    ASSERT_NE(config, nullptr);
+    ASSERT_EQ(config->perEffectPolicies.size(), 2u);
+    auto store = ge->GetCacheStore();
+    ASSERT_NE(store, nullptr);
+    // Copy the keys: push_back below may reallocate perEffectPolicies and
+    // invalidate references into the old storage.
+    const auto key0 = config->perEffectPolicies[0].key;
+    const auto key1 = config->perEffectPolicies[1].key;
+    EXPECT_EQ(store->GetEffectSkipPolicy(key0).skipInterval, 3u);
+    EXPECT_EQ(store->GetEffectSkipPolicy(key1).skipInterval, 4u);
+    store->GetEffectCache(key0)->valid = true;
+
+    // Slot without a matching chained filter (empty key): must be skipped on refresh.
+    config->perEffectPolicies.push_back({});
+
+    // At 60 Hz: 30 fps -> skip 1, 24 fps -> ceil(60/24) - 1 = 2.
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(60);
+    RSNGRenderShaderBase::RefreshCacheSkipInterval(config.get(), ge);
+    EXPECT_EQ(store->GetEffectSkipPolicy(key0).skipInterval, 1u);
+    EXPECT_EQ(store->GetEffectSkipPolicy(key1).skipInterval, 2u);
+    EXPECT_TRUE(store->GetEffectCache(key0)->valid);
+}
+
+/**
+ * @tc.name: RefreshCacheSkipInterval_NullArgs_NoOp
+ * @tc.desc: Verify RefreshCacheSkipInterval is a no-op with null config, null container
+ *           or a container without a cache store
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNGRenderShaderBaseTest, RefreshCacheSkipInterval_NullArgs_NoOp, TestSize.Level1)
+{
+    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::AURORA_NOISE);
+    ASSERT_NE(shader, nullptr);
+    shader->SetCachePolicy(RSFrameCacheLevel::CONTAINER, { RSFrameSkipMode::FIXED_RATE, 30 });
+    auto ge = std::make_shared<Drawing::GEVisualEffectContainer>();
+    shader->AppendToGEContainer(ge);
+
+    RSFilterSkipFrameController::SetCurrentVsyncRefreshRate(120);
+    auto config = shader->ApplyCacheConfigToGEContainer(ge);
+    ASSERT_NE(config, nullptr);
+    auto store = ge->GetCacheStore();
+    ASSERT_NE(store, nullptr);
+    EXPECT_EQ(store->GetSkipPolicy().skipInterval, 3u);
+
+    // Null config: nothing changes.
+    RSNGRenderShaderBase::RefreshCacheSkipInterval(nullptr, ge);
+    EXPECT_EQ(store->GetSkipPolicy().skipInterval, 3u);
+
+    // Null container: no crash.
+    std::shared_ptr<Drawing::GEVisualEffectContainer> nullGe;
+    RSNGRenderShaderBase::RefreshCacheSkipInterval(config.get(), nullGe);
+
+    // Container without a store: no crash.
+    auto storelessGe = std::make_shared<Drawing::GEVisualEffectContainer>();
+    RSNGRenderShaderBase::RefreshCacheSkipInterval(config.get(), storelessGe);
+}
+
+/**
+ * @tc.name: ApplyCacheConfigToGEContainer_LevelTransition_RearmsInheritedStore
+ * @tc.desc: Verify a level change re-arms a store inherited via UpdateCacheDataFrom,
+ *           whose cache level is stale from the previous policy
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNGRenderShaderBaseTest, ApplyCacheConfigToGEContainer_LevelTransition_RearmsInheritedStore,
+    TestSize.Level1)
+{
+    auto containerShader = RSNGRenderShaderBase::Create(RSNGEffectType::AURORA_NOISE);
+    ASSERT_NE(containerShader, nullptr);
+    containerShader->SetCachePolicy(RSFrameCacheLevel::CONTAINER, { RSFrameSkipMode::ON_PARAM_SAME, 0 });
+    auto ge1 = std::make_shared<Drawing::GEVisualEffectContainer>();
+    containerShader->AppendToGEContainer(ge1);
+    containerShader->ApplyCacheConfigToGEContainer(ge1);
+    ASSERT_NE(ge1->GetCacheStore(), nullptr);
+    EXPECT_EQ(ge1->GetCacheStore()->GetCacheLevel(), GEFrameCacheLevel::CONTAINER);
+
+    // OnSync path: a fresh container inherits the previous store, whose level
+    // is stale until the new chain's policy re-arms it.
+    auto perEffectHead = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
+    ASSERT_NE(perEffectHead, nullptr);
+    perEffectHead->SetCachePolicy(RSFrameCacheLevel::PER_EFFECT, { RSFrameSkipMode::ON_PARAM_SAME, 0 });
+    auto perEffectTail = RSNGRenderShaderBase::Create(RSNGEffectType::DOT_MATRIX_SHADER);
+    ASSERT_NE(perEffectTail, nullptr);
+    perEffectTail->SetCachePolicy(RSFrameCacheLevel::PER_EFFECT, { RSFrameSkipMode::FIXED_RATE, 30 });
+    perEffectHead->nextEffect_ = perEffectTail;
+    auto ge2 = std::make_shared<Drawing::GEVisualEffectContainer>();
+    perEffectHead->AppendToGEContainer(ge2);
+    ge2->UpdateCacheDataFrom(ge1);
+    perEffectHead->ApplyCacheConfigToGEContainer(ge2);
+    ASSERT_NE(ge2->GetCacheStore(), nullptr);
+    EXPECT_EQ(ge2->GetCacheStore()->GetCacheLevel(), GEFrameCacheLevel::PER_EFFECT);
+
+    // And back to CONTAINER on another inherited store.
+    auto containerShader2 = RSNGRenderShaderBase::Create(RSNGEffectType::AURORA_NOISE);
+    ASSERT_NE(containerShader2, nullptr);
+    containerShader2->SetCachePolicy(RSFrameCacheLevel::CONTAINER, { RSFrameSkipMode::ON_PARAM_SAME, 0 });
+    auto ge3 = std::make_shared<Drawing::GEVisualEffectContainer>();
+    containerShader2->AppendToGEContainer(ge3);
+    ge3->UpdateCacheDataFrom(ge2);
+    containerShader2->ApplyCacheConfigToGEContainer(ge3);
+    ASSERT_NE(ge3->GetCacheStore(), nullptr);
+    EXPECT_EQ(ge3->GetCacheStore()->GetCacheLevel(), GEFrameCacheLevel::CONTAINER);
+}
+
+/**
+ * @tc.name: TrailerUnmarshal_NegativeTargetRate_Preserved
+ * @tc.desc: Verify OnUnmarshalCachePolicy keeps a negative targetRate as-is;
+ *           the conversion guard turns it into "no skipping" at the consumer
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNGRenderShaderBaseTest, TrailerUnmarshal_NegativeTargetRate_Preserved, TestSize.Level1)
+{
+    Parcel parcel;
+    int32_t validLevel = static_cast<int32_t>(RSFrameCacheLevel::CONTAINER);
+    int32_t validMode = static_cast<int32_t>(RSFrameSkipMode::FIXED_RATE);
+    int32_t negativeRate = -30;
+    ASSERT_TRUE(RSMarshallingHelper::Marshalling(parcel, validLevel));
+    ASSERT_TRUE(RSMarshallingHelper::Marshalling(parcel, validMode));
+    ASSERT_TRUE(RSMarshallingHelper::Marshalling(parcel, negativeRate));
+    parcel.RewindRead(0);
+
+    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::FLOW_LIGHT_SWEEP);
+    ASSERT_NE(shader, nullptr);
+    ASSERT_TRUE(shader->OnUnmarshalTrailerData(parcel, TRAILER_FLAG_CACHE_POLICY));
+    EXPECT_EQ(shader->GetFrameCacheLevel(), RSFrameCacheLevel::CONTAINER);
+    EXPECT_EQ(shader->GetFrameSkipPolicy().mode, RSFrameSkipMode::FIXED_RATE);
+    EXPECT_EQ(shader->GetFrameSkipPolicy().targetRate, -30);
+    // Consumer-side guard: a non-positive rate must not produce skipping.
+    EXPECT_EQ(RSFilterSkipFrameController::CalCacheUpdateIntervalByRate(-30), 0);
 }
 } // namespace OHOS::Rosen

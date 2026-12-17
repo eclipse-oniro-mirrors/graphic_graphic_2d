@@ -27,6 +27,11 @@
 #include "ge_radial_gradient_shader_mask.h"
 #include "ge_variable_radius_blur_shader_filter.h"
 #include "ge_sdf_from_image_filter.h"
+#include "ge_shader.h"
+#include "ge_sticker_outline_shader.h"
+#include "ge_sticker_halftone_shader.h"
+#include "ge_sticker_emboss_filter.h"
+#include "ge_sticker_laser_shader.h"
 #include "rs_trace.h"
 
 #include "pipeline/rs_paint_filter_canvas.h"
@@ -46,13 +51,7 @@
 #endif
 
 namespace OHOS::Rosen {
-class RsVulkanContext;
-
 thread_local std::shared_ptr<Drawing::GPUContext> EffectImageChain::gpuContext_ = {};
-std::atomic<RsVulkanContext*> EffectImageChain::processVkContext_ { nullptr };
-std::mutex EffectImageChain::vkContextMutex_;
-std::atomic<bool> EffectImageChain::gpuEnvInitialized_ = false;
-std::atomic<uint32_t> EffectImageChain::activeChainCount_ = 0;
 Drawing::ColorType ImageUtil::PixelFormatToDrawingColorType(const Media::PixelFormat& pixelFormat)
 {
     switch (pixelFormat) {
@@ -240,27 +239,24 @@ DrawingError EffectImageChain::PrepareNativeBuffer(
     }
 
     if (RSSystemProperties::IsUseVulkan()) {
-        gpuContextRef_ = gpuContext_; // reuse the thread's context while a holder lives
-        if (gpuContextRef_ == nullptr) {
-            EnsureVkContext();
-            RsVulkanContext* vkCtx = processVkContext_.load(std::memory_order_acquire);
-            if (vkCtx != nullptr && vkCtx->IsValid()) {
-                gpuContextRef_ = vkCtx->CreateDrawingGPUContext();
+        if (gpuContext_ == nullptr) {
+            if (renderContext_ == nullptr) {
+                renderContext_ = RenderContext::Create();
+                renderContext_->Init();
             }
-            if (gpuContextRef_ != nullptr) {
-                gpuContext_ = gpuContextRef_;
-                gpuEnvInitialized_.store(true);
-            }
+            gpuContext_ = renderContext_->GetSharedDrGPUContext();
         }
-        if (gpuContextRef_ != nullptr) {
-            gpuContextRef_->SetResourceCacheLimits(0, 0);
+        if (gpuContext_ != nullptr) {
+            gpuContext_->SetResourceCacheLimits(0, 0);
         }
     }
-    if (gpuContextRef_ == nullptr) {
+    if (gpuContext_ == nullptr) {
         EFFECT_COMM_LOG_E("EffectImageChain::PrepareNativeBuffer: create gpuContext failed.");
         ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
         return DrawingError::ERR_ILLEGAL_INPUT;
     }
+    usedGpuContext_ = true;
+    CreateTagTracker();
 
     auto sbuffer = SurfaceBuffer::NativeBufferToSurfaceBuffer(dstNativeBuffer.get());
     imageRec_ = Drawing::Rect{0, 0, image_->GetWidth(), image_->GetHeight()};
@@ -270,16 +266,9 @@ DrawingError EffectImageChain::PrepareNativeBuffer(
         ImageUtil::PixelFormatToDrawingColorType(srcPixelMap_->GetPixelFormat()),
         ImageUtil::AlphaTypeToDrawingAlphaType(srcPixelMap_->GetAlphaType()),
         RSPixelMapUtil::GetPixelmapColorSpace(srcPixelMap_)};
-    RsVulkanContext* vkCtx = processVkContext_.load(std::memory_order_acquire);
-    std::shared_ptr<RsVulkanInterface> vkInterface =
-        vkCtx != nullptr ? vkCtx->GetRsVulkanInterface() : nullptr;
-    if (vkInterface == nullptr) {
-        EFFECT_COMM_LOG_E("EffectImageChain::PrepareNativeBuffer: no dedicated vulkan interface.");
-        ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
-        return DrawingError::ERR_SURFACE;
-    }
     surface_ = NativeBufferUtils::CreateSurfaceFromNativeBuffer(
-        vkInterface, gpuContextRef_.get(), info, dstNativeBuffer.get(), info.GetColorSpace());
+        RsVulkanContext::Get(RenderEngineType::BASIC_RENDER).GetRsVulkanInterface(),
+        gpuContext_.get(), info, dstNativeBuffer.get(), info.GetColorSpace());
     if (surface_ == nullptr) {
         EFFECT_LOG_E("EffectImageChain::PrepareNativeBuffer: Failed to create surface %{public}d.", forceCPU_);
         ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
@@ -309,6 +298,25 @@ DrawingError EffectImageChain::ApplyDrawingFilter(const std::shared_ptr<Drawing:
 
     std::lock_guard<std::mutex> lock(apiMutex_);
     filters_ = (filters_ == nullptr) ? filter : Drawing::ImageFilter::CreateComposeImageFilter(filter, filters_);
+    return DrawingError::ERR_OK;
+}
+
+static DrawingError DrawShaderAndComposite(Drawing::Canvas* canvas,
+    std::shared_ptr<Drawing::Image>& image, const std::shared_ptr<GEShader>& stickerShader,
+    const char* methodName)
+{
+    Drawing::Rect rect(0, 0, image->GetWidth(), image->GetHeight());
+    stickerShader->OnDrawShader(*canvas, rect);
+    auto cardShader = stickerShader->GetDrawingShader();
+    if (!cardShader) {
+        EFFECT_LOG_E("EffectImageChain::%{public}s: cardShader is null.", methodName);
+        return DrawingError::ERR_ILLEGAL_INPUT;
+    }
+    image = GEStickerOutlineShader::MakeCompositeImage(*canvas, cardShader, image, rect);
+    if (image == nullptr) {
+        EFFECT_LOG_E("EffectImageChain::%{public}s: composite result is null.", methodName);
+        return DrawingError::ERR_ILLEGAL_INPUT;
+    }
     return DrawingError::ERR_OK;
 }
 
@@ -377,12 +385,10 @@ DrawingError EffectImageChain::ApplyEllipticalGradientBlur(float blurRadius, flo
         return DrawingError::ERR_ILLEGAL_INPUT;
     }
 
-    // CPU not supported
-    if (forceCPU_) {
+    std::lock_guard<std::mutex> lock(apiMutex_);
+    if (forceCPU_) { // CPU not supported
         return DrawingError::ERR_ILLEGAL_INPUT;
     }
-
-    std::lock_guard<std::mutex> lock(apiMutex_);
     if (!prepared_) { // blur need prepare first
         EFFECT_LOG_E("EffectImageChain::ApplyEllipticalGradientBlur: Not ready, need prepare first.");
         return DrawingError::ERR_NOT_PREPARED;
@@ -556,6 +562,7 @@ DrawingError EffectImageChain::ApplySDFCreation(int spreadFactor, bool generateD
 {
     ROSEN_TRACE_BEGIN(HITRACE_TAG_GRAPHIC_AGP, "EffectImageChain::ApplySDFCreation");
 
+    std::lock_guard<std::mutex> lock(apiMutex_);
     if (!prepared_) {
         EFFECT_LOG_E("EffectImageChain::ApplySDFCreation: Not ready, need prepare first.");
         return DrawingError::ERR_NOT_PREPARED;
@@ -564,8 +571,6 @@ DrawingError EffectImageChain::ApplySDFCreation(int spreadFactor, bool generateD
     if (forceCPU_) {
         return DrawingError::ERR_ILLEGAL_INPUT;
     }
-
-    std::lock_guard<std::mutex> lock(apiMutex_);
 
     if (filters_ != nullptr) {
         UpdateImage();
@@ -722,6 +727,11 @@ DrawingError EffectImageChain::ApplyWaterDropletTransitionFilter(const std::shar
 void EffectImageChain::DrawOnFilter()
 {
     ROSEN_TRACE_BEGIN(HITRACE_TAG_GRAPHIC_AGP, "EffectImageChain::DrawOnFilter");
+    if (canvas_ == nullptr) {
+        EFFECT_LOG_E("EffectImageChain::DrawOnFilter: canvas_ is null.");
+        ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
+        return;
+    }
     if (image_ == nullptr) {
         EFFECT_LOG_E("EffectImageChain::DrawOnFilter: image_ is null.");
         ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
@@ -800,18 +810,16 @@ DrawingError EffectImageChain::DrawNativeBuffer()
             ret = DrawingError::ERR_NOT_PREPARED;
             break;
         }
+        if (gpuContext_ == nullptr) { // thread cache may be cleared by ReleaseGpuContext
+            EFFECT_LOG_E("EffectImageChain::DrawNativeBuffer: gpuContext is null, need prepare first.");
+            ret = DrawingError::ERR_SURFACE;
+            break;
+        }
         UpdateCanvas();
         DrawOnFilter();
 
         VkSemaphore semaphore = VK_NULL_HANDLE;
-        RsVulkanContext* vkCtx = processVkContext_.load(std::memory_order_acquire);
-        auto vkInterface = vkCtx != nullptr ? vkCtx->GetRsVulkanInterface() : nullptr;
-        if (vkInterface == nullptr) {
-            EFFECT_COMM_LOG_E("EffectImageChain::DrawNativeBuffer: no dedicated vulkan interface");
-            fenceId_ = -1;
-            ret = DrawingError::ERR_SURFACE;
-            break;
-        }
+        auto vkInterface = RsVulkanContext::Get(RenderEngineType::BASIC_RENDER).GetRsVulkanInterface();
         NativeBufferUtils::CreateVkSemaphore(vkInterface, semaphore);
         if (semaphore == VK_NULL_HANDLE) {
             EFFECT_COMM_LOG_E("EffectImageChain::DrawNativeBuffer: CreateVkSemaphore failed");
@@ -830,7 +838,7 @@ DrawingError EffectImageChain::DrawNativeBuffer()
         flushInfo.finishedProc = [](void* context) { DestroySemaphoreInfo::DestroySemaphore(context); };
         flushInfo.finishedContext = destroyInfo;
         surface_->Flush(&flushInfo);
-        gpuContextRef_->Submit();
+        gpuContext_->Submit();
  
         // Get fence fd from semaphore right after flush
         NativeBufferUtils::GetFenceFdFromSemaphore(vkInterface, semaphore, fenceId_);
@@ -935,54 +943,38 @@ std::shared_ptr<Drawing::Surface> EffectImageChain::CreateSurface(bool forceCPU)
 {
     if (forceCPU) { // dstPixelMap_ must not null by called
         auto address = const_cast<uint32_t*>(dstPixelMap_->GetPixel32(0, 0));
+        if (address == nullptr) {
+            EFFECT_LOG_E("EffectImageChain::CreateSurface: GetPixel32 returned null.");
+            return nullptr;
+        }
         return Drawing::Surface::MakeRasterDirect(imageInfo_, address, dstPixelMap_->GetRowStride());
     }
 
 #ifdef RS_ENABLE_GPU
-    gpuContextRef_ = gpuContext_;
-    if (gpuContextRef_ == nullptr) {
-        bool useDedicatedVk = false;
-#ifdef RS_ENABLE_VK
-        if (RSSystemProperties::IsUseVulkan()) {
-            useDedicatedVk = true;
-            EnsureVkContext();
-            RsVulkanContext* vkCtx = processVkContext_.load(std::memory_order_acquire);
-            if (vkCtx != nullptr && vkCtx->IsValid()) {
-                gpuContextRef_ = vkCtx->CreateDrawingGPUContext();
-            }
+    if (gpuContext_ == nullptr) {
+        if (renderContext_ == nullptr) {
+            renderContext_ = RenderContext::Create();
+            renderContext_->Init();
         }
-#endif
-        if (!useDedicatedVk) {
-            if (renderContext_ == nullptr) {
-                renderContext_ = RenderContext::Create();
-                renderContext_->Init();
-            }
-            gpuContextRef_ = renderContext_->GetSharedDrGPUContext();
-        }
-        if (gpuContextRef_ != nullptr) {
-            gpuContext_ = gpuContextRef_;
-            gpuEnvInitialized_.store(true);
-        }
+        gpuContext_ = renderContext_->GetSharedDrGPUContext();
     }
-    if (gpuContextRef_ == nullptr) {
+    if (gpuContext_ == nullptr) {
         EFFECT_COMM_LOG_E("EffectImageChain::CreateGPUSurface: create gpuContext failed.");
         return nullptr;
     }
     if (RSSystemProperties::IsUseVulkan()) {
-        gpuContextRef_->SetResourceCacheLimits(0, 0);
+        gpuContext_->SetResourceCacheLimits(0, 0);
     }
+    CreateTagTracker();
+    usedGpuContext_ = true;
+
     RS_TRACE_NAME_FMT("EffectImageChain::CreateGPUSurface Imageinfo:Image_Width:%d, Imageinfo_Height:%d",
         imageInfo_.GetWidth(), imageInfo_.GetHeight());
-    return Drawing::Surface::MakeRenderTarget(gpuContextRef_.get(), false, imageInfo_);
+    return Drawing::Surface::MakeRenderTarget(gpuContext_.get(), false, imageInfo_);
 #else
     EFFECT_LOG_W("EffectImageChain::CreateGPUSurface: GPU rendering is not supported.");
     return nullptr;
 #endif
-}
-
-EffectImageChain::EffectImageChain()
-{
-    activeChainCount_.fetch_add(1, std::memory_order_relaxed);
 }
 
 EffectImageChain::~EffectImageChain()
@@ -995,28 +987,10 @@ EffectImageChain::~EffectImageChain()
     filters_.reset();
     canvas_.reset();
     surface_.reset();
-    if (gpuContextRef_ != nullptr) {
-        if (gpuContextRef_.use_count() > 1) {
-            ReleaseContext(gpuContextRef_);
-        }
-        gpuContextRef_ = nullptr;
+    tagTracker_.reset();
+    if (usedGpuContext_ && gpuContext_ != nullptr) {
+        ReleaseContext(gpuContext_);
     }
-    activeChainCount_.fetch_sub(1, std::memory_order_relaxed);
-}
-
-void EffectImageChain::EnsureVkContext()
-{
-#ifdef RS_ENABLE_VK
-    if (processVkContext_.load(std::memory_order_acquire) != nullptr) {
-        return;
-    }
-    std::lock_guard<std::mutex> lock(vkContextMutex_);
-    if (processVkContext_.load(std::memory_order_relaxed) != nullptr) {
-        return;
-    }
-    std::unique_ptr<RsVulkanContext> vkCtx = RsVulkanContext::GetForEffectKit();
-    processVkContext_.store(vkCtx.release(), std::memory_order_release);
-#endif
 }
 
 void EffectImageChain::ReleaseContext(const std::shared_ptr<Drawing::GPUContext>& ctx)
@@ -1025,43 +999,9 @@ void EffectImageChain::ReleaseContext(const std::shared_ptr<Drawing::GPUContext>
         return;
     }
     ctx->FlushAndSubmit(true);
+    // ReleaseResourcesAndAbandonContext only frees internal GPU resources and caches;
+    // the context object itself stays valid for later operations.
     ctx->ReleaseResourcesAndAbandonContext();
-}
-
-void EffectImageChain::ReleaseVkContext(RsVulkanContext* vkCtx)
-{
-    if (vkCtx == nullptr) {
-        return;
-    }
-#ifdef RS_ENABLE_VK
-    std::unique_ptr<RsVulkanContext> vkContext(vkCtx);
-    RsVulkanContext::ReleaseContextForEffectKit(vkContext);
-#endif
-}
-
-void EffectImageChain::ReleaseCaches(int32_t* errorCode)
-{
-    auto setError = [errorCode](int32_t code) {
-        if (errorCode != nullptr) {
-            *errorCode = code;
-        }
-    };
-    if (!gpuEnvInitialized_.load()) {
-        setError(EFFECT_NO_GPU_ENVIRONMENT);
-        return;
-    }
-    if (activeChainCount_.load() > 0) {
-        setError(EFFECT_RESOURCE_RELEASE_ERROR);
-        return;
-    }
-    gpuContext_ = nullptr;
-    RsVulkanContext* vkCtx = nullptr;
-    {
-        std::lock_guard<std::mutex> lock(vkContextMutex_);
-        vkCtx = processVkContext_.exchange(nullptr, std::memory_order_relaxed);
-    }
-    ReleaseVkContext(vkCtx);
-    setError(EFFECT_SUCCESS);
 }
 
 void EffectImageChain::ReleaseGpuContext(int32_t* errorCode)
@@ -1071,16 +1011,42 @@ void EffectImageChain::ReleaseGpuContext(int32_t* errorCode)
             *errorCode = code;
         }
     };
-    if (!gpuEnvInitialized_.load()) {
+    if (gpuContext_ == nullptr) {
         setError(EFFECT_NO_GPU_ENVIRONMENT);
-        return;
-    }
-    if (activeChainCount_.load() > 0) {
-        setError(EFFECT_RESOURCE_RELEASE_ERROR);
         return;
     }
     gpuContext_ = nullptr;
     setError(EFFECT_SUCCESS);
+}
+
+void EffectImageChain::SetGpuResourceTag(uint32_t customTagId, const std::string& customTagName)
+{
+    customTagId_ = customTagId;
+    customTagName_ = customTagName;
+}
+
+EffectTagTracker* EffectImageChain::GetEffectTagTracker() const
+{
+    return tagTracker_.get();
+}
+
+bool EffectImageChain::GetGpuMemoryStatistics(std::string& result) const
+{
+    const EffectTagTracker* tracker = GetEffectTagTracker();
+    if (tracker == nullptr) {
+        return false;
+    }
+    return tracker->GetGpuMemoryStatistics(result);
+}
+
+void EffectImageChain::CreateTagTracker()
+{
+    tagTracker_.reset();
+    if (customTagId_ != 0 || !customTagName_.empty()) {
+        tagTracker_ = std::make_unique<EffectTagTracker>(gpuContext_, customTagId_, customTagName_);
+    } else {
+        tagTracker_ = std::make_unique<EffectTagTracker>(gpuContext_);
+    }
 }
 
 static std::shared_ptr<GEShaderFilter> GenerateExtShaderWaterGlass(
@@ -1200,6 +1166,117 @@ DrawingError EffectImageChain::ApplyReededGlass(
     return DrawingError::ERR_OK;
 }
 
+DrawingError EffectImageChain::ApplyStickerEmboss(
+    const std::shared_ptr<Drawing::GEStickerEmbossFilterParams>& stickerEmbossData)
+{
+    std::lock_guard<std::mutex> lock(apiMutex_);
+    if (!prepared_) {
+        EFFECT_LOG_E("EffectImageChain::ApplyStickerEmboss: Not ready, need prepare first.");
+        return DrawingError::ERR_NOT_PREPARED;
+    }
+
+    // CPU not supported
+    if (forceCPU_) {
+        EFFECT_LOG_E("EffectImageChain::ApplyStickerEmboss: Not support CPU.");
+        return DrawingError::ERR_ILLEGAL_INPUT;
+    }
+
+    if (stickerEmbossData == nullptr) {
+        EFFECT_LOG_E("EffectImageChain::ApplyStickerEmboss: stickerEmbossData is null.");
+        return DrawingError::ERR_ILLEGAL_INPUT;
+    }
+
+    if (filters_ != nullptr) {
+        UpdateImage();
+    }
+
+    if (image_ == nullptr) {
+        EFFECT_LOG_E("EffectImageChain::ApplyStickerEmboss: image_ is null.");
+        return DrawingError::ERR_IMAGE_NULL;
+    }
+
+    // per-render copy: concurrent renders on one filter share the params object,
+    // each render must bind its own image and not retain the other's intermediate
+    auto embossData = std::make_shared<Drawing::GEStickerEmbossFilterParams>(*stickerEmbossData);
+
+    // the chain input image is the sticker whose contour the emboss effect extracts
+    embossData->sticker = image_;
+    embossData->transparentBg = true;
+
+    ROSEN_TRACE_BEGIN(HITRACE_TAG_GRAPHIC_AGP, "EffectImageChain::ApplyStickerEmboss");
+
+    // built-in class, no external graphics-effect library needed
+    std::shared_ptr<GEShaderFilter> embossFilter = std::make_shared<GEStickerEmbossFilter>(*embossData);
+    if (!embossFilter) {
+        EFFECT_LOG_E("EffectImageChain::ApplyStickerEmboss: create emboss filter fail.");
+        ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
+        return DrawingError::ERR_ILLEGAL_INPUT;
+    }
+
+    image_ = embossFilter->ProcessImage(*canvas_, image_,
+        Drawing::Rect(0, 0, image_->GetWidth(), image_->GetHeight()),
+        Drawing::Rect(0, 0, image_->GetWidth(), image_->GetHeight()));
+    if (image_ == nullptr) {
+        EFFECT_LOG_E("EffectImageChain::ApplyStickerEmboss: ProcessImage fail.");
+        ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
+        return DrawingError::ERR_ILLEGAL_INPUT;
+    }
+
+    ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
+    return DrawingError::ERR_OK;
+}
+
+DrawingError EffectImageChain::ApplyStickerLaserShader(
+    const std::shared_ptr<Drawing::GEStickerLaserShaderParams>& stickerLaserData)
+{
+    std::lock_guard<std::mutex> lock(apiMutex_);
+    if (!prepared_) {
+        EFFECT_LOG_E("EffectImageChain::ApplyStickerLaserShader: Not ready, need prepare first.");
+        return DrawingError::ERR_NOT_PREPARED;
+    }
+
+    // CPU not supported
+    if (forceCPU_) {
+        EFFECT_LOG_E("EffectImageChain::ApplyStickerLaserShader: Not support CPU.");
+        return DrawingError::ERR_ILLEGAL_INPUT;
+    }
+
+    if (stickerLaserData == nullptr) {
+        EFFECT_LOG_E("EffectImageChain::ApplyStickerLaserShader: stickerLaserData is null.");
+        return DrawingError::ERR_ILLEGAL_INPUT;
+    }
+
+    if (filters_ != nullptr) {
+        UpdateImage();
+    }
+
+    if (image_ == nullptr) {
+        EFFECT_LOG_E("EffectImageChain::ApplyStickerLaserShader: image_ is null.");
+        return DrawingError::ERR_IMAGE_NULL;
+    }
+
+    // per-render copy: concurrent renders on one filter share the params object,
+    // each render must bind its own image and not retain the other's intermediate
+    auto laserData = std::make_shared<Drawing::GEStickerLaserShaderParams>(*stickerLaserData);
+
+    // the chain input image is the sticker the iridescence effect renders on
+    laserData->sticker = image_;
+
+    ROSEN_TRACE_BEGIN(HITRACE_TAG_GRAPHIC_AGP, "EffectImageChain::ApplyStickerLaserShader");
+
+    // built-in class, no external graphics-effect library needed
+    std::shared_ptr<GEShader> stickerShader = std::make_shared<GEStickerLaserShader>(*laserData);
+    if (!stickerShader) {
+        EFFECT_LOG_E("EffectImageChain::ApplyStickerLaserShader: create shader fail.");
+        ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
+        return DrawingError::ERR_ILLEGAL_INPUT;
+    }
+
+    auto result = DrawShaderAndComposite(canvas_.get(), image_, stickerShader, "ApplyStickerLaserShader");
+    ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
+    return result;
+}
+
 DrawingError EffectImageChain::ApplyScale(
     float scaleX, float scaleY, Drawing::FilterMode filterMode, Drawing::MipmapMode mipmapMode)
 {
@@ -1229,5 +1306,103 @@ DrawingError EffectImageChain::ApplyScale(
     UpdateImage();
     ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
     return DrawingError::ERR_OK;
+}
+
+DrawingError EffectImageChain::ApplyOutline(float outlineWidth, const ShadowOptions& shadowOptions)
+{
+    std::lock_guard<std::mutex> lock(apiMutex_);
+    if (!prepared_) {
+        EFFECT_LOG_E("EffectImageChain::ApplyOutline: Not ready, need prepare first.");
+        return DrawingError::ERR_NOT_PREPARED;
+    }
+    if (forceCPU_) {
+        EFFECT_LOG_E("EffectImageChain::ApplyOutline: Not support CPU.");
+        return DrawingError::ERR_ILLEGAL_INPUT;
+    }
+    if (filters_ != nullptr) {
+        UpdateImage();
+    }
+
+    ROSEN_TRACE_BEGIN(HITRACE_TAG_GRAPHIC_AGP, "EffectImageChain::ApplyOutline");
+    if (image_ == nullptr) {
+        EFFECT_LOG_E("EffectImageChain::ApplyOutline: image_ is null.");
+        ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
+        return DrawingError::ERR_IMAGE_NULL;
+    }
+    Drawing::GEStickerOutlineShaderParams params;
+    params.sticker_ = image_;
+    params.outlinePx_ = outlineWidth;
+    params.shadowDistance_ = shadowOptions.shadowDistance;
+    params.lightDir_ = Vector2f(shadowOptions.lightDirection.GetX(), shadowOptions.lightDirection.GetY());
+    params.elevationShadowColor_ = Vector4f(
+        static_cast<float>(shadowOptions.color.GetRed()) / 255.0f,
+        static_cast<float>(shadowOptions.color.GetGreen()) / 255.0f,
+        static_cast<float>(shadowOptions.color.GetBlue()) / 255.0f,
+        static_cast<float>(shadowOptions.color.GetAlpha()) / 255.0f);
+    params.elevationShadowRadius_ = shadowOptions.radius;
+
+    auto stickerShader = std::make_shared<GEStickerOutlineShader>(params);
+    if (!stickerShader) {
+        EFFECT_LOG_E("EffectImageChain::ApplyOutline: create shader fail.");
+        ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
+        return DrawingError::ERR_ILLEGAL_INPUT;
+    }
+
+    auto result = DrawShaderAndComposite(canvas_.get(), image_, stickerShader, "ApplyOutline");
+    ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
+    return result;
+}
+
+DrawingError EffectImageChain::ApplyHalftone(const HalftoneParam& halftoneParam, float outlineWidth,
+    const ShadowOptions& shadowOptions)
+{
+    std::lock_guard<std::mutex> lock(apiMutex_);
+    if (!prepared_) {
+        EFFECT_LOG_E("EffectImageChain::ApplyHalftone: Not ready, need prepare first.");
+        return DrawingError::ERR_NOT_PREPARED;
+    }
+    if (forceCPU_) {
+        EFFECT_LOG_E("EffectImageChain::ApplyHalftone: Not support CPU.");
+        return DrawingError::ERR_ILLEGAL_INPUT;
+    }
+    if (filters_ != nullptr) {
+        UpdateImage();
+    }
+
+    ROSEN_TRACE_BEGIN(HITRACE_TAG_GRAPHIC_AGP, "EffectImageChain::ApplyHalftone");
+    if (image_ == nullptr) {
+        EFFECT_LOG_E("EffectImageChain::ApplyHalftone: image_ is null.");
+        ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
+        return DrawingError::ERR_IMAGE_NULL;
+    }
+    Drawing::GEStickerHalftoneShaderParams params;
+    params.sticker_ = image_;
+    params.gridSize_ = halftoneParam.gridSize;
+    params.maxRadiusRatio_ = halftoneParam.maxRadiusRatio;
+    params.lumCoeff_ = halftoneParam.lumCoeff;
+    params.colorWidthRatio_ = halftoneParam.colorWidthRatio;
+    params.saturation_ = halftoneParam.saturation;
+    params.smoothness_ = halftoneParam.smoothness;
+    params.angle_ = halftoneParam.angle;
+    params.outlinePx_ = outlineWidth;
+    params.shadowDistance_ = shadowOptions.shadowDistance;
+    params.lightDir_ = Vector2f(shadowOptions.lightDirection.GetX(), shadowOptions.lightDirection.GetY());
+    params.elevationShadowColor_ = Vector4f(
+        static_cast<float>(shadowOptions.color.GetRed()) / 255.0f,
+        static_cast<float>(shadowOptions.color.GetGreen()) / 255.0f,
+        static_cast<float>(shadowOptions.color.GetBlue()) / 255.0f,
+        static_cast<float>(shadowOptions.color.GetAlpha()) / 255.0f);
+    params.elevationShadowRadius_ = shadowOptions.radius;
+
+    auto stickerShader = std::make_shared<GEStickerHalftoneShader>(params);
+    if (!stickerShader) {
+        EFFECT_LOG_E("EffectImageChain::ApplyHalftone: create shader fail.");
+        ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
+        return DrawingError::ERR_ILLEGAL_INPUT;
+    }
+
+    auto result = DrawShaderAndComposite(canvas_.get(), image_, stickerShader, "ApplyHalftone");
+    ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
+    return result;
 }
 } // namespace OHOS::Rosen

@@ -73,7 +73,7 @@ public:
     void SetFlushEmptyCallback(FlushEmptyCallback flushEmptyCallback)
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        flushEmptyCallback_ = flushEmptyCallback;
+        flushEmptyCallback_ = std::move(flushEmptyCallback);
     }
 
     void SetCommitTransactionCallback(CommitTransactionCallback commitTransactionCallback);
@@ -98,6 +98,8 @@ public:
     void MergeSyncTransaction(std::shared_ptr<RSTransactionHandler> transactionHandler);
 
     void DumpCommand(std::string& out);
+
+    void EnableSetTokenToTransactionData(bool enabled);
 
 private:
     RSTransactionHandler(const RSTransactionHandler&) = delete;
@@ -138,6 +140,7 @@ private:
     CommitTransactionCallback commitTransactionCallback_ = nullptr;
     std::atomic<uint32_t> transactionDataIndex_ = 0;
     TaskRunner taskRunner_ = TaskRunner();
+    std::atomic<bool> enableSetTokenToTransactionData_ { false };
 
     friend class RSUIDirector;
 };

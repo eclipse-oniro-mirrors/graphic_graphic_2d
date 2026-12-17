@@ -41,7 +41,7 @@ const uint8_t DO_ISVALID = 4;
 const uint8_t DO_CREATE = 5;
 const uint8_t DO_STATIC_CREATE_TASK = 6;
 const uint8_t DO_GENERIC_MESSAGE_HANDLER = 7;
-const uint8_t DO_GENERIC_THREA_DMESSAGE = 8;
+const uint8_t DO_GENERIC_THREAD_MESSAGE = 8;
 const uint8_t TARGET_SIZE = 9;
 
 const uint8_t* g_data = nullptr;
@@ -76,6 +76,7 @@ bool Init(const uint8_t* data, size_t size)
     return true;
 }
 } // namespace
+
 
 void DoCreateTask()
 {
@@ -142,10 +143,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     /* Run your code on data */
     if (!OHOS::Rosen::Init(data, size)) {
-        return -1;
+        return 0;
     }
-    uint8_t tarPos = OHOS::Rosen::GetData<uint8_t>() % OHOS::Rosen::TARGET_SIZE;
-    switch (tarPos) {
+    uint8_t tarpos = OHOS::Rosen::GetData<uint8_t>() % OHOS::Rosen::TARGET_SIZE;
+    switch (tarpos) {
         case OHOS::Rosen::DO_CREATE_TASK:
             OHOS::Rosen::DoCreateTask();            // CreateTask
             break;
@@ -170,7 +171,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         case OHOS::Rosen::DO_GENERIC_MESSAGE_HANDLER:
             OHOS::Rosen::DoGenericMessageHandler(); // GenericMessageHandler
             break;
-        case OHOS::Rosen::DO_GENERIC_THREA_DMESSAGE:
+        case OHOS::Rosen::DO_GENERIC_THREAD_MESSAGE:
             OHOS::Rosen::DoGenericThreadMessage();  // GenericThreadMessage
             break;
         default:

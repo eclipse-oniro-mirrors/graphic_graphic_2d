@@ -22,8 +22,10 @@
 
 #include "gtest/gtest.h"
 #include "limit_number.h"
+#include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_test_util.h"
 #include "consumer_surface.h"
+#include "dvsync_lib_manager.h"
 
 #include "command/rs_base_node_command.h"
 #include "feature/tunnel_layer/rs_tunnel_layer_utils.h"
@@ -42,6 +44,10 @@
 #include "memory/rs_memory_track.h"
 #include "pipeline/render_thread/rs_render_engine.h"
 #include "engine/rs_uni_render_engine.h"
+#include "command/rs_surface_node_command.h"
+#include "command/rs_delegate_composite_command.h"
+#include "feature/delegate_composite/rs_delegate_composite_callback_manager.h"
+#include "pipeline/main_thread/rs_uni_render_visitor.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "render_server/transaction/rs_client_to_service_connection.h"
 #include "pipeline/rs_root_render_node.h"
@@ -60,6 +66,7 @@
 #include "v2_2/cm_color_space.h"
 #include "pipeline/rs_render_node_gc.h"
 #include "pipeline/mock/mock_rs_color_temperature.h"
+#include "pipeline/mock/mock_rs_display_effect_swing_control.h"
 #include "pipeline/mock/mock_rs_luminance_control.h"
 #include "render/rs_high_performance_visual_engine.h"
 #include "render_process/transaction/rs_service_to_render_connection.h"
@@ -101,7 +108,7 @@ constexpr uint64_t REFRESH_PERIOD = 16666667;
 constexpr uint64_t SKIP_COMMAND_FREQ_LIMIT = 30;
 constexpr uint32_t DEFAULT_SCREEN_WIDTH = 480;
 constexpr uint32_t DEFAULT_SCREEN_HEIGHT = 320;
-constexpr uint32_t WAIT_HANDLER_TIME = 10000;
+constexpr uint32_t WAIT_THREAD_TIME = 4000;
 constexpr uint32_t MAX_BUFFER_RECLAIM_NUMS_IN_SINGLE_FRAME = 1;
 constexpr int32_t DRAWOP_THRESHOLD_TEST = 10000;
 constexpr int32_t COMMAND_THRESHOLD_TEST = 50000;
@@ -327,7 +334,7 @@ void RSMainThreadTest::TearDownTestCase()
         rtThread.uniRenderEngine_->gpuCacheManager_ = nullptr;
         rtThread.uniRenderEngine_ = nullptr;
     }
-    std::this_thread::sleep_for(std::chrono::seconds(WAIT_HANDLER_TIME));
+    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_THREAD_TIME));
     RSMainThread::Instance()->hgmRenderContext_ = nullptr;
     RSMainThread::Instance()->rsVsyncManagerAgent_ = nullptr;
     if (RSUniHwcPrevalidateUtil::GetInstance().preValidateHandle_ != nullptr) {
@@ -1597,6 +1604,328 @@ HWTEST_F(RSMainThreadTest, ProcessCommandForUniRenderTest002, TestSize.Level1)
 }
 
 /**
+ * @tc.name: CompareTransactionDataSort
+ * @tc.desc: Sort transaction data with null and unordered indices during uni render command processing
+ * @tc.type: FUNC
+ * @tc.require: issue#26887
+ */
+HWTEST_F(RSMainThreadTest, CompareTransactionDataSort, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    mainThread->effectiveTransactionDataIndexMap_.clear();
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_.empty(), true);
+
+    uint32_t pid = 12345;
+    uint64_t curTime = REFRESH_PERIOD;
+    mainThread->transactionDataLastWaitTime_[pid] = 0;
+    mainThread->effectiveTransactionDataIndexMap_[pid].first = 0;
+
+    NodeId nodeId = 1;
+    std::weak_ptr<RSContext> context = {};
+    auto rsCanvasDrawingRenderNode = std::make_shared<RSCanvasDrawingRenderNode>(nodeId, context);
+    auto drawableNode = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsCanvasDrawingRenderNode);
+    drawableNode->SetNeedDraw(true);
+    mainThread->context_->nodeMap.RegisterRenderNode(rsCanvasDrawingRenderNode);
+
+    // unordered indices with null data, null data must not break the sorting and consuming
+    auto data = std::make_unique<RSTransactionData>();
+    ASSERT_NE(data, nullptr);
+    data->SetIndex(1);
+    mainThread->effectiveTransactionDataIndexMap_[pid].second.emplace_back(std::move(data));
+    data = std::make_unique<RSTransactionData>();
+    ASSERT_NE(data, nullptr);
+    data->SetIndex(3);
+    mainThread->effectiveTransactionDataIndexMap_[pid].second.emplace_back(std::move(data));
+    mainThread->effectiveTransactionDataIndexMap_[pid].second.emplace_back(nullptr);
+    mainThread->effectiveTransactionDataIndexMap_[pid].second.emplace_back(nullptr);
+
+    // index 2 is missing, wait for the RSTransactionData with continuous index values
+    mainThread->timestamp_ = curTime;
+    mainThread->ProcessCommandForUniRender();
+    ASSERT_EQ(mainThread->transactionDataLastWaitTime_[pid], curTime);
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].second.empty(), false);
+
+    data = std::make_unique<RSTransactionData>();
+    ASSERT_NE(data, nullptr);
+    data->SetIndex(2);
+    mainThread->effectiveTransactionDataIndexMap_[pid].second.emplace_back(std::move(data));
+    curTime += REFRESH_PERIOD;
+    mainThread->timestamp_ = curTime;
+    mainThread->ProcessCommandForUniRender();
+    ASSERT_EQ(mainThread->transactionDataLastWaitTime_[pid], 0);
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].second.empty(), true);
+
+    mainThread->transactionDataLastWaitTime_[pid] = 0;
+    mainThread->effectiveTransactionDataIndexMap_.clear();
+}
+
+/**
+ * @tc.name: ProcessCommandForUniRenderTest003
+ * @tc.desc: skip on a missing hole advances lastIndex to curIndex and consumes the transaction
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSMainThreadTest, ProcessCommandForUniRenderTest003, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    constexpr uint32_t pid = 23456;
+    mainThread->effectiveTransactionDataIndexMap_.erase(pid);
+    mainThread->transactionDataLastWaitTime_[pid] = 0;
+    mainThread->transactionDataLastLogTime_.erase(pid);
+    mainThread->effectiveTransactionDataIndexMap_[pid].first = 0;
+
+    NodeId nodeId = 1;
+    std::weak_ptr<RSContext> context = {};
+    auto rsCanvasDrawingRenderNode = std::make_shared<RSCanvasDrawingRenderNode>(nodeId, context);
+    auto drawableNode = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsCanvasDrawingRenderNode);
+    drawableNode->SetNeedDraw(true);
+    mainThread->context_->nodeMap.RegisterRenderNode(rsCanvasDrawingRenderNode);
+
+    // hole at index 1..6: transaction 7 waits
+    auto data = std::make_unique<RSTransactionData>();
+    ASSERT_NE(data, nullptr);
+    data->SetIndex(7);
+    mainThread->effectiveTransactionDataIndexMap_[pid].second.emplace_back(std::move(data));
+    uint64_t curTime = REFRESH_PERIOD;
+    mainThread->timestamp_ = curTime;
+    mainThread->ProcessCommandForUniRender();
+    ASSERT_EQ(mainThread->transactionDataLastWaitTime_[pid], curTime);
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].second.empty(), false);
+
+    // wait exceeds the skip limit: lastIndex jumps to 7 and 7 is applied
+    // (31 full frames: waitedFrames must be strictly greater than the 30-frame limit)
+    curTime += REFRESH_PERIOD * (SKIP_COMMAND_FREQ_LIMIT + 1);
+    mainThread->timestamp_ = curTime;
+    mainThread->ProcessCommandForUniRender();
+    ASSERT_EQ(mainThread->transactionDataLastWaitTime_[pid], 0);
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].first, 7); // lastIndex advanced to curIndex
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].second.empty(), true);
+
+    // next consecutive index applies without any wait
+    data = std::make_unique<RSTransactionData>();
+    ASSERT_NE(data, nullptr);
+    data->SetIndex(8);
+    mainThread->effectiveTransactionDataIndexMap_[pid].second.emplace_back(std::move(data));
+    curTime += REFRESH_PERIOD;
+    mainThread->timestamp_ = curTime;
+    mainThread->ProcessCommandForUniRender();
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].first, 8);
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].second.empty(), true);
+    ASSERT_EQ(mainThread->transactionDataLastWaitTime_[pid], 0);
+
+    mainThread->effectiveTransactionDataIndexMap_.erase(pid);
+    mainThread->transactionDataLastWaitTime_.erase(pid);
+    mainThread->transactionDataLastLogTime_.erase(pid);
+}
+
+/**
+ * @tc.name: ProcessCommandForUniRenderTest004
+ * @tc.desc: skip on a late/duplicate transaction (curIndex <= lastIndex) rolls lastIndex back
+ *           to curIndex, forcing the next index into a new wait cycle (historical semantics)
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSMainThreadTest, ProcessCommandForUniRenderTest004, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    constexpr uint32_t pid = 23457;
+    mainThread->effectiveTransactionDataIndexMap_.erase(pid);
+    mainThread->transactionDataLastWaitTime_[pid] = 0;
+    mainThread->transactionDataLastLogTime_.erase(pid);
+    // index 1..5 already applied
+    mainThread->effectiveTransactionDataIndexMap_[pid].first = 5;
+
+    NodeId nodeId = 1;
+    std::weak_ptr<RSContext> context = {};
+    auto rsCanvasDrawingRenderNode = std::make_shared<RSCanvasDrawingRenderNode>(nodeId, context);
+    auto drawableNode = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsCanvasDrawingRenderNode);
+    drawableNode->SetNeedDraw(true);
+    mainThread->context_->nodeMap.RegisterRenderNode(rsCanvasDrawingRenderNode);
+
+    // late duplicate transaction 4 arrives: it enters the wait branch (existing semantics)
+    auto data = std::make_unique<RSTransactionData>();
+    ASSERT_NE(data, nullptr);
+    data->SetIndex(4);
+    mainThread->effectiveTransactionDataIndexMap_[pid].second.emplace_back(std::move(data));
+    uint64_t curTime = REFRESH_PERIOD;
+    mainThread->timestamp_ = curTime;
+    mainThread->ProcessCommandForUniRender();
+    ASSERT_EQ(mainThread->transactionDataLastWaitTime_[pid], curTime);
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].second.empty(), false);
+
+    // after the skip timeout the late transaction is consumed and lastIndex rolls back to 4
+    // (31 full frames: waitedFrames must be strictly greater than the 30-frame limit)
+    curTime += REFRESH_PERIOD * (SKIP_COMMAND_FREQ_LIMIT + 1);
+    mainThread->timestamp_ = curTime;
+    mainThread->ProcessCommandForUniRender();
+    ASSERT_EQ(mainThread->transactionDataLastWaitTime_[pid], 0);
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].first, 4); // rolled back to curIndex
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].second.empty(), true);
+
+    // index 6 no longer follows the rolled-back lastIndex (still waiting for 5): a new wait
+    // cycle starts instead of applying immediately
+    data = std::make_unique<RSTransactionData>();
+    ASSERT_NE(data, nullptr);
+    data->SetIndex(6);
+    mainThread->effectiveTransactionDataIndexMap_[pid].second.emplace_back(std::move(data));
+    curTime += REFRESH_PERIOD;
+    mainThread->timestamp_ = curTime;
+    mainThread->ProcessCommandForUniRender();
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].first, 4); // unchanged while waiting
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].second.empty(), false);
+    ASSERT_EQ(mainThread->transactionDataLastWaitTime_[pid], curTime);
+
+    mainThread->effectiveTransactionDataIndexMap_.erase(pid);
+    mainThread->transactionDataLastWaitTime_.erase(pid);
+    mainThread->transactionDataLastLogTime_.erase(pid);
+}
+
+/**
+ * @tc.name: ProcessCommandForUniRenderTest005
+ * @tc.desc: missing-index wait below the skip limit keeps waiting and requests next vsync for keep-alive
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSMainThreadTest, ProcessCommandForUniRenderTest005, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    constexpr uint32_t pid = 23458;
+    mainThread->effectiveTransactionDataIndexMap_.erase(pid);
+    mainThread->transactionDataLastWaitTime_[pid] = 0;
+    mainThread->transactionDataLastLogTime_.erase(pid);
+    mainThread->effectiveTransactionDataIndexMap_[pid].first = 0;
+
+    NodeId nodeId = 1;
+    std::weak_ptr<RSContext> context = {};
+    auto rsCanvasDrawingRenderNode = std::make_shared<RSCanvasDrawingRenderNode>(nodeId, context);
+    auto drawableNode = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsCanvasDrawingRenderNode);
+    drawableNode->SetNeedDraw(true);
+    mainThread->context_->nodeMap.RegisterRenderNode(rsCanvasDrawingRenderNode);
+
+    // hole at index 1: transaction 2 waits
+    auto data = std::make_unique<RSTransactionData>();
+    ASSERT_NE(data, nullptr);
+    data->SetIndex(2);
+    mainThread->effectiveTransactionDataIndexMap_[pid].second.emplace_back(std::move(data));
+    uint64_t curTime = REFRESH_PERIOD;
+    mainThread->timestamp_ = curTime;
+    mainThread->ProcessCommandForUniRender();
+    ASSERT_EQ(mainThread->transactionDataLastWaitTime_[pid], curTime);
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].second.empty(), false);
+
+    // wait for 16 frames (< skip limit 30): still waiting, pending kept, timer advances with vsync
+    curTime += REFRESH_PERIOD * 16;
+    mainThread->timestamp_ = curTime;
+    mainThread->ProcessCommandForUniRender();
+    ASSERT_EQ(mainThread->transactionDataLastWaitTime_[pid], REFRESH_PERIOD); // wait start unchanged
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].second.empty(), false);
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].first, 0); // lastIndex unchanged
+
+    // hole filled: transaction 1 arrives and both apply consecutively, timer cleared
+    data = std::make_unique<RSTransactionData>();
+    ASSERT_NE(data, nullptr);
+    data->SetIndex(1);
+    mainThread->effectiveTransactionDataIndexMap_[pid].second.emplace_back(std::move(data));
+    curTime += REFRESH_PERIOD;
+    mainThread->timestamp_ = curTime;
+    mainThread->ProcessCommandForUniRender();
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].first, 2);
+    ASSERT_EQ(mainThread->effectiveTransactionDataIndexMap_[pid].second.empty(), true);
+    ASSERT_EQ(mainThread->transactionDataLastWaitTime_[pid], 0);
+
+    mainThread->effectiveTransactionDataIndexMap_.erase(pid);
+    mainThread->transactionDataLastWaitTime_.erase(pid);
+    mainThread->transactionDataLastLogTime_.erase(pid);
+}
+
+#ifdef RES_SCHED_ENABLE
+/**
+ * @tc.name: SubScribeSystemAbilityUniRenderThread001
+ * @tc.desc: Test RSUniRenderThread::SubScribeSystemAbility keeps the listener after subscribing
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSMainThreadTest, SubScribeSystemAbilityUniRenderThread001, TestSize.Level1)
+{
+    // bounded-retry subscribe against the real samgr: a successful subscribe keeps the
+    // listener registered; exhausted retries would clear it (see RetrySamgrCall)
+    auto& uniRenderThread = RSUniRenderThread::Instance();
+    uniRenderThread.SubScribeSystemAbility();
+    EXPECT_NE(uniRenderThread.saStatusChangeListener_, nullptr);
+    // re-subscribing installs a fresh listener and still succeeds
+    uniRenderThread.SubScribeSystemAbility();
+    EXPECT_NE(uniRenderThread.saStatusChangeListener_, nullptr);
+}
+#endif
+
+/**
+ * @tc.name: RequestNextVsyncForCachedCommand001
+ * @tc.desc: RequestNextVsyncForCachedCommand appends the cache marker and requests vsync safely
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSMainThreadTest, RequestNextVsyncForCachedCommand001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    pid_t pid = 23460;
+    uint64_t curIndex = 1;
+    std::string transactionFlags = "";
+    // null agent: falls into the plain "UI" vsync request branch
+    auto origAgent = mainThread->rsVsyncManagerAgent_;
+    mainThread->rsVsyncManagerAgent_ = nullptr;
+    mainThread->RequestNextVsyncForCachedCommand(transactionFlags, pid, curIndex);
+    EXPECT_NE(transactionFlags.find("cache"), std::string::npos);
+    // non-null agent: exercises the dvsync check before requesting vsync
+    transactionFlags = "";
+    mainThread->rsVsyncManagerAgent_ = origAgent;
+    mainThread->RequestNextVsyncForCachedCommand(transactionFlags, pid, curIndex);
+    EXPECT_NE(transactionFlags.find("cache"), std::string::npos);
+}
+
+/**
+ * @tc.name: NeedConsumeDVSyncCommand001
+ * @tc.desc: NeedConsumeDVSyncCommand detects descending timestamps and reports the boundary index
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSMainThreadTest, NeedConsumeDVSyncCommand001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    // ascending timestamps: no dvsync boundary detected
+    {
+        std::vector<std::unique_ptr<RSTransactionData>> transactionVec;
+        auto data = std::make_unique<RSTransactionData>();
+        data->SetTimestamp(100);
+        data->SetIndex(1);
+        transactionVec.emplace_back(std::move(data));
+        data = std::make_unique<RSTransactionData>();
+        data->SetTimestamp(200);
+        data->SetIndex(2);
+        transactionVec.emplace_back(std::move(data));
+        uint32_t endIndex = 0;
+        EXPECT_FALSE(mainThread->NeedConsumeDVSyncCommand(endIndex, transactionVec));
+        EXPECT_EQ(endIndex, 0);
+    }
+    // descending timestamps: the boundary transaction index is reported and time is marked updated
+    {
+        std::vector<std::unique_ptr<RSTransactionData>> transactionVec;
+        auto data = std::make_unique<RSTransactionData>();
+        data->SetTimestamp(200);
+        data->SetIndex(1);
+        transactionVec.emplace_back(std::move(data));
+        data = std::make_unique<RSTransactionData>();
+        data->SetTimestamp(100);
+        data->SetIndex(2);
+        transactionVec.emplace_back(std::move(data));
+        uint32_t endIndex = 0;
+        EXPECT_TRUE(mainThread->NeedConsumeDVSyncCommand(endIndex, transactionVec));
+        EXPECT_EQ(endIndex, 2);
+    }
+}
+
+/**
  * @tc.name: IsWatermarkFlagChanged
  * @tc.desc: IsWatermarkFlagChanged test
  * @tc.type: FUNC
@@ -2453,12 +2782,12 @@ HWTEST_F(RSMainThreadTest, UniRender002, TestSize.Level1)
     bool isDirty = mainThread->isDirty_;
     bool isAccessibilityConfigChanged = mainThread->isAccessibilityConfigChanged_;
     bool isCachedSurfaceUpdated = mainThread->isCachedSurfaceUpdated_;
-    bool isHardwareEnabledBufferUpdated = mainThread->isHardwareEnabledBufferUpdated_;
+    auto hardwareBufferUpdatedScreens = mainThread->hardwareBufferUpdatedScreens_;
     mainThread->doDirectComposition_ = true;
     mainThread->isDirty_ = false;
     mainThread->isAccessibilityConfigChanged_ = false;
     mainThread->isCachedSurfaceUpdated_ = false;
-    mainThread->isHardwareEnabledBufferUpdated_ = true;
+    mainThread->hardwareBufferUpdatedScreens_.insert(0);
     rootNode->InitRenderParams();
     childDisplayNode->InitRenderParams();
     mainThread->UniRender(rootNode);
@@ -2470,7 +2799,7 @@ HWTEST_F(RSMainThreadTest, UniRender002, TestSize.Level1)
     mainThread->isDirty_ = isDirty;
     mainThread->isAccessibilityConfigChanged_ = isAccessibilityConfigChanged;
     mainThread->isCachedSurfaceUpdated_ = isCachedSurfaceUpdated;
-    mainThread->isHardwareEnabledBufferUpdated_ = isHardwareEnabledBufferUpdated;
+    mainThread->hardwareBufferUpdatedScreens_ = hardwareBufferUpdatedScreens;
 }
 
 /**
@@ -2498,13 +2827,13 @@ HWTEST_F(RSMainThreadTest, UniRender005, TestSize.Level2)
     bool isDirty = mainThread->isDirty_;
     bool isAccessibilityConfigChanged = mainThread->isAccessibilityConfigChanged_;
     bool isCachedSurfaceUpdated = mainThread->isCachedSurfaceUpdated_;
-    bool isHardwareEnabledBufferUpdated = mainThread->isHardwareEnabledBufferUpdated_;
+    auto hardwareBufferUpdatedScreens = mainThread->hardwareBufferUpdatedScreens_;
     bool needDrawFrame = mainThread->needDrawFrame_;
     mainThread->doDirectComposition_ = true;
     mainThread->isDirty_ = false;
     mainThread->isAccessibilityConfigChanged_ = false;
     mainThread->isCachedSurfaceUpdated_ = false;
-    mainThread->isHardwareEnabledBufferUpdated_ = true;
+    mainThread->hardwareBufferUpdatedScreens_.insert(0);
     mainThread->pendingSyncWindowCaptureTasks_.emplace_back(1, []() {});
     mainThread->UniRender(rootNode);
     EXPECT_TRUE(mainThread->needDrawFrame_);
@@ -2513,8 +2842,36 @@ HWTEST_F(RSMainThreadTest, UniRender005, TestSize.Level2)
     mainThread->isDirty_ = isDirty;
     mainThread->isAccessibilityConfigChanged_ = isAccessibilityConfigChanged;
     mainThread->isCachedSurfaceUpdated_ = isCachedSurfaceUpdated;
-    mainThread->isHardwareEnabledBufferUpdated_ = isHardwareEnabledBufferUpdated;
+    mainThread->hardwareBufferUpdatedScreens_ = hardwareBufferUpdatedScreens;
     mainThread->needDrawFrame_ = needDrawFrame;
+}
+
+/**
+ * @tc.name: UniRender006
+ * @tc.desc: UniRender consumes the color picker dirty flag and keeps the frame in the traversal path.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, UniRender006, TestSize.Level2)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSUniRenderEngine>();
+    mainThread->renderThreadParams_ = std::make_unique<RSRenderThreadParams>();
+    auto context = std::make_shared<RSContext>();
+    const std::shared_ptr<RSBaseRenderNode> rootNode = context->GetGlobalRootRenderNode();
+    auto rsContext = std::make_shared<RSContext>();
+    auto childDisplayNode = std::make_shared<RSScreenRenderNode>(1, 0, rsContext->weak_from_this());
+    rootNode->AddChild(childDisplayNode, 0);
+    rootNode->InitRenderParams();
+    childDisplayNode->InitRenderParams();
+
+    const bool savedColorPickerDirty = mainThread->isColorPickerDirty_;
+    mainThread->SetColorPickerDirty(true);
+    mainThread->UniRender(rootNode);
+    EXPECT_TRUE(mainThread->needDrawFrame_);
+    EXPECT_FALSE(mainThread->isColorPickerDirty_);
+    mainThread->isColorPickerDirty_ = savedColorPickerDirty;
 }
 
 /**
@@ -2584,7 +2941,7 @@ HWTEST_F(RSMainThreadTest, UniRender004, TestSize.Level1)
     mainThread->isDirty_ = false;
     mainThread->isAccessibilityConfigChanged_ = false;
     mainThread->isCachedSurfaceUpdated_ = false;
-    mainThread->isHardwareEnabledBufferUpdated_ = false;
+    mainThread->hardwareBufferUpdatedScreens_.clear();
     RSUniRenderThread& uniRenderThread = RSUniRenderThread::Instance();
     uniRenderThread.SetIsPostedReclaimMemoryTask(true);
     mainThread->UniRender(rootNode);
@@ -2852,7 +3209,6 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp005, TestSize.Le
     ASSERT_NE(mainThread, nullptr);
     const sptr<ConsumerSurface> consumer = new ConsumerSurface("test5");
     consumer->Init();
-    int32_t pid = 12345;
     int64_t desiredPresentTimestamp = 100000000;
     int64_t getDesiredPresentTimestamp = -1;
     uint32_t seqId = 1;
@@ -2862,6 +3218,8 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp005, TestSize.Le
     consumer->consumer_->bufferQueue_->bufferQueueCache_[seqId].desiredPresentTimestamp = desiredPresentTimestamp;
 
     uint64_t vsyncRsTimestamp = mainThread->vsyncRsTimestamp_.load(); // record
+    int32_t pid = 12345;
+    mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp - 1);
     mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp - 1);
     mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
     EXPECT_EQ(getDesiredPresentTimestamp, desiredPresentTimestamp);
@@ -2874,14 +3232,13 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp005, TestSize.Le
     mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
     EXPECT_EQ(getDesiredPresentTimestamp, 0);
 
-    mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp + 1000000000); // add 1s
+    mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp + 1000000000); // add 1+s
     mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
     EXPECT_EQ(getDesiredPresentTimestamp, 0);
 
     mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp + 1000000001); // add 1+s
     mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
     EXPECT_EQ(getDesiredPresentTimestamp, 0);
-
     mainThread->vsyncRsTimestamp_.store(vsyncRsTimestamp); // reset
 }
 
@@ -2925,7 +3282,6 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp007, TestSize.Le
     const sptr<ConsumerSurface> consumer = new ConsumerSurface("test7");
     consumer->Init();
     uint32_t seqId = 1;
-    int32_t pid = 12345;
     int64_t desiredPresentTimestamp = 999999999; // 0.999ms
     consumer->consumer_->bufferQueue_->dirtyList_.clear();
     consumer->consumer_->bufferQueue_->dirtyList_.push_back(seqId);
@@ -2933,6 +3289,8 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp007, TestSize.Le
     consumer->consumer_->bufferQueue_->bufferQueueCache_[seqId].desiredPresentTimestamp = desiredPresentTimestamp;
 
     int64_t getDesiredPresentTimestamp = -1;
+    uint64_t vsyncRsTimestamp = mainThread->vsyncRsTimestamp_.load(); // record
+    int32_t pid = 12345;
 
     mainThread->vsyncRsTimestamp_.store(desiredPresentTimestamp / 2);
     mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
@@ -2941,6 +3299,38 @@ HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp007, TestSize.Le
     desiredPresentTimestamp = 1100000000; // 1.1ms
     consumer->consumer_->bufferQueue_->bufferQueueCache_[seqId].desiredPresentTimestamp = desiredPresentTimestamp;
     mainThread->vsyncRsTimestamp_.store(0);
+    mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
+    EXPECT_EQ(getDesiredPresentTimestamp, 0);
+    mainThread->vsyncRsTimestamp_.store(vsyncRsTimestamp); // reset
+}
+
+/**
+ * @tc.name: GetFrontBufferDesiredPresentTimeStamp008
+ * @tc.desc: test GetFrontBufferDesiredPresentTimeStamp
+ * @tc.type: FUNC
+ * @tc.require: issueIAKQC3
+ */
+HWTEST_F(RSMainThreadTest, GetFrontBufferDesiredPresentTimeStamp008, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    const sptr<ConsumerSurface> consumer = new ConsumerSurface("test7");
+    consumer->Init();
+    uint32_t seqId = 1;
+    int64_t desiredPresentTimestamp = 999999999; // 0.999ms
+    consumer->consumer_->bufferQueue_->dirtyList_.clear();
+    consumer->consumer_->bufferQueue_->dirtyList_.push_back(seqId);
+    consumer->consumer_->bufferQueue_->bufferQueueCache_[seqId].isAutoTimestamp = false;
+    consumer->consumer_->bufferQueue_->bufferQueueCache_[seqId].desiredPresentTimestamp = desiredPresentTimestamp;
+
+    int64_t getDesiredPresentTimestamp = -1;
+    uint64_t vsyncRsTimestamp = mainThread->vsyncRsTimestamp_.load(); // record
+    int32_t pid = 12345;
+
+    mainThread->vsyncRsTimestamp_.store(INT64_MAX);
+    mainThread->GetFrontBufferDesiredPresentTimeStamp(consumer, getDesiredPresentTimestamp, pid);
+    EXPECT_EQ(getDesiredPresentTimestamp, 0);
+    mainThread->vsyncRsTimestamp_.store(vsyncRsTimestamp); // reset
 }
 
 /**
@@ -3865,6 +4255,66 @@ HWTEST_F(RSMainThreadTest, CollectInfoForHardwareComposer004, TestSize.Level1)
     mainThread->pendingSyncWindowCaptureTasks_.clear();
     mainThread->isUniRender_ = isUniRender;
     mainThread->doDirectComposition_ = doDirectComposition;
+}
+
+/**
+ * @tc.name: CollectInfoForHardwareComposerSwing001
+ * @tc.desc: Test CollectInfoForHardwareComposer in glasses-free 3D mode with swing control
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, CollectInfoForHardwareComposerSwing001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    bool isUniRender = mainThread->isUniRender_;
+    UIMode3D savedMode = mainThread->GetUIMode3D();
+ 
+    auto& swingControl = RSDisplayEffectSwingControl::Get();
+    auto savedInterface = swingControl.swingControlInterface_;
+    auto swingMock = std::make_shared<Mock::RSDisplayEffectSwingControlInterfaceMock>();
+    swingControl.swingControlInterface_ = swingMock.get();
+    EXPECT_CALL(*swingMock, IsSwingRegistered(_)).WillRepeatedly(Return(true));
+ 
+    // covers RSDisplayEffectSwingControl Init in MODE_GLASSESFREE_3D
+    mainThread->isUniRender_ = false;
+    mainThread->SetUIMode3D(UIMode3D::MODE_GLASSESFREE_3D);
+    mainThread->CollectInfoForHardwareComposer();
+ 
+    swingControl.swingControlInterface_ = savedInterface;
+    mainThread->SetUIMode3D(savedMode);
+    mainThread->isUniRender_ = isUniRender;
+    ASSERT_TRUE(true);
+}
+ 
+/**
+ * @tc.name: CollectInfoForHardwareComposerSwing002
+ * @tc.desc: Test CollectInfoForHardwareComposer screen nodes SetSwingEnabled path when uni render enabled
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, CollectInfoForHardwareComposerSwing002, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    bool isUniRender = mainThread->isUniRender_;
+    UIMode3D savedMode = mainThread->GetUIMode3D();
+ 
+    auto& swingControl = RSDisplayEffectSwingControl::Get();
+    auto savedInterface = swingControl.swingControlInterface_;
+    auto swingMock = std::make_shared<Mock::RSDisplayEffectSwingControlInterfaceMock>();
+    swingControl.swingControlInterface_ = swingMock.get();
+    EXPECT_CALL(*swingMock, IsSwingRegistered(_)).WillRepeatedly(Return(true));
+ 
+    // covers screen nodes SetSwingEnabled path when uni render is enabled
+    mainThread->isUniRender_ = true;
+    mainThread->SetUIMode3D(UIMode3D::MODE_GLASSESFREE_3D);
+    mainThread->CollectInfoForHardwareComposer();
+ 
+    swingControl.swingControlInterface_ = savedInterface;
+    mainThread->SetUIMode3D(savedMode);
+    mainThread->isUniRender_ = isUniRender;
+    ASSERT_TRUE(true);
 }
 
 /**
@@ -6592,12 +7042,12 @@ HWTEST_F(RSMainThreadTest, GetForceCommitReasonTest, TestSize.Level1)
 {
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
-    mainThread->isHardwareEnabledBufferUpdated_ = false;
+    mainThread->hardwareBufferUpdatedScreens_.clear();
     mainThread->forceUpdateUniRenderFlag_ = false;
     EXPECT_EQ(mainThread->GetForceCommitReason(), 0);
     uint32_t forceCommitReason = 0;
     forceCommitReason |= ForceCommitReason::FORCED_BY_HWC_UPDATE;
-    mainThread->isHardwareEnabledBufferUpdated_ = true;
+    mainThread->hardwareBufferUpdatedScreens_.insert(0);
     EXPECT_EQ(mainThread->GetForceCommitReason(), forceCommitReason);
     mainThread->forceUpdateUniRenderFlag_ = true;
     forceCommitReason |= ForceCommitReason::FORCED_BY_UNI_RENDER_FLAG;
@@ -7819,6 +8269,48 @@ HWTEST_F(RSMainThreadTest, CheckWindowCapTasks009, TestSize.Level1)
 }
 
 /**
+ * @tc.name: CheckWindowCapTasks010
+ * @tc.desc: Test CheckWindowCapTasks when node was destroyed and re-registered with same NodeId but
+ *           different type (not an RSSurfaceRenderNode), task should fall back to windowCapTasks_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, CheckWindowCapTasks010, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    ASSERT_NE(mainThread->context_, nullptr);
+
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    NodeId nodeId = surfaceNode->GetId();
+    pid_t pid = ExtractPid(nodeId);
+    surfaceNode.reset();
+
+    auto canvasNode = std::make_shared<RSCanvasRenderNode>(nodeId);
+    ASSERT_NE(canvasNode, nullptr);
+    mainThread->context_->nodeMap.renderNodeMap_[pid][nodeId] = canvasNode;
+
+    mainThread->pendingWindowCapTasks_.clear();
+    mainThread->windowCapTasks_ = std::queue<std::tuple<NodeId, std::function<void()>>>();
+
+    bool taskExecuted = false;
+    std::function<void()> task = [&taskExecuted]() { taskExecuted = true; };
+    uint64_t startTime = mainThread->context_->GetSyncCaptureHelper().GetCurrentSteadyTimeMs();
+
+    mainThread->pendingWindowCapTasks_.emplace_back(nodeId, task, startTime, 0, false);
+
+    mainThread->CheckWindowCapTasks();
+
+    ASSERT_EQ(mainThread->windowCapTasks_.size(), 1u);
+    ASSERT_TRUE(mainThread->pendingWindowCapTasks_.empty());
+    EXPECT_FALSE(taskExecuted);
+    mainThread->pendingWindowCapTasks_.clear();
+    mainThread->windowCapTasks_ = std::queue<std::tuple<NodeId, std::function<void()>>>();
+    mainThread->context_->nodeMap.renderNodeMap_[pid].clear();
+}
+
+/**
  * @tc.name: UniRender_WindowCapPendingBlocksDirectComposition
  * @tc.desc: Test pendingWindowCapTasks_ blocks willGoDirectComposition
  * @tc.type: FUNC
@@ -8375,8 +8867,8 @@ HWTEST_F(RSMainThreadTest, GetProtectiveSolidNodes002, TestSize.Level1)
     ASSERT_NE(mainThread, nullptr);
 
     auto rsContext = std::make_shared<RSContext>();
-    auto node1 = std::make_shared<RSProtectiveSolidRenderNode>(100, rsContext);
-    auto node2 = std::make_shared<RSProtectiveSolidRenderNode>(200, rsContext);
+    auto node1 = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{100}, rsContext);
+    auto node2 = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{200}, rsContext);
 
     mainThread->protectiveSolidNodes_.clear();
     mainThread->protectiveSolidNodes_.emplace_back(node1);
@@ -8418,7 +8910,7 @@ HWTEST_F(RSMainThreadTest, GetProtectiveSolidDrawables002, TestSize.Level1)
     ASSERT_NE(mainThread, nullptr);
 
     auto rsContext = std::make_shared<RSContext>();
-    auto node = std::make_shared<RSProtectiveSolidRenderNode>(100, rsContext);
+    auto node = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{100}, rsContext);
     auto drawable = node->GetRenderDrawable();
 
     mainThread->protectiveSolidDrawables_.clear();
@@ -9229,6 +9721,41 @@ HWTEST_F(RSMainThreadTest, GetAllLayerAndTunnelLayerCount_MixedNodes_Accumulates
     EXPECT_EQ(tunnelCount, 1u);
 }
 
+namespace {
+/**
+ * Restores the main thread handler, the VSync receiver and the color picker dirty flag when a
+ * fatal assertion aborts a color picker test body, so later cases do not inherit a replaced
+ * handler, receiver or color picker refresh state.
+ */
+class ScopedColorPickerMainThreadGuard {
+public:
+    explicit ScopedColorPickerMainThreadGuard(const std::shared_ptr<AppExecFwk::EventHandler>& handler)
+        : mainThread_(*RSMainThread::Instance()),
+          savedHandler_(mainThread_.handler_),
+          savedReceiver_(mainThread_.receiver_),
+          savedColorPickerDirty_(mainThread_.isColorPickerDirty_)
+    {
+        mainThread_.handler_ = handler;
+    }
+
+    ~ScopedColorPickerMainThreadGuard()
+    {
+        mainThread_.receiver_ = savedReceiver_;
+        mainThread_.SetColorPickerDirty(savedColorPickerDirty_);
+        mainThread_.handler_ = savedHandler_;
+    }
+
+    ScopedColorPickerMainThreadGuard(const ScopedColorPickerMainThreadGuard&) = delete;
+    ScopedColorPickerMainThreadGuard& operator=(const ScopedColorPickerMainThreadGuard&) = delete;
+
+private:
+    RSMainThread& mainThread_;
+    std::shared_ptr<AppExecFwk::EventHandler> savedHandler_;
+    std::shared_ptr<VSyncReceiver> savedReceiver_;
+    bool savedColorPickerDirty_ = false;
+};
+} // namespace
+
 /**
  * @tc.name: ColorPickerNoticedNodeDirtyCallback001
  * @tc.desc: Test ColorPickerNoticedNodeDirtyCallback when node does not exist in nodeMap.
@@ -9243,20 +9770,21 @@ HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback001, TestSize.Leve
     ASSERT_NE(mainThread, nullptr);
 
     auto runner = AppExecFwk::EventRunner::Create("ColorPickerNodeNotExist");
-    mainThread->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    auto handler = std::make_shared<AppExecFwk::EventHandler>(runner);
     runner->Run();
+    ScopedColorPickerMainThreadGuard mainThreadGuard(handler);
 
     mainThread->SetDirtyFlag(false);
     mainThread->SetForceUpdateUniRenderFlag(false);
+    mainThread->SetColorPickerDirty(false);
 
     constexpr uint64_t nonExistentNodeId = 88888888;
     mainThread->ColorPickerNoticedNodeDirtyCallback(nonExistentNodeId);
-    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_HANDLER_TIME / 1000));
+    ASSERT_TRUE(mainThread->PostSyncTask([]() {}));
 
     EXPECT_FALSE(mainThread->GetDirtyFlag());
+    EXPECT_FALSE(mainThread->isColorPickerDirty_);
     EXPECT_FALSE(mainThread->forceUpdateUniRenderFlag_);
-
-    mainThread->handler_ = nullptr;
 }
 
 /**
@@ -9265,6 +9793,8 @@ HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback001, TestSize.Leve
  *           requested. Covers the true branch of "if (node)" and the true branch of
  *           "if (!IsRequestedNextVSync())". With receiver_ == nullptr,
  *           IsRequestedNextVSync() returns false, so RequestNextVSync() is called (no-op).
+ *           The callback no longer raises the global force-update flag, refresh is driven by
+ *           the dirty display recorded for the node's logical display.
  * @tc.type: FUNC
  */
 HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback002, TestSize.Level1)
@@ -9273,8 +9803,9 @@ HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback002, TestSize.Leve
     ASSERT_NE(mainThread, nullptr);
 
     auto runner = AppExecFwk::EventRunner::Create("ColorPickerNodeExistVSyncNotReq");
-    mainThread->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    auto handler = std::make_shared<AppExecFwk::EventHandler>(runner);
     runner->Run();
+    ScopedColorPickerMainThreadGuard mainThreadGuard(handler);
 
     auto node = std::make_shared<RSSurfaceRenderNode>(GenerateUniqueNodeIdForRS(), mainThread->context_);
     ASSERT_NE(node, nullptr);
@@ -9282,15 +9813,15 @@ HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback002, TestSize.Leve
 
     mainThread->SetDirtyFlag(false);
     mainThread->SetForceUpdateUniRenderFlag(false);
+    mainThread->SetColorPickerDirty(false);
 
     mainThread->ColorPickerNoticedNodeDirtyCallback(node->GetId());
-    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_HANDLER_TIME / 1000));
+    ASSERT_TRUE(mainThread->PostSyncTask([]() {}));
 
-    EXPECT_TRUE(mainThread->GetDirtyFlag());
-    EXPECT_TRUE(mainThread->forceUpdateUniRenderFlag_);
+    EXPECT_FALSE(mainThread->GetDirtyFlag());
+    EXPECT_TRUE(mainThread->isColorPickerDirty_);
+    EXPECT_FALSE(mainThread->forceUpdateUniRenderFlag_);
     EXPECT_EQ(node->GetDirtyStatus(), RSRenderNode::NodeDirty::DIRTY);
-
-    mainThread->handler_ = nullptr;
 }
 
 /**
@@ -9299,8 +9830,7 @@ HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback002, TestSize.Leve
  *           requested. Covers the true branch of "if (node)" and the false branch of
  *           "if (!IsRequestedNextVSync())". A VSyncReceiver with init_=true and
  *           RNVFlag_=true makes IsRequestedNextVSync() return true, so RequestNextVSync()
- *           is skipped while SetDirtyFlag / SetForceUpdateUniRenderFlag / node->SetDirty
- *           still execute.
+ *           is skipped while SetDirtyFlag / node->SetDirty still execute.
  * @tc.type: FUNC
  */
 HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback003, TestSize.Level1)
@@ -9309,8 +9839,9 @@ HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback003, TestSize.Leve
     ASSERT_NE(mainThread, nullptr);
 
     auto runner = AppExecFwk::EventRunner::Create("ColorPickerNodeExistVSyncReq");
-    mainThread->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    auto handler = std::make_shared<AppExecFwk::EventHandler>(runner);
     runner->Run();
+    ScopedColorPickerMainThreadGuard mainThreadGuard(handler);
 
     auto receiver = std::make_shared<VSyncReceiver>(nullptr, nullptr, nullptr, "ColorPickerTestReceiver");
     receiver->init_ = true;
@@ -9323,17 +9854,55 @@ HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback003, TestSize.Leve
 
     mainThread->SetDirtyFlag(false);
     mainThread->SetForceUpdateUniRenderFlag(false);
+    mainThread->SetColorPickerDirty(false);
 
     mainThread->ColorPickerNoticedNodeDirtyCallback(node->GetId());
-    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_HANDLER_TIME / 1000));
+    ASSERT_TRUE(mainThread->PostSyncTask([]() {}));
 
-    EXPECT_TRUE(mainThread->GetDirtyFlag());
-    EXPECT_TRUE(mainThread->forceUpdateUniRenderFlag_);
+    EXPECT_FALSE(mainThread->GetDirtyFlag());
+    EXPECT_TRUE(mainThread->isColorPickerDirty_);
+    EXPECT_FALSE(mainThread->forceUpdateUniRenderFlag_);
     EXPECT_EQ(node->GetDirtyStatus(), RSRenderNode::NodeDirty::DIRTY);
     EXPECT_TRUE(mainThread->IsRequestedNextVSync());
+}
 
-    mainThread->receiver_ = nullptr;
-    mainThread->handler_ = nullptr;
+/**
+ * @tc.name: ColorPickerNoticedNodeDirtyCallback004
+ * @tc.desc: Test ColorPickerNoticedNodeDirtyCallback marks the node's logical display as dirty instead of
+ *           raising the global force-update flag, so other screens are not forced to refresh.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, ColorPickerNoticedNodeDirtyCallback004, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+
+    auto runner = AppExecFwk::EventRunner::Create("ColorPickerDirtyDisplay");
+    auto handler = std::make_shared<AppExecFwk::EventHandler>(runner);
+    runner->Run();
+    ScopedColorPickerMainThreadGuard mainThreadGuard(handler);
+
+    constexpr NodeId LOGICAL_DISPLAY_NODE_ID = 1001;
+    auto node = std::make_shared<RSSurfaceRenderNode>(GenerateUniqueNodeIdForRS(), mainThread->context_);
+    ASSERT_NE(node, nullptr);
+    mainThread->context_->GetMutableNodeMap().RegisterRenderNode(node);
+    node->SetIsOnTheTree(true, node->GetId(), node->GetId(), INVALID_NODEID, INVALID_NODEID,
+        LOGICAL_DISPLAY_NODE_ID);
+
+    mainThread->SetDirtyFlag(false);
+    mainThread->SetForceUpdateUniRenderFlag(false);
+    mainThread->SetColorPickerDirty(false);
+    mainThread->context_->GetAndClearDirtyDisplayNodes();
+
+    mainThread->ColorPickerNoticedNodeDirtyCallback(node->GetId());
+    ASSERT_TRUE(mainThread->PostSyncTask([]() {}));
+
+    EXPECT_FALSE(mainThread->GetDirtyFlag());
+    EXPECT_TRUE(mainThread->isColorPickerDirty_);
+    EXPECT_FALSE(mainThread->forceUpdateUniRenderFlag_);
+    EXPECT_EQ(node->GetDirtyStatus(), RSRenderNode::NodeDirty::DIRTY);
+    auto dirtyDisplayNodes = mainThread->context_->GetAndClearDirtyDisplayNodes();
+    EXPECT_NE(dirtyDisplayNodes.find(LOGICAL_DISPLAY_NODE_ID), dirtyDisplayNodes.end());
 }
 
 /**
@@ -10273,6 +10842,121 @@ HWTEST_F(RSMainThreadTest, CheckCmdOverThreshold_Combined006, TestSize.Level1)
     EXPECT_TRUE(mainThread->lastCommandReportTimeMap_.count(TEST_PID_2) > 0);
 }
 
+static void ResetMainThreadForceAllDisplayDirtyInputs(RSMainThread* mainThread)
+{
+    mainThread->isForceRefresh_ = false;
+    mainThread->forceUpdateUniRenderFlag_ = false;
+    mainThread->screenPowerOnChanged_.store(false);
+    mainThread->isAccessibilityConfigChanged_ = false;
+    mainThread->isCachedSurfaceUpdated_ = false;
+    mainThread->pendingNonSystemUiCaptureTasks_.clear();
+    mainThread->nonSystemUiCaptureTasks_ = {};
+    mainThread->pendingSystemUiCaptureTasks_.clear();
+    mainThread->systemUiCaptureTasks_ = {};
+    mainThread->pendingSyncWindowCaptureTasks_.clear();
+    mainThread->syncWindowCaptureTasks_ = {};
+    mainThread->pendingWindowCapTasks_.clear();
+    mainThread->windowCapTasks_ = {};
+}
+
+/**
+ * @tc.name: CheckForceAllDisplayDirty001
+ * @tc.desc: Test CheckForceAllDisplayDirty returns true when any single force condition is set
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, CheckForceAllDisplayDirty001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    ResetMainThreadForceAllDisplayDirtyInputs(mainThread);
+
+    EXPECT_FALSE(mainThread->CheckForceAllDisplayDirty());
+}
+
+/**
+ * @tc.name: CheckForceAllDisplayDirty002
+ * @tc.desc: Test CheckForceAllDisplayDirty with the public setters of the force conditions
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, CheckForceAllDisplayDirty002, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+
+    ResetMainThreadForceAllDisplayDirtyInputs(mainThread);
+    mainThread->isForceRefresh_ = true;
+    EXPECT_TRUE(mainThread->CheckForceAllDisplayDirty());
+
+    ResetMainThreadForceAllDisplayDirtyInputs(mainThread);
+    mainThread->forceUpdateUniRenderFlag_ = true;
+    EXPECT_TRUE(mainThread->CheckForceAllDisplayDirty());
+
+    ResetMainThreadForceAllDisplayDirtyInputs(mainThread);
+    mainThread->screenPowerOnChanged_.store(true);
+    EXPECT_TRUE(mainThread->CheckForceAllDisplayDirty());
+
+    ResetMainThreadForceAllDisplayDirtyInputs(mainThread);
+    mainThread->isAccessibilityConfigChanged_ = true;
+    EXPECT_TRUE(mainThread->CheckForceAllDisplayDirty());
+
+    ResetMainThreadForceAllDisplayDirtyInputs(mainThread);
+    mainThread->isCachedSurfaceUpdated_ = true;
+    EXPECT_TRUE(mainThread->CheckForceAllDisplayDirty());
+
+    ResetMainThreadForceAllDisplayDirtyInputs(mainThread);
+}
+
+/**
+ * @tc.name: CheckForceAllDisplayDirty003
+ * @tc.desc: Each pending capture task container alone forces all displays to be prepared.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, CheckForceAllDisplayDirty003, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    constexpr NodeId nodeId{6001};
+    auto task = std::make_tuple(nodeId, std::function<void()>([]() {}));
+
+    ResetMainThreadForceAllDisplayDirtyInputs(mainThread);
+    mainThread->pendingNonSystemUiCaptureTasks_.emplace_back(task);
+    EXPECT_TRUE(mainThread->CheckForceAllDisplayDirty());
+
+    ResetMainThreadForceAllDisplayDirtyInputs(mainThread);
+    mainThread->nonSystemUiCaptureTasks_.emplace(task);
+    EXPECT_TRUE(mainThread->CheckForceAllDisplayDirty());
+
+    ResetMainThreadForceAllDisplayDirtyInputs(mainThread);
+    mainThread->pendingSystemUiCaptureTasks_.emplace_back(task);
+    EXPECT_TRUE(mainThread->CheckForceAllDisplayDirty());
+
+    ResetMainThreadForceAllDisplayDirtyInputs(mainThread);
+    mainThread->systemUiCaptureTasks_.emplace(task);
+    EXPECT_TRUE(mainThread->CheckForceAllDisplayDirty());
+
+    ResetMainThreadForceAllDisplayDirtyInputs(mainThread);
+    mainThread->pendingSyncWindowCaptureTasks_.emplace_back(task);
+    EXPECT_TRUE(mainThread->CheckForceAllDisplayDirty());
+
+    ResetMainThreadForceAllDisplayDirtyInputs(mainThread);
+    mainThread->syncWindowCaptureTasks_.emplace(task);
+    EXPECT_TRUE(mainThread->CheckForceAllDisplayDirty());
+
+    ResetMainThreadForceAllDisplayDirtyInputs(mainThread);
+    mainThread->pendingWindowCapTasks_.emplace_back(
+        std::make_tuple(nodeId, std::function<void()>([]() {}), uint64_t{0}, uint64_t{0}, false));
+    EXPECT_TRUE(mainThread->CheckForceAllDisplayDirty());
+
+    ResetMainThreadForceAllDisplayDirtyInputs(mainThread);
+    mainThread->windowCapTasks_.emplace(task);
+    EXPECT_TRUE(mainThread->CheckForceAllDisplayDirty());
+
+    ResetMainThreadForceAllDisplayDirtyInputs(mainThread);
+}
+
 /**
  * @tc.name: CleanResourcesReportTimeMap001
  * @tc.desc: Test CleanResources erases per-pid entries in report time maps
@@ -10302,5 +10986,813 @@ HWTEST_F(RSMainThreadTest, CleanResourcesReportTimeMap001, TestSize.Level1)
     mainThread->lastDrawOpReportTimeMap_.clear();
     mainThread->lastCommandReportTimeMap_.clear();
 }
+
+/**
+ * @tc.name: SetAdapterLtpoConfig_NullAndNotNull
+ * @tc.desc: Test SetAdapterLtpoConfig with hgmRenderContext_ null and not null
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, SetAdapterLtpoConfig_NullAndNotNull, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+
+    auto savedHgmRenderContext = mainThread->hgmRenderContext_;
+    std::unordered_map<std::string, std::string> config = {
+        { "key1", "value1" }, { "key2", "value2" }
+    };
+
+    // Branch 1: hgmRenderContext_ != nullptr, SetAdapterLtpoConfig should be called
+    mainThread->hgmRenderContext_ = std::make_shared<HgmRenderContext>(nullptr);
+    mainThread->SetAdapterLtpoConfig(config);
+    EXPECT_NE(mainThread->hgmRenderContext_, nullptr);
+
+    // Branch 2: hgmRenderContext_ == nullptr, should not crash (guard check)
+    mainThread->hgmRenderContext_ = nullptr;
+    mainThread->SetAdapterLtpoConfig(config);
+
+    mainThread->hgmRenderContext_ = savedHgmRenderContext;
+}
+/**
+ * @tc.name: UpdateWillGoDirectCompositionFlag001
+ * @tc.desc: no web command keeps delegateModeSupport true and the collect flag off
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, UpdateWillGoDirectCompositionFlag001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    mainThread->isWebCommandOnly_ = false;
+    mainThread->doDirectComposition_ = true;
+    mainThread->GetContext().SetOnlyDelegateModeSetBufferCmdFlag(false);
+    bool willGoDirectComposition = true;
+    bool delegateModeSupport = false;
+    mainThread->UpdateWillGoDirectCompositionFlag(willGoDirectComposition, delegateModeSupport);
+    EXPECT_TRUE(delegateModeSupport);
+    EXPECT_TRUE(willGoDirectComposition);
+    EXPECT_FALSE(RsDelegateCompositeCallbackManager::GetInstance().needCollectHwcNodesInfoFlag_);
+}
+
+/**
+ * @tc.name: UpdateWillGoDirectCompositionFlag002
+ * @tc.desc: web setBuffer only commands keep direct composition and turn the collect flag off
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, UpdateWillGoDirectCompositionFlag002, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    mainThread->isWebCommandOnly_ = true;
+    mainThread->doDirectComposition_ = true;
+    mainThread->GetContext().SetOnlyDelegateModeSetBufferCmdFlag(true);
+    bool willGoDirectComposition = true;
+    bool delegateModeSupport = false;
+    mainThread->UpdateWillGoDirectCompositionFlag(willGoDirectComposition, delegateModeSupport);
+    EXPECT_TRUE(delegateModeSupport);
+    EXPECT_TRUE(willGoDirectComposition);
+    // doDirectComposition true && willGo true && isWebCommandOnly true -> flag stays false
+    EXPECT_FALSE(RsDelegateCompositeCallbackManager::GetInstance().needCollectHwcNodesInfoFlag_);
+    mainThread->isWebCommandOnly_ = false;
+    mainThread->GetContext().SetOnlyDelegateModeSetBufferCmdFlag(false);
+}
+
+/**
+ * @tc.name: UpdateWillGoDirectCompositionFlag003
+ * @tc.desc: non setBuffer web commands block direct composition and arm the hardware composer collect flag
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, UpdateWillGoDirectCompositionFlag003, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    mainThread->isWebCommandOnly_ = true;
+    mainThread->doDirectComposition_ = true;
+    mainThread->GetContext().SetOnlyDelegateModeSetBufferCmdFlag(false);
+    bool willGoDirectComposition = true;
+    bool delegateModeSupport = true;
+    mainThread->UpdateWillGoDirectCompositionFlag(willGoDirectComposition, delegateModeSupport);
+    EXPECT_FALSE(delegateModeSupport);
+    EXPECT_FALSE(willGoDirectComposition);
+    // doDirectComposition true && willGo false && isWebCommandOnly true -> collect flag armed
+    EXPECT_TRUE(RsDelegateCompositeCallbackManager::GetInstance().needCollectHwcNodesInfoFlag_);
+    mainThread->isWebCommandOnly_ = false;
+}
+
+/**
+ * @tc.name: UpdateWillGoDirectCompositionFlag004
+ * @tc.desc: the collect flag is not armed when doDirectComposition is already off
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, UpdateWillGoDirectCompositionFlag004, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    mainThread->isWebCommandOnly_ = true;
+    mainThread->doDirectComposition_ = false;
+    mainThread->GetContext().SetOnlyDelegateModeSetBufferCmdFlag(false);
+    bool willGoDirectComposition = true;
+    bool delegateModeSupport = true;
+    mainThread->UpdateWillGoDirectCompositionFlag(willGoDirectComposition, delegateModeSupport);
+    EXPECT_FALSE(delegateModeSupport);
+    EXPECT_FALSE(willGoDirectComposition);
+    EXPECT_FALSE(RsDelegateCompositeCallbackManager::GetInstance().needCollectHwcNodesInfoFlag_);
+    mainThread->isWebCommandOnly_ = false;
+}
+
+/**
+ * @tc.name: UpdateDirectCompositionFlag001
+ * @tc.desc: without commands doDirectComposition stays untouched while the flag resets
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, UpdateDirectCompositionFlag001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto context = std::make_shared<RSContext>();
+    std::queue<std::unique_ptr<RSCommand>> queue;
+    bool isSetBufferCmdOnly = true;
+    bool doDirectCompositionSupportByCmd = true;
+    RsDelegateCompositeCallbackManager::GetInstance().ProcessEachCommandQueue(
+        queue, *context, isSetBufferCmdOnly, doDirectCompositionSupportByCmd);
+
+    mainThread->isWebCommandOnly_ = true;
+    mainThread->doDirectComposition_ = false;
+    mainThread->UpdateDirectCompositionFlagForDelegateMode();
+    EXPECT_FALSE(mainThread->isWebCommandOnly_);
+    EXPECT_FALSE(mainThread->doDirectComposition_);
+
+    mainThread->doDirectComposition_ = true;
+    mainThread->UpdateDirectCompositionFlagForDelegateMode();
+    EXPECT_TRUE(mainThread->doDirectComposition_);
+    mainThread->doDirectComposition_ = false;
+}
+
+/**
+ * @tc.name: UpdateDirectCompositionFlag002
+ * @tc.desc: setBuffer only commands keep doDirectComposition when it was enabled
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, UpdateDirectCompositionFlag002, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto context = std::make_shared<RSContext>();
+    std::queue<std::unique_ptr<RSCommand>> queue;
+    std::vector<RSTransactionConfig> emptyConfigs;
+    queue.push(std::make_unique<TransactionBufferCommand>(emptyConfigs, static_cast<NodeId>(960001)));
+    bool isSetBufferCmdOnly = true;
+    bool doDirectCompositionSupportByCmd = true;
+    RsDelegateCompositeCallbackManager::GetInstance().ProcessEachCommandQueue(
+        queue, *context, isSetBufferCmdOnly, doDirectCompositionSupportByCmd);
+    EXPECT_TRUE(isSetBufferCmdOnly);
+
+    mainThread->doDirectComposition_ = true;
+    RsDelegateCompositeCallbackManager::GetInstance().doDirectCompositionSupportByCmd_ =
+        doDirectCompositionSupportByCmd;
+    mainThread->UpdateDirectCompositionFlagForDelegateMode();
+    EXPECT_TRUE(mainThread->isWebCommandOnly_);
+    EXPECT_TRUE(mainThread->doDirectComposition_);
+    mainThread->isWebCommandOnly_ = false;
+    mainThread->doDirectComposition_ = false;
+}
+
+/**
+ * @tc.name: UpdateDirectCompositionFlag003
+ * @tc.desc: non setBuffer commands disable doDirectComposition when it was enabled
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, UpdateDirectCompositionFlag003, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto context = std::make_shared<RSContext>();
+    std::queue<std::unique_ptr<RSCommand>> queue;
+    std::vector<RSTransactionConfig> emptyConfigs;
+    queue.push(std::make_unique<TransactionBufferCommand>(emptyConfigs, static_cast<NodeId>(960002)));
+    queue.push(std::make_unique<RSSurfaceNodeSetSnapshotSkipLayer>(static_cast<NodeId>(960002), false));
+    bool isSetBufferCmdOnly = true;
+    bool doDirectCompositionSupportByCmd = true;
+    RsDelegateCompositeCallbackManager::GetInstance().ProcessEachCommandQueue(
+        queue, *context, isSetBufferCmdOnly, doDirectCompositionSupportByCmd);
+    EXPECT_FALSE(isSetBufferCmdOnly);
+
+    mainThread->doDirectComposition_ = true;
+    mainThread->UpdateDirectCompositionFlagForDelegateMode();
+    EXPECT_TRUE(mainThread->isWebCommandOnly_);
+    EXPECT_FALSE(mainThread->doDirectComposition_);
+    mainThread->isWebCommandOnly_ = false;
+}
+
+/**
+ * @tc.name: DoDirectCompositionForDelegateMode001
+ * @tc.desc: unset hardware composer support optional leaves doDirectComposition untouched
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, DoDirectCompositionForDelegateMode001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    mainThread->doDirectComposition_ = false;
+    std::shared_ptr<RSBaseRenderNode> rootNode = nullptr;
+    mainThread->DoDirectCompositionForDelegateModeIfNeed(rootNode);
+    EXPECT_FALSE(mainThread->doDirectComposition_);
+
+    mainThread->doDirectComposition_ = true;
+    mainThread->DoDirectCompositionForDelegateModeIfNeed(rootNode);
+    // early return on nullopt: the flag stays untouched
+    EXPECT_TRUE(mainThread->doDirectComposition_);
+    mainThread->doDirectComposition_ = false;
+}
+
+/**
+ * @tc.name: DoDirectCompositionForDelegateMode002
+ * @tc.desc: cached false hardware composer support turns doDirectComposition off
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, DoDirectCompositionForDelegateMode002, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    // build a cached false value through the collection path
+    auto context = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(960101, 9601, context);
+    auto hwcNode = std::make_shared<RSSurfaceRenderNode>(static_cast<NodeId>(960102), context);
+    hwcNode->isOnTheTree_ = true;
+    hwcNode->SetHardwareForcedDisabledState(true);
+    auto handler = hwcNode->GetMutableRSSurfaceHandler();
+    ASSERT_NE(handler, nullptr);
+    handler->SetBuffer(SurfaceBuffer::Create(), SyncFence::INVALID_FENCE, Rect { 0, 0, 0, 0 }, 0, nullptr);
+    handler->SetCurrentFrameBufferConsumed();
+    screenNode->childHwcNodes_.emplace_back(hwcNode);
+
+    auto& manager = RsDelegateCompositeCallbackManager::GetInstance();
+    manager.SetCollectHwcNodesInfoFlag(true);
+    manager.CollectHwcNodesHardwareForcedDisabledInfo(screenNode);
+    auto support = manager.GetDoDirectCompositionSupportByHwcEnable();
+    ASSERT_EQ(support.has_value(), true);
+    ASSERT_EQ(support.value(), false);
+    manager.SetCollectHwcNodesInfoFlag(false);
+
+    mainThread->doDirectComposition_ = true;
+    auto rootNode = std::make_shared<RSBaseRenderNode>(0);
+    mainThread->DoDirectCompositionForDelegateModeIfNeed(rootNode);
+    // cached false flips doDirectComposition off before the real composition path runs
+    EXPECT_FALSE(mainThread->doDirectComposition_);
+}
+
+/**
+ * @tc.name: DoDirectCompositionForDelegateMode003
+ * @tc.desc: forceUpdateUniRenderFlag_ short-circuits direct composition even when hardware composer support is cached
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, DoDirectCompositionForDelegateMode003, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    // build a cached false value through the collection path
+    auto context = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(960301, 9603, context);
+    auto hwcNode = std::make_shared<RSSurfaceRenderNode>(static_cast<NodeId>(960302), context);
+    hwcNode->isOnTheTree_ = true;
+    hwcNode->SetHardwareForcedDisabledState(true);
+    auto handler = hwcNode->GetMutableRSSurfaceHandler();
+    ASSERT_NE(handler, nullptr);
+    handler->SetBuffer(SurfaceBuffer::Create(), SyncFence::INVALID_FENCE, Rect { 0, 0, 0, 0 }, 0, nullptr);
+    handler->SetCurrentFrameBufferConsumed();
+    screenNode->childHwcNodes_.emplace_back(hwcNode);
+
+    auto& manager = RsDelegateCompositeCallbackManager::GetInstance();
+    manager.SetCollectHwcNodesInfoFlag(true);
+    manager.CollectHwcNodesHardwareForcedDisabledInfo(screenNode);
+    auto support = manager.GetDoDirectCompositionSupportByHwcEnable();
+    ASSERT_EQ(support.has_value(), true);
+    ASSERT_EQ(support.value(), false);
+    manager.SetCollectHwcNodesInfoFlag(false);
+
+    mainThread->forceUpdateUniRenderFlag_ = true;
+    std::shared_ptr<RSBaseRenderNode> rootNode = std::make_shared<RSBaseRenderNode>(0);
+    mainThread->doDirectComposition_ = true;
+    mainThread->DoDirectCompositionForDelegateModeIfNeed(rootNode);
+    // early return on forceUpdateUniRenderFlag_: cached false must not flip the flag
+    EXPECT_TRUE(mainThread->doDirectComposition_);
+
+    mainThread->doDirectComposition_ = false;
+    mainThread->DoDirectCompositionForDelegateModeIfNeed(rootNode);
+    EXPECT_FALSE(mainThread->doDirectComposition_);
+    mainThread->forceUpdateUniRenderFlag_ = false;
+}
+
+/**
+ * @tc.name: DoDirectCompositionForDelegateMode004
+ * @tc.desc: forceUpdateUniRenderFlag_ alone skips direct composition when hardware composer support is not cached
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, DoDirectCompositionForDelegateMode004, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto& manager = RsDelegateCompositeCallbackManager::GetInstance();
+    auto context = std::make_shared<RSContext>();
+    // reset cached hardware composer support back to nullopt
+    manager.ProcessDelegateCompositeCommand(*context);
+    auto support = manager.GetDoDirectCompositionSupportByHwcEnable();
+    ASSERT_EQ(support.has_value(), false);
+
+    mainThread->forceUpdateUniRenderFlag_ = true;
+    std::shared_ptr<RSBaseRenderNode> rootNode = std::make_shared<RSBaseRenderNode>(0);
+    mainThread->doDirectComposition_ = true;
+    mainThread->DoDirectCompositionForDelegateModeIfNeed(rootNode);
+    // early return with both conditions true: doDirectComposition_ stays untouched
+    EXPECT_TRUE(mainThread->doDirectComposition_);
+    mainThread->forceUpdateUniRenderFlag_ = false;
+    mainThread->doDirectComposition_ = false;
+}
+
+/**
+ * @tc.name: DoDirectCompositionForDelegateMode005
+ * @tc.desc: missing hardware composer support still returns early when forceUpdateUniRenderFlag_ is false
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMainThreadTest, DoDirectCompositionForDelegateMode005, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto& manager = RsDelegateCompositeCallbackManager::GetInstance();
+    auto context = std::make_shared<RSContext>();
+    manager.ProcessDelegateCompositeCommand(*context);
+    auto support = manager.GetDoDirectCompositionSupportByHwcEnable();
+    ASSERT_EQ(support.has_value(), false);
+
+    mainThread->forceUpdateUniRenderFlag_ = false;
+    std::shared_ptr<RSBaseRenderNode> rootNode = std::make_shared<RSBaseRenderNode>(0);
+    mainThread->doDirectComposition_ = true;
+    mainThread->DoDirectCompositionForDelegateModeIfNeed(rootNode);
+    // early return on nullopt with forceUpdateUniRenderFlag_ false: doDirectComposition_ stays untouched
+    EXPECT_TRUE(mainThread->doDirectComposition_);
+    mainThread->doDirectComposition_ = false;
+}
+
+/**
+ * @tc.name: SetFrameInfo_DvsyncSkipRsCommitDelayOnlyAboveStandardRate
+ * @tc.desc: Test SetFrameInfo recalculates dvsyncNeedSkipRsCommitDelay at frame start per refresh rate band.
+ *           Above the standard rate the flag follows the dvsync lib result gated by the property switch;
+ *           at or below the standard rate it is always false.
+ * @tc.type: FUNC
+ * @tc.require: issue27103
+ */
+HWTEST_F(RSMainThreadTest, SetFrameInfo_DvsyncSkipRsCommitDelayOnlyAboveStandardRate, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    if (mainThread->rsVsyncManagerAgent_ == nullptr || mainThread->hgmRenderContext_ == nullptr) {
+        GTEST_SKIP() << "SetFrameInfo_DvsyncSkipRsCommitDelayOnlyAboveStandardRate requires vsync manager agent "
+                        "and hgm render context";
+    }
+
+    constexpr uint32_t highRefreshRate = STANDARD_REFRESH_RATE + 30;
+    constexpr uint32_t lowRefreshRate = STANDARD_REFRESH_RATE / 2;
+    auto savedPendingRate = mainThread->pipelineParam_.pendingScreenRefreshRate;
+    auto& dvsyncLibManager = DVSyncLibManager::Instance();
+    auto savedSkipDelayFunc = dvsyncLibManager.needSkipRsCommitDelayFunc_;
+    dvsyncLibManager.needSkipRsCommitDelayFunc_ = []() { return true; };
+
+    // The flag is checked per refresh rate band. Above the standard rate the dvsync lib decides whether to skip;
+    // at or below it the flag is always false, so 60Hz (the boundary) and 30Hz are both covered.
+
+    // 90Hz with the dvsync lib requiring a skip: the flag follows the system property switch.
+    mainThread->pipelineParam_.pendingScreenRefreshRate = highRefreshRate;
+    mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay = false;
+    mainThread->SetFrameInfo(0, false);
+    bool skipDelayHighRate = mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay;
+
+    // 60Hz, the boundary of the "above standard rate" condition, with the dvsync lib requiring a skip: stays false.
+    mainThread->pipelineParam_.pendingScreenRefreshRate = STANDARD_REFRESH_RATE;
+    mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay = true;
+    mainThread->SetFrameInfo(0, false);
+    bool skipDelayStandardRate = mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay;
+
+    // 30Hz, below the standard rate, with the dvsync lib requiring a skip: stays false.
+    mainThread->pipelineParam_.pendingScreenRefreshRate = lowRefreshRate;
+    mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay = true;
+    mainThread->SetFrameInfo(0, false);
+    bool skipDelayLowRate = mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay;
+
+    // 90Hz but the dvsync lib is not loaded: stays false.
+    dvsyncLibManager.needSkipRsCommitDelayFunc_ = nullptr;
+    mainThread->pipelineParam_.pendingScreenRefreshRate = highRefreshRate;
+    mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay = true;
+    mainThread->SetFrameInfo(0, false);
+    bool skipDelayWithoutLib = mainThread->pipelineParam_.dvsyncNeedSkipRsCommitDelay;
+
+    dvsyncLibManager.needSkipRsCommitDelayFunc_ = savedSkipDelayFunc;
+    mainThread->pipelineParam_.pendingScreenRefreshRate = savedPendingRate;
+
+    EXPECT_EQ(skipDelayHighRate, RSSystemProperties::DvsyncSkipRsCommitDelayEnabled());
+    EXPECT_FALSE(skipDelayStandardRate);
+    EXPECT_FALSE(skipDelayLowRate);
+    EXPECT_FALSE(skipDelayWithoutLib);
+}
+
+namespace {
+// create an active screen node (with one child) for multi-screen direct composition tests;
+// dualScreenFlag marks it as reporting dual-screen simultaneous display state
+std::shared_ptr<RSScreenRenderNode> CreateActiveScreenNode(NodeId nodeId, ScreenId screenId,
+    bool dualScreenFlag, CompositeType compositeType = CompositeType::UNI_RENDER_COMPOSITE)
+{
+    auto context = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(nodeId, screenId, context);
+    screenNode->AddChild(std::make_shared<RSRenderNode>(nodeId + 1));
+    screenNode->SetCompositeType(compositeType);
+    screenNode->screenProperty_.Set<ScreenPropertyType::STATE>(
+        static_cast<uint8_t>(ScreenState::HDI_OUTPUT_ENABLE));
+    if (dualScreenFlag) {
+        screenNode->screenProperty_.Set<ScreenPropertyType::DUAL_SCREEN_STATE>(
+            static_cast<uint64_t>(DualScreenStatus::DUAL_SCREEN_ENTER));
+    }
+    return screenNode;
+}
+}
+
+/**
+ * @tc.name: IsMultiScreenDirectCompositionAllowed001
+ * @tc.desc: Switch off returns false even if both screens are valid dual-screen state
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, IsMultiScreenDirectCompositionAllowed001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto screenA = CreateActiveScreenNode(910001, 1, true);
+    auto screenB = CreateActiveScreenNode(910002, 2, true);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenA);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenB);
+
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+    EXPECT_FALSE(mainThread->IsMultiScreenDirectCompositionAllowed());
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenB->GetId());
+}
+
+/**
+ * @tc.name: IsMultiScreenDirectCompositionAllowed002
+ * @tc.desc: Switch on with only one active screen returns false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, IsMultiScreenDirectCompositionAllowed002, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto screenA = CreateActiveScreenNode(910011, 1, true);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenA);
+
+    HWCParam::SetDualScreenDirectCompositionEnabled(true);
+    EXPECT_FALSE(mainThread->IsMultiScreenDirectCompositionAllowed());
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+}
+
+/**
+ * @tc.name: IsMultiScreenDirectCompositionAllowed003
+ * @tc.desc: Switch on with three active screens returns false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, IsMultiScreenDirectCompositionAllowed003, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto screenA = CreateActiveScreenNode(910021, 1, true);
+    auto screenB = CreateActiveScreenNode(910022, 2, true);
+    auto screenC = CreateActiveScreenNode(910023, 3, false);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenA);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenB);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenC);
+
+    HWCParam::SetDualScreenDirectCompositionEnabled(true);
+    EXPECT_FALSE(mainThread->IsMultiScreenDirectCompositionAllowed());
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenB->GetId());
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenC->GetId());
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+}
+
+/**
+ * @tc.name: IsMultiScreenDirectCompositionAllowed004
+ * @tc.desc: Switch on with two active screens but only one reports dual-screen state returns false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, IsMultiScreenDirectCompositionAllowed004, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto screenA = CreateActiveScreenNode(910031, 1, true);
+    auto screenB = CreateActiveScreenNode(910032, 2, false);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenA);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenB);
+
+    HWCParam::SetDualScreenDirectCompositionEnabled(true);
+    EXPECT_FALSE(mainThread->IsMultiScreenDirectCompositionAllowed());
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenB->GetId());
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+}
+
+/**
+ * @tc.name: IsMultiScreenDirectCompositionAllowed005
+ * @tc.desc: Switch on with one dual-screen screen not UNI_RENDER_COMPOSITE returns false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, IsMultiScreenDirectCompositionAllowed005, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto screenA = CreateActiveScreenNode(910041, 1, true);
+    auto screenB = CreateActiveScreenNode(910042, 2, true,
+        CompositeType::UNI_RENDER_VIRTUAL_EXPAND_COMPOSITE);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenA);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenB);
+
+    HWCParam::SetDualScreenDirectCompositionEnabled(true);
+    EXPECT_FALSE(mainThread->IsMultiScreenDirectCompositionAllowed());
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenB->GetId());
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+}
+
+/**
+ * @tc.name: IsMultiScreenDirectCompositionAllowed006
+ * @tc.desc: Switch on with one dual-screen screen having mirror source returns false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, IsMultiScreenDirectCompositionAllowed006, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto screenA = CreateActiveScreenNode(910051, 1, true);
+    auto screenB = CreateActiveScreenNode(910052, 2, true);
+    auto mirrorSource = CreateActiveScreenNode(910053, 3, false);
+    screenB->SetMirrorSource(mirrorSource);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenA);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenB);
+
+    HWCParam::SetDualScreenDirectCompositionEnabled(true);
+    EXPECT_FALSE(mainThread->IsMultiScreenDirectCompositionAllowed());
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenB->GetId());
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+}
+
+/**
+ * @tc.name: IsMultiScreenDirectCompositionAllowed007
+ * @tc.desc: Switch on with two valid dual-screen UNI_RENDER_COMPOSITE screens returns true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, IsMultiScreenDirectCompositionAllowed007, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto screenA = CreateActiveScreenNode(910061, 1, true);
+    auto screenB = CreateActiveScreenNode(910062, 2, true);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenA);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenB);
+
+    HWCParam::SetDualScreenDirectCompositionEnabled(true);
+    EXPECT_TRUE(mainThread->IsMultiScreenDirectCompositionAllowed());
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenB->GetId());
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+}
+
+/**
+ * @tc.name: IsMultiScreenDirectCompositionAllowed008
+ * @tc.desc: Childless screen is not counted, two valid dual-screen screens still return true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, IsMultiScreenDirectCompositionAllowed008, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto screenA = CreateActiveScreenNode(910071, 1, true);
+    auto screenB = CreateActiveScreenNode(910072, 2, true);
+    auto context = std::make_shared<RSContext>();
+    auto childlessScreen = std::make_shared<RSScreenRenderNode>(910073, 3, context);
+    childlessScreen->screenProperty_.Set<ScreenPropertyType::DUAL_SCREEN_STATE>(
+            static_cast<uint64_t>(DualScreenStatus::DUAL_SCREEN_ENTER));
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenA);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenB);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(childlessScreen);
+
+    HWCParam::SetDualScreenDirectCompositionEnabled(true);
+    EXPECT_TRUE(mainThread->IsMultiScreenDirectCompositionAllowed());
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenB->GetId());
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(childlessScreen->GetId());
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+}
+
+/**
+ * @tc.name: MultiScreenDoDirectComposition001
+ * @tc.desc: Root without children returns false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto rootNode = std::make_shared<RSBaseRenderNode>(0);
+    EXPECT_FALSE(mainThread->DoDirectComposition(rootNode));
+}
+
+/**
+ * @tc.name: MultiScreenDoDirectComposition002
+ * @tc.desc: Active child which is not a screen node returns false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition002, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto rootNode = std::make_shared<RSBaseRenderNode>(0);
+    auto plainNode = std::make_shared<RSRenderNode>(910101);
+    plainNode->AddChild(std::make_shared<RSRenderNode>(910102));
+    rootNode->AddChild(plainNode);
+    EXPECT_FALSE(mainThread->DoDirectComposition(rootNode));
+}
+
+/**
+ * @tc.name: MultiScreenDoDirectComposition003
+ * @tc.desc: Screen state not HDI_OUTPUT_ENABLE returns false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition003, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+    auto rootNode = std::make_shared<RSBaseRenderNode>(0);
+    auto screenNode = CreateActiveScreenNode(910111, 1, false);
+    screenNode->screenProperty_.Set<ScreenPropertyType::STATE>(
+        static_cast<uint8_t>(ScreenState::UNKNOWN));
+    rootNode->AddChild(screenNode);
+    EXPECT_FALSE(mainThread->DoDirectComposition(rootNode));
+}
+
+/**
+ * @tc.name: MultiScreenDoDirectComposition004
+ * @tc.desc: Screen without hardware buffer update this frame is skipped and returns true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition004, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+    auto rootNode = std::make_shared<RSBaseRenderNode>(0);
+    rootNode->AddChild(CreateActiveScreenNode(910121, 1, false));
+    mainThread->hardwareBufferUpdatedScreens_.clear();
+    EXPECT_TRUE(mainThread->DoDirectComposition(rootNode));
+}
+
+/**
+ * @tc.name: MultiScreenDoDirectComposition005
+ * @tc.desc: Frozen screen is skipped and returns true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition005, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+    auto rootNode = std::make_shared<RSBaseRenderNode>(0);
+    auto screenNode = CreateActiveScreenNode(910131, 1, false);
+    screenNode->SetForceFreeze(true);
+    rootNode->AddChild(screenNode);
+    mainThread->hardwareBufferUpdatedScreens_.clear();
+    EXPECT_TRUE(mainThread->DoDirectComposition(rootNode));
+}
+
+/**
+ * @tc.name: MultiScreenDoDirectComposition006
+ * @tc.desc: Multi-screen mode with all screens skipped returns true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition006, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto screenA = CreateActiveScreenNode(910141, 1, true);
+    auto screenB = CreateActiveScreenNode(910142, 2, true);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenA);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenB);
+    HWCParam::SetDualScreenDirectCompositionEnabled(true);
+
+    auto rootNode = std::make_shared<RSBaseRenderNode>(0);
+    rootNode->AddChild(screenA);
+    rootNode->AddChild(screenB);
+    mainThread->hardwareBufferUpdatedScreens_.clear();
+    EXPECT_TRUE(mainThread->DoDirectComposition(rootNode));
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenB->GetId());
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+}
+
+/**
+ * @tc.name: MultiScreenDoDirectComposition007
+ * @tc.desc: Multi-screen mode with invalid composite type screen returns false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition007, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto screenA = CreateActiveScreenNode(910151, 1, true);
+    auto screenB = CreateActiveScreenNode(910152, 2, true);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenA);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenB);
+    HWCParam::SetDualScreenDirectCompositionEnabled(true);
+
+    auto rootNode = std::make_shared<RSBaseRenderNode>(0);
+    rootNode->AddChild(screenA);
+    rootNode->AddChild(CreateActiveScreenNode(910153, 3, true,
+        CompositeType::UNI_RENDER_VIRTUAL_EXPAND_COMPOSITE));
+    EXPECT_FALSE(mainThread->DoDirectComposition(rootNode));
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenB->GetId());
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+}
+
+/**
+ * @tc.name: MultiScreenDoDirectComposition008
+ * @tc.desc: Legacy mode only checks the first active screen, invalid second screen is ignored
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition008, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    auto screenA = CreateActiveScreenNode(910161, 1, true);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenA);
+    HWCParam::SetDualScreenDirectCompositionEnabled(true);
+
+    auto rootNode = std::make_shared<RSBaseRenderNode>(0);
+    rootNode->AddChild(screenA);
+    rootNode->AddChild(CreateActiveScreenNode(910162, 3, true,
+        CompositeType::UNI_RENDER_VIRTUAL_EXPAND_COMPOSITE));
+    mainThread->hardwareBufferUpdatedScreens_.clear();
+    EXPECT_TRUE(mainThread->DoDirectComposition(rootNode));
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenA->GetId());
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+}
+
+/**
+ * @tc.name: MultiScreenDoDirectComposition009
+ * @tc.desc: Screen in hardwareBufferUpdatedScreens (same id space as GetScreenNodeId) is not
+ *           skipped and proceeds to processor creation
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition009, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    HWCParam::SetDualScreenDirectCompositionEnabled(false);
+    auto rootNode = std::make_shared<RSBaseRenderNode>(0);
+    auto screenNode = CreateActiveScreenNode(910171, 1, false);
+    rootNode->AddChild(screenNode);
+    // hardwareBufferUpdatedScreens_ stores screen render node ids, same space as GetScreenNodeId()
+    mainThread->hardwareBufferUpdatedScreens_.clear();
+    mainThread->hardwareBufferUpdatedScreens_.insert(screenNode->GetId());
+    // not skipped by the buffer-updated check; fails later at processor creation/init in test env
+    EXPECT_FALSE(mainThread->DoDirectComposition(rootNode));
+    mainThread->hardwareBufferUpdatedScreens_.clear();
+}
+
 } // namespace OHOS::Rosen
 #endif

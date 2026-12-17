@@ -593,6 +593,7 @@ HWTEST_F(RSBaseRenderNodeTest, SetStaticCached, TestSize.Level1)
     node->stagingRenderParams_ = std::make_unique<RSRenderParams>(0);
     EXPECT_NE(node->stagingRenderParams_, nullptr);
     bool isStaticCached = true;
+    node->InitRenderParams();
     node->SetStaticCached(isStaticCached);
     ASSERT_TRUE(node->isStaticCached_);
 
@@ -648,7 +649,7 @@ HWTEST_F(RSBaseRenderNodeTest, SetContainBootAnimation, TestSize.Level1)
     auto node = std::make_shared<RSBaseRenderNode>(id, context);
     bool isContainBootAnimation = true;
     node->SetContainBootAnimation(isContainBootAnimation);
-    ASSERT_FALSE(node->isContainBootAnimation_);
+    ASSERT_TRUE(node->isContainBootAnimation_);
 }
 
 /**
@@ -710,7 +711,6 @@ HWTEST_F(RSBaseRenderNodeTest, ResetParent, TestSize.Level1)
 HWTEST_F(RSBaseRenderNodeTest, DumpTree001, TestSize.Level1)
 {
     auto node = std::make_shared<RSBaseRenderNode>(id, context);
-    node->stagingRenderParams_ = std::make_unique<RSRenderParams>(id);
     int32_t depth = 0;
     std::string out = "string";
     node->DumpTree(depth, out);
@@ -726,7 +726,6 @@ HWTEST_F(RSBaseRenderNodeTest, DumpTree001, TestSize.Level1)
 HWTEST_F(RSBaseRenderNodeTest, DumpTree002, TestSize.Level1)
 {
     auto node = std::make_shared<RSBaseRenderNode>(id, context);
-    node->stagingRenderParams_ = std::make_unique<RSRenderParams>(id);
     int32_t depth = 0;
     std::string out = "";
     node->oldDirty_ = DEFAULT_RECT;
@@ -933,7 +932,7 @@ HWTEST_F(RSBaseRenderNodeTest, Animate001, TestSize.Level1)
     int64_t leftDelayTime = 0;
     int64_t nextFrameTime = 0;
     node->Animate(timestamp, leftDelayTime, nextFrameTime, period, isDisplaySyncEnabled);
- 
+
     node->displaySync_ = std::make_unique<RSRenderDisplaySync>(1);
     node->displaySync_->SetExpectedFrameRateRange({0, 120, 60});
     node->displaySync_->timestamp_ = 1000000000;
@@ -942,14 +941,14 @@ HWTEST_F(RSBaseRenderNodeTest, Animate001, TestSize.Level1)
     node->displaySync_->vsyncTriggerCount_ = 1;
     node->displaySync_->skipPeriodCount_ = 2;
     node->displaySync_->skipPeriodCountNeedUpdate_ = false;
- 
+
     timestamp = 1016666666;
     period = 8333333;
     leftDelayTime = 1;
     nextFrameTime = 1;
     node->Animate(timestamp, leftDelayTime, nextFrameTime, period, isDisplaySyncEnabled);
     EXPECT_EQ(leftDelayTime, 1);
- 
+
     ASSERT_TRUE(true);
 }
 
@@ -963,10 +962,10 @@ HWTEST_F(RSBaseRenderNodeTest, Animate002, TestSize.Level1)
 {
     auto node = std::make_shared<RSBaseRenderNode>(id, context);
     ASSERT_NE(node, nullptr);
- 
+
     node->displaySync_ = std::make_unique<RSRenderDisplaySync>(1);
     ASSERT_NE(node->displaySync_, nullptr);
- 
+
     node->displaySync_->SetExpectedFrameRateRange({0, 120, 5});
     node->displaySync_->timestamp_ = 1000000000;
     node->displaySync_->currentPeriod_ = 16666666;
@@ -974,21 +973,24 @@ HWTEST_F(RSBaseRenderNodeTest, Animate002, TestSize.Level1)
     node->displaySync_->vsyncTriggerCount_ = 60;
     node->displaySync_->skipPeriodCount_ = 12;
     node->displaySync_->skipPeriodCountNeedUpdate_ = true;
- 
+
     auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
     auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
     auto property2 = std::make_shared<RSRenderAnimatableProperty<float>>(1.0f);
     auto renderCurveAnimation = std::make_shared<RSRenderCurveAnimation>(
         ANIMATION_ID, PROPERTY_ID, property, property1, property2);
     node->AddAnimation(renderCurveAnimation);
- 
+
     int64_t timestamp = 1016666666;
     int64_t period = 16666666;
     bool isDisplaySyncEnabled = true;
     int64_t minLeftDelayTime = 1;
     int64_t nextFrameTime = 0;
+    if (!node->animationManager_) {
+        node->animationManager_ = std::make_shared<RSAnimationManager>();
+    }
     node->Animate(timestamp, minLeftDelayTime, nextFrameTime, period, isDisplaySyncEnabled);
- 
+
     EXPECT_EQ(minLeftDelayTime, 0);
 }
 
@@ -1082,7 +1084,7 @@ HWTEST_F(RSBaseRenderNodeTest, UpdateRenderStatus, TestSize.Level1)
     auto node = std::make_shared<RSBaseRenderNode>(id, context);
     RectI dirtyRegion(1, 1, 1, 1);
     bool isPartialRenderEnabled = false;
-    node->UpdateRenderStatus(dirtyRegion, isPartialRenderEnabled);
+    ASSERT_FALSE(node->UpdateRenderStatus(dirtyRegion, isPartialRenderEnabled));
 
     isPartialRenderEnabled = true;
     ASSERT_TRUE(node->UpdateRenderStatus(dirtyRegion, isPartialRenderEnabled));

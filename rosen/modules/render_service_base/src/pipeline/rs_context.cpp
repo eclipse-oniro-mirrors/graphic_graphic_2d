@@ -60,6 +60,23 @@ bool RSContext::HasActiveNode(const std::shared_ptr<RSRenderNode>& node)
     return activeNodesInRoot_[rootNodeId].count(node->GetId()) > 0;
 }
 
+void RSContext::AddDirtyDisplayNode(NodeId displayNodeId)
+{
+    if (displayNodeId == INVALID_NODEID) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(activeNodesInRootMutex_);
+    dirtyDisplayNodes_.insert(displayNodeId);
+}
+
+std::unordered_set<NodeId> RSContext::GetAndClearDirtyDisplayNodes()
+{
+    std::lock_guard<std::mutex> lock(activeNodesInRootMutex_);
+    std::unordered_set<NodeId> dirtyDisplayNodes;
+    dirtyDisplayNodes.swap(dirtyDisplayNodes_);
+    return dirtyDisplayNodes;
+}
+
 int32_t RSContext::SetBrightnessInfoChangeCallback(pid_t remotePid,
     const sptr<RSIBrightnessInfoChangeCallback>& callback)
 {
@@ -98,6 +115,32 @@ void RSContext::MarkNeedPurge(ClearMemoryMoment moment, PurgeType purgeType)
 {
     clearMoment_ = moment;
     purgeType_ = purgeType;
+}
+
+void RSContext::SetClearMoment(ClearMemoryMoment moment)
+{
+    clearMoment_ = moment;
+}
+
+ClearMemoryMoment RSContext::GetClearMoment() const
+{
+    return clearMoment_;
+}
+
+void RSContext::Initialize()
+{
+    nodeMap.Initialize(weak_from_this());
+    globalRootRenderNode_->OnRegister(weak_from_this());
+}
+
+void RSContext::AddSyncFinishAnimationList(NodeId nodeId, AnimationId animationId, uint64_t token)
+{
+    needSyncFinishAnimationList_.push_back({nodeId, animationId, token});
+}
+
+bool RSContext::UpdateGroupAnimators(int64_t timestamp, int64_t& minLeftDelayTime)
+{
+    return interactiveImplictAnimatorMap_.UpdateGroupAnimators(timestamp, minLeftDelayTime);
 }
 
 std::shared_ptr<RSUIRenderDirector> RSContext::GetUIRenderDirector(pid_t pid, uint64_t token)
@@ -158,32 +201,6 @@ bool RSContext::IsSceneBoardToken(pid_t pid, uint64_t token) const
         }
     }
     return false;
-}
-
-void RSContext::SetClearMoment(ClearMemoryMoment moment)
-{
-    clearMoment_ = moment;
-}
-
-ClearMemoryMoment RSContext::GetClearMoment() const
-{
-    return clearMoment_;
-}
-
-void RSContext::Initialize()
-{
-    nodeMap.Initialize(weak_from_this());
-    globalRootRenderNode_->OnRegister(weak_from_this());
-}
-
-void RSContext::AddSyncFinishAnimationList(NodeId nodeId, AnimationId animationId, uint64_t token)
-{
-    needSyncFinishAnimationList_.push_back({nodeId, animationId, token});
-}
-
-bool RSContext::UpdateGroupAnimators(int64_t timestamp, int64_t& minLeftDelayTime)
-{
-    return interactiveImplictAnimatorMap_.UpdateGroupAnimators(timestamp, minLeftDelayTime);
 }
 
 void RSContext::DestoryUIRenderDirectorByPid(pid_t pid)

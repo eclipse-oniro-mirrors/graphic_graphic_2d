@@ -28,6 +28,7 @@
 #include "common/rs_obj_abs_geometry.h"
 #include "common/rs_rect.h"
 #include "common/rs_vector4.h"
+#include "effect/color_matrix.h"
 #include "property/rs_effect_properties.h"
 #include "property/rs_properties_def.h"
 #include "property/rs_spatial_effect_def.h"
@@ -44,8 +45,10 @@
 namespace OHOS {
 namespace Rosen {
 class RSRenderNode;
+struct RSPropertiesMemoryInfo;
 class RSObjAbsGeometry;
 class RSNGRenderFilterBase;
+class RSNGRenderBlenderBase;
 class ParticleFieldCollection;
 class ParticleRippleFields;
 class ParticleVelocityFields;
@@ -358,6 +361,13 @@ public:
     void SetLastContrastColorScheme(ContrastColorScheme colorScheme);
     std::shared_ptr<ColorPickerParam> GetColorPicker() const;
 
+    void SetNGBlender(const std::shared_ptr<RSNGRenderBlenderBase>& blender);
+    std::shared_ptr<RSNGRenderBlenderBase> GetNGBlender() const;
+    void SetNGAdaptiveDarkBlender(const std::shared_ptr<RSNGRenderBlenderBase>& blender);
+    std::shared_ptr<RSNGRenderBlenderBase> GetNGAdaptiveDarkBlender() const;
+    void SetNGAdaptiveLightBlender(const std::shared_ptr<RSNGRenderBlenderBase>& blender);
+    std::shared_ptr<RSNGRenderBlenderBase> GetNGAdaptiveLightBlender() const;
+
     bool DisableHWCForFilter() const;
     bool NeedClipHoleForRenderGroup() const;
     bool NeedFilter() const;
@@ -396,6 +406,7 @@ public:
     {
         return clipShape_ != nullptr;
     }
+    std::shared_ptr<RRect> GetClipShapeRRect() const;
     void SetClipBounds(const std::shared_ptr<RSPath>& path);
     const std::shared_ptr<RSPath>& GetClipBounds() const
     {
@@ -419,6 +430,8 @@ public:
         return visible_;
     }
     std::string Dump() const;
+    size_t GetMemorySize() const;
+    void CollectMemoryInfo(RSPropertiesMemoryInfo& info) const;
 
     void SetMask(const std::shared_ptr<RSMask>& mask);
     std::shared_ptr<RSMask> GetMask() const;
@@ -515,6 +528,12 @@ public:
     std::shared_ptr<RSNGRenderFilterBase> GetCompositingNGFilter() const;
     void SetColorNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
     const std::shared_ptr<RSNGRenderFilterBase>& GetColorNGFilter() const;
+
+    // coverage filter
+    void SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
+    std::shared_ptr<RSNGRenderFilterBase> GetCoverageNGFilter() const;
+    std::shared_ptr<RSFilter> GetCoverageFilter() const;
+    RectI GetPixelStretchDirtyRect() const;
 
     const std::shared_ptr<RSFilter>& GetCompositingFilter() const
     {
@@ -660,22 +679,6 @@ public:
     void SetColorBlend(const std::optional<Color>& colorBlend);
     const std::optional<Color>& GetColorBlend() const;
 
-    // Pixel Stretch
-    void SetPixelStretch(const std::optional<Vector4f>& stretchSize);
-    void SetPixelStretchPercent(const std::optional<Vector4f>& stretchPercent);
-    void SetPixelStretchTileMode(int tileMode);
-    int GetPixelStretchTileMode() const;
-    inline const Vector4f GetPixelStretch() const
-    {
-        return GetEffectProperties().GetPixelStretch();
-    }
-    inline const Vector4f GetPixelStretchPercent() const
-    {
-        return GetEffectProperties().GetPixelStretchPercent();
-    }
-
-    RectI GetPixelStretchDirtyRect() const;
-
     bool IsGreyCoefNeedUpdate() const
     {
         return GetEffectProperties().IsGreyCoefNeedUpdate();
@@ -763,51 +766,7 @@ public:
     std::shared_ptr<RSNGRenderShaderBase> GetOverlayNGShader() const;
 
     // ---------------------------- blender effect delegations ---------------------------- //
-    void SetShadowBlenderParams(const std::optional<RSShadowBlenderPara>& params);
-    std::optional<RSShadowBlenderPara> GetShadowBlenderParams() const;
-    bool IsShadowBlenderValid() const;
-    std::string GetShadowBlenderDescription() const;
-
-    void SetHdrDarkenBlenderParams(const std::optional<RSHdrDarkenBlenderPara>& params);
-    std::optional<RSHdrDarkenBlenderPara> GetHdrDarkenBlenderParams() const;
-    bool IsHdrDarkenBlenderValid() const;
-    std::string GetHdrDarkenBlenderDescription() const;
-
-    void SetColorfulBrightnessBlenderParams(std::unique_ptr<RSColorfulBrightnessBlenderPara> params);
-    const RSColorfulBrightnessBlenderPara* GetColorfulBrightnessBlenderParams() const;
-    bool GetColorfulBrightnessBlenderEnableEDR() const;
-    bool IsColorfulBrightnessBlenderValid() const;
-    std::string GetColorfulBrightnessBlenderDescription() const;
-    template <typename T>
-    void SetColorfulBrightnessBlenderMember(T RSColorfulBrightnessBlenderPara::* member, const T& val)
-    {
-        GetEffectProperties().SetColorfulBrightnessBlenderMember(member, val);
-        isDrawn_ = true;
-        SetDirty();
-        contentDirty_ = true;
-    }
-
-    void SetFgBrightnessRates(const Vector4f& rates);
-    void SetFgBrightnessSaturation(const float& saturation);
-    void SetFgBrightnessPosCoeff(const Vector4f& coeff);
-    void SetFgBrightnessNegCoeff(const Vector4f& coeff);
-    void SetFgBrightnessFract(const float& fraction);
-    void SetFgBrightnessHdr(const bool enableHdr);
-    void SetFgBrightnessParams(const std::optional<RSDynamicBrightnessPara>& params);
-    std::optional<RSDynamicBrightnessPara> GetFgBrightnessParams() const;
-    bool IsFgBrightnessValid() const
-    {
-        return GetEffectProperties().IsFgBrightnessValid();
-    }
-    bool GetFgBrightnessEnableEDR() const;
-    std::string GetFgBrightnessDescription() const;
-    Vector4f GetFgBrightnessRates() const;
-    float GetFgBrightnessSaturation() const;
-    Vector4f GetFgBrightnessPosCoeff() const;
-    Vector4f GetFgBrightnessNegCoeff() const;
-    float GetFgBrightnessFract() const;
-    bool GetFgBrightnessHdr() const;
-    bool IsFgBlenderEffectValid() const;
+    bool IsNGBlenderValid() const;
 
     void SetBgBrightnessRates(const Vector4f& rates);
     void SetBgBrightnessSaturation(const float& saturation);
@@ -959,7 +918,15 @@ private:
     void AccumulateDirtyStatus();
     void RecordCurDirtyStatus();
 
+    // Node memory snapshot helpers — fill one category of RSPropertiesMemoryInfo.
+    void CollectGeometryMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectAppearanceMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectFilterMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectOtherMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectParticleMemory(RSPropertiesMemoryInfo& info) const;
+
     // generate filter
+    void GenerateCoverageFilter();
     void GenerateBackgroundFilter();
     void GenerateCompositingFilter();
 
@@ -983,6 +950,11 @@ private:
         }
         return *effectProperties_;
     }
+
+    bool IgnorePropertiesContentDirty() const
+    {
+        return effectProperties_ != nullptr && effectProperties_->IgnorePropertiesContentDirty();
+    }
     mutable std::unique_ptr<RSEffectProperties> effectProperties_;
 
     std::shared_ptr<RSMask> mask_ = nullptr;
@@ -1001,7 +973,6 @@ private:
     bool isDoubleSided_ = true;
     // partial update
     bool colorFilterNeedUpdate_ = false;
-    bool pixelStretchNeedUpdate_ = false;
     bool bgShaderNeedUpdate_ = false;
     bool filterNeedUpdate_ = false;
     bool visible_ = true;
@@ -1054,7 +1025,6 @@ private:
     // OnApplyModifiers hooks
     void CheckEmptyBounds();
     void GenerateColorFilter();
-    void CalculatePixelStretch();
     void CalculateFrameOffset();
 
     void UpdateFilter();

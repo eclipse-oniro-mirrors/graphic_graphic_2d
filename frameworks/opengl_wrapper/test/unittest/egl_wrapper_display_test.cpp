@@ -14,6 +14,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "core/ui/rs_surface_node.h"
 
 #include "EGL/egl_wrapper_display.h"
 #include "EGL/egl_wrapper_surface.h"
@@ -22,11 +23,19 @@
 #include "thread_private_data_ctl.h"
 #include <parameter.h>
 #include <parameters.h>
+#include "window.h"
+#include <vector>
 
 using namespace testing;
 using namespace testing::ext;
 
 namespace OHOS::Rosen {
+// Todo: remove after EGL api upgrade
+#ifndef EGL_EXT_gl_colorspace_bt2020_hlg
+#define EGL_EXT_gl_colorspace_bt2020_hlg 1
+#define EGL_GL_COLORSPACE_BT2020_HLG_EXT  0x3540
+#endif /* EGL_EXT_gl_colorspace_bt2020_hlg */
+
 class EglWrapperDisplayTest : public testing::Test {
 public:
     static void SetUpTestCase() {}
@@ -160,6 +169,23 @@ HWTEST_F(EglWrapperDisplayTest, CreateEglSurface002, Level1)
     NativeWindowType window = nullptr;
     auto result = eglWrapperDisplay->CreateEglSurface(nullptr, window, 0);
     ASSERT_EQ(EGL_NO_SURFACE, result);
+#ifdef USE_VIDEO_PROCESSING_ENGINE
+    std::vector<EGLint> colorspaces = {
+        EGL_GL_COLORSPACE_DISPLAY_P3_LINEAR_EXT,
+        EGL_GL_COLORSPACE_DISPLAY_P3_EXT,
+        EGL_GL_COLORSPACE_DISPLAY_P3_PASSTHROUGH_EXT,
+        EGL_GL_COLORSPACE_BT2020_LINEAR_EXT,
+        EGL_GL_COLORSPACE_BT2020_PQ_EXT,
+        EGL_GL_COLORSPACE_BT2020_HLG_EXT,
+        EGL_GL_COLORSPACE_SRGB_KHR
+    };
+    
+    // need initiated window to create surface, refer to eglCreateWindowSurface api test cases
+    for (auto colorspace: colorspaces) {
+        EGLint winAttribs[] = { EGL_GL_COLORSPACE_KHR, colorspace, EGL_NONE };
+        ASSERT_EQ(EGL_NO_SURFACE, eglWrapperDisplay->CreateEglSurface(nullptr, window, winAttribs));
+    }
+#endif
     gWrapperHook.isLoad = temp;
 }
 
@@ -674,6 +700,7 @@ HWTEST_F(EglWrapperDisplayTest, SwapBuffersWithDamageKHR004, Level1)
 
     result = eglWrapperDisplay->SwapBuffersWithDamageKHR(surface, rects, n_rects);
     ASSERT_EQ(EGL_FALSE, result);
+    delete surface;
 }
  
 /**
@@ -906,36 +933,63 @@ HWTEST_F(EglWrapperDisplayTest, SwapBuffersWithDamageEXT003, Level1)
 
     result = eglWrapperDisplay->SwapBuffersWithDamageEXT(surface, rects, n_rects);
     ASSERT_EQ(EGL_FALSE, result);
+    delete surface;
 }
+static void CheckInitialDamageExtension(bool withDamage)
+{
+    constexpr const char *parameter = "debug.swap.buffer.with.damage";
+    constexpr int parameterTimeoutSeconds = 3;
+    const auto previousValue = system::GetParameter(parameter, "1");
+    const char *initialValue = withDamage ? "1" : "0";
+    const char *newValue = withDamage ? "0" : "1";
+
+    EglWrapperDisplay display;
+    ASSERT_TRUE(system::SetParameter(parameter, initialValue));
+    EXPECT_EQ(0, WaitParameter(parameter, initialValue, parameterTimeoutSeconds));
+    display.UpdateQueryValue(nullptr, nullptr);
+    const std::string extensions = display.GetExtensionValue();
+    EXPECT_EQ(withDamage, extensions.find("EGL_KHR_swap_buffers_with_damage") != std::string::npos);
+
+    EXPECT_TRUE(system::SetParameter(parameter, newValue));
+    EXPECT_EQ(0, WaitParameter(parameter, newValue, parameterTimeoutSeconds));
+    display.UpdateQueryValue(nullptr, nullptr);
+    EXPECT_STREQ(extensions.c_str(), display.GetExtensionValue());
+
+    EXPECT_TRUE(system::SetParameter(parameter, previousValue));
+    EXPECT_EQ(0, WaitParameter(parameter, previousValue.c_str(), parameterTimeoutSeconds));
+}
+
 /**
  * @tc.name: UpdateQueryValue001
- * @tc.desc:
+ * @tc.desc: The initial extension list excludes swap damage and keeps that result on later updates.
  * @tc.type: FUNC
  */
 HWTEST_F(EglWrapperDisplayTest, UpdateQueryValue001, Level1)
 {
-    EGLint major;
-    EGLint minor;
-    auto eglWrapperDisplay = EglWrapperDisplay::GetWrapperDisplay((EGLDisplay)&EglWrapperDisplay::wrapperDisp_);
-    system::SetParameter("debug.swap.buffer.with.damage", "0");
-    eglWrapperDisplay->UpdateQueryValue(&major, &minor);
-    auto value = strstr(eglWrapperDisplay->GetExtensionValue(), "EGL_KHR_swap_buffers_with_damage");
-    EXPECT_EQ(value, nullptr);
+    CheckInitialDamageExtension(false);
 }
 
 /**
  * @tc.name: UpdateQueryValue002
- * @tc.desc:
+ * @tc.desc: The initial extension list includes swap damage and keeps that result on later updates.
  * @tc.type: FUNC
  */
 HWTEST_F(EglWrapperDisplayTest, UpdateQueryValue002, Level1)
 {
-    EGLint major;
-    EGLint minor;
+    CheckInitialDamageExtension(true);
+}
+
+/**
+ * @tc.name: ExtractNonColorspaceInfoFromAttribs
+ * @tc.desc:
+ * @tc.type: FUNC
+ */
+HWTEST_F(EglWrapperDisplayTest, ExtractNonColorspaceInfoFromAttribs, Level1)
+{
     auto eglWrapperDisplay = EglWrapperDisplay::GetWrapperDisplay((EGLDisplay)&EglWrapperDisplay::wrapperDisp_);
-    auto value = std::string(eglWrapperDisplay->extensionValue_) + std::string("EGL_KHR_swap_buffers_with_damage ");
-    system::SetParameter("debug.swap.buffer.with.damage", "1");
-    eglWrapperDisplay->UpdateQueryValue(&major, &minor);
-    EXPECT_EQ(value, eglWrapperDisplay->GetExtensionValue());
+    EGLint winAttribsLHS[] = { 0x123, 0x234, 0x345, 0x456,
+        EGL_GL_COLORSPACE_KHR, EGL_GL_COLORSPACE_SRGB_KHR, EGL_NONE };
+    std::vector<EGLint> winAttribsRHS = { 0x123, 0x234, 0x345, 0x456, EGL_NONE };
+    EXPECT_EQ(eglWrapperDisplay->ExtractNonColorspaceInfoFromAttribs(winAttribsLHS), winAttribsRHS);
 }
 } // OHOS::Rosen

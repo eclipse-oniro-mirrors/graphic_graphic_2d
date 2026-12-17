@@ -179,7 +179,7 @@ void NativeImageTest::InitEglContext()
     eglContext_ = eglCreateContext(eglDisplay_, config_, EGL_NO_CONTEXT, context_attribs);
     if (eglContext_ == EGL_NO_CONTEXT) {
         BLOGE("Failed to create egl context %{public}x", eglGetError());
-        eglDisplay_ = EGL_NO_DISPLAY;
+        eglContext_ = EGL_NO_CONTEXT;
         return;
     }
 
@@ -586,7 +586,6 @@ HWTEST_F(NativeImageTest, OHNativeImageGetTransformMatrix003, Function | MediumT
     int fenceFd = -1;
     struct Region *region = new Region();
     struct Region::Rect *rect = new Region::Rect();
-
     for (int32_t i = 0; i < sizeof(testType) / sizeof(int32_t); i++) {
         int code = SET_TRANSFORM;
         ret = NativeWindowHandleOpt(nativeWindow, code, testType[i]);
@@ -2012,7 +2011,7 @@ HWTEST_F(NativeImageTest, OH_NativeImage_AcquireLatestNativeWindowBuffer002, Fun
 }
 
 /*
-* Function: OH_NativeImage_IsReleased
+ * Function: OH_NativeImage_IsReleased
  * Type: Function
  * Rank: Important(1)
  * EnvConditions: N/A
@@ -2029,7 +2028,7 @@ HWTEST_F(NativeImageTest, OH_NativeImage_IsReleased001, Function | MediumTest | 
 }
 
 /*
-* Function: OH_NativeImage_IsReleased
+ * Function: OH_NativeImage_IsReleased
  * Type: Function
  * Rank: Important(1)
  * EnvConditions: N/A
@@ -2052,7 +2051,7 @@ HWTEST_F(NativeImageTest, OH_NativeImage_IsReleased002, Function | MediumTest | 
 }
 
 /*
-* Function: OH_NativeImage_IsReleased
+ * Function: OH_NativeImage_IsReleased
  * Type: Function
  * Rank: Important(1)
  * EnvConditions: N/A
@@ -2121,7 +2120,29 @@ HWTEST_F(NativeImageTest, OH_NativeImage_IsReleased003, Function | MediumTest | 
 }
 
 /*
-* Function: OH_NativeImage_Release
+ * Function: OH_NativeImage_IsReleased
+ * Type: Function
+ * Rank: Important(1)
+ * EnvConditions: N/A
+ * CaseDescription: 1. image->producer is nullptr, call OH_NativeImage_IsReleased
+ *                  2. check ret
+ * @tc.require: issueI5KG61
+ */
+HWTEST_F(NativeImageTest, OH_NativeImage_IsReleased004, Function | MediumTest | Level1)
+{
+    // create with textureId
+    uint32_t textureId = 1;
+    OH_NativeImage* imageNew = OH_NativeImage_Create(textureId, GL_TEXTURE_2D);
+    ASSERT_NE(imageNew, nullptr);
+    memset_s(imageNew, sizeof(OH_NativeImage_Tmp), 0, sizeof(OH_NativeImage_Tmp));
+    ASSERT_NE(imageNew, nullptr);
+    bool isReleased = false;
+    int32_t ret = OH_NativeImage_IsReleased(imageNew, &isReleased);
+    ASSERT_EQ(ret, SURFACE_ERROR_INVALID_PARAM);
+}
+
+/*
+ * Function: OH_NativeImage_Release
  * Type: Function
  * Rank: Important(1)
  * EnvConditions: N/A
@@ -2137,7 +2158,7 @@ HWTEST_F(NativeImageTest, OH_NativeImage_Release001, Function | MediumTest | Lev
 }
 
 /*
-* Function: OH_NativeImage_Release
+ * Function: OH_NativeImage_Release
  * Type: Function
  * Rank: Important(1)
  * EnvConditions: N/A
@@ -2156,5 +2177,52 @@ HWTEST_F(NativeImageTest, OH_NativeImage_Release002, Function | MediumTest | Lev
     int32_t ret = OH_NativeImage_Release(nativeImage);
     ASSERT_EQ(ret, GSERROR_OK);
     OH_NativeImage_Destroy(&nativeImage);
+}
+
+/*
+ * Function: OH_NativeImage_Release
+ * Type: Function
+ * Rank: Important(1)
+ * EnvConditions: N/A
+ * CaseDescription: 1. image->consumer is nullptr, call OH_NativeImage_Release
+ *                  2. check ret
+ * @tc.require: issueI5KG61
+ */
+HWTEST_F(NativeImageTest, OH_NativeImage_Release003, Function | MediumTest | Level1)
+{
+    // create with textureId
+    uint32_t textureId = 1;
+    OH_NativeImage* imageNew = OH_NativeImage_Create(textureId, GL_TEXTURE_2D);
+    ASSERT_NE(imageNew, nullptr);
+    memset_s(imageNew, sizeof(OH_NativeImage_Tmp), 0, sizeof(OH_NativeImage_Tmp));
+    ASSERT_NE(imageNew, nullptr);
+    int32_t ret = OH_NativeImage_Release(imageNew);
+    ASSERT_EQ(ret, SURFACE_ERROR_INVALID_PARAM);
+}
+
+/*
+ * Function: OH_NativeImage_Release
+ * Type: Function
+ * Rank: Important(1)
+ * EnvConditions: N/A
+ * CaseDescription: 1. image->producer is nullptr, call OH_NativeImage_Release
+ *                  2. check ret
+ * @tc.require: issueI5KG61
+ */
+HWTEST_F(NativeImageTest, OH_NativeImage_Release004, Function | MediumTest | Level1)
+{
+    // create with textureId
+    uint32_t textureId = 1;
+    uint32_t textureTarget = 1;
+    OHOS::sptr<OHOS::SurfaceImage> cSurface = new SurfaceImage(textureId, textureTarget);
+    OH_NativeImage_Tmp imageTmp;
+    imageTmp.consumer = cSurface;
+    OH_NativeImage* imageNew = OH_NativeImage_Create(textureId, GL_TEXTURE_2D);
+    ASSERT_NE(imageNew, nullptr);
+    memcpy_s(imageNew, sizeof(OH_NativeImage_Tmp), &imageTmp, sizeof(OH_NativeImage_Tmp));
+    ASSERT_NE(imageNew, nullptr);
+    int32_t ret = OH_NativeImage_Release(imageNew);
+    ASSERT_EQ(ret, SURFACE_ERROR_INVALID_PARAM);
+    delete cSurface;
 }
 }

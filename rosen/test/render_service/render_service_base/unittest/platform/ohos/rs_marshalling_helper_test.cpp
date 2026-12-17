@@ -31,6 +31,7 @@
 #include "common/rs_common_def.h"
 #include "common/rs_matrix3.h"
 #include "common/rs_vector4.h"
+#include "effect/color_matrix.h"
 #include "effect/shader_effect_lazy.h"
 #include "memory/rs_memory_track.h"
 #include "pipeline/rs_draw_cmd.h"

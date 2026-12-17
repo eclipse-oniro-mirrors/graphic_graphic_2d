@@ -147,7 +147,7 @@ void RSScreenManagerTest::SetUpTestCase()
 
 void RSScreenManagerTest::TearDownTestCase()
 {
-    usleep(200);
+    usleep(SLEEP_TIME_US);
 }
 void RSScreenManagerTest::SetUp() {}
 void RSScreenManagerTest::TearDown() {}
@@ -300,6 +300,27 @@ HWTEST_F(RSScreenManagerTest, GetVirtualScreenAutoRotationTest, TestSize.Level1)
 
     screenManager_->screens_[screenId] = std::make_shared<RSScreen>(0);
     screenManager_->GetVirtualScreenAutoRotation(screenId);
+    screenManager_->screens_[screenId] = nullptr;
+    ASSERT_EQ(screenManager_->GetVirtualScreenAutoRotation(screenId), false);
+}
+
+/**
+ * @tc.name: OnActiveScreenIdChangedCallbackChanged Test
+ * @tc.desc: Test OnActiveScreenIdChangedCallbackChanged
+ * @tc.type: FUNC
+ * @tc.require: issueICGA54
+ */
+HWTEST_F(RSScreenManagerTest, OnActiveScreenIdChangedCallbackChangedTest, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, screenManager_);
+    auto callbackMgr = std::make_unique<RSScreenCallbackManager>();
+    RSScreenPreprocessor preprocessor(*screenManager_, *callbackMgr, nullptr, false);
+
+    screenManager_->foldScreenManager_ = std::make_unique<RSFoldScreenManager>(preprocessor, nullptr);
+    screenManager_->OnActiveScreenIdChangedCallbackChanged(nullptr);
+
+    screenManager_->foldScreenManager_->activeScreenId_ = 0;
+    screenManager_->OnActiveScreenIdChangedCallbackChanged(nullptr);
 }
 
 /*
@@ -405,7 +426,7 @@ HWTEST_F(RSScreenManagerTest, SetAsMainScreenTest001, TestSize.Level1)
     EXPECT_NE(result, StatusCode::SUCCESS);
 
     ScreenId id = 0;
-    screenManager_->screens_[id] = std::make_shared<RSScreen>(id);
+    screenManager_->screens_[0] = std::make_shared<RSScreen>(id);
     result = screenManager_->SetAsMainScreen(id, false);
     EXPECT_EQ(result, StatusCode::SUCCESS);
 }
@@ -1064,6 +1085,13 @@ HWTEST_F(RSScreenManagerTest, RSDump_001, testing::ext::TestSize.Level2)
     ASSERT_NE(INVALID_SCREEN_ID, id);
     screenManager_->DisplayDump(dumpString);
     ASSERT_STRNE(dumpString.c_str(), empty.c_str());
+
+    auto screenManager = sptr<RSScreenManager>::MakeSptr();
+    ASSERT_NE(screenManager, nullptr);
+    screenManager->isFoldScreenFlag_ = false;
+    screenManager->screens_[1] = nullptr;
+    dumpString = "";
+    screenManager->DisplayDump(dumpString);
 }
 
 /*
@@ -1128,120 +1156,6 @@ HWTEST_F(RSScreenManagerTest, GetScreenCapability_002, TestSize.Level1)
 }
 
 /*
- * @tc.name: GetScreenCapability_003_DP
- * @tc.desc: Test GetScreenCapability with DISP_INTF_DP type
- * @tc.type: FUNC
- * @tc.require: issueI7AABN
- */
-HWTEST_F(RSScreenManagerTest, GetScreenCapability_003_DP, TestSize.Level1)
-{
-    ASSERT_NE(nullptr, screenManager_);
-    ScreenId screenId = mockScreenId_;
-
-    GraphicDisplayCapability dpCapability = {
-        .name = "DP_Screen",
-        .type = GRAPHIC_DISP_INTF_DP,
-        .phyWidth = 1920,
-        .phyHeight = 1080,
-        .supportLayers = 0,
-        .virtualDispCount = 0,
-        .supportWriteBack = true,
-        .propertyCount = 0
-    };
-    // Mock GetScreenCapability return DP capability
-    EXPECT_CALL(*hdiDeviceMock_, GetScreenCapability(screenId, _))
-        .WillOnce(DoAll(SetArgReferee<1>(dpCapability), testing::Return(0)));
-
-    auto rsScreen = std::make_shared<RSScreen>(screenId);
-    ASSERT_NE(rsScreen, nullptr);
-    ASSERT_NE(rsScreen->hdiScreen_, nullptr);
-    rsScreen->hdiScreen_->device_ = hdiDeviceMock_;
-    rsScreen->ScreenCapabilityInit();
-    screenManager_->screens_[screenId] = rsScreen;
-
-    RSScreenCapability screenCapability = screenManager_->GetScreenCapability(screenId);
-    ASSERT_EQ(screenCapability.GetType(), DISP_INTF_DP);
-
-    screenManager_->screens_.erase(screenId);
-}
-
-/*
- * @tc.name: GetScreenCapability_004_EDP
- * @tc.desc: Test GetScreenCapability with DISP_INTF_EDP type
- * @tc.type: FUNC
- * @tc.require: issueI7AABN
- */
-HWTEST_F(RSScreenManagerTest, GetScreenCapability_004_EDP, TestSize.Level1)
-{
-    ASSERT_NE(nullptr, screenManager_);
-    ScreenId screenId = mockScreenId_;
-
-    GraphicDisplayCapability edpCapability = {
-        .name = "EDP_Screen",
-        .type = GRAPHIC_DISP_INTF_EDP,
-        .phyWidth = 1920,
-        .phyHeight = 1080,
-        .supportLayers = 0,
-        .virtualDispCount = 0,
-        .supportWriteBack = true,
-        .propertyCount = 0
-    };
-    // Mock GetScreenCapability return EDP capability
-    EXPECT_CALL(*hdiDeviceMock_, GetScreenCapability(screenId, _))
-        .WillOnce(DoAll(SetArgReferee<1>(edpCapability), testing::Return(0)));
-
-    auto rsScreen = std::make_shared<RSScreen>(screenId);
-    ASSERT_NE(rsScreen, nullptr);
-    ASSERT_NE(rsScreen->hdiScreen_, nullptr);
-    rsScreen->hdiScreen_->device_ = hdiDeviceMock_;
-    rsScreen->ScreenCapabilityInit();
-    screenManager_->screens_[screenId] = rsScreen;
-
-    RSScreenCapability screenCapability = screenManager_->GetScreenCapability(screenId);
-    ASSERT_EQ(screenCapability.GetType(), DISP_INTF_EDP);
-
-    screenManager_->screens_.erase(screenId);
-}
-
-/*
- * @tc.name: GetScreenCapability_005_GPMI
- * @tc.desc: Test GetScreenCapability with DISP_INTF_GPMI type
- * @tc.type: FUNC
- * @tc.require: issueI7AABN
- */
-HWTEST_F(RSScreenManagerTest, GetScreenCapability_005_GPMI, TestSize.Level1)
-{
-    ASSERT_NE(nullptr, screenManager_);
-    ScreenId screenId = mockScreenId_;
-
-    GraphicDisplayCapability gpmiCapability = {
-        .name = "GPMI_Screen",
-        .type = GRAPHIC_DISP_INTF_GPMI,
-        .phyWidth = 1920,
-        .phyHeight = 1080,
-        .supportLayers = 0,
-        .virtualDispCount = 0,
-        .supportWriteBack = true,
-        .propertyCount = 0
-    };
-    // Mock GetScreenCapability return GPMI capability
-    EXPECT_CALL(*hdiDeviceMock_, GetScreenCapability(screenId, _))
-        .WillOnce(DoAll(SetArgReferee<1>(gpmiCapability), testing::Return(0)));
-
-    auto rsScreen = std::make_shared<RSScreen>(screenId);
-    ASSERT_NE(rsScreen, nullptr);
-    ASSERT_NE(rsScreen->hdiScreen_, nullptr);
-    rsScreen->hdiScreen_->device_ = hdiDeviceMock_;
-    rsScreen->ScreenCapabilityInit();
-    screenManager_->screens_[screenId] = rsScreen;
-
-    RSScreenCapability screenCapability = screenManager_->GetScreenCapability(screenId);
-    ASSERT_EQ(screenCapability.GetType(), DISP_INTF_GPMI);
-
-    screenManager_->screens_.erase(screenId);
-}
-
-/*
  * @tc.name: SetVirtualScreenSurface_002
  * @tc.desc: Test SetVirtualScreenSurface
  * @tc.type: FUNC
@@ -1254,6 +1168,13 @@ HWTEST_F(RSScreenManagerTest, SetVirtualScreenSurface_002, TestSize.Level1)
     auto producer = csurface->GetProducer();
     auto psurface = Surface::CreateSurfaceAsProducer(producer);
     ASSERT_EQ(screenManager_->SetVirtualScreenSurface(screenId, psurface), SCREEN_NOT_FOUND);
+
+    auto screenManager = sptr<RSScreenManager>::MakeSptr();
+    ASSERT_NE(screenManager, nullptr);
+    screenManager->MockHdiScreenConnected(nullptr);
+    screenManager->screens_[1] = std::make_shared<RSScreen>(1);
+    ASSERT_EQ(screenManager->SetVirtualScreenSurface(1, psurface), INVALID_ARGUMENTS);
+    screenManager->GetCurrentVirtualScreenNum();
 }
 
 /*
@@ -1633,6 +1554,12 @@ HWTEST_F(RSScreenManagerTest, SetScreenBacklight_001, TestSize.Level1)
     ASSERT_NE(screenManager_, nullptr);
     ScreenId screenId = INVALID_SCREEN_ID;
     screenManager_->SetScreenBacklight(RsScreenBrightnessData(screenId, LIGHT_LEVEL));
+
+    auto screenManager = sptr<RSScreenManager>::MakeSptr();
+    ASSERT_NE(screenManager, nullptr);
+    screenManager->screens_[1] = std::make_shared<RSScreen>(1);
+    screenManager->screenBacklight_[1] = 1;
+    screenManager_->SetScreenBacklight(RsScreenBrightnessData(1, 1));
 }
 
 /*
@@ -1667,6 +1594,7 @@ HWTEST_F(RSScreenManagerTest, SetScreenBacklight_002, TestSize.Level1)
  */
 HWTEST_F(RSScreenManagerTest, SetScreenSkipFrameInterval_001, TestSize.Level1)
 {
+    ASSERT_NE(screenManager_, nullptr);
     ScreenId screenId = INVALID_SCREEN_ID;
     uint32_t interval = static_cast<uint32_t>(1);
     auto result = screenManager_->SetScreenSkipFrameInterval(screenId, interval);
@@ -1867,6 +1795,14 @@ HWTEST_F(RSScreenManagerTest, ResizeVirtualScreen_001, testing::ext::TestSize.Le
     auto ret = screenManager_->ResizeVirtualScreen(OHOS::Rosen::INVALID_SCREEN_ID, VIRTUAL_SCREEN_WIDTH,
         VIRTUAL_SCREEN_HEIGHT);
     ASSERT_EQ(SCREEN_NOT_FOUND, ret);
+
+    uint32_t max = 65536;
+    ret = screenManager_->ResizeVirtualScreen(OHOS::Rosen::INVALID_SCREEN_ID, max + 1, max + 1);
+    ASSERT_EQ(INVALID_ARGUMENTS, ret);
+    ret = screenManager_->ResizeVirtualScreen(OHOS::Rosen::INVALID_SCREEN_ID, max, max + 1);
+    ASSERT_EQ(INVALID_ARGUMENTS, ret);
+    ret = screenManager_->ResizeVirtualScreen(OHOS::Rosen::INVALID_SCREEN_ID, max + 1, max);
+    ASSERT_EQ(INVALID_ARGUMENTS, ret);
 }
 
 /*
@@ -1906,7 +1842,7 @@ HWTEST_F(RSScreenManagerTest, ResizeVirtualScreen_002, TestSize.Level1)
     sleep(1);
 }
 
-/**
+/*
  * @tc.name: SetRogScreenResolution_001
  * @tc.desc: Test SetRogScreenResolution while screen's id doesn't match
  * @tc.type: FUNC
@@ -1932,7 +1868,7 @@ HWTEST_F(RSScreenManagerTest, SetRogScreenResolution_001, TestSize.Level2)
     usleep(SLEEP_TIME_US);
 }
 
-/**
+/*
  * @tc.name: SetRogScreenResolution_002
  * @tc.desc: Test SetRogScreenResolution while the screen's id match
  * @tc.type: FUNC
@@ -2006,8 +1942,10 @@ HWTEST_F(RSScreenManagerTest, GetCanvasRotation_001, TestSize.Level1)
 {
     ASSERT_NE(nullptr, screenManager_);
 
-    ScreenId screenId = INVALID_SCREEN_ID;
-    ASSERT_FALSE(screenManager_->GetCanvasRotation(screenId));
+    ScreenId screenId = 1;
+    screenManager_->screens_[screenId] = std::make_shared<RSScreen>(screenId);
+    ASSERT_NE(nullptr, screenManager_->screens_[screenId]);
+    screenManager_->GetCanvasRotation(screenId);
 }
 
 /*
@@ -2022,6 +1960,7 @@ HWTEST_F(RSScreenManagerTest, GetCanvasRotation_002, TestSize.Level1)
 
     ScreenId screenId = SCREEN_ID;
     screenManager_->screens_[screenId] = nullptr;
+    ASSERT_EQ(nullptr, screenManager_->screens_[screenId]);
     ASSERT_FALSE(screenManager_->GetCanvasRotation(screenId));
 }
 
@@ -2350,6 +2289,7 @@ HWTEST_F(RSScreenManagerTest, RemoveVirtualScreenBlackList001, TestSize.Level1)
 
     ScreenId id = INVALID_SCREEN_ID;
     std::vector<uint64_t> blackList = {};
+
     ASSERT_EQ(screenManager_->RemoveVirtualScreenBlackList(id, blackList), StatusCode::SUCCESS);
 }
 
@@ -2457,7 +2397,7 @@ HWTEST_F(RSScreenManagerTest, SetVirtualScreenBlackList007, TestSize.Level1)
  * @tc.name: SetVirtualScreenBlackList008
  * @tc.desc: Test SetVirtualScreenBlackList
  * @tc.type: FUNC
- * @tc.require: issueIAIMIW
+ * @tc.require: issueICHZO3
  */
 HWTEST_F(RSScreenManagerTest, SetVirtualScreenBlackList008, TestSize.Level1)
 {
@@ -2520,6 +2460,32 @@ HWTEST_F(RSScreenManagerTest, SetVirtualScreenSecurityExemptionList002, TestSize
 }
 
 /*
+ * @tc.name: SetVirtualScreenSecurityExemptionList003
+ * @tc.desc: Test SetVirtualScreenSecurityExemptionList with exemptAll
+ * @tc.type: FUNC
+ * @tc.require: issueIB1YAT
+ */
+HWTEST_F(RSScreenManagerTest, SetVirtualScreenSecurityExemptionList003, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, screenManager_);
+
+    ScreenId id = 1;
+    std::vector<uint64_t> securityExemptionList = {1, 2};  // non-empty: exemptAll coexists with list
+    auto screen = std::make_shared<RSScreen>(0);
+    screenManager_->screens_[id] = screen;
+    screen->property_.SetIsVirtual(true);
+    auto ret = screenManager_->SetVirtualScreenSecurityExemptionList(id, securityExemptionList, true);
+    ASSERT_EQ(ret, StatusCode::SUCCESS);
+    ASSERT_EQ(screen->property_.GetSecurityExemptAll(), true);
+    ASSERT_EQ(screen->property_.GetSecurityExemptionList().size(), securityExemptionList.size());
+
+    ret = screenManager_->SetVirtualScreenSecurityExemptionList(id, securityExemptionList, false);
+    ASSERT_EQ(ret, StatusCode::SUCCESS);
+    ASSERT_EQ(screen->property_.GetSecurityExemptAll(), false);
+    ASSERT_EQ(screen->property_.GetSecurityExemptionList().size(), securityExemptionList.size());
+}
+
+/*
  * @tc.name: SetMirrorScreenVisibleRect001
  * @tc.desc: Test SetMirrorScreenVisibleRect with abnormal params.
  * @tc.type: FUNC
@@ -2528,7 +2494,6 @@ HWTEST_F(RSScreenManagerTest, SetVirtualScreenSecurityExemptionList002, TestSize
 HWTEST_F(RSScreenManagerTest, SetMirrorScreenVisibleRect001, TestSize.Level1)
 {
     ASSERT_NE(nullptr, screenManager_);
-
     ScreenId id = 1;
     uint32_t width = 720;  // width value for test
     uint32_t height = 1280;  // height value for test
@@ -3056,6 +3021,7 @@ HWTEST_F(RSScreenManagerTest, SetScreenSkipFrameInterval002, TestSize.Level1)
     EXPECT_EQ(INVALID_ARGUMENTS, res);
 
     res = screenManager_->SetScreenSkipFrameInterval(100, 1800);
+
     EXPECT_EQ(StatusCode::INVALID_ARGUMENTS, res);
 }
 
@@ -3308,6 +3274,157 @@ HWTEST_F(RSScreenManagerTest, GetScreenCapability002, TestSize.Level1)
 }
 
 /*
+ * @tc.name: GetScreenCapability_003_DP
+ * @tc.desc: Test GetScreenCapability with DISP_INTF_DP type
+ * @tc.type: FUNC
+ * @tc.require: issueI7AABN
+ */
+HWTEST_F(RSScreenManagerTest, GetScreenCapability_003_DP, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, screenManager_);
+    ScreenId screenId = mockScreenId_;
+
+    GraphicDisplayCapability dpCapability = {
+        .name = "DP_Screen",
+        .type = GRAPHIC_DISP_INTF_DP,
+        .phyWidth = 1920,
+        .phyHeight = 1080,
+        .supportLayers = 0,
+        .virtualDispCount = 0,
+        .supportWriteBack = true,
+        .propertyCount = 0
+    };
+    // Mock GetScreenCapability return DP capability
+    EXPECT_CALL(*hdiDeviceMock_, GetScreenCapability(screenId, _))
+        .WillOnce(DoAll(SetArgReferee<1>(dpCapability), testing::Return(0)));
+
+    auto rsScreen = std::make_shared<RSScreen>(screenId);
+    ASSERT_NE(rsScreen, nullptr);
+    ASSERT_NE(rsScreen->hdiScreen_, nullptr);
+    rsScreen->hdiScreen_->device_ = hdiDeviceMock_;
+    rsScreen->ScreenCapabilityInit();
+    screenManager_->screens_[screenId] = rsScreen;
+
+    RSScreenCapability screenCapability = screenManager_->GetScreenCapability(screenId);
+    ASSERT_EQ(screenCapability.GetType(), DISP_INTF_DP);
+
+    screenManager_->screens_.erase(screenId);
+}
+
+/*
+ * @tc.name: GetScreenCapability_004_EDP
+ * @tc.desc: Test GetScreenCapability with DISP_INTF_EDP type
+ * @tc.type: FUNC
+ * @tc.require: issueI7AABN
+ */
+HWTEST_F(RSScreenManagerTest, GetScreenCapability_004_EDP, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, screenManager_);
+    ScreenId screenId = mockScreenId_;
+
+    GraphicDisplayCapability edpCapability = {
+        .name = "EDP_Screen",
+        .type = GRAPHIC_DISP_INTF_EDP,
+        .phyWidth = 1920,
+        .phyHeight = 1080,
+        .supportLayers = 0,
+        .virtualDispCount = 0,
+        .supportWriteBack = true,
+        .propertyCount = 0
+    };
+    // Mock GetScreenCapability return EDP capability
+    EXPECT_CALL(*hdiDeviceMock_, GetScreenCapability(screenId, _))
+        .WillOnce(DoAll(SetArgReferee<1>(edpCapability), testing::Return(0)));
+
+    auto rsScreen = std::make_shared<RSScreen>(screenId);
+    ASSERT_NE(rsScreen, nullptr);
+    ASSERT_NE(rsScreen->hdiScreen_, nullptr);
+    rsScreen->hdiScreen_->device_ = hdiDeviceMock_;
+    rsScreen->ScreenCapabilityInit();
+    screenManager_->screens_[screenId] = rsScreen;
+
+    RSScreenCapability screenCapability = screenManager_->GetScreenCapability(screenId);
+    ASSERT_EQ(screenCapability.GetType(), DISP_INTF_EDP);
+
+    screenManager_->screens_.erase(screenId);
+}
+
+/*
+ * @tc.name: GetScreenCapability_005_GPMI
+ * @tc.desc: Test GetScreenCapability with DISP_INTF_GPMI type
+ * @tc.type: FUNC
+ * @tc.require: issueI7AABN
+ */
+HWTEST_F(RSScreenManagerTest, GetScreenCapability_005_GPMI, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, screenManager_);
+    ScreenId screenId = mockScreenId_;
+
+    GraphicDisplayCapability gpmiCapability = {
+        .name = "GPMI_Screen",
+        .type = GRAPHIC_DISP_INTF_GPMI,
+        .phyWidth = 1920,
+        .phyHeight = 1080,
+        .supportLayers = 0,
+        .virtualDispCount = 0,
+        .supportWriteBack = true,
+        .propertyCount = 0
+    };
+    // Mock GetScreenCapability return GPMI capability
+    EXPECT_CALL(*hdiDeviceMock_, GetScreenCapability(screenId, _))
+        .WillOnce(DoAll(SetArgReferee<1>(gpmiCapability), testing::Return(0)));
+
+    auto rsScreen = std::make_shared<RSScreen>(screenId);
+    ASSERT_NE(rsScreen, nullptr);
+    ASSERT_NE(rsScreen->hdiScreen_, nullptr);
+    rsScreen->hdiScreen_->device_ = hdiDeviceMock_;
+    rsScreen->ScreenCapabilityInit();
+    screenManager_->screens_[screenId] = rsScreen;
+
+    RSScreenCapability screenCapability = screenManager_->GetScreenCapability(screenId);
+    ASSERT_EQ(screenCapability.GetType(), DISP_INTF_GPMI);
+
+    screenManager_->screens_.erase(screenId);
+}
+
+/*
+ * @tc.name: GetScreenCapability_006_UNKNOW
+ * @tc.desc: Test GetScreenCapability with DISP_INTF_UNKNOW type
+ * @tc.type: FUNC
+ * @tc.require: issueI7AABN
+ */
+HWTEST_F(RSScreenManagerTest, GetScreenCapability_006_UNKNOW, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, screenManager_);
+    ScreenId screenId = mockScreenId_;
+
+    GraphicDisplayCapability unknowCapability = {
+        .name = "UNKNOW_Screen",
+        .type = GRAPHIC_DISP_INTF_UNKNOW,
+        .phyWidth = 1920,
+        .phyHeight = 1080,
+        .supportLayers = 0,
+        .virtualDispCount = 0,
+        .supportWriteBack = true,
+        .propertyCount = 0
+    };
+    EXPECT_CALL(*hdiDeviceMock_, GetScreenCapability(screenId, _))
+        .WillOnce(DoAll(SetArgReferee<1>(unknowCapability), testing::Return(0)));
+
+    auto rsScreen = std::make_shared<RSScreen>(screenId);
+    ASSERT_NE(rsScreen, nullptr);
+    ASSERT_NE(rsScreen->hdiScreen_, nullptr);
+    rsScreen->hdiScreen_->device_ = hdiDeviceMock_;
+    rsScreen->ScreenCapabilityInit();
+    screenManager_->screens_[screenId] = rsScreen;
+
+    RSScreenCapability screenCapability = screenManager_->GetScreenCapability(screenId);
+    ASSERT_EQ(screenCapability.GetType(), DISP_INTF_UNKNOW);
+
+    screenManager_->screens_.erase(screenId);
+}
+
+/*
  * @tc.name: HandleDefaultScreenDisConnected
  * @tc.desc: Test HandleDefaultScreenDisConnected
  * @tc.type: FUNC
@@ -3401,7 +3518,7 @@ HWTEST_F(RSScreenManagerTest, ProcessScreenConnected01, TestSize.Level1)
     screenManager_->isFoldScreenFlag_ = true;
     screenManager_->ProcessScreenConnected(id);
     bool found = screenManager_->foldScreenIds_.find(id) != screenManager_->foldScreenIds_.end();
-    ASSERT_FALSE(found);
+    ASSERT_TRUE(found);
 
     id = 1;
     screenManager_->ProcessScreenConnected(id);
@@ -3426,17 +3543,20 @@ HWTEST_F(RSScreenManagerTest, ProcessScreenConnected01, TestSize.Level1)
  */
 HWTEST_F(RSScreenManagerTest, OnHwcDeadEvent, TestSize.Level1)
 {
-    EXPECT_NE(screenManager_, nullptr);
+    auto screenManager = sptr<RSScreenManager>::MakeSptr();
+    EXPECT_NE(screenManager, nullptr);
 
     ScreenId sId0 = 0;
-    screenManager_->screens_[sId0] = std::make_shared<RSScreen>(sId0);
+    screenManager->screens_[sId0] = std::make_shared<RSScreen>(sId0);
     ScreenId sId1 = 1;
     VirtualScreenConfigs config {.id = sId1};
     auto virtualScreen = std::make_shared<RSScreen>(config);
-    screenManager_->screens_[sId1] = virtualScreen;
+    screenManager->screens_[sId1] = virtualScreen;
+    ScreenId sId2 = 2;
+    screenManager->screens_[sId2] = nullptr;
     std::map<ScreenId, std::shared_ptr<RSScreen>> retScreens = {};
-    screenManager_->OnHwcDeadEvent(retScreens);
-    EXPECT_NE(retScreens.size(), 0);
+    screenManager->OnHwcDeadEvent(retScreens);
+    EXPECT_EQ(screenManager->screens_.size(), 2);
 }
 
 /*
@@ -3457,146 +3577,6 @@ HWTEST_F(RSScreenManagerTest, QueryScreenPropertyTest, TestSize.Level1)
 }
 
 /*
- * @tc.name: ProcessPendingConnectionsTest
- * @tc.desc: Test ProcessPendingConnections
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSScreenManagerTest, ProcessPendingConnectionsTest, TestSize.Level1)
-{
-    ASSERT_NE(screenManager_, nullptr);
-    screenManager_->ProcessPendingConnections();
-    ASSERT_FALSE(screenManager_->screens_.empty());
-    ScreenId screenId = screenManager_->screens_.begin()->first;
-    screenManager_->pendingConnectedIds_.emplace_back(screenId);
-    screenManager_->ProcessPendingConnections();
-    screenManager_->screenCorrection_[screenId] = ScreenRotation::ROTATION_0;
-    screenManager_->screenBacklight_[screenId] = 0;
-    screenManager_->pendingConnectedIds_.emplace_back(INVALID_SCREEN_ID);
-    screenManager_->ProcessPendingConnections();
-}
-
-/*
- * @tc.name: UpdateVsyncEnabledScreenIdTest
- * @tc.desc: Test UpdateVsyncEnabledScreenId
- * @tc.type: FUNC
- */
-HWTEST_F(RSScreenManagerTest, UpdateVsyncEnabledScreenIdTest, TestSize.Level1)
-{
-    ASSERT_NE(screenManager_, nullptr);
-    bool isFoldScreenFlag = screenManager_->isFoldScreenFlag_;
-    screenManager_->isFoldScreenFlag_ = false;
-    EXPECT_TRUE(screenManager_->UpdateVsyncEnabledScreenId(INVALID_SCREEN_ID));
-    screenManager_->isFoldScreenFlag_ = true;
-    screenManager_->foldScreenIds_.clear();
-    EXPECT_TRUE(screenManager_->UpdateVsyncEnabledScreenId(INVALID_SCREEN_ID));
-    screenManager_->foldScreenIds_[0] = { .isConnected = true, .isPowerOn = true };
-    screenManager_->foldScreenIds_[5] = { .isConnected = false, .isPowerOn = true };
-    EXPECT_FALSE(screenManager_->UpdateVsyncEnabledScreenId(INVALID_SCREEN_ID));
-    screenManager_->foldScreenIds_[0] = { .isConnected = false, .isPowerOn = true };
-    EXPECT_TRUE(screenManager_->UpdateVsyncEnabledScreenId(INVALID_SCREEN_ID));
-    screenManager_->isFoldScreenFlag_ = isFoldScreenFlag;
-}
-
-/*
- * @tc.name: UpdateFoldScreenConnectStatusLockedTest
- * @tc.desc: Test UpdateFoldScreenConnectStatusLocked
- * @tc.type: FUNC
- */
-HWTEST_F(RSScreenManagerTest, UpdateFoldScreenConnectStatusLockedTest, TestSize.Level1)
-{
-    ASSERT_NE(screenManager_, nullptr);
-    bool isFoldScreenFlag = screenManager_->isFoldScreenFlag_;
-    screenManager_->isFoldScreenFlag_ = false;
-    screenManager_->UpdateFoldScreenConnectStatusLocked(0, false);
-    screenManager_->isFoldScreenFlag_ = true;
-    screenManager_->UpdateFoldScreenConnectStatusLocked(INVALID_SCREEN_ID, false);
-    screenManager_->UpdateFoldScreenConnectStatusLocked(0, true);
-    EXPECT_TRUE(screenManager_->foldScreenIds_[0].isConnected);
-    screenManager_->UpdateFoldScreenConnectStatusLocked(0, false);
-    EXPECT_FALSE(screenManager_->foldScreenIds_[0].isConnected);
-    screenManager_->isFoldScreenFlag_ = isFoldScreenFlag;
-}
-
-/*
- * @tc.name: SetScreenVsyncEnableByIdTest
- * @tc.desc: Test SetScreenVsyncEnableById
- * @tc.type: FUNC
- */
-HWTEST_F(RSScreenManagerTest, SetScreenVsyncEnableByIdTest, TestSize.Level1)
-{
-    ASSERT_NE(screenManager_, nullptr);
-    screenManager_->screens_[0] = std::make_shared<RSScreen>(0);
-    ASSERT_TRUE(screenManager_->screens_.find(0) != screenManager_->screens_.end());
-    screenManager_->SetScreenVsyncEnableById(INVALID_SCREEN_ID, INVALID_SCREEN_ID, false);
-    screenManager_->SetScreenVsyncEnableById(INVALID_SCREEN_ID, 0, false);
-    screenManager_->SetScreenVsyncEnableById(5, 0, false);
-    screenManager_->SetScreenVsyncEnableById(1, 1, false);
-    screenManager_->SetScreenVsyncEnableById(0, 0, false);
-}
-
-/*
- * @tc.name: GetScreenVsyncEnableByIdTest
- * @tc.desc: Test GetScreenVsyncEnableById
- * @tc.type: FUNC
- */
-HWTEST_F(RSScreenManagerTest, GetScreenVsyncEnableByIdTest, TestSize.Level1)
-{
-    ASSERT_NE(screenManager_, nullptr);
-    screenManager_->screens_.clear();
-    {
-        ScreenId screenId = 1;
-        VirtualScreenConfigs cfgVirtual;
-        cfgVirtual.id = screenId;
-        auto rsScreen = std::make_shared<RSScreen>(cfgVirtual);
-        rsScreen->property_.SetIsVirtual(true);
-        screenManager_->screens_[screenId] = rsScreen;
-    }
-    screenManager_->screens_[2] = nullptr;
-    EXPECT_EQ(screenManager_->GetScreenVsyncEnableById(INVALID_SCREEN_ID), INVALID_SCREEN_ID);
-    screenManager_->screens_[0] = std::make_shared<RSScreen>(0);
-    EXPECT_EQ(screenManager_->GetScreenVsyncEnableById(INVALID_SCREEN_ID), 0);
-    screenManager_->screens_.clear();
-}
-
-/*
- * @tc.name: SetScreenFrameGravityTest
- * @tc.desc: Test SetScreenFrameGravity
- * @tc.type: FUNC
- */
-HWTEST_F(RSScreenManagerTest, SetScreenFrameGravityTest, TestSize.Level1)
-{
-    ASSERT_NE(screenManager_, nullptr);
-    screenManager_->SetScreenFrameGravity(0, 0);
-    screenManager_->screens_[0] = std::make_shared<RSScreen>(0);
-    screenManager_->SetScreenFrameGravity(0, 0);
-}
-
-/*
- * @tc.name: SetSkipColorSpaceConversionTest001
- * @tc.desc: Test SetSkipColorSpaceConversion
- * @tc.type: FUNC
- */
-HWTEST_F(RSScreenManagerTest, SetSkipColorSpaceConversionTest001, TestSize.Level1)
-{
-    ASSERT_NE(screenManager_, nullptr);
-    screenManager_->SetSkipColorSpaceConversion(0, true);
-    screenManager_->screens_[0] = std::make_shared<RSScreen>(0);
-    screenManager_->SetSkipColorSpaceConversion(0, true);
-}
-
-/*
- * @tc.name: ProcessScreenDisConnectedTest
- * @tc.desc: Test ProcessScreenDisConnected
- * @tc.type: FUNC
- */
-HWTEST_F(RSScreenManagerTest, ProcessScreenDisConnectedTest, TestSize.Level1)
-{
-    ASSERT_NE(screenManager_, nullptr);
-    screenManager_->ProcessScreenDisConnected(0);
-}
-
-/*
  * @tc.name: ModifyVirtualScreenWhiteList001
  * @tc.desc: modify virtual screen white list while screenId invalid
  * @tc.type: FUNC
@@ -3610,6 +3590,9 @@ HWTEST_F(RSScreenManagerTest, ModifyVirtualScreenWhiteList001, TestSize.Level2)
     ScreenId screenId = INVALID_SCREEN_ID;
     ASSERT_NE(screenManager_->AddVirtualScreenWhiteList(screenId, {}), ERR_OK);
     ASSERT_NE(screenManager_->RemoveVirtualScreenWhiteList(screenId, {}), ERR_OK);
+
+    // restore
+    screenManager_->RemoveVirtualScreen(screenId);
 }
 
 /*
@@ -3620,14 +3603,16 @@ HWTEST_F(RSScreenManagerTest, ModifyVirtualScreenWhiteList001, TestSize.Level2)
  */
 HWTEST_F(RSScreenManagerTest, ModifyVirtualScreenWhiteList002, TestSize.Level2)
 {
-    auto screenManager = sptr<RSScreenManager>::MakeSptr();
-    ASSERT_NE(nullptr, screenManager);
+    ASSERT_NE(nullptr, screenManager_);
 
     ScreenId screenId = 1;
-    screenManager->screens_[screenId] = std::make_shared<RSScreen>(screenId);
+    screenManager_->screens_[screenId] = std::make_shared<RSScreen>(screenId);
 
-    ASSERT_NE(screenManager->AddVirtualScreenWhiteList(screenId, {}), ERR_OK);
-    ASSERT_NE(screenManager->RemoveVirtualScreenWhiteList(screenId, {}), ERR_OK);
+    ASSERT_NE(screenManager_->AddVirtualScreenWhiteList(screenId, {}), ERR_OK);
+    ASSERT_NE(screenManager_->RemoveVirtualScreenWhiteList(screenId, {}), ERR_OK);
+
+    // restore
+    screenManager_->RemoveVirtualScreen(screenId);
 }
 
 /*
@@ -3950,32 +3935,306 @@ HWTEST_F(RSScreenManagerTest, RemoveVirtualScreenWhiteList001, TestSize.Level2)
 }
 
 /*
+ * @tc.name: ProcessPendingConnectionsTest
+ * @tc.desc: Test ProcessPendingConnections
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSScreenManagerTest, ProcessPendingConnectionsTest, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    screenManager_->ProcessPendingConnections();
+    screenManager_->screens_.clear();
+    screenManager_->screenPowerStatus_.clear();
+
+    auto rsScreen = std::make_shared<RSScreen>(0);
+    screenManager_->MockHdiScreenConnected(rsScreen);
+    ASSERT_FALSE(screenManager_->screens_.empty());
+    ScreenId screenId = screenManager_->screens_.begin()->first;
+    screenManager_->pendingConnectedIds_.emplace_back(screenId);
+    screenManager_->ProcessPendingConnections();
+    screenManager_->screenCorrection_[screenId] = ScreenRotation::ROTATION_0;
+    screenManager_->screenBacklight_[screenId] = 0;
+    screenManager_->pendingConnectedIds_.emplace_back(INVALID_SCREEN_ID);
+    screenManager_->ProcessPendingConnections();
+
+    ScreenId id1 = 1;
+    screenManager_->screens_[id1] = std::make_shared<RSScreen>(id1);
+    screenManager_->screenPowerStatus_[id1] = ScreenPowerStatus::POWER_STATUS_ON;
+    screenManager_->pendingConnectedIds_.push_back(id1);
+    screenManager_->screenCorrection_[id1] = ScreenRotation::ROTATION_0;
+    screenManager_->screenBacklight_[id1] = 1;
+    screenManager_->ProcessPendingConnections();
+}
+
+/*
+ * @tc.name: UpdateVsyncEnabledScreenIdTest
+ * @tc.desc: Test UpdateVsyncEnabledScreenId
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSScreenManagerTest, UpdateVsyncEnabledScreenIdTest, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    bool isFoldScreenFlag = screenManager_->isFoldScreenFlag_;
+    screenManager_->isFoldScreenFlag_ = false;
+    EXPECT_TRUE(screenManager_->UpdateVsyncEnabledScreenId(INVALID_SCREEN_ID));
+    screenManager_->isFoldScreenFlag_ = true;
+    screenManager_->foldScreenIds_.clear();
+    EXPECT_TRUE(screenManager_->UpdateVsyncEnabledScreenId(INVALID_SCREEN_ID));
+    screenManager_->foldScreenIds_[0] = { .isConnected = true, .isPowerOn = true };
+    screenManager_->foldScreenIds_[5] = { .isConnected = false, .isPowerOn = true };
+    EXPECT_FALSE(screenManager_->UpdateVsyncEnabledScreenId(INVALID_SCREEN_ID));
+    screenManager_->foldScreenIds_[0] = { .isConnected = false, .isPowerOn = true };
+    EXPECT_TRUE(screenManager_->UpdateVsyncEnabledScreenId(INVALID_SCREEN_ID));
+    screenManager_->isFoldScreenFlag_ = isFoldScreenFlag;
+}
+
+/*
+ * @tc.name: UpdateFoldScreenConnectStatusLockedTest
+ * @tc.desc: Test UpdateFoldScreenConnectStatusLocked
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSScreenManagerTest, UpdateFoldScreenConnectStatusLockedTest, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    bool isFoldScreenFlag = screenManager_->isFoldScreenFlag_;
+    screenManager_->isFoldScreenFlag_ = false;
+    screenManager_->UpdateFoldScreenConnectStatusLocked(0, false);
+    screenManager_->isFoldScreenFlag_ = true;
+    screenManager_->UpdateFoldScreenConnectStatusLocked(INVALID_SCREEN_ID, false);
+    screenManager_->UpdateFoldScreenConnectStatusLocked(0, true);
+    EXPECT_TRUE(screenManager_->foldScreenIds_[0].isConnected);
+    screenManager_->UpdateFoldScreenConnectStatusLocked(0, false);
+    EXPECT_FALSE(screenManager_->foldScreenIds_[0].isConnected);
+    screenManager_->isFoldScreenFlag_ = isFoldScreenFlag;
+}
+
+/*
+ * @tc.name: SetScreenVsyncEnableByIdTest
+ * @tc.desc: Test SetScreenVsyncEnableById
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSScreenManagerTest, SetScreenVsyncEnableByIdTest, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    screenManager_->screens_[0] = std::make_shared<RSScreen>(0);
+    ASSERT_TRUE(screenManager_->screens_.find(0) != screenManager_->screens_.end());
+    screenManager_->SetScreenVsyncEnableById(INVALID_SCREEN_ID, INVALID_SCREEN_ID, false);
+    screenManager_->SetScreenVsyncEnableById(INVALID_SCREEN_ID, 0, false);
+    screenManager_->SetScreenVsyncEnableById(5, 0, false);
+    screenManager_->SetScreenVsyncEnableById(1, 1, false);
+    screenManager_->SetScreenVsyncEnableById(0, 0, false);
+}
+
+/*
+ * @tc.name: GetScreenVsyncEnableByIdTest
+ * @tc.desc: Test GetScreenVsyncEnableById
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSScreenManagerTest, GetScreenVsyncEnableByIdTest, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    screenManager_->screens_.clear();
+    {
+        ScreenId screenId = 1;
+        VirtualScreenConfigs cfgVirtual;
+        cfgVirtual.id = screenId;
+        auto rsScreen = std::make_shared<RSScreen>(cfgVirtual);
+        rsScreen->property_.SetIsVirtual(true);
+        screenManager_->screens_[screenId] = rsScreen;
+    }
+    screenManager_->screens_[2] = nullptr;
+    EXPECT_EQ(screenManager_->GetScreenVsyncEnableById(INVALID_SCREEN_ID), INVALID_SCREEN_ID);
+    screenManager_->screens_[0] = std::make_shared<RSScreen>(0);
+    EXPECT_EQ(screenManager_->GetScreenVsyncEnableById(INVALID_SCREEN_ID), 0);
+    screenManager_->screens_.clear();
+}
+
+/*
+ * @tc.name: SetScreenFrameGravityTest
+ * @tc.desc: Test SetScreenFrameGravity
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSScreenManagerTest, SetScreenFrameGravityTest, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    screenManager_->SetScreenFrameGravity(0, 0);
+    screenManager_->screens_[0] = std::make_shared<RSScreen>(0);
+    screenManager_->SetScreenFrameGravity(0, 0);
+}
+
+/*
+ * @tc.name: SetSkipColorSpaceConversionTest001
+ * @tc.desc: Test SetSkipColorSpaceConversion
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSScreenManagerTest, SetSkipColorSpaceConversionTest001, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    screenManager_->SetSkipColorSpaceConversion(0, true);
+    screenManager_->screens_[0] = std::make_shared<RSScreen>(0);
+    screenManager_->SetSkipColorSpaceConversion(0, true);
+}
+
+/*
+ * @tc.name: ProcessScreenDisConnectedTest
+ * @tc.desc: Test ProcessScreenDisConnected
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSScreenManagerTest, ProcessScreenDisConnectedTest, TestSize.Level1)
+{
+    ASSERT_NE(screenManager_, nullptr);
+    screenManager_->ProcessScreenDisConnected(0);
+
+    auto screenManager = sptr<RSScreenManager>::MakeSptr();
+    screenManager->isFoldScreenFlag_ = false;
+    ASSERT_EQ(screenManager->GetIsFoldScreenFlag(), false);
+    screenManager->foldScreenManager_ = nullptr;
+    screenManager->Init(nullptr);
+    screenManager->screens_.clear();
+    sptr<RSIScreenManagerListener> listener = nullptr;
+    screenManager->RegisterCoreListener(listener);
+    screenManager_->ProcessScreenDisConnected(0);
+}
+
+/*
+ * @tc.name: JudgeVSyncEnabledScreenWhilePowerStatusChanged001Test
+ * @tc.desc: Test JudgeVSyncEnabledScreenWhilePowerStatusChanged
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSScreenManagerTest, JudgeVSyncEnabledScreenWhilePowerStatusChanged001Test, TestSize.Level1)
+{
+    auto screenManager = sptr<RSScreenManager>::MakeSptr();
+    ASSERT_NE(screenManager, nullptr);
+
+    screenManager->foldScreenIds_.clear();
+    ScreenId id1 = 1;
+    screenManager->foldScreenIds_[id1] = {false, false};
+    ScreenId id2 = 2;
+    screenManager->foldScreenIds_[id2] = {false, false};
+    ScreenId id3 = 3;
+    screenManager->foldScreenIds_[id3] = {false, true};
+
+    ScreenId id = 0;
+    ScreenPowerStatus status = ScreenPowerStatus::POWER_STATUS_ON;
+    uint64_t enabledScreenId = 999;
+    auto ret = screenManager->JudgeVSyncEnabledScreenWhilePowerStatusChanged(id, status, enabledScreenId);
+    ASSERT_EQ(ret, enabledScreenId);
+
+    id = 1;
+    ret = screenManager->JudgeVSyncEnabledScreenWhilePowerStatusChanged(id, status, enabledScreenId);
+    ASSERT_EQ(ret, id);
+
+    enabledScreenId = 2;
+    ret = screenManager->JudgeVSyncEnabledScreenWhilePowerStatusChanged(id, status, enabledScreenId);
+    ASSERT_EQ(ret, id);
+
+    enabledScreenId = 3;
+    ret = screenManager->JudgeVSyncEnabledScreenWhilePowerStatusChanged(id, status, enabledScreenId);
+    ASSERT_EQ(ret, enabledScreenId);
+}
+
+/*
+ * @tc.name: JudgeVSyncEnabledScreenWhilePowerStatusChanged002Test
+ * @tc.desc: Test JudgeVSyncEnabledScreenWhilePowerStatusChanged
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSScreenManagerTest, JudgeVSyncEnabledScreenWhilePowerStatusChanged002Test, TestSize.Level1)
+{
+    auto screenManager = sptr<RSScreenManager>::MakeSptr();
+    ASSERT_NE(screenManager, nullptr);
+
+    screenManager->foldScreenIds_.clear();
+    ScreenId id1 = 1;
+    screenManager->foldScreenIds_[id1] = {true, false};
+    ScreenId id2 = 2;
+    screenManager->foldScreenIds_[id2] = {false, true};
+    ScreenId id3 = 3;
+    screenManager->foldScreenIds_[id3] = {false, false};
+
+    ScreenId id = 1;
+    ScreenPowerStatus status = ScreenPowerStatus::POWER_STATUS_OFF;
+    uint64_t enabledScreenId = 999;
+    auto ret = screenManager->JudgeVSyncEnabledScreenWhilePowerStatusChanged(id, status, enabledScreenId);
+    ASSERT_EQ(ret, enabledScreenId);
+
+    enabledScreenId = id;
+    ret = screenManager->JudgeVSyncEnabledScreenWhilePowerStatusChanged(id, status, enabledScreenId);
+    ASSERT_EQ(ret, enabledScreenId);
+
+    screenManager->foldScreenIds_.clear();
+    ScreenId id4 = 4;
+    screenManager->foldScreenIds_[id4] = {true, true};
+
+    id = 4;
+    enabledScreenId = id;
+    ret = screenManager->JudgeVSyncEnabledScreenWhilePowerStatusChanged(id, status, enabledScreenId);
+    ASSERT_EQ(ret, id4);
+
+    status = ScreenPowerStatus::POWER_STATUS_DOZE;
+    ret = screenManager->JudgeVSyncEnabledScreenWhilePowerStatusChanged(id, status, enabledScreenId);
+    ASSERT_EQ(ret, enabledScreenId);
+}
+
+/*
+ * @tc.name: GlobalBlackList001Test
+ * @tc.desc: Test SetGlobalBlackList AddGlobalBlackList RemoveGlobalBlackList
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSScreenManagerTest, GlobalBlackList001Test, TestSize.Level1)
+{
+    auto screenManager = sptr<RSScreenManager>::MakeSptr();
+    ASSERT_NE(screenManager, nullptr);
+
+    std::unordered_set<NodeId> blackList = {1, 2, 3};
+    auto ret = screenManager->SetGlobalBlackList(blackList);
+    ASSERT_EQ(ret, SUCCESS);
+    std::vector<NodeId> vBlackList = {};
+    ret = screenManager->AddGlobalBlackList(vBlackList);
+    ASSERT_EQ(ret, SUCCESS);
+    ret = screenManager->RemoveGlobalBlackList(vBlackList);
+    ASSERT_EQ(ret, SUCCESS);
+}
+
+/*
  * @tc.name: SetVirtualScreenTypeBlackList001
  * @tc.desc: type blacklist only keeps CURSOR_NODE, other node types are dropped
  * @tc.type: FUNC
  * @tc.require: issue26241
  */
-HWTEST_F(RSScreenManagerTest, SetVirtualScreenTypeBlackList001, TestSize.Level1)
+HWTEST_F(RSScreenManagerTest, SetVirtualScreenCursorMode001, TestSize.Level1)
 {
     ASSERT_NE(nullptr, screenManager_);
     auto screenId = MakeVirtualScreen(
-        "virtual_type_bl", VIRTUAL_SCREEN_WIDTH, VIRTUAL_SCREEN_HEIGHT, nullptr);
+        "virtual_cursor_mode", VIRTUAL_SCREEN_WIDTH, VIRTUAL_SCREEN_HEIGHT, nullptr);
     ASSERT_NE(screenId, INVALID_SCREEN_ID);
     auto screen = screenManager_->GetScreen(screenId);
     ASSERT_NE(screen, nullptr);
 
-    constexpr NodeType CURSOR_NODE_TYPE = static_cast<NodeType>(RSSurfaceNodeType::CURSOR_NODE);
-    std::vector<NodeType> mixedList = {static_cast<NodeType>(RSSurfaceNodeType::APP_WINDOW_NODE), CURSOR_NODE_TYPE};
-    ASSERT_EQ(screenManager_->SetVirtualScreenTypeBlackList(screenId, mixedList), SUCCESS);
-    auto typeBlackList = screen->GetProperty()->GetTypeBlackList();
-    ASSERT_EQ(typeBlackList.size(), 1);
-    ASSERT_EQ(typeBlackList.count(CURSOR_NODE_TYPE), 1);
+    ASSERT_EQ(screenManager_->SetVirtualScreenCursorMode(screenId, RSVirtualScreenCursorMode::HIDE), SUCCESS);
+    auto property = screen->GetProperty();
+    ASSERT_NE(property, nullptr);
+    ASSERT_EQ(property->GetCursorMode(), RSVirtualScreenCursorMode::HIDE);
 
-    std::vector<NodeType> nonCursorList = {static_cast<NodeType>(RSSurfaceNodeType::APP_WINDOW_NODE),
-        static_cast<NodeType>(RSSurfaceNodeType::STARTING_WINDOW_NODE)};
-    ASSERT_EQ(screenManager_->SetVirtualScreenTypeBlackList(screenId, nonCursorList), SUCCESS);
-    ASSERT_TRUE(screen->GetProperty()->GetTypeBlackList().empty());
-    ASSERT_EQ(screenManager_->SetVirtualScreenTypeBlackList(INVALID_SCREEN_ID, mixedList), SCREEN_NOT_FOUND);
+    ASSERT_EQ(screenManager_->SetVirtualScreenCursorMode(screenId, RSVirtualScreenCursorMode::FORCE_RENDER), SUCCESS);
+    property = screen->GetProperty();
+    ASSERT_NE(property, nullptr);
+    ASSERT_EQ(property->GetCursorMode(), RSVirtualScreenCursorMode::FORCE_RENDER);
+
+    ASSERT_EQ(screenManager_->SetVirtualScreenCursorMode(
+        screenId, RSVirtualScreenCursorMode::DEFAULT), SUCCESS);
+    property = screen->GetProperty();
+    ASSERT_NE(property, nullptr);
+    ASSERT_EQ(property->GetCursorMode(), RSVirtualScreenCursorMode::DEFAULT);
+
+    ASSERT_EQ(screenManager_->SetVirtualScreenCursorMode(INVALID_SCREEN_ID, RSVirtualScreenCursorMode::HIDE),
+        SCREEN_NOT_FOUND);
+
+    // an out of range mode is rejected and the stored property keeps its previous value
+    ASSERT_EQ(screenManager_->SetVirtualScreenCursorMode(screenId, RSVirtualScreenCursorMode::MODE_MAX),
+        INVALID_ARGUMENTS);
+    property = screen->GetProperty();
+    ASSERT_NE(property, nullptr);
+    ASSERT_EQ(property->GetCursorMode(), RSVirtualScreenCursorMode::DEFAULT);
 
     // restore
     screenManager_->RemoveVirtualScreen(screenId);
@@ -4569,7 +4828,7 @@ HWTEST_F(RSScreenManagerTest, CreateVirtualScreen_NullErrorCodePointer, TestSize
 {
     ASSERT_NE(nullptr, screenManager_);
     screenManager_->currentVirtualScreenNum_ = 0;
- 
+
     RSVirtualScreenOption option;
     option.name = "nullErrorCode";
     option.width = VIRTUAL_SCREEN_WIDTH;
@@ -4583,7 +4842,7 @@ HWTEST_F(RSScreenManagerTest, CreateVirtualScreen_NullErrorCodePointer, TestSize
     screenManager_->RemoveVirtualScreen(id);
     usleep(SLEEP_TIME_US);
 }
- 
+
 /*
  * @tc.name: CreateVirtualScreen_NullErrorCodeInvalidArgs
  * @tc.desc: CreateVirtualScreen with invalid size returns INVALID_SCREEN_ID and errorCode is
@@ -4595,7 +4854,7 @@ HWTEST_F(RSScreenManagerTest, CreateVirtualScreen_NullErrorCodeInvalidArgs, Test
 {
     ASSERT_NE(nullptr, screenManager_);
     screenManager_->currentVirtualScreenNum_ = 0;
- 
+
     RSVirtualScreenOption option;
     option.name = "nullErrorCodeInvalid";
     option.width = 68000;

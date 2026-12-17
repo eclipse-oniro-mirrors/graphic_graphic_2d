@@ -21,8 +21,10 @@
 
 #include "common/rs_common_def.h"
 #include "common/rs_optional_trace.h"
+#include "drawable/rs_blender_drawable_utils.h"
 #include "drawable/rs_property_drawable_utils.h"
 #include "drawable/rs_render_node_drawable_adapter.h"
+#include "effect/rs_render_blender_base.h"
 #include "memory/rs_tag_tracker.h"
 #include "modifier_ng/rs_render_modifier_ng.h"
 #include "pipeline/rs_canvas_drawing_render_node.h"
@@ -153,6 +155,16 @@ void RSChildrenDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* re
     }
 }
 
+size_t RSChildrenDrawable::GetMemorySize() const
+{
+    // Only the vector back-buffers are CPU heap; the pointed-to adapters are owned
+    // by their render nodes (RT side) and are counted/owned elsewhere.
+    size_t total = GetStructSize();
+    total += childrenDrawableVec_.capacity() * sizeof(std::shared_ptr<RSRenderNodeDrawableAdapter>);
+    total += stagingChildrenDrawableVec_.capacity() * sizeof(std::shared_ptr<RSRenderNodeDrawableAdapter>);
+    return total;
+}
+
 // ==================== RSCustomModifierDrawable ===================
 RSDrawable::Ptr RSCustomModifierDrawable::OnGenerate(const RSRenderNode& node, ModifierNG::RSModifierType type)
 {
@@ -221,6 +233,24 @@ void RSCustomModifierDrawable::OnPurge()
             drawCmdList->Purge();
         }
     }
+}
+
+size_t RSCustomModifierDrawable::GetMemorySize() const
+{
+    size_t total = GetStructSize();
+    total += drawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
+    total += stagingDrawCmdListVec_.capacity() * sizeof(SimpleDrawCmdListPtr);
+    for (const auto& cmdList : drawCmdListVec_) {
+        if (cmdList) {
+            total += cmdList->GetSize();
+        }
+    }
+    for (const auto& cmdList : stagingDrawCmdListVec_) {
+        if (cmdList) {
+            total += cmdList->GetSize();
+        }
+    }
+    return total;
 }
 
 void RSCustomModifierDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
@@ -299,8 +329,7 @@ RSDrawable::Ptr RSBeginBlenderDrawable::OnGenerate(const RSRenderNode& node)
 void RSBeginBlenderDrawable::PostUpdate(const RSRenderNode& node)
 {
     const auto& properties = node.GetRenderProperties();
-    enableEDREffect_ = properties.GetFgBrightnessEnableEDR() ||
-        properties.GetColorfulBrightnessBlenderEnableEDR();
+    enableEDREffect_ = RSBlenderDrawableUtils::GetNGBlenderEnableEDR(properties);
     if (enableEDREffect_) {
         RS_OPTIONAL_TRACE_NAME_FMT(
             "RSBeginBlenderDrawable:PostUpdate node[%" PRIu64 "] has edr brightness", node.GetId());
@@ -318,48 +347,48 @@ bool RSBeginBlenderDrawable::OnUpdate(const RSRenderNode& node)
     const RSProperties& properties = node.GetRenderProperties();
     auto blendMode = properties.GetColorBlendMode();
     stagingBlendApplyType_ = properties.GetColorBlendApplyType();
-    // NOTE: stagingIsDangerous_ should be set true when adding a blender that may generate transparent pixels
-    if (properties.IsFgBrightnessValid()) {
-        if (Rosen::RSSystemProperties::GetDebugTraceLevel() >= TRACE_LEVEL_TWO) {
-            stagingPropertyDescription_ = properties.GetFgBrightnessDescription();
+    // NG blender takes priority over the blendMode path
+    stagingBlender_ = nullptr;
+    const auto& ngBlender = properties.GetNGBlender();
+    if (ngBlender) {
+        auto blender = RSBlenderDrawableUtils::MakeBlenderFromNG(ngBlender);
+        if (blender != nullptr) {
+            if (Rosen::RSSystemProperties::GetDebugTraceLevel() >= TRACE_LEVEL_TWO) {
+                stagingPropertyDescription_ =
+                    "NG Blender, type: " + RSNGRenderEffectHelper::GetEffectTypeString(ngBlender->GetType());
+            }
+            stagingBlender_ = std::move(blender);
+            stagingIsDangerous_ = false;
         }
-        stagingBlender_ = RSPropertyDrawableUtils::MakeDynamicBrightnessBlender(
-            properties.GetFgBrightnessParams().value());
-        stagingIsDangerous_ = false;
-    } else if (blendMode && blendMode != static_cast<int>(RSColorBlendMode::NONE)) {
+    }
+    if (!stagingBlender_ && blendMode != static_cast<int>(RSColorBlendMode::NONE)) {
         if (Rosen::RSSystemProperties::GetDebugTraceLevel() >= TRACE_LEVEL_TWO) {
             stagingPropertyDescription_ = "BlendMode, blendMode: " + std::to_string(blendMode) +
                                           " blendApplyType: " + std::to_string(stagingBlendApplyType_);
         }
         // map blendMode to Drawing::BlendMode and convert to Blender
         stagingBlender_ = Drawing::Blender::CreateWithBlendMode(static_cast<Drawing::BlendMode>(blendMode - 1));
-        stagingIsDangerous_ = RSPropertyDrawableUtils::IsDangerousBlendMode(blendMode - 1, stagingBlendApplyType_);
-    } else if (properties.IsShadowBlenderValid()) {
-        if (Rosen::RSSystemProperties::GetDebugTraceLevel() >= TRACE_LEVEL_TWO) {
-            stagingPropertyDescription_ = properties.GetShadowBlenderDescription();
-        }
-        stagingBlender_ = RSPropertyDrawableUtils::MakeShadowBlender(properties.GetShadowBlenderParams().value());
-        stagingIsDangerous_ = false;
-    } else if (properties.IsHdrDarkenBlenderValid()) {
-        if (Rosen::RSSystemProperties::GetDebugTraceLevel() >= TRACE_LEVEL_TWO) {
-            stagingPropertyDescription_ = properties.GetHdrDarkenBlenderDescription();
-        }
-        stagingBlender_ = RSPropertyDrawableUtils::MakeHdrDarkenBlender(properties.GetHdrDarkenBlenderParams().value());
-        stagingIsDangerous_ = false;
-    } else if (properties.IsColorfulBrightnessBlenderValid()) {
-        if (Rosen::RSSystemProperties::GetDebugTraceLevel() >= TRACE_LEVEL_TWO) {
-            stagingPropertyDescription_ = properties.GetColorfulBrightnessBlenderDescription();
-        }
-        stagingBlender_ = RSPropertyDrawableUtils::MakeColorfulBrightnessBlender(
-            *properties.GetColorfulBrightnessBlenderParams());
-        stagingIsDangerous_ = false;
-    } else {
+        stagingIsDangerous_ = RSBlenderDrawableUtils::IsDangerousBlendMode(blendMode - 1, stagingBlendApplyType_);
+    }
+
+    // AdaptiveBlender is an independent channel. When color picking is ready it overrides the
+    // NG/blendMode blender at draw time; otherwise the NG/blendMode blender is used as fallback.
+    stagingAdaptiveDarkBlender_ = properties.GetNGAdaptiveDarkBlender();
+    stagingAdaptiveLightBlender_ = properties.GetNGAdaptiveLightBlender();
+    // The adaptive channel needs both ends; a single side falls back to the NG/blendMode blender.
+    const bool hasAdaptive = stagingAdaptiveDarkBlender_ && stagingAdaptiveLightBlender_;
+    if (!stagingBlender_ && !hasAdaptive) {
         return false;
     }
 
+    if (hasAdaptive) {
+        if (Rosen::RSSystemProperties::GetDebugTraceLevel() >= TRACE_LEVEL_TWO) {
+            stagingPropertyDescription_ = "NG Adaptive Blender";
+        }
+        stagingIsDangerous_ = false;
+    }
     needSync_ = true;
     PostUpdate(node);
-
     return true;
 }
 
@@ -372,7 +401,23 @@ void RSBeginBlenderDrawable::OnSync()
     blendApplyType_ = stagingBlendApplyType_;
     propertyDescription_ = stagingPropertyDescription_;
     stagingPropertyDescription_.clear();
+    adaptiveDarkBlender_ = stagingAdaptiveDarkBlender_;
+    adaptiveLightBlender_ = stagingAdaptiveLightBlender_;
+    lastFraction_ = -1.0f;
+    activeBlender_ = nullptr;
     needSync_ = false;
+}
+
+void RSBeginBlenderDrawable::UpdateAdaptiveBlender(float fraction) const
+{
+    if (activeBlender_ && lastFraction_ == fraction) {
+        return;
+    }
+    activeBlender_ = RSBlenderDrawableUtils::MakeAdaptiveBlenderFromNG(
+        adaptiveDarkBlender_, adaptiveLightBlender_, fraction);
+    if (activeBlender_) {
+        lastFraction_ = fraction;
+    }
 }
 
 void RSBeginBlenderDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
@@ -387,7 +432,25 @@ void RSBeginBlenderDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect
 #endif
     RS_OPTIONAL_TRACE_NAME_FMT_LEVEL(TRACE_LEVEL_TWO, "RSBeginBlenderDrawable:: %s, bounds: %s",
         propertyDescription_.c_str(), rect->ToString().c_str());
-    RSPropertyDrawableUtils::BeginBlender(*paintFilterCanvas, blender_, blendApplyType_, isDangerous_);
+    const bool colorPickedReady = paintFilterCanvas->IsColorPickedReady();
+    const bool hasAdaptive = adaptiveDarkBlender_ != nullptr && adaptiveLightBlender_ != nullptr;
+    if (hasAdaptive && colorPickedReady) {
+        const float fraction = paintFilterCanvas->GetColorPickedFraction();
+        UpdateAdaptiveBlender(fraction);
+    }
+    const bool useAdaptive = hasAdaptive && colorPickedReady && activeBlender_;
+    // Nothing to apply: keep the canvas blender inherited from ancestors untouched.
+    if (!useAdaptive && blender_ == nullptr) {
+        return;
+    }
+    RSBlenderDrawableUtils::BeginBlender(*paintFilterCanvas,
+        useAdaptive ? activeBlender_ : blender_, blendApplyType_, isDangerous_);
+}
+
+size_t RSBeginBlenderDrawable::GetMemorySize() const
+{
+    // Strings are owned CPU heap; blender_/stagingBlender_ are GPU-side and excluded.
+    return GetStructSize() + propertyDescription_.capacity() + stagingPropertyDescription_.capacity();
 }
 
 RSDrawable::Ptr RSEndBlenderDrawable::OnGenerate(const RSRenderNode& node)
@@ -425,7 +488,7 @@ void RSEndBlenderDrawable::OnSync()
 void RSEndBlenderDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
 {
     auto paintFilterCanvas = static_cast<RSPaintFilterCanvas*>(canvas);
-    RSPropertyDrawableUtils::EndBlender(*paintFilterCanvas, blendApplyType_);
+    RSBlenderDrawableUtils::EndBlender(*paintFilterCanvas, blendApplyType_);
 }
 
 // ============================================================================

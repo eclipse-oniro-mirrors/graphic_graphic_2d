@@ -108,5 +108,21 @@ bool RSPath::GetPosTan(float distance, Vector4f& pos, float& degrees) const
     pos[1] = position[1];
     return res;
 }
+
+// Memory DFX: estimate the SkPathRef heap from the public counters: one byte per
+// verb and two floats per point. Conic weights and bounds caches are negligible.
+size_t RSPath::GetMemorySize() const
+{
+    constexpr size_t VERB_SIZE = 1;
+    constexpr size_t FLOATS_PER_POINT = 2;
+    size_t total = sizeof(*this);
+    if (drPath_ == nullptr) {
+        return total;
+    }
+    total += sizeof(Drawing::Path);
+    total += static_cast<size_t>(drPath_->CountVerbs()) * VERB_SIZE;
+    total += static_cast<size_t>(drPath_->CountPoints()) * FLOATS_PER_POINT * sizeof(float);
+    return total;
+}
 } // namespace Rosen
 } // namespace OHOS

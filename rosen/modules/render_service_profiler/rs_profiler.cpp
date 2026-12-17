@@ -46,6 +46,9 @@
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/rs_logical_display_render_node.h"
 #include "render/rs_typeface_cache.h"
+#include "transaction/rs_client_to_render_connection.h"
+#include "transaction/rs_client_to_service_connection.h"
+#include "transaction/rs_service_to_render_connection.h"
 #include "surface_capture_param.h"
 #include "graphic_feature_param_manager.h"
 #include "parameters.h"
@@ -54,26 +57,7 @@
 #define TRACE3D_CORE_API_NO_NAMESPACE
 #endif
 
-#define TRACE3D_CORE_API_INIT() Trace3DCoreInitRS()
 #include "trace3d/api_core/trace3d_api_core.h"
-
-const TRACE3D_CORE_API_TABLE* Trace3DCoreInitRS()
-{
-    static bool initDone = false;
-    static const TRACE3D_CORE_API_TABLE *apiTablePtr = nullptr;
-    if (initDone) {
-        return apiTablePtr;
-    }
-    if (OHOS::system::GetParameter("graphic.profiler.trace3d.enabled", "0") == "1" ||
-        OHOS::system::GetParameter("persist.graphic.profiler.trace3d.enabled", "0") == "1") {
-        apiTablePtr = TRACE3D_CoreInitImpl();
-    }
-    initDone = true;
-    return apiTablePtr;
-}
-
-#include "transaction/rs_client_to_render_connection.h"
-#include "transaction/rs_service_to_render_connection.h"
 
 namespace OHOS::Rosen {
 
@@ -131,6 +115,11 @@ static std::mutex g_mutexFirstFrameMarshalling;
 static std::mutex g_mutexJobMarshallingTick;
 static std::atomic<uint32_t> g_jobTickTaskCount = 0;
 static std::atomic<uint64_t> g_counterOnRemoteRequest = 0;
+static int g_frameAwakeCounter = 0;
+
+#define RESERVED_REPLAY_PAUSE_OK "PlaybackPauseAt OK"
+#define RESERVED_REPLAY_PAUSE_FAILED "PlaybackPauseAt REJECT is_playing=false"
+#define RESERVED_REPLAY_PAUSE_SKIPPED "PlaybackPauseAt SKIPPED"
 
 uint64_t ExtractTrace3DNumber(const std::string& str)
 {
@@ -205,6 +194,14 @@ void PostTask(Thread& thread, pid_t tid, std::function<void()>&& task, bool wait
     } else if (task) {
         thread.PostTask(std::move(task));
     }
+}
+
+std::u16string GetConnectionType(MessageParcel& parcel)
+{
+    const auto offset = parcel.GetReadPosition();
+    auto token = parcel.ReadInterfaceToken();
+    parcel.RewindRead(offset);
+    return token;
 }
 
 } // namespace
@@ -450,7 +447,6 @@ void RSProfiler::Init(const std::shared_ptr<RSRenderPipeline>& renderPipeline,
     mainThread_ = renderPipeline ? renderPipeline->mainThread_ : nullptr;
     context_ = mainThread_ ? mainThread_->context_.get() : nullptr;
     serviceToRenderConnection_ = serviceToRenderConnection;
-    trace3dApi_ = Trace3DCoreInitRS();
 
     mainThreadTaskRunner_ = [tid = GetMainThreadId(mainThread_)](std::function<void()>&& task, bool wait) {
         if (mainThread_) {
@@ -569,51 +565,55 @@ uint64_t RSProfiler::OnRemoteRequest(RSClientToRenderConnectionStub* connection,
 uint64_t RSProfiler::OnRemoteRequest(RSClientToServiceConnectionStub* connection, uint32_t code, MessageParcel& parcel,
     MessageParcel& reply, MessageOption& option)
 {
-    return 0;
+    const auto pid = connection ? static_cast<const RSClientToServiceConnection*>(connection)->remotePid_ : 0;
+    return connection ? ProcessRemoteRequest(pid, code, parcel, option) : 0;
 }
 
 uint64_t RSProfiler::OnRemoteRequest(RSServiceToRenderConnectionStub* connection, uint32_t code, MessageParcel& parcel,
     MessageParcel& reply, MessageOption& option)
 {
-    return ProcessRemoteRequest(0u, code, parcel, option);
+    return connection ? ProcessRemoteRequest(0u, code, parcel, option) : 0;
 }
 
 pid_t RSProfiler::GetCallingPid(RSClientToRenderConnectionStub* connection)
 {
-    const auto pid = connection ? connection->GetCallingPid() : 0;
+    if (connection == nullptr) {
+        return 0;
+    }
+    auto pid = connection->GetCallingPid();
+    if (pid == 0) {
+        pid = connection->GetRemotePid();
+    }
     if (!IsEnabled() || !IsPlaying()) {
         return pid;
     }
 
     const std::lock_guard<std::mutex> guard(connectionMutex_);
     const auto found = std::find_if(connections_.begin(), connections_.end(),
-        [&connection](const auto& pair) { return pair.second.GetRefPtr() == connection; });
+        [&connection](const auto& pair) { return pair.second.first.GetRefPtr() == connection; });
     return (found != connections_.end()) ? found->first : pid;
 }
 
 void RSProfiler::CreateMockConnection(pid_t pid)
 {
-    if (!IsEnabled() || !renderPipeline_ || GetMockConnection(pid)) {
+    if (!IsEnabled() || !renderPipeline_ || GetMockConnection(pid, RSIClientToRenderConnection::GetDescriptor())) {
         return;
     }
 
     constexpr auto needRefresh = false;
-    const auto token = new IRemoteStub<RSIConnectionToken>();
-    if (!token) {
-        HRPE("%{public}s: Cannot create connection token: %d", __func__, pid);
+    const auto pipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline_);
+    const auto clientToRender = sptr<RSClientToRenderConnection>::MakeSptr(pid, pipelineAgent, nullptr, needRefresh);
+    if (!clientToRender) {
+        HRPE("%{public}s: Cannot create mock render connection", __func__);
         return;
     }
 
-    const auto connection =
-        new RSClientToRenderConnection(pid, new RSRenderPipelineAgent(renderPipeline_), token->AsObject(), needRefresh);
-    if (!connection) {
-        HRPE("%{public}s: Cannot create mock connection: %d", __func__, pid);
-        return;
-    }
+    const auto clientToService =
+        sptr<RSClientToServiceConnection>::MakeSptr(pid, nullptr, nullptr, nullptr, nullptr, nullptr, needRefresh);
 
     renderPipeline_->AddTransactionDataPidInfo(pid);
     const std::lock_guard<std::mutex> guard(connectionMutex_);
-    connections_[pid] = connection;
+    connections_[pid] = { clientToRender, clientToService };
 }
 
 void RSProfiler::PurgeMockConnections()
@@ -624,7 +624,7 @@ void RSProfiler::PurgeMockConnections()
     connections_.clear();
 }
 
-sptr<IRemoteObject> RSProfiler::GetMockConnection(pid_t pid)
+sptr<IRemoteObject> RSProfiler::GetMockConnection(pid_t pid, const std::u16string& type)
 {
     if (Utils::GetMockPid(0) == pid) {
         return serviceToRenderConnection_ ? serviceToRenderConnection_->AsObject() : nullptr;
@@ -632,7 +632,14 @@ sptr<IRemoteObject> RSProfiler::GetMockConnection(pid_t pid)
 
     const std::lock_guard<std::mutex> guard(connectionMutex_);
     const auto found = connections_.find(pid);
-    return (found != connections_.end()) ? found->second->AsObject() : nullptr;
+    if (found == connections_.end()) {
+        return nullptr;
+    }
+    const auto& [clientToRender, clientToService] = found->second;
+    if (type == RSIClientToServiceConnection::GetDescriptor()) {
+        return clientToService ? clientToService->AsObject() : nullptr;
+    }
+    return clientToRender ? clientToRender->AsObject() : nullptr;
 }
 
 void RSProfiler::OnFlagChangedCallback(const char *key, const char *value, void *context)
@@ -791,6 +798,18 @@ void RSProfiler::OnParallelRenderBegin(uint32_t renderFrameNumber)
     }
 
     g_frameRenderBeginTimestamp = RawNowNano();
+
+    bool measureMode = false;
+    if (const auto* trace3dApi = GetTrace3DApi(); trace3dApi) {
+        if (Trace3DCoreParamValue p{};
+                trace3dApi->GetParam(TRACE3D_CORE_PARAM_PERFORMANCE_MEASURE_FLAGS, &p) == trace3d::api::RET_SUCCESS
+                && p.valueType == trace3d::api::ParamValueType::UINT32) {
+            uint32_t measureFlags = p.value[0].uint32;
+
+            measureMode = (measureFlags & TRACE3D_CORE_PERFORMANCE_MEASURE_FLAG_GPU) != 0;
+        }
+    }
+    SetGPUMeasureMode(measureMode);
 }
 
 void RSProfiler::OnParallelRenderEnd(uint32_t frameNumber)
@@ -798,6 +817,8 @@ void RSProfiler::OnParallelRenderEnd(uint32_t frameNumber)
     g_renderServiceRenderCpuId = Utils::GetCpuId();
     const uint64_t frameLengthNanosecs = RawNowNano() - g_frameRenderBeginTimestamp;
     CalcNodeWeigthOnFrameEnd(frameLengthNanosecs);
+
+    SetGPUMeasureMode(false);
 
     if (!IsRecording()) {
         return;
@@ -823,9 +844,10 @@ void RSProfiler::OnParallelRenderEnd(uint32_t frameNumber)
     }
 }
 
-std::shared_ptr<trace3d::api::DebugScope> RSProfiler::Trace3DDebugScopeCreate(uint64_t rsNodeId)
+std::shared_ptr<trace3d::api::DebugScope> RSProfiler::Trace3DDebugScopeCreate(
+    const TRACE3D_CORE_API_TABLE* trace3dApi, uint64_t rsNodeId)
 {
-    if (!trace3dApi_) {
+    if (!trace3dApi) {
         return nullptr;
     }
 
@@ -838,7 +860,7 @@ std::shared_ptr<trace3d::api::DebugScope> RSProfiler::Trace3DDebugScopeCreate(ui
     dbgParam[1].wmFrame.number = (uint64_t)rsFrame;
 
     auto dbgScope =
-        std::make_shared<trace3d::api::DebugScope>(trace3dApi_, "", TRACE3D_DEBUG_TAG_POOL_GPU_ZONE, dbgParam[0]);
+        std::make_shared<trace3d::api::DebugScope>(trace3dApi, "", TRACE3D_DEBUG_TAG_POOL_GPU_ZONE, dbgParam[0]);
     dbgScope->SetTagParam(dbgParam[1]);
     return dbgScope;
 }
@@ -922,6 +944,11 @@ void RSProfiler::OnFrameEnd()
     }
 
     BetaRecordOnFrameEnd();
+
+    if (g_frameAwakeCounter > 0) {
+        AwakeRenderServiceThread();
+        g_frameAwakeCounter--;
+    }
 }
 
 void RSProfiler::CalcNodeWeigthOnFrameEnd(uint64_t frameLength)
@@ -1791,10 +1818,12 @@ void RSProfiler::ClearTestTree(const ArgList& args)
 
 void RSProfiler::InitTrace3D(const ArgList& args)
 {
+    const auto* trace3dApi = GetTrace3DApi();
+
     auto& listArgs = args.GetList();
     auto mode = std::find_if(listArgs.begin(), listArgs.end(),
     [](const std::string& s) { return s.find("trace3d_disp_mode") != std::string::npos; });
-    if (!trace3dApi_ || mode == listArgs.end()) {
+    if (!trace3dApi || mode == listArgs.end()) {
         return;
     }
 
@@ -1805,42 +1834,42 @@ void RSProfiler::InitTrace3D(const ArgList& args)
     paramMode.valueType = trace3d::api::ParamValueType::UINT32;
     paramMode.value[0].uint32 = static_cast<uint32_t>(ExtractTrace3DNumber(*mode));
     if (paramMode.value[0].uint32 != static_cast<uint32_t>(-1)) {
-        trace3dApi_->UpdateParam(&paramMode);
+        trace3dApi->UpdateParam(&paramMode);
     }
 
-    Trace3DCoreParamValue paramLog = CreateAndUpdateTraceParam(listArgs, trace3dApi_,
+    Trace3DCoreParamValue paramLog = CreateAndUpdateTraceParam(listArgs, trace3dApi,
         "trace3d_log_flags", TRACE3D_CORE_PARAM_LOG_FLAGS,
         trace3d::api::ParamValueType::UINT64);
 
-    Trace3DCoreParamValue paramStat = CreateAndUpdateTraceParam(listArgs, trace3dApi_,
+    Trace3DCoreParamValue paramStat = CreateAndUpdateTraceParam(listArgs, trace3dApi,
         "trace3d_stat_flags", TRACE3D_CORE_PARAM_STAT_FLAGS,
         trace3d::api::ParamValueType::UINT64);
 
-    Trace3DCoreParamValue paramMetric = CreateAndUpdateTraceParam(listArgs, trace3dApi_,
+    Trace3DCoreParamValue paramMetric = CreateAndUpdateTraceParam(listArgs, trace3dApi,
         "trace3d_metric_flags", TRACE3D_CORE_PARAM_METRIC_FLAGS,
         trace3d::api::ParamValueType::UINT64);
 
-    trace3dApi_->ResetStatisticTime();
+    trace3dApi->ResetStatisticTime();
 
     Trace3DCoreParamValue p0{};
     Trace3DCoreParamValue p1{};
     Trace3DCoreParamValue p2{};
-    trace3dApi_->GetParam(TRACE3D_CORE_PARAM_STATISTIC_ORIGIN_TIME_MICROSECONDS, &p0);
-    trace3dApi_->GetParam(TRACE3D_CORE_PARAM_STATISTIC_TIME_MICROSECONDS, &p1);
-    trace3dApi_->GetParam(TRACE3D_CORE_PARAM_TIME_MICROSECONDS, &p2);
+    trace3dApi->GetParam(TRACE3D_CORE_PARAM_STATISTIC_ORIGIN_TIME_MICROSECONDS, &p0);
+    trace3dApi->GetParam(TRACE3D_CORE_PARAM_STATISTIC_TIME_MICROSECONDS, &p1);
+    trace3dApi->GetParam(TRACE3D_CORE_PARAM_TIME_MICROSECONDS, &p2);
 
-    trace3dApi_->DebugTraceLogLevelMsg(TRACE3D_CORE_DEBUG_TRACE_LOG_LEVEL_INFO,
-        TRACE3D_CORE_DEBUG_TRACE_MESSAGE_FLAG_BACKTRACE,
-        "%s:%d TRACE3D Start Record statOrigTimeMcs:%" PRIu64 ", statTimeMcs:%" PRIu64 ", "
+    trace3dApi->DebugTraceLogLevelMsg(TRACE3D_CORE_DEBUG_TRACE_LOG_LEVEL_WARN, 0,
+        "RSProfiler::InitTrace3D Start Record statOrigTimeMcs:%" PRIu64 ", statTimeMcs:%" PRIu64 ", "
         "timeMcs:%" PRIu64 ", mode: %u, logFlags: %" PRIu64 ", statFlags: %" PRIu64 ", "
-        "metricFlags: %" PRIu64 "", __FUNCTION__, __LINE__,
+        "metricFlags: %" PRIu64 "",
         p0.value[0].uint64, p1.value[0].uint64, p2.value[0].uint64, paramMode.value[0].uint32,
         paramLog.value[0].uint64, paramStat.value[0].uint64, paramMetric.value[0].uint64);
 }
 
 void RSProfiler::StopTrace3D()
 {
-    if (trace3dApi_ && trace3DEnabled_) {
+    const auto* trace3dApi = GetTrace3DApi();
+    if (trace3dApi && trace3DEnabled_) {
         trace3DEnabled_ = false;
         Trace3DCoreParamValue param{};
         param.type = TRACE3D_CORE_PARAM_MODE;
@@ -1850,16 +1879,15 @@ void RSProfiler::StopTrace3D()
         Trace3DCoreParamValue p0{};
         Trace3DCoreParamValue p1{};
         Trace3DCoreParamValue p2{};
-        trace3dApi_->GetParam(TRACE3D_CORE_PARAM_STATISTIC_ORIGIN_TIME_MICROSECONDS, &p0);
-        trace3dApi_->GetParam(TRACE3D_CORE_PARAM_STATISTIC_TIME_MICROSECONDS, &p1);
-        trace3dApi_->GetParam(TRACE3D_CORE_PARAM_TIME_MICROSECONDS, &p2);
+        trace3dApi->GetParam(TRACE3D_CORE_PARAM_STATISTIC_ORIGIN_TIME_MICROSECONDS, &p0);
+        trace3dApi->GetParam(TRACE3D_CORE_PARAM_STATISTIC_TIME_MICROSECONDS, &p1);
+        trace3dApi->GetParam(TRACE3D_CORE_PARAM_TIME_MICROSECONDS, &p2);
 
-        trace3dApi_->DebugTraceLogLevelMsg(TRACE3D_CORE_DEBUG_TRACE_LOG_LEVEL_WARN,
-            TRACE3D_CORE_DEBUG_TRACE_MESSAGE_FLAG_BACKTRACE,
-            "%s:%d TRACE3D Stop Record statOrigTimeMcs:%u, statTimeMcs:%u, timeMcs:%u, mode: %u", __FUNCTION__,
-            __LINE__, p0.value[0].uint64, p1.value[0].uint64, p2.value[0].uint64, param.value[0].uint32);
+        trace3dApi->DebugTraceLogLevelMsg(TRACE3D_CORE_DEBUG_TRACE_LOG_LEVEL_WARN, 0,
+            "RSProfiler::StopTrace3D Stop Record statOrigTimeMcs:%u, statTimeMcs:%u, timeMcs:%u, mode: %u",
+            p0.value[0].uint64, p1.value[0].uint64, p2.value[0].uint64, param.value[0].uint32);
 
-        trace3dApi_->UpdateParam(&param);
+        trace3dApi->UpdateParam(&param);
     }
 }
 
@@ -2009,6 +2037,10 @@ void RSProfiler::RecordStop(const ArgList& args)
         } else {
             RecordSave();
         }
+
+        // ANIME START TIMES
+        const auto headerAnimeStartTimes = AnimeGetStartTimesFlattened(g_recordStartTime);
+        g_recordFile.AddAnimeStartTimes(headerAnimeStartTimes);
 
         g_recordFile.Close();
         g_recordStartTime = 0.0;
@@ -2190,6 +2222,10 @@ void RSProfiler::PlaybackStop(const ArgList& args)
     PurgeMockConnections();
 
     SendMessage("Playback stop"); // RESERVED!
+
+    constexpr int awakeCounter = 20; // execute seq in 20 frames, let all RSCommands in the queue to be executed
+    g_frameAwakeCounter = awakeCounter;
+    AwakeRenderServiceThread();
 }
 
 double RSProfiler::PlaybackDeltaTime()
@@ -2251,7 +2287,7 @@ double RSProfiler::PlaybackUpdate(double deltaTime, double eofTime, double advan
         AlignedMessageParcel parcel;
         MessageOption option;
         if (ReadRemoteRequest(data, pid, code, parcel.parcel, option)) {
-            if (const auto connection = GetMockConnection(Utils::GetMockPid(pid))) {
+            if (const auto connection = GetMockConnection(Utils::GetMockPid(pid), GetConnectionType(parcel.parcel))) {
                 MessageParcel reply;
                 connection->SendRequest(code, parcel.parcel, reply, option);
             }
@@ -2300,7 +2336,7 @@ void RSProfiler::PlaybackPause(const ArgList& args)
 void RSProfiler::PlaybackPauseAt(const ArgList& args)
 {
     if (!IsPlaying()) {
-        SendMessage("Playback: Cannot pause. Playback is not started");
+        SendMessage(RESERVED_REPLAY_PAUSE_FAILED);
         return;
     }
 
@@ -2317,6 +2353,7 @@ void RSProfiler::PlaybackPauseAt(const ArgList& args)
     const uint64_t currentTimeNano = RawNowNano();
     const double alreadyPlayedTimeSec = Utils::ToSeconds(PatchTime(currentTimeNano) - GetReplayStartTimeNano());
     if (alreadyPlayedTimeSec > pauseAtTimeSec) {
+        SendMessage(RESERVED_REPLAY_PAUSE_SKIPPED);
         return;
     }
 
@@ -2326,7 +2363,7 @@ void RSProfiler::PlaybackPauseAt(const ArgList& args)
 
     TimePauseAt(currentTimeNano, pauseAfterTimeNano, g_playbackImmediate);
     ResetAnimationStamp();
-    SendMessage("Playback: Paused");
+    SendMessage(RESERVED_REPLAY_PAUSE_OK);
 }
 
 void RSProfiler::ProcessCommands()

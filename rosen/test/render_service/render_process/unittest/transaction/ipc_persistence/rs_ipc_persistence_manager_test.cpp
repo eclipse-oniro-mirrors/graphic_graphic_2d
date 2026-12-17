@@ -37,14 +37,14 @@ constexpr auto UNREGISTERED_TYPE_ID = static_cast<RSIServiceToRenderConnectionIn
 // Force ODR-use of each transfer's registrar so factories are registered at static init.
 void ForceFactoryRegistration()
 {
-    [[maybe_unused]] auto* r1 = &TransferRegistrationChecker<SetShowRefreshRateEnabledTransfer>::registrar;
-    [[maybe_unused]] auto* r2 = &TransferRegistrationChecker<SetBehindWindowFilterEnabledTransfer>::registrar;
-    [[maybe_unused]] auto* r3 = &TransferRegistrationChecker<OnHwcEventTransfer>::registrar;
-    [[maybe_unused]] auto* r4 = &TransferRegistrationChecker<SetWatermarkTransfer>::registrar;
-    [[maybe_unused]] auto* r5 = &TransferRegistrationChecker<ShowWatermarkTransfer>::registrar;
-    [[maybe_unused]] auto* r6 = &TransferRegistrationChecker<SelfDrawingNodeRectChangeCallbackTransfer>::registrar;
+    [[maybe_unused]] auto* r1 = &Detail::TransferRegistrationChecker<SetShowRefreshRateEnabledTransfer>::registrar;
+    [[maybe_unused]] auto* r2 = &Detail::TransferRegistrationChecker<SetBehindWindowFilterEnabledTransfer>::registrar;
+    [[maybe_unused]] auto* r3 = &Detail::TransferRegistrationChecker<OnHwcEventTransfer>::registrar;
+    [[maybe_unused]] auto* r4 = &Detail::TransferRegistrationChecker<SetWatermarkTransfer>::registrar;
+    [[maybe_unused]] auto* r5 = &Detail::TransferRegistrationChecker<ShowWatermarkTransfer>::registrar;
+    [[maybe_unused]] auto* r6 = &Detail::TransferRegistrationChecker<SelfDrawingNodeRectChangeCallbackTransfer>::registrar;
     [[maybe_unused]] auto* r7 =
-        &TransferRegistrationChecker<UnRegisterSelfDrawingNodeRectChangeCallbackTransfer>::registrar;
+        &Detail::TransferRegistrationChecker<UnRegisterSelfDrawingNodeRectChangeCallbackTransfer>::registrar;
 }
 } // namespace
 
@@ -279,6 +279,10 @@ HWTEST_F(RSIpcPersistenceManagerTest, Unmarshalling004, TestSize.Level2)
     ASSERT_TRUE(parcel.WriteUint32(static_cast<uint32_t>(UNREGISTERED_TYPE_ID))); // unregistered typeId
     auto result = RSIpcPersistenceManager::Unmarshalling(parcel);
     EXPECT_FALSE(result.has_value());
+    auto result2 = RSIpcPersistenceManager::Unmarshalling(parcel);
+    EXPECT_FALSE(result2.has_value());
+    auto result3 = RSIpcPersistenceManager::Unmarshalling(parcel);
+    EXPECT_FALSE(result3.has_value());
 }
 
 /**
@@ -295,6 +299,10 @@ HWTEST_F(RSIpcPersistenceManagerTest, Unmarshalling005, TestSize.Level2)
         RSIServiceToRenderConnectionInterfaceCode::SET_SHOW_REFRESH_RATE_ENABLED))); // valid typeId, no payload
     auto result = RSIpcPersistenceManager::Unmarshalling(parcel);
     EXPECT_FALSE(result.has_value());
+    auto result2 = RSIpcPersistenceManager::Unmarshalling(parcel);
+    EXPECT_FALSE(result2.has_value());
+    auto result3 = RSIpcPersistenceManager::Unmarshalling(parcel);
+    EXPECT_FALSE(result3.has_value());
 }
 
 /**

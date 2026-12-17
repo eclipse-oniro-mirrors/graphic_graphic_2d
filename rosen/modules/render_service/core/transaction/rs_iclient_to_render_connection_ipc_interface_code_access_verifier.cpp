@@ -154,6 +154,10 @@ bool RSIClientToRenderConnectionInterfaceCodeAccessVerifier::IsExclusiveVerifica
             hasPermission = IsSystemCalling(codeEnumTypeName_ + "::SET_FREE_MULTI_WINDOW_STATUS");
             break;
         }
+        case static_cast<CodeUnderlyingType>(CodeEnumType::SET_RENDER_DELAYED_CLEANUP_ENABLED): {
+            hasPermission = IsSystemCalling(codeEnumTypeName_ + "::SET_RENDER_DELAYED_CLEANUP_ENABLED");
+            break;
+        }
         case static_cast<CodeUnderlyingType>(CodeEnumType::TAKE_SURFACE_CAPTURE): {
             hasPermission = CheckPermission(code);
             break;

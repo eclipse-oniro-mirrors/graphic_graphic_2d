@@ -297,6 +297,12 @@ public:
     void PurgeUnlockAndSafeCacheGpuResources();
 
     /**
+     * @brief                   Purge all unlocked GPU resources and reset the cache to its initial state.
+     *                          Triggered by midnight clean events to reclaim GPU memory accumulated over a day.
+     */
+    void PurgeTrimMemory2InitState();
+
+    /**
      * @brief                   Releases GPUResource objects and removes them from the cache by tag.
      * @param tag               GPU resource tag used to release.
      */
@@ -354,14 +360,10 @@ public:
     /**
      * @brief mark pid as abnormal so it cannot allocate new gpu memory.
      * @param pid of abnormal process.
+     * @brief Register abnormal process check callback
+     * @param callback to check if a procss is abnoraml
      */
-    void SetAbnormalPid(pid_t pid);
-
-    /**
-     * @brief remove pid from the abnormal set.
-     * @param pid of abnormal process.
-     */
-    void RemoveAbnormalPid(pid_t pid);
+    void InitIsAbnormalProcessProc(IsAbnormalProcessProcCallback callback);
 
 #ifdef RS_ENABLE_VK
     /**

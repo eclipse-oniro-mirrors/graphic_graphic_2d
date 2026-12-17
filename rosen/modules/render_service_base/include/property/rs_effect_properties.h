@@ -44,6 +44,7 @@ namespace OHOS {
 namespace Rosen {
 class RSNGRenderFilterBase;
 class RSNGRenderShaderBase;
+class RSNGRenderBlenderBase;
 class RSPath;
 class RSShader;
 
@@ -51,6 +52,10 @@ struct FilterEffectParams {
     // material filter
     std::shared_ptr<RSFilter> materialFilter_ = nullptr;
     std::shared_ptr<RSNGRenderFilterBase> mtNGRenderFilter_ = nullptr; // for material filter render
+
+    // coverage filter
+    std::shared_ptr<RSFilter> coverageFilter_ = nullptr;
+    std::shared_ptr<RSNGRenderFilterBase> cvNGRenderFilter_ = nullptr;
 
     // background filter
     std::shared_ptr<RSFilter> backgroundFilter_ = nullptr;
@@ -78,6 +83,8 @@ struct FilterEffectParams {
     std::shared_ptr<RSFilter> foregroundFilter_ = nullptr;
     std::shared_ptr<RSFilter> foregroundFilterCache_ = nullptr;
     std::shared_ptr<RSNGRenderFilterBase> fgNGRenderFilter_ = nullptr; // for foreground render
+    // Suppresses per-frame contentDirty_ (e.g. particle progress) from invalidating the subtree cache.
+    bool ignorePropertiesContentDirty_ = false;
 
     float foregroundEffectRadius_ = 0.f;
     bool foregroundEffectDirty_ = false;
@@ -105,9 +112,6 @@ struct FilterEffectParams {
     std::optional<float> hueRotate_;
     std::optional<Color> colorBlend_;
 
-    // pixel stretch
-    std::unique_ptr<RSPixelStretchPara> pixelStretchPara_ = nullptr;
-
     // common
     bool greyCoefNeedUpdate_ = false;
     std::optional<Vector2f> greyCoef_;
@@ -133,10 +137,9 @@ struct ShaderEffectParams {
 };
 
 struct BlenderEffectParams {
-    std::optional<RSShadowBlenderPara> shadowBlenderParams_;
-    std::optional<RSHdrDarkenBlenderPara> hdrDarkenBlenderParams_;
-    std::unique_ptr<RSColorfulBrightnessBlenderPara> colorfulBrightnessBlenderParams_ = nullptr;
-    std::optional<RSDynamicBrightnessPara> fgBrightnessParams_;
+    std::shared_ptr<RSNGRenderBlenderBase> ngBlender_ = nullptr;
+    std::shared_ptr<RSNGRenderBlenderBase> ngAdaptiveDarkBlender_ = nullptr;
+    std::shared_ptr<RSNGRenderBlenderBase> ngAdaptiveLightBlender_ = nullptr;
     std::optional<RSDynamicBrightnessPara> bgBrightnessParams_;
     int colorBlendMode_ = 0;
     int colorBlendApplyType_ = 0;
@@ -412,6 +415,19 @@ public:
     void SetForegroundNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& filter);
     std::shared_ptr<RSNGRenderFilterBase> GetForegroundNGFilter() const;
 
+    // ignorePropertiesContentDirty_
+    bool IgnorePropertiesContentDirty() const;
+    void SetIgnorePropertiesContentDirty(bool ignore);
+
+    // cvNGRenderFilter_
+    void SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& filter);
+    std::shared_ptr<RSNGRenderFilterBase> GetCoverageNGFilter() const;
+
+    // coverageFilter_
+    std::shared_ptr<RSFilter> GetCoverageFilter() const;
+    void GenerateCoverageFilter(float boundsWidth = 1.f, float boundsHeight = 1.f);
+    RectI GetPixelStretchDirtyRect(const RectI& dirtyRect, float boundsWidth = 0.f, float boundsHeight = 0.f) const;
+
     // foregroundEffectRadius_
     void SetForegroundEffectRadius(float foregroundEffectRadius);
     float GetForegroundEffectRadius() const;
@@ -526,21 +542,6 @@ public:
     void SetColorBlend(const std::optional<Color>& colorBlend);
     const std::optional<Color>& GetColorBlend() const;
 
-    // pixelStretchPara_
-    void SetPixelStretch(const std::optional<Vector4f>& stretchSize);
-    void SetPixelStretchPercent(const std::optional<Vector4f>& stretchPercent);
-    void SetPixelStretchTileMode(int tileMode);
-    int GetPixelStretchTileMode() const;
-    Vector4f GetPixelStretch() const;
-    Vector4f GetPixelStretchPercent() const;
-    // converts pixel stretch percent to size with the given bounds, needs existing stretch para
-    void ConvertPixelStretchPercentToSize(float width, float height);
-    void ResetPixelStretchPara();
-
-    // converts and validates pixel stretch params, returns true if stretch is valid and node should be drawn
-    bool CalculatePixelStretch(float boundsWidth, float boundsHeight);
-    RectI GetPixelStretchDirtyRect(const RectI& dirtyRect) const;
-
     // greyCoefNeedUpdate_
     bool IsGreyCoefNeedUpdate() const;
     void SetGreyCoefNeedUpdate(bool needUpdate);
@@ -612,53 +613,6 @@ public:
     std::shared_ptr<RSNGRenderShaderBase> GetOverlayNGShader() const;
 
     // blender effect params
-    // shadowBlenderParams_
-    void SetShadowBlenderParams(const std::optional<RSShadowBlenderPara>& params);
-    std::optional<RSShadowBlenderPara> GetShadowBlenderParams() const;
-    bool IsShadowBlenderValid() const;
-    std::string GetShadowBlenderDescription() const;
-
-    // hdrDarkenBlenderParams_
-    void SetHdrDarkenBlenderParams(const std::optional<RSHdrDarkenBlenderPara>& params);
-    std::optional<RSHdrDarkenBlenderPara> GetHdrDarkenBlenderParams() const;
-    bool IsHdrDarkenBlenderValid() const;
-    std::string GetHdrDarkenBlenderDescription() const;
-
-    // colorfulBrightnessBlenderParams_
-    void SetColorfulBrightnessBlenderParams(std::unique_ptr<RSColorfulBrightnessBlenderPara> params);
-    const RSColorfulBrightnessBlenderPara* GetColorfulBrightnessBlenderParams() const;
-    bool IsColorfulBrightnessBlenderValid() const;
-    std::string GetColorfulBrightnessBlenderDescription() const;
-
-    template <typename T>
-    void SetColorfulBrightnessBlenderMember(T RSColorfulBrightnessBlenderPara::* member, const T& val)
-    {
-        auto& blender = GetBlenderEffect();
-        if (!blender.colorfulBrightnessBlenderParams_) {
-            blender.colorfulBrightnessBlenderParams_ = std::make_unique<RSColorfulBrightnessBlenderPara>();
-        }
-        (*blender.colorfulBrightnessBlenderParams_).*member = val;
-    }
-
-    // fgBrightnessParams_
-    void SetFgBrightnessRates(const Vector4f& rates);
-    void SetFgBrightnessSaturation(const float& saturation);
-    void SetFgBrightnessPosCoeff(const Vector4f& coeff);
-    void SetFgBrightnessNegCoeff(const Vector4f& coeff);
-    void SetFgBrightnessFract(const float& fraction);
-    void SetFgBrightnessHdr(bool enableHdr);
-    void SetFgBrightnessParams(const std::optional<RSDynamicBrightnessPara>& params);
-    std::optional<RSDynamicBrightnessPara> GetFgBrightnessParams() const;
-    bool IsFgBrightnessValid() const;
-    bool GetFgBrightnessEnableEDR() const;
-    std::string GetFgBrightnessDescription() const;
-    Vector4f GetFgBrightnessRates() const;
-    float GetFgBrightnessSaturation() const;
-    Vector4f GetFgBrightnessPosCoeff() const;
-    Vector4f GetFgBrightnessNegCoeff() const;
-    float GetFgBrightnessFract() const;
-    bool GetFgBrightnessHdr() const;
-
     // bgBrightnessParams_
     void SetBgBrightnessRates(const Vector4f& rates);
     void SetBgBrightnessSaturation(const float& saturation);

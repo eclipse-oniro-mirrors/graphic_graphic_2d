@@ -156,7 +156,7 @@ HWTEST(RSRenderLayerCmdTest, Marshall_Unmarshall_AlphaType_AllEnums_Success, Tes
         MessageParcel parcel;
         ASSERT_TRUE(cmd->Marshalling(parcel));
         EXPECT_EQ(cmd->GetRSRenderLayerCmdType(), RSLayerCmdType::ALPHA_TYPE);
-        EXPECT_NE(cmd->GetRSRenderLayerProperty(), nullptr);
+        ASSERT_NE(cmd->GetRSRenderLayerProperty(), nullptr);
 
         auto out = RSRenderLayerCmd::Unmarshalling(parcel);
         ASSERT_NE(out, nullptr);
@@ -356,6 +356,24 @@ HWTEST(RSRenderLayerCmdTest, Marshall_Unmarshall_Vector_VisibleRegions_Success, 
     EXPECT_EQ(outProp->Get()[1].y, 2);
     EXPECT_EQ(outProp->Get()[1].w, 3);
     EXPECT_EQ(outProp->Get()[1].h, 4);
+}
+
+/**
+ * Function: Marshall_Unmarshall_Vector_DelegateModeCropRect_Success
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Round-trip a vector<GraphicIRect> command (DelegateModeCropRect)
+ */
+HWTEST(RSRenderLayerCmdTest, Marshall_Unmarshall_Vector_DelegateModeCropRect_Success, TestSize.Level1)
+{
+    GraphicIRect r{9, 9, 9, 9};
+    auto prop = std::make_shared<RSRenderLayerCmdProperty<GraphicIRect>>(r);
+    auto cmd = std::make_shared<RSRenderLayerDelegateSrcRectCmd>(prop);
+    MessageParcel parcel; ASSERT_TRUE(cmd->Marshalling(parcel));
+    auto out = RSRenderLayerCmd::Unmarshalling(parcel);
+    ASSERT_NE(out, nullptr);
+    EXPECT_EQ(out->GetRSRenderLayerCmdType(), RSLayerCmdType::DELEGATE_MODE_SRC_RECT);
 }
 
 /**
@@ -710,6 +728,22 @@ HWTEST(RSRenderLayerCmdTest, Unmarshall_Fail_VisibleRegions_VectorTooLarge, Test
 }
 
 /**
+ * Function: Unmarshall_Fail_DelegateModeCropRect_VectorTooLarge
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: VISIBLE_REGIONS with size exceeding MAX_VECTOR_SIZE -> fail
+ */
+HWTEST(RSRenderLayerCmdTest, Unmarshall_Fail_DelegateModeCropRect_VectorTooLarge, TestSize.Level1)
+{
+    MessageParcel parcel;
+    ASSERT_TRUE(parcel.WriteUint16(static_cast<uint16_t>(RSLayerCmdType::DELEGATE_MODE_SRC_RECT)));
+    ASSERT_TRUE(parcel.WriteUint32(10001));
+    auto out = RSRenderLayerCmd::Unmarshalling(parcel);
+    EXPECT_EQ(out, nullptr);
+}
+
+/**
  * Function: Marshall_Unmarshall_WindowsName_Success
  * Type: Function
  * Rank: Important(2)
@@ -1053,6 +1087,9 @@ HWTEST(RSRenderLayerCmdTest, Marshall_Unmarshall_Additional_Bools_Success, TestS
     cases.push_back(
         { std::make_shared<RSRenderLayerIgnoreAlphaCmd>(std::make_shared<RSRenderLayerCmdProperty<bool>>(true)),
             RSLayerCmdType::IGNORE_ALPHA });
+    cases.push_back(
+        { std::make_shared<RSRenderLayerDelegateModeCmd>(std::make_shared<RSRenderLayerCmdProperty<bool>>(true)),
+            RSLayerCmdType::DELEGATE_MODE });
 
     for (auto& c : cases) {
         MessageParcel parcel; ASSERT_TRUE(c.cmd->Marshalling(parcel));
@@ -1238,7 +1275,7 @@ HWTEST(RSRenderLayerCmdTest, Marshall_Unmarshall_CornerRadiusInfoForDRM_Success,
  * Type: Function
  * Rank: Important(2)
  * EnvConditions: N/A
- * CaseDescription: Round-trip bool command for CORNER_RADIUS_INFO_FOR_VCLD
+ * CaseDescription: Round-trip bool command for CORNER_RADIUS_INFO_FOR_DRM
  */
 HWTEST(RSRenderLayerCmdTest, Marshall_Unmarshall_VcldInfo_Success, TestSize.Level1)
 {
@@ -1274,7 +1311,7 @@ HWTEST(RSRenderLayerCmdTest, SplitLayerTag_Marshalling_Unmarshalling_Success, Te
     auto out = RSRenderLayerCmd::Unmarshalling(parcel);
     ASSERT_NE(out, nullptr);
     EXPECT_EQ(out->GetRSRenderLayerCmdType(), RSLayerCmdType::SPLIT_LAYER_TAG);
-    
+
     auto outProp = std::static_pointer_cast<RSRenderLayerCmdProperty<bool>>(out->GetRSRenderLayerProperty());
     ASSERT_NE(outProp, nullptr);
     EXPECT_EQ(outProp->Get(), value);
@@ -1295,7 +1332,7 @@ HWTEST(RSRenderLayerCmdTest, SplitLayerTag_SetFalseValue_Success, TestSize.Level
     ASSERT_TRUE(cmd->Marshalling(parcel));
     auto out = RSRenderLayerCmd::Unmarshalling(parcel);
     ASSERT_NE(out, nullptr);
-    
+
     auto outProp = std::static_pointer_cast<RSRenderLayerCmdProperty<bool>>(out->GetRSRenderLayerProperty());
     ASSERT_NE(outProp, nullptr);
     EXPECT_FALSE(outProp->Get());
@@ -1311,7 +1348,7 @@ HWTEST(RSRenderLayerCmdTest, SplitLayerTag_Unmarshalling_InvalidData_ReturnsNull
 {
     MessageParcel parcel;
     parcel.WriteUint32(0xFFFFFFFF); // invalid cmd type
-    
+
     auto out = RSRenderLayerCmd::Unmarshalling(parcel);
     EXPECT_EQ(out, nullptr);
 }
@@ -1438,6 +1475,21 @@ HWTEST(RSRenderLayerCmdTest, Unmarshall_Fail_CompositionType_PayloadMissing, Tes
 }
 
 /**
+ * Function: Unmarshall_Fail_AlphaType_PayloadMissing
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Write type only for AlphaType; expect Unmarshalling returns nullptr.
+ */
+HWTEST(RSRenderLayerCmdTest, Unmarshall_Fail_AlphaType_PayloadMissing, TestSize.Level1)
+{
+    MessageParcel parcel;
+    ASSERT_TRUE(parcel.WriteUint16(static_cast<uint16_t>(RSLayerCmdType::ALPHA_TYPE)));
+    auto out = RSRenderLayerCmd::Unmarshalling(parcel);
+    EXPECT_EQ(out, nullptr);
+}
+
+/**
  * Function: Unmarshall_Fail_Gravity_PayloadMissing
  * Type: Function
  * Rank: Important(2)
@@ -1478,21 +1530,6 @@ HWTEST(RSRenderLayerCmdTest, Unmarshall_Fail_PreMulti_PayloadMissing, TestSize.L
 {
     MessageParcel parcel;
     ASSERT_TRUE(parcel.WriteUint16(static_cast<uint16_t>(RSLayerCmdType::PRE_MULTI)));
-    auto out = RSRenderLayerCmd::Unmarshalling(parcel);
-    EXPECT_EQ(out, nullptr);
-}
-
-/**
- * Function: Unmarshall_Fail_AlphaType_PayloadMissing
- * Type: Function
- * Rank: Important(2)
- * EnvConditions: N/A
- * CaseDescription: Write type only for AlphaType; expect Unmarshalling returns nullptr.
- */
-HWTEST(RSRenderLayerCmdTest, Unmarshall_Fail_AlphaType_PayloadMissing, TestSize.Level1)
-{
-    MessageParcel parcel;
-    ASSERT_TRUE(parcel.WriteUint16(static_cast<uint16_t>(RSLayerCmdType::ALPHA_TYPE)));
     auto out = RSRenderLayerCmd::Unmarshalling(parcel);
     EXPECT_EQ(out, nullptr);
 }
@@ -1628,6 +1665,21 @@ HWTEST(RSRenderLayerCmdTest, Unmarshall_Fail_UseDeviceOffline_PayloadMissing, Te
 {
     MessageParcel parcel;
     ASSERT_TRUE(parcel.WriteUint16(static_cast<uint16_t>(RSLayerCmdType::USE_DEVICE_OFFLINE)));
+    auto out = RSRenderLayerCmd::Unmarshalling(parcel);
+    EXPECT_EQ(out, nullptr);
+}
+
+/**
+ * Function: Unmarshall_Fail_DelegateMode_PayloadMissing
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Write type only for DelegateMode; expect Unmarshalling returns nullptr.
+ */
+HWTEST(RSRenderLayerCmdTest, Unmarshall_Fail_DelegateMode_PayloadMissing, TestSize.Level1)
+{
+    MessageParcel parcel;
+    ASSERT_TRUE(parcel.WriteUint16(static_cast<uint16_t>(RSLayerCmdType::DELEGATE_MODE)));
     auto out = RSRenderLayerCmd::Unmarshalling(parcel);
     EXPECT_EQ(out, nullptr);
 }
@@ -1868,6 +1920,22 @@ HWTEST(RSRenderLayerCmdTest, Unmarshall_Fail_VisibleRegions_PartialVector, TestS
 {
     MessageParcel parcel;
     ASSERT_TRUE(parcel.WriteUint16(static_cast<uint16_t>(RSLayerCmdType::VISIBLE_REGIONS)));
+    ASSERT_TRUE(parcel.WriteUint32(1));
+    auto out = RSRenderLayerCmd::Unmarshalling(parcel);
+    EXPECT_EQ(out, nullptr);
+}
+
+/**
+ * Function: Unmarshall_Fail_DelegateModeCropRect_PartialVector
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: Write DelegateModeCropRect length but omit rect payload; expect nullptr.
+ */
+HWTEST(RSRenderLayerCmdTest, Unmarshall_Fail_DelegateModeCropRect_PartialVector, TestSize.Level1)
+{
+    MessageParcel parcel;
+    ASSERT_TRUE(parcel.WriteUint16(static_cast<uint16_t>(RSLayerCmdType::DELEGATE_MODE_SRC_RECT)));
     ASSERT_TRUE(parcel.WriteUint32(1));
     auto out = RSRenderLayerCmd::Unmarshalling(parcel);
     EXPECT_EQ(out, nullptr);
@@ -2387,6 +2455,22 @@ HWTEST(RSRenderLayerCmdTest, Marshall_UseDeviceOffline_Fail, TestSize.Level1)
 }
 
 /**
+ * Function: Marshall_DelegateMode_Fail
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: DelegateMode command with null property; expect Marshalling returns false.
+ */
+HWTEST(RSRenderLayerCmdTest, Marshall_DelegateMode_Fail, TestSize.Level1)
+{
+    auto prop = std::make_shared<RSRenderLayerCmdProperty<bool>>(false);
+    auto cmd = std::make_shared<RSRenderLayerDelegateModeCmd>(prop);
+    MessageParcel parcel;
+    cmd->rsRenderLayerProperty_ = nullptr;
+    ASSERT_FALSE(cmd->Marshalling(parcel));
+}
+
+/**
  * Function: Marshall_IgnoreAlpha_Fail
  * Type: Function
  * Rank: Important(2)
@@ -2643,6 +2727,23 @@ HWTEST(RSRenderLayerCmdTest, Marshall_VisibleRegions_Fail, TestSize.Level1)
     std::vector<GraphicIRect> v{};
     auto prop = std::make_shared<RSRenderLayerCmdProperty<std::vector<GraphicIRect>>>(v);
     auto cmd = std::make_shared<RSRenderLayerVisibleRegionsCmd>(prop);
+    MessageParcel parcel;
+    cmd->rsRenderLayerProperty_ = nullptr;
+    ASSERT_FALSE(cmd->Marshalling(parcel));
+}
+
+/**
+ * Function: Marshall_DelegateModeCropRect_Fail
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: DelegateModeCropRect command with null property; expect Marshalling returns false.
+ */
+HWTEST(RSRenderLayerCmdTest, Marshall_DelegateModeCropRect_Fail, TestSize.Level1)
+{
+    GraphicIRect r{0, 0, 0, 0};
+    auto prop = std::make_shared<RSRenderLayerCmdProperty<GraphicIRect>>(r);
+    auto cmd = std::make_shared<RSRenderLayerDelegateSrcRectCmd>(prop);
     MessageParcel parcel;
     cmd->rsRenderLayerProperty_ = nullptr;
     ASSERT_FALSE(cmd->Marshalling(parcel));

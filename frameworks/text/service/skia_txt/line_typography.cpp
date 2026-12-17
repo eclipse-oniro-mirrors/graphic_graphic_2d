@@ -16,6 +16,7 @@
 #include "line_typography.h"
 #include "text_line_base.h"
 #include "typography.h"
+#include "utils/text_log.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -27,6 +28,14 @@ LineTypography::LineTypography(std::unique_ptr<SPText::ParagraphLineFetcher> lin
 
 size_t LineTypography::GetLineBreak(size_t startIndex, double width) const
 {
+    if (lineFetcher_ == nullptr) {
+        TEXT_LOGE("line fetcher is null");
+        return 0;
+    }
+    if (width <= 0 || startIndex >= lineFetcher_->GetUnicodeSize()) {
+        TEXT_LOGE("invalid line break params, startIndex %{public}zu", startIndex);
+        return 0;
+    }
     return lineFetcher_->GetLineBreak(startIndex, width);
 }
 

@@ -57,6 +57,7 @@ class RSNGRenderShapeBase; // forward declaration, impl in rs_render_shape_base.
 #include "effect/rs_render_property_tag_mask_def.in"
 #include "effect/rs_render_property_tag_shader_def.in"
 #include "effect/rs_render_property_tag_shape_def.in"
+#include "effect/rs_render_property_tag_blender_def.in"
 
 #undef MASK_PTR
 #undef SHAPE_PTR
@@ -126,6 +127,7 @@ enum class RSNGEffectType : int16_t {
     // shader type
     CONTOUR_DIAGONAL_FLOW_LIGHT,
     DOT_MATRIX_SHADER,
+    FLOW_LIGHT_SWEEP,
     WAVY_RIPPLE_LIGHT,
     AURORA_NOISE,
     PARTICLE_CIRCULAR_HALO,
@@ -160,7 +162,7 @@ enum class RSNGEffectType : int16_t {
     HALO_BLOOM,
     WARPED_RING_MASK,
     MAP_COLOR_BY_BRIGHTNESS,
-    GLASS_EFFECT,
+    GLASS_MARBLE_EFFECT,
     ATLAS_FRAME_MASK,
     DISTORT_LIGHT,
     COSMOS_RING,
@@ -170,10 +172,29 @@ enum class RSNGEffectType : int16_t {
     DYNAMIC_DIM,
     SDF_UBER_SHAPE,
     POINT_LIGHT,
+    PARTICLE_AGGREGATION,
+
+    // blender type
+    COLORFUL_BRIGHTNESS_BLENDER,
+    BRIGHTNESS_BLENDER,
+    HDR_DARKEN_BLENDER,
+    // new types must be appended after all existing entries: the values are
+    // written into IPC parcels and renumbering breaks old-parcel compatibility
+    STICKER_LASER_SHADER,
+    STICKER_EMBOSS_FILTER,
+    PIXEL_STRETCH_PERCENT,
+    COLOR_MATRIX_FILTER,
 };
 
 using RSNGEffectTypeUnderlying = std::underlying_type<RSNGEffectType>::type;
 constexpr auto END_OF_CHAIN = static_cast<RSNGEffectTypeUnderlying>(RSNGEffectType::INVALID); // -1
+constexpr auto END_OF_EFFECTS = END_OF_CHAIN - 1; // -2, effects list done, trailer section follows
+
+// Trailer flag bits — each effect reports which trailer data it carries
+constexpr uint32_t TRAILER_FLAG_CACHE_POLICY = 1 << 0;
+// Mask of all trailer flags supported by this version. Unknown bits in
+// incoming flags cause unmarshal failure to avoid silent data corruption.
+constexpr uint32_t TRAILER_FLAGS_SUPPORTED = TRAILER_FLAG_CACHE_POLICY;
 
 } // namespace Rosen
 } // namespace OHOS

@@ -19,22 +19,28 @@
 #include <cstdint>
 #include <fuzzer/FuzzedDataProvider.h>
 #include <securec.h>
+#include <unistd.h>
 
 #include "command/rs_canvas_drawing_node_command.h"
+#include "common/rs_common_def.h"
+#include "pipeline/rs_render_node_gc.h"
 
 namespace OHOS {
 namespace Rosen {
+auto g_pid = getpid();
 bool DoCanvasDrawingNodeCommand(FuzzedDataProvider& fdp)
 {
-    RSContext context;
-    NodeId id = fdp.ConsumeIntegral<NodeId>();
+    static RSContext context;
+    NodeId nodeId = (static_cast<NodeId>(g_pid) << 32);
     bool isTextureExportNode = fdp.ConsumeBool();
     int32_t width = fdp.ConsumeIntegral<int32_t>();
     int32_t height = fdp.ConsumeIntegral<int32_t>();
     uint32_t resetSurfaceIndex = fdp.ConsumeIntegral<uint32_t>();
 
-    RSCanvasDrawingNodeCommandHelper::Create(context, id, isTextureExportNode);
-    RSCanvasDrawingNodeCommandHelper::ResetSurface(context, id, width, height, resetSurfaceIndex);
+    RSCanvasDrawingNodeCommandHelper::Create(context, nodeId, isTextureExportNode);
+    RSCanvasDrawingNodeCommandHelper::ResetSurface(context, nodeId, width, height, resetSurfaceIndex);
+    context.GetMutableNodeMap().FilterNodeByPid(getpid(), true);
+    RSRenderNodeGC::Instance().ReleaseNodeMemory(true);
     return true;
 }
 } // namespace Rosen

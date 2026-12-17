@@ -245,24 +245,27 @@ HWTEST_F(VSyncDistributorTest, RequestNextVSync005, Function | MediumTest| Level
  */
 HWTEST_F(VSyncDistributorTest, RequestNextVSync006, Function | MediumTest| Level3)
 {
+    bool isRs = vsyncDistributor->isRs_;
     {
-        auto vsyncDistributorTmp = new VSyncDistributor(vsyncController, "rs");
-        auto conn = new VSyncConnection(vsyncDistributorTmp, "rs");
-        vsyncDistributorTmp->AddConnection(conn);
-        EXPECT_EQ(vsyncDistributorTmp->RequestNextVSync(conn, "RequestNextVSync007", 0, 1000000000),
-            VSYNC_ERROR_OK);
+        vsyncDistributor->isRs_ = true;
+        sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "rs");
+        vsyncDistributor->AddConnection(conn);
+        EXPECT_EQ(vsyncDistributor->RequestNextVSync(conn, "rs", 0, 1000000000), VSYNC_ERROR_OK);
         EXPECT_EQ(conn->requestVsyncTimestamp_.size(), 1);
+        EXPECT_EQ(vsyncDistributor->RemoveConnection(conn), VSYNC_ERROR_OK);
+        sleep(WAIT_SYSTEM_ABILITY_REPORT_DATA_SECONDS);
     }
 
     {
-        auto vsyncDistributorTmp = new VSyncDistributor(vsyncController, "NoRs");
-        auto conn = new VSyncConnection(vsyncDistributorTmp, "NoRs");
-        vsyncDistributorTmp->AddConnection(conn);
-        EXPECT_EQ(vsyncDistributorTmp->RequestNextVSync(conn, "RequestNextVSync007", 0, 1000000000),
-            VSYNC_ERROR_OK);
+        vsyncDistributor->isRs_ = false;
+        sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "Nors");
+        vsyncDistributor->AddConnection(conn);
+        EXPECT_EQ(vsyncDistributor->RequestNextVSync(conn, "Nors", 0, 1000000000), VSYNC_ERROR_OK);
         EXPECT_EQ(conn->requestVsyncTimestamp_.size(), 0);
+        EXPECT_EQ(vsyncDistributor->RemoveConnection(conn), VSYNC_ERROR_OK);
+        sleep(WAIT_SYSTEM_ABILITY_REPORT_DATA_SECONDS);
     }
-    sleep(WAIT_SYSTEM_ABILITY_REPORT_DATA_SECONDS);
+    vsyncDistributor->isRs_ = isRs;
 }
 
 /*
@@ -1284,6 +1287,75 @@ HWTEST_F(VSyncDistributorTest, ConnectionsPostEventTest004, Function | MediumTes
 }
 
 /*
+* Function: PostEvent
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. close receive fd to make SendData fail 2. call PostEvent once,
+*                  the counter is still 0 on the first failure, so 0 % FAIL_POST_VSYNC_LOG_INTERVAL == 0 and
+*                  the log-interval if-true path (VLOGW) is taken, then the counter becomes 1
+*/
+HWTEST_F(VSyncDistributorTest, PostEventFailCountTest001, Function | MediumTest| Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "test");
+    ASSERT_NE(conn->socketPair_, nullptr);
+    conn->CloseReceiveFd();
+    ASSERT_EQ(conn->info_.failPostVSyncCount_, 0);
+
+    int32_t ret = conn->PostEvent(10000000, 8333333, 1);
+    // peer receive fd is closed, so SendData fails and PostEvent returns a negative error code
+    EXPECT_LT(ret, 0);
+    // the interval check saw the initial zero counter: the log branch was taken on the first failure
+    EXPECT_EQ(conn->info_.failPostVSyncCount_, 1);
+}
+
+/*
+* Function: PostEvent
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. close receive fd to make SendData fail 2. call PostEvent FAIL_POST_VSYNC_LOG_INTERVAL times,
+*                  the if-false path is taken for counter values below the interval and the if-true
+*                  path (VLOGW) is taken again when the counter is a multiple of the interval
+*/
+HWTEST_F(VSyncDistributorTest, PostEventFailCountTest002, Function | MediumTest| Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "test");
+    ASSERT_NE(conn->socketPair_, nullptr);
+    conn->CloseReceiveFd();
+    ASSERT_EQ(conn->info_.failPostVSyncCount_, 0);
+
+    for (uint64_t i = 0; i < FAIL_POST_VSYNC_LOG_INTERVAL; ++i) {
+        int32_t ret = conn->PostEvent(10000000, 8333333, 1);
+        EXPECT_LE(ret, -1);
+    }
+    // after FAIL_POST_VSYNC_LOG_INTERVAL failures the counter equals the interval and is a multiple of it again
+    EXPECT_EQ(conn->info_.failPostVSyncCount_, FAIL_POST_VSYNC_LOG_INTERVAL);
+    EXPECT_EQ(conn->info_.failPostVSyncCount_ % FAIL_POST_VSYNC_LOG_INTERVAL, 0);
+}
+
+/*
+* Function: PostEvent
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. call PostEvent with a valid socketpair so the send succeeds 2. the success
+*                  branch is taken and the fail counter must stay 0 (only failures increase it)
+*/
+HWTEST_F(VSyncDistributorTest, PostEventFailCountTest003, Function | MediumTest| Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "test");
+    ASSERT_NE(conn->socketPair_, nullptr);
+    ASSERT_EQ(conn->info_.failPostVSyncCount_, 0);
+
+    int32_t ret = conn->PostEvent(10000000, 8333333, 1);
+    // the socketpair channel is created in the constructor, so the first SendData succeeds
+    EXPECT_GT(ret, 0);
+    // a successful post must not touch the fail counter
+    EXPECT_EQ(conn->info_.failPostVSyncCount_, 0);
+}
+
+/*
 * Function: ComputeActualPeriodTest
 * Type: Function
 * Rank: Important(2)
@@ -2289,7 +2361,7 @@ HWTEST_F(VSyncDistributorTest, SetThermalFrameRateLimitTest001, Function | Mediu
     EXPECT_EQ(vsyncDistributor->thermalRateLimit_, THERMAL_LIMIT_30);
     EXPECT_EQ(vsyncDistributor->lastThermalTrigTime_, 0);
 }
- 
+
 /*
 * Function: SetThermalFrameRateLimitTest002
 * Type: Function
@@ -2302,18 +2374,18 @@ HWTEST_F(VSyncDistributorTest, SetThermalFrameRateLimitTest002, Function | Mediu
     constexpr uint32_t THERMAL_LIMIT_30 = 30;
     vsyncDistributor->SetThermalFrameRateLimit(THERMAL_LIMIT_30);
     EXPECT_EQ(vsyncDistributor->thermalRateLimit_, THERMAL_LIMIT_30);
- 
+
     vsyncDistributor->SetThermalFrameRateLimit(0);
     EXPECT_EQ(vsyncDistributor->thermalRateLimit_, 0u);
     EXPECT_EQ(vsyncDistributor->lastThermalTrigTime_, 0);
 }
- 
+
 /*
 * Function: SetThermalFrameRateLimitTest003
 * Type: Function
 * Rank: Important(2)
 * EnvConditions: N/A
-* CaseDescription: 1. verify lastThermalTrigTime_ reset to 0 when setting new limit
+* CaseDescription: 1. re-set same limit keeps lastThermalTrigTime_ (no throttle reset hole)
 */
 HWTEST_F(VSyncDistributorTest, SetThermalFrameRateLimitTest003, Function | MediumTest| Level3)
 {
@@ -2323,13 +2395,14 @@ HWTEST_F(VSyncDistributorTest, SetThermalFrameRateLimitTest003, Function | Mediu
     // simulate a trigger that updates lastThermalTrigTime_
     vsyncDistributor->lastThermalTrigTime_ = NOW_TIME_NS;
     EXPECT_EQ(vsyncDistributor->lastThermalTrigTime_, NOW_TIME_NS);
- 
-    // re-set limit should reset lastThermalTrigTime_ to 0
+
+    // re-set same limit should keep throttle baseline to avoid pass-through hole
     vsyncDistributor->SetThermalFrameRateLimit(THERMAL_LIMIT_30);
-    EXPECT_EQ(vsyncDistributor->lastThermalTrigTime_, 0);
+    EXPECT_EQ(vsyncDistributor->lastThermalTrigTime_, NOW_TIME_NS);
     vsyncDistributor->SetThermalFrameRateLimit(0);
+    vsyncDistributor->lastThermalTrigTime_ = 0; // clean residue for shared distributor fixture
 }
- 
+
 /*
 * Function: OnVSyncTriggerThermalLimitTest001
 * Type: Function
@@ -2342,25 +2415,26 @@ HWTEST_F(VSyncDistributorTest, OnVSyncTriggerThermalLimitTest001, Function | Med
     constexpr uint32_t THERMAL_LIMIT_30 = 30;
     constexpr int64_t NOW_TIME_NS = 1000000000; // 1s
     vsyncDistributor->SetThermalFrameRateLimit(THERMAL_LIMIT_30);
- 
-    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "ThermalLimitFirst");
+    vsyncDistributor->lastThermalTrigTime_ = 0; // distributor is shared in fixture, reset throttle baseline
+
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "rs"); // must be "rs" to set isRsConn_
     ASSERT_EQ(vsyncDistributor->AddConnection(conn, 1), VSYNC_ERROR_OK);
     VSyncMode vsyncMode = vsyncDistributor->vsyncMode_;
     vsyncDistributor->vsyncMode_ = VSYNC_MODE_LTPS;
- 
+
     int64_t countBefore = vsyncDistributor->GetVsyncCount();
     EXPECT_EQ(conn->AddRequestVsyncTimestamp(NOW_TIME_NS), true);
     // first trigger: lastThermalTrigTime_ == 0, should pass
     vsyncDistributor->OnVSyncTrigger(NOW_TIME_NS, 8333333, 120, VSYNC_MODE_LTPS, 360);
     int64_t countAfter = vsyncDistributor->GetVsyncCount();
     EXPECT_EQ(countAfter, countBefore + 1);
- 
+
     conn->requestVsyncTimestamp_.clear();
     ASSERT_EQ(vsyncDistributor->RemoveConnection(conn), VSYNC_ERROR_OK);
     vsyncDistributor->vsyncMode_ = vsyncMode;
     vsyncDistributor->SetThermalFrameRateLimit(0);
 }
- 
+
 /*
 * Function: OnVSyncTriggerThermalLimitTest002
 * Type: Function
@@ -2374,30 +2448,30 @@ HWTEST_F(VSyncDistributorTest, OnVSyncTriggerThermalLimitTest002, Function | Med
     constexpr int64_t NOW_TIME_NS = 2000000000;     // 2s
     constexpr int64_t SHORT_DELTA = 10000000;  // 10ms < 33.3ms(30fps interval)
     vsyncDistributor->SetThermalFrameRateLimit(THERMAL_LIMIT_30);
- 
-    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "ThermalLimitDrop");
+
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "rs"); // must be "rs" to set isRsConn_
     ASSERT_EQ(vsyncDistributor->AddConnection(conn, 1), VSYNC_ERROR_OK);
     VSyncMode vsyncMode = vsyncDistributor->vsyncMode_;
     vsyncDistributor->vsyncMode_ = VSYNC_MODE_LTPS;
- 
+
     // first trigger passes
     EXPECT_EQ(conn->AddRequestVsyncTimestamp(NOW_TIME_NS), true);
     vsyncDistributor->OnVSyncTrigger(NOW_TIME_NS, 8333333, 120, VSYNC_MODE_LTPS, 360);
     int64_t countAfterFirst = vsyncDistributor->GetVsyncCount();
- 
+
     // second trigger within min interval, should be dropped
     conn->requestVsyncTimestamp_.clear();
     EXPECT_EQ(conn->AddRequestVsyncTimestamp(NOW_TIME_NS + SHORT_DELTA), true);
     vsyncDistributor->OnVSyncTrigger(NOW_TIME_NS + SHORT_DELTA, 8333333, 120, VSYNC_MODE_LTPS, 360);
     int64_t countAfterSecond = vsyncDistributor->GetVsyncCount();
     EXPECT_EQ(countAfterSecond, countAfterFirst); // not increased
- 
+
     conn->requestVsyncTimestamp_.clear();
     ASSERT_EQ(vsyncDistributor->RemoveConnection(conn), VSYNC_ERROR_OK);
     vsyncDistributor->vsyncMode_ = vsyncMode;
     vsyncDistributor->SetThermalFrameRateLimit(0);
 }
- 
+
 /*
 * Function: OnVSyncTriggerThermalLimitTest003
 * Type: Function
@@ -2411,30 +2485,30 @@ HWTEST_F(VSyncDistributorTest, OnVSyncTriggerThermalLimitTest003, Function | Med
     constexpr int64_t NOW_TIME_NS = 3000000000;      // 3s
     constexpr int64_t ENOUGH_DELTA = 40000000;  // 40ms > 33.3ms(30fps interval)
     vsyncDistributor->SetThermalFrameRateLimit(THERMAL_LIMIT_30);
- 
-    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "ThermalLimitPass");
+
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "rs"); // must be "rs" to set isRsConn_
     ASSERT_EQ(vsyncDistributor->AddConnection(conn, 1), VSYNC_ERROR_OK);
     VSyncMode vsyncMode = vsyncDistributor->vsyncMode_;
     vsyncDistributor->vsyncMode_ = VSYNC_MODE_LTPS;
- 
+
     // first trigger passes
     EXPECT_EQ(conn->AddRequestVsyncTimestamp(NOW_TIME_NS), true);
     vsyncDistributor->OnVSyncTrigger(NOW_TIME_NS, 8333333, 120, VSYNC_MODE_LTPS, 360);
     int64_t countAfterFirst = vsyncDistributor->GetVsyncCount();
- 
+
     // second trigger after min interval, should pass
     conn->requestVsyncTimestamp_.clear();
     EXPECT_EQ(conn->AddRequestVsyncTimestamp(NOW_TIME_NS + ENOUGH_DELTA), true);
     vsyncDistributor->OnVSyncTrigger(NOW_TIME_NS + ENOUGH_DELTA, 8333333, 120, VSYNC_MODE_LTPS, 360);
     int64_t countAfterSecond = vsyncDistributor->GetVsyncCount();
     EXPECT_EQ(countAfterSecond, countAfterFirst + 1);
- 
+
     conn->requestVsyncTimestamp_.clear();
     ASSERT_EQ(vsyncDistributor->RemoveConnection(conn), VSYNC_ERROR_OK);
     vsyncDistributor->vsyncMode_ = vsyncMode;
     vsyncDistributor->SetThermalFrameRateLimit(0);
 }
- 
+
 /*
 * Function: OnVSyncTriggerThermalLimitTest004
 * Type: Function
@@ -2447,28 +2521,64 @@ HWTEST_F(VSyncDistributorTest, OnVSyncTriggerThermalLimitTest004, Function | Med
     constexpr int64_t NOW_TIME_NS = 4000000000;     // 4s
     constexpr int64_t SHORT_DELTA = 1000000;   // 1ms, very short interval
     vsyncDistributor->SetThermalFrameRateLimit(0); // no limit
- 
-    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "ThermalNoLimit");
+
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "rs"); // must be "rs" to set isRsConn_
     ASSERT_EQ(vsyncDistributor->AddConnection(conn, 1), VSYNC_ERROR_OK);
     VSyncMode vsyncMode = vsyncDistributor->vsyncMode_;
     vsyncDistributor->vsyncMode_ = VSYNC_MODE_LTPS;
- 
+
     int64_t countBefore = vsyncDistributor->GetVsyncCount();
- 
+
     EXPECT_EQ(conn->AddRequestVsyncTimestamp(NOW_TIME_NS), true);
     vsyncDistributor->OnVSyncTrigger(NOW_TIME_NS, 8333333, 120, VSYNC_MODE_LTPS, 360);
- 
+
     conn->requestVsyncTimestamp_.clear();
     EXPECT_EQ(conn->AddRequestVsyncTimestamp(NOW_TIME_NS + SHORT_DELTA), true);
     vsyncDistributor->OnVSyncTrigger(NOW_TIME_NS + SHORT_DELTA, 8333333, 120, VSYNC_MODE_LTPS, 360);
- 
+
     int64_t countAfter = vsyncDistributor->GetVsyncCount();
     EXPECT_EQ(countAfter, countBefore + 2); // both passed
- 
+
     conn->requestVsyncTimestamp_.clear();
     ASSERT_EQ(vsyncDistributor->RemoveConnection(conn), VSYNC_ERROR_OK);
     vsyncDistributor->vsyncMode_ = vsyncMode;
 }
+
+/*
+* Function: PostEventEagainRetryTest001
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. fill the socket send buffer without reading the peer side, so SendData returns
+*                  ERRNO_EAGAIN and PostEvent enters the retry block, which removes the earliest record
+*                  and resends successfully 2. the success path does not touch failPostVSyncCount_
+*/
+HWTEST_F(VSyncDistributorTest, PostEventEagainRetryTest001, Function | MediumTest| Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "test");
+    ASSERT_NE(conn->socketPair_, nullptr);
+    ASSERT_EQ(conn->info_.failPostVSyncCount_, 0);
+
+    // fill the send buffer until SendData reports ERRNO_EAGAIN; the peer never reads
+    int64_t data[3] = { 10000000, 8333333, 1 };
+    int32_t ret = 0;
+    constexpr int32_t FILL_LIMIT = 100000; // far exceeds the channel size, guards against an infinite loop
+    for (int32_t i = 0; i < FILL_LIMIT; i++) {
+        ret = conn->socketPair_->SendData(data, sizeof(data));
+        if (ret < 0) {
+            break;
+        }
+    }
+    // the buffer is full: only ERRNO_EAGAIN is expected, another error means the test premise is wrong
+    ASSERT_EQ(ret, ERRNO_EAGAIN);
+
+    // PostEvent: the first SendData hits EAGAIN, the retry block frees one record and the resend succeeds
+    ret = conn->PostEvent(10000000, 8333333, 1);
+    EXPECT_GT(ret, 0);
+    // the success path never touches the failure counter
+    EXPECT_EQ(conn->info_.failPostVSyncCount_, 0);
+}
+
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

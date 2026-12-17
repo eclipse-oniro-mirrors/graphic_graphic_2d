@@ -146,6 +146,41 @@ HWTEST_F(RSRSBinarizationDrawableTest, RSShadowDrawable003, TestSize.Level1)
 }
 
 /**
+ * @tc.name: RSShadowDrawable012
+ * @tc.desc: Shadow with elliptical clipShape: path follows clipShape and SDF shadow is skipped
+ *           (shape priority: shadowPath > clipShape > clipBounds > RRect)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRSBinarizationDrawableTest, RSShadowDrawable012, TestSize.Level1)
+{
+    constexpr float shapeLeft = 10.0f;
+    constexpr float shapeTop = 20.0f;
+    constexpr float shapeWidth = 100.0f;
+    constexpr float shapeHeight = 50.0f;
+    constexpr float radiusX = 4.0f;
+    constexpr float radiusY = 8.0f;
+    NodeId id = 1;
+    RSRenderNode node(id);
+    // Elliptical clipShape (rx != ry) with no shadowPath/clipBounds: it must win over RRect.
+    RRect shape(RectT<float>(shapeLeft, shapeTop, shapeWidth, shapeHeight), radiusX, radiusY);
+    node.GetMutableRenderProperties().SetClipShape(shape);
+    node.GetMutableRenderProperties().SetShadowColor(Color());
+    node.GetMutableRenderProperties().SetShadowRadius(1.0f);
+    auto sdfShape = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_UNION_OP_SHAPE);
+    EXPECT_NE(sdfShape, nullptr);
+    node.GetMutableRenderProperties().SetSDFShape(sdfShape);
+    ASSERT_TRUE(node.GetRenderProperties().IsShadowValid());
+
+    std::shared_ptr<RSDrawable> drawable = DrawableV2::RSShadowDrawable::OnGenerate(node);
+    ASSERT_NE(drawable, nullptr);
+    auto shadowDrawable = std::static_pointer_cast<DrawableV2::RSShadowDrawable>(drawable);
+    // clipShape is set: SDF shadow must be skipped even though an SDF shape is configured.
+    EXPECT_EQ(shadowDrawable->stagingGeContainer_, nullptr);
+    Drawing::Rect expectedPathBounds(shapeLeft, shapeTop, shapeLeft + shapeWidth, shapeTop + shapeHeight);
+    EXPECT_EQ(shadowDrawable->stagingPath_.GetBounds(), expectedPathBounds);
+}
+
+/**
  * @tc.name: RSShadowDrawable004
  * @tc.desc: Test OnDraw with zero radius (solid shadow without blur)
  * @tc.type:FUNC
@@ -1129,5 +1164,24 @@ HWTEST_F(RSRSBinarizationDrawableTest, RSShadowDrawableClipTypeOnSyncRRectTest, 
     EXPECT_EQ(drawable->rRect_.rect_.width_, expectedRRect.rect_.width_);
     EXPECT_EQ(drawable->rRect_.rect_.height_, expectedRRect.rect_.height_);
     EXPECT_FALSE(drawable->needSync_);
+}
+
+/**
+ * @tc.name: RSShadowDrawableGetMemorySize
+ * @tc.desc: GetMemorySize reports the concrete size and adds both owned SDF rects when present.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRSBinarizationDrawableTest, RSShadowDrawableGetMemorySize, TestSize.Level1)
+{
+    auto drawable = std::make_shared<DrawableV2::RSShadowDrawable>();
+    EXPECT_EQ(drawable->GetStructSize(), sizeof(DrawableV2::RSShadowDrawable));
+    EXPECT_EQ(drawable->GetMemorySize(), drawable->GetStructSize());
+ 
+    drawable->sdfTransformRect_ = std::make_unique<Drawing::Rect>(0.0f, 0.0f, 1.0f, 1.0f);
+    drawable->stagingSdfTransformRect_ = std::make_unique<Drawing::Rect>(0.0f, 0.0f, 1.0f, 1.0f);
+    const size_t expected = drawable->GetStructSize() + sizeof(Drawing::Rect) + sizeof(Drawing::Rect);
+    EXPECT_EQ(drawable->GetMemorySize(), expected);
+    EXPECT_GT(drawable->GetMemorySize(), drawable->GetStructSize());
 }
 } // namespace OHOS::Rosen

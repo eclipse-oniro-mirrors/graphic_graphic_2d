@@ -38,6 +38,7 @@ public:
         CLEAR_ALL_RECENT_ANI,
         AOD_TO_LAUNCHER,
         LOCKSCREEN_TO_LAUNCHER,
+        EXPAND_SCREEN_ROTATION_ANI,
         UNKNOWN
     };
 
@@ -50,6 +51,8 @@ public:
         SCENE_CLEAR_RECENT           = (1 << 5),
         SCENE_AOD_TO_LAUNCHER        = (1 << 6),
         SCENE_LOCKSCREEN_TO_LAUNCHER = (1 << 7),
+        SCENE_APP_LAUNCH_FROM_RECENT = (1 << 8),
+        SCENE_EXPAND_SCREEN_ROTATION_ANI = (1 << 9),
     };
 
     SceneId GetSceneId(const std::string& sceneId)
@@ -74,6 +77,8 @@ public:
             return SceneId::AOD_TO_LAUNCHER;
         } else if (sceneId == "LOCKSCREEN_TO_LAUNCHER") {
             return SceneId::LOCKSCREEN_TO_LAUNCHER;
+        } else if (sceneId == "EXPAND_SCREEN_ROTATION_ANI") {
+            return SceneId::EXPAND_SCREEN_ROTATION_ANI;
         } else {
             return SceneId::UNKNOWN;
         }
@@ -124,15 +129,27 @@ public:
         multiTaskAnimationStatus_.store(status, std::memory_order_relaxed);
     }
 
+    bool JudgeExpandScreenRotationAnimation() const
+    {
+        return expandScreenRotationAnimationStatus_.load(std::memory_order_relaxed);
+    }
+
+    void SetExpandScreenRotationAnimation(bool status)
+    {
+        expandScreenRotationAnimationStatus_.store(status, std::memory_order_relaxed);
+    }
+
 private:
     RSUifirstFrameRateControl(const RSUifirstFrameRateControl&) = delete;
     RSUifirstFrameRateControl& operator=(const RSUifirstFrameRateControl&) = delete;
     RSUifirstFrameRateControl() : startAnimationStatus_(false),
-        stopAnimationStatus_(false), multiTaskAnimationStatus_(false) {}
+        stopAnimationStatus_(false), multiTaskAnimationStatus_(false),
+        expandScreenRotationAnimationStatus_(false) {}
     std::atomic<int32_t> callCount_ = 0;
     std::atomic<bool> startAnimationStatus_;
     std::atomic<bool> stopAnimationStatus_;
     std::atomic<bool> multiTaskAnimationStatus_;
+    std::atomic<bool> expandScreenRotationAnimationStatus_;
     bool forceRefreshOnce_ = true;
 };
 }

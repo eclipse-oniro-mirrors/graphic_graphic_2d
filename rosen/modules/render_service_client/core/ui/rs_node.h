@@ -77,6 +77,7 @@ class RSUIContext;
 class RSNGFilterBase;
 class RSNGShaderBase;
 class RSNGMaskBase;
+class RSNGBlenderBase;
 class RSNGShapeBase;
 class Blender;
 class ColorfulBrightnessBlender;
@@ -94,14 +95,28 @@ enum class RSModifierType : uint16_t;
 }
 
 /**
+ * @struct BgImageConfig
+ *
+ * @brief Batch config for background image geometry properties, equivalent to calling
+ *        SetBgImageWidth, SetBgImageHeight, SetBgImagePositionX, SetBgImagePositionY
+ *        and SetBgImageInnerRect one by one.
+ */
+struct BgImageConfig {
+    float width = 0.0f;
+    float height = 0.0f;
+    float positionX = 0.0f;
+    float positionY = 0.0f;
+    Vector4f innerRect;
+};
+ 
+/**
  * @enum RSNodeState
  *
  * @brief Defines the state of RSNode.
  */
 enum class RSNodeState : uint8_t {
     ACTIVE = 0,    // renderNode has been created on the render side, default value
-    INACTIVE,      // only client node exists, render side node has been destroyed (was created)
-    LAZY_LOAD      // only client node exists, service side node has not been created
+    INACTIVE,      // only client node exists, render side node has been destroyed or not been created
 };
 
 /**
@@ -313,7 +328,7 @@ public:
     /**
      * @brief Gets the node state as a string.
      *
-     * @return std::string The node state string (ACTIVE, INACTIVE, LAZY_LOAD, or empty).
+     * @return std::string The node state string (ACTIVE, INACTIVE, or UNKNOWN).
      */
     std::string DumpNodeState() const;
 
@@ -1001,6 +1016,15 @@ public:
     void SetBgImagePositionY(float positionY);
 
     /**
+     * @brief Batch sets the background image geometry properties with a single lock.
+     *        Equivalent to calling SetBgImageWidth, SetBgImageHeight,
+     *        SetBgImagePositionX, SetBgImagePositionY and SetBgImageInnerRect one by one.
+     *
+     * @param config The batch config of background image geometry properties.
+     */
+    void SetBgImageConfig(const BgImageConfig& config);
+
+    /**
      * @brief Sets the border color of the node.
      *
      * @param colorValue The color value to set for the border.
@@ -1361,54 +1385,32 @@ public:
     void SetDynamicDimDegree(const float dimDegree);
 
     /**
-     * @brief Sets the Blender.
+     * @brief Sets the Blender. A null blender clears the current one.
      *
-     * @param blender Pointer to a Blender object.
+     * @param blender Pointer to a Blender object; nullptr clears the effect.
      */
     void SetBlender(const Blender* blender);
 
     /**
-     * @brief Sets the parameters for foreground brightness.
+     * @brief Sets the adaptive Blender, which switches between dark and light Blender
+     *        according to the contrast color picked by ColorPicker.
      *
-     * @param params Indicates the parameters for foreground brightness.
+     * @param darkBlender NG blender used when the picked background is light.
+     * @param lightBlender NG blender used when the picked background is dark.
+     *
+     * @note Both must be non-null, or both null to clear the adaptive Blender.
+     *       Only ColorfulBrightnessBlender is supported. The adaptive Blender takes effect only when this node or
+     *       one of its ancestors has an active ColorPicker pick; otherwise the regular Blender is used.
      */
-    void SetFgBrightnessParams(const RSDynamicBrightnessPara& params);
+    void SetAdaptiveBlender(const std::shared_ptr<RSNGBlenderBase>& darkBlender,
+        const std::shared_ptr<RSNGBlenderBase>& lightBlender);
 
     /**
-     * @brief Sets the rates for foreround brightness.
+     * @brief Sets the NG blender, sent through a single FOREGROUND_NG_BLENDER IPC property.
      *
-     * @param rates Indicates the rates for foreground brightness.
+     * @param blender NG blender object converted from an old-style Blender.
      */
-    void SetFgBrightnessRates(const Vector4f& rates);
-
-    /**
-     * @brief Sets the saturation for foreground brightness.
-     *
-     * @param saturation Indicates the saturation for foreground brightness.
-     */
-    void SetFgBrightnessSaturation(const float& saturation);
-
-    /**
-     * @brief Sets the positive coefficient for foreground brightness.
-     *
-     * @param coeff Indicates the positive coefficient for foreground brightness.
-     */
-    void SetFgBrightnessPosCoeff(const Vector4f& coeff);
-
-    /**
-     * @brief Sets the negative coefficient for foreground brightness.
-     *
-     * @param coeff Indicates the negative coefficient for foreground brightness.
-     */
-    void SetFgBrightnessNegCoeff(const Vector4f& coeff);
-    void SetFgBrightnessFract(const float& fract);
-
-    /**
-     * @brief Sets the hdr using for foreground brightness.
-     *
-     * @param hdr Indicates the hdr using for foreground brightness.
-     */
-    void SetFgBrightnessHdr(const bool hdr);
+    void SetNGBlender(const std::shared_ptr<RSNGBlenderBase>& blender);
 
     /**
      * @brief Sets the parameters for background brightness.
@@ -1680,9 +1682,7 @@ public:
     void SetAttractionEffectFraction(float fraction);
     void SetAttractionEffectDstPoint(const Vector2f& destinationPoint);
 
-    void SetPixelStretch(const Vector4f& stretchSize, Drawing::TileMode stretchTileMode = Drawing::TileMode::CLAMP);
-    void SetPixelStretchPercent(const Vector4f& stretchPercent,
-        Drawing::TileMode stretchTileMode = Drawing::TileMode::CLAMP);
+    void SetCoverageNGFilter(const std::shared_ptr<RSNGFilterBase>& filter);
 
     void SetWaterRippleParams(const RSWaterRipplePara& params, float progress);
     void SetFlyOutParams(const RSFlyOutPara& params, float degree);
@@ -1758,6 +1758,25 @@ public:
     void AddModifier(const std::shared_ptr<ModifierNG::RSModifier> modifier);
 
     void RemoveModifier(const std::shared_ptr<ModifierNG::RSModifier> modifier);
+
+    /**
+     * @brief Atomically swaps an attached modifier with a new one, with a single lock
+     *        covering the detach/attach of both modifiers. Equivalent to calling
+     *        RemoveModifier(oldModifier) and AddModifier(newModifier) one by one.
+     *
+     * @param oldModifier The modifier to be removed.
+     * @param newModifier The modifier to be added.
+     */
+    void SwapModifier(const std::shared_ptr<ModifierNG::RSModifier>& oldModifier,
+        const std::shared_ptr<ModifierNG::RSModifier>& newModifier);
+ 
+    /**
+     * @brief Batch removes the attached modifiers with a single lock. Equivalent to
+     *        calling RemoveModifier(modifier) for each modifier one by one.
+     *
+     * @param modifiers The modifiers to be removed.
+     */
+    void RemoveModifiers(const std::vector<std::shared_ptr<ModifierNG::RSModifier>>& modifiers);
 
     const std::shared_ptr<ModifierNG::RSModifier> GetModifierByType(const ModifierNG::RSModifierType& type);
 
@@ -1870,6 +1889,8 @@ public:
 
     void SetFrameNodeInfo(int32_t id, std::string tag);
 
+    void AppSetNodeRate(int32_t nodeTargetRate);
+
     virtual void SetTextureExport(bool isTextureExportNode);
 
     void SyncTextureExport(bool isTextureExportNode);
@@ -1966,7 +1987,6 @@ public:
         if (isDrawNode_) {
             return;
         }
-        LoadRenderNodeIfNeed();
         isDrawNode_ = true;
         if (GetType() == RSUINodeType::CANVAS_NODE && drawNodeChangeCallback_ != nullptr) {
             drawNodeChangeCallback_(shared_from_this(), false);
@@ -1997,7 +2017,7 @@ public:
      */
     RSNodeState GetNodeState() const
     {
-        return nodeState_;
+        return nodeState_.load(std::memory_order_relaxed);
     }
 
     void SetUIContextToken();
@@ -2007,7 +2027,7 @@ public:
      *
      * @param rsUIContext A shared pointer to the RSUIContext object.
      */
-    void SetRSUIContext(std::shared_ptr<RSUIContext> rsUIContext);
+    virtual void SetRSUIContext(std::shared_ptr<RSUIContext> rsUIContext);
 
     /**
      * @brief Sets whether to skip check in multi-instance.
@@ -2155,8 +2175,6 @@ protected:
 
     void DumpModifiers(std::string& out) const;
 
-    mutable bool lazyLoad_ = false;
-    mutable RSNodeState nodeState_ = RSNodeState::ACTIVE;
     bool shadowNodeFlag_ = false;
     bool isRenderServiceNode_;
     bool isTextureExportNode_ = false;
@@ -2219,13 +2237,7 @@ protected:
         rsCmdModifierQueue_.push_back(modifier);
     }
 
-    void PopFrontRSCmdModifierQueue()
-    {
-        std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
-        if (!rsCmdModifierQueue_.empty()) {
-            rsCmdModifierQueue_.pop_front();
-        }
-    }
+    void PopFrontRSCmdModifierQueue();
 
     std::vector<PropertyId> GetModifierIds() const;
 
@@ -2296,24 +2308,6 @@ protected:
      */
     bool FlushCachedModifiersRecursively();
 
-    bool IsLazyLoadCommand(const RSCommand& command) const
-    {
-        return std::find(lazyLoadCommandTypes_.begin(), lazyLoadCommandTypes_.end(),
-                   std::make_pair(command.GetType(), command.GetSubType())) != lazyLoadCommandTypes_.end();
-    }
-
-    bool IsChildOperationCommand(const RSCommand& command) const
-    {
-        return std::find(childOpCommandTypes_.begin(), childOpCommandTypes_.end(),
-            std::make_pair(command.GetType(), command.GetSubType())) != childOpCommandTypes_.end();
-    }
-
-    void AddLazyLoadCommand(std::unique_ptr<RSCommand>&& command, bool isRenderServiceCommand = false,
-        FollowType followType = FollowType::NONE, NodeId nodeId = 0)
-    {
-        lazyLoadCommands_.emplace_back(std::move(command), isRenderServiceCommand, followType, nodeId);
-    }
-
     /**
      * @brief Sets a property value for a specific modifier.
      *
@@ -2325,18 +2319,7 @@ protected:
     template<typename ModifierType, auto Setter, typename T>
     void SetPropertyNG(T value)
     {
-        std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
-        auto modifier = GetModifierCreatedBySetter(ModifierType::Type);
-        // Create corresponding modifier if not exist
-        if (modifier == nullptr) {
-            modifier = std::make_shared<ModifierType>();
-            (*std::static_pointer_cast<ModifierType>(modifier).*Setter)(value);
-            modifiersNGCreatedBySetter_.emplace(ModifierType::Type, modifier);
-            AddModifier(modifier);
-        } else {
-            (*std::static_pointer_cast<ModifierType>(modifier).*Setter)(value);
-            NotifyPageNodeChanged();
-        }
+        SetPropertyNGInner<ModifierType>([value](ModifierType &modifier) { (modifier.*Setter)(value); }, true);
     }
 
     /**
@@ -2351,18 +2334,8 @@ protected:
     template<typename ModifierType, auto Setter, typename T>
     void SetPropertyNG(T value, bool animatable)
     {
-        std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
-        auto modifier = GetModifierCreatedBySetter(ModifierType::Type);
-        // Create corresponding modifier if not exist
-        if (modifier == nullptr) {
-            modifier = std::make_shared<ModifierType>();
-            (*std::static_pointer_cast<ModifierType>(modifier).*Setter)(value, animatable);
-            modifiersNGCreatedBySetter_.emplace(ModifierType::Type, modifier);
-            AddModifier(modifier);
-        } else {
-            (*std::static_pointer_cast<ModifierType>(modifier).*Setter)(value, animatable);
-            NotifyPageNodeChanged();
-        }
+        SetPropertyNGInner<ModifierType>(
+            [value, animatable](ModifierType &modifier) { (modifier.*Setter)(value, animatable); }, true);
     }
 
     virtual bool SetNodeState(RSNodeState state);
@@ -2384,8 +2357,6 @@ protected:
 private:
     static void InitUniRenderEnabled();
 
-    static const std::array<std::pair<uint16_t, uint16_t>, 3> lazyLoadCommandTypes_; // <CommandType, CommandSubType>
-    static const std::array<std::pair<uint16_t, uint16_t>, 4> childOpCommandTypes_; // <CommandType, CommandSubType>
     NodeId id_;
     WeakPtr parent_;
     int32_t instanceId_ = INSTANCE_ID_UNDEFINED;
@@ -2425,13 +2396,6 @@ private:
     void SetForegroundBlurRadiusX(float blurRadiusX);
     void SetForegroundBlurRadiusY(float blurRadiusY);
     void SetFgBlurDisableSystemAdaptation(bool disableSystemAdaptation);
-
-    void SetShadowBlenderParams(const RSShadowBlenderPara& params);
-    void SetHdrDarkenBlenderParams(const RSHdrDarkenBlenderPara& params);
-    void ApplyColorfulBrightnessBlender(const ColorfulBrightnessBlender& blender);
-
-    void DetachFgBrightnessProperties(const std::shared_ptr<ModifierNG::RSModifier>& modifier);
-    void DetachColorfulBrightnessBlenderProperties(const std::shared_ptr<ModifierNG::RSModifier>& modifier);
 
     void NotifyPageNodeChanged() const;
 
@@ -2507,22 +2471,84 @@ private:
      */
     void ClearAllModifiers();
 
-    void LoadRenderNodeIfNeed() const;
-    void ReleaseInRender();
+    void AddModifierInner(const std::shared_ptr<ModifierNG::RSModifier> modifier, bool needLock = true);
+    void RemoveModifierInner(const std::shared_ptr<ModifierNG::RSModifier> modifier, bool needLock = true);
+
+    void ReleaseInRender()
+    {
+        if (SetNodeState(RSNodeState::INACTIVE)) {
+            hasCreateRenderNodeInRS_ = false;
+            hasCreateRenderNodeInRT_ = false;
+        }
+    }
 
     void AddChildInner(SharedPtr child, int index);
 
     void RegenerateTreeHierarchyCommands();
 
-    bool AddCommandInner(std::unique_ptr<RSCommand>& command, bool isRenderServiceCommand,
-        FollowType followType, NodeId nodeId) const;
-    
     void _RebuildTreeInternal();
     void _RebuildTreeLevel(const std::vector<std::tuple<RSNode*, RSNode*, size_t>>& level);
 
     void SetBoundsInner(const Vector4f& bounds);
     void SetFrameInner(const Vector4f& frame);
     void SetCoverageNGShader(const std::shared_ptr<RSNGShaderBase>& coverageShader);
+
+    /**
+     * @brief Sets a property value for a specific modifier without locking.
+     *
+     * If property already exists, it will be updated.
+     * If property does not exist, it will be created.
+     *
+     * @param value The value to assign to the property.
+     */
+    template <typename ModifierType, auto Setter, typename T>
+    void SetPropertyNGWithoutLock(T value)
+    {
+        SetPropertyNGInner<ModifierType>([value](ModifierType &modifier) { (modifier.*Setter)(value); }, false);
+    }
+
+    /**
+     * @brief Sets a property value for a specific modifier without locking.
+     *
+     * If property already exists, it will be updated.
+     * If property does not exist, it will be created.
+     *
+     * @param value The value to assign to the property.
+     * @param animatable The property is animatable or not.
+     */
+    template <typename ModifierType, auto Setter, typename T>
+    void SetPropertyNGWithoutLock(T value, bool animatable)
+    {
+        SetPropertyNGInner<ModifierType>(
+            [value, animatable](ModifierType &modifier) { (modifier.*Setter)(value, animatable); }, false);
+    }
+
+    /**
+     * @brief Common implementation of SetPropertyNG and SetPropertyNGWithoutLock.
+     *
+     * @param apply Invocable that applies the setter on the modifier.
+     * @param needLock Whether to lock propertyMutex_. Pass false only when the
+     *                 caller already holds it.
+     */
+    template<typename ModifierType, typename Apply>
+    void SetPropertyNGInner(Apply&& apply, bool needLock)
+    {
+        std::unique_lock<std::recursive_mutex> lock(propertyMutex_, std::defer_lock);
+        if (needLock) {
+            lock.lock();
+        }
+        auto modifier = GetModifierCreatedBySetter(ModifierType::Type);
+        // Create corresponding modifier if not exist
+        if (modifier == nullptr) {
+            modifier = std::make_shared<ModifierType>();
+            apply(*std::static_pointer_cast<ModifierType>(modifier));
+            modifiersNGCreatedBySetter_.emplace(ModifierType::Type, modifier);
+            AddModifierInner(modifier, needLock);
+        } else {
+            apply(*std::static_pointer_cast<ModifierType>(modifier));
+            NotifyPageNodeChanged();
+        }
+    }
 
     uint32_t dirtyType_ = static_cast<uint32_t>(NodeDirtyType::NOT_DIRTY);
 
@@ -2538,10 +2564,13 @@ private:
     bool isExcludedFromNodeGroup_ = false;
     bool isRepaintBoundary_ = false;
 
+    int32_t nodeTargetRate_ = -1;
+
     bool isSuggestOpincNode_ = false;
     bool isLayer_ = false;
     bool isLayerPartRender_ = false;
     bool isDrawNode_ = false;
+    mutable std::atomic<RSNodeState> nodeState_{RSNodeState::ACTIVE};
     // Used to identify whether the node has real drawing property
     DrawNodeType drawNodeType_ = DrawNodeType::PureContainerType;
     static std::atomic<bool> isNeedCallbackNodeChange_;
@@ -2574,30 +2603,9 @@ private:
         bool isInSameWindow = false;
     };
     std::optional<TransitionPairInfo> transitionPairInfo_;
-    struct CommandInfo {
-        CommandInfo()
-            : command_(nullptr), isRenderServiceCommand_(false),
-            followType_(FollowType::NONE), nodeId_(0)
-        {
-        }
-
-        CommandInfo(std::unique_ptr<RSCommand> command, bool isRenderServiceCommand,
-            FollowType followType, NodeId nodeId)
-            : command_(std::move(command)), isRenderServiceCommand_(isRenderServiceCommand),
-            followType_(followType), nodeId_(nodeId)
-        {
-        }
-
-        std::unique_ptr<RSCommand> command_;
-        bool isRenderServiceCommand_;
-        FollowType followType_;
-        NodeId nodeId_;
-    };
-    mutable std::vector<CommandInfo> lazyLoadCommands_;
 
     mutable std::recursive_mutex animationMutex_;
     mutable std::recursive_mutex propertyMutex_;
-    mutable std::recursive_mutex lazyLoadMutex_;
 
     ColorPickerCallback colorPickerCallback_;
 

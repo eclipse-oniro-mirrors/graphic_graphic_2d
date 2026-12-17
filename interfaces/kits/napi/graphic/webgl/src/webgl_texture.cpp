@@ -135,7 +135,6 @@ bool WebGLTexture::SetTarget(GLenum target)
     if (target_) {
         return true;
     }
-    target_ = target;
     int32_t maxTextureLevelCtrl = 1;
     switch (target) {
         case GL_TEXTURE_2D:
@@ -208,7 +207,9 @@ bool WebGLTexture::SetTexStorageInfo(const TexStorageArg* arg)
         GLsizei levelHeight = arg->height;
         GLsizei levelDepth = arg->depth;
         for (GLint level = 0; level < arg->levels; ++level) {
-            TextureLevelInfo* levelInfo = const_cast<TextureLevelInfo*>(GetTextureLevel(arg->target, level));
+            GLenum target = arg->target == GL_TEXTURE_CUBE_MAP ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + static_cast<GLenum>(i)
+                                                               : arg->target;
+            TextureLevelInfo* levelInfo = const_cast<TextureLevelInfo*>(GetTextureLevel(target, level));
             if (levelInfo != nullptr) {
                 levelInfo->internalFormat = arg->internalFormat;
                 levelInfo->width = levelWidth;

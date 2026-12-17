@@ -154,11 +154,11 @@ HWTEST_F(RSColorfulShadowFilterTest, DrawImageRectWithColorTest001, TestSize.Lev
 }
 
 /**
- * @tc.name: DrawImageRectTest005
- * @tc.desc: test DrawImageRect with blurRadius = 0
- * @tc.type: FUNC
- * @tc.require:
- */
+* @tc.name: DrawImageRectTest005
+* @tc.desc: test DrawImageRect with blurRadius = 0
+* @tc.type: FUNC
+* @tc.require:
+*/
 HWTEST_F(RSColorfulShadowFilterTest, DrawImageRectTest005, TestSize.Level1)
 {
     float blurRadius = 1.f;
@@ -181,11 +181,11 @@ HWTEST_F(RSColorfulShadowFilterTest, DrawImageRectTest005, TestSize.Level1)
 }
 
 /**
- * @tc.name: DrawImageRectTest006
- * @tc.desc: test DrawImageRect with negative blurRadius
- * @tc.type: FUNC
- * @tc.require:
- */
+* @tc.name: DrawImageRectTest006
+* @tc.desc: test DrawImageRect with negative blurRadius
+* @tc.type: FUNC
+* @tc.require:
+*/
 HWTEST_F(RSColorfulShadowFilterTest, DrawImageRectTest006, TestSize.Level1)
 {
     float blurRadius = 1.f;
@@ -208,11 +208,11 @@ HWTEST_F(RSColorfulShadowFilterTest, DrawImageRectTest006, TestSize.Level1)
 }
 
 /**
- * @tc.name: DrawImageRectTest007
- * @tc.desc: test DrawImageRect with isBlurValid=false and isColorMask_=true
- * @tc.type: FUNC
- * @tc.require:
- */
+* @tc.name: DrawImageRectTest007
+* @tc.desc: test DrawImageRect with isBlurValid=false and isColorMask_=true
+* @tc.type: FUNC
+* @tc.require:
+*/
 HWTEST_F(RSColorfulShadowFilterTest, DrawImageRectTest007, TestSize.Level1)
 {
     float blurRadius = 10.0f;
@@ -236,11 +236,11 @@ HWTEST_F(RSColorfulShadowFilterTest, DrawImageRectTest007, TestSize.Level1)
 }
 
 /**
- * @tc.name: SetShadowColorMaskTest001
- * @tc.desc: test SetShadowColorMask sets isColorMask_ and color_ correctly
- * @tc.type: FUNC
- * @tc.require:
- */
+* @tc.name: SetShadowColorMaskTest001
+* @tc.desc: test SetShadowColorMask sets isColorMask_ and color_ correctly
+* @tc.type: FUNC
+* @tc.require:
+*/
 HWTEST_F(RSColorfulShadowFilterTest, SetShadowColorMaskTest001, TestSize.Level1)
 {
     float blurRadius = 10.0f;
@@ -262,11 +262,11 @@ HWTEST_F(RSColorfulShadowFilterTest, SetShadowColorMaskTest001, TestSize.Level1)
 }
 
 /**
- * @tc.name: ConstructorTest001
- * @tc.desc: test constructor initializes all member variables correctly
- * @tc.type: FUNC
- * @tc.require:
- */
+* @tc.name: ConstructorTest001
+* @tc.desc: test constructor initializes all member variables correctly
+* @tc.type: FUNC
+* @tc.require:
+*/
 HWTEST_F(RSColorfulShadowFilterTest, ConstructorTest001, TestSize.Level1)
 {
     float blurRadius = 10.0f;
@@ -283,11 +283,11 @@ HWTEST_F(RSColorfulShadowFilterTest, ConstructorTest001, TestSize.Level1)
 }
 
 /**
- * @tc.name: ConstructorTest002
- * @tc.desc: test constructor with zero and negative values
- * @tc.type: FUNC
- * @tc.require:
- */
+* @tc.name: ConstructorTest002
+* @tc.desc: test constructor with zero and negative values
+* @tc.type: FUNC
+* @tc.require:
+*/
 HWTEST_F(RSColorfulShadowFilterTest, ConstructorTest002, TestSize.Level1)
 {
     float blurRadius = 0.0f;

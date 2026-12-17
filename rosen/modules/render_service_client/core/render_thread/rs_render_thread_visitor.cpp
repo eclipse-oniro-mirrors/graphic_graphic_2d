@@ -135,11 +135,15 @@ void RSRenderThreadVisitor::PrepareRootRenderNode(RSRootRenderNode& node)
         }
         dirtyFlag_ = false;
         isIdle_ = false;
+#ifndef RS_ENABLE_UNI_RENDER
         parentSurfaceNode_ = node.shared_from_this();
+#endif
         PrepareCanvasRenderNode(node);
         isIdle_ = true;
     } else {
+#ifndef RS_ENABLE_UNI_RENDER
         parentSurfaceNode_ = node.shared_from_this();
+#endif
         PrepareCanvasRenderNode(node);
     }
 }
@@ -207,16 +211,22 @@ void RSRenderThreadVisitor::PrepareSurfaceRenderNode(RSSurfaceRenderNode& node)
             node.SetContextClipRegion(Drawing::Rect(rect.GetLeft(), rect.GetTop(), rect.GetRight(), rect.GetBottom()));
         }
     }
+#ifndef RS_ENABLE_UNI_RENDER
     dirtyFlag_ = node.Update(*curDirtyManager_, parentSurfaceNode_, dirtyFlag_);
     auto parentSurfaceNode = parentSurfaceNode_;
     parentSurfaceNode_ = node.shared_from_this();
+#else
+    dirtyFlag_ = node.Update(*curDirtyManager_, nodeParent, dirtyFlag_);
+#endif
     if (node.IsDirtyRegionUpdated() && curDirtyManager_->IsDebugRegionTypeEnable(DebugRegionType::CURRENT_SUB)) {
         curDirtyManager_->UpdateDirtyRegionInfoForDfx(node.GetId(), RSRenderNodeType::SURFACE_NODE,
             DirtyRegionType::UPDATE_DIRTY_REGION, node.GetOldDirty());
     }
     ResetAndPrepareChildrenNode(node, nodeParent);
     dirtyFlag_ = dirtyFlag;
+#ifndef RS_ENABLE_UNI_RENDER
     parentSurfaceNode_ = parentSurfaceNode;
+#endif
 }
 
 void RSRenderThreadVisitor::PrepareEffectRenderNode(RSEffectRenderNode& node)
@@ -429,7 +439,9 @@ void RSRenderThreadVisitor::ProcessRootRenderNode(RSRootRenderNode& node)
         ROSEN_LOGE("RSRenderThreadVisitor::ProcessRootRenderNode ptr err");
         return;
     }
+#ifndef ROSEN_CROSS_PLATFORM
     auto surfaceNodeColorSpace = ptr->GetColorSpace();
+#endif
     std::shared_ptr<RSSurface> rsSurface = RSSurfaceExtractor::ExtractRSSurface(ptr);
     if (rsSurface == nullptr) {
         ROSEN_LOGE("ProcessRoot %{public}s: No RSSurface found", ptr->GetName().c_str());
@@ -438,16 +450,18 @@ void RSRenderThreadVisitor::ProcessRootRenderNode(RSRootRenderNode& node)
     // Update queue size for each process loop in case it dynamically changes
     queueSize_ = rsSurface->GetQueueSize();
 
-#if defined(RS_ENABLE_GL) || defined (RS_ENABLE_VK)
-    auto rc = RSRenderThread::Instance().GetRenderContext();
-    rsSurface->SetRenderContext(rc);
-#endif
-
+#ifndef ROSEN_CROSS_PLATFORM
     auto rsSurfaceColorSpace = rsSurface->GetColorSpace();
     if (surfaceNodeColorSpace != rsSurfaceColorSpace) {
         ROSEN_LOGD("Set new colorspace %{public}d to rsSurface", surfaceNodeColorSpace);
         rsSurface->SetColorSpace(surfaceNodeColorSpace);
     }
+#endif
+
+#if defined(RS_ENABLE_GL) || defined (RS_ENABLE_VK)
+    auto rc = RSRenderThread::Instance().GetRenderContext();
+    rsSurface->SetRenderContext(rc);
+#endif
 
     uiTimestamp_ = RSRenderThread::Instance().GetUITimestamp();
     RS_TRACE_BEGIN(ptr->GetName() + " rsSurface->RequestFrame");
@@ -571,7 +585,7 @@ void RSRenderThreadVisitor::ProcessRootRenderNode(RSRootRenderNode& node)
     }
 
 #ifdef ROSEN_ARKUI_X
-    canvas_->Restore(); //It may be that non-OHOS systems also require this operation.
+    canvas_->Restore(); // It may be that non-OHOS systems also require this operation.
 #endif
 #ifdef ROSEN_OHOS
     if (overdrawListener != nullptr) {
@@ -617,7 +631,6 @@ void RSRenderThreadVisitor::ProcessRootRenderNode(RSRootRenderNode& node)
         fdsan_close_with_tag(fenceFd, LOG_DOMAIN);
     }
 #endif
-
 #ifdef ROSEN_OHOS
     FrameCollector::GetInstance().MarkFrameEvent(FrameEventType::FlushEnd);
 #endif
@@ -670,6 +683,7 @@ void RSRenderThreadVisitor::ProcessEffectRenderNode(RSEffectRenderNode& node)
     node.ProcessRenderAfterChildren(*canvas_);
 }
 
+#ifdef ROSEN_OHOS
 Drawing::Matrix RSRenderThreadVisitor::CacRotationFromTransformType(GraphicTransformType transform, RectF& bounds)
 {
     GraphicTransformType rotation;
@@ -758,6 +772,7 @@ void RSRenderThreadVisitor::FlipMatrix(GraphicTransformType transform, Drawing::
     flip.PostTranslate(half * bounds.GetWidth(), half * bounds.GetHeight());
     matrix.PreConcat(flip);
 }
+#endif
 
 void RSRenderThreadVisitor::ProcessSurfaceViewInRT(RSSurfaceRenderNode& node)
 {
@@ -976,10 +991,28 @@ void RSRenderThreadVisitor::ClipHoleForSurfaceNode(RSSurfaceRenderNode& node)
     // Calculation position in RenderService may appear floating point number, and it will be removed.
     // It caused missed line problem on surfaceview hap, so we subtract one pixel when cliphole to avoid this problem
     static int pixel = 1;
-    auto x = std::ceil(node.GetRenderProperties().GetBoundsPositionX() + pixel); // x increase 1 pixel
-    auto y = std::ceil(node.GetRenderProperties().GetBoundsPositionY() + pixel); // y increase 1 pixel
-    auto width = std::floor(node.GetRenderProperties().GetBoundsWidth() - (2 * pixel)); // width decrease 2 pixels
-    auto height = std::floor(node.GetRenderProperties().GetBoundsHeight() - (2 * pixel)); // height decrease 2 pixels
+    auto boundsX = node.GetRenderProperties().GetBoundsPositionX();
+    auto boundsY = node.GetRenderProperties().GetBoundsPositionY();
+    auto boundsWidth = node.GetRenderProperties().GetBoundsWidth();
+    auto boundsHeight = node.GetRenderProperties().GetBoundsHeight();
+    auto x = std::ceil(boundsX + pixel); // x increase 1 pixel
+    auto y = std::ceil(boundsY + pixel); // y increase 1 pixel
+    auto width = std::floor(boundsWidth - (2 * pixel)); // width decrease 2 pixels
+    auto height = std::floor(boundsHeight - (2 * pixel)); // height decrease 2 pixels
+#if defined(ROSEN_ARKUI_X)
+    // The node name is not carried by the RSSurfaceNodeCreate command, so the render-thread-side
+    // copy of a web surface node is anonymous and IsRosenWeb() never matches here. Web is the only
+    // registrant of the surface-changed callback, whose NodeId is preserved across the command
+    // pipeline, so the callback registration is the reliable web-node marker on the render thread.
+    if (surfaceCallbacks_.find(node.GetId()) != surfaceCallbacks_.end()) {
+        ROSEN_LOGI("RSRenderThreadVisitor::ClipHoleForSurfaceNode exact hole for web node:%{public}" PRIu64,
+            node.GetId());
+        x = std::floor(boundsX);
+        y = std::floor(boundsY);
+        width = std::ceil(boundsX + boundsWidth) - x;
+        height = std::ceil(boundsY + boundsHeight) - y;
+    }
+#endif
     canvas_->Save();
     Drawing::Rect originRect = Drawing::Rect(x, y, width + x, height + y);
     canvas_->ClipRect(originRect, Drawing::ClipOp::INTERSECT, false);
@@ -1065,7 +1098,8 @@ void RSRenderThreadVisitor::ProcessOtherSurfaceRenderNode(RSSurfaceRenderNode& n
 
         static int pixel = 1;
         auto width = std::floor(node.GetRenderProperties().GetBoundsWidth() - (2 * pixel)); // width decrease 2 pixels
-        auto height = std::floor(node.GetRenderProperties().GetBoundsHeight() - (2 * pixel)); // height decrease 2 pixels
+        // height decrease 2 pixels
+        auto height = std::floor(node.GetRenderProperties().GetBoundsHeight() - (2 * pixel));
         auto iter = surfaceCallbacks_.find(node.GetId());
         if (iter != surfaceCallbacks_.end()) {
             (iter->second)(canvas_->GetTotalMatrix().Get(Drawing::Matrix::TRANS_X),

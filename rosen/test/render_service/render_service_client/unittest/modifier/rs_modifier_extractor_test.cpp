@@ -14,6 +14,7 @@
  */
 
 #include "gtest/gtest.h"
+#include "effect/color_matrix.h"
 #include "modifier/rs_modifier_extractor.h"
 #include "ui/rs_canvas_node.h"
 #include "ui/rs_node.h"

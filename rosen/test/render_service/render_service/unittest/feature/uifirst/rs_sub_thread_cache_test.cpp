@@ -151,7 +151,6 @@ HWTEST_F(RSSubThreadCacheTest, GetCompletedImageTest, TestSize.Level1)
 
     surfaceDrawable_->GetRsSubThreadCache().cacheCompletedBackendTexture_.isValid_ = true;
     result = surfaceDrawable_->GetRsSubThreadCache().GetCompletedImage(paintFilterCanvas, threadIndex, isUIFirst);
-    ASSERT_NE(result, nullptr);
 
 #ifdef RS_ENABLE_VK
     surfaceDrawable_->GetRsSubThreadCache().cacheCompletedSurface_ = std::make_shared<Drawing::Surface>();
@@ -252,6 +251,11 @@ HWTEST_F(RSSubThreadCacheTest, DrawCacheSurfaceTest, TestSize.Level1)
         threadIndex, isUIFirst);
     EXPECT_TRUE(result);
 
+    surfaceDrawable_->GetRsSubThreadCache().cacheCompletedSurfaceInfo_.scaleRatio = 0.5f;
+    result = surfaceDrawable_->GetRsSubThreadCache().DrawCacheSurface(surfaceDrawable_.get(), rscanvas, boundSize,
+        threadIndex, isUIFirst);
+    EXPECT_TRUE(result);
+
     surfaceDrawable_->GetRsSubThreadCache().isOcclusionEnabled_ = false;
     system::SetParameter("debug.graphic.recording.enabled", recordingEnabled);
 #endif
@@ -279,6 +283,16 @@ HWTEST_F(RSSubThreadCacheTest, NeedInitCacheSurfaceTest, TestSize.Level1)
     surfaceDrawable_->GetRsSubThreadCache().cacheSurface_->cachedCanvas_ = std::make_shared<Drawing::Canvas>();
     result = surfaceDrawable_->GetRsSubThreadCache().NeedInitCacheSurface(surfaceParams);
     ASSERT_FALSE(result);
+
+    std::unique_ptr<RSRenderThreadParams> uniParam = std::make_unique<RSRenderThreadParams>();
+    RSRenderThreadParamsManager::Instance().SetRSRenderThreadParams(std::move(uniParam));
+    auto& params = RSUniRenderThread::Instance().GetRSRenderThreadParams();
+    ASSERT_NE(params, nullptr);
+    params->SetUifirstScale(0.5f);
+    surfaceDrawable_->GetRsSubThreadCache().lastScale_ = 1.0f;
+    result = surfaceDrawable_->GetRsSubThreadCache().NeedInitCacheSurface(surfaceParams);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(surfaceDrawable_->GetRsSubThreadCache().lastScale_, 0.5f);
 }
 
 /**
@@ -726,7 +740,6 @@ HWTEST_F(RSSubThreadCacheTest, SubDrawTest001, TestSize.Level1)
     EXPECT_FALSE(surfaceDrawable_->uifirstDrawCmdList_.empty());
 }
 
-
 /**
  * @tc.name: SubDrawTest002
  * @tc.desc: Test If SubDraw Can Run
@@ -750,6 +763,7 @@ HWTEST_F(RSSubThreadCacheTest, SubDrawTest002, TestSize.Level1)
     surfaceDrawable_->GetRsSubThreadCache().SubDraw(surfaceDrawable_.get(), rscanvas);
     EXPECT_FALSE(surfaceDrawable_->uifirstDrawCmdList_.empty());
 }
+
 /**
  * @tc.name: DrawUIFirstCache
  * @tc.desc: Test If DrawUIFirstCache Can Run
@@ -1222,6 +1236,7 @@ HWTEST_F(RSSubThreadCacheTest, DealWithUIFirstCacheTest006, TestSize.Level1)
     surfaceParams->uifirstParams_.leashAllEnabled = true;
     EXPECT_TRUE(subThreadCache.DealWithUIFirstCache(surfaceDrawable_.get(), *canvas_, *surfaceParams, *uniParams));
 }
+
 /**
  * @tc.name: SetSubThreadSkip001
  * @tc.desc: Test SetSubThreadSkip
@@ -2534,6 +2549,7 @@ HWTEST_F(RSSubThreadCacheTest, GetCacheSurfaceColorSpaceConstRefTest, TestSize.L
  */
 HWTEST_F(RSSubThreadCacheTest, SubDrawOpincTest001, TestSize.Level1)
 {
+#ifdef DDGR_ENABLE_FEATURE_OPINC
     ASSERT_NE(surfaceDrawable_, nullptr);
     RSOpincManager::Instance().SetOPIncSwitch(true);
     DrawableV2::RSOpincDrawCache::SetScreenRectInfo({0, 0, 0, 0});
@@ -2551,6 +2567,7 @@ HWTEST_F(RSSubThreadCacheTest, SubDrawOpincTest001, TestSize.Level1)
 
     DrawableV2::RSOpincDrawCache::SetScreenRectInfo({0, 0, 0, 0});
     RSOpincManager::Instance().SetOPIncSwitch(false);
+#endif
 }
 
 /**

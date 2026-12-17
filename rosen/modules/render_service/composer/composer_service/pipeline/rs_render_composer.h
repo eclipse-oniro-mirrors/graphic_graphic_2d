@@ -142,6 +142,7 @@ private:
     bool IsDropDirtyFrame(const std::vector<std::shared_ptr<RSLayer>>& layers);
     void RecordTimestamp(uint64_t vsyncId);
     void ProcessComposerFrame(uint32_t currentRate, const PipelineParam& pipelineParam);
+    void UpdateReadBackDisable(const PipelineParam& pipelineParam);
     template<typename Task, typename Return = std::invoke_result_t<Task>>
     std::future<Return> ScheduleTask(Task&& task)
     {
@@ -166,7 +167,8 @@ private:
     void ClearLayerCreatedCallbackFromOutput() const;
     void HandleTunnelCommitFailure(uint64_t surfaceId);
     bool GetDisplayClientTargetProperty(GraphicPixelFormat& pixelFormat,
-        GraphicColorGamut& colorGamut, const std::vector<std::shared_ptr<RSLayer>>& layers);
+        GraphicColorGamut& colorGamut, const std::vector<std::shared_ptr<RSLayer>>& layers,
+        uint32_t& width, uint32_t& height);
     std::shared_ptr<AppExecFwk::EventRunner> runner_ = nullptr;
     std::shared_ptr<AppExecFwk::EventHandler> handler_ = nullptr;
     // guards cross-thread read/write of hdiOutput_ (composer thread writes, binder/ffrt threads read)

@@ -39,40 +39,61 @@ public:
     static bool SaveClass(napi_env env, std::string className, napi_value exClass);
     static napi_value InstantiateClass(napi_env env, std::string className, std::vector<napi_value> args);
 
-    template<class T> static T *GetEntityOf(napi_env env, napi_value objStat)
+    template<class T>
+    static T* GetEntityOf(napi_env env, napi_value object)
     {
-        if (!env || !objStat) {
+        if (env == nullptr || object == nullptr) {
             return nullptr;
         }
-        T *t = nullptr;
-        napi_status status = napi_unwrap(env, objStat, (void **)&t);
-        if (status != napi_ok) {
+        void* entity = nullptr;
+        if (napi_unwrap(env, object, &entity) != napi_ok || !HasEntity(env, entity, GetNativeType<T>())) {
             return nullptr;
         }
-        return t;
+        return static_cast<T*>(entity);
     }
 
-    template<class T> static bool SetEntityFor(napi_env env, napi_value obj, std::unique_ptr<T> entity)
+    template<class T>
+    static bool SetEntityFor(napi_env env, napi_value object, std::unique_ptr<T> entity)
     {
+        if (!RegisterEntity(env, entity.get(), GetNativeType<T>())) {
+            return false;
+        }
         napi_status status = napi_wrap(
-            env,
-            obj,
-            entity.get(),
-            [](napi_env env, void *data, void *hint) {
-                auto entity = static_cast<T *>(data);
-                delete entity;
+            env, object, entity.get(),
+            [](napi_env env, void* data, void* hint) {
+                UnregisterEntity(env, data);
+                delete static_cast<T*>(data);
             },
-            nullptr,
-            nullptr);
-        entity.release();
+            nullptr, nullptr);
+        if (status == napi_ok) {
+            entity.release();
+        } else {
+            UnregisterEntity(env, entity.get());
+        }
         return status == napi_ok;
     }
 
 private:
+    struct EnvClasses {
+        std::map<std::string, napi_ref> constructors;
+        std::map<void*, const void*> entities;
+    };
+
+    template<class T>
+    static const void* GetNativeType()
+    {
+        // Writable storage keeps each template type distinct even with constant merging enabled.
+        static char type;
+        return &type;
+    }
+    static bool RegisterEntity(napi_env env, void* entity, const void* type);
+    static bool HasEntity(napi_env env, void* entity, const void* type);
+    static void UnregisterEntity(napi_env env, void* entity);
+    static void CleanupEnv(void* data);
+    EnvClasses* EnsureEnv(napi_env env);
     NClass() = default;
-    std::map<std::string, napi_ref> exClassMap;
-    napi_env env = nullptr;
-    std::mutex exClassMapLock;
+    std::map<napi_env, EnvClasses> environments_;
+    std::mutex registryMutex_;
 };
 } // namespace Rosen
 } // namespace OHOS

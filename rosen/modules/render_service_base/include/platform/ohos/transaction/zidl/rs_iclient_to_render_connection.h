@@ -177,6 +177,16 @@ public:
 
     virtual void RemoveToken() = 0;
 
+    // Whether this is the construction-time connection to the main render service
+    // (RSRenderServiceConnectHub::renderConn_) rather than a dedicated render-process connection.
+    // Local query only: it never crosses IPC; the server stub overrides it, other connections
+    // report false.
+    virtual bool IsDefaultConnection() const { return false; }
+
+    // Default no-op so any connection type can accept the call; only the server stub overrides it
+    // (set once by RSRenderService::CreateConnection before the stub is handed to the client).
+    virtual void MarkAsDefaultConnection() {}
+
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
     virtual void RegisterCanvasCallback(sptr<RSICanvasSurfaceBufferCallback> callback) = 0;
 
@@ -237,6 +247,9 @@ public:
 
     virtual void SetFreeMultiWindowStatus(bool enable) = 0;
 
+    virtual ErrCode SetRenderDelayedCleanupEnabled(bool isDelayedCleanup) = 0;
+
+    virtual ErrCode TriggerImmediateCleanup() = 0;
     virtual bool SetDelegateMode(NodeId id, bool isSetDelegateMode, pid_t pid) = 0;
     virtual bool RegisterSurfaceTransactionListener(sptr<RSISurfaceTransactionListener> listener,
         uint64_t listenerId) = 0;

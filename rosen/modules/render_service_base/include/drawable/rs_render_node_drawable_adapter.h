@@ -195,7 +195,10 @@ public:
     {
         return nodeId_;
     }
-    RSRenderNodeType GetNodeType() const;
+    RSRenderNodeType GetNodeType() const
+    {
+        return nodeType_;
+    }
     virtual std::shared_ptr<RSDirtyRegionManager> GetSyncDirtyManager() const
     {
         return nullptr;
@@ -205,6 +208,22 @@ public:
     void RegisterClearSurfaceFunc(ClearSurfaceTask task);
     void ResetClearSurfaceFunc();
     void TryClearSurfaceOnSync();
+
+    // Memory DFX: size of the concrete adapter object itself. Subclasses should
+    // override this to return sizeof(*this).
+    virtual size_t GetStructSize() const
+    {
+        return sizeof(RSRenderNodeDrawableAdapter);
+    }
+ 
+    // Memory DFX: CPU-heap bytes owned by this adapter (struct + owned CPU heap).
+    // Overrides may walk members under a dirty-read contract: the dump runs on
+    // the main thread while the adapter lives on the render thread, so values
+    // may be stale but must be CPU-only (no GPU/DMA buffers).
+    virtual size_t GetMemorySize() const
+    {
+        return GetStructSize();
+    }
 
     virtual bool IsNeedDraw() const
     {
@@ -227,10 +246,7 @@ public:
     void SetLastDrawnFilterNodeId(NodeId nodeId);
     NodeId GetLastDrawnFilterNodeId() const;
 
-    const std::unordered_map<NodeId, Drawing::Matrix>& GetUnobscuredUECMatrixMap() const
-    {
-        return unobscuredUECMatrixMap_;
-    }
+    bool TryGetUnobscuredUECMatrix(NodeId nodeId, Drawing::Matrix& matrix) const;
 
     virtual void SetShouldClipHole(bool value) {}
     virtual bool ShouldClipHole() const
@@ -379,6 +395,7 @@ protected:
     DrawCmdIndex drawCmdIndex_;
     std::unique_ptr<RSRenderParams> renderParams_;
     static std::unordered_map<NodeId, Drawing::Matrix> unobscuredUECMatrixMap_;
+    static std::mutex unobscuredUECMatrixMapMutex_;
     std::shared_ptr<std::unordered_set<NodeId>> UECChildrenIds_ = std::make_shared<std::unordered_set<NodeId>>();
     RSDrawable::DrawList drawCmdList_;
     Drawing::Region unifiedFilterRegion_;
@@ -435,6 +452,14 @@ private:
     friend class OHOS::Rosen::RSRenderNodeGC;
 protected:
     std::shared_ptr<RSLayerSplitterProcessor> layerSplitterProcessor_ = nullptr;
+
+    // Memory DFX: read-only access to the per-screen layer map for size
+    // accounting. RSLayer is forward-declared here, so callers must only count
+    // the map bookkeeping, not the layer heap.
+    const std::unordered_map<ScreenId, std::shared_ptr<RSLayer>>& GetRSLayersPerScreen() const
+    {
+        return rsLayersPerScreen_;
+    }
 
 public:
     std::shared_ptr<RSLayerSplitterProcessor> GetLayerSplitterProcessor() const

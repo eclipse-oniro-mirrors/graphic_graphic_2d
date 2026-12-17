@@ -300,7 +300,6 @@ struct TexSubImage2DArg : public TexImageArg {
     }
     void Dump(const std::string& info) const override;
 };
-
 struct TexSubImage3DArg : public TexSubImage2DArg {
     GLint zOffset;
     TexSubImage3DArg() : TexSubImage2DArg(), zOffset(0) {}
@@ -617,6 +616,7 @@ public:
 
     WebGLReadBufferArg* GetWebGLReadBuffer() const;
     GLvoid* GetImageSourceData() const;
+    size_t GetImageSourceByteLength() const;
     GLenum GenImageSource(const WebGLImageOption& opt, napi_value pixels, GLuint srcOffset);
     GLenum GenImageSource(const WebGLImageOption& opt, napi_value sourceImage);
 

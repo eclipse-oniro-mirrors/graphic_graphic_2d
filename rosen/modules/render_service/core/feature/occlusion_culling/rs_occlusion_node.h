@@ -16,6 +16,7 @@
 #ifndef ROSEN_RENDER_SERVICE_PIPELINE_RS_OCCLUSION_NODE_H
 #define ROSEN_RENDER_SERVICE_PIPELINE_RS_OCCLUSION_NODE_H
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -59,7 +60,8 @@ public:
     void ForwardOrderInsert(std::shared_ptr<OcclusionNode> newNode);
     bool RemoveChild(const std::shared_ptr<OcclusionNode>& child);
     void RemoveSubTree(std::unordered_map<NodeId, std::shared_ptr<OcclusionNode>>& occlusionNodes);
-    void CollectNodeProperties(const RSRenderNode& node);
+    void CollectNodeProperties(const RSRenderNode& node,
+        const std::optional<Drawing::Matrix>& rootAbsMatrixInverse = std::nullopt);
     void CalculateNodeAllBounds();
     void UpdateClipRect(const RSRenderNode& node);
     void UpdateSubTreeProp();
@@ -105,7 +107,7 @@ protected:
 
     bool IsBlendOpaque(const RSProperties& renderProperties) const
     {
-        if (renderProperties.IsFgBlenderEffectValid()) {
+        if (renderProperties.IsNGBlenderValid()) {
             return false;
         }
         auto blendMode = static_cast<RSColorBlendMode>(renderProperties.GetColorBlendMode());
@@ -116,6 +118,11 @@ protected:
 
     RectI16 ComputeOuter(const RectF& drawRect) const
     {
+        // A non-finite rect (NaN/Inf) cannot be transformed reliably. Return the maximum valid rect
+        // so the node is treated as spanning everything and is never wrongly culled.
+        if (!drawRect.IsValid()) {
+            return GetMaxValidRectI().ConvertTo<int16_t>();
+        }
         if (drawRect.IsEmpty()) {
             return RectI16();
         }
@@ -137,6 +144,11 @@ protected:
 
     RectI16 ComputeInner(const RectF& drawRect, const Vector4f& cornerRadius) const
     {
+        // For non-finite input (NaN/Inf), return an empty inner rect so this node contributes no
+        // occlusion coverage and cannot occlude others.
+        if (!drawRect.IsValid() || !cornerRadius.IsValid()) {
+            return RectI16();
+        }
         if (drawRect.IsEmpty()) {
             return RectI16();
         }

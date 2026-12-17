@@ -15,6 +15,7 @@
 
 #include "rs_special_layer_utils.h"
 
+#include <algorithm>
 #include <sstream>
 
 #include "common/rs_common_def.h"
@@ -38,6 +39,15 @@ const std::map<SpecialLayerType, GetFunc> GET_SCREEN_SPECIAL_LAYER = {
     {SpecialLayerType::IS_BLACK_LIST, RSSpecialLayerUtils::GetMergeBlackListInMainThread},
     {SpecialLayerType::IS_WHITE_LIST, GET_WHITE_LIST}
 };
+// Same either/or as RSScreenRenderNode::SyncEffectiveWhiteList: a record screen reads the snapshot
+// of its single display, any other screen reads the screen property white list.
+bool HasEffectiveWhiteList(const RSLogicalDisplayRenderParams& displayParams, const RSScreenRenderParams& screenParams)
+{
+    if (screenParams.HasWindowRecordDisplay()) {
+        return !displayParams.GetRecordWhiteListIds().empty();
+    }
+    return !screenParams.GetScreenProperty().GetWhiteList().empty();
+}
 }
 void RSSpecialLayerUtils::CheckSpecialLayerIntersectMirrorDisplay(const RSLogicalDisplayRenderNode& mirrorNode,
     RSLogicalDisplayRenderNode& sourceNode)
@@ -110,11 +120,13 @@ DisplaySpecialLayerState RSSpecialLayerUtils::GetSpecialLayerStateInVisibleRect(
     const auto& specialLayerManager = displayParams->GetSpecialLayerMgr();
     ScreenId screenId = displayParams->GetScreenId();
     const auto& screenProperty = screenParams->GetScreenProperty();
-    bool hasGeneralSpecialLayer = !screenProperty.GetWhiteList().empty() ||
-        !screenProperty.GetTypeBlackList().empty() || specialLayerManager.GetHasSlInVisibleRect(screenId);
-    RS_LOGD("%{public}sWhiteList:%{public}d, TypeBlackList:%{public}d, "
-        "HasSlInVisibleRect:%{public}d", __func__, !screenProperty.GetWhiteList().empty(),
-        !screenProperty.GetTypeBlackList().empty(), specialLayerManager.GetHasSlInVisibleRect(screenId));
+    bool hideCursor = screenProperty.GetCursorMode() == RSVirtualScreenCursorMode::HIDE;
+    bool hasEffectiveWhiteList = HasEffectiveWhiteList(*displayParams, *screenParams);
+    bool hasGeneralSpecialLayer = hasEffectiveWhiteList ||
+        hideCursor || specialLayerManager.GetHasSlInVisibleRect(screenId);
+    RS_LOGD("%{public}sWhiteList:%{public}d, HideCursor:%{public}d, "
+        "HasSlInVisibleRect:%{public}d", __func__, hasEffectiveWhiteList,
+        hideCursor, specialLayerManager.GetHasSlInVisibleRect(screenId));
     
     return hasGeneralSpecialLayer ? DisplaySpecialLayerState::HAS_SPECIAL_LAYER :
         DisplaySpecialLayerState::NO_SPECIAL_LAYER;
@@ -137,7 +149,8 @@ DisplaySpecialLayerState RSSpecialLayerUtils::GetSpecialLayerStateInSubTree(
         hasGeneralSpecialLayer |= (specialLayerManager.Find(SpecialLayerType::HAS_SNAPSHOT_SKIP) ||
             uniRenderThread.IsCurtainScreenOn());
     } else {
-        hasGeneralSpecialLayer |= !screenProperty.GetWhiteList().empty() || !screenProperty.GetTypeBlackList().empty()
+        hasGeneralSpecialLayer |= HasEffectiveWhiteList(displayParams, *screenParams)
+            || screenProperty.GetCursorMode() == RSVirtualScreenCursorMode::HIDE
             || specialLayerManager.FindWithScreen(screenId, SpecialLayerType::HAS_BLACK_LIST);
     }
 
@@ -173,6 +186,11 @@ void RSSpecialLayerUtils::DumpGlobalBlackList(const std::string& funcName)
 bool RSSpecialLayerUtils::NeedProcessSecLayerInDisplay(bool enableVisibleRect, RSScreenRenderParams& mirrorScreenParam,
     RSLogicalDisplayRenderParams& mirrorParam, RSLogicalDisplayRenderParams& sourceParam)
 {
+    // Record capture filters by its own white list and masks each included SECURITY surface by its bounds.
+    // A security surface elsewhere in the source display must not mask the whole record output.
+    if (mirrorParam.IsRecordSessionActive()) {
+        return false;
+    }
     // Skip security layer processing if: has security exemption, not a security display, or
     // GetVirtualSecLayerOption() != 0 ( 0 = full screen black, 1 = window black )
     if (mirrorParam.GetSecurityExemption() ||
@@ -226,6 +244,28 @@ std::unordered_set<NodeId> RSSpecialLayerUtils::GetMergeBlackListInRenderThread(
         blackList.insert(globalBlackList.begin(), globalBlackList.end());
     }
     return blackList;
+}
+
+SpecialLayerRenderParam RSSpecialLayerUtils::BuildSpecialLayerRenderParam(const RSScreenRenderParams& screenParams,
+    const RSLogicalDisplayRenderParams& params, bool isWiredScreen)
+{
+    SpecialLayerRenderParam state;
+    const auto& screenProperty = screenParams.GetScreenProperty();
+    state.blackList = GetMergeBlackListInRenderThread(screenProperty);
+    state.securityDisplay = params.IsSecurityDisplay();
+    if (!isWiredScreen) {
+        state.cursorMode = screenProperty.GetCursorMode();
+        state.secExemption = params.GetSecurityExemption();
+    }
+    // A record session filters by its own snapshot white list regardless of the real output
+    // security state or the wired/virtual composite type; only ordinary virtual output uses the
+    // screen property white list.
+    if (params.IsRecordSessionActive()) {
+        state.whiteList = params.GetRecordWhiteListIds();
+    } else if (!isWiredScreen) {
+        state.whiteList = screenProperty.GetWhiteList();
+    }
+    return state;
 }
 
 void RSSpecialLayerUtils::UpdateInfoWithGlobalBlackList(const RSRenderNodeMap& nodeMap)
@@ -368,53 +408,176 @@ DrawType RSSpecialLayerUtils::GetDrawTypeInSnapshot(const RSSurfaceRenderParams&
     return DrawType::NONE;
 }
 
-void RSSpecialLayerUtils::SetWhiteListRectToMetaData(RSPaintFilterCanvas& canvas, const RSRenderThreadParams& uniParam,
+bool RSSpecialLayerUtils::IsSpecialLayerEnable()
+{
+    const auto& captureParam = RSUniRenderThread::GetCaptureParam();
+    if (captureParam.isSnapshot_ && !captureParam.isSingleSurface_) {
+        return true;
+    }
+    const auto& uniParam = RSUniRenderThread::Instance().GetRSRenderThreadParams();
+    if (uniParam == nullptr) {
+        return false;
+    }
+    bool isVirtual = RSProcessor::ReinterpretCast<RSUniRenderVirtualProcessor>(uniParam->GetRSProcessor()) != nullptr;
+    return uniParam->HasPhysicMirror() || (isVirtual && uniParam->IsSecurityDisplay());
+}
+
+bool RSSpecialLayerUtils::IsSurfaceInBlackList(const RSSurfaceRenderParams& surfaceParams)
+{
+    // Snapshot checks the blackList carried by CaptureParam, mirror screen and security display check the
+    // screen blackList carried by the render thread params, the two blackLists must not be mixed.
+    const auto& captureParam = RSUniRenderThread::GetCaptureParam();
+    const auto& blackList =
+        captureParam.isSnapshot_ ? captureParam.blackList_ : RSUniRenderThread::Instance().GetBlackList();
+    if (blackList.find(surfaceParams.GetLeashPersistentId()) != blackList.end()) {
+        RS_LOGD("%{public}s: (LeashPersistentId:[%{public}" PRIu64 "]) is in black list",
+            __func__, surfaceParams.GetLeashPersistentId());
+        return true;
+    }
+    if (blackList.find(surfaceParams.GetId()) != blackList.end()) {
+        RS_LOGD("%{public}s: (surfaceParamsId:[%{public}" PRIu64 "]) is in black list",
+            __func__, surfaceParams.GetId());
+        return true;
+    }
+    return false;
+}
+
+std::optional<bool> RSSpecialLayerUtils::GetCursorModeSkipDecision(const RSSurfaceRenderParams& surfaceParams)
+{
+    if (surfaceParams.GetSurfaceNodeType() != RSSurfaceNodeType::CURSOR_NODE) {
+        return std::nullopt;
+    }
+    switch (RSUniRenderThread::Instance().GetCursorMode()) {
+        case RSVirtualScreenCursorMode::HIDE:
+            RS_LOGD("%{public}s: cursor node is hidden", __func__);
+            return true;
+        case RSVirtualScreenCursorMode::FORCE_RENDER:
+            RS_LOGD("%{public}s: cursor node force render", __func__);
+            return false;
+        default:
+            return std::nullopt;
+    }
+}
+
+bool RSSpecialLayerUtils::IsWhiteListNode()
+{
+    // if virtual screen white list is empty, don't skip draw
+    if (RSUniRenderThread::Instance().GetWhiteList().empty()) {
+        return true;
+    }
+    // check if the parent node or itself has been recorded as whitelist RootId
+    return !WhiteListRootIdStack::IsWhiteListRootIdsEmpty();
+}
+
+bool RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(
+    const RSSurfaceRenderParams& surfaceParams, const RSPaintFilterCanvas& canvas)
+{
+    if (!IsSpecialLayerEnable() && !RSUniRenderThread::GetCaptureParam().isWindowRecord_) {
+        return false;
+    }
+    // Rule priority: id blackList > cursorMode > id whiteList.
+    if (IsSurfaceInBlackList(surfaceParams)) {
+        return true;
+    }
+    if (auto cursorSkip = GetCursorModeSkipDecision(surfaceParams); cursorSkip.has_value()) {
+        return *cursorSkip;
+    }
+    // Check white list (don't check sub thread drawing).
+    if (!canvas.GetIsParallelCanvas() && !IsWhiteListNode()) {
+        RS_LOGD("%{public}s: (id:[%{public}" PRIu64 "]) isn't in white list", __func__, surfaceParams.GetId());
+        return true;
+    }
+    return false;
+}
+
+void RSSpecialLayerUtils::ProcessWhiteListRect(RSPaintFilterCanvas& canvas, const RSRenderThreadParams& uniParam,
     const RSScreenProperty& mirrorScreenProperty, const RSLogicalDisplayRenderParams& sourceLogicalParam,
     const std::shared_ptr<RSSLRScaleFunction>& scaleManager)
 {
-    auto processor = uniParam.GetRSProcessor();
-    if (processor == nullptr) {
-        return;
-    }
-    auto virtualProcesser = RSProcessor::ReinterpretCast<RSUniRenderVirtualProcessor>(processor);
-    if (virtualProcesser == nullptr) {
-        return;
-    }
-
-    // If there is no or more than one whitelist rect, do not set crop rect
     auto screenId = mirrorScreenProperty.GetScreenId();
-    const auto& screenSpecialLayerParam = uniParam.GetScreenSpecialLayerParam();
-    const auto& whiteListRects = screenSpecialLayerParam.GetWhiteListRectByScreenId(screenId);
+    const auto& whiteListRects = uniParam.GetScreenSpecialLayerParam().GetWhiteListRectByScreenId(screenId);
     if (whiteListRects.size() != 1) {
-        RS_LOGD("%{public}s: skip crop setting, screen %{public}" PRIu64 " whitelist rect count = %{public}zu",
-            __func__, screenId, whiteListRects.size());
+        RS_LOGD("%{public}s: skip, screen %{public}" PRIu64 " whitelist rect count = %{public}zu", __func__, screenId,
+            whiteListRects.size());
         return;
     }
 
-    Drawing::Matrix matrix = (RSSystemProperties::GetSLRScaleEnabled() && scaleManager != nullptr) ?
-        scaleManager->GetScaleMatrix() : canvas.GetTotalMatrix();
-    Drawing::Rect mappedWhiteListRect;
-    matrix.MapRect(mappedWhiteListRect, whiteListRects[0]);
-    RectT<uint32_t> whiteListRectU = ConvertDrawingRectToUint32Rect(mappedWhiteListRect, true);
-    DrawDebugRect(canvas, Drawing::Color::COLOR_WHITE, whiteListRectU);
+    RectT<uint32_t> cropRect =
+        CalcWhiteListCropRect(canvas, whiteListRects[0], mirrorScreenProperty, sourceLogicalParam, scaleManager);
+    // An empty crop is still reported to HWC to keep the existing metadata convention.
+    SetWhiteListCropRectToMetaData(uniParam, screenId, cropRect);
+    ClipCanvasByWhiteListRect(canvas, uniParam, screenId, cropRect);
+}
 
-    // Map screen rect with canvas matrix and convert to RectT<uint32_t>
+RectT<uint32_t> RSSpecialLayerUtils::CalcWhiteListCropRect(RSPaintFilterCanvas& canvas,
+    const Drawing::Rect& whiteListRect, const RSScreenProperty& mirrorScreenProperty,
+    const RSLogicalDisplayRenderParams& sourceLogicalParam, const std::shared_ptr<RSSLRScaleFunction>& scaleManager)
+{
     Drawing::Rect screenRect = GetScreenRectOfMirrorSource(mirrorScreenProperty, sourceLogicalParam);
+    if (whiteListRect.IsEmpty() || !whiteListRect.IsIntersect(screenRect)) {
+        RS_LOGD("%{public}s: skip map, whitelist rect is empty or disjoint", __func__);
+        return RectT<uint32_t>();
+    }
+
+    // SLR scaling does not scale the canvas, so the map matrix has to come from the scale manager.
+    Drawing::Matrix matrix = (RSSystemProperties::GetSLRScaleEnabled() && scaleManager != nullptr)
+        ? scaleManager->GetScaleMatrix() : canvas.GetTotalMatrix();
+    Drawing::Rect mappedWhiteListRect;
+    matrix.MapRect(mappedWhiteListRect, whiteListRect);
     Drawing::Rect mappedScreenRect;
     matrix.MapRect(mappedScreenRect, screenRect);
-    RectT<uint32_t> screenRectU = ConvertDrawingRectToUint32Rect(mappedScreenRect, false);
-    DrawDebugRect(canvas, Drawing::Color::COLOR_BLUE, screenRectU);
 
+    RectT<uint32_t> whiteListRectU = ConvertDrawingRectToUint32Rect(mappedWhiteListRect, true);
+    RectT<uint32_t> screenRectU = ConvertDrawingRectToUint32Rect(mappedScreenRect, false);
     RectT<uint32_t> cropRect = whiteListRectU.IntersectRect(screenRectU);
+    DrawDebugRect(canvas, Drawing::Color::COLOR_WHITE, whiteListRectU);
+    DrawDebugRect(canvas, Drawing::Color::COLOR_BLUE, screenRectU);
     DrawDebugRect(canvas, Drawing::Color::COLOR_YELLOW, cropRect);
-    HDI::Display::Graphic::Common::V1_0::BufferHandleMetaRegion
-        metaRegion {cropRect.left_, cropRect.top_, cropRect.width_, cropRect.height_};
+    return cropRect;
+}
+
+void RSSpecialLayerUtils::SetWhiteListCropRectToMetaData(
+    const RSRenderThreadParams& uniParam, ScreenId screenId, RectT<uint32_t> cropRect)
+{
+    auto virtualProcessor = RSProcessor::ReinterpretCast<RSUniRenderVirtualProcessor>(uniParam.GetRSProcessor());
+    if (virtualProcessor == nullptr) {
+        return;
+    }
+
+    HDI::Display::Graphic::Common::V1_0::BufferHandleMetaRegion metaRegion { cropRect.left_, cropRect.top_,
+        cropRect.width_, cropRect.height_ };
     RS_TRACE_NAME_FMT("%s:screen %" PRIu64 " set white list rect[%" PRIu32 ", %" PRIu32 ", %" PRIu32 ", %" PRIu32 "]",
         __func__, screenId, metaRegion.left, metaRegion.top, metaRegion.width, metaRegion.height);
-    virtualProcesser->SetCropRectForMetadata(metaRegion);
+    virtualProcessor->SetCropRectForMetadata(metaRegion);
     RS_LOGD("%{public}s: screen %{public}" PRIu64 " set white list rect"
         "[%{public}" PRIu32 ", %{public}" PRIu32 ", %{public}" PRIu32 ", %{public}" PRIu32 "]",
         __func__, screenId, metaRegion.left, metaRegion.top, metaRegion.width, metaRegion.height);
+}
+
+void RSSpecialLayerUtils::ClipCanvasByWhiteListRect(
+    RSPaintFilterCanvas& canvas, const RSRenderThreadParams& uniParam, ScreenId screenId, RectT<uint32_t> cropRect)
+{
+    if (cropRect.IsEmpty()) {
+        RS_LOGD("%{public}s: skip, screen %{public}" PRIu64 " crop rect is empty", __func__, screenId);
+        return;
+    }
+    // Only a force rendered cursor can escape the id white list, so only that mode needs a clip.
+    const auto& param = uniParam.GetSpecialLayerRenderParam();
+    if (param.cursorMode != RSVirtualScreenCursorMode::FORCE_RENDER || param.whiteList.empty()) {
+        return;
+    }
+    constexpr uint32_t int32Max = static_cast<uint32_t>(INT32_MAX);
+    int32_t left = static_cast<int32_t>(std::min(cropRect.left_, int32Max));
+    int32_t top = static_cast<int32_t>(std::min(cropRect.top_, int32Max));
+    int32_t right = static_cast<int32_t>(std::min(cropRect.GetRight(), int32Max));
+    int32_t bottom = static_cast<int32_t>(std::min(cropRect.GetBottom(), int32Max));
+    Drawing::Region clipRegion;
+    RS_TRACE_NAME_FMT("%s:screen %" PRIu64 " rect[%" PRId32 ", %" PRId32 ", %" PRId32 ", %" PRId32 "]", __func__,
+        screenId, left, top, right, bottom);
+    RS_LOGD("%{public}s:screen %{public}" PRIu64 " rect[%{public}" PRId32 ", %{public}" PRId32 ", "
+        "%{public}" PRId32 ", %{public}" PRId32 "]", __func__, screenId, left, top, right, bottom);
+    clipRegion.SetRect({ left, top, right, bottom });
+    canvas.ClipRegion(clipRegion, Drawing::ClipOp::INTERSECT);
 }
 
 void RSSpecialLayerUtils::DrawDebugRect(RSPaintFilterCanvas& canvas, Drawing::Color color, RectT<uint32_t> rect)

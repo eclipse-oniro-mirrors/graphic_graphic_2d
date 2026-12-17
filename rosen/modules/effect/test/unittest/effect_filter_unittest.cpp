@@ -15,9 +15,14 @@
 
 #include "effect_filter_unittest.h"
 
+#include <cstdlib>
+#include <cstring>
+#include <unistd.h>
+
 #include "effect_filter.h"
 #include "effect_image_chain.h"
 #include "image/pixelmap_native.h"
+#include "platform/common/rs_system_properties.h"
 #include "surface_buffer.h"
 
 using namespace testing;
@@ -25,6 +30,23 @@ using namespace testing::ext;
 
 namespace OHOS {
 namespace Rosen {
+
+class SyncFenceFdGuard {
+public:
+    explicit SyncFenceFdGuard(int32_t *fd) : fd_(fd) {}
+    ~SyncFenceFdGuard()
+    {
+        if (fd_ != nullptr && *fd_ >= 0) {
+            close(*fd_);
+            *fd_ = -1;
+        }
+    }
+    SyncFenceFdGuard(const SyncFenceFdGuard &) = delete;
+    SyncFenceFdGuard &operator=(const SyncFenceFdGuard &) = delete;
+
+private:
+    int32_t *fd_;
+};
 
 static void CreatePixelMap(OH_PixelmapNative*** pixelmap)
 {
@@ -1017,10 +1039,15 @@ HWTEST_F(EffectFilterUnittest, OH_Filter_GetEffectNativeBuffer003, TestSize.Leve
     ASSERT_TRUE(OH_Filter_Invert(filter) == EFFECT_SUCCESS);
 
     int32_t syncFenceFd = -1;
+    SyncFenceFdGuard syncFenceFdGuard(&syncFenceFd);
     OH_NativeBuffer *buffer = CreateNativeBuffer(4, 4, GRAPHIC_PIXEL_FMT_RGBA_8888);
     ASSERT_TRUE(buffer != nullptr);
     ASSERT_TRUE(OH_Filter_GetEffectNativeBuffer(filter, buffer, &syncFenceFd, false)
         == EFFECT_SUCCESS);
+    if (syncFenceFd >= 0) {
+        close(syncFenceFd);
+        syncFenceFd = -1;
+    }
     ASSERT_TRUE(OH_Filter_GetEffectNativeBuffer(filter, buffer, &syncFenceFd, true)
         == EFFECT_SUCCESS);
 
@@ -1032,15 +1059,142 @@ HWTEST_F(EffectFilterUnittest, OH_Filter_GetEffectNativeBuffer003, TestSize.Leve
 }
 
 /**
- * @tc.name: OH_Filter_ReleaseCaches001
- * @tc.desc: Release caches with NULL filter returns EFFECT_BAD_PARAMETER.
+ * @tc.name: OH_Filter_SetGpuResourceTag001
+ * @tc.desc: Test SetGpuResourceTag with valid and invalid parameters.
  * @tc.type: FUNC
  */
-HWTEST_F(EffectFilterUnittest, OH_Filter_ReleaseCaches001, TestSize.Level1)
+HWTEST_F(EffectFilterUnittest, OH_Filter_SetGpuResourceTag001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_ReleaseCaches001 start";
-    ASSERT_TRUE(OH_Filter_ReleaseCaches(nullptr) == EFFECT_BAD_PARAMETER);
-    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_ReleaseCaches001 end";
+    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_SetGpuResourceTag001 start";
+    OH_PixelmapNative* pixmap = nullptr;
+    OH_PixelmapNative** pixMap = &pixmap;
+    CreatePixelMap(&pixMap);
+    ASSERT_TRUE(*pixMap != nullptr);
+
+    ASSERT_TRUE(OH_Filter_SetGpuResourceTag(nullptr, 1, "scene") == EFFECT_BAD_PARAMETER);
+
+    OH_Filter* filter = nullptr;
+    ASSERT_TRUE(OH_Filter_CreateEffect(*pixMap, &filter) == EFFECT_SUCCESS);
+    ASSERT_TRUE(OH_Filter_SetGpuResourceTag(filter, 1, "scene") == EFFECT_SUCCESS);
+    ASSERT_TRUE(OH_Filter_SetGpuResourceTag(filter, 2, nullptr) == EFFECT_SUCCESS);
+
+    ASSERT_TRUE(OH_Filter_Release(filter) == EFFECT_SUCCESS);
+    OH_PixelmapNative_Release(*pixMap);
+    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_SetGpuResourceTag001 end";
+}
+
+/**
+ * @tc.name: OH_Filter_GetGpuMemoryStatistics001
+ * @tc.desc: Test GetGpuMemoryStatistics with invalid parameters and without rendering.
+ * @tc.type: FUNC
+ */
+HWTEST_F(EffectFilterUnittest, OH_Filter_GetGpuMemoryStatistics001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_GetGpuMemoryStatistics001 start";
+    OH_PixelmapNative* pixmap = nullptr;
+    OH_PixelmapNative** pixMap = &pixmap;
+    CreatePixelMap(&pixMap);
+    ASSERT_TRUE(*pixMap != nullptr);
+
+    OH_Filter* filter = nullptr;
+    ASSERT_TRUE(OH_Filter_CreateEffect(*pixMap, &filter) == EFFECT_SUCCESS);
+
+    char* statistics = nullptr;
+    ASSERT_TRUE(OH_Filter_GetGpuMemoryStatistics(nullptr, &statistics) == EFFECT_BAD_PARAMETER);
+    ASSERT_TRUE(OH_Filter_GetGpuMemoryStatistics(filter, nullptr) == EFFECT_BAD_PARAMETER);
+
+    ASSERT_TRUE(OH_Filter_GetGpuMemoryStatistics(filter, &statistics) == EFFECT_SUCCESS);
+    ASSERT_TRUE(statistics != nullptr);
+    EXPECT_EQ(strlen(statistics), 0u);
+    free(statistics);
+
+    ASSERT_TRUE(OH_Filter_Release(filter) == EFFECT_SUCCESS);
+    OH_PixelmapNative_Release(*pixMap);
+    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_GetGpuMemoryStatistics001 end";
+}
+
+/**
+ * @tc.name: OH_Filter_GetGpuMemoryStatistics002
+ * @tc.desc: Test GetGpuMemoryStatistics after a GPU rendering with the default tag.
+ * @tc.type: FUNC
+ */
+HWTEST_F(EffectFilterUnittest, OH_Filter_GetGpuMemoryStatistics002, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_GetGpuMemoryStatistics002 start";
+    OH_PixelmapNative* pixmap = nullptr;
+    OH_PixelmapNative** pixMap = &pixmap;
+    CreatePixelMap(&pixMap);
+    ASSERT_TRUE(*pixMap != nullptr);
+
+    OH_Filter* filter = nullptr;
+    ASSERT_TRUE(OH_Filter_CreateEffect(*pixMap, &filter) == EFFECT_SUCCESS);
+    ASSERT_TRUE(OH_Filter_Invert(filter) == EFFECT_SUCCESS);
+
+    int32_t syncFenceFd = -1;
+    SyncFenceFdGuard syncFenceFdGuard(&syncFenceFd);
+    OH_NativeBuffer* buffer = CreateNativeBuffer(4, 4, GRAPHIC_PIXEL_FMT_RGBA_8888);
+    ASSERT_TRUE(buffer != nullptr);
+    ASSERT_TRUE(OH_Filter_GetEffectNativeBuffer(filter, buffer, &syncFenceFd, false) == EFFECT_SUCCESS);
+
+    char* statistics = nullptr;
+    ASSERT_TRUE(OH_Filter_GetGpuMemoryStatistics(filter, &statistics) == EFFECT_SUCCESS);
+    ASSERT_TRUE(statistics != nullptr);
+    EXPECT_TRUE(strlen(statistics) > 0);
+    EXPECT_TRUE(strstr(statistics, "invert") != nullptr);
+    free(statistics);
+
+    ASSERT_TRUE(OH_Filter_Release(filter) == EFFECT_SUCCESS);
+    OH_NativeBuffer_Unreference(buffer);
+    OH_PixelmapNative_Release(*pixMap);
+    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_GetGpuMemoryStatistics002 end";
+}
+
+/**
+ * @tc.name: OH_Filter_SetGpuResourceTagAndGetStatistics001
+ * @tc.desc: Test the full flow: set a custom tag, render and get statistics.
+ * @tc.type: FUNC
+ */
+HWTEST_F(EffectFilterUnittest, OH_Filter_SetGpuResourceTagAndGetStatistics001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_SetGpuResourceTagAndGetStatistics001 start";
+    OH_PixelmapNative* pixmap = nullptr;
+    OH_PixelmapNative** pixMap = &pixmap;
+    CreatePixelMap(&pixMap);
+    ASSERT_TRUE(*pixMap != nullptr);
+
+    OH_Filter* filter = nullptr;
+    ASSERT_TRUE(OH_Filter_CreateEffect(*pixMap, &filter) == EFFECT_SUCCESS);
+    ASSERT_TRUE(OH_Filter_Invert(filter) == EFFECT_SUCCESS);
+    ASSERT_TRUE(OH_Filter_SetGpuResourceTag(filter, 99, "ndkScene") == EFFECT_SUCCESS);
+
+    int32_t syncFenceFd = -1;
+    SyncFenceFdGuard syncFenceFdGuard(&syncFenceFd);
+    OH_NativeBuffer* buffer = CreateNativeBuffer(4, 4, GRAPHIC_PIXEL_FMT_RGBA_8888);
+    ASSERT_TRUE(buffer != nullptr);
+    ASSERT_TRUE(OH_Filter_GetEffectNativeBuffer(filter, buffer, &syncFenceFd, false) == EFFECT_SUCCESS);
+    if (syncFenceFd >= 0) {
+        close(syncFenceFd);
+        syncFenceFd = -1;
+    }
+
+    char* statistics = nullptr;
+    ASSERT_TRUE(OH_Filter_GetGpuMemoryStatistics(filter, &statistics) == EFFECT_SUCCESS);
+    ASSERT_TRUE(statistics != nullptr);
+    EXPECT_TRUE(strlen(statistics) > 0);
+    EXPECT_TRUE(strstr(statistics, "ndkScene") != nullptr);
+    free(statistics);
+
+    ASSERT_TRUE(OH_Filter_SetGpuResourceTag(filter, 0, "nameOnlyScene") == EFFECT_SUCCESS);
+    ASSERT_TRUE(OH_Filter_GetEffectNativeBuffer(filter, buffer, &syncFenceFd, false) == EFFECT_SUCCESS);
+
+    OH_PixelmapNative* pixelMapWithTag = nullptr;
+    ASSERT_TRUE(OH_Filter_GetEffectPixelMap(filter, &pixelMapWithTag) == EFFECT_SUCCESS);
+    OH_PixelmapNative_Release(pixelMapWithTag);
+
+    ASSERT_TRUE(OH_Filter_Release(filter) == EFFECT_SUCCESS);
+    OH_NativeBuffer_Unreference(buffer);
+    OH_PixelmapNative_Release(*pixMap);
+    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_SetGpuResourceTagAndGetStatistics001 end";
 }
 
 /**
@@ -1070,8 +1224,6 @@ HWTEST_F(EffectFilterUnittest, OH_Filter_ReleaseWithoutGpuEnv001, TestSize.Level
     OH_Filter *filter = nullptr;
     ASSERT_TRUE(OH_Filter_CreateEffect(*pixMap, &filter) == EFFECT_SUCCESS);
 
-    EffectErrorCode retCaches = OH_Filter_ReleaseCaches(filter);
-    ASSERT_TRUE(retCaches == EFFECT_NO_GPU_ENVIRONMENT || retCaches == EFFECT_SUCCESS);
     EffectErrorCode retGpuContext = OH_Filter_ReleaseGpuContext(filter);
     ASSERT_TRUE(retGpuContext == EFFECT_NO_GPU_ENVIRONMENT || retGpuContext == EFFECT_SUCCESS);
 
@@ -1087,7 +1239,10 @@ HWTEST_F(EffectFilterUnittest, OH_Filter_ReleaseWithoutGpuEnv001, TestSize.Level
  */
 HWTEST_F(EffectFilterUnittest, OH_Filter_ReleaseSuccessPath001, TestSize.Level1)
 {
-#if defined(RS_ENABLE_GPU) && !defined(ROSEN_ARKUI_X)
+#if defined(RS_ENABLE_VK) && !defined(ROSEN_ARKUI_X)
+    if (!RSSystemProperties::IsUseVulkan()) {
+        GTEST_SKIP() << "Skip: NativeBuffer release success path requires Vulkan backend at runtime";
+    }
     GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_ReleaseSuccessPath001 start";
     OH_PixelmapNative *pixmap = nullptr;
     OH_PixelmapNative **pixMap = &pixmap;
@@ -1098,35 +1253,34 @@ HWTEST_F(EffectFilterUnittest, OH_Filter_ReleaseSuccessPath001, TestSize.Level1)
     ASSERT_TRUE(OH_Filter_Invert(filter) == EFFECT_SUCCESS);
 
     int32_t syncFenceFd = -1;
+    SyncFenceFdGuard syncFenceFdGuard(&syncFenceFd);
     OH_NativeBuffer *buffer = CreateNativeBuffer(4, 4, GRAPHIC_PIXEL_FMT_RGBA_8888);
     ASSERT_TRUE(buffer != nullptr);
     ASSERT_TRUE(OH_Filter_GetEffectNativeBuffer(filter, buffer, &syncFenceFd, false)
         == EFFECT_SUCCESS);
 
-    EffectErrorCode retCaches = OH_Filter_ReleaseCaches(filter);
-    ASSERT_TRUE(retCaches == EFFECT_SUCCESS || retCaches == EFFECT_RESOURCE_RELEASE_ERROR);
     EffectErrorCode retGpuContext = OH_Filter_ReleaseGpuContext(filter);
-    ASSERT_TRUE(retGpuContext == EFFECT_SUCCESS || retGpuContext == EFFECT_RESOURCE_RELEASE_ERROR);
+    ASSERT_EQ(retGpuContext, EFFECT_SUCCESS);
 
     ASSERT_TRUE(OH_Filter_Release(filter) == EFFECT_SUCCESS);
     OH_NativeBuffer_Unreference(buffer);
     OH_PixelmapNative_Release(*pixMap);
     GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_ReleaseSuccessPath001 end";
 #else
-    GTEST_SKIP() << "Skip: GPU release success path requires RS_ENABLE_GPU && !ROSEN_ARKUI_X";
+    GTEST_SKIP() << "Skip: NativeBuffer release success path requires RS_ENABLE_VK && !ROSEN_ARKUI_X";
 #endif
 }
 
 /**
- * @tc.name: OH_Filter_ReleaseCaches002
- * @tc.desc: ReleaseCaches/ReleaseGpuContext report EFFECT_NO_GPU_ENVIRONMENT when no GPU env was initialized.
+ * @tc.name: OH_Filter_ReleaseGpuContext002
+ * @tc.desc: ReleaseGpuContext reports EFFECT_NO_GPU_ENVIRONMENT when no GPU env was initialized.
  * @tc.type: FUNC
  */
-HWTEST_F(EffectFilterUnittest, OH_Filter_ReleaseCaches002, TestSize.Level1)
+HWTEST_F(EffectFilterUnittest, OH_Filter_ReleaseGpuContext002, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_ReleaseCaches002 start";
+    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_ReleaseGpuContext002 start";
     // force the no-GPU-env state so the branch is deterministic regardless of test order
-    EffectImageChain::gpuEnvInitialized_.store(false);
+    EffectImageChain::gpuContext_.reset();
     OH_PixelmapNative *pixmap = nullptr;
     OH_PixelmapNative **pixMap = &pixmap;
     CreatePixelMap(&pixMap);
@@ -1134,23 +1288,22 @@ HWTEST_F(EffectFilterUnittest, OH_Filter_ReleaseCaches002, TestSize.Level1)
     OH_Filter *filter = nullptr;
     ASSERT_TRUE(OH_Filter_CreateEffect(*pixMap, &filter) == EFFECT_SUCCESS);
 
-    EXPECT_TRUE(OH_Filter_ReleaseCaches(filter) == EFFECT_NO_GPU_ENVIRONMENT);
     EXPECT_TRUE(OH_Filter_ReleaseGpuContext(filter) == EFFECT_NO_GPU_ENVIRONMENT);
 
     ASSERT_TRUE(OH_Filter_Release(filter) == EFFECT_SUCCESS);
     OH_PixelmapNative_Release(*pixMap);
-    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_ReleaseCaches002 end";
+    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_ReleaseGpuContext002 end";
 }
 
 /**
- * @tc.name: OH_Filter_ReleaseCaches003
- * @tc.desc: Release APIs report EFFECT_RESOURCE_RELEASE_ERROR while an EffectImageChain is alive.
+ * @tc.name: OH_Filter_ReleaseGpuContext003
+ * @tc.desc: ReleaseGpuContext succeeds while an EffectImageChain is alive and clears the caller's cache.
  * @tc.type: FUNC
  */
-HWTEST_F(EffectFilterUnittest, OH_Filter_ReleaseCaches003, TestSize.Level1)
+HWTEST_F(EffectFilterUnittest, OH_Filter_ReleaseGpuContext003, TestSize.Level1)
 {
 #if defined(RS_ENABLE_GPU) && !defined(ROSEN_ARKUI_X)
-    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_ReleaseCaches003 start";
+    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_ReleaseGpuContext003 start";
     EffectImageChain::gpuContext_.reset();
     Media::InitializationOptions opts;
     opts.size = { 4, 4 };
@@ -1164,17 +1317,17 @@ HWTEST_F(EffectFilterUnittest, OH_Filter_ReleaseCaches003, TestSize.Level1)
     ASSERT_TRUE(OH_Filter_CreateEffect(*pixMap, &filter) == EFFECT_SUCCESS);
 
     {
-        // a living chain keeps activeChainCount_ above zero
+        // a living chain no longer blocks the release; the caller's cache is still dropped
         EffectImageChain chain;
         ASSERT_EQ(chain.Prepare(srcPixelMap, false), DrawingError::ERR_OK);
-        EXPECT_TRUE(OH_Filter_ReleaseCaches(filter) == EFFECT_RESOURCE_RELEASE_ERROR);
-        EXPECT_TRUE(OH_Filter_ReleaseGpuContext(filter) == EFFECT_RESOURCE_RELEASE_ERROR);
+        EXPECT_TRUE(OH_Filter_ReleaseGpuContext(filter) == EFFECT_SUCCESS);
+        EXPECT_EQ(EffectImageChain::gpuContext_, nullptr);
     }
     ASSERT_TRUE(OH_Filter_Release(filter) == EFFECT_SUCCESS);
     OH_PixelmapNative_Release(*pixMap);
     // clean the thread-local context this test created
-    EffectImageChain::ReleaseCaches();
-    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_ReleaseCaches003 end";
+    EffectImageChain::ReleaseGpuContext();
+    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_ReleaseGpuContext003 end";
 #else
     GTEST_SKIP() << "Skip: alive-chain rejection requires RS_ENABLE_GPU && !ROSEN_ARKUI_X";
 #endif

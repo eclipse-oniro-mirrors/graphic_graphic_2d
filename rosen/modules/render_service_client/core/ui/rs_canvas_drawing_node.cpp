@@ -146,10 +146,8 @@ RSCanvasDrawingNode::SharedPtr RSCanvasDrawingNode::Create(
     bool isRenderServiceNode, bool isTextureExportNode, std::shared_ptr<RSUIContext> rsUIContext)
 {
     SharedPtr node(new RSCanvasDrawingNode(isRenderServiceNode, isTextureExportNode, rsUIContext));
-    bool isSceneBoard = false;
     if (rsUIContext != nullptr) {
         rsUIContext->GetMutableNodeMap().RegisterNode(node);
-        isSceneBoard = rsUIContext->IsSceneBoard();
     } else {
         RSNodeMap::MutableInstance().RegisterNode(node);
     }
@@ -158,7 +156,8 @@ RSCanvasDrawingNode::SharedPtr RSCanvasDrawingNode::Create(
     static std::once_flag hybridEnabledFlag;
     std::call_once(
         hybridEnabledFlag, []() { globalHybridEnabled_ = RSSystemProperties::GetHybridRenderCanvasEnabled(); });
-    node->hybridEnabled_ = globalHybridEnabled_ && !isTextureExportNode && !isSceneBoard;
+    node->hybridEnabled_ =
+        globalHybridEnabled_ && !isTextureExportNode && !isSceneBoard_.load(std::memory_order_relaxed);
 #endif
     if (node->hybridEnabled_) {
 #ifdef RS_MODIFIERS_DRAW_ENABLE
@@ -187,6 +186,11 @@ RSCanvasDrawingNode::SharedPtr RSCanvasDrawingNode::Create(
 }
 
 #ifdef RS_MODIFIERS_DRAW_ENABLE
+void RSCanvasDrawingNode::MarkAsSceneBoard()
+{
+    isSceneBoard_.store(true, std::memory_order_relaxed);
+}
+
 void RSCanvasDrawingNode::OnCreate()
 {
     auto nodeId = GetId();
@@ -195,17 +199,14 @@ void RSCanvasDrawingNode::OnCreate()
         RS_LOGE("RSCanvasDrawingNode::OnCreate, null uiContext, nodeId=%{public}" PRIu64, nodeId);
         return;
     }
-    auto canvasModifiersDrawAgent = uiContext->GetCanvasModifiersDrawAgent();
-    if (canvasModifiersDrawAgent == nullptr) {
-        RS_LOGE("RSCanvasDrawingNode::OnCreate, null canvasModifiersDrawAgent, nodeId=%{public}" PRIu64, nodeId);
-        return;
-    }
     auto renderInterface = uiContext->GetRSRenderInterface();
     if (renderInterface == nullptr) {
         RS_LOGE("RSCanvasDrawingNode::OnCreate, null renderInterface, nodeId=%{public}" PRIu64, nodeId);
         return;
     }
 
+    auto canvasModifiersDrawAgent = uiContext->GetCanvasModifiersDrawAgent(true);
+    uiContext->InitCommitTransactionCallback();
     static std::once_flag flag;
     std::call_once(flag,
         [renderInterface]() { renderInterface->GetMaxGpuBufferSize(maxGpuSupportedWidth_, maxGpuSupportedHeight_); });
@@ -499,6 +500,23 @@ bool RSCanvasDrawingNode::GetPixelmap(std::shared_ptr<Media::PixelMap> pixelmap,
 }
 
 #ifdef RS_MODIFIERS_DRAW_ENABLE
+void RSCanvasDrawingNode::SetRSUIContext(std::shared_ptr<RSUIContext> rsUIContext)
+{
+    auto oldUIContext = GetRSUIContext();
+    auto oldCanvasModifiersDrawAgent = oldUIContext != nullptr ? oldUIContext->GetCanvasModifiersDrawAgent() : nullptr;
+    RSNode::SetRSUIContext(rsUIContext);
+    if (oldCanvasModifiersDrawAgent == nullptr) {
+        return;
+    }
+    auto newUIContext = GetRSUIContext();
+    if (newUIContext == oldUIContext) {
+        return;
+    }
+    auto newCanvasModifiersDrawAgent = newUIContext->GetCanvasModifiersDrawAgent(true);
+    oldCanvasModifiersDrawAgent->MoveDrawableTo(GetId(), newCanvasModifiersDrawAgent);
+    newUIContext->InitCommitTransactionCallback();
+}
+
 bool RSCanvasDrawingNode::GetPixelmapForClientRender(
     std::shared_ptr<Media::PixelMap> pixelMap, Drawing::DrawCmdListPtr drawCmdList, const Drawing::Rect* rect)
 {

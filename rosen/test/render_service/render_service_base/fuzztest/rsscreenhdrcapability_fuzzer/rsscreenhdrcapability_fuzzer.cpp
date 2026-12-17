@@ -163,7 +163,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     if (!OHOS::Rosen::Init(data, size)) {
         return 0;
     }
-
     /* Run your code on data */
     using FunctionPtr = bool (*)();
     std::vector<FunctionPtr> funcVector = {

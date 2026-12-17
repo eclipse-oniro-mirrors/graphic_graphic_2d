@@ -44,6 +44,17 @@ void RSNodeCommandTest::TearDownTestCase() {}
 void RSNodeCommandTest::SetUp() {}
 void RSNodeCommandTest::TearDown() {}
 
+namespace {
+// DumpNodeTreeProcessor is a plain function pointer, so the callback cannot capture local state.
+// A file-scope flag records whether the processor was invoked.
+bool g_dumpNodeTreeCalled = false;
+
+void DumpNodeTreeProcessorStub(NodeId, pid_t, uint64_t, uint32_t)
+{
+    g_dumpNodeTreeCalled = true;
+}
+} // namespace
+
 /**
  * @tc.name: TestRSBaseNodeCommand003
  * @tc.desc: SetFreeze test.
@@ -683,16 +694,15 @@ HWTEST_F(RSNodeCommandTest, CommitDumpClientNodeTreeTest, TestSize.Level1)
 HWTEST_F(RSNodeCommandTest, DumpClientNodeTree001, TestSize.Level1)
 {
     RSContext context;
-    bool flag = false;
-    auto func = [&flag] (NodeId, pid_t, uint64_t, uint32_t) { flag = true; };
-    RSNodeCommandHelper::SetDumpNodeTreeProcessor(func);
+    g_dumpNodeTreeCalled = false;
+    RSNodeCommandHelper::SetDumpNodeTreeProcessor(DumpNodeTreeProcessorStub);
     RSNodeCommandHelper::DumpClientNodeTree(context, 0, 0, 0, 0);
-    ASSERT_TRUE(flag);
+    ASSERT_TRUE(g_dumpNodeTreeCalled);
 
-    flag = false;
+    g_dumpNodeTreeCalled = false;
     RSNodeCommandHelper::SetDumpNodeTreeProcessor(nullptr);
     RSNodeCommandHelper::DumpClientNodeTree(context, 0, 0, 0, 0);
-    ASSERT_FALSE(flag);
+    ASSERT_FALSE(g_dumpNodeTreeCalled);
 
     SUCCEED();
 }
@@ -736,29 +746,6 @@ HWTEST_F(RSNodeCommandTest, SetNeedUseCmdlistDrawRegion, TestSize.Level1)
     context.nodeMap.renderNodeMap_[ExtractPid(nodeId)][nodeId] = node;
     RSNodeCommandHelper::SetNeedUseCmdlistDrawRegion(context, nodeId, needUseCmdlistDrawRegion);
     EXPECT_FALSE(context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId) == nullptr);
-}
-
-/**
- * @tc.name: SetHDRUIBrightness
- * @tc.desc: SetHDRUIBrightness test
- * @tc.type: FUNC
- */
-HWTEST_F(RSNodeCommandTest, SetHDRUIBrightness, TestSize.Level1)
-{
-    auto context = std::make_shared<RSContext>();
-    ASSERT_NE(context, nullptr);
-    NodeId nodeId = static_cast<NodeId>(1);
-    float brightness = 2.0F;
-    RSNodeCommandHelper::SetHDRUIBrightness(*context, nodeId, brightness);
-
-    auto node = std::make_shared<RSRenderNode>(nodeId, context);
-    ASSERT_NE(node, nullptr);
-    context->nodeMap.RegisterRenderNode(node);
-    uint32_t incorrectHeadroom = static_cast<uint32_t>(-1);
-    node->SetHdrUIComponentHeadroom(incorrectHeadroom);
-    RSNodeCommandHelper::SetHDRUIBrightness(*context, nodeId, brightness);
-    ASSERT_NE(node->headroomInfo_, nullptr);
-    ASSERT_NE(node->GetHdrUIComponentHeadroom(), incorrectHeadroom);
 }
 
 /**
@@ -1061,5 +1048,26 @@ HWTEST_F(RSNodeCommandTest, UpdateAtlasFrameIndexSuccess001, TestSize.Level1)
     // Context fields unchanged.
     EXPECT_EQ(typedProp->Get().mode, 1);
     EXPECT_EQ(typedProp->Get().totalFrame, 6);
+}
+
+/**
+ * @tc.name: SetNodeTargetRateTest001
+ * @tc.desc: test RSNodeCommandHelper::SetNodeTargetRate with registered and missing nodes
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSNodeCommandTest, SetNodeTargetRateTest001, TestSize.Level1)
+{
+    RSContext context;
+    constexpr NodeId nodeId = 930001;
+    RSCanvasNodeCommandHelper::Create(context, nodeId, false);
+    auto node = context.GetNodeMap().GetRenderNode<RSRenderNode>(nodeId);
+    ASSERT_NE(node, nullptr);
+
+    // registered node dispatches app rate to filter drawables without crash
+    RSNodeCommandHelper::SetNodeTargetRate(context, nodeId, 60);
+
+    // unregistered node id should not crash
+    RSNodeCommandHelper::SetNodeTargetRate(context, 930099, 30);
 }
 } // namespace OHOS::Rosen

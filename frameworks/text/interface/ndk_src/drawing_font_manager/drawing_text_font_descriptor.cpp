@@ -46,7 +46,7 @@ inline T1* ConvertToOriginalText(T2* ptr)
 
 [[maybe_unused]] static bool ConvertToString(const uint8_t* data, size_t len, std::string& fullNameString)
 {
-    if (data == nullptr || len == 0) {
+    if (data == nullptr || len == 0 || (len % sizeof(char16_t)) != 0) {
         return false;
     }
 
@@ -111,9 +111,11 @@ OH_Drawing_FontDescriptor* OH_Drawing_MatchFontDescriptors(OH_Drawing_FontDescri
 
 void OH_Drawing_DestroyFontDescriptors(OH_Drawing_FontDescriptor* descriptors, size_t num)
 {
-    if (descriptors == nullptr || num == 0) {
+    if (descriptors == nullptr) {
         return;
     }
+    // num == 0 is a valid state for a partially filled array (for example when the first copy
+    // failed), so the array itself must still be released.
     for (size_t i = 0; i < num; ++i) {
         free(descriptors[i].path);
         free(descriptors[i].postScriptName);
@@ -621,15 +623,15 @@ struct OH_Drawing_FontFamilyMapping {
     std::vector<std::string> targetFonts;
 };
 
-OH_Drawing_ErrorCode OH_Drawing_CopyFontFamilyMappings(
-    const OH_Drawing_FontFamilyMapping*** outCopiedMappings, uint32_t* count)
+OH_Drawing_ErrorCode OH_Drawing_CopyFontFamilyMappings(const OH_Drawing_FontFamilyMapping ***outCopiedMappings,
+    uint32_t *outBorrowedCount)
 {
-    if (outCopiedMappings == nullptr || count == nullptr) {
+    if (outCopiedMappings == nullptr || outBorrowedCount == nullptr) {
         return OH_DRAWING_ERROR_INCORRECT_PARAMETER;
     }
 
     *outCopiedMappings = nullptr;
-    *count = 0;
+    *outBorrowedCount = 0;
 
     auto mapTable = FontDescriptorMgrInstance.GetFontMapTable();
     if (mapTable == nullptr) {
@@ -643,13 +645,13 @@ OH_Drawing_ErrorCode OH_Drawing_CopyFontFamilyMappings(
     }
 
     uint32_t numEntries = static_cast<uint32_t>(mapTable->size());
-    *count = numEntries;
+    *outBorrowedCount = numEntries;
 
     // Allocate array of pointers (one per entry)
     const OH_Drawing_FontFamilyMapping** result = static_cast<const OH_Drawing_FontFamilyMapping**>
         (malloc((numEntries + 1) * sizeof(OH_Drawing_FontFamilyMapping*)));
     if (result == nullptr) {
-        *count = 0;
+        *outBorrowedCount = 0;
         return OH_DRAWING_ERROR_INCORRECT_PARAMETER;
     }
 
@@ -662,7 +664,7 @@ OH_Drawing_ErrorCode OH_Drawing_CopyFontFamilyMappings(
                 delete result[j];
             }
             free(result);
-            *count = 0;
+            *outBorrowedCount = 0;
             return OH_DRAWING_ERROR_INCORRECT_PARAMETER;
         }
         entry->srcFont = (*mapTable)[i].srcFont;
@@ -675,7 +677,7 @@ OH_Drawing_ErrorCode OH_Drawing_CopyFontFamilyMappings(
     return OH_DRAWING_SUCCESS;
 }
 
-void OH_Drawing_FreeFontFamilyMappings(const OH_Drawing_FontFamilyMapping** mappings)
+void OH_Drawing_FreeFontFamilyMappings(const OH_Drawing_FontFamilyMapping **mappings)
 {
     if (mappings == nullptr) {
         return;
@@ -687,35 +689,35 @@ void OH_Drawing_FreeFontFamilyMappings(const OH_Drawing_FontFamilyMapping** mapp
     free(const_cast<OH_Drawing_FontFamilyMapping**>(mappings));
 }
 
-OH_Drawing_ErrorCode OH_Drawing_GetSourceFamilyFromMapping(
-    const OH_Drawing_FontFamilyMapping* mapping, const char** sourceFamily)
+OH_Drawing_ErrorCode OH_Drawing_GetSourceFamilyFromMapping(const OH_Drawing_FontFamilyMapping *mapping,
+    const char **outBorrowedSourceFamily)
 {
-    if (mapping == nullptr || sourceFamily == nullptr) {
+    if (mapping == nullptr || outBorrowedSourceFamily == nullptr) {
         return OH_DRAWING_ERROR_INCORRECT_PARAMETER;
     }
-    *sourceFamily = mapping->srcFont.c_str();
+    *outBorrowedSourceFamily = mapping->srcFont.c_str();
     return OH_DRAWING_SUCCESS;
 }
 
-OH_Drawing_ErrorCode OH_Drawing_GetTargetCountFromMapping(
-    const OH_Drawing_FontFamilyMapping* mapping, uint32_t* targetCount)
+OH_Drawing_ErrorCode OH_Drawing_GetTargetCountFromMapping(const OH_Drawing_FontFamilyMapping *mapping,
+    uint32_t *outBorrowedTargetCount)
 {
-    if (mapping == nullptr || targetCount == nullptr) {
+    if (mapping == nullptr || outBorrowedTargetCount == nullptr) {
         return OH_DRAWING_ERROR_INCORRECT_PARAMETER;
     }
-    *targetCount = static_cast<uint32_t>(mapping->targetFonts.size());
+    *outBorrowedTargetCount = static_cast<uint32_t>(mapping->targetFonts.size());
     return OH_DRAWING_SUCCESS;
 }
 
-OH_Drawing_ErrorCode OH_Drawing_GetTargetFamilyFromMapping(
-    const OH_Drawing_FontFamilyMapping* mapping, uint32_t index, const char** targetFamily)
+OH_Drawing_ErrorCode OH_Drawing_GetTargetFamilyFromMapping(const OH_Drawing_FontFamilyMapping *mapping,
+    uint32_t index, const char **outBorrowedTargetFamily)
 {
-    if (mapping == nullptr || targetFamily == nullptr) {
+    if (mapping == nullptr || outBorrowedTargetFamily == nullptr) {
         return OH_DRAWING_ERROR_INCORRECT_PARAMETER;
     }
     if (index >= mapping->targetFonts.size()) {
         return OH_DRAWING_ERROR_PARAMETER_OUT_OF_RANGE;
     }
-    *targetFamily = mapping->targetFonts[index].c_str();
+    *outBorrowedTargetFamily = mapping->targetFonts[index].c_str();
     return OH_DRAWING_SUCCESS;
 }

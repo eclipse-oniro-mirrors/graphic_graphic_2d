@@ -14,6 +14,7 @@
  */
 
 #include "js_line_typeset.h"
+#include "napi_type_tags.h"
 #include "text_line_napi/js_text_line.h"
 #include "utils/log.h"
 
@@ -44,7 +45,8 @@ napi_value JsLineTypeset::Constructor(napi_env env, napi_callback_info info)
         return nullptr;
     }
 
-    status = napi_wrap(env, jsThis, jsLineTypeset, JsLineTypeset::Destructor, nullptr, nullptr);
+    status = napi_wrap_s(env, jsThis, jsLineTypeset, JsLineTypeset::Destructor, nullptr,
+        &NapiTypeTag::kLineTypeset, nullptr);
     if (status != napi_ok) {
         delete jsLineTypeset;
         TEXT_LOGE("Failed to wrap native instance, ret %{public}d", status);
@@ -94,7 +96,8 @@ napi_value JsLineTypeset::CreateJsLineTypeset(napi_env env, std::unique_ptr<Line
             TEXT_LOGE("Failed to new JsLineTypeset.");
             return nullptr;
         }
-        status = napi_wrap(env, result, jsLineTypeset, JsLineTypeset::Destructor, nullptr, nullptr);
+        status = napi_wrap_s(env, result, jsLineTypeset, JsLineTypeset::Destructor, nullptr,
+        &NapiTypeTag::kLineTypeset, nullptr);
         if (status != napi_ok) {
             delete jsLineTypeset;
             TEXT_LOGE("Failed to wrap, ret %{public}d", status);
@@ -151,7 +154,7 @@ bool JsLineTypeset::CreateConstructor(napi_env env)
 
 napi_value JsLineTypeset::GetLineBreak(napi_env env, napi_callback_info info)
 {
-    JsLineTypeset* me = CheckParamsAndGetThis<JsLineTypeset>(env, info);
+    JsLineTypeset* me = CheckParamsAndGetThisWithTag<JsLineTypeset>(env, info, &NapiTypeTag::kLineTypeset);
     return (me != nullptr) ? me->OnGetLineBreak(env, info) : nullptr;
 }
 
@@ -181,7 +184,7 @@ napi_value JsLineTypeset::OnGetLineBreak(napi_env env, napi_callback_info info)
 
 napi_value JsLineTypeset::CreateLine(napi_env env, napi_callback_info info)
 {
-    JsLineTypeset* me = CheckParamsAndGetThis<JsLineTypeset>(env, info);
+    JsLineTypeset* me = CheckParamsAndGetThisWithTag<JsLineTypeset>(env, info, &NapiTypeTag::kLineTypeset);
     return (me != nullptr) ? me->OnCreateLine(env, info) : nullptr;
 }
 
@@ -216,7 +219,7 @@ napi_value JsLineTypeset::OnCreateLine(napi_env env, napi_callback_info info)
         return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Failed to create JsTextLine object.");
     }
     JsTextLine* jsTextLine = nullptr;
-    napi_unwrap(env, itemObject, reinterpret_cast<void**>(&jsTextLine));
+    napi_unwrap_s(env, itemObject, &NapiTypeTag::kTextLine, reinterpret_cast<void**>(&jsTextLine));
     if (!jsTextLine) {
         return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Failed to unwrap JsTextLine object.");
     }

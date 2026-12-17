@@ -67,6 +67,19 @@ HWTEST_F(RSRenderProcessTest, InitTest001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: InitTest002
+ * @tc.desc: Test RSRenderProcess::Init actually runs and covers watchdog branch
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderProcessTest, InitTest002, TestSize.Level1)
+{
+    auto renderProcess = sptr<RSRenderProcess>::MakeSptr();
+    ASSERT_NE(renderProcess, nullptr);
+    EXPECT_NO_FATAL_FAILURE(renderProcess->Init());
+}
+
+/**
  * @tc.name: CreateRenderProcessTest001
  * @tc.desc: Test creating RSRenderProcess instance
  * @tc.type: FUNC
@@ -107,6 +120,7 @@ HWTEST_F(RSRenderProcessTest, RenderProcessCopyConstructorTest001, TestSize.Leve
     ASSERT_NE(renderProcess, nullptr);
 
     // RSRenderProcess has deleted copy constructor
+    // This test verifies the design intent
     ASSERT_TRUE(renderProcess != nullptr);
 }
 
@@ -122,6 +136,7 @@ HWTEST_F(RSRenderProcessTest, RenderProcessAssignmentTest001, TestSize.Level1)
     ASSERT_NE(renderProcess, nullptr);
 
     // RSRenderProcess has deleted assignment operator
+    // This test verifies the design intent
     ASSERT_TRUE(renderProcess != nullptr);
 }
 
@@ -147,6 +162,21 @@ HWTEST_F(RSRenderProcessTest, RenderProcessSmartPointerTest001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: RenderProcessNullptrTest001
+ * @tc.desc: Test RSRenderProcess nullptr comparison
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderProcessTest, RenderProcessNullptrTest001, TestSize.Level1)
+{
+    sptr<RSRenderProcess> renderProcess = nullptr;
+    ASSERT_EQ(renderProcess, nullptr);
+ 
+    renderProcess = sptr<RSRenderProcess>::MakeSptr();
+    ASSERT_NE(renderProcess, nullptr);
+}
+
+/**
  * @tc.name: RunTest001
  * @tc.desc: Test RSRenderProcess::Run with null runner does not crash
  * @tc.type: FUNC
@@ -158,52 +188,6 @@ HWTEST_F(RSRenderProcessTest, RunTest001, TestSize.Level1)
     ASSERT_NE(renderProcess, nullptr);
     ASSERT_EQ(renderProcess->runner_, nullptr);
     renderProcess->Run();
-}
-
-/**
- * @tc.name: ConnectToRenderServiceTest001
- * @tc.desc: Test ConnectToRenderService returns nullptr
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderProcessTest, ConnectToRenderServiceTest001, TestSize.Level1)
-{
-    auto renderProcess = sptr<RSRenderProcess>::MakeSptr();
-    ASSERT_NE(renderProcess, nullptr);
-    auto result = renderProcess->ConnectToRenderService();
-    EXPECT_EQ(result, nullptr);
-}
-
-/**
- * @tc.name: InitTest002
- * @tc.desc: Test RSRenderProcess::Init returns false when ConnectToRenderService fails
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderProcessTest, InitTest002, TestSize.Level1)
-{
-    auto renderProcess = sptr<RSRenderProcess>::MakeSptr();
-    ASSERT_NE(renderProcess, nullptr);
-    bool result = renderProcess->Init();
-    EXPECT_FALSE(result);
-}
-
-/**
- * @tc.name: InitTest003
- * @tc.desc: Test RSRenderProcess::Init sets runner and handler even when it fails
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderProcessTest, InitTest003, TestSize.Level1)
-{
-    auto renderProcess = sptr<RSRenderProcess>::MakeSptr();
-    ASSERT_NE(renderProcess, nullptr);
-    ASSERT_EQ(renderProcess->runner_, nullptr);
-    ASSERT_EQ(renderProcess->handler_, nullptr);
-    bool result = renderProcess->Init();
-    EXPECT_FALSE(result);
-    EXPECT_NE(renderProcess->runner_, nullptr);
-    EXPECT_NE(renderProcess->handler_, nullptr);
 }
 
 namespace {
@@ -223,15 +207,18 @@ public:
         applyCount++;
         return applyResult_;
     }
+    std::shared_ptr<RSIpcReplyBase> GetReply() const override { return nullptr; }
+    int32_t ExtractResult() const override { return ERR_OK; }
     bool ProxyMarshalling(Parcel&) const override { return true; }
     bool StubMarshalling(Parcel&) const override { return true; }
     bool ProxyUnmarshalling(Parcel&) override { return true; }
-    std::shared_ptr<RSIpcTransferBase> CopyTransfer() const override { return nullptr; }
+
+    int32_t applyCount = 0;
+
 protected:
     void Persist(IpcPersistenceMap&, std::mutex&) override {}
     void ClearPid(pid_t) override {}
-public:
-    int32_t applyCount = 0;
+
 private:
     bool applyResult_;
 };
@@ -284,6 +271,25 @@ HWTEST_F(RSRenderProcessTest, ApplyIpcPersistenceDataTest002, TestSize.Level2)
     EXPECT_EQ(replayData.size(), 2u); // Apply does not mutate the replay map
 }
 
+/**
+ * @tc.name: RunTest002
+ * @tc.desc: Test RSRenderProcess::Run with valid runner
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderProcessTest, RunTest002, TestSize.Level1)
+{
+    auto renderProcess = sptr<RSRenderProcess>::MakeSptr();
+    ASSERT_NE(renderProcess, nullptr);
+    
+    auto runner = AppExecFwk::EventRunner::Create(true);
+    renderProcess->runner_ = runner;
+    
+    renderProcess->Run();
+    EXPECT_TRUE(runner->IsRunning());
+    runner->Stop();
+}
+
 #ifdef RES_SCHED_ENABLE
 /**
  * @tc.name: SubScribeSystemAbility001
@@ -300,5 +306,4 @@ HWTEST_F(RSRenderProcessTest, SubScribeSystemAbilityTest001, TestSize.Level1)
     EXPECT_NE(renderProcess->saStatusChangeListener_, nullptr);
 }
 #endif
-
 } // namespace OHOS::Rosen

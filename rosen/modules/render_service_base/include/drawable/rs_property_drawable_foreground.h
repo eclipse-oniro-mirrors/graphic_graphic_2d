@@ -29,7 +29,7 @@ class RSFilter;
 class RSBorder;
 class RSNGRenderShaderBase;
 class RSProperties;
-class RSParticlesDrawable;
+class RSParticlesPainter;
 namespace Drawing {
 class GEShader;
 class RuntimeEffect;
@@ -47,6 +47,10 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 private:
     bool needSync_ = false;
@@ -67,6 +71,10 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 private:
     bool needSync_ = false;
@@ -85,6 +93,23 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+    size_t GetMemorySize() const override
+    {
+        // Only the two draw rects are owned CPU heap; the filters are shared with
+        // RSProperties and are counted there.
+        size_t total = GetStructSize();
+        if (stagingDrawRect_) {
+            total += sizeof(*stagingDrawRect_);
+        }
+        if (drawRect_) {
+            total += sizeof(*drawRect_);
+        }
+        return total;
+    }
 
 private:
     bool needSync_ = false;
@@ -109,6 +134,10 @@ public:
     RSForegroundColorDrawable() = default;
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
     bool OnUpdate(const RSRenderNode& node) override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 private:
 };
@@ -124,6 +153,10 @@ public:
     RSBorderDrawable() = default;
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
     bool OnUpdate(const RSRenderNode& node) override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
     static bool IsSDFBorder(const RSProperties& properties, const std::shared_ptr<RSBorder>& border);
 #ifdef USE_PRIMITIVE
     void OnSync() override;
@@ -149,6 +182,10 @@ public:
     RSOutlineDrawable() = default;
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
     bool OnUpdate(const RSRenderNode& node) override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 #ifdef USE_PRIMITIVE
     void OnSync() override;
@@ -169,35 +206,13 @@ public:
     RSParticleDrawable() = default;
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
     bool OnUpdate(const RSRenderNode& node) override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 private:
-    std::shared_ptr<RSParticlesDrawable> cachedDrawable_;
-};
-
-class RSPixelStretchDrawable : public RSDrawable {
-public:
-    RSPixelStretchDrawable() = default;
-    ~RSPixelStretchDrawable() override = default;
-
-    static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
-    bool OnUpdate(const RSRenderNode& node) override;
-    void OnSync() override;
-    void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
-    void SetPixelStretch(const std::optional<Vector4f>& pixelStretch);
-    const std::optional<Vector4f>& GetPixelStretch() const;
-
-private:
-    bool needSync_ = false;
-    NodeId stagingNodeId_ = INVALID_NODEID;
-    NodeId renderNodeId_ = INVALID_NODEID;
-    std::optional<Vector4f> pixelStretch_;
-    std::optional<Vector4f> stagingPixelStretch_;
-    int pixelStretchTileMode_ = 0;
-    int stagePixelStretchTileMode_ = 0;
-    bool boundsGeoValid_ = false;
-    bool stagingBoundsGeoValid_ = false;
-    RectF boundsRect_;
-    RectF stagingBoundsRect_;
+    std::shared_ptr<RSParticlesPainter> cachedPainter_;
 };
 
 class RSSpatialEffectDrawable : public RSPropertyDrawable {
@@ -209,6 +224,10 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 private:
     bool IsParamsValid() const;

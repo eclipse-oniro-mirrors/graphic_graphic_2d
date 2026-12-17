@@ -137,6 +137,7 @@
           "runtime_core",
           "hiview",
           "i18n",
+          "drivers_interface_memorytracker",
           "api_metrics",
           "selinux_adapter",
           "taihe_ffi_gen"
@@ -542,6 +543,14 @@
             "header": {
               "header_files": [],
               "header_base": "//foundation/graphic/graphic_2d/rosen/modules/composer/vsync/include"
+            }
+          },
+          {
+            "type": "so",
+            "name": "//foundation/graphic/graphic_2d/rosen/modules/render_service_profiler/trace3dapi:trace3d_api_core",
+            "header": {
+              "header_files": ["trace3d_api_core.h"],
+              "header_base": "//foundation/graphic/graphic_2d/rosen/modules/render_service_profiler/trace3dapi/trace3d/api_core"
             }
           },
           {

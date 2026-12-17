@@ -102,7 +102,7 @@ struct RoundCornerLayer {
     int bufferSize = 0;
     int cldWidth = 0;
     int cldHeight = 0;
-    Drawing::Bitmap* curBitmap = nullptr;
+    std::shared_ptr<Drawing::Bitmap> curBitmap = nullptr;
     bool ReadXmlNode(const xmlNodePtr& ptr, const std::vector<std::string>& attrArray);
     bool IsResourceEqual(const RoundCornerLayer& other) const;
 };

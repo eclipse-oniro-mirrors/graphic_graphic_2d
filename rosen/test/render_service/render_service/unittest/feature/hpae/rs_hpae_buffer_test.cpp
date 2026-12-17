@@ -6,7 +6,7 @@
  *
  *     http://www.apache.org/licenses/LICENSE-2.0
  *
- * Unless required by applicable law or agreed to in writing, Hardware
+ * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
@@ -123,7 +123,7 @@ HWTEST_F(RSHpaeBufferTest, RequestFrameTest, TestSize.Level1)
     hpaeBuffer3->RequestFrame(bufferConfig, false);
     hpaeBuffer3->surfaceCreated_ = true;
     hpaeBuffer3->RequestFrame(bufferConfig, false);
-    hpaeBuffer3->rsSurface_ = nullptr;
+    hpaeBuffer3->rsSurface_  = nullptr;
     hpaeBuffer3->RequestFrame(bufferConfig, false);
     renderEngine->Init();
     hpaeBuffer3->RequestFrame(bufferConfig, false);
@@ -165,7 +165,7 @@ HWTEST_F(RSHpaeBufferTest, InitTest, TestSize.Level1)
     hpaeBuffer3->PreAllocateBuffer(bufferConfig.width, bufferConfig.height, false);
     hpaeBuffer3->RequestFrame(bufferConfig.width, bufferConfig.height, false);
 
-    hpaeBuffer3->rsSurface_ = nullptr;
+    hpaeBuffer3->rsSurface_  = nullptr;
     hpaeBuffer3->Init(bufferConfig, false);
     renderEngine->Init();
     hpaeBuffer3->Init(bufferConfig, false);
@@ -304,4 +304,4 @@ HWTEST_F(RSHpaeBufferTest, CreateSurfaceTest, TestSize.Level1)
     delete mockSptr5;
 }
 
-} // namespace OHOS::Rosen
+}  // namespace OHOS::Rosen

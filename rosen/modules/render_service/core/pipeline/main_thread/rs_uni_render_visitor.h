@@ -45,8 +45,8 @@ namespace Rosen {
 class RSPaintFilterCanvas;
 class RSUniHwcVisitor;
 class RSOcclusionHandler;
-class RSVirtualScreenParallelManager;
 class RSProtectiveSolidRenderNode;
+class RSVirtualScreenParallelManager;
 class RSUniRenderVisitor : public RSNodeVisitor {
 public:
     using SurfaceDirtyMgrPair = std::pair<std::shared_ptr<RSSurfaceRenderNode>, std::shared_ptr<RSSurfaceRenderNode>>;
@@ -105,6 +105,32 @@ public:
         isDirty_ = isDirty;
     }
 
+    void SetDirtyDisplayNodes(std::unordered_set<NodeId> dirtyDisplayNodes)
+    {
+        dirtyDisplayNodes_ = std::move(dirtyDisplayNodes);
+        hasDirtyDisplayNodes_ = true;
+    }
+
+    void SetForceAllDisplayDirty(bool forceAllDisplayDirty)
+    {
+        forceAllDisplayDirty_ = forceAllDisplayDirty;
+    }
+
+    // DisplayNodes skipped in the previous frame, used to log skip/recover transitions.
+    void SetSkippedDisplayNodesLastFrame(std::unordered_set<NodeId> skippedDisplayNodes)
+    {
+        skippedDisplayNodesLastFrame_ = std::move(skippedDisplayNodes);
+    }
+
+    // DisplayNodes skipped in this frame.
+    const std::unordered_set<NodeId>& GetSkippedDisplayNodes() const
+    {
+        return skippedDisplayNodes_;
+    }
+
+    // Report dirty DisplayNodes that were recorded but never traversed in this frame.
+    void CheckUnmatchedDirtyDisplays();
+
     void SetFocusedNodeId(uint64_t nodeId, uint64_t leashId)
     {
         currentFocusedNodeId_ = nodeId;
@@ -159,11 +185,10 @@ public:
 
     void ResetCrossNodesVisitedStatus();
 
-    void MarkFilterInForegroundFilterAndCheckNeedForceClearCache(RSRenderNode& node);
+    void MarkFilterOffscreenNodeAndCheckNeedForceClearCache(RSRenderNode& node);
 
     void UpdateOffscreenCanvasNodeId(RSCanvasRenderNode& node);
 
-    bool InitForDelegateMode(RSScreenRenderNode& node, std::shared_ptr<RSBaseRenderEngine> renderEngine);
     void GetScreenRotation(RSScreenRenderNode& node);
 private:
     /* Prepare relevant calculation */
@@ -174,11 +199,6 @@ private:
     RotationStatus GetRotationStatus() const;
     // considering occlusion info for app surface as well as widget
     bool IsSubTreeOccluded(RSRenderNode& node) const;
-    void CollectHwcAndFilterNodesInSkippedSubTree(RSRenderNode& node);
-    void CollectHwcAndFilterNodesToParent(RSRenderNode& node, bool isParentPrepareInReverseOrder = false,
-        bool isBlendNeedFilter = false);
-    // Propagate the cross-node subtree's selfDrawing/filter nodes to the parent when its traversal is skipped.
-    void CollectHwcAndFilterNodesForCrossNode(RSSurfaceRenderNode& node, bool isParentPrepareInReverseOrder = false);
     // restore node's flag and filter dirty collection
     void PostPrepare(RSRenderNode& node, bool isParentPrepareInReverseOrder = false, bool subTreeSkipped = false);
     void UpdateNodeVisibleRegion(RSSurfaceRenderNode& node);
@@ -202,6 +222,7 @@ private:
             }) != dfxUIFirstSurfaceNames_.end();
     }
     bool InitScreenInfo(RSScreenRenderNode& node);
+    void SynchronizeMirrorSources(const RSRenderNodeMap& nodeMap);
     bool InitLogicalDisplayInfo(RSLogicalDisplayRenderNode& node);
 
     void UpdateCompositeType(RSScreenRenderNode& node, DisplayMode mode);
@@ -219,7 +240,6 @@ private:
     bool CheckSkipCrossNode(RSSurfaceRenderNode& node);
     bool CheckSkipAndPrepareForCrossNode(RSSurfaceRenderNode& node);
     bool IsFirstFrameOfOverdrawSwitch() const;
-    bool IsFirstFrameOfPartialRender() const;
     bool IsFirstFrameOfDrawingCacheDfxSwitch() const;
     bool IsAccessibilityConfigChanged() const;
     bool IsWatermarkFlagChanged() const;
@@ -242,7 +262,7 @@ private:
     void AllSurfacesDrawnInUniRender(const std::vector<std::weak_ptr<RSSurfaceRenderNode>>& hwcNodes);
     void UpdatePointWindowDirtyStatus(std::shared_ptr<RSSurfaceRenderNode>& pointWindow);
     void UpdateTopLayersDirtyStatus(const std::vector<std::shared_ptr<RSSurfaceRenderNode>>& topLayers);
-void ProcessGpuOfflineForTopLayer(
+    void ProcessGpuOfflineForTopLayer(
         const std::shared_ptr<RSSurfaceRenderNode>& topLayer, bool hwcDisabled);
     void UpdateCornerRadiusInfoForDRM(std::shared_ptr<RSSurfaceRenderNode> hwcNode, std::vector<RectI>& hwcRects);
     bool CheckIfRoundCornerIntersectDRM(const float ratio, std::vector<float>& ratioVector,
@@ -399,12 +419,12 @@ void ProcessGpuOfflineForTopLayer(
     void CollectNodeForOcclusion(RSRenderNode& node);
 
     // Used to initialize the handler of control-level occlusion culling.
-    void InitializeOcclusionHandler(RSSurfaceRenderNode& node);
+    void InitializeOcclusionHandler(RSRootRenderNode& node);
     void HandleTunnelLayerId(RSSurfaceRenderNode& node);
 
-    void UpdateChildBlurBehindWindowAbsMatrix(RSRenderNode& node);
+    void InitializeOcclusionHandler(RSSurfaceRenderNode& node);
 
-    void CheckFilterNeedEnableDebug(RSEffectRenderNode& node, bool hasEffectNodeInParent);
+    void UpdateChildBlurBehindWindowAbsMatrix(RSRenderNode& node);
 
     void UpdateFixedSize(RSLogicalDisplayRenderNode& node);
 
@@ -423,6 +443,24 @@ void ProcessGpuOfflineForTopLayer(
 
     void CollectVirtualScreenNodeId(RSScreenRenderNode& node);
 
+    // Whether a DisplayNode can skip its QuickPrepare because its screen is powered off.
+    bool ShouldSkipDisplayNode(const RSRenderNode& child);
+    // Power status of the screen being prepared, INVALID when no screen is being prepared.
+    ScreenPowerStatus GetCurScreenPowerStatus() const;
+    // Whether the screen being prepared is powered off, the only case where a display may be skipped.
+    bool IsCurScreenPowerOff() const;
+    // Whether this is the heterogeneous projection scenario: the main physical screen plus a virtual
+    // EXPAND/INDEPENDENT screen, and the main screen is not the mirror source of any other screen.
+    bool IsHeteroProjectionScenario() const;
+    // Collect the projection targets of the current screen: whether another screen mirrors it, and
+    // whether a virtual screen with independent content exists (plus its mode/composite type for DFX).
+    void TraverseProjectionTargetScreens(bool& isMirrorSourceOfOther, bool& hasIndependentVirtualScreen,
+        DisplayMode& virtualDisplayMode, CompositeType& virtualCompositeType) const;
+    // Log the infrequent transition of a DisplayNode entering or leaving the skipped state.
+    void LogDisplaySkipStateChange(const RSRenderNode& child, bool skip);
+    // Human-readable reason why a DisplayNode is prepared instead of being skipped.
+    const char* GetDisplayKeepReason(const RSRenderNode& child) const;
+
     friend class RSUniHwcVisitor;
     std::unique_ptr<RSUniHwcVisitor> hwcVisitor_;
 
@@ -432,6 +470,19 @@ void ProcessGpuOfflineForTopLayer(
     bool doAnimate_ = false;
     bool isDirty_ = false;
     bool dirtyFlag_ { false };
+    // DisplayNodes that have dirty children in the current frame.
+    std::unordered_set<NodeId> dirtyDisplayNodes_;
+    bool hasDirtyDisplayNodes_ = false;
+    // When true, all DisplayNodes are prepared regardless of their dirty state.
+    bool forceAllDisplayDirty_ = false;
+    // ScreenNode's cross-node flag of the previous frame. It is reset at the beginning of each
+    // screen prepare, so it is captured before that reset to guard the skip of this frame.
+    bool hasChildCrossNodeLastFrame_ = false;
+    // DisplayNodes skipped in the previous frame and in this frame, used to log transitions.
+    std::unordered_set<NodeId> skippedDisplayNodesLastFrame_;
+    std::unordered_set<NodeId> skippedDisplayNodes_;
+    // Dirty DisplayNode ids that matched a traversed DisplayNode in this frame.
+    std::unordered_set<NodeId> matchedDirtyDisplayNodes_;
     bool isPartialRenderEnabled_ = false;
     bool isAdvancedDirtyRegionEnabled_ = false;
     bool isRegionDebugEnabled_ = false;
@@ -445,26 +496,24 @@ void ProcessGpuOfflineForTopLayer(
     std::shared_ptr<RSSurfaceRenderNode> curSurfaceNode_;
     std::shared_ptr<RSUnionRenderNode> curUnionNode_;
     std::shared_ptr<RSDynamicLayerSkipController> dynamicLayerSkipController_;
-    RSSpecialLayerManager specialLayerManager_;
 
+    RSSpecialLayerManager specialLayerManager_;
     bool hasFingerprint_ = false;
     std::shared_ptr<RSScreenRenderNode> curScreenNode_;
     std::shared_ptr<RSLogicalDisplayRenderNode> curLogicalDisplayNode_;
-    // record nodes which ......
-    std::unordered_map<NodeId, std::vector<std::pair<NodeId, Rect>>> transparntHwcCleanFilter_;
     // map of surface node color gamut collected in CheckColorSpace
     std::unordered_map<NodeId, GraphicColorGamut> surfaceColorGamutMap_;
-    // record nodes which ......
-    std::unordered_map<NodeId, std::vector<std::pair<NodeId, Rect>>> transparntHwcDirtyFilter_;
+    // record nodes which has transparent clean filter
+    std::unordered_map<NodeId, std::vector<std::pair<NodeId, RectI>>> transparentHwcCleanFilter_;
+    // record nodes which has transparent dirty filter
+    std::unordered_map<NodeId, std::vector<std::pair<NodeId, RectI>>> transparentHwcDirtyFilter_;
     // record DRM nodes
     std::vector<std::weak_ptr<RSSurfaceRenderNode>> drmNodes_;
     int16_t occlusionSurfaceOrder_ = DEFAULT_OCCLUSION_SURFACE_ORDER;
     static std::unordered_set<NodeId> allBlackList_; // The collection of blacklist for all screens
     static std::unordered_set<NodeId> allWhiteList_; // The collection of whitelist for all screens
-    // The info of whitelist contains screenId
-    std::unordered_map<ScreenId, std::unordered_set<uint64_t>> screenWhiteList_;
-    std::unordered_set<NodeId> childHasProtectedNodeSet_;
 
+    std::unordered_set<NodeId> childHasProtectedNodeSet_;
     Occlusion::Region accumulatedOcclusionRegion_;
     Occlusion::Region accumulatedOcclusionRegionBehindWindow_; // Accumulate transparent area
     Occlusion::Region occlusionRegionWithoutSkipLayer_;
@@ -532,6 +581,7 @@ void ProcessGpuOfflineForTopLayer(
     bool isVirtualDirtyEnabled_ = false;
     bool isVirtualDirtyDfxEnabled_ = false;
     bool isVirtualExpandScreenDirtyEnabled_ = false;
+    bool heteroProjectionScreenSkipEnabled_ = false;
     bool needRequestNextVsync_ = true;
     bool isTargetUIFirstDfxEnabled_ = false;
 
@@ -582,7 +632,6 @@ void ProcessGpuOfflineForTopLayer(
     bool zoomStateChange_ = false;
 
     uint32_t layerNum_ = 0;
-
     // first: cloneSource id; second: cloneSource drawable
     std::map<NodeId, DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr> cloneNodeMap_;
 
@@ -605,7 +654,6 @@ void ProcessGpuOfflineForTopLayer(
     size_t rsScreenNodeNum_ = 0;
 
     bool isSkipDrawInVirtualScreen_ = false;
-
     std::shared_ptr<RSVirtualScreenParallelManager> virtualScreenParallelManager_;
 
     // used for finding the first effect render node to check to need to enabled debug

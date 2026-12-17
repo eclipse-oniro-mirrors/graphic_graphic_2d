@@ -26,19 +26,24 @@ RSModifiersDrawAgent::RSModifiersDrawAgent()
 RSModifiersDrawAgent::~RSModifiersDrawAgent() = default;
 
 void RSModifiersDrawAgent::CommitTransaction(std::shared_ptr<RSUIContext> uiContext,
-    std::shared_ptr<RSRenderPipelineClient> renderPiplineClient, std::unique_ptr<RSTransactionData>& transactionData,
+    std::shared_ptr<RSRenderPipelineClient> renderPipelineClient, std::unique_ptr<RSTransactionData>& transactionData,
     std::atomic<uint32_t>& transactionDataIndex, uint32_t commitIndex)
 {
     modifiersDraw_->ScheduleTask(
-        [modifiersDraw = modifiersDraw_, uiContext, renderPiplineClient, data = std::move(transactionData),
+        [modifiersDraw = modifiersDraw_, uiContext, renderPipelineClient, data = std::move(transactionData),
             &transactionDataIndex, index = commitIndex]() mutable {
             RS_TRACE_NAME_FMT("Do CommitTransaction, index=%u", index);
             modifiersDraw->CommitTransaction(
-                uiContext->GetCanvasModifiersDrawAgent(), renderPiplineClient, data, transactionDataIndex);
-            // Move transactionData back to UI thread for destruction to avoid
-            // releasing it on the ModifiersDraw thread.
-            auto sharedData = std::shared_ptr<RSTransactionData>(std::move(data));
-            uiContext->PostTask([sharedData]() {});
+                uiContext->GetCanvasModifiersDrawAgent(), renderPipelineClient, data, transactionDataIndex);
+            // Destroy transactionData on UI thread: commands inside may hold JS-backed
+            // objects that must not be released on the ModifiersDraw thread. Only the posted
+            // task executes reset(), so destruction thread is deterministic.
+            uiContext->PostTask([ownedData = std::make_shared<std::unique_ptr<RSTransactionData>>(std::move(data))]() {
+                // reset() here is on the inner unique_ptr (deletes the data immediately, on this
+                // UI thread), NOT on the outer shared_ptr (which would only drop one reference
+                // and leave the destruction thread to whichever copy dies last).
+                ownedData->reset();
+            });
             uiContext->UnblockUIThread();
         });
 }

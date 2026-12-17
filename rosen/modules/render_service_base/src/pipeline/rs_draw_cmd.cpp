@@ -27,6 +27,7 @@
 #include "transaction/rs_marshalling_helper.h"
 #include "utils/system_properties.h"
 #include "pipeline/rs_task_dispatcher.h"
+#include "pipeline/rs_render_node_gc.h"
 #include "platform/common/rs_system_properties.h"
 #include "pipeline/rs_virtual_screen_thread_id_adapt.h"
 #include "pipeline/sk_resource_manager.h"
@@ -353,6 +354,14 @@ void RSExtendImageObject::PreProcessPixelMap(Drawing::Canvas& canvas, const std:
             }
         }
         rsImage_->SetCompressData(fileData);
+#if defined(RS_ENABLE_VK)
+        // Only reserve ASTC image info for the SceneBoard process: the cleanup
+        // interface targets the desktop process, keeping non-SCB processes on
+        // the original(untracked) baseline to minimize the impact of registration.
+        if (!imageInfoReserved_ && ExtractPid(GetNodeId()) == RSRenderNodeGC::Instance().GetScbPid()) {
+            RSImageCache::Instance().ReserveImageInfo(rsImage_, GetNodeId(), weak_from_this());
+        }
+#endif
         return;
     }
     if (RSPixelMapUtil::IsYUVFormat(pixelMap)) {
@@ -615,7 +624,7 @@ RSExtendImageBaseObj::RSExtendImageBaseObj(const std::shared_ptr<Media::PixelMap
     src_ = src;
     dst_ = dst;
 }
- 
+
 void RSExtendImageBaseObj::Record(Drawing::Canvas& canvas, const Drawing::SamplingOptions& sampling,
     Drawing::SrcRectConstraint constraint)
 {
@@ -895,12 +904,12 @@ void DrawImageWithParmOpItem::SetNodeId(NodeId id)
 
 void DrawImageWithParmOpItem::Dump(std::string& out) const
 {
-    out += "[sampling:";
+    out += " sampling";
     sampling_.Dump(out);
     out += " objectHandle:";
-    
+
     std::stringstream stream;
-    stream << std::hex << objectHandle_.get() << "]";
+    stream << std::hex << objectHandle_.get();
     out += std::string(stream.str());
 }
 
@@ -1053,11 +1062,6 @@ void DrawHybridPixelMapOpItem::Playback(Canvas* canvas, const Rect* rect)
     }
 
     OHOS::Rosen::RSPaintFilterCanvas* paintCanvas = static_cast<OHOS::Rosen::RSPaintFilterCanvas*>(canvas);
-    Drawing::Filter filter;
-
-    filter.SetColorFilter(ColorFilter::CreateBlendModeColorFilter(paintCanvas->GetEnvForegroundColor(),
-        BlendMode::SRC_ATOP));
-    paint_.SetFilter(filter);
     if (isRenderForeground_) {
         objectHandle_->SetPaint(paint_);
         paintCanvas->AttachPaintWithColor(paint_);
@@ -1358,6 +1362,14 @@ namespace {
     std::function<void(const DrawSurfaceBufferAfterAcquireCbData&)> surfaceBufferAfterAcquireCb;
     std::function<NodeId()> getRootNodeIdForRT;
     bool contextIsUniRender = true;
+
+    void LogWaitFenceTimeout(const char* caller, const DrawingSurfaceBufferInfo& bufferInfo, int32_t res)
+    {
+        auto bufferId = bufferInfo.surfaceBuffer_ != nullptr ? bufferInfo.surfaceBuffer_->GetBufferId() : 0;
+        auto seqNum = bufferInfo.surfaceBuffer_ != nullptr ? bufferInfo.surfaceBuffer_->GetSeqNum() : 0;
+        LOGW("%{public}s waitfence timeout, pid:%{public}d, bufferId:%{public}" PRIu64
+            ", seqNum:%{public}u, res:%{public}d", caller, bufferInfo.pid_, bufferId, seqNum, res);
+    }
 }
 /* DrawSurfaceBufferOpItem */
 UNMARSHALLING_REGISTER(DrawSurfaceBuffer, DrawOpItem::SURFACEBUFFER_OPITEM,
@@ -1531,7 +1543,7 @@ void DrawSurfaceBufferOpItem::RegisterGetRootNodeIdFuncForRT(std::function<NodeI
 {
     if (std::exchange(getRootNodeIdForRT, func)) {
         RS_LOGE("DrawSurfaceBufferOpItem::RegisterGetRootNodeIdFuncForRT"
-            " registered OnAfterAcquireBuffer twice incorrectly.");
+            " registered OnFinish twice incorrectly.");
     }
 }
 
@@ -1726,7 +1738,7 @@ void DrawSurfaceBufferOpItem::DrawWithVulkan(Canvas* canvas)
         RS_TRACE_NAME_FMT("DrawSurfaceBufferOpItem::DrawWithVulkan waitfence");
         int res = surfaceBufferInfo_.acquireFence_->Wait(FENCE_WAIT_TIME);
         if (res < 0) {
-            LOGW("DrawSurfaceBufferOpItem::DrawWithVulkan waitfence timeout");
+            LogWaitFenceTimeout("DrawSurfaceBufferOpItem::DrawWithVulkan", surfaceBufferInfo_, res);
         } else {
             OnAfterAcquireBuffer();
         }
@@ -1775,7 +1787,7 @@ void DrawSurfaceBufferOpItem::DrawWithGles(Canvas* canvas)
         RS_TRACE_NAME_FMT("DrawSurfaceBufferOpItem::DrawWithGles waitfence");
         int res = surfaceBufferInfo_.acquireFence_->Wait(FENCE_WAIT_TIME);
         if (res < 0) {
-            LOGW("DrawSurfaceBufferOpItem::DrawWithGles waitfence timeout");
+            LogWaitFenceTimeout("DrawSurfaceBufferOpItem::DrawWithGles", surfaceBufferInfo_, res);
         } else {
             OnAfterAcquireBuffer();
         }
@@ -1791,7 +1803,6 @@ void DrawSurfaceBufferOpItem::DrawWithGles(Canvas* canvas)
         rotatedRect.SetRight(rotatedRect.GetLeft() + width);
         rotatedRect.SetBottom(rotatedRect.GetTop() + height);
     }
-
     Drawing::BitmapFormat bitmapFormat = CreateBitmapFormat(surfaceBufferInfo_.surfaceBuffer_->GetFormat());
     Drawing::TextureInfo externalTextureInfo;
     externalTextureInfo.SetWidth(rotatedRect.GetWidth());

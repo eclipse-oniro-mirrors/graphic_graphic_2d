@@ -104,7 +104,6 @@ RSTransactionHandler (继承 enable_shared_from_this)
 ```
 RSNode 属性变更 / 上下树操作 ...
   → RSNode::AddCommand
-  → RSNode::AddCommandInner
   → RSNode::GetRSTransaction() = rsUIContext_->GetRSTransaction()
   → RSTransactionHandler::AddCommand
   → 缓存到 implicitRemote/CommonTransactionData_
@@ -112,7 +111,7 @@ RSNode 属性变更 / 上下树操作 ...
   → 打包成 RSTransactionData 发往 RenderService
 ```
 
-（已废弃）无 context 回退路径：`RSNode` 构造函数未传 `rsUIContext_` 时，`RSNode::GetRSTransaction` 返回 `nullptr`，`RSNode::AddCommandInner` 改走进程级 `RSTransactionProxy::GetInstance()`，对应单实例旧链路。
+（已废弃）无 context 回退路径：`RSNode` 构造函数未传 `rsUIContext_` 时，`RSNode::GetRSTransaction` 返回 `nullptr`，`RSNode::AddCommand` 改走进程级 `RSTransactionProxy::GetInstance()`，对应单实例旧链路。
 
 ### 窗口管理以及RSUIDirector状态机轮转
 
@@ -172,7 +171,7 @@ RSNode 属性变更 / 上下树操作 ...
 | `RSUIDirector::ExecuteGoResume` | 重建服务端节点树 `RebuildNodeTree`，设置 context RebuildState |
 | `RSUIDirector::ExecuteGoForeground` | `isActive_=true`；`UpdateWindowStatus(true)`；root `SetEnableRender(true)`；surface `MarkUIHidden(false)` + `SetAbilityState(FOREGROUND)` |
 | `RSUIDirector::ExecuteGoBackground` | `isActive_=false`；`UpdateWindowStatus(false)`；`ReportUiSkipEvent`；root `SetEnableRender(false)`；surface `MarkUIHidden(true)` + `SetAbilityState(BACKGROUND)`；非 uniRender/非 textureExport 时清 bufferQueue 缓存与冗余资源 |
-| `RSUIDirector::ExecuteGoStop` | 释放服务端节点树 `ReleaseRenderNode`：遍历当前实例 `nodeMap_` ，释放UI节点对应的服务端渲染节点（如果存在） `ReleaseInRender()`（跳过LAZY_LOAD 节点、AppWindow 节点、textureExport 节点） |
+| `RSUIDirector::ExecuteGoStop` | 释放服务端节点树 `ReleaseRenderNode`：遍历当前实例 `nodeMap_` ，对已创建服务端节点的 UI 节点调用 `ReleaseInRender()`（跳过 groupAnim 节点、ANCO 节点、AppWindow 节点、textureExport 节点；置为 `INACTIVE` 后等待下次重建） |
 | `RSUIDirector::ExecuteGoDestroy` | root `RemoveFromTree` + `rootNode_.reset()`；销毁 `RSUIContext`（`skipDestroyUIContext_` 为真时跳过，保留子窗共享 context）；清理 `uiTaskRunners_`/`requestVsyncCallbacks_` |
 
 #### 客户端-服务端状态镜像

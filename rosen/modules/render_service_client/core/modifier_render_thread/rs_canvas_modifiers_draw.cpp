@@ -44,10 +44,20 @@ RSCanvasModifiersContext::RSCanvasModifiersContext(std::weak_ptr<RSRenderInterfa
 
 std::shared_ptr<Drawing::GPUContext> RSCanvasModifiersContext::GetGpuContext()
 {
-    if (renderContext_ == nullptr) {
-        renderContext_ = RenderContext::Create();
-        renderContext_->Init(RenderEngineType::BASIC_RENDER, cacheDir_);
-        gpuContext_ = renderContext_->GetSharedDrGPUContext();
+    if (gpuContext_ != nullptr) {
+        return gpuContext_;
+    }
+    if (!RsVulkanContext::Get(RenderEngineType::BASIC_RENDER).IsValid()) {
+        RS_LOGE("RSCanvasModifiersContext::GetGpuContext: VK context invalid");
+        return nullptr;
+    }
+    renderContext_ = RenderContext::Create();
+    renderContext_->Init(RenderEngineType::BASIC_RENDER, cacheDir_);
+    gpuContext_ = renderContext_->GetSharedDrGPUContext();
+    if (gpuContext_ == nullptr) {
+        RS_LOGE("RSCanvasModifiersContext::GetGpuContext: create gpu context failed");
+        renderContext_ = nullptr;
+        return nullptr;
     }
     return gpuContext_;
 }
@@ -99,6 +109,7 @@ void RSCanvasModifiersDrawable::Reset()
     height_ = 0;
     drawingSurface_ = nullptr;
     bufferRequested_ = false;
+    snapshotImage_ = nullptr;
     bufferDirty_ = false;
     if (drawCmdListCache_ != nullptr) {
         drawCmdListCache_->clear();
@@ -126,6 +137,7 @@ void RSCanvasModifiersDrawable::CreateProducerSurface(
     auto producerSurface = std::make_shared<RSSurfaceOhosVulkan>(surface);
     producerSurface->SetRenderContext(canvasModifiersContext->renderContext_);
     producerSurface->SetTimeOut(2); // Timeout 2ms
+    producerSurface->SetBufferFlushedByServer(true);
     producerSurface_ = producerSurface;
     drawCmdListCache_ = std::make_unique<std::vector<Drawing::DrawCmdListPtr>>();
 
@@ -221,6 +233,10 @@ void RSCanvasModifiersDrawable::Draw(bool forceFlushBuffer)
 
     if (!bufferRequested_ && !RequestBufferAndDrawHistory(width_, height_, false)) {
         return;
+    }
+    if (snapshotImage_ != nullptr) {
+        drawingSurface_->GetCanvas()->DrawImage(*snapshotImage_, 0, 0, Drawing::SamplingOptions());
+        snapshotImage_ = nullptr;
     }
     for (auto& cmdList : *drawCmdListCache_) {
         cmdList->FlushImageCache();
@@ -411,16 +427,18 @@ bool RSCanvasModifiersDrawable::GetBitmap(
 std::shared_ptr<Drawing::Image> RSCanvasModifiersDrawable::GetImage(
     const Drawing::BitmapFormat& bitmapFormat, std::shared_ptr<RSCanvasModifiersContext> canvasModifiersContext)
 {
-    if (drawingSurface_ == nullptr) {
-        RS_LOGE("RSCanvasModifiersDrawable::GetImage: Null surface, nodeId=%{public}" PRIu64, nodeId_);
-        return nullptr;
-    }
     auto gpuContext = canvasModifiersContext->gpuContext_;
     if (gpuContext == nullptr) {
         RS_LOGE("RSCanvasModifiersDrawable::GetImage: Null GPU context, nodeId=%{public}" PRIu64, nodeId_);
         return nullptr;
     }
-
+    if (snapshotImage_ != nullptr) {
+        return snapshotImage_;
+    }
+    if (drawingSurface_ == nullptr) {
+        RS_LOGE("RSCanvasModifiersDrawable::GetImage: Null surface, nodeId=%{public}" PRIu64, nodeId_);
+        return nullptr;
+    }
     auto image = std::make_shared<Drawing::Image>();
     if (!image->BuildFromTexture(*gpuContext, drawingSurface_->GetBackendTexture().GetTextureInfo(),
         Drawing::TextureOrigin::TOP_LEFT, bitmapFormat, nullptr)) {
@@ -773,6 +791,61 @@ std::unique_ptr<RSCommand> RSCanvasModifiersDraw::SyncAndWait()
         needForceSubmit_ = false;
     }
     return command;
+}
+
+std::shared_ptr<RSCanvasModifiersDrawable> RSCanvasModifiersDraw::DetachDrawable(NodeId nodeId)
+{
+    auto it = drawableMap_.find(nodeId);
+    if (it == drawableMap_.end()) {
+        RS_LOGE("RSCanvasModifiersDraw::DetachDrawable, node not found, nodeId=%{public}" PRIu64, nodeId);
+        return nullptr;
+    }
+    // Move the whole drawable out of the map: the producer surface travels with it.
+    auto drawable = std::make_shared<RSCanvasModifiersDrawable>(std::move(it->second));
+    drawableMap_.erase(it);
+    if (drawable->hasDrawn_ && drawable->producerSurface_ != nullptr && drawable->width_ > 0 && drawable->height_ > 0) {
+        if (drawable->bufferDirty_ && canvasModifiersContext_->gpuContext_ != nullptr) {
+            canvasModifiersContext_->gpuContext_->Submit();
+        }
+        auto bitmapFormat = Drawing::BitmapFormat { Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_PREMUL };
+        drawable->snapshotImage_ = drawable->GetImage(bitmapFormat, canvasModifiersContext_);
+    }
+    if (drawable->bufferDirty_) {
+        std::static_pointer_cast<RSSurfaceOhosVulkan>(drawable->producerSurface_)->CancelBufferForCurrentFrame();
+    }
+    drawable->drawingSurface_ = nullptr;
+    drawable->bufferRequested_ = false;
+    drawable->bufferDirty_ = false;
+    drawable->lastBufferExpiredTime_ = 0;
+    lastGpuContextActiveTime_ = static_cast<int64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+            .count());
+    return drawable;
+}
+
+void RSCanvasModifiersDraw::AttachDrawable(NodeId nodeId, std::shared_ptr<RSCanvasModifiersDrawable> drawable)
+{
+    if (drawable == nullptr || drawable->producerSurface_ == nullptr) {
+        RS_LOGE("RSCanvasModifiersDraw::AttachDrawable, invalid drawable, nodeId=%{public}" PRIu64, nodeId);
+        return;
+    }
+    if (canvasModifiersContext_->GetGpuContext() == nullptr) {
+        RS_LOGE("RSCanvasModifiersDraw::AttachDrawable, null gpuContext, nodeId=%{public}" PRIu64, nodeId);
+        return;
+    }
+    // Rebind the producer surface to this thread's render context so future frames are
+    // allocated from the target GPU context.
+    drawable->producerSurface_->SetRenderContext(canvasModifiersContext_->renderContext_);
+    drawableMap_[nodeId] = std::move(*drawable);
+    lastGpuContextActiveTime_ = static_cast<int64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+            .count());
+    // Only restart the clean task when the map transitions from empty to non-empty,
+    // same reason as OnNodeCreate.
+    if (drawableMap_.size() == 1) {
+        RemoveTask(CLEAN_FREE_BUFFERS_TASK_NAME);
+        CleanFreeBuffers(false);
+    }
 }
 
 void RSCanvasModifiersDraw::CleanFreeBuffers(bool immediately)

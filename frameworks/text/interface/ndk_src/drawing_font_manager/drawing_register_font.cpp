@@ -16,8 +16,10 @@
 #ifdef ENABLE_OHOS_ENHANCE
 #include <filesystem>
 #endif
+#include <cinttypes>
 #include <cstdlib>
 #include <fstream>
+#include <new>
 
 #include "drawing_register_font.h"
 #include "rosen_text/font_collection.h"
@@ -27,6 +29,7 @@
 #include "text/typeface.h"
 #include "utils/log.h"
 #include "utils/text_histogram.h"
+#include "utils/text_log.h"
 
 using namespace OHOS::Rosen;
 
@@ -60,6 +63,42 @@ inline T1* ConvertToOriginalText(T2* ptr)
     return reinterpret_cast<T1*>(ptr);
 }
 
+namespace {
+// Upper bound for a single font file; anything larger is treated as a malformed file.
+constexpr std::streamsize MAX_FONT_FILE_SIZE = 256 * 1024 * 1024;
+} // namespace
+
+static uint32_t ReadFontFileData(std::ifstream& ifs, std::streamsize size, std::unique_ptr<char[]>& buffer)
+{
+    // Validate the requested size before allocating the buffer.
+    if (size <= 0) {
+        TEXT_LOGE("Invalid font file size %{public}" PRId64, static_cast<int64_t>(size));
+        ifs.close();
+        return ERROR_BUFFER_SIZE_ZERO;
+    }
+    if (size > MAX_FONT_FILE_SIZE) {
+        ifs.close();
+        return ERROR_GET_SIZE_FAILED;
+    }
+    ifs.seekg(ifs.beg);
+    if (!ifs.good()) {
+        ifs.close();
+        return ERROR_SEEK_FAILED;
+    }
+    buffer.reset(new (std::nothrow) char[size]);
+    if (buffer == nullptr) {
+        ifs.close();
+        return ERROR_READ_FILE_FAILED;
+    }
+    ifs.read(buffer.get(), size);
+    if (!ifs.good()) {
+        ifs.close();
+        return ERROR_READ_FILE_FAILED;
+    }
+    ifs.close();
+    return 0;
+}
+
 uint32_t LoadFontDataFromFile(const std::string& path, std::unique_ptr<char[]>& buffer, std::streamsize& size)
 {
 #ifdef ENABLE_OHOS_ENHANCE
@@ -89,23 +128,9 @@ uint32_t LoadFontDataFromFile(const std::string& path, std::unique_ptr<char[]>& 
         ifs.close();
         return ERROR_GET_SIZE_FAILED;
     }
-    if (size <= 0) {
-        ifs.close();
-        return ERROR_BUFFER_SIZE_ZERO;
-    }
-    ifs.seekg(ifs.beg);
-    if (!ifs.good()) {
-        ifs.close();
-        return ERROR_SEEK_FAILED;
-    }
-    buffer = std::make_unique<char[]>(size);
-    ifs.read(buffer.get(), size);
-    if (!ifs.good()) {
-        ifs.close();
-        return ERROR_READ_FILE_FAILED;
-    }
-    ifs.close();
-    return 0;
+    // ReadFontFileData validates the size right before it allocates the buffer, so the check is kept
+    // there only.
+    return ReadFontFileData(ifs, size, buffer);
 }
 
 static uint32_t LoadFromFontCollectionByIndex(OH_Drawing_FontCollection* fontCollection,

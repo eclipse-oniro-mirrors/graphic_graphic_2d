@@ -22,14 +22,15 @@ ohos_unittest("RSRenderServiceClientPropertyTest") {
 
   sources = [
     "rs_ui_filter_base_test.cpp",
+    "rs_ui_filter_para_base_test.cpp",
     "rs_ui_filter_to_para_test.cpp",
+    "rs_ui_mask_base_test.cpp",
     "rs_ui_mask_to_para_test.cpp",
     "rs_ui_shader_base_test.cpp"
   ]
 
   include_dirs = [
     "//foundation/graphic/graphic_2d/rosen/test/include",
-    "//foundation/graphic/graphic_2d/utils/log",
   ]
 
   configs = [
@@ -63,11 +64,14 @@ ohos_unittest("RSRenderServiceClientPropertyTest") {
 ###############################################################################
 config("property_test") {
   visibility = [ ":*" ]
-  include_dirs =
-      [ "//foundation/graphic/graphic_2d/rosen/modules/render_service_client" ]
+  include_dirs = [
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_client"
+  ]
 }
 
 group("unittest") {
   testonly = true
-  deps = [ ":RSRenderServiceClientPropertyTest" ]
+  deps = [
+    ":RSRenderServiceClientPropertyTest",
+  ]
 }

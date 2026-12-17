@@ -276,6 +276,25 @@ void RSPaintFilterCanvasBase::DrawPath(const Path& path)
 #endif
 }
 
+// DrawParticle is not overridden by Drawing::Canvas subclasses that wrap a real backend (the wrapper's
+// own impl_ is a BackendNoPixels shell), so it must be forwarded explicitly to canvas_ just like the
+// geometric Draw* methods. Otherwise the call lands on BackendBase::DrawParticle (a no-op) and the
+// particle effect is silently dropped.
+void RSPaintFilterCanvasBase::DrawParticle(std::shared_ptr<ParticleEffect> particle)
+{
+#ifdef SKP_RECORDING_ENABLED
+    for (auto iter = pCanvasList_.begin(); iter != pCanvasList_.end(); ++iter) {
+        if ((*iter) != nullptr && OnFilter()) {
+            (*iter)->DrawParticle(particle);
+        }
+    }
+#else
+    if (canvas_ != nullptr && OnFilter()) {
+        canvas_->DrawParticle(particle);
+    }
+#endif
+}
+
 void RSPaintFilterCanvasBase::DrawPathWithStencil(const Drawing::Path& path, uint32_t stencilVal)
 {
 #ifdef SKP_RECORDING_ENABLED
@@ -1171,6 +1190,9 @@ void RSPaintFilterCanvas::ConvertToType(
         ROSEN_LOGD("RSPaintFilterCanvas::ConvertToType surface_ or canvas_ is nullptr or colorType correct");
         return;
     }
+    if (skipColorSpaceConversion_) {
+        colorSpace = nullptr;
+    }
 
     Drawing::ImageInfo info = { canvas_->GetWidth(), canvas_->GetHeight(), colorType, alphaType, colorSpace };
     auto newSurface = surface_->MakeSurface(info);
@@ -1416,6 +1438,11 @@ void RSPaintFilterCanvas::SetBlender(std::shared_ptr<Drawing::Blender> blender)
     envStack_.top().blender_ = blender;
 }
 
+std::shared_ptr<Drawing::Blender> RSPaintFilterCanvas::GetBlender() const
+{
+    return envStack_.empty() ? nullptr : envStack_.top().blender_;
+}
+
 int RSPaintFilterCanvas::SaveEnv()
 {
     // make a copy of top of stack
@@ -1486,6 +1513,14 @@ Drawing::ColorQuad RSPaintFilterCanvas::GetColorPicked(ColorPlaceholder placehol
     auto fraction = static_cast<float>(envStack_.top().fractionColor_ & 0x000000FF) / 255.f;
     auto colorPair = RSColorPickerUtils::GetColorForPlaceholder(placeholder);
     return RSColorPickerUtils::InterpolateColor(colorPair.first, colorPair.second, fraction);
+}
+
+float RSPaintFilterCanvas::GetColorPickedFraction() const
+{
+    if (envStack_.empty()) {
+        return -1.0f;
+    }
+    return static_cast<float>(envStack_.top().fractionColor_ & 0x000000FF) / 255.f;
 }
 
 RSPaintFilterCanvas::SaveStatus RSPaintFilterCanvas::SaveAllStatus(SaveType type)
@@ -1560,6 +1595,7 @@ void RSPaintFilterCanvas::CopyHDRConfiguration(const RSPaintFilterCanvas& other)
     brightnessRatio_ = other.brightnessRatio_;
     screenId_ = other.screenId_;
     targetColorGamut_ = other.targetColorGamut_;
+    skipColorSpaceConversion_ = other.skipColorSpaceConversion_;
     isHdrOn_ = other.isHdrOn_;
     hdrProperties_ = other.hdrProperties_;
     isReplacable_ = other.isReplacable_;
@@ -1676,7 +1712,6 @@ std::optional<Drawing::Rect> RSPaintFilterCanvas::GetLocalClipBounds(const Drawi
     inverse.MapRect(dst, bounds);
     return dst;
 }
-
 
 void RSPaintFilterCanvas::SetEffectData(const std::shared_ptr<RSPaintFilterCanvas::CachedEffectData>& effectData)
 {

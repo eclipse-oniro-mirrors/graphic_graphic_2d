@@ -179,6 +179,11 @@ bool RSSystemProperties::GetVirtualExpandScreenSkipEnabled()
     return false;
 }
 
+bool RSSystemProperties::GetHeteroProjectionScreenSkipEnabled()
+{
+    return false;
+}
+
 bool RSSystemProperties::GetOcclusionEnabled()
 {
     return {};
@@ -549,6 +554,11 @@ bool RSSystemProperties::GetPixelmapDfxEnabled()
     return false;
 }
 
+bool RSSystemProperties::GetColorPickerDumpEnabled()
+{
+    return false;
+}
+
 SubTreePrepareCheckType RSSystemProperties::GetSubTreePrepareCheckType()
 {
     return SubTreePrepareCheckType::ENABLED;
@@ -837,6 +847,11 @@ bool RSSystemProperties::GetUnmarshalParallelEnabled()
 uint32_t RSSystemProperties::GetUnmarshalParallelMinDataSize()
 {
     return 0;
+}
+
+bool RSSystemProperties::GetCommandLengthPrefixEnabled()
+{
+    return false;
 }
 
 bool RSSystemProperties::GetSceneBoardIsPcMode()

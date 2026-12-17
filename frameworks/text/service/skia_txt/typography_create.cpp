@@ -14,6 +14,7 @@
  */
 
 #include "typography_create.h"
+#include "utils/text_log.h"
 #include "utils/text_trace.h"
 
 #include "convert.h"
@@ -33,6 +34,10 @@ namespace AdapterTxt {
 TypographyCreate::TypographyCreate(const TypographyStyle& style,
     std::shared_ptr<OHOS::Rosen::FontCollection> collection)
 {
+    if (collection == nullptr) {
+        TEXT_LOGE("font collection is null");
+        return;
+    }
     auto paragraphStyle = Convert(style);
     auto txtFontCollection = Convert(collection)->Get();
     builder_ = SPText::ParagraphBuilder::Create(paragraphStyle, txtFontCollection);
@@ -41,18 +46,30 @@ TypographyCreate::TypographyCreate(const TypographyStyle& style,
 void TypographyCreate::PushStyle(const TextStyle& style)
 {
     TEXT_TRACE_FUNC();
+    if (builder_ == nullptr) {
+        TEXT_LOGE("paragraph builder is null");
+        return;
+    }
     auto txtTextStyle = Convert(style);
     builder_->PushStyle(txtTextStyle);
 }
 
 void TypographyCreate::PopStyle()
 {
+    if (builder_ == nullptr) {
+        TEXT_LOGE("paragraph builder is null");
+        return;
+    }
     builder_->Pop();
 }
 
 void TypographyCreate::AppendText(const std::u16string& text)
 {
     TEXT_TRACE_FUNC();
+    if (builder_ == nullptr) {
+        TEXT_LOGE("paragraph builder is null");
+        return;
+    }
     builder_->AddText(text);
 }
 
@@ -77,6 +94,10 @@ void TypographyCreate::AppendSymbol(const uint32_t& symbolId)
     if (symbolId <= 0xFFFF) {
         return;
     }
+    if (builder_ == nullptr) {
+        TEXT_LOGE("paragraph builder is null");
+        return;
+    }
     std::vector<uint32_t> symbolUnicode = {symbolId};
     std::vector<uint16_t> symbolUnicode16 = SymbolToUTF16(symbolUnicode);
     std::u16string text;
@@ -86,6 +107,10 @@ void TypographyCreate::AppendSymbol(const uint32_t& symbolId)
 
 void TypographyCreate::AppendPlaceholder(const PlaceholderSpan& span)
 {
+    if (builder_ == nullptr) {
+        TEXT_LOGE("paragraph builder is null");
+        return;
+    }
     auto txtPlaceholderRun = Convert(span);
     builder_->AddPlaceholder(txtPlaceholderRun);
 }
@@ -93,6 +118,10 @@ void TypographyCreate::AppendPlaceholder(const PlaceholderSpan& span)
 std::unique_ptr<OHOS::Rosen::Typography> TypographyCreate::CreateTypography()
 {
     TEXT_TRACE_FUNC();
+    if (builder_ == nullptr) {
+        TEXT_LOGE("paragraph builder is null");
+        return nullptr;
+    }
     auto paragraph = builder_->Build();
     return std::make_unique<Typography>(std::move(paragraph));
 }
@@ -100,6 +129,10 @@ std::unique_ptr<OHOS::Rosen::Typography> TypographyCreate::CreateTypography()
 std::unique_ptr<OHOS::Rosen::LineTypography> TypographyCreate::CreateLineTypography()
 {
     TEXT_TRACE_FUNC();
+    if (builder_ == nullptr) {
+        TEXT_LOGE("paragraph builder is null");
+        return nullptr;
+    }
     auto lineFetcher = builder_->BuildLineFetcher();
     if (lineFetcher == nullptr) {
         return nullptr;

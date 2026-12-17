@@ -28,7 +28,7 @@ RSInterfaces* g_rsInterfaces = nullptr;
 namespace {
 const uint8_t DO_SET_OVERLAY_DISPLAY_MODE = 0;
 const uint8_t DO_SEND_VIDEO_RATE_INFO = 1;
-const uint8_t TARGET_SIZE = 1;
+const uint8_t TARGET_SIZE = 2;
 
 void DoSetOverlayDisplayMode(FuzzedDataProvider& fdp)
 {

@@ -190,23 +190,43 @@ HWTEST_F(RSServiceClientTest, GetTotalAppMemSize001, TestSize.Level1)
 }
 
 /**
- * @tc.name: CreatePixelMapFromSurfaceId Test
- * @tc.desc: CreatePixelMapFromSurfaceId Test
+ * @tc.name: CreatePixelMapFromSurfaceBuffer001
+ * @tc.desc: CreatePixelMapFromSurfaceBuffer returns nullptr for a null buffer without calling RS
  * @tc.type:FUNC
- * @tc.require: issuesI9K7SJ
+ * @tc.require:
  */
-HWTEST_F(RSServiceClientTest, CreatePixelMapFromSurfaceId001, TestSize.Level1)
+HWTEST_F(RSServiceClientTest, CreatePixelMapFromSurfaceBuffer001, TestSize.Level1)
 {
     ASSERT_NE(rsClient, nullptr);
-    auto csurface = IConsumerSurface::Create();
-    ASSERT_NE(csurface, nullptr);
-    auto producer = csurface->GetProducer();
-    auto psurface = Surface::CreateSurfaceAsProducer(producer);
-    ASSERT_NE(psurface, nullptr);
-    SurfaceUtils::GetInstance()->Add(psurface->GetUniqueId(), psurface);
     Rect srcRect = {0, 0, 100, 100};
-    rsClient->CreatePixelMapFromSurfaceId(psurface->GetUniqueId(), srcRect, false);
-    rsClient->CreatePixelMapFromSurfaceId(psurface->GetUniqueId(), srcRect, true);
+    EXPECT_EQ(rsClient->CreatePixelMapFromSurfaceBuffer(nullptr, srcRect, GRAPHIC_ROTATE_NONE, false), nullptr);
+    EXPECT_EQ(rsClient->CreatePixelMapFromSurfaceBuffer(nullptr, srcRect, GRAPHIC_ROTATE_90, true), nullptr);
+}
+
+/**
+ * @tc.name: CreatePixelMapFromSurfaceBuffer002
+ * @tc.desc: CreatePixelMapFromSurfaceBuffer sends an allocated buffer to RS
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceClientTest, CreatePixelMapFromSurfaceBuffer002, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig requestConfig = {
+        .width = 100,
+        .height = 100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+    };
+    ASSERT_EQ(buffer->Alloc(requestConfig), GSERROR_OK);
+    Rect srcRect = {0, 0, 100, 100};
+    // The result depends on whether RS runs in the test environment; this only checks the call is safe.
+    rsClient->CreatePixelMapFromSurfaceBuffer(buffer, srcRect, GRAPHIC_ROTATE_NONE, false);
+    rsClient->CreatePixelMapFromSurfaceBuffer(buffer, srcRect, GRAPHIC_ROTATE_90, true);
 }
 
 /**
@@ -1641,6 +1661,36 @@ HWTEST_F(RSServiceClientTest, SetApsConfigParams_Success, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetUifirstScale001
+ * @tc.desc: Test SetUifirstScale with valid scaleFactor
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceClientTest, SetUifirstScale001, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    float scaleFactor = 0.5f;
+    // not rss calling so return false
+    EXPECT_FALSE(rsClient->SetUifirstScale(scaleFactor));
+    scaleFactor = 1.0f;
+    EXPECT_FALSE(rsClient->SetUifirstScale(scaleFactor));
+}
+ 
+/**
+ * @tc.name: SetUifirstScale002
+ * @tc.desc: Test SetUifirstScale with null connection
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceClientTest, SetUifirstScale002, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    RSRenderServiceConnectHub::Destroy();
+    EXPECT_FALSE(rsClient->SetUifirstScale(0.5f));
+    RSRenderServiceConnectHub::Init();
+}
+
+/**
  * @tc.name: CreateVirtualScreenWithOption001
  * @tc.desc: Test CreateVirtualScreen with RSVirtualScreenOption returns SUCCESS when service is connected
  * @tc.type: FUNC
@@ -1707,6 +1757,30 @@ HWTEST_F(RSServiceClientTest, CreateVirtualScreenWithInvalidSize001, TestSize.Le
     int32_t errorCode = -1;
     ScreenId virtualScreenId = rsClient->CreateVirtualScreen(option, errorCode);
     EXPECT_EQ(virtualScreenId, INVALID_SCREEN_ID);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_NullClientToService
+ * @tc.desc: Test ReleaseGpuMemory when RSConnectHub has no clientToService connection
+ * @tc.type: FUNC
+ * @tc.require: issue#IBZ6NM
+ */
+HWTEST_F(RSServiceClientTest, ReleaseGpuMemory_NullClientToService, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1001, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_UnsupportedType
+ * @tc.desc: Test ReleaseGpuMemory with GpuMemoryType::MAX (unsupported type)
+ * @tc.type: FUNC
+ * @tc.require: issue#IBZ6NM
+ */
+HWTEST_F(RSServiceClientTest, ReleaseGpuMemory_UnsupportedType, TestSize.Level1)
+{
+    ASSERT_NE(rsClient, nullptr);
+    EXPECT_NO_FATAL_FAILURE(rsClient->ReleaseGpuMemory(1002, GpuMemoryType::MAX));
 }
 } // namespace Rosen
 } // namespace OHOS

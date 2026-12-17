@@ -13,8 +13,10 @@
  * limitations under the License.
  */
 
+#include <atomic>
 #include <memory>
 #include <unordered_set>
+#include <utility>
 
 #include <iremote_stub.h>
 #include "gtest/gtest.h"
@@ -29,13 +31,18 @@
 
 #include "common/rs_special_layer_manager.h"
 #include "consumer_surface.h"
+#include "display_engine/rs_luminance_control.h"
 #include "feature/capture/rs_surface_capture_task_parallel.h"
+#include "feature/hyper_graphic_manager/hgm_render_context.h"
+#include "ipc_callbacks/brightness_info_change_callback_stub.h"
 #include "ipc_callbacks/rs_frame_stability_callback_stub.h"
 #include "ipc_callbacks/rs_surface_occlusion_change_callback_stub.h"
 #include "pipeline/main_thread/rs_main_thread.h"
+#include "pipeline/mock/mock_rs_luminance_control.h"
 #include "pipeline/rs_surface_render_node.h"
 #include "rs_render_pipeline_agent.h"
 #include "rs_render_pipeline.h"
+#include "screen_manager/screen_types.h"
 #include "surface_utils.h"
 #include "transaction/rs_client_to_render_connection.h"
 #include "transaction/rs_frame_stability_types.h"
@@ -347,7 +354,7 @@ HWTEST_F(RSRenderPipelineAgentTest, GetScreenHdrStatusTest002, TestSize.Level1)
 
 /**
  * @tc.name: GetMaxGpuBufferSize_NullPipeline
- * @tc.desc: Verify GetMaxGpuBufferSize returns ERR_INVALID_VALUE when pipeline is null
+ * @tc.desc: Verify GetMaxGpuBufferSize returns INVALID_ARGUMENTS when pipeline is null
  * @tc.type: FUNC
  */
 HWTEST_F(RSRenderPipelineAgentTest, GetMaxGpuBufferSize_NullPipeline, TestSize.Level1)
@@ -359,7 +366,7 @@ HWTEST_F(RSRenderPipelineAgentTest, GetMaxGpuBufferSize_NullPipeline, TestSize.L
     uint32_t maxWidth = 0;
     uint32_t maxHeight = 0;
     ErrCode ret = agent->GetMaxGpuBufferSize(maxWidth, maxHeight);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    EXPECT_EQ(ret, INVALID_ARGUMENTS);
 }
 
 /**
@@ -379,8 +386,65 @@ HWTEST_F(RSRenderPipelineAgentTest, SetApsConfigParams, TestSize.Level1)
         params["key" + std::to_string(i)] = "value" + std::to_string(i);
     }
 
-    EXPECT_EQ(agent->SetApsConfigParams(ApsEventType::HVE, params), 0);
-    EXPECT_EQ(agent->SetApsConfigParams(ApsEventType::SPLIT_LAYER, params), 0);
+    // null pipeline now returns INVALID_ARGUMENTS for all events
+    EXPECT_EQ(agent->SetApsConfigParams(ApsEventType::HVE, params),
+        static_cast<ErrCode>(StatusCode::INVALID_ARGUMENTS));
+    EXPECT_EQ(agent->SetApsConfigParams(ApsEventType::SPLIT_LAYER, params),
+        static_cast<ErrCode>(StatusCode::INVALID_ARGUMENTS));
+}
+
+/**
+ * @tc.name: SetApsConfigParamsFilterCacheFrame001
+ * @tc.desc: Verify SetApsConfigParams with FILTER_CACHE_FRAME event when pipeline is null or has no main thread
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineAgentTest, SetApsConfigParamsFilterCacheFrame001, TestSize.Level1)
+{
+    std::unordered_map<std::string, std::string> params = { { "BUNDLE_NAME", "com.test.demo" },
+        { "FRAME_RATE", "30" } };
+
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> nullAgent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+    ASSERT_NE(nullAgent, nullptr);
+    EXPECT_EQ(nullAgent->SetApsConfigParams(ApsEventType::FILTER_CACHE_FRAME, params),
+        static_cast<ErrCode>(StatusCode::INVALID_ARGUMENTS));
+
+    // pipeline without main thread should return ERR_OK and not crash
+    std::shared_ptr<RSRenderPipeline> renderPipeline = std::make_shared<RSRenderPipeline>();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+    std::unordered_map<std::string, std::string> emptyParams;
+    EXPECT_EQ(agent->SetApsConfigParams(ApsEventType::FILTER_CACHE_FRAME, emptyParams), ERR_OK);
+    EXPECT_EQ(agent->SetApsConfigParams(ApsEventType::FILTER_CACHE_FRAME, params), ERR_OK);
+    // event that is neither HVE, SPLIT_LAYER nor FILTER_CACHE_FRAME falls through to the common ERR_OK return
+    EXPECT_EQ(agent->SetApsConfigParams(ApsEventType::SWIPER_BOOST_OFF, params), ERR_OK);
+}
+
+/**
+ * @tc.name: SetApsConfigParamsFilterCacheFrame002
+ * @tc.desc: Verify SetApsConfigParams with FILTER_CACHE_FRAME event dispatches to real main thread
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineAgentTest, SetApsConfigParamsFilterCacheFrame002, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = std::make_shared<RSRenderPipeline>();
+    ASSERT_NE(renderPipeline->mainThread_, nullptr);
+    renderPipeline->mainThread_ = RSMainThread::Instance();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    std::unordered_map<std::string, std::string> params = { { "BUNDLE_NAME", "com.test.demo" },
+        { "FRAME_RATE", "30" } };
+    EXPECT_EQ(agent->SetApsConfigParams(ApsEventType::FILTER_CACHE_FRAME, params), ERR_OK);
+
+    // param without dot separator should also be handled
+    std::unordered_map<std::string, std::string> noDotParams = { { "BUNDLE_NAME", "nodotparam" },
+        { "FRAME_RATE", "60" } };
+    EXPECT_EQ(agent->SetApsConfigParams(ApsEventType::FILTER_CACHE_FRAME, noDotParams), ERR_OK);
+
+    renderPipeline->mainThread_ = nullptr;
 }
 
 /**
@@ -1972,6 +2036,70 @@ HWTEST_F(RSRenderPipelineAgentTest, SetBrightnessInfoChangeCallback001, TestSize
 }
 
 /**
+ * @tc.name: OnScreenBacklightChanged_NotifyBrightnessInfo001
+ * @tc.desc: Verify a pure backlight change notifies the registered brightnessInfo change callback once,
+ *     and dedupes when the info is unchanged.
+ * @tc.type: FUNC
+ * @tc.require: issue27130
+ */
+HWTEST_F(RSRenderPipelineAgentTest, OnScreenBacklightChanged_NotifyBrightnessInfo001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    constexpr ScreenId screenId = 0;
+    constexpr uint32_t brightnessLevel = 100;
+    constexpr pid_t callbackPid = 1001;
+
+    class TestBrightnessInfoChangeCallback : public RSBrightnessInfoChangeCallbackStub {
+    public:
+        void OnBrightnessInfoChange(ScreenId screenId, const BrightnessInfo& brightnessInfo) override
+        {
+            callbackCount_++;
+            notifiedScreenId_ = screenId;
+            notifiedInfo_ = brightnessInfo;
+        }
+
+        std::atomic<uint32_t> callbackCount_ = 0;
+        ScreenId notifiedScreenId_ = INVALID_SCREEN_ID;
+        BrightnessInfo notifiedInfo_;
+    };
+
+    BrightnessInfo expectedInfo;
+    expectedInfo.currentHeadroom = 2.0f;
+    Mock::RSLuminanceControlInterfaceMock mockInterface;
+    mockInterface.isHdrOn_ = false;
+    EXPECT_CALL(mockInterface, SetSdrLuminance(_)).Times(AtLeast(1));
+    EXPECT_CALL(mockInterface, IsBrightnessInfoChanged(screenId)).WillOnce(Return(true)).WillOnce(Return(false));
+    EXPECT_CALL(mockInterface, GetBrightnessInfo(screenId)).WillOnce(Return(expectedInfo));
+
+    sptr<TestBrightnessInfoChangeCallback> callback = new TestBrightnessInfoChangeCallback();
+    mainThread->GetContext().SetBrightnessInfoChangeCallback(callbackPid, callback);
+    auto savedInterface = std::exchange(RSLuminanceControl::Get().rSLuminanceControlInterface_, &mockInterface);
+    // Restore the luminance interface and unregister the callback when this guard goes out of scope
+    std::shared_ptr<void> cleanUpGuard(nullptr, [mainThread, savedInterface](void*) {
+        RSLuminanceControl::Get().rSLuminanceControlInterface_ = savedInterface;
+        mainThread->GetContext().SetBrightnessInfoChangeCallback(callbackPid, nullptr);
+    });
+
+    auto pipeline = std::make_shared<RSRenderPipeline>();
+    pipeline->mainThread_ = mainThread;
+    pipeline->composerClientManager_ = std::make_shared<RSComposerClientManager>();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(pipeline);
+
+    // case 1: pure SDR backlight change notifies the registered callback once
+    agent->OnScreenBacklightChanged(RsScreenBrightnessData(screenId, brightnessLevel));
+    ASSERT_TRUE(mainThread->PostSyncTask([]() {}));
+    EXPECT_EQ(callback->callbackCount_.load(), 1u);
+    EXPECT_EQ(callback->notifiedScreenId_, screenId);
+    EXPECT_EQ(callback->notifiedInfo_, expectedInfo);
+
+    // case 2: unchanged brightness info is deduped, callback is not notified again
+    agent->OnScreenBacklightChanged(RsScreenBrightnessData(screenId, brightnessLevel));
+    ASSERT_TRUE(mainThread->PostSyncTask([]() {}));
+    EXPECT_EQ(callback->callbackCount_.load(), 1u);
+}
+
+/**
  * @tc.name: RegisterOcclusionChangeCallback001
  * @tc.desc: Verify RegisterOcclusionChangeCallback when pipeline is null
  * @tc.type: FUNC
@@ -2787,5 +2915,99 @@ HWTEST_F(RSRenderPipelineAgentTest, RegisterSurfaceOcclusionChangeCallback004, T
     mainThread_->ClearSurfaceOcclusionChangeCallback(otherPid);
     EXPECT_EQ(mainThread_->surfaceOcclusionListeners_.size(), 0);
     EXPECT_TRUE(mainThread_->surfaceOcclusionListenerCount_.empty());
+}
+
+/**
+ * @tc.name: SetApsConfigParams_LTPO_InvalidEnum
+ * @tc.desc: Test SetApsConfigParams covers: (1) ApsEventType::SELF_DRAWING_LTPO; (2) invalid enum value
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineAgentTest, SetApsConfigParams_LTPO_InvalidEnum, TestSize.Level1)
+{
+    auto renderPipeline = std::make_shared<RSRenderPipeline>();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    std::unordered_map<std::string, std::string> params = { { "key", "value" } };
+
+    // Branch 1: event == ApsEventType::SELF_DRAWING_LTPO, triggers SetAdapterLtpoConfig
+    renderPipeline->mainThread_ = mainThread_;
+    auto ret1 = agent->SetApsConfigParams(ApsEventType::SELF_DRAWING_LTPO, params);
+    EXPECT_EQ(ret1, ERR_OK);
+    usleep(DEFAULT_TIME);
+
+    // Branch 2: invalid enum value (100), falls through to return ERR_OK
+    auto ret2 = agent->SetApsConfigParams(static_cast<ApsEventType>(100), params);
+    EXPECT_EQ(ret2, ERR_OK);
+}
+ 
+/**
+ * @tc.name: SetUifirstScale_NullPipeline_ReturnInvalidValue
+ * @tc.desc: Verify SetUifirstScale returns ERR_INVALID_VALUE when pipeline is null.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_NullPipeline_ReturnInvalidValue, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+ 
+    constexpr float scaleFactor = 1.0f;
+    ErrCode ret = agent->SetUifirstScale(scaleFactor);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+ 
+/**
+ * @tc.name: SetUifirstScale_InvalidScaleFactor_ReturnInvalidValue
+ * @tc.desc: Verify SetUifirstScale returns ERR_INVALID_VALUE when scaleFactor is out of (0, 1] range.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_InvalidScaleFactor_ReturnInvalidValue, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = std::make_shared<RSRenderPipeline>();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+ 
+    constexpr float invalidScaleFactor = 1.5f;
+    ErrCode ret = agent->SetUifirstScale(invalidScaleFactor);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+ 
+/**
+ * @tc.name: SetUifirstScale_ZeroScaleFactor_ReturnInvalidValue
+ * @tc.desc: Verify SetUifirstScale returns ERR_INVALID_VALUE when scaleFactor is 0.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_ZeroScaleFactor_ReturnInvalidValue, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = std::make_shared<RSRenderPipeline>();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+ 
+    constexpr float scaleFactor = 0.0f;
+    ErrCode ret = agent->SetUifirstScale(scaleFactor);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+ 
+/**
+ * @tc.name: SetUifirstScale_ValidPipeline_ReturnOk
+ * @tc.desc: Verify SetUifirstScale returns ERR_OK when pipeline and mainThread exist.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_ValidPipeline_ReturnOk, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = std::make_shared<RSRenderPipeline>();
+    auto mainThread = RSMainThread::Instance();
+    auto runner = OHOS::AppExecFwk::EventRunner::Create(true);
+    mainThread->handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(runner);
+    mainThread->handler_->eventRunner_->Run();
+    renderPipeline->mainThread_ = mainThread;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+ 
+    constexpr float scaleFactor = 1.0f;
+    ErrCode ret = agent->SetUifirstScale(scaleFactor);
+    EXPECT_EQ(ret, ERR_OK);
 }
 } // namespace OHOS::Rosen

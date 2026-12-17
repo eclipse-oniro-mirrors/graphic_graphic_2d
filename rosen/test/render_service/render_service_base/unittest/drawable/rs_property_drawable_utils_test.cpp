@@ -15,16 +15,19 @@
 
 #include <gtest/gtest.h>
 
+#include "drawable/rs_blender_drawable_utils.h"
 #include "drawable/rs_property_drawable_utils.h"
 #include "drawable/rs_effect_drawable_utils.h"
 #include "drawable/rs_render_node_drawable_adapter.h"
 #include "draw/surface.h"
+#include "effect/color_matrix.h"
 #include "effect/rs_render_filter_base.h"
 #include "effect/rs_render_shader_base.h"
 #include "effect/rs_render_shape_base.h"
 #include "ge_visual_effect_container.h"
 #include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_depth_render_node.h"
+#include "pipeline/rs_paint_filter_canvas.h"
 #include "pipeline/rs_surface_render_node.h"
 #include "property/rs_properties.h"
 #include "property/rs_properties_painter.h"
@@ -112,11 +115,69 @@ HWTEST_F(RSPropertyDrawableUtilsTest, RRect2DrawingRRectAndCreateShadowPathTest0
     EXPECT_NE(rsPath, nullptr);
     std::shared_ptr<RSPath> clipBounds = std::make_shared<RSPath>();
     RRect rrect(RectT<float>(0.0f, 0.0f, 1.0f, 1.0f), 0.0f, 1.0f);
-    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, rrect);
+    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, nullptr, rrect);
     rsPath = nullptr;
-    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, rrect);
+    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, nullptr, rrect);
     clipBounds = nullptr;
-    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, rrect);
+    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, nullptr, rrect);
+}
+
+/**
+ * @tc.name: RRect2DrawingRRectAndCreateShadowPathTest002
+ * @tc.desc: CreateShadowPath with clipShape: shapeRrect wins over clipBounds/rrect
+ *           (shape priority: shadowPath > clipShape > clipBounds > RRect)
+ * @tc.type: FUNC
+ * @tc.require:issueI9SCBR
+ */
+HWTEST_F(RSPropertyDrawableUtilsTest, RRect2DrawingRRectAndCreateShadowPathTest002, testing::ext::TestSize.Level1)
+{
+    constexpr float shadowRectSize = 10.0f;
+    constexpr float clipBoundsLeft = 5.0f;
+    constexpr float clipBoundsTop = 5.0f;
+    constexpr float clipBoundsRight = 15.0f;
+    constexpr float clipBoundsBottom = 15.0f;
+    constexpr float shapeOffset = 10.0f;
+    constexpr float shapeSize = 20.0f;
+    constexpr float shapeRadiusX = 2.0f;
+    constexpr float shapeRadiusY = 3.0f;
+    constexpr float fallbackRRectSize = 30.0f;
+    constexpr float fallbackRRectRadius = 5.0f;
+
+    Drawing::Path shadowDrawingPath;
+    shadowDrawingPath.AddRect({ 0.0f, 0.0f, shadowRectSize, shadowRectSize });
+    std::shared_ptr<RSPath> shadowPath = RSPath::CreateRSPath(shadowDrawingPath);
+    EXPECT_NE(shadowPath, nullptr);
+
+    Drawing::Path clipBoundsDrawingPath;
+    clipBoundsDrawingPath.AddRect({ clipBoundsLeft, clipBoundsTop, clipBoundsRight, clipBoundsBottom });
+    std::shared_ptr<RSPath> clipBounds = RSPath::CreateRSPath(clipBoundsDrawingPath);
+    EXPECT_NE(clipBounds, nullptr);
+
+    // Elliptical clipShape (rx != ry): radii must be preserved instead of flattened to rx.
+    auto shapeRrect = std::make_shared<RRect>(
+        RectT<float>(shapeOffset, shapeOffset, shapeSize, shapeSize), shapeRadiusX, shapeRadiusY);
+    RRect fallbackRRect(RectT<float>(0.0f, 0.0f, fallbackRRectSize, fallbackRRectSize),
+        fallbackRRectRadius, fallbackRRectRadius);
+    Drawing::Path expectedShapePath;
+    expectedShapePath.AddRoundRect(RSPropertyDrawableUtils::RRect2DrawingRRect(*shapeRrect));
+
+    // 1. A valid shadowPath wins over shapeRrect/clipBounds/rrect.
+    Drawing::Path result = RSPropertyDrawableUtils::CreateShadowPath(
+        shadowPath, clipBounds, shapeRrect, fallbackRRect);
+    EXPECT_EQ(result.GetBounds(), shadowDrawingPath.GetBounds());
+
+    // 2. Without shadowPath, a non-null shapeRrect (elliptical) wins over clipBounds/rrect.
+    result = RSPropertyDrawableUtils::CreateShadowPath(nullptr, clipBounds, shapeRrect, fallbackRRect);
+    EXPECT_EQ(result.GetBounds(), expectedShapePath.GetBounds());
+    EXPECT_EQ(result.GetBounds(),
+        Drawing::Rect(shapeOffset, shapeOffset, shapeOffset + shapeSize, shapeOffset + shapeSize));
+
+    // 3. A shadowPath whose drawing path is invalid/empty falls through to shapeRrect.
+    std::shared_ptr<RSPath> emptyShadowPath = RSPath::CreateRSPath();
+    EXPECT_NE(emptyShadowPath, nullptr);
+    EXPECT_FALSE(emptyShadowPath->GetDrawingPath().IsValid());
+    result = RSPropertyDrawableUtils::CreateShadowPath(emptyShadowPath, clipBounds, shapeRrect, fallbackRRect);
+    EXPECT_EQ(result.GetBounds(), expectedShapePath.GetBounds());
 }
 
 /**
@@ -210,32 +271,6 @@ HWTEST_F(RSPropertyDrawableUtilsTest, DrawColorFilterTest009, testing::ext::Test
 }
 
 /**
- * @tc.name: DrawPixelStretchTest013
- * @tc.desc: DrawPixelStretch test
- * @tc.type: FUNC
- * @tc.require:issueI9SCBR
- */
-HWTEST_F(RSPropertyDrawableUtilsTest, DrawPixelStretchTest013, testing::ext::TestSize.Level1)
-{
-    std::shared_ptr<RSPropertyDrawableUtils> rsPropertyDrawableUtilsTest = std::make_shared<RSPropertyDrawableUtils>();
-    EXPECT_NE(rsPropertyDrawableUtilsTest, nullptr);
-    Drawing::Canvas canvasTest;
-    RSPaintFilterCanvas paintFilterCanvasTest(&canvasTest);
-    RectF boundsRect = RectF(0.0f, 0.0f, 1.0f, 1.0f);
-    std::optional<Vector4f> pixelStretch = std::nullopt;
-    rsPropertyDrawableUtilsTest->DrawPixelStretch(
-        &paintFilterCanvasTest, pixelStretch, boundsRect, true, Drawing::TileMode::CLAMP);
-    pixelStretch = 1.0f;
-    paintFilterCanvasTest.surface_ = nullptr;
-    rsPropertyDrawableUtilsTest->DrawPixelStretch(
-        &paintFilterCanvasTest, pixelStretch, boundsRect, true, Drawing::TileMode::CLAMP);
-    Drawing::Surface surface;
-    paintFilterCanvasTest.surface_ = &surface;
-    rsPropertyDrawableUtilsTest->DrawPixelStretch(
-        &paintFilterCanvasTest, pixelStretch, boundsRect, true, Drawing::TileMode::CLAMP);
-}
-
-/**
  * @tc.name: DrawShadowTestAndDrawUseEffectTest014
  * @tc.desc: DrawShadow and DrawUseEffect test
  * @tc.type: FUNC
@@ -280,21 +315,21 @@ HWTEST_F(RSPropertyDrawableUtilsTest, DrawShadowTestAndDrawUseEffectTest014, tes
  */
 HWTEST_F(RSPropertyDrawableUtilsTest, GetInvertedBackgroundColorTest015, testing::ext::TestSize.Level1)
 {
-    std::shared_ptr<RSPropertyDrawableUtils> rsPropertyDrawableUtilsTest1 = std::make_shared<RSPropertyDrawableUtils>();
-    EXPECT_NE(rsPropertyDrawableUtilsTest1, nullptr);
+    std::shared_ptr<RSBlenderDrawableUtils> rsBlenderDrawableUtilsTest1 = std::make_shared<RSBlenderDrawableUtils>();
+    EXPECT_NE(rsBlenderDrawableUtilsTest1, nullptr);
     Drawing::Canvas canvasTest1;
     RSPaintFilterCanvas paintFilterCanvasTest1(&canvasTest1);
     paintFilterCanvasTest1.envStack_.top().hasOffscreenLayer_ = false;
     std::shared_ptr<Drawing::Blender> blender = std::make_shared<Drawing::Blender>();
     EXPECT_NE(blender, nullptr);
 
-    rsPropertyDrawableUtilsTest1->BeginBlender(paintFilterCanvasTest1, blender, 0, true);
+    rsBlenderDrawableUtilsTest1->BeginBlender(paintFilterCanvasTest1, blender, 0, true);
     EXPECT_EQ(paintFilterCanvasTest1.alphaStack_.size(), 1);
-    rsPropertyDrawableUtilsTest1->BeginBlender(paintFilterCanvasTest1, blender, 1, true);
+    rsBlenderDrawableUtilsTest1->BeginBlender(paintFilterCanvasTest1, blender, 1, true);
     EXPECT_EQ(paintFilterCanvasTest1.alphaStack_.size(), 2);
-    rsPropertyDrawableUtilsTest1->BeginBlender(paintFilterCanvasTest1, blender, 2, true);
+    rsBlenderDrawableUtilsTest1->BeginBlender(paintFilterCanvasTest1, blender, 2, true);
     EXPECT_EQ(paintFilterCanvasTest1.alphaStack_.size(), 3);
-    rsPropertyDrawableUtilsTest1->BeginBlender(paintFilterCanvasTest1, blender, 3, true);
+    rsBlenderDrawableUtilsTest1->BeginBlender(paintFilterCanvasTest1, blender, 3, true);
     EXPECT_EQ(paintFilterCanvasTest1.alphaStack_.size(), 4);
 
     std::shared_ptr<RSPropertyDrawableUtils> rsPropertyDrawableUtilsTest2 = std::make_shared<RSPropertyDrawableUtils>();
@@ -322,16 +357,16 @@ HWTEST_F(RSPropertyDrawableUtilsTest, GetInvertedBackgroundColorTest015, testing
  */
 HWTEST_F(RSPropertyDrawableUtilsTest, IsDangerousBlendModeAndEndBlenderTest016, testing::ext::TestSize.Level1)
 {
-    std::shared_ptr<RSPropertyDrawableUtils> rsPropertyDrawableUtilsTest1 = std::make_shared<RSPropertyDrawableUtils>();
-    EXPECT_NE(rsPropertyDrawableUtilsTest1, nullptr);
-    EXPECT_EQ(rsPropertyDrawableUtilsTest1->IsDangerousBlendMode(1, 0), 0);
-    EXPECT_EQ(rsPropertyDrawableUtilsTest1->IsDangerousBlendMode(1, 1), 1);
-    EXPECT_EQ(rsPropertyDrawableUtilsTest1->IsDangerousBlendMode(1, 2), 1);
+    std::shared_ptr<RSBlenderDrawableUtils> rsBlenderDrawableUtilsTest1 = std::make_shared<RSBlenderDrawableUtils>();
+    EXPECT_NE(rsBlenderDrawableUtilsTest1, nullptr);
+    EXPECT_EQ(rsBlenderDrawableUtilsTest1->IsDangerousBlendMode(1, 0), 0);
+    EXPECT_EQ(rsBlenderDrawableUtilsTest1->IsDangerousBlendMode(1, 1), 1);
+    EXPECT_EQ(rsBlenderDrawableUtilsTest1->IsDangerousBlendMode(1, 2), 1);
 
     Drawing::Canvas canvasTest;
     RSPaintFilterCanvas paintFilterCanvasTest1(&canvasTest);
-    rsPropertyDrawableUtilsTest1->EndBlender(paintFilterCanvasTest1, 0);
-    rsPropertyDrawableUtilsTest1->EndBlender(paintFilterCanvasTest1, 1);
+    rsBlenderDrawableUtilsTest1->EndBlender(paintFilterCanvasTest1, 0);
+    rsBlenderDrawableUtilsTest1->EndBlender(paintFilterCanvasTest1, 1);
 }
 
 /**
@@ -617,20 +652,6 @@ HWTEST_F(RSPropertyDrawableUtilsTest, GetRectByStrategyTest001, testing::ext::Te
 }
 
 /**
- * @tc.name: MakeShadowBlenderTest001
- * @tc.desc: MakeShadowBlender Test
- * @tc.type: FUNC
- * @tc.require: issueICLU4I
- */
-HWTEST_F(RSPropertyDrawableUtilsTest, MakeShadowBlenderTest001, testing::ext::TestSize.Level1)
-{
-    std::shared_ptr<RSPropertyDrawableUtils> rsPropertyDrawableUtils = std::make_shared<RSPropertyDrawableUtils>();
-    EXPECT_NE(rsPropertyDrawableUtils, nullptr);
-    RSShadowBlenderPara shadowBlenderParams;
-    EXPECT_NE(rsPropertyDrawableUtils->MakeShadowBlender(shadowBlenderParams), nullptr);
-}
-
-/**
  * @tc.name: DrawForegroundFilterWithCustomRect001
  * @tc.desc: Test DrawForegroundFilter with custom draw rect
  * @tc.type: FUNC
@@ -696,16 +717,13 @@ HWTEST_F(RSPropertyDrawableUtilsTest, PickColorAndGpuScaleImageTest001, testing:
  */
 HWTEST_F(RSPropertyDrawableUtilsTest, MakeHdrDarkenBlenderTest001, testing::ext::TestSize.Level1)
 {
-    std::shared_ptr<RSPropertyDrawableUtils> rsPropertyDrawableUtils = std::make_shared<RSPropertyDrawableUtils>();
-    EXPECT_NE(rsPropertyDrawableUtils, nullptr);
+    std::shared_ptr<RSBlenderDrawableUtils> rsBlenderDrawableUtils = std::make_shared<RSBlenderDrawableUtils>();
+    EXPECT_NE(rsBlenderDrawableUtils, nullptr);
     RSHdrDarkenBlenderPara hdrDarkenBlenderParams1;
-    EXPECT_NE(rsPropertyDrawableUtils->MakeHdrDarkenBlender(hdrDarkenBlenderParams1), nullptr);
+    EXPECT_NE(rsBlenderDrawableUtils->MakeHdrDarkenBlender(hdrDarkenBlenderParams1), nullptr);
 
     RSHdrDarkenBlenderPara hdrDarkenBlenderParams2 = {1.0, {0.2, 0.3, 0.5}};
-    EXPECT_NE(rsPropertyDrawableUtils->MakeHdrDarkenBlender(hdrDarkenBlenderParams2), nullptr);
-
-    RSHdrDarkenBlenderPara hdrDarkenBlenderParams3 = {0.0};
-    EXPECT_EQ(rsPropertyDrawableUtils->MakeHdrDarkenBlender(hdrDarkenBlenderParams3), nullptr);
+    EXPECT_NE(rsBlenderDrawableUtils->MakeHdrDarkenBlender(hdrDarkenBlenderParams2), nullptr);
 }
 
 /**
@@ -717,19 +735,19 @@ HWTEST_F(RSPropertyDrawableUtilsTest, MakeHdrDarkenBlenderTest001, testing::ext:
  */
 HWTEST_F(RSPropertyDrawableUtilsTest, MakeColorfulBrightnessBlenderTest001, testing::ext::TestSize.Level1)
 {
-    std::shared_ptr<RSPropertyDrawableUtils> rsPropertyDrawableUtils = std::make_shared<RSPropertyDrawableUtils>();
-    ASSERT_NE(rsPropertyDrawableUtils, nullptr);
+    std::shared_ptr<RSBlenderDrawableUtils> rsBlenderDrawableUtils = std::make_shared<RSBlenderDrawableUtils>();
+    ASSERT_NE(rsBlenderDrawableUtils, nullptr);
 
     // default-constructed params (F2 builder-valid path)
     RSColorfulBrightnessBlenderPara params1;
-    auto blender1 = rsPropertyDrawableUtils->MakeColorfulBrightnessBlender(params1);
+    auto blender1 = rsBlenderDrawableUtils->MakeColorfulBrightnessBlender(params1);
     EXPECT_NE(blender1, nullptr);
 
     // fully-specified params (F2 builder-valid path, all uniforms set)
     Vector3f pos(0.6f, 0.7f, 0.8f);
     Vector3f neg(0.9f, 0.1f, 0.2f);
     RSColorfulBrightnessBlenderPara params2(1.0f, 0.5f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, pos, neg, 0.33f, 0.88f);
-    auto blender2 = rsPropertyDrawableUtils->MakeColorfulBrightnessBlender(params2);
+    auto blender2 = rsBlenderDrawableUtils->MakeColorfulBrightnessBlender(params2);
     EXPECT_NE(blender2, nullptr);
 }
 

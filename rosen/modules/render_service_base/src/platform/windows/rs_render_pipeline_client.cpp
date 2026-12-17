@@ -40,7 +40,9 @@ void RSRenderPipelineClient::ExecuteSynchronousTask(const std::shared_ptr<RSSync
 {
 }
 
-void RSRenderPipelineClient::RegisterApplicationAgent(uint32_t pid, sptr<IApplicationAgent> app) {}
+void RSRenderPipelineClient::RegisterApplicationAgent(uint32_t pid, sptr<IApplicationAgent> app)
+{
+}
 
 bool RSRenderPipelineClient::CreateDisplayNode(
     const RSDisplayNodeConfig& displayNodeConfig, NodeId nodeId, bool isSceneBoard)
@@ -131,22 +133,6 @@ void RSRenderPipelineClient::ClearSurfaceWatermarkForNodes(pid_t pid, const std:
 {
 }
 
-int32_t RSRenderPipelineClient::RegisterOcclusionChangeCallback(const OcclusionChangeCallback& callback)
-{
-    return {};
-}
-
-int32_t RSRenderPipelineClient::RegisterSurfaceOcclusionChangeCallback(
-    NodeId id, const SurfaceOcclusionChangeCallback& callback, std::vector<float>& partitionPoints)
-{
-    return {};
-}
-
-int32_t RSRenderPipelineClient::UnRegisterSurfaceOcclusionChangeCallback(NodeId id)
-{
-    return {};
-}
-
 void RSRenderPipelineClient::TriggerSurfaceCaptureCallback(NodeId id, const RSSurfaceCaptureConfig& captureConfig,
     std::shared_ptr<Media::PixelMap> pixelmap, CaptureError captureErrorCode,
     std::shared_ptr<Media::PixelMap> pixelmapHDR)
@@ -154,6 +140,10 @@ void RSRenderPipelineClient::TriggerSurfaceCaptureCallback(NodeId id, const RSSu
 }
 
 void RSRenderPipelineClient::TriggerOnFinish(const FinishCallbackRet& ret) const
+{
+}
+
+void RSRenderPipelineClient::ClearUifirstCache(NodeId id)
 {
 }
 
@@ -192,6 +182,10 @@ bool RSRenderPipelineClient::TakeSurfaceCaptureWithAllWindows(NodeId id,
     bool checkDrmAndSurfaceLock)
 {
     return true;
+}
+
+void RSRenderPipelineClient::SetRenderDelayedCleanupEnabled(bool enabled)
+{
 }
 
 bool RSRenderPipelineClient::FreezeScreen(NodeId id, bool isFreeze, bool needSync)
@@ -264,8 +258,20 @@ void RSRenderPipelineClient::SetWindowContainer(NodeId nodeId, bool value)
 {
 }
 
-void RSRenderPipelineClient::ClearUifirstCache(NodeId id)
+int32_t RSRenderPipelineClient::RegisterOcclusionChangeCallback(const OcclusionChangeCallback& callback)
 {
+    return {};
+}
+
+int32_t RSRenderPipelineClient::RegisterSurfaceOcclusionChangeCallback(
+    NodeId id, const SurfaceOcclusionChangeCallback& callback, std::vector<float>& partitionPoints)
+{
+    return {};
+}
+
+int32_t RSRenderPipelineClient::UnRegisterSurfaceOcclusionChangeCallback(NodeId id)
+{
+    return {};
 }
 
 int32_t RSRenderPipelineClient::SetLogicalCameraRotationCorrection(ScreenId id, ScreenRotation logicalCorrection)
@@ -358,7 +364,7 @@ bool RSRenderPipelineClient::UnRegisterSurfaceNodeBufferReleaseListener()
     return false;
 }
 
-bool RSRenderPipelineClient::CleanDelegateModeBufferCmd(NodeId id)
+bool RSRenderPipelineClient::CleanDelegateModeBufferCmd(NodeId nodeId)
 {
     return false;
 }

@@ -16,6 +16,7 @@
 #ifndef DEFAULT_SYMBOL_CONFIG_H
 #define DEFAULT_SYMBOL_CONFIG_H
 
+#include <mutex>
 #include <shared_mutex>
 #include <string>
 #include <unordered_map>
@@ -41,9 +42,8 @@ public:
 
     void Clear()
     {
-        hmSymbolConfig_.clear();
-        animationInfos_.clear();
-        isInit_ = false;
+        std::unique_lock<std::shared_mutex> lock(mutex_);
+        ClearUnlocked();
     }
 
 private:
@@ -52,6 +52,14 @@ private:
     DefaultSymbolConfig& operator=(const DefaultSymbolConfig&) = delete;
     DefaultSymbolConfig(DefaultSymbolConfig&&) = delete;
     DefaultSymbolConfig& operator=(DefaultSymbolConfig&&) = delete;
+
+    // Caller must already hold mutex_ exclusively; ParseConfigOfHmSymbol calls this while holding it.
+    void ClearUnlocked()
+    {
+        hmSymbolConfig_.clear();
+        animationInfos_.clear();
+        isInit_ = false;
+    }
 
     bool isInit_ = false;
     bool GetInit() const { return isInit_; }

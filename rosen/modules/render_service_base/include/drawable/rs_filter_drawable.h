@@ -24,6 +24,7 @@
 #include "common/rs_rect.h"
 #include "drawable/rs_drawable.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "feature/filter_cache_manager/rs_filter_cache_planner.h"
 #include "modifier_ng/rs_modifier_ng_type.h"
 #include "property/rs_properties_def.h"
 #include "render/rs_filter.h"
@@ -45,6 +46,14 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+    size_t GetMemorySize() const override
+    {
+        return GetStructSize() + GetOwnedHeapSize();
+    }
 
     // -------------------- special adapter -------------------- //
     // all of them are called from the main thread.
@@ -68,46 +77,39 @@ public:
     RectI GetLastVisibleSnapshotRegion(const RectI& defaultValue) const;
     RectI GetLastVisibleDrawRegion(const RectI& defaultValue) const;
 
-    // -------------------- filter cache  -------------------- //
-    // all of them are called from the main thread.
-    void MarkFilterRegionChanged();
-    void MarkFilterRegionInteractWithDirty();
-    void MarkFilterRegionIsLargeArea();
-    void MarkFilterForceUseCache(bool forceUseCache = true);
-    void MarkFilterForceClearCache();
-    void MarkEffectNode();
-    void MarkRotationChanged();
-    void MarkNodeIsOccluded(bool isOccluded);
-    void MarkForceClearCacheWithLastFrame();
-    void MarkNeedClearFilterCache();
-    void MarkInForegroundFilterAndCheckNeedForceClearCache(NodeId offscreenCanvasNodeId);
-    void MarkDebugEnabled();
-    bool MarkAIBarCacheStatus(bool intersectHwcDamage);
-    // Return true if the cache interval of aibar has been successfully reduced; otherwise, return false.
-    bool MarkForceReduceAIBarCacheInterval(bool intersectHwcDamage);
-    bool IsFilterCacheValid() const;
-    bool IsForceClearFilterCache() const;
-    bool IsForceUseFilterCache() const;
-    bool IsLastHpaeClearCache() const;
-    bool IsPendingPurge() const;
-    bool IsSkippingFrame() const;
-    bool IsAIBarFilter() const;
-    bool IsDrawLargeAreaBlur();
-    bool IsDrawLargeAreaBlurPrecisely();
+    // -------------------- filter cache -------------------- //
+    // Staging-side cache planner (null when filter cache is disabled).
+    // All staging Mark*/Is* APIs live on RSFilterCachePlanner directly;
+    // callers on the main thread should go through this accessor.
+    RSFilterCachePlanner* GetCachePlanner() const
+    {
+        return cachePlanner_.get();
+    }
 
-    // all of them are called from the render thread.
-    bool IsFilterCacheValidForOcclusion();
-    bool IsFilterCacheValidForPartialRender() const;
-    const RectI GetFilterCachedRegion() const;
+    // Render-side cache manager (null when filter cache is disabled).
+    // All render-phase cache APIs live on RSFilterCacheManager directly;
+    // callers on the render thread should go through this accessor.
+    RSFilterCacheManager* GetCacheManager() const
+    {
+        return cacheManager_.get();
+    }
+
 protected:
     virtual std::shared_ptr<RSFilter> GetFilter(const RSRenderNode& node) const = 0;
     virtual bool RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const = 0;
+    virtual void CalcFilterRects(Drawing::Canvas* canvas, const Drawing::Rect* rect,
+        Drawing::RectI& snapshotRect, Drawing::RectI& drawRect) const;
     virtual void RenderFilter(Drawing::Canvas* canvas, const Drawing::Rect* rect,
         const Drawing::RectI& snapshotRect, const Drawing::RectI& drawRect) const;
     virtual void SetFilterGeometry(Drawing::Canvas* canvas, const Drawing::Rect* rect,
         const Drawing::RectI& snapshotRect, const Drawing::RectI& drawRect) const;
+    virtual Drawing::RectI GetAbsRenderEffectRect(const Drawing::Canvas& canvas, EffectRectType type,
+        const RectF& bound, const Drawing::RectI& clipBound) const;
 
     void CheckAndEnableEDR(const std::shared_ptr<RSFilter>& filter);
+    // CPU heap owned by this drawable, excluding GPU-backed filter caches and the
+    // filters/paths that are shared with RSProperties.
+    size_t GetOwnedHeapSize() const;
 
     bool needSync_ = false;
 
@@ -143,19 +145,15 @@ protected:
     std::unique_ptr<FilterVisibleRectInfo> stagingVisibleRectInfo_;
     std::unique_ptr<FilterVisibleRectInfo> lastStagingVisibleRectInfo_;
     // -------------------- filter cache  -------------------- //
-    std::unique_ptr<RSFilterCacheManager> stagingCacheManager_;
+    std::unique_ptr<RSFilterCachePlanner> cachePlanner_;
     std::unique_ptr<RSFilterCacheManager> cacheManager_;
 
 private:
     virtual RectF GetSnapshotBound(const RectF& bound) const;
     virtual RectF GetDrawBound(const RectF& bound) const;
     virtual Drawing::RectI GetClipBound(const Drawing::Canvas& canvas) const;
-    virtual void OnFilterUpdated(const RSRenderNode& node, const std::shared_ptr<RSFilter>& filter) {};
-    void CalcFilterRects(Drawing::Canvas* canvas, const Drawing::Rect* rect,
-        Drawing::RectI& snapshotRect, Drawing::RectI& drawRect) const;
+    virtual void OnFilterUpdated(const RSRenderNode& node, const std::shared_ptr<RSFilter>& filter) {}
     void ReportBlur(const Drawing::Rect* rect, int64_t startBlurTime) const;
-    Drawing::RectI GetAbsRenderEffectRect(const Drawing::Canvas& canvas, EffectRectType type,
-        const RectF& bound, const Drawing::RectI& clipBound) const;
 };
 
 // BACKGROUND_FILTER slot (RSEffectRenderNode uses RSBackgroundEffectDrawable instead, see
@@ -174,13 +172,18 @@ public:
     void SetDrawBehindWindowRegion(RectI region);
     void RemovePixelStretch();
     bool FuzePixelStretch(const RSRenderNode& node);
-
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 protected:
     std::shared_ptr<RSFilter> GetFilter(const RSRenderNode& node) const override;
     bool RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
 
 private:
     void OnFilterUpdated(const RSRenderNode& node, const std::shared_ptr<RSFilter>& filter) override;
+    Drawing::RectI GetAbsRenderEffectRect(const Drawing::Canvas& canvas, EffectRectType type,
+        const RectF& bound, const Drawing::RectI& clipBound) const override;
 
     static std::shared_ptr<RSFilter> GetBehindWindowFilter(const RSRenderNode& node);
     template<typename T>
@@ -189,10 +192,10 @@ private:
     // and draw the background effect clipped to the surface device bounds.
     void DrawBehindWindow(Drawing::Canvas* canvas, const Drawing::Rect* rect) const;
 
-    bool needDrawBehindWindow_ = false;
     bool stagingNeedDrawBehindWindow_ = false;
-    RectI drawBehindWindowRegion_;
     RectI stagingDrawBehindWindowRegion_;
+    bool needDrawBehindWindow_ = false;
+    RectI drawBehindWindowRegion_;
 };
 
 // BACKGROUND_FILTER slot variant for RSEffectRenderNode (effect merging path).
@@ -200,7 +203,10 @@ class RSBackgroundEffectDrawable : public RSFilterDrawable {
 public:
     RSBackgroundEffectDrawable() = default;
     ~RSBackgroundEffectDrawable() override = default;
-
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 protected:
     std::shared_ptr<RSFilter> GetFilter(const RSRenderNode& node) const override;
     bool RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
@@ -223,7 +229,10 @@ public:
     bool OnUpdate(const RSRenderNode& node) override;
     void OnSync() override;
     void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
-
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 protected:
     std::shared_ptr<RSFilter> GetFilter(const RSRenderNode& node) const override;
     bool RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
@@ -233,8 +242,8 @@ private:
     void OnFilterUpdated(const RSRenderNode& node, const std::shared_ptr<RSFilter>& filter) override;
 
     bool stagingEmptyShape_ = false;
-    bool emptyShape_ = false;
     std::shared_ptr<Drawing::Path> stagingClipPath_;
+    bool emptyShape_ = false;
     std::shared_ptr<Drawing::Path> clipPath_;
 };
 
@@ -245,6 +254,10 @@ public:
     ~RSCompositingFilterDrawable() override = default;
 
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
     bool IsForeground() const override
     {
         return true;
@@ -254,8 +267,50 @@ protected:
     std::shared_ptr<RSFilter> GetFilter(const RSRenderNode& node) const override;
     bool RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
     void OnFilterUpdated(const RSRenderNode& node, const std::shared_ptr<RSFilter>& filter) override;
+    Drawing::RectI GetAbsRenderEffectRect(const Drawing::Canvas& canvas, EffectRectType type,
+        const RectF& bound, const Drawing::RectI& clipBound) const override;
 };
 
+// Coverage filter drawable: pixel stretch is currently the only effect on this slot.
+class RSCoverageFilterDrawable : public RSFilterDrawable {
+public:
+    RSCoverageFilterDrawable() = default;
+    ~RSCoverageFilterDrawable() override = default;
+
+    static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
+
+    // Main thread (Prepare / Fuze): set and query whether another filter path (currently pixel stretch Fuze)
+    // takes over drawing this coverage effect for the current frame.
+    void SetFusedSkip(bool skip)
+    {
+        stagingSkipDraw_ = skip;
+    }
+    bool IsFusedSkip() const
+    {
+        return stagingSkipDraw_;
+    }
+
+    void OnSync() override;
+    void OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+
+protected:
+    std::shared_ptr<RSFilter> GetFilter(const RSRenderNode& node) const override;
+    bool RenderWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect) const override;
+    void CalcFilterRects(Drawing::Canvas* canvas, const Drawing::Rect* rect,
+        Drawing::RectI& snapshotRect, Drawing::RectI& drawRect) const override;
+
+private:
+    void OnFilterUpdated(const RSRenderNode& node, const std::shared_ptr<RSFilter>& filter) override;
+
+    bool skipDraw_ = false;        // render thread: synced state read by OnDraw()
+    bool stagingSkipDraw_ = false; // main thread: current-frame staging state
+    RectF boundsRect_;
+    RectF stagingBoundsRect_;
+};
 } // namespace DrawableV2
 } // namespace OHOS::Rosen
 #endif // RENDER_SERVICE_BASE_DRAWABLE_RS_FILTER_DRAWABLE_H

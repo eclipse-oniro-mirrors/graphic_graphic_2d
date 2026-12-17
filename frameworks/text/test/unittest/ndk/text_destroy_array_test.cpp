@@ -33,6 +33,7 @@
 #include "file_ex.h"
 #include "font_parser.h"
 #include "string_ex.h"
+#include "text_test_skip.h"
 
 using namespace OHOS::Rosen;
 using namespace testing;
@@ -355,6 +356,9 @@ HWTEST_F(NdkDestroyArrayTest, DestroyLargeRectArray, TestSize.Level0)
  */
 HWTEST_F(NdkDestroyArrayTest, DestroyFontDescriptorArrayFromPath, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_Array* fontFullDescArr = OH_Drawing_GetFontFullDescriptorsFromPath(NOTO_SANS_FILE);
     ASSERT_NE(fontFullDescArr, nullptr);
 
@@ -394,6 +398,9 @@ HWTEST_F(NdkDestroyArrayTest, DestroyFontDescriptorArrayFromStream, TestSize.Lev
  */
 HWTEST_F(NdkDestroyArrayTest, DestroyFontDescriptorArrayFromTtcFile, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_Array* fontFullDescArr = OH_Drawing_GetFontFullDescriptorsFromPath(CJK_FILE);
     ASSERT_NE(fontFullDescArr, nullptr);
 

@@ -13,12 +13,17 @@
  * limitations under the License.
  */
 #include "common/rs_background_thread.h"
+#include <atomic>
+#include <chrono>
+#include <fcntl.h>
+#include <future>
 #include <iremote_stub.h>
 #include <message_option.h>
 #include <message_parcel.h>
 #include <parameters.h>
 
 #include "binder_invoker.h"
+#include "buffer_utils.h"
 #include "gtest/gtest.h"
 #include "accesstoken_kit.h"
 #include "nativetoken_kit.h"
@@ -57,6 +62,7 @@
 #include "render/rs_typeface_cache.h"
 #include "render_process/transaction/rs_service_to_render_connection.h"
 #include "render_server/transaction/rs_render_to_service_connection.h"
+#include "vsync_iconnection_token.h"
 #include "render_service/composer/composer_client/connection/rs_composer_to_render_connection.h"
 #include "transaction/rs_connect_to_render_process.h"
 #include "gfx/fps_info/rs_surface_fps_manager.h"
@@ -1002,7 +1008,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub0
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_VSYNC_CONNECTION)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(static_cast<uint32_t>(
-        RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE)), ERR_NULL_OBJECT);
+        RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_TOUCH_EVENT)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(static_cast<uint32_t>(
@@ -3774,6 +3780,148 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenChangeCallbackTest001, Te
 }
 
 /**
+ * @tc.name: SetScreenChangeCallbackTest002
+ * @tc.desc: Test SetScreenChangeCallback when the main thread is stuck, bounded wait times out
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenChangeCallbackTest002, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(connection->screenManagerAgent_, nullptr);
+    ASSERT_NE(connection->renderServiceAgent_, nullptr);
+    // agent bound to a handler whose runner is never started: the scheduled task never
+    // executes, so the bounded wait must time out and report MAIN_THREAD_NULL
+    RSRenderService stuckService;
+    auto stuckRunner = OHOS::AppExecFwk::EventRunner::Create(false);
+    stuckService.handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(stuckRunner);
+    auto stuckAgent = sptr<RSRenderServiceAgent>::MakeSptr(stuckService);
+    auto origAgent = connection->renderServiceAgent_;
+    connection->renderServiceAgent_ = stuckAgent;
+    auto res = connection->SetScreenChangeCallback(nullptr);
+    EXPECT_EQ(res, StatusCode::MAIN_THREAD_NULL);
+    connection->renderServiceAgent_ = origAgent;
+    // the late task is still queued on the stuck runner and never runs; no dangling refs
+    // are touched because the result is returned by value
+}
+
+/**
+ * @tc.name: SetScreenPowerStatusTimeoutTest001
+ * @tc.desc: Test SetScreenPowerStatus non-uni-render branch when the main thread is stuck
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenPowerStatusTimeoutTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(connection->screenManagerAgent_, nullptr);
+    ASSERT_NE(connection->renderServiceAgent_, nullptr);
+    RSRenderService stuckService;
+    auto stuckRunner = OHOS::AppExecFwk::EventRunner::Create(false);
+    stuckService.handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(stuckRunner);
+    auto stuckAgent = sptr<RSRenderServiceAgent>::MakeSptr(stuckService);
+    auto origAgent = connection->renderServiceAgent_;
+    auto preRenderType = RSUniRenderJudgement::uniRenderEnabledType_;
+    RSUniRenderJudgement::uniRenderEnabledType_ = UniRenderEnabledType::UNI_RENDER_DISABLED;
+    connection->renderServiceAgent_ = stuckAgent;
+    // bounded wait instead of blocking the binder thread forever
+    connection->SetScreenPowerStatus(INVALID_SCREEN_ID, ScreenPowerStatus::INVALID_POWER_STATUS);
+    RSUniRenderJudgement::uniRenderEnabledType_ = preRenderType;
+    connection->renderServiceAgent_ = origAgent;
+}
+
+/**
+ * @tc.name: SyncFrameRateRangeTimeoutTest001
+ * @tc.desc: Test SyncFrameRateRange bounded wait when the main thread is stuck
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SyncFrameRateRangeTimeoutTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    RSRenderService stuckService;
+    auto stuckRunner = OHOS::AppExecFwk::EventRunner::Create(false);
+    stuckService.handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(stuckRunner);
+    // dummy context: the scheduled task never runs on the stuck handler so it is not touched
+    auto dummyHandler = std::make_shared<OHOS::AppExecFwk::EventHandler>(stuckRunner);
+    auto dummyContext = std::make_shared<HgmContext>(dummyHandler, nullptr, nullptr, nullptr, nullptr);
+    auto stuckAgent = sptr<RSRenderServiceAgent>::MakeSptr(stuckService);
+    auto origAgent = connection->renderServiceAgent_;
+    auto origContext = connection->hgmContext_;
+    connection->renderServiceAgent_ = stuckAgent;
+    connection->hgmContext_ = dummyContext;
+    FrameRateRange range;
+    connection->SyncFrameRateRange(0, range, 0);
+    connection->UnregisterFrameRateLinker(0);
+    connection->renderServiceAgent_ = origAgent;
+    connection->hgmContext_ = origContext;
+}
+
+/**
+ * @tc.name: SetScreenPowerStatusNonUniRenderTest001
+ * @tc.desc: Test SetScreenPowerStatus non-uni-render branch with a live main handler: the
+ *           scheduled task executes within the bounded wait (success path)
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenPowerStatusNonUniRenderTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(connection->screenManagerAgent_, nullptr);
+    ASSERT_NE(connection->renderServiceAgent_, nullptr);
+    auto preRenderType = RSUniRenderJudgement::uniRenderEnabledType_;
+    RSUniRenderJudgement::uniRenderEnabledType_ = UniRenderEnabledType::UNI_RENDER_DISABLED;
+    // live agent on the fixture's running main handler: bounded wait completes successfully
+    connection->SetScreenPowerStatus(INVALID_SCREEN_ID, ScreenPowerStatus::INVALID_POWER_STATUS);
+    RSUniRenderJudgement::uniRenderEnabledType_ = preRenderType;
+}
+
+/**
+ * @tc.name: CreateVSyncConnectionTimeoutTest001
+ * @tc.desc: Test CreateVSyncConnection hgm linker creation when the main thread is stuck
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CreateVSyncConnectionTimeoutTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(connection->vsyncManagerAgent_, nullptr);
+    // id 0: ExtractPid(0) == remotePid_(0), so the isLinkerPid branch schedules the hgm linker
+    // creation to the (stuck) main handler and the bounded wait times out
+    RSRenderService stuckService;
+    auto stuckRunner = OHOS::AppExecFwk::EventRunner::Create(false);
+    stuckService.handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(stuckRunner);
+    auto stuckAgent = sptr<RSRenderServiceAgent>::MakeSptr(stuckService);
+    auto dummyHandler = std::make_shared<OHOS::AppExecFwk::EventHandler>(stuckRunner);
+    auto dummyContext = std::make_shared<HgmContext>(dummyHandler, nullptr, nullptr, nullptr, nullptr);
+    auto origAgent = connection->renderServiceAgent_;
+    auto origContext = connection->hgmContext_;
+    connection->renderServiceAgent_ = stuckAgent;
+    connection->hgmContext_ = dummyContext;
+    sptr<VSyncIConnectionToken> vsyncToken = new IRemoteStub<VSyncIConnectionToken>();
+    sptr<IVSyncConnection> vsyncConn = nullptr;
+    VSyncConnParam vsyncConnParam;
+    vsyncConnParam.id = 0;
+    vsyncConnParam.fromXcomponent = false;
+    auto ret = connection->CreateVSyncConnection(vsyncConn, "timeoutTest", vsyncToken, vsyncConnParam);
+    // the vsync connection itself is created; only the deferred linker creation times out
+    EXPECT_EQ(ret, ERR_OK);
+    EXPECT_NE(vsyncConn, nullptr);
+    connection->renderServiceAgent_ = origAgent;
+    connection->hgmContext_ = origContext;
+}
+
+/**
  * @tc.name: SetPhysicalScreenResolutionTest001
  * @tc.desc: Test SetPhysicalScreenResolution
  * @tc.type: FUNC
@@ -4353,59 +4501,69 @@ HWTEST_F(RSClientToServiceConnectionStubTest, RemoveVirtualScreenBlackListTest00
 }
 
 /**
- * @tc.name: SetVirtualScreenTypeBlackListTest001
- * @tc.desc: Test SetVirtualScreenTypeBlackList
+ * @tc.name: SetVirtualScreenCursorModeTest001
+ * @tc.desc: Test SET_VIRTUAL_SCREEN_CURSOR_MODE parcel parsing and mode range check in OnRemoteRequest
  * @tc.type: FUNC
  * @tc.require: issue20886
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenTypeBlackListTest001, TestSize.Level2)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenCursorModeTest001, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
     MessageParcel reply;
     MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_SCREEN_TYPE_BLACKLIST);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_SCREEN_CURSOR_MODE);
     ScreenId id = INVALID_SCREEN_ID;
-    std::vector<NodeType> typeBlackListVector;
 
+    // case 1: interface token only, ReadUint64 fails
     MessageParcel data1;
     data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     auto res = connectionStub_->OnRemoteRequest(code, data1, reply, option);
     EXPECT_NE(res, ERR_NONE);
 
+    // case 2: truncated parcel carrying no uint8, ReadUint8 fails instead of being taken as 0
     MessageParcel data2;
     data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data2.WriteUint64(id);
     res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
+    EXPECT_NE(res, ERR_NONE);
 
+    // case 3: mode out of range is rejected before reaching the screen manager
     MessageParcel data3;
     data3.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data3.WriteUint64(id);
-    data3.WriteUInt8Vector(typeBlackListVector);
+    data3.WriteUint8(static_cast<uint8_t>(RSVirtualScreenCursorMode::MODE_MAX));
     res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
+    EXPECT_NE(res, ERR_NONE);
+
+    // case 4: complete parcel
+    MessageParcel data4;
+    data4.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data4.WriteUint64(id);
+    data4.WriteUint8(static_cast<uint8_t>(RSVirtualScreenCursorMode::HIDE));
+    res = connectionStub_->OnRemoteRequest(code, data4, reply, option);
     EXPECT_EQ(res, ERR_NONE);
 }
 
 /**
- * @tc.name: SetVirtualScreenTypeBlackListTest002
- * @tc.desc: Test SetVirtualScreenTypeBlackList when screenManagerAgent_ of connection is nullptr
+ * @tc.name: SetVirtualScreenCursorModeTest002
+ * @tc.desc: Test SetVirtualScreenCursorMode when screenManagerAgent_ of connection is nullptr
  * @tc.type: FUNC
  * @tc.require: issue20886
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenTypeBlackListTest002, TestSize.Level2)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenCursorModeTest002, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
     sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
     ASSERT_NE(connection, nullptr);
 
     ScreenId screenId = INVALID_SCREEN_ID;
-    std::vector<NodeType> typeBlackListVector;
-    int32_t repCode;
+    int32_t repCode = StatusCode::SUCCESS;
 
     auto screenManagerAgent = connection->screenManagerAgent_;
     connection->screenManagerAgent_ = nullptr;
-    auto res = connection->SetVirtualScreenTypeBlackList(screenId, typeBlackListVector, repCode);
+    auto res = connection->SetVirtualScreenCursorMode(screenId, RSVirtualScreenCursorMode::HIDE, repCode);
     ASSERT_EQ(res, ERR_INVALID_VALUE);
+    ASSERT_EQ(repCode, StatusCode::SCREEN_NOT_FOUND);
 
     // restore screenManagerAgent
     connection->screenManagerAgent_ = screenManagerAgent;
@@ -4413,80 +4571,39 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenTypeBlackListTest0
 }
 
 /**
- * @tc.name: SetVirtualScreenTypeBlackListTest003
- * @tc.desc: Test SetVirtualScreenTypeBlackList when typeBlackListVector is empty
- * @tc.type: FUNC
- * @tc.require: issue20886
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenTypeBlackListTest003, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
-    ASSERT_NE(connection, nullptr);
-
-    ScreenId screenId = INVALID_SCREEN_ID;
-    std::vector<NodeType> typeBlackListVector;
-    int32_t repCode;
-    auto res = connection->SetVirtualScreenTypeBlackList(screenId, typeBlackListVector, repCode);
-    ASSERT_EQ(res, ERR_OK);
-}
-
-/**
- * @tc.name: SetVirtualScreenTypeBlackListTest004
- * @tc.desc: Test SetVirtualScreenTypeBlackList when typeBlackListVector size is over MAX_SPECIAL_LAYER_NUM
- * @tc.type: FUNC
- * @tc.require: issue20886
- */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenTypeBlackListTest004, TestSize.Level2)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
-    ASSERT_NE(connection, nullptr);
-
-    ScreenId screenId = INVALID_SCREEN_ID;
-    std::vector<NodeType> typeBlackListVector(MAX_SPECIAL_LAYER_NUM + 1);
-    int32_t repCode;
-    auto res = connection->SetVirtualScreenTypeBlackList(screenId, typeBlackListVector, repCode);
-    ASSERT_EQ(res, ERR_OK);
-}
-
-/**
- * @tc.name: SetVirtualScreenTypeBlackListRepCodeSuccessTest001
- * @tc.desc: Test SET_VIRTUAL_SCREEN_TYPE_BLACKLIST repCode SUCCESS branch in OnRemoteRequest
+ * @tc.name: SetVirtualScreenCursorModeRepCodeSuccessTest001
+ * @tc.desc: Test the repCode SUCCESS branch of every cursor mode in OnRemoteRequest
  * @tc.type: FUNC
  * @tc.require: issue26241
  */
-HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenTypeBlackListRepCodeSuccessTest001, TestSize.Level2)
+HWTEST_F(RSClientToServiceConnectionStubTest, SetVirtualScreenCursorModeRepCodeSuccessTest001, TestSize.Level2)
 {
     ASSERT_NE(connectionStub_, nullptr);
     MessageParcel reply;
     MessageOption option;
-    uint32_t code = static_cast<uint32_t>(
-        RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_SCREEN_TYPE_BLACKLIST);
+    auto code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_VIRTUAL_SCREEN_CURSOR_MODE);
 
-    // case 1: empty typeBlackList on the registered screen, repCode is SUCCESS
+    // case 1: HIDE on the registered screen, repCode is SUCCESS
     MessageParcel data1;
     data1.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data1.WriteUint64(screenId_);
-    std::vector<NodeType> emptyTypeBlackList;
-    data1.WriteUInt8Vector(emptyTypeBlackList);
+    data1.WriteUint8(static_cast<uint8_t>(RSVirtualScreenCursorMode::HIDE));
     auto res = connectionStub_->OnRemoteRequest(code, data1, reply, option);
     EXPECT_EQ(res, ERR_NONE);
 
-    // case 2: typeBlackList with CURSOR_NODE on the registered screen, repCode is SUCCESS
+    // case 2: FORCE_RENDER on the registered screen, repCode is SUCCESS
     MessageParcel data2;
     data2.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data2.WriteUint64(screenId_);
-    std::vector<NodeType> typeBlackList { static_cast<NodeType>(RSSurfaceNodeType::CURSOR_NODE) };
-    data2.WriteUInt8Vector(typeBlackList);
+    data2.WriteUint8(static_cast<uint8_t>(RSVirtualScreenCursorMode::FORCE_RENDER));
     res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
     EXPECT_EQ(res, ERR_NONE);
 
-    // clear the type blacklist to restore the screen state
+    // restore the screen state to the default mode
     sptr<RSClientToServiceConnection> connection = iface_cast<RSClientToServiceConnection>(connectionStub_);
     ASSERT_NE(connection, nullptr);
     int32_t repCode = StatusCode::SUCCESS;
-    connection->SetVirtualScreenTypeBlackList(screenId_, emptyTypeBlackList, repCode);
+    connection->SetVirtualScreenCursorMode(screenId_, RSVirtualScreenCursorMode::DEFAULT, repCode);
     EXPECT_EQ(repCode, StatusCode::SUCCESS);
 }
 
@@ -5247,6 +5364,35 @@ HWTEST_F(RSClientToServiceConnectionStubTest, RegisterSharedTypefaceTest001, Tes
 }
 
 /**
+ * @tc.name: RegisterSharedTypefaceOriginPidTest
+ * @tc.desc: A variation typeface may only reference an origin typeface owned by the calling process.
+ *           A cross-process originId_ is rejected (needUpdate = -1), while a same-process origin
+ *           passes the ownership check and fails later at the cache lookup (needUpdate = 0).
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, RegisterSharedTypefaceOriginPidTest, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    pid_t pid = getpid();
+
+    Drawing::SharedTypeface crossPid;
+    crossPid.id_ = (static_cast<uint64_t>(pid) << 32) | 0x7FFFFFF1;
+    crossPid.originId_ = (static_cast<uint64_t>(pid + 1) << 32) | 2;
+    int32_t needUpdate = 0;
+    EXPECT_EQ(connectionStub_->RegisterTypeface(crossPid, needUpdate), -1);
+    EXPECT_EQ(needUpdate, -1);
+
+    Drawing::SharedTypeface samePid;
+    samePid.id_ = (static_cast<uint64_t>(pid) << 32) | 0x7FFFFFF2;
+    samePid.originId_ = (static_cast<uint64_t>(pid) << 32) | 0x7FFFFFF3;
+    needUpdate = -1;
+    // The referenced base is not cached in the test process, so the variation lookup fails; the
+    // point of this case is that the ownership check did not reject it (needUpdate stays 0).
+    EXPECT_EQ(connectionStub_->RegisterTypeface(samePid, needUpdate), -1);
+    EXPECT_EQ(needUpdate, 0);
+}
+
+/**
  * @tc.name: RegisterTypefaceTest001
  * @tc.desc: test register typeface and unregister typeface
  * @tc.type: FUNC
@@ -5380,6 +5526,29 @@ HWTEST_F(RSClientToServiceConnectionStubTest, RegisterTypefaceTest005, TestSize.
     sharedTypeface.size_ = 0;
     int32_t needUpdate = 0;
     EXPECT_EQ(connectionStub_->RegisterTypeface(sharedTypeface, needUpdate), -1);
+}
+
+/**
+ * @tc.name: RegisterTypefaceTest005B
+ * @tc.desc: A zero-size registration that carries a valid fd must close that fd on the invalid-
+ *           parameter path; the fd is owned by render service once the binder has duplicated it.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, RegisterTypefaceTest005B, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    int fd = open("/dev/null", O_RDONLY);
+    ASSERT_GE(fd, 0);
+    Drawing::SharedTypeface sharedTypeface;
+    sharedTypeface.id_ = 123;
+    sharedTypeface.originId_ = 0;
+    sharedTypeface.fd_ = fd;
+    sharedTypeface.size_ = 0;
+    int32_t needUpdate = 0;
+    EXPECT_EQ(connectionStub_->RegisterTypeface(sharedTypeface, needUpdate), -1);
+    EXPECT_EQ(needUpdate, -1);
+    // The descriptor must no longer be open in this process.
+    EXPECT_EQ(fcntl(fd, F_GETFD), -1);
 }
 
 /**
@@ -5808,11 +5977,17 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     std::vector<PixelMapInfo> pixelMapInfoVector = {};
     int32_t repCode = 0;
     connection->GetPixelMapByProcessId(pixelMapInfoVector, 0, repCode);
-    // test CreatePixelMapFromSurface
+    // test CreatePixelMapFromSurfaceBuffer
     {
         Rect srcRect;
         std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
-        connection->CreatePixelMapFromSurface(nullptr, srcRect, pixelMap, false);
+        EXPECT_EQ(connection->CreatePixelMapFromSurfaceBuffer(nullptr, srcRect,
+            GraphicTransformType::GRAPHIC_ROTATE_NONE, false, pixelMap), ERR_INVALID_VALUE);
+        // a non-null buffer passes the buffer check and reaches the null renderProcessManagerAgent_
+        sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+        ASSERT_NE(buffer, nullptr);
+        EXPECT_EQ(connection->CreatePixelMapFromSurfaceBuffer(buffer, srcRect,
+            GraphicTransformType::GRAPHIC_ROTATE_NONE, false, pixelMap), ERR_INVALID_VALUE);
     }
     // test SetWatermark
     std::string name("");
@@ -6972,6 +7147,138 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenVCPFeatureTest006, TestSi
     connection->screenManagerAgent_ = screenManagerAgent;
     connection->SetScreenVCPFeature(INVALID_SCREEN_ID, vcpCode, currentValue);
     ASSERT_NE(ret, 0);
+}
+
+/**
+ * @tc.name: SetUifirstScaleStubValidScaleFactorTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub with valid scaleFactor in (0, 1]
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubValidScaleFactorTest, TestSize.Level1)
+{
+    MockAccessTokenKit::MockAccessTokenKitRet(0);
+    MockAccessTokenKit::MockTokenType(true);
+    MockAccessTokenKit::MockProcessName("resource_schedule_service");
+    setuid(1096);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    float scaleFactor = 0.5f;
+    data.WriteFloat(scaleFactor);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_OK);
+    setuid(0);
+}
+ 
+/**
+ * @tc.name: SetUifirstScaleStubReadFloatFailTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub when ReadFloat fails
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubReadFloatFailTest, TestSize.Level1)
+{
+    MockAccessTokenKit::MockAccessTokenKitRet(0);
+    MockAccessTokenKit::MockTokenType(true);
+    MockAccessTokenKit::MockProcessName("resource_schedule_service");
+    setuid(1096);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    // Do not write float, so ReadFloat will fail
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    setuid(0);
+}
+ 
+/**
+ * @tc.name: SetUifirstScaleStubInvalidScaleFactorTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub with invalid scaleFactor (out of (0, 1] range)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubInvalidScaleFactorTest, TestSize.Level1)
+{
+    MockAccessTokenKit::MockAccessTokenKitRet(0);
+    MockAccessTokenKit::MockTokenType(true);
+    MockAccessTokenKit::MockProcessName("resource_schedule_service");
+    setuid(1096);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    float scaleFactor = 1.5f;  // > 1.0, invalid
+    data.WriteFloat(scaleFactor);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    setuid(0);
+}
+ 
+/**
+ * @tc.name: SetUifirstScaleStubZeroScaleFactorTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub with zero scaleFactor (not in (0, 1] range)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubZeroScaleFactorTest, TestSize.Level1)
+{
+    MockAccessTokenKit::MockAccessTokenKitRet(0);
+    MockAccessTokenKit::MockTokenType(true);
+    MockAccessTokenKit::MockProcessName("resource_schedule_service");
+    setuid(1096);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    float scaleFactor = 0.0f;  // <= 0, invalid
+    data.WriteFloat(scaleFactor);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    setuid(0);
+}
+ 
+/**
+ * @tc.name: SetUifirstScaleStubMaxValidScaleFactorTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub with scaleFactor = 1.0f (max valid value)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubMaxValidScaleFactorTest, TestSize.Level1)
+{
+    MockAccessTokenKit::MockAccessTokenKitRet(0);
+    MockAccessTokenKit::MockTokenType(true);
+    MockAccessTokenKit::MockProcessName("resource_schedule_service");
+    setuid(1096);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    float scaleFactor = 1.0f;  // max valid value
+    data.WriteFloat(scaleFactor);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_OK);
+    setuid(0);
+}
+ 
+/**
+ * @tc.name: SetUifirstScaleStubNotRssCallingTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub with normal scaleFactor without special uid
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubNotRssCallingTest, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    float scaleFactor = 0.8f;
+    data.WriteFloat(scaleFactor);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_NE(ret, ERR_OK);
 }
 
 /**
@@ -8140,5 +8447,519 @@ HWTEST_F(RSClientToServiceConnectionStubTest, CreateVirtualScreen_WithSurfaceSuc
     connection->RemoveVirtualScreen(res);
 }
 
+/**
+ * @tc.name: SetApsConfigParams_FilterCacheFrameForward
+ * @tc.desc: Test SetApsConfigParams with event == ApsEventType::FILTER_CACHE_FRAME forwards to render conn
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetApsConfigParams_FilterCacheFrameForward, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    auto activeScreenId = HgmCore::Instance().GetActiveScreenId();
+    auto serviceToRenderConn = connectionStub_->renderProcessManagerAgent_->GetServiceToRenderConn(activeScreenId);
+    ASSERT_NE(serviceToRenderConn, nullptr);
+
+    std::unordered_map<std::string, std::string> params = { { "BUNDLE_NAME", "com.test.demo" },
+        { "FRAME_RATE", "30" } };
+    auto ret = connectionStub_->SetApsConfigParams(ApsEventType::FILTER_CACHE_FRAME, params);
+    EXPECT_EQ(ret, ERR_OK);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_NullAgent
+ * @tc.desc: Test ReleaseGpuMemory when renderProcessManagerAgent_ == nullptr, should return without crash
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemory_NullAgent, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto backupAgent = connectionStub_->renderProcessManagerAgent_;
+    connectionStub_->renderProcessManagerAgent_ = nullptr;
+
+    EXPECT_NO_FATAL_FAILURE(connectionStub_->ReleaseGpuMemory(1001, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+
+    connectionStub_->renderProcessManagerAgent_ = backupAgent;
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_Success
+ * @tc.desc: Test ReleaseGpuMemory with valid renderProcessManagerAgent_, should forward without crash
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemory_Success, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    EXPECT_NO_FATAL_FAILURE(connectionStub_->ReleaseGpuMemory(1002, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_UnsupportedType
+ * @tc.desc: Test ReleaseGpuMemory with unsupported type (MAX), should forward without crash
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemory_UnsupportedType, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    EXPECT_NO_FATAL_FAILURE(connectionStub_->ReleaseGpuMemory(1003, GpuMemoryType::MAX));
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_NonDdgrBackend
+ * @tc.desc: Test ReleaseGpuMemory forwards to serviceToRenderConns; DDGR check is in PipelineAgent
+ * @tc.type: FUNC
+ * @tc.require: issue#IBZ6NM
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemory_NonDdgrBackend, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    connectionStub_->ReleaseGpuMemory(1004, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_HANDLER_TIME * 1000));
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_NodeNotFound
+ * @tc.desc: Test ReleaseGpuMemory forwards to serviceToRenderConns; node lookup is in PipelineAgent
+ * @tc.type: FUNC
+ * @tc.require: issue#IBZ6NM
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemory_NodeNotFound, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    NodeId nonexistentNodeId = 999999;
+    connectionStub_->ReleaseGpuMemory(nonexistentNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_HANDLER_TIME * 1000));
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_NonScbWindowType
+ * @tc.desc: Test ReleaseGpuMemory forwards to serviceToRenderConns; SCB window check is in PipelineAgent
+ * @tc.type: FUNC
+ * @tc.require: issue#IBZ6NM
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemory_NonScbWindowType, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    NodeId testNodeId = 10010;
+    auto context = std::make_shared<RSContext>();
+    RSSurfaceRenderNodeConfig config = {
+        .id = testNodeId,
+        .surfaceWindowType = SurfaceWindowType::DEFAULT_WINDOW
+    };
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, context);
+    ASSERT_NE(surfaceNode, nullptr);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(surfaceNode);
+
+    connectionStub_->ReleaseGpuMemory(testNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_HANDLER_TIME * 1000));
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(testNodeId);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_ScbWindowSuccess
+ * @tc.desc: Test ReleaseGpuMemory forwards to serviceToRenderConns; cleanup is in PipelineAgent
+ * @tc.type: FUNC
+ * @tc.require: issue#IBZ6NM
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemory_ScbWindowSuccess, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    NodeId testNodeId = 10011;
+    auto context = std::make_shared<RSContext>();
+    RSSurfaceRenderNodeConfig config = {
+        .id = testNodeId,
+        .surfaceWindowType = SurfaceWindowType::SYSTEM_SCB_WINDOW
+    };
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, context);
+    ASSERT_NE(surfaceNode, nullptr);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(surfaceNode);
+
+    connectionStub_->ReleaseGpuMemory(testNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_HANDLER_TIME * 1000));
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(testNodeId);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_ScbWindowUnsupportedType
+ * @tc.desc: Test ReleaseGpuMemory forwards to serviceToRenderConns; type check is in PipelineAgent
+ * @tc.type: FUNC
+ * @tc.require: issue#IBZ6NM
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemory_ScbWindowUnsupportedType, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    ASSERT_NE(connectionStub_->renderProcessManagerAgent_, nullptr);
+
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    NodeId testNodeId = 10012;
+    auto context = std::make_shared<RSContext>();
+    RSSurfaceRenderNodeConfig config = {
+        .id = testNodeId,
+        .surfaceWindowType = SurfaceWindowType::SYSTEM_SCB_WINDOW
+    };
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, context);
+    ASSERT_NE(surfaceNode, nullptr);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(surfaceNode);
+
+    connectionStub_->ReleaseGpuMemory(testNodeId, GpuMemoryType::MAX);
+    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_HANDLER_TIME * 1000));
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(testNodeId);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemoryStub_ReadSurfaceNodeIdFailed
+ * @tc.desc: Test RELEASE_GPU_MEMORY IPC when ReadUint64(surfaceNodeId) fails (empty parcel)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemoryStub_ReadSurfaceNodeIdFailed, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemoryStub_ReadGpuMemoryTypeFailed
+ * @tc.desc: Test RELEASE_GPU_MEMORY IPC when ReadUint8(type) fails (parcel has surfaceNodeId but no type)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemoryStub_ReadGpuMemoryTypeFailed, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint64(2001);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemoryStub_InvalidGpuMemoryType
+ * @tc.desc: Test RELEASE_GPU_MEMORY IPC when type >= MAX (invalid enum value)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemoryStub_InvalidGpuMemoryType, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint64(2002);
+    data.WriteUint8(static_cast<uint8_t>(GpuMemoryType::MAX));
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: ReleaseGpuMemoryStub_SuccessValidType
+ * @tc.desc: Test RELEASE_GPU_MEMORY IPC with valid type MIPMAP_AND_IMAGE_GPU
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemoryStub_SuccessValidType, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    data.WriteUint64(2003);
+    data.WriteUint8(static_cast<uint8_t>(GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+
+/**
+ * @tc.name: SyncFrameRateRangeNullAgentTest001
+ * @tc.desc: SyncFrameRateRange early-returns with a null agent; UnregisterFrameRateLinker
+ *           early-returns with a null hgm context
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SyncFrameRateRangeNullAgentTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    auto origAgent = connection->renderServiceAgent_;
+    auto origContext = connection->hgmContext_;
+    // null agent: SyncFrameRateRange logs and returns without scheduling anything
+    connection->renderServiceAgent_ = nullptr;
+    connection->hgmContext_ = nullptr;
+    FrameRateRange range;
+    EXPECT_NO_FATAL_FAILURE(connection->SyncFrameRateRange(0, range, 0));
+    // null hgm context: UnregisterFrameRateLinker returns without touching the main thread
+    connection->renderServiceAgent_ = origAgent;
+    EXPECT_NO_FATAL_FAILURE(connection->UnregisterFrameRateLinker(0));
+    connection->hgmContext_ = origContext;
+}
+
+/**
+ * @tc.name: CleanAllIdempotentTest001
+ * @tc.desc: CleanAll early-returns when already cleaned and when the service agent is null
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CleanAllIdempotentTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    {
+        std::lock_guard<std::mutex> lock(connection->mutex_);
+        connection->cleanDone_ = false;
+    }
+    // first call performs the cleanup
+    connection->CleanAll(true);
+    {
+        std::lock_guard<std::mutex> lock(connection->mutex_);
+        EXPECT_TRUE(connection->cleanDone_);
+    }
+    // second call hits the idempotent early-return
+    EXPECT_NO_FATAL_FAILURE(connection->CleanAll(true));
+    // null service agent: returns after the persistence-clear step, no crash
+    auto origAgent = connection->renderServiceAgent_;
+    {
+        std::lock_guard<std::mutex> lock(connection->mutex_);
+        connection->cleanDone_ = false;
+    }
+    connection->renderServiceAgent_ = nullptr;
+    EXPECT_NO_FATAL_FAILURE(connection->CleanAll(true));
+    connection->renderServiceAgent_ = origAgent;
+}
+
+/**
+ * @tc.name: DeathRecipientTokenMismatchTest001
+ * @tc.desc: OnRemoteDied with a mismatched token is ignored, a matching token triggers the clean
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, DeathRecipientTokenMismatchTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    ASSERT_NE(connection->connDeathRecipient_, nullptr);
+    {
+        std::lock_guard<std::mutex> lock(connection->mutex_);
+        connection->cleanDone_ = false;
+    }
+    // a different token object must not trigger the cleanup
+    sptr<RSIConnectionToken> otherToken = new OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>();
+    connection->connDeathRecipient_->OnRemoteDied(otherToken->AsObject());
+    {
+        std::lock_guard<std::mutex> lock(connection->mutex_);
+        EXPECT_FALSE(connection->cleanDone_);
+    }
+    // the matching token triggers the full clean path
+    connection->connDeathRecipient_->OnRemoteDied(connection->GetToken());
+    {
+        std::lock_guard<std::mutex> lock(connection->mutex_);
+        EXPECT_TRUE(connection->cleanDone_);
+        // reset so TearDownTestCase performs its own cleanup path (idempotent-safe)
+        connection->cleanDone_ = false;
+    }
+}
+
+/**
+ * @tc.name: DeathRecipientPromoteFailTest001
+ * @tc.desc: OnRemoteDied is a no-op when the connection weak reference cannot be promoted
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, DeathRecipientPromoteFailTest001, TestSize.Level2)
+{
+    ASSERT_NE(renderServiceAgent_, nullptr);
+    ASSERT_NE(screenManagerAgent_, nullptr);
+    ASSERT_NE(renderService_.vsyncManager_, nullptr);
+    // build a short-lived connection with its own token, then destroy it
+    sptr<RSIConnectionToken> localToken = new OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>();
+    sptr<RSClientToServiceConnection> localConn =
+        sptr<RSClientToServiceConnection>::MakeSptr(0, renderServiceAgent_,
+            renderProcessManagerAgent_, screenManagerAgent_, localToken->AsObject(),
+            renderService_.vsyncManager_->GetVsyncManagerAgent(), false);
+    ASSERT_NE(localConn, nullptr);
+    sptr<RSClientToServiceConnection::RSConnectionDeathRecipient> recipient = localConn->connDeathRecipient_;
+    ASSERT_NE(recipient, nullptr);
+    localConn = nullptr;
+    // the weak reference is dangling now: promote fails and the death event is a no-op
+    sptr<RSIConnectionToken> anyToken = new OHOS::IRemoteStub<OHOS::Rosen::RSIConnectionToken>();
+    EXPECT_NO_FATAL_FAILURE(recipient->OnRemoteDied(anyToken->AsObject()));
+}
+
+/**
+ * @tc.name: CleanForRefreshNullAgentTest001
+ * @tc.desc: CleanForRefresh is a silent no-op when the render service agent is null
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CleanForRefreshNullAgentTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    auto origAgent = connection->renderServiceAgent_;
+    connection->renderServiceAgent_ = nullptr;
+    // early return before any cleanup step: no crash, nothing scheduled to the main thread
+    EXPECT_NO_FATAL_FAILURE(connection->CleanForRefresh());
+    connection->renderServiceAgent_ = origAgent;
+}
+
+/**
+ * @tc.name: CleanVirtualScreensNullAgentTest001
+ * @tc.desc: CleanVirtualScreens is a no-op when the screen manager agent is null
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CleanVirtualScreensNullAgentTest001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto* connection = static_cast<RSClientToServiceConnection*>(connectionStub_.GetRefPtr());
+    ASSERT_NE(connection, nullptr);
+    auto origScreenAgent = connection->screenManagerAgent_;
+    connection->screenManagerAgent_ = nullptr;
+    // null screen manager agent: the cleanup is skipped with a warning log
+    EXPECT_NO_FATAL_FAILURE(connection->CleanVirtualScreens());
+    connection->screenManagerAgent_ = origScreenAgent;
+}
+
+/**
+ * @tc.name: ScheduleUniRenderThreadTaskNull001
+ * @tc.desc: ScheduleUniRenderThreadTask with a null thread returns an immediately-ready future
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ScheduleUniRenderThreadTaskNull001, TestSize.Level2)
+{
+    // a pipeline without a uni render thread yields a satisfied future (old no-op semantics);
+    // the task itself is NOT executed - the promise is satisfied without calling the lambda
+    auto pipeline = std::make_shared<RSRenderPipeline>();
+    ASSERT_NE(pipeline, nullptr);
+    std::atomic<bool> executed = false;
+    auto future = pipeline->ScheduleUniRenderThreadTask([&executed]() { executed.store(true); });
+    auto status = future.wait_for(std::chrono::milliseconds(100));
+    EXPECT_EQ(status, std::future_status::ready);
+    EXPECT_FALSE(executed.load()); // null path satisfies the promise, never runs the task
+}
+
+/**
+ * @tc.name: ScheduleUniRenderThreadTaskLive001
+ * @tc.desc: ScheduleUniRenderThreadTask posts to the live render thread and the task executes
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, ScheduleUniRenderThreadTaskLive001, TestSize.Level2)
+{
+    auto pipeline = std::make_shared<RSRenderPipeline>();
+    ASSERT_NE(pipeline, nullptr);
+    pipeline->uniRenderThread_ = &(RSUniRenderThread::Instance());
+    std::atomic<bool> executed = false;
+    auto future = pipeline->ScheduleUniRenderThreadTask([&executed]() { executed.store(true); });
+    // the fixture's render runner is live (RSSingleRenderProcessManagerMock started it)
+    ASSERT_EQ(future.wait_for(std::chrono::seconds(1)), std::future_status::ready);
+    EXPECT_TRUE(executed.load());
+}
+
+/**
+ * @tc.name: CreatePixelMapFromSurfaceBufferStubTest001
+ * @tc.desc: Test CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER when the parcel carries no buffer
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CreatePixelMapFromSurfaceBufferStubTest001, TestSize.Level1)
+{
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    ASSERT_EQ(WriteSurfaceBufferImpl(data, 0, nullptr), GSERROR_OK);
+    data.WriteInt32(0);
+    data.WriteInt32(0);
+    data.WriteInt32(1);
+    data.WriteInt32(1);
+    data.WriteInt32(static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_NONE));
+    data.WriteBool(false);
+    EXPECT_EQ(connectionStub_->OnRemoteRequest(code, data, reply, option), ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: CreatePixelMapFromSurfaceBufferStubTest002
+ * @tc.desc: Test CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER with an out of range transform and with a valid one
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CreatePixelMapFromSurfaceBufferStubTest002, TestSize.Level1)
+{
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig config = {
+        .width = 100,
+        .height = 100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_MEM_DMA,
+    };
+    ASSERT_EQ(buffer->Alloc(config), GSERROR_OK);
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER);
+    auto request = [&buffer, code](int32_t transform) {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+        WriteSurfaceBufferImpl(data, buffer->GetSeqNum(), buffer);
+        data.WriteInt32(0);
+        data.WriteInt32(0);
+        data.WriteInt32(buffer->GetWidth());
+        data.WriteInt32(buffer->GetHeight());
+        data.WriteInt32(transform);
+        data.WriteBool(true);
+        return connectionStub_->OnRemoteRequest(code, data, reply, option);
+    };
+    EXPECT_EQ(request(static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_BUTT)), ERR_INVALID_DATA);
+    EXPECT_EQ(request(-1), ERR_INVALID_DATA);
+    EXPECT_EQ(request(static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_90)), ERR_NONE);
+}
 } // namespace OHOS::Rosen
 #endif

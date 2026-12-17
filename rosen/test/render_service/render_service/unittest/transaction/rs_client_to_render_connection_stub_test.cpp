@@ -4736,11 +4736,12 @@ HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest006, 
     ret = agent->GetBitmap(nodeId, bitmap, success);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 
-    // Test CreatePixelMapFromSurface
-    sptr<Surface> surface = nullptr;
+    // Test CreatePixelMapFromSurfaceBuffer
+    sptr<SurfaceBuffer> surfaceBuffer = SurfaceBuffer::Create();
     Rect srcRect;
     std::shared_ptr<Media::PixelMap> pixelMap;
-    ret = agent->CreatePixelMapFromSurface(surface, srcRect, pixelMap, false);
+    ret = agent->CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, GraphicTransformType::GRAPHIC_ROTATE_NONE,
+        false, pixelMap);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 }
 
@@ -5977,5 +5978,86 @@ HWTEST_F(RSClientToRenderConnectionStubTest, SceneBoardSyncIpcStubTest001, TestS
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_TRUE(res == ERR_NONE || res == ERR_NULL_OBJECT);
 }
+
+/**
+ * @tc.name: ReleaseGpuMemory_NullPipeline
+ * @tc.desc: Test ReleaseGpuMemory with null rsRenderPipeline_, should return without crash
+ * @tc.type: FUNC
+ * @tc.require: issue#IBZ6NM
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, ReleaseGpuMemory_NullPipeline, TestSize.Level1)
+{
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    EXPECT_NO_FATAL_FAILURE(
+        renderPipelineAgent_->ReleaseGpuMemory(5001, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+/**
+ * @tc.name: CreatePixelMapFromSurfaceBuffer_InvalidInput
+ * @tc.desc: Test CreatePixelMapFromSurfaceBuffer rejects null, protected buffer and out of range transform
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CreatePixelMapFromSurfaceBuffer_InvalidInput, TestSize.Level1)
+{
+    Rect srcRect = { 0, 0, 100, 100 };
+    std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
+    EXPECT_EQ(renderPipelineAgent_->CreatePixelMapFromSurfaceBuffer(nullptr, srcRect,
+        GraphicTransformType::GRAPHIC_ROTATE_NONE, false, pixelMap), ERR_INVALID_VALUE);
+
+    // A buffer without handle reports all usage bits, so it is rejected as protected.
+    sptr<SurfaceBuffer> unallocated = SurfaceBuffer::Create();
+    ASSERT_NE(unallocated, nullptr);
+    EXPECT_EQ(renderPipelineAgent_->CreatePixelMapFromSurfaceBuffer(unallocated, srcRect,
+        GraphicTransformType::GRAPHIC_ROTATE_NONE, false, pixelMap), ERR_INVALID_VALUE);
+
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig config = {
+        .width = 100,
+        .height = 100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_MEM_DMA,
+    };
+    ASSERT_EQ(buffer->Alloc(config), GSERROR_OK);
+    EXPECT_EQ(renderPipelineAgent_->CreatePixelMapFromSurfaceBuffer(buffer, srcRect,
+        GraphicTransformType::GRAPHIC_ROTATE_BUTT, true, pixelMap), ERR_INVALID_VALUE);
+
+    sptr<SurfaceBuffer> protectedBuffer = SurfaceBuffer::Create();
+    ASSERT_NE(protectedBuffer, nullptr);
+    config.usage |= BUFFER_USAGE_PROTECTED;
+    if (protectedBuffer->Alloc(config) == GSERROR_OK) {
+        EXPECT_EQ(renderPipelineAgent_->CreatePixelMapFromSurfaceBuffer(protectedBuffer, srcRect,
+            GraphicTransformType::GRAPHIC_ROTATE_NONE, false, pixelMap), ERR_INVALID_VALUE);
+    }
+    EXPECT_EQ(pixelMap, nullptr);
+}
+
+/**
+ * @tc.name: CreatePixelMapFromSurfaceBuffer_ValidInput
+ * @tc.desc: Test CreatePixelMapFromSurfaceBuffer posts the conversion when the input is valid
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CreatePixelMapFromSurfaceBuffer_ValidInput, TestSize.Level1)
+{
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig config = {
+        .width = 100,
+        .height = 100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_MEM_DMA,
+    };
+    ASSERT_EQ(buffer->Alloc(config), GSERROR_OK);
+    Rect srcRect = { 0, 0, 100, 100 };
+    std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
+    EXPECT_EQ(renderPipelineAgent_->CreatePixelMapFromSurfaceBuffer(buffer, srcRect,
+        GraphicTransformType::GRAPHIC_ROTATE_90, true, pixelMap), ERR_OK);
+}
+
 } // namespace OHOS::Rosen
 #endif

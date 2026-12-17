@@ -18,6 +18,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "common/rs_thread_handler.h"
@@ -80,6 +81,7 @@ public:
     bool GetForceRefreshFlag() const;
     bool GetHasGameScene() const;
     bool GetHasLppVideo() const;
+    bool GetDvsyncNeedSkipRsCommitDelay() const;
     uint32_t GetPendingScreenRefreshRate() const;
     uint64_t GetPendingConstraintRelativeTime() const;
     uint32_t GetDefaultScreenRefreshRate() const;
@@ -108,6 +110,8 @@ public:
     void DumpMem(DfxString& log, bool isLite = false);
     void DumpGpuMem(DfxString& log, const std::vector<std::pair<NodeId, std::string>>& nodeTags);
     std::shared_ptr<Drawing::Image> GetWatermarkImg();
+    uint32_t GetWatermarkRowCount() const;
+    uint32_t GetWatermarkColCount() const;
     uint64_t GetFrameCount() const
     {
         return frameCount_;
@@ -175,41 +179,13 @@ public:
     }
     void SetVmaCacheStatus(bool flag); // dynmic flag
 
-    void SetBlackList(const std::unordered_set<NodeId>& blackList)
-    {
-        std::lock_guard<std::mutex> lock(nodeListMutex_);
-        blackList_ = blackList;
-    }
+    void SetBlackList(const std::unordered_set<NodeId>& blackList);
+    void SetWhiteList(const std::unordered_set<NodeId>& whiteList);
+    void SetCursorMode(RSVirtualScreenCursorMode mode);
 
-    void SetTypeBlackList(const std::unordered_set<NodeType>& typeBlackList)
-    {
-        std::lock_guard<std::mutex> lock(nodeListMutex_);
-        typeBlackList_ = typeBlackList;
-    }
-
-    const std::unordered_set<NodeId> GetBlackList() const
-    {
-        std::lock_guard<std::mutex> lock(nodeListMutex_);
-        return blackList_;
-    }
-
-    const std::unordered_set<NodeType> GetTypeBlackList() const
-    {
-        std::lock_guard<std::mutex> lock(nodeListMutex_);
-        return typeBlackList_;
-    }
-
-    void SetWhiteList(const std::unordered_set<NodeId>& whiteList)
-    {
-        std::lock_guard<std::mutex> lock(nodeListMutex_);
-        whiteList_ = whiteList;
-    }
-
-    const std::unordered_set<NodeId> GetWhiteList() const
-    {
-        std::lock_guard<std::mutex> lock(nodeListMutex_);
-        return whiteList_;
-    }
+    const std::unordered_set<NodeId>& GetBlackList() const;
+    const std::unordered_set<NodeId>& GetWhiteList() const;
+    RSVirtualScreenCursorMode GetCursorMode() const;
 
     void SetVisibleRect(const Drawing::RectI& visibleRect)
     {
@@ -327,6 +303,35 @@ public:
 
         sptr<SyncFence> fence_ = SyncFence::InvalidFence();
     };
+
+    // Restores the special-layer state and complete capture state on scope exit.
+    struct SpecialLayerCaptureGuard {
+        SpecialLayerCaptureGuard()
+            : hadRenderThreadParams_(RSUniRenderThread::Instance().GetRSRenderThreadParams() != nullptr),
+              captureParam_(RSUniRenderThread::GetCaptureParam())
+        {
+            auto& params = RSUniRenderThread::Instance().GetRSRenderThreadParams();
+            if (params != nullptr) {
+                specialLayerParam_ = std::exchange(params->GetMutableSpecialLayerRenderParam(), {});
+            }
+        }
+
+        ~SpecialLayerCaptureGuard()
+        {
+            auto& params = RSUniRenderThread::Instance().GetRSRenderThreadParams();
+            if (hadRenderThreadParams_ && params != nullptr) {
+                params->GetMutableSpecialLayerRenderParam() = std::move(specialLayerParam_);
+            }
+            RSUniRenderThread::SetCaptureParam(captureParam_);
+        }
+
+        SpecialLayerCaptureGuard(const SpecialLayerCaptureGuard&) = delete;
+        SpecialLayerCaptureGuard& operator=(const SpecialLayerCaptureGuard&) = delete;
+
+        SpecialLayerRenderParam specialLayerParam_;
+        bool hadRenderThreadParams_ = false;
+        CaptureParam captureParam_;
+    };
     using CommitDoneCallback = std::function<void(ScreenId)>;
     void SetCommitDoneCallback(CommitDoneCallback callback);
     void NotifyCommitDone(ScreenId screenId);
@@ -389,9 +394,6 @@ private:
     std::mutex imageReleaseMutex_;
 
     mutable std::mutex nodeListMutex_;
-    std::unordered_set<NodeId> blackList_ = {};
-    std::unordered_set<NodeType> typeBlackList_ = {};
-    std::unordered_set<NodeId> whiteList_ = {};
     Drawing::RectI visibleRect_;
     std::unordered_set<ScreenId> hasProtectedLayerScreenIdSet_;
 

@@ -19,15 +19,18 @@
 #include <cstdint>
 #include <fuzzer/FuzzedDataProvider.h>
 #include <securec.h>
+#include <unistd.h>
 
 #include "command/rs_canvas_node_command.h"
+#include "pipeline/rs_render_node_gc.h"
 
 namespace OHOS {
 namespace Rosen {
+auto g_pid = getpid();
 bool DoCanvasNodeCommand(FuzzedDataProvider& fdp)
 {
     RSContext context;
-    NodeId id = fdp.ConsumeIntegral<NodeId>();
+    auto id = static_cast<NodeId>(g_pid) << 32;
     bool isTextureExportNode = fdp.ConsumeBool();
     bool hdrPresent = fdp.ConsumeBool();
     uint32_t colorGamut = fdp.ConsumeIntegral<uint32_t>();
@@ -39,6 +42,8 @@ bool DoCanvasNodeCommand(FuzzedDataProvider& fdp)
     RSCanvasNodeCommandHelper::ClearRecording(context, id);
     Drawing::DrawCmdListPtr drawCmdList = nullptr;
     RSCanvasNodeCommandHelper::UpdateRecording(context, id, drawCmdList, modifierType);
+    context.GetMutableNodeMap().FilterNodeByPid(getpid(), true);
+    RSRenderNodeGC::Instance().ReleaseNodeMemory(true);
     return true;
 }
 } // namespace Rosen

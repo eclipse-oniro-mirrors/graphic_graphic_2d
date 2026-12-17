@@ -76,7 +76,6 @@ public:
         const std::unique_ptr<RSFilterCacheManager>& cacheManager, NodeId id, const bool isForegroundFilter,
         const std::optional<Drawing::RectI>& snapshotRect = std::nullopt,
         const std::optional<Drawing::RectI>& drawRect = std::nullopt);
-    static bool IsBlurFilterType(const RSFilter::FilterType& filterType);
     static float GetBlurFilterRadius(const std::shared_ptr<RSFilter>& rsFilter);
     static void ApplySDFShapeToFilter(
         const RSProperties& properties, const std::shared_ptr<RSDrawingFilter>& drawingFilter, NodeId nodeId);
@@ -84,6 +83,8 @@ public:
         float radius, float saturation, float brightness, RSColor maskColor);
     static bool RSFilterSetPixelStretch(const RSProperties& property, const std::shared_ptr<RSFilter>& filter);
     static void RSFilterRemovePixelStretch(const std::shared_ptr<RSFilter>& filter);
+    static bool ApplyCoverageFilterRects(Drawing::Canvas* canvas, const Drawing::Rect* rect,
+        const std::shared_ptr<RSFilter>& filter, Drawing::RectI& snapshotRect, Drawing::RectI& drawRect);
     RSB_EXPORT static int GetAndResetBlurCnt();
     static void IncBlurCnt() { g_blurCnt++; }
     static void DecBlurCnt() { g_blurCnt--; }
@@ -93,12 +94,15 @@ public:
 
     static void SetPointLightData(
         const std::shared_ptr<RSNGRenderShaderBase>& shader, const RSRenderNode& node);
+    static bool CheckPointLightValid(const RSProperties& properties);
 private:
     static std::shared_ptr<RSNGRenderShapeBase> CreateDefaultRRectShape(const RRect& sdfRRect, NodeId nodeId);
     static void ClipVisibleRect(RSPaintFilterCanvas* canvas);
     static std::shared_ptr<Drawing::ColorFilter> GenerateMaterialColorFilter(float sat, float brt);
     static void ApplySDFShapeToMagnifier(
         const RSProperties& properties, const std::shared_ptr<RSNGRenderFilterBase>& renderFilter, NodeId nodeId);
+    static bool CalcPixelStretchRects(Drawing::Canvas& canvas, const Drawing::Rect& nodeBounds,
+        const std::shared_ptr<RSFilter>& filter, Drawing::RectI& snapshotRect, Drawing::RectI& drawRect);
     inline static std::atomic<int> g_blurCnt = 0;
 };
 } // namespace DrawableV2

@@ -1,4 +1,3 @@
-
 /*
  * Copyright (c) 2025 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -13,17 +12,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#include "gtest/gtest.h"
-#include "ge_visual_effect_impl.h"
 #include "effect/rs_render_filter_base.h"
+#include "gtest/gtest.h"
+#include "ge_visual_effect_container.h"
+#include "ge_visual_effect_impl.h"
+#include "ge_visual_effect.h"
 #include "pipeline/rs_render_node.h"
-#include "render/rs_render_filter_base.h"
 #include "transaction/rs_marshalling_helper.h"
 #include "ge_visual_effect.h"
 #include "ge_visual_effect_container.h"
 #include "parcel.h"
 #include "render/rs_path.h"
-#include "effect/rs_render_mask_base.h"
+ #include "effect/rs_render_mask_base.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -41,6 +41,33 @@ void RSRenderFilterBaseTest::SetUpTestCase() {}
 void RSRenderFilterBaseTest::TearDownTestCase() {}
 void RSRenderFilterBaseTest::SetUp() {}
 void RSRenderFilterBaseTest::TearDown() {}
+
+HWTEST_F(RSRenderFilterBaseTest, UpdateToGEContainer, TestSize.Level1)
+{
+    auto effectContainer = std::make_shared<Drawing::GEVisualEffectContainer>();
+    std::shared_ptr<RSNGRenderFilterBase> filterNull = nullptr;
+    RSNGRenderFilterHelper::UpdateToGEContainer(filterNull, effectContainer);
+    std::shared_ptr<RSNGRenderFilterBase> filter = std::make_shared<RSNGRenderBlurFilter>();
+    std::shared_ptr<Drawing::GEVisualEffectContainer> containerNull = nullptr;
+    RSNGRenderFilterHelper::UpdateToGEContainer(filter, containerNull);
+    RSNGRenderFilterHelper::UpdateToGEContainer(filter, effectContainer);
+    EXPECT_EQ(filter->geFilter_, nullptr);
+
+    std::shared_ptr<RSNGRenderFilterBase> blurFilter = std::make_shared<RSNGRenderBlurFilter>();
+    std::shared_ptr<RSNGRenderFilterBase> edgeLightFilter = std::make_shared<RSNGRenderEdgeLightFilter>();
+    RSNGRenderFilterHelper::GenerateGEVisualEffect(blurFilter);
+    RSNGRenderFilterHelper::GenerateGEVisualEffect(edgeLightFilter);
+    ASSERT_NE(blurFilter->geFilter_, nullptr);
+    ASSERT_NE(edgeLightFilter->geFilter_, nullptr);
+    blurFilter->nextEffect_ = edgeLightFilter;
+
+    auto chainedContainer = std::make_shared<Drawing::GEVisualEffectContainer>();
+    RSNGRenderFilterHelper::UpdateToGEContainer(blurFilter, chainedContainer);
+    auto& filters = chainedContainer->GetFilters();
+    ASSERT_EQ(filters.size(), 2u);
+    EXPECT_EQ(filters[0], blurFilter->geFilter_);
+    EXPECT_EQ(filters[1], edgeLightFilter->geFilter_);
+}
 
 /**
  * @tc.name: UpdateVisualEffectParamImpl001
@@ -195,8 +222,7 @@ HWTEST_F(RSRenderFilterBaseTest, Dump001, TestSize.Level1)
     filter->Dump(out);
     EXPECT_NE(out.find("Blur"), std::string::npos);
 
-    std::shared_ptr<RSNGRenderFilterBase> nextFilter = std::make_shared<RSNGRenderEdgeLightFilter>();
-    filter->nextEffect_ = nextFilter;
+    filter->nextEffect_ = std::make_shared<RSNGRenderEdgeLightFilter>();
     filter->Dump(out);
     EXPECT_NE(out.find("EdgeLight"), std::string::npos);
 }
@@ -468,28 +494,17 @@ HWTEST_F(RSRenderFilterBaseTest, CheckEnableEDR001, TestSize.Level1)
  */
 HWTEST_F(RSRenderFilterBaseTest, CalculatePropTagHashImplRRect, TestSize.Level1)
 {
-    uint32_t hash = 0;
-
+    uint32_t hash1 = 0;
+    uint32_t hash2 = 0;
     RectT<float> rect;
     RRect value(rect, 0.5f, 0.5f);
-    RSNGRenderEffectHelper::CalculatePropTagHashImpl(hash, value);
-}
+    RSNGRenderEffectHelper::CalculatePropTagHashImpl(hash1, value);
 
-/**
- * @tc.name: AdaptiveParamDark
- * @tc.desc: Test adaptive parameter update when dark scale is enabled
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderFilterBaseTest, AdaptiveParamDark, TestSize.Level1)
-{
-    auto filter = std::make_shared<RSNGRenderFrostedGlassFilter>();
-    // set base and dark-mode specific properties
-    filter->Setter<FrostedGlassBgPosRenderTag>(Vector3f(1.0f, 2.0f, 3.0f));
-    filter->Setter<FrostedGlassDarkModeBgPosRenderTag>(Vector3f(9.0f, 8.0f, 7.0f));
+    RectT<float> rect2(1.0f, 2.0f, 3.0f, 4.0f);
+    RRect value2(rect2, 0.5f, 0.5f);
+    RSNGRenderEffectHelper::CalculatePropTagHashImpl(hash2, value2);
 
-    // should not crash and should produce a geFilter
-    filter->GenerateGEVisualEffect();
-    EXPECT_NE(filter->geFilter_, nullptr);
+    EXPECT_NE(hash1, hash2);
 }
 
 /**
@@ -508,6 +523,23 @@ HWTEST_F(RSRenderFilterBaseTest, CalcRect001, TestSize.Level1)
     EXPECT_EQ(RSNGRenderFilterHelper::CalcRect(filter1, bound, EffectRectType::SNAPSHOT), bound);
     EXPECT_EQ(RSNGRenderFilterHelper::CalcRect(filter1, bound, EffectRectType::DRAW), bound);
     EXPECT_EQ(RSNGRenderFilterHelper::CalcRect(filter1, bound, EffectRectType::TOTAL), RectF());
+}
+
+/**
+ * @tc.name: AdaptiveParamDark
+ * @tc.desc: Test adaptive parameter update when dark scale is enabled
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, AdaptiveParamDark, TestSize.Level1)
+{
+    auto filter = std::make_shared<RSNGRenderFrostedGlassFilter>();
+    // set base and dark-mode specific properties
+    filter->Setter<FrostedGlassBgPosRenderTag>(Vector3f(1.0f, 2.0f, 3.0f));
+    filter->Setter<FrostedGlassDarkModeBgPosRenderTag>(Vector3f(9.0f, 8.0f, 7.0f));
+
+    // should not crash and should produce a geFilter
+    filter->GenerateGEVisualEffect();
+    EXPECT_NE(filter->geFilter_, nullptr);
 }
 
 /**
@@ -553,7 +585,7 @@ HWTEST_F(RSRenderFilterBaseTest, CalcRectBlurExpandDrawRegion002, TestSize.Level
 
 /**
  * @tc.name: CalculatePropTagHashImplInt
- * @tc.desc: test CalculatePropTagHashImpl(uint32_t& hash, int value)
+ * @tc.desc: test CalculatePropTagHashImplInt
  * @tc.type: FUNC
  */
 HWTEST_F(RSRenderFilterBaseTest, CalculatePropTagHashImplInt, TestSize.Level1)
@@ -572,32 +604,16 @@ HWTEST_F(RSRenderFilterBaseTest, CalculatePropTagHashImplInt, TestSize.Level1)
  */
 HWTEST_F(RSRenderFilterBaseTest, HasCustomRegion001, TestSize.Level1)
 {
-    std::shared_ptr<RSNGRenderFilterBase> filter = nullptr;
-    EXPECT_FALSE(RSNGRenderFilterHelper::HasCustomRegion(filter));
-}
+    std::shared_ptr<RSNGRenderFilterBase> filter1 = nullptr;
+    EXPECT_FALSE(RSNGRenderFilterHelper::HasCustomRegion(filter1));
 
-/**
- * @tc.name: HasCustomRegion002
- * @tc.desc: Test HasCustomRegion with blur filter
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderFilterBaseTest, HasCustomRegion002, TestSize.Level1)
-{
-    auto filter = std::make_shared<RSNGRenderBlurFilter>();
-    EXPECT_TRUE(RSNGRenderFilterHelper::HasCustomRegion(filter));
-}
+    auto filter2 = std::make_shared<RSNGRenderBlurFilter>();
+    EXPECT_TRUE(RSNGRenderFilterHelper::HasCustomRegion(filter2));
 
-/**
- * @tc.name: HasCustomRegion004
- * @tc.desc: Test HasCustomRegion with filter chain
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderFilterBaseTest, HasCustomRegion004, TestSize.Level1)
-{
-    auto filter1 = std::make_shared<RSNGRenderBlurFilter>();
-    auto filter2 = std::make_shared<RSNGRenderEdgeLightFilter>();
-    filter1->nextEffect_ = filter2;
-    EXPECT_TRUE(RSNGRenderFilterHelper::HasCustomRegion(filter1));
+    auto filter3 = std::make_shared<RSNGRenderBlurFilter>();
+    auto filter4 = std::make_shared<RSNGRenderEdgeLightFilter>();
+    filter3->nextEffect_ = filter4;
+    EXPECT_TRUE(RSNGRenderFilterHelper::HasCustomRegion(filter3));
 }
 
 /*
@@ -1521,29 +1537,158 @@ HWTEST_F(RSRenderFilterBaseTest, CheckEnableEDR002, TestSize.Level1)
     EXPECT_NE(filter->nextEffect_, nullptr);
 }
 
-HWTEST_F(RSRenderFilterBaseTest, CheckFilterSkipFrame001, TestSize.Level1)
+/**
+ * @tc.name: CanSkipFrameForUnsupportedFilter001
+ * @tc.desc: A filter type without a skip-frame traits specialization is never skippable.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, CanSkipFrameForUnsupportedFilter001, TestSize.Level1)
 {
+    // BLUR with its default radius (0) is below SKIP_FRAME_BLUR_THRESHOLD, so
+    // CanSkipFrame answers false and the whole chain is not skippable.
     auto blurFilter = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
     ASSERT_NE(blurFilter, nullptr);
 
-    EXPECT_FALSE(RSNGRenderFilterTemplateHelper::CheckFilterSkipFrame(
-        RSNGEffectType::BLUR, blurFilter));
+    EXPECT_FALSE(blurFilter->CanSkipFrame());
+}
 
-    auto frostedGlassBlurFilter =
-        RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS_BLUR);
-    ASSERT_NE(frostedGlassBlurFilter, nullptr);
+/**
+ * @tc.name: CanSkipFrameForFrostedGlassBlur002
+ * @tc.desc: FROSTED_GLASS_BLUR skips only when its client switch is on and radius > 25.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, CanSkipFrameForFrostedGlassBlur002, TestSize.Level1)
+{
+    auto filter = RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS_BLUR);
+    ASSERT_NE(filter, nullptr);
+    auto frostedGlassBlur = std::static_pointer_cast<RSNGRenderFrostedGlassBlurFilter>(filter);
+    ASSERT_NE(frostedGlassBlur, nullptr);
 
-    bool result = RSNGRenderFilterTemplateHelper::CheckFilterSkipFrame(
-        RSNGEffectType::FROSTED_GLASS_BLUR, frostedGlassBlurFilter);
-    EXPECT_FALSE(result);
+    // Default: client switch off -> not skippable regardless of radius.
+    EXPECT_FALSE(frostedGlassBlur->CanSkipFrame());
 
-    auto frostedGlassFilter =
-        RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS);
+    // Switch on but radius at the threshold (25) -> not skippable (strictly greater required).
+    frostedGlassBlur->Setter<FrostedGlassBlurSkipFrameEnableRenderTag>(true);
+    frostedGlassBlur->Setter<FrostedGlassBlurRadiusRenderTag>(25.0f);
+    EXPECT_FALSE(frostedGlassBlur->CanSkipFrame());
+
+    // Switch on and radius above the threshold -> skippable.
+    frostedGlassBlur->Setter<FrostedGlassBlurRadiusRenderTag>(30.5f);
+    EXPECT_TRUE(frostedGlassBlur->CanSkipFrame());
+
+    // Switch off again with a large radius -> not skippable.
+    frostedGlassBlur->Setter<FrostedGlassBlurSkipFrameEnableRenderTag>(false);
+    EXPECT_FALSE(frostedGlassBlur->CanSkipFrame());
+}
+
+/**
+ * @tc.name: CanSkipFrameForFrostedGlass003
+ * @tc.desc: FROSTED_GLASS skips when main radius > 25, or main*secondary > 25, with switch on.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, CanSkipFrameForFrostedGlass003, TestSize.Level1)
+{
+    auto filter = RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS);
+    ASSERT_NE(filter, nullptr);
+    auto frostedGlass = std::static_pointer_cast<RSNGRenderFrostedGlassFilter>(filter);
+    ASSERT_NE(frostedGlass, nullptr);
+
+    // Main radius above the threshold -> skippable.
+    frostedGlass->Setter<FrostedGlassSkipFrameEnableRenderTag>(true);
+    frostedGlass->Setter<FrostedGlassBlurParamsRenderTag>(Vector2f(30.0f, 10.0f));
+    EXPECT_TRUE(frostedGlass->CanSkipFrame());
+
+    // Main radius at/below threshold and main*secondary at/below threshold -> not skippable.
+    frostedGlass->Setter<FrostedGlassBlurParamsRenderTag>(Vector2f(25.0f, 1.0f));
+    EXPECT_FALSE(frostedGlass->CanSkipFrame());
+
+    // Main radius below threshold but main*secondary above threshold -> skippable.
+    frostedGlass->Setter<FrostedGlassBlurParamsRenderTag>(Vector2f(10.0f, 3.0f));
+    EXPECT_TRUE(frostedGlass->CanSkipFrame());
+
+    // Client switch off -> not skippable even with a large radius.
+    frostedGlass->Setter<FrostedGlassBlurParamsRenderTag>(Vector2f(30.0f, 10.0f));
+    frostedGlass->Setter<FrostedGlassSkipFrameEnableRenderTag>(false);
+    EXPECT_FALSE(frostedGlass->CanSkipFrame());
+}
+
+/**
+ * @tc.name: CanSkipFrameMergesChain004
+ * @tc.desc: A multi-link chain is skippable only when every link is skippable (AND).
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, CanSkipFrameMergesChain004, TestSize.Level1)
+{
+    auto frostedGlassFilter = RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS);
     ASSERT_NE(frostedGlassFilter, nullptr);
+    auto frostedGlass = std::static_pointer_cast<RSNGRenderFrostedGlassFilter>(frostedGlassFilter);
+    ASSERT_NE(frostedGlass, nullptr);
+    frostedGlass->Setter<FrostedGlassSkipFrameEnableRenderTag>(true);
+    frostedGlass->Setter<FrostedGlassBlurParamsRenderTag>(Vector2f(30.0f, 5.0f));
 
-    bool result2 = RSNGRenderFilterTemplateHelper::CheckFilterSkipFrame(
-        RSNGEffectType::FROSTED_GLASS, frostedGlassFilter);
-    EXPECT_FALSE(result2);
+    auto frostedGlassBlurFilter = RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS_BLUR);
+    ASSERT_NE(frostedGlassBlurFilter, nullptr);
+    auto frostedGlassBlur =
+        std::static_pointer_cast<RSNGRenderFrostedGlassBlurFilter>(frostedGlassBlurFilter);
+    ASSERT_NE(frostedGlassBlur, nullptr);
+    frostedGlassBlur->Setter<FrostedGlassBlurSkipFrameEnableRenderTag>(true);
+    frostedGlassBlur->Setter<FrostedGlassBlurRadiusRenderTag>(30.0f);
+
+    frostedGlassFilter->nextEffect_ = frostedGlassBlurFilter;
+
+    // Both links are skippable -> the chain is skippable.
+    EXPECT_TRUE(frostedGlassFilter->CanSkipFrame());
+}
+
+/**
+ * @tc.name: CanSkipFrameDisabledWhenAnyLinkDisabled005
+ * @tc.desc: One non-skippable link disables the whole chain (chained AND).
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, CanSkipFrameDisabledWhenAnyLinkDisabled005, TestSize.Level1)
+{
+    auto frostedGlassFilter = RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS);
+    ASSERT_NE(frostedGlassFilter, nullptr);
+    auto frostedGlass = std::static_pointer_cast<RSNGRenderFrostedGlassFilter>(frostedGlassFilter);
+    ASSERT_NE(frostedGlass, nullptr);
+    frostedGlass->Setter<FrostedGlassSkipFrameEnableRenderTag>(true);
+    frostedGlass->Setter<FrostedGlassBlurParamsRenderTag>(Vector2f(30.0f, 5.0f));
+
+    auto frostedGlassBlurFilter = RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS_BLUR);
+    ASSERT_NE(frostedGlassBlurFilter, nullptr);
+    auto frostedGlassBlur =
+        std::static_pointer_cast<RSNGRenderFrostedGlassBlurFilter>(frostedGlassBlurFilter);
+    ASSERT_NE(frostedGlassBlur, nullptr);
+    // Second link disabled -> the chain must not skip.
+    frostedGlassBlur->Setter<FrostedGlassBlurSkipFrameEnableRenderTag>(false);
+    frostedGlassBlur->Setter<FrostedGlassBlurRadiusRenderTag>(30.0f);
+
+    frostedGlassFilter->nextEffect_ = frostedGlassBlurFilter;
+
+    EXPECT_FALSE(frostedGlassFilter->CanSkipFrame());
+}
+
+/**
+ * @tc.name: CanSkipFrameChainWithUnsupportedLink006
+ * @tc.desc: A supported link followed by an unsupported link disables the whole chain.
+ *@tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, CanSkipFrameChainWithUnsupportedLink006, TestSize.Level1)
+{
+    auto frostedGlassFilter = RSNGRenderFilterBase::Create(RSNGEffectType::FROSTED_GLASS);
+    ASSERT_NE(frostedGlassFilter, nullptr);
+    auto frostedGlass = std::static_pointer_cast<RSNGRenderFrostedGlassFilter>(frostedGlassFilter);
+    ASSERT_NE(frostedGlass, nullptr);
+    frostedGlass->Setter<FrostedGlassSkipFrameEnableRenderTag>(true);
+    frostedGlass->Setter<FrostedGlassBlurParamsRenderTag>(Vector2f(30.0f, 5.0f));
+
+    auto blurFilter = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
+    ASSERT_NE(blurFilter, nullptr);
+
+    frostedGlassFilter->nextEffect_ = blurFilter;
+
+    // The first link is skippable but the unsupported BLUR link is not.
+    EXPECT_FALSE(frostedGlassFilter->CanSkipFrame());
 }
 
 HWTEST_F(RSRenderFilterBaseTest, PrepareForForeground001, TestSize.Level1)
@@ -1570,5 +1715,17 @@ HWTEST_F(RSRenderFilterBaseTest, PrepareForForeground001, TestSize.Level1)
     ASSERT_NE(contentLightFilter, nullptr);
 
     RSNGRenderFilterHelper::PrepareForForeground(contentLightFilter);
+}
+
+/**
+ * @tc.name: ParticleAggregationFilterCreate
+ * @tc.desc: Test RSNGRenderFilterBase::Create creates PARTICLE_AGGREGATION filter via creatorLUT
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderFilterBaseTest, ParticleAggregationFilterCreate, TestSize.Level1)
+{
+    auto filter = RSNGRenderFilterBase::Create(RSNGEffectType::PARTICLE_AGGREGATION);
+    ASSERT_NE(filter, nullptr);
+    EXPECT_EQ(filter->GetType(), RSNGEffectType::PARTICLE_AGGREGATION);
 }
 } // namespace OHOS::Rosen

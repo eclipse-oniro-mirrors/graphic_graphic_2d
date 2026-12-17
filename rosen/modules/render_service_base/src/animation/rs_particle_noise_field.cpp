@@ -343,5 +343,14 @@ Vector2f PerlinNoise2D::Curl(float x, float y)
 
     return Vector2f(curlx, curly);
 }
+// Memory DFX: this object plus the cached Perlin noise permutation vector.
+size_t ParticleNoiseField::GetMemorySize() const
+{
+    size_t total = sizeof(*this);
+    if (cachedNoise_) {
+        total += cachedNoise_->GetMemorySize();
+    }
+    return total;
+}
 } // namespace Rosen
 } // namespace OHOS

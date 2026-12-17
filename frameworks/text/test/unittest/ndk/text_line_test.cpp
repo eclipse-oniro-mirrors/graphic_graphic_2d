@@ -29,6 +29,7 @@
 #include "drawing_text_typography.h"
 
 #include "gtest/gtest.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -1555,6 +1556,9 @@ HWTEST_F(NdkTextLineTest, GetGlyphRunsWithNullptrTextLine, TestSize.Level0)
  */
 HWTEST_F(NdkTextLineTest, CreateTruncatedLineWithMultipleTextStyle, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     PrepareCreateTextLineWithMulTextStyle();
     OH_Drawing_Array* textLines = OH_Drawing_TypographyGetTextLines(typography_);
     size_t size = OH_Drawing_GetDrawingArraySize(textLines);
@@ -1589,6 +1593,9 @@ HWTEST_F(NdkTextLineTest, CreateTruncatedLineWithMultipleTextStyle, TestSize.Lev
  */
 HWTEST_F(NdkTextLineTest, CreateTruncatedLineAndCheckEllipsisGlyphCount, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     PrepareCreateTextLineWithMulTextStyle();
     OH_Drawing_Array* textLines = OH_Drawing_TypographyGetTextLines(typography_);
     size_t size = OH_Drawing_GetDrawingArraySize(textLines);

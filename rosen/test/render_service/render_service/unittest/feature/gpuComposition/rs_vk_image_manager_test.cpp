@@ -14,9 +14,11 @@
  */
 
 #include "gtest/gtest.h"
-#include "parameters.h"
+#include <unistd.h>
 #include "gpuComposition/rs_vk_image_manager.h"
 #include "engine/rs_base_render_engine.h"
+#include "parameters.h"
+#include "pipeline/rs_task_dispatcher.h"
 #include "platform/common/rs_system_properties.h"
 #include "recording/recording_canvas.h"
 #include "surface_buffer_impl.h"
@@ -63,6 +65,9 @@ static sptr<SurfaceBuffer> CreateBuffer()
 
 void RSVKImageManagerTest::SetUpTestCase()
 {
+    pid_t tid = gettid();
+    auto taskDispatchFunc = [](RSTaskDispatcher::RSTask task, bool isSyncTask = false) { task(); };
+    RSTaskDispatcher::GetInstance().RegisterTaskDispatchFunc(tid, taskDispatchFunc);
 }
 
 void RSVKImageManagerTest::TearDownTestCase() {}
@@ -148,7 +153,8 @@ HWTEST_F(RSVKImageManagerTest, MapAndUnMapVkImage003, TestSize.Level1)
         ASSERT_NE(buffer, nullptr);
 
         bufferSeqNums[i - 1] = buffer->GetBufferId();
-        auto imageCache = vkImageManager_->MapVkImageFromSurfaceBuffer(buffer, SyncFence::INVALID_FENCE, fakeTid_);
+        auto imageCache = vkImageManager_->MapVkImageFromSurfaceBuffer(
+            buffer, SyncFence::INVALID_FENCE, fakeTid_);
         EXPECT_NE(imageCache, nullptr);
         if (i <= MAX_CACHE_SIZE) {
             EXPECT_EQ(i, vkImageManager_->imageCacheSeqs_.size());
@@ -341,6 +347,25 @@ HWTEST_F(RSVKImageManagerTest, CreateImageCacheFromBuffer001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: CreateImageCacheFromBufferWithSignaledFence001
+ * @tc.desc: call CreateImageCacheFromBuffer with a signaled acquire fence; SyncFence::Wait
+ *           returns 0 immediately, covering the wait-success (DFX count reset) branch
+ * @tc.type: FUNC
+ * @tc.require: issue#26808
+ */
+HWTEST_F(RSVKImageManagerTest, CreateImageCacheFromBufferWithSignaledFence001, TestSize.Level1)
+{
+    // a pipe read end with data available is permanently ready: SyncFence::Wait returns 0
+    // without blocking; the SyncFence destructor closes the read-end fd
+    int okPipeFds[2];
+    ASSERT_EQ(pipe(okPipeFds), 0);
+    ASSERT_EQ(write(okPipeFds[1], "x", 1), 1);
+    close(okPipeFds[1]);
+    sptr<SyncFence> signaledFence = new SyncFence(okPipeFds[0]);
+    EXPECT_NE(vkImageManager_->CreateImageCacheFromBuffer(buffer_, signaledFence), nullptr);
+}
+
+/**
  * @tc.name: CreateTest
  * @tc.desc: CreateTest
  * @tc.type: FUNC
@@ -526,8 +551,8 @@ HWTEST_F(RSVKImageManagerTest, UnMapImageFromSurfaceBuffer001, TestSize.Level1)
 
         bufferSeqNums.insert(buffer->GetBufferId());
         bufferSeqInvalidNums.insert(buffer->GetBufferId() / 2);
-        auto imageCache = vkImageManager_->MapVkImageFromSurfaceBuffer(
-            buffer, SyncFence::INVALID_FENCE, UNI_RENDER_THREAD_INDEX);
+        auto imageCache =
+            vkImageManager_->MapVkImageFromSurfaceBuffer(buffer, SyncFence::INVALID_FENCE, UNI_RENDER_THREAD_INDEX);
         EXPECT_NE(imageCache, nullptr);
         EXPECT_EQ(i, vkImageManager_->imageCacheSeqs_.size());
     }
@@ -557,8 +582,7 @@ HWTEST_F(RSVKImageManagerTest, UnMapImageFromSurfaceBuffer002, TestSize.Level1)
         ASSERT_NE(buffer, nullptr);
 
         bufferSeqNums.insert(buffer->GetBufferId());
-        auto imageCache = vkImageManager_->MapVkImageFromSurfaceBuffer(
-            buffer, SyncFence::INVALID_FENCE, tid);
+        auto imageCache = vkImageManager_->MapVkImageFromSurfaceBuffer(buffer, SyncFence::INVALID_FENCE, tid);
         EXPECT_NE(imageCache, nullptr);
         if (i <= MAX_CACHE_SIZE) {
             EXPECT_EQ(i, vkImageManager_->imageCacheSeqs_.size());
@@ -590,8 +614,7 @@ HWTEST_F(RSVKImageManagerTest, UnMapImageFromSurfaceBuffer003, TestSize.Level1)
         ASSERT_NE(buffer, nullptr);
 
         bufferSeqNums.insert(buffer->GetBufferId());
-        auto imageCache = vkImageManager_->MapVkImageFromSurfaceBuffer(
-            buffer, SyncFence::INVALID_FENCE, tid);
+        auto imageCache = vkImageManager_->MapVkImageFromSurfaceBuffer(buffer, SyncFence::INVALID_FENCE, tid);
         EXPECT_NE(imageCache, nullptr);
         if (i <= MAX_CACHE_SIZE) {
             EXPECT_EQ(i, vkImageManager_->imageCacheSeqs_.size());
@@ -617,13 +640,15 @@ HWTEST_F(RSVKImageManagerTest, UnMapImageFromSurfaceBuffer004, TestSize.Level1)
     const uint32_t cacheNums = 50;
     std::unordered_set<uint64_t> bufferSeqNums;
     const uint32_t MAX_CACHE_SIZE = 40;
+    pid_t tid = gettid();
+    EXPECT_TRUE(RSTaskDispatcher::GetInstance().HasRegisteredTask(tid));
     for (uint32_t i = 1; i <= cacheNums; i++) {
         auto buffer = CreateBuffer();
         ASSERT_NE(buffer, nullptr);
 
         bufferSeqNums.insert(buffer->GetBufferId());
         auto imageCache = vkImageManager_->MapVkImageFromSurfaceBuffer(
-            buffer, SyncFence::INVALID_FENCE, i % 2 == 0 ? gettid() : UNI_RENDER_THREAD_INDEX);
+            buffer, SyncFence::INVALID_FENCE, i % 2 == 0 ? tid : UNI_RENDER_THREAD_INDEX);
         EXPECT_NE(imageCache, nullptr);
         if (i <= MAX_CACHE_SIZE) {
             EXPECT_EQ(i, vkImageManager_->imageCacheSeqs_.size());
@@ -647,8 +672,11 @@ HWTEST_F(RSVKImageManagerTest, UnMapImageFromSurfaceBuffer004, TestSize.Level1)
 HWTEST_F(RSVKImageManagerTest, UnMapImageOneByOne001, TestSize.Level1)
 {
     const uint32_t cacheNums = 50;
-    std::unordered_set<uint64_t> bufferSeqNums;
+    std::set<uint64_t> bufferSeqNums;
     const uint32_t MAX_CACHE_SIZE = 40;
+
+    pid_t tid = gettid();
+    EXPECT_TRUE(RSTaskDispatcher::GetInstance().HasRegisteredTask(tid));
 
     while (!vkImageManager_->oneByoneUnmapCacheSeqs_.empty()) {
         vkImageManager_->oneByoneUnmapCacheSeqs_.pop();
@@ -661,7 +689,7 @@ HWTEST_F(RSVKImageManagerTest, UnMapImageOneByOne001, TestSize.Level1)
 
         bufferSeqNums.insert(buffer->GetBufferId());
         auto imageCache = vkImageManager_->MapVkImageFromSurfaceBuffer(
-            buffer, SyncFence::INVALID_FENCE, i % 2 == 0 ? gettid() : UNI_RENDER_THREAD_INDEX);
+            buffer, SyncFence::INVALID_FENCE, i % 2 == 0 ? tid : UNI_RENDER_THREAD_INDEX);
         EXPECT_NE(imageCache, nullptr);
         if (i <= MAX_CACHE_SIZE) {
             EXPECT_EQ(i, vkImageManager_->imageCacheSeqs_.size());

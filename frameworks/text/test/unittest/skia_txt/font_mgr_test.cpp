@@ -26,6 +26,7 @@
 #include "impl_interface/font_mgr_impl.h"
 
 #include "text/font_mgr.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -100,6 +101,9 @@ HWTEST_F(FontMgrTest, MatchFamily002, TestSize.Level0)
  */
 HWTEST_F(FontMgrTest, CountFamilies001, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     std::shared_ptr<FontMgr> FontMgr = FontMgr::CreateDefaultFontMgr();
     int familyCount = FontMgr->CountFamilies();
     EXPECT_EQ(familyCount, 10);
@@ -142,6 +146,9 @@ HWTEST_F(FontMgrTest, CreateStyleSet001, TestSize.Level0)
  */
 HWTEST_F(FontMgrTest, MatchFallbackc001, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     const char* ja = "Noto Sans CJK JP";
     const char* hmSymbol = "HM Symbol";
     std::shared_ptr<FontMgr> fontMgr = FontMgr::CreateDefaultFontMgr();

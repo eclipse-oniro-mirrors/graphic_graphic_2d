@@ -54,6 +54,11 @@ public:
     void Prepare(const std::shared_ptr<RSNodeVisitor>& visitor) override;
     void Process(const std::shared_ptr<RSNodeVisitor>& visitor) override;
 
+    // Exported because RSCanvasRenderNode itself is not RSB_EXPORT: exported
+    // subclasses (e.g. RSCanvasDrawingRenderNode) that do not override this
+    // virtual reference it from their vtable in other shared objects.
+    RSB_EXPORT void CollectMemoryInfo(RSNodeMemoryInfo& info) const override;
+
     void UpdateDisplayHDRNodeMap(bool isIncrease, NodeId displayNodeId) const;
     void UpdateDisplayBlendModeMap(bool isIncrease, NodeId displayNodeId);
 
@@ -85,7 +90,6 @@ public:
     {
         return isNewOnTree_;
     }
-    void OnSetPixelmap(const std::shared_ptr<Media::PixelMap>& pixelMap);
 
     void SetColorGamut(uint32_t colorGamut);
     uint32_t GetColorGamut();
@@ -125,7 +129,6 @@ private:
     bool isNonlinearBlendMode_ = false;
     GraphicColorGamut colorGamut_ = GRAPHIC_COLOR_GAMUT_SRGB;
     NodeId preDisplayNodeId_ = INVALID_NODEID;
-    NodeId preScreenNodeId_ = INVALID_NODEID;
 };
 } // namespace Rosen
 } // namespace OHOS

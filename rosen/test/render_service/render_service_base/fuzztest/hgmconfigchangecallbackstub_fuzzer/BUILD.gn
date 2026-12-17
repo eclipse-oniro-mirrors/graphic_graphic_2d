@@ -48,7 +48,10 @@ ohos_fuzztest("HgmConfigChangeCallbackStubFuzzTest") {
     "-Dprivate=public",
     "-Dprotected=public",
   ]
-  sources = [ "hgmconfigchangecallbackstub_fuzzer.cpp" ]
+  sources = [
+    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/src/common/rs_common_hook.cpp",
+    "hgmconfigchangecallbackstub_fuzzer.cpp"
+  ]
 }
 
 ###############################################################################

@@ -53,6 +53,7 @@
 #include "screen_manager/rs_surface_region_config.h"
 #include "screen_manager/rs_virtual_screen_option.h"
 #include "screen_manager/rs_virtual_screen_resolution.h"
+#include "transaction/rs_hrp_service.h"
 #include "transaction/rs_transaction_data.h"
 #include "ivsync_connection.h"
 #include "ipc_callbacks/rs_iexposed_event_callback.h"
@@ -87,8 +88,8 @@ public:
     virtual ErrCode GetPixelMapByProcessId(std::vector<PixelMapInfo>& pixelMapInfoVector, pid_t pid,
         int32_t& repCode) = 0;
 
-    virtual ErrCode CreatePixelMapFromSurface(sptr<Surface> surface,
-        const Rect &srcRect, std::shared_ptr<Media::PixelMap> &pixelMap, bool transformEnabled = false) = 0;
+    virtual ErrCode CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer, const Rect& srcRect,
+        GraphicTransformType transform, bool transformEnabled, std::shared_ptr<Media::PixelMap>& pixelMap) = 0;
 
     virtual ErrCode GetDefaultScreenId(uint64_t& screenId) = 0;
 
@@ -117,8 +118,7 @@ public:
     virtual ErrCode RemoveVirtualScreenWhiteList(
         ScreenId id, const std::vector<NodeId>& whiteList, int32_t& repCode) = 0;
 
-    virtual ErrCode SetVirtualScreenTypeBlackList(
-        ScreenId id, std::vector<NodeType>& typeBlackListVector, int32_t& repCode) = 0;
+    virtual ErrCode SetVirtualScreenCursorMode(ScreenId id, RSVirtualScreenCursorMode mode, int32_t& repCode) = 0;
 
     virtual ErrCode SetWatermark(const std::string& name, std::shared_ptr<Media::PixelMap> watermark,
         bool& success, uint32_t rowCount = 0, uint32_t colCount = 0) = 0;
@@ -128,7 +128,7 @@ public:
     virtual sptr<IRemoteObject> GetDisplayEngineControl() = 0;
 
     virtual int32_t SetVirtualScreenSecurityExemptionList(
-        ScreenId id, const std::vector<NodeId>& securityExemptionList) = 0;
+        ScreenId id, const std::vector<NodeId>& securityExemptionList, bool exemptAll = false) = 0;
 
     virtual int32_t SetScreenSecurityMask(ScreenId id,
         std::shared_ptr<Media::PixelMap> securityMask) = 0;
@@ -456,6 +456,12 @@ public:
     virtual void RemoveToken() = 0;
 
     virtual void RegisterRemoteRefreshCallback() = 0;
+
+    virtual ErrCode SetDelayedCleanupEnabled(bool isDelayedCleanup) = 0;
+
+    virtual ErrCode TriggerImmediateCleanup(pid_t targetPid) = 0;
+
+    virtual void ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type) = 0;
 #endif
 };
 } // namespace Rosen

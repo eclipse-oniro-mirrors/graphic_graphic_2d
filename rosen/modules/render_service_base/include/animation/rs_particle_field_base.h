@@ -46,6 +46,12 @@ public:
     virtual bool MarshalSpecific(Parcel& parcel) const = 0;
     virtual bool UnmarshalSpecific(Parcel& parcel) = 0;
     virtual void Update(float deltaTime) {}
+    // Memory DFX: CPU-heap bytes of the concrete field object. Subclasses that add
+    // heap-owning members (e.g. ParticleNoiseField::cachedNoise_) must override this.
+    virtual size_t GetMemorySize() const
+    {
+        return sizeof(*this);
+    }
     virtual bool IsPointInRegion(const Vector2f& point) const;
     bool MarshalBase(Parcel& parcel) const;
     bool UnmarshalBase(Parcel& parcel);

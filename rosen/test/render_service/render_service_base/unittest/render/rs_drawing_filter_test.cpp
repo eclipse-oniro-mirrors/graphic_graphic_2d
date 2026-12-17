@@ -1189,4 +1189,55 @@ HWTEST_F(RSDrawingFilterTest, NeedForceSubmit003, TestSize.Level1)
     drawingFilter.InsertShaderFilter(colorShaderFilter2);
     EXPECT_TRUE(drawingFilter.NeedForceSubmit());
 }
+
+/**
+ * @tc.name: RSDrawingFilterGetStructSizeDefault
+ * @tc.desc: An empty RSDrawingFilter reports sizeof(RSDrawingFilter) and owns no shader-filter heap yet.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSDrawingFilterTest, RSDrawingFilterGetStructSizeDefault, TestSize.Level1)
+{
+    RSDrawingFilter filter;
+    EXPECT_EQ(filter.GetStructSize(), sizeof(RSDrawingFilter));
+    EXPECT_EQ(filter.GetMemorySize(), sizeof(RSDrawingFilter));
+}
+
+/**
+ * @tc.name: RSDrawingFilterGetMemorySizeShaderFilters
+ * @tc.desc: GetMemorySize adds the shaderFilters_ vector capacity plus each non-null shader filter object.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSDrawingFilterTest, RSDrawingFilterGetMemorySizeShaderFilters, TestSize.Level1)
+{
+    RSDrawingFilter filter;
+    auto shader = std::make_shared<RSRenderFilterParaBase>();
+    filter.InsertShaderFilter(shader);
+ 
+    const size_t expected = sizeof(RSDrawingFilter) +
+        filter.shaderFilters_.capacity() * sizeof(std::shared_ptr<RSRenderFilterParaBase>) +
+        sizeof(RSRenderFilterParaBase);
+    EXPECT_EQ(filter.GetMemorySize(), expected);
+    EXPECT_GT(filter.GetMemorySize(), filter.GetStructSize());
+}
+
+/**
+ * @tc.name: RSDrawingFilterGetMemorySizeNullShaderFilter
+ * @tc.desc: A null shader-filter entry counts only its vector slot; GPU-side members are excluded.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSDrawingFilterTest, RSDrawingFilterGetMemorySizeNullShaderFilter, TestSize.Level1)
+{
+    RSDrawingFilter filter;
+    filter.shaderFilters_.push_back(nullptr);
+ 
+    const size_t expected = sizeof(RSDrawingFilter) +
+        filter.shaderFilters_.capacity() * sizeof(std::shared_ptr<RSRenderFilterParaBase>);
+    EXPECT_EQ(filter.GetMemorySize(), expected);
+    // imageFilter_ describes a GPU-side effect and must not change CPU accounting.
+    filter.imageFilter_ = std::make_shared<Drawing::ImageFilter>();
+    EXPECT_EQ(filter.GetMemorySize(), expected);
+}
 } // namespace OHOS::Rosen

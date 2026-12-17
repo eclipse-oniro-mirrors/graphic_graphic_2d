@@ -2225,6 +2225,46 @@ HWTEST_F(RSUifirstManagerTest, GetSubNodeIsTransparent_AbilityBgAlpha, TestSize.
 }
 
 /**
+ * @tc.name: GetSubNodeIsTransparent_AppWindowIgnoreGlobalAlpha
+ * @tc.desc: app window child ignores global alpha, non-app-window child does not
+ * @tc.type: FUNC
+ * @tc.require: issueIBMDEJ
+ */
+HWTEST_F(RSUifirstManagerTest, GetSubNodeIsTransparent_AppWindowIgnoreGlobalAlpha, TestSize.Level1)
+{
+    uifirstManager_.currentFrameEvent_.clear();
+    const float halfAlpha = 0.5f;
+    std::string dfxMsg;
+    NodeId leashId = static_cast<uint64_t>(1);
+
+    auto leashNode = std::make_shared<RSSurfaceRenderNode>(leashId);
+    ASSERT_NE(leashNode, nullptr);
+    leashNode->SetSurfaceNodeType(RSSurfaceNodeType::LEASH_WINDOW_NODE);
+
+    // case 1: app window child with opaque ability bg, global alpha < 1 -> not transparent
+    // for app window only ability bg alpha is checked, global alpha is ignored
+    auto appWindow = std::make_shared<RSSurfaceRenderNode>(leashId + 1);
+    appWindow->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+    appWindow->SetGlobalAlpha(halfAlpha);
+    appWindow->SetAbilityBGAlpha(UINT8_MAX);
+    std::vector<std::shared_ptr<RSRenderNode>> appChildren;
+    appChildren.push_back(appWindow);
+    leashNode->fullChildrenList_ = std::make_shared<std::vector<std::shared_ptr<RSRenderNode>>>(appChildren);
+    ASSERT_EQ(uifirstManager_.GetSubNodeIsTransparent(*leashNode, dfxMsg), false);
+
+    // case 2: non-app-window child with opaque ability bg, global alpha < 1 -> transparent
+    // non-app-window still checks global alpha through IsAlphaTransparent
+    auto nonAppWindow = std::make_shared<RSSurfaceRenderNode>(leashId + 2);
+    nonAppWindow->SetSurfaceNodeType(RSSurfaceNodeType::SELF_DRAWING_NODE);
+    nonAppWindow->SetGlobalAlpha(halfAlpha);
+    nonAppWindow->SetAbilityBGAlpha(UINT8_MAX);
+    std::vector<std::shared_ptr<RSRenderNode>> nonAppChildren;
+    nonAppChildren.push_back(nonAppWindow);
+    leashNode->fullChildrenList_ = std::make_shared<std::vector<std::shared_ptr<RSRenderNode>>>(nonAppChildren);
+    ASSERT_EQ(uifirstManager_.GetSubNodeIsTransparent(*leashNode, dfxMsg), true);
+}
+
+/**
  * @tc.name: QuerySubAssignable
  * @tc.desc: test results of QuerySubAssignable
  * @tc.type: FUNC
@@ -2332,37 +2372,6 @@ HWTEST_F(RSUifirstManagerTest, IsOcclusionEnabledTest001, TestSize.Level1)
     uifirstManager.SetUiFirstType(originalType);
     UIFirstParam::SetOcclusionEnabled(originalParam);
     system::SetParameter("rosen.uifirst.occlusion.enable", originalOcclusionProp);
-}
-
-/*
- * @tc.name: IsNodeInSubthreadProcessingTest
- * @tc.desc: Test IsNodeInSubthreadProcessing method
- * @tc.type: FUNC
- * @tc.require: issue23075
- */
-HWTEST_F(RSUifirstManagerTest, IsNodeInSubthreadProcessingTest, TestSize.Level1)
-{
-    NodeId nodeId = 100;
-
-    // Test when subthreadProcessingNode_ is empty
-    ASSERT_FALSE(uifirstManager_.IsNodeInSubthreadProcessing(nodeId));
-
-    // Test when node is not in subthreadProcessingNode_
-    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
-    ASSERT_NE(surfaceNode, nullptr);
-    auto adapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
-    ASSERT_FALSE(uifirstManager_.IsNodeInSubthreadProcessing(surfaceNode->GetId()));
-
-    // Test when node is in subthreadProcessingNode_
-    uifirstManager_.subthreadProcessingNode_.insert(std::make_pair(surfaceNode->GetId(), adapter));
-    ASSERT_TRUE(uifirstManager_.IsNodeInSubthreadProcessing(surfaceNode->GetId()));
-
-    // Test with different node id
-    NodeId otherNodeId = 200;
-    ASSERT_FALSE(uifirstManager_.IsNodeInSubthreadProcessing(otherNodeId));
-
-    // Cleanup
-    uifirstManager_.subthreadProcessingNode_.clear();
 }
 
 /**
@@ -2724,6 +2733,37 @@ HWTEST_F(RSUifirstManagerTest, AddProcessDoneNode001, TestSize.Level1)
     uifirstManager_.isUIFirstFrameControlEnable_ = isUIFirstFrameControlEnable;
 }
 
+/*
+ * @tc.name: IsNodeInSubthreadProcessingTest
+ * @tc.desc: Test IsNodeInSubthreadProcessing method
+ * @tc.type: FUNC
+ * @tc.require: issue23075
+ */
+HWTEST_F(RSUifirstManagerTest, IsNodeInSubthreadProcessingTest, TestSize.Level1)
+{
+    NodeId nodeId = 100;
+
+    // Test when subthreadProcessingNode_ is empty
+    ASSERT_FALSE(uifirstManager_.IsNodeInSubthreadProcessing(nodeId));
+
+    // Test when node is not in subthreadProcessingNode_
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    auto adapter = DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode);
+    ASSERT_FALSE(uifirstManager_.IsNodeInSubthreadProcessing(surfaceNode->GetId()));
+
+    // Test when node is in subthreadProcessingNode_
+    uifirstManager_.subthreadProcessingNode_.insert(std::make_pair(surfaceNode->GetId(), adapter));
+    ASSERT_TRUE(uifirstManager_.IsNodeInSubthreadProcessing(surfaceNode->GetId()));
+
+    // Test with different node id
+    NodeId otherNodeId = 200;
+    ASSERT_FALSE(uifirstManager_.IsNodeInSubthreadProcessing(otherNodeId));
+
+    // Cleanup
+    uifirstManager_.subthreadProcessingNode_.clear();
+}
+
 /**
  * @tc.name: SwapProcessDoneNodes001
  * @tc.desc: Test SwapProcessDoneNodes early return when uifirstType is SINGLE
@@ -2830,7 +2870,7 @@ HWTEST_F(RSUifirstManagerTest, ProcessDoneNodeInner002, TestSize.Level1)
 /**
  * @tc.name: MergeOldDirtyToDirtyManager001
  * @tc.desc: Test MergeOldDirtyToDirtyManager early return when GetUIFirstDirtyFrameControlEnabled is true
- *               and HandleUIFirstDirtyFrameControl returns false
+ *           and HandleUIFirstDirtyFrameControl returns false
  * @tc.type: FUNC
  * @tc.require: issueDTS2026052746214
  */
@@ -2855,7 +2895,7 @@ HWTEST_F(RSUifirstManagerTest, MergeOldDirtyToDirtyManager001, TestSize.Level1)
     mainThread_->context_->nodeMap.UnregisterRenderNode(surfaceNode->GetId());
 
     // Restore
-    system::SetParameter("rosen.ui.first.dirty.frame.control.enabled", checkType ? "1": "0");
+    system::SetParameter("rosen.ui.first.dirty.frame.control.enabled", checkType ? "1" : "0");
     uifirstManager_.uifirstType_ = uifirstType;
 }
 
@@ -2883,7 +2923,7 @@ HWTEST_F(RSUifirstManagerTest, GetUIFirstDirtyFrameControlEnabled002, TestSize.L
 
     // Restore
     uifirstManager_.isUIFirstFrameControlEnable_ = isFrameControlEnable;
-    system::SetParameter("rosen.ui.first.dirty.frame.control.enabled", checkType ? "1": "0");
+    system::SetParameter("rosen.ui.first.dirty.frame.control.enabled", checkType ? "1" : "0");
     uifirstManager_.uifirstType_ = uifirstType;
 }
 }

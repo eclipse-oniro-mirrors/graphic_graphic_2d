@@ -234,7 +234,7 @@ HWTEST_F(RSSurfaceFpsManagerTest, RecordPresentTimeLoopTest, TestSize.Level1)
     NodeId id = 1000; // id 1000
     uint64_t vsyncId = 1; // vsyncid 1
     std::string name = "surfacefps0";
-    uint32_t count = 400; // 400 次
+    uint32_t count = 400; // 400 times
     int32_t presentFd = 10; // fd 10
     uint64_t uniqueId = 0;
     surfaceFpsManager.RegisterSurfaceFps(id, name, uniqueId);
@@ -278,11 +278,10 @@ HWTEST_F(RSSurfaceFpsManagerTest, RecordPresentTimeForNoSurface, TestSize.Level1
     RSSurfaceFpsManager& surfaceFpsManager = RSSurfaceFpsManager::GetInstance();
     NodeId id1 = 1000; // id 1000
     NodeId id2 = 2000; // id 2000
-    uint64_t uniqueId = 0;
-
     uint64_t vsyncId = 1; // vsyncid 1
     std::string name1 = "surfacefps0";
     std::string name2 = "surfacefps1";
+    uint64_t uniqueId = 0;
     surfaceFpsManager.RegisterSurfaceFps(id1, name1, uniqueId);
     surfaceFpsManager.RegisterSurfaceFps(id2, name2, uniqueId);
     uint64_t flushTimestamp = std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -312,7 +311,7 @@ HWTEST_F(RSSurfaceFpsManagerTest, RecordPresentTimeForNoSurface, TestSize.Level1
  * @tc.name: GetSelfDrawSurfaceNameByPidAndUniqueId
  * @tc.desc: test results of GetSelfDrawSurfaceNameByPidAndUniqueId
  * @tc.type:FUNC
- * @tc.require: IC1APD
+ * @tc.require: IBE7GI
  */
 HWTEST_F(RSSurfaceFpsManagerTest, GetSelfDrawSurfaceNameByPidAndUniqueId, TestSize.Level1)
 {
@@ -325,7 +324,7 @@ HWTEST_F(RSSurfaceFpsManagerTest, GetSelfDrawSurfaceNameByPidAndUniqueId, TestSi
     std::string name = "surfacefps0";
     surfaceFpsManager.RegisterSurfaceFps(uid, name, uniqueId);
     EXPECT_EQ(surfaceFpsManager.GetSelfDrawSurfaceNameByPidAndUniqueId(upid, uniqueId), name);
-    
+
     EXPECT_EQ(surfaceFpsManager.GetSelfDrawSurfaceNameByPidAndUniqueId(1, uniqueId), "");
     EXPECT_EQ(surfaceFpsManager.GetSelfDrawSurfaceNameByPidAndUniqueId(upid, 3000), "");
 

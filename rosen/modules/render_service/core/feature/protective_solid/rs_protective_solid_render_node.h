@@ -29,13 +29,19 @@
 namespace OHOS {
 namespace Rosen {
 
+struct ProtectiveSolidConfig {
+    RectI rect;
+    Vector4f bounds;
+};
+
 class RSProtectiveSolidRenderNode : public RSSurfaceRenderNode {
 public:
     static inline constexpr RSRenderNodeType Type = RSRenderNodeType::PROTECTIVE_SOLID_NODE;
     using WeakPtr = std::weak_ptr<RSProtectiveSolidRenderNode>;
     using SharedPtr = std::shared_ptr<RSProtectiveSolidRenderNode>;
 
-    explicit RSProtectiveSolidRenderNode(NodeId id, const std::weak_ptr<RSContext>& context = {});
+    explicit RSProtectiveSolidRenderNode(const RSProtectiveSolidNodeConfig& config,
+        const std::weak_ptr<RSContext>& context = {});
     ~RSProtectiveSolidRenderNode() override;
 
     RSRenderNodeType GetType() const override
@@ -45,7 +51,7 @@ public:
 
     void QuickPrepare(const std::shared_ptr<RSNodeVisitor>& visitor,
         bool isParentPrepareInReverseOrder = false) override;
-    
+
     void UpdateProtectiveSolidLayerInfo(GraphicTransformType transform);
 };
 } // namespace Rosen

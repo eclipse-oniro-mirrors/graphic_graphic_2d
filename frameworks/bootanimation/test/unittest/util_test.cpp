@@ -569,4 +569,43 @@ HWTEST_F(UtilTest, ReadZipFile_EmptyEntryInZip_ReturnTrue, TestSize.Level1)
     EXPECT_EQ(result, true);
     remove(TEST_ZIP_PATH);
 }
+
+/**
+ * @tc.name: ReadZipFile_MaxValidEntryName_ReturnTrue
+ * @tc.desc: Verify ReadZipFile accepts the longest name that leaves room for a null terminator.
+ * @tc.type: FUNC
+ */
+HWTEST_F(UtilTest, ReadZipFile_MaxValidEntryName_ReturnTrue, TestSize.Level1)
+{
+    const std::string entryName(MAX_FILE_NAME - 1, 'a');
+    ASSERT_TRUE(CreateTestZipFile(TEST_ZIP_PATH, entryName, TEST_ZIP_CONTENT));
+    ImageStructVec imgVec;
+    FrameRateConfig frameConfig;
+    bool result = OHOS::ReadZipFile(TEST_ZIP_PATH, imgVec, frameConfig);
+    EXPECT_TRUE(result);
+    ASSERT_EQ(imgVec.size(), 1U);
+    EXPECT_EQ(imgVec[0]->fileName, entryName);
+    remove(TEST_ZIP_PATH);
 }
+
+/**
+ * @tc.name: ReadZipFile_TooLongEntryName_ReturnFalse
+ * @tc.desc: Verify ReadZipFile rejects entry names that do not fit with a null terminator.
+ * @tc.type: FUNC
+ */
+HWTEST_F(UtilTest, ReadZipFile_TooLongEntryName_ReturnFalse, TestSize.Level1)
+{
+    constexpr size_t firstInvalidLength = static_cast<size_t>(MAX_FILE_NAME);
+    constexpr size_t lastTestedLength = firstInvalidLength + 1;
+    for (size_t length = firstInvalidLength; length <= lastTestedLength; ++length) {
+        SCOPED_TRACE(std::to_string(length));
+        const std::string entryName(length, 'a');
+        ASSERT_TRUE(CreateTestZipFile(TEST_ZIP_PATH, entryName, TEST_ZIP_CONTENT));
+        ImageStructVec imgVec;
+        FrameRateConfig frameConfig;
+        EXPECT_FALSE(OHOS::ReadZipFile(TEST_ZIP_PATH, imgVec, frameConfig));
+        EXPECT_TRUE(imgVec.empty());
+        remove(TEST_ZIP_PATH);
+    }
+}
+} // namespace OHOS::Rosen

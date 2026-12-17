@@ -21,6 +21,7 @@
 #include "js_native_api.h"
 #include "line_typeset_napi/js_line_typeset.h"
 #include "napi_common.h"
+#include "napi_type_tags.h"
 #include "paragraph_napi/js_paragraph.h"
 #include "txt/text_bundle_config_parser.h"
 #include "utils/string_util.h"
@@ -57,7 +58,8 @@ napi_value JsParagraphBuilder::Constructor(napi_env env, napi_callback_info info
     TypographyStyle typographyStyle;
     GetParagraphStyleFromJS(env, argv[0], typographyStyle);
     JsFontCollection* jsFontCollection = nullptr;
-    status = napi_unwrap(env, argv[1], reinterpret_cast<void**>(&jsFontCollection));
+    status = napi_unwrap_s(env, argv[1], &NapiTypeTag::kFontCollection,
+        reinterpret_cast<void**>(&jsFontCollection));
 
     if (jsFontCollection == nullptr) {
         return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "Invalid params.");
@@ -80,8 +82,8 @@ napi_value JsParagraphBuilder::Constructor(napi_env env, napi_callback_info info
     }
     jsParagraphBuilder->SetTypographyCreate(std::move(typographyCreate));
 
-    status = napi_wrap(env, jsThis, jsParagraphBuilder,
-        JsParagraphBuilder::Destructor, nullptr, nullptr);
+    status = napi_wrap_s(env, jsThis, jsParagraphBuilder,
+        JsParagraphBuilder::Destructor, nullptr, &NapiTypeTag::kParagraphBuilder, nullptr);
     if (status != napi_ok) {
         TEXT_LOGE("Failed to wrap paragraphy builder, ret %{public}d", status);
         delete jsParagraphBuilder;
@@ -114,7 +116,8 @@ napi_status JsParagraphBuilder::SetTypographyCreate(
         return napi_invalid_arg;
     }
     JsParagraphBuilder* jsParagraphBuilder = nullptr;
-    napi_status status = napi_unwrap(env, obj, reinterpret_cast<void**>(&jsParagraphBuilder));
+    napi_status status = napi_unwrap_s(env, obj, &NapiTypeTag::kParagraphBuilder,
+        reinterpret_cast<void**>(&jsParagraphBuilder));
     if (status != napi_ok || jsParagraphBuilder == nullptr) {
         TEXT_LOGE("Failed to unwrap jsParagraphBuilder, status: %{public}d", status);
         return status;
@@ -165,8 +168,8 @@ napi_value JsParagraphBuilder::CreateTransferObj(napi_env env, napi_value export
             TEXT_LOGE("Failed to create paragraph builder");
             return NapiThrowError(env, TextErrorCode::ERROR_INVALID_PARAM, "JsParagraphBuilder Create error.");
         }
-        status = napi_wrap(env, jsThis, jsParagraphBuilder,
-            JsParagraphBuilder::Destructor, nullptr, nullptr);
+        status = napi_wrap_s(env, jsThis, jsParagraphBuilder,
+            JsParagraphBuilder::Destructor, nullptr, &NapiTypeTag::kParagraphBuilder, nullptr);
         if (status != napi_ok) {
             TEXT_LOGE("Failed to wrap paragraphy builder, ret %{public}d", status);
             delete jsParagraphBuilder;
@@ -175,6 +178,12 @@ napi_value JsParagraphBuilder::CreateTransferObj(napi_env env, napi_value export
         return jsThis;
     };
     
+    // noParamConstructor_ is a thread_local cache: release the previous reference before replacing
+    // it, otherwise every call to this factory leaks one napi_ref.
+    if (noParamConstructor_ != nullptr) {
+        napi_delete_reference(env, noParamConstructor_);
+        noParamConstructor_ = nullptr;
+    }
     napi_status status = napi_define_class(env, CLASS_NAME.c_str(), NAPI_AUTO_LENGTH, constructorLambda, nullptr,
         sizeof(properties) / sizeof(properties[0]), properties, &constructor);
     if (status != napi_ok) {
@@ -207,7 +216,8 @@ void JsParagraphBuilder::Destructor(napi_env env, void* nativeObject, void* fina
 
 napi_value JsParagraphBuilder::PushStyle(napi_env env, napi_callback_info info)
 {
-    JsParagraphBuilder* me = CheckParamsAndGetThis<JsParagraphBuilder>(env, info);
+    JsParagraphBuilder* me =
+        CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
     return (me != nullptr) ? me->OnPushStyle(env, info) : nullptr;
 }
 
@@ -235,7 +245,8 @@ napi_value JsParagraphBuilder::OnPushStyle(napi_env env, napi_callback_info info
 
 napi_value JsParagraphBuilder::AddText(napi_env env, napi_callback_info info)
 {
-    JsParagraphBuilder* me = CheckParamsAndGetThis<JsParagraphBuilder>(env, info);
+    JsParagraphBuilder* me =
+        CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
     return (me != nullptr) ? me->OnAddText(env, info) : nullptr;
 }
 napi_value JsParagraphBuilder::OnAddText(napi_env env, napi_callback_info info)
@@ -282,7 +293,8 @@ napi_value JsParagraphBuilder::OnAddText(napi_env env, napi_callback_info info)
 
 napi_value JsParagraphBuilder::PopStyle(napi_env env, napi_callback_info info)
 {
-    JsParagraphBuilder* me = CheckParamsAndGetThis<JsParagraphBuilder>(env, info);
+    JsParagraphBuilder* me =
+        CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
     return (me != nullptr) ? me->OnPopStyle(env, info) : nullptr;
 }
 
@@ -297,7 +309,8 @@ napi_value JsParagraphBuilder::OnPopStyle(napi_env env, napi_callback_info info)
 
 napi_value JsParagraphBuilder::AddPlaceholder(napi_env env, napi_callback_info info)
 {
-    JsParagraphBuilder* me = CheckParamsAndGetThis<JsParagraphBuilder>(env, info);
+    JsParagraphBuilder* me =
+        CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
     return (me != nullptr) ? me->OnAddPlaceholder(env, info) : nullptr;
 }
 
@@ -331,7 +344,8 @@ napi_value JsParagraphBuilder::OnAddPlaceholder(napi_env env, napi_callback_info
 
 napi_value JsParagraphBuilder::Build(napi_env env, napi_callback_info info)
 {
-    JsParagraphBuilder* me = CheckParamsAndGetThis<JsParagraphBuilder>(env, info);
+    JsParagraphBuilder* me =
+        CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
     return (me != nullptr) ? me->OnBuild(env, info) : nullptr;
 }
 
@@ -348,7 +362,8 @@ napi_value JsParagraphBuilder::OnBuild(napi_env env, napi_callback_info info)
 
 napi_value JsParagraphBuilder::BuildLineTypeset(napi_env env, napi_callback_info info)
 {
-    JsParagraphBuilder* me = CheckParamsAndGetThis<JsParagraphBuilder>(env, info);
+    JsParagraphBuilder* me =
+        CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
     return (me != nullptr) ? me->OnBuildLineTypeset(env, info) : nullptr;
 }
 
@@ -367,7 +382,8 @@ napi_value JsParagraphBuilder::OnBuildLineTypeset(napi_env env, napi_callback_in
 
 napi_value JsParagraphBuilder::AppendSymbol(napi_env env, napi_callback_info info)
 {
-    JsParagraphBuilder* me = CheckParamsAndGetThis<JsParagraphBuilder>(env, info);
+    JsParagraphBuilder* me =
+        CheckParamsAndGetThisWithTag<JsParagraphBuilder>(env, info, &NapiTypeTag::kParagraphBuilder);
     return (me != nullptr) ? me->OnAppendSymbol(env, info) : nullptr;
 }
 

@@ -86,9 +86,10 @@ void AniTextStyleConverter::ParseDoubleTextStyleToNative(
         env, obj, AniGlobalMethod::GetInstance().textStyleLetterSpacing, textStyle.letterSpacing);
     AniTextUtils::ReadOptionalDoubleField(
         env, obj, AniGlobalMethod::GetInstance().textStyleWordSpacing, textStyle.wordSpacing);
-    textStyle.heightScale = textStyle.heightScale < 0 ? 0 : textStyle.heightScale;
     AniTextUtils::ReadOptionalDoubleField(
         env, obj, AniGlobalMethod::GetInstance().textStyleHeightScale, textStyle.heightScale);
+    // Clamp after reading: clamping before the read let a negative value from ArkTS through.
+    textStyle.heightScale = textStyle.heightScale < 0 ? 0 : textStyle.heightScale;
     AniTextUtils::ReadOptionalDoubleField(
         env, obj, AniGlobalMethod::GetInstance().textStyleBaselineShift, textStyle.baseLineShift);
     AniTextUtils::ReadOptionalDoubleField(
@@ -183,8 +184,12 @@ void AniTextStyleConverter::ParseDecorationToNative(ani_env* env, ani_object obj
     }
 }
 
-inline void GetPointXFromJsBumber(ani_env* env, ani_object argValue, Drawing::Point& point)
+void GetPointXFromJsBumber(ani_env* env, ani_object argValue, Drawing::Point& point)
 {
+    if (argValue == nullptr) {
+        TEXT_LOGE("Null point object");
+        return;
+    }
     ani_double objValue = 0;
     ani_status ret = env->Object_CallMethod_Double(argValue, AniGlobalMethod::GetInstance().pointX, &objValue);
     if (ret != ANI_OK) {
@@ -194,8 +199,12 @@ inline void GetPointXFromJsBumber(ani_env* env, ani_object argValue, Drawing::Po
     point.SetX(objValue);
 }
 
-inline void GetPointYFromJsBumber(ani_env* env, ani_object argValue, Drawing::Point& point)
+void GetPointYFromJsBumber(ani_env* env, ani_object argValue, Drawing::Point& point)
 {
+    if (argValue == nullptr) {
+        TEXT_LOGE("Null point object");
+        return;
+    }
     ani_double objValue = 0;
     ani_status ret = env->Object_CallMethod_Double(argValue, AniGlobalMethod::GetInstance().pointY, &objValue);
     if (ret != ANI_OK) {

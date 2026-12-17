@@ -220,6 +220,7 @@ ohos_shared_library("librender_service") {
     "core/transaction/rs_client_to_render_connection.cpp",
     "core/transaction/rs_connect_to_render_process.cpp",
     "core/rs_render_pipeline_agent.cpp",
+    "core/delayed_resource/rs_delayed_resource_handler.cpp",
     "core/transaction/rs_render_service_security_utils.cpp",
     "core/transaction/rs_unmarshal_thread.cpp",
     "core/transaction/zidl/rs_client_to_render_connection_stub.cpp",
@@ -373,6 +374,7 @@ ohos_shared_library("librender_service") {
     sources += [
       #drawable
       "core/drawable/dfx/rs_dirty_rects_dfx.cpp",
+      "core/drawable/dfx/rs_hwc_region_dfx.cpp",
       "core/drawable/rs_canvas_drawing_render_node_drawable.cpp",
       "core/drawable/rs_canvas_render_node_drawable.cpp",
       "core/drawable/rs_depth_render_node_drawable.cpp",
@@ -423,6 +425,11 @@ ohos_shared_library("librender_service") {
     sources += [ "core/feature/rdo/rs_rdo.cpp", ]
   }
 
+  if (defined(global_parts_info) &&
+      defined(global_parts_info.resourceschedule_resource_schedule_service)) {
+    sources += [ "core/memory/rs_memory_res_sched_event_listener.cpp", ]
+  }
+
   if (graphic_2d_feature_enable_drm) {
     defines += [ "IS_ENABLE_DRM" ]
   }
@@ -457,6 +464,7 @@ ohos_shared_library("librender_service") {
 
   include_dirs = [
     "core",
+    "core/delayed_resource",
     "core/feature",
     "core/feature_cfg",
     "core/feature_cfg/feature_param",
@@ -633,6 +641,7 @@ ohos_shared_library("librender_service") {
   }
 
   external_deps = [
+    "drivers_interface_memorytracker:libmemorytracker_proxy_1.0",
     "ability_runtime:app_manager",
     "cJSON:cjson",
     "c_utils:utils",

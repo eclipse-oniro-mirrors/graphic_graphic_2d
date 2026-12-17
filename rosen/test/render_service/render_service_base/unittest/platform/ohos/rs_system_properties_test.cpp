@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 #include <parameter.h>
 #include <parameters.h>
+#include <string>
 #include <unistd.h>
 
 #include "param/sys_param.h"
@@ -266,6 +267,18 @@ HWTEST_F(RSSystemPropertiesTest, GetVirtualExpandScreenSkipEnabled, TestSize.Lev
 }
 
 /**
+ * @tc.name: GetHeteroProjectionScreenSkipEnabled001
+ * @tc.desc: GetHeteroProjectionScreenSkipEnabled follows rosen.uni.heteroprojectionscreenskip.enabled
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSystemPropertiesTest, GetHeteroProjectionScreenSkipEnabled001, TestSize.Level1)
+{
+    auto type = system::GetParameter("rosen.uni.heteroprojectionscreenskip.enabled", "1");
+    ASSERT_EQ(std::to_string(RSSystemProperties::GetHeteroProjectionScreenSkipEnabled()), type);
+}
+
+/**
  * @tc.name: GetStencilPixelOcclusionCullingEnabled
  * @tc.desc: GetStencilPixelOcclusionCullingEnabled Test
  * @tc.type:FUNC
@@ -341,6 +354,22 @@ HWTEST_F(RSSystemPropertiesTest, GetDrawMirrorCacheImageEnabled, TestSize.Level1
 HWTEST_F(RSSystemPropertiesTest, GetPixelmapDfxEnabled, TestSize.Level1)
 {
     ASSERT_FALSE(RSSystemProperties::GetPixelmapDfxEnabled());
+}
+
+/**
+ * @tc.name: GetColorPickerDumpEnabled
+ * @tc.desc: GetColorPickerDumpEnabled Test
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSSystemPropertiesTest, GetColorPickerDumpEnabled, TestSize.Level1)
+{
+    const std::string key = "persist.rosen.colorpicker.dump.enabled";
+    const std::string origin = system::GetParameter(key, "0");
+    system::SetParameter(key, "1");
+    EXPECT_TRUE(RSSystemProperties::GetColorPickerDumpEnabled());
+    system::SetParameter(key, "0");
+    EXPECT_FALSE(RSSystemProperties::GetColorPickerDumpEnabled());
+    system::SetParameter(key, origin);
 }
 
 /**
@@ -1073,7 +1102,6 @@ HWTEST_F(RSSystemPropertiesTest, GetSubTreePrepareCheckType, TestSize.Level1)
     ASSERT_EQ(RSSystemProperties::GetSubTreePrepareCheckType(), SubTreePrepareCheckType::ENABLED);
 }
 
-
 /**
  * @tc.name: GetOptimizeParentNodeRegionEnabled
  * @tc.desc: GetOptimizeParentNodeRegionEnabled Test
@@ -1263,5 +1291,7 @@ HWTEST_F(RSSystemPropertiesTest, GetSplitTransactionMaxTotalTimeMs001, TestSize.
     auto value = RSSystemProperties::GetSplitTransactionMaxTotalTimeMs();
     EXPECT_GT(value, 0.0f);
 }
+
+
 } // namespace Rosen
 } // namespace OHOS

@@ -194,14 +194,25 @@ void RSNodeGetShowingPropertiesAndCancelAnimation::Process(RSContext& context)
 bool RSNodeGetShowingPropertiesAndCancelAnimation::IsCallingPidValid(pid_t callingPid,
     const RSRenderNodeMap& nodeMap) const
 {
-    for (auto& [key, _] : propertiesMap_) {
-        auto& nodeId = key.first;
+    for (auto& [key, value] : propertiesMap_) {
+        auto nodeId = key.first;
         if (ExtractPid(nodeId) != callingPid && !nodeMap.IsUIExtensionAuthorized(nodeId, callingPid)) {
             ROSEN_LOGE("RSNodeGetShowingPropertiesAndCancelAnimation::IsCallingPidValid, "
                 "callingPid [%{public}d] no permission "
                 "EXECUTE_SYNCHRONOUS_TASK on node [%{public}" PRIu64 "] ",
                 static_cast<int>(callingPid), nodeId);
             return false;
+        }
+        auto& animations = value.second;
+        for (auto animationId : animations) {
+            pid_t animationPid = ExtractPid(animationId);
+            if (animationPid != callingPid) {
+                ROSEN_LOGE("RSNodeGetShowingPropertiesAndCancelAnimation::IsCallingPidValid, "
+                    "callingPid [%{public}d] no permission on anim [%{public}" PRIu64 "]"
+                    ", animationPid [%{public}d]",
+                    static_cast<int>(callingPid), animationId, static_cast<int>(animationPid));
+                return false;
+            }
         }
     }
     return true;

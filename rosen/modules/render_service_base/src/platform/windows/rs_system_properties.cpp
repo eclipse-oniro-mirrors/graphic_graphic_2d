@@ -179,6 +179,11 @@ bool RSSystemProperties::GetVirtualExpandScreenSkipEnabled()
     return false;
 }
 
+bool RSSystemProperties::GetHeteroProjectionScreenSkipEnabled()
+{
+    return false;
+}
+
 bool RSSystemProperties::GetOcclusionEnabled()
 {
     return {};
@@ -503,7 +508,7 @@ float RSSystemProperties::GetSplitTransactionMaxProcessTimeMs()
 {
     return 2.0f;
 }
- 
+
 size_t RSSystemProperties::GetSplitTransactionCheckInterval()
 {
     return 200;
@@ -555,6 +560,11 @@ bool RSSystemProperties::GetDrawMirrorCacheImageEnabled()
 }
 
 bool RSSystemProperties::GetPixelmapDfxEnabled()
+{
+    return false;
+}
+
+bool RSSystemProperties::GetColorPickerDumpEnabled()
 {
     return false;
 }
@@ -739,7 +749,6 @@ bool RSSystemProperties::GetHybridRenderDfxEnabled()
     return false;
 }
 
-// The switch are for scheme debugging. After the scheme is stabilizated, the switch will be removed.
 bool RSSystemProperties::GetHybridRenderCanvasEnabled()
 {
     return false;
@@ -849,6 +858,11 @@ uint32_t RSSystemProperties::GetUnmarshalParallelMinDataSize()
     return 0;
 }
 
+bool RSSystemProperties::GetCommandLengthPrefixEnabled()
+{
+    return false;
+}
+
 bool RSSystemProperties::GetSceneBoardIsPcMode()
 {
     return false;
@@ -878,7 +892,7 @@ bool RSSystemProperties::GetRebuildSceneEnabled()
 {
     return true;
 }
- 
+
 bool RSSystemProperties::IsRenderNodeRebuildEnabled()
 {
     return false;

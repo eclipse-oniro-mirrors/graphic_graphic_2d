@@ -38,6 +38,7 @@ namespace {
 constexpr uint32_t MAX_TIME_WAITING_FOR_CALLBACK = 200;
 constexpr uint32_t SLEEP_TIME_IN_US = 10000;      // 10 ms
 constexpr uint32_t SLEEP_TIME_FOR_PROXY = 100000; // 100ms
+constexpr uint32_t FENCE_WAIT_TIMEOUT_MS = 3000;
 constexpr float DEFAULT_BOUND_WIDTH = 100;
 constexpr float DEFAULT_BOUND_HEIGHT = 100;
 constexpr uint32_t DEFAULT_SCREEN_WIDTH = 640;
@@ -153,8 +154,12 @@ public:
             return;
         }
         OHOS::Rect rect = { 0, 0, buffer->GetWidth(), buffer->GetHeight() };
+        // RS copies the buffer as it is, so the frame must be fully written before the call
+        if (acquireFence != nullptr && acquireFence->IsValid() && acquireFence->Wait(FENCE_WAIT_TIMEOUT_MS) != 0) {
+            LOGE("wait acquireFence timeout");
+        }
         std::shared_ptr<Media::PixelMap> pixelMap =
-            RSInterfaces::GetInstance().CreatePixelMapFromSurfaceId(producerSurface_->GetUniqueId(), rect);
+            RSInterfaces::GetInstance().CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_ROTATE_NONE, false);
         if (pixelMap == nullptr) {
             LOGE("pixelMap is nullptr");
             return;
@@ -202,8 +207,12 @@ public:
             return;
         }
         OHOS::Rect rect = { 0, 0, buffer->GetWidth(), buffer->GetHeight() };
+        // RS copies the buffer as it is, so the frame must be fully written before the call
+        if (acquireFence != nullptr && acquireFence->IsValid() && acquireFence->Wait(FENCE_WAIT_TIMEOUT_MS) != 0) {
+            LOGE("wait acquireFence timeout");
+        }
         std::shared_ptr<Media::PixelMap> pixelMap =
-            RSInterfaces::GetInstance().CreatePixelMapFromSurfaceId(producerSurface_->GetUniqueId(), rect);
+            RSInterfaces::GetInstance().CreatePixelMapFromSurfaceBuffer(buffer, rect, GRAPHIC_ROTATE_NONE, false);
         if (pixelMap == nullptr) {
             LOGE("pixelMap is nullptr");
             return;
@@ -1051,6 +1060,7 @@ GRAPHIC_N_TEST(RSMultiScreenTest, CONTENT_DISPLAY_TEST, SetVirtualScreenBlackLis
     };
     auto displayNode2 = CreateDisplayNodeWithConfig(displayNodeConfig2, displayRect, SK_ColorBLACK);
     ASSERT_NE(displayNode2, nullptr);
+    displayNode2->SetSecurityDisplay(true);
     SendMessagesAndSleep();
 
     RSInterfaces::GetInstance().RemoveVirtualScreen(screenId1);
@@ -1697,6 +1707,7 @@ GRAPHIC_N_TEST(RSMultiScreenTest, CONTENT_DISPLAY_TEST, SetCastScreenEnableSkipW
     };
     auto displayNode2 = CreateDisplayNodeWithConfig(displayNodeConfig2, displayRect, SK_ColorBLACK);
     ASSERT_NE(displayNode2, nullptr);
+    displayNode2->SetSecurityDisplay(true);
     SendMessagesAndSleep();
 
     RSInterfaces::GetInstance().RemoveVirtualScreen(screenId1);

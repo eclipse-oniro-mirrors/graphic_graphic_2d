@@ -76,26 +76,31 @@ RSTunnelRuntimeState::LastFrameRouteSnapshot BuildSnapshot(RSSurfaceRenderNode& 
     return snapshot;
 }
 
-// Detect any non-mirror virtual screen (mirrors stay covered by the MIRROR_ACTIVE probe).
-bool HasNonMirrorVirtualScreen(RSMainThread* mainThread)
+struct GlobalScreenFlags {
+    bool hasNonMirrorVirtual = false;
+    bool hasRogResolution = false;
+};
+
+GlobalScreenFlags CollectGlobalScreenFlags(RSMainThread* mainThread)
 {
+    GlobalScreenFlags flags;
     if (mainThread == nullptr) {
-        return false;
+        return flags;
     }
-    bool found = false;
     const auto& nodeMap = mainThread->GetContext().GetNodeMap();
-    nodeMap.TraverseScreenNodes([&found](const std::shared_ptr<RSScreenRenderNode>& screenNode) {
-        if (found || screenNode == nullptr) {
+    nodeMap.TraverseScreenNodes([&flags](const std::shared_ptr<RSScreenRenderNode>& screenNode) {
+        if (screenNode == nullptr) {
             return;
         }
-        if (screenNode->GetMirrorSource().lock()) {
-            return;
+        const auto& property = screenNode->GetScreenProperty();
+        if (!flags.hasNonMirrorVirtual && !screenNode->GetMirrorSource().lock() && property.IsVirtual()) {
+            flags.hasNonMirrorVirtual = true;
         }
-        if (screenNode->GetScreenProperty().IsVirtual()) {
-            found = true;
+        if (!flags.hasRogResolution && property.IsRogResolution()) {
+            flags.hasRogResolution = true;
         }
     });
-    return found;
+    return flags;
 }
 
 RouteDecision CheckGlobalTriggers()
@@ -305,11 +310,15 @@ const char* RSTunnelRouteArbiter::ComputeGlobalForbiddenCause(RSMainThread* main
     if (mainThread->IsSnapshotPendingThisFrame()) {
         return "SCREENSHOT_ACTIVE";
     }
-    if (HasNonMirrorVirtualScreen(mainThread)) {
+    auto flags = CollectGlobalScreenFlags(mainThread);
+    if (flags.hasNonMirrorVirtual) {
         return "VIRTUAL_SCREEN_ACTIVE";
     }
     if (mainThread->IsLastFrameGpuComposition()) {
         return "GPU_COMPOSITION";
+    }
+    if (flags.hasRogResolution) {
+        return "ROG_RESOLUTION_ACTIVE";
     }
     return nullptr;
 }

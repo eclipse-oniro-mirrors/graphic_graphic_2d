@@ -58,7 +58,7 @@ void RSProtectiveSolidRenderNodeTest::TearDownTestCase()
 void RSProtectiveSolidRenderNodeTest::SetUp()
 {
     nodeId_ = AllocNodeId();
-    node_ = std::make_shared<RSProtectiveSolidRenderNode>(nodeId_, context_);
+    node_ = std::make_shared<RSProtectiveSolidRenderNode>(RSProtectiveSolidNodeConfig{nodeId_}, context_);
     context_->GetMutableNodeMap().RegisterRenderNode(node_);
 }
 

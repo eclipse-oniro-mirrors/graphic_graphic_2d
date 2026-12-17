@@ -35,6 +35,8 @@ std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSConnectToRenderProcess:
     RS_PROFILER_ON_CREATE_CONNECTION(remotePid);
     auto newRenderConn =
         sptr<RSClientToRenderConnection>::MakeSptr(remotePid, renderPipelineAgent_, tokenObj, needRefresh);
+    auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(remotePid);
+    newRenderConn->SetDelayedResourceHandler(handler);
     renderPipelineAgent_->AddTransactionDataPidInfo(remotePid);
     return renderPipelineAgent_->AddConnection(remotePid, tokenMaskId, tokenObj, newRenderConn);
 }

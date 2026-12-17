@@ -16,12 +16,39 @@
 #include "pipeline/rs_effect_utils.h"
 
 #include "common/rs_optional_trace.h"
+#include "drawable/rs_property_drawable.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "ge_shader_cache.h"
 #include "pipeline/rs_effect_render_node.h"
+#include "pipeline/rs_paint_filter_canvas.h"
+#include "pipeline/rs_render_node_map.h"
 #include "platform/common/rs_log.h"
 
 namespace OHOS {
 namespace Rosen {
+
+// Called from RSMainThread::Init during startup. Keep lightweight to
+// avoid impacting boot time.
+void RSEffectUtils::Init()
+{
+    GEShaderCache::SetOffscreenCanvasCreator(
+        [](Drawing::Canvas& canvas, int32_t width, int32_t height) -> OffscreenCanvas {
+            auto surface = canvas.GetSurface();
+            if (!surface) {
+                RS_LOGE("OffscreenCanvasCreator surface is nullptr");
+                return {};
+            }
+            auto offscreenSurface = surface->MakeSurface(width, height);
+            if (!offscreenSurface) {
+                RS_LOGE("OffscreenCanvasCreator make surface failed, "
+                    "width:%{public}d, height: %{public}d", width, height);
+                return {};
+            }
+            auto offCanvas = std::make_shared<RSPaintFilterCanvas>(offscreenSurface.get());
+            return { offscreenSurface, offCanvas };
+        });
+}
+
 bool RSEffectUtils::AccumulateFilterRenderContext(RSRenderNode& node, const RSRenderNode& rootNode,
     FilterRenderContext& context)
 {
@@ -91,6 +118,104 @@ void RSEffectUtils::UpdateFilterCacheWithBelowDirtyAndPendingPurge(RSRenderNode&
 bool RSEffectUtils::HasBackgroundDependentFilter(const RSProperties& properties)
 {
     return properties.GetBackgroundFilter() || properties.GetNeedDrawBehindWindow() || properties.GetMaterialFilter();
+}
+
+void RSEffectUtils::UpdateNodeFilterRateToDrawable(
+    RSRenderNode& node, const FilterRateUpdateFunc& rateUpdateFunc, int32_t rate, const char* traceTag)
+{
+#ifdef RS_ENABLE_GPU
+    const auto& properties = node.GetRenderProperties();
+    RS_TRACE_NAME_FMT("%s MaterialFilter:%d BackgroundFilter:%d CompositingFilter:%d", traceTag,
+        properties.GetMaterialFilter() != nullptr, properties.GetBackgroundFilter() != nullptr,
+        properties.GetCompositingFilter() != nullptr);
+    if (properties.GetMaterialFilter()) {
+        node.InvokeFilterDrawable(RSDrawableSlot::MATERIAL_FILTER,
+            [ rate, &rateUpdateFunc ](std::shared_ptr<DrawableV2::RSFilterDrawable> drawable) {
+                rateUpdateFunc(drawable, rate);
+            });
+    }
+    if (properties.GetBackgroundFilter()) {
+        node.InvokeFilterDrawable(RSDrawableSlot::BACKGROUND_FILTER,
+            [ rate, &rateUpdateFunc ](std::shared_ptr<DrawableV2::RSFilterDrawable> drawable) {
+                rateUpdateFunc(drawable, rate);
+            });
+    }
+    if (properties.GetCompositingFilter()) {
+        auto drawable = node.GetFilterDrawable(RSDrawableSlot::COMPOSITING_FILTER);
+        if (drawable != nullptr) {
+            rateUpdateFunc(drawable, rate);
+        }
+    }
+#endif
+}
+
+void RSEffectUtils::UpdateNodeFilterApsRateToDrawable(RSRenderNode& node, int32_t nodeApsRate)
+{
+    UpdateNodeFilterRateToDrawable(
+        node,
+        [](std::shared_ptr<DrawableV2::RSFilterDrawable> drawable, int32_t rate) {
+            if (auto* cachePlanner = drawable->GetCachePlanner()) {
+                RS_TRACE_NAME_FMT("UpdateNodeFilterApsRateToDrawable rate:%d", rate);
+                cachePlanner->SetNodeFilterApsRate(rate);
+            }
+        },
+        nodeApsRate, "UpdateNodeFilterApsRateToDrawable");
+}
+
+void RSEffectUtils::UpdateNodeFilterAppRateToDrawable(RSRenderNode& node, int32_t nodeAppRate)
+{
+    UpdateNodeFilterRateToDrawable(
+        node,
+        [](std::shared_ptr<DrawableV2::RSFilterDrawable> drawable, int32_t rate) {
+            if (auto* cachePlanner = drawable->GetCachePlanner()) {
+                RS_TRACE_NAME_FMT("UpdateNodeFilterAppRateToDrawable rate:%d", rate);
+                cachePlanner->SetNodeFilterAppRate(rate);
+            }
+        },
+        nodeAppRate, "UpdateNodeFilterAppRateToDrawable");
+}
+
+void RSEffectUtils::UpdateNodeFilterApsRate(RSSurfaceRenderNode& curSurfaceNode, const RSRenderNodeMap& nodeMap)
+{
+    int rate = curSurfaceNode.GetApsFilterRate();
+    if (rate > 0) {
+        // Traverse and process child nodes
+        const auto& visibleFilterChild = curSurfaceNode.GetVisibleFilterChild();
+        RS_TRACE_NAME_FMT("RSEffectUtils::UpdateNodeFilterApsRate visibleFilterChild size: %zu",
+            visibleFilterChild.size());
+        for (auto& child : visibleFilterChild) {
+            auto& filterNode = nodeMap.GetRenderNode<RSRenderNode>(child);
+            if (filterNode == nullptr) {
+                continue;
+            }
+            RSEffectUtils::UpdateNodeFilterApsRateToDrawable(*filterNode, rate);
+        }
+    }
+}
+
+void RSEffectUtils::UpdateSurfaceFilterRate(const std::string& param, int rate, const RSRenderNodeMap& nodeMap)
+{
+    std::string nodeNameMark;
+    auto lastDotPos = param.find_last_of(".");
+    if (lastDotPos != std::string::npos && lastDotPos + 1 < param.size()) {
+        nodeNameMark = param.substr(lastDotPos + 1);
+    }
+    std::function<void(const std::shared_ptr<RSSurfaceRenderNode>& surfaceNode)> updateSurfaceFilterRateFunc =
+        [param, rate, nodeNameMark](const std::shared_ptr<RSSurfaceRenderNode>& surfaceNode) {
+        if (surfaceNode == nullptr) {
+            return;
+        }
+        const auto& nodeName = surfaceNode->GetName();
+        RS_TRACE_NAME_FMT("RSEffectUtils::UpdateSurfaceFilterRate surfaceNode->GetName: %s",
+            nodeName.c_str());
+        if (nodeNameMark.empty() || nodeName.find(nodeNameMark) == std::string::npos) {
+            return;
+        }
+        RS_TRACE_NAME_FMT("RSEffectUtils::UpdateSurfaceFilterRate -> modify lastApsParam: %s, targetRate: %d",
+            param.c_str(), rate);
+        surfaceNode->SetApsFilterRate(rate);
+    };
+    nodeMap.TraverseSurfaceNodes(updateSurfaceFilterRateFunc);
 }
 
 void RSEffectUtils::Sync(int64_t vsyncStartTime)

@@ -49,6 +49,9 @@ struct CaptureParam {
     bool needCaptureSpecialLayer_ = false;
     bool hasDirtyContent_ = false;
     bool hasPrivacyAndSpecialLayer_ = false;
+    // Window-record also permits matching a surface by its own node id.
+    bool isWindowRecord_ = false;
+    std::unordered_set<NodeId> blackList_;
     std::shared_ptr<RSPaintFilterCanvas::CachedEffectData> effectData_ = nullptr;
     CaptureParam() {}
     CaptureParam(bool isSnapshot, bool isSingleSurface, bool isMirror, bool isFirstNode = false,
@@ -85,7 +88,7 @@ public:
 
     bool IsSecurityDisplay() const
     {
-        return isSecurityDisplay_;
+        return specialLayerRenderParam_.securityDisplay;
     }
 
     bool IsPartialRenderEnabled() const
@@ -255,6 +258,16 @@ public:
         return hasGameScene_;
     }
 
+    void SetDvsyncNeedSkipRsCommitDelay(bool dvsyncNeedSkipRsCommitDelay)
+    {
+        dvsyncNeedSkipRsCommitDelay_ = dvsyncNeedSkipRsCommitDelay;
+    }
+
+    bool GetDvsyncNeedSkipRsCommitDelay() const
+    {
+        return dvsyncNeedSkipRsCommitDelay_;
+    }
+
     void SetHasLppVideo(bool hasLppVideo)
     {
         hasLppVideo_ = hasLppVideo;
@@ -293,7 +306,7 @@ public:
     {
         return hardCursorDrawableVec_;
     }
-    
+
     void SetPendingScreenRefreshRate(uint32_t rate)
     {
         pendingScreenRefreshRate_ = rate;
@@ -346,27 +359,6 @@ public:
         watermarkColCount_ = colCount;
     }
 
-    void SetUifirstScale(float scaleFactor)
-    {
-        // scaleFactor must in (0,1]
-        if (ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
-            uifirstScale_ = 1.0f;
-        } else {
-            uifirstScale_ = scaleFactor;
-        }
-    }
-
-    bool IsUifirstScale() const
-    {
-        return ROSEN_GNE(uifirstScale_, 0.0f) && ROSEN_LNE(uifirstScale_, 1.0f);
-    }
-
-    float GetUiFirstScale() const
-    {
-        // scaleFactor must in (0,1]
-        return ROSEN_GNE(uifirstScale_, 0.0f) && ROSEN_LE(uifirstScale_, 1.0f) ? uifirstScale_ : 1.0f;
-    }
-
     uint32_t GetWatermarkRowCount() const
     {
         return watermarkRowCount_;
@@ -383,6 +375,27 @@ public:
     void SetWatermarks(std::unordered_map<std::string, std::pair<std::shared_ptr<Drawing::Image>, pid_t>>& watermarks,
         std::unordered_map<std::string, std::pair<uint32_t, uint32_t>>& gridCounts);
 
+    void SetUifirstScale(float scaleFactor)
+    {
+        // scaleFactor must in (0,1]
+        if (std::isnan(scaleFactor) || ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
+            uifirstScale_ = 1.0f;
+        } else {
+            uifirstScale_ = scaleFactor;
+        }
+    }
+
+    bool IsUifirstScale() const
+    {
+        return ROSEN_GNE(uifirstScale_, 0.0f) && ROSEN_LNE(uifirstScale_, 1.0f);
+    }
+
+    float GetUiFirstScale() const
+    {
+        // scaleFactor must in (0,1]
+        return ROSEN_GNE(uifirstScale_, 0.0f) && ROSEN_LE(uifirstScale_, 1.0f) ? uifirstScale_ : 1.0f;
+    }
+ 	 
     void SetOcclusionEnabled(bool isOcclusionEnabled)
     {
         isOcclusionEnabled_ = isOcclusionEnabled;
@@ -515,12 +528,22 @@ public:
 
     void SetSecExemption(bool isSecurityExemption)
     {
-        isSecurityExemption_ = isSecurityExemption;
+        specialLayerRenderParam_.secExemption = isSecurityExemption;
     }
 
     bool GetSecExemption() const
     {
-        return isSecurityExemption_;
+        return specialLayerRenderParam_.secExemption;
+    }
+
+    const SpecialLayerRenderParam& GetSpecialLayerRenderParam() const
+    {
+        return specialLayerRenderParam_;
+    }
+
+    SpecialLayerRenderParam& GetMutableSpecialLayerRenderParam()
+    {
+        return specialLayerRenderParam_;
     }
 
     ScreenSpecialLayerParam& GetMutableScreenSpecialLayerParam()
@@ -703,6 +726,7 @@ private:
     uint64_t fastComposeTimeStampDiff_ = 0;
     bool hasGameScene_ = false;
     bool hasLppVideo_ = false;
+    bool dvsyncNeedSkipRsCommitDelay_ = false;
     uint32_t defaultScreenRefreshRate_ = 0;
     // RSDirtyRectsDfx dfx
     std::vector<std::string> dfxTargetSurfaceNames_;
@@ -772,10 +796,10 @@ private:
     bool isImplicitAnimationEnd_ = false;
     bool discardJankFrames_ = false;
 
+    // per-frame snapshot synced from main thread: global blacklist and whitelist rects
     ScreenSpecialLayerParam screenSpecialLayerParam_;
-    bool isSecurityExemption_ = false;
-    // use to mark security display
-    bool isSecurityDisplay_ = false;
+    // save current screen's special layer param which use for render
+    SpecialLayerRenderParam specialLayerRenderParam_;
     ScreenInfo screenInfo_ = {};
     std::shared_ptr<RSProcessor> processor_ = nullptr;
 

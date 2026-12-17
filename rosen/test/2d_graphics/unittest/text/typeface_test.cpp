@@ -14,7 +14,10 @@
  */
 
 #include <cstddef>
+#include <fcntl.h>
 #include <fstream>
+#include <sys/mman.h>
+#include <unistd.h>
 
 #include "file_ex.h"
 #include "gtest/gtest.h"
@@ -24,6 +27,55 @@
 
 using namespace testing;
 using namespace testing::ext;
+
+#ifndef MFD_CLOEXEC
+#define MFD_CLOEXEC 0x0001U
+#endif
+#ifndef MFD_ALLOW_SEALING
+#define MFD_ALLOW_SEALING 0x0002U
+#endif
+#ifndef F_ADD_SEALS
+#define F_ADD_SEALS 1033
+#endif
+#ifndef F_SEAL_SEAL
+#define F_SEAL_SEAL 0x0001
+#endif
+#ifndef F_SEAL_SHRINK
+#define F_SEAL_SHRINK 0x0002
+#endif
+#ifndef F_SEAL_GROW
+#define F_SEAL_GROW 0x0004
+#endif
+#ifndef F_SEAL_WRITE
+#define F_SEAL_WRITE 0x0008
+#endif
+
+namespace {
+constexpr int UT_REQUIRED_MEMFD_SEALS = F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE;
+
+// Create a memfd filled with the given data. When seal is true, apply the full seal set
+// required by MakeSealedMemfdMapping (F_SEAL_SEAL | SHRINK | GROW | WRITE).
+int CreateMemfdWithData(const char* data, uint32_t size, bool seal)
+{
+    int fd = memfd_create("typeface_ut", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+    if (fd < 0) {
+        return -1;
+    }
+    if (ftruncate(fd, static_cast<off_t>(size)) != 0) {
+        close(fd);
+        return -1;
+    }
+    if (size > 0 && data != nullptr && pwrite(fd, data, size, 0) != static_cast<ssize_t>(size)) {
+        close(fd);
+        return -1;
+    }
+    if (seal && fcntl(fd, F_ADD_SEALS, UT_REQUIRED_MEMFD_SEALS) != 0) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+} // namespace
 
 constexpr uint32_t HB_TAG(char c1, char c2, char c3, char c4)
 {
@@ -338,6 +390,171 @@ HWTEST_F(TypefaceTest, MakeFromAshmemTest003, TestSize.Level1)
     std::shared_ptr<Drawing::Typeface> typeface =
         Drawing::Typeface::MakeFromAshmem(std::move(stream), args);
     ASSERT_NE(typeface, nullptr);
+}
+
+/**
+ * @tc.name: CalculateFontArgsHashTest
+ * @tc.desc: Test CalculateFontArgsHash
+ * @tc.type: FUNC
+ * @tc.require:22161
+ */
+HWTEST_F(TypefaceTest, CalculateFontArgsHashTest, TestSize.Level1)
+{
+    auto stream = std::make_unique<MemoryStream>(ttfData_.get(), ttfLen_);
+    ASSERT_NE(stream, nullptr);
+
+    auto typeface = Typeface::MakeFromStream(std::move(stream));
+    ASSERT_NE(typeface, nullptr);
+    FontArguments::VariationPosition variationPos;
+    uint32_t argHash = Drawing::Typeface::CalculateFontArgsHash(variationPos);
+    EXPECT_EQ(argHash, 0);
+    std::vector<FontArguments::VariationPosition::Coordinate> coordinates = { {2003265652, 100.0}, {2003072104, 62.5} };
+    variationPos.coordinateCount = coordinates.size();
+    argHash = Drawing::Typeface::CalculateFontArgsHash(variationPos);
+    EXPECT_EQ(argHash, 0);
+    variationPos.coordinates = coordinates.data();
+    argHash = Drawing::Typeface::CalculateFontArgsHash(variationPos);
+    EXPECT_NE(argHash, 0);
+}
+
+/**
+ * @tc.name: AssembleFullHashTest
+ * @tc.desc: Test AssembleFullHash
+ * @tc.type: FUNC
+ * @tc.require:22161
+ */
+HWTEST_F(TypefaceTest, AssembleFullHashTest, TestSize.Level1)
+{
+    auto typeface = Drawing::Typeface::MakeDefault();
+    ASSERT_NE(typeface, nullptr);
+    uint64_t fullHash = Drawing::Typeface::AssembleFullHash(0, typeface->GetHash());
+    EXPECT_EQ(fullHash, static_cast<uint64_t>(typeface->GetHash()));
+    typeface->SetFullHash(fullHash);
+    EXPECT_EQ(fullHash, typeface->GetFullHash());
+}
+
+/**
+ * @tc.name: MakeFromAshmemFdTest001
+ * @tc.desc: Test MakeFromAshmem(fd, size, hash, index) with a valid sealed memfd and hash == 0,
+ *           verify the typeface is created and the hash is computed automatically.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(TypefaceTest, MakeFromAshmemFdTest001, TestSize.Level1)
+{
+    uint32_t size = static_cast<uint32_t>(ttfLen_);
+    int fd = CreateMemfdWithData(ttfData_.get(), size, true);
+    ASSERT_GE(fd, 0);
+    auto typeface = Drawing::Typeface::MakeFromAshmem(fd, size, 0, 0);
+    ASSERT_NE(typeface, nullptr);
+    EXPECT_EQ(typeface->GetFamilyName(), familyName_);
+    EXPECT_EQ(typeface->GetSize(), size);
+    EXPECT_EQ(typeface->GetFd(), fd);
+    EXPECT_NE(typeface->GetHash(), 0u);
+    EXPECT_EQ(typeface->GetIndex(), 0u);
+    // The fd ownership is transferred to the mapping (pm->srcFd) and closed on typeface release.
+}
+
+/**
+ * @tc.name: MakeFromAshmemFdTest002
+ * @tc.desc: Test MakeFromAshmem(fd, size, hash, index) with a non-zero hash, verify the supplied
+ *           hash is kept instead of being recomputed.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(TypefaceTest, MakeFromAshmemFdTest002, TestSize.Level1)
+{
+    uint32_t size = static_cast<uint32_t>(ttfLen_);
+    constexpr uint32_t expectedHash = 0x5A5A1234;
+    int fd = CreateMemfdWithData(ttfData_.get(), size, true);
+    ASSERT_GE(fd, 0);
+    auto typeface = Drawing::Typeface::MakeFromAshmem(fd, size, expectedHash, 0);
+    ASSERT_NE(typeface, nullptr);
+    EXPECT_EQ(typeface->GetHash(), expectedHash);
+    EXPECT_EQ(typeface->GetFd(), fd);
+    EXPECT_EQ(typeface->GetSize(), size);
+}
+
+/**
+ * @tc.name: MakeFromAshmemFdTest003
+ * @tc.desc: Test MakeFromAshmem(fd, size, hash, index) with an invalid fd (-1), verify nullptr.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(TypefaceTest, MakeFromAshmemFdTest003, TestSize.Level1)
+{
+    auto typeface = Drawing::Typeface::MakeFromAshmem(-1, static_cast<uint32_t>(ttfLen_), 0, 0);
+    EXPECT_EQ(typeface, nullptr);
+}
+
+/**
+ * @tc.name: MakeFromAshmemFdTest004
+ * @tc.desc: Test MakeFromAshmem(fd, size, hash, index) with size == 0, verify nullptr and that the
+ *           caller still owns the fd (it is not closed by the function).
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(TypefaceTest, MakeFromAshmemFdTest004, TestSize.Level1)
+{
+    int fd = CreateMemfdWithData(nullptr, 0, true);
+    ASSERT_GE(fd, 0);
+    auto typeface = Drawing::Typeface::MakeFromAshmem(fd, 0, 0, 0);
+    EXPECT_EQ(typeface, nullptr);
+    // MakeSealedMemfdMapping returns before taking ownership, so the caller closes the fd.
+    EXPECT_EQ(close(fd), 0);
+}
+
+/**
+ * @tc.name: MakeFromAshmemFdTest005
+ * @tc.desc: Test MakeFromAshmem(fd, size, hash, index) with a memfd that is not fully sealed,
+ *           verify nullptr.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(TypefaceTest, MakeFromAshmemFdTest005, TestSize.Level1)
+{
+    uint32_t size = static_cast<uint32_t>(ttfLen_);
+    int fd = CreateMemfdWithData(ttfData_.get(), size, false);
+    ASSERT_GE(fd, 0);
+    auto typeface = Drawing::Typeface::MakeFromAshmem(fd, size, 0, 0);
+    EXPECT_EQ(typeface, nullptr);
+    EXPECT_EQ(close(fd), 0);
+}
+
+/**
+ * @tc.name: MakeFromAshmemFdTest006
+ * @tc.desc: Test MakeFromAshmem(fd, size, hash, index) with a declared size larger than the sealed
+ *           memfd size, verify nullptr.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(TypefaceTest, MakeFromAshmemFdTest006, TestSize.Level1)
+{
+    uint32_t size = static_cast<uint32_t>(ttfLen_);
+    int fd = CreateMemfdWithData(ttfData_.get(), size, true);
+    ASSERT_GE(fd, 0);
+    auto typeface = Drawing::Typeface::MakeFromAshmem(fd, size + 1, 0, 0);
+    EXPECT_EQ(typeface, nullptr);
+    EXPECT_EQ(close(fd), 0);
+}
+
+/**
+ * @tc.name: MakeFromAshmemFdTest007
+ * @tc.desc: Test MakeFromAshmem(fd, size, hash, index) with a valid sealed memfd whose payload is
+ *           not parsable font data, verify nullptr (the MakeFromStream failure branch).
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(TypefaceTest, MakeFromAshmemFdTest007, TestSize.Level1)
+{
+    const char garbage[] = "this is definitely not a font file payload";
+    uint32_t size = sizeof(garbage);
+    int fd = CreateMemfdWithData(garbage, size, true);
+    ASSERT_GE(fd, 0);
+    auto typeface = Drawing::Typeface::MakeFromAshmem(fd, size, 0, 0);
+    // MakeFromStream fails to parse the payload, so the stream is destroyed and the mapping
+    // release proc closes pm->srcFd; the caller must not close the fd again here.
+    EXPECT_EQ(typeface, nullptr);
 }
 } // namespace Drawing
 } // namespace Rosen

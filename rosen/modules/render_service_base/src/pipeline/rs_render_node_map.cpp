@@ -127,6 +127,11 @@ uint64_t RSRenderNodeMap::GetSize() const
     return static_cast<uint64_t>(mapSize);
 }
 
+uint64_t RSRenderNodeMap::GetSurfaceNodeMapSize() const
+{
+    return static_cast<uint64_t>(surfaceNodeMap_.size());
+}
+
 bool RSRenderNodeMap::IsResidentProcessNode(NodeId id) const
 {
     auto nodePid = ExtractPid(id);
@@ -210,34 +215,13 @@ void RSRenderNodeMap::RemoveUIExtensionSurfaceNode(const std::shared_ptr<RSSurfa
     }
 }
 
-void RSRenderNodeMap::RegisterSurfaceRenderNode(pid_t pid, uint64_t token)
-{
-    auto iter = backgroundSurfaceNodeMap_.find(pid);
-    if (iter == backgroundSurfaceNodeMap_.end()) {
-        return;
-    }
-    auto& subMap = iter->second;
-    auto nodeIter = subMap.find(token);
-    if (nodeIter != subMap.end()) {
-        for (auto& node : nodeIter->second) {
-            if (node) {
-                node->SetUIRenderDirectorStopped(false);
-                surfaceNodeMap_[node->GetId()] = node;
-            }
-        }
-        subMap.erase(nodeIter);
-    }
-    if (subMap.empty()) {
-        backgroundSurfaceNodeMap_.erase(iter);
-    }
-}
-
 bool RSRenderNodeMap::RegisterRenderNode(const std::shared_ptr<RSBaseRenderNode>& nodePtr)
 {
     NodeId id = nodePtr->GetId();
     pid_t pid = ExtractPid(id);
     if (!(renderNodeMap_[pid].insert({ id, nodePtr })).second) {
-        ROSEN_LOGE("RegisterRenderNode insert to Map failed, pid:%{public}d, nodeId:%{public}" PRIu64 " ", static_cast<int32_t>(pid), id);
+        ROSEN_LOGE("RegisterRenderNode insert to Map failed, pid:%{public}d, nodeId:%{public}" PRIu64 " ",
+            static_cast<int32_t>(pid), id);
         return false;
     }
     nodePtr->OnRegister(context_);
@@ -301,13 +285,14 @@ void RSRenderNodeMap::UnregisterRenderNode(NodeId id)
     auto it = surfaceNodeMap_.find(id);
     if (it != surfaceNodeMap_.end()) {
         RemoveUIExtensionSurfaceNode(it->second);
-        surfaceNodeMap_.erase(id);
+        surfaceNodeMap_.erase(it);
     }
     residentSurfaceNodeMap_.erase(id);
     screenNodeMap_.erase(id);
     logicalDisplayNodeMap_.erase(id);
     canvasDrawingNodeMap_.erase(id);
     protectiveSolidNodeMap_.erase(id);
+
     auto removeIter = std::remove_if(needAttachedNode_.begin(), needAttachedNode_.end(), [id](const auto& node) {
         if (node && node->GetId() == id) {
             node->GetAttachedInfo() = std::nullopt;
@@ -464,10 +449,6 @@ void RSRenderNodeMap::FilterNodeByPid(pid_t pid, bool immediate)
         });
     }
 
-    EraseIf(backgroundSurfaceNodeMap_, [pid](const auto& pair) -> bool {
-        return pair.first == pid;
-    });
-
     if (auto fallbackNode = GetAnimationFallbackNode()) {
         // remove all fallback animations belong to given pid
         if (auto animationManager = fallbackNode->GetAnimationManager()) {
@@ -475,20 +456,6 @@ void RSRenderNodeMap::FilterNodeByPid(pid_t pid, bool immediate)
         }
     }
     RSRenderNodeGC::Instance().ReleaseNodeNotOnTree(pid);
-}
-
-void RSRenderNodeMap::RemoveSurfaceNodeMap(pid_t pid, uint64_t token)
-{
-    EraseIf(surfaceNodeMap_, [pid, token, this](const auto& pair) -> bool {
-        bool shouldErase = (ExtractPid(pair.first) == pid) && pair.second &&
-                           (pair.second->GetUIContextToken() == token) && pair.second->IsSelfDrawingType() &&
-                           !pair.second->GetIsTextureExportNode();
-        if (shouldErase) {
-            pair.second->SetUIRenderDirectorStopped(true);
-            backgroundSurfaceNodeMap_[pid][token].emplace_back(pair.second);
-        }
-        return shouldErase;
-    });
 }
 
 void RSRenderNodeMap::DestroyTokenNode(pid_t pid, uint64_t token)
@@ -546,7 +513,7 @@ void RSRenderNodeMap::DestroyTokenNode(pid_t pid, uint64_t token)
         bool shouldErase = (ExtractPid(pair.first) == pid) && pair.second &&
                            (pair.second->GetUIContextToken() == token) &&
                            !(pair.second->GetAncoFlags() & static_cast<uint32_t>(AncoFlags::IS_ANCO_NODE)) &&
-                           pair.second->IsSelfDrawingType();
+                           pair.second->IsSelfDrawingType() && !pair.second->GetIsTextureExportNode();
         if (shouldErase) {
             if (auto parent = pair.second->GetParent().lock()) {
                 parent->RemoveChildFromFulllist(pair.second->GetId());
@@ -625,15 +592,6 @@ void RSRenderNodeMap::TraversalNodesByPid(int pid,
             func(node);
         }
     }
-}
-
-size_t RSRenderNodeMap::GetNodeCountByPid(pid_t pid) const
-{
-    const auto& itr = renderNodeMap_.find(pid);
-    if (itr != renderNodeMap_.end()) {
-        return itr->second.size();
-    }
-    return 0;
 }
 
 void RSRenderNodeMap::TraverseCanvasDrawingNodes(

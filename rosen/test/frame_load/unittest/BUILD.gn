@@ -79,6 +79,7 @@ ohos_unittest("frame_deadline_predict_test") {
   external_deps = [
     "hilog:libhilog",
     "libxml2:libxml2",
+    "samgr:samgr_proxy",
   ]
 
   part_name = "graphic_2d"

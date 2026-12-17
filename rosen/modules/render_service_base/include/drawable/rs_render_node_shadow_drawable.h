@@ -27,6 +27,10 @@ public:
 
     void Draw(Drawing::Canvas& canvas) override;
     void DumpDrawableTree(int32_t depth, std::string& out, const RSContext& context) const override;
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 private:
     RSRenderNodeDrawableAdapter::SharedPtr nodeDrawable_;

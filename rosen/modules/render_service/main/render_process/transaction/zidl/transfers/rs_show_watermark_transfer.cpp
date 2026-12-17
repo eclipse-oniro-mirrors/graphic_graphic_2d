@@ -16,7 +16,7 @@
 #include "rs_show_watermark_transfer.h"
 
 #include "core/rs_render_pipeline_agent.h"
-#include "ipc_persistence/rs_ipc_persistence_manager.h"
+#include "rs_ipc_persistence_manager.h"
 
 #include "platform/common/rs_log.h"
 
@@ -100,10 +100,15 @@ bool ShowWatermarkTransfer::Apply(const sptr<RSRenderPipelineAgent>& agent)
     return true;
 }
 
+int32_t ShowWatermarkTransfer::ExtractResult() const
+{
+    return ERR_OK;
+}
+
 // Explicit ODR-use: guarantee factory registration at static init time, independent of
 // whether any ShowWatermarkTransfer is constructed before CreateTransferByTypeId.
 [[maybe_unused]] const auto* g_showWatermarkRegistrar =
-    &TransferRegistrationChecker<ShowWatermarkTransfer>::registrar;
+    &Detail::TransferRegistrationChecker<ShowWatermarkTransfer>::registrar;
 
 } // namespace Rosen
 } // namespace OHOS

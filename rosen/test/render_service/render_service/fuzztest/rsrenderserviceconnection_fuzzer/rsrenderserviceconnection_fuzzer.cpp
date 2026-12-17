@@ -200,7 +200,8 @@ bool DoCreateNodeAndSurface()
     rsToRenderConn_->CreateNode(config, success);
     sptr<Surface> surface = nullptr;
     bool unobscured = false;
-    rsToRenderConn_->CreateNodeAndSurface(config, surface, unobscured);
+    bool isSceneBoard = GetData<bool>();
+    rsToRenderConn_->CreateNodeAndSurface(config, surface, unobscured, isSceneBoard);
     return true;
 }
 
@@ -747,7 +748,7 @@ bool DoCreateNode1()
     displayNodeConfig.positionZ = GetData<float>();
     uint64_t nodeId = GetData<uint64_t>();
     bool success;
-    rsToRenderConn_->CreateDisplayNode(displayNodeConfig, nodeId, success);
+    rsToRenderConn_->CreateDisplayNode(displayNodeConfig, nodeId, success, GetData<bool>());
     return true;
 }
 
@@ -1426,12 +1427,17 @@ bool DoNotifySoftVsyncEvent()
     return true;
 }
 
-bool DoCreatePixelMapFromSurface()
+bool DoCreatePixelMapFromSurfaceBuffer()
 {
-    sptr<IConsumerSurface> cSurface = IConsumerSurface::Create("FuzzTest");
-    sptr<IBufferProducer> bp = cSurface->GetProducer();
-    sptr<Surface> pSurface = Surface::CreateSurfaceAsProducer(bp);
-    if (pSurface == nullptr) {
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    BufferRequestConfig config = {
+        .width = static_cast<int32_t>(GetData<uint8_t>()) + 1,
+        .height = static_cast<int32_t>(GetData<uint8_t>()) + 1,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_MEM_DMA,
+    };
+    if (buffer == nullptr || buffer->Alloc(config) != GSERROR_OK) {
         return false;
     }
 
@@ -1441,10 +1447,12 @@ bool DoCreatePixelMapFromSurface()
         .w = GetData<int32_t>(),
         .h = GetData<int32_t>(),
     };
+    auto transform = static_cast<GraphicTransformType>(
+        GetData<uint8_t>() % (static_cast<uint8_t>(GraphicTransformType::GRAPHIC_ROTATE_BUTT) + 1));
     std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
-    rsToServiceConn_->CreatePixelMapFromSurface(pSurface, srcRect, pixelMap);
-    rsToServiceConn_->CreatePixelMapFromSurface(pSurface, srcRect, pixelMap, true);
-    rsToServiceConn_->CreatePixelMapFromSurface(pSurface, srcRect, pixelMap, false);
+    rsToServiceConn_->CreatePixelMapFromSurfaceBuffer(buffer, srcRect, transform, true, pixelMap);
+    rsToServiceConn_->CreatePixelMapFromSurfaceBuffer(buffer, srcRect, transform, false, pixelMap);
+    rsToServiceConn_->CreatePixelMapFromSurfaceBuffer(nullptr, srcRect, transform, false, pixelMap);
     return true;
 }
 
@@ -1756,7 +1764,7 @@ void DoFuzzerTest3()
     DoNotifySoftVsyncEvent();
     DONotifyHgmConfigEvent();
     DONotifyXComponentExpectedFrameRate();
-    DoCreatePixelMapFromSurface();
+    DoCreatePixelMapFromSurfaceBuffer();
 #ifdef RS_ENABLE_OVERLAY_DISPLAY
     DoSetOverlayDisplayMode();
 #endif

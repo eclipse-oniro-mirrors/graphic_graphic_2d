@@ -23,6 +23,8 @@
 #include "rs_profiler.h"
 #include "rs_render_pipeline.h"
 
+#include "rs_render_to_composer_connection.h"
+#include "rs_render_composer_agent.h"
 #include "rs_render_composer_manager.h"
 #include "pipeline/rs_render_node_gc.h"
 #include "screen_manager/screen_types.h"
@@ -51,14 +53,13 @@ RSSingleRenderProcessManager::RSSingleRenderProcessManager(
     // step2: Create renderPipeline and Following Connections
     auto renderServiceAgent = sptr<RSRenderServiceAgent>::MakeSptr(renderService);
     renderServiceAgent->RegisterHgmProcessCallback(std::move(hgmProcessCallback));
-    auto renderProcessManagerAgent =
-        sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
+    auto renderProcessManagerAgent = sptr<RSRenderProcessManagerAgent>::MakeSptr(renderService.renderProcessManager_);
     auto screenManagerAgent = sptr<RSScreenManagerAgent>::MakeSptr(renderService.screenManager_);
     renderToServiceConnection_ =
         sptr<RSRenderToServiceConnection>::MakeSptr(renderServiceAgent, renderProcessManagerAgent, screenManagerAgent);
     renderService.renderPipeline_ = RSRenderPipeline::Create(renderService.handler_,
         receiver, renderToServiceConnection_, renderService_.vsyncManager_->GetVsyncManagerAgent());
-    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderService_.renderPipeline_);
+    auto renderPipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderService.renderPipeline_);
     serviceToRenderConnection_ = sptr<RSServiceToRenderConnection>::MakeSptr(renderPipelineAgent);
     composerToRenderConnection_ = sptr<RSComposerToRenderConnection>::MakeSptr();
 
@@ -86,7 +87,7 @@ void RSSingleRenderProcessManager::OnScreenPropertyChanged(
 {
     renderService_.renderPipeline_->OnScreenPropertyChanged(id, type, property);
 }
- 
+
 void RSSingleRenderProcessManager::OnScreenRefresh(ScreenId id)
 {
     renderService_.renderPipeline_->OnScreenRefresh(id);
@@ -131,23 +132,19 @@ int32_t RSSingleRenderProcessManager::SendTransfer(const std::shared_ptr<RSIpcTr
 {
     if (!transfer) {
         RS_LOGE("%{public}s: transfer is nullptr", __func__);
-        return StatusCode::RS_CONNECTION_ERROR;
+        return ERR_NULL_OBJECT;
     }
 
     if (!serviceToRenderConnection_) {
         RS_LOGE("%{public}s: serviceToRenderConnection is nullptr", __func__);
-        return StatusCode::RS_CONNECTION_ERROR;
+        return ERR_NULL_OBJECT;
     }
 
     int32_t ret = serviceToRenderConnection_->SendTransfer(transfer);
-    if (ret != StatusCode::SUCCESS) {
+    if (ret != ERR_OK) {
         return ret;
     }
-    if (!transfer->IsSync()) {
-        return StatusCode::SUCCESS;
-    }
-    int32_t result = transfer->GetReplyResult();
-    return result != Detail::REPLY_RESULT_PENDING ? result : StatusCode::SUCCESS;
+    return transfer->ExtractResult();
 }
 } // namespace Rosen
 } // namespace OHOS

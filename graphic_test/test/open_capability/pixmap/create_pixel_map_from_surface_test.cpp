@@ -24,6 +24,8 @@ using namespace testing::ext;
 
 namespace OHOS::Rosen {
 constexpr uint32_t SLEEP_TIME_FOR_PROXY = 100000; // 100ms
+constexpr uint32_t FENCE_WAIT_TIMEOUT_MS = 3000;
+constexpr uint32_t TRANSFORM_MATRIX_SIZE = 16;
 
 class RSCreatePixelMapFromSurfaceIdTest : public RSGraphicTest {
 public:
@@ -58,11 +60,34 @@ public:
 
         return surfaceNode;
     }
+
+    // Takes the last flushed buffer the same way the image framework does, then lets RS copy it.
+    std::shared_ptr<Media::PixelMap> CreatePixelMapFromLastFlushedBuffer(const sptr<Surface>& surface,
+        const OHOS::Rect& rect, bool transformEnabled)
+    {
+        if (surface == nullptr) {
+            return nullptr;
+        }
+        sptr<SurfaceBuffer> buffer = nullptr;
+        sptr<SyncFence> fence = SyncFence::InvalidFence();
+        float matrix[TRANSFORM_MATRIX_SIZE] = {};
+        if (surface->AcquireLastFlushedBuffer(buffer, fence, matrix, TRANSFORM_MATRIX_SIZE, false) != GSERROR_OK ||
+            buffer == nullptr) {
+            return nullptr;
+        }
+        std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
+        if (fence == nullptr || !fence->IsValid() || fence->Wait(FENCE_WAIT_TIMEOUT_MS) == 0) {
+            pixelMap = RSInterfaces::GetInstance().CreatePixelMapFromSurfaceBuffer(buffer, rect,
+                surface->GetTransform(), transformEnabled);
+        }
+        surface->ReleaseLastFlushedBuffer(buffer);
+        return pixelMap;
+    }
 };
 
 /*
  * @tc.name: GRAPHIC_TEST_CREATE_PIXELMAP_FROM_SURFACE_ID_FALSE
- * @tc.desc: Test CreatePixelMapFromSurfaceId with applyTransform = false
+ * @tc.desc: Test CreatePixelMapFromSurfaceBuffer with applyTransform = false
  * @tc.type: FUNC
  */
 GRAPHIC_TEST(RSCreatePixelMapFromSurfaceIdTest, CONTENT_DISPLAY_TEST,
@@ -77,18 +102,18 @@ GRAPHIC_TEST(RSCreatePixelMapFromSurfaceIdTest, CONTENT_DISPLAY_TEST,
     RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
-    SurfaceId surfaceId = surfaceNode->GetSurface()->GetUniqueId();
-    ASSERT_NE(surfaceId, 0U);
+    sptr<Surface> surface = surfaceNode->GetSurface();
+    ASSERT_NE(surface, nullptr);
 
     OHOS::Rect rect = {0, 0, surfaceWidth, surfaceHeight};
-    auto pixelMap = RSInterfaces::GetInstance().CreatePixelMapFromSurfaceId(surfaceId, rect, false);
+    auto pixelMap = CreatePixelMapFromLastFlushedBuffer(surface, rect, false);
 
     RegisterNode(surfaceNode);
 }
 
 /*
  * @tc.name: GRAPHIC_TEST_CREATE_PIXELMAP_FROM_SURFACE_ID_TRUE
- * @tc.desc: Test CreatePixelMapFromSurfaceId with applyTransform = true
+ * @tc.desc: Test CreatePixelMapFromSurfaceBuffer with applyTransform = true
  * @tc.type: FUNC
  */
 GRAPHIC_TEST(RSCreatePixelMapFromSurfaceIdTest, CONTENT_DISPLAY_TEST,
@@ -106,11 +131,11 @@ GRAPHIC_TEST(RSCreatePixelMapFromSurfaceIdTest, CONTENT_DISPLAY_TEST,
     RSGraphicTestDirector::Instance().rsUiDirector_->SendMessages();
     usleep(SLEEP_TIME_FOR_PROXY);
 
-    SurfaceId surfaceId = surfaceNode->GetSurface()->GetUniqueId();
-    ASSERT_NE(surfaceId, 0U);
+    sptr<Surface> surface = surfaceNode->GetSurface();
+    ASSERT_NE(surface, nullptr);
 
     OHOS::Rect rect = {0, 0, surfaceWidth, surfaceHeight};
-    auto pixelMap = RSInterfaces::GetInstance().CreatePixelMapFromSurfaceId(surfaceId, rect, true);
+    auto pixelMap = CreatePixelMapFromLastFlushedBuffer(surface, rect, true);
 
     RegisterNode(surfaceNode);
 }

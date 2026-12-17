@@ -14,6 +14,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <limits>
 
 #include "drawable/rs_effect_drawable_utils.h"
 #include "drawable/rs_property_drawable_utils.h"
@@ -21,6 +22,7 @@
 #include "effect/rs_render_filter_base.h"
 #include "effect/rs_render_shader_base.h"
 #include "effect/rs_render_shape_base.h"
+#include "ui_effect/property/include/rs_ui_filter_base.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
 #include "feature/filter_cache_manager/rs_filter_cache_memory_controller.h"
 #include "ge_visual_effect_container.h"
@@ -255,7 +257,7 @@ HWTEST_F(RSEffectDrawableUtilsTest, DrawBackgroundEffect_WithCacheManager, testi
 
     drawableUtils->DrawBackgroundEffect(&rasterCanvas, rsFilter, 0, cacheManager, bounds, false);
     EXPECT_NE(rasterCanvas.GetEffectData(), nullptr);
-    EXPECT_NE(cacheManager->GetCachedFilteredSnapshot(), nullptr);
+    EXPECT_NE(cacheManager->cachedFilteredSnapshot_, nullptr);
     EXPECT_EQ(cacheManager->GetCachedType(), FilterCacheType::FILTERED_SNAPSHOT);
     drawableUtils->DrawBackgroundEffect(&rasterCanvas, rsFilter, 0, cacheManager, bounds, true);
     EXPECT_NE(rasterCanvas.GetBehindWindowData(), nullptr);
@@ -405,7 +407,7 @@ HWTEST_F(RSEffectDrawableUtilsTest, DrawFilter_WithCacheManager, testing::ext::T
 
     drawableUtils->DrawFilter(&rasterCanvas, drawingFilter, cacheManager, 0, false,
         Drawing::RectI(0, 0, 10, 10), Drawing::RectI(0, 0, 10, 10));
-    EXPECT_NE(cacheManager->GetCachedFilteredSnapshot(), nullptr);
+    EXPECT_NE(cacheManager->cachedFilteredSnapshot_, nullptr);
 
     EXPECT_EQ(cacheManager->GetCachedType(), FilterCacheType::FILTERED_SNAPSHOT);
     drawableUtils->DrawFilter(&rasterCanvas, drawingFilter, cacheManager, 0, true, std::nullopt, std::nullopt);
@@ -452,21 +454,86 @@ HWTEST_F(RSEffectDrawableUtilsTest, RSFilterSetPixelStretchTest, testing::ext::T
     EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter));
     // negative stretch factors -> fuzed when the MESA fuzed switch is on (platform dependent)
     bool fuzedEnabled = RSSystemProperties::GetMESABlurFuzedEnabled();
-    properties.SetPixelStretch(Vector4f(-5.f, -5.f, -5.f, -5.f));
+    properties.SetCoverageNGFilter(RSNGFilterHelper::CreateNGPixelStretchFilter(
+        Vector4f(-5.f, -5.f, -5.f, -5.f), 0 /* CLAMP */)->GetRenderEffect());
     EXPECT_EQ(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter), fuzedEnabled);
     // positive stretch factor -> not fuzed
-    properties.SetPixelStretch(Vector4f(5.f, -5.f, -5.f, -5.f));
+    properties.SetCoverageNGFilter(RSNGFilterHelper::CreateNGPixelStretchFilter(
+        Vector4f(5.f, -5.f, -5.f, -5.f), 0 /* CLAMP */)->GetRenderEffect());
     EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter));
-    properties.SetPixelStretch(Vector4f(-5.f, 5.f, -5.f, -5.f));
+    properties.SetCoverageNGFilter(RSNGFilterHelper::CreateNGPixelStretchFilter(
+        Vector4f(-5.f, 5.f, -5.f, -5.f), 0 /* CLAMP */)->GetRenderEffect());
     EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter));
-    properties.SetPixelStretch(Vector4f(-5.f, -5.f, 5.f, -5.f));
+    properties.SetCoverageNGFilter(RSNGFilterHelper::CreateNGPixelStretchFilter(
+        Vector4f(-5.f, -5.f, 5.f, -5.f), 0 /* CLAMP */)->GetRenderEffect());
     EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter));
-    properties.SetPixelStretch(Vector4f(-5.f, -5.f, -5.f, 5.f));
+    properties.SetCoverageNGFilter(RSNGFilterHelper::CreateNGPixelStretchFilter(
+        Vector4f(-5.f, -5.f, -5.f, 5.f), 0 /* CLAMP */)->GetRenderEffect());
     EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter));
     // filter without MESA shader filter
     auto blurOnlyFilter = std::make_shared<RSDrawingFilter>();
     blurOnlyFilter->SetNGRenderFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BLUR));
     EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, blurOnlyFilter));
+}
+
+/**
+ * @tc.name: RSFilterSetPixelStretchGuardBranchesTest
+ * @tc.desc: Verify guard and percent branches of RSFilterSetPixelStretch
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSEffectDrawableUtilsTest, RSFilterSetPixelStretchGuardBranchesTest, TestSize.Level1)
+{
+    class NonDrawingTestFilter final : public RSFilter {};
+    auto drawableUtils = std::make_shared<DrawableV2::RSEffectDrawableUtils>();
+    ASSERT_NE(drawableUtils, nullptr);
+
+    RSProperties properties;
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+    EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, std::make_shared<NonDrawingTestFilter>()));
+
+    auto rsFilter = std::make_shared<RSDrawingFilter>();
+    auto mesaBlurFilter = std::make_shared<RSMESABlurShaderFilter>(1);
+    rsFilter->InsertShaderFilter(mesaBlurFilter);
+
+    // Non-null NGRenderFilter on background drawing filter blocks fusion.
+    rsFilter->SetNGRenderFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BLUR));
+    properties.SetCoverageNGFilter(RSNGFilterHelper::CreateNGPixelStretchFilter(
+        Vector4f(-5.f, -5.f, -5.f, -5.f), 0 /* CLAMP */)->GetRenderEffect());
+    EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter));
+    rsFilter->SetNGRenderFilter(nullptr);
+
+    // Null coverage NG filter blocks fusion.
+    properties.SetCoverageNGFilter(nullptr);
+    EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter));
+
+    // Chained coverage NG filter blocks fusion.
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    psFilter->Setter<PixelStretchLeftRenderTag>(-5.f);
+    psFilter->nextEffect_ = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
+    properties.SetCoverageNGFilter(psFilter);
+    EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter));
+
+    // Non-stretch coverage NG filter blocks fusion.
+    properties.SetCoverageNGFilter(RSNGRenderFilterBase::Create(RSNGEffectType::BLUR));
+    EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter));
+
+    // Non-finite stretch params fail GetPixelStretchParams.
+    auto nanFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    nanFilter->Setter<PixelStretchLeftRenderTag>(std::numeric_limits<float>::quiet_NaN());
+    properties.SetCoverageNGFilter(nanFilter);
+    EXPECT_FALSE(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter));
+
+    // Negative percent pixel stretch fuses when the MESA fuzed switch is enabled.
+    auto percentFilter = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
+    ASSERT_NE(percentFilter, nullptr);
+    percentFilter->Setter<PixelStretchPercentLeftRenderTag>(-0.1f);
+    properties.SetCoverageNGFilter(percentFilter);
+    EXPECT_EQ(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter),
+        RSSystemProperties::GetMESABlurFuzedEnabled());
 }
 
 /**
@@ -495,7 +562,8 @@ HWTEST_F(RSEffectDrawableUtilsTest, RSFilterRemovePixelStretchTest, testing::ext
     rsFilter->InsertShaderFilter(mesaBlurFilter);
     RSProperties properties;
     properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
-    properties.SetPixelStretch(Vector4f(-5.f, -5.f, -5.f, -5.f));
+    properties.SetCoverageNGFilter(RSNGFilterHelper::CreateNGPixelStretchFilter(
+        Vector4f(-5.f, -5.f, -5.f, -5.f), 0 /* CLAMP */)->GetRenderEffect());
     EXPECT_EQ(drawableUtils->RSFilterSetPixelStretch(properties, rsFilter),
         RSSystemProperties::GetMESABlurFuzedEnabled());
     drawableUtils->RSFilterRemovePixelStretch(rsFilter);
@@ -545,15 +613,12 @@ HWTEST_F(RSEffectDrawableUtilsTest, GenerateBehindWindowFilterTest, testing::ext
  */
 HWTEST_F(RSEffectDrawableUtilsTest, IsBlurFilterTypeTest, testing::ext::TestSize.Level1)
 {
-    std::shared_ptr<DrawableV2::RSEffectDrawableUtils> drawableUtils =
-        std::make_shared<DrawableV2::RSEffectDrawableUtils>();
-    ASSERT_NE(drawableUtils, nullptr);
-    EXPECT_TRUE(drawableUtils->IsBlurFilterType(RSFilter::BLUR));
-    EXPECT_TRUE(drawableUtils->IsBlurFilterType(RSFilter::MATERIAL));
-    EXPECT_TRUE(drawableUtils->IsBlurFilterType(RSFilter::LINEAR_GRADIENT_BLUR));
-    EXPECT_TRUE(drawableUtils->IsBlurFilterType(RSFilter::FOREGROUND_EFFECT));
-    EXPECT_TRUE(drawableUtils->IsBlurFilterType(RSFilter::MOTION_BLUR));
-    EXPECT_FALSE(drawableUtils->IsBlurFilterType(RSFilter::NONE));
+    EXPECT_TRUE(IsBlurFilterType(RSFilter::BLUR));
+    EXPECT_TRUE(IsBlurFilterType(RSFilter::MATERIAL));
+    EXPECT_TRUE(IsBlurFilterType(RSFilter::LINEAR_GRADIENT_BLUR));
+    EXPECT_TRUE(IsBlurFilterType(RSFilter::FOREGROUND_EFFECT));
+    EXPECT_TRUE(IsBlurFilterType(RSFilter::MOTION_BLUR));
+    EXPECT_FALSE(IsBlurFilterType(RSFilter::NONE));
 }
 
 /**
@@ -965,5 +1030,49 @@ HWTEST_F(RSEffectDrawableUtilsTest, SetPointLightData011, testing::ext::TestSize
     EXPECT_EQ(pls->Getter<PointLightLightIntensitiesRenderTag>()->Get().size(), 1u);
 }
 
+/**
+ * @tc.name: ApplySDFShapeToFilterColorMatrixBranches
+ * @tc.desc: The COLOR_MATRIX_FILTER branch injects the resolved SDF shape when present and the
+ *           default rrect fallback shape otherwise; a drawing filter without an NG render filter
+ *           bails out early and leaves the shape tag unset.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectDrawableUtilsTest, ApplySDFShapeToFilterColorMatrixBranches, testing::ext::TestSize.Level1)
+{
+    std::shared_ptr<DrawableV2::RSEffectDrawableUtils> drawableUtils =
+        std::make_shared<DrawableV2::RSEffectDrawableUtils>();
+    ASSERT_NE(drawableUtils, nullptr);
+
+    RSProperties properties;
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+    NodeId nodeId = 1;
+
+    auto ceFilter = std::static_pointer_cast<RSNGRenderColorMatrixFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::COLOR_MATRIX_FILTER));
+    ASSERT_NE(ceFilter, nullptr);
+    auto ceDrawingFilter = std::make_shared<RSDrawingFilter>();
+    ASSERT_NE(ceDrawingFilter, nullptr);
+
+    // Drawing filter without an NG render filter: early return, shape tag stays unset.
+    drawableUtils->ApplySDFShapeToFilter(properties, ceDrawingFilter, nodeId);
+    EXPECT_EQ(ceDrawingFilter->GetNGRenderFilter(), nullptr);
+    EXPECT_EQ(ceFilter->Getter<ColorMatrixShapeRenderTag>()->Get(), nullptr);
+
+    ceDrawingFilter->SetNGRenderFilter(ceFilter);
+
+    // Resolved SDF shape present: exactly the resolved shape is injected.
+    auto sdfShape = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_RRECT_SHAPE);
+    properties.SetSDFShape(sdfShape);
+    drawableUtils->ApplySDFShapeToFilter(properties, ceDrawingFilter, nodeId);
+    EXPECT_EQ(ceFilter->Getter<ColorMatrixShapeRenderTag>()->Get(),
+        RSPropertyDrawableUtils::GetResolvedSDFShape(properties));
+
+    // Without a resolved shape: the default rrect fallback is created and injected (never null).
+    properties.SetSDFShape(nullptr);
+    drawableUtils->ApplySDFShapeToFilter(properties, ceDrawingFilter, nodeId);
+    auto fallbackShape = ceFilter->Getter<ColorMatrixShapeRenderTag>()->Get();
+    ASSERT_NE(fallbackShape, nullptr);
+    EXPECT_EQ(fallbackShape->GetType(), RSNGEffectType::SDF_RRECT_SHAPE);
+}
 } // namespace OHOS::Rosen
 

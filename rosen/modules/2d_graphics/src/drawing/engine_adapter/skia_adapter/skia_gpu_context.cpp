@@ -385,6 +385,11 @@ void SkiaGPUContext::PurgeUnlockAndSafeCacheGpuResources()
     grContext_->purgeUnlockAndSafeCacheGpuResources();
 }
 
+void SkiaGPUContext::PurgeTrimMemory2InitState()
+{
+    LOGD("SkiaGPUContext::PurgeTrimMemory2InitState, not implement");
+}
+
 void SkiaGPUContext::PurgeCacheBetweenFrames(bool scratchResourcesOnly, const std::set<pid_t>& exitedPidSet,
     const std::set<pid_t>& protectedPidSet)
 {
@@ -520,16 +525,10 @@ void SkiaGPUContext::InitGpuMemoryInfoStatProc(GpuMemoryInfoStatProcCallback cal
     LOGD("SkiaGPUContext::InitGpuMemoryInfoStatProc, not implement");
 }
 
-void SkiaGPUContext::SetAbnormalPid(pid_t pid)
+void SkiaGPUContext::InitIsAbnormalProcessProc(IsAbnormalProcessProcCallback callback)
 {
-    // Skia Not Implement SetAbnormalPid
-    LOGD("SkiaGPUContext::SetAbnormalPid, not implement");
-}
-
-void SkiaGPUContext::RemoveAbnormalPid(pid_t pid)
-{
-    // Skia Not Implement RemoveAbnormalPid
-    LOGD("SkiaGPUContext::RemoveAbnormalPid, not implement");
+    // Skia Not Implement InitIsAbnormalProcessProc
+    LOGD("SkiaGPUContext::InitIsAbnormalProcessProc, not implement");
 }
 
 #ifdef RS_ENABLE_VK

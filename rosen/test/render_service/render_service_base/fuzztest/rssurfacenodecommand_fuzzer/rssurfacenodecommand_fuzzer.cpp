@@ -22,6 +22,7 @@
 #include "command/rs_command_verify_helper.h"
 #include "command/rs_surface_node_command.h"
 #include "pipeline/rs_surface_render_node.h"
+#include "transaction/rs_interfaces.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -76,6 +77,7 @@ bool DoSurfacenodecommand(const uint8_t* data, size_t size)
     Vector4f bounds = {GetData<float>(), GetData<float>(), GetData<float>(), GetData<float>()};
     uint64_t screenId = GetData<uint64_t>();
     SurfaceId surfaceId = GetData<SurfaceId>();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
     SurfaceNodeCommandHelper::SetContextMatrix(context, id, matrix);
     SurfaceNodeCommandHelper::SetContextAlpha(context, id, GetData<float>());
     SurfaceNodeCommandHelper::SetContextClipRegion(context, id, clipRect);
@@ -129,11 +131,9 @@ bool DoSurfacenodecommand002(const uint8_t* data, size_t size)
     uint8_t surfaceNodeType = GetData<uint8_t>();
     bool isHidden = GetData<bool>();
     bool isOpaque = GetData<bool>();
-    bool isDarkColorMode = GetData<bool>();
     SurfaceNodeCommandHelper::SetGlobalPositionEnabled(context, id, isEnabled);
     SurfaceNodeCommandHelper::SetSurfaceNodeType(context, id, surfaceNodeType);
     SurfaceNodeCommandHelper::MarkUIHidden(context, id, isHidden);
-    SurfaceNodeCommandHelper::SetDarkColorMode(context, id, isDarkColorMode);
     SurfaceNodeCommandHelper::SetFrameGravityNewVersionEnabled(context, id, isEnabled);
     SurfaceNodeCommandHelper::SetSurfaceBufferOpaque(context, id, isOpaque);
     return true;
@@ -154,4 +154,3 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     OHOS::Rosen::DoSurfacenodecommand002(data, size);
     return 0;
 }
-

@@ -59,6 +59,7 @@ private:
     {
         return metadata.sceneTag != 0;
     }
+
     RSTvMetadataManager() = default;
     ~RSTvMetadataManager() = default;
     RSTvMetadataManager(const RSTvMetadataManager&) = delete;
@@ -69,7 +70,7 @@ private:
     TvPQMetadata metadata_{};
     TvPQMetadata cachedMetadata_{};
     mutable std::mutex mutex_;
-    static inline uint16_t videoRate_{0};
+    static inline std::atomic<uint16_t> videoRate_{0};
     static inline std::atomic<uint32_t> videoDimType_{0};
 };
 } // namespace OHOS::Rosen

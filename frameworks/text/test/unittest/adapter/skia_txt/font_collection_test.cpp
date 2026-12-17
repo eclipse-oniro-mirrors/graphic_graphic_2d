@@ -19,6 +19,7 @@
 #include "font_collection_mgr.h"
 #include "gtest/gtest.h"
 #include "txt/platform.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -40,6 +41,7 @@ private:
 
     std::shared_ptr<OHOS::Rosen::FontCollection> fontCollection_;
     std::shared_ptr<Drawing::FontMgr> fontMgr_;
+    sk_sp<skia::textlayout::FontCollection> sktFontCollection_;
     static std::vector<uint8_t> symbolData_;
     static std::vector<uint8_t> cjkData_;
     static std::vector<uint8_t> sansData_;
@@ -79,9 +81,9 @@ void AdapterFontCollectionTest::SetUp()
     FontCollection::RegisterLoadFontStartCallback(nullptr);
     auto fc = std::make_shared<txt::FontCollection>();
     ASSERT_NE(fc, nullptr);
-    fc->CreateSktFontCollection();
-    fontCollection_ = OHOS::Rosen::FontCollection::From(std::move(fc));
+    fontCollection_ = OHOS::Rosen::FontCollection::From(fc);
     ASSERT_NE(fontCollection_, nullptr);
+    sktFontCollection_ = fc->CreateSktFontCollection();
     fontMgr_ = fontCollection_->GetFontMgr();
     ASSERT_NE(fontMgr_, nullptr);
 }
@@ -118,6 +120,9 @@ HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest001, TestSize.Level
  */
 HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest002, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     auto typefaces = fontCollection_->LoadThemeFont("familyname", { { sansData_.data(), sansData_.size() } });
     auto typefaces1 = fontCollection_->LoadThemeFont("familyname", { { sansData_.data(), sansData_.size() } });
     ASSERT_EQ(typefaces.size(), 1);
@@ -188,6 +193,9 @@ HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest004, TestSize.Level
  */
 HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest005, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     fontCollection_->ClearThemeFont();
     auto typefaces = fontCollection_->LoadThemeFont(
         "familyname", { { sansData_.data(), sansData_.size() }, { cjkData_.data(), cjkData_.size() } });
@@ -221,6 +229,9 @@ HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest005, TestSize.Level
  */
 HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest006, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     fontCollection_->ClearThemeFont();
     auto typefaces = fontCollection_->LoadThemeFont(
         "familyname", { { sansData_.data(), sansData_.size() },
@@ -255,6 +266,9 @@ HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest006, TestSize.Level
  */
 HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest007, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     fontCollection_->ClearThemeFont();
     auto typefaces = fontCollection_->LoadThemeFont(
         "familyname", { { sansData_.data(), sansData_.size() },
@@ -290,6 +304,9 @@ HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest007, TestSize.Level
  */
 HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest008, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     std::string familyName = "familyname";
     auto typeface = fontCollection_->LoadFont(familyName, sansData_.data(), sansData_.size());
     ASSERT_NE(typeface, nullptr);
@@ -310,6 +327,9 @@ HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest008, TestSize.Level
  */
 HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest009, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     std::string familyName = "familyname";
     auto sansTypeface = fontCollection_->LoadFont(familyName, sansData_.data(), sansData_.size());
     auto cjkTypeface = fontCollection_->LoadFont(familyName, cjkData_.data(), cjkData_.size());
@@ -334,6 +354,9 @@ HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest009, TestSize.Level
  */
 HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest010, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     std::string familyName1 = "familyname1";
     std::string familyName2 = "familyname2";
     auto sansTypeface = fontCollection_->LoadFont(familyName1, sansData_.data(), sansData_.size());
@@ -365,6 +388,9 @@ HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest010, TestSize.Level
  */
 HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest011, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     auto sansTypeface = fontCollection_->LoadFont("", sansData_.data(), sansData_.size());
     ASSERT_NE(sansTypeface, nullptr);
     EXPECT_EQ(sansTypeface->GetFamilyName(), sansFamily_);
@@ -384,6 +410,9 @@ HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest011, TestSize.Level
  */
 HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest012, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     fontCollection_->ClearThemeFont();
     auto typefaces = fontCollection_->LoadThemeFont(
         "familyname", { { sansData_.data(), sansData_.size() }, { cjkData_.data(), cjkData_.size() } });
@@ -459,6 +488,9 @@ HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest014, TestSize.Level
  */
 HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest015, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     std::string familyName = "familyname";
     fontCollection_->ClearThemeFont();
     auto typefaces = fontCollection_->LoadThemeFont(
@@ -499,6 +531,9 @@ HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest016, TestSize.Level
  */
 HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest017, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     std::string familyNameSans = "Sans";
     auto typeface = fontCollection_->LoadFont(familyNameSans, sansData_.data(), sansData_.size());
     EXPECT_NE(typeface, nullptr);
@@ -523,6 +558,9 @@ HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest017, TestSize.Level
  */
 HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest018, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     std::string familyName1 = "familyname1";
     auto cTypeface = fontCollection_->LoadFont(familyName1, cjkData_.data(), cjkData_.size(), 0);
     auto jTypeface = fontCollection_->LoadFont(familyName1, cjkData_.data(), cjkData_.size(), 1);
@@ -579,6 +617,9 @@ HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest019, TestSize.Level
  */
 HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest020, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     std::string familyName1 = "familyname1";
     // 100 is an invalid index
     auto typeface = fontCollection_->LoadFont(familyName1, sansData_.data(), sansData_.size());
@@ -587,6 +628,27 @@ HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest020, TestSize.Level
     EXPECT_NE(typeface1, nullptr);
     EXPECT_EQ(typeface->GetFamilyName(), typeface1->GetFamilyName());
     fontCollection_->UnloadFont(familyName1);
+}
+
+/*
+ * @tc.name: AdapterFontCollectionTest021
+ * @tc.desc: test for theme font state mirrored into the skparagraph font collection
+ * @tc.type: FUNC
+ */
+HWTEST_F(AdapterFontCollectionTest, AdapterFontCollectionTest021, TestSize.Level0)
+{
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
+    fontCollection_->ClearThemeFont();
+    EXPECT_FALSE(sktFontCollection_->hasThemeFont());
+
+    auto typefaces = fontCollection_->LoadThemeFont("familyname", { { sansData_.data(), sansData_.size() } });
+    ASSERT_EQ(typefaces.size(), 1);
+    EXPECT_TRUE(sktFontCollection_->hasThemeFont());
+
+    fontCollection_->ClearThemeFont();
+    EXPECT_FALSE(sktFontCollection_->hasThemeFont());
 }
 } // namespace Rosen
 } // namespace OHOS

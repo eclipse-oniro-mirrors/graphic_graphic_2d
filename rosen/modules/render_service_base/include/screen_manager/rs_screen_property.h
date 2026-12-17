@@ -45,7 +45,7 @@ enum class ScreenPropertyType : uint32_t {
     VISIBLE_RECT_OPTION,
     WHITE_LIST,
     BLACK_LIST,
-    TYPE_BLACK_LIST,
+    CURSOR_RENDER_MODE, // value is RSVirtualScreenCursorMode, slot kept for protocol stability
     SECURITY_EXEMPTION_LIST,
     SECURITY_MASK,
     ENABLE_SKIP_WINDOW,
@@ -69,6 +69,7 @@ enum class ScreenPropertyType : uint32_t {
     VIRTUAL_SCREEN_HDR_MODE,
     SKIP_COLOR_SPACE_CONVERSION,
     POST_PROCESSING_SHADER,
+    SECURITY_EXEMPT_ALL,
 
     SCREEN_PROPERTY_TYPE_SIZE,  // record num of property type
 };
@@ -120,8 +121,8 @@ DECLARE_PROPERTY_TYPE(ScreenPropertyType::VISIBLE_RECT_OPTION,
     visibleRectValType, visibleRectValType(false, Rect(), false));
 DECLARE_PROPERTY_TYPE(ScreenPropertyType::WHITE_LIST, std::unordered_set<NodeId>, std::unordered_set<NodeId>());
 DECLARE_PROPERTY_TYPE(ScreenPropertyType::BLACK_LIST, std::unordered_set<NodeId>, std::unordered_set<NodeId>());
-DECLARE_PROPERTY_TYPE(ScreenPropertyType::TYPE_BLACK_LIST,
-    std::unordered_set<NodeType>, std::unordered_set<NodeType>());
+DECLARE_PROPERTY_TYPE(ScreenPropertyType::CURSOR_RENDER_MODE, uint8_t,
+    static_cast<uint8_t>(RSVirtualScreenCursorMode::DEFAULT));
 DECLARE_PROPERTY_TYPE(ScreenPropertyType::SECURITY_EXEMPTION_LIST, std::vector<NodeId>, std::vector<NodeId>());
 DECLARE_PROPERTY_TYPE(ScreenPropertyType::SECURITY_MASK, std::shared_ptr<Media::PixelMap>, nullptr);
 DECLARE_PROPERTY_TYPE(ScreenPropertyType::ENABLE_SKIP_WINDOW, bool, false);
@@ -151,13 +152,14 @@ DECLARE_PROPERTY_TYPE(ScreenPropertyType::MULTI_SURFACE_CONFIGS, void*, nullptr)
 #endif
 DECLARE_PROPERTY_TYPE(ScreenPropertyType::IS_ROG_RESOLUTION, bool, false);
 DECLARE_PROPERTY_TYPE(ScreenPropertyType::IS_HDI_ROG_ENABLE, bool, false);
-DECLARE_PROPERTY_TYPE(ScreenPropertyType::DUAL_SCREEN_STATE,
+DECLARE_PROPERTY_TYPE(ScreenPropertyType::DUAL_SCREEN_STATE, 
     uint64_t, static_cast<uint64_t>(DualScreenStatus::DUAL_SCREEN_EXIT));
 DECLARE_PROPERTY_TYPE(ScreenPropertyType::SAMPLING_MODE,
     uint32_t, static_cast<uint32_t>(ScreenSamplingMode::DEVICE_DSS));
 DECLARE_PROPERTY_TYPE(ScreenPropertyType::VIRTUAL_SCREEN_HDR_MODE,
     uint32_t, static_cast<uint32_t>(HDRMode::NONE));
 DECLARE_PROPERTY_TYPE(ScreenPropertyType::POST_PROCESSING_SHADER, std::vector<uint8_t>, std::vector<uint8_t>());
+DECLARE_PROPERTY_TYPE(ScreenPropertyType::SECURITY_EXEMPT_ALL, bool, false);
 
 class ScreenPropertyBase : public Parcelable {
 public:
@@ -239,8 +241,9 @@ public:
     bool IsVisibleRectSupportRotation() const;
     std::unordered_set<NodeId> GetWhiteList() const;
     std::unordered_set<NodeId> GetBlackList() const;
-    std::unordered_set<NodeType> GetTypeBlackList() const;
+    RSVirtualScreenCursorMode GetCursorMode() const;
     std::vector<NodeId> GetSecurityExemptionList() const;
+    bool GetSecurityExemptAll() const;
     std::shared_ptr<Media::PixelMap> GetSecurityMask() const;
     bool EnableSkipWindow() const;
     ScreenPowerStatus GetScreenPowerStatus() const;

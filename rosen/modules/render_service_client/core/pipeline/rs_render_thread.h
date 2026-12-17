@@ -24,8 +24,6 @@
 #include <vector>
 #include <event_handler.h>
 
-#include "render_thread/rs_render_thread_visitor.h"
-
 #include "common/rs_thread_handler.h"
 #include "common/rs_thread_looper.h"
 #include "pipeline/rs_canvas_render_node.h"
@@ -34,6 +32,7 @@
 #include "render_context/render_context.h"
 #endif
 #include "render_thread/jank_detector/rs_jank_detector.h"
+#include "render_thread/rs_render_thread_visitor.h"
 #include "transaction/rs_transaction_proxy.h"
 #include "vsync_receiver.h"
 
@@ -56,6 +55,12 @@ public:
     void UpdateWindowStatus(bool active);
 
     int32_t GetTid();
+    // Whether the caller runs on the RSRenderThread event loop itself. Render-thread-owned resources can be
+    // released synchronously in that case instead of being deferred to the end of the task queue.
+    bool IsOnRenderThread() const
+    {
+        return std::this_thread::get_id() == threadId_;
+    }
 
     std::string DumpRenderTree() const;
 #ifdef RS_ENABLE_GPU
@@ -170,6 +175,7 @@ private:
     uint64_t prevTimestamp_ = 0;
     uint64_t lastAnimateTimestamp_ = 0;
     int32_t tid_ = -1;
+    std::thread::id threadId_ = std::thread::id();
     uint64_t mValue = 0;
 
     uint64_t uiTimestamp_ = 0;
