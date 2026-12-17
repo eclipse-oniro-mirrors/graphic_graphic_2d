@@ -150,6 +150,7 @@ public:
 
             RSTransactionProxy::GetInstance()->FlushImplicitTransaction();
             std::this_thread::sleep_for(std::chrono::microseconds(SLEEP_TIME_FOR_PROXY));
+        }
     }
 
     std::shared_ptr<RSSurfaceNode> SetUpSurface()
