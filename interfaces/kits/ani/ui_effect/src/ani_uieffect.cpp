@@ -77,22 +77,34 @@ ani_status AniEffect::BindFilterMethod(ani_env* env)
     return ret;
 }
 
+static ani_object CreateAniUndefined(ani_env* env)
+{
+    ani_ref aniRef = nullptr;
+    if (env->GetUndefined(&aniRef) != ANI_OK) {
+        UIEFFECT_LOG_E("GetUndefined Failed.");
+        return {};
+    }
+    return static_cast<ani_object>(aniRef);
+}
+
 ani_object AniEffect::CreateAniObject(ani_env* env, std::string name, const char* signature, ani_long addr)
 {
+    // Failure paths return a real undefined object so callers can detect failure via Reference_IsUndefined,
+    // matching the pattern used in the effect_kit ani module.
     ani_class cls;
     if (env->FindClass(name.c_str(), &cls) != ANI_OK) {
         UIEFFECT_LOG_E("not found '%{public}s'", name.c_str());
-        return {};
+        return CreateAniUndefined(env);
     }
     ani_method ctor;
     if (env->Class_FindMethod(cls, "<ctor>", signature, &ctor) != ANI_OK) {
         UIEFFECT_LOG_E("get ctor failed '%{public}s'", name.c_str());
-        return {};
+        return CreateAniUndefined(env);
     }
     ani_object obj = {};
     if (env->Object_New(cls, ctor, &obj, addr) != ANI_OK) {
         UIEFFECT_LOG_E("create object failed '%{public}s'", name.c_str());
-        return obj;
+        return CreateAniUndefined(env);
     }
     UIEFFECT_LOG_E("create object success '%{public}s'", name.c_str());
     return obj;
@@ -145,27 +157,33 @@ static void GetDoubleFromTuple(ani_env *env, ani_object tuple, const char *index
     }
 }
 
-void AniEffect::ParseBrightnessBlender(ani_env* env, ani_object para_obj, std::unique_ptr<BrightnessBlender>& blender)
+bool AniEffect::ParseBrightnessBlender(ani_env* env, ani_object para_obj, std::unique_ptr<BrightnessBlender>& blender)
 {
-    ani_double cubicRateAni;
-    ani_double quadraticRateAni;
-    ani_double linearRateAni;
-    ani_double degreeAni;
-    ani_double saturationAni;
-    ani_double fractionAni;
-    ani_ref positiveCoefficientAni;
-    ani_ref negativeCoefficientAni;
-    env->Object_GetPropertyByName_Double(para_obj, "cubicRate", &cubicRateAni);
-    env->Object_GetPropertyByName_Double(para_obj, "quadraticRate", &quadraticRateAni);
-    env->Object_GetPropertyByName_Double(para_obj, "linearRate", &linearRateAni);
-    env->Object_GetPropertyByName_Double(para_obj, "degree", &degreeAni);
-    env->Object_GetPropertyByName_Double(para_obj, "saturation", &saturationAni);
-    env->Object_GetPropertyByName_Double(para_obj, "fraction", &fractionAni);
-    env->Object_GetPropertyByName_Ref(para_obj, "positiveCoefficient", &positiveCoefficientAni);
-    env->Object_GetPropertyByName_Ref(para_obj, "negativeCoefficient", &negativeCoefficientAni);
+    ani_double cubicRateAni = 0.0;
+    ani_double quadraticRateAni = 0.0;
+    ani_double linearRateAni = 0.0;
+    ani_double degreeAni = 0.0;
+    ani_double saturationAni = 0.0;
+    ani_double fractionAni = 0.0;
+    ani_ref positiveCoefficientAni = nullptr;
+    ani_ref negativeCoefficientAni = nullptr;
+    // ANI calls do not guarantee out-params are written on failure: initialize locals and check every
+    // status before use, otherwise an indeterminate ani_ref would be cast and passed to ANI calls (UB).
+    if ((env->Object_GetPropertyByName_Double(para_obj, "cubicRate", &cubicRateAni) != ANI_OK) ||
+        (env->Object_GetPropertyByName_Double(para_obj, "quadraticRate", &quadraticRateAni) != ANI_OK) ||
+        (env->Object_GetPropertyByName_Double(para_obj, "linearRate", &linearRateAni) != ANI_OK) ||
+        (env->Object_GetPropertyByName_Double(para_obj, "degree", &degreeAni) != ANI_OK) ||
+        (env->Object_GetPropertyByName_Double(para_obj, "saturation", &saturationAni) != ANI_OK) ||
+        (env->Object_GetPropertyByName_Double(para_obj, "fraction", &fractionAni) != ANI_OK) ||
+        (env->Object_GetPropertyByName_Ref(para_obj, "positiveCoefficient", &positiveCoefficientAni) != ANI_OK) ||
+        (env->Object_GetPropertyByName_Ref(para_obj, "negativeCoefficient", &negativeCoefficientAni) != ANI_OK)) {
+        UIEFFECT_LOG_E("Input para is not BrightnessBlenderParam, some property cannot be found");
+        return false;
+    }
 
     const auto positiveCoefficientAniTuple = static_cast<ani_object>(positiveCoefficientAni);
     ani_double posCoefNativeBuffer[3U] = { 0.0 };
+    // GetDoubleFromTuple fails soft: on any lookup error the buffer keeps its initialized 0.0 value
     GetDoubleFromTuple(env, positiveCoefficientAniTuple, "$0", &posCoefNativeBuffer[0U]);
     GetDoubleFromTuple(env, positiveCoefficientAniTuple, "$1", &posCoefNativeBuffer[1U]);
     GetDoubleFromTuple(env, positiveCoefficientAniTuple, "$2", &posCoefNativeBuffer[2U]);
@@ -189,13 +207,20 @@ void AniEffect::ParseBrightnessBlender(ani_env* env, ani_object para_obj, std::u
     blender->SetFraction(static_cast<float>(fractionAni));
     blender->SetPositiveCoeff(posCoefNative);
     blender->SetNegativeCoeff(negCoefNative);
+    return true;
 }
 
 ani_object AniEffect::CreateEffect(ani_env* env)
 {
     ani_object retVal {};
     auto effectObj = std::make_unique<VisualEffect>();
-    retVal = CreateAniObject(env, ANI_UIEFFECT_VISUAL_EFFECT, nullptr, reinterpret_cast<ani_long>(effectObj.release()));
+    // CreateAniObject returns an undefined object on failure; keep ownership in the unique_ptr and release
+    // only on success to avoid a leak
+    retVal = CreateAniObject(env, ANI_UIEFFECT_VISUAL_EFFECT, nullptr, reinterpret_cast<ani_long>(effectObj.get()));
+    ani_boolean resultIsUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(retVal, &resultIsUndefined) == ANI_OK && !resultIsUndefined) {
+        (void)effectObj.release();
+    }
     return retVal;
 }
 
@@ -221,9 +246,20 @@ ani_object AniEffect::CreateBrightnessBlender(ani_env* env, ani_object para)
         return {};
     }
     auto brightnessObj = std::make_unique<BrightnessBlender>();
-    ParseBrightnessBlender(env, para, brightnessObj);
+    if (!ParseBrightnessBlender(env, para, brightnessObj)) {
+        return {};
+    }
+    // CreateAniObject returns an undefined object on failure; keep ownership in the unique_ptr and release
+    // only on success to avoid a leak
     retVal = CreateAniObject(env, ANI_UIEFFECT_BRIGHTNESS_BLENDER, nullptr,
-        reinterpret_cast<ani_long>(brightnessObj.release()));
+        reinterpret_cast<ani_long>(brightnessObj.get()));
+    ani_boolean resultIsUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(retVal, &resultIsUndefined) == ANI_OK && !resultIsUndefined) {
+        (void)brightnessObj.release();
+    } else {
+        // Wrap failed: nothing owned; property mirroring cannot succeed on an undefined object
+        return retVal;
+    }
     if (!CheckCreateBrightnessBlender(env, para, retVal)) {
         UIEFFECT_LOG_E("CheckCreateBrightnessBlender failed");
         return {};
@@ -254,8 +290,17 @@ ani_object AniEffect::CreateHdrBrightnessBlender(ani_env* env, ani_object para)
     }
     auto brightnessObj = std::make_unique<BrightnessBlender>();
     brightnessObj->SetHdr(true);
+    // CreateAniObject returns an undefined object on failure; keep ownership in the unique_ptr and release
+    // only on success to avoid a leak
     retVal = CreateAniObject(env, ANI_UIEFFECT_HDRBRIGHTNESS_BLENDER, nullptr,
-        reinterpret_cast<ani_long>(brightnessObj.release()));
+        reinterpret_cast<ani_long>(brightnessObj.get()));
+    ani_boolean resultIsUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(retVal, &resultIsUndefined) == ANI_OK && !resultIsUndefined) {
+        (void)brightnessObj.release();
+    } else {
+        // Wrap failed: nothing owned; property mirroring cannot succeed on an undefined object
+        return retVal;
+    }
     if (!CheckCreateBrightnessBlender(env, para, retVal)) {
         UIEFFECT_LOG_E("EffectNapi  CheckCreateBrightnessBlender failed.");
         return {};
@@ -271,7 +316,9 @@ ani_object AniEffect::BackgroundColorBlender(ani_env* env, ani_object obj, ani_o
     }
     ani_object retVal {};
     auto uniqueBlender = std::make_unique<BrightnessBlender>();
-    ParseBrightnessBlender(env, para, uniqueBlender);
+    if (!ParseBrightnessBlender(env, para, uniqueBlender)) {
+        return retVal;
+    }
     auto bgColorEffectPara = std::make_shared<BackgroundColorEffectPara>();
     std::shared_ptr<BrightnessBlender> sharedBlender = std::move(uniqueBlender);
     bgColorEffectPara->SetBlender(sharedBlender);
@@ -294,7 +341,13 @@ ani_object AniEffect::CreateFilter(ani_env* env)
 {
     ani_object retVal {};
     auto filterObj = std::make_unique<Filter>();
-    retVal = CreateAniObject(env, ANI_UIEFFECT_FILTER, nullptr, reinterpret_cast<ani_long>(filterObj.release()));
+    // CreateAniObject returns an undefined object on failure; keep ownership in the unique_ptr and release
+    // only on success to avoid a leak
+    retVal = CreateAniObject(env, ANI_UIEFFECT_FILTER, nullptr, reinterpret_cast<ani_long>(filterObj.get()));
+    ani_boolean resultIsUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(retVal, &resultIsUndefined) == ANI_OK && !resultIsUndefined) {
+        (void)filterObj.release();
+    }
     return retVal;
 }
 

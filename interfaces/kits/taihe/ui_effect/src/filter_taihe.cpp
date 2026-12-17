@@ -250,6 +250,11 @@ bool FilterImpl::GetFractionStops(
         UIEFFECT_LOG_E("call GetFractionStops failed, env is nullptr");
         return false;
     }
+    ani_boolean isUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(reinterpret_cast<ani_ref>(arrayObj), &isUndefined) != ANI_OK || isUndefined) {
+        UIEFFECT_LOG_E("call GetFractionStops failed, fractionStops is undefined");
+        return false;
+    }
     ani_size len = 0;
     if (env->Array_GetLength(arrayObj, &len) != ANI_OK) {
         UIEFFECT_LOG_E("call GetFractionStops failed, get ani array failed");

@@ -693,7 +693,7 @@ Vector4f RSSpatialEffectDrawable::CalcDepthPlane(const RSDepthRenderParams& para
         return defaultPlane;
     }
 
-    std::vector<Drawing::Point> absDstPoints;
+    std::vector<Drawing::Point> absDstPoints(dstPoints.value().size());
     params.GetBackgroundMatrix().MapPoints(absDstPoints, dstPoints.value(), dstPoints.value().size());
 
     const std::array<Vector3f, POINT_COUNT> corners = { cornerPositions[SpatialEffectPara::LEFT_TOP_INDEX],

@@ -15,11 +15,17 @@
 #ifndef UIEFFECT_EFFECT_HDR_DARKEN_BLENDER_H
 #define UIEFFECT_EFFECT_HDR_DARKEN_BLENDER_H
 
+#include <cmath>
+
 #include "blender.h"
 #include "ui_effect/utils.h"
 
 namespace OHOS {
 namespace Rosen {
+
+// default value for hdr darken blender brightness ratio parameter,
+// shared by member initializer and non-finite input fallback
+constexpr float HDR_DARKEN_BRIGHTNESS_RATIO_DEFAULT = 1.0f;
 
 class HdrDarkenBlender : public Blender {
 public:
@@ -31,7 +37,8 @@ public:
 
     void SetHdrBrightnessRatio(float hdrBrightnessRatio)
     {
-        hdrBrightnessRatio_ = UIEffect::GetLimitedPara(hdrBrightnessRatio);
+        hdrBrightnessRatio_ = std::isfinite(hdrBrightnessRatio) ?
+            UIEffect::GetLimitedPara(hdrBrightnessRatio) : HDR_DARKEN_BRIGHTNESS_RATIO_DEFAULT;
     }
 
     float GetHdrBrightnessRatio() const
@@ -50,7 +57,7 @@ public:
     }
 
 private:
-    float hdrBrightnessRatio_ = 1.0f;
+    float hdrBrightnessRatio_ = HDR_DARKEN_BRIGHTNESS_RATIO_DEFAULT;
     Vector3f grayscaleFactor_;
 };
 

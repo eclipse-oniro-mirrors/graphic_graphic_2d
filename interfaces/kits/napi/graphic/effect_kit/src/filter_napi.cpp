@@ -340,12 +340,20 @@ DrawingError FilterNapi::Render(bool forceCPU)
 DrawingError FilterNapi::Render(bool forceCPU, uint32_t tagId, const std::string& tagName)
 {
     EffectImageRender imageRender;
+    // Async caller holds getPixelMapAsyncExecuteMutex_; lock order executeMutex_ -> effectFilterMutex_.
+    // Snapshot under the lock, render without it: concurrent AddEffectFilter is never blocked by the
+    // render itself, and the in-flight render keeps the filter list as of its start.
+    std::vector<std::shared_ptr<EffectImageFilter>> effectFilters;
+    {
+        std::lock_guard<std::mutex> lock(effectFilterMutex_);
+        effectFilters = effectFilters_;
+    }
     std::string effectiveTagName = tagName;
     if (effectiveTagName.empty()) {
         effectiveTagName = GetDefaultTagName();
     }
     std::string gpuMemoryStatistics;
-    auto error = imageRender.Render(srcPixelMap_, effectFilters_, forceCPU, dstPixelMap_,
+    auto error = imageRender.Render(srcPixelMap_, effectFilters, forceCPU, dstPixelMap_,
         tagId, effectiveTagName, &gpuMemoryStatistics);
     {
         std::lock_guard<std::mutex> lock(tagStatsMutex_);
@@ -356,6 +364,9 @@ DrawingError FilterNapi::Render(bool forceCPU, uint32_t tagId, const std::string
 
 void FilterNapi::AddEffectFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType)
 {
+    // Short critical section only: the async render thread takes this mutex to copy a snapshot before
+    // rendering, so adding a filter never waits for an in-flight render to finish.
+    std::lock_guard<std::mutex> lock(effectFilterMutex_);
     effectFilters_.emplace_back(filter);
     if (std::find(filterTypeNames_.begin(), filterTypeNames_.end(), filterType) == filterTypeNames_.end()) {
         filterTypeNames_.emplace_back(filterType);
@@ -364,6 +375,7 @@ void FilterNapi::AddEffectFilter(std::shared_ptr<EffectImageFilter> filter, cons
 
 std::string FilterNapi::GetDefaultTagName() const
 {
+    std::lock_guard<std::mutex> lock(effectFilterMutex_);
     std::string name;
     for (const auto& filterType : filterTypeNames_) {
         if (!name.empty()) {
@@ -810,6 +822,10 @@ static uint32_t ParseBlurRadius(napi_env env, napi_value param, double &blurRadi
         EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing blurRadius fail");
         return ERR_INVALID_PARAM;
     }
+    if (!std::isfinite(blurRadius)) {
+        EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing blurRadius fail, not finite");
+        return ERR_INVALID_PARAM;
+    }
     return SUCCESS;
 }
 
@@ -836,6 +852,12 @@ static uint32_t ParseCenter(napi_env env, napi_value param, double &centerX, dou
         EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing center fail");
         return ERR_INVALID_PARAM;
     }
+    // napi_get_value_double returns napi_ok for NaN and +/-Infinity (legal JS numbers), so
+    // non-finite values are rejected here before they reach the blur shader math
+    if (!std::isfinite(centerX) || !std::isfinite(centerY)) {
+        EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing center fail, not finite");
+        return ERR_INVALID_PARAM;
+    }
     return SUCCESS;
 }
 
@@ -860,6 +882,10 @@ static uint32_t ParseMaskRadius(napi_env env, napi_value param, double &maskRadi
     if (napi_get_value_double(env, maskRadiusXValue, &maskRadiusX) != napi_ok ||
         napi_get_value_double(env, maskRadiusYValue, &maskRadiusY) != napi_ok) {
         EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing maskRadius fail");
+        return ERR_INVALID_PARAM;
+    }
+    if (!std::isfinite(maskRadiusX) || !std::isfinite(maskRadiusY)) {
+        EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing maskRadius fail, not finite");
         return ERR_INVALID_PARAM;
     }
     return SUCCESS;
@@ -910,6 +936,10 @@ static uint32_t ParseFractionStops(
             if (napi_get_value_double(env, positionValue, &positionDouble) != napi_ok ||
                 napi_get_value_double(env, degreeValue, &degreeDouble) != napi_ok) {
                 EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing fractionStops value fail");
+                return ERR_INVALID_PARAM;
+            }
+            if (!std::isfinite(positionDouble) || !std::isfinite(degreeDouble)) {
+                EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing fractionStops value fail, not finite");
                 return ERR_INVALID_PARAM;
             }
 

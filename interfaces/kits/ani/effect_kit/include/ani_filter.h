@@ -68,6 +68,11 @@ private:
     void AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType);
     std::string GetDefaultTagName() const;
     DrawingError Render(bool forceCPU);
+    // Guards effectFilters_/filterTypeNames_: the write side (AddNextFilter) and both read sides
+    // (Render snapshot copy / GetDefaultTagName) take this lock, while the render itself runs
+    // without it so JS threads never wait on in-flight rendering. Mirrors the NAPI-side
+    // FilterNapi::effectFilterMutex_ pattern.
+    mutable std::mutex effectFilterMutex_;
     std::vector<std::shared_ptr<EffectImageFilter> > effectFilters_;
     std::shared_ptr<Media::PixelMap> srcPixelMap_ = nullptr;
     std::shared_ptr<Media::PixelMap> dstPixelMap_ = nullptr;

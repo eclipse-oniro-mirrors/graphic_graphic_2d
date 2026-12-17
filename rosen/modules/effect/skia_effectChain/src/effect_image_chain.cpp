@@ -15,6 +15,7 @@
 
 #include "effect_image_chain.h"
 
+#include <cmath>
 #include <vector>
 
 #include "common/rs_common_def.h"
@@ -176,6 +177,10 @@ DrawingError EffectImageChain::Prepare(const std::shared_ptr<Media::PixelMap>& s
         return DrawingError::ERR_SURFACE;
     }
     canvas_ = surface_->GetCanvas();
+    if (canvas_ == nullptr) {
+        EFFECT_LOG_E("EffectImageChain::Prepare: Failed to get canvas.");
+        return DrawingError::ERR_SURFACE;
+    }
     imageRec_ = Drawing::Rect{0, 0, image_->GetWidth(), image_->GetHeight()};
     canvasRec_ = imageRec_;
     surfaceRec_ = imageRec_;
@@ -275,6 +280,11 @@ DrawingError EffectImageChain::PrepareNativeBuffer(
         return DrawingError::ERR_SURFACE;
     }
     canvas_ = surface_->GetCanvas();
+    if (canvas_ == nullptr) {
+        EFFECT_LOG_E("EffectImageChain::PrepareNativeBuffer: Failed to get canvas.");
+        ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
+        return DrawingError::ERR_SURFACE;
+    }
     UpdateCanvas();
     prepared_ = true;
     ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
@@ -1285,10 +1295,11 @@ DrawingError EffectImageChain::ApplyStickerLaserShader(
 DrawingError EffectImageChain::ApplyScale(
     float scaleX, float scaleY, Drawing::FilterMode filterMode, Drawing::MipmapMode mipmapMode)
 {
-    if (ROSEN_LE(scaleX, 0.0f) || ROSEN_LE(scaleY, 0.0f)) {
+    bool isInvalid = !std::isfinite(scaleX) || !std::isfinite(scaleY);
+    if (isInvalid || ROSEN_LE(scaleX, 0.0f) || ROSEN_LE(scaleY, 0.0f)) {
         return DrawingError::ERR_ILLEGAL_INPUT;
     }
-    if (ROSEN_EQ(scaleX, 1.0f) || ROSEN_EQ(scaleY, 1.0f)) {
+    if (ROSEN_EQ(scaleX, 1.0f) && ROSEN_EQ(scaleY, 1.0f)) {
         return DrawingError::ERR_OK;
     }
     std::lock_guard<std::mutex> lock(apiMutex_);

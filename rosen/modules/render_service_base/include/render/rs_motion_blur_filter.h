@@ -80,7 +80,9 @@ private:
     std::shared_ptr<MotionBlurParam> motionBlurPara_ = nullptr;
     bool disableMotionBlur_ = false;
 
-    static std::shared_ptr<Drawing::RuntimeEffect> motionBlurShaderEffect_;
+    // Per-thread RuntimeEffect: each calling thread compiles the immutable shader program once, so the
+    // unlocked lazy initialization never races across threads
+    static thread_local std::shared_ptr<Drawing::RuntimeEffect> motionBlurShaderEffect_;
 };
 } // namespace Rosen
 } // namespace OHOS

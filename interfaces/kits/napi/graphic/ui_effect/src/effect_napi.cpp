@@ -543,12 +543,16 @@ bool ParseJsVec3Value(napi_env env, napi_value jsObject, const std::string& name
             return false;
         }
         double value = 0.0;
-        if (napi_get_value_double(env, jsValue, &value) == napi_ok) {
-            vecTmp[i] = value;
-        } else {
+        if (napi_get_value_double(env, jsValue, &value) != napi_ok) {
             UIEFFECT_LOG_E("ParseJsVec3Value: get args fail, value of element not double");
             return false;
         }
+        // JS numbers may carry NaN/Infinity: reject non-finite values before they enter the effect chain
+        if (!std::isfinite(value)) {
+            UIEFFECT_LOG_E("ParseJsVec3Value: get args fail, value of element is not finite");
+            return false;
+        }
+        vecTmp[i] = value;
     }
     return true;
 }
@@ -583,12 +587,16 @@ bool ParseJsVec4Value(napi_env env, napi_value jsObject, const std::string& name
             return false;
         }
         double value = 0.0;
-        if (napi_get_value_double(env, jsValue, &value) == napi_ok) {
-            vecTmp[i] = value;
-        } else {
+        if (napi_get_value_double(env, jsValue, &value) != napi_ok) {
             UIEFFECT_LOG_E("ParseJsVec4Value: get args fail, value of element not double");
             return false;
         }
+        // JS numbers may carry NaN/Infinity: reject non-finite values before they enter the effect chain
+        if (!std::isfinite(value)) {
+            UIEFFECT_LOG_E("ParseJsVec4Value: get args fail, value of element is not finite");
+            return false;
+        }
+        vecTmp[i] = value;
     }
     return true;
 }

@@ -75,6 +75,10 @@ AniColorPicker* AniEffectKitUtils::GetColorPickerFromEnv([[maybe_unused]] ani_en
         return nullptr;
     }
     AniColorPicker* colorPicker = reinterpret_cast<AniColorPicker*>(nativeObj);
+    if (!colorPicker) {
+        EFFECT_LOG_E("colorPicker is null");
+        return nullptr;
+    }
     return colorPicker;
 }
 } // namespace Rosen

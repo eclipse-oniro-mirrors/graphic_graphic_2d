@@ -65,13 +65,24 @@ std::shared_ptr<Media::PixelMap> AniFilter::GetSrcPixelMap()
 DrawingError AniFilter::Render(bool forceCPU)
 {
     EffectImageRender imageRender;
-    const std::string& tagName = customTagName_.empty() ? GetDefaultTagName() : customTagName_;
-    return imageRender.Render(srcPixelMap_, effectFilters_, forceCPU, dstPixelMap_,
+    // Snapshot under the lock, render without it: concurrent AddNextFilter is never blocked by the
+    // render itself, and the in-flight render keeps the filter list as of its start (same pattern
+    // as the NAPI-side FilterNapi::Render)
+    std::vector<std::shared_ptr<EffectImageFilter>> effectFilters;
+    {
+        std::lock_guard<std::mutex> lock(effectFilterMutex_);
+        effectFilters = effectFilters_;
+    }
+    std::string tagName = customTagName_.empty() ? GetDefaultTagName() : customTagName_;
+    return imageRender.Render(srcPixelMap_, effectFilters, forceCPU, dstPixelMap_,
         customTagId_, tagName, &gpuMemoryStatistics_);
 }
 
 void AniFilter::AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType)
 {
+    // Short critical section only: the render takes this mutex just to copy a snapshot, so adding a
+    // filter never waits for an in-flight render to finish
+    std::lock_guard<std::mutex> lock(effectFilterMutex_);
     effectFilters_.emplace_back(filter);
     if (std::find(filterTypeNames_.begin(), filterTypeNames_.end(), filterType) == filterTypeNames_.end()) {
         filterTypeNames_.emplace_back(filterType);
@@ -80,6 +91,8 @@ void AniFilter::AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const s
 
 std::string AniFilter::GetDefaultTagName() const
 {
+    // Read side of the shared lock domain: AddNextFilter may run concurrently on another JS worker
+    std::lock_guard<std::mutex> lock(effectFilterMutex_);
     if (filterTypeNames_.empty()) {
         return "";
     }
@@ -154,8 +167,13 @@ ani_object AniFilter::CreateEffect(ani_env* env, ani_object para)
 
     static const char* className = ANI_CLASS_FILTER.c_str();
     const char* methodSig = "l:";
-    return AniEffectKitUtils::CreateAniObject(
-        env, className, methodSig, reinterpret_cast<ani_long>(aniFilter.release()));
+    ani_object result = AniEffectKitUtils::CreateAniObject(
+        env, className, methodSig, reinterpret_cast<ani_long>(aniFilter.get()));
+    ani_boolean resultIsUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(result, &resultIsUndefined) == ANI_OK && !resultIsUndefined) {
+        (void)aniFilter.release();
+    }
+    return result;
 }
 
 ani_object AniFilter::Blur(ani_env* env, ani_object obj, ani_double param, ani_enum_item enumItem)
@@ -712,14 +730,20 @@ ani_object AniFilter::CreateEffectFromPtr(ani_env* env, std::shared_ptr<Media::P
     aniFilter->srcPixelMap_ = pixelMap;
     static const char* className = ANI_CLASS_FILTER.c_str();
     const char* methodSig = "l:";
-    return AniEffectKitUtils::CreateAniObject(
-        env, className, methodSig, reinterpret_cast<ani_long>(aniFilter.release()));
+    // CreateAniObject 失败路径返回 undefined 对象，此时不释放所有权，由 unique_ptr 兜底释放，避免泄漏
+    ani_object result = AniEffectKitUtils::CreateAniObject(
+        env, className, methodSig, reinterpret_cast<ani_long>(aniFilter.get()));
+    ani_boolean resultIsUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(result, &resultIsUndefined) == ANI_OK && !resultIsUndefined) {
+        (void)aniFilter.release();
+    }
+    return result;
 }
 
 ani_object AniFilter::KitTransferStaticEffect(ani_env* env, ani_class cls, ani_object obj)
 {
     void *unwrapResult = nullptr;
-    if (!arkts_esvalue_unwrap(env, obj, &unwrapResult)) {
+    if (!arkts_esvalue_unwrap(env, obj, &unwrapResult, &FilterNapi::NAPI_TYPE_TAG)) { // 检查这个函数arkts_esvalue_unwrap是否还有第4个参数，第4个参数是否需要传入
         EFFECT_LOG_E("AniFilter::KitTransferStaticEffect fail to unwrap input");
         return AniEffectKitUtils::CreateAniUndefined(env);
     }

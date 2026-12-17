@@ -17,6 +17,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <new>
 
 #include "filter/filter.h"
 #include "common/rs_common_def.h"
@@ -54,7 +55,7 @@ EffectErrorCode OH_Filter_CreateEffect(OH_PixelmapNative* pixelmap, OH_Filter** 
     if (!pixelmap || !filter) {
         return EFFECT_BAD_PARAMETER;
     }
-    *filter = CastToOH_Filter(new Filter(pixelmap->GetInnerPixelmap()));
+    *filter = CastToOH_Filter(new (std::nothrow) Filter(pixelmap->GetInnerPixelmap()));
     if (*filter == nullptr) {
         return EFFECT_BAD_PARAMETER;
     }
@@ -358,7 +359,13 @@ EffectErrorCode OH_Filter_GetEffectPixelMap(OH_Filter* filter, OH_PixelmapNative
     if (!pixelmap || !filter) {
         return EFFECT_BAD_PARAMETER;
     }
-    *pixelmap = new OH_PixelmapNative(CastToFilter(filter)->GetPixelMap());
+    // GetPixelMap returns null when Render fails: validate the result before allocating the handle,
+    // otherwise a handle wrapping a null PixelMap would be returned to the caller with EFFECT_SUCCESS
+    auto renderResult = CastToFilter(filter)->GetPixelMap();
+    if (renderResult == nullptr) {
+        return EFFECT_BAD_PARAMETER;
+    }
+    *pixelmap = new (std::nothrow) OH_PixelmapNative(renderResult);
     if (*pixelmap == nullptr) {
         return EFFECT_BAD_PARAMETER;
     }
