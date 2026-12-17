@@ -156,6 +156,7 @@ public:
             case RSNGEffectType::STICKER_LASER_SHADER: return "StickerLaser";
             case RSNGEffectType::STICKER_EMBOSS_FILTER: return "StickerEmbossFilter";
             case RSNGEffectType::COLOR_MATRIX_FILTER: return "ColorMatrixFilter";
+            case RSNGEffectType::SWEEP_LIGHT_PARTICLE: return "SweepLightParticle";
             default: return "UNKNOWN";
         }
     }

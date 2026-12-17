@@ -206,6 +206,10 @@ static std::unordered_map<RSNGEffectType, FilterCreator> creatorLUT = {
             return std::make_shared<RSNGColorMatrixFilter>();
         }
     },
+    {RSNGEffectType::SWEEP_LIGHT_PARTICLE, [] {
+            return std::make_shared<RSNGSweepLightParticleFilter>();
+        }
+    },
 };
 
 namespace {
