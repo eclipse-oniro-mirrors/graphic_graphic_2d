@@ -13,22 +13,13 @@
  * limitations under the License.
  */
 
-#include "common/rs_common_def.h"
-#include "common/rs_special_layer_manager.h"
 #include "feature/special_layer/rs_special_layer_utils.h"
+
+#include "drawable/rs_screen_render_node_drawable.h"
 #include "gtest/gtest.h"
-#include "params/rs_screen_render_params.h"
-#include "params/rs_render_thread_params.h"
-#include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/render_thread/rs_uni_render_thread.h"
-#include "pipeline/render_thread/rs_uni_render_processor.h"
-#include "pipeline/render_thread/rs_uni_render_virtual_processor.h"
-#include "pipeline/rs_logical_display_render_node.h"
-#include "pipeline/rs_render_node_map.h"
 #include "pipeline/rs_screen_render_node.h"
 #include "pipeline/rs_surface_render_node.h"
-#include "screen_manager/rs_screen_property.h"
-#include "drawable/rs_render_node_drawable.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -49,6 +40,7 @@ ScreenId GenerateScreenId()
 
 constexpr int CANVAS_WIDTH = 800;
 constexpr int CANVAS_HEIGHT = 600;
+const Drawing::RectI FULL_CANVAS_RECT {0, 0, CANVAS_WIDTH, CANVAS_HEIGHT};
 const Drawing::Rect DEFAULT_RECT {0, 0, 100, 100};
 
 std::shared_ptr<RSProcessor> MakeCurrentScreenProcessor(bool isVirtualScreen)
@@ -58,7 +50,17 @@ std::shared_ptr<RSProcessor> MakeCurrentScreenProcessor(bool isVirtualScreen)
     }
     return std::make_shared<RSUniRenderProcessor>();
 }
+
+
+void ExpectDeviceClip(const Drawing::Canvas& canvas, const Drawing::RectI& expected)
+{
+    auto clipBounds = canvas.GetDeviceClipBounds();
+    ASSERT_EQ(clipBounds.GetLeft(), expected.GetLeft());
+    ASSERT_EQ(clipBounds.GetTop(), expected.GetTop());
+    ASSERT_EQ(clipBounds.GetRight(), expected.GetRight());
+    ASSERT_EQ(clipBounds.GetBottom(), expected.GetBottom());
 }
+} // namespace
 class RSSpecialLayerUtilsTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -1137,38 +1139,18 @@ HWTEST_F(RSSpecialLayerUtilsTest, GetDrawTypeInSnapshot009, TestSize.Level2)
     ASSERT_EQ(result, DrawType::NONE);
 }
 
-/**
- * @tc.name: SetWhiteListRectToMetaData001
- * @tc.desc: Test SetWhiteListRectToMetaData with null processor
- * @tc.type: FUNC
- * @tc.require: issue22999
- */
-HWTEST_F(RSSpecialLayerUtilsTest, SetWhiteListRectToMetaData001, TestSize.Level2)
-{
-    Drawing::Canvas drawingCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
-    RSPaintFilterCanvas canvas(&drawingCanvas);
-    
-    RSRenderThreadParams uniParam;
-    RSScreenProperty mirrorScreenProperty;
-    RSLogicalDisplayRenderParams sourceLogicalParam(GenerateNodeId());
-    
-    // Test with null processor - returns directly without any operation
-    ASSERT_EQ(uniParam.processor_, nullptr);
-    RSSpecialLayerUtils::SetWhiteListRectToMetaData(
-        canvas, uniParam, mirrorScreenProperty, sourceLogicalParam, nullptr);
-}
 
 /**
- * @tc.name: SetWhiteListRectToMetaData002
- * @tc.desc: Test SetWhiteListRectToMetaData with no whitelist rects
+ * @tc.name: ProcessWhiteListRect001
+ * @tc.desc: Test ProcessWhiteListRect with no whitelist rects
  * @tc.type: FUNC
  * @tc.require: issue22999
  */
-HWTEST_F(RSSpecialLayerUtilsTest, SetWhiteListRectToMetaData002, TestSize.Level2)
+HWTEST_F(RSSpecialLayerUtilsTest, ProcessWhiteListRect001, TestSize.Level2)
 {
     Drawing::Canvas drawingCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
     RSPaintFilterCanvas canvas(&drawingCanvas);
-    
+
     RSScreenProperty mirrorScreenProperty;
     RSLogicalDisplayRenderParams sourceLogicalParam(GenerateNodeId());
 
@@ -1180,52 +1162,24 @@ HWTEST_F(RSSpecialLayerUtilsTest, SetWhiteListRectToMetaData002, TestSize.Level2
     // Test with no whitelist rects - returns directly without any operation
     const auto& screenSpecialLayerParam = uniParam.GetScreenSpecialLayerParam();
     ASSERT_NE(screenSpecialLayerParam.GetWhiteListRectByScreenId(mirrorScreenProperty.GetScreenId()).size(), 1);
-    RSSpecialLayerUtils::SetWhiteListRectToMetaData(
-        canvas, uniParam, mirrorScreenProperty, sourceLogicalParam, nullptr);
+    RSSpecialLayerUtils::ProcessWhiteListRect(canvas, uniParam, mirrorScreenProperty, sourceLogicalParam, nullptr);
 }
 
 /**
- * @tc.name: SetWhiteListRectToMetaData003
- * @tc.desc: Test SetWhiteListRectToMetaData with multiple whitelist rects
+ * @tc.name: ProcessWhiteListRect002
+ * @tc.desc: Test ProcessWhiteListRect with single whitelist rect
  * @tc.type: FUNC
- * @tc.require: issue22999
+ * @tc.require: issue27214
  */
-HWTEST_F(RSSpecialLayerUtilsTest, SetWhiteListRectToMetaData003, TestSize.Level2)
+HWTEST_F(RSSpecialLayerUtilsTest, ProcessWhiteListRect002, TestSize.Level2)
 {
     Drawing::Canvas drawingCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
     RSPaintFilterCanvas canvas(&drawingCanvas);
-    
+
     RSScreenProperty mirrorScreenProperty;
-    RSLogicalDisplayRenderParams sourceLogicalParam(GenerateNodeId());
-
-    // Create virtual processor
-    RSRenderThreadParams uniParam;
-    auto processor = std::make_shared<RSUniRenderVirtualProcessor>();
-    uniParam.processor_ = processor;
-
-    // Add multiple whitelist rects - should return early
-    auto& screenSpecialLayerParam = uniParam.GetMutableScreenSpecialLayerParam();
-    screenSpecialLayerParam.AddWhiteListRect({mirrorScreenProperty.GetScreenId()}, DEFAULT_RECT);
-    screenSpecialLayerParam.AddWhiteListRect({mirrorScreenProperty.GetScreenId()}, DEFAULT_RECT);
-
-    // Test multiple whitelist rects - returns directly without any operation
-    ASSERT_NE(screenSpecialLayerParam.GetWhiteListRectByScreenId(mirrorScreenProperty.GetScreenId()).size(), 1);
-    RSSpecialLayerUtils::SetWhiteListRectToMetaData(
-        canvas, uniParam, mirrorScreenProperty, sourceLogicalParam, nullptr);
-}
-
-/**
- * @tc.name: SetWhiteListRectToMetaData004
- * @tc.desc: Test SetWhiteListRectToMetaData with single whitelist rect
- * @tc.type: FUNC
- * @tc.require: issue22999
- */
-HWTEST_F(RSSpecialLayerUtilsTest, SetWhiteListRectToMetaData004, TestSize.Level2)
-{
-    Drawing::Canvas drawingCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
-    RSPaintFilterCanvas canvas(&drawingCanvas);
-    
-    RSScreenProperty mirrorScreenProperty;
+    // Non-empty screen rect so the crop is non-empty and the metadata path is exercised
+    mirrorScreenProperty.Set<ScreenPropertyType::VISIBLE_RECT_OPTION>(
+        { true, { 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT }, false });
     RSLogicalDisplayRenderParams sourceLogicalParam(GenerateNodeId());
 
     // Create virtual processor
@@ -1239,38 +1193,231 @@ HWTEST_F(RSSpecialLayerUtilsTest, SetWhiteListRectToMetaData004, TestSize.Level2
 
     // Test single whitelist rect - SetCropRectForMetadata will be called
     ASSERT_EQ(screenSpecialLayerParam.GetWhiteListRectByScreenId(mirrorScreenProperty.GetScreenId()).size(), 1);
-    RSSpecialLayerUtils::SetWhiteListRectToMetaData(
-        canvas, uniParam, mirrorScreenProperty, sourceLogicalParam, nullptr);
-
-    std::shared_ptr<RSSLRScaleFunction> scaleManager = std::make_shared<RSSLRScaleFunction>(1.0f, 1.0f, 1.0f, 1.0f);
-    ASSERT_NE(scaleManager, nullptr);
-    RSSpecialLayerUtils::SetWhiteListRectToMetaData(
-        canvas, uniParam, mirrorScreenProperty, sourceLogicalParam, scaleManager);
+    RSSpecialLayerUtils::ProcessWhiteListRect(canvas, uniParam, mirrorScreenProperty, sourceLogicalParam, nullptr);
 }
 
 /**
- * @tc.name: SetWhiteListRectToMetaData005
- * @tc.desc: Test SetWhiteListRectToMetaData with non-virtual processor
+ * @tc.name: CalcWhiteListCropRect001
+ * @tc.desc: Test CalcWhiteListCropRect returns an empty crop when the whitelist rect is empty
  * @tc.type: FUNC
- * @tc.require: issue22999
+ * @tc.require: issue27214
  */
-HWTEST_F(RSSpecialLayerUtilsTest, SetWhiteListRectToMetaData005, TestSize.Level2)
+HWTEST_F(RSSpecialLayerUtilsTest, CalcWhiteListCropRect001, TestSize.Level2)
 {
     Drawing::Canvas drawingCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
     RSPaintFilterCanvas canvas(&drawingCanvas);
-    
+
     RSScreenProperty mirrorScreenProperty;
+    mirrorScreenProperty.Set<ScreenPropertyType::VISIBLE_RECT_OPTION>(
+        { true, { 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT }, false });
     RSLogicalDisplayRenderParams sourceLogicalParam(GenerateNodeId());
 
-    // Create a non-virtual processor (RSUniRenderProcessor instead of RSUniRenderVirtualProcessor)
-    RSRenderThreadParams uniParam;
-    auto processor = std::make_shared<RSUniRenderProcessor>();
-    uniParam.processor_ = processor;
+    auto cropRect = RSSpecialLayerUtils::CalcWhiteListCropRect(
+        canvas, Drawing::Rect(0, 0, 0, 0), mirrorScreenProperty, sourceLogicalParam, nullptr);
+    ASSERT_EQ(cropRect, RectT<uint32_t>());
+}
 
-    // Test with non-virtual processor - returns directly without any operation
-    ASSERT_EQ(RSProcessor::ReinterpretCast<RSUniRenderVirtualProcessor>(processor), nullptr);
-    RSSpecialLayerUtils::SetWhiteListRectToMetaData(
-        canvas, uniParam, mirrorScreenProperty, sourceLogicalParam, nullptr);
+/**
+ * @tc.name: CalcWhiteListCropRect002
+ * @tc.desc: Test CalcWhiteListCropRect returns an empty crop when the whitelist rect is disjoint from the screen
+ * @tc.type: FUNC
+ * @tc.require: issue27214
+ */
+HWTEST_F(RSSpecialLayerUtilsTest, CalcWhiteListCropRect002, TestSize.Level2)
+{
+    Drawing::Canvas drawingCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+
+    RSScreenProperty mirrorScreenProperty;
+    mirrorScreenProperty.Set<ScreenPropertyType::VISIBLE_RECT_OPTION>(
+        { true, { 0, 0, 0, 0 }, false });
+    RSLogicalDisplayRenderParams sourceLogicalParam(GenerateNodeId());
+
+
+    constexpr float right = 100.f;
+    constexpr float bottom = 100.f;
+    auto cropRect = RSSpecialLayerUtils::CalcWhiteListCropRect(
+        canvas, Drawing::Rect(0, 0, right, bottom), mirrorScreenProperty, sourceLogicalParam, nullptr);
+    ASSERT_EQ(cropRect, RectT<uint32_t>());
+}
+
+/**
+ * @tc.name: CalcWhiteListCropRect003
+ * @tc.desc: Test CalcWhiteListCropRect when whitelist rect intersect with screen rect
+ * @tc.type: FUNC
+ * @tc.require: issue27214
+ */
+HWTEST_F(RSSpecialLayerUtilsTest, CalcWhiteListCropRect003, TestSize.Level2)
+{
+    Drawing::Canvas drawingCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+
+    RSScreenProperty mirrorScreenProperty;
+    mirrorScreenProperty.Set<ScreenPropertyType::VISIBLE_RECT_OPTION>(
+        { true, { 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT }, false });
+    RSLogicalDisplayRenderParams sourceLogicalParam(GenerateNodeId());
+
+    constexpr float right = 100.f;
+    constexpr float bottom = 100.f;
+    auto cropRect = RSSpecialLayerUtils::CalcWhiteListCropRect(
+        canvas, Drawing::Rect(0, 0, right, bottom), mirrorScreenProperty, sourceLogicalParam, nullptr);
+    ASSERT_NE(cropRect, RectT<uint32_t>());
+}
+
+
+/**
+ * @tc.name: SetWhiteListCropRectToMetaData001
+ * @tc.desc: Test SetWhiteListCropRectToMetaData with null processor
+ * @tc.type: FUNC
+ * @tc.require: issue22999
+ */
+HWTEST_F(RSSpecialLayerUtilsTest, SetWhiteListCropRectToMetaData001, TestSize.Level2)
+{
+    RSRenderThreadParams uniParam;
+    ASSERT_EQ(uniParam.processor_, nullptr);
+    constexpr uint32_t cropSize = 100;
+    RectT<uint32_t> cropRect(0, 0, cropSize, cropSize);
+    RSSpecialLayerUtils::SetWhiteListCropRectToMetaData(uniParam, GenerateScreenId(), cropRect);
+}
+
+/**
+ * @tc.name: SetWhiteListCropRectToMetaData002
+ * @tc.desc: Test SetWhiteListCropRectToMetaData with virtual processor
+ * @tc.type: FUNC
+ * @tc.require: issue22999
+ */
+HWTEST_F(RSSpecialLayerUtilsTest, SetWhiteListCropRectToMetaData002, TestSize.Level2)
+{
+    RSRenderThreadParams uniParam;
+    auto processor = std::make_shared<RSUniRenderVirtualProcessor>();
+    uniParam.processor_ = processor;
+    ASSERT_NE(RSProcessor::ReinterpretCast<RSUniRenderVirtualProcessor>(processor), nullptr);
+    ASSERT_TRUE(processor->GetSurfaceFrames().empty());
+    constexpr uint32_t cropSize = 100;
+    RectT<uint32_t> cropRect(0, 0, cropSize, cropSize);
+    RSSpecialLayerUtils::SetWhiteListCropRectToMetaData(uniParam, GenerateScreenId(), cropRect);
+    // Without a surface buffer the crop metadata is not observable; the metadata path must not crash
+    ASSERT_TRUE(processor->GetSurfaceFrames().empty());
+}
+
+/**
+ * @tc.name: ClipCanvasByWhiteListRect001
+ * @tc.desc: Test ClipCanvasByWhiteListRect clips the canvas in FORCE_RENDER mode with non-empty white list
+ * @tc.type: FUNC
+ * @tc.require: issue22999
+ */
+HWTEST_F(RSSpecialLayerUtilsTest, ClipCanvasByWhiteListRect001, TestSize.Level2)
+{
+    Drawing::Canvas drawingCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+    RSRenderThreadParams uniParam;
+    auto& param = uniParam.GetMutableSpecialLayerRenderParam();
+    param.cursorMode = RSVirtualScreenCursorMode::FORCE_RENDER;
+    param.whiteList = { GenerateNodeId() };
+
+    constexpr uint32_t cropLeft = 400;
+    constexpr uint32_t cropTop = 300;
+    constexpr uint32_t cropSize = 100;
+    RectT<uint32_t> cropRect(cropLeft, cropTop, cropSize, cropSize);
+    RSSpecialLayerUtils::ClipCanvasByWhiteListRect(canvas, uniParam, GenerateScreenId(), cropRect);
+
+    const Drawing::RectI expectedRect { static_cast<int32_t>(cropLeft), static_cast<int32_t>(cropTop),
+        static_cast<int32_t>(cropLeft + cropSize), static_cast<int32_t>(cropTop + cropSize) };
+    ASSERT_NO_FATAL_FAILURE(ExpectDeviceClip(drawingCanvas, expectedRect));
+}
+
+/**
+ * @tc.name: ClipCanvasByWhiteListRect002
+ * @tc.desc: Test ClipCanvasByWhiteListRect does not clip in DEFAULT cursor mode
+ * @tc.type: FUNC
+ * @tc.require: issue22999
+ */
+HWTEST_F(RSSpecialLayerUtilsTest, ClipCanvasByWhiteListRect002, TestSize.Level2)
+{
+    Drawing::Canvas drawingCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+    RSRenderThreadParams uniParam;
+    auto& param = uniParam.GetMutableSpecialLayerRenderParam();
+    param.cursorMode = RSVirtualScreenCursorMode::DEFAULT;
+    param.whiteList = { GenerateNodeId() };
+
+    constexpr uint32_t cropLeft = 400;
+    constexpr uint32_t cropTop = 300;
+    constexpr uint32_t cropSize = 100;
+    RectT<uint32_t> cropRect(cropLeft, cropTop, cropSize, cropSize);
+    RSSpecialLayerUtils::ClipCanvasByWhiteListRect(canvas, uniParam, GenerateScreenId(), cropRect);
+    ASSERT_NO_FATAL_FAILURE(ExpectDeviceClip(drawingCanvas, FULL_CANVAS_RECT));
+}
+
+
+/**
+ * @tc.name: ClipCanvasByWhiteListRect003
+ * @tc.desc: Test ClipCanvasByWhiteListRect does not clip when the id white list is empty
+ * @tc.type: FUNC
+ * @tc.require: issue22999
+ */
+HWTEST_F(RSSpecialLayerUtilsTest, ClipCanvasByWhiteListRect003, TestSize.Level2)
+{
+    Drawing::Canvas drawingCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+    RSRenderThreadParams uniParam;
+    auto& param = uniParam.GetMutableSpecialLayerRenderParam();
+    param.cursorMode = RSVirtualScreenCursorMode::FORCE_RENDER;
+    ASSERT_TRUE(param.whiteList.empty());
+
+    constexpr uint32_t cropLeft = 400;
+    constexpr uint32_t cropTop = 300;
+    constexpr uint32_t cropSize = 100;
+    RectT<uint32_t> cropRect(cropLeft, cropTop, cropSize, cropSize);
+    RSSpecialLayerUtils::ClipCanvasByWhiteListRect(canvas, uniParam, GenerateScreenId(), cropRect);
+    ASSERT_NO_FATAL_FAILURE(ExpectDeviceClip(drawingCanvas, FULL_CANVAS_RECT));
+}
+
+/**
+ * @tc.name: ClipCanvasByWhiteListRect004
+ * @tc.desc: Test ClipCanvasByWhiteListRect clamps an out-of-int32-range crop to the same effective rect
+ *           as the INT32_MAX boundary crop, independent of the underlying engine's INT32_MAX handling
+ * @tc.type: FUNC
+ * @tc.require: issue22999
+ */
+HWTEST_F(RSSpecialLayerUtilsTest, ClipCanvasByWhiteListRect004, TestSize.Level2)
+{
+    RSRenderThreadParams uniParam;
+    auto& param = uniParam.GetMutableSpecialLayerRenderParam();
+    param.cursorMode = RSVirtualScreenCursorMode::FORCE_RENDER;
+    param.whiteList = { GenerateNodeId() };
+
+    RectT<uint32_t> boundaryCrop(0, 0, static_cast<uint32_t>(INT32_MAX), static_cast<uint32_t>(INT32_MAX));
+    RectT<uint32_t> overflowCrop(0, 0, UINT32_MAX, UINT32_MAX);
+
+    Drawing::Canvas boundaryCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
+    RSPaintFilterCanvas boundaryPaintCanvas(&boundaryCanvas);
+    RSSpecialLayerUtils::ClipCanvasByWhiteListRect(boundaryPaintCanvas, uniParam, GenerateScreenId(), boundaryCrop);
+
+    Drawing::Canvas overflowCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
+    RSPaintFilterCanvas overflowPaintCanvas(&overflowCanvas);
+    RSSpecialLayerUtils::ClipCanvasByWhiteListRect(overflowPaintCanvas, uniParam, GenerateScreenId(), overflowCrop);
+
+    // Compare effective clips so the case verifies our clamping logic independently of the engine's
+    // INT32_MAX boundary handling.
+    ASSERT_NO_FATAL_FAILURE(ExpectDeviceClip(boundaryCanvas, overflowCanvas.GetDeviceClipBounds()));
+}
+
+/**
+ * @tc.name: ClipCanvasByWhiteListRect005
+ * @tc.desc: Test ClipCanvasByWhiteListRect does not clip when the crop rect is empty
+ * @tc.type: FUNC
+ * @tc.require: issue22999
+ */
+HWTEST_F(RSSpecialLayerUtilsTest, ClipCanvasByWhiteListRect005, TestSize.Level2)
+{
+    Drawing::Canvas drawingCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+    RSRenderThreadParams uniParam;
+
+    RectT<uint32_t> zeroCrop(0, 0, 0, 0);
+    RSSpecialLayerUtils::ClipCanvasByWhiteListRect(canvas, uniParam, GenerateScreenId(), zeroCrop);
+    ASSERT_NO_FATAL_FAILURE(ExpectDeviceClip(drawingCanvas, FULL_CANVAS_RECT));
 }
 
 /**

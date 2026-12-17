@@ -15,6 +15,7 @@
 
 #include "rs_special_layer_utils.h"
 
+#include <algorithm>
 #include <sstream>
 
 #include "common/rs_common_def.h"
@@ -489,53 +490,94 @@ bool RSSpecialLayerUtils::CheckIfSurfaceSkipInMirrorOrScreenshot(
     return false;
 }
 
-void RSSpecialLayerUtils::SetWhiteListRectToMetaData(RSPaintFilterCanvas& canvas, const RSRenderThreadParams& uniParam,
+void RSSpecialLayerUtils::ProcessWhiteListRect(RSPaintFilterCanvas& canvas, const RSRenderThreadParams& uniParam,
     const RSScreenProperty& mirrorScreenProperty, const RSLogicalDisplayRenderParams& sourceLogicalParam,
     const std::shared_ptr<RSSLRScaleFunction>& scaleManager)
 {
-    auto processor = uniParam.GetRSProcessor();
-    if (processor == nullptr) {
-        return;
-    }
-    auto virtualProcesser = RSProcessor::ReinterpretCast<RSUniRenderVirtualProcessor>(processor);
-    if (virtualProcesser == nullptr) {
-        return;
-    }
-
-    // If there is no or more than one whitelist rect, do not set crop rect
     auto screenId = mirrorScreenProperty.GetScreenId();
-    const auto& screenSpecialLayerParam = uniParam.GetScreenSpecialLayerParam();
-    const auto& whiteListRects = screenSpecialLayerParam.GetWhiteListRectByScreenId(screenId);
+    const auto& whiteListRects = uniParam.GetScreenSpecialLayerParam().GetWhiteListRectByScreenId(screenId);
     if (whiteListRects.size() != 1) {
-        RS_LOGD("%{public}s: skip crop setting, screen %{public}" PRIu64 " whitelist rect count = %{public}zu",
-            __func__, screenId, whiteListRects.size());
+        RS_LOGD("%{public}s: skip, screen %{public}" PRIu64 " whitelist rect count = %{public}zu", __func__, screenId,
+            whiteListRects.size());
         return;
     }
 
-    Drawing::Matrix matrix = (RSSystemProperties::GetSLRScaleEnabled() && scaleManager != nullptr) ?
-        scaleManager->GetScaleMatrix() : canvas.GetTotalMatrix();
-    Drawing::Rect mappedWhiteListRect;
-    matrix.MapRect(mappedWhiteListRect, whiteListRects[0]);
-    RectT<uint32_t> whiteListRectU = ConvertDrawingRectToUint32Rect(mappedWhiteListRect, true);
-    DrawDebugRect(canvas, Drawing::Color::COLOR_WHITE, whiteListRectU);
+    RectT<uint32_t> cropRect =
+        CalcWhiteListCropRect(canvas, whiteListRects[0], mirrorScreenProperty, sourceLogicalParam, scaleManager);
+    // An empty crop is still reported to HWC to keep the existing metadata convention.
+    SetWhiteListCropRectToMetaData(uniParam, screenId, cropRect);
+    ClipCanvasByWhiteListRect(canvas, uniParam, screenId, cropRect);
+}
 
-    // Map screen rect with canvas matrix and convert to RectT<uint32_t>
+RectT<uint32_t> RSSpecialLayerUtils::CalcWhiteListCropRect(RSPaintFilterCanvas& canvas,
+    const Drawing::Rect& whiteListRect, const RSScreenProperty& mirrorScreenProperty,
+    const RSLogicalDisplayRenderParams& sourceLogicalParam, const std::shared_ptr<RSSLRScaleFunction>& scaleManager)
+{
     Drawing::Rect screenRect = GetScreenRectOfMirrorSource(mirrorScreenProperty, sourceLogicalParam);
+    if (whiteListRect.IsEmpty() || !whiteListRect.IsIntersect(screenRect)) {
+        RS_LOGD("%{public}s: skip map, whitelist rect is empty or disjoint", __func__);
+        return RectT<uint32_t>();
+    }
+
+    // SLR scaling does not scale the canvas, so the map matrix has to come from the scale manager.
+    Drawing::Matrix matrix = (RSSystemProperties::GetSLRScaleEnabled() && scaleManager != nullptr)
+        ? scaleManager->GetScaleMatrix() : canvas.GetTotalMatrix();
+    Drawing::Rect mappedWhiteListRect;
+    matrix.MapRect(mappedWhiteListRect, whiteListRect);
     Drawing::Rect mappedScreenRect;
     matrix.MapRect(mappedScreenRect, screenRect);
-    RectT<uint32_t> screenRectU = ConvertDrawingRectToUint32Rect(mappedScreenRect, false);
-    DrawDebugRect(canvas, Drawing::Color::COLOR_BLUE, screenRectU);
 
+    RectT<uint32_t> whiteListRectU = ConvertDrawingRectToUint32Rect(mappedWhiteListRect, true);
+    RectT<uint32_t> screenRectU = ConvertDrawingRectToUint32Rect(mappedScreenRect, false);
     RectT<uint32_t> cropRect = whiteListRectU.IntersectRect(screenRectU);
+    DrawDebugRect(canvas, Drawing::Color::COLOR_WHITE, whiteListRectU);
+    DrawDebugRect(canvas, Drawing::Color::COLOR_BLUE, screenRectU);
     DrawDebugRect(canvas, Drawing::Color::COLOR_YELLOW, cropRect);
-    HDI::Display::Graphic::Common::V1_0::BufferHandleMetaRegion
-        metaRegion {cropRect.left_, cropRect.top_, cropRect.width_, cropRect.height_};
+    return cropRect;
+}
+
+void RSSpecialLayerUtils::SetWhiteListCropRectToMetaData(
+    const RSRenderThreadParams& uniParam, ScreenId screenId, RectT<uint32_t> cropRect)
+{
+    auto virtualProcessor = RSProcessor::ReinterpretCast<RSUniRenderVirtualProcessor>(uniParam.GetRSProcessor());
+    if (virtualProcessor == nullptr) {
+        return;
+    }
+
+    HDI::Display::Graphic::Common::V1_0::BufferHandleMetaRegion metaRegion { cropRect.left_, cropRect.top_,
+        cropRect.width_, cropRect.height_ };
     RS_TRACE_NAME_FMT("%s:screen %" PRIu64 " set white list rect[%" PRIu32 ", %" PRIu32 ", %" PRIu32 ", %" PRIu32 "]",
         __func__, screenId, metaRegion.left, metaRegion.top, metaRegion.width, metaRegion.height);
-    virtualProcesser->SetCropRectForMetadata(metaRegion);
+    virtualProcessor->SetCropRectForMetadata(metaRegion);
     RS_LOGD("%{public}s: screen %{public}" PRIu64 " set white list rect"
         "[%{public}" PRIu32 ", %{public}" PRIu32 ", %{public}" PRIu32 ", %{public}" PRIu32 "]",
         __func__, screenId, metaRegion.left, metaRegion.top, metaRegion.width, metaRegion.height);
+}
+
+void RSSpecialLayerUtils::ClipCanvasByWhiteListRect(
+    RSPaintFilterCanvas& canvas, const RSRenderThreadParams& uniParam, ScreenId screenId, RectT<uint32_t> cropRect)
+{
+    if (cropRect.IsEmpty()) {
+        RS_LOGD("%{public}s: skip, screen %{public}" PRIu64 " crop rect is empty", __func__, screenId);
+        return;
+    }
+    // Only a force rendered cursor can escape the id white list, so only that mode needs a clip.
+    const auto& param = uniParam.GetSpecialLayerRenderParam();
+    if (param.cursorMode != RSVirtualScreenCursorMode::FORCE_RENDER || param.whiteList.empty()) {
+        return;
+    }
+    constexpr uint32_t int32Max = static_cast<uint32_t>(INT32_MAX);
+    int32_t left = static_cast<int32_t>(std::min(cropRect.left_, int32Max));
+    int32_t top = static_cast<int32_t>(std::min(cropRect.top_, int32Max));
+    int32_t right = static_cast<int32_t>(std::min(cropRect.GetRight(), int32Max));
+    int32_t bottom = static_cast<int32_t>(std::min(cropRect.GetBottom(), int32Max));
+    Drawing::Region clipRegion;
+    RS_TRACE_NAME_FMT("%s:screen %" PRIu64 " rect[%" PRId32 ", %" PRId32 ", %" PRId32 ", %" PRId32 "]", __func__,
+        screenId, left, top, right, bottom);
+    RS_LOGD("%{public}s:screen %{public}" PRIu64 " rect[%{public}" PRId32 ", %{public}" PRId32 ", "
+        "%{public}" PRId32 ", %{public}" PRId32 "]", __func__, screenId, left, top, right, bottom);
+    clipRegion.SetRect({ left, top, right, bottom });
+    canvas.ClipRegion(clipRegion, Drawing::ClipOp::INTERSECT);
 }
 
 void RSSpecialLayerUtils::DrawDebugRect(RSPaintFilterCanvas& canvas, Drawing::Color color, RectT<uint32_t> rect)
