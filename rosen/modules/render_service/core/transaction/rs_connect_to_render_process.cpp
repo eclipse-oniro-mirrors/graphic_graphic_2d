@@ -81,18 +81,28 @@ std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSConnectToRenderProcess:
     if (isNewConnection && !ActivateAndPublishConnection(remotePid, token, newRenderConn)) {
         return { nullptr, INVALID_TOKEN_MASK_ID };
     }
-    if (!isNewConnection) {
-        newRenderConn->MarkAsDiscarded();
-        auto reusedConn = static_cast<RSClientToRenderConnection*>(result.first.GetRefPtr());
-        if (!reusedConn->IsReusable() || tokenObj->IsObjectDead()) {
-            RS_LOGW("%{public}s: connection for pid %{public}d is not reusable", __func__, remotePid);
-            return { nullptr, INVALID_TOKEN_MASK_ID };
-        }
+    if (!isNewConnection &&
+        !IsDuplicateConnectionReusable(newRenderConn, result.first, tokenObj, remotePid)) {
+        return { nullptr, INVALID_TOKEN_MASK_ID };
     }
     if (needRefresh && isNewConnection && newRenderConn->IsReusable()) {
         newRenderConn->RegisterRemoteRefreshCallback();
     }
     return result;
+}
+
+bool RSConnectToRenderProcess::IsDuplicateConnectionReusable(
+    const sptr<RSClientToRenderConnection>& newConnection,
+    const sptr<RSIClientToRenderConnection>& existingConnection,
+    const sptr<IRemoteObject>& tokenObj, pid_t remotePid)
+{
+    newConnection->MarkAsDiscarded();
+    auto reusedConn = static_cast<RSClientToRenderConnection*>(existingConnection.GetRefPtr());
+    if (reusedConn->IsReusable() && !tokenObj->IsObjectDead()) {
+        return true;
+    }
+    RS_LOGW("%{public}s: connection for pid %{public}d is not reusable", __func__, remotePid);
+    return false;
 }
 
 std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSConnectToRenderProcess::FindClientToRenderConnection()

@@ -36,6 +36,9 @@ private:
         const sptr<RSIConnectionToken>& token, bool needRefresh) override;
     bool ActivateAndPublishConnection(pid_t remotePid, const sptr<RSIConnectionToken>& token,
         const sptr<RSClientToRenderConnection>& connection);
+    bool IsDuplicateConnectionReusable(const sptr<RSClientToRenderConnection>& newConnection,
+        const sptr<RSIClientToRenderConnection>& existingConnection,
+        const sptr<IRemoteObject>& tokenObj, pid_t remotePid);
     bool RemoveConnection(uint64_t tokenMaskId) override;
     const sptr<RSRenderPipelineAgent> renderPipelineAgent_;
 };
