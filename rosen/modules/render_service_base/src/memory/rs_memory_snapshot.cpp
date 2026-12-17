@@ -120,6 +120,7 @@ void MemorySnapshot::EraseSnapshotInfoByPid(const std::set<pid_t>& exitedPidSet)
 void MemorySnapshot::InitMemoryLimit(MemoryOverflowCalllback callback, uint64_t warning, uint64_t cpuOverflow,
     uint64_t gpuOverflow, uint64_t totalSize)
 {
+    std::lock_guard<std::mutex> lock(mutex_);
     if (memoryOverflowCallback_ == nullptr) {
         memoryOverflowCallback_ = callback;
         singleMemoryWarning_ = warning;
@@ -227,6 +228,8 @@ float MemorySnapshot::CalculateRiskScore(const MemorySnapshotInfo snapshotInfo,
 bool MemorySnapshot::UpdateGpuInfo(pid_t pid, size_t memorysize, bool isAdd, bool isEngine)
 {
     MemorySnapshotInfo info;
+    uint64_t singleGpuMemoryLimit = UINT64_MAX;
+    MemoryOverflowCalllback memoryOverflowCalllback = nullptr;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         auto it = appMemorySnapshots_.find(pid);
@@ -235,9 +238,11 @@ bool MemorySnapshot::UpdateGpuInfo(pid_t pid, size_t memorysize, bool isAdd, boo
         }
         UpdateGpuInfoHelper(info, memorysize, isAdd, isEngine);
         appMemorySnapshots_[pid] = info;
+        singleGpuMemoryLimit = singleGpuMemoryLimit_;
+        memoryOverflowCalllback = memoryOverflowCallback_;
     }
 
-    if (pid == 0 || info.TotalGpuMemory() < singleGpuMemoryLimit_) {
+    if (pid == 0 || info.TotalGpuMemory() < singleGpuMemoryLimit) {
         return true;
     }
     // process has been kill
@@ -245,7 +250,7 @@ bool MemorySnapshot::UpdateGpuInfo(pid_t pid, size_t memorysize, bool isAdd, boo
         return false;
     }
     // need to report and kill
-    if (memoryOverflowCallback_ && memoryOverflowCallback_(pid, info, true)) {
+    if (memoryOverflowCalllback && memoryOverflowCalllback(pid, info, true)) {
         SetAbnormalProcess(pid);
         return false;
     }
