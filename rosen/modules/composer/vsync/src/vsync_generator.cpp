@@ -579,6 +579,7 @@ bool VSyncGenerator::CheckTimingCorrect(int64_t now, int64_t referenceTime, int6
 bool VSyncGenerator::UpdateChangeDataLocked(int64_t now, int64_t referenceTime, int64_t nextVSyncTime)
 {
     bool modelChanged = false;
+    bool refreshRatePromote = false;
 
     // change referenceTime
     if (expectNextVsyncTime_ > 0) {
