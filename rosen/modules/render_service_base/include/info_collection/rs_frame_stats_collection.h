@@ -17,6 +17,7 @@
 #define RS_FRAME_STATS_COLLECTION_H
 
 #include <atomic>
+#include <deque>
 #include <mutex>
 #include <map>
 #include <vector>
@@ -217,7 +218,7 @@ private:
     static const FrameStatsLevel enabledLevel_;
 
     std::vector<std::string> counterNames_;
-    std::vector<std::atomic<uint64_t>*> counters_;
+    std::deque<std::atomic<uint64_t>> counters_;
     mutable std::mutex registrationMtx_;
 
     // Per-surfacenode UniRenderThread detail counters (Full level only): surfacenodeName->{counterName->value}
