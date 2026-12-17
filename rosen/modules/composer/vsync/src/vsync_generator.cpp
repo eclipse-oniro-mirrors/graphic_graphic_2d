@@ -68,6 +68,8 @@ constexpr uint32_t MAX_LISTENERS_AMOUNT = 2;
 constexpr uint32_t MAX_ADAPTIVE_PERIOD = 2;
 constexpr uint32_t BLOCK_ADAPTIVE_SYNC_COUNT = 2; // threshold of prohibited periods for triggering AdaptiveSync
 constexpr uint32_t LAST_VSYNC_TIME_THRESHOLD = 2; // threshold between the now and lastVsyncTime
+constexpr uint32_t PROMOTE_REFRESHRATE = 120;
+constexpr uint32_t NORMAL_REFRESHRATE = 60;
 
 // minimum ratio of dvsync thread
 constexpr double DVSYNC_PERIOD_MIN_INTERVAL = 0.6;
@@ -605,7 +607,12 @@ bool VSyncGenerator::UpdateChangeDataLocked(int64_t now, int64_t referenceTime, 
         modelChanged = true;
         expectTimeFlag_ = true;
     } else {
-        if (!CheckTimingCorrect(now, referenceTime, nextVSyncTime)) {
+        if ((changingGeneratorRefreshRate_ == PROMOTE_REFRESHRATE) && (currRefreshRate_ == 60) && needChange_) {
+            RS_TRACE_NAME_FMT("UpdateChangeDataLocked, refreshRateChange current:%u, target:%u",
+                currRefreshRate_, changingGeneratorRefreshRate_);
+                needPromoteRefreshRates_ = false;
+                refreshRatePromote = true;
+        } else if (!CheckTimingCorrect(now, referenceTime, nextVSyncTime)) {
             return false;
         }
     }
@@ -614,7 +621,7 @@ bool VSyncGenerator::UpdateChangeDataLocked(int64_t now, int64_t referenceTime, 
     if (needChangeGeneratorRefreshRate_) {
         currRefreshRate_ = changingGeneratorRefreshRate_;
         period_ = pulse_ * static_cast<int64_t>(vsyncMaxRefreshRate_ / currRefreshRate_);
-        referenceTime_ = nextVSyncTime;
+        referenceTime_ = refreshRatePromote ? referenceTime_ : nextVSyncTime;
         changingGeneratorRefreshRate_ = 0; // reset
         needChangeGeneratorRefreshRate_ = false;
         refreshRateIsChanged_ = true;
@@ -1025,6 +1032,7 @@ VsyncError VSyncGenerator::ChangeGeneratorRefreshRateModel(
         if (changingGeneratorRefreshRate_ != 0 || generatorRefreshRate != currRefreshRate_) {
             changingGeneratorRefreshRate_ = generatorRefreshRate;
             needChangeGeneratorRefreshRate_ = true;
+            needPromoteRefreshRates_ = true;
         } else {
             RS_TRACE_NAME_FMT("refreshRateNotChanged, generatorRefreshRate:%u, currRefreshRate_:%u",
                 generatorRefreshRate, currRefreshRate_);
