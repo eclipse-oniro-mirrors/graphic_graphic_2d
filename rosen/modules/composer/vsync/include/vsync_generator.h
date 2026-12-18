@@ -240,7 +240,7 @@ private:
     ListenerPhaseOffsetData changingPhaseOffset_ = {};
     uint32_t changingGeneratorRefreshRate_ = 0;
     bool needChangeRefreshRates_ = false;
-    bool needPromoteRefreshRates_ = false;
+    bool needChangeRate_ = false;
     bool needChangePhaseOffset_ = false;
     bool needChangeGeneratorRefreshRate_ = false;
     VSyncMode vsyncMode_ = VSYNC_MODE_LTPS; //default LTPS
