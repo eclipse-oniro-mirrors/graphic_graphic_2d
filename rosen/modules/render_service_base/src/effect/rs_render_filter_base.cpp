@@ -152,18 +152,6 @@ static std::unordered_map<RSNGEffectType, FilterCreator> creatorLUT = {
             return std::make_shared<RSNGRenderDistortLightFilter>();
         }
     },
-    {RSNGEffectType::BINARIZATION, [] {
-            return std::make_shared<RSNGRenderBinarizationFilter>();
-        }
-    },
-    {RSNGEffectType::LIGHT_UP_EFFECT, [] {
-            return std::make_shared<RSNGRenderLightUpEffectFilter>();
-        }
-    },
-    {RSNGEffectType::DYNAMIC_DIM, [] {
-            return std::make_shared<RSNGRenderDynamicDimFilter>();
-        }
-    },
     {RSNGEffectType::STICKER_EMBOSS_FILTER, [] {
             return std::make_shared<RSNGRenderStickerEmbossFilter>();
         }

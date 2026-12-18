@@ -528,9 +528,8 @@ void RSProfiler::DumpNodePropertiesEffects(const RSProperties& properties, JsonW
     if (grayScale.has_value() && !ROSEN_EQ(*grayScale, 0.f)) {
         out["GrayScale"] = *grayScale;
     }
-    if (properties.GetColorNGFilter() != nullptr) {
-        out["ColorNGFilter"] = RSNGRenderEffectHelper::GetEffectTypeString(
-            properties.GetColorNGFilter()->GetType());
+    if (!ROSEN_EQ(properties.GetLightUpEffect(), 1.f)) {
+        out["LightUpEffect"] = properties.GetLightUpEffect();
     }
     if (!ROSEN_EQ(properties.GetDynamicLightUpRate(), 0.f)) {
         out["DynamicLightUpRate"] = properties.GetDynamicLightUpRate();

@@ -1262,7 +1262,7 @@ HWTEST(RSProfilerBaseTest, DumpPixelStretchSkipsOtherFilterTypes, Level1)
 {
     RSProperties properties;
     properties.SetBoundsSize(Vector2f(100.f, 50.f));
-    auto filter = RSNGRenderFilterBase::Create(RSNGEffectType::BINARIZATION);
+    auto filter = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
     ASSERT_NE(filter, nullptr);
     properties.SetCoverageNGFilter(filter);
     properties.UpdateFilter();

@@ -1499,14 +1499,6 @@ HWTEST_F(RSRenderFilterBaseTest, ColorGradientFilterContains, TestSize.Level1)
     EXPECT_TRUE(filter->Contains<ColorGradientMaskRenderTag>());
 }
 
-HWTEST_F(RSRenderFilterBaseTest, CreateDynamicDimFilter001, TestSize.Level1)
-{
-    auto filter = RSNGRenderFilterBase::Create(RSNGEffectType::DYNAMIC_DIM);
-    ASSERT_NE(filter, nullptr);
-
-    EXPECT_EQ(filter->GetType(), RSNGEffectType::DYNAMIC_DIM);
-}
-
 HWTEST_F(RSRenderFilterBaseTest, GenerateGEVisualEffect001, TestSize.Level1)
 {
     std::shared_ptr<RSNGRenderFilterBase> nullFilter = nullptr;

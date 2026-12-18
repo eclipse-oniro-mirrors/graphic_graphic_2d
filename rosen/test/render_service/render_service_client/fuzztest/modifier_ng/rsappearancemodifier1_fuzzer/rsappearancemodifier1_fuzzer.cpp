@@ -155,6 +155,10 @@ void DoBorderModifier(FuzzedDataProvider& fdp)
 void DoCompositingFilterModifier(FuzzedDataProvider& fdp)
 {
     auto modifier = std::make_shared<ModifierNG::RSCompositingFilterModifier>();
+    Vector4f aiInvert{fdp.ConsumeFloatingPoint<float>(), fdp.ConsumeFloatingPoint<float>(),
+        fdp.ConsumeFloatingPoint<float>(), fdp.ConsumeFloatingPoint<float>()};
+    modifier->SetAiInvert(aiInvert);
+    modifier->GetAiInvert();
     float randomFloat = fdp.ConsumeFloatingPoint<float>();
     modifier->SetGrayScale(randomFloat);
     modifier->GetGrayScale();
@@ -174,10 +178,10 @@ void DoCompositingFilterModifier(FuzzedDataProvider& fdp)
         fdp.ConsumeIntegral<uint32_t>(), fdp.ConsumeIntegral<uint32_t>()};
     modifier->SetColorBlend(color);
     modifier->GetColorBlend();
-    auto binarizationFilter = RSNGFilterHelper::CreateNGBinarizationFilter(
-        randomFloat, randomFloat, randomFloat, randomFloat);
-    modifier->SetColorNGFilter(binarizationFilter);
-    modifier->GetColorNGFilter();
+    modifier->SetLightUpEffectDegree(randomFloat);
+    modifier->GetLightUpEffectDegree();
+    modifier->SetDynamicDimDegree(randomFloat);
+    modifier->GetDynamicDimDegree();
     float blurRadius = fdp.ConsumeFloatingPoint<float>();
     std::vector<std::pair<float, float>> fractionStops = {
         {fdp.ConsumeFloatingPoint<float>(), fdp.ConsumeFloatingPoint<float>()}};
