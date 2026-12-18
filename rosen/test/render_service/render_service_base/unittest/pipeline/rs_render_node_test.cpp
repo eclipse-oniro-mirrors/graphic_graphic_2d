@@ -702,6 +702,77 @@ HWTEST_F(RSRenderNodeTest, OnTreeStateChangedTest, TestSize.Level1)
 }
 
 /**
+ * @tc.name: OnTreeStateChangedUECStagingEraseTest001
+ * @tc.desc: Reentrant RemoveChild erases from stagingUECChildren_ during off-tree iteration.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, OnTreeStateChangedUECStagingEraseTest001, TestSize.Level1)
+{
+    auto badParent = std::make_shared<RSSurfaceRenderNode>(id, context);
+    badParent->InitRenderParams();
+    badParent->SetSurfaceNodeType(RSSurfaceNodeType::LEASH_WINDOW_NODE);
+
+    RSSurfaceRenderNodeConfig config;
+    config.id = id + 1;
+    config.name = "uiExt";
+    config.nodeType = RSSurfaceNodeType::UI_EXTENSION_COMMON_NODE;
+    auto uiExtension = std::make_shared<RSSurfaceRenderNode>(config, context);
+    uiExtension->InitRenderParams();
+    uiExtension->SetUIExtensionUnobscured(true);
+
+    // Abnormal state: the UEC child's parent is this non-main-window node while it is also staged.
+    badParent->children_.emplace_back(uiExtension);
+    uiExtension->SetParent(badParent);
+    badParent->stagingUECChildren_->insert(uiExtension);
+
+    badParent->isOnTheTree_ = false;
+    badParent->OnTreeStateChanged();
+
+    EXPECT_EQ(badParent->GetChildrenCount(), 0);
+    EXPECT_TRUE(uiExtension->GetParent().expired());
+    EXPECT_TRUE(badParent->stagingUECChildren_->empty());
+}
+
+/**
+ * @tc.name: SetIsOnTheTreeUECStagingEraseTest002
+ * @tc.desc: Reentrant AddChild mutates stagingUECChildren_ and parent children_ during on-tree recursion.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, SetIsOnTheTreeUECStagingEraseTest002, TestSize.Level1)
+{
+    auto appWindow = std::make_shared<RSSurfaceRenderNode>(id, context);
+    appWindow->InitRenderParams();
+    appWindow->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+
+    auto badParent = std::make_shared<RSSurfaceRenderNode>(id + 1, context);
+    badParent->InitRenderParams();
+    badParent->SetSurfaceNodeType(RSSurfaceNodeType::LEASH_WINDOW_NODE);
+    appWindow->AddChild(badParent);
+
+    RSSurfaceRenderNodeConfig config;
+    config.id = id + 2;
+    config.name = "uiExt";
+    config.nodeType = RSSurfaceNodeType::UI_EXTENSION_COMMON_NODE;
+    auto uiExtension = std::make_shared<RSSurfaceRenderNode>(config, context);
+    uiExtension->InitRenderParams();
+    uiExtension->SetUIExtensionUnobscured(true);
+
+    badParent->children_.emplace_back(uiExtension);
+    uiExtension->SetParent(badParent);
+    badParent->stagingUECChildren_->insert(uiExtension);
+
+    appWindow->SetIsOnTheTree(true);
+
+    EXPECT_TRUE(appWindow->IsOnTheTree());
+    EXPECT_TRUE(badParent->IsOnTheTree());
+    EXPECT_TRUE(uiExtension->IsOnTheTree());
+    EXPECT_EQ(badParent->GetChildrenCount(), 0);
+    EXPECT_EQ(appWindow->GetChildrenCount(), 2);
+    EXPECT_EQ(uiExtension->GetParent().lock().get(), appWindow.get());
+    EXPECT_TRUE(badParent->stagingUECChildren_->empty());
+}
+
+/**
  * @tc.name: HasDisappearingTransitionTest
  * @tc.desc:
  * @tc.type: FUNC

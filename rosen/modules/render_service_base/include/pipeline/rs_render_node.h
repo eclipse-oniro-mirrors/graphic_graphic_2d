@@ -1498,6 +1498,7 @@ private:
     // cannot be fully detected by the parent_ chain.
     bool IsReachableFrom(const std::shared_ptr<RSRenderNode>& node) const;
 
+    void HandleStagingUECChildren();
     void InternalRemoveSelfFromDisappearingChildren();
     void FallbackAnimationsToRoot();
     void FilterModifiersByPid(pid_t pid);
