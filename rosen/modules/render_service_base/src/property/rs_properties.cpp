@@ -2938,11 +2938,6 @@ std::shared_ptr<RSNGRenderFilterBase> RSProperties::GetCoverageNGFilter() const
     return GetEffectProperties().GetCoverageNGFilter();
 }
 
-std::shared_ptr<RSFilter> RSProperties::GetCoverageFilter() const
-{
-    return GetEffectProperties().GetCoverageFilter();
-}
-
 void RSProperties::SetHDRUIBrightness(float hdrUIBrightness)
 {
     if (auto node = RSBaseRenderNode::ReinterpretCast<RSCanvasRenderNode>(backref_.lock())) {

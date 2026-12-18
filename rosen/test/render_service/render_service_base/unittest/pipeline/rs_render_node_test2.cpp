@@ -38,6 +38,7 @@
 #include "pipeline/rs_screen_render_node.h"
 #include "pipeline/rs_render_node.h"
 #include "pipeline/rs_union_render_node.h"
+#include "property/rs_properties_painter.h"
 #include "feature/color_picker/color_pick_alt_manager.h"
 #include "feature/color_picker/rs_persistent_contrast_color_scheme.h"
 #include "feature/persistent_property/rs_persistent_property_manager.h"
@@ -2798,49 +2799,6 @@ HWTEST_F(RSRenderNodeTest2, MarkFilterCacheFlags009, TestSize.Level1)
 }
 
 /**
- * @tc.name: IsCoverageFilterValidWithoutDrawable
- * @tc.desc: The coverage filter is invalid when the drawable is absent.
- * @tc.type: FUNC
- * @tc.require: issueICTJLI
- */
-HWTEST_F(RSRenderNodeTest2, IsCoverageFilterValidWithoutDrawable, TestSize.Level1)
-{
-    RSRenderNode node(id, context);
-    node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COVERAGE_FILTER)] = nullptr;
-    EXPECT_FALSE(node.IsCoverageFilterValid());
-}
-
-/**
- * @tc.name: IsCoverageFilterValidWithDrawable
- * @tc.desc: The coverage filter is valid when the drawable is present and not skipped.
- * @tc.type: FUNC
- * @tc.require: issueICTJLI
- */
-HWTEST_F(RSRenderNodeTest2, IsCoverageFilterValidWithDrawable, TestSize.Level1)
-{
-    RSRenderNode node(id, context);
-    node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COVERAGE_FILTER)] =
-        std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
-    EXPECT_TRUE(node.IsCoverageFilterValid());
-}
-
-/**
- * @tc.name: IsCoverageFilterValidWithFusedSkip
- * @tc.desc: The coverage filter is invalid when the drawable is fused-skipped.
- * @tc.type: FUNC
- * @tc.require: issueICTJLI
- */
-HWTEST_F(RSRenderNodeTest2, IsCoverageFilterValidWithFusedSkip, TestSize.Level1)
-{
-    RSRenderNode node(id, context);
-    auto drawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
-    drawable->SetFusedSkip(true);
-    drawable->OnSync();
-    node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COVERAGE_FILTER)] = drawable;
-    EXPECT_FALSE(node.IsCoverageFilterValid());
-}
-
-/**
  * @tc.name: ResortChildrenTest02
  * @tc.desc:
  * @tc.type: FUNC
@@ -3303,45 +3261,6 @@ HWTEST_F(RSRenderNodeTest2, EffectRectNegativeCoverage, TestSize.Level1)
     node->CollectAndUpdateLocalEffectRect();
     EXPECT_FLOAT_EQ(node->GetSelfDrawRect().left_, 0.f);
     EXPECT_FLOAT_EQ(node->GetSelfDrawRect().width_, 100.f);
-}
-
-/**
- * @tc.name: CollectAndUpdateLocalPixelStretchRect
- * @tc.desc: Single pixel stretch updates local rect only when dirty and matches legacy expansion.
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderNodeTest2, CollectAndUpdateLocalPixelStretchRect, TestSize.Level1)
-{
-    RSRenderNode node(id, context);
-    auto& properties = node.GetMutableRenderProperties();
-    const RectF bounds(0.f, 0.f, 100.f, 100.f);
-    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
-
-    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    ASSERT_NE(psFilter, nullptr);
-    psFilter->Setter<PixelStretchLeftRenderTag>(10.f);
-    psFilter->Setter<PixelStretchTopRenderTag>(10.f);
-    psFilter->Setter<PixelStretchRightRenderTag>(10.f);
-    psFilter->Setter<PixelStretchBottomRenderTag>(10.f);
-    properties.SetCoverageNGFilter(psFilter);
-    properties.GetEffectProperties().GenerateCoverageFilter();
-
-    node.dirtySlots_.clear();
-    node.selfDrawRect_ = bounds;
-    node.CollectAndUpdateLocalPixelStretchRect();
-    EXPECT_EQ(node.GetSelfDrawRect(), bounds);
-
-    node.dirtySlots_.emplace(RSDrawableSlot::COVERAGE_FILTER);
-    node.selfDrawRect_ = bounds;
-    node.CollectAndUpdateLocalPixelStretchRect();
-    EXPECT_EQ(node.GetSelfDrawRect(), RectF(-10.f, -10.f, 122.f, 122.f));
-
-    psFilter->Setter<PixelStretchRightRenderTag>(-10.f);
-    properties.GetEffectProperties().GenerateCoverageFilter();
-    node.selfDrawRect_ = bounds;
-    node.CollectAndUpdateLocalPixelStretchRect();
-    EXPECT_EQ(node.GetSelfDrawRect(), bounds);
 }
 
 /**
@@ -4191,7 +4110,7 @@ HWTEST_F(RSRenderNodeTest2, SetStaticCached_FreezeFlagDirty001, TestSize.Level1)
 
 /**
  * @tc.name: CoverageNonStretchUsesGenericEffectRect
- * @tc.desc: Non-pixelStretch coverage filter skips pixel stretch helper and uses generic effect rect.
+ * @tc.desc: Non-pixelStretch coverage filter updates selfDrawRect_ through generic effect rect.
  * @tc.type: FUNC
  */
 HWTEST_F(RSRenderNodeTest2, CoverageNonStretchUsesGenericEffectRect, TestSize.Level1)
@@ -4210,21 +4129,17 @@ HWTEST_F(RSRenderNodeTest2, CoverageNonStretchUsesGenericEffectRect, TestSize.Le
     properties.GetEffectProperties().GenerateCoverageFilter();
 
     node.dirtySlots_.emplace(RSDrawableSlot::COVERAGE_FILTER);
-    node.selfDrawRect_ = bounds;
-    node.CollectAndUpdateLocalPixelStretchRect();
-    EXPECT_EQ(node.GetSelfDrawRect(), bounds);
-
-    node.CollectAndUpdateLocalEffectRect();
+    node.UpdateSelfDrawRect();
     constexpr float extension = 12.f;
     EXPECT_EQ(node.GetSelfDrawRect(), bounds.MakeOutset(extension));
 }
 
 /**
- * @tc.name: CollectAndUpdateLocalPixelStretchRectBranches
- * @tc.desc: Exercise clean slot, null coverage filter, chained stretch, and solo positive stretch branches.
+ * @tc.name: UpdateSelfDrawRectCoverageFilterBranches
+ * @tc.desc: Exercise clean slot, positive/negative/percent stretch, and null coverage filter branches.
  * @tc.type: FUNC
  */
-HWTEST_F(RSRenderNodeTest2, CollectAndUpdateLocalPixelStretchRectBranches, TestSize.Level1)
+HWTEST_F(RSRenderNodeTest2, UpdateSelfDrawRectCoverageFilterBranches, TestSize.Level1)
 {
     RSRenderNode node(id, context);
     auto& properties = node.GetMutableRenderProperties();
@@ -4241,43 +4156,76 @@ HWTEST_F(RSRenderNodeTest2, CollectAndUpdateLocalPixelStretchRectBranches, TestS
     properties.SetCoverageNGFilter(psFilter);
     properties.GetEffectProperties().GenerateCoverageFilter();
 
-    // Clean COVERAGE_FILTER slot skips pixel stretch rect collection.
+    // Clean COVERAGE_FILTER slot skips effect rect collection.
     node.dirtySlots_.clear();
-    node.selfDrawRect_ = bounds;
-    node.CollectAndUpdateLocalPixelStretchRect();
+    node.UpdateSelfDrawRect();
     EXPECT_EQ(node.GetSelfDrawRect(), bounds);
 
-    // Chained pixel stretch skips solo fast path.
-    psFilter->nextEffect_ = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
+    // Solo positive pixel stretch keeps the legacy local expansion in addition to the generic effect rect.
     node.dirtySlots_.emplace(RSDrawableSlot::COVERAGE_FILTER);
-    node.selfDrawRect_ = bounds;
-    node.CollectAndUpdateLocalPixelStretchRect();
-    EXPECT_EQ(node.GetSelfDrawRect(), bounds);
-
-    // Solo positive pixel stretch updates selfDrawRect_ using legacy GetPixelStretchDirtyRect.
-    psFilter->nextEffect_ = nullptr;
-    node.selfDrawRect_ = bounds;
-    node.CollectAndUpdateLocalPixelStretchRect();
+    node.UpdateSelfDrawRect();
     EXPECT_EQ(node.GetSelfDrawRect(), RectF(-5.f, -5.f, 112.f, 112.f));
 
-    // Null coverage filter skips pixel stretch rect collection.
+    RectI absDirtyRect;
+    RSPropertiesPainter::GetPixelStretchDirtyRect(absDirtyRect, properties, true);
+    EXPECT_EQ(absDirtyRect, RectI(-5, -5, 112, 112));
+
+    // A clean slot keeps the last solo stretch rect, so the expansion survives geometry-only frames.
+    node.dirtySlots_.clear();
+    node.UpdateSelfDrawRect();
+    EXPECT_EQ(node.GetSelfDrawRect(), RectF(-5.f, -5.f, 112.f, 112.f));
+    node.dirtySlots_.emplace(RSDrawableSlot::COVERAGE_FILTER);
+
+    // Mixed-sign pixel stretch clears the coverage filter, so the recompute bails out and the cached local
+    // rect survives; selfDrawRect_ keeps the previous expansion until a valid stretch overwrites it.
+    psFilter->Setter<PixelStretchRightRenderTag>(-5.f);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_EQ(properties.GetCoverageFilter(), nullptr);
+    node.UpdateSelfDrawRect();
+    EXPECT_EQ(node.localPixelStretchRect_, RectI(-5, -5, 112, 112));
+    EXPECT_EQ(node.GetSelfDrawRect(), RectF(-5.f, -5.f, 112.f, 112.f));
+
+    // Solo negative pixel stretch keeps a valid coverage filter without expanding selfDrawRect_.
+    psFilter->Setter<PixelStretchLeftRenderTag>(-5.f);
+    psFilter->Setter<PixelStretchTopRenderTag>(-5.f);
+    psFilter->Setter<PixelStretchBottomRenderTag>(-5.f);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+    node.UpdateSelfDrawRect();
+    EXPECT_EQ(node.GetSelfDrawRect(), bounds);
+    EXPECT_EQ(node.localPixelStretchRect_, RectI(5, 5, 92, 92));
+
+    // Solo positive percent pixel stretch resolves against node bounds.
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 50.f));
+    auto percentFilter = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
+    ASSERT_NE(percentFilter, nullptr);
+    percentFilter->Setter<PixelStretchPercentLeftRenderTag>(0.1f);
+    percentFilter->Setter<PixelStretchPercentTopRenderTag>(0.2f);
+    percentFilter->Setter<PixelStretchPercentRightRenderTag>(0.1f);
+    percentFilter->Setter<PixelStretchPercentBottomRenderTag>(0.2f);
+    properties.SetCoverageNGFilter(percentFilter);
+    properties.GenerateCoverageFilter();
+    node.UpdateSelfDrawRect();
+    EXPECT_EQ(node.GetSelfDrawRect(), RectF(-10.f, -10.f, 122.f, 72.f));
+
+    // Removing the filter also bails out, so the percent rect computed above stays cached.
     properties.SetCoverageNGFilter(nullptr);
     properties.GetEffectProperties().GenerateCoverageFilter();
-    node.selfDrawRect_ = bounds;
-    node.CollectAndUpdateLocalPixelStretchRect();
-    EXPECT_EQ(node.GetSelfDrawRect(), bounds);
+    node.UpdateSelfDrawRect();
+    EXPECT_EQ(node.localPixelStretchRect_, RectI(-10, -10, 122, 72));
+    EXPECT_EQ(node.GetSelfDrawRect(), RectF(-10.f, -10.f, 122.f, 72.f));
 }
 
 /**
  * @tc.name: CoverageChainedStretchUsesGenericEffectRect
- * @tc.desc: Chained pixel stretch skips solo fast path and accumulates through generic effect rect.
+ * @tc.desc: Chained pixel stretch accumulates through generic effect rect in UpdateSelfDrawRect.
  * @tc.type: FUNC
  */
 HWTEST_F(RSRenderNodeTest2, CoverageChainedStretchUsesGenericEffectRect, TestSize.Level1)
 {
     RSRenderNode node(id, context);
     auto& properties = node.GetMutableRenderProperties();
-    const RectF bounds(0.f, 0.f, 100.f, 100.f);
     properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
 
     auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
@@ -4294,12 +4242,145 @@ HWTEST_F(RSRenderNodeTest2, CoverageChainedStretchUsesGenericEffectRect, TestSiz
     properties.GetEffectProperties().GenerateCoverageFilter();
 
     node.dirtySlots_.emplace(RSDrawableSlot::COVERAGE_FILTER);
-    node.selfDrawRect_ = bounds;
-    node.CollectAndUpdateLocalPixelStretchRect();
-    EXPECT_EQ(node.GetSelfDrawRect(), bounds);
-
-    node.CollectAndUpdateLocalEffectRect();
+    node.UpdateSelfDrawRect();
     EXPECT_EQ(node.GetSelfDrawRect(), RectF(-17.f, -12.f, 129.f, 124.f));
+}
+
+/**
+ * @tc.name: UpdateDrawRectAndDirtyRegionPixelStretchFractional
+ * @tc.desc: Fractional and scaled pixel stretch inflates absDrawRect_ without truncating right/bottom edges.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest2, UpdateDrawRectAndDirtyRegionPixelStretchFractional, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+    properties.SetTranslate(Vector2f(0.25f, 0.25f));
+
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.5f);
+    psFilter->Setter<PixelStretchTopRenderTag>(5.5f);
+    psFilter->Setter<PixelStretchRightRenderTag>(5.5f);
+    psFilter->Setter<PixelStretchBottomRenderTag>(5.5f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+
+    RSDirtyRegionManager dirtyManager;
+    const RectI clipRect(-100, -100, 1000, 1000);
+    node.shouldPaint_ = true;
+    node.dirtySlots_.emplace(RSDrawableSlot::COVERAGE_FILTER);
+    node.SetDirty();
+    node.UpdateDrawRectAndDirtyRegion(dirtyManager, false, clipRect, Drawing::Matrix());
+    EXPECT_EQ(node.GetSelfDrawRect(), RectF(-6.f, -6.f, 113.f, 113.f));
+    EXPECT_EQ(node.GetAbsDrawRect(), RectI(-6, -6, 114, 114));
+    EXPECT_EQ(node.GetOldDirty(), RectI(-6, -6, 114, 114));
+    EXPECT_EQ(dirtyManager.GetCurrentFrameDirtyRegion(), RectI(-6, -6, 114, 114));
+
+    properties.SetTranslate(Vector2f(0.f, 0.f));
+    properties.SetPivot(Vector2f(0.f, 0.f));
+    properties.SetScale(Vector2f(2.f, 2.f));
+    psFilter->Setter<PixelStretchLeftRenderTag>(0.25f);
+    psFilter->Setter<PixelStretchTopRenderTag>(0.f);
+    psFilter->Setter<PixelStretchRightRenderTag>(0.25f);
+    psFilter->Setter<PixelStretchBottomRenderTag>(0.f);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+
+    dirtyManager.Clear();
+    node.dirtySlots_.emplace(RSDrawableSlot::COVERAGE_FILTER);
+    node.SetDirty();
+    node.UpdateDrawRectAndDirtyRegion(dirtyManager, false, clipRect, Drawing::Matrix());
+    EXPECT_EQ(node.GetSelfDrawRect(), RectF(-1.f, 0.f, 103.f, 102.f));
+    EXPECT_EQ(node.GetAbsDrawRect(), RectI(-2, 0, 206, 204));
+    EXPECT_EQ(node.GetOldDirty(), RectI(-2, 0, 206, 204));
+    EXPECT_EQ(dirtyManager.GetCurrentFrameDirtyRegion(), RectI(-6, -6, 210, 210));
+}
+
+/**
+ * @tc.name: UpdateDirtyRegionSurfaceSmallDamageWithCoverageFilter
+ * @tc.desc: Non-stretch and chained coverage filters must not expand narrowed surface buffer damage back to node rect.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest2, UpdateDirtyRegionSurfaceSmallDamageWithCoverageFilter, TestSize.Level1)
+{
+#ifndef ROSEN_CROSS_PLATFORM
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(DEFAULT_NODE_ID);
+    ASSERT_NE(surfaceNode->GetRSSurfaceHandler(), nullptr);
+    auto buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    ASSERT_EQ(buffer->Alloc(requestConfig), GSERROR_OK);
+    surfaceNode->GetRSSurfaceHandler()->buffer_.buffer = buffer;
+    surfaceNode->SetHasSurfaceBuffer(true);
+    surfaceNode->shouldPaint_ = true;
+
+    auto& properties = surfaceNode->GetMutableRenderProperties();
+    properties.SetBounds(Vector4f(10.f, 10.f, 100.f, 100.f));
+    ASSERT_NE(properties.GetBoundsGeometry(), nullptr);
+    properties.GetBoundsGeometry()->UpdateMatrix(nullptr, std::nullopt);
+    properties.clipToBounds_ = true;
+
+    auto blur = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
+    ASSERT_NE(blur, nullptr);
+    properties.SetCoverageNGFilter(blur);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+
+    RSDirtyRegionManager dirtyManager;
+    dirtyManager.SetSurfaceSize(1000, 1000);
+    const RectI clipRect(0, 0, 1000, 1000);
+
+    // Warm-up frame establishes oldRectFromRenderProperties_ for the stable node bounds.
+    surfaceNode->GetRSSurfaceHandler()->buffer_.damageRect = { 5, 5, 10, 10 };
+    surfaceNode->SetDirty();
+    surfaceNode->UpdateDirtyRegion(dirtyManager, false, clipRect);
+    EXPECT_EQ(surfaceNode->oldRectFromRenderProperties_, RectI(10, 10, 100, 100));
+
+    // Frame 1 (stable bounds, non-stretch BLUR): oldDirty_ narrows to the mapped damage rect.
+    dirtyManager.Clear();
+    surfaceNode->GetRSSurfaceHandler()->buffer_.damageRect = { 5, 5, 10, 10 };
+    surfaceNode->SetDirty();
+    surfaceNode->UpdateDirtyRegion(dirtyManager, false, clipRect);
+    EXPECT_EQ(surfaceNode->GetOldDirty(), RectI(15, 15, 10, 10));
+
+    // Frame 2 (stable bounds, non-stretch BLUR): consecutive small damage stays narrowed in dirtyManager.
+    dirtyManager.Clear();
+    surfaceNode->GetRSSurfaceHandler()->buffer_.damageRect = { 20, 20, 10, 10 };
+    surfaceNode->SetDirty();
+    surfaceNode->UpdateDirtyRegion(dirtyManager, false, clipRect);
+    EXPECT_EQ(surfaceNode->GetOldDirty(), RectI(30, 30, 10, 10));
+    EXPECT_EQ(dirtyManager.GetCurrentFrameDirtyRegion(), RectI(15, 15, 25, 25));
+
+    // Chained coverage filter (PIXEL_STRETCH -> BLUR) must also keep narrowed buffer damage.
+    auto chained = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(chained, nullptr);
+    chained->Setter<PixelStretchLeftRenderTag>(5.f);
+    chained->nextEffect_ = blur;
+    properties.SetCoverageNGFilter(chained);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+    dirtyManager.Clear();
+    surfaceNode->GetRSSurfaceHandler()->buffer_.damageRect = { 25, 25, 10, 10 };
+    surfaceNode->SetDirty();
+    surfaceNode->UpdateDirtyRegion(dirtyManager, false, clipRect);
+    EXPECT_EQ(surfaceNode->GetOldDirty(), RectI(35, 35, 10, 10));
+    EXPECT_EQ(dirtyManager.GetCurrentFrameDirtyRegion(), RectI(30, 30, 15, 15));
+
+    // Positive control: solo valid pixel stretch still expands dirtyRect via GetPixelStretchDirtyRect().
+    chained->nextEffect_ = nullptr;
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+    dirtyManager.Clear();
+    surfaceNode->GetRSSurfaceHandler()->buffer_.damageRect = { 25, 25, 10, 10 };
+    surfaceNode->SetDirty();
+    surfaceNode->UpdateDirtyRegion(dirtyManager, false, clipRect);
+    EXPECT_EQ(surfaceNode->GetOldDirty(), RectI(5, 10, 106, 101));
+    EXPECT_EQ(dirtyManager.GetCurrentFrameDirtyRegion(), RectI(5, 10, 106, 101));
+#else
+    GTEST_SKIP() << "ROSEN_CROSS_PLATFORM enabled";
+#endif
 }
 
 /**

@@ -326,7 +326,7 @@ void RSHpaeManager::UpdateHpaeBlurNodeStatus(RSRenderNode& node,
     const auto &boundsRect = renderProperty.GetBoundsRect();
     Vector4f pixelStretch;
     int32_t tileMode = 0;
-    bool hasPixelStretch = RSNGRenderFilterHelper::GetPixelStretchParams(
+    bool hasPixelStretch = RSNGRenderFilterHelper::GetValidPixelStretchParams(
         renderProperty.GetCoverageNGFilter(), boundsRect.width_, boundsRect.height_, pixelStretch, tileMode);
     stagingHpaeStatus_.tileMode = tileMode;
     stagingHpaeStatus_.greyCoef = renderProperty.GetGreyCoef();

@@ -418,10 +418,9 @@ static void DumpPixelStretch(const RSProperties& properties,
     Vector4f size;
     int32_t tileMode = 0;
     // Every other coverage filter type leaves through here as well; only the pixel stretch one has dumpable numbers.
-    // GetPixelStretchParams dispatches by concrete type and rejects non-finite factors/results; zero results
-    // (including zeroed filters and percent filters without bounds) stay out of the dump.
-    if (!RSNGRenderFilterHelper::GetPixelStretchParams(coverageNGFilter, boundsRect.width_,
-        boundsRect.height_, size, tileMode) || size.IsZero()) {
+    // GetValidPixelStretchParams dispatches by type and rejects non-finite, near-zero, and mixed-sign results.
+    if (!RSNGRenderFilterHelper::GetValidPixelStretchParams(
+        coverageNGFilter, boundsRect.width_, boundsRect.height_, size, tileMode)) {
         return;
     }
     auto& pixelStretch = out["PixelStretch"];

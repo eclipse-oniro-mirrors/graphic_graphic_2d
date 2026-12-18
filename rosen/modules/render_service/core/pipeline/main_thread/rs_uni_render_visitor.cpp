@@ -3429,7 +3429,7 @@ void RSUniRenderVisitor::CheckMergeFilterDirtyWithPreDirty(const std::shared_ptr
             isIntersect |= filterNode->UpdateFilterCacheWithBelowDirty(
                 belowDirtyToConsider, RSDrawableSlot::COMPOSITING_FILTER);
         }
-        if (filterNode->GetRenderProperties().GetCoverageFilter()) {
+        if (filterNode->IsCoverageFilterValid()) {
             // coverage filter affected by below dirty
             isIntersect |= filterNode->UpdateFilterCacheWithBelowDirty(
                 belowDirtyToConsider, RSDrawableSlot::COVERAGE_FILTER);

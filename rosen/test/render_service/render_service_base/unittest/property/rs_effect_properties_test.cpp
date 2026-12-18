@@ -1442,7 +1442,7 @@ HWTEST_F(RSEffectPropertiesTest, PixelStretchDirtyRectBranches, TestSize.Level1)
 {
     RSEffectProperties properties;
     const RectI dirtyRect(10, 20, 100, 50);
-    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 100.f, 50.f), dirtyRect);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 100.f, 50.f), RectI());
 
     auto stretch = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
         RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
@@ -1455,11 +1455,11 @@ HWTEST_F(RSEffectPropertiesTest, PixelStretchDirtyRectBranches, TestSize.Level1)
     EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 100.f, 50.f), RectI(5, 14, 113, 65));
 
     stretch->nextEffect_ = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
-    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 100.f, 50.f), dirtyRect);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 100.f, 50.f), RectI());
 
     stretch->nextEffect_ = nullptr;
     stretch->Setter<PixelStretchRightRenderTag>(-5.f);
-    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 100.f, 50.f), dirtyRect);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 100.f, 50.f), RectI());
 
     auto pct = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(
         RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
@@ -1470,7 +1470,7 @@ HWTEST_F(RSEffectPropertiesTest, PixelStretchDirtyRectBranches, TestSize.Level1)
     pct->Setter<PixelStretchPercentBottomRenderTag>(0.2f);
     properties.SetCoverageNGFilter(pct);
     EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 100.f, 50.f), RectI(0, 10, 121, 71));
-    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 0.f, 0.f), dirtyRect);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 0.f, 0.f), RectI());
 }
 
 /**
@@ -1536,12 +1536,12 @@ HWTEST_F(RSEffectPropertiesTest, PercentAndAbsoluteEquivalentStretchMatchAtRealB
     properties.SetCoverageNGFilter(tinyAbsFilter);
     properties.GenerateCoverageFilter(width, height);
     EXPECT_EQ(properties.GetCoverageFilter(), nullptr);
-    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, width, height), dirtyRect);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, width, height), RectI());
 
     properties.SetCoverageNGFilter(pctFilter);
     properties.GenerateCoverageFilter(1.f, height);
     EXPECT_EQ(properties.GetCoverageFilter(), nullptr);
-    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 1.f, height), dirtyRect);
+    EXPECT_EQ(properties.GetPixelStretchDirtyRect(dirtyRect, 1.f, height), RectI());
 }
 } // namespace Rosen
 } // namespace OHOS

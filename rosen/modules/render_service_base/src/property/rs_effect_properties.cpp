@@ -1063,12 +1063,13 @@ std::shared_ptr<RSNGRenderFilterBase> RSEffectProperties::GetCoverageNGFilter() 
     return nullptr;
 }
 
-std::shared_ptr<RSFilter> RSEffectProperties::GetCoverageFilter() const
+const std::shared_ptr<RSFilter>& RSEffectProperties::GetCoverageFilter() const
 {
+    static const std::shared_ptr<RSFilter> defaultValue = nullptr;
     if (filterEffect_ != nullptr) {
         return filterEffect_->coverageFilter_;
     }
-    return nullptr;
+    return defaultValue;
 }
 
 void RSEffectProperties::GenerateCoverageFilter(float boundsWidth, float boundsHeight)
@@ -1088,16 +1089,12 @@ RectI RSEffectProperties::GetPixelStretchDirtyRect(
     const RectI& dirtyRect, float boundsWidth, float boundsHeight) const
 {
     const auto& ngFilter = GetCoverageNGFilter();
-    if (ngFilter == nullptr || ngFilter->GetNext() != nullptr ||
-        !RSNGRenderFilterHelper::IsPixelStretchType(ngFilter->GetType()) ||
-        !RSNGRenderFilterHelper::IsPixelStretchValid(ngFilter, boundsWidth, boundsHeight)) {
-        return dirtyRect;
-    }
     Vector4f pixelStretch;
     int32_t tileMode = 0;
-    if (!RSNGRenderFilterHelper::GetPixelStretchParams(
-        ngFilter, boundsWidth, boundsHeight, pixelStretch, tileMode) || pixelStretch.IsZero()) {
-        return dirtyRect;
+    if (ngFilter == nullptr || ngFilter->GetNext() != nullptr ||
+        !RSNGRenderFilterHelper::GetValidPixelStretchParams(
+            ngFilter, boundsWidth, boundsHeight, pixelStretch, tileMode)) {
+        return RectI();
     }
     auto scaledBounds = RectF(dirtyRect.left_ - pixelStretch.x_, dirtyRect.top_ - pixelStretch.y_,
         dirtyRect.width_ + pixelStretch.x_ + pixelStretch.z_,

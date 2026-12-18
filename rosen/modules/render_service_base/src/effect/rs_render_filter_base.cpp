@@ -228,9 +228,8 @@ static RectF CalcPixelStretchDrawRect(const std::shared_ptr<RSNGRenderFilterBase
 {
     Vector4f pixelStretch;
     int32_t tileMode = 0;
-    if (!RSNGRenderFilterHelper::IsPixelStretchValid(filter, rect.GetWidth(), rect.GetHeight()) ||
-        !RSNGRenderFilterHelper::GetPixelStretchParams(
-            filter, rect.GetWidth(), rect.GetHeight(), pixelStretch, tileMode)) {
+    if (!RSNGRenderFilterHelper::GetValidPixelStretchParams(
+        filter, rect.GetWidth(), rect.GetHeight(), pixelStretch, tileMode)) {
         return rect;
     }
     constexpr float EPS = 1e-5f;
@@ -457,7 +456,7 @@ RectF RSNGRenderFilterHelper::CalcRect(const std::shared_ptr<RSNGRenderFilterBas
     }
 }
 
-bool RSNGRenderFilterHelper::GetPixelStretchParams(const std::shared_ptr<RSNGRenderFilterBase>& filter,
+bool RSNGRenderFilterHelper::GetValidPixelStretchParams(const std::shared_ptr<RSNGRenderFilterBase>& filter,
     float width, float height, Vector4f& size, int32_t& tileMode)
 {
     if (!filter || !IsPixelStretchType(filter->GetType())) {
@@ -487,6 +486,16 @@ bool RSNGRenderFilterHelper::GetPixelStretchParams(const std::shared_ptr<RSNGRen
         !std::isfinite(converted.z_) || !std::isfinite(converted.w_)) {
         return false;
     }
+    const auto [left, top, right, bottom] = std::tuple {converted.x_, converted.y_, converted.z_, converted.w_};
+    constexpr float EPS = 1e-5f;
+    if (std::abs(left) < EPS && std::abs(top) < EPS && std::abs(right) < EPS && std::abs(bottom) < EPS) {
+        return false;
+    }
+    bool hasPositive = left >= EPS || top >= EPS || right >= EPS || bottom >= EPS;
+    bool hasNegative = left <= -EPS || top <= -EPS || right <= -EPS || bottom <= -EPS;
+    if (hasPositive && hasNegative) {
+        return false;
+    }
     size = converted;
     tileMode = mode;
     return true;
@@ -496,18 +505,8 @@ bool RSNGRenderFilterHelper::IsPixelStretchValid(
     const std::shared_ptr<RSNGRenderFilterBase>& filter, float width, float height)
 {
     Vector4f bands;
-    int32_t tileMode;
-    if (!RSNGRenderFilterHelper::GetPixelStretchParams(filter, width, height, bands, tileMode)) {
-        return false;
-    }
-    const auto [left, top, right, bottom] = std::tuple {bands.x_, bands.y_, bands.z_, bands.w_};
-    constexpr float EPS = 1e-5f;
-    if (std::abs(left) < EPS && std::abs(top) < EPS && std::abs(right) < EPS && std::abs(bottom) < EPS) {
-        return false;
-    }
-    bool hasPositive = left >= EPS || top >= EPS || right >= EPS || bottom >= EPS;
-    bool hasNegative = left <= -EPS || top <= -EPS || right <= -EPS || bottom <= -EPS;
-    return !(hasPositive && hasNegative);
+    int32_t tileMode = 0;
+    return GetValidPixelStretchParams(filter, width, height, bands, tileMode);
 }
 
 bool RSNGRenderFilterHelper::IsCoverageFilterValid(

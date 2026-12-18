@@ -527,12 +527,6 @@ public:
     void SetCompositingNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
     std::shared_ptr<RSNGRenderFilterBase> GetCompositingNGFilter() const;
 
-    // coverage filter
-    void SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
-    std::shared_ptr<RSNGRenderFilterBase> GetCoverageNGFilter() const;
-    std::shared_ptr<RSFilter> GetCoverageFilter() const;
-    RectI GetPixelStretchDirtyRect() const;
-
     const std::shared_ptr<RSFilter>& GetCompositingFilter() const
     {
         return GetEffectProperties().GetCompositingFilter();
@@ -559,6 +553,15 @@ public:
     void SetLinearGradientBlurPara(const std::shared_ptr<RSLinearGradientBlurPara>& para);
     const std::shared_ptr<RSLinearGradientBlurPara>& GetLinearGradientBlurPara() const;
     void IfLinearGradientBlurInvalid();
+
+    // coverage filter
+    void SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
+    std::shared_ptr<RSNGRenderFilterBase> GetCoverageNGFilter() const;
+    const std::shared_ptr<RSFilter>& GetCoverageFilter() const
+    {
+        return GetEffectProperties().GetCoverageFilter();
+    }
+    RectI GetPixelStretchDirtyRect() const;
 
     // foreground filter
     void SetForegroundNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);

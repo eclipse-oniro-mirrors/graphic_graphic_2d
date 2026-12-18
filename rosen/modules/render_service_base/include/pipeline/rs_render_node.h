@@ -1404,6 +1404,8 @@ private:
     WeakPtr parent_;
     // including enlarged draw region
     RectF selfDrawRect_;
+    // keep the last solo pixel stretch rect for geometry-only updates
+    RectI localPixelStretchRect_;
     // map parentMatrix
     RectI absDrawRect_;
     RectI oldAbsDrawRect_;

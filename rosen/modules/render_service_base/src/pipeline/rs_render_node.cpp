@@ -924,12 +924,15 @@ bool RSRenderNode::CanFuzePixelStretch()
 
 bool RSRenderNode::IsCoverageFilterValid() const
 {
-    const auto drawablePtr =
+    if (!GetRenderProperties().GetCoverageFilter()) {
+        return false;
+    }
+    const auto& drawablePtr =
         findMapValueRef(GetDrawableVec(__func__), static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER));
     if (!drawablePtr) {
         return false;
     }
-    auto coverageDrawable = std::static_pointer_cast<const DrawableV2::RSCoverageFilterDrawable>(drawablePtr);
+    const auto* coverageDrawable = static_cast<const DrawableV2::RSCoverageFilterDrawable*>(drawablePtr.get());
     return !coverageDrawable->IsFusedSkip();
 }
 
@@ -2028,16 +2031,11 @@ void RSRenderNode::CollectAndUpdateLocalOutlineRect()
 
 void RSRenderNode::CollectAndUpdateLocalPixelStretchRect()
 {
-    // update pixelStretch if pixelStretch changes
-    RectI localPixelStretchRect;
     if (dirtySlots_.find(RSDrawableSlot::COVERAGE_FILTER) != dirtySlots_.end()) {
-        const auto& coverageNGFilter = GetRenderProperties().GetCoverageNGFilter();
-        if (coverageNGFilter != nullptr && coverageNGFilter->GetNext() == nullptr &&
-            RSNGRenderFilterHelper::IsPixelStretchType(coverageNGFilter->GetType())) {
-            RSPropertiesPainter::GetPixelStretchDirtyRect(localPixelStretchRect, GetRenderProperties(), false);
-        }
+        RSPropertiesPainter::GetPixelStretchDirtyRect(
+            localPixelStretchRect_, GetRenderProperties(), false);
     }
-    selfDrawRect_ = selfDrawRect_.JoinRect(localPixelStretchRect.ConvertTo<float>());
+    selfDrawRect_ = selfDrawRect_.JoinRect(localPixelStretchRect_.ConvertTo<float>());
 }
 
 void RSRenderNode::CollectAndUpdateLocalForegroundEffectRect()
@@ -2460,13 +2458,11 @@ void RSRenderNode::UpdateDirtyRegion(
         }
 
         // Add node's pixelStretch region to dirtyRect
-        const auto& coverageNGFilter = properties.GetCoverageNGFilter();
-        if (coverageNGFilter != nullptr && coverageNGFilter->GetNext() == nullptr &&
-            RSNGRenderFilterHelper::IsPixelStretchType(coverageNGFilter->GetType()) &&
-            RSNGRenderFilterHelper::IsPixelStretchValid(
-                coverageNGFilter, properties.GetBoundsWidth(), properties.GetBoundsHeight())) {
+        if (properties.GetCoverageFilter()) {
             auto stretchDirtyRect = properties.GetPixelStretchDirtyRect();
-            dirtyRect = dirtyRect.JoinRect(stretchDirtyRect);
+            if (!stretchDirtyRect.IsEmpty()) {
+                dirtyRect = dirtyRect.JoinRect(stretchDirtyRect);
+            }
         }
 
         // Add node's foregroundEffect region to dirtyRect

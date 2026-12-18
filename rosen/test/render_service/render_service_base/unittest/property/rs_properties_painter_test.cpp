@@ -1642,7 +1642,7 @@ HWTEST_F(RSPropertiesPainterTest, GetPixelStretchDirtyRect001, TestSize.Level1)
 
 /**
  * @tc.name: GetPixelStretchDirtyRect002
- * @tc.desc: test GetPixelStretchDirtyRect skips non-stretch and zero-stretch coverage filters
+ * @tc.desc: test GetPixelStretchDirtyRect bails out without touching the output on invalid filters
  * @tc.type: FUNC
  */
 HWTEST_F(RSPropertiesPainterTest, GetPixelStretchDirtyRect002, TestSize.Level1)
@@ -1653,16 +1653,21 @@ HWTEST_F(RSPropertiesPainterTest, GetPixelStretchDirtyRect002, TestSize.Level1)
     properties.GetEffectProperties().GenerateCoverageFilter();
     ASSERT_NE(properties.GetCoverageFilter(), nullptr);
 
-    RectI dirtyRect;
+    // Sentinel: every bail-out below must leave the output rect untouched.
+    RectI dirtyRect(1, 2, 3, 4);
     RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyRect, properties, false);
-    EXPECT_TRUE(dirtyRect.IsEmpty());
+    EXPECT_EQ(dirtyRect, RectI(1, 2, 3, 4));
 
+    // An all-zero stretch is rejected while generating the filter, so the wrapper filter is cleared.
     auto zeroStretch = RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH);
     properties.SetCoverageNGFilter(zeroStretch);
     properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_EQ(properties.GetCoverageFilter(), nullptr);
     RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyRect, properties, false);
-    EXPECT_TRUE(dirtyRect.IsEmpty());
+    EXPECT_EQ(dirtyRect, RectI(1, 2, 3, 4));
 
+    // Zero-sized bounds convert the percent band to all zeros, rejected by the EPS check. The wrapper filter
+    // only survives here because GenerateCoverageFilter() defaults to 1x1 bounds.
     properties.SetBounds(Vector4f(0.0f, 0.0f, 0.0f, 0.0f));
     auto percentFilter = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(
         RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
@@ -1675,12 +1680,12 @@ HWTEST_F(RSPropertiesPainterTest, GetPixelStretchDirtyRect002, TestSize.Level1)
     properties.GetEffectProperties().GenerateCoverageFilter();
     ASSERT_NE(properties.GetCoverageFilter(), nullptr);
     RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyRect, properties, false);
-    EXPECT_TRUE(dirtyRect.IsEmpty());
+    EXPECT_EQ(dirtyRect, RectI(1, 2, 3, 4));
 }
 
 /**
  * @tc.name: GetPixelStretchDirtyRect003
- * @tc.desc: test GetPixelStretchDirtyRect calculates dirty rect for absolute and percent stretch
+ * @tc.desc: test GetPixelStretchDirtyRect calculates the local dirty rect for pixel and percent stretch
  * @tc.type: FUNC
  */
 HWTEST_F(RSPropertiesPainterTest, GetPixelStretchDirtyRect003, TestSize.Level1)

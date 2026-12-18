@@ -523,14 +523,14 @@ bool RSEffectDrawableUtils::RSFilterSetPixelStretch(
     // boundsRect must be taken before the params conversion; the ctor below needs its width/height.
     const auto& boundsRect = property.GetBoundsRect();
     const auto coverageNGFilter = property.GetCoverageNGFilter();
-    if (!coverageNGFilter || coverageNGFilter->GetNext() != nullptr ||
-        !RSNGRenderFilterHelper::IsPixelStretchType(coverageNGFilter->GetType())) {
+    if (!coverageNGFilter || coverageNGFilter->GetNext() != nullptr) {
         return false;
     }
     Vector4f pixelStretch;
     int32_t tileMode = 0;
-    if (!RSNGRenderFilterHelper::GetPixelStretchParams(coverageNGFilter,
-        boundsRect.width_, boundsRect.height_, pixelStretch, tileMode) || pixelStretch.IsZero()) {
+    // GetValidPixelStretchParams rejects non-pixelStretch coverage filters and invalid/near-zero results.
+    if (!RSNGRenderFilterHelper::GetValidPixelStretchParams(coverageNGFilter,
+        boundsRect.width_, boundsRect.height_, pixelStretch, tileMode)) {
         return false;
     }
 
@@ -551,7 +551,7 @@ bool RSEffectDrawableUtils::RSFilterSetPixelStretch(
 
 void RSEffectDrawableUtils::RSFilterRemovePixelStretch(const std::shared_ptr<RSFilter>& filter)
 {
-    if (!filter) {
+    if (!filter || !filter->IsDrawingFilter()) {
         return;
     }
     auto drawingFilter = std::static_pointer_cast<RSDrawingFilter>(filter);
@@ -567,18 +567,8 @@ void RSEffectDrawableUtils::RSFilterRemovePixelStretch(const std::shared_ptr<RSF
 }
 
 bool RSEffectDrawableUtils::CalcPixelStretchRects(Drawing::Canvas& canvas, const Drawing::Rect& nodeBounds,
-    const std::shared_ptr<RSFilter>& filter, Drawing::RectI& snapshotRect, Drawing::RectI& drawRect)
+    const Vector4f& pixelStretch, Drawing::RectI& snapshotRect, Drawing::RectI& drawRect)
 {
-    const auto ngFilter = (filter != nullptr && filter->IsDrawingFilter())
-        ? std::static_pointer_cast<RSDrawingFilter>(filter)->GetNGRenderFilter()
-        : nullptr;
-    Vector4f pixelStretch;
-    int32_t tileMode = 0;
-    if (!RSNGRenderFilterHelper::GetPixelStretchParams(
-        ngFilter, nodeBounds.GetWidth(), nodeBounds.GetHeight(), pixelStretch, tileMode)) {
-        return false;
-    }
-
     /*  Calculates the relative coordinates of the clipbounds
         with respect to the origin of the current canvas coordinates */
     Drawing::Matrix worldToLocalMat;
@@ -607,7 +597,7 @@ bool RSEffectDrawableUtils::CalcPixelStretchRects(Drawing::Canvas& canvas, const
         return false;
     }
 
-    /* transMat.getSkewY() is the sin of the rotation angle(sin0 = 0,sin90 =1 sin180 = 0,sin270 = -1),
+    /* transMat.getSkewY() is the sin of the rotation angle(sin0 = 0,sin90 = 1 sin180 = 0,sin270 = -1),
         if transMat.getSkewY() is not 0 or -1 or 1,the rotation angle is not a multiple of 90,not Stretch*/
     auto skewY = canvas.GetTotalMatrix().Get(Drawing::Matrix::SKEW_Y);
     if (!ROSEN_EQ(skewY, 0.f) && !ROSEN_EQ(skewY, 1.f) && !ROSEN_EQ(skewY, -1.f)) {
@@ -634,16 +624,18 @@ bool RSEffectDrawableUtils::ApplyCoverageFilterRects(Drawing::Canvas* canvas, co
         return false;
     }
     const auto ngFilter = std::static_pointer_cast<RSDrawingFilter>(filter)->GetNGRenderFilter();
-    if (ngFilter == nullptr || ngFilter->GetNext() != nullptr ||
-        !RSNGRenderFilterHelper::IsPixelStretchType(ngFilter->GetType())) {
+    if (ngFilter == nullptr || ngFilter->GetNext() != nullptr) {
         return false;
     }
     const float width = rect != nullptr ? rect->GetWidth() : 1.f;
     const float height = rect != nullptr ? rect->GetHeight() : 1.f;
+    Vector4f pixelStretch;
+    int32_t tileMode = 0;
     // refactor if more coverage filters are added
-    if (RSNGRenderFilterHelper::IsPixelStretchValid(ngFilter, width, height)) {
+    // GetValidPixelStretchParams rejects non-pixelStretch coverage filters as well.
+    if (RSNGRenderFilterHelper::GetValidPixelStretchParams(ngFilter, width, height, pixelStretch, tileMode)) {
         if (canvas == nullptr || rect == nullptr ||
-            !CalcPixelStretchRects(*canvas, *rect, filter, snapshotRect, drawRect)) {
+            !CalcPixelStretchRects(*canvas, *rect, pixelStretch, snapshotRect, drawRect)) {
             snapshotRect = Drawing::RectI();
             drawRect = Drawing::RectI();
         }
