@@ -1055,8 +1055,7 @@ std::shared_ptr<RSNGRenderShapeBase> RSPropertyDrawableUtils::GetResolvedSDFShap
         return sdfShape;
     }
     auto distortOpShape = std::static_pointer_cast<RSNGRenderSDFDistortOpShape>(sdfShape);
-    auto innerShape = distortOpShape->Getter<SDFDistortOpShapeShapeRenderTag>()->Get();
-    return innerShape ? innerShape : sdfShape;
+    return distortOpShape->Getter<SDFDistortOpShapeShapeRenderTag>()->Get();
 }
 } // namespace Rosen
 } // namespace OHOS
