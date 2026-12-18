@@ -253,7 +253,7 @@ private:
     Color ambientColor_;
     Color spotColor_;
     ShadowFlags flag_;
-    bool isLimitElevation_;
+    bool isLimitElevation_ = false;
     std::shared_ptr<Path> path_;
 };
 
@@ -707,7 +707,7 @@ private:
     RectI center_;
     Rect dst_;
     FilterMode filter_;
-    bool hasBrush_;
+    bool hasBrush_ = false;
     Brush brush_;
     std::shared_ptr<Image> image_;
 };
@@ -785,7 +785,7 @@ private:
     std::vector<ColorQuad> colors_;
     BlendMode mode_;
     SamplingOptions samplingOptions_;
-    bool hasCullRect_;
+    bool hasCullRect_ = false;
     Rect cullRect_;
     std::shared_ptr<Image> atlas_;
 };
@@ -1393,7 +1393,7 @@ public:
     void Playback(Canvas* canvas, const Rect* rect) override;
     void Dump(std::string& out) const override;
 private:
-    uint32_t saveLayerFlags_;
+    uint32_t saveLayerFlags_ = 0;
     Rect rect_;
     bool hasBrush_ = false;
     Brush brush_;
