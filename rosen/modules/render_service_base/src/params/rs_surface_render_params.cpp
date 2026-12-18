@@ -695,6 +695,7 @@ void RSSurfaceRenderParams::OnSync(const std::unique_ptr<RSRenderParams>& target
     targetSurfaceParams->uifirstParams_.cacheType = uifirstParams_.cacheType;
     targetSurfaceParams->uifirstParams_.parentEnabled = uifirstParams_.parentEnabled;
     targetSurfaceParams->uifirstParams_.startingWindowId = uifirstParams_.startingWindowId;
+    targetSurfaceParams->uifirstParams_.uifirstContentReady = uifirstParams_.uifirstContentReady;
     targetSurfaceParams->uifirstParams_.childrenDirtyRect = uifirstParams_.childrenDirtyRect;
     targetSurfaceParams->isOccludedByFilterCache_ = isOccludedByFilterCache_;
     targetSurfaceParams->leashPersistentId_ = leashPersistentId_;

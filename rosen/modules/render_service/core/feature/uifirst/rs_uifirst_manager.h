@@ -347,6 +347,7 @@ private:
 
     bool IsContentAppWindow(const std::shared_ptr<RSSurfaceRenderNode>& surfaceNode) const;
     void CheckAndBlockFirstFrameCallback(RSSurfaceRenderNode& surfaceNode) const;
+    void UpdateStartingWindowContentReady(RSSurfaceRenderNode& leashNode);
     void HandleAppWindowChildrenDirty(const std::shared_ptr<RSSurfaceRenderNode>& node);
     bool HandleUIFirstDirtyFrameControl(const std::shared_ptr<RSSurfaceRenderNode>& node);
     void PushPendingMissionCenterScene(SystemAnimatedScenes scene);

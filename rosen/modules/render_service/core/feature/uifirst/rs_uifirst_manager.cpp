@@ -457,6 +457,13 @@ void RSUifirstManager::NotifyUIStartingWindow(NodeId id, bool waitUifirstFrame,
                 RS_TRACE_NAME_FMT("NotifyUIStartingWindow child not drawn, id:%" PRIu64, surfaceChild->GetId());
                 continue;
             }
+            // the completed cache must be rendered when the content app window was ready to draw,
+            // otherwise the cache may still be transparent though the app window is on the tree
+            if (!subCache.GetCompletedCacheSurfaceUifirstContentReady()) {
+                RS_TRACE_NAME_FMT("NotifyUIStartingWindow cache not ready, keep waiting, id:%" PRIu64,
+                    surfaceChild->GetId());
+                continue;
+            }
         }
 
         surfaceChild->SetWaitUifirstFirstFrame(waitUifirstFrame);
@@ -2377,6 +2384,7 @@ void RSUifirstManager::UifirstStateChange(RSSurfaceRenderNode& node, MultiThread
             AddCardNodes(node.GetId(), currentFrameCacheType);
             node.SetSubThreadAssignable(true);
             node.SetNeedCacheSurface(false);
+            UpdateStartingWindowContentReady(node);
             IncreaseUifirstWindowCount(node);
         } else { // keep disable
             RS_OPTIONAL_TRACE_NAME_FMT("UIFirst_keep disable  %" PRIu64, node.GetId());
@@ -2389,6 +2397,7 @@ void RSUifirstManager::UifirstStateChange(RSSurfaceRenderNode& node, MultiThread
             RS_OPTIONAL_TRACE_NAME_FMT("UIFirst_keep enable  %" PRIu64, node.GetId());
             RS_LOGD("uifirst keep enable. %{public}s id:%{public}" PRIu64, node.GetName().c_str(), node.GetId());
             AddPendingPostNode(node.GetId(), surfaceNode, currentFrameCacheType);
+            UpdateStartingWindowContentReady(node);
             IncreaseUifirstWindowCount(node);
         } else { // switch: enable -> disable
             RS_TRACE_NAME_FMT("UIFirst_switch enable -> disable %" PRIu64, node.GetId());
@@ -2826,6 +2835,25 @@ void RSUifirstManager::CheckAndBlockFirstFrameCallback(RSSurfaceRenderNode& surf
             RS_TRACE_NAME_FMT("BlockFrameCallback id:%" PRIu64, surfaceChild->GetId());
             surfaceNode.SetUifirstHasContentAppWindow(true);
             surfaceChild->SetWaitUifirstFirstFrame(true);
+            return;
+        }
+    }
+}
+
+// Stamp whether the content AppWindow under this leash is ready to draw, so that the subthread cache
+// of the leash can carry the result and gate the first frame callback until a content cache is done.
+void RSUifirstManager::UpdateStartingWindowContentReady(RSSurfaceRenderNode& leashNode)
+{
+    if (leashNode.GetUifirstStartingWindowId() == INVALID_NODEID) {
+        return;
+    }
+    for (auto& child : *(leashNode.GetSortedChildren())) {
+        if (!child) {
+            continue;
+        }
+        auto surfaceChild = child->ReinterpretCastTo<RSSurfaceRenderNode>();
+        if (surfaceChild && IsContentAppWindow(surfaceChild)) {
+            leashNode.SetUifirstContentReady(surfaceChild->IsFirstFrameReadyToDraw());
             return;
         }
     }

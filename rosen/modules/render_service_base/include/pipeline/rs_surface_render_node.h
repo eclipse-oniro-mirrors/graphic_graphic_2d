@@ -895,6 +895,7 @@ public:
 
     void SetUifirstStartingWindowId(NodeId id); // only cache app window, first frame not wait
     NodeId GetUifirstStartingWindowId() const;
+    void SetUifirstContentReady(bool contentReady);
 
     void SetForceUIFirstChanged(bool forceUIFirstChanged);
     bool GetForceUIFirstChanged();
@@ -2012,6 +2013,8 @@ public:
     void ResetSurfaceNodeStates();
 
     bool IsUIBufferAvailable();
+
+    bool IsFirstFrameReadyToDraw();
 
     bool GetUIExtensionUnobscured() const
     {

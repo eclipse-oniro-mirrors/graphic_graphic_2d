@@ -663,6 +663,51 @@ HWTEST_F(RSSurfaceRenderParamsTest, SetUifirstStartingWindowId, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetUifirstContentReady001
+ * @tc.desc: Test SetUifirstContentReady with needSync behavior
+ * @tc.type: FUNC
+ * @tc.require: issue27213
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetUifirstContentReady001, TestSize.Level1)
+{
+    RSSurfaceRenderParams params(DEFAULT_NODEID);
+    EXPECT_FALSE(params.GetUifirstContentReady());
+
+    // value changed -> set and mark needSync
+    params.SetUifirstContentReady(true);
+    EXPECT_TRUE(params.GetUifirstContentReady());
+    EXPECT_TRUE(params.needSync_);
+
+    // same value -> early return, keep needSync untouched
+    params.needSync_ = false;
+    params.SetUifirstContentReady(true);
+    EXPECT_TRUE(params.GetUifirstContentReady());
+    EXPECT_FALSE(params.needSync_);
+
+    // value changed back -> set and mark needSync
+    params.SetUifirstContentReady(false);
+    EXPECT_FALSE(params.GetUifirstContentReady());
+    EXPECT_TRUE(params.needSync_);
+}
+
+/**
+ * @tc.name: SetUifirstContentReadyOnSync001
+ * @tc.desc: Test OnSync copies uifirstContentReady from staging to target
+ * @tc.type: FUNC
+ * @tc.require: issue27213
+ */
+HWTEST_F(RSSurfaceRenderParamsTest, SetUifirstContentReadyOnSync001, TestSize.Level1)
+{
+    RSSurfaceRenderParams source(DEFAULT_NODEID);
+    source.SetUifirstContentReady(true);
+    std::unique_ptr<RSRenderParams> target = std::make_unique<RSSurfaceRenderParams>(DEFAULT_NODEID);
+    ASSERT_NE(target, nullptr);
+    EXPECT_FALSE(static_cast<RSSurfaceRenderParams*>(target.get())->GetUifirstContentReady());
+    source.OnSync(target);
+    EXPECT_TRUE(static_cast<RSSurfaceRenderParams*>(target.get())->GetUifirstContentReady());
+}
+
+/**
  * @tc.name: SetIsParticipateInOcclusionTest
  * @tc.desc: Test SetIsParticipateInOcclusion and GetIsParticipateInOcclusion
  * @tc.type: FUNC
