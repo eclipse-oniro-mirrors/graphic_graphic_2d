@@ -1112,15 +1112,63 @@ bool RSProfiler::IsLoadSaveFirstScreenInProgress()
     return IsWriteEmulationMode() || IsReadEmulationMode();
 }
 
+static bool PushSelfDrawingPixelMap(uint64_t id, Media::PixelMap& pixelmap)
+{
+    const auto width = pixelmap.GetWidth();
+    const auto height = pixelmap.GetHeight();
+    const auto stride = pixelmap.GetRowStride();
+    const auto byteCount = pixelmap.GetByteCount();
+    const auto* pixels = pixelmap.GetPixels();
+
+    if (width <= 0 || height <= 0 || stride <= 0 || byteCount <= 0 || !pixels) {
+        return false;
+    }
+
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    if (!buffer) {
+        return false;
+    }
+
+    GraphicPixelFormat fmt = GRAPHIC_PIXEL_FMT_RGBA_8888;
+    if (pixelmap.GetPixelFormat() == Media::PixelFormat::BGRA_8888) {
+        fmt = GRAPHIC_PIXEL_FMT_BGRA_8888;
+    }
+
+    const BufferRequestConfig config = {
+        .width = width,
+        .height = height,
+        .strideAlignment = 0x8,
+        .format = fmt,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+    };
+
+    if (buffer->Alloc(config) != GSERROR_OK || !buffer->GetVirAddr()) {
+        return false;
+    }
+
+    auto* dst = static_cast<uint8_t*>(buffer->GetVirAddr());
+    const auto dstStride = buffer->GetStride();
+    const auto copyBytes = std::min<uint32_t>(stride, dstStride);
+    for (int32_t y = 0; y < height; ++y) {
+        if (memcpy_s(dst + y * dstStride, dstStride, pixels + y * stride, copyBytes) != EOK) {
+            return false;
+        }
+    }
+
+    return PixelMapStorage::Push(id, *buffer);
+}
+
 void RSProfiler::MarshalSelfDrawingNodes()
 {
     class SurfaceCaptureCallback final : public RSISurfaceCaptureCallback {
         void OnSurfaceCapture(NodeId id, const RSSurfaceCaptureConfig& captureConfig, Media::PixelMap* pixelmap,
             CaptureError captureErrorCode, Media::PixelMap* pixelmapHDR) override
         {
-            if (pixelmap) {
-                PixelMapStorage::Push(Utils::PatchSelfDrawingImageId(id), *pixelmap);
+            if (!pixelmap) {
+                return;
             }
+            PushSelfDrawingPixelMap(Utils::PatchSelfDrawingImageId(id), *pixelmap);
         }
 
         sptr<IRemoteObject> AsObject() override
@@ -1129,28 +1177,42 @@ void RSProfiler::MarshalSelfDrawingNodes()
         }
     };
 
-    if (!context_) {
+    if (!context_ || !renderPipeline_) {
         return;
     }
 
-    context_->GetNodeMap().TraverseSurfaceNodes([](const std::shared_ptr<RSSurfaceRenderNode>& node) {
-        if (!node || !node->IsSelfDrawingType() || node->GetAbsRect().IsEmpty()) {
+    const RSSurfaceCaptureConfig config {
+        .captureType = SurfaceCaptureType::UICAPTURE,
+        .isSync = true,
+        .isSoloNodeUiCapture = true,
+    };
+
+    const RSSurfaceCapturePermissions permissions {
+        .screenCapturePermission = true,
+        .isSystemCalling = true,
+        .selfCapture = true,
+    };
+
+    const RSSurfaceCaptureBlurParam blur;
+    const Drawing::Rect full;
+    RSRenderPipelineAgent pipelineAgent(renderPipeline_);
+
+    context_->GetNodeMap().TraverseSurfaceNodes([&](const std::shared_ptr<RSSurfaceRenderNode>& node) {
+        if (!node) {
             return;
         }
 
-        constexpr auto useCurrentWindow = false;
-        bool needSyncSurface = false;
-        RSSurfaceCaptureTaskParallel::CheckModifiers(node->GetId(), useCurrentWindow, &needSyncSurface);
+        const bool isSelfDrawing = node->IsSelfDrawingType();
+        const auto absRect = node->GetAbsRect();
+        const auto handler = node->GetRSSurfaceHandler();
+        const bool hasBuffer = (handler && handler->GetBuffer() != nullptr);
 
-        RSSurfaceCaptureParam param;
-        param.id = node->GetId();
-        param.isSystemCalling = false;
-        param.isSelfCapture = true;
-        param.config.useDma = true;
-        param.config.useCurWindow = useCurrentWindow;
-        param.config.isHdrCapture = false;
-        param.hasDirtyContentInSurfaceCapture = (needSyncSurface || node->IsDirty() || node->IsSubTreeDirty());
-        RSSurfaceCaptureTaskParallel::Capture(sptr<SurfaceCaptureCallback>::MakeSptr(), param);
+        if (!isSelfDrawing || absRect.IsEmpty()) {
+            return;
+        }
+
+        pipelineAgent.TakeSurfaceCapture(
+            node->GetId(), sptr<SurfaceCaptureCallback>::MakeSptr(), config, blur, full, permissions);
     });
 }
 
