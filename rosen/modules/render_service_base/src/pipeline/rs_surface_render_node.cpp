@@ -417,13 +417,28 @@ void RSSurfaceRenderNode::PrepareRenderAfterChildren(RSPaintFilterCanvas& canvas
     canvas.RestoreStatus(renderNodeSaveCount_);
 }
 
-ScreenId RSSurfaceRenderNode::GetScreenId() const
+void RSSurfaceRenderNode::FindScreenId()
 {
-    auto screenNode = std::static_pointer_cast<RSScreenRenderNode>(ancestorScreenNode_.lock());
-    if (!screenNode) {
-        return INVALID_SCREEN_ID;
+    // The results found across screen windows are inaccurate
+    if (screenId_ != INVALID_SCREEN_ID) {
+        return;
     }
-    return screenNode->GetScreenId();
+    auto nodeTemp = GetParent().lock();
+    while (nodeTemp != nullptr) {
+        if (nodeTemp->GetId() == 0) {
+            break;
+        }
+        if (nodeTemp->GetType() == RSRenderNodeType::SCREEN_NODE) {
+            auto displayNode = RSBaseRenderNode::ReinterpretCast<RSScreenRenderNode>(nodeTemp);
+            screenId_ = displayNode->GetScreenId();
+            auto surfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
+            if (surfaceParams != nullptr) {
+                surfaceParams->SetScreenId(screenId_);
+            }
+            break;
+        }
+        nodeTemp = nodeTemp->GetParent().lock();
+    }
 }
 
 void RSSurfaceRenderNode::CollectSurface(const std::shared_ptr<RSBaseRenderNode>& node,
@@ -549,6 +564,8 @@ void RSSurfaceRenderNode::OnTreeStateChanged()
                 context->MarkNeedPurge(ClearMemoryMoment::SCENEBOARD_SURFACE_NODE_HIDE, RSContext::PurgeType::STRONGLY);
             }
         }
+    } else if (GetSurfaceNodeType() == RSSurfaceNodeType::CURSOR_NODE) {
+        FindScreenId();
     }
 #endif
     if (IsAbilityComponent()) {
@@ -3043,6 +3060,7 @@ void RSSurfaceRenderNode::SetIsOnTheTree(bool onTree, NodeId instanceRootNodeId,
     NodeId uifirstRootNodeId, NodeId screenNodeId, NodeId logicalDisplayNodeId)
 {
     if (!onTree) {
+        screenId_ = INVALID_SCREEN_ID;
         if (occlusionParams_ != nullptr) {
             occlusionParams_->SetOcclusionHandler(nullptr);
         }
