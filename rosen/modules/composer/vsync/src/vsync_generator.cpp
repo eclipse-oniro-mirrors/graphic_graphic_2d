@@ -606,6 +606,7 @@ bool VSyncGenerator::UpdateChangeDataLocked(int64_t now, int64_t referenceTime, 
         referenceTime_ = nextVSyncTime;
         modelChanged = true;
         expectTimeFlag_ = true;
+        needChangeRateQuickly_ = false;
     } else {
         if ((changingGeneratorRefreshRate_ == PROMOTE_REFRESHRATE) && (currRefreshRate_ == NORMAL_REFRESHRATE)
             && needChangeRateQuickly_) {
