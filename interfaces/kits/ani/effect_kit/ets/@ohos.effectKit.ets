@@ -65,7 +65,7 @@ namespace effectKit {
    * @syscap SystemCapability.Multimedia.Image.Core
    * @systemapi
    * @stagemodelonly
-   * @since 26.1.0
+   * @since 26.1.0 dynamic&static
    */
   export interface Point {
     x?: double;
@@ -79,7 +79,7 @@ namespace effectKit {
    * @syscap SystemCapability.Multimedia.Image.Core
    * @systemapi
    * @stagemodelonly
-   * @since 26.1.0
+   * @since 26.1.0 dynamic&static
    */
   export interface EmbossParam {
     refractionRate: double;
@@ -101,7 +101,7 @@ namespace effectKit {
    * @syscap SystemCapability.Multimedia.Image.Core
    * @systemapi
    * @stagemodelonly
-   * @since 26.1.0
+   * @since 26.1.0 dynamic&static
    */
   export interface IridescenceParam {
     frequency: double;
@@ -326,7 +326,7 @@ namespace effectKit {
      * @syscap SystemCapability.Multimedia.Image.Core
      * @systemapi
      * @stagemodelonly
-     * @since 26.1.0
+     * @since 26.1.0 dynamic&static
      */
     emboss(outlineWidth: double, embossParam: EmbossParam): Filter;
 
@@ -342,7 +342,7 @@ namespace effectKit {
      * @syscap SystemCapability.Multimedia.Image.Core
      * @systemapi
      * @stagemodelonly
-     * @since 26.1.0
+     * @since 26.1.0 dynamic&static
      */
     iridescence(iridescenceParam: IridescenceParam, outlineWidth?: double, shadowOptions?: ShadowOptions): Filter;
 
