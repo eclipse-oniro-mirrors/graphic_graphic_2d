@@ -19,6 +19,8 @@
 
 #include "utils/log.h"
 
+#include "effect_utils.h"
+
 namespace OHOS {
 namespace Rosen {
 namespace {

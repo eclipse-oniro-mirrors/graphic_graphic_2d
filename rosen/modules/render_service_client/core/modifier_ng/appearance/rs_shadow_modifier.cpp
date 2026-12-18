@@ -13,9 +13,6 @@
  * limitations under the License.
  */
 
-#include <algorithm>
-#include <cmath>
-
 #include "modifier_ng/appearance/rs_shadow_modifier.h"
 #include "render/rs_shadow.h"
 
@@ -57,9 +54,8 @@ float RSShadowModifier::GetShadowOffsetY() const
 void RSShadowModifier::SetShadowAlpha(float alpha)
 {
     auto color = GetShadowColor();
-    // Saving alpha value on the client side and ensure it is between 0 and 1; std::clamp passes NaN
-    // through (both comparisons fail), so map non-finite input to the transparent default 0.0
-    shadowAlpha_ = std::isfinite(alpha) ? std::clamp(alpha, 0.0f, 1.0f) : 0.0f;
+    // Saving alpha value on the client side and ensure it is between 0 and 1
+    shadowAlpha_ = std::clamp(alpha, 0.0f, 1.0f);
     color.SetAlpha(shadowAlpha_ * UINT8_MAX);
     Setter(RSPropertyType::SHADOW_COLOR, color);
 }

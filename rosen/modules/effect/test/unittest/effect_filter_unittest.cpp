@@ -17,10 +17,12 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <unistd.h>
 
 #include "effect_filter.h"
 #include "effect_image_chain.h"
+#include "filter/filter.h"
 #include "image/pixelmap_native.h"
 #include "platform/common/rs_system_properties.h"
 #include "surface_buffer.h"
@@ -1338,5 +1340,57 @@ HWTEST_F(EffectFilterUnittest, OH_Filter_ReleaseGpuContext003, TestSize.Level1)
     GTEST_SKIP() << "Skip: alive-chain rejection requires RS_ENABLE_GPU && !ROSEN_ARKUI_X";
 #endif
 }
+
+/**
+ * @tc.name: Filter_AddNextFilterLimit
+ * @tc.desc: Ensure Filter::AddNextFilter does not exceed the internal MAX_FILTER_COUNT limit.
+ * @tc.type: FUNC
+ */
+HWTEST_F(EffectFilterUnittest, Filter_AddNextFilterLimit, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "EffectFilterUnittest Filter_AddNextFilterLimit start";
+
+    // Filter::MAX_FILTER_COUNT is 1000 in the anonymous namespace of filter.cpp and is not
+    // visible to tests; the value is mirrored here to exercise the same cap
+    constexpr size_t FILTER_MAX_COUNT = 1000;
+    auto filter = std::make_shared<Filter>();
+    for (size_t i = 0; i < FILTER_MAX_COUNT; i++) {
+        filter->AddNextFilter(EffectImageFilter::Blur(0.5f), "blur");
+    }
+    ASSERT_TRUE(filter->effectFilters_.size() == FILTER_MAX_COUNT);
+    ASSERT_TRUE(filter->filterTypeNames_.size() == 1);
+
+    // the 1001st filter is rejected and the chain stays capped
+    filter->AddNextFilter(EffectImageFilter::Blur(0.5f), "blur");
+    ASSERT_TRUE(filter->effectFilters_.size() == FILTER_MAX_COUNT);
+
+    GTEST_LOG_(INFO) << "EffectFilterUnittest Filter_AddNextFilterLimit end";
+}
+
+/**
+ * @tc.name: Filter_NonFiniteParams
+ * @tc.desc: Filter wrapper methods reject non-finite inputs and leave the filter chain empty.
+ * @tc.type: FUNC
+ */
+HWTEST_F(EffectFilterUnittest, Filter_NonFiniteParams, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "EffectFilterUnittest Filter_NonFiniteParams start";
+
+    const float nanValue = std::numeric_limits<float>::quiet_NaN();
+    const float infValue = std::numeric_limits<float>::infinity();
+    auto filter = std::make_shared<Filter>();
+
+    EXPECT_FALSE(filter->Blur(nanValue));
+    EXPECT_FALSE(filter->Blur(infValue));
+    EXPECT_FALSE(filter->Blur(0.5f, nanValue)); // 0.5f is a valid radius, the angle is not finite
+    EXPECT_FALSE(filter->Scale(nanValue, 1.0f, Drawing::FilterMode::LINEAR, Drawing::MipmapMode::LINEAR));
+    EXPECT_FALSE(filter->Scale(1.0f, infValue, Drawing::FilterMode::LINEAR, Drawing::MipmapMode::LINEAR));
+    EXPECT_FALSE(filter->GammaCorrection(nanValue));
+    EXPECT_FALSE(filter->GammaCorrection(infValue));
+    EXPECT_TRUE(filter->effectFilters_.empty());
+
+    GTEST_LOG_(INFO) << "EffectFilterUnittest Filter_NonFiniteParams end";
+}
+
 } // namespace Rosen
 } // namespace OHOS
