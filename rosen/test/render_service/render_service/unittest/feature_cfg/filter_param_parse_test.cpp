@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 
+#include "feature/filter_cache_manager/rs_filter_cache_memory_controller.h"
 #include "filter_param.h"
 #include "filter_param_parse.h"
 
@@ -33,7 +34,32 @@ public:
 void FilterParamParseTest::SetUpTestCase() {}
 void FilterParamParseTest::TearDownTestCase() {}
 void FilterParamParseTest::SetUp() {}
-void FilterParamParseTest::TearDown() {}
+void FilterParamParseTest::TearDown()
+{
+    // XML parsing writes FilterParam and FilterCCMInit dispatches to the controller singleton,
+    // both are process-global state and must be restored for the following test cases.
+    FilterParam::SetFilterCacheSizeThresold(0);
+    RSFilterCacheMemoryController::SetFilterCacheSizeThresholdByCCM(0);
+    auto& controller = RSFilterCacheMemoryController::Instance();
+    controller.cacheMem_ = 0;
+    controller.cacheCount_ = 0;
+    controller.SetScreenRectInfo(Drawing::RectI(0, 0, 0, 0));
+}
+
+namespace {
+int32_t ParseFilterCacheNode(FilterParamParse& paramParse, const std::string& value)
+{
+    FeatureParamMapType featureParam;
+    xmlNode child = {};
+    child.type = xmlElementType::XML_ELEMENT_NODE;
+    child.name = reinterpret_cast<const xmlChar*>("FeatureSingleParam");
+    xmlSetProp(&child, (const xmlChar*)("name"), (const xmlChar*)("FilterCacheSizeThreshold"));
+    xmlSetProp(&child, (const xmlChar*)("value"), (const xmlChar*)(value.c_str()));
+    xmlNode parent = {};
+    parent.xmlChildrenNode = &child;
+    return paramParse.ParseFeatureParam(featureParam, parent);
+}
+} // namespace
 
 /**
  * @tc.name: ParseFilterCacheInternalTest001
@@ -86,5 +112,53 @@ HWTEST_F(FilterParamParseTest, ParseFilterCacheInternalTest001, TestSize.Level1)
     EXPECT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
     // Only branch 1 sets the threshold, the other three branches keep it unchanged
     EXPECT_EQ(FilterParam::GetFilterCacheSizeThresold(), 12345);
+}
+
+/**
+ * @tc.name: ParseFilterCacheInternalTest002
+ * @tc.desc: Verify boundary FilterCacheSizeThreshold values do not interrupt parsing: a lone '-'
+ *           and an out-of-int-range number pass IsNumber but fail the stream extraction, keeping
+ *           the previous threshold; a partially numeric value is rejected by IsNumber
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(FilterParamParseTest, ParseFilterCacheInternalTest002, TestSize.Level1)
+{
+    FilterParamParse paramParse;
+    FilterParam::SetFilterCacheSizeThresold(12345);
+
+    // A lone '-' and 14-digit values pass IsNumber but fail istringstream extraction instead of
+    // aborting like stoi did; parsing succeeds and keeps the previous threshold.
+    EXPECT_EQ(ParseFilterCacheNode(paramParse, "-"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(FilterParam::GetFilterCacheSizeThresold(), 12345);
+    EXPECT_EQ(ParseFilterCacheNode(paramParse, "99999999999999"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(FilterParam::GetFilterCacheSizeThresold(), 12345);
+    EXPECT_EQ(ParseFilterCacheNode(paramParse, "123abc"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(FilterParam::GetFilterCacheSizeThresold(), 12345);
+}
+
+/**
+ * @tc.name: FilterCCMInitDispatchTest001
+ * @tc.desc: Verify the parsed FilterCacheSizeThreshold is dispatched to the memory controller
+ *           through FilterCCMInit and limits the accumulated cache area at and below threshold
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(FilterParamParseTest, FilterCCMInitDispatchTest001, TestSize.Level1)
+{
+    FilterParamParse paramParse;
+    EXPECT_EQ(ParseFilterCacheNode(paramParse, "12345"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(FilterParam::GetFilterCacheSizeThresold(), 12345);
+
+    auto& controller = RSFilterCacheMemoryController::Instance();
+    // The screen based fallback (1920 * 1080 * 4.5) is far above 12345, so the exceed cases below
+    // can only pass when the CCM dispatch actually took effect.
+    controller.SetScreenRectInfo(Drawing::RectI(0, 0, 1920, 1080));
+    controller.cacheMem_ = 0;
+    controller.cacheCount_ = 0;
+    controller.ReplaceFilterCacheMem(0, 12345);
+    EXPECT_TRUE(controller.IsFilterCacheMemExceedThreshold());
+    controller.ReplaceFilterCacheMem(12345, 1234);
+    EXPECT_FALSE(controller.IsFilterCacheMemExceedThreshold());
 }
 } // namespace OHOS::Rosen

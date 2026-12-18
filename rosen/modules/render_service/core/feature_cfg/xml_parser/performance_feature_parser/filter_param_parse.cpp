@@ -15,6 +15,8 @@
 
 #include "filter_param_parse.h"
 
+#include <sstream>
+
 #include "filter_param.h"
 #include "ge_mesa_blur_shader_filter.h"
 #include "ge_render.h"
@@ -89,10 +91,16 @@ int32_t FilterParamParse::ParseFilterCacheInternal(xmlNode &node)
             FilterParam::SetSimplifiedMesaMode(num);
             RS_LOGI("FilterParamParse parse SetSimplifiedMesaMode %{public}d", FilterParam::GetSimplifiedMesaMode());
         } else if (name == XML_PARAM_FILTER_CACHE_SIZE_THRESHOLD && IsNumber(val)) {
-            int num = stoi(val);
-            FilterParam::SetFilterCacheSizeThresold(num);
-            RS_LOGI("FilterParamParse parse SetFilterCacheSizeThresold %{public}d",
-                FilterParam::GetFilterCacheSizeThresold());
+            int num;
+            std::istringstream iss(val);
+            if (iss >> num) {
+                FilterParam::SetFilterCacheSizeThresold(num);
+                RS_LOGI("FilterParamParse parse SetFilterCacheSizeThresold %{public}d",
+                    FilterParam::GetFilterCacheSizeThresold());
+            } else {
+                RS_LOGW("FilterParamParse invalid FilterCacheSizeThreshold value: %{public}s, keep previous",
+                    val.c_str());
+            }
         } else {
             RS_LOGD("FilterParamParse unknown feature name");
         }
