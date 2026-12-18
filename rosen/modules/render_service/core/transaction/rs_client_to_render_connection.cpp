@@ -354,12 +354,13 @@ ErrCode RSClientToRenderConnection::CommitTransaction(std::unique_ptr<RSTransact
         callingPid, isTokenTypeValid, isNonSystemAppCalling, transactionData);
 }
 
-ErrCode RSClientToRenderConnection::ExecuteSynchronousTask(const std::shared_ptr<RSSyncTask>& task)
+ErrCode RSClientToRenderConnection::ExecuteSynchronousTask(
+    const std::shared_ptr<RSSyncTask>& task, std::shared_ptr<Parcel> replyParcel)
 {
     if (renderPipelineAgent_ == nullptr) {
         return ERR_INVALID_VALUE;
     }
-    return renderPipelineAgent_->ExecuteSynchronousTask(task);
+    return renderPipelineAgent_->ExecuteSynchronousTask(task, replyParcel);
 }
 
 ErrCode RSClientToRenderConnection::CreateDisplayNode(const RSDisplayNodeConfig& displayNodeConfig, NodeId nodeId,

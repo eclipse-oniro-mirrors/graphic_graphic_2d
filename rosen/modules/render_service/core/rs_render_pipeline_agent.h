@@ -34,7 +34,8 @@ public:
 
     ErrCode CommitTransaction(pid_t callingPid, bool isTokenTypeValid, bool isNonSystemAppCalling,
         std::unique_ptr<RSTransactionData>& transactionData);
-    ErrCode ExecuteSynchronousTask(const std::shared_ptr<RSSyncTask>& task);
+    ErrCode ExecuteSynchronousTask(
+        const std::shared_ptr<RSSyncTask>& task, std::shared_ptr<Parcel> replyParcel);
 
     ErrCode CreateDisplayNode(const RSDisplayNodeConfig& displayNodeConfig, NodeId nodeId,
         bool& success, bool isSceneBoard = false);

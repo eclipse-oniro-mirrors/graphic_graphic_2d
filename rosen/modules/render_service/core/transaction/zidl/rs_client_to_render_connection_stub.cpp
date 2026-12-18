@@ -463,9 +463,12 @@ int RSClientToRenderConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_STATE;
                 break;
             }
-            ret = ExecuteSynchronousTask(task);
-            if (ret == ERR_OK && !task->Marshalling(reply)) {
-                ret = ERR_INVALID_STATE;
+            auto replyParcel = std::make_shared<MessageParcel>();
+            ret = ExecuteSynchronousTask(task, replyParcel);
+            if (ret == ERR_OK && replyParcel->GetDataSize() > 0) {
+                if (!reply.Append(*replyParcel)) {
+                    ret = ERR_INVALID_STATE;
+                }
             }
             break;
         }
