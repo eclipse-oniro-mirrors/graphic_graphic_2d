@@ -84,8 +84,8 @@ void RSRenderInterface::RebuildInactiveRootNodeIfNeeded(std::shared_ptr<RSSurfac
     }
     ROSEN_LOGD("%{public}s Found RootNode from SurfaceNode, rootNodeId=%{public}" PRIu64,
         __func__, rootNodeId);
-    if (rootNode->GetNodeState() == RSNodeState::INACTIVE) {
-        ROSEN_LOGI("%{public}s RootNode is INACTIVE, Rebuild from RootNode", __func__);
+    if (rootNode->GetNodeState() != RSNodeState::ACTIVE) {
+        ROSEN_LOGI("%{public}s RootNode is NOT ACTIVE, Rebuild from RootNode", __func__);
         rootNode->RebuildTree();
         uiContext->FlushCanvasDrawingNodeBuffers();
         captureConfig.isSync = true;
@@ -177,7 +177,7 @@ bool RSRenderInterface::TakeSurfaceCaptureForUIWithConfig(std::shared_ptr<RSNode
         ROSEN_LOGW("RSRenderInterface::TakeSurfaceCaptureForUIWithConfig callback == nullptr!");
         return false;
     }
-    if (node->GetNodeState() == RSNodeState::INACTIVE) {
+    if (node->GetNodeState() != RSNodeState::ACTIVE) {
         node->RebuildTree();
 #ifdef RS_MODIFIERS_DRAW_ENABLE
         if (auto uiContext = node->GetRSUIContext()) {
@@ -273,7 +273,7 @@ bool RSRenderInterface::TakeUICaptureInRangeWithConfig(std::shared_ptr<RSNode> b
             captureConfig.scaleY, captureConfig.isSync);
     }
     // need consider stability
-    if (beginNode->GetNodeState() == RSNodeState::INACTIVE) {
+    if (beginNode->GetNodeState() != RSNodeState::ACTIVE) {
         beginNode->RebuildTree();
 #ifdef RS_MODIFIERS_DRAW_ENABLE
         if (auto uiContext = beginNode->GetRSUIContext()) {

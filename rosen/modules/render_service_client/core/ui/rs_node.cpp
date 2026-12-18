@@ -4062,8 +4062,22 @@ bool RSNode::FlushCachedModifiersRecursively()
 
 bool RSNode::SetNodeState(RSNodeState state)
 {
-    nodeState_.store(state, std::memory_order_relaxed);
-    return true;
+    RSNodeState oldState = GetNodeState();
+    if (oldState == state) {
+        return true;
+    }
+    bool isValidTransition = (oldState == RSNodeState::ACTIVE && state == RSNodeState::INACTIVE) ||
+                            (oldState == RSNodeState::INACTIVE && state == RSNodeState::ACTIVE) ||
+                            (oldState == RSNodeState::LAZY_LOAD && state == RSNodeState::ACTIVE);
+
+    if (isValidTransition) {
+        nodeState_.store(state, std::memory_order_relaxed);
+        return true;
+    } else {
+        ROSEN_LOGE("RSNode::SetNodeState: invalid state transition nodeid %{public}" PRIu64
+            ", from %{public}d to %{public}d", GetId(), static_cast<int>(oldState), static_cast<int>(state));
+        return false;
+    }
 }
 
 void RSNode::AddChild(SharedPtr child, int index)
@@ -4476,7 +4490,7 @@ void RSNode::RebuildAnimationInRender()
 
 void RSNode::RebuildTree()
 {
-    if (GetNodeState() != RSNodeState::INACTIVE) {
+    if (GetNodeState() == RSNodeState::ACTIVE) {
         return;
     }
     if (isTextureExportNode_) {
@@ -4799,6 +4813,8 @@ std::string RSNode::DumpNodeState() const
             return "ACTIVE";
         case RSNodeState::INACTIVE:
             return "INACTIVE";
+        case RSNodeState::LAZY_LOAD:
+            return "LAZY_LOAD";
         default:
             return "UNKNOWN";
     }
@@ -5010,8 +5026,11 @@ void RSNode::AddModifierInner(const std::shared_ptr<ModifierNG::RSModifier> modi
             SetDrawNodeType(DrawNodeType::GeometryPropertyType);
         }
         NotifyPageNodeChanged();
+        if (GetNodeState() == RSNodeState::LAZY_LOAD && modifier->IsCustom()) {
+            RebuildTree();
+        }
         modifiersNG_.emplace(modifier->GetId(), modifier);
-        if (GetNodeState() != RSNodeState::ACTIVE) {
+        if (GetNodeState() == RSNodeState::INACTIVE) {
             return;
         }
     }
