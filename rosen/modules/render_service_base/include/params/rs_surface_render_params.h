@@ -493,6 +493,9 @@ public:
 
     bool IsVisibleDirtyRegionEmpty(const Drawing::Region curSurfaceDrawRegion) const;
 
+    void SetScreenId(ScreenId screenId);
+    ScreenId GetScreenId() const;
+
 #ifndef ROSEN_CROSS_PLATFORM
     void SetBuffer(const sptr<SurfaceBuffer>& buffer,
         std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> bufferOwnerCount,
@@ -1207,6 +1210,7 @@ private:
     RectF delegateSrcRect_;
     bool isWebProxyComposerNode_ = false;
 
+    ScreenId screenId_ = INVALID_SCREEN_ID;
     // for layer splitter
     bool splitLayerTag_ = false;
 

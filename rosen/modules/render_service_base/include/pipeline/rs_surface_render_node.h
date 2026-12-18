@@ -165,7 +165,10 @@ public:
 
     void ResetRenderParams();
 
-    ScreenId GetScreenId() const;
+    ScreenId GetScreenId() const
+    {
+        return screenId_;
+    }
 
     bool IsAbilityComponent() const
     {
@@ -1430,6 +1433,8 @@ public:
         bool filterCacheOcclusionEnabled);
 
     bool LeashWindowRelatedAppWindowOccluded(std::vector<std::shared_ptr<RSSurfaceRenderNode>>& appNode);
+
+    void FindScreenId();
 
     void OnTreeStateChanged() override;
 
