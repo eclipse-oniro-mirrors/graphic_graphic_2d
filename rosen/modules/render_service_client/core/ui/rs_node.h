@@ -116,7 +116,8 @@ struct BgImageConfig {
  */
 enum class RSNodeState : uint8_t {
     ACTIVE = 0,    // renderNode has been created on the render side, default value
-    INACTIVE,      // only client node exists, render side node has been destroyed or not been created
+    INACTIVE,      // only client node exists, render side node has been destroyed
+    LAZY_LOAD,     // client node is created lazily by default, render side node has not been created yet
 };
 
 /**
@@ -2102,7 +2103,7 @@ public:
             modifier = std::make_shared<ModifierType>(weak_from_this(), param);
             rsCmdModifiers_.emplace(modifier->GetType(), modifier);
             // Newly created modifier is dirty and needs update
-            if (GetNodeState() != RSNodeState::INACTIVE) {
+            if (GetNodeState() == RSNodeState::ACTIVE) {
                 modifier->UpdateToRender();
             }
         } else {
@@ -2111,7 +2112,7 @@ public:
             // Only update when parameter changed
             if (paramChanged) {
                 modifier->index_ = RSCmdModifier::GenerateCmdModifierIndex();
-                if (GetNodeState() != RSNodeState::INACTIVE) {
+                if (GetNodeState() == RSNodeState::ACTIVE) {
                     modifier->UpdateToRender();
                 }
             }
@@ -2132,7 +2133,7 @@ public:
             modifier = std::make_shared<ModifierType>(weak_from_this(), param);
             rsCmdModifiers_.emplace(modifier->GetType(), modifier);
             // Newly created modifier is dirty and needs update
-            if (GetNodeState() != RSNodeState::INACTIVE) {
+            if (GetNodeState() == RSNodeState::ACTIVE) {
                 return modifier->UpdateToRenderWithResult();
             }
         } else {
@@ -2141,7 +2142,7 @@ public:
             // Only update when parameter changed
             if (paramChanged) {
                 modifier->index_ = RSCmdModifier::GenerateCmdModifierIndex();
-                if (GetNodeState() != RSNodeState::INACTIVE) {
+                if (GetNodeState() == RSNodeState::ACTIVE) {
                     return modifier->UpdateToRenderWithResult();
                 }
             }
@@ -2174,6 +2175,10 @@ protected:
     virtual void DumpSubClass(std::string& out) const {}
 
     void DumpModifiers(std::string& out) const;
+
+    // Protected so that node factories can set the initial state directly; this is not a state transition and
+    // must not go through SetNodeState, which validates transitions.
+    mutable std::atomic<RSNodeState> nodeState_{RSNodeState::ACTIVE};
 
     bool shadowNodeFlag_ = false;
     bool isRenderServiceNode_;
@@ -2570,7 +2575,6 @@ private:
     bool isLayer_ = false;
     bool isLayerPartRender_ = false;
     bool isDrawNode_ = false;
-    mutable std::atomic<RSNodeState> nodeState_{RSNodeState::ACTIVE};
     // Used to identify whether the node has real drawing property
     DrawNodeType drawNodeType_ = DrawNodeType::PureContainerType;
     static std::atomic<bool> isNeedCallbackNodeChange_;
