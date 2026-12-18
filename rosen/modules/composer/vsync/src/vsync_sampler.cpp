@@ -19,6 +19,7 @@
 #include "vsync_generator.h"
 #include "vsync_log.h"
 #include <cstdint>
+#include <event_handler.h>
 #include <mutex>
 #include <scoped_bytrace.h>
 #include <string>
