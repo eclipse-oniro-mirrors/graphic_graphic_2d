@@ -23,6 +23,19 @@
 
 namespace OHOS {
 namespace Rosen {
+bool RSConnectToRenderProcess::ActivateAndPublishConnection(pid_t remotePid,
+    const sptr<RSIConnectionToken>& token, const sptr<RSClientToRenderConnection>& connection)
+{
+    if (connection->Activate() && connection->MarkAsPublished()) {
+        return true;
+    }
+    if (!renderPipelineAgent_->RemoveConnection(remotePid, token)) {
+        RS_LOGW("%{public}s: connection for pid %{public}d was already replaced", __func__, remotePid);
+    }
+    connection->MarkAsDiscarded();
+    return false;
+}
+
 std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSConnectToRenderProcess::CreateRenderConnection(
     uint64_t tokenMaskId, const sptr<RSIConnectionToken>& token, bool needRefresh)
 {
@@ -31,20 +44,79 @@ std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSConnectToRenderProcess:
         return {nullptr, INVALID_TOKEN_MASK_ID};
     }
     auto tokenObj = token->AsObject();
+    if (tokenObj == nullptr || tokenObj->IsObjectDead()) {
+        RS_LOGW("%{public}s: token object is nullptr or dead.", __func__);
+        return {nullptr, INVALID_TOKEN_MASK_ID};
+    }
     pid_t remotePid = GetCallingPid();
     RS_PROFILER_ON_CREATE_CONNECTION(remotePid);
+
+    // Fast path: repeated CREATE_CONNECTION requests for a pid reuse the published connection without constructing
+    // and registering callbacks on a throwaway duplicate.
+    auto existing = renderPipelineAgent_->FindClientToRenderConnection(remotePid);
+    if (existing.first != nullptr) {
+        auto reusedConn = static_cast<RSClientToRenderConnection*>(existing.first.GetRefPtr());
+        if (reusedConn->IsReusable()) {
+            return existing;
+        }
+        RS_LOGW("%{public}s: connection for pid %{public}d is not reusable", __func__, remotePid);
+        return { nullptr, INVALID_TOKEN_MASK_ID };
+    }
+
     auto newRenderConn =
         sptr<RSClientToRenderConnection>::MakeSptr(remotePid, renderPipelineAgent_, tokenObj, needRefresh);
+    newRenderConn->MarkAsUnpublished();
     auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(remotePid);
     newRenderConn->SetDelayedResourceHandler(handler);
-    renderPipelineAgent_->AddTransactionDataPidInfo(remotePid);
-    return renderPipelineAgent_->AddConnection(remotePid, tokenMaskId, tokenObj, newRenderConn);
+    if (!newRenderConn->RegisterConnectionDeathRecipient()) {
+        newRenderConn->MarkAsDiscarded();
+        return { nullptr, INVALID_TOKEN_MASK_ID };
+    }
+    auto result = renderPipelineAgent_->AddConnection(remotePid, tokenMaskId, tokenObj, newRenderConn);
+    bool isNewConnection = result.first.GetRefPtr() == newRenderConn.GetRefPtr();
+    if (result.first == nullptr) {
+        newRenderConn->MarkAsDiscarded();
+        return { nullptr, INVALID_TOKEN_MASK_ID };
+    }
+    if (isNewConnection && !ActivateAndPublishConnection(remotePid, token, newRenderConn)) {
+        return { nullptr, INVALID_TOKEN_MASK_ID };
+    }
+    if (!isNewConnection &&
+        !IsDuplicateConnectionReusable(newRenderConn, result.first, tokenObj, remotePid)) {
+        return { nullptr, INVALID_TOKEN_MASK_ID };
+    }
+    if (needRefresh && isNewConnection && newRenderConn->IsReusable()) {
+        newRenderConn->RegisterRemoteRefreshCallback();
+    }
+    return result;
+}
+
+bool RSConnectToRenderProcess::IsDuplicateConnectionReusable(
+    const sptr<RSClientToRenderConnection>& newConnection,
+    const sptr<RSIClientToRenderConnection>& existingConnection,
+    const sptr<IRemoteObject>& tokenObj, pid_t remotePid)
+{
+    newConnection->MarkAsDiscarded();
+    auto reusedConn = static_cast<RSClientToRenderConnection*>(existingConnection.GetRefPtr());
+    if (reusedConn->IsReusable() && !tokenObj->IsObjectDead()) {
+        return true;
+    }
+    RS_LOGW("%{public}s: connection for pid %{public}d is not reusable", __func__, remotePid);
+    return false;
 }
 
 std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSConnectToRenderProcess::FindClientToRenderConnection()
 {
     pid_t remotePid = GetCallingPid();
-    return renderPipelineAgent_->FindClientToRenderConnection(remotePid);
+    auto result = renderPipelineAgent_->FindClientToRenderConnection(remotePid);
+    if (result.first == nullptr) {
+        return result;
+    }
+    auto connection = static_cast<RSClientToRenderConnection*>(result.first.GetRefPtr());
+    if (!connection->IsReusable()) {
+        return { nullptr, INVALID_TOKEN_MASK_ID };
+    }
+    return result;
 }
 bool RSConnectToRenderProcess::RemoveConnection(uint64_t tokenMaskId)
 {

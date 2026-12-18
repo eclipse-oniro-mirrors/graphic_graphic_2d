@@ -300,4 +300,52 @@ HWTEST_F(RSClientToServiceConnectionTest, GetDisplayEngineControl_NormalSuccess,
     g_conn->ResetRenderServiceAgent();
     g_conn->ResetHgmContext();
 }
+
+/**
+ * @tc.name: CleanAllWithoutRenderServiceAgent
+ * @tc.desc: Test CleanAll keeps the connection cleanable and skips render cleanup when the agent is missing
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionTest, CleanAllWithoutRenderServiceAgent, TestSize.Level1)
+{
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(TEST_PID, renderServiceAgent,
+        nullptr, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+    g_conn->ResetRenderServiceAgent();
+
+    g_conn->CleanAll();
+    EXPECT_FALSE(g_conn->cleanDone_);
+    // Without a render service agent no cleanup state is recorded, so a later call runs again.
+    g_conn->CleanAll();
+    EXPECT_FALSE(g_conn->cleanDone_);
+}
+
+/**
+ * @tc.name: CleanAllMarksCleanDoneBeforeCleanup
+ * @tc.desc: Test CleanAll marks cleanDone before running cleanup so publication cannot race past it
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionTest, CleanAllMarksCleanDoneBeforeCleanup, TestSize.Level1)
+{
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(TEST_PID, renderServiceAgent,
+        nullptr, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+
+    g_conn->CleanAll();
+    EXPECT_TRUE(g_conn->cleanDone_);
+    g_conn->CleanAll();
+    EXPECT_TRUE(g_conn->cleanDone_);
+}
+
+HWTEST_F(RSClientToServiceConnectionTest, CleanAllDiscardsUnpublishedConnection, TestSize.Level1)
+{
+    g_conn = sptr<TestableRSClientToServiceConnection>::MakeSptr(TEST_PID, renderServiceAgent,
+        nullptr, screenManagerAgent, token->AsObject(), vsyncManagerAgent, false);
+    ASSERT_NE(g_conn, nullptr);
+    g_conn->isPublished_ = false;
+
+    g_conn->CleanAll(true);
+    EXPECT_TRUE(g_conn->cleanDone_);
+    EXPECT_FALSE(g_conn->isPublished_);
+}
 } // namespace OHOS::Rosen

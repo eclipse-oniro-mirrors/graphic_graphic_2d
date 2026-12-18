@@ -134,18 +134,9 @@ RSClientToRenderConnection::RSClientToRenderConnection(
       applicationDeathRecipient_(new RSApplicationRenderThreadDeathRecipient(this)),
       needRefresh_(needRefresh)
 {
-    if (token_ == nullptr || !token_->AddDeathRecipient(connDeathRecipient_)) {
-        RS_LOGW("RSClientToRenderConnection: Failed to set death recipient.");
-        return;
-    }
-    if (needRefresh_) {
-        RegisterRemoteRefreshCallback();
-    }
     if (renderPipelineAgent_ == nullptr) {
         RS_LOGW("RSClientToRenderConnection: renderPipelineAgent_ is nullptr");
-        return;
     }
-    renderPipelineAgent->AddTransactionDataPidInfo(remotePid);
 }
 
 RSClientToRenderConnection::~RSClientToRenderConnection() noexcept
@@ -155,6 +146,58 @@ RSClientToRenderConnection::~RSClientToRenderConnection() noexcept
         token_->RemoveDeathRecipient(connDeathRecipient_);
     }
     CleanAll();
+}
+
+bool RSClientToRenderConnection::RegisterConnectionDeathRecipient()
+{
+    if (token_ == nullptr || !token_->AddDeathRecipient(connDeathRecipient_)) {
+        RS_LOGW("RSClientToRenderConnection: Failed to set death recipient.");
+        return false;
+    }
+    return true;
+}
+
+void RSClientToRenderConnection::MarkAsUnpublished()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    isPublished_ = false;
+}
+
+void RSClientToRenderConnection::MarkAsDiscarded()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    cleanDone_ = true;
+}
+
+bool RSClientToRenderConnection::MarkAsPublished()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (cleanDone_ || token_ == nullptr || token_->IsObjectDead()) {
+        return false;
+    }
+    isPublished_ = true;
+    return true;
+}
+
+bool RSClientToRenderConnection::Activate()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (cleanDone_) {
+        return false;
+    }
+    // Activate only prepares the pid state. The caller publishes the connection after insertion and token checks.
+    // Keep this call inside mutex_ so a concurrent discard cannot complete before the pid entry is added.
+    // Lock order is connection mutex_ then the main thread transaction data lock; no path takes them in reverse.
+    if (renderPipelineAgent_ != nullptr) {
+        renderPipelineAgent_->AddTransactionDataPidInfo(remotePid_);
+    }
+    return true;
+}
+
+bool RSClientToRenderConnection::IsReusable() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return isPublished_ && !cleanDone_ && token_ != nullptr && !token_->IsObjectDead();
 }
 
 void RSClientToRenderConnection::RegisterRemoteRefreshCallback()
@@ -175,18 +218,20 @@ void RSClientToRenderConnection::CleanAll(bool toDelete) noexcept
         if (cleanDone_) {
             return;
         }
-    }
-
-    if (renderPipelineAgent_ == nullptr) {
-        return;
-    }
-
-    renderPipelineAgent_->Clean(remotePid_, false);
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
+        if (!isPublished_) {
+            // An unpublished duplicate is only discarded; it must never clean resources belonging to the live PID
+            // entry.
+            cleanDone_ = true;
+            return;
+        }
+        if (renderPipelineAgent_ == nullptr) {
+            return;
+        }
+        // Serialize cleanup with Activate() so no PID state can be added after this point.
         cleanDone_ = true;
     }
 
+    renderPipelineAgent_->Clean(remotePid_, false);
     if (toDelete) {
         auto token = iface_cast<RSIConnectionToken>(GetToken());
         renderPipelineAgent_->RemoveConnection(remotePid_, token);

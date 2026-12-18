@@ -57,6 +57,12 @@ public:
     pid_t GetRemotePid() const override { return remotePid_; }
 
 private:
+    bool RegisterConnectionDeathRecipient();
+    void MarkAsUnpublished();
+    void MarkAsDiscarded();
+    bool MarkAsPublished();
+    bool Activate();
+    bool IsReusable() const;
     void CleanAll(bool toDelete = false) noexcept;
     void CleanForRefresh() noexcept;
     void CleanPreBufferCache() noexcept;
@@ -270,6 +276,7 @@ private:
     sptr<RSApplicationRenderThreadDeathRecipient> applicationDeathRecipient_ = nullptr;
 
     mutable std::mutex mutex_;
+    bool isPublished_ = true;
     bool cleanDone_ = false;
     bool needRefresh_ = true;
     const std::string VOTER_SCENE_BLUR = "VOTER_SCENE_BLUR";
@@ -281,6 +288,8 @@ private:
     friend class RSProfiler;
 #endif
     friend class RSRenderServiceStub;
+    friend class RSRenderService;
+    friend class RSConnectToRenderProcess;
     friend class RSConnectToRenderProcessStub;
 };
 } // namespace Rosen

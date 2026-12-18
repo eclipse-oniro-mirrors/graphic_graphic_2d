@@ -47,6 +47,8 @@
 namespace OHOS {
 namespace Rosen {
 class RSRenderComposerManager;
+class RSClientToServiceConnection;
+class RSClientToRenderConnection;
 class RSRenderService : public RSRenderServiceStub {
 public:
     RSRenderService() = default;
@@ -61,6 +63,8 @@ public:
     const sptr<RsGameFrameHandler>& GetGameFrameHandler() const;
 
 private:
+    struct ConnectionEntry;
+
     class ScreenManagerListener : public RSIScreenManagerListener {
     public:
         explicit ScreenManagerListener(RSRenderService& renderService) : renderService_(renderService) {}
@@ -96,9 +100,16 @@ private:
         const sptr<RSIConnectionToken>& token, bool needRefresh = false) override;
     std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>> CreateNewConnection(
         const sptr<IRemoteObject>& tokenObj, pid_t remotePid, bool needRefresh);
+    std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>> InsertAndPublishConnection(
+        const sptr<IRemoteObject>& tokenObj, const ConnectionEntry& entry, bool needRefresh);
     std::pair<sptr<RSIClientToServiceConnection>, sptr<RSIClientToRenderConnection>> GetConnection(
         const sptr<RSIConnectionToken>& token) override;
     bool RemoveConnection(const sptr<RSIConnectionToken>& token) override;
+    // Keeps a connection pair that was not successfully published away from PID-wide cleanup on destruction.
+    static void MarkConnectionsDiscarded(
+        RSClientToServiceConnection* serviceConn, RSClientToRenderConnection* renderConn);
+    static bool PublishConnections(RSClientToServiceConnection* serviceConn,
+        RSClientToRenderConnection* renderConn, const sptr<IRemoteObject>& tokenObj);
 
     std::pair<sptr<IRSRenderToComposerConnection>, sptr<VSyncConnection>> GetProcessInfo(
         ScreenId screenId, sptr<IRemoteObject> vsyncToken);
