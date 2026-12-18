@@ -1941,5 +1941,21 @@ HWTEST_F(RSRenderInterpolatingSpringAnimationTest, GetType001, TestSize.Level1)
     EXPECT_EQ(anim->GetType(), RSRenderAnimationType::INTERPOLATING_SPRING_ANIMATION);
 }
 
+/**
+ * @tc.name: AtlasInfoPropertyTypeMismatch001
+ * @tc.desc: Verify AtlasInfo property comparison APIs fail safe on heterogeneous property types
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSRenderInterpolatingSpringAnimationTest, AtlasInfoPropertyTypeMismatch001, TestSize.Level1)
+{
+    auto atlasProp = std::make_shared<RSRenderAnimatableProperty<AtlasInfo>>(AtlasInfo {}, PROPERTY_ID);
+    auto floatProp = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f, PROPERTY_ID);
+
+    EXPECT_TRUE(atlasProp->IsNearEqual(floatProp, 0.001f));
+    EXPECT_FALSE(atlasProp->IsAbsNearEqual(floatProp, floatProp));
+    atlasProp->TakeAbsMaxFrom(floatProp);
+    EXPECT_FALSE(atlasProp->IsReachProgress(floatProp, floatProp, 0.5f));
+}
+
 } // namespace Rosen
 } // namespace OHOS
