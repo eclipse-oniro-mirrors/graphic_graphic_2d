@@ -2221,6 +2221,41 @@ HWTEST_F(RSMainThreadTest, UniRender004, TestSize.Level1)
 #endif
 
 /**
+ * @tc.name: UniRender006
+ * @tc.desc: UniRender consumes the color picker dirty flag and keeps the frame in the traversal path.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, UniRender006, TestSize.Level2)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    mainThread->isUniRender_ = true;
+    auto& uniRenderThread = RSUniRenderThread::Instance();
+    uniRenderThread.uniRenderEngine_ = std::make_shared<RSUniRenderEngine>();
+    mainThread->renderThreadParams_ = std::make_unique<RSRenderThreadParams>();
+
+    auto rsContext = std::make_shared<RSContext>();
+    const std::shared_ptr<RSBaseRenderNode> rootNode = rsContext->GetGlobalRootRenderNode();
+    auto childDisplayNode = std::make_shared<RSScreenRenderNode>(1, 0, rsContext->weak_from_this());
+    rootNode->AddChild(childDisplayNode, 0);
+    rootNode->InitRenderParams();
+    childDisplayNode->InitRenderParams();
+
+    mainThread->doDirectComposition_ = true;
+    mainThread->isDirty_ = false;
+    mainThread->isAccessibilityConfigChanged_ = false;
+    mainThread->isCachedSurfaceUpdated_ = false;
+    mainThread->isHardwareEnabledBufferUpdated_ = true;
+    const bool savedColorPickerDirty = mainThread->isColorPickerDirty_;
+    mainThread->SetColorPickerDirty(true);
+    mainThread->UniRender(rootNode);
+    EXPECT_TRUE(mainThread->needDrawFrame_);
+    EXPECT_FALSE(mainThread->isColorPickerDirty_);
+    mainThread->isColorPickerDirty_ = savedColorPickerDirty;
+}
+
+/**
  * @tc.name: IfStatusBarDirtyOnly001
  * @tc.desc: Test IfStatusBarDirtyOnly when activeNodesInRoot_ is empty
  * @tc.type: FUNC

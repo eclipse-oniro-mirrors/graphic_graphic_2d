@@ -4601,7 +4601,7 @@ void PostColorPickerStateTask(RSRenderNode::WeakPtr weakNode, DrawableV2::ColorP
         if (state == DrawableV2::ColorPickerState::COLOR_PICK_THIS_FRAME) {
             auto* ctx = RSMainThread::Instance();
             node->SetDirty();
-            ctx->SetForceUpdateUniRenderFlag(true);
+            ctx->SetColorPickerDirty(true);
             if (!ctx->IsRequestedNextVSync()) {
                 ctx->RequestNextVSync();
             }

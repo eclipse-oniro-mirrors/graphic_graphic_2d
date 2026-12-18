@@ -455,6 +455,23 @@ void RSMainThread::MarkNodeDirty(uint64_t nodeId)
     });
 }
 
+void RSMainThread::ColorPickerNoticedNodeDirtyCallback(uint64_t nodeId)
+{
+    RSMainThread::Instance()->PostTask([nodeId]() {
+        auto& nodeMap = RSMainThread::Instance()->GetContext().GetNodeMap();
+        auto node = nodeMap.GetRenderNode(nodeId);
+        if (node) {
+            RS_LOGD_IF(DEBUG_PIPELINE, "color picker notice material success: %{public}" PRIu64, nodeId);
+            RS_OPTIONAL_TRACE_NAME_FMT("color picker notice material success: %" PRIu64, nodeId);
+            RSMainThread::Instance()->SetColorPickerDirty(true);
+            node->SetDirty(true);
+            if (!RSMainThread::Instance()->IsRequestedNextVSync()) {
+                RSMainThread::Instance()->RequestNextVSync();
+            }
+        }
+    });
+}
+
 void RSMainThread::SendColorPickerCallback(uint64_t nodeId, uint32_t color)
 {
     RSMainThread::Instance()->PostTask([nodeId, color]() {
@@ -699,7 +716,7 @@ void RSMainThread::Init(const std::shared_ptr<AppExecFwk::EventHandler>& handler
         std::bind(&RSMainThread::MarkNodeDirty, this, std::placeholders::_1));
 #endif
     RSColorPickerThread::Instance().RegisterNodeDirtyCallback(
-        std::bind(&RSMainThread::MarkNodeDirty, this, std::placeholders::_1));
+        std::bind(&RSMainThread::ColorPickerNoticedNodeDirtyCallback, this, std::placeholders::_1));
     RSColorPickerThread::Instance().RegisterNotifyClientCallback(
         std::bind(&RSMainThread::SendColorPickerCallback, this, std::placeholders::_1, std::placeholders::_2));
     rsVsyncManagerAgent_ = rsVsyncManagerAgent;
@@ -2991,11 +3008,12 @@ void RSMainThread::UniRender(std::shared_ptr<RSBaseRenderNode> rootNode)
     bool needTraverseNodeTree = true;
     needDrawFrame_ = true;
     bool pointerSkip = !RSPointerWindowManager::Instance().IsPointerCanSkipFrameCompareChange(false, true);
-    bool willGoDirectComposition = doDirectComposition_ && !isDirty_ && !isAccessibilityConfigChanged_ &&
-                                   !isCachedSurfaceUpdated_ && pointerSkip;
+    bool willGoDirectComposition = doDirectComposition_ && !isDirty_ && !isColorPickerDirty_ &&
+                                   !isAccessibilityConfigChanged_ && !isCachedSurfaceUpdated_ && pointerSkip;
     RS_OPTIONAL_TRACE_NAME_FMT("hwc debug: needGoDirectComposition:[%d], isDirty:[%d], "
-        "isAccessibilityConfigChanged:[%d], isCachedSurfaceUpdated:[%d], pointerSkip:[%d]",
-        willGoDirectComposition, isDirty_.load(), isAccessibilityConfigChanged_, isCachedSurfaceUpdated_, pointerSkip);
+        "isColorPickerDirty:[%d], isAccessibilityConfigChanged:[%d], isCachedSurfaceUpdated:[%d], pointerSkip:[%d]",
+        willGoDirectComposition, isDirty_.load(), isColorPickerDirty_, isAccessibilityConfigChanged_,
+        isCachedSurfaceUpdated_, pointerSkip);
     if (willGoDirectComposition) {
         doDirectComposition_ = isHardwareEnabledBufferUpdated_;
         if (!doDirectComposition_) {
@@ -3129,6 +3147,7 @@ void RSMainThread::UniRender(std::shared_ptr<RSBaseRenderNode> rootNode)
     }
     screenPowerOnChanged_ = false;
     forceUpdateUniRenderFlag_ = false;
+    isColorPickerDirty_ = false;
     if (context_) {
         uint32_t visibleWinCount = context_->GetNodeMap().GetVisibleLeashWindowCount();
         context_->SetUnirenderVisibleLeashWindowCount(visibleWinCount);
