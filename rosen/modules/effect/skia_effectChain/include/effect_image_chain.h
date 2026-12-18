@@ -121,7 +121,7 @@ public:
 
     std::shared_ptr<Media::PixelMap> GetPixelMap();
     void SetGpuResourceTag(uint32_t customTagId, const std::string& customTagName);
-    EffectTagTracker* GetEffectTagTracker() const;
+    std::shared_ptr<EffectTagTracker> GetEffectTagTracker() const;
     bool GetGpuMemoryStatistics(std::string& result) const;
     static void ReleaseGpuContext(int32_t* errorCode = nullptr);
 
@@ -139,6 +139,7 @@ private:
     void ScaleCanvas(float scaleX, float scaleY);
     void UpdateImage();
 
+    // mutable: const query paths (statistics/tracker snapshot) take it too.
     mutable std::mutex apiMutex_;
 
     bool prepared_ = false;
@@ -173,7 +174,7 @@ private:
 
     uint32_t customTagId_ = 0;
     std::string customTagName_;
-    std::unique_ptr<EffectTagTracker> tagTracker_ = nullptr;
+    std::shared_ptr<EffectTagTracker> tagTracker_ = nullptr;
 };
 } // namespace OHOS::Rosen
 #endif // EFFECT_IMAGE_CHAIN_H

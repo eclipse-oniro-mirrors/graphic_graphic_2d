@@ -187,9 +187,6 @@ EffectErrorCode OH_Filter_SetGpuResourceTag(OH_Filter* filter,
         return EFFECT_BAD_PARAMETER;
     }
     auto* nativeFilter = CastToFilter(filter);
-    if (nativeFilter == nullptr) {
-        return EFFECT_BAD_PARAMETER;
-    }
     std::string name = (customTagName != nullptr) ? customTagName : "";
     nativeFilter->SetGpuResourceTag(customTagId, name);
     return EFFECT_SUCCESS;
@@ -201,9 +198,6 @@ EffectErrorCode OH_Filter_GetGpuMemoryStatistics(OH_Filter* filter, char** gpuMe
         return EFFECT_BAD_PARAMETER;
     }
     auto* nativeFilter = CastToFilter(filter);
-    if (nativeFilter == nullptr) {
-        return EFFECT_BAD_PARAMETER;
-    }
     std::string statistics = nativeFilter->GetGpuMemoryStatistics();
     char* result = static_cast<char*>(malloc(statistics.size() + 1));
     if (result == nullptr) {
