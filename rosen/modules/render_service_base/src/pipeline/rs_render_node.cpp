@@ -810,7 +810,10 @@ void RSRenderNode::SetIsOnTheTree(bool flag, NodeId instanceRootNodeId, NodeId f
         stagingRenderParams_->SetIsOnTheTree(isOnTheTree_);
     }
 
-    for (auto& weakChild : children_) {
+    // Snapshot the lists before recursion: child->SetIsOnTheTree may re-enter this node and
+    // mutate children_ or disappearingChildren_ through UIExtension routing / AddChildInner.
+    const std::vector<WeakPtr> childrenSnapshot(children_.begin(), children_.end());
+    for (const auto& weakChild : childrenSnapshot) {
         auto child = weakChild.lock();
         if (child == nullptr) {
             continue;
@@ -826,7 +829,12 @@ void RSRenderNode::SetIsOnTheTree(bool flag, NodeId instanceRootNodeId, NodeId f
             flag, instanceRootNodeId, firstLevelNodeId, uifirstRootNodeId, screenNodeId, logicalDisplayNodeId);
     }
 
-    for (auto& [child, _] : disappearingChildren_) {
+    const std::vector<std::pair<SharedPtr, uint32_t>> disappearingChildrenSnapshot(
+        disappearingChildren_.begin(), disappearingChildren_.end());
+    for (const auto& [child, _] : disappearingChildrenSnapshot) {
+        if (child == nullptr) {
+            continue;
+        }
         child->SetIsOnTheTree(
             flag, instanceRootNodeId, firstLevelNodeId, uifirstRootNodeId, screenNodeId, logicalDisplayNodeId);
     }
@@ -4221,6 +4229,26 @@ void RSRenderNode::UpdateFullScreenFilterCacheRect(
 {
 }
 
+void RSRenderNode::HandleStagingUECChildren()
+{
+    if (!stagingUECChildren_ || stagingUECChildren_->empty()) {
+        return;
+    }
+    // Snapshot before traversal: RemoveFromTree/AddChild may re-enter RemoveChild and mutate the set.
+    const std::vector<SharedPtr> stagedChildren(
+        stagingUECChildren_->begin(), stagingUECChildren_->end());
+    for (const auto& uiExtension : stagedChildren) {
+        if (uiExtension == nullptr) {
+            continue;
+        }
+        if (isOnTheTree_) {
+            AddChild(uiExtension);
+            continue;
+        }
+        uiExtension->RemoveFromTree();
+    }
+}
+
 void RSRenderNode::OnTreeStateChanged()
 {
     if (isOnTheTree_ && GetType() == RSRenderNodeType::CANVAS_DRAWING_NODE) {
@@ -4228,21 +4256,13 @@ void RSRenderNode::OnTreeStateChanged()
     }
     if (!isOnTheTree_) {
         startingWindowFlag_ = false;
-        if (stagingUECChildren_ && !stagingUECChildren_->empty()) {
-            for (auto uiExtension : *stagingUECChildren_) {
-                uiExtension->RemoveFromTree();
-            }
-        }
+        HandleStagingUECChildren();
     }
     if (isOnTheTree_) {
         // Set dirty and force add to active node list, re-generate children list if needed
         SetDirty(true);
         SetParentSubTreeDirty();
-        if (stagingUECChildren_ && !stagingUECChildren_->empty()) {
-            for (auto uiExtension : *stagingUECChildren_) {
-                AddChild(uiExtension);
-            }
-        }
+        HandleStagingUECChildren();
     } else if (sharedTransitionParam_) {
         // Mark shared transition unpaired, and mark paired node dirty
         sharedTransitionParam_->paired_ = false;
