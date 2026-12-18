@@ -608,12 +608,13 @@ bool VSyncGenerator::UpdateChangeDataLocked(int64_t now, int64_t referenceTime, 
         expectTimeFlag_ = true;
     } else {
         if ((changingGeneratorRefreshRate_ == PROMOTE_REFRESHRATE) && (currRefreshRate_ == NORMAL_REFRESHRATE)
-            && needPromoteRefreshRates_) {
+            && needChangeRateQuickly_) {
             RS_TRACE_NAME_FMT("UpdateChangeDataLocked, refreshRateChange current:%u, target:%u",
                 currRefreshRate_, changingGeneratorRefreshRate_);
-                needPromoteRefreshRates_ = false;
                 refreshRatePromote = true;
-        } else if (!CheckTimingCorrect(now, referenceTime, nextVSyncTime)) {
+        }
+        needChangeRateQuickly_ = false;
+        if (!CheckTimingCorrect(now, referenceTime, nextVSyncTime)) {
             return false;
         }
     }
@@ -1033,7 +1034,7 @@ VsyncError VSyncGenerator::ChangeGeneratorRefreshRateModel(
         if (changingGeneratorRefreshRate_ != 0 || generatorRefreshRate != currRefreshRate_) {
             changingGeneratorRefreshRate_ = generatorRefreshRate;
             needChangeGeneratorRefreshRate_ = true;
-            needPromoteRefreshRates_ = true;
+            needChangeRateQuickly_ = true;
         } else {
             RS_TRACE_NAME_FMT("refreshRateNotChanged, generatorRefreshRate:%u, currRefreshRate_:%u",
                 generatorRefreshRate, currRefreshRate_);
