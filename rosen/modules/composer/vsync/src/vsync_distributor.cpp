@@ -1520,5 +1520,22 @@ void VSyncDistributor::ForceRsDVsync(const std::string& sceneId)
     RS_TRACE_NAME("VSyncDistributor::ForceRsDVsync");
     DVSyncLibManager::Instance().ForceRsDVsync(sceneId);
 }
+
+void VSyncDistributor::TriggerRsFastConsumeRequest()
+{
+    std::lock_guard<std::mutex> locker(mutex_);
+    RS_TRACE_NAME("TriggerRsFastConsumeRequest");
+    for (auto &connection : connections_) {
+        if (connection == nullptr) {
+            continue;
+        }
+        connection->triggerThisTime_ = true;
+        if (connection->rate_ < 0) {
+            connection->rate_ = 0;
+        }
+    }
+    EnableVSync();
+    lastNotifyTime_ = Now();
+}
 }
 }
