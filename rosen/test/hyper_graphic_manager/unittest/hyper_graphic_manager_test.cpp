@@ -1076,14 +1076,14 @@ HWTEST_F(HyperGraphicManagerTest, SetPerformanceConfigPiplineDelayModeEnable, Fu
         return;
     }
     auto& curScreenSetting = screenStrategyIter->second;
-    bool orgIsDelayMode = hgmCore.isDelayMode_;
+    bool orgIsDelayMode = hgmCore.isDelayMode_.load();
     curScreenSetting.performanceConfig["piplineDelayModeEnable"] = "1";
     hgmCore.SetPerformanceConfig(curScreenSetting);
-    EXPECT_TRUE(hgmCore.isDelayMode_);
+    EXPECT_TRUE(hgmCore.isDelayMode_.load());
     curScreenSetting.performanceConfig["piplineDelayModeEnable"] = "0";
     hgmCore.SetPerformanceConfig(curScreenSetting);
-    EXPECT_FALSE(hgmCore.isDelayMode_);
-    hgmCore.isDelayMode_ = orgIsDelayMode;
+    EXPECT_FALSE(hgmCore.isDelayMode_.load());
+    hgmCore.isDelayMode_.store(orgIsDelayMode);
 }
 
 /**

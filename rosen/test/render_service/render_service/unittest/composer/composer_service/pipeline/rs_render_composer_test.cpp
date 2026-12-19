@@ -2073,16 +2073,16 @@ HWTEST_F(RsRenderComposerTest, IsDelayRequired, TestSize.Level1)
     EXPECT_FALSE(rsRenderComposer_->IsDelayRequired(hgmCore, param));
 
     hgmCore.isLtpoMode_.store(false);
-    bool hgmCoreIsDelayMode = hgmCore.isDelayMode_;
-    hgmCore.isDelayMode_ = false;
+    bool hgmCoreIsDelayMode = hgmCore.isDelayMode_.load();
+    hgmCore.isDelayMode_.store(false);
     EXPECT_FALSE(rsRenderComposer_->IsDelayRequired(hgmCore, param));
 
-    hgmCore.isDelayMode_ = true;
+    hgmCore.isDelayMode_.store(true);
     EXPECT_FALSE(rsRenderComposer_->IsDelayRequired(hgmCore, param));
 
     hgmCore.isLtpoMode_.store(hgmCoreIsLtpoMode);
     frameRateMgr->isAdaptive_.store(frameRateMgrIsAdaptive);
-    hgmCore.isDelayMode_ = hgmCoreIsDelayMode;
+    hgmCore.isDelayMode_.store(hgmCoreIsDelayMode);
 }
 
 /**
@@ -2217,14 +2217,14 @@ HWTEST_F(RsRenderComposerTest, IsDelayRequired_SkipDelayFalse, TestSize.Level1)
 
     param.isForceRefresh = false;
     bool hgmCoreIsLtpoMode = hgmCore.isLtpoMode_.load();
-    bool hgmCoreIsDelayMode = hgmCore.isDelayMode_;
+    bool hgmCoreIsDelayMode = hgmCore.isDelayMode_.load();
 
     hgmCore.isLtpoMode_.store(false);
-    hgmCore.isDelayMode_ = true;
+    hgmCore.isDelayMode_.store(true);
     EXPECT_TRUE(rsRenderComposer_->IsDelayRequired(hgmCore, param));
 
     hgmCore.isLtpoMode_.store(hgmCoreIsLtpoMode);
-    hgmCore.isDelayMode_ = hgmCoreIsDelayMode;
+    hgmCore.isDelayMode_.store(hgmCoreIsDelayMode);
 }
 
 /**

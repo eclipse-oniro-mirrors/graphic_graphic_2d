@@ -326,7 +326,7 @@ void HgmCore::SetLtpoConfig()
         "alignRate: %{public}d, pipelineOffsetPulseNum: %{public}d, vBlankIdleCorrectSwitch: %{public}d, "
         "lowRateToHighQuickSwitch: %{public}d, pluseNum_: %{public}d, isDelayMode_: %{public}d",
         ltpoEnabled_, maxTE_, maxTE144_, alignRate_, pipelineOffsetPulseNum_, vBlankIdleCorrectSwitch_.load(),
-        lowRateToHighQuickSwitch_.load(), pluseNum_, isDelayMode_);
+        lowRateToHighQuickSwitch_.load(), pluseNum_, isDelayMode_.load());
 }
 
 void HgmCore::SetScreenConstraintConfig(const PolicyConfigData::ScreenSetting& curScreenSetting)
@@ -358,9 +358,9 @@ void HgmCore::SetPerformanceConfig(const PolicyConfigData::ScreenSetting& curScr
     }
     if (auto iter = curScreenSetting.performanceConfig.find("piplineDelayModeEnable");
         iter != curScreenSetting.performanceConfig.end()) {
-        isDelayMode_ = iter->second != "0";
+        isDelayMode_.store(iter->second != "0");
     } else {
-        isDelayMode_ = true;
+        isDelayMode_.store(true);
         HGM_LOGW("failed to find piplineDelayModeEnable_ strategy for LTPO");
     }
     if (auto iter = curScreenSetting.performanceConfig.find("rsPhaseOffset");
