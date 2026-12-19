@@ -40,7 +40,6 @@
 
 #include "common/rs_common_def.h"
 #include "feature/dirty/rs_uni_dirty_compute_util.h"
-#include "feature/capture/rs_surface_capture_task_parallel.h"
 #include "pipeline/render_thread/rs_uni_render_util.h"
 #include "params/rs_screen_render_params.h"
 #include "pipeline/main_thread/rs_main_thread.h"
@@ -49,7 +48,6 @@
 #include "transaction/rs_client_to_render_connection.h"
 #include "transaction/rs_client_to_service_connection.h"
 #include "transaction/rs_service_to_render_connection.h"
-#include "surface_capture_param.h"
 #include "graphic_feature_param_manager.h"
 #include "parameters.h"
 
@@ -1114,6 +1112,10 @@ bool RSProfiler::IsLoadSaveFirstScreenInProgress()
 
 static bool PushSelfDrawingPixelMap(uint64_t id, Media::PixelMap& pixelmap)
 {
+    if (pixelmap.GetPixelFormat() != Media::PixelFormat::RGBA_8888) {
+        return false;
+    }
+
     const auto width = pixelmap.GetWidth();
     const auto height = pixelmap.GetHeight();
     const auto stride = pixelmap.GetRowStride();
@@ -1129,16 +1131,11 @@ static bool PushSelfDrawingPixelMap(uint64_t id, Media::PixelMap& pixelmap)
         return false;
     }
 
-    GraphicPixelFormat fmt = GRAPHIC_PIXEL_FMT_RGBA_8888;
-    if (pixelmap.GetPixelFormat() == Media::PixelFormat::BGRA_8888) {
-        fmt = GRAPHIC_PIXEL_FMT_BGRA_8888;
-    }
-
     const BufferRequestConfig config = {
         .width = width,
         .height = height,
         .strideAlignment = 0x8,
-        .format = fmt,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
         .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
         .timeout = 0,
     };
@@ -1204,8 +1201,6 @@ void RSProfiler::MarshalSelfDrawingNodes()
 
         const bool isSelfDrawing = node->IsSelfDrawingType();
         const auto absRect = node->GetAbsRect();
-        const auto handler = node->GetRSSurfaceHandler();
-        const bool hasBuffer = (handler && handler->GetBuffer() != nullptr);
 
         if (!isSelfDrawing || absRect.IsEmpty()) {
             return;

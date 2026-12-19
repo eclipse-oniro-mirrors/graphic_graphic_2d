@@ -45,10 +45,7 @@ VkResult EnumerateInstanceLayerProperties(uint32_t* pPropertyCount, VkLayerPrope
             *pPropertyCount = 1;
         }
     } else if ((pPropertyCount != nullptr) && (*pPropertyCount >= 1)) {
-        errno_t ret = memcpy_s(pProperties, sizeof(VkLayerProperties), &g_LayerProps, sizeof(g_LayerProps));
-        if (ret != EOK) {
-            (void)ret;
-        }
+        static_cast<void>(memcpy_s(pProperties, sizeof(VkLayerProperties), &g_LayerProps, sizeof(g_LayerProps)));
         *pPropertyCount = 1;
     } else {
         result = VK_INCOMPLETE;
