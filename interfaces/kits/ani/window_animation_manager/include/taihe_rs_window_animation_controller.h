@@ -20,6 +20,8 @@
 #include <rs_window_animation_finished_callback.h>
 #include <rs_window_animation_stub.h>
 #include <rs_window_animation_target.h>
+
+#include <memory>
 #include <string>
 
 #include "ohos.animation.windowAnimationManager.impl.hpp"
@@ -88,6 +90,7 @@ private:
     void HandleOnWallpaperUpdate(const sptr<RSWindowAnimationTarget>& wallpaperTarget);
 
     std::shared_ptr<AppExecFwk::EventHandler> handler_;
+    std::unique_ptr<ohos::animation::windowAnimationManager::WindowAnimationController> jsController_;
 };
 } // namespace Rosen
 } // namespace OHOS

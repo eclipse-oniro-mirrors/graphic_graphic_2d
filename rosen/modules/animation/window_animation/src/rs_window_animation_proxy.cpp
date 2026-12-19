@@ -48,6 +48,11 @@ bool RSWindowAnimationProxy::WriteTargetAndCallback(MessageParcel& data,
         return false;
     }
 
+    if (finishedCallback == nullptr) {
+        WALOGE("Failed to write finished callback, callback is null!");
+        return false;
+    }
+
     if (!data.WriteRemoteObject(finishedCallback->AsObject())) {
         WALOGE("Failed to write finished callback!");
         return false;
@@ -113,6 +118,11 @@ void RSWindowAnimationProxy::OnAppTransition(const sptr<RSWindowAnimationTarget>
         return;
     }
 
+    if (finishedCallback == nullptr) {
+        WALOGE("OnAppTransition finishedCallback is null!");
+        return;
+    }
+
     if (!data.WriteRemoteObject(finishedCallback->AsObject())) {
         WALOGE("OnAppTransition failed to write finished callback!");
         return;
@@ -150,6 +160,11 @@ void RSWindowAnimationProxy::OnAppBackTransition(const sptr<RSWindowAnimationTar
 
     if (!data.WriteParcelable(toWindowTarget.GetRefPtr())) {
         WALOGE("OnAppBackTransition failed to write to animation target!");
+        return;
+    }
+
+    if (finishedCallback == nullptr) {
+        WALOGE("OnAppBackTransition finishedCallback is null!");
         return;
     }
 
@@ -208,6 +223,11 @@ void RSWindowAnimationProxy::OnMinimizeAllWindow(std::vector<sptr<RSWindowAnimat
             finishedCallback->OnAnimationFinished();
         }
         WALOGE("The minimizing Windows vector is empty!");
+        return;
+    }
+
+    if (finishedCallback == nullptr) {
+        WALOGE("OnMinimizeAllWindow finishedCallback is null!");
         return;
     }
 
@@ -286,6 +306,11 @@ void RSWindowAnimationProxy::OnScreenUnlock(const sptr<RSIWindowAnimationFinishe
 
     WALOGD("Window animation proxy on screen unlock!");
     if (!WriteInterfaceToken(data)) {
+        return;
+    }
+
+    if (finishedCallback == nullptr) {
+        WALOGE("OnScreenUnlock finishedCallback is null!");
         return;
     }
 

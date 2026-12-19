@@ -537,4 +537,83 @@ HWTEST_F(RSNodeGetShowingPropertiesAndCancelAnimationTest, ReadFromParcel_Within
     RSMarshallingHelper::Marshalling(parcel, nodeNotFound);
     EXPECT_TRUE(animation.ReadFromParcel(parcel));
 }
+
+/**
+ * @tc.name: FractionMarshallingRoundTrip001
+ * @tc.desc: Verify fraction_ is marshalled and unmarshalled correctly
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeGetShowingPropertiesAndCancelAnimationTest, FractionMarshallingRoundTrip001, TestSize.Level1)
+{
+    uint64_t timeoutNS = 1e8;
+    RSNodeGetAnimationsValueFraction animation(timeoutNS);
+    animation.fraction_ = 0.75f;
+    animation.success_ = true;
+    Parcel parcel;
+    EXPECT_TRUE(animation.Marshalling(parcel));
+    parcel.RewindRead(0);
+    uint16_t cmdType = 0;
+    uint16_t cmdSubType = 0;
+    EXPECT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, cmdType));
+    EXPECT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, cmdSubType));
+    auto* result = static_cast<RSNodeGetAnimationsValueFraction*>(
+        RSNodeGetAnimationsValueFraction::Unmarshalling(parcel));
+    EXPECT_NE(result, nullptr);
+    EXPECT_FLOAT_EQ(result->fraction_, 0.75f);
+    EXPECT_TRUE(result->IsSuccess());
+    delete result;
+}
+
+/**
+ * @tc.name: FractionMarshallingDefault001
+ * @tc.desc: Verify fraction_ default value 0.0f marshalling round-trip
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeGetShowingPropertiesAndCancelAnimationTest, FractionMarshallingDefault001, TestSize.Level1)
+{
+    uint64_t timeoutNS = 1e8;
+    RSNodeGetAnimationsValueFraction animation(timeoutNS);
+    Parcel parcel;
+    EXPECT_TRUE(animation.Marshalling(parcel));
+    parcel.RewindRead(0);
+    uint16_t cmdType = 0;
+    uint16_t cmdSubType = 0;
+    EXPECT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, cmdType));
+    EXPECT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, cmdSubType));
+    auto* result = static_cast<RSNodeGetAnimationsValueFraction*>(
+        RSNodeGetAnimationsValueFraction::Unmarshalling(parcel));
+    EXPECT_NE(result, nullptr);
+    EXPECT_FLOAT_EQ(result->fraction_, 0.0f);
+    delete result;
+}
+
+/**
+ * @tc.name: FractionUnmarshallingFail001
+ * @tc.desc: Verify ReadFromParcel returns false when fraction_ data is missing
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSNodeGetShowingPropertiesAndCancelAnimationTest, FractionUnmarshallingFail001, TestSize.Level1)
+{
+    Parcel parcel;
+    uint16_t cmdType = RS_NODE_SYNCHRONOUS_GET_VALUE_FRACTION;
+    uint16_t cmdSubType = GET_VALUE_FRACTION;
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, cmdType));
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, cmdSubType));
+    uint64_t timeoutNS = 1e8;
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, timeoutNS));
+    bool success = true;
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, success));
+    NodeId nodeId = 1;
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, nodeId));
+    AnimationId animationId = 2;
+    EXPECT_TRUE(RSMarshallingHelper::Marshalling(parcel, animationId));
+    parcel.RewindRead(0);
+    uint16_t readType = 0;
+    uint16_t readSubType = 0;
+    EXPECT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, readType));
+    EXPECT_TRUE(RSMarshallingHelper::Unmarshalling(parcel, readSubType));
+    auto* result = static_cast<RSNodeGetAnimationsValueFraction*>(
+        RSNodeGetAnimationsValueFraction::Unmarshalling(parcel));
+    EXPECT_EQ(result, nullptr);
+}
 } // namespace OHOS::Rosen
