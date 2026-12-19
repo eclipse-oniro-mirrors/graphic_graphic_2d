@@ -26,6 +26,7 @@ ohos_unittest("2d_graphics_utils_test") {
     "matrix44_test.cpp",
     "matrix_test.cpp",
     "object_helper_test.cpp",
+    "object_mgr_test.cpp",
     "performanceCaculate_test.cpp",
     "point3_test.cpp",
     "point_test.cpp",
