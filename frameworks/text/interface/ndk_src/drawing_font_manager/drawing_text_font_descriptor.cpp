@@ -198,7 +198,7 @@ const OH_Drawing_String* OH_Drawing_GetSystemFontFullNameByIndex(OH_Drawing_Arra
             return &drawingString[index];
         }
     }
-    TEXT_LOGE("OH_Drawing_GetSystemFontFullNameByIndex failed: fullNameArray is nullptr or index is invalid");
+    TEXT_LOGE("fullNameArray is nullptr or index is invalid");
     return nullptr;
 }
 
@@ -206,12 +206,12 @@ void OH_Drawing_DestroySystemFontFullNames(OH_Drawing_Array* fullNameArray)
 {
     ObjectArray* fullNameList = ConvertToOriginalText<ObjectArray>(fullNameArray);
     if (fullNameList == nullptr || fullNameList->type != ObjectType::STRING) {
-        TEXT_LOGE("OH_Drawing_DestroySystemFontFullNames failed: fullNameList is nullptr or type is invalid");
+        TEXT_LOGE("fullNameList is nullptr or type is invalid");
         return;
     }
     OH_Drawing_String* drawingStringArray = ConvertToOriginalText<OH_Drawing_String>(fullNameList->addr);
     if (drawingStringArray == nullptr) {
-        TEXT_LOGE("OH_Drawing_DestroySystemFontFullNames failed: drawingStringArray is nullptr");
+        TEXT_LOGE("drawingStringArray is nullptr");
         return;
     }
     for (size_t i = 0; i < fullNameList->num; ++i) {
