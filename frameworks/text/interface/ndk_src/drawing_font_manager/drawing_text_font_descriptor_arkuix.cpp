@@ -17,6 +17,7 @@
 
 #include "array_mgr.h"
 #include "font_parser.h"
+#include "utils/text_log.h"
 
 using namespace OHOS::Rosen;
 
@@ -30,10 +31,12 @@ void OH_Drawing_DestroySystemFontFullNames(OH_Drawing_Array* fullNameArray)
 {
     ObjectArray* fullNameList = ConvertToOriginalText<ObjectArray>(fullNameArray);
     if (fullNameList == nullptr || fullNameList->type != ObjectType::STRING) {
+        TEXT_LOGE("OH_Drawing_DestroySystemFontFullNames failed: fullNameList is nullptr or type is invalid");
         return;
     }
     OH_Drawing_String* nameArray = ConvertToOriginalText<OH_Drawing_String>(fullNameList->addr);
     if (nameArray == nullptr) {
+        TEXT_LOGE("OH_Drawing_DestroySystemFontFullNames failed: nameArray is nullptr");
         return;
     }
     for (size_t i = 0; i < fullNameList->num; ++i) {
