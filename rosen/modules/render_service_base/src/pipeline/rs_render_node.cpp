@@ -3998,7 +3998,7 @@ void RSRenderNode::ExcludedFromNodeGroup(bool isExcluded)
 
 bool RSRenderNode::IsExcludedFromNodeGroup() const
 {
-    return stagingRenderParams_->IsExcludedFromNodeGroup();
+    return stagingRenderParams_ ? stagingRenderParams_->IsExcludedFromNodeGroup() : false;
 }
 
 void RSRenderNode::SetHasChildExcludedFromNodeGroup(bool isExcluded)
