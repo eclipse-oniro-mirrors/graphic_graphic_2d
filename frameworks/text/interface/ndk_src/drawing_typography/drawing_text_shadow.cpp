@@ -32,7 +32,7 @@ OH_Drawing_TextShadow* OH_Drawing_CreateTextShadow(void)
 void OH_Drawing_DestroyTextShadow(OH_Drawing_TextShadow* shadow)
 {
     if (shadow == nullptr) {
-        TEXT_LOGE("shadow is nullptr");
+        TEXT_LOGE("Shadow is nullptr");
         return;
     }
     delete reinterpret_cast<TextShadow*>(shadow);
@@ -64,7 +64,7 @@ void OH_Drawing_SetTextShadow(
     OH_Drawing_TextShadow* shadow, uint32_t color, OH_Drawing_Point* offset, double blurRadius)
 {
     if (!shadow || !offset) {
-        TEXT_LOGE("shadow or offset is nullptr");
+        TEXT_LOGE("Shadow or offset is nullptr");
         return;
     }
     auto* tailoredShadow = reinterpret_cast<TextShadow*>(shadow);
@@ -76,7 +76,7 @@ void OH_Drawing_SetTextShadow(
 void OH_Drawing_TextStyleAddShadow(OH_Drawing_TextStyle* style, OH_Drawing_TextShadow* shadow)
 {
     if (shadow == nullptr || style == nullptr) {
-        TEXT_LOGE("shadow or style is nullptr");
+        TEXT_LOGE("Shadow or style is nullptr");
         return;
     }
     reinterpret_cast<TextStyle*>(style)->shadows.emplace_back(*reinterpret_cast<TextShadow*>(shadow));
