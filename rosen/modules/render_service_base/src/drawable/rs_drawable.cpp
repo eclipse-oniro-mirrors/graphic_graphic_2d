@@ -184,7 +184,7 @@ static uint8_t CalculateDrawableVecStatus(RSRenderNode& node, const RSDrawable::
     }
 
     if (HasPropertyDrawableInRange(drawableVec, RSDrawableSlot::CONTENT_BEGIN, RSDrawableSlot::CONTENT_END) ||
-        node.IsBufferDirty()) {
+        node.HasBuffer()) {
         nodeNotEmpty = true;
         result |= DrawableVecStatus::FRAME_NOT_EMPTY;
     }

@@ -433,45 +433,45 @@ HWTEST_F(RSDrawableTest, UpdateSaveRestore002, TestSize.Level1)
 }
 
 
-class BufferDirtyTestNode : public RSRenderNode {
+class HasBufferTestNode : public RSRenderNode {
 public:
-    explicit BufferDirtyTestNode(NodeId id) : RSRenderNode(id) {}
-    bool IsBufferDirty() const override
+    explicit HasBufferTestNode(NodeId id) : RSRenderNode(id) {}
+    bool HasBuffer() const override
     {
-        return bufferDirty_;
+        return hasBuffer_;
     }
-    bool bufferDirty_ = false;
+    bool hasBuffer_ = false;
 };
 
 /**
- * @tc.name: CalculateDrawableVecStatus_BufferDirty
- * @tc.desc: Test CalculateDrawableVecStatus sets FRAME_NOT_EMPTY when IsBufferDirty is true
+ * @tc.name: CalculateDrawableVecStatus_HasBuffer
+ * @tc.desc: Test CalculateDrawableVecStatus sets FRAME_NOT_EMPTY when HasBuffer is true
  * @tc.type: FUNC
  */
-HWTEST_F(RSDrawableTest, CalculateDrawableVecStatus_BufferDirty, TestSize.Level1)
+HWTEST_F(RSDrawableTest, CalculateDrawableVecStatus_HasBuffer, TestSize.Level1)
 {
     NodeId id = 1;
-    BufferDirtyTestNode node(id);
+    HasBufferTestNode node(id);
     RSDrawable::Vec drawableVec;
     uint8_t drawableVecStatus = 0;
-    node.bufferDirty_ = true;
+    node.hasBuffer_ = true;
     RSDrawable::UpdateSaveRestore(node, drawableVec, drawableVecStatus);
     ASSERT_TRUE(drawableVecStatus & DrawableVecStatus::FRAME_NOT_EMPTY);
     ASSERT_TRUE(drawableVecStatus & DrawableVecStatus::NODE_NOT_EMPTY);
 }
 
 /**
- * @tc.name: CalculateDrawableVecStatus_BufferNotDirty
- * @tc.desc: Test CalculateDrawableVecStatus does not set FRAME_NOT_EMPTY when no content and buffer not dirty
+ * @tc.name: CalculateDrawableVecStatus_NoBuffer
+ * @tc.desc: Test CalculateDrawableVecStatus does not set FRAME_NOT_EMPTY when no content and node has no buffer
  * @tc.type: FUNC
  */
-HWTEST_F(RSDrawableTest, CalculateDrawableVecStatus_BufferNotDirty, TestSize.Level1)
+HWTEST_F(RSDrawableTest, CalculateDrawableVecStatus_NoBuffer, TestSize.Level1)
 {
     NodeId id = 1;
-    BufferDirtyTestNode node(id);
+    HasBufferTestNode node(id);
     RSDrawable::Vec drawableVec;
     uint8_t drawableVecStatus = 0;
-    node.bufferDirty_ = false;
+    node.hasBuffer_ = false;
     RSDrawable::UpdateSaveRestore(node, drawableVec, drawableVecStatus);
     ASSERT_FALSE(drawableVecStatus & DrawableVecStatus::FRAME_NOT_EMPTY);
 }
