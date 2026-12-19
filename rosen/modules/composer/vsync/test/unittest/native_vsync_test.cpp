@@ -303,14 +303,18 @@ HWTEST_F(NativeVsyncTest, OH_NativeVSync_SetExpectedFrameRateRange001, Function 
  */
  HWTEST_F(NativeVsyncTest, OH_NativeVSync_SetExpectedFrameRateRange002, Function | MediumTest | Level2)
 {
+    char name[] = "test";
+    OH_NativeVSync* vsync = OH_NativeVSync_Create(name, sizeof(name));
+    ASSERT_NE(vsync, nullptr);
     OH_NativeVSync_ExpectedRateRange range = {0, 160, 0};
-    ASSERT_NE(OH_NativeVSync_SetExpectedFrameRateRange(native_vsync, &range), 0);
+    ASSERT_NE(OH_NativeVSync_SetExpectedFrameRateRange(vsync, &range), 0);
     range = {-60, 120, 120};
-    ASSERT_NE(OH_NativeVSync_SetExpectedFrameRateRange(native_vsync, &range), 0);
+    ASSERT_NE(OH_NativeVSync_SetExpectedFrameRateRange(vsync, &range), 0);
     range = {60, 30, 30};
-    ASSERT_NE(OH_NativeVSync_SetExpectedFrameRateRange(native_vsync, &range), 0);
+    ASSERT_NE(OH_NativeVSync_SetExpectedFrameRateRange(vsync, &range), 0);
     range = {0, 60, 120};
-    ASSERT_NE(OH_NativeVSync_SetExpectedFrameRateRange(native_vsync, &range), 0);
+    ASSERT_NE(OH_NativeVSync_SetExpectedFrameRateRange(vsync, &range), 0);
+    OH_NativeVSync_Destroy(vsync);
 }
  
 /*
@@ -323,8 +327,12 @@ HWTEST_F(NativeVsyncTest, OH_NativeVSync_SetExpectedFrameRateRange001, Function 
  */
  HWTEST_F(NativeVsyncTest, OH_NativeVSync_SetExpectedFrameRateRange003, Function | MediumTest | Level2)
 {
+    char name[] = "test";
+    OH_NativeVSync* vsync = OH_NativeVSync_Create(name, sizeof(name));
+    ASSERT_NE(vsync, nullptr);
     OH_NativeVSync_ExpectedRateRange range = {60, 120, 120};
-    ASSERT_EQ(OH_NativeVSync_SetExpectedFrameRateRange(native_vsync, &range), 0);
+    ASSERT_EQ(OH_NativeVSync_SetExpectedFrameRateRange(vsync, &range), 0);
+    OH_NativeVSync_Destroy(vsync);
 }
 
 /*
