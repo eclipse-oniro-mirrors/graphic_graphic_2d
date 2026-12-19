@@ -75,7 +75,7 @@ bool RsCommonHook::IsForceSRGBOutputEnabled() const
     return isForceSRGBOutput_;
 }
 
-void RsCommonHook::SetCheckHDRBrightnessPermissionEnable(bool enabled)
+void RsCommonHook::SetCheckHDRBrightnessPermissionEnabled(bool enabled)
 {
     isCheckHDRBrightnessPermissionEnabled_ = enabled;
 }
