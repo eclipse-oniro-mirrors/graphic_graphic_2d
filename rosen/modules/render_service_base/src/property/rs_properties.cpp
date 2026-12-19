@@ -166,7 +166,7 @@ bool NoticeCoverage(RSProperties& prop, const std::shared_ptr<RSNGRenderShaderBa
 #ifdef ROSEN_OHOS
 bool CheckHDRBrightnessPermission(const std::shared_ptr<RSRenderNode>& node)
 {
-#ifdef ENABLE_IP_SECURITY
+#ifdef ENABLE_IPC_SECURITY
     if (!RsCommonHook::Instance().IsCheckHDRBrightnessPermissionEnabled()) {
         return true;
     }
