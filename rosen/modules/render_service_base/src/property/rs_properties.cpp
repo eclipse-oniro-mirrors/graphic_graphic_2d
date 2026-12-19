@@ -179,6 +179,9 @@ bool CheckHDRBrightnessPermission(const std::shared_ptr<RSRenderNode>& node)
         return hdrPermissionGranted.value();
     }
 
+    if (pid != ExtractPid(surfaceNode->GetId())) {
+        return true;
+    }
     static const auto appMgrClient = std::make_shared<AppExecFwk::AppMgrClient>();
     pid_t pid = ExtractPid(node->GetId());
     std::string bundleName;
