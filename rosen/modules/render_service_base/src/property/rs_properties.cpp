@@ -34,6 +34,7 @@
 #include "animation/rs_render_particle_animation.h"
 #include "common/rs_background_thread.h"
 #include "common/rs_common_def.h"
+#include "common/rs_common_hook.h"
 #include "common/rs_common_tools.h"
 #include "common/rs_obj_abs_geometry.h"
 #include "common/rs_vector4.h"
@@ -50,6 +51,7 @@
 #include "pipeline/rs_context.h"
 #include "pipeline/rs_logical_display_render_node.h"
 #include "pipeline/rs_screen_render_node.h"
+#include "pipeline/rs_surface_render_node.h"
 #include "pipeline/rs_uni_render_judgement.h"
 #include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
@@ -65,6 +67,9 @@
 #include "render/rs_render_maskcolor_filter.h"
 
 #ifdef ROSEN_OHOS
+#ifdef ENABLE_IPC_SECURITY
+#include "accesstoken_kit.h"
+#endif
 #include "app_mgr_client.h"
 #include "hisysevent.h"
 #endif
@@ -157,6 +162,55 @@ bool NoticeCoverage(RSProperties& prop, const std::shared_ptr<RSNGRenderShaderBa
     SetLightPoint<&RSProperties::SetLightColor, PointLightLightColorRenderTag>(prop, *rsNGShader);
     return true;
 }
+
+#ifdef ROSEN_OHOS
+bool CheckHDRBrightnessPermission(const std::shared_ptr<RSRenderNode>& node)
+{
+#ifdef ENABLE_IP_SECURITY
+    if (!RsCommonHook::Instance().GetCheckHDRBrightnessPermissionEnabled()) {
+        return true;
+    }
+    auto surfaceNode = RSRenderNode::ReinterpretCast<RSSurfaceRenderNode>(node->GetInstanceRootNode());
+    if (surfaceNode == nullptr) {
+        return true;
+    }
+    std::optional<bool> hdrPermissionGranted = surfaceNode->GetHDRBrightnessRatioGranted();
+    if (hdrPermissionGranted.has_value()) {
+        return hdrPermissionGranted.value();
+    }
+
+    static const auto appMgrClient = std::make_shared<AppExecFwk::AppMgrClient>();
+    pid_t pid = ExtractPid(node->GetId());
+    std::string bundleName;
+    int32_t uid = 0;
+    int32_t ret = appMgrClient->GetBundleNameByPid(pid, bundleName, uid);
+    if (ret != ERR_OK || bundleName.empty() || uid <= 0) {
+        return true;
+    }
+
+    Security::AccessToken::HapBaseInfo info;
+    ret = Security::AccessToken::AccessTokenKit::GetHapBaseInfoByUid(uid, info);
+    if (ret != Security::AccessToken::RET_SUCCESS) {
+        return true;
+    }
+
+    auto idEx = Security::AccessToken::AccessTokenKit::GetHapTokenIDex(info.userID, info.bundleName, info.instIndex);
+    auto tokenId = idEx.tokenIdExStruct.tokenID;
+    if (tokenId == 0) {
+        return true;
+    }
+    bool granted = Security::AccessToken::AccessTokenKit::VerifyAccessToken(
+        tokenId, "ohos.permission.HDR_BRIGHTNESS") == Security::AccessToken::PERMISSION_GRANTED;
+    bool isSystem = granted ? false : Security::AccessToken::AccessTokenKit::IsSystemAppByFullTokenID(idEx.tokenIDEx);
+    surfaceNode->SetHDRBrightnessRatioGranted(granted || isSystem);
+    RS_LOGI("%{public}s: pid %{public}d uid %{public}d bundleName %{public}s granted %{public}d isSystem %{public}d",
+        __func__, pid, uid, info.bundleName, granted, isSystem);
+    return granted || isSystem;
+#else
+    return true;
+#endif
+}
+#endif
 } // namespace
 
 #ifdef SUBTREE_PARALLEL_ENABLE
@@ -2941,6 +2995,12 @@ std::shared_ptr<RSNGRenderFilterBase> RSProperties::GetCoverageNGFilter() const
 void RSProperties::SetHDRUIBrightness(float hdrUIBrightness)
 {
     if (auto node = RSBaseRenderNode::ReinterpretCast<RSCanvasRenderNode>(backref_.lock())) {
+#ifdef ROSEN_OHOS
+        if (ROSEN_GNE(hdrUIBrightness, 1.0f) && !CheckHDRBrightnessPermission(node)) {
+            RS_LOGE_LIMIT(__func__, __LINE__, "SetHDRUIBrightness check fail nodeId %{public}" PRIu64, node->GetId());
+            return;
+        }
+#endif
         bool oldHDRUIStatus = IsHDRUIBrightnessValid();
         bool newHDRUIStatus = ROSEN_GNE(hdrUIBrightness, 1.0f);
         if (oldHDRUIStatus != newHDRUIStatus) {

@@ -19,6 +19,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <tuple>
 #include <queue>
 
@@ -2129,6 +2130,16 @@ public:
         return apsFilterRate_;
     }
 
+    void SetHDRBrightnessRatioGranted(bool granted)
+    {
+        hdrBrightnessRatioGranted_ = granted;
+    }
+
+    std::optional<bool> GetHDRBrightnessRatioGranted() const
+    {
+        return hdrBrightnessRatioGranted_;
+    }
+
 protected:
     void OnSync() override;
     void OnSkipSync() override;
@@ -2572,6 +2583,8 @@ private:
     std::shared_ptr<RsDelegateCompositeParams> delegateCompositeParams_ = nullptr;
 
     bool isBufferFlushed_ = false;
+
+    std::optional<bool> hdrBrightnessRatioGranted_ = std::nullopt;
 
     // UIExtension record, <UIExtension, hostAPP>
     inline static RS_HIDDEN std::unordered_map<NodeId, NodeId> secUIExtensionNodes_ = {};
