@@ -15,7 +15,9 @@
 
 #include "feature/capture/rs_ui_capture_solo_task_parallel.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <memory>
 #include <parameters.h>
 #include <sys/mman.h>
@@ -55,28 +57,95 @@
 namespace OHOS {
 namespace Rosen {
 
+namespace {
 constexpr auto CAPTURE_SOLO_NODE_TIMEOUT = std::chrono::seconds(8);
+constexpr uint64_t CAPTURE_SOLO_NODE_MEMORY_LIMIT = (1ULL * 1024 * 1024 * 1024) / 2;
+constexpr uint64_t RGBA_8888_BYTES_PER_PIXEL = 4;
 
-std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> RSUiCaptureSoloTaskParallel::CaptureSoloNode(
-    NodeId id, const RSSurfaceCaptureConfig& captureConfig)
+bool IsPixelMapMemoryLimitExceeded(NodeId nodeId, const RSSurfaceCaptureConfig& captureConfig,
+    uint64_t currentSize, uint64_t& predictedSize)
 {
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector;
+    predictedSize = 0;
+    auto node = RSMainThread::Instance()->GetContext().GetNodeMap().GetRenderNode(nodeId);
+    if (!node) {
+        return false;
+    }
+    const auto& properties = node->GetRenderProperties();
+    const double width = std::ceil(static_cast<double>(properties.GetBoundsWidth()) * captureConfig.scaleX);
+    const double height = std::ceil(static_cast<double>(properties.GetBoundsHeight()) * captureConfig.scaleY);
+    if (!(width > 0.0) || !(height > 0.0)) {
+        return false;
+    }
+    const long double pixelMapSize = static_cast<long double>(width) * height * RGBA_8888_BYTES_PER_PIXEL;
+    predictedSize = static_cast<uint64_t>(pixelMapSize);
+    return currentSize >= CAPTURE_SOLO_NODE_MEMORY_LIMIT ||
+        pixelMapSize > CAPTURE_SOLO_NODE_MEMORY_LIMIT - currentSize;
+}
+
+bool CaptureNodeWithMemoryLimit(NodeId nodeId, const RSSurfaceCaptureConfig& captureConfig,
+    RSSurfaceCaptureSoloResult& result, uint64_t& pixelMapMemorySize)
+{
+    uint64_t predictedSize = 0;
+    if (IsPixelMapMemoryLimitExceeded(nodeId, captureConfig, pixelMapMemorySize, predictedSize)) {
+        RS_TRACE_NAME_FMT("RSUiCaptureSoloTaskParallel::CaptureSoloNode memory limit exceeded, nodeId:%" PRIu64
+            ", currentSize:%" PRIu64 ", predictedSize:%" PRIu64 ", limit:%" PRIu64,
+            nodeId, pixelMapMemorySize, predictedSize, CAPTURE_SOLO_NODE_MEMORY_LIMIT);
+        RS_LOGW("RSUiCaptureSoloTaskParallel::CaptureSoloNode memory limit exceeded, nodeId:[%{public}" PRIu64
+            "], currentSize:[%{public}" PRIu64 "], predictedSize:[%{public}" PRIu64
+            "], limit:[%{public}" PRIu64 "]",
+            nodeId, pixelMapMemorySize, predictedSize, CAPTURE_SOLO_NODE_MEMORY_LIMIT);
+        result.errorCode = CaptureError::CAPTURE_MEMORY_LIMIT_EXCEEDED;
+        result.stopNodeId = nodeId;
+        return false;
+    }
+    auto soloPixelMap = RSUiCaptureSoloTaskParallel::CaptureSoloNodePixelMap(nodeId, captureConfig);
+    if (!soloPixelMap) {
+        RS_LOGE("RSUiCaptureSoloTaskParallel::CaptureSoloNode nodeId:[%{public}" PRIu64 "], "
+            "soloPixelMap is nullptr", nodeId);
+    } else {
+        pixelMapMemorySize += static_cast<uint64_t>(soloPixelMap->GetByteCount());
+    }
+    result.pixelMapIdPairVector.emplace_back(nodeId, std::shared_ptr<Media::PixelMap>(std::move(soloPixelMap)));
+    return true;
+}
+} // namespace
+
+RSSurfaceCaptureSoloResult RSUiCaptureSoloTaskParallel::CaptureSoloNode(
+    NodeId id, const RSSurfaceCaptureConfig& captureConfig, NodeId stopNodeId)
+{
+    RSSurfaceCaptureSoloResult result;
     std::vector<NodeId> nodeIdVec;
     std::shared_ptr<RSBaseRenderNode> instanceRootNode =
         RSMainThread::Instance()->GetContext().GetNodeMap().GetRenderNode(id);
     if (!instanceRootNode) {
         RS_LOGE("RSUiCaptureSoloTaskParallel::CaptureSoloNode RootNodeId:[%{public}" PRIu64 "] is nullptr", id);
-        return pixelMapIdPairVector;
+        result.errorCode = CaptureError::CAPTURE_NO_NODE;
+        return result;
     }
     pid_t rootPid = ExtractPid(id);
     RS_LOGD("RSUiCaptureSoloTaskParallel::CaptureSoloNode RootNodeId:[%{public}" PRIu64 "], RootPid:[%{public}d]",
         id, rootPid);
     const auto startTime = std::chrono::steady_clock::now();
     instanceRootNode->CollectAllChildren(instanceRootNode, nodeIdVec);
-    for (auto nodeId : nodeIdVec) {
+    auto nodeIt = nodeIdVec.begin();
+    if (stopNodeId != INVALID_NODEID) {
+        nodeIt = std::find(nodeIdVec.begin(), nodeIdVec.end(), stopNodeId);
+        if (nodeIt == nodeIdVec.end()) {
+            RS_LOGE("RSUiCaptureSoloTaskParallel::CaptureSoloNode stopNodeId:[%{public}" PRIu64 "] not found",
+                stopNodeId);
+            result.errorCode = CaptureError::CAPTURE_NO_NODE;
+            result.stopNodeId = stopNodeId;
+            return result;
+        }
+    }
+    uint64_t pixelMapMemorySize = 0;
+    for (; nodeIt != nodeIdVec.end(); ++nodeIt) {
+        const NodeId nodeId = *nodeIt;
         if (std::chrono::steady_clock::now() - startTime >= CAPTURE_SOLO_NODE_TIMEOUT) {
             RS_LOGW("RSUiCaptureSoloTaskParallel::CaptureSoloNode timeout, return partial results");
-            return pixelMapIdPairVector;
+            result.errorCode = CaptureError::CAPTURE_TIMEOUT;
+            result.stopNodeId = nodeId;
+            return result;
         }
         if (ExtractPid(nodeId) != rootPid) {
             RS_LOGE("RSUiCaptureSoloTaskParallel::CaptureSoloNode discarded. nodeId:[%{public}" PRIu64
@@ -84,15 +153,11 @@ std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> RSUiCaptureSolo
                 nodeId, ExtractPid(nodeId), rootPid);
             continue;
         }
-        std::unique_ptr<Media::PixelMap> soloPixelMap = CaptureSoloNodePixelMap(nodeId, captureConfig);
-        if (!soloPixelMap) {
-            RS_LOGE("RSUiCaptureSoloTaskParallel::CaptureSoloNode nodeId:[%{public}" PRIu64 "], "
-                "soloPixelMap is nullptr", nodeId);
+        if (!CaptureNodeWithMemoryLimit(nodeId, captureConfig, result, pixelMapMemorySize)) {
+            return result;
         }
-        std::shared_ptr<Media::PixelMap> soloPixelMapShared(std::move(soloPixelMap));
-        pixelMapIdPairVector.push_back(std::make_pair(nodeId, soloPixelMapShared));
     }
-    return pixelMapIdPairVector;
+    return result;
 }
 
 std::unique_ptr<Media::PixelMap> RSUiCaptureSoloTaskParallel::CaptureSoloNodePixelMap(NodeId id,

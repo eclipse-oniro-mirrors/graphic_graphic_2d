@@ -162,9 +162,9 @@ HWTEST_F(RSInterfacesTest, TakeSurfaceCaptureSoloNodeList001, TestSize.Level1)
 {
     std::shared_ptr<RSNode> node = nullptr;
     RSInterfaces& instance = RSInterfaces::GetInstance();
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> res =
-        instance.TakeSurfaceCaptureSoloNodeList(node);
-    EXPECT_TRUE(res.size() == 0);
+    auto res = instance.TakeSurfaceCaptureSoloNodeList(node);
+    EXPECT_TRUE(res.pixelMapIdPairVector.empty());
+    EXPECT_EQ(res.errorCode, CaptureError::CAPTURE_OK);
 }
 
 /**

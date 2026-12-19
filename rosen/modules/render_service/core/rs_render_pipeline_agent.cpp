@@ -634,19 +634,21 @@ void RSRenderPipelineAgent::TakeSurfaceCapture(NodeId id, sptr<RSISurfaceCapture
     pipeline->PostMainThreadTask(captureTask);
 }
 
-std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> RSRenderPipelineAgent::TakeSurfaceCaptureSoloNode(
-    NodeId id, const RSSurfaceCaptureConfig& captureConfig, RSSurfaceCapturePermissions permissions)
+RSSurfaceCaptureSoloResult RSRenderPipelineAgent::TakeSurfaceCaptureSoloNode(
+    NodeId id, const RSSurfaceCaptureConfig& captureConfig, NodeId stopNodeId,
+    RSSurfaceCapturePermissions permissions)
 {
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector;
+    RSSurfaceCaptureSoloResult result;
     auto pipeline = rsRenderPipeline_.lock();
-    if (pipeline == nullptr) {
-        RS_LOGE("%{public}s rsRenderPipeline is nullptr", __func__);
-        return pixelMapIdPairVector;
+    if (!pipeline) {
+        RS_LOGW("RSRenderPipelineAgent::%{public}s, pipeline is nullptr", __func__);
+        result.errorCode = CaptureError::CAPTURE_NULL_FAIL;
+        return result;
     }
     RS_LOGI("TakeSurfaceCaptureSoloNode nodeId:[%{public}" PRIu64 "]", id);
-    std::function<void()> captureTask = [id, captureConfig, &pixelMapIdPairVector,
-                                            isSystemCalling = permissions.isSystemCalling,
-                                            selfCapture = permissions.selfCapture]() {
+    std::function<void()> captureTask = [id, captureConfig, stopNodeId, &result,
+        isSystemCalling = permissions.isSystemCalling,
+        selfCapture = permissions.selfCapture]() {
         RS_TRACE_NAME_FMT("RSRenderPipelineAgent::TakeSurfaceCaptureSoloNode captureTask"
                           " nodeId:[%" PRIu64 "]",
             id);
@@ -656,12 +658,13 @@ std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> RSRenderPipelin
             RS_LOGE("TakeSurfaceCaptureSoloNode uicapturesolo failed, nodeId:[%{public}" PRIu64
                     "], isSystemCalling: %{public}u, selfCapture: %{public}u",
                 id, isSystemCalling, selfCapture);
+            result.errorCode = CaptureError::CAPTURE_NO_PERMISSION;
             return;
         }
-        pixelMapIdPairVector = RSUiCaptureSoloTaskParallel::CaptureSoloNode(id, captureConfig);
+        result = RSUiCaptureSoloTaskParallel::CaptureSoloNode(id, captureConfig, stopNodeId);
     };
     pipeline->PostMainThreadSyncTask(captureTask);
-    return pixelMapIdPairVector;
+    return result;
 }
 
 void RSRenderPipelineAgent::TakeSelfSurfaceCapture(NodeId id, sptr<RSISurfaceCaptureCallback> callback,

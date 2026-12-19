@@ -880,37 +880,50 @@ void RSClientToRenderConnectionProxy::TakeSurfaceCapture(NodeId id, sptr<RSISurf
     }
 }
 
-std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>>
-RSClientToRenderConnectionProxy::TakeSurfaceCaptureSoloNode(
-    NodeId id, const RSSurfaceCaptureConfig& captureConfig, RSSurfaceCapturePermissions)
+RSSurfaceCaptureSoloResult RSClientToRenderConnectionProxy::TakeSurfaceCaptureSoloNode(
+    NodeId id, const RSSurfaceCaptureConfig& captureConfig, NodeId stopNodeId, RSSurfaceCapturePermissions)
 {
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector;
+    RSSurfaceCaptureSoloResult result;
     option.SetFlags(MessageOption::TF_SYNC | MessageOption::TF_IMAGE);
-    if (!data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor())) {
-        ROSEN_LOGE("RSClientToRenderConnectionProxy::TakeSurfaceCaptureSoloNode: WriteInterfaceToken err.");
-        return pixelMapIdPairVector;
-    }
-    if (!data.WriteUint64(id)) {
-        ROSEN_LOGE("%{public}s write id failed", __func__);
-        return pixelMapIdPairVector;
-    }
-    if (!WriteSurfaceCaptureConfig(captureConfig, data)) {
-        ROSEN_LOGE("%{public}s write captureConfig failed", __func__);
-        return pixelMapIdPairVector;
+    if (!data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor()) || !data.WriteUint64(id) ||
+        !WriteSurfaceCaptureConfig(captureConfig, data) || !data.WriteUint64(stopNodeId)) {
+        ROSEN_LOGE("%{public}s write request failed", __func__);
+        result.errorCode = CaptureError::CAPTURE_NULL_FAIL;
+        return result;
     }
     uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::TAKE_SURFACE_CAPTURE_SOLO);
     int32_t err = SendRequest(code, data, reply, option);
     if (err != NO_ERROR) {
         ROSEN_LOGE("%{public}s SendRequest() error[%{public}d]", __func__, err);
-        return pixelMapIdPairVector;
+        result.errorCode = CaptureError::CAPTURE_NULL_FAIL;
+        return result;
     }
-    if (!RSMarshallingHelper::Unmarshalling(reply, pixelMapIdPairVector)) {
+    if (!RSMarshallingHelper::Unmarshalling(reply, result.pixelMapIdPairVector)) {
         ROSEN_LOGE("RSClientToRenderConnectionProxy::TakeSurfaceCaptureSoloNode Unmarshalling failed");
+        result.errorCode = CaptureError::CAPTURE_NULL_FAIL;
+        return result;
     }
-    return pixelMapIdPairVector;
+    if (reply.GetReadableBytes() == 0) {
+        return result;
+    }
+    uint8_t errorCode = 0;
+    if (!reply.ReadUint8(errorCode) ||
+        errorCode >= static_cast<uint8_t>(CaptureError::CAPTURE_ERROR_BOUNDARY_BUTT) ||
+        !reply.ReadUint64(result.stopNodeId)) {
+        ROSEN_LOGE("RSClientToRenderConnectionProxy::TakeSurfaceCaptureSoloNode read result failed");
+        result.errorCode = CaptureError::CAPTURE_NULL_FAIL;
+        result.stopNodeId = INVALID_NODEID;
+        return result;
+    }
+    result.errorCode = static_cast<CaptureError>(errorCode);
+    if (result.errorCode != CaptureError::CAPTURE_OK) {
+        RS_TRACE_NAME_FMT("RSClientToRenderConnectionProxy::TakeSurfaceCaptureSoloNode failed, errorCode:%d, "
+            "stopNodeId:%" PRIu64, errorCode, result.stopNodeId);
+    }
+    return result;
 }
 
 

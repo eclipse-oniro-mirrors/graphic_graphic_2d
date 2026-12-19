@@ -461,11 +461,10 @@ bool RSInterfaces::TakeSurfaceCaptureForUIWithConfig(std::shared_ptr<RSNode> nod
     return false;
 }
 
-std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>>
-    RSInterfaces::TakeSurfaceCaptureSoloNodeList(std::shared_ptr<RSNode> node)
+RSSurfaceCaptureSoloResult RSInterfaces::TakeSurfaceCaptureSoloNodeList(
+    std::shared_ptr<RSNode> node, NodeId stopNodeId)
 {
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector;
-    return pixelMapIdPairVector;
+    return {};
 }
 
 bool RSInterfaces::TakeUICaptureInRange(std::shared_ptr<RSNode> beginNode, std::shared_ptr<RSNode> endNode,

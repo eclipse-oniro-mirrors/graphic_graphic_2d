@@ -530,14 +530,16 @@ void RSClientToRenderConnection::TakeSurfaceCapture(NodeId id, sptr<RSISurfaceCa
     renderPipelineAgent_->TakeSurfaceCapture(id, callback, captureConfig, blurParam, specifiedAreaRect, permissions);
 }
 
-std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> RSClientToRenderConnection::TakeSurfaceCaptureSoloNode(
-    NodeId id, const RSSurfaceCaptureConfig& captureConfig, RSSurfaceCapturePermissions permissions)
+RSSurfaceCaptureSoloResult RSClientToRenderConnection::TakeSurfaceCaptureSoloNode(
+    NodeId id, const RSSurfaceCaptureConfig& captureConfig, NodeId stopNodeId,
+    RSSurfaceCapturePermissions permissions)
 {
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector;
+    RSSurfaceCaptureSoloResult result;
     if (renderPipelineAgent_ == nullptr) {
-        return pixelMapIdPairVector;
+        result.errorCode = CaptureError::CAPTURE_NULL_FAIL;
+        return result;
     }
-    return renderPipelineAgent_->TakeSurfaceCaptureSoloNode(id, captureConfig, permissions);
+    return renderPipelineAgent_->TakeSurfaceCaptureSoloNode(id, captureConfig, stopNodeId, permissions);
 }
 
 void RSClientToRenderConnection::TakeSelfSurfaceCapture(
