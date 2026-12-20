@@ -180,7 +180,7 @@ bool CheckHDRBrightnessPermission(const std::shared_ptr<RSRenderNode>& node)
 
     pid_t pid = ExtractPid(node->GetId());
     if (auto surfaceNodePid = ExtractPid(surfaceNode->GetId()); surfaceNodePid != pid) {
-        RS_LOGI("%{public}s: UIExtension pid %{public}d surfacenode pid %{public}d", __func__, pid, surfaceNodePid);
+        RS_LOGI("%{public}s: mismatch pid %{public}d surfacenode pid %{public}d", __func__, pid, surfaceNodePid);
         surfaceNode->SetHDRBrightnessRatioGranted(true);
         return true;
     }
