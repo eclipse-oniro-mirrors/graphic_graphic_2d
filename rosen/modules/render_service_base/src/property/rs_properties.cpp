@@ -202,7 +202,7 @@ bool CheckHDRBrightnessPermission(const std::shared_ptr<RSRenderNode>& node)
         return true;
     }
 
-    auto idEx = Security::AccessToken::AccessTokenKit::GetHapTokenIDex(info.userID, info.bundleName, info.instIndex);
+    auto idEx = Security::AccessToken::AccessTokenKit::GetHapTokenIDEx(info.userID, info.bundleName, info.instIndex);
     auto tokenId = idEx.tokenIdExStruct.tokenID;
     if (tokenId == 0) {
         RS_LOGI("%{public}s: GetHapTokenIDex can not support pid %{public}d uid %{public}d", __func__, pid, uid);
@@ -214,7 +214,7 @@ bool CheckHDRBrightnessPermission(const std::shared_ptr<RSRenderNode>& node)
     bool isSystem = granted ? false : Security::AccessToken::AccessTokenKit::IsSystemAppByFullTokenID(idEx.tokenIDEx);
     surfaceNode->SetHDRBrightnessRatioGranted(granted || isSystem);
     RS_LOGI("%{public}s: pid %{public}d uid %{public}d bundleName %{public}s granted %{public}d isSystem %{public}d",
-        __func__, pid, uid, info.bundleName, granted, isSystem);
+        __func__, pid, uid, info.bundleName.c_str(), granted, isSystem);
     return granted || isSystem;
 }
 #endif
