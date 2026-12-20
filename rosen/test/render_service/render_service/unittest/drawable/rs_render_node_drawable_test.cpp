@@ -855,9 +855,6 @@ HWTEST_F(RSRenderNodeDrawableTest, DrawWithoutChild, TestSize.Level1)
     Drawing::Canvas canvas;
     canvas.SetUICapture(true);
     NodeId id = 1;
-    // captureParam_ in RSUniRenderThread is process-global static state: assemble it
-    // explicitly so the test does not depend on residue left by other test cases.
-    CaptureParam savedParam = RSUniRenderThread::GetCaptureParam();
     CaptureParam param;
     param.isSnapshot_ = true;
     param.isMirror_ = true;
@@ -873,9 +870,6 @@ HWTEST_F(RSRenderNodeDrawableTest, DrawWithoutChild, TestSize.Level1)
     RSUniRenderThread::SetCaptureParam(param);
     drawable->OnDraw(canvas);
     ASSERT_TRUE(RSUniRenderThread::IsInCaptureProcess());
-
-    // Restore the static capture state so this test does not affect other test cases.
-    RSUniRenderThread::SetCaptureParam(savedParam);
 }
 
 /**
