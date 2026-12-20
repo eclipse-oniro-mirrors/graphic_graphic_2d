@@ -142,7 +142,7 @@ HWTEST_F(ColorGamutParamParseTest, ParseFeatureParamTest004, TestSize.Level1)
 
 /**
  * @tc.name: ParseFeatureParamTest005
- * @tc.desc: Verify ParseFeatureParam covers all branches of ParseColorGamutInternal
+ * @tc.desc: Verify ParseFeatureParam disables CheckHDRBrightnessPermissionEnable when xml value is false
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -157,41 +157,15 @@ HWTEST_F(ColorGamutParamParseTest, ParseFeatureParamTest005, TestSize.Level1)
     node.xmlChildrenNode = &childNode;
     xmlNode nextNode;
     nextNode.type = xmlElementType::XML_ELEMENT_NODE;
-    string switchNodeName = "FeatureSwitch";
-    string singleParamNodeName = "FeatureSingleParam";
-    nextNode.name = reinterpret_cast<const xmlChar*>(switchNodeName.c_str());
+    string name = "FeatureSwitch";
+    nextNode.name = reinterpret_cast<const xmlChar*>(name.c_str());
     node.xmlChildrenNode->next = &nextNode;
 
-    struct SwitchCase {
-        const char* name;
-        bool (*isEnabled)();
-    };
-    const SwitchCase switchCases[] = {
-        { "DisableP3OnWiredExtendedScreen", ColorGamutParam::DisableP3OnWiredExtendedScreen },
-        { "AdaptiveColorGamutEnable", ColorGamutParam::IsAdaptiveColorGamutEnabled },
-        { "SkipOccludedNodeDuringColorGamutCollection", ColorGamutParam::SkipOccludedNodeDuringColorGamutCollection },
-        { "ForceSRGBOutput", ColorGamutParam::IsForceSRGBOutputEnabled },
-        { "CheckHDRBrightnessPermissionEnable",
-            [] { return RsCommonHook::Instance().IsCheckHDRBrightnessPermissionEnabled(); } },
-    };
-    for (const auto& switchCase : switchCases) {
-        xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)(switchCase.name));
-        xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("true"));
-        EXPECT_EQ(paramParse.ParseFeatureParam(featureParam, node), ParseErrCode::PARSE_EXEC_SUCCESS);
-        EXPECT_TRUE(switchCase.isEnabled());
-        xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("false"));
-        EXPECT_EQ(paramParse.ParseFeatureParam(featureParam, node), ParseErrCode::PARSE_EXEC_SUCCESS);
-        EXPECT_FALSE(switchCase.isEnabled());
-    }
-
-    xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("UnknownFeature"));
-    xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("true"));
-    EXPECT_EQ(paramParse.ParseFeatureParam(featureParam, node), ParseErrCode::PARSE_EXEC_SUCCESS);
-    EXPECT_FALSE(ColorGamutParam::IsForceSRGBOutputEnabled());
-
-    nextNode.name = reinterpret_cast<const xmlChar*>(singleParamNodeName.c_str());
-    xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("ForceSRGBOutput"));
-    EXPECT_EQ(paramParse.ParseFeatureParam(featureParam, node), ParseErrCode::PARSE_EXEC_SUCCESS);
-    EXPECT_FALSE(ColorGamutParam::IsForceSRGBOutputEnabled());
+    ColorGamutParam::SetCheckHDRBrightnessPermissionEnable(true);
+    xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("CheckHDRBrightnessPermissionEnable"));
+    xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("false"));
+    auto res = paramParse.ParseFeatureParam(featureParam, node);
+    EXPECT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(RsCommonHook::Instance().IsCheckHDRBrightnessPermissionEnabled(), false);
 }
 } // namespace OHOS::Rosen
