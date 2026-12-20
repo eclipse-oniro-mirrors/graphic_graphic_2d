@@ -163,11 +163,10 @@ bool NoticeCoverage(RSProperties& prop, const std::shared_ptr<RSNGRenderShaderBa
     return true;
 }
 
-#ifdef ROSEN_OHOS
+#if defined(ROSEN_OHOS) && defined(ENABLE_IPC_SECURITY)
 bool CheckHDRBrightnessPermission(const std::shared_ptr<RSRenderNode>& node)
 {
-#ifdef ENABLE_IPC_SECURITY
-    if (!RsCommonHook::Instance().IsCheckHDRBrightnessPermissionEnabled()) {
+    if (node == nullptr || !RsCommonHook::Instance().IsCheckHDRBrightnessPermissionEnabled()) {
         return true;
     }
     auto surfaceNode = RSRenderNode::ReinterpretCast<RSSurfaceRenderNode>(node->GetInstanceRootNode());
@@ -180,7 +179,9 @@ bool CheckHDRBrightnessPermission(const std::shared_ptr<RSRenderNode>& node)
     }
 
     pid_t pid = ExtractPid(node->GetId());
-    if (pid != ExtractPid(surfaceNode->GetId())) {
+    if (auto surfaceNodePid = ExtractPid(surfaceNode->GetId()); surfaceNodePid != pid) {
+        RS_LOGI("%{public}s: UIExtension pid %{public}d surfacenode pid %{public}d", __func__, pid, surfaceNodePid);
+        surfaceNode->SetHDRBrightnessRatioGranted(true);
         return true;
     }
     static const auto appMgrClient = std::make_shared<AppExecFwk::AppMgrClient>();
@@ -188,18 +189,24 @@ bool CheckHDRBrightnessPermission(const std::shared_ptr<RSRenderNode>& node)
     int32_t uid = 0;
     int32_t ret = appMgrClient->GetBundleNameByPid(pid, bundleName, uid);
     if (ret != ERR_OK || bundleName.empty() || uid <= 0) {
+        RS_LOGI("%{public}s: GetBundleNameByPid can not support pid %{public}d", __func__, pid);
+        surfaceNode->SetHDRBrightnessRatioGranted(true);
         return true;
     }
 
     Security::AccessToken::HapBaseInfo info;
     ret = Security::AccessToken::AccessTokenKit::GetHapBaseInfoByUid(uid, info);
     if (ret != Security::AccessToken::RET_SUCCESS) {
+        RS_LOGI("%{public}s: GetHapBaseInfoByUid can not support pid %{public}d uid %{public}d", __func__, pid, uid);
+        surfaceNode->SetHDRBrightnessRatioGranted(true);
         return true;
     }
 
     auto idEx = Security::AccessToken::AccessTokenKit::GetHapTokenIDex(info.userID, info.bundleName, info.instIndex);
     auto tokenId = idEx.tokenIdExStruct.tokenID;
     if (tokenId == 0) {
+        RS_LOGI("%{public}s: GetHapTokenIDex can not support pid %{public}d uid %{public}d", __func__, pid, uid);
+        surfaceNode->SetHDRBrightnessRatioGranted(true);
         return true;
     }
     bool granted = Security::AccessToken::AccessTokenKit::VerifyAccessToken(
@@ -209,9 +216,6 @@ bool CheckHDRBrightnessPermission(const std::shared_ptr<RSRenderNode>& node)
     RS_LOGI("%{public}s: pid %{public}d uid %{public}d bundleName %{public}s granted %{public}d isSystem %{public}d",
         __func__, pid, uid, info.bundleName, granted, isSystem);
     return granted || isSystem;
-#else
-    return true;
-#endif
 }
 #endif
 } // namespace
@@ -2997,13 +3001,15 @@ std::shared_ptr<RSNGRenderFilterBase> RSProperties::GetCoverageNGFilter() const
 
 void RSProperties::SetHDRUIBrightness(float hdrUIBrightness)
 {
-    if (auto node = RSBaseRenderNode::ReinterpretCast<RSCanvasRenderNode>(backref_.lock())) {
-#ifdef ROSEN_OHOS
-        if (ROSEN_GNE(hdrUIBrightness, 1.0f) && !CheckHDRBrightnessPermission(node)) {
-            RS_LOGE_LIMIT(__func__, __LINE__, "SetHDRUIBrightness check fail nodeId %{public}" PRIu64, node->GetId());
-            return;
-        }
+    auto renderNode = backref_.lock();
+#if defined(ROSEN_OHOS) && defined(ENABLE_IPC_SECURITY)
+    if (ROSEN_GNE(hdrUIBrightness, 1.0f) && !CheckHDRBrightnessPermission(renderNode)) {
+        RS_LOGE_LIMIT(__func__, __LINE__, "SetHDRUIBrightness check fail nodeId %{public}" PRIu64,
+            renderNode == nullptr ? 0 : renderNode->GetId());
+        return;
+    }
 #endif
+    if (auto node = RSBaseRenderNode::ReinterpretCast<RSCanvasRenderNode>(renderNode)) {
         bool oldHDRUIStatus = IsHDRUIBrightnessValid();
         bool newHDRUIStatus = ROSEN_GNE(hdrUIBrightness, 1.0f);
         if (oldHDRUIStatus != newHDRUIStatus) {
