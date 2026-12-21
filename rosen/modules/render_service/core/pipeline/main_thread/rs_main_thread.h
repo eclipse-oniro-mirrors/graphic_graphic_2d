@@ -301,6 +301,10 @@ public:
     {
         forceUpdateUniRenderFlag_ = flag;
     }
+    void SetColorPickerDirty(bool isDirty)
+    {
+        isColorPickerDirty_ = isDirty;
+    }
     std::shared_ptr<Drawing::Image> GetWatermarkImg();
     bool GetWatermarkFlag();
 
@@ -478,6 +482,7 @@ public:
     uint32_t GetVsyncRefreshRate();
     void DVSyncUpdate(uint64_t dvsyncTime, uint64_t vsyncTime);
     void MarkNodeDirty(uint64_t nodeId);
+    void ColorPickerNoticedNodeDirtyCallback(uint64_t nodeId);
     void SendColorPickerCallback(uint64_t nodeId, uint32_t color);
 
     void SetHasSurfaceLockLayer(bool hasSurfaceLockLayer);
@@ -713,6 +718,9 @@ private:
     bool isCachedSurfaceUpdated_ = false;
     // used for informing hgm the bundle name of SurfaceRenderNodes
     bool forceUpdateUniRenderFlag_ = false;
+    // Set by the color picker callbacks on the main thread and consumed by RSMainThread::UniRender().
+    // Only bypasses direct composition for the pick frame, without forcing every display to refresh.
+    bool isColorPickerDirty_ = false;
     // for drawing cache dfx
     bool isDrawingCacheDfxEnabledOfCurFrame_ = false;
     bool isDrawingCacheDfxEnabledOfLastFrame_ = false;
