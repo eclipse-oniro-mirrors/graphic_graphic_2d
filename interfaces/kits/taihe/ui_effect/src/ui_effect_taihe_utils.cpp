@@ -357,6 +357,14 @@ bool ConvertVector2fFromAniTuple(OHOS::Rosen::Vector2f& vector2f, uintptr_t opaq
             return false;
         }
 
+        ani_boolean isDouble = false;
+        ani_status instStatus =
+            env->Object_InstanceOf(reinterpret_cast<ani_object>(tupleItem), doubleClass, &isDouble);
+        if (instStatus != ANI_OK || !isDouble) {
+            UIEFFECT_LOG_E("ConvertVector2fFromAniTuple failed, tuple item is not std.core.Double");
+            return false;
+        }
+
         status = env->Object_CallMethod_Double(reinterpret_cast<ani_object>(tupleItem), method, &itemValue);
         if (status != ANI_OK) {
             UIEFFECT_LOG_E("ConvertVector2fFromAniTuple failed, "
@@ -405,6 +413,14 @@ bool ConvertVector3fFromAniTuple(OHOS::Rosen::Vector3f& vector3f, uintptr_t opaq
         ani_status status = env->Object_GetFieldByName_Ref(tuple, itemNum.c_str(), &tupleItem);
         if (status != ANI_OK) {
             UIEFFECT_LOG_E("ConvertVector3fFromAniTuple failed, array size is less than 3");
+            return false;
+        }
+
+        ani_boolean isDouble = false;
+        ani_status instStatus =
+            env->Object_InstanceOf(reinterpret_cast<ani_object>(tupleItem), doubleClass, &isDouble);
+        if (instStatus != ANI_OK || !isDouble) {
+            UIEFFECT_LOG_E("ConvertVector3fFromAniTuple failed, tuple item is not std.core.Double");
             return false;
         }
 
