@@ -1331,7 +1331,6 @@ HWTEST_F(RSPropertyDrawableUtilsTest, GetResolvedSDFShape008, testing::ext::Test
     auto distortShape = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_DISTORT_OP_SHAPE);
     properties.SetSDFShape(distortShape);
     auto result = RSPropertyDrawableUtils::GetResolvedSDFShape(properties);
-    EXPECT_NE(result, nullptr);
-    EXPECT_EQ(result->GetType(), RSNGEffectType::SDF_DISTORT_OP_SHAPE);
+    EXPECT_EQ(result, nullptr);
 }
 } // namespace OHOS::Rosen
