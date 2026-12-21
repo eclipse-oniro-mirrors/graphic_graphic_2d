@@ -33,7 +33,7 @@ int32_t MockHandleEventFunc(uint32_t devId, uint32_t eventId, const std::vector<
     return 0;
 }
 
-// v2_1 entry point resolved via dlsymm("RequestLayerStrategyWithOpr");
+// V2_1 entry point resolved via dlsym("RequestLayerStrategyWithOpr");
 // signature must match PreValidateFunc exactly.
 int32_t MockPreValidateFunc(uint32_t,
     const std::vector<RequestLayerInfo>&, std::map<uint64_t, LayerStrategyWithOpr>&)

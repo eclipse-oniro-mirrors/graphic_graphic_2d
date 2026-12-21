@@ -1027,14 +1027,14 @@ int32_t HdiLayer::SetPerFrameLayerVcldParam()
         screenId_, layerId_, GENERIC_METADATA_KEY_VCLD_PARAM, valueBlob);
 }
 
-int32_t HdiLayer::SetPerFrameLayeARSRParam()
+int32_t HdiLayer::SetPerFrameLayerARSRParam()
 {
     // arsr param will be set in CreateLayerLocked, only should be updated while preLayer is existed
     if (prevRSLayer_ != nullptr) {
         if (rsLayer_->GetLayerArsr() == prevRSLayer_->GetLayerArsr()) {
             return GRAPHIC_DISPLAY_SUCCESS;
         }
-        std::vector<int8_t> valueBlob{static_cast<int8_t>(rsLayer_->GetLayerArsr())};
+        const std::vector<int8_t> valueBlob{static_cast<int8_t>(rsLayer_->GetLayerArsr())};
         return device_->SetLayerPerFrameParameterSmq(
             screenId_, layerId_, GENERIC_METADATA_KEY_ARSR_PRE_NEEDED, valueBlob);
     }

@@ -59,7 +59,7 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest1, DlopenFailed001, TestSize.Level1)
 
 /**
  * @tc.name: PreValidate001
- * @tc.desc: PreValidate positive path with moced dlsym, returns true
+ * @tc.desc: PreValidate positive path with mocked dlsym, returns true
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -75,7 +75,7 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest1, PreValidate001, TestSize.Level1)
 
     ScreenId id = 0;
     std::vector<RequestLayerInfo> infos;
-    std::map<unint64_t, LayerStrategyWithOpr> strategy;
+    std::map<uint64_t, LayerStrategyWithOpr> strategy;
     ASSERT_EQ(util.PreValidate(id, infos, strategy), true);
 }
 }

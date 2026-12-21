@@ -5888,7 +5888,7 @@ HWTEST_F(HdiLayerTest, RestorePresentTimeRecords001, Function | MediumTest | Lev
  * @tc.desc: SetPerFrameLayerARSRParam with prevRSLayer_ null / arsr unchanged / arsr changed.
  * @tc.type: FUNC
  */
-HWTEST_F(HdiLayerTest, RestorePresentTimeRecords001, Function | MediumTest | Level1)
+HWTEST_F(HdiLayerTest, SetPerFrameLayerARSRParam001, Function | MediumTest | Level1)
 {
     paramKey_.clear();
     paramKey_.push_back("ArsrDoEnhance");
@@ -5899,10 +5899,10 @@ HWTEST_F(HdiLayerTest, RestorePresentTimeRecords001, Function | MediumTest | Lev
     s1CurLayer->SetLayerArsr(true);
     hdiLayer_->rsLayer_ = s1CurLayer;
     ASSERT_EQ(hdiLayer_->InitDevice(), GRAPHIC_DISPLAY_SUCCESS);
-    EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameter(_, _, "ArsrDoEnhance", _)).Times(0);
-    auto ret = hdiLayer_->SetPerFrameLayeARSRParam();
+    EXPECT_CALL(*hdiDeviceMock_, r(_, _, "ArsrDoEnhance", _)).Times(0);
+    auto ret = hdiLayer_->SetPerFrameLayerARSRParam();
     ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
-    ret = hdiLayer_->SetPerFrameLayeARSRParam();
+    ret = hdiLayer_->SetPerFrameLayerARSRParam();
     ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
 
     // scene2: B3 arsr unchanged between frames, no parameter sent
@@ -5914,7 +5914,7 @@ HWTEST_F(HdiLayerTest, RestorePresentTimeRecords001, Function | MediumTest | Lev
     hdiLayer_->rsLayer_ = s2CurLayer;
     ASSERT_EQ(hdiLayer_->InitDevice(), GRAPHIC_DISPLAY_SUCCESS);
     EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameter(_, _, "ArsrDoEnhance", _)).Times(0);
-    ret = hdiLayer_->SetPerFrameLayeARSRParam();
+    ret = hdiLayer_->SetPerFrameLayerARSRParam();
     ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
 
     // scene3: B3-F arsr changed, SetLayerPerFrameParameter sent with valueBlob {int8_t(false)}
@@ -5928,7 +5928,7 @@ HWTEST_F(HdiLayerTest, RestorePresentTimeRecords001, Function | MediumTest | Lev
     EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameter(_, _, "ArsrDoEnhance",
         testing::ElementsAre(static_cast<int8_t>(false))))
         .WillOnce(testing::Return(GRAPHIC_DISPLAY_SUCCESS));
-    ret = hdiLayer_->SetPerFrameLayeARSRParam();
+    ret = hdiLayer_->SetPerFrameLayerARSRParam();
     ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
 }
 } // namespace

@@ -3077,11 +3077,11 @@ void RSUniRenderVisitor::UpdateHwcNodeEnableByPrevalidate(std::map<uint64_t, Lay
                 node->SetArsrTag(false);
             }
             if (!(ex.operatorMask & OPERATOR_BIT_VCLD)) {
-                node->SetArsrTag(false);
+                node->ResetVcldInfo(false);
             }
             continue;
         }
-        if ((it.second == RequestCompositionType::OFFLINE_DEVICE) &&
+        if (ex.compositionType == RequestCompositionType::OFFLINE_DEVICE &&
             RSOfflineProcessor::GetOfflineProcessor().IsRSOfflineProcessorReady(node,
                 OfflineDeviceType::HPAE_OFFLINE_DEVICE)) {
             node->SetDeviceOfflineEnable(true);
@@ -3089,7 +3089,7 @@ void RSUniRenderVisitor::UpdateHwcNodeEnableByPrevalidate(std::map<uint64_t, Lay
                 node->SetArsrTag(false);
             }
             if (!(ex.operatorMask & OPERATOR_BIT_VCLD)) {
-                node->SetArsrTag(false);
+                node->ResetVcldInfo(false);
             }
             continue;
         }

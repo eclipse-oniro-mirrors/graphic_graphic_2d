@@ -64,7 +64,7 @@ enum OperatorBit : uint64_t {
 struct LayerStrategyWithOpr {
     RequestCompositionType compositionType = RequestCompositionType::INVALID;
     uint64_t operatorMask = ~0ULL;
-}
+};
 
 using PreValidateFunc = int32_t (*)(uint32_t,
     const std::vector<RequestLayerInfo> &, std::map<uint64_t, LayerStrategyWithOpr> &);
