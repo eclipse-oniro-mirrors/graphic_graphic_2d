@@ -73,6 +73,7 @@ if (enable_compiler_rust) {
 
 ohos_source_set("render_service_base_src") {
   branch_protector_ret = "pac_ret"
+  branch_protector_frt = "bti"
   sanitize = {
     cfi = false
     cfi_cross_dso = false
@@ -975,6 +976,7 @@ config("render_service_base_link_config") {
 
 ohos_shared_library("librender_service_base") {
   branch_protector_ret = "pac_ret"
+  branch_protector_frt = "bti"
   if (!is_mingw && !is_win && !is_linux) {
     sanitize = {
       cfi = false
