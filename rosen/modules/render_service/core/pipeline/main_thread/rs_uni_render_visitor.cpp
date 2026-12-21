@@ -3077,7 +3077,7 @@ void RSUniRenderVisitor::UpdateHwcNodeEnableByPrevalidate(std::map<uint64_t, Lay
                 node->SetArsrTag(false);
             }
             if (!(ex.operatorMask & OPERATOR_BIT_VCLD)) {
-                node->ResetVcldInfo(false);
+                node->ResetVcldInfo();
             }
             continue;
         }
@@ -3089,7 +3089,7 @@ void RSUniRenderVisitor::UpdateHwcNodeEnableByPrevalidate(std::map<uint64_t, Lay
                 node->SetArsrTag(false);
             }
             if (!(ex.operatorMask & OPERATOR_BIT_VCLD)) {
-                node->ResetVcldInfo(false);
+                node->ResetVcldInfo();
             }
             continue;
         }
