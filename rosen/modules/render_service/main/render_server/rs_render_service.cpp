@@ -319,7 +319,8 @@ void RSRenderService::MarkConnectionsDiscarded(
 bool RSRenderService::PublishConnections(RSClientToServiceConnection* serviceConn,
     RSClientToRenderConnection* renderConn, const sptr<IRemoteObject>& tokenObj)
 {
-    std::scoped_lock connectionLock(serviceConn->mutex_, renderConn->mutex_);
+    std::lock_guard<std::mutex> serviceLock(serviceConn->mutex_);
+    std::lock_guard<std::mutex> renderLock(renderConn->mutex_);
     if (tokenObj == nullptr || tokenObj->IsObjectDead() || serviceConn->cleanDone_ || renderConn->cleanDone_) {
         return false;
     }
