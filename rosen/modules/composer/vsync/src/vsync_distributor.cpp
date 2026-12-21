@@ -461,7 +461,8 @@ VsyncError VSyncDistributor::AddConnection(const sptr<VSyncConnection>& connecti
         VLOGE("invalid pid:[%{public}d]", proxyPid);
         return VSYNC_ERROR_API_FAILED;
     }
-    if (connectionCounter_[proxyPid] > VSYNC_CONNECTION_MAX_SIZE) {
+    auto counterIt = connectionCounter_.find(proxyPid);
+    if (counterIt != connectionCounter_.end() && counterIt->second >= VSYNC_CONNECTION_MAX_SIZE) {
         VLOGE("You [%{public}d] have created too many vsync connection, please check!!!", proxyPid);
         return VSYNC_ERROR_API_FAILED;
     }
