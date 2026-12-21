@@ -32,7 +32,6 @@ OH_Drawing_TextShadow* OH_Drawing_CreateTextShadow(void)
 void OH_Drawing_DestroyTextShadow(OH_Drawing_TextShadow* shadow)
 {
     if (shadow == nullptr) {
-        TEXT_LOGE("Shadow is nullptr");
         return;
     }
     delete reinterpret_cast<TextShadow*>(shadow);

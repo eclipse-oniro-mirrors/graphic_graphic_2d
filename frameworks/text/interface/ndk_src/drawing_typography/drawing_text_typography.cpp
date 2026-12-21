@@ -3704,6 +3704,7 @@ void OH_Drawing_TypographyDestroyTextBox(OH_Drawing_TextBox* textBox)
     std::vector<TextRect>* textRectArr = ConvertToOriginalText<std::vector<TextRect>>(textBox);
 
     if (!textRectArr) {
+        TEXT_LOGE("TextRectArr is nullptr");
         return;
     }
     delete textRectArr;
