@@ -182,7 +182,7 @@ bool CheckHDRBrightnessPermission(const std::shared_ptr<RSRenderNode>& node)
         surfaceNode->SetHDRBrightnessRatioGranted(true);
         return true;
     }
-    RS_TRACE_NAME_FMT("%s: pid %{public}d nodeId %" PRIu64, __func__, pid, node->GetId());
+    RS_TRACE_NAME_FMT("%s: pid %d nodeId %" PRIu64, __func__, pid, node->GetId());
     static const auto appMgrClient = std::make_shared<AppExecFwk::AppMgrClient>();
     std::string bundleName;
     int32_t uid = 0;
