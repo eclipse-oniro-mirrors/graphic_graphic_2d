@@ -419,8 +419,8 @@ void BootCompileProgress::SetFrameForRogRotation(BootAnimationProgressConfig& co
     float frameBottomFromBottom = imageTopFromBottom + dotImageGap;
     const float frameCenterX = (config.progressDegree == ROTATION_DEGREE_270) ?
         (rogWidth_ - frameBottomFromBottom - frameHeight) : (frameBottomFromBottom + frameHeight);
-    const float frameCenterY = rogHeight_ / NUMBER_TWO;
-    const float posX = frameCenterX - rogHeight_ / NUMBER_TWO;
+    const float frameCenterY = static_cast<float>(rogHeight_) / NUMBER_TWO;
+    const float posX = frameCenterX - static_cast<float>(rogHeight_) / NUMBER_TWO;
     const float posY = (rogHeight_ - frameHeight) / NUMBER_TWO;
  
     rsCanvasNode_->SetFrame(posX, posY, rogHeight_, frameHeight);
