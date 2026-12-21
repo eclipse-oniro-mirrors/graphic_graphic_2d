@@ -15,7 +15,6 @@
 #ifndef UIEFFECT_FILTER_VARIABLE_RADIUS_BLUR_PARA_H
 #define UIEFFECT_FILTER_VARIABLE_RADIUS_BLUR_PARA_H
 
-#include <cmath>
 #include "common/rs_macros.h"
 #include "filter_para.h"
 #include "ui_effect/mask/include/mask_para.h"
@@ -34,8 +33,7 @@ public:
 
     void SetBlurRadius(float blurRadius)
     {
-
-        blurRadius_ = std::isfinite(blurRadius) ? blurRadius : 0.0f;
+        blurRadius_ = blurRadius;
     }
 
     float GetBlurRadius() const

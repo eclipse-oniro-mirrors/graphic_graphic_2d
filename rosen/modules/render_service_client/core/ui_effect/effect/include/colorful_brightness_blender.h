@@ -15,8 +15,6 @@
 #ifndef UIEFFECT_EFFECT_COLORFUL_BRIGHTNESS_BLENDER_H
 #define UIEFFECT_EFFECT_COLORFUL_BRIGHTNESS_BLENDER_H
 
-#include <cmath>
-
 #include "blender.h"
 #include "brightness_blender.h"
 #include "ui_effect/utils.h"
@@ -24,19 +22,6 @@
 
 namespace OHOS {
 namespace Rosen {
-
-// default values for colorful brightness blender parameters,
-// shared by member initializers and non-finite input fallbacks
-constexpr float COLORFUL_BRIGHTNESS_FRACTION_DEFAULT = 1.0f;
-constexpr float COLORFUL_BRIGHTNESS_CUBIC_RATE_DEFAULT = 0.0f;
-constexpr float COLORFUL_BRIGHTNESS_QUAD_RATE_DEFAULT = 0.0f;
-constexpr float COLORFUL_BRIGHTNESS_LINEAR_RATE_DEFAULT = 1.0f;
-constexpr float COLORFUL_BRIGHTNESS_DEGREE_DEFAULT = 0.0f;
-constexpr float COLORFUL_BRIGHTNESS_SATURATION_DEFAULT = 1.0f;
-constexpr float COLORFUL_BRIGHTNESS_DARKEN_WEIGHT_DEFAULT = 1.0f;
-constexpr float COLORFUL_BRIGHTNESS_VIBRANCY_STRENGTH_DEFAULT = 0.0f;
-constexpr float COLORFUL_BRIGHTNESS_LUMA_DIFF_DEFAULT = 0.0f;
-constexpr float COLORFUL_BRIGHTNESS_TINTED_COLOR_PERCENT_DEFAULT = 1.0f;
 
 class ColorfulBrightnessBlender : public Blender {
 public:
@@ -46,52 +31,27 @@ public:
     }
     ~ColorfulBrightnessBlender() override = default;
 
-    void SetDarkenWeight(float val)
-    {
-        darkenWeight_ = std::isfinite(val) ?
-            UIEffect::GetLimitedPara(val, {0.0f, 1.0f}) : COLORFUL_BRIGHTNESS_DARKEN_WEIGHT_DEFAULT;
-    }
+    void SetDarkenWeight(float val) { darkenWeight_ = UIEffect::GetLimitedPara(val, {0.0f, 1.0f}); }
     float GetDarkenWeight() const { return darkenWeight_; }
 
-    void SetFraction(float val)
-    {
-        fraction_ = std::isfinite(val) ?
-            UIEffect::GetLimitedPara(val, {0.0f, 1.0f}) : COLORFUL_BRIGHTNESS_FRACTION_DEFAULT;
-    }
+    void SetFraction(float val) { fraction_ = UIEffect::GetLimitedPara(val, {0.0f, 1.0f}); }
     float GetFraction() const { return fraction_; }
 
-    void SetCubicRate(float val)
-    {
-        cubicRate_ = std::isfinite(val) ?
-            UIEffect::GetLimitedPara(val, BRIGHTNESS_BLENDER_LIMITS) : COLORFUL_BRIGHTNESS_CUBIC_RATE_DEFAULT;
-    }
+    void SetCubicRate(float val) { cubicRate_ = UIEffect::GetLimitedPara(val, BRIGHTNESS_BLENDER_LIMITS); }
     float GetCubicRate() const { return cubicRate_; }
 
-    void SetQuadRate(float val)
-    {
-        quadRate_ = std::isfinite(val) ?
-            UIEffect::GetLimitedPara(val, BRIGHTNESS_BLENDER_LIMITS) : COLORFUL_BRIGHTNESS_QUAD_RATE_DEFAULT;
-    }
+    void SetQuadRate(float val) { quadRate_ = UIEffect::GetLimitedPara(val, BRIGHTNESS_BLENDER_LIMITS); }
     float GetQuadRate() const { return quadRate_; }
 
-    void SetLinearRate(float val)
-    {
-        linearRate_ = std::isfinite(val) ?
-            UIEffect::GetLimitedPara(val, BRIGHTNESS_BLENDER_LIMITS) : COLORFUL_BRIGHTNESS_LINEAR_RATE_DEFAULT;
-    }
+    void SetLinearRate(float val) { linearRate_ = UIEffect::GetLimitedPara(val, BRIGHTNESS_BLENDER_LIMITS); }
     float GetLinearRate() const { return linearRate_; }
 
-    void SetDegree(float val)
-    {
-        degree_ = std::isfinite(val) ?
-            UIEffect::GetLimitedPara(val, BRIGHTNESS_BLENDER_LIMITS) : COLORFUL_BRIGHTNESS_DEGREE_DEFAULT;
-    }
+    void SetDegree(float val) { degree_ = UIEffect::GetLimitedPara(val, BRIGHTNESS_BLENDER_LIMITS); }
     float GetDegree() const { return degree_; }
 
     void SetSaturation(float val)
     {
-        saturation_ = std::isfinite(val) ? UIEffect::GetLimitedPara(val, {0.0f, BRIGHTNESS_BLENDER_LIMITS.second}) :
-            COLORFUL_BRIGHTNESS_SATURATION_DEFAULT;
+        saturation_ = UIEffect::GetLimitedPara(val, {0.0f, BRIGHTNESS_BLENDER_LIMITS.second});
     }
     float GetSaturation() const { return saturation_; }
 
@@ -109,15 +69,13 @@ public:
 
     void SetVibrancyStrength(float val)
     {
-        vibrancyStrength_ = std::isfinite(val) ?
-            UIEffect::GetLimitedPara(val, {0.0f, 1.0f}) : COLORFUL_BRIGHTNESS_VIBRANCY_STRENGTH_DEFAULT;
+        vibrancyStrength_ = UIEffect::GetLimitedPara(val, {0.0f, 1.0f});
     }
     float GetVibrancyStrength() const { return vibrancyStrength_; }
 
     void SetLumaDiff(float val)
     {
-        lumaDiff_ = std::isfinite(val) ?
-            UIEffect::GetLimitedPara(val, {0.0f, 1.0f}) : COLORFUL_BRIGHTNESS_LUMA_DIFF_DEFAULT;
+        lumaDiff_ = UIEffect::GetLimitedPara(val, {0.0f, 1.0f});
     }
     float GetLumaDiff() const { return lumaDiff_; }
 
@@ -126,25 +84,24 @@ public:
 
     void SetTintedColorPercent(float val)
     {
-        tintedColorPercent_ = std::isfinite(val) ?
-            UIEffect::GetLimitedPara(val, {0.0f, 1.0f}) : COLORFUL_BRIGHTNESS_TINTED_COLOR_PERCENT_DEFAULT;
+        tintedColorPercent_ = UIEffect::GetLimitedPara(val, {0.0f, 1.0f});
     }
     float GetTintedColorPercent() const { return tintedColorPercent_; }
 
 private:
-    float fraction_ = COLORFUL_BRIGHTNESS_FRACTION_DEFAULT;
-    float cubicRate_ = COLORFUL_BRIGHTNESS_CUBIC_RATE_DEFAULT;
-    float quadRate_ = COLORFUL_BRIGHTNESS_QUAD_RATE_DEFAULT;
-    float linearRate_ = COLORFUL_BRIGHTNESS_LINEAR_RATE_DEFAULT;
-    float degree_ = COLORFUL_BRIGHTNESS_DEGREE_DEFAULT;
-    float saturation_ = COLORFUL_BRIGHTNESS_SATURATION_DEFAULT;
+    float fraction_ = 1.0f;
+    float cubicRate_ = 0.0f;
+    float quadRate_ = 0.0f;
+    float linearRate_ = 1.0f;
+    float degree_ = 0.0f;
+    float saturation_ = 1.0f;
     Vector3f positiveCoeff_;
     Vector3f negativeCoeff_;
-    float darkenWeight_ = COLORFUL_BRIGHTNESS_DARKEN_WEIGHT_DEFAULT;
-    float vibrancyStrength_ = COLORFUL_BRIGHTNESS_VIBRANCY_STRENGTH_DEFAULT;
-    float lumaDiff_ = COLORFUL_BRIGHTNESS_LUMA_DIFF_DEFAULT;
+    float darkenWeight_ = 1.0f;
+    float vibrancyStrength_ = 0.0f;
+    float lumaDiff_ = 0.0f;
     bool hdrEnabled_ = false;
-    float tintedColorPercent_ = COLORFUL_BRIGHTNESS_TINTED_COLOR_PERCENT_DEFAULT;
+    float tintedColorPercent_ = 1.0f;
 };
 
 } // namespace Rosen

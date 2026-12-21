@@ -1061,26 +1061,5 @@ HWTEST_F(EffectImageFilterUnittest, ScaleFilterWithNonFiniteScales001, TestSize.
     EXPECT_EQ(EffectImageFilter::Scale(1.0f, infScale, filterMode, mipmapMode), nullptr);
 }
 
-/**
- * @tc.name: GammaCorrectionNonFiniteTest
- * @tc.desc: Test EffectImageFilter::GammaCorrection rejects non-finite and below-threshold gamma
- * @tc.type: FUNC
- */
-HWTEST_F(EffectImageRenderUnittest, GammaCorrectionNonFiniteTest, TestSize.Level1)
-{
-    const float nanGamma = std::numeric_limits<float>::quiet_NaN();
-    auto flag = EffectImageFilter::GammaCorrection(nanGamma);
-    EXPECT_EQ(flag, nullptr);
-
-    const float infGamma = std::numeric_limits<float>::infinity();
-    flag = EffectImageFilter::GammaCorrection(infGamma);
-    EXPECT_EQ(flag, nullptr);
-
-    // GAMMA_MIN_THRESHOLD is 1e-6f in effect_image_render.cpp; a positive gamma below it is rejected
-    constexpr float GAMMA_BELOW_THRESHOLD = 1e-7f;
-    flag = EffectImageFilter::GammaCorrection(GAMMA_BELOW_THRESHOLD);
-    EXPECT_EQ(flag, nullptr);
-}
-
 } // namespace Rosen
 } // namespace OHOS

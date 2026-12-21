@@ -1352,17 +1352,17 @@ HWTEST_F(EffectFilterUnittest, Filter_AddNextFilterLimit, TestSize.Level1)
 
     // Filter::MAX_FILTER_COUNT is 1000 in the anonymous namespace of filter.cpp and is not
     // visible to tests; the value is mirrored here to exercise the same cap
-    constexpr size_t FILTER_MAX_COUNT = 1000;
+    constexpr size_t filterMaxCount = 1000;
     auto filter = std::make_shared<Filter>();
-    for (size_t i = 0; i < FILTER_MAX_COUNT; i++) {
+    for (size_t i = 0; i < filterMaxCount; i++) {
         filter->AddNextFilter(EffectImageFilter::Blur(0.5f), "blur");
     }
-    ASSERT_TRUE(filter->effectFilters_.size() == FILTER_MAX_COUNT);
+    ASSERT_TRUE(filter->effectFilters_.size() == filterMaxCount);
     ASSERT_TRUE(filter->filterTypeNames_.size() == 1);
 
     // the 1001st filter is rejected and the chain stays capped
     filter->AddNextFilter(EffectImageFilter::Blur(0.5f), "blur");
-    ASSERT_TRUE(filter->effectFilters_.size() == FILTER_MAX_COUNT);
+    ASSERT_TRUE(filter->effectFilters_.size() == filterMaxCount);
 
     GTEST_LOG_(INFO) << "EffectFilterUnittest Filter_AddNextFilterLimit end";
 }

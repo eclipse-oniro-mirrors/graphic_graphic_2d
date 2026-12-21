@@ -655,12 +655,6 @@ static bool GetLinearFractionStops(napi_env env, napi_value param, std::shared_p
             FILTER_LOG_E("GetLinearFractionStops region coordinates not double");
             return false;
         }
-        // JS numbers may carry NaN/Infinity; a NaN position would also defeat the increasing-position
-        // check below, so reject non-finite values before any further validation
-        if (!std::isfinite(blurPercent) || !std::isfinite(blurPosition)) {
-            FILTER_LOG_E("GetLinearFractionStops region coordinates not finite");
-            return false;
-        }
         if (blurPosition < lastPos) {
             FILTER_LOG_E("GetLinearFractionStops is not increasing");
             return false;

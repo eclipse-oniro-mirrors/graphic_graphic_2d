@@ -743,7 +743,8 @@ ani_object AniFilter::CreateEffectFromPtr(ani_env* env, std::shared_ptr<Media::P
 ani_object AniFilter::KitTransferStaticEffect(ani_env* env, ani_class cls, ani_object obj)
 {
     void *unwrapResult = nullptr;
-    if (!arkts_esvalue_unwrap(env, obj, &unwrapResult, &FilterNapi::NAPI_TYPE_TAG)) { // 检查这个函数arkts_esvalue_unwrap是否还有第4个参数，第4个参数是否需要传入
+    // 检查这个函数arkts_esvalue_unwrap是否还有第4个参数，第4个参数是否需要传入
+    if (!arkts_esvalue_unwrap(env, obj, &unwrapResult, &FilterNapi::NAPI_TYPE_TAG)) {
         EFFECT_LOG_E("AniFilter::KitTransferStaticEffect fail to unwrap input");
         return AniEffectKitUtils::CreateAniUndefined(env);
     }

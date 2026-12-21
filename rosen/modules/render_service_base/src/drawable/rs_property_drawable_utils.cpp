@@ -48,11 +48,11 @@ constexpr int PARAM_DOUBLE = 2;
 // neutral value for non-finite input, and the bound keeps right-left arithmetic overflow-free.
 inline int32_t ClampFloatToInt(float value)
 {
-    constexpr float SAFE_COORD_LIMIT = 1.0e9f;
+    constexpr float safeCoordLimit = 1.0e9f;
     if (!std::isfinite(value)) {
         return 0;
     }
-    return static_cast<int32_t>(std::clamp(value, -SAFE_COORD_LIMIT, SAFE_COORD_LIMIT));
+    return static_cast<int32_t>(std::clamp(value, -safeCoordLimit, safeCoordLimit));
 }
 } // namespace
 std::shared_ptr<Drawing::RuntimeEffect> RSPropertyDrawableUtils::binarizationShaderEffect_ = nullptr;

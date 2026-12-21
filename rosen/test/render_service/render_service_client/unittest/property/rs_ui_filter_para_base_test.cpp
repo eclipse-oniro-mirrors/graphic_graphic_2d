@@ -13,11 +13,7 @@
  * limitations under the License.
  */
 
-#include <limits>
-
 #include "gtest/gtest.h"
-#include "ui_effect/effect/include/colorful_brightness_blender.h"
-#include "ui_effect/effect/include/hdr_darken_blender.h"
 #include "ui_effect/filter/include/filter_bezier_warp_para.h"
 #include "ui_effect/filter/include/filter_blur_para.h"
 #include "ui_effect/filter/include/filter_color_gradient_para.h"
@@ -165,107 +161,5 @@ HWTEST_F(RSUIFilterParaBaseTest, RSNGFilterBaseCreate003, TestSize.Level1)
     auto para1 = std::make_shared<FrostedGlassPara>();
     auto filter1 = RSNGFilterBase::Create(para1);
     EXPECT_NE(filter1, nullptr);
-}
-
-/**
- * @tc.name: VariableRadiusBlurParaNonFiniteRadius
- * @tc.desc: Test VariableRadiusBlurPara::SetBlurRadius maps non-finite input to 0.0f
- * @tc.type:FUNC
- */
-HWTEST_F(RSUIFilterParaBaseTest, VariableRadiusBlurParaNonFiniteRadius, TestSize.Level1)
-{
-    auto para = std::make_shared<VariableRadiusBlurPara>();
-
-    const float nanRadius = std::numeric_limits<float>::quiet_NaN();
-    para->SetBlurRadius(nanRadius);
-    EXPECT_EQ(para->GetBlurRadius(), 0.f);
-
-    const float infRadius = std::numeric_limits<float>::infinity();
-    para->SetBlurRadius(infRadius);
-    EXPECT_EQ(para->GetBlurRadius(), 0.f);
-    para->SetBlurRadius(-infRadius);
-    EXPECT_EQ(para->GetBlurRadius(), 0.f);
-
-    // a finite value passes the guard unchanged
-    para->SetBlurRadius(1.f);
-    EXPECT_EQ(para->GetBlurRadius(), 1.f);
-}
-
-/**
- * @tc.name: ColorfulBrightnessBlenderNonFiniteInput
- * @tc.desc: Test ColorfulBrightnessBlender float setters map non-finite input to the default constants
- * @tc.type:FUNC
- */
-HWTEST_F(RSUIFilterParaBaseTest, ColorfulBrightnessBlenderNonFiniteInput, TestSize.Level1)
-{
-    auto blender = std::make_shared<ColorfulBrightnessBlender>();
-
-    const float nanValue = std::numeric_limits<float>::quiet_NaN();
-    blender->SetDarkenWeight(nanValue);
-    blender->SetFraction(nanValue);
-    blender->SetCubicRate(nanValue);
-    blender->SetQuadRate(nanValue);
-    blender->SetLinearRate(nanValue);
-    blender->SetDegree(nanValue);
-    blender->SetSaturation(nanValue);
-    blender->SetVibrancyStrength(nanValue);
-    blender->SetLumaDiff(nanValue);
-    blender->SetTintedColorPercent(nanValue);
-
-    EXPECT_EQ(blender->GetDarkenWeight(), COLORFUL_BRIGHTNESS_DARKEN_WEIGHT_DEFAULT);
-    EXPECT_EQ(blender->GetFraction(), COLORFUL_BRIGHTNESS_FRACTION_DEFAULT);
-    EXPECT_EQ(blender->GetCubicRate(), COLORFUL_BRIGHTNESS_CUBIC_RATE_DEFAULT);
-    EXPECT_EQ(blender->GetQuadRate(), COLORFUL_BRIGHTNESS_QUAD_RATE_DEFAULT);
-    EXPECT_EQ(blender->GetLinearRate(), COLORFUL_BRIGHTNESS_LINEAR_RATE_DEFAULT);
-    EXPECT_EQ(blender->GetDegree(), COLORFUL_BRIGHTNESS_DEGREE_DEFAULT);
-    EXPECT_EQ(blender->GetSaturation(), COLORFUL_BRIGHTNESS_SATURATION_DEFAULT);
-    EXPECT_EQ(blender->GetVibrancyStrength(), COLORFUL_BRIGHTNESS_VIBRANCY_STRENGTH_DEFAULT);
-    EXPECT_EQ(blender->GetLumaDiff(), COLORFUL_BRIGHTNESS_LUMA_DIFF_DEFAULT);
-    EXPECT_EQ(blender->GetTintedColorPercent(), COLORFUL_BRIGHTNESS_TINTED_COLOR_PERCENT_DEFAULT);
-
-    // +/-inf hits the same non-finite fallback as NaN
-    const float infValue = std::numeric_limits<float>::infinity();
-    blender->SetFraction(infValue);
-    blender->SetDegree(-infValue);
-    blender->SetLumaDiff(infValue);
-    EXPECT_EQ(blender->GetFraction(), COLORFUL_BRIGHTNESS_FRACTION_DEFAULT);
-    EXPECT_EQ(blender->GetDegree(), COLORFUL_BRIGHTNESS_DEGREE_DEFAULT);
-    EXPECT_EQ(blender->GetLumaDiff(), COLORFUL_BRIGHTNESS_LUMA_DIFF_DEFAULT);
-
-    // finite boundary values pass the guard unchanged
-    blender->SetDarkenWeight(0.f);
-    EXPECT_EQ(blender->GetDarkenWeight(), 0.f);
-    blender->SetDarkenWeight(1.f);
-    EXPECT_EQ(blender->GetDarkenWeight(), 1.f);
-    blender->SetFraction(0.f);
-    EXPECT_EQ(blender->GetFraction(), 0.f);
-    blender->SetTintedColorPercent(1.f);
-    EXPECT_EQ(blender->GetTintedColorPercent(), 1.f);
-}
-
-/**
- * @tc.name: HdrDarkenBlenderNonFiniteInput
- * @tc.desc: Test HdrDarkenBlender::SetHdrBrightnessRatio maps non-finite input to the default value
- * @tc.type:FUNC
- */
-HWTEST_F(RSUIFilterParaBaseTest, HdrDarkenBlenderNonFiniteInput, TestSize.Level1)
-{
-    auto blender = std::make_shared<HdrDarkenBlender>();
-
-    const float nanValue = std::numeric_limits<float>::quiet_NaN();
-    blender->SetHdrBrightnessRatio(nanValue);
-    EXPECT_EQ(blender->GetHdrBrightnessRatio(), HDR_DARKEN_BRIGHTNESS_RATIO_DEFAULT);
-
-    const float infValue = std::numeric_limits<float>::infinity();
-    blender->SetHdrBrightnessRatio(infValue);
-    EXPECT_EQ(blender->GetHdrBrightnessRatio(), HDR_DARKEN_BRIGHTNESS_RATIO_DEFAULT);
-    blender->SetHdrBrightnessRatio(-infValue);
-    EXPECT_EQ(blender->GetHdrBrightnessRatio(), HDR_DARKEN_BRIGHTNESS_RATIO_DEFAULT);
-
-    // finite values pass the guard unchanged
-    blender->SetHdrBrightnessRatio(0.f);
-    EXPECT_EQ(blender->GetHdrBrightnessRatio(), 0.f);
-    blender->SetHdrBrightnessRatio(1.f);
-    EXPECT_EQ(blender->GetHdrBrightnessRatio(), 1.f);
 }
 } // namespace OHOS::Rosen

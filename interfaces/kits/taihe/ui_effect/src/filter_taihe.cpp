@@ -15,6 +15,7 @@
 
 #include "filter_taihe.h"
 #include <cstdint>
+#include <cmath>
 
 #include "effect/include/blender.h"
 #include "effect/include/brightness_blender.h"
@@ -291,8 +292,13 @@ Filter FilterImpl::RadiusGradientBlur(double value, uintptr_t options)
         return make_holder<FilterImpl, Filter>(nativeFilter_);
     }
 
+    if (!std::isfinite(value)) {
+        UIEFFECT_LOG_E("FilterImpl::RadiusGradientBlur failed, blurRadius is not finite");
+        return make_holder<FilterImpl, Filter>(nativeFilter_);
+    }
+
     auto para = std::make_shared<OHOS::Rosen::RadiusGradientBlurPara>();
-    para->SetBlurRadius(value);
+    para->SetBlurRadius(static_cast<float>(value));
 
     ani_env *env = get_env();
     ani_object ani_obj = reinterpret_cast<ani_object>(options);
