@@ -43,6 +43,10 @@ config("drawable_test") {
 ohos_unittest("RSCanvasDrawingRenderNodeDrawableTest") {
   module_out_path = module_output_path
   sources = [ "rs_canvas_drawing_render_node_drawable_test.cpp" ]
+  defines = []
+  if (accessibility_enable) {
+    defines += accessibility_defines
+  }
   deps = [
     ":rs_test_common",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
