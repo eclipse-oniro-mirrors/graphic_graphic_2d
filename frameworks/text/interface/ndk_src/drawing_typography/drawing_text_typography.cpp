@@ -3698,14 +3698,12 @@ OH_Drawing_FontStyleStruct OH_Drawing_TypographyStyleGetFontStyleStruct(OH_Drawi
 void OH_Drawing_TypographyDestroyTextBox(OH_Drawing_TextBox* textBox)
 {
     if (!textBox) {
-        TEXT_LOGE("TextBox is nullptr");
         return;
     }
 
     std::vector<TextRect>* textRectArr = ConvertToOriginalText<std::vector<TextRect>>(textBox);
 
     if (!textRectArr) {
-        TEXT_LOGE("TextRectArr is nullptr");
         return;
     }
     delete textRectArr;
