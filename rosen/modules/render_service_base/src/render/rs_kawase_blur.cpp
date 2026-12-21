@@ -325,7 +325,12 @@ std::shared_ptr<Drawing::Image> KawaseBlurFilter::ExecutePingPongBlur(Drawing::C
     bool isUsingAF = IS_ADVANCED_FILTER_USABLE_CHECK_ONCE && blurEffectAF_ != nullptr;
     Drawing::RuntimeShaderBuilder blurBuilder(isUsingAF ? blurEffectAF_ : blurEffect_);
     if (RSSystemProperties::GetBlurExtraFilterEnabled() && simpleFilter_) {
-        blurBuilder.SetChild("imageInput", ApplySimpleFilter(canvas, input, blurMatrix, scaledInfo, linear));
+        auto simpleShader = ApplySimpleFilter(canvas, input, blurMatrix, scaledInfo, linear);
+        if (simpleShader == nullptr) {
+            ROSEN_LOGE("KawaseBlurFilter::ExecutePingPongBlur simpleShader is nullptr.");
+            return nullptr;
+        }
+        blurBuilder.SetChild("imageInput", simpleShader);
     } else {
         blurBuilder.SetChild("imageInput", Drawing::ShaderEffect::CreateImageShader(*input, Drawing::TileMode::CLAMP,
             Drawing::TileMode::CLAMP, linear, blurMatrix));

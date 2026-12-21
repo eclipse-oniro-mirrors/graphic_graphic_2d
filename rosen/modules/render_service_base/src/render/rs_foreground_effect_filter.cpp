@@ -30,8 +30,7 @@
 namespace OHOS {
 namespace Rosen {
 
-std::mutex RSForegroundEffectFilter::blurEffectMutex_;
-std::shared_ptr<Drawing::RuntimeEffect> RSForegroundEffectFilter::blurEffect_ = nullptr;
+thread_local std::shared_ptr<Drawing::RuntimeEffect> RSForegroundEffectFilter::blurEffect_ = nullptr;
 
 RSForegroundEffectFilter::RSForegroundEffectFilter(float blurRadius)
     : RSDrawingFilterOriginal(nullptr)
@@ -91,13 +90,10 @@ std::shared_ptr<Drawing::RuntimeShaderBuilder> RSForegroundEffectFilter::MakeFor
     )");
 
     if (blurEffect_ == nullptr) {
-        std::lock_guard<std::mutex> lock(blurEffectMutex_);
+        blurEffect_ = Drawing::RuntimeEffect::CreateForShader(blurString);
         if (blurEffect_ == nullptr) {
-            blurEffect_ = Drawing::RuntimeEffect::CreateForShader(blurString);
-            if (blurEffect_ == nullptr) {
-                ROSEN_LOGE("RSForegroundEffect::RuntimeShader blurEffect create failed");
-                return nullptr;
-            }
+            ROSEN_LOGE("RSForegroundEffect::RuntimeShader blurEffect create failed");
+            return nullptr;
         }
     }
 

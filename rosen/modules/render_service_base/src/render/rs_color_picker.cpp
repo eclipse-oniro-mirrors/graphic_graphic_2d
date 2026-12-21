@@ -58,8 +58,8 @@ std::shared_ptr<RSColorPicker> RSColorPicker::CreateColorPicker(const std::share
 std::shared_ptr<RSColorPicker> RSColorPicker::CreateColorPicker(const std::shared_ptr<Drawing::Pixmap>& pixmap,
     double* coordinates, uint32_t &errorCode)
 {
-    if (pixmap == nullptr) {
-        ROSEN_LOGE("[ColorPicker]failed to create ColorPicker with null pixmap.");
+    if (pixmap == nullptr || coordinates == nullptr) {
+        ROSEN_LOGE("[ColorPicker]failed to create ColorPicker with null pixmap or coordinates.");
         errorCode = RS_COLOR_PICKER_ERR_EFFECT_INVALID_VALUE;
         return nullptr;
     }
