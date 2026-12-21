@@ -74,7 +74,6 @@ static std::shared_ptr<FontStyleSet> CastToFontStyleSet(OH_Drawing_FontStyleSet*
 void OH_Drawing_FontMgrDestroy(OH_Drawing_FontMgr* drawingFontMgr)
 {
     if (drawingFontMgr == nullptr) {
-        TEXT_LOGE("DrawingFontMgr is nullptr");
         return;
     }
     std::lock_guard<std::mutex> lock(g_fontMgrLockMutex);
@@ -130,7 +129,6 @@ char* OH_Drawing_FontMgrGetFamilyName(OH_Drawing_FontMgr* drawingFontMgr, int in
 void OH_Drawing_FontMgrDestroyFamilyName(char* familyName)
 {
     if (familyName == nullptr) {
-        TEXT_LOGE("FamilyName is nullptr");
         return;
     }
     delete[] familyName;
@@ -162,7 +160,6 @@ OH_Drawing_FontStyleSet* OH_Drawing_FontMgrCreateFontStyleSet(OH_Drawing_FontMgr
 void OH_Drawing_FontMgrDestroyFontStyleSet(OH_Drawing_FontStyleSet* drawingFontStyleSet)
 {
     if (drawingFontStyleSet == nullptr) {
-        TEXT_LOGE("DrawingFontStyleSet is nullptr");
         return;
     }
     std::lock_guard<std::mutex> lock(g_fontStyleSetLockMutex);
@@ -172,8 +169,8 @@ void OH_Drawing_FontMgrDestroyFontStyleSet(OH_Drawing_FontStyleSet* drawingFontS
 OH_Drawing_FontStyleSet* OH_Drawing_FontMgrMatchFamily(OH_Drawing_FontMgr* drawingFontMgr, const char* familyName)
 {
     if (familyName == nullptr) {
-        TEXT_LOGE("FamilyName is nullptr");
         return nullptr;
+        TEXT_LOGE("FamilyName is nullptr");
     }
     FontMgr* fontMgr = CastToFontMgr(drawingFontMgr);
     if (fontMgr == nullptr) {
@@ -299,7 +296,6 @@ OH_Drawing_FontStyleStruct OH_Drawing_FontStyleSetGetStyle(
 void OH_Drawing_FontStyleSetFreeStyleName(char** styleName)
 {
     if (styleName == nullptr) {
-        TEXT_LOGE("StyleName is nullptr");
         return;
     }
     if (*styleName != nullptr) {
