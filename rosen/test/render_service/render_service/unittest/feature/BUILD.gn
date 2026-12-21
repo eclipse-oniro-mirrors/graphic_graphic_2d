@@ -271,6 +271,7 @@ ohos_unittest("RSTunnelRuntimeStateTest") {
   sources = [ "tunnel_layer/rs_tunnel_runtime_state_test.cpp" ]
   deps = [ ":rs_test_common" ]
   external_deps = [
+    "samgr:samgr_proxy",
     "c_utils:utils",
     "eventhandler:libeventhandler",
     "hilog:libhilog",
@@ -303,6 +304,7 @@ ohos_unittest("RSHeteroHDRHpaeTest") {
     "$graphic_2d_root/rosen/modules/render_service_base/src",
   ]
   external_deps = [
+    "samgr:samgr_proxy",
     "eventhandler:libeventhandler",
     "c_utils:utils",
     "hilog:libhilog",
@@ -581,6 +583,7 @@ ohos_unittest("RSBlurPixelMapTest") {
     "image_framework:image_native",
     "memmgr:memmgrclient",
     "opengles:libGLES",
+    "samgr:samgr_proxy",
     "drivers_interface_display:display_commontype_idl_headers",
   ]
   defines = []
@@ -1363,6 +1366,7 @@ ohos_unittest("RSUniHwcPrevalidateUtilTest1") {
     "../../../../../modules/render_service_base/src/platform:platform",
   ]
   external_deps = [
+    "samgr:samgr_proxy",
     "eventhandler:libeventhandler",
     "c_utils:utils",
     "hilog:libhilog",
@@ -1661,6 +1665,7 @@ ohos_unittest("LppVideoHandlerTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
   ]
   external_deps = [
+    "samgr:samgr_proxy",
     "c_utils:utils",
     "ffrt:libffrt",
     "hilog:libhilog",
@@ -1843,6 +1848,7 @@ ohos_unittest("TvMetadataTest") {
     "../../../../../modules/render_service_base/src/platform:platform",
   ]
   external_deps = [
+    "samgr:samgr_proxy",
     "eventhandler:libeventhandler",
     "c_utils:utils",
     "hilog:libhilog",
@@ -2006,6 +2012,7 @@ ohos_unittest("RSMultiDisplayScreenInterpolationHelperTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
   ]
   external_deps = [
+    "samgr:samgr_proxy",
     "googletest:gmock_main",
     "hitrace:hitrace_meter",
     "c_utils:utils",
@@ -2035,6 +2042,7 @@ ohos_unittest("RSMultiDisplayPostProcessingUtilsTest") {
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
   ]
   external_deps = [
+    "samgr:samgr_proxy",
     "googletest:gmock_main",
     "hitrace:hitrace_meter",
     "skia:skia_canvaskit",
@@ -2276,6 +2284,7 @@ ohos_unittest("RSHpaeRenderListenerTest") {
   sources = [ "hpae/rs_hpae_render_listener_test.cpp" ]
   deps = [ ":rs_test_common" ]
   external_deps = [
+    "samgr:samgr_proxy",
     "eventhandler:libeventhandler",
     "c_utils:utils",
     "hilog:libhilog",
@@ -2311,6 +2320,7 @@ ohos_unittest("RSHpaeManagerTest") {
   sources = [ "hpae/rs_hpae_manager_test.cpp" ]
   deps = [ ":rs_test_common" ]
   external_deps = [
+    "samgr:samgr_proxy",
     "eventhandler:libeventhandler",
     "ffrt:libffrt",
     "c_utils:utils",
@@ -2348,6 +2358,7 @@ ohos_unittest("RSChipsetVsyncTest") {
   sources = [ "chipset_vsync/rs_chipset_vsync_test.cpp" ]
   deps = [ ":rs_test_common" ]
   external_deps = [
+    "samgr:samgr_proxy",
     "eventhandler:libeventhandler",
     "c_utils:utils",
     "hilog:libhilog",
@@ -2367,6 +2378,7 @@ ohos_unittest("RSUniHwcEventManagerTest") {
   sources = [ "hwc_event/rs_uni_hwc_event_manager_test.cpp" ]
   deps = [ ":rs_test_common" ]
   external_deps = [
+    "samgr:samgr_proxy",
     "eventhandler:libeventhandler",
     "c_utils:utils",
     "hilog:libhilog",
@@ -2406,6 +2418,7 @@ ohos_unittest("RSTvShutter3DManagerTest") {
   sources = []
   deps = [ ":rs_test_common" ]
   external_deps = [
+    "samgr:samgr_proxy",
     "eventhandler:libeventhandler",
     "c_utils:utils",
     "hilog:libhilog",
