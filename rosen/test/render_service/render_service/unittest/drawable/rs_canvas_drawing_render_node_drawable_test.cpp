@@ -14,6 +14,7 @@
  */
 
 #include "gtest/gtest.h"
+#include <unistd.h>
 #include "common/rs_common_def.h"
 #include "drawable/rs_canvas_drawing_render_node_drawable.h"
 #include "feature_cfg/feature_param/performance_feature/node_mem_release_param.h"
@@ -28,6 +29,7 @@
 #include "common/rs_background_thread.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/render_thread/rs_render_engine.h"
+#include "pipeline/render_thread/rs_virtual_screen_parallel_manager.h"
 #include "pipeline/rs_canvas_drawing_render_node.h"
 #include "pipeline/rs_context.h"
 #include "platform/ohos/backend/surface_buffer_utils.h"
@@ -2002,4 +2004,129 @@ HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, CreateImageFromBufferBranchesTes
     ASSERT_EQ(image, nullptr);
 }
 #endif
+
+/**
+ * @tc.name: PostPlaybackInCorrespondThread_VirtualTidManagerNull
+ * @tc.desc: Test PostPlaybackInCorrespondThread when threadId is a virtual screen tid (range
+ *           check true) and RSMainThread has no virtual screen manager (if (manager != nullptr)
+ *           is false): the playback is dropped without posting to RSTaskDispatcher.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, PostPlaybackInCorrespondThread_VirtualTidManagerNull,
+    TestSize.Level1)
+{
+    NodeId nodeId = 1;
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(nodeId);
+    auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(nodeId);
+    drawable->needDraw_ = false; // task early-returns even if it were posted
+
+    auto mainThread = RSMainThread::Instance();
+    auto savedManager = mainThread->virtualScreenParallelManager_;
+    mainThread->virtualScreenParallelManager_ = nullptr;
+    drawable->threadId_ = -250;
+
+    EXPECT_NO_FATAL_FAILURE(drawable->PostPlaybackInCorrespondThread());
+
+    mainThread->virtualScreenParallelManager_ = savedManager;
+}
+
+/**
+ * @tc.name: PostPlaybackInCorrespondThread_VirtualTidNoLiveWorker
+ * @tc.desc: Test PostPlaybackInCorrespondThread when threadId is a virtual screen tid (range
+ *           check true), the manager exists (if (manager != nullptr) is true) but
+ *           PostTaskByTid returns false because no screen owns the tid: the playback is
+ *           dropped instead of falling through to RSTaskDispatcher.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, PostPlaybackInCorrespondThread_VirtualTidNoLiveWorker,
+    TestSize.Level1)
+{
+    NodeId nodeId = 1;
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(nodeId);
+    auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(nodeId);
+    drawable->needDraw_ = false;
+
+    auto manager = std::make_shared<RSVirtualScreenParallelManager>(); // no tid registered
+    auto mainThread = RSMainThread::Instance();
+    auto savedManager = mainThread->virtualScreenParallelManager_;
+    mainThread->virtualScreenParallelManager_ = manager;
+    drawable->threadId_ = -250;
+
+    EXPECT_NO_FATAL_FAILURE(drawable->PostPlaybackInCorrespondThread());
+
+    mainThread->virtualScreenParallelManager_ = savedManager;
+}
+
+/**
+ * @tc.name: PostPlaybackInCorrespondThread_VirtualTidTaskSubmitted
+ * @tc.desc: Test PostPlaybackInCorrespondThread when threadId is a virtual screen tid (range
+ *           check true), the manager exists and PostTaskByTid returns true (if
+ *           (manager->PostTaskByTid(...)) is true): the playback task is submitted to the
+ *           virtual screen ffrt worker and the function returns without RSTaskDispatcher.
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, PostPlaybackInCorrespondThread_VirtualTidTaskSubmitted,
+    TestSize.Level1)
+{
+    NodeId nodeId = 1;
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(nodeId);
+    auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(nodeId);
+    drawable->needDraw_ = false; // task early-returns, submit path itself must not crash
+
+    auto manager = std::make_shared<RSVirtualScreenParallelManager>();
+    constexpr ScreenId testScreenId = 830001;
+    manager->screenIdToTidMap_[testScreenId] = -250;
+    manager->ffrtThreadIndexMap_[testScreenId] = std::make_shared<ffrt::queue>("vs_playback_queue");
+    auto mainThread = RSMainThread::Instance();
+    auto savedManager = mainThread->virtualScreenParallelManager_;
+    mainThread->virtualScreenParallelManager_ = manager;
+    drawable->threadId_ = -250;
+
+    EXPECT_NO_FATAL_FAILURE(drawable->PostPlaybackInCorrespondThread());
+    usleep(10 * 1000); // let the submitted task run on the ffrt worker
+
+    mainThread->virtualScreenParallelManager_ = savedManager;
+}
+
+/**
+ * @tc.name: PostPlaybackInCorrespondThread_VirtualTidBoundary
+ * @tc.desc: Test PostPlaybackInCorrespondThread at the virtual screen tid boundaries:
+ *           -300 and -200 are inside the range (range check true, drop with null manager),
+ *           while -301 and -199 are outside (range check false, RSTaskDispatcher path).
+ * @tc.type: FUNC
+ * @tc.require: issueIAXXXX
+ */
+HWTEST_F(RSCanvasDrawingRenderNodeDrawableTest, PostPlaybackInCorrespondThread_VirtualTidBoundary,
+    TestSize.Level1)
+{
+    NodeId nodeId = 1;
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(nodeId);
+    auto drawable = std::make_shared<RSCanvasDrawingRenderNodeDrawable>(std::move(node));
+    drawable->renderParams_ = std::make_unique<RSCanvasDrawingRenderParams>(nodeId);
+    drawable->needDraw_ = false;
+
+    auto mainThread = RSMainThread::Instance();
+    auto savedManager = mainThread->virtualScreenParallelManager_;
+    mainThread->virtualScreenParallelManager_ = nullptr;
+
+    // In-range boundaries: both ends of [-300, -200] take the virtual tid branch.
+    drawable->threadId_ = -300;
+    EXPECT_NO_FATAL_FAILURE(drawable->PostPlaybackInCorrespondThread());
+    drawable->threadId_ = -200;
+    EXPECT_NO_FATAL_FAILURE(drawable->PostPlaybackInCorrespondThread());
+
+    // Out-of-range boundaries: RSTaskDispatcher path is used.
+    drawable->threadId_ = -301;
+    EXPECT_NO_FATAL_FAILURE(drawable->PostPlaybackInCorrespondThread());
+    drawable->threadId_ = -199;
+    EXPECT_NO_FATAL_FAILURE(drawable->PostPlaybackInCorrespondThread());
+
+    mainThread->virtualScreenParallelManager_ = savedManager;
+}
 } // namespace OHOS::Rosen
