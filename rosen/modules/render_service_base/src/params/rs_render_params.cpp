@@ -649,16 +649,6 @@ void RSRenderParams::SetGlobalAlpha(float alpha)
     needSync_ = true;
 }
 
-bool RSRenderParams::IsRepaintBoundary() const
-{
-    return isRepaintBoundary_;
-}
-
-void RSRenderParams::MarkRepaintBoundary(bool isRepaintBoundary)
-{
-    isRepaintBoundary_ = isRepaintBoundary;
-}
-
 void RSRenderParams::SetForegroundFilterCache(const std::shared_ptr<RSFilter>& foregroundFilterCache)
 {
     if (foregroundFilterCache_ == foregroundFilterCache) {
@@ -702,7 +692,6 @@ void RSRenderParams::OnSync(const std::unique_ptr<RSRenderParams>& target)
             *targetPtr->renderGroupCache_ = *renderGroupCache_;
         }
     }
-    targetPtr->isRepaintBoundary_ = isRepaintBoundary_;
     targetPtr->alphaOffScreen_ = alphaOffScreen_;
     targetPtr->hdrBrightness_ = hdrBrightness_;
     targetPtr->hdrStatus_ = hdrStatus_;

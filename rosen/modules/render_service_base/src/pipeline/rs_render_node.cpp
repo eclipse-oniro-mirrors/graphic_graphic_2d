@@ -4849,7 +4849,6 @@ void RSRenderNode::UpdateRenderParams()
     stagingRenderParams->SetEffectNodeShouldPaint(EffectNodeShouldPaint());
     stagingRenderParams->SetHasGlobalCorner(!globalCornerRadius_.IsZero());
     stagingRenderParams->SetAbsRotation(absRotation_);
-    stagingRenderParams->MarkRepaintBoundary(isRepaintBoundary_);
     stagingRenderParams->SetNeedClipHoleForFilter(GetRenderProperties().NeedClipHoleForRenderGroup());
     stagingRenderParams->SetDoubleSidedEnabled(GetRenderProperties().GetDoubleSidedEnabled());
 #endif
