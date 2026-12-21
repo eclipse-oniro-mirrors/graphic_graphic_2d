@@ -4255,7 +4255,7 @@ void RSRenderNode::OnTreeStateChanged()
         ClearNeverOnTree();
     }
     if (!isOnTheTree_) {
-        startingWindowFlag_ = false;
+        SetStartingWindowFlag(false);
         HandleStagingUECChildren();
     }
     if (isOnTheTree_) {
