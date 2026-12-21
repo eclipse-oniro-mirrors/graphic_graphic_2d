@@ -334,4 +334,3 @@ int OH_Drawing_FontStyleSetCount(OH_Drawing_FontStyleSet* fontStyleSet)
     }
     return converFontStyleSet->Count();
 }
-
