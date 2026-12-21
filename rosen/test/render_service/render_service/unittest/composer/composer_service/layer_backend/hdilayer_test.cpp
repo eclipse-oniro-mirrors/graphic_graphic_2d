@@ -5899,7 +5899,7 @@ HWTEST_F(HdiLayerTest, SetPerFrameLayerARSRParam001, Function | MediumTest | Lev
     s1CurLayer->SetLayerArsr(true);
     hdiLayer_->rsLayer_ = s1CurLayer;
     ASSERT_EQ(hdiLayer_->InitDevice(), GRAPHIC_DISPLAY_SUCCESS);
-    EXPECT_CALL(*hdiDeviceMock_, SetPerFrameParameters(_, _, "ArsrDoEnhance", _)).Times(0);
+    EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameter(_, _, "ArsrDoEnhance", _)).Times(0);
     auto ret = hdiLayer_->SetPerFrameParameters();
     ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
     ret = hdiLayer_->SetPerFrameLayerARSRParam();
