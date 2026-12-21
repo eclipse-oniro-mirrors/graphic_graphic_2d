@@ -62,16 +62,19 @@ std::shared_ptr<Drawing::RuntimeEffect> HpsBlurFilter::GetMixEffect() const
         }
     )");
 
-    if (g_mixEffect == nullptr) {
+    auto effect = std::atomic_load_explicit(&g_mixEffect, std::memory_order_acquire);
+    if (effect == nullptr) {
         std::unique_lock<std::mutex> lock(g_mixEffectMutex);
-        if (g_mixEffect == nullptr) {
-            g_mixEffect = Drawing::RuntimeEffect::CreateForShader(mixString);
-            if (g_mixEffect == nullptr) {
+        effect = std::atomic_load_explicit(&g_mixEffect, std::memory_order_acquire);
+        if (effect == nullptr) {
+            effect = Drawing::RuntimeEffect::CreateForShader(mixString);
+            if (effect == nullptr) {
                 return nullptr;
             }
+            std::atomic_store_explicit(&g_mixEffect, effect, std::memory_order_release);
         }
     }
-    return g_mixEffect;
+    return effect;
 }
 
 float HpsBlurFilter::ApplyMaskColorFilter(Drawing::Canvas& offscreenCanvas, float alpha,

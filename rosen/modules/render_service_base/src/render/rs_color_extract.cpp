@@ -252,9 +252,13 @@ float RSColorExtract::CalcContrastToWhite() const
 
 void RSColorExtract::GetNFeatureColors(int colorNum)
 {
-    if (colorValLen_ == 0) {
+    if (colorNum <= 0 || colorValLen_ == 0) {
         return;
     }
+
+    distinctColorCount_ = 0;
+    featureColors_.clear();
+
     uint32_t *colorVal = colorVal_.get();
     uint32_t histLen = (1 << (QUANTIZE_WORD_WIDTH * 3)); // 3 means left shift flag
     auto hist = new uint32_t[histLen]();
