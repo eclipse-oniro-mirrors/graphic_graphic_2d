@@ -1172,7 +1172,7 @@ public:
 
     void ReSortChildrenByZIndex();
 
-    virtual bool IsBufferDirty() const
+    virtual bool HasBuffer() const
     {
         return false;
     }

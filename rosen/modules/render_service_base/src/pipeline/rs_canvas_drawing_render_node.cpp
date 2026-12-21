@@ -513,9 +513,6 @@ CM_INLINE void RSCanvasDrawingRenderNode::ApplyModifiers()
         SetNeedProcess(true);
     }
     RSRenderNode::ApplyModifiers();
-#ifdef RS_MODIFIERS_DRAW_ENABLE
-    bufferDirty_ = false;
-#endif
 }
 
 void RSCanvasDrawingRenderNode::CheckDrawCmdListSizeNG(ModifierNG::RSModifierType type)
@@ -861,17 +858,22 @@ void RSCanvasDrawingRenderNode::UpdateBufferInfo(const sptr<SurfaceBuffer>& buff
         return;
     }
 
-    bufferDirty_ = true;
+    bool oldHasBuffer_ = hasBuffer_;
+    hasBuffer_ = buffer != nullptr;
     MarkNonGeometryChanged();
     SetContentDirty();
 
-    if (buffer != nullptr) {
+    if (hasBuffer_) {
+        if (!oldHasBuffer_) {
+            // The drawable list may have been cleared while no buffer existed (e.g. ResetSurface within the
+            // GPU limit). CONTENT_STYLE alone cannot rebuild it in hybrid render since the slot has no
+            // drawable, so dirty CLIP_TO_BOUNDS to force UpdateDrawableVecV2 to regenerate the list.
+            dirtyTypesNG_.set(static_cast<size_t>(ModifierNG::RSModifierType::CLIP_TO_BOUNDS), true);
+        }
         // If the previous frame did not use client rendering, in which case hasDrawCmdList_ is true,
         // clear previous OPs when receiving a buffer (already in client rendering mode)
-        if (!bufferDraw_ || hasDrawCmdList_) {
-            ClearOp();
-        }
         if (hasDrawCmdList_) {
+            ClearOp();
             hasDrawCmdList_ = false;
             // Mark CONTENT_STYLE dirty to clean up the residual RSCustomModifierDrawable
             dirtyTypesNG_.set(static_cast<size_t>(ModifierNG::RSModifierType::CONTENT_STYLE), true);
