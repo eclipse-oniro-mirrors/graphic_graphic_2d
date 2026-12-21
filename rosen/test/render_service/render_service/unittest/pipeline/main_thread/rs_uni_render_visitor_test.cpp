@@ -5552,10 +5552,10 @@ HWTEST_F(RSUniRenderVisitorTest, CollectEffectInfo012, TestSize.Level2)
 
     auto& props = node->GetMutableRenderProperties();
     SpatialEffectPara spatialEffectPara;
-    spatialEffectPara.leftTop = Vector3f(0.0f, 0.0f, 1.0f);
-    spatialEffectPara.rightTop = Vector3f(1.0f, 0.0f, 1.0f);
-    spatialEffectPara.leftBottom = Vector3f(0.0f, 1.0f, 1.0f);
-    spatialEffectPara.rightBottom = Vector3f(1.0f, 1.0f, 1.0f);
+    spatialEffectPara.LeftTop() = Vector3f(0.0f, 0.0f, 1.0f);
+    spatialEffectPara.RightTop() = Vector3f(1.0f, 0.0f, 1.0f);
+    spatialEffectPara.LeftBottom() = Vector3f(0.0f, 1.0f, 1.0f);
+    spatialEffectPara.RightBottom() = Vector3f(1.0f, 1.0f, 1.0f);
     props.SetSpatialEffectPara(spatialEffectPara);
     rsUniRenderVisitor->CollectEffectInfo(*node, RSUniHwcComputeUtil::IsBlendNeedFilter(*node));
     EXPECT_TRUE(parent->ChildHasSpatialEffect());

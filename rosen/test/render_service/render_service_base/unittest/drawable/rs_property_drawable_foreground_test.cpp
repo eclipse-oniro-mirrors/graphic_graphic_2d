@@ -675,10 +675,10 @@ HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableOnGenerate, Te
 
     auto& props = renderNode.GetMutableRenderProperties();
     SpatialEffectPara spatialEffectPara;
-    spatialEffectPara.leftTop = Vector3f(0.0f, 0.0f, 1.0f);
-    spatialEffectPara.rightTop = Vector3f(1.0f, 0.0f, 1.0f);
-    spatialEffectPara.leftBottom = Vector3f(0.0f, 1.0f, 1.0f);
-    spatialEffectPara.rightBottom = Vector3f(1.0f, 1.0f, 1.0f);
+    spatialEffectPara.LeftTop() = Vector3f(0.0f, 0.0f, 1.0f);
+    spatialEffectPara.RightTop() = Vector3f(1.0f, 0.0f, 1.0f);
+    spatialEffectPara.LeftBottom() = Vector3f(0.0f, 1.0f, 1.0f);
+    spatialEffectPara.RightBottom() = Vector3f(1.0f, 1.0f, 1.0f);
     props.SetSpatialEffectPara(spatialEffectPara);
     EXPECT_NE(DrawableV2::RSSpatialEffectDrawable::OnGenerate(renderNode), nullptr);
 }
@@ -718,10 +718,10 @@ HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableOnUpdate, Test
     // succeesful case
     auto& props = renderNode.GetMutableRenderProperties();
     SpatialEffectPara spatialEffectPara;
-    spatialEffectPara.leftTop = Vector3f(0.0f, 0.0f, 1.0f);
-    spatialEffectPara.rightTop = Vector3f(1.0f, 0.0f, 1.0f);
-    spatialEffectPara.leftBottom = Vector3f(0.0f, 1.0f, 1.0f);
-    spatialEffectPara.rightBottom = Vector3f(1.0f, 1.0f, 1.0f);
+    spatialEffectPara.LeftTop() = Vector3f(0.0f, 0.0f, 1.0f);
+    spatialEffectPara.RightTop() = Vector3f(1.0f, 0.0f, 1.0f);
+    spatialEffectPara.LeftBottom() = Vector3f(0.0f, 1.0f, 1.0f);
+    spatialEffectPara.RightBottom() = Vector3f(1.0f, 1.0f, 1.0f);
     props.SetSpatialEffectPara(spatialEffectPara);
     EXPECT_TRUE(spatialEffectDrawable->OnUpdate(renderNode));
     EXPECT_TRUE(spatialEffectDrawable->needSync_);
@@ -835,10 +835,10 @@ HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableDrawSucc, Test
     // init properties
     auto& props = renderNode.GetMutableRenderProperties();
     SpatialEffectPara spatialEffectPara;
-    spatialEffectPara.leftTop = Vector3f(0.0f, 0.0f, 1.0f);
-    spatialEffectPara.rightTop = Vector3f(1.0f, 0.0f, 1.0f);
-    spatialEffectPara.leftBottom = Vector3f(0.0f, 1.0f, 1.0f);
-    spatialEffectPara.rightBottom = Vector3f(1.0f, 1.0f, 1.0f);
+    spatialEffectPara.LeftTop() = Vector3f(0.0f, 0.0f, 1.0f);
+    spatialEffectPara.RightTop() = Vector3f(1.0f, 0.0f, 1.0f);
+    spatialEffectPara.LeftBottom() = Vector3f(0.0f, 1.0f, 1.0f);
+    spatialEffectPara.RightBottom() = Vector3f(1.0f, 1.0f, 1.0f);
     spatialEffectPara.occlusionWeight = 1.0;
     props.SetSpatialEffectPara(spatialEffectPara);
     std::vector<Drawing::Point> dstPoints = {
@@ -1025,10 +1025,10 @@ HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableDrawNoParams, 
 
     auto& props = renderNodePtr->GetMutableRenderProperties();
     SpatialEffectPara spatialEffectPara;
-    spatialEffectPara.leftTop = Vector3f(0.0f, 0.0f, 1.0f);
-    spatialEffectPara.rightTop = Vector3f(1.0f, 0.0f, 1.0f);
-    spatialEffectPara.leftBottom = Vector3f(0.0f, 1.0f, 1.0f);
-    spatialEffectPara.rightBottom = Vector3f(1.0f, 1.0f, 1.0f);
+    spatialEffectPara.LeftTop() = Vector3f(0.0f, 0.0f, 1.0f);
+    spatialEffectPara.RightTop() = Vector3f(1.0f, 0.0f, 1.0f);
+    spatialEffectPara.LeftBottom() = Vector3f(0.0f, 1.0f, 1.0f);
+    spatialEffectPara.RightBottom() = Vector3f(1.0f, 1.0f, 1.0f);
     spatialEffectPara.occlusionWeight = 1.0;
     props.SetSpatialEffectPara(spatialEffectPara);
     std::vector<Drawing::Point> dstPoints = {
@@ -1065,10 +1065,10 @@ HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableDrawNoDepthIma
 
     auto& props = renderNodePtr->GetMutableRenderProperties();
     SpatialEffectPara spatialEffectPara;
-    spatialEffectPara.leftTop = Vector3f(0.0f, 0.0f, 1.0f);
-    spatialEffectPara.rightTop = Vector3f(1.0f, 0.0f, 1.0f);
-    spatialEffectPara.leftBottom = Vector3f(0.0f, 1.0f, 1.0f);
-    spatialEffectPara.rightBottom = Vector3f(1.0f, 1.0f, 1.0f);
+    spatialEffectPara.LeftTop() = Vector3f(0.0f, 0.0f, 1.0f);
+    spatialEffectPara.RightTop() = Vector3f(1.0f, 0.0f, 1.0f);
+    spatialEffectPara.LeftBottom() = Vector3f(0.0f, 1.0f, 1.0f);
+    spatialEffectPara.RightBottom() = Vector3f(1.0f, 1.0f, 1.0f);
     spatialEffectPara.occlusionWeight = 1.0;
     props.SetSpatialEffectPara(spatialEffectPara);
     std::vector<Drawing::Point> dstPoints = {
@@ -1105,10 +1105,10 @@ HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableIsNeedSkipOccl
 
     auto& props = renderNodePtr->GetMutableRenderProperties();
     SpatialEffectPara spatialEffectPara;
-    spatialEffectPara.leftTop = Vector3f(0.0f, 0.0f, 1.0f);
-    spatialEffectPara.rightTop = Vector3f(1.0f, 0.0f, 1.0f);
-    spatialEffectPara.leftBottom = Vector3f(0.0f, 1.0f, 1.0f);
-    spatialEffectPara.rightBottom = Vector3f(1.0f, 1.0f, 1.0f);
+    spatialEffectPara.LeftTop() = Vector3f(0.0f, 0.0f, 1.0f);
+    spatialEffectPara.RightTop() = Vector3f(1.0f, 0.0f, 1.0f);
+    spatialEffectPara.LeftBottom() = Vector3f(0.0f, 1.0f, 1.0f);
+    spatialEffectPara.RightBottom() = Vector3f(1.0f, 1.0f, 1.0f);
     spatialEffectPara.occlusionWeight = 1.0;
     props.SetSpatialEffectPara(spatialEffectPara);
     std::vector<Drawing::Point> dstPoints = {
@@ -1146,10 +1146,10 @@ HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableIsNeedSkipOccl
     auto& props = renderNodePtr->GetMutableRenderProperties();
     SpatialEffectPara spatialEffectPara;
     constexpr float DEPTH_WITHIN_RANGE = -5.0f;
-    spatialEffectPara.leftTop = Vector3f(0.0f, 0.0f, DEPTH_WITHIN_RANGE);
-    spatialEffectPara.rightTop = Vector3f(1.0f, 0.0f, DEPTH_WITHIN_RANGE);
-    spatialEffectPara.leftBottom = Vector3f(0.0f, 1.0f, DEPTH_WITHIN_RANGE);
-    spatialEffectPara.rightBottom = Vector3f(1.0f, 1.0f, DEPTH_WITHIN_RANGE);
+    spatialEffectPara.LeftTop() = Vector3f(0.0f, 0.0f, DEPTH_WITHIN_RANGE);
+    spatialEffectPara.RightTop() = Vector3f(1.0f, 0.0f, DEPTH_WITHIN_RANGE);
+    spatialEffectPara.LeftBottom() = Vector3f(0.0f, 1.0f, DEPTH_WITHIN_RANGE);
+    spatialEffectPara.RightBottom() = Vector3f(1.0f, 1.0f, DEPTH_WITHIN_RANGE);
     spatialEffectPara.occlusionWeight = 0.0;
     props.SetSpatialEffectPara(spatialEffectPara);
     std::vector<Drawing::Point> dstPoints = {
@@ -1188,10 +1188,10 @@ HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableIsNeedSkipOccl
     auto& props = renderNodePtr->GetMutableRenderProperties();
     SpatialEffectPara spatialEffectPara;
     constexpr float DEPTH_BEYOND_NEAR = -0.01f;
-    spatialEffectPara.leftTop = Vector3f(0.0f, 0.0f, DEPTH_BEYOND_NEAR);
-    spatialEffectPara.rightTop = Vector3f(1.0f, 0.0f, DEPTH_BEYOND_NEAR);
-    spatialEffectPara.leftBottom = Vector3f(0.0f, 1.0f, DEPTH_BEYOND_NEAR);
-    spatialEffectPara.rightBottom = Vector3f(1.0f, 1.0f, DEPTH_BEYOND_NEAR);
+    spatialEffectPara.LeftTop() = Vector3f(0.0f, 0.0f, DEPTH_BEYOND_NEAR);
+    spatialEffectPara.RightTop() = Vector3f(1.0f, 0.0f, DEPTH_BEYOND_NEAR);
+    spatialEffectPara.LeftBottom() = Vector3f(0.0f, 1.0f, DEPTH_BEYOND_NEAR);
+    spatialEffectPara.RightBottom() = Vector3f(1.0f, 1.0f, DEPTH_BEYOND_NEAR);
     spatialEffectPara.occlusionWeight = 0.0;
     props.SetSpatialEffectPara(spatialEffectPara);
     std::vector<Drawing::Point> dstPoints = {
@@ -1229,10 +1229,10 @@ HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableIsNeedSkipOccl
     auto& props = renderNodePtr->GetMutableRenderProperties();
     SpatialEffectPara spatialEffectPara;
     constexpr float DEPTH_BEYOND_FAR = -200.0f;
-    spatialEffectPara.leftTop = Vector3f(0.0f, 0.0f, DEPTH_BEYOND_FAR);
-    spatialEffectPara.rightTop = Vector3f(1.0f, 0.0f, DEPTH_BEYOND_FAR);
-    spatialEffectPara.leftBottom = Vector3f(0.0f, 1.0f, DEPTH_BEYOND_FAR);
-    spatialEffectPara.rightBottom = Vector3f(1.0f, 1.0f, DEPTH_BEYOND_FAR);
+    spatialEffectPara.LeftTop() = Vector3f(0.0f, 0.0f, DEPTH_BEYOND_FAR);
+    spatialEffectPara.RightTop() = Vector3f(1.0f, 0.0f, DEPTH_BEYOND_FAR);
+    spatialEffectPara.LeftBottom() = Vector3f(0.0f, 1.0f, DEPTH_BEYOND_FAR);
+    spatialEffectPara.RightBottom() = Vector3f(1.0f, 1.0f, DEPTH_BEYOND_FAR);
     spatialEffectPara.occlusionWeight = 0.0;
     props.SetSpatialEffectPara(spatialEffectPara);
     std::vector<Drawing::Point> dstPoints = {
@@ -1276,10 +1276,10 @@ HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableIsNeedSkipOccl
     auto& props = renderNodePtr->GetMutableRenderProperties();
     SpatialEffectPara spatialEffectPara;
     constexpr float DEPTH_WITHIN_CAMERA_RANGE = -5.0f;
-    spatialEffectPara.leftTop = Vector3f(0.0f, 0.0f, DEPTH_WITHIN_CAMERA_RANGE);
-    spatialEffectPara.rightTop = Vector3f(1.0f, 0.0f, DEPTH_WITHIN_CAMERA_RANGE);
-    spatialEffectPara.leftBottom = Vector3f(0.0f, 1.0f, DEPTH_WITHIN_CAMERA_RANGE);
-    spatialEffectPara.rightBottom = Vector3f(1.0f, 1.0f, DEPTH_WITHIN_CAMERA_RANGE);
+    spatialEffectPara.LeftTop() = Vector3f(0.0f, 0.0f, DEPTH_WITHIN_CAMERA_RANGE);
+    spatialEffectPara.RightTop() = Vector3f(1.0f, 0.0f, DEPTH_WITHIN_CAMERA_RANGE);
+    spatialEffectPara.LeftBottom() = Vector3f(0.0f, 1.0f, DEPTH_WITHIN_CAMERA_RANGE);
+    spatialEffectPara.RightBottom() = Vector3f(1.0f, 1.0f, DEPTH_WITHIN_CAMERA_RANGE);
     spatialEffectPara.occlusionWeight = 0.0;
     props.SetSpatialEffectPara(spatialEffectPara);
     std::vector<Drawing::Point> dstPoints = {
@@ -1324,10 +1324,10 @@ HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableIsNeedSkipOccl
     auto& props = renderNodePtr->GetMutableRenderProperties();
     SpatialEffectPara spatialEffectPara;
     constexpr float DEPTH_BEYOND_CAMERA_FAR = -200.0f;
-    spatialEffectPara.leftTop = Vector3f(0.0f, 0.0f, DEPTH_BEYOND_CAMERA_FAR);
-    spatialEffectPara.rightTop = Vector3f(1.0f, 0.0f, DEPTH_BEYOND_CAMERA_FAR);
-    spatialEffectPara.leftBottom = Vector3f(0.0f, 1.0f, DEPTH_BEYOND_CAMERA_FAR);
-    spatialEffectPara.rightBottom = Vector3f(1.0f, 1.0f, DEPTH_BEYOND_CAMERA_FAR);
+    spatialEffectPara.LeftTop() = Vector3f(0.0f, 0.0f, DEPTH_BEYOND_CAMERA_FAR);
+    spatialEffectPara.RightTop() = Vector3f(1.0f, 0.0f, DEPTH_BEYOND_CAMERA_FAR);
+    spatialEffectPara.LeftBottom() = Vector3f(0.0f, 1.0f, DEPTH_BEYOND_CAMERA_FAR);
+    spatialEffectPara.RightBottom() = Vector3f(1.0f, 1.0f, DEPTH_BEYOND_CAMERA_FAR);
     spatialEffectPara.occlusionWeight = 0.0;
     props.SetSpatialEffectPara(spatialEffectPara);
     std::vector<Drawing::Point> dstPoints = {
@@ -1396,9 +1396,9 @@ HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableIsNeedSkipOccl
 HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableCalcDepthPlaneInsufficientPts, TestSize.Level1)
 {
     SpatialEffectPara para;
-    para.leftTop = Vector3f(0.0f, 0.0f, -1.0f);
-    para.rightTop = Vector3f(1.0f, 0.0f, -1.0f);
-    para.rightBottom = Vector3f(1.0f, 1.0f, -1.0f);
+    para.LeftTop() = Vector3f(0.0f, 0.0f, -1.0f);
+    para.RightTop() = Vector3f(1.0f, 0.0f, -1.0f);
+    para.RightBottom() = Vector3f(1.0f, 1.0f, -1.0f);
 
     constexpr int RECT_LEFT = 0;
     constexpr int RECT_TOP = 0;
@@ -1428,9 +1428,9 @@ HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableCalcDepthPlane
 HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableCalcDepthPlaneCollinearPts, TestSize.Level1)
 {
     SpatialEffectPara para;
-    para.leftTop = Vector3f(0.0f, 0.0f, -1.0f);
-    para.rightTop = Vector3f(1.0f, 0.0f, -1.0f);
-    para.rightBottom = Vector3f(2.0f, 0.0f, -1.0f);
+    para.LeftTop() = Vector3f(0.0f, 0.0f, -1.0f);
+    para.RightTop() = Vector3f(1.0f, 0.0f, -1.0f);
+    para.RightBottom() = Vector3f(2.0f, 0.0f, -1.0f);
 
     Drawing::RectI drawRect(0, 0, 100, 100);
 
@@ -1459,9 +1459,9 @@ HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableCalcDepthPlane
 HWTEST_F(RSPropertyDrawableForegroundTest, RSSpatialEffectDrawableCalcDepthPlaneNormal, TestSize.Level1)
 {
     SpatialEffectPara para;
-    para.leftTop = Vector3f(0.0f, 0.0f, 2.0f);
-    para.rightTop = Vector3f(1.0f, 0.0f, 3.0f);
-    para.rightBottom = Vector3f(1.0f, 1.0f, 4.0f);
+    para.LeftTop() = Vector3f(0.0f, 0.0f, 2.0f);
+    para.RightTop() = Vector3f(1.0f, 0.0f, 3.0f);
+    para.RightBottom() = Vector3f(1.0f, 1.0f, 4.0f);
 
     Drawing::RectI drawRect(10, 20, 100, 100);
 
