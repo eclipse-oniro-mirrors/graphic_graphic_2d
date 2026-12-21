@@ -85,7 +85,7 @@ RSUniHwcPrevalidateUtil::RSUniHwcPrevalidateUtil()
         RS_LOGW("Prevalidate init failed");
         return;
     }
-    auto preValidateFunc = reinterpret_cast<PreValidateFunc>(dlsym(handle.get(), "RequestLayerStrategy"));
+    auto preValidateFunc = reinterpret_cast<PreValidateFunc>(dlsym(handle.get(), "RequestLayerStrategyWithOpr"));
     auto handleEventFunc = reinterpret_cast<HandleEventFunc>(dlsym(handle.get(), "HandleHWCEvent"));
     if (preValidateFunc == nullptr || handleEventFunc == nullptr) {
         RS_LOGW("Load func failed, reason: %{public}s", dlerror());
@@ -124,7 +124,7 @@ bool RSUniHwcPrevalidateUtil::IsPrevalidateEnable()
 }
 
 bool RSUniHwcPrevalidateUtil::PreValidate(
-    ScreenId id, std::vector<RequestLayerInfo> infos, std::map<uint64_t, RequestCompositionType> &strategy)
+    ScreenId id, std::vector<RequestLayerInfo> infos, std::map<uint64_t, LayerStrategyWithOpr> &strategy)
 {
     if (!preValidateFunc_) {
         RS_LOGI_IF(DEBUG_PREVALIDATE, "PreValidate preValidateFunc is null");

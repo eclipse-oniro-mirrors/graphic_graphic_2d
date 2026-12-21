@@ -3048,7 +3048,7 @@ void RSUniRenderVisitor::PrevalidateHwcNode()
         return;
     }
     hwcVisitor_->PrintHiperfCounterLog("counter2", static_cast<uint64_t>(prevalidLayers.size()));
-    std::map<uint64_t, RequestCompositionType> strategy;
+    std::map<uint64_t, LayerStrategyWithOpr> strategy;
     if (!RSUniHwcPrevalidateUtil::GetInstance().PreValidate(
         curScreenNode_->GetScreenId(), prevalidLayers, strategy)) {
         RS_LOGI_IF(DEBUG_PREVALIDATE, "PrevalidateHwcNode prevalidate failed");
@@ -3059,34 +3059,37 @@ void RSUniRenderVisitor::PrevalidateHwcNode()
     UpdateHwcNodeEnableByPrevalidate(strategy, nodeMap);
 }
 
-void RSUniRenderVisitor::UpdateHwcNodeEnableByPrevalidate(std::map<uint64_t, RequestCompositionType> &strategy,
+void RSUniRenderVisitor::UpdateHwcNodeEnableByPrevalidate(std::map<uint64_t, LayerStrategyWithOpr> &strategy,
     const RSRenderNodeMap& nodeMap)
 {
     for (auto it : strategy) {
+        auto &ex = it.second;
         RS_LOGD_IF(DEBUG_PREVALIDATE, "PrevalidateHwcNode id: %{public}" PRIu64 ","
-            " result: %{public}d", it.first, it.second);
-        if (it.second == RequestCompositionType::DEVICE) {
-            continue;
-        }
+            " result: %{public}d, operatorMask: 0x%{public}" PRIx64, it.first,
+            static_cast<int32_t>(ex.compositionType), ex.operatorMask);
         auto node = nodeMap.GetRenderNode<RSSurfaceRenderNode>(it.first);
         if (node == nullptr) {
             continue;
         }
-        if (it.second == RequestCompositionType::DEVICE_VSCF) {
-            node->SetArsrTag(false);
+        if (ex.compositionType == RequestCompositionType::DEVICE) {
+            // Fine-grained operator handling within DEVICE
+            if (!(ex.operatorMask & OPERATOR_BIT_ARSR)) {
+                node->SetArsrTag(false);
+            }
+            if (!(ex.operatorMask & OPERATOR_BIT_VCLD)) {
+                node->SetArsrTag(false);
+            }
             continue;
         }
-        if (it.second == RequestCompositionType::DEVICE_VCLD_OFF) {
-            node->ResetVcldInfo();
-            continue;
-        }
-        if ((it.second == RequestCompositionType::OFFLINE_DEVICE ||
-            it.second == RequestCompositionType::OFFLINE_VCLD_OFF) &&
+        if ((it.second == RequestCompositionType::OFFLINE_DEVICE) &&
             RSOfflineProcessor::GetOfflineProcessor().IsRSOfflineProcessorReady(node,
                 OfflineDeviceType::HPAE_OFFLINE_DEVICE)) {
             node->SetDeviceOfflineEnable(true);
-            if (it.second == RequestCompositionType::OFFLINE_VCLD_OFF) {
-                node->ResetVcldInfo();
+            if (!(ex.operatorMask & OPERATOR_BIT_ARSR)) {
+                node->SetArsrTag(false);
+            }
+            if (!(ex.operatorMask & OPERATOR_BIT_VCLD)) {
+                node->SetArsrTag(false);
             }
             continue;
         }

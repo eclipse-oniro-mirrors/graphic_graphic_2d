@@ -40,6 +40,7 @@ const std::string GENERIC_METADATA_KEY_LAYER_LINEAR_MATRIX = "LayerLinearMatrix"
 const std::string GENERIC_METADATA_KEY_SOURCE_CROP_TUNING = "SourceCropTuning";
 const std::string GENERIC_METADATA_KEY_VCLD_PARAM = "VcldParam";
 const std::string GENERIC_METADATA_KEY_SOLID_FILL = "SolidFill";
+const std::string GENERIC_METADATA_KEY_ARSR_PRE_NEEDED = "ArsrDoEnhance";
 }
 
 template<typename T>
@@ -912,6 +913,9 @@ int32_t HdiLayer::SetPerFrameParameters()
         } else if (key == GENERIC_METADATA_KEY_SOLID_FILL) {
             ret = SetPerFrameLayerSolidFillParam();
             CheckRet(ret, "SetLayerSolidFillParam");
+        } else if (key == GENERIC_METADATA_KEY_ARSR_PRE_NEEDED) {
+            ret = SetPerFrameLayerARSRParam();
+            CheckRet(ret, "SetLayerARSRParam");
         }
     }
     SetTunnelLayerParameters();
@@ -1022,6 +1026,21 @@ int32_t HdiLayer::SetPerFrameLayerVcldParam()
     return device_->SetLayerPerFrameParameterSmq(
         screenId_, layerId_, GENERIC_METADATA_KEY_VCLD_PARAM, valueBlob);
 }
+
+int32_t HdiLayer::SetPerFrameLayeARSRParam()
+{
+    // arsr param will be set in CreateLayerLocked, only should be updated while preLayer is existed
+    if (prevRSLayer_ != nullptr) {
+        if (rsLayer_->GetLayerArsr() == prevRSLayer_->GetLayerArsr()) {
+            return GRAPHIC_DISPLAY_SUCCESS;
+        }
+        std::vector<int8_t> valueBlob{static_cast<int8_t>(rsLayer_->GetLayerArsr())};
+        return device_->SetLayerPerFrameParameterSmq(
+            screenId_, layerId_, GENERIC_METADATA_KEY_ARSR_PRE_NEEDED, valueBlob);
+    }
+    return GRAPHIC_DISPLAY_SUCCESS;
+}
+
 
 int32_t HdiLayer::SetPerFrameLayerSolidFillParam()
 {
