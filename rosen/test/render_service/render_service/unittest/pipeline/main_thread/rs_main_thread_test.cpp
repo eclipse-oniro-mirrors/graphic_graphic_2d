@@ -7643,6 +7643,35 @@ HWTEST_F(RSMainThreadTest, PostTryReclaimLastBuffer003, TestSize.Level1)
     BufferReclaimParam::GetInstance().SetBufferReclaimEnable(enable);
 }
 
+namespace {
+constexpr const char* PC_MODE_PARAM_KEY = "persist.sceneboard.ispcmode";
+
+/**
+ * Switches persist.sceneboard.ispcmode inside the test scope and restores the original value on
+ * destruction. BufferReclaim is effective only in PC mode, so cases that verify reclaim behavior
+ * must run with PC mode on.
+ */
+class ScopedPcMode {
+public:
+    explicit ScopedPcMode(bool enabled)
+        : originPcMode_(system::GetBoolParameter(PC_MODE_PARAM_KEY, false))
+    {
+        (void)system::SetParameter(PC_MODE_PARAM_KEY, enabled ? "true" : "false");
+    }
+
+    ~ScopedPcMode()
+    {
+        (void)system::SetParameter(PC_MODE_PARAM_KEY, originPcMode_ ? "true" : "false");
+    }
+
+    ScopedPcMode(const ScopedPcMode&) = delete;
+    ScopedPcMode& operator=(const ScopedPcMode&) = delete;
+
+private:
+    bool originPcMode_ = false;
+};
+} // namespace
+
 /**
  * @tc.name: PostTryReclaimLastBuffer004
  * @tc.desc: Test PostTryReclaimLastBuffer
@@ -7786,35 +7815,6 @@ HWTEST_F(RSMainThreadTest, CheckUiCaptureNodeTest, TestSize.Level1)
 
     BufferReclaimParam::GetInstance().SetBufferReclaimEnable(enable);
 }
-
-namespace {
-constexpr const char* PC_MODE_PARAM_KEY = "persist.sceneboard.ispcmode";
-
-/**
- * Switches persist.sceneboard.ispcmode inside the test scope and restores the original value on
- * destruction. BufferReclaim is effective only in PC mode, so cases that verify reclaim behavior
- * must run with PC mode on.
- */
-class ScopedPcMode {
-public:
-    explicit ScopedPcMode(bool enabled)
-        : originPcMode_(system::GetBoolParameter(PC_MODE_PARAM_KEY, false))
-    {
-        (void)system::SetParameter(PC_MODE_PARAM_KEY, enabled ? "true" : "false");
-    }
-
-    ~ScopedPcMode()
-    {
-        (void)system::SetParameter(PC_MODE_PARAM_KEY, originPcMode_ ? "true" : "false");
-    }
-
-    ScopedPcMode(const ScopedPcMode&) = delete;
-    ScopedPcMode& operator=(const ScopedPcMode&) = delete;
-
-private:
-    bool originPcMode_ = false;
-};
-} // namespace
 
 /**
  * @tc.name: AddSyncWindowCaptureTask001
