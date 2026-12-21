@@ -29,6 +29,39 @@ namespace OHOS {
 namespace Rosen {
 namespace Drawing {
 
+namespace {
+/*
+ * Validate that an OpItem slot can hold its concrete ConstructorHandle and that
+ * the next item does not overlap the current handle. The unmarshalling path
+ * previously only checked sizeof(OpItem) (24 bytes), so a malicious chain with
+ * a 24-byte stride let PaintHandle fields alias the next item's next/type bytes.
+ */
+bool IsOpItemLayoutValid(const OpItem* opItem, size_t offset, size_t allocSize)
+{
+    if (opItem == nullptr || allocSize < offset) {
+        return false;
+    }
+    uint32_t type = opItem->GetType();
+    if (type == DrawOpItem::OPITEM_HEAD) {
+        return true;
+    }
+    auto unmarshallingPair = UnmarshallingHelper::Instance().GetFuncAndSize(type);
+    size_t requiredSize = unmarshallingPair.second;
+    if (unmarshallingPair.first == nullptr || requiredSize == 0) {
+        // Unregistered type: player returns nullptr, keep the legacy skip behavior.
+        return true;
+    }
+    if (requiredSize > allocSize - offset) {
+        return false;
+    }
+    size_t nextOffset = opItem->GetNextOpItemOffset();
+    if (nextOffset != 0 && nextOffset < offset + requiredSize) {
+        return false;
+    }
+    return true;
+}
+} // namespace
+
 std::shared_ptr<DrawCmdList> DrawCmdList::CreateFromData(const CmdListData& data, bool isCopy)
 {
     auto cmdList = std::make_shared<DrawCmdList>(DrawCmdList::UnmarshalMode::DEFERRED);
@@ -310,6 +343,9 @@ void DrawCmdList::UnmarshallingDrawOps(uint32_t* opItemCount)
             HILOG_COMM_ERROR("DrawCmdList::UnmarshallingOps failed, opItem is nullptr");
             break;
         }
+        if (!IsOpItemLayoutValid(curOpItemPtr, offset, opAllocator_.GetSize())) {
+            break;
+        }
         uint32_t type = curOpItemPtr->GetType();
         auto op = player.Unmarshalling(type, itemPtr, opAllocator_.GetSize() - offset, isReplayMode);
         if (!op) {
@@ -328,6 +364,10 @@ void DrawCmdList::UnmarshallingDrawOps(uint32_t* opItemCount)
                 break;
             }
             auto* replaceOpItemPtr = static_cast<OpItem*>(replacePtr);
+            if (!IsOpItemLayoutValid(replaceOpItemPtr,
+                replacedOpListForBuffer_[opReplaceIndex].second, opAllocator_.GetSize())) {
+                break;
+            }
             size_t avaliableSize = opAllocator_.GetSize() - replacedOpListForBuffer_[opReplaceIndex].second;
             auto replaceOp = player.Unmarshalling(replaceOpItemPtr->GetType(), replacePtr, avaliableSize, isReplayMode);
             if (replaceOp) {
@@ -540,6 +580,9 @@ void DrawCmdList::GenerateCacheByBuffer(Canvas* canvas, const Rect* rect)
             HILOG_COMM_ERROR("DrawCmdList::GenerateCacheByBuffer failed, opItem is nullptr");
             break;
         }
+        if (!IsOpItemLayoutValid(curOpItemPtr, offset, opAllocator_.GetSize())) {
+            break;
+        }
         size_t avaliableSize = opAllocator_.GetSize() - offset;
         bool replaceSuccess = player.GenerateCachedOpItem(curOpItemPtr->GetType(), itemPtr, avaliableSize);
         if (replaceSuccess) {
@@ -640,6 +683,9 @@ bool DrawCmdList::UnmarshallingDrawOpsSimple(
             if (curOpItemPtr == nullptr) {
                 break;
             }
+            if (!IsOpItemLayoutValid(curOpItemPtr, offset, opAllocator_.GetSize())) {
+                break;
+            }
             uint32_t type = curOpItemPtr->GetType();
             if (auto op = player.Unmarshalling(type, itemPtr, opAllocator_.GetSize() - offset, isReplayMode)) {
                 drawOpItems.emplace_back(op);
@@ -728,6 +774,9 @@ void DrawCmdList::PatchTypefaceIds(std::shared_ptr<Drawing::DrawCmdList> refDraw
         void* itemPtr = opAllocator_.OffsetToAddr(offset, sizeof(OpItem));
         auto* curOpItemPtr = static_cast<OpItem*>(itemPtr);
         if (curOpItemPtr == nullptr) {
+            break;
+        }
+        if (!IsOpItemLayoutValid(curOpItemPtr, offset, opAllocator_.GetSize())) {
             break;
         }
         uint32_t type = curOpItemPtr->GetType();
