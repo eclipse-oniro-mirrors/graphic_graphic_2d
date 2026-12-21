@@ -518,70 +518,6 @@ HWTEST_F(PropertiesTest, SetHDRUIBrightnessTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: CheckHDRBrightnessPermissionTest
- * @tc.desc: test branches of CheckHDRBrightnessPermission in SetHDRUIBrightness
- * @tc.type: FUNC
- */
-#ifdef ROSEN_OHOS
-HWTEST_F(PropertiesTest, CheckHDRBrightnessPermissionTest, TestSize.Level1)
-{
-    constexpr float defaultBrightness = 1.0f;
-    constexpr float hdrBrightness = 2.0f;
-    constexpr NodeId surfaceNodeId = 2;
-    constexpr NodeId samePidSurfaceNodeId = 3;
-    constexpr NodeId crossPidSurfaceNodeId = MakeNodeId(1, 2);
-    auto context = std::make_shared<RSContext>();
-    auto registerSurfaceNode = [&context](NodeId id) {
-        auto node = std::make_shared<RSSurfaceRenderNode>(id, context->weak_from_this());
-        context->GetMutableNodeMap().RegisterRenderNode(node);
-        return node;
-    };
-    auto canvasNode = std::make_shared<RSCanvasRenderNode>(1, context->weak_from_this());
-    canvasNode->stagingRenderParams_ = std::make_unique<RSRenderParams>(0);
-    RSProperties properties;
-    properties.backref_ = canvasNode;
-
-    RsCommonHook::Instance().SetCheckHDRBrightnessPermissionEnabled(false);
-    properties.SetHDRUIBrightness(hdrBrightness);
-    EXPECT_EQ(properties.GetHDRUIBrightness(), hdrBrightness);
-    properties.SetHDRUIBrightness(defaultBrightness);
-
-    RsCommonHook::Instance().SetCheckHDRBrightnessPermissionEnabled(true);
-    RSProperties nullNodeProperties;
-    nullNodeProperties.SetHDRUIBrightness(hdrBrightness);
-    EXPECT_EQ(nullNodeProperties.GetHDRUIBrightness(), hdrBrightness);
-
-    canvasNode->instanceRootNodeId_ = surfaceNodeId;
-    properties.SetHDRUIBrightness(hdrBrightness);
-    EXPECT_EQ(properties.GetHDRUIBrightness(), hdrBrightness);
-    properties.SetHDRUIBrightness(defaultBrightness);
-
-    auto surfaceNode = registerSurfaceNode(surfaceNodeId);
-    surfaceNode->SetHDRBrightnessRatioGranted(false);
-    properties.SetHDRUIBrightness(hdrBrightness);
-    EXPECT_EQ(properties.GetHDRUIBrightness(), defaultBrightness);
-    surfaceNode->SetHDRBrightnessRatioGranted(true);
-    properties.SetHDRUIBrightness(hdrBrightness);
-    EXPECT_EQ(properties.GetHDRUIBrightness(), hdrBrightness);
-    properties.SetHDRUIBrightness(defaultBrightness);
-
-    auto crossPidSurfaceNode = registerSurfaceNode(crossPidSurfaceNodeId);
-    canvasNode->instanceRootNodeId_ = crossPidSurfaceNodeId;
-    properties.SetHDRUIBrightness(hdrBrightness);
-    EXPECT_EQ(properties.GetHDRUIBrightness(), hdrBrightness);
-    EXPECT_TRUE(crossPidSurfaceNode->GetHDRBrightnessRatioGranted().value_or(false));
-    properties.SetHDRUIBrightness(defaultBrightness);
-
-    auto samePidSurfaceNode = registerSurfaceNode(samePidSurfaceNodeId);
-    canvasNode->instanceRootNodeId_ = samePidSurfaceNodeId;
-    properties.SetHDRUIBrightness(hdrBrightness);
-    EXPECT_EQ(properties.GetHDRUIBrightness(), hdrBrightness);
-    EXPECT_TRUE(samePidSurfaceNode->GetHDRBrightnessRatioGranted().value_or(false));
-    RsCommonHook::Instance().SetCheckHDRBrightnessPermissionEnabled(false);
-}
-#endif // ROSEN_OHOS
-
-/**
  * @tc.name: IsHDRUIBrightnessValidTest
  * @tc.desc: test IsHDRUIBrightnessValid
  * @tc.type: FUNC
@@ -4462,5 +4398,68 @@ HWTEST_F(PropertiesTest, NGAdaptiveBlenderTest, TestSize.Level1)
     EXPECT_FALSE(properties.IsNGBlenderValid());
 }
 
+/**
+ * @tc.name: CheckHDRBrightnessPermissionTest
+ * @tc.desc: test branches of CheckHDRBrightnessPermission in SetHDRUIBrightness
+ * @tc.type: FUNC
+ */
+#ifdef ROSEN_OHOS
+HWTEST_F(PropertiesTest, CheckHDRBrightnessPermissionTest, TestSize.Level1)
+{
+    constexpr float defaultBrightness = 1.0f;
+    constexpr float hdrBrightness = 2.0f;
+    constexpr NodeId surfaceNodeId = 2;
+    constexpr NodeId samePidSurfaceNodeId = 3;
+    constexpr NodeId crossPidSurfaceNodeId = MakeNodeId(1, 2);
+    auto context = std::make_shared<RSContext>();
+    auto registerSurfaceNode = [&context](NodeId id) {
+        auto node = std::make_shared<RSSurfaceRenderNode>(id, context->weak_from_this());
+        context->GetMutableNodeMap().RegisterRenderNode(node);
+        return node;
+    };
+    auto canvasNode = std::make_shared<RSCanvasRenderNode>(1, context->weak_from_this());
+    canvasNode->stagingRenderParams_ = std::make_unique<RSRenderParams>(0);
+    RSProperties properties;
+    properties.backref_ = canvasNode;
+
+    RsCommonHook::Instance().SetCheckHDRBrightnessPermissionEnabled(false);
+    properties.SetHDRUIBrightness(hdrBrightness);
+    EXPECT_EQ(properties.GetHDRUIBrightness(), hdrBrightness);
+    properties.SetHDRUIBrightness(defaultBrightness);
+
+    RsCommonHook::Instance().SetCheckHDRBrightnessPermissionEnabled(true);
+    RSProperties nullNodeProperties;
+    nullNodeProperties.SetHDRUIBrightness(hdrBrightness);
+    EXPECT_EQ(nullNodeProperties.GetHDRUIBrightness(), hdrBrightness);
+
+    canvasNode->instanceRootNodeId_ = surfaceNodeId;
+    properties.SetHDRUIBrightness(hdrBrightness);
+    EXPECT_EQ(properties.GetHDRUIBrightness(), hdrBrightness);
+    properties.SetHDRUIBrightness(defaultBrightness);
+
+    auto surfaceNode = registerSurfaceNode(surfaceNodeId);
+    surfaceNode->SetHDRBrightnessRatioGranted(false);
+    properties.SetHDRUIBrightness(hdrBrightness);
+    EXPECT_EQ(properties.GetHDRUIBrightness(), defaultBrightness);
+    surfaceNode->SetHDRBrightnessRatioGranted(true);
+    properties.SetHDRUIBrightness(hdrBrightness);
+    EXPECT_EQ(properties.GetHDRUIBrightness(), hdrBrightness);
+    properties.SetHDRUIBrightness(defaultBrightness);
+
+    auto crossPidSurfaceNode = registerSurfaceNode(crossPidSurfaceNodeId);
+    canvasNode->instanceRootNodeId_ = crossPidSurfaceNodeId;
+    properties.SetHDRUIBrightness(hdrBrightness);
+    EXPECT_EQ(properties.GetHDRUIBrightness(), hdrBrightness);
+    EXPECT_TRUE(crossPidSurfaceNode->GetHDRBrightnessRatioGranted().value_or(false));
+    properties.SetHDRUIBrightness(defaultBrightness);
+
+    auto samePidSurfaceNode = registerSurfaceNode(samePidSurfaceNodeId);
+    canvasNode->instanceRootNodeId_ = samePidSurfaceNodeId;
+    properties.SetHDRUIBrightness(hdrBrightness);
+    EXPECT_EQ(properties.GetHDRUIBrightness(), hdrBrightness);
+    EXPECT_TRUE(samePidSurfaceNode->GetHDRBrightnessRatioGranted().value_or(false));
+    RsCommonHook::Instance().SetCheckHDRBrightnessPermissionEnabled(false);
+}
+#endif // ROSEN_OHOS
 } // namespace Rosen
 } // namespace OHOS

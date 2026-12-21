@@ -173,17 +173,16 @@ bool CheckHDRBrightnessPermission(const std::shared_ptr<RSRenderNode>& node)
     if (surfaceNode == nullptr) {
         return true;
     }
-    std::optional<bool> hdrPermissionGranted = surfaceNode->GetHDRBrightnessRatioGranted();
-    if (hdrPermissionGranted.has_value()) {
-        return hdrPermissionGranted.value();
+    if (std::optional<bool> retGranted = surfaceNode->GetHDRBrightnessRatioGranted(); retGranted.has_value()) {
+        return retGranted.value();
     }
-
     pid_t pid = ExtractPid(node->GetId());
     if (auto surfaceNodePid = ExtractPid(surfaceNode->GetId()); surfaceNodePid != pid) {
         RS_LOGI("%{public}s: mismatch pid %{public}d surfacenode pid %{public}d", __func__, pid, surfaceNodePid);
         surfaceNode->SetHDRBrightnessRatioGranted(true);
         return true;
     }
+    RS_TRACE_NAME_FMT("%s: pid %{public}d nodeId %" PRIu64, __func__, pid, node->GetId());
     static const auto appMgrClient = std::make_shared<AppExecFwk::AppMgrClient>();
     std::string bundleName;
     int32_t uid = 0;
@@ -193,7 +192,6 @@ bool CheckHDRBrightnessPermission(const std::shared_ptr<RSRenderNode>& node)
         surfaceNode->SetHDRBrightnessRatioGranted(true);
         return true;
     }
-
     Security::AccessToken::HapBaseInfo info;
     ret = Security::AccessToken::AccessTokenKit::GetHapBaseInfoByUid(uid, info);
     if (ret != Security::AccessToken::RET_SUCCESS) {
@@ -201,7 +199,6 @@ bool CheckHDRBrightnessPermission(const std::shared_ptr<RSRenderNode>& node)
         surfaceNode->SetHDRBrightnessRatioGranted(true);
         return true;
     }
-
     auto idEx = Security::AccessToken::AccessTokenKit::GetHapTokenIDEx(info.userID, info.bundleName, info.instIndex);
     auto tokenId = idEx.tokenIdExStruct.tokenID;
     if (tokenId == 0) {

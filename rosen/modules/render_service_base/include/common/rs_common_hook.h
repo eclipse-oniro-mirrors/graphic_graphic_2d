@@ -94,7 +94,7 @@ private:
     // force sRGB output, disable color management
     std::atomic<bool> isForceSRGBOutput_{false};
 
-    std::atomic<bool> isCheckHDRBrightnessPermissionEnabled_{false};
+    bool isCheckHDRBrightnessPermissionEnabled_{false};
 
     std::string tvPlayerBundleName_;
 
