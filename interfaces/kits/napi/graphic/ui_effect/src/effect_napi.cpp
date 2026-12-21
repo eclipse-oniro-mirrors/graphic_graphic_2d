@@ -62,7 +62,8 @@ bool ParsePixelMap(napi_env env, napi_value argv, std::shared_ptr<Media::PixelMa
         return false;
     }
     Media::PixelMapNapi* tempPixelMap = nullptr;
-    if (napi_unwrap(env, argv, reinterpret_cast<void**>(&tempPixelMap)) != napi_ok) {
+    if (napi_unwrap_s(env, argv, &Media::PixelMapNapi::NAPI_TYPE_TAG,
+        reinterpret_cast<void**>(&tempPixelMap)) != napi_ok) {
         UIEFFECT_LOG_E("Get PixelMapNapi napi_unwrap failed!");
         return false;
     }
@@ -1324,7 +1325,8 @@ bool EffectNapi::FillGlassMarbleContent(napi_env env, napi_value contentObj,
     napi_value maskValue = ParseJsValue(env, contentObj, "contentMask");
     if (maskValue != nullptr) {
         Mask* contentMask = nullptr;
-        napi_status maskStatus = napi_unwrap(env, maskValue, reinterpret_cast<void**>(&contentMask));
+        napi_status maskStatus = napi_unwrap_s(env, maskValue, &MASK_NAPI_TYPE_TAG,
+            reinterpret_cast<void**>(&contentMask));
         if (maskStatus == napi_ok && contentMask != nullptr) {
             para->SetContentMask(contentMask->GetMaskPara());
         }

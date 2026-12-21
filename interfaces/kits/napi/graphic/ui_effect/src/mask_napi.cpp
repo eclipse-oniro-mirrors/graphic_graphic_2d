@@ -56,7 +56,8 @@ bool ParsePixelMap(napi_env env, napi_value argv, std::shared_ptr<Media::PixelMa
     napi_typeof(env, argv, &res);
     Media::PixelMapNapi* tempPixelMap = nullptr;
     if (res == napi_object) {
-        if (napi_unwrap(env, argv, reinterpret_cast<void**>(&tempPixelMap)) != napi_ok) {
+        if (napi_unwrap_s(env, argv, &Media::PixelMapNapi::NAPI_TYPE_TAG,
+            reinterpret_cast<void**>(&tempPixelMap)) != napi_ok) {
             MASK_LOG_E("Get PixelMapNapi napi_unwrap failed!");
             return false;
         }
