@@ -16,6 +16,7 @@
 #include "gtest/gtest.h"
 
 #include "animation/rs_atlas_info_animation.h"
+#include "animation/rs_render_atlas_info_animation.h"
 #include "animation/rs_animation_timing_protocol.h"
 #include "common/rs_atlas_info.h"
 #include "modifier/rs_animatable_arithmetic.h"
@@ -188,6 +189,49 @@ HWTEST_F(RSAtlasInfoAnimationTest, RSPropertyAtlasInfoDestructorNoCrash001, Test
         property->UpdateToRender(START_INFO, PropertyUpdateType::UPDATE_TYPE_OVERWRITE);
     } // destructor runs here, erases g_lastSentAtlas[id_] under mutex (any thread safe).
     EXPECT_TRUE(true);
+}
+
+/**
+ * @tc.name: CreateRenderAnimationNullStart001
+ * @tc.desc: Verify CreateRenderAnimation returns nullptr when startValue is null.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSAtlasInfoAnimationTest, CreateRenderAnimationNullStart001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSAnimatableProperty<AtlasInfo>>(START_INFO);
+    auto endProperty = std::make_shared<RSAnimatableProperty<AtlasInfo>>(END_INFO);
+    auto rsUIContext = CreateRSUIContext();
+    auto animation = std::make_shared<RSAtlasInfoAnimation>(rsUIContext, property, nullptr, endProperty);
+    EXPECT_EQ(animation->CreateRenderAnimation(), nullptr);
+}
+
+/**
+ * @tc.name: CreateRenderAnimationNullEnd001
+ * @tc.desc: Verify CreateRenderAnimation returns nullptr when endValue is null.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSAtlasInfoAnimationTest, CreateRenderAnimationNullEnd001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSAnimatableProperty<AtlasInfo>>(START_INFO);
+    auto startProperty = std::make_shared<RSAnimatableProperty<AtlasInfo>>(START_INFO);
+    auto rsUIContext = CreateRSUIContext();
+    auto animation = std::make_shared<RSAtlasInfoAnimation>(rsUIContext, property, startProperty, nullptr);
+    EXPECT_EQ(animation->CreateRenderAnimation(), nullptr);
+}
+
+/**
+ * @tc.name: CreateRenderAnimationValid001
+ * @tc.desc: Verify CreateRenderAnimation returns a valid animation when params are valid.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSAtlasInfoAnimationTest, CreateRenderAnimationValid001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSAnimatableProperty<AtlasInfo>>(START_INFO);
+    auto startProperty = std::make_shared<RSAnimatableProperty<AtlasInfo>>(START_INFO);
+    auto endProperty = std::make_shared<RSAnimatableProperty<AtlasInfo>>(END_INFO);
+    auto rsUIContext = CreateRSUIContext();
+    auto animation = std::make_shared<RSAtlasInfoAnimation>(rsUIContext, property, startProperty, endProperty);
+    EXPECT_NE(animation->CreateRenderAnimation(), nullptr);
 }
 } // namespace Rosen
 } // namespace OHOS
