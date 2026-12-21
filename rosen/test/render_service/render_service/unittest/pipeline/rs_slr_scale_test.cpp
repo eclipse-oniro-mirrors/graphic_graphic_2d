@@ -173,4 +173,28 @@ HWTEST_F(RSSLRScaleTest, ProcessOffscreenImage2, TestSize.Level1)
     ASSERT_EQ(scaleManager_->laplaceFilterShader_, nullptr);
     system::SetParameter("rosen.DDGRSLR.enabled", enable);
 }
+
+/**
+ * @tc.name: SLRImageShaderBuilderTest
+ * @tc.desc: test SLRImageShaderBuilder when widthShader or heightShader is null
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSLRScaleTest, SLRImageShaderBuilderTest, TestSize.Level1)
+{
+    Drawing::Image image;
+    ASSERT_NE(scaleManager_->widthEffect_, nullptr);
+    ASSERT_NE(scaleManager_->heightEffect_, nullptr);
+    ASSERT_NE(scaleManager_->SLRImageShaderBuilder(image), nullptr);
+
+    auto widthEffect = scaleManager_->widthEffect_;
+    scaleManager_->widthEffect_ = nullptr;
+    EXPECT_EQ(scaleManager_->SLRImageShaderBuilder(image), nullptr);
+    scaleManager_->widthEffect_ = widthEffect;
+
+    auto heightEffect = scaleManager_->heightEffect_;
+    scaleManager_->heightEffect_ = nullptr;
+    EXPECT_EQ(scaleManager_->SLRImageShaderBuilder(image), nullptr);
+    scaleManager_->heightEffect_ = heightEffect;
+}
 } // OHOS::Rosen

@@ -234,18 +234,20 @@ HWTEST_F(RsSubThreadTest, DrawableCache001, TestSize.Level1)
     std::shared_ptr<RenderContext> renderContext = RenderContext::Create();
     renderContext->Init();
     auto curThread = std::make_shared<RSSubThread>(renderContext, 0);
-    auto node = std::make_shared<const RSSurfaceRenderNode>(0);
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
     std::shared_ptr<DrawableV2::RSSurfaceRenderNodeDrawable> nodeDrawable = nullptr;
     EXPECT_FALSE(curThread->grContext_);
     curThread->DrawableCache(nodeDrawable);
 
-    nodeDrawable = std::make_shared<DrawableV2::RSSurfaceRenderNodeDrawable>(std::move(node));
+    nodeDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
     curThread->DrawableCache(nodeDrawable);
     EXPECT_TRUE(curThread->grContext_);
 
-    nodeDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(0);
+    nodeDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(nodeDrawable->GetId());
     curThread->DrawableCache(nodeDrawable);
     EXPECT_TRUE(nodeDrawable->GetRenderParams());
+    EXPECT_EQ(nodeDrawable->GetRsSubThreadCache().GetCacheSurfaceProcessedStatus(), CacheProcessStatus::SKIPPED);
 
     nodeDrawable->GetRsSubThreadCache().SetTaskFrameCount(1);
     curThread->DrawableCache(nodeDrawable);
@@ -264,9 +266,10 @@ HWTEST_F(RsSubThreadTest, DrawableCache002, TestSize.Level1)
     auto curThread = std::make_shared<RSSubThread>(renderContext, 0);
     curThread->grContext_ = std::make_shared<Drawing::GPUContext>();
 
-    auto node = std::make_shared<const RSSurfaceRenderNode>(0);
-    auto nodeDrawable = std::make_shared<DrawableV2::RSSurfaceRenderNodeDrawable>(std::move(node));
-    nodeDrawable->uifirstRenderParams_ = std::make_unique<RSSurfaceRenderParams>(0);
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    auto nodeDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    nodeDrawable->uifirstRenderParams_ = std::make_unique<RSSurfaceRenderParams>(nodeDrawable->GetId());
     nodeDrawable->GetRsSubThreadCache().isCacheCompletedValid_ = true;
 
     // test task done

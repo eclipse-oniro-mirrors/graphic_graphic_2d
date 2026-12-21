@@ -147,7 +147,7 @@ void RSSystemProperties::SetProfilerDisabled()
 bool RSSystemProperties::GetVkQueuePriorityEnable()
 {
     static bool vkQueuePriorityEnabled =
-        std::atoi((system::GetParameter("persist.vkqueue.priority.enalbed", "1")).c_str()) != 0;
+        std::atoi((system::GetParameter("persist.vkqueue.priority.enabled", "1")).c_str()) != 0;
     return vkQueuePriorityEnabled;
 }
 

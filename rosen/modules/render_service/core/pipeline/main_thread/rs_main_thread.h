@@ -389,6 +389,7 @@ public:
 
     bool IsSystemAnimatedScenesListEmpty() const
     {
+        std::lock_guard<std::mutex> lock(systemAnimatedScenesMutex_);
         return systemAnimatedScenesList_.empty();
     }
 

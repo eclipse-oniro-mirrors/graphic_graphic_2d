@@ -1733,8 +1733,11 @@ HWTEST_F(RSPaintFilterCanvasTest, DrawBlurImageTest003, TestSize.Level1)
 HWTEST_F(RSPaintFilterCanvasTest, SetParallelRender, TestSize.Level1)
 {
     Drawing::Canvas canvas;
-    std::shared_ptr<PaintFilterCanvasBaseTest> paintFilterCanvasBase =
-        std::make_shared<PaintFilterCanvasBaseTest>(&canvas);
+    std::shared_ptr<RSPaintFilterCanvas> paintFilterCanvasBase = std::make_shared<RSPaintFilterCanvas>(&canvas);
+    EXPECT_NE(paintFilterCanvasBase, nullptr);
+    paintFilterCanvasBase->SetParallelRender(true);
+
+    paintFilterCanvasBase = std::make_shared<RSPaintFilterCanvas>(static_cast<Drawing::Canvas*>(nullptr));
     EXPECT_NE(paintFilterCanvasBase, nullptr);
     paintFilterCanvasBase->SetParallelRender(true);
 }
@@ -1759,8 +1762,29 @@ HWTEST_F(RSPaintFilterCanvasTest, DrawBlurImageTest004, TestSize.Level1)
     paintFilterCanvasBase->pCanvasList_.push_back(nullptr);
     paintFilterCanvasBase->DrawBlurImage(image, blurParams);
 
-    paintFilterCanvasBase->isQuickDraw_ = true;
+    paintFilterCanvasBase->subTreeDrawStatus_ = RSPaintFilterCanvas::SubTreeStatus::SUBTREE_QUICK_DRAW_STATE;
     paintFilterCanvasBase->DrawBlurImage(image, blurParams);
+}
+
+/**
+ * @tc.name: RecordStateTest
+ * @tc.desc: Test RecordState when internal canvas is null or not null
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSPaintFilterCanvasTest, RecordStateTest, TestSize.Level1)
+{
+    Drawing::Canvas canvas;
+    Drawing::Canvas otherCanvas;
+    std::shared_ptr<RSPaintFilterCanvas> other = std::make_shared<RSPaintFilterCanvas>(&otherCanvas);
+    std::shared_ptr<RSPaintFilterCanvas> paintFilterCanvas =
+        std::make_shared<RSPaintFilterCanvas>(static_cast<Drawing::Canvas*>(nullptr));
+    EXPECT_NE(paintFilterCanvas, nullptr);
+    paintFilterCanvas->RecordState(*other);
+
+    paintFilterCanvas = std::make_shared<RSPaintFilterCanvas>(&canvas);
+    EXPECT_NE(paintFilterCanvas, nullptr);
+    paintFilterCanvas->RecordState(*other);
 }
 #endif
 
@@ -1988,20 +2012,6 @@ HWTEST_F(RSPaintFilterCanvasTest, CacheBehindWindowDataTest, TestSize.Level1)
     ASSERT_NE(paintFilterCanvas_->cacheBehindWindowData_, nullptr);
     ASSERT_NE(paintFilterCanvas_->GetCacheBehindWindowData(), nullptr);
     paintFilterCanvas_->cacheBehindWindowData_ = nullptr;
-}
-
-/**
- * @tc.name: SetParallelRender
- * @tc.desc: Test SetParallelRender
- * @tc.type:FUNC
- * @tc.require: IC8TIV
- */
-HWTEST_F(RSPaintFilterCanvasTest, SetParallelRender, TestSize.Level1)
-{
-    Drawing::Canvas canvas;
-    std::shared_ptr<RSPaintFilterCanvas> paintFilterCanvasBase = std::make_shared<RSPaintFilterCanvas>(&canvas);
-    EXPECT_NE(paintFilterCanvasBase, nullptr);
-    paintFilterCanvasBase->SetParallelRender(true);
 }
 
 /**

@@ -1279,15 +1279,15 @@ HWTEST_F(RSSurfaceRenderNodeDrawableTest, PrepareOffscreenRenderTest004, TestSiz
     surfaceDrawable_->curCanvas_ = &paintFilterCanvas;
     surfaceDrawable_->offscreenRotationInfo_->maxRenderSize_ = 200; // for test
     surfaceDrawable_->offscreenRotationInfo_->offscreenSurface_ = nullptr;
-    auto& uniParams = RSUniRenderThread::Instance().GetRSRenderThreadParams();
-    ASSERT_NE(uniParams, nullptr);
     auto& renderParam = surfaceDrawable_->renderParams_;
     ASSERT_NE(renderParam, nullptr);
     renderParam->SetChildHasVisibleHDRContent(true);
+    auto uniParams = std::make_unique<RSRenderThreadParams>();
     uniParams->SetIsMirrorScreen(true);
     uniParams->SetCompositeType(CompositeType::UNI_RENDER_COMPOSITE);
     uniParams->screenInfo_.width = DEFAULT_CANVAS_SIZE;
     uniParams->screenInfo_.height = DEFAULT_CANVAS_SIZE;
+    RSRenderThreadParamsManager::Instance().SetRSRenderThreadParams(std::move(uniParams));
     ASSERT_TRUE(surfaceDrawable_->PrepareOffscreenRender());
     ASSERT_TRUE(surfaceDrawable_->curCanvas_->GetSurface());
 }

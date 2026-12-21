@@ -61,6 +61,9 @@ RSPaintFilterCanvasBase::RSPaintFilterCanvasBase(Drawing::Canvas* canvas)
 
 void RSPaintFilterCanvasBase::SetParallelRender(bool parallelEnable)
 {
+    if (canvas_ == nullptr) {
+        return;
+    }
     canvas_->SetParallelRender(parallelEnable);
 }
 
@@ -2001,6 +2004,9 @@ void RSPaintFilterCanvas::SetDisplayIntent(DisplayIntent displayIntent)
 
 void RSPaintFilterCanvas::RecordState(const RSPaintFilterCanvas& other)
 {
+    if (canvas_ == nullptr) {
+        return;
+    }
     canvas_->RecordState(other.canvas_);
 }
 
