@@ -839,7 +839,6 @@ int32_t HdiDeviceImpl::GetDisplayClientTargetProperty(uint32_t screenId, int32_t
         return ret;
     }
     CHECK_FUNC(g_composer);
-    // width/height out-params not yet provided by the underlying HDI interface; leave them unchanged.
     return g_composer->GetDisplayClientTargetProperty(screenId, pixelFormat, dataspace);
 }
 

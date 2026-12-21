@@ -37,6 +37,28 @@ namespace Rosen {
 
 namespace {
 const float REDRAW_DFX_ALPHA = 0.4f; // redraw dfx drawrect alpha
+
+Drawing::Rect GetLayerClipRect(const RSLayerPtr& layer, const ComposerScreenInfo& composerScreenInfo)
+{
+    const auto& dstRect = layer->GetLayerSize();
+    float clipLeft = static_cast<float>(dstRect.x);
+    float clipTop = static_cast<float>(dstRect.y);
+    float clipRight = static_cast<float>(dstRect.w) + clipLeft;
+    float clipBottom = static_cast<float>(dstRect.h) + clipTop;
+    if (composerScreenInfo.skipRogPostScale && !layer->GetRotationFixed()) {
+        float rogWidthRatio = composerScreenInfo.GetRogWidthRatio();
+        float rogHeightRatio = composerScreenInfo.GetRogHeightRatio();
+        clipLeft /= rogWidthRatio;
+        clipTop /= rogHeightRatio;
+        clipRight /= rogWidthRatio;
+        clipBottom /= rogHeightRatio;
+        RS_LOGD_IF(DEBUG_COMPOSER, "GetLayerClipRect: ROG-basis clip for %{public}s, "
+            "clip[%{public}.1f %{public}.1f %{public}.1f %{public}.1f] ratio[%{public}.3f %{public}.3f]",
+            layer->GetSurfaceName().c_str(), clipLeft, clipTop, clipRight, clipBottom,
+            rogWidthRatio, rogHeightRatio);
+    }
+    return Drawing::Rect(clipLeft, clipTop, clipRight, clipBottom);
+}
 }
 void RSUniRenderEngine::DrawSurfaceNodeWithParams(RSPaintFilterCanvas& canvas, RSSurfaceRenderNode& node,
     BufferDrawParam& params, PreProcessFunc preProcess, PostProcessFunc postProcess)
@@ -130,11 +152,7 @@ void RSUniRenderEngine::DrawLayers(RSPaintFilterCanvas& canvas, const std::vecto
                 RS_TRACE_NAME_FMT("GetLayerSolidFilledColor layerId:%" PRIu64 " solidFilledColor %u",
                         layer->GetRSLayerId(), solidFilledColor);
                 Drawing::AutoCanvasRestore acr(canvas, true);
-                const auto& dstRect = layer->GetLayerSize();
-                Drawing::Rect clipRect = Drawing::Rect(static_cast<float>(dstRect.x), static_cast<float>(dstRect.y),
-                    static_cast<float>(dstRect.w) + static_cast<float>(dstRect.x),
-                    static_cast<float>(dstRect.h) + static_cast<float>(dstRect.y));
-                canvas.ClipRect(clipRect, Drawing::ClipOp::INTERSECT, false);
+                canvas.ClipRect(GetLayerClipRect(layer, composerScreenInfo), Drawing::ClipOp::INTERSECT, false);
                 canvas.DrawColor(solidFilledColor);
             } else {
                 const auto& layerColor = layer->GetLayerColor();
@@ -144,11 +162,7 @@ void RSUniRenderEngine::DrawLayers(RSPaintFilterCanvas& canvas, const std::vecto
                     const auto& dstRect = layer->GetLayerSize();
                     auto color = Drawing::Color::ColorQuadSetARGB(layerColor.a, layerColor.r,
                         layerColor.g, layerColor.b);
-                    Drawing::Rect clipRect = Drawing::Rect(
-                        static_cast<float>(dstRect.x), static_cast<float>(dstRect.y),
-                        static_cast<float>(dstRect.w) + static_cast<float>(dstRect.x),
-                        static_cast<float>(dstRect.h) + static_cast<float>(dstRect.y));
-                    canvas.ClipRect(clipRect, Drawing::ClipOp::INTERSECT, false);
+                    canvas.ClipRect(GetLayerClipRect(layer, composerScreenInfo), Drawing::ClipOp::INTERSECT, false);
                     canvas.DrawColor(color);
                 }
             }
@@ -167,8 +181,8 @@ void RSUniRenderEngine::DrawLayers(RSPaintFilterCanvas& canvas, const std::vecto
             // Case 1: DEVICE_GPU sampling with uni-render — GPU has already applied scaling,
             //         skip ROG post-scale to avoid double scaling
             // Case 2: Other sampling modes or non-uni-render — apply ROG post-scale normally
-            bool skipRogPostScale = (composerScreenInfo.samplingMode == ScreenSamplingMode::DEVICE_GPU ||
-                composerScreenInfo.skipRogPostScale) && layer->GetUniRenderFlag();
+            bool skipRogPostScale = (composerScreenInfo.samplingMode == ScreenSamplingMode::DEVICE_GPU &&
+                layer->GetUniRenderFlag()) || composerScreenInfo.skipRogPostScale;
             if (!skipRogPostScale) {
                 params.matrix.PostScale(composerScreenInfo.GetRogWidthRatio(),
                     composerScreenInfo.GetRogHeightRatio());
@@ -244,9 +258,7 @@ void RSUniRenderEngine::DrawLayerPreProcess(RSPaintFilterCanvas& canvas, const R
         canvas.DrawRect(drawRect);
         canvas.DetachBrush();
     }
-    Drawing::Rect clipRect = Drawing::Rect(static_cast<float>(dstRect.x), static_cast<float>(dstRect.y),
-        static_cast<float>(dstRect.w) + static_cast<float>(dstRect.x),
-        static_cast<float>(dstRect.h) + static_cast<float>(dstRect.y));
+    Drawing::Rect clipRect = GetLayerClipRect(layer, composerScreenInfo);
     canvas.ClipRect(clipRect, Drawing::ClipOp::INTERSECT, false);
 }
 
