@@ -71,19 +71,22 @@ std::shared_ptr<Typeface> TypefaceMgr::Find(void* key)
 
 bool TypefaceMgr::Remove(void* key)
 {
-    std::unique_lock lock(mutex_);
-    auto iter = typeface_.find(key);
-    if (iter != typeface_.end()) {
-#ifdef USE_M133_SKIA
-        if (iter->second != nullptr) {
-            SkGraphics::RemoveCacheByUniqueId(iter->second->GetUniqueID());
+    std::shared_ptr<Typeface> typeface = nullptr;
+    {
+        std::unique_lock lock(mutex_);
+        auto iter = typeface_.find(key);
+        if (iter == typeface_.end()) {
+            return false;
         }
-#endif
+        typeface = iter->second;
         typeface_.erase(iter);
-        return true;
-    } else {
-        return false;
     }
+    if (typeface != nullptr && typeface.use_count() == 1) {
+#ifdef USE_M133_SKIA
+        SkGraphics::RemoveCacheByUniqueId(typeface->GetUniqueID());
+#endif
+    }
+    return true;
 }
 } // namespace Drawing
 } // namespace Rosen
