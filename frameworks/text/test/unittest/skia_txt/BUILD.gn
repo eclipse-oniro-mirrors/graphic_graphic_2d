@@ -30,6 +30,7 @@ text_unittest("rosen_text_skia_txt_test") {
     "paragraph_path_test.cpp",
     "paragraph_style_test.cpp",
     "paragraph_test.cpp",
+    "paragraph_visual_order_test.cpp",
     "run_test.cpp",
     "text_bundle_config_parser_test.cpp",
     "text_line_base_test.cpp",
