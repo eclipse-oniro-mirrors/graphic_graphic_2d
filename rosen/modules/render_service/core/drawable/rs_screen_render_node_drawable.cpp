@@ -105,6 +105,8 @@
 #include "primitive/primitive_adapter.h"
 #endif
 
+#include "rs_profiler.h"
+
 namespace OHOS::Rosen::DrawableV2 {
 namespace {
 constexpr const char* CLEAR_GPU_CACHE = "ClearGpuCache";
@@ -821,6 +823,11 @@ bool RSScreenRenderNodeDrawable::PrepareForDraw(std::shared_ptr<RSProcessor>& pr
         }
     }
     RSUniRenderThread::Instance().SetEnableVisibleRect(false);
+
+    trace3dApi_ = RS_PROFILER_GET_TRACE3D_API();
+    if (UNLIKELY(trace3dApi_)) {
+        RSRenderNodeDrawableAdapter::SetupGPUMeasureState();
+    }
 
     return true;
 }

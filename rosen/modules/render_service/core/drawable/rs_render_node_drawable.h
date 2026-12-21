@@ -34,6 +34,8 @@
 #endif
 #include "pipeline/rs_paint_filter_canvas.h"
 
+struct TRACE3D_CORE_API_TABLE;
+
 namespace OHOS::Rosen {
 class RSLayerCacheManager;
 class RSRenderNode;
@@ -151,6 +153,7 @@ protected:
     explicit RSRenderNodeDrawable(std::shared_ptr<const RSRenderNode>&& node);
     using Registrar = RenderNodeDrawableRegistrar<RSRenderNodeType::RS_NODE, OnGenerate>;
     static Registrar instance_;
+    static inline const TRACE3D_CORE_API_TABLE* trace3dApi_ = nullptr;
     // indicate whether this drawable is generate from parallel node.
     bool subTreeParallel_ = false;
 
