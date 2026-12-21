@@ -405,9 +405,6 @@ public:
         return startingWindowFlag_;
     }
 
-    bool IsRepaintBoundary() const;
-    void MarkRepaintBoundary(bool isRepaintBoundary);
-
     bool SetFirstLevelNode(NodeId firstLevelNodeId);
     NodeId GetFirstLevelNodeId() const
     {
@@ -636,7 +633,6 @@ private:
 
     // [Attention] Only used in PC window resize scene now
     DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr windowKeyFrameNodeDrawable_;
-    bool isRepaintBoundary_ = false;
 
     // used for DFX
     bool isOnTheTree_ = false;
