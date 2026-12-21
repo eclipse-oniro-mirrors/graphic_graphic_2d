@@ -106,6 +106,12 @@ int32_t RSComposerToRenderConnectionProxy::ReleaseLayerBuffers(ReleaseLayerBuffe
         if (fence && !fence->WriteToMessageParcel(data)) {
             ROSEN_LOGE("%{public}s write Fence failed", __func__);
             return -1;
+        } else if (fence == nullptr) {
+            fence = SyncFence::InvalidFence();
+            if (!fence->WriteToMessageParcel(data)) {
+                ROSEN_LOGE("%{public}s write Fence failed", __func__);
+                return -1;
+            }
         }
     }
     if (!data.WriteInt64(releaseLayerInfo.lastSwapBufferTime)) {

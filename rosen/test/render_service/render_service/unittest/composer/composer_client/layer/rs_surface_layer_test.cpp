@@ -136,8 +136,46 @@ void RSSurfaceLayerTest::SetUp() {}
 void RSSurfaceLayerTest::TearDown() {}
 
 /**
- * @tc.name: CreateTest
- * @tc.desc: Test RSSurfaceLayer::Create
+ * @tc.name: SetSurfaceName_DifferentValue_Updates
+ * @tc.desc: Verify SetSurfaceName with a different value updates surfaceName_ and GetSurfaceName
+ *           returns it. Covers the `surfaceName_ == surfaceName` false branch.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceLayerTest, SetSurfaceName_DifferentValue_Updates, Function | SmallTest | Level2)
+{
+    auto lyr = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    ASSERT_NE(lyr, nullptr);
+    // Default is empty
+    EXPECT_EQ(lyr->GetSurfaceName(), "");
+
+    lyr->SetSurfaceName("surface_A");
+    EXPECT_EQ(lyr->GetSurfaceName(), "surface_A");
+
+    lyr->SetSurfaceName("surface_B");
+    EXPECT_EQ(lyr->GetSurfaceName(), "surface_B");
+}
+
+/**
+ * @tc.name: SetSurfaceName_SameValue_NoCommand
+ * @tc.desc: Verify SetSurfaceName with the same value returns early without re-sending the
+ *           surface name command. Covers the `surfaceName_ == surfaceName` true branch.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceLayerTest, SetSurfaceName_SameValue_NoCommand, Function | SmallTest | Level2)
+{
+    auto lyr = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    ASSERT_NE(lyr, nullptr);
+    lyr->SetSurfaceName("surface_same");
+    EXPECT_EQ(lyr->GetSurfaceName(), "surface_same");
+
+    // Same value should return early and keep the stored name
+    lyr->SetSurfaceName("surface_same");
+    EXPECT_EQ(lyr->GetSurfaceName(), "surface_same");
+}
+
+/**
+ * @tc.name: LayerPropertiesChangeTest
+ * @tc.desc: Test Change RSLayer Properties
  * @tc.type: FUNC
  * @tc.require: #I9NVOG
  */

@@ -3808,8 +3808,14 @@ void RSMainThread::CheckSystemSceneStatus()
 
 void RSMainThread::CallbackDrawContextStatusToWMS(bool isUniRender)
 {
-    auto& curDrawStatusVec = isUniRender ? RSUniRenderThread::Instance().GetDrawStatusVec() : curDrawStatusVec_;
-    auto timestamp = isUniRender ? RSUniRenderThread::Instance().GetCurrentTimestamp() : timestamp_;
+    std::vector<NodeId> curDrawStatusVec;
+    uint64_t timestamp = timestamp_;
+    if (isUniRender) {
+        RSUniRenderThread::Instance().CollectAllDrawStatusVec(curDrawStatusVec);
+        timestamp = RSUniRenderThread::Instance().GetCurrentTimestamp();
+    } else {
+        curDrawStatusVec.swap(curDrawStatusVec_);
+    }
     VisibleData drawStatusVec;
     for (auto dynamicNodeId : curDrawStatusVec) {
         if (lastDrawStatusMap_.find(dynamicNodeId) == lastDrawStatusMap_.end()) {

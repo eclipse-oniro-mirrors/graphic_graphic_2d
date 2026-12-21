@@ -131,9 +131,20 @@ public:
     static void ResetCaptureParam();
     static bool IsInCaptureProcess();
     static bool IsEndNodeIdValid();
-    std::vector<NodeId>& GetDrawStatusVec()
+    void EmplaceDrawStatusVec(ScreenId screenId, std::vector<NodeId>&& nodeIds)
     {
-        return curDrawStatusVec_;
+        std::lock_guard<std::mutex> lock(drawStatusVecMutex_);
+        auto& vec = curDrawStatusVecs_[screenId];
+        vec.insert(vec.end(), std::make_move_iterator(nodeIds.begin()),
+            std::make_move_iterator(nodeIds.end()));
+    }
+    void CollectAllDrawStatusVec(std::vector<NodeId>& nodeIds)
+    {
+        std::lock_guard<std::mutex> lock(drawStatusVecMutex_);
+        for (auto& [screenId, ids] : curDrawStatusVecs_) {
+            nodeIds.insert(nodeIds.end(), ids.begin(), ids.end());
+        }
+        curDrawStatusVecs_.clear();
     }
     const std::unique_ptr<RSRenderThreadParams>& GetRSRenderThreadParams() const
     {
@@ -370,7 +381,8 @@ private:
     std::shared_ptr<RSContext> context_;
     std::shared_ptr<DrawableV2::RSRenderNodeDrawable> rootNodeDrawable_;
     sptr<SyncFence> acquireFence_ = SyncFence::InvalidFence();
-    std::vector<NodeId> curDrawStatusVec_;
+    mutable std::mutex drawStatusVecMutex_;
+    std::unordered_map<ScreenId, std::vector<NodeId>> curDrawStatusVecs_;
 
     struct ScreenNodeBufferCond {
         bool screenNodeBufferReleased = false;

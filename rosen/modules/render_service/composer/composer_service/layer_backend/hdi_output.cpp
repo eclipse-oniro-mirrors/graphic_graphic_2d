@@ -158,6 +158,9 @@ HdiOutput::~HdiOutput()
         UnregisterGlobalTunnelLayersLocked();
     }
     ClearBufferCache();
+    if (fbSurface_ != nullptr) {
+        fbSurface_->UnRegisterConsumerListener();
+    }
 }
 
 GSError HdiOutput::ClearFrameBuffer()
@@ -1874,11 +1877,7 @@ void HdiOutput::Repaint()
     bool commitSucceeded = ret == GRAPHIC_DISPLAY_SUCCESS;
     ret = UpdateInfosAfterCommit(fbFence);
     FinalizePostCommit(commitSucceeded);
-    if (ret != GRAPHIC_DISPLAY_SUCCESS) {
-        return;
-    }
-
-    ret = ReleaseFramebuffer(fbFence);
+    ret |= ReleaseFramebuffer(fbFence);
     if (ret != GRAPHIC_DISPLAY_SUCCESS) {
         return;
     }
