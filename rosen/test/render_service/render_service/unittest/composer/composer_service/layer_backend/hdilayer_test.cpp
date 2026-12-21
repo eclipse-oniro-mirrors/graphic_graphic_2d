@@ -5899,8 +5899,8 @@ HWTEST_F(HdiLayerTest, SetPerFrameLayerARSRParam001, Function | MediumTest | Lev
     s1CurLayer->SetLayerArsr(true);
     hdiLayer_->rsLayer_ = s1CurLayer;
     ASSERT_EQ(hdiLayer_->InitDevice(), GRAPHIC_DISPLAY_SUCCESS);
-    EXPECT_CALL(*hdiDeviceMock_, r(_, _, "ArsrDoEnhance", _)).Times(0);
-    auto ret = hdiLayer_->SetPerFrameLayerARSRParam();
+    EXPECT_CALL(*hdiDeviceMock_, SetPerFrameParameters(_, _, "ArsrDoEnhance", _)).Times(0);
+    auto ret = hdiLayer_->SetPerFrameParameters();
     ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
     ret = hdiLayer_->SetPerFrameLayerARSRParam();
     ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
@@ -5914,7 +5914,7 @@ HWTEST_F(HdiLayerTest, SetPerFrameLayerARSRParam001, Function | MediumTest | Lev
     hdiLayer_->rsLayer_ = s2CurLayer;
     ASSERT_EQ(hdiLayer_->InitDevice(), GRAPHIC_DISPLAY_SUCCESS);
     EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameter(_, _, "ArsrDoEnhance", _)).Times(0);
-    ret = hdiLayer_->SetPerFrameLayerARSRParam();
+    ret = hdiLayer_->SetPerFrameParameters();
     ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
 
     // scene3: B3-F arsr changed, SetLayerPerFrameParameter sent with valueBlob {int8_t(false)}
@@ -5928,7 +5928,7 @@ HWTEST_F(HdiLayerTest, SetPerFrameLayerARSRParam001, Function | MediumTest | Lev
     EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameter(_, _, "ArsrDoEnhance",
         testing::ElementsAre(static_cast<int8_t>(false))))
         .WillOnce(testing::Return(GRAPHIC_DISPLAY_SUCCESS));
-    ret = hdiLayer_->SetPerFrameLayerARSRParam();
+    ret = hdiLayer_->SetPerFrameParameters();
     ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
 }
 } // namespace

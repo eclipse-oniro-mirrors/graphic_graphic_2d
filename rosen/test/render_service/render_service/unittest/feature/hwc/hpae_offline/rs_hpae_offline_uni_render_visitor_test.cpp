@@ -495,7 +495,7 @@ void ClearHwcPrevalidateScene()
  * @tc.desc: DEVICE strategy dispatch skips unknown ids and clears operator states by mask
  * @tc.type: FUNC
  * @tc.require: issueIAZAWR
-*/
+ */
 HWTEST_F(RSHpaeOfflineUniRSVisitorTest, UpdateHwcNodeEnableByPrevalidate004, TestSize.Level1)
 {
     auto scene = SetupHwcPrevalidateScene(screenInfo_);
@@ -526,7 +526,7 @@ HWTEST_F(RSHpaeOfflineUniRSVisitorTest, UpdateHwcNodeEnableByPrevalidate004, Tes
     ASSERT_FALSE(scene.childNode->GetVcldInfo().enable);
 
     // s4 (A3a + A3b): mask 0 clears both.
-    SetHwcPrevalidateStrategy(RequestCompositionType::DEVICE, ~0ULL);
+    SetHwcPrevalidateStrategy(RequestCompositionType::DEVICE, 0ULL);
     scene.childNode->SetArsrTag(true);
     scene.childNode->vcldInfo_.enable = true;
     scene.visitor->PrevalidateHwcNode();
@@ -541,7 +541,7 @@ HWTEST_F(RSHpaeOfflineUniRSVisitorTest, UpdateHwcNodeEnableByPrevalidate004, Tes
  * @tc.desc: OFFLINE_DEVICE enables offline rendering; CLIENT disables hwc unless exempted
  * @tc.type: FUNC
  * @tc.require: issueIAZAWR
-*/
+ */
 HWTEST_F(RSHpaeOfflineUniRSVisitorTest, UpdateHwcNodeEnableByPrevalidate005, TestSize.Level1)
 {
     auto scene = SetupHwcPrevalidateScene(screenInfo_);
@@ -579,14 +579,14 @@ HWTEST_F(RSHpaeOfflineUniRSVisitorTest, UpdateHwcNodeEnableByPrevalidate005, Tes
     ASSERT_FALSE(scene.childNode->GetArsrTag());
     ASSERT_TRUE(scene.childNode->GetVcldInfo().enable);
 
-    // s3 (A5a): CLENT strategy keeps fixed rotation nodes enabled.
+    // s3 (A5a): CLIENT strategy keeps fixed rotation nodes enabled.
     SetHwcPrevalidateStrategy(RequestCompositionType::CLIENT, ~0ULL);
-    scene.childNode->isInFixedRtation_ = true;
+    scene.childNode->isInFixedRotation_ = true;
     scene.visitor->PrevalidateHwcNode();
     ASSERT_FALSE(scene.childNode->isHardwareForcedDisabled_);
-    scene.childNode->IsInFixedRotation_ = false;
+    scene.childNode->isInFixedRotation_ = false;
 
-    // s4 (A5b): CILENT strategy keeps protected layers enabled.
+    // s4 (A5b): CLIENT strategy keeps protected layers enabled.
     scene.childNode->GetMultableSpecialLayerMgr().Set(SpecialLayerType::PROTECTED, true);
     scene.visitor->PrevalidateHwcNode();
     ASSERT_FALSE(scene.childNode->isHardwareForcedDisabled_);
