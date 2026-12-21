@@ -111,20 +111,18 @@ uint32_t ColorPickerCommon::GetLargestProportionColor(ColorManager::Color& color
     return errorCode;
 }
 
-uint32_t ColorPickerCommon::GetHighestSaturationColor(ColorManager::Color& color)
+uint32_t ColorPickerCommon::GetHighestSaturationColor(
+    ColorManager::Color& color)
 {
-    uint32_t errorCode = SUCCESS;
     std::shared_ptr<Rosen::ColorPickerCommon> thisColorPicker = sConstructor_;
-    if (thisColorPicker != nullptr) {
-        thisColorPicker->nativeColorPicker_ = sConstructor_->sColorPicker_;
-        if (thisColorPicker->nativeColorPicker_ == nullptr) {
-            EFFECT_LOG_E("[ColorPickerCommon]GetHighestSaturationColor, empty native ColorPicker");
-            errorCode = ERROR;
-            return errorCode;
-        }
-        errorCode = thisColorPicker->nativeColorPicker_->GetHighestSaturationColor(color);
+    if (thisColorPicker == nullptr ||
+        thisColorPicker->sColorPicker_ == nullptr) {
+        EFFECT_LOG_E("[ColorPickerCommon]GetHighestSaturationColor, empty ColorPicker");
+        return ERROR;
     }
-    return errorCode;
+
+    thisColorPicker->nativeColorPicker_ = thisColorPicker->sColorPicker_;
+    return thisColorPicker->nativeColorPicker_->GetHighestSaturationColor(color);
 }
 
 uint32_t ColorPickerCommon::GetAverageColor(ColorManager::Color& color)

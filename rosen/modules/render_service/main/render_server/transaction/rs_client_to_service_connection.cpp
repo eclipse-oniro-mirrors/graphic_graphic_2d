@@ -2808,6 +2808,7 @@ ErrCode RSClientToServiceConnection::SetBehindWindowFilterEnabled(bool enabled)
 
 ErrCode RSClientToServiceConnection::GetBehindWindowFilterEnabled(bool& enabled)
 {
+    enabled = false;
     if (renderProcessManagerAgent_ == nullptr) {
         RS_LOGE("%{public}s renderProcessManagerAgent_ is nullptr", __func__);
         return ERR_INVALID_VALUE;
@@ -2818,8 +2819,16 @@ ErrCode RSClientToServiceConnection::GetBehindWindowFilterEnabled(bool& enabled)
         return ERR_INVALID_VALUE;
     }
     for (auto& conn : serviceToRenderConns) {
+        if (conn == nullptr) {
+            RS_LOGE("%{public}s conn is nullptr", __func__);
+            return ERR_INVALID_VALUE;
+        }
         // Multiple users are performing the same operation temporarily
-        conn->GetBehindWindowFilterEnabled(enabled);
+        ErrCode ret = conn->GetBehindWindowFilterEnabled(enabled);
+        if (ret != ERR_OK) {
+            enabled = false;
+            return ret;
+        }
         break;
     }
     return ERR_OK;
