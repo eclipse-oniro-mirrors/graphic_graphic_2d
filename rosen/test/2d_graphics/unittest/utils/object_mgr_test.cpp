@@ -33,8 +33,8 @@ namespace {
 std::shared_ptr<Typeface> LoadTypeface()
 {
     const char* const fontPaths[] = {
-        "/system/fonts/HarmonyOS_Sans.ttf",
         "/system/fonts/Roboto-Regular.ttf",
+        "/system/fonts/NotoSansCJK-Regular.ttc",
     };
     for (const char* path : fontPaths) {
         std::shared_ptr<Typeface> typeface = Typeface::MakeFromFile(path, 0);
