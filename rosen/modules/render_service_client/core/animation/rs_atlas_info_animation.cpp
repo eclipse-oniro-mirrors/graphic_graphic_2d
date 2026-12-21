@@ -74,6 +74,12 @@ void RSAtlasInfoAnimation::OnUpdateStagingValue(bool isFirstStart)
 
 std::shared_ptr<RSRenderAtlasInfoAnimation> RSAtlasInfoAnimation::CreateRenderAnimation()
 {
+    if (startValue_ == nullptr || endValue_ == nullptr) {
+        ROSEN_LOGE("RSAtlasInfoAnimation::CreateRenderAnimation, "
+            "startValue[%{public}d] endValue[%{public}d]",
+            startValue_ != nullptr, endValue_ != nullptr);
+        return nullptr;
+    }
     // Use GetRenderProperty() to convert RSPropertyBase → RSRenderPropertyBase,
     // same pattern as RSCurveAnimation::CreateRenderAnimation().
     auto startRenderProp = startValue_->GetRenderProperty();
