@@ -252,7 +252,7 @@ float RSColorExtract::CalcContrastToWhite() const
 
 void RSColorExtract::GetNFeatureColors(int colorNum)
 {
-    if (colorNum <= 0 || colorValLen_ == 0) {
+    if (colorNum < 0 || colorValLen_ == 0) {
         return;
     }
 
