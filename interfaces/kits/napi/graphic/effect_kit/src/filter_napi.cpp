@@ -822,10 +822,6 @@ static uint32_t ParseBlurRadius(napi_env env, napi_value param, double &blurRadi
         EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing blurRadius fail");
         return ERR_INVALID_PARAM;
     }
-    if (!std::isfinite(blurRadius)) {
-        EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing blurRadius fail, not finite");
-        return ERR_INVALID_PARAM;
-    }
     return SUCCESS;
 }
 
@@ -850,12 +846,6 @@ static uint32_t ParseCenter(napi_env env, napi_value param, double &centerX, dou
     if (napi_get_value_double(env, centerXValue, &centerX) != napi_ok ||
         napi_get_value_double(env, centerYValue, &centerY) != napi_ok) {
         EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing center fail");
-        return ERR_INVALID_PARAM;
-    }
-    // napi_get_value_double returns napi_ok for NaN and +/-Infinity (legal JS numbers), so
-    // non-finite values are rejected here before they reach the blur shader math
-    if (!std::isfinite(centerX) || !std::isfinite(centerY)) {
-        EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing center fail, not finite");
         return ERR_INVALID_PARAM;
     }
     return SUCCESS;
@@ -884,48 +874,6 @@ static uint32_t ParseMaskRadius(napi_env env, napi_value param, double &maskRadi
         EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing maskRadius fail");
         return ERR_INVALID_PARAM;
     }
-    if (!std::isfinite(maskRadiusX) || !std::isfinite(maskRadiusY)) {
-        EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing maskRadius fail, not finite");
-        return ERR_INVALID_PARAM;
-    }
-    return SUCCESS;
-}
-
-static uint32_t ParseFractionStopElement(
-    napi_env env, napi_value element, std::vector<float> &positions, std::vector<float> &degrees)
-{
-    // Non-object elements are tolerated and skipped, preserving the upstream parse behavior
-    if (EffectKitNapiUtils::GetInstance().GetType(env, element) != napi_object) {
-        return SUCCESS;
-    }
-    uint32_t innerArrayLength = 0;
-    if (napi_get_array_length(env, element, &innerArrayLength) != napi_ok || innerArrayLength != NUM_2) {
-        EFFECT_LOG_E(
-            "FilterNapi EllipticalGradientBlur parsing fractionStops fail, inner array length should be 2.");
-        return ERR_INVALID_PARAM;
-    }
-    napi_value positionValue;
-    napi_value degreeValue;
-    if (napi_get_element(env, element, 0, &positionValue) != napi_ok ||
-        napi_get_element(env, element, 1, &degreeValue) != napi_ok) {
-        EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing fractionStops inner element fail");
-        return ERR_INVALID_PARAM;
-    }
-
-    double positionDouble = 0.0;
-    double degreeDouble = 0.0;
-    if (napi_get_value_double(env, positionValue, &positionDouble) != napi_ok ||
-        napi_get_value_double(env, degreeValue, &degreeDouble) != napi_ok) {
-        EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing fractionStops value fail");
-        return ERR_INVALID_PARAM;
-    }
-    if (!std::isfinite(positionDouble) || !std::isfinite(degreeDouble)) {
-        EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing fractionStops value fail, not finite");
-        return ERR_INVALID_PARAM;
-    }
-
-    positions.emplace_back(static_cast<float>(positionDouble));
-    degrees.emplace_back(static_cast<float>(degreeDouble));
     return SUCCESS;
 }
 
@@ -953,9 +901,32 @@ static uint32_t ParseFractionStops(
             EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing fractionStops element fail");
             return ERR_INVALID_PARAM;
         }
+        
+        if (EffectKitNapiUtils::GetInstance().GetType(env, element) == napi_object) {
+            uint32_t innerArrayLength = 0;
+            if (napi_get_array_length(env, element, &innerArrayLength) != napi_ok || innerArrayLength != NUM_2) {
+                EFFECT_LOG_E(
+                    "FilterNapi EllipticalGradientBlur parsing fractionStops fail, inner array length should be 2.");
+                return ERR_INVALID_PARAM;
+            }
+            napi_value positionValue;
+            napi_value degreeValue;
+            if (napi_get_element(env, element, 0, &positionValue) != napi_ok ||
+                napi_get_element(env, element, 1, &degreeValue) != napi_ok) {
+                EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing fractionStops inner element fail");
+                return ERR_INVALID_PARAM;
+            }
 
-        if (ParseFractionStopElement(env, element, positions, degrees) == ERR_INVALID_PARAM) {
-            return ERR_INVALID_PARAM;
+            double positionDouble = 0.0;
+            double degreeDouble = 0.0;
+            if (napi_get_value_double(env, positionValue, &positionDouble) != napi_ok ||
+                napi_get_value_double(env, degreeValue, &degreeDouble) != napi_ok) {
+                EFFECT_LOG_E("FilterNapi EllipticalGradientBlur parsing fractionStops value fail");
+                return ERR_INVALID_PARAM;
+            }
+
+            positions.emplace_back(static_cast<float>(positionDouble));
+            degrees.emplace_back(static_cast<float>(degreeDouble));
         }
     }
     return SUCCESS;
