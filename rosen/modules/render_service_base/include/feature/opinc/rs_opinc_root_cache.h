@@ -29,7 +29,6 @@ public:
     RSOpincRootCache& operator=(const RSOpincRootCache&) = delete;
     RSOpincRootCache& operator=(RSOpincRootCache&&) = delete;
 
-    ~RSOpincRootCache() = default;
 
     // mark stable node
     void OpincQuickMarkStableNode(bool& unchangeMarkInApp, bool& unchangeMarkEnable, bool isSelfDirty);
@@ -62,6 +61,8 @@ private:
     NodeCacheState nodeCacheState_ = NodeCacheState::STATE_INIT;
     bool isSuggestOpincNode_ = false;
     bool isOpincRootFlag_ = false;
+    int32_t mergeFrames_ = 0;
+    void SetMergeFrames(int32_t mergeFrames);
     bool isUnchangeMarkEnable_ = false;
     bool isNeedCalculate_ = false;
 

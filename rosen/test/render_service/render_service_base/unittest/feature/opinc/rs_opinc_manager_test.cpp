@@ -18,6 +18,7 @@
 #include "params/rs_render_params.h"
 #include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_canvas_drawing_render_node.h"
+#include "pipeline/rs_dirty_region_manager.h"
 #include "pipeline/rs_surface_render_node.h"
 
 using namespace testing;
@@ -265,24 +266,151 @@ HWTEST_F(RSOpincManagerTest, UpdateRootFlag, Function | SmallTest | Level1)
     ASSERT_NE(rsCanvasRenderNode, nullptr);
     auto& opincRootCache = rsCanvasRenderNode->GetOpincRootCache();
     bool unchangeMarkEnable = false;
+    RSDirtyRegionManager dirtyManager;
     opincRootCache.isSuggestOpincNode_ = true;
 
     opincRootCache.isOpincRootFlag_ = false;
-    opincManager_.UpdateRootFlag(*rsCanvasRenderNode, unchangeMarkEnable);
+    opincManager_.UpdateRootFlag(*rsCanvasRenderNode, unchangeMarkEnable, dirtyManager);
     ASSERT_FALSE(opincRootCache.isUnchangeMarkEnable_);
 
     opincRootCache.isOpincRootFlag_ = true;
-    opincManager_.UpdateRootFlag(*rsCanvasRenderNode, unchangeMarkEnable);
+    opincManager_.UpdateRootFlag(*rsCanvasRenderNode, unchangeMarkEnable, dirtyManager);
     ASSERT_FALSE(opincRootCache.isUnchangeMarkEnable_);
 
     rsCanvasRenderNode->stagingRenderParams_ = std::make_unique<RSRenderParams>(id);
     opincRootCache.isOpincRootFlag_ = false;
-    opincManager_.UpdateRootFlag(*rsCanvasRenderNode, unchangeMarkEnable);
+    opincManager_.UpdateRootFlag(*rsCanvasRenderNode, unchangeMarkEnable, dirtyManager);
     ASSERT_FALSE(rsCanvasRenderNode->stagingRenderParams_->isOpincRootFlag_);
 
     opincRootCache.isOpincRootFlag_ = true;
-    opincManager_.UpdateRootFlag(*rsCanvasRenderNode, unchangeMarkEnable);
+    opincManager_.UpdateRootFlag(*rsCanvasRenderNode, unchangeMarkEnable, dirtyManager);
     ASSERT_TRUE(rsCanvasRenderNode->stagingRenderParams_->isOpincRootFlag_);
+}
+
+/**
+ * @tc.name: UpdateRootFlagMergeDirtyRectWhenEnabled
+ * @tc.desc: Verify opinc root enable(false->true) merges node abs rect into dirty region for
+ *           consecutive converge frames; disable(true->false) resets converge state and re-enable
+ *           restarts it; never-root node merges nothing (invalidated node is merged by normal
+ *           dirty pipeline).
+ * @tc.type: FUNC
+ * @tc.require: issueOpincDirtyMerge
+ */
+HWTEST_F(RSOpincManagerTest, UpdateRootFlagMergeDirtyRectWhenEnabled, Function | SmallTest | Level1)
+{
+    constexpr NodeId NODE_ID = 900;
+    constexpr int32_t EXPECTED_ENABLE_MERGE_FRAMES = 8;
+    constexpr int32_t EXPECTED_DISABLE_MERGE_FRAMES = 4;
+    const RectI absRect(0, 0, 100, 200);
+    auto node = std::make_shared<RSCanvasRenderNode>(NODE_ID);
+    ASSERT_NE(node, nullptr);
+    auto& rootCache = node->GetOpincRootCache();
+    rootCache.isSuggestOpincNode_ = true;
+    node->absDrawRect_ = absRect;
+    bool unchangeMarkEnable = true;
+
+    // enable(false->true): merge lasts for consecutive converge frames
+    rootCache.nodeCacheState_ = NodeCacheState::STATE_UNCHANGE;
+    for (int32_t i = 0; i < EXPECTED_ENABLE_MERGE_FRAMES; ++i) {
+        RSDirtyRegionManager dirtyManager;
+        opincManager_.UpdateRootFlag(*node, unchangeMarkEnable, dirtyManager);
+        ASSERT_TRUE(rootCache.isOpincRootFlag_);
+        EXPECT_EQ(dirtyManager.GetCurrentFrameDirtyRegion(), absRect);
+    }
+    while (opincManager_.NeedForceGpuRender()) {}
+    EXPECT_FALSE(opincManager_.HasPendingMergeFrames());
+
+    // converge finished while still enabled: no merge any more
+    RSDirtyRegionManager stableManager;
+    opincManager_.UpdateRootFlag(*node, unchangeMarkEnable, stableManager);
+    EXPECT_TRUE(stableManager.GetCurrentFrameDirtyRegion().IsEmpty());
+
+    // disable(true->false): merge lasts for consecutive converge frames covering render thread switching back
+    rootCache.NodeCacheStateReset(NodeCacheState::STATE_CHANGE);
+    ASSERT_FALSE(rootCache.isOpincRootFlag_);
+    EXPECT_TRUE(opincManager_.HasPendingMergeFrames());
+    for (int32_t i = 0; i < EXPECTED_DISABLE_MERGE_FRAMES; ++i) {
+        RSDirtyRegionManager disableManager;
+        opincManager_.UpdateRootFlag(*node, unchangeMarkEnable, disableManager);
+        EXPECT_EQ(disableManager.GetCurrentFrameDirtyRegion(), absRect);
+    }
+    while (opincManager_.NeedForceGpuRender()) {}
+    EXPECT_FALSE(opincManager_.HasPendingMergeFrames());
+    RSDirtyRegionManager afterDisableManager;
+    opincManager_.UpdateRootFlag(*node, unchangeMarkEnable, afterDisableManager);
+    EXPECT_TRUE(afterDisableManager.GetCurrentFrameDirtyRegion().IsEmpty());
+
+    // re-enable: converge merge restarts
+    rootCache.nodeCacheState_ = NodeCacheState::STATE_UNCHANGE;
+    RSDirtyRegionManager reEnableManager;
+    opincManager_.UpdateRootFlag(*node, unchangeMarkEnable, reEnableManager);
+    EXPECT_EQ(reEnableManager.GetCurrentFrameDirtyRegion(), absRect);
+
+    // node with root cache but never enabled: no merge
+    auto plainNode = std::make_shared<RSCanvasRenderNode>(NODE_ID + 1);
+    ASSERT_NE(plainNode, nullptr);
+    (void)plainNode->GetOpincRootCache();
+    plainNode->absDrawRect_ = absRect;
+    RSDirtyRegionManager plainManager;
+    opincManager_.UpdateRootFlag(*plainNode, unchangeMarkEnable, plainManager);
+    EXPECT_TRUE(plainManager.GetCurrentFrameDirtyRegion().IsEmpty());
+}
+
+/**
+ * @tc.name: NeedForceGpuRenderAutoRelease001
+ * @tc.desc: Verify the forced gpu gate is armed on the enable flip and releases by itself after the
+ *           converge window, it never depends on node traversal so it cannot get stuck
+ */
+HWTEST_F(RSOpincManagerTest, NeedForceGpuRenderAutoRelease001, Function | MediumTest | Level2)
+{
+    constexpr NodeId NODE_ID = 901;
+    auto node = std::make_shared<RSCanvasRenderNode>(NODE_ID);
+    ASSERT_NE(node, nullptr);
+    auto& rootCache = node->GetOpincRootCache();
+    rootCache.isSuggestOpincNode_ = true;
+    rootCache.nodeCacheState_ = NodeCacheState::STATE_UNCHANGE;
+    bool unchangeMarkEnable = true;
+    RSDirtyRegionManager dirtyManager;
+    opincManager_.UpdateRootFlag(*node, unchangeMarkEnable, dirtyManager);
+    ASSERT_TRUE(rootCache.isOpincRootFlag_);
+    EXPECT_TRUE(opincManager_.HasPendingMergeFrames());
+    // the node is never traversed again, the gate still releases automatically
+    while (opincManager_.NeedForceGpuRender()) {}
+    EXPECT_FALSE(opincManager_.HasPendingMergeFrames());
+}
+
+/**
+ * @tc.name: ConsumeMergeFrameInSkippedSubtree001
+ * @tc.desc: Verify a converge window node inside a stable skipped subtree still consumes its merge
+ *           frames through QuickCheckOpincStable, so the merge window can always drain
+ */
+HWTEST_F(RSOpincManagerTest, ConsumeMergeFrameInSkippedSubtree001, Function | MediumTest | Level2)
+{
+    constexpr NodeId PARENT_ID = 903;
+    constexpr NodeId CHILD_ID = 904;
+    auto parent = std::make_shared<RSCanvasRenderNode>(PARENT_ID);
+    auto child = std::make_shared<RSCanvasRenderNode>(CHILD_ID);
+    parent->AddChild(child);
+    auto& childRootCache = child->GetOpincRootCache();
+    childRootCache.isSuggestOpincNode_ = true;
+    childRootCache.nodeCacheState_ = NodeCacheState::STATE_UNCHANGE;
+    bool unchangeMarkEnable = true;
+    RSDirtyRegionManager dirtyManager;
+    opincManager_.UpdateRootFlag(*child, unchangeMarkEnable, dirtyManager);
+    ASSERT_TRUE(childRootCache.isOpincRootFlag_);
+    int32_t mergeFramesBefore = childRootCache.mergeFrames_;
+    ASSERT_GT(mergeFramesBefore, 0);
+    // subtree is stable: recursion must not be pruned while a converge window is pending
+    parent->GetOpincCache().SetHasUnstableOpincNode(false);
+    bool unchangeMarkInApp = false;
+    bool hasUnstableOpincNode = false;
+    auto preOPIncSwitch = opincManager_.GetOPIncSwitch();
+    opincManager_.SetOPIncSwitch(true);
+    opincManager_.QuickCheckOpincStable(*parent, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode,
+        dirtyManager, false);
+    EXPECT_EQ(childRootCache.mergeFrames_, mergeFramesBefore - 1);
+    opincManager_.SetOPIncSwitch(preOPIncSwitch);
+    while (opincManager_.NeedForceGpuRender()) {}
 }
 
 /**
@@ -300,22 +428,26 @@ HWTEST_F(RSOpincManagerTest, QuickCheckOpincStable001, TestSize.Level1)
     bool unchangeMarkInApp = true;
     bool unchangeMarkEnable = false;
     bool hasUnstableOpincNode = false;
+    RSDirtyRegionManager dirtyManager;
 
     // GetOPIncSwitch() is false
     opincManager_.SetOPIncSwitch(false);
     EXPECT_FALSE(opincManager_.GetOPIncSwitch());
-    opincManager_.QuickCheckOpincStable(*canvasNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode);
+    opincManager_.QuickCheckOpincStable(
+        *canvasNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode, dirtyManager);
 
     // GetOPIncSwitch() is true and HasUnstableOpincNode() is false
     opincManager_.SetOPIncSwitch(true);
     EXPECT_TRUE(opincManager_.GetOPIncSwitch());
     EXPECT_FALSE(canvasNode->GetOpincCache().HasUnstableOpincNode());
-    opincManager_.QuickCheckOpincStable(*canvasNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode);
+    opincManager_.QuickCheckOpincStable(
+        *canvasNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode, dirtyManager);
 
     // GetOPIncSwitch() is true and HasUnstableOpincNode() is true
     canvasNode->GetOpincCache().SetHasUnstableOpincNode(true);
     EXPECT_TRUE(canvasNode->GetOpincCache().HasUnstableOpincNode());
-    opincManager_.QuickCheckOpincStable(*canvasNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode);
+    opincManager_.QuickCheckOpincStable(
+        *canvasNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode, dirtyManager);
     EXPECT_EQ(canvasNode->TryGetOpincRootCachePtr(), nullptr);
 
     opincManager_.SetOPIncSwitch(preOPIncSwitch);
@@ -345,11 +477,13 @@ HWTEST_F(RSOpincManagerTest, QuickCheckOpincStable002, TestSize.Level1)
     bool unchangeMarkInApp = true;
     bool unchangeMarkEnable = false;
     bool hasUnstableOpincNode = false;
+    RSDirtyRegionManager dirtyManager;
     parentNode->GetOpincCache().SetHasUnstableOpincNode(true);
     childNode->GetOpincCache().SetHasUnstableOpincNode(true);
 
     // node is not opinc node
-    opincManager_.QuickCheckOpincStable(*parentNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode);
+    opincManager_.QuickCheckOpincStable(
+        *parentNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode, dirtyManager);
     EXPECT_FALSE(parentNode->GetOpincCache().HasUnstableOpincNode());
     EXPECT_FALSE(childNode->GetOpincCache().HasUnstableOpincNode());
 
@@ -358,7 +492,8 @@ HWTEST_F(RSOpincManagerTest, QuickCheckOpincStable002, TestSize.Level1)
     childNode->GetOpincCache().SetHasUnstableOpincNode(true);
     childNode->MarkSuggestOpincNode(true, true);
     childNode->GetOpincRootCache().nodeCacheState_ = NodeCacheState::STATE_UNCHANGE;
-    opincManager_.QuickCheckOpincStable(*parentNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode);
+    opincManager_.QuickCheckOpincStable(
+        *parentNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode, dirtyManager);
     EXPECT_FALSE(parentNode->GetOpincCache().HasUnstableOpincNode());
     EXPECT_FALSE(childNode->GetOpincCache().HasUnstableOpincNode());
 
@@ -367,7 +502,8 @@ HWTEST_F(RSOpincManagerTest, QuickCheckOpincStable002, TestSize.Level1)
     childNode->GetOpincCache().SetHasUnstableOpincNode(true);
     childNode->GetOpincRootCache().nodeCacheState_ = NodeCacheState::STATE_CHANGE;
     EXPECT_EQ(childNode->GetOpincRootCache().unchangeCount_, 0);
-    opincManager_.QuickCheckOpincStable(*parentNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode);
+    opincManager_.QuickCheckOpincStable(
+        *parentNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode, dirtyManager);
     EXPECT_EQ(childNode->GetOpincRootCache().unchangeCount_, 1);
 
     opincManager_.SetOPIncSwitch(preOPIncSwitch);
@@ -395,7 +531,9 @@ HWTEST_F(RSOpincManagerTest, QuickCheckOpincStableRootExprTrue, TestSize.Level1)
     bool unchangeMarkInApp = true;
     bool unchangeMarkEnable = false;
     bool hasUnstableOpincNode = false;
-    opincManager_.QuickCheckOpincStable(*rootNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode);
+    RSDirtyRegionManager dirtyManager;
+    opincManager_.QuickCheckOpincStable(
+        *rootNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode, dirtyManager);
 
     ASSERT_TRUE(rootNode->GetOpincCache().HasUnstableOpincNode());
     ASSERT_TRUE(hasUnstableOpincNode);
@@ -430,10 +568,12 @@ HWTEST_F(RSOpincManagerTest, QuickCheckOpincStableAncestorRenderGroupForcesSelfD
     bool unchangeMarkInApp = true;
     bool unchangeMarkEnable = false;
     bool hasUnstableOpincNode = false;
+    RSDirtyRegionManager dirtyManager;
     parentNode->GetOpincCache().SetHasUnstableOpincNode(true);
     childNode->GetOpincCache().SetHasUnstableOpincNode(true);
     childNode->MarkSuggestOpincNode(true, true);
-    opincManager_.QuickCheckOpincStable(*parentNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode, true);
+    opincManager_.QuickCheckOpincStable(
+        *parentNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode, dirtyManager, true);
     EXPECT_EQ(childNode->GetOpincRootCache().unchangeCount_, 0);
     EXPECT_EQ(childNode->GetOpincRootCache().GetNodeCacheState(), NodeCacheState::STATE_CHANGE);
     EXPECT_TRUE(childNode->GetOpincRootCache().GetCacheChangeFlag());
@@ -446,7 +586,8 @@ HWTEST_F(RSOpincManagerTest, QuickCheckOpincStableAncestorRenderGroupForcesSelfD
     unchangeMarkInApp = true;
     unchangeMarkEnable = false;
     hasUnstableOpincNode = false;
-    opincManager_.QuickCheckOpincStable(*parentNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode);
+    opincManager_.QuickCheckOpincStable(
+        *parentNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode, dirtyManager);
     EXPECT_EQ(childNode->GetOpincRootCache().unchangeCount_, 1);
 
     opincManager_.SetOPIncSwitch(preOPIncSwitch);
@@ -488,12 +629,14 @@ HWTEST_F(RSOpincManagerTest, QuickCheckOpincStableAncestorRenderGroupPropagatesT
     bool unchangeMarkInApp = true;
     bool unchangeMarkEnable = false;
     bool hasUnstableOpincNode = false;
+    RSDirtyRegionManager dirtyManager;
     parentNode->GetOpincCache().SetHasUnstableOpincNode(true);
     middleNode->GetOpincCache().SetHasUnstableOpincNode(true);
     grandchildNode->MarkSuggestOpincNode(true, true);
     ASSERT_NE(grandchildNode->TryGetOpincRootCachePtr(), nullptr);
 
-    opincManager_.QuickCheckOpincStable(*parentNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode, true);
+    opincManager_.QuickCheckOpincStable(
+        *parentNode, unchangeMarkInApp, unchangeMarkEnable, hasUnstableOpincNode, dirtyManager, true);
     EXPECT_EQ(grandchildNode->GetOpincRootCache().unchangeCount_, 0);
     EXPECT_EQ(grandchildNode->GetOpincRootCache().GetNodeCacheState(), NodeCacheState::STATE_CHANGE);
     EXPECT_TRUE(grandchildNode->GetOpincRootCache().GetCacheChangeFlag());

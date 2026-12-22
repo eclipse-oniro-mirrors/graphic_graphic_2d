@@ -36,6 +36,7 @@ enum class OpincUnsupportType : uint8_t {
 };
 constexpr int64_t COLOR_CHANNEL = 4;
 constexpr int64_t SCREEN_RATIO = 2;
+class RSDirtyRegionManager;
 class RSB_EXPORT RSOpincManager {
 public:
     static RSOpincManager& Instance();
@@ -59,12 +60,17 @@ public:
     bool IsOpincSubTreeDirty(RSRenderNode& node, bool opincEnable);
     void QuickMarkStableNode(RSRenderNode& node, bool& unchangeMarkInApp, bool& unchangeMarkEnable,
         bool isAccessibilityConfigChanged, const bool& hasAncestorRenderGroup = false);
-    void UpdateRootFlag(RSRenderNode& node, bool& unchangeMarkEnable);
+    void UpdateRootFlag(RSRenderNode& node, bool& unchangeMarkEnable, RSDirtyRegionManager& dirtyManager);
+    void ConsumeMergeFrame(RSRenderNode& node, RSDirtyRegionManager& dirtyManager);
     void QuickCheckOpincStable(
         RSRenderNode& node, bool& unchangeMarkInApp, bool& unchangeMarkEnable,
-        bool& hasUnstableOpincNode, bool hasAncestorRenderGroup = false);
+        bool& hasUnstableOpincNode, RSDirtyRegionManager& dirtyManager, bool hasAncestorRenderGroup = false);
     OpincUnsupportType GetUnsupportReason(RSRenderNode& node);
     std::string QuickGetNodeDebugInfo(RSRenderNode& node);
+
+    void UpdateForceGpuFrames(int32_t frames);
+    bool HasPendingMergeFrames() const;
+    bool NeedForceGpuRender();
 
     // static helper functions
     static void OpincSetInAppStateEnd(RSRenderNode& node, bool& unchangeMarkInApp);
@@ -96,6 +102,7 @@ private:
     std::mutex mutex_;
     int64_t cacheMem_ = 0;
     int32_t cacheCount_ = 0;
+    int32_t forceGpuFrames_ = 0;
 };
 }
 #endif // RS_OPINC_MANAGER_H

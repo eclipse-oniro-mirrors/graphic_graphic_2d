@@ -15,9 +15,11 @@
 
 #include "feature/opinc/rs_opinc_manager.h"
 
+#include <algorithm>
 #include "common/rs_optional_trace.h"
 #include "params/rs_render_params.h"
 #include "pipeline/rs_canvas_render_node.h"
+#include "pipeline/rs_dirty_region_manager.h"
 #include "platform/common/rs_log.h"
 #include "string_utils.h"
 
@@ -160,7 +162,26 @@ void RSOpincManager::QuickMarkStableNode(RSRenderNode& node, bool& unchangeMarkI
     }
 }
 
-void RSOpincManager::UpdateRootFlag(RSRenderNode& node, bool& unchangeMarkEnable)
+void RSOpincManager::UpdateForceGpuFrames(int32_t frames)
+{
+    forceGpuFrames_ = std::max(frames, forceGpuFrames_);
+}
+
+bool RSOpincManager::HasPendingMergeFrames() const
+{
+    return forceGpuFrames_ > 0;
+}
+
+bool RSOpincManager::NeedForceGpuRender()
+{
+    if (forceGpuFrames_ <= 0) {
+        return false;
+    }
+    forceGpuFrames_--;
+    return true;
+}
+
+void RSOpincManager::UpdateRootFlag(RSRenderNode& node, bool& unchangeMarkEnable, RSDirtyRegionManager& dirtyManager)
 {
     const auto* opincRootCache = node.TryGetOpincRootCachePtr();
     if (opincRootCache == nullptr) {
@@ -172,15 +193,36 @@ void RSOpincManager::UpdateRootFlag(RSRenderNode& node, bool& unchangeMarkEnable
     if (opincRootCache->isOpincRootFlag_ && stagingRenderParams) {
         stagingRenderParams->OpincUpdateRootFlag(true);
     }
+    ConsumeMergeFrame(node, dirtyManager);
+}
+
+void RSOpincManager::ConsumeMergeFrame(RSRenderNode& node, RSDirtyRegionManager& dirtyManager)
+{
+    if (node.TryGetOpincRootCachePtr() == nullptr) {
+        return;
+    }
+    auto& mutableOpincRootCache = node.GetOpincRootCache();
+    if (mutableOpincRootCache.mergeFrames_ <= 0) {
+        return;
+    }
+    const auto& absDrawRect = node.GetAbsDrawRect();
+    dirtyManager.MergeDirtyRect(absDrawRect);
+    RS_OPTIONAL_TRACE_FMT("Opinc ConsumeMergeFrame id:%" PRIu64 ", rootFlag:%d, remain:%d, rect:[%d %d %d %d]",
+        node.GetId(), static_cast<int>(mutableOpincRootCache.isOpincRootFlag_),
+        mutableOpincRootCache.mergeFrames_, absDrawRect.GetLeft(), absDrawRect.GetTop(),
+        absDrawRect.GetWidth(), absDrawRect.GetHeight());
+    mutableOpincRootCache.mergeFrames_--;
 }
 
 void RSOpincManager::QuickCheckOpincStable(
     RSRenderNode& node, bool& unchangeMarkInApp, bool& unchangeMarkEnable,
-    bool& hasUnstableOpincNode, bool hasAncestorRenderGroup)
+    bool& hasUnstableOpincNode, RSDirtyRegionManager& dirtyManager, bool hasAncestorRenderGroup)
 {
     RS_OPTIONAL_TRACE_BEGIN_LEVEL(TRACE_LEVEL_PRINT_NODEID, "%s, nodeId:%" PRIu64, __func__, node.GetId());
     const auto* nodeOpincRootCache = node.TryGetOpincRootCachePtr();
-    if (!GetOPIncSwitch() || !node.GetOpincCache().HasUnstableOpincNode()) {
+    // keep recursing while any converge window is pending, otherwise a stable skipped subtree
+    // would never consume its merge frames and the window could never drain
+    if (!GetOPIncSwitch() || (!node.GetOpincCache().HasUnstableOpincNode() && !HasPendingMergeFrames())) {
         RS_OPTIONAL_TRACE_END_LEVEL(TRACE_LEVEL_PRINT_NODEID);
         return;
     }
@@ -195,7 +237,10 @@ void RSOpincManager::QuickCheckOpincStable(
         if (childOpincRootCache == nullptr || !childOpincRootCache->IsSuggestOpincNode()
             || childOpincRootCache->IsOpincUnchangeState()) {
             QuickCheckOpincStable(
-                *child, unchangeMarkInApp, unchangeMarkEnable, childHasUnstableOpincNode, hasAncestorRenderGroup);
+                *child, unchangeMarkInApp, unchangeMarkEnable, childHasUnstableOpincNode, dirtyManager,
+                hasAncestorRenderGroup);
+            // nodes inside a skipped subtree are not prepared, consume their merge frames here
+            ConsumeMergeFrame(*child, dirtyManager);
             opincCache.SetHasUnstableOpincNode(childHasUnstableOpincNode);
             allChildHasUnstableOpincNode |= childHasUnstableOpincNode;
             continue;
@@ -203,8 +248,9 @@ void RSOpincManager::QuickCheckOpincStable(
 
         QuickMarkStableNode(*child, unchangeMarkInApp, unchangeMarkEnable, false, hasAncestorRenderGroup);
         QuickCheckOpincStable(
-            *child, unchangeMarkInApp, unchangeMarkEnable, childHasUnstableOpincNode, hasAncestorRenderGroup);
-        UpdateRootFlag(*child, unchangeMarkEnable);
+            *child, unchangeMarkInApp, unchangeMarkEnable, childHasUnstableOpincNode, dirtyManager,
+            hasAncestorRenderGroup);
+        UpdateRootFlag(*child, unchangeMarkEnable, dirtyManager);
         child->AddToPendingSyncList();
 
         opincCache.SetHasUnstableOpincNode(
