@@ -608,5 +608,36 @@ HWTEST_F(HgmSoftVSyncManagerTest, DeliverSoftVoteTest, Function | SmallTest | Le
     mgr.DeliverSoftVote(frameRateLinkerId1, voteInfo, false);
     EXPECT_EQ(mgr.appVoteData_.size(), 0);
 }
+
+/**
+ * @tc.name: SetQosVSyncRateTest
+ * @tc.desc: Verify SetQosVSyncRate does not divide app VSync rate in non-LTPO open-source framework
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(HgmSoftVSyncManagerTest, SetQosVSyncRateTest, Function | SmallTest | Level0)
+{
+    HgmSoftVSyncManager mgr;
+    InitController(mgr);
+    ASSERT_NE(mgr.appDistributor_, nullptr);
+
+    sptr<VSyncConnection> conn = new VSyncConnection(mgr.appDistributor_, "app_conn", nullptr, frameRateLinkerId1);
+    ASSERT_EQ(mgr.appDistributor_->AddConnection(conn), VSYNC_ERROR_OK);
+    EXPECT_EQ(conn->highPriorityRate_, -1);
+    EXPECT_FALSE(conn->highPriorityState_);
+
+    FrameRateLinkerMap linkerMap = InitAppFrameRateLinkers();
+    mgr.appChangeData_[frameRateLinkerId1] = OLED_30_HZ;
+    mgr.SetQosVSyncRate(OLED_60_HZ, linkerMap);
+    EXPECT_EQ(conn->highPriorityRate_, -1);
+    EXPECT_FALSE(conn->highPriorityState_);
+
+    mgr.appChangeData_[frameRateLinkerId1] = OLED_120_HZ;
+    mgr.SetQosVSyncRate(OLED_60_HZ, linkerMap);
+    EXPECT_EQ(conn->highPriorityRate_, -1);
+    EXPECT_FALSE(conn->highPriorityState_);
+
+    EXPECT_EQ(mgr.appDistributor_->RemoveConnection(conn), VSYNC_ERROR_OK);
+}
 } // namespace Rosen
 } // namespace OHOS
