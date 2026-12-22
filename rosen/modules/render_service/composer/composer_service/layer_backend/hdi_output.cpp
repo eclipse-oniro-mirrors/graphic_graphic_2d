@@ -705,16 +705,20 @@ void HdiOutput::RegisterCreatedLayerLocked(uint64_t surfaceId, const std::shared
     }
 }
 
-void HdiOutput::SetLayerPerFrameParameters(uint32_t layerId, const std::shared_ptr<RSLayer>& rsLayer)
+void HdiOutput::SetLayerPerFrameParameters(const std::shared_ptr<HdiLayer>& hdiLayer,
+    const std::shared_ptr<RSLayer>& rsLayer)
 {
-    if (device_ == nullptr) {
+    if (device_ == nullptr || hdiLayer == nullptr) {
         HLOGE("[%{public}s]HdiDevice is nullptr.", __func__);
         return;
     }
+    uint32_t layerId = hdiLayer->GetLayerId();
 
     if ((arsrPreEnabledForVm_ && CheckSupportArsrPreMetadata() && CheckIfDoArsrPreForVm(rsLayer)) ||
         (arsrPreEnabled_ && CheckSupportArsrPreMetadata() && CheckIfDoArsrPre(rsLayer))) {
-        const std::vector<int8_t> valueBlob{static_cast<int8_t>(1)};
+        hdiLayer->SetArsrBase(true);
+        // creation-time initial value is the real tag, so prevalidation off reaches HDI directly
+        const std::vector<int8_t> valueBlob{static_cast<int8_t>(rsLayer->GetLayerArsr())};
         if (device_->SetLayerPerFrameParameter(screenId_,
             layerId, GENERIC_METADATA_KEY_ARSR_PRE_NEEDED, valueBlob) != GRAPHIC_DISPLAY_SUCCESS) {
             HLOGE("SetLayerPerFrameParameter Fail!");
@@ -767,7 +771,7 @@ int32_t HdiOutput::CreateLayerLocked(uint64_t surfaceId, const std::shared_ptr<R
     }
 
     RegisterCreatedLayerLocked(surfaceId, hdiLayer, rsLayer, tunnelCreationSucceeded);
-    SetLayerPerFrameParameters(hdiLayer->GetLayerId(), rsLayer);
+    SetLayerPerFrameParameters(hdiLayer, rsLayer);
     return GRAPHIC_DISPLAY_SUCCESS;
 }
 
@@ -959,8 +963,8 @@ bool HdiOutput::CheckIfDoArsrPre(const std::shared_ptr<RSLayer>& rsLayer)
         return false;
     }
 
-    if (((yuvFormats.count(static_cast<GraphicPixelFormat>(rsLayer->GetBuffer()->GetFormat())) > 0) ||
-        (videoLayers.count(rsLayer->GetSurfaceName()) > 0)) && rsLayer->GetLayerArsr()) {
+    if ((yuvFormats.count(static_cast<GraphicPixelFormat>(rsLayer->GetBuffer()->GetFormat())) > 0) ||
+        (videoLayers.count(rsLayer->GetSurfaceName()) > 0)) {
         return true;
     }
 

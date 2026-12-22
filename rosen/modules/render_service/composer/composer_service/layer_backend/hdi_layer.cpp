@@ -658,6 +658,11 @@ bool HdiLayer::GetLayerStatus() const
     return isInUsing_;
 }
 
+void HdiLayer::SetArsrBase(bool arsrBase)
+{
+    arsrBase_ = arsrBase;
+}
+
 void HdiLayer::UpdateRSLayer(const std::shared_ptr<RSLayer>& rsLayer)
 {
     if (rsLayer == nullptr) {
@@ -1034,7 +1039,7 @@ int32_t HdiLayer::SetPerFrameLayerARSRParam()
         if (rsLayer_->GetLayerArsr() == prevRSLayer_->GetLayerArsr()) {
             return GRAPHIC_DISPLAY_SUCCESS;
         }
-        const std::vector<int8_t> valueBlob{static_cast<int8_t>(rsLayer_->GetLayerArsr())};
+        const std::vector<int8_t> valueBlob{static_cast<int8_t>(arsrBase_ && rsLayer_->GetLayerArsr())};
         return device_->SetLayerPerFrameParameterSmq(
             screenId_, layerId_, GENERIC_METADATA_KEY_ARSR_PRE_NEEDED, valueBlob);
     }
