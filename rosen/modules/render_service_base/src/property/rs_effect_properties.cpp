@@ -193,7 +193,9 @@ float RSEffectProperties::GetSpherize() const
 bool RSEffectProperties::IsSpherizeValid() const
 {
     if (filterEffect_ != nullptr) {
-        return filterEffect_->spherizeDegree_ > SPHERIZE_VALID_EPSILON;
+        return std::isfinite(filterEffect_->spherizeDegree_) &&
+            filterEffect_->spherizeDegree_ > SPHERIZE_VALID_EPSILON &&
+            filterEffect_->spherizeDegree_ <= 1.0f;
     }
     return false;
 }
@@ -1115,6 +1117,12 @@ RectI RSEffectProperties::GetPixelStretchDirtyRect(
     }
     auto scaledIBounds = RectI(std::floor(scaledBounds.left_), std::floor(scaledBounds.top_),
         std::ceil(scaledBounds.width_) + 1, std::ceil(scaledBounds.height_) + 1);
+    if (static_cast<int64_t>(scaledIBounds.left_) + scaledIBounds.width_ < SAFE_INT_MIN ||
+        static_cast<int64_t>(scaledIBounds.left_) + scaledIBounds.width_ > SAFE_INT_MAX ||
+        static_cast<int64_t>(scaledIBounds.top_) + scaledIBounds.height_ < SAFE_INT_MIN ||
+        static_cast<int64_t>(scaledIBounds.top_) + scaledIBounds.height_ > SAFE_INT_MAX) {
+        return dirtyRect;
+    }
     return dirtyRect.JoinRect(scaledIBounds);
 }
 

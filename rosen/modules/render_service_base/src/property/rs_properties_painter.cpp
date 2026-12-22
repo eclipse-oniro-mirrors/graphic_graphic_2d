@@ -727,7 +727,6 @@ void RSPropertiesPainter::GetPixelStretchDirtyRect(RectI& dirtyPixelStretch,
     auto scaledBounds = RectF(boundsRect.left_ - pixelStretch.x_, boundsRect.top_ - pixelStretch.y_,
         boundsRect.width_ + pixelStretch.x_ + pixelStretch.z_,
         boundsRect.height_ + pixelStretch.y_ + pixelStretch.w_);
-    // 新增拉伸后矩形有限性校验
     if (!scaledBounds.IsValid() || !std::isfinite(scaledBounds.GetRight()) ||
         !std::isfinite(scaledBounds.GetBottom())) {
         return;
@@ -738,17 +737,14 @@ void RSPropertiesPainter::GetPixelStretchDirtyRect(RectI& dirtyPixelStretch,
     matrix.MapRect(drawingRect, drawingRect);
     constexpr double SAFE_INT_MIN = std::numeric_limits<int>::min();
     constexpr double SAFE_INT_MAX = std::numeric_limits<int>::max();
-    // 获取最终取整结果
     const double left = std::floor(drawingRect.GetLeft());
     const double top = std::floor(drawingRect.GetTop());
     const double width = std::ceil(drawingRect.GetWidth()) + PARAM_DOUBLE;
     const double height = std::ceil(drawingRect.GetHeight()) + PARAM_DOUBLE;
-    // 有限性校验
     if (!std::isfinite(left) || !std::isfinite(top) ||
         !std::isfinite(width) || !std::isfinite(height)) {
         return;
     }
-    // 整数范围及矩形边界校验
     if (left < SAFE_INT_MIN || left > SAFE_INT_MAX ||
         top < SAFE_INT_MIN || top > SAFE_INT_MAX ||
         width < SAFE_INT_MIN || width > SAFE_INT_MAX ||
