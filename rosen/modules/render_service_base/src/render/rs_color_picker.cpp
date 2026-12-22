@@ -127,9 +127,9 @@ uint32_t RSColorPicker::GetAverageColor(Drawing::ColorQuad &color) const
     if (totalPixelNum == 0) {
         return RS_COLOR_PICKER_ERR_EFFECT_INVALID_VALUE;
     }
-    uint32_t redMean = round(redSum / (float)totalPixelNum);
-    uint32_t greenMean = round(greenSum / (float)totalPixelNum);
-    uint32_t blueMean = round(blueSum / (float)totalPixelNum);
+    uint32_t redMean = static_cast<uint32_t>(std::round(redSum / static_cast<float>(totalPixelNum)));
+    uint32_t greenMean = static_cast<uint32_t>(std::round(greenSum / static_cast<float>(totalPixelNum)));
+    uint32_t blueMean = static_cast<uint32_t>(std::round(blueSum / static_cast<float>(totalPixelNum)));
     colorPicked = redMean << ARGB_R_SHIFT | greenMean << ARGB_G_SHIFT | blueMean << ARGB_B_SHIFT;
     color = colorPicked | 0xFF000000;
     return RS_COLOR_PICKER_SUCCESS;
