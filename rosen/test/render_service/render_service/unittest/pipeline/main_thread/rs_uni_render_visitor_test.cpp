@@ -3756,7 +3756,7 @@ HWTEST_F(RSUniRenderVisitorTest, CheckMergeSurfaceDirtysForDisplay001, TestSize.
 
     rsUniRenderVisitor->InitScreenInfo(*rsDisplayRenderNode);
 
-    rsUniRenderVisitor->CheckMergeSurfaceDirtysForDisplay(rsSurfaceRenderNode);
+    rsUniRenderVisitor->CheckMergeSurfaceDirtysForDisplay(rsSurfaceRenderNode, true);
     ASSERT_EQ(rsUniRenderVisitor->curScreenDirtyManager_->dirtyRegion_.left_, 0);
     screenManager_->RemoveVirtualScreen(screenId);
 }
@@ -12809,12 +12809,12 @@ HWTEST_F(RSUniRenderVisitorTest, CheckUnmatchedDirtyDisplays001, TestSize.Level1
 }
 
 /*
- * @tc.name: PrevalidateHwcNode004
+ * @tc.name: PrevalidateHwcNode006
  * @tc.desc: Test PrevalidateHwcNode with non-empty prevalidLayers (prevalidLayers.empty() = false)
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSUniRenderVisitorTest, PrevalidateHwcNode004, TestSize.Level2)
+HWTEST_F(RSUniRenderVisitorTest, PrevalidateHwcNode006, TestSize.Level2)
 {
     NodeId id = 1;
     auto rsContext = std::make_shared<RSContext>();
@@ -12946,7 +12946,7 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateSurfaceDirtyAndGlobalDirty005, TestSize.L
     ASSERT_NE(rsSurfaceRenderNode, nullptr);
     rsSurfaceRenderNode->InitRenderParams();
     rsSurfaceRenderNode->SetSurfaceNodeType(RSSurfaceNodeType::LEASH_WINDOW_NODE);
-    rsSurfaceRenderNode->lastFrameUifirstFlag_ = MultiThreadCacheType::LEASH_WINDOW;
+    rsSurfaceRenderNode->SetLastFrameUifirstCacheType(MultiThreadCacheType::LEASH_WINDOW);
     rsSurfaceRenderNode->AddChild(surfaceNode, -1);
 
     auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
@@ -12960,7 +12960,7 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateSurfaceDirtyAndGlobalDirty005, TestSize.L
     ASSERT_FALSE(surfaceNode->GetVisibleRegion().IsEmpty());
 
     rsSurfaceRenderNode->RemoveChild(surfaceNode, -1);
-    rsSurfaceRenderNode->lastFrameUifirstFlag_ = MultiThreadCacheType::NONE;
+    rsSurfaceRenderNode->SetLastFrameUifirstCacheType(MultiThreadCacheType::NONE);
     rsSurfaceRenderNode->AddChild(surfaceNode, -1);
     rsUniRenderVisitor->UpdateSurfaceDirtyAndGlobalDirty();
     ASSERT_FALSE(surfaceNode->GetVisibleRegion().IsEmpty());
@@ -13030,16 +13030,5 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateNodeFilterApsRate002, TestSize.Level1)
     nodeMap.UnregisterRenderNode(filterChildId);
 }
 
-/**
- * @tc.name: TestNextVsync001
- * @tc.desc: test TestNextVsync does not crash when no next vsync is requested
- * @tc.type: FUNC
- */
-HWTEST_F(RSUniRenderVisitorTest, TestNextVsync001, TestSize.Level1)
-{
-    auto rsUniRenderVisitor = std::make_shared<RSUniRenderVisitor>();
-    ASSERT_NE(rsUniRenderVisitor, nullptr);
-    rsUniRenderVisitor->TestNextVsync();
-}
 } // namespace OHOS::Rosen
 #endif // RS_ENABLE_UNI_RENDER

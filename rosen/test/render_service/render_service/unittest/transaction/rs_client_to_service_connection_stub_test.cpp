@@ -736,6 +736,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, VirtualScreenHDRModeNullAgentTest0
     ASSERT_EQ(connection->SetVirtualScreenHDRMode(INVALID_SCREEN_ID, mode), StatusCode::SCREEN_NOT_FOUND);
     ASSERT_EQ(connection->GetVirtualScreenHDRMode(INVALID_SCREEN_ID, mode), StatusCode::SCREEN_NOT_FOUND);
 }
+/**
  * @tc.name: SetPostProcessingShader_001
  * @tc.desc: Test SET_POST_PROCESSING_SHADER interface code with valid parcel
  * @tc.type: FUNC

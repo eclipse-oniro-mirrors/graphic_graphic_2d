@@ -2841,7 +2841,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkTest002, TestS
 
     // non-system calling, callingPid == pid (condition false, proceed)
     // MockTokenTypeWithSkip(false, 1): first GetTokenTypeFlag (security check) returns TOKEN_NATIVE,
-    // subsequent calls (IsSystemCalling in ClearSurfaceWatermarkForNodes) return TOKEN_INVALID
+    // subsequent calls (IsSystemCalling in ClearSurfaceWatermark) return TOKEN_INVALID
     MockAccessTokenKit::MockTokenTypeWithSkip(false, 1);
     {
         MessageParcel data2;
@@ -2850,7 +2850,6 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkTest002, TestS
         pid_t pid = getpid();
         data2.WriteInt32(pid);
         data2.WriteString(name);
-        data2.WriteUInt64Vector(nodeList);
         int ret = connectionStub_->OnRemoteRequest(code, data2, reply2, option);
         EXPECT_EQ(ret, ERR_NONE);
     }
@@ -2863,7 +2862,6 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkTest002, TestS
         pid_t pid = getpid() + 1;
         data3.WriteInt32(pid);
         data3.WriteString(name);
-        data3.WriteUInt64Vector(nodeList);
         int ret = connectionStub_->OnRemoteRequest(code, data3, reply3, option);
         EXPECT_EQ(ret, ERR_NONE);
     }

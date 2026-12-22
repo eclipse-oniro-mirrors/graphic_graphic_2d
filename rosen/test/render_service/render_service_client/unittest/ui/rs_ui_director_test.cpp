@@ -1957,9 +1957,11 @@ HWTEST_F(RSUIDirectorTest, ExecuteGoDestroyCallsDestroyModifiersDrawTest, TestSi
     ASSERT_NE(director, nullptr);
     ASSERT_NE(director->rsUIContext_, nullptr);
     director->skipDestroyUIContext_ = false;
+#ifdef RS_MODIFIERS_DRAW_ENABLE
     if (RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_NE(director->rsUIContext_->modifiersDrawAgent_, nullptr);
     }
+#endif
     director->ExecuteGoDestroy(false);
     ASSERT_EQ(director->rsUIContext_, nullptr);
     ASSERT_NE(director, nullptr);
@@ -1979,9 +1981,11 @@ HWTEST_F(RSUIDirectorTest, ExecuteGoDestroySkipDestroyUIContextTest, TestSize.Le
     director->skipDestroyUIContext_ = true;
     director->ExecuteGoDestroy(false);
     ASSERT_EQ(director->rsUIContext_, nullptr);
+#ifdef RS_MODIFIERS_DRAW_ENABLE
     if (RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_NE(savedContext->modifiersDrawAgent_, nullptr);
     }
+#endif
     ASSERT_NE(director, nullptr);
 }
 
