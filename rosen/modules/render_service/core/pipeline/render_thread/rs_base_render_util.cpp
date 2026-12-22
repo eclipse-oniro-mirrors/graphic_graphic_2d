@@ -1415,7 +1415,7 @@ void RSBaseRenderUtil::DealWithSurfaceRotationAndGravity(GraphicTransformType tr
     }
 
     if (nodeParams != nullptr) {
-        RS_LOGE("RSBaseRenderUtil::DealWithSurfaceRotationAndGravity, GetSurfaceBufferOpaque:%{public}d",
+        RS_LOGD("RSBaseRenderUtil::DealWithSurfaceRotationAndGravity, GetSurfaceBufferOpaque:%{public}d",
             nodeParams->GetSurfaceBufferOpaque());
     }
 

@@ -279,7 +279,7 @@ void RSSurfaceRenderNodeDrawable::DrawCommSurfaceWatermark(RSPaintFilterCanvas& 
     const RSSurfaceRenderParams& params)
 {
     if (params.IsSystemWatermarkEmpty() && params.IsCustomWatermarkEmpty()) {
-        RS_LOGE("SurfaceNodeDrawable DrawCommSurfaceWatermark Name:%{public}s Id:%{public}" PRIu64
+        RS_LOGD("SurfaceNodeDrawable DrawCommSurfaceWatermark Name:%{public}s Id:%{public}" PRIu64
             " water mark count is zero", GetName().c_str(), params.GetId());
         return;
     }
