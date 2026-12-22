@@ -780,9 +780,15 @@ void RSUniRenderProcessor::ConfigureSolidColorLayer(RSLayerPtr& layer, NodeId no
     visibleRegions.emplace_back(boundsDst);
     layer->SetVisibleRegions(visibleRegions);
     layer->SetCompositionType(GraphicCompositionType::GRAPHIC_COMPOSITION_SOLID_COLOR);
+    // RSColor channels are signed int16; clamp before narrowing to uint8_t HDI
+    // fields so out-of-range values saturate instead of wrapping around.
+    constexpr int16_t colorChannelMin = 0;
+    constexpr int16_t colorChannelMax = 255;
     GraphicLayerColor layerColor = {
-        static_cast<uint8_t>(solidColor.GetRed()), static_cast<uint8_t>(solidColor.GetGreen()),
-        static_cast<uint8_t>(solidColor.GetBlue()), static_cast<uint8_t>(solidColor.GetAlpha())
+        static_cast<uint8_t>(std::clamp(solidColor.GetRed(), colorChannelMin, colorChannelMax)),
+        static_cast<uint8_t>(std::clamp(solidColor.GetGreen(), colorChannelMin, colorChannelMax)),
+        static_cast<uint8_t>(std::clamp(solidColor.GetBlue(), colorChannelMin, colorChannelMax)),
+        static_cast<uint8_t>(std::clamp(solidColor.GetAlpha(), colorChannelMin, colorChannelMax))
     };
     layer->SetLayerColor(layerColor);
     layer->SetBuffer(nullptr, nullptr);

@@ -14,8 +14,11 @@
  */
 #include "rs_uni_hwc_compute_util.h"
 
+#include <cmath>
+
 #include "hwc/rs_hwc_recorder.h"
 #include "modifier/rs_render_property.h"
+#include "platform/common/rs_log.h"
 #include "property/rs_properties_painter.h"
 
 #include "common/rs_optional_trace.h"
@@ -553,10 +556,39 @@ void RSUniHwcComputeUtil::UpdateHwcNodeTotalMatrix(const std::shared_ptr<RSRende
 void RSUniHwcComputeUtil::UpdateHwcNodeAbsRotation(const std::shared_ptr<RSRenderNode>& parent, HwcPropertyContext& ctx)
 {
     if (!parent->GetRenderProperties().GetQuaternion().IsIdentity()) {
-        ctx.absRotation += RSUniRenderUtil::GetYawFromQuaternion(parent->GetRenderProperties().GetQuaternion());
+        ctx.absRotation += GetYawFromQuaternion(parent->GetRenderProperties().GetQuaternion());
     } else {
         ctx.absRotation += parent->GetRenderProperties().GetRotation();
     }
+}
+
+float RSUniHwcComputeUtil::GetYawFromQuaternion(const Quaternion& q)
+{
+    // Normalized quaternion
+    float x = q[0];
+    float y = q[1];
+    float z = q[2];
+    float w = q[3];
+    if (q.IsNaN() || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) || !std::isfinite(w)) {
+        RS_LOGW("RSUniHwcComputeUtil::GetYawFromQuaternion, invalid quaternion");
+        return 0.f;
+    }
+    float norm = std::sqrt((x * x) + (y * y) + (z * z) + (w * w));
+    if (ROSEN_EQ(norm, 0.f)) {
+        RS_LOGW("RSUniHwcComputeUtil::GetYawFromQuaternion, norm is 0");
+        return 0.f;
+    }
+    x = x / norm;
+    y = y / norm;
+    z = z / norm;
+    w = w / norm;
+
+    // Hamilton(right-hand), Formula: atan2(2(wz + xy), w² + x² - y² - z²)
+    float sinyCosp = 2.f * (w * z + x * y);
+    float cosyCosp = (w * w + x * x) - (y * y + z * z);
+    float yaw = std::atan2(sinyCosp, cosyCosp);
+
+    return yaw * (180.f / PI);
 }
 
 void RSUniHwcComputeUtil::UpdateHwcEnableByProperty(const std::shared_ptr<RSSurfaceRenderNode>& hwcNode,
