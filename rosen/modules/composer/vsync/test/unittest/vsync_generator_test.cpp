@@ -525,6 +525,37 @@ HWTEST_F(VSyncGeneratorTest, CheckAndUpdateReferenceTimeTest011, Function | Medi
 }
 
 /*
+* Function: CheckAndUpdateReferenceTimeTest012
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. Test CheckAndUpdateReferenceTime when periodPulseNum is zero
+ */
+HWTEST_F(VSyncGeneratorTest, CheckAndUpdateReferenceTimeTest012, Function | MediumTest| Level0)
+{
+    sptr<impl::VSyncGenerator> generatorImpl = new impl::VSyncGenerator();
+    ASSERT_FALSE(generatorImpl->isUseFfrt_);
+    {
+        std::unique_lock<std::mutex> locker(generatorImpl->mutex_);
+        generatorImpl->vsyncThreadRunning_ = false;
+    }
+    if (generatorImpl->thread_.joinable()) {
+        generatorImpl->con_.notify_all();
+        generatorImpl->thread_.join();
+    }
+
+    ASSERT_EQ(generatorImpl->SetVSyncMode(VSYNC_MODE_LTPO), VSYNC_ERROR_OK);
+    ASSERT_EQ(generatorImpl->SetVSyncMaxRefreshRate(120), VSYNC_ERROR_OK);
+    generatorImpl->pendingPeriod_ = 7000000; // 7000000ns, 144hz
+    generatorImpl->pendingReferenceTime_ = 1000000000;
+    generatorImpl->pulse_ = 1000000; // 1000000ns
+    generatorImpl->vsyncOffset_ = 1;
+
+    ASSERT_EQ(generatorImpl->CheckAndUpdateReferenceTime(7000000, 2000000000), VSYNC_ERROR_OK);
+    ASSERT_EQ(generatorImpl->vsyncOffset_, 0);
+}
+
+/*
 * Function: PeriodCheckLockedTest
 * Type: Function
 * Rank: Important(2)
@@ -1521,6 +1552,34 @@ HWTEST_F(VSyncGeneratorTest, RemoveDVSyncListenerTest001, Function | MediumTest|
     sptr<VSyncGenerator::Callback> cb = nullptr;
     VsyncError error = VSyncGeneratorTest::vsyncGenerator_->RemoveDVSyncListener(cb);
     ASSERT_EQ(error, VSYNC_ERROR_INVALID_ARGUMENTS);
+}
+
+/*
+* Function: RemoveDVSyncListenerTest002
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. Test RemoveDVSyncListener with unmatched and matched callback
+ */
+HWTEST_F(VSyncGeneratorTest, RemoveDVSyncListenerTest002, Function | MediumTest| Level0)
+{
+    sptr<impl::VSyncGenerator> generatorImpl = new impl::VSyncGenerator();
+    ASSERT_FALSE(generatorImpl->isUseFfrt_);
+    {
+        std::unique_lock<std::mutex> locker(generatorImpl->mutex_);
+        generatorImpl->vsyncThreadRunning_ = false;
+    }
+    if (generatorImpl->thread_.joinable()) {
+        generatorImpl->con_.notify_all();
+        generatorImpl->thread_.join();
+    }
+
+    sptr<VSyncGenerator::Callback> unmatchedCb = new VSyncGeneratorTestCallback();
+    ASSERT_EQ(generatorImpl->RemoveDVSyncListener(unmatchedCb), VSYNC_ERROR_INVALID_OPERATING);
+    sptr<VSyncGenerator::Callback> cb = new VSyncGeneratorTestCallback();
+    ASSERT_EQ(generatorImpl->AddDVSyncListener(0, cb), VSYNC_ERROR_OK);
+    ASSERT_EQ(generatorImpl->RemoveDVSyncListener(cb), VSYNC_ERROR_OK);
+    ASSERT_EQ(generatorImpl->RemoveDVSyncListener(cb), VSYNC_ERROR_INVALID_OPERATING);
 }
 
 /*

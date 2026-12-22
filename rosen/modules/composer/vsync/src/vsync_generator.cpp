@@ -576,6 +576,10 @@ VsyncError VSyncGenerator::RemoveDVSyncListener(const sptr<OHOS::Rosen::VSyncGen
     if (cb == nullptr) {
         return VSYNC_ERROR_INVALID_ARGUMENTS;
     }
+    if (dvsyncListener_.callback_ != cb) {
+        VLOGE("RemoveDVSyncListener, callback not matched.");
+        return VSYNC_ERROR_INVALID_OPERATING;
+    }
     dvsyncListener_ = {0, nullptr, 0};
     return VSYNC_ERROR_OK;
 }
@@ -1141,6 +1145,7 @@ uint32_t VSyncGenerator::GetVsyncRefreshRate()
 
 uint32_t VSyncGenerator::GetVSyncMaxRefreshRate()
 {
+    std::lock_guard<std::mutex> locker(mutex_);
     return vsyncMaxRefreshRate_;
 }
 
@@ -1281,36 +1286,47 @@ VsyncError VSyncGenerator::CheckAndUpdateReferenceTime(int64_t hardwareVsyncInte
     if (((abs(hardwareVsyncInterval - pendingPeriod_) < PERIOD_CHECK_THRESHOLD) &&
         (abs(hardwareVsyncInterval - targetPeriod_) < PERIOD_CHECK_THRESHOLD || targetPeriod_ == 0))) {
         // framerate has changed
-        frameRateChanging_ = false;
-        ScopedBytrace changeEnd("frameRateChanging_ = false");
-        CalculateReferenceTimeOffsetPulseNumLocked(referenceTime);
-        UpdateReferenceTimeLocked(referenceTime);
-        bool needNotify = true;
-        uint32_t periodRefreshRate = CalculateRefreshRate(period_);
-        uint32_t pendingPeriodRefreshRate = CalculateRefreshRate(pendingPeriod_);
-        if (pendingPeriodRefreshRate != 0) {
-            uint32_t periodPulseNum = vsyncMaxRefreshRate_ / pendingPeriodRefreshRate;
-            vsyncOffset_ = (referenceTimeOffsetPulseNum_ % static_cast<int32_t>(periodPulseNum)) * pulse_;
-            RS_TRACE_NAME_FMT("vsyncOffset:%" PRId64, vsyncOffset_);
-        }
-        // 120hz, 90hz, 60hz
-        if (((periodRefreshRate == 120) || (periodRefreshRate == 90)) && (pendingPeriodRefreshRate == 60)) {
-            needNotify = false;
-        }
-        if ((periodRefreshRate != 0) && (periodRefreshRate == pendingPeriodRefreshRate)) {
-            RS_TRACE_NAME_FMT("period not changed, period:%" PRId64, period_);
-            needNotify = false;
-        } else {
-            UpdatePeriodLocked(pendingPeriod_);
-        }
-        if (needNotify) {
-            WaitForTimeoutConNotifyLocked();
-        }
-        pendingPeriod_ = 0;
-        targetPeriod_ = 0;
-        startRefresh_ = false;
+        ApplyPeriodChangeLocked(referenceTime);
     }
     return VSYNC_ERROR_OK;
+}
+
+void VSyncGenerator::ApplyPeriodChangeLocked(int64_t referenceTime)
+{
+    frameRateChanging_ = false;
+    ScopedBytrace changeEnd("frameRateChanging_ = false");
+    CalculateReferenceTimeOffsetPulseNumLocked(referenceTime);
+    UpdateReferenceTimeLocked(referenceTime);
+    bool needNotify = true;
+    uint32_t periodRefreshRate = CalculateRefreshRate(period_);
+    uint32_t pendingPeriodRefreshRate = CalculateRefreshRate(pendingPeriod_);
+    if (pendingPeriodRefreshRate != 0) {
+        uint32_t periodPulseNum = vsyncMaxRefreshRate_ / pendingPeriodRefreshRate;
+        if (periodPulseNum == 0) {
+            VLOGE("periodPulseNum is 0, vsyncMaxRefreshRate_:%{public}u, pendingPeriodRefreshRate:%{public}u",
+                  vsyncMaxRefreshRate_, pendingPeriodRefreshRate);
+            vsyncOffset_ = 0;
+        } else {
+            vsyncOffset_ = (referenceTimeOffsetPulseNum_ % static_cast<int32_t>(periodPulseNum)) * pulse_;
+        }
+        RS_TRACE_NAME_FMT("vsyncOffset:%" PRId64, vsyncOffset_);
+    }
+    // 120hz, 90hz, 60hz
+    if (((periodRefreshRate == 120) || (periodRefreshRate == 90)) && (pendingPeriodRefreshRate == 60)) {
+        needNotify = false;
+    }
+    if ((periodRefreshRate != 0) && (periodRefreshRate == pendingPeriodRefreshRate)) {
+        RS_TRACE_NAME_FMT("period not changed, period:%" PRId64, period_);
+        needNotify = false;
+    } else {
+        UpdatePeriodLocked(pendingPeriod_);
+    }
+    if (needNotify) {
+        WaitForTimeoutConNotifyLocked();
+    }
+    pendingPeriod_ = 0;
+    targetPeriod_ = 0;
+    startRefresh_ = false;
 }
 
 VsyncError VSyncGenerator::RemoveListener(const sptr<OHOS::Rosen::VSyncGenerator::Callback>& cb)

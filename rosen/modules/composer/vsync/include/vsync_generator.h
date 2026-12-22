@@ -203,6 +203,7 @@ private:
     void SubScribeSystemAbility();
 #endif
     void PeriodCheckLocked(int64_t hardwareVsyncInterval);
+    void ApplyPeriodChangeLocked(int64_t referenceTime);
     void UpdateChangeRefreshRatesLocked(const std::vector<ListenerRefreshRateData>& listenerRefreshRates);
     void ChangeVSyncTE(uint32_t generatorRefreshRate);
     VsyncError SetExpectNextVsyncTimeInternal(int64_t expectNextVsyncTime);
