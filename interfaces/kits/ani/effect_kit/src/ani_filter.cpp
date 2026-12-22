@@ -730,7 +730,8 @@ ani_object AniFilter::CreateEffectFromPtr(ani_env* env, std::shared_ptr<Media::P
     aniFilter->srcPixelMap_ = pixelMap;
     static const char* className = ANI_CLASS_FILTER.c_str();
     const char* methodSig = "l:";
-    // CreateAniObject 失败路径返回 undefined 对象，此时不释放所有权，由 unique_ptr 兜底释放，避免泄漏
+    // On CreateAniObject failure the returned object is undefined: keep unique_ptr ownership
+    // in that path (freed automatically), release() only after a successful wrap to avoid leaks
     ani_object result = AniEffectKitUtils::CreateAniObject(
         env, className, methodSig, reinterpret_cast<ani_long>(aniFilter.get()));
     ani_boolean resultIsUndefined = ANI_TRUE;
@@ -743,7 +744,6 @@ ani_object AniFilter::CreateEffectFromPtr(ani_env* env, std::shared_ptr<Media::P
 ani_object AniFilter::KitTransferStaticEffect(ani_env* env, ani_class cls, ani_object obj)
 {
     void *unwrapResult = nullptr;
-    // 检查这个函数arkts_esvalue_unwrap是否还有第4个参数，第4个参数是否需要传入
     if (!arkts_esvalue_unwrap(env, obj, &unwrapResult, &FilterNapi::NAPI_TYPE_TAG)) {
         EFFECT_LOG_E("AniFilter::KitTransferStaticEffect fail to unwrap input");
         return AniEffectKitUtils::CreateAniUndefined(env);

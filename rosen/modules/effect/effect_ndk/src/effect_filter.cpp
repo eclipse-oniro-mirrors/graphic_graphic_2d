@@ -56,7 +56,8 @@ EffectErrorCode OH_Filter_CreateEffect(OH_PixelmapNative* pixelmap, OH_Filter** 
         return EFFECT_BAD_PARAMETER;
     }
     auto innerPixelmap = pixelmap->GetInnerPixelmap();
-    // 底层 PixelMap 可能为空:空引用创建的 Filter 会在渲染阶段才失败,在入口直接拒绝
+    // The inner PixelMap may be null: a Filter created with a null reference only fails
+    // at render time, so reject it at the entry
     if (!innerPixelmap) {
         return EFFECT_BAD_PARAMETER;
     }
