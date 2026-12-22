@@ -58,32 +58,31 @@ void FamilyFuzz(OH_Drawing_FontMgr* fontMgr, FuzzedDataProvider& fdp)
     const int fuzzIndex = fdp.ConsumeIntegral<int>();
     // Negative and out of range indices take the early return inside the API.
     ReleaseFamilyName(OH_Drawing_FontMgrGetFamilyName(fontMgr, fuzzIndex));
-    if (familyCount <= 0) {
-        return;
+    if (familyCount > 0) {
+        const int validIndex = fuzzIndex % familyCount;
+        ReleaseFamilyName(OH_Drawing_FontMgrGetFamilyName(fontMgr, validIndex));
+        OH_Drawing_FontStyleSet* styleSet = OH_Drawing_FontMgrCreateFontStyleSet(fontMgr, validIndex);
+        (void)OH_Drawing_FontStyleSetCount(styleSet);
+        (void)OH_Drawing_FontStyleSetCount(nullptr);
+
+        char* styleName = nullptr;
+        OH_Drawing_FontStyleSetGetStyle(nullptr, FIRST_STYLE_INDEX, &styleName);
+        OH_Drawing_FontStyleStruct setStyle = OH_Drawing_FontStyleSetGetStyle(styleSet, fuzzIndex, &styleName);
+        OH_Drawing_FontStyleSetFreeStyleName(&styleName);
+        styleName = nullptr;
+        OH_Drawing_FontStyleSetGetStyle(styleSet, fdp.ConsumeIntegral<int32_t>(), &styleName);
+        OH_Drawing_FontStyleSetFreeStyleName(&styleName);
+        styleName = nullptr;
+        OH_Drawing_FontStyleSetGetStyle(styleSet, FIRST_STYLE_INDEX, nullptr);
+        OH_Drawing_FontStyleSetFreeStyleName(nullptr);
+
+        ReleaseTypeface(OH_Drawing_FontStyleSetCreateTypeface(styleSet, validIndex));
+        ReleaseTypeface(OH_Drawing_FontStyleSetCreateTypeface(styleSet, fdp.ConsumeIntegral<int>()));
+        (void)OH_Drawing_FontStyleSetMatchStyle(nullptr, setStyle);
+        ReleaseTypeface(OH_Drawing_FontStyleSetMatchStyle(styleSet, setStyle));
+        OH_Drawing_FontMgrDestroyFontStyleSet(nullptr);
+        OH_Drawing_FontMgrDestroyFontStyleSet(styleSet);
     }
-    const int validIndex = fuzzIndex % familyCount;
-    ReleaseFamilyName(OH_Drawing_FontMgrGetFamilyName(fontMgr, validIndex));
-    OH_Drawing_FontStyleSet* styleSet = OH_Drawing_FontMgrCreateFontStyleSet(fontMgr, validIndex);
-    (void)OH_Drawing_FontStyleSetCount(styleSet);
-    (void)OH_Drawing_FontStyleSetCount(nullptr);
-
-    char* styleName = nullptr;
-    OH_Drawing_FontStyleSetGetStyle(nullptr, FIRST_STYLE_INDEX, &styleName);
-    OH_Drawing_FontStyleStruct setStyle = OH_Drawing_FontStyleSetGetStyle(styleSet, fuzzIndex, &styleName);
-    OH_Drawing_FontStyleSetFreeStyleName(&styleName);
-    styleName = nullptr;
-    OH_Drawing_FontStyleSetGetStyle(styleSet, fdp.ConsumeIntegral<int32_t>(), &styleName);
-    OH_Drawing_FontStyleSetFreeStyleName(&styleName);
-    styleName = nullptr;
-    OH_Drawing_FontStyleSetGetStyle(styleSet, FIRST_STYLE_INDEX, nullptr);
-    OH_Drawing_FontStyleSetFreeStyleName(nullptr);
-
-    ReleaseTypeface(OH_Drawing_FontStyleSetCreateTypeface(styleSet, validIndex));
-    ReleaseTypeface(OH_Drawing_FontStyleSetCreateTypeface(styleSet, fdp.ConsumeIntegral<int>()));
-    (void)OH_Drawing_FontStyleSetMatchStyle(nullptr, setStyle);
-    ReleaseTypeface(OH_Drawing_FontStyleSetMatchStyle(styleSet, setStyle));
-    OH_Drawing_FontMgrDestroyFontStyleSet(nullptr);
-    OH_Drawing_FontMgrDestroyFontStyleSet(styleSet);
 }
 
 void MatchFuzz(OH_Drawing_FontMgr* fontMgr, FuzzedDataProvider& fdp)

@@ -55,8 +55,9 @@ inline std::string MakeAsciiText(FuzzedDataProvider& fdp, size_t cap = DEFAULT_T
 }
 
 // Returns UTF-16 text: every two fuzz bytes become one code unit.
-// Use it with the inner_api AppendText(std::u16string) path; for NDK use
-// OH_Drawing_TypographyHandlerAddEncodedText(..., TEXT_ENCODING_UTF16).
+// Use it with the C++ Typography::AppendText(std::u16string) path, or
+// with the C API OH_Drawing_TypographyHandlerAddEncodedText(...,
+// TEXT_ENCODING_UTF16).
 inline std::u16string MakeU16Text(FuzzedDataProvider& fdp, size_t cap = DEFAULT_U16_CAP)
 {
     std::u16string text;
