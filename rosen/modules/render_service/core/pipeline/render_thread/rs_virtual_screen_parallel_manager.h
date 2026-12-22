@@ -47,6 +47,7 @@ public:
     void WaitForAllVirtualScreenRenderTasksComplete();
     void CleanupThreadResources(ScreenId screenId);
     bool GetRenderEngineByTid(int32_t tid, std::shared_ptr<RSBaseRenderEngine>& renderEngine);
+    bool PostTaskByTid(int32_t tid, const std::function<void()>& task);
 
 private:
     struct ScreenDrawableInfo {

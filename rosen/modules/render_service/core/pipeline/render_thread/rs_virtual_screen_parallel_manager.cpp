@@ -205,6 +205,7 @@ void RSVirtualScreenParallelManager::CleanupThreadResources(ScreenId screenId)
     RS_TRACE_NAME_FMT("%s screenId: %" PRIu64, __func__, screenId);
     RS_LOGI("%{public}s screenId: %{public}" PRIu64, __func__, screenId);
     int32_t tid = 0;
+    std::shared_ptr<RSUniRenderEngine> engine = nullptr;
     std::shared_ptr<AppExecFwk::EventHandler> virtualThreadManager = nullptr;
     {
         std::unique_lock<ffrt::mutex> lock(taskMutex_);
@@ -220,6 +221,11 @@ void RSVirtualScreenParallelManager::CleanupThreadResources(ScreenId screenId)
                     __func__, screenId);
             }
         }
+        auto iterEngine = uniRenderEngineMap_.find(screenId);
+        if (iterEngine != uniRenderEngineMap_.end()) {
+            engine = iterEngine->second;
+            uniRenderEngineMap_.erase(iterEngine);
+        }
         auto iterFfrt = ffrtThreadIndexMap_.find(screenId);
         if (iterFfrt != ffrtThreadIndexMap_.end()) {
             RS_TRACE_NAME_FMT("%s erase screenId: %" PRIu64, __func__, screenId);
@@ -233,26 +239,15 @@ void RSVirtualScreenParallelManager::CleanupThreadResources(ScreenId screenId)
             screenIdToTidMap_.erase(iterTid);
             virtualScreenCnt_--;
         }
+        tidToUniRenderEngineMap_.erase(tid);
         virtualThreadManager = virtualThreadManager_;
     }
-    if (virtualThreadManager != nullptr) {
-        virtualThreadManager->PostTask([this, screenId, tid]() {
+    if (engine != nullptr && virtualThreadManager != nullptr) {
+        virtualThreadManager->PostTask([engine, screenId]() {
             RS_TRACE_NAME_FMT("CleanupThreadResources erase engine screenId: %" PRIu64, screenId);
-            std::shared_ptr<RSUniRenderEngine> engine = nullptr;
-            {
-                std::unique_lock<ffrt::mutex> lock(taskMutex_);
-                auto iter = uniRenderEngineMap_.find(screenId);
-                if (iter != uniRenderEngineMap_.end()) {
-                    engine = iter->second;
-                }
-                tidToUniRenderEngineMap_.erase(tid);
-                uniRenderEngineMap_.erase(screenId);
-            }
-            if (engine != nullptr) {
-                auto renderContext = engine->GetRenderContext();
-                if (renderContext) {
-                    renderContext->AbandonContext();
-                }
+            auto renderContext = engine->GetRenderContext();
+            if (renderContext) {
+                renderContext->AbandonContext();
             }
         }, AppExecFwk::EventQueue::Priority::IMMEDIATE);
     }
@@ -349,6 +344,23 @@ bool RSVirtualScreenParallelManager::GetRenderEngineByTid(int32_t tid,
     }
     renderEngine = iter->second;
     return true;
+}
+
+bool RSVirtualScreenParallelManager::PostTaskByTid(int32_t tid, const std::function<void()>& task)
+{
+    std::unique_lock<ffrt::mutex> lock(taskMutex_);
+    for (const auto& [screenId, ownerTid] : screenIdToTidMap_) {
+        if (ownerTid != tid) {
+            continue;
+        }
+        auto iter = ffrtThreadIndexMap_.find(screenId);
+        if (iter != ffrtThreadIndexMap_.end() && iter->second) {
+            std::function<void()> taskCopy = task;
+            iter->second->submit(std::move(taskCopy));
+            return true;
+        }
+    }
+    return false;
 }
 } // namespace Rosen
 } // namespace OHOS
