@@ -15,6 +15,7 @@
 
 #include "filter_taihe.h"
 #include <cstdint>
+#include <cfloat>
 #include <cmath>
 
 #include "effect/include/blender.h"
@@ -230,6 +231,13 @@ Filter FilterImpl::DirectionLight(uintptr_t direction, ::ohos::graphics::uiEffec
     }
     OHOS::Rosen::Vector4f lightColor = OHOS::Rosen::Vector4f(color.red, color.green, color.blue, color.alpha);
     para->SetLightColor(lightColor);
+    float lightIntensity = 0.f;
+    if (!std::isnan(intensity)) {
+        lightIntensity = intensity > static_cast<double>(FLT_MAX) ? FLT_MAX :
+            (intensity < static_cast<double>(-FLT_MAX) ? -FLT_MAX : static_cast<float>(intensity));
+        lightIntensity = lightIntensity < 0.f ? 0.f : lightIntensity;
+    }
+    para->SetLightIntensity(lightIntensity);
     if (mask.has_value()) {
         MaskImpl* maskImpl = reinterpret_cast<MaskImpl*>(mask.value()->GetImplPtr());
         if (maskImpl && maskImpl->GetNativePtr()) {

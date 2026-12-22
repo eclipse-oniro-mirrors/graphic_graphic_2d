@@ -55,7 +55,12 @@ EffectErrorCode OH_Filter_CreateEffect(OH_PixelmapNative* pixelmap, OH_Filter** 
     if (!pixelmap || !filter) {
         return EFFECT_BAD_PARAMETER;
     }
-    *filter = CastToOH_Filter(new (std::nothrow) Filter(pixelmap->GetInnerPixelmap()));
+    auto innerPixelmap = pixelmap->GetInnerPixelmap();
+    // 底层 PixelMap 可能为空:空引用创建的 Filter 会在渲染阶段才失败,在入口直接拒绝
+    if (!innerPixelmap) {
+        return EFFECT_BAD_PARAMETER;
+    }
+    *filter = CastToOH_Filter(new (std::nothrow) Filter(innerPixelmap));
     if (*filter == nullptr) {
         return EFFECT_BAD_PARAMETER;
     }
