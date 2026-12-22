@@ -45,10 +45,7 @@ VkResult EnumerateInstanceLayerProperties(uint32_t* pPropertyCount, VkLayerPrope
             *pPropertyCount = 1;
         }
     } else if ((pPropertyCount != nullptr) && (*pPropertyCount >= 1)) {
-        errno_t ret = memcpy_s(pProperties, sizeof(VkLayerProperties), &g_LayerProps, sizeof(g_LayerProps));
-        if (ret != EOK) {
-            TRACE3D_LOGE("%s:%d ERROR: memcpy_s! Error code: %d\n", __FUNCTION__, __LINE__, ret);
-        }
+        static_cast<void>(memcpy_s(pProperties, sizeof(VkLayerProperties), &g_LayerProps, sizeof(g_LayerProps)));
         *pPropertyCount = 1;
     } else {
         result = VK_INCOMPLETE;
@@ -74,10 +71,6 @@ VkResult EnumerateInstanceExtensionProperties(const char* pLayerName, uint32_t* 
     } else {
         result = VK_ERROR_LAYER_NOT_PRESENT;
     }
-    if (result != VK_SUCCESS) {
-        TRACE3D_LOGE("%s( pLayerName:%p) --> vkresult:%d\n",
-            __FUNCTION__, pLayerName, result);
-    }
     return result;
 }
 
@@ -85,6 +78,9 @@ typedef const void *DispatchKey;
 
 static inline DispatchKey GetDispatchKey(const void *handle)
 {
+    if (!handle) {
+        return nullptr;
+    }
     const DispatchKey *dispatchKey = reinterpret_cast<const DispatchKey *>(handle);
     return (*dispatchKey);
 }
@@ -107,6 +103,10 @@ SafeObject< std::unordered_map<DispatchKey, DeviceInfo> > g_DeviceStore;
 
 void InstanceStoreWrite(DispatchKey key, const InstanceInfo& info)
 {
+    if (!key) {
+        return;
+    }
+
     auto lock = g_InstanceStore.LockWrite();
     auto &storeMap = lock.second;
 
@@ -140,6 +140,10 @@ InstanceInfo InstanceStoreErase(DispatchKey key)
 
 void DeviceStoreWrite(DispatchKey key, const DeviceInfo& info)
 {
+    if (!key) {
+        return;
+    }
+
     auto lock = g_DeviceStore.LockWrite();
     auto &storeMap = lock.second;
 
@@ -194,38 +198,36 @@ VkResult EnumerateDeviceExtensionProperties(
         }
     }
 
-    if (result != VK_SUCCESS) {
-        TRACE3D_LOGE("%s(physicalDevice:%p, pLayerName:%p) --> vkresult:%d\n",
-            __FUNCTION__, physicalDevice, pLayerName, result);
-    }
     return result;
 }
 
+namespace {
+
 VkLayerInstanceCreateInfo *GetChainInfo(const VkInstanceCreateInfo *pCreateInfo, VkLayerFunction func)
 {
-    auto chainInfo = static_cast<const VkLayerInstanceCreateInfo *>(pCreateInfo->pNext);
+    auto chainInfo = static_cast<const VkLayerInstanceCreateInfo *>(pCreateInfo ? pCreateInfo->pNext : nullptr);
     while (chainInfo != nullptr) {
         if (chainInfo->sType == VK_STRUCTURE_TYPE_LOADER_INSTANCE_CREATE_INFO && chainInfo->function == func) {
             return const_cast<VkLayerInstanceCreateInfo *>(chainInfo);
         }
         chainInfo = static_cast<const VkLayerInstanceCreateInfo *>(chainInfo->pNext);
     }
-    TRACE3D_LOGE("%s", "ERROR: Find VkLayerInstanceCreateInfo Failed");
     return nullptr;
 }
 
 VkLayerDeviceCreateInfo *GetChainInfo(const VkDeviceCreateInfo *pCreateInfo, VkLayerFunction func)
 {
-    auto chainInfo = static_cast<const VkLayerDeviceCreateInfo *>(pCreateInfo->pNext);
+    auto chainInfo = static_cast<const VkLayerDeviceCreateInfo *>(pCreateInfo ? pCreateInfo->pNext : nullptr);
     while (chainInfo != nullptr) {
         if (chainInfo->sType == VK_STRUCTURE_TYPE_LOADER_DEVICE_CREATE_INFO && chainInfo->function == func) {
             return const_cast<VkLayerDeviceCreateInfo *>(chainInfo);
         }
         chainInfo = static_cast<const VkLayerDeviceCreateInfo *>(chainInfo->pNext);
     }
-    TRACE3D_LOGE("%s", "ERROR: Find VkLayerDeviceCreateInfo Failed");
     return nullptr;
 }
+
+} // namespace
 
 VkResult CreateInstance(const VkInstanceCreateInfo *pCreateInfo,
     const VkAllocationCallbacks *pAllocator, VkInstance *pInstance)
@@ -233,13 +235,11 @@ VkResult CreateInstance(const VkInstanceCreateInfo *pCreateInfo,
     VkResult result = VK_ERROR_INITIALIZATION_FAILED;
     VkLayerInstanceCreateInfo *chainInfo = GetChainInfo(pCreateInfo, VK_LAYER_LINK_INFO);
     if (chainInfo == nullptr || chainInfo->u.pLayerInfo == nullptr) {
-        TRACE3D_LOGE("%s:%d() --> vkresult:%d\n", __FUNCTION__, __LINE__, result);
         return result;
     }
     auto fpGetInstanceProcAddr = chainInfo->u.pLayerInfo->pfnNextGetInstanceProcAddr;
     auto fpCreateInstance = (PFN_vkCreateInstance)fpGetInstanceProcAddr(nullptr, "vkCreateInstance");
     if (!fpCreateInstance) {
-        TRACE3D_LOGE("%s:%d() --> vkresult:%d\n", __FUNCTION__, __LINE__, result);
         return result;
     }
 
@@ -280,6 +280,9 @@ VkResult CreateDevice(VkPhysicalDevice physDev, const VkDeviceCreateInfo *pCreat
 {
     VkResult result = VK_ERROR_INITIALIZATION_FAILED;
 
+    if (physDev == VK_NULL_HANDLE) {
+        return result;
+    }
     const DispatchKey physKey = GetDispatchKey(physDev);
     const InstanceInfo instanceInfo = InstanceStoreRead(physKey);
     const VkInstance instance = instanceInfo.instance;
@@ -287,8 +290,6 @@ VkResult CreateDevice(VkPhysicalDevice physDev, const VkDeviceCreateInfo *pCreat
     VkLayerDeviceCreateInfo *linkInfo = GetChainInfo(pCreateInfo, VK_LAYER_LINK_INFO);
 
     if (linkInfo == nullptr || linkInfo->u.pLayerInfo == nullptr || instance == nullptr) {
-        TRACE3D_LOGE("%s:%d(physDev:%p) physKey:%p --> vkresult:%d\n",
-            __FUNCTION__, __LINE__, physDev, physKey, result);
         return result;
     }
     PFN_vkGetInstanceProcAddr fpGetInstanceProcAddr = linkInfo->u.pLayerInfo->pfnNextGetInstanceProcAddr;
@@ -296,8 +297,6 @@ VkResult CreateDevice(VkPhysicalDevice physDev, const VkDeviceCreateInfo *pCreat
     PFN_vkCreateDevice fpCreateDevice =
         (PFN_vkCreateDevice)fpGetInstanceProcAddr(instance, "vkCreateDevice");
     if (!fpCreateDevice) {
-        TRACE3D_LOGE("%s:%d(physDev:%p) physKey:%p, instance:%p --> vkresult:%d\n",
-            __FUNCTION__, __LINE__, physDev, physKey, instance, result);
         return result;
     }
 
@@ -305,8 +304,6 @@ VkResult CreateDevice(VkPhysicalDevice physDev, const VkDeviceCreateInfo *pCreat
 
     result = fpCreateDevice(physDev, pCreateInfo, pAllocator, pDevice);
     if (result != VK_SUCCESS) {
-        TRACE3D_LOGE("%s:%d(physDev:%p) physKey:%p, instance:%p --> device:%p, vkresult:%d\n",
-            __FUNCTION__, __LINE__, physDev, physKey, instance, *pDevice, result);
         return result;
     }
     VkDevice device = *pDevice;
@@ -389,7 +386,6 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL VK_LAYER_TRACE3D_LoaderGetDeviceProcAdd
     PFN_vkVoidFunction procAddr = nullptr;
 
     if (device == VK_NULL_HANDLE) {
-        TRACE3D_LOGE("%s(device:%p, pName:'%s') ERROR: device is null--> %p\n", __FUNCTION__, device, pName, procAddr);
         return procAddr;
     }
     if (pName == nullptr) {
@@ -513,9 +509,6 @@ void* DebugLayerInitialize(const void *funcTable, PFNEGLGETNEXTLAYERPROCADDRESSP
             debugLayerPtrs.getProcAddr = (DebugLayerGetProcAddrType)dlsym(libHandle, "DebugLayerGetProcAddr");
             if (!debugLayerPtrs.getProcAddr) {
                 debugLayerPtrs.initialize = nullptr;
-            } else {
-                TRACE3D_LOGI("%s:%d init:%p, getProcAddr:%p\n", __FUNCTION__, __LINE__,
-                    debugLayerPtrs.initialize, debugLayerPtrs.getProcAddr);
             }
         }
 
@@ -523,7 +516,6 @@ void* DebugLayerInitialize(const void *funcTable, PFNEGLGETNEXTLAYERPROCADDRESSP
             ret = debugLayerPtrs.initialize(funcTable, next);
         }
     }
-    TRACE3D_LOGI("%s:%d funcTable:%p next:%p libHandle:%p\n", __FUNCTION__, __LINE__, funcTable, next, libHandle);
     return ret;
 }
 

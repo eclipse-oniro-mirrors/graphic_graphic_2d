@@ -42,6 +42,7 @@
 #include "command/rs_effect_node_command.h"
 #include "command/rs_proxy_node_command.h"
 #include "command/rs_root_node_command.h"
+#include "command/rs_union_node_command.h"
 #include "command/rs_surface_node_command.h"
 #include "feature/window_keyframe/rs_window_keyframe_node_command.h"
 #include "modifier_ng/rs_modifier_ng_type.h"
@@ -816,6 +817,11 @@ void RSProfiler::MarshalNode(const RSRenderNode& node, std::stringstream& data, 
         data.write(reinterpret_cast<const char*>(&isRepaintBoundary), sizeof(isRepaintBoundary));
     }
 
+    if (fileVersion >= RSFILE_VERSION_EXCLUDED_FROM_NODE_GROUP) {
+        const bool isExcludedFromNodeGroup = node.IsExcludedFromNodeGroup();
+        data.write(reinterpret_cast<const char*>(&isExcludedFromNodeGroup), sizeof(isExcludedFromNodeGroup));
+    }
+
     MarshalNodeModifiers(node, data, fileVersion, skipDrawCmdModifiers, isBetaRecording);
 }
 
@@ -1107,6 +1113,8 @@ std::string RSProfiler::UnmarshalNode(RSContext& context, std::stringstream& dat
         RSCanvasDrawingNodeCommandHelper::Create(context, id, isTextureExportNode);
     } else if (type == RSRenderNodeType::WINDOW_KEYFRAME_NODE) {
         RSWindowKeyFrameNodeCommandHelper::Create(context, id, isTextureExportNode);
+    } else if (type == RSRenderNodeType::UNION_NODE) {
+        UnionNodeCommandHelper::Create(context, id, isTextureExportNode);
     } else {
         RootNodeCommandHelper::Create(context, id, isTextureExportNode);
     }
@@ -1148,10 +1156,19 @@ std::string RSProfiler::UnmarshalNode(RSContext& context, std::stringstream& dat
         return "UnmarshalNode: Cannot read isRepaintBoundary";
     }
 
+    bool isExcludedFromNodeGroup = false;
+    if ((fileVersion >= RSFILE_VERSION_EXCLUDED_FROM_NODE_GROUP) &&
+        !data.read(reinterpret_cast<char*>(&isExcludedFromNodeGroup), sizeof(isExcludedFromNodeGroup))) {
+        return "UnmarshalNode: Cannot read isExcludedFromNodeGroup";
+    }
+
     if (const auto node = context.GetMutableNodeMap().GetRenderNode(nodeId)) {
         node->GetMutableRenderProperties().SetPositionZ(positionZ);
         node->GetMutableRenderProperties().SetPivotZ(pivotZ);
         node->nodeGroupType_ = nodeGroupType;
+        if (isExcludedFromNodeGroup) {
+            node->ExcludedFromNodeGroup(true);
+        }
 #ifdef SUBTREE_PARALLEL_ENABLE
         node->MarkRepaintBoundary(repaintBoundary);
 #endif

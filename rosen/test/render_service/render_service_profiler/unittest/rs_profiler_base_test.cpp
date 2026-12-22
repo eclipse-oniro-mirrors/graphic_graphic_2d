@@ -605,7 +605,7 @@ HWTEST(RSProfilerMarshalTest, MarshalNode, TestSize.Level1 | Standard) {
         ++words;
     }
 
-    EXPECT_EQ(size, 45u);
+    EXPECT_EQ(size, 46u);
 
     EXPECT_EQ(words, 1u);
 }
@@ -629,7 +629,7 @@ HWTEST(RSProfilerMarshalTest, MarshalNodes, TestSize.Level1 | Standard) {
         ++words;
     }
 
-    EXPECT_EQ(size, 77u);
+    EXPECT_EQ(size, 78u);
 
     EXPECT_EQ(words, 1u);
 }
@@ -677,7 +677,7 @@ HWTEST(RSProfilerMarshalTest, MarshalSubTreeLo, TestSize.Level1 | Standard) {
         ++words;
     }
 
-    EXPECT_EQ(size, 57u);
+    EXPECT_EQ(size, 58u);
 
     EXPECT_EQ(words, 1u);
 }
