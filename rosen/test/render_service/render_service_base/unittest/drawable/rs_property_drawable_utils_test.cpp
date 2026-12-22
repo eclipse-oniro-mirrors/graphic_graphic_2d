@@ -15,8 +15,6 @@
 
 #include <gtest/gtest.h>
 
-#include <limits>
-
 #include "drawable/rs_blender_drawable_utils.h"
 #include "drawable/rs_property_drawable_utils.h"
 #include "drawable/rs_effect_drawable_utils.h"
@@ -562,54 +560,6 @@ HWTEST_F(RSPropertyDrawableUtilsTest, GetShadowRegionImageTest018, testing::ext:
     drPath.AddRect({ 0, 0, 5, 5 });
     auto resultTest3 = rsPropertyDrawableUtilsTest->GetShadowRegionImage(&paintFilterCanvas, drPath, matrix);
     EXPECT_NE(resultTest3, nullptr);
-}
-
-/**
- * @tc.name: GetShadowRegionImageHugeBoundsTest
- * @tc.desc: GetShadowRegionImage with path bounds beyond int32 range: bounds are clamped by
- *           ClampFloatToInt, the region stays inside device bounds and the snapshot succeeds
- * @tc.type: FUNC
- */
-HWTEST_F(RSPropertyDrawableUtilsTest, GetShadowRegionImageHugeBoundsTest, testing::ext::TestSize.Level1)
-{
-    auto utils = std::make_shared<RSPropertyDrawableUtils>();
-    ASSERT_NE(utils, nullptr);
-    Drawing::Canvas canvasTest;
-    RSPaintFilterCanvas paintFilterCanvas(&canvasTest);
-    auto surface = Drawing::Surface::MakeRasterN32Premul(SNAPSHOT_SURFACE_SIZE, SNAPSHOT_SURFACE_SIZE);
-    ASSERT_NE(surface, nullptr);
-    paintFilterCanvas.surface_ = surface.get();
-
-    Drawing::Path drPath;
-    // path bounds exceed both the int32 range and the 1e9 safe clamp
-    drPath.AddRect({ 0.0f, 0.0f, 1.0e10f, 1.0e10f });
-    Drawing::Matrix matrix;
-    auto result = utils->GetShadowRegionImage(&paintFilterCanvas, drPath, matrix);
-    EXPECT_NE(result, nullptr);
-}
-
-/**
- * @tc.name: GetShadowRegionImageNonFiniteMatrixTest
- * @tc.desc: GetShadowRegionImage with an infinite-scale matrix: mapped region coords are non-finite,
- *           ClampFloatToInt maps them to 0 and the degenerate region returns nullptr
- * @tc.type: FUNC
- */
-HWTEST_F(RSPropertyDrawableUtilsTest, GetShadowRegionImageNonFiniteMatrixTest, testing::ext::TestSize.Level1)
-{
-    auto utils = std::make_shared<RSPropertyDrawableUtils>();
-    ASSERT_NE(utils, nullptr);
-    Drawing::Canvas canvasTest;
-    RSPaintFilterCanvas paintFilterCanvas(&canvasTest);
-    auto surface = Drawing::Surface::MakeRasterN32Premul(SNAPSHOT_SURFACE_SIZE, SNAPSHOT_SURFACE_SIZE);
-    ASSERT_NE(surface, nullptr);
-    paintFilterCanvas.surface_ = surface.get();
-
-    Drawing::Path drPath;
-    drPath.AddRect({ 0.0f, 0.0f, 10.0f, 10.0f });
-    Drawing::Matrix matrix;
-    matrix.SetScale(std::numeric_limits<float>::infinity(), std::numeric_limits<float>::infinity());
-    auto result = utils->GetShadowRegionImage(&paintFilterCanvas, drPath, matrix);
-    EXPECT_EQ(result, nullptr);
 }
 
 /**

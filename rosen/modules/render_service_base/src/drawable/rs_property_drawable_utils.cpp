@@ -24,8 +24,6 @@
 #include "ge_shader_filter_params.h"
 #include "ge_visual_effect.h"
 #include "ge_visual_effect_container.h"
-#include <algorithm>
-#include <cmath>
 #include <limits>
 #include "modifier/rs_render_property.h"
 #include "platform/common/rs_log.h"
@@ -42,18 +40,6 @@ namespace Rosen {
 namespace {
 constexpr int TRACE_LEVEL_TWO = 2;
 constexpr int PARAM_DOUBLE = 2;
-
-// Truncating a float outside the int32 range (incl. NaN/inf) to int is UB; clamp into a range far
-// beyond any real device coordinate first. Callers clamp to device bounds afterwards, so 0 is a safe
-// neutral value for non-finite input, and the bound keeps right-left arithmetic overflow-free.
-inline int32_t ClampFloatToInt(float value)
-{
-    constexpr float safeCoordLimit = 1.0e9f;
-    if (!std::isfinite(value)) {
-        return 0;
-    }
-    return static_cast<int32_t>(std::clamp(value, -safeCoordLimit, safeCoordLimit));
-}
 } // namespace
 std::shared_ptr<Drawing::RuntimeEffect> RSPropertyDrawableUtils::binarizationShaderEffect_ = nullptr;
 std::shared_ptr<Drawing::RuntimeEffect> RSPropertyDrawableUtils::dynamicDimShaderEffect_ = nullptr;
@@ -131,9 +117,8 @@ std::shared_ptr<Drawing::Image> RSPropertyDrawableUtils::GetShadowRegionImage(Dr
         return nullptr;
     }
     Drawing::Rect clipBounds = drPath.GetBounds();
-    // Path bounds can hold huge or non-finite floats; convert via the int32-safe clamp
-    Drawing::RectI clipIBounds = { ClampFloatToInt(clipBounds.GetLeft()), ClampFloatToInt(clipBounds.GetTop()),
-        ClampFloatToInt(clipBounds.GetRight()), ClampFloatToInt(clipBounds.GetBottom()) };
+    Drawing::RectI clipIBounds = { static_cast<int>(clipBounds.GetLeft()), static_cast<int>(clipBounds.GetTop()),
+        static_cast<int>(clipBounds.GetRight()), static_cast<int>(clipBounds.GetBottom()) };
     Drawing::Surface* drSurface = canvas->GetSurface();
     if (drSurface == nullptr) {
         ROSEN_LOGE("RSPropertyDrawableUtils::GetShadowRegionImage drSurface is null");
@@ -144,10 +129,10 @@ std::shared_ptr<Drawing::Image> RSPropertyDrawableUtils::GetShadowRegionImage(Dr
     Drawing::Rect regionRect = {0, 0, clipIBounds.GetWidth(), clipIBounds.GetHeight()};
     Drawing::Rect regionRectDev;
     matrix.MapRect(regionRectDev, regionRect);
-    int32_t fLeft = std::clamp(ClampFloatToInt(regionRectDev.GetLeft()), 0, deviceWidth - 1);
-    int32_t fTop = std::clamp(ClampFloatToInt(regionRectDev.GetTop()), 0, deviceHeight - 1);
-    int32_t fRight = std::clamp(ClampFloatToInt(regionRectDev.GetRight()), 0, deviceWidth - 1);
-    int32_t fBottom = std::clamp(ClampFloatToInt(regionRectDev.GetBottom()), 0, deviceHeight - 1);
+    int32_t fLeft = std::clamp(int(regionRectDev.GetLeft()), 0, deviceWidth - 1);
+    int32_t fTop = std::clamp(int(regionRectDev.GetTop()), 0, deviceHeight - 1);
+    int32_t fRight = std::clamp(int(regionRectDev.GetRight()), 0, deviceWidth - 1);
+    int32_t fBottom = std::clamp(int(regionRectDev.GetBottom()), 0, deviceHeight - 1);
     if (fLeft == fRight || fTop == fBottom) {
         ROSEN_LOGE("RSPropertyDrawableUtils::GetShadowRegionImage Shadow Rect Invalid");
         return nullptr;

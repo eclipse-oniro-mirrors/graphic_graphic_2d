@@ -64,6 +64,20 @@ std::shared_ptr<Media::PixelMap> AniFilter::GetSrcPixelMap()
 
 DrawingError AniFilter::Render(bool forceCPU)
 {
+    // Snapshot the custom tag under its lock, then render without it (same pattern as the
+    // NAPI-side FilterNapi::Render(bool))
+    uint32_t tagId = 0;
+    std::string tagName;
+    {
+        std::lock_guard<std::mutex> lock(tagStatsMutex_);
+        tagId = customTagId_;
+        tagName = customTagName_;
+    }
+    return Render(forceCPU, tagId, tagName);
+}
+
+DrawingError AniFilter::Render(bool forceCPU, uint32_t tagId, const std::string& tagName)
+{
     EffectImageRender imageRender;
     // Snapshot under the lock, render without it: concurrent AddNextFilter is never blocked by the
     // render itself, and the in-flight render keeps the filter list as of its start (same pattern
@@ -73,9 +87,20 @@ DrawingError AniFilter::Render(bool forceCPU)
         std::lock_guard<std::mutex> lock(effectFilterMutex_);
         effectFilters = effectFilters_;
     }
-    std::string tagName = customTagName_.empty() ? GetDefaultTagName() : customTagName_;
-    return imageRender.Render(srcPixelMap_, effectFilters, forceCPU, dstPixelMap_,
-        customTagId_, tagName, &gpuMemoryStatistics_);
+    std::string effectiveTagName = tagName;
+    if (effectiveTagName.empty()) {
+        effectiveTagName = GetDefaultTagName();
+    }
+    // Statistics land in a local string and are published under tagStatsMutex_ afterwards, so a
+    // concurrent GetGpuMemoryStatistics never races the in-flight render writes
+    std::string gpuMemoryStatistics;
+    auto error = imageRender.Render(srcPixelMap_, effectFilters, forceCPU, dstPixelMap_,
+        tagId, effectiveTagName, &gpuMemoryStatistics);
+    {
+        std::lock_guard<std::mutex> lock(tagStatsMutex_);
+        gpuMemoryStatistics_ = std::move(gpuMemoryStatistics);
+    }
+    return error;
 }
 
 void AniFilter::AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType)
@@ -698,8 +723,11 @@ ani_object AniFilter::SetGpuResourceTag(ani_env* env, ani_object obj, ani_int ta
             }
         }
     }
-    aniFilter->customTagId_ = static_cast<uint32_t>(tagId);
-    aniFilter->customTagName_ = name.substr(0, MAX_CUSTOM_TAG_NAME_LEN);
+    {
+        std::lock_guard<std::mutex> lock(aniFilter->tagStatsMutex_);
+        aniFilter->customTagId_ = static_cast<uint32_t>(tagId);
+        aniFilter->customTagName_ = name.substr(0, MAX_CUSTOM_TAG_NAME_LEN);
+    }
     return obj;
 }
 
@@ -711,9 +739,14 @@ ani_string AniFilter::GetGpuMemoryStatistics(ani_env* env, ani_object obj)
         return ani_string{};
     }
 
+    // Snapshot the statistics under the lock so a concurrent Render publish is not raced
+    std::string statistics;
+    {
+        std::lock_guard<std::mutex> lock(aniFilter->tagStatsMutex_);
+        statistics = aniFilter->gpuMemoryStatistics_;
+    }
     ani_string result{};
-    if (env->String_NewUTF8(aniFilter->gpuMemoryStatistics_.c_str(),
-        aniFilter->gpuMemoryStatistics_.size(), &result) != ANI_OK) {
+    if (env->String_NewUTF8(statistics.c_str(), statistics.size(), &result) != ANI_OK) {
         EFFECT_LOG_E("GetGpuMemoryStatistics String_NewUTF8 failed");
         return ani_string{};
     }
@@ -730,8 +763,6 @@ ani_object AniFilter::CreateEffectFromPtr(ani_env* env, std::shared_ptr<Media::P
     aniFilter->srcPixelMap_ = pixelMap;
     static const char* className = ANI_CLASS_FILTER.c_str();
     const char* methodSig = "l:";
-    // On CreateAniObject failure the returned object is undefined: keep unique_ptr ownership
-    // in that path (freed automatically), release() only after a successful wrap to avoid leaks
     ani_object result = AniEffectKitUtils::CreateAniObject(
         env, className, methodSig, reinterpret_cast<ani_long>(aniFilter.get()));
     ani_boolean resultIsUndefined = ANI_TRUE;
