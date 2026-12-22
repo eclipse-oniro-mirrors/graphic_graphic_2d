@@ -1325,8 +1325,7 @@ bool EffectNapi::FillGlassMarbleContent(napi_env env, napi_value contentObj,
     napi_value maskValue = ParseJsValue(env, contentObj, "contentMask");
     if (maskValue != nullptr) {
         Mask* contentMask = nullptr;
-        napi_status maskStatus = napi_unwrap_s(env, maskValue, &MASK_NAPI_TYPE_TAG,
-            reinterpret_cast<void**>(&contentMask));
+        napi_status maskStatus = napi_unwrap(env, maskValue, reinterpret_cast<void**>(&contentMask));
         if (maskStatus == napi_ok && contentMask != nullptr) {
             para->SetContentMask(contentMask->GetMaskPara());
         }
