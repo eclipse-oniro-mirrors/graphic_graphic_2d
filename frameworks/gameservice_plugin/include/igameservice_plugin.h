@@ -77,6 +77,9 @@ public:
 
     virtual void InitVulkanReport() {}
     virtual void ReportVulkanRender() {}
+
+    virtual void InitMaleoonReport(int32_t mode) {}
+    virtual void ReportMaleoonRender() {}
 };
 void* IGameServicePlugin::loadFileHandle_ = nullptr;
 sptr<IGameServicePlugin> IGameServicePlugin::instance_ = nullptr;
