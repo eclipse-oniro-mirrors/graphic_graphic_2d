@@ -110,18 +110,19 @@ uint32_t RSColorPicker::GetHighestSaturationColor(Drawing::ColorQuad &color) con
 uint32_t RSColorPicker::GetAverageColor(Drawing::ColorQuad &color) const
 {
     uint32_t colorPicked = 0;
-    uint32_t redSum = 0;
-    uint32_t greenSum = 0;
-    uint32_t blueSum = 0;
-    int totalPixelNum = 0;
+    uint64_t redSum = 0;
+    uint64_t greenSum = 0;
+    uint64_t blueSum = 0;
+    uint64_t totalPixelNum = 0;
     if (featureColors_.empty()) {
         return RS_COLOR_PICKER_ERR_EFFECT_INVALID_VALUE;
     }
     for (size_t i = 0; i < featureColors_.size(); i++) {
-        totalPixelNum += featureColors_[i].second;
-        redSum += featureColors_[i].second * ((featureColors_[i].first >> ARGB_R_SHIFT) & ARGB_MASK);
-        greenSum += featureColors_[i].second * ((featureColors_[i].first >> ARGB_G_SHIFT) & ARGB_MASK);
-        blueSum += featureColors_[i].second * ((featureColors_[i].first >> ARGB_B_SHIFT) & ARGB_MASK);
+        const uint64_t count = featureColors_[i].second;
+        totalPixelNum += count;
+        redSum += count * ((featureColors_[i].first >> ARGB_R_SHIFT) & ARGB_MASK);
+        greenSum += count * ((featureColors_[i].first >> ARGB_G_SHIFT) & ARGB_MASK);
+        blueSum += count * ((featureColors_[i].first >> ARGB_B_SHIFT) & ARGB_MASK);
     }
     if (totalPixelNum == 0) {
         return RS_COLOR_PICKER_ERR_EFFECT_INVALID_VALUE;
