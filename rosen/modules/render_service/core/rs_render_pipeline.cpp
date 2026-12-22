@@ -26,6 +26,7 @@
 #include "engine/rs_base_render_engine.h"
 #include "engine/rs_uni_render_engine.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "feature/filter_cache_manager/rs_filter_cache_memory_controller.h"
 #include "feature/hwc/rs_uni_hwc_prevalidate_util.h"
 #include "feature/tunnel_layer/rs_tunnel_layer_state_handler.h"
 #ifdef RS_ENABLE_GPU
@@ -277,6 +278,7 @@ void RSRenderPipeline::FilterCCMInit()
 {
     RSFilterCacheManager::SetEffectMergeEnabledByCCM(FilterParam::IsEffectMergeEnable());
     RSFilterCacheManager::SetFilterCacheEnabledByCCM(FilterParam::IsFilterCacheEnable());
+    RSFilterCacheMemoryController::SetFilterCacheSizeThresholdByCCM(FilterParam::GetFilterCacheSizeThresold());
     RSProperties::SetBlurAdaptiveAdjustEnabledByCCM(FilterParam::IsBlurAdaptiveAdjust());
     GraphicsEffectEngine::GERender::SetMesablurAllEnabledByCCM(FilterParam::IsMesablurAllEnable());
     GEMESABlurShaderFilter::SetMesaModeByCCM(FilterParam::GetSimplifiedMesaMode());
