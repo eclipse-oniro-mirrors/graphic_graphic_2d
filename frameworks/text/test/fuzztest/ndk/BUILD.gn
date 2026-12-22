@@ -16,11 +16,14 @@ group("fuzztest") {
 
   deps = [
     "ndkaddtext_fuzzer:fuzztest",
+    "ndkfontcollection_fuzzer:fuzztest",
     "ndkfontdesc_fuzzer:fuzztest",
+    "ndkfontmgr_fuzzer:fuzztest",
     "ndkregisterfont_fuzzer:fuzztest",
     "ndkrun_fuzzer:fuzztest",
     "ndkstyleattrs_fuzzer:fuzztest",
     "ndktext_fuzzer:fuzztest",
     "ndktypography_fuzzer:fuzztest",
+    "ndktypographylayout_fuzzer:fuzztest",
   ]
 }
