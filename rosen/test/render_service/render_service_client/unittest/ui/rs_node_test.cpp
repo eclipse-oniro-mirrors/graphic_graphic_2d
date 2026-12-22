@@ -10201,6 +10201,39 @@ HWTEST_F(RSNodeTest, InactiveNodeModifierCacheAndFlush001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: LazyLoadNodeModifierSkipsInvalidDispatch001
+ * @tc.desc: A non-custom modifier added while LAZY_LOAD is cached without creating a render modifier or queueing
+ *           commands; RebuildTree activates the node and flushes the cached modifier.
+ * @tc.type: FUNC
+ * @tc.require: issue27333
+ */
+HWTEST_F(RSNodeTest, LazyLoadNodeModifierSkipsInvalidDispatch001, TestSize.Level1)
+{
+    auto rsUIContext = CreateTestRSUIContext();
+    auto node = CreateTestCanvasNode(rsUIContext);
+    ASSERT_NE(node, nullptr);
+    ASSERT_NE(node->GetRSTransaction(), nullptr);
+    node->nodeState_ = RSNodeState::LAZY_LOAD;
+    node->hasCreateRenderNodeInRS_ = false;
+    node->hasCreateRenderNodeInRT_ = false;
+    ASSERT_EQ(node->GetNodeState(), RSNodeState::LAZY_LOAD);
+    auto countBefore = GetImplicitRemoteCommandCount(node);
+
+    // Cached while LAZY_LOAD: AddModifierInner returns before creating render modifiers or commands.
+    auto imageModifier = std::make_shared<ModifierNG::RSBackgroundImageModifier>();
+    node->AddModifier(imageModifier);
+    EXPECT_EQ(node->GetNodeState(), RSNodeState::LAZY_LOAD);
+    EXPECT_EQ(node->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), imageModifier);
+    EXPECT_EQ(GetImplicitRemoteCommandCount(node), countBefore);
+
+    // RebuildTree activates the node and replays the cached modifier.
+    node->RebuildTree();
+    EXPECT_EQ(node->GetNodeState(), RSNodeState::ACTIVE);
+    EXPECT_GT(GetImplicitRemoteCommandCount(node), countBefore);
+    EXPECT_EQ(node->GetModifierByType(ModifierNG::RSModifierType::BACKGROUND_IMAGE), imageModifier);
+}
+
+/**
  * @tc.name: PropertyUpdateOnInactiveNode001
  * @tc.desc: Property updates are dropped while the node is INACTIVE; once RebuildTree activates it, the next update
  *           reaches the transaction.

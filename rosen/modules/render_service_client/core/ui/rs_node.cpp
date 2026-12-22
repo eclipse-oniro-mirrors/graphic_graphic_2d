@@ -5026,7 +5026,7 @@ void RSNode::AddModifierInner(const std::shared_ptr<ModifierNG::RSModifier> modi
             RebuildTree();
         }
         modifiersNG_.emplace(modifier->GetId(), modifier);
-        if (GetNodeState() == RSNodeState::INACTIVE) {
+        if (GetNodeState() != RSNodeState::ACTIVE) {
             return;
         }
     }
