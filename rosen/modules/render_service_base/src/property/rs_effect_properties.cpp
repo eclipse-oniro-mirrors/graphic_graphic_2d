@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "common/rs_optional_trace.h"
 #include "draw/color.h"
@@ -1100,6 +1101,18 @@ RectI RSEffectProperties::GetPixelStretchDirtyRect(
     auto scaledBounds = RectF(dirtyRect.left_ - pixelStretch.x_, dirtyRect.top_ - pixelStretch.y_,
         dirtyRect.width_ + pixelStretch.x_ + pixelStretch.z_,
         dirtyRect.height_ + pixelStretch.y_ + pixelStretch.w_);
+    constexpr double SAFE_INT_MIN = std::numeric_limits<int>::min();
+    constexpr double SAFE_INT_MAX = std::numeric_limits<int>::max();
+    if (!std::isfinite(scaledBounds.left_) || !std::isfinite(scaledBounds.top_) ||
+        !std::isfinite(scaledBounds.width_) || !std::isfinite(scaledBounds.height_)) {
+        return dirtyRect;
+    }
+    if (scaledBounds.left_ < SAFE_INT_MIN || scaledBounds.left_ > SAFE_INT_MAX ||
+        scaledBounds.top_ < SAFE_INT_MIN || scaledBounds.top_ > SAFE_INT_MAX ||
+        scaledBounds.width_ < SAFE_INT_MIN || scaledBounds.width_ > SAFE_INT_MAX - 1 ||
+        scaledBounds.height_ < SAFE_INT_MIN || scaledBounds.height_ > SAFE_INT_MAX - 1) {
+        return dirtyRect;
+    }
     auto scaledIBounds = RectI(std::floor(scaledBounds.left_), std::floor(scaledBounds.top_),
         std::ceil(scaledBounds.width_) + 1, std::ceil(scaledBounds.height_) + 1);
     return dirtyRect.JoinRect(scaledIBounds);
