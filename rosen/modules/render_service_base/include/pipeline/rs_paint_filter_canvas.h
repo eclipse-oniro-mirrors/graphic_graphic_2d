@@ -248,6 +248,8 @@ public:
     void SaveLayer(const Drawing::SaveLayerOps& saveLayerOps) override;
     void SetBlendMode(std::optional<int> blendMode);
     void SetBlender(std::shared_ptr<Drawing::Blender>);
+    bool HasBlender() const;
+    bool HasValidPen() const;
     bool HasOffscreenLayer() const;
 
     // round corner related

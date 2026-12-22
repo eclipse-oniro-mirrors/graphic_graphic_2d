@@ -20,6 +20,7 @@
 #include "surface_buffer_impl.h"
 
 #include "drawable/rs_property_drawable_background.h"
+#include "recording/recording_canvas.h"
 #include "effect/rs_render_filter_base.h"
 #include "effect/rs_render_shader_base.h"
 #include "effect/rs_render_shape_base.h"
@@ -151,6 +152,142 @@ HWTEST_F(RSRSBinarizationDrawableTest, RSShadowDrawable003, TestSize.Level1)
 
     shadowDrawable->OnDraw(&canvas, nullptr);
     ASSERT_TRUE(true);
+}
+
+namespace {
+class TrackingShadowCanvas : public Drawing::Canvas {
+public:
+    void DrawPath(const Drawing::Path& path) override
+    {
+        ++drawPathCount_;
+        Drawing::Canvas::DrawPath(path);
+    }
+
+    void DrawPathWithStencil(const Drawing::Path& path, uint32_t stencilVal) override
+    {
+        ++drawPathWithStencilCount_;
+        lastStencilVal_ = stencilVal;
+        Drawing::Canvas::DrawPathWithStencil(path, stencilVal);
+    }
+
+    void DrawShadowStyle(const Drawing::Path& path, const Drawing::Point3& planeParams,
+        const Drawing::Point3& devLightPos, Drawing::scalar lightRadius, Drawing::Color ambientColor,
+        Drawing::Color spotColor, Drawing::ShadowFlags flag, bool isLimitElevation) override
+    {
+        ++drawShadowStyleCount_;
+        lastAmbientAlpha_ = ambientColor.GetAlpha();
+        Drawing::Canvas::DrawShadowStyle(
+            path, planeParams, devLightPos, lightRadius, ambientColor, spotColor, flag, isLimitElevation);
+    }
+
+    size_t drawPathCount_ = 0;
+    size_t drawPathWithStencilCount_ = 0;
+    uint32_t lastStencilVal_ = 0;
+    size_t drawShadowStyleCount_ = 0;
+    uint32_t lastAmbientAlpha_ = 0;
+};
+
+std::shared_ptr<DrawableV2::RSShadowDrawable> CreateRadiusShadowDrawable()
+{
+    auto drawable = std::make_shared<DrawableV2::RSShadowDrawable>();
+    drawable->path_.AddRect(Drawing::Rect(10.f, 10.f, 60.f, 60.f));
+    drawable->colorStrategy_ = SHADOW_COLOR_STRATEGY::COLOR_STRATEGY_NONE;
+    drawable->elevation_ = 0.f;
+    drawable->radius_ = 10.f;
+    drawable->color_ = Color(0, 0, 0, 0);
+    return drawable;
+}
+
+std::unique_ptr<TrackingShadowCanvas> RunTrackedShadowDraw(
+    const std::shared_ptr<DrawableV2::RSShadowDrawable>& drawable, const Drawing::Rect& rect,
+    const std::function<void(RSPaintFilterCanvas&)>& setup = nullptr)
+{
+    auto tracker = std::make_unique<TrackingShadowCanvas>();
+    RSPaintFilterCanvas filterCanvas(tracker.get());
+    filterCanvas.SetCacheType(Drawing::CacheType::UNDEFINED);
+    if (setup) {
+        setup(filterCanvas);
+    }
+    drawable->OnDraw(&filterCanvas, &rect);
+    return tracker;
+}
+} // namespace
+
+/**
+ * @tc.name: RSShadowDrawable004
+ * @tc.desc: Verify transparent radius shadow skips plain no-op draws while keeping foreground/blender/stencil paths
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRSBinarizationDrawableTest, RSShadowDrawable004, TestSize.Level1)
+{
+    auto drawable = CreateRadiusShadowDrawable();
+    Drawing::Rect rect(0.f, 0.f, 100.f, 100.f);
+
+    // 1. Plain transparent pure-radius shadow emits zero ops on RecordingCanvas and zero draw calls on tracker
+    Drawing::RecordingCanvas recordingCanvas(100, 100, false);
+    RSPaintFilterCanvas filterCanvas(&recordingCanvas);
+    filterCanvas.SetCacheType(Drawing::CacheType::UNDEFINED);
+    drawable->OnDraw(&filterCanvas, &rect);
+    auto cmdList = recordingCanvas.GetDrawCmdList();
+    ASSERT_NE(cmdList, nullptr);
+    EXPECT_EQ(cmdList->GetOpItemSize(), 0u);
+
+    auto plainTracker = RunTrackedShadowDraw(drawable, rect);
+    EXPECT_EQ(plainTracker->drawPathCount_, 0u);
+    EXPECT_EQ(plainTracker->drawPathWithStencilCount_, 0u);
+    EXPECT_EQ(plainTracker->drawShadowStyleCount_, 0u);
+
+    // 2. COLOR_FOREGROUND sentinel (0x00000001) invokes DrawPath
+    drawable->color_ = Color(0, 0, 1, 0);
+    auto fgTracker = RunTrackedShadowDraw(
+        drawable, rect, [](RSPaintFilterCanvas& c) { c.SetEnvForegroundColor(Color(0, 0, 0, 255)); });
+    EXPECT_EQ(fgTracker->drawPathCount_, 1u);
+
+    // 3. Inherited FAST blender (e.g. SRC) with transparent color invokes DrawPath
+    drawable->color_ = Color(0, 0, 0, 0);
+    auto blenderTracker = RunTrackedShadowDraw(drawable, rect, [](RSPaintFilterCanvas& c) {
+        c.SetBlender(Drawing::Blender::CreateWithBlendMode(Drawing::BlendMode::SRC));
+    });
+    EXPECT_EQ(blenderTracker->drawPathCount_, 1u);
+
+    // 4. Active stencil path with transparent color invokes DrawPathWithStencil(..., 1)
+    auto stencilTracker = RunTrackedShadowDraw(drawable, rect, [](RSPaintFilterCanvas& c) {
+        c.SetMaxStencilVal(8);
+        c.SetStencilVal(2);
+    });
+    EXPECT_EQ(stencilTracker->drawPathWithStencilCount_, 1u);
+    EXPECT_EQ(stencilTracker->lastStencilVal_, 1u);
+}
+
+/**
+ * @tc.name: RSShadowDrawable005
+ * @tc.desc: Verify attached pen, opaque pure-radius shadow, and elevation ambient shadow still draw normally
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRSBinarizationDrawableTest, RSShadowDrawable005, TestSize.Level1)
+{
+    auto drawable = CreateRadiusShadowDrawable();
+    Drawing::Rect rect(0.f, 0.f, 100.f, 100.f);
+
+    // 1. Underlying attached opaque Pen with transparent brush color still invokes DrawPath
+    auto penTracker = RunTrackedShadowDraw(drawable, rect, [](RSPaintFilterCanvas& c) {
+        Drawing::Pen pen;
+        pen.SetColor(Drawing::Color::COLOR_BLACK);
+        c.AttachPen(pen);
+    });
+    EXPECT_EQ(penTracker->drawPathCount_, 1u);
+
+    // 2. Opaque pure-radius shadow invokes DrawPath
+    drawable->color_ = Color(0, 0, 0, 255);
+    auto opaqueTracker = RunTrackedShadowDraw(drawable, rect);
+    EXPECT_EQ(opaqueTracker->drawPathCount_, 1u);
+
+    // 3. Elevation shadow with transparent spot color still invokes DrawShadowStyle with non-zero ambient
+    drawable->elevation_ = 5.f;
+    drawable->color_ = Color(0, 0, 0, 0);
+    auto elevTracker = RunTrackedShadowDraw(drawable, rect);
+    EXPECT_EQ(elevTracker->drawShadowStyleCount_, 1u);
+    EXPECT_GT(elevTracker->lastAmbientAlpha_, 0u);
 }
 
 /**
