@@ -413,11 +413,18 @@ RectF RSUnionRenderNode::CalcBoundingBox() const
 {
     // need to change it to enum
     static const int gravityPullUnionMode = 1;
-    auto extendZone = std::min(std::abs(gravityHotZone_), std::abs(gravityStrength_));
-    auto realBoundingBox = boundingBox_.MakeOutset(extendZone);
+    constexpr float MAX_EXTEND_ZONE = 10000.f;
+    auto sanitize = [](float v) {
+        return std::isfinite(v) ? std::clamp(std::abs(v), 0.f, MAX_EXTEND_ZONE) : 0.f;
+    };
+    float extendZone = std::min(sanitize(gravityHotZone_), sanitize(gravityStrength_));
+    RectF realBoundingBox(static_cast<float>(boundingBox_.GetLeft()),
+        static_cast<float>(boundingBox_.GetTop()),
+        static_cast<float>(boundingBox_.GetWidth()),
+        static_cast<float>(boundingBox_.GetHeight()));
+    realBoundingBox = boundingBox_.MakeOutset(Vector4f(extendZone, extendZone, extendZone, extendZone));
     return GetRenderProperties().GetSDFUnionMode() == gravityPullUnionMode
-        ? RectF(realBoundingBox.GetLeft(), realBoundingBox.GetTop(),
-                realBoundingBox.GetWidth(), realBoundingBox.GetHeight())
+        ? realBoundingBox
         : GetRenderProperties().GetBoundsRect();
 }
 } // namespace Rosen

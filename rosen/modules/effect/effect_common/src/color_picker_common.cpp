@@ -15,6 +15,8 @@
 
 #include "color_picker_common.h"
 
+#include <cmath>
+
 #include "effect_errors.h"
 #include "effect_utils.h"
 namespace OHOS {
@@ -179,6 +181,11 @@ std::vector<ColorManager::Color> ColorPickerCommon::GetTopProportionColors(doubl
     if (thisColorPicker == nullptr || thisColorPicker->sColorPicker_ == nullptr) {
         EFFECT_LOG_E("[ColorPickerCommon]GetTopProportionColors, empty ColorPicker");
         errorCode = ERROR;
+        return colors;
+    }
+    if (std::isnan(colorCount)) {
+        EFFECT_LOG_E("[ColorPickerCommon]GetTopProportionColors, invalid colorCount");
+        errorCode = ERR_EFFECT_INVALID_VALUE;
         return colors;
     }
     colorsNum = static_cast<unsigned int>(std::clamp(colorCount, 0.0, PROPORTION_COLORS_NUM_LIMIT));

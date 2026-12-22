@@ -1038,4 +1038,33 @@ HWTEST_F(RSDrawableTest, FuzeDrawableSlotsTargetFilterGuards, TestSize.Level1)
     properties.SetCoverageNGFilter(nullptr);
     EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
 }
+
+/**
+ * @tc.name: FuzeDrawableSlotsSkipsEffectRenderNode
+ * @tc.desc: FuzeDrawableSlots returns false when node is RSEffectRenderNode
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSDrawableTest, FuzeDrawableSlotsSkipsEffectRenderNode, TestSize.Level1)
+{
+    RSEffectRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(-5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+
+    auto bgDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    auto coverageDrawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    ASSERT_TRUE(coverageDrawable->OnUpdate(node));
+
+    RSDrawable::Vec drawableVec;
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] = bgDrawable;
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = coverageDrawable;
+
+    EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+}
 } // namespace OHOS::Rosen

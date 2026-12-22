@@ -434,7 +434,9 @@ bool KawaseBlurFilter::ApplyBlur(Drawing::Canvas& canvas, const std::shared_ptr<
 
 void KawaseBlurFilter::ComputeRadiusAndScale(int radius)
 {
-    blurRadius_ = radius * 4; // 4 : scale between gauss radius and kawase
+    constexpr int radiusScale = 4; // 4 : scale between gauss radius and kawase
+    constexpr int maxValidRadius = std::numeric_limits<int>::max() / radiusScale;
+    blurRadius_ = static_cast<float>(std::clamp(radius, 0, maxValidRadius)) * radiusScale;
     AdjustRadiusAndScale();
 }
 

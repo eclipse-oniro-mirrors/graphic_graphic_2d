@@ -17,6 +17,9 @@
 #include "skia_image.h"
 #include "skia_image_info.h"
 
+#include <cmath>
+#include <limits>
+
 #include "draw/color.h"
 #include "draw/surface.h"
 #include "image/image_info.h"
@@ -808,6 +811,29 @@ HWTEST_F(RSForegroundEffectFilterTest, MakeImageWithNullCanvas, TestSize.Level1)
     Drawing::Matrix matrix;
 
     EXPECT_EQ(filter->MakeImage(surface, &matrix, blurBuilder), nullptr);
+}
+
+/**
+ * @tc.name: ConstructorWithNaNRadiusTest
+ * @tc.desc: Verify constructor handles NaN blurRadius gracefully
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSForegroundEffectFilterTest, ConstructorWithNaNRadiusTest, TestSize.Level1)
+{
+    auto filter = std::make_shared<RSForegroundEffectFilter>(std::nanf(""));
+    EXPECT_EQ(filter->GetRadius(), 0.0f);
+}
+
+/**
+ * @tc.name: ConstructorWithInfRadiusTest
+ * @tc.desc: Verify constructor handles infinite blurRadius gracefully
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSForegroundEffectFilterTest, ConstructorWithInfRadiusTest, TestSize.Level1)
+{
+    auto filter = std::make_shared<RSForegroundEffectFilter>(std::numeric_limits<float>::infinity());
+    EXPECT_LE(filter->GetRadius(), RSForegroundEffectFilter::BLUR_RADIUS_LIMIT);
+    EXPECT_TRUE(std::isfinite(filter->GetRadius()));
 }
 } // namespace Rosen
 } // namespace OHOS

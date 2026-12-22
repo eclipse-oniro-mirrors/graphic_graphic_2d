@@ -3882,4 +3882,19 @@ HWTEST_F(RSCanvasNodeTest, CreateRenderNode004, TestSize.Level1)
     ASSERT_NE(canvasNode, nullptr);
     EXPECT_NO_FATAL_FAILURE(canvasNode->CreateRenderNode());
 }
+
+/**
+ * @tc.name: DestroyWhileRecording001
+ * @tc.desc: Destroying a node while recording does not leak recordingCanvas_
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasNodeTest, DestroyWhileRecording001, TestSize.Level1)
+{
+    auto canvasNode = RSCanvasNode::Create();
+    ASSERT_NE(canvasNode, nullptr);
+    canvasNode->BeginRecording(500, 400);
+    EXPECT_TRUE(canvasNode->IsRecording());
+    // Destroy without FinishRecording; destructor should delete recordingCanvas_
+    EXPECT_NO_FATAL_FAILURE(canvasNode.reset());
+}
 } // namespace OHOS::Rosen

@@ -2208,6 +2208,88 @@ HWTEST_F(ColorPickerUnittest, GetNFeatureColors, TestSize.Level1)
 }
 
 /**
+ * @tc.name: GetNFeatureColorsInvalidColorNum
+ * @tc.desc: Test GetNFeatureColors with non-positive colorNum returns early
+ * @tc.type: FUNC
+ */
+HWTEST_F(ColorPickerUnittest, GetNFeatureColorsInvalidColorNum, TestSize.Level1)
+{
+    InitializationOptions options;
+    options.size.width = 2;
+    options.size.height = 3;
+    options.srcPixelFormat = PixelFormat::RGBA_8888;
+    options.pixelFormat = PixelFormat::RGBA_1010102;
+    int32_t width = options.size.width;
+
+    uint32_t colorlength = 24;
+    uint8_t buffer[24] = { 0 };
+    for (uint32_t i = 0; i < colorlength; i += 4) {
+        buffer[i] = 0xff;
+        buffer[i + 1] = 0xff;
+        buffer[i + 2] = 0xff;
+        buffer[i + 3] = 0xff;
+    }
+    uint32_t *color = reinterpret_cast<uint32_t *>(buffer);
+    std::shared_ptr<PixelMap> pixmap = PixelMap::Create(color, colorlength, 0, width, options);
+    ASSERT_NE(pixmap, nullptr);
+
+    uint32_t errorCode = SUCCESS;
+    std::shared_ptr<ColorPicker> pColorPicker = ColorPicker::CreateColorPicker(std::move(pixmap), errorCode);
+    EXPECT_EQ(errorCode, SUCCESS);
+    ASSERT_NE(pColorPicker, nullptr);
+
+    pColorPicker->format_ = Media::PixelFormat::RGBA_1010102;
+    pColorPicker->GetNFeatureColors(0);
+    EXPECT_EQ(pColorPicker->distinctColorCount_, 0);
+    EXPECT_EQ(pColorPicker->featureColors_.size(), 0);
+
+    pColorPicker->GetNFeatureColors(-1);
+    EXPECT_EQ(pColorPicker->distinctColorCount_, 0);
+    EXPECT_EQ(pColorPicker->featureColors_.size(), 0);
+}
+
+/**
+ * @tc.name: GetNFeatureColorsRepeatedCallResetsState
+ * @tc.desc: Test GetNFeatureColors resets histogram state on repeated calls
+ * @tc.type: FUNC
+ */
+HWTEST_F(ColorPickerUnittest, GetNFeatureColorsRepeatedCallResetsState, TestSize.Level1)
+{
+    InitializationOptions options;
+    options.size.width = 2;
+    options.size.height = 3;
+    options.srcPixelFormat = PixelFormat::RGBA_8888;
+    options.pixelFormat = PixelFormat::RGBA_1010102;
+    int32_t width = options.size.width;
+
+    uint32_t colorlength = 24;
+    uint8_t buffer[24] = { 0 };
+    for (uint32_t i = 0; i < colorlength; i += 4) {
+        buffer[i] = 0xff;
+        buffer[i + 1] = 0xff;
+        buffer[i + 2] = 0xff;
+        buffer[i + 3] = 0xff;
+    }
+    uint32_t *color = reinterpret_cast<uint32_t *>(buffer);
+    std::shared_ptr<PixelMap> pixmap = PixelMap::Create(color, colorlength, 0, width, options);
+    ASSERT_NE(pixmap, nullptr);
+
+    uint32_t errorCode = SUCCESS;
+    std::shared_ptr<ColorPicker> pColorPicker = ColorPicker::CreateColorPicker(std::move(pixmap), errorCode);
+    EXPECT_EQ(errorCode, SUCCESS);
+    ASSERT_NE(pColorPicker, nullptr);
+
+    pColorPicker->format_ = Media::PixelFormat::RGBA_1010102;
+    pColorPicker->GetNFeatureColors(10);
+    EXPECT_EQ(pColorPicker->distinctColorCount_, 1);
+    EXPECT_EQ(pColorPicker->featureColors_.size(), 1);
+
+    pColorPicker->GetNFeatureColors(10);
+    EXPECT_EQ(pColorPicker->distinctColorCount_, 1);
+    EXPECT_EQ(pColorPicker->featureColors_.size(), 1);
+}
+
+/**
  * @tc.name: ColorExtract CreateColorExtract01
  * @tc.desc: Test ColorExtract CreateColorExtract01
  * @tc.type: FUNC

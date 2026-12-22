@@ -15,6 +15,8 @@
 
 #include "gtest/gtest.h"
 
+#include <cmath>
+#include <limits>
 #include <thread>
 
 #include "render/rs_kawase_blur.h"
@@ -273,6 +275,32 @@ HWTEST_F(KawaseBlurFilterTest, ExecutePingPongBlurTest, TestSize.Level1)
     kawaseBlurFilter->SetupSimpleFilter();
     kawaseBlurFilter->ExecutePingPongBlur(canvas, input, inParam, blur);
     EXPECT_EQ(kawaseBlurFilter->blurEffectAF_, nullptr);
+}
+
+/**
+ * @tc.name: ComputeRadiusAndScaleNegativeTest
+ * @tc.desc: Verify ComputeRadiusAndScale clamps negative radius to 0
+ * @tc.type: FUNC
+ */
+HWTEST_F(KawaseBlurFilterTest, ComputeRadiusAndScaleNegativeTest, TestSize.Level1)
+{
+    auto kawaseBlurFilter = std::make_shared<KawaseBlurFilter>();
+    kawaseBlurFilter->ComputeRadiusAndScale(-100);
+    EXPECT_EQ(kawaseBlurFilter->blurRadius_, 0.0f);
+}
+
+/**
+ * @tc.name: ComputeRadiusAndScaleOverflowTest
+ * @tc.desc: Verify ComputeRadiusAndScale prevents integer overflow with extreme radius
+ * @tc.type: FUNC
+ */
+HWTEST_F(KawaseBlurFilterTest, ComputeRadiusAndScaleOverflowTest, TestSize.Level1)
+{
+    auto kawaseBlurFilter = std::make_shared<KawaseBlurFilter>();
+    constexpr int extremeRadius = std::numeric_limits<int>::max();
+    kawaseBlurFilter->ComputeRadiusAndScale(extremeRadius);
+    EXPECT_GT(kawaseBlurFilter->blurRadius_, 0.0f);
+    EXPECT_TRUE(std::isfinite(kawaseBlurFilter->blurRadius_));
 }
 
 } // namespace Rosen

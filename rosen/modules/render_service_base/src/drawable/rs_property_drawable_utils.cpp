@@ -256,12 +256,12 @@ std::shared_ptr<Drawing::Image> RSPropertyDrawableUtils::GpuScaleImage(
         return nullptr;
     }
 
-    static auto effectBuilder =
-        std::make_shared<Drawing::RuntimeShaderBuilder>(Drawing::RuntimeEffect::CreateForShader(PASS_THROUGH_PROG));
-    if (!effectBuilder) {
+    static auto runtimeEffect = Drawing::RuntimeEffect::CreateForShader(PASS_THROUGH_PROG);
+    if (!runtimeEffect) {
         ROSEN_LOGE("RSPropertyDrawableUtils::GpuScaleImage effect is null");
         return nullptr;
     }
+    auto effectBuilder = std::make_shared<Drawing::RuntimeShaderBuilder>(runtimeEffect);
 
     // Safe to calculate area without overflow after dimension check
     int targetSize = (image->GetWidth() * image->GetHeight() < SMALL_IMAGE_AREA_THRESHOLD) ? SMALL_SCALED_IMAGE_SIZE

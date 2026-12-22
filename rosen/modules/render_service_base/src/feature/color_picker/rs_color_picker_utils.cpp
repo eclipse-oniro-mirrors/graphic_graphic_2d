@@ -117,6 +117,12 @@ RectI GetColorPickerRect(const RSRenderNode& filterNode)
         RS_LOGE("GetColorPickerRect: moving custom rect would overflow int32_t");
         return colorPickerRect;
     }
+    int32_t movedLeft = left + nodeAbsRect.left_;
+    int32_t movedTop = top + nodeAbsRect.top_;
+    if (!IsInt32AdditionValid(movedLeft, width) || !IsInt32AdditionValid(movedTop, height)) {
+        RS_LOGE("GetColorPickerRect: custom rect boundary would overflow int32_t");
+        return colorPickerRect;
+    }
     colorPickerRect.SetAll(left, top, width, height);
     colorPickerRect.Move(nodeAbsRect.left_, nodeAbsRect.top_);
     return colorPickerRect;

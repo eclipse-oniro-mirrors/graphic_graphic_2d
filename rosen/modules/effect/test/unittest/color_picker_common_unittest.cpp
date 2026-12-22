@@ -15,6 +15,8 @@
 
 #include "color_picker_common_unittest.h"
 
+#include <cmath>
+
 #include "color.h"
 #include "color_picker.h"
 #include "effect_errors.h"
@@ -647,6 +649,37 @@ HWTEST_F(ColorPickerCommonUnittest, GetTopProportionColorsNullColorPicker, TestS
     std::vector<ColorManager::Color> colors =
         pColorPicker->GetTopProportionColors(10, errorCode);
     EXPECT_EQ(errorCode, ERROR);
+    EXPECT_EQ(colors.size(), 0);
+}
+
+/**
+ * @tc.name: GetTopProportionColorsNaN
+ * @tc.desc: GetTopProportionColors returns error when colorCount is NaN
+ * @tc.type: FUNC
+ */
+HWTEST_F(ColorPickerCommonUnittest, GetTopProportionColorsNaN, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "ColorPickerCommonUnittest GetTopProportionColorsNaN start";
+    size_t bufferSize = 0;
+    uint8_t* buffer = GetJpgBuffer(bufferSize);
+    ASSERT_NE(buffer, nullptr);
+
+    Media::InitializationOptions opts;
+    opts.size.width = 200;
+    opts.size.height = 150;
+    opts.editable = true;
+    std::shared_ptr<Media::PixelMap> pixmap = CreatePixelMap(buffer, bufferSize, opts);
+    ASSERT_NE(pixmap, nullptr);
+
+    uint32_t errorCode = SUCCESS;
+    std::shared_ptr<ColorPickerCommon> pColorPicker =
+        ColorPickerCommon::CreateColorPicker(pixmap, errorCode);
+    ASSERT_EQ(errorCode, SUCCESS);
+    ASSERT_NE(pColorPicker, nullptr);
+
+    std::vector<ColorManager::Color> colors =
+        pColorPicker->GetTopProportionColors(std::nan(""), errorCode);
+    EXPECT_EQ(errorCode, ERR_EFFECT_INVALID_VALUE);
     EXPECT_EQ(colors.size(), 0);
 }
 } // namespace Rosen

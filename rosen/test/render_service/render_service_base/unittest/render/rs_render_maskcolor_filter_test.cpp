@@ -215,5 +215,31 @@ HWTEST_F(RSMaskColorShaderFilterTest, RSMaskColorShaderFilterNeedForceSubmitTest
     EXPECT_FALSE(filter->NeedForceSubmit());
 }
 
+/**
+ * @tc.name: RSMaskColorShaderFilterGetPostProcessAlphaBoundaryTest001
+ * @tc.desc: GetPostProcessAlpha clamps to [0, 1] at alpha boundary 0
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMaskColorShaderFilterTest, RSMaskColorShaderFilterGetPostProcessAlphaBoundaryTest001, TestSize.Level1)
+{
+    RSColor maskColor(0x12, 0x34, 0x56, 0x00);
+    auto filter = std::make_shared<RSMaskColorShaderFilter>(PRE_DEFINED, maskColor);
+    ASSERT_NE(filter, nullptr);
+    EXPECT_FLOAT_EQ(filter->GetPostProcessAlpha(), 0.0f);
+}
+
+/**
+ * @tc.name: RSMaskColorShaderFilterGetPostProcessAlphaBoundaryTest002
+ * @tc.desc: GetPostProcessAlpha clamps to [0, 1] at alpha boundary 255
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMaskColorShaderFilterTest, RSMaskColorShaderFilterGetPostProcessAlphaBoundaryTest002, TestSize.Level1)
+{
+    RSColor maskColor(0x12, 0x34, 0x56, 0xFF);
+    auto filter = std::make_shared<RSMaskColorShaderFilter>(PRE_DEFINED, maskColor);
+    ASSERT_NE(filter, nullptr);
+    EXPECT_FLOAT_EQ(filter->GetPostProcessAlpha(), 1.0f);
+}
+
 } // namespace Rosen
 } // namespace OHOS

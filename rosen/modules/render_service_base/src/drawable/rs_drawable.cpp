@@ -563,7 +563,7 @@ bool RSDrawable::CanFusePixelStretch(const Vec &drawableVec)
 bool RSDrawable::FuzeDrawableSlots(const RSRenderNode& node, Vec& drawableVec)
 {
     // fuze the pixel stretch with MESA blur
-    if (!RSSystemProperties::GetMESABlurFuzedEnabled() ||
+    if (!RSSystemProperties::GetMESABlurFuzedEnabled() || node.IsInstanceOf<RSEffectRenderNode>() ||
         !findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)) ||
         !findMapValueRef(drawableVec, static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER))) {
         return false;
