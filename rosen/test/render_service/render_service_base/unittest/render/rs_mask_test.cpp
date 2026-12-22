@@ -406,6 +406,40 @@ HWTEST_F(RSMaskTest, MarshlingandUnMarshling001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: UnmarshallingInvalidTypeTest001
+ * @tc.desc: Unmarshalling rejects a type beyond MaskType::PIXEL_MAP and returns nullptr
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSMaskTest, UnmarshallingInvalidTypeTest001, TestSize.Level1)
+{
+    Parcel parcel;
+    const int32_t invalidType = static_cast<int32_t>(MaskType::PIXEL_MAP) + 1;
+    ASSERT_TRUE(parcel.WriteInt32(invalidType));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    EXPECT_EQ(RSMask::Unmarshalling(parcel), nullptr);
+}
+
+/**
+ * @tc.name: UnmarshallingInvalidTypeTest002
+ * @tc.desc: Unmarshalling rejects a negative type below MaskType::NONE and returns nullptr
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSMaskTest, UnmarshallingInvalidTypeTest002, TestSize.Level1)
+{
+    Parcel parcel;
+    const int32_t invalidType = static_cast<int32_t>(MaskType::NONE) - 1;
+    ASSERT_TRUE(parcel.WriteInt32(invalidType));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    EXPECT_EQ(RSMask::Unmarshalling(parcel), nullptr);
+}
+
+/**
  * @tc.name: CreatePixelMapMask
  * @tc.desc:
  * @tc.type:FUNC`
