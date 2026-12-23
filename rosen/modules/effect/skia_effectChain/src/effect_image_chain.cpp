@@ -1299,7 +1299,7 @@ DrawingError EffectImageChain::ApplyScale(
     if (isInvalid || ROSEN_LE(scaleX, 0.0f) || ROSEN_LE(scaleY, 0.0f)) {
         return DrawingError::ERR_ILLEGAL_INPUT;
     }
-    if (ROSEN_EQ(scaleX, 1.0f) && ROSEN_EQ(scaleY, 1.0f)) {
+    if (ROSEN_EQ(scaleX, 1.0f) || ROSEN_EQ(scaleY, 1.0f)) {
         return DrawingError::ERR_OK;
     }
     std::lock_guard<std::mutex> lock(apiMutex_);
