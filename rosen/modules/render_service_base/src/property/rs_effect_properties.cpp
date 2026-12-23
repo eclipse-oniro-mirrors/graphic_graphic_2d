@@ -194,8 +194,7 @@ bool RSEffectProperties::IsSpherizeValid() const
 {
     if (filterEffect_ != nullptr) {
         return std::isfinite(filterEffect_->spherizeDegree_) &&
-            filterEffect_->spherizeDegree_ > SPHERIZE_VALID_EPSILON &&
-            filterEffect_->spherizeDegree_ <= 1.0f;
+            filterEffect_->spherizeDegree_ > SPHERIZE_VALID_EPSILON;
     }
     return false;
 }

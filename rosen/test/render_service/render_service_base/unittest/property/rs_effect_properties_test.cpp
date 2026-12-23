@@ -202,6 +202,28 @@ HWTEST_F(RSEffectPropertiesTest, Spherize001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: Spherize002
+ * @tc.desc: degree above 1.0 keeps compat behavior (still valid); non-finite degree is invalid
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSEffectPropertiesTest, Spherize002, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    // compat: degree above 1.0 is still valid, no upper bound check
+    properties.SetSpherize(1.2f);
+    EXPECT_TRUE(properties.IsSpherizeValid());
+
+    // fix: non-finite degree is invalid
+    properties.SetSpherize(std::numeric_limits<float>::quiet_NaN());
+    EXPECT_FALSE(properties.IsSpherizeValid());
+    properties.SetSpherize(std::numeric_limits<float>::infinity());
+    EXPECT_FALSE(properties.IsSpherizeValid());
+    properties.SetSpherize(-std::numeric_limits<float>::infinity());
+    EXPECT_FALSE(properties.IsSpherizeValid());
+}
+
+/**
  * @tc.name: LightUpEffect001
  * @tc.desc: test SetLightUpEffect/GetLightUpEffect and IsLightUpEffectValid branches
  * @tc.type:FUNC
