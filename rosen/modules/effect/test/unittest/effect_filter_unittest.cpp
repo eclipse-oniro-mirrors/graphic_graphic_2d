@@ -1350,8 +1350,7 @@ HWTEST_F(EffectFilterUnittest, Filter_AddNextFilterLimit, TestSize.Level1)
 {
     GTEST_LOG_(INFO) << "EffectFilterUnittest Filter_AddNextFilterLimit start";
 
-    // Filter::MAX_FILTER_COUNT is 1000 in the anonymous namespace of filter.cpp and is not
-    // visible to tests; the value is mirrored here to exercise the same cap
+    // Filter caps at FilterCommon::MAX_FILTER_COUNT (= 1000); mirrored here to exercise the same cap
     constexpr size_t filterMaxCount = 1000;
     auto filter = std::make_shared<Filter>();
     for (size_t i = 0; i < filterMaxCount; i++) {
