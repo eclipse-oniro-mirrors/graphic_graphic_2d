@@ -474,7 +474,7 @@ static void GetPixelMapAsyncErrorComplete(napi_env env, napi_status status, void
     FilterAsyncCommonComplete(env, ctx, result);
 }
 
-static void HandleAsyncWorkCreateFail(napi_env env, napi_status status, const std::unique_ptr<FilterAsyncContext>& ctx,
+static void RollbackIfAsyncWorkCreateFail(napi_env env, napi_status status, const std::unique_ptr<FilterAsyncContext>& ctx,
     napi_value& result, bool isHighPriority, const char* workName)
 {
     if (status == napi_ok) {
@@ -559,7 +559,7 @@ napi_value FilterNapi::GetPixelMapAsyncCommon(napi_env env, napi_callback_info i
             env, status, workName, GetPixelMapAsyncExecute, GetPixelMapAsyncComplete,
             ctx, ctx->work, qos);
     }
-    HandleAsyncWorkCreateFail(env, status, ctx, result, isHighPriority, workName);
+    RollbackIfAsyncWorkCreateFail(env, status, ctx, result, isHighPriority, workName);
     return result;
 }
  
