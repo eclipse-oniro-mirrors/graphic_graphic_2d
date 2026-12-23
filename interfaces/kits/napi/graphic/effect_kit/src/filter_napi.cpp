@@ -477,33 +477,34 @@ static void GetPixelMapAsyncErrorComplete(napi_env env, napi_status status, void
 static void HandleAsyncWorkCreateFail(napi_env env, napi_status status, const std::unique_ptr<FilterAsyncContext>& ctx,
     napi_value& result, bool isHighPriority, const char* workName)
 {
-    if (status != napi_ok) {
-        // Honor the pending-delete flag like FilterAsyncCommonComplete, then erase; delete the work only if created.
-        if (ctx->filterNapi != nullptr) {
-            std::unique_lock<std::shared_mutex> lock(filterNapiManagerMutex);
-            auto manager = filterNapiManager.find(ctx->filterNapi);
-            if (manager != filterNapiManager.end()) {
-                if ((*manager).second.load()) {
-                    delete ctx->filterNapi;
-                    ctx->filterNapi = nullptr;
-                }
-                filterNapiManager.erase(manager);
-            }
-        }
-        if (ctx->work != nullptr) {
-            napi_delete_async_work(env, ctx->work);
-        }
-        if (ctx->callback != nullptr) {
-            napi_delete_reference(env, ctx->callback);
-        }
-        if (ctx->deferred != nullptr) {
-            const char* errorStr = isHighPriority ? "FilterNapi GetPixelMapAsyncHighPrio creating async work fail"
-                : "FilterNapi GetPixelMapAsync creating async work fail";
-            napi_create_string_utf8(env, errorStr, NAPI_AUTO_LENGTH, &result);
-            napi_reject_deferred(env, ctx->deferred, result);
-        }
-        EFFECT_LOG_E("FilterNapi %{public}s creating async work fail", workName);
+    if (status == napi_ok) {
+        return;
     }
+    // Honor the pending-delete flag like FilterAsyncCommonComplete, then erase; delete the work only if created.
+    if (ctx->filterNapi != nullptr) {
+        std::unique_lock<std::shared_mutex> lock(filterNapiManagerMutex);
+        auto manager = filterNapiManager.find(ctx->filterNapi);
+        if (manager != filterNapiManager.end()) {
+            if ((*manager).second.load()) {
+                delete ctx->filterNapi;
+                ctx->filterNapi = nullptr;
+            }
+            filterNapiManager.erase(manager);
+        }
+    }
+    if (ctx->work != nullptr) {
+        napi_delete_async_work(env, ctx->work);
+    }
+    if (ctx->callback != nullptr) {
+        napi_delete_reference(env, ctx->callback);
+    }
+    if (ctx->deferred != nullptr) {
+        const char* errorStr = isHighPriority ? "FilterNapi GetPixelMapAsyncHighPrio creating async work fail"
+            : "FilterNapi GetPixelMapAsync creating async work fail";
+        napi_create_string_utf8(env, errorStr, NAPI_AUTO_LENGTH, &result);
+        napi_reject_deferred(env, ctx->deferred, result);
+    }
+    EFFECT_LOG_E("FilterNapi %{public}s creating async work fail", workName);
 }
 
 napi_value FilterNapi::GetPixelMapAsyncCommon(napi_env env, napi_callback_info info, bool isHighPriority)
