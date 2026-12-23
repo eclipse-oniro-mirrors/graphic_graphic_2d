@@ -15,6 +15,7 @@
 
 #include "pipeline/main_thread/rs_render_service_listener.h"
 
+#include "common/rs_anco_type.h"
 #include "common/rs_optional_trace.h"
 #include "feature/tunnel_layer/rs_tunnel_layer_utils.h"
 #include "feature/tunnel_layer/rs_tunnel_runtime_state.h"
@@ -146,7 +147,13 @@ void RSRenderServiceListener::SetBufferInfoAndRequest(const std::shared_ptr<RSSu
         int32_t pid = ExtractPid(surfaceHandler->GetNodeId());
         RSMainThread::Instance()->GetFrontBufferDesiredPresentTimeStamp(consumer, desiredPresentTimestamp, pid);
         auto node = surfaceBufferInterface_.lock();
-        if (!node->GetDelegateMode()) {
+        if (node == nullptr) {
+            return;
+        }
+        auto* surfaceRenderNode = node->AsRSSurfaceRenderNode();
+        bool isAtomicConsumeNode = surfaceRenderNode != nullptr &&
+            (surfaceRenderNode->GetAncoFlags() & static_cast<uint32_t>(AncoFlags::ATOMIC_CONSUME)) != 0;
+        if (!node->GetDelegateMode() && !isAtomicConsumeNode) {
             RSMainThread::Instance()->RequestNextVSync("selfdrawing", 0, desiredPresentTimestamp);
         }
     }

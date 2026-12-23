@@ -30,6 +30,14 @@ public:
     void ProcessRSExtNode(std::string xcomponentId,
         uint64_t nodeId, float x, float y, std::shared_ptr<RSSurfaceNode> surfaceNode);
 
+    bool CheckNeedToProcessForRenderNode(std::string renderNodeId);
+    void ProcessRSExtNodeForRenderNode(std::string renderNodeId,
+        uint64_t parentNodeId, float x, float y, std::shared_ptr<RSNode> renderNode);
+    // Update the root surface node size when the parent RenderNode size changes (e.g. rotation).
+    void UpdateRenderNodeSurfaceSize(uint64_t renderNodeId, float width, float height);
+    // Remove the cached root surface node of the render node when it is destroyed to avoid leak.
+    void RemoveRenderNodeSurface(uint64_t renderNodeId);
+
 private:
     RSExtNodeOperation() = default;
     RSExtNodeOperation(const RSExtNodeOperation&) = delete;

@@ -2975,7 +2975,8 @@ void RSUniRenderVisitor::ProcessAncoNode(const std::shared_ptr<RSSurfaceRenderNo
         return;
     }
 
-    if (!hwcNodePtr->GetRSSurfaceHandler() || !hwcNodePtr->GetRSSurfaceHandler()->GetBuffer()) {
+    if ((!hwcNodePtr->GetRSSurfaceHandler() || !hwcNodePtr->GetRSSurfaceHandler()->GetBuffer()) &&
+        !hwcNodePtr->GetSolidLayerEnabled()) {
         RS_LOGD_IF(DEBUG_PIPELINE, "rs debug: name:%{public}s id:%{public}" PRIu64 " handler or buffer is null, skip",
             hwcNodePtr->GetName().c_str(), hwcNodePtr->GetId());
         return;
