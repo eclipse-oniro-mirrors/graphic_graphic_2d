@@ -239,7 +239,7 @@ std::shared_ptr<RSNGRenderShaderBase> RSCoverageNGShaderDrawable::GetShader(cons
 
 void RSCoverageNGShaderDrawable::DfxOnDraw() const
 {
-    RS_OPTIONAL_TRACE_FMT("RSCoverageNGShaderDrawable, nodeId:" PRIu64
+    RS_OPTIONAL_TRACE_FMT("RSCoverageNGShaderDrawable, nodeId:%" PRIu64
                           ", drawRect:%s, cornerRadius:%f",
         nodeId_, drawRect_.ToString().c_str(), cornerRadius_);
 }
