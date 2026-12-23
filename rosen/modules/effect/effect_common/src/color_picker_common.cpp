@@ -118,7 +118,7 @@ uint32_t ColorPickerCommon::GetHighestSaturationColor(ColorManager::Color& color
         EFFECT_LOG_E("[ColorPickerCommon]GetHighestSaturationColor, empty ColorPicker");
         return ERROR;
     }
-    thisColorPicker->nativeColorPicker_ = thisColorPicker->sColorPicker_;
+    thisColorPicker->nativeColorPicker_ = sConstructor_->sColorPicker_;
     if (thisColorPicker->nativeColorPicker_ == nullptr) {
         EFFECT_LOG_E("[ColorPickerCommon]GetHighestSaturationColor, empty native ColorPicker");
         return ERROR;
