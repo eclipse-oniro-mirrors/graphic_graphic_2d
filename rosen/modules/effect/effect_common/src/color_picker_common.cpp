@@ -81,65 +81,62 @@ std::shared_ptr<Rosen::ColorPickerCommon> ColorPickerCommon::CreateColorPicker(
 
 uint32_t ColorPickerCommon::GetMainColor(ColorManager::Color& color)
 {
-    uint32_t errorCode = SUCCESS;
     std::shared_ptr<Rosen::ColorPickerCommon> thisColorPicker = sConstructor_;
-    if (sConstructor_ != nullptr) {
-        thisColorPicker->nativeColorPicker_ = sConstructor_->sColorPicker_;
-        if (thisColorPicker->nativeColorPicker_ == nullptr) {
-            EFFECT_LOG_E("[ColorPickerCommon]GetMainColor, empty native ColorPicker");
-            errorCode = ERROR;
-            return errorCode;
-        }
-        errorCode = thisColorPicker->nativeColorPicker_->GetMainColor(color);
+    if (thisColorPicker == nullptr) {
+        EFFECT_LOG_E("[ColorPickerCommon]GetMainColor, empty ColorPicker");
+        return ERROR;
     }
-    return errorCode;
+    thisColorPicker->nativeColorPicker_ = thisColorPicker->sColorPicker_;
+    if (thisColorPicker->nativeColorPicker_ == nullptr) {
+        EFFECT_LOG_E("[ColorPickerCommon]GetMainColor, empty native ColorPicker");
+        return ERROR;
+    }
+    return thisColorPicker->nativeColorPicker_->GetMainColor(color);
 }
 
 uint32_t ColorPickerCommon::GetLargestProportionColor(ColorManager::Color& color)
 {
-    uint32_t errorCode = SUCCESS;
     std::shared_ptr<Rosen::ColorPickerCommon> thisColorPicker = sConstructor_;
-    if (thisColorPicker != nullptr) {
-        thisColorPicker->nativeColorPicker_ = sConstructor_->sColorPicker_;
-        if (thisColorPicker->nativeColorPicker_ == nullptr) {
-            EFFECT_LOG_E("[ColorPickerCommon]GetLargestProportionColor, empty native ColorPicker");
-            errorCode = ERROR;
-            return errorCode;
-        }
-        errorCode = thisColorPicker->nativeColorPicker_->GetLargestProportionColor(color);
+    if (thisColorPicker == nullptr) {
+        EFFECT_LOG_E("[ColorPickerCommon]GetLargestProportionColor, empty ColorPicker");
+        return ERROR;
     }
-    return errorCode;
+    thisColorPicker->nativeColorPicker_ = thisColorPicker->sColorPicker_;
+    if (thisColorPicker->nativeColorPicker_ == nullptr) {
+        EFFECT_LOG_E("[ColorPickerCommon]GetLargestProportionColor, empty native ColorPicker");
+        return ERROR;
+    }
+    return thisColorPicker->nativeColorPicker_->GetLargestProportionColor(color);
 }
 
-uint32_t ColorPickerCommon::GetHighestSaturationColor(
-    ColorManager::Color& color)
+uint32_t ColorPickerCommon::GetHighestSaturationColor(ColorManager::Color& color)
 {
     std::shared_ptr<Rosen::ColorPickerCommon> thisColorPicker = sConstructor_;
-    if (thisColorPicker == nullptr ||
-        thisColorPicker->sColorPicker_ == nullptr) {
+    if (thisColorPicker == nullptr) {
         EFFECT_LOG_E("[ColorPickerCommon]GetHighestSaturationColor, empty ColorPicker");
         return ERROR;
     }
-
     thisColorPicker->nativeColorPicker_ = thisColorPicker->sColorPicker_;
+    if (thisColorPicker->nativeColorPicker_ == nullptr) {
+        EFFECT_LOG_E("[ColorPickerCommon]GetHighestSaturationColor, empty native ColorPicker");
+        return ERROR;
+    }
     return thisColorPicker->nativeColorPicker_->GetHighestSaturationColor(color);
 }
 
 uint32_t ColorPickerCommon::GetAverageColor(ColorManager::Color& color)
 {
-    uint32_t errorCode = SUCCESS;
     std::shared_ptr<Rosen::ColorPickerCommon> thisColorPicker = sConstructor_;
-    if (thisColorPicker != nullptr) {
-        thisColorPicker->nativeColorPicker_ = sConstructor_->sColorPicker_;
-        if (thisColorPicker->nativeColorPicker_ == nullptr) {
-            EFFECT_LOG_E("[ColorPickerCommon]GetAverageColor, empty native ColorPicker");
-            errorCode = ERROR;
-            return errorCode;
-        }
-        errorCode = thisColorPicker->nativeColorPicker_->GetAverageColor(color);
+    if (thisColorPicker == nullptr) {
+        EFFECT_LOG_E("[ColorPickerCommon]GetAverageColor, empty ColorPicker");
+        return ERROR;
     }
-
-    return errorCode;
+    thisColorPicker->nativeColorPicker_ = thisColorPicker->sColorPicker_;
+    if (thisColorPicker->nativeColorPicker_ == nullptr) {
+        EFFECT_LOG_E("[ColorPickerCommon]GetAverageColor, empty native ColorPicker");
+        return ERROR;
+    }
+    return thisColorPicker->nativeColorPicker_->GetAverageColor(color);
 }
 
 bool ColorPickerCommon::IsBlackOrWhiteOrGrayColor(uint32_t color, uint32_t& errorCode)
