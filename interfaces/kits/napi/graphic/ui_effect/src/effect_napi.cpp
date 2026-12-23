@@ -452,7 +452,7 @@ napi_value EffectNapi::CreateBorderLight(napi_env env, napi_callback_info info)
     para->SetLightWidth(lightWidth);
 
     VisualEffect* visualEffectObj = nullptr;
-    status = napi_unwrap(env, thisVar, reinterpret_cast<void**>(&visualEffectObj));
+    status = napi_unwrap_s(env, thisVar, &VISUAL_EFFECT_TYPE_TAG, reinterpret_cast<void**>(&visualEffectObj));
     UIEFFECT_NAPI_CHECK_RET_D(status == napi_ok && visualEffectObj != nullptr, nullptr,
         UIEFFECT_LOG_E("EffectNapi CreateBorderLight napi_unwrap fail"));
     visualEffectObj->AddPara(para);
@@ -1418,7 +1418,7 @@ napi_value EffectNapi::CreateGlassMarbleEffect(napi_env env, napi_callback_info 
     {
         // Try Mask first (shapeMask takes precedence)
         Mask* shapeMask = nullptr;
-        status = napi_unwrap(env, argv[NUM_1], reinterpret_cast<void**>(&shapeMask));
+        status = napi_unwrap_s(env, argv[NUM_1], &MASK_NAPI_TYPE_TAG, reinterpret_cast<void**>(&shapeMask));
         if (status == napi_ok && shapeMask != nullptr) {
             para->SetShapeMask(shapeMask->GetMaskPara());
         } else {
