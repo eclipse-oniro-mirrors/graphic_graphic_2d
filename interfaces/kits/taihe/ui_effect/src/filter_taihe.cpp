@@ -30,6 +30,21 @@ namespace ANI::UIEffect {
 
 static const std::string HDR_BRIGHTNESS_PERMISSION = "ohos.permission.HDR_BRIGHTNESS";
 
+// Clamp double to float: NaN yields 0, values beyond float range saturate to +/-FLT_MAX.
+static float ClampDoubleToFloat(double value)
+{
+    if (std::isnan(value)) {
+        return 0.f;
+    }
+    if (value > static_cast<double>(FLT_MAX)) {
+        return FLT_MAX;
+    }
+    if (value < static_cast<double>(-FLT_MAX)) {
+        return -FLT_MAX;
+    }
+    return static_cast<float>(value);
+}
+
 FilterImpl::FilterImpl()
 {
     nativeFilter_ = std::make_shared<OHOS::Rosen::Filter>();
@@ -231,13 +246,8 @@ Filter FilterImpl::DirectionLight(uintptr_t direction, ::ohos::graphics::uiEffec
     }
     OHOS::Rosen::Vector4f lightColor = OHOS::Rosen::Vector4f(color.red, color.green, color.blue, color.alpha);
     para->SetLightColor(lightColor);
-    float lightIntensity = 0.f;
-    if (!std::isnan(intensity)) {
-        lightIntensity = intensity > static_cast<double>(FLT_MAX) ? FLT_MAX :
-            (intensity < static_cast<double>(-FLT_MAX) ? -FLT_MAX : static_cast<float>(intensity));
-        lightIntensity = lightIntensity < 0.f ? 0.f : lightIntensity;
-    }
-    para->SetLightIntensity(lightIntensity);
+    float lightIntensity = ClampDoubleToFloat(intensity);
+    para->SetLightIntensity(lightIntensity < 0.f ? 0.f : lightIntensity);
     if (mask.has_value()) {
         MaskImpl* maskImpl = reinterpret_cast<MaskImpl*>(mask.value()->GetImplPtr());
         if (maskImpl && maskImpl->GetNativePtr()) {
