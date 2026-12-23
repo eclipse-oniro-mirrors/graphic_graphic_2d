@@ -74,6 +74,22 @@ HWTEST_F(NativeVsyncTest, OH_NativeVSync_Create002, Function | MediumTest | Leve
 }
 
 /*
+* Function: OH_NativeVSync_Create
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. call OH_NativeVSync_Create with length larger than real string
+*                  2. check ret
+ */
+HWTEST_F(NativeVsyncTest, OH_NativeVSync_Create003, Function | MediumTest | Level2)
+{
+    char name[] = "test";
+    OH_NativeVSync* vsync = OH_NativeVSync_Create(name, sizeof(name) + 64);
+    ASSERT_NE(vsync, nullptr);
+    OH_NativeVSync_Destroy(vsync);
+}
+
+/*
 * Function: OH_NativeVSync_Create_ForAssociatedWindow
 * Type: Function
 * Rank: Important(2)
@@ -98,6 +114,22 @@ HWTEST_F(NativeVsyncTest, OH_NativeVSync_Create_ForAssociatedWindow002, Function
 {
     char name[] = "test";
     ASSERT_NE(OH_NativeVSync_Create_ForAssociatedWindow(0, name, sizeof(name)), nullptr);
+}
+
+/*
+* Function: OH_NativeVSync_Create_ForAssociatedWindow
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. call OH_NativeVSync_Create_ForAssociatedWindow with length larger than real string
+*                  2. check ret
+ */
+HWTEST_F(NativeVsyncTest, OH_NativeVSync_Create_ForAssociatedWindow003, Function | MediumTest | Level2)
+{
+    char name[] = "test";
+    OH_NativeVSync* vsync = OH_NativeVSync_Create_ForAssociatedWindow(0, name, sizeof(name) + 64);
+    ASSERT_NE(vsync, nullptr);
+    OH_NativeVSync_Destroy(vsync);
 }
 
 /*

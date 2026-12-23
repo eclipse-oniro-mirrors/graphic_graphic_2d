@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 #include <hilog/log.h>
+#include <cerrno>
 #include <cmath>
 #include <thread>
 
@@ -76,6 +77,26 @@ HWTEST_F(LocalSocketPairTest, ReceiveData001, Function | SmallTest | Level2)
     int32_t data = 0;
     ret = socketPair.ReceiveData(&data, sizeof(int32_t));
     ASSERT_EQ(data, 10);
+}
+
+/*
+* Function: ReceiveData
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: receive succeeds even when errno still holds stale EINTR
+*/
+HWTEST_F(LocalSocketPairTest, ReceiveDataWithStaleErrno, Function | SmallTest | Level2)
+{
+    LocalSocketPair socketPair;
+    ASSERT_EQ(socketPair.CreateChannel(8, 8), 0);
+    int32_t sendData = 10;
+    ASSERT_EQ(socketPair.SendData(&sendData, sizeof(int32_t)), sizeof(int32_t));
+    errno = EINTR;
+    int32_t recvData = 0;
+    int32_t ret = socketPair.ReceiveData(&recvData, sizeof(int32_t));
+    ASSERT_EQ(ret, sizeof(int32_t));
+    ASSERT_EQ(recvData, 10);
 }
 
 /*
