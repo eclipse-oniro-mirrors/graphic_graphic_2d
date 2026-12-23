@@ -79,19 +79,21 @@ int64_t RSColorPickerDrawable::ScheduleColorPickIfReady(uint64_t vsyncTime)
     constexpr uint64_t NS_TO_MS = 1000000;
     const uint64_t interval = stagingColorPicker_->interval;
     const uint64_t vsyncTimeMs = vsyncTime / NS_TO_MS;
-
-    // Reject when the unsigned addition would wrap; state stays PREPARING and scheduling is retried.
     if (interval > std::numeric_limits<uint64_t>::max() - lastUpdateTime_) {
         return -1;
     }
+    int64_t delayTime = 0;
     const uint64_t nextTime = lastUpdateTime_ + interval;
-    const uint64_t delay = nextTime > vsyncTimeMs ? nextTime - vsyncTimeMs : 0;
-    // Reject when the delay cannot be represented as int64_t; state stays PREPARING.
-    if (delay > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
-        return -1;
+    if (vsyncTimeMs < nextTime) {
+        const uint64_t delay = nextTime - vsyncTimeMs;
+        if (delay > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+            return -1;
+        }
+        delayTime = static_cast<int64_t>(delay);
+        lastUpdateTime_ = nextTime;
+    } else {
+        lastUpdateTime_ = vsyncTimeMs;
     }
-    const int64_t delayTime = static_cast<int64_t>(delay);
-    lastUpdateTime_ = nextTime > vsyncTimeMs ? nextTime : vsyncTimeMs;
 
     RS_OPTIONAL_TRACE_NAME_FMT("RSColorPickerDrawable::ScheduleColorPickIfReady node %" PRIu64
                                " scheduling pick with delay %" PRId64 "ms",
