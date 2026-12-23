@@ -18,9 +18,8 @@
 #include <cmath>
 
 #include "effect_utils.h"
-#include "rs_trace.h"
-
 #include "common/rs_common_def.h"
+#include "rs_trace.h"
 
 namespace OHOS::Rosen {
 static constexpr float GRAYSCALE_PARAONE = 0.2126f;

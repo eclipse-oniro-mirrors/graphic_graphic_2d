@@ -485,6 +485,7 @@ static void HandleAsyncWorkCreateFail(napi_env env, napi_status status, const st
             if (manager != filterNapiManager.end()) {
                 if ((*manager).second.load()) {
                     delete ctx->filterNapi;
+                    ctx->filterNapi = nullptr;
                 }
                 filterNapiManager.erase(manager);
             }
