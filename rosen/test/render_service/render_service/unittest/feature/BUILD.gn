@@ -42,6 +42,7 @@ group("unittest") {
     ":RSUiCaptureTaskParallelTest",
     ":RSUniHwcComputeUtilTest",
     ":RSUniUiCaptureTest",
+    ":RSUecInfoCollectionTest",
     ":RSTunnelLayerHelperTest",
     ":RSTunnelLayerManagerTest",
     ":RSTunnelRouteArbiterTest",
@@ -2625,4 +2626,34 @@ ohos_unittest("RSProtectiveSolidRenderNodeTest") {
     "-Dprivate=public",
     "-Dprotected=public",
   ]
+}
+
+## Build RSUecInfoCollectionTest
+ohos_unittest("RSUecInfoCollectionTest") {
+  module_out_path = module_output_path
+  sources = [ "uec_info_collection/rs_uec_info_collection_test.cpp" ]
+  deps = [
+    ":rs_test_common",
+  ]
+  external_deps = [
+    "c_utils:utils",
+    "drivers_interface_display:display_commontype_idl_headers",
+    "egl:libEGL",
+    "eventhandler:libeventhandler",
+    "graphic_surface:surface",
+    "hilog:libhilog",
+    "hisysevent:libhisysevent",
+    "image_framework:image_native",
+    "init:libbegetutil",
+    "libxml2:libxml2",
+    "memmgr:memmgrclient",
+    "opengles:libGLES",
+    "samgr:samgr_proxy",
+    "skia:skia_canvaskit",
+  ]
+  if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
+    external_deps += [ "sensor:sensor_interface_native" ]
+  }
+  defines = []
+  defines += gpu_defines
 }

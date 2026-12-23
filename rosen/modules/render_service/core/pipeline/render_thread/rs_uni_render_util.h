@@ -38,7 +38,6 @@
 #include "pipeline/rs_paint_filter_canvas.h"
 #include "pipeline/rs_render_node_map.h"
 #include "pipeline/rs_surface_render_node.h"
-#include "transaction/rs_uiextension_data.h"
 #include "utils/matrix.h"
 
 namespace OHOS {
@@ -116,13 +115,6 @@ public:
         RenderEngineType type,
         std::shared_ptr<Drawing::Surface>& surface,
         Drawing::GPUContext* const grContext, sptr<SyncFence>& acquireFence, bool optFenceWait = true);
-    static SecRectInfo GenerateSecRectInfoFromNode(RSRenderNode& node, RectI rect);
-    static SecSurfaceInfo GenerateSecSurfaceInfoFromNode(
-        NodeId uiExtensionId, NodeId hostId, SecRectInfo uiExtensionRectInfo);
-    static void UIExtensionFindAndTraverseAncestor(
-        const RSRenderNodeMap& nodeMap, UIExtensionCallbackData& callbackData, bool isUnobscured = false);
-    static void TraverseAndCollectUIExtensionInfo(std::shared_ptr<RSRenderNode> node,
-        Drawing::Matrix parentMatrix, NodeId hostId, UIExtensionCallbackData& callbackData, bool isUnobscured = false);
     static void ProcessCacheImage(RSPaintFilterCanvas& canvas, Drawing::Image& cacheImageProcessed);
     static void ProcessCacheImageRect(RSPaintFilterCanvas& canvas, Drawing::Image& cacheImageProcessed,
         const Drawing::Rect& src, const Drawing::Rect& dst);
@@ -190,7 +182,6 @@ private:
     static BufferDrawParam ProcessCanvasBySurfaceNode(RSPaintFilterCanvas& canvas,
         RSSurfaceRenderParams& surfaceParams, DrawableV2::RSSurfaceRenderNodeDrawable& surfaceDrawable);
 
-    static inline int currentUIExtensionIndex_ = -1;
     static inline const std::string RELEASE_SURFACE_TASK = "releaseSurface";
     static inline std::atomic<int32_t> frameTimeInterval_ = 0;
     static inline std::atomic<int32_t> autoSwitchInterval_ = 0;
