@@ -52,6 +52,7 @@ public:
     void SetLayerStatus(bool inUsing);
     bool GetLayerStatus() const;
     void UpdateRSLayer(const std::shared_ptr<RSLayer>& rsLayer);
+    void SetArsrBase(bool arsrBase);
     int32_t SetHdiLayerInfo(bool isActiveRectSwitching = false);
     uint32_t GetLayerId() const;
     bool RecordPresentTime(int64_t timestamp);
@@ -100,6 +101,8 @@ private:
     sptr<SurfaceBuffer> prevSbuffer_ = nullptr;
     std::shared_ptr<RSLayer> rsLayer_ = nullptr;
     std::shared_ptr<RSLayer> prevRSLayer_ = nullptr;
+    // ARSR based by DE
+    bool arsrBase_ = false;
     GraphicPresentTimestampType supportedPresentTimestamptype_ = GRAPHIC_DISPLAY_PTS_UNSUPPORTED;
     HdiDevice *device_ = nullptr;
     bool doLayerInfoCompare_ = false;
@@ -154,6 +157,7 @@ private:
     int32_t SetPerFrameLayerVcldParam();
     int32_t SetTunnelLayerParameters();
     int32_t SetPerFrameLayerSolidFillParam();
+    int32_t SetPerFrameLayerARSRParam();
 };
 } // namespace Rosen
 } // namespace OHOS
