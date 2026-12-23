@@ -69,6 +69,9 @@ enum class RSDumpID : uint8_t {
     FRAME_STATS_CLEAR,
     SCB_POOL_INFO,  // Dump SCB memory pool status
     ALL_RENDER_NODES_INFO, // Dump all render nodes with chunk/slot info
+#if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
+    RELEASE_GPU_MEM, // Debug: release gpu memory of a window
+#endif
     NODE_MEM_SNAPSHOT_INFO, // Dump node-level memory snapshot
 };
 
@@ -138,6 +141,10 @@ const std::unordered_map<std::u16string, RSDumpCmd> cmdMap_ = {
     { u"allrendernodes", { { RSDumpID::ALL_RENDER_NODES_INFO }, "dump all render nodes with chunk/slot info" } },
     { u"scbnodes", { { RSDumpID::ALL_RENDER_NODES_INFO },
         "dump all render nodes with chunk/slot info (alias of allrendernodes)" } },
+#if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
+    { u"releaseGpuMem", { { RSDumpID::RELEASE_GPU_MEM },
+        "releaseGpuMem <surfaceNodeId> <GpuType>, debug: release window gpu mem" } },
+#endif
     { u"nodeMemSnapshot", { { RSDumpID::NODE_MEM_SNAPSHOT_INFO },
         "nodeMemSnapshot [nodeId] [--self|--subtree|--pointers], dump node-level memory snapshot" } },
 };

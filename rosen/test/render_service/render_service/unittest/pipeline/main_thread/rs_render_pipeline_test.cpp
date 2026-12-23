@@ -31,6 +31,11 @@
 #include "feature/tunnel_layer/rs_tunnel_runtime_state.h"
 #include "rs_surface_layer.h"
 #include "screen_manager/rs_screen_property.h"
+#include "common/rs_common_def.h"
+#include "platform/common/rs_system_properties.h"
+#include "render/rs_image_cache.h"
+#include "pipeline/rs_surface_render_node.h"
+#include "screen_manager/screen_types.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -802,4 +807,306 @@ HWTEST_F(RSRenderPipelineTest, CollectInfoForHardwareComposer001, TestSize.Level
     mainThread->isUniRender_ = isUniRender;
     RSTestUtil::UnregisterConsumerListener();
 }
+
+#if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
+/**
+ * @tc.name: ReleaseGpuMemory_ValidPipeline
+ * @tc.desc: Verify ReleaseGpuMemory posts a main thread task that exists safely when the node is missing.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineTest, ReleaseGpuMemory_ValidPipeline, TestSize.Level2)
+{
+    auto runner = AppExecFwk::EventRunner::Create(true);
+    RSMainThread::Instance()->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    runner->Run();
+
+    sptr<RSRenderPipeline> pipeline = new RSRenderPipeline();
+    pipeline->mainThread_ = RSMainThread::Instance();
+    ASSERT_NE(pipeline, nullptr);
+
+    constexpr NodeId unregisteredNodeId = 1000401;
+    EXPECT_NO_FATAL_FAILURE(pipeline->ReleaseGpuMemory(unregisteredNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    RSMainThread::Instance()->PostSyncTask([]() {});
+
+    RSMainThread::Instance()->handler_->RemoveAllEvents();
+    runner->Stop();
+    RSMainThread::Instance()->handler_ = nullptr;
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_NoneScbWindow_NoCleanup
+ * @tc.desc: Verify ReleaseGpuMemory does not clean image info for a non-SCB window node.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineTest, ReleaseGpuMemory_NoneScbWindow_NoCleanup, TestSize.Level2)
+{
+    auto runner = AppExecFwk::EventRunner::Create(true);
+    RSMainThread::Instance()->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    runner->Run();
+
+    sptr<RSRenderPipeline> pipeline = new RSRenderPipeline();
+    pipeline->mainThread_ = RSMainThread::Instance();
+    ASSERT_NE(pipeline, nullptr);
+
+    constexpr NodeId unregisteredNodeId = 1000402;
+    RSSurfaceRenderNodeConfig config = {
+        .id = nodeId,
+        .surfaceWindowType = SurfaceWindowType::DEFAULT_WINDOW,
+    }
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, RSMainThread::Instance()->context_);
+    ASSERT_NE(surfaceNode, nullptr);
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(surfaceNode));
+
+    auto& imageCache = RSImageCache::Instance();
+    {
+        std::lock_guard<std::mutex> lock(imageCache.rsImageInfoMapMutex_);
+        imageCache.rsImageInfoMap[nodeId] = {};
+    }
+
+    pipeline->ReleaseGpuMemory(unregisteredNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    RSMainThread::Instance()->PostSyncTask([]() {});
+
+    {
+        std::lock_guard<std::mutex> lock(imageCache.rsImageInfoMapMutex_);
+        EXPECT_EQ(imageCache.rsImageInfoMap.count(nodeId), 1u);
+        imageCache.rsImageInfoMap.erase(nodeId);
+    }
+    nodeMap.UnregisterRenderNode(nodeId);
+
+    RSMainThread::Instance()->handler_->RemoveAllEvents();
+    runner->Stop();
+    RSMainThread::Instance()->handler_ = nullptr;
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_UnsupportedType_NoCleanup
+ * @tc.desc: Verify ReleaseGpuMemory does not clean image info for an unsupported GPU memory type.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineTest, ReleaseGpuMemory_UnsupportedType_NoCleanup, TestSize.Level2)
+{
+    auto runner = AppExecFwk::EventRunner::Create(true);
+    RSMainThread::Instance()->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    runner->Run();
+
+    sptr<RSRenderPipeline> pipeline = new RSRenderPipeline();
+    pipeline->mainThread_ = RSMainThread::Instance();
+    ASSERT_NE(pipeline, nullptr);
+
+    constexpr NodeId unregisteredNodeId = 1000403;
+    RSSurfaceRenderNodeConfig config = {
+        .id = nodeId,
+        .surfaceWindowType = SurfaceWindowType::SYSTEM_SCB_WINDOW,
+    }
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, RSMainThread::Instance()->context_);
+    ASSERT_NE(surfaceNode, nullptr);
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(surfaceNode));
+
+    auto& imageCache = RSImageCache::Instance();
+    {
+        std::lock_guard<std::mutex> lock(imageCache.rsImageInfoMapMutex_);
+        imageCache.rsImageInfoMap[nodeId] = {};
+    }
+
+    pipeline->ReleaseGpuMemory(unregisteredNodeId, GpuMemoryType::MAX);
+    RSMainThread::Instance()->PostSyncTask([]() {});
+
+    {
+        std::lock_guard<std::mutex> lock(imageCache.rsImageInfoMapMutex_);
+        EXPECT_EQ(imageCache.rsImageInfoMap.count(nodeId), 1u);
+        imageCache.rsImageInfoMap.erase(nodeId);
+    }
+    nodeMap.UnregisterRenderNode(nodeId);
+
+    RSMainThread::Instance()->handler_->RemoveAllEvents();
+    runner->Stop();
+    RSMainThread::Instance()->handler_ = nullptr;
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_ScbWindowMipmapType
+ * @tc.desc: Verify ReleaseGpuMemory cleans image info of an SCB window only on the DDGR backend.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineTest, ReleaseGpuMemory_ScbWindowMipmapType, TestSize.Level1)
+{
+    auto runner = AppExecFwk::EventRunner::Create(true);
+    RSMainThread::Instance()->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    runner->Run();
+
+    sptr<RSRenderPipeline> pipeline = new RSRenderPipeline();
+    pipeline->mainThread_ = RSMainThread::Instance();
+    pipeline->uniRenderThread_ = &RSUniRenderThread::Instance();
+    ASSERT_NE(pipeline, nullptr);
+
+    auto uniRunner = AppExecFwk::EventRunner::Create(true);
+    auto uniHandler = std::make_shared<AppExecFwk::EventHandler>(uniRunner);
+    uniRunner->Run();
+    RSUniRenderThread::Instance().handler_ = uniHandler;
+    RSUniRenderThread::Instance().runner_ = uniRunner;
+
+    constexpr NodeId unregisteredNodeId = 1000404;
+    RSSurfaceRenderNodeConfig config = {
+        .id = nodeId,
+        .surfaceWindowType = SurfaceWindowType::SYSTEM_SCB_WINDOW,
+    }
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, RSMainThread::Instance()->context_);
+    ASSERT_NE(surfaceNode, nullptr);
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(surfaceNode));
+
+    auto& imageCache = RSImageCache::Instance();
+    {
+        std::lock_guard<std::mutex> lock(imageCache.rsImageInfoMapMutex_);
+        imageCache.rsImageInfoMap[nodeId] = {};
+    }
+
+    pipeline->ReleaseGpuMemory(unregisteredNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    RSMainThread::Instance()->PostSyncTask([]() {});
+    RSUniRenderThread::Instance()->PostSyncTask([]() {});
+
+    bool expectRemoved = RSSystemProperties::GetGpuApiType() == GpuApiType::DDGR &&
+        RSSystemProperties::GetDefaultMemClearEnabled();
+    {
+        std::lock_guard<std::mutex> lock(imageCache.rsImageInfoMapMutex_);
+        EXPECT_EQ(imageCache.rsImageInfoMap.count(nodeId), expectRemoved ? 0u : 1u);
+        imageCache.rsImageInfoMap.erase(nodeId);
+    }
+    nodeMap.UnregisterRenderNode(nodeId);
+
+    RSUniRenderThread::Instance()->handler_->RemoveAllEvents();
+    uniRunner->Stop();
+    RSUniRenderThread::Instance().handler_ = nullptr;
+    RSUniRenderThread::Instance().runner_ = nullptr;
+
+    RSMainThread::Instance()->handler_->RemoveAllEvents();
+    runner->Stop();
+    RSMainThread::Instance()->handler_ = nullptr;
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_ScbWindowMipmapType_NoUniRenderThread
+ * @tc.desc: Verify ReleaseGpuMemory keeps image info when uniRenderThread_ is null (MIPMAP branch skipped).
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineTest, ReleaseGpuMemory_ScbWindowMipmapType_NoUniRenderThread, TestSize.Level2)
+{
+    auto runner = AppExecFwk::EventRunner::Create(true);
+    RSMainThread::Instance()->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    runner->Run();
+
+    sptr<RSRenderPipeline> pipeline = new RSRenderPipeline();
+    pipeline->mainThread_ = RSMainThread::Instance();
+    pipeline->uniRenderThread_ = nullptr;
+    ASSERT_NE(pipeline, nullptr);
+
+    constexpr NodeId unregisteredNodeId = 1000405;
+    RSSurfaceRenderNodeConfig config = {
+        .id = nodeId,
+        .surfaceWindowType = SurfaceWindowType::SYSTEM_SCB_WINDOW,
+    }
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, RSMainThread::Instance()->context_);
+    ASSERT_NE(surfaceNode, nullptr);
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(surfaceNode));
+
+    auto& imageCache = RSImageCache::Instance();
+    {
+        std::lock_guard<std::mutex> lock(imageCache.rsImageInfoMapMutex_);
+        imageCache.rsImageInfoMap[nodeId] = {};
+    }
+
+    pipeline->ReleaseGpuMemory(unregisteredNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    RSMainThread::Instance()->PostSyncTask([]() {});
+
+    {
+        std::lock_guard<std::mutex> lock(imageCache.rsImageInfoMapMutex_);
+        EXPECT_EQ(imageCache.rsImageInfoMap.count(nodeId), 1u);
+        imageCache.rsImageInfoMap.erase(nodeId);
+    }
+    nodeMap.UnregisterRenderNode(nodeId);
+
+    RSMainThread::Instance()->handler_->RemoveAllEvents();
+    runner->Stop();
+    RSMainThread::Instance()->handler_ = nullptr;
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_MainThreadNullAtExecution_NoCrash
+ * @tc.desc: Verify ReleaseGpuMemory keeps image info when mainThread_ becomes null before the posted task runs.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineTest, ReleaseGpuMemory_MainThreadNullAtExecution_NoCrash, TestSize.Level2)
+{
+    auto runner = AppExecFwk::EventRunner::Create(true);
+    RSMainThread::Instance()->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    // Do NOT start the event loop yet. The task must be enqueued first so that mainThread_ can be
+    // set to nullptr before the posted task executes, making the mainThread_ == nullptr branch
+    // deterministic instead of racing with a running event loop.
+
+    sptr<RSRenderPipeline> pipeline = new RSRenderPipeline();
+    pipeline->mainThread_ = RSMainThread::Instance();
+    ASSERT_NE(pipeline, nullptr);
+
+    constexpr NodeId unregisteredNodeId = 1000406;
+    RSSurfaceRenderNodeConfig config = {
+        .id = nodeId,
+        .surfaceWindowType = SurfaceWindowType::SYSTEM_SCB_WINDOW,
+    }
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, RSMainThread::Instance()->context_);
+    ASSERT_NE(surfaceNode, nullptr);
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(surfaceNode));
+
+    auto& imageCache = RSImageCache::Instance();
+    {
+        std::lock_guard<std::mutex> lock(imageCache.rsImageInfoMapMutex_);
+        imageCache.rsImageInfoMap[nodeId] = {};
+    }
+
+    pipeline->ReleaseGpuMemory(unregisteredNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    // Simulate the main thread going away before the posted task executes. The event loop is still
+    // not running, so the task is guaranteed to observe mainThread_ == nullptr when it runs below.
+    pipeline->mainThread_ = nullptr;
+    // Now start the event loop to execute the already-enqueued task (mainThread_ is null at this
+    // point), then flush to ensure the tast has completed before asserting.
+    runner->Run();
+    RSMainThread::Instance()->PostSyncTask([]() {});
+
+    {
+        std::lock_guard<std::mutex> lock(imageCache.rsImageInfoMapMutex_);
+        EXPECT_EQ(imageCache.rsImageInfoMap.count(nodeId), 1u);
+        imageCache.rsImageInfoMap.erase(nodeId);
+    }
+    nodeMap.UnregisterRenderNode(nodeId);
+
+    RSMainThread::Instance()->handler_->RemoveAllEvents();
+    runner->Stop();
+    RSMainThread::Instance()->handler_ = nullptr;
+}
+#else
+/**
+ * @tc.name: ReleaseGpuMemory_FreatureDisabled
+ * @tc.desc: Verify ReleaseGpuMemory returns safely when ROSEN_OHOS or RS_ENABLE_VK is not defined.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineTest, ReleaseGpuMemory_FreatureDisabled, TestSize.Level3)
+{
+    sptr<RSRenderPipeline> pipeline = new RSRenderPipeline();
+    pipeline->mainThread_ = RSMainThread::Instance();
+    ASSERT_NE(pipeline, nullptr);
+
+    constexpr NodeId unregisteredNodeId = 1000407;
+    EXPECT_NO_FATAL_FAILURE(pipeline->ReleaseGpuMemory(unregisteredNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+}
+#endif
 } // namespace OHOS::Rosen

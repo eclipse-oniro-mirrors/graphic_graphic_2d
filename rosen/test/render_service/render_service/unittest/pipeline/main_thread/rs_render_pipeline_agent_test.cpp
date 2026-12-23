@@ -31,6 +31,8 @@
 #include "node_mem_release_param.h"
 #include "surface_buffer_impl.h"
 #include "buffer_handle_utils.h"
+#include "platform/common/rs_system_properties.h"
+#include "render/rs_image_cache.h"
 #endif
 
 #include "common/rs_special_layer_manager.h"
@@ -3154,4 +3156,79 @@ HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_ValidPipeline_ReturnOk, Test
     ErrCode ret = agent->SetUifirstScale(scaleFactor);
     EXPECT_EQ(ret, ERR_OK);
 }
+
+#if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
+/**
+ * @tc.name: ReleaseGpuMemory_NullPipeline
+ * @tc.desc: Verify ReleaseGpuMemory returns safely when the pipeline is null.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_NullPipeline, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    EXPECT_NO_FATAL_FAILURE(agent->ReleaseGpuMemory(DEFAULT_ID, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_ValidPipeline
+ * @tc.desc: Verify ReleaseGpuMemory posts a main thread task that exits safely when the node is missing.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_ValidPipeline, TestSize.Level1)
+{
+    auto renderPipeline = std::make_shared<RSRenderPipeline>();
+    renderPipeline->mainThread_ = mainThread_;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    constexpr NodeId unregisteredNodeId = 1000401;
+    EXPECT_NO_FATAL_FAILURE(agent->ReleaseGpuMemory(unregisteredNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    RSMainThread::Instance()->PostSyncTask([]() {});
+}
+
+/**
+ * @tc.name: ReleaseGpuMemory_NonScbWindow_NoCleanup
+ * @tc.desc: Verify ReleaseGpuMemory does not clean image info for a non_SCB window node.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_NonScbWindow_NoCleanup, TestSize.Level1)
+{
+    auto renderPipeline = std::make_shared<RSRenderPipeline>();
+    renderPipeline->mainThread_ = mainThread_;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    constexpr NodeId unregisteredNodeId = 1000402;
+    RSSurfaceRenderNodeConfig config = {
+        .id = nodeId,
+        .surfaceWindowType = SurfaceWindowType::DEFAULT_WINDOW,
+    };
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config, mainThread_->context_);
+    ASSERT_NE(surfaceNode, nullptr);
+    auto& nodeMap = mainThread_->GetContext().GetMutableNodeMap();
+    ASSERT_TRUE(nodeMap.RegisterRenderNode(surfaceNode));
+
+    auto& imageCache = RSImageCache::Instance();
+    {
+        std::lock_guard<std::mutex> lock(imageCache.rsImageInfoMapMutex_);
+        imageCache.rsImageInfoMap[nodeId] = {};
+    }
+
+    agent->ReleaseGpuMemory(unregisteredNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    RSMainThread::Instance()->PostSyncTask([]() {});
+
+    {
+        std::lock_guard<std::mutex> lock(imageCache.rsImageInfoMapMutex_);
+        EXPECT_EQ(imageCache.rsImageInfoMap.count(nodeId), 1u);
+        imageCache.rsImageInfoMap.erase(nodeId);
+    }
+    nodeMap.UnregisterRenderNode(nodeId);
+}
+#endif
 } // namespace OHOS::Rosen
