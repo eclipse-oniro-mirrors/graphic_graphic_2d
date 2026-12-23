@@ -555,6 +555,7 @@ void RSProperties::ApplySpatialEffectMatrix()
     extrinsics.rotation = cameraPara->quaternion;
 
     const auto para = GetSpatialEffectPara().value();
+    // Don't change the points order here
     SpatialEffectPara::CornerPositions cornerPoints = {
         para.LeftTop(), para.RightTop(), para.RightBottom(), para.LeftBottom()
     };
