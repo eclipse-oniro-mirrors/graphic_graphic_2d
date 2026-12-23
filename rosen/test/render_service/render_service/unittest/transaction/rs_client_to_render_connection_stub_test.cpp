@@ -3799,6 +3799,22 @@ HWTEST_F(RSClientToRenderConnectionStubTest, GetMemoryGraphics_NullPipeline, Tes
 }
 
 /**
+ * @tc.name: GetRenderServiceGLMemory_NullPipeline
+ * @tc.desc: Test GetRenderServiceGLMemory with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, GetRenderServiceGLMemory_NullPipeline, TestSize.Level1)
+{
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    uint64_t glMemory = 0;
+    ErrCode ret = renderPipelineAgent_->GetRenderServiceGLMemory(glMemory);
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
  * @tc.name: GetPidGpuMemoryInMB_NullPipeline
  * @tc.desc: Test GetPidGpuMemoryInMB with null rsRenderPipeline_
  * @tc.type: FUNC

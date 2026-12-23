@@ -223,6 +223,8 @@ public:
 
     virtual std::vector<MemoryGraphic> GetMemoryGraphicsByRenderPid(int32_t renderPid) = 0;
 
+    virtual uint64_t GetRenderServiceGLMemory(int32_t renderPid) = 0;
+
     virtual ErrCode GetScreenBacklight(uint64_t id, int32_t& level) = 0;
 
     virtual void SetScreenBacklight(const RsScreenBrightnessData& brightnessData) = 0;

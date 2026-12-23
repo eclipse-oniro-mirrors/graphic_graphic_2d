@@ -25,6 +25,8 @@ std::vector<std::pair<RSIClientToServiceConnectionInterfaceCodeAccessVerifier::C
             PermissionType::GET_RUNNING_INFO },
         { RSIClientToServiceConnectionInterfaceCodeAccessVerifier::CodeEnumType::GET_MEMORY_GRAPHICS_BY_RENDER_PID,
             PermissionType::GET_RUNNING_INFO },
+        { RSIClientToServiceConnectionInterfaceCodeAccessVerifier::CodeEnumType::GET_RENDER_SERVICE_GL_MEMORY,
+            PermissionType::GET_RUNNING_INFO },
         { RSIClientToServiceConnectionInterfaceCodeAccessVerifier::CodeEnumType::SHOW_WATERMARK,
             PermissionType::UPDATE_CONFIGURATION },
         { RSIClientToServiceConnectionInterfaceCodeAccessVerifier::CodeEnumType::CREATE_VIRTUAL_SCREEN,
@@ -422,6 +424,10 @@ bool RSIClientToServiceConnectionInterfaceCodeAccessVerifier::IsExclusiveVerific
         }
         case static_cast<CodeUnderlyingType>(CodeEnumType::GET_MEMORY_GRAPHICS_BY_RENDER_PID): {
             hasPermission = IsSystemCalling(codeEnumTypeName_ + "::GET_MEMORY_GRAPHICS_BY_RENDER_PID");
+            break;
+        }
+        case static_cast<CodeUnderlyingType>(CodeEnumType::GET_RENDER_SERVICE_GL_MEMORY): {
+            hasPermission = IsSystemCalling(codeEnumTypeName_ + "::GET_RENDER_SERVICE_GL_MEMORY");
             break;
         }
         case static_cast<CodeUnderlyingType>(CodeEnumType::GET_REFRESH_INFO): {

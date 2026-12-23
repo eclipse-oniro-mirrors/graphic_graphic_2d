@@ -3076,4 +3076,70 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, ReleaseGpuMemory_VerifyParcelCont
     ASSERT_TRUE(true);
 }
 
+/**
+ * @tc.name: GetRenderServiceGLMemoryTest001
+ * @tc.desc: Test GetRenderServiceGLMemory with real proxy
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetRenderServiceGLMemoryTest001, TestSize.Level1)
+{
+    ASSERT_NE(proxy, nullptr);
+    uint64_t glMemory = 0;
+    ErrCode ret = proxy->GetRenderServiceGLMemory(glMemory);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory_VerifyParcelContent
+ * @tc.desc: Test GetRenderServiceGLMemory writes correct IPC code and reads reply correctly
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetRenderServiceGLMemory_VerifyParcelContent, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+    ASSERT_NE(mockProxy, nullptr);
+
+    const uint32_t expectedCode =
+        static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
+    const uint64_t expectedGlMemory = 4096u;
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillOnce([&](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption&) {
+            EXPECT_EQ(code, expectedCode);
+            data.ReadInterfaceToken();
+            reply.WriteUint64(expectedGlMemory);
+            return NO_ERROR;
+        });
+
+    uint64_t glMemory = 0;
+    ErrCode ret = mockProxy->GetRenderServiceGLMemory(glMemory);
+    EXPECT_EQ(ret, ERR_OK);
+    EXPECT_EQ(glMemory, expectedGlMemory);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory_ReadReplyFail
+ * @tc.desc: Test GetRenderServiceGLMemory returns ERR_INVALID_VALUE when ReadUint64 fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetRenderServiceGLMemory_ReadReplyFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+    ASSERT_NE(mockProxy, nullptr);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillOnce([&](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption&) {
+            return NO_ERROR;
+        });
+
+    uint64_t glMemory = 0;
+    ErrCode ret = mockProxy->GetRenderServiceGLMemory(glMemory);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
 } // namespace OHOS::Rosen

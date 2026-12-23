@@ -256,6 +256,8 @@ public:
     std::vector<MemoryGraphic> GetMemoryGraphics();
 
     std::vector<MemoryGraphic> GetMemoryGraphicsByRenderPid(int32_t renderPid);
+
+    uint64_t GetRenderServiceGLMemory(int32_t renderPid);
 #endif // !ROSEN_ARKUI_X
     bool GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize);
 

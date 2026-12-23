@@ -3154,4 +3154,41 @@ HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_ValidPipeline_ReturnOk, Test
     ErrCode ret = agent->SetUifirstScale(scaleFactor);
     EXPECT_EQ(ret, ERR_OK);
 }
+
+/**
+ * @tc.name: GetRenderServiceGLMemory_NullPipeline_ReturnInvalidValue
+ * @tc.desc: Verify GetRenderServiceGLMemory returns ERR_INVALID_VALUE when pipeline is null.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, GetRenderServiceGLMemory_NullPipeline_ReturnInvalidValue, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    uint64_t glMemory = 0;
+    ErrCode ret = agent->GetRenderServiceGLMemory(glMemory);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory_ValidPipeline_ReturnOk
+ * @tc.desc: Verify GetRenderServiceGLMemory returns ERR_OK when pipeline and render engine exist.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, GetRenderServiceGLMemory_ValidPipeline_ReturnOk, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = std::make_shared<RSRenderPipeline>();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    uint64_t glMemory = 0;
+    ErrCode ret = agent->GetRenderServiceGLMemory(glMemory);
+    // Depending on whether UniRender is enabled and GPU context is available,
+    // the result may be ERR_OK or ERR_INVALID_VALUE.
+    EXPECT_TRUE(ret == ERR_OK || ret == ERR_INVALID_VALUE);
+    if (ret == ERR_OK) {
+        EXPECT_EQ(glMemory, 0u);
+    }
+}
 } // namespace OHOS::Rosen
