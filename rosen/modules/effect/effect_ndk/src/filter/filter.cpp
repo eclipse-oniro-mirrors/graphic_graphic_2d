@@ -25,8 +25,7 @@ namespace OHOS {
 namespace Rosen {
 namespace {
 constexpr size_t MAX_CUSTOM_TAG_NAME_LEN = 64;
-// Same cap as FilterCommon::MAX_FILTER_COUNT (effect_common/filter_common.h): bounds unbounded
-// filter chain growth before Render fans out into per-filter GPU work
+// Same cap as FilterCommon::MAX_FILTER_COUNT: bounds filter chain growth before Render fans out.
 constexpr size_t MAX_FILTER_COUNT = 1000;
 }
 Filter::Filter(std::shared_ptr<OHOS::Media::PixelMap> pixelMap) : srcPixelMap_(pixelMap)
@@ -108,8 +107,7 @@ bool Filter::RenderNativeBuffer(bool forceCPU, OH_NativeBuffer *dstNativeBuffer,
 
 void Filter::AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType)
 {
-    // Upper limit synced with FilterCommon::AddNextFilter: reject before touching both the filter
-    // list and the type-name list, so a dropped filter never leaves a stale tag behind
+    // Same cap as FilterCommon::AddNextFilter: reject atomically so a dropped filter leaves no stale tag.
     if (effectFilters_.size() >= MAX_FILTER_COUNT) {
         EFFECT_LOG_E("[Filter]effectFilters_ exceeds MAX_FILTER_COUNT.");
         return;

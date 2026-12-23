@@ -80,8 +80,7 @@ private:
     std::shared_ptr<MotionBlurParam> motionBlurPara_ = nullptr;
     bool disableMotionBlur_ = false;
 
-    // Per-thread RuntimeEffect: each calling thread compiles the immutable shader program once, so the
-    // unlocked lazy initialization never races across threads
+    // Per-thread RuntimeEffect: thread_local makes the unlocked compile-once initialization race-free.
     static thread_local std::shared_ptr<Drawing::RuntimeEffect> motionBlurShaderEffect_;
 };
 } // namespace Rosen

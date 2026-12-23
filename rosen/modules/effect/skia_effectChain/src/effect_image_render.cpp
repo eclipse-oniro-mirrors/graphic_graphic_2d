@@ -42,7 +42,7 @@ static Vector4f GetLimitedPara(const Vector4f& para, float minThreshold)
 
 std::shared_ptr<EffectImageFilter> EffectImageFilter::Blur(float radius, Drawing::TileMode tileMode)
 {
-    // Reject non-finite radius: NaN/inf pass the negative-only ROSEN_LNE guard and would poison the blur backends
+    // Reject non-finite radius: NaN/inf passes the negative-only guard and would poison the blur backends.
     if (!std::isfinite(radius) || ROSEN_LNE(radius, RADIUS_THRESHOLD)) {
         return nullptr;
     }
@@ -52,8 +52,7 @@ std::shared_ptr<EffectImageFilter> EffectImageFilter::Blur(float radius, Drawing
 
 std::shared_ptr<EffectImageFilter> EffectImageFilter::Blur(float radius, float angle, Drawing::TileMode tileMode)
 {
-    // Reject non-finite values: NaN/inf radius/angle pass the negative-only ROSEN_LNE guard, and an inf angle
-    // degenerates into NaN through the trig-based directional blur downstream
+    // Reject non-finite radius/angle: an inf angle degenerates into NaN in the trig-based directional blur.
     if (!std::isfinite(radius) || ROSEN_LNE(radius, RADIUS_THRESHOLD) || !std::isfinite(angle)) {
         return nullptr;
     }

@@ -340,9 +340,8 @@ DrawingError FilterNapi::Render(bool forceCPU)
 DrawingError FilterNapi::Render(bool forceCPU, uint32_t tagId, const std::string& tagName)
 {
     EffectImageRender imageRender;
-    // Async caller holds getPixelMapAsyncExecuteMutex_; lock order executeMutex_ -> effectFilterMutex_.
-    // Snapshot under the lock, render without it: concurrent AddEffectFilter is never blocked by the
-    // render itself, and the in-flight render keeps the filter list as of its start.
+    // Async caller holds getPixelMapAsyncExecuteMutex_ before effectFilterMutex_ (lock order). Snapshot
+    // the filter list under the lock and render without it, using the list as of its start.
     std::vector<std::shared_ptr<EffectImageFilter>> effectFilters;
     {
         std::lock_guard<std::mutex> lock(effectFilterMutex_);
@@ -364,8 +363,7 @@ DrawingError FilterNapi::Render(bool forceCPU, uint32_t tagId, const std::string
 
 void FilterNapi::AddEffectFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType)
 {
-    // Short critical section only: the async render thread takes this mutex to copy a snapshot before
-    // rendering, so adding a filter never waits for an in-flight render to finish.
+    // Short critical section: render only copies a snapshot, so AddEffectFilter never waits for rendering.
     std::lock_guard<std::mutex> lock(effectFilterMutex_);
     effectFilters_.emplace_back(filter);
     if (std::find(filterTypeNames_.begin(), filterTypeNames_.end(), filterType) == filterTypeNames_.end()) {

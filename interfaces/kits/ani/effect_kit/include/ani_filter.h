@@ -69,17 +69,12 @@ private:
     std::string GetDefaultTagName() const;
     DrawingError Render(bool forceCPU);
     DrawingError Render(bool forceCPU, uint32_t tagId, const std::string& tagName);
-    // Guards effectFilters_/filterTypeNames_: the write side (AddNextFilter) and both read sides
-    // (Render snapshot copy / GetDefaultTagName) take this lock, while the render itself runs
-    // without it so JS threads never wait on in-flight rendering. Mirrors the NAPI-side
-    // FilterNapi::effectFilterMutex_ pattern.
+    // Guards effectFilters_/filterTypeNames_: snapshot under lock, render runs without it (same as FilterNapi).
     mutable std::mutex effectFilterMutex_;
     std::vector<std::shared_ptr<EffectImageFilter> > effectFilters_;
     std::shared_ptr<Media::PixelMap> srcPixelMap_ = nullptr;
     std::shared_ptr<Media::PixelMap> dstPixelMap_ = nullptr;
-    // Guards customTagId_/customTagName_/gpuMemoryStatistics_: writes (SetGpuResourceTag and the
-    // Render statistics publish) and reads (Render snapshot copy, GetGpuMemoryStatistics) take this
-    // lock. Mirrors the NAPI-side FilterNapi::tagStatsMutex_ pattern.
+    // Guards customTagId_/customTagName_/gpuMemoryStatistics_ (same pattern as FilterNapi::tagStatsMutex_).
     mutable std::mutex tagStatsMutex_;
     uint32_t customTagId_ = 0;
     std::string customTagName_;

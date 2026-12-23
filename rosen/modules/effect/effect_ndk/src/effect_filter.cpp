@@ -56,8 +56,7 @@ EffectErrorCode OH_Filter_CreateEffect(OH_PixelmapNative* pixelmap, OH_Filter** 
         return EFFECT_BAD_PARAMETER;
     }
     auto innerPixelmap = pixelmap->GetInnerPixelmap();
-    // The inner PixelMap may be null: a Filter created with a null reference only fails
-    // at render time, so reject it at the entry
+    // A Filter created with a null inner PixelMap only fails at render time, so reject it here.
     if (!innerPixelmap) {
         return EFFECT_BAD_PARAMETER;
     }
@@ -365,8 +364,7 @@ EffectErrorCode OH_Filter_GetEffectPixelMap(OH_Filter* filter, OH_PixelmapNative
     if (!pixelmap || !filter) {
         return EFFECT_BAD_PARAMETER;
     }
-    // GetPixelMap returns null when Render fails: validate the result before allocating the handle,
-    // otherwise a handle wrapping a null PixelMap would be returned to the caller with EFFECT_SUCCESS
+    // GetPixelMap returns null on Render failure; reject before wrapping it in a successful handle.
     auto renderResult = CastToFilter(filter)->GetPixelMap();
     if (renderResult == nullptr) {
         return EFFECT_BAD_PARAMETER;

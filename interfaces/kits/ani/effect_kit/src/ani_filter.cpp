@@ -64,8 +64,7 @@ std::shared_ptr<Media::PixelMap> AniFilter::GetSrcPixelMap()
 
 DrawingError AniFilter::Render(bool forceCPU)
 {
-    // Snapshot the custom tag under its lock, then render without it (same pattern as the
-    // NAPI-side FilterNapi::Render(bool))
+    // Snapshot the tag under its lock, then render without it (same as FilterNapi::Render(bool)).
     uint32_t tagId = 0;
     std::string tagName;
     {
@@ -79,9 +78,7 @@ DrawingError AniFilter::Render(bool forceCPU)
 DrawingError AniFilter::Render(bool forceCPU, uint32_t tagId, const std::string& tagName)
 {
     EffectImageRender imageRender;
-    // Snapshot under the lock, render without it: concurrent AddNextFilter is never blocked by the
-    // render itself, and the in-flight render keeps the filter list as of its start (same pattern
-    // as the NAPI-side FilterNapi::Render)
+    // Snapshot the filter list under the lock, then render without it; it uses the list as of its start.
     std::vector<std::shared_ptr<EffectImageFilter>> effectFilters;
     {
         std::lock_guard<std::mutex> lock(effectFilterMutex_);
@@ -91,8 +88,7 @@ DrawingError AniFilter::Render(bool forceCPU, uint32_t tagId, const std::string&
     if (effectiveTagName.empty()) {
         effectiveTagName = GetDefaultTagName();
     }
-    // Statistics land in a local string and are published under tagStatsMutex_ afterwards, so a
-    // concurrent GetGpuMemoryStatistics never races the in-flight render writes
+    // Statistics are published under tagStatsMutex_ after Render, so readers never race the render writes.
     std::string gpuMemoryStatistics;
     auto error = imageRender.Render(srcPixelMap_, effectFilters, forceCPU, dstPixelMap_,
         tagId, effectiveTagName, &gpuMemoryStatistics);
@@ -105,8 +101,7 @@ DrawingError AniFilter::Render(bool forceCPU, uint32_t tagId, const std::string&
 
 void AniFilter::AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType)
 {
-    // Short critical section only: the render takes this mutex just to copy a snapshot, so adding a
-    // filter never waits for an in-flight render to finish
+    // Short critical section: render only copies a snapshot, so AddNextFilter never waits for rendering.
     std::lock_guard<std::mutex> lock(effectFilterMutex_);
     effectFilters_.emplace_back(filter);
     if (std::find(filterTypeNames_.begin(), filterTypeNames_.end(), filterType) == filterTypeNames_.end()) {
@@ -116,7 +111,7 @@ void AniFilter::AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const s
 
 std::string AniFilter::GetDefaultTagName() const
 {
-    // Read side of the shared lock domain: AddNextFilter may run concurrently on another JS worker
+    // AddNextFilter may run concurrently on another thread, so this read side takes the same lock.
     std::lock_guard<std::mutex> lock(effectFilterMutex_);
     if (filterTypeNames_.empty()) {
         return "";

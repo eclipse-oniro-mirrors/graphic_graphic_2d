@@ -41,8 +41,7 @@ public:
     static napi_value CreateEffectFromPtr(napi_env env, std::shared_ptr<Media::PixelMap> pixelMap);
     std::mutex getPixelMapAsyncExecuteMutex_;
     std::mutex getPixelMapAsyncCompleteMutex_;
-    // Guards effectFilters_/filterTypeNames_ shared between the JS thread (AddEffectFilter) and the
-    // async render thread (Render snapshot). Lock order: getPixelMapAsyncExecuteMutex_ -> effectFilterMutex_.
+    // Guards effectFilters_/filterTypeNames_; lock order: getPixelMapAsyncExecuteMutex_ -> effectFilterMutex_.
     mutable std::mutex effectFilterMutex_;
 
 private:
