@@ -18,8 +18,6 @@
 
 #include <vector>
 
-#include "securec.h"
-
 #include "utils/drawing_macros.h"
 #include "utils/point.h"
 #include "utils/rect.h"
@@ -57,7 +55,7 @@ public:
      */
     inline void Offset(scalar dx, scalar dy);
     inline bool IsSimpleRoundRect() const;
-    inline bool IsSimpleFieldByteValid() const;
+    bool IsSimpleFieldByteValid() const;
     inline scalar GetSimpleX() const;
     inline scalar GetSimpleY() const;
 
@@ -140,15 +138,6 @@ inline void RoundRect::Offset(scalar dx, scalar dy)
 inline bool RoundRect::IsSimpleRoundRect() const
 {
     return isSimple_;
-}
-
-inline bool RoundRect::IsSimpleFieldByteValid() const
-{
-    uint8_t raw = 0;
-    if (memcpy_s(&raw, sizeof(raw), &isSimple_, sizeof(raw)) != EOK) {
-        return false;
-    }
-    return raw <= 1;
 }
 
 inline scalar RoundRect::GetSimpleX() const
