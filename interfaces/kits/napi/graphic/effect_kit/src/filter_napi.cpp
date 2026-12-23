@@ -474,8 +474,8 @@ static void GetPixelMapAsyncErrorComplete(napi_env env, napi_status status, void
     FilterAsyncCommonComplete(env, ctx, result);
 }
 
-static void RollbackIfAsyncWorkCreateFail(napi_env env, napi_status status, const std::unique_ptr<FilterAsyncContext>& ctx,
-    napi_value& result, bool isHighPriority, const char* workName)
+static void RollbackIfAsyncWorkCreateFail(napi_env env, napi_status status,
+    const std::unique_ptr<FilterAsyncContext>& ctx, napi_value& result, bool isHighPriority)
 {
     if (status == napi_ok) {
         return;
@@ -504,6 +504,7 @@ static void RollbackIfAsyncWorkCreateFail(napi_env env, napi_status status, cons
         napi_create_string_utf8(env, errorStr, NAPI_AUTO_LENGTH, &result);
         napi_reject_deferred(env, ctx->deferred, result);
     }
+    const char* workName = isHighPriority ? "GetPixelMapAsyncHighPrio" : "GetPixelMapAsync";
     EFFECT_LOG_E("FilterNapi %{public}s creating async work fail", workName);
 }
 
@@ -559,7 +560,7 @@ napi_value FilterNapi::GetPixelMapAsyncCommon(napi_env env, napi_callback_info i
             env, status, workName, GetPixelMapAsyncExecute, GetPixelMapAsyncComplete,
             ctx, ctx->work, qos);
     }
-    RollbackIfAsyncWorkCreateFail(env, status, ctx, result, isHighPriority, workName);
+    RollbackIfAsyncWorkCreateFail(env, status, ctx, result, isHighPriority);
     return result;
 }
  

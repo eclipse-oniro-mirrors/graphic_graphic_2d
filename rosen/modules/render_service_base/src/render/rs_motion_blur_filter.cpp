@@ -32,7 +32,7 @@ constexpr static float FLOAT_SCALE_THRESHOLD = 1.1f; // 1.1f scale threshold
 constexpr static float FLOAT_IMAGE_SCALE = 0.5f;    // 0.5f image scale
 } // namespace
 
-thread_local std::shared_ptr<Drawing::RuntimeEffect> RSMotionBlurFilter::motionBlurShaderEffect_ = nullptr;
+thread_local static std::shared_ptr<Drawing::RuntimeEffect> motionBlurShaderEffect_ = nullptr;
 
 RSMotionBlurFilter::RSMotionBlurFilter(const std::shared_ptr<MotionBlurParam>& para)
     : RSDrawingFilterOriginal(nullptr), motionBlurPara_(para)
