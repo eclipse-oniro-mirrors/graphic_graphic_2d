@@ -207,6 +207,7 @@ void RSSLRScaleFunction::ProcessCacheImage(RSPaintFilterCanvas& canvas, Drawing:
         auto image = ProcessSLRImage(canvas, cacheImageProcessed);
         if (image == nullptr) {
             RS_LOGE("RSSLRScaleFunction::ProcessCacheImage image is nullptr");
+            canvas.DetachBrush();
             return;
         }
         auto sampling = Drawing::SamplingOptions(Drawing::FilterMode::LINEAR, Drawing::MipmapMode::NONE);
