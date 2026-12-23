@@ -2869,6 +2869,89 @@ HWTEST_F(RSRenderNodeTest, RemoveCrossParentChild009, TestSize.Level1)
 }
 
 /**
+ * @tc.name: RemoveCrossParentChildCycleGuard001
+ * @tc.desc: newParent is a descendant of child, reparenting would form a parent_ cycle, so it is rejected
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, RemoveCrossParentChildCycleGuard001, TestSize.Level1)
+{
+    auto display = std::make_shared<RSRenderNode>(100);
+    auto child = std::make_shared<RSSurfaceRenderNode>(101);
+    auto grandChild = std::make_shared<RSSurfaceRenderNode>(102);
+    display->AddCrossParentChild(child);
+    grandChild->parent_ = child;
+    display->RemoveCrossParentChild(child, grandChild);
+    EXPECT_EQ(display->GetChildrenCount(), 1);
+    EXPECT_EQ(child->GetParent().lock().get(), display.get());
+}
+
+/**
+ * @tc.name: RemoveCrossParentChildCycleGuard002
+ * @tc.desc: newParent itself is the child, self cycle is rejected
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, RemoveCrossParentChildCycleGuard002, TestSize.Level1)
+{
+    auto display = std::make_shared<RSRenderNode>(200);
+    auto child = std::make_shared<RSSurfaceRenderNode>(201);
+    display->AddCrossParentChild(child);
+    display->RemoveCrossParentChild(child, child);
+    EXPECT_EQ(display->GetChildrenCount(), 1);
+    EXPECT_EQ(child->GetParent().lock().get(), display.get());
+}
+
+/**
+ * @tc.name: RemoveCrossParentChildCycleGuard003
+ * @tc.desc: the parent chain of newParent is already cyclic, the visited set must terminate the walk
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, RemoveCrossParentChildCycleGuard003, TestSize.Level1)
+{
+    auto display = std::make_shared<RSRenderNode>(300);
+    auto child = std::make_shared<RSSurfaceRenderNode>(301);
+    auto parentA = std::make_shared<RSRenderNode>(302);
+    auto parentB = std::make_shared<RSRenderNode>(303);
+    display->AddCrossParentChild(child);
+    parentA->parent_ = parentB;
+    parentB->parent_ = parentA;
+    display->RemoveCrossParentChild(child, parentA);
+    EXPECT_EQ(display->GetChildrenCount(), 1);
+    EXPECT_EQ(child->GetParent().lock().get(), display.get());
+}
+
+/**
+ * @tc.name: RemoveCrossParentChildCycleGuard004
+ * @tc.desc: a valid reparent to an ancestor still works
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, RemoveCrossParentChildCycleGuard004, TestSize.Level1)
+{
+    auto display = std::make_shared<RSRenderNode>(400);
+    auto newParent = std::make_shared<RSRenderNode>(401);
+    auto child = std::make_shared<RSSurfaceRenderNode>(402);
+    display->AddCrossParentChild(child);
+    display->RemoveCrossParentChild(child, newParent);
+    EXPECT_EQ(display->GetChildrenCount(), 0);
+    EXPECT_EQ(child->GetParent().lock().get(), newParent.get());
+}
+
+/**
+ * @tc.name: RemoveCrossParentChildCycleGuard005
+ * @tc.desc: newParent is an empty weak pointer, the cycle check is skipped and the removal still proceeds
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, RemoveCrossParentChildCycleGuard005, TestSize.Level1)
+{
+    auto display = std::make_shared<RSRenderNode>(600);
+    auto child = std::make_shared<RSSurfaceRenderNode>(601);
+    display->AddCrossParentChild(child);
+    RSRenderNode::WeakPtr emptyParent;
+    display->RemoveCrossParentChild(child, emptyParent);
+    EXPECT_EQ(display->GetChildrenCount(), 0);
+    EXPECT_EQ(child->GetParent().lock(), nullptr);
+}
+
+/**
  * @tc.name: AddCrossScreenChild
  * @tc.desc: AddCrossScreenChild test
  * @tc.type: FUNC
