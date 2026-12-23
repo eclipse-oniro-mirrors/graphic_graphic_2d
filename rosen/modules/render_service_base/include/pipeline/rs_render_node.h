@@ -117,6 +117,9 @@ public:
     };
 
     static inline constexpr RSRenderNodeType Type = RSRenderNodeType::RS_NODE;
+    // Bounds the per-node UI context token history queried by dump paths.
+    // Prevents unbounded growth and O(n) work per SetUIContextToken command.
+    static constexpr size_t MAX_UI_CONTEXT_TOKEN_LIST_SIZE = 32;
     virtual RSRenderNodeType GetType() const
     {
         return Type;
@@ -155,9 +158,13 @@ public:
     void SetUIContextToken(uint64_t token)
     {
         uiContextToken_ = token;
-        if (std::find(uiContextTokenList_.begin(), uiContextTokenList_.end(), token) == uiContextTokenList_.end()) {
-            uiContextTokenList_.emplace_back(token);
+        if (std::find(uiContextTokenList_.begin(), uiContextTokenList_.end(), token) != uiContextTokenList_.end()) {
+            return;
         }
+        if (uiContextTokenList_.size() >= MAX_UI_CONTEXT_TOKEN_LIST_SIZE) {
+            uiContextTokenList_.erase(uiContextTokenList_.begin());
+        }
+        uiContextTokenList_.emplace_back(token);
     }
     uint64_t GetUIContextToken() const
     {
