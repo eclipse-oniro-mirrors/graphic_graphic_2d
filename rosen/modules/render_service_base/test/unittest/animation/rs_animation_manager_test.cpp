@@ -619,5 +619,66 @@ HWTEST_F(RSAnimationManagerTest, AddAnimation005, TestSize.Level1)
     GTEST_LOG_(INFO) << "RSAnimationManagerTest AddAnimation005 end";
 }
 
+/**
+ * @tc.name: AttemptCancelAnimationByAnimationId001
+ * @tc.desc: Verify pending list stays below MAX_PENDING_CANCEL_SIZE
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationManagerTest, AttemptCancelAnimationByAnimationId001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSAnimationManagerTest AttemptCancelAnimationByAnimationId001 start";
+    RSAnimationManager animationManager;
+    std::vector<AnimationId> cancelIds;
+    for (int i = 0; i < 5; ++i) {
+        cancelIds.push_back(static_cast<AnimationId>(animationId + i + 1));
+    }
+    animationManager.AttemptCancelAnimationByAnimationId(cancelIds);
+    EXPECT_EQ(animationManager.pendingCancelAnimation_.size(), 5u);
+    GTEST_LOG_(INFO) << "RSAnimationManagerTest AttemptCancelAnimationByAnimationId001 end";
+}
+
+/**
+ * @tc.name: AttemptCancelAnimationByAnimationId002
+ * @tc.desc: Verify pending list FIFO eviction when exceeding MAX_PENDING_CANCEL_SIZE
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationManagerTest, AttemptCancelAnimationByAnimationId002, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSAnimationManagerTest AttemptCancelAnimationByAnimationId002 start";
+    RSAnimationManager animationManager;
+    std::vector<AnimationId> cancelIds;
+    for (int i = 0; i < static_cast<int>(RSAnimationManager::MAX_PENDING_CANCEL_SIZE); ++i) {
+        cancelIds.push_back(static_cast<AnimationId>(animationId + i + 1));
+    }
+    animationManager.AttemptCancelAnimationByAnimationId(cancelIds);
+    EXPECT_EQ(animationManager.pendingCancelAnimation_.size(), RSAnimationManager::MAX_PENDING_CANCEL_SIZE);
+    AnimationId firstId = animationManager.pendingCancelAnimation_.front();
+    AnimationId newId = static_cast<AnimationId>(animationId + 999999);
+    animationManager.AttemptCancelAnimationByAnimationId({newId});
+    EXPECT_EQ(animationManager.pendingCancelAnimation_.size(), RSAnimationManager::MAX_PENDING_CANCEL_SIZE);
+    EXPECT_NE(animationManager.pendingCancelAnimation_.front(), firstId);
+    EXPECT_EQ(animationManager.pendingCancelAnimation_.back(), newId);
+    GTEST_LOG_(INFO) << "RSAnimationManagerTest AttemptCancelAnimationByAnimationId002 end";
+}
+
+/**
+ * @tc.name: DestroyInRenderClearsPending001
+ * @tc.desc: Verify DestroyInRender clears pendingCancelAnimation_
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationManagerTest, DestroyInRenderClearsPending001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSAnimationManagerTest DestroyInRenderClearsPending001 start";
+    RSAnimationManager animationManager;
+    std::vector<AnimationId> cancelIds = {animationId, animationId2};
+    animationManager.AttemptCancelAnimationByAnimationId(cancelIds);
+    EXPECT_FALSE(animationManager.pendingCancelAnimation_.empty());
+    NodeId nodeId = 100;
+    std::weak_ptr<RSContext> emptyContext;
+    animationManager.DestroyInRender(nodeId, emptyContext);
+    EXPECT_TRUE(animationManager.pendingCancelAnimation_.empty());
+    GTEST_LOG_(INFO) << "RSAnimationManagerTest DestroyInRenderClearsPending001 end";
+}
+
 } // namespace Rosen
 } // namespace OHOS

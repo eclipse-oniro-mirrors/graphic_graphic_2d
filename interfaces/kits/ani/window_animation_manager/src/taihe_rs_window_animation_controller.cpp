@@ -30,7 +30,6 @@ using namespace ohos::animation::windowAnimationManager;
 
 namespace OHOS {
 namespace Rosen {
-thread_local std::unique_ptr<WindowAnimationController> jsController_ = nullptr;
 
 TaiheRSWindowAnimationController::TaiheRSWindowAnimationController()
     : handler_(std::make_shared<AppExecFwk::EventHandler>(AppExecFwk::EventRunner::GetMainEventRunner()))
@@ -271,6 +270,10 @@ void TaiheRSWindowAnimationController::HandleOnStartApp(StartingAppType type,
     const sptr<RSIWindowAnimationFinishedCallback>& finishedCallback)
 {
     TWA_LOGD("Handle on start app.");
+    if (jsController_ == nullptr) {
+        TWA_LOGE("JsController is null!");
+        return;
+    }
     auto jsWindowTarget = TaiheWindowAnimationUtils::CreateJsWindowAnimationTarget(startingWindowTarget);
     auto jsFinishedCb = TaiheWindowAnimationUtils::CreateJsWindowAnimationFinishedCallback(finishedCallback);
 
@@ -295,6 +298,10 @@ void TaiheRSWindowAnimationController::HandleOnAppTransition(const sptr<RSWindow
     const sptr<RSIWindowAnimationFinishedCallback>& finishedCallback)
 {
     TWA_LOGD("Handle on app transition.");
+    if (jsController_ == nullptr) {
+        TWA_LOGE("JsController is null!");
+        return;
+    }
     auto jsFromWindowTarget = TaiheWindowAnimationUtils::CreateJsWindowAnimationTarget(fromWindowTarget);
     auto jsToWindowTarget = TaiheWindowAnimationUtils::CreateJsWindowAnimationTarget(toWindowTarget);
     auto jsFinishedCb = TaiheWindowAnimationUtils::CreateJsWindowAnimationFinishedCallback(finishedCallback);
@@ -313,6 +320,10 @@ void TaiheRSWindowAnimationController::HandleOnMinimizeWindow(
     const sptr<RSIWindowAnimationFinishedCallback>& finishedCallback)
 {
     TWA_LOGD("Handle on minimize window.");
+    if (jsController_ == nullptr) {
+        TWA_LOGE("JsController is null!");
+        return;
+    }
     auto jsMinimizingWindowTarget = TaiheWindowAnimationUtils::CreateJsWindowAnimationTarget(minimizingWindowTarget);
     auto jsFinishedCb = TaiheWindowAnimationUtils::CreateJsWindowAnimationFinishedCallback(finishedCallback);
     jsController_->onMinimizeWindow(jsMinimizingWindowTarget, jsFinishedCb);
@@ -322,6 +333,10 @@ void TaiheRSWindowAnimationController::HandleOnCloseWindow(const sptr<RSWindowAn
     const sptr<RSIWindowAnimationFinishedCallback>& finishedCallback)
 {
     TWA_LOGD("Handle on close window.");
+    if (jsController_ == nullptr) {
+        TWA_LOGE("JsController is null!");
+        return;
+    }
     auto jsClosingWindowTarget = TaiheWindowAnimationUtils::CreateJsWindowAnimationTarget(closingWindowTarget);
     auto jsFinishedCb = TaiheWindowAnimationUtils::CreateJsWindowAnimationFinishedCallback(finishedCallback);
     jsController_->onCloseWindow(jsClosingWindowTarget, jsFinishedCb);
@@ -331,6 +346,10 @@ void TaiheRSWindowAnimationController::HandleOnScreenUnlock(
     const sptr<RSIWindowAnimationFinishedCallback>& finishedCallback)
 {
     TWA_LOGD("Handle on screen unlock.");
+    if (jsController_ == nullptr) {
+        TWA_LOGE("JsController is null!");
+        return;
+    }
     auto jsFinishedCb = TaiheWindowAnimationUtils::CreateJsWindowAnimationFinishedCallback(finishedCallback);
     jsController_->onScreenUnlock(jsFinishedCb);
 }
@@ -340,7 +359,16 @@ void TaiheRSWindowAnimationController::HandleOnWindowAnimationTargetsUpdate(
     const std::vector<sptr<RSWindowAnimationTarget>>& floatingWindowTargets)
 {
     TWA_LOGD("Handle on window animation targets update.");
-    auto jsFullScreenWindowTarget = TaiheWindowAnimationUtils::CreateJsWindowAnimationTarget(fullScreenWindowTarget);
+    if (jsController_ == nullptr) {
+        TWA_LOGE("JsController is null!");
+        return;
+    }
+    WindowAnimationTarget jsFullScreenWindowTarget {};
+    if (fullScreenWindowTarget != nullptr) {
+        jsFullScreenWindowTarget = TaiheWindowAnimationUtils::CreateJsWindowAnimationTarget(fullScreenWindowTarget);
+    } else {
+        TWA_LOGW("HandleOnWindowAnimationTargetsUpdate fullScreenWindowTarget is null, using default");
+    }
 
     std::vector<WindowAnimationTarget> results;
     for (const auto& rsWindowAnimationTarget : floatingWindowTargets) {

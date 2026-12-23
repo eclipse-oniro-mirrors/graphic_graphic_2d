@@ -91,6 +91,8 @@ public:
 private:
     void OnAnimationFinished(const std::shared_ptr<RSRenderAnimation>& animation);
 
+    static constexpr size_t MAX_PENDING_CANCEL_SIZE = 1024;
+
     std::unordered_map<AnimationId, std::shared_ptr<RSRenderAnimation>> animations_;
     std::unordered_map<PropertyId, AnimationId> springAnimations_;
     std::unordered_map<PropertyId, AnimationId> pathAnimations_;

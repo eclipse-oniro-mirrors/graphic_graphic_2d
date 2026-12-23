@@ -23,6 +23,9 @@
 #include "animation/rs_path_animation.h"
 #include "animation/rs_spring_animation.h"
 #include "animation/rs_transition.h"
+#include "command/rs_node_showing_command.h"
+#include "pipeline/rs_render_thread.h"
+#include "transaction/rs_render_thread_client.h"
 #include "animation/rs_implicit_animation_param.h"
 #include "animation/rs_render_animation.h"
 #include "animation/rs_keyframe_animation.h"
@@ -57,7 +60,19 @@ public:
 };
 
 void RSAnimationSupplementTest::SetUpTestCase() {}
-void RSAnimationSupplementTest::TearDownTestCase() {}
+void RSAnimationSupplementTest::TearDownTestCase()
+{
+    auto& renderThread = RSRenderThread::Instance();
+    renderThread.Stop();
+    renderThread.context_ = nullptr;
+    renderThread.handler_ = nullptr;
+#ifdef RS_ENABLE_GPU
+    if (renderThread.renderContext_) {
+        renderThread.renderContext_->drGPUContext_ = nullptr;
+        renderThread.renderContext_ = nullptr;
+    }
+#endif
+}
 
 void RSAnimationSupplementTest::SetUp()
 {
@@ -1154,6 +1169,168 @@ HWTEST_F(RSAnimationSupplementTest, PathAnimationOnCallFinishCallbackDefaultRemo
     EXPECT_EQ(property->runningPathNum_, 0); // unchanged
     EXPECT_TRUE(animation->pathAnimationRemoved_); // still true
     GTEST_LOG_(INFO) << "RSAnimationSupplementTest PathAnimationOnCallFinishCallbackDefaultRemoved001 end";
+}
+
+/**
+ * @tc.name: ExecuteSynchronousTask001
+ * @tc.desc: Verify ExecuteSynchronousTask does not crash when handler is null (not on render thread)
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationSupplementTest, ExecuteSynchronousTask001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSAnimationSupplementTest ExecuteSynchronousTask001 start";
+    auto& renderThread = RSRenderThread::Instance();
+    renderThread.handler_ = nullptr;
+    renderThread.context_ = nullptr;
+    auto client = RSIRenderClient::CreateRenderThreadClient();
+    ASSERT_NE(client, nullptr);
+    auto task = std::make_shared<RSNodeGetShowingPropertyAndCancelAnimation>(
+        static_cast<NodeId>(0), nullptr, static_cast<uint64_t>(1));
+    ASSERT_NE(task, nullptr);
+    client->ExecuteSynchronousTask(task);
+    EXPECT_FALSE(task->IsSuccess());
+    GTEST_LOG_(INFO) << "RSAnimationSupplementTest ExecuteSynchronousTask001 end";
+}
+
+/**
+ * @tc.name: ExecuteSynchronousTask002
+ * @tc.desc: Verify ExecuteSynchronousTask processes task when handler and context are set
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationSupplementTest, ExecuteSynchronousTask002, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSAnimationSupplementTest ExecuteSynchronousTask002 start";
+    auto& renderThread = RSRenderThread::Instance();
+    renderThread.handler_ = std::make_shared<AppExecFwk::EventHandler>();
+    renderThread.context_ = std::make_shared<RSContext>();
+    auto client = RSIRenderClient::CreateRenderThreadClient();
+    ASSERT_NE(client, nullptr);
+    auto task = std::make_shared<RSNodeGetShowingPropertyAndCancelAnimation>(
+        static_cast<NodeId>(0), nullptr, static_cast<uint64_t>(1e8));
+    ASSERT_NE(task, nullptr);
+    client->ExecuteSynchronousTask(task);
+    EXPECT_FALSE(task->IsSuccess());
+    renderThread.handler_ = nullptr;
+    renderThread.context_ = nullptr;
+    GTEST_LOG_(INFO) << "RSAnimationSupplementTest ExecuteSynchronousTask002 end";
+}
+
+/**
+ * @tc.name: ExecuteSynchronousTaskNullTask001
+ * @tc.desc: Verify ExecuteSynchronousTask does not crash when task is null (not on render thread)
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationSupplementTest, ExecuteSynchronousTaskNullTask001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSAnimationSupplementTest ExecuteSynchronousTaskNullTask001 start";
+    auto& renderThread = RSRenderThread::Instance();
+    renderThread.handler_ = nullptr;
+    auto client = RSIRenderClient::CreateRenderThreadClient();
+    ASSERT_NE(client, nullptr);
+    client->ExecuteSynchronousTask(nullptr);
+    GTEST_LOG_(INFO) << "RSAnimationSupplementTest ExecuteSynchronousTaskNullTask001 end";
+}
+
+/**
+ * @tc.name: ExecuteSynchronousTaskHasContext001
+ * @tc.desc: Verify HasContext returns correct value based on context_ state
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationSupplementTest, ExecuteSynchronousTaskHasContext001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSAnimationSupplementTest ExecuteSynchronousTaskHasContext001 start";
+    auto& renderThread = RSRenderThread::Instance();
+    renderThread.context_ = std::make_shared<RSContext>();
+    EXPECT_TRUE(renderThread.HasContext());
+    renderThread.context_ = nullptr;
+    EXPECT_FALSE(renderThread.HasContext());
+    GTEST_LOG_(INFO) << "RSAnimationSupplementTest ExecuteSynchronousTaskHasContext001 end";
+}
+
+/**
+ * @tc.name: ExecuteSynchronousTaskOnRenderThread001
+ * @tc.desc: Verify ExecuteSynchronousTask runs Process directly when on render thread with context
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationSupplementTest, ExecuteSynchronousTaskOnRenderThread001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSAnimationSupplementTest ExecuteSynchronousTaskOnRenderThread001 start";
+    auto& renderThread = RSRenderThread::Instance();
+    renderThread.threadId_ = std::this_thread::get_id();
+    renderThread.context_ = std::make_shared<RSContext>();
+    auto client = RSIRenderClient::CreateRenderThreadClient();
+    ASSERT_NE(client, nullptr);
+    auto task = std::make_shared<RSNodeGetShowingPropertyAndCancelAnimation>(
+        static_cast<NodeId>(0), nullptr, static_cast<uint64_t>(1));
+    ASSERT_NE(task, nullptr);
+    client->ExecuteSynchronousTask(task);
+    EXPECT_FALSE(task->IsSuccess());
+    renderThread.threadId_ = std::thread::id();
+    renderThread.context_ = nullptr;
+    GTEST_LOG_(INFO) << "RSAnimationSupplementTest ExecuteSynchronousTaskOnRenderThread001 end";
+}
+
+/**
+ * @tc.name: ExecuteSynchronousTaskOnRenderThreadNull001
+ * @tc.desc: Verify ExecuteSynchronousTask on render thread does not crash with null task
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationSupplementTest, ExecuteSynchronousTaskOnRenderThreadNull001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSAnimationSupplementTest ExecuteSynchronousTaskOnRenderThreadNull001 start";
+    auto& renderThread = RSRenderThread::Instance();
+    renderThread.threadId_ = std::this_thread::get_id();
+    renderThread.context_ = std::make_shared<RSContext>();
+    auto client = RSIRenderClient::CreateRenderThreadClient();
+    ASSERT_NE(client, nullptr);
+    client->ExecuteSynchronousTask(nullptr);
+    renderThread.threadId_ = std::thread::id();
+    renderThread.context_ = nullptr;
+    GTEST_LOG_(INFO) << "RSAnimationSupplementTest ExecuteSynchronousTaskOnRenderThreadNull001 end";
+}
+
+/**
+ * @tc.name: ExecuteSynchronousTaskOnRenderThreadNoContext001
+ * @tc.desc: Verify ExecuteSynchronousTask on render thread skips Process when HasContext is false
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationSupplementTest, ExecuteSynchronousTaskOnRenderThreadNoContext001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSAnimationSupplementTest ExecuteSynchronousTaskOnRenderThreadNoContext001 start";
+    auto& renderThread = RSRenderThread::Instance();
+    renderThread.threadId_ = std::this_thread::get_id();
+    renderThread.context_ = nullptr;
+    auto client = RSIRenderClient::CreateRenderThreadClient();
+    ASSERT_NE(client, nullptr);
+    auto task = std::make_shared<RSNodeGetShowingPropertyAndCancelAnimation>(
+        static_cast<NodeId>(0), nullptr, static_cast<uint64_t>(1));
+    ASSERT_NE(task, nullptr);
+    client->ExecuteSynchronousTask(task);
+    EXPECT_FALSE(task->IsSuccess());
+    renderThread.threadId_ = std::thread::id();
+    GTEST_LOG_(INFO) << "RSAnimationSupplementTest ExecuteSynchronousTaskOnRenderThreadNoContext001 end";
+}
+
+/**
+ * @tc.name: ExecuteSynchronousTaskPostSyncNoContext001
+ * @tc.desc: Verify PostSyncTask lambda skips Process when HasContext is false
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSAnimationSupplementTest, ExecuteSynchronousTaskPostSyncNoContext001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSAnimationSupplementTest ExecuteSynchronousTaskPostSyncNoContext001 start";
+    auto& renderThread = RSRenderThread::Instance();
+    renderThread.handler_ = std::make_shared<AppExecFwk::EventHandler>();
+    renderThread.context_ = nullptr;
+    auto client = RSIRenderClient::CreateRenderThreadClient();
+    ASSERT_NE(client, nullptr);
+    auto task = std::make_shared<RSNodeGetShowingPropertyAndCancelAnimation>(
+        static_cast<NodeId>(0), nullptr, static_cast<uint64_t>(1e8));
+    ASSERT_NE(task, nullptr);
+    client->ExecuteSynchronousTask(task);
+    EXPECT_FALSE(task->IsSuccess());
+    renderThread.handler_ = nullptr;
+    GTEST_LOG_(INFO) << "RSAnimationSupplementTest ExecuteSynchronousTaskPostSyncNoContext001 end";
 }
 
 } // namespace Rosen

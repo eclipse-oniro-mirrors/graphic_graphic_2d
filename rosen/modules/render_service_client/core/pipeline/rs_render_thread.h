@@ -77,6 +77,10 @@ public:
     {
         return *context_;
     }
+    bool HasContext() const
+    {
+        return context_ != nullptr;
+    }
     uint64_t GetUITimestamp() const
     {
         return uiTimestamp_;
