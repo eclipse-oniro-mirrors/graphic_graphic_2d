@@ -1286,7 +1286,11 @@ void RSUifirstManager::RestoreSkipSyncNode()
             processingCardNodeSkipSync_.count(it.first) == 0) {
             toDelete.push_back(it.first);
             RS_OPTIONAL_TRACE_NAME_FMT("RestoreSkipSyncNode %" PRIu64" num:%zu", it.first, it.second.size());
-            for (auto& node : it.second) {
+            for (auto& weakNode : it.second) {
+                auto node = weakNode.lock();
+                if (!node) {
+                    continue;
+                }
                 if (auto surfaceNode = RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(node)) {
                     surfaceNode->SetUifirstSkipPartialSync(false);
                 }
