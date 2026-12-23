@@ -2819,10 +2819,6 @@ ErrCode RSClientToServiceConnection::GetBehindWindowFilterEnabled(bool& enabled)
         return ERR_INVALID_VALUE;
     }
     for (auto& conn : serviceToRenderConns) {
-        if (conn == nullptr) {
-            RS_LOGE("%{public}s conn is nullptr", __func__);
-            return ERR_INVALID_VALUE;
-        }
         // Multiple users are performing the same operation temporarily
         ErrCode ret = conn->GetBehindWindowFilterEnabled(enabled);
         if (ret != ERR_OK) {
