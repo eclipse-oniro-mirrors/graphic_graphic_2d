@@ -832,8 +832,7 @@ HWTEST_F(RSForegroundEffectFilterTest, ConstructorWithNaNRadiusTest, TestSize.Le
 HWTEST_F(RSForegroundEffectFilterTest, ConstructorWithInfRadiusTest, TestSize.Level1)
 {
     auto filter = std::make_shared<RSForegroundEffectFilter>(std::numeric_limits<float>::infinity());
-    EXPECT_LE(filter->GetRadius(), RSForegroundEffectFilter::BLUR_RADIUS_LIMIT);
-    EXPECT_TRUE(std::isfinite(filter->GetRadius()));
+    EXPECT_EQ(filter->GetRadius(), 0.0f);
 }
 } // namespace Rosen
 } // namespace OHOS

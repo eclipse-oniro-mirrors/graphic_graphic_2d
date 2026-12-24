@@ -15,6 +15,8 @@
 
 #include "ui_effect_napi_utils.h"
 #include "common/rs_vector4.h"
+#include <cmath>
+#include <limits>
 
 #ifdef ENABLE_IPC_SECURITY
 #include "accesstoken_kit.h"
@@ -225,7 +227,8 @@ bool ParseJsRGBAColor(napi_env env, napi_value jsValue, Vector4f& rgba)
             return false;
         }
         double value = 0.0;
-        if (tempValue == nullptr || napi_get_value_double(env, tempValue, &value) != napi_ok || value < 0.0) {
+        if (tempValue == nullptr || napi_get_value_double(env, tempValue, &value) != napi_ok ||
+            !std::isfinite(value) || value < 0.0 || value > std::numeric_limits<float>::max()) {
             return false;
         }
         rgba[idx] = static_cast<float>(value);

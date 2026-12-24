@@ -17,6 +17,9 @@
 
 #include "common/rs_macros.h"
 #include "render/rs_render_filter_base.h"
+#include <array>
+#include <memory>
+#include <mutex>
 namespace OHOS {
 namespace Rosen {
 struct LightBlurParameter {
@@ -51,12 +54,13 @@ private:
     void ClearLightBlurResultCache();
     void DrawImageOnCanvas(Drawing::Canvas& canvas, const Drawing::Image& image, const LightBlurParameter& param);
 
-    static std::shared_ptr<Drawing::RuntimeEffect> downSample4xAndMixShader_;
-    static std::shared_ptr<Drawing::RuntimeEffect> downSample4xShader_;
+    static thread_local std::shared_ptr<Drawing::RuntimeEffect> downSample4xAndMixShader_;
+    static thread_local std::shared_ptr<Drawing::RuntimeEffect> downSample4xShader_;
 
     int radius_ {0};
     // save light blur result, if current is the nth light blur, first is the (n-2) result, second is n-1.
     std::array<std::shared_ptr<Drawing::Image>, 2> lightBlurResultCache_ = {nullptr, nullptr};
+    mutable std::mutex cacheMutex_;
 };
 }
 }

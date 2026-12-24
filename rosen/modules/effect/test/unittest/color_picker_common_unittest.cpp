@@ -660,15 +660,11 @@ HWTEST_F(ColorPickerCommonUnittest, GetTopProportionColorsNullColorPicker, TestS
 HWTEST_F(ColorPickerCommonUnittest, GetTopProportionColorsNaN, TestSize.Level1)
 {
     GTEST_LOG_(INFO) << "ColorPickerCommonUnittest GetTopProportionColorsNaN start";
-    size_t bufferSize = 0;
-    uint8_t* buffer = GetJpgBuffer(bufferSize);
-    ASSERT_NE(buffer, nullptr);
-
     Media::InitializationOptions opts;
     opts.size.width = 200;
     opts.size.height = 150;
     opts.editable = true;
-    std::shared_ptr<Media::PixelMap> pixmap = CreatePixelMap(buffer, bufferSize, opts);
+    std::shared_ptr<Media::PixelMap> pixmap = Media::PixelMap::Create(opts);
     ASSERT_NE(pixmap, nullptr);
 
     uint32_t errorCode = SUCCESS;
@@ -681,6 +677,54 @@ HWTEST_F(ColorPickerCommonUnittest, GetTopProportionColorsNaN, TestSize.Level1)
         pColorPicker->GetTopProportionColors(std::nan(""), errorCode);
     EXPECT_EQ(errorCode, ERR_EFFECT_INVALID_VALUE);
     EXPECT_EQ(colors.size(), 0);
+}
+
+/**
+ * @tc.name: GetMainColorNullConstructor
+ * @tc.desc: GetMainColor returns ERROR when no picker on current thread
+ * @tc.type: FUNC
+ */
+HWTEST_F(ColorPickerCommonUnittest, GetMainColorNullConstructor, TestSize.Level1)
+{
+    ColorPickerCommon::sConstructor_ = nullptr;
+    ColorManager::Color color;
+    EXPECT_EQ(ColorPickerCommon::GetMainColor(color), ERROR);
+}
+
+/**
+ * @tc.name: GetLargestProportionColorNullConstructor
+ * @tc.desc: GetLargestProportionColor returns ERROR when no picker on current thread
+ * @tc.type: FUNC
+ */
+HWTEST_F(ColorPickerCommonUnittest, GetLargestProportionColorNullConstructor, TestSize.Level1)
+{
+    ColorPickerCommon::sConstructor_ = nullptr;
+    ColorManager::Color color;
+    EXPECT_EQ(ColorPickerCommon::GetLargestProportionColor(color), ERROR);
+}
+
+/**
+ * @tc.name: GetHighestSaturationColorNullConstructor
+ * @tc.desc: GetHighestSaturationColor returns ERROR when no picker on current thread
+ * @tc.type: FUNC
+ */
+HWTEST_F(ColorPickerCommonUnittest, GetHighestSaturationColorNullConstructor, TestSize.Level1)
+{
+    ColorPickerCommon::sConstructor_ = nullptr;
+    ColorManager::Color color;
+    EXPECT_EQ(ColorPickerCommon::GetHighestSaturationColor(color), ERROR);
+}
+
+/**
+ * @tc.name: GetAverageColorNullConstructor
+ * @tc.desc: GetAverageColor returns ERROR when no picker on current thread
+ * @tc.type: FUNC
+ */
+HWTEST_F(ColorPickerCommonUnittest, GetAverageColorNullConstructor, TestSize.Level1)
+{
+    ColorPickerCommon::sConstructor_ = nullptr;
+    ColorManager::Color color;
+    EXPECT_EQ(ColorPickerCommon::GetAverageColor(color), ERROR);
 }
 } // namespace Rosen
 } // namespace OHOS

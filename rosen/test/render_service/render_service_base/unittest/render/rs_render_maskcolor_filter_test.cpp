@@ -241,5 +241,31 @@ HWTEST_F(RSMaskColorShaderFilterTest, RSMaskColorShaderFilterGetPostProcessAlpha
     EXPECT_FLOAT_EQ(filter->GetPostProcessAlpha(), 1.0f);
 }
 
+/**
+ * @tc.name: RSMaskColorShaderFilterGetPostProcessAlphaClampTest001
+ * @tc.desc: GetPostProcessAlpha clamps raw alpha > 255 to 1.0
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMaskColorShaderFilterTest, RSMaskColorShaderFilterGetPostProcessAlphaClampTest001, TestSize.Level1)
+{
+    RSColor maskColor(0x12, 0x34, 0x56, 300); // 300 exceeds the 0-255 alpha range
+    auto filter = std::make_shared<RSMaskColorShaderFilter>(PRE_DEFINED, maskColor);
+    ASSERT_NE(filter, nullptr);
+    EXPECT_FLOAT_EQ(filter->GetPostProcessAlpha(), 1.0f);
+}
+
+/**
+ * @tc.name: RSMaskColorShaderFilterGetPostProcessAlphaClampTest002
+ * @tc.desc: GetPostProcessAlpha clamps negative raw alpha to 0.0
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSMaskColorShaderFilterTest, RSMaskColorShaderFilterGetPostProcessAlphaClampTest002, TestSize.Level1)
+{
+    RSColor maskColor(0x12, 0x34, 0x56, -50); // -50 is a negative alpha
+    auto filter = std::make_shared<RSMaskColorShaderFilter>(PRE_DEFINED, maskColor);
+    ASSERT_NE(filter, nullptr);
+    EXPECT_FLOAT_EQ(filter->GetPostProcessAlpha(), 0.0f);
+}
+
 } // namespace Rosen
 } // namespace OHOS

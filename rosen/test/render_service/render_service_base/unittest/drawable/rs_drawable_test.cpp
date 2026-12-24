@@ -1050,6 +1050,10 @@ HWTEST_F(RSDrawableTest, FuzeDrawableSlotsSkipsEffectRenderNode, TestSize.Level1
     auto& properties = node.GetMutableRenderProperties();
     properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
 
+    // Build the same MESA + pixel-stretch config that fuses on an ordinary node, so the
+    // effect-node early-exit is the only reason fusion does not happen here.
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
     auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
         RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
     ASSERT_NE(psFilter, nullptr);
@@ -1058,6 +1062,7 @@ HWTEST_F(RSDrawableTest, FuzeDrawableSlotsSkipsEffectRenderNode, TestSize.Level1
     properties.GetEffectProperties().GenerateCoverageFilter();
 
     auto bgDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    ASSERT_TRUE(bgDrawable->OnUpdate(node));
     auto coverageDrawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
     ASSERT_TRUE(coverageDrawable->OnUpdate(node));
 
@@ -1065,6 +1070,8 @@ HWTEST_F(RSDrawableTest, FuzeDrawableSlotsSkipsEffectRenderNode, TestSize.Level1
     drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] = bgDrawable;
     drawableVec[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = coverageDrawable;
 
+    // An RSEffectRenderNode must skip fusion even when the config is otherwise fusable.
     EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
+    EXPECT_FALSE(coverageDrawable->IsFusedSkip());
 }
 } // namespace OHOS::Rosen

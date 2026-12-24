@@ -2239,13 +2239,15 @@ HWTEST_F(ColorPickerUnittest, GetNFeatureColorsInvalidColorNum, TestSize.Level1)
     ASSERT_NE(pColorPicker, nullptr);
 
     pColorPicker->format_ = Media::PixelFormat::RGBA_1010102;
+    int distinctBefore = pColorPicker->distinctColorCount_;
+    size_t featureBefore = pColorPicker->featureColors_.size();
     pColorPicker->GetNFeatureColors(0);
-    EXPECT_EQ(pColorPicker->distinctColorCount_, 0);
-    EXPECT_EQ(pColorPicker->featureColors_.size(), 0);
+    EXPECT_EQ(pColorPicker->distinctColorCount_, distinctBefore);
+    EXPECT_EQ(pColorPicker->featureColors_.size(), featureBefore);
 
     pColorPicker->GetNFeatureColors(-1);
-    EXPECT_EQ(pColorPicker->distinctColorCount_, 0);
-    EXPECT_EQ(pColorPicker->featureColors_.size(), 0);
+    EXPECT_EQ(pColorPicker->distinctColorCount_, distinctBefore);
+    EXPECT_EQ(pColorPicker->featureColors_.size(), featureBefore);
 }
 
 /**

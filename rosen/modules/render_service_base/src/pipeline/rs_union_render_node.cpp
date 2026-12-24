@@ -15,6 +15,8 @@
 
 #include "pipeline/rs_union_render_node.h"
 
+#include <limits>
+
 #include "common/rs_optional_trace.h"
 #include "ge_sdf_uber_shader_shape.h"
 #include "memory/rs_memory_track.h"
@@ -413,18 +415,20 @@ RectF RSUnionRenderNode::CalcBoundingBox() const
 {
     // need to change it to enum
     static const int gravityPullUnionMode = 1;
-    constexpr float MAX_EXTEND_ZONE = 10000.f;
     auto sanitize = [](float v) {
-        return std::isfinite(v) ? std::clamp(std::abs(v), 0.f, MAX_EXTEND_ZONE) : 0.f;
+        return std::isfinite(v) ? std::abs(v) : 0.f;
     };
     float extendZone = std::min(sanitize(gravityHotZone_), sanitize(gravityStrength_));
-    RectF realBoundingBox(static_cast<float>(boundingBox_.GetLeft()),
-        static_cast<float>(boundingBox_.GetTop()),
-        static_cast<float>(boundingBox_.GetWidth()),
-        static_cast<float>(boundingBox_.GetHeight()));
-    realBoundingBox = boundingBox_.MakeOutset(Vector4f(extendZone, extendZone, extendZone, extendZone));
+    auto safeHalfMargin = [](int32_t dim) -> int32_t {
+        return dim >= 0 ? (std::numeric_limits<int32_t>::max() - dim) / 2 : 0;
+    };
+    int32_t maxExtend = std::min(safeHalfMargin(boundingBox_.GetWidth()), safeHalfMargin(boundingBox_.GetHeight()));
+    int32_t extendZonePx = static_cast<int32_t>(std::min(extendZone, static_cast<float>(maxExtend)));
+    extendZonePx = std::min(extendZonePx, maxExtend);
+    auto realBoundingBox = boundingBox_.MakeOutset(Vector4<int32_t>(extendZonePx));
     return GetRenderProperties().GetSDFUnionMode() == gravityPullUnionMode
-        ? realBoundingBox
+        ? RectF(realBoundingBox.GetLeft(), realBoundingBox.GetTop(),
+                realBoundingBox.GetWidth(), realBoundingBox.GetHeight())
         : GetRenderProperties().GetBoundsRect();
 }
 } // namespace Rosen

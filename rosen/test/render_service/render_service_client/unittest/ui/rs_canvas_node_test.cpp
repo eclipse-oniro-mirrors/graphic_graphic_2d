@@ -3885,16 +3885,23 @@ HWTEST_F(RSCanvasNodeTest, CreateRenderNode004, TestSize.Level1)
 
 /**
  * @tc.name: DestroyWhileRecording001
- * @tc.desc: Destroying a node while recording does not leak recordingCanvas_
+ * @tc.desc: Destroying a node while recording releases recordingCanvas_ and its DrawCmdList
  * @tc.type: FUNC
  */
 HWTEST_F(RSCanvasNodeTest, DestroyWhileRecording001, TestSize.Level1)
 {
     auto canvasNode = RSCanvasNode::Create();
     ASSERT_NE(canvasNode, nullptr);
-    canvasNode->BeginRecording(500, 400);
+    ExtendRecordingCanvas* canvas = canvasNode->BeginRecording(500, 400);
+    ASSERT_NE(canvas, nullptr);
+    auto drawCmdList = canvas->GetDrawCmdList();
+    ASSERT_NE(drawCmdList, nullptr);
+    std::weak_ptr<Drawing::DrawCmdList> weak = drawCmdList;
+    drawCmdList.reset(); // release the test's strong ref; only recordingCanvas_ holds one now
     EXPECT_TRUE(canvasNode->IsRecording());
-    // Destroy without FinishRecording; destructor should delete recordingCanvas_
-    EXPECT_NO_FATAL_FAILURE(canvasNode.reset());
+    // Destroy without FinishRecording; destructor must delete recordingCanvas_,
+    // releasing the last strong ref to the DrawCmdList.
+    canvasNode.reset();
+    EXPECT_TRUE(weak.expired());
 }
 } // namespace OHOS::Rosen

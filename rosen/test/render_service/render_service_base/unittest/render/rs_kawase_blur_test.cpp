@@ -299,8 +299,8 @@ HWTEST_F(KawaseBlurFilterTest, ComputeRadiusAndScaleOverflowTest, TestSize.Level
     auto kawaseBlurFilter = std::make_shared<KawaseBlurFilter>();
     constexpr int extremeRadius = std::numeric_limits<int>::max();
     kawaseBlurFilter->ComputeRadiusAndScale(extremeRadius);
-    EXPECT_GT(kawaseBlurFilter->blurRadius_, 0.0f);
-    EXPECT_TRUE(std::isfinite(kawaseBlurFilter->blurRadius_));
+    EXPECT_FLOAT_EQ(kawaseBlurFilter->blurRadius_, KawaseBlurFilter::BLUR_RADIUS_LIMIT);
+    EXPECT_FLOAT_EQ(kawaseBlurFilter->blurScale_, 0.0625f); // 0.0625 : scaleFactor3 selected when radius > 400
 }
 
 } // namespace Rosen
