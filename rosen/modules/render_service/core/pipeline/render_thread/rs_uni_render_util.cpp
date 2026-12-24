@@ -1514,40 +1514,6 @@ void RSUniRenderUtil::GetSampledDamageAndDrawnRegion(const ScreenInfo& screenInf
     }
 }
 
-float RSUniRenderUtil::GetYawFromQuaternion(const Quaternion& q)
-{
-    // Normalized quaternion
-    float x = q[0];
-    float y = q[1];
-    float z = q[2];
-    float w = q[3];
-
-    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) || !std::isfinite(w)) {
-        static std::atomic_bool invalidQuaternionLogged = false;
-        if (!invalidQuaternionLogged.exchange(true)) {
-            RS_LOGW("RSUniRenderUtil::GetYawFromQuaternion invalid quaternion, fallback to 0");
-        }
-        return 0;
-    }
-
-    float norm = std::sqrt((x * x) + (y * y) + (z * z) + (w * w));
-    if (ROSEN_EQ(norm, 0.f)) {
-        RS_LOGW("RSUniRenderUtil::GetYawFromQuaternion, norm is 0");
-        return 0;
-    }
-    x = x / norm;
-    y = y / norm;
-    z = z / norm;
-    w = w / norm;
-
-    // Hamilton(right-hand), Formula: atan2(2(wz + xy), w² + x² - y² - z²)
-    float sinyCosp = 2.f * (w * z + x * y);
-    float cosyCosp = (w * w + x * x) - (y * y + z * z);
-    float yaw = std::atan2(sinyCosp, cosyCosp);
-
-    return yaw * (180.f / PI);
-}
-
 void RSUniRenderUtil::CollectHardwareEnabledNodesByDisplayNodeId(
     std::vector<DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr>& enabledNodes,
     std::vector<DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr>& topEnabledNodes, NodeId id)
