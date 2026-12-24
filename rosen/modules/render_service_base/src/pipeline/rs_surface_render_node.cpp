@@ -2798,51 +2798,6 @@ void RSSurfaceRenderNode::SetOpaqueRegionBaseInfo(const RectI& screeninfo, const
     opaqueRegionBaseInfo_.absDrawBehindWindowRegion_ = NeedDrawBehindWindow() ? GetFilterRect() : RectI();
 }
 
-// [planning] Remove this after skia is upgraded, the clipRegion is supported
-void RSSurfaceRenderNode::ResetChildrenFilterRects()
-{
-    childrenFilterNodes_.clear();
-    childrenFilterRects_.clear();
-    childrenFilterRectsCacheValid_.clear();
-}
-
-void RSSurfaceRenderNode::UpdateChildrenFilterRects(std::shared_ptr<RSRenderNode> filternode,
-    const RectI& rect, bool cacheValid)
-{
-    if (!rect.IsEmpty()) {
-        childrenFilterNodes_.emplace_back(filternode);
-        childrenFilterRects_.emplace_back(rect);
-        childrenFilterRectsCacheValid_.emplace_back(cacheValid);
-    }
-}
-
-const std::vector<RectI>& RSSurfaceRenderNode::GetChildrenNeedFilterRects() const
-{
-    return childrenFilterRects_;
-}
-
-const std::vector<bool>& RSSurfaceRenderNode::GetChildrenNeedFilterRectsCacheValid() const
-{
-    return childrenFilterRectsCacheValid_;
-}
-
-const std::vector<std::shared_ptr<RSRenderNode>>& RSSurfaceRenderNode::GetChildrenFilterNodes() const
-{
-    return childrenFilterNodes_;
-}
-
-std::vector<RectI> RSSurfaceRenderNode::GetChildrenNeedFilterRectsWithoutCacheValid()
-{
-    std::vector<RectI> childrenFilterRectsWithoutCacheValid;
-    auto maxSize = std::min(childrenFilterRects_.size(), childrenFilterRectsCacheValid_.size());
-    for (size_t i = 0; i < maxSize; i++) {
-        if (!childrenFilterRectsCacheValid_[i]) {
-            childrenFilterRectsWithoutCacheValid.emplace_back(childrenFilterRects_[i]);
-        }
-    }
-    return childrenFilterRectsWithoutCacheValid;
-};
-
 // manage abilities' nodeid info
 void RSSurfaceRenderNode::UpdateAbilityNodeIds(NodeId id, bool isAdded)
 {
@@ -4653,14 +4608,12 @@ void RSSurfaceRenderNode::CollectMemoryInfoContainers(RSNodeMemoryInfo& info) co
 {
     // Vector/set/map members — CPU-side container element overhead only.
     info.miscPtrSize += cloneCrossNodeVec_.size() * sizeof(std::shared_ptr<RSSurfaceRenderNode>);
-    info.miscPtrSize += childrenFilterNodes_.size() * sizeof(std::shared_ptr<RSRenderNode>);
     info.miscPtrSize += drawingCacheNodes_.size() *
                         sizeof(std::pair<const NodeId, std::weak_ptr<RSRenderNode>>);
     info.miscPtrSize += privacyContentLayerIds_.size() * sizeof(NodeId);
     info.miscPtrSize += intersectedRoundCornerAABBs_.size() * sizeof(RectI);
     info.miscPtrSize += drmCornerRadiusInfo_.size() * sizeof(float);
     info.miscPtrSize += childSurfaceNodeIds_.size() * sizeof(NodeId);
-    info.miscPtrSize += childrenFilterRects_.size() * sizeof(RectI);
     info.miscPtrSize += abilityNodeIds_.size() * sizeof(NodeId);
     info.miscPtrSize += childHardwareEnabledNodes_.size() * sizeof(WeakPtr);
     info.miscPtrSize += childSubSurfaceNodes_.size() *
