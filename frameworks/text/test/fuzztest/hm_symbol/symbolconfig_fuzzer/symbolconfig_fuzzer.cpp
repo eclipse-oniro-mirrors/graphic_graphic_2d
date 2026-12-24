@@ -93,8 +93,8 @@ void ParseDefaultConfigFromBytes(FuzzedDataProvider& fdp)
     config->Clear();
 }
 
-// CustomSymbolConfig: nullptr data, fuzz bytes, the two valid samples and a duplicate family.
-// A repeated familyName returns SUCCESS early, which is a real branch of the implementation.
+// CustomSymbolConfig: nullptr data, fuzz bytes, a duplicate family (early SUCCESS), the minimal
+// sample, and the layered sample on a different family so its layer branches are reached too.
 void QueryCustomConfig(FuzzedDataProvider& fdp)
 {
     auto* config = Symbol::CustomSymbolConfig::GetInstance();
@@ -107,8 +107,9 @@ void QueryCustomConfig(FuzzedDataProvider& fdp)
     (void)config->ParseConfig(family, json.data(), json.size());
     (void)config->ParseConfig(
         family, reinterpret_cast<const uint8_t*>(TextFuzz::kValidMinimalJson), strlen(TextFuzz::kValidMinimalJson));
-    (void)config->ParseConfig(
-        family, reinterpret_cast<const uint8_t*>(TextFuzz::kValidWithLayers), strlen(TextFuzz::kValidWithLayers));
+    const std::string layersFamily = family + "_layers";
+    (void)config->ParseConfig(layersFamily,
+        reinterpret_cast<const uint8_t*>(TextFuzz::kValidWithLayers), strlen(TextFuzz::kValidWithLayers));
     (void)config->ParseConfig("fuzz_family_mismatch", reinterpret_cast<const uint8_t*>(TextFuzz::kTypeMismatchJson),
         strlen(TextFuzz::kTypeMismatchJson));
     (void)config->ParseConfig("fuzz_family_syntax", reinterpret_cast<const uint8_t*>(TextFuzz::kSyntaxErrorJson),
