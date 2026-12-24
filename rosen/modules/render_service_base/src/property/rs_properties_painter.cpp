@@ -57,6 +57,20 @@ namespace {
 constexpr int ONE_PIXEL = 1;
 constexpr int PARAM_DOUBLE = 2;
 constexpr int TRACE_LEVEL_TWO = 2;
+
+// stretch 浮点运算后的矩形需有效且边界有限，否则后续转换无意义
+bool IsFiniteRect(const RectF& rect)
+{
+    return rect.IsValid() && std::isfinite(rect.GetRight()) && std::isfinite(rect.GetBottom());
+}
+
+// Drawing::Rect 成员为 int32_t，floor/ceil 结果必须有限且在 int 范围内
+bool IsSafeIntValue(double value)
+{
+    constexpr double SAFE_INT_MIN = std::numeric_limits<int>::min();
+    constexpr double SAFE_INT_MAX = std::numeric_limits<int>::max();
+    return std::isfinite(value) && value >= SAFE_INT_MIN && value <= SAFE_INT_MAX;
+}
 } // namespace
 
 const bool RSPropertiesPainter::BLUR_ENABLED = RSSystemProperties::GetBlurEnabled();
@@ -727,30 +741,19 @@ void RSPropertiesPainter::GetPixelStretchDirtyRect(RectI& dirtyPixelStretch,
     auto scaledBounds = RectF(boundsRect.left_ - pixelStretch.x_, boundsRect.top_ - pixelStretch.y_,
         boundsRect.width_ + pixelStretch.x_ + pixelStretch.z_,
         boundsRect.height_ + pixelStretch.y_ + pixelStretch.w_);
-    if (!scaledBounds.IsValid() || !std::isfinite(scaledBounds.GetRight()) ||
-        !std::isfinite(scaledBounds.GetBottom())) {
+    if (!IsFiniteRect(scaledBounds)) {
         return;
     }
     auto geoPtr = properties.GetBoundsGeometry();
     Drawing::Matrix matrix = (geoPtr && isAbsCoordinate) ? geoPtr->GetAbsMatrix() : Drawing::Matrix();
     auto drawingRect = Rect2DrawingRect(scaledBounds);
     matrix.MapRect(drawingRect, drawingRect);
-    constexpr double SAFE_INT_MIN = std::numeric_limits<int>::min();
-    constexpr double SAFE_INT_MAX = std::numeric_limits<int>::max();
     const double left = std::floor(drawingRect.GetLeft());
     const double top = std::floor(drawingRect.GetTop());
     const double width = std::ceil(drawingRect.GetWidth()) + PARAM_DOUBLE;
     const double height = std::ceil(drawingRect.GetHeight()) + PARAM_DOUBLE;
-    if (!std::isfinite(left) || !std::isfinite(top) ||
-        !std::isfinite(width) || !std::isfinite(height)) {
-        return;
-    }
-    if (left < SAFE_INT_MIN || left > SAFE_INT_MAX ||
-        top < SAFE_INT_MIN || top > SAFE_INT_MAX ||
-        width < SAFE_INT_MIN || width > SAFE_INT_MAX ||
-        height < SAFE_INT_MIN || height > SAFE_INT_MAX ||
-        left + width < SAFE_INT_MIN || left + width > SAFE_INT_MAX ||
-        top + height < SAFE_INT_MIN || top + height > SAFE_INT_MAX) {
+    if (!IsSafeIntValue(left) || !IsSafeIntValue(top) || !IsSafeIntValue(width) || !IsSafeIntValue(height) ||
+        !IsSafeIntValue(left + width) || !IsSafeIntValue(top + height)) {
         return;
     }
     dirtyPixelStretch.left_ = std::floor(drawingRect.GetLeft());
