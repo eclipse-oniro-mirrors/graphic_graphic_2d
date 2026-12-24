@@ -1122,7 +1122,12 @@ RectI RSEffectProperties::GetPixelStretchDirtyRect(
         static_cast<int64_t>(scaledIBounds.top_) + scaledIBounds.height_ > SAFE_INT_MAX) {
         return dirtyRect;
     }
-    return dirtyRect.JoinRect(scaledIBounds);
+    const auto merged = dirtyRect.ConvertTo<int64_t>().JoinRect(
+        scaledIBounds.ConvertTo<int64_t>());
+    if (merged.width_ > SAFE_INT_MAX || merged.height_ > SAFE_INT_MAX) {
+        return dirtyRect;
+    }
+    return merged.ConvertTo<int>();
 }
 
 void RSEffectProperties::SetMaterialNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& filter)

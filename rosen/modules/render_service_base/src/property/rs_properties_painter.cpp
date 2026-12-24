@@ -756,10 +756,10 @@ void RSPropertiesPainter::GetPixelStretchDirtyRect(RectI& dirtyPixelStretch,
         !IsSafeIntValue(left + width) || !IsSafeIntValue(top + height)) {
         return;
     }
-    dirtyPixelStretch.left_ = std::floor(drawingRect.GetLeft());
-    dirtyPixelStretch.top_ = std::floor(drawingRect.GetTop());
-    dirtyPixelStretch.width_ = std::ceil(drawingRect.GetWidth()) + PARAM_DOUBLE;
-    dirtyPixelStretch.height_ = std::ceil(drawingRect.GetHeight()) + PARAM_DOUBLE;
+    dirtyPixelStretch.left_ = static_cast<int>(left);
+    dirtyPixelStretch.top_ = static_cast<int>(top);
+    dirtyPixelStretch.width_ = static_cast<int>(width);
+    dirtyPixelStretch.height_ = static_cast<int>(height);
 }
 
 void RSPropertiesPainter::GetForegroundEffectDirtyRect(RectI& dirtyForegroundEffect,
