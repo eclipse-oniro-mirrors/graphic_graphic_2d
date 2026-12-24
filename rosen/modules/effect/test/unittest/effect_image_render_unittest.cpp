@@ -422,6 +422,10 @@ HWTEST_F(EffectImageRenderUnittest, GammaCorrectionTest, TestSize.Level1)
     flag = EffectImageFilter::GammaCorrection(gamma);
     EXPECT_EQ(flag, nullptr);
 
+    gamma = std::numeric_limits<float>::quiet_NaN(); // NaN comparisons are false: bypasses the lower bound
+    flag = EffectImageFilter::GammaCorrection(gamma);
+    EXPECT_EQ(flag, nullptr);
+
     gamma = 1.5f; // valid value
     flag = EffectImageFilter::GammaCorrection(gamma);
     EXPECT_NE(flag, nullptr);
@@ -1002,7 +1006,7 @@ HWTEST_F(EffectImageFilterUnittest, ScaleFilterWithVeryLargeScales001, TestSize.
 
 /**
  * @tc.name: BlurNonFiniteRadiusTest
- * @tc.desc: Test EffectImageFilter::Blur rejects non-finite radius
+ * @tc.desc: Test EffectImageFilter::Blur rejects NaN radius
  * @tc.type: FUNC
  */
 HWTEST_F(EffectImageRenderUnittest, BlurNonFiniteRadiusTest, TestSize.Level1)
@@ -1010,22 +1014,14 @@ HWTEST_F(EffectImageRenderUnittest, BlurNonFiniteRadiusTest, TestSize.Level1)
     const float nanRadius = std::numeric_limits<float>::quiet_NaN();
     auto flag = EffectImageFilter::Blur(nanRadius, Drawing::TileMode::DECAL);
     EXPECT_EQ(flag, nullptr);
-
-    const float infRadius = std::numeric_limits<float>::infinity();
-    flag = EffectImageFilter::Blur(infRadius, Drawing::TileMode::DECAL);
-    EXPECT_EQ(flag, nullptr);
-
-    const float negInfRadius = -std::numeric_limits<float>::infinity();
-    flag = EffectImageFilter::Blur(negInfRadius, Drawing::TileMode::DECAL);
-    EXPECT_EQ(flag, nullptr);
 }
 
 /**
- * @tc.name: DirectionBlurNonFiniteAngleTest
- * @tc.desc: Test EffectImageFilter::Blur with angle rejects non-finite radius and angle
+ * @tc.name: DirectionBlurNonAngleTest
+ * @tc.desc: Test EffectImageFilter::Blur with angle rejects NaN radius and NaN angle
  * @tc.type: FUNC
  */
-HWTEST_F(EffectImageRenderUnittest, DirectionBlurNonFiniteAngleTest, TestSize.Level1)
+HWTEST_F(EffectImageRenderUnittest, DirectionBlurNonAngleTest, TestSize.Level1)
 {
     // 0.5f is a valid blur radius
     float radius = 0.5f;
@@ -1033,11 +1029,7 @@ HWTEST_F(EffectImageRenderUnittest, DirectionBlurNonFiniteAngleTest, TestSize.Le
     auto flag = EffectImageFilter::Blur(radius, nanAngle);
     EXPECT_EQ(flag, nullptr);
 
-    const float infAngle = std::numeric_limits<float>::infinity();
-    flag = EffectImageFilter::Blur(radius, infAngle);
-    EXPECT_EQ(flag, nullptr);
-
-    // a non-finite radius is rejected even when the angle is valid
+    // a NaN radius is rejected even when the angle is valid
     const float nanRadius = std::numeric_limits<float>::quiet_NaN();
     flag = EffectImageFilter::Blur(nanRadius, 0.f);
     EXPECT_EQ(flag, nullptr);

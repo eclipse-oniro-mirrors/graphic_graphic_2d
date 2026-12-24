@@ -15,6 +15,7 @@
 
 #include "effect_image_chain.h"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -52,6 +53,8 @@
 #endif
 
 namespace OHOS::Rosen {
+static constexpr float MESA_BLUR_RADIUS_MAX = 8000.0f; // upper limit of the GE mesa blur backend
+
 thread_local std::shared_ptr<Drawing::GPUContext> EffectImageChain::gpuContext_ = {};
 Drawing::ColorType ImageUtil::PixelFormatToDrawingColorType(const Media::PixelFormat& pixelFormat)
 {
@@ -528,8 +531,10 @@ DrawingError EffectImageChain::ApplyMesaBlur(float radius, const Drawing::TileMo
         ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
         return DrawingError::ERR_IMAGE_NULL;
     }
-    Drawing::GEMESABlurShaderFilterParams params { radius, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, static_cast<int>(tileMode),
-        0.f, 0.f, isDirection, angle};
+    // GE narrows the radius to int; clamp values beyond the backend limit to avoid UB in the conversion.
+    float safeRadius = std::clamp(radius, 0.0f, MESA_BLUR_RADIUS_MAX);
+    Drawing::GEMESABlurShaderFilterParams params { safeRadius, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f,
+        static_cast<int>(tileMode), 0.f, 0.f, isDirection, angle};
     auto mesaBlurFilter = std::make_shared<GEMESABlurShaderFilter>(params);
     auto width = image_->GetWidth();
     auto height = image_->GetHeight();

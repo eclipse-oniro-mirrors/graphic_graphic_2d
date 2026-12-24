@@ -410,8 +410,9 @@ EffectErrorCode OH_Filter_WaterGlass(OH_Filter* filter, OH_Filter_WaterGlassData
     geWaterParams->refractionDetailDark = waterGlassParams->refractionDetailDark;
     geWaterParams->refractionDetailWhite = waterGlassParams->refractionDetailWhite;
     geWaterParams->detailStrength = waterGlassParams->detailStrength;
-    CastToFilter(filter)->WaterGlass(geWaterParams);
-
+    if (!CastToFilter(filter)->WaterGlass(geWaterParams)) {
+        return EFFECT_BAD_PARAMETER;
+    }
     return EFFECT_SUCCESS;
 }
 
@@ -444,8 +445,9 @@ EffectErrorCode OH_Filter_ReededGlass(OH_Filter* filter, OH_Filter_ReededGlassDa
     geReededparams->portalLightShadowPositionShift = reededGlassParams->portalLightShadowPositionShift;
     geReededparams->portalLightStrength = reededGlassParams->portalLightStrength;
 
-    CastToFilter(filter)->ReededGlass(geReededparams);
-
+    if (!CastToFilter(filter)->ReededGlass(geReededparams)) {
+        return EFFECT_BAD_PARAMETER;
+    }
     return EFFECT_SUCCESS;
 }
 

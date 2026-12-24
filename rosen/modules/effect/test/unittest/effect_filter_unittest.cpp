@@ -392,6 +392,10 @@ HWTEST_F(EffectFilterUnittest, OH_Filter_BlurWithDirectionTest, TestSize.Level1)
     float angle = 50.0f; // 50.0f is valid value
     EXPECT_EQ(OH_Filter_BlurWithDirection(filter, radius, angle, EffectTileMode::CLAMP), EFFECT_SUCCESS);
 
+    // NaN is not comparable, so it is rejected
+    EXPECT_EQ(OH_Filter_BlurWithDirection(filter, 2.0f, std::numeric_limits<float>::quiet_NaN(),
+        EffectTileMode::CLAMP), EFFECT_BAD_PARAMETER);
+
     // -0.5f test radius is invalid
     radius = -0.5f;
     EXPECT_EQ(OH_Filter_BlurWithDirection(filter, radius, angle, EffectTileMode::CLAMP), EFFECT_BAD_PARAMETER);
@@ -1354,13 +1358,13 @@ HWTEST_F(EffectFilterUnittest, Filter_AddNextFilterLimit, TestSize.Level1)
     constexpr size_t filterMaxCount = 1000;
     auto filter = std::make_shared<Filter>();
     for (size_t i = 0; i < filterMaxCount; i++) {
-        filter->AddNextFilter(EffectImageFilter::Blur(0.5f), "blur");
+        ASSERT_TRUE(filter->AddNextFilter(EffectImageFilter::Blur(0.5f), "blur"));
     }
     ASSERT_TRUE(filter->effectFilters_.size() == filterMaxCount);
     ASSERT_TRUE(filter->filterTypeNames_.size() == 1);
 
     // the 1001st filter is rejected and the chain stays capped
-    filter->AddNextFilter(EffectImageFilter::Blur(0.5f), "blur");
+    ASSERT_FALSE(filter->AddNextFilter(EffectImageFilter::Blur(0.5f), "blur"));
     ASSERT_TRUE(filter->effectFilters_.size() == filterMaxCount);
 
     GTEST_LOG_(INFO) << "EffectFilterUnittest Filter_AddNextFilterLimit end";
@@ -1368,7 +1372,7 @@ HWTEST_F(EffectFilterUnittest, Filter_AddNextFilterLimit, TestSize.Level1)
 
 /**
  * @tc.name: Filter_NonFiniteParams
- * @tc.desc: Filter wrapper methods reject non-finite inputs and leave the filter chain empty.
+ * @tc.desc: Filter wrapper methods reject NaN and below-bound values and leave the filter chain empty.
  * @tc.type: FUNC
  */
 HWTEST_F(EffectFilterUnittest, Filter_NonFiniteParams, TestSize.Level1)
@@ -1380,15 +1384,45 @@ HWTEST_F(EffectFilterUnittest, Filter_NonFiniteParams, TestSize.Level1)
     auto filter = std::make_shared<Filter>();
 
     EXPECT_FALSE(filter->Blur(nanValue));
-    EXPECT_FALSE(filter->Blur(infValue));
     EXPECT_FALSE(filter->Blur(0.5f, nanValue)); // 0.5f is a valid radius, the angle is not finite
     EXPECT_FALSE(filter->Scale(nanValue, 1.0f, Drawing::FilterMode::LINEAR, Drawing::MipmapMode::LINEAR));
     EXPECT_FALSE(filter->Scale(1.0f, infValue, Drawing::FilterMode::LINEAR, Drawing::MipmapMode::LINEAR));
     EXPECT_FALSE(filter->GammaCorrection(nanValue));
-    EXPECT_FALSE(filter->GammaCorrection(infValue));
     EXPECT_TRUE(filter->effectFilters_.empty());
 
     GTEST_LOG_(INFO) << "EffectFilterUnittest Filter_NonFiniteParams end";
+}
+
+/**
+ * @tc.name: OH_Filter_AddResultTransparency
+ * @tc.desc: Add results propagate through public APIs: success within the cap, failure beyond it.
+ * @tc.type: FUNC
+ */
+HWTEST_F(EffectFilterUnittest, OH_Filter_AddResultTransparency, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_AddResultTransparency start";
+
+    OH_PixelmapNative *pixmap = nullptr;
+    /** pixmap is necessary, otherwize can not create pixelmap*/
+    OH_PixelmapNative ** pixMap = &pixmap;
+    CreatePixelMap(&pixMap);
+    ASSERT_TRUE(*pixMap != nullptr);
+
+    // the cap rejects further adds, including through the glass filter entries
+    OH_Filter *filter2 = nullptr;
+    ASSERT_TRUE(OH_Filter_CreateEffect(*pixMap, &filter2) == EFFECT_SUCCESS);
+    constexpr size_t filterMaxCount = 1000;
+    for (size_t i = 0; i < filterMaxCount; i++) {
+        ASSERT_TRUE(OH_Filter_Blur(filter2, 0.5f) == EFFECT_SUCCESS);
+    }
+    OH_Filter_WaterGlassDataParams waterParams;
+    EXPECT_EQ(OH_Filter_WaterGlass(filter2, &waterParams), EFFECT_BAD_PARAMETER);
+    OH_Filter_ReededGlassDataParams reededParams;
+    EXPECT_EQ(OH_Filter_ReededGlass(filter2, &reededParams), EFFECT_BAD_PARAMETER);
+    OH_Filter_Release(filter2);
+    OH_PixelmapNative_Release(*pixMap);
+
+    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_AddResultTransparency end";
 }
 
 } // namespace Rosen

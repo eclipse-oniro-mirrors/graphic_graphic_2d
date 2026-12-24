@@ -104,17 +104,18 @@ bool Filter::RenderNativeBuffer(bool forceCPU, OH_NativeBuffer *dstNativeBuffer,
     return error == DrawingError::ERR_OK;
 }
 
-void Filter::AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType)
+bool Filter::AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType)
 {
     // Same cap as FilterCommon::AddNextFilter: reject atomically so a dropped filter leaves no stale tag.
     if (effectFilters_.size() >= FilterCommon::MAX_FILTER_COUNT) {
         EFFECT_LOG_E("[Filter]effectFilters_ exceeds MAX_FILTER_COUNT.");
-        return;
+        return false;
     }
     effectFilters_.emplace_back(filter);
     if (std::find(filterTypeNames_.begin(), filterTypeNames_.end(), filterType) == filterTypeNames_.end()) {
         filterTypeNames_.emplace_back(filterType);
     }
+    return true;
 }
 
 std::string Filter::GetDefaultTagName() const
@@ -143,8 +144,7 @@ bool Filter::Blur(float radius, Drawing::TileMode tileMode)
     if (!blur) {
         return false;
     }
-    AddNextFilter(blur, FILTER_TYPE_BLUR);
-    return true;
+    return AddNextFilter(blur, FILTER_TYPE_BLUR);
 }
 
 bool Filter::Blur(float radius, float angle, Drawing::TileMode tileMode)
@@ -153,8 +153,7 @@ bool Filter::Blur(float radius, float angle, Drawing::TileMode tileMode)
     if (!blur) {
         return false;
     }
-    AddNextFilter(blur, FILTER_TYPE_BLUR);
-    return true;
+    return AddNextFilter(blur, FILTER_TYPE_BLUR);
 }
 
 bool Filter::Brightness(float brightness)
@@ -163,8 +162,7 @@ bool Filter::Brightness(float brightness)
     if (!bright) {
         return false;
     }
-    AddNextFilter(bright, FILTER_TYPE_BRIGHTNESS);
-    return true;
+    return AddNextFilter(bright, FILTER_TYPE_BRIGHTNESS);
 }
 
 bool Filter::Scale(float scaleX, float scaleY, Drawing::FilterMode filterMode, Drawing::MipmapMode mipmapMode)
@@ -173,8 +171,7 @@ bool Filter::Scale(float scaleX, float scaleY, Drawing::FilterMode filterMode, D
     if (!scale) {
         return false;
     }
-    AddNextFilter(scale, FILTER_TYPE_SCALE);
-    return true;
+    return AddNextFilter(scale, FILTER_TYPE_SCALE);
 }
 
 bool Filter::Grayscale()
@@ -183,8 +180,7 @@ bool Filter::Grayscale()
     if (!grayscale) {
         return false;
     }
-    AddNextFilter(grayscale, FILTER_TYPE_GRAYSCALE);
-    return true;
+    return AddNextFilter(grayscale, FILTER_TYPE_GRAYSCALE);
 }
 
 bool Filter::Invert()
@@ -193,8 +189,7 @@ bool Filter::Invert()
     if (!invert) {
         return false;
     }
-    AddNextFilter(invert, FILTER_TYPE_INVERT);
-    return true;
+    return AddNextFilter(invert, FILTER_TYPE_INVERT);
 }
 
 bool Filter::MapColorByBrightness(const std::vector<Vector4f>& colors, const std::vector<float>& positions)
@@ -203,8 +198,7 @@ bool Filter::MapColorByBrightness(const std::vector<Vector4f>& colors, const std
     if (!filter) {
         return false;
     }
-    AddNextFilter(filter, FILTER_TYPE_MAP_COLOR_BY_BRIGHTNESS);
-    return true;
+    return AddNextFilter(filter, FILTER_TYPE_MAP_COLOR_BY_BRIGHTNESS);
 }
 
 bool Filter::GammaCorrection(float gamma)
@@ -213,8 +207,7 @@ bool Filter::GammaCorrection(float gamma)
     if (!filter) {
         return false;
     }
-    AddNextFilter(filter, FILTER_TYPE_GAMMA_CORRECTION);
-    return true;
+    return AddNextFilter(filter, FILTER_TYPE_GAMMA_CORRECTION);
 }
 
 bool Filter::SetColorMatrix(const Drawing::ColorMatrix& matrix)
@@ -223,25 +216,20 @@ bool Filter::SetColorMatrix(const Drawing::ColorMatrix& matrix)
     if (!applyColorMatrix) {
         return false;
     }
-    AddNextFilter(applyColorMatrix, FILTER_TYPE_SET_COLOR_MATRIX);
-    return true;
+    return AddNextFilter(applyColorMatrix, FILTER_TYPE_SET_COLOR_MATRIX);
 }
 
 bool Filter::WaterGlass(const std::shared_ptr<Drawing::GEWaterGlassDataParams>& params)
 {
     auto glass = EffectImageFilter::WaterGlass(params);
-    AddNextFilter(glass, FILTER_TYPE_WATER_GLASS);
-
-    return true;
+    return AddNextFilter(glass, FILTER_TYPE_WATER_GLASS);
 }
 
 bool Filter::ReededGlass(const std::shared_ptr<Drawing::GEReededGlassDataParams>& params)
 {
     auto glass = EffectImageFilter::ReededGlass(params);
 
-    AddNextFilter(glass, FILTER_TYPE_REEDED_GLASS);
-
-    return true;
+    return AddNextFilter(glass, FILTER_TYPE_REEDED_GLASS);
 }
 
 bool Filter::MaskTransition(const std::shared_ptr<OHOS::Media::PixelMap>& topLayer,
@@ -251,8 +239,7 @@ bool Filter::MaskTransition(const std::shared_ptr<OHOS::Media::PixelMap>& topLay
     if (!filter) {
         return false;
     }
-    AddNextFilter(filter, FILTER_TYPE_MASK_TRANSITION);
-    return true;
+    return AddNextFilter(filter, FILTER_TYPE_MASK_TRANSITION);
 }
  
 bool Filter::WaterDropletTransition(const std::shared_ptr<OHOS::Media::PixelMap>& topLayer,
@@ -262,8 +249,7 @@ bool Filter::WaterDropletTransition(const std::shared_ptr<OHOS::Media::PixelMap>
     if (!filter) {
         return false;
     }
-    AddNextFilter(filter, FILTER_TYPE_WATER_DROPLET_TRANSITION);
-    return true;
+    return AddNextFilter(filter, FILTER_TYPE_WATER_DROPLET_TRANSITION);
 }
 
 } // namespace Rosen

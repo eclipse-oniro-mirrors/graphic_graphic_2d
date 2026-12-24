@@ -52,7 +52,7 @@ public:
     std::string GetGpuMemoryStatistics() const;
 
 private:
-    void AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType);
+    bool AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType);
     bool Render(bool forceCPU);
     std::string GetDefaultTagName() const;
     std::vector<std::shared_ptr<EffectImageFilter>> effectFilters_;

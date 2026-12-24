@@ -30,6 +30,7 @@ static constexpr float BRIGHTNESS_MIN_THRESHOLD = 0.0f;
 static constexpr float BRIGHTNESS_MAX_THRESHOLD = 1.0f;
 static constexpr float POSITIVE_MIN_THRESHOLD = 0.0f;
 static constexpr float GAMMA_MIN_THRESHOLD = 1e-6;
+static constexpr float BLUR_DIRECTION_MAX_ANGLE = 180.0f;
 // limits for mapColorByBrightness filter pamameters
 static constexpr std::pair<float, float> COLOR_POSITION_LIMITS{0.0f, 1.0f};
 
@@ -41,8 +42,7 @@ static Vector4f GetLimitedPara(const Vector4f& para, float minThreshold)
 
 std::shared_ptr<EffectImageFilter> EffectImageFilter::Blur(float radius, Drawing::TileMode tileMode)
 {
-    // Reject non-finite radius: NaN/inf passes the negative-only guard and would poison the blur backends.
-    if (!std::isfinite(radius) || ROSEN_LNE(radius, RADIUS_THRESHOLD)) {
+    if (std::isnan(radius) || ROSEN_LNE(radius, RADIUS_THRESHOLD)) {
         return nullptr;
     }
 
@@ -51,10 +51,11 @@ std::shared_ptr<EffectImageFilter> EffectImageFilter::Blur(float radius, Drawing
 
 std::shared_ptr<EffectImageFilter> EffectImageFilter::Blur(float radius, float angle, Drawing::TileMode tileMode)
 {
-    // Reject non-finite radius/angle: an inf angle degenerates into NaN in the trig-based directional blur.
-    if (!std::isfinite(radius) || ROSEN_LNE(radius, RADIUS_THRESHOLD) || !std::isfinite(angle)) {
+    bool isInvalid = std::isnan(radius) || std::isnan(angle);
+    if (isInvalid || ROSEN_LNE(radius, RADIUS_THRESHOLD)) {
         return nullptr;
     }
+    angle = std::clamp(angle, POSITIVE_MIN_THRESHOLD, BLUR_DIRECTION_MAX_ANGLE);
 
     return std::make_shared<EffectImageBlurFilter>(radius, angle, tileMode);
 }
@@ -90,7 +91,7 @@ std::shared_ptr<EffectImageFilter> EffectImageFilter::MapColorByBrightness(const
 
 std::shared_ptr<EffectImageFilter> EffectImageFilter::GammaCorrection(float gamma)
 {
-    if (gamma < GAMMA_MIN_THRESHOLD) {
+    if (std::isnan(gamma) || gamma < GAMMA_MIN_THRESHOLD) {
         return nullptr;
     }
     return std::make_shared<OHOS::Rosen::EffectImageGammaCorrectionFilter>(gamma);

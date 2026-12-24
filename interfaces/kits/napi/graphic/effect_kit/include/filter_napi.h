@@ -73,6 +73,8 @@ private:
     DrawingError Render(bool forceCPU);
     DrawingError Render(bool forceCPU, uint32_t tagId, const std::string& tagName);
     std::string GetDefaultTagName() const;
+    // Caller must hold effectFilterMutex_; lets Render read the tag in the snapshot's critical section.
+    std::string GetDefaultTagNameUnlocked() const;
 
     std::vector<std::shared_ptr<EffectImageFilter>> effectFilters_;
     std::shared_ptr<Media::PixelMap> srcPixelMap_ = nullptr;

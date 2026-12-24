@@ -310,13 +310,9 @@ Filter FilterImpl::RadiusGradientBlur(double value, uintptr_t options)
         return make_holder<FilterImpl, Filter>(nativeFilter_);
     }
 
-    if (!std::isfinite(value)) {
-        UIEFFECT_LOG_E("FilterImpl::RadiusGradientBlur failed, blurRadius is not finite");
-        return make_holder<FilterImpl, Filter>(nativeFilter_);
-    }
-
     auto para = std::make_shared<OHOS::Rosen::RadiusGradientBlurPara>();
-    para->SetBlurRadius(static_cast<float>(value));
+    float blurRadius = ClampDoubleToFloat(value);
+    para->SetBlurRadius(blurRadius);
 
     ani_env *env = get_env();
     ani_object ani_obj = reinterpret_cast<ani_object>(options);

@@ -341,15 +341,16 @@ DrawingError FilterNapi::Render(bool forceCPU, uint32_t tagId, const std::string
 {
     EffectImageRender imageRender;
     // Async caller holds getPixelMapAsyncExecuteMutex_ before effectFilterMutex_ (lock order). Snapshot
-    // the filter list under the lock and render without it, using the list as of its start.
+    // the filter list in one critical section and build the default tag name in the same critical
+    // section only when no custom tag is set, then render without the lock.
     std::vector<std::shared_ptr<EffectImageFilter>> effectFilters;
+    std::string effectiveTagName = tagName;
     {
         std::lock_guard<std::mutex> lock(effectFilterMutex_);
         effectFilters = effectFilters_;
-    }
-    std::string effectiveTagName = tagName;
-    if (effectiveTagName.empty()) {
-        effectiveTagName = GetDefaultTagName();
+        if (effectiveTagName.empty()) {
+            effectiveTagName = GetDefaultTagNameUnlocked();
+        }
     }
     std::string gpuMemoryStatistics;
     auto error = imageRender.Render(srcPixelMap_, effectFilters, forceCPU, dstPixelMap_,
@@ -374,6 +375,11 @@ void FilterNapi::AddEffectFilter(std::shared_ptr<EffectImageFilter> filter, cons
 std::string FilterNapi::GetDefaultTagName() const
 {
     std::lock_guard<std::mutex> lock(effectFilterMutex_);
+    return GetDefaultTagNameUnlocked();
+}
+
+std::string FilterNapi::GetDefaultTagNameUnlocked() const
+{
     std::string name;
     for (const auto& filterType : filterTypeNames_) {
         if (!name.empty()) {
@@ -474,40 +480,6 @@ static void GetPixelMapAsyncErrorComplete(napi_env env, napi_status status, void
     FilterAsyncCommonComplete(env, ctx, result);
 }
 
-static void RollbackIfAsyncWorkCreateFail(napi_env env, napi_status status,
-    const std::unique_ptr<FilterAsyncContext>& ctx, napi_value& result, bool isHighPriority)
-{
-    if (status == napi_ok) {
-        return;
-    }
-    // Honor the pending-delete flag like FilterAsyncCommonComplete, then erase; delete the work only if created.
-    if (ctx->filterNapi != nullptr) {
-        std::unique_lock<std::shared_mutex> lock(filterNapiManagerMutex);
-        auto manager = filterNapiManager.find(ctx->filterNapi);
-        if (manager != filterNapiManager.end()) {
-            if ((*manager).second.load()) {
-                delete ctx->filterNapi;
-                ctx->filterNapi = nullptr;
-            }
-            filterNapiManager.erase(manager);
-        }
-    }
-    if (ctx->work != nullptr) {
-        napi_delete_async_work(env, ctx->work);
-    }
-    if (ctx->callback != nullptr) {
-        napi_delete_reference(env, ctx->callback);
-    }
-    if (ctx->deferred != nullptr) {
-        const char* errorStr = isHighPriority ? "FilterNapi GetPixelMapAsyncHighPrio creating async work fail"
-            : "FilterNapi GetPixelMapAsync creating async work fail";
-        napi_create_string_utf8(env, errorStr, NAPI_AUTO_LENGTH, &result);
-        napi_reject_deferred(env, ctx->deferred, result);
-    }
-    const char* workName = isHighPriority ? "GetPixelMapAsyncHighPrio" : "GetPixelMapAsync";
-    EFFECT_LOG_E("FilterNapi %{public}s creating async work fail", workName);
-}
-
 napi_value FilterNapi::GetPixelMapAsyncCommon(napi_env env, napi_callback_info info, bool isHighPriority)
 {
     napi_value result = nullptr;
@@ -560,7 +532,18 @@ napi_value FilterNapi::GetPixelMapAsyncCommon(napi_env env, napi_callback_info i
             env, status, workName, GetPixelMapAsyncExecute, GetPixelMapAsyncComplete,
             ctx, ctx->work, qos);
     }
-    RollbackIfAsyncWorkCreateFail(env, status, ctx, result, isHighPriority);
+    if (status != napi_ok) {
+        if (ctx->callback != nullptr) {
+            napi_delete_reference(env, ctx->callback);
+        }
+        if (ctx->deferred != nullptr) {
+            const char* errorStr = isHighPriority ? "FilterNapi GetPixelMapAsyncHighPrio creating async work fail"
+                : "FilterNapi GetPixelMapAsync creating async work fail";
+            napi_create_string_utf8(env, errorStr, NAPI_AUTO_LENGTH, &result);
+            napi_reject_deferred(env, ctx->deferred, result);
+        }
+        EFFECT_LOG_E("FilterNapi %{public}s creating async work fail", workName);
+    }
     return result;
 }
  

@@ -419,6 +419,8 @@ HWTEST_F(RSMaskTest, UnmarshallingInvalidTypeTest001, TestSize.Level1)
     ASSERT_TRUE(parcel.WriteDouble(1.0));
     ASSERT_TRUE(parcel.WriteDouble(1.0));
     ASSERT_TRUE(parcel.WriteDouble(1.0));
+    // -1 is a legal empty cmdlist; with it present the type check is the only reason to fail
+    ASSERT_TRUE(parcel.WriteInt32(-1));
     EXPECT_EQ(RSMask::Unmarshalling(parcel), nullptr);
 }
 
@@ -436,7 +438,27 @@ HWTEST_F(RSMaskTest, UnmarshallingInvalidTypeTest002, TestSize.Level1)
     ASSERT_TRUE(parcel.WriteDouble(1.0));
     ASSERT_TRUE(parcel.WriteDouble(1.0));
     ASSERT_TRUE(parcel.WriteDouble(1.0));
+    // -1 is a legal empty cmdlist; with it present the type check is the only reason to fail
+    ASSERT_TRUE(parcel.WriteInt32(-1));
     EXPECT_EQ(RSMask::Unmarshalling(parcel), nullptr);
+}
+
+/**
+ * @tc.name: UnmarshallingNoneTypeTest001
+ * @tc.desc: Unmarshalling succeeds for MaskType::NONE with the same remaining fields as the invalid cases
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSMaskTest, UnmarshallingNoneTypeTest001, TestSize.Level1)
+{
+    Parcel parcel;
+    ASSERT_TRUE(parcel.WriteInt32(static_cast<int32_t>(MaskType::NONE)));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    // -1 is a legal empty cmdlist, matching the trailing field of the invalid-type inputs above
+    ASSERT_TRUE(parcel.WriteInt32(-1));
+    EXPECT_NE(RSMask::Unmarshalling(parcel), nullptr);
 }
 
 /**

@@ -122,6 +122,8 @@ ohos_shared_library("native_effect_ndk") {
   }
   public_configs = [ ":export_config" ]
 
+  external_deps = [ "hilog:libhilog" ]
+
   deps = [
     "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
   ]

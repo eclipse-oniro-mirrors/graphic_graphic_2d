@@ -78,15 +78,16 @@ DrawingError AniFilter::Render(bool forceCPU)
 DrawingError AniFilter::Render(bool forceCPU, uint32_t tagId, const std::string& tagName)
 {
     EffectImageRender imageRender;
-    // Snapshot the filter list under the lock, then render without it; it uses the list as of its start.
+    // Snapshot the filter list in one critical section and build the default tag name in the same
+    // critical section only when no custom tag is set, then render without the lock.
     std::vector<std::shared_ptr<EffectImageFilter>> effectFilters;
+    std::string effectiveTagName = tagName;
     {
         std::lock_guard<std::mutex> lock(effectFilterMutex_);
         effectFilters = effectFilters_;
-    }
-    std::string effectiveTagName = tagName;
-    if (effectiveTagName.empty()) {
-        effectiveTagName = GetDefaultTagName();
+        if (effectiveTagName.empty()) {
+            effectiveTagName = GetDefaultTagNameUnlocked();
+        }
     }
     // Statistics are published under tagStatsMutex_ after Render, so readers never race the render writes.
     std::string gpuMemoryStatistics;
@@ -113,6 +114,11 @@ std::string AniFilter::GetDefaultTagName() const
 {
     // AddNextFilter may run concurrently on another thread, so this read side takes the same lock.
     std::lock_guard<std::mutex> lock(effectFilterMutex_);
+    return GetDefaultTagNameUnlocked();
+}
+
+std::string AniFilter::GetDefaultTagNameUnlocked() const
+{
     if (filterTypeNames_.empty()) {
         return "";
     }
