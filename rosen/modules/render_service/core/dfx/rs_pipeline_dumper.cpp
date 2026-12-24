@@ -50,6 +50,7 @@
 #include "dfx/rs_pipeline_dump_manager.h"
 #include "graphic_feature_param_manager.h"
 #include "info_collection/rs_frame_stats_collection.h"
+#include "rs_render_pipeline.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -441,10 +442,21 @@ void RSPipelineDumper::RegisterGpuFuncs(std::shared_ptr<RSPipelineDumpManager> r
         ScheduleTask([this, &dumpString]() { DumpVkTextureLimit(dumpString); });
     };
 #endif
+#if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
+    // release gpu mem (debug only)
+    RSDumpFunc releaseGpuMemFunc = [this](const std::u16string &cmd,
+                                          std::unordered_set<std::u16string> &argSets,
+                                          std::string &dumpString) -> void {
+        DumpReleaseGpuMem(argSets, dumpString);
+    };
+#endif
 
     std::vector<RSDumpHander> handers = {
 #ifdef RS_ENABLE_VK
         { RSDumpID::VK_TEXTURE_LIMIT, vktextureLimitFunc },
+#endif
+#if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
+        { RSDumpID::RELEASE_GPU_MEM, releaseGpuMemFunc },
 #endif
     };
 
@@ -711,6 +723,66 @@ void RSPipelineDumper::DumpGpuMem(std::unordered_set<std::u16string>& argSets, s
         return MemoryManager::DumpGpuMem(argSets, dumpString, type);
     });
 }
+
+#if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
+bool RSPipelineDumper::ParseGpuMemoryType(const std::string& arg, GpuMemoryType& type) const
+{
+    uint64_t value = 0;
+    if (!IsNumber(arg) || !SafeStrToU64(arg, value)) {
+        return false;
+    }
+    if (value >= static_cast<uint64_t>(GpuMemoryType::MAX)) {
+        return false;
+    }
+    type = static_cast<GpuMemoryType>(value);
+    return true;
+}
+
+void RSPipelineDumper::DumpReleaseGpuMem(std::unordered_set<std::u16string>& argSets, std::string& dumpString) const
+{
+    argSets.erase(u"releaseGpuMem");
+    if (argSets.size() < 2) {
+        dumpString.append("releaseGpuMem requires <surfaceNodeId> and <GpuType>, but got " +
+                          std::to_string(argSets.size()) + " arg(s)\n");
+        return;
+    }
+
+    NodeId surfaceNodeId = INVALID_NODEID;
+    GpuMemoryType type = GpuMemoryType::MAX;
+    bool hasNodeId = false;
+    bool hasType = false;
+    for (const auto& arg : argSets) {
+        std::string argStr = U16ToString(arg);
+        GpuMemoryType parsedType = GpuMemoryType::MAX;
+        if (!hasType && ParseGpuMemoryType(argStr, parsedType)) {
+            type = parsedType;
+            hasType = true;
+            continue;
+        }
+        uint64_t value = 0;
+        if (!hasNodeId && IsNumber(argStr) && SafeStrToU64(argStr, value)) {
+            surfaceNodeId = static_cast<NodeId>(value);
+            hasNodeId = true;
+        }
+    }
+    if (!hasNodeId) {
+        dumpString.append("releaseGpuMem invalid or missing surfaceNodeId\n");
+        return;
+    }
+    if (!hasType) {
+        dumpString.append("releaseGpuMem invalid or missing GpuType, GpuType: 0\n");
+        return;
+    }
+
+    if (renderPipeline_ == nullptr) {
+        dumpString.append("releaseGpuMem render pipeline is nullptr\n");
+        return;
+    }
+    renderPipeline_->ReleaseGpuMemory(surfaceNodeId, type);
+    dumpString.append("releaseGpuMem posted, surfaceNodeId: " +
+                      std::to_string(surfaceNodeId) + "\n");
+}
+#endif
 
 void RSPipelineDumper::WindowHitchsDump(
     std::unordered_set<std::u16string>& argSets, std::string& dumpString, const std::u16string& arg) const

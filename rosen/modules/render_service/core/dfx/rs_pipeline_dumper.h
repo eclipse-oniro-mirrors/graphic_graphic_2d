@@ -26,6 +26,7 @@
 namespace OHOS {
 namespace Rosen {
 class RSMainThread;
+class RSRenderPipeline;
 
 class RSPipelineDumper final {
 public:
@@ -37,6 +38,7 @@ public:
     RSPipelineDumper& operator=(const RSPipelineDumper&) = delete;
 
     void RenderPipelineDumpInit(std::shared_ptr<RSPipelineDumpManager> rpDumpManager);
+    void SetRenderPipeline(RSRenderPipeline* renderPipeline) { renderPipeline_ = renderPipeline; }
 
 private:
     void DumpSurfaceNodesNotOnTree(std::string& dumpString) const;
@@ -44,6 +46,10 @@ private:
     void DumpMem(std::unordered_set<std::u16string>& argSets, std::string& dumpString,
         bool isLite = false) const;
     void DumpGpuMem(std::unordered_set<std::u16string>& argSets, std::string& dumpString) const;
+#if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
+    void DumpReleaseGpuMem(std::unordered_set<std::u16string>& argSets, std::string& dumpString) const;
+    bool ParseGpuMemoryType(const std::string& arg, GpuMemoryType& type) const;
+#endif
     void DumpAllNodesMemSize(std::string& dumpString) const;
     void DumpRSEvenParam(std::string& dumpString) const;
     void DumpRenderServiceTree(std::string& dumpString, bool forceDumpSingleFrame = true) const;
@@ -88,6 +94,7 @@ private:
 
     void ScheduleTask(std::function<void()> task) const;
     std::shared_ptr<AppExecFwk::EventHandler> mainHandler_;
+    RSRenderPipeline* renderPipeline_ = nullptr;
 };
 } // Rosen
 } // OHOS

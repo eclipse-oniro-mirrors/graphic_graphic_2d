@@ -1299,6 +1299,10 @@ HWTEST_F(RSImageCacheTest, GpuMemoryTypeEnum_001, TestSize.Level1)
 {
     EXPECT_EQ(static_cast<uint8_t>(GpuMemoryType::MIPMAP_AND_IMAGE_GPU), 0u);
     EXPECT_GT(static_cast<uint8_t>(GpuMemoryType::MAX), 0u);
+    EXPECT_GT(static_cast<uint8_t>(GpuMemoryType::MAX),
+        static_cast<uint8_t>(GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    EXPECT_EQ(static_cast<GpuMemoryType>(0), GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    EXPECT_EQ(static_cast<GpuMemoryType>(static_cast<uint8_t>(GpuMemoryType::MAX)), GpuMemoryType::MAX);
 }
 
 /**
