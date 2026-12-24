@@ -47,7 +47,7 @@ private:
     inline static bool isSubtreeEnable_ = false;
     inline static bool isMultiWinPolicyEnable_ = false;
     inline static bool isRBPolicyEnable_ = false;
-    inline static bool isNodeGroupPolicyEnable_ = true; // overridable by XML config
+    inline static bool isNodeGroupPolicyEnable_ = false; // overridable by XML config
     inline static int multiWinSurfaceNum_ = -1;
     inline static int rbChildrenWeight_ = -1;
     inline static int rbSubTreeWeight_ = -1;
