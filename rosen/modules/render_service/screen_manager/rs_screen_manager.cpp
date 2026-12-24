@@ -522,7 +522,7 @@ ScreenId RSScreenManager::CreateVirtualScreen(const RSVirtualScreenOption& vsOpt
 
     std::vector<SurfaceRegionConfig> surfaceConfigs;
     std::lock_guard<std::mutex> lock(virtualScreenSurfaceMutex_);
-    // Keep the limit check and the counter increment in the same crtical section to avoid
+    // Keep the limit check and the counter increment in the same critical section to avoid
     // exceeding MAX_VIRTUAL_SCREEN_NUM when several callers pass the check concurrently.
     if (!ValidateVirtualScreenLimits(vsOption.width, vsOption.height)) {
         errorCode = StatusCode::INVALID_ARGUMENTS;
