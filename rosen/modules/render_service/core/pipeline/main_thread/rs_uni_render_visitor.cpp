@@ -1166,8 +1166,9 @@ bool RSUniRenderVisitor::CheckSkipBackgroundSurfaceRenderNode(RSSurfaceRenderNod
     }
     const auto& screenInfo = curScreenNode_->GetScreenInfo();
     const auto& rect = accumulatedOcclusionRegion_.GetRegionRects()[0];
-    auto isFullScreenOcclusion = static_cast<uint64_t>(rect.GetWidth() * rect.GetHeight()) ==
-                                 static_cast<uint64_t>(screenInfo.width * screenInfo.height);
+    uint64_t rectPixelCount = static_cast<uint64_t>(rect.GetWidth()) * static_cast<uint64_t>(rect.GetHeight());
+    uint64_t screenPixelCount = static_cast<uint64_t>(screenInfo.width) * static_cast<uint64_t>(screenInfo.height);
+    auto isFullScreenOcclusion = rectPixelCount == screenPixelCount;
     if (isFullScreenOcclusion) {
         return true;
     }

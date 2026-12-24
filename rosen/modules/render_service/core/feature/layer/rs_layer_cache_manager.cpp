@@ -125,6 +125,7 @@ void RSLayerCacheManager::TryPrepareLayerCache(
         singleLocker.DrawableOnDrawMultiAccessEventReport(__func__);
         if (RSSystemProperties::GetSingleDrawableLockerEnabled()) {
             drawable->SetDrawSkipType(DrawableV2::DrawSkipType::MULTI_ACCESS);
+            canvas.SetHDRBrightness(hdrBrightness);
             return;
         }
     }
