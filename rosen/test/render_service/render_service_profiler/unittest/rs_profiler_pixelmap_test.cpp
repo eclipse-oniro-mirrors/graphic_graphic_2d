@@ -250,7 +250,7 @@ bool IsSamePixels(PixelMap* recorded, PixelMap* replayed)
     const int32_t rowBytes = recorded->GetWidth() * recorded->GetPixelBytes();
     for (int32_t row = 0; row < recorded->GetHeight(); ++row) {
         if (std::memcmp(recorded->GetPixels() + row * recorded->GetRowStride(),
-                replayed->GetPixels() + row * replayed->GetRowStride(), static_cast<size_t>(rowBytes)) != 0) {
+            replayed->GetPixels() + row * replayed->GetRowStride(), static_cast<size_t>(rowBytes)) != 0) {
             return false;
         }
     }
