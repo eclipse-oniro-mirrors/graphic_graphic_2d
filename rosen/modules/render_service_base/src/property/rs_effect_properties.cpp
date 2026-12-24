@@ -634,10 +634,11 @@ void RSEffectProperties::GenerateColorFilterByInvert()
 void RSEffectProperties::GenerateColorFilterByHueRotate()
 {
     const auto& hueRotate_ = GetHueRotate();
-    if (hueRotate_.has_value() && ROSEN_GNE(*hueRotate_, 0.0)) {
-        auto hueRotate = hueRotate_.value();
-        while (ROSEN_GE(hueRotate, 360)) { // 360 : degree
-            hueRotate -= 360; // 360 : degree
+    if (hueRotate_.has_value() && std::isfinite(*hueRotate_) && ROSEN_GNE(*hueRotate_, 0.0)) {
+        constexpr float FULL_ROTATION = 360.0f;
+        float hueRotate = std::fmod(*hueRotate_, FULL_ROTATION);
+        if (ROSEN_GE(hueRotate, FULL_ROTATION)) {
+            hueRotate -= FULL_ROTATION;
         }
         float matrix[20] = { 0.0f }; // 20 : matrix size
         int32_t type = hueRotate / 120; // 120 : degree
