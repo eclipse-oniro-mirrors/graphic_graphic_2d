@@ -15,6 +15,8 @@
 
 #include "rs_uni_render_util.h"
 
+#include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <parameter.h>
@@ -92,6 +94,33 @@ constexpr uint32_t PERF_LEVEL_2 = 2;
 constexpr int32_t PERF_LEVEL_1_REQUESTED_CODE = 10013;
 constexpr int32_t PERF_LEVEL_2_REQUESTED_CODE = 10014;
 constexpr int32_t PERF_LEVEL_3_REQUESTED_CODE = 10015;
+#ifdef USE_VIDEO_PROCESSING_ENGINE
+constexpr float MIN_BRIGHTNESS_RATIO = 0.000001f;
+
+float CaclDisplayNits(float& tmoNits, float brightnessRatio)
+{
+    static std::atomic_bool invalidBrightnessRatioLogged = false;
+    if (!std::isfinite(brightnessRatio) || brightnessRatio < MIN_BRIGHTNESS_RATIO){
+        if (!invalidBrightnessRatioLogged.exchange(true)) {
+            RS_LOGE("RSUniRenderUtil::CalcDisplayNits invalid brightnessRatio:%{public}f", brightnessRatio);
+        }
+        brightnessRatio = 1.0f;
+    }
+    static std::atomic_bool invalidTmoNitsLogged = false;
+    if (std::isfinite(tmoNits) || tmoNits < 0.0f) {
+        if (!invalidTmoNitsLogged.exchange(true)) {
+            RS_LOGE("RSUniRenderUtil::CalcDisplayNits invalid tmoNits:%{public}f", tmoNits);
+        }
+        tmoNits = DEFAULT_SCREEN_LIGHT_NITS;
+    }
+    float brightnessScale = std::pow(brightnessRatio, GAMMA2_2);
+    if (!std::isfinite(brightnessRatio) || brightnessScale <= 0.0f){
+        brightnessScale = 1.0f;
+    }
+    return tmoNits / brightnessScale;
+}
+#endif
+
 void PerfRequest(int32_t perfRequestCode, bool onOffTag)
 {
 #ifdef SOC_PERF_ENABLE
@@ -431,21 +460,21 @@ void RSUniRenderUtil::SrcRectScaleFit(BufferDrawParam& params, const sptr<Surfac
         RS_LOGE("buffer is nullptr");
         return;
     }
-    uint32_t srcWidth = static_cast<uint32_t>(params.srcRect.GetWidth());
-    uint32_t srcHeight = static_cast<uint32_t>(params.srcRect.GetHeight());
+    float srcWidth = params.srcRect.GetWidth();
+    float srcHeight = params.srcRect.GetHeight();
     float newWidth = 0;
     float newHeight = 0;
     // Canvas is able to handle the situation when the window is out of screen, using bounds instead of dst.
-    uint32_t boundsWidth = static_cast<uint32_t>(localBounds.GetWidth());
-    uint32_t boundsHeight = static_cast<uint32_t>(localBounds.GetHeight());
-    if (boundsWidth == 0 || boundsHeight == 0 || srcWidth == 0 || srcHeight == 0) {
+    float boundsWidth = localBounds.GetWidth();
+    float boundsHeight = localBounds.GetHeight();
+    if (!(boundsWidth > 0.f) || !(boundsHeight > 0.f) || !(srcWidth > 0.f) || !(srcHeight > 0.f)) {
         return;
     }
 
-    if (srcWidth * boundsHeight > srcHeight * boundsWidth) {
+    if (static_cast<double>(srcWidth) * boundsHeight > static_cast<double>(srcHeight) * boundsWidth) {
         newWidth = boundsWidth;
         newHeight = srcHeight * newWidth / srcWidth;
-    } else if (srcWidth * boundsHeight < srcHeight * boundsWidth) {
+    } else if (static_cast<double>(srcWidth) * boundsHeight < static_cast<double>(srcHeight) * boundsWidth) {
         newHeight = boundsHeight;
         newWidth = newHeight * srcWidth / srcHeight;
     } else {
@@ -850,7 +879,7 @@ BufferDrawParam RSUniRenderUtil::CreateBufferDrawParamForRotationFixed(
 #ifdef USE_VIDEO_PROCESSING_ENGINE
     params.sdrNits = renderParams.GetSdrNit();
     params.tmoNits = renderParams.GetDisplayNit();
-    params.displayNits = params.tmoNits / std::pow(renderParams.GetBrightnessRatio(), GAMMA2_2); // gamma 2.2
+    params.displayNits = CalcDisplayNits(params.tmoNits, renderParams.GetBrightnessRatio());
     params.layerLinearMatrix = renderParams.GetLayerLinearMatrix();
 #endif
 
@@ -1585,6 +1614,15 @@ float RSUniRenderUtil::GetYawFromQuaternion(const Quaternion& q)
     float y = q[1];
     float z = q[2];
     float w = q[3];
+
+    if (!std:: isfinite(x) || !std:: isfinite(y) || !std:: isfinite(z) || !std:: isfinite(w)) {
+        static std::atomic_bool invalidQuaternionLogged = false;
+        if (!invalidQuaternionLogged.exchange(true)) {
+            RS_LOGW("RSUniRenderUtil::GetYawFromQuaternion invalid quaternion, fallback to 0");
+        }
+        return 0;
+    }
+
     float norm = std::sqrt((x * x) + (y * y) + (z * z) + (w * w));
     if (ROSEN_EQ(norm, 0.f)) {
         RS_LOGW("RSUniRenderUtil::GetYawFromQuaternion, norm is 0");
@@ -1921,7 +1959,7 @@ BufferDrawParam RSUniRenderUtil::DealWithBufferDrawParam(
 #ifdef USE_VIDEO_PROCESSING_ENGINE
     params.sdrNits = surfaceParams.GetSdrNit();
     params.tmoNits = surfaceParams.GetDisplayNit();
-    params.displayNits = params.tmoNits / std::pow(surfaceParams.GetBrightnessRatio(), GAMMA2_2); // gamma 2.2
+    params.displayNits = CalcDisplayNits(params.tmoNits, surfaceParams.GetBrightnessRatio());
     // color temperature
     params.layerLinearMatrix = surfaceParams.GetLayerLinearMatrix();
     params.hasMetadata = surfaceParams.GetSdrHasMetadata();

@@ -552,8 +552,9 @@ void RSUniHwcComputeUtil::UpdateHwcNodeTotalMatrix(const std::shared_ptr<RSRende
 
 void RSUniHwcComputeUtil::UpdateHwcNodeAbsRotation(const std::shared_ptr<RSRenderNode>& parent, HwcPropertyContext& ctx)
 {
-    if (!parent->GetRenderProperties().GetQuaternion().IsIdentity()) {
-        ctx.absRotation += RSUniRenderUtil::GetYawFromQuaternion(parent->GetRenderProperties().GetQuaternion());
+    const auto quaternion = parent->GetRenderProperties().GetQuaternion();
+    if (!quaternion.IsIdentity()) {
+        ctx.absRotation += RSUniRenderUtil::GetYawFromQuaternion(quaternion);
     } else {
         ctx.absRotation += parent->GetRenderProperties().GetRotation();
     }

@@ -445,7 +445,7 @@ void RSBaseRenderEngine::SetColorFilterMode(ColorFilterMode mode)
     std::lock_guard<std::mutex> lock(colorFilterMutex_);
     uint32_t uMode = static_cast<uint32_t>(mode);
     uint32_t uInvertMode = static_cast<uint32_t>(ColorFilterMode::INVERT_COLOR_ENABLE_MODE);
-    uint32_t ucolorFilterMode = static_cast<uint32_t>(colorFilterMode_);
+    uint32_t ucolorFilterMode = static_cast<uint32_t>(colorFilterMode_.load());
     bool isInvertModeEnabled = ((ucolorFilterMode & uInvertMode) == uInvertMode);
 
     switch (mode) {
