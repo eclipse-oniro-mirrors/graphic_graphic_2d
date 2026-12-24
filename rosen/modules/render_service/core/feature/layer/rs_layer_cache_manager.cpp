@@ -218,13 +218,13 @@ RSRenderGroupTreeConsumer::RSCavansRenderNodeDrawableVec RSRenderGroupTreeConsum
 
 void RSRenderGroupTreeConsumer::CollectUpdateSurfaceNodesRecursive(
     const std::shared_ptr<RSRenderGroupTreeElement>& elem,
-    std::shared_ptr<DrawableV2::RSRenderNodeDrawableAdapter> ancestorSurface,
+    RSRenderNode::SharedPtr ancestorSurface,
     RSCavansRenderNodeDrawableVec& results)
 {
     if (!elem || !elem->node) {
         return;
     }
-    auto nodeType = elem->node->GetNodeType();
+    auto nodeType = elem->node->GetType();
     // surface node: record as ancestor and recurse into children
     if (nodeType == RSRenderNodeType::SURFACE_NODE) {
         ancestorSurface = elem->node;
@@ -243,7 +243,8 @@ void RSRenderGroupTreeConsumer::CollectUpdateSurfaceNodesRecursive(
     if (!ancestorSurface) {
         return;
     }
-    auto drawable = std::static_pointer_cast<DrawableV2::RSCanvasRenderNodeDrawable>(elem->node);
+    auto drawable = std::static_pointer_cast<DrawableV2::RSCanvasRenderNodeDrawable>(
+        elem->node->GetRenderDrawable());
     auto parentNode = elem->parentNode.lock();
     if (!drawable || !parentDrawable) {
         return;
@@ -260,7 +261,12 @@ void RSRenderGroupTreeConsumer::CollectUpdateSurfaceNodesRecursive(
         return;
     }
     auto absDrawRect = parentLayerParams->GetAbsDrawRect();
-    auto surfaceDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(ancestorSurface);
+    auto surfaceDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        ancestorSurface->GetRenderDrawable());
+    if (!surfaceDrawable) {
+        drawable->ResetParallelUpdateSurface();
+        return;
+    }
     bool parentQuickReject = !surfaceDrawable->IsIntersectWithDrawRegion(absDrawRect);
     auto selfAbsDrawRect = layerParams->GetAbsDrawRect();
     bool selfQuickReject = !surfaceDrawable->IsIntersectWithDrawRegion(selfAbsDrawRect);

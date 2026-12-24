@@ -21,7 +21,6 @@
 #include <memory>
 #include <vector>
 
-#include "drawable/rs_render_node_drawable_adapter.h"
 #include "pipeline/rs_render_node.h"
 #include "pipeline/rs_surface_render_node.h"
 
@@ -35,13 +34,13 @@ class RSCanvasRenderNodeDrawable;
 // Element shared by the producer tree (build on the main thread) and the consumer tree
 // (traversed on the render thread after the frame-boundary handoff)
 struct RSRenderGroupTreeElement {
-    std::shared_ptr<DrawableV2::RSRenderNodeDrawableAdapter> node;
+    RSRenderNode::SharedPtr node;
     // Only the parent render node is kept; its drawable is fetched lazily when needed
     RSRenderNode::WeakPtr parentNode;
     std::weak_ptr<RSRenderGroupTreeElement> parent;
     std::vector<std::shared_ptr<RSRenderGroupTreeElement>> children;
 
-    inline RSRenderGroupTreeElement(std::shared_ptr<DrawableV2::RSRenderNodeDrawableAdapter> n,
+    inline RSRenderGroupTreeElement(RSRenderNode::SharedPtr n,
         RSRenderNode::WeakPtr pn,
         const std::shared_ptr<RSRenderGroupTreeElement>& p)
         : node(std::move(n)), parentNode(std::move(pn)), parent(p) {}
@@ -98,7 +97,7 @@ private:
     void Push(RSRenderNode& node)
     {
         auto elem = std::make_shared<RSRenderGroupTreeElement>(
-            node.GetRenderDrawable(), node.GetParent(), current_);
+            node.share_from_this(), node.GetParent(), current_);
         if (current_) {
             current_->children.push_back(elem);
         } else {
@@ -148,7 +147,7 @@ private:
     RSCanvasRenderNodeDrawableVec CollectUpdateSurfaceNodes();
     void CollectUpdateSurfaceNodesRecursive(
         const std::shared_ptr<RSRenderGroupTreeElement>& elem,
-        std::shared_ptr<DrawableV2::RSRenderNodeDrawableAdapter> ancestorSurface,
+        RSRenderNode::SharedPtr ancestorSurface,
         RSCanvasRenderNodeDrawableVec& results);
 
     std::vector<std::shared_ptr<RSRenderGroupTreeElement>> roots_;
