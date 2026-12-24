@@ -1,0 +1,21 @@
+{
+  "symbol_layers_grouping": [
+    {
+      "native_glyph_id": 1001,
+      "symbol_glyph_id": 2001,
+      "layers": [{ "components": [1, 2, 3] }, { "components": [4, 5] }],
+      "render_modes": [{
+        "mode": "monochrome",
+        "render_groups": [{
+          "group_indexes": [{ "layer_indexes": [0] }],
+          "default_color": "#FF00FF",
+          "fix_alpha": 0.5
+        }]
+      }],
+      "animation_settings": [{
+        "animation_types": ["scale"],
+        "group_settings": [{ "animation_index": 2, "group_indexes": [{ "layer_indexes": [0] }] }]
+      }]
+    }
+  ]
+}
