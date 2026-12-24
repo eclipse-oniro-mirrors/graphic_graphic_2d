@@ -51,6 +51,8 @@ void HgmCore::SysModeChangeProcess(const char* key, const char* value, void* con
         auto curMode = hgmCore.GetCurrentRefreshRateMode();
         if (const auto& configData = hgmCore.GetPolicyConfigData()) {
             configData->UpdateRefreshRateForSettings(mode);
+            hgmCore.policyEnabled_.store(!configData->refreshRateForSettings_.empty(),
+                std::memory_order_release);
         }
         hgmCore.SetRefreshRateMode(curMode);
         hgmCore.StoreRefreshRateModeList();
@@ -213,6 +215,7 @@ int32_t HgmCore::InitXmlConfig()
     if (mPolicyConfigData_ != nullptr) {
         mPolicyConfigVisitor_ = std::make_shared<PolicyConfigVisitorImpl>(*mPolicyConfigData_);
         hgmAbilityEnabled_ = mPolicyConfigData_->hgmAbilityEnabled_;
+        policyEnabled_.store(!mPolicyConfigData_->refreshRateForSettings_.empty(), std::memory_order_release);
     }
     return EXEC_SUCCESS;
 }
@@ -259,7 +262,8 @@ void HgmCore::SetASConfig(const PolicyConfigData::ScreenSetting& curScreenSettin
 
 bool HgmCore::IsEnabled() const
 {
-    return mPolicyConfigData_ != nullptr && !mPolicyConfigData_->refreshRateForSettings_.empty();
+    // may be called on the composer thread.
+    return policyEnabled_.load(std::memory_order_acquire);
 }
 
 ScreenId HgmCore::GetActiveScreenId() const
