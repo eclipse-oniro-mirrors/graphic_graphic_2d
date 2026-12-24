@@ -67,6 +67,12 @@ template("text_fuzztest") {
     subsystem_name = "graphic"
     configs = [ "$rosen_text_root:rosen_text_config" ]
     cflags = text_fuzztest_cflags
+
+    # Shared fuzz input helpers, see test/fuzztest/common/.
+    if (!defined(include_dirs)) {
+      include_dirs = []
+    }
+    include_dirs += [ "$rosen_text_root/test/fuzztest/common" ]
     deps = [ "$rosen_text_root:rosen_text" ]
     if (defined(invoker.deps)) {
       deps += invoker.deps
