@@ -23,8 +23,10 @@ drawing_core_src_dir = "$rosen_root/modules/2d_graphics/src/drawing"
 src_dir = "$rosen_root/modules/2d_graphics/src"
 platform_dir = "$rosen_root/modules/platform"
 
-if (ohos_indep_compiler_enable) {
-  drawing_indep_build_path = [ "//binarys/third_party/icu/innerapis/shared_icuuc/includes/common" ]
+if (!graphic_2d_vendor_trunk_enable) {
+  if (ohos_indep_compiler_enable) {
+    drawing_indep_build_path = [ "//binarys/third_party/icu/innerapis/shared_icuuc/includes/common" ]
+  }
 }
 
 config("2d_graphics_config") {
@@ -71,6 +73,7 @@ template("graphics2d_source_set") {
       defines += [ "USE_SKIA_TXT" ]
     }
 
+    deps = []
     public_deps = []
     external_deps = [ "napi:ace_napi" ]
     public_external_deps = []
@@ -212,6 +215,7 @@ template("graphics2d_source_set") {
       "$drawing_core_src_dir/utils/region.cpp",
       "$drawing_core_src_dir/utils/resource_holder.cpp",
       "$drawing_core_src_dir/utils/round_rect.cpp",
+      "$drawing_core_src_dir/utils/sealed_memfd.cpp",
       "$drawing_core_src_dir/utils/serial_procs.cpp",
       "$drawing_core_src_dir/utils/sharing_serial_context.cpp",
       "$drawing_core_src_dir/utils/string_util.cpp",
@@ -224,21 +228,43 @@ template("graphics2d_source_set") {
     ]
 
     if (platform == "ohos" || platform == "ohos_ng") {
-      sanitize = {
-        boundary_sanitize = true
-        integer_overflow = true
-        ubsan = true
-        cfi = true
-        cfi_cross_dso = true
-        cfi_no_nvcall = true
-        cfi_vcall_icall_only = true
-        debug = false
+      if (graphic_2d_vendor_trunk_enable) {
+        sanitize = {
+          cfi = true
+          cfi_cross_dso = true
+          cfi_no_nvcall = true
+          cfi_vcall_icall_only = true
+          boundary_sanitize = true
+          integer_overflow = true
+          ubsan = true
+        }
+      } else {
+        sanitize = {
+          boundary_sanitize = true
+          integer_overflow = true
+          ubsan = true
+          cfi = true
+          cfi_cross_dso = true
+          cfi_no_nvcall = true
+          cfi_vcall_icall_only = true
+          debug = false
+        }
       }
       external_deps += [ "init:libbegetutil" ]
       sources += [ "$drawing_core_src_dir/utils/system_properties.cpp" ]
-      sources += [ "$drawing_core_src_dir/utils/system_graphic_properties.cpp" ]
-      sources += [ "$drawing_core_src_dir/utils/sealed_memfd.cpp" ]
-    } else if (platform == "android" || platform == "ios") {
+      if (graphic_2d_vendor_trunk_enable) {
+        if (defined(
+            graphic_2d_platform_configs.system_graphic_properties_sources)) {
+          sources += graphic_2d_platform_configs.system_graphic_properties_sources
+        } else {
+          sources +=
+              [ "$drawing_core_src_dir/utils/system_graphic_properties.cpp" ]
+        }
+      } else {
+        sources += [ "$drawing_core_src_dir/utils/system_graphic_properties.cpp" ]
+        sources += [ "$drawing_core_src_dir/utils/sealed_memfd.cpp" ]
+      }
+    } else if ((platform == "android" || platform == "ios") && !graphic_2d_vendor_trunk_enable) {
       if (platform == "ios") {
         defines += [ "ROSEN_IOS" ]
       }
@@ -258,6 +284,14 @@ template("graphics2d_source_set") {
       "$rosen_text_root/texgine/src",
       "$rosen_root/../interfaces/kits/napi/graphic/drawing/common_napi",
     ]
+
+    if (graphic_2d_vendor_trunk_enable) {
+      external_deps += [
+        "bounds_checking_function:libsec_shared",
+        "icu:shared_icuuc",
+        "skia:skia_canvaskit",
+      ]
+    }
 
     external_deps += [
       "skia:skia_canvaskit",
@@ -319,10 +353,17 @@ template("graphics2d_source_set") {
     if (defined(ddgr_ext_configs) &&
         (current_os == "linux" || current_os == "mingw") &&
         ddgr_ext_configs.ddgr_feature_cross_compile) {
-      public_deps += [
-        "$graphic_2d_ext_root/ddgr/tools/playbackengine:libplaybackengine",
-        "$rosen_root/modules/2d_engine/ddgr:libddgr",
-      ]
+      if (graphic_2d_vendor_trunk_enable) {
+        deps += [
+          "$graphic_2d_ext_root/ddgr/tools/playbackengine:libplaybackengine",
+          "$rosen_root/modules/2d_engine/ddgr:libddgr",
+        ]
+      } else {
+        public_deps += [
+          "$graphic_2d_ext_root/ddgr/tools/playbackengine:libplaybackengine",
+          "$rosen_root/modules/2d_engine/ddgr:libddgr",
+        ]
+      }
     }
     cflags = []
 
@@ -330,7 +371,15 @@ template("graphics2d_source_set") {
         graphic_2d_ext_feature_enable_ddgr) {
       sources += ddgr_adapter_opt_set.drawing_ddgr_adapter_src_set
       include_dirs += ddgr_adapter_opt_set.drawing_ddgr_adapter_include_set
-      public_deps += [ "$rosen_root/modules/2d_engine/ddgr:libddgr" ]
+      if (graphic_2d_vendor_trunk_enable) {
+        deps += ddgr_adapter_opt_set.deps
+        deps += [
+          "$rosen_root/modules/2d_engine/ddgr:libddgr",
+          "$rosen_root/modules/render_service_profiler/trace3dapi:trace3d_api_core",
+        ]
+      } else {
+        public_deps += [ "$rosen_root/modules/2d_engine/ddgr:libddgr" ]
+      }
       inputs = [ "${ddgr_feature_pgo_path}libddgr.profdata" ]
       cflags += [
         "-fprofile-use=" +
@@ -352,26 +401,49 @@ template("graphics2d_source_set") {
         "$rosen_text_root/interface/export",
         "$platform_dir/image_native",
       ]
+      external_deps += [ "bounds_checking_function:libsec_shared" ]
       defines += [ "NEW_SKIA" ]
     }
     if (graphic_2d_feature_enable_vulkan) {
       defines += [ "RS_ENABLE_VK" ]
-      public_external_deps += [ "vulkan-headers:vulkan_headers" ]
+      if (graphic_2d_vendor_trunk_enable) {
+        external_deps += [ "vulkan-headers:vulkan_headers" ]
+      } else {
+        public_external_deps += [ "vulkan-headers:vulkan_headers" ]
+      }
     }
     if (platform == "ohos" || platform == "ohos_ng") {
-      if (ohos_indep_compiler_enable) {
-        include_dirs += drawing_indep_build_path
+      if (!graphic_2d_vendor_trunk_enable) {
+        if (defined(ohos_indep_compiler_enable) && ohos_indep_compiler_enable) {
+          include_dirs += drawing_indep_build_path
+        }
       }
       external_deps += [
         "bounds_checking_function:libsec_shared",
         "hilog:libhilog",
         "hitrace:hitrace_meter",
-        "icu:shared_icuuc",
         "skia:skia_canvaskit",
         "vma:vma",
       ]
+      if (!graphic_2d_vendor_trunk_enable) {
+        external_deps += [ "icu:shared_icuuc" ]
+      }
 
       deps = []
+      if (graphic_2d_vendor_trunk_enable) {
+        deps += [
+          "$rosen_root/modules/2d_engine/ddgr:libddgr",
+          "$rosen_root/modules/render_service_profiler/trace3dapi:trace3d_api_core",
+        ]
+        if (!enable_text_gine) {
+          if (defined(use_rosen_drawing) && use_rosen_drawing) {
+            include_dirs += [ "$text_root/src" ]
+          } else {
+            deps += [ "$ace_flutter_engine_root:flutter_engine_fml_$platform" ]
+          }
+        }
+        include_dirs += [ "$text_root" ]
+      }
       defines += [ "ENABLE_OHOS_ENHANCE" ]
       defines += [ "OHOS_TEXT_ENABLE" ]
       defines += [
@@ -379,36 +451,76 @@ template("graphics2d_source_set") {
         "ROSEN_OHOS",
       ]
 
+      if (graphic_2d_vendor_trunk_enable) {
+        include_dirs += [ "$text_root/src" ]
+      }
     } else {
-      deps = []
+      if (!graphic_2d_vendor_trunk_enable) {
+        deps = []
+      }
       cflags += [ "-std=c++17" ]
 
-      deps += [ "$rosen_root/modules/platform:hilog" ]
-
-      if (is_arkui_x) {
-        if(graphic_2d_feature_enable_vulkan) {
-          public_external_deps -= [ "vulkan-headers:vulkan_headers" ]
+      if (graphic_2d_vendor_trunk_enable) {
+        if (!is_arkui_x) {
+          deps += [ "$rosen_root/modules/platform:hilog" ]
         }
-        deps += [
-          "//third_party/bounds_checking_function:libsec_static",
-          "//third_party/skia:skia_$platform",
-        ]
+        external_deps += [ "bounds_checking_function:libsec_shared" ]
       } else {
-        external_deps += [
-          "bounds_checking_function:libsec_shared",
-          "icu:shared_icuuc",
-          "skia:skia_canvaskit",
-        ]
+        deps += [ "$rosen_root/modules/platform:hilog" ]
+
+        if (is_arkui_x) {
+          if(graphic_2d_feature_enable_vulkan) {
+            public_external_deps -= [ "vulkan-headers:vulkan_headers" ]
+          }
+          deps += [
+            "//third_party/bounds_checking_function:libsec_static",
+            "//third_party/skia:skia_$platform",
+          ]
+        } else {
+          external_deps += [
+            "bounds_checking_function:libsec_shared",
+            "icu:shared_icuuc",
+            "skia:skia_canvaskit",
+          ]
+        }
       }
 
       deps += [ "$graphic_2d_root/utils:sandbox_utils" ]
       defines += [ "MODULE_DRAWING" ]
+
+      if (graphic_2d_vendor_trunk_enable) {
+        if (enable_text_gine) {
+          external_deps += [ "skia:skia_canvaskit" ]
+          include_dirs += [ "$text_root/src" ]
+        } else {
+          deps += [ "$ace_flutter_engine_root:flutter_engine_fml_$platform" ]
+          include_dirs += [ "$flutter_root/engine" ]
+          external_deps += [ "skia:skia_canvaskit" ]
+          include_dirs += [
+            "$text_root/src",
+          ]
+          if (graphic_2d_feature_upgrade_skia) {
+            include_dirs += [ "//third_party/skia/m133/third_party/externals/harfbuzz/src" ]
+          } else {
+            include_dirs += [ "//third_party/skia/third_party/externals/harfbuzz/src" ]
+          }
+        }
+      }
+
       if (is_linux && (sdk_platform == "arm64" || ndk_platform == "arm64")) {
         defines += [ "ACE_DISABLE_GL" ]
       }
-      if (is_arkui_x) {
-        defines += [ "CROSS_PLATFORM" ]
-        deps += [ "//third_party/icu/icu4c:static_icuuc" ]
+
+      if (graphic_2d_vendor_trunk_enable) {
+        if (!is_arkui_x) {
+          deps += [ "$rosen_root/modules/platform:hilog" ]
+        }
+        external_deps += [ "skia:skia_canvaskit" ]
+      } else {
+        if (is_arkui_x) {
+          defines += [ "CROSS_PLATFORM" ]
+          deps += [ "//third_party/icu/icu4c:static_icuuc" ]
+        }
       }
     }
     if (enable_text_gine && !is_arkui_x) {
@@ -423,15 +535,24 @@ template("graphics2d_source_set") {
           "EGL_EGLEXT_PROTOTYPES",
         ]
       }
-      public_deps += [
-        "$graphic_2d_root/frameworks/opengl_wrapper:EGL",
-        "$graphic_2d_root/frameworks/opengl_wrapper:GLESv3",
-      ]
-      external_deps += [ "c_utils:utils" ]
-      public_external_deps += [
-        "graphic_surface:surface",
-        "icu:shared_icuuc",
-      ]
+      if (graphic_2d_vendor_trunk_enable) {
+        deps += [
+          "$graphic_2d_root/frameworks/opengl_wrapper:EGL",
+          "$graphic_2d_root/frameworks/opengl_wrapper:GLESv3",
+        ]
+        external_deps += [ "c_utils:utils" ]
+        external_deps += [ "graphic_surface:surface" ]
+      } else {
+        public_deps += [
+          "$graphic_2d_root/frameworks/opengl_wrapper:EGL",
+          "$graphic_2d_root/frameworks/opengl_wrapper:GLESv3",
+        ]
+        external_deps += [ "c_utils:utils" ]
+        public_external_deps += [
+          "graphic_surface:surface",
+          "icu:shared_icuuc",
+        ]
+      }
       deps += [ "$graphic_2d_root/utils/color_manager:color_manager"]
     }
 
@@ -481,30 +602,41 @@ if (!is_arkui_x) {
     }
     deps = [ ":2d_graphics_source_$platform" ]
 
-    external_deps = [ "bounds_checking_function:libsec_static" ]
-    public_external_deps = [
-      "hilog:libhilog",
-      "skia:skia_canvaskit",
-    ]
+    if (graphic_2d_vendor_trunk_enable) {
+      external_deps = [
+        "bounds_checking_function:libsec_shared",
+        "hilog:libhilog",
+      ]
+      public_external_deps = [ "skia:skia_canvaskit" ]
+    } else {
+      external_deps = [ "bounds_checking_function:libsec_static" ]
+      public_external_deps = [
+        "hilog:libhilog",
+        "skia:skia_canvaskit",
+      ]
+    }
 
     public_configs = [ ":export_config" ]
 
     if (platform == "ohos") {
       version_script = "2d_graphics.versionscript"
     }
+    if (graphic_2d_vendor_trunk_enable) {
+      inputs = [ "2d_graphics.versionscript" ]
+    }
 
     if (is_ohos && is_clang && target_cpu == "arm64" && defined(build_ext_path)) {
-      ldflags = [ 
+      ldflags = [
         "-Wl,--emit-relocs",
-        "-Wl,--no-relax", 
-        "-mno-fix-cortex-a53-843419" 
+        "-Wl,--no-relax",
+        "-mno-fix-cortex-a53-843419"
       ]
     }
 
     part_name = "graphic_2d"
     subsystem_name = "graphic"
   }
-} else {
+} else if (!graphic_2d_vendor_trunk_enable) {
   ohos_source_set("2d_graphics") {
     platform = current_os
 
