@@ -391,6 +391,11 @@ public:
 #ifndef ROSEN_CROSS_PLATFORM
     using BufferReleaseCallback = std::function<void(int release_fence_fd)>;
     void SetBuffer(sptr<SurfaceBuffer> buffer, UniqueFd fence_fd, const BufferReleaseCallback& callback);
+    // ANCO: flush buffer together with surface properties (bounds/srcCrop) in the same
+    // RSTransactionData via a TransactionBufferCommand, so RS applies buffer and geometry
+    // in the same frame
+    void FlushBufferWithProperty(sptr<SurfaceBuffer> buffer, sptr<SyncFence> fence,
+        const std::vector<OHOS::Rect>& damages);
     GSError ReleaseBuffer(uint32_t sequence, sptr<SyncFence> fence);
     void CleanBuffer(bool cleanAll);
     void SetDesiredPresentTime(int64_t desiredPresentTime);

@@ -80,6 +80,7 @@
 #include "pipeline/rs_effect_utils.h"
 #include "pipeline/rs_render_node_gc.h"
 #include "app_mgr_client.h"
+#include "feature/anco_transaction/rs_anco_transaction_serializer.h"
 #include "feature/delegate_composite/rs_delegate_composite_callback_manager.h"
 #include "feature/capture/rs_blur_pixelmap.h"
 #include "pipeline/render_thread/rs_uni_render_thread.h"
@@ -184,6 +185,10 @@ void RSRenderPipelineAgent::CommitTransaction(pid_t callingPid, bool isTokenType
     }
 #if !defined(ROSEN_CROSS_PLATFORM) && defined(RS_ENABLE_DELEGATE_COMPOSITE)
     RsDelegateCompositeCallbackManager::GetInstance().PrepareDelegateCompositeCommand(transactionData);
+#endif
+#if !defined(ROSEN_CROSS_PLATFORM)
+    RSAncoTransactionSerializer::GetInstance().Prepare(transactionData,
+        pipeline->GetMainThread()->GetContext().GetNodeMap());
 #endif
     if (transactionData && transactionData->GetDVSyncUpdate()) {
         pipeline->GetMainThread()->DVSyncUpdate(
@@ -2571,6 +2576,9 @@ ErrCode RSRenderPipelineAgent::Clean(pid_t pid, bool forRefresh)
     }
 #if !defined(ROSEN_CROSS_PLATFORM) && defined(RS_ENABLE_DELEGATE_COMPOSITE)
     RsDelegateCompositeCallbackManager::GetInstance().RemoveAllListenerbyPid(pid);
+#endif
+#if !defined(ROSEN_CROSS_PLATFORM)
+    RSAncoTransactionSerializer::GetInstance().RemoveAllByPid(pid);
 #endif
     RS_TRACE_NAME("RSRenderPipelineAgent::Clean end, remotePid: " + std::to_string(pid));
     return ERR_OK;

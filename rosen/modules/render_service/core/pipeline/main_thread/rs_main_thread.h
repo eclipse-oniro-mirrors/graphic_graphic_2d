@@ -692,6 +692,8 @@ private:
     void DoDirectCompositionForDelegateModeIfNeed(std::shared_ptr<RSBaseRenderNode>& rootNode);
     void UpdateWillGoDirectCompositionFlag(bool& willGoDirectComposition, bool& delegateModeSupport);
     void UpdateDirectCompositionFlagForDelegateMode();
+    bool UpdateDoDirectCompositionFlagForAncoMode(std::shared_ptr<TransactionDataMap>& transactionDataEffective);
+    void UpdateDirectCompositionFlagForAncoMode();
 
     bool isUniRender_ = RSUniRenderJudgement::IsUniRender();
     bool needWaitUnmarshalFinished_ = true;

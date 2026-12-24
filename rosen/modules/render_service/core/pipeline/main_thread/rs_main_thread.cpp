@@ -190,6 +190,7 @@
 #include "rs_render_composer_manager.h"
 
 #include "feature/hwc/rs_uni_hwc_compute_util.h"
+#include "feature/anco_transaction/rs_anco_transaction_serializer.h"
 #include "feature/delegate_composite/rs_delegate_composite_callback_manager.h"
 
 #ifdef HETERO_HDR_ENABLE
@@ -677,6 +678,11 @@ void RSMainThread::Init(const std::shared_ptr<AppExecFwk::EventHandler>& handler
         SetRSEventDetectorLoopStartTag();
         ROSEN_TRACE_BEGIN(HITRACE_TAG_GRAPHIC_AGP, "RSMainThread::DoComposition: " + std::to_string(curTime_));
         ProcessDelegateCompositeCommand();
+#if !defined(ROSEN_CROSS_PLATFORM)
+        if (RSAncoTransactionSerializer::GetInstance().Process(GetContext())) {
+            RequestNextVSync();
+        }
+#endif
         ConsumeAndUpdateAllNodes();
         RSLayerSplitManager::GetInstance()->Reset();
         ClearNeedDropframePidList();
@@ -1814,12 +1820,15 @@ void RSMainThread::ProcessCommandForUniRender()
     DelayedSingleton<RSFrameRateVote>::GetInstance()->SetTransactionFlags(transactionFlags);
     bool delegateModeFlag = doDirectComposition_ ? true : false;
     bool splitLayerFlag = doDirectComposition_ ? true : false;
+    bool ancoModeFlag = false;
     if (transactionDataEffective != nullptr && !transactionDataEffective->empty()) {
         delegateModeFlag &= UpdateDoDirectCompositionFlagForDelegateMode(transactionDataEffective);
+        ancoModeFlag = UpdateDoDirectCompositionFlagForAncoMode(transactionDataEffective);
     } else {
 #if !defined(ROSEN_CROSS_PLATFORM) && defined(RS_ENABLE_DELEGATE_COMPOSITE)
         UpdateDirectCompositionFlagForDelegateMode();
 #endif
+        UpdateDirectCompositionFlagForAncoMode();
     }
     RS_TRACE_NAME("RSMainThread::ProcessCommandUni" + transactionFlags);
     if (transactionFlags != "") {
@@ -1847,9 +1856,9 @@ void RSMainThread::ProcessCommandForUniRender()
         }
 
         splitLayerFlag &= RSLayerSplitManager::GetInstance()->CheckDoDirectCompositionWithSplitLayer();
-        if (!delegateModeFlag && !splitLayerFlag) {
+        if (!delegateModeFlag && !splitLayerFlag && !ancoModeFlag) {
             doDirectComposition_ = false;
-            AddDisableReason("delegateMode or splitLayer not enabled and transactionDataEffective not empty");
+            AddDisableReason("delegateMode or splitLayer or ancoMode not enabled");
         }
 
         if (isWebCommandOnly_ && doDirectComposition_) {
@@ -6816,6 +6825,34 @@ void RSMainThread::UpdateDirectCompositionFlagForDelegateMode()
             RS_OPTIONAL_TRACE_NAME("debug: disable directComposition by delegateModeCmd not support");
         }
     }
+}
+
+bool RSMainThread::UpdateDoDirectCompositionFlagForAncoMode(
+    std::shared_ptr<TransactionDataMap>& transactionDataEffective)
+{
+#if !defined(ROSEN_CROSS_PLATFORM)
+    if (doDirectComposition_ &&
+        RSAncoTransactionSerializer::GetInstance().CheckAncoCompositeOnly(transactionDataEffective)) {
+        return true;
+    }
+#endif
+    return false;
+}
+
+void RSMainThread::UpdateDirectCompositionFlagForAncoMode()
+{
+#if !defined(ROSEN_CROSS_PLATFORM)
+    bool hasCommandProcess = false;
+    bool doDirectCompositionSupport = false;
+    RSAncoTransactionSerializer::GetInstance().QueryAndResetCommandProcessFlag(
+        hasCommandProcess, doDirectCompositionSupport);
+    if (!hasCommandProcess) {
+        return;
+    }
+    if (doDirectComposition_) {
+        doDirectComposition_ = doDirectCompositionSupport;
+    }
+#endif
 }
 } // namespace Rosen
 } // namespace OHOS
