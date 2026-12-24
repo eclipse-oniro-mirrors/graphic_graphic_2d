@@ -50,6 +50,7 @@
 #include "feature/tunnel_layer/rs_tunnel_layer_manager.h"
 #include "feature/tunnel_layer/rs_tunnel_layer_utils.h"
 #include "feature/tunnel_layer/rs_tunnel_route_arbiter.h"
+#include "feature/uec_info_collection/rs_uec_info_collection.h"
 #include "feature/anco_manager/rs_anco_manager.h"
 #include "feature/layer/rs_layer_cache_manager_base.h"
 #include "feature/opinc/rs_opinc_manager.h"
@@ -4085,14 +4086,16 @@ void RSMainThread::SurfaceOcclusionCallback()
     {
         std::lock_guard<std::mutex> lock(surfaceOcclusionMutex_);
         for (auto& listener : surfaceOcclusionListeners_) {
-            if (!CheckSurfaceOcclusionNeedProcess(listener.first)) {
+            std::shared_ptr<RSSurfaceRenderNode> surfaceNode;
+            std::shared_ptr<RSSurfaceRenderNode> appWindowNode;
+            if (!CheckSurfaceOcclusionNeedProcess(listener.first, surfaceNode, appWindowNode)) {
                 continue;
             }
             uint8_t level = 0;
             float visibleAreaRatio = 0.0f;
-            bool isOnTheTree = savedAppWindowNode_[listener.first].first->IsOnTheTree();
+            bool isOnTheTree = surfaceNode->IsOnTheTree();
             if (isOnTheTree) {
-                const auto& property = savedAppWindowNode_[listener.first].second->GetRenderProperties();
+                const auto& property = appWindowNode->GetRenderProperties();
                 auto& geoPtr = property.GetBoundsGeometry();
                 if (!geoPtr) {
                     continue;
@@ -4102,7 +4105,7 @@ void RSMainThread::SurfaceOcclusionCallback()
                     continue;
                 }
                 auto surfaceRegion = Occlusion::Region{ Occlusion::Rect{ absRect } };
-                auto visibleRegion = savedAppWindowNode_[listener.first].second->GetVisibleRegion();
+                auto visibleRegion = appWindowNode->GetVisibleRegion();
                 // take the intersection of these two regions to get rid of shadow area, then calculate visible ratio
                 visibleAreaRatio = static_cast<float>(visibleRegion.And(surfaceRegion).Area()) /
                     static_cast<float>(surfaceRegion.Area());
@@ -4140,8 +4143,11 @@ void RSMainThread::SurfaceOcclusionCallback()
     }
 }
 
-bool RSMainThread::CheckSurfaceOcclusionNeedProcess(NodeId id)
+bool RSMainThread::CheckSurfaceOcclusionNeedProcess(
+    NodeId id, std::shared_ptr<RSSurfaceRenderNode>& surfaceNode, std::shared_ptr<RSSurfaceRenderNode>& appWindowNode)
 {
+    surfaceNode.reset();
+    appWindowNode.reset();
     const auto& nodeMap = context_->GetNodeMap();
     if (savedAppWindowNode_.find(id) == savedAppWindowNode_.end()) {
         auto node = nodeMap.GetRenderNode(id);
@@ -4156,27 +4162,30 @@ bool RSMainThread::CheckSurfaceOcclusionNeedProcess(NodeId id)
                 PRIu64 " cannot find app window node.", id);
             return false;
         }
-        auto surfaceNode = node->ReinterpretCastTo<RSSurfaceRenderNode>();
-        auto appWindowNode =
-            RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(nodeMap.GetRenderNode(appWindowNodeId));
+        surfaceNode = node->ReinterpretCastTo<RSSurfaceRenderNode>();
+        appWindowNode = RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(nodeMap.GetRenderNode(appWindowNodeId));
         if (!surfaceNode || !appWindowNode) {
             RS_LOGD_IF(DEBUG_PIPELINE, "SurfaceOcclusionCallback ReinterpretCastTo fail.");
             return false;
         }
         savedAppWindowNode_[id] = std::make_pair(surfaceNode, appWindowNode);
     } else {
-        if (!savedAppWindowNode_[id].first || !savedAppWindowNode_[id].second) {
+        surfaceNode = savedAppWindowNode_[id].first.lock();
+        appWindowNode = savedAppWindowNode_[id].second.lock();
+        if (surfaceNode == nullptr || appWindowNode == nullptr) {
+            savedAppWindowNode_.erase(id);
             return false;
         }
-        auto appWindowNodeId = savedAppWindowNode_[id].first->GetInstanceRootNodeId();
-        auto lastAppWindowNodeId = savedAppWindowNode_[id].second->GetId();
+        auto appWindowNodeId = surfaceNode->GetInstanceRootNodeId();
+        auto lastAppWindowNodeId = appWindowNode->GetId();
         if (appWindowNodeId != lastAppWindowNodeId && appWindowNodeId != INVALID_NODEID) {
-            auto appWindowNode =
+            auto newAppWindowNode =
                 RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(nodeMap.GetRenderNode(appWindowNodeId));
-            if (!appWindowNode) {
+            if (newAppWindowNode == nullptr) {
                 return false;
             }
-            savedAppWindowNode_[id].second = appWindowNode;
+            savedAppWindowNode_[id].second = newAppWindowNode;
+            appWindowNode = newAppWindowNode;
         }
     }
     return true;
@@ -4841,10 +4850,17 @@ bool RSMainThread::SurfaceOcclusionCallBackIfOnTreeStateChanged()
     std::vector<NodeId> registeredSurfaceOnTree;
     {
         std::lock_guard<std::mutex> lock(surfaceOcclusionMutex_);
-        for (auto it = savedAppWindowNode_.begin(); it != savedAppWindowNode_.end(); ++it) {
-            if (it->second.first != nullptr && it->second.first->IsOnTheTree()) {
+        for (auto it = savedAppWindowNode_.begin(); it != savedAppWindowNode_.end();) {
+            auto surfaceNode = it->second.first.lock();
+            auto appWindowNode = it->second.second.lock();
+            if (surfaceNode == nullptr || appWindowNode == nullptr) {
+                it = savedAppWindowNode_.erase(it);
+                continue;
+            }
+            if (surfaceNode->IsOnTheTree()) {
                 registeredSurfaceOnTree.push_back(it->first);
             }
+            ++it;
         }
     }
     if (lastRegisteredSurfaceOnTree_ != registeredSurfaceOnTree) {
@@ -6090,8 +6106,8 @@ void RSMainThread::SetAncoForceDoDirect(bool direct)
 void RSMainThread::UIExtensionNodesTraverseAndCallback()
 {
     std::lock_guard<std::mutex> lock(uiExtensionMutex_);
-    RSUniRenderUtil::UIExtensionFindAndTraverseAncestor(context_->GetNodeMap(), uiExtensionCallbackData_);
-    RSUniRenderUtil::UIExtensionFindAndTraverseAncestor(context_->GetNodeMap(), unobscureduiExtensionCallbackData_,
+    RSUecInfoCollection::UIExtensionFindAndTraverseAncestor(context_->GetNodeMap(), uiExtensionCallbackData_);
+    RSUecInfoCollection::UIExtensionFindAndTraverseAncestor(context_->GetNodeMap(), unobscureduiExtensionCallbackData_,
         true);
     if (CheckUIExtensionCallbackDataChanged()) {
         RS_OPTIONAL_TRACE_NAME_FMT("RSMainThread::UIExtensionNodesTraverseAndCallback data size: [%lu]",

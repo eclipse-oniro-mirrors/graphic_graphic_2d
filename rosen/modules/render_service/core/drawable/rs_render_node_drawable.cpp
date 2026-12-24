@@ -218,8 +218,8 @@ void RSRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
 
 #ifdef RS_PROFILER_ENABLED
     std::shared_ptr<::trace3d::api::DebugScope> dbgScope;
-    if (const TRACE3D_CORE_API_TABLE* trace3dApi = RS_PROFILER_GET_TRACE3D_API(); trace3dApi) {
-        dbgScope = RS_PROFILER_TRACE3D_DEBUG_SCOPE(trace3dApi, static_cast<uint64_t>(GetId()));
+    if (UNLIKELY(trace3dApi_)) {
+        dbgScope = RS_PROFILER_TRACE3D_DEBUG_SCOPE(trace3dApi_, static_cast<uint64_t>(GetId()));
     }
 #endif
 
@@ -753,6 +753,11 @@ void RSRenderNodeDrawable::InitDfxForCacheInfo()
     if (LIKELY(uniParam)) {
         isDrawingCacheDfxEnabled_ = uniParam->IsDrawingCacheDfxEnabled();
     }
+    const bool rsGPUMeasure = RS_PROFILER_IS_GPU_MEASURE_MODE();
+    if (UNLIKELY(rsGPUMeasure)) {
+        isDrawingCacheEnabled_ = false;
+        isDrawingCacheDfxEnabled_ = false;
+    }
     if (isDrawingCacheDfxEnabled_) {
         std::lock_guard<std::mutex> lock(drawingCacheInfoMutex_);
         drawingCacheInfos_.clear();
@@ -761,6 +766,9 @@ void RSRenderNodeDrawable::InitDfxForCacheInfo()
 
 #ifdef DDGR_ENABLE_FEATURE_OPINC
     autoCacheDrawingEnable_ = RSSystemProperties::GetAutoCacheDebugEnabled() && RSOpincDrawCache::IsAutoCacheEnable();
+    if (UNLIKELY(rsGPUMeasure)) {
+        autoCacheDrawingEnable_ = false;
+    }
     {
         std::lock_guard<std::mutex> lock(drawingCacheInfoMutex_);
         autoCacheRenderNodeInfos_.clear();
@@ -772,8 +780,7 @@ void RSRenderNodeDrawable::InitDfxForCacheInfo()
 void RSRenderNodeDrawable::DrawDfxForCacheInfo(
     RSPaintFilterCanvas& canvas, const std::unique_ptr<RSRenderParams>& params)
 {
-    if (isDrawingCacheEnabled_ && isDrawingCacheDfxEnabled_ &&
-        !RS_PROFILER_IS_GPU_MEASURE_MODE()) {
+    if (isDrawingCacheEnabled_ && isDrawingCacheDfxEnabled_) {
         std::lock_guard<std::mutex> lock(drawingCacheInfoMutex_);
         for (const auto& [id, cacheInfo] : drawingCacheInfos_) {
             std::string extraInfo = ", updateTimes:" + std::to_string(cacheInfo.second);
@@ -784,7 +791,7 @@ void RSRenderNodeDrawable::DrawDfxForCacheInfo(
         }
     }
 
-    if (autoCacheDrawingEnable_ && !isDrawingCacheDfxEnabled_ && !RS_PROFILER_IS_GPU_MEASURE_MODE()) {
+    if (autoCacheDrawingEnable_ && !isDrawingCacheDfxEnabled_) {
         decltype(autoCacheRenderNodeInfos_) infosCopy;
         {
             std::lock_guard<std::mutex> lock(drawingCacheInfoMutex_);
@@ -1229,10 +1236,6 @@ bool RSRenderNodeDrawable::CheckIfNeedUpdateCache(RSRenderParams& params, int32_
     RS_OPTIONAL_TRACE_NAME_FMT("CheckUpdateCache id:%llu updateTimes:%d type:%d cacheChanged:%d size:[%.2f, %.2f]",
         nodeId_, updateTimes, params.GetDrawingCacheType(), params.GetDrawingCacheChanged(),
         params.GetCacheSize().x_, params.GetCacheSize().y_);
-
-    if (RS_PROFILER_IS_GPU_MEASURE_MODE()) {
-        return true;
-    }
 
     // node freeze
     if (params.GetRSFreezeFlag()) {

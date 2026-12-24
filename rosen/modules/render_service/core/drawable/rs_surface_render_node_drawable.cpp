@@ -50,6 +50,7 @@
 #include "pipeline/rs_paint_filter_canvas.h"
 #include "pipeline/rs_surface_handler.h"
 #include "pipeline/rs_surface_render_node.h"
+#include "pipeline/rs_virtual_screen_thread_id_adapt.h"
 #include "memory/rs_memory_snapshot.h"
 #ifdef OHOS_BUILD_ENABLE_MAGICCURSOR
 #include "pipeline/magic_pointer_render/rs_magic_pointer_render_manager.h"
@@ -1249,9 +1250,6 @@ void RSSurfaceRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
         if (GetCacheImageByCapture()) {
             SetCacheImageByCapture(nullptr);
         }
-        RS_LOGI_LIMIT(
-            "RSSurfaceRenderNodeDrawable::OnDraw name:%{public}s, the number of total processedNodes: %{public}d",
-            name_.c_str(), RSRenderNodeDrawable::GetTotalProcessedNodeCount());
     }
 
     if (needOffscreen && offscreenRotationInfo_->canvasBackup_) {
@@ -1720,6 +1718,10 @@ void RSSurfaceRenderNodeDrawable::DealWithSelfDrawingNodeBuffer(
     auto bRet = virtualScreenParallelManager->GetRenderEngineByTid(
         -canvas.GetParallelThreadIdx(), renderEngine);
     if (!bRet) {
+        if (RSVirtualScreenThreadIdAdapt::IsVirtualScreenThreadIndex(canvas.GetParallelThreadIdx())) {
+            RS_LOGE("DealWithSelfDrawingNodeBuffervritual engine missing, skip");
+            return;
+        }
         renderEngine = RSUniRenderThread::Instance().GetRenderEngine();
         if (!renderEngine) {
             RS_LOGE("DealWithSelfDrawingNodeBuffer renderEngine is nullptr");
@@ -1939,8 +1941,15 @@ void RSSurfaceRenderNodeDrawable::DrawBufferForRotationFixed(
     uint32_t threadId = canvas.GetParallelThreadId();
     auto params = RSUniRenderUtil::CreateBufferDrawParamForRotationFixed(*this, surfaceParams,
         static_cast<uint32_t>(threadId));
-    std::shared_ptr<RSBaseRenderEngine> renderEngine = RSUniRenderThread::Instance().GetRenderEngine();
-    virtualScreenParallelManager->GetRenderEngineByTid(-canvas.GetParallelThreadIdx(), renderEngine);
+    std::shared_ptr<RSBaseRenderEngine> renderEngine = nullptr;
+    auto bRet = virtualScreenParallelManager->GetRenderEngineByTid(-canvas.GetParallelThreadIdx(), renderEngine);
+    if (!bRet) {
+        if (RSVirtualScreenThreadIdAdapt::IsVirtualScreenThreadIndex(canvas.GetParallelThreadIdx())) {
+            RS_LOGE("DrawBufferForRotationFixed engine missing, skip");
+            return;
+        }
+        renderEngine = RSUniRenderThread::Instance().GetRenderEngine();
+    }
     renderEngine->DrawSurfaceNodeWithParams(canvas, *this, params);
     canvas.Restore();
 }
@@ -1961,6 +1970,10 @@ void RSSurfaceRenderNodeDrawable::DrawSelfDrawingNodeBuffer(
     auto bRet = virtualScreenParallelManager->GetRenderEngineByTid(
         -canvas.GetParallelThreadIdx(), renderEngine);
     if (!bRet) {
+        if (RSVirtualScreenThreadIdAdapt::IsVirtualScreenThreadIndex(canvas.GetParallelThreadIdx())) {
+            RS_LOGE("DrawSelfDrawingNodeBuffer engine missing, skip");
+            return;
+        }
         renderEngine = RSUniRenderThread::Instance().GetRenderEngine();
     }
     if ((surfaceParams.GetSelfDrawingNodeType() != SelfDrawingNodeType::VIDEO) &&

@@ -3683,7 +3683,7 @@ HWTEST_F(RSPipelineDumperTest, DumpNodeMemSnapshot_UnreachableDepthTruncated, Te
     EXPECT_NE(dumpString.find("reason=DepthTruncated"), std::string::npos);
 }
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
-/**
+/*
  * @tc.name: ParseGpuMemoryType_001
  * @tc.desc: Non-numeric token rejected by IsNumber -> returns false and leaves type untouched
  * @tc.type: FUNC
@@ -3697,7 +3697,7 @@ HWTEST_F(RSPipelineDumperTest, ParseGpuMemoryType_001, TestSize.Level1)
     EXPECT_EQ(type, GpuMemoryType::MAX);
 }
 
-/**
+/*
  * @tc.name: ParseGpuMemoryType_002
  * @tc.desc: Empty token rejected by IsNumber -> returns false
  * @tc.type: FUNC
@@ -3711,7 +3711,7 @@ HWTEST_F(RSPipelineDumperTest, ParseGpuMemoryType_002, TestSize.Level1)
     EXPECT_EQ(type, GpuMemoryType::MAX);
 }
 
-/**
+/*
  * @tc.name: ParseGpuMemoryType_003
  * @tc.desc: Token longer than MAX_NUMERIC_LENGTH rejected by IsNumber -> returns false
  * @tc.type: FUNC
@@ -3726,9 +3726,9 @@ HWTEST_F(RSPipelineDumperTest, ParseGpuMemoryType_003, TestSize.Level1)
     EXPECT_EQ(type, GpuMemoryType::MAX);
 }
 
-/**
+/*
  * @tc.name: ParseGpuMemoryType_004
- * @tc.desc: Numeric token overflowing unint64 rejected by SafeStrToU64 -> returns false
+ * @tc.desc: Numeric token overflowing uint64 rejected by SafeStrToU64 -> returns false
  * @tc.type: FUNC
  * @tc.require: AR000GSH6G
  */
@@ -3741,7 +3741,7 @@ HWTEST_F(RSPipelineDumperTest, ParseGpuMemoryType_004, TestSize.Level1)
     EXPECT_EQ(type, GpuMemoryType::MAX);
 }
 
-/**
+/*
  * @tc.name: ParseGpuMemoryType_005
  * @tc.desc: Numeric token equal to GpuMemoryType::MAX rejected -> returns false
  * @tc.type: FUNC
@@ -3755,7 +3755,7 @@ HWTEST_F(RSPipelineDumperTest, ParseGpuMemoryType_005, TestSize.Level1)
     EXPECT_EQ(type, GpuMemoryType::MAX);
 }
 
-/**
+/*
  * @tc.name: ParseGpuMemoryType_006
  * @tc.desc: Numeric token greater than GpuMemoryType::MAX rejected -> returns false
  * @tc.type: FUNC
@@ -3769,7 +3769,7 @@ HWTEST_F(RSPipelineDumperTest, ParseGpuMemoryType_006, TestSize.Level1)
     EXPECT_EQ(type, GpuMemoryType::MAX);
 }
 
-/**
+/*
  * @tc.name: ParseGpuMemoryType_007
  * @tc.desc: Valid token 0 parsed as MIPMAP_AND_IMAGE_GPU -> returns true and sets type
  * @tc.type: FUNC
@@ -3779,11 +3779,11 @@ HWTEST_F(RSPipelineDumperTest, ParseGpuMemoryType_007, TestSize.Level1)
 {
     ASSERT_NE(dumper_, nullptr);
     GpuMemoryType type = GpuMemoryType::MAX;
-    EXPECT_FALSE(dumper_->ParseGpuMemoryType("0", type));
+    EXPECT_TRUE(dumper_->ParseGpuMemoryType("0", type));
     EXPECT_EQ(type, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
 }
 
-/**
+/*
  * @tc.name: DumpReleaseGpuMem_001
  * @tc.desc: No argument after command -> arg-count branch with 0 arg(s)
  * @tc.type: FUNC
@@ -3799,7 +3799,7 @@ HWTEST_F(RSPipelineDumperTest, DumpReleaseGpuMem_001, TestSize.Level1)
         std::string::npos) << out;
 }
 
-/**
+/*
  * @tc.name: DumpReleaseGpuMem_002
  * @tc.desc: Only one argument after command -> arg-count branch with 1 arg(s)
  * @tc.type: FUNC
@@ -3815,7 +3815,7 @@ HWTEST_F(RSPipelineDumperTest, DumpReleaseGpuMem_002, TestSize.Level1)
         std::string::npos) << out;
 }
 
-/**
+/*
  * @tc.name: DumpReleaseGpuMem_003
  * @tc.desc: Valid GpuType but no numeric nodeId -> missing surfaceNodeId branch
  * @tc.type: FUNC
@@ -3828,10 +3828,10 @@ HWTEST_F(RSPipelineDumperTest, DumpReleaseGpuMem_003, TestSize.Level1)
     std::string out;
     dumper_->DumpReleaseGpuMem(argSets, out);
     EXPECT_NE(out.find("invalid or missing surfaceNodeId"), std::string::npos) << out;
-    EXPECT_NE(out.find("posted"), std::string::npos) << out;
+    EXPECT_EQ(out.find("posted"), std::string::npos) << out;
 }
 
-/**
+/*
  * @tc.name: DumpReleaseGpuMem_004
  * @tc.desc: Valid nodeId but no valid GpuType -> missing GpuType branch
  * @tc.type: FUNC
@@ -3846,7 +3846,7 @@ HWTEST_F(RSPipelineDumperTest, DumpReleaseGpuMem_004, TestSize.Level1)
     EXPECT_NE(out.find("invalid or missing GpuType, GpuType: 0"), std::string::npos) << out;
 }
 
-/**
+/*
  * @tc.name: DumpReleaseGpuMem_005
  * @tc.desc: MIPMAP_AND_IMAGE_GPU branch posts the release task and reports the nodeId
  * @tc.type: FUNC
@@ -3856,7 +3856,7 @@ HWTEST_F(RSPipelineDumperTest, DumpReleaseGpuMem_005, TestSize.Level1)
 {
     ASSERT_NE(dumper_, nullptr);
     // A pipeline with null mainThread_ is sufficient: ReleaseGpuMemory -> PostMainThreadTask
-    // returns immediately when mainThread_ == nullptr, adn DumpReleaseGpuMem still apends "posted".
+    // returns immediately when mainThread_ == nullptr, and DumpReleaseGpuMem still appends "posted".
     std::shared_ptr<RSRenderPipeline> pipeline = std::make_shared<RSRenderPipeline>();
     dumper_->SetRenderPipeline(pipeline.get());
     std::unordered_set<std::u16string> argSets = { u"releaseGpuMem", u"1234", u"0" };
@@ -3865,9 +3865,9 @@ HWTEST_F(RSPipelineDumperTest, DumpReleaseGpuMem_005, TestSize.Level1)
     EXPECT_NE(out.find("releaseGpuMem posted, surfaceNodeId: 1234"), std::string::npos) << out;
 }
 
-/**
+/*
  * @tc.name: DumpReleaseGpuMem_006
- * @tc.desc: Boundart nodeId 0 with GpuType 0; nodeId token uses leading zeros so it is not
+ * @tc.desc: Boundary nodeId 0 with GpuType 0; nodeId token uses leading zeros so it is not
  *           deduplicated with the GpuType token in the unordered_set
  * @tc.type: FUNC
  * @tc.require: AR000GSH6G
@@ -3883,7 +3883,7 @@ HWTEST_F(RSPipelineDumperTest, DumpReleaseGpuMem_006, TestSize.Level1)
     EXPECT_NE(out.find("releaseGpuMem posted, surfaceNodeId: 0"), std::string::npos) << out;
 }
 
-/**
+/*
  * @tc.name: DumpReleaseGpuMem_007
  * @tc.desc: Extra argument is ignored after nodeId and GpuType are both resolved
  * @tc.type: FUNC

@@ -29,7 +29,9 @@
 #include "pipeline/render_thread/rs_uni_render_thread.h"
 #include "pipeline/render_thread/rs_uni_render_util.h"
 #include "pipeline/main_thread/rs_main_thread.h"
+#include "pipeline/render_thread/rs_virtual_screen_parallel_manager.h"
 #include "pipeline/rs_task_dispatcher.h"
+#include "pipeline/rs_virtual_screen_thread_id_adapt.h"
 #include "pipeline/sk_resource_manager.h"
 #include "platform/common/rs_log.h"
 #include "memory/rs_memory_snapshot.h"
@@ -143,6 +145,7 @@ void RSCanvasDrawingRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
     };
     auto threadId = paintFilterCanvas->GetIsParallelCanvas() ?
         RSSubThreadManager::Instance()->GetReThreadIndexMap()[threadIdx] : RSUniRenderThread::Instance().GetTid();
+    RSVirtualScreenThreadIdAdapt::AdaptVirtualScreenFfrtThreadId(canvas, threadId);
     SetSurfaceClearFunc({ threadIdx, clearFunc }, threadId);
 
     bool bufferDraw = false;
@@ -454,6 +457,19 @@ void RSCanvasDrawingRenderNodeDrawable::PostPlaybackInCorrespondThread()
         SetNeedDraw(false);
         canvas_->Flush();
     };
+    constexpr int32_t virtualTidMin = -static_cast<int32_t>(
+        RSVirtualScreenThreadIdAdapt::VIRTUAL_SCREEN_THREAD_INDEX.second);
+    constexpr int32_t virtualTidMax = -static_cast<int32_t>(
+        RSVirtualScreenThreadIdAdapt::VIRTUAL_SCREEN_THREAD_INDEX.first);
+    if (threadId >= virtualTidMin && threadId <= virtualTidMax) {
+        auto manager = RSMainThread::Instance()->GetVirtualScreenParallelManager();
+        if (manager != nullptr && manager->PostTaskByTid(threadId, task)) {
+            return;
+        }
+        RS_LOGW("PostPlaybackInCorrespondThread NodeId[%{public}" PRIu64
+            "] drop playback, virtual tid[%{public}d] has no live worker", GetId(), threadId);
+        return;
+    }
     RSTaskDispatcher::GetInstance().PostTask(threadId, task, false);
 }
 

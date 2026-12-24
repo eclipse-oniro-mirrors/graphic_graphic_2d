@@ -499,7 +499,7 @@ HWTEST_F(RSServiceToRenderConnectionTest, ReleaseGpuMemory_NullPipelineAgent, Te
 }
 
 /**
- * @tc.name: ReleaseGpuMemory_NullPipelineAgent
+ * @tc.name: ReleaseGpuMemory_ForwardToPipelineAgent
  * @tc.desc: Test ReleaseGpuMemory when renderPipelineAgent_ is not null - forwards to the agent
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
@@ -508,10 +508,10 @@ HWTEST_F(RSServiceToRenderConnectionTest, ReleaseGpuMemory_ForwardToPipelineAgen
 {
     constexpr NodeId surfaceNodeId = 1000602;
     ASSERT_NE(g_rsConn, nullptr);
-    EXPECT_NO_FATAL_FAILURE(conn->ReleaseGpuMemory(surfaceNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    EXPECT_NO_FATAL_FAILURE(g_rsConn->ReleaseGpuMemory(surfaceNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
     WaitHandlerTask();
     ASSERT_NE(g_rsConn_1, nullptr);
-    EXPECT_NO_FATAL_FAILURE(conn->ReleaseGpuMemory(surfaceNodeId, GpuMemoryType::MAX));
+    EXPECT_NO_FATAL_FAILURE(g_rsConn_1->ReleaseGpuMemory(surfaceNodeId, GpuMemoryType::MAX));
     WaitHandlerTask();
 }
 } // namespace OHOS::Rosen

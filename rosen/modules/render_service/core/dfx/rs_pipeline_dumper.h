@@ -47,8 +47,8 @@ private:
         bool isLite = false) const;
     void DumpGpuMem(std::unordered_set<std::u16string>& argSets, std::string& dumpString) const;
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
-    void RSPipelineDumper::DumpReleaseGpuMem(std::unordered_set<std::u16string> &argSets, std::string &dumpString) const;
-    bool RSPipelineDumper::ParseGpuMemoryType(const std::string& arg, GpuMemoryType& type) const
+    void DumpReleaseGpuMem(std::unordered_set<std::u16string>& argSets, std::string& dumpString) const;
+    bool ParseGpuMemoryType(const std::string& arg, GpuMemoryType& type) const;
 #endif
     void DumpAllNodesMemSize(std::string& dumpString) const;
     void DumpRSEvenParam(std::string& dumpString) const;

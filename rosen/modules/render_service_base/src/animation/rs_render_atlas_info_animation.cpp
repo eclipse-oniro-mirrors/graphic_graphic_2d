@@ -18,10 +18,13 @@
 #include "modifier/rs_render_property.h"
 #include "platform/common/rs_log.h"
 #include "transaction/rs_marshalling_helper.h"
+#include "pixel_map.h"
 #include <cmath>
 
 namespace OHOS {
 namespace Rosen {
+// Per-animation AtlasInfo PixelMap byte limit
+constexpr int64_t MAX_ATLAS_INFO_IMAGE_SIZE = 50 * 1024 * 1024;
 
 RSRenderAtlasInfoAnimation::RSRenderAtlasInfoAnimation(
     AnimationId id, const PropertyId& propertyId,
@@ -115,6 +118,11 @@ bool RSRenderAtlasInfoAnimation::ParseParam(Parcel& parcel)
     // PixelMap + context scalars unmarshalled once, shared between start and end.
     if (!RSMarshallingHelper::Unmarshalling(parcel, startValue_)) {
         ROSEN_LOGE("RSRenderAtlasInfoAnimation::ParseParam, AtlasInfo Unmarshalling failed");
+        return false;
+    }
+    if (startValue_.pixelMap != nullptr &&
+        startValue_.pixelMap->GetByteCount() > MAX_ATLAS_INFO_IMAGE_SIZE) {
+        ROSEN_LOGE("RSRenderAtlasInfoAnimation::ParseParam, atlas image size exceeds limit");
         return false;
     }
     float endFrameIndex = 0.0f;

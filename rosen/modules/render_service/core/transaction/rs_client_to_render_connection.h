@@ -68,10 +68,9 @@ private:
     void CleanPreBufferCache() noexcept;
 
     // IPC RSIRenderServiceConnection Interfaces
-    ErrCode CommitTransaction(std::unique_ptr<RSTransactionData>& transactionData) override;
+    void CommitTransaction(std::unique_ptr<RSTransactionData>& transactionData) override;
     ErrCode ExecuteSynchronousTask(const std::shared_ptr<RSSyncTask>& task,
         std::shared_ptr<Parcel> replyParcel = nullptr) override;
-    
     ErrCode CreateDisplayNode(const RSDisplayNodeConfig& displayNodeConfig, NodeId nodeId,
         bool& success, bool isSceneBoard = false) override;
 
@@ -122,7 +121,7 @@ private:
     void TakeSelfSurfaceCapture(
         NodeId id, sptr<RSISurfaceCaptureCallback> callback, const RSSurfaceCaptureConfig& captureConfig) override;
 
-    ErrCode SetWindowFreezeImmediately(NodeId id, bool isFreeze, sptr<RSISurfaceCaptureCallback> callback,
+    void SetWindowFreezeImmediately(NodeId id, bool isFreeze, sptr<RSISurfaceCaptureCallback> callback,
         const RSSurfaceCaptureConfig& captureConfig, const RSSurfaceCaptureBlurParam& blurParam) override;
 
     ErrCode SetRenderDelayedCleanupEnabled(bool isDelayedCleanup) override;
@@ -150,16 +149,16 @@ private:
 
     ErrCode SetAncoForceDoDirect(bool direct, bool& res) override;
 
-    ErrCode RegisterSurfaceBufferCallback(pid_t pid, uint64_t uid,
+    void RegisterSurfaceBufferCallback(pid_t pid, uint64_t uid,
         sptr<RSISurfaceBufferCallback> callback) override;
-    ErrCode UnregisterSurfaceBufferCallback(pid_t pid, uint64_t uid) override;
+    void UnregisterSurfaceBufferCallback(pid_t pid, uint64_t uid) override;
 
     ErrCode SetLayerTopForHWC(NodeId nodeId, bool isTop, uint32_t zOrder) override;
 
     void RegisterTransactionDataCallback(uint64_t token,
         uint64_t timeStamp, sptr<RSITransactionDataCallback> callback) override;
 
-    ErrCode SetWindowContainer(NodeId nodeId, bool value) override;
+    void SetWindowContainer(NodeId nodeId, bool value) override;
 
     void ClearUifirstCache(NodeId id) override;
 
@@ -169,6 +168,8 @@ private:
     int32_t SubmitCanvasPreAllocatedBuffer(
         NodeId nodeId, sptr<SurfaceBuffer> buffer, uint32_t resetSurfaceIndex) override;
 #endif
+    int32_t SetLogicalCameraRotationCorrection(ScreenId id, ScreenRotation logicalCorrection) override;
+
     uint32_t SetSurfaceWatermark(pid_t pid, const std::string &name,
         const std::shared_ptr<Media::PixelMap> &watermark,
         const std::vector<NodeId> &nodeIdList, SurfaceWatermarkType watermarkType,
@@ -179,6 +180,7 @@ private:
         
     void ClearSurfaceWatermark(pid_t pid, const std::string &name) override;
 
+
     ErrCode RegisterOcclusionChangeCallback(sptr<RSIOcclusionChangeCallback> callback) override;
 
     int32_t RegisterSurfaceOcclusionChangeCallback(
@@ -187,7 +189,6 @@ private:
     int32_t UnRegisterSurfaceOcclusionChangeCallback(NodeId id) override;
 
     std::string GetBundleName(pid_t pid) override;
-    int32_t SetLogicalCameraRotationCorrection(ScreenId id, ScreenRotation logicalCorrection) override;
 
     int32_t SetGlobalBlackList(const std::vector<NodeId>& blackList) override;
     int32_t AddGlobalBlackList(const std::vector<NodeId>& blackList) override;
@@ -217,10 +218,6 @@ private:
 
     void SetFreeMultiWindowStatus(bool enable) override;
 
-#ifdef RS_MODIFIERS_DRAW_ENABLE
-    sptr<Surface> CreateCanvasDrawingNodeSurface(NodeId nodeId) override;
-    void ReleaseCanvasDrawingNodeSurface(NodeId nodeId) override;
-#endif
     bool SetDelegateMode(NodeId id, bool isSetDelegateMode, pid_t pid) override;
     bool RegisterSurfaceTransactionListener(sptr<RSISurfaceTransactionListener> listener, uint64_t listenerId) override;
     bool UnRegisterSurfaceTransactionListener(uint64_t listenerId) override;
@@ -230,10 +227,14 @@ private:
         uint64_t listenerId, uint32_t pid, uint32_t tid) override;
     bool CleanDelegateModeBufferCmd(NodeId id) override;
 
+#ifdef RS_MODIFIERS_DRAW_ENABLE
+    sptr<Surface> CreateCanvasDrawingNodeSurface(NodeId nodeId) override;
+    void ReleaseCanvasDrawingNodeSurface(NodeId nodeId) override;
+#endif
+
     pid_t remotePid_;
     wptr<RSRenderService> renderService_;
     sptr<RSRenderPipelineAgent> renderPipelineAgent_;
-    sptr<RSScreenManager> screenManager_;
     sptr<IRemoteObject> token_;
 
     class RSConnectionDeathRecipient : public IRemoteObject::DeathRecipient {
@@ -284,7 +285,6 @@ private:
     const std::string VOTER_SCENE_GPU = "VOTER_SCENE_GPU";
     static const std::string GPU_FREQ_PREF;
     sptr<VSyncDistributor> appVSyncDistributor_;
-
 #ifdef RS_PROFILER_ENABLED
     friend class RSProfiler;
 #endif

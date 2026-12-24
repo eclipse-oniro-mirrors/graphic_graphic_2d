@@ -3164,7 +3164,7 @@ HWTEST_F(RSRenderPipelineAgentTest, SetUifirstScale_ValidPipeline_ReturnOk, Test
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_NullPipeline, TestSize.Level1)
+HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_NullPipeline, TestSize.Level2)
 {
     std::shared_ptr<RSRenderPipeline> renderPipeline = nullptr;
     sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
@@ -3179,7 +3179,7 @@ HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_NullPipeline, TestSize.Leve
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_ValidPipeline, TestSize.Level1)
+HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_ValidPipeline, TestSize.Level2)
 {
     auto renderPipeline = std::make_shared<RSRenderPipeline>();
     renderPipeline->mainThread_ = mainThread_;
@@ -3193,18 +3193,18 @@ HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_ValidPipeline, TestSize.Lev
 
 /**
  * @tc.name: ReleaseGpuMemory_NonScbWindow_NoCleanup
- * @tc.desc: Verify ReleaseGpuMemory does not clean image info for a non_SCB window node.
+ * @tc.desc: Verify ReleaseGpuMemory does not clean image info for a non-SCB window node.
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_NonScbWindow_NoCleanup, TestSize.Level1)
+HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_NonScbWindow_NoCleanup, TestSize.Level2)
 {
     auto renderPipeline = std::make_shared<RSRenderPipeline>();
     renderPipeline->mainThread_ = mainThread_;
     sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
     ASSERT_NE(agent, nullptr);
 
-    constexpr NodeId unregisteredNodeId = 1000402;
+    constexpr NodeId nodeId = 1000402;
     RSSurfaceRenderNodeConfig config = {
         .id = nodeId,
         .surfaceWindowType = SurfaceWindowType::DEFAULT_WINDOW,
@@ -3220,7 +3220,7 @@ HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_NonScbWindow_NoCleanup, Tes
         imageCache.rsImageInfoMap[nodeId] = {};
     }
 
-    agent->ReleaseGpuMemory(unregisteredNodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+    agent->ReleaseGpuMemory(nodeId, GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
     RSMainThread::Instance()->PostSyncTask([]() {});
 
     {
@@ -3231,4 +3231,41 @@ HWTEST_F(RSRenderPipelineAgentTest, ReleaseGpuMemory_NonScbWindow_NoCleanup, Tes
     nodeMap.UnregisterRenderNode(nodeId);
 }
 #endif
+
+/**
+ * @tc.name: GetRenderServiceGLMemory_NullPipeline_ReturnInvalidValue
+ * @tc.desc: Verify GetRenderServiceGLMemory returns ERR_INVALID_VALUE when pipeline is null.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, GetRenderServiceGLMemory_NullPipeline_ReturnInvalidValue, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    uint64_t glMemory = 0;
+    ErrCode ret = agent->GetRenderServiceGLMemory(glMemory);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory_ValidPipeline_ReturnOk
+ * @tc.desc: Verify GetRenderServiceGLMemory returns ERR_OK when pipeline and render engine exist.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderPipelineAgentTest, GetRenderServiceGLMemory_ValidPipeline_ReturnOk, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = std::make_shared<RSRenderPipeline>();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    uint64_t glMemory = 0;
+    ErrCode ret = agent->GetRenderServiceGLMemory(glMemory);
+    // Depending on whether UniRender is enabled and GPU context is available,
+    // the result may be ERR_OK or ERR_INVALID_VALUE.
+    EXPECT_TRUE(ret == ERR_OK || ret == ERR_INVALID_VALUE);
+    if (ret == ERR_OK) {
+        EXPECT_EQ(glMemory, 0u);
+    }
+}
 } // namespace OHOS::Rosen

@@ -1963,4 +1963,53 @@ HWTEST(RSCanvasRenderNodeDrawableTest, OnDrawTest008, TestSize.Level2)
 
     RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
 }
+
+/**
+ * @tc.name: OnDrawDrawingBlurForCacheTest001
+ * @tc.desc: Cover branch outcomes of
+ *           (!IsDrawingBlurForCache() || IsDrawingExcludedSubTreeForCache()) in OnDraw
+ * @tc.type: FUNC
+ * @tc.require: issueTddCoverGpuMeasure
+ */
+HWTEST(RSCanvasRenderNodeDrawableTest, OnDrawDrawingBlurForCacheTest001, TestSize.Level1)
+{
+    NodeId nodeId = 10;
+    auto canvasNode = std::make_shared<RSCanvasRenderNode>(nodeId);
+    auto canvasDrawable = static_cast<RSCanvasRenderNodeDrawable*>(RSCanvasRenderNodeDrawable::OnGenerate(canvasNode));
+    ASSERT_NE(canvasDrawable, nullptr);
+
+    canvasDrawable->renderParams_ = std::make_unique<RSRenderParams>(nodeId);
+    canvasDrawable->renderParams_->shouldPaint_ = true;
+    canvasDrawable->renderParams_->contentEmpty_ = false;
+    canvasDrawable->renderParams_->startingWindowFlag_ = false;
+    canvasDrawable->isOpDropped_ = false;
+
+    auto uniParams = std::make_unique<RSRenderThreadParams>();
+    uniParams->SetSecurityDisplay(false);
+    RSUniRenderThread::Instance().Sync(std::move(uniParams));
+
+    // isDrawingCacheEnabled_ is a static flag shared by all drawables: save and restore it.
+    bool savedCacheEnabled = canvasDrawable->isDrawingCacheEnabled_;
+    canvasDrawable->isDrawingCacheEnabled_ = true;
+
+    Drawing::Canvas drawingCanvas;
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+    // 1. drawing blur for cache without excluded subtree: GenerateCacheIfNeed is skipped
+    canvasDrawable->SetDrawBlurForCache(true);
+    canvasDrawable->SetDrawExcludedSubTreeForCache(false);
+    EXPECT_NO_FATAL_FAILURE(canvasDrawable->OnDraw(canvas));
+    // 2. drawing blur for cache with excluded subtree: GenerateCacheIfNeed is executed
+    canvasDrawable->SetDrawExcludedSubTreeForCache(true);
+    EXPECT_NO_FATAL_FAILURE(canvasDrawable->OnDraw(canvas));
+    // 3. not drawing blur for cache (short-circuit): GenerateCacheIfNeed is executed
+    canvasDrawable->SetDrawBlurForCache(false);
+    canvasDrawable->SetDrawExcludedSubTreeForCache(false);
+    EXPECT_NO_FATAL_FAILURE(canvasDrawable->OnDraw(canvas));
+
+    canvasDrawable->SetDrawBlurForCache(false);
+    canvasDrawable->SetDrawExcludedSubTreeForCache(false);
+    canvasDrawable->isDrawingCacheEnabled_ = savedCacheEnabled;
+
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
+}
 } // namespace OHOS::Rosen

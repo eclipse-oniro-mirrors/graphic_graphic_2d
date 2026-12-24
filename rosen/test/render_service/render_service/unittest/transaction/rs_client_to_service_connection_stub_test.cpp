@@ -736,6 +736,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, VirtualScreenHDRModeNullAgentTest0
     ASSERT_EQ(connection->SetVirtualScreenHDRMode(INVALID_SCREEN_ID, mode), StatusCode::SCREEN_NOT_FOUND);
     ASSERT_EQ(connection->GetVirtualScreenHDRMode(INVALID_SCREEN_ID, mode), StatusCode::SCREEN_NOT_FOUND);
 }
+/**
  * @tc.name: SetPostProcessingShader_001
  * @tc.desc: Test SET_POST_PROCESSING_SHADER interface code with valid parcel
  * @tc.type: FUNC
@@ -8477,11 +8478,11 @@ HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemoryStubTest, TestSize
 {
     MessageParcel data;
     MessageParcel reply;
-    MessageParcel option;
+    MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data.WriteUint64(2001);
     data.WriteUint8(static_cast<uint8_t>(GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
-    uint32_t code = static_cast<uint32>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
     auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(ret, ERR_OK);
 }
@@ -8495,9 +8496,9 @@ HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemoryStubReadSurfaceNod
 {
     MessageParcel data;
     MessageParcel reply;
-    MessageParcel option;
+    MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
     auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(ret, ERR_INVALID_DATA);
 }
@@ -8511,10 +8512,10 @@ HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemoryStubReadGpuMemoryT
 {
     MessageParcel data;
     MessageParcel reply;
-    MessageParcel option;
+    MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data.WriteUint64(2002);
-    uint32_t code = static_cast<uint32>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
     auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(ret, ERR_INVALID_DATA);
 }
@@ -8528,11 +8529,11 @@ HWTEST_F(RSClientToServiceConnectionStubTest, ReleaseGpuMemoryStubInvalidGpuMemo
 {
     MessageParcel data;
     MessageParcel reply;
-    MessageParcel option;
+    MessageOption option;
     data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
     data.WriteUint64(2003);
     data.WriteUint8(static_cast<uint8_t>(GpuMemoryType::MAX));
-    uint32_t code = static_cast<uint32>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::RELEASE_GPU_MEMORY);
     auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(ret, ERR_INVALID_DATA);
 }
@@ -8789,6 +8790,67 @@ HWTEST_F(RSClientToServiceConnectionStubTest, CreatePixelMapFromSurfaceBufferStu
     EXPECT_EQ(request(static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_BUTT)), ERR_INVALID_DATA);
     EXPECT_EQ(request(-1), ERR_INVALID_DATA);
     EXPECT_EQ(request(static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_90)), ERR_NONE);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory001
+ * @tc.desc: Test GetRenderServiceGLMemory IPC handler with valid renderPid
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, GetRenderServiceGLMemory001, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
+    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    dataParcel.WriteInt32(getpid());
+    int32_t ret = connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory002
+ * @tc.desc: Test GetRenderServiceGLMemory returns ERR_INVALID_DATA when renderPid is missing
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, GetRenderServiceGLMemory002, TestSize.Level1)
+{
+    ASSERT_EQ(OnRemoteRequestTest(
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY)),
+        ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory003
+ * @tc.desc: Test GetRenderServiceGLMemory returns 0 when renderProcessManagerAgent_ is nullptr
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, GetRenderServiceGLMemory003, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto backupAgent = connectionStub_->renderProcessManagerAgent_;
+    connectionStub_->renderProcessManagerAgent_ = nullptr;
+
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
+    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    dataParcel.WriteInt32(getpid());
+    int32_t ret = connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+    uint64_t glMemory = 0;
+    EXPECT_TRUE(reply.ReadUint64(glMemory));
+    EXPECT_EQ(glMemory, 0u);
+
+    connectionStub_->renderProcessManagerAgent_ = backupAgent;
 }
 } // namespace OHOS::Rosen
 #endif

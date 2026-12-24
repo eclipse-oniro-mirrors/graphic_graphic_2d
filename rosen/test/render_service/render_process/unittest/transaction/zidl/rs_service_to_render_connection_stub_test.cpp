@@ -2556,7 +2556,7 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, ReleaseGpuMemoryStub_ReadNodeIdFai
     MessageOption option;
     option.SetFlags(MessageOption::TF_SYNC);
     ASSERT_TRUE(data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
-    // No payload - feature-flag check at the stub fires before CreateTransferByTypeId
+    // No payload: ReadUint64(surfaceNodeId) fails on the first field of the case
     uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::RELEASE_GPU_MEMORY);
     auto ret = g_connectionStub->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(ret, ERR_INVALID_DATA);
@@ -2605,7 +2605,6 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, ReleaseGpuMemoryStub_InvalidGpuMem
     ASSERT_TRUE(data2.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
     ASSERT_TRUE(data2.WriteUint64(1));
     ASSERT_TRUE(data2.WriteUint8(outOfRangeType));
-    uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::RELEASE_GPU_MEMORY);
     auto ret2 = g_connectionStub->OnRemoteRequest(code, data2, reply, option);
     EXPECT_EQ(ret2, ERR_INVALID_DATA);
 }
@@ -2635,7 +2634,7 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, ReleaseGpuMemoryStub_ValidRequestF
 
 /**
  * @tc.name: ReleaseGpuMemoryStub_NullPipelineAgent
- * @tc.desc: RELEASE_GPU_MEMORY on connection with null renderPipelineAgent_ - logs and returns without crash
+ * @tc.desc: ReleaseGpuMemory on connection with null renderPipelineAgent_ - logs and returns without crash
  * @tc.type: FUNC
  * @tc.require: issueIBRN69
  */
@@ -2660,4 +2659,46 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, ReleaseGpuMemoryStub_NullPipelineA
     auto ret = nullAgentConnection->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(ret, ERR_NONE);
 }
+
+/**
+ * @tc.name: GetRenderServiceGLMemory002
+ * @tc.desc: Test GetRenderServiceGLMemory with valid data
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionStubTest, GetRenderServiceGLMemory002, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    option.SetFlags(MessageOption::TF_ASYNC);
+    ASSERT_TRUE(data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
+    uint32_t code =
+        static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
+    auto ret = g_connectionStub->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory003
+ * @tc.desc: Test GetRenderServiceGLMemory returns ERR_INVALID_REPLY when pipeline is null
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionStubTest, GetRenderServiceGLMemory003, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    auto nullAgent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+    auto connection = sptr<RSServiceToRenderConnection>::MakeSptr(nullAgent);
+
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    ASSERT_TRUE(data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
+    uint32_t code =
+        static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
+    auto ret = connection->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_REPLY);
+}
+
 } // namespace OHOS::Rosen

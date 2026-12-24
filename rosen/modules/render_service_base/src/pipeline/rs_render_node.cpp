@@ -3998,7 +3998,7 @@ void RSRenderNode::ExcludedFromNodeGroup(bool isExcluded)
 
 bool RSRenderNode::IsExcludedFromNodeGroup() const
 {
-    return stagingRenderParams_->IsExcludedFromNodeGroup();
+    return stagingRenderParams_ ? stagingRenderParams_->IsExcludedFromNodeGroup() : false;
 }
 
 void RSRenderNode::SetHasChildExcludedFromNodeGroup(bool isExcluded)
@@ -4849,7 +4849,6 @@ void RSRenderNode::UpdateRenderParams()
     stagingRenderParams->SetEffectNodeShouldPaint(EffectNodeShouldPaint());
     stagingRenderParams->SetHasGlobalCorner(!globalCornerRadius_.IsZero());
     stagingRenderParams->SetAbsRotation(absRotation_);
-    stagingRenderParams->MarkRepaintBoundary(isRepaintBoundary_);
     stagingRenderParams->SetNeedClipHoleForFilter(GetRenderProperties().NeedClipHoleForRenderGroup());
     stagingRenderParams->SetDoubleSidedEnabled(GetRenderProperties().GetDoubleSidedEnabled());
 #endif

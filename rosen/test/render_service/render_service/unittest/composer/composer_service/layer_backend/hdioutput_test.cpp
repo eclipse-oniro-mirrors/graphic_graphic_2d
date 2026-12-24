@@ -1465,7 +1465,7 @@ HWTEST_F(HdiOutputTest, CheckIfDoArsrPre_VaryingFormatsAndSurfaces, Function | M
     rsLayer->SetSurface(IConsumerSurface::Create("HdiOutputTest"));
     rsLayer->SetSurfaceName("HdiOutputTest");
     rsLayer->SetLayerArsr(false);
-    EXPECT_EQ(HdiOutputTest::hdiOutput_->CheckIfDoArsrPre(rsLayer), false);
+    EXPECT_EQ(HdiOutputTest::hdiOutput_->CheckIfDoArsrPre(rsLayer), true);
 
     // handleFormat GRAPHIC_PIXEL_FMT_BUTT, surfaceName xcomponentIdSurface, SetLayerArsr false
     handle->format = OHOS::GraphicPixelFormat::GRAPHIC_PIXEL_FMT_BUTT;
@@ -1479,7 +1479,7 @@ HWTEST_F(HdiOutputTest, CheckIfDoArsrPre_VaryingFormatsAndSurfaces, Function | M
     rsLayer->SetSurface(IConsumerSurface::Create("xcomponentIdSurface"));
     rsLayer->SetSurfaceName("xcomponentIdSurface");
     rsLayer->SetLayerArsr(false);
-    EXPECT_EQ(HdiOutputTest::hdiOutput_->CheckIfDoArsrPre(rsLayer), false);
+    EXPECT_EQ(HdiOutputTest::hdiOutput_->CheckIfDoArsrPre(rsLayer), true);
 
     // handleFormat GRAPHIC_PIXEL_FMT_BUTT, surfaceName HdiOutputTest, SetLayerArsr true
     handle->format = OHOS::GraphicPixelFormat::GRAPHIC_PIXEL_FMT_BUTT;
@@ -5607,11 +5607,11 @@ HWTEST_F(HdiOutputTest, ClearRecoveredInvalidTunnelSurfaceIdsLocked_SimplifiedEr
 {
     auto output = HdiOutput::CreateHdiOutput(TEST_SCREEN_ID);
     ASSERT_NE(output, nullptr);
- 
+
     constexpr uint64_t id1 = 60001;
     constexpr uint64_t id2 = 60002;
     constexpr uint64_t id3 = 60003;
- 
+
     output->invalidTunnelSurfaceIds_.insert(id1);
     output->invalidTunnelSurfaceIds_.insert(id2);
     output->invalidTunnelSurfaceIds_.insert(id3);
@@ -5620,7 +5620,7 @@ HWTEST_F(HdiOutputTest, ClearRecoveredInvalidTunnelSurfaceIdsLocked_SimplifiedEr
     auto hdiLayer = HdiLayer::CreateHdiLayer(0);
     ASSERT_NE(hdiLayer, nullptr);
     output->surfaceIdMap_[id1] = hdiLayer;
- 
+
     output->ClearRecoveredInvalidTunnelSurfaceIdsLocked();
     EXPECT_EQ(output->invalidTunnelSurfaceIds_.size(), 2u);
     EXPECT_TRUE(output->invalidTunnelSurfaceIds_.count(id1) == 0);

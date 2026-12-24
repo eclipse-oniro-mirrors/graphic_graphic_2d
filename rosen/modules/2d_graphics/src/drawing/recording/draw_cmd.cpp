@@ -141,8 +141,55 @@ void DrawOpItem::SetTypefaceQueryCallBack(
     customTypefaceQueryfunc_ = customTypefaceQueryfunc;
 }
 
+namespace {
+template<typename T>
+bool IsRawFieldInRange(const T& field, int64_t maxValue)
+{
+    static_assert(sizeof(T) <= sizeof(int64_t), "field too large");
+    int64_t raw = 0;
+    if (memcpy_s(&raw, sizeof(raw), &field, sizeof(T)) != EOK) {
+        return false;
+    }
+    return raw >= 0 && raw <= maxValue;
+}
+
+bool IsPaintHandleFieldValid(const PaintHandle& paintHandle)
+{
+    return IsRawFieldInRange(paintHandle.isAntiAlias, 1) &&
+        IsRawFieldInRange(paintHandle.style,
+            static_cast<int64_t>(Paint::PaintStyle::PAINT_FILL_STROKE)) &&
+        IsRawFieldInRange(paintHandle.mode,
+            static_cast<int64_t>(BlendMode::LUMINOSITY)) &&
+        IsRawFieldInRange(paintHandle.capStyle,
+            static_cast<int64_t>(Pen::CapStyle::SQUARE_CAP)) &&
+        IsRawFieldInRange(paintHandle.joinStyle,
+            static_cast<int64_t>(Pen::JoinStyle::BEVEL_JOIN)) &&
+        IsRawFieldInRange(paintHandle.filterQuality,
+            static_cast<int64_t>(Filter::FilterQuality::HIGH));
+}
+
+bool IsClipHandleFieldValid(const ClipOp& clipOp, const bool& doAntiAlias)
+{
+    return IsRawFieldInRange(clipOp, static_cast<int64_t>(ClipOp::INTERSECT)) &&
+        IsRawFieldInRange(doAntiAlias, 1);
+}
+
+bool IsBrushHandleFieldValid(const BrushHandle& brushHandle)
+{
+    return IsRawFieldInRange(brushHandle.mode,
+        static_cast<int64_t>(BlendMode::LUMINOSITY)) &&
+        IsRawFieldInRange(brushHandle.isAntiAlias, 1) &&
+        IsRawFieldInRange(brushHandle.filterQuality,
+            static_cast<int64_t>(Filter::FilterQuality::HIGH));
+}
+} // namespace
+
 void DrawOpItem::BrushHandleToBrush(const BrushHandle& brushHandle, const DrawCmdList& cmdList, Brush& brush)
 {
+    if (!IsBrushHandleFieldValid(brushHandle)) {
+        LOGD("DrawOpItem::BrushHandleToBrush invalid BrushHandle fields, use default brush");
+        return;
+    }
     brush.SetBlendMode(brushHandle.mode);
     brush.SetAntiAlias(brushHandle.isAntiAlias);
     brush.SetBlenderEnabled(brushHandle.GetBlenderEnabled());
@@ -217,6 +264,10 @@ void DrawOpItem::BrushToBrushHandle(const Brush& brush, DrawCmdList& cmdList, Br
 
 void DrawOpItem::GeneratePaintFromHandle(const PaintHandle& paintHandle, const DrawCmdList& cmdList, Paint& paint)
 {
+    if (!IsPaintHandleFieldValid(paintHandle)) {
+        LOGD("DrawOpItem::GeneratePaintFromHandle invalid PaintHandle fields, use default paint");
+        return;
+    }
     paint.SetBlendMode(paintHandle.mode);
     paint.SetAntiAlias(paintHandle.isAntiAlias);
     paint.SetBlenderEnabled(paintHandle.GetBlenderEnabled());
@@ -605,7 +656,14 @@ UNMARSHALLING_REGISTER(DrawRoundRect, DrawOpItem::ROUND_RECT_OPITEM,
     DrawRoundRectOpItem::Unmarshalling, sizeof(DrawRoundRectOpItem::ConstructorHandle));
 
 DrawRoundRectOpItem::DrawRoundRectOpItem(const DrawCmdList& cmdList, DrawRoundRectOpItem::ConstructorHandle* handle)
-    : DrawWithPaintOpItem(cmdList, handle->paintHandle, ROUND_RECT_OPITEM), rrect_(handle->rrect) {}
+    : DrawWithPaintOpItem(cmdList, handle->paintHandle, ROUND_RECT_OPITEM)
+{
+    if (handle->rrect.IsSimpleFieldByteValid()) {
+        rrect_ = handle->rrect;
+    } else {
+        LOGD("DrawRoundRectOpItem invalid rrect isSimple byte, use default");
+    }
+}
 
 std::shared_ptr<DrawOpItem> DrawRoundRectOpItem::Unmarshalling(const DrawCmdList& cmdList, void* handle)
 {
@@ -637,8 +695,19 @@ UNMARSHALLING_REGISTER(DrawNestedRoundRect, DrawOpItem::NESTED_ROUND_RECT_OPITEM
 
 DrawNestedRoundRectOpItem::DrawNestedRoundRectOpItem(
     const DrawCmdList& cmdList, DrawNestedRoundRectOpItem::ConstructorHandle* handle)
-    : DrawWithPaintOpItem(cmdList, handle->paintHandle, NESTED_ROUND_RECT_OPITEM),
-      outerRRect_(handle->outerRRect), innerRRect_(handle->innerRRect) {}
+    : DrawWithPaintOpItem(cmdList, handle->paintHandle, NESTED_ROUND_RECT_OPITEM)
+{
+    if (handle->outerRRect.IsSimpleFieldByteValid()) {
+        outerRRect_ = handle->outerRRect;
+    } else {
+        LOGD("DrawNestedRoundRectOpItem invalid outerRRect isSimple byte, use default");
+    }
+    if (handle->innerRRect.IsSimpleFieldByteValid()) {
+        innerRRect_ = handle->innerRRect;
+    } else {
+        LOGD("DrawNestedRoundRectOpItem invalid innerRRect isSimple byte, use default");
+    }
+}
 
 std::shared_ptr<DrawOpItem> DrawNestedRoundRectOpItem::Unmarshalling(const DrawCmdList& cmdList, void* handle)
 {
@@ -898,9 +967,13 @@ DrawShadowStyleOpItem::DrawShadowStyleOpItem(
       lightRadius_(handle->lightRadius),
       ambientColor_(handle->ambientColor),
       spotColor_(handle->spotColor),
-      flag_(handle->flag),
-      isLimitElevation_(handle->isLimitElevation)
+      flag_(handle->flag)
 {
+    if (IsRawFieldInRange(handle->isLimitElevation, 1)) {
+        isLimitElevation_ = handle->isLimitElevation;
+    } else {
+        LOGD("DrawShadowStyleOpItem invalid isLimitElevation, use default false");
+    }
     path_ = CmdListHelper::GetPathFromCmdList(cmdList, handle->path);
 }
 
@@ -1184,9 +1257,13 @@ UNMARSHALLING_REGISTER(DrawImageNine, DrawOpItem::IMAGE_NINE_OPITEM,
     DrawImageNineOpItem::Unmarshalling, sizeof(DrawImageNineOpItem::ConstructorHandle));
 
 DrawImageNineOpItem::DrawImageNineOpItem(const DrawCmdList& cmdList, DrawImageNineOpItem::ConstructorHandle* handle)
-    : DrawOpItem(IMAGE_NINE_OPITEM), center_(handle->center), dst_(handle->dst), filter_(handle->filter),
-    hasBrush_(handle->hasBrush)
+    : DrawOpItem(IMAGE_NINE_OPITEM), center_(handle->center), dst_(handle->dst), filter_(handle->filter)
 {
+    if (!IsRawFieldInRange(handle->hasBrush, 1)) {
+        LOGD("DrawImageNineOpItem invalid hasBrush, use default false");
+        return;
+    }
+    hasBrush_ = handle->hasBrush;
     image_ = CmdListHelper::GetImageFromCmdList(cmdList, handle->image);
     if (DrawOpItem::holdDrawingImagefunc_) {
         DrawOpItem::holdDrawingImagefunc_(image_);
@@ -1360,8 +1437,13 @@ UNMARSHALLING_REGISTER(DrawAtlas, DrawOpItem::ATLAS_OPITEM,
 
 DrawAtlasOpItem::DrawAtlasOpItem(const DrawCmdList& cmdList, DrawAtlasOpItem::ConstructorHandle* handle)
     : DrawWithPaintOpItem(cmdList, handle->paintHandle, ATLAS_OPITEM), mode_(handle->mode),
-      samplingOptions_(handle->samplingOptions), hasCullRect_(handle->hasCullRect), cullRect_(handle->cullRect)
+      samplingOptions_(handle->samplingOptions), cullRect_(handle->cullRect)
 {
+    if (IsRawFieldInRange(handle->hasCullRect, 1)) {
+        hasCullRect_ = handle->hasCullRect;
+    } else {
+        LOGD("DrawAtlasOpItem invalid hasCullRect, use default false");
+    }
     atlas_ = CmdListHelper::GetImageFromCmdList(cmdList, handle->atlas);
     if (DrawOpItem::holdDrawingImagefunc_) {
         DrawOpItem::holdDrawingImagefunc_(atlas_);
@@ -1375,8 +1457,13 @@ DrawAtlasOpItem::DrawAtlasOpItem(const DrawCmdList& cmdList, DrawAtlasOpItem::Co
     std::vector<RSXform>&& xform, std::vector<Rect>&& tex, std::vector<ColorQuad>&& colors)
     : DrawWithPaintOpItem(cmdList, handle->paintHandle, ATLAS_OPITEM),
       xform_(std::move(xform)), tex_(std::move(tex)), colors_(std::move(colors)), mode_(handle->mode),
-      samplingOptions_(handle->samplingOptions), hasCullRect_(handle->hasCullRect), cullRect_(handle->cullRect)
+      samplingOptions_(handle->samplingOptions), cullRect_(handle->cullRect)
 {
+    if (IsRawFieldInRange(handle->hasCullRect, 1)) {
+        hasCullRect_ = handle->hasCullRect;
+    } else {
+        LOGD("DrawAtlasOpItem invalid hasCullRect, use default false");
+    }
     atlas_ = CmdListHelper::GetImageFromCmdList(cmdList, handle->atlas);
     if (DrawOpItem::holdDrawingImagefunc_) {
         DrawOpItem::holdDrawingImagefunc_(atlas_);
@@ -1570,6 +1657,11 @@ std::shared_ptr<DrawOpItem> DrawImageOpItem::Unmarshalling(const DrawCmdList& cm
             static_cast<int>(constructorHandle->samplingOptions.GetMipmapMode()));
         return nullptr;
     }
+    const auto* samplingBytes = reinterpret_cast<const uint8_t*>(&constructorHandle->samplingOptions);
+    if (samplingBytes[0] > 1) {
+        LOGD("DrawImageOpItem Unmarshalling invalid useCubic: %{public}u", samplingBytes[0]);
+        return nullptr;
+    }
     return std::make_shared<DrawImageOpItem>(cmdList, constructorHandle);
 }
 
@@ -1611,8 +1703,13 @@ UNMARSHALLING_REGISTER(DrawImageRect, DrawOpItem::IMAGE_RECT_OPITEM,
 
 DrawImageRectOpItem::DrawImageRectOpItem(const DrawCmdList& cmdList, DrawImageRectOpItem::ConstructorHandle* handle)
     : DrawWithPaintOpItem(cmdList, handle->paintHandle, IMAGE_RECT_OPITEM), src_(handle->src), dst_(handle->dst),
-      sampling_(handle->sampling), constraint_(handle->constraint), isForeground_(handle->isForeground)
+      sampling_(handle->sampling), constraint_(handle->constraint)
 {
+    if (IsRawFieldInRange(handle->isForeground, 1)) {
+        isForeground_ = handle->isForeground;
+    } else {
+        LOGD("DrawImageRectOpItem invalid isForeground, use default false");
+    }
     image_ = CmdListHelper::GetImageFromCmdList(cmdList, handle->image);
     if (DrawOpItem::holdDrawingImagefunc_) {
         DrawOpItem::holdDrawingImagefunc_(image_);
@@ -1703,8 +1800,13 @@ UNMARSHALLING_REGISTER(DrawRecordCmd, DrawOpItem::RECORD_CMD_OPITEM,
 
 DrawRecordCmdOpItem::DrawRecordCmdOpItem(
     const DrawCmdList& cmdList, DrawRecordCmdOpItem::ConstructorHandle* handle)
-    : DrawOpItem(RECORD_CMD_OPITEM), hasBrush_(handle->hasBrush)
+    : DrawOpItem(RECORD_CMD_OPITEM)
 {
+    if (!IsRawFieldInRange(handle->hasBrush, 1)) {
+        LOGD("DrawRecordCmdOpItem invalid hasBrush field, use safe default");
+    } else {
+        hasBrush_ = handle->hasBrush;
+    }
     recordCmd_ = CmdListHelper::GetRecordCmdFromCmdList(cmdList, handle->recordCmdHandle);
     matrix_.SetAll(handle->matrixBuffer);
     if (hasBrush_) {
@@ -2394,7 +2496,17 @@ UNMARSHALLING_REGISTER(ClipRect, DrawOpItem::CLIP_RECT_OPITEM,
     ClipRectOpItem::Unmarshalling, sizeof(ClipRectOpItem::ConstructorHandle));
 
 ClipRectOpItem::ClipRectOpItem(ClipRectOpItem::ConstructorHandle* handle)
-    : DrawOpItem(CLIP_RECT_OPITEM), rect_(handle->rect), clipOp_(handle->clipOp), doAntiAlias_(handle->doAntiAlias) {}
+    : DrawOpItem(CLIP_RECT_OPITEM), rect_(handle->rect)
+{
+    if (!IsClipHandleFieldValid(handle->clipOp, handle->doAntiAlias)) {
+        LOGD("ClipRectOpItem invalid clipOp/doAntiAlias fields, use safe defaults");
+        clipOp_ = ClipOp::INTERSECT;
+        doAntiAlias_ = false;
+        return;
+    }
+    clipOp_ = handle->clipOp;
+    doAntiAlias_ = handle->doAntiAlias;
+}
 
 std::shared_ptr<DrawOpItem> ClipRectOpItem::Unmarshalling(const DrawCmdList& cmdList, void* handle)
 {
@@ -2425,7 +2537,15 @@ UNMARSHALLING_REGISTER(ClipIRect, DrawOpItem::CLIP_IRECT_OPITEM,
     ClipIRectOpItem::Unmarshalling, sizeof(ClipIRectOpItem::ConstructorHandle));
 
 ClipIRectOpItem::ClipIRectOpItem(ClipIRectOpItem::ConstructorHandle* handle)
-    : DrawOpItem(CLIP_IRECT_OPITEM), rect_(handle->rect), clipOp_(handle->clipOp) {}
+    : DrawOpItem(CLIP_IRECT_OPITEM), rect_(handle->rect)
+{
+    if (!IsRawFieldInRange(handle->clipOp, static_cast<int64_t>(ClipOp::INTERSECT))) {
+        LOGD("ClipIRectOpItem invalid clipOp field, use safe default");
+        clipOp_ = ClipOp::INTERSECT;
+        return;
+    }
+    clipOp_ = handle->clipOp;
+}
 
 std::shared_ptr<DrawOpItem> ClipIRectOpItem::Unmarshalling(const DrawCmdList& cmdList, void* handle)
 {
@@ -2455,8 +2575,19 @@ UNMARSHALLING_REGISTER(ClipRoundRect, DrawOpItem::CLIP_ROUND_RECT_OPITEM,
     ClipRoundRectOpItem::Unmarshalling, sizeof(ClipRoundRectOpItem::ConstructorHandle));
 
 ClipRoundRectOpItem::ClipRoundRectOpItem(ClipRoundRectOpItem::ConstructorHandle* handle)
-    : DrawOpItem(CLIP_ROUND_RECT_OPITEM), rrect_(handle->rrect), clipOp_(handle->clipOp),
-    doAntiAlias_(handle->doAntiAlias) {}
+    : DrawOpItem(CLIP_ROUND_RECT_OPITEM)
+{
+    if (!IsClipHandleFieldValid(handle->clipOp, handle->doAntiAlias) ||
+        !handle->rrect.IsSimpleFieldByteValid()) {
+        LOGD("ClipRoundRectOpItem invalid handle fields, use safe defaults");
+        clipOp_ = ClipOp::INTERSECT;
+        doAntiAlias_ = false;
+        return;
+    }
+    rrect_ = handle->rrect;
+    clipOp_ = handle->clipOp;
+    doAntiAlias_ = handle->doAntiAlias;
+}
 
 std::shared_ptr<DrawOpItem> ClipRoundRectOpItem::Unmarshalling(const DrawCmdList& cmdList, void* handle)
 {
@@ -2487,8 +2618,16 @@ UNMARSHALLING_REGISTER(ClipPath, DrawOpItem::CLIP_PATH_OPITEM,
     ClipPathOpItem::Unmarshalling, sizeof(ClipPathOpItem::ConstructorHandle));
 
 ClipPathOpItem::ClipPathOpItem(const DrawCmdList& cmdList, ClipPathOpItem::ConstructorHandle* handle)
-    : DrawOpItem(CLIP_PATH_OPITEM), clipOp_(handle->clipOp), doAntiAlias_(handle->doAntiAlias)
+    : DrawOpItem(CLIP_PATH_OPITEM)
 {
+    if (!IsClipHandleFieldValid(handle->clipOp, handle->doAntiAlias)) {
+        LOGD("ClipPathOpItem invalid clipOp/doAntiAlias fields, use safe defaults");
+        clipOp_ = ClipOp::INTERSECT;
+        doAntiAlias_ = false;
+    } else {
+        clipOp_ = handle->clipOp;
+        doAntiAlias_ = handle->doAntiAlias;
+    }
     path_ = CmdListHelper::GetPathFromCmdList(cmdList, handle->path);
 }
 
@@ -2872,9 +3011,15 @@ UNMARSHALLING_REGISTER(SaveLayer, DrawOpItem::SAVE_LAYER_OPITEM,
     SaveLayerOpItem::Unmarshalling, sizeof(SaveLayerOpItem::ConstructorHandle));
 
 SaveLayerOpItem::SaveLayerOpItem(const DrawCmdList& cmdList, SaveLayerOpItem::ConstructorHandle* handle)
-    : DrawOpItem(SAVE_LAYER_OPITEM), saveLayerFlags_(handle->saveLayerFlags), rect_(handle->rect),
-    hasBrush_(handle->hasBrush)
+    : DrawOpItem(SAVE_LAYER_OPITEM)
 {
+    if (!IsRawFieldInRange(handle->hasBrush, 1)) {
+        LOGD("SaveLayerOpItem::SaveLayerOpItem invalid hasBrush, use default false");
+        return;
+    }
+    hasBrush_ = handle->hasBrush;
+    saveLayerFlags_ = handle->saveLayerFlags;
+    rect_ = handle->rect;
     if (hasBrush_) {
         BrushHandleToBrush(handle->brushHandle, cmdList, brush_);
     }

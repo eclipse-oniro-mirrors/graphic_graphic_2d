@@ -185,6 +185,7 @@ ohos_shared_library("librender_service") {
     "core/feature/tunnel_layer/rs_tunnel_layer_helper.cpp",
     "core/feature/tunnel_layer/rs_tunnel_layer_manager.cpp",
     "core/feature/tunnel_layer/rs_tunnel_route_arbiter.cpp",
+    "core/feature/uec_info_collection/rs_uec_info_collection.cpp",
     "core/feature/vrate/rs_vsync_rate_reduce_manager.cpp",
     "core/feature/watermark/rs_surface_watermark.cpp",
     "core/feature/window_keyframe/rs_window_keyframe_node_drawable.cpp",

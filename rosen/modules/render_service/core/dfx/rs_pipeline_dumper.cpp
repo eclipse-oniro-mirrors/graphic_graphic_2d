@@ -456,7 +456,7 @@ void RSPipelineDumper::RegisterGpuFuncs(std::shared_ptr<RSPipelineDumpManager> r
         { RSDumpID::VK_TEXTURE_LIMIT, vktextureLimitFunc },
 #endif
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
-        { RSDumpID::RELEASE_GPU_MEM, releaseGpuMemFunc }
+        { RSDumpID::RELEASE_GPU_MEM, releaseGpuMemFunc },
 #endif
     };
 
@@ -738,7 +738,7 @@ bool RSPipelineDumper::ParseGpuMemoryType(const std::string& arg, GpuMemoryType&
     return true;
 }
 
-void RSPipelineDumper::DumpReleaseGpuMem(std::unordered_set<std::u16string> &argSets, std::string &dumpString) const
+void RSPipelineDumper::DumpReleaseGpuMem(std::unordered_set<std::u16string>& argSets, std::string& dumpString) const
 {
     argSets.erase(u"releaseGpuMem");
     if (argSets.size() < 2) {
@@ -754,7 +754,7 @@ void RSPipelineDumper::DumpReleaseGpuMem(std::unordered_set<std::u16string> &arg
     for (const auto& arg : argSets) {
         std::string argStr = U16ToString(arg);
         GpuMemoryType parsedType = GpuMemoryType::MAX;
-        if (!HasType && ParseGpuMemoryType(argStr, parsedType)) {
+        if (!hasType && ParseGpuMemoryType(argStr, parsedType)) {
             type = parsedType;
             hasType = true;
             continue;

@@ -227,9 +227,9 @@ HWTEST_F(RSHpaeOfflineUniRSVisitorTest, PrevalidateHwcNode002, TestSize.Level1)
 
     RSUniHwcPrevalidateUtil::GetInstance().preValidateFunc_ =
         static_cast<OHOS::Rosen::PreValidateFunc>([](
-            uint32_t id, const std::vector<RequestLayerInfo> &infos, std::map<uint64_t, RequestCompositionType> &strategy)
+            uint32_t id, const std::vector<RequestLayerInfo> &infos, std::map<uint64_t, LayerStrategyWithOpr> &strategy)
             {
-                strategy[0] = RequestCompositionType::DEVICE;
+                strategy[0].compositionType = RequestCompositionType::DEVICE;
                 return 0;
             }
         );
@@ -273,9 +273,9 @@ HWTEST_F(RSHpaeOfflineUniRSVisitorTest, PrevalidateHwcNode003, TestSize.Level1)
 
     RSUniHwcPrevalidateUtil::GetInstance().preValidateFunc_ =
         static_cast<OHOS::Rosen::PreValidateFunc>([](
-            uint32_t id, const std::vector<RequestLayerInfo> &infos, std::map<uint64_t, RequestCompositionType> &strategy)
+            uint32_t id, const std::vector<RequestLayerInfo> &infos, std::map<uint64_t, LayerStrategyWithOpr> &strategy)
             {
-                strategy[infos[0].id] = RequestCompositionType::OFFLINE_DEVICE;
+                strategy[infos[0].id].compositionType = RequestCompositionType::OFFLINE_DEVICE;
                 return 0;
             }
         );
@@ -328,9 +328,9 @@ HWTEST_F(RSHpaeOfflineUniRSVisitorTest, PrevalidateHwcNode004, TestSize.Level1)
 
     RSUniHwcPrevalidateUtil::GetInstance().preValidateFunc_ =
         static_cast<OHOS::Rosen::PreValidateFunc>([](
-            uint32_t id, const std::vector<RequestLayerInfo> &infos, std::map<uint64_t, RequestCompositionType> &strategy)
+            uint32_t id, const std::vector<RequestLayerInfo> &infos, std::map<uint64_t, LayerStrategyWithOpr> &strategy)
             {
-                strategy[infos[0].id] = RequestCompositionType::OFFLINE_DEVICE;
+                strategy[infos[0].id].compositionType = RequestCompositionType::OFFLINE_DEVICE;
                 return 0;
             }
         );
@@ -404,9 +404,10 @@ HWTEST_F(RSHpaeOfflineUniRSVisitorTest, UpdateHwcNodeEnableByPrevalidate003, Tes
 
     RSUniHwcPrevalidateUtil::GetInstance().preValidateFunc_ =
         static_cast<OHOS::Rosen::PreValidateFunc>([](
-            uint32_t id, const std::vector<RequestLayerInfo> &infos, std::map<uint64_t, RequestCompositionType> &strategy)
+            uint32_t id, const std::vector<RequestLayerInfo> &infos, std::map<uint64_t, LayerStrategyWithOpr> &strategy)
             {
-                strategy[infos[0].id] = RequestCompositionType::OFFLINE_VCLD_OFF;
+                strategy[infos[0].id].compositionType = RequestCompositionType::OFFLINE_DEVICE;
+                strategy[infos[0].id].operatorMask = ~0ULL & ~OPERATOR_BIT_VCLD;
                 return 0;
             }
         );
@@ -424,5 +425,179 @@ HWTEST_F(RSHpaeOfflineUniRSVisitorTest, UpdateHwcNodeEnableByPrevalidate003, Tes
     ASSERT_TRUE(surfaceNode1->GetVcldInfo().enable);
     nodeMap.renderNodeMap_.clear();
     RSTestUtil::UnregisterConsumerListener();
+}
+
+namespace {
+struct HwcPrevalidateScene {
+    std::shared_ptr<RSUniRenderVisitor> visitor;
+    std::shared_ptr<RSSurfaceRenderNode> parentNode;
+    std::shared_ptr<RSSurfaceRenderNode> childNode;
+};
+
+HwcPrevalidateScene SetupHwcPrevalidateScene(const ScreenInfo& screenInfo)
+{
+    HwcPrevalidateScene scene;
+    auto rsContext = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(1, 0, rsContext);
+    scene.visitor = std::make_shared<RSUniRenderVisitor>();
+    screenNode->screenInfo_ = screenInfo;
+    scene.parentNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    scene.parentNode->nodeType_ = RSSurfaceNodeType::APP_WINDOW_NODE;
+    scene.childNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    scene.childNode->isOnTheTree_ = true;
+    auto bufferHandle = scene.childNode->surfaceHandler_->buffer_.buffer->GetBufferHandle();
+    scene.childNode->SetSrcRect({0, 0, 500, 500});
+    scene.childNode->SetDstRect({0, 0, 500, 500});
+    bufferHandle->format = GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBA_8888;
+    scene.parentNode->AddChildHardwareEnabledNode(scene.childNode);
+    auto& nodeMap = RSMainThread::Instance()->GetContext().GetMutableNodeMap();
+    nodeMap.renderNodeMap_.clear();
+    nodeMap.RegisterRenderNode(scene.childNode);
+    screenNode->GetAllMainAndLeashSurfaces().push_back(scene.parentNode);
+    // childNode (isOnTheTree_ = true) must be collectable or the collected set stays empty.
+    screenNode->GetAllMainAndLeashSurfaces().push_back(scene.childNode);
+    RSUniHwcPrevalidateUtil::GetInstance().loadSuccess_ = true;
+    scene.visitor->curScreenNode_ = screenNode;
+    return scene;
+}
+
+// Answers every prevalidate request with (type, mask); the lambda must stay capture-less.
+RequestCompositionType g_strategyType = RequestCompositionType::INVALID;
+uint64_t g_strategyMask = ~0ULL;
+bool g_withUnknownId = false;
+void SetHwcPrevalidateStrategy(RequestCompositionType type, uint64_t mask, bool withUnknownId = false)
+{
+    g_strategyType = type;
+    g_strategyMask = mask;
+    g_withUnknownId = withUnknownId;
+    RSUniHwcPrevalidateUtil::GetInstance().preValidateFunc_ =
+        static_cast<OHOS::Rosen::PreValidateFunc>([](
+            uint32_t id, const std::vector<RequestLayerInfo> &infos,
+            std::map<uint64_t, LayerStrategyWithOpr> &strategy) {
+            if (g_withUnknownId) {
+                strategy[0] = { g_strategyType, g_strategyMask };
+            }
+            strategy[infos[0].id] = { g_strategyType, g_strategyMask };
+            return 0;
+        });
+}
+
+void ClearHwcPrevalidateScene()
+{
+    RSUniHwcPrevalidateUtil::GetInstance().preValidateFunc_ = nullptr;
+    RSMainThread::Instance()->GetContext().GetMutableNodeMap().renderNodeMap_.clear();
+    RSTestUtil::UnregisterConsumerListener();
+}
+} // namespace
+
+/**
+ * @tc.name: UpdateHwcNodeEnableByPrevalidate004
+ * @tc.desc: DEVICE strategy dispatch skips unknown ids and clears operator states by mask
+ * @tc.type: FUNC
+ * @tc.require: issueIAZAWR
+ */
+HWTEST_F(RSHpaeOfflineUniRSVisitorTest, UpdateHwcNodeEnableByPrevalidate004, TestSize.Level1)
+{
+    auto scene = SetupHwcPrevalidateScene(screenInfo_);
+
+    // s1 (A1/A2/A3 negative): unknown id 0 skipped, registered node keeps hwc enabled, mask all-on keeps states.
+    SetHwcPrevalidateStrategy(RequestCompositionType::DEVICE, ~0ULL, true);
+    scene.childNode->SetArsrTag(true);
+    scene.childNode->vcldInfo_.enable = true;
+    scene.visitor->PrevalidateHwcNode();
+    ASSERT_FALSE(scene.childNode->isHardwareForcedDisabled_);
+    ASSERT_TRUE(scene.childNode->GetArsrTag());
+    ASSERT_TRUE(scene.childNode->GetVcldInfo().enable);
+
+    // s2 (A3a): DEVICE with the ARSR bit cleared, SetArsrTag(false) only.
+    SetHwcPrevalidateStrategy(RequestCompositionType::DEVICE, ~0ULL & ~OPERATOR_BIT_ARSR);
+    scene.childNode->SetArsrTag(true);
+    scene.childNode->vcldInfo_.enable = true;
+    scene.visitor->PrevalidateHwcNode();
+    ASSERT_FALSE(scene.childNode->GetArsrTag());
+    ASSERT_TRUE(scene.childNode->GetVcldInfo().enable);
+
+    // s3 (A3b): DEVICE with the VCLD bit cleared, ResetVcldInfo only.
+    SetHwcPrevalidateStrategy(RequestCompositionType::DEVICE, ~0ULL & ~OPERATOR_BIT_VCLD);
+    scene.childNode->SetArsrTag(true);
+    scene.childNode->vcldInfo_.enable = true;
+    scene.visitor->PrevalidateHwcNode();
+    ASSERT_TRUE(scene.childNode->GetArsrTag());
+    ASSERT_FALSE(scene.childNode->GetVcldInfo().enable);
+
+    // s4 (A3a + A3b): mask 0 clears both.
+    SetHwcPrevalidateStrategy(RequestCompositionType::DEVICE, 0ULL);
+    scene.childNode->SetArsrTag(true);
+    scene.childNode->vcldInfo_.enable = true;
+    scene.visitor->PrevalidateHwcNode();
+    ASSERT_FALSE(scene.childNode->GetArsrTag());
+    ASSERT_FALSE(scene.childNode->GetVcldInfo().enable);
+
+    ClearHwcPrevalidateScene();
+}
+
+/**
+ * @tc.name: UpdateHwcNodeEnableByPrevalidate005
+ * @tc.desc: OFFLINE_DEVICE enables offline rendering; CLIENT disables hwc unless exempted
+ * @tc.type: FUNC
+ * @tc.require: issueIAZAWR
+ */
+HWTEST_F(RSHpaeOfflineUniRSVisitorTest, UpdateHwcNodeEnableByPrevalidate005, TestSize.Level1)
+{
+    auto scene = SetupHwcPrevalidateScene(screenInfo_);
+
+    hpaeDevice_->loadSuccess_ = true;
+    hpaeDevice_->getConfigFunc_ =
+        static_cast<OHOS::Rosen::GetOfflineConfigFunc>([](NodeId, OfflineProcessOutputInfo &outputInfo) {
+            outputInfo.bufferConfig.width = 128;
+            outputInfo.bufferConfig.height = 128;
+            return 0;
+        });
+
+    // White-box preset: first IsRSOfflineDeviceReady only posts an async task, so preset
+    // preAllocBufferSucc up front; clear the context pool to dodge the size cap.
+    hpaeDevice_->hpaeOfflineContextPool_.clear();
+    auto offlineContext = hpaeDevice_->GetOrCreateOfflineContext(scene.childNode);
+    ASSERT_NE(offlineContext, nullptr);
+    offlineContext->preAllocBufferSucc = true;
+
+    // s1 (A4/A4b/A4c/A4d): offline ready, mask 0 enables offline and clears both operator states.
+    SetHwcPrevalidateStrategy(RequestCompositionType::OFFLINE_DEVICE, 0ULL);
+    scene.childNode->SetArsrTag(true);
+    scene.childNode->vcldInfo_.enable = true;
+    scene.visitor->PrevalidateHwcNode();
+    ASSERT_TRUE(scene.childNode->GetDeviceOfflineEnable());
+    ASSERT_FALSE(scene.childNode->GetArsrTag());
+    ASSERT_FALSE(scene.childNode->GetVcldInfo().enable);
+
+    // s2 (A4 negative): mask all on keeps VCLD. OFFLINE path pre-clears the ArsrTag.
+    SetHwcPrevalidateStrategy(RequestCompositionType::OFFLINE_DEVICE, ~0ULL);
+    scene.childNode->SetArsrTag(true);
+    scene.childNode->vcldInfo_.enable = true;
+    scene.visitor->PrevalidateHwcNode();
+    ASSERT_TRUE(scene.childNode->GetDeviceOfflineEnable());
+    ASSERT_FALSE(scene.childNode->GetArsrTag());
+    ASSERT_TRUE(scene.childNode->GetVcldInfo().enable);
+
+    // s3 (A5a): CLIENT strategy keeps fixed rotation nodes enabled.
+    SetHwcPrevalidateStrategy(RequestCompositionType::CLIENT, ~0ULL);
+    scene.childNode->isInFixedRotation_ = true;
+    scene.visitor->PrevalidateHwcNode();
+    ASSERT_FALSE(scene.childNode->isHardwareForcedDisabled_);
+    scene.childNode->isInFixedRotation_ = false;
+
+    // s4 (A5b): CLIENT strategy keeps protected layers enabled.
+    scene.childNode->GetMultableSpecialLayerMgr().Set(SpecialLayerType::PROTECTED, true);
+    scene.visitor->PrevalidateHwcNode();
+    ASSERT_FALSE(scene.childNode->isHardwareForcedDisabled_);
+    scene.childNode->GetMultableSpecialLayerMgr().Set(SpecialLayerType::PROTECTED, false);
+
+    // s5 (A6): a plain node is disabled and the global zorder is pushed to the bottom.
+    scene.visitor->PrevalidateHwcNode();
+    ASSERT_TRUE(scene.childNode->isHardwareForcedDisabled_);
+    ASSERT_EQ(scene.childNode->surfaceHandler_->GetGlobalZOrder(), -1.f);
+
+    hpaeDevice_->loadSuccess_ = false;
+    ClearHwcPrevalidateScene();
 }
 }

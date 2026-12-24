@@ -74,6 +74,8 @@ namespace {
     constexpr const int32_t CYCLE_DURATION_MS = STAGE_DURATION_MS * NUM_STAGES;
     constexpr const int32_t CHANGE_FREQ = 4;
     constexpr const int32_t BASE_REFRESH_RATE = 60;
+    constexpr const int32_t ROTATION_DEGREE_90 = 90;
+    constexpr const int32_t ROTATION_DEGREE_270 = 270;
     constexpr const float SHARP_CURVE_CTLX1 = 0.33f;
     constexpr const float SHARP_CURVE_CTLY1 = 0.0f;
     constexpr const float SHARP_CURVE_CTLX2 = 0.67f;
@@ -129,6 +131,8 @@ void BootCompileProgress::Init(const std::string& configPath, const BootAnimatio
     interface.GetRogScreenResolution(config.screenId, width, height);
     rogWidth_ = static_cast<int32_t>(width);
     rogHeight_ = static_cast<int32_t>(height);
+    isRogMode_ = (rogWidth_ > 0 && rogHeight_ > 0 &&
+        std::max(rogWidth_, rogHeight_) != std::max(windowWidth_, windowHeight_));
 
     fontSize_ = isWearable_ ? FONT_SIZE_WEARABLE :
         TranslateVp2Pixel(std::min(windowWidth_, windowHeight_), isOther_ ? FONT_SIZE_OTHER : FONT_SIZE_PHONE);
@@ -397,8 +401,53 @@ void BootCompileProgress::UpdateCompileProgress()
     LOGD("update progress: %{public}d", progress_);
 }
 
-void BootCompileProgress::SetFrameForRog()
+void BootCompileProgress::SetFrameForRogRotation(BootAnimationProgressConfig& config)
 {
+    float rogPercent = static_cast<float>(rogWidth_) / windowWidth_;
+    rsCanvasNode_->SetBounds(0, 0, rogWidth_, rogHeight_);
+    float frameHeight = (config.progressFrameHeight != -1) ?
+        (config.progressFrameHeight * rogPercent) : (rogWidth_ * HEIGHT_PERCENT);
+    fontSize_ = (config.progressFontSize != -1) ? (config.progressFontSize * rogPercent)
+        : TranslateVp2Pixel(rogHeight_, isOther_ ? FONT_SIZE_OTHER : FONT_SIZE_PHONE);
+    currentRadius_ = (config.progressRadiusSize != -1) ? (config.progressRadiusSize * rogPercent)
+        : TranslateVp2Pixel(rogHeight_, isOther_ ? RADIUS * DOUBLE_TIMES : RADIUS);
+ 
+    float imageWidth = rogWidth_ * POWERED_BY_WIDTH_OTHER;
+    float imageHeight = imageWidth / POWERED_BY_ASPECT_RATIO;
+    float imageTopFromBottom = static_cast<float>(rogWidth_) * POWERED_BY_BOTTOM_RATIO + imageHeight;
+    float dotImageGap = static_cast<float>(windowHeight_) * DOT_IMAGE_GAP_RATIO;
+    float frameBottomFromBottom = imageTopFromBottom + dotImageGap;
+    const float frameCenterX = (config.progressDegree == ROTATION_DEGREE_270) ?
+        (rogWidth_ - frameBottomFromBottom - frameHeight) : (frameBottomFromBottom + frameHeight);
+    const float frameCenterY = rogHeight_ / NUMBER_TWO;
+    const float posX = frameCenterX - rogHeight_ / NUMBER_TWO;
+    const float posY = (rogHeight_ - frameHeight) / NUMBER_TWO;
+ 
+    rsCanvasNode_->SetFrame(posX, posY, rogHeight_, frameHeight);
+    frameWidth_ = rogHeight_;
+    frameHeight_ = frameHeight;
+    const float pivotX = frameCenterX / rogWidth_;
+    const float pivotY = frameCenterY / rogHeight_;
+    rsCanvasNode_->SetPivot(pivotX, pivotY);
+    rsCanvasNode_->SetRotation(config.progressDegree);
+    LOGI("SetFrameForRogRotation Rect:[%{public}f, %{public}f, %{public}d, %{public}f], "
+            "center:[%{public}f, %{public}f], pivot:[%{public}f, %{public}f], "
+            "pivotPx:[%{public}f, %{public}f], fontSize:%{public}d, radius:%{public}f, degree:%{public}d",
+        posX, posY, frameWidth_, frameHeight_, frameCenterX, frameCenterY, pivotX, pivotY, pivotX * windowWidth_,
+        pivotY * windowHeight_, fontSize_, currentRadius_, config.progressDegree);
+}
+
+void BootCompileProgress::SetFrameForRog(int32_t screenId)
+{
+    auto it = progressConfigsMap_.find(screenId);
+    if (it != progressConfigsMap_.end()) {
+        if (it->second.progressDegree == ROTATION_DEGREE_270
+            || it->second.progressDegree == ROTATION_DEGREE_90) {
+            SetFrameForRogRotation(it->second);
+            return;
+        }
+    }
+
     float posX = static_cast<float>(rogWidth_ - windowWidth_) / NUMBER_TWO;
     float posY = static_cast<float>(rogHeight_ - rogHeight_ * OFFSET_Y_PERCENT);
     int32_t rogMin = std::min(rogWidth_, rogHeight_);
@@ -503,20 +552,17 @@ void BootCompileProgress::SetSpecialProgressFrame(int32_t screenId)
 
 void BootCompileProgress::SetFrame()
 {
-    int32_t maxLength = std::max(windowWidth_, windowHeight_);
     int32_t tempScreenId = screenStatus_ == -1 ? static_cast<int32_t>(screenId_) : screenStatus_;
-    if (!progressConfigsMap_.empty() && progressConfigsMap_.find(tempScreenId) != progressConfigsMap_.end()) {
+    if (isRogMode_) {
+        SetFrameForRog(tempScreenId);
+    } else if (!progressConfigsMap_.empty() && progressConfigsMap_.find(tempScreenId) != progressConfigsMap_.end()) {
         SetSpecialProgressFrame(tempScreenId);
     } else if (isWearable_) {
         rsCanvasNode_->SetFrame(0, windowHeight_ - OFFSET_Y_WEARABLE - HEIGHT_WEARABLE, windowWidth_, HEIGHT_WEARABLE);
         frameWidth_ = windowWidth_;
         frameHeight_ = HEIGHT_WEARABLE;
     } else {
-        int32_t rogMaxLen = std::max(rogWidth_, rogHeight_);
-        bool isRogMode = rogWidth_ > 0 && rogHeight_ > 0 && rogMaxLen != maxLength;
-        if (isRogMode) {
-            SetFrameForRog();
-        } else if (isOther_) {
+        if (isOther_) {
             float textDotGap = static_cast<float>(windowHeight_) * MIN_TEXT_DOT_GAP_RATIO;
             float contentMinHeight = static_cast<float>(TEXT_BLOB_OFFSET) + static_cast<float>(fontSize_) +
                                      textDotGap + currentRadius_ * DOUBLE_TIMES +

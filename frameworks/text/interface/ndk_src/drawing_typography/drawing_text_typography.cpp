@@ -184,6 +184,7 @@ void OH_Drawing_SetTypographyTextAlign(OH_Drawing_TypographyStyle* style, int al
 void OH_Drawing_SetTypographyTextMaxLines(OH_Drawing_TypographyStyle* style, int lineNumber)
 {
     if (!style) {
+        TEXT_LOGE("Style is nullptr");
         return;
     }
     lineNumber = lineNumber < 0 ? 0 : lineNumber;
@@ -278,6 +279,7 @@ void OH_Drawing_SetTextStyleFontWeight(OH_Drawing_TextStyle* style, int fontWeig
 void OH_Drawing_SetTextStyleBaseLine(OH_Drawing_TextStyle* style, int baseline)
 {
     if (!style) {
+        TEXT_LOGE("Style is nullptr");
         return;
     }
     TextBaseline rosenBaseLine;
@@ -300,6 +302,7 @@ void OH_Drawing_SetTextStyleBaseLine(OH_Drawing_TextStyle* style, int baseline)
 void OH_Drawing_SetTextStyleDecoration(OH_Drawing_TextStyle* style, int decoration)
 {
     if (!style) {
+        TEXT_LOGE("Style is nullptr");
         return;
     }
     TextDecoration rosenDecoration;
@@ -362,6 +365,7 @@ void OH_Drawing_RemoveTextStyleDecoration(OH_Drawing_TextStyle* style, int decor
 void OH_Drawing_SetTextStyleDecorationColor(OH_Drawing_TextStyle* style, uint32_t color)
 {
     if (!style) {
+        TEXT_LOGE("Style is nullptr");
         return;
     }
     ConvertToOriginalText<TextStyle>(style)->decorationColor.SetColorQuad(color);
@@ -423,6 +427,7 @@ void OH_Drawing_SetTextStyleFontStyle(OH_Drawing_TextStyle* style, int fontStyle
 void OH_Drawing_SetTextStyleLocale(OH_Drawing_TextStyle* style, const char* locale)
 {
     if (!style || !locale) {
+        TEXT_LOGE("Style or locale is nullptr");
         return;
     }
     ConvertToOriginalText<TextStyle>(style)->locale = locale;
@@ -693,10 +698,12 @@ void OH_Drawing_TypographyPaintOnPath(
     OH_Drawing_Typography* typography, OH_Drawing_Canvas* canvas, OH_Drawing_Path* path, double hOffset, double vOffset)
 {
     if (!typography || !canvas) {
+        TEXT_LOGE("Typography or canvas is nullptr");
         return;
     }
     auto drawingCanvas = reinterpret_cast<OHOS::Rosen::Drawing::Canvas*>(canvas);
     if (!path) {
+        TEXT_LOGE("Path is nullptr");
         return;
     }
     auto drawingpath = reinterpret_cast<OHOS::Rosen::Drawing::Path*>(path);
@@ -773,6 +780,7 @@ double OH_Drawing_TypographyGetIdeographicBaseline(OH_Drawing_Typography* typogr
 void OH_Drawing_TypographyHandlerAddPlaceholder(OH_Drawing_TypographyCreate* handler, OH_Drawing_PlaceholderSpan* span)
 {
     if (!handler || !span) {
+        TEXT_LOGE("Handler or span is nullptr");
         return;
     }
     auto originalPlaceholderSpan = ConvertToOriginalText<PlaceholderSpan>(span);
@@ -782,6 +790,7 @@ void OH_Drawing_TypographyHandlerAddPlaceholder(OH_Drawing_TypographyCreate* han
 bool OH_Drawing_TypographyDidExceedMaxLines(OH_Drawing_Typography* typography)
 {
     if (!typography) {
+        TEXT_LOGE("Typography is nullptr");
         return false;
     }
     return GetTypography(typography)->DidExceedMaxLines();
@@ -791,10 +800,12 @@ OH_Drawing_TextBox* OH_Drawing_TypographyGetRectsForRange(OH_Drawing_Typography*
     OH_Drawing_RectHeightStyle heightStyle, OH_Drawing_RectWidthStyle widthStyle)
 {
     if (!typography) {
+        TEXT_LOGE("Typography is nullptr");
         return nullptr;
     }
     std::vector<TextRect>* originalVector = new (std::nothrow) std::vector<TextRect>;
     if (originalVector == nullptr) {
+        TEXT_LOGE("OriginalVector is nullptr");
         return nullptr;
     }
     auto originalRectHeightStyle = ConvertToOriginalText<TextRectHeightStyle>(&heightStyle);
@@ -807,10 +818,12 @@ OH_Drawing_TextBox* OH_Drawing_TypographyGetRectsForRange(OH_Drawing_Typography*
 OH_Drawing_TextBox* OH_Drawing_TypographyGetRectsForPlaceholders(OH_Drawing_Typography* typography)
 {
     if (!typography) {
+        TEXT_LOGE("Typography is nullptr");
         return nullptr;
     }
     std::vector<TextRect>* originalVector = new (std::nothrow) std::vector<TextRect>;
     if (originalVector == nullptr) {
+        TEXT_LOGE("OriginalVector is nullptr");
         return nullptr;
     }
     *originalVector = GetTypography(typography)->GetTextRectsOfPlaceholders();
@@ -896,6 +909,7 @@ int OH_Drawing_GetTextDirectionFromTextBox(OH_Drawing_TextBox* textbox, int inde
 size_t OH_Drawing_GetSizeOfTextBox(OH_Drawing_TextBox* textbox)
 {
     if (!textbox) {
+        TEXT_LOGE("TextBox is nullptr");
         return 0;
     }
     std::vector<TextRect>* textboxVector = ConvertToOriginalText<std::vector<TextRect>>(textbox);
@@ -992,6 +1006,7 @@ size_t OH_Drawing_GetEndFromRange(OH_Drawing_Range* range)
 size_t OH_Drawing_TypographyGetLineCount(OH_Drawing_Typography* typography)
 {
     if (!typography) {
+        TEXT_LOGE("Typography is nullptr");
         return 0;
     }
     return GetTypography(typography)->GetLineCount();
@@ -1000,6 +1015,7 @@ size_t OH_Drawing_TypographyGetLineCount(OH_Drawing_Typography* typography)
 void OH_Drawing_SetTextStyleDecorationStyle(OH_Drawing_TextStyle* style, int decorationStyle)
 {
     if (!style) {
+        TEXT_LOGE("Style is nullptr");
         return;
     }
     TextDecorationStyle rosenDecorationStyle;
@@ -1042,6 +1058,7 @@ void OH_Drawing_SetTextStyleDecorationThicknessScale(OH_Drawing_TextStyle* style
 void OH_Drawing_SetTextStyleLetterSpacing(OH_Drawing_TextStyle* style, double letterSpacing)
 {
     if (!style) {
+        TEXT_LOGE("Style is nullptr");
         return;
     }
     ConvertToOriginalText<TextStyle>(style)->letterSpacing = letterSpacing;
@@ -1050,6 +1067,7 @@ void OH_Drawing_SetTextStyleLetterSpacing(OH_Drawing_TextStyle* style, double le
 void OH_Drawing_SetTextStyleWordSpacing(OH_Drawing_TextStyle* style, double wordSpacing)
 {
     if (!style) {
+        TEXT_LOGE("Style is nullptr");
         return;
     }
     ConvertToOriginalText<TextStyle>(style)->wordSpacing = wordSpacing;
@@ -1058,6 +1076,7 @@ void OH_Drawing_SetTextStyleWordSpacing(OH_Drawing_TextStyle* style, double word
 void OH_Drawing_SetTextStyleHalfLeading(OH_Drawing_TextStyle* style, bool halfLeading)
 {
     if (!style) {
+        TEXT_LOGE("Style is nullptr");
         return;
     }
     ConvertToOriginalText<TextStyle>(style)->halfLeading = halfLeading;
@@ -1151,6 +1170,7 @@ void OH_Drawing_SetTypographyTextBreakStrategy(OH_Drawing_TypographyStyle* style
 void OH_Drawing_SetTypographyTextWordBreakType(OH_Drawing_TypographyStyle* style, int wordBreakType)
 {
     if (!style) {
+        TEXT_LOGE("Style is nullptr");
         return;
     }
     WordBreakType rosenWordBreakType;
@@ -1181,6 +1201,7 @@ void OH_Drawing_SetTypographyTextWordBreakType(OH_Drawing_TypographyStyle* style
 void OH_Drawing_SetTypographyTextEllipsisModal(OH_Drawing_TypographyStyle* style, int ellipsisModal)
 {
     if (!style) {
+        TEXT_LOGE("Style is nullptr");
         return;
     }
     EllipsisModal rosenEllipsisModal;
@@ -1294,6 +1315,7 @@ bool OH_Drawing_TypographyGetLineInfo(OH_Drawing_Typography* typography, int lin
 void OH_Drawing_SetTextStyleForegroundBrush(OH_Drawing_TextStyle* style, OH_Drawing_Brush* foregroundBrush)
 {
     if (style == nullptr || foregroundBrush == nullptr) {
+        TEXT_LOGE("Style or foregroundBrush is nullptr");
         return;
     }
     ConvertToOriginalText<TextStyle>(style)->foregroundBrush = *reinterpret_cast<Drawing::Brush*>(foregroundBrush);
@@ -1341,6 +1363,7 @@ void OH_Drawing_TextStyleGetForegroundPen(OH_Drawing_TextStyle* style, OH_Drawin
 void OH_Drawing_SetTextStyleBackgroundBrush(OH_Drawing_TextStyle* style, OH_Drawing_Brush* backgroundBrush)
 {
     if (style == nullptr || backgroundBrush == nullptr) {
+        TEXT_LOGE("Style or backgroundBrush is nullptr");
         return;
     }
     ConvertToOriginalText<TextStyle>(style)->backgroundBrush = *reinterpret_cast<Drawing::Brush*>(backgroundBrush);
@@ -1543,14 +1566,17 @@ OH_Drawing_FontDescriptor* OH_Drawing_FontParserGetFontByName(OH_Drawing_FontPar
 OH_Drawing_LineMetrics* OH_Drawing_TypographyGetLineMetrics(OH_Drawing_Typography* typography)
 {
     if (typography == nullptr) {
+        TEXT_LOGE("Typography is nullptr");
         return nullptr;
     }
     auto lineMetrics = GetTypography(typography)->GetLineMetrics();
     if (lineMetrics.size() == 0) {
+        TEXT_LOGE("LineMetrics is empty");
         return nullptr;
     }
     OH_Drawing_LineMetrics* lineMetricsArr = new (std::nothrow) OH_Drawing_LineMetrics[lineMetrics.size()];
     if (lineMetricsArr == nullptr) {
+        TEXT_LOGE("LineMetricsArr is nullptr");
         return nullptr;
     }
     for (size_t i = 0; i < lineMetrics.size(); ++i) {
@@ -1581,6 +1607,7 @@ bool OH_Drawing_TypographyGetLineMetricsAt(
     OH_Drawing_Typography* typography, int lineNumber, OH_Drawing_LineMetrics* lineMetric)
 {
     if (typography == nullptr || lineMetric == nullptr) {
+        TEXT_LOGE("Typography or lineMetric is nullptr");
         return false;
     }
     LineMetrics metric {};
@@ -1588,6 +1615,7 @@ bool OH_Drawing_TypographyGetLineMetricsAt(
         ConvertLineMetrics(metric, *lineMetric);
         return true;
     }
+    TEXT_LOGE("Get line metrics failed");
     return false;
 }
 
@@ -1606,6 +1634,7 @@ float OH_Drawing_TypographyGetIndentsWithIndex(OH_Drawing_Typography* typography
 void OH_Drawing_TypographySetIndents(OH_Drawing_Typography* typography, int indentsNumber, const float indents[])
 {
     if (typography == nullptr || indents == nullptr) {
+        TEXT_LOGE("Typography or indents is nullptr");
         return;
     }
     std::vector<float> rosenIndents;
@@ -1619,6 +1648,7 @@ void OH_Drawing_TypographySetIndents(OH_Drawing_Typography* typography, int inde
 void OH_Drawing_SetTypographyTextFontWeight(OH_Drawing_TypographyStyle* style, int weight)
 {
     if (style == nullptr) {
+        TEXT_LOGE("Style is nullptr");
         return;
     }
     FontWeight fontWeight;
@@ -1669,6 +1699,7 @@ void OH_Drawing_SetTypographyTextFontWeight(OH_Drawing_TypographyStyle* style, i
 void OH_Drawing_SetTypographyTextFontStyle(OH_Drawing_TypographyStyle* style, int fontStyle)
 {
     if (style == nullptr) {
+        TEXT_LOGE("Style is nullptr");
         return;
     }
     FontStyle rosenFontStyle;
@@ -1870,6 +1901,7 @@ bool OH_Drawing_TextStyleGetFontMetrics(
 {
     bool startGetMetrics = false;
     if (!typography || !style || !fontmetrics) {
+        TEXT_LOGE("Typography, style or fontMetrics is nullptr");
         return false;
     }
     auto textstyle = ConvertToOriginalText<const OHOS::Rosen::TextStyle>(style);
@@ -1883,6 +1915,7 @@ bool OH_Drawing_TextStyleGetFontMetrics(
 void OH_Drawing_SetTypographyTextStyle(OH_Drawing_TypographyStyle* handler, OH_Drawing_TextStyle* style)
 {
     if (!handler || !style) {
+        TEXT_LOGE("Handler or style is nullptr");
         return;
     }
     auto rosenTypographStyle = ConvertToOriginalText<OHOS::Rosen::TypographyStyle>(handler);
@@ -1948,6 +1981,7 @@ bool OH_Drawing_TypographyIsEllipsized(OH_Drawing_TypographyStyle* style)
 void OH_Drawing_SetTypographyTextEllipsis(OH_Drawing_TypographyStyle* style, const char* ellipsis)
 {
     if (!style || !ellipsis) {
+        TEXT_LOGE("Style or ellipsis is nullptr");
         return;
     }
     std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> converter;
@@ -1988,6 +2022,7 @@ void OH_Drawing_TypographyHandlerAddSymbol(OH_Drawing_TypographyCreate* handler,
 void OH_Drawing_TextStyleAddFontFeature(OH_Drawing_TextStyle* style, const char* tag, int value)
 {
     if (style == nullptr || tag == nullptr) {
+        TEXT_LOGE("Style or tag is nullptr");
         return;
     }
     TextStyle* convertStyle = ConvertToOriginalText<TextStyle>(style);
@@ -2339,6 +2374,7 @@ void OH_Drawing_TypographyUpdateFontSize(OH_Drawing_Typography* typography, size
 void OH_Drawing_TypographyUpdateFontColor(OH_Drawing_Typography* typography, uint32_t color)
 {
     if (typography == nullptr) {
+        TEXT_LOGE("Typography is nullptr");
         return;
     }
 
@@ -3668,6 +3704,7 @@ void OH_Drawing_TypographyDestroyTextBox(OH_Drawing_TextBox* textBox)
     std::vector<TextRect>* textRectArr = ConvertToOriginalText<std::vector<TextRect>>(textBox);
 
     if (!textRectArr) {
+        TEXT_LOGE("TextRectArr is nullptr");
         return;
     }
     delete textRectArr;

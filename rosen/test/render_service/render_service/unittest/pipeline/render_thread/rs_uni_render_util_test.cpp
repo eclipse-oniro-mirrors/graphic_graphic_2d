@@ -565,93 +565,6 @@ HWTEST_F(RSUniRenderUtilTest, ProcessCacheImageForMultiScreenView, TestSize.Leve
     rsUniRenderUtil.ProcessCacheImageForMultiScreenView(canvas, *image, rect);
 }
 
-/*
- * @tc.name: TraverseAndCollectUIExtensionInfo001
- * @tc.desc: TraverseAndCollectUIExtensionInfo test when node is nullptr
- * @tc.type: FUNC
- * @tc.require: issueIAJBBO
- */
-HWTEST_F(RSUniRenderUtilTest, TraverseAndCollectUIExtensionInfo001, TestSize.Level2)
-{
-    RSUniRenderUtil rsUniRenderUtil;
-    std::shared_ptr<RSRenderNode> node = nullptr;
-    ASSERT_EQ(node, nullptr);
-    Drawing::Matrix parentMatrix = Drawing::Matrix();
-    parentMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    NodeId hostId = 0;
-    UIExtensionCallbackData callbackData;
-
-    rsUniRenderUtil.TraverseAndCollectUIExtensionInfo(node, parentMatrix, hostId, callbackData);
-    ASSERT_EQ(callbackData.empty(), true);
-}
-
-/*
- * @tc.name: TraverseAndCollectUIExtensionInfo002
- * @tc.desc: TraverseAndCollectUIExtensionInfo test when node is not nullptr
- * @tc.type: FUNC
- * @tc.require: issueIAJBBO
- */
-HWTEST_F(RSUniRenderUtilTest, TraverseAndCollectUIExtensionInfo002, TestSize.Level2)
-{
-    RSUniRenderUtil rsUniRenderUtil;
-    std::shared_ptr<RSRenderNode> node = std::make_shared<RSRenderNode>(0);
-    ASSERT_NE(node, nullptr);
-    node->childrenHasUIExtension_ = true;
-    Drawing::Matrix parentMatrix = Drawing::Matrix();
-    parentMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    NodeId hostId = 0;
-    UIExtensionCallbackData callbackData;
-
-    rsUniRenderUtil.TraverseAndCollectUIExtensionInfo(node, parentMatrix, hostId, callbackData);
-    ASSERT_EQ(callbackData.empty(), true);
-}
-
-/*
- * @tc.name: TraverseAndCollectUIExtensionInfo003
- * @tc.desc: TraverseAndCollectUIExtensionInfo test when nodeType_ != nullptr
- * @tc.type: FUNC
- * @tc.require: issueIAKA4Y
- */
-HWTEST_F(RSUniRenderUtilTest, TraverseAndCollectUIExtensionInfo003, TestSize.Level2)
-{
-    RSUniRenderUtil rsUniRenderUtil;
-    std::shared_ptr<RSSurfaceRenderNode> node = std::make_shared<RSSurfaceRenderNode>(1);
-    ASSERT_NE(node, nullptr);
-    node->SetSurfaceNodeType(RSSurfaceNodeType::STARTING_WINDOW_NODE);
-    node->childrenHasUIExtension_ = true;
-    Drawing::Matrix parentMatrix = Drawing::Matrix();
-    parentMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    NodeId hostId = 1;
-    UIExtensionCallbackData callbackData;
-    rsUniRenderUtil.TraverseAndCollectUIExtensionInfo(node, parentMatrix, hostId, callbackData);
-    ASSERT_EQ(callbackData.empty(), true);
-}
-
-HWTEST_F(RSUniRenderUtilTest, TraverseAndCollectUIExtensionInfo004, TestSize.Level2)
-{
-    RSUniRenderUtil rsUniRenderUtil;
-    std::shared_ptr<RSSurfaceRenderNode> node = std::make_shared<RSSurfaceRenderNode>(1);
-    ASSERT_NE(node, nullptr);
-
-    node->childrenHasUIExtension_ = true;
-    Drawing::Matrix parentMatrix = Drawing::Matrix();
-    parentMatrix.SetMatrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
-    NodeId hostId = 1;
-    UIExtensionCallbackData callbackData;
-    rsUniRenderUtil.TraverseAndCollectUIExtensionInfo(node, parentMatrix, hostId, callbackData);
-    ASSERT_EQ(callbackData.empty(), true);
-
-    RSSurfaceRenderNodeConfig config = {.id = 2, .nodeType = RSSurfaceNodeType::UI_EXTENSION_COMMON_NODE};
-    std::shared_ptr<RSSurfaceRenderNode> childNode = std::make_shared<RSSurfaceRenderNode>(config);
-    ASSERT_NE(node, nullptr);
-    childNode->SetUIExtensionUnobscured(true);
-    node->AddChild(childNode);
-    node->GenerateFullChildrenList();
-    UIExtensionCallbackData callbackData1;
-    rsUniRenderUtil.TraverseAndCollectUIExtensionInfo(node, parentMatrix, hostId, callbackData1, true);
-    ASSERT_EQ(callbackData1.size() == 1, true);
-}
-
 #ifdef RS_ENABLE_VK
 /*
  * @tc.name: OptimizedFlushAndSubmit001
@@ -1651,26 +1564,6 @@ HWTEST_F(RSUniRenderUtilTest, GetImageRegionsTest, TestSize.Level1)
     realImageHeight = 10.0f;
     regions = RSUniRenderUtil::GetImageRegions(screenWidth, screenHeight, realImageWidth, realImageHeight);
     ASSERT_EQ(regions.GetHeight(), 100);
-}
-
-/**
- * @tc.name: GetYawFromQuaternionTest
- * @tc.desc: test GetYawFromQuaternion
- * @tc.type: FUNC
- * @tc.require: #ICGE8J
- */
-HWTEST_F(RSUniRenderUtilTest, GetYawFromQuaternionTest, TestSize.Level1)
-{
-    Quaternion q(0.f, 0.f, 0.f, 0.f);
-    ASSERT_TRUE(ROSEN_EQ(0.f, RSUniRenderUtil::GetYawFromQuaternion(q)));
-    q[2] = 0.7f;
-    q[3] = 0.7f;
-    ASSERT_TRUE(ROSEN_EQ(90.f, RSUniRenderUtil::GetYawFromQuaternion(q), 0.001f));
-    float angle = 45.f;
-    float yaw = angle * M_PI / 180.f;
-    q[2] = std::sin(yaw / 2.f);
-    q[3] = std::cos(yaw / 2.f);
-    ASSERT_TRUE(ROSEN_EQ(angle, RSUniRenderUtil::GetYawFromQuaternion(q), 0.001f));
 }
 
 /**

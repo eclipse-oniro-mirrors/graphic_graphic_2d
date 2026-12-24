@@ -2078,4 +2078,42 @@ HWTEST_F(RSUniHwcComputeUtilTest, UpdateLeftAndTopForDelegateModeCoverage001, Te
     EXPECT_FLOAT_EQ(srcRect.GetLeft(), 6.f);
     EXPECT_FLOAT_EQ(srcRect.GetTop(), 8.f);
 }
+
+/**
+ * @tc.name: GetYawFromQuaternionTest
+ * @tc.desc: test GetYawFromQuaternion
+ * @tc.type: FUNC
+ * @tc.require: #ICGE8J
+ */
+HWTEST_F(RSUniHwcComputeUtilTest, GetYawFromQuaternionTest, Function | SmallTest | Level1)
+{
+    Quaternion q(0.f, 0.f, 0.f, 0.f);
+    EXPECT_TRUE(ROSEN_EQ(0.f, RSUniHwcComputeUtil::GetYawFromQuaternion(q)));
+    q[2] = 0.7f;
+    q[3] = 0.7f;
+    EXPECT_TRUE(ROSEN_EQ(90.f, RSUniHwcComputeUtil::GetYawFromQuaternion(q), 0.001f));
+    float angle = 45.f;
+    float yaw = angle * M_PI / 180.f;
+    q[2] = std::sin(yaw / 2.f);
+    q[3] = std::cos(yaw / 2.f);
+    EXPECT_TRUE(ROSEN_EQ(angle, RSUniHwcComputeUtil::GetYawFromQuaternion(q), 0.001f));
+    // non-finite components must be rejected instead of poisoning absRotation
+    Quaternion invalidQ(std::numeric_limits<float>::quiet_NaN(), 0.f, 0.f, 0.f);
+    EXPECT_TRUE(ROSEN_EQ(0.f, RSUniHwcComputeUtil::GetYawFromQuaternion(invalidQ)));
+    // Inf in each component slot must hit the per-component finiteness check
+    Quaternion infX(std::numeric_limits<float>::infinity(), 0.f, 0.f, 1.f);
+    EXPECT_TRUE(ROSEN_EQ(0.f, RSUniHwcComputeUtil::GetYawFromQuaternion(infX)));
+    Quaternion infY(0.f, std::numeric_limits<float>::infinity(), 0.f, 1.f);
+    EXPECT_TRUE(ROSEN_EQ(0.f, RSUniHwcComputeUtil::GetYawFromQuaternion(infY)));
+    Quaternion infZ(0.f, 0.f, std::numeric_limits<float>::infinity(), 1.f);
+    EXPECT_TRUE(ROSEN_EQ(0.f, RSUniHwcComputeUtil::GetYawFromQuaternion(infZ)));
+    Quaternion infW(0.f, 0.f, 0.f, std::numeric_limits<float>::infinity());
+    EXPECT_TRUE(ROSEN_EQ(0.f, RSUniHwcComputeUtil::GetYawFromQuaternion(infW)));
+    // individually finite components whose squares overflow make norm inf,
+    // components normalize to 0 and the yaw stays 0
+    Quaternion overflowQ(1e30f, 0.f, 0.f, 0.f);
+    EXPECT_TRUE(ROSEN_EQ(0.f, RSUniHwcComputeUtil::GetYawFromQuaternion(overflowQ)));
+    Quaternion allLargeQ(1e30f, 1e30f, 1e30f, 1e30f);
+    EXPECT_TRUE(ROSEN_EQ(0.f, RSUniHwcComputeUtil::GetYawFromQuaternion(allLargeQ)));
+}
 } // namespace OHOS::Rosen

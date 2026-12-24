@@ -2669,13 +2669,12 @@ HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransactionTest002, TestSize.
 HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransactionTest003, TestSize.Level1)
 {
     // null transactionData short-circuits the ownership-check condition; RSUnmarshalThread
-    // does not drop null data, so the agent path returns ERR_OK.
+    // does not drop null data, so the void agent call returns normally.
     sptr<RSClientToRenderConnection> connection =
         new RSClientToRenderConnection(0, renderPipelineAgent_, token_->AsObject());
     ASSERT_NE(connection, nullptr);
     std::unique_ptr<RSTransactionData> emptyTransData = nullptr;
-    ErrCode ret = connection->CommitTransaction(emptyTransData);
-    EXPECT_EQ(ret, ERR_OK);
+    connection->CommitTransaction(emptyTransData);
 }
 
 #ifdef RS_ENABLE_UNI_RENDER
@@ -2842,7 +2841,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkTest002, TestS
 
     // non-system calling, callingPid == pid (condition false, proceed)
     // MockTokenTypeWithSkip(false, 1): first GetTokenTypeFlag (security check) returns TOKEN_NATIVE,
-    // subsequent calls (IsSystemCalling in ClearSurfaceWatermarkForNodes) return TOKEN_INVALID
+    // subsequent calls (IsSystemCalling in ClearSurfaceWatermark) return TOKEN_INVALID
     MockAccessTokenKit::MockTokenTypeWithSkip(false, 1);
     {
         MessageParcel data2;
@@ -2851,7 +2850,6 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkTest002, TestS
         pid_t pid = getpid();
         data2.WriteInt32(pid);
         data2.WriteString(name);
-        data2.WriteUInt64Vector(nodeList);
         int ret = connectionStub_->OnRemoteRequest(code, data2, reply2, option);
         EXPECT_EQ(ret, ERR_NONE);
     }
@@ -2864,7 +2862,6 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkTest002, TestS
         pid_t pid = getpid() + 1;
         data3.WriteInt32(pid);
         data3.WriteString(name);
-        data3.WriteUInt64Vector(nodeList);
         int ret = connectionStub_->OnRemoteRequest(code, data3, reply3, option);
         EXPECT_EQ(ret, ERR_NONE);
     }
@@ -3802,6 +3799,22 @@ HWTEST_F(RSClientToRenderConnectionStubTest, GetMemoryGraphics_NullPipeline, Tes
 }
 
 /**
+ * @tc.name: GetRenderServiceGLMemory_NullPipeline
+ * @tc.desc: Test GetRenderServiceGLMemory with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, GetRenderServiceGLMemory_NullPipeline, TestSize.Level1)
+{
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    uint64_t glMemory = 0;
+    ErrCode ret = renderPipelineAgent_->GetRenderServiceGLMemory(glMemory);
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
  * @tc.name: GetPidGpuMemoryInMB_NullPipeline
  * @tc.desc: Test GetPidGpuMemoryInMB with null rsRenderPipeline_
  * @tc.type: FUNC
@@ -4574,11 +4587,10 @@ HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest001, 
 
     // Test CommitTransaction
     std::unique_ptr<RSTransactionData> transactionData = nullptr;
-    ErrCode ret = agent->CommitTransaction(0, false, false, transactionData);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    agent->CommitTransaction(0, false, false, transactionData);
 
     // Test ExecuteSynchronousTask
-    ret = agent->ExecuteSynchronousTask(nullptr, nullptr);
+    ErrCode ret = agent->ExecuteSynchronousTask(nullptr, nullptr);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 
     // Test SetGlobalDarkColorMode
@@ -4626,8 +4638,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest002, 
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 
     // Test SetWindowContainer
-    ret = agent->SetWindowContainer(123, true);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    agent->SetWindowContainer(123, true);
 
     // Test SetHwcNodeBounds
     ret = agent->SetHwcNodeBounds(123, 0.0f, 0.0f, 0.0f, 0.0f);
@@ -4657,12 +4668,10 @@ HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest003, 
 
     // Test RegisterSurfaceBufferCallback
     sptr<RSISurfaceBufferCallback> surfaceCallback = new RSSurfaceBufferCallbackStubMock();
-    ret = agent->RegisterSurfaceBufferCallback(100, 12345, surfaceCallback);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    agent->RegisterSurfaceBufferCallback(100, 12345, surfaceCallback);
 
     // Test UnregisterSurfaceBufferCallback
-    ret = agent->UnregisterSurfaceBufferCallback(100, 12345);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    agent->UnregisterSurfaceBufferCallback(100, 12345);
 
     // Test RegisterTransactionDataCallback
     sptr<RSITransactionDataCallback> transactionCallback = nullptr;
@@ -4796,8 +4805,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest007, 
     sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
     RSSurfaceCaptureConfig captureConfig;
     RSSurfaceCaptureBlurParam blurParam;
-    ErrCode ret = agent->SetWindowFreezeImmediately(nodeId, true, callback, captureConfig, blurParam, true);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    agent->SetWindowFreezeImmediately(nodeId, true, callback, captureConfig, blurParam, true);
 }
 
 /**

@@ -326,7 +326,8 @@ public:
 
     void SurfaceOcclusionChangeCallback(VisibleData& dstCurVisVec);
     void SurfaceOcclusionCallback();
-    bool CheckSurfaceOcclusionNeedProcess(NodeId id);
+    bool CheckSurfaceOcclusionNeedProcess(NodeId id, std::shared_ptr<RSSurfaceRenderNode>& surfaceNode,
+        std::shared_ptr<RSSurfaceRenderNode>& appWindowNode);
     void SubscribeAppState();
     void HandleOnTrim(Memory::SystemMemoryLevel level);
     void SetCurtainScreenUsingStatus(bool isCurtainScreenOn);
@@ -389,6 +390,7 @@ public:
 
     bool IsSystemAnimatedScenesListEmpty() const
     {
+        std::lock_guard<std::mutex> lock(systemAnimatedScenesMutex_);
         return systemAnimatedScenesList_.empty();
     }
 
@@ -901,8 +903,9 @@ private:
         std::vector<float>, uint8_t>> surfaceOcclusionListeners_;
     // map<pid, registered listener count>, kept in sync with surfaceOcclusionListeners_
     std::unordered_map<pid_t, int> surfaceOcclusionListenerCount_;
-    std::unordered_map<NodeId, // map<node ID, <surface node, app window node>>
-        std::pair<std::shared_ptr<RSSurfaceRenderNode>, std::shared_ptr<RSSurfaceRenderNode>>> savedAppWindowNode_;
+    // map<node ID, <surface node, app window node>>, weak so the cache never keeps a node alive
+    std::unordered_map<NodeId, std::pair<std::weak_ptr<RSSurfaceRenderNode>, std::weak_ptr<RSSurfaceRenderNode>>>
+        savedAppWindowNode_;
 
     // used for watermark
     std::mutex watermarkMutex_;

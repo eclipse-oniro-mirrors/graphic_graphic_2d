@@ -1332,4 +1332,19 @@ HWTEST_F(RSInterfacesTest, SetVirtualScreenCursorMode001, TestSize.Level1)
     ASSERT_EQ(instance.SetVirtualScreenTypeBlackList(screenId, cursorList), SUCCESS_RET);
     ASSERT_EQ(instance.SetVirtualScreenTypeWhiteList(screenId, cursorList), SUCCESS_RET);
 }
+
+/**
+ * @tc.name: GetRenderServiceGLMemory001
+ * @tc.desc: test results of GetRenderServiceGLMemory
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSInterfacesTest, GetRenderServiceGLMemory001, TestSize.Level1)
+{
+    RSInterfaces& instance = RSInterfaces::GetInstance();
+    instance.renderServiceClient_ = std::make_unique<RSRenderServiceClient>();
+    int32_t renderPid = getpid();
+    uint64_t glMemory = instance.GetRenderServiceGLMemory(renderPid);
+    EXPECT_EQ(glMemory, 0u);
+}
 } // namespace OHOS::Rosen

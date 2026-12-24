@@ -116,6 +116,21 @@ constexpr int64_t REPORT_INTERVAL_MS_TEST = 10 * 60 * 1000; // 10 minutes
 constexpr pid_t TEST_PID_1 = 1001;
 constexpr pid_t TEST_PID_2 = 1002;
 
+class RSMainThreadSurfaceOcclusionCallbackMock : public RSISurfaceOcclusionChangeCallback {
+public:
+    void OnSurfaceOcclusionVisibleChanged(float) override
+    {
+        ++callbackCount_;
+    }
+
+    sptr<IRemoteObject> AsObject() override
+    {
+        return nullptr;
+    }
+
+    int32_t callbackCount_ = 0;
+};
+
 static int64_t GetSteadyTimeMs()
 {
     auto curTime = std::chrono::steady_clock::now().time_since_epoch();
@@ -3592,12 +3607,16 @@ HWTEST_F(RSMainThreadTest, SurfaceOcclusionCallback003, TestSize.Level1)
     mainThread->context_->GetMutableNodeMap().RegisterRenderNode(node1);
     mainThread->context_->GetMutableNodeMap().RegisterRenderNode(node2);
     mainThread->context_->GetMutableNodeMap().RegisterRenderNode(node3);
-    mainThread->CheckSurfaceOcclusionNeedProcess(1);
-    mainThread->CheckSurfaceOcclusionNeedProcess(2);
-    mainThread->CheckSurfaceOcclusionNeedProcess(3);
+    std::shared_ptr<RSSurfaceRenderNode> lockedSurfaceNode;
+    std::shared_ptr<RSSurfaceRenderNode> lockedAppWindowNode;
+    mainThread->CheckSurfaceOcclusionNeedProcess(1, lockedSurfaceNode, lockedAppWindowNode);
+    mainThread->CheckSurfaceOcclusionNeedProcess(2, lockedSurfaceNode, lockedAppWindowNode);
+    mainThread->CheckSurfaceOcclusionNeedProcess(3, lockedSurfaceNode, lockedAppWindowNode);
     for (auto &listener : mainThread->savedAppWindowNode_) {
-        auto& property = listener.second.second->GetRenderProperties();
-        listener.second.second->SetVisibleRegion(Occlusion::Region(rectBottom));
+        auto appWindowNode = listener.second.second.lock();
+        ASSERT_NE(appWindowNode, nullptr);
+        auto& property = appWindowNode->GetRenderProperties();
+        appWindowNode->SetVisibleRegion(Occlusion::Region(rectBottom));
         auto& geoPtr = property.GetBoundsGeometry();
         geoPtr->SetAbsRect();
     }
@@ -3644,12 +3663,16 @@ HWTEST_F(RSMainThreadTest, SurfaceOcclusionCallback004, TestSize.Level1)
     mainThread->context_->GetMutableNodeMap().RegisterRenderNode(node1);
     mainThread->context_->GetMutableNodeMap().RegisterRenderNode(node2);
     mainThread->context_->GetMutableNodeMap().RegisterRenderNode(node3);
-    mainThread->CheckSurfaceOcclusionNeedProcess(1);
-    mainThread->CheckSurfaceOcclusionNeedProcess(2);
-    mainThread->CheckSurfaceOcclusionNeedProcess(3);
+    std::shared_ptr<RSSurfaceRenderNode> lockedSurfaceNode;
+    std::shared_ptr<RSSurfaceRenderNode> lockedAppWindowNode;
+    mainThread->CheckSurfaceOcclusionNeedProcess(1, lockedSurfaceNode, lockedAppWindowNode);
+    mainThread->CheckSurfaceOcclusionNeedProcess(2, lockedSurfaceNode, lockedAppWindowNode);
+    mainThread->CheckSurfaceOcclusionNeedProcess(3, lockedSurfaceNode, lockedAppWindowNode);
     for (auto &listener : mainThread->savedAppWindowNode_) {
-        auto& property = listener.second.second->GetRenderProperties();
-        listener.second.second->SetVisibleRegion(Occlusion::Region(rectBottom));
+        auto appWindowNode = listener.second.second.lock();
+        ASSERT_NE(appWindowNode, nullptr);
+        auto& property = appWindowNode->GetRenderProperties();
+        appWindowNode->SetVisibleRegion(Occlusion::Region(rectBottom));
         auto& geoPtr = property.GetBoundsGeometry();
         geoPtr->SetAbsRect();
     }
@@ -3698,12 +3721,16 @@ HWTEST_F(RSMainThreadTest, SurfaceOcclusionCallback005, TestSize.Level1)
     mainThread->context_->GetMutableNodeMap().RegisterRenderNode(node1);
     mainThread->context_->GetMutableNodeMap().RegisterRenderNode(node2);
     mainThread->context_->GetMutableNodeMap().RegisterRenderNode(node3);
-    mainThread->CheckSurfaceOcclusionNeedProcess(1);
-    mainThread->CheckSurfaceOcclusionNeedProcess(2);
-    mainThread->CheckSurfaceOcclusionNeedProcess(3);
+    std::shared_ptr<RSSurfaceRenderNode> lockedSurfaceNode;
+    std::shared_ptr<RSSurfaceRenderNode> lockedAppWindowNode;
+    mainThread->CheckSurfaceOcclusionNeedProcess(1, lockedSurfaceNode, lockedAppWindowNode);
+    mainThread->CheckSurfaceOcclusionNeedProcess(2, lockedSurfaceNode, lockedAppWindowNode);
+    mainThread->CheckSurfaceOcclusionNeedProcess(3, lockedSurfaceNode, lockedAppWindowNode);
     for (auto &listener : mainThread->savedAppWindowNode_) {
-        auto& property = listener.second.second->GetRenderProperties();
-        listener.second.second->SetVisibleRegion(Occlusion::Region(rectBottom));
+        auto appWindowNode = listener.second.second.lock();
+        ASSERT_NE(appWindowNode, nullptr);
+        auto& property = appWindowNode->GetRenderProperties();
+        appWindowNode->SetVisibleRegion(Occlusion::Region(rectBottom));
         auto& geoPtr = property.GetBoundsGeometry();
         geoPtr->SetAbsRect();
     }
@@ -3712,6 +3739,49 @@ HWTEST_F(RSMainThreadTest, SurfaceOcclusionCallback005, TestSize.Level1)
     mainThread->SurfaceOcclusionCallback();
     mainThread->surfaceOcclusionListeners_.clear();
     ASSERT_TRUE(mainThread->surfaceOcclusionListeners_.empty());
+}
+
+/**
+ * @tc.name: SurfaceOcclusionCallback006
+ * @tc.desc: SurfaceOcclusionCallback erases expired cache entries without callback
+ * @tc.type: FUNC
+ * @tc.require: issuesIBE1C8
+ */
+HWTEST_F(RSMainThreadTest, SurfaceOcclusionCallback006, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+
+    mainThread->surfaceOcclusionListeners_.clear();
+    mainThread->surfaceOcclusionListenerCount_.clear();
+    mainThread->savedAppWindowNode_.clear();
+    mainThread->lastRegisteredSurfaceOnTree_.clear();
+
+    constexpr NodeId id = 9501;
+    constexpr pid_t pid = TEST_PID_1;
+    sptr<RSMainThreadSurfaceOcclusionCallbackMock> callback = new RSMainThreadSurfaceOcclusionCallbackMock();
+    std::vector<float> partitionPoints;
+    ASSERT_TRUE(mainThread->RegisterSurfaceOcclusionChangeCallback(id, pid, callback, partitionPoints));
+
+    RSSurfaceRenderNodeConfig config;
+    config.id = id;
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config);
+    ASSERT_NE(surfaceNode, nullptr);
+    surfaceNode->SetIsOnTheTree(true);
+    {
+        auto appWindowNode = std::make_shared<RSSurfaceRenderNode>(config);
+        ASSERT_NE(appWindowNode, nullptr);
+        mainThread->savedAppWindowNode_[id] = std::make_pair(surfaceNode, appWindowNode);
+    }
+
+    mainThread->SurfaceOcclusionCallback();
+    EXPECT_EQ(callback->callbackCount_, 0);
+    EXPECT_EQ(mainThread->savedAppWindowNode_.count(id), 0);
+
+    mainThread->UnRegisterSurfaceOcclusionChangeCallback(id);
+    EXPECT_TRUE(mainThread->surfaceOcclusionListeners_.empty());
+    EXPECT_TRUE(mainThread->surfaceOcclusionListenerCount_.empty());
+    mainThread->lastRegisteredSurfaceOnTree_.clear();
 }
 
 /**
@@ -3761,6 +3831,49 @@ HWTEST_F(RSMainThreadTest, SurfaceOcclusionCallBackIfOnTreeStateChanged001, Test
 }
 
 /**
+ * @tc.name: SurfaceOcclusionCallBackIfOnTreeStateChanged002
+ * @tc.desc: Verify expired cache entries are erased when checking on-tree state
+ * @tc.type: FUNC
+ * @tc.require: issueI24779
+ */
+HWTEST_F(RSMainThreadTest, SurfaceOcclusionCallBackIfOnTreeStateChanged002, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+
+    mainThread->savedAppWindowNode_.clear();
+    mainThread->lastRegisteredSurfaceOnTree_.clear();
+
+    constexpr NodeId id = 9502;
+    RSSurfaceRenderNodeConfig config;
+    config.id = id;
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config);
+    ASSERT_NE(surfaceNode, nullptr);
+    surfaceNode->SetIsOnTheTree(true);
+    {
+        auto appWindowNode = std::make_shared<RSSurfaceRenderNode>(config);
+        ASSERT_NE(appWindowNode, nullptr);
+        mainThread->savedAppWindowNode_[id] = std::make_pair(surfaceNode, appWindowNode);
+    }
+
+    constexpr NodeId surfaceExpiredId = 9504;
+    config.id = surfaceExpiredId;
+    auto appWindowNode = std::make_shared<RSSurfaceRenderNode>(config);
+    ASSERT_NE(appWindowNode, nullptr);
+    {
+        auto expiredSurfaceNode = std::make_shared<RSSurfaceRenderNode>(config);
+        ASSERT_NE(expiredSurfaceNode, nullptr);
+        mainThread->savedAppWindowNode_[surfaceExpiredId] = std::make_pair(expiredSurfaceNode, appWindowNode);
+    }
+
+    bool result = mainThread->SurfaceOcclusionCallBackIfOnTreeStateChanged();
+    EXPECT_FALSE(result);
+    EXPECT_TRUE(mainThread->savedAppWindowNode_.empty());
+
+    mainThread->lastRegisteredSurfaceOnTree_.clear();
+}
+
+/**
  * @tc.name: CheckSurfaceOcclusionNeedProcess
  * @tc.desc: CheckSurfaceOcclusionNeedProcess Test while node out of appWindow
  * @tc.type: FUNC
@@ -3781,7 +3894,9 @@ HWTEST_F(RSMainThreadTest, CheckSurfaceOcclusionNeedProcess001, TestSize.Level1)
         appNode->second = {};
     }
 
-    bool result = mainThread->CheckSurfaceOcclusionNeedProcess(1);
+    std::shared_ptr<RSSurfaceRenderNode> lockedSurfaceNode;
+    std::shared_ptr<RSSurfaceRenderNode> lockedAppWindowNode;
+    bool result = mainThread->CheckSurfaceOcclusionNeedProcess(1, lockedSurfaceNode, lockedAppWindowNode);
     ASSERT_FALSE(result);
 }
 
@@ -3810,7 +3925,9 @@ HWTEST_F(RSMainThreadTest, CheckSurfaceOcclusionNeedProcess002, TestSize.Level1)
     mainThread->context_->GetMutableNodeMap().RegisterRenderNode(node2);
     mainThread->savedAppWindowNode_[2] = {node1, node2};
 
-    bool result = mainThread->CheckSurfaceOcclusionNeedProcess(2);
+    std::shared_ptr<RSSurfaceRenderNode> lockedSurfaceNode;
+    std::shared_ptr<RSSurfaceRenderNode> lockedAppWindowNode;
+    bool result = mainThread->CheckSurfaceOcclusionNeedProcess(2, lockedSurfaceNode, lockedAppWindowNode);
     ASSERT_FALSE(result);
 }
 
@@ -3839,10 +3956,85 @@ HWTEST_F(RSMainThreadTest, CheckSurfaceOcclusionNeedProcess003, TestSize.Level1)
     mainThread->context_->GetMutableNodeMap().RegisterRenderNode(node2);
 
     mainThread->savedAppWindowNode_.clear();
-    bool result1 = mainThread->CheckSurfaceOcclusionNeedProcess(1);
+    std::shared_ptr<RSSurfaceRenderNode> lockedSurfaceNode;
+    std::shared_ptr<RSSurfaceRenderNode> lockedAppWindowNode;
+    bool result1 = mainThread->CheckSurfaceOcclusionNeedProcess(1, lockedSurfaceNode, lockedAppWindowNode);
     ASSERT_FALSE(result1);
-    bool result2 = mainThread->CheckSurfaceOcclusionNeedProcess(2);
+    bool result2 = mainThread->CheckSurfaceOcclusionNeedProcess(2, lockedSurfaceNode, lockedAppWindowNode);
     ASSERT_FALSE(result2);
+}
+
+/**
+ * @tc.name: CheckSurfaceOcclusionNeedProcess004
+ * @tc.desc: CheckSurfaceOcclusionNeedProcess erases an entry whose surface node has expired
+ * @tc.type: FUNC
+ * @tc.require: issuesIBE1C8
+ */
+HWTEST_F(RSMainThreadTest, CheckSurfaceOcclusionNeedProcess004, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    mainThread->savedAppWindowNode_.clear();
+
+    constexpr NodeId id = 9503;
+    RSSurfaceRenderNodeConfig config;
+    config.id = id;
+    auto appWindowNode = std::make_shared<RSSurfaceRenderNode>(config);
+    ASSERT_NE(appWindowNode, nullptr);
+    {
+        auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config);
+        ASSERT_NE(surfaceNode, nullptr);
+        mainThread->savedAppWindowNode_[id] = std::make_pair(surfaceNode, appWindowNode);
+    }
+
+    std::shared_ptr<RSSurfaceRenderNode> lockedSurfaceNode;
+    std::shared_ptr<RSSurfaceRenderNode> lockedAppWindowNode;
+    EXPECT_FALSE(mainThread->CheckSurfaceOcclusionNeedProcess(id, lockedSurfaceNode, lockedAppWindowNode));
+    EXPECT_EQ(mainThread->savedAppWindowNode_.count(id), 0);
+}
+
+/**
+ * @tc.name: CheckSurfaceOcclusionNeedProcess005
+ * @tc.desc: CheckSurfaceOcclusionNeedProcess returns the rebound app window node
+ * @tc.type: FUNC
+ * @tc.require: issuesIBE1C8
+ */
+HWTEST_F(RSMainThreadTest, CheckSurfaceOcclusionNeedProcess005, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    mainThread->savedAppWindowNode_.clear();
+
+    constexpr NodeId surfaceId = 9505;
+    constexpr NodeId oldAppWindowId = 9506;
+    constexpr NodeId newAppWindowId = 9507;
+    RSSurfaceRenderNodeConfig config;
+    config.id = surfaceId;
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config);
+    ASSERT_NE(surfaceNode, nullptr);
+    surfaceNode->SetIsOnTheTree(true);
+    surfaceNode->instanceRootNodeId_ = newAppWindowId;
+
+    config.id = newAppWindowId;
+    auto newAppWindowNode = std::make_shared<RSSurfaceRenderNode>(config);
+    ASSERT_NE(newAppWindowNode, nullptr);
+    newAppWindowNode->SetIsOnTheTree(true);
+
+    config.id = oldAppWindowId;
+    auto oldAppWindowNode = std::make_shared<RSSurfaceRenderNode>(config);
+    ASSERT_NE(oldAppWindowNode, nullptr);
+    mainThread->savedAppWindowNode_[surfaceId] = std::make_pair(surfaceNode, oldAppWindowNode);
+    mainThread->context_->GetMutableNodeMap().RegisterRenderNode(surfaceNode);
+    mainThread->context_->GetMutableNodeMap().RegisterRenderNode(newAppWindowNode);
+
+    std::shared_ptr<RSSurfaceRenderNode> lockedSurfaceNode;
+    std::shared_ptr<RSSurfaceRenderNode> lockedAppWindowNode;
+    ASSERT_TRUE(mainThread->CheckSurfaceOcclusionNeedProcess(surfaceId, lockedSurfaceNode, lockedAppWindowNode));
+    EXPECT_EQ(lockedSurfaceNode, surfaceNode);
+    EXPECT_EQ(lockedAppWindowNode, newAppWindowNode);
+    EXPECT_EQ(mainThread->savedAppWindowNode_[surfaceId].second.lock(), newAppWindowNode);
+
+    mainThread->savedAppWindowNode_.clear();
 }
 
 /**
@@ -7284,7 +7476,7 @@ HWTEST_F(RSMainThreadTest, DoDirectCompositionWithAIBar, TestSize.Level1)
     mainThread->isUniRender_ = true;
     screenNode->HwcDisplayRecorder().hasVisibleHwcNodes_ = true;
     surfaceNode->surfaceHandler_->SetCurrentFrameBufferConsumed();
-    mainThread->hardwareBufferUpdateScreens_.insert(childNode->GetId());
+    mainThread->hardwareBufferUpdatedScreens_.insert(childNode->GetId());
 
     // add nullptr
     RSRenderNode::WeakPtr nullNode;

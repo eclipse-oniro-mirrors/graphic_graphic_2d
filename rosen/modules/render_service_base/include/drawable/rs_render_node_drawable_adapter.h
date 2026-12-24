@@ -376,6 +376,8 @@ protected:
 
     virtual void ClearCustomResource() {}
 
+    static void SetupGPUMeasureState();
+
     // Register utils
     using Generator = Ptr (*)(std::shared_ptr<const RSRenderNode>);
     template<RSRenderNodeType type, Generator generator>

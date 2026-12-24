@@ -26,6 +26,7 @@
 #include "engine/rs_base_render_engine.h"
 #include "engine/rs_uni_render_engine.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "feature/filter_cache_manager/rs_filter_cache_memory_controller.h"
 #include "feature/hwc/rs_uni_hwc_prevalidate_util.h"
 #include "feature/tunnel_layer/rs_tunnel_layer_state_handler.h"
 #ifdef RS_ENABLE_GPU
@@ -156,7 +157,7 @@ void RSRenderPipeline::ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type
         ", type:%{public}d", surfaceNodeId, static_cast<int>(type));
     auto task = [surfaceNodeId, type, this]() {
         if (RSSystemProperties::GetGpuApiType() != GpuApiType::DDGR) {
-            RS_LOGE("RSRenderPipeline::ReleaseGpuMemory only surpports DDGR backend, "
+            RS_LOGE("RSRenderPipeline::ReleaseGpuMemory only supports DDGR backend, "
                 "nodeId:%{public}" PRIu64, surfaceNodeId);
             return;
         }
@@ -191,9 +192,9 @@ void RSRenderPipeline::ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type
     PostMainThreadTask(task);
 #else
     (void)type;
-    RS_LOGE("RSRenderPipelineAgent::ReleaseGpuMemory not supported, nodeId:%{public}" PRIu64
+    RS_LOGD("RSRenderPipeline::ReleaseGpuMemory not supported, nodeId:%{public}" PRIu64
         ", ROSEN_OHOS or RS_ENABLE_VK is not defined", surfaceNodeId);
-#endif 
+#endif
 }
 
 void RSRenderPipeline::AddTransactionDataPidInfo(pid_t remotePid)
@@ -328,6 +329,7 @@ void RSRenderPipeline::FilterCCMInit()
 {
     RSFilterCacheManager::SetEffectMergeEnabledByCCM(FilterParam::IsEffectMergeEnable());
     RSFilterCacheManager::SetFilterCacheEnabledByCCM(FilterParam::IsFilterCacheEnable());
+    RSFilterCacheMemoryController::SetFilterCacheSizeThresholdByCCM(FilterParam::GetFilterCacheSizeThresold());
     RSProperties::SetBlurAdaptiveAdjustEnabledByCCM(FilterParam::IsBlurAdaptiveAdjust());
     GraphicsEffectEngine::GERender::SetMesablurAllEnabledByCCM(FilterParam::IsMesablurAllEnable());
     GEMESABlurShaderFilter::SetMesaModeByCCM(FilterParam::GetSimplifiedMesaMode());
