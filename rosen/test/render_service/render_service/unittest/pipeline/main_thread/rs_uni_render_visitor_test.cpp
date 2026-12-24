@@ -17,6 +17,7 @@
 #include <memory>
 
 #include "common/rs_common_hook.h"
+#include "common/rs_recursion_depth_guard.h"
 #include "common/rs_special_layer_manager.h"
 #include "gtest/gtest.h"
 #include "limit_number.h"
@@ -13240,6 +13241,52 @@ HWTEST_F(RSUniRenderVisitorTest, ResetDisplayDirtyRegionDistortionPluginQueryFal
     EXPECT_TRUE(dirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
 }
 #endif // RS_MULTI_DISPLAY_FEATURES
+
+class DepthCountingCanvasNode : public RSCanvasRenderNode {
+public:
+    DepthCountingCanvasNode(NodeId id, const std::weak_ptr<RSContext>& context) : RSCanvasRenderNode(id, context) {}
+
+    void QuickPrepare(
+        const std::shared_ptr<RSNodeVisitor>& visitor, bool isParentPrepareInReverseOrder = false) override
+    {
+        preparedCount_++;
+        RSRenderNode::QuickPrepare(visitor, isParentPrepareInReverseOrder);
+    }
+
+    int32_t preparedCount_ = 0;
+};
+
+/**
+ * @tc.name: QuickPrepareChildrenDepthLimit001
+ * @tc.desc: QuickPrepareChildren stops descending at the depth limit instead of overflowing the stack
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniRenderVisitorTest, QuickPrepareChildrenDepthLimit001, TestSize.Level1)
+{
+    constexpr int32_t CHAIN_LENGTH = 10001;
+    constexpr int32_t DEPTH_LIMIT = 10000;
+
+    auto rsUniRenderVisitor = InitRSUniRenderVisitor();
+    ASSERT_NE(rsUniRenderVisitor, nullptr);
+
+    std::vector<std::shared_ptr<DepthCountingCanvasNode>> nodes;
+    nodes.reserve(CHAIN_LENGTH);
+    for (int32_t i = 0; i < CHAIN_LENGTH; i++) {
+        nodes.emplace_back(std::make_shared<DepthCountingCanvasNode>(DEFAULT_NODE_ID + i, std::weak_ptr<RSContext>()));
+    }
+    for (int32_t i = 0; i + 1 < CHAIN_LENGTH; i++) {
+        nodes[i]->AddChild(nodes[i + 1]);
+    }
+
+    rsUniRenderVisitor->QuickPrepareChildren(*nodes[0]);
+
+    EXPECT_EQ(nodes[DEPTH_LIMIT - 1]->preparedCount_, 1);
+    EXPECT_EQ(nodes[DEPTH_LIMIT]->preparedCount_, 0);
+    EXPECT_EQ(nodes[CHAIN_LENGTH - 1]->preparedCount_, 0);
+    RSRecursionDepthGuard probe(DEPTH_LIMIT);
+    EXPECT_EQ(probe.GetDepth(), 1);
+}
 
 } // namespace OHOS::Rosen
 #endif // RS_ENABLE_UNI_RENDER

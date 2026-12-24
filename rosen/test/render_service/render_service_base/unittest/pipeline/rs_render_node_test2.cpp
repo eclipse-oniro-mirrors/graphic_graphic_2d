@@ -20,6 +20,7 @@
 #include "modifier_ng/appearance/rs_alpha_render_modifier.h"
 #include "modifier_ng/geometry/rs_transform_render_modifier.h"
 #include "common/rs_obj_abs_geometry.h"
+#include "common/rs_recursion_depth_guard.h"
 #include "drawable/rs_color_picker_drawable.h"
 #include "drawable/rs_filter_drawable.h"
 #include "drawable/rs_property_drawable_foreground.h"
@@ -4616,5 +4617,36 @@ HWTEST_F(RSRenderNodeTest2, UpdateDrawableEnableEDRWithCoverageFilter, TestSize.
     node->UpdateDrawableEnableEDR();
     EXPECT_FALSE(node->enableHdrEffect_);
 }
+#ifdef RS_ENABLE_GPU
+/**
+ * @tc.name: SetIsOnTheTreeDepthLimit001
+ * @tc.desc: SetIsOnTheTree stops descending at the depth limit instead of overflowing the stack
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderNodeTest2, SetIsOnTheTreeDepthLimit001, TestSize.Level1)
+{
+    constexpr int32_t CHAIN_LENGTH = 20001;
+    constexpr int32_t DEPTH_LIMIT = 20000;
+
+    std::vector<std::shared_ptr<RSRenderNode>> nodes;
+    nodes.reserve(CHAIN_LENGTH);
+    for (int32_t i = 0; i < CHAIN_LENGTH; i++) {
+        nodes.emplace_back(std::make_shared<RSRenderNode>(id + i, context));
+    }
+    for (int32_t i = 0; i + 1 < CHAIN_LENGTH; i++) {
+        nodes[i]->AddChild(nodes[i + 1]);
+    }
+
+    nodes[0]->SetIsOnTheTree(true);
+
+    EXPECT_TRUE(nodes[DEPTH_LIMIT - 2]->IsOnTheTree());
+    EXPECT_FALSE(nodes[DEPTH_LIMIT - 1]->IsOnTheTree());
+    EXPECT_FALSE(nodes[CHAIN_LENGTH - 1]->IsOnTheTree());
+    RSRecursionDepthGuard probe(DEPTH_LIMIT);
+    EXPECT_EQ(probe.GetDepth(), 1);
+}
+
+#endif
 } // namespace Rosen
 } // namespace OHOS
