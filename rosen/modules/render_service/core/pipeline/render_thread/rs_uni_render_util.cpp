@@ -97,7 +97,7 @@ constexpr int32_t PERF_LEVEL_3_REQUESTED_CODE = 10015;
 #ifdef USE_VIDEO_PROCESSING_ENGINE
 constexpr float MIN_BRIGHTNESS_RATIO = 0.000001f;
 
-float CaclDisplayNits(float& tmoNits, float brightnessRatio)
+float CalcDisplayNits(float& tmoNits, float brightnessRatio)
 {
     static std::atomic_bool invalidBrightnessRatioLogged = false;
     if (!std::isfinite(brightnessRatio) || brightnessRatio < MIN_BRIGHTNESS_RATIO){
@@ -107,14 +107,14 @@ float CaclDisplayNits(float& tmoNits, float brightnessRatio)
         brightnessRatio = 1.0f;
     }
     static std::atomic_bool invalidTmoNitsLogged = false;
-    if (std::isfinite(tmoNits) || tmoNits < 0.0f) {
+    if (!std::isfinite(tmoNits) || tmoNits < 0.0f) {
         if (!invalidTmoNitsLogged.exchange(true)) {
-            RS_LOGE("RSUniRenderUtil::CalcDisplayNits invalid tmoNits:%{public}f", tmoNits);
+            RS_LOGW("RSUniRenderUtil::CalcDisplayNits invalid tmoNits:%{public}f", tmoNits);
         }
         tmoNits = DEFAULT_SCREEN_LIGHT_NITS;
     }
     float brightnessScale = std::pow(brightnessRatio, GAMMA2_2);
-    if (!std::isfinite(brightnessRatio) || brightnessScale <= 0.0f){
+    if (!std::isfinite(brightnessScale) || brightnessScale <= 0.0f){
         brightnessScale = 1.0f;
     }
     return tmoNits / brightnessScale;
@@ -1522,7 +1522,7 @@ float RSUniRenderUtil::GetYawFromQuaternion(const Quaternion& q)
     float z = q[2];
     float w = q[3];
 
-    if (!std:: isfinite(x) || !std:: isfinite(y) || !std:: isfinite(z) || !std:: isfinite(w)) {
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) || !std::isfinite(w)) {
         static std::atomic_bool invalidQuaternionLogged = false;
         if (!invalidQuaternionLogged.exchange(true)) {
             RS_LOGW("RSUniRenderUtil::GetYawFromQuaternion invalid quaternion, fallback to 0");
