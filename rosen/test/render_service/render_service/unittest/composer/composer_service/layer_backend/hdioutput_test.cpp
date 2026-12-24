@@ -6775,6 +6775,436 @@ HWTEST_F(HdiOutputTest, UpdateInfosAfterCommit001, Function | MediumTest | Level
     EXPECT_EQ(output->GetCurrentFramePresentFd(), fbFence->Get());
     ASSERT_EQ(output->historicalPresentfences_.size(), 1u);
 }
+
+constexpr uint32_t TUNNEL_TEST_LAYER_THRESHOLD = 64;
+
+void SetupSuccessfulLayerCreation(const std::shared_ptr<HdiOutput>& output)
+{
+    ASSERT_NE(output, nullptr);
+    output->device_ = HdiOutputTest::hdiDeviceMock_;
+    ExpectGetScreenCapability(HdiOutputTest::hdiDeviceMock_,
+        MakeTunnelCapability(TUNNEL_TEST_LAYER_THRESHOLD, TUNNEL_SUPPORT_RGBA_8888));
+    output->InitTunnelProperty();
+    output->createHdiLayerFunc_ = [](uint32_t screenId) {
+        auto hdiLayer = std::make_shared<HdiLayer>(screenId);
+        if (hdiLayer != nullptr) {
+            hdiLayer->SetHdiDeviceMock(Mock::HdiDeviceMock::GetInstance());
+        }
+        return hdiLayer;
+    };
+    EXPECT_CALL(*HdiOutputTest::hdiDeviceMock_, CreateLayer(_, _, _, _))
+        .WillRepeatedly(testing::Return(GRAPHIC_DISPLAY_SUCCESS));
+    EXPECT_CALL(*HdiOutputTest::hdiDeviceMock_, GetSupportedPresentTimestampType(_, _, _))
+        .WillRepeatedly(testing::Return(GRAPHIC_DISPLAY_SUCCESS));
+    EXPECT_CALL(*HdiOutputTest::hdiDeviceMock_, GetSupportedLayerPerFrameParameterKey())
+        .WillRepeatedly(testing::ReturnRef(HdiOutputTest::paramKey_));
+}
+
+void SeedPresentTimeRecords(const std::shared_ptr<HdiLayer>& hdiLayer, int64_t timestamp, uint32_t count)
+{
+    ASSERT_NE(hdiLayer, nullptr);
+    std::array<FPSInfo, HdiLayer::FRAME_RECORDS_NUM> records {};
+    records[0].presentTime = timestamp;
+    records[0].windowsName = { "RestoreBranch" };
+    hdiLayer->RestorePresentTimeRecords(records, count);
+}
+
+/**
+ * @tc.name: UpdateExistingLayerLocked_LayerTypeChanged_RestoresRecordsAndNotifiesPreviousTunnel_001
+ * @tc.desc: Cover the layer-type-changed branch with a previous tunnel layer: the previous tunnel layer is
+ *           reported as unavailable, the layer is recreated and the FPS records are restored.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HdiOutputTest, UpdateExistingLayerLocked_LayerTypeChanged_RestoresRecordsAndNotifiesPreviousTunnel_001,
+    Function | MediumTest | Level1)
+{
+    auto output = HdiOutput::CreateHdiOutput(TEST_SCREEN_ID);
+    ASSERT_NE(output, nullptr);
+    LayerCreatedCallbackData callbackData;
+    ASSERT_EQ(output->RegLayerCreated(OnLayerCreatedForTest, &callbackData), ROSEN_ERROR_OK);
+    SetupSuccessfulLayerCreation(output);
+
+    auto oldRsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID,
+        GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL, TEST_TUNNEL_LAYER_ID);
+    auto oldLayer = CreateHdiOutputHdiLayer(oldRsLayer, GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL);
+    ASSERT_NE(oldLayer, nullptr);
+    SeedPresentTimeRecords(oldLayer, TEST_TUNNEL_FLUSH_TS, 3);
+    output->surfaceIdMap_[TEST_SURFACE_ID] = oldLayer;
+    output->layerIdMap_[oldLayer->GetLayerId()] = oldLayer;
+
+    auto newRsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID);
+    output->UpdateExistingLayerLocked(TEST_SURFACE_ID, newRsLayer, oldLayer, false);
+
+    EXPECT_EQ(callbackData.count, 1u);
+    EXPECT_FALSE(callbackData.success);
+    EXPECT_EQ(callbackData.nodeId, TEST_NODE_ID);
+    EXPECT_EQ(callbackData.tunnelLayerGeneration, TEST_TUNNEL_LAYER_ID);
+    auto iter = output->surfaceIdMap_.find(TEST_SURFACE_ID);
+    ASSERT_NE(iter, output->surfaceIdMap_.end());
+    ASSERT_NE(iter->second, nullptr);
+    EXPECT_NE(iter->second, oldLayer);
+    EXPECT_EQ(iter->second->GetCount(), 3u);
+    auto records = iter->second->GetPresentTimeRecords();
+    EXPECT_EQ(records[0].presentTime, static_cast<int64_t>(TEST_TUNNEL_FLUSH_TS));
+    ASSERT_EQ(records[0].windowsName.size(), 1u);
+    EXPECT_EQ(records[0].windowsName[0], "RestoreBranch");
+    output->UnregisterGlobalTunnelLayersLocked();
+}
+
+/**
+ * @tc.name: UpdateExistingLayerLocked_LayerTypeChanged_NoPreviousTunnelNoNotify_002
+ * @tc.desc: Cover the layer-type-changed branch when the previous layer is not a tunnel layer: no
+ *           unavailable callback is emitted but the recreated layer still restores the FPS records.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HdiOutputTest, UpdateExistingLayerLocked_LayerTypeChanged_NoPreviousTunnelNoNotify_002,
+    Function | MediumTest | Level1)
+{
+    auto output = HdiOutput::CreateHdiOutput(TEST_SCREEN_ID);
+    ASSERT_NE(output, nullptr);
+    LayerCreatedCallbackData callbackData;
+    ASSERT_EQ(output->RegLayerCreated(OnLayerCreatedForTest, &callbackData), ROSEN_ERROR_OK);
+    SetupSuccessfulLayerCreation(output);
+
+    auto oldRsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID);
+    auto oldLayer = CreateHdiOutputHdiLayer(oldRsLayer, GraphicLayerType::GRAPHIC_LAYER_TYPE_GRAPHIC);
+    ASSERT_NE(oldLayer, nullptr);
+    SeedPresentTimeRecords(oldLayer, TEST_MAIN_PRESENT_TS, 2);
+    output->surfaceIdMap_[TEST_SURFACE_ID] = oldLayer;
+
+    auto newRsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID,
+        GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL, TEST_TUNNEL_LAYER_ID);
+    sptr<SurfaceBuffer> buffer = CreateHdiOutputTestBuffer();
+    ASSERT_NE(buffer, nullptr);
+    newRsLayer->SetBuffer(buffer);
+    output->UpdateExistingLayerLocked(TEST_SURFACE_ID, newRsLayer, oldLayer, true);
+
+    EXPECT_EQ(callbackData.count, 0u);
+    auto iter = output->surfaceIdMap_.find(TEST_SURFACE_ID);
+    ASSERT_NE(iter, output->surfaceIdMap_.end());
+    ASSERT_NE(iter->second, nullptr);
+    EXPECT_NE(iter->second, oldLayer);
+    EXPECT_EQ(iter->second->GetCount(), 2u);
+    EXPECT_EQ(iter->second->GetPresentTimeRecords()[0].presentTime, static_cast<int64_t>(TEST_MAIN_PRESENT_TS));
+    output->UnregisterGlobalTunnelLayersLocked();
+}
+
+/**
+ * @tc.name: UpdateExistingLayerLocked_LayerTypeChanged_CreateFailsSkipsRestore_003
+ * @tc.desc: Cover the layer-type-changed branch when the recreated layer cannot be created: the map entry is
+ *           gone and no restore happens, without crashing.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HdiOutputTest, UpdateExistingLayerLocked_LayerTypeChanged_CreateFailsSkipsRestore_003,
+    Function | MediumTest | Level1)
+{
+    auto output = HdiOutput::CreateHdiOutput(TEST_SCREEN_ID);
+    ASSERT_NE(output, nullptr);
+    LayerCreatedCallbackData callbackData;
+    ASSERT_EQ(output->RegLayerCreated(OnLayerCreatedForTest, &callbackData), ROSEN_ERROR_OK);
+    output->createHdiLayerFunc_ = [](uint32_t) -> std::shared_ptr<HdiLayer> { return nullptr; };
+
+    auto oldRsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID,
+        GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL, TEST_TUNNEL_LAYER_ID);
+    auto oldLayer = CreateHdiOutputHdiLayer(oldRsLayer, GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL);
+    ASSERT_NE(oldLayer, nullptr);
+    SeedPresentTimeRecords(oldLayer, TEST_TUNNEL_FLUSH_TS, 1);
+    output->surfaceIdMap_[TEST_SURFACE_ID] = oldLayer;
+
+    auto newRsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID);
+    EXPECT_NO_FATAL_FAILURE(output->UpdateExistingLayerLocked(TEST_SURFACE_ID, newRsLayer, oldLayer, false));
+
+    EXPECT_EQ(callbackData.count, 1u);
+    EXPECT_FALSE(callbackData.success);
+    EXPECT_EQ(output->surfaceIdMap_.find(TEST_SURFACE_ID), output->surfaceIdMap_.end());
+}
+
+/**
+ * @tc.name: UpdateExistingLayerLocked_SameType_TunnelMarksPendingCreated_004
+ * @tc.desc: Cover the same-type branch for an existing tunnel layer: the RS layer is updated and the new
+ *           tunnel generation is marked pending.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HdiOutputTest, UpdateExistingLayerLocked_SameType_TunnelMarksPendingCreated_004,
+    Function | MediumTest | Level1)
+{
+    auto output = HdiOutput::CreateHdiOutput(TEST_SCREEN_ID);
+    ASSERT_NE(output, nullptr);
+    auto oldRsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID,
+        GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL, TEST_TUNNEL_LAYER_ID);
+    auto hdiLayer = CreateHdiOutputHdiLayer(oldRsLayer, GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL);
+    ASSERT_NE(hdiLayer, nullptr);
+    output->surfaceIdMap_[TEST_SURFACE_ID] = hdiLayer;
+
+    auto newRsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID,
+        GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL, TEST_TUNNEL_LAYER_ID_SECOND);
+    output->UpdateExistingLayerLocked(TEST_SURFACE_ID, newRsLayer, hdiLayer, false);
+
+    EXPECT_EQ(hdiLayer->GetRSLayer(), newRsLayer);
+    EXPECT_EQ(output->layerIdMap_[hdiLayer->GetLayerId()], hdiLayer);
+    uint64_t tunnelLayerGeneration = 0;
+    EXPECT_TRUE(hdiLayer->TakePendingTunnelLayerCreated(tunnelLayerGeneration));
+    EXPECT_EQ(tunnelLayerGeneration, TEST_TUNNEL_LAYER_ID_SECOND);
+}
+
+/**
+ * @tc.name: UpdateExistingLayerLocked_SameType_GraphicNoPendingMark_005
+ * @tc.desc: Cover the same-type branch for a non-tunnel layer: the RS layer is updated without marking a
+ *           pending tunnel layer created.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HdiOutputTest, UpdateExistingLayerLocked_SameType_GraphicNoPendingMark_005,
+    Function | MediumTest | Level1)
+{
+    auto output = HdiOutput::CreateHdiOutput(TEST_SCREEN_ID);
+    ASSERT_NE(output, nullptr);
+    auto oldRsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID);
+    auto hdiLayer = CreateHdiOutputHdiLayer(oldRsLayer);
+    ASSERT_NE(hdiLayer, nullptr);
+    output->surfaceIdMap_[TEST_SURFACE_ID] = hdiLayer;
+
+    auto newRsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID);
+    output->UpdateExistingLayerLocked(TEST_SURFACE_ID, newRsLayer, hdiLayer, false);
+
+    EXPECT_EQ(hdiLayer->GetRSLayer(), newRsLayer);
+    EXPECT_EQ(output->layerIdMap_[hdiLayer->GetLayerId()], hdiLayer);
+    uint64_t tunnelLayerGeneration = 0;
+    EXPECT_FALSE(hdiLayer->TakePendingTunnelLayerCreated(tunnelLayerGeneration));
+}
+
+/**
+ * @tc.name: UpdateRSLayerLocked_InvalidTunnelSurface_RestoresRecords_001
+ * @tc.desc: Cover the invalid-tunnel-surface recreate branch with an existing tunnel layer: the layer is
+ *           recreated and the FPS records/count are restored to the new layer.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HdiOutputTest, UpdateRSLayerLocked_InvalidTunnelSurface_RestoresRecords_001,
+    Function | MediumTest | Level1)
+{
+    auto output = HdiOutput::CreateHdiOutput(TEST_SCREEN_ID);
+    ASSERT_NE(output, nullptr);
+    SetupSuccessfulLayerCreation(output);
+
+    auto oldRsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID,
+        GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL, TEST_TUNNEL_LAYER_ID);
+    auto oldLayer = CreateHdiOutputHdiLayer(oldRsLayer, GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL);
+    ASSERT_NE(oldLayer, nullptr);
+    SeedPresentTimeRecords(oldLayer, TEST_TUNNEL_PRESENT_TS, 5);
+    output->surfaceIdMap_[TEST_SURFACE_ID] = oldLayer;
+    output->invalidTunnelSurfaceIds_.insert(TEST_SURFACE_ID);
+
+    auto newRsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID,
+        GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL, TEST_TUNNEL_LAYER_ID);
+    sptr<SurfaceBuffer> buffer = CreateHdiOutputTestBuffer();
+    ASSERT_NE(buffer, nullptr);
+    newRsLayer->SetBuffer(buffer);
+    output->UpdateRSLayerLocked(newRsLayer);
+
+    auto iter = output->surfaceIdMap_.find(TEST_SURFACE_ID);
+    ASSERT_NE(iter, output->surfaceIdMap_.end());
+    ASSERT_NE(iter->second, nullptr);
+    EXPECT_NE(iter->second, oldLayer);
+    EXPECT_EQ(iter->second->GetCount(), 5u);
+    auto records = iter->second->GetPresentTimeRecords();
+    EXPECT_EQ(records[0].presentTime, static_cast<int64_t>(TEST_TUNNEL_PRESENT_TS));
+    ASSERT_EQ(records[0].windowsName.size(), 1u);
+    EXPECT_EQ(records[0].windowsName[0], "RestoreBranch");
+    output->UnregisterGlobalTunnelLayersLocked();
+}
+
+/**
+ * @tc.name: UpdateRSLayerLocked_InvalidTunnelSurface_NoExistingLayer_RestoresDefaultRecords_002
+ * @tc.desc: Cover the invalid-tunnel-surface recreate branch without an existing layer: the default empty
+ *           records are restored to the newly created layer.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HdiOutputTest, UpdateRSLayerLocked_InvalidTunnelSurface_NoExistingLayer_RestoresDefaultRecords_002,
+    Function | MediumTest | Level1)
+{
+    auto output = HdiOutput::CreateHdiOutput(TEST_SCREEN_ID);
+    ASSERT_NE(output, nullptr);
+    SetupSuccessfulLayerCreation(output);
+    output->invalidTunnelSurfaceIds_.insert(TEST_SURFACE_ID);
+
+    auto newRsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID,
+        GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL, TEST_TUNNEL_LAYER_ID);
+    sptr<SurfaceBuffer> buffer = CreateHdiOutputTestBuffer();
+    ASSERT_NE(buffer, nullptr);
+    newRsLayer->SetBuffer(buffer);
+    output->UpdateRSLayerLocked(newRsLayer);
+
+    auto iter = output->surfaceIdMap_.find(TEST_SURFACE_ID);
+    ASSERT_NE(iter, output->surfaceIdMap_.end());
+    ASSERT_NE(iter->second, nullptr);
+    EXPECT_EQ(iter->second->GetCount(), 0u);
+    EXPECT_EQ(iter->second->GetPresentTimeRecords()[0].presentTime, 0);
+    output->UnregisterGlobalTunnelLayersLocked();
+}
+
+/**
+ * @tc.name: UpdateRSLayerLocked_InvalidTunnelSurface_NullExistingLayer_RestoresDefaultRecords_003
+ * @tc.desc: Cover the invalid-tunnel-surface recreate branch when the map entry exists but is null: the
+ *           default empty records are restored to the newly created layer.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HdiOutputTest, UpdateRSLayerLocked_InvalidTunnelSurface_NullExistingLayer_RestoresDefaultRecords_003,
+    Function | MediumTest | Level1)
+{
+    auto output = HdiOutput::CreateHdiOutput(TEST_SCREEN_ID);
+    ASSERT_NE(output, nullptr);
+    SetupSuccessfulLayerCreation(output);
+    output->surfaceIdMap_[TEST_SURFACE_ID] = nullptr;
+    output->invalidTunnelSurfaceIds_.insert(TEST_SURFACE_ID);
+
+    auto newRsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID,
+        GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL, TEST_TUNNEL_LAYER_ID);
+    sptr<SurfaceBuffer> buffer = CreateHdiOutputTestBuffer();
+    ASSERT_NE(buffer, nullptr);
+    newRsLayer->SetBuffer(buffer);
+    output->UpdateRSLayerLocked(newRsLayer);
+
+    auto iter = output->surfaceIdMap_.find(TEST_SURFACE_ID);
+    ASSERT_NE(iter, output->surfaceIdMap_.end());
+    ASSERT_NE(iter->second, nullptr);
+    EXPECT_EQ(iter->second->GetCount(), 0u);
+    output->UnregisterGlobalTunnelLayersLocked();
+}
+
+/**
+ * @tc.name: UpdateRSLayerLocked_InvalidTunnelSurface_CreateFailsSkipsRestore_004
+ * @tc.desc: Cover the invalid-tunnel-surface recreate branch when the new layer cannot be created: no
+ *           restore happens and the failure is reported, without crashing.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HdiOutputTest, UpdateRSLayerLocked_InvalidTunnelSurface_CreateFailsSkipsRestore_004,
+    Function | MediumTest | Level1)
+{
+    auto output = HdiOutput::CreateHdiOutput(TEST_SCREEN_ID);
+    ASSERT_NE(output, nullptr);
+    LayerCreatedCallbackData callbackData;
+    ASSERT_EQ(output->RegLayerCreated(OnLayerCreatedForTest, &callbackData), ROSEN_ERROR_OK);
+    SetupSuccessfulLayerCreation(output);
+    output->createHdiLayerFunc_ = [](uint32_t) -> std::shared_ptr<HdiLayer> { return nullptr; };
+    output->invalidTunnelSurfaceIds_.insert(TEST_SURFACE_ID);
+
+    auto newRsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID,
+        GraphicLayerType::GRAPHIC_LAYER_TYPE_TUNNEL, TEST_TUNNEL_LAYER_ID);
+    sptr<SurfaceBuffer> buffer = CreateHdiOutputTestBuffer();
+    ASSERT_NE(buffer, nullptr);
+    newRsLayer->SetBuffer(buffer);
+    EXPECT_NO_FATAL_FAILURE(output->UpdateRSLayerLocked(newRsLayer));
+
+    EXPECT_EQ(callbackData.count, 1u);
+    EXPECT_FALSE(callbackData.success);
+    EXPECT_EQ(output->surfaceIdMap_.find(TEST_SURFACE_ID), output->surfaceIdMap_.end());
+}
+
+/**
+ * @tc.name: RecordPresentTimeForLayersLocked_TunnelMeta_RecordsAndMerges_001
+ * @tc.desc: Cover the tunnel-meta path with a uni render layer whose buffer changed: the present time and
+ *           merged present time are recorded and the tunnel frame is forwarded to the fps manager.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HdiOutputTest, RecordPresentTimeForLayersLocked_TunnelMeta_RecordsAndMerges_001,
+    Function | MediumTest | Level1)
+{
+    auto output = HdiOutput::CreateHdiOutput(TEST_SCREEN_ID);
+    ASSERT_NE(output, nullptr);
+    auto rsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID_SECOND);
+    rsLayer->SetUniRenderFlag(true);
+    auto hdiLayer = CreateHdiOutputHdiLayer(rsLayer);
+    ASSERT_NE(hdiLayer, nullptr);
+    hdiLayer->currBufferInfo_->sbuffer_ = new SurfaceBufferImpl();
+    output->layerIdMap_[TEST_LAYER_ID] = hdiLayer;
+    output->thirdFrameAheadPresentMeta_ = { TEST_TUNNEL_FLUSH_TS, TEST_NODE_ID };
+    output->thirdFrameAheadPresentFence_ = SyncFence::InvalidFence();
+    HdiOutput::PresentPipelineDecision decision;
+    decision.reportValid = true;
+    decision.reportTs = TEST_PENDING_PRESENT_TS;
+
+    output->RecordPresentTimeForLayersLocked(static_cast<int64_t>(TEST_PENDING_PRESENT_TS), true, decision);
+
+    EXPECT_EQ(hdiLayer->GetCount(), 1u);
+    EXPECT_EQ(hdiLayer->GetPresentTimeRecords()[0].presentTime,
+        static_cast<int64_t>(TEST_PENDING_PRESENT_TS));
+    EXPECT_EQ(hdiLayer->mergedCount_, 1u);
+}
+
+/**
+ * @tc.name: RecordPresentTimeForLayersLocked_MainMeta_NoUniRenderLayerSkipsMerge_002
+ * @tc.desc: Cover the main-meta path where the present time is updated but no uni render layer exists: the
+ *           merged present time is not recorded.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HdiOutputTest, RecordPresentTimeForLayersLocked_MainMeta_NoUniRenderLayerSkipsMerge_002,
+    Function | MediumTest | Level1)
+{
+    auto output = HdiOutput::CreateHdiOutput(TEST_SCREEN_ID);
+    ASSERT_NE(output, nullptr);
+    auto rsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID_SECOND);
+    auto hdiLayer = CreateHdiOutputHdiLayer(rsLayer);
+    ASSERT_NE(hdiLayer, nullptr);
+    hdiLayer->currBufferInfo_->sbuffer_ = new SurfaceBufferImpl();
+    output->layerIdMap_[TEST_LAYER_ID] = hdiLayer;
+    HdiOutput::PresentPipelineDecision decision;
+
+    output->RecordPresentTimeForLayersLocked(static_cast<int64_t>(TEST_MAIN_PRESENT_TS), false, decision);
+
+    EXPECT_EQ(hdiLayer->GetCount(), 1u);
+    EXPECT_EQ(hdiLayer->mergedCount_, 0u);
+}
+
+/**
+ * @tc.name: RecordPresentTimeForLayersLocked_TunnelMeta_NoUniRenderLayerSkipsMerge_003
+ * @tc.desc: Cover the tunnel-meta path where the present time is updated but no uni render layer exists: the
+ *           merged present time is not recorded while the layer record still advances.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HdiOutputTest, RecordPresentTimeForLayersLocked_TunnelMeta_NoUniRenderLayerSkipsMerge_003,
+    Function | MediumTest | Level1)
+{
+    auto output = HdiOutput::CreateHdiOutput(TEST_SCREEN_ID);
+    ASSERT_NE(output, nullptr);
+    auto rsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID_SECOND);
+    auto hdiLayer = CreateHdiOutputHdiLayer(rsLayer);
+    ASSERT_NE(hdiLayer, nullptr);
+    hdiLayer->currBufferInfo_->sbuffer_ = new SurfaceBufferImpl();
+    output->layerIdMap_[TEST_LAYER_ID] = hdiLayer;
+    output->thirdFrameAheadPresentMeta_ = { TEST_TUNNEL_FLUSH_TS, TEST_NODE_ID };
+    output->thirdFrameAheadPresentFence_ = SyncFence::InvalidFence();
+    HdiOutput::PresentPipelineDecision decision;
+    decision.reportValid = true;
+    decision.reportTs = TEST_PENDING_PRESENT_TS;
+
+    output->RecordPresentTimeForLayersLocked(static_cast<int64_t>(TEST_PENDING_PRESENT_TS), true, decision);
+
+    EXPECT_EQ(hdiLayer->GetCount(), 1u);
+    EXPECT_EQ(hdiLayer->mergedCount_, 0u);
+}
+
+/**
+ * @tc.name: RecordPresentTimeForLayersLocked_UnchangedBufferSkipsMerge_004
+ * @tc.desc: Cover the path where a uni render layer exists but its buffer did not change: RecordPresentTime
+ *           returns false and the merged present time is not recorded.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HdiOutputTest, RecordPresentTimeForLayersLocked_UnchangedBufferSkipsMerge_004,
+    Function | MediumTest | Level1)
+{
+    auto output = HdiOutput::CreateHdiOutput(TEST_SCREEN_ID);
+    ASSERT_NE(output, nullptr);
+    auto rsLayer = CreateHdiOutputSurfaceLayer(TEST_SURFACE_ID, TEST_NODE_ID_SECOND);
+    rsLayer->SetUniRenderFlag(true);
+    auto hdiLayer = CreateHdiOutputHdiLayer(rsLayer);
+    ASSERT_NE(hdiLayer, nullptr);
+    output->layerIdMap_[TEST_LAYER_ID] = hdiLayer;
+    HdiOutput::PresentPipelineDecision decision;
+
+    output->RecordPresentTimeForLayersLocked(static_cast<int64_t>(TEST_MAIN_PRESENT_TS), false, decision);
+
+    EXPECT_EQ(hdiLayer->GetCount(), 0u);
+    EXPECT_EQ(hdiLayer->mergedCount_, 0u);
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

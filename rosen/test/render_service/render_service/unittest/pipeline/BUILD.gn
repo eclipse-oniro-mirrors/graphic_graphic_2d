@@ -676,6 +676,15 @@ ohos_unittest("RSRenderServiceListenerTest") {
       "video_processing_engine:videoprocessingengine",
     ]
   }
+  include_dirs += [ "$graphic_2d_root/rosen/modules/hyper_graphic_manager/core/frame_rate_manager" ]
+  deps += [ "$graphic_2d_root/rosen/modules/hyper_graphic_manager:libhyper_graphic_manager" ]
+  cflags = [
+    "-Wall",
+    "-Werror",
+    "-g3",
+    "-Dprivate=public",
+    "-Dprotected=public",
+  ]
 }
 
 ## Build RSProcessorFactoryTest
