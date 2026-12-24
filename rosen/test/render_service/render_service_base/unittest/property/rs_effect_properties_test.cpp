@@ -15,6 +15,7 @@
 
 #include <cmath>
 #include <gtest/gtest.h>
+#include <limits>
 
 #include "property/rs_effect_properties.h"
 
@@ -670,6 +671,10 @@ HWTEST_F(RSEffectPropertiesTest, GenerateColorFilter006, TestSize.Level1)
     EXPECT_NE(properties.GetColorFilter(), nullptr);
     // other wrapped values skip the subtraction branch
     properties.SetHueRotate(1080.0f);
+    EXPECT_TRUE(properties.GenerateColorFilter());
+    EXPECT_NE(properties.GetColorFilter(), nullptr);
+    // extremely large finite angle deadlooped the old while loop, now normalized by fmod directly
+    properties.SetHueRotate(std::numeric_limits<float>::max());
     EXPECT_TRUE(properties.GenerateColorFilter());
     EXPECT_NE(properties.GetColorFilter(), nullptr);
 }
