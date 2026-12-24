@@ -15,6 +15,8 @@
 
 #include "rs_fold_screen_manager.h"
 
+#include <cmath>
+
 #include <parameter.h>
 #include <parameters.h>
 #include <screen_manager/rs_screen_preprocessor.h>
@@ -36,6 +38,7 @@ constexpr int32_t SENSOR_SUCCESS = 0;
 constexpr int32_t POSTURE_INTERVAL = 4000000;
 constexpr uint16_t SENSOR_EVENT_FIRST_DATA = 0;
 const std::string BOOTEVENT_BOOT_COMPLETED = "bootevent.boot.completed";
+constexpr int64_t WATCH_BOOT_COMPLETED_RETRY_INTERVAL = 1000;   // ms
 std::function<void(SensorEvent*)> sensorCallback = nullptr;
 
 FoldState TransferAngleToScreenState(float angle)
@@ -60,7 +63,14 @@ void RSFoldScreenManager::Init()
 #ifdef RS_SUBSCRIBE_SENSOR_ENABLE
     RS_LOGI("%{public}s FoldScreen need to RegisterSensorCallback.", __func__);
     RegisterSensorCallback();
-    RSSystemProperties::WatchSystemProperty(BOOTEVENT_BOOT_COMPLETED.c_str(), OnBootComplete, this);
+    int32_t watchRet = RSSystemProperties::WatchSystemProperty(
+        BOOTEVENT_BOOT_COMPLETED.c_str(), OnBootComplete, this);
+    if (UNLIKELY(watchRet != 0)) {
+        RS_LOGW("%{public}s watch boot completed event failed, ret:%{public}d, retry later.",
+            _func_, watchRet);
+        CheckBootCompleted();
+        return;
+    }
     bool bootCompleted = RSSystemProperties::GetBootCompleted();
     if (UNLIKELY(bootCompleted)) {
         RS_LOGW("%{public}s boot completed.", __func__);
@@ -69,10 +79,25 @@ void RSFoldScreenManager::Init()
 #endif // RS_SUBSCRIBE_SENSOR_ENABLE
 }
 
+void RSFoldScreenManager::CheckBootCompleted()
+{
+    if (UNLIKELY(RSSystemProperties::GetBootCompleted())) {
+        RS_LOGW("%{public}s boot completed.", _func_);
+        UnRegisterSensorCallback();
+        return;
+    }
+    if (mainHandler_ == nullptr) {
+        RS_LOGW("%{public}s mainHandler_ is nullptr, stop checking boot completed.", _func_);
+        return;
+    }
+    mainHandler_->PostDelayTask([this]() { CheckBootCompleted(); }, WATCH_BOOT_COMPLETED_RETRY_INTERVAL);
+}
+
 #ifdef RS_SUBSCRIBE_SENSOR_ENABLE
 void RSFoldScreenManager::HandleSensorData(float angle, float abAngle)
 {
-    if (std::isless(angle, ANGLE_MIN_VAL) || std::isgreater(angle, ANGLE_MAX_VAL) ||
+    if (!std::isfinite(angle) || !std::isfinite(abAngle) ||
+        std::isless(angle, ANGLE_MIN_VAL) || std::isgreater(angle, ANGLE_MAX_VAL) ||
         std::isless(abAngle, ANGLE_MIN_VAL) || std::isgreater(abAngle, ANGLE_MAX_VAL)) {
         RS_LOGW("%{public}s Invalid angle value, angle is %{public}f. abAngle:%{public}f", __func__, angle, abAngle);
         return;
@@ -154,10 +179,10 @@ void RSFoldScreenManager::UnRegisterSensorCallback()
         RS_LOGE("%{public}s hasRegisterSensorCallback_ is false", __func__);
         return;
     }
-    hasRegisterSensorCallback_ = false;
     int32_t deactivateRet = DeactivateSensor(SENSOR_TYPE_ID_POSTURE, &sensorUser_);
     int32_t unsubscribeRet = UnsubscribeSensor(SENSOR_TYPE_ID_POSTURE, &sensorUser_);
     if (deactivateRet == SENSOR_SUCCESS && unsubscribeRet == SENSOR_SUCCESS) {
+        hasRegisterSensorCallback_ = false;
         RS_LOGI("%{public}s success.", __func__);
     } else {
         RS_LOGE("%{public}s failed, deactivateRet:%{public}d, unsubscribeRet:%{public}d",

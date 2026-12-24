@@ -71,7 +71,7 @@ bool RSVsyncManager::VsyncComponentInit(bool isMultiProcessMode)
     });
 
     vsyncSampler_->RegUpdateFoldScreenConnectStatusLockedCallback([this](uint64_t screenId, bool connected) {
-        return this->screenManager_->UpdateFoldScreenConnectStatusLocked(screenId, connected);
+        return this->screenManager_->UpdateFoldScreenConnectStatus(screenId, connected);
     });
 
     vsyncSampler_->RegSetScreenVsyncEnableByIdCallback([this](

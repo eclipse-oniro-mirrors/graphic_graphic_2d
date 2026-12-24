@@ -1815,6 +1815,24 @@ HWTEST_F(RsRenderComposerTest, SetActiveRectSwitchStatus_ValidHdiOutput, TestSiz
     system::SetParameter("const.window.foldscreen.type", "0,0,0,0");
 }
 
+HWTEST_F(RsRenderComposerTest, SetActiveRectSwitchStatus_ForwardFlag, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(0u);
+    output->Init();
+    ASSERT_EQ(output->SetHdiOutputDevice(hdiDeviceMock_), ROSEN_ERROR_OK);
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto rsRenderComposerTmp = std::make_shared<RSRenderComposer>(output, property);
+    RectI activeRect(100, 100, 100, 100);
+
+    EXPECT_CALL(*hdiDeviceMock_, SetScreenActiveRect(_, _)).Times(0);
+    rsRenderComposerTmp->SetActiveRectSwitchStatus(false, activeRect);
+    EXPECT_EQ(rsRenderComposerTmp->activeRect_.width_, activeRect.width_);
+
+    EXPECT_CALL(*hdiDeviceMock_, SetScreenActiveRect(_, _))
+        .Times(1).WillOnce(testing::Return(GRAPHIC_DISPLAY_SUCCESS));
+    rsRenderComposerTmp->SetActiveRectSwitchStatus(true, activeRect);
+}
+
 /**
  * Function: OnPrepareComplete
  * Type: Function

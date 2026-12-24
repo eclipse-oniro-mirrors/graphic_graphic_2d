@@ -15,12 +15,14 @@
 
 #include "gtest/gtest.h"
 #include "gmock/gmock.h"
+#include <limits>
 #include <parameter.h>
 #include <parameters.h>
 #include "param/sys_param.h"
 #include "screen_manager/product_feature/fold/rs_fold_screen_manager.h"
 #include "screen_manager/rs_screen_preprocessor.h"
 #include "screen_manager/rs_screen_manager.h"
+#include "platform/common/rs_system_properties.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -86,6 +88,31 @@ HWTEST_F(RSFoldScreenManagerTest, HandleSensorDataTest, TestSize.Level1)
     foldScreenManager_->HandleSensorData(0.f, -1.f);
     foldScreenManager_->HandleSensorData(200.f, 0.f);
     foldScreenManager_->HandleSensorData(0.f, 200.f);
+}
+
+/*
+ * @tc.name: HandleSensorDataNonFiniteTest
+ * @tc.desc: Test NaN and infinity do not change the active screen
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFoldScreenManagerTest, HandleSensorDataNonFiniteTest, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, foldScreenManager_);
+    const float nonFiniteValues[] = {
+        std::numeric_limits<float>::quiet_NaN(),
+        std::numeric_limits<float>::infinity(),
+        -std::numeric_limits<float>::infinity(),
+    };
+    foldScreenManager_->externalScreenId_ = 1;
+    for (float value : nonFiniteValues) {
+        foldScreenManager_->activeScreenId_ = INVALID_SCREEN_ID;
+        foldScreenManager_->HandleSensorData(value, 0.f);
+        EXPECT_EQ(foldScreenManager_->activeScreenId_, INVALID_SCREEN_ID);
+        foldScreenManager_->activeScreenId_ = INVALID_SCREEN_ID;
+        foldScreenManager_->HandleSensorData(0.f, value);
+        EXPECT_EQ(foldScreenManager_->activeScreenId_, INVALID_SCREEN_ID);
+    }
+    foldScreenManager_->activeScreenId_ = foldScreenManager_->innerScreenId_;
 }
 
 /*
@@ -257,6 +284,29 @@ HWTEST_F(RSFoldScreenManagerTest, HandlePostureDataTest004, TestSize.Level1)
 }
 
 /*
+ * @tc.name: InitTest
+ * @tc.desc: Test Init registers watcher, handles duplicate watch failure and boot completed path
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFoldScreenManagerTest, InitTest, TestSize.Level1)
+{
+    ASSERT_NE(foldScreenManager_, nullptr);
+    const std::string key = "bootevent.boot.completed";
+    const std::string origin = OHOS::system::GetParameter(key, "false");
+    OHOS::system::SetParameter(key, "false");
+    foldScreenManager_->hasRegisterSensorCallback_ = false;
+    EXPECT_NO_FATAL_FAILURE(foldScreenManager_->Init());
+    EXPECT_NO_FATAL_FAILURE(foldScreenManager_->Init());
+    RSSystemProperties::RemoveWatchSystemProperty(key.c_str(),
+        &RSFoldScreenManager::OnBootComplete, foldScreenManager_);
+    OHOS::system::SetParameter(key, "true");
+    EXPECT_NO_FATAL_FAILURE(foldScreenManager_->Init());
+    RSSystemProperties::RemoveWatchSystemProperty(key.c_str(),
+        &RSFoldScreenManager::OnBootComplete, foldScreenManager_);
+    OHOS::system::SetParameter(key, origin);
+}
+
+/*
  * @tc.name: SetExternalScreenIdTest
  * @tc.desc: Test SetExternalScreenId
  * @tc.type: FUNC
@@ -269,5 +319,24 @@ HWTEST_F(RSFoldScreenManagerTest, SetExternalScreenIdTest, TestSize.Level1)
     foldScreenManager_->SetExternalScreenId(0);
     foldScreenManager_->SetExternalScreenId(0);
     EXPECT_EQ(foldScreenManager_->externalScreenId_, 0);
+}
+
+HWTEST_F(RSFoldScreenManagerTest, CheckBootCompletedTest, TestSize.Level1)
+{
+    auto runner = OHOS::AppExecFwk::EventRunner::Create(false);
+    ASSERT_NE(runner, nullptr);
+    auto handler = std::make_shared<OHOS::AppExecFwk::EventHandler>(runner);
+    auto manager = std::make_unique<RSFoldScreenManager>(*rsScreenPreprocessor_, handler);
+    ASSERT_NE(manager, nullptr);
+
+    const std::string key = "bootevent.boot.completed";
+    const std::string origin = OHOS::system::GetParameter(key, "false");
+    OHOS::system::SetParameter(key, "true");
+    EXPECT_NO_FATAL_FAILURE(manager->CheckBootCompleted());
+    OHOS::system::SetParameter(key, "false");
+    EXPECT_NO_FATAL_FAILURE(manager->CheckBootCompleted());
+    auto nullHandlerManager = std::make_unique<RSFoldScreenManager>(*rsScreenPreprocessor_, nullptr);
+    EXPECT_NO_FATAL_FAILURE(nullHandlerManager->CheckBootCompleted());
+    OHOS::system::SetParameter(key, origin);
 }
 } // namespace OHOS::Rosen

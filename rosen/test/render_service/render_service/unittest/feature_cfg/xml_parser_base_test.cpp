@@ -13,7 +13,9 @@
  * limitations under the License.
  */
 
+#include <cstdint>
 #include <gtest/gtest.h>
+#include <string>
 #include <test_header.h>
 
 #include "xml_parser_base.h"
@@ -63,6 +65,32 @@ HWTEST_F(XmlParserBaseTest, LoadGraphicConfiguration, Function | SmallTest | Lev
             STEP_ASSERT_GE(load, 0);
         }
     }
+}
+
+/**
+ * @tc.name: IsNumber
+ * @tc.desc: Verify IsNumber handles valid numbers, malformed strings and int32 range boundaries
+ * @tc.type: FUNC
+ */
+HWTEST_F(XmlParserBaseTest, IsNumber, Function | SmallTest | Level1)
+{
+    constexpr int32_t MAX_INT32 = 2147483647;
+    constexpr int32_t MIN_INT32 = -2147483648;
+    constexpr size_t MAX_LENGTH = 21;
+
+    EXPECT_TRUE(XMLParserBase::IsNumber("0"));
+    EXPECT_TRUE(XMLParserBase::IsNumber("123"));
+    EXPECT_TRUE(XMLParserBase::IsNumber("-123"));
+    EXPECT_TRUE(XMLParserBase::IsNumber(std::to_string(MAX_INT32)));
+    EXPECT_TRUE(XMLParserBase::IsNumber(std::to_string(MIN_INT32)));
+    EXPECT_FALSE(XMLParserBase::IsNumber(""));
+    EXPECT_FALSE(XMLParserBase::IsNumber("-"));
+    EXPECT_FALSE(XMLParserBase::IsNumber("-1a"));
+    EXPECT_FALSE(XMLParserBase::IsNumber("123abc"));
+    EXPECT_FALSE(XMLParserBase::IsNumber("2147483648"));
+    EXPECT_FALSE(XMLParserBase::IsNumber("-2147483649"));
+    EXPECT_FALSE(XMLParserBase::IsNumber("99999999999999"));
+    EXPECT_FALSE(XMLParserBase::IsNumber(std::string(MAX_LENGTH, '1')));
 }
 
 /**

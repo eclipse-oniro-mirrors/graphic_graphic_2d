@@ -16,6 +16,7 @@
 #include "rs_screen_manager.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <parameter.h>
 #include <parameters.h>
 #include <sstream>
@@ -270,8 +271,9 @@ void RSScreenManager::HandleDefaultScreenDisConnected()
 }
 // LCOV_EXCL_STOP
 
-void RSScreenManager::UpdateFoldScreenConnectStatusLocked(ScreenId screenId, bool connected)
+void RSScreenManager::UpdateFoldScreenConnectStatus(ScreenId screenId, bool connected)
 {
+    std::lock_guard<std::mutex> lock(screenMapMutex_);
     if (isFoldScreenFlag_) {
         auto it = foldScreenIds_.find(screenId);
         if (it != foldScreenIds_.end()) {
@@ -509,10 +511,6 @@ ScreenId RSScreenManager::CreateAndRegisterVirtualScreen(VirtualScreenConfigs& c
 ScreenId RSScreenManager::CreateVirtualScreen(const RSVirtualScreenOption& vsOption, int32_t& errorCode)
 {
     errorCode = StatusCode::SUCCESS;
-    if (!ValidateVirtualScreenLimits(vsOption.width, vsOption.height)) {
-        errorCode = StatusCode::INVALID_ARGUMENTS;
-        return INVALID_SCREEN_ID;
-    }
     // HDR_STATIC requires a stable HDR output during recording/casting, which cannot be provided
     // when the product force-closes HDR with multiple displays on, so reject it at creation.
     if (vsOption.hdrMode == HDRMode::HDR_STATIC && RSLuminanceControl::Get().IsCloseHdrWhenMultiDisplaysOn()) {
@@ -524,6 +522,12 @@ ScreenId RSScreenManager::CreateVirtualScreen(const RSVirtualScreenOption& vsOpt
 
     std::vector<SurfaceRegionConfig> surfaceConfigs;
     std::lock_guard<std::mutex> lock(virtualScreenSurfaceMutex_);
+    // Keep the limit check and the counter increment in the same crtical section to avoid
+    // exceeding MAX_VIRTUAL_SCREEN_NUM when several callers pass the check concurrently.
+    if (!ValidateVirtualScreenLimits(vsOption.width, vsOption.height)) {
+        errorCode = StatusCode::INVALID_ARGUMENTS;
+        return INVALID_SCREEN_ID;
+    }
     if (vsOption.surface != nullptr) {
         auto usedSurfaceIds = CollectVirtualScreenSurfaceIds();
         if (!usedSurfaceIds.insert(vsOption.surface->GetUniqueId()).second) {
@@ -789,6 +793,15 @@ int32_t RSScreenManager::SetMirrorScreenVisibleRect(ScreenId id, const Rect& mai
     if (mainScreen == nullptr) {
         RS_LOGW("%{public}s: There is no screen for id %{public}" PRIu64, __func__, id);
         return SCREEN_NOT_FOUND;
+    }
+
+    // reject a rect whose right/bottom edge would overflow int32_t when consumed
+    if (mainScreenRect.w < 0 || mainScreenRect.h < 0 ||
+        mainScreenRect.x > INT32_MAX - mainScreenRect.w ||
+        mainScreenRect.y > INT32_MAX - mainScreenRect.h) {
+        RS_LOGW("%{public}s: invalid visible rect[%{public}d, %{public}d, %{public}d, %{public}d]", _func_,
+            mainScreenRect.x, mainScreenRect.y, mainScreenRect.w, mainScreenRect.h);
+        return INVALID_ARGUMENTS;
     }
 
     // zero Rect means disable visible rect
@@ -1159,6 +1172,7 @@ void RSScreenManager::MockHdiScreenConnected(std::shared_ptr<RSScreen> rsScreen)
     if (rsScreen == nullptr) {
         return;
     }
+    std::lock_guard<std::mutex> lock(screenMapMutex_);
     screens_[rsScreen->Id()] = rsScreen;
 }
 

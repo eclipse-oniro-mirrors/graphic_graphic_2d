@@ -44,6 +44,7 @@ public:
     void Init();
 private:
 #ifdef RS_SUBSCRIBE_SENSOR_ENABLE
+    void CheckBootCompleted();
     void RegisterSensorCallback();
     void UnRegisterSensorCallback();
     static void OnBootComplete(const char* key, const char* value, void* context);

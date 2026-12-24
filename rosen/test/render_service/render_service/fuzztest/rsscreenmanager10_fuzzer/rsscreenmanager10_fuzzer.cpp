@@ -343,7 +343,7 @@ void DoGetIsFoldScreenFlagAfterFoldUpdate(FuzzedDataProvider& fdp)
 {
     ScreenId screenId = fdp.ConsumeIntegralInRange<ScreenId>(0, FUZZ_SCREEN_ID_RANGE_MAX);
     bool connected = fdp.ConsumeBool();
-    g_screenManager->UpdateFoldScreenConnectStatusLocked(screenId, connected);
+    g_screenManager->UpdateFoldScreenConnectStatus(screenId, connected);
     bool isFold = g_screenManager->GetIsFoldScreenFlag();
     (void)isFold;
 }
@@ -445,12 +445,12 @@ void DoSequenceFoldScreenScenario(FuzzedDataProvider& fdp)
 {
     ScreenId screenId = fdp.ConsumeIntegralInRange<ScreenId>(0, FUZZ_SCREEN_ID_RANGE_MAX);
     bool connected = fdp.ConsumeBool();
-    g_screenManager->UpdateFoldScreenConnectStatusLocked(screenId, connected);
+    g_screenManager->UpdateFoldScreenConnectStatus(screenId, connected);
     bool isFoldBefore = g_screenManager->GetIsFoldScreenFlag();
     (void)isFoldBefore;
     ScreenId screenId2 = fdp.ConsumeIntegralInRange<ScreenId>(0, FUZZ_SCREEN_ID_RANGE_MAX);
     bool connected2 = fdp.ConsumeBool();
-    g_screenManager->UpdateFoldScreenConnectStatusLocked(screenId2, connected2);
+    g_screenManager->UpdateFoldScreenConnectStatus(screenId2, connected2);
     bool isFoldAfter = g_screenManager->GetIsFoldScreenFlag();
     (void)isFoldAfter;
 }
@@ -596,7 +596,7 @@ void DoSequenceFoldScreenMultiUpdate(FuzzedDataProvider& fdp)
     for (uint8_t i = 0; i < updateCount; i++) {
         ScreenId screenId = fdp.ConsumeIntegralInRange<ScreenId>(0, FUZZ_SCREEN_ID_RANGE_MAX);
         bool connected = fdp.ConsumeBool();
-        g_screenManager->UpdateFoldScreenConnectStatusLocked(screenId, connected);
+        g_screenManager->UpdateFoldScreenConnectStatus(screenId, connected);
     }
     bool isFold = g_screenManager->GetIsFoldScreenFlag();
     (void)isFold;
@@ -640,7 +640,7 @@ void DoSequenceVScreenAndFold(FuzzedDataProvider& fdp)
     ScreenId vScreenId = CreateSimpleFuzzVirtualScreen(fdp);
     ScreenId foldScreenId = fdp.ConsumeIntegralInRange<ScreenId>(0, FUZZ_SCREEN_ID_RANGE_MAX);
     bool connected = fdp.ConsumeBool();
-    g_screenManager->UpdateFoldScreenConnectStatusLocked(foldScreenId, connected);
+    g_screenManager->UpdateFoldScreenConnectStatus(foldScreenId, connected);
     bool isFold = g_screenManager->GetIsFoldScreenFlag();
     (void)isFold;
     uint32_t num = g_screenManager->GetCurrentVirtualScreenNum();

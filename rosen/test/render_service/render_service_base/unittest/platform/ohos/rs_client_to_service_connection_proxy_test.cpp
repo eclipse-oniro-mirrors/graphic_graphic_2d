@@ -491,6 +491,27 @@ HWTEST_F(RSClientToServiceConnectionProxyTest, SetScreenActiveRect, TestSize.Lev
 }
 
 /**
+ * @tc.name: SetScreenActiveRectRepCode
+ * @tc.desc: Test SetScreenActiveRect reads and preserves repCode from the reply
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionProxyTest, SetScreenActiveRectRepCode, TestSize.Level1)
+{
+    constexpr uint32_t expectedRepCode = static_cast<uint32_t>(StatusCode::INVALID_ARGUMENTS);
+    sptr<IRemoteObjectMock> remoteObject = new IRemoteObjectMock;
+    auto mockproxy = std::make_shared<RSClientToServiceConnectionProxy>(remoteObject);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(
+        testing::Invoke([expectedRepCode](uint32_t, MessageParcel&, MessageParcel& reply, MessageOption&) {
+            reply.WriteUint32(expectedRepCode);
+            return 0;
+        }));
+    Rect activeRect {0, 0, 0, 0};
+    uint32_t repCode = 0;
+    EXPECT_EQ(mockproxy->SetScreenActiveRect(1, activeRect, repCode), ERR_OK);
+    EXPECT_EQ(repCode, expectedRepCode);
+}
+
+/**
  * @tc.name: SetScreenOffset Test
  * @tc.desc: SetScreenOffset Test
  * @tc.type:FUNC

@@ -377,6 +377,26 @@ HWTEST_F(RSServiceToRenderConnectionTest, UnRegisterSharedTypefaceTest001, TestS
     EXPECT_TRUE(ret);
 }
 /*
+ * @tc.name: NotifyWithNullRenderProcessAgentTest
+ * @tc.desc: Test notify interfaces return false when renderProcessAgent_ is nullptr
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionTest, NotifyWithNullRenderProcessAgentTest, TestSize.Level1)
+{
+    sptr<RSRenderProcessAgent> nullProcessAgent = nullptr;
+    sptr<RSRenderPipelineAgent> nullPipelineAgent = nullptr;
+    auto conn = sptr<RSServiceToRenderConnection>::MakeSptr(nullProcessAgent, nullPipelineAgent);
+    ASSERT_NE(conn, nullptr);
+
+    auto screenProperty = sptr<RSScreenProperty>::MakeSptr();
+    EXPECT_FALSE(conn->NotifyScreenConnectInfoToRender(screenProperty, nullptr, nullptr));
+    EXPECT_FALSE(conn->NotifyScreenDisconnectInfoToRender(TEST_SCREEN_ID));
+    EXPECT_FALSE(conn->NotifyScreenPropertyChangedInfoToRender(
+        TEST_SCREEN_ID, ScreenPropertyType::RENDER_RESOLUTION, nullptr));
+}
+
+/**
  * @tc.name: NotifyScreenConnectInfoToRenderTest001
  * @tc.desc: Test NotifyScreenConnectInfoToRender with valid screen property and null connections
  * @tc.type: FUNC

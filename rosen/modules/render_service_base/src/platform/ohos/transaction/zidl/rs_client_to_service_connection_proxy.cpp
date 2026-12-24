@@ -3561,11 +3561,13 @@ ErrCode RSClientToServiceConnectionProxy::SetScreenActiveRect(ScreenId id, const
         repCode = RS_CONNECTION_ERROR;
         return ERR_INVALID_VALUE;
     }
-    if (!reply.ReadUint32(repCode)) {
+    uint32_t result{0};
+    if (!reply.ReadUint32(result)) {
         ROSEN_LOGE("RSClientToServiceConnectionProxy::SetScreenActiveRect Read result failed");
         repCode = READ_PARCEL_ERR;
         return ERR_INVALID_VALUE;
     }
+    repCode = result;
     return ERR_OK;
 }
 
