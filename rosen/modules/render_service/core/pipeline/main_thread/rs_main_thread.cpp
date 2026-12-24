@@ -1698,7 +1698,7 @@ bool RSMainThread::NeedConsumeMultiCommand(int32_t& dvsyncPid)
     return false;
 }
 
-bool RSMainThread::NeedConsumeDVSyncCommand(uint32_t& endIndex,
+bool RSMainThread::NeedConsumeDVSyncCommand(uint64_t& endIndex,
     std::vector<std::unique_ptr<RSTransactionData>>& transactionVec)
 {
     uint64_t lastTime = 0;
@@ -1763,7 +1763,7 @@ void RSMainThread::CheckAndUpdateTransactionIndex(std::shared_ptr<TransactionDat
         auto& lastIndex = rsTransactionElem.second.first;
         auto& transactionVec = rsTransactionElem.second.second;
         auto iter = transactionVec.begin();
-        uint32_t endIndex = 0;
+        uint64_t endIndex = 0;
         bool isDVSyncConsume = false;
         if (needConsume && pid == dvsyncPid) {
             isDVSyncConsume = NeedConsumeDVSyncCommand(endIndex, transactionVec);
@@ -1845,7 +1845,8 @@ void RSMainThread::ProcessCommandForUniRender()
         for (auto& rsTransactionElem : *transactionDataEffective) {
             for (auto& rsTransaction : rsTransactionElem.second) {
                 if (rsTransaction) {
-                    RS_TRACE_NAME_FMT("[pid:%d, index:%d]", rsTransactionElem.first, rsTransaction->GetIndex());
+                    RS_TRACE_NAME_FMT("[pid:%d, index:%" PRIu64 "]", rsTransactionElem.first,
+                        rsTransaction->GetIndex());
                 }
                 // If this transaction is marked as requiring synchronization and the SyncId for synchronization is not
                 // 0, or if there have been previous transactions of this process considered as synchronous, then all
