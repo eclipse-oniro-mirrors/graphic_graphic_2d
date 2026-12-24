@@ -2044,7 +2044,7 @@ HWTEST_F(RSScreenTest, GetScreenGamutMap_InvalidHdiMode, testing::ext::TestSize.
  * @tc.name: SetVirtualMirrorScreenCanvasRotation_001
  * @tc.desc: SetVirtualMirrorScreenCanvasRotation Test, not virtual, expect false.
  * @tc.type: FUNC
- * @tc.require: issueI78T3Z
+ * @tc.require: issueIAIRAN
  */
 HWTEST_F(RSScreenTest, SetVirtualMirrorScreenCanvasRotation_001, testing::ext::TestSize.Level1)
 {
