@@ -318,7 +318,7 @@ void RsSubThreadCache::InitCacheSurface(Drawing::GPUContext* gpuContext,
 {
     bool isNeedFP16 = hdrParam.first;
     RS_TRACE_NAME_FMT("InitCacheSurface id:%" PRIu64" targetColorGamut:%d isNeedFP16:%d",
-        nodeId_, targetColorGamut_.load(), isNeedFP16);
+        nodeId_, targetColorGamut_, isNeedFP16);
     if (!nodeDrawable) {
         RS_LOGE("InitCacheSurface nodeDrawable is nullptr");
         return;
@@ -382,14 +382,13 @@ void RsSubThreadCache::InitCacheSurface(Drawing::GPUContext* gpuContext,
         // When the colorType is FP16, the colorspace of the uifirst buffer must be sRGB
         // In other cases, the colorspace follows the targetColorGamut_
         auto colorSpace = Drawing::ColorSpace::CreateSRGB();
-        auto targetColorGamut = targetColorGamut_.load();
-        RS_LOGD("InitCacheSurface sub thread cache's targetColorGamut_ is [%{public}d]", targetColorGamut);
+        RS_LOGD("InitCacheSurface sub thread cache's targetColorGamut_ is [%{public}d]", targetColorGamut_);
         if (isNeedFP16) {
             format = VK_FORMAT_R16G16B16A16_SFLOAT;
             colorType = Drawing::ColorType::COLORTYPE_RGBA_F16;
             RS_LOGD("InitCacheSurface colorType is FP16, take colorspace to sRGB");
-        } else if (targetColorGamut != GRAPHIC_COLOR_GAMUT_SRGB) {
-            colorSpace = (targetColorGamut == GRAPHIC_COLOR_GAMUT_DISPLAY_P3) ?
+        } else if (targetColorGamut_ != GRAPHIC_COLOR_GAMUT_SRGB) {
+            colorSpace = (targetColorGamut_ == GRAPHIC_COLOR_GAMUT_DISPLAY_P3) ?
                 Drawing::ColorSpace::CreateRGB(Drawing::CMSTransferFuncType::SRGB, Drawing::CMSMatrixType::DCIP3) :
                 Drawing::ColorSpace::CreateRGB(Drawing::CMSTransferFuncType::SRGB, Drawing::CMSMatrixType::REC2020);
         }
