@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <cmath>
 #include <gtest/gtest.h>
 
 #include "property/rs_effect_properties.h"
@@ -636,6 +637,39 @@ HWTEST_F(RSEffectPropertiesTest, GenerateColorFilter005, TestSize.Level1)
     EXPECT_NE(properties.GetColorFilter(), nullptr);
     // while loop subtracts 360
     properties.SetHueRotate(720.0f);
+    EXPECT_TRUE(properties.GenerateColorFilter());
+    EXPECT_NE(properties.GetColorFilter(), nullptr);
+}
+
+/**
+ * @tc.name: GenerateColorFilter006
+ * @tc.desc: test GenerateColorFilter hueRotate validity: non-finite input skipped, fmod result in (359.999, 360)
+ *           subtracts 360 once, other wrapped values kept as is
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSEffectPropertiesTest, GenerateColorFilter006, TestSize.Level1)
+{
+    RSEffectProperties properties;
+    // non-finite values are rejected by validity check, no filter generated
+    properties.SetHueRotate(INFINITY);
+    EXPECT_TRUE(properties.GenerateColorFilter());
+    EXPECT_EQ(properties.GetColorFilter(), nullptr);
+    properties.SetHueRotate(-INFINITY);
+    EXPECT_TRUE(properties.GenerateColorFilter());
+    EXPECT_EQ(properties.GetColorFilter(), nullptr);
+    properties.SetHueRotate(NAN);
+    EXPECT_TRUE(properties.GenerateColorFilter());
+    EXPECT_EQ(properties.GetColorFilter(), nullptr);
+    // fmod result in (359.999, 360) hits epsilon edge and subtracts 360 once
+    properties.SetHueRotate(359.9995f);
+    EXPECT_TRUE(properties.GenerateColorFilter());
+    EXPECT_NE(properties.GetColorFilter(), nullptr);
+    properties.SetHueRotate(719.9995f);
+    EXPECT_TRUE(properties.GenerateColorFilter());
+    EXPECT_NE(properties.GetColorFilter(), nullptr);
+    // other wrapped values skip the subtraction branch
+    properties.SetHueRotate(1080.0f);
     EXPECT_TRUE(properties.GenerateColorFilter());
     EXPECT_NE(properties.GetColorFilter(), nullptr);
 }
