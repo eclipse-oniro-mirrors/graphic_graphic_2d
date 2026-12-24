@@ -4606,6 +4606,52 @@ HWTEST_F(RSRenderNodeTest, SetUIContextTokenTest001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetUIContextTokenListBoundedTest
+ * @tc.desc: test token history is bounded and keeps the latest tokens
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, SetUIContextTokenListBoundedTest, TestSize.Level1)
+{
+    auto renderNode = std::make_shared<RSRenderNode>(1);
+    ASSERT_NE(renderNode, nullptr);
+    constexpr uint64_t tokenBase = 1000;
+    constexpr size_t maxTokenCount = RSRenderNode::MAX_UI_CONTEXT_TOKEN_LIST_SIZE;
+
+    // Fill up to the limit: unique tokens append while the list is not full.
+    for (size_t i = 0; i < maxTokenCount; ++i) {
+        renderNode->SetUIContextToken(tokenBase + i);
+    }
+    auto tokenList = renderNode->GetUIContextTokenList();
+    ASSERT_EQ(tokenList.size(), maxTokenCount);
+    EXPECT_EQ(renderNode->GetUIContextToken(), tokenBase + maxTokenCount - 1);
+    EXPECT_EQ(tokenList.front(), tokenBase);
+    EXPECT_EQ(tokenList.back(), tokenBase + maxTokenCount - 1);
+
+    // Duplicate token at full capacity: update current token without growing list.
+    renderNode->SetUIContextToken(tokenBase);
+    tokenList = renderNode->GetUIContextTokenList();
+    ASSERT_EQ(tokenList.size(), maxTokenCount);
+    EXPECT_EQ(renderNode->GetUIContextToken(), tokenBase);
+    EXPECT_EQ(tokenList.front(), tokenBase);
+    EXPECT_EQ(tokenList.back(), tokenBase + maxTokenCount - 1);
+
+    // New token at full capacity: evict oldest token and keep the new current token.
+    renderNode->SetUIContextToken(tokenBase + maxTokenCount);
+    tokenList = renderNode->GetUIContextTokenList();
+    ASSERT_EQ(tokenList.size(), maxTokenCount);
+    EXPECT_EQ(renderNode->GetUIContextToken(), tokenBase + maxTokenCount);
+    EXPECT_EQ(tokenList.front(), tokenBase + 1);
+    EXPECT_EQ(tokenList.back(), tokenBase + maxTokenCount);
+
+    // Re-setting the latest token stays idempotent at full capacity.
+    renderNode->SetUIContextToken(tokenBase + maxTokenCount);
+    tokenList = renderNode->GetUIContextTokenList();
+    ASSERT_EQ(tokenList.size(), maxTokenCount);
+    EXPECT_EQ(tokenList.front(), tokenBase + 1);
+    EXPECT_EQ(tokenList.back(), tokenBase + maxTokenCount);
+}
+
+/**
  * @tc.name: GetUIContextTokenListTest001
  * @tc.desc: test
  * @tc.type: FUNC
