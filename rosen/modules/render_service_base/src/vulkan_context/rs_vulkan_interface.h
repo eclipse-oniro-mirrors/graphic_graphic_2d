@@ -239,7 +239,7 @@ private:
     std::mutex graphicsQueueMutex_;
 
     RenderEngineType type_ = RenderEngineType::BASIC_RENDER;
-    void* handle_;
+    void* handle_ = nullptr;
     bool acquiredMandatoryProcAddresses_ = false;
     static VkInstance instance_;
     VkPhysicalDevice physicalDevice_ = VK_NULL_HANDLE;
@@ -251,13 +251,13 @@ private:
     // Vulkan特性链
     VkPhysicalDeviceFeatures2 physicalDeviceFeatures2_;
     VkPhysicalDeviceProtectedMemoryFeatures* protectedMemoryFeatures_ = nullptr;
-    VkPhysicalDeviceSamplerYcbcrConversionFeatures ycbcrFeature_;
-    VkPhysicalDeviceSynchronization2Features sync2Feature_;
-    VkPhysicalDeviceDescriptorIndexingFeatures bindlessFeature_;
-    VkPhysicalDeviceTimelineSemaphoreFeatures timelineFeature_;
+    VkPhysicalDeviceSamplerYcbcrConversionFeatures ycbcrFeature_ = {};
+    VkPhysicalDeviceSynchronization2Features sync2Feature_ = {};
+    VkPhysicalDeviceDescriptorIndexingFeatures bindlessFeature_ = {};
+    VkPhysicalDeviceTimelineSemaphoreFeatures timelineFeature_ = {};
 
-    std::vector<const char*> deviceExtensions_;
-    VkDeviceMemoryExclusiveThresholdHUAWEI deviceMemoryExclusiveThreshold_;
+    std::vector<const char*> deviceExtensions_ = {};
+    VkDeviceMemoryExclusiveThresholdHUAWEI deviceMemoryExclusiveThreshold_ = {};
 
     RsVulkanMemStat mVkMemStat;
     std::atomic<VulkanDeviceStatus> deviceStatus_ = VulkanDeviceStatus::UNINITIALIZED;
@@ -288,9 +288,9 @@ private:
     PFN_vkVoidFunction AcquireProc(const char* proc_name, const VkInstance& instance) const;
     PFN_vkVoidFunction AcquireProc(const char* proc_name, const VkDevice& device) const;
 
-    skgpu::VulkanBackendContext backendContext_;
-    skgpu::VulkanExtensions skVkExtensions_;
-    bool isProtected_;
+    skgpu::VulkanBackendContext backendContext_ = {};
+    skgpu::VulkanExtensions skVkExtensions_ = {};
+    bool isProtected_ = false;
 
     friend class RsVulkanContext;
 };
