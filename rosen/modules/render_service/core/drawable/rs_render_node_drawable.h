@@ -38,6 +38,7 @@ struct TRACE3D_CORE_API_TABLE;
 
 namespace OHOS::Rosen {
 class RSLayerCacheManager;
+class RSRenderGroupTreeConsumer;
 class RSRenderNode;
 class RSRenderParams;
 class RSPaintFilterCanvas;
@@ -83,6 +84,8 @@ public:
     }
 
     bool ShouldPaint() const;
+
+    void ResetParallelUpdateSurface() { isParallelUpdateSurface_ = false; }
 
     static int GetTotalProcessedNodeCount();
     static void TotalProcessedNodeCountInc();
@@ -148,6 +151,7 @@ public:
     bool IsDrawingBlurForCache();
     void SetDrawExcludedSubTreeForCache(bool value);
     bool IsDrawingExcludedSubTreeForCache();
+    void UpdateCacheSurfaceForParallel(Drawing::Canvas& canvas);
 
 protected:
     explicit RSRenderNodeDrawable(std::shared_ptr<const RSRenderNode>&& node);
@@ -206,6 +210,12 @@ protected:
     void ClearCachedSurface();
 
     bool CheckIfNeedUpdateCache(RSRenderParams& params, int32_t& updateTimes);
+    bool ShouldSkipCacheByDisabledCacheType(const RSRenderParams& params, bool opincCachedMark);
+    bool ShouldDisableCacheByFilterOrSize(const RSRenderParams& params);
+    bool ComputeNeedUpdateCache(const RSRenderParams& params, int32_t updateTimes);
+    bool ShouldDisableCacheByContinuousUpdate(const RSRenderParams& params, bool needUpdateCache);
+    bool ShouldSkipCacheByDisabledCacheOrNoUpdate(const RSRenderParams& params, bool needUpdateCache,
+        bool hasFilter, bool opincCachedMark, RSDrawingCacheType cacheType);
     bool BufferNeedUpdate(std::shared_ptr<Drawing::Surface>& cacheSurface,
         bool isNeedFP16, GraphicColorGamut colorGamut) const;
     void UpdateCacheSurface(Drawing::Canvas& canvas, const RSRenderParams& params);
@@ -262,11 +272,20 @@ private:
         Drawing::RectI& dstRect);
     bool IsOverlappedWithExistingFilters(Drawing::Canvas& canvas, const RSRenderParams& params) const;
     void ClearDrawingCacheDataMap();
+    std::shared_ptr<Drawing::Surface> GetOrInitCacheSurface(RSPaintFilterCanvas* canvas,
+        const RSRenderParams& params);
+    std::shared_ptr<Drawing::Surface> ReuseCacheSurface(
+        RSPaintFilterCanvas* canvas);
+    bool ShouldUpdateCacheSurface();
+    bool CheckUpdateCacheSurfaceConditions();
+    bool EnsureSurfaceReady(RSPaintFilterCanvas& canvas);
     friend class RsSubThreadCache;
     friend class OHOS::Rosen::RSLayerCacheManager;
+    friend class OHOS::Rosen::RSRenderGroupTreeConsumer;
     std::unique_ptr<RSOpincDrawCache> opincDrawCache_ = nullptr;
     std::unique_ptr<RSLayerPartDrawCache> layerPartDrawCache_ = nullptr;
     std::unique_ptr<RSRenderGroupCacheDrawable> renderGroupCacheDrawable_ = nullptr;
+    bool isParallelUpdateSurface_ = false;
 };
 } // namespace DrawableV2
 } // namespace OHOS::Rosen

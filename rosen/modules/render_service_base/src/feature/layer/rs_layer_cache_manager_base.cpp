@@ -20,6 +20,9 @@
 namespace OHOS {
 namespace Rosen {
 std::vector<std::shared_ptr<DrawableV2::RSRenderNodeDrawableAdapter>> RSLayerCacheManagerBase::layerDrawables_;
+#ifdef SUBTREE_PARALLEL_ENABLE
+std::atomic<bool> RSLayerCacheManagerBase::hasCacheChanged_ = false;
+#endif
 
 bool RSLayerCacheManagerBase::IsNodeUnSupportLayer(std::shared_ptr<RSRenderNode> node)
 {

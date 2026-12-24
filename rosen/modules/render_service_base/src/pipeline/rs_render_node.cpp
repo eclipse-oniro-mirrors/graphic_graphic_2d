@@ -612,12 +612,6 @@ void RSRenderNode::SetHasUnobscuredUEC()
     stagingRenderParams_->SetHasUnobscuredUEC(hasUnobscuredUEC);
 }
 
-#ifdef SUBTREE_PARALLEL_ENABLE
-void RSRenderNode::ClearSubtreeParallelNodes()
-{
-    subtreeParallelNodes_.clear();
-}
-
 void RSRenderNode::ResetRepaintBoundaryInfo()
 {
     isAllChildRepaintBoundary_ = true;
@@ -635,6 +629,12 @@ void RSRenderNode::UpdateRepaintBoundaryInfo(RSRenderNode& node)
 uint32_t RSRenderNode::GetRepaintBoundaryWeight()
 {
     return repaintBoundaryWeight_;
+}
+
+#ifdef SUBTREE_PARALLEL_ENABLE
+void RSRenderNode::ClearSubtreeParallelNodes()
+{
+    subtreeParallelNodes_.clear();
 }
 
 void RSRenderNode::UpdateSubTreeParallelNodes()
@@ -5011,6 +5011,9 @@ void RSRenderNode::OnSync()
         GetFilterDrawable(RSDrawableSlot::COMPOSITING_FILTER)};
     if (stagingRenderParams_->NeedSync()) {
         stagingRenderParams_->OnSync(renderDrawable_->renderParams_);
+    }
+    if (renderDrawable_->renderParams_ != nullptr) {
+        renderDrawable_->renderParams_->SetRepaintBoundaryWeight(GetRepaintBoundaryWeight());
     }
 #endif
     if (unobscuredUECChildrenNeedSync_) {

@@ -49,6 +49,16 @@ bool SubtreeParallelParam::GetMultiWinPolicyEnabled()
     return isMultiWinPolicyEnable_;
 }
 
+void SubtreeParallelParam::SetNodeGroupPolicyEnabled(bool isNodeGroupPolicyEnable)
+{
+    isNodeGroupPolicyEnable_ = isNodeGroupPolicyEnable;
+}
+
+bool SubtreeParallelParam::GetNodeGroupPolicyEnabled()
+{
+    return isNodeGroupPolicyEnable_;
+}
+
 void SubtreeParallelParam::SetMultiWinSurfaceNum(int surfaceNum)
 {
     multiWinSurfaceNum_ = surfaceNum;

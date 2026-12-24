@@ -136,6 +136,11 @@ private:
         NodeId nodeId, RSPaintFilterCanvas& rscanvas);
     void FlushForVK(float width, float height, std::shared_ptr<RSContext> context,
         NodeId nodeId, RSPaintFilterCanvas& rscanvas);
+#if defined(RS_ENABLE_VK)
+    // Rewrap the local backendTexture_ with the current thread gpu context when FlushForVK runs on a parallel
+    // thread that does not own surface_. Never touches surface_ or its gpu context.
+    void BuildImageForParallelCanvas(RSPaintFilterCanvas& rscanvas, NodeId nodeId);
+#endif
 #if (defined(RS_ENABLE_GL) || defined(RS_ENABLE_VK))
     bool InitSurfaceForVK(int width, int height, RSPaintFilterCanvas& canvas);
     bool InitSurfaceForGL(int width, int height, RSPaintFilterCanvas& canvas);

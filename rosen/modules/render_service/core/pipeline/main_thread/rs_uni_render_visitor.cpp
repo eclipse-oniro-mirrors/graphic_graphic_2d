@@ -30,7 +30,12 @@
 #include "feature/dirty/rs_uni_dirty_occlusion_util.h"
 #include "feature/hwc/rs_uni_hwc_compute_util.h"
 #include "feature/hwc/rs_uni_hwc_prevalidate_param_util.h"
+#ifdef SUBTREE_PARALLEL_ENABLE
+#include "feature/layer/rs_layer_cache_manager.h"
+#include "feature/layer/rs_render_group_manager.h"
+#else
 #include "feature/layer/rs_layer_cache_manager_base.h"
+#endif
 #include "feature/occlusion_culling/rs_occlusion_handler.h"
 #include "feature/special_layer/rs_special_layer_utils.h"
 #ifdef RS_ENABLE_OVERLAY_DISPLAY
@@ -1294,6 +1299,9 @@ void RSUniRenderVisitor::QuickPrepareSurfaceRenderNode(RSSurfaceRenderNode& node
     auto isQuickSkip = !RSSystemProperties::IsFoldScreenFlag() &&
                        RSSystemProperties::GetPreparePhaseQuickSkipEnabled() && rsScreenNodeNum_ <= 1 &&
                        CheckQuickSkipSurfaceRenderNode(node);
+#ifdef SUBTREE_PARALLEL_ENABLE
+    auto recordAuto = RSRenderGroupManager::Instance().RecordRenderGroupNode(node);
+#endif
     if (isQuickSkip) {
         RS_TRACE_NAME_FMT(
             "RSUniRender::QuickPrepare:[%s] nodeId[%" PRIu64 "] pid[%d] nodeType[%u]"
@@ -2228,6 +2236,9 @@ void RSUniRenderVisitor::QuickPrepareCanvasRenderNode(RSCanvasRenderNode& node, 
         RS_OPTIONAL_TRACE_END_LEVEL(TRACE_LEVEL_PRINT_NODEID);
         return;
     }
+#ifdef SUBTREE_PARALLEL_ENABLE
+    auto recordAuto = RSRenderGroupManager::Instance().RecordRenderGroupNode(node);
+#endif
     dirtyFlag_ =
         node.UpdateDrawRectAndDirtyRegion(*dirtyManager, dirtyFlag_, prepareClipRect_, parentSurfaceNodeMatrix_);
 

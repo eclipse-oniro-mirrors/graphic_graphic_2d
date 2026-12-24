@@ -27,6 +27,7 @@ public:
     static bool GetSubtreeEnable();
     static bool GetRBPolicyEnabled();
     static bool GetMultiWinPolicyEnabled();
+    static bool GetNodeGroupPolicyEnabled();
     static int GetMultiWinSurfaceNum();
     static int GetRBChildrenWeight();
     static int GetRBSubtreeWeight();
@@ -36,6 +37,7 @@ protected:
     static void SetSubtreeEnable(bool isSubtreeEnable);
     static void SetMultiWinPolicyEnabled(bool isMultiWinPolicyEnable);
     static void SetRBPolicyEnabled(bool isRBPolicyEnable);
+    static void SetNodeGroupPolicyEnabled(bool isNodeGroupPolicyEnable);
     static void SetMultiWinSurfaceNum(int surfaceNum);
     static void SetRBChildrenWeight(int weight);
     static void SetRBSubtreeWeight(int weight);
@@ -45,6 +47,7 @@ private:
     inline static bool isSubtreeEnable_ = false;
     inline static bool isMultiWinPolicyEnable_ = false;
     inline static bool isRBPolicyEnable_ = false;
+    inline static bool isNodeGroupPolicyEnable_ = true; // overridable by XML config
     inline static int multiWinSurfaceNum_ = -1;
     inline static int rbChildrenWeight_ = -1;
     inline static int rbSubTreeWeight_ = -1;
