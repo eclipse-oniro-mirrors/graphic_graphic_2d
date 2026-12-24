@@ -86,15 +86,17 @@ int64_t HgmVSyncGeneratorController::ChangeGeneratorRate(const uint32_t controll
         HGM_LOGE("HgmVSyncGeneratorController::vsyncGenerator is nullptr");
         return vsyncCount;
     }
+    int32_t pulseNum = -1;
     if (auto configPluseNum = HgmCore::Instance().GetPluseNum(); configPluseNum != -1) {
-        pulseNum_ = configPluseNum;
+        pulseNum = configPluseNum;
     } else {
         if (isNeedUpdateAppOffset && CheckNeedUpdateAppOffsetRefreshRate(controllerRate)) {
-            pulseNum_ = 0;
+            pulseNum = 0;
         } else {
-            pulseNum_ = GetAppOffset(controllerRate);
+            pulseNum = GetAppOffset(controllerRate);
         }
     }
+    pulseNum_.store(pulseNum);
 
     std::vector<VSyncGenerator::ListenerRefreshRateData> listenerRates;
     if (!appData.empty()) {
@@ -106,22 +108,22 @@ int64_t HgmVSyncGeneratorController::ChangeGeneratorRate(const uint32_t controll
 
     VSyncGenerator::ListenerPhaseOffsetData listenerPhase;
 
-    if (currentRate_ != controllerRate) {
+    if (currentRate_.load() != controllerRate) {
         HGM_LOGD("HgmVSyncGeneratorController::ChangeGeneratorRate controllerRate = %{public}u, appOffset = %{public}d",
-            controllerRate, pulseNum_);
+            controllerRate, pulseNum);
         RS_TRACE_NAME("HgmVSyncGeneratorController::ChangeGeneratorRate controllerRate: " +
-            std::to_string(controllerRate) + ", appOffset: " + std::to_string(pulseNum_) +
+            std::to_string(controllerRate) + ", appOffset: " + std::to_string(pulseNum) +
             ", nextVSyncTargetTime =" + std::to_string(targetTime));
         listenerPhase.cb = appController_;
-        listenerPhase.phaseByPulseNum = pulseNum_;
+        listenerPhase.phaseByPulseNum = pulseNum;
         vsyncGenerator_->ChangeGeneratorRefreshRateModel(
             listenerRates, listenerPhase, controllerRate, vsyncCount, targetTime);
-        currentOffset_ = vsyncGenerator_->GetVSyncPulse() * pulseNum_;
-        currentRate_ = controllerRate;
+        currentOffset_.store(vsyncGenerator_->GetVSyncPulse() * pulseNum);
+        currentRate_.store(controllerRate);
     } else {
         if (isNeedUpdateAppOffset) {
             listenerPhase.cb = appController_;
-            listenerPhase.phaseByPulseNum = pulseNum_;
+            listenerPhase.phaseByPulseNum = pulseNum;
         }
         vsyncGenerator_->ChangeGeneratorRefreshRateModel(listenerRates, listenerPhase, controllerRate, vsyncCount);
     }
