@@ -226,6 +226,7 @@ private:
 
 #ifdef RS_ENABLE_GPU
 constexpr int32_t MAX_ON_TREE_RECURSION_DEPTH = 20000;
+constexpr int32_t MAX_PREPARE_MODIFIERS_RECURSION_DEPTH = 20000;
 #endif
 } // namespace
 
@@ -1802,12 +1803,19 @@ void RSRenderNode::PrepareSelfNodeForApplyModifiers()
             PRIu64 "], and return", GetId());
         return;
     }
+    RSRecursionDepthGuard depthGuard(MAX_PREPARE_MODIFIERS_RECURSION_DEPTH);
     if (IsNodeMemClearEnable()) {
         ROSEN_LOGD("RSRenderNode::PrepareSelfNodeForApplyModifiers, node[id:%{public}" PRIu64 "]", GetId());
         InitRenderDrawableAndDrawableVec();
     }
     ApplyModifiers();
-    PrepareChildrenForApplyModifiers();
+    if (depthGuard.ExceedsLimit()) {
+        RS_LOGE_LIMIT(__func__, __line__, "RSRenderNode::PrepareSelfNodeForApplyModifiers: recursion depth exceeds "
+            "limit(%{public}d), skip children of node[id:%{public}" PRIu64 "]",
+            MAX_PREPARE_MODIFIERS_RECURSION_DEPTH, GetId());
+    } else {
+        PrepareChildrenForApplyModifiers();
+    }
 
     stagingRenderParams_->SetAlpha(GetRenderProperties().GetAlpha());
 

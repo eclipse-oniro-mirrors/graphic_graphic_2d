@@ -4647,6 +4647,40 @@ HWTEST_F(RSRenderNodeTest2, SetIsOnTheTreeDepthLimit001, TestSize.Level1)
     EXPECT_EQ(probe.GetDepth(), 1);
 }
 
+/**
+ * @tc.name: PrepareSelfNodeForApplyModifiersDepthLimit001
+ * @tc.desc: PrepareSelfNodeForApplyModifiers stops descending at the depth limit
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderNodeTest2, PrepareSelfNodeForApplyModifiersDepthLimit001, TestSize.Level1)
+{
+    constexpr int32_t CHAIN_LENGTH = 20001;
+    constexpr int32_t DEPTH_LIMIT = 20000;
+    constexpr float MARK_ALPHA = 0.5f;
+
+    std::vector<std::shared_ptr<RSRenderNode>> nodes;
+    nodes.reserve(CHAIN_LENGTH);
+    for (int32_t i = 0; i < CHAIN_LENGTH; i++) {
+        auto node = std::make_shared<RSRenderNode>(id + i, context);
+        node->SetGlobalAlpha(1.0f);
+        nodes.emplace_back(node);
+    }
+    for (int32_t i = 0; i + 1 < CHAIN_LENGTH; i++) {
+        nodes[i]->AddChild(nodes[i + 1]);
+    }
+    nodes[DEPTH_LIMIT - 1]->GetMutableRenderProperties().SetAlpha(MARK_ALPHA);
+    nodes[DEPTH_LIMIT]->GetMutableRenderProperties().SetAlpha(MARK_ALPHA);
+
+    nodes[0]->PrepareSelfNodeForApplyModifiers();
+
+    EXPECT_EQ(nodes[DEPTH_LIMIT - 1]->stagingRenderParams_->GetAlpha(), MARK_ALPHA);
+    EXPECT_NE(nodes[DEPTH_LIMIT]->stagingRenderParams_->GetAlpha(), MARK_ALPHA);
+    EXPECT_FALSE(nodes[0]->inTraversalPath_);
+    RSRecursionDepthGuard probe(DEPTH_LIMIT);
+    EXPECT_EQ(probe.GetDepth(), 1);
+}
+
 #endif
 } // namespace Rosen
 } // namespace OHOS
