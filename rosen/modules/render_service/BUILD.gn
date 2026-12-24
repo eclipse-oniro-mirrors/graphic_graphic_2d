@@ -527,6 +527,7 @@ ohos_shared_library("librender_service") {
   if (graphic_2d_feature_multi_display_features_enable) {
     defines += [ "RS_MULTI_DISPLAY_FEATURES" ]
     sources += [
+      "core/feature/distortion_correction/rs_distortion_correction.cpp",
       "main/render_server/server_config/rs_multi_display_feature_param_parse.cpp",
       "main/render_server/server_config/rs_multi_display_feature_param.cpp",
       "core/feature/multi_display_features/rs_multi_display_screen_interpolation_helper.cpp",

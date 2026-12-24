@@ -82,6 +82,9 @@
 #include "feature_cfg/graphic_feature_param_manager.h"
 #include "gmock/gmock.h"
 #include "surface_buffer_impl.h"
+#ifdef RS_MULTI_DISPLAY_FEATURES
+#include "feature/distortion_correction/rs_distortion_correction.h"
+#endif
 
 using namespace testing;
 using namespace testing::ext;
@@ -13029,6 +13032,214 @@ HWTEST_F(RSUniRenderVisitorTest, UpdateNodeFilterApsRate002, TestSize.Level1)
 
     nodeMap.UnregisterRenderNode(filterChildId);
 }
+
+#ifdef RS_MULTI_DISPLAY_FEATURES
+namespace {
+// Every other trigger of ResetDisplayDirtyRegion is pinned off by the caller, so the plugin state is
+// the only thing that can flip the outcome; keep the two screen sizes distinct for a readable diff.
+constexpr int32_t DISTORTION_SURFACE_WIDTH = 720;
+constexpr int32_t DISTORTION_SURFACE_HEIGHT = 1280;
+constexpr ScreenId DISTORTION_TEST_SCREEN_ID = 3;
+constexpr NodeId DISTORTION_TEST_NODE_ID = 100;
+
+// Restores every global the case touches, so a failing EXPECT cannot leak state into the next case.
+class DisplayDirtyRegionGuard {
+public:
+    DisplayDirtyRegionGuard() : mainThread_(*RSMainThread::Instance())
+    {
+        savedApi_ = RSDistortionCorrectionManager::Instance().plugin_;
+        savedAttempts_ = RSDistortionCorrectionManager::Instance().loadAttempts_;
+        savedAccessibility_ = mainThread_.isAccessibilityConfigChanged_;
+        savedCurtain_ = mainThread_.isCurtainScreenUsingStatusChanged_;
+        savedWatermarkFlag_ = mainThread_.watermarkFlag_;
+        savedLastWatermarkFlag_ = mainThread_.lastWatermarkFlag_;
+        savedWatermarkImg_ = mainThread_.watermarkImg_;
+        savedLastWatermarkImg_ = mainThread_.lastWatermarkImg_;
+        savedDfxCur_ = mainThread_.isDrawingCacheDfxEnabledOfCurFrame_;
+        savedDfxLast_ = mainThread_.isDrawingCacheDfxEnabledOfLastFrame_;
+        savedOverDrawCur_ = mainThread_.isOverDrawEnabledOfCurFrame_;
+        savedOverDrawLast_ = mainThread_.isOverDrawEnabledOfLastFrame_;
+#ifdef RS_ENABLE_TV_SHUTTER_3D
+        savedUiMode3D_ = mainThread_.uiMode_.load();
+#endif
+        PinTriggersOff();
+    }
+
+    ~DisplayDirtyRegionGuard()
+    {
+        RSDistortionCorrectionManager::Instance().plugin_ = savedApi_;
+        RSDistortionCorrectionManager::Instance().loadAttempts_ = savedAttempts_;
+        mainThread_.isAccessibilityConfigChanged_ = savedAccessibility_;
+        mainThread_.isCurtainScreenUsingStatusChanged_ = savedCurtain_;
+        mainThread_.watermarkFlag_ = savedWatermarkFlag_;
+        mainThread_.lastWatermarkFlag_ = savedLastWatermarkFlag_;
+        mainThread_.watermarkImg_ = savedWatermarkImg_;
+        mainThread_.lastWatermarkImg_ = savedLastWatermarkImg_;
+        mainThread_.isDrawingCacheDfxEnabledOfCurFrame_ = savedDfxCur_;
+        mainThread_.isDrawingCacheDfxEnabledOfLastFrame_ = savedDfxLast_;
+        mainThread_.isOverDrawEnabledOfCurFrame_ = savedOverDrawCur_;
+        mainThread_.isOverDrawEnabledOfLastFrame_ = savedOverDrawLast_;
+#ifdef RS_ENABLE_TV_SHUTTER_3D
+        mainThread_.uiMode_ = savedUiMode3D_;
+#endif
+    }
+
+    // Never dlopen inside a UT process: the plugin table is injected directly.
+    void InstallUnavailablePlugin()
+    {
+        auto& manager = RSDistortionCorrectionManager::Instance();
+        manager.plugin_ = RSDistortionCorrectionManager::PluginApi();
+        manager.loadAttempts_ = 1;
+        // IsDistortionCorrectionEnabled short-circuits on this flag, the query callback is never reached.
+        ASSERT_FALSE(manager.IsDistortionCorrectionAvailable());
+    }
+
+    void InstallPluginWithQuery(bool queryResult)
+    {
+        auto& manager = RSDistortionCorrectionManager::Instance();
+        RSDistortionCorrectionManager::PluginApi api;
+        api.available = true;
+        api.distortionQuery = [queryResult](uint64_t) { return queryResult; };
+        manager.plugin_ = api;
+        manager.loadAttempts_ = 1;
+        ASSERT_TRUE(manager.IsDistortionCorrectionAvailable());
+    }
+
+private:
+    void PinTriggersOff()
+    {
+        mainThread_.isAccessibilityConfigChanged_ = false;
+        mainThread_.isCurtainScreenUsingStatusChanged_ = false;
+        // IsWatermarkFlagChanged compares both the flag and the image, so both pairs must match.
+        mainThread_.lastWatermarkFlag_ = mainThread_.watermarkFlag_;
+        mainThread_.lastWatermarkImg_ = mainThread_.watermarkImg_;
+        mainThread_.isDrawingCacheDfxEnabledOfLastFrame_ = mainThread_.isDrawingCacheDfxEnabledOfCurFrame_;
+        mainThread_.isOverDrawEnabledOfLastFrame_ = mainThread_.isOverDrawEnabledOfCurFrame_;
+#ifdef RS_ENABLE_TV_SHUTTER_3D
+        // MODE_2D keeps the TV shutter branch from forcing ret true on its own.
+        mainThread_.uiMode_ = UIMode3D::MODE_2D;
+#endif
+    }
+
+    RSMainThread& mainThread_;
+    RSDistortionCorrectionManager::PluginApi savedApi_;
+    size_t savedAttempts_ = 0;
+    bool savedAccessibility_ = false;
+    bool savedCurtain_ = false;
+    bool savedWatermarkFlag_ = false;
+    bool savedLastWatermarkFlag_ = false;
+    std::shared_ptr<Drawing::Image> savedWatermarkImg_;
+    std::shared_ptr<Drawing::Image> savedLastWatermarkImg_;
+    bool savedDfxCur_ = false;
+    bool savedDfxLast_ = false;
+    bool savedOverDrawCur_ = false;
+    bool savedOverDrawLast_ = false;
+#ifdef RS_ENABLE_TV_SHUTTER_3D
+    UIMode3D savedUiMode3D_ = UIMode3D::MODE_2D;
+#endif
+};
+
+// Builds a visitor whose only pending trigger is the distortion plugin query.
+std::shared_ptr<RSUniRenderVisitor> MakeDistortionVisitor(
+    const std::shared_ptr<RSScreenRenderNode>& screenNode, std::shared_ptr<RSDirtyRegionManager>& dirtyManager)
+{
+    auto visitor = std::make_shared<RSUniRenderVisitor>();
+    dirtyManager = std::make_shared<RSDirtyRegionManager>();
+    // Fix the surface rect up front: ResetDirtyAsSurfaceSize falls back to it when no active rect is set.
+    dirtyManager->SetSurfaceSize(DISTORTION_SURFACE_WIDTH, DISTORTION_SURFACE_HEIGHT);
+    // Clear() wipes dirtyRegion_ but keeps surfaceRect_, so an empty dirtyRegion_ afterwards can only mean
+    // ResetDirtyAsSurfaceSize did not run.
+    dirtyManager->Clear();
+    visitor->curScreenNode_ = screenNode;
+    visitor->curScreenDirtyManager_ = dirtyManager;
+    visitor->isCompleteRenderEnabled_ = false;
+    visitor->zoomStateChange_ = false;
+    return visitor;
+}
+
+// The screen stays out of the special-fold branch on two counts: that branch needs screen id 0 and the test
+// screen uses DISTORTION_TEST_SCREEN_ID. It also appends a gradient strip on top of the surface rect, which
+// would make the expected rect device dependent.
+std::shared_ptr<RSScreenRenderNode> MakeDistortionScreenNode()
+{
+    auto rsContext = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(DISTORTION_TEST_NODE_ID, DISTORTION_TEST_SCREEN_ID,
+        rsContext);
+    screenNode->SetScreenDirtyFlag(false);
+    screenNode->SetIsLuminanceStatusChange(false);
+    return screenNode;
+}
+} // namespace
+
+/*
+ * @tc.name: ResetDisplayDirtyRegionDistortionPluginUnavailable
+ * @tc.desc: An unavailable distortion plugin must not force a full-surface dirty reset
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniRenderVisitorTest, ResetDisplayDirtyRegionDistortionPluginUnavailable, TestSize.Level1)
+{
+    DisplayDirtyRegionGuard guard;
+    guard.InstallUnavailablePlugin();
+
+    std::shared_ptr<RSDirtyRegionManager> dirtyManager;
+    auto visitor = MakeDistortionVisitor(MakeDistortionScreenNode(), dirtyManager);
+    ASSERT_NE(visitor, nullptr);
+
+    visitor->ResetDisplayDirtyRegion();
+
+    // Nothing triggered, so the historical dirty region stays as Clear() left it.
+    EXPECT_TRUE(dirtyManager->GetDirtyRegion().IsEmpty());
+    EXPECT_TRUE(dirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
+}
+
+/*
+ * @tc.name: ResetDisplayDirtyRegionDistortionPluginEnabled
+ * @tc.desc: An available plugin whose query reports the screen as enabled forces the dirty region to the surface
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniRenderVisitorTest, ResetDisplayDirtyRegionDistortionPluginEnabled, TestSize.Level1)
+{
+    DisplayDirtyRegionGuard guard;
+    guard.InstallPluginWithQuery(true);
+
+    std::shared_ptr<RSDirtyRegionManager> dirtyManager;
+    auto visitor = MakeDistortionVisitor(MakeDistortionScreenNode(), dirtyManager);
+    ASSERT_NE(visitor, nullptr);
+
+    visitor->ResetDisplayDirtyRegion();
+
+    // ResetDirtyAsSurfaceSize copies surfaceRect_ into dirtyRegion_ and the per-frame regions.
+    const RectI expectedRect(0, 0, DISTORTION_SURFACE_WIDTH, DISTORTION_SURFACE_HEIGHT);
+    EXPECT_EQ(dirtyManager->GetDirtyRegion(), expectedRect);
+    EXPECT_EQ(dirtyManager->GetCurrentFrameDirtyRegion(), expectedRect);
+    ASSERT_FALSE(dirtyManager->GetCurrentFrameAdvancedDirtyRegion().empty());
+    EXPECT_EQ(dirtyManager->GetCurrentFrameAdvancedDirtyRegion().front(), expectedRect);
+}
+
+/*
+ * @tc.name: ResetDisplayDirtyRegionDistortionPluginQueryFalse
+ * @tc.desc: An available plugin that reports the screen as disabled keeps the dirty region untouched
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniRenderVisitorTest, ResetDisplayDirtyRegionDistortionPluginQueryFalse, TestSize.Level1)
+{
+    DisplayDirtyRegionGuard guard;
+    // InstallPluginWithQuery asserts the table is usable, so a false outcome can only come from the query.
+    guard.InstallPluginWithQuery(false);
+
+    std::shared_ptr<RSDirtyRegionManager> dirtyManager;
+    auto visitor = MakeDistortionVisitor(MakeDistortionScreenNode(), dirtyManager);
+    ASSERT_NE(visitor, nullptr);
+
+    visitor->ResetDisplayDirtyRegion();
+
+    EXPECT_TRUE(dirtyManager->GetDirtyRegion().IsEmpty());
+    EXPECT_TRUE(dirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
+}
+#endif // RS_MULTI_DISPLAY_FEATURES
 
 } // namespace OHOS::Rosen
 #endif // RS_ENABLE_UNI_RENDER
