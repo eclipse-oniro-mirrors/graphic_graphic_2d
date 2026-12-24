@@ -252,7 +252,7 @@ bool RSMaskDrawable::OnUpdate(const RSRenderNode& node)
         canvas.AttachBrush(mask->GetMaskBrush());
         canvas.AttachPen(mask->GetMaskPen());
         auto maskPath = mask->GetMaskPath();
-        if(!maskPath) {
+        if (!maskPath) {
             ROSEN_LOGE("RSMaskDrawable::OnUpdate maskPath is null");
             return false;
         }
