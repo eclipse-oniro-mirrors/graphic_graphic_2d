@@ -80,6 +80,10 @@
 #include "accessibility_config.h"
 #endif
 #include "../test/unittest/mock_vsync_distributor.h"
+
+#ifdef RS_MULTI_DISPLAY_FEATURES
+#include "feature/distortion_correction/rs_distortion_correction.h"
+#endif
 using namespace testing;
 using namespace testing::ext;
 #if defined(RS_ENABLE_UNI_RENDER)
@@ -11985,6 +11989,211 @@ HWTEST_F(RSMainThreadTest, MultiScreenDoDirectComposition009, TestSize.Level1)
     EXPECT_FALSE(mainThread->DoDirectComposition(rootNode));
     mainThread->hardwareBufferUpdatedScreens_.clear();
 }
+
+#ifdef RS_MULTI_DISPLAY_FEATURES
+/**
+ * @tc.name: HandlePostProcessingShaderChanged001
+ * @tc.desc: only POST_PROCESSING_SHADER with a non-empty payload reaches the plugin; other types and
+ *           empty payloads are dropped before any plugin call
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, HandlePostProcessingShaderChanged001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+
+    auto& manager = RSDistortionCorrectionManager::Instance();
+    const auto savedApi = manager.plugin_;
+    const size_t savedAttempts = manager.loadAttempts_;
+    manager.loadAttempts_ = 1; // never dlopen in a UT process
+    manager.plugin_ = RSDistortionCorrectionManager::PluginApi();
+
+    using ShaderType = typename PropertyTypeMapper<ScreenPropertyType::POST_PROCESSING_SHADER>::value_type;
+    constexpr ScreenId screenId = 1;
+    constexpr uint8_t payloadByte = 7;
+
+    // Install an available table that records calls first, so the dropped cases are proven not to reach it.
+    static size_t forwardedCount = 0;
+    static uint64_t lastForwardedSize = 0;
+    forwardedCount = 0;
+    lastForwardedSize = 0;
+    RSDistortionCorrectionManager::PluginApi availableApi;
+    availableApi.available = true;
+    availableApi.renderParamUpdate = [](uint64_t, const uint8_t*, size_t size) {
+        forwardedCount++;
+        lastForwardedSize = size;
+        return RS_PLUGIN_SUCCESS;
+    };
+    manager.plugin_ = availableApi;
+
+    // A different property type is ignored.
+    auto otherProperty = sptr<ScreenProperty<uint32_t>>::MakeSptr(1);
+    mainThread->HandlePostProcessingShaderChanged(screenId, ScreenPropertyType::SCREEN_STATUS, otherProperty);
+    EXPECT_EQ(forwardedCount, 0u);
+
+    // An empty payload is ignored.
+    auto emptyProperty = sptr<ScreenProperty<ShaderType>>::MakeSptr(ShaderType());
+    mainThread->HandlePostProcessingShaderChanged(screenId, ScreenPropertyType::POST_PROCESSING_SHADER,
+        emptyProperty);
+    EXPECT_EQ(forwardedCount, 0u);
+
+    // A non-empty payload reaches UpdateDistortionParam and is forwarded verbatim to the plugin.
+    auto shaderProperty = sptr<ScreenProperty<ShaderType>>::MakeSptr(ShaderType{ payloadByte });
+    mainThread->HandlePostProcessingShaderChanged(screenId, ScreenPropertyType::POST_PROCESSING_SHADER,
+        shaderProperty);
+    EXPECT_EQ(forwardedCount, 1u);
+    EXPECT_EQ(lastForwardedSize, static_cast<uint64_t>(1));
+
+    manager.plugin_ = savedApi;
+    manager.loadAttempts_ = savedAttempts;
+    // Whatever the plugin state was before the case, the saved table must be restored untouched.
+    EXPECT_EQ(manager.plugin_.available, savedApi.available);
+    EXPECT_EQ(manager.plugin_.renderParamUpdate, savedApi.renderParamUpdate);
+    EXPECT_EQ(manager.loadAttempts_, savedAttempts);
+}
+
+/**
+ * @tc.name: OnScreenPropertyChangedDistortionParam
+ * @tc.desc: a POST_PROCESSING_SHADER update flowing through OnScreenPropertyChanged is forwarded to the plugin
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, OnScreenPropertyChangedDistortionParam, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+
+    auto& manager = RSDistortionCorrectionManager::Instance();
+    const auto savedApi = manager.plugin_;
+    const size_t savedAttempts = manager.loadAttempts_;
+    manager.loadAttempts_ = 1; // never dlopen in a UT process
+
+    static size_t paramUpdateCount = 0;
+    static uint64_t lastScreenId = 0;
+    static size_t lastSize = 0;
+    RSDistortionCorrectionManager::PluginApi availableApi;
+    availableApi.available = true;
+    availableApi.renderParamUpdate = [](uint64_t screenId, const uint8_t*, size_t size) {
+        paramUpdateCount++;
+        lastScreenId = screenId;
+        lastSize = size;
+        return RS_PLUGIN_SUCCESS;
+    };
+    manager.plugin_ = availableApi;
+
+    using ShaderType = typename PropertyTypeMapper<ScreenPropertyType::POST_PROCESSING_SHADER>::value_type;
+    // Keep the screen id distinct from any screen registered by SetUpTestCase so the forced-refresh
+    // branch never walks the shared node map, and make sure no receiver can fire a real main loop.
+    constexpr ScreenId screenId = 0x7FFE;
+    constexpr uint8_t payloadByte = 3;
+    constexpr size_t payloadSize = 2;
+    auto savedReceiver = mainThread->receiver_;
+    mainThread->receiver_ = nullptr;
+    auto shaderProperty = sptr<ScreenProperty<ShaderType>>::MakeSptr(ShaderType{ payloadByte, payloadByte });
+
+    mainThread->OnScreenPropertyChanged(screenId, ScreenPropertyType::POST_PROCESSING_SHADER, shaderProperty);
+
+    // The opaque byte stream is forwarded verbatim to the plugin for the target screen.
+    EXPECT_EQ(paramUpdateCount, 1u);
+    EXPECT_EQ(lastScreenId, static_cast<uint64_t>(screenId));
+    EXPECT_EQ(lastSize, payloadSize);
+
+    mainThread->receiver_ = savedReceiver;
+    manager.plugin_ = savedApi;
+    manager.loadAttempts_ = savedAttempts;
+}
+
+/**
+ * @tc.name: IsDistortionCorrectionForcedGpuCompositeBranches
+ * @tc.desc: unavailable plugin short-circuits to false; an available plugin reports the per-screen state
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, IsDistortionCorrectionForcedGpuCompositeBranches, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+
+    auto& manager = RSDistortionCorrectionManager::Instance();
+    const auto savedApi = manager.plugin_;
+    const size_t savedAttempts = manager.loadAttempts_;
+    manager.loadAttempts_ = 1;
+
+    // Unavailable plugin: no traversal, no plugin query.
+    manager.plugin_ = RSDistortionCorrectionManager::PluginApi();
+    EXPECT_FALSE(mainThread->IsDistortionCorrectionForcedGpuComposite());
+
+    // Available plugin with a query that reports "disabled" for every screen.
+    static bool queryResult = false;
+    RSDistortionCorrectionManager::PluginApi availableApi;
+    availableApi.available = true;
+    availableApi.distortionQuery = [](uint64_t) { return queryResult; };
+    manager.plugin_ = availableApi;
+
+    NodeId displayId = static_cast<NodeId>(0x09000010);
+    auto rsContext = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(displayId, 0, rsContext);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenNode);
+
+    queryResult = false;
+    EXPECT_FALSE(mainThread->IsDistortionCorrectionForcedGpuComposite());
+
+    queryResult = true;
+    EXPECT_TRUE(mainThread->IsDistortionCorrectionForcedGpuComposite());
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenNode->GetId());
+    queryResult = false;
+    manager.plugin_ = savedApi;
+    manager.loadAttempts_ = savedAttempts;
+}
+
+/**
+ * @tc.name: PostProcessingShaderForcesScreenRefresh
+ * @tc.desc: a post-processing shader change marks the target screen dirty, a non-refreshing type does not
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSMainThreadTest, PostProcessingShaderForcesScreenRefresh, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+
+    auto& manager = RSDistortionCorrectionManager::Instance();
+    const auto savedApi = manager.plugin_;
+    const size_t savedAttempts = manager.loadAttempts_;
+    manager.loadAttempts_ = 1;
+    manager.plugin_ = RSDistortionCorrectionManager::PluginApi();
+
+    // A screen id that SetUpTestCase never registered: the traversal only touches this node, and the
+    // refresh path cannot reach the shared default virtual screen.
+    constexpr ScreenId screenId = 0x7FFD;
+    NodeId displayId = static_cast<NodeId>(0x09000020);
+    auto savedReceiver = mainThread->receiver_;
+    mainThread->receiver_ = nullptr;
+    auto rsContext = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(displayId, screenId, rsContext);
+    mainThread->GetContext().GetMutableNodeMap().RegisterRenderNode(screenNode);
+    screenNode->SetScreenDirtyFlag(false);
+
+    // SECURITY_EXEMPT_ALL is not in the force-refresh list, so the screen stays clean.
+    auto exemptProperty = sptr<ScreenProperty<bool>>::MakeSptr(true);
+    mainThread->OnScreenPropertyChanged(screenId, ScreenPropertyType::SECURITY_EXEMPT_ALL, exemptProperty);
+    EXPECT_FALSE(screenNode->GetAndResetScreenDirtyFlag());
+
+    // POST_PROCESSING_SHADER is in the force-refresh list, so the screen is marked dirty.
+    using ShaderType = typename PropertyTypeMapper<ScreenPropertyType::POST_PROCESSING_SHADER>::value_type;
+    constexpr uint8_t payloadByte = 5;
+    auto shaderProperty = sptr<ScreenProperty<ShaderType>>::MakeSptr(ShaderType{ payloadByte });
+    mainThread->OnScreenPropertyChanged(screenId, ScreenPropertyType::POST_PROCESSING_SHADER, shaderProperty);
+    EXPECT_TRUE(screenNode->GetAndResetScreenDirtyFlag());
+
+    mainThread->GetContext().GetMutableNodeMap().UnregisterRenderNode(screenNode->GetId());
+    mainThread->receiver_ = savedReceiver;
+    manager.plugin_ = savedApi;
+    manager.loadAttempts_ = savedAttempts;
+}
+#endif
 
 } // namespace OHOS::Rosen
 #endif

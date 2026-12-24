@@ -22,6 +22,9 @@
 
 #include "display_engine/rs_luminance_control.h"
 #include "feature/anco_manager/rs_anco_manager.h"
+#ifdef RS_MULTI_DISPLAY_FEATURES
+#include "feature/distortion_correction/rs_distortion_correction.h"
+#endif
 #include "feature/hpae/rs_hpae_manager.h"
 #include "feature/multi_screen/rs_multi_screen_util.h"
 #include "feature/uifirst/rs_uifirst_manager.h"
@@ -1140,6 +1143,13 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
 #ifdef RS_ENABLE_OVERLAY_DISPLAY
             // add post filter for TV overlay display conversion
             RSOverlayDisplayManager::Instance().PostProcFilter(*curCanvas_);
+#endif
+#ifdef RS_MULTI_DISPLAY_FEATURES
+            // Apply distortion correction only when the screen requires it in this frame
+            if (RSDistortionCorrectionManager::Instance().IsDistortionCorrectionEnabled(curDisplayScreenId_)) {
+                RSDistortionCorrectionManager::Instance().ApplyDistortionCorrection(*curCanvas_,
+                    curDisplayScreenId_);
+            }
 #endif
             auto dirtyManager = GetSyncDirtyManager();
             const auto& activeRect = dirtyManager->GetActiveSurfaceRect();
