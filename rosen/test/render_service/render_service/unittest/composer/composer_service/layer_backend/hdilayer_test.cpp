@@ -36,6 +36,12 @@ class HdiLayerTest : public testing::Test {
 public:
     static void SetUpTestCase();
     static void TearDownTestCase();
+    void SetUp() override
+    {
+        ASSERT_NE(hdiLayer_, nullptr);
+        ASSERT_NE(hdiDeviceMock_, nullptr);
+        ASSERT_EQ(hdiLayer_->SetHdiDeviceMock(hdiDeviceMock_), GRAPHIC_DISPLAY_SUCCESS);
+    }
 
     static inline std::shared_ptr<HdiLayer> hdiLayer_;
     static inline std::shared_ptr<RSLayer> rsLayer_;

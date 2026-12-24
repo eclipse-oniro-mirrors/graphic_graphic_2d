@@ -1728,6 +1728,9 @@ HWTEST_F(RsRenderComposerTest, IsDropDirtyFrame_LastLayerMismatch, TestSize.Leve
 HWTEST_F(RsRenderComposerTest, IsDropDirtyFrame_UniRenderFlagTrue_LayerCoversActiveRect, TestSize.Level1)
 {
     system::SetParameter("const.window.foldscreen.type", "6,0,0,0");
+    if (!RSSystemProperties::IsSuperFoldDisplay()) {
+        GTEST_SKIP() << "IsSuperFoldDisplay already cached false, cannot exercise path";
+    }
     auto output = std::make_shared<HdiOutput>(0u);
     output->Init();
     sptr<RSScreenProperty> property = new RSScreenProperty();
@@ -3923,6 +3926,9 @@ HWTEST_F(RsRenderComposerTest, AddSolidColorLayer_Coverage, TestSize.Level1)
 HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_Coverage, TestSize.Level1)
 {
     system::SetParameter("const.window.foldscreen.type", "6,0,0,0");
+    if (!RSSystemProperties::IsSuperFoldDisplay() || RSSystemProperties::IsSimulateTest()) {
+        GTEST_SKIP() << "super fold display not available, cannot exercise path";
+    }
     auto output = std::make_shared<HdiOutput>(0u);
     output->Init();
     sptr<RSScreenProperty> property = new RSScreenProperty();
@@ -4048,6 +4054,9 @@ HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_MaskRectFalse, T
 HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_RCDLayerTrue, TestSize.Level1)
 {
     system::SetParameter("const.window.foldscreen.type", "6,0,0,0");
+    if (!RSSystemProperties::IsSuperFoldDisplay() || RSSystemProperties::IsSimulateTest()) {
+        GTEST_SKIP() << "super fold display not available, cannot exercise path";
+    }
     auto output = std::make_shared<HdiOutput>(0u);
     output->Init();
     sptr<RSScreenProperty> property = new RSScreenProperty();
@@ -4087,6 +4096,9 @@ HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_RCDLayerTrue, Te
 HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_RCDLayerFalse, TestSize.Level1)
 {
     system::SetParameter("const.window.foldscreen.type", "6,0,0,0");
+    if (!RSSystemProperties::IsSuperFoldDisplay() || RSSystemProperties::IsSimulateTest()) {
+        GTEST_SKIP() << "super fold display not available, cannot exercise path";
+    }
     auto output = std::make_shared<HdiOutput>(0u);
     output->Init();
     sptr<RSScreenProperty> property = new RSScreenProperty();
@@ -4132,6 +4144,9 @@ HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_RCDLayerFalse, T
 HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_MixedLayers, TestSize.Level1)
 {
     system::SetParameter("const.window.foldscreen.type", "6,0,0,0");
+    if (RSSystemProperties::IsSuperFoldDisplay() || RSSystemProperties::IsSimulateTest()) {
+        GTEST_SKIP() << "super fold display is always on, cannot exercise not-super-fold path";
+    }
     auto output = std::make_shared<HdiOutput>(0u);
     output->Init();
     sptr<RSScreenProperty> property = new RSScreenProperty();
@@ -4215,10 +4230,10 @@ HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_NotSuperFoldDisp
     rsRenderComposerTmp->ChangeLayersForActiveRectOutside(layers);
 
     // Verify no layers were added and layer size was not changed
-    EXPECT_NE(layers.size(), initialLayerCount);
+    EXPECT_EQ(layers.size(), initialLayerCount);
     GraphicIRect layerSizeAfter = layer1->GetLayerSize();
-    EXPECT_EQ(layerSizeAfter.x, 100);
-    EXPECT_EQ(layerSizeAfter.y, 100);
+    EXPECT_EQ(layerSizeAfter.x, 50);
+    EXPECT_EQ(layerSizeAfter.y, 50);
     EXPECT_EQ(layerSizeAfter.w, 100);
     EXPECT_EQ(layerSizeAfter.h, 100);
 }
@@ -5723,6 +5738,9 @@ HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_DebugFlagTrue, T
 {
     system::SetParameter("const.window.foldscreen.type", "6,0,0,0");
     system::SetParameter("debug.foldscreen.shaft.color", "1");
+    if (!RSSystemProperties::IsSuperFoldDisplay() || RSSystemProperties::IsSimulateTest()) {
+        GTEST_SKIP() << "super fold display not available, cannot exercise path";
+    }
     auto output = std::make_shared<HdiOutput>(0u);
     output->Init();
     sptr<RSScreenProperty> property = new RSScreenProperty();
@@ -5772,6 +5790,9 @@ HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_DebugFlagFalse, 
 {
     system::SetParameter("const.window.foldscreen.type", "6,0,0,0");
     system::SetParameter("debug.foldscreen.shaft.color", "0");
+    if (!RSSystemProperties::IsSuperFoldDisplay() || RSSystemProperties::IsSimulateTest()) {
+        GTEST_SKIP() << "super fold display not available, cannot exercise path";
+    }
     auto output = std::make_shared<HdiOutput>(0u);
     output->Init();
     sptr<RSScreenProperty> property = new RSScreenProperty();
@@ -10569,6 +10590,106 @@ HWTEST_F(RsRenderComposerTest, ProcessComposerFrame_PowerOffing_ClearFence, Test
 
     EXPECT_TRUE(output->layersId_.empty());
     EXPECT_TRUE(output->fences_.empty());
+}
+
+/**
+ * Function: ComposerPrepare_CallbackNull_NoInvoke
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer without registering setHardwareTaskNumCb
+ *                  2. call ComposerPrepare
+ *                  3. verify prepare still runs (task num incremented) without invoking any callback
+ *                     (setHardwareTaskNumCb != nullptr false branch)
+ */
+HWTEST_F(RsRenderComposerTest, ComposerPrepare_CallbackNull_NoInvoke, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(26u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 26u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+    EXPECT_EQ(tmpRsRenderComposer->setHardwareTaskNumCb_, nullptr);
+
+    tmpRsRenderComposer->unExecuteTaskNum_.store(0);
+    PipelineParam param;
+    uint32_t currentRate = 60;
+    int64_t delayTime = 0;
+    tmpRsRenderComposer->ComposerPrepare(currentRate, delayTime, param);
+
+    // prepare completed past the callback branch even without a callback registered
+    EXPECT_EQ(tmpRsRenderComposer->unExecuteTaskNum_.load(), 1);
+
+    tmpRsRenderComposer->uniRenderEngine_ = nullptr;
+}
+
+/**
+ * Function: CalculateDelayTime_DvsyncCbNotNull_Invoked
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer and set getRealTimeOffsetOfDvsyncCb
+ *                  2. call CalculateDelayTime
+ *                  3. verify callback is invoked and delay time is non-negative
+ *                     (getRealTimeOffsetOfDvsyncCb != nullptr true branch)
+ */
+HWTEST_F(RsRenderComposerTest, CalculateDelayTime_DvsyncCbNotNull_Invoked, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(27u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 27u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+
+    std::atomic<bool> callbackInvoked { false };
+    tmpRsRenderComposer->getRealTimeOffsetOfDvsyncCb_ = [&callbackInvoked](uint64_t, int64_t&) -> uint64_t {
+        callbackInvoked.store(true);
+        return 0u;
+    };
+
+    PipelineParam param;
+    auto& hgmCore = HgmCore::Instance();
+    bool isLtpoMode = hgmCore.isLtpoMode_.load();
+    hgmCore.isLtpoMode_.store(false);
+    int64_t delayTime = tmpRsRenderComposer->CalculateDelayTime(hgmCore, 60, 0, param);
+    EXPECT_TRUE(callbackInvoked.load());
+    EXPECT_GE(delayTime, 0);
+
+    hgmCore.isLtpoMode_.store(isLtpoMode);
+    tmpRsRenderComposer->uniRenderEngine_ = nullptr;
+}
+
+/**
+ * Function: CalculateDelayTime_DvsyncCbNull_NoInvoke
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer without registering getRealTimeOffsetOfDvsyncCb
+ *                  2. call CalculateDelayTime
+ *                  3. verify delay time is computed without invoking any callback and no crash
+ *                     (getRealTimeOffsetOfDvsyncCb != nullptr false branch)
+ */
+HWTEST_F(RsRenderComposerTest, CalculateDelayTime_DvsyncCbNull_NoInvoke, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(28u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 28u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+    EXPECT_EQ(tmpRsRenderComposer->getRealTimeOffsetOfDvsyncCb_, nullptr);
+
+    PipelineParam param;
+    auto& hgmCore = HgmCore::Instance();
+    bool isLtpoMode = hgmCore.isLtpoMode_.load();
+    hgmCore.isLtpoMode_.store(false);
+    int64_t delayTime = tmpRsRenderComposer->CalculateDelayTime(hgmCore, 60, 0, param);
+    EXPECT_GE(delayTime, 0);
+
+    hgmCore.isLtpoMode_.store(isLtpoMode);
+    tmpRsRenderComposer->uniRenderEngine_ = nullptr;
 }
 } // namespace Rosen
 } // namespace OHOS

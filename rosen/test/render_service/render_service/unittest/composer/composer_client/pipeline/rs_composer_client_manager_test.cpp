@@ -1243,4 +1243,69 @@ HWTEST_F(RSComposerClientManagerTest, PostTaskToComposer005, TestSize.Level1)
     EXPECT_TRUE(conn->postTaskCalled);
 }
 
+/**
+ * Function: GetAllScreenHdiOutput_ClientAndOutputValid_Pushed
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: 1. add a client with a valid output
+ *                  2. call GetAllScreenHdiOutput
+ *                  3. verify the output is collected (`client != nullptr` and
+ *                     `client->GetOutput() != nullptr` both evaluate true)
+ */
+HWTEST_F(RSComposerClientManagerTest, GetAllScreenHdiOutput_ClientAndOutputValid_Pushed, TestSize.Level1)
+{
+    RSComposerClientManager mgr;
+    constexpr ScreenId sid = 9601;
+    auto client = MakeClient();
+    ASSERT_NE(client, nullptr);
+    auto output = std::make_shared<HdiOutput>(sid);
+    client->SetOutput(output);
+    mgr.AddComposerClient(sid, client);
+
+    std::vector<std::shared_ptr<HdiOutput>> hdiOutputVec;
+    mgr.GetAllScreenHdiOutput(hdiOutputVec);
+    ASSERT_EQ(hdiOutputVec.size(), 1u);
+    EXPECT_EQ(hdiOutputVec[0], output);
+}
+
+/**
+ * Function: GetAllScreenHdiOutput_NullClient_Skipped
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: 1. add a null client for a screen
+ *                  2. call GetAllScreenHdiOutput
+ *                  3. verify nothing is collected (`client != nullptr` evaluates false)
+ */
+HWTEST_F(RSComposerClientManagerTest, GetAllScreenHdiOutput_NullClient_Skipped, TestSize.Level1)
+{
+    RSComposerClientManager mgr;
+    mgr.AddComposerClient(9602, std::shared_ptr<RSComposerClient>(nullptr));
+
+    std::vector<std::shared_ptr<HdiOutput>> hdiOutputVec;
+    mgr.GetAllScreenHdiOutput(hdiOutputVec);
+    EXPECT_EQ(hdiOutputVec.size(), 0u);
+}
+
+/**
+ * Function: GetAllScreenHdiOutput_NullOutput_Skipped
+ * Type: Function
+ * Rank: Important(2)
+ * CaseDescription: 1. add a valid client whose output is null
+ *                  2. call GetAllScreenHdiOutput
+ *                  3. verify nothing is collected (`client->GetOutput() != nullptr` evaluates false)
+ */
+HWTEST_F(RSComposerClientManagerTest, GetAllScreenHdiOutput_NullOutput_Skipped, TestSize.Level1)
+{
+    RSComposerClientManager mgr;
+    constexpr ScreenId sid = 9603;
+    auto client = MakeClient();
+    ASSERT_NE(client, nullptr);
+    client->SetOutput(nullptr);
+    mgr.AddComposerClient(sid, client);
+
+    std::vector<std::shared_ptr<HdiOutput>> hdiOutputVec;
+    mgr.GetAllScreenHdiOutput(hdiOutputVec);
+    EXPECT_EQ(hdiOutputVec.size(), 0u);
+}
+
 } // namespace OHOS::Rosen

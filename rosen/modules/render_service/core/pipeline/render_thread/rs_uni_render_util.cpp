@@ -124,8 +124,11 @@ std::vector<RectI> RSUniRenderUtil::MergeDirtyHistory(DrawableV2::RSScreenRender
     auto dirtyManager = screenDrawable.GetSyncDirtyManager();
     auto& curAllSurfaceDrawables = params.GetAllMainAndLeashSurfaceDrawables();
     RSUniRenderUtil::MergeDirtyHistoryForDrawable(screenDrawable, bufferAge, params, false);
+    std::vector<NodeId> hasVisibleDirtyRegionSurfaceVec;
     Occlusion::Region dirtyRegion = RSUniRenderUtil::MergeVisibleAdvancedDirtyRegion(
-        curAllSurfaceDrawables, RSUniRenderThread::Instance().GetDrawStatusVec());
+        curAllSurfaceDrawables, hasVisibleDirtyRegionSurfaceVec);
+    RSUniRenderThread::Instance().EmplaceDrawStatusVec(
+        params.GetScreenId(), std::move(hasVisibleDirtyRegionSurfaceVec));
 
     RectI screenRectI(0, 0, static_cast<int32_t>(screenInfo.phyWidth), static_cast<int32_t>(screenInfo.phyHeight));
     Occlusion::Region globalDirtyRegion;

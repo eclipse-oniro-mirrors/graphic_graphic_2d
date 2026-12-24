@@ -286,8 +286,13 @@ void RSRenderComposer::ComposerPrepare(uint32_t& currentRate, int64_t& delayTime
     ResschedEventListener::GetInstance()->ReportFrameToRSS(screenId_);
 #endif
     unExecuteTaskNum_++;
-    if (setHardwareTaskNumCb_ != nullptr) {
-        setHardwareTaskNumCb_(unExecuteTaskNum_.load());
+    SetHardwareTaskNumCallback setHardwareTaskNumCb;
+    {
+        std::lock_guard<std::mutex> lock(callbackMutex_);
+        setHardwareTaskNumCb = setHardwareTaskNumCb_;
+    }
+    if (setHardwareTaskNumCb != nullptr) {
+        setHardwareTaskNumCb(unExecuteTaskNum_.load());
     }
     auto& hgmCore = OHOS::Rosen::HgmCore::Instance();
     currentRate = hgmCore.GetScreenCurrentRefreshRate(hgmCore.GetActiveScreenId());
@@ -643,8 +648,13 @@ int64_t RSRenderComposer::CalculateDelayTime(HgmCore& hgmCore, uint32_t currentR
     int64_t delayTime = 0;
     int64_t preTime = 0; // DVSyncRSPretime
 
-    if (getRealTimeOffsetOfDvsyncCb_ != nullptr) {
-        dvsyncOffset = getRealTimeOffsetOfDvsyncCb_(pipelineParam.frameTimestamp, preTime);
+    GetRealTimeOffsetOfDvsyncCallback getRealTimeOffsetOfDvsyncCb;
+    {
+        std::lock_guard<std::mutex> lock(callbackMutex_);
+        getRealTimeOffsetOfDvsyncCb = getRealTimeOffsetOfDvsyncCb_;
+    }
+    if (getRealTimeOffsetOfDvsyncCb != nullptr) {
+        dvsyncOffset = getRealTimeOffsetOfDvsyncCb(pipelineParam.frameTimestamp, preTime);
     }
     if (!hgmCore.GetLtpoEnabled()) {
         vsyncOffset = UNI_RENDER_VSYNC_OFFSET_DELAY_MODE;
@@ -1633,6 +1643,7 @@ void RSRenderComposer::SetVsyncManagerCallbacks(const SetHardwareTaskNumCallback
     const SetTaskEndWithTimeCallback& setTaskEndWithTimeCb,
     const GetRealTimeOffsetOfDvsyncCallback& getRealTimeOffsetOfDvsyncCb)
 {
+    std::lock_guard<std::mutex> lock(callbackMutex_);
     setHardwareTaskNumCb_ = setHardwareTaskNumCb;
     setTaskEndWithTimeCb_ = setTaskEndWithTimeCb;
     getRealTimeOffsetOfDvsyncCb_ = getRealTimeOffsetOfDvsyncCb;

@@ -149,7 +149,9 @@ public:
 
     void SetVirtualScreenParallelManager(std::shared_ptr<RSVirtualScreenParallelManager> manager)
     {
-        virtualScreenParallelManager_ = manager;
+        if (virtualScreenParallelManager_ == nullptr) {
+            virtualScreenParallelManager_ = manager;
+        }
     }
 
     std::shared_ptr<RSVirtualScreenParallelManager> GetVirtualScreenParallelManager() const
