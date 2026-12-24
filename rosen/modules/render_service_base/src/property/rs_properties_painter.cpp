@@ -58,13 +58,13 @@ constexpr int ONE_PIXEL = 1;
 constexpr int PARAM_DOUBLE = 2;
 constexpr int TRACE_LEVEL_TWO = 2;
 
-// stretch 浮点运算后的矩形需有效且边界有限，否则后续转换无意义
+//stretch: The rectangle after floating-point operations must be valid with finite bounds
 bool IsFiniteRect(const RectF& rect)
 {
     return rect.IsValid() && std::isfinite(rect.GetRight()) && std::isfinite(rect.GetBottom());
 }
 
-// Drawing::Rect 成员为 int32_t，floor/ceil 结果必须有限且在 int 范围内
+// Drawing::Rect members are int32_t; floor/ceil results must be finite and within the int range.
 bool IsSafeIntValue(double value)
 {
     constexpr double SAFE_INT_MIN = std::numeric_limits<int>::min();
