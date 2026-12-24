@@ -31,6 +31,7 @@
 #include "paragraph_impl.h"
 #include "paragraph_style.h"
 #include "text_style.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -395,6 +396,9 @@ HWTEST_F(FastPathTest, FastPathWithSpace, TestSize.Level0)
  */
 HWTEST_F(FastPathTest, FastPathCJKExtRanges, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     // CJK Extension A endpoints (㐀 U+3400, 䶿 U+4DBF), CJK compatibility
     // ideographs (豈 U+F900 and U+FAD9, the last assigned codepoint of the
     // F900-FAFF block) and a fullwidth form (Ａ U+FF21). U+FAFF is deliberately

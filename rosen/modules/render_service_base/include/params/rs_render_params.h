@@ -106,6 +106,18 @@ public:
             sizeof(*this), MEMORY_TYPE::MEM_RENDER_DRAWABLE_NODE);
     }
 
+    // Memory DFX: concrete object size. Derived classes override this so that
+    // sizeof(*this) reflects their extra members instead of the static base type.
+    virtual size_t GetStructSize() const
+    {
+        return sizeof(RSRenderParams);
+    }
+ 
+    // Memory DFX: CPU-heap bytes owned by this params object (struct + owned heap).
+    // Shared sub-objects (foregroundFilterCache_, layerParams_) are excluded to
+    // avoid double counting; derived-class container heap is not walked.
+    size_t GetMemorySize() const;
+
     void SetDirtyType(RSRenderParamsDirtyType dirtyType);
 
     void SetAlpha(float alpha);
@@ -393,9 +405,6 @@ public:
         return startingWindowFlag_;
     }
 
-    bool IsRepaintBoundary() const;
-    void MarkRepaintBoundary(bool isRepaintBoundary);
-
     bool SetFirstLevelNode(NodeId firstLevelNodeId);
     NodeId GetFirstLevelNodeId() const
     {
@@ -624,7 +633,6 @@ private:
 
     // [Attention] Only used in PC window resize scene now
     DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr windowKeyFrameNodeDrawable_;
-    bool isRepaintBoundary_ = false;
 
     // used for DFX
     bool isOnTheTree_ = false;

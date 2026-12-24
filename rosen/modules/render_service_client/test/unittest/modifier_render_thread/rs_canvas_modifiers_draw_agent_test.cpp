@@ -17,6 +17,8 @@
 #include "modifier_render_thread/rs_canvas_modifiers_draw_agent.h"
 #include "transaction/rs_interfaces.h"
 #include "transaction/rs_render_interface.h"
+#include "image/gpu_context.h"
+#include "platform/drawing/rs_surface.h"
 #include <chrono>
 #include <future>
 
@@ -25,6 +27,63 @@ using namespace testing::ext;
 
 namespace OHOS {
 namespace Rosen {
+// Minimal RSSurface stub for unit tests. All methods are no-ops; SetRenderContext
+// records the rebinding count so tests can verify surface rebind across draw threads.
+class RSSurfaceStubForTest : public RSSurface {
+public:
+    RSSurfaceStubForTest() = default;
+    ~RSSurfaceStubForTest() override = default;
+
+    bool IsValid() const override
+    {
+        return true;
+    }
+
+    void SetUiTimeStamp(const std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override {}
+
+    std::unique_ptr<RSSurfaceFrame> RequestFrame(int32_t width, int32_t height, uint64_t uiTimestamp = 0,
+        bool useAFBC = true, bool isProtected = false) override
+    {
+        return nullptr;
+    }
+
+    bool FlushFrame(std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override
+    {
+        return false;
+    }
+
+    std::shared_ptr<RenderContext> GetRenderContext() override
+    {
+        return renderContext_;
+    }
+
+    void SetRenderContext(std::shared_ptr<RenderContext> context) override
+    {
+        renderContext_ = context;
+        setRenderContextCount_++;
+    }
+
+    GraphicColorGamut GetColorSpace() const override
+    {
+        return GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB;
+    }
+
+    void SetColorSpace(GraphicColorGamut colorSpace) override {}
+
+    uint32_t GetQueueSize() const override
+    {
+        return 0;
+    }
+
+    void ClearBuffer() override {}
+
+    void ClearAllBuffer() override {}
+
+    void ResetBufferAge() override {}
+
+    int setRenderContextCount_ = 0;
+};
+
 class RSCanvasModifiersDrawAgentTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -306,6 +365,108 @@ HWTEST_F(RSCanvasModifiersDrawAgentTest, SubmitAndCollectCanvasBuffers_TaskCompl
     ASSERT_EQ(future.wait_for(std::chrono::milliseconds(1000)), std::future_status::ready);
     EXPECT_TRUE(future.get());
     agent->Destroy();
+}
+
+// ---------------- cross-RSUIContext migration cases (MoveDrawableTo) ----------------
+namespace {
+constexpr NodeId MIGRATION_TEST_NODE_ID = 1;
+
+// Agent independent of the render service, used by migration cases.
+std::shared_ptr<RSCanvasModifiersDrawAgent> CreateInertAgent()
+{
+    return std::make_shared<RSCanvasModifiersDrawAgent>(std::weak_ptr<RSRenderInterface>());
+}
+
+void SeedMigratableDrawable(const std::shared_ptr<RSCanvasModifiersDrawAgent>& agent, NodeId nodeId)
+{
+    auto& drawable = agent->canvasModifiersDraw_->drawableMap_[nodeId];
+    drawable.nodeId_ = nodeId;
+    drawable.hasDrawn_ = false;
+    drawable.bufferDirty_ = false;
+    drawable.producerSurface_ = std::make_shared<RSSurfaceStubForTest>();
+}
+} // namespace
+
+// MoveDrawableTo does nothing when the target agent is null.
+HWTEST_F(RSCanvasModifiersDrawAgentTest, MoveDrawableTo_NullTargetAgent001, TestSize.Level1)
+{
+    auto agent = CreateInertAgent();
+    ASSERT_NE(agent, nullptr);
+    SeedMigratableDrawable(agent, MIGRATION_TEST_NODE_ID);
+    auto stub = std::static_pointer_cast<RSSurfaceStubForTest>(
+        agent->canvasModifiersDraw_->drawableMap_[MIGRATION_TEST_NODE_ID].producerSurface_);
+    ASSERT_NE(stub, nullptr);
+
+    agent->MoveDrawableTo(MIGRATION_TEST_NODE_ID, nullptr);
+
+    // source state must be untouched when the target is invalid
+    EXPECT_EQ(agent->canvasModifiersDraw_->drawableMap_.size(), 1u);
+    // no detach/attach ran, so the producer surface was never rebound
+    EXPECT_EQ(stub->setRenderContextCount_, 0);
+    agent->canvasModifiersDraw_->Destroy();
+}
+
+// MoveDrawableTo returns early when target uses the same RSCanvasModifiersDraw.
+HWTEST_F(RSCanvasModifiersDrawAgentTest, MoveDrawableTo_SameTargetDraw001, TestSize.Level1)
+{
+    auto agent = CreateInertAgent();
+    ASSERT_NE(agent, nullptr);
+    SeedMigratableDrawable(agent, MIGRATION_TEST_NODE_ID);
+
+    // same agent as source and target: same underlying RSCanvasModifiersDraw
+    agent->MoveDrawableTo(MIGRATION_TEST_NODE_ID, agent);
+
+    EXPECT_EQ(agent->canvasModifiersDraw_->drawableMap_.size(), 1u);
+    auto& drawable = agent->canvasModifiersDraw_->drawableMap_[MIGRATION_TEST_NODE_ID];
+    auto stub = std::static_pointer_cast<RSSurfaceStubForTest>(drawable.producerSurface_);
+    EXPECT_EQ(stub->setRenderContextCount_, 0);
+    agent->canvasModifiersDraw_->Destroy();
+}
+
+// MoveDrawableTo skips attach when the source drawable does not exist.
+HWTEST_F(RSCanvasModifiersDrawAgentTest, MoveDrawableTo_DetachReturnsNull001, TestSize.Level1)
+{
+    auto sourceAgent = CreateInertAgent();
+    auto targetAgent = CreateInertAgent();
+    ASSERT_NE(sourceAgent, nullptr);
+    ASSERT_NE(targetAgent, nullptr);
+
+    sourceAgent->MoveDrawableTo(MIGRATION_TEST_NODE_ID, targetAgent);
+
+    // detach returned null, attach must not have been scheduled
+    EXPECT_TRUE(sourceAgent->canvasModifiersDraw_->drawableMap_.empty());
+    EXPECT_TRUE(targetAgent->canvasModifiersDraw_->drawableMap_.empty());
+    sourceAgent->canvasModifiersDraw_->Destroy();
+    targetAgent->canvasModifiersDraw_->Destroy();
+}
+
+// MoveDrawableTo detaches on the source thread and attaches on the target thread.
+HWTEST_F(RSCanvasModifiersDrawAgentTest, MoveDrawableTo_MovesDrawableAcrossThreads001, TestSize.Level1)
+{
+    auto sourceAgent = CreateInertAgent();
+    auto targetAgent = CreateInertAgent();
+    ASSERT_NE(sourceAgent, nullptr);
+    ASSERT_NE(targetAgent, nullptr);
+    SeedMigratableDrawable(sourceAgent, MIGRATION_TEST_NODE_ID);
+    auto& sourceDrawable = sourceAgent->canvasModifiersDraw_->drawableMap_[MIGRATION_TEST_NODE_ID];
+    auto stub = std::static_pointer_cast<RSSurfaceStubForTest>(sourceDrawable.producerSurface_);
+    // inert GPUContext placeholder so AttachDrawable's GetGpuContext guard passes on the target
+    targetAgent->canvasModifiersDraw_->canvasModifiersContext_->gpuContext_ =
+        std::make_shared<Drawing::GPUContext>();
+
+    sourceAgent->MoveDrawableTo(MIGRATION_TEST_NODE_ID, targetAgent);
+
+    auto& sourceMap = sourceAgent->canvasModifiersDraw_->drawableMap_;
+    auto& targetMap = targetAgent->canvasModifiersDraw_->drawableMap_;
+    // the drawable left the source thread and arrived at the target thread with its surface
+    EXPECT_TRUE(sourceMap.empty());
+    ASSERT_EQ(targetMap.size(), 1u);
+    auto& stored = targetMap[MIGRATION_TEST_NODE_ID];
+    EXPECT_EQ(stored.producerSurface_, stub);
+    // producer surface was rebound to the target thread's render context
+    EXPECT_EQ(stub->setRenderContextCount_, 1);
+    sourceAgent->canvasModifiersDraw_->Destroy();
+    targetAgent->canvasModifiersDraw_->Destroy();
 }
 } // namespace Rosen
 } // namespace OHOS

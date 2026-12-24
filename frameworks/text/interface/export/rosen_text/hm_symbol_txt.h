@@ -62,11 +62,17 @@ struct SymbolColor {
 class RS_EXPORT HMSymbolTxt {
 public:
     HMSymbolTxt() {}
-    HMSymbolTxt(const HMSymbolTxt& other) {
+    HMSymbolTxt(const HMSymbolTxt& other)
+    {
+        // CloneSelf reads the members of other, so the source must be locked for reading.
+        std::shared_lock<std::shared_mutex> readLock(other.mutex_);
         CloneSelf(other);
     };
-    HMSymbolTxt& operator=(const HMSymbolTxt& other) {
+    HMSymbolTxt& operator=(const HMSymbolTxt& other)
+    {
         if (this != &other) {
+            // Lock both instances in one step so two concurrent assignments cannot deadlock.
+            std::scoped_lock lock(mutex_, other.mutex_);
             CloneSelf(other);
         }
         return *this;

@@ -373,5 +373,44 @@ HWTEST_F(RSTransitionTest, RSNodeAnimateTest006, TestSize.Level1)
     EXPECT_TRUE(animations[FIRST_ANIMATION]->IsRunning());
     GTEST_LOG_(INFO) << "RSTransitionTest RSNodeAnimateTest006 end";
 }
+/**
+ * @tc.name: StartRenderTransitionNullEffect001
+ * @tc.desc: Verify StartRenderTransition does not crash when effect_ is null
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSTransitionTest, StartRenderTransitionNullEffect001, TestSize.Level1)
+{
+    auto property = std::make_shared<RSAnimatableProperty<float>>(0.0f);
+    auto transition = std::make_shared<RSTransition>(rsUIContext, nullptr, true);
+    transition->target_ = canvasNode;
+    transition->StartRenderTransition();
+    EXPECT_FALSE(transition->IsRunning());
+}
+
+/**
+ * @tc.name: StartRenderTransitionNullTarget001
+ * @tc.desc: Verify StartRenderTransition does not crash when target is null
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSTransitionTest, StartRenderTransitionNullTarget001, TestSize.Level1)
+{
+    auto effect = RSTransitionEffect::Create();
+    auto transition = std::make_shared<RSTransition>(rsUIContext, effect, true);
+    transition->target_.reset();
+    transition->StartRenderTransition();
+    EXPECT_FALSE(transition->IsRunning());
+}
+
+/**
+ * @tc.name: NotifyTransitionNullEffect001
+ * @tc.desc: Verify NotifyTransition does not crash when effect is null
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSTransitionTest, NotifyTransitionNullEffect001, TestSize.Level1)
+{
+    ASSERT_TRUE(canvasNode != nullptr);
+    canvasNode->NotifyTransition(nullptr, true);
+}
+
 } // namespace Rosen
 } // namespace OHOS

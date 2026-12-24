@@ -1589,7 +1589,7 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, ShowWatermark003, TestSize.Level1)
 
     uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::SEND_TRANSFER);
     auto ret = g_connectionStub->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    EXPECT_EQ(ret, ERR_NONE);
 }
 
 /**
@@ -1619,7 +1619,7 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, ShowWatermark004, TestSize.Level1)
 
     uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::SEND_TRANSFER);
     auto ret = g_connectionStub->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    EXPECT_EQ(ret, ERR_NONE);
 }
 
 /**
@@ -2204,6 +2204,46 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, SetApsConfigParamsStub_SuccessMult
 }
 
 /**
+ * @tc.name: SetUifirstScale001
+ * @tc.desc: Test SetUifirstScale with valid scaleFactor
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionStubTest, SetUifirstScale001, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    option.SetFlags(MessageOption::TF_ASYNC);
+    ASSERT_TRUE(data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
+    uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    float scaleFactor = 0.5f;
+    data.WriteFloat(scaleFactor);
+ 
+    auto ret = g_connectionStub->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+ 
+/**
+ * @tc.name: SetUifirstScale002
+ * @tc.desc: Test SetUifirstScale when ReadFloat fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionStubTest, SetUifirstScale002, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    option.SetFlags(MessageOption::TF_ASYNC);
+    ASSERT_TRUE(data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
+    uint32_t code = static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::SET_UIFIRST_SCALE);
+ 
+    auto ret = g_connectionStub->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
  * @tc.name: SetUIMode3D_EmptyData
  * @tc.desc: Test SetUIMode3D stub when data is empty.
  * @tc.type: FUNC
@@ -2500,6 +2540,47 @@ HWTEST_F(RSServiceToRenderConnectionStubTest, SendRenderProcessData_SetWatermark
         // gate fires -> silent skip before any parcel parsing
         EXPECT_EQ(ret, ERR_NONE);
     }
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory002
+ * @tc.desc: Test GetRenderServiceGLMemory with valid data
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionStubTest, GetRenderServiceGLMemory002, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    option.SetFlags(MessageOption::TF_ASYNC);
+    ASSERT_TRUE(data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
+    uint32_t code =
+        static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
+    auto ret = g_connectionStub->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory003
+ * @tc.desc: Test GetRenderServiceGLMemory returns ERR_INVALID_REPLY when pipeline is null
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionStubTest, GetRenderServiceGLMemory003, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    auto nullAgent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+    auto connection = sptr<RSServiceToRenderConnection>::MakeSptr(nullAgent);
+
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    ASSERT_TRUE(data.WriteInterfaceToken(RSIServiceToRenderConnection::GetDescriptor()));
+    uint32_t code =
+        static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
+    auto ret = connection->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_REPLY);
 }
 
 } // namespace OHOS::Rosen

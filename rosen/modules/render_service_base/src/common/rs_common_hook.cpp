@@ -75,6 +75,16 @@ bool RsCommonHook::IsForceSRGBOutputEnabled() const
     return isForceSRGBOutput_;
 }
 
+void RsCommonHook::SetCheckHDRBrightnessPermissionEnabled(bool enabled)
+{
+    isCheckHDRBrightnessPermissionEnabled_ = enabled;
+}
+
+bool RsCommonHook::IsCheckHDRBrightnessPermissionEnabled() const
+{
+    return isCheckHDRBrightnessPermissionEnabled_;
+}
+
 // skip hwcnode hardware state updating
 void RsCommonHook::SetHardwareEnabledByHwcnodeBelowSelfInAppFlag(bool hardwareEnabledByHwcnodeSkippedFlag)
 {

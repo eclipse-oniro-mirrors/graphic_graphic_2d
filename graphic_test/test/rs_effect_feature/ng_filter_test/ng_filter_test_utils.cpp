@@ -120,8 +120,8 @@ static std::unordered_map<RSNGEffectType, FilterCreator> creatorFilter = {
             return std::make_shared<RSNGDistortionCollapseFilter>();
         }
     },
-    {RSNGEffectType::PARTICLE_AGGREGATION, [] {
-            return std::make_shared<RSNGParticleAggregationFilter>();
+    {RSNGEffectType::SWEEP_LIGHT_PARTICLE, [] {
+            return std::make_shared<RSNGSweepLightParticleFilter>();
         }
     },
 };

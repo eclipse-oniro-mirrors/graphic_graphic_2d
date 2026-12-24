@@ -14,6 +14,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "pixel_map.h"
 
 #include "animation/rs_render_atlas_info_animation.h"
 #include "modifier/rs_render_property.h"
@@ -46,12 +47,12 @@ AtlasInfo MakeContextAtlasInfo(float frameIndex)
 {
     AtlasInfo info;
     info.mode = 1;
-    info.rows = 4; // 4 for rows
-    info.cols = 4; // 4 for cols
+    info.rows = 4;
+    info.cols = 4;
     info.frameWidth = 360.0f;
     info.frameHeight = 360.0f;
     info.padding = 2.0f;
-    info.totalFrame = 16; // 16 for total frames
+    info.totalFrame = 16;
     info.frameIndex = frameIndex;
     return info;
 }
@@ -59,6 +60,16 @@ AtlasInfo MakeContextAtlasInfo(float frameIndex)
 std::shared_ptr<RSRenderAnimatableProperty<AtlasInfo>> MakeAtlasProperty(const AtlasInfo& val)
 {
     return std::make_shared<RSRenderAnimatableProperty<AtlasInfo>>(val);
+}
+
+// 3621 * 3621 * 4 bytes is the smallest square RGBA image exceeding 50MB limit.
+std::shared_ptr<Media::PixelMap> MakePixelMap(int32_t width, int32_t height)
+{
+    Media::InitializationOptions opts;
+    opts.size.width = width;
+    opts.size.height = height;
+    opts.pixelFormat = Media::PixelFormat::RGBA_8888;
+    return std::shared_ptr<Media::PixelMap>(Media::PixelMap::Create(opts).release());
 }
 } // namespace
 
@@ -265,6 +276,50 @@ HWTEST_F(RSRenderAtlasInfoAnimationTest, MarshallingRoundTrip, TestSize.Level1)
 HWTEST_F(RSRenderAtlasInfoAnimationTest, UnmarshallingEmptyParcel, TestSize.Level1)
 {
     Parcel parcel;
+    auto result = RSRenderAtlasInfoAnimation::Unmarshalling(parcel);
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: MarshallingRoundTripWithPixelMap
+ * @tc.desc: Verify round trip with a small (within limit) PixelMap succeeds
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderAtlasInfoAnimationTest, MarshallingRoundTripWithPixelMap, TestSize.Level1)
+{
+    auto startInfo = MakeContextAtlasInfo(0.0f);
+    startInfo.pixelMap = MakePixelMap(16, 16);
+    ASSERT_NE(startInfo.pixelMap, nullptr);
+    auto startProp = MakeAtlasProperty(startInfo);
+    auto endProp = MakeAtlasProperty(MakeContextAtlasInfo(15.0f));
+    auto anim = std::make_shared<RSRenderAtlasInfoAnimation>(
+        ANIMATION_ID, PROPERTY_ID, startProp, startProp, endProp);
+    ASSERT_NE(anim, nullptr);
+
+    Parcel parcel;
+    EXPECT_TRUE(anim->Marshalling(parcel));
+    auto recovered = RSRenderAtlasInfoAnimation::Unmarshalling(parcel);
+    ASSERT_NE(recovered, nullptr);
+}
+
+/**
+ * @tc.name: UnmarshallingRejectsOversizedPixelMap
+ * @tc.desc: Verify Unmarshalling rejects AtlasInfo whose PixelMap exceeds 50MB
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderAtlasInfoAnimationTest, UnmarshallingRejectsOversizedPixelMap, TestSize.Level1)
+{
+    auto startInfo = MakeContextAtlasInfo(0.0f);
+    startInfo.pixelMap = MakePixelMap(3621, 3621);
+    ASSERT_NE(startInfo.pixelMap, nullptr);
+    auto startProp = MakeAtlasProperty(startInfo);
+    auto endProp = MakeAtlasProperty(MakeContextAtlasInfo(15.0f));
+    auto anim = std::make_shared<RSRenderAtlasInfoAnimation>(
+        ANIMATION_ID, PROPERTY_ID, startProp, startProp, endProp);
+    ASSERT_NE(anim, nullptr);
+
+    Parcel parcel;
+    EXPECT_TRUE(anim->Marshalling(parcel));
     auto result = RSRenderAtlasInfoAnimation::Unmarshalling(parcel);
     EXPECT_EQ(result, nullptr);
 }

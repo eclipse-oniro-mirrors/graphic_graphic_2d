@@ -44,7 +44,8 @@
 #include "modifier_ng/appearance/rs_mask_modifier.h"
 #include "modifier_ng/appearance/rs_outline_modifier.h"
 #include "modifier_ng/appearance/rs_particle_effect_modifier.h"
-#include "modifier_ng/appearance/rs_pixel_stretch_modifier.h"
+#include "modifier_ng/appearance/rs_coverage_filter_modifier.h"
+#include "ui_effect/property/include/rs_ui_filter_base.h"
 #include "modifier_ng/appearance/rs_shadow_modifier.h"
 #include "modifier_ng/appearance/rs_use_effect_modifier.h"
 #include "modifier_ng/appearance/rs_use_union_modifier.h"
@@ -145,18 +146,19 @@ HWTEST_F(RSNodeTest2, SetUICompositingFilter002, TestSize.Level1)
     filterObj->AddPara(para);
     rsNode->SetUICompositingFilter(filterObj.get());
 
-    auto modifier = rsNode->GetModifierByType(ModifierNG::RSPixelStretchModifier::Type);
+    auto modifier = rsNode->GetModifierByType(ModifierNG::RSCoverageFilterModifier::Type);
     ASSERT_TRUE(modifier != nullptr);
-
-    auto property1 = std::static_pointer_cast<RSAnimatableProperty<Vector4f>>(
-        modifier->GetProperty(ModifierNG::RSPropertyType::PIXEL_STRETCH_PERCENT));
-    ASSERT_TRUE(property1 != nullptr);
-    EXPECT_EQ(property1->Get(), tmpPercent);
-
-    auto property2 = std::static_pointer_cast<RSAnimatableProperty<int>>(
-        modifier->GetProperty(ModifierNG::RSPropertyType::PIXEL_STRETCH_TILE_MODE));
-    ASSERT_TRUE(property2 != nullptr);
-    EXPECT_EQ(property2->Get(), static_cast<int>(tileMode));
+    auto property = std::static_pointer_cast<RSProperty<std::shared_ptr<RSNGFilterBase>>>(
+        modifier->GetProperty(ModifierNG::RSPropertyType::COVERAGE_NG_FILTER));
+    ASSERT_TRUE(property != nullptr);
+    auto pixelStretchFilter = std::static_pointer_cast<RSNGPixelStretchPercentFilter>(property->Get());
+    ASSERT_TRUE(pixelStretchFilter != nullptr);
+    EXPECT_EQ(pixelStretchFilter->GetType(), RSNGEffectType::PIXEL_STRETCH_PERCENT);
+    EXPECT_EQ(pixelStretchFilter->Getter<PixelStretchPercentLeftTag>()->Get(), tmpPercent.x_);
+    EXPECT_EQ(pixelStretchFilter->Getter<PixelStretchPercentTopTag>()->Get(), tmpPercent.y_);
+    EXPECT_EQ(pixelStretchFilter->Getter<PixelStretchPercentRightTag>()->Get(), tmpPercent.z_);
+    EXPECT_EQ(pixelStretchFilter->Getter<PixelStretchPercentBottomTag>()->Get(), tmpPercent.w_);
+    EXPECT_EQ(pixelStretchFilter->Getter<PixelStretchPercentTileModeTag>()->Get(), static_cast<int>(tileMode));
 }
 
 /**
@@ -1795,7 +1797,7 @@ HWTEST_F(RSNodeTest2, SetCoverageNGShader001, TestSize.Level1)
 
 /**
  * @tc.name: SetBorderSDFShader001
- * @tc.desc: test results of SetBorderSDFShader
+ * @tc.desc: test results of SetMaterialNGFilter
  * @tc.type: FUNC
  */
 HWTEST_F(RSNodeTest2, SetBorderSDFShader001, TestSize.Level1)

@@ -24,7 +24,6 @@
 #include "effect/rs_render_shader_base.h"
 #include "effect/rs_render_shape_base.h"
 #include "pipeline/rs_render_node.h"
-#include "transaction/rs_marshalling_helper.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -137,7 +136,6 @@ HWTEST_F(RSNGRenderEffectTemplateTest, GetEffectTypeStringForShaderEffectTypes, 
     EXPECT_EQ(RSNGRenderEffectHelper::GetEffectTypeString(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT),
         "ContourDiagonalFlowLight");
     EXPECT_EQ(RSNGRenderEffectHelper::GetEffectTypeString(RSNGEffectType::DOT_MATRIX_SHADER), "DotMatrixShader");
-    EXPECT_EQ(RSNGRenderEffectHelper::GetEffectTypeString(RSNGEffectType::FLOW_LIGHT_SWEEP), "FlowLightSweep");
     EXPECT_EQ(RSNGRenderEffectHelper::GetEffectTypeString(RSNGEffectType::WAVY_RIPPLE_LIGHT), "WavyRippleLight");
     EXPECT_EQ(RSNGRenderEffectHelper::GetEffectTypeString(RSNGEffectType::AURORA_NOISE), "AuroraNoise");
     EXPECT_EQ(
@@ -198,21 +196,6 @@ HWTEST_F(RSNGRenderEffectTemplateTest, GetEffectTypeStringForGlassAndAtlasFrameT
 {
     EXPECT_EQ(RSNGRenderEffectHelper::GetEffectTypeString(RSNGEffectType::GLASS_MARBLE_EFFECT), "GlassMarbleEffect");
     EXPECT_EQ(RSNGRenderEffectHelper::GetEffectTypeString(RSNGEffectType::ATLAS_FRAME_MASK), "AtlasFrameMask");
-}
-
-/**
- * @tc.name: GetEffectTypeStringForBlenderTypes
- * @tc.desc: Verify GetEffectTypeString for blender types
- * @tc.type: FUNC
- */
-HWTEST_F(RSNGRenderEffectTemplateTest, GetEffectTypeStringForBlenderTypes, TestSize.Level1)
-{
-    EXPECT_EQ(RSNGRenderEffectHelper::GetEffectTypeString(RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER),
-        "ColorfulBrightnessBlender");
-    EXPECT_EQ(RSNGRenderEffectHelper::GetEffectTypeString(RSNGEffectType::BRIGHTNESS_BLENDER),
-        "BrightnessBlender");
-    EXPECT_EQ(
-        RSNGRenderEffectHelper::GetEffectTypeString(RSNGEffectType::HDR_DARKEN_BLENDER), "HdrDarkenBlender");
 }
 
 /**
@@ -911,223 +894,91 @@ HWTEST_F(RSNGRenderEffectTemplateTest, ShapeRecursionGuardUnmarshallingDeepNesti
 }
 
 /**
- * @tc.name: HasTrailersInChain_NoTrailer_ReturnsFalse
- * @tc.desc: Verify HasTrailersInChain returns false when no effect has trailer flags
+ * @tc.name: GetMemorySize_EmptyChain_ReturnsStructSize
+ * @tc.desc: GetMemorySize with no nextEffect_ equals the body size of another empty same-type effect.
  * @tc.type: FUNC
+ * @tc.require: SR20260922905740
  */
-HWTEST_F(RSNGRenderEffectTemplateTest, HasTrailersInChain_NoTrailer_ReturnsFalse, TestSize.Level1)
-{
-    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
-    ASSERT_NE(shader, nullptr);
-    EXPECT_FALSE(shader->HasTrailersInChain());
-}
-
-/**
- * @tc.name: HasTrailersInChain_WithTrailer_ReturnsTrue
- * @tc.desc: Verify HasTrailersInChain returns true when an effect has trailer flags
- * @tc.type: FUNC
- */
-HWTEST_F(RSNGRenderEffectTemplateTest, HasTrailersInChain_WithTrailer_ReturnsTrue, TestSize.Level1)
-{
-    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
-    ASSERT_NE(shader, nullptr);
-    shader->SetCachePolicy(RSFrameCacheLevel::PER_EFFECT, { RSFrameSkipMode::NONE, 0 });
-    EXPECT_TRUE(shader->HasTrailersInChain());
-}
-
-/**
- * @tc.name: HasTrailersInChain_ChainWithTrailerInTail_ReturnsTrue
- * @tc.desc: Verify HasTrailersInChain walks the chain and finds trailer on a tail effect
- * @tc.type: FUNC
- */
-HWTEST_F(RSNGRenderEffectTemplateTest, HasTrailersInChain_ChainWithTrailerInTail_ReturnsTrue, TestSize.Level1)
+HWTEST_F(RSNGRenderEffectTemplateTest, GetMemorySize_EmptyChain_ReturnsStructSize, TestSize.Level1)
 {
     auto head = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
     ASSERT_NE(head, nullptr);
-    auto tail = RSNGRenderShaderBase::Create(RSNGEffectType::AURORA_NOISE);
-    ASSERT_NE(tail, nullptr);
-    tail->SetCachePolicy(RSFrameCacheLevel::CONTAINER, { RSFrameSkipMode::ON_PARAM_SAME, 2 });
-    head->nextEffect_ = tail;
-    EXPECT_TRUE(head->HasTrailersInChain());
+    auto sameType = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
+    ASSERT_NE(sameType, nullptr);
+ 
+    // Both chains are empty, so each reports only its own object body.
+    EXPECT_EQ(head->GetMemorySize(), sameType->GetMemorySize());
+    EXPECT_GT(head->GetMemorySize(), 0u);
 }
 
 /**
- * @tc.name: HasTrailersInChain_ChainNoTrailer_ReturnsFalse
- * @tc.desc: Verify HasTrailersInChain returns false for a chain where no effect has trailer flags
+ * @tc.name: GetMemorySize_ChainAccumulates
+ * @tc.desc: GetMemorySize adds the chained effect's GetMemorySize on top of its own object body.
  * @tc.type: FUNC
+ * @tc.require: SR20260922905740
  */
-HWTEST_F(RSNGRenderEffectTemplateTest, HasTrailersInChain_ChainNoTrailer_ReturnsFalse, TestSize.Level1)
+HWTEST_F(RSNGRenderEffectTemplateTest, GetMemorySize_ChainAccumulates, TestSize.Level1)
 {
+    constexpr size_t chainNodes = 2;
     auto head = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
     ASSERT_NE(head, nullptr);
-    auto tail = RSNGRenderShaderBase::Create(RSNGEffectType::AURORA_NOISE);
+    auto tail = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
     ASSERT_NE(tail, nullptr);
+ 
+    const size_t bodySize = head->GetMemorySize(); // empty chain == one object body
     head->nextEffect_ = tail;
-    EXPECT_FALSE(head->HasTrailersInChain());
+ 
+    // head total = sizeof(head) + tail->GetMemorySize(); same type so both bodies are bodySize.
+    EXPECT_EQ(tail->GetMemorySize(), bodySize);
+    EXPECT_EQ(head->GetMemorySize(), bodySize + tail->GetMemorySize());
+    EXPECT_EQ(head->GetMemorySize(), bodySize * chainNodes);
+    EXPECT_GT(head->GetMemorySize(), bodySize);
 }
 
-/**
- * @tc.name: Marshalling_NoTrailer_WritesEndOfChain
- * @tc.desc: Verify Marshalling without trailers writes END_OF_CHAIN directly
- * @tc.type: FUNC
- */
-HWTEST_F(RSNGRenderEffectTemplateTest, Marshalling_NoTrailer_WritesEndOfChain, TestSize.Level1)
-{
-    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::WAVY_RIPPLE_LIGHT);
-    ASSERT_NE(shader, nullptr);
-    Parcel parcel;
-    EXPECT_TRUE(shader->Marshalling(parcel));
-}
+namespace {
+// Minimal Base whose EFFECT_COUNT_LIMIT is small, so the bounded nextEffect_ walk inside
+// RSNGRenderEffectTemplate::GetMemorySize can be exercised without a 1000-deep chain.
+// The walk recurses through current->GetMemorySize(), so a production-sized (1000) chain is
+// computationally infeasible; a small limit exercises the same truncation branch cheaply.
+class SmallLimitEffectBase : public RSNGRenderEffectBase<SmallLimitEffectBase> {
+public:
+    static constexpr size_t EFFECT_COUNT_LIMIT = 3;
+};
+using SmallLimitEffect = RSNGRenderEffectTemplate<SmallLimitEffectBase,
+    RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT>;
+} // namespace
 
 /**
- * @tc.name: Marshalling_WithTrailer_WritesEndOfEffectsAndTrailers
- * @tc.desc: Verify Marshalling with trailers writes END_OF_EFFECTS + trailers + END_OF_CHAIN
+ * @tc.name: GetMemorySize_ChainTruncatedAtLimit
+ * @tc.desc: The nextEffect_ walk stops after EFFECT_COUNT_LIMIT nodes; a successor beyond the limit is
+ *           not visited at the top level of the walk.
  * @tc.type: FUNC
+ * @tc.require: SR20260922905740
  */
-HWTEST_F(RSNGRenderEffectTemplateTest, Marshalling_WithTrailer_WritesEndOfEffectsAndTrailers, TestSize.Level1)
+HWTEST_F(RSNGRenderEffectTemplateTest, GetMemorySize_ChainTruncatedAtLimit, TestSize.Level1)
 {
-    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::WAVY_RIPPLE_LIGHT);
-    ASSERT_NE(shader, nullptr);
-    shader->SetCachePolicy(RSFrameCacheLevel::PER_EFFECT, { RSFrameSkipMode::ON_PARAM_SAME, 3 });
-    Parcel parcel;
-    EXPECT_TRUE(shader->Marshalling(parcel));
-}
-
-/**
- * @tc.name: Marshalling_ChainWithTrailer_Succeeds
- * @tc.desc: Verify Marshalling a chain with trailer on tail effect succeeds
- * @tc.type: FUNC
- */
-HWTEST_F(RSNGRenderEffectTemplateTest, Marshalling_ChainWithTrailer_Succeeds, TestSize.Level1)
-{
-    auto head = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
+    constexpr size_t limit = SmallLimitEffectBase::EFFECT_COUNT_LIMIT;
+    // With limit == 3 the recursive walk yields 8x body for 3 successors and 15x for 4 successors
+    // (an unbounded walk over 4 successors would yield 16x, so 15x proves the 4th is not visited).
+    constexpr size_t atLimitMultiplier = 8;
+    constexpr size_t overLimitMultiplier = 15;
+    auto head = std::make_shared<SmallLimitEffect>();
     ASSERT_NE(head, nullptr);
-    auto tail = RSNGRenderShaderBase::Create(RSNGEffectType::DOT_MATRIX_SHADER);
-    ASSERT_NE(tail, nullptr);
-    tail->SetCachePolicy(RSFrameCacheLevel::CONTAINER, { RSFrameSkipMode::FIXED_INTERVAL, 5 });
-    head->nextEffect_ = tail;
-
-    Parcel parcel;
-    EXPECT_TRUE(head->Marshalling(parcel));
+    const size_t bodySize = head->GetMemorySize();
+ 
+    auto current = head;
+    for (size_t i = 0; i < limit; i++) {
+        auto next = std::make_shared<SmallLimitEffect>();
+        ASSERT_NE(next, nullptr);
+        current->nextEffect_ = next;
+        current = next;
+    }
+    EXPECT_EQ(head->GetMemorySize(), bodySize * atLimitMultiplier);
+ 
+    auto extra = std::make_shared<SmallLimitEffect>();
+    ASSERT_NE(extra, nullptr);
+    current->nextEffect_ = extra;
+    EXPECT_EQ(head->GetMemorySize(), bodySize * overLimitMultiplier);
 }
 
-/**
- * @tc.name: MarshalTrailers_UnmarshalTrailers_RoundTrip
- * @tc.desc: Verify MarshalTrailers and UnmarshalTrailers round-trip preserves cache policy
- * @tc.type: FUNC
- */
-HWTEST_F(RSNGRenderEffectTemplateTest, MarshalTrailers_UnmarshalTrailers_RoundTrip, TestSize.Level1)
-{
-    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
-    ASSERT_NE(shader, nullptr);
-    shader->SetCachePolicy(RSFrameCacheLevel::PER_EFFECT, { RSFrameSkipMode::ON_PARAM_SAME, 4 });
-
-    Parcel parcel;
-    ASSERT_TRUE(shader->MarshalTrailers(parcel));
-    parcel.RewindRead(0);
-
-    auto shader2 = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
-    ASSERT_NE(shader2, nullptr);
-    EXPECT_TRUE(shader2->UnmarshalTrailers(parcel));
-    EXPECT_EQ(shader2->GetFrameCacheLevel(), RSFrameCacheLevel::PER_EFFECT);
-    EXPECT_EQ(shader2->GetFrameSkipPolicy().mode, RSFrameSkipMode::ON_PARAM_SAME);
-    EXPECT_EQ(shader2->GetFrameSkipPolicy().skipInterval, 4u);
-}
-
-/**
- * @tc.name: MarshalTrailers_UnmarshalTrailers_ChainRoundTrip
- * @tc.desc: Verify trailer round-trip for a chain of two effects with different policies
- * @tc.type: FUNC
- */
-HWTEST_F(RSNGRenderEffectTemplateTest, MarshalTrailers_UnmarshalTrailers_ChainRoundTrip, TestSize.Level1)
-{
-    auto head = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
-    ASSERT_NE(head, nullptr);
-    head->SetCachePolicy(RSFrameCacheLevel::PER_EFFECT, { RSFrameSkipMode::ON_PARAM_SAME, 1 });
-    auto tail = RSNGRenderShaderBase::Create(RSNGEffectType::AURORA_NOISE);
-    ASSERT_NE(tail, nullptr);
-    tail->SetCachePolicy(RSFrameCacheLevel::CONTAINER, { RSFrameSkipMode::FIXED_INTERVAL, 3 });
-    head->nextEffect_ = tail;
-
-    Parcel parcel;
-    ASSERT_TRUE(head->MarshalTrailers(parcel));
-    parcel.RewindRead(0);
-
-    auto head2 = RSNGRenderShaderBase::Create(RSNGEffectType::CONTOUR_DIAGONAL_FLOW_LIGHT);
-    ASSERT_NE(head2, nullptr);
-    auto tail2 = RSNGRenderShaderBase::Create(RSNGEffectType::AURORA_NOISE);
-    ASSERT_NE(tail2, nullptr);
-    head2->nextEffect_ = tail2;
-
-    EXPECT_TRUE(head2->UnmarshalTrailers(parcel));
-    EXPECT_EQ(head2->GetFrameCacheLevel(), RSFrameCacheLevel::PER_EFFECT);
-    EXPECT_EQ(head2->GetFrameSkipPolicy().skipInterval, 1u);
-    EXPECT_EQ(tail2->GetFrameCacheLevel(), RSFrameCacheLevel::CONTAINER);
-    EXPECT_EQ(tail2->GetFrameSkipPolicy().mode, RSFrameSkipMode::FIXED_INTERVAL);
-    EXPECT_EQ(tail2->GetFrameSkipPolicy().skipInterval, 3u);
-}
-
-/**
- * @tc.name: UnmarshalTrailers_UnknownFlags_StopsProcessing
- * @tc.desc: Verify UnmarshalTrailers stops processing when encountering unknown trailer flags
- * @tc.type: FUNC
- */
-HWTEST_F(RSNGRenderEffectTemplateTest, UnmarshalTrailers_UnknownFlags_StopsProcessing, TestSize.Level1)
-{
-    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::FLOW_LIGHT_SWEEP);
-    ASSERT_NE(shader, nullptr);
-
-    Parcel parcel;
-    uint32_t count = 1;
-    ASSERT_TRUE(RSMarshallingHelper::Marshalling(parcel, count));
-    uint32_t unknownFlags = 0xFF;
-    ASSERT_TRUE(RSMarshallingHelper::Marshalling(parcel, unknownFlags));
-    parcel.RewindRead(0);
-
-    EXPECT_FALSE(shader->UnmarshalTrailers(parcel));
-    EXPECT_EQ(shader->GetFrameCacheLevel(), RSFrameCacheLevel::NONE);
-}
-
-/**
- * @tc.name: FullMarshallingRoundTrip_WithCachePolicy
- * @tc.desc: Verify full Marshalling + Unmarshalling round-trip preserves cache policy trailer
- * @tc.type: FUNC
- */
-HWTEST_F(RSNGRenderEffectTemplateTest, FullMarshallingRoundTrip_WithCachePolicy, TestSize.Level1)
-{
-    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::WAVY_RIPPLE_LIGHT);
-    ASSERT_NE(shader, nullptr);
-    shader->SetCachePolicy(RSFrameCacheLevel::PER_EFFECT, { RSFrameSkipMode::FIXED_INTERVAL, 7 });
-
-    Parcel parcel;
-    ASSERT_TRUE(shader->Marshalling(parcel));
-    parcel.RewindRead(0);
-
-    std::shared_ptr<RSNGRenderShaderBase> result;
-    ASSERT_TRUE(RSNGRenderShaderBase::Unmarshalling(parcel, result));
-    ASSERT_NE(result, nullptr);
-    EXPECT_EQ(result->GetFrameCacheLevel(), RSFrameCacheLevel::PER_EFFECT);
-    EXPECT_EQ(result->GetFrameSkipPolicy().mode, RSFrameSkipMode::FIXED_INTERVAL);
-    EXPECT_EQ(result->GetFrameSkipPolicy().skipInterval, 7u);
-}
-
-/**
- * @tc.name: FullMarshallingRoundTrip_NoCachePolicy
- * @tc.desc: Verify full Marshalling + Unmarshalling round-trip works without cache policy trailer
- * @tc.type: FUNC
- */
-HWTEST_F(RSNGRenderEffectTemplateTest, FullMarshallingRoundTrip_NoCachePolicy, TestSize.Level1)
-{
-    auto shader = RSNGRenderShaderBase::Create(RSNGEffectType::WAVY_RIPPLE_LIGHT);
-    ASSERT_NE(shader, nullptr);
-
-    Parcel parcel;
-    ASSERT_TRUE(shader->Marshalling(parcel));
-    parcel.RewindRead(0);
-
-    std::shared_ptr<RSNGRenderShaderBase> result;
-    ASSERT_TRUE(RSNGRenderShaderBase::Unmarshalling(parcel, result));
-    ASSERT_NE(result, nullptr);
-    EXPECT_EQ(result->GetFrameCacheLevel(), RSFrameCacheLevel::NONE);
-}
 } // namespace OHOS::Rosen

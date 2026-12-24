@@ -99,8 +99,8 @@ constexpr int64_t NS_MS_UNIT_CONVERSION = 1000000;
 constexpr int64_t UNI_RENDER_VSYNC_OFFSET_DELAY_MODE = 3300000; // 3.3ms
 constexpr uint32_t MAX_TOTAL_SURFACE_NAME_LENGTH = 320;
 constexpr uint32_t MAX_SINGLE_SURFACE_NAME_LENGTH = 20;
-constexpr uint32_t MAX_SWITCH_INTERVAL = 4;
-constexpr uint32_t MIN_SWITCH_INTERVAL = 2;
+constexpr int MAX_SWITCH_INTERVAL = 4;
+constexpr int MIN_SWITCH_INTERVAL = 2;
 // Threshold for abnormal time in the composer pipeline
 constexpr int COMPOSER_TIMEOUT = 800;
 // The number of exceptions in the composer pipeline required to achieve render_service reset
@@ -997,13 +997,15 @@ void RSRenderComposer::Redraw(const sptr<Surface>& surface, const std::vector<st
     RS_LOGD_IF(DEBUG_COMPOSER, "RsDebug Redraw flush frame buffer start");
     bool forceCPU = RSBaseRenderEngine::NeedForceCPU(layers);
     std::shared_ptr<Drawing::ColorSpace> drawingColorSpace = nullptr;
+    GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
+    uint32_t targetWidth = composerScreenInfo_.phyWidth;
+    uint32_t targetHeight = composerScreenInfo_.phyHeight;
 #ifdef USE_VIDEO_PROCESSING_ENGINE
     GraphicColorGamut colorGamut = ComputeTargetColorGamut(layers);
-    GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
-    GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers);
+    GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers, targetWidth, targetHeight);
     RS_LOGD_IF(DEBUG_COMPOSER, "Redraw computed target color gamut: %{public}d,"
         "pixel format: %{public}d, frame width: %{public}u, frame height: %{public}u",
-        colorGamut, pixelFormat, composerScreenInfo_.phyWidth, composerScreenInfo_.phyHeight);
+        colorGamut, pixelFormat, targetWidth, targetHeight);
     auto renderFrameConfig = RSBaseRenderUtil::GetFrameBufferRequestConfig(composerScreenInfo_,
         isProtected, colorGamut, pixelFormat);
     drawingColorSpace = RSBaseRenderEngine::ConvertColorGamutToDrawingColorSpace(colorGamut);
@@ -1018,9 +1020,11 @@ void RSRenderComposer::Redraw(const sptr<Surface>& surface, const std::vector<st
 #else
     auto renderFrameConfig = RSBaseRenderUtil::GetFrameBufferRequestConfig(composerScreenInfo_, isProtected);
 #endif
-    // override redraw frame buffer with physical screen resolution.
-    renderFrameConfig.width = static_cast<int32_t>(composerScreenInfo_.phyWidth);
-    renderFrameConfig.height = static_cast<int32_t>(composerScreenInfo_.phyHeight);
+    composerScreenInfo_.skipRogPostScale = (targetWidth != composerScreenInfo_.phyWidth ||
+        targetHeight != composerScreenInfo_.phyHeight);
+    // override redraw frame buffer with target resolution
+    renderFrameConfig.width = static_cast<int32_t>(targetWidth);
+    renderFrameConfig.height = static_cast<int32_t>(targetHeight);
 
     std::shared_ptr<RSSurfaceOhos> frameBufferSurfaceOhos;
     auto surfaceId = surface->GetUniqueId();
@@ -1214,12 +1218,12 @@ bool RSRenderComposer::ConvertColorGamutToSpaceType(const GraphicColorGamut& col
 }
 
 bool RSRenderComposer::GetDisplayClientTargetProperty(GraphicPixelFormat& pixelFormat, GraphicColorGamut& colorGamut,
-    const std::vector<std::shared_ptr<RSLayer>>& layers)
+    const std::vector<std::shared_ptr<RSLayer>>& layers, uint32_t& width, uint32_t& height)
 {
     int32_t pixelFormatInt = 0;
     int32_t dataspaceInt = 0;
     if (hdiOutput_ != nullptr) {
-        int32_t ret = hdiOutput_->GetDisplayClientTargetProperty(pixelFormatInt, dataspaceInt);
+        int32_t ret = hdiOutput_->GetDisplayClientTargetProperty(pixelFormatInt, dataspaceInt, width, height);
         if (ret == GRAPHIC_DISPLAY_SUCCESS && pixelFormatInt >= GRAPHIC_PIXEL_FMT_CLUT8 &&
             pixelFormatInt < GRAPHIC_PIXEL_FMT_BUTT) {
             // Direct cast from int32_t to GraphicPixelFormat

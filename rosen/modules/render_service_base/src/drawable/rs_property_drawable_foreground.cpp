@@ -13,7 +13,6 @@
  * limitations under the License.
  */
 
-#include "drawable/rs_effect_drawable_utils.h"
 #include "drawable/rs_property_drawable_foreground.h"
 
 #include "ge_render.h"
@@ -23,7 +22,6 @@
 #include "common/rs_obj_abs_geometry.h"
 #include "drawable/rs_effect_drawable_utils.h"
 #include "drawable/rs_property_drawable_utils.h"
-#include "effect/rs_render_filter_base.h"
 #include "effect/rs_render_shader_base.h"
 #include "effect/rs_render_shape_base.h"
 #include "feature/particle/rs_particles_painter.h"
@@ -46,6 +44,45 @@ constexpr int PARAM_TWO = 2;
 
 const bool FOREGROUND_FILTER_ENABLED = RSSystemProperties::GetForegroundFilterEnabled();
 
+// ====================================
+// Binarization
+RSDrawable::Ptr RSBinarizationDrawable::OnGenerate(const RSRenderNode& node)
+{
+    if (auto ret = std::make_shared<RSBinarizationDrawable>(); ret->OnUpdate(node)) {
+        return std::move(ret);
+    }
+    return nullptr;
+}
+
+bool RSBinarizationDrawable::OnUpdate(const RSRenderNode& node)
+{
+    auto& aiInvert = node.GetRenderProperties().GetAiInvert();
+    if (!aiInvert.has_value()) {
+        return false;
+    }
+    needSync_ = true;
+    stagingAiInvert_ = aiInvert;
+    return true;
+}
+
+void RSBinarizationDrawable::OnSync()
+{
+    if (!needSync_) {
+        return;
+    }
+    aiInvert_ = std::move(stagingAiInvert_);
+    needSync_ = false;
+}
+
+void RSBinarizationDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
+{
+#ifdef RS_ENABLE_GPU
+    RSTagTracker tagTracker(canvas ? canvas->GetGPUContext() : nullptr,
+        RSTagTracker::SOURCETYPE::SOURCE_RSBINARIZATIONDRAWABLE);
+#endif
+    RSPropertyDrawableUtils::DrawBinarization(canvas, aiInvert_);
+}
+
 RSDrawable::Ptr RSColorFilterDrawable::OnGenerate(const RSRenderNode& node)
 {
     if (auto ret = std::make_shared<RSColorFilterDrawable>(); ret->OnUpdate(node)) {
@@ -57,14 +94,11 @@ RSDrawable::Ptr RSColorFilterDrawable::OnGenerate(const RSRenderNode& node)
 bool RSColorFilterDrawable::OnUpdate(const RSRenderNode& node)
 {
     auto& colorFilter = node.GetRenderProperties().GetColorFilter();
-    const auto& colorNGFilter = node.GetRenderProperties().GetColorNGFilter();
-    if (colorFilter == nullptr && colorNGFilter == nullptr) {
+    if (colorFilter == nullptr) {
         return false;
     }
     needSync_ = true;
     stagingFilter_ = colorFilter;
-    stagingColorNGFilter_ = colorNGFilter;
-    stagingIsColorMatrixFilter_ = node.GetRenderProperties().GetColorMatrix().has_value();
     return true;
 }
 
@@ -74,32 +108,91 @@ void RSColorFilterDrawable::OnSync()
         return;
     }
     filter_ = std::move(stagingFilter_);
-    colorNGFilter_ = std::move(stagingColorNGFilter_);
-    isColorMatrixFilter_ = stagingIsColorMatrixFilter_;
-    if (colorNGFilter_) {
-        RSNGRenderFilterHelper::GenerateGEVisualEffect(colorNGFilter_);
-        auto visualEffectContainer = std::make_shared<Drawing::GEVisualEffectContainer>();
-        RSNGRenderFilterHelper::UpdateToGEContainer(colorNGFilter_, visualEffectContainer);
-        visualEffectContainer_ =visualEffectContainer;
-    } else {
-        visualEffectContainer_.reset();
-    }
     needSync_ = false;
 }
 
 void RSColorFilterDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
 {
 #ifdef RS_ENABLE_GPU
-    RSTagTracker tagTracker(canvas ? canvas->GetGPUContext() : nullptr,
-        RSTagTracker::SOURCETYPE::SOURCE_RSCOLORFILTERDRAWABLE);
+    RSTagTracker tagTracker(
+        canvas ? canvas->GetGPUContext() : nullptr, RSTagTracker::SOURCETYPE::SOURCE_RSCOLORFILTERDRAWABLE);
 #endif
     if (filter_) {
-        RSPropertyDrawableUtils::DrawColorFilter(canvas, filter_, isColorMatrixFilter_);
+        RSPropertyDrawableUtils::DrawColorFilter(canvas, filter_);
     }
-    if (colorNGFilter_ && visualEffectContainer_) {
-        RSEffectDrawableUtils::DrawColorNGFilter(
-            canvas, rect, visualEffectContainer_);
+}
+
+RSDrawable::Ptr RSLightUpEffectDrawable::OnGenerate(const RSRenderNode& node)
+{
+    if (auto ret = std::make_shared<RSLightUpEffectDrawable>(); ret->OnUpdate(node)) {
+        return std::move(ret);
     }
+    return nullptr;
+}
+
+bool RSLightUpEffectDrawable::OnUpdate(const RSRenderNode& node)
+{
+    if (!node.GetRenderProperties().IsLightUpEffectValid()) {
+        return false;
+    }
+    needSync_ = true;
+    stagingLightUpEffectDegree_ = node.GetRenderProperties().GetLightUpEffect();
+    return true;
+}
+
+void RSLightUpEffectDrawable::OnSync()
+{
+    if (!needSync_) {
+        return;
+    }
+    lightUpEffectDegree_ = stagingLightUpEffectDegree_;
+    stagingLightUpEffectDegree_ = 1.0f;
+    needSync_ = false;
+}
+
+void RSLightUpEffectDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
+{
+#ifdef RS_ENABLE_GPU
+    RSTagTracker tagTracker(canvas ? canvas->GetGPUContext() : nullptr,
+        RSTagTracker::SOURCETYPE::SOURCE_RSLIGHTUPEFFECTDRAWABLE);
+#endif
+    RSPropertyDrawableUtils::DrawLightUpEffect(canvas, lightUpEffectDegree_);
+}
+
+RSDrawable::Ptr RSDynamicDimDrawable::OnGenerate(const RSRenderNode& node)
+{
+    if (auto ret = std::make_shared<RSDynamicDimDrawable>(); ret->OnUpdate(node)) {
+        return std::move(ret);
+    }
+    return nullptr;
+}
+
+bool RSDynamicDimDrawable::OnUpdate(const RSRenderNode& node)
+{
+    if (!node.GetRenderProperties().IsDynamicDimValid()) {
+        return false;
+    }
+    needSync_ = true;
+    stagingDynamicDimDegree_ = node.GetRenderProperties().GetDynamicDimDegree().value();
+    return true;
+}
+
+void RSDynamicDimDrawable::OnSync()
+{
+    if (!needSync_) {
+        return;
+    }
+    dynamicDimDegree_ = stagingDynamicDimDegree_;
+    needSync_ = false;
+}
+
+void RSDynamicDimDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
+{
+#ifdef RS_ENABLE_GPU
+    RSTagTracker tagTracker(canvas ? canvas->GetGPUContext() : nullptr,
+        RSTagTracker::SOURCETYPE::SOURCE_RSDYNAMICDIMDRAWABLE);
+#endif
+    RSPropertyDrawableUtils::DrawDynamicDim(canvas, dynamicDimDegree_);
 }
 
 RSDrawable::Ptr RSForegroundColorDrawable::OnGenerate(const RSRenderNode& node)
@@ -156,7 +249,8 @@ bool RSForegroundFilterDrawable::OnUpdate(const RSRenderNode& node)
     }
     if (rsFilter->IsDrawingFilter()) {
         const auto& drawingFilter = std::static_pointer_cast<RSDrawingFilter>(rsFilter);
-        RSEffectDrawableUtils::ApplySDFShapeToFilter(node.GetRenderProperties(), drawingFilter, node.GetId());
+        RSEffectDrawableUtils::ApplySDFShapeToFilter(node.GetRenderProperties(),
+            drawingFilter, node.GetId());
     }
     needSync_ = true;
     stagingBoundsRect_ = node.GetRenderProperties().GetBoundsRect();
@@ -241,7 +335,7 @@ void RSForegroundFilterRestoreDrawable::OnDraw(Drawing::Canvas* canvas, const Dr
     }
     if (foregroundFilter_ && foregroundFilter_->IsDrawingFilter() && rect) {
         auto drawingFilter = std::static_pointer_cast<RSDrawingFilter>(foregroundFilter_);
-        drawingFilter->SetGeometry(canvas->GetTotalMatrix(), canvas->GetDeviceClipBounds(), Drawing::Rect{},
+        drawingFilter->SetGeometry(canvas->GetTotalMatrix(), canvas->GetDeviceClipBounds(), Drawing::Rect {},
             rect->GetWidth(), rect->GetHeight());
     }
 
@@ -269,65 +363,6 @@ void RSForegroundFilterRestoreDrawable::OnSync()
         std::make_unique<RectF>(*stagingDrawRect_) : nullptr;
     boundsRect_ = stagingBoundsRect_;
     needSync_ = false;
-}
-
-RSDrawable::Ptr RSPixelStretchDrawable::OnGenerate(const RSRenderNode& node)
-{
-    if (auto ret = std::make_shared<RSPixelStretchDrawable>(); ret->OnUpdate(node)) {
-        return std::move(ret);
-    }
-    return nullptr;
-}
-
-bool RSPixelStretchDrawable::OnUpdate(const RSRenderNode& node)
-{
-    auto& pixelStretch = node.GetRenderProperties().GetPixelStretch();
-    if (pixelStretch.IsZero()) {
-        return false;
-    }
-    needSync_ = true;
-    stagingNodeId_ = node.GetId();
-    stagingPixelStretch_ = pixelStretch;
-    stagePixelStretchTileMode_ = node.GetRenderProperties().GetPixelStretchTileMode();
-    const auto& boundsGeo = node.GetRenderProperties().GetBoundsGeometry();
-    stagingBoundsGeoValid_ = boundsGeo && !boundsGeo->IsEmpty();
-    stagingBoundsRect_ = node.GetRenderProperties().GetBoundsRect();
-    return true;
-}
-
-void RSPixelStretchDrawable::SetPixelStretch(const std::optional<Vector4f>& pixelStretch)
-{
-    stagingPixelStretch_ = pixelStretch;
-}
-
-const std::optional<Vector4f>& RSPixelStretchDrawable::GetPixelStretch() const
-{
-    return stagingPixelStretch_;
-}
-
-void RSPixelStretchDrawable::OnSync()
-{
-    if (!needSync_) {
-        return;
-    }
-    renderNodeId_ = stagingNodeId_;
-    pixelStretch_ = std::move(stagingPixelStretch_);
-    pixelStretchTileMode_ = stagePixelStretchTileMode_;
-    boundsGeoValid_ = stagingBoundsGeoValid_;
-    stagingBoundsGeoValid_ = false;
-    boundsRect_ = stagingBoundsRect_;
-    stagingBoundsRect_.Clear();
-    needSync_ = false;
-}
-
-void RSPixelStretchDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect) const
-{
-#ifdef RS_ENABLE_GPU
-    RSTagTracker tagTracker(canvas ? canvas->GetGPUContext() : nullptr,
-        RSTagTracker::SOURCETYPE::SOURCE_RSPIXELSTRETCHDRAWABLE);
-#endif
-    RSPropertyDrawableUtils::DrawPixelStretch(canvas, pixelStretch_, boundsRect_, boundsGeoValid_,
-        static_cast<Drawing::TileMode>(pixelStretchTileMode_));
 }
 
 RSDrawable::Ptr RSBorderDrawable::OnGenerate(const RSRenderNode& node)
@@ -359,7 +394,7 @@ bool RSBorderDrawable::IsSDFBorder(const RSProperties& properties,
 {
     return properties.GetSDFShape() && border->GetSDFShader() ? true : false;
 }
- 
+
 #ifdef USE_PRIMITIVE
 void RSBorderDrawable::OnSync()
 {
@@ -518,8 +553,8 @@ void RSOutlineDrawable::OnSync()
     isSDFOutline_ = stagingIsSDFOutline_;
     needSync_ = false;
 }
- 
- 
+
+
 bool RSOutlineDrawable::UsePrimList() const
 {
     if (isSDFOutline_) {

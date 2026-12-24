@@ -417,13 +417,28 @@ void RSSurfaceRenderNode::PrepareRenderAfterChildren(RSPaintFilterCanvas& canvas
     canvas.RestoreStatus(renderNodeSaveCount_);
 }
 
-ScreenId RSSurfaceRenderNode::GetScreenId() const
+void RSSurfaceRenderNode::FindScreenId()
 {
-    auto screenNode = std::static_pointer_cast<RSScreenRenderNode>(ancestorScreenNode_.lock());
-    if (!screenNode) {
-        return INVALID_SCREEN_ID;
+    // The results found across screen windows are inaccurate
+    if (screenId_ != INVALID_SCREEN_ID) {
+        return;
     }
-    return screenNode->GetScreenId();
+    auto nodeTemp = GetParent().lock();
+    while (nodeTemp != nullptr) {
+        if (nodeTemp->GetId() == 0) {
+            break;
+        }
+        if (nodeTemp->GetType() == RSRenderNodeType::SCREEN_NODE) {
+            auto displayNode = RSBaseRenderNode::ReinterpretCast<RSScreenRenderNode>(nodeTemp);
+            screenId_ = displayNode->GetScreenId();
+            auto surfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
+            if (surfaceParams != nullptr) {
+                surfaceParams->SetScreenId(screenId_);
+            }
+            break;
+        }
+        nodeTemp = nodeTemp->GetParent().lock();
+    }
 }
 
 void RSSurfaceRenderNode::CollectSurface(const std::shared_ptr<RSBaseRenderNode>& node,
@@ -549,6 +564,8 @@ void RSSurfaceRenderNode::OnTreeStateChanged()
                 context->MarkNeedPurge(ClearMemoryMoment::SCENEBOARD_SURFACE_NODE_HIDE, RSContext::PurgeType::STRONGLY);
             }
         }
+    } else if (GetSurfaceNodeType() == RSSurfaceNodeType::CURSOR_NODE) {
+        FindScreenId();
     }
 #endif
     if (IsAbilityComponent()) {
@@ -720,10 +737,15 @@ void RSSurfaceRenderNode::QuickPrepare(const std::shared_ptr<RSNodeVisitor>& vis
     visitor->QuickPrepareSurfaceRenderNode(*this, isParentPrepareInReverseOrder);
 }
 
+bool RSSurfaceRenderNode::IsFirstFrameReadyToDraw()
+{
+    return Rosen::IsFirstFrameReadyToDraw(*this);
+}
+
 bool RSSurfaceRenderNode::IsUIBufferAvailable()
 {
     return ((IsAppWindow() || IsScbScreen() || IsUIExtension()) && !IsNotifyUIBufferAvailable() &&
-            IsFirstFrameReadyToDraw(*this));
+            IsFirstFrameReadyToDraw());
 }
 
 bool RSSurfaceRenderNode::IsSubTreeNeedPrepare(bool filterInGlobal, bool isAccumGeoDirty, bool isOccluded)
@@ -1278,6 +1300,10 @@ bool RSSurfaceRenderNode::CheckCloneCircle(std::shared_ptr<RSSurfaceRenderNode> 
 
 void RSSurfaceRenderNode::SetForceUIFirst(bool forceUIFirst)
 {
+    if (forceUIFirst != uifirstState_.forceUIFirst) {
+        ROSEN_LOGI("RSSurfaceRenderNode::SetForceUIFirst id:%{public}" PRIu64 ", isForceUIFirst: %{public}d -> "
+            "%{public}d", GetId(), uifirstState_.forceUIFirst, forceUIFirst);
+    }
     if (forceUIFirst) {
         uifirstState_.forceStateChanged = true;
     }
@@ -1306,20 +1332,6 @@ void RSSurfaceRenderNode::SetHDRPresent(bool hasHdrPresent)
         surfaceParam->SetHDRPresent(hasHdrPresent);
         AddToPendingSyncList();
     }
-}
-
-void RSSurfaceRenderNode::SetRebuildingState(bool isRebuildingState)
-{
-    if (isRebuildingState_ == isRebuildingState) {
-        return;
-    }
-    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
-    if (surfaceParams == nullptr) {
-        return;
-    }
-    surfaceParams->SetRebuildingState(isRebuildingState);
-    AddToPendingSyncList();
-    isRebuildingState_ = isRebuildingState;
 }
 
 void RSSurfaceRenderNode::SetIsOnInternalScreen(bool isOnInternalScreen)
@@ -2180,9 +2192,12 @@ void RSSurfaceRenderNode::UpdateHwcNodeLayerInfo(GraphicTransformType transform,
     if (dstRectDisplayNodeId_ != INVALID_NODEID || surfaceParams->GetLayerDstDisplayNodeId() != INVALID_NODEID) {
         surfaceParams->SetLayerDstDisplay(dstRectDisplayNodeId_);
     }
-    // SolidLayer node without buffer: force hardware enabled to allow solid color layer creation
+    // No-buffer SolidLayer node: hardware enabled only when the solid layer is actually granted
+    // (IsHwcEnabledBySolidLayer is set by RSUniHwcVisitor before this call); other nodes only
+    // follow the forced-disabled state, keeping regular HWC nodes unchanged.
     bool isSolidLayerNoBuffer = isSolidLayerEnabled_ && buffer == nullptr;
-    surfaceParams->SetHardwareEnabled(!IsHardwareForcedDisabled() || isSolidLayerNoBuffer);
+    surfaceParams->SetHardwareEnabled(!IsHardwareForcedDisabled() &&
+        (!isSolidLayerNoBuffer || surfaceParams->GetIsHwcEnabledBySolidLayer()));
     surfaceParams->SetSolidLayerEnabled(isSolidLayerEnabled_);
     surfaceParams->SetNeedMakeImage(IsHardwareNeedMakeImage());
     surfaceParams->SetLastFrameHardwareEnabled(isLastFrameHwcEnabled_);
@@ -2274,7 +2289,7 @@ void RSSurfaceRenderNode::ResetSurfaceOpaqueRegion(const RectI& screeninfo, cons
     Occlusion::Rect dirtyRect { GetOldDirty() };
     transparentRegion_ = Occlusion::Region{ dirtyRect };
 
-    if (IsTransparent() && !NeedDrawBehindWindow()) {
+    if (IsAlphaTransparent()) {
         RS_OPTIONAL_TRACE_NAME_FMT("CalcOpaqueRegion [%s] transparent: OcclusionBg:[%d], alpha:[%f], IsEmpty:[%d]",
             GetName().c_str(), static_cast<int>(GetAbilityBgAlpha()), GetGlobalAlpha(), IsEmptyAppWindow());
         opaqueRegion_ = Occlusion::Region();
@@ -2659,7 +2674,7 @@ bool RSSurfaceRenderNode::CheckParticipateInOcclusion(bool isAnimationOcclusionS
     }
     // surface can't participate occlusion in transparent, animate, rotating, and sub surface scenes
     // specific animate can be used for occlusion
-    if ((IsTransparent() && !NeedDrawBehindWindow()) ||
+    if (IsAlphaTransparent() ||
         (GetAnimateState() && !isAnimationOcclusionScenes) || IsRotating() || IsSubSurfaceNode()) {
         return false;
     }
@@ -2753,7 +2768,7 @@ bool RSSurfaceRenderNode::CheckOpaqueRegionBaseInfo(const RectI& screeninfo, con
         // 3. Transparent/Non-trasparent container wndow switching.
         opaqueRegionBaseInfo_.isContainerWindowTransparent_ == isContainerWindowTransparent &&
         // 4. Transparent/Non-trasparent wndow switching.
-        opaqueRegionBaseInfo_.isTransparent_ == IsTransparent() &&
+        opaqueRegionBaseInfo_.isTransparent_ == IsAlphaTransparent() &&
         // 5. Round corner changed.
         opaqueRegionBaseInfo_.cornerRadius_ == cornerRadius &&
         opaqueRegionBaseInfo_.cornerRect_ == GetGlobalCornerRect() &&
@@ -2776,11 +2791,11 @@ void RSSurfaceRenderNode::SetOpaqueRegionBaseInfo(const RectI& screeninfo, const
     opaqueRegionBaseInfo_.isContainerWindowTransparent_ = isContainerWindowTransparent;
     opaqueRegionBaseInfo_.cornerRadius_ = cornerRadius;
     opaqueRegionBaseInfo_.cornerRect_ = GetGlobalCornerRect();
-    opaqueRegionBaseInfo_.isTransparent_ = IsTransparent();
+    opaqueRegionBaseInfo_.isTransparent_ = IsAlphaTransparent();
     opaqueRegionBaseInfo_.hasContainerWindow_ = HasContainerWindow();
     opaqueRegionBaseInfo_.containerConfig_ = containerConfig_;
     opaqueRegionBaseInfo_.needDrawBehindWindow_ = NeedDrawBehindWindow();
-    opaqueRegionBaseInfo_.absDrawBehindWindowRegion_ = NeedDrawBehindWindow() ? RectI() : GetFilterRect();
+    opaqueRegionBaseInfo_.absDrawBehindWindowRegion_ = NeedDrawBehindWindow() ? GetFilterRect() : RectI();
 }
 
 // [planning] Remove this after skia is upgraded, the clipRegion is supported
@@ -3045,6 +3060,7 @@ void RSSurfaceRenderNode::SetIsOnTheTree(bool onTree, NodeId instanceRootNodeId,
     NodeId uifirstRootNodeId, NodeId screenNodeId, NodeId logicalDisplayNodeId)
 {
     if (!onTree) {
+        screenId_ = INVALID_SCREEN_ID;
         if (occlusionParams_ != nullptr) {
             occlusionParams_->SetOcclusionHandler(nullptr);
         }
@@ -3435,12 +3451,19 @@ void RSSurfaceRenderNode::UpdatePropertyFromConsumer()
 
     int32_t fixed = -1;
     consumer->GetFixedRotation(fixed);
+    bool oldFixRotationByUser = isFixRotationByUser_;
     if (fixed >= 0) {
         bool fixedRotation = (fixed == 1);
         auto surfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
         surfaceParams->SetFixRotationByUser(fixedRotation);
         isFixRotationByUser_ = fixedRotation;
         RS_LOGD_IF(DEBUG_NODE, "RSSurfaceRenderNode, update fixed rotation to = %{public}d", fixedRotation);
+        if (oldFixRotationByUser != fixedRotation) {
+            // fixRotationByUser changed, so rotationCorrectionDegree needs to be recomputed on a
+            // full prepare. Writing staging params alone does not mark the node dirty; otherwise a
+            // skipped subtree keeps consuming the stale correction until an unrelated dirty event.
+            SetDirty();
+        }
     }
 }
 #endif
@@ -3552,6 +3575,15 @@ NodeId RSSurfaceRenderNode::GetUifirstStartingWindowId() const
 #else
     return INVALID_NODEID;
 #endif
+}
+
+void RSSurfaceRenderNode::SetUifirstContentReady(bool contentReady)
+{
+    auto stagingSurfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
+    if (stagingSurfaceParams) {
+        stagingSurfaceParams->SetUifirstContentReady(contentReady);
+        AddToPendingSyncList();
+    }
 }
 
 void RSSurfaceRenderNode::SetUifirstDisabledByAnimationOverlap(bool disabled)
@@ -4528,6 +4560,114 @@ void RSSurfaceRenderNode::UpdateDelegateRectToSurfaceParams()
     }
     surfaceParams->SetDelegateDstRect(GetDelegateDstRect());
     surfaceParams->SetDelegateSrcRect(GetDelegateSrcRect());
+}
+
+void RSSurfaceRenderNode::SetRebuildingState(bool isRebuildingState)
+{
+    if (isRebuildingState_ == isRebuildingState) {
+        return;
+    }
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(stagingRenderParams_.get());
+    if (surfaceParams == nullptr) {
+        return;
+    }
+    surfaceParams->SetRebuildingState(isRebuildingState);
+    AddToPendingSyncList();
+    isRebuildingState_ = isRebuildingState;
+}
+
+namespace {
+void AddSurfacePtrDetail(RSNodeMemoryInfo& info, const char* name, const char* type,
+    bool isShared, size_t size, uintptr_t addr)
+{
+    info.miscPtrSize += size;
+    if (size > 0) {
+        info.pointerDetails.push_back({name, type, size, addr, isShared});
+    }
+}
+} // namespace
+
+void RSSurfaceRenderNode::CollectMemoryInfo(RSNodeMemoryInfo& info) const
+{
+    RSRenderNode::CollectMemoryInfo(info);
+    info.structSize = sizeof(*this);
+ 
+    // NOTE: Surface buffer pixel memory is intentionally NOT counted here.
+    // It is allocated from GPU/DMA-heap (GraphicBuffer via BufferQueue), not
+    // from the CPU heap, so it does not belong in a node-level CPU memory
+    // snapshot. See RSNodeMemoryInfo for the full rationale.
+    CollectMemoryInfoPtrMembers(info);
+    CollectMemoryInfoContainers(info);
+}
+
+void RSSurfaceRenderNode::CollectMemoryInfoPtrMembers(RSNodeMemoryInfo& info) const
+{
+    if (dirtyManager_) {
+        AddSurfacePtrDetail(info, "dirtyManager_", "shared_ptr", true,
+            sizeof(*dirtyManager_), reinterpret_cast<uintptr_t>(dirtyManager_.get()));
+    }
+    if (cacheSurfaceDirtyManager_) {
+        AddSurfacePtrDetail(info, "cacheSurfaceDirtyManager_", "shared_ptr", true,
+            sizeof(*cacheSurfaceDirtyManager_), reinterpret_cast<uintptr_t>(cacheSurfaceDirtyManager_.get()));
+    }
+    if (singleFrameComposer_) {
+        AddSurfacePtrDetail(info, "singleFrameComposer_", "shared_ptr", true,
+            sizeof(*singleFrameComposer_), reinterpret_cast<uintptr_t>(singleFrameComposer_.get()));
+    }
+    if (rsRenderPipelineClient_) {
+        AddSurfacePtrDetail(info, "rsRenderPipelineClient_", "shared_ptr", true,
+            sizeof(*rsRenderPipelineClient_), reinterpret_cast<uintptr_t>(rsRenderPipelineClient_.get()));
+    }
+    if (occlusionParams_) {
+        AddSurfacePtrDetail(info, "occlusionParams_", "shared_ptr", true,
+            sizeof(*occlusionParams_), reinterpret_cast<uintptr_t>(occlusionParams_.get()));
+    }
+    if (delegateCompositeParams_) {
+        AddSurfacePtrDetail(info, "delegateCompositeParams_", "shared_ptr", true,
+            sizeof(*delegateCompositeParams_), reinterpret_cast<uintptr_t>(delegateCompositeParams_.get()));
+    }
+    // surfaceHandler_ — CPU-side RSSurfaceHandler struct only.
+    // sizeof(*surfaceHandler_) counts the struct layout (sptr<SurfaceBuffer>
+    // is a raw pointer inside, NOT the GPU/DMA pixel buffer it references).
+    if (surfaceHandler_) {
+        AddSurfacePtrDetail(info, "surfaceHandler_", "shared_ptr", true,
+            sizeof(*surfaceHandler_), reinterpret_cast<uintptr_t>(surfaceHandler_.get()));
+    }
+    // RSTunnelRuntimeState is forward-declared, so sizeof(*ptr) is unavailable.
+    // Use sizeof(shared_ptr) as a lower-bound; the heap object itself is not
+    // counted (same approach as rsLayersPerScreen_ with incomplete RSLayer).
+    if (tunnelRuntimeState_) {
+        AddSurfacePtrDetail(info, "tunnelRuntimeState_", "shared_ptr", true,
+            sizeof(std::shared_ptr<RSTunnelRuntimeState>),
+            reinterpret_cast<uintptr_t>(tunnelRuntimeState_.get()));
+    }
+    // occlusionHandler_ / keyOcclusionNodeIds_ / culledNodes_ /
+    // culledEntireSubtree_ are private members of OcclusionParams (accessed via
+    // occlusionParams_). Their stack-side shared_ptr / container handles are
+    // already included in sizeof(*occlusionParams_) counted above. The heap
+    // objects they point to cannot be accessed from here (private + incomplete
+    // types), so they are not separately counted — a known underestimation.
+}
+
+void RSSurfaceRenderNode::CollectMemoryInfoContainers(RSNodeMemoryInfo& info) const
+{
+    // Vector/set/map members — CPU-side container element overhead only.
+    info.miscPtrSize += cloneCrossNodeVec_.size() * sizeof(std::shared_ptr<RSSurfaceRenderNode>);
+    info.miscPtrSize += childrenFilterNodes_.size() * sizeof(std::shared_ptr<RSRenderNode>);
+    info.miscPtrSize += drawingCacheNodes_.size() *
+                        sizeof(std::pair<const NodeId, std::weak_ptr<RSRenderNode>>);
+    info.miscPtrSize += privacyContentLayerIds_.size() * sizeof(NodeId);
+    info.miscPtrSize += intersectedRoundCornerAABBs_.size() * sizeof(RectI);
+    info.miscPtrSize += drmCornerRadiusInfo_.size() * sizeof(float);
+    info.miscPtrSize += childSurfaceNodeIds_.size() * sizeof(NodeId);
+    info.miscPtrSize += childrenFilterRects_.size() * sizeof(RectI);
+    info.miscPtrSize += abilityNodeIds_.size() * sizeof(NodeId);
+    info.miscPtrSize += childHardwareEnabledNodes_.size() * sizeof(WeakPtr);
+    info.miscPtrSize += childSubSurfaceNodes_.size() *
+                        sizeof(std::pair<const NodeId, RSSurfaceRenderNode::WeakPtr>);
+    info.miscPtrSize += childrenBlurBehindWindow_.size() * sizeof(NodeId);
+    info.miscPtrSize += crossNodeSkipDisplayConversionMatrices_.size() *
+                        sizeof(std::pair<const NodeId, Drawing::Matrix>);
 }
 } // namespace Rosen
 } // namespace OHOS

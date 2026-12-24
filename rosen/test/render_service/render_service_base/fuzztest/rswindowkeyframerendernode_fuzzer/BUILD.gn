@@ -45,10 +45,7 @@ ohos_fuzztest("RSWindowKeyFrameRenderNodeFuzzTest") {
     "eventhandler:libeventhandler",
     "hilog:libhilog",
   ]
-  sources = [
-    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/src/common/rs_common_hook.cpp",
-    "rswindowkeyframerendernode_fuzzer.cpp"
-  ]
+  sources = [ "rswindowkeyframerendernode_fuzzer.cpp" ]
 }
 
 ###############################################################################

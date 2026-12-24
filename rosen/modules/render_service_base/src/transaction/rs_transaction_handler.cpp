@@ -169,13 +169,19 @@ void RSTransactionHandler::FlushImplicitTransaction(uint64_t timestamp, const st
         RS_LOGE_LIMIT(__func__, __line__, "FlushImplicitTransaction failed, DataStack not empty");
         return;
     }
-    timestamp_ = std::max(timestamp, timestamp_);
+    if (dvsyncTimeUpdate) {
+        timestamp_ = timestamp;
+    } else {
+        timestamp_ = std::max(timestamp, timestamp_);
+    }
     thread_local pid_t tid = gettid();
     if (renderThreadClient_ != nullptr && !implicitCommonTransactionData_->IsEmpty()) {
         implicitCommonTransactionData_->timestamp_ = timestamp_;
         implicitCommonTransactionData_->token_ = token_;
         implicitCommonTransactionData_->tid_ = tid;
         implicitCommonTransactionData_->abilityName_ = abilityName;
+        implicitCommonTransactionData_->dvsyncTimeUpdate_ = dvsyncTimeUpdate;
+        implicitCommonTransactionData_->dvsyncTime_ = dvsyncTime;
         renderThreadClient_->CommitTransaction(implicitCommonTransactionData_);
         implicitCommonTransactionData_ = std::make_unique<RSTransactionData>();
     } else {
@@ -194,6 +200,8 @@ void RSTransactionHandler::FlushImplicitTransaction(uint64_t timestamp, const st
     transactionData->timestamp_ = timestamp_;
     transactionData->token_ = token_;
     transactionData->tid_ = tid;
+    transactionData->dvsyncTimeUpdate_ = dvsyncTimeUpdate;
+    transactionData->dvsyncTime_ = dvsyncTime;
     if (commitTransactionCallback_ != nullptr) {
         commitTransactionCallback_(renderPipelineClient_, std::move(transactionData), transactionDataIndex_);
         return;
@@ -324,6 +332,11 @@ void RSTransactionHandler::Commit(uint64_t timestamp)
     }
 }
 
+void RSTransactionHandler::EnableSetTokenToTransactionData(bool enabled)
+{
+    enableSetTokenToTransactionData_ = enabled;
+}
+
 void RSTransactionHandler::ProcessSyncTransactionStack(std::stack<std::unique_ptr<RSTransactionData>>& stack,
     RSIRenderClient& client, uint64_t syncId, uint64_t timestamp, pid_t tid, const std::string& abilityName)
 {
@@ -346,6 +359,9 @@ void RSTransactionHandler::ProcessSyncTransactionStack(std::stack<std::unique_pt
             data->tid_ = tid;
             data->abilityName_ = abilityName;
             data->SetSyncId(syncId);
+            if (enableSetTokenToTransactionData_) {
+                data->token_ = token_;
+            }
             client.CommitTransaction(data);
         }
         processingStack->pop();

@@ -30,6 +30,12 @@ enum ObjectType {
     TEXT_RANGE = 5,
     FONT_VARIATION_AXIS = 6,
     FONT_VARIATION_INSTANCE = 7,
+    // The four arrays below are all derived from a text run but hold different element types, so
+    // they must not share TEXT_RUN: a release entry point would delete the elements as Run*.
+    TEXT_RUN_STRING_INDICES = 8,
+    TEXT_RUN_GLYPHS = 9,
+    TEXT_RUN_POSITIONS = 10,
+    TEXT_RUN_ADVANCES = 11,
 };
 
 struct ObjectArray {

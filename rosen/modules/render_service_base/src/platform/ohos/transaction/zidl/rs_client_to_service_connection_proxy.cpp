@@ -22,6 +22,7 @@
 #include <message_option.h>
 #include <message_parcel.h>
 #include <vector>
+#include "buffer_utils.h"
 #include "platform/common/rs_log.h"
 #include "platform/common/rs_system_properties.h"
 #include "transaction/rs_ashmem_helper.h"
@@ -35,7 +36,10 @@ namespace {
 #ifndef ENABLE_RS_PROXY
 static constexpr size_t ASHMEM_SIZE_THRESHOLD = 200 * 1024; // cannot > 500K in TF_ASYNC mode
 static constexpr int MAX_RETRY_COUNT = 30;
-static constexpr int RETRY_WAIT_TIME_US = 5000; // wait 5ms before retry SendRequest
+static constexpr int RETRY_WAIT_TIME_US = 5000; // base retry interval: 5 ms
+// A concurrent registrant may still be transferring and parsing a large font, so each probe
+// waits 30 base intervals (150 ms). Total blocking budget: MAX_RETRY_COUNT * the interval = 4.5 s.
+static constexpr int RETRY_WAIT_INTERVAL_US = RETRY_WAIT_TIME_US * 30;
 static constexpr int MAX_SECURITY_EXEMPTION_LIST_NUMBER = 1024; // securityExemptionList size not exceed 1024
 static constexpr uint32_t EDID_DATA_MAX_SIZE = 64 * 1024;
 static constexpr int MAX_VOTER_SIZE = 100; // SetWindowExpectedRefreshRate map size not exceed 100
@@ -203,56 +207,52 @@ ErrCode RSClientToServiceConnectionProxy::GetPixelMapByProcessId(
     return ERR_OK;
 }
 
-ErrCode RSClientToServiceConnectionProxy::CreatePixelMapFromSurface(sptr<Surface> surface,
-    const Rect &srcRect, std::shared_ptr<Media::PixelMap> &pixelMap, bool transformEnabled)
+ErrCode RSClientToServiceConnectionProxy::CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+    const Rect& srcRect, GraphicTransformType transform, bool transformEnabled,
+    std::shared_ptr<Media::PixelMap>& pixelMap)
 {
+    if (surfaceBuffer == nullptr) {
+        ROSEN_LOGE("CreatePixelMapFromSurfaceBuffer: surfaceBuffer is nullptr.");
+        return ERR_INVALID_VALUE;
+    }
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
-    if (surface == nullptr) {
-        return ERR_INVALID_VALUE;
-    }
-
-    auto producer = surface->GetProducer();
-    if (producer == nullptr) {
-        return ERR_INVALID_VALUE;
-    }
-
+    option.SetFlags(MessageOption::TF_SYNC);
     if (!data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor())) {
-        ROSEN_LOGE("CreatePixelMapFromSurface: WriteInterfaceToken RSIClientToServiceConnection::GetDescriptor() err.");
+        ROSEN_LOGE("CreatePixelMapFromSurfaceBuffer: WriteInterfaceToken err.");
         return ERR_INVALID_VALUE;
     }
-    if (!data.WriteRemoteObject(producer->AsObject())) {
-        ROSEN_LOGE("CreatePixelMapFromSurface: WriteRemoteObject producer->AsObject() err.");
+    GSError gsRet = WriteSurfaceBufferImpl(data, surfaceBuffer->GetSeqNum(), surfaceBuffer);
+    if (gsRet != GSERROR_OK) {
+        ROSEN_LOGE("CreatePixelMapFromSurfaceBuffer: WriteSurfaceBufferImpl err, ret=%{public}d.", gsRet);
         return ERR_INVALID_VALUE;
     }
     if (!data.WriteInt32(srcRect.x) || !data.WriteInt32(srcRect.y) ||
         !data.WriteInt32(srcRect.w) || !data.WriteInt32(srcRect.h)) {
-        ROSEN_LOGE("CreatePixelMapFromSurface: WriteInt32 srcRect err.");
+        ROSEN_LOGE("CreatePixelMapFromSurfaceBuffer: WriteInt32 srcRect err.");
         return ERR_INVALID_VALUE;
     }
-    if (!data.WriteBool(transformEnabled)) {
-        ROSEN_LOGE("CreatePixelMapFromSurface: WriteBool err.");
-        return -1;
+    if (!data.WriteInt32(static_cast<int32_t>(transform)) || !data.WriteBool(transformEnabled)) {
+        ROSEN_LOGE("CreatePixelMapFromSurfaceBuffer: Write transform err.");
+        return ERR_INVALID_VALUE;
     }
-    option.SetFlags(MessageOption::TF_SYNC);
-    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE);
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER);
     int32_t err = SendRequest(code, data, reply, option);
     if (err != NO_ERROR) {
-        ROSEN_LOGE("RSClientToServiceConnectionProxy::CreatePixelMapFromSurface: Send Request err.");
+        ROSEN_LOGE("CreatePixelMapFromSurfaceBuffer: Send Request err, err=%{public}d.", err);
         return ERR_INVALID_VALUE;
     }
-
-    bool result{false};
+    bool result = false;
     if (!reply.ReadBool(result)) {
-        ROSEN_LOGE("CreatePixelMapFromSurface: Invalid data format.");
+        ROSEN_LOGE("CreatePixelMapFromSurfaceBuffer: Invalid data format.");
         return ERR_INVALID_VALUE;
     }
-
     if (result) {
         pixelMap.reset(Media::PixelMap::Unmarshalling(reply));
     } else {
-        ROSEN_LOGE("CreatePixelMapFromSurface: Read result false.");
+        ROSEN_LOGE("CreatePixelMapFromSurfaceBuffer: Read result false.");
     }
     return ERR_OK;
 }
@@ -2060,6 +2060,38 @@ std::vector<MemoryGraphic> RSClientToServiceConnectionProxy::GetMemoryGraphicsBy
     return memoryGraphics;
 }
 
+uint64_t RSClientToServiceConnectionProxy::GetRenderServiceGLMemory(int32_t renderPid)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint64_t glMemory = 0;
+
+    if (!data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor())) {
+        ROSEN_LOGE("GetRenderServiceGLMemory: WriteInterfaceToken GetDescriptor err.");
+        return glMemory;
+    }
+
+    if (!data.WriteInt32(renderPid)) {
+        ROSEN_LOGE("GetRenderServiceGLMemory: writeInt32 renderPid err.");
+        return glMemory;
+    }
+
+    option.SetFlags(MessageOption::TF_SYNC);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
+    int32_t err = SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        ROSEN_LOGE("GetRenderServiceGLMemory: SendRequest err=%{public}d", err);
+        return glMemory;
+    }
+
+    if (!reply.ReadUint64(glMemory)) {
+        ROSEN_LOGE("GetRenderServiceGLMemory: Read glMemory failed");
+        return 0;
+    }
+    return glMemory;
+}
+
 ErrCode RSClientToServiceConnectionProxy::GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize)
 {
     MessageParcel data;
@@ -3242,17 +3274,21 @@ bool RSClientToServiceConnectionProxy::SetVirtualMirrorScreenScaleMode(ScreenId 
     return result;
 }
 
-void WaitNeedRegisterTypefaceReply(uint8_t rspRpc, int& retryCount)
+// Returns true when the caller should probe again; false once the retry budget is spent so the
+// caller falls back to a full typeface registration. Every request for another probe sleeps
+// first, so a registrant that never completes can never turn the caller into a busy loop.
+bool WaitNeedRegisterTypefaceReply(uint8_t rspRpc, int& retryCount)
 {
     RS_LOGD_IF(DEBUG_IPC, "Check need register state:%{public}hhu", rspRpc);
     if (retryCount >= MAX_RETRY_COUNT) {
         RS_LOGW("Other process is registering too long, need reload full typeface.");
-        return;
+        return false;
     }
     if (rspRpc == Drawing::REGISTERING) {
-        usleep(RETRY_WAIT_TIME_US * 30); // wait 30 ms
+        usleep(RETRY_WAIT_INTERVAL_US);
     }
     retryCount++;
+    return retryCount < MAX_RETRY_COUNT;
 }
 
 bool FullTypefaceHead(MessageParcel& data, uint64_t globalUniqueId, uint32_t hash)
@@ -3300,11 +3336,10 @@ bool RSClientToServiceConnectionProxy::RegisterTypeface(uint64_t globalUniqueId,
                 RS_LOGW("Check if RegisterTypeface is needed failed, err:%{public}d", err);
                 return false;
             }
-            WaitNeedRegisterTypefaceReply(rspRpc, retryCount);
             if (rspRpc == Drawing::REGISTERED) {
                 return true;
             }
-        } while (rspRpc == Drawing::REGISTERING && retryCount <= MAX_RETRY_COUNT);
+        } while (rspRpc == Drawing::REGISTERING && WaitNeedRegisterTypefaceReply(rspRpc, retryCount));
     }
 
     RSMarshallingHelper::Marshalling(data, typeface);
@@ -4054,7 +4089,8 @@ ErrCode RSClientToServiceConnectionProxy::SetUifirstScale(float scaleFactor)
     ROSEN_LOGD("RSClientToServiceConnectionProxy::SetUifirstScale scaleFactor:%{public}f", scaleFactor);
     int32_t err = SendRequest(code, data, reply, option);
     if (err != NO_ERROR) {
-        return ERR_INVALID_VALUE;
+        ROSEN_LOGE("RSClientToServiceConnectionProxy::SetUifirstScale: Send Request err=%{public}d", err);
+        return ERR_INVALID_OPERATION;
     }
     return ERR_OK;
 }
@@ -5908,6 +5944,54 @@ void RSClientToServiceConnectionProxy::ReleaseGpuMemory(NodeId surfaceNodeId, Gp
     if (err != NO_ERROR) {
         ROSEN_LOGE("RSClientToServiceConnectionProxy::ReleaseGpuMemory SendRequest err.");
     }
+}
+
+ErrCode RSClientToServiceConnectionProxy::SetDelayedCleanupEnabled(bool isDelayedCleanup)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    if (!data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor())) {
+        ROSEN_LOGE("SetDelayedCleanupEnabled: WriteInterfaceToken GetDescriptor err.");
+        return ERR_INVALID_VALUE;
+    }
+    if (!data.WriteBool(isDelayedCleanup)) {
+        ROSEN_LOGE("SetDelayedCleanupEnabled: WriteBool err.");
+        return ERR_INVALID_VALUE;
+    }
+    option.SetFlags(MessageOption::TF_ASYNC);
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::SET_DELAYED_CLEANUP_ENABLED);
+    int32_t err = SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        ROSEN_LOGE("SetDelayedCleanupEnabled: Send Request err.");
+        return ERR_INVALID_VALUE;
+    }
+    return ERR_OK;
+}
+
+ErrCode RSClientToServiceConnectionProxy::TriggerImmediateCleanup(pid_t targetPid)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    if (!data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor())) {
+        ROSEN_LOGE("TriggerImmediateCleanup: WriteInterfaceToken GetDescriptor err.");
+        return ERR_INVALID_VALUE;
+    }
+    if (!data.WriteInt32(targetPid)) {
+        ROSEN_LOGE("TriggerImmediateCleanup: WriteInt32 targetPid err.");
+        return ERR_INVALID_VALUE;
+    }
+    option.SetFlags(MessageOption::TF_ASYNC);
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToServiceConnectionInterfaceCode::TRIGGER_IMMEDIATE_CLEANUP);
+    int32_t err = SendRequest(code, data, reply, option);
+    if (err != NO_ERROR) {
+        ROSEN_LOGE("TriggerImmediateCleanup: Send Request err.");
+        return ERR_INVALID_VALUE;
+    }
+    return ERR_OK;
 }
 #endif
 } // namespace Rosen

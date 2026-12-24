@@ -506,6 +506,13 @@ public:
     float GetLightUpEffectDegree() const;
 
     /**
+     * @brief Gets the degree of dynamic dimension.
+     *
+     * @return The dynamic dimension degree.
+     */
+    float GetDynamicDimDegree() const;
+
+    /**
      * @brief Gets the transformation progress of the meteor animation effect.
      *
      * @return The transformation progress of the meteor animation effect.
@@ -693,13 +700,6 @@ public:
      * @return The application type of color blending.
      */
     int GetColorBlendApplyType() const;
-
-    /**
-     * @brief Gets the color matrix.
-     *
-     * @return The color matrix value, all zeros if not set.
-     */
-    Drawing::ColorMatrix GetColorMatrix() const;
 
     TransformPropertyValues GetAllTransformPropertyValues() const;
     /**

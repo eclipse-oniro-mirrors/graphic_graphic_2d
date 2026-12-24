@@ -388,7 +388,10 @@ RSLayerPtr RSUniRenderProcessor::GetLayerInfo(RSSurfaceRenderParams& params, spt
     layer->SetNodeId(params.GetId());  // node id only for dfx
     auto layerInfo = params.layerInfo_;
     bool isCrossNodeLayer = false;
-    if (params.GetHwcGlobalPositionEnabled()) {
+    // Mirror DRM layers get a screen-local matrix from DRMCreateLayer at draw time, so neither the
+    // cross-node conversion nor the offset fallback should touch them. The processor is recreated every
+    // frame, so isMirror_ never outlives the mirror composition it was set for.
+    if (params.GetHwcGlobalPositionEnabled() && !isMirror_) {
         if (RSDrmUtil::ConvertCrossNodeLayerInfo(params, screenNodeId_, layerInfo)) {
             isCrossNodeLayer = true;
         } else {
@@ -777,9 +780,15 @@ void RSUniRenderProcessor::ConfigureSolidColorLayer(RSLayerPtr& layer, NodeId no
     visibleRegions.emplace_back(boundsDst);
     layer->SetVisibleRegions(visibleRegions);
     layer->SetCompositionType(GraphicCompositionType::GRAPHIC_COMPOSITION_SOLID_COLOR);
+    // RSColor channels are signed int16; clamp before narrowing to uint8_t HDI
+    // fields so out-of-range values saturate instead of wrapping around.
+    constexpr int16_t colorChannelMin = 0;
+    constexpr int16_t colorChannelMax = 255;
     GraphicLayerColor layerColor = {
-        static_cast<uint8_t>(solidColor.GetRed()), static_cast<uint8_t>(solidColor.GetGreen()),
-        static_cast<uint8_t>(solidColor.GetBlue()), static_cast<uint8_t>(solidColor.GetAlpha())
+        static_cast<uint8_t>(std::clamp(solidColor.GetRed(), colorChannelMin, colorChannelMax)),
+        static_cast<uint8_t>(std::clamp(solidColor.GetGreen(), colorChannelMin, colorChannelMax)),
+        static_cast<uint8_t>(std::clamp(solidColor.GetBlue(), colorChannelMin, colorChannelMax)),
+        static_cast<uint8_t>(std::clamp(solidColor.GetAlpha(), colorChannelMin, colorChannelMax))
     };
     layer->SetLayerColor(layerColor);
     layer->SetBuffer(nullptr, nullptr);

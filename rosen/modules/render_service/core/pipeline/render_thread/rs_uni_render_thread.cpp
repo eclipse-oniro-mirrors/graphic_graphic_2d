@@ -195,6 +195,10 @@ void RSUniRenderThread::InitGrContext()
         return;
     }
     uniRenderEngine_->Init();
+#if (defined RS_ENABLE_VK)
+    RsVulkanContext::Get(RenderEngineType::PROTECTED_REDRAW);
+    RsVulkanContext::Get(RenderEngineType::UNPROTECTED_REDRAW);
+#endif
 #if (defined(RS_ENABLE_EGLIMAGE) && defined(RS_ENABLE_GPU)) || defined(RS_ENABLE_VK)
     uniRenderEngine_->SetVKImageCacheMapSize(90); // 90 : cache size
 #endif
@@ -561,6 +565,12 @@ bool RSUniRenderThread::GetHasLppVideo() const
     return renderThreadParams ? renderThreadParams->GetHasLppVideo() : false;
 }
 
+bool RSUniRenderThread::GetDvsyncNeedSkipRsCommitDelay() const
+{
+    auto& renderThreadParams = GetRSRenderThreadParams();
+    return renderThreadParams ? renderThreadParams->GetDvsyncNeedSkipRsCommitDelay() : false;
+}
+
 uint32_t RSUniRenderThread::GetPendingScreenRefreshRate() const
 {
     auto& renderThreadParams = GetRSRenderThreadParams();
@@ -781,6 +791,18 @@ std::shared_ptr<Drawing::Image> RSUniRenderThread::GetWatermarkImg()
 {
     auto& renderThreadParams = GetRSRenderThreadParams();
     return renderThreadParams ? renderThreadParams->GetWatermarkImg() : nullptr;
+}
+
+uint32_t RSUniRenderThread::GetWatermarkRowCount() const
+{
+    auto& renderThreadParams = GetRSRenderThreadParams();
+    return renderThreadParams ? renderThreadParams->GetWatermarkRowCount() : 0;
+}
+
+uint32_t RSUniRenderThread::GetWatermarkColCount() const
+{
+    auto& renderThreadParams = GetRSRenderThreadParams();
+    return renderThreadParams ? renderThreadParams->GetWatermarkColCount() : 0;
 }
 
 bool RSUniRenderThread::GetWatermarkFlag() const
@@ -1132,7 +1154,12 @@ void RSUniRenderThread::PurgeCacheBetweenFrames()
             }
             RS_TRACE_NAME_FMT("PurgeCacheBetweenFrames");
             std::set<int> protectedPidSet = { RSMainThread::Instance()->GetDesktopPidForRotationScene() };
-            MemoryManager::PurgeCacheBetweenFrames(grContext, true, this->exitedPidSet_, protectedPidSet);
+            std::set<pid_t> exitedPidset;
+            {
+                std::lock_guard<std::mutex> lock(clearMemoryMutex_);
+                exitedPidset = this->exitedPidSet_;
+            }
+            MemoryManager::PurgeCacheBetweenFrames(grContext, true, exitedPidset, protectedPidSet);
             RemoveTask(PURGE_CACHE_BETWEEN_FRAMES);
         },
         PURGE_CACHE_BETWEEN_FRAMES, 0, AppExecFwk::EventQueue::Priority::LOW);

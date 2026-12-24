@@ -35,16 +35,12 @@ public:
     void TearDown() override;
 };
 
-void RsFrameReportTest::SetUpTestCase() {}
-void RsFrameReportTest::TearDownTestCase() {}
-void RsFrameReportTest::SetUp() {}
-void RsFrameReportTest::TearDown() {}
 #if defined (RS_ENABLE_VK) && !defined(ROSEN_ARKUI_X)
 class MockDlopen {
 public:
     MOCK_METHOD(void*, dlopen, (const char* filename, int flag));
 };
-
+ 
 class MockDlsym {
 public:
     MOCK_METHOD(void*, dlsym, (void* restrict, const char* funcname));
@@ -76,6 +72,11 @@ VkResult mockvkCreateInstance(const VkInstanceCreateInfo*, const VkAllocationCal
 VkResult (*mockvkCreateInstanceFunc)(const VkInstanceCreateInfo*, const VkAllocationCallbacks*, VkInstance*) =
     mockvkCreateInstance;
 #endif
+
+void RsFrameReportTest::SetUpTestCase() {}
+void RsFrameReportTest::TearDownTestCase() {}
+void RsFrameReportTest::SetUp() {}
+void RsFrameReportTest::TearDown() {}
 
 /**
  * @tc.name: NoBranchTestCase001
@@ -233,7 +234,7 @@ HWTEST_F(RsFrameReportTest, VkHandleDeleter001, TestSize.Level1)
     deleter(nullptr);
     EXPECT_TRUE(RsFrameReport::isInit.load());
 }
-
+ 
 /**
  * @tc.name: GetSetFrontWindowStatus
  * @tc.desc: test

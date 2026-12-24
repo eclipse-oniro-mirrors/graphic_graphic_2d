@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025 Huawei Device Co., Ltd.
+ * Copyright (C) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -27,6 +27,7 @@ FrostedGlassPara::FrostedGlassPara(const FrostedGlassPara& para)
     blurParams_ = para.blurParams_;
     weightsEmboss_ = para.weightsEmboss_;
     weightsEdl_ = para.weightsEdl_;
+    weightPow_ = para.weightPow_;
     bgRates_ = para.bgRates_;
     bgKBS_ = para.bgKBS_;
     bgPos_ = para.bgPos_;
@@ -110,7 +111,8 @@ bool ReadAdaptiveParams(Parcel& parcel, AdaptiveFrostedGlassParams& params)
 bool FrostedGlassPara::WriteBlurAndRefractParams(Parcel& parcel, const FrostedGlassPara& para)
 {
     return WriteVector2f(parcel, para.blurParams_) && WriteVector2f(parcel, para.weightsEmboss_) &&
-           WriteVector2f(parcel, para.weightsEdl_) && WriteVector3f(parcel, para.refractParams_);
+           WriteVector2f(parcel, para.weightsEdl_) && WriteVector2f(parcel, para.weightPow_) &&
+           WriteVector3f(parcel, para.refractParams_);
 }
 
 bool FrostedGlassPara::ReadBlurAndRefractParams(Parcel& parcel, FrostedGlassPara& para)
@@ -118,14 +120,17 @@ bool FrostedGlassPara::ReadBlurAndRefractParams(Parcel& parcel, FrostedGlassPara
     Vector2f blurParams;
     Vector2f weightsEmboss;
     Vector2f weightsEdl;
+    Vector2f weightPow;
     Vector3f refractParams;
     if (!ReadVector2f(parcel, blurParams) || !ReadVector2f(parcel, weightsEmboss) ||
-        !ReadVector2f(parcel, weightsEdl) || !ReadVector3f(parcel, refractParams)) {
+        !ReadVector2f(parcel, weightsEdl) || !ReadVector2f(parcel, weightPow) ||
+        !ReadVector3f(parcel, refractParams)) {
         return false;
     }
     para.SetBlurParams(blurParams);
     para.SetWeightsEmboss(weightsEmboss);
     para.SetWeightsEdl(weightsEdl);
+    para.SetWeightPow(weightPow);
     para.SetRefractParams(refractParams);
     return true;
 }

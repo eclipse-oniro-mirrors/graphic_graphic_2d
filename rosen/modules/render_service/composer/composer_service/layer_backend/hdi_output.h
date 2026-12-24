@@ -163,7 +163,8 @@ public:
         return thirdFrameAheadPresentTime_;
     }
     void UpdateThirdFrameAheadPresentFence(const sptr<SyncFence>& fbFence, const PresentFenceMeta& meta = {});
-    int32_t GetDisplayClientTargetProperty(int32_t& pixelFormat, int32_t& dataspace);
+    int32_t GetDisplayClientTargetProperty(int32_t& pixelFormat, int32_t& dataspace,
+        uint32_t& width, uint32_t& height);
     int32_t GetLayerSolidFilledColor(uint64_t layerId, uint32_t& solidFilledColor);
     void FinalizePostCommit(bool commitSucceeded = true);
 
@@ -258,7 +259,8 @@ private:
     void RegisterCreatedLayerLocked(
         uint64_t surfaceId, const std::shared_ptr<HdiLayer>& hdiLayer,
         const std::shared_ptr<RSLayer>& rsLayer, bool shouldEmitTunnelCreated);
-    void SetLayerPerFrameParameters(uint32_t layerId, const std::shared_ptr<RSLayer>& rsLayer);
+    void SetLayerPerFrameParameters(const std::shared_ptr<HdiLayer>& hdiLayer,
+        const std::shared_ptr<RSLayer>& rsLayer);
     bool IsTunnelDeclinedLocked(uint64_t surfaceId, uint64_t generation) const;
     bool IsTunnelBatchExceededLocked(const std::vector<std::shared_ptr<RSLayer>>& rsLayers,
         size_t& expectedTunnelLayerCount) const;

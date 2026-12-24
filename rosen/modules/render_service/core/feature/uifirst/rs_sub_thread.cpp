@@ -175,10 +175,23 @@ bool RSSubThread::CheckValid(std::shared_ptr<DrawableV2::RSSurfaceRenderNodeDraw
     return true;
 }
 
+void RSSubThread::MarkDrawableCacheSkipped(std::shared_ptr<DrawableV2::RSSurfaceRenderNodeDrawable> nodeDrawable)
+{
+    DoingCacheProcessNumDec();
+    if (!nodeDrawable) {
+        return;
+    }
+    NodeId nodeId = nodeDrawable->GetId();
+    nodeDrawable->GetRsSubThreadCache().SetCacheSurfaceProcessedStatus(CacheProcessStatus::SKIPPED);
+    RSSubThreadManager::Instance()->NodeTaskNotify(nodeId);
+    RSUifirstManager::Instance().AddProcessSkippedNode(nodeId);
+}
+
 void RSSubThread::DrawableCache(std::shared_ptr<DrawableV2::RSSurfaceRenderNodeDrawable> nodeDrawable)
 {
     if (!CheckValid(nodeDrawable)) {
         RS_LOGE("DrawableCache nodeDrawable is invalid");
+        MarkDrawableCacheSkipped(nodeDrawable);
         return;
     }
 
@@ -195,6 +208,7 @@ void RSSubThread::DrawableCache(std::shared_ptr<DrawableV2::RSSurfaceRenderNodeD
     auto surfaceParams = static_cast<RSSurfaceRenderParams*>(nodeDrawable->GetUifirstRenderParams().get());
     if (UNLIKELY(!surfaceParams)) {
         RS_LOGE("DrawableCache surfaceParams is nullptr");
+        MarkDrawableCacheSkipped(nodeDrawable);
         return;
     }
     auto [subAppNodeId, subAppName] = GetSubAppNodeInfo(nodeDrawable, surfaceParams);
@@ -214,12 +228,9 @@ void RSSubThread::DrawableCache(std::shared_ptr<DrawableV2::RSSurfaceRenderNodeD
         RS_LOGI("uifirst subthread skip id:%{public}" PRIu64 " name:%{public}s postFrame:%{public}" PRIu64
             " curFrame:%{public}" PRIu64, nodeId, nodeDrawable->GetName().c_str(), rsSubThreadCache.GetTaskFrameCount(),
             RSUniRenderThread::Instance().GetFrameCount());
-        rsSubThreadCache.SetCacheSurfaceProcessedStatus(CacheProcessStatus::SKIPPED);
         rsSubThreadCache.SetSubThreadSkip(true);
         rsSubThreadCache.ProcessSurfaceSkipCount();
-        doingCacheProcessNum_--;
-        RSSubThreadManager::Instance()->NodeTaskNotify(nodeId);
-        RSUifirstManager::Instance().AddProcessSkippedNode(nodeId);
+        MarkDrawableCacheSkipped(nodeDrawable);
         RSMainThread::Instance()->RequestNextVSync("subthreadSkipped");
         return;
     }

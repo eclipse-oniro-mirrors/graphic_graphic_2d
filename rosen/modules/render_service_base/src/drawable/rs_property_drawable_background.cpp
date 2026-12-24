@@ -88,7 +88,9 @@ bool RSShadowDrawable::OnUpdate(const RSRenderNode& node)
 
     auto shadowPath = properties.GetShadowPath();
     auto clipBounds = properties.GetClipBounds();
-    stagingPath_ = RSPropertyDrawableUtils::CreateShadowPath(shadowPath, clipBounds, properties.GetRRect());
+    auto shapeRRect = properties.GetClipShapeRRect();
+    stagingPath_ = RSPropertyDrawableUtils::CreateShadowPath(shadowPath, clipBounds, shapeRRect,
+        properties.GetRRect());
     stagingOffsetX_ = properties.GetShadowOffsetX();
     stagingOffsetY_ = properties.GetShadowOffsetY();
     stagingElevation_ = properties.GetShadowElevation();
@@ -102,10 +104,10 @@ bool RSShadowDrawable::OnUpdate(const RSRenderNode& node)
     needSync_ = true;
 
     stagingGeContainer_ = nullptr;
-    // Shadow shape priority: shadowPath > clipBounds > SDF shape > RRect.
-    // If shadowPath or clipBounds is set, path_ already carries the correct shape
+    // Shadow shape priority: shadowPath > clipShape > clipBounds > RRect.
+    // If shadowPath, clipShape or clipBounds is set, path_ already carries the correct shape
     // from CreateShadowPath above, so skip SDF shadow and use the normal draw path.
-    if (shadowPath || clipBounds) {
+    if (shadowPath || shapeRRect != nullptr || clipBounds) {
         return true;
     }
     auto sdfShape = properties.GetSDFShape();
@@ -144,6 +146,7 @@ void RSShadowDrawable::OnSync()
     clipType_ = stagingClipType_;
     rRect_ = stagingRRect_;
     geContainer_ = std::move(stagingGeContainer_);
+    sdfTransformRect_ = std::move(stagingSdfTransformRect_);
     needSync_ = false;
 }
 
@@ -155,8 +158,8 @@ void RSShadowDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect
         return;
     }
 #ifdef RS_ENABLE_GPU
-    RSTagTracker tagTracker(canvas ? canvas->GetGPUContext() : nullptr,
-        RSTagTracker::SOURCETYPE::SOURCE_RSSHADOWDRAWABLE);
+    RSTagTracker tagTracker(
+        canvas ? canvas->GetGPUContext() : nullptr, RSTagTracker::SOURCETYPE::SOURCE_RSSHADOWDRAWABLE);
 #endif
     Drawing::Path path = path_;
     Color shadowColor = color_;
@@ -180,8 +183,8 @@ void RSShadowDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* rect
         return;
     }
     if (ROSEN_GNE(elevation_, 0.f)) {
-        RSPropertyDrawableUtils::DrawShadow(canvas, path, offsetX_, offsetY_,
-            elevation_, isFilled_, shadowColor, useBoundsClip, rRect_);
+        RSPropertyDrawableUtils::DrawShadow(
+            canvas, path, offsetX_, offsetY_, elevation_, isFilled_, shadowColor, useBoundsClip, rRect_);
         return;
     }
     if (ROSEN_GE(radius_, 0.f)) {
@@ -302,7 +305,7 @@ bool RSBackgroundColorDrawable::OnUpdate(const RSRenderNode& node)
         }
         if (ROSEN_GNE(bgColor.GetHeadroom(), 1.0f)) {
             Drawing::UIColor uiColor(bgColor.GetRedF(), bgColor.GetGreenF(), bgColor.GetBlueF(),
-                                     bgColor.GetAlphaF(), bgColor.GetHeadroom());
+                bgColor.GetAlphaF(), bgColor.GetHeadroom());
             brush.SetUIColor(uiColor, colorSpace);
         } else {
             brush.SetColor(bgColor.GetColor4f(), colorSpace);
@@ -548,8 +551,7 @@ void RSBackgroundImageDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::R
     if (!bgImage) {
         return;
     }
-    RSTagTracker tagTracker(canvas->GetGPUContext(),
-        RSTagTracker::SOURCETYPE::SOURCE_RSBACKGROUNDIMAGEDRAWABLE);
+    RSTagTracker tagTracker(canvas->GetGPUContext(), RSTagTracker::SOURCETYPE::SOURCE_RSBACKGROUNDIMAGEDRAWABLE);
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
     if (bgImage->GetPixelMap() && !bgImage->GetPixelMap()->IsAstc() &&
         bgImage->GetPixelMap()->GetAllocatorType() == Media::AllocatorType::DMA_ALLOC) {
@@ -621,14 +623,14 @@ void RSUseEffectDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Rect* r
         return;
     }
 #ifdef RS_ENABLE_GPU
-    RSTagTracker tagTracker(paintFilterCanvas->GetGPUContext(),
-        RSTagTracker::SOURCETYPE::SOURCE_RSUSEEFFECTDRAWABLE);
+    RSTagTracker tagTracker(paintFilterCanvas->GetGPUContext(), RSTagTracker::SOURCETYPE::SOURCE_RSUSEEFFECTDRAWABLE);
 #endif
     if (useEffectType_ == UseEffectType::BEHIND_WINDOW &&
         (paintFilterCanvas->GetIsWindowFreezeCapture() || paintFilterCanvas->GetIsDrawingCache())) {
         RS_TRACE_NAME_FMT("RSUseEffectDrawable::OnDraw drawBehindWindow WindowFreezeCapture:%d, "
-            "DrawingCache:%d, CacheData_valid:%d, bounds:%s", paintFilterCanvas->GetIsWindowFreezeCapture(),
-            paintFilterCanvas->GetIsDrawingCache(), paintFilterCanvas->GetCacheBehindWindowData() != nullptr,
+                          "DrawingCache:%d, CacheData_valid:%d, bounds:%s",
+            paintFilterCanvas->GetIsWindowFreezeCapture(), paintFilterCanvas->GetIsDrawingCache(),
+            paintFilterCanvas->GetCacheBehindWindowData() != nullptr,
             paintFilterCanvas->GetDeviceClipBounds().ToString().c_str());
         if (paintFilterCanvas->GetIsDrawingCache() && !paintFilterCanvas->GetCacheBehindWindowData()) {
             return;
@@ -713,12 +715,12 @@ void RSDynamicLightUpDrawable::OnDraw(Drawing::Canvas* canvas, const Drawing::Re
     }
     auto paintFilterCanvas = static_cast<RSPaintFilterCanvas*>(canvas);
 #ifdef RS_ENABLE_GPU
-    RSTagTracker tagTracker(paintFilterCanvas->GetGPUContext(),
-        RSTagTracker::SOURCETYPE::SOURCE_RSDYNAMICLIGHTUPDRAWABLE);
+    RSTagTracker tagTracker(
+        paintFilterCanvas->GetGPUContext(), RSTagTracker::SOURCETYPE::SOURCE_RSDYNAMICLIGHTUPDRAWABLE);
 #endif
     auto alpha = paintFilterCanvas->GetAlpha();
-    auto blender = RSDynamicLightUpDrawable::MakeDynamicLightUpBlender(
-        dynamicLightUpRate_, dynamicLightUpDeg_, alpha);
+    auto blender =
+        RSDynamicLightUpDrawable::MakeDynamicLightUpBlender(dynamicLightUpRate_, dynamicLightUpDeg_, alpha);
     RS_OPTIONAL_TRACE_NAME_FMT_LEVEL(TRACE_LEVEL_TWO,
         "RSDynamicLightUpDrawable::DrawDynamicLightUp, rate: %f, degree: %f, bounds: %s", dynamicLightUpRate_,
         dynamicLightUpDeg_, rect->ToString().c_str());
@@ -743,7 +745,7 @@ std::shared_ptr<Drawing::Blender> RSDynamicLightUpDrawable::MakeDynamicLightUpBl
             return vec4(R, G, B, 1.0);
         }
     )";
-    static std::shared_ptr<Drawing::RuntimeEffect> dynamicLightUpBlenderEffect_ = nullptr;
+    static thread_local std::shared_ptr<Drawing::RuntimeEffect> dynamicLightUpBlenderEffect_ = nullptr;
 
     if (dynamicLightUpBlenderEffect_ == nullptr) {
         dynamicLightUpBlenderEffect_ = Drawing::RuntimeEffect::CreateForBlender(prog);

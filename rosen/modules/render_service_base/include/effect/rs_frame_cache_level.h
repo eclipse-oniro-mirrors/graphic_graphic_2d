@@ -17,6 +17,8 @@
 #define RENDER_SERVICE_BASE_EFFECT_RS_FRAME_CACHE_LEVEL_H
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace OHOS {
 namespace Rosen {
@@ -30,12 +32,22 @@ enum class RSFrameCacheLevel : int32_t {
 enum class RSFrameSkipMode : int32_t {
     NONE = 0,
     ON_PARAM_SAME = 1,
-    FIXED_INTERVAL = 2,
+    FIXED_RATE = 2,
 };
 
 struct RSFrameSkipPolicy {
     RSFrameSkipMode mode = RSFrameSkipMode::NONE;
-    uint32_t skipInterval = 0;
+    int32_t targetRate = 0;
+};
+
+struct RSPerEffectCachePolicy {
+    std::string key;
+    RSFrameSkipPolicy policy {};
+};
+
+struct RSShaderCacheConfig {
+    RSFrameSkipPolicy containerPolicy {};
+    std::vector<RSPerEffectCachePolicy> perEffectPolicies;
 };
 
 } // namespace Rosen

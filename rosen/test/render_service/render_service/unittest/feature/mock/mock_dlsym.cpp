@@ -33,8 +33,10 @@ int32_t MockHandleEventFunc(uint32_t devId, uint32_t eventId, const std::vector<
     return 0;
 }
 
+// V2_1 entry point resolved via dlsym("RequestLayerStrategyWithOpr");
+// signature must match PreValidateFunc exactly.
 int32_t MockPreValidateFunc(uint32_t,
-    const std::vector<RequestLayerInfo>&, std::map<uint64_t, RequestCompositionType>&)
+    const std::vector<RequestLayerInfo>&, std::map<uint64_t, LayerStrategyWithOpr>&)
 {
     return 0;
 }
@@ -76,6 +78,12 @@ extern "C" void *dlsym(void *handle, const char *symbol)
             return nullptr;
         }
         return reinterpret_cast<void *>(MockHandleEventFunc);
+    }
+    if (strSymbol == "RequestLayerStrategyWithOpr") {
+        if (g_preValidateFuncNull) {
+            return nullptr;
+        }
+        return reinterpret_cast<void *>(MockPreValidateFunc);
     }
     if (strSymbol == "InitPrevalidate") {
         return reinterpret_cast<void *>(MockInitFunc);

@@ -23,7 +23,11 @@
     do {                                                                \
         bool eglCoreInitRet = OHOS::EglCoreInit();                      \
         if (eglCoreInitRet && OHOS::gWrapperHook.useMesa) {             \
-            OHOS::gWrapperHook.egl.api(__VA_ARGS__);                    \
+            if (OHOS::gWrapperHook.egl.api) {                           \
+                OHOS::gWrapperHook.egl.api(__VA_ARGS__);                \
+            } else {                                                    \
+                WLOGE("%{public}s is invalid.", #api);                  \
+            }                                                           \
         } else if (eglCoreInitRet && OHOS::CheckEglWrapperApi(#api)) {  \
             OHOS::gWrapperHook.wrapper.api(__VA_ARGS__);                \
         } else {                                                        \
@@ -37,7 +41,11 @@
     do {                                                                \
         bool eglCoreInitRet = OHOS::EglCoreInit();                      \
         if (eglCoreInitRet && OHOS::gWrapperHook.useMesa) {             \
-            return OHOS::gWrapperHook.egl.api(__VA_ARGS__);             \
+            if (OHOS::gWrapperHook.egl.api) {                           \
+                return OHOS::gWrapperHook.egl.api(__VA_ARGS__);         \
+            }                                                           \
+            WLOGE("%{public}s is invalid.", #api);                      \
+            return 0;                                                   \
         } else if (eglCoreInitRet && OHOS::CheckEglWrapperApi(#api)) {  \
             return OHOS::gWrapperHook.wrapper.api(__VA_ARGS__);         \
         } else {                                                        \

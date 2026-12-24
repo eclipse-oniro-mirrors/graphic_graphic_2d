@@ -18,6 +18,7 @@
 
 #include "gtest/gtest.h"
 #include "variation_font_cache.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -255,6 +256,9 @@ HWTEST_F(VariationFontCacheTest, FontArgumentsHash001, TestSize.Level0)
  */
 HWTEST_F(VariationFontCacheTest, RegisterVariationTypeface005, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     // NotoSansLycian-Regular.ttf is a non-variable font (no fvar table),
     // so GetVariationDesignPosition returns 0.
     auto typeface = RSTypeface::MakeFromFile("/system/fonts/NotoSansLycian-Regular.ttf");
@@ -280,6 +284,9 @@ HWTEST_F(VariationFontCacheTest, RegisterVariationTypeface005, TestSize.Level0)
  */
 HWTEST_F(VariationFontCacheTest, RegisterVariationTypeface006, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     // NotoSansLisu[wght].ttf is a variable font (has an fvar table),
     // so GetVariationDesignPosition returns non-zero.
     auto typeface = RSTypeface::MakeFromFile("/system/fonts/NotoSansLisu[wght].ttf");

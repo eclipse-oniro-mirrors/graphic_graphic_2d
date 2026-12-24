@@ -30,7 +30,7 @@ enum RSWindowKeyFrameNodeCommandType : uint16_t {
 
 class RSB_EXPORT RSWindowKeyFrameNodeCommandHelper {
 public:
-    static void Create(RSContext& context, NodeId id, bool isTextureExportNode = false, uint64_t token = 0);
+    static void Create(RSContext& context, NodeId id, bool isTextureExportNode, uint64_t token = 0);
     static void LinkNode(RSContext& context, NodeId nodeId, NodeId linkNodeId);
 };
 

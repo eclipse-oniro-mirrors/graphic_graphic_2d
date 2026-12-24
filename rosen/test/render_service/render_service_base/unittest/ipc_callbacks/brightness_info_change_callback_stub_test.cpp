@@ -15,9 +15,11 @@
 
 #include <string>
 
+#include "display_engine/rs_luminance_control.h"
 #include "gtest/gtest.h"
 #include "ipc_callbacks/brightness_info_change_callback_proxy.h"
 #include "ipc_callbacks/brightness_info_change_callback_stub.h"
+#include "transaction/rs_marshalling_helper.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -49,9 +51,21 @@ void BrightnessInfoChangeCallbackStubTest::SetUp() {}
 void BrightnessInfoChangeCallbackStubTest::TearDown() {}
 
 /**
+ * @tc.name: OnBrightnessInfoChangeTest
+ * @tc.desc: Verify OnBrightnessInfoChange
+ * @tc.type:FUNC
+ */
+HWTEST_F(BrightnessInfoChangeCallbackStubTest, OnBrightnessInfoChangeTest, TestSize.Level1)
+{
+    sptr<RSBrightnessInfoChangeCallbackProxy> callback = new RSBrightnessInfoChangeCallbackProxy(nullptr);
+    ASSERT_NE(callback, nullptr);
+    callback->OnBrightnessInfoChange(0, BrightnessInfo{});
+}
+
+/**
  * @tc.name: OnRemoteRequestTest001
  * @tc.desc: Verify function OnRemoteRequest
- * @tc.type: FUNC
+ * @tc.type:FUNC
  */
 HWTEST_F(BrightnessInfoChangeCallbackStubTest, OnRemoteRequestTest001, TestSize.Level1)
 {
@@ -94,10 +108,8 @@ HWTEST_F(BrightnessInfoChangeCallbackStubTest, OnRemoteRequestTest001, TestSize.
         MessageParcel data;
         data.WriteInterfaceToken(RSIBrightnessInfoChangeCallback::GetDescriptor());
         data.WriteUint64(0);
-        data.WriteFloat(1.0f);
-        data.WriteFloat(1.0f);
-        data.WriteFloat(1.0f);
-        data.WriteFloat(1.0f);
+        BrightnessInfo brightnessInfo;
+        ASSERT_TRUE(RSMarshallingHelper::Marshalling(data, brightnessInfo));
         MessageParcel reply;
         MessageOption option;
         uint32_t code = static_cast<uint32_t>(RSIBrightnessInfoChangeCallbackInterfaceCode::ON_BRIGHTNESS_INFO_CHANGE);
@@ -108,7 +120,7 @@ HWTEST_F(BrightnessInfoChangeCallbackStubTest, OnRemoteRequestTest001, TestSize.
 /**
  * @tc.name: OnRemoteRequestTest002
  * @tc.desc: Verify function OnRemoteRequest
- * @tc.type: FUNC
+ * @tc.type:FUNC
  */
 HWTEST_F(BrightnessInfoChangeCallbackStubTest, OnRemoteRequestTest002, TestSize.Level1)
 {

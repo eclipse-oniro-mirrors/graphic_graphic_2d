@@ -31,6 +31,11 @@ public:
     explicit RSLogicalDisplayRenderParams(NodeId nodeId);
     ~RSLogicalDisplayRenderParams() override = default;
 
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
+
     void OnSync(const std::unique_ptr<RSRenderParams>& target) override;
 
     std::string ToString() const override;
@@ -162,13 +167,17 @@ public:
         return fixedHeight_;
     }
 
-    // A record session is only active on a virtual MIRROR output: consumers gate on this instead
-    // of the raw config, so a display re-parented to a physical screen or changed to another mode
-    // falls back to normal drawing.
+    // A configured record output is routable only on a virtual MIRROR screen. If the display is
+    // re-parented or its mode changes, record consumers fail closed instead of using ordinary mirror.
     bool IsRecordSessionActive() const
     {
-        return !windowRecordConfig_.surfaceNodeIds.empty() && isOnVirtualScreen_ && IsMirrorDisplay();
+        return isWindowRecordConfigured_ && isOnVirtualScreen_ && IsMirrorDisplay();
     }
+    bool IsWindowRecordConfigured() const { return isWindowRecordConfigured_; }
+    // True when a contributing record surface, or one of its ancestors, still animates. The record
+    // path freezes the output so no frame is published mid-animation.
+    bool IsRecordAnimationActive() const { return recordAnimationActive_; }
+    WindowRecordFit GetWindowRecordRenderFit() const { return windowRecordRenderFit_; }
     void SetOnVirtualScreen(bool onVirtualScreen)
     {
         if (isOnVirtualScreen_ == onVirtualScreen) {
@@ -177,7 +186,18 @@ public:
         isOnVirtualScreen_ = onVirtualScreen;
         needSync_ = true;
     }
-    const RSWindowRecordConfig& GetWindowRecordConfig() const { return windowRecordConfig_; }
+    // Only the fit and whether a session is configured reach the render thread; the ids are resolved
+    // into the snapshots below.
+    void SetWindowRecordConfig(const RSWindowRecordConfig& config)
+    {
+        const bool isConfigured = !config.surfaceNodeIds.empty();
+        if (isWindowRecordConfigured_ == isConfigured && windowRecordRenderFit_ == config.renderFit) {
+            return;
+        }
+        isWindowRecordConfigured_ = isConfigured;
+        windowRecordRenderFit_ = config.renderFit;
+        needSync_ = true;
+    }
     // Window-record snapshots resolved per frame on the RS main thread (see
     // RSLogicalDisplayRenderNode::ResolveWindowRecordSnapshot). The render thread must never touch
     // RSRenderNodeMap or RSRenderNode, whose state is main-thread exclusive and unlocked.
@@ -189,25 +209,13 @@ public:
     {
         return recordWhiteListIds_;
     }
-    DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr GetRecordSourceDisplayDrawable() const
+    // The drawables, whitelist and animation flag are published together on every prepare.
+    void SetRecordSnapshot(std::vector<DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr>&& surfaceDrawables,
+        std::unordered_set<NodeId>&& whiteListIds, bool hasAnimation)
     {
-        return recordSourceDisplayDrawable_;
-    }
-    bool HasPaintableRecordSurface() const
-    {
-        return hasPaintableRecordSurface_;
-    }
-    // Called by RSLogicalDisplayRenderNode after writing the record snapshot fields (friend
-    // access).
-    void MarkWindowRecordSnapshotSynced() { needSync_ = true; }
-
-    // Per-frame callers pass the same resolved value; only an actual config change needs a sync.
-    void SetWindowRecordConfig(const RSWindowRecordConfig& config)
-    {
-        if (windowRecordConfig_ == config) {
-            return;
-        }
-        windowRecordConfig_ = config;
+        recordSurfaceDrawables_ = std::move(surfaceDrawables);
+        recordWhiteListIds_ = std::move(whiteListIds);
+        recordAnimationActive_ = hasAnimation;
         needSync_ = true;
     }
 
@@ -241,14 +249,15 @@ private:
     float fixedWidth_ = 0;
     float fixedHeight_ = 0;
 
-    RSWindowRecordConfig windowRecordConfig_;
+    bool isWindowRecordConfigured_ = false;
+    WindowRecordFit windowRecordRenderFit_ = RSWindowRecordConfig{}.renderFit;
     bool isOnVirtualScreen_ = false;
     // Main-thread resolved snapshots. The drawables are already filtered to paintable main
-    // windows under the anchor; the ids mix persistent and surface node ids for record-only matching.
+    // windows under the anchor; the ids mix persistent and surface node ids for record-only matching,
+    // and recordAnimationActive_ reports whether any contributing window or ancestor animates.
     std::vector<DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr> recordSurfaceDrawables_;
     std::unordered_set<NodeId> recordWhiteListIds_;
-    DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr recordSourceDisplayDrawable_;
-    bool hasPaintableRecordSurface_ = false;
+    bool recordAnimationActive_ = false;
 
     friend class RSLogicalDisplayRenderNode;
 };

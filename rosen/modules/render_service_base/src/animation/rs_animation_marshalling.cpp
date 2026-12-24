@@ -282,6 +282,13 @@ bool RSRenderAnimation::ParseParam(Parcel& parcel)
         ROSEN_LOGE("RSRenderAnimation::ParseParam, read param failed");
         return false;
     }
+    pid_t callingPid = RSMarshallingHelper::GetCallingPid();
+    pid_t animationPid = ExtractPid(id_);
+    if (callingPid != 0 && animationPid != callingPid) {
+        ROSEN_LOGE("RSRenderAnimation::ParseParam, id pid mismatch, callingPid=%{public}d, animationPid=%{public}d",
+            static_cast<int>(callingPid), static_cast<int>(animationPid));
+        return false;
+    }
     if (ROSEN_LE(speed, 0.0f) || !std::isfinite(speed)) {
         ROSEN_LOGE("RSRenderAnimation::ParseParam, invalid speed:%{public}f", speed);
         return false;

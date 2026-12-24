@@ -16,6 +16,8 @@
 #include "convert.h"
 #include "gtest/gtest.h"
 #include "rosen_text/text_style.h"
+#include "typography.h"
+#include "typography_create.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -297,6 +299,46 @@ HWTEST_F(OHDrawingConvertTest, OHDrawingConvertTest012, TestSize.Level0)
     EXPECT_EQ(roundTrip.backgroundRect.color, textStyle.backgroundRect.color);
     EXPECT_EQ(roundTrip.backgroundRect.borderColor, borderRed);
     EXPECT_DOUBLE_EQ(roundTrip.backgroundRect.borderWidth, borderWid);
+}
+
+/*
+ * @tc.name: ConvertRectHeightStyle001
+ * @tc.desc: rect height style keeps its positional mapping and rejects out-of-range values
+ * @tc.type: FUNC
+ */
+HWTEST_F(OHDrawingConvertTest, ConvertRectHeightStyle001, TestSize.Level0)
+{
+    EXPECT_EQ(AdapterTxt::Convert(TextRectHeightStyle::TIGHT), SPText::RectHeightStyle::TIGHT);
+    EXPECT_EQ(AdapterTxt::Convert(TextRectHeightStyle::COVER_TOP_AND_BOTTOM), SPText::RectHeightStyle::MAX);
+    EXPECT_EQ(AdapterTxt::Convert(TextRectHeightStyle::FOLLOW_BY_STRUT), SPText::RectHeightStyle::STRUT);
+    // 99 is outside TextRectHeightStyle; the converter must fall back instead of forwarding it.
+    EXPECT_EQ(AdapterTxt::Convert(static_cast<TextRectHeightStyle>(99)), SPText::RectHeightStyle::TIGHT);
+}
+
+/*
+ * @tc.name: ConvertPlaceholderSpan001
+ * @tc.desc: placeholder alignment/baseline are clamped to the adapter defaults when out of range
+ * @tc.type: FUNC
+ */
+HWTEST_F(OHDrawingConvertTest, ConvertPlaceholderSpan001, TestSize.Level0)
+{
+    PlaceholderSpan valid;
+    valid.width = 10.0;
+    valid.height = 20.0;
+    valid.alignment = PlaceholderVerticalAlignment::FOLLOW_PARAGRAPH;
+    valid.baseline = TextBaseline::IDEOGRAPHIC;
+    SPText::PlaceholderRun converted = AdapterTxt::Convert(valid);
+    EXPECT_DOUBLE_EQ(converted.width, 10.0);
+    EXPECT_DOUBLE_EQ(converted.height, 20.0);
+    EXPECT_EQ(converted.alignment, SPText::PlaceholderAlignment::FOLLOW_PARAGRAPH);
+    EXPECT_EQ(converted.baseline, SPText::TextBaseline::IDEOGRAPHIC);
+
+    PlaceholderSpan invalid;
+    invalid.alignment = static_cast<PlaceholderVerticalAlignment>(99);
+    invalid.baseline = static_cast<TextBaseline>(99);
+    SPText::PlaceholderRun fallback = AdapterTxt::Convert(invalid);
+    EXPECT_EQ(fallback.alignment, SPText::PlaceholderAlignment::BASELINE);
+    EXPECT_EQ(fallback.baseline, SPText::TextBaseline::ALPHABETIC);
 }
 } // namespace Rosen
 } // namespace OHOS

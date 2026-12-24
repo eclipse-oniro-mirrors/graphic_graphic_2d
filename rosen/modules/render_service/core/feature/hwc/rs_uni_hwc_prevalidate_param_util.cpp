@@ -152,12 +152,11 @@ void RSUniHwcPrevalidateParamUtil::ApplyLayerLinearMatrix(
 }
 
 void RSUniHwcPrevalidateParamUtil::ProcessOfflineStrategy(
-    const std::map<uint64_t, RequestCompositionType>& strategy)
+    const std::map<uint64_t, LayerStrategyWithOpr>& strategy)
 {
     std::vector<uint64_t> offlineNodeIds;
     for (const auto& elem : strategy) {
-        if (elem.second == RequestCompositionType::OFFLINE_DEVICE ||
-            elem.second == RequestCompositionType::OFFLINE_VCLD_OFF) {
+        if (elem.second.compositionType == RequestCompositionType::OFFLINE_DEVICE) {
             offlineNodeIds.push_back(elem.first);
         }
     }

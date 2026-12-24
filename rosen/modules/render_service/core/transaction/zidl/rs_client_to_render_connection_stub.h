@@ -40,6 +40,7 @@ public:
     // On multi-display products OnRemoteRequest rejects every request on a marked connection.
     bool IsDefaultConnection() const override { return isDefaultConnection_; }
     void MarkAsDefaultConnection() override { isDefaultConnection_ = true; }
+    virtual pid_t GetRemotePid() const { return 0; }
 
 private:
     static const RSInterfaceCodeSecurityManager securityManager_;

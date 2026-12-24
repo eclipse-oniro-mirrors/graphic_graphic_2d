@@ -38,28 +38,40 @@ bool Filter::Render(bool forceCPU)
         return false;
     }
     EffectImageRender imageRender;
-    std::string tagName = customTagName_;
+    uint32_t tagId = 0;
+    std::string tagName;
+    {
+        std::lock_guard<std::mutex> lock(customTagMutex_);
+        tagId = customTagId_;
+        tagName = customTagName_;
+    }
     if (tagName.empty()) {
         tagName = GetDefaultTagName();
     }
+    std::string gpuMemoryStatistics;
     auto error = imageRender.Render(srcPixelMap_, effectFilters_, forceCPU, dstPixelMap_,
-        customTagId_, tagName, &gpuMemoryStatistics_);
+        tagId, tagName, &gpuMemoryStatistics);
+    {
+        std::lock_guard<std::mutex> lock(customTagMutex_);
+        gpuMemoryStatistics_ = std::move(gpuMemoryStatistics);
+    }
     return error == DrawingError::ERR_OK;
 }
 
 void Filter::SetGpuResourceTag(uint32_t customTagId, const std::string& customTagName)
 {
+    std::lock_guard<std::mutex> lock(customTagMutex_);
     customTagId_ = customTagId;
     customTagName_ = customTagName.substr(0, MAX_CUSTOM_TAG_NAME_LEN);
 }
 
 std::string Filter::GetGpuMemoryStatistics() const
 {
+    std::lock_guard<std::mutex> lock(customTagMutex_);
     return gpuMemoryStatistics_;
 }
 
-bool Filter::RenderNativeBuffer(
-    bool forceCPU, OH_NativeBuffer *dstNativeBuffer, int32_t *syncFenceFd, bool releaseGpuContext)
+bool Filter::RenderNativeBuffer(bool forceCPU, OH_NativeBuffer *dstNativeBuffer, int32_t *syncFenceFd)
 {
     if (dstNativeBuffer == nullptr) {
         return false;
@@ -68,13 +80,24 @@ bool Filter::RenderNativeBuffer(
         return false;
     }
     EffectImageRender imageRender;
-    std::string tagName = customTagName_;
+    uint32_t tagId = 0;
+    std::string tagName;
+    {
+        std::lock_guard<std::mutex> lock(customTagMutex_);
+        tagId = customTagId_;
+        tagName = customTagName_;
+    }
     if (tagName.empty()) {
         tagName = GetDefaultTagName();
     }
     auto dstNativeBufferSharedPtr = std::shared_ptr<OH_NativeBuffer>(dstNativeBuffer, [](OH_NativeBuffer* p) {});
+    std::string gpuMemoryStatistics;
     auto error = imageRender.RenderNativeBuffer(srcPixelMap_, dstNativeBufferSharedPtr, effectFilters_, syncFenceFd,
-        releaseGpuContext, customTagId_, tagName, &gpuMemoryStatistics_);
+        tagId, tagName, &gpuMemoryStatistics);
+    {
+        std::lock_guard<std::mutex> lock(customTagMutex_);
+        gpuMemoryStatistics_ = std::move(gpuMemoryStatistics);
+    }
     return error == DrawingError::ERR_OK;
 }
 
@@ -112,7 +135,7 @@ bool Filter::Blur(float radius, Drawing::TileMode tileMode)
     if (!blur) {
         return false;
     }
-    AddNextFilter(blur, "blur");
+    AddNextFilter(blur, FILTER_TYPE_BLUR);
     return true;
 }
 
@@ -122,7 +145,7 @@ bool Filter::Blur(float radius, float angle, Drawing::TileMode tileMode)
     if (!blur) {
         return false;
     }
-    AddNextFilter(blur, "blur");
+    AddNextFilter(blur, FILTER_TYPE_BLUR);
     return true;
 }
 
@@ -132,7 +155,7 @@ bool Filter::Brightness(float brightness)
     if (!bright) {
         return false;
     }
-    AddNextFilter(bright, "brightness");
+    AddNextFilter(bright, FILTER_TYPE_BRIGHTNESS);
     return true;
 }
 
@@ -142,7 +165,7 @@ bool Filter::Scale(float scaleX, float scaleY, Drawing::FilterMode filterMode, D
     if (!scale) {
         return false;
     }
-    AddNextFilter(scale, "scale");
+    AddNextFilter(scale, FILTER_TYPE_SCALE);
     return true;
 }
 
@@ -152,7 +175,7 @@ bool Filter::Grayscale()
     if (!grayscale) {
         return false;
     }
-    AddNextFilter(grayscale, "grayscale");
+    AddNextFilter(grayscale, FILTER_TYPE_GRAYSCALE);
     return true;
 }
 
@@ -162,7 +185,7 @@ bool Filter::Invert()
     if (!invert) {
         return false;
     }
-    AddNextFilter(invert, "invert");
+    AddNextFilter(invert, FILTER_TYPE_INVERT);
     return true;
 }
 
@@ -172,7 +195,7 @@ bool Filter::MapColorByBrightness(const std::vector<Vector4f>& colors, const std
     if (!filter) {
         return false;
     }
-    AddNextFilter(filter, "mapColorByBrightness");
+    AddNextFilter(filter, FILTER_TYPE_MAP_COLOR_BY_BRIGHTNESS);
     return true;
 }
 
@@ -182,7 +205,7 @@ bool Filter::GammaCorrection(float gamma)
     if (!filter) {
         return false;
     }
-    AddNextFilter(filter, "gammaCorrection");
+    AddNextFilter(filter, FILTER_TYPE_GAMMA_CORRECTION);
     return true;
 }
 
@@ -192,14 +215,14 @@ bool Filter::SetColorMatrix(const Drawing::ColorMatrix& matrix)
     if (!applyColorMatrix) {
         return false;
     }
-    AddNextFilter(applyColorMatrix, "setColorMatrix");
+    AddNextFilter(applyColorMatrix, FILTER_TYPE_SET_COLOR_MATRIX);
     return true;
 }
 
 bool Filter::WaterGlass(const std::shared_ptr<Drawing::GEWaterGlassDataParams>& params)
 {
     auto glass = EffectImageFilter::WaterGlass(params);
-    AddNextFilter(glass, "waterGlass");
+    AddNextFilter(glass, FILTER_TYPE_WATER_GLASS);
 
     return true;
 }
@@ -208,7 +231,7 @@ bool Filter::ReededGlass(const std::shared_ptr<Drawing::GEReededGlassDataParams>
 {
     auto glass = EffectImageFilter::ReededGlass(params);
 
-    AddNextFilter(glass, "reededGlass");
+    AddNextFilter(glass, FILTER_TYPE_REEDED_GLASS);
 
     return true;
 }
@@ -220,7 +243,7 @@ bool Filter::MaskTransition(const std::shared_ptr<OHOS::Media::PixelMap>& topLay
     if (!filter) {
         return false;
     }
-    AddNextFilter(filter, "maskTransition");
+    AddNextFilter(filter, FILTER_TYPE_MASK_TRANSITION);
     return true;
 }
  
@@ -231,7 +254,7 @@ bool Filter::WaterDropletTransition(const std::shared_ptr<OHOS::Media::PixelMap>
     if (!filter) {
         return false;
     }
-    AddNextFilter(filter, "waterDropletTransition");
+    AddNextFilter(filter, FILTER_TYPE_WATER_DROPLET_TRANSITION);
     return true;
 }
 

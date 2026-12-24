@@ -624,7 +624,7 @@ RSExtendImageBaseObj::RSExtendImageBaseObj(const std::shared_ptr<Media::PixelMap
     src_ = src;
     dst_ = dst;
 }
- 
+
 void RSExtendImageBaseObj::Record(Drawing::Canvas& canvas, const Drawing::SamplingOptions& sampling,
     Drawing::SrcRectConstraint constraint)
 {
@@ -904,12 +904,12 @@ void DrawImageWithParmOpItem::SetNodeId(NodeId id)
 
 void DrawImageWithParmOpItem::Dump(std::string& out) const
 {
-    out += "[sampling:";
+    out += " sampling";
     sampling_.Dump(out);
     out += " objectHandle:";
-    
+
     std::stringstream stream;
-    stream << std::hex << objectHandle_.get() << "]";
+    stream << std::hex << objectHandle_.get();
     out += std::string(stream.str());
 }
 
@@ -1062,11 +1062,6 @@ void DrawHybridPixelMapOpItem::Playback(Canvas* canvas, const Rect* rect)
     }
 
     OHOS::Rosen::RSPaintFilterCanvas* paintCanvas = static_cast<OHOS::Rosen::RSPaintFilterCanvas*>(canvas);
-    Drawing::Filter filter;
-
-    filter.SetColorFilter(ColorFilter::CreateBlendModeColorFilter(paintCanvas->GetEnvForegroundColor(),
-        BlendMode::SRC_ATOP));
-    paint_.SetFilter(filter);
     if (isRenderForeground_) {
         objectHandle_->SetPaint(paint_);
         paintCanvas->AttachPaintWithColor(paint_);
@@ -1548,7 +1543,7 @@ void DrawSurfaceBufferOpItem::RegisterGetRootNodeIdFuncForRT(std::function<NodeI
 {
     if (std::exchange(getRootNodeIdForRT, func)) {
         RS_LOGE("DrawSurfaceBufferOpItem::RegisterGetRootNodeIdFuncForRT"
-            " registered OnAfterAcquireBuffer twice incorrectly.");
+            " registered OnFinish twice incorrectly.");
     }
 }
 
@@ -1808,7 +1803,6 @@ void DrawSurfaceBufferOpItem::DrawWithGles(Canvas* canvas)
         rotatedRect.SetRight(rotatedRect.GetLeft() + width);
         rotatedRect.SetBottom(rotatedRect.GetTop() + height);
     }
-
     Drawing::BitmapFormat bitmapFormat = CreateBitmapFormat(surfaceBufferInfo_.surfaceBuffer_->GetFormat());
     Drawing::TextureInfo externalTextureInfo;
     externalTextureInfo.SetWidth(rotatedRect.GetWidth());

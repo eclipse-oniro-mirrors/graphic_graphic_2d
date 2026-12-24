@@ -110,27 +110,14 @@ struct BgImageConfig {
 };
  
 /**
- * @struct PixelStretchConfig
- *
- * @brief Batch config for pixel stretch effect properties, equivalent to calling
- *        SetPixelStretchPercent (or SetPixelStretch) plus SetPixelStretchTileMode
- *        one by one. When usePercent is true, vector is the stretch percent and the
- *        stretch size is cleared to zero, and vice versa.
- */
-struct PixelStretchConfig {
-    Vector4f vector;
-    bool usePercent = false;
-};
- 
-/**
  * @enum RSNodeState
  *
  * @brief Defines the state of RSNode.
  */
 enum class RSNodeState : uint8_t {
     ACTIVE = 0,    // renderNode has been created on the render side, default value
-    INACTIVE,      // only client node exists, render side node has been destroyed (was created)
-    LAZY_LOAD      // only client node exists, service side node has not been created
+    INACTIVE,      // only client node exists, render side node has been destroyed
+    LAZY_LOAD,     // client node is created lazily by default, render side node has not been created yet
 };
 
 /**
@@ -342,7 +329,7 @@ public:
     /**
      * @brief Gets the node state as a string.
      *
-     * @return std::string The node state string (ACTIVE, INACTIVE, LAZY_LOAD, or empty).
+     * @return std::string The node state string (ACTIVE, INACTIVE, or UNKNOWN).
      */
     std::string DumpNodeState() const;
 
@@ -1696,21 +1683,8 @@ public:
     void SetAttractionEffectFraction(float fraction);
     void SetAttractionEffectDstPoint(const Vector2f& destinationPoint);
 
-    void SetPixelStretch(const Vector4f& stretchSize, Drawing::TileMode stretchTileMode = Drawing::TileMode::CLAMP);
-    void SetPixelStretchPercent(const Vector4f& stretchPercent,
-        Drawing::TileMode stretchTileMode = Drawing::TileMode::CLAMP);
-    
-    /**
-     * @brief Batch sets the pixel stretch effect with a single lock. Equivalent to
-     *        calling SetPixelStretchPercent (or SetPixelStretch) and
-     *        SetPixelStretchTileMode one by one; the unused slot (percent or size)
-     *        is cleared to zero.
-     *
-     * @param config The batch config of pixel stretch effect.
-     */
-    void SetPixelStretch(const PixelStretchConfig &config,
-                         Drawing::TileMode stretchTileMode = Drawing::TileMode::CLAMP);
- 
+    void SetCoverageNGFilter(const std::shared_ptr<RSNGFilterBase>& filter);
+
     void SetWaterRippleParams(const RSWaterRipplePara& params, float progress);
     void SetFlyOutParams(const RSFlyOutPara& params, float degree);
 
@@ -1910,8 +1884,6 @@ public:
 
     void SetColorBlend(uint32_t colorValue);
 
-    void SetColorMatrix(std::optional<Drawing::ColorMatrix> colorMatrix);
-
     int32_t CalcExpectedFrameRate(const std::string& scene, float speed);
 
     void SetOutOfParent(OutOfParentType outOfParent);
@@ -2016,7 +1988,6 @@ public:
         if (isDrawNode_) {
             return;
         }
-        LoadRenderNodeIfNeed();
         isDrawNode_ = true;
         if (GetType() == RSUINodeType::CANVAS_NODE && drawNodeChangeCallback_ != nullptr) {
             drawNodeChangeCallback_(shared_from_this(), false);
@@ -2047,7 +2018,7 @@ public:
      */
     RSNodeState GetNodeState() const
     {
-        return nodeState_;
+        return nodeState_.load(std::memory_order_relaxed);
     }
 
     void SetUIContextToken();
@@ -2057,7 +2028,7 @@ public:
      *
      * @param rsUIContext A shared pointer to the RSUIContext object.
      */
-    void SetRSUIContext(std::shared_ptr<RSUIContext> rsUIContext);
+    virtual void SetRSUIContext(std::shared_ptr<RSUIContext> rsUIContext);
 
     /**
      * @brief Sets whether to skip check in multi-instance.
@@ -2132,7 +2103,7 @@ public:
             modifier = std::make_shared<ModifierType>(weak_from_this(), param);
             rsCmdModifiers_.emplace(modifier->GetType(), modifier);
             // Newly created modifier is dirty and needs update
-            if (GetNodeState() != RSNodeState::INACTIVE) {
+            if (GetNodeState() == RSNodeState::ACTIVE) {
                 modifier->UpdateToRender();
             }
         } else {
@@ -2141,7 +2112,7 @@ public:
             // Only update when parameter changed
             if (paramChanged) {
                 modifier->index_ = RSCmdModifier::GenerateCmdModifierIndex();
-                if (GetNodeState() != RSNodeState::INACTIVE) {
+                if (GetNodeState() == RSNodeState::ACTIVE) {
                     modifier->UpdateToRender();
                 }
             }
@@ -2162,7 +2133,7 @@ public:
             modifier = std::make_shared<ModifierType>(weak_from_this(), param);
             rsCmdModifiers_.emplace(modifier->GetType(), modifier);
             // Newly created modifier is dirty and needs update
-            if (GetNodeState() != RSNodeState::INACTIVE) {
+            if (GetNodeState() == RSNodeState::ACTIVE) {
                 return modifier->UpdateToRenderWithResult();
             }
         } else {
@@ -2171,7 +2142,7 @@ public:
             // Only update when parameter changed
             if (paramChanged) {
                 modifier->index_ = RSCmdModifier::GenerateCmdModifierIndex();
-                if (GetNodeState() != RSNodeState::INACTIVE) {
+                if (GetNodeState() == RSNodeState::ACTIVE) {
                     return modifier->UpdateToRenderWithResult();
                 }
             }
@@ -2205,8 +2176,10 @@ protected:
 
     void DumpModifiers(std::string& out) const;
 
-    mutable bool lazyLoad_ = false;
-    mutable RSNodeState nodeState_ = RSNodeState::ACTIVE;
+    // Protected so that node factories can set the initial state directly; this is not a state transition and
+    // must not go through SetNodeState, which validates transitions.
+    mutable std::atomic<RSNodeState> nodeState_{RSNodeState::ACTIVE};
+
     bool shadowNodeFlag_ = false;
     bool isRenderServiceNode_;
     bool isTextureExportNode_ = false;
@@ -2340,24 +2313,6 @@ protected:
      */
     bool FlushCachedModifiersRecursively();
 
-    bool IsLazyLoadCommand(const RSCommand& command) const
-    {
-        return std::find(lazyLoadCommandTypes_.begin(), lazyLoadCommandTypes_.end(),
-                   std::make_pair(command.GetType(), command.GetSubType())) != lazyLoadCommandTypes_.end();
-    }
-
-    bool IsChildOperationCommand(const RSCommand& command) const
-    {
-        return std::find(childOpCommandTypes_.begin(), childOpCommandTypes_.end(),
-            std::make_pair(command.GetType(), command.GetSubType())) != childOpCommandTypes_.end();
-    }
-
-    void AddLazyLoadCommand(std::unique_ptr<RSCommand>&& command, bool isRenderServiceCommand = false,
-        FollowType followType = FollowType::NONE, NodeId nodeId = 0)
-    {
-        lazyLoadCommands_.emplace_back(std::move(command), isRenderServiceCommand, followType, nodeId);
-    }
-
     /**
      * @brief Sets a property value for a specific modifier.
      *
@@ -2407,8 +2362,6 @@ protected:
 private:
     static void InitUniRenderEnabled();
 
-    static const std::array<std::pair<uint16_t, uint16_t>, 3> lazyLoadCommandTypes_; // <CommandType, CommandSubType>
-    static const std::array<std::pair<uint16_t, uint16_t>, 4> childOpCommandTypes_; // <CommandType, CommandSubType>
     NodeId id_;
     WeakPtr parent_;
     int32_t instanceId_ = INSTANCE_ID_UNDEFINED;
@@ -2526,16 +2479,18 @@ private:
     void AddModifierInner(const std::shared_ptr<ModifierNG::RSModifier> modifier, bool needLock = true);
     void RemoveModifierInner(const std::shared_ptr<ModifierNG::RSModifier> modifier, bool needLock = true);
 
-    void LoadRenderNodeIfNeed() const;
-    void ReleaseInRender();
+    void ReleaseInRender()
+    {
+        if (SetNodeState(RSNodeState::INACTIVE)) {
+            hasCreateRenderNodeInRS_ = false;
+            hasCreateRenderNodeInRT_ = false;
+        }
+    }
 
     void AddChildInner(SharedPtr child, int index);
 
     void RegenerateTreeHierarchyCommands();
 
-    bool AddCommandInner(std::unique_ptr<RSCommand>& command, bool isRenderServiceCommand,
-        FollowType followType, NodeId nodeId) const;
-    
     void _RebuildTreeInternal();
     void _RebuildTreeLevel(const std::vector<std::tuple<RSNode*, RSNode*, size_t>>& level);
 
@@ -2652,30 +2607,9 @@ private:
         bool isInSameWindow = false;
     };
     std::optional<TransitionPairInfo> transitionPairInfo_;
-    struct CommandInfo {
-        CommandInfo()
-            : command_(nullptr), isRenderServiceCommand_(false),
-            followType_(FollowType::NONE), nodeId_(0)
-        {
-        }
-
-        CommandInfo(std::unique_ptr<RSCommand> command, bool isRenderServiceCommand,
-            FollowType followType, NodeId nodeId)
-            : command_(std::move(command)), isRenderServiceCommand_(isRenderServiceCommand),
-            followType_(followType), nodeId_(nodeId)
-        {
-        }
-
-        std::unique_ptr<RSCommand> command_;
-        bool isRenderServiceCommand_;
-        FollowType followType_;
-        NodeId nodeId_;
-    };
-    mutable std::vector<CommandInfo> lazyLoadCommands_;
 
     mutable std::recursive_mutex animationMutex_;
     mutable std::recursive_mutex propertyMutex_;
-    mutable std::recursive_mutex lazyLoadMutex_;
 
     ColorPickerCallback colorPickerCallback_;
 

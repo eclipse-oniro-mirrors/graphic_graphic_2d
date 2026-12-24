@@ -41,7 +41,7 @@ public:
     static void ApplyVcldParam(const RSVcldParam& vcldInfo, RequestLayerInfo& info);
     static void ApplySourceCropTuning(const sptr<SurfaceBuffer>& buffer, RequestLayerInfo& info);
     static void ApplyLayerLinearMatrix(const std::vector<float>& matrix, RequestLayerInfo& info);
-    static void ProcessOfflineStrategy(const std::map<uint64_t, RequestCompositionType>& strategy);
+    static void ProcessOfflineStrategy(const std::map<uint64_t, LayerStrategyWithOpr>& strategy);
 
 private:
     static const std::unordered_set<std::string> VIDEO_LAYERS;

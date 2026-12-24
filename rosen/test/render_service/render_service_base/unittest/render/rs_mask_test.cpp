@@ -229,7 +229,7 @@ HWTEST_F(RSMaskTest, LifeCycle008, TestSize.Level1)
     mask->SetMaskPath(path2);
     auto path3 = mask->GetMaskPath();
     ASSERT_TRUE(path2.GetBounds() == path3->GetBounds());
-
+ 
     ASSERT_TRUE(!mask->GetSvgPicture());
 }
 

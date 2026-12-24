@@ -33,7 +33,7 @@ ohos_unittest("RenderContextTest") {
   sources = [
     "render_context_test.cpp",
     "render_context_gl_test.cpp"
-    ]
+  ]
   deps = [
     ":render_context",
     "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
@@ -77,9 +77,7 @@ ohos_static_library("render_context") {
 
   public_configs = [ ":render_context_public_config" ]
 
-  public_deps = [
-    "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
-  ]
+  deps = [ "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base" ]
   subsystem_name = "graphic"
   part_name = "graphic_2d"
 }

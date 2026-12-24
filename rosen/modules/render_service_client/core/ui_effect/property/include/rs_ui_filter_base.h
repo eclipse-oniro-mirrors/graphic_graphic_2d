@@ -23,6 +23,7 @@
 #include "ui_effect/property/include/rs_ui_template.h"
 
 #include "effect/rs_render_filter_base.h"
+#include "effect/color_matrix.h"
 #include "modifier/rs_property.h"
 #include "render/rs_render_filter_base.h"
 #include "render/rs_material_filter.h"
@@ -64,15 +65,16 @@ public:
     RSC_EXPORT static std::shared_ptr<RSNGFilterBase> CreateNGDistortionCollapseFilter(
         std::shared_ptr<VisualEffectPara> effectPara);
 
+    RSC_EXPORT static std::shared_ptr<RSNGFilterBase> CreateNGPixelStretchFilter(
+        const Vector4f& stretchPixels, int tileMode);
+
+    RSC_EXPORT static std::shared_ptr<RSNGFilterBase> CreateNGPixelStretchPercentFilter(
+        const Vector4f& stretchPercent, int tileMode);
+
     RSC_EXPORT static std::shared_ptr<RSNGShapeBase> CreateNGSDFDistortOpShape(
         std::shared_ptr<VisualEffectPara> effectPara);
 
-    RSC_EXPORT static std::shared_ptr<RSNGFilterBase> CreateNGBinarizationFilter(
-        float low, float high, float threshold, float thresholdRange);
-
-    RSC_EXPORT static std::shared_ptr<RSNGFilterBase> CreateNGLightUpEffectFilter(float value);
-
-    RSC_EXPORT static std::shared_ptr<RSNGFilterBase> CreateNGDynamicDimFilter(float value);
+    RSC_EXPORT static std::shared_ptr<RSNGFilterBase> CreateNGColorEffectFilter(const Drawing::ColorMatrix& matrix);
 };
 } // namespace Rosen
 } // namespace OHOS

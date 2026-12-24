@@ -82,9 +82,10 @@ public:
     RSIClientToRenderConnection() = default;
     virtual ~RSIClientToRenderConnection() noexcept = default;
 
-    virtual ErrCode CommitTransaction(std::unique_ptr<RSTransactionData>& transactionData) = 0;
+    virtual void CommitTransaction(std::unique_ptr<RSTransactionData>& transactionData) = 0;
 
-    virtual ErrCode ExecuteSynchronousTask(const std::shared_ptr<RSSyncTask>& task) = 0;
+    virtual ErrCode ExecuteSynchronousTask(const std::shared_ptr<RSSyncTask>& task,
+        std::shared_ptr<Parcel> replyParcel = nullptr) = 0;
 
     virtual ErrCode CreateDisplayNode(const RSDisplayNodeConfig& displayNodeConfig, NodeId nodeId,
         bool& success, bool isSceneBoard = false) = 0;
@@ -130,14 +131,14 @@ public:
         const Drawing::Rect& specifiedAreaRect = Drawing::Rect(0.f, 0.f, 0.f, 0.f),
         RSSurfaceCapturePermissions permissions = RSSurfaceCapturePermissions()) = 0;
 
-    virtual std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> TakeSurfaceCaptureSoloNode(
-        NodeId id, const RSSurfaceCaptureConfig& captureConfig,
+    virtual RSSurfaceCaptureSoloResult TakeSurfaceCaptureSoloNode(NodeId id,
+        const RSSurfaceCaptureConfig& captureConfig, NodeId stopNodeId = INVALID_NODEID,
         RSSurfaceCapturePermissions permissions = RSSurfaceCapturePermissions()) = 0;
 
     virtual void TakeSelfSurfaceCapture(NodeId id, sptr<RSISurfaceCaptureCallback> callback,
         const RSSurfaceCaptureConfig& captureConfig) = 0;
 
-    virtual ErrCode SetWindowFreezeImmediately(NodeId id, bool isFreeze, sptr<RSISurfaceCaptureCallback> callback,
+    virtual void SetWindowFreezeImmediately(NodeId id, bool isFreeze, sptr<RSISurfaceCaptureCallback> callback,
         const RSSurfaceCaptureConfig& captureConfig, const RSSurfaceCaptureBlurParam& blurParam = {}) = 0;
 
     virtual ErrCode TakeSurfaceCaptureWithAllWindows(NodeId id, sptr<RSISurfaceCaptureCallback> callback,
@@ -159,15 +160,15 @@ public:
 
     virtual ErrCode DropFrameByPid(const std::vector<int32_t>& pidList, int32_t dropFrameLevel = 0) = 0;
 
-    virtual ErrCode RegisterSurfaceBufferCallback(pid_t pid, uint64_t uid,
+    virtual void RegisterSurfaceBufferCallback(pid_t pid, uint64_t uid,
         sptr<RSISurfaceBufferCallback> callback) = 0;
 
-    virtual ErrCode UnregisterSurfaceBufferCallback(pid_t pid, uint64_t uid) = 0;
+    virtual void UnregisterSurfaceBufferCallback(pid_t pid, uint64_t uid) = 0;
 
     virtual void RegisterTransactionDataCallback(uint64_t token, uint64_t timeStamp,
         sptr<RSITransactionDataCallback> callback) = 0;
 
-    virtual ErrCode SetWindowContainer(NodeId nodeId, bool value) = 0;
+    virtual void SetWindowContainer(NodeId nodeId, bool value) = 0;
 
     virtual void ClearUifirstCache(NodeId id) = 0;
 
@@ -247,6 +248,9 @@ public:
 
     virtual void SetFreeMultiWindowStatus(bool enable) = 0;
 
+    virtual ErrCode SetRenderDelayedCleanupEnabled(bool isDelayedCleanup) = 0;
+
+    virtual ErrCode TriggerImmediateCleanup() = 0;
     virtual bool SetDelegateMode(NodeId id, bool isSetDelegateMode, pid_t pid) = 0;
     virtual bool RegisterSurfaceTransactionListener(sptr<RSISurfaceTransactionListener> listener,
         uint64_t listenerId) = 0;

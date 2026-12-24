@@ -187,9 +187,6 @@ EffectErrorCode OH_Filter_SetGpuResourceTag(OH_Filter* filter,
         return EFFECT_BAD_PARAMETER;
     }
     auto* nativeFilter = CastToFilter(filter);
-    if (nativeFilter == nullptr) {
-        return EFFECT_BAD_PARAMETER;
-    }
     std::string name = (customTagName != nullptr) ? customTagName : "";
     nativeFilter->SetGpuResourceTag(customTagId, name);
     return EFFECT_SUCCESS;
@@ -201,9 +198,6 @@ EffectErrorCode OH_Filter_GetGpuMemoryStatistics(OH_Filter* filter, char** gpuMe
         return EFFECT_BAD_PARAMETER;
     }
     auto* nativeFilter = CastToFilter(filter);
-    if (nativeFilter == nullptr) {
-        return EFFECT_BAD_PARAMETER;
-    }
     std::string statistics = nativeFilter->GetGpuMemoryStatistics();
     char* result = static_cast<char*>(malloc(statistics.size() + 1));
     if (result == nullptr) {
@@ -445,13 +439,36 @@ EffectErrorCode OH_Filter_ReededGlass(OH_Filter* filter, OH_Filter_ReededGlassDa
 }
 
 EffectErrorCode OH_Filter_GetEffectNativeBuffer(
-    OH_Filter *filter, OH_NativeBuffer *dstNativeBuffer, int32_t *syncFenceFd, bool releaseGpuContext)
+    OH_Filter *filter, OH_NativeBuffer *dstNativeBuffer, int32_t *syncFenceFd, bool /*releaseGpuContext*/)
 {
     if (!dstNativeBuffer || !filter) {
         return EFFECT_BAD_PARAMETER;
     }
-    if (!CastToFilter(filter)->RenderNativeBuffer(false, dstNativeBuffer, syncFenceFd, releaseGpuContext)) {
+    if (!CastToFilter(filter)->RenderNativeBuffer(false, dstNativeBuffer, syncFenceFd)) {
         return EFFECT_BAD_PARAMETER;
     }
     return EFFECT_SUCCESS;
+}
+
+static EffectErrorCode MapReleaseErrorCode(int32_t errorCode)
+{
+    switch (errorCode) {
+        case EFFECT_SUCCESS:
+        case EFFECT_BAD_PARAMETER:
+        case EFFECT_NO_GPU_ENVIRONMENT:
+        case EFFECT_RESOURCE_RELEASE_ERROR:
+            return static_cast<EffectErrorCode>(errorCode);
+        default:
+            return EFFECT_UNKNOWN_ERROR;
+    }
+}
+
+EffectErrorCode OH_Filter_ReleaseGpuContext(OH_Filter* filter)
+{
+    if (!filter) {
+        return EFFECT_BAD_PARAMETER;
+    }
+    int32_t errorCode = 0;
+    EffectImageChain::ReleaseGpuContext(&errorCode);
+    return MapReleaseErrorCode(errorCode);
 }

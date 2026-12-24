@@ -61,29 +61,6 @@ private:
     int width_;
     int height_;
 };
-
-class MockSurfaceCanvas : public Drawing::Canvas {
-public:
-    explicit MockSurfaceCanvas(std::shared_ptr<Drawing::Surface> surface, int32_t width, int32_t height)
-        : Canvas(width, height), surface_(std::move(surface))
-    {
-        auto canvas = surface_->GetCanvas();
-        if (canvas) {
-            auto skiaCanvas = canvas->GetImpl<Drawing::SkiaCanvas>();
-            if (skiaCanvas && skiaCanvas->ExportSkCanvas()) {
-                GetImpl<Drawing::SkiaCanvas>()->ImportSkCanvas(skiaCanvas->ExportSkCanvas());
-            }
-        }
-    }
-
-    Drawing::Surface* GetSurface() const override
-    {
-        return surface_.get();
-    }
-
-private:
-    std::shared_ptr<Drawing::Surface> surface_;
-};
 } // namespace
 
 class RSPropertyDrawableUtilsTest : public testing::Test {
@@ -115,11 +92,69 @@ HWTEST_F(RSPropertyDrawableUtilsTest, RRect2DrawingRRectAndCreateShadowPathTest0
     EXPECT_NE(rsPath, nullptr);
     std::shared_ptr<RSPath> clipBounds = std::make_shared<RSPath>();
     RRect rrect(RectT<float>(0.0f, 0.0f, 1.0f, 1.0f), 0.0f, 1.0f);
-    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, rrect);
+    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, nullptr, rrect);
     rsPath = nullptr;
-    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, rrect);
+    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, nullptr, rrect);
     clipBounds = nullptr;
-    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, rrect);
+    rsPropertyDrawableUtils->CreateShadowPath(rsPath, clipBounds, nullptr, rrect);
+}
+
+/**
+ * @tc.name: RRect2DrawingRRectAndCreateShadowPathTest002
+ * @tc.desc: CreateShadowPath with clipShape: shapeRrect wins over clipBounds/rrect
+ *           (shape priority: shadowPath > clipShape > clipBounds > RRect)
+ * @tc.type: FUNC
+ * @tc.require:issueI9SCBR
+ */
+HWTEST_F(RSPropertyDrawableUtilsTest, RRect2DrawingRRectAndCreateShadowPathTest002, testing::ext::TestSize.Level1)
+{
+    constexpr float shadowRectSize = 10.0f;
+    constexpr float clipBoundsLeft = 5.0f;
+    constexpr float clipBoundsTop = 5.0f;
+    constexpr float clipBoundsRight = 15.0f;
+    constexpr float clipBoundsBottom = 15.0f;
+    constexpr float shapeOffset = 10.0f;
+    constexpr float shapeSize = 20.0f;
+    constexpr float shapeRadiusX = 2.0f;
+    constexpr float shapeRadiusY = 3.0f;
+    constexpr float fallbackRRectSize = 30.0f;
+    constexpr float fallbackRRectRadius = 5.0f;
+
+    Drawing::Path shadowDrawingPath;
+    shadowDrawingPath.AddRect({ 0.0f, 0.0f, shadowRectSize, shadowRectSize });
+    std::shared_ptr<RSPath> shadowPath = RSPath::CreateRSPath(shadowDrawingPath);
+    EXPECT_NE(shadowPath, nullptr);
+
+    Drawing::Path clipBoundsDrawingPath;
+    clipBoundsDrawingPath.AddRect({ clipBoundsLeft, clipBoundsTop, clipBoundsRight, clipBoundsBottom });
+    std::shared_ptr<RSPath> clipBounds = RSPath::CreateRSPath(clipBoundsDrawingPath);
+    EXPECT_NE(clipBounds, nullptr);
+
+    // Elliptical clipShape (rx != ry): radii must be preserved instead of flattened to rx.
+    auto shapeRrect = std::make_shared<RRect>(
+        RectT<float>(shapeOffset, shapeOffset, shapeSize, shapeSize), shapeRadiusX, shapeRadiusY);
+    RRect fallbackRRect(RectT<float>(0.0f, 0.0f, fallbackRRectSize, fallbackRRectSize),
+        fallbackRRectRadius, fallbackRRectRadius);
+    Drawing::Path expectedShapePath;
+    expectedShapePath.AddRoundRect(RSPropertyDrawableUtils::RRect2DrawingRRect(*shapeRrect));
+
+    // 1. A valid shadowPath wins over shapeRrect/clipBounds/rrect.
+    Drawing::Path result = RSPropertyDrawableUtils::CreateShadowPath(
+        shadowPath, clipBounds, shapeRrect, fallbackRRect);
+    EXPECT_EQ(result.GetBounds(), shadowDrawingPath.GetBounds());
+
+    // 2. Without shadowPath, a non-null shapeRrect (elliptical) wins over clipBounds/rrect.
+    result = RSPropertyDrawableUtils::CreateShadowPath(nullptr, clipBounds, shapeRrect, fallbackRRect);
+    EXPECT_EQ(result.GetBounds(), expectedShapePath.GetBounds());
+    EXPECT_EQ(result.GetBounds(),
+        Drawing::Rect(shapeOffset, shapeOffset, shapeOffset + shapeSize, shapeOffset + shapeSize));
+
+    // 3. A shadowPath whose drawing path is invalid/empty falls through to shapeRrect.
+    std::shared_ptr<RSPath> emptyShadowPath = RSPath::CreateRSPath();
+    EXPECT_NE(emptyShadowPath, nullptr);
+    EXPECT_FALSE(emptyShadowPath->GetDrawingPath().IsValid());
+    result = RSPropertyDrawableUtils::CreateShadowPath(emptyShadowPath, clipBounds, shapeRrect, fallbackRRect);
+    EXPECT_EQ(result.GetBounds(), expectedShapePath.GetBounds());
 }
 
 /**
@@ -212,131 +247,163 @@ HWTEST_F(RSPropertyDrawableUtilsTest, DrawColorFilterTest009, testing::ext::Test
     rsPropertyDrawableUtils->DrawColorFilter(&paintFilterCanvas, colorFilter);
 }
 
+/**
+ * @tc.name: DrawLightUpEffectTest010
+ * @tc.desc: DrawLightUpEffect and DrawDynamicDim test
+ * @tc.type: FUNC
+ * @tc.require:issueIA5Y41
+ */
+HWTEST_F(RSPropertyDrawableUtilsTest, DrawLightUpEffectTest010, testing::ext::TestSize.Level1)
+{
+    std::shared_ptr<RSPropertyDrawableUtils> rsPropertyDrawableUtilsTest1 = std::make_shared<RSPropertyDrawableUtils>();
+    EXPECT_NE(rsPropertyDrawableUtilsTest1, nullptr);
+    Drawing::Canvas canvasTest1;
+    RSPaintFilterCanvas paintFilterCanvasTest1(&canvasTest1);
+    paintFilterCanvasTest1.surface_ = nullptr;
+    rsPropertyDrawableUtilsTest1->DrawLightUpEffect(&paintFilterCanvasTest1, -1.0f);
+    rsPropertyDrawableUtilsTest1->DrawLightUpEffect(&paintFilterCanvasTest1, 1.0f);
+    rsPropertyDrawableUtilsTest1->DrawLightUpEffect(&paintFilterCanvasTest1, 0.0f);
+    Drawing::Surface surfaceTest1;
+    paintFilterCanvasTest1.surface_ = &surfaceTest1;
+    rsPropertyDrawableUtilsTest1->DrawLightUpEffect(&paintFilterCanvasTest1, 0.0f);
+    Drawing::Canvas canvas(10, 10); // width and height
+    RSPaintFilterCanvas paintFilterCanvas(&canvas);
+    Drawing::Surface surface;
+    paintFilterCanvas.surface_ = &surface;
+    rsPropertyDrawableUtilsTest1->DrawLightUpEffect(&paintFilterCanvas, 0.0f);
+
+    std::shared_ptr<RSPropertyDrawableUtils> rsPropertyDrawableUtilsTest2 = std::make_shared<RSPropertyDrawableUtils>();
+    EXPECT_NE(rsPropertyDrawableUtilsTest2, nullptr);
+    Drawing::Canvas canvasTest2;
+    RSPaintFilterCanvas paintFilterCanvasTest2(&canvasTest2);
+    paintFilterCanvasTest2.surface_ = nullptr;
+    rsPropertyDrawableUtilsTest2->DrawDynamicDim(&paintFilterCanvasTest2, -1.0f);
+    rsPropertyDrawableUtilsTest1->DrawDynamicDim(&paintFilterCanvasTest2, 1.0f);
+    rsPropertyDrawableUtilsTest2->DrawDynamicDim(&paintFilterCanvasTest2, 0.0f);
+    Drawing::Surface surfaceTest2;
+    paintFilterCanvasTest2.surface_ = &surfaceTest2;
+    std::shared_ptr<Drawing::SkiaSurface> implTest2 = std::make_shared<Drawing::SkiaSurface>();
+    EXPECT_NE(implTest2, nullptr);
+    implTest2->skSurface_ = nullptr;
+    paintFilterCanvasTest2.surface_->impl_ = implTest2;
+    rsPropertyDrawableUtilsTest2->DrawDynamicDim(&paintFilterCanvasTest2, 0.0f);
+}
+
 namespace {
-class AlphaRecordPaintFilterCanvas : public RSPaintFilterCanvas {
-public:
-    explicit AlphaRecordPaintFilterCanvas(Drawing::Surface* surface)
-        : RSPaintFilterCanvas(surface) {}
-
-    void SaveLayer(const Drawing::SaveLayerOps& saveLayerOps) override
-    {
-        alphaAtSaveLayer_ = GetAlpha();
-        RSPaintFilterCanvas::SaveLayer(saveLayerOps);
-    }
-
-    // alpha observed by SaveLayer, negative when SaveLayer was not reached
-    float alphaAtSaveLayer_ = -1.0f;
-};
+constexpr int32_t SNAPSHOT_SURFACE_SIZE = 10;
 } // namespace
 
 /**
- * @tc.name: DrawColorFilterColorMatrixAlphaTest010
- * @tc.desc: DrawColorFilter resets canvas alpha to 1.0 for the SaveLayer call when drawing a
- *           color matrix filter and restores it afterwards; on an already opaque canvas the reset
- *           still runs but is a no-op, and non-color-matrix filters keep the legacy behaviour
- *           (no alpha reset)
+ * @tc.name: DrawLightUpEffectWithImageTest
+ * @tc.desc: DrawLightUpEffect with a raster surface whose snapshot is non-null, covering the
+ *           image-not-null branch, the light-up shader repaints the whole clip
  * @tc.type: FUNC
- * @tc.require:issueI9SCBR
  */
-HWTEST_F(RSPropertyDrawableUtilsTest, DrawColorFilterColorMatrixAlphaTest010, testing::ext::TestSize.Level1)
+HWTEST_F(RSPropertyDrawableUtilsTest, DrawLightUpEffectWithImageTest, testing::ext::TestSize.Level1)
 {
-    std::shared_ptr<RSPropertyDrawableUtils> rsPropertyDrawableUtils = std::make_shared<RSPropertyDrawableUtils>();
-    ASSERT_NE(rsPropertyDrawableUtils, nullptr);
-    auto surface = Drawing::Surface::MakeRasterN32Premul(10, 10);
+    std::shared_ptr<RSPropertyDrawableUtils> utils = std::make_shared<RSPropertyDrawableUtils>();
+    ASSERT_NE(utils, nullptr);
+    auto surface = Drawing::Surface::MakeRasterN32Premul(SNAPSHOT_SURFACE_SIZE, SNAPSHOT_SURFACE_SIZE);
     ASSERT_NE(surface, nullptr);
-    auto colorFilter = std::make_shared<Drawing::ColorFilter>();
-    ASSERT_NE(colorFilter, nullptr);
 
-    // color matrix filter + semi-transparent canvas: alpha is reset to 1.0 only for the SaveLayer
-    // call and restored afterwards, the alpha stack stays balanced
-    {
-        AlphaRecordPaintFilterCanvas paintFilterCanvas(surface.get());
-        paintFilterCanvas.SetAlpha(0.5f);
-        const int alphaSaveCountBefore = paintFilterCanvas.GetAlphaSaveCount();
-        rsPropertyDrawableUtils->DrawColorFilter(&paintFilterCanvas, colorFilter, true);
-        EXPECT_EQ(paintFilterCanvas.alphaAtSaveLayer_, 1.0f);
-        EXPECT_EQ(paintFilterCanvas.GetAlpha(), 0.5f);
-        EXPECT_EQ(paintFilterCanvas.GetAlphaSaveCount(), alphaSaveCountBefore);
-    }
+    RSPaintFilterCanvas paintFilterCanvas(surface.get());
+    // precondition of the target branch: snapshot of the current clip bounds is non-null
+    ASSERT_NE(surface->GetImageSnapshot(paintFilterCanvas.GetDeviceClipBounds(), false), nullptr);
 
-    // color matrix filter + fully opaque canvas: the reset still runs but is a no-op (alpha stays 1.0)
-    {
-        AlphaRecordPaintFilterCanvas paintFilterCanvas(surface.get());
-        paintFilterCanvas.SetAlpha(1.0f);
-        const int alphaSaveCountBefore = paintFilterCanvas.GetAlphaSaveCount();
-        rsPropertyDrawableUtils->DrawColorFilter(&paintFilterCanvas, colorFilter, true);
-        EXPECT_EQ(paintFilterCanvas.alphaAtSaveLayer_, 1.0f);
-        EXPECT_EQ(paintFilterCanvas.GetAlpha(), 1.0f);
-        EXPECT_EQ(paintFilterCanvas.GetAlphaSaveCount(), alphaSaveCountBefore);
-    }
-
-    // non-color-matrix filter + semi-transparent canvas: legacy path, SaveLayer still observes
-    // the canvas alpha and no reset happens
-    {
-        AlphaRecordPaintFilterCanvas paintFilterCanvas(surface.get());
-        paintFilterCanvas.SetAlpha(0.5f);
-        const int alphaSaveCountBefore = paintFilterCanvas.GetAlphaSaveCount();
-        rsPropertyDrawableUtils->DrawColorFilter(&paintFilterCanvas, colorFilter, false);
-        EXPECT_EQ(paintFilterCanvas.alphaAtSaveLayer_, 0.5f);
-        EXPECT_EQ(paintFilterCanvas.GetAlpha(), 0.5f);
-        EXPECT_EQ(paintFilterCanvas.GetAlphaSaveCount(), alphaSaveCountBefore);
-    }
+    constexpr float lightUpDegree = 0.5f; // valid degree within [0.0, 1.0]
+    utils->DrawLightUpEffect(&paintFilterCanvas, lightUpDegree);
 }
 
 /**
- * @tc.name: DrawColorFilterColorMatrixInvalidArgsTest011
- * @tc.desc: DrawColorFilter returns early on null canvas / null filter / null surface and never
- *           reaches SaveLayer, the canvas alpha is left untouched
+ * @tc.name: DrawDynamicDimWithImageTest
+ * @tc.desc: DrawDynamicDim with a raster surface whose snapshot is non-null, covering the
+ *           image-not-null branch, the dynamic dim shader repaints the whole clip
  * @tc.type: FUNC
- * @tc.require:issueI9SCBR
  */
-HWTEST_F(RSPropertyDrawableUtilsTest, DrawColorFilterColorMatrixInvalidArgsTest011, testing::ext::TestSize.Level1)
+HWTEST_F(RSPropertyDrawableUtilsTest, DrawDynamicDimWithImageTest, testing::ext::TestSize.Level1)
 {
-    std::shared_ptr<RSPropertyDrawableUtils> rsPropertyDrawableUtils = std::make_shared<RSPropertyDrawableUtils>();
-    ASSERT_NE(rsPropertyDrawableUtils, nullptr);
-    auto colorFilter = std::make_shared<Drawing::ColorFilter>();
-    ASSERT_NE(colorFilter, nullptr);
-    auto surface = Drawing::Surface::MakeRasterN32Premul(10, 10);
+    std::shared_ptr<RSPropertyDrawableUtils> utils = std::make_shared<RSPropertyDrawableUtils>();
+    ASSERT_NE(utils, nullptr);
+    auto surface = Drawing::Surface::MakeRasterN32Premul(SNAPSHOT_SURFACE_SIZE, SNAPSHOT_SURFACE_SIZE);
     ASSERT_NE(surface, nullptr);
 
-    // null canvas / null filter: early return, no crash
-    rsPropertyDrawableUtils->DrawColorFilter(nullptr, colorFilter, true);
-    rsPropertyDrawableUtils->DrawColorFilter(nullptr, nullptr, true);
+    RSPaintFilterCanvas paintFilterCanvas(surface.get());
+    // precondition of the target branch: snapshot of the current clip bounds is non-null
+    ASSERT_NE(surface->GetImageSnapshot(paintFilterCanvas.GetDeviceClipBounds(), false), nullptr);
 
-    // null surface: early return before SaveLayer, alpha untouched
-    Drawing::Canvas canvasTest;
-    AlphaRecordPaintFilterCanvas paintFilterCanvas(surface.get());
-    paintFilterCanvas.surface_ = nullptr;
-    paintFilterCanvas.SetAlpha(0.5f);
-    rsPropertyDrawableUtils->DrawColorFilter(&paintFilterCanvas, colorFilter, true);
-    EXPECT_EQ(paintFilterCanvas.alphaAtSaveLayer_, -1.0f);
-    EXPECT_EQ(paintFilterCanvas.GetAlpha(), 0.5f);
+    constexpr float dynamicDimDegree = 0.5f; // valid degree within [0.0, 1.0]
+    utils->DrawDynamicDim(&paintFilterCanvas, dynamicDimDegree);
 }
 
 /**
- * @tc.name: DrawPixelStretchTest013
- * @tc.desc: DrawPixelStretch test
+ * @tc.name: TransformativeShaderTest011
+ * @tc.desc: MakeDynamicDimShader MakeBinarizationShader MakeLightUpShader test
+ * @tc.type: FUNC
+ * @tc.require:issueIA5Y41
+ */
+HWTEST_F(RSPropertyDrawableUtilsTest, TransformativeShaderTest011, testing::ext::TestSize.Level1)
+{
+    std::shared_ptr<RSPropertyDrawableUtils> rsPropertyDrawableUtilsTest1 = std::make_shared<RSPropertyDrawableUtils>();
+    EXPECT_NE(rsPropertyDrawableUtilsTest1, nullptr);
+    std::shared_ptr<Drawing::ShaderEffect> imageShaderTest1 = std::make_shared<Drawing::ShaderEffect>();
+    EXPECT_NE(rsPropertyDrawableUtilsTest1->MakeDynamicDimShader(1.0f, imageShaderTest1), nullptr);
+
+    std::shared_ptr<RSPropertyDrawableUtils> rsPropertyDrawableUtilsTest2 = std::make_shared<RSPropertyDrawableUtils>();
+    EXPECT_NE(rsPropertyDrawableUtilsTest2, nullptr);
+    std::shared_ptr<Drawing::ShaderEffect> imageShaderTest2 = std::make_shared<Drawing::ShaderEffect>();
+    EXPECT_NE(rsPropertyDrawableUtilsTest2->MakeBinarizationShader(1.0f, 1.0f, 1.0f, 1.0f, imageShaderTest2), nullptr);
+
+    std::shared_ptr<RSPropertyDrawableUtils> rsPropertyDrawableUtilsTest6 = std::make_shared<RSPropertyDrawableUtils>();
+    EXPECT_NE(rsPropertyDrawableUtilsTest6, nullptr);
+    std::shared_ptr<Drawing::ShaderEffect> imageShaderTest3 = std::make_shared<Drawing::ShaderEffect>();
+    EXPECT_NE(rsPropertyDrawableUtilsTest6->MakeLightUpShader(1.0f, imageShaderTest3), nullptr);
+}
+/**
+ * @tc.name: DrawBinarizationTest012
+ * @tc.desc: DrawBinarization test
  * @tc.type: FUNC
  * @tc.require:issueI9SCBR
  */
-HWTEST_F(RSPropertyDrawableUtilsTest, DrawPixelStretchTest013, testing::ext::TestSize.Level1)
+HWTEST_F(RSPropertyDrawableUtilsTest, DrawBinarizationTest012, testing::ext::TestSize.Level1)
 {
     std::shared_ptr<RSPropertyDrawableUtils> rsPropertyDrawableUtilsTest = std::make_shared<RSPropertyDrawableUtils>();
     EXPECT_NE(rsPropertyDrawableUtilsTest, nullptr);
+
     Drawing::Canvas canvasTest;
     RSPaintFilterCanvas paintFilterCanvasTest(&canvasTest);
-    RectF boundsRect = RectF(0.0f, 0.0f, 1.0f, 1.0f);
-    std::optional<Vector4f> pixelStretch = std::nullopt;
-    rsPropertyDrawableUtilsTest->DrawPixelStretch(
-        &paintFilterCanvasTest, pixelStretch, boundsRect, true, Drawing::TileMode::CLAMP);
-    pixelStretch = 1.0f;
+
+    std::optional<Vector4f> aiInvert = std::nullopt;
+    rsPropertyDrawableUtilsTest->DrawBinarization(&paintFilterCanvasTest, aiInvert);
+
+    aiInvert = 1.0f;
     paintFilterCanvasTest.surface_ = nullptr;
-    rsPropertyDrawableUtilsTest->DrawPixelStretch(
-        &paintFilterCanvasTest, pixelStretch, boundsRect, true, Drawing::TileMode::CLAMP);
+    rsPropertyDrawableUtilsTest->DrawBinarization(&paintFilterCanvasTest, aiInvert);
+
     Drawing::Surface surface;
     paintFilterCanvasTest.surface_ = &surface;
-    rsPropertyDrawableUtilsTest->DrawPixelStretch(
-        &paintFilterCanvasTest, pixelStretch, boundsRect, true, Drawing::TileMode::CLAMP);
+    rsPropertyDrawableUtilsTest->DrawBinarization(&paintFilterCanvasTest, aiInvert);
+}
+
+/**
+ * @tc.name: DrawBinarizationWithImageSnapshotTest
+ * @tc.desc: DrawBinarization with a raster surface whose snapshot is non-null, covering the
+ *           imageSnapshot-not-null branch, the binarization shader repaints the whole clip
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPropertyDrawableUtilsTest, DrawBinarizationWithImageSnapshotTest, testing::ext::TestSize.Level1)
+{
+    std::shared_ptr<RSPropertyDrawableUtils> utils = std::make_shared<RSPropertyDrawableUtils>();
+    ASSERT_NE(utils, nullptr);
+    auto surface = Drawing::Surface::MakeRasterN32Premul(SNAPSHOT_SURFACE_SIZE, SNAPSHOT_SURFACE_SIZE);
+    ASSERT_NE(surface, nullptr);
+
+    RSPaintFilterCanvas paintFilterCanvas(surface.get());
+    // precondition of the target branch: snapshot of the current clip bounds is non-null
+    ASSERT_NE(surface->GetImageSnapshot(paintFilterCanvas.GetDeviceClipBounds()), nullptr);
+
+    // aiInvert = (low, high, thresholdCenter, thresholdHalfWidth)
+    std::optional<Vector4f> aiInvert = Vector4f(1.0f, 1.0f, 0.5f, 0.5f);
+    utils->DrawBinarization(&paintFilterCanvas, aiInvert);
 }
 
 /**
@@ -1264,132 +1331,6 @@ HWTEST_F(RSPropertyDrawableUtilsTest, GetResolvedSDFShape008, testing::ext::Test
     auto distortShape = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_DISTORT_OP_SHAPE);
     properties.SetSDFShape(distortShape);
     auto result = RSPropertyDrawableUtils::GetResolvedSDFShape(properties);
-    EXPECT_NE(result, nullptr);
-    EXPECT_EQ(result->GetType(), RSNGEffectType::SDF_DISTORT_OP_SHAPE);
-}
-
-/**
- * @tc.name: DrawColorNGFilterSurfaceNullptr
- * @tc.desc: DrawColorNGFilter with CPU canvas (no surface)
- *          (branch: all params valid → false; surface == nullptr → true)
- * @tc.type: FUNC
- */
-HWTEST_F(RSPropertyDrawableUtilsTest, DrawColorNGFilterSurfaceNullptr, testing::ext::TestSize.Level1)
-{
-    auto container = std::make_shared<Drawing::GEVisualEffectContainer>();
-    Drawing::Canvas canvas;
-    Drawing::Rect rect(0.0f, 0.0f, 10.0f, 10.0f);
-    EXPECT_EQ(canvas.GetSurface(), nullptr);
-    DrawableV2::RSEffectDrawableUtils::DrawColorNGFilter(&canvas, &rect, container);
-    EXPECT_TRUE(true);
-}
-
-/**
- * @tc.name: DrawColorNGFilterNullCanvas
- * @tc.desc: DrawColorNGFilter with null canvas
- *          (branch: canvas == nullptr → true)
- * @tc.type: FUNC
- */
-HWTEST_F(RSPropertyDrawableUtilsTest, DrawColorNGFilterNullCanvas, testing::ext::TestSize.Level1)
-{
-    auto container = std::make_shared<Drawing::GEVisualEffectContainer>();
-    Drawing::Rect rect(0.0f, 0.0f, 10.0f, 10.0f);
-    DrawableV2::RSEffectDrawableUtils::DrawColorNGFilter(nullptr, &rect, container);
-    EXPECT_TRUE(true);
-}
-
-/**
- * @tc.name: DrawColorNGFilterNullRect
- * @tc.desc: DrawColorNGFilter with null rect
- *          (branch: rect == nullptr → true)
- * @tc.type: FUNC
- */
-HWTEST_F(RSPropertyDrawableUtilsTest, DrawColorNGFilterNullRect, testing::ext::TestSize.Level1)
-{
-    auto container = std::make_shared<Drawing::GEVisualEffectContainer>();
-    Drawing::Canvas canvas;
-    DrawableV2::RSEffectDrawableUtils::DrawColorNGFilter(&canvas, nullptr, container);
-    EXPECT_TRUE(true);
-}
-
-/**
- * @tc.name: DrawColorNGFilterNullContainer
- * @tc.desc: DrawColorNGFilter with null visualEffectContainer
- *          (branch: visualEffectContainer == nullptr → true)
- * @tc.type: FUNC
- */
-HWTEST_F(RSPropertyDrawableUtilsTest, DrawColorNGFilterNullContainer, testing::ext::TestSize.Level1)
-{
-    Drawing::Canvas canvas;
-    Drawing::Rect rect(0.0f, 0.0f, 10.0f, 10.0f);
-    DrawableV2::RSEffectDrawableUtils::DrawColorNGFilter(&canvas, &rect, nullptr);
-    EXPECT_TRUE(true);
-}
-
-/**
- * @tc.name: DrawColorNGFilterWithSurface
- * @tc.desc: DrawColorNGFilter with raster surface (surface != nullptr)
- *          (branch: surface == nullptr → false)
- * @tc.type: FUNC
- */
-HWTEST_F(RSPropertyDrawableUtilsTest, DrawColorNGFilterWithSurface, testing::ext::TestSize.Level1)
-{
-    auto container = std::make_shared<Drawing::GEVisualEffectContainer>();
-    auto surface = Drawing::Surface::MakeRasterN32Premul(100, 100);
-    ASSERT_NE(surface, nullptr);
-    MockSurfaceCanvas mockCanvas(surface, 100, 100);
-    Drawing::Rect rect(0.0f, 0.0f, 10.0f, 10.0f);
-    DrawableV2::RSEffectDrawableUtils::DrawColorNGFilter(&mockCanvas, &rect, container);
-    EXPECT_TRUE(true);
-}
-
-/**
- * @tc.name: DrawColorNGFilterEmptyDrawRect
- * @tc.desc: DrawColorNGFilter with empty clip bounds (drawRect.IsEmpty() → true)
- * @tc.type: FUNC
- */
-HWTEST_F(RSPropertyDrawableUtilsTest, DrawColorNGFilterEmptyDrawRect, testing::ext::TestSize.Level1)
-{
-    auto container = std::make_shared<Drawing::GEVisualEffectContainer>();
-    auto surface = Drawing::Surface::MakeRasterN32Premul(100, 100);
-    ASSERT_NE(surface, nullptr);
-    MockSurfaceCanvas mockCanvas(surface, 100, 100);
-    mockCanvas.ClipRect(Drawing::Rect(0.0f, 0.0f, 0.0f, 0.0f), Drawing::ClipOp::INTERSECT);
-    Drawing::Rect rect(0.0f, 0.0f, 10.0f, 10.0f);
-    DrawableV2::RSEffectDrawableUtils::DrawColorNGFilter(&mockCanvas, &rect, container);
-    EXPECT_TRUE(true);
-}
-
-/**
- * @tc.name: DrawColorNGFilterImageNullptr
- * @tc.desc: DrawColorNGFilter with surface that returns nullptr from GetImageSnapshot.
- *          Covers: image==nullptr->true.
- * @tc.type: FUNC
- */
-HWTEST_F(RSPropertyDrawableUtilsTest, DrawColorNGFilterImageNullptr, testing::ext::TestSize.Level1)
-{
-    auto container = std::make_shared<Drawing::GEVisualEffectContainer>();
-    Drawing::Surface emptySurface;
-    MockSurfaceCanvas mockCanvas(std::make_shared<Drawing::Surface>(std::move(emptySurface)), 100, 100);
-    Drawing::Rect rect(0.0f, 0.0f, 10.0f, 10.0f);
-    DrawableV2::RSEffectDrawableUtils::DrawColorNGFilter(&mockCanvas, &rect, container);
-    EXPECT_TRUE(true);
-}
-
-/**
- * @tc.name: DrawColorNGFilterResImageNullptr
- * @tc.desc: DrawColorNGFilter with empty visualEffectContainer so ApplyImageEffect returns nullptr.
- *          Covers: resImage==nullptr->true.
- * @tc.type: FUNC
- */
-HWTEST_F(RSPropertyDrawableUtilsTest, DrawColorNGFilterResImageNullptr, testing::ext::TestSize.Level1)
-{
-    auto container = std::make_shared<Drawing::GEVisualEffectContainer>();
-    auto surface = Drawing::Surface::MakeRasterN32Premul(100, 100);
-    ASSERT_NE(surface, nullptr);
-    MockSurfaceCanvas mockCanvas(surface, 100, 100);
-    Drawing::Rect rect(0.0f, 0.0f, 10.0f, 10.0f);
-    DrawableV2::RSEffectDrawableUtils::DrawColorNGFilter(&mockCanvas, &rect, container);
-    EXPECT_TRUE(true);
+    EXPECT_EQ(result, nullptr);
 }
 } // namespace OHOS::Rosen

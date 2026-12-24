@@ -24,8 +24,6 @@
 #include <vector>
 #include <event_handler.h>
 
-#include "render_thread/rs_render_thread_visitor.h"
-
 #include "common/rs_thread_handler.h"
 #include "common/rs_thread_looper.h"
 #include "pipeline/rs_canvas_render_node.h"
@@ -34,6 +32,7 @@
 #include "render_context/render_context.h"
 #endif
 #include "render_thread/jank_detector/rs_jank_detector.h"
+#include "render_thread/rs_render_thread_visitor.h"
 #include "transaction/rs_transaction_proxy.h"
 #include "vsync_receiver.h"
 
@@ -77,6 +76,10 @@ public:
     const RSContext& GetContext() const
     {
         return *context_;
+    }
+    bool HasContext() const
+    {
+        return context_ != nullptr;
     }
     uint64_t GetUITimestamp() const
     {

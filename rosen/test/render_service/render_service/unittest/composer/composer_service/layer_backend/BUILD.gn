@@ -70,6 +70,7 @@ lb_core_deps = [
 ]
 
 lb_ext_common = [
+  "samgr:samgr_proxy",
   "c_utils:utils",
   "drivers_interface_display:libdisplay_commontype_proxy_1.0",
   "drivers_interface_display:libdisplay_commontype_proxy_2.0",
@@ -82,7 +83,6 @@ lb_ext_common = [
   "init:libbegetutil",
   "ipc:ipc_core",
   "libxml2:libxml2",
-  "samgr:samgr_proxy",
 ]
 
 lb_ext_unittest = lb_ext_common + [

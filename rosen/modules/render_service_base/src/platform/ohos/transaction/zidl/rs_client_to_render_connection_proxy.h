@@ -30,8 +30,9 @@ public:
     explicit RSClientToRenderConnectionProxy(const sptr<IRemoteObject>& impl);
     virtual ~RSClientToRenderConnectionProxy() noexcept = default;
 
-    ErrCode CommitTransaction(std::unique_ptr<RSTransactionData>& transactionData) override;
-    ErrCode ExecuteSynchronousTask(const std::shared_ptr<RSSyncTask>& task) override;
+    void CommitTransaction(std::unique_ptr<RSTransactionData>& transactionData) override;
+    ErrCode ExecuteSynchronousTask(const std::shared_ptr<RSSyncTask>& task,
+        std::shared_ptr<Parcel> replyParcel = nullptr) override;
 
     bool FillParcelWithTransactionData(std::unique_ptr<RSTransactionData>& transactionData,
         std::shared_ptr<MessageParcel>& data);
@@ -85,19 +86,26 @@ public:
         const Drawing::Rect& specifiedAreaRect = Drawing::Rect(0.f, 0.f, 0.f, 0.f),
         RSSurfaceCapturePermissions permissions = RSSurfaceCapturePermissions()) override;
 
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>>
-        TakeSurfaceCaptureSoloNode(NodeId id, const RSSurfaceCaptureConfig& captureConfig,
-            RSSurfaceCapturePermissions permissions = RSSurfaceCapturePermissions()) override;
+    RSSurfaceCaptureSoloResult TakeSurfaceCaptureSoloNode(NodeId id,
+        const RSSurfaceCaptureConfig& captureConfig, NodeId stopNodeId = INVALID_NODEID,
+        RSSurfaceCapturePermissions permissions = RSSurfaceCapturePermissions()) override;
 
     void TakeSelfSurfaceCapture(NodeId id, sptr<RSISurfaceCaptureCallback> callback,
         const RSSurfaceCaptureConfig& captureConfig) override;
 
-    ErrCode SetWindowFreezeImmediately(NodeId id, bool isFreeze, sptr<RSISurfaceCaptureCallback> callback,
+    void SetWindowFreezeImmediately(NodeId id, bool isFreeze, sptr<RSISurfaceCaptureCallback> callback,
         const RSSurfaceCaptureConfig& captureConfig, const RSSurfaceCaptureBlurParam& blurParam) override;
 
     ErrCode TakeSurfaceCaptureWithAllWindows(NodeId id, sptr<RSISurfaceCaptureCallback> callback,
         const RSSurfaceCaptureConfig& captureConfig, bool checkDrmAndSurfaceLock,
         RSSurfaceCapturePermissions permissions = RSSurfaceCapturePermissions()) override;
+
+    ErrCode SetRenderDelayedCleanupEnabled(bool isDelayedCleanup) override;
+
+    ErrCode TriggerImmediateCleanup() override
+    {
+        return ERR_OK;
+    }
 
     ErrCode FreezeScreen(NodeId id, bool isFreeze, bool needSync = false) override;
 
@@ -114,15 +122,15 @@ public:
 
     ErrCode DropFrameByPid(const std::vector<int32_t>& pidList, int32_t dropFrameLevel = 0) override;
 
-    ErrCode RegisterSurfaceBufferCallback(pid_t pid, uint64_t uid,
+    void RegisterSurfaceBufferCallback(pid_t pid, uint64_t uid,
         sptr<RSISurfaceBufferCallback> callback) override;
 
-    ErrCode UnregisterSurfaceBufferCallback(pid_t pid, uint64_t uid) override;
+    void UnregisterSurfaceBufferCallback(pid_t pid, uint64_t uid) override;
 
     void RegisterTransactionDataCallback(uint64_t token,
         uint64_t timeStamp, sptr<RSITransactionDataCallback> callback) override;
 
-    ErrCode SetWindowContainer(NodeId nodeId, bool value) override;
+    void SetWindowContainer(NodeId nodeId, bool value) override;
 
     void ClearUifirstCache(NodeId id) override;
 

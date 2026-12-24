@@ -16,6 +16,8 @@
 #ifndef RENDER_SERVICE_CLIENT_CORE_ANIMATION_RS_ANIMATION_TRACE_UTILS_H
 #define RENDER_SERVICE_CLIENT_CORE_ANIMATION_RS_ANIMATION_TRACE_UTILS_H
 
+#include <atomic>
+
 #include "animation/rs_animation_common.h"
 #include "animation/rs_interpolator.h"
 #include "animation/rs_render_property_animation.h"
@@ -93,7 +95,7 @@ private:
     std::string GetNodeTypeString(RSUINodeType type) const;
 
     static bool isDebugEnabled_;
-    static bool isTestModeEnabled_;
+    static std::atomic<bool> isTestModeEnabled_;
 };
 } // namespace Rosen
 } // namespace OHOS

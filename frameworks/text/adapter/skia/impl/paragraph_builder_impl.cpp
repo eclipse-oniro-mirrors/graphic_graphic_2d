@@ -70,6 +70,10 @@ void ParagraphBuilderImpl::AddText(const std::u16string& text)
 
 void ParagraphBuilderImpl::AddPlaceholder(PlaceholderRun& run)
 {
+    if (builder_ == nullptr) {
+        TEXT_LOGE("builder_ is null");
+        return;
+    }
     skt::PlaceholderStyle placeholderStyle;
     placeholderStyle.fHeight = run.height;
     placeholderStyle.fWidth = run.width;
@@ -82,6 +86,10 @@ void ParagraphBuilderImpl::AddPlaceholder(PlaceholderRun& run)
 
 std::unique_ptr<Paragraph> ParagraphBuilderImpl::Build()
 {
+    if (builder_ == nullptr) {
+        TEXT_LOGE("builder_ is null");
+        return nullptr;
+    }
     auto ret = std::make_unique<ParagraphImpl>(builder_->Build(), std::move(paints_));
     builder_->Reset();
     return ret;
@@ -189,9 +197,7 @@ void ParagraphBuilderImpl::ParagraphStyleToSkParagraphStyle(const ParagraphStyle
     skStyle.setMaxLines(txt.maxLines);
     skStyle.setEllipsis(txt.ellipsis);
     skStyle.setTextHeightBehavior(static_cast<skt::TextHeightBehavior>(txt.textHeightBehavior));
-    if (!txt.hintingIsOn) {
-        skStyle.turnHintingOff();
-    }
+    skStyle.setHinting(txt.hintingIsOn);
     skStyle.setReplaceTabCharacters(true);
     skStyle.setTextSplitRatio(txt.textSplitRatio);
     skStyle.setTextHeightBehavior(static_cast<skt::TextHeightBehavior>(txt.textHeightBehavior));
@@ -274,7 +280,16 @@ void SetLineProperties(skt::TextStyle& skStyle, const TextStyle& txt)
 {
     skStyle.setMaxLineHeight(txt.maxLineHeight);
     skStyle.setMinLineHeight(txt.minLineHeight);
-    skStyle.setLineHeightStyle(static_cast<skt::LineHeightStyle>(txt.lineHeightStyle));
+    // lineHeightStyle reaches this layer from the bindings as a raw integer; only the two enumerators
+    // of skt::LineHeightStyle are meaningful.
+    skt::LineHeightStyle lineHeightStyle = skt::LineHeightStyle::kFontSize;
+    if (txt.lineHeightStyle == static_cast<LineHeightStyle>(skt::LineHeightStyle::kFontSize) ||
+        txt.lineHeightStyle == static_cast<LineHeightStyle>(skt::LineHeightStyle::kFontHeight)) {
+        lineHeightStyle = static_cast<skt::LineHeightStyle>(txt.lineHeightStyle);
+    } else {
+        TEXT_LOGE("Invalid line height style %{public}d", static_cast<int>(txt.lineHeightStyle));
+    }
+    skStyle.setLineHeightStyle(lineHeightStyle);
 }
 
 void SetOtherProperties(skt::TextStyle& skStyle, const TextStyle& txt)

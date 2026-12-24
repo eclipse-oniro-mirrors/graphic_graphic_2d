@@ -36,6 +36,7 @@
 #include "pipeline/rs_surface_render_node.h"
 #include "pipeline/rs_root_render_node.h"
 #include "property/rs_spatial_effect_manager.h"
+#include "memory/rs_node_memory_info.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -602,6 +603,107 @@ HWTEST_F(RSSurfaceRenderNodeTest, ResetSurfaceOpaqueRegion11, TestSize.Level1)
         screenRect, absRect, ScreenRotation::ROTATION_0, false, cornerRadius);
     EXPECT_TRUE(surfaceRenderNode->opaqueRegion_.IsEmpty());
     EXPECT_TRUE(surfaceRenderNode->transparentRegion_.IsEmpty());
+}
+
+/**
+ * @tc.name: ResetSurfaceOpaqueRegionWithAlphaTransparentAndBehindWindow
+ * @tc.desc: test ResetSurfaceOpaqueRegion when alpha is transparent and NeedDrawBehindWindow() returns true
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, ResetSurfaceOpaqueRegionWithAlphaTransparentAndBehindWindow, TestSize.Level1)
+{
+    auto surfaceRenderNode = std::make_shared<MockRSSurfaceRenderNode>(id);
+    ASSERT_NE(surfaceRenderNode, nullptr);
+    RectI screenRect { 0, 0, 2560, 1600 };
+    RectI absRect { 0, 100, 400, 500 };
+    surfaceRenderNode->SetAbilityBGAlpha(0);
+    surfaceRenderNode->SetGlobalAlpha(1.0f);
+    surfaceRenderNode->oldDirty_ = absRect;
+    surfaceRenderNode->oldDirtyInSurface_ = absRect;
+    Vector4<int> dstCornerRadius(0, 0, 0, 0);
+    EXPECT_CALL(*surfaceRenderNode, NeedDrawBehindWindow()).WillRepeatedly(testing::Return(true));
+    EXPECT_CALL(*surfaceRenderNode, GetFilterRect()).WillRepeatedly(testing::Return(defaultSmallRect));
+    surfaceRenderNode->ResetSurfaceOpaqueRegion(
+        screenRect, absRect, ScreenRotation::ROTATION_0, false, dstCornerRadius);
+    EXPECT_TRUE(surfaceRenderNode->opaqueRegion_.IsEmpty());
+}
+
+/**
+ * @tc.name: ResetSurfaceOpaqueRegionWithOpaqueAlphaAndBehindWindow
+ * @tc.desc: test ResetSurfaceOpaqueRegion keeps opaque region when alpha is opaque with behind window
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, ResetSurfaceOpaqueRegionWithOpaqueAlphaAndBehindWindow, TestSize.Level1)
+{
+    auto surfaceRenderNode = std::make_shared<MockRSSurfaceRenderNode>(id);
+    ASSERT_NE(surfaceRenderNode, nullptr);
+    RectI screenRect { 0, 0, 2560, 1600 };
+    RectI absRect { 0, 100, 400, 500 };
+    surfaceRenderNode->SetAbilityBGAlpha(255);
+    surfaceRenderNode->SetGlobalAlpha(1.0f);
+    surfaceRenderNode->oldDirty_ = absRect;
+    surfaceRenderNode->oldDirtyInSurface_ = absRect;
+    Vector4<int> dstCornerRadius(0, 0, 0, 0);
+    EXPECT_CALL(*surfaceRenderNode, NeedDrawBehindWindow()).WillRepeatedly(testing::Return(true));
+    EXPECT_CALL(*surfaceRenderNode, GetFilterRect()).WillRepeatedly(testing::Return(defaultSmallRect));
+    surfaceRenderNode->ResetSurfaceOpaqueRegion(
+        screenRect, absRect, ScreenRotation::ROTATION_0, false, dstCornerRadius);
+    EXPECT_FALSE(surfaceRenderNode->opaqueRegion_.IsEmpty());
+}
+
+/**
+ * @tc.name: CheckOpaqueRegionBaseInfoWithAlphaChangedWhenBehindWindow
+ * @tc.desc: test opaque region cache is invalidated when alpha transparency changes with behind window
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, CheckOpaqueRegionBaseInfoWithAlphaChangedWhenBehindWindow, TestSize.Level1)
+{
+    auto surfaceRenderNode = std::make_shared<MockRSSurfaceRenderNode>(id);
+    ASSERT_NE(surfaceRenderNode, nullptr);
+    RectI screenRect { 0, 0, 2560, 1600 };
+    RectI absRect { 0, 100, 400, 500 };
+    constexpr ScreenRotation screenRotation = ScreenRotation::ROTATION_0;
+    constexpr bool isContainerWindowTransparent = false;
+    Vector4<int> cornerRadius { 0, 0, 0, 0 };
+    surfaceRenderNode->SetAbilityBGAlpha(0);
+    surfaceRenderNode->SetGlobalAlpha(1.0f);
+    EXPECT_CALL(*surfaceRenderNode, NeedDrawBehindWindow()).WillRepeatedly(testing::Return(true));
+    EXPECT_CALL(*surfaceRenderNode, GetFilterRect()).WillRepeatedly(testing::Return(defaultSmallRect));
+
+    // Use the production writer instead of filling the cache by hand, so a mismatch between the key stored by
+    // SetOpaqueRegionBaseInfo and the key checked by CheckOpaqueRegionBaseInfo makes this test fail.
+    surfaceRenderNode->SetOpaqueRegionBaseInfo(
+        screenRect, absRect, screenRotation, isContainerWindowTransparent, cornerRadius);
+    EXPECT_TRUE(surfaceRenderNode->CheckOpaqueRegionBaseInfo(
+        screenRect, absRect, screenRotation, isContainerWindowTransparent, cornerRadius));
+
+    surfaceRenderNode->SetAbilityBGAlpha(255);
+    EXPECT_FALSE(surfaceRenderNode->CheckOpaqueRegionBaseInfo(
+        screenRect, absRect, screenRotation, isContainerWindowTransparent, cornerRadius));
+}
+
+/**
+ * @tc.name: CheckParticipateInOcclusionWithAlphaTransparentAndBehindWindow
+ * @tc.desc: test alpha transparent surface does not participate in occlusion even if it draws behind window
+ * @tc.type: FUNC
+ * @tc.require: issue27192
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, CheckParticipateInOcclusionWithAlphaTransparentAndBehindWindow, TestSize.Level1)
+{
+    auto surfaceRenderNode = std::make_shared<MockRSSurfaceRenderNode>(id);
+    ASSERT_NE(surfaceRenderNode, nullptr);
+    surfaceRenderNode->SetGlobalAlpha(1.0f);
+    EXPECT_CALL(*surfaceRenderNode, NeedDrawBehindWindow()).WillRepeatedly(testing::Return(true));
+
+    surfaceRenderNode->SetAbilityBGAlpha(0);
+    EXPECT_FALSE(surfaceRenderNode->CheckParticipateInOcclusion(true));
+
+    // When the alpha is opaque, drawing behind window must not prevent the surface from participating either.
+    surfaceRenderNode->SetAbilityBGAlpha(255);
+    EXPECT_TRUE(surfaceRenderNode->CheckParticipateInOcclusion(true));
 }
 
 /**
@@ -1955,7 +2057,7 @@ HWTEST_F(RSSurfaceRenderNodeTest, CheckValidFilterCacheFullyCoverTargetTest, Tes
     EXPECT_FALSE(node->isFilterCacheStatusChanged_);
     auto drawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
     if (RSFilterCacheManager::IsFilterCacheEnabled()) {
-        drawable->stagingCacheManager_->GetRSCacheUpdateManager()->isFilterCacheValid_ = true;
+        drawable->cachePlanner_->stagingParams_.isFilterCacheValid = true;
     }
     filterNode.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::BACKGROUND_FILTER)] = drawable;
     node->isFilterCacheFullyCovered_ = false;
@@ -2702,6 +2804,73 @@ HWTEST_F(RSSurfaceRenderNodeTest, UpdateHwcNodeLayerInfo004, TestSize.Level1)
 }
 
 /**
+ * @tc.name: UpdateHwcNodeLayerInfo005
+ * @tc.desc: test hardware enabled gating for no-buffer SolidLayer node
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, UpdateHwcNodeLayerInfo005, TestSize.Level1)
+{
+    GraphicTransformType transform = GraphicTransformType::GRAPHIC_ROTATE_BUTT;
+    RSLayerInfo layerInfo;
+
+    // Regular node without SolidLayer: hardware enabled follows forced-disabled state
+    std::shared_ptr<RSSurfaceRenderNode> regularNode = std::make_shared<RSSurfaceRenderNode>(0);
+    regularNode->stagingRenderParams_ = std::make_unique<RSSurfaceRenderParams>(1);
+    regularNode->isHardwareForcedDisabled_ = false;
+    auto regularParams = static_cast<RSSurfaceRenderParams*>(regularNode->stagingRenderParams_.get());
+    regularParams->SetLayerInfo(layerInfo);
+    regularNode->UpdateHwcNodeLayerInfo(transform);
+    ASSERT_TRUE(regularParams->GetHardwareEnabled());
+
+    // No-buffer SolidLayer not granted by visitor: hardware disabled
+    std::shared_ptr<RSSurfaceRenderNode> solidNode = std::make_shared<RSSurfaceRenderNode>(2);
+    solidNode->stagingRenderParams_ = std::make_unique<RSSurfaceRenderParams>(3);
+    solidNode->isHardwareForcedDisabled_ = false;
+    solidNode->SetSolidLayerEnabled(true);
+    auto solidParams = static_cast<RSSurfaceRenderParams*>(solidNode->stagingRenderParams_.get());
+    solidParams->SetLayerInfo(layerInfo);
+    solidNode->UpdateHwcNodeLayerInfo(transform);
+    ASSERT_FALSE(solidParams->GetHardwareEnabled());
+
+    // No-buffer SolidLayer granted by visitor: hardware enabled
+    solidParams->SetIsHwcEnabledBySolidLayer(true);
+    solidNode->UpdateHwcNodeLayerInfo(transform);
+    ASSERT_TRUE(solidParams->GetHardwareEnabled());
+
+    // Forced disabled overrides granted solid layer: hardware disabled
+    solidNode->isHardwareForcedDisabled_ = true;
+    solidNode->UpdateHwcNodeLayerInfo(transform);
+    ASSERT_FALSE(solidParams->GetHardwareEnabled());
+}
+
+/**
+ * @tc.name: UpdateHwcNodeLayerInfoKeepsGlobalMatrix
+ * @tc.desc: the layer matrix stays in global coordinates for global position hwc nodes
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, UpdateHwcNodeLayerInfoKeepsGlobalMatrix, TestSize.Level1)
+{
+    constexpr float totalTranslateX = 460.f;
+    constexpr float totalTranslateY = 2.f;
+    std::shared_ptr<RSSurfaceRenderNode> node = std::make_shared<RSSurfaceRenderNode>(0);
+    node->stagingRenderParams_ = std::make_unique<RSSurfaceRenderParams>(1);
+    Drawing::Matrix totalMatrix;
+    totalMatrix.SetMatrix(0, 1, totalTranslateX, -1, 0, totalTranslateY, 0, 0, 1);
+    node->SetTotalMatrix(totalMatrix);
+    node->SetHwcGlobalPositionEnabled(true);
+    node->UpdateHwcNodeLayerInfo(GraphicTransformType::GRAPHIC_ROTATE_NONE, false);
+    auto layer = node->stagingRenderParams_->GetLayerInfo();
+    // The render thread localizes the matrix per display, so prepare must not bake any screen offset.
+    EXPECT_TRUE(layer.matrix == totalMatrix);
+    node->SetHwcGlobalPositionEnabled(false);
+    node->UpdateHwcNodeLayerInfo(GraphicTransformType::GRAPHIC_ROTATE_NONE, false);
+    layer = node->stagingRenderParams_->GetLayerInfo();
+    EXPECT_TRUE(layer.matrix == totalMatrix);
+}
+
+/**
  * @tc.name: BufferClearCallbackProxy
  * @tc.desc: test results of BufferClearCallbackProxy
  * @tc.type: FUNC
@@ -3083,7 +3252,7 @@ HWTEST_F(RSSurfaceRenderNodeTest, SetRelatedSourceNodeTest, TestSize.Level1)
 /**
  * @tc.name: SetUifirstStartingWindowIdTest
  * @tc.desc: Test set uifirst starting window id
- * @tc.type:FUNC
+ * @tc.type: FUNC
  * @tc.require: issue21674
  */
 HWTEST_F(RSSurfaceRenderNodeTest, SetUifirstStartingWindowIdTest, TestSize.Level1)
@@ -3098,6 +3267,62 @@ HWTEST_F(RSSurfaceRenderNodeTest, SetUifirstStartingWindowIdTest, TestSize.Level
     node->stagingRenderParams_ = std::make_unique<RSSurfaceRenderParams>(id);
     node->SetUifirstStartingWindowId(startingWindowId);
     EXPECT_EQ(node->GetUifirstStartingWindowId(), startingWindowId);
+}
+
+/**
+ * @tc.name: SetUifirstContentReadyTest
+ * @tc.desc: Test SetUifirstContentReady with null/valid staging params and needSync state
+ * @tc.type: FUNC
+ * @tc.require: issue27213
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, SetUifirstContentReadyTest, TestSize.Level1)
+{
+    NodeId id = 1;
+    auto ctx = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(id, ctx);
+    node->context_ = ctx;
+
+    // staging params is null -> no-op without crash
+    node->stagingRenderParams_ = nullptr;
+    node->SetUifirstContentReady(true);
+    EXPECT_EQ(node->stagingRenderParams_, nullptr);
+
+    // staging params valid and NeedSync true -> add to pending sync list
+    node->stagingRenderParams_ = std::make_unique<RSSurfaceRenderParams>(id);
+    auto* surfaceParams = static_cast<RSSurfaceRenderParams*>(node->stagingRenderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+    node->addedToPendingSyncList_ = false;
+    node->SetUifirstContentReady(true);
+    EXPECT_TRUE(surfaceParams->GetUifirstContentReady());
+
+    // same value -> params early return, NeedSync stays false, not added again
+    surfaceParams->SetNeedSync(false);
+    node->addedToPendingSyncList_ = false;
+    node->SetUifirstContentReady(true);
+    EXPECT_TRUE(surfaceParams->GetUifirstContentReady());
+}
+
+/**
+ * @tc.name: IsFirstFrameReadyToDrawDirect001
+ * @tc.desc: Test public IsFirstFrameReadyToDraw interface directly
+ * @tc.type: FUNC
+ * @tc.require: issue27213
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, IsFirstFrameReadyToDrawDirect001, TestSize.Level2)
+{
+    NodeId id = 1;
+    RSSurfaceRenderNodeConfig config = { .id = id, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE,
+        .surfaceWindowType = SurfaceWindowType::SYSTEM_SCB_WINDOW };
+    auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(config);
+    ASSERT_NE(surfaceNode, nullptr);
+    // no ready child
+    EXPECT_FALSE(surfaceNode->IsFirstFrameReadyToDraw());
+
+    auto canvasNode = std::make_shared<RSCanvasRenderNode>(id + 1);
+    canvasNode->GetMutableRenderProperties().SetFrame({ 10, 10, 10, 10 });
+    surfaceNode->AddChild(canvasNode);
+    surfaceNode->GenerateFullChildrenList();
+    EXPECT_TRUE(surfaceNode->IsFirstFrameReadyToDraw());
 }
 
 /**
@@ -3838,6 +4063,162 @@ HWTEST_F(RSSurfaceRenderNodeTest, ApsFilterRateTest001, TestSize.Level1)
     EXPECT_EQ(node.GetApsFilterRate(), 30);
     node.SetApsFilterRate(INVALID_FILTER_RATE);
     EXPECT_EQ(node.GetApsFilterRate(), INVALID_FILTER_RATE);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_UsesSubclassStructSize
+ * @tc.desc: RSSurfaceRenderNode::CollectMemoryInfo reports sizeof(RSSurfaceRenderNode) as structSize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, CollectMemoryInfo_UsesSubclassStructSize, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config = { .id = id };
+    RSSurfaceRenderNode node(config);
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    EXPECT_EQ(info.structSize, sizeof(RSSurfaceRenderNode));
+    EXPECT_EQ(info.nodeId, id);
+    EXPECT_EQ(info.nodeAddr, reinterpret_cast<uintptr_t>(&node));
+    EXPECT_GT(info.GetSelfTotal(), 0u);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_DirtyManagersAndSurfaceHandlerCounted
+ * @tc.desc: dirtyManager_, cacheSurfaceDirtyManager_ and surfaceHandler_ are counted with details.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, CollectMemoryInfo_DirtyManagersAndSurfaceHandlerCounted, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config = { .id = id };
+    RSSurfaceRenderNode node(config);
+    node.dirtyManager_ = std::make_shared<RSDirtyRegionManager>();
+    node.cacheSurfaceDirtyManager_ = std::make_shared<RSDirtyRegionManager>();
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    EXPECT_GE(info.miscPtrSize, sizeof(RSDirtyRegionManager) * 2);
+    uint32_t found = 0;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "dirtyManager_" ||
+            detail.memberName == "cacheSurfaceDirtyManager_" ||
+            detail.memberName == "surfaceHandler_") {
+            found++;
+            EXPECT_NE(detail.address, 0u);
+        }
+    }
+    EXPECT_EQ(found, 3u);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_ContainerMembersCounted
+ * @tc.desc: Populating vector/set members increases miscPtrSize versus a bare node.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, CollectMemoryInfo_ContainerMembersCounted, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config = { .id = id };
+    RSSurfaceRenderNode bare(config);
+    RSNodeMemoryInfo bareInfo;
+    bare.CollectMemoryInfo(bareInfo);
+ 
+    RSSurfaceRenderNodeConfig richConfig = { .id = id + 1 };
+    RSSurfaceRenderNode rich(richConfig);
+    rich.privacyContentLayerIds_ = { 1, 2, 3 };
+    rich.abilityNodeIds_ = { 4, 5 };
+    rich.childSurfaceNodeIds_ = { 6, 7 };
+    RSNodeMemoryInfo richInfo;
+    rich.CollectMemoryInfo(richInfo);
+ 
+    EXPECT_GT(richInfo.miscPtrSize, bareInfo.miscPtrSize);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_TunnelRuntimeStateCounted
+ * @tc.desc: A non-null tunnelRuntimeState_ contributes a lower-bound shared_ptr size.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, CollectMemoryInfo_TunnelRuntimeStateCounted, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config = { .id = id };
+    RSSurfaceRenderNode node(config);
+    // GetTunnelRuntimeState lazily allocates tunnelRuntimeState_ (type is incomplete here).
+    ASSERT_NE(node.GetTunnelRuntimeState(), nullptr);
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    bool found = false;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "tunnelRuntimeState_") {
+            found = true;
+            EXPECT_EQ(detail.size, sizeof(std::shared_ptr<RSTunnelRuntimeState>));
+        }
+    }
+    EXPECT_TRUE(found);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_PipelineClientAndDelegateParamsCounted
+ * @tc.desc: rsRenderPipelineClient_ and delegateCompositeParams_ are counted after lazy creation.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, CollectMemoryInfo_PipelineClientAndDelegateParamsCounted, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config = { .id = id };
+    RSSurfaceRenderNode node(config);
+    node.ConnectToNodeInRenderService();
+    node.SetDelegateMode(true);
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    uint32_t found = 0;
+    for (const auto& detail : info.pointerDetails) {
+        bool isTarget = detail.memberName == "rsRenderPipelineClient_" ||
+            detail.memberName == "delegateCompositeParams_";
+        if (isTarget) {
+            found++;
+            EXPECT_TRUE(detail.isShared);
+            EXPECT_NE(detail.address, 0u);
+            EXPECT_GT(detail.size, 0u);
+        }
+    }
+    EXPECT_EQ(found, 2u);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_LazyPtrMembersCounted
+ * @tc.desc: Lazily-created singleFrameComposer_ and occlusionParams_ are counted with details.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSSurfaceRenderNodeTest, CollectMemoryInfo_LazyPtrMembersCounted, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config = { .id = id };
+    RSSurfaceRenderNode node(config);
+    ASSERT_NE(node.GetSingleFrameComposer(), nullptr);
+    ASSERT_NE(node.GetOcclusionParams(), nullptr);
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    uint32_t found = 0;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "singleFrameComposer_" || detail.memberName == "occlusionParams_") {
+            found++;
+            EXPECT_TRUE(detail.isShared);
+            EXPECT_NE(detail.address, 0u);
+        }
+    }
+    EXPECT_EQ(found, 2u);
 }
 } // namespace Rosen
 } // namespace OHOS

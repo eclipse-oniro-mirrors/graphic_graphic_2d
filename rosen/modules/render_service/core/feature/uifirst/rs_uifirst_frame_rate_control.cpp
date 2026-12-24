@@ -50,6 +50,11 @@ void RSUifirstFrameRateControl::SetAnimationStartInfo(const DataBaseRs& eventInf
             SetStartAnimation(false);
             SetStopAnimation(false);
             SetMultiTaskAnimation(false);
+            SetExpandScreenRotationAnimation(false);
+            break;
+        case SceneId::EXPAND_SCREEN_ROTATION_ANI:
+            forceRefreshOnce_ = true;
+            SetExpandScreenRotationAnimation(true);
             break;
         default:
             break;
@@ -82,6 +87,9 @@ void RSUifirstFrameRateControl::SetAnimationEndInfo(const DataBaseRs& eventInfo)
         case SceneId::CLEAR_ALL_RECENT_ANI:
             SetMultiTaskAnimation(false);
             break;
+        case SceneId::EXPAND_SCREEN_ROTATION_ANI:
+            SetExpandScreenRotationAnimation(false);
+            break;
         default:
             break;
     }
@@ -104,7 +112,8 @@ bool RSUifirstFrameRateControl::GetUifirstFrameDropInternal(int frameInterval)
 
 bool RSUifirstFrameRateControl::SubThreadFrameDropDecision(const RSSurfaceRenderNode& node)
 {
-    bool inAnimation = JudgeStartAnimation() || JudgeStopAnimation() || JudgeMultiTaskAnimation();
+    bool inAnimation = JudgeStartAnimation() || JudgeStopAnimation() || JudgeMultiTaskAnimation() ||
+        JudgeExpandScreenRotationAnimation();
     bool hasMultipleSubSurfaces = JudgeMultiSubSurface(node);
     bool canDropFrame = GetUifirstFrameDropInternal(RSSystemProperties::GetSubThreadDropFrameInterval());
     
@@ -140,6 +149,8 @@ uint32_t RSUifirstFrameRateControl::GetSceneIdBit(SceneId sceneId)
             return SCENE_AOD_TO_LAUNCHER;
         case SceneId::LOCKSCREEN_TO_LAUNCHER:
             return SCENE_LOCKSCREEN_TO_LAUNCHER;
+        case SceneId::EXPAND_SCREEN_ROTATION_ANI:
+            return SCENE_EXPAND_SCREEN_ROTATION_ANI;
         case SceneId::LAUNCHER_APP_LAUNCH_FROM_RECENT:
             return 0;
         default:

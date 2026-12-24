@@ -45,6 +45,7 @@
 namespace OHOS {
 namespace Rosen {
 class RSRenderNode;
+struct RSPropertiesMemoryInfo;
 class RSObjAbsGeometry;
 class RSNGRenderFilterBase;
 class RSNGRenderBlenderBase;
@@ -405,6 +406,7 @@ public:
     {
         return clipShape_ != nullptr;
     }
+    std::shared_ptr<RRect> GetClipShapeRRect() const;
     void SetClipBounds(const std::shared_ptr<RSPath>& path);
     const std::shared_ptr<RSPath>& GetClipBounds() const
     {
@@ -428,6 +430,8 @@ public:
         return visible_;
     }
     std::string Dump() const;
+    size_t GetMemorySize() const;
+    void CollectMemoryInfo(RSPropertiesMemoryInfo& info) const;
 
     void SetMask(const std::shared_ptr<RSMask>& mask);
     std::shared_ptr<RSMask> GetMask() const;
@@ -522,8 +526,6 @@ public:
     // compositing filter
     void SetCompositingNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
     std::shared_ptr<RSNGRenderFilterBase> GetCompositingNGFilter() const;
-    void SetColorNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
-    const std::shared_ptr<RSNGRenderFilterBase>& GetColorNGFilter() const;
 
     const std::shared_ptr<RSFilter>& GetCompositingFilter() const
     {
@@ -551,6 +553,15 @@ public:
     void SetLinearGradientBlurPara(const std::shared_ptr<RSLinearGradientBlurPara>& para);
     const std::shared_ptr<RSLinearGradientBlurPara>& GetLinearGradientBlurPara() const;
     void IfLinearGradientBlurInvalid();
+
+    // coverage filter
+    void SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
+    std::shared_ptr<RSNGRenderFilterBase> GetCoverageNGFilter() const;
+    const std::shared_ptr<RSFilter>& GetCoverageFilter() const
+    {
+        return GetEffectProperties().GetCoverageFilter();
+    }
+    RectI GetPixelStretchDirtyRect() const;
 
     // foreground filter
     void SetForegroundNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& renderFilter);
@@ -666,28 +677,19 @@ public:
     void SetHueRotate(const std::optional<float>& hueRotate);
     const std::optional<float>& GetHueRotate() const;
 
+    void SetAiInvert(const std::optional<Vector4f>& aiInvert);
+    const std::optional<Vector4f>& GetAiInvert() const;
+
     void SetColorBlend(const std::optional<Color>& colorBlend);
     const std::optional<Color>& GetColorBlend() const;
 
-    void SetColorMatrix(
-        const std::optional<Drawing::ColorMatrix>& colorMatrix);
-    const std::optional<Drawing::ColorMatrix>& GetColorMatrix() const;
+    void SetLightUpEffect(float lightUpEffectDegree);
+    float GetLightUpEffect() const;
+    bool IsLightUpEffectValid() const;
 
-    // Pixel Stretch
-    void SetPixelStretch(const std::optional<Vector4f>& stretchSize);
-    void SetPixelStretchPercent(const std::optional<Vector4f>& stretchPercent);
-    void SetPixelStretchTileMode(int tileMode);
-    int GetPixelStretchTileMode() const;
-    inline const Vector4f GetPixelStretch() const
-    {
-        return GetEffectProperties().GetPixelStretch();
-    }
-    inline const Vector4f GetPixelStretchPercent() const
-    {
-        return GetEffectProperties().GetPixelStretchPercent();
-    }
-
-    RectI GetPixelStretchDirtyRect() const;
+    void SetDynamicDimDegree(const std::optional<float>& DimDegree);
+    const std::optional<float>& GetDynamicDimDegree() const;
+    bool IsDynamicDimValid() const;
 
     bool IsGreyCoefNeedUpdate() const
     {
@@ -928,7 +930,15 @@ private:
     void AccumulateDirtyStatus();
     void RecordCurDirtyStatus();
 
+    // Node memory snapshot helpers — fill one category of RSPropertiesMemoryInfo.
+    void CollectGeometryMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectAppearanceMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectFilterMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectOtherMemory(RSPropertiesMemoryInfo& info) const;
+    void CollectParticleMemory(RSPropertiesMemoryInfo& info) const;
+
     // generate filter
+    void GenerateCoverageFilter();
     void GenerateBackgroundFilter();
     void GenerateCompositingFilter();
 
@@ -975,7 +985,6 @@ private:
     bool isDoubleSided_ = true;
     // partial update
     bool colorFilterNeedUpdate_ = false;
-    bool pixelStretchNeedUpdate_ = false;
     bool bgShaderNeedUpdate_ = false;
     bool filterNeedUpdate_ = false;
     bool visible_ = true;
@@ -1028,7 +1037,6 @@ private:
     // OnApplyModifiers hooks
     void CheckEmptyBounds();
     void GenerateColorFilter();
-    void CalculatePixelStretch();
     void CalculateFrameOffset();
 
     void UpdateFilter();

@@ -54,19 +54,19 @@ public:
 
     /**
     * @brief Append a single effect to the end of the current effect chain, enabling all
-    * effects in the chain to take effect simultaneously.
+    *        effects in the chain to take effect simultaneously.
     *
     * If an effect has been attached, create a new effect via CopyAsSingleEffect(),
     * and then call Append() on the newly created effect.
     * eg. auto newEffect = oriEffect->CopyAsSingleEffect();
-    * newEffect->Append();
+    *     newEffect->Append();
     *
     * @param effect The effect to append. Must not already have its own subsequent chain.
     * @note Should only be called on not-attached effect.
     * @see RSNGEffectTemplate::CopyAsSingleEffect for creating a new effect.
     * @return true if the append succeeded, or if the input effect is nullptr (treated as success);
-    * false if the append failed (the effect already has a chain, the chain length
-    * exceeds the limit, or the effect is identical to the current tail).
+    *         false if the append failed (the effect already has a chain, the chain length
+    *         exceeds the limit, or the effect is identical to the current tail).
     */
     bool Append(const std::shared_ptr<Derived>& effect)
     {
@@ -167,7 +167,9 @@ public:
     {
         auto res = std::make_shared<RSNGEffectTemplate>();
         std::apply([&res](const auto&... args) {
-                (res->template Setter<std::decay_t<decltype(args)>>(args.value_->Get()), ...);
+                ((res->template Setter<std::decay_t<decltype(args)>>(args.value_->Get()),
+                    RSNGEffectUtils::CopyThresholdType(
+                        args.value_, res->template Getter<std::decay_t<decltype(args)>>())), ...);
             },
             properties_);
         res->OnCopyCachePolicyFrom(*this);

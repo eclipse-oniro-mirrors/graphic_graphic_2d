@@ -32,42 +32,38 @@ public:
     explicit RSRenderPipelineAgent(std::shared_ptr<RSRenderPipeline> rsRenderPipeline);
     ~RSRenderPipelineAgent() = default;
 
-    ErrCode CommitTransaction(pid_t callingPid, bool isTokenTypeValid, bool isNonSystemAppCalling,
+    void CommitTransaction(pid_t callingPid, bool isTokenTypeValid, bool isNonSystemAppCalling,
         std::unique_ptr<RSTransactionData>& transactionData);
-    ErrCode ExecuteSynchronousTask(const std::shared_ptr<RSSyncTask>& task);
-
+    ErrCode ExecuteSynchronousTask(
+        const std::shared_ptr<RSSyncTask>& task, std::shared_ptr<Parcel> replyParcel);
     ErrCode CreateDisplayNode(const RSDisplayNodeConfig& displayNodeConfig, NodeId nodeId,
         bool& success, bool isSceneBoard = false);
     ErrCode CreateNode(const RSSurfaceRenderNodeConfig& config, bool& success);
-
     void RegisterApplicationAgent(uint32_t pid, sptr<IApplicationAgent> app);
-
     ErrCode RegisterBufferClearListener(NodeId id, sptr<RSIBufferClearCallback> callback);
     ErrCode RegisterBufferAvailableListener(
         NodeId id, sptr<RSIBufferAvailableCallback> callback, bool isFromRenderThread);
 
     ErrCode SetGlobalDarkColorMode(bool isDark);
-
     ErrCode SetSystemAnimatedScenes(SystemAnimatedScenes systemAnimatedScenes, bool isRegularAnimation, bool& success);
     ErrCode SetHardwareEnabled(
         NodeId id, bool isEnabled, SelfDrawingNodeType selfDrawingType, bool dynamicHardwareEnable);
 
     ErrCode SetHidePrivacyContent(NodeId id, bool needHidePrivacyContent, uint32_t& resCode);
-
-    ErrCode SetFocusAppInfo(const FocusAppInfo& info, int32_t& repCode);
-
+    int32_t SetFocusAppInfo(const FocusAppInfo& info, int32_t& repCode);
     void TakeSurfaceCapture(NodeId id, sptr<RSISurfaceCaptureCallback> callback,
         const RSSurfaceCaptureConfig& captureConfig, const RSSurfaceCaptureBlurParam& blurParam,
         const Drawing::Rect& specifiedAreaRect, RSSurfaceCapturePermissions permissions);
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> TakeSurfaceCaptureSoloNode(
-        NodeId id, const RSSurfaceCaptureConfig& captureConfig, RSSurfaceCapturePermissions permissions);
+    RSSurfaceCaptureSoloResult TakeSurfaceCaptureSoloNode(NodeId id,
+        const RSSurfaceCaptureConfig& captureConfig, NodeId stopNodeId,
+        RSSurfaceCapturePermissions permissions);
     void TakeSelfSurfaceCapture(NodeId id, sptr<RSISurfaceCaptureCallback> callback,
         const RSSurfaceCaptureConfig& captureConfig, bool isSystemCalling);
     ErrCode TakeSurfaceCaptureWithAllWindows(NodeId id, sptr<RSISurfaceCaptureCallback> callback,
         const RSSurfaceCaptureConfig& captureConfig, bool checkDrmAndSurfaceLock,
         RSSurfaceCapturePermissions permissions);
     ErrCode FreezeScreen(NodeId id, bool isFreeze, bool needSync);
-    ErrCode SetWindowFreezeImmediately(NodeId id, bool isFreeze, sptr<RSISurfaceCaptureCallback> callback,
+    void SetWindowFreezeImmediately(NodeId id, bool isFreeze, sptr<RSISurfaceCaptureCallback> callback,
         const RSSurfaceCaptureConfig& captureConfig, const RSSurfaceCaptureBlurParam& blurParam, bool isSystemCalling);
     void TakeUICaptureInRange(
         NodeId id, sptr<RSISurfaceCaptureCallback> callback, const RSSurfaceCaptureConfig& captureConfig,
@@ -76,13 +72,13 @@ public:
     ErrCode GetScreenHDRStatus(ScreenId id, HdrStatus& hdrStatus, int32_t& resCode);
     ErrCode DropFrameByPid(const std::vector<int32_t>& pidList, int32_t dropFrameLevel);
     ErrCode SetAncoForceDoDirect(bool direct, bool& res);
-    ErrCode RegisterSurfaceBufferCallback(pid_t pid, uint64_t uid,
+    void RegisterSurfaceBufferCallback(pid_t pid, uint64_t uid,
         sptr<RSISurfaceBufferCallback> callback);
-    ErrCode UnregisterSurfaceBufferCallback(pid_t pid, uint64_t uid);
+    void UnregisterSurfaceBufferCallback(pid_t pid, uint64_t uid);
     ErrCode SetLayerTopForHWC(NodeId nodeId, bool isTop, uint32_t zOrder);
     void RegisterTransactionDataCallback(uint64_t token,
         uint64_t timeStamp, sptr<RSITransactionDataCallback> callback, pid_t callingPid);
-    ErrCode SetWindowContainer(NodeId nodeId, bool value);
+    void SetWindowContainer(NodeId nodeId, bool value);
     void ClearUifirstCache(NodeId id);
     int32_t SetLogicalCameraRotationCorrection(ScreenId screenId, ScreenRotation logicalCorrection);
 
@@ -123,8 +119,8 @@ public:
     int32_t RegisterSurfaceOcclusionChangeCallback(
         NodeId id, pid_t pid, sptr<RSISurfaceOcclusionChangeCallback> callback, std::vector<float>& partitionPoints);
     int32_t UnRegisterSurfaceOcclusionChangeCallback(NodeId id);
-    ErrCode CreatePixelMapFromSurface(sptr<Surface> surface, const Rect &srcRect,
-        std::shared_ptr<Media::PixelMap> &pixelMap, bool transformEnabled = false);
+    ErrCode CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer, const Rect& srcRect,
+        GraphicTransformType transform, bool transformEnabled, std::shared_ptr<Media::PixelMap>& pixelMap);
     ErrCode GetMemoryGraphic(int pid, MemoryGraphic& memoryGraphic);
     void NotifyPackageEvent(const std::vector<std::string>& packageList);
     void NotifyWindowModeTypeEvent(uint8_t windowModeType);
@@ -133,6 +129,7 @@ public:
     ErrCode SetHdrForceHwcEnabled(const std::string& nodeIdStr, bool isHdrForceHwcEnabled);
     ErrCode GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize);
     ErrCode GetMemoryGraphics(std::vector<MemoryGraphic>& memoryGraphics);
+    ErrCode GetRenderServiceGLMemory(uint64_t& glMemory);
     ErrCode GetPixelMapByProcessId(std::vector<PixelMapInfo>& pixelMapInfoVector, pid_t pid, int32_t& repCode);
     void CollectSurfaceBuffersByProcessId(
         std::vector<std::tuple<sptr<SurfaceBuffer>, std::string, RectI>>& sfBufferInfoVector, pid_t pid);
@@ -181,10 +178,11 @@ public:
         ScreenSamplingMode samplingMode);
     void UpdateScreenNodesResolution(RSRenderNodeMap& nodeMap, ScreenId screenId, uint32_t width, uint32_t height,
         ScreenSamplingMode samplingMode);
+
     void AdjustBootAnimationBounds(RSRenderNodeMap& nodeMap, uint32_t width, uint32_t height);
     void SetBootAnimationBounds(const std::shared_ptr<RSSurfaceRenderNode>& node, uint32_t width, uint32_t height);
     ErrCode SetColorFollow(const std::string &nodeIdStr, bool isColorFollow);
-    void Clean(pid_t pid, bool forRefresh = false);
+    ErrCode Clean(pid_t pid, bool forRefresh = false);
     void SetFreeMultiWindowStatus(bool enable);
     int32_t RegisterSelfDrawingNodeRectChangeCallback(
         pid_t remotePid, const RectConstraint& constraint, sptr<RSISelfDrawingNodeRectChangeCallback> callback);
@@ -214,6 +212,7 @@ public:
     void UnRegisterApplicationAgent(sptr<IApplicationAgent> app);
     sptr<IApplicationAgent> UnRegisterApplicationAgent(uint32_t pid);
     bool RemoveConnection(pid_t remotePid, const sptr<RSIConnectionToken>& token);
+    bool RemoveConnection(pid_t remotePid, uint64_t tokenMaskId);
     void AddTransactionDataPidInfo(pid_t remotePid);
     std::pair<sptr<RSIClientToRenderConnection>, uint64_t> AddConnection(pid_t remotePid, uint64_t tokenMaskId,
         const sptr<IRemoteObject>& token, const sptr<RSIClientToRenderConnection>& connectToRenderConnection);
@@ -245,6 +244,8 @@ public:
     bool RegisterSurfaceNodeBufferReleaseListener(pid_t pid, sptr<RSISurfaceNodeBufferReleaseCallback> listener);
     bool UnRegisterSurfaceNodeBufferReleaseListener(pid_t pid);
     bool CleanDelegateModeBufferCmd(NodeId id, pid_t pid);
+
+    ErrCode TriggerImmediateCleanup(pid_t targetPid);
 
 #ifdef RS_MODIFIERS_DRAW_ENABLE
     sptr<Surface> CreateCanvasDrawingNodeSurface(NodeId nodeId, pid_t remotePid);

@@ -246,8 +246,8 @@ ComposeInfo RSUniRenderComposerAdapter::BuildComposeInfo(RSRcdSurfaceRenderNode&
         " matrix[%{public}f %{public}f %{public}f %{public}f %{public}f %{public}f %{public}f %{public}f %{public}f]",
         node.GetId(), info.zOrder, info.blendType, info.needClient, info.displayNit, info.brightnessRatio,
         info.alpha.enGlobalAlpha, info.alpha.gAlpha, info.boundRect.x, info.boundRect.y, info.boundRect.w,
-        info.boundRect.h, info.srcRect.x, info.srcRect.y, info.srcRect.w, info.srcRect.y, info.dstRect.x,
-        info.dstRect.y, info.dstRect.w, info.dstRect.y, info.matrix.scaleX, info.matrix.scaleY, info.matrix.skewX,
+        info.boundRect.h, info.srcRect.x, info.srcRect.y, info.srcRect.w, info.srcRect.h, info.dstRect.x,
+        info.dstRect.y, info.dstRect.w, info.dstRect.h, info.matrix.scaleX, info.matrix.scaleY, info.matrix.skewX,
         info.matrix.skewY, info.matrix.transX, info.matrix.transY, info.matrix.pers0, info.matrix.pers1,
         info.matrix.pers2);
     return info;

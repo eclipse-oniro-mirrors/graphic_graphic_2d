@@ -36,7 +36,7 @@
 #include "modifier_ng/appearance/rs_outline_render_modifier.h"
 #include "modifier_ng/appearance/rs_overlay_ng_shader_render_modifier.h"
 #include "modifier_ng/appearance/rs_particle_effect_render_modifier.h"
-#include "modifier_ng/appearance/rs_pixel_stretch_render_modifier.h"
+#include "modifier_ng/appearance/rs_coverage_filter_render_modifier.h"
 #include "modifier_ng/appearance/rs_shadow_render_modifier.h"
 #include "modifier_ng/appearance/rs_spatial_effect_render_modifier.h"
 #include "modifier_ng/appearance/rs_use_effect_render_modifier.h"
@@ -77,7 +77,7 @@ static const std::unordered_map<RSModifierType, RSRenderModifier::ResetFunc> g_r
     { RSModifierType::DYNAMIC_LIGHT_UP,         RSDynamicLightUpRenderModifier::ResetProperties },
     { RSModifierType::SHADOW,                   RSShadowRenderModifier::ResetProperties },
     { RSModifierType::MASK,                     RSMaskRenderModifier::ResetProperties },
-    { RSModifierType::PIXEL_STRETCH,            RSPixelStretchRenderModifier::ResetProperties },
+    { RSModifierType::COVERAGE_FILTER,            RSCoverageFilterRenderModifier::ResetProperties },
     { RSModifierType::USE_EFFECT,               RSUseEffectRenderModifier::ResetProperties },
     { RSModifierType::USE_UNION,                RSUseUnionRenderModifier::ResetProperties },
     { RSModifierType::BLENDER,                  RSBlendRenderModifier::ResetProperties },
@@ -115,7 +115,7 @@ std::array<RSRenderModifier::Constructor, MODIFIER_TYPE_COUNT> RSRenderModifier:
     [] { return std::make_shared<RSDynamicLightUpRenderModifier>(); },                           // DYNAMIC_LIGHT_UP
     [] { return std::make_shared<RSShadowRenderModifier>(); },                                   // SHADOW
     [] { return std::make_shared<RSMaskRenderModifier>(); },                                     // MASK
-    [] { return std::make_shared<RSPixelStretchRenderModifier>(); },                             // PIXEL_STRETCH
+    [] { return std::make_shared<RSCoverageFilterRenderModifier>(); },                             // COVERAGE_FILTER
     [] { return std::make_shared<RSUseEffectRenderModifier>(); },                                // USE_EFFECT
     [] { return std::make_shared<RSBlendRenderModifier>(); },                                    // BLENDER
     [] { return std::make_shared<RSCoverageNGShaderRenderModifier>(); },                         // COVERAGE_NG_SHADER
@@ -151,6 +151,10 @@ const std::unordered_map<RSModifierType, RSRenderModifier::ResetFunc>& RSRenderM
 
 void RSRenderModifier::AttachProperty(RSPropertyType type, const std::shared_ptr<RSRenderPropertyBase>& property)
 {
+    if (property == nullptr) {
+        RS_LOGW("RSRenderModifier::AttachProperty: null property, type: %{public}d, ignore.", static_cast<int>(type));
+        return;
+    }
     auto [it, isInserted] = properties_.try_emplace(type, property);
     if (!isInserted) {
         return;
@@ -208,6 +212,10 @@ void RSRenderModifier::OnAttachModifier(RSRenderNode& node)
     node.AddDirtyType(GetType());
     target_ = node.weak_from_this();
     for (auto& [type, property] : properties_) {
+        if (property == nullptr) {
+            RS_LOGW("%{public}s: null property, type: %{public}d, skip.", __func__, static_cast<int>(type));
+            continue;
+        }
         property->Attach(node, weak_from_this());
         property->UpdatePropertyUnitNG(type);
     }
@@ -222,6 +230,9 @@ void RSRenderModifier::OnDetachModifier()
         return;
     }
     for (auto& [type, property] : properties_) {
+        if (property == nullptr) {
+            continue;
+        }
         property->Detach();
     }
     node->SetDirty();

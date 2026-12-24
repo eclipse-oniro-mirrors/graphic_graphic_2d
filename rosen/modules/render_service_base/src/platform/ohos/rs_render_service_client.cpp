@@ -147,6 +147,16 @@ std::vector<MemoryGraphic> RSRenderServiceClient::GetMemoryGraphicsByRenderPid(i
     return memoryGraphics;
 }
 
+uint64_t RSRenderServiceClient::GetRenderServiceGLMemory(int32_t renderPid)
+{
+    auto clientToService = RSConnectHub::GetClientToServiceConnection();
+    if (clientToService == nullptr) {
+        RS_LOGE("RSRenderServiceClient::GetRenderServiceGLMemory clientToService is nullptr");
+        return 0;
+    }
+    return clientToService->GetRenderServiceGLMemory(renderPid);
+}
+
 bool RSRenderServiceClient::GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize)
 {
     auto clientToService = RSConnectHub::GetClientToServiceConnection();
@@ -222,20 +232,20 @@ int32_t RSRenderServiceClient::GetPixelMapByProcessId(std::vector<PixelMapInfo>&
     return repCode;
 }
 
-std::shared_ptr<Media::PixelMap> RSRenderServiceClient::CreatePixelMapFromSurfaceId(uint64_t surfaceId,
-    const Rect &srcRect, bool transformEnabled)
+std::shared_ptr<Media::PixelMap> RSRenderServiceClient::CreatePixelMapFromSurfaceBuffer(
+    sptr<SurfaceBuffer> surfaceBuffer, const Rect& srcRect, GraphicTransformType transform, bool transformEnabled)
 {
+    if (surfaceBuffer == nullptr) {
+        return nullptr;
+    }
     auto clientToService = RSConnectHub::GetClientToServiceConnection();
     if (clientToService == nullptr) {
         return nullptr;
     }
-    sptr<Surface> surface = SurfaceUtils::GetInstance()->GetSurface(surfaceId);
-    if (surface == nullptr) {
-        return nullptr;
-    }
     std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
-    return clientToService->CreatePixelMapFromSurface(surface, srcRect, pixelMap,
-        transformEnabled) == ERR_OK ? pixelMap : nullptr;
+    ErrCode ret = clientToService->CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, transform,
+        transformEnabled, pixelMap);
+    return ret == ERR_OK ? pixelMap : nullptr;
 }
 
 void RSRenderServiceClient::ForceRefreshOneFrameWithNextVSync()
@@ -2026,6 +2036,26 @@ void RSRenderServiceClient::NotifyScreenSwitched()
         return;
     }
     clientToService->NotifyScreenSwitched();
+}
+
+void RSRenderServiceClient::SetDelayedCleanupEnabled(bool enabled)
+{
+    auto clientToService = RSRenderServiceConnectHub::GetClientToServiceConnection();
+    if (clientToService == nullptr) {
+        ROSEN_LOGE("RSRenderServiceClient::%{public}s clientToService is nullptr", __func__);
+        return;
+    }
+    clientToService->SetDelayedCleanupEnabled(enabled);
+}
+
+void RSRenderServiceClient::TriggerImmediateCleanup(pid_t targetPid)
+{
+    auto clientToService = RSRenderServiceConnectHub::GetClientToServiceConnection();
+    if (clientToService == nullptr) {
+        ROSEN_LOGE("RSRenderServiceClient::%{public}s clientToService is nullptr", __func__);
+        return;
+    }
+    clientToService->TriggerImmediateCleanup(targetPid);
 }
 
 class CustomSelfDrawingNodeRectChangeCallback : public RSSelfDrawingNodeRectChangeCallbackStub

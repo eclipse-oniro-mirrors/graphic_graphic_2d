@@ -149,15 +149,19 @@ void RSEffectRenderNode::CheckBlurFilterCacheNeedForceClearOrSave(bool rotationC
             if (filterDrawable == nullptr) {
                 return;
             }
-            filterDrawable->MarkEffectNode();
+            auto cachePlanner = filterDrawable->GetCachePlanner();
+            if (cachePlanner == nullptr) {
+                return;
+            }
+            cachePlanner->MarkEffectNode();
             RSRenderNode::CheckBlurFilterCacheNeedForceClearOrSave(rotationChanged, rotationStatusChanged);
             if (IsForceClearOrUseFilterCache(filterDrawable)) {
                 return;
             }
             if (CheckFilterCacheNeedForceClear()) {
-                filterDrawable->MarkFilterForceClearCache();
+                cachePlanner->MarkFilterForceClearCache();
             } else if (CheckFilterCacheNeedForceSave()) {
-                filterDrawable->MarkFilterForceUseCache();
+                cachePlanner->MarkFilterForceUseCache();
             }
         };
     RSRenderNode::InvokeFilterDrawable(RSDrawableSlot::BACKGROUND_FILTER, invokeFunc);
@@ -196,7 +200,8 @@ void RSEffectRenderNode::UpdateFilterCacheWithSelfDirty()
 
 bool RSEffectRenderNode::IsForceClearFilterCache(std::shared_ptr<DrawableV2::RSFilterDrawable>& filterDrawable) const
 {
-    return filterDrawable && !filterDrawable->IsForceUseFilterCache() && filterDrawable->IsForceClearFilterCache();
+    auto cachePlanner = filterDrawable ? filterDrawable->GetCachePlanner() : nullptr;
+    return cachePlanner && !cachePlanner->IsForceUseFilterCache() && cachePlanner->IsForceClearFilterCache();
 }
 
 #ifdef RS_ENABLE_GPU
@@ -213,7 +218,10 @@ void RSEffectRenderNode::MarkFilterCacheFlags(std::shared_ptr<DrawableV2::RSFilt
     }
     // use for skip-frame when screen rotation
     if (isRotationChanged_) {
-        filterDrawable->MarkRotationChanged();
+        auto cachePlanner = filterDrawable->GetCachePlanner();
+        if (cachePlanner != nullptr) {
+            cachePlanner->MarkRotationChanged();
+        }
     }
     RSRenderNode::MarkFilterCacheFlags(filterDrawable, dirtyManager, needRequestNextVsync);
 }
@@ -313,7 +321,8 @@ void RSEffectRenderNode::OnFilterCacheStateChanged()
         if (filterDrawable == nullptr || effectParams == nullptr) {
             return;
         }
-        effectParams->SetCacheValid(filterDrawable->IsFilterCacheValid());
+        auto cachePlanner = filterDrawable->GetCachePlanner();
+        effectParams->SetCacheValid(cachePlanner != nullptr && cachePlanner->IsFilterCacheValid());
     };
     RSRenderNode::InvokeFilterDrawable(RSDrawableSlot::BACKGROUND_FILTER, invokeFunc);
     RSRenderNode::InvokeFilterDrawable(RSDrawableSlot::MATERIAL_FILTER, invokeFunc);
@@ -344,16 +353,17 @@ void RSEffectRenderNode::MarkClearFilterCacheIfEffectChildrenChanged()
 {
 #ifdef RS_ENABLE_GPU
     auto invokeFunc = [this] (std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable) {
-        if (filterDrawable == nullptr || filterDrawable->IsForceClearFilterCache()) {
+        auto cachePlanner = filterDrawable ? filterDrawable->GetCachePlanner() : nullptr;
+        if (cachePlanner == nullptr || cachePlanner->IsForceClearFilterCache()) {
             return;
         }
         if (!FirstFrameHasEffectChildren() && !FirstFrameHasNoEffectChildren()) {
             return;
         }
-        filterDrawable->MarkFilterForceClearCache();
+        cachePlanner->MarkFilterForceClearCache();
         // the first frame node has no effect child, force use cache should be cancled.
-        if (filterDrawable->IsForceUseFilterCache()) {
-            filterDrawable->MarkFilterForceUseCache(false);
+        if (cachePlanner->IsForceUseFilterCache()) {
+            cachePlanner->MarkFilterForceUseCache(false);
         }
     };
     RSRenderNode::InvokeFilterDrawable(RSDrawableSlot::BACKGROUND_FILTER, invokeFunc);
@@ -377,17 +387,6 @@ void RSEffectRenderNode::SetDarkColorMode(bool isDark)
         return;
     }
     effectParams->SetDarkColorMode(isDark);
-}
-
-void RSEffectRenderNode::MarkFilterDebugEnabled()
-{
-#ifdef RS_ENABLE_GPU
-    auto filterDrawable = GetFilterDrawable(false);
-    if (filterDrawable == nullptr) {
-        return;
-    }
-    filterDrawable->MarkDebugEnabled();
-#endif
 }
 
 void RSEffectRenderNode::UpdateChildHasVisibleEffectWithoutEmptyRect()

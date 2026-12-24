@@ -851,48 +851,78 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, SetForceRefresh_SendRequestFail, 
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 }
 
-// ==================== CreatePixelMapFromSurface Tests ====================
+// ==================== CreatePixelMapFromSurfaceBuffer Tests ====================
 
 /**
- * @tc.name: CreatePixelMapFromSurface_NullSurface
- * @tc.desc: Test CreatePixelMapFromSurface with null surface
- *
+ * @tc.name: CreatePixelMapFromSurfaceBuffer_NullBuffer
+ * @tc.desc: Test CreatePixelMapFromSurfaceBuffer with null buffer, no request is sent
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
-HWTEST_F(RSServiceToRenderConnectionProxyTest, CreatePixelMapFromSurface_NullSurface, TestSize.Level1)
+HWTEST_F(RSServiceToRenderConnectionProxyTest, CreatePixelMapFromSurfaceBuffer_NullBuffer, TestSize.Level1)
 {
     auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
     auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).Times(0);
 
-    sptr<Surface> surface = nullptr;
     Rect srcRect = { 0, 0, 100, 100 };
     std::shared_ptr<Media::PixelMap> pixelMap;
-
-    ErrCode ret = mockProxy->CreatePixelMapFromSurface(surface, srcRect, pixelMap, false);
+    ErrCode ret = mockProxy->CreatePixelMapFromSurfaceBuffer(
+        nullptr, srcRect, GraphicTransformType::GRAPHIC_ROTATE_NONE, false, pixelMap);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    EXPECT_EQ(pixelMap, nullptr);
 }
 
 /**
- * @tc.name: CreatePixelMapFromSurface_SendRequestFail
- * @tc.desc: Test CreatePixelMapFromSurface when SendRequest
- * fails
+ * @tc.name: CreatePixelMapFromSurfaceBuffer_UnallocatedBuffer
+ * @tc.desc: Test CreatePixelMapFromSurfaceBuffer with a buffer without handle, writing the buffer fails
  * @tc.type: FUNC
  * @tc.require: issueI9KXXE
  */
-HWTEST_F(RSServiceToRenderConnectionProxyTest, CreatePixelMapFromSurface_SendRequestFail, TestSize.Level1)
+HWTEST_F(RSServiceToRenderConnectionProxyTest, CreatePixelMapFromSurfaceBuffer_UnallocatedBuffer, TestSize.Level1)
 {
     auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
     auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).Times(0);
 
-    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(-1));
-
-    sptr<Surface> surface = nullptr;
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
     Rect srcRect = { 0, 0, 100, 100 };
     std::shared_ptr<Media::PixelMap> pixelMap;
-
-    ErrCode ret = mockProxy->CreatePixelMapFromSurface(surface, srcRect, pixelMap, false);
+    ErrCode ret = mockProxy->CreatePixelMapFromSurfaceBuffer(
+        buffer, srcRect, GraphicTransformType::GRAPHIC_ROTATE_90, true, pixelMap);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    EXPECT_EQ(pixelMap, nullptr);
+}
+
+/**
+ * @tc.name: CreatePixelMapFromSurfaceBuffer_SendRequestFail
+ * @tc.desc: Test CreatePixelMapFromSurfaceBuffer when SendRequest fails
+ * @tc.type: FUNC
+ * @tc.require: issueI9KXXE
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, CreatePixelMapFromSurfaceBuffer_SendRequestFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(-1));
+
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig config = {
+        .width = 100,
+        .height = 100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_MEM_DMA,
+    };
+    ASSERT_EQ(buffer->Alloc(config), GSERROR_OK);
+    Rect srcRect = { 0, 0, 100, 100 };
+    std::shared_ptr<Media::PixelMap> pixelMap;
+    ErrCode ret = mockProxy->CreatePixelMapFromSurfaceBuffer(
+        buffer, srcRect, GraphicTransformType::GRAPHIC_ROTATE_NONE, false, pixelMap);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    EXPECT_EQ(pixelMap, nullptr);
 }
 
 // ==================== SetLayerTop Tests ====================
@@ -2802,6 +2832,42 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, SetApsConfigParams_Success, TestS
 }
 
 /**
+ * @tc.name: SetUifirstScale_Normal_Success
+ * @tc.desc: Test SetUifirstScale with normal case
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, SetUifirstScale_Normal_Success, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+ 
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(NO_ERROR));
+ 
+    float scaleFactor = 0.5f;
+    ErrCode ret = mockProxy->SetUifirstScale(scaleFactor);
+    EXPECT_EQ(ret, ERR_OK);
+}
+ 
+/**
+ * @tc.name: SetUifirstScale_SendRequestFail
+ * @tc.desc: Test SetUifirstScale when SendRequest fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, SetUifirstScale_SendRequestFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+ 
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _)).WillRepeatedly(testing::Return(-1));
+ 
+    float scaleFactor = 0.5f;
+    ErrCode ret = mockProxy->SetUifirstScale(scaleFactor);
+    EXPECT_EQ(ret, RS_CONNECTION_ERROR);
+}
+
+/**
  * @tc.name: SendTransfer_NullTransfer
  * @tc.desc: SendTransfer with null transfer returns RS_CONNECTION_ERROR
  * @tc.type: FUNC
@@ -3008,6 +3074,72 @@ HWTEST_F(RSServiceToRenderConnectionProxyTest, ReleaseGpuMemory_VerifyParcelCont
 
     mockProxy->ReleaseGpuMemory(expectedNodeId, expectedType);
     ASSERT_TRUE(true);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemoryTest001
+ * @tc.desc: Test GetRenderServiceGLMemory with real proxy
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetRenderServiceGLMemoryTest001, TestSize.Level1)
+{
+    ASSERT_NE(proxy, nullptr);
+    uint64_t glMemory = 0;
+    ErrCode ret = proxy->GetRenderServiceGLMemory(glMemory);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory_VerifyParcelContent
+ * @tc.desc: Test GetRenderServiceGLMemory writes correct IPC code and reads reply correctly
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetRenderServiceGLMemory_VerifyParcelContent, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+    ASSERT_NE(mockProxy, nullptr);
+
+    const uint32_t expectedCode =
+        static_cast<uint32_t>(RSIServiceToRenderConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
+    const uint64_t expectedGlMemory = 4096u;
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillOnce([&](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption&) {
+            EXPECT_EQ(code, expectedCode);
+            data.ReadInterfaceToken();
+            reply.WriteUint64(expectedGlMemory);
+            return NO_ERROR;
+        });
+
+    uint64_t glMemory = 0;
+    ErrCode ret = mockProxy->GetRenderServiceGLMemory(glMemory);
+    EXPECT_EQ(ret, ERR_OK);
+    EXPECT_EQ(glMemory, expectedGlMemory);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory_ReadReplyFail
+ * @tc.desc: Test GetRenderServiceGLMemory returns ERR_INVALID_VALUE when ReadUint64 fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSServiceToRenderConnectionProxyTest, GetRenderServiceGLMemory_ReadReplyFail, TestSize.Level1)
+{
+    auto remoteObject = sptr<IRemoteObjectMock>::MakeSptr();
+    auto mockProxy = std::make_shared<RSServiceToRenderConnectionProxy>(remoteObject);
+    ASSERT_NE(mockProxy, nullptr);
+
+    EXPECT_CALL(*remoteObject, SendRequest(_, _, _, _))
+        .WillOnce([&](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption&) {
+            return NO_ERROR;
+        });
+
+    uint64_t glMemory = 0;
+    ErrCode ret = mockProxy->GetRenderServiceGLMemory(glMemory);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
 }
 
 } // namespace OHOS::Rosen

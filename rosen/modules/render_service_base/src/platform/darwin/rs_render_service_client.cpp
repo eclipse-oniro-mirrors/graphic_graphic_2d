@@ -53,6 +53,11 @@ std::vector<MemoryGraphic> RSRenderServiceClient::GetMemoryGraphicsByRenderPid(i
     return {};
 }
 
+uint64_t RSRenderServiceClient::GetRenderServiceGLMemory(int32_t renderPid)
+{
+    return 0;
+}
+
 bool RSRenderServiceClient::GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize)
 {
     return {};
@@ -130,12 +135,6 @@ sptr<IRemoteObject> RSRenderServiceClient::GetConnectToRenderToken(ScreenId scre
 int32_t RSRenderServiceClient::GetPixelMapByProcessId(std::vector<PixelMapInfo>& pixelMapInfoVector, pid_t pid)
 {
     return 0;
-}
-
-std::shared_ptr<Media::PixelMap> RSRenderServiceClient::CreatePixelMapFromSurfaceId(uint64_t surfaceId,
-    const Rect &srcRect, bool transformEnabled)
-{
-    return nullptr;
 }
 
 ScreenId RSRenderServiceClient::GetDefaultScreenId()
@@ -772,6 +771,14 @@ void RSRenderServiceClient::SetColorFollow(const std::string &nodeIdStr, bool is
 }
 
 void RSRenderServiceClient::NotifyScreenSwitched()
+{
+}
+
+void RSRenderServiceClient::SetDelayedCleanupEnabled(bool enabled)
+{
+}
+
+void RSRenderServiceClient::TriggerImmediateCleanup(pid_t targetPid)
 {
 }
 

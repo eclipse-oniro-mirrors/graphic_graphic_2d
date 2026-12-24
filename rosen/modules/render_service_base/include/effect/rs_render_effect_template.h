@@ -61,6 +61,8 @@ public:
             case RSNGEffectType::INVALID: return "Invalid";
             case RSNGEffectType::NONE: return "None";
             case RSNGEffectType::BLUR: return "Blur";
+            case RSNGEffectType::PIXEL_STRETCH: return "PixelStretch";
+            case RSNGEffectType::PIXEL_STRETCH_PERCENT: return "PixelStretchPercent";
             case RSNGEffectType::DISPLACEMENT_DISTORT: return "DispDistort";
             case RSNGEffectType::SOUND_WAVE: return "SoundWave";
             case RSNGEffectType::EDGE_LIGHT: return "EdgeLight";
@@ -144,15 +146,14 @@ public:
             case RSNGEffectType::POINT_LIGHT: return "PointLight";
             case RSNGEffectType::COSMOS_RING: return "CosmosRing";
             case RSNGEffectType::COSMOS_RING_SHADOW: return "CosmosRingShadow";
-            case RSNGEffectType::BINARIZATION: return "Binarization";
-            case RSNGEffectType::LIGHT_UP_EFFECT: return "LightUpEffect";
-            case RSNGEffectType::DYNAMIC_DIM: return "DynamicDim";
             case RSNGEffectType::COLORFUL_BRIGHTNESS_BLENDER: return "ColorfulBrightnessBlender";
             case RSNGEffectType::BRIGHTNESS_BLENDER: return "BrightnessBlender";
             case RSNGEffectType::HDR_DARKEN_BLENDER: return "HdrDarkenBlender";
             // names must match the GE params name= registry (GetFilterTypeFromString)
             case RSNGEffectType::STICKER_LASER_SHADER: return "StickerLaser";
             case RSNGEffectType::STICKER_EMBOSS_FILTER: return "StickerEmbossFilter";
+            case RSNGEffectType::COLOR_MATRIX_FILTER: return "ColorMatrixFilter";
+            case RSNGEffectType::SWEEP_LIGHT_PARTICLE: return "SweepLightParticle";
             default: return "UNKNOWN";
         }
     }
@@ -338,6 +339,16 @@ public:
             current = current->GetNext().get();
         }
         return true;
+    }
+
+    // Memory DFX: CPU-heap bytes of the concrete effect object. The default only
+    // knows the base-class size; concrete types get the exact size via the
+    // RSNGRenderEffectTemplate override (its property tags are stored inline in
+    // the object, so sizeof(*this) already covers them; their pointees are counted
+    // by the owning modifier properties, NOT here, to avoid double-counting).
+    virtual size_t GetMemorySize() const
+    {
+        return sizeof(Derived);
     }
 
     bool ContainsType(RSNGEffectType type)
@@ -600,6 +611,23 @@ public:
         }
         return isSkip;
     }
+ 
+    // Memory DFX: concrete-object size plus the whole nextEffect_ chain (each
+    // chained effect object is owned CPU heap referenced only from this chain).
+    // Property-tag pointees are excluded: they are attached as sub-properties and
+    // counted by the owning modifier's GetPropertySize to avoid double-counting.
+    size_t GetMemorySize() const override
+    {
+        size_t total = sizeof(*this);
+        auto current = Base::nextEffect_;
+        // EFFECT_COUNT_LIMIT bounds the walk so a malformed chain cannot hang a dump.
+        for (size_t count = 0; current && count < Base::EFFECT_COUNT_LIMIT; count++) {
+            total += current->GetMemorySize();
+            current = current->GetNext();
+        }
+        return total;
+    }
+
 protected:
     virtual bool CanCurrentFilterSkipFrame() override { return false; }
 

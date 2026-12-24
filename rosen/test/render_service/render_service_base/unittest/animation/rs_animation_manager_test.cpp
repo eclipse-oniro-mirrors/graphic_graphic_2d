@@ -371,4 +371,81 @@ HWTEST_F(RSAnimationManagerTest, GetParticleAnimationsTest001, TestSize.Level1)
     bool isEmpty = particleAnimations.empty();
     EXPECT_EQ(isEmpty, true);
 }
+
+/**
+ * @tc.name: GetMemorySizeNullAnimationAndPendingCancelTest
+ * @tc.desc: A null animation entry counts only its map slot; pendingCancel adds capacity items.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSAnimationManagerTest, GetMemorySizeNullAnimationAndPendingCancelTest, TestSize.Level1)
+{
+    RSAnimationManager rsAnimationManager;
+    constexpr AnimationId nullEntryId = 1;
+    constexpr AnimationId pendingCancelId = 2;
+    rsAnimationManager.animations_[nullEntryId] = nullptr;
+    rsAnimationManager.pendingCancelAnimation_.push_back(pendingCancelId);
+ 
+    const size_t pairPlusLink = sizeof(std::pair<const AnimationId, std::shared_ptr<RSRenderAnimation>>) +
+        sizeof(void*);
+    const size_t expected = sizeof(RSAnimationManager) + pairPlusLink +
+        rsAnimationManager.pendingCancelAnimation_.capacity() * sizeof(AnimationId);
+    EXPECT_EQ(rsAnimationManager.GetMemorySize(), expected);
+}
+
+/**
+ * @tc.name: GetMemorySizeRegisteredMapsTest
+ * @tc.desc: Each spring/path/particle registration adds one PropertyId pair entry.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSAnimationManagerTest, GetMemorySizeRegisteredMapsTest, TestSize.Level1)
+{
+    RSAnimationManager rsAnimationManager;
+    constexpr PropertyId springPropId = 1;
+    constexpr PropertyId pathPropId = 2;
+    constexpr PropertyId particlePropId = 3;
+    constexpr AnimationId springAnimId = 11;
+    constexpr AnimationId pathAnimId = 12;
+    constexpr AnimationId particleAnimId = 13;
+    constexpr size_t registeredMapCount = 3;
+    rsAnimationManager.RegisterSpringAnimation(springPropId, springAnimId);
+    rsAnimationManager.RegisterPathAnimation(pathPropId, pathAnimId);
+    rsAnimationManager.RegisterParticleAnimation(particlePropId, particleAnimId);
+ 
+    const size_t expected = sizeof(RSAnimationManager) +
+        registeredMapCount * sizeof(std::pair<const PropertyId, AnimationId>);
+    EXPECT_EQ(rsAnimationManager.GetMemorySize(), expected);
+}
+
+/**
+ * @tc.name: GetMemorySizeEmptyTest
+ * @tc.desc: An empty manager owns only its object body, so GetMemorySize equals sizeof(RSAnimationManager).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSAnimationManagerTest, GetMemorySizeEmptyTest, TestSize.Level1)
+{
+    RSAnimationManager rsAnimationManager;
+    EXPECT_EQ(rsAnimationManager.GetMemorySize(), sizeof(RSAnimationManager));
+}
+
+/**
+ * @tc.name: GetMemorySizeWithAnimationTest
+ * @tc.desc: Adding an animation adds one map entry (pair + link) plus the animation's own memory.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSAnimationManagerTest, GetMemorySizeWithAnimationTest, TestSize.Level1)
+{
+    RSAnimationManager rsAnimationManager;
+    auto animation = std::make_shared<RSRenderAnimationMock>();
+    ASSERT_TRUE(rsAnimationManager.AddAnimation(animation));
+ 
+    const size_t expected = sizeof(RSAnimationManager) +
+        sizeof(std::pair<const AnimationId, std::shared_ptr<RSRenderAnimation>>) + sizeof(void*) +
+        animation->GetMemorySize();
+    EXPECT_EQ(rsAnimationManager.GetMemorySize(), expected);
+    EXPECT_GT(rsAnimationManager.GetMemorySize(), sizeof(RSAnimationManager));
+}
 }

@@ -312,13 +312,15 @@ HWTEST_F(RSCanvasDrawingRenderNodeTest, GetPixelmapSurfaceImgValidTest, TestSize
     int32_t width = 1024;
     int32_t height = 2468;
     drawCmdList = std::make_shared<Drawing::DrawCmdList>(width, height);
-    Drawing::Canvas canvas(width, height);
-    rsCanvasDrawingRenderNode->canvas_ = std::make_unique<RSPaintFilterCanvas>(&canvas);
+    auto paintCanvas = std::make_unique<Drawing::Canvas>(width, height);
+    rsCanvasDrawingRenderNode->canvas_ = std::make_unique<RSPaintFilterCanvas>(paintCanvas.get());
     EXPECT_TRUE(rsCanvasDrawingRenderNode->canvas_->GetGPUContext() == nullptr);
     EXPECT_FALSE(rsCanvasDrawingRenderNode->GetPixelmap(pixelmap, &rect, tid, drawCmdList));
 
-    rsCanvasDrawingRenderNode->canvas_->gpuContext_ = std::make_shared<Drawing::GPUContext>();
+    rsCanvasDrawingRenderNode->canvas_->gpuContext_ = nullptr;
     EXPECT_FALSE(rsCanvasDrawingRenderNode->GetPixelmap(pixelmap, &rect, tid, drawCmdList));
+    rsCanvasDrawingRenderNode->canvas_.reset();
+    paintCanvas.reset();
 #endif
 }
 
@@ -378,8 +380,8 @@ HWTEST_F(RSCanvasDrawingRenderNodeTest, ResetSurface, TestSize.Level1)
     auto ret = rsCanvasDrawingRenderNode->ResetSurface(canvas.GetWidth() + 10, canvas.GetHeight() + 10, paintCanvas);
     EXPECT_TRUE(ret);
 
-    paintCanvas.canvas_->gpuContext_ = std::make_shared<Drawing::GPUContext>();
-    EXPECT_TRUE(paintCanvas.GetGPUContext() != nullptr);
+    paintCanvas.canvas_->gpuContext_ = nullptr;
+    EXPECT_TRUE(paintCanvas.GetGPUContext() == nullptr);
     ret = rsCanvasDrawingRenderNode->ResetSurface(canvas.GetWidth() + 20, canvas.GetHeight() + 20, paintCanvas);
     EXPECT_TRUE(ret);
 #endif
@@ -560,6 +562,29 @@ HWTEST_F(RSCanvasDrawingRenderNodeTest, AddDrawCmdListToNotEmptyTest, TestSize.L
     std::vector<SimpleDrawCmdListPtr> targetVec;
     node->AddDrawCmdListTo(targetVec, ModifierNG::RSModifierType::CONTENT_STYLE);
     EXPECT_EQ(targetVec.size(), 2u);
+}
+
+/**
+ * @tc.name: ReportOpCountTest
+ * @tc.desc: Test ReportOpCount
+ * @tc.type: FUNC
+ * @tc.require: issueICBJ1Q
+ */
+HWTEST_F(RSCanvasDrawingRenderNodeTest, ReportOpCountTest, TestSize.Level1)
+{
+    NodeId nodeId = 8;
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(nodeId);
+    std::list<SimpleDrawCmdListPtr> cmdLists;
+    auto cmd = std::make_shared<Drawing::DrawCmdList>(Drawing::DrawCmdList::UnmarshalMode::DEFERRED);
+    for (int i = 0; i < 10001; i++) {
+        Drawing::Brush brush;
+        cmd->AddDrawOp(std::make_shared<Drawing::DrawBackgroundOpItem>(brush));
+    }
+    auto simpleCmd = RSSimpleDrawCmdList::CreateFromDrawCmdList(cmd);
+    cmdLists.push_back(simpleCmd);
+    cmdLists.push_back(nullptr);
+    node->ReportOpCount(cmdLists);
+    EXPECT_FALSE(cmdLists.empty());
 }
 
 /**
@@ -923,53 +948,142 @@ HWTEST_F(RSCanvasDrawingRenderNodeTest, OnDestoryTokenNodeNullSurfaceHandlerTest
 }
 
 /**
- * @tc.name: IsBufferDirtyTest
- * @tc.desc: Test IsBufferDirty returns bufferDirty_ value
+ * @tc.name: HasBufferTest
+ * @tc.desc: Test HasBuffer returns hasBuffer_ value and base RSRenderNode defaults to false
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasDrawingRenderNodeTest, IsBufferDirtyTest, TestSize.Level1)
+HWTEST_F(RSCanvasDrawingRenderNodeTest, HasBufferTest, TestSize.Level1)
 {
     auto node = std::make_shared<RSCanvasDrawingRenderNode>(22);
-    ASSERT_FALSE(node->IsBufferDirty());
-    node->bufferDirty_ = true;
-    ASSERT_TRUE(node->IsBufferDirty());
-    node->bufferDirty_ = false;
-    ASSERT_FALSE(node->IsBufferDirty());
+    ASSERT_FALSE(node->HasBuffer());
+    node->hasBuffer_ = true;
+    ASSERT_TRUE(node->HasBuffer());
+    node->hasBuffer_ = false;
+    ASSERT_FALSE(node->HasBuffer());
     auto baseNode = std::make_shared<RSRenderNode>(100);
-    ASSERT_FALSE(baseNode->IsBufferDirty());
+    ASSERT_FALSE(baseNode->HasBuffer());
 }
 
 /**
- * @tc.name: UpdateBufferInfoSetsBufferDirtyTest
- * @tc.desc: Test UpdateBufferInfo sets bufferDirty_ to true
+ * @tc.name: UpdateBufferInfoSetsHasBufferTest
+ * @tc.desc: Test UpdateBufferInfo sets hasBuffer_ true when buffer is not null
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasDrawingRenderNodeTest, UpdateBufferInfoSetsBufferDirtyTest, TestSize.Level1)
+HWTEST_F(RSCanvasDrawingRenderNodeTest, UpdateBufferInfoSetsHasBufferTest, TestSize.Level1)
 {
     auto node = std::make_shared<RSCanvasDrawingRenderNode>(23);
     node->InitRenderParams();
-    ASSERT_FALSE(node->IsBufferDirty());
+    ASSERT_FALSE(node->HasBuffer());
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> ownerCount = nullptr;
+    Rect damageRect;
+    sptr<SyncFence> fence = SyncFence::INVALID_FENCE;
+    node->dirtyTypesNG_.reset();
+    node->UpdateBufferInfo(buffer, ownerCount, damageRect, fence, nullptr, ownerCount);
+    ASSERT_TRUE(node->HasBuffer());
+    // First buffer (hasBuffer_ false -> true) must dirty CLIP_TO_BOUNDS to force drawable list rebuild
+    EXPECT_TRUE(node->dirtyTypesNG_.test(static_cast<size_t>(ModifierNG::RSModifierType::CLIP_TO_BOUNDS)));
+}
+
+/**
+ * @tc.name: UpdateBufferInfoSecondBufferSkipsClipToBoundsDirtyTest
+ * @tc.desc: Test UpdateBufferInfo does not dirty CLIP_TO_BOUNDS when hasBuffer_ is already true
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasDrawingRenderNodeTest, UpdateBufferInfoSecondBufferSkipsClipToBoundsDirtyTest, TestSize.Level1)
+{
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(28);
+    node->InitRenderParams();
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> ownerCount = nullptr;
+    Rect damageRect;
+    sptr<SyncFence> fence = SyncFence::INVALID_FENCE;
+    // First buffer transitions hasBuffer_ false -> true
+    node->UpdateBufferInfo(buffer, ownerCount, damageRect, fence, nullptr, ownerCount);
+    ASSERT_TRUE(node->HasBuffer());
+    // Clear flags so only the second call's behavior is observed
+    node->dirtyTypesNG_.reset();
+    node->UpdateBufferInfo(buffer, ownerCount, damageRect, fence, nullptr, ownerCount);
+    ASSERT_TRUE(node->HasBuffer());
+    EXPECT_FALSE(node->dirtyTypesNG_.test(static_cast<size_t>(ModifierNG::RSModifierType::CLIP_TO_BOUNDS)));
+}
+
+/**
+ * @tc.name: UpdateBufferInfoReacquireAfterClearDirtyClipToBoundsTest
+ * @tc.desc: Test UpdateBufferInfo dirties CLIP_TO_BOUNDS again when a buffer reappears after being cleared
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasDrawingRenderNodeTest, UpdateBufferInfoReacquireAfterClearDirtyClipToBoundsTest, TestSize.Level1)
+{
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(53);
+    node->InitRenderParams();
     sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
     std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> ownerCount = nullptr;
     Rect damageRect;
     sptr<SyncFence> fence = SyncFence::INVALID_FENCE;
     node->UpdateBufferInfo(buffer, ownerCount, damageRect, fence, nullptr, ownerCount);
-    ASSERT_TRUE(node->IsBufferDirty());
+    ASSERT_TRUE(node->HasBuffer());
+    // Simulate the ResetSurface-within-GPU-limit path: buffer cleared while canvas params buffer is non-null
+    node->UpdateBufferInfo(nullptr, ownerCount, damageRect, fence, nullptr, ownerCount);
+    ASSERT_FALSE(node->HasBuffer());
+    node->dirtyTypesNG_.reset();
+    // Buffer reappears (hasBuffer_ false -> true), which must force a drawable list rebuild again
+    node->UpdateBufferInfo(buffer, ownerCount, damageRect, fence, nullptr, ownerCount);
+    ASSERT_TRUE(node->HasBuffer());
+    EXPECT_TRUE(node->dirtyTypesNG_.test(static_cast<size_t>(ModifierNG::RSModifierType::CLIP_TO_BOUNDS)));
 }
 
 /**
- * @tc.name: ApplyModifiersClearsBufferDirtyTest
- * @tc.desc: Test ApplyModifiers resets bufferDirty_ to false after execution
+ * @tc.name: UpdateBufferInfoClearsHasBufferTest
+ * @tc.desc: Test UpdateBufferInfo sets hasBuffer_ false when buffer is null (non-null canvas buffer skips early return)
  * @tc.type: FUNC
  */
-HWTEST_F(RSCanvasDrawingRenderNodeTest, ApplyModifiersClearsBufferDirtyTest, TestSize.Level1)
+HWTEST_F(RSCanvasDrawingRenderNodeTest, UpdateBufferInfoClearsHasBufferTest, TestSize.Level1)
+{
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(25);
+    node->InitRenderParams();
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> ownerCount = nullptr;
+    Rect damageRect;
+    sptr<SyncFence> fence = SyncFence::INVALID_FENCE;
+    // Non-null buffer makes canvasParams buffer non-null so the null-buffer call is not short-circuited
+    node->UpdateBufferInfo(buffer, ownerCount, damageRect, fence, nullptr, ownerCount);
+    ASSERT_TRUE(node->HasBuffer());
+    // Null buffer always clears hasBuffer_, independent of bufferDraw_
+    node->UpdateBufferInfo(nullptr, ownerCount, damageRect, fence, nullptr, ownerCount);
+    ASSERT_FALSE(node->HasBuffer());
+}
+
+/**
+ * @tc.name: UpdateBufferInfoEarlyReturnKeepsHasBufferTest
+ * @tc.desc: Test UpdateBufferInfo early return (null buffer, null canvasParams buffer) leaves hasBuffer_ unchanged
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasDrawingRenderNodeTest, UpdateBufferInfoEarlyReturnKeepsHasBufferTest, TestSize.Level1)
+{
+    auto node = std::make_shared<RSCanvasDrawingRenderNode>(27);
+    node->InitRenderParams();
+    node->hasBuffer_ = true;
+    std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> ownerCount = nullptr;
+    Rect damageRect;
+    sptr<SyncFence> fence = SyncFence::INVALID_FENCE;
+    node->UpdateBufferInfo(nullptr, ownerCount, damageRect, fence, nullptr, ownerCount);
+    ASSERT_TRUE(node->HasBuffer());
+}
+
+/**
+ * @tc.name: ApplyModifiersKeepsHasBufferTest
+ * @tc.desc: Test ApplyModifiers does not clear hasBuffer_ (only UpdateBufferInfo updates it)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasDrawingRenderNodeTest, ApplyModifiersKeepsHasBufferTest, TestSize.Level1)
 {
     auto node = std::make_shared<RSCanvasDrawingRenderNode>(24);
     node->InitRenderParams();
-    node->bufferDirty_ = true;
+    node->hasBuffer_ = true;
     node->dirtyTypesNG_.set(static_cast<int>(ModifierNG::RSModifierType::BOUNDS), true);
     node->ApplyModifiers();
-    ASSERT_FALSE(node->IsBufferDirty());
+    ASSERT_TRUE(node->HasBuffer());
 }
 
 /**

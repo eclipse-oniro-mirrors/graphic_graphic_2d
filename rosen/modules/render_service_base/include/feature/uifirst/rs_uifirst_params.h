@@ -48,6 +48,8 @@ struct RSUIFirstRenderParams {
     bool leashAllEnabled = false;
     bool isPartialSynced = false;
     bool uifirstDisabledByAnimationOverlap = false;
+    // true when the content AppWindow under the leash was ready to draw for the cache being rendered
+    bool uifirstContentReady = false;
 };
 
 /*

@@ -19,6 +19,27 @@
 #include "effect_image_chain.h"
 
 namespace OHOS::Rosen {
+
+// Type names of the built-in EffectImageFilter instances. They feed the default GPU resource
+// tag name and must stay aligned with the EffectKit API names.
+constexpr const char* FILTER_TYPE_BLUR = "blur";
+constexpr const char* FILTER_TYPE_BRIGHTNESS = "brightness";
+constexpr const char* FILTER_TYPE_SCALE = "scale";
+constexpr const char* FILTER_TYPE_GRAYSCALE = "grayscale";
+constexpr const char* FILTER_TYPE_INVERT = "invert";
+constexpr const char* FILTER_TYPE_MAP_COLOR_BY_BRIGHTNESS = "mapColorByBrightness";
+constexpr const char* FILTER_TYPE_GAMMA_CORRECTION = "gammaCorrection";
+constexpr const char* FILTER_TYPE_SET_COLOR_MATRIX = "setColorMatrix";
+constexpr const char* FILTER_TYPE_WATER_GLASS = "waterGlass";
+constexpr const char* FILTER_TYPE_REEDED_GLASS = "reededGlass";
+constexpr const char* FILTER_TYPE_MASK_TRANSITION = "maskTransition";
+constexpr const char* FILTER_TYPE_WATER_DROPLET_TRANSITION = "waterDropletTransition";
+constexpr const char* FILTER_TYPE_ELLIPTICAL_GRADIENT_BLUR = "ellipticalGradientBlur";
+constexpr const char* FILTER_TYPE_OUTLINE = "outline";
+constexpr const char* FILTER_TYPE_HALFTONE = "halftone";
+constexpr const char* FILTER_TYPE_EMBOSS = "emboss";
+constexpr const char* FILTER_TYPE_IRIDESCENCE = "iridescence";
+
 class EffectImageFilter {
 public:
     virtual ~EffectImageFilter() = default;
@@ -288,7 +309,6 @@ public:
         std::shared_ptr<OH_NativeBuffer>& dstNativeBuffer,
         const std::vector<std::shared_ptr<EffectImageFilter>>& effectFilters,
         int32_t* syncFenceFd,
-        bool releaseGpuContext,
         uint32_t customTagId = 0, const std::string& customTagName = "",
         std::string* gpuMemoryStatistics = nullptr);
 #endif

@@ -1287,6 +1287,75 @@ HWTEST_F(VSyncDistributorTest, ConnectionsPostEventTest004, Function | MediumTes
 }
 
 /*
+* Function: PostEvent
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. close receive fd to make SendData fail 2. call PostEvent once,
+*                  the counter is still 0 on the first failure, so 0 % FAIL_POST_VSYNC_LOG_INTERVAL == 0 and
+*                  the log-interval if-true path (VLOGW) is taken, then the counter becomes 1
+*/
+HWTEST_F(VSyncDistributorTest, PostEventFailCountTest001, Function | MediumTest| Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "test");
+    ASSERT_NE(conn->socketPair_, nullptr);
+    conn->CloseReceiveFd();
+    ASSERT_EQ(conn->info_.failPostVSyncCount_, 0);
+
+    int32_t ret = conn->PostEvent(10000000, 8333333, 1);
+    // peer receive fd is closed, so SendData fails and PostEvent returns a negative error code
+    EXPECT_LT(ret, 0);
+    // the interval check saw the initial zero counter: the log branch was taken on the first failure
+    EXPECT_EQ(conn->info_.failPostVSyncCount_, 1);
+}
+
+/*
+* Function: PostEvent
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. close receive fd to make SendData fail 2. call PostEvent FAIL_POST_VSYNC_LOG_INTERVAL times,
+*                  the if-false path is taken for counter values below the interval and the if-true
+*                  path (VLOGW) is taken again when the counter is a multiple of the interval
+*/
+HWTEST_F(VSyncDistributorTest, PostEventFailCountTest002, Function | MediumTest| Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "test");
+    ASSERT_NE(conn->socketPair_, nullptr);
+    conn->CloseReceiveFd();
+    ASSERT_EQ(conn->info_.failPostVSyncCount_, 0);
+
+    for (uint64_t i = 0; i < FAIL_POST_VSYNC_LOG_INTERVAL; ++i) {
+        int32_t ret = conn->PostEvent(10000000, 8333333, 1);
+        EXPECT_LE(ret, -1);
+    }
+    // after FAIL_POST_VSYNC_LOG_INTERVAL failures the counter equals the interval and is a multiple of it again
+    EXPECT_EQ(conn->info_.failPostVSyncCount_, FAIL_POST_VSYNC_LOG_INTERVAL);
+    EXPECT_EQ(conn->info_.failPostVSyncCount_ % FAIL_POST_VSYNC_LOG_INTERVAL, 0);
+}
+
+/*
+* Function: PostEvent
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. call PostEvent with a valid socketpair so the send succeeds 2. the success
+*                  branch is taken and the fail counter must stay 0 (only failures increase it)
+*/
+HWTEST_F(VSyncDistributorTest, PostEventFailCountTest003, Function | MediumTest| Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "test");
+    ASSERT_NE(conn->socketPair_, nullptr);
+    ASSERT_EQ(conn->info_.failPostVSyncCount_, 0);
+
+    int32_t ret = conn->PostEvent(10000000, 8333333, 1);
+    // the socketpair channel is created in the constructor, so the first SendData succeeds
+    EXPECT_GT(ret, 0);
+    // a successful post must not touch the fail counter
+    EXPECT_EQ(conn->info_.failPostVSyncCount_, 0);
+}
+
+/*
 * Function: ComputeActualPeriodTest
 * Type: Function
 * Rank: Important(2)
@@ -2474,6 +2543,42 @@ HWTEST_F(VSyncDistributorTest, OnVSyncTriggerThermalLimitTest004, Function | Med
     ASSERT_EQ(vsyncDistributor->RemoveConnection(conn), VSYNC_ERROR_OK);
     vsyncDistributor->vsyncMode_ = vsyncMode;
 }
+
+/*
+* Function: PostEventEagainRetryTest001
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. fill the socket send buffer without reading the peer side, so SendData returns
+*                  ERRNO_EAGAIN and PostEvent enters the retry block, which removes the earliest record
+*                  and resends successfully 2. the success path does not touch failPostVSyncCount_
+*/
+HWTEST_F(VSyncDistributorTest, PostEventEagainRetryTest001, Function | MediumTest| Level3)
+{
+    sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "test");
+    ASSERT_NE(conn->socketPair_, nullptr);
+    ASSERT_EQ(conn->info_.failPostVSyncCount_, 0);
+
+    // fill the send buffer until SendData reports ERRNO_EAGAIN; the peer never reads
+    int64_t data[3] = { 10000000, 8333333, 1 };
+    int32_t ret = 0;
+    constexpr int32_t FILL_LIMIT = 100000; // far exceeds the channel size, guards against an infinite loop
+    for (int32_t i = 0; i < FILL_LIMIT; i++) {
+        ret = conn->socketPair_->SendData(data, sizeof(data));
+        if (ret < 0) {
+            break;
+        }
+    }
+    // the buffer is full: only ERRNO_EAGAIN is expected, another error means the test premise is wrong
+    ASSERT_EQ(ret, ERRNO_EAGAIN);
+
+    // PostEvent: the first SendData hits EAGAIN, the retry block frees one record and the resend succeeds
+    ret = conn->PostEvent(10000000, 8333333, 1);
+    EXPECT_GT(ret, 0);
+    // the success path never touches the failure counter
+    EXPECT_EQ(conn->info_.failPostVSyncCount_, 0);
+}
+
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

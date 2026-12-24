@@ -49,10 +49,7 @@ ohos_fuzztest("RSLinearGradientBlurShaderFilterFuzzTest") {
     "-Dprivate=public",
     "-Dprotected=public",
   ]
-  sources = [
-    "//foundation/graphic/graphic_2d/rosen/modules/render_service_base/src/common/rs_common_hook.cpp",
-    "rslineargradientblurshaderfilter_fuzzer.cpp"
-  ]
+  sources = [ "rslineargradientblurshaderfilter_fuzzer.cpp" ]
 }
 
 ###############################################################################

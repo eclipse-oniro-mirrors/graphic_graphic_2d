@@ -178,11 +178,15 @@ bool TextStyle::EqualByFonts(const TextStyle &rhs) const
 bool TextStyle::MatchOneAttribute(StyleType styleType, const TextStyle &rhs) const
 {
     switch (styleType) {
-        case FOREGROUND:
-            return (!foregroundBrush.has_value() && !rhs.foregroundBrush.has_value() &&
-                !foregroundPen.has_value() && !rhs.foregroundPen.has_value() && color == rhs.color) ||
-                (foregroundBrush == rhs.foregroundBrush &&
-                foregroundPen == rhs.foregroundPen);
+        case FOREGROUND: {
+            // When neither side sets a brush/pen the foreground is the plain colour, so compare the
+            // colour; comparing two empty optionals would be true for any colour pair.
+            if (!foregroundBrush.has_value() && !rhs.foregroundBrush.has_value() &&
+                !foregroundPen.has_value() && !rhs.foregroundPen.has_value()) {
+                return color == rhs.color;
+            }
+            return foregroundBrush == rhs.foregroundBrush && foregroundPen == rhs.foregroundPen;
+        }
         case BACKGROUND:
             return backgroundBrush == rhs.backgroundBrush &&
                 backgroundPen == rhs.backgroundPen;

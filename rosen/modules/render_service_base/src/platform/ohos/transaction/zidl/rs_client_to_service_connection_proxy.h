@@ -44,8 +44,8 @@ public:
     ErrCode GetPixelMapByProcessId(std::vector<PixelMapInfo>& pixelMapInfoVector, pid_t pid,
         int32_t& repCode) override;
     
-    ErrCode CreatePixelMapFromSurface(sptr<Surface> surface, const Rect &srcRect,
-        std::shared_ptr<Media::PixelMap> &pixelMap, bool transformEnabled = false) override;
+    ErrCode CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer, const Rect& srcRect,
+        GraphicTransformType transform, bool transformEnabled, std::shared_ptr<Media::PixelMap>& pixelMap) override;
 
     ErrCode GetDefaultScreenId(uint64_t& screenId) override;
     ErrCode GetActiveScreenId(uint64_t& screenId) override;
@@ -167,6 +167,7 @@ public:
     ErrCode GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize) override;
     ErrCode GetMemoryGraphics(std::vector<MemoryGraphic>& memoryGraphics) override;
     std::vector<MemoryGraphic> GetMemoryGraphicsByRenderPid(int32_t renderPid) override;
+    uint64_t GetRenderServiceGLMemory(int32_t renderPid) override;
     ErrCode GetScreenBacklight(uint64_t id, int32_t& level) override;
 
     void SetScreenBacklight(const RsScreenBrightnessData& brightnessData) override;
@@ -402,6 +403,10 @@ private:
     ErrCode SetOverlayDisplayMode(int32_t mode) override;
 #endif
     ErrCode SendVideoRateInfo(const std::unordered_map<std::string, std::string>& videoRateInfo) override;
+
+    ErrCode SetDelayedCleanupEnabled(bool isDelayedCleanup) override;
+
+    ErrCode TriggerImmediateCleanup(pid_t targetPid) override;
 
     void RegisterRemoteRefreshCallback() override {};
 

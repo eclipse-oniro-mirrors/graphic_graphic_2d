@@ -526,8 +526,7 @@ RSC_EXPORT std::shared_ptr<RSRenderPropertyBase> RSProperty<std::shared_ptr<RSNG
 
 #define UPDATE_TO_RENDER(Command, value, type)                                                                       \
     auto node = target_.lock();                                                                                      \
-    if (node != nullptr) {                                                                                           \
-        node->LoadRenderNodeIfNeed();                                                                                \
+    if (node != nullptr && node->GetNodeState() == RSNodeState::ACTIVE) {                                            \
         auto transaction = node->GetRSTransaction();                                                                 \
         if (!transaction) {                                                                                          \
             do {                                                                                                     \
@@ -765,13 +764,6 @@ template<>
 void RSProperty<DepthLightPara>::UpdateToRender(const DepthLightPara& value, PropertyUpdateType type) const
 {
     UPDATE_TO_RENDER(RSUpdatePropertyDepthLightPara, value, type);
-}
-
-template<>
-void RSProperty<Drawing::ColorMatrix>::UpdateToRender(
-    const Drawing::ColorMatrix& value, PropertyUpdateType type) const
-{
-    UPDATE_TO_RENDER(RSUpdatePropertyColorMatrix, value, type);
 }
 
 // Lightweight IPC: when context fields are unchanged, send only frameIndex.

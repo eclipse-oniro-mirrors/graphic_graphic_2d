@@ -227,7 +227,6 @@ void RSUifirstManager::ResetUifirstNode(std::shared_ptr<RSSurfaceRenderNode>& no
     RemoveFirstFrameCacheGeneratedNode(nodePtr->GetId());
     if (SetUifirstNodeEnableParam(*nodePtr, MultiThreadCacheType::NONE)) {
         // enable ->disable
-        SetNodeNeedForceUpdateFlag(true);
         auto screenId = GetScreenId(nodePtr->GetAncestorScreenNode());
         if (screenId != INVALID_SCREEN_ID) {
             hasForceUpdateScreen_.insert(screenId);
@@ -458,6 +457,13 @@ void RSUifirstManager::NotifyUIStartingWindow(NodeId id, bool waitUifirstFrame,
                 RS_TRACE_NAME_FMT("NotifyUIStartingWindow child not drawn, id:%" PRIu64, surfaceChild->GetId());
                 continue;
             }
+            // the completed cache must be rendered when the content app window was ready to draw,
+            // otherwise the cache may still be transparent though the app window is on the tree
+            if (!subCache.GetCompletedCacheSurfaceUifirstContentReady()) {
+                RS_TRACE_NAME_FMT("NotifyUIStartingWindow cache not ready, keep waiting, id:%" PRIu64,
+                    surfaceChild->GetId());
+                continue;
+            }
         }
 
         surfaceChild->SetWaitUifirstFirstFrame(waitUifirstFrame);
@@ -532,7 +538,6 @@ void RSUifirstManager::ProcessDoneNodeInner()
             drawable->GetRsSubThreadCache().CheckCacheSurface()) {
             drawable->GetRsSubThreadCache().UpdateCompletedCacheSurface();
             RenderGroupUpdate(drawable);
-            SetNodeNeedForceUpdateFlag(true);
             auto surfaceParams = static_cast<RSSurfaceRenderParams*>(drawable->GetRenderParams().get());
             if (surfaceParams) {
                 auto screenId = GetScreenId(surfaceParams->GetAncestorScreenNode());
@@ -615,7 +620,6 @@ void RSUifirstManager::ProcessDoneNode()
 #ifdef RS_ENABLE_PREFETCH
     __builtin_prefetch(&pendingResetNodes_, 0, 1);
 #endif
-    SetNodeNeedForceUpdateFlag(false);
     hasForceUpdateScreen_.clear();
     ProcessDoneNodeInner();
 
@@ -782,8 +786,7 @@ void RSUifirstManager::SyncHDRDisplayParam(std::shared_ptr<DrawableV2::RSSurface
     ScreenId id = screenParams->GetScreenId();
     auto& rsSubThreadCache = drawable->GetRsSubThreadCache();
     rsSubThreadCache.SetHDRPresent(isHdrOn);
-    bool skipColorSpaceConversion = screenParams->GetScreenProperty().GetSkipColorSpaceConversion();
-    rsSubThreadCache.SetSkipColorSpaceConversion(skipColorSpaceConversion);
+    rsSubThreadCache.SetSkipColorSpaceConversion(screenParams->IsSkipColorSpaceConversion());
     bool isScRGBEnable = RSSystemParameters::IsNeedScRGBForP3(screenParams->GetNewColorSpace()) &&
         GetUiFirstSwitch();
     GraphicColorGamut effectiveColorGamut = colorGamut;
@@ -1283,7 +1286,11 @@ void RSUifirstManager::RestoreSkipSyncNode()
             processingCardNodeSkipSync_.count(it.first) == 0) {
             toDelete.push_back(it.first);
             RS_OPTIONAL_TRACE_NAME_FMT("RestoreSkipSyncNode %" PRIu64" num:%zu", it.first, it.second.size());
-            for (auto& node : it.second) {
+            for (auto& weakNode : it.second) {
+                auto node = weakNode.lock();
+                if (!node) {
+                    continue;
+                }
                 if (auto surfaceNode = RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(node)) {
                     surfaceNode->SetUifirstSkipPartialSync(false);
                 }
@@ -2091,16 +2098,16 @@ bool RSUifirstManager::IsNonFocusWindowCache(RSSurfaceRenderNode& node, bool ani
         && (needFilterSCB || node.IsSelfDrawingType())) {
         return false;
     }
-    // when system do animation assign focus window not on top to subthread
+    // post focus window to subthread during system animation if the window is not at the top layer
     bool focus = RSUifirstManager::Instance().IsFocusedNode(node) &&
-    !(RSUifirstManager::Instance().IsInSystemWindowAnimate() &&
-    !RSUifirstManager::Instance().IsTopLeashWindow(node.GetId()));
+        !(RSUifirstManager::Instance().IsInSystemWindowAnimate() &&
+        !RSUifirstManager::Instance().IsTopLeashWindow(node.GetId()));
     // open app with modal window animation, close uifirst
     bool modalAnimation = animation && node.GetUIFirstSwitch() == RSUIFirstSwitch::MODAL_WINDOW_CLOSE;
     bool optFocus = focus || UNLIKELY(node.GetUIFirstSwitch() == RSUIFirstSwitch::FORCE_DISABLE_NONFOCUS);
     if (optFocus && (node.GetHasSharedTransitionNode() || !animation || modalAnimation)) {
         RS_TRACE_NAME_FMT("IsNonFocusWindowCache: surfaceName[%s] focus:%d optFocus:%d animation:%d switch:%d"
-            "IsInSystemWindowAnimate: %d IsTopLeashWindow: %d", surfaceName.c_str(), focus, optFocus, animation,
+            " IsInSystemWindowAnimate:%d IsTopLeashWindow:%d", surfaceName.c_str(), focus, optFocus, animation,
             node.GetUIFirstSwitch(), RSUifirstManager::Instance().IsInSystemWindowAnimate(),
             RSUifirstManager::Instance().IsTopLeashWindow(node.GetId()));
         return false;
@@ -2282,6 +2289,33 @@ bool RSUifirstManager::ForceUpdateUifirstNodes(RSSurfaceRenderNode& node)
     return false;
 }
 
+// if appWindow's child node is created by SCB, the appWindow belongs to SCB
+bool RSUifirstManager::IsSceneBoardWindow(const RSSurfaceRenderNode& node)
+{
+    auto children = node.GetChildren();
+    if (children == nullptr || children->empty()) {
+        return false;
+    }
+    for (const auto& child : *children) {
+        if (child != nullptr && child->IsSceneBoard()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void RSUifirstManager::TraceFocusAppWindowPid(RSSurfaceRenderNode& node)
+{
+    auto surfaceParentPtr = RSBaseRenderNode::ReinterpretCast<RSSurfaceRenderNode>(node.GetParent().lock());
+    bool isFocusedAppWindow = node.IsFocusedNode(RSMainThread::Instance()->GetFocusNodeId());
+    bool isFocusedLeashWindow = surfaceParentPtr != nullptr
+        && surfaceParentPtr->IsFocusedNode(RSMainThread::Instance()->GetFocusLeashWindowId());
+    if (isFocusedAppWindow || isFocusedLeashWindow) {
+        RS_TRACE_NAME_FMT("focus window surfaceName[%s], nodeid[%" PRIu64 "], pid[%d]",
+            node.GetName().c_str(), node.GetId(), ExtractPid(node.GetId()));
+    }
+}
+
 void RSUifirstManager::UpdateUifirstNodes(RSSurfaceRenderNode& node, bool ancestorNodeHasAnimation)
 {
     RS_TRACE_NAME_FMT("UpdateUifirstNodes: Id[%" PRIu64 "] name[%s] FLId[%" PRIu64 "] Ani[%d] Support[%d] "
@@ -2290,6 +2324,11 @@ void RSUifirstManager::UpdateUifirstNodes(RSSurfaceRenderNode& node, bool ancest
         ancestorNodeHasAnimation, node.GetUifirstSupportFlag(), isUiFirstOn_, isCardUiFirstOn_,
         node.uifirstState_.isForceMarked, node.GetSpecialLayerMgr().Find(SpecialLayerType::HAS_PROTECTED),
         node.GetUIFirstSwitch(), curUifirstWindowNums_, uifirstWindowsNumThreshold_);
+
+    // Trace focus AppWindow's Pid in multi window mode
+    if (GetUiFirstMode() == UiFirstModeType::MULTI_WINDOW_MODE && node.IsAppWindow() && !IsSceneBoardWindow(node)) {
+        TraceFocusAppWindowPid(node);
+    }
 
     if (!ancestorNodeHasAnimation && node.GetUifirstDisabledByAnimationOverlap()) {
         node.SetUifirstDisabledByAnimationOverlap(false);
@@ -2349,6 +2388,7 @@ void RSUifirstManager::UifirstStateChange(RSSurfaceRenderNode& node, MultiThread
             AddCardNodes(node.GetId(), currentFrameCacheType);
             node.SetSubThreadAssignable(true);
             node.SetNeedCacheSurface(false);
+            UpdateStartingWindowContentReady(node);
             IncreaseUifirstWindowCount(node);
         } else { // keep disable
             RS_OPTIONAL_TRACE_NAME_FMT("UIFirst_keep disable  %" PRIu64, node.GetId());
@@ -2361,6 +2401,7 @@ void RSUifirstManager::UifirstStateChange(RSSurfaceRenderNode& node, MultiThread
             RS_OPTIONAL_TRACE_NAME_FMT("UIFirst_keep enable  %" PRIu64, node.GetId());
             RS_LOGD("uifirst keep enable. %{public}s id:%{public}" PRIu64, node.GetName().c_str(), node.GetId());
             AddPendingPostNode(node.GetId(), surfaceNode, currentFrameCacheType);
+            UpdateStartingWindowContentReady(node);
             IncreaseUifirstWindowCount(node);
         } else { // switch: enable -> disable
             RS_TRACE_NAME_FMT("UIFirst_switch enable -> disable %" PRIu64, node.GetId());
@@ -2798,6 +2839,25 @@ void RSUifirstManager::CheckAndBlockFirstFrameCallback(RSSurfaceRenderNode& surf
             RS_TRACE_NAME_FMT("BlockFrameCallback id:%" PRIu64, surfaceChild->GetId());
             surfaceNode.SetUifirstHasContentAppWindow(true);
             surfaceChild->SetWaitUifirstFirstFrame(true);
+            return;
+        }
+    }
+}
+
+// Stamp whether the content AppWindow under this leash is ready to draw, so that the subthread cache
+// of the leash can carry the result and gate the first frame callback until a content cache is done.
+void RSUifirstManager::UpdateStartingWindowContentReady(RSSurfaceRenderNode& leashNode)
+{
+    if (leashNode.GetUifirstStartingWindowId() == INVALID_NODEID) {
+        return;
+    }
+    for (auto& child : *(leashNode.GetSortedChildren())) {
+        if (!child) {
+            continue;
+        }
+        auto surfaceChild = child->ReinterpretCastTo<RSSurfaceRenderNode>();
+        if (surfaceChild && IsContentAppWindow(surfaceChild)) {
+            leashNode.SetUifirstContentReady(surfaceChild->IsFirstFrameReadyToDraw());
             return;
         }
     }

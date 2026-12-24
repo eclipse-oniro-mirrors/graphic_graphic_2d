@@ -3460,4 +3460,29 @@ HWTEST_F(RSUniRenderProcessorTest, GetLayerInfo_NegativeDstRectTest001, TestSize
     EXPECT_EQ(layerSize.h, expBottom);
 }
 
+/**
+ * @tc.name: ConfigureSolidColorLayer001
+ * @tc.desc: Test ConfigureSolidColorLayer clamps out-of-range RSColor channels to
+ *           [0, 255] before narrowing to uint8_t GraphicLayerColor fields, instead
+ *           of letting the values wrap around.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUniRenderProcessorTest, ConfigureSolidColorLayer001, Function | SmallTest | Level1)
+{
+    ASSERT_NE(renderProcessor, nullptr);
+    RSLayerPtr layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    ASSERT_NE(layer, nullptr);
+    RSSurfaceRenderParams params(0);
+    // channel values: above range, negative, in range, above range
+    params.SetSolidLayerColor(Color(300, -5, 128, 1000));
+    GraphicIRect boundsDst = {0, 0, 100, 100};
+    GraphicIRect boundsSrc = {0, 0, 100, 100};
+    renderProcessor->ConfigureSolidColorLayer(layer, 1, params, boundsDst, boundsSrc);
+    GraphicLayerColor layerColor = layer->GetLayerColor();
+    EXPECT_EQ(layerColor.r, 255); // 300 saturates instead of wrapping to 44
+    EXPECT_EQ(layerColor.g, 0);   // -5 saturates instead of wrapping to 251
+    EXPECT_EQ(layerColor.b, 128); // in-range value passes through unchanged
+    EXPECT_EQ(layerColor.a, 255); // 1000 saturates
+}
 }

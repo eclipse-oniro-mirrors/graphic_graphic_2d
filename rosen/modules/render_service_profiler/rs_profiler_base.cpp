@@ -42,6 +42,7 @@
 #include "command/rs_effect_node_command.h"
 #include "command/rs_proxy_node_command.h"
 #include "command/rs_root_node_command.h"
+#include "command/rs_union_node_command.h"
 #include "command/rs_surface_node_command.h"
 #include "feature/window_keyframe/rs_window_keyframe_node_command.h"
 #include "modifier_ng/rs_modifier_ng_type.h"
@@ -52,6 +53,7 @@
 #include "pipeline/rs_screen_render_node.h"
 #include "pipeline/rs_logical_display_render_node.h"
 #include "transaction/rs_ashmem_helper.h"
+#include "utils/sealed_memfd.h"
 
 #include "parameters.h"
 
@@ -815,6 +817,11 @@ void RSProfiler::MarshalNode(const RSRenderNode& node, std::stringstream& data, 
         data.write(reinterpret_cast<const char*>(&isRepaintBoundary), sizeof(isRepaintBoundary));
     }
 
+    if (fileVersion >= RSFILE_VERSION_EXCLUDED_FROM_NODE_GROUP) {
+        const bool isExcludedFromNodeGroup = node.IsExcludedFromNodeGroup();
+        data.write(reinterpret_cast<const char*>(&isExcludedFromNodeGroup), sizeof(isExcludedFromNodeGroup));
+    }
+
     MarshalNodeModifiers(node, data, fileVersion, skipDrawCmdModifiers, isBetaRecording);
 }
 
@@ -1106,6 +1113,8 @@ std::string RSProfiler::UnmarshalNode(RSContext& context, std::stringstream& dat
         RSCanvasDrawingNodeCommandHelper::Create(context, id, isTextureExportNode);
     } else if (type == RSRenderNodeType::WINDOW_KEYFRAME_NODE) {
         RSWindowKeyFrameNodeCommandHelper::Create(context, id, isTextureExportNode);
+    } else if (type == RSRenderNodeType::UNION_NODE) {
+        UnionNodeCommandHelper::Create(context, id, isTextureExportNode);
     } else {
         RootNodeCommandHelper::Create(context, id, isTextureExportNode);
     }
@@ -1147,10 +1156,19 @@ std::string RSProfiler::UnmarshalNode(RSContext& context, std::stringstream& dat
         return "UnmarshalNode: Cannot read isRepaintBoundary";
     }
 
+    bool isExcludedFromNodeGroup = false;
+    if ((fileVersion >= RSFILE_VERSION_EXCLUDED_FROM_NODE_GROUP) &&
+        !data.read(reinterpret_cast<char*>(&isExcludedFromNodeGroup), sizeof(isExcludedFromNodeGroup))) {
+        return "UnmarshalNode: Cannot read isExcludedFromNodeGroup";
+    }
+
     if (const auto node = context.GetMutableNodeMap().GetRenderNode(nodeId)) {
         node->GetMutableRenderProperties().SetPositionZ(positionZ);
         node->GetMutableRenderProperties().SetPivotZ(pivotZ);
         node->nodeGroupType_ = nodeGroupType;
+        if (isExcludedFromNodeGroup) {
+            node->ExcludedFromNodeGroup(true);
+        }
 #ifdef SUBTREE_PARALLEL_ENABLE
         node->MarkRepaintBoundary(repaintBoundary);
 #endif
@@ -1715,8 +1733,9 @@ void CacheSharedTypeface(uint64_t id, const Drawing::SharedTypeface& typeface)
         IsTypefaceVariation(typeface)) {
         return;
     }
-
-    const auto data = ::mmap(nullptr, typeface.size_, PROT_READ, MAP_SHARED, typeface.fd_, 0);
+    // fd_ is a sealed memfd (O_RDWR): a MAP_SHARED read-only mapping is rejected with
+    // EPERM after F_SEAL_WRITE, so map privately over the same page-cache pages.
+    const auto data = ::mmap(nullptr, typeface.size_, PROT_READ, MAP_PRIVATE, typeface.fd_, 0);
     if (data && (data != MAP_FAILED)) { // NOLINT
         CacheAshmemData(id, reinterpret_cast<const uint8_t*>(data), typeface.size_);
         ::munmap(data, typeface.size_);
@@ -1732,38 +1751,38 @@ bool FetchSharedTypeface(uint64_t id, Drawing::SharedTypeface& typeface)
         return false;
     }
 
-    const auto file = AshmemCreate("HRPSharedTypeface", typeface.size_);
-    if ((file == INVALID_FD) || (AshmemSetProt(file, PROT_READ | PROT_WRITE) != EOK)) {
-        ::close(file);
-        HRPE("FetchSharedTypeface: Cannot create typeface file");
-        return false;
-    }
-
+    // Variation placeholder: receiver clones the cached base typeface and never
+    // reads fd_ content, so an empty region is enough to satisfy the fd slot.
     if (IsTypefaceVariation(typeface)) {
+        const auto file = AshmemCreate("HRPSharedTypeface", typeface.size_);
+        if ((file == INVALID_FD) || (AshmemSetProt(file, PROT_READ | PROT_WRITE) != EOK)) {
+            ::close(file);
+            HRPE("FetchSharedTypeface: Cannot create typeface file");
+            return false;
+        }
         typeface.fd_ = file;
         return true;
     }
 
     const auto cached = GetCachedAshmemData(id, typeface.size_);
     if (!cached) {
-        ::close(file);
         HRPE("FetchSharedTypeface: Cannot get cached data");
         return false;
     }
 
-    const auto data = ::mmap(nullptr, typeface.size_, PROT_WRITE, MAP_SHARED, file, 0);
-    if (data && (data != MAP_FAILED)) { // NOLINT
-        if (::memcpy_s(data, typeface.size_, cached, typeface.size_) == EOK) {
-            ::munmap(data, typeface.size_);
-            typeface.fd_ = file;
-            return true;
-        }
-        ::munmap(data, typeface.size_);
+    // Replay data must be rebuilt as a sealed memfd: unsealed fds are rejected
+    // by the fail-closed F_GET_SEALS check in Typeface::MakeFromAshmem.
+    auto* pm = Drawing::MakeSealedMemfdFromData(cached, typeface.size_);
+    if (pm == nullptr) {
+        HRPE("FetchSharedTypeface: Cannot create sealed memfd");
+        return false;
     }
-
-    ::close(file);
-    HRPE("FetchSharedTypeface: Copy failed");
-    return false;
+    ::munmap(pm->addr, pm->len);
+    pm->addr = nullptr; // cleared so ReleaseSealedMemfdMapping does not munmap it again
+    typeface.fd_ = pm->fd;
+    pm->fd = -1; // ownership transferred to typeface.fd_
+    Drawing::ReleaseSealedMemfdMapping(nullptr, pm);
+    return true;
 }
 
 void RSProfiler::WriteSharedTypeface(Parcel& parcel, const Drawing::SharedTypeface& typeface)

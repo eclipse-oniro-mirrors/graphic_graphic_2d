@@ -705,16 +705,20 @@ void HdiOutput::RegisterCreatedLayerLocked(uint64_t surfaceId, const std::shared
     }
 }
 
-void HdiOutput::SetLayerPerFrameParameters(uint32_t layerId, const std::shared_ptr<RSLayer>& rsLayer)
+void HdiOutput::SetLayerPerFrameParameters(const std::shared_ptr<HdiLayer>& hdiLayer,
+    const std::shared_ptr<RSLayer>& rsLayer)
 {
-    if (device_ == nullptr) {
+    if (device_ == nullptr || hdiLayer == nullptr) {
         HLOGE("[%{public}s]HdiDevice is nullptr.", __func__);
         return;
     }
+    uint32_t layerId = hdiLayer->GetLayerId();
 
     if ((arsrPreEnabledForVm_ && CheckSupportArsrPreMetadata() && CheckIfDoArsrPreForVm(rsLayer)) ||
         (arsrPreEnabled_ && CheckSupportArsrPreMetadata() && CheckIfDoArsrPre(rsLayer))) {
-        const std::vector<int8_t> valueBlob{static_cast<int8_t>(1)};
+        hdiLayer->SetArsrBase(true);
+        // creation-time initial value is the real tag, so prevalidation off reaches HDI directly
+        const std::vector<int8_t> valueBlob{static_cast<int8_t>(rsLayer->GetLayerArsr())};
         if (device_->SetLayerPerFrameParameter(screenId_,
             layerId, GENERIC_METADATA_KEY_ARSR_PRE_NEEDED, valueBlob) != GRAPHIC_DISPLAY_SUCCESS) {
             HLOGE("SetLayerPerFrameParameter Fail!");
@@ -767,7 +771,7 @@ int32_t HdiOutput::CreateLayerLocked(uint64_t surfaceId, const std::shared_ptr<R
     }
 
     RegisterCreatedLayerLocked(surfaceId, hdiLayer, rsLayer, tunnelCreationSucceeded);
-    SetLayerPerFrameParameters(hdiLayer->GetLayerId(), rsLayer);
+    SetLayerPerFrameParameters(hdiLayer, rsLayer);
     return GRAPHIC_DISPLAY_SUCCESS;
 }
 
@@ -959,8 +963,8 @@ bool HdiOutput::CheckIfDoArsrPre(const std::shared_ptr<RSLayer>& rsLayer)
         return false;
     }
 
-    if (((yuvFormats.count(static_cast<GraphicPixelFormat>(rsLayer->GetBuffer()->GetFormat())) > 0) ||
-        (videoLayers.count(rsLayer->GetSurfaceName()) > 0)) && rsLayer->GetLayerArsr()) {
+    if ((yuvFormats.count(static_cast<GraphicPixelFormat>(rsLayer->GetBuffer()->GetFormat())) > 0) ||
+        (videoLayers.count(rsLayer->GetSurfaceName()) > 0)) {
         return true;
     }
 
@@ -1096,6 +1100,8 @@ HdiOutput::PresentPipelineDecision HdiOutput::ProcessPresentPipelineLocked(
 {
     PresentPipelineDecision decision;
     const bool isTunnelMeta = meta.nodeId != 0;
+    // When the fence is unavailable, the tunnel path reports the cached value,
+    // while the main path reports nothing. Then clear the cache.
     if (timestamp == SyncFence::FENCE_PENDING_TIMESTAMP) {
         decision.reportValid = isTunnelMeta && pendingPresentTs_ != 0;
         decision.reportTs = pendingPresentTs_;
@@ -1103,6 +1109,9 @@ HdiOutput::PresentPipelineDecision HdiOutput::ProcessPresentPipelineLocked(
         lastReadWasTunnel_ = isTunnelMeta;
         return decision;
     }
+    // Main-path fence: the pipeline produces nothing. The signal is already this frame's
+    // present time, so the caller reports it as before. Save it as the anchor for the next
+    // entry, and stop the pipeline.
     if (!isTunnelMeta) {
         lastMainPresentTs_ = static_cast<uint64_t>(timestamp);
         pendingPresentTs_ = 0;
@@ -1110,15 +1119,24 @@ HdiOutput::PresentPipelineDecision HdiOutput::ProcessPresentPipelineLocked(
         return decision;
     }
     const bool isLastTunnelFence = IsLastTunnelFrameInRingLocked();
+    // Entry (main→tunnel): T1 has no fence of its own, so use the midpoint of the last
+    // main-path present time and this signal as its approximate present time.
     if (!lastReadWasTunnel_) {
         decision.reportValid = lastMainPresentTs_ != 0;
         decision.reportTs = (lastMainPresentTs_ + static_cast<uint64_t>(timestamp)) / PRESENT_TIME_AVERAGE_DIVISOR;
+        // Cache this signal for the next frame, unless this is an isolated commit (the last
+        // tunnel fence): its signal would repeat the next main-path signal, so drop it (dedup).
         pendingPresentTs_ = isLastTunnelFence ? 0 : static_cast<uint64_t>(timestamp);
     } else if (isLastTunnelFence) {
+        // Exit (tunnel→main): report the cached value, which is the real present time of
+        // the last tunnel frame Tn and matches this fence's meta. Drop the new signal: the
+        // first main-path fence will report the same value, so this avoids duplication.
         decision.reportValid = pendingPresentTs_ != 0;
         decision.reportTs = pendingPresentTs_;
         pendingPresentTs_ = 0;
     } else {
+        // Tunnel steady state: report the cached value (the real present time of the frame
+        // this meta belongs to), then cache this signal for the next frame.
         decision.reportValid = pendingPresentTs_ != 0;
         decision.reportTs = pendingPresentTs_;
         pendingPresentTs_ = static_cast<uint64_t>(timestamp);
@@ -1905,10 +1923,11 @@ void HdiOutput::SetScreenLinearMatrix(const std::vector<float>& matrix)
     }
 }
 
-int32_t HdiOutput::GetDisplayClientTargetProperty(int32_t& pixelFormat, int32_t& dataspace)
+int32_t HdiOutput::GetDisplayClientTargetProperty(int32_t& pixelFormat, int32_t& dataspace, uint32_t& width,
+    uint32_t& height)
 {
     CHECK_DEVICE_NULL(device_);
-    int32_t ret = device_->GetDisplayClientTargetProperty(screenId_, pixelFormat, dataspace);
+    int32_t ret = device_->GetDisplayClientTargetProperty(screenId_, pixelFormat, dataspace, width, height);
     if (ret != GRAPHIC_DISPLAY_SUCCESS) {
         HLOGD("Call hdi GetDisplayClientTargetProperty failed, ret is %{public}d", ret);
     }

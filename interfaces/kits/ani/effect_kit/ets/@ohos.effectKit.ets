@@ -15,6 +15,7 @@
 // Import the complete async request package
 import { AsyncCallback, Callback, BusinessError } from '@ohos.base';
 import image from '@ohos.multimedia.image';
+import type common2D from '@ohos.graphics.common2D';
 
 // RejectString
 type RejectString = (e: BusinessError<string>) => void;
@@ -64,7 +65,7 @@ namespace effectKit {
    * @syscap SystemCapability.Multimedia.Image.Core
    * @systemapi
    * @stagemodelonly
-   * @since 26.1.0
+   * @since 26.1.0 dynamic&static
    */
   export interface Point {
     x?: double;
@@ -78,7 +79,7 @@ namespace effectKit {
    * @syscap SystemCapability.Multimedia.Image.Core
    * @systemapi
    * @stagemodelonly
-   * @since 26.1.0
+   * @since 26.1.0 dynamic&static
    */
   export interface EmbossParam {
     refractionRate: double;
@@ -100,7 +101,7 @@ namespace effectKit {
    * @syscap SystemCapability.Multimedia.Image.Core
    * @systemapi
    * @stagemodelonly
-   * @since 26.1.0
+   * @since 26.1.0 dynamic&static
    */
   export interface IridescenceParam {
     frequency: double;
@@ -325,7 +326,7 @@ namespace effectKit {
      * @syscap SystemCapability.Multimedia.Image.Core
      * @systemapi
      * @stagemodelonly
-     * @since 26.1.0
+     * @since 26.1.0 dynamic&static
      */
     emboss(outlineWidth: double, embossParam: EmbossParam): Filter;
 
@@ -341,7 +342,7 @@ namespace effectKit {
      * @syscap SystemCapability.Multimedia.Image.Core
      * @systemapi
      * @stagemodelonly
-     * @since 26.1.0
+     * @since 26.1.0 dynamic&static
      */
     iridescence(iridescenceParam: IridescenceParam, outlineWidth?: double, shadowOptions?: ShadowOptions): Filter;
 
@@ -407,6 +408,22 @@ namespace effectKit {
      */
     getPixelMap(): image.PixelMap;
 
+    /**
+     * Releases the image buffers used by this process and the memory used by this thread that is
+     * associated with the GPU device.
+     *
+     * > **NOTE**
+     * >
+     * > Call this API only when the process will not perform rendering again in the near future; otherwise,
+     * > the next rendering incurs additional resource reallocation overhead.
+     *
+     * @syscap SystemCapability.Multimedia.Image.Core
+     * @stagemodelonly
+     * @form
+     * @atomicservice
+     * @since 26.1.0 dynamic&static
+     */
+    releaseGpuContext(): void;
   }
 
   /**
@@ -443,7 +460,7 @@ namespace effectKit {
      * @stagemodelonly
      * @since 26.1.0 dynamic&static
      */
-    lightDirection?: Array<double>;
+    lightDirection?: common2D.Point;
     /**
      * Optional. Shadow offset distance, in px. Value range: [0, +∞). Default value: 0. Values outside the value
      * range are clamped to the boundary value. This parameter determines the shadow offset distance, and together
@@ -465,7 +482,7 @@ namespace effectKit {
      * @stagemodelonly
      * @since 26.1.0 dynamic&static
      */
-    color?: Array<double>;
+    color?: common2D.Color;
   }
 
   /**
@@ -596,7 +613,7 @@ namespace effectKit {
     public native embossNative(outlineWidth: double, embossParam: EmbossParam): Filter;
 
     public native iridescenceNative(iridescenceParam: IridescenceParam, outlineWidth: double,
-      shadowOptions: ShadowOptions): Filter;
+      shadowOptions: Object): Filter;
 
     public native getPixelMapNative(): image.PixelMap;
 
@@ -604,10 +621,12 @@ namespace effectKit {
 
     public native getGpuMemoryStatisticsNative(): string;
 
-    public native outlineNative(outlineWidth: double, shadowOptions: ShadowOptions): Filter;
+    public native outlineNative(outlineWidth: double, shadowOptions: Object): Filter;
 
-    public native halftoneNative(halftoneParam: HalftoneParam, outlineWidth: double,
-      shadowOptions: ShadowOptions): Filter;
+    public native halftoneNative(halftoneParam: Object, outlineWidth: double,
+      shadowOptions: Object): Filter;
+
+    public native releaseGpuContextNative(): void;
 
     private static native kitTransferStaticNative(input: ESValue): Object;
 
@@ -666,7 +685,9 @@ namespace effectKit {
     }
     public iridescence(iridescenceParam: IridescenceParam, outlineWidth?: double, shadowOptions?: ShadowOptions): Filter {
       let width: double = outlineWidth !== undefined ? outlineWidth : 0.0;
-      return this.iridescenceNative(iridescenceParam, width, shadowOptions ?? ({} as ShadowOptions));
+      return this.iridescenceNative(iridescenceParam, width,
+        shadowOptions ?? { radius: 0.0, lightDirection: { x: 0.0, y: 0.0 }, shadowDistance: 0.0,
+        color: { alpha: 26, red: 0, green: 0, blue: 0 } } as ShadowOptions);
     }
     public getPixelMap(): image.PixelMap {
       return this.getPixelMapNative();
@@ -678,11 +699,18 @@ namespace effectKit {
       return this.getGpuMemoryStatisticsNative();
     }
     public outline(outlineWidth: double, shadowOptions?: ShadowOptions): Filter {
-      return this.outlineNative(outlineWidth, shadowOptions ?? ({} as ShadowOptions));
+      return this.outlineNative(outlineWidth,
+        shadowOptions ?? { radius: 0.0, lightDirection: { x: 0.0, y: 0.0 }, shadowDistance: 0.0,
+        color: { alpha: 26, red: 0, green: 0, blue: 0 } } as ShadowOptions);
     }
     public halftone(halftoneParam: HalftoneParam, outlineWidth?: double, shadowOptions?: ShadowOptions): Filter {
       let width = outlineWidth !== undefined ? outlineWidth : 0.0;
-      return this.halftoneNative(halftoneParam, width, shadowOptions ?? ({} as ShadowOptions));
+      return this.halftoneNative(halftoneParam, width,
+        shadowOptions ?? { radius: 0.0, lightDirection: { x: 0.0, y: 0.0 }, shadowDistance: 0.0,
+        color: { alpha: 26, red: 0, green: 0, blue: 0 } } as ShadowOptions);
+    }
+    public releaseGpuContext(): void {
+      this.releaseGpuContextNative();
     }
     public static kitTransferStatic(input: Any): Object {
 	  return FilterInternal.kitTransferStaticNative(ESValue.wrap(input));

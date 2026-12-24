@@ -48,6 +48,8 @@
 
 #include "platform/common/rs_log.h"
 
+#include "effect/color_matrix.h"
+
 #undef LOG_TAG
 #define LOG_TAG "RSNGFilterBase"
 
@@ -169,20 +171,31 @@ static std::unordered_map<RSNGEffectType, FilterCreator> creatorLUT = {
             return std::make_shared<RSNGDistortLightFilter>();
         }
     },
-    {RSNGEffectType::BINARIZATION, [] {
-            return std::make_shared<RSNGBinarizationFilter>();
-        }
-    },
-    {RSNGEffectType::LIGHT_UP_EFFECT, [] {
-            return std::make_shared<RSNGLightUpEffectFilter>();
-        }
-    },
-    {RSNGEffectType::DYNAMIC_DIM, [] {
-            return std::make_shared<RSNGDynamicDimFilter>();
-        }
-    },
     {RSNGEffectType::STICKER_EMBOSS_FILTER, [] {
             return std::make_shared<RSNGStickerEmbossFilter>();
+        }
+    },
+    {RSNGEffectType::PIXEL_STRETCH, [] {
+            return std::make_shared<RSNGPixelStretchFilter>();
+        }},
+    {RSNGEffectType::PIXEL_STRETCH_PERCENT, [] {
+            auto filter = std::make_shared<RSNGPixelStretchPercentFilter>();
+            auto setFine = [](const std::shared_ptr<RSPropertyBase>& prop) {
+                prop->SetThresholdType(ThresholdType::FINE);
+            };
+            setFine(filter->Getter<PixelStretchPercentLeftTag>());
+            setFine(filter->Getter<PixelStretchPercentTopTag>());
+            setFine(filter->Getter<PixelStretchPercentRightTag>());
+            setFine(filter->Getter<PixelStretchPercentBottomTag>());
+            return filter;
+        }
+    },
+    {RSNGEffectType::COLOR_MATRIX_FILTER, [] {
+            return std::make_shared<RSNGColorMatrixFilter>();
+        }
+    },
+    {RSNGEffectType::SWEEP_LIGHT_PARTICLE, [] {
+            return std::make_shared<RSNGSweepLightParticleFilter>();
         }
     },
 };
@@ -465,6 +478,7 @@ std::shared_ptr<RSNGFilterBase> ConvertFrostedGlassPara(std::shared_ptr<FilterPa
     frostedGlassFilter->Setter<FrostedGlassBlurParamsTag>(frostedGlassFilterPara->GetBlurParams());
     frostedGlassFilter->Setter<FrostedGlassWeightsEmbossTag>(frostedGlassFilterPara->GetWeightsEmboss());
     frostedGlassFilter->Setter<FrostedGlassWeightsEdlTag>(frostedGlassFilterPara->GetWeightsEdl());
+    frostedGlassFilter->Setter<FrostedGlassWeightPowTag>(frostedGlassFilterPara->GetWeightPow());
     frostedGlassFilter->Setter<FrostedGlassBgRatesTag>(frostedGlassFilterPara->GetBgRates());
     frostedGlassFilter->Setter<FrostedGlassBgKBSTag>(frostedGlassFilterPara->GetBgKBS());
     frostedGlassFilter->Setter<FrostedGlassBgPosTag>(frostedGlassFilterPara->GetBgPos());
@@ -662,6 +676,38 @@ std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGDistortionCollapseFilt
     return filter;
 }
 
+std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGPixelStretchFilter(
+    const Vector4f& stretchPixels, int tileMode)
+{
+    auto filter = std::static_pointer_cast<RSNGPixelStretchFilter>(
+        RSNGFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    if (!stretchPixels.IsValid()) {
+        return filter;
+    }
+    filter->Setter<PixelStretchLeftTag>(stretchPixels.x_);
+    filter->Setter<PixelStretchTopTag>(stretchPixels.y_);
+    filter->Setter<PixelStretchRightTag>(stretchPixels.z_);
+    filter->Setter<PixelStretchBottomTag>(stretchPixels.w_);
+    filter->Setter<PixelStretchTileModeTag>(tileMode);
+    return filter;
+}
+
+std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGPixelStretchPercentFilter(
+    const Vector4f& stretchPercent, int tileMode)
+{
+    auto filter = std::static_pointer_cast<RSNGPixelStretchPercentFilter>(
+        RSNGFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
+    if (!stretchPercent.IsValid()) {
+        return filter;
+    }
+    filter->Setter<PixelStretchPercentLeftTag>(stretchPercent.x_);
+    filter->Setter<PixelStretchPercentTopTag>(stretchPercent.y_);
+    filter->Setter<PixelStretchPercentRightTag>(stretchPercent.z_);
+    filter->Setter<PixelStretchPercentBottomTag>(stretchPercent.w_);
+    filter->Setter<PixelStretchPercentTileModeTag>(tileMode);
+    return filter;
+}
+
 std::shared_ptr<RSNGShapeBase> RSNGFilterHelper::CreateNGSDFDistortOpShape(
     std::shared_ptr<VisualEffectPara> effectPara)
 {
@@ -683,32 +729,20 @@ std::shared_ptr<RSNGShapeBase> RSNGFilterHelper::CreateNGSDFDistortOpShape(
     return shape;
 }
 
-std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGBinarizationFilter(
-    float low, float high, float threshold, float thresholdRange)
+
+std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGColorEffectFilter(const Drawing::ColorMatrix& matrix)
 {
-    auto filter = std::static_pointer_cast<RSNGBinarizationFilter>(
-        RSNGFilterBase::Create(RSNGEffectType::BINARIZATION));
-    filter->Setter<BinarizationLowTag>(low);
-    filter->Setter<BinarizationHighTag>(high);
-    filter->Setter<BinarizationThresholdTag>(threshold);
-    filter->Setter<BinarizationThresholdRangeTag>(thresholdRange);
+    auto filter = std::static_pointer_cast<RSNGColorMatrixFilter>(
+        RSNGFilterBase::Create(RSNGEffectType::COLOR_MATRIX_FILTER));
+    if (filter == nullptr) {
+        ROSEN_LOGE("RSNGFilterHelper::CreateNGColorEffectFilter create filter failed");
+        return nullptr;
+    }
+    scalar array[Drawing::ColorMatrix::MATRIX_SIZE] = { 0 };
+    matrix.GetArray(array);
+    filter->Setter<ColorMatrixMatrixTag>(std::vector<float>(array, array + Drawing::ColorMatrix::MATRIX_SIZE));
     return filter;
 }
 
-std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGLightUpEffectFilter(float value)
-{
-    auto filter = std::static_pointer_cast<RSNGLightUpEffectFilter>(
-        RSNGFilterBase::Create(RSNGEffectType::LIGHT_UP_EFFECT));
-    filter->Setter<LightUpEffectValueTag>(value);
-    return filter;
-}
-
-std::shared_ptr<RSNGFilterBase> RSNGFilterHelper::CreateNGDynamicDimFilter(float value)
-{
-    auto filter = std::static_pointer_cast<RSNGDynamicDimFilter>(
-        RSNGFilterBase::Create(RSNGEffectType::DYNAMIC_DIM));
-    filter->Setter<DynamicDimValueTag>(value);
-    return filter;
-}
 } // namespace Rosen
 } // namespace OHOS

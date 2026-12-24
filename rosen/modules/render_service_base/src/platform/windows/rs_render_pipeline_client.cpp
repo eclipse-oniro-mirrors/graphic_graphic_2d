@@ -40,7 +40,9 @@ void RSRenderPipelineClient::ExecuteSynchronousTask(const std::shared_ptr<RSSync
 {
 }
 
-void RSRenderPipelineClient::RegisterApplicationAgent(uint32_t pid, sptr<IApplicationAgent> app) {}
+void RSRenderPipelineClient::RegisterApplicationAgent(uint32_t pid, sptr<IApplicationAgent> app)
+{
+}
 
 bool RSRenderPipelineClient::CreateDisplayNode(
     const RSDisplayNodeConfig& displayNodeConfig, NodeId nodeId, bool isSceneBoard)
@@ -131,7 +133,6 @@ void RSRenderPipelineClient::ClearSurfaceWatermarkForNodes(pid_t pid, const std:
 {
 }
 
-
 void RSRenderPipelineClient::TriggerSurfaceCaptureCallback(NodeId id, const RSSurfaceCaptureConfig& captureConfig,
     std::shared_ptr<Media::PixelMap> pixelmap, CaptureError captureErrorCode,
     std::shared_ptr<Media::PixelMap> pixelmapHDR)
@@ -157,8 +158,8 @@ bool RSRenderPipelineClient::TakeSurfaceCapture(NodeId id, std::shared_ptr<Surfa
     return true;
 }
 
-std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> RSRenderPipelineClient::TakeSurfaceCaptureSoloNode(
-    NodeId id, const RSSurfaceCaptureConfig& captureConfig)
+RSSurfaceCaptureSoloResult RSRenderPipelineClient::TakeSurfaceCaptureSoloNode(
+    NodeId id, const RSSurfaceCaptureConfig& captureConfig, NodeId stopNodeId)
 {
     return {};
 }
@@ -181,6 +182,10 @@ bool RSRenderPipelineClient::TakeSurfaceCaptureWithAllWindows(NodeId id,
     bool checkDrmAndSurfaceLock)
 {
     return true;
+}
+
+void RSRenderPipelineClient::SetRenderDelayedCleanupEnabled(bool enabled)
+{
 }
 
 bool RSRenderPipelineClient::FreezeScreen(NodeId id, bool isFreeze, bool needSync)
@@ -359,7 +364,7 @@ bool RSRenderPipelineClient::UnRegisterSurfaceNodeBufferReleaseListener()
     return false;
 }
 
-bool RSRenderPipelineClient::CleanDelegateModeBufferCmd(NodeId id)
+bool RSRenderPipelineClient::CleanDelegateModeBufferCmd(NodeId nodeId)
 {
     return false;
 }

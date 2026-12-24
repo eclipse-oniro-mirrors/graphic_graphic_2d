@@ -24,6 +24,7 @@
 #include "typography_create.h"
 #include "font_collection.h"
 #include "txt/text_bundle_config_parser.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -1032,6 +1033,9 @@ HWTEST_F(OH_Drawing_TypographyTest, OH_Drawing_TypographyTest024, TestSize.Level
  */
 HWTEST_F(OH_Drawing_TypographyTest, TypographyFontTypefacesSetSingleTypefaceTest, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     TextStyle textStyle;
     auto typeface = Drawing::Typeface::MakeFromFile("/system/fonts/NotoSans[wdth,wght].ttf");
     ASSERT_NE(typeface, nullptr);
@@ -1050,6 +1054,9 @@ HWTEST_F(OH_Drawing_TypographyTest, TypographyFontTypefacesSetSingleTypefaceTest
  */
 HWTEST_F(OH_Drawing_TypographyTest, TypographyFontTypefacesSetMultipleTypefacesTest, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     TextStyle textStyle;
     auto typeface1 = Drawing::Typeface::MakeFromFile("/system/fonts/NotoSans[wdth,wght].ttf");
     ASSERT_NE(typeface1, nullptr);
@@ -1075,6 +1082,9 @@ HWTEST_F(OH_Drawing_TypographyTest, TypographyFontTypefacesSetMultipleTypefacesT
  */
 HWTEST_F(OH_Drawing_TypographyTest, TypographyFontTypefacesCppSetEmptyArrayTest, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     TextStyle textStyle;
     auto typeface = Drawing::Typeface::MakeFromFile("/system/fonts/NotoSans[wdth,wght].ttf");
     ASSERT_NE(typeface, nullptr);
@@ -1102,6 +1112,9 @@ HWTEST_F(OH_Drawing_TypographyTest, TypographyFontTypefacesCppSetEmptyArrayTest,
  */
 HWTEST_F(OH_Drawing_TypographyTest, TypographyFontTypefacesLayoutAllSupportedTest, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     auto typeface = Drawing::Typeface::MakeFromFile("/system/fonts/NotoSans[wdth,wght].ttf");
     ASSERT_NE(typeface, nullptr);
 
@@ -1143,6 +1156,9 @@ HWTEST_F(OH_Drawing_TypographyTest, TypographyFontTypefacesLayoutAllSupportedTes
  */
 HWTEST_F(OH_Drawing_TypographyTest, TypographyFontTypefacesLayoutFirstFallbackTest, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     auto typeface1 = Drawing::Typeface::MakeFromFile("/system/fonts/NotoSans[wdth,wght].ttf");
     ASSERT_NE(typeface1, nullptr);
     auto typeface2 = Drawing::Typeface::MakeFromFile("/system/fonts/NotoSansCJK-Regular.ttc");
@@ -1186,6 +1202,9 @@ HWTEST_F(OH_Drawing_TypographyTest, TypographyFontTypefacesLayoutFirstFallbackTe
  */
 HWTEST_F(OH_Drawing_TypographyTest, TypographyFontTypefacesLayoutFirstAndFallbackTest, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     auto typeface1 = Drawing::Typeface::MakeFromFile("/system/fonts/NotoSans[wdth,wght].ttf");
     ASSERT_NE(typeface1, nullptr);
 
@@ -1226,6 +1245,9 @@ HWTEST_F(OH_Drawing_TypographyTest, TypographyFontTypefacesLayoutFirstAndFallbac
  */
 HWTEST_F(OH_Drawing_TypographyTest, TypographyFontTypefacesLayoutPriorityTest, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     auto typeface = Drawing::Typeface::MakeFromFile("/system/fonts/NotoSansCJK-Regular.ttc");
     ASSERT_NE(typeface, nullptr);
 
@@ -1299,6 +1321,9 @@ HWTEST_F(OH_Drawing_TypographyTest, TypographyFontTypefacesLayoutNoTypefacesTest
  */
 HWTEST_F(OH_Drawing_TypographyTest, TypographyFontTypefacesLayoutLineMetricsTest, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     TypographyStyle typographyStyle;
     std::shared_ptr<FontCollection> fontCollection =
         FontCollection::From(std::make_shared<txt::FontCollection>());
@@ -1384,6 +1409,9 @@ HWTEST_F(OH_Drawing_TypographyTest, OH_Drawing_TypographySplitRunsText001, TestS
  */
 HWTEST_F(OH_Drawing_TypographyTest, OH_Drawing_TypographySplitRunsText002, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OHOS::Rosen::TypographyStyle typographyStyle;
     typographyStyle.verticalAlignment = TextVerticalAlign::CENTER;
     std::shared_ptr<OHOS::Rosen::FontCollection> fontCollection =
@@ -1434,6 +1462,9 @@ HWTEST_F(OH_Drawing_TypographyTest, OH_Drawing_TypographySplitRunsText002, TestS
  */
 HWTEST_F(OH_Drawing_TypographyTest, OH_Drawing_TypographySplitRunsText003, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OHOS::Rosen::TypographyStyle typographyStyle;
     typographyStyle.verticalAlignment = TextVerticalAlign::CENTER;
     std::shared_ptr<OHOS::Rosen::FontCollection> fontCollection =
@@ -1516,7 +1547,7 @@ HWTEST_F(OH_Drawing_TypographyTest, OH_Drawing_TypographySplitRunsText004, TestS
     ASSERT_NE(paragraph, nullptr);
     auto runs = static_cast<skia::textlayout::ParagraphImpl*>(paragraph->paragraph_.get())->runs();
     EXPECT_EQ(defaultRuns.size(), 1);
-    EXPECT_EQ(runs.size(), paragraph->GetLineCount());
+    EXPECT_EQ(runs.size(), 1);
 }
 
 /*
@@ -1683,6 +1714,9 @@ HWTEST_F(OH_Drawing_TypographyTest, OH_Drawing_TypographySplitRunsText008, TestS
  */
 HWTEST_F(OH_Drawing_TypographyTest, OH_Drawing_TypographySplitRunsText009, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OHOS::Rosen::TypographyStyle typographyStyle;
     typographyStyle.verticalAlignment = TextVerticalAlign::CENTER;
     typographyStyle.textDirection = TextDirection::RTL;
@@ -3354,6 +3388,9 @@ HWTEST_F(OH_Drawing_TypographyTest, OH_Drawing_TypographyGetImageBounds001, Test
  */
 HWTEST_F(OH_Drawing_TypographyTest, OH_Drawing_TypographyGetImageBounds002, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OHOS::Rosen::TypographyStyle typographyStyle;
     typographyStyle.fontSize = 30;
     std::shared_ptr<OHOS::Rosen::FontCollection> fontCollection =

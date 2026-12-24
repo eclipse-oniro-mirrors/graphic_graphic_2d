@@ -25,7 +25,6 @@ int main()
     std::cout << "\n===== Demo screen need native p3 start =====" << std::endl;
 
     RSInterfaces& rsIf = RSInterfaces::GetInstance();
-
     bool running = true;
     while (running) {
         std::vector<ScreenId> screenIds = rsIf.GetAllScreenIds();

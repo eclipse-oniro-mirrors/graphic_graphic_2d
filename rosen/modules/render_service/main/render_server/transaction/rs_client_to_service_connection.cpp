@@ -142,12 +142,6 @@ RSClientToServiceConnection::RSClientToServiceConnection(
       vsyncManagerAgent_(vsyncManagerAgent),
       needRefresh_(needRefresh)
 {
-    if (token_ == nullptr || !token_->AddDeathRecipient(connDeathRecipient_)) {
-        RS_LOGW("RSClientToServiceConnection: Failed to set death recipient.");
-    }
-    if (needRefresh_) {
-        RegisterRemoteRefreshCallback();
-    }
     if (renderServiceAgent_ == nullptr) {
         RS_LOGE("RSClientToServiceConnection: renderServiceAgent_ is nullptr");
     } else {
@@ -157,7 +151,7 @@ RSClientToServiceConnection::RSClientToServiceConnection(
         RS_LOGW("RSClientToServiceConnection: screenManagerAgent_ is nullptr");
     }
 
-    if (!vsyncManagerAgent_->IsVsyncAppDistributorExist()) {
+    if (!vsyncManagerAgent_ || !vsyncManagerAgent_->IsVsyncAppDistributorExist()) {
         RS_LOGW("RSClientToServiceConnection: appVSyncDistributor is nullptr");
     }
 }
@@ -168,6 +162,33 @@ RSClientToServiceConnection::~RSClientToServiceConnection() noexcept
         token_->RemoveDeathRecipient(connDeathRecipient_);
     }
     CleanAll();
+}
+
+bool RSClientToServiceConnection::RegisterConnectionDeathRecipient()
+{
+    if (token_ == nullptr || !token_->AddDeathRecipient(connDeathRecipient_)) {
+        RS_LOGW("RSClientToServiceConnection: Failed to set death recipient.");
+        return false;
+    }
+    return true;
+}
+
+bool RSClientToServiceConnection::IsReusable() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return isPublished_ && !cleanDone_ && token_ != nullptr && !token_->IsObjectDead();
+}
+
+void RSClientToServiceConnection::MarkAsUnpublished()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    isPublished_ = false;
+}
+
+void RSClientToServiceConnection::MarkAsDiscarded()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    cleanDone_ = true;
 }
 
 void RSClientToServiceConnection::RegisterRemoteRefreshCallback()
@@ -219,7 +240,16 @@ void RSClientToServiceConnection::CleanAll(bool toDelete) noexcept
         if (cleanDone_) {
             return;
         }
+        if (!isPublished_) {
+            cleanDone_ = true;
+            return;
+        }
+        if (renderServiceAgent_) {
+            // Mark before cleanup so connection publication can never race past a completed check.
+            cleanDone_ = true;
+        }
     }
+
     if (renderProcessManagerAgent_) {
         if (auto mgr = renderProcessManagerAgent_->GetIpcPersistenceManager()) {
             mgr->ClearPid(remotePid_);
@@ -233,11 +263,6 @@ void RSClientToServiceConnection::CleanAll(bool toDelete) noexcept
     RS_TRACE_NAME("RSClientToServiceConnection CleanAll begin, remotePid: " + std::to_string(remotePid_));
 
     CleanForRefresh();
-
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        cleanDone_ = true;
-    }
 
     if (toDelete) {
         auto token = iface_cast<RSIConnectionToken>(GetToken());
@@ -272,7 +297,11 @@ void RSClientToServiceConnection::RSConnectionDeathRecipient::OnRemoteDied(const
         return;
     }
 
-    rsConn->CleanAll(true);
+    if (rsConn->delayedResourceHandler_ && rsConn->delayedResourceHandler_->IsDelayedCleanupEnabled()) {
+        rsConn->delayedResourceHandler_->OnRemoteDied();
+    } else {
+        rsConn->CleanAll(true);
+    }
 }
 
 RSClientToServiceConnection::RSConnectionRefreshRecipient::RSConnectionRefreshRecipient(
@@ -352,7 +381,7 @@ ErrCode RSClientToServiceConnection::CreateVSyncConnection(sptr<IVSyncConnection
         const sptr<VSyncIConnectionToken>& token,
         VSyncConnParam vsyncConnParam)
 {
-    if (!vsyncManagerAgent_->IsVsyncAppDistributorExist()) {
+    if (!vsyncManagerAgent_ || !vsyncManagerAgent_->IsVsyncAppDistributorExist()) {
         vsyncConn = nullptr;
         return ERR_INVALID_VALUE;
     }
@@ -372,7 +401,7 @@ ErrCode RSClientToServiceConnection::CreateVSyncConnection(sptr<IVSyncConnection
         vsyncConn = nullptr;
         return ERR_INVALID_VALUE;
     }
-    if (isLinkerPid && hgmContext_ != nullptr) {
+    if (isLinkerPid && hgmContext_ && renderServiceAgent_) {
         bool isCreated = renderServiceAgent_->ScheduleTaskAndWait([hgmContext = hgmContext_, name, id,
             windowNodeId] {
             hgmContext->CreateFrameRateLinker(name, id, windowNodeId);
@@ -429,9 +458,16 @@ void RSClientToServiceConnection::ForceRefreshOneFrameWithNextVSync()
     }
 }
 
-ErrCode RSClientToServiceConnection::CreatePixelMapFromSurface(sptr<Surface> surface, const Rect &srcRect,
-    std::shared_ptr<Media::PixelMap> &pixelMap, bool transformEnabled)
+ErrCode RSClientToServiceConnection::CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+    const Rect& srcRect, GraphicTransformType transform, bool transformEnabled,
+    std::shared_ptr<Media::PixelMap>& pixelMap)
 {
+    // Reject here so a buffer every render process would refuse is not sent to each of them.
+    // The stub has already checked the transform range.
+    if (surfaceBuffer == nullptr || (surfaceBuffer->GetUsage() & BUFFER_USAGE_PROTECTED) != 0) {
+        RS_LOGE("%{public}s surfaceBuffer is nullptr or protected", __func__);
+        return ERR_INVALID_VALUE;
+    }
     if (renderProcessManagerAgent_ == nullptr) {
         RS_LOGE("%{public}s renderProcessManagerAgent_ is nullptr", __func__);
         return ERR_INVALID_VALUE;
@@ -441,17 +477,17 @@ ErrCode RSClientToServiceConnection::CreatePixelMapFromSurface(sptr<Surface> sur
         RS_LOGE("%{public}s serviceToRenderConns is empty", __func__);
         return ERR_INVALID_VALUE;
     }
-    ErrCode res = ERR_OK;
-    for (auto conn : serviceToRenderConns) {
-        ErrCode res = conn->CreatePixelMapFromSurface(surface, srcRect, pixelMap, transformEnabled);
-        if (pixelMap != nullptr) {
-            res = ERR_OK;
-            break;
+    for (auto& conn : serviceToRenderConns) {
+        if (conn == nullptr) {
+            continue;
         }
-        res = ERR_INVALID_VALUE;
-        RS_LOGW("%{public}s serviceToRenderConns is pixelMap is nullptr", __func__);
+        conn->CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, transform, transformEnabled, pixelMap);
+        if (pixelMap != nullptr) {
+            return ERR_OK;
+        }
     }
-    return res;
+    RS_LOGW("%{public}s pixelMap is nullptr", __func__);
+    return ERR_INVALID_VALUE;
 }
 
 ErrCode RSClientToServiceConnection::SetWatermark(
@@ -481,7 +517,7 @@ ErrCode RSClientToServiceConnection::SetUifirstScale(float scaleFactor)
     RS_LOGD("RSClientToServiceConnection::SetUifirstScale scaleFactor:%{public}f", scaleFactor);
     if (renderProcessManagerAgent_ == nullptr) {
         RS_LOGE("%{public}s renderProcessManagerAgent_ is nullptr", __func__);
-        return ERR_INVALID_VALUE;
+        return ERR_NO_INIT;
     }
     auto serviceToRenderConns = renderProcessManagerAgent_->GetServiceToRenderConns();
     if (serviceToRenderConns.size() == 0) {
@@ -700,8 +736,8 @@ void RSClientToServiceConnection::RemoveVirtualScreen(ScreenId id)
 
 int32_t RSClientToServiceConnection::SetScreenChangeCallback(sptr<RSIScreenChangeCallback> callback)
 {
-    if (!screenManagerAgent_) {
-        RS_LOGE("%{public}s screenManagerAgent_ is nullptr", __func__);
+    if (!renderServiceAgent_ || !screenManagerAgent_) {
+        RS_LOGE("%{public}s renderServiceAgent_ or screenManagerAgent_ is nullptr", __func__);
         return StatusCode::SCREEN_NOT_FOUND;
     }
 
@@ -810,8 +846,8 @@ void RSClientToServiceConnection::SyncFrameRateRange(FrameRateLinkerId id,
 
 void RSClientToServiceConnection::UnregisterFrameRateLinker(FrameRateLinkerId id)
 {
-    if (hgmContext_ == nullptr) {
-        RS_LOGD("%{public}s hgmContext is nullptr", __func__);
+    if (renderServiceAgent_ == nullptr || hgmContext_ == nullptr) {
+        RS_LOGD("%{public}s renderServiceAgent or hgmContext is nullptr", __func__);
         return;
     }
     bool isUnregistered = renderServiceAgent_->ScheduleTaskAndWait([hgmContext = hgmContext_, id] {
@@ -1250,6 +1286,25 @@ std::vector<MemoryGraphic> RSClientToServiceConnection::GetMemoryGraphicsByRende
     return memoryGraphics;
 }
 
+uint64_t RSClientToServiceConnection::GetRenderServiceGLMemory(int32_t renderPid)
+{
+    if (renderProcessManagerAgent_ == nullptr) {
+        RS_LOGE("GetRenderServiceGLMemory renderProcessManagerAgent_ is nullptr");
+        return 0;
+    }
+    auto conn = renderProcessManagerAgent_->GetServiceToRenderConnByPid(renderPid);
+    if (conn == nullptr) {
+        RS_LOGE("GetRenderServiceGLMemory no conn for pid %{public}d", renderPid);
+        return 0;
+    }
+    uint64_t glMemory = 0;
+    if (conn->GetRenderServiceGLMemory(glMemory) != ERR_OK) {
+        RS_LOGE("GetRenderServiceGLMemory failed pid %{public}d", renderPid);
+        return 0;
+    }
+    return glMemory;
+}
+
 std::vector<RSScreenModeInfo> RSClientToServiceConnection::GetScreenSupportedModes(ScreenId id)
 {
     if (!screenManagerAgent_) {
@@ -1549,6 +1604,19 @@ bool RSClientToServiceConnection::RegisterTypeface(uint64_t globalUniqueId,
 
 int32_t RSClientToServiceConnection::RegisterTypeface(Drawing::SharedTypeface& sharedTypeface, int32_t& needUpdate)
 {
+    // A variation may only derive from a base typeface registered by the same process: legit
+    // clients always build originId_ from their own pid (GenGlobalUniqueId), and the stub has
+    // already matched id_'s pid against the caller. Reject a cross-process origin here so the
+    // base font of another app can never be cloned into this caller's cache.
+    if (sharedTypeface.originId_ != 0 &&
+        RSTypefaceCache::GetTypefacePid(sharedTypeface.originId_) !=
+        RSTypefaceCache::GetTypefacePid(sharedTypeface.id_)) {
+        RS_LOGE("RegisterTypeface: origin pid mismatch, id:%{public}u, originId:%{public}u",
+            RSTypefaceCache::GetTypefaceId(sharedTypeface.id_),
+            RSTypefaceCache::GetTypefaceId(sharedTypeface.originId_));
+        needUpdate = -1;
+        return -1;
+    }
     if (sharedTypeface.originId_ > 0) {
         return RegisterVariationTypeface(sharedTypeface, needUpdate);
     }
@@ -1585,9 +1653,15 @@ int32_t RSClientToServiceConnection::RegisterAshmemTypeface(
         needUpdate = -1;
         return -1;
     }
-    int realSize = AshmemGetSize(sharedTypeface.fd_);
-    if (realSize < 0 || static_cast<uint32_t>(realSize) < sharedTypeface.size_) {
-        RS_LOGE("RegisterTypeface(ashmem), invalid ashmem size, %{public}s", sharedTypeface.ToString().c_str());
+    // lseek(SEEK_END) is used instead of fstat to query the size: fstat requires getattr
+    // permission on the fd, which SELinux denies for memfd files (EACCES) in app and
+    // render_service domains. lseek is not mediated by SELinux and works for memfd.
+    errno = 0;
+    off_t fileSize = lseek(sharedTypeface.fd_, 0, SEEK_END);
+    if (fileSize < 0 || static_cast<uint64_t>(fileSize) < sharedTypeface.size_) {
+        RS_LOGE("RegisterTypeface: invalid fd size, fileSize=%{public}lld errno=%{public}d "
+            "expected=%{public}u, %{public}s", static_cast<long long>(fileSize), errno,
+            sharedTypeface.size_, sharedTypeface.ToString().c_str());
         ::close(sharedTypeface.fd_);
         needUpdate = -1;
         return -1;
@@ -1861,6 +1935,10 @@ ErrCode RSClientToServiceConnection::NotifyLightFactorStatus(int32_t lightFactor
 
 void RSClientToServiceConnection::NotifyPackageEvent(uint32_t listSize, const std::vector<std::string>& packageList)
 {
+    if (!renderProcessManagerAgent_) {
+        RS_LOGE("%{public}s renderProcessManagerAgent_ is nullptr", __func__);
+        return;
+    }
     auto activeScreenId = HgmCore::Instance().GetActiveScreenId();
     auto serviceToRenderConn = renderProcessManagerAgent_->GetServiceToRenderConn(activeScreenId);
     if (serviceToRenderConn) {
@@ -2126,7 +2204,6 @@ void RSClientToServiceConnection::ReportGameStateData(GameStateData info)
 
 ErrCode RSClientToServiceConnection::SetCacheEnabledForRotation(bool isEnabled)
 {
-    std::lock_guard<std::mutex> lock(mutex_);
     if (RSSystemProperties::GetCacheEnabledForRotation() == isEnabled) {
         return ERR_OK;
     }
@@ -2254,6 +2331,10 @@ ErrCode RSClientToServiceConnection::GetHdrOnDuration(int64_t& hdrOnDuration)
 
 ErrCode RSClientToServiceConnection::SetVmaCacheStatus(bool flag)
 {
+    if (!renderProcessManagerAgent_) {
+        RS_LOGE("%{public}s renderProcessManagerAgent is nullptr", __func__);
+        return ERR_INVALID_VALUE;
+    }
     auto serviceToRenderConns = renderProcessManagerAgent_->GetServiceToRenderConns();
     if (serviceToRenderConns.size() == 0) {
         RS_LOGE("%{public}s serviceToRenderConns is empty", __func__);
@@ -2334,6 +2415,10 @@ void RSClientToServiceConnection::SetVirtualScreenUsingStatus(bool isVirtualScre
 
 ErrCode RSClientToServiceConnection::SetCurtainScreenUsingStatus(bool isCurtainScreenOn)
 {
+    if (renderProcessManagerAgent_ == nullptr) {
+        RS_LOGE("%{public}s renderProcessManagerAgent_ is nullptr", __func__);
+        return ERR_INVALID_VALUE;
+    }
     auto serviceToRenderConns = renderProcessManagerAgent_->GetServiceToRenderConns();
     if (serviceToRenderConns.empty()) {
         RS_LOGE("%{public}s serviceToRenderConns is empty", __func__);
@@ -2347,6 +2432,10 @@ ErrCode RSClientToServiceConnection::SetCurtainScreenUsingStatus(bool isCurtainS
 
 ErrCode RSClientToServiceConnection::SetOptimizeCanvasDirtyPidList(const std::vector<int32_t>& pidList)
 {
+    if (renderProcessManagerAgent_ == nullptr) {
+        RS_LOGE("%{public}s renderProcessManagerAgent_ is nullptr", __func__);
+        return ERR_INVALID_VALUE;
+    }
     if (pidList.size() > PIDLIST_SIZE_MAX) {
         return ERR_INVALID_VALUE;
     }
@@ -2475,6 +2564,10 @@ ErrCode RSClientToServiceConnection::SetHdrForceHwcEnabled(const std::string& no
 
 ErrCode RSClientToServiceConnection::SetForceRefresh(const std::string& nodeIdStr, bool isForceRefresh)
 {
+    if (renderProcessManagerAgent_ == nullptr) {
+        RS_LOGE("%{public}s renderProcessManagerAgent_ is nullptr", __func__);
+        return ERR_INVALID_VALUE;
+    }
     auto serviceToRenderConns = renderProcessManagerAgent_->GetServiceToRenderConns();
     if (serviceToRenderConns.empty()) {
         RS_LOGE("%{public}s serviceToRenderConns is empty", __func__);
@@ -2816,6 +2909,51 @@ bool RSClientToServiceConnection::ProfilerIsSecureScreen()
 #else
     return false;
 #endif
+}
+
+void RSClientToServiceConnection::SetDelayedResourceHandler(const sptr<RSDelayedResourceHandler>& handler)
+{
+    delayedResourceHandler_ = handler;
+    if (handler) {
+        handler->SetServiceCleanupCallback([weakThis = wptr<RSClientToServiceConnection>(this)]() {
+            sptr<RSClientToServiceConnection> connection = weakThis.promote();
+            if (!connection) {
+                RS_LOGE("RSClientToServiceConnection::SetDelayedResourceHandler connection is nullptr");
+                return;
+            }
+            connection->CleanAll(true);
+        });
+    }
+}
+
+ErrCode RSClientToServiceConnection::SetDelayedCleanupEnabled(bool isDelayedCleanup)
+{
+    if (delayedResourceHandler_) {
+        delayedResourceHandler_->SetDelayedCleanupEnabled(isDelayedCleanup);
+    }
+    return ERR_OK;
+}
+
+ErrCode RSClientToServiceConnection::TriggerImmediateCleanup(pid_t targetPid)
+{
+    if (renderServiceAgent_) {
+        renderServiceAgent_->TriggerImmediateCleanupForPid(targetPid);
+    }
+
+    if (renderProcessManagerAgent_ == nullptr) {
+        RS_LOGE("%{public}s renderProcessManagerAgent_ is nullptr", __func__);
+        return ERR_INVALID_VALUE;
+    }
+    auto serviceToRenderConns = renderProcessManagerAgent_->GetServiceToRenderConns();
+    if (serviceToRenderConns.size() == 0) {
+        RS_LOGE("%{public}s serviceToRenderConns is empty", __func__);
+        return ERR_INVALID_VALUE;
+    }
+
+    for (const auto& conn : serviceToRenderConns) {
+        conn->TriggerImmediateCleanup(targetPid);
+    }
+    return ERR_OK;
 }
 
 void RSClientToServiceConnection::ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type)

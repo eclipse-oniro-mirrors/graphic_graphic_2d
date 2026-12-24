@@ -426,10 +426,15 @@ public:
     /**
      * @brief Get a list of pixelmap information, each node of the component node tree will have a pixelmap.
      * @param node can be rootNode、surfaceNode、canvasNode、CanvasDrawingNode.
-     * @return return a vector of pair, the first element is the NodeId, the second element is the pixelmap.
+     * @param stopNodeId Indicates the first node to capture. INVALID_NODEID starts from the first child.
+     * Pass a previous result's stopNodeId only when that call stopped early: its error code was
+     * CAPTURE_MEMORY_LIMIT_EXCEEDED or CAPTURE_TIMEOUT, and the returned stopNodeId was not the last node
+     * of the tree (i.e. there is remaining content to capture). A stopNodeId no longer in the subtree
+     * (e.g. already removed) fails with CAPTURE_NO_NODE; restart with INVALID_NODEID instead.
+     * @return Returns the capture result, including the error code and the node at which capture stopped.
      */
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>>
-        TakeSurfaceCaptureSoloNodeList(std::shared_ptr<RSNode> node);
+    RSSurfaceCaptureSoloResult TakeSurfaceCaptureSoloNodeList(std::shared_ptr<RSNode> node,
+        NodeId stopNodeId = INVALID_NODEID);
     
     /**
      * @brief Get snapshot of surfaceNode, and security layer area is a drawn normally, not white.
@@ -555,6 +560,13 @@ public:
      * @return a vector of MemoryGraphic, include all application GPU memory.
      */
     std::vector<MemoryGraphic> GetMemoryGraphicsByRenderPid(int32_t renderPid);
+
+    /**
+     * @brief Statistics of render service GL memory by render pid.
+     * @param renderPid pid of render service.
+     * @return GL memory size in KB.
+     */
+    uint64_t GetRenderServiceGLMemory(int32_t renderPid);
 #endif // !ROSEN_ARKUI_X
     /**
      * @brief Get total App memory size.
@@ -1080,15 +1092,20 @@ public:
         NodeId windowNodeId = 0,
         bool fromXcomponent = false);
 
+#ifndef ROSEN_CROSS_PLATFORM
     /**
-     * @brief Create a pixelmap obeject from surface id.
-     * @param surfaceId Indicates the id of surface.
-     * @param srcRect Indicates the area that requires a rectangle.
-     * @param transformEnabled Indicates the rotation toggle for the pixelmap interface.
-     * @return return a pixelmap obeject.
+     * @brief Copy a surface buffer into a new pixelmap in render service.
+     * The caller owns the buffer: it must keep the producer from writing to it and wait its fence
+     * before calling, because render service reads the buffer as it is.
+     * @param surfaceBuffer Indicates the buffer to copy. Protected buffers are rejected.
+     * @param srcRect Indicates the area to copy, in buffer coordinates.
+     * @param transform Indicates the transform of the surface the buffer comes from.
+     * @param transformEnabled Indicates whether to apply transform to the pixelmap.
+     * @return return a pixelmap object, or nullptr on failure.
      */
-    std::shared_ptr<Media::PixelMap> CreatePixelMapFromSurfaceId(uint64_t surfaceId,
-        const Rect &srcRect, bool transformEnabled = false);
+    std::shared_ptr<Media::PixelMap> CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+        const Rect& srcRect, GraphicTransformType transform, bool transformEnabled);
+#endif
 
     /**
      * @brief Register window occlusion change callback.
@@ -1558,6 +1575,21 @@ public:
      * @brief Notify Screen Switched.
      */
     void NotifyScreenSwitched();
+
+    /**
+     * @brief Enable or disable delayed resource cleanup for this process.
+     *        When enabled, process death triggers a delayed cleanup instead of immediate release.
+     * @param enabled true to enable delayed cleanup, false to disable.
+     */
+    void SetDelayedCleanupEnabled(bool enabled);
+
+    /**
+     * @brief Cancel any pending delayed cleanup and trigger immediate resource cleanup
+     *        for the specified process.
+     *        This call is idempotent; if cleanup has already executed, it is a no-op.
+     * @param targetPid The pid of the process whose resources should be cleaned up immediately.
+     */
+    void TriggerImmediateCleanup(pid_t targetPid);
 
     /**
      * @brief Call RequestNextVsync to force refresh one frame with the interface.

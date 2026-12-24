@@ -350,7 +350,7 @@ HWTEST_F(RSRenderNodeUnitTest3, MarkFilterStatusChanged, TestSize.Level1)
     isForeground = true;
     filterDrawable = std::make_shared<DrawableV2::RSCompositingFilterDrawable>();
     node.MarkFilterStatusChanged(filterDrawable, isForeground, isFilterRegionChanged);
-    EXPECT_EQ(filterDrawable->stagingCacheManager_->stagingForceClearCache_, false);
+    EXPECT_EQ(filterDrawable->cacheManager_->stagingForceClearCache_, false);
 }
 
 /**
@@ -400,11 +400,11 @@ HWTEST_F(RSRenderNodeUnitTest3, UpdateFilterCacheWithBelowDirty002, TestSize.Lev
     backgroundFilterDrawable->lastStagingVisibleSnapshotRect_ = std::make_unique<RectI>(20, 20, 100, 100);
     node.UpdateFilterCacheWithBelowDirty(Occlusion::Rect(rsDirtyManager->GetCurrentFrameDirtyRegion()),
         RSDrawableSlot::BACKGROUND_FILTER);
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
     rsDirtyManager->MergeDirtyRect(RectI(20, 20, 100, 100));
     node.UpdateFilterCacheWithBelowDirty(Occlusion::Rect(rsDirtyManager->GetCurrentFrameDirtyRegion()),
         RSDrawableSlot::BACKGROUND_FILTER);
-    EXPECT_TRUE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_TRUE(node.backgroundFilterBelowDirty_);
 }
 
 /**
@@ -460,7 +460,7 @@ HWTEST_F(RSRenderNodeUnitTest3, UpdateFilterCacheWithSelfDirty003, TestSize.Leve
 {
     RSRenderNode node(id, context);
     auto filterDrawable = std::make_shared<DrawableV2::RSFilterDrawable>();
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
+    filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::BACKGROUND_FILTER)] =
         filterDrawable;
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::COMPOSITING_FILTER)] =
@@ -477,11 +477,11 @@ HWTEST_F(RSRenderNodeUnitTest3, UpdateFilterCacheWithSelfDirty003, TestSize.Leve
     filterDrawable->stagingVisibleRectInfo_->snapshotRect_ = snapshotRect;
 
     node.UpdateFilterCacheWithSelfDirty();
-    EXPECT_FALSE(filterDrawable->stagingCacheManager_->stagingFilterRegionChanged_);
+    EXPECT_FALSE(filterDrawable->cacheManager_->stagingFilterRegionChanged_);
 
     filterDrawable->lastStagingVisibleSnapshotRect_ = std::make_unique<RectI>(20, 20, 30, 30);
     node.UpdateFilterCacheWithSelfDirty();
-    EXPECT_TRUE(filterDrawable->stagingCacheManager_->stagingFilterRegionChanged_);
+    EXPECT_TRUE(filterDrawable->cacheManager_->stagingFilterRegionChanged_);
 }
 
 /**
@@ -502,7 +502,7 @@ HWTEST_F(RSRenderNodeUnitTest3, UpdatePendingPurgeFilterDirtyRect001, TestSize.L
     rsDirtyManager->GetFilterCollector().AddPendingPurgeFilterRegion(Occlusion::Region(Occlusion::Rect(0, 0, 10, 10)));
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
 
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
     const auto& pendingPurgeFilterRegion = rsDirtyManager->GetFilterCollector().GetPendingPurgeFilterRegion();
     auto filterRegion = Occlusion::Region(node.GetFilterRect());
     EXPECT_FALSE(filterRegion.Sub(pendingPurgeFilterRegion).IsEmpty());
@@ -527,15 +527,15 @@ HWTEST_F(RSRenderNodeUnitTest3, UpdatePendingPurgeFilterDirtyRect002, TestSize.L
     RSDrawableSlot slot = RSDrawableSlot::BACKGROUND_FILTER;
     auto filterDrawable = std::make_shared<DrawableV2::RSFilterDrawable>();
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(slot)] = filterDrawable;
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
-    filterDrawable->stagingCacheManager_->pendingPurge_ = true;
-    filterDrawable->stagingCacheManager_->stagingFilterInteractWithDirty_ = false;
+    filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
+    filterDrawable->cacheManager_->pendingPurge_ = true;
+    filterDrawable->cacheManager_->stagingFilterInteractWithDirty_ = false;
 
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     rsDirtyManager->GetFilterCollector().AddPendingPurgeFilterRegion(Occlusion::Region(Occlusion::Rect(0, 0, 60, 60)));
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
 
-    EXPECT_TRUE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_TRUE(node.backgroundFilterBelowDirty_);
     const auto& pendingPurgeFilterRegion = rsDirtyManager->GetFilterCollector().GetPendingPurgeFilterRegion();
     auto filterRegion = Occlusion::Region(node.GetFilterRect());
     EXPECT_TRUE(filterRegion.Sub(pendingPurgeFilterRegion).IsEmpty());
@@ -560,22 +560,22 @@ HWTEST_F(RSRenderNodeUnitTest3, UpdatePendingPurgeFilterDirtyRect003, TestSize.L
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(slot)] = filterDrawable;
     slot = RSDrawableSlot::COMPOSITING_FILTER;
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(slot)] = filterDrawable;
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
-    filterDrawable->stagingCacheManager_->stagingForceUseCache_ = true;
+    filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
+    filterDrawable->cacheManager_->stagingForceUseCache_ = true;
 
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     rsDirtyManager->GetFilterCollector().AddPendingPurgeFilterRegion(Occlusion::Region(Occlusion::Rect(0, 0, 60, 60)));
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
 
-    filterDrawable->stagingCacheManager_->stagingForceUseCache_ = false;
+    filterDrawable->cacheManager_->stagingForceUseCache_ = false;
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::COMPOSITING_FILTER);
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
 
     rsDirtyManager->GetFilterCollector().ClearPendingPurgeFilterRegion();
     rsDirtyManager->GetFilterCollector().AddPendingPurgeFilterRegion(Occlusion::Region(Occlusion::Rect(0, 0, 10, 10)));
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
     const auto& pendingPurgeFilterRegion = rsDirtyManager->GetFilterCollector().GetPendingPurgeFilterRegion();
     auto filterRegion = Occlusion::Region(node.GetFilterRect());
     EXPECT_FALSE(filterRegion.Sub(pendingPurgeFilterRegion).IsEmpty());
@@ -592,16 +592,16 @@ HWTEST_F(RSRenderNodeUnitTest3, UpdatePendingPurgeFilterDirtyRect005, TestSize.L
     RSDrawableSlot slot = RSDrawableSlot::BACKGROUND_FILTER;
     auto filterDrawable = std::make_shared<DrawableV2::RSFilterDrawable>();
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(slot)] = filterDrawable;
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
-    filterDrawable->stagingCacheManager_->pendingPurge_ = true;
-    filterDrawable->stagingCacheManager_->stagingFilterInteractWithDirty_ = false;
+    filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
+    filterDrawable->cacheManager_->pendingPurge_ = true;
+    filterDrawable->cacheManager_->stagingFilterInteractWithDirty_ = false;
     node.lastFilterRegion_ = RectI(80, 80, 100, 100);
 
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     rsDirtyManager->GetFilterCollector().AddPendingPurgeFilterRegion(Occlusion::Region(Occlusion::Rect(0, 0, 60, 60)));
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, slot);
 
-    EXPECT_FALSE(node.backgroundFilterInteractWithDirty_);
+    EXPECT_FALSE(node.backgroundFilterBelowDirty_);
 }
 
 /**
@@ -620,25 +620,25 @@ HWTEST_F(RSRenderNodeUnitTest3, UpdatePendingPurgeFilterDirtyRect006, TestSize.L
     RSDrawableSlot slot = RSDrawableSlot::BACKGROUND_FILTER;
     auto filterDrawable = std::make_shared<DrawableV2::RSFilterDrawable>();
     node.GetDrawableVec(__func__)[static_cast<uint32_t>(slot)] = filterDrawable;
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
-    filterDrawable->stagingCacheManager_->pendingPurge_ = false;
-    filterDrawable->stagingCacheManager_->stagingFilterInteractWithDirty_ = false;
+    filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
+    filterDrawable->cacheManager_->pendingPurge_ = false;
+    filterDrawable->cacheManager_->stagingFilterInteractWithDirty_ = false;
 
     auto filterRegion = Occlusion::Region(node.GetFilterRect());
     node.lastFilterRegion_ = node.GetFilterRect();
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
 
-    filterDrawable->stagingCacheManager_->lastHpaeClearCache_ = false;
+    filterDrawable->cacheManager_->lastHpaeClearCache_ = false;
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
     const auto& pendingPurgeFilterRegion = rsDirtyManager->GetFilterCollector().GetPendingPurgeFilterRegion();
     EXPECT_FALSE(filterRegion.Sub(pendingPurgeFilterRegion).IsEmpty());
 
-    filterDrawable->stagingCacheManager_->lastHpaeClearCache_ = true;
+    filterDrawable->cacheManager_->lastHpaeClearCache_ = true;
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
     const auto& pendingPurgeFilterRegion2 = rsDirtyManager->GetFilterCollector().GetPendingPurgeFilterRegion();
     EXPECT_TRUE(filterRegion.Sub(pendingPurgeFilterRegion2).IsEmpty());
 
-    filterDrawable->stagingCacheManager_->filterType_ = RSFilter::AIBAR;
+    filterDrawable->cacheManager_->filterType_ = RSFilter::AIBAR;
     node.UpdatePendingPurgeFilterDirtyRect(*rsDirtyManager, RSDrawableSlot::BACKGROUND_FILTER);
 }
 
@@ -1158,22 +1158,6 @@ HWTEST_F(RSRenderNodeUnitTest3, CollectAndUpdateLocalOutlineRect, TestSize.Level
     RSDrawableSlot slot = RSDrawableSlot::OUTLINE;
     node.dirtySlots_.insert(slot);
     node.CollectAndUpdateLocalOutlineRect();
-    ASSERT_TRUE(true);
-}
-
-/**
- * @tc.name: CollectAndUpdateLocalPixelStretchRect
- * @tc.desc: test
- * @tc.type: FUNC
- * @tc.require: issueI9V3BK
- */
-HWTEST_F(RSRenderNodeUnitTest3, CollectAndUpdateLocalPixelStretchRect, TestSize.Level1)
-{
-    RSRenderNode node(id, context);
-    node.CollectAndUpdateLocalPixelStretchRect();
-    RSDrawableSlot slot = RSDrawableSlot::PIXEL_STRETCH;
-    node.dirtySlots_.insert(slot);
-    node.CollectAndUpdateLocalPixelStretchRect();
     ASSERT_TRUE(true);
 }
 
@@ -1698,8 +1682,8 @@ HWTEST_F(RSRenderNodeUnitTest3, IsFilterCacheValid002, TestSize.Level1)
     auto filterDrawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
     node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = filterDrawable;
     EXPECT_FALSE(node.IsFilterCacheValid());
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
-    filterDrawable->stagingCacheManager_->isFilterCacheValid_ = true;
+    filterDrawable->cacheManager_ = std::make_unique<RSFilterCacheManager>();
+    filterDrawable->cacheManager_->isFilterCacheValid_ = true;
     EXPECT_FALSE(node.IsFilterCacheValid());
 }
 

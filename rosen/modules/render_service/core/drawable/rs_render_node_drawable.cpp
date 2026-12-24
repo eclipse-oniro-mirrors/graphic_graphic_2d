@@ -16,6 +16,8 @@
 #include "drawable/rs_render_node_drawable.h"
 
 #include "common/rs_common_def.h"
+#include "feature/render_group/rs_render_group_cache_adapter.h"
+#include "params/rs_render_params.h"
 #include "common/rs_optional_trace.h"
 #include "display_engine/rs_luminance_control.h"
 #include "feature/hdr/rs_hdr_util.h"
@@ -97,6 +99,58 @@ RSRenderNodeDrawable::~RSRenderNodeDrawable()
 #endif
 }
 
+size_t RSRenderNodeDrawable::GetMemorySize() const
+{
+    size_t size = GetStructSize();
+ 
+    // renderParams_ — CPU heap owned by this drawable (struct + owned heap).
+    if (renderParams_) {
+        size += renderParams_->GetMemorySize();
+    }
+ 
+    // UECChildrenIds_ — unordered_set<NodeId>: bucket array + per-element nodes.
+    if (UECChildrenIds_) {
+        size += sizeof(*UECChildrenIds_);
+        size += UECChildrenIds_->size() * (sizeof(NodeId) + sizeof(void*));
+    }
+ 
+    // drawCmdList_ — vector capacity only. The pointed drawables are counted
+    // through the node-side drawableVec_ to avoid double counting.
+    size += drawCmdList_.capacity() * sizeof(RSDrawable::Ptr);
+ 
+    // renderGroupCacheAdapter_ — CPU-side filter bookkeeping.
+    if (renderGroupCacheAdapter_) {
+        size += sizeof(*renderGroupCacheAdapter_);
+        auto& filterInfoVec = renderGroupCacheAdapter_->GetFilterInfoVec();
+        size += filterInfoVec.capacity() * sizeof(FilterNodeInfo);
+        for (const auto& filterInfo : filterInfoVec) {
+            size += filterInfo.rectVec_.capacity() * sizeof(Drawing::RectI);
+        }
+        auto& withoutFilterMap = renderGroupCacheAdapter_->GetWithoutFilterMatrixMap();
+        size += withoutFilterMap.size() * sizeof(std::pair<const NodeId, Drawing::Matrix>);
+    }
+ 
+    // opinc / layer-part / render-group caches — struct only. Their GPU-backed
+    // surfaces/images are excluded by the CPU-only contract.
+    if (opincDrawCache_) {
+        size += sizeof(*opincDrawCache_);
+    }
+    if (layerPartDrawCache_) {
+        size += sizeof(*layerPartDrawCache_);
+    }
+    if (renderGroupCacheDrawable_) {
+        size += sizeof(*renderGroupCacheDrawable_);
+    }
+ 
+    // rsLayersPerScreen_ — map pair overhead only. RSLayer is an interface whose
+    // dominant memory is GPU/DMA buffers, so its heap is not walked.
+    const auto& layersPerScreen = GetRSLayersPerScreen();
+    size += layersPerScreen.size() *
+        sizeof(std::pair<const ScreenId, std::shared_ptr<RSLayer>>);
+ 
+    return size;
+}
+
 RSRenderNodeDrawable::Ptr RSRenderNodeDrawable::OnGenerate(std::shared_ptr<const RSRenderNode> node)
 {
     return new RSRenderNodeDrawable(std::move(node));
@@ -162,10 +216,12 @@ void RSRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
         return;
     }
 
+#ifdef RS_PROFILER_ENABLED
     std::shared_ptr<::trace3d::api::DebugScope> dbgScope;
-    if (const TRACE3D_CORE_API_TABLE* trace3dApi = RS_PROFILER_GET_TRACE3D_API(); trace3dApi) {
-        dbgScope = RS_PROFILER_TRACE3D_DEBUG_SCOPE(trace3dApi, static_cast<uint64_t>(GetId()));
+    if (UNLIKELY(trace3dApi_)) {
+        dbgScope = RS_PROFILER_TRACE3D_DEBUG_SCOPE(trace3dApi_, static_cast<uint64_t>(GetId()));
     }
+#endif
 
 #ifdef SUBTREE_PARALLEL_ENABLE
     if (RSParallelManager::Singleton().OnDrawNodeDrawable(canvas, bounds, this)) {
@@ -697,6 +753,11 @@ void RSRenderNodeDrawable::InitDfxForCacheInfo()
     if (LIKELY(uniParam)) {
         isDrawingCacheDfxEnabled_ = uniParam->IsDrawingCacheDfxEnabled();
     }
+    const bool rsGPUMeasure = RS_PROFILER_IS_GPU_MEASURE_MODE();
+    if (UNLIKELY(rsGPUMeasure)) {
+        isDrawingCacheEnabled_ = false;
+        isDrawingCacheDfxEnabled_ = false;
+    }
     if (isDrawingCacheDfxEnabled_) {
         std::lock_guard<std::mutex> lock(drawingCacheInfoMutex_);
         drawingCacheInfos_.clear();
@@ -705,6 +766,9 @@ void RSRenderNodeDrawable::InitDfxForCacheInfo()
 
 #ifdef DDGR_ENABLE_FEATURE_OPINC
     autoCacheDrawingEnable_ = RSSystemProperties::GetAutoCacheDebugEnabled() && RSOpincDrawCache::IsAutoCacheEnable();
+    if (UNLIKELY(rsGPUMeasure)) {
+        autoCacheDrawingEnable_ = false;
+    }
     {
         std::lock_guard<std::mutex> lock(drawingCacheInfoMutex_);
         autoCacheRenderNodeInfos_.clear();
@@ -716,8 +780,7 @@ void RSRenderNodeDrawable::InitDfxForCacheInfo()
 void RSRenderNodeDrawable::DrawDfxForCacheInfo(
     RSPaintFilterCanvas& canvas, const std::unique_ptr<RSRenderParams>& params)
 {
-    if (isDrawingCacheEnabled_ && isDrawingCacheDfxEnabled_ &&
-        !RS_PROFILER_IS_GPU_MEASURE_MODE()) {
+    if (isDrawingCacheEnabled_ && isDrawingCacheDfxEnabled_) {
         std::lock_guard<std::mutex> lock(drawingCacheInfoMutex_);
         for (const auto& [id, cacheInfo] : drawingCacheInfos_) {
             std::string extraInfo = ", updateTimes:" + std::to_string(cacheInfo.second);
@@ -728,7 +791,7 @@ void RSRenderNodeDrawable::DrawDfxForCacheInfo(
         }
     }
 
-    if (autoCacheDrawingEnable_ && !isDrawingCacheDfxEnabled_ && !RS_PROFILER_IS_GPU_MEASURE_MODE()) {
+    if (autoCacheDrawingEnable_ && !isDrawingCacheDfxEnabled_) {
         decltype(autoCacheRenderNodeInfos_) infosCopy;
         {
             std::lock_guard<std::mutex> lock(drawingCacheInfoMutex_);
@@ -980,7 +1043,7 @@ std::shared_ptr<Drawing::Image> RSRenderNodeDrawable::GetCachedImage(RSPaintFilt
     auto lock = RenderGroupCacheLock();
     auto cachedImg = GetRenderGroupCachedImage();
     if (!GetRenderGroupCachedSurface() || !cachedImg) {
-        RS_LOGE("RSRenderNodeDrawable::GetRenderGroupCachedImage invalid cached surface");
+        RS_LOGE_LIMIT(__func__, __line__, "RSRenderNodeDrawable::GetRenderGroupCachedImage invalid cached surface");
         return nullptr;
     }
     auto gpuContext = canvas.GetGPUContext();
@@ -1174,18 +1237,15 @@ bool RSRenderNodeDrawable::CheckIfNeedUpdateCache(RSRenderParams& params, int32_
         nodeId_, updateTimes, params.GetDrawingCacheType(), params.GetDrawingCacheChanged(),
         params.GetCacheSize().x_, params.GetCacheSize().y_);
 
-    if (RS_PROFILER_IS_GPU_MEASURE_MODE()) {
-        return true;
-    }
-
     // node freeze
     if (params.GetRSFreezeFlag()) {
         if (params.IsFreezedByUser()) {
             return updateTimes == 0;
         } else {
-            RS_TRACE_NAME_FMT("DisableFreeze for filter id:%llu", GetId());
             bool hasFilter = params.ChildHasVisibleFilter() || params.ChildHasVisibleEffect() ||
                              params.HasChildExcludedFromNodeGroup();
+            RS_TRACE_NAME_FMT("DisableFreeze check id:%" PRIu64 " updateTimes:%d hasFilter:%d",
+                nodeId_, updateTimes, hasFilter);
             return updateTimes == 0 && !hasFilter;
         }
     }

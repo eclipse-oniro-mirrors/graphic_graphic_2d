@@ -93,7 +93,9 @@ private:
 class RSC_EXPORT RSCanvasModifiersDrawable {
 public:
     RSCanvasModifiersDrawable() = default;
+    RSCanvasModifiersDrawable(RSCanvasModifiersDrawable&&) = default;
     ~RSCanvasModifiersDrawable() = default;
+    RSCanvasModifiersDrawable& operator=(RSCanvasModifiersDrawable&&) = default;
 
 private:
     void Reset();
@@ -131,6 +133,7 @@ private:
     std::shared_ptr<RSSurface> producerSurface_ = nullptr;
     std::shared_ptr<Drawing::Surface> drawingSurface_ = nullptr;
     std::unique_ptr<std::vector<Drawing::DrawCmdListPtr>> drawCmdListCache_ = nullptr;
+    std::shared_ptr<Drawing::Image> snapshotImage_ = nullptr;
 
     friend class RSCanvasModifiersDraw;
 };
@@ -193,6 +196,10 @@ private:
     void AppendTransactionConfig(NodeId nodeId, sptr<SurfaceBuffer> buffer, sptr<SyncFence> fence);
 
     std::unique_ptr<RSCommand> SyncAndWait();
+
+    std::shared_ptr<RSCanvasModifiersDrawable> DetachDrawable(NodeId nodeId);
+
+    void AttachDrawable(NodeId nodeId, std::shared_ptr<RSCanvasModifiersDrawable> drawable);
 
     void CleanFreeBuffers(bool immediately);
 

@@ -179,7 +179,7 @@ void NativeImageTest::InitEglContext()
     eglContext_ = eglCreateContext(eglDisplay_, config_, EGL_NO_CONTEXT, context_attribs);
     if (eglContext_ == EGL_NO_CONTEXT) {
         BLOGE("Failed to create egl context %{public}x", eglGetError());
-        eglDisplay_ = EGL_NO_DISPLAY;
+        eglContext_ = EGL_NO_CONTEXT;
         return;
     }
 
@@ -1665,24 +1665,24 @@ HWTEST_F(NativeImageTest, OH_NativeImage_ReleaseTextImage002, Function | MediumT
     ASSERT_NE(nativeImage, nullptr);
     OHNativeWindow* nativeWindow = OH_NativeImage_AcquireNativeWindow(nativeImage);
     ASSERT_NE(nativeWindow, nullptr);
- 
+
     OH_OnFrameAvailableListener listener;
     listener.context = this;
     listener.onFrameAvailable = NativeImageTest::OnFrameAvailable;
     int32_t ret = OH_NativeImage_SetOnFrameAvailableListener(nativeImage, listener);
     ASSERT_EQ(ret, GSERROR_OK);
- 
+
     int32_t code = SET_BUFFER_GEOMETRY;
     int32_t width = 0x100;
     int32_t height = 0x100;
     ret = NativeWindowHandleOpt(nativeWindow, code, width, height);
     ASSERT_EQ(ret, GSERROR_OK);
- 
+
     NativeWindowBuffer* nativeWindowBuffer = nullptr;
     int fenceFd = -1;
     ret = OH_NativeWindow_NativeWindowRequestBuffer(nativeWindow, &nativeWindowBuffer, &fenceFd);
     ASSERT_EQ(ret, GSERROR_OK);
- 
+
     struct Region *region = new Region();
     struct Region::Rect *rect = new Region::Rect();
     rect->x = 0x100;
@@ -1692,7 +1692,7 @@ HWTEST_F(NativeImageTest, OH_NativeImage_ReleaseTextImage002, Function | MediumT
     region->rects = rect;
     ret = OH_NativeWindow_NativeWindowFlushBuffer(nativeWindow, nativeWindowBuffer, fenceFd, *region);
     ASSERT_EQ(ret, GSERROR_OK);
- 
+
     ret = OH_NativeImage_UpdateSurfaceImage(nativeImage);
     ASSERT_EQ(ret, SURFACE_ERROR_OK);
     Deinit();
@@ -1936,24 +1936,24 @@ HWTEST_F(NativeImageTest, OH_NativeImage_AcquireLatestNativeWindowBuffer001, Fun
     NativeWindowBuffer* nativeWindowBuffer = nullptr;
     ret = OH_NativeImage_AcquireLatestNativeWindowBuffer(newImage1, &nativeWindowBuffer, nullptr);
     ASSERT_EQ(ret, SURFACE_ERROR_INVALID_PARAM);
- 
+
     ret = OH_NativeImage_ReleaseNativeWindowBuffer(nullptr, nullptr, 0);
     ASSERT_EQ(ret, SURFACE_ERROR_INVALID_PARAM);
     ret = OH_NativeImage_ReleaseNativeWindowBuffer(newImage1, nullptr, 0);
     ASSERT_EQ(ret, SURFACE_ERROR_INVALID_PARAM);
- 
+
     int32_t fenceFd;
     memset_s(newImage1, sizeof(OH_NativeImage_Tmp), 0, sizeof(OH_NativeImage_Tmp));
     ret = OH_NativeImage_AcquireLatestNativeWindowBuffer(newImage1, &nativeWindowBuffer, &fenceFd);
     ASSERT_EQ(ret, SURFACE_ERROR_INVALID_PARAM);
- 
+
     NativeWindowBuffer nativeWindowBufferNew;
     ret = OH_NativeImage_ReleaseNativeWindowBuffer(newImage1, &nativeWindowBufferNew, 0);
     ASSERT_EQ(ret, SURFACE_ERROR_INVALID_PARAM);
- 
+
     OH_NativeImage_Destroy(&newImage1);
 }
- 
+
 /*
 * Function: OH_NativeImage_AcquireLatestNativeWindowBuffer
  * Type: Function
@@ -1971,13 +1971,13 @@ HWTEST_F(NativeImageTest, OH_NativeImage_AcquireLatestNativeWindowBuffer002, Fun
     ASSERT_NE(newImage, nullptr);
     OHNativeWindow* newNativeWindow = OH_NativeImage_AcquireNativeWindow(newImage);
     ASSERT_NE(newNativeWindow, nullptr);
- 
+
     int32_t code = SET_BUFFER_GEOMETRY;
     int32_t width = 0x100;
     int32_t height = 0x100;
     int32_t ret = NativeWindowHandleOpt(newNativeWindow, code, width, height);
     ASSERT_EQ(ret, GSERROR_OK);
- 
+
     NativeWindowBuffer* nativeWindowBuffer = nullptr;
     int fenceFd = -1;
     struct Region *region = new Region();
@@ -1992,19 +1992,19 @@ HWTEST_F(NativeImageTest, OH_NativeImage_AcquireLatestNativeWindowBuffer002, Fun
     for (int32_t i = 0; i < 100; i++) {
         ret = OH_NativeWindow_NativeWindowRequestBuffer(newNativeWindow, &nativeWindowBuffer, &fenceFd);
         ASSERT_EQ(ret, GSERROR_OK);
- 
+
         ret = OH_NativeWindow_NativeWindowFlushBuffer(newNativeWindow, nativeWindowBuffer, fenceFd, *region);
         ASSERT_EQ(ret, GSERROR_OK);
- 
+
         nativeWindowBuffer = nullptr;
         ret = OH_NativeImage_AcquireLatestNativeWindowBuffer(newImage, &nativeWindowBuffer, &fenceFd);
         ASSERT_EQ(ret, GSERROR_OK);
         ASSERT_NE(nativeWindowBuffer, nullptr);
- 
+
         ret = OH_NativeImage_ReleaseNativeWindowBuffer(newImage, nativeWindowBuffer, fenceFd);
         ASSERT_EQ(ret, GSERROR_OK);
     }
- 
+
     delete rect;
     delete region;
     OH_NativeImage_Destroy(&newImage);
@@ -2120,6 +2120,28 @@ HWTEST_F(NativeImageTest, OH_NativeImage_IsReleased003, Function | MediumTest | 
 }
 
 /*
+ * Function: OH_NativeImage_IsReleased
+ * Type: Function
+ * Rank: Important(1)
+ * EnvConditions: N/A
+ * CaseDescription: 1. image->producer is nullptr, call OH_NativeImage_IsReleased
+ *                  2. check ret
+ * @tc.require: issueI5KG61
+ */
+HWTEST_F(NativeImageTest, OH_NativeImage_IsReleased004, Function | MediumTest | Level1)
+{
+    // create with textureId
+    uint32_t textureId = 1;
+    OH_NativeImage* imageNew = OH_NativeImage_Create(textureId, GL_TEXTURE_2D);
+    ASSERT_NE(imageNew, nullptr);
+    memset_s(imageNew, sizeof(OH_NativeImage_Tmp), 0, sizeof(OH_NativeImage_Tmp));
+    ASSERT_NE(imageNew, nullptr);
+    bool isReleased = false;
+    int32_t ret = OH_NativeImage_IsReleased(imageNew, &isReleased);
+    ASSERT_EQ(ret, SURFACE_ERROR_INVALID_PARAM);
+}
+
+/*
  * Function: OH_NativeImage_Release
  * Type: Function
  * Rank: Important(1)
@@ -2155,5 +2177,52 @@ HWTEST_F(NativeImageTest, OH_NativeImage_Release002, Function | MediumTest | Lev
     int32_t ret = OH_NativeImage_Release(nativeImage);
     ASSERT_EQ(ret, GSERROR_OK);
     OH_NativeImage_Destroy(&nativeImage);
+}
+
+/*
+ * Function: OH_NativeImage_Release
+ * Type: Function
+ * Rank: Important(1)
+ * EnvConditions: N/A
+ * CaseDescription: 1. image->consumer is nullptr, call OH_NativeImage_Release
+ *                  2. check ret
+ * @tc.require: issueI5KG61
+ */
+HWTEST_F(NativeImageTest, OH_NativeImage_Release003, Function | MediumTest | Level1)
+{
+    // create with textureId
+    uint32_t textureId = 1;
+    OH_NativeImage* imageNew = OH_NativeImage_Create(textureId, GL_TEXTURE_2D);
+    ASSERT_NE(imageNew, nullptr);
+    memset_s(imageNew, sizeof(OH_NativeImage_Tmp), 0, sizeof(OH_NativeImage_Tmp));
+    ASSERT_NE(imageNew, nullptr);
+    int32_t ret = OH_NativeImage_Release(imageNew);
+    ASSERT_EQ(ret, SURFACE_ERROR_INVALID_PARAM);
+}
+
+/*
+ * Function: OH_NativeImage_Release
+ * Type: Function
+ * Rank: Important(1)
+ * EnvConditions: N/A
+ * CaseDescription: 1. image->producer is nullptr, call OH_NativeImage_Release
+ *                  2. check ret
+ * @tc.require: issueI5KG61
+ */
+HWTEST_F(NativeImageTest, OH_NativeImage_Release004, Function | MediumTest | Level1)
+{
+    // create with textureId
+    uint32_t textureId = 1;
+    uint32_t textureTarget = 1;
+    OHOS::sptr<OHOS::SurfaceImage> cSurface = new SurfaceImage(textureId, textureTarget);
+    OH_NativeImage_Tmp imageTmp;
+    imageTmp.consumer = cSurface;
+    OH_NativeImage* imageNew = OH_NativeImage_Create(textureId, GL_TEXTURE_2D);
+    ASSERT_NE(imageNew, nullptr);
+    memcpy_s(imageNew, sizeof(OH_NativeImage_Tmp), &imageTmp, sizeof(OH_NativeImage_Tmp));
+    ASSERT_NE(imageNew, nullptr);
+    int32_t ret = OH_NativeImage_Release(imageNew);
+    ASSERT_EQ(ret, SURFACE_ERROR_INVALID_PARAM);
+    delete cSurface;
 }
 }

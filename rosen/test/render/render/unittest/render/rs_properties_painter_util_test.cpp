@@ -706,24 +706,6 @@ HWTEST_F(RSPropertiesPainterUtilTest, DrawFilter002, TestSize.Level1)
 }
 
 /**
- * @tc.name: GetPixelStretchDirtyRect001
- * @tc.desc: test results of GetPixelStretchDirtyRect
- * @tc.type: FUNC
- * @tc.require: issueI9RBVH
- */
-HWTEST_F(RSPropertiesPainterUtilTest, GetPixelStretchDirtyRect001, TestSize.Level1)
-{
-    RectI dirtyPixelStretch;
-    RSProperties properties;
-    RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyPixelStretch, properties, true);
-    EXPECT_TRUE(!properties.needFilter_);
-
-    properties.SetPixelStretch(Vector4f { 1.f, 1.f, 1.f, 1.f });
-    RSPropertiesPainter::GetPixelStretchDirtyRect(dirtyPixelStretch, properties, true);
-    EXPECT_TRUE(!properties.needFilter_);
-}
-
-/**
  * @tc.name: CalcAverageColor001
  * @tc.desc: test results of CalcAverageColor
  * @tc.type:FUNC

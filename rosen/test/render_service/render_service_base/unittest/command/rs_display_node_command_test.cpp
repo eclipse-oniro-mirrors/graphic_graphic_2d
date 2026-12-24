@@ -509,7 +509,7 @@ HWTEST_F(RSDisplayNodeCommandTest, SetWindowRecordConfigRejectsTest001, TestSize
         ASSERT_NE(displayNode, nullptr);
         ASSERT_TRUE(displayNode->IsOnVirtualScreen());
         DisplayNodeCommandHelper::SetWindowRecordConfig(context, displayNodeId + 1, recordConfig);
-        EXPECT_FALSE(displayNode->IsWindowRecordActive());
+        EXPECT_FALSE(displayNode->HasWindowRecordConfig());
         EXPECT_TRUE(displayNode->GetWindowRecordConfig().surfaceNodeIds.empty());
     }
 
@@ -524,7 +524,7 @@ HWTEST_F(RSDisplayNodeCommandTest, SetWindowRecordConfigRejectsTest001, TestSize
         ASSERT_NE(displayNode, nullptr);
         ASSERT_FALSE(displayNode->IsOnVirtualScreen());
         DisplayNodeCommandHelper::SetWindowRecordConfig(context, displayNodeId, recordConfig);
-        EXPECT_FALSE(displayNode->IsWindowRecordActive());
+        EXPECT_FALSE(displayNode->HasWindowRecordConfig());
         EXPECT_TRUE(displayNode->GetWindowRecordConfig().surfaceNodeIds.empty());
     }
 
@@ -541,7 +541,7 @@ HWTEST_F(RSDisplayNodeCommandTest, SetWindowRecordConfigRejectsTest001, TestSize
         ASSERT_TRUE(displayNode->IsOnVirtualScreen());
         ASSERT_FALSE(displayNode->IsMirrorDisplay());
         DisplayNodeCommandHelper::SetWindowRecordConfig(context, displayNodeId, recordConfig);
-        EXPECT_FALSE(displayNode->IsWindowRecordActive());
+        EXPECT_FALSE(displayNode->HasWindowRecordConfig());
         EXPECT_TRUE(displayNode->GetWindowRecordConfig().surfaceNodeIds.empty());
         EXPECT_EQ(displayNode->GetDisplayMode(), DisplayMode::EXPAND);
     }
@@ -571,13 +571,13 @@ HWTEST_F(RSDisplayNodeCommandTest, WindowRecordSessionEndedByDisplayLifecycleTes
         ASSERT_NE(fixture.display, nullptr);
         ASSERT_NE(fixture.outputScreen, nullptr);
         ASSERT_NE(fixture.sourceParams, nullptr);
-        ASSERT_TRUE(fixture.display->IsWindowRecordActive());
+        ASSERT_TRUE(fixture.display->HasWindowRecordConfig());
         ASSERT_FALSE(fixture.display->GetMirrorSource().expired());
         ASSERT_EQ(fixture.sourceParams->mirrorDstCount_, 1u);
 
         DisplayNodeCommandHelper::SetScreenId(context, displayNodeId, secondScreenId);
         EXPECT_EQ(fixture.display->GetScreenId(), secondScreenId);
-        EXPECT_FALSE(fixture.display->IsWindowRecordActive());
+        EXPECT_FALSE(fixture.display->HasWindowRecordConfig());
         EXPECT_TRUE(fixture.display->GetWindowRecordConfig().surfaceNodeIds.empty());
         EXPECT_TRUE(fixture.display->GetMirrorSource().expired());
         EXPECT_EQ(fixture.display->GetParent().lock(), secondScreen);
@@ -602,14 +602,14 @@ HWTEST_F(RSDisplayNodeCommandTest, WindowRecordSessionEndedByDisplayLifecycleTes
         ASSERT_NE(fixture.outputScreen, nullptr);
         ASSERT_NE(fixture.sourceScreen, nullptr);
         ASSERT_NE(fixture.sourceParams, nullptr);
-        ASSERT_TRUE(fixture.display->IsWindowRecordActive());
+        ASSERT_TRUE(fixture.display->HasWindowRecordConfig());
         ASSERT_FALSE(fixture.display->GetMirrorSource().expired());
         otherOutputScreen->SetIsMirrorScreen(true);
         otherOutputScreen->SetMirrorSource(fixture.sourceScreen);
         ASSERT_EQ(fixture.sourceParams->mirrorDstCount_, 2u);
 
         DisplayNodeCommandHelper::RemoveDisplayNodeFromTree(context, displayNodeId);
-        EXPECT_FALSE(fixture.display->IsWindowRecordActive());
+        EXPECT_FALSE(fixture.display->HasWindowRecordConfig());
         EXPECT_TRUE(fixture.display->GetWindowRecordConfig().surfaceNodeIds.empty());
         EXPECT_TRUE(fixture.display->GetMirrorSource().expired());
         EXPECT_TRUE(fixture.display->GetParent().expired());
@@ -622,6 +622,45 @@ HWTEST_F(RSDisplayNodeCommandTest, WindowRecordSessionEndedByDisplayLifecycleTes
         EXPECT_EQ(fixture.sourceParams->mirrorDstCount_, 1u);
         EXPECT_TRUE(fixture.sourceParams->HasMirrorScreen());
     }
+}
+
+/**
+ * @tc.name: SetDisplayModeMirrorRestoresAfterRecordSession001
+ * @tc.desc: A mirror A -> record B -> clear (paused empty+no-source) -> explicit DMS C flow ends record and
+ *           selects C
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSDisplayNodeCommandTest, SetDisplayModeMirrorRestoresAfterRecordSession001, TestSize.Level1)
+{
+    RSContext context;
+    constexpr ScreenId screenId = 1;
+    constexpr ScreenId sourceScreenId = 2;
+    constexpr NodeId displayNodeId = 1;
+    auto fixture = CreateActiveRecordFixture(context, displayNodeId, screenId, sourceScreenId);
+    ASSERT_NE(fixture.display, nullptr);
+    ASSERT_TRUE(fixture.display->HasWindowRecordConfig());
+    // Start keeps the configured source until publication selects the record anchor.
+    ASSERT_FALSE(fixture.display->GetMirrorSource().expired());
+
+    DisplayNodeCommandHelper::SetWindowRecordConfig(context, displayNodeId, RSWindowRecordConfig{});
+    EXPECT_FALSE(fixture.display->HasWindowRecordConfig());
+    // Implicit clear is empty+no-source: the output stays MIRROR but is paused.
+    EXPECT_TRUE(fixture.display->IsMirrorDisplay());
+    EXPECT_TRUE(fixture.display->GetMirrorSource().expired());
+
+    constexpr NodeId newSourceId = 3;
+    RSDisplayNodeConfig newSourceConfig;
+    newSourceConfig.screenId = screenId;
+    DisplayNodeCommandHelper::Create(context, newSourceId, newSourceConfig);
+    RSDisplayNodeConfig dmsConfig;
+    dmsConfig.screenId = screenId;
+    dmsConfig.displayMode = DisplayMode::MIRROR;
+    dmsConfig.mirrorNodeId = newSourceId;
+    DisplayNodeCommandHelper::SetDisplayMode(context, displayNodeId, dmsConfig);
+    EXPECT_FALSE(fixture.display->HasWindowRecordConfig());
+    ASSERT_FALSE(fixture.display->GetMirrorSource().expired());
+    EXPECT_EQ(fixture.display->GetMirrorSource().lock()->GetId(), newSourceId);
 }
 
 /**
@@ -647,15 +686,62 @@ HWTEST_F(RSDisplayNodeCommandTest, SetWindowRecordConfigStateMachineTest001, Tes
         ASSERT_NE(displayNode, nullptr);
         ASSERT_TRUE(displayNode->IsOnVirtualScreen());
         EXPECT_EQ(displayNode->GetDisplayMode(), DisplayMode::MIRROR);
-        EXPECT_FALSE(displayNode->IsWindowRecordActive());
+        EXPECT_FALSE(displayNode->HasWindowRecordConfig());
         EXPECT_TRUE(displayNode->GetWindowRecordConfig().surfaceNodeIds.empty());
 
         RSWindowRecordConfig recordConfig;
-        recordConfig.renderFit = WindowRecordFit::ASPECT_FIT;
+        recordConfig.renderFit = WindowRecordFit::ASPECT_FIT_CENTER;
         recordConfig.surfaceNodeIds = { 10, 11 };
         DisplayNodeCommandHelper::SetWindowRecordConfig(context, displayNodeId, recordConfig);
-        EXPECT_TRUE(displayNode->IsWindowRecordActive());
+        EXPECT_TRUE(displayNode->HasWindowRecordConfig());
         EXPECT_EQ(displayNode->GetWindowRecordConfig(), recordConfig);
+    }
+
+    // A second-list-only config has an empty first list, so it never starts a session and leaves the
+    // existing DMS mirror relation untouched.
+    {
+        RSContext context;
+        RegisterScreenNode(context, TEST_SCREEN_NODE_ID, screenId, true);
+        CreateMirrorDisplay(context, displayNodeId, mirrorSourceId, screenId);
+        auto displayNode = context.GetNodeMap().GetRenderNode<RSLogicalDisplayRenderNode>(displayNodeId);
+        ASSERT_NE(displayNode, nullptr);
+        ASSERT_TRUE(displayNode->IsOnVirtualScreen());
+        ASSERT_FALSE(displayNode->HasWindowRecordConfig());
+        auto mirrorSource = displayNode->GetMirrorSource().lock();
+        ASSERT_NE(mirrorSource, nullptr);
+
+        RSWindowRecordConfig nonBboxOnlyConfig;
+        nonBboxOnlyConfig.nonBboxSurfaceNodeIds = { 10, 11 };
+        DisplayNodeCommandHelper::SetWindowRecordConfig(context, displayNodeId, nonBboxOnlyConfig);
+        EXPECT_FALSE(displayNode->HasWindowRecordConfig());
+        EXPECT_TRUE(displayNode->GetWindowRecordConfig().surfaceNodeIds.empty());
+        EXPECT_TRUE(displayNode->GetWindowRecordConfig().nonBboxSurfaceNodeIds.empty());
+        EXPECT_EQ(displayNode->GetDisplayMode(), DisplayMode::MIRROR);
+        auto stillMirrorSource = displayNode->GetMirrorSource().lock();
+        ASSERT_NE(stillMirrorSource, nullptr);
+        EXPECT_EQ(stillMirrorSource->GetId(), mirrorSourceId);
+    }
+
+    // An active session stops when the first list becomes empty, even if the second list is non-empty.
+    {
+        RSContext context;
+        constexpr ScreenId sourceScreenId = 2;
+        auto fixture = CreateActiveRecordFixture(context, displayNodeId, screenId, sourceScreenId);
+        ASSERT_NE(fixture.display, nullptr);
+        ASSERT_NE(fixture.outputScreen, nullptr);
+        ASSERT_NE(fixture.sourceParams, nullptr);
+        ASSERT_TRUE(fixture.display->HasWindowRecordConfig());
+        ASSERT_EQ(fixture.sourceParams->mirrorDstCount_, 1u);
+
+        RSWindowRecordConfig stopConfig;
+        stopConfig.nonBboxSurfaceNodeIds = { 10, 11 };
+        DisplayNodeCommandHelper::SetWindowRecordConfig(context, displayNodeId, stopConfig);
+        EXPECT_FALSE(fixture.display->HasWindowRecordConfig());
+        EXPECT_TRUE(fixture.display->GetWindowRecordConfig().surfaceNodeIds.empty());
+        EXPECT_TRUE(fixture.display->GetWindowRecordConfig().nonBboxSurfaceNodeIds.empty());
+        EXPECT_TRUE(fixture.display->GetMirrorSource().expired());
+        EXPECT_TRUE(fixture.outputScreen->GetMirrorSource().expired());
+        EXPECT_EQ(fixture.sourceParams->mirrorDstCount_, 0u);
     }
 
     // A paused empty+no-source MIRROR output can start, clear and restart without DMS.
@@ -671,17 +757,17 @@ HWTEST_F(RSDisplayNodeCommandTest, SetWindowRecordConfigStateMachineTest001, Tes
         ASSERT_NE(pausedNode, nullptr);
         ASSERT_TRUE(pausedNode->IsMirrorDisplay());
         ASSERT_TRUE(pausedNode->GetMirrorSource().expired());
-        ASSERT_FALSE(pausedNode->IsWindowRecordActive());
+        ASSERT_FALSE(pausedNode->HasWindowRecordConfig());
 
         RSWindowRecordConfig pausedRecordConfig;
         pausedRecordConfig.surfaceNodeIds = { 10 };
         DisplayNodeCommandHelper::SetWindowRecordConfig(context, pausedNodeId, pausedRecordConfig);
-        EXPECT_TRUE(pausedNode->IsWindowRecordActive());
+        EXPECT_TRUE(pausedNode->HasWindowRecordConfig());
         DisplayNodeCommandHelper::SetWindowRecordConfig(context, pausedNodeId, RSWindowRecordConfig{});
-        EXPECT_FALSE(pausedNode->IsWindowRecordActive());
+        EXPECT_FALSE(pausedNode->HasWindowRecordConfig());
         EXPECT_TRUE(pausedNode->GetMirrorSource().expired());
         DisplayNodeCommandHelper::SetWindowRecordConfig(context, pausedNodeId, pausedRecordConfig);
-        EXPECT_TRUE(pausedNode->IsWindowRecordActive());
+        EXPECT_TRUE(pausedNode->HasWindowRecordConfig());
     }
 
     // An oversized config keeps the previous (empty) config and the mirror on an inactive output.
@@ -697,7 +783,7 @@ HWTEST_F(RSDisplayNodeCommandTest, SetWindowRecordConfigStateMachineTest001, Tes
         RSWindowRecordConfig oversizedConfig;
         oversizedConfig.surfaceNodeIds.assign(MAX_WINDOW_RECORD_SURFACE_NUM + 1, 10);
         DisplayNodeCommandHelper::SetWindowRecordConfig(context, displayNodeId, oversizedConfig);
-        EXPECT_FALSE(displayNode->IsWindowRecordActive());
+        EXPECT_FALSE(displayNode->HasWindowRecordConfig());
         EXPECT_TRUE(displayNode->GetWindowRecordConfig().surfaceNodeIds.empty());
         EXPECT_EQ(displayNode->GetDisplayMode(), DisplayMode::MIRROR);
         auto mirrorSource = displayNode->GetMirrorSource().lock();
@@ -708,7 +794,7 @@ HWTEST_F(RSDisplayNodeCommandTest, SetWindowRecordConfigStateMachineTest001, Tes
         RSWindowRecordConfig recordConfig;
         recordConfig.surfaceNodeIds = { 10 };
         DisplayNodeCommandHelper::SetWindowRecordConfig(context, displayNodeId, recordConfig);
-        ASSERT_TRUE(displayNode->IsWindowRecordActive());
+        ASSERT_TRUE(displayNode->HasWindowRecordConfig());
         DisplayNodeCommandHelper::SetWindowRecordConfig(context, displayNodeId, oversizedConfig);
         EXPECT_EQ(displayNode->GetWindowRecordConfig(), recordConfig);
         EXPECT_NE(displayNode->GetMirrorSource().lock(), nullptr);
@@ -724,7 +810,7 @@ HWTEST_F(RSDisplayNodeCommandTest, SetWindowRecordConfigStateMachineTest001, Tes
         ASSERT_TRUE(displayNode->IsOnVirtualScreen());
         ASSERT_FALSE(displayNode->GetMirrorSource().expired());
         DisplayNodeCommandHelper::SetWindowRecordConfig(context, displayNodeId, RSWindowRecordConfig{});
-        EXPECT_FALSE(displayNode->IsWindowRecordActive());
+        EXPECT_FALSE(displayNode->HasWindowRecordConfig());
         EXPECT_TRUE(displayNode->GetWindowRecordConfig().surfaceNodeIds.empty());
         EXPECT_EQ(displayNode->GetDisplayMode(), DisplayMode::MIRROR);
         auto mirrorSource = displayNode->GetMirrorSource().lock();
@@ -756,7 +842,7 @@ HWTEST_F(RSDisplayNodeCommandTest, SetDisplayModeEndsRecordTest001, TestSize.Lev
         RSWindowRecordConfig recordConfig;
         recordConfig.surfaceNodeIds = { 10, 11, 12 };
         DisplayNodeCommandHelper::SetWindowRecordConfig(context, displayNodeId, recordConfig);
-        ASSERT_TRUE(displayNode->IsWindowRecordActive());
+        ASSERT_TRUE(displayNode->HasWindowRecordConfig());
         ASSERT_FALSE(displayNode->GetMirrorSource().expired());
 
         RSDisplayNodeConfig expandConfig;
@@ -764,7 +850,7 @@ HWTEST_F(RSDisplayNodeCommandTest, SetDisplayModeEndsRecordTest001, TestSize.Lev
         expandConfig.displayMode = DisplayMode::EXPAND;
         DisplayNodeCommandHelper::SetDisplayMode(context, displayNodeId, expandConfig);
         EXPECT_EQ(displayNode->GetDisplayMode(), DisplayMode::EXPAND);
-        EXPECT_FALSE(displayNode->IsWindowRecordActive());
+        EXPECT_FALSE(displayNode->HasWindowRecordConfig());
         EXPECT_TRUE(displayNode->GetWindowRecordConfig().surfaceNodeIds.empty());
         EXPECT_TRUE(displayNode->GetMirrorSource().expired());
     }
@@ -779,7 +865,7 @@ HWTEST_F(RSDisplayNodeCommandTest, SetDisplayModeEndsRecordTest001, TestSize.Lev
         RSWindowRecordConfig recordConfig;
         recordConfig.surfaceNodeIds = { 10 };
         DisplayNodeCommandHelper::SetWindowRecordConfig(context, displayNodeId, recordConfig);
-        ASSERT_TRUE(displayNode->IsWindowRecordActive());
+        ASSERT_TRUE(displayNode->HasWindowRecordConfig());
         ASSERT_FALSE(displayNode->GetMirrorSource().expired());
 
         RSDisplayNodeConfig invalidConfig;
@@ -787,7 +873,7 @@ HWTEST_F(RSDisplayNodeCommandTest, SetDisplayModeEndsRecordTest001, TestSize.Lev
         invalidConfig.displayMode = DisplayMode::MIRROR;
         invalidConfig.mirrorNodeId = 999;
         DisplayNodeCommandHelper::SetDisplayMode(context, displayNodeId, invalidConfig);
-        EXPECT_FALSE(displayNode->IsWindowRecordActive());
+        EXPECT_FALSE(displayNode->HasWindowRecordConfig());
         EXPECT_TRUE(displayNode->GetWindowRecordConfig().surfaceNodeIds.empty());
         EXPECT_TRUE(displayNode->GetMirrorSource().expired());
         EXPECT_TRUE(displayNode->IsMirrorDisplay());
@@ -800,7 +886,7 @@ HWTEST_F(RSDisplayNodeCommandTest, SetDisplayModeEndsRecordTest001, TestSize.Lev
         CreateMirrorDisplay(context, displayNodeId, TEST_MIRROR_SOURCE_ID, screenId);
         auto displayNode = context.GetNodeMap().GetRenderNode<RSLogicalDisplayRenderNode>(displayNodeId);
         ASSERT_NE(displayNode, nullptr);
-        ASSERT_FALSE(displayNode->IsWindowRecordActive());
+        ASSERT_FALSE(displayNode->HasWindowRecordConfig());
         ASSERT_FALSE(displayNode->GetMirrorSource().expired());
 
         RSDisplayNodeConfig invalidConfig;
@@ -809,49 +895,10 @@ HWTEST_F(RSDisplayNodeCommandTest, SetDisplayModeEndsRecordTest001, TestSize.Lev
         invalidConfig.mirrorNodeId = 999;
         DisplayNodeCommandHelper::SetDisplayMode(context, displayNodeId, invalidConfig);
         EXPECT_TRUE(displayNode->IsMirrorDisplay());
-        EXPECT_FALSE(displayNode->IsWindowRecordActive());
+        EXPECT_FALSE(displayNode->HasWindowRecordConfig());
         ASSERT_FALSE(displayNode->GetMirrorSource().expired());
         EXPECT_EQ(displayNode->GetMirrorSource().lock()->GetId(), TEST_MIRROR_SOURCE_ID);
     }
-}
-
-/**
- * @tc.name: SetDisplayModeMirrorRestoresAfterRecordSession001
- * @tc.desc: A mirror A -> record B -> clear (paused empty+no-source) -> explicit DMS C flow ends record and
- *           selects C
- * @tc.type: FUNC
- * @tc.require: issues/26744
- */
-HWTEST_F(RSDisplayNodeCommandTest, SetDisplayModeMirrorRestoresAfterRecordSession001, TestSize.Level1)
-{
-    RSContext context;
-    constexpr ScreenId screenId = 1;
-    constexpr ScreenId sourceScreenId = 2;
-    constexpr NodeId displayNodeId = 1;
-    auto fixture = CreateActiveRecordFixture(context, displayNodeId, screenId, sourceScreenId);
-    ASSERT_NE(fixture.display, nullptr);
-    ASSERT_TRUE(fixture.display->IsWindowRecordActive());
-    // Start keeps the configured source until publication selects the record anchor.
-    ASSERT_FALSE(fixture.display->GetMirrorSource().expired());
-
-    DisplayNodeCommandHelper::SetWindowRecordConfig(context, displayNodeId, RSWindowRecordConfig{});
-    EXPECT_FALSE(fixture.display->IsWindowRecordActive());
-    // Implicit clear is empty+no-source: the output stays MIRROR but is paused.
-    EXPECT_TRUE(fixture.display->IsMirrorDisplay());
-    EXPECT_TRUE(fixture.display->GetMirrorSource().expired());
-
-    constexpr NodeId newSourceId = 3;
-    RSDisplayNodeConfig newSourceConfig;
-    newSourceConfig.screenId = screenId;
-    DisplayNodeCommandHelper::Create(context, newSourceId, newSourceConfig);
-    RSDisplayNodeConfig dmsConfig;
-    dmsConfig.screenId = screenId;
-    dmsConfig.displayMode = DisplayMode::MIRROR;
-    dmsConfig.mirrorNodeId = newSourceId;
-    DisplayNodeCommandHelper::SetDisplayMode(context, displayNodeId, dmsConfig);
-    EXPECT_FALSE(fixture.display->IsWindowRecordActive());
-    ASSERT_FALSE(fixture.display->GetMirrorSource().expired());
-    EXPECT_EQ(fixture.display->GetMirrorSource().lock()->GetId(), newSourceId);
 }
 
 /**

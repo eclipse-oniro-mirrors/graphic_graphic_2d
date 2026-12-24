@@ -167,9 +167,6 @@ enum class RSNGEffectType : int16_t {
     DISTORT_LIGHT,
     COSMOS_RING,
     COSMOS_RING_SHADOW,
-    BINARIZATION,
-    LIGHT_UP_EFFECT,
-    DYNAMIC_DIM,
     SDF_UBER_SHAPE,
     POINT_LIGHT,
     PARTICLE_AGGREGATION,
@@ -182,6 +179,9 @@ enum class RSNGEffectType : int16_t {
     // written into IPC parcels and renumbering breaks old-parcel compatibility
     STICKER_LASER_SHADER,
     STICKER_EMBOSS_FILTER,
+    PIXEL_STRETCH_PERCENT,
+    COLOR_MATRIX_FILTER,
+    SWEEP_LIGHT_PARTICLE,
 };
 
 using RSNGEffectTypeUnderlying = std::underlying_type<RSNGEffectType>::type;

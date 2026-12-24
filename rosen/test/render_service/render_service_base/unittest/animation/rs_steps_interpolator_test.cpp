@@ -172,4 +172,52 @@ HWTEST_F(RSStepsInterpolatorTest, UnmarshallingTest, TestSize.Level1)
     step = stepsCurveStart.Unmarshalling(parcel);
     ASSERT_EQ(step, nullptr);
 }
+
+/**
+ * @tc.name: StepsClampUpperBound001
+ * @tc.desc: Verify steps is clamped to MAX_STEPS when exceeding
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSStepsInterpolatorTest, StepsClampUpperBound001, TestSize.Level1)
+{
+    RSStepsInterpolator interpolator(INT32_MAX, StepsCurvePosition::START);
+    float result = interpolator.InterpolateImpl(1.0f);
+    EXPECT_GT(result, 0.0f);
+    EXPECT_LE(result, 1.0f);
+}
+
+/**
+ * @tc.name: StepsClampLowerBound001
+ * @tc.desc: Verify steps is clamped to 1 when <= 0
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSStepsInterpolatorTest, StepsClampLowerBound001, TestSize.Level1)
+{
+    RSStepsInterpolator interpolator(-100, StepsCurvePosition::START);
+    float result = interpolator.InterpolateImpl(0.5f);
+    EXPECT_GT(result, 0.0f);
+    EXPECT_LE(result, 1.0f);
+    RSStepsInterpolator interpolator2(0, StepsCurvePosition::END);
+    float result2 = interpolator2.InterpolateImpl(0.5f);
+    EXPECT_GE(result2, 0.0f);
+    EXPECT_LE(result2, 1.0f);
+}
+
+/**
+ * @tc.name: StepsClampWithId001
+ * @tc.desc: Verify steps clamp works in constructor with id
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSStepsInterpolatorTest, StepsClampWithId001, TestSize.Level1)
+{
+    RSStepsInterpolator interpolator(99999, INT32_MAX, StepsCurvePosition::START);
+    float result = interpolator.InterpolateImpl(0.5f);
+    EXPECT_GT(result, 0.0f);
+    EXPECT_LE(result, 1.0f);
+    RSStepsInterpolator interpolator2(99999, -1, StepsCurvePosition::END);
+    float result2 = interpolator2.InterpolateImpl(0.5f);
+    EXPECT_GE(result2, 0.0f);
+    EXPECT_LE(result2, 1.0f);
+}
+
 } // namespace OHOS::Rosen

@@ -18,15 +18,77 @@
 #include <cstdarg>
 #include <cstdint>
 #include <fstream>
+#include <new>
 #include <sstream>
 #include <string>
 
+#include "ani_native_registry.h"
 #include "typography_style.h"
 
 namespace OHOS::Text::ANI {
 namespace {
 constexpr size_t FILE_HEAD_LENGTH = 7; // 7 is the size of "file://"
 } // namespace
+
+AniNativeRegistry& AniNativeRegistry::GetInstance()
+{
+    static AniNativeRegistry instance;
+    return instance;
+}
+
+void AniNativeRegistry::Register(const void* ptr, uint64_t typeId)
+{
+    if (ptr == nullptr) {
+        TEXT_LOGE("Register a null native object");
+        return;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    entries_[ptr] = typeId;
+}
+
+void AniNativeRegistry::Unregister(const void* ptr) noexcept
+{
+    if (ptr == nullptr) {
+        TEXT_LOGE("Unregister a null native object");
+        return;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    entries_.erase(ptr);
+}
+
+bool AniNativeRegistry::Validate(const void* ptr, uint64_t typeId) const
+{
+    if (ptr == nullptr || typeId == 0) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = entries_.find(ptr);
+    return it != entries_.end() && it->second == typeId;
+}
+
+bool AniNativeRegistry::Contains(const void* ptr) const
+{
+    if (ptr == nullptr) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    return entries_.find(ptr) != entries_.end();
+}
+
+bool AniNativeRegistry::Take(const void* ptr, uint64_t typeId)
+{
+    if (ptr == nullptr || typeId == 0) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = entries_.find(ptr);
+    if (it == entries_.end() || it->second != typeId) {
+        TEXT_LOGE("Take an unregistered native object");
+        return false;
+    }
+    entries_.erase(it);
+    return true;
+}
 
 ani_status AniTextUtils::ThrowBusinessError(ani_env* env, TextErrorCode errorCode, const char* message)
 {
@@ -63,8 +125,13 @@ ani_status AniTextUtils::CreateBusinessError(ani_env* env, int32_t error, const 
 
 ani_object AniTextUtils::CreateAniUndefined(ani_env* env)
 {
-    ani_ref aniRef;
-    env->GetUndefined(&aniRef);
+    ani_ref aniRef = nullptr;
+    ani_status status = env->GetUndefined(&aniRef);
+    if (status != ANI_OK) {
+        // Returning an uninitialised ref would hand the caller a wild pointer.
+        TEXT_LOGE("Failed to get undefined, status %{public}d", static_cast<int32_t>(status));
+        return nullptr;
+    }
     return reinterpret_cast<ani_object>(aniRef);
 }
 
@@ -106,18 +173,20 @@ ani_object AniTextUtils::CreateAniMap(ani_env* env)
 ani_object AniTextUtils::CreateAniOptionalEnum(ani_env* env, const ani_enum enumType, std::optional<ani_size> index)
 {
     if (index.has_value()) {
-        return AniTextUtils::CreateAniEnum(env, enumType, index.value());
-    } else {
-        return AniTextUtils::CreateAniUndefined(env);
+        ani_object enumItem = AniTextUtils::CreateAniEnum(env, enumType, index.value());
+        // Fall back to undefined so the caller never stores a null enum item in a property.
+        return (enumItem != nullptr) ? enumItem : AniTextUtils::CreateAniUndefined(env);
     }
+    return AniTextUtils::CreateAniUndefined(env);
 }
 
 ani_enum_item AniTextUtils::CreateAniEnum(ani_env* env, const ani_enum enumType, ani_size index)
 {
-    ani_enum_item enumItem;
+    ani_enum_item enumItem = nullptr;
     ani_status status = env->Enum_GetEnumItemByIndex(enumType, index, &enumItem);
     if (status != ANI_OK) {
-        TEXT_LOGE("Failed to create ani enum");
+        TEXT_LOGE("Failed to create ani enum, status %{public}d", static_cast<int32_t>(status));
+        return nullptr;
     }
     return enumItem;
 }
@@ -203,6 +272,28 @@ ani_status AniTextUtils::AniToStdStringUtf16(ani_env* env, const ani_string& str
     return ANI_OK;
 }
 
+namespace {
+// Upper bound for a single font file; anything larger is treated as a malformed file.
+constexpr std::streamoff MAX_FONT_FILE_SIZE = 256LL * 1024 * 1024;
+
+AniTextResult ProbeFontFileLength(std::ifstream& file, const std::string& filePath, std::streamoff& length)
+{
+    file.seekg(0, std::ios::end);
+    if (file.fail()) {
+        TEXT_LOGE("Failed to seek file:%{public}s", filePath.c_str());
+        return AniTextResult::Error(MLB::ERROR_FILE_SEEK_FAILED);
+    }
+    // tellg returns a 64-bit stream position; storing it in int truncated files above 2GB into a
+    // negative length. Keep the wide type and validate before narrowing.
+    length = file.tellg();
+    if (file.fail() || length < 0) {
+        TEXT_LOGE("Failed to get file length:%{public}s", filePath.c_str());
+        return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
+    }
+    return AniTextResult::Success();
+}
+} // namespace
+
 AniTextResult AniTextUtils::ReadFile(const std::string& filePath, size_t& dataLen, std::unique_ptr<uint8_t[]>& data)
 {
     char realPath[PATH_MAX] = {0};
@@ -216,22 +307,31 @@ AniTextResult AniTextUtils::ReadFile(const std::string& filePath, size_t& dataLe
         TEXT_LOGE("Failed to open file:%{public}s", filePath.c_str());
         return AniTextResult::Error(MLB::ERROR_FILE_OPEN_FAILED);
     }
-    file.seekg(0, std::ios::end);
-    if (file.fail()) {
-        return AniTextResult::Error(MLB::ERROR_FILE_SEEK_FAILED);
-    }
-    int length = file.tellg();
-    if (length == -1) {
-        TEXT_LOGE("Failed to get file length:%{public}s", filePath.c_str());
+    std::streamoff length = 0;
+    AniTextResult sizeResult = ProbeFontFileLength(file, filePath, length);
+    if (!sizeResult.success) {
         file.close();
-        return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
-    } else if (length == 0) {
+        return sizeResult;
+    }
+    // The allocation size is validated right here: an empty file keeps reporting ERROR_FILE_EMPTY and
+    // an oversized one is rejected before any buffer is requested.
+    dataLen = static_cast<size_t>(length);
+    if (dataLen == 0) {
         TEXT_LOGE("File is empty: %{public}s", filePath.c_str());
         file.close();
         return AniTextResult::Error(MLB::ERROR_FILE_EMPTY);
     }
-    dataLen = static_cast<size_t>(length);
-    data = std::make_unique<uint8_t[]>(dataLen);
+    if (dataLen > static_cast<size_t>(MAX_FONT_FILE_SIZE)) {
+        TEXT_LOGE("File too large:%{public}s", filePath.c_str());
+        file.close();
+        return AniTextResult::Error(MLB::ERROR_FILE_SIZE_FAILED);
+    }
+    data.reset(new (std::nothrow) uint8_t[dataLen]);
+    if (data == nullptr) {
+        TEXT_LOGE("Failed to allocate font buffer, size %{public}zu", dataLen);
+        file.close();
+        return AniTextResult::Error(MLB::ERROR_FILE_READ_FAILED);
+    }
     file.seekg(0, std::ios::beg);
     file.read(reinterpret_cast<char*>(data.get()), dataLen);
     if (file.fail()) {
@@ -309,10 +409,18 @@ ani_status AniTextUtils::ReadOptionalStringField(
 {
     ani_ref ref = nullptr;
     ani_status result = AniTextUtils::ReadOptionalField(env, obj, getPropertyMethod, ref);
-    if (result == ANI_OK && ref != nullptr) {
-        result = AniTextUtils::AniToStdStringUtf8(env, reinterpret_cast<ani_string>(ref), str);
+    if (result != ANI_OK || ref == nullptr) {
+        return result;
     }
-    return result;
+    // The property is declared as string in ArkTS but arrives as a raw ref; a non-string value must
+    // not be reinterpret_cast to ani_string.
+    ani_boolean isString = ANI_FALSE;
+    env->Object_InstanceOf(reinterpret_cast<ani_object>(ref), AniGlobalClass::GetInstance().aniString, &isString);
+    if (!isString) {
+        TEXT_LOGE("Optional field is not a string");
+        return ANI_INVALID_ARGS;
+    }
+    return AniTextUtils::AniToStdStringUtf8(env, reinterpret_cast<ani_string>(ref), str);
 }
 
 ani_status AniTextUtils::ReadOptionalU16StringField(
@@ -320,10 +428,17 @@ ani_status AniTextUtils::ReadOptionalU16StringField(
 {
     ani_ref ref = nullptr;
     ani_status result = AniTextUtils::ReadOptionalField(env, obj, getPropertyMethod, ref);
-    if (result == ANI_OK && ref != nullptr) {
-        result = AniTextUtils::AniToStdStringUtf16(env, reinterpret_cast<ani_string>(ref), str);
+    if (result != ANI_OK || ref == nullptr) {
+        return result;
     }
-    return result;
+    // Same as the UTF-8 variant: verify the runtime type before treating the ref as a string.
+    ani_boolean isString = ANI_FALSE;
+    env->Object_InstanceOf(reinterpret_cast<ani_object>(ref), AniGlobalClass::GetInstance().aniString, &isString);
+    if (!isString) {
+        TEXT_LOGE("Optional field is not a string");
+        return ANI_INVALID_ARGS;
+    }
+    return AniTextUtils::AniToStdStringUtf16(env, reinterpret_cast<ani_string>(ref), str);
 }
 
 ani_status AniTextUtils::ReadOptionalBoolField(

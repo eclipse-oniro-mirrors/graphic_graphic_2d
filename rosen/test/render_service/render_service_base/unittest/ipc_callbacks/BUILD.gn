@@ -13,7 +13,7 @@
 
 import("//build/test.gni")
 import("//foundation/graphic/graphic_2d/graphic_config.gni")
-import("$graphic_2d_root/ace_platforms.gni")
+import("//foundation/graphic/graphic_2d/ace_platforms.gni")
 
 module_output_path = "graphic_2d/graphic_2d/render_service_base/ipc_callbacks"
 
@@ -53,7 +53,11 @@ ohos_unittest("RSRenderServiceBaseIpcCallBacksTest") {
     "rs_uiextension_callback_stub_test.cpp",
     "screen_change_callback_proxy_test.cpp",
     "screen_change_callback_stub_test.cpp",
+    "screen_supported_hdr_formats_callback_proxy_test.cpp",
+    "screen_supported_hdr_formats_callback_stub_test.cpp",
     "brightness_info_change_callback_stub_test.cpp",
+    "screen_switching_notify_callback_proxy_test.cpp",
+    "screen_switching_notify_callback_stub_test.cpp",
     "surface_capture_callback_proxy_test.cpp",
     "surface_capture_callback_stub_test.cpp",
   ]

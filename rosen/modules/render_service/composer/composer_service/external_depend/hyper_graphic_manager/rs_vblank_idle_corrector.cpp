@@ -53,7 +53,7 @@ void RSVBlankIdleCorrector::ProcessScreenConstraint(ScreenId screenId, uint64_t 
     }
 
     bool isScreenNeedAdaptive = frameRateMgr->AdaptiveStatus() == SupportASStatus::SUPPORT_AS &&
-        frameRateMgr->IsGameNodeOnTree() && CreateVSyncGenerator()->IsNeedAdaptiveAfterUpdateMode();
+        frameRateMgr->IsGameNodeOnTree() && frameRateMgr->IsNeedAdaptiveAfterUpdateMode();
     if (isScreenNeedAdaptive) {
         RS_TRACE_NAME_FMT("%s: set 3 in Adaptive Mode!", __func__);
         HgmCore::Instance().SetScreenConstraint(screenId, 0, ScreenConstraintType::CONSTRAINT_ADAPTIVE);

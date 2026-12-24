@@ -44,11 +44,10 @@ void DVSyncParamTest::TearDown() {}
  */
 HWTEST_F(DVSyncParamTest, SetDVSyncEnable, Function | SmallTest | Level1)
 {
-    DVSyncParam param;
-    param.SetDVSyncEnable(false);
-    ASSERT_EQ(param.IsDVSyncEnable(), false);
-    param.SetDVSyncEnable(true);
-    ASSERT_EQ(param.IsDVSyncEnable(), true);
+    DVSyncParam::SetDVSyncEnable(false);
+    ASSERT_EQ(DVSyncParam::IsDVSyncEnable(), false);
+    DVSyncParam::SetDVSyncEnable(true);
+    ASSERT_EQ(DVSyncParam::IsDVSyncEnable(), true);
 }
 
 /**
@@ -59,11 +58,10 @@ HWTEST_F(DVSyncParamTest, SetDVSyncEnable, Function | SmallTest | Level1)
  */
 HWTEST_F(DVSyncParamTest, SetUiDVSyncEnable, Function | SmallTest | Level1)
 {
-    DVSyncParam param;
-    param.SetUiDVSyncEnable(false);
-    ASSERT_EQ(param.IsUiDVSyncEnable(), false);
-    param.SetUiDVSyncEnable(true);
-    ASSERT_EQ(param.IsUiDVSyncEnable(), true);
+    DVSyncParam::SetUiDVSyncEnable(false);
+    ASSERT_EQ(DVSyncParam::IsUiDVSyncEnable(), false);
+    DVSyncParam::SetUiDVSyncEnable(true);
+    ASSERT_EQ(DVSyncParam::IsUiDVSyncEnable(), true);
 }
 
 /**
@@ -74,11 +72,10 @@ HWTEST_F(DVSyncParamTest, SetUiDVSyncEnable, Function | SmallTest | Level1)
  */
 HWTEST_F(DVSyncParamTest, SetNativeDVSyncEnable, Function | SmallTest | Level1)
 {
-    DVSyncParam param;
-    param.SetNativeDVSyncEnable(false);
-    ASSERT_EQ(param.IsNativeDVSyncEnable(), false);
-    param.SetNativeDVSyncEnable(true);
-    ASSERT_EQ(param.IsNativeDVSyncEnable(), true);
+    DVSyncParam::SetNativeDVSyncEnable(false);
+    ASSERT_EQ(DVSyncParam::IsNativeDVSyncEnable(), false);
+    DVSyncParam::SetNativeDVSyncEnable(true);
+    ASSERT_EQ(DVSyncParam::IsNativeDVSyncEnable(), true);
 }
 
 /**
@@ -89,11 +86,10 @@ HWTEST_F(DVSyncParamTest, SetNativeDVSyncEnable, Function | SmallTest | Level1)
  */
 HWTEST_F(DVSyncParamTest, SetAdaptiveDVSyncEnable, Function | SmallTest | Level1)
 {
-    DVSyncParam param;
-    param.SetAdaptiveDVSyncEnable(false);
-    ASSERT_EQ(param.IsAdaptiveDVSyncEnable(), false);
-    param.SetAdaptiveDVSyncEnable(true);
-    ASSERT_EQ(param.IsAdaptiveDVSyncEnable(), true);
+    DVSyncParam::SetAdaptiveDVSyncEnable(false);
+    ASSERT_EQ(DVSyncParam::IsAdaptiveDVSyncEnable(), false);
+    DVSyncParam::SetAdaptiveDVSyncEnable(true);
+    ASSERT_EQ(DVSyncParam::IsAdaptiveDVSyncEnable(), true);
 }
 
 /**
@@ -156,56 +152,10 @@ HWTEST_F(DVSyncParamTest, SetWebBufferCount, Function | SmallTest | Level1)
  */
 HWTEST_F(DVSyncParamTest, IsDVSyncEnable, Function | SmallTest | Level1)
 {
-    DVSyncParam param;
-    param.SetDVSyncEnable(true);
-    ASSERT_EQ(param.IsDVSyncEnable(), true);
-    param.SetDVSyncEnable(false);
-    ASSERT_EQ(param.IsDVSyncEnable(), false);
-}
-
-/**
- * @tc.name: IsUiDVSyncEnable
- * @tc.desc: Verify the IsUiDVSyncEnable function
- * @tc.type: FUNC
- * @tc.require: #IBIE4T
- */
-HWTEST_F(DVSyncParamTest, IsUiDVSyncEnable, Function | SmallTest | Level1)
-{
-    DVSyncParam param;
-    param.SetUiDVSyncEnable(true);
-    ASSERT_EQ(param.IsUiDVSyncEnable(), true);
-    param.SetUiDVSyncEnable(false);
-    ASSERT_EQ(param.IsUiDVSyncEnable(), false);
-}
-
-/**
- * @tc.name: IsNativeDVSyncEnable
- * @tc.desc: Verify the IsNativeDVSyncEnable function
- * @tc.type: FUNC
- * @tc.require: #IBIE4T
- */
-HWTEST_F(DVSyncParamTest, IsNativeDVSyncEnable, Function | SmallTest | Level1)
-{
-    DVSyncParam param;
-    param.SetNativeDVSyncEnable(true);
-    ASSERT_EQ(param.IsNativeDVSyncEnable(), true);
-    param.SetNativeDVSyncEnable(false);
-    ASSERT_EQ(param.IsNativeDVSyncEnable(), false);
-}
-
-/**
- * @tc.name: IsAdaptiveDVSyncEnable
- * @tc.desc: Verify the IsAdaptiveDVSyncEnable function
- * @tc.type: FUNC
- * @tc.require: #IBIE4T
- */
-HWTEST_F(DVSyncParamTest, IsAdaptiveDVSyncEnable, Function | SmallTest | Level1)
-{
-    DVSyncParam param;
-    param.SetAdaptiveDVSyncEnable(true);
-    ASSERT_EQ(param.IsAdaptiveDVSyncEnable(), true);
-    param.SetAdaptiveDVSyncEnable(false);
-    ASSERT_EQ(param.IsAdaptiveDVSyncEnable(), false);
+    DVSyncParam::SetDVSyncEnable(true);
+    ASSERT_EQ(DVSyncParam::IsDVSyncEnable(), true);
+    DVSyncParam::SetDVSyncEnable(false);
+    ASSERT_EQ(DVSyncParam::IsDVSyncEnable(), false);
 }
 
 /**
@@ -261,34 +211,18 @@ HWTEST_F(DVSyncParamTest, GetWebBufferCount, Function | SmallTest | Level1)
 }
 
 /**
-* @tc.name: SetAdaptiveConfig
-* @tc.desc: Verify the SetAdaptiveConfig function
-* @tc.type: FUNC
-* @tc.require: #IBIE4T
-*/
+ * @tc.name: SetAdaptiveConfig
+ * @tc.desc: Verify the SetAdaptiveConfig function
+ * @tc.type: FUNC
+ * @tc.require: #IBIE4T
+ */
 HWTEST_F(DVSyncParamTest, SetAdaptiveConfig, Function | SmallTest | Level1)
 {
-    DVSyncParam param;
     std::string name = "test";
     std::string val = "1";
-    param.SetAdaptiveConfig(name, val);
-    auto adaptiveConfig = param.GetAdaptiveConfig();
-    ASSERT_EQ(adaptiveConfig[name], val);
-}
-
-/**
-* @tc.name: GetAdaptiveConfig
-* @tc.desc: Verify the GetAdaptiveConfig function
-* @tc.type: FUNC
-* @tc.require: #IBIE4T
-*/
-HWTEST_F(DVSyncParamTest, GetAdaptiveConfig, Function | SmallTest | Level1)
-{
-    DVSyncParam param;
-    std::string name = "test";
-    std::string val = "1";
-    param.SetAdaptiveConfig(name, val);
-    std::unordered_map<std::string, std::string> adaptiveConfig = param.GetAdaptiveConfig();
+    DVSyncParam::SetAdaptiveConfig(name, val);
+    std::unordered_map<std::string, std::string> adaptiveConfig
+        = DVSyncParam::GetAdaptiveConfig();
     ASSERT_EQ(adaptiveConfig[name], val);
 }
 } // namespace Rosen

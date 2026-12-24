@@ -107,6 +107,9 @@ void RSAnimationManager::AttemptCancelAnimationByAnimationId(const std::vector<A
             return false;
         });
         if (!isErased) {
+            if (pendingCancelAnimation_.size() >= MAX_PENDING_CANCEL_SIZE) {
+                pendingCancelAnimation_.erase(pendingCancelAnimation_.begin());
+            }
             pendingCancelAnimation_.emplace_back(animationId);
         }
     }
@@ -134,6 +137,24 @@ void RSAnimationManager::FilterAnimationByPid(pid_t pid)
 uint32_t RSAnimationManager::GetAnimationsSize()
 {
     return animations_.size();
+}
+
+size_t RSAnimationManager::GetMemorySize() const
+{
+    size_t total = sizeof(*this);
+    // Per-entry bookkeeping of the animation maps (node links + buckets are not
+    // modelled exactly; the pair plus one link pointer is a close estimate).
+    total += animations_.size() *
+        (sizeof(std::pair<const AnimationId, std::shared_ptr<RSRenderAnimation>>) + sizeof(void*));
+    for (const auto& entry : animations_) {
+        if (entry.second) {
+            total += entry.second->GetMemorySize();
+        }
+    }
+    total += (springAnimations_.size() + pathAnimations_.size() + particleAnimations_.size()) *
+        sizeof(std::pair<const PropertyId, AnimationId>);
+    total += pendingCancelAnimation_.capacity() * sizeof(AnimationId);
+    return total;
 }
 
 pid_t RSAnimationManager::GetAnimationPid() const
@@ -298,6 +319,7 @@ void RSAnimationManager::DestroyInRender(NodeId nodeId, const std::weak_ptr<RSCo
     }
     animations_.clear();
     particleAnimations_.clear();
+    pendingCancelAnimation_.clear();
     if (auto ctx = context.lock()) {
         ctx->UnregisterAnimatingRenderNode(nodeId);
     }

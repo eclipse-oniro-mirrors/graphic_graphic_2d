@@ -15,7 +15,10 @@
 
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
+#include <future>
+#include <thread>
 #include "effect_image_chain.h"
+#include "effect_types.h"
 #include "ge_linear_gradient_shader_mask.h"
 #include "platform/common/rs_system_properties.h"
 #include "surface_buffer.h"
@@ -26,6 +29,8 @@ using namespace testing::ext;
 
 namespace OHOS {
 namespace Rosen {
+static constexpr float TEST_BLUR_RADIUS = 0.5f;
+
 class EffectImageChainUnittest : public testing::Test {
 public:
     static void SetUpTestCase() {};
@@ -60,6 +65,7 @@ public:
     MOCK_METHOD(int32_t, GetHeight, ());
     MOCK_METHOD(Media::PixelFormat, GetPixelFormat, ());
     MOCK_METHOD(Media::AlphaType, GetAlphaType, ());
+    MOCK_METHOD(const uint32_t*, GetPixel32, (int32_t x, int32_t y));
 };
 
 /**
@@ -1343,6 +1349,69 @@ HWTEST_F(EffectImageChainUnittest, DrawNativeBufferWithScaling001, TestSize.Leve
 }
 
 /**
+ * @tc.name: DrawNativeBufferWithNullGpuContext001
+ * @tc.desc: Test EffectImageChain::DrawNativeBuffer returns ERR_SURFACE when gpuContext_ is null after prepare
+ * @tc.type: FUNC
+ */
+HWTEST_F(EffectImageChainUnittest, DrawNativeBufferWithNullGpuContext001, TestSize.Level1)
+{
+#if defined(RS_ENABLE_VK) && !defined(ROSEN_ARKUI_X)
+    if (!RSSystemProperties::IsUseVulkan()) {
+        GTEST_SKIP() << "Skip: NativeBuffer draw path requires Vulkan backend at runtime";
+    }
+    auto image = std::make_shared<EffectImageChain>();
+    ASSERT_NE(image, nullptr);
+
+    const auto width = 4;
+    const auto height = 4;
+
+    Media::InitializationOptions opts = {
+        .size = {
+            .width = static_cast<int32_t>(width),
+            .height = static_cast<int32_t>(height),
+        },
+        .srcPixelFormat = OHOS::Media::PixelFormat::RGBA_8888,
+        .pixelFormat = OHOS::Media::PixelFormat::RGBA_8888,
+        .alphaType = OHOS::Media::AlphaType::IMAGE_ALPHA_TYPE_PREMUL,
+    };
+
+    std::shared_ptr<Media::PixelMap> srcPixelMap = Media::PixelMap::Create(opts);
+    ASSERT_NE(srcPixelMap, nullptr);
+
+    OH_NativeBuffer_Config config {
+        .width = width,
+        .height = height,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA
+    };
+    OH_NativeBuffer* dstBuffer = OH_NativeBuffer_Alloc(&config);
+
+    std::shared_ptr<OH_NativeBuffer> dst(
+        dstBuffer,
+        [](OH_NativeBuffer* buffer) {}
+    );
+
+    // clear any thread-cached context so this chain creates and owns its own RenderContext
+    EffectImageChain::ReleaseGpuContext();
+
+    auto ret = image->PrepareNativeBuffer(srcPixelMap, dst);
+    ASSERT_EQ(ret, DrawingError::ERR_OK);
+
+    // thread cache may be cleared by ReleaseGpuContext between prepare and draw
+    int32_t errorCode = -1;
+    EffectImageChain::ReleaseGpuContext(&errorCode);
+    ASSERT_EQ(errorCode, EFFECT_SUCCESS);
+
+    ret = image->DrawNativeBuffer();
+    EXPECT_EQ(ret, DrawingError::ERR_SURFACE);
+
+    OH_NativeBuffer_Unreference(dstBuffer);
+#else
+    GTEST_SKIP() << "Skip: NativeBuffer draw path requires RS_ENABLE_VK && !ROSEN_ARKUI_X";
+#endif
+}
+
+/**
  * @tc.name: PrepareStateAfterPrepareTest001
  * @tc.desc: test state after Prepare and ScaleCanvas
  */
@@ -1565,5 +1634,411 @@ HWTEST_F(EffectImageChainUnittest, HalftoneReturnsErrorWhenImageNull, TestSize.L
     EXPECT_EQ(chain.ApplyHalftone(halftoneParam, 0.0f, shadowOptions),
         DrawingError::ERR_IMAGE_NULL);
 }
+
+/**
+ * @tc.name: EffectImageChainUnittest.GpuContextThreadLocalHoldsContext
+ * @tc.desc: test the thread-local gpuContext_ keeps the GPUContext alive
+ */
+HWTEST_F(EffectImageChainUnittest, GpuContextThreadLocalHoldsContext, TestSize.Level1)
+{
+    EffectImageChain::gpuContext_.reset();
+    EXPECT_EQ(EffectImageChain::gpuContext_, nullptr);
+
+    auto ctx = std::make_shared<Drawing::GPUContext>();
+    EffectImageChain::gpuContext_ = ctx;
+    EXPECT_EQ(EffectImageChain::gpuContext_.get(), ctx.get());
+    EXPECT_EQ(EffectImageChain::gpuContext_, ctx);
+
+    // thread-local cache holds the GPUContext even after the original holder is gone
+    ctx = nullptr;
+    EXPECT_NE(EffectImageChain::gpuContext_, nullptr);
+
+    EffectImageChain::gpuContext_.reset();
+    EXPECT_EQ(EffectImageChain::gpuContext_, nullptr);
+}
+
+/**
+ * @tc.name: EffectImageChainUnittest.ReleaseGpuContextIdempotentWhenEmpty
+ * @tc.desc: test ReleaseGpuContext on empty
+ */
+HWTEST_F(EffectImageChainUnittest, ReleaseGpuContextIdempotentWhenEmpty, TestSize.Level1)
+{
+    int32_t threadErrorCode = -1;
+    EffectImageChain::ReleaseGpuContext(&threadErrorCode);
+    EXPECT_TRUE(threadErrorCode == EFFECT_NO_GPU_ENVIRONMENT || threadErrorCode == EFFECT_SUCCESS);
+}
+
+/**
+ * @tc.name: EffectImageChainUnittest.ReleaseGpuContextZeroesThreadResources
+ * @tc.desc: test ReleaseGpuContext drops only the calling thread's context and keeps the process device (AC-2.1)
+ */
+HWTEST_F(EffectImageChainUnittest, ReleaseGpuContextZeroesThreadResources, TestSize.Level1)
+{
+#if defined(RS_ENABLE_GPU) && !defined(ROSEN_ARKUI_X)
+    EffectImageChain::gpuContext_.reset();
+    Media::InitializationOptions opts;
+    opts.size = { 4, 4 };
+    std::shared_ptr<Media::PixelMap> srcPixelMap(Media::PixelMap::Create(opts));
+    ASSERT_NE(srcPixelMap, nullptr);
+    {
+        EffectImageChain chain;
+        ASSERT_EQ(chain.Prepare(srcPixelMap, false), DrawingError::ERR_OK);
+        ASSERT_EQ(chain.Draw(), DrawingError::ERR_OK);
+        ASSERT_NE(EffectImageChain::gpuContext_, nullptr);
+    }
+    // chain destruction must not free the cached GPUContext held by the thread-local
+    EXPECT_NE(EffectImageChain::gpuContext_, nullptr);
+
+    int32_t errorCode = -1;
+    EffectImageChain::ReleaseGpuContext(&errorCode);
+    ASSERT_EQ(errorCode, EFFECT_SUCCESS);
+    EXPECT_EQ(EffectImageChain::gpuContext_, nullptr);
+#else
+    GTEST_SKIP() << "Skip: GPU release path requires RS_ENABLE_GPU && !ROSEN_ARKUI_X";
+#endif
+}
+
+/**
+ * @tc.name: EffectImageChainUnittest.RenderAfterReleaseProducesSameOutput
+ * @tc.desc: test re-rendering after ReleaseGpuContext produces pixel-identical output (AC-1.3/AC-2.2)
+ */
+HWTEST_F(EffectImageChainUnittest, RenderAfterReleaseProducesSameOutput, TestSize.Level1)
+{
+#if defined(RS_ENABLE_GPU) && !defined(ROSEN_ARKUI_X)
+    Media::InitializationOptions opts;
+    opts.size = { 4, 4 };
+    std::shared_ptr<Media::PixelMap> srcPixelMap(Media::PixelMap::Create(opts));
+    ASSERT_NE(srcPixelMap, nullptr);
+
+    std::shared_ptr<Media::PixelMap> baseline;
+    {
+        EffectImageChain chain;
+        ASSERT_EQ(chain.Prepare(srcPixelMap, false), DrawingError::ERR_OK);
+        ASSERT_EQ(chain.ApplyBlur(TEST_BLUR_RADIUS, Drawing::TileMode::CLAMP), DrawingError::ERR_OK);
+        ASSERT_EQ(chain.Draw(), DrawingError::ERR_OK);
+        baseline = chain.GetPixelMap();
+        ASSERT_NE(baseline, nullptr);
+    }
+
+    int32_t errorCode = -1;
+    EffectImageChain::ReleaseGpuContext(&errorCode);
+    ASSERT_EQ(errorCode, EFFECT_SUCCESS);
+
+    std::shared_ptr<Media::PixelMap> afterRelease;
+    {
+        EffectImageChain chain;
+        ASSERT_EQ(chain.Prepare(srcPixelMap, false), DrawingError::ERR_OK);
+        ASSERT_EQ(chain.ApplyBlur(TEST_BLUR_RADIUS, Drawing::TileMode::CLAMP), DrawingError::ERR_OK);
+        ASSERT_EQ(chain.Draw(), DrawingError::ERR_OK);
+        afterRelease = chain.GetPixelMap();
+        ASSERT_NE(afterRelease, nullptr);
+    }
+    ASSERT_EQ(baseline->GetWidth(), afterRelease->GetWidth());
+    ASSERT_EQ(baseline->GetHeight(), afterRelease->GetHeight());
+    for (int32_t y = 0; y < baseline->GetHeight(); y++) {
+        for (int32_t x = 0; x < baseline->GetWidth(); x++) {
+            ASSERT_EQ(*baseline->GetPixel32(x, y), *afterRelease->GetPixel32(x, y))
+                << "pixel mismatch at (" << x << "," << y << ")";
+        }
+    }
+#else
+    GTEST_SKIP() << "Skip: GPU release path requires RS_ENABLE_GPU && !ROSEN_ARKUI_X";
+#endif
+}
+
+#if defined(RS_ENABLE_GPU) && !defined(ROSEN_ARKUI_X)
+static void ExpectSamePixels(const std::shared_ptr<Media::PixelMap>& baseline,
+    const std::shared_ptr<Media::PixelMap>& result)
+{
+    ASSERT_EQ(baseline->GetWidth(), result->GetWidth());
+    ASSERT_EQ(baseline->GetHeight(), result->GetHeight());
+    for (int32_t y = 0; y < baseline->GetHeight(); y++) {
+        for (int32_t x = 0; x < baseline->GetWidth(); x++) {
+            ASSERT_EQ(*baseline->GetPixel32(x, y), *result->GetPixel32(x, y))
+                << "pixel mismatch at (" << x << "," << y << ")";
+        }
+    }
+}
+
+static bool RenderAndReleaseGpuContextOnNewThread()
+{
+    Media::InitializationOptions opts;
+    opts.size = { 4, 4 };
+    std::shared_ptr<Media::PixelMap> srcPixelMap(Media::PixelMap::Create(opts));
+    if (srcPixelMap == nullptr) {
+        return false;
+    }
+    {
+        EffectImageChain chain;
+        if (chain.Prepare(srcPixelMap, false) != DrawingError::ERR_OK ||
+            chain.Draw() != DrawingError::ERR_OK) {
+            return false;
+        }
+    }
+    int32_t errorCode = -1;
+    EffectImageChain::ReleaseGpuContext(&errorCode);
+    // the release must actually clear the worker thread's own cache
+    return errorCode == EFFECT_SUCCESS && EffectImageChain::gpuContext_ == nullptr;
+}
+#endif
+
+/**
+ * @tc.name: EffectImageChainUnittest.CrossThreadReleaseThenRerender
+ * @tc.desc: test a live worker thread clears its own thread cache via ReleaseGpuContext and then
+ *           re-renders pixel-identical output on the same thread (L1)
+ */
+HWTEST_F(EffectImageChainUnittest, CrossThreadReleaseThenRerender, TestSize.Level1)
+{
+#if defined(RS_ENABLE_GPU) && !defined(ROSEN_ARKUI_X)
+    Media::InitializationOptions opts;
+    opts.size = { 4, 4 };
+    std::shared_ptr<Media::PixelMap> srcPixelMap(Media::PixelMap::Create(opts));
+    ASSERT_NE(srcPixelMap, nullptr);
+
+    struct WorkerResult {
+        std::shared_ptr<Media::PixelMap> first;
+        std::shared_ptr<Media::PixelMap> second;
+        int32_t releaseCode = -1;
+    };
+    std::promise<WorkerResult> resultPromise;
+    auto resultFuture = resultPromise.get_future();
+    std::thread worker([&srcPixelMap, &resultPromise]() {
+        WorkerResult result;
+        {
+            EffectImageChain chain;
+            if (chain.Prepare(srcPixelMap, false) != DrawingError::ERR_OK ||
+                chain.ApplyBlur(TEST_BLUR_RADIUS, Drawing::TileMode::CLAMP) != DrawingError::ERR_OK ||
+                chain.Draw() != DrawingError::ERR_OK) {
+                resultPromise.set_value(result);
+                return;
+            }
+            result.first = chain.GetPixelMap();
+        }
+        // the worker stays alive and releases its own thread-local cache
+        EffectImageChain::ReleaseGpuContext(&result.releaseCode);
+
+        {
+            EffectImageChain chain;
+            if (chain.Prepare(srcPixelMap, false) != DrawingError::ERR_OK ||
+                chain.ApplyBlur(TEST_BLUR_RADIUS, Drawing::TileMode::CLAMP) != DrawingError::ERR_OK ||
+                chain.Draw() != DrawingError::ERR_OK) {
+                resultPromise.set_value(result);
+                return;
+            }
+            result.second = chain.GetPixelMap();
+        }
+        resultPromise.set_value(result);
+    });
+    worker.join();
+
+    WorkerResult result = resultFuture.get();
+    ASSERT_NE(result.first, nullptr);
+    ASSERT_EQ(result.releaseCode, EFFECT_SUCCESS);
+    ASSERT_NE(result.second, nullptr);
+    ExpectSamePixels(result.first, result.second);
+#else
+    GTEST_SKIP() << "Skip: GPU release path requires RS_ENABLE_GPU && !ROSEN_ARKUI_X";
+#endif
+}
+
+/**
+ * @tc.name: EffectImageChainUnittest.WorkerReleaseDoesNotAffectMainThread
+ * @tc.desc: test worker's ReleaseGpuContext keeps main thread context alive and rendering correctly (AC-2.3)
+ */
+HWTEST_F(EffectImageChainUnittest, WorkerReleaseDoesNotAffectMainThread, TestSize.Level1)
+{
+#if defined(RS_ENABLE_GPU) && !defined(ROSEN_ARKUI_X)
+    Media::InitializationOptions opts;
+    opts.size = { 4, 4 };
+    std::shared_ptr<Media::PixelMap> srcPixelMap(Media::PixelMap::Create(opts));
+    ASSERT_NE(srcPixelMap, nullptr);
+
+    std::shared_ptr<Media::PixelMap> baseline;
+    std::unique_ptr<EffectImageChain> mainChain = std::make_unique<EffectImageChain>();
+    ASSERT_EQ(mainChain->Prepare(srcPixelMap, false), DrawingError::ERR_OK);
+    ASSERT_EQ(mainChain->Draw(), DrawingError::ERR_OK);
+    baseline = mainChain->GetPixelMap();
+    ASSERT_NE(baseline, nullptr);
+    ASSERT_NE(EffectImageChain::gpuContext_, nullptr);
+
+    std::promise<bool> workerDone;
+    auto workerFuture = workerDone.get_future();
+    std::thread worker([&workerDone]() {
+        workerDone.set_value(RenderAndReleaseGpuContextOnNewThread());
+    });
+    worker.join();
+    ASSERT_TRUE(workerFuture.get());
+
+    // worker release must not touch the main thread's cached context
+    EXPECT_NE(EffectImageChain::gpuContext_, nullptr);
+
+    mainChain.reset();
+
+    std::shared_ptr<Media::PixelMap> afterWorkerRelease;
+    {
+        EffectImageChain chain;
+        ASSERT_EQ(chain.Prepare(srcPixelMap, false), DrawingError::ERR_OK);
+        ASSERT_EQ(chain.Draw(), DrawingError::ERR_OK);
+        afterWorkerRelease = chain.GetPixelMap();
+        ASSERT_NE(afterWorkerRelease, nullptr);
+    }
+
+    ExpectSamePixels(baseline, afterWorkerRelease);
+#else
+    GTEST_SKIP() << "Skip: GPU release path requires RS_ENABLE_GPU && !ROSEN_ARKUI_X";
+#endif
+}
+
+/**
+ * @tc.name: EffectImageChainUnittest.ReleaseDuringLiveChainSucceeds
+ * @tc.desc: test ReleaseGpuContext succeeds while a chain is alive and the chain lifecycle
+ *           completes normally after its cached context is dropped
+ */
+HWTEST_F(EffectImageChainUnittest, ReleaseDuringLiveChainSucceeds, TestSize.Level1)
+{
+#if defined(RS_ENABLE_GPU) && !defined(ROSEN_ARKUI_X)
+    // isolate from the thread-local context left by previous tests on this thread
+    EffectImageChain::gpuContext_.reset();
+    Media::InitializationOptions opts;
+    opts.size = { 4, 4 };
+    std::shared_ptr<Media::PixelMap> srcPixelMap(Media::PixelMap::Create(opts));
+    ASSERT_NE(srcPixelMap, nullptr);
+
+    {
+        EffectImageChain chain;
+        ASSERT_EQ(chain.Prepare(srcPixelMap, false), DrawingError::ERR_OK);
+        ASSERT_EQ(chain.Draw(), DrawingError::ERR_OK);
+        ASSERT_NE(EffectImageChain::gpuContext_, nullptr);
+
+        // a live chain no longer blocks the release: the caller's cache is dropped unconditionally
+        int32_t errorCode = -1;
+        EffectImageChain::ReleaseGpuContext(&errorCode);
+        EXPECT_EQ(errorCode, EFFECT_SUCCESS);
+        EXPECT_EQ(EffectImageChain::gpuContext_, nullptr);
+    }
+    // chain destruction after the drop must not crash (abandon is skipped when the cache is empty)
+#else
+    GTEST_SKIP() << "Skip: GPU release path requires RS_ENABLE_GPU && !ROSEN_ARKUI_X";
+#endif
+}
+
+/**
+ * @tc.name: EffectImageChainUnittest.RepeatedReleaseIdempotent
+ * @tc.desc: test repeated ReleaseGpuContext calls after a real release keep the cache cleared (EX-3)
+ */
+HWTEST_F(EffectImageChainUnittest, RepeatedReleaseIdempotent, TestSize.Level1)
+{
+#if defined(RS_ENABLE_GPU) && !defined(ROSEN_ARKUI_X)
+    Media::InitializationOptions opts;
+    opts.size = { 4, 4 };
+    std::shared_ptr<Media::PixelMap> srcPixelMap(Media::PixelMap::Create(opts));
+    ASSERT_NE(srcPixelMap, nullptr);
+    {
+        EffectImageChain chain;
+        ASSERT_EQ(chain.Prepare(srcPixelMap, false), DrawingError::ERR_OK);
+        ASSERT_EQ(chain.Draw(), DrawingError::ERR_OK);
+    }
+    // chain destruction must not free the cached GPUContext held by the thread-local
+    EXPECT_NE(EffectImageChain::gpuContext_, nullptr);
+
+    int32_t firstCode = -1;
+    EffectImageChain::ReleaseGpuContext(&firstCode);
+    ASSERT_EQ(firstCode, EFFECT_SUCCESS);
+
+    for (int i = 0; i < 2; i++) {
+        int32_t repeatCode = -1;
+        EffectImageChain::ReleaseGpuContext(&repeatCode);
+        EXPECT_EQ(repeatCode, EFFECT_NO_GPU_ENVIRONMENT);
+    }
+    EXPECT_EQ(EffectImageChain::gpuContext_, nullptr);
+#else
+    GTEST_SKIP() << "Skip: GPU release path requires RS_ENABLE_GPU && !ROSEN_ARKUI_X";
+#endif
+}
+
+/**
+ * @tc.name: EffectImageChainUnittest.ThreadCacheReuseRendersTwice
+ * @tc.desc: test two sequential renders on the same thread reuse the cached GPUContext (thread-cache hit branch)
+ */
+HWTEST_F(EffectImageChainUnittest, ThreadCacheReuseRendersTwice, TestSize.Level1)
+{
+#if defined(RS_ENABLE_GPU) && !defined(ROSEN_ARKUI_X)
+    EffectImageChain::gpuContext_.reset();
+    Media::InitializationOptions opts;
+    opts.size = { 4, 4 };
+    std::shared_ptr<Media::PixelMap> srcPixelMap(Media::PixelMap::Create(opts));
+    ASSERT_NE(srcPixelMap, nullptr);
+
+    std::shared_ptr<Drawing::GPUContext> firstContext;
+    {
+        EffectImageChain chain;
+        ASSERT_EQ(chain.Prepare(srcPixelMap, false), DrawingError::ERR_OK);
+        ASSERT_EQ(chain.Draw(), DrawingError::ERR_OK);
+        firstContext = EffectImageChain::gpuContext_;
+        ASSERT_NE(firstContext, nullptr);
+    }
+    // second render on the same thread must hit the thread cache without recreating the context
+    {
+        EffectImageChain chain;
+        ASSERT_EQ(chain.Prepare(srcPixelMap, false), DrawingError::ERR_OK);
+        ASSERT_EQ(chain.Draw(), DrawingError::ERR_OK);
+        EXPECT_EQ(EffectImageChain::gpuContext_, firstContext);
+    }
+    // drop the extra holder before releasing the thread-local cache
+    firstContext = nullptr;
+    // call without errorCode to also cover the null error-out defensive branch
+    EffectImageChain::ReleaseGpuContext();
+    EXPECT_EQ(EffectImageChain::gpuContext_, nullptr);
+#else
+    GTEST_SKIP() << "Skip: GPU release path requires RS_ENABLE_GPU && !ROSEN_ARKUI_X";
+#endif
+}
+
+/**
+ * @tc.name: EffectImageChainUnittest.ReleaseApisTolerateNullArgs
+ * @tc.desc: test ReleaseContext/ReleaseGpuContext tolerate null inputs (defensive branches)
+ */
+HWTEST_F(EffectImageChainUnittest, ReleaseApisTolerateNullArgs, TestSize.Level1)
+{
+    // null context is a no-op
+    EffectImageChain::ReleaseContext(nullptr);
+    // default parameter errorCode = nullptr must not crash on the release API
+    EffectImageChain::ReleaseGpuContext();
+    EXPECT_EQ(EffectImageChain::gpuContext_, nullptr);
+}
+
+/**
+ * @tc.name: DrawOnFilterNullCheck001
+ * @tc.desc: test DrawOnFilter returns safely when canvas_ and image_ are nullptr
+ */
+HWTEST_F(EffectImageChainUnittest, DrawOnFilterNullCheck001, TestSize.Level1)
+{
+    auto chain = std::make_shared<EffectImageChain>();
+    ASSERT_NE(chain, nullptr);
+    chain->DrawOnFilter();
+}
+
+/**
+ * @tc.name: CreateSurfaceGetPixel32Null001
+ * @tc.desc: test CreateSurface returns nullptr when GetPixel32 returns null
+ */
+HWTEST_F(EffectImageChainUnittest, CreateSurfaceGetPixel32Null001, TestSize.Level1)
+{
+    auto chain = std::make_shared<EffectImageChain>();
+    ASSERT_NE(chain, nullptr);
+
+    auto mockPixelMap = std::make_shared<MockPixelMap>();
+    ASSERT_NE(mockPixelMap, nullptr);
+    EXPECT_CALL(*mockPixelMap, GetPixel32(0, 0)).WillOnce(testing::Return(nullptr));
+
+    chain->dstPixelMap_ = mockPixelMap;
+    chain->imageInfo_ = Drawing::ImageInfo { 1, 1,
+        Drawing::ColorType::COLORTYPE_RGBA_8888,
+        Drawing::AlphaType::ALPHATYPE_PREMUL, nullptr };
+
+    auto surface = chain->CreateSurface(true);
+    ASSERT_EQ(surface, nullptr);
+}
+
 } // namespace Rosen
 } // namespace OHOS

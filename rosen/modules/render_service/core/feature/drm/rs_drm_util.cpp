@@ -130,26 +130,38 @@ void MapNormalizedPointToSrc(float dstU, float dstV, GraphicTransformType transf
     }
 }
 
+// Normalized destination rect expressed by its edges, and the resulting source bounds in UV coordinates.
+struct NormalizedRect {
+    float left;
+    float top;
+    float right;
+    float bottom;
+};
+
+struct NormalizedBounds {
+    float minU;
+    float maxU;
+    float minV;
+    float maxV;
+};
+
 // Map the cropped part of the destination rect, expressed in normalized coordinates, onto the bounding rect of the
 // source rect. The bounding rect is used so that the mapping does not depend on the direction of the rotation.
-void MapDstRectToSrcBounds(float left, float top, float right, float bottom, GraphicTransformType transformType,
-    float& minU, float& maxU, float& minV, float& maxV)
+NormalizedBounds MapDstRectToSrcBounds(const NormalizedRect& dst, GraphicTransformType transformType)
 {
-    minU = NORMALIZED_MAX;
-    maxU = NORMALIZED_MIN;
-    minV = NORMALIZED_MAX;
-    maxV = NORMALIZED_MIN;
-    for (const float dstU : { left, right }) {
-        for (const float dstV : { top, bottom }) {
+    NormalizedBounds bounds = { NORMALIZED_MAX, NORMALIZED_MIN, NORMALIZED_MAX, NORMALIZED_MIN };
+    for (const float dstU : { dst.left, dst.right }) {
+        for (const float dstV : { dst.top, dst.bottom }) {
             float srcU = NORMALIZED_MIN;
             float srcV = NORMALIZED_MIN;
             MapNormalizedPointToSrc(dstU, dstV, transformType, srcU, srcV);
-            minU = std::min(minU, srcU);
-            maxU = std::max(maxU, srcU);
-            minV = std::min(minV, srcV);
-            maxV = std::max(maxV, srcV);
+            bounds.minU = std::min(bounds.minU, srcU);
+            bounds.maxU = std::max(bounds.maxU, srcU);
+            bounds.minV = std::min(bounds.minV, srcV);
+            bounds.maxV = std::max(bounds.maxV, srcV);
         }
     }
+    return bounds;
 }
 
 // Map the destination rect with the outward rounding used for the draw areas of the nodes.
@@ -319,21 +331,20 @@ void RSDrmUtil::CropCrossNodeLayerInfo(const Drawing::Rect& composedDstRect, con
         return;
     }
     layerInfo.dstRect = cropped;
-    float minU = NORMALIZED_MIN;
-    float maxU = NORMALIZED_MIN;
-    float minV = NORMALIZED_MIN;
-    float maxV = NORMALIZED_MIN;
-    MapDstRectToSrcBounds(static_cast<float>(cropped.x - composed.x) / composed.w,
-        static_cast<float>(cropped.y - composed.y) / composed.h,
-        static_cast<float>(cropped.x + cropped.w - composed.x) / composed.w,
-        static_cast<float>(cropped.y + cropped.h - composed.y) / composed.h, layerInfo.transformType,
-        minU, maxU, minV, maxV);
-    const int32_t srcLeft = srcRect.x + static_cast<int32_t>(std::floor(minU * static_cast<float>(srcRect.w)));
-    const int32_t srcTop = srcRect.y + static_cast<int32_t>(std::floor(minV * static_cast<float>(srcRect.h)));
-    const int32_t srcRight = std::clamp(srcLeft + static_cast<int32_t>(std::ceil((maxU - minU) *
-        static_cast<float>(srcRect.w))), srcRect.x, srcRect.x + srcRect.w);
-    const int32_t srcBottom = std::clamp(srcTop + static_cast<int32_t>(std::ceil((maxV - minV) *
-        static_cast<float>(srcRect.h))), srcRect.y, srcRect.y + srcRect.h);
+    const NormalizedBounds bounds =
+        MapDstRectToSrcBounds({ static_cast<float>(cropped.x - composed.x) / composed.w,
+                                  static_cast<float>(cropped.y - composed.y) / composed.h,
+                                  static_cast<float>(cropped.x + cropped.w - composed.x) / composed.w,
+                                  static_cast<float>(cropped.y + cropped.h - composed.y) / composed.h },
+            layerInfo.transformType);
+    const int32_t srcLeft = srcRect.x + static_cast<int32_t>(std::floor(bounds.minU * static_cast<float>(srcRect.w)));
+    const int32_t srcTop = srcRect.y + static_cast<int32_t>(std::floor(bounds.minV * static_cast<float>(srcRect.h)));
+    const int32_t srcRight = std::clamp(
+        srcLeft + static_cast<int32_t>(std::ceil((bounds.maxU - bounds.minU) * static_cast<float>(srcRect.w))),
+        srcRect.x, srcRect.x + srcRect.w);
+    const int32_t srcBottom = std::clamp(
+        srcTop + static_cast<int32_t>(std::ceil((bounds.maxV - bounds.minV) * static_cast<float>(srcRect.h))),
+        srcRect.y, srcRect.y + srcRect.h);
     const int32_t leftInSrc = std::clamp(srcLeft, srcRect.x, srcRect.x + srcRect.w);
     const int32_t topInSrc = std::clamp(srcTop, srcRect.y, srcRect.y + srcRect.h);
     layerInfo.srcRect = { leftInSrc, topInSrc, srcRight - leftInSrc, srcBottom - topInSrc };
@@ -409,7 +420,6 @@ void RSDrmUtil::MarkAllBlurIntersectWithDRM(const std::shared_ptr<RSRenderNode>&
     if (curScreenNode == nullptr) {
         return;
     }
-
     if (node->GetRenderProperties().GetBackgroundBlurMaskColor().GetAlpha() >= BLUR_MIN_ALPHA) {
         // if alpha is greater than 100, blurEffect is not transparent
         return;

@@ -32,6 +32,7 @@ public:
     static bool IsSolidLayerInMultiWindowEnable();
     static bool IsDisableHwcInScaleScene();
     static bool IsSplitScreenSourceTuning();
+    static bool IsDualScreenDirectCompositionEnabled();
     static const std::unordered_map<std::string, std::string>& GetSourceTuningForAppMap();
     static const std::unordered_map<std::string, std::string>& GetSolidColorLayerMap();
     static const std::unordered_map<std::string, std::string>& GetSourceTuningForHmsApp();
@@ -46,6 +47,7 @@ protected:
     static void SetSolidLayerInMultiWindowEnable(bool isEnable);
     static void SetDisableHwcInScaleScene(bool isEnable);
     static void SetSplitScreenSourceTuning(bool isEnable);
+    static void SetDualScreenDirectCompositionEnabled(bool isEnable);
 
 private:
     inline static bool isSolidLayerEnable_ = false;
@@ -54,6 +56,7 @@ private:
     inline static bool isEnableHwcOnWiredMirror_ = false;
     inline static bool isDisableHwcInScaleScene_ = false;
     inline static bool isSplitScreenSourceTuning_ = false;
+    inline static bool IsDualScreenDirectCompositionEnabled_ = false;
     inline static std::unordered_map<std::string, std::string> sourceTuningMap_;
     inline static std::unordered_map<std::string, std::string> hmsAppSourceTuningMap_;
     inline static std::unordered_map<std::string, std::string> solidColorLayerMap_;

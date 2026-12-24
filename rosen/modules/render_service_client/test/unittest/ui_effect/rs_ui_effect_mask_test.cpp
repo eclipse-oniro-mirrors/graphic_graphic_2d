@@ -31,7 +31,6 @@
 
 #include "draw/surface.h"
 #include "image/bitmap.h"
-
 namespace OHOS {
 namespace Rosen {
 
@@ -360,8 +359,8 @@ HWTEST_F(RSUIEffectMaskTest, RSUIEffectImageMaskParaTest, TestSize.Level1)
     Parcel parcel;
     EXPECT_EQ(true, maskPara->Marshalling(parcel));
     std::shared_ptr<MaskPara> val = nullptr;
-    EXPECT_EQ(false, ImageMaskPara::OnUnmarshalling(parcel, val));
-    EXPECT_EQ(nullptr, val);
+    EXPECT_EQ(true, MaskPara::Unmarshalling(parcel, val));
+    EXPECT_NE(nullptr, val);
     auto clonePara = maskPara->Clone();
     EXPECT_NE(nullptr, clonePara);
 
@@ -380,6 +379,42 @@ HWTEST_F(RSUIEffectMaskTest, RSUIEffectImageMaskParaTest, TestSize.Level1)
 
     parcelTest.FlushBuffer();
     parcelTest.WriteUint16(static_cast<uint16_t>(MaskPara::Type::IMAGE_MASK));
+    EXPECT_EQ(false, ImageMaskPara::OnUnmarshalling(parcelTest, valTest));
+}
+
+/**
+ * @tc.name: RSUIEffectUseEffectMaskParaTest
+ * @tc.desc: Verify the ImageMaskPara func
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSUIEffectMaskTest, RSUIEffectUseEffectMaskParaTest, TestSize.Level1)
+{
+    auto maskPara = std::make_shared<UseEffectMaskPara>();
+    auto pixelMap = CreatePixelMap(50, 50);
+    EXPECT_NE(nullptr, pixelMap);
+    maskPara->SetPixelMap(pixelMap);
+    maskPara->SetUseEffect(true);
+ 
+    Parcel parcel;
+    EXPECT_EQ(true, maskPara->Marshalling(parcel));
+    auto clonePara = maskPara->Clone();
+    EXPECT_NE(nullptr, clonePara);
+ 
+    // test create
+    maskPara = std::make_shared<UseEffectMaskPara>();
+    EXPECT_NE(maskPara, nullptr);
+    auto maskPara1 = std::make_shared<UseEffectMaskPara>(*maskPara);
+ 
+    // test OnUnmarshalling
+    std::shared_ptr<MaskPara> valTest = nullptr;
+    Parcel parcelTest;
+    EXPECT_EQ(false, ImageMaskPara::OnUnmarshalling(parcelTest, valTest));
+    parcelTest.FlushBuffer();
+    parcelTest.WriteUint16(666);
+    EXPECT_EQ(false, ImageMaskPara::OnUnmarshalling(parcelTest, valTest));
+ 
+    parcelTest.FlushBuffer();
+    parcelTest.WriteUint16(static_cast<uint16_t>(MaskPara::Type::USE_EFFECT_MASK));
     EXPECT_EQ(false, ImageMaskPara::OnUnmarshalling(parcelTest, valTest));
 }
 

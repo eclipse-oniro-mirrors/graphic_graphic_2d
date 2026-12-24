@@ -45,7 +45,10 @@ void HMSymbolTxt::SetRenderColor(const std::vector<Drawing::DrawingSColor>& colo
     for (const auto& color : colorList) {
         auto gradient = std::make_shared<SymbolGradient>();
         Drawing::Color color1;
-        color1.SetRgb(color.r, color.g, color.b, color.a);
+        // DrawingSColor::a is a normalised float while SetRgb takes 0-255 components, so the alpha
+        // must go through SetAlphaF (it clamps and scales) instead of the integer parameter.
+        color1.SetRgb(color.r, color.g, color.b);
+        color1.SetAlphaF(color.a);
         gradient->SetColors({ color1 });
         gradients.push_back(gradient);
     }
@@ -88,7 +91,9 @@ void HMSymbolTxt::SetRenderColor(const Drawing::DrawingSColor& colorList)
     std::vector<std::shared_ptr<SymbolGradient>> gradients;
     auto gradient = std::make_shared<SymbolGradient>();
     Drawing::Color color1;
-    color1.SetRgb(colorList.r, colorList.g, colorList.b, colorList.a);
+    // Same alpha conversion as the list overload: normalised float to SetAlphaF.
+    color1.SetRgb(colorList.r, colorList.g, colorList.b);
+    color1.SetAlphaF(colorList.a);
     gradient->SetColors({ color1 });
     gradients.push_back(gradient);
     symbolColor_.gradients = gradients;

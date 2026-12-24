@@ -93,6 +93,7 @@ void HdiLayerTest::SetUpTestCase()
     EXPECT_CALL(*hdiDeviceMock_, GetSupportedPresentTimestampType(_, _, _)).WillRepeatedly(testing::Return(0));
     EXPECT_CALL(*hdiDeviceMock_, GetPresentTimestamp(_, _, _)).WillRepeatedly(testing::Return(0));
     EXPECT_CALL(*hdiDeviceMock_, SetLayerMaskInfo(_, _, _)).WillRepeatedly(testing::Return(0));
+    hdiLayer_->SetHdiDeviceMock(hdiDeviceMock_);
 }
 
 void HdiLayerTest::TearDownTestCase() {}
@@ -5455,6 +5456,58 @@ HWTEST_F(HdiLayerTest, SetPerFrameLayerVcldParamTest005, Function | MediumTest| 
 }
 
 /**
+ * Function: SetPerFrameLayerVcldParamTest
+ * Type: Function
+ * Rank: Important(1)
+ * EnvConditions: N/A
+ * CaseDescription: 1. Call SetPerFrameLayerVcldParam()
+ *                  2. check ret
+ */
+ HWTEST_F(HdiLayerTest, SetPerFrameLayerVcldParamTest006, Function | MediumTest| Level1)
+{
+    ASSERT_NE(hdiLayer_, nullptr);
+    auto prevRSLayer = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    RSVcldParam preLayerVcldInfo;
+    preLayerVcldInfo.enable = true;
+    prevRSLayer->SetVcldInfo(preLayerVcldInfo);
+    hdiLayer_->prevRSLayer_ = prevRSLayer;
+    RSVcldParam curVcldParam;
+    curVcldParam.enable = true;
+    hdiLayer_->rsLayer_->SetVcldInfo(curVcldParam);
+    EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameterSmq(_, _, "VcldParam", _))
+        .Times(1)
+        .WillOnce(testing::Return(GRAPHIC_DISPLAY_SUCCESS));
+    auto ret = hdiLayer_->SetPerFrameLayerVcldParam();
+    ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
+}
+
+/**
+ * Function: SetPerFrameLayerVcldParamTest
+ * Type: Function
+ * Rank: Important(1)
+ * EnvConditions: N/A
+ * CaseDescription: 1. Call SetPerFrameLayerVcldParam()
+ *                  2. check ret
+ */
+ HWTEST_F(HdiLayerTest, SetPerFrameLayerVcldParamTest007, Function | MediumTest| Level1)
+{
+    ASSERT_NE(hdiLayer_, nullptr);
+    auto prevRSLayer = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    RSVcldParam preLayerVcldInfo;
+    preLayerVcldInfo.enable = false;
+    prevRSLayer->SetVcldInfo(preLayerVcldInfo);
+    hdiLayer_->prevRSLayer_ = prevRSLayer;
+    RSVcldParam curVcldParam;
+    curVcldParam.enable = true;
+    hdiLayer_->rsLayer_->SetVcldInfo(curVcldParam);
+    EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameterSmq(_, _, "VcldParam", _))
+        .Times(1)
+        .WillOnce(testing::Return(GRAPHIC_DISPLAY_SUCCESS));
+    auto ret = hdiLayer_->SetPerFrameLayerVcldParam();
+    ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
+}
+
+/**
  * Function: SetPerFrameLayerSolidFillParam_PrevNotNull_SolidAndSizeMatch_True
  * Type: Function
  * Rank: Important(1)
@@ -5828,6 +5881,55 @@ HWTEST_F(HdiLayerTest, RestorePresentTimeRecords001, Function | MediumTest | Lev
     EXPECT_EQ(gotRecords[0].presentTime, restoredTimestamp);
     ASSERT_EQ(gotRecords[0].windowsName.size(), 1u);
     EXPECT_EQ(gotRecords[0].windowsName[0], records[0].windowsName[0]);
+}
+
+/**
+ * @tc.name: SetPerFrameLayerARSRParam001
+ * @tc.desc: SetPerFrameLayerARSRParam with prevRSLayer_ null / arsr unchanged / arsr changed.
+ * @tc.type: FUNC
+ */
+HWTEST_F(HdiLayerTest, SetPerFrameLayerARSRParam001, Function | MediumTest | Level1)
+{
+    paramKey_.clear();
+    paramKey_.push_back("ArsrDoEnhance");
+
+    // scene1: B1 full chain + B2 prevRSLayer_ == nullptr early return
+    hdiLayer_->prevRSLayer_ = nullptr;
+    auto s1CurLayer = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    s1CurLayer->SetLayerArsr(true);
+    hdiLayer_->rsLayer_ = s1CurLayer;
+    ASSERT_EQ(hdiLayer_->InitDevice(), GRAPHIC_DISPLAY_SUCCESS);
+    EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameter(_, _, "ArsrDoEnhance", _)).Times(0);
+    auto ret = hdiLayer_->SetPerFrameParameters();
+    ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
+    ret = hdiLayer_->SetPerFrameLayerARSRParam();
+    ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
+
+    // scene2: B3 arsr unchanged between frames, no parameter sent
+    auto s2PrevLayer = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    s2PrevLayer->SetLayerArsr(true);
+    hdiLayer_->prevRSLayer_ = s2PrevLayer;
+    auto s2CurLayer = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    s2CurLayer->SetLayerArsr(true);
+    hdiLayer_->rsLayer_ = s2CurLayer;
+    ASSERT_EQ(hdiLayer_->InitDevice(), GRAPHIC_DISPLAY_SUCCESS);
+    EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameter(_, _, "ArsrDoEnhance", _)).Times(0);
+    ret = hdiLayer_->SetPerFrameParameters();
+    ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
+
+    // scene3: B3-F arsr changed, SetLayerPerFrameParameter sent with valueBlob {int8_t(false)}
+    auto s3PrevLayer = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    s3PrevLayer->SetLayerArsr(true);
+    hdiLayer_->prevRSLayer_ = s3PrevLayer;
+    auto s3CurLayer = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    s3CurLayer->SetLayerArsr(false);
+    hdiLayer_->rsLayer_ = s3CurLayer;
+    ASSERT_EQ(hdiLayer_->InitDevice(), GRAPHIC_DISPLAY_SUCCESS);
+    EXPECT_CALL(*hdiDeviceMock_, SetLayerPerFrameParameter(_, _, "ArsrDoEnhance",
+        testing::ElementsAre(static_cast<int8_t>(false))))
+        .WillOnce(testing::Return(GRAPHIC_DISPLAY_SUCCESS));
+    ret = hdiLayer_->SetPerFrameParameters();
+    ASSERT_EQ(ret, GRAPHIC_DISPLAY_SUCCESS);
 }
 } // namespace
 } // namespace Rosen

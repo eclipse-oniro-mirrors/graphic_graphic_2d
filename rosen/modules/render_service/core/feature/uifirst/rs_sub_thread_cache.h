@@ -108,6 +108,11 @@ public:
         return cacheCompletedSurfaceInfo_.vsyncId;
     }
 
+    bool GetCompletedCacheSurfaceUifirstContentReady() const
+    {
+        return cacheCompletedSurfaceInfo_.uifirstContentReady;
+    }
+
     GraphicColorGamut GetCacheSurfaceColorSpace() const
     {
         return cacheSurfaceInfo_.colorSpace;
@@ -316,6 +321,7 @@ private:
         Occlusion::Region opaqueRegion;
         RectI absDrawRect;
         uint64_t vsyncId = 0;
+        bool uifirstContentReady = false;
 
         void Reset()
         {
@@ -329,6 +335,7 @@ private:
             opaqueRegion.Reset();
             absDrawRect = {};
             vsyncId = 0;
+            uifirstContentReady = false;
         }
 
         bool IsUifirstScale() const
@@ -361,18 +368,19 @@ private:
     NativeBufferUtils::VulkanCleanupHelper* cacheCompletedCleanupHelper_ = nullptr;
 #endif
     std::atomic<bool> isTextureValid_ = false;
-    pid_t lastFrameUsedThreadIndex_ = UNI_MAIN_THREAD_INDEX;
+    std::atomic<pid_t> lastFrameUsedThreadIndex_ = UNI_MAIN_THREAD_INDEX;
     NodePriorityType priority_ = NodePriorityType::MAIN_PRIORITY;
     uint64_t frameCount_ = 0;
-    bool isSubThreadSkip_ = false;
+    // written on sub thread (DrawableCache) and read on render thread (PurgePendingPostNodes)
+    std::atomic<bool> isSubThreadSkip_ = false;
     std::atomic<int32_t> isSurfaceSkipCount_ = 0;
     std::atomic<int32_t> isSurfaceSkipPriority_ = 0;
-    bool isHighPostPriority_ = false;
+    std::atomic<bool> isHighPostPriority_ = false;
     // hdr
-    bool hasHdrPresent_ = false;
-    GraphicColorGamut targetColorGamut_ = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB;
-    ScreenId screenId_ = INVALID_SCREEN_ID;
-    bool skipColorSpaceConversion_ = false;
+    std::atomic<bool> hasHdrPresent_ = false;
+    std::atomic<GraphicColorGamut> targetColorGamut_ = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB;
+    std::atomic<ScreenId> screenId_ = INVALID_SCREEN_ID;
+    std::atomic<bool> skipColorSpaceConversion_ = false;
     uint32_t uifirstPostOrder_ = 0;
     static inline std::atomic<int> totalProcessedSurfaceCount_ = 0;
 

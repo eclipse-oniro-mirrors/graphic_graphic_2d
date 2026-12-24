@@ -20,6 +20,7 @@
 #include "pipeline/render_thread/rs_uni_render_thread.h"
 #include "pipeline/render_thread/rs_uni_render_util.h"
 #include "pipeline/render_thread/rs_virtual_screen_parallel_manager.h"
+#include "pipeline/rs_virtual_screen_thread_id_adapt.h"
 
 namespace OHOS::Rosen {
 namespace DrawableV2 {
@@ -54,14 +55,23 @@ void RSDepthRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
         uint32_t threadId = paintFilterCanvas->GetParallelThreadId();
         auto bufferDrawParams = RSUniRenderUtil::CreateBufferDrawParam(*surfaceDrawable, false, threadId);
 
-        auto renderEngine = RSUniRenderThread::Instance().GetRenderEngine();
+        std::shared_ptr<RSBaseRenderEngine> renderEngine = nullptr;
+        bool engineFound = false;
         auto& uniParam = RSUniRenderThread::Instance().GetRSRenderThreadParams();
         if (uniParam) {
             auto virtualScreenParallelManager = uniParam->GetVirtualScreenParallelManager();
             if (virtualScreenParallelManager) {
-                virtualScreenParallelManager->GetRenderEngineByTid(
+                engineFound = virtualScreenParallelManager->GetRenderEngineByTid(
                     -paintFilterCanvas->GetParallelThreadIdx(), renderEngine);
             }
+        }
+        if (!engineFound) {
+            if (RSVirtualScreenThreadIdAdapt::IsVirtualScreenThreadIndex(
+                paintFilterCanvas->GetParallelThreadIdx())) {
+                RS_LOGE("RSDepthRenderNodeDrawable::OnDraw vritual engine missing, skip");
+                return;
+            }
+            renderEngine = RSUniRenderThread::Instance().GetRenderEngine();
         }
         if (!renderEngine) {
             RS_LOGE("RSDepthRenderNodeDrawable::OnDraw renderEngine is nullptr");

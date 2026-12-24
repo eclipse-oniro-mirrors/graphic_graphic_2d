@@ -46,8 +46,7 @@ public:
         const std::shared_ptr<Drawing::GEShaderMask>& mask, float factor, bool inverse);
     bool WaterDropletTransition(const std::shared_ptr<OHOS::Media::PixelMap>& topLayer,
         const std::shared_ptr<Drawing::GEWaterDropletTransitionFilterParams>& geWaterDropletParams);
-    bool RenderNativeBuffer(
-        bool forceCPU, OH_NativeBuffer *dstNativeBuffer, int32_t *syncFenceFd, bool releaseGpuContext);
+    bool RenderNativeBuffer(bool forceCPU, OH_NativeBuffer *dstNativeBuffer, int32_t *syncFenceFd);
     bool Scale(float scaleX, float scaleY, Drawing::FilterMode filterMode, Drawing::MipmapMode mipmapMode);
     void SetGpuResourceTag(uint32_t customTagId, const std::string& customTagName);
     std::string GetGpuMemoryStatistics() const;
@@ -64,6 +63,8 @@ private:
     std::string customTagName_;
     std::vector<std::string> filterTypeNames_;
     std::string gpuMemoryStatistics_;
+    // Guards the tag and statistics fields shared between the API thread and the render thread.
+    mutable std::mutex customTagMutex_;
 };
 }
 }

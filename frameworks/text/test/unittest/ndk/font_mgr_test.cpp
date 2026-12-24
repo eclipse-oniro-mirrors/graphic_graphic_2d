@@ -17,6 +17,7 @@
 #include "drawing_font_mgr.h"
 #include "drawing_text_typography.h"
 #include "drawing_typeface.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -47,6 +48,9 @@ HWTEST_F(NdkFontMgrTest, CreateAndDestroyFontMgr, TestSize.Level0)
  */
 HWTEST_F(NdkFontMgrTest, GetFamilyCountAndName, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_FontMgr *mgr = OH_Drawing_FontMgrCreate();
     EXPECT_NE(mgr, nullptr);
     int count = OH_Drawing_FontMgrGetFamilyCount(mgr);

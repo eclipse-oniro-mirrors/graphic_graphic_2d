@@ -23,6 +23,14 @@ using namespace testing;
 using namespace testing::ext;
 
 namespace OHOS::Rosen {
+namespace {
+constexpr int32_t TEST_SCREEN_WIDTH = 1080;
+constexpr int32_t TEST_SCREEN_HEIGHT = 1920;
+constexpr int32_t TEST_DURATION_SECONDS = 60;
+constexpr int32_t OVERFLOW_DURATION_SECONDS = 2147484;
+constexpr int64_t OVERFLOW_DURATION_MS = 2147484000;
+} // namespace
+
 class BootAnimationOperationTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -263,5 +271,34 @@ HWTEST_F(BootAnimationOperationTest, InitRsSurface_NullRsSurfaceNode_ReturnFalse
     operation.rsSurfaceNode_ = nullptr;
     bool result = operation.InitRsSurface();
     EXPECT_EQ(result, false);
+}
+
+/**
+ * @tc.name: Init_InvalidScreenSize_DoesNotStartThread
+ * @tc.desc: Verify Init rejects non-positive dimensions before starting the event thread.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BootAnimationOperationTest, Init_InvalidScreenSize_DoesNotStartThread, TestSize.Level1)
+{
+    BootAnimationOperation operation;
+    BootAnimationConfig config;
+    operation.Init(config, 0, TEST_SCREEN_HEIGHT, TEST_DURATION_SECONDS, nullptr);
+    EXPECT_FALSE(operation.GetThread().joinable());
+    operation.Init(config, TEST_SCREEN_WIDTH, 0, TEST_DURATION_SECONDS, nullptr);
+    EXPECT_FALSE(operation.GetThread().joinable());
+}
+
+/**
+ * @tc.name: Init_LargeDuration_WidensBeforeConversion
+ * @tc.desc: Verify seconds are converted to milliseconds without signed 32-bit overflow.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BootAnimationOperationTest, Init_LargeDuration_WidensBeforeConversion, TestSize.Level1)
+{
+    BootAnimationOperation operation;
+    BootAnimationConfig config;
+    operation.Init(config, 0, TEST_SCREEN_HEIGHT, OVERFLOW_DURATION_SECONDS, nullptr);
+    EXPECT_EQ(operation.duration_, OVERFLOW_DURATION_MS);
+    EXPECT_FALSE(operation.GetThread().joinable());
 }
 }

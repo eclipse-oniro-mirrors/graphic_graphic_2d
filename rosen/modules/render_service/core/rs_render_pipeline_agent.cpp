@@ -36,6 +36,7 @@
 #include "feature/capture/rs_ui_capture_solo_task_parallel.h"
 #include "feature/capture/rs_surface_capture_task_parallel.h"
 #include "feature/frame_stability/rs_frame_stability_manager.h"
+#include "feature/hdr/rs_hdr_util.h"
 #include "feature/hwc/rs_uni_hwc_prevalidate_util.h"
 #include "feature/hwc_event/rs_uni_hwc_event_manager.h"
 #include "feature/hyper_graphic_manager/hgm_render_context.h"
@@ -65,7 +66,6 @@
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/main_thread/rs_render_service_listener.h"
 #include "pipeline/main_thread/rs_surface_permission.h"
-#include "pipeline/rs_effect_utils.h"
 #include "pipeline/rs_surface_render_node.h"
 #include "pipeline/rs_uni_render_judgement.h"
 #include "pipeline/hardware_thread/rs_realtime_refresh_rate_manager.h"
@@ -77,6 +77,7 @@
 #include "transaction/rs_unmarshal_thread.h"
 #include "transaction/rs_transaction_data_callback_manager.h"
 #include "rs_profiler.h"
+#include "pipeline/rs_effect_utils.h"
 #include "pipeline/rs_render_node_gc.h"
 #include "app_mgr_client.h"
 #include "feature/delegate_composite/rs_delegate_composite_callback_manager.h"
@@ -157,19 +158,29 @@ bool RSRenderPipelineAgent::RemoveConnection(pid_t remotePid, const sptr<RSIConn
     return pipeline->RemoveConnection(remotePid, token);
 }
 
-ErrCode RSRenderPipelineAgent::CommitTransaction(pid_t callingPid, bool isTokenTypeValid,
-    bool isNonSystemAppCalling, std::unique_ptr<RSTransactionData>& transactionData)
+bool RSRenderPipelineAgent::RemoveConnection(pid_t remotePid, uint64_t tokenMaskId)
 {
     auto pipeline = rsRenderPipeline_.lock();
     if (!pipeline) {
         RS_LOGW("RSRenderPipelineAgent::%{public}s, pipeline is nullptr", __func__);
-        return ERR_INVALID_VALUE;
+        return false;
+    }
+    return pipeline->RemoveConnection(remotePid, tokenMaskId);
+}
+
+void RSRenderPipelineAgent::CommitTransaction(pid_t callingPid, bool isTokenTypeValid, bool isNonSystemAppCalling,
+    std::unique_ptr<RSTransactionData>& transactionData)
+{
+    auto pipeline = rsRenderPipeline_.lock();
+    if (!pipeline) {
+        RS_LOGW("RSRenderPipelineAgent::%{public}s, pipeline is nullptr", __func__);
+        return;
     }
     bool shouldDrop = RSUnmarshalThread::Instance().ReportTransactionDataStatistics(
         callingPid, transactionData.get(), isNonSystemAppCalling);
     if (shouldDrop) {
         RS_LOGW("CommitTransaction data droped");
-        return ERR_INVALID_VALUE;
+        return;
     }
 #if !defined(ROSEN_CROSS_PLATFORM) && defined(RS_ENABLE_DELEGATE_COMPOSITE)
     RsDelegateCompositeCallbackManager::GetInstance().PrepareDelegateCompositeCommand(transactionData);
@@ -185,25 +196,6 @@ ErrCode RSRenderPipelineAgent::CommitTransaction(pid_t callingPid, bool isTokenT
     } else {
         pipeline->GetMainThread()->RecvRSTransactionData(transactionData);
     }
-    return ERR_OK;
-}
-
-
-void RSRenderPipelineAgent::UnRegisterApplicationAgent(sptr<IApplicationAgent> app)
-{
-    auto pipeline = rsRenderPipeline_.lock();
-    if (!pipeline) {
-        RS_LOGE("RSRenderPipelineAgent::UnRegisterApplicationAgent rsRenderPipeline_ or  is null!");
-        return;
-    }
-
-    pipeline->ScheduleMainThreadTask([mainThread = pipeline->GetMainThread(), app]() {
-        if (mainThread == nullptr) {
-            RS_LOGE("RSRenderPipelineAgent::UnRegisterApplicationAgent mainThread or is null!");
-            return;
-        }
-        mainThread->UnRegisterApplicationAgent(app);
-    }).wait();
 }
 
 sptr<IApplicationAgent> RSRenderPipelineAgent::UnRegisterApplicationAgent(uint32_t pid)
@@ -224,34 +216,60 @@ sptr<IApplicationAgent> RSRenderPipelineAgent::UnRegisterApplicationAgent(uint32
     return app;
 }
 
-ErrCode RSRenderPipelineAgent::ExecuteSynchronousTask(const std::shared_ptr<RSSyncTask>& task)
+void RSRenderPipelineAgent::UnRegisterApplicationAgent(sptr<IApplicationAgent> app)
 {
     auto pipeline = rsRenderPipeline_.lock();
-    if (task == nullptr || pipeline == nullptr) {
-        RS_LOGW("ExecuteSynchronousTask, task or rsRenderPipeline is null!");
-        return ERR_INVALID_STATE;
+    if (!pipeline) {
+        RS_LOGW("RSRenderPipelineAgent::%{public}s, pipeline is nullptr", __func__);
+        return;
     }
-    // After a synchronous task times out, it will no longer be executed.
-    auto canExecute = std::make_shared<std::atomic<bool>>(true);
-    std::chrono::nanoseconds span(std::min(task->GetTimeout(), MAX_TIME_OUT_NS));
-    auto future = pipeline->ScheduleMainThreadTask([task, mainThread = pipeline->GetMainThread(), canExecute] {
+    pipeline->ScheduleMainThreadTask([mainThread = pipeline->GetMainThread(), app]() -> void {
         if (mainThread == nullptr) {
+            RS_LOGW("RSRenderPipelineAgent::UnRegisterApplicationAgent::pipeline or  is null!");
             return;
         }
+        mainThread->UnRegisterApplicationAgent(app);
+    }).wait();
+}
+
+ErrCode RSRenderPipelineAgent::ExecuteSynchronousTask(
+    const std::shared_ptr<RSSyncTask>& task, std::shared_ptr<Parcel> replyParcel)
+{
+    auto pipeline = rsRenderPipeline_.lock();
+    auto mainThread = pipeline ? pipeline->GetMainThread() : nullptr;
+    if (task == nullptr || pipeline == nullptr || mainThread == nullptr) {
+        RS_LOGW("ExecuteSynchronousTask, task or rsRenderPipeline or mainThread is null!");
+        return ERR_INVALID_VALUE;
+    }
+    auto canExecute = std::make_shared<std::atomic<bool>>(true);
+    // Capture replyParcel by value (shared_ptr copy) so the main thread never
+    // touches caller-owned state. The shared_ptr keeps the Parcel alive even
+    // after the IPC thread returns on timeout — no UAF, no data race.
+    std::chrono::nanoseconds span(std::min(task->GetTimeout(), MAX_TIME_OUT_NS));
+    auto future = pipeline->ScheduleMainThreadTask([task, mainThread, canExecute, replyParcel]() -> bool {
         if (canExecute->exchange(false)) {
             task->Process(mainThread->GetContext());
+            // Marshalling reads live node properties; run it on the main thread
+            // right after Process to avoid racing with subsequent property writes.
+            if (replyParcel) {
+                return task->Marshalling(*replyParcel);
+            }
         }
+        return true;
     });
     if (future.wait_for(span) != std::future_status::ready) {
         canExecute->exchange(false);
-        RS_LOGW("ExecuteSynchronousTask timed out, skip Marshalling to avoid data race with Process");
+        RS_LOGW("ExecuteSynchronousTask timed out");
         return ERR_TIMED_OUT;
+    }
+    if (!future.get()) {
+        return ERR_INVALID_STATE;
     }
     return ERR_OK;
 }
 
-ErrCode RSRenderPipelineAgent::CreateDisplayNode(const RSDisplayNodeConfig& displayNodeConfig, NodeId nodeId,
-    bool& success, bool isSceneBoard)
+ErrCode RSRenderPipelineAgent::CreateDisplayNode(const RSDisplayNodeConfig& displayNodeConfig,
+    NodeId nodeId, bool& success, bool isSceneBoard)
 {
     auto pipeline = rsRenderPipeline_.lock();
     if (pipeline == nullptr) {
@@ -309,10 +327,11 @@ ErrCode RSRenderPipelineAgent::CreateNode(const RSSurfaceRenderNodeConfig& confi
 void RSRenderPipelineAgent::ForceRefreshOneFrameWithNextVSync()
 {
     auto pipeline = rsRenderPipeline_.lock();
-    if (!pipeline) {
-        RS_LOGW("%{public}s: rsRenderPipeline_ is nullptr, return.", __func__);
+    if (pipeline == nullptr) {
+        RS_LOGE("%{public}s pipeline is nullptr, return", __func__);
         return;
     }
+
     auto task = [renderPipeline = pipeline]() -> void {
         RS_LOGI("ForceRefreshOneFrameWithNextVSync, setDirtyflag, forceRefresh in mainThread");
         renderPipeline->GetMainThread()->SetDirtyFlag();
@@ -437,7 +456,7 @@ ErrCode RSRenderPipelineAgent::SetHidePrivacyContent(NodeId id, bool needHidePri
     return ERR_OK;
 }
 
-ErrCode RSRenderPipelineAgent::SetFocusAppInfo(const FocusAppInfo& info, int32_t& repCode)
+int32_t RSRenderPipelineAgent::SetFocusAppInfo(const FocusAppInfo& info, int32_t& repCode)
 {
     auto pipeline = rsRenderPipeline_.lock();
     if (pipeline == nullptr) {
@@ -623,19 +642,21 @@ void RSRenderPipelineAgent::TakeSurfaceCapture(NodeId id, sptr<RSISurfaceCapture
     pipeline->PostMainThreadTask(captureTask);
 }
 
-std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> RSRenderPipelineAgent::TakeSurfaceCaptureSoloNode(
-    NodeId id, const RSSurfaceCaptureConfig& captureConfig, RSSurfaceCapturePermissions permissions)
+RSSurfaceCaptureSoloResult RSRenderPipelineAgent::TakeSurfaceCaptureSoloNode(
+    NodeId id, const RSSurfaceCaptureConfig& captureConfig, NodeId stopNodeId,
+    RSSurfaceCapturePermissions permissions)
 {
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector;
+    RSSurfaceCaptureSoloResult result;
     auto pipeline = rsRenderPipeline_.lock();
-    if (pipeline == nullptr) {
-        RS_LOGE("%{public}s rsRenderPipeline is nullptr", __func__);
-        return pixelMapIdPairVector;
+    if (!pipeline) {
+        RS_LOGW("RSRenderPipelineAgent::%{public}s, pipeline is nullptr", __func__);
+        result.errorCode = CaptureError::CAPTURE_NULL_FAIL;
+        return result;
     }
     RS_LOGI("TakeSurfaceCaptureSoloNode nodeId:[%{public}" PRIu64 "]", id);
-    std::function<void()> captureTask = [id, captureConfig, &pixelMapIdPairVector,
-                                            isSystemCalling = permissions.isSystemCalling,
-                                            selfCapture = permissions.selfCapture]() {
+    std::function<void()> captureTask = [id, captureConfig, stopNodeId, &result,
+        isSystemCalling = permissions.isSystemCalling,
+        selfCapture = permissions.selfCapture]() {
         RS_TRACE_NAME_FMT("RSRenderPipelineAgent::TakeSurfaceCaptureSoloNode captureTask"
                           " nodeId:[%" PRIu64 "]",
             id);
@@ -645,12 +666,13 @@ std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> RSRenderPipelin
             RS_LOGE("TakeSurfaceCaptureSoloNode uicapturesolo failed, nodeId:[%{public}" PRIu64
                     "], isSystemCalling: %{public}u, selfCapture: %{public}u",
                 id, isSystemCalling, selfCapture);
+            result.errorCode = CaptureError::CAPTURE_NO_PERMISSION;
             return;
         }
-        pixelMapIdPairVector = RSUiCaptureSoloTaskParallel::CaptureSoloNode(id, captureConfig);
+        result = RSUiCaptureSoloTaskParallel::CaptureSoloNode(id, captureConfig, stopNodeId);
     };
     pipeline->PostMainThreadSyncTask(captureTask);
-    return pixelMapIdPairVector;
+    return result;
 }
 
 void RSRenderPipelineAgent::TakeSelfSurfaceCapture(NodeId id, sptr<RSISurfaceCaptureCallback> callback,
@@ -773,14 +795,14 @@ ErrCode RSRenderPipelineAgent::FreezeScreen(NodeId id, bool isFreeze, bool needS
     return ERR_OK;
 }
 
-ErrCode RSRenderPipelineAgent::SetWindowFreezeImmediately(NodeId id, bool isFreeze,
+void RSRenderPipelineAgent::SetWindowFreezeImmediately(NodeId id, bool isFreeze,
     sptr<RSISurfaceCaptureCallback> callback, const RSSurfaceCaptureConfig& captureConfig,
     const RSSurfaceCaptureBlurParam& blurParam, bool isSystemCalling)
 {
     auto pipeline = rsRenderPipeline_.lock();
     if (pipeline == nullptr) {
         RS_LOGE("%{public}s pipeline is nullptr", __func__);
-        return ERR_INVALID_VALUE;
+        return;
     }
     std::function<void()> setWindowFreezeTask = [renderPipeline = pipeline, id, isFreeze, callback,
                                                     captureConfig, blurParam, isSystemCalling]() -> void {
@@ -807,7 +829,6 @@ ErrCode RSRenderPipelineAgent::SetWindowFreezeImmediately(NodeId id, bool isFree
         }
     };
     pipeline->PostMainThreadTask(setWindowFreezeTask);
-    return ERR_OK;
 }
 
 void RSRenderPipelineAgent::TakeUICaptureInRange(
@@ -841,11 +862,11 @@ ErrCode RSRenderPipelineAgent::SetHwcNodeBounds(
     if (pipeline == nullptr) {
         return ERR_INVALID_VALUE;
     }
-    // adapt video scene pointer
+
     if (!RSPointerWindowManager::Instance().GetIsPointerEnableHwc()) {
         // when has virtual screen or pointer is enable hwc, we can't skip
         RSPointerWindowManager::Instance().SetIsPointerCanSkipFrame(false);
-        RSMainThread::Instance()->RequestNextVSync();
+        pipeline->GetMainThread()->RequestNextVSync();
     } else {
         RSPointerWindowManager::Instance().SetIsPointerCanSkipFrame(true);
     }
@@ -911,25 +932,15 @@ ErrCode RSRenderPipelineAgent::SetAncoForceDoDirect(bool direct, bool& res)
     return ERR_OK;
 }
 
-ErrCode RSRenderPipelineAgent::RegisterSurfaceBufferCallback(
+void RSRenderPipelineAgent::RegisterSurfaceBufferCallback(
     pid_t pid, uint64_t uid, sptr<RSISurfaceBufferCallback> callback)
 {
-    auto pipeline = rsRenderPipeline_.lock();
-    if (!pipeline) {
-        return ERR_INVALID_VALUE;
-    }
     RSSurfaceBufferCallbackManager::Instance().RegisterSurfaceBufferCallback(pid, uid, callback);
-    return ERR_OK;
 }
 
-ErrCode RSRenderPipelineAgent::UnregisterSurfaceBufferCallback(pid_t pid, uint64_t uid)
+void RSRenderPipelineAgent::UnregisterSurfaceBufferCallback(pid_t pid, uint64_t uid)
 {
-    auto pipeline = rsRenderPipeline_.lock();
-    if (!pipeline) {
-        return ERR_INVALID_VALUE;
-    }
     RSSurfaceBufferCallbackManager::Instance().UnregisterSurfaceBufferCallback(pid, uid);
-    return ERR_OK;
 }
 
 ErrCode RSRenderPipelineAgent::SetLayerTopForHWC(NodeId nodeId, bool isTop, uint32_t zOrder)
@@ -961,12 +972,12 @@ void RSRenderPipelineAgent::RegisterTransactionDataCallback(uint64_t token,
         token, timeStamp, callback, callingPid);
 }
 
-ErrCode RSRenderPipelineAgent::SetWindowContainer(NodeId nodeId, bool value)
+void RSRenderPipelineAgent::SetWindowContainer(NodeId nodeId, bool value)
 {
     auto pipeline = rsRenderPipeline_.lock();
     if (!pipeline) {
         RS_LOGW("RSRenderPipelineAgent::%{public}s, pipeline is nullptr", __func__);
-        return ERR_INVALID_VALUE;
+        return;
     }
     auto task = [renderPipeline = pipeline, nodeId, value]() -> void {
         auto& nodeMap = renderPipeline->GetMainThread()->GetContext().GetNodeMap();
@@ -983,7 +994,6 @@ ErrCode RSRenderPipelineAgent::SetWindowContainer(NodeId nodeId, bool value)
         }
     };
     pipeline->PostMainThreadTask(task);
-    return ERR_OK;
 }
 
 void RSRenderPipelineAgent::ClearUifirstCache(NodeId id)
@@ -1499,7 +1509,7 @@ ErrCode RSRenderPipelineAgent::AvcodecVideoGet(uint64_t uniqueId)
 ErrCode RSRenderPipelineAgent::AvcodecVideoGetRecent()
 {
     auto pipeline = rsRenderPipeline_.lock();
-    if (!pipeline) {
+    if (pipeline == nullptr) {
         return ERR_INVALID_VALUE;
     }
     auto task = []() -> void {
@@ -1509,8 +1519,8 @@ ErrCode RSRenderPipelineAgent::AvcodecVideoGetRecent()
     return ERR_OK;
 }
 
-ErrCode RSRenderPipelineAgent::CreateNodeAndSurface(const RSSurfaceRenderNodeConfig& config, sptr<Surface>& sfc,
-    bool unobscured, bool isSceneBoard)
+ErrCode RSRenderPipelineAgent::CreateNodeAndSurface(
+    const RSSurfaceRenderNodeConfig& config, sptr<Surface>& sfc, bool unobscured, bool isSceneBoard)
 {
     auto pipeline = rsRenderPipeline_.lock();
     if (!pipeline) {
@@ -1690,23 +1700,39 @@ int32_t RSRenderPipelineAgent::UnRegisterSurfaceOcclusionChangeCallback(NodeId i
     return StatusCode::SUCCESS;
 }
 
-ErrCode RSRenderPipelineAgent::CreatePixelMapFromSurface(
-    sptr<Surface> surface, const Rect& srcRect, std::shared_ptr<Media::PixelMap>& pixelMap, bool transformEnabled)
+ErrCode RSRenderPipelineAgent::CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+    const Rect& srcRect, GraphicTransformType transform, bool transformEnabled,
+    std::shared_ptr<Media::PixelMap>& pixelMap)
 {
-    auto pipeline = rsRenderPipeline_.lock();
-    if (pipeline != nullptr) {
-        OHOS::Media::Rect rect = {
-            .left = srcRect.x,
-            .top = srcRect.y,
-            .width = srcRect.w,
-            .height = srcRect.h,
-        };
-        RSBackgroundThread::Instance().PostSyncTask([surface, rect, &pixelMap, transformEnabled]() {
-            pixelMap = Rosen::CreatePixelMapFromSurface(surface, rect, transformEnabled);
-        });
-        return ERR_OK;
+    if (surfaceBuffer == nullptr) {
+        RS_LOGE("%{public}s surfaceBuffer is nullptr", __func__);
+        return ERR_INVALID_VALUE;
     }
-    return ERR_INVALID_VALUE;
+    // The buffer comes straight from the caller, not from a BufferQueue that would reject protected (DRM) buffers.
+    if ((surfaceBuffer->GetUsage() & BUFFER_USAGE_PROTECTED) != 0) {
+        RS_LOGE("%{public}s protected buffer is not supported", __func__);
+        return ERR_INVALID_VALUE;
+    }
+    int32_t transformValue = static_cast<int32_t>(transform);
+    if (transformValue < static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_NONE) ||
+        transformValue >= static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_BUTT)) {
+        RS_LOGE("%{public}s invalid transform %{public}d", __func__, transformValue);
+        return ERR_INVALID_VALUE;
+    }
+    if (rsRenderPipeline_.lock() == nullptr) {
+        return ERR_INVALID_VALUE;
+    }
+    OHOS::Media::Rect rect = {
+        .left = srcRect.x,
+        .top = srcRect.y,
+        .width = srcRect.w,
+        .height = srcRect.h,
+    };
+    // Only the GPU conversion runs on RSBackgroundThread; the caller already waited for the buffer fence.
+    RSBackgroundThread::Instance().PostSyncTask([surfaceBuffer, rect, transform, transformEnabled, &pixelMap]() {
+        pixelMap = Rosen::CreatePixelMapFromSurfaceBuffer(surfaceBuffer, rect, transformEnabled, transform);
+    });
+    return ERR_OK;
 }
 
 ErrCode RSRenderPipelineAgent::GetMemoryGraphic(int pid, MemoryGraphic& memoryGraphic)
@@ -1856,7 +1882,33 @@ ErrCode RSRenderPipelineAgent::GetMemoryGraphics(std::vector<MemoryGraphic>& mem
     auto context = pipeline->GetUniRenderThread()->GetRenderEngine()->GetRenderContext()->GetDrGPUContext();
     if (enable) {
         pipeline->PostUniRenderThreadSyncTask(
-            [&context, &memoryGraphics, &pids] { MemoryManager::CountMemory(pids, context, memoryGraphics); });
+            [&context, &memoryGraphics, &pids] {
+                MemoryManager::CountMemory(pids, context, memoryGraphics);
+            });
+        return ERR_OK;
+    } else {
+        return ERR_INVALID_VALUE;
+    }
+}
+
+ErrCode RSRenderPipelineAgent::GetRenderServiceGLMemory(uint64_t& glMemory)
+{
+    auto pipeline = rsRenderPipeline_.lock();
+    if (pipeline == nullptr) {
+        return ERR_INVALID_VALUE;
+    }
+
+    bool enable = RSUniRenderJudgement::IsUniRender();
+    if (pipeline->GetUniRenderThread() == nullptr ||
+        pipeline->GetUniRenderThread()->GetRenderEngine() == nullptr ||
+        pipeline->GetUniRenderThread()->GetRenderEngine()->GetRenderContext() == nullptr) {
+        return ERR_INVALID_VALUE;
+    }
+
+    auto context = pipeline->GetUniRenderThread()->GetRenderEngine()->GetRenderContext()->GetDrGPUContext();
+    if (enable) {
+        pipeline->PostUniRenderThreadSyncTask(
+            [&context, &glMemory] { glMemory = MemoryManager::GetRenderServiceGLMemory(context); });
         return ERR_OK;
     } else {
         return ERR_INVALID_VALUE;
@@ -2010,6 +2062,7 @@ ErrCode RSRenderPipelineAgent::SetWatermark(
         success = false;
         return ERR_INVALID_VALUE;
     }
+
     auto task = [renderPipeline = pipeline, callingPid, name, watermark, rowCount, colCount]() -> void {
         renderPipeline->GetMainThread()->SetWatermark(callingPid, name, watermark, rowCount, colCount);
     };
@@ -2220,7 +2273,21 @@ ErrCode RSRenderPipelineAgent::SetApsConfigParams(
             layerSplitManager->SetEnabled(enabled);
         }
         return ERR_OK;
-    } else if (event == ApsEventType::FILTER_CACHE_FRAME) {
+    }
+    if (event == ApsEventType::SELF_DRAWING_LTPO ) {
+        RSMainThread::Instance()->PostTask([params]() { RSMainThread::Instance()->SetAdapterLtpoConfig(params); });
+    }
+    if (event == ApsEventType::VCLD) {
+        // FF_SURF: video content is opaque
+        if (auto it = params.find("FF_SURF"); it != params.end()) {
+            std::string surfaceOpaqueType = it->first;
+            RSMainThread::Instance()->PostTask([surfaceOpaqueType]() {
+                RsCommonHook::Instance().SetSurfaceOpaqueType(surfaceOpaqueType);
+            });
+        }
+        return ERR_OK;
+    }
+    if (event == ApsEventType::FILTER_CACHE_FRAME) {
         std::string appName = "";
         int rate = 0;
         auto itName = params.find("BUNDLE_NAME");
@@ -2241,19 +2308,6 @@ ErrCode RSRenderPipelineAgent::SetApsConfigParams(
             RSEffectUtils::UpdateSurfaceFilterRate(appName, rate, mainThread->GetContext().GetNodeMap());
         };
         pipeline->PostMainThreadTask(updateSurfaceFilterRateTask);
-    }
-    if (event == ApsEventType::SELF_DRAWING_LTPO ) {
-        RSMainThread::Instance()->PostTask([params]() { RSMainThread::Instance()->SetAdapterLtpoConfig(params); });
-    }
-    if (event == ApsEventType::VCLD) {
-        // FF_SURF: video content is opaque
-        if (auto it = params.find("FF_SURF"); it != params.end()) {
-            std::string surfaceOpaqueType = it->first;
-            RSMainThread::Instance()->PostTask([surfaceOpaqueType]() {
-                RsCommonHook::Instance().SetSurfaceOpaqueType(surfaceOpaqueType);
-            });
-        }
-        return ERR_OK;
     }
     return ERR_OK;
 }
@@ -2455,7 +2509,7 @@ void RSRenderPipelineAgent::UpdateScreenNodesResolution(
     };
     nodeMap.TraverseScreenNodes(updateNode);
 }
- 
+
 void RSRenderPipelineAgent::AdjustBootAnimationBounds(RSRenderNodeMap& nodeMap, uint32_t width, uint32_t height)
 {
     auto adjustNode = [width, height, this](const std::shared_ptr<RSSurfaceRenderNode>& node) {
@@ -2483,15 +2537,16 @@ void RSRenderPipelineAgent::SetBootAnimationBounds(
     }
 }
 
-void RSRenderPipelineAgent::Clean(pid_t pid, bool forRefresh)
+ErrCode RSRenderPipelineAgent::Clean(pid_t pid, bool forRefresh)
 {
     auto pipeline = rsRenderPipeline_.lock();
     if (!pipeline) {
-        return;
+        return ERR_INVALID_VALUE;
     }
     RS_LOGD("Clean() start, remotePid: %{public}s, forRefresh: %{public}d", std::to_string(pid).c_str(), forRefresh);
     RS_TRACE_NAME("RSRenderPipelineAgent::Clean begin, remotePid: " + std::to_string(pid));
     RsCommandVerifyHelper::GetInstance().RemoveCntWithPid(pid);
+
     // binder/death-recipient threads must not block forever; CleanResources is idempotent per pid
     auto cleanFuture = pipeline->ScheduleMainThreadTask([mainThread = pipeline->GetMainThread(), pid,
         forRefresh]() {
@@ -2518,6 +2573,7 @@ void RSRenderPipelineAgent::Clean(pid_t pid, bool forRefresh)
     RsDelegateCompositeCallbackManager::GetInstance().RemoveAllListenerbyPid(pid);
 #endif
     RS_TRACE_NAME("RSRenderPipelineAgent::Clean end, remotePid: " + std::to_string(pid));
+    return ERR_OK;
 }
 
 ErrCode RSRenderPipelineAgent::SetColorFollow(const std::string& nodeIdStr, bool isColorFollow)
@@ -2661,6 +2717,21 @@ LayerComposeInfo RSRenderPipelineAgent::GetLayerComposeInfo()
     return layerComposeInfo;
 }
 
+ErrCode RSRenderPipelineAgent::TriggerImmediateCleanup(pid_t targetPid)
+{
+    auto pipeline = rsRenderPipeline_.lock();
+    if (pipeline == nullptr) {
+        RS_LOGW("%{public}s, pipeline is nullptr", __func__);
+        return ERR_INVALID_VALUE;
+    }
+    auto clientToRenderConnection = pipeline->FindClientToRenderConnection(targetPid).first;
+    if (clientToRenderConnection == nullptr) {
+        RS_LOGW("%{public}s, clientToRenderConnection is nullptr", __func__);
+        return ERR_INVALID_VALUE;
+    }
+    return clientToRenderConnection->TriggerImmediateCleanup();
+}
+
 HwcDisabledReasonInfos RSRenderPipelineAgent::GetHwcDisabledReasonInfo()
 {
     const auto& hwcDisabledReasonInfos = HwcDisabledReasonCollection::GetInstance().GetHwcDisabledReasonInfo();
@@ -2712,6 +2783,10 @@ void RSRenderPipelineAgent::OnScreenBacklightChanged(const RsScreenBrightnessDat
         });
         return;
     }
+    pipeline->PostMainThreadTask([renderPipeline = pipeline, screenId = brightnessData.screenId]() {
+        // notify brightnessInfo change directly for pure backlight change
+        RSHdrUtil::CheckNotifyCallback(renderPipeline->GetMainThread()->GetContext(), screenId);
+    });
     if (RSUniRenderJudgement::IsUniRender()) {
         pipeline->GetComposerClientManager()->SetScreenBacklight(brightnessData);
     } else {
@@ -2740,9 +2815,9 @@ void RSRenderPipelineAgent::OnGlobalBlacklistChanged(const std::unordered_set<No
     pipeline->PostMainThreadTask(task);
 }
 
-uint32_t RSRenderPipelineAgent::SetSurfaceWatermark(pid_t pid, const std::string &name,
-    const std::shared_ptr<Media::PixelMap> &watermark,
-    const std::vector<NodeId> &nodeIdList, SurfaceWatermarkType watermarkType, bool isSystemCalling,
+uint32_t RSRenderPipelineAgent::SetSurfaceWatermark(pid_t pid, const std::string& name,
+    const std::shared_ptr<Media::PixelMap>& watermark, const std::vector<NodeId>& nodeIdList,
+    SurfaceWatermarkType watermarkType, bool isSystemCalling,
     uint32_t rowCount, uint32_t colCount)
 {
     auto pipeline = rsRenderPipeline_.lock();
@@ -2750,8 +2825,8 @@ uint32_t RSRenderPipelineAgent::SetSurfaceWatermark(pid_t pid, const std::string
         return WATER_MARK_IPC_ERROR;
     }
     uint32_t res = SurfaceWatermarkStatusCode::WATER_MARK_RS_CONNECTION_ERROR;
-    auto task = [renderPipeline = pipeline, &name, &nodeIdList, &watermark, &watermarkType, pid, isSystemCalling,
-                    rowCount, colCount, &res]() -> void {
+    auto task = [renderPipeline = pipeline, &name, &nodeIdList, &watermark, &watermarkType, pid,
+                    isSystemCalling, rowCount, colCount, &res]() -> void {
         res = renderPipeline->GetMainThread()->SetSurfaceWatermark(
             pid, name, watermark, nodeIdList, watermarkType, isSystemCalling, rowCount, colCount);
     };
@@ -3016,7 +3091,7 @@ void RSRenderPipelineAgent::ReleaseCanvasDrawingNodeSurface(NodeId nodeId, pid_t
     };
     rsRenderPipeline->PostMainThreadSyncTask(task);
 }
- 
+
 std::shared_ptr<RSSurfaceHandler> RSRenderPipelineAgent::CreateCanvasSurfaceHandler(NodeId nodeId)
 {
     if (!RSCanvasDrawingRenderNode::IsHybridEnabled()) {

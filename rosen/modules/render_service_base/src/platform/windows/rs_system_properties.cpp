@@ -564,6 +564,11 @@ bool RSSystemProperties::GetPixelmapDfxEnabled()
     return false;
 }
 
+bool RSSystemProperties::GetColorPickerDumpEnabled()
+{
+    return false;
+}
+
 SubTreePrepareCheckType RSSystemProperties::GetSubTreePrepareCheckType()
 {
     return SubTreePrepareCheckType::ENABLED;
@@ -744,7 +749,6 @@ bool RSSystemProperties::GetHybridRenderDfxEnabled()
     return false;
 }
 
-// The switch are for scheme debugging. After the scheme is stabilizated, the switch will be removed.
 bool RSSystemProperties::GetHybridRenderCanvasEnabled()
 {
     return false;

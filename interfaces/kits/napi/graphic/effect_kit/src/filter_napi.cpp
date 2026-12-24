@@ -61,6 +61,8 @@ struct FilterAsyncContext {
     // param
     FilterNapi* filterNapi = nullptr;
     bool forceCPU = true;
+    uint32_t tagId = 0;
+    std::string tagName;
     std::shared_ptr<Media::PixelMap> dstPixelMap_;
 };
 
@@ -189,12 +191,13 @@ napi_value FilterNapi::Init(napi_env env, napi_value exports)
         DECLARE_NAPI_FUNCTION("grayscale", Grayscale),
         DECLARE_NAPI_FUNCTION("invert", Invert),
         DECLARE_NAPI_FUNCTION("setColorMatrix", SetColorMatrix),
-        DECLARE_NAPI_FUNCTION("setGpuResourceTag", SetGpuResourceTag),
-        DECLARE_NAPI_FUNCTION("getGpuMemoryStatistics", GetGpuMemoryStatistics),
         DECLARE_NAPI_FUNCTION("outline", Outline),
         DECLARE_NAPI_FUNCTION("halftone", Halftone),
+        DECLARE_NAPI_FUNCTION("setGpuResourceTag", SetGpuResourceTag),
+        DECLARE_NAPI_FUNCTION("getGpuMemoryStatistics", GetGpuMemoryStatistics),
         DECLARE_NAPI_FUNCTION("emboss", Emboss),
         DECLARE_NAPI_FUNCTION("iridescence", Iridescence),
+        DECLARE_NAPI_FUNCTION("releaseGpuContext", ReleaseGpuContext),
         DECLARE_NAPI_FUNCTION("getPixelMap", GetPixelMap),
         DECLARE_NAPI_FUNCTION("getPixelMapAsync", GetPixelMapAsync),
         DECLARE_NAPI_FUNCTION("getEffectPixelMap", GetPixelMapAsync),
@@ -324,13 +327,31 @@ napi_value FilterNapi::CreateEffectFromPtr(napi_env env, std::shared_ptr<Media::
 
 DrawingError FilterNapi::Render(bool forceCPU)
 {
-    EffectImageRender imageRender;
-    std::string tagName = customTagName_;
-    if (tagName.empty()) {
-        tagName = GetDefaultTagName();
+    uint32_t tagId = 0;
+    std::string tagName;
+    {
+        std::lock_guard<std::mutex> lock(tagStatsMutex_);
+        tagId = customTagId_;
+        tagName = customTagName_;
     }
-    return imageRender.Render(srcPixelMap_, effectFilters_, forceCPU, dstPixelMap_,
-        customTagId_, tagName, &gpuMemoryStatistics_);
+    return Render(forceCPU, tagId, tagName);
+}
+
+DrawingError FilterNapi::Render(bool forceCPU, uint32_t tagId, const std::string& tagName)
+{
+    EffectImageRender imageRender;
+    std::string effectiveTagName = tagName;
+    if (effectiveTagName.empty()) {
+        effectiveTagName = GetDefaultTagName();
+    }
+    std::string gpuMemoryStatistics;
+    auto error = imageRender.Render(srcPixelMap_, effectFilters_, forceCPU, dstPixelMap_,
+        tagId, effectiveTagName, &gpuMemoryStatistics);
+    {
+        std::lock_guard<std::mutex> lock(tagStatsMutex_);
+        gpuMemoryStatistics_ = std::move(gpuMemoryStatistics);
+    }
+    return error;
 }
 
 void FilterNapi::AddEffectFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType)
@@ -422,8 +443,8 @@ void FilterNapi::GetPixelMapAsyncExecute(napi_env env, void* data)
     }
 
     if (!managerFlag) {
-        std::lock_guard<std::mutex> lock2(ctx->filterNapi->renderMutex_);
-        if (ctx->filterNapi->Render(ctx->forceCPU) != DrawingError::ERR_OK) {
+        std::lock_guard<std::mutex> lock2(ctx->filterNapi->getPixelMapAsyncExecuteMutex_);
+        if (ctx->filterNapi->Render(ctx->forceCPU, ctx->tagId, ctx->tagName) != DrawingError::ERR_OK) {
             ctx->status = ERROR;
             return;
         }
@@ -469,9 +490,17 @@ napi_value FilterNapi::GetPixelMapAsyncCommon(napi_env env, napi_callback_info i
         napi_create_promise(env, &(ctx->deferred), &result);
     }
 
-    {
-        std::unique_lock<std::shared_mutex> lock(filterNapiManagerMutex);
-        filterNapiManager[ctx->filterNapi].store(false);
+    if (ctx->filterNapi != nullptr) {
+        {
+            std::unique_lock<std::shared_mutex> lock(filterNapiManagerMutex);
+            filterNapiManager[ctx->filterNapi].store(false);
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(ctx->filterNapi->tagStatsMutex_);
+            ctx->tagId = ctx->filterNapi->customTagId_;
+            ctx->tagName = ctx->filterNapi->customTagName_;
+        }
     }
 
     const char* workName = isHighPriority ? "GetPixelMapAsyncHighPrio" : "GetPixelMapAsync";
@@ -553,7 +582,7 @@ napi_value FilterNapi::Blur(napi_env env, napi_callback_info info)
     auto blur = EffectImageFilter::Blur(radius, tileMode);
     EFFECT_NAPI_CHECK_RET_D(blur != nullptr, nullptr,
         EFFECT_LOG_E("FilterNapi Blur create filter fail"));
-    thisFilter->AddEffectFilter(blur, "blur");
+    thisFilter->AddEffectFilter(blur, FILTER_TYPE_BLUR);
     return _this;
 }
 
@@ -689,7 +718,7 @@ napi_value FilterNapi::Emboss(napi_env env, napi_callback_info info)
     auto emboss = EffectImageFilter::StickerEmboss(params);
     EFFECT_NAPI_CHECK_RET_D(emboss != nullptr, _this,
         EFFECT_LOG_E("FilterNapi Emboss create filter fail"));
-    thisFilter->AddEffectFilter(emboss, "emboss");
+    thisFilter->AddEffectFilter(emboss, FILTER_TYPE_EMBOSS);
     return _this;
 }
 
@@ -767,7 +796,7 @@ napi_value FilterNapi::Iridescence(napi_env env, napi_callback_info info)
     auto iridescence = EffectImageFilter::StickerLaserShader(params);
     EFFECT_NAPI_CHECK_RET_D(iridescence != nullptr, _this,
         EFFECT_LOG_E("FilterNapi Iridescence create filter fail"));
-    thisFilter->AddEffectFilter(iridescence, "iridescence");
+    thisFilter->AddEffectFilter(iridescence, FILTER_TYPE_IRIDESCENCE);
     return _this;
 }
 
@@ -941,7 +970,7 @@ napi_value FilterNapi::EllipticalGradientBlur(napi_env env, napi_callback_info i
         degrees);
     EFFECT_NAPI_CHECK_RET_D(ellipticalGradientBlur != nullptr, nullptr,
         EFFECT_LOG_E("FilterNapi EllipticalGradientBlur create filter fail"));
-    thisFilter->AddEffectFilter(ellipticalGradientBlur, "ellipticalGradientBlur");
+    thisFilter->AddEffectFilter(ellipticalGradientBlur, FILTER_TYPE_ELLIPTICAL_GRADIENT_BLUR);
 
 #ifndef CROSS_PLATFORM
     HISTOGRAM_BOOLEAN("Arkgraphics2d.EffectKit.ellipticalGradientBlur", 1);
@@ -977,7 +1006,7 @@ napi_value FilterNapi::Brightness(napi_env env, napi_callback_info info)
     auto brightness = EffectImageFilter::Brightness(fBright);
     EFFECT_NAPI_CHECK_RET_D(brightness != nullptr, nullptr,
         EFFECT_LOG_E("FilterNapi Brightness create filter fail"));
-    thisFilter->AddEffectFilter(brightness, "brightness");
+    thisFilter->AddEffectFilter(brightness, FILTER_TYPE_BRIGHTNESS);
 
 #ifndef CROSS_PLATFORM
     HISTOGRAM_BOOLEAN("Arkgraphics2d.EffectKit.brightness", 1);
@@ -998,7 +1027,7 @@ napi_value FilterNapi::Grayscale(napi_env env, napi_callback_info info)
     auto grayscale = EffectImageFilter::Grayscale();
     EFFECT_NAPI_CHECK_RET_D(grayscale != nullptr, nullptr,
         EFFECT_LOG_E("FilterNapi Grayscale create filter fail"));
-    thisFilter->AddEffectFilter(grayscale, "grayscale");
+    thisFilter->AddEffectFilter(grayscale, FILTER_TYPE_GRAYSCALE);
 
 #ifndef CROSS_PLATFORM
     HISTOGRAM_BOOLEAN("Arkgraphics2d.EffectKit.grayscale", 1);
@@ -1019,7 +1048,7 @@ napi_value FilterNapi::Invert(napi_env env, napi_callback_info info)
     auto invert = EffectImageFilter::Invert();
     EFFECT_NAPI_CHECK_RET_D(invert != nullptr, nullptr,
         EFFECT_LOG_E("FilterNapi Invert create filter fail"));
-    thisFilter->AddEffectFilter(invert, "invert");
+    thisFilter->AddEffectFilter(invert, FILTER_TYPE_INVERT);
 
 #ifndef CROSS_PLATFORM
     HISTOGRAM_BOOLEAN("Arkgraphics2d.EffectKit.invert", 1);
@@ -1085,7 +1114,7 @@ napi_value FilterNapi::SetColorMatrix(napi_env env, napi_callback_info info)
     auto applyColorMatrix = EffectImageFilter::ApplyColorMatrix(colorMatrix);
     EFFECT_NAPI_CHECK_RET_D(applyColorMatrix != nullptr, nullptr,
         EFFECT_LOG_E("FilterNapi SetColorMatrix create filter fail"));
-    thisFilter->AddEffectFilter(applyColorMatrix, "setColorMatrix");
+    thisFilter->AddEffectFilter(applyColorMatrix, FILTER_TYPE_SET_COLOR_MATRIX);
 
 #ifndef CROSS_PLATFORM
     HISTOGRAM_BOOLEAN("Arkgraphics2d.EffectKit.setColorMatrix", 1);
@@ -1110,7 +1139,12 @@ napi_value FilterNapi::SetGpuResourceTag(napi_env env, napi_callback_info info)
     size_t nameLen = 0;
     EFFECT_NAPI_CHECK_RET_D(napi_get_value_string_utf8(env, argv[NUM_1], nullptr, 0, &nameLen) == napi_ok,
         nullptr, EFFECT_LOG_E("FilterNapi SetGpuResourceTag parsing tagName fail"));
-    std::vector<char> nameBuf(nameLen + 1);
+    constexpr size_t MAX_CUSTOM_TAG_NAME_LEN = 64;
+    // The fetch buffer is capped at the parse limit: napi_get_value_string_utf8 truncates
+    // oversized strings at UTF-8 sequence boundaries and null-terminates, so the overlong
+    // tail is not copied at all.
+    const size_t parseLen = std::min(nameLen, MAX_CUSTOM_TAG_NAME_LEN);
+    std::vector<char> nameBuf(parseLen + 1);
     EFFECT_NAPI_CHECK_RET_D(
         napi_get_value_string_utf8(env, argv[NUM_1], nameBuf.data(), nameBuf.size(), &nameLen) == napi_ok,
         nullptr, EFFECT_LOG_E("FilterNapi SetGpuResourceTag get tagName fail"));
@@ -1120,9 +1154,11 @@ napi_value FilterNapi::SetGpuResourceTag(napi_env env, napi_callback_info info)
     status = napi_unwrap_s(env, _this, &FilterNapi::NAPI_TYPE_TAG, reinterpret_cast<void**>(&thisFilter));
     EFFECT_NAPI_CHECK_RET_D(status == napi_ok && thisFilter != nullptr, nullptr,
         EFFECT_LOG_E("FilterNapi SetGpuResourceTag napi_unwrap fail"));
-    constexpr size_t MAX_CUSTOM_TAG_NAME_LEN = 64;
-    thisFilter->customTagId_ = tagId;
-    thisFilter->customTagName_ = tagName.substr(0, MAX_CUSTOM_TAG_NAME_LEN);
+    {
+        std::lock_guard<std::mutex> lock(thisFilter->tagStatsMutex_);
+        thisFilter->customTagId_ = tagId;
+        thisFilter->customTagName_ = tagName.substr(0, MAX_CUSTOM_TAG_NAME_LEN);
+    }
 
     API_STATS_HISTOGRAM("Arkgraphics2d.EffectKit.setGpuResourceTag", 1);
     return _this;
@@ -1139,51 +1175,17 @@ napi_value FilterNapi::GetGpuMemoryStatistics(napi_env env, napi_callback_info i
     status = napi_unwrap_s(env, _this, &FilterNapi::NAPI_TYPE_TAG, reinterpret_cast<void**>(&thisFilter));
     EFFECT_NAPI_CHECK_RET_D(status == napi_ok && thisFilter != nullptr, nullptr,
         EFFECT_LOG_E("FilterNapi GetGpuMemoryStatistics napi_unwrap fail"));
+    std::string statistics;
+    {
+        std::lock_guard<std::mutex> lock(thisFilter->tagStatsMutex_);
+        statistics = thisFilter->gpuMemoryStatistics_;
+    }
     napi_value result = nullptr;
-    status = napi_create_string_utf8(env, thisFilter->gpuMemoryStatistics_.c_str(),
-        thisFilter->gpuMemoryStatistics_.size(), &result);
+    status = napi_create_string_utf8(env, statistics.c_str(), statistics.size(), &result);
     EFFECT_NAPI_CHECK_RET_D(status == napi_ok, nullptr,
         EFFECT_LOG_E("FilterNapi GetGpuMemoryStatistics create string fail"));
     API_STATS_HISTOGRAM("Arkgraphics2d.EffectKit.getGpuMemoryStatistics", 1);
     return result;
-}
-
-static bool GetFloatProperty(napi_env env, napi_value obj, const char* name, float& value)
-{
-    napi_value prop = nullptr;
-    if (napi_get_named_property(env, obj, name, &prop) != napi_ok) {
-        return false;
-    }
-    napi_valuetype type = napi_undefined;
-    if (napi_typeof(env, prop, &type) != napi_ok || type != napi_number) {
-        return false;
-    }
-    double val = 0.0;
-    if (napi_get_value_double(env, prop, &val) != napi_ok ||
-        !std::isfinite(val) || std::abs(val) > static_cast<double>(std::numeric_limits<float>::max())) {
-        return false;
-    }
-    value = static_cast<float>(val);
-    return true;
-}
-
-static bool GetNumberElement(napi_env env, napi_value arr, uint32_t index, double& value)
-{
-    napi_value elem = nullptr;
-    if (napi_get_element(env, arr, index, &elem) != napi_ok) {
-        return false;
-    }
-    napi_valuetype type = napi_undefined;
-    if (napi_typeof(env, elem, &type) != napi_ok || type != napi_number) {
-        return false;
-    }
-    double val = 0.0;
-    if (napi_get_value_double(env, elem, &val) != napi_ok ||
-        !std::isfinite(val) || std::abs(val) > static_cast<double>(std::numeric_limits<float>::max())) {
-        return false;
-    }
-    value = val;
-    return true;
 }
 
 static bool GetObjectProperty(napi_env env, napi_value obj, const char* name, napi_value& value)
@@ -1202,25 +1204,10 @@ static bool GetObjectProperty(napi_env env, napi_value obj, const char* name, na
 
 static void ParsePoint(napi_env env, napi_value val, Drawing::PointF& point)
 {
-    constexpr uint32_t pointArrayLength = 2;
-    constexpr uint32_t pointIdxX = 0;
-    constexpr uint32_t pointIdxY = 1;
-    bool isArray = false;
-    napi_is_array(env, val, &isArray);
-    if (!isArray) {
-        EFFECT_LOG_E("ParsePoint input is not array");
-        return;
-    }
-    uint32_t length = 0;
-    napi_get_array_length(env, val, &length);
-    if (length != pointArrayLength) {
-        EFFECT_LOG_E("ParsePoint array length must be 2, actual=%{public}u", length);
-        return;
-    }
     double x = 0.0;
     double y = 0.0;
-    if (!GetNumberElement(env, val, pointIdxX, x) || !GetNumberElement(env, val, pointIdxY, y)) {
-        EFFECT_LOG_E("ParsePoint array element parse fail");
+    if (!GetDoubleProperty(env, val, "x", x) || !GetDoubleProperty(env, val, "y", y)) {
+        EFFECT_LOG_E("ParsePoint object property parse fail");
         return;
     }
     point.Set(static_cast<float>(x), static_cast<float>(y));
@@ -1228,30 +1215,13 @@ static void ParsePoint(napi_env env, napi_value val, Drawing::PointF& point)
 
 static void ParseColor(napi_env env, napi_value val, Drawing::Color& color)
 {
-    constexpr uint32_t colorArrayLength = 4;
-    constexpr uint32_t colorIdxR = 0;
-    constexpr uint32_t colorIdxG = 1;
-    constexpr uint32_t colorIdxB = 2;
-    constexpr uint32_t colorIdxA = 3;
-    bool isArray = false;
-    napi_is_array(env, val, &isArray);
-    if (!isArray) {
-        EFFECT_LOG_E("ParseColor input is not array");
-        return;
-    }
-    uint32_t length = 0;
-    napi_get_array_length(env, val, &length);
-    if (length != colorArrayLength) {
-        EFFECT_LOG_E("ParseColor array length must be 4, actual=%{public}u", length);
-        return;
-    }
     double r = 0.0;
     double g = 0.0;
     double b = 0.0;
     double a = 0.0;
-    if (!GetNumberElement(env, val, colorIdxR, r) || !GetNumberElement(env, val, colorIdxG, g) ||
-        !GetNumberElement(env, val, colorIdxB, b) || !GetNumberElement(env, val, colorIdxA, a)) {
-        EFFECT_LOG_E("ParseColor array element parse fail");
+    if (!GetDoubleProperty(env, val, "red", r) || !GetDoubleProperty(env, val, "green", g) ||
+        !GetDoubleProperty(env, val, "blue", b) || !GetDoubleProperty(env, val, "alpha", a)) {
+        EFFECT_LOG_E("ParseColor object property parse fail");
         return;
     }
     auto clampChannel = [](double v) -> uint32_t {
@@ -1268,9 +1238,9 @@ static uint32_t ParseShadowOptions(napi_env env, napi_value val, ShadowOptions& 
         return ERR_INVALID_PARAM;
     }
 
-    float radius = 0.0f;
-    if (GetFloatProperty(env, val, "radius", radius)) {
-        shadowOptions.radius = std::max(0.0f, radius);
+    double radius = 0.0;
+    if (GetDoubleProperty(env, val, "radius", radius)) {
+        shadowOptions.radius = std::max(0.0f, static_cast<float>(radius));
     }
 
     napi_value lightDir = nullptr;
@@ -1278,9 +1248,9 @@ static uint32_t ParseShadowOptions(napi_env env, napi_value val, ShadowOptions& 
         ParsePoint(env, lightDir, shadowOptions.lightDirection);
     }
 
-    float shadowDistance = 0.0f;
-    if (GetFloatProperty(env, val, "shadowDistance", shadowDistance)) {
-        shadowOptions.shadowDistance = std::max(0.0f, shadowDistance);
+    double shadowDistance = 0.0;
+    if (GetDoubleProperty(env, val, "shadowDistance", shadowDistance)) {
+        shadowOptions.shadowDistance = std::max(0.0f, static_cast<float>(shadowDistance));
     }
 
     napi_value colorVal = nullptr;
@@ -1299,41 +1269,41 @@ static uint32_t ParseHalftoneParam(napi_env env, napi_value val, HalftoneParam& 
         return ERR_INVALID_PARAM;
     }
 
-    float gridSize = 0.0f;
-    if (!GetFloatProperty(env, val, "gridSize", gridSize)) {
+    double gridSize = 0.0;
+    if (!GetDoubleProperty(env, val, "gridSize", gridSize)) {
         EFFECT_LOG_E("FilterNapi ParseHalftoneParam gridSize is required");
         return ERR_INVALID_PARAM;
     }
-    halftoneParam.gridSize = std::max(3.0f, gridSize);
+    halftoneParam.gridSize = std::max(3.0f, static_cast<float>(gridSize));
 
-    float maxRadiusRatio = 1.0f;
-    if (GetFloatProperty(env, val, "maxRadiusRatio", maxRadiusRatio)) {
-        halftoneParam.maxRadiusRatio = std::clamp(maxRadiusRatio, 0.0f, 1.0f);
+    double maxRadiusRatio = 1.0;
+    if (GetDoubleProperty(env, val, "maxRadiusRatio", maxRadiusRatio)) {
+        halftoneParam.maxRadiusRatio = std::clamp(static_cast<float>(maxRadiusRatio), 0.0f, 1.0f);
     }
 
-    float lumCoeff = 0.0f;
-    if (GetFloatProperty(env, val, "lumCoeff", lumCoeff)) {
-        halftoneParam.lumCoeff = std::max(0.0f, lumCoeff);
+    double lumCoeff = 0.0;
+    if (GetDoubleProperty(env, val, "lumCoeff", lumCoeff)) {
+        halftoneParam.lumCoeff = std::max(0.0f, static_cast<float>(lumCoeff));
     }
 
-    float colorWidthRatio = 0.5f;
-    if (GetFloatProperty(env, val, "colorWidthRatio", colorWidthRatio)) {
-        halftoneParam.colorWidthRatio = std::clamp(colorWidthRatio, 0.0f, 1.0f);
+    double colorWidthRatio = 0.5;
+    if (GetDoubleProperty(env, val, "colorWidthRatio", colorWidthRatio)) {
+        halftoneParam.colorWidthRatio = std::clamp(static_cast<float>(colorWidthRatio), 0.0f, 1.0f);
     }
 
-    float saturation = 1.0f;
-    if (GetFloatProperty(env, val, "saturation", saturation)) {
-        halftoneParam.saturation = std::clamp(saturation, 0.0f, 1.0f);
+    double saturation = 1.0;
+    if (GetDoubleProperty(env, val, "saturation", saturation)) {
+        halftoneParam.saturation = std::clamp(static_cast<float>(saturation), 0.0f, 1.0f);
     }
 
-    float smoothness = 0.0f;
-    if (GetFloatProperty(env, val, "smoothness", smoothness)) {
-        halftoneParam.smoothness = std::max(0.0f, smoothness);
+    double smoothness = 0.0;
+    if (GetDoubleProperty(env, val, "smoothness", smoothness)) {
+        halftoneParam.smoothness = std::max(0.0f, static_cast<float>(smoothness));
     }
 
-    float angle = 0.0f;
-    if (GetFloatProperty(env, val, "angle", angle)) {
-        halftoneParam.angle = angle;
+    double angle = 0.0;
+    if (GetDoubleProperty(env, val, "angle", angle)) {
+        halftoneParam.angle = static_cast<float>(angle);
     }
 
     return SUCCESS;
@@ -1351,9 +1321,13 @@ napi_value FilterNapi::Outline(napi_env env, napi_callback_info info)
 
     double dWidth = 0.0;
     if (realArgc < requireArgc || EffectKitNapiUtils::GetInstance().GetType(env, argv[NUM_0]) != napi_number ||
-        napi_get_value_double(env, argv[NUM_0], &dWidth) != napi_ok || !std::isfinite(dWidth) || dWidth < 0.0) {
+        napi_get_value_double(env, argv[NUM_0], &dWidth) != napi_ok || !std::isfinite(dWidth)) {
         EFFECT_LOG_E("FilterNapi Outline outlineWidth is invalid, skip this filter");
         return _this;
+    }
+    if (dWidth < 0.0) {
+        EFFECT_LOG_I("FilterNapi Outline outlineWidth is negative, clamp to 0");
+        dWidth = 0.0;
     }
     float outlineWidth = static_cast<float>(dWidth);
 
@@ -1372,7 +1346,7 @@ napi_value FilterNapi::Outline(napi_env env, napi_callback_info info)
         status == napi_ok && thisFilter != nullptr, _this, EFFECT_LOG_E("FilterNapi Outline napi_unwrap fail"));
     auto outline = EffectImageFilter::Outline(outlineWidth, shadowOptions);
     EFFECT_NAPI_CHECK_RET_D(outline != nullptr, _this, EFFECT_LOG_E("FilterNapi Outline create filter fail"));
-    thisFilter->AddEffectFilter(outline, "outline");
+    thisFilter->AddEffectFilter(outline, FILTER_TYPE_OUTLINE);
 
     API_STATS_HISTOGRAM("Arkgraphics2d.EffectKit.outline", 1);
     return _this;
@@ -1417,10 +1391,31 @@ napi_value FilterNapi::Halftone(napi_env env, napi_callback_info info)
         status == napi_ok && thisFilter != nullptr, _this, EFFECT_LOG_E("FilterNapi Halftone napi_unwrap fail"));
     auto halftone = EffectImageFilter::Halftone(halftoneParam, outlineWidth, shadowOptions);
     EFFECT_NAPI_CHECK_RET_D(halftone != nullptr, _this, EFFECT_LOG_E("FilterNapi Halftone create filter fail"));
-    thisFilter->AddEffectFilter(halftone, "halftone");
+    thisFilter->AddEffectFilter(halftone, FILTER_TYPE_HALFTONE);
 
     API_STATS_HISTOGRAM("Arkgraphics2d.EffectKit.halftone", 1);
     return _this;
+}
+
+napi_value FilterNapi::ReleaseGpuContext(napi_env env, napi_callback_info info)
+{
+    napi_value _this = nullptr;
+    napi_status status;
+    EFFECT_JS_NO_ARGS(env, info, status, _this);
+    EFFECT_NAPI_CHECK_RET_D(status == napi_ok, nullptr,
+        EFFECT_LOG_E("FilterNapi ReleaseGpuContext parsing input fail"));
+    FilterNapi* thisFilter = nullptr;
+    status = napi_unwrap_s(env, _this, &FilterNapi::NAPI_TYPE_TAG, reinterpret_cast<void**>(&thisFilter));
+    if (status == napi_ok && thisFilter != nullptr) {
+        EffectImageChain::ReleaseGpuContext(nullptr);
+    } else {
+        EFFECT_LOG_E("FilterNapi ReleaseGpuContext napi_unwrap fail");
+    }
+
+    API_STATS_HISTOGRAM("Arkgraphics2d.EffectKit.releaseGpuContext", 1);
+    napi_value result = nullptr;
+    napi_get_undefined(env, &result);
+    return result;
 }
 }  // namespace Rosen
 }  // namespace OHOS

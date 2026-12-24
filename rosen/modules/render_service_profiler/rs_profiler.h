@@ -24,6 +24,15 @@
 
 struct TRACE3D_CORE_API_TABLE;
 
+struct Trace3DGPUMeasureState {
+    bool enabled{ false };
+    struct WrappedFilterCache {
+        bool enabled{ false };
+        bool filterInvalid{ false };
+    };
+    WrappedFilterCache wrappedFilterCache;
+};
+
 #ifdef RS_PROFILER_ENABLED
 
 #include <map>
@@ -811,7 +820,7 @@ private:
 
     static void CreateMockConnection(pid_t pid);
     static void PurgeMockConnections();
-    static sptr<IRemoteObject> GetMockConnection(pid_t pid);
+    static sptr<IRemoteObject> GetMockConnection(pid_t pid, const std::u16string& type);
 
     static std::shared_ptr<RSRenderNode> GetRenderNode(uint64_t id);
     static void ProcessSendingRdc();
@@ -939,7 +948,8 @@ private:
     static RSContext* context_;
 
     static sptr<RSIServiceToRenderConnection> serviceToRenderConnection_;
-    using ConnectionList = std::unordered_map<pid_t, sptr<RSIClientToRenderConnection>>;
+    using ConnectionList =
+        std::unordered_map<pid_t, std::pair<sptr<RSIClientToRenderConnection>, sptr<RSIClientToServiceConnection>>>;
     static ConnectionList connections_;
     static std::mutex connectionMutex_;
 

@@ -44,7 +44,7 @@ enum class RSModifierType : uint16_t {
     DYNAMIC_LIGHT_UP = 14,
     SHADOW = 15,
     MASK = 16,
-    PIXEL_STRETCH = 17,
+    COVERAGE_FILTER = 17,
     USE_EFFECT = 18,
     BLENDER = 19,
 
@@ -129,7 +129,7 @@ public:
             case RSModifierType::DYNAMIC_LIGHT_UP: return "DynamicLightUp";
             case RSModifierType::SHADOW: return "Shadow";
             case RSModifierType::MASK: return "Mask";
-            case RSModifierType::PIXEL_STRETCH: return "PixelStretch";
+            case RSModifierType::COVERAGE_FILTER: return "CoverageFilter";
             case RSModifierType::USE_EFFECT: return "UseEffect";
             case RSModifierType::BLENDER: return "Blender";
             case RSModifierType::COVERAGE_NG_SHADER: return "CoverageNGShader";
@@ -229,9 +229,7 @@ public:
             case RSPropertyType::SHADOW_COLOR_STRATEGY: return "ShadowColorStrategy";
             case RSPropertyType::MASK: return "Mask";
             case RSPropertyType::SPHERIZE: return "Spherize";
-            case RSPropertyType::PIXEL_STRETCH_SIZE: return "PixelStretchSize";
-            case RSPropertyType::PIXEL_STRETCH_PERCENT: return "PixelStretchPercent";
-            case RSPropertyType::PIXEL_STRETCH_TILE_MODE: return "PixelStretchTileMode";
+            case RSPropertyType::LIGHT_UP_EFFECT_DEGREE: return "LightUpEffectDegree";
             case RSPropertyType::USE_EFFECT: return "UseEffect";
             case RSPropertyType::USE_EFFECT_TYPE: return "UseEffectType";
             case RSPropertyType::COLOR_BLEND_MODE: return "ColorBlendMode";
@@ -243,6 +241,7 @@ public:
             case RSPropertyType::SATURATE: return "Saturate";
             case RSPropertyType::SEPIA: return "Sepia";
             case RSPropertyType::INVERT: return "Invert";
+            case RSPropertyType::AIINVERT: return "Aiinvert";
             case RSPropertyType::SYSTEMBAREFFECT: return "Systembareffect";
             case RSPropertyType::WATER_RIPPLE_PROGRESS: return "WaterRippleProgress";
             case RSPropertyType::WATER_RIPPLE_PARAMS: return "WaterRippleParams";
@@ -277,6 +276,7 @@ public:
             case RSPropertyType::FLY_OUT_DEGREE: return "FlyOutDegree";
             case RSPropertyType::FLY_OUT_PARAMS: return "FlyOutParams";
             case RSPropertyType::DISTORTION_K: return "DistortionK";
+            case RSPropertyType::DYNAMIC_DIM_DEGREE: return "DynamicDimDegree";
             case RSPropertyType::BACKGROUND_BLUR_RADIUS: return "BackgroundBlurRadius";
             case RSPropertyType::BACKGROUND_BLUR_SATURATION: return "BackgroundBlurSaturation";
             case RSPropertyType::BACKGROUND_BLUR_BRIGHTNESS: return "BackgroundBlurBrightness";
@@ -318,7 +318,6 @@ public:
             case RSPropertyType::BEHIND_WINDOW_FILTER_MASK_COLOR: return "BehindWindowFilterMaskColor";
             case RSPropertyType::FOREGROUND_SHADER: return "ForegroundShader";
             case RSPropertyType::COMPOSITING_NG_FILTER: return "CompositingNGFilter";
-            case RSPropertyType::COLOR_NG_FILTER: return "ColorNGFilter";
             case RSPropertyType::USE_UNION: return "UseUnion";
             case RSPropertyType::UNION_SPACING: return "UnionSpacing";
             case RSPropertyType::SDF_UNION_MODE: return "SDFUnionMode";
@@ -327,6 +326,7 @@ public:
             case RSPropertyType::GRAVITY_HOT_ZONE: return "UnionGravityHotZone";
             case RSPropertyType::SDF_SHAPE: return "SDFShape";
             case RSPropertyType::MATERIAL_NG_FILTER: return "MaterialNGFilter";
+            case RSPropertyType::COVERAGE_NG_FILTER: return "CoverageNGFilter";
             case RSPropertyType::COLOR_PICKER_PLACEHOLDER : return "ColorPickerPlaceholder";
             case RSPropertyType::COLOR_PICKER_STRATEGY : return "ColorPickerStrategy";
             case RSPropertyType::COLOR_PICKER_INTERVAL : return "ColorPickerInterval";

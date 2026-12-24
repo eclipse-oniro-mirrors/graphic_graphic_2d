@@ -697,4 +697,19 @@ HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest,
         RSIClientToServiceConnectionInterfaceCode::GET_MEMORY_GRAPHICS_BY_RENDER_PID);
     ASSERT_EQ(verifier->IsFeatureVerificationPassed(code), true);
 }
+
+/**
+ * @tc.name: IsFeatureVerificationPassedGetRenderServiceGLMemory
+ * @tc.desc: Verify GET_RENDER_SERVICE_GL_MEMORY passes exclusive verification
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest,
+    IsFeatureVerificationPassedGetRenderServiceGLMemory, testing::ext::TestSize.Level1)
+{
+    auto verifier = std::make_unique<RSIClientToServiceConnectionInterfaceCodeAccessVerifier>();
+    CodeUnderlyingType code = static_cast<CodeUnderlyingType>(
+        RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
+    ASSERT_EQ(verifier->IsFeatureVerificationPassed(code), true);
+}
 } // namespace OHOS::Rosen

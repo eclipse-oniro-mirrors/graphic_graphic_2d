@@ -76,6 +76,8 @@ private:
     void ReleaseIoBuffers();
 
     bool IsHpaeBlurNode(RSRenderNode& node, uint32_t phyWidth, uint32_t phyHeight);
+    void UpdateHpaeBlurNodeStatus(RSRenderNode& node, const std::shared_ptr<RSScreenRenderNode>& screenNode,
+        uint32_t bufWidth, uint32_t bufHeight);
 
     void AllocBuffer(const BufferRequestConfig& bufferConfig, bool isHebc);
     void SetUpSurfaceIn(const BufferRequestConfig& bufferConfig, bool isHebc);

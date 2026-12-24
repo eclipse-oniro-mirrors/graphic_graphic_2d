@@ -73,6 +73,7 @@ if (enable_compiler_rust) {
 
 ohos_source_set("render_service_base_src") {
   branch_protector_ret = "pac_ret"
+  branch_protector_frt = "bti"
   sanitize = {
     cfi = false
     cfi_cross_dso = false
@@ -152,7 +153,7 @@ ohos_source_set("render_service_base_src") {
     "src/modifier_ng/appearance/rs_material_shader_render_modifier.cpp",
     "src/modifier_ng/appearance/rs_outline_render_modifier.cpp",
     "src/modifier_ng/appearance/rs_particle_effect_render_modifier.cpp",
-    "src/modifier_ng/appearance/rs_pixel_stretch_render_modifier.cpp",
+    "src/modifier_ng/appearance/rs_coverage_filter_render_modifier.cpp",
     "src/modifier_ng/appearance/rs_overlay_ng_shader_render_modifier.cpp",
     "src/modifier_ng/appearance/rs_shadow_render_modifier.cpp",
     "src/modifier_ng/appearance/rs_spatial_effect_render_modifier.cpp",
@@ -282,6 +283,7 @@ ohos_source_set("render_service_base_src") {
     "src/memory/rs_memory_graphic.cpp",
     "src/memory/rs_memory_snapshot.cpp",
     "src/memory/rs_memory_track.cpp",
+    "src/memory/rs_node_memory_snapshot_collector.cpp",
     "src/memory/rs_pixelmap_fd_track.cpp",
     "src/memory/rs_tag_tracker.cpp",
 
@@ -334,6 +336,7 @@ ohos_source_set("render_service_base_src") {
     "src/effect/rs_render_mask_base.cpp",
     "src/effect/rs_render_shape_base.cpp",
     "src/effect/rs_render_shader_base.cpp",
+    "src/effect/rs_render_shader_traits.cpp",
     "src/effect/rs_render_blender_base.cpp",
 
     #hpae
@@ -437,8 +440,10 @@ ohos_source_set("render_service_base_src") {
     "src/feature/color_picker/rs_hetero_color_picker.cpp",
     "src/feature/dynamic_layer_skip/rs_dynamic_layer_skip_controller.cpp",
     "src/feature/filter_cache_manager/rs_filter_cache_manager.cpp",
-    "src/feature/filter_cache_manager/rs_cache_update_manager.cpp",
     "src/feature/filter_cache_manager/rs_filter_cache_memory_controller.cpp",
+    "src/feature/filter_cache_manager/rs_filter_cache_policy.cpp",
+    "src/feature/filter_cache_manager/rs_filter_cache_planner.cpp",
+    "src/feature/filter_cache_manager/rs_filter_skip_frame_controller.cpp",
     "src/feature/hdr/rs_colorspace_util.cpp",
     "src/feature/hyper_graphic_manager/rs_render_frame_rate_linker.cpp",
     "src/feature/hyper_graphic_manager/rs_render_frame_rate_linker_map.cpp",
@@ -725,7 +730,7 @@ ohos_source_set("render_service_base_src") {
     "opengles:libGLES",
   ]
 
-  if (graphic_2d_feature_rs_enable_uni_render) {
+  if (rosen_is_ohos) {
     external_deps += [ "ability_runtime:ability_manager" ]
   }
 
@@ -971,6 +976,7 @@ config("render_service_base_link_config") {
 
 ohos_shared_library("librender_service_base") {
   branch_protector_ret = "pac_ret"
+  branch_protector_frt = "bti"
   if (!is_mingw && !is_win && !is_linux) {
     sanitize = {
       cfi = false

@@ -18,7 +18,6 @@
 #include "common/rs_optional_trace.h"
 #include "common/rs_singleton.h"
 #include "platform/common/rs_system_properties.h"
-#include "feature/round_corner_display/rs_rcd_bitmap_utils.h"
 #include "rs_trace.h"
 
 namespace OHOS {
@@ -283,10 +282,11 @@ void RoundCornerDisplay::PrintRCDInfo()
     RS_LOGD("[%{public}s] begin \n", __func__);
     if (lcdModel_ != nullptr) {
         RS_LOGI("[%{public}s] Selected model: %{public}s, supported: top->%{public}d, bottom->%{public}d,"
-            "hardware->%{public}d rogListSize %{public}d\n", __func__, lcdModel_->name.c_str(),
+            "hardware->%{public}d rogListSize %{public}d mode %{public}d\n", __func__, lcdModel_->name.c_str(),
             static_cast<int>(supportTopSurface_), static_cast<int>(supportBottomSurface_),
             static_cast<int>(supportHardware_),
-            static_cast<int>(lcdModel_->rogs.size()));
+            static_cast<int>(lcdModel_->rogs.size()),
+            static_cast<int>(lcdModel_->imageLoadConfig.mode));
     }
     if (rog_ != nullptr) {
         RS_LOGI("[%{public}s] rog info : \n", __func__);
@@ -305,11 +305,11 @@ void RoundCornerDisplay::PrintRCDInfo()
         hardInfo_.resourceChanged,
         hardInfo_.resourcePreparing);
     if (hardInfo_.topLayer != nullptr) {
-        RS_LOGW("[%{public}s] current hardware Info toplayer w h : %{public}u , %{public}u\n", __func__,
+        RS_LOGW("[%{public}s] current hardware Info toplayer w h : %{public}d , %{public}d\n", __func__,
             hardInfo_.topLayer->cldWidth, hardInfo_.topLayer->cldHeight);
     }
     if (hardInfo_.bottomLayer != nullptr) {
-        RS_LOGW("[%{public}s] current hardware Info bottomlayer w h : %{public}u , %{public}u\n", __func__,
+        RS_LOGW("[%{public}s] current hardware Info bottomlayer w h : %{public}d , %{public}d\n", __func__,
             hardInfo_.bottomLayer->cldWidth, hardInfo_.bottomLayer->cldHeight);
     }
     RS_LOGD("[%{public}s] end \n", __func__);

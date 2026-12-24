@@ -21,6 +21,7 @@
 #include "file_ex.h"
 #include "gtest/gtest.h"
 #include "txt/platform.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -41,6 +42,9 @@ protected:
  */
 HWTEST_F(NdkRegisterFontTest, RegisterFontByPath, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_FontCollection* fontCollection = OH_Drawing_CreateFontCollection();
     uint32_t errorCode = OH_Drawing_RegisterFont(fontCollection, fontFamily_, notExistFontPath_);
     EXPECT_EQ(errorCode, 1);
@@ -58,6 +62,9 @@ HWTEST_F(NdkRegisterFontTest, RegisterFontByPath, TestSize.Level0)
  */
 HWTEST_F(NdkRegisterFontTest, RegisterFontBuffer, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_FontCollection* fontCollection = OH_Drawing_CreateFontCollection();
     std::ifstream fileStream(existFontPath_);
     ASSERT_TRUE(fileStream.is_open());
@@ -108,6 +115,9 @@ HWTEST_F(NdkRegisterFontTest, RegisterFontNullptrParameters, TestSize.Level0)
  */
 HWTEST_F(NdkRegisterFontTest, RegisterFontThemeFontRejected, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     const uint32_t fileCorruption = 9;
 
     OH_Drawing_FontCollection* fontCollection = OH_Drawing_CreateFontCollection();
@@ -124,6 +134,9 @@ HWTEST_F(NdkRegisterFontTest, RegisterFontThemeFontRejected, TestSize.Level0)
  */
 HWTEST_F(NdkRegisterFontTest, RegisterSameTtfWithDifferentFamilyNames, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_FontCollection* fontCollection = OH_Drawing_CreateFontCollection();
     uint32_t result = OH_Drawing_RegisterFont(fontCollection, "test1", existFontPath_);
     EXPECT_EQ(result, 0);
@@ -140,6 +153,9 @@ HWTEST_F(NdkRegisterFontTest, RegisterSameTtfWithDifferentFamilyNames, TestSize.
  */
 HWTEST_F(NdkRegisterFontTest, UnregisterFontAfterRegistration, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     OH_Drawing_FontCollection* fontCollection = OH_Drawing_CreateFontCollection();
     uint32_t result = OH_Drawing_RegisterFont(fontCollection, "test1", existFontPath_);
     EXPECT_EQ(result, 0);
@@ -177,6 +193,9 @@ HWTEST_F(NdkRegisterFontTest, UnregisterFontInvalidParameters, TestSize.Level0)
  */
 HWTEST_F(NdkRegisterFontTest, IsFontSupportedByPath, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     EXPECT_FALSE(OH_Drawing_IsFontSupportedFromPath(nullptr));
     EXPECT_FALSE(OH_Drawing_IsFontSupportedFromPath(notExistFontPath_));
     EXPECT_TRUE(OH_Drawing_IsFontSupportedFromPath(existFontPath_));
@@ -189,6 +208,9 @@ HWTEST_F(NdkRegisterFontTest, IsFontSupportedByPath, TestSize.Level0)
  */
 HWTEST_F(NdkRegisterFontTest, IsFontSupportedByBuffer, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     EXPECT_FALSE(OH_Drawing_IsFontSupportedFromBuffer(nullptr, 0));
     EXPECT_FALSE(OH_Drawing_IsFontSupportedFromBuffer(nullptr, 1));
     std::vector<char> buffer;
@@ -208,6 +230,9 @@ HWTEST_F(NdkRegisterFontTest, IsFontSupportedByBuffer, TestSize.Level0)
  */
 HWTEST_F(NdkRegisterFontTest, IsFontSupportedByBufferTtcFile, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     std::vector<char> buffer;
     LoadBufferFromFile(cjkFontPath_, buffer);
     EXPECT_TRUE(OH_Drawing_IsFontSupportedFromBuffer(reinterpret_cast<uint8_t*>(buffer.data()), buffer.size()));

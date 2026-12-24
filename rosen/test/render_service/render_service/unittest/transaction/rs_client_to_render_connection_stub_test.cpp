@@ -77,9 +77,43 @@ constexpr const int WAIT_HANDLER_TIME = 1; // 1s
 constexpr const int WAIT_HANDLER_TIME_COUNT = 5;
 constexpr const int SURFACE_NODE_ID = 1003;
 constexpr const int TEST_NULLPTR_CONN_PID = 10;
+constexpr const pid_t TEST_PUBLISHED_PID = 1201;
+constexpr const pid_t TEST_DELETE_PID = 1202;
+constexpr const uint64_t TEST_TOKEN_MASK_ID = 3001;
 };
 
 namespace OHOS::Rosen {
+/**
+ * @brief Connection token whose death registration result can be controlled by the test.
+ */
+class RSClientToRenderConnectionTestToken : public IRemoteStub<RSIConnectionToken> {
+public:
+    explicit RSClientToRenderConnectionTestToken(bool objectDead = false) : objectDead_(objectDead) {}
+    ~RSClientToRenderConnectionTestToken() noexcept override = default;
+
+    bool AddDeathRecipient(const sptr<IRemoteObject::DeathRecipient>& recipient) override
+    {
+        (void)recipient;
+        ++addDeathRecipientCount_;
+        return true;
+    }
+
+    bool RemoveDeathRecipient(const sptr<IRemoteObject::DeathRecipient>& recipient) override
+    {
+        (void)recipient;
+        return true;
+    }
+
+    bool IsObjectDead() const override
+    {
+        return objectDead_;
+    }
+
+    int addDeathRecipientCount_ = 0;
+
+private:
+    bool objectDead_ = false;
+};
 class RSClientToRenderConnectionStubTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -2635,13 +2669,12 @@ HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransactionTest002, TestSize.
 HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransactionTest003, TestSize.Level1)
 {
     // null transactionData short-circuits the ownership-check condition; RSUnmarshalThread
-    // does not drop null data, so the agent path returns ERR_OK.
+    // does not drop null data, so the void agent call returns normally.
     sptr<RSClientToRenderConnection> connection =
         new RSClientToRenderConnection(0, renderPipelineAgent_, token_->AsObject());
     ASSERT_NE(connection, nullptr);
     std::unique_ptr<RSTransactionData> emptyTransData = nullptr;
-    ErrCode ret = connection->CommitTransaction(emptyTransData);
-    EXPECT_EQ(ret, ERR_OK);
+    connection->CommitTransaction(emptyTransData);
 }
 
 #ifdef RS_ENABLE_UNI_RENDER
@@ -2800,6 +2833,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkTest002, TestS
     pid_t pid = getpid();
     data.WriteInt32(pid);
     std::string name = "testWatermark";
+    std::vector<NodeId> nodeList;
     data.WriteString(name);
 
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
@@ -2807,7 +2841,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkTest002, TestS
 
     // non-system calling, callingPid == pid (condition false, proceed)
     // MockTokenTypeWithSkip(false, 1): first GetTokenTypeFlag (security check) returns TOKEN_NATIVE,
-    // subsequent calls (IsSystemCalling in ClearSurfaceWatermarkForNodes) return TOKEN_INVALID
+    // subsequent calls (IsSystemCalling in ClearSurfaceWatermark) return TOKEN_INVALID
     MockAccessTokenKit::MockTokenTypeWithSkip(false, 1);
     {
         MessageParcel data2;
@@ -2816,7 +2850,6 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkTest002, TestS
         pid_t pid = getpid();
         data2.WriteInt32(pid);
         data2.WriteString(name);
-        data2.WriteUInt64Vector(nodeList);
         int ret = connectionStub_->OnRemoteRequest(code, data2, reply2, option);
         EXPECT_EQ(ret, ERR_NONE);
     }
@@ -2829,7 +2862,6 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkTest002, TestS
         pid_t pid = getpid() + 1;
         data3.WriteInt32(pid);
         data3.WriteString(name);
-        data3.WriteUInt64Vector(nodeList);
         int ret = connectionStub_->OnRemoteRequest(code, data3, reply3, option);
         EXPECT_EQ(ret, ERR_NONE);
     }
@@ -3767,6 +3799,22 @@ HWTEST_F(RSClientToRenderConnectionStubTest, GetMemoryGraphics_NullPipeline, Tes
 }
 
 /**
+ * @tc.name: GetRenderServiceGLMemory_NullPipeline
+ * @tc.desc: Test GetRenderServiceGLMemory with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, GetRenderServiceGLMemory_NullPipeline, TestSize.Level1)
+{
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    uint64_t glMemory = 0;
+    ErrCode ret = renderPipelineAgent_->GetRenderServiceGLMemory(glMemory);
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
  * @tc.name: GetPidGpuMemoryInMB_NullPipeline
  * @tc.desc: Test GetPidGpuMemoryInMB with null rsRenderPipeline_
  * @tc.type: FUNC
@@ -4539,11 +4587,10 @@ HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest001, 
 
     // Test CommitTransaction
     std::unique_ptr<RSTransactionData> transactionData = nullptr;
-    ErrCode ret = agent->CommitTransaction(0, false, false, transactionData);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    agent->CommitTransaction(0, false, false, transactionData);
 
     // Test ExecuteSynchronousTask
-    ret = agent->ExecuteSynchronousTask(nullptr);
+    ErrCode ret = agent->ExecuteSynchronousTask(nullptr, nullptr);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 
     // Test SetGlobalDarkColorMode
@@ -4591,8 +4638,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest002, 
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 
     // Test SetWindowContainer
-    ret = agent->SetWindowContainer(123, true);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    agent->SetWindowContainer(123, true);
 
     // Test SetHwcNodeBounds
     ret = agent->SetHwcNodeBounds(123, 0.0f, 0.0f, 0.0f, 0.0f);
@@ -4622,12 +4668,10 @@ HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest003, 
 
     // Test RegisterSurfaceBufferCallback
     sptr<RSISurfaceBufferCallback> surfaceCallback = new RSSurfaceBufferCallbackStubMock();
-    ret = agent->RegisterSurfaceBufferCallback(100, 12345, surfaceCallback);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    agent->RegisterSurfaceBufferCallback(100, 12345, surfaceCallback);
 
     // Test UnregisterSurfaceBufferCallback
-    ret = agent->UnregisterSurfaceBufferCallback(100, 12345);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    agent->UnregisterSurfaceBufferCallback(100, 12345);
 
     // Test RegisterTransactionDataCallback
     sptr<RSITransactionDataCallback> transactionCallback = nullptr;
@@ -4736,11 +4780,12 @@ HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest006, 
     ret = agent->GetBitmap(nodeId, bitmap, success);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 
-    // Test CreatePixelMapFromSurface
-    sptr<Surface> surface = nullptr;
+    // Test CreatePixelMapFromSurfaceBuffer
+    sptr<SurfaceBuffer> surfaceBuffer = SurfaceBuffer::Create();
     Rect srcRect;
     std::shared_ptr<Media::PixelMap> pixelMap;
-    ret = agent->CreatePixelMapFromSurface(surface, srcRect, pixelMap, false);
+    ret = agent->CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, GraphicTransformType::GRAPHIC_ROTATE_NONE,
+        false, pixelMap);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 }
 
@@ -4760,8 +4805,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest007, 
     sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
     RSSurfaceCaptureConfig captureConfig;
     RSSurfaceCaptureBlurParam blurParam;
-    ErrCode ret = agent->SetWindowFreezeImmediately(nodeId, true, callback, captureConfig, blurParam, true);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    agent->SetWindowFreezeImmediately(nodeId, true, callback, captureConfig, blurParam, true);
 }
 
 /**
@@ -5992,5 +6036,218 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ReleaseGpuMemory_NullPipeline, Test
         renderPipelineAgent_->ReleaseGpuMemory(5001, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
     renderPipelineAgent_->rsRenderPipeline_ = pipeline;
 }
+/**
+ * @tc.name: CreatePixelMapFromSurfaceBuffer_InvalidInput
+ * @tc.desc: Test CreatePixelMapFromSurfaceBuffer rejects null, protected buffer and out of range transform
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CreatePixelMapFromSurfaceBuffer_InvalidInput, TestSize.Level1)
+{
+    Rect srcRect = { 0, 0, 100, 100 };
+    std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
+    EXPECT_EQ(renderPipelineAgent_->CreatePixelMapFromSurfaceBuffer(nullptr, srcRect,
+        GraphicTransformType::GRAPHIC_ROTATE_NONE, false, pixelMap), ERR_INVALID_VALUE);
+
+    // A buffer without handle reports all usage bits, so it is rejected as protected.
+    sptr<SurfaceBuffer> unallocated = SurfaceBuffer::Create();
+    ASSERT_NE(unallocated, nullptr);
+    EXPECT_EQ(renderPipelineAgent_->CreatePixelMapFromSurfaceBuffer(unallocated, srcRect,
+        GraphicTransformType::GRAPHIC_ROTATE_NONE, false, pixelMap), ERR_INVALID_VALUE);
+
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig config = {
+        .width = 100,
+        .height = 100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_MEM_DMA,
+    };
+    ASSERT_EQ(buffer->Alloc(config), GSERROR_OK);
+    EXPECT_EQ(renderPipelineAgent_->CreatePixelMapFromSurfaceBuffer(buffer, srcRect,
+        GraphicTransformType::GRAPHIC_ROTATE_BUTT, true, pixelMap), ERR_INVALID_VALUE);
+
+    sptr<SurfaceBuffer> protectedBuffer = SurfaceBuffer::Create();
+    ASSERT_NE(protectedBuffer, nullptr);
+    config.usage |= BUFFER_USAGE_PROTECTED;
+    if (protectedBuffer->Alloc(config) == GSERROR_OK) {
+        EXPECT_EQ(renderPipelineAgent_->CreatePixelMapFromSurfaceBuffer(protectedBuffer, srcRect,
+            GraphicTransformType::GRAPHIC_ROTATE_NONE, false, pixelMap), ERR_INVALID_VALUE);
+    }
+    EXPECT_EQ(pixelMap, nullptr);
+}
+
+/**
+ * @tc.name: CreatePixelMapFromSurfaceBuffer_ValidInput
+ * @tc.desc: Test CreatePixelMapFromSurfaceBuffer posts the conversion when the input is valid
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CreatePixelMapFromSurfaceBuffer_ValidInput, TestSize.Level1)
+{
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig config = {
+        .width = 100,
+        .height = 100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_MEM_DMA,
+    };
+    ASSERT_EQ(buffer->Alloc(config), GSERROR_OK);
+    Rect srcRect = { 0, 0, 100, 100 };
+    std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
+    EXPECT_EQ(renderPipelineAgent_->CreatePixelMapFromSurfaceBuffer(buffer, srcRect,
+        GraphicTransformType::GRAPHIC_ROTATE_90, true, pixelMap), ERR_OK);
+}
+
+/**
+ * @tc.name: RegisterConnectionDeathRecipientTest001
+ * @tc.desc: Test death recipient registration requires a token and a token that accepts recipients
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterConnectionDeathRecipientTest001, TestSize.Level1)
+{
+    sptr<RSClientToRenderConnection> noTokenConnection = new RSClientToRenderConnection(0, nullptr, nullptr);
+    ASSERT_NE(noTokenConnection, nullptr);
+    EXPECT_FALSE(noTokenConnection->RegisterConnectionDeathRecipient());
+    EXPECT_FALSE(noTokenConnection->MarkAsPublished());
+
+    sptr<RSClientToRenderConnection> stubTokenConnection =
+        new RSClientToRenderConnection(0, nullptr, token_->AsObject());
+    ASSERT_NE(stubTokenConnection, nullptr);
+    // Local IPC stubs always reject death recipients.
+    EXPECT_FALSE(stubTokenConnection->RegisterConnectionDeathRecipient());
+
+    sptr<RSClientToRenderConnectionTestToken> testToken = new RSClientToRenderConnectionTestToken();
+    sptr<RSClientToRenderConnection> acceptedConnection =
+        new RSClientToRenderConnection(0, nullptr, testToken->AsObject());
+    ASSERT_NE(acceptedConnection, nullptr);
+    EXPECT_TRUE(acceptedConnection->RegisterConnectionDeathRecipient());
+    EXPECT_EQ(testToken->addDeathRecipientCount_, 1);
+}
+
+/**
+ * @tc.name: MarkAsUnpublishedCleanAllTest001
+ * @tc.desc: Test an unpublished connection only discards itself and reports cleanDone
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, MarkAsUnpublishedCleanAllTest001, TestSize.Level1)
+{
+    sptr<RSClientToRenderConnection> connection =
+        new RSClientToRenderConnection(TEST_PUBLISHED_PID, nullptr, token_->AsObject());
+    ASSERT_NE(connection, nullptr);
+    EXPECT_TRUE(connection->isPublished_);
+    connection->MarkAsUnpublished();
+    EXPECT_FALSE(connection->isPublished_);
+
+    connection->CleanAll();
+    EXPECT_TRUE(connection->cleanDone_);
+    // A second cleanup returns at the cleanDone check instead of repeating the discard.
+    connection->CleanAll();
+    EXPECT_TRUE(connection->cleanDone_);
+}
+
+/**
+ * @tc.name: ActivateTest001
+ * @tc.desc: Test Activate prepares state without publishing and refuses discarded connections
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, ActivateTest001, TestSize.Level1)
+{
+    // A missing pipeline agent leaves cleanDone clear, so activation is still allowed.
+    sptr<RSClientToRenderConnection> nullAgentConnection =
+        new RSClientToRenderConnection(TEST_PUBLISHED_PID, nullptr, token_->AsObject());
+    ASSERT_NE(nullAgentConnection, nullptr);
+    nullAgentConnection->CleanAll();
+    EXPECT_FALSE(nullAgentConnection->cleanDone_);
+    EXPECT_TRUE(nullAgentConnection->Activate());
+    EXPECT_TRUE(nullAgentConnection->isPublished_);
+
+    // A connection already cleaned with a live agent must refuse a later publication.
+    sptr<RSClientToRenderConnection> cleanedConnection =
+        new RSClientToRenderConnection(TEST_PUBLISHED_PID, renderPipelineAgent_, token_->AsObject());
+    ASSERT_NE(cleanedConnection, nullptr);
+    cleanedConnection->CleanAll();
+    EXPECT_TRUE(cleanedConnection->cleanDone_);
+    EXPECT_FALSE(cleanedConnection->Activate());
+    EXPECT_FALSE(cleanedConnection->MarkAsPublished());
+    EXPECT_FALSE(cleanedConnection->IsReusable());
+
+    sptr<RSClientToRenderConnection> activatedConnection =
+        new RSClientToRenderConnection(TEST_PUBLISHED_PID, renderPipelineAgent_, token_->AsObject());
+    ASSERT_NE(activatedConnection, nullptr);
+    activatedConnection->MarkAsUnpublished();
+    EXPECT_TRUE(activatedConnection->Activate());
+    EXPECT_FALSE(activatedConnection->isPublished_);
+    EXPECT_FALSE(activatedConnection->IsReusable());
+    EXPECT_TRUE(activatedConnection->MarkAsPublished());
+    EXPECT_TRUE(activatedConnection->isPublished_);
+    EXPECT_TRUE(activatedConnection->IsReusable());
+
+    sptr<RSClientToRenderConnectionTestToken> deadToken = new RSClientToRenderConnectionTestToken(true);
+    sptr<RSClientToRenderConnection> deadConnection =
+        new RSClientToRenderConnection(TEST_PUBLISHED_PID, nullptr, deadToken->AsObject());
+    deadConnection->MarkAsUnpublished();
+    EXPECT_FALSE(deadConnection->MarkAsPublished());
+    EXPECT_FALSE(deadConnection->IsReusable());
+}
+
+/**
+ * @tc.name: CleanUnpublishedDuplicateKeepsPublishedConnectionTest001
+ * @tc.desc: Test discarding an unpublished duplicate leaves the published pid entry untouched
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CleanUnpublishedDuplicateKeepsPublishedConnectionTest001,
+    TestSize.Level1)
+{
+    sptr<RSClientToRenderConnection> published =
+        new RSClientToRenderConnection(TEST_PUBLISHED_PID, renderPipelineAgent_, token_->AsObject());
+    ASSERT_NE(published, nullptr);
+    auto added = renderPipelineAgent_->AddConnection(
+        TEST_PUBLISHED_PID, TEST_TOKEN_MASK_ID, token_->AsObject(), published);
+    ASSERT_EQ(added.first.GetRefPtr(), published.GetRefPtr());
+
+    sptr<RSClientToRenderConnection> duplicate =
+        new RSClientToRenderConnection(TEST_PUBLISHED_PID, renderPipelineAgent_, token_->AsObject());
+    ASSERT_NE(duplicate, nullptr);
+    duplicate->MarkAsUnpublished();
+    duplicate->CleanAll(true);
+    EXPECT_TRUE(duplicate->cleanDone_);
+
+    auto found = renderPipelineAgent_->FindClientToRenderConnection(TEST_PUBLISHED_PID);
+    EXPECT_EQ(found.first.GetRefPtr(), published.GetRefPtr());
+    EXPECT_TRUE(renderPipelineAgent_->RemoveConnection(TEST_PUBLISHED_PID, token_));
+}
+
+/**
+ * @tc.name: CleanAllToDeleteTest001
+ * @tc.desc: Test a published connection removes its own pid entry when cleaned for deletion
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CleanAllToDeleteTest001, TestSize.Level1)
+{
+    // A pid of its own keeps this case independent from the other published-connection cases.
+    sptr<RSClientToRenderConnection> connection =
+        new RSClientToRenderConnection(TEST_DELETE_PID, renderPipelineAgent_, token_->AsObject());
+    ASSERT_NE(connection, nullptr);
+    auto added = renderPipelineAgent_->AddConnection(
+        TEST_DELETE_PID, TEST_TOKEN_MASK_ID, token_->AsObject(), connection);
+    ASSERT_EQ(added.first.GetRefPtr(), connection.GetRefPtr());
+
+    connection->CleanAll(true);
+    EXPECT_TRUE(connection->cleanDone_);
+    EXPECT_EQ(renderPipelineAgent_->FindClientToRenderConnection(TEST_DELETE_PID).first, nullptr);
+    // Already cleaned: the repeated call is a no-op.
+    connection->CleanAll(true);
+    EXPECT_TRUE(connection->cleanDone_);
+}
+
 } // namespace OHOS::Rosen
 #endif

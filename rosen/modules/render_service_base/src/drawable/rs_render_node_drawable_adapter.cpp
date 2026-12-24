@@ -45,6 +45,8 @@
 #include "primitive/primitive_adapter.h"
 #endif
 
+#include "rs_profiler.h"
+
 namespace OHOS::Rosen::DrawableV2 {
 using namespace TemplateUtils;
 static const size_t CMD_LIST_COUNT_WARNING_LIMIT = 5000;
@@ -62,6 +64,11 @@ thread_local NodeId RSRenderNodeDrawableAdapter::curDrawingCacheRootId_ = 0;
 RSRenderNodeDrawableAdapter* RSRenderNodeDrawableAdapter::curDrawingCacheRoot_ = nullptr;
 NodeId RSRenderNodeDrawableAdapter::curDrawingCacheRootId_ = 0;
 #endif
+
+static Trace3DGPUMeasureState gpuMeasureState_ = {
+    .enabled = true,
+    .wrappedFilterCache = { .enabled = false, .filterInvalid = false },
+};
 
 RSRenderNodeDrawableAdapter::RSRenderNodeDrawableAdapter(std::shared_ptr<const RSRenderNode>&& node)
     : nodeType_(node->GetType()), renderNode_(std::move(node)), nodeId_(node->GetId()) {}
@@ -291,6 +298,30 @@ void RSRenderNodeDrawableAdapter::DrawImpl(Drawing::Canvas& canvas, const Drawin
     }
 
     drawCmdList_[index]->OnDraw(&canvas, &rect);
+}
+
+void RSRenderNodeDrawableAdapter::SetupGPUMeasureState()
+{
+    const bool rsGPUMeasure = RS_PROFILER_IS_GPU_MEASURE_MODE();
+    auto& state = gpuMeasureState_;
+    if (!state.enabled && rsGPUMeasure) {
+        state = {
+            .enabled = true,
+            .wrappedFilterCache = {
+                .enabled = RSFilterCacheManager::IsFilterCacheEnabled(),
+                .filterInvalid = RSFilterCacheManager::GetFilterInvalid(),
+            },
+        };
+        RSFilterCacheManager::SetFilterCacheEnabledByCCM(false);
+        RSFilterCacheManager::SetFilterInvalid(true);
+    } else if (state.enabled && !rsGPUMeasure) {
+        RSFilterCacheManager::SetFilterCacheEnabledByCCM(state.wrappedFilterCache.enabled);
+        RSFilterCacheManager::SetFilterInvalid(state.wrappedFilterCache.filterInvalid);
+        state = {
+            .enabled = false,
+            .wrappedFilterCache = {},
+        };
+    }
 }
 
 #ifdef SUBTREE_PARALLEL_ENABLE
@@ -806,7 +837,8 @@ bool RSRenderNodeDrawableAdapter::IsFilterCacheValidForOcclusion() const
 {
     return std::any_of(filterDrawables_.begin(), filterDrawables_.end(),
         [] (std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable) {
-            return filterDrawable && filterDrawable->IsFilterCacheValidForOcclusion();
+            return filterDrawable != nullptr && filterDrawable->GetCacheManager() != nullptr &&
+                filterDrawable->GetCacheManager()->IsFilterCacheValidForOcclusion();
         });
 }
 
@@ -822,7 +854,8 @@ bool RSRenderNodeDrawableAdapter::IsFilterCacheValidForPartialRender() const
     std::for_each(filterDrawables_.begin(), filterDrawables_.end(),
         [&val] (std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable) {
             if (filterDrawable != nullptr) {
-                val = val && filterDrawable->IsFilterCacheValidForPartialRender();
+                val = val && filterDrawable->GetCacheManager() != nullptr &&
+                    filterDrawable->GetCacheManager()->IsFilterCacheValidForPartialRender();
             }
         });
     return val;
@@ -837,7 +870,8 @@ const RectI RSRenderNodeDrawableAdapter::GetFilterCachedRegion() const
     }
     for (auto iter = filterDrawables_.rbegin(); iter != filterDrawables_.rend(); ++iter) {
         if (*iter) {
-            return (*iter)->GetFilterCachedRegion();
+            auto* cacheManager = (*iter)->GetCacheManager();
+            return cacheManager != nullptr ? cacheManager->GetCachedImageRegion() : rect;
         }
     }
     return rect;

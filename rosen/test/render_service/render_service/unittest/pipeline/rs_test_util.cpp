@@ -12,15 +12,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 #include "rs_test_util.h"
 
 #include "feature/hyper_graphic_manager/hgm_render_context.h"
 #include "feature/round_corner_display/rs_rcd_render_listener.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/render_thread/rs_uni_render_thread.h"
-#include "pipeline/rs_surface_handler.h"
 #include "pipeline/rs_render_node_gc.h"
+#include "pipeline/rs_surface_handler.h"
 
 namespace OHOS::Rosen {
 NodeId RSTestUtil::id = 0;
@@ -35,17 +34,15 @@ std::shared_ptr<RSSurfaceRenderNode> RSTestUtil::CreateSurfaceNode(const RSSurfa
         config.id = id;
         config.name += std::to_string(id);
     }
-    auto rsSurfaceRenderNode = std::make_shared<RSSurfaceRenderNode>(config);
+    auto rsContext = std::make_shared<RSContext>();
+    auto rsSurfaceRenderNode = std::make_shared<RSSurfaceRenderNode>(config, rsContext);
     csurf = IConsumerSurface::Create(config.name);
     rsSurfaceRenderNode->GetRSSurfaceHandler()->SetConsumer(csurf);
     rsSurfaceRenderNode->InitRenderParams();
-    if (rsSurfaceRenderNode->renderDrawable_ != nullptr) {
-        rsSurfaceRenderNode->renderDrawable_->renderParams_->renderNodeType_ = rsSurfaceRenderNode->GetType();
-    }
     std::weak_ptr<RSSurfaceRenderNode> surfaceRenderNode(rsSurfaceRenderNode);
-    if (uniRenderThread_ == nullptr) {
+    if (uniRenderThread_  == nullptr) {
         uniRenderThread_ = std::make_shared<RSUniRenderThread>();
-        uniRenderThread_->composerClientManager_ = std::make_shared<RSComposerClientManager>();
+        uniRenderThread_->composerClientManager_  = std::make_shared<RSComposerClientManager>();
     }
     auto surfaceHandler(rsSurfaceRenderNode->GetRSSurfaceHandler());
     sptr<IBufferConsumerListener> listener = new RSRenderServiceListener(surfaceRenderNode, surfaceHandler,

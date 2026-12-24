@@ -185,6 +185,7 @@ ohos_shared_library("librender_service") {
     "core/feature/tunnel_layer/rs_tunnel_layer_helper.cpp",
     "core/feature/tunnel_layer/rs_tunnel_layer_manager.cpp",
     "core/feature/tunnel_layer/rs_tunnel_route_arbiter.cpp",
+    "core/feature/uec_info_collection/rs_uec_info_collection.cpp",
     "core/feature/vrate/rs_vsync_rate_reduce_manager.cpp",
     "core/feature/watermark/rs_surface_watermark.cpp",
     "core/feature/window_keyframe/rs_window_keyframe_node_drawable.cpp",
@@ -220,6 +221,7 @@ ohos_shared_library("librender_service") {
     "core/transaction/rs_client_to_render_connection.cpp",
     "core/transaction/rs_connect_to_render_process.cpp",
     "core/rs_render_pipeline_agent.cpp",
+    "core/delayed_resource/rs_delayed_resource_handler.cpp",
     "core/transaction/rs_render_service_security_utils.cpp",
     "core/transaction/rs_unmarshal_thread.cpp",
     "core/transaction/zidl/rs_client_to_render_connection_stub.cpp",
@@ -463,6 +465,7 @@ ohos_shared_library("librender_service") {
 
   include_dirs = [
     "core",
+    "core/delayed_resource",
     "core/feature",
     "core/feature_cfg",
     "core/feature_cfg/feature_param",

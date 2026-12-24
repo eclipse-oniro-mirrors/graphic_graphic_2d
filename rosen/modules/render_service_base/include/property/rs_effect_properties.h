@@ -54,6 +54,10 @@ struct FilterEffectParams {
     std::shared_ptr<RSFilter> materialFilter_ = nullptr;
     std::shared_ptr<RSNGRenderFilterBase> mtNGRenderFilter_ = nullptr; // for material filter render
 
+    // coverage filter
+    std::shared_ptr<RSFilter> coverageFilter_ = nullptr;
+    std::shared_ptr<RSNGRenderFilterBase> cvNGRenderFilter_ = nullptr;
+
     // background filter
     std::shared_ptr<RSFilter> backgroundFilter_ = nullptr;
     std::shared_ptr<RSNGRenderFilterBase> bgNGRenderFilter_ = nullptr; // for background render
@@ -71,9 +75,6 @@ struct FilterEffectParams {
 
     std::unique_ptr<RSCompositingBlurPara> compositingBlurPara_ = nullptr;
     bool ctBlurDisableSystemAdaptation = true;
-
-    std::shared_ptr<RSNGRenderFilterBase> colorNGRenderFilter_ = nullptr;
-
     std::shared_ptr<RSLinearGradientBlurPara> linearGradientBlurPara_ = nullptr;
 
     // foreground filter
@@ -107,11 +108,11 @@ struct FilterEffectParams {
     std::optional<float> sepia_;
     std::optional<float> invert_;
     std::optional<float> hueRotate_;
+    std::optional<Vector4f> aiInvert_;
     std::optional<Color> colorBlend_;
-    std::optional<Drawing::ColorMatrix> colorMatrix_;
 
-    // pixel stretch
-    std::unique_ptr<RSPixelStretchPara> pixelStretchPara_ = nullptr;
+    float lightUpEffectDegree_ = 1.0f;
+    std::optional<float> dynamicDimDegree_;
 
     // common
     bool greyCoefNeedUpdate_ = false;
@@ -397,10 +398,6 @@ public:
     void SetCompositingBlurRadiusY(float radiusY);
     float GetCompositingBlurRadiusY() const;
     bool IsCompositingBlurRadiusYValid() const;
-
-    void SetColorNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& filter);
-    const std::shared_ptr<RSNGRenderFilterBase>& GetColorNGFilter() const;
-
     bool IsForegroundMaterialFilterValid() const;
 
     // ctBlurDisableSystemAdaptation
@@ -419,6 +416,15 @@ public:
     // ignorePropertiesContentDirty_
     bool IgnorePropertiesContentDirty() const;
     void SetIgnorePropertiesContentDirty(bool ignore);
+
+    // cvNGRenderFilter_
+    void SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& filter);
+    std::shared_ptr<RSNGRenderFilterBase> GetCoverageNGFilter() const;
+
+    // coverageFilter_
+    const std::shared_ptr<RSFilter>& GetCoverageFilter() const;
+    void GenerateCoverageFilter(float boundsWidth = 1.f, float boundsHeight = 1.f);
+    RectI GetPixelStretchDirtyRect(const RectI& dirtyRect, float boundsWidth = 0.f, float boundsHeight = 0.f) const;
 
     // foregroundEffectRadius_
     void SetForegroundEffectRadius(float foregroundEffectRadius);
@@ -530,29 +536,23 @@ public:
     void SetHueRotate(const std::optional<float>& hueRotate);
     const std::optional<float>& GetHueRotate() const;
 
+    // aiInvert_
+    void SetAiInvert(const std::optional<Vector4f>& aiInvert);
+    const std::optional<Vector4f>& GetAiInvert() const;
+
     // colorBlend_
     void SetColorBlend(const std::optional<Color>& colorBlend);
     const std::optional<Color>& GetColorBlend() const;
 
-    // colorMatrix_
-    void SetColorMatrix(const std::optional<Drawing::ColorMatrix>& colorMatrix);
-    const std::optional<Drawing::ColorMatrix>& GetColorMatrix() const;
+    // lightUpEffectDegree_
+    void SetLightUpEffect(float lightUpEffectDegree);
+    float GetLightUpEffect() const;
+    bool IsLightUpEffectValid() const;
 
-    // pixelStretchPara_
-    void SetPixelStretch(const std::optional<Vector4f>& stretchSize);
-    void SetPixelStretchPercent(const std::optional<Vector4f>& stretchPercent);
-    void SetPixelStretchTileMode(int tileMode);
-    int GetPixelStretchTileMode() const;
-    Vector4f GetPixelStretch() const;
-    Vector4f GetPixelStretchPercent() const;
-    // converts pixel stretch percent to size with the given bounds, needs existing stretch para
-    void ConvertPixelStretchPercentToSize(float width, float height);
-    void ResetPixelStretchPara();
-
-    // converts and validates pixel stretch params, returns true if stretch is valid and node should be drawn
-    bool CalculatePixelStretch(float boundsWidth, float boundsHeight);
-    RectI GetPixelStretchDirtyRect(const RectI& dirtyRect) const;
-
+    // dynamicDimDegree_
+    void SetDynamicDimDegree(const std::optional<float>& dimDegree);
+    const std::optional<float>& GetDynamicDimDegree() const;
+    bool IsDynamicDimValid() const;
     // greyCoefNeedUpdate_
     bool IsGreyCoefNeedUpdate() const;
     void SetGreyCoefNeedUpdate(bool needUpdate);
@@ -750,7 +750,6 @@ private:
     void GenerateColorFilterByInvert();
     void GenerateColorFilterByHueRotate();
     void GenerateColorFilterByColorBlend();
-    void GenerateColorFilterByColorMatrix();
 
     // generation helpers split from the top-level generation functions
     void GenerateBackgroundFuzedBlurFilter();

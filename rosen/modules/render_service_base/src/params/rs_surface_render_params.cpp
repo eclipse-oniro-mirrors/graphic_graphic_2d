@@ -634,6 +634,7 @@ void RSSurfaceRenderParams::OnSync(const std::unique_ptr<RSRenderParams>& target
         dirtyType_.reset(RSRenderParamsDirtyType::LAYER_INFO_DIRTY);
     }
     targetSurfaceParams->windowInfo_ = windowInfo_;
+    targetSurfaceParams->screenId_ = screenId_;
 #ifndef ROSEN_CROSS_PLATFORM
     if (dirtyType_.test(RSRenderParamsDirtyType::BUFFER_INFO_DIRTY)) {
         targetSurfaceParams->buffer_ = buffer_;
@@ -695,6 +696,7 @@ void RSSurfaceRenderParams::OnSync(const std::unique_ptr<RSRenderParams>& target
     targetSurfaceParams->uifirstParams_.cacheType = uifirstParams_.cacheType;
     targetSurfaceParams->uifirstParams_.parentEnabled = uifirstParams_.parentEnabled;
     targetSurfaceParams->uifirstParams_.startingWindowId = uifirstParams_.startingWindowId;
+    targetSurfaceParams->uifirstParams_.uifirstContentReady = uifirstParams_.uifirstContentReady;
     targetSurfaceParams->uifirstParams_.childrenDirtyRect = uifirstParams_.childrenDirtyRect;
     targetSurfaceParams->isOccludedByFilterCache_ = isOccludedByFilterCache_;
     targetSurfaceParams->leashPersistentId_ = leashPersistentId_;
@@ -793,7 +795,7 @@ void RSSurfaceRenderParams::OnSync(const std::unique_ptr<RSRenderParams>& target
     RSRenderParams::OnSync(target);
 }
 
-bool RSSurfaceRenderParams::GetScreenInfoIfNeedRogScale(ScreenInfo& screenInfo) const
+bool RSSurfaceRenderParams::GetRogScaleIfNeed(float& rogWidthRatio, float& rogHeightRatio) const
 {
     if (GetParamsType() != RSRenderParamsType::RS_PARAM_DEFAULT) {
         return false;
@@ -803,26 +805,30 @@ bool RSSurfaceRenderParams::GetScreenInfoIfNeedRogScale(ScreenInfo& screenInfo) 
         return false;
     }
     const auto& screenProperty = screenNode->GetScreenProperty();
-    if (ROSEN_LE(screenProperty.GetRogWidthRatio(), 0.f) || ROSEN_LE(screenProperty.GetRogHeightRatio(), 0.f)) {
+    if (screenProperty.GetSamplingMode() != ScreenSamplingMode::DEVICE_GPU) {
         return false;
     }
-    screenInfo = screenProperty.GetScreenInfo();
-    return screenInfo.samplingMode == ScreenSamplingMode::DEVICE_GPU;
+    rogWidthRatio = screenProperty.GetRogWidthRatio();
+    rogHeightRatio = screenProperty.GetRogHeightRatio();
+    if (ROSEN_LE(rogWidthRatio, 0.f) || ROSEN_LE(rogHeightRatio, 0.f)) {
+        return false;
+    }
+    return true;
 }
 
 void RSSurfaceRenderParams::SyncVisibleRegions(RSSurfaceRenderParams* targetSurfaceParams) const
 {
-    ScreenInfo screenInfo;
-    if (!GetScreenInfoIfNeedRogScale(screenInfo)) {
+    float rogWidthRatio = 0.f;
+    float rogHeightRatio = 0.f;
+    if (!GetRogScaleIfNeed(rogWidthRatio, rogHeightRatio)) {
         targetSurfaceParams->visibleRegion_ = visibleRegion_;
         targetSurfaceParams->visibleRegionInVirtual_ = visibleRegionInVirtual_;
         return;
     }
     Drawing::Matrix rogScaleMatrix;
-    rogScaleMatrix.SetScale(screenInfo.GetRogWidthRatio(), screenInfo.GetRogHeightRatio());
+    rogScaleMatrix.SetScale(rogWidthRatio, rogHeightRatio);
     targetSurfaceParams->visibleRegion_ = RSObjAbsGeometry::MapRegion(visibleRegion_, rogScaleMatrix);
-    targetSurfaceParams->visibleRegionInVirtual_ =
-        RSObjAbsGeometry::MapRegion(visibleRegionInVirtual_, rogScaleMatrix);
+    targetSurfaceParams->visibleRegionInVirtual_ = RSObjAbsGeometry::MapRegion(visibleRegionInVirtual_, rogScaleMatrix);
 }
 
 void RSSurfaceRenderParams::ClipAndScaleDirtyManager(const std::shared_ptr<RSDirtyRegionManager>& dirtyManager) const
@@ -831,11 +837,12 @@ void RSSurfaceRenderParams::ClipAndScaleDirtyManager(const std::shared_ptr<RSDir
         return;
     }
     dirtyManager->IntersectDirtyRect(GetOldDirtyInSurface());
-    ScreenInfo screenInfo;
-    if (!GetScreenInfoIfNeedRogScale(screenInfo)) {
+    float rogWidthRatio = 0.f;
+    float rogHeightRatio = 0.f;
+    if (!GetRogScaleIfNeed(rogWidthRatio, rogHeightRatio)) {
         return;
     }
-    dirtyManager->Scale(screenInfo.GetRogWidthRatio(), screenInfo.GetRogHeightRatio());
+    dirtyManager->Scale(rogWidthRatio, rogHeightRatio);
 }
 
 std::string RSSurfaceRenderParams::ToString() const
@@ -908,6 +915,20 @@ void RSSurfaceRenderParams::SetSurfaceBufferOpaque(bool isOpaque)
 bool RSSurfaceRenderParams::GetSurfaceBufferOpaque() const
 {
     return isSurfaceBufferOpaque_;
+}
+
+void RSSurfaceRenderParams::SetScreenId(ScreenId screenId)
+{
+    if (screenId_ == screenId) {
+        return;
+    }
+    screenId_ = screenId;
+    needSync_ = true;
+}
+
+ScreenId RSSurfaceRenderParams::GetScreenId() const
+{
+    return screenId_;
 }
 
 void RSSurfaceRenderParams::SetAppRotationCorrection(ScreenRotation appRotationCorrection)

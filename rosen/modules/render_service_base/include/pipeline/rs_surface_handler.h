@@ -31,7 +31,6 @@
 #ifndef ROSEN_CROSS_PLATFORM
 #include <iconsumer_surface.h>
 #include <surface.h>
-#include "common/rs_optional_trace.h"
 #include "sync_fence.h"
 #endif
 
@@ -39,7 +38,6 @@ namespace OHOS {
 namespace Rosen {
 using OnDeleteBufferFunc = std::function<void(uint64_t)>;
 using OnReleaseBufferFunc = std::function<void(uint64_t)>;
-
 /**
  * @brief GPU cache cleanup callback type.
  *
@@ -576,6 +574,8 @@ private:
     std::atomic<uint32_t> sourceType_ = 0;
     std::atomic_bool tunnelLayerInfoReceived_ { false };
     std::shared_ptr<SurfaceBufferEntry> holdBuffer_ = nullptr;
+    uint64_t lastBufferId_ = 0;
+    uint32_t lastBufferReclaimNum_ = 0;
 
     // GPU cache cleanup set (owned per RSSurfaceHandler instance).
     std::set<uint64_t> gpuCacheCleanupSet_;
@@ -593,8 +593,6 @@ private:
 
     // The IConsumerSurface::GetUniqueId() that has already been registered for delete-buffer notifications.
     uint64_t registeredConsumerDeleteListenerSurfaceId_ = 0;
-    uint64_t lastBufferId_ = 0;
-    uint32_t lastBufferReclaimNum_ = 0;
     /**
      * The buffer rotation of the tunnel send-to-display thread and that of
      * the main thread are prevented from being concurrent,

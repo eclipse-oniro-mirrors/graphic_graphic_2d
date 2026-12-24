@@ -36,6 +36,7 @@ ohos_unittest("feature_cfg_test") {
     "drm_param_parse_test.cpp",
     "dvsync_param_parse_test.cpp",
     "dvsync_param_test.cpp",
+    "filter_param_parse_test.cpp",
     "filter_param_test.cpp",
     "gpu_resource_release_test.cpp",
     "graphic_feature_param_manager_test.cpp",
@@ -112,6 +113,8 @@ ohos_unittest("feature_cfg_test") {
 
   deps = [
     "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
+    "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
+    "$graphic_2d_root/rosen/modules/render_service_base/src/platform:platform",
     "$graphic_2d_root/rosen/modules/render_service:librender_service",
     "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
     "$graphic_2d_root/utils/test_header:test_header",

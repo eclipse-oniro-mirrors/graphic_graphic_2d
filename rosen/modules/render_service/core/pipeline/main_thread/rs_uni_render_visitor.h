@@ -45,8 +45,8 @@ namespace Rosen {
 class RSPaintFilterCanvas;
 class RSUniHwcVisitor;
 class RSOcclusionHandler;
-class RSVirtualScreenParallelManager;
 class RSProtectiveSolidRenderNode;
+class RSVirtualScreenParallelManager;
 class RSUniRenderVisitor : public RSNodeVisitor {
 public:
     using SurfaceDirtyMgrPair = std::pair<std::shared_ptr<RSSurfaceRenderNode>, std::shared_ptr<RSSurfaceRenderNode>>;
@@ -185,7 +185,7 @@ public:
 
     void ResetCrossNodesVisitedStatus();
 
-    void MarkFilterInForegroundFilterAndCheckNeedForceClearCache(RSRenderNode& node);
+    void MarkFilterOffscreenNodeAndCheckNeedForceClearCache(RSRenderNode& node);
 
     void UpdateOffscreenCanvasNodeId(RSCanvasRenderNode& node);
 
@@ -222,6 +222,7 @@ private:
             }) != dfxUIFirstSurfaceNames_.end();
     }
     bool InitScreenInfo(RSScreenRenderNode& node);
+    void SynchronizeMirrorSources(const RSRenderNodeMap& nodeMap);
     bool InitLogicalDisplayInfo(RSLogicalDisplayRenderNode& node);
 
     void UpdateCompositeType(RSScreenRenderNode& node, DisplayMode mode);
@@ -239,7 +240,6 @@ private:
     bool CheckSkipCrossNode(RSSurfaceRenderNode& node);
     bool CheckSkipAndPrepareForCrossNode(RSSurfaceRenderNode& node);
     bool IsFirstFrameOfOverdrawSwitch() const;
-    bool IsFirstFrameOfPartialRender() const;
     bool IsFirstFrameOfDrawingCacheDfxSwitch() const;
     bool IsAccessibilityConfigChanged() const;
     bool IsWatermarkFlagChanged() const;
@@ -262,7 +262,7 @@ private:
     void AllSurfacesDrawnInUniRender(const std::vector<std::weak_ptr<RSSurfaceRenderNode>>& hwcNodes);
     void UpdatePointWindowDirtyStatus(std::shared_ptr<RSSurfaceRenderNode>& pointWindow);
     void UpdateTopLayersDirtyStatus(const std::vector<std::shared_ptr<RSSurfaceRenderNode>>& topLayers);
-void ProcessGpuOfflineForTopLayer(
+    void ProcessGpuOfflineForTopLayer(
         const std::shared_ptr<RSSurfaceRenderNode>& topLayer, bool hwcDisabled);
     void UpdateCornerRadiusInfoForDRM(std::shared_ptr<RSSurfaceRenderNode> hwcNode, std::vector<RectI>& hwcRects);
     bool CheckIfRoundCornerIntersectDRM(const float ratio, std::vector<float>& ratioVector,
@@ -271,7 +271,7 @@ void ProcessGpuOfflineForTopLayer(
     void UpdateHwcNodesIfVisibleForApp(std::shared_ptr<RSSurfaceRenderNode>& surfaceNode,
         const std::weak_ptr<RSSurfaceRenderNode>& hwcNode, bool& hasVisibleHwcNodes, bool& needForceUpdateHwcNodes);
     void PrevalidateHwcNode();
-    void UpdateHwcNodeEnableByPrevalidate(std::map<uint64_t, RequestCompositionType> &strategy,
+    void UpdateHwcNodeEnableByPrevalidate(std::map<uint64_t, LayerStrategyWithOpr> &strategy,
         const RSRenderNodeMap& nodeMap);
     bool PrepareForCloneNode(RSSurfaceRenderNode& node);
     void UpdateInfoForClonedNode(RSSurfaceRenderNode& node);
@@ -419,12 +419,12 @@ void ProcessGpuOfflineForTopLayer(
     void CollectNodeForOcclusion(RSRenderNode& node);
 
     // Used to initialize the handler of control-level occlusion culling.
-    void InitializeOcclusionHandler(RSSurfaceRenderNode& node);
+    void InitializeOcclusionHandler(RSRootRenderNode& node);
     void HandleTunnelLayerId(RSSurfaceRenderNode& node);
 
-    void UpdateChildBlurBehindWindowAbsMatrix(RSRenderNode& node);
+    void InitializeOcclusionHandler(RSSurfaceRenderNode& node);
 
-    void CheckFilterNeedEnableDebug(RSEffectRenderNode& node, bool hasEffectNodeInParent);
+    void UpdateChildBlurBehindWindowAbsMatrix(RSRenderNode& node);
 
     void UpdateFixedSize(RSLogicalDisplayRenderNode& node);
 
@@ -496,26 +496,24 @@ void ProcessGpuOfflineForTopLayer(
     std::shared_ptr<RSSurfaceRenderNode> curSurfaceNode_;
     std::shared_ptr<RSUnionRenderNode> curUnionNode_;
     std::shared_ptr<RSDynamicLayerSkipController> dynamicLayerSkipController_;
-    RSSpecialLayerManager specialLayerManager_;
 
+    RSSpecialLayerManager specialLayerManager_;
     bool hasFingerprint_ = false;
     std::shared_ptr<RSScreenRenderNode> curScreenNode_;
     std::shared_ptr<RSLogicalDisplayRenderNode> curLogicalDisplayNode_;
-    // record nodes which ......
-    std::unordered_map<NodeId, std::vector<std::pair<NodeId, Rect>>> transparntHwcCleanFilter_;
     // map of surface node color gamut collected in CheckColorSpace
     std::unordered_map<NodeId, GraphicColorGamut> surfaceColorGamutMap_;
-    // record nodes which ......
-    std::unordered_map<NodeId, std::vector<std::pair<NodeId, Rect>>> transparntHwcDirtyFilter_;
+    // record nodes which has transparent clean filter
+    std::unordered_map<NodeId, std::vector<std::pair<NodeId, RectI>>> transparentHwcCleanFilter_;
+    // record nodes which has transparent dirty filter
+    std::unordered_map<NodeId, std::vector<std::pair<NodeId, RectI>>> transparentHwcDirtyFilter_;
     // record DRM nodes
     std::vector<std::weak_ptr<RSSurfaceRenderNode>> drmNodes_;
     int16_t occlusionSurfaceOrder_ = DEFAULT_OCCLUSION_SURFACE_ORDER;
     static std::unordered_set<NodeId> allBlackList_; // The collection of blacklist for all screens
     static std::unordered_set<NodeId> allWhiteList_; // The collection of whitelist for all screens
-    // The info of whitelist contains screenId
-    std::unordered_map<ScreenId, std::unordered_set<uint64_t>> screenWhiteList_;
-    std::unordered_set<NodeId> childHasProtectedNodeSet_;
 
+    std::unordered_set<NodeId> childHasProtectedNodeSet_;
     Occlusion::Region accumulatedOcclusionRegion_;
     Occlusion::Region accumulatedOcclusionRegionBehindWindow_; // Accumulate transparent area
     Occlusion::Region occlusionRegionWithoutSkipLayer_;
@@ -634,7 +632,6 @@ void ProcessGpuOfflineForTopLayer(
     bool zoomStateChange_ = false;
 
     uint32_t layerNum_ = 0;
-
     // first: cloneSource id; second: cloneSource drawable
     std::map<NodeId, DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr> cloneNodeMap_;
 
@@ -657,7 +654,6 @@ void ProcessGpuOfflineForTopLayer(
     size_t rsScreenNodeNum_ = 0;
 
     bool isSkipDrawInVirtualScreen_ = false;
-
     std::shared_ptr<RSVirtualScreenParallelManager> virtualScreenParallelManager_;
 
     // used for finding the first effect render node to check to need to enabled debug

@@ -18,6 +18,7 @@
 
 #include "pipeline/rs_context.h"
 #include "pipeline/rs_logical_display_render_node.h"
+
 #include "params/rs_logical_display_render_params.h"
 #include "pipeline/rs_screen_render_node.h"
 #include "pipeline/rs_surface_render_node.h"
@@ -30,13 +31,14 @@ constexpr size_t MAX_RECORD_SURFACE_ANCESTOR_DEPTH = 256;
 
 struct WindowRecordSurface {
     bool paintable = false;
-    NodeId displayId = INVALID_NODEID;
-    bool isMainWindow = false;
-    DrawableV2::RSRenderNodeDrawableAdapter::SharedPtr drawable;
+    // True when this window or any ancestor, up to and including the logical display, animates.
+    bool hasAnimation = false;
+    std::shared_ptr<RSLogicalDisplayRenderNode> displayNode;
 };
 
-// Returns the real owning display and ancestor-aware paintability; stamped logicalDisplayNodeId_ is
-// stale after reparenting. Off-tree, display-less or over-deep chains fail closed.
+// Returns the real owning display, ancestor-aware paintability and animation; stamped
+// logicalDisplayNodeId_ is stale after reparenting. Off-tree, display-less or over-deep chains fail
+// closed.
 WindowRecordSurface ResolveWindowRecordSurfaceState(const RSSurfaceRenderNode& surfaceNode)
 {
     WindowRecordSurface surface;
@@ -44,11 +46,13 @@ WindowRecordSurface ResolveWindowRecordSurfaceState(const RSSurfaceRenderNode& s
         return surface;
     }
     surface.paintable = surfaceNode.ShouldPaint();
+    surface.hasAnimation = surfaceNode.GetAnimateState() || surfaceNode.GetCurFrameHasAnimation();
     auto parent = surfaceNode.GetParent().lock();
     for (size_t depth = 0; parent != nullptr && depth < MAX_RECORD_SURFACE_ANCESTOR_DEPTH; ++depth) {
         surface.paintable = surface.paintable && parent->ShouldPaint();
+        surface.hasAnimation = surface.hasAnimation || parent->GetCurFrameHasAnimation();
         if (parent->GetType() == RSRenderNodeType::LOGICAL_DISPLAY_NODE) {
-            surface.displayId = parent->GetId();
+            surface.displayNode = RSBaseRenderNode::ReinterpretCast<RSLogicalDisplayRenderNode>(parent);
             return surface;
         }
         parent = parent->GetParent().lock();
@@ -57,46 +61,80 @@ WindowRecordSurface ResolveWindowRecordSurfaceState(const RSSurfaceRenderNode& s
     return WindowRecordSurface{};
 }
 
-// Cache each configured node and its parent-chain state once for anchor selection and collection.
-std::vector<WindowRecordSurface> ResolveWindowRecordSurfaces(
-    const RSRenderNodeMap& nodeMap, const std::vector<NodeId>& ids)
+struct WindowRecordSurfaceSnapshot {
+    std::vector<DrawableV2::RSRenderNodeDrawableAdapter::WeakPtr> surfaceDrawables;
+    std::unordered_set<NodeId> whiteListIds;
+    bool hasAnimation = false;
+};
+
+WindowRecordSurfaceSnapshot ResolveWindowRecordSurfaces(const RSRenderNodeMap& nodeMap,
+    const std::vector<NodeId>& bboxIds, const std::vector<NodeId>& nonBboxIds,
+    const std::shared_ptr<RSLogicalDisplayRenderNode>& sourceDisplay)
 {
-    std::vector<WindowRecordSurface> surfaces;
-    surfaces.reserve(ids.size());
-    for (NodeId windowId : ids) {
+    WindowRecordSurfaceSnapshot snapshot;
+    bool hasMainWindow = false;
+    for (NodeId windowId : bboxIds) {
+        // Zero is invalid in both id spaces and must not become an allow-all id.
+        if (windowId == INVALID_NODEID || !snapshot.whiteListIds.insert(windowId).second) {
+            continue;
+        }
         auto surfaceNode = nodeMap.GetRenderNode<RSSurfaceRenderNode>(windowId);
         if (surfaceNode == nullptr) {
             continue;
         }
-        auto surface = ResolveWindowRecordSurfaceState(*surfaceNode);
-        surface.isMainWindow = surfaceNode->IsMainWindowType();
-        if (surface.isMainWindow) {
-            surface.drawable = surfaceNode->GetRenderDrawable();
+        // Any resolved main window preserves the whitelist even when it is unpaintable or cannot
+        // contribute to the record bbox and animation freeze below.
+        const bool isMainWindow = surfaceNode->IsMainWindowType();
+        hasMainWindow = hasMainWindow || isMainWindow;
+        if (!isMainWindow || sourceDisplay == nullptr) {
+            continue;
         }
-        surfaces.emplace_back(std::move(surface));
+        auto surface = ResolveWindowRecordSurfaceState(*surfaceNode);
+        if (surface.displayNode != sourceDisplay || !surface.paintable) {
+            continue;
+        }
+        auto drawable = surfaceNode->GetRenderDrawable();
+        if (drawable == nullptr) {
+            continue;
+        }
+        snapshot.hasAnimation = snapshot.hasAnimation || surface.hasAnimation;
+        snapshot.surfaceDrawables.emplace_back(std::move(drawable));
     }
-    return surfaces;
+    // L2 joins the capture white list but cannot activate it without a main window in the bbox list.
+    if (!hasMainWindow) {
+        snapshot.whiteListIds.clear();
+        return snapshot;
+    }
+    for (NodeId windowId : nonBboxIds) {
+        if (windowId != INVALID_NODEID) {
+            snapshot.whiteListIds.insert(windowId);
+        }
+    }
+    return snapshot;
 }
 
-// First main window with both drawables owns the recording (existing selection rule). The anchor
-// display id comes from the live parent chain, and the anchor's real parent screen must match its
-// screen id because the screen relation follows that parent.
-std::shared_ptr<RSLogicalDisplayRenderNode> SelectWindowRecordSourceDisplay(
-    const RSRenderNodeMap& nodeMap, const std::vector<WindowRecordSurface>& surfaces)
+bool IsValidWindowRecordSourceDisplay(const std::shared_ptr<RSLogicalDisplayRenderNode>& candidate)
 {
-    for (const auto& surface : surfaces) {
-        if (!surface.isMainWindow || surface.drawable == nullptr || surface.displayId == INVALID_NODEID) {
+    if (candidate == nullptr || candidate->GetRenderDrawable() == nullptr) {
+        return false;
+    }
+    auto parentScreen = RSBaseRenderNode::ReinterpretCast<RSScreenRenderNode>(candidate->GetParent().lock());
+    return parentScreen != nullptr && parentScreen->GetScreenId() == candidate->GetScreenId();
+}
+
+std::shared_ptr<RSLogicalDisplayRenderNode> SelectWindowRecordSourceDisplay(
+    const RSRenderNodeMap& nodeMap, const std::vector<NodeId>& ids)
+{
+    for (NodeId windowId : ids) {
+        auto surfaceNode = nodeMap.GetRenderNode<RSSurfaceRenderNode>(windowId);
+        if (surfaceNode == nullptr || !surfaceNode->IsMainWindowType() ||
+            surfaceNode->GetRenderDrawable() == nullptr) {
             continue;
         }
-        auto candidate = nodeMap.GetRenderNode<RSLogicalDisplayRenderNode>(surface.displayId);
-        if (candidate == nullptr || candidate->GetRenderDrawable() == nullptr) {
-            continue;
+        auto surface = ResolveWindowRecordSurfaceState(*surfaceNode);
+        if (IsValidWindowRecordSourceDisplay(surface.displayNode)) {
+            return surface.displayNode;
         }
-        auto parentScreen = RSBaseRenderNode::ReinterpretCast<RSScreenRenderNode>(candidate->GetParent().lock());
-        if (parentScreen == nullptr || parentScreen->GetScreenId() != candidate->GetScreenId()) {
-            continue;
-        }
-        return candidate;
     }
     return nullptr;
 }
@@ -114,137 +152,62 @@ bool RSLogicalDisplayRenderNode::IsOnVirtualScreen() const
 
 void RSLogicalDisplayRenderNode::SetWindowRecordConfig(const RSWindowRecordConfig& config)
 {
-    if (config.surfaceNodeIds.size() > MAX_WINDOW_RECORD_SURFACE_NUM) {
-        RS_LOGE("RSLogicalDisplayRenderNode::%{public}s too many record surfaces:%{public}zu, keep previous",
-            __func__, config.surfaceNodeIds.size());
+    if (config.surfaceNodeIds.size() > MAX_WINDOW_RECORD_SURFACE_NUM ||
+        config.nonBboxSurfaceNodeIds.size() > MAX_WINDOW_RECORD_SURFACE_NUM) {
+        RS_LOGE("RSLogicalDisplayRenderNode::%{public}s too many record surfaces:%{public}zu/%{public}zu, "
+            "keep previous", __func__, config.surfaceNodeIds.size(), config.nonBboxSurfaceNodeIds.size());
         return;
     }
-    // A new config invalidates the previous frame's publication; the next publication reselects.
-    recordPublicationDone_ = false;
     windowRecordConfig_ = config;
-}
-
-std::unordered_set<NodeId> RSLogicalDisplayRenderNode::BuildEffectiveRecordWhiteListIds() const
-{
-    if (windowRecordConfig_.surfaceNodeIds.empty()) {
-        return {};
-    }
-    auto context = GetContext().lock();
-    if (!context) {
-        return {};
-    }
-    auto& nodeMap = context->GetNodeMap();
-    std::unordered_set<NodeId> whiteListIds;
-    bool hasMainWindow = false;
-    for (NodeId id : windowRecordConfig_.surfaceNodeIds) {
-        // Keep both client-supplied id spaces so a leashless child can match by its node id during
-        // record-only capture. Zero is invalid in both spaces and must not become an allow-all id.
-        if (id == INVALID_NODEID) {
-            continue;
-        }
-        whiteListIds.insert(id);
-        if (!hasMainWindow) {
-            auto surfaceNode = nodeMap.GetRenderNode<RSSurfaceRenderNode>(id);
-            hasMainWindow = surfaceNode && surfaceNode->IsMainWindowType();
-        }
-    }
-    // Only keep the non-zero ids when at least one main window resolves: capture needs it for bbox
-    // and source-display resolution, and an empty list makes the caller skip the frame.
-    if (!hasMainWindow) {
-        return {};
-    }
-    return whiteListIds;
 }
 
 void RSLogicalDisplayRenderNode::ResolveWindowRecordSnapshot(RSLogicalDisplayRenderParams& param)
 {
-    param.recordSurfaceDrawables_.clear();
-    param.recordWhiteListIds_.clear();
-    param.recordSourceDisplayDrawable_.reset();
-    param.hasPaintableRecordSurface_ = false;
-    if (windowRecordConfig_.surfaceNodeIds.empty()) {
-        recordPublicationDone_ = false;
-        return;
-    }
-    // A record session is only valid on a virtual MIRROR output. Fail closed here for both the
-    // published and unpublished/direct snapshot paths when the mode changed without ending the
-    // session; the publication state is kept so a later MIRROR frame still follows publication.
-    if (!IsMirrorDisplay()) {
-        param.MarkWindowRecordSnapshotSynced();
-        return;
-    }
-    auto context = GetContext().lock();
-    if (!context) {
-        return;
-    }
+    WindowRecordSurfaceSnapshot snapshot;
+    // Resolve only while the output remains in MIRROR mode; IsRecordSessionActive() additionally
+    // requires a virtual screen. A later MIRROR frame follows the next publication.
+    const bool hasSession = !windowRecordConfig_.surfaceNodeIds.empty() && IsMirrorDisplay();
     // Main thread, per-frame prepare: the only place that may query RSRenderNodeMap and walk the
     // node tree. The render thread later consumes just the snapshots written here.
-    auto& nodeMap = context->GetNodeMap();
-    param.recordWhiteListIds_ = BuildEffectiveRecordWhiteListIds();
-    auto surfaces = ResolveWindowRecordSurfaces(nodeMap, windowRecordConfig_.surfaceNodeIds);
-    std::shared_ptr<RSLogicalDisplayRenderNode> sourceDisplay;
-    if (recordPublicationDone_) {
-        // Consume the relation published before this prepare. A published frame with no anchor
-        // stays source-less; an anchor that only becomes resolvable after publication waits for
-        // the next publication instead of triggering a same-frame reselect.
-        sourceDisplay = GetMirrorSource().lock();
-    } else {
-        // Direct callers that skipped publication resolve with the same rule once.
-        sourceDisplay = SelectWindowRecordSourceDisplay(nodeMap, surfaces);
+    auto context = hasSession ? GetContext().lock() : nullptr;
+    if (context) {
+        // Consume only the relation published before this prepare. A published frame with no anchor
+        // stays source-less; an anchor that becomes resolvable later waits for the next publication.
+        auto sourceDisplay = GetMirrorSource().lock();
+        auto sourceDrawable = sourceDisplay ? sourceDisplay->GetRenderDrawable() : nullptr;
+        param.mirrorSourceDrawable_ = sourceDrawable;
+        // A published relation without its drawable cannot contribute record content.
+        auto validSourceDisplay = sourceDrawable ? sourceDisplay : nullptr;
+        // Only paintable main windows on the published source contribute to the record bbox or the
+        // animation freeze; a non-anchor or unpaintable window must not hold the output still.
+        snapshot = ResolveWindowRecordSurfaces(context->GetNodeMap(), windowRecordConfig_.surfaceNodeIds,
+            windowRecordConfig_.nonBboxSurfaceNodeIds, validSourceDisplay);
     }
-    auto sourceDrawable = sourceDisplay ? sourceDisplay->GetRenderDrawable() : nullptr;
-    if (sourceDrawable == nullptr) {
-        // No display can take the recording this frame; keep the snapshot empty so the bbox and
-        // paintability gates stay closed.
-        param.MarkWindowRecordSnapshotSynced();
-        return;
-    }
-    param.recordSourceDisplayDrawable_ = std::move(sourceDrawable);
-    // isSecurityExemption_ is written by the visitor's common UpdateVirtualDisplaySecurityExemption;
-    // UpdateRenderParams copies that value and the record path must not recompute it.
-    const NodeId anchorDisplayId = sourceDisplay->GetId();
-    param.recordSurfaceDrawables_.reserve(surfaces.size());
-    // Filter after anchor selection so earlier non-main surfaces still contribute paintability.
-    for (auto& surface : surfaces) {
-        if (surface.displayId != anchorDisplayId || !surface.paintable) {
-            continue;
-        }
-        param.hasPaintableRecordSurface_ = true;
-        if (!surface.isMainWindow || surface.drawable == nullptr) {
-            continue;
-        }
-        param.recordSurfaceDrawables_.emplace_back(std::move(surface.drawable));
-    }
-    param.MarkWindowRecordSnapshotSynced();
-}
-
-std::shared_ptr<RSLogicalDisplayRenderNode> RSLogicalDisplayRenderNode::ResolveWindowRecordSourceDisplay() const
-{
-    auto context = GetContext().lock();
-    if (!context || windowRecordConfig_.surfaceNodeIds.empty()) {
-        return nullptr;
-    }
-    auto& nodeMap = context->GetNodeMap();
-    auto surfaces = ResolveWindowRecordSurfaces(nodeMap, windowRecordConfig_.surfaceNodeIds);
-    return SelectWindowRecordSourceDisplay(nodeMap, surfaces);
+    param.SetRecordSnapshot(std::move(snapshot.surfaceDrawables), std::move(snapshot.whiteListIds),
+        snapshot.hasAnimation);
 }
 
 void RSLogicalDisplayRenderNode::PublishWindowRecordMirrorSource()
 {
-    if (!IsWindowRecordActive()) {
-        recordPublicationDone_ = false;
+    if (!HasWindowRecordConfig()) {
         return;
     }
-    // Mark completion before resolving so a no-anchor result is a valid published outcome rather
-    // than an unpublished state that the later snapshot could retry with a newly valid anchor.
-    recordPublicationDone_ = true;
     // Fail closed on an output that cannot hold a mirror relation: SetMirrorSource() no-ops outside
     // MIRROR mode, and an active record must never keep a stale configured source.
     if (!IsMirrorDisplay()) {
         ResetMirrorSource();
         return;
     }
-    auto sourceDisplay = ResolveWindowRecordSourceDisplay();
+    auto screenNode = RSBaseRenderNode::ReinterpretCast<RSScreenRenderNode>(GetParent().lock());
+    if (screenNode == nullptr || !screenNode->GetScreenProperty().IsVirtual() ||
+        screenNode->GetChildrenCount() != 1) {
+        // Reject unsupported output topology; never fall back to whole-screen recording.
+        EndWindowRecordSession();
+        return;
+    }
+    auto context = GetContext().lock();
+    auto sourceDisplay = context ? SelectWindowRecordSourceDisplay(
+        context->GetNodeMap(), windowRecordConfig_.surfaceNodeIds) : nullptr;
     if (sourceDisplay == nullptr) {
         // Keep the session but drop the record-owned relation: never emit the configured
         // whole-screen mirror while no drawable anchor exists. Recovery is automatic.
@@ -256,7 +219,7 @@ void RSLogicalDisplayRenderNode::PublishWindowRecordMirrorSource()
 
 void RSLogicalDisplayRenderNode::EndWindowRecordSession()
 {
-    const bool wasActive = IsWindowRecordActive();
+    const bool wasActive = HasWindowRecordConfig();
     ClearWindowRecordSession();
     if (!wasActive) {
         return;
@@ -267,7 +230,7 @@ void RSLogicalDisplayRenderNode::EndWindowRecordSession()
     ResetMirrorSource();
     auto screenNode = RSBaseRenderNode::ReinterpretCast<RSScreenRenderNode>(GetParent().lock());
     if (screenNode != nullptr) {
-        screenNode->PublishRecordScreenMirrorSource(nullptr);
+        screenNode->PublishMirrorSourceFromDisplay(nullptr);
     }
 }
 

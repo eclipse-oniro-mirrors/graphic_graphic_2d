@@ -85,7 +85,7 @@
 #include "modifier_ng/appearance/rs_outline_modifier.h"
 #include "modifier_ng/appearance/rs_overlay_ng_shader_modifier.h"
 #include "modifier_ng/appearance/rs_particle_effect_modifier.h"
-#include "modifier_ng/appearance/rs_pixel_stretch_modifier.h"
+#include "modifier_ng/appearance/rs_coverage_filter_modifier.h"
 #include "modifier_ng/appearance/rs_shadow_modifier.h"
 #include "modifier_ng/appearance/rs_material_filter_modifier.h"
 #include "modifier_ng/appearance/rs_material_shader_modifier.h"
@@ -179,19 +179,6 @@ static const std::unordered_map<RSUINodeType, std::string> RSUINodeTypeStrs = {
 
 std::once_flag flag_;
 } // namespace
-
-const std::array<std::pair<uint16_t, uint16_t>, 3> RSNode::lazyLoadCommandTypes_{{
-    {RSCommandType::RS_NODE, RSNodeCommandType::ADD_MODIFIER_NG},
-    {RSCommandType::RS_NODE, RSNodeCommandType::MARK_REPAINT_BOUNDARY},
-    {RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_DESTROY}
-}};
-
-const std::array<std::pair<uint16_t, uint16_t>, 4> RSNode::childOpCommandTypes_{{
-    {RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_ADD_CHILD},
-    {RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_REMOVE_CHILD},
-    {RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_CLEAR_CHILDREN},
-    {RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_MOVE_CHILD}
-}};
 
 RSNode::RSNode(bool isRenderServiceNode, NodeId id, bool isTextureExportNode, std::shared_ptr<RSUIContext> rsUIContext,
     bool isOnTheTree)
@@ -572,18 +559,24 @@ void RSNode::FallbackAnimationsToContext()
         ROSEN_LOGE("RSNode::FallbackAnimationsToContext, rsUIContext is null!");
         return;
     }
-    std::unique_lock<std::recursive_mutex> lock(animationMutex_);
-    for (auto& [animationId, animation] : animations_) {
+    std::map<AnimationId, std::shared_ptr<RSAnimation>> toBeFallback;
+    {
+        std::unique_lock<std::recursive_mutex> lock(animationMutex_);
+        animations_.swap(toBeFallback);
+    }
+    // Move animations to context and destroy skipped animations outside the lock, since destroying
+    // them may trigger OnFinish callbacks (via AnimationCallback::~AnimationCallback), and callbacks
+    // may add/remove other animations, doing this with the lock would cause a deadlock.
+    for (auto& [animationId, animation] : toBeFallback) {
         // Skip null or infinite UI animations to destroy them:
         // - Continue prevents animation from being moved to context/root (no owner)
-        // - animations_.clear() removes the last reference, triggering destruction
+        // - toBeFallback going out of scope removes the last reference, triggering destruction
         // - This ensures infinite loop UI animations stop when node falls back
         if (!animation || (animation->GetRepeatCount() == -1 && animation->IsUiAnimation())) {
             continue;
         }
         rsUIContext_->AddAnimationInner(std::move(animation));
     }
-    animations_.clear();
 }
 
 void RSNode::AddAnimationInner(const std::shared_ptr<RSAnimation>& animation)
@@ -591,8 +584,6 @@ void RSNode::AddAnimationInner(const std::shared_ptr<RSAnimation>& animation)
     std::unique_lock<std::recursive_mutex> lock(animationMutex_);
     animations_.emplace(animation->GetId(), animation);
     animatingPropertyNum_[animation->GetPropertyId()]++;
-    SetDrawNode();
-    SetDrawNodeType(DrawNodeType::DrawPropertyType);
 }
 
 void RSNode::RemoveAnimationInner(const std::shared_ptr<RSAnimation>& animation)
@@ -2252,34 +2243,50 @@ void RSNode::SetUICompositingFilter(const OHOS::Rosen::Filter* compositingFilter
         return;
     }
     std::array<uint16_t, static_cast<size_t>(SetUIXXFilterCascadeType::MAX_TYPE)> paramCounts = { 0 };
-    // To do: generate composed filter here. Now we just set compositing blur in v1.0.
-    auto filterParas = compositingFilter->GetAllPara();
+    std::shared_ptr<RSNGFilterBase> headFilter = nullptr;
+    auto& filterParas = compositingFilter->GetAllPara();
     for (const auto& filterPara : filterParas) {
         if (filterPara == nullptr) {
             continue;
         }
-        if (filterPara->GetParaType() == FilterPara::BLUR) {
-            paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::CP_BLUR)]++;
-            auto filterBlurPara = std::static_pointer_cast<FilterBlurPara>(filterPara);
-            auto blurRadius = filterBlurPara->GetRadius();
-            SetForegroundBlurRadiusX(blurRadius);
-            SetForegroundBlurRadiusY(blurRadius);
+        if (auto curFilter = RSNGFilterBase::Create(filterPara)) {
+            if (headFilter) {
+                headFilter->Append(curFilter);
+            } else {
+                headFilter = curFilter; // init headFilter
+            }
+            continue;
         }
-        if (filterPara->GetParaType() == FilterPara::PIXEL_STRETCH) {
-            paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::PIXEL_STRETCH)]++;
-            auto pixelStretchPara = std::static_pointer_cast<PixelStretchPara>(filterPara);
-            auto stretchPercent = pixelStretchPara->GetStretchPercent();
-            SetPixelStretchPercent(stretchPercent, pixelStretchPara->GetTileMode());
-        }
-        if (filterPara->GetParaType() == FilterPara::RADIUS_GRADIENT_BLUR) {
-            paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::RADIUS_GRADIENT_BLUR)]++;
-            auto radiusGradientBlurPara = std::static_pointer_cast<RadiusGradientBlurPara>(filterPara);
-            auto rsLinearGradientBlurPara = std::make_shared<RSLinearGradientBlurPara>(
-                radiusGradientBlurPara->GetBlurRadius(),
-                radiusGradientBlurPara->GetFractionStops(),
-                radiusGradientBlurPara->GetDirection());
-            rsLinearGradientBlurPara->isRadiusGradient_ = true;
-            SetLinearGradientBlurPara(rsLinearGradientBlurPara);
+        switch (filterPara->GetParaType()) {
+            case FilterPara::BLUR: {
+                paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::CP_BLUR)]++;
+                auto filterBlurPara = std::static_pointer_cast<FilterBlurPara>(filterPara);
+                auto blurRadius = filterBlurPara->GetRadius();
+                SetForegroundBlurRadiusX(blurRadius);
+                SetForegroundBlurRadiusY(blurRadius);
+                break;
+            }
+            case FilterPara::PIXEL_STRETCH: {
+                paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::PIXEL_STRETCH)]++;
+                auto pixelStretchPara = std::static_pointer_cast<PixelStretchPara>(filterPara);
+                auto ngFilter = RSNGFilterHelper::CreateNGPixelStretchPercentFilter(
+                    pixelStretchPara->GetStretchPercent(), static_cast<int>(pixelStretchPara->GetTileMode()));
+                SetCoverageNGFilter(ngFilter);
+                break;
+            }
+            case FilterPara::RADIUS_GRADIENT_BLUR: {
+                paramCounts[static_cast<size_t>(SetUIXXFilterCascadeType::RADIUS_GRADIENT_BLUR)]++;
+                auto radiusGradientBlurPara = std::static_pointer_cast<RadiusGradientBlurPara>(filterPara);
+                auto rsLinearGradientBlurPara = std::make_shared<RSLinearGradientBlurPara>(
+                    radiusGradientBlurPara->GetBlurRadius(),
+                    radiusGradientBlurPara->GetFractionStops(),
+                    radiusGradientBlurPara->GetDirection());
+                rsLinearGradientBlurPara->isRadiusGradient_ = true;
+                SetLinearGradientBlurPara(rsLinearGradientBlurPara);
+                break;
+            }
+            default:
+                break;
         }
     }
     if (std::accumulate(paramCounts.begin(), paramCounts.end(), 0) > 1 &&
@@ -2290,6 +2297,7 @@ void RSNode::SetUICompositingFilter(const OHOS::Rosen::Filter* compositingFilter
         params.paramCounts = paramCounts;
         ReportSetUIXXFilterCascade(params);
     }
+    SetCompositingNGFilter(headFilter);
 }
 
 void RSNode::SetUIForegroundFilter(const OHOS::Rosen::Filter* foregroundFilter)
@@ -3031,40 +3039,20 @@ void RSNode::SetColorBlendApplyType(RSColorBlendApplyType colorBlendApplyType)
         colorBlendApplyType);
 }
 
-void RSNode::SetPixelStretch(const Vector4f& stretchSize, Drawing::TileMode stretchTileMode)
+void RSNode::SetCoverageNGFilter(const std::shared_ptr<RSNGFilterBase>& filter)
 {
-    SetPropertyNG<ModifierNG::RSPixelStretchModifier, &ModifierNG::RSPixelStretchModifier::SetPixelStretchSize>(
-        stretchSize);
-    SetPropertyNG<ModifierNG::RSPixelStretchModifier, &ModifierNG::RSPixelStretchModifier::SetPixelStretchTileMode>(
-        static_cast<int>(stretchTileMode));
-}
-
-void RSNode::SetPixelStretchPercent(const Vector4f& stretchPercent, Drawing::TileMode stretchTileMode)
-{
-    SetPropertyNG<ModifierNG::RSPixelStretchModifier, &ModifierNG::RSPixelStretchModifier::SetPixelStretchPercent>(
-        stretchPercent);
-    SetPropertyNG<ModifierNG::RSPixelStretchModifier, &ModifierNG::RSPixelStretchModifier::SetPixelStretchTileMode>(
-        static_cast<int>(stretchTileMode));
-}
-
-void RSNode::SetPixelStretch(const PixelStretchConfig& config, Drawing::TileMode stretchTileMode)
-{
-    std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
-    if (config.usePercent) {
-        SetPropertyNGWithoutLock<ModifierNG::RSPixelStretchModifier,
-            &ModifierNG::RSPixelStretchModifier::SetPixelStretchPercent>(config.vector);
-        SetPropertyNGWithoutLock<ModifierNG::RSPixelStretchModifier,
-            &ModifierNG::RSPixelStretchModifier::SetPixelStretchSize>(Vector4f(0.f));
-    } else {
-        SetPropertyNGWithoutLock<ModifierNG::RSPixelStretchModifier,
-            &ModifierNG::RSPixelStretchModifier::SetPixelStretchSize>(config.vector);
-        SetPropertyNGWithoutLock<ModifierNG::RSPixelStretchModifier,
-            &ModifierNG::RSPixelStretchModifier::SetPixelStretchPercent>(Vector4f(0.f));
+    if (!filter) {
+        std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
+        auto modifier = GetModifierCreatedBySetter(ModifierNG::RSModifierType::COVERAGE_FILTER);
+        if (modifier != nullptr) {
+            modifier->DetachProperty(ModifierNG::RSPropertyType::COVERAGE_NG_FILTER);
+        }
+        return;
     }
-    SetPropertyNGWithoutLock<ModifierNG::RSPixelStretchModifier,
-        &ModifierNG::RSPixelStretchModifier::SetPixelStretchTileMode>(static_cast<int>(stretchTileMode));
+    SetPropertyNG<ModifierNG::RSCoverageFilterModifier,
+        &ModifierNG::RSCoverageFilterModifier::SetCoverageNGFilter>(filter);
 }
- 
+
 void RSNode::SetWaterRippleParams(const RSWaterRipplePara& params, float progress)
 {
     SetPropertyNG<ModifierNG::RSBackgroundFilterModifier,
@@ -3151,6 +3139,10 @@ void RSNode::NotifyTransition(const std::shared_ptr<const RSTransitionEffect>& e
 {
     if (rsUIContext_ == nullptr) {
         ROSEN_LOGE("RSNode::NotifyTransition, rsUIContext is null!");
+        return;
+    }
+    if (effect == nullptr) {
+        ROSEN_LOGE("RSNode::NotifyTransition, effect is null!");
         return;
     }
     auto implicitAnimator = rsUIContext_->GetRSImplicitAnimator();
@@ -3362,51 +3354,6 @@ void RSNode::PopFrontRSCmdModifierQueue()
     }
 }
 
-void RSNode::LoadRenderNodeIfNeed() const
-{
-    std::unique_lock<std::recursive_mutex> lock(lazyLoadMutex_);
-    if (!lazyLoad_) {
-        return;
-    }
-
-    for (auto& command : lazyLoadCommands_) {
-        AddCommandInner(command.command_, command.isRenderServiceCommand_, command.followType_, command.nodeId_);
-    }
-    lazyLoadCommands_.clear();
-    lazyLoad_ = false;
-    if (nodeState_ == RSNodeState::LAZY_LOAD) {
-        nodeState_ = RSNodeState::ACTIVE;
-    } else {
-        RS_LOGE("LoadRenderNodeIfNeed: nodeState_ is not LAZY_LOAD, nodeId: %{public}" PRIu64
-            ", current state: %{public}d", id_, static_cast<int>(nodeState_));
-    }
-    int index{0};
-    for (auto weakChild : children_) {
-        auto child = weakChild.lock();
-        if (child == nullptr) {
-            continue;
-        }
-        // since LoadRenderNodeIfNeed may called before addchild,
-        // we must rebuildtree here incase child node can not be found in map
-        child->RebuildTree();
-        // construct command using child's GetHierarchyCommandNodeId(), not GetId()
-        auto childId = child->GetHierarchyCommandNodeId();
-        std::unique_ptr<RSCommand> command = std::make_unique<RSBaseNodeAddChild>(id_, childId, index);
-        AddCommandInner(command, IsRenderServiceNode(), GetFollowType(), id_);
-        if (child->GetRSUIContext() != GetRSUIContext()) {
-            std::unique_ptr<RSCommand> child_command = std::make_unique<RSBaseNodeAddChild>(id_, childId, index);
-            child->AddCommandInner(child_command, IsRenderServiceNode(), GetFollowType(), id_);
-        }
-        ++index;
-    }
-    NotifyPageNodeChanged();
-}
-
-void RSNode::ReleaseInRender()
-{
-    SetNodeState(RSNodeState::INACTIVE);
-}
-
 void RSNode::DoFlushModifier()
 {
     std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
@@ -3418,7 +3365,8 @@ void RSNode::DoFlushModifier()
     if (!modifiersNG_.empty()) {
         std::unique_ptr<RSCommand> removeAllModifiersCommand = std::make_unique<RSRemoveAllModifiersNG>(GetId());
         AddCommand(removeAllModifiersCommand, IsRenderServiceNode(), GetFollowType(), GetId());
-        for (const auto& [_, modifier] : modifiersNG_) {
+        auto modifiersNG = modifiersNG_;
+        for (const auto& [_, modifier] : modifiersNG) {
             if (modifier->IsCustom()) {
                 std::static_pointer_cast<ModifierNG::RSCustomModifier>(modifier)->UpdateDrawCmdList();
             }
@@ -3684,17 +3632,23 @@ void RSNode::RegisterTransitionPair(const std::shared_ptr<RSUIContext> rsUIConte
     }
     RS_TRACE_NAME_FMT("RSNode::RegisterTransitionPair inNodeId: %" PRIu64 " outNodeId: %" PRIu64 " isInSameWindow: %d",
         inNodeId, outNodeId, isInSameWindow);
+    if (auto inNode = rsUIContext->GetNodeMap().GetNode<RSNode>(inNodeId)) {
+        inNode->transitionPairInfo_.reset();
+        inNode->SetDrawNode();
+        inNode->RebuildTree();
+        inNode->transitionPairInfo_ = TransitionPairInfo{ inNodeId, outNodeId, isInSameWindow };
+    }
+    if (auto outNode = rsUIContext->GetNodeMap().GetNode<RSNode>(outNodeId)) {
+        outNode->transitionPairInfo_.reset();
+        outNode->SetDrawNode();
+        outNode->RebuildTree();
+        outNode->transitionPairInfo_ = TransitionPairInfo{ inNodeId, outNodeId, isInSameWindow };
+    }
     std::unique_ptr<RSCommand> command = std::make_unique<RSRegisterGeometryTransitionNodePair>(inNodeId, outNodeId,
         isInSameWindow);
     auto transaction = rsUIContext->GetRSTransaction();
     if (transaction != nullptr) {
         transaction->AddCommand(command, true);
-    }
-    if (auto inNode = rsUIContext->GetNodeMap().GetNode<RSNode>(inNodeId)) {
-        inNode->transitionPairInfo_ = TransitionPairInfo{ inNodeId, outNodeId, isInSameWindow };
-    }
-    if (auto outNode = rsUIContext->GetNodeMap().GetNode<RSNode>(outNodeId)) {
-        outNode->transitionPairInfo_ = TransitionPairInfo{ inNodeId, outNodeId, isInSameWindow };
     }
 }
 
@@ -3796,6 +3750,8 @@ void RSNode::MarkUifirstNode(bool isUifirstNode)
     if (isUifirstNode_ == isUifirstNode) {
         return;
     }
+    ROSEN_LOGI("RSNode::MarkUifirstNode, Id: %{public}" PRIu64 ", isUifirstNode: %{public}d -> %{public}d", GetId(),
+        isUifirstNode_, isUifirstNode);
     isUifirstNode_ = isUifirstNode;
     SetRSCmdProperty<IsUifirstNodeCmdModifier>(IsUifirstNodeCmdParam{
         isUifirstNode
@@ -3808,6 +3764,9 @@ void RSNode::MarkUifirstNode(bool isForceFlag, bool isUifirstEnable)
     if (isForceFlag == isForceFlag_ && isUifirstEnable_ == isUifirstEnable) {
         return;
     }
+    ROSEN_LOGI("RSNode::MarkUifirstNode, Id: %{public}" PRIu64 ", isForceFlag: %{public}d -> %{public}d, "
+        "isUifirstEnable: %{public}d -> %{public}d", GetId(), isForceFlag_, isForceFlag, isUifirstEnable_,
+        isUifirstEnable);
     isForceFlag_ = isForceFlag;
     isUifirstEnable_ = isUifirstEnable;
     SetRSCmdProperty<IsForceUifirstNodeCmdModifier>(IsForceUifirstNodeCmdParam{
@@ -3855,6 +3814,8 @@ void RSNode::SetUIFirstSwitch(RSUIFirstSwitch uiFirstSwitch)
     if (uiFirstSwitch_ == uiFirstSwitch) {
         return;
     }
+    ROSEN_LOGI("RSNode::SetUIFirstSwitch, Id: %{public}" PRIu64 ", switch: %{public}d -> %{public}d", GetId(),
+        static_cast<int>(uiFirstSwitch_), static_cast<int>(uiFirstSwitch));
     uiFirstSwitch_ = uiFirstSwitch;
     SetRSCmdProperty<UIFirstSwitchCmdModifier>(UIFirstSwitchCmdParam{
         uiFirstSwitch
@@ -3936,10 +3897,8 @@ void RSNode::SetOverlayNGShader(const std::shared_ptr<RSNGShaderBase>& overlaySh
 void RSNode::SetAiInvert(const Vector4f& aiInvert)
 {
     CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
-    auto filter = RSNGFilterHelper::CreateNGBinarizationFilter(
-        aiInvert.x_, aiInvert.y_, aiInvert.z_, aiInvert.w_);
-    SetPropertyNG<ModifierNG::RSCompositingFilterModifier,
-        &ModifierNG::RSCompositingFilterModifier::SetColorNGFilter>(filter);
+    SetPropertyNG<ModifierNG::RSCompositingFilterModifier, &ModifierNG::RSCompositingFilterModifier::SetAiInvert>(
+        aiInvert);
 }
 
 void RSNode::SetGrayScale(float grayScale)
@@ -3997,36 +3956,18 @@ void RSNode::SetColorBlend(uint32_t colorValue)
         colorBlend);
 }
 
-void RSNode::SetColorMatrix(std::optional<Drawing::ColorMatrix> colorMatrix)
-{
-    if (!colorMatrix.has_value()) {
-        std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
-        CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
-        auto modifier = GetModifierCreatedBySetter(ModifierNG::RSModifierType::COMPOSITING_FILTER);
-        if (modifier != nullptr) {
-            modifier->DetachProperty(ModifierNG::RSPropertyType::COLOR_MATRIX);
-        }
-        return;
-    }
-    CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
-    SetPropertyNG<ModifierNG::RSCompositingFilterModifier,
-        &ModifierNG::RSCompositingFilterModifier::SetColorMatrix>(colorMatrix.value());
-}
-
 void RSNode::SetLightUpEffectDegree(float lightUpEffectDegree)
 {
     CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
-    auto filter = RSNGFilterHelper::CreateNGLightUpEffectFilter(lightUpEffectDegree);
     SetPropertyNG<ModifierNG::RSCompositingFilterModifier,
-        &ModifierNG::RSCompositingFilterModifier::SetColorNGFilter>(filter);
+        &ModifierNG::RSCompositingFilterModifier::SetLightUpEffectDegree>(lightUpEffectDegree);
 }
 
 void RSNode::SetDynamicDimDegree(const float dimDegree)
 {
     CHECK_FALSE_RETURN(CheckMultiThreadAccess(__func__));
-    auto filter = RSNGFilterHelper::CreateNGDynamicDimFilter(dimDegree);
     SetPropertyNG<ModifierNG::RSCompositingFilterModifier,
-        &ModifierNG::RSCompositingFilterModifier::SetColorNGFilter>(filter);
+        &ModifierNG::RSCompositingFilterModifier::SetDynamicDimDegree>(dimDegree);
 }
 
 void RSNode::SetSystemBarEffect()
@@ -4127,16 +4068,16 @@ bool RSNode::FlushCachedModifiersRecursively()
 
 bool RSNode::SetNodeState(RSNodeState state)
 {
-    RSNodeState oldState = nodeState_;
+    RSNodeState oldState = GetNodeState();
     if (oldState == state) {
         return true;
     }
     bool isValidTransition = (oldState == RSNodeState::ACTIVE && state == RSNodeState::INACTIVE) ||
                             (oldState == RSNodeState::INACTIVE && state == RSNodeState::ACTIVE) ||
                             (oldState == RSNodeState::LAZY_LOAD && state == RSNodeState::ACTIVE);
-    
+
     if (isValidTransition) {
-        nodeState_ = state;
+        nodeState_.store(state, std::memory_order_relaxed);
         return true;
     } else {
         ROSEN_LOGE("RSNode::SetNodeState: invalid state transition nodeid %{public}" PRIu64
@@ -4151,7 +4092,14 @@ void RSNode::AddChild(SharedPtr child, int index)
         ROSEN_LOGE("RSNode::AddChild, child is nullptr");
         return;
     }
-    child->RebuildTree();
+    if (GetNodeState() == RSNodeState::ACTIVE) {
+        if (child->shadowNodeFlag_) {
+            if (SharedPtr childInMap = GetNodeInMap(child->GetId())) {
+                childInMap->RebuildTree();
+            }
+        }
+        child->RebuildTree();
+    }
     if (!IsTextureExportNode() && child->IsTextureExportNode() && AddCompositeNodeChild(child, index)) {
         return;
     }
@@ -4165,13 +4113,6 @@ void RSNode::AddChild(SharedPtr child, int index)
     }
     if (frameNodeId_ < 0) {
         child->SetDrawNode();
-    }
-    if (child->shadowNodeFlag_) {
-        if (SharedPtr childInMap = GetNodeInMap(child->GetId())) {
-            childInMap->LoadRenderNodeIfNeed();
-        }
-    } else {
-        child->LoadRenderNodeIfNeed();
     }
     AddChildInner(child, index);
 }
@@ -4479,15 +4420,16 @@ void RSNode::ClearChildren()
 
 bool RSNode::ReCreateNodeInRender()
 {
-    if (GetNodeState() == RSNodeState::LAZY_LOAD) {
-        // Skip rebuilding the LAZY_LOAD node itself, but keep rebuilding its subtree.
-        return true;
-    }
     if (GetNodeState() == RSNodeState::ACTIVE) {
         // ACTIVE node don't need rebuild
         return false;
     }
     SetNodeState(RSNodeState::ACTIVE);
+    if (IsRenderServiceNode()) {
+        hasCreateRenderNodeInRS_ = true;
+    } else {
+        hasCreateRenderNodeInRT_ = true;
+    }
     // 恢复node
     CreateRenderNode();
 
@@ -4554,11 +4496,8 @@ void RSNode::RebuildAnimationInRender()
 
 void RSNode::RebuildTree()
 {
-    if (GetNodeState() != RSNodeState::INACTIVE) {
+    if (GetNodeState() == RSNodeState::ACTIVE) {
         return;
-    }
-    if (auto rsUIContext = GetRSUIContext()) {
-        rsUIContext->SetRebuildState(RebuildState::Rebuilding);
     }
     if (isTextureExportNode_) {
         return;
@@ -4586,7 +4525,7 @@ void RSNode::_RebuildTreeLevel(const std::vector<std::tuple<RSNode*, RSNode*, si
     if (level.empty()) {
         return;
     }
- 
+
     std::vector<std::tuple<RSNode*, RSNode*, size_t>> nextLevel;
     for (const auto& [node, parent, childIndex] : level) {
         if (node->ReCreateNodeInRender()) {
@@ -4597,14 +4536,11 @@ void RSNode::_RebuildTreeLevel(const std::vector<std::tuple<RSNode*, RSNode*, si
                 }
             }
         }
- 
-        if (GetNodeState() != RSNodeState::LAZY_LOAD) {
-            // LAZY_LOAD will rebuild its child relationship in LoadRenderNodeIfNeed
-            auto childId = node->GetHierarchyCommandNodeId();
-            auto parentId = parent->GetHierarchyCommandNodeId();
-            std::unique_ptr<RSCommand> command = std::make_unique<RSBaseNodeAddChild>(parentId, childId, childIndex);
-            AddCommand(command, IsRenderServiceNode(), GetFollowType(), parentId);
-        }
+
+        auto childId = node->GetHierarchyCommandNodeId();
+        auto parentId = parent->GetHierarchyCommandNodeId();
+        std::unique_ptr<RSCommand> command = std::make_unique<RSBaseNodeAddChild>(parentId, childId, childIndex);
+        AddCommand(command, IsRenderServiceNode(), GetFollowType(), parentId);
     }
     _RebuildTreeLevel(nextLevel);
 }
@@ -4615,7 +4551,7 @@ bool RSNode::CheckAndWaitForNodeRebuild()
     if (rsUIContext == nullptr) {
         return true;
     }
-    if (nodeState_ == RSNodeState::ACTIVE) {
+    if (GetNodeState() == RSNodeState::ACTIVE) {
         RebuildState states = rsUIContext->GetRebuildState();
         if (states == RebuildState::Normal) {
             return true;
@@ -4623,6 +4559,7 @@ bool RSNode::CheckAndWaitForNodeRebuild()
             return rsUIContext->WaitForRebuildNormal();
         }
     }
+    rsUIContext->SetRebuildState(RebuildState::Rebuilding);
     RebuildTree();
     if (auto transaction = GetRSTransaction()) {
         transaction->FlushImplicitTransaction();
@@ -4649,10 +4586,11 @@ void RSNode::SetTextureExport(bool isTextureExportNode)
     if (exportTypeChangedCallback_) {
         exportTypeChangedCallback_(isTextureExportNode);
     }
-    if (GetNodeState() == RSNodeState::INACTIVE) {
+    if (!isTextureExportNode_ && GetNodeState() == RSNodeState::INACTIVE) {
         RebuildTree();
         return;
     }
+    SetNodeState(RSNodeState::ACTIVE);
     if ((isTextureExportNode_ && !hasCreateRenderNodeInRT_) ||
         (!isTextureExportNode_ && !hasCreateRenderNodeInRS_)) {
         CreateRenderNodeForTextureExportSwitch();
@@ -4883,6 +4821,8 @@ std::string RSNode::DumpNodeState() const
             return "INACTIVE";
         case RSNodeState::LAZY_LOAD:
             return "LAZY_LOAD";
+        default:
+            return "UNKNOWN";
     }
 }
 
@@ -4955,7 +4895,6 @@ std::string RSNode::DumpNode(int depth) const
         ss << std::to_string(child.lock() ? child.lock()->GetId() : -1) << " ";
     }
     ss << "]";
-    ss << " lazyLoad[" << std::to_string(lazyLoad_) << "]";
     ss << " nodeState[" << DumpNodeState() << "]";
     ss << " isDrawNode[" << GetIsDrawn() << "]";
 
@@ -5011,9 +4950,12 @@ void RSNode::SetInstanceId(int32_t instanceId)
     }
 }
 
-bool RSNode::AddCommandInner(std::unique_ptr<RSCommand>& command, bool isRenderServiceCommand,
+bool RSNode::AddCommand(std::unique_ptr<RSCommand>& command, bool isRenderServiceCommand,
     FollowType followType, NodeId nodeId) const
 {
+    if (GetNodeState() != RSNodeState::ACTIVE) {
+        return true;
+    }
     auto transaction = GetRSTransaction();
     if (transaction != nullptr) {
         transaction->AddCommand(command, isRenderServiceCommand, followType, nodeId);
@@ -5026,31 +4968,6 @@ bool RSNode::AddCommandInner(std::unique_ptr<RSCommand>& command, bool isRenderS
         transactionProxy->AddCommand(command, isRenderServiceCommand, followType, nodeId);
     }
     return true;
-}
-
-bool RSNode::AddCommand(std::unique_ptr<RSCommand>& command, bool isRenderServiceCommand,
-    FollowType followType, NodeId nodeId) const
-{
-    {
-        std::unique_lock<std::recursive_mutex> lock(lazyLoadMutex_);
-        if (lazyLoad_) {
-            constexpr size_t maxLazyCommandSize{8};
-            if (IsLazyLoadCommand(*command) && lazyLoadCommands_.size() < maxLazyCommandSize) {
-                lazyLoadCommands_.emplace_back(std::move(command), isRenderServiceCommand, followType, nodeId);
-                return true;
-            }
-            // lazy loaded nodes intercept child operations
-            if (IsChildOperationCommand(*command)) {
-                constexpr size_t maxChildrenSize{8};
-                if (children_.size() >= maxChildrenSize) {
-                    LoadRenderNodeIfNeed();
-                }
-                return true;
-            }
-            LoadRenderNodeIfNeed();
-        }
-    }
-    return AddCommandInner(command, isRenderServiceCommand, followType, nodeId);
 }
 
 uint64_t RSNode::GetUIContextToken() const
@@ -5111,8 +5028,17 @@ void RSNode::AddModifierInner(const std::shared_ptr<ModifierNG::RSModifier> modi
         if (modifierType == ModifierNG::RSModifierType::NODE_MODIFIER) {
             return;
         }
+        if (modifierType == ModifierNG::RSModifierType::TRANSFORM) {
+            SetDrawNodeType(DrawNodeType::GeometryPropertyType);
+        }
         NotifyPageNodeChanged();
+        if (GetNodeState() == RSNodeState::LAZY_LOAD && modifier->IsCustom()) {
+            RebuildTree();
+        }
         modifiersNG_.emplace(modifier->GetId(), modifier);
+        if (GetNodeState() != RSNodeState::ACTIVE) {
+            return;
+        }
     }
     if (modifier->IsCustom()) {
         std::static_pointer_cast<ModifierNG::RSCustomModifier>(modifier)->UpdateDrawCmdList();

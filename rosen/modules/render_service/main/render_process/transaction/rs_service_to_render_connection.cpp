@@ -200,6 +200,11 @@ ErrCode RSServiceToRenderConnection::SetRogScreenResolution(ScreenId screenId, u
     return errCode;
 }
 
+void RSServiceToRenderConnection::ClearSurfaceWatermark(pid_t pid, const std::string& name)
+{
+    renderPipelineAgent_->ClearSurfaceWatermark(pid, name, true);
+}
+
 void RSServiceToRenderConnection::ForceRefreshOneFrameWithNextVSync()
 {
     renderPipelineAgent_->ForceRefreshOneFrameWithNextVSync();
@@ -216,10 +221,12 @@ ErrCode RSServiceToRenderConnection::SetHdrForceHwcEnabled(const std::string &no
     return renderPipelineAgent_->SetHdrForceHwcEnabled(nodeIdStr, isHdrForceHwcEnabled);
 }
 
-ErrCode RSServiceToRenderConnection::CreatePixelMapFromSurface(sptr<Surface> surface, const Rect &srcRect,
-    std::shared_ptr<Media::PixelMap> &pixelMap, bool transformEnabled)
+ErrCode RSServiceToRenderConnection::CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+    const Rect& srcRect, GraphicTransformType transform, bool transformEnabled,
+    std::shared_ptr<Media::PixelMap>& pixelMap)
 {
-    return renderPipelineAgent_->CreatePixelMapFromSurface(surface, srcRect, pixelMap, transformEnabled);
+    return renderPipelineAgent_->CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, transform,
+        transformEnabled, pixelMap);
 }
 
 int32_t RSServiceToRenderConnection::GetPidGpuMemoryInMB(pid_t pid, float &gpuMemInMB)
@@ -278,6 +285,11 @@ ErrCode RSServiceToRenderConnection::GetMemoryGraphics(std::vector<MemoryGraphic
     return renderPipelineAgent_->GetMemoryGraphics(memoryGraphics);
 }
 
+ErrCode RSServiceToRenderConnection::GetRenderServiceGLMemory(uint64_t& glMemory)
+{
+    return renderPipelineAgent_->GetRenderServiceGLMemory(glMemory);
+}
+
 ErrCode RSServiceToRenderConnection::GetPixelMapByProcessId(std::vector<PixelMapInfo>& pixelMapInfoVector,
     pid_t pid, int32_t& repCode)
 {
@@ -288,6 +300,15 @@ ErrCode RSServiceToRenderConnection::SetUifirstScale(float scaleFactor)
 {
     RS_LOGD("RSServiceToRenderConnection::SetUifirstScale scaleFactor:%{public}f", scaleFactor);
     return renderPipelineAgent_->SetUifirstScale(scaleFactor);
+}
+ErrCode RSServiceToRenderConnection::TriggerImmediateCleanup(pid_t targetPid)
+{
+    return renderPipelineAgent_->TriggerImmediateCleanup(targetPid);
+}
+
+ErrCode RSServiceToRenderConnection::DropFrameByPid(const std::vector<int32_t>& pidList, int32_t dropFrameLevel)
+{
+    return renderPipelineAgent_->DropFrameByPid(pidList, dropFrameLevel);
 }
 
 ErrCode RSServiceToRenderConnection::SetColorFollow(const std::string &nodeIdStr, bool isColorFollow)

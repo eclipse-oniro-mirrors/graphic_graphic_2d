@@ -21,7 +21,8 @@
 #include "modifier_ng/appearance/rs_mask_render_modifier.h"
 #include "modifier_ng/appearance/rs_outline_render_modifier.h"
 #include "modifier_ng/appearance/rs_particle_effect_render_modifier.h"
-#include "modifier_ng/appearance/rs_pixel_stretch_render_modifier.h"
+#include "effect/rs_render_filter_base.h"
+#include "modifier_ng/appearance/rs_coverage_filter_render_modifier.h"
 #include "modifier_ng/appearance/rs_shadow_render_modifier.h"
 #include "modifier_ng/appearance/rs_use_effect_render_modifier.h"
 #include "modifier_ng/appearance/rs_visibility_render_modifier.h"
@@ -66,9 +67,10 @@ void DoParticleEffect(FuzzedDataProvider& fdp)
 
 void DoPixelStretch(FuzzedDataProvider& fdp)
 {
-    auto modifier = std::make_shared<ModifierNG::RSPixelStretchRenderModifier>();
+    auto modifier = std::make_shared<ModifierNG::RSCoverageFilterRenderModifier>();
     RSProperties properties;
-    properties.SetPixelStretchTileMode(fdp.ConsumeIntegral<int>());
+    properties.SetCoverageNGFilter(
+        fdp.ConsumeBool() ? RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH) : nullptr);
     modifier->ResetProperties(properties);
 }
 

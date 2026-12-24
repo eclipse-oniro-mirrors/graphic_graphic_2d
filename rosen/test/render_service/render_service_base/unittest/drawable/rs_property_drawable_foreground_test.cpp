@@ -15,7 +15,9 @@
 
 #include <gtest/gtest.h>
 #include "draw/surface.h"
+#include "drawable/rs_property_drawable_utils.h"
 #include "drawable/rs_property_drawable_foreground.h"
+#include "drawable/rs_effect_drawable_utils.h"
 #include "drawable/rs_render_node_drawable_adapter.h"
 #include "effect/rs_render_filter_base.h"
 #include "effect/rs_render_mask_base.h"
@@ -27,10 +29,13 @@
 #include "pipeline/rs_depth_render_node.h"
 #include "animation/rs_render_particle_pool.h"
 #include "pipeline/rs_render_node.h"
+#include "platform/common/rs_system_properties.h"
 #include "property/rs_spatial_effect_def.h"
 #include "property/rs_spatial_effect_manager.h"
 #include "recording/recording_canvas.h"
 #include "render/rs_drawing_filter.h"
+#include "render/rs_pixel_stretch_params.h"
+#include "render/rs_render_mesa_blur_filter.h"
 #include "render/rs_foreground_effect_filter.h"
 #include "common/rs_obj_abs_geometry.h"
 
@@ -59,6 +64,16 @@ void RSPropertyDrawableForegroundTest::TearDown() {}
  */
 HWTEST_F(RSPropertyDrawableForegroundTest, OnGenerateAndOnUpdateTest001, TestSize.Level1)
 {
+    RSRenderNode renderNodeTest1(0);
+    Vector4f aiInvertTest(0.0f, 0.0f, 0.0f, 1.0f);
+    std::shared_ptr<DrawableV2::RSBinarizationDrawable> binarizationDrawable =
+        std::make_shared<DrawableV2::RSBinarizationDrawable>();
+    EXPECT_NE(binarizationDrawable, nullptr);
+    renderNodeTest1.renderProperties_.GetEffectProperties().GetFilterEffect().aiInvert_ = std::nullopt;
+    EXPECT_EQ(binarizationDrawable->OnGenerate(renderNodeTest1), nullptr);
+    renderNodeTest1.renderProperties_.GetEffectProperties().GetFilterEffect().aiInvert_ = aiInvertTest;
+    EXPECT_NE(binarizationDrawable->OnGenerate(renderNodeTest1), nullptr);
+
     RSRenderNode renderNodeTest2(0);
     std::shared_ptr<DrawableV2::RSColorFilterDrawable> colorFilterDrawable =
         std::make_shared<DrawableV2::RSColorFilterDrawable>();
@@ -69,6 +84,15 @@ HWTEST_F(RSPropertyDrawableForegroundTest, OnGenerateAndOnUpdateTest001, TestSiz
     EXPECT_NE(colorFilter, nullptr);
     renderNodeTest2.renderProperties_.GetEffectProperties().GetFilterEffect().colorFilter_ = colorFilter;
     EXPECT_NE(colorFilterDrawable->OnGenerate(renderNodeTest2), nullptr);
+
+    RSRenderNode renderNodeTest3(0);
+    std::shared_ptr<DrawableV2::RSLightUpEffectDrawable> lightUpEffectDrawable =
+        std::make_shared<DrawableV2::RSLightUpEffectDrawable>();
+    EXPECT_NE(lightUpEffectDrawable, nullptr);
+    renderNodeTest3.renderProperties_.GetEffectProperties().GetFilterEffect().lightUpEffectDegree_ = -1.0f;
+    EXPECT_EQ(lightUpEffectDrawable->OnGenerate(renderNodeTest3), nullptr);
+    renderNodeTest3.renderProperties_.GetEffectProperties().GetFilterEffect().lightUpEffectDegree_ = 0.1f;
+    EXPECT_NE(lightUpEffectDrawable->OnGenerate(renderNodeTest3), nullptr);
 }
 
 /**
@@ -79,6 +103,17 @@ HWTEST_F(RSPropertyDrawableForegroundTest, OnGenerateAndOnUpdateTest001, TestSiz
  */
 HWTEST_F(RSPropertyDrawableForegroundTest, OnGenerateAndOnUpdateTest002, TestSize.Level1)
 {
+    RSRenderNode renderNodeTest4(0);
+    std::shared_ptr<DrawableV2::RSDynamicDimDrawable> dynamicDimDrawable =
+        std::make_shared<DrawableV2::RSDynamicDimDrawable>();
+    EXPECT_NE(dynamicDimDrawable, nullptr);
+    float dynamicDimDegreeTest1 = -1.0f;
+    float dynamicDimDegreeTest2 = 0.1f;
+    renderNodeTest4.renderProperties_.GetEffectProperties().GetFilterEffect().dynamicDimDegree_ = dynamicDimDegreeTest1;
+    EXPECT_EQ(dynamicDimDrawable->OnGenerate(renderNodeTest4), nullptr);
+    renderNodeTest4.renderProperties_.GetEffectProperties().GetFilterEffect().dynamicDimDegree_ = dynamicDimDegreeTest2;
+    EXPECT_NE(dynamicDimDrawable->OnGenerate(renderNodeTest4), nullptr);
+
     RSRenderNode renderNodeTest5(0);
     std::shared_ptr<DrawableV2::RSForegroundColorDrawable> foregroundColorDrawable =
         std::make_shared<DrawableV2::RSForegroundColorDrawable>();
@@ -126,16 +161,6 @@ HWTEST_F(RSPropertyDrawableForegroundTest, OnGenerateAndOnUpdateTest003, TestSiz
     renderNodeTest8.renderProperties_.SetForegroundFilter(foregroundFilterTest2);
     EXPECT_NE(foregroundFilterRestoreDrawable->OnGenerate(renderNodeTest8), nullptr);
     EXPECT_TRUE(foregroundFilterRestoreDrawable->OnUpdate(renderNodeTest8));
-
-    RSRenderNode renderNodeTest9(0);
-    std::shared_ptr<DrawableV2::RSPixelStretchDrawable> pixelStretchDrawable =
-        std::make_shared<DrawableV2::RSPixelStretchDrawable>();
-    EXPECT_NE(pixelStretchDrawable, nullptr);
-    renderNodeTest9.renderProperties_.SetPixelStretch(std::nullopt);
-    EXPECT_EQ(pixelStretchDrawable->OnGenerate(renderNodeTest9), nullptr);
-    Vector4f pixelStretchTest(0.0f, 0.0f, 0.0f, 1.0f);
-    renderNodeTest9.renderProperties_.SetPixelStretch(pixelStretchTest);
-    EXPECT_NE(pixelStretchDrawable->OnGenerate(renderNodeTest9), nullptr);
 }
 
 /**
@@ -209,6 +234,15 @@ HWTEST_F(RSPropertyDrawableForegroundTest, OnGenerateAndOnUpdateTest005, TestSiz
  */
 HWTEST_F(RSPropertyDrawableForegroundTest, OnSyncTest001, TestSize.Level1)
 {
+    std::shared_ptr<DrawableV2::RSBinarizationDrawable> binarizationDrawable =
+        std::make_shared<DrawableV2::RSBinarizationDrawable>();
+    EXPECT_NE(binarizationDrawable, nullptr);
+    binarizationDrawable->needSync_ = true;
+    std::optional<Vector4f> stagingAiInvert = 1.0f;
+    binarizationDrawable->OnSync();
+    EXPECT_FALSE(binarizationDrawable->needSync_);
+    binarizationDrawable->OnSync();
+
     std::shared_ptr<DrawableV2::RSColorFilterDrawable> colorFilterDrawable =
         std::make_shared<DrawableV2::RSColorFilterDrawable>();
     EXPECT_NE(colorFilterDrawable, nullptr);
@@ -219,6 +253,14 @@ HWTEST_F(RSPropertyDrawableForegroundTest, OnSyncTest001, TestSize.Level1)
     colorFilterDrawable->OnSync();
     EXPECT_FALSE(colorFilterDrawable->needSync_);
     colorFilterDrawable->OnSync();
+
+    std::shared_ptr<DrawableV2::RSLightUpEffectDrawable> lightUpEffectDrawable =
+        std::make_shared<DrawableV2::RSLightUpEffectDrawable>();
+    EXPECT_NE(lightUpEffectDrawable, nullptr);
+    lightUpEffectDrawable->needSync_ = true;
+    lightUpEffectDrawable->OnSync();
+    EXPECT_FALSE(lightUpEffectDrawable->needSync_);
+    lightUpEffectDrawable->OnSync();
 }
 
 /**
@@ -231,6 +273,13 @@ HWTEST_F(RSPropertyDrawableForegroundTest, OnSyncTest002, TestSize.Level1)
 {
     const NodeId nodeID = 10;
 
+    std::shared_ptr<DrawableV2::RSDynamicDimDrawable> dynamicDimDrawable =
+        std::make_shared<DrawableV2::RSDynamicDimDrawable>();
+    EXPECT_NE(dynamicDimDrawable, nullptr);
+    dynamicDimDrawable->needSync_ = true;
+    dynamicDimDrawable->OnSync();
+    EXPECT_FALSE(dynamicDimDrawable->needSync_);
+    dynamicDimDrawable->OnSync();
     std::shared_ptr<DrawableV2::RSForegroundFilterDrawable> foregroundFilterDrawable =
         std::make_shared<DrawableV2::RSForegroundFilterDrawable>();
     EXPECT_NE(foregroundFilterDrawable, nullptr);
@@ -255,114 +304,8 @@ HWTEST_F(RSPropertyDrawableForegroundTest, OnSyncTest002, TestSize.Level1)
     EXPECT_FALSE(foregroundFilterRestoreDrawable->needSync_);
     EXPECT_EQ(foregroundFilterRestoreDrawable->renderNodeId_, nodeID);
     foregroundFilterRestoreDrawable->OnSync();
-
-    std::shared_ptr<DrawableV2::RSPixelStretchDrawable> pixelStretchDrawable =
-        std::make_shared<DrawableV2::RSPixelStretchDrawable>();
-    EXPECT_NE(pixelStretchDrawable, nullptr);
-    pixelStretchDrawable->stagingPixelStretch_ = 1.0f;
-    pixelStretchDrawable->needSync_ = true;
-    pixelStretchDrawable->OnSync();
-    EXPECT_FALSE(pixelStretchDrawable->needSync_);
-    pixelStretchDrawable->OnSync();
 }
 
-namespace {
-class AlphaRecordPaintFilterCanvas : public RSPaintFilterCanvas {
-public:
-    explicit AlphaRecordPaintFilterCanvas(Drawing::Surface* surface)
-        : RSPaintFilterCanvas(surface) {}
-
-    void SaveLayer(const Drawing::SaveLayerOps& saveLayerOps) override
-    {
-        alphaAtSaveLayer_ = GetAlpha();
-        RSPaintFilterCanvas::SaveLayer(saveLayerOps);
-    }
-
-    // alpha observed by SaveLayer, negative when SaveLayer was not reached
-    float alphaAtSaveLayer_ = -1.0f;
-};
-} // namespace
-
-/**
- * @tc.name: ColorFilterDrawableColorMatrixTest001
- * @tc.desc: RSColorFilterDrawable records, syncs and propagates isColorMatrixFilter based on the
- *           node color matrix property: with a color matrix the flag drives the alpha reset in
- *           DrawColorFilter through OnDraw, without a color matrix the legacy behaviour is kept,
- *           and a node without any color filter does not update the drawable at all
- * @tc.type: FUNC
- * @tc.require:issueI9SCBR
- */
-HWTEST_F(RSPropertyDrawableForegroundTest, ColorFilterDrawableColorMatrixTest001, TestSize.Level1)
-{
-    auto surface = Drawing::Surface::MakeRasterN32Premul(10, 10);
-    ASSERT_NE(surface, nullptr);
-
-    // node with color filter + color matrix: flag is recorded, synced and propagated
-    // all the way to DrawColorFilter, resetting the canvas alpha for the SaveLayer call
-    {
-        RSRenderNode node(0);
-        std::shared_ptr<DrawableV2::RSColorFilterDrawable> colorFilterDrawable =
-            std::make_shared<DrawableV2::RSColorFilterDrawable>();
-        ASSERT_NE(colorFilterDrawable, nullptr);
-        std::shared_ptr<Drawing::ColorFilter> colorFilter = std::make_shared<Drawing::ColorFilter>();
-        ASSERT_NE(colorFilter, nullptr);
-        node.renderProperties_.GetEffectProperties().GetFilterEffect().colorFilter_ = colorFilter;
-        node.renderProperties_.SetColorMatrix(Drawing::ColorMatrix());
-
-        EXPECT_TRUE(colorFilterDrawable->OnUpdate(node));
-        EXPECT_TRUE(colorFilterDrawable->needSync_);
-        EXPECT_TRUE(colorFilterDrawable->stagingIsColorMatrixFilter_);
-
-        colorFilterDrawable->OnSync();
-        EXPECT_FALSE(colorFilterDrawable->needSync_);
-        EXPECT_TRUE(colorFilterDrawable->isColorMatrixFilter_);
-
-        AlphaRecordPaintFilterCanvas paintFilterCanvas(surface.get());
-        paintFilterCanvas.SetAlpha(0.5f);
-        colorFilterDrawable->OnDraw(&paintFilterCanvas, nullptr);
-        EXPECT_EQ(paintFilterCanvas.alphaAtSaveLayer_, 1.0f);
-        EXPECT_EQ(paintFilterCanvas.GetAlpha(), 0.5f);
-    }
-
-    // node with color filter but no color matrix: flag stays false, legacy path on OnDraw
-    {
-        RSRenderNode node(0);
-        std::shared_ptr<DrawableV2::RSColorFilterDrawable> colorFilterDrawable =
-            std::make_shared<DrawableV2::RSColorFilterDrawable>();
-        ASSERT_NE(colorFilterDrawable, nullptr);
-        std::shared_ptr<Drawing::ColorFilter> colorFilter = std::make_shared<Drawing::ColorFilter>();
-        ASSERT_NE(colorFilter, nullptr);
-        node.renderProperties_.GetEffectProperties().GetFilterEffect().colorFilter_ = colorFilter;
-
-        EXPECT_TRUE(colorFilterDrawable->OnUpdate(node));
-        EXPECT_FALSE(colorFilterDrawable->stagingIsColorMatrixFilter_);
-
-        colorFilterDrawable->OnSync();
-        EXPECT_FALSE(colorFilterDrawable->isColorMatrixFilter_);
-
-        AlphaRecordPaintFilterCanvas paintFilterCanvas(surface.get());
-        paintFilterCanvas.SetAlpha(0.5f);
-        colorFilterDrawable->OnDraw(&paintFilterCanvas, nullptr);
-        EXPECT_EQ(paintFilterCanvas.alphaAtSaveLayer_, 0.5f);
-        EXPECT_EQ(paintFilterCanvas.GetAlpha(), 0.5f);
-    }
-
-    // color matrix alone does not drive the drawable: no filter means no update, sync is a no-op
-    {
-        RSRenderNode node(0);
-        std::shared_ptr<DrawableV2::RSColorFilterDrawable> colorFilterDrawable =
-            std::make_shared<DrawableV2::RSColorFilterDrawable>();
-        ASSERT_NE(colorFilterDrawable, nullptr);
-        node.renderProperties_.GetEffectProperties().GetFilterEffect().colorFilter_ = nullptr;
-        node.renderProperties_.SetColorMatrix(Drawing::ColorMatrix());
-
-        EXPECT_FALSE(colorFilterDrawable->OnUpdate(node));
-        EXPECT_FALSE(colorFilterDrawable->stagingIsColorMatrixFilter_);
-
-        colorFilterDrawable->OnSync(); // needSync_ not set, sync is a no-op
-        EXPECT_FALSE(colorFilterDrawable->isColorMatrixFilter_);
-    }
-}
 /**
  * @tc.name: OnDrawAndRunTest001
  * @tc.desc: OnDrawAndRun test
@@ -1826,234 +1769,354 @@ HWTEST_F(RSPropertyDrawableForegroundTest, RSForegroundFilterRestoreDrawableIsDr
     EXPECT_TRUE(drawable->OnUpdate(renderNode));
     EXPECT_EQ(drawable->stagingDrawRect_, nullptr);
 }
-
 /**
- * @tc.name: ColorNGFilterOnUpdateOnlyNGFilter
- * @tc.desc: OnUpdate with only ColorNGFilter set (no traditional ColorFilter)
+ * @tc.name: RSForegroundFilterRestoreDrawableGetMemorySize
+ * @tc.desc: GetMemorySize reports the concrete size and adds both owned draw rects when present.
  * @tc.type: FUNC
+ * @tc.require: SR20260922905740
  */
-HWTEST_F(RSPropertyDrawableForegroundTest, ColorNGFilterOnUpdateOnlyNGFilter, TestSize.Level1)
+HWTEST_F(RSPropertyDrawableForegroundTest, RSForegroundFilterRestoreDrawableGetMemorySize, TestSize.Level1)
 {
-    RSRenderNode node(0);
-    auto filter = RSNGRenderFilterBase::Create(RSNGEffectType::BINARIZATION);
-    ASSERT_NE(filter, nullptr);
-    node.GetMutableRenderProperties().SetColorNGFilter(filter);
-    node.GetMutableRenderProperties().GetEffectProperties().GetFilterEffect().colorFilter_ = nullptr;
-
-    auto drawable = DrawableV2::RSColorFilterDrawable::OnGenerate(node);
-    ASSERT_NE(drawable, nullptr);
-    EXPECT_TRUE(drawable->OnUpdate(node));
+    auto drawable = std::make_shared<DrawableV2::RSForegroundFilterRestoreDrawable>();
+    EXPECT_EQ(drawable->GetStructSize(), sizeof(DrawableV2::RSForegroundFilterRestoreDrawable));
+    EXPECT_EQ(drawable->GetMemorySize(), drawable->GetStructSize());
+ 
+    drawable->stagingDrawRect_ = std::make_unique<RectF>();
+    drawable->drawRect_ = std::make_unique<RectF>();
+    const size_t expected = drawable->GetStructSize() + sizeof(RectF) + sizeof(RectF);
+    EXPECT_EQ(drawable->GetMemorySize(), expected);
+    EXPECT_GT(drawable->GetMemorySize(), drawable->GetStructSize());
 }
 
 /**
- * @tc.name: ColorNGFilterOnUpdateBothFilters
- * @tc.desc: OnUpdate with both traditional ColorFilter and ColorNGFilter set
+ * @tc.name: RSFilterSetPixelStretchFusedWithNegative
+ * @tc.desc: Negative stretch is fused into a MESA blur filter.
  * @tc.type: FUNC
  */
-HWTEST_F(RSPropertyDrawableForegroundTest, ColorNGFilterOnUpdateBothFilters, TestSize.Level1)
+HWTEST_F(RSPropertyDrawableForegroundTest, RSFilterSetPixelStretchFusedWithNegative, TestSize.Level1)
 {
-    RSRenderNode node(0);
-    auto colorFilter = std::make_shared<Drawing::ColorFilter>();
-    ASSERT_NE(colorFilter, nullptr);
-    node.GetMutableRenderProperties().GetEffectProperties().GetFilterEffect().colorFilter_ = colorFilter;
-    auto ngFilter = RSNGRenderFilterBase::Create(RSNGEffectType::LIGHT_UP_EFFECT);
-    ASSERT_NE(ngFilter, nullptr);
-    node.GetMutableRenderProperties().SetColorNGFilter(ngFilter);
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    auto bgFilter = properties.GetBackgroundFilter();
+    ASSERT_NE(bgFilter, nullptr);
 
-    auto drawable = DrawableV2::RSColorFilterDrawable::OnGenerate(node);
-    ASSERT_NE(drawable, nullptr);
-    EXPECT_TRUE(drawable->OnUpdate(node));
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    psFilter->Setter<PixelStretchLeftRenderTag>(-5.f);
+    psFilter->Setter<PixelStretchBottomRenderTag>(-5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+
+    EXPECT_EQ(DrawableV2::RSEffectDrawableUtils::RSFilterSetPixelStretch(properties, bgFilter),
+        RSSystemProperties::GetMESABlurFuzedEnabled());
 }
 
 /**
- * @tc.name: ColorNGFilterOnUpdateBothNull
- * @tc.desc: OnUpdate returns false when both colorFilter and colorNGFilter are null
+ * @tc.name: RSFilterSetPixelStretchPositiveNotFused
+ * @tc.desc: Positive stretch is not fused.
  * @tc.type: FUNC
  */
-HWTEST_F(RSPropertyDrawableForegroundTest, ColorNGFilterOnUpdateBothNull, TestSize.Level1)
+HWTEST_F(RSPropertyDrawableForegroundTest, RSFilterSetPixelStretchPositiveNotFused, TestSize.Level1)
 {
-    RSRenderNode node(0);
-    node.GetMutableRenderProperties().GetEffectProperties().GetFilterEffect().colorFilter_ = nullptr;
-    node.GetMutableRenderProperties().SetColorNGFilter(nullptr);
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    auto bgFilter = properties.GetBackgroundFilter();
+    ASSERT_NE(bgFilter, nullptr);
 
-    auto drawable = std::make_shared<DrawableV2::RSColorFilterDrawable>();
-    ASSERT_NE(drawable, nullptr);
-    EXPECT_FALSE(drawable->OnUpdate(node));
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+    psFilter->Setter<PixelStretchBottomRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::RSFilterSetPixelStretch(properties, bgFilter));
 }
 
 /**
- * @tc.name: ColorNGFilterOnSyncWithFilter
- * @tc.desc: OnSync with stagingColorNGFilter_ set generates visualEffectContainer_
+ * @tc.name: RSFilterSetPixelStretchNonMesaNotFused
+ * @tc.desc: Negative stretch is not fused when the background filter is not MESA.
  * @tc.type: FUNC
  */
-HWTEST_F(RSPropertyDrawableForegroundTest, ColorNGFilterOnSyncWithFilter, TestSize.Level1)
+HWTEST_F(RSPropertyDrawableForegroundTest, RSFilterSetPixelStretchNonMesaNotFused, TestSize.Level1)
 {
-    auto drawable = std::make_shared<DrawableV2::RSColorFilterDrawable>();
-    ASSERT_NE(drawable, nullptr);
-    drawable->needSync_ = true;
-    drawable->stagingColorNGFilter_ = RSNGRenderFilterBase::Create(RSNGEffectType::BINARIZATION);
-    ASSERT_NE(drawable->stagingColorNGFilter_, nullptr);
-    drawable->OnSync();
-    EXPECT_FALSE(drawable->needSync_);
-    EXPECT_NE(drawable->colorNGFilter_, nullptr);
-    EXPECT_NE(drawable->visualEffectContainer_, nullptr);
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundBlurFilter();
+    auto bgFilter = properties.GetBackgroundFilter();
+    ASSERT_NE(bgFilter, nullptr);
+
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    psFilter->Setter<PixelStretchLeftRenderTag>(-5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::RSFilterSetPixelStretch(properties, bgFilter));
 }
 
 /**
- * @tc.name: ColorNGFilterOnSyncNullFilter
- * @tc.desc: OnSync with null stagingColorNGFilter_ clears visualEffectContainer_
+ * @tc.name: RSFilterSetPixelStretchZeroNotFused
+ * @tc.desc: Zero stretch is not fused.
  * @tc.type: FUNC
  */
-HWTEST_F(RSPropertyDrawableForegroundTest, ColorNGFilterOnSyncNullFilter, TestSize.Level1)
+HWTEST_F(RSPropertyDrawableForegroundTest, RSFilterSetPixelStretchZeroNotFused, TestSize.Level1)
 {
-    auto drawable = std::make_shared<DrawableV2::RSColorFilterDrawable>();
-    ASSERT_NE(drawable, nullptr);
-    drawable->needSync_ = true;
-    drawable->stagingColorNGFilter_ = nullptr;
-    drawable->OnSync();
-    EXPECT_FALSE(drawable->needSync_);
-    EXPECT_EQ(drawable->colorNGFilter_, nullptr);
-    EXPECT_EQ(drawable->visualEffectContainer_, nullptr);
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    auto bgFilter = properties.GetBackgroundFilter();
+    ASSERT_NE(bgFilter, nullptr);
+
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    properties.SetCoverageNGFilter(psFilter);
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::RSFilterSetPixelStretch(properties, bgFilter));
 }
 
 /**
- * @tc.name: ColorNGFilterOnDrawWithNGFilterOnly
- * @tc.desc: OnDraw with only ColorNGFilter (no traditional ColorFilter)
- *          (branch: filter_ == nullptr → skip; colorNGFilter_ && visualEffectContainer_ → true)
+ * @tc.name: RSFilterSetPixelStretchMixedSignNotFused
+ * @tc.desc: Mixed-sign stretch is not fused.
  * @tc.type: FUNC
  */
-HWTEST_F(RSPropertyDrawableForegroundTest, ColorNGFilterOnDrawWithNGFilterOnly, TestSize.Level1)
+HWTEST_F(RSPropertyDrawableForegroundTest, RSFilterSetPixelStretchMixedSignNotFused, TestSize.Level1)
 {
-    auto drawable = std::make_shared<DrawableV2::RSColorFilterDrawable>();
-    ASSERT_NE(drawable, nullptr);
-    drawable->filter_ = nullptr;
-    drawable->colorNGFilter_ = RSNGRenderFilterBase::Create(RSNGEffectType::DYNAMIC_DIM);
-    drawable->visualEffectContainer_ = std::make_shared<Drawing::GEVisualEffectContainer>();
-    Drawing::Canvas canvas;
-    Drawing::Rect rect(0.0f, 0.0f, 100.0f, 100.0f);
-    drawable->OnDraw(&canvas, &rect);
-    SUCCEED();
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    auto bgFilter = properties.GetBackgroundFilter();
+    ASSERT_NE(bgFilter, nullptr);
+
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    psFilter->Setter<PixelStretchLeftRenderTag>(-5.f);
+    psFilter->Setter<PixelStretchBottomRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::RSFilterSetPixelStretch(properties, bgFilter));
 }
 
 /**
- * @tc.name: ColorNGFilterOnDrawBothFilters
- * @tc.desc: OnDraw with both ColorFilter and ColorNGFilter
- *          (branch: filter_ != nullptr → draw; colorNGFilter_ && visualEffectContainer_ → draw)
+ * @tc.name: RSFilterSetPixelStretchWithoutCoverageFilter
+ * @tc.desc: Fusion is skipped when no coverage filter is set.
  * @tc.type: FUNC
  */
-HWTEST_F(RSPropertyDrawableForegroundTest, ColorNGFilterOnDrawBothFilters, TestSize.Level1)
+HWTEST_F(RSPropertyDrawableForegroundTest, RSFilterSetPixelStretchWithoutCoverageFilter, TestSize.Level1)
 {
-    auto drawable = std::make_shared<DrawableV2::RSColorFilterDrawable>();
-    ASSERT_NE(drawable, nullptr);
-    drawable->filter_ = std::make_shared<Drawing::ColorFilter>();
-    drawable->colorNGFilter_ = RSNGRenderFilterBase::Create(RSNGEffectType::BINARIZATION);
-    drawable->visualEffectContainer_ = std::make_shared<Drawing::GEVisualEffectContainer>();
-    Drawing::Canvas canvas;
-    Drawing::Rect rect(0.0f, 0.0f, 100.0f, 100.0f);
-    drawable->OnDraw(&canvas, &rect);
-    SUCCEED();
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    auto bgFilter = properties.GetBackgroundFilter();
+    ASSERT_NE(bgFilter, nullptr);
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::RSFilterSetPixelStretch(properties, bgFilter));
 }
 
 /**
- * @tc.name: ColorNGFilterOnDrawNoNGFilter
- * @tc.desc: OnDraw with only traditional ColorFilter (no ColorNGFilter)
- *          (branch: filter_ != nullptr → draw; colorNGFilter_ && visualEffectContainer_ → false → skip)
+ * @tc.name: RSFilterSetPixelStretchWithoutFilter
+ * @tc.desc: Fusion is skipped when the background filter is null.
  * @tc.type: FUNC
  */
-HWTEST_F(RSPropertyDrawableForegroundTest, ColorNGFilterOnDrawNoNGFilter, TestSize.Level1)
+HWTEST_F(RSPropertyDrawableForegroundTest, RSFilterSetPixelStretchWithoutFilter, TestSize.Level1)
 {
-    auto drawable = std::make_shared<DrawableV2::RSColorFilterDrawable>();
-    ASSERT_NE(drawable, nullptr);
-    drawable->filter_ = std::make_shared<Drawing::ColorFilter>();
-    drawable->colorNGFilter_ = nullptr;
-    drawable->visualEffectContainer_ = nullptr;
-    Drawing::Canvas canvas;
-    Drawing::Rect rect(0.0f, 0.0f, 100.0f, 100.0f);
-    drawable->OnDraw(&canvas, &rect);
-    SUCCEED();
+    RSRenderNode node(1);
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::RSFilterSetPixelStretch(
+        node.GetRenderProperties(), nullptr));
 }
 
 /**
- * @tc.name: ColorNGFilterOnDrawBothNull
- * @tc.desc: OnDraw with both filter_ and colorNGFilter_ null
- *          (branch: filter_ == nullptr → skip; colorNGFilter_ && visualEffectContainer_ → false → skip)
+ * @tc.name: RSFilterSetPixelStretchTopPositiveNotFused
+ * @tc.desc: A positive top stretch is not fused.
  * @tc.type: FUNC
  */
-HWTEST_F(RSPropertyDrawableForegroundTest, ColorNGFilterOnDrawBothNull, TestSize.Level1)
+HWTEST_F(RSPropertyDrawableForegroundTest, RSFilterSetPixelStretchTopPositiveNotFused, TestSize.Level1)
 {
-    auto drawable = std::make_shared<DrawableV2::RSColorFilterDrawable>();
-    ASSERT_NE(drawable, nullptr);
-    drawable->filter_ = nullptr;
-    drawable->colorNGFilter_ = nullptr;
-    drawable->visualEffectContainer_ = nullptr;
-    Drawing::Canvas canvas;
-    Drawing::Rect rect(0.0f, 0.0f, 100.0f, 100.0f);
-    drawable->OnDraw(&canvas, &rect);
-    SUCCEED();
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    auto bgFilter = properties.GetBackgroundFilter();
+    ASSERT_NE(bgFilter, nullptr);
+
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    psFilter->Setter<PixelStretchTopRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::RSFilterSetPixelStretch(properties, bgFilter));
 }
 
 /**
- * @tc.name: ColorNGFilterOnDrawNGFilterNullContainer
- * @tc.desc: OnDraw with colorNGFilter_ set but visualEffectContainer_ null
- *          (branch: filter_ == nullptr → skip;
- *           colorNGFilter_ != nullptr but visualEffectContainer_ == nullptr → false → skip)
+ * @tc.name: RSFilterSetPixelStretchRightPositiveNotFused
+ * @tc.desc: A positive right stretch is not fused.
  * @tc.type: FUNC
  */
-HWTEST_F(RSPropertyDrawableForegroundTest, ColorNGFilterOnDrawNGFilterNullContainer, TestSize.Level1)
+HWTEST_F(RSPropertyDrawableForegroundTest, RSFilterSetPixelStretchRightPositiveNotFused, TestSize.Level1)
 {
-    auto drawable = std::make_shared<DrawableV2::RSColorFilterDrawable>();
-    ASSERT_NE(drawable, nullptr);
-    drawable->filter_ = nullptr;
-    drawable->colorNGFilter_ = RSNGRenderFilterBase::Create(RSNGEffectType::LIGHT_UP_EFFECT);
-    drawable->visualEffectContainer_ = nullptr;
-    Drawing::Canvas canvas;
-    Drawing::Rect rect(0.0f, 0.0f, 100.0f, 100.0f);
-    drawable->OnDraw(&canvas, &rect);
-    SUCCEED();
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    auto bgFilter = properties.GetBackgroundFilter();
+    ASSERT_NE(bgFilter, nullptr);
+
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    psFilter->Setter<PixelStretchRightRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::RSFilterSetPixelStretch(properties, bgFilter));
 }
 
 /**
- * @tc.name: ColorNGFilterOnDrawSurfaceNullptr
- * @tc.desc: OnDraw calls DrawColorNGFilter with CPU canvas (no surface)
- *          (branch: surface == nullptr → true, drawRect/image/resImage/imageShader
- *           not reached)
+ * @tc.name: RSFilterSetPixelStretchBottomPositiveNotFused
+ * @tc.desc: A positive bottom stretch is not fused.
  * @tc.type: FUNC
  */
-HWTEST_F(RSPropertyDrawableForegroundTest, ColorNGFilterOnDrawSurfaceNullptr, TestSize.Level1)
+HWTEST_F(RSPropertyDrawableForegroundTest, RSFilterSetPixelStretchBottomPositiveNotFused, TestSize.Level1)
 {
-    auto drawable = std::make_shared<DrawableV2::RSColorFilterDrawable>();
-    ASSERT_NE(drawable, nullptr);
-    drawable->filter_ = nullptr;
-    drawable->colorNGFilter_ = RSNGRenderFilterBase::Create(RSNGEffectType::BINARIZATION);
-    drawable->visualEffectContainer_ = std::make_shared<Drawing::GEVisualEffectContainer>();
-    Drawing::Canvas canvas;
-    Drawing::Rect rect(0.0f, 0.0f, 100.0f, 100.0f);
-    drawable->OnDraw(&canvas, &rect);
-    SUCCEED();
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    auto bgFilter = properties.GetBackgroundFilter();
+    ASSERT_NE(bgFilter, nullptr);
+
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    psFilter->Setter<PixelStretchBottomRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::RSFilterSetPixelStretch(properties, bgFilter));
 }
 
 /**
- * @tc.name: ColorNGFilterOnDrawEmptyClipBounds
- * @tc.desc: OnDraw calls DrawColorNGFilter with empty device clip bounds
- *          (branch: surface != nullptr → false, drawRect.IsEmpty() → true)
+ * @tc.name: RSFilterRemovePixelStretchWithNullFilter
+ * @tc.desc: Removing a null filter is a no-op and keeps an existing MESA stretch untouched.
  * @tc.type: FUNC
  */
-HWTEST_F(RSPropertyDrawableForegroundTest, ColorNGFilterOnDrawEmptyClipBounds, TestSize.Level1)
+HWTEST_F(RSPropertyDrawableForegroundTest, RSFilterRemovePixelStretchWithNullFilter, TestSize.Level1)
 {
-    auto drawable = std::make_shared<DrawableV2::RSColorFilterDrawable>();
-    ASSERT_NE(drawable, nullptr);
-    drawable->filter_ = nullptr;
-    drawable->colorNGFilter_ = RSNGRenderFilterBase::Create(RSNGEffectType::BINARIZATION);
-    drawable->visualEffectContainer_ = std::make_shared<Drawing::GEVisualEffectContainer>();
-    Drawing::Bitmap bmp;
-    Drawing::BitmapFormat format { Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_PREMUL };
-    bmp.Build(1, 1, format);
-    auto surface = Drawing::Surface::MakeRaster(bmp.GetImageInfo());
-    ASSERT_NE(surface, nullptr);
-    auto canvas = surface->GetCanvas();
-    ASSERT_NE(canvas, nullptr);
-    Drawing::Rect rect(0.0f, 0.0f, 0.0f, 0.0f);
-    drawable->OnDraw(canvas.get(), &rect);
-    SUCCEED();
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    auto bgFilter = properties.GetBackgroundFilter();
+    ASSERT_NE(bgFilter, nullptr);
+    auto drawingFilter = std::static_pointer_cast<RSDrawingFilter>(bgFilter);
+    auto mesaFilter = std::static_pointer_cast<RSMESABlurShaderFilter>(
+        drawingFilter->GetShaderFilterWithType(RSUIFilterType::MESA));
+    ASSERT_NE(mesaFilter, nullptr);
+    auto params = std::make_shared<RSPixelStretchParams>(1.f, 1.f, 1.f, 1.f, 0, 100.f, 100.f);
+    mesaFilter->SetPixelStretchParams(params);
+    ASSERT_NE(mesaFilter->GetPixelStretchParams(), nullptr);
+
+    DrawableV2::RSEffectDrawableUtils::RSFilterRemovePixelStretch(nullptr);
+    EXPECT_NE(mesaFilter->GetPixelStretchParams(), nullptr);
 }
+
+/**
+ * @tc.name: RSFilterRemovePixelStretchWithoutMesa
+ * @tc.desc: Removing stretch from a filter without a MESA shader is a no-op.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPropertyDrawableForegroundTest, RSFilterRemovePixelStretchWithoutMesa, TestSize.Level1)
+{
+    auto imageFilter = std::make_shared<Drawing::ImageFilter>();
+    std::vector<std::shared_ptr<RSRenderFilterParaBase>> shaderFilters;
+    auto drawingFilter = std::make_shared<RSDrawingFilter>(imageFilter, shaderFilters, 1u);
+    EXPECT_EQ(drawingFilter->GetShaderFilterWithType(RSUIFilterType::MESA), nullptr);
+    EXPECT_NO_FATAL_FAILURE(
+        DrawableV2::RSEffectDrawableUtils::RSFilterRemovePixelStretch(drawingFilter));
+}
+
+/**
+ * @tc.name: RSFilterRemovePixelStretchWithMesa
+ * @tc.desc: Removing stretch from a MESA filter clears the injected parameters.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPropertyDrawableForegroundTest, RSFilterRemovePixelStretchWithMesa, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    auto bgFilter = properties.GetBackgroundFilter();
+    ASSERT_NE(bgFilter, nullptr);
+    auto drawingFilter = std::static_pointer_cast<RSDrawingFilter>(bgFilter);
+    auto mesaFilter = std::static_pointer_cast<RSMESABlurShaderFilter>(
+        drawingFilter->GetShaderFilterWithType(RSUIFilterType::MESA));
+    ASSERT_NE(mesaFilter, nullptr);
+    auto params = std::make_shared<RSPixelStretchParams>(1.f, 1.f, 1.f, 1.f, 0, 100.f, 100.f);
+    mesaFilter->SetPixelStretchParams(params);
+    ASSERT_NE(mesaFilter->GetPixelStretchParams(), nullptr);
+
+    DrawableV2::RSEffectDrawableUtils::RSFilterRemovePixelStretch(bgFilter);
+    EXPECT_EQ(mesaFilter->GetPixelStretchParams(), nullptr);
+}
+
+/**
+ * @tc.name: RSFilterSetPixelStretchBlurNotFused
+ * @tc.desc: A non-pixelStretch coverage filter is not fused into MESA blur.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPropertyDrawableForegroundTest, RSFilterSetPixelStretchBlurNotFused, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    auto bgFilter = properties.GetBackgroundFilter();
+    ASSERT_NE(bgFilter, nullptr);
+
+    auto blurFilter = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
+    ASSERT_NE(blurFilter, nullptr);
+    properties.SetCoverageNGFilter(blurFilter);
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+
+    EXPECT_FALSE(DrawableV2::RSEffectDrawableUtils::RSFilterSetPixelStretch(properties, bgFilter));
+}
+
+/**
+ * @tc.name: RSFilterSetPixelStretchPercentFused
+ * @tc.desc: A negative percent stretch is converted by bounds and fused into MESA blur.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPropertyDrawableForegroundTest, RSFilterSetPixelStretchPercentFused, TestSize.Level1)
+{
+    RSRenderNode node(1);
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBackgroundBlurRadius(10.f);
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    auto bgFilter = properties.GetBackgroundFilter();
+    ASSERT_NE(bgFilter, nullptr);
+
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchPercentLeftRenderTag>(-0.1f);
+    psFilter->Setter<PixelStretchPercentBottomRenderTag>(-0.2f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 200.f));
+
+    EXPECT_EQ(DrawableV2::RSEffectDrawableUtils::RSFilterSetPixelStretch(properties, bgFilter),
+        RSSystemProperties::GetMESABlurFuzedEnabled());
+}
+
 } // namespace OHOS::Rosen
+

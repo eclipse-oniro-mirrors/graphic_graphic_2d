@@ -25,6 +25,7 @@
 #include "rosen_text/typography.h"
 #include "rosen_text/typography_create.h"
 #include "rosen_text/typography_types.h"
+#include "text_test_skip.h"
 
 using namespace OHOS::Rosen;
 using namespace testing;
@@ -743,6 +744,9 @@ HWTEST_F(NdkTypographyLayoutConstraintsTest, JapaneseText, TestSize.Level0)
  */
 HWTEST_F(NdkTypographyLayoutConstraintsTest, KoreanText, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     CreateTypographyHandler();
     AddText(KOREAN_TEXT);
     CreateTypography();
@@ -775,6 +779,9 @@ HWTEST_F(NdkTypographyLayoutConstraintsTest, KoreanText, TestSize.Level0)
  */
 HWTEST_F(NdkTypographyLayoutConstraintsTest, ThaiText, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     CreateTypographyHandler();
     AddText(THAI_TEXT);
     CreateTypography();

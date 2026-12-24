@@ -107,7 +107,7 @@ public:
         const std::shared_ptr<RSProcessor>& processor,
         std::shared_ptr<RSBaseRenderEngine> renderEngine = nullptr,
         int32_t tid = 0);
-
+    
     static void DumpRenderStrategy(
         RSLogicalDisplayRenderNodeDrawable& drawable,
         ScreenId screenId,
@@ -155,10 +155,7 @@ private:
         RSPaintFilterCanvas& canvas,
         RSScreenRenderParams* screenParams,
         RSLogicalDisplayRenderParams& params,
-        RSLogicalDisplayRenderParams& sourceParams,
-        RSRenderNodeDrawable& sourceDrawable,
-        const RSWindowRecordConfig& config,
-        int32_t& offsetX, int32_t& offsetY);
+        RSRenderNodeDrawable& sourceDrawable);
 
     // Screen-side mirror helpers that touch drawable state only RSMultiScreenUtil is authorized to
     // read (frame request/ownership, canvas and screen offsets). They stay members so the existing

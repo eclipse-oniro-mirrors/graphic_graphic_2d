@@ -23,6 +23,7 @@
 #include "modules/skparagraph/src/ParagraphImpl.h"
 #include "rosen_text/ref_count_holder.h"
 #include "rosen_text/typography.h"
+#include "text_test_skip.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -309,6 +310,9 @@ HWTEST_F(NdkTypographyStyleTest, FallbackLineSpacingEmojiLineLimitShorter, TestS
  */
 HWTEST_F(NdkTypographyStyleTest, FallbackLineSpacingTibetanLineLimitShorter, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     const char* text = "བོད་ཡིག་སྡེ་ཚན་ཚོགས་སྦྱོང་།";
     OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
     ASSERT_NE(typoStyle, nullptr);
@@ -391,6 +395,9 @@ HWTEST_F(NdkTypographyStyleTest, FallbackLineSpacingUyghurLineLimitShorter, Test
  */
 HWTEST_F(NdkTypographyStyleTest, FallbackLineSpacingBurmeseLineLimitShorter, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     const char* text = "မြန်မာစာ စမ်းသပ်မှု";
     OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
     ASSERT_NE(typoStyle, nullptr);
@@ -513,6 +520,9 @@ HWTEST_F(NdkTypographyStyleTest, FallbackLineSpacingRussianLineLimitShorter, Tes
  */
 HWTEST_F(NdkTypographyStyleTest, FallbackLineSpacingKoreanLineLimitShorter, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     const char* text = "한글 테스트";
     OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
     ASSERT_NE(typoStyle, nullptr);
@@ -552,6 +562,9 @@ HWTEST_F(NdkTypographyStyleTest, FallbackLineSpacingKoreanLineLimitShorter, Test
  */
 HWTEST_F(NdkTypographyStyleTest, FallbackLineSpacingThaiLineLimitShorter, TestSize.Level0)
 {
+    if (SkipOnEmulator()) {
+        GTEST_SKIP() << SKIP_ON_EMULATOR_REASON;
+    }
     const char* text = "การทดสอบ ภาษาไทย";
     OH_Drawing_TypographyStyle* typoStyle = OH_Drawing_CreateTypographyStyle();
     ASSERT_NE(typoStyle, nullptr);

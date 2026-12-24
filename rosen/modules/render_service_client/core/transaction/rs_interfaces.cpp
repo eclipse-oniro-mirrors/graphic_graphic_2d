@@ -243,6 +243,13 @@ bool RSInterfaces::SetWatermark(const std::string& name, std::shared_ptr<Media::
 bool RSInterfaces::SetUifirstScale(float scaleFactor)
 {
 #ifdef ROSEN_OHOS
+    if (renderServiceClient_ == nullptr) {
+        return false;
+    }
+    if (std::isnan(scaleFactor)) {
+        ROSEN_LOGE("RSInterfaces::SetUifirstScale invalid scaleFactor:%{public}f", scaleFactor);
+        return false;
+    }
     scaleFactor = std::round(scaleFactor * 100.0f) / 100.0f;
     // scaleFactor must in (0,1]
     if (ROSEN_LE(scaleFactor, 0.0f) || ROSEN_GNE(scaleFactor, 1.0f)) {
@@ -454,11 +461,10 @@ bool RSInterfaces::TakeSurfaceCaptureForUIWithConfig(std::shared_ptr<RSNode> nod
     return false;
 }
 
-std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>>
-    RSInterfaces::TakeSurfaceCaptureSoloNodeList(std::shared_ptr<RSNode> node)
+RSSurfaceCaptureSoloResult RSInterfaces::TakeSurfaceCaptureSoloNodeList(
+    std::shared_ptr<RSNode> node, NodeId stopNodeId)
 {
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector;
-    return pixelMapIdPairVector;
+    return {};
 }
 
 bool RSInterfaces::TakeUICaptureInRange(std::shared_ptr<RSNode> beginNode, std::shared_ptr<RSNode> endNode,
@@ -749,11 +755,13 @@ std::shared_ptr<VSyncReceiver> RSInterfaces::CreateVSyncReceiver(
     return renderServiceClient_->CreateVSyncReceiver(name, looper, id, windowNodeId, fromXcomponent);
 }
 
-std::shared_ptr<Media::PixelMap> RSInterfaces::CreatePixelMapFromSurfaceId(uint64_t surfaceId,
-    const Rect &srcRect, bool transformEnabled)
+#ifndef ROSEN_CROSS_PLATFORM
+std::shared_ptr<Media::PixelMap> RSInterfaces::CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer,
+    const Rect& srcRect, GraphicTransformType transform, bool transformEnabled)
 {
-    return renderServiceClient_->CreatePixelMapFromSurfaceId(surfaceId, srcRect, transformEnabled);
+    return renderServiceClient_->CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, transform, transformEnabled);
 }
+#endif
 
 int32_t RSInterfaces::GetScreenHDRCapability(ScreenId id, RSScreenHDRCapability& screenHdrCapability)
 {
@@ -979,6 +987,11 @@ std::vector<MemoryGraphic> RSInterfaces::GetMemoryGraphics()
 std::vector<MemoryGraphic> RSInterfaces::GetMemoryGraphicsByRenderPid(int32_t renderPid)
 {
     return renderServiceClient_->GetMemoryGraphicsByRenderPid(renderPid);
+}
+
+uint64_t RSInterfaces::GetRenderServiceGLMemory(int32_t renderPid)
+{
+    return renderServiceClient_->GetRenderServiceGLMemory(renderPid);
 }
 
 #endif // !ROSEN_ARKUI_X
@@ -1231,6 +1244,20 @@ void RSInterfaces::NotifyScreenSwitched()
     RS_TRACE_NAME("NotifyScreenSwitched");
     ROSEN_LOGI("RSInterfaces::%{public}s", __func__);
     renderServiceClient_->NotifyScreenSwitched();
+}
+
+void RSInterfaces::SetDelayedCleanupEnabled(bool enabled)
+{
+    RS_TRACE_NAME("SetDelayedCleanupEnabled");
+    ROSEN_LOGI("RSInterfaces::%{public}s enabled=%{public}d", __func__, enabled);
+    renderServiceClient_->SetDelayedCleanupEnabled(enabled);
+}
+
+void RSInterfaces::TriggerImmediateCleanup(pid_t targetPid)
+{
+    RS_TRACE_NAME("TriggerImmediateCleanup");
+    ROSEN_LOGI("RSInterfaces::%{public}s targetPid=%{public}d", __func__, static_cast<int>(targetPid));
+    renderServiceClient_->TriggerImmediateCleanup(targetPid);
 }
 
 void RSInterfaces::SetWindowContainer(NodeId nodeId, bool value)

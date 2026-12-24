@@ -29,6 +29,12 @@ ani_object AniTransferUtils::TransferStatic(
         TEXT_LOGE("null env");
         return nullptr;
     }
+    // The esvalue and the converter both come from the caller; unwrapping a null input or invoking
+    // an empty std::function would fault instead of returning an error.
+    if (input == nullptr || !convert) {
+        TEXT_LOGE("Invalid input or converter");
+        return AniTextUtils::CreateAniUndefined(env);
+    }
     void* unwrapResult = nullptr;
     bool success = arkts_esvalue_unwrap(env, input, &unwrapResult);
     if (!success) {
@@ -44,13 +50,20 @@ ani_object AniTransferUtils::TransferStatic(
 
 static ani_object CloseNapiEnvReturnUndefined(ani_env* aniEnv, napi_env napiEnv)
 {
-    arkts_napi_scope_close_n(napiEnv, 0, nullptr, nullptr);
-    return AniTextUtils::CreateAniUndefined(aniEnv);
+    // napiEnv comes from scope_open; closing a null scope would fault inside the runtime.
+    if (napiEnv != nullptr) {
+        arkts_napi_scope_close_n(napiEnv, 0, nullptr, nullptr);
+    }
+    return (aniEnv != nullptr) ? AniTextUtils::CreateAniUndefined(aniEnv) : nullptr;
 }
 
 ani_object AniTransferUtils::TransferDynamic(
     ani_env* aniEnv, ani_long nativeObj, std::function<napi_value(napi_env, ani_long, napi_value)> convert)
 {
+    if (aniEnv == nullptr || !convert) {
+        TEXT_LOGE("Invalid env or converter");
+        return nullptr;
+    }
     napi_env napiEnv = nullptr;
     if (!arkts_napi_scope_open(aniEnv, &napiEnv)) {
         TEXT_LOGE("Failed to open napi scope");

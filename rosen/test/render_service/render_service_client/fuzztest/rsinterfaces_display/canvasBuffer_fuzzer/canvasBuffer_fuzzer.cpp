@@ -20,6 +20,7 @@
 #include "transaction/rs_render_interface.h"
 #include "transaction/rs_interfaces.h"
 #include "platform/drawing/rs_surface.h"
+#include "ui/rs_ui_context_manager.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -76,7 +77,9 @@ extern "C" int LLVMFuzzerInitialize(int* argc, char*** argv)
     auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
     auto connectToRender =
         OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
-    OHOS::Rosen::g_rsRenderInterfaces = std::make_shared<OHOS::Rosen::RSRenderInterface>(connectToRender);
+    auto uiContext =
+        OHOS::Rosen::RSUIContextManager::MutableInstance().CreateRSUIContext(connectToRender);
+    OHOS::Rosen::g_rsRenderInterfaces = uiContext ? uiContext->GetRSRenderInterface() : nullptr;
     return 0;
 }
 

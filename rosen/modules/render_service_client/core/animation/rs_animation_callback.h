@@ -16,6 +16,7 @@
 #ifndef RENDER_SERVICE_CLIENT_CORE_ANIMATION_RS_ANIMATION_CALLBACK_H
 #define RENDER_SERVICE_CLIENT_CORE_ANIMATION_RS_ANIMATION_CALLBACK_H
 
+#include <cstdint>
 #include <functional>
 #include <utility>
 
@@ -31,6 +32,9 @@ public:
 
 protected:
     std::function<void()> callback_;
+
+private:
+    uint64_t callbackId_ = 0;
 };
 
 class RSC_EXPORT AnimationFinishCallback : public AnimationCallback {

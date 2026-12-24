@@ -215,6 +215,128 @@ HWTEST_F(RSSurfaceRenderNodeFourTest, UpdatePropertyFromConsumer, TestSize.Level
 }
 
 /**
+ * @tc.name: UpdatePropertyFromConsumerFixRotationFlipToTrue
+ * @tc.desc: test results of UpdatePropertyFromConsumer when fixRotationByUser flips false -> true
+ * @tc.type:FUNC UpdatePropertyFromConsumer
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderNodeFourTest, UpdatePropertyFromConsumerFixRotationFlipToTrue, TestSize.Level2)
+{
+    constexpr int32_t FRAME_GRAVITY_DISABLED = -1;
+    auto rsContext = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(id, rsContext, true);
+    node->stagingRenderParams_ = std::make_unique<RSSurfaceRenderParams>(id);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(node->stagingRenderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+ 
+    node->GetRSSurfaceHandler()->consumer_ = IConsumerSurface::Create();
+    sptr<IBufferProducer> producer = node->GetRSSurfaceHandler()->consumer_->GetProducer();
+    producer->SetFrameGravity(FRAME_GRAVITY_DISABLED);
+    // default isFixRotationByUser_ is false: flipping to true must dirty the node
+    node->dirtyStatus_ = RSRenderNode::NodeDirty::CLEAN;
+    producer->SetFixedRotation(1);
+    node->UpdatePropertyFromConsumer();
+    EXPECT_TRUE(node->isFixRotationByUser_);
+    EXPECT_TRUE(surfaceParams->GetFixRotationByUser());
+    EXPECT_EQ(node->GetDirtyStatus(), RSRenderNode::NodeDirty::DIRTY);
+}
+
+/**
+ * @tc.name: UpdatePropertyFromConsumerFixRotationFlipBackToFalse
+ * @tc.desc: test results of UpdatePropertyFromConsumer when fixRotationByUser flips true -> false
+ * @tc.type:FUNC UpdatePropertyFromConsumer
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderNodeFourTest, UpdatePropertyFromConsumerFixRotationFlipBackToFalse, TestSize.Level2)
+{
+    constexpr int32_t FRAME_GRAVITY_DISABLED = -1;
+    auto rsContext = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(id, rsContext, true);
+    node->stagingRenderParams_ = std::make_unique<RSSurfaceRenderParams>(id);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(node->stagingRenderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+ 
+    node->GetRSSurfaceHandler()->consumer_ = IConsumerSurface::Create();
+    sptr<IBufferProducer> producer = node->GetRSSurfaceHandler()->consumer_->GetProducer();
+    producer->SetFrameGravity(FRAME_GRAVITY_DISABLED);
+    // setup: enable fixRotationByUser first (false -> true)
+    producer->SetFixedRotation(1);
+    node->UpdatePropertyFromConsumer();
+    ASSERT_TRUE(node->isFixRotationByUser_);
+    // reverse flip (true -> false) must dirty the node again
+    node->dirtyStatus_ = RSRenderNode::NodeDirty::CLEAN;
+    producer->SetFixedRotation(0);
+    node->UpdatePropertyFromConsumer();
+    EXPECT_FALSE(node->isFixRotationByUser_);
+    EXPECT_FALSE(surfaceParams->GetFixRotationByUser());
+    EXPECT_EQ(node->GetDirtyStatus(), RSRenderNode::NodeDirty::DIRTY);
+}
+
+/**
+ * @tc.name: UpdatePropertyFromConsumerFixRotationUnchangedNoDirty
+ * @tc.desc: test results of UpdatePropertyFromConsumer when fixRotationByUser keeps the same value
+ * @tc.type:FUNC UpdatePropertyFromConsumer
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderNodeFourTest, UpdatePropertyFromConsumerFixRotationUnchangedNoDirty, TestSize.Level2)
+{
+    constexpr int32_t FRAME_GRAVITY_DISABLED = -1;
+    auto rsContext = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(id, rsContext, true);
+    node->stagingRenderParams_ = std::make_unique<RSSurfaceRenderParams>(id);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(node->stagingRenderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+ 
+    node->GetRSSurfaceHandler()->consumer_ = IConsumerSurface::Create();
+    sptr<IBufferProducer> producer = node->GetRSSurfaceHandler()->consumer_->GetProducer();
+    producer->SetFrameGravity(FRAME_GRAVITY_DISABLED);
+    // setup: enable fixRotationByUser first
+    producer->SetFixedRotation(1);
+    node->UpdatePropertyFromConsumer();
+    ASSERT_TRUE(node->isFixRotationByUser_);
+    // same value (true -> true): params applied but node must NOT be dirtied
+    node->dirtyStatus_ = RSRenderNode::NodeDirty::CLEAN;
+    node->UpdatePropertyFromConsumer();
+    EXPECT_TRUE(node->isFixRotationByUser_);
+    EXPECT_TRUE(surfaceParams->GetFixRotationByUser());
+    EXPECT_EQ(node->GetDirtyStatus(), RSRenderNode::NodeDirty::CLEAN);
+}
+
+/**
+ * @tc.name: UpdatePropertyFromConsumerInvalidFixedValue
+ * @tc.desc: negative fixed value skips the update branch with no state change and no dirty
+ * @tc.type:FUNC UpdatePropertyFromConsumer
+ * @tc.require:
+ */
+HWTEST_F(RSSurfaceRenderNodeFourTest, UpdatePropertyFromConsumerInvalidFixedValue, TestSize.Level2)
+{
+    constexpr int32_t FRAME_GRAVITY_DISABLED = -1;
+    constexpr int32_t FIXED_ROTATION_UNSET = -1;
+    auto rsContext = std::make_shared<RSContext>();
+    auto node = std::make_shared<RSSurfaceRenderNode>(id, rsContext, true);
+    node->stagingRenderParams_ = std::make_unique<RSSurfaceRenderParams>(id);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(node->stagingRenderParams_.get());
+    ASSERT_NE(surfaceParams, nullptr);
+ 
+    node->GetRSSurfaceHandler()->consumer_ = IConsumerSurface::Create();
+    sptr<IBufferProducer> producer = node->GetRSSurfaceHandler()->consumer_->GetProducer();
+    producer->SetFrameGravity(FRAME_GRAVITY_DISABLED);
+    // setup: enable fixRotationByUser first
+    producer->SetFixedRotation(1);
+    node->UpdatePropertyFromConsumer();
+    ASSERT_TRUE(node->isFixRotationByUser_);
+    // negative value skips the branch entirely: no state change and no dirty.
+    // (Out-of-range values like 2 are rejected by BufferQueue::SetFixedRotation
+    // and never reach the node, so only the -1 sentinel is observable here.)
+    node->dirtyStatus_ = RSRenderNode::NodeDirty::CLEAN;
+    producer->SetFixedRotation(FIXED_ROTATION_UNSET);
+    node->UpdatePropertyFromConsumer();
+    EXPECT_TRUE(node->isFixRotationByUser_);
+    EXPECT_TRUE(surfaceParams->GetFixRotationByUser());
+    EXPECT_EQ(node->GetDirtyStatus(), RSRenderNode::NodeDirty::CLEAN);
+}
+
+/**
  * @tc.name: RegisterBufferAvailableListener
  * @tc.desc: test results of RegisterBufferAvailableListener
  * @tc.type:FUNC RegisterBufferAvailableListener

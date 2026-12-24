@@ -84,8 +84,8 @@ void RSRenderInterface::RebuildInactiveRootNodeIfNeeded(std::shared_ptr<RSSurfac
     }
     ROSEN_LOGD("%{public}s Found RootNode from SurfaceNode, rootNodeId=%{public}" PRIu64,
         __func__, rootNodeId);
-    if (rootNode->GetNodeState() == RSNodeState::INACTIVE) {
-        ROSEN_LOGI("%{public}s RootNode is INACTIVE, Rebuild from RootNode", __func__);
+    if (rootNode->GetNodeState() != RSNodeState::ACTIVE) {
+        ROSEN_LOGI("%{public}s RootNode is NOT ACTIVE, Rebuild from RootNode", __func__);
         rootNode->RebuildTree();
         uiContext->FlushCanvasDrawingNodeBuffers();
         captureConfig.isSync = true;
@@ -177,7 +177,7 @@ bool RSRenderInterface::TakeSurfaceCaptureForUIWithConfig(std::shared_ptr<RSNode
         ROSEN_LOGW("RSRenderInterface::TakeSurfaceCaptureForUIWithConfig callback == nullptr!");
         return false;
     }
-    if (node->GetNodeState() == RSNodeState::INACTIVE) {
+    if (node->GetNodeState() != RSNodeState::ACTIVE) {
         node->RebuildTree();
 #ifdef RS_MODIFIERS_DRAW_ENABLE
         if (auto uiContext = node->GetRSUIContext()) {
@@ -273,7 +273,7 @@ bool RSRenderInterface::TakeUICaptureInRangeWithConfig(std::shared_ptr<RSNode> b
             captureConfig.scaleY, captureConfig.isSync);
     }
     // need consider stability
-    if (beginNode->GetNodeState() == RSNodeState::INACTIVE) {
+    if (beginNode->GetNodeState() != RSNodeState::ACTIVE) {
         beginNode->RebuildTree();
 #ifdef RS_MODIFIERS_DRAW_ENABLE
         if (auto uiContext = beginNode->GetRSUIContext()) {
@@ -307,13 +307,14 @@ bool RSRenderInterface::TakeUICaptureInRangeWithConfig(std::shared_ptr<RSNode> b
     }
 }
 
-std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>>
-    RSRenderInterface::TakeSurfaceCaptureSoloNodeList(std::shared_ptr<RSNode> node)
+RSSurfaceCaptureSoloResult RSRenderInterface::TakeSurfaceCaptureSoloNodeList(
+    std::shared_ptr<RSNode> node, NodeId stopNodeId)
 {
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector;
+    RSSurfaceCaptureSoloResult result;
     if (!node) {
         ROSEN_LOGW("RSRenderInterface::TakeSurfaceCaptureSoloNodeList rsnode is nullpter return");
-        return pixelMapIdPairVector;
+        result.errorCode = CaptureError::CAPTURE_NO_NODE;
+        return result;
     }
     auto type = node->GetType();
     if (!((type == RSUINodeType::ROOT_NODE) ||
@@ -321,17 +322,17 @@ std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>>
           (type == RSUINodeType::CANVAS_DRAWING_NODE) ||
           (type == RSUINodeType::SURFACE_NODE))) {
         ROSEN_LOGE("RSRenderInterface::TakeSurfaceCaptureSoloNodeList unsupported node type return");
-        return pixelMapIdPairVector;
+        result.errorCode = CaptureError::CAPTURE_CONFIG_WRONG;
+        return result;
     }
     RSSurfaceCaptureConfig captureConfig;
     captureConfig.isSoloNodeUiCapture = true;
     if (RSSystemProperties::GetUniRenderEnabled()) {
-        pixelMapIdPairVector = renderPipelineClient_->TakeSurfaceCaptureSoloNode(node->GetId(), captureConfig);
-        return pixelMapIdPairVector;
-    } else {
-        ROSEN_LOGE("RSRenderInterface::TakeSurfaceCaptureSoloNodeList UniRender is not enabled return");
-        return pixelMapIdPairVector;
+        return renderPipelineClient_->TakeSurfaceCaptureSoloNode(node->GetId(), captureConfig, stopNodeId);
     }
+    ROSEN_LOGE("RSRenderInterface::TakeSurfaceCaptureSoloNodeList UniRender is not enabled return");
+    result.errorCode = CaptureError::AUTO_NOT_SUPPORT;
+    return result;
 }
 
 bool RSRenderInterface::TakeSelfSurfaceCapture(std::shared_ptr<RSSurfaceNode> node,
@@ -798,6 +799,13 @@ void RSRenderInterface::SetOnRenderProcessDiedCallback(const std::function<void(
         return;
     }
     renderPipelineClient_->SetOnRenderProcessDiedCallback(callback);
+}
+
+void RSRenderInterface::SetRenderDelayedCleanupEnabled(bool enabled)
+{
+    RS_TRACE_NAME("SetRenderDelayedCleanupEnabled");
+    ROSEN_LOGI("RSRenderInterface::%{public}s enabled=%{public}d", __func__, enabled);
+    renderPipelineClient_->SetRenderDelayedCleanupEnabled(enabled);
 }
 
 bool RSRenderInterface::SetDelegateMode(NodeId id, bool isDelegateMode)

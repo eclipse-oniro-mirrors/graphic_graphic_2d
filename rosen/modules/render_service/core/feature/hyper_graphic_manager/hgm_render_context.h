@@ -71,6 +71,8 @@ public:
 
 private:
     void HandleAdaptiveVsyncCondition(const std::shared_ptr<RSContext>& rsContext);
+    bool IsSelfDrawingNodeRequestingRefresh(const std::shared_ptr<RSSurfaceRenderNode>& surfaceNode,
+        const RSRenderNodeMap& nodeMap) const;
 
     bool hgmAbilityEnabled_ = true;
     const sptr<RSIRenderToServiceConnection> renderToServiceConnection_;

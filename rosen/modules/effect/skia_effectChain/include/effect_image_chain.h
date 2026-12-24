@@ -89,7 +89,6 @@ private:
 
 class EffectImageChain {
 public:
-    EffectImageChain() = default;
     ~EffectImageChain();
 
     DrawingError Prepare(const std::shared_ptr<Media::PixelMap>& srcPixelMap, bool forceCPU);
@@ -121,10 +120,10 @@ public:
     int32_t GetfenceId();
 
     std::shared_ptr<Media::PixelMap> GetPixelMap();
-    void SetForceReleaseGpuContext(bool releaseGpuContext);
     void SetGpuResourceTag(uint32_t customTagId, const std::string& customTagName);
-    EffectTagTracker* GetEffectTagTracker() const;
+    std::shared_ptr<EffectTagTracker> GetEffectTagTracker() const;
     bool GetGpuMemoryStatistics(std::string& result) const;
+    static void ReleaseGpuContext(int32_t* errorCode = nullptr);
 
 private:
     bool CheckPixelMap(const std::shared_ptr<Media::PixelMap>& pixelMap);
@@ -140,11 +139,11 @@ private:
     void ScaleCanvas(float scaleX, float scaleY);
     void UpdateImage();
 
-    std::mutex apiMutex_;
+    // mutable: const query paths (statistics/tracker snapshot) take it too.
+    mutable std::mutex apiMutex_;
 
     bool prepared_ = false;
     bool forceCPU_ = true;
-    bool forceReleaseGpuContext_ = true;
 
     Drawing::ImageInfo imageInfo_ = {};
     std::shared_ptr<Drawing::Image> image_ = nullptr;
@@ -158,6 +157,12 @@ private:
 
     std::shared_ptr<RenderContext> renderContext_ = nullptr;
     static thread_local std::shared_ptr<Drawing::GPUContext> gpuContext_;
+    // true when this chain obtained the thread's cached GPU context (GPU path);
+    // gates the per-render resource release (abandon) in the destructor
+    bool usedGpuContext_ = false;
+
+    static void ReleaseContext(const std::shared_ptr<Drawing::GPUContext>& ctx);
+
     int32_t fenceId_ = -1;
     std::shared_ptr<Drawing::Canvas> canvas_ = nullptr;
     std::shared_ptr<Drawing::Surface> surface_ = nullptr;
@@ -169,7 +174,7 @@ private:
 
     uint32_t customTagId_ = 0;
     std::string customTagName_;
-    std::unique_ptr<EffectTagTracker> tagTracker_ = nullptr;
+    std::shared_ptr<EffectTagTracker> tagTracker_ = nullptr;
 };
 } // namespace OHOS::Rosen
 #endif // EFFECT_IMAGE_CHAIN_H

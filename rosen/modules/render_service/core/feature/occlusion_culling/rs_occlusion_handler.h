@@ -15,6 +15,7 @@
 
 #ifndef ROSEN_RENDER_SERVICE_PIPELINE_RS_OCCLUSION_HANDLER_H
 #define ROSEN_RENDER_SERVICE_PIPELINE_RS_OCCLUSION_HANDLER_H
+#include <optional>
 #include <unordered_map>
 
 #include "property/rs_properties.h"
@@ -68,6 +69,7 @@ private:
     void CollectRootNode(const RSRenderNode& node);
     void CollectNodeInner(const RSRenderNode& node);
     void CollectSubTreeInner(const RSRenderNode& node);
+    void UpdateRootAbsMatrixInverse(const RSRenderNode& node);
     void DumpSubTreeOcclusionInfo(const RSRenderNode& node);
     void DebugPostOcclusionProcessing();
 
@@ -75,6 +77,10 @@ private:
     NodeId keyOcclusionNodeId_ = INVALID_NODEID;
     NodeId rootNodeId_ = INVALID_NODEID;
     std::weak_ptr<const RSRenderNode> rootNode_;
+    // Inverse of the absolute matrix of the occlusion tree root (the root surface node). It maps absolute
+    // rects such as filter regions back to the root local coordinate, which is the coordinate space of the
+    // coverage rects. Empty when the inverse is unavailable.
+    std::optional<Drawing::Matrix> rootAbsMatrixInverse_;
     std::shared_ptr<OcclusionNode> rootOcclusionNode_ = nullptr;
     std::unordered_map<NodeId, std::shared_ptr<OcclusionNode>> occlusionNodes_;
     std::unordered_set<uint64_t> subTreeSkipPrepareNodes_;

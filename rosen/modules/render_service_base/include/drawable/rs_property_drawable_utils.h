@@ -90,12 +90,18 @@ public:
      */
     static void DrawForegroundFilter(RSPaintFilterCanvas& canvas,
         const std::shared_ptr<RSFilter>& rsFilter, std::optional<RectF> drawRect = std::nullopt);
-    static void DrawColorFilter(Drawing::Canvas* canvas, const std::shared_ptr<Drawing::ColorFilter>& colorFilter,
-        bool isColorMatrixFilter = false);
-    static void DrawPixelStretch(Drawing::Canvas* canvas, const std::optional<Vector4f>& pixelStretch,
-        const RectF& boundsRect, const bool boundsGeoValid, const Drawing::TileMode pixelStretchTileMode);
+    static void DrawColorFilter(Drawing::Canvas* canvas, const std::shared_ptr<Drawing::ColorFilter>& colorFilter);
+    static void DrawLightUpEffect(Drawing::Canvas* canvas, const float lightUpEffectDegree);
+    static std::shared_ptr<Drawing::ShaderEffect> MakeLightUpShader(float lightUpDeg,
+        std::shared_ptr<Drawing::ShaderEffect> imageShader);
+    static void DrawDynamicDim(Drawing::Canvas* canvas, const float dynamicDimDegree);
+    static std::shared_ptr<Drawing::ShaderEffect> MakeDynamicDimShader(float dynamicDimDeg,
+        std::shared_ptr<Drawing::ShaderEffect> imageShader);
+    static std::shared_ptr<Drawing::ShaderEffect> MakeBinarizationShader(float low, float high, float thresholdLow,
+        float thresholdHigh, std::shared_ptr<Drawing::ShaderEffect> imageShader);
+    static void DrawBinarization(Drawing::Canvas* canvas, const std::optional<Vector4f>& aiInvert);
     static Drawing::Path CreateShadowPath(const std::shared_ptr<RSPath> rsPath,
-        const std::shared_ptr<RSPath>& clipBounds, const RRect& rrect);
+        const std::shared_ptr<RSPath>& clipBounds, const std::shared_ptr<RRect>& shapeRrect, const RRect& rrect);
     static void DrawShadow(Drawing::Canvas* canvas, Drawing::Path& path, const float& offsetX, const float& offsetY,
         const float& elevation, const bool& isFilled, Color spotColor, const bool& useBoundsClip, const RRect& bounds);
     static void DrawShadowMaskFilter(Drawing::Canvas* canvas, Drawing::Path& path, const float& offsetX,
@@ -115,6 +121,11 @@ public:
     RSB_EXPORT static Drawing::RectI GetRectByStrategy(
         const Drawing::Rect& rect, RoundingStrategyType roundingStrategy);
     static std::shared_ptr<RSNGRenderShapeBase> GetResolvedSDFShape(const RSProperties& properties);
+
+private:
+    static std::shared_ptr<Drawing::RuntimeEffect> binarizationShaderEffect_;
+    static std::shared_ptr<Drawing::RuntimeEffect> dynamicDimShaderEffect_;
+    static std::shared_ptr<Drawing::RuntimeEffect> lightUpShaderEffect_;
 };
 } // namespace Rosen
 } // namespace OHOS

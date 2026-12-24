@@ -29,6 +29,7 @@
 #include "rs_trace.h"
 #include "system/rs_system_parameters.h"
 #ifdef RS_MULTI_DISPLAY_FEATURES
+#include "rs_multi_display_feature_param.h"
 #include "rs_multi_display_post_processing_utils.h"
 #endif
 
@@ -103,6 +104,8 @@
 #ifdef USE_PRIMITIVE
 #include "primitive/primitive_adapter.h"
 #endif
+
+#include "rs_profiler.h"
 
 namespace OHOS::Rosen::DrawableV2 {
 namespace {
@@ -287,6 +290,20 @@ std::unique_ptr<RSRenderFrame> RSScreenRenderNodeDrawable::RequestFrame(
         params.GetNewColorSpace(), params.GetNewPixelFormat(), GetLastPixelFormat());
 
     bool isHebc = true;
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    if (UNLIKELY(!isCrossDomainChecked_)) {
+        isInCrossDomain_ = RSMultiDisplayFeatureParam::IsCrossDomainFeatureEnable() &&
+            RSMultiDisplayFeatureParam::IsScreenInCrossDomain(params.GetScreenId());
+        isCrossDomainChecked_ = true;
+        if (isInCrossDomain_) {
+            RS_LOGD("RSScreenRenderNodeDrawable::RequestFrame screenId %{public}" PRIu64 " is cross domain, "
+                "request frame not use hebc", params.GetScreenId());
+        }
+    }
+    if (isInCrossDomain_) {
+        isHebc = false;
+    }
+#endif
     if (RSAncoManager::Instance()->GetAncoHebcStatus() == AncoHebcStatus::NOT_USE_HEBC) {
         isHebc = false;
         RS_LOGI("anco request frame not use hebc");
@@ -797,6 +814,7 @@ bool RSScreenRenderNodeDrawable::PrepareForDraw(std::shared_ptr<RSProcessor>& pr
                 .isForceRefresh = RSUniRenderThread::Instance().GetForceRefreshFlag(),
                 .hasGameScene = RSUniRenderThread::Instance().GetHasGameScene(),
                 .hasLppVideo = RSUniRenderThread::Instance().GetHasLppVideo(),
+                .dvsyncNeedSkipRsCommitDelay = RSUniRenderThread::Instance().GetDvsyncNeedSkipRsCommitDelay(),
                 .SurfaceFpsOpNum = RSUniRenderThread::Instance().GetSurfaceFpsOpNum(),
                 .SurfaceFpsOpList = RSUniRenderThread::Instance().GetSurfaceFpsOpList(),
                 .hasPrivacyLayer = params->GetHasPrivacyLayer(),
@@ -805,6 +823,11 @@ bool RSScreenRenderNodeDrawable::PrepareForDraw(std::shared_ptr<RSProcessor>& pr
         }
     }
     RSUniRenderThread::Instance().SetEnableVisibleRect(false);
+
+    trace3dApi_ = RS_PROFILER_GET_TRACE3D_API();
+    if (UNLIKELY(trace3dApi_)) {
+        RSRenderNodeDrawableAdapter::SetupGPUMeasureState();
+    }
 
     return true;
 }
@@ -1034,7 +1057,7 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
     curCanvas_->SetDrawnRegion(params->GetDrawnRegion());
     curCanvas_->SetTargetColorGamut(params->GetNewColorSpace());
     curCanvas_->SetScreenId(curDisplayScreenId_);
-    curCanvas_->SetSkipColorSpaceConversion(params->GetScreenProperty().GetSkipColorSpaceConversion());
+    curCanvas_->SetSkipColorSpaceConversion(params->IsSkipColorSpaceConversion());
     curCanvas_->SetHdrOn(isHdrOn);
     curCanvas_->SetDisableFilterCache(params->GetZoomed());
     if (uniParam->IsPartialRenderEnabled() && (!uniParam->IsRegionDebugEnabled())) {

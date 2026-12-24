@@ -93,9 +93,14 @@ private:
     int imageMask_ = SHADOW_MASK_STRATEGY::MASK_NONE;
     bool isFilled_ = false;
     int colorStrategy_ = SHADOW_COLOR_STRATEGY::COLOR_STRATEGY_NONE;
-    // Used in Drawing::MaskFilter::CreateBlurMaskFilter (called when drawing radius shadows).
-    // SDFBlur approximates Gaussian blur with optimized performance (default: false = SDFBlur enabled for performance).
-    // Set to true only if higher visual quality or better consistency is required.
+    // Flag to disable SDFBlur optimization when drawing radius shadows.
+    // SDFBlur optimization takes effect only in rounded-rectangle (not circles or rectangles) cases,
+    // and produces a different visual effect compared to Gaussian blur.
+    // - Default: false (SDFBlur optimization enabled, consistent with previous behavior).
+    // - When true, disables SDFBlur optimization and falls back to Gaussian blur
+    // - This parameter was introduced because Drawing::MaskFilter::CreateBlurMaskFilter introduced a new parameter
+    //   to control whether SDFBlur optimization is applied.
+    // - Set to true only if higher visual quality or better consistency is required.
     bool disableSDFBlur_ = false;
     ShadowClipType clipType_ = ShadowClipType::DEFAULT_SHAPE;
 };

@@ -82,7 +82,9 @@ void SurfaceImage::InitSurfaceImage()
     std::string name = "SurfaceImage-" + std::to_string(GetRealPid()) + "-" + std::to_string(GetProcessUniqueId());
     auto ret = ConsumerSurface::Init();
     uniqueId_ = GetUniqueId();
-    BLOGI("InitSurfaceImage Init ret: %{public}d, uniqueId: %{public}" PRIu64 ".", ret, uniqueId_);
+    auto setProducerCanDropRet = SetProducerCanDrop(true);
+    BLOGI("InitSurfaceImage Init ret: %{public}d, setProducerCanDropRet: %{public}d, uniqueId: %{public}" PRIu64 ".",
+        ret, setProducerCanDropRet, uniqueId_);
     surfaceImageName_ = name;
 }
 
@@ -576,9 +578,10 @@ SurfaceError SurfaceImage::OnBufferAvailable()
     EGLContext context = nullptr;
     {
         std::lock_guard<std::mutex> lockGuard(listenerMutex_);
+        // check here maybe a messagequeue, flag instead now
         OnUpdateBufferAvailableState(true);
         if (listener_ == nullptr) {
-            BLOGE("SurfaceImage::OnBufferAvailable listener is nullptr");
+            BLOGW_LIMIT("SurfaceImage::OnBufferAvailable listener is nullptr");
             return GSERROR_INVALID_OPERATING;
         }
         listener = listener_;

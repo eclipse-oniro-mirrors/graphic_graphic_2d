@@ -16,12 +16,28 @@
 #ifndef RENDER_SERVICE_BASE_EFFECT_RS_RENDER_FILTER_BASE_H
 #define RENDER_SERVICE_BASE_EFFECT_RS_RENDER_FILTER_BASE_H
 
+#include <cstdint>
+
 #include "draw/canvas.h"
 #include "effect/rs_render_effect_template.h"
 #include "effect/rs_render_property_tag.h"
+#include "render/rs_filter.h"
 
 namespace OHOS {
 namespace Rosen {
+
+// See effect/rs_render_filter_cache_traits.h for the facet semantics and the
+// specializations. The primary template defaults to "not skippable", DEFAULT policy;
+// Adding a new filter therefore never touches this base class.
+template<RSNGEffectType Type>
+struct RSNGRenderFilterCacheTraits {
+    static constexpr FilterCachePolicyType cachePolicy = FilterCachePolicyType::DEFAULT;
+    template<typename Filter>
+    static bool CanSkipFrame(const Filter&)
+    {
+        return false;
+    }
+};
 
 /**
  * @class RSNGRenderFilterBase
@@ -42,6 +58,13 @@ public:
 
     virtual void OnSync() {}
 
+    // The cache-scheduling policy this NG filter announces to the wrapper.
+    // Each type resolves it via RSNGRenderFilterCacheTraits,
+    virtual FilterCachePolicyType GetCachePolicy() const
+    {
+        return FilterCachePolicyType::DEFAULT;
+    }
+
 protected:
     std::shared_ptr<Drawing::GEVisualEffect> geFilter_;
     static void UpdateCacheData(std::shared_ptr<Drawing::GEVisualEffect>& src,
@@ -50,11 +73,6 @@ protected:
 private:
     friend class RSNGFilterBase;
     friend class RSNGRenderFilterHelper;
-};
-
-class RSB_EXPORT RSNGRenderFilterTemplateHelper {
-public:
-    static bool CheckFilterSkipFrame(RSNGEffectType type, const std::shared_ptr<RSNGRenderFilterBase>& filter);
 };
 
 template<RSNGEffectType Type, typename... PropertyTags>
@@ -92,10 +110,16 @@ public:
 protected:
     virtual void OnGenerateGEVisualEffect(std::shared_ptr<Drawing::GEVisualEffect>) {}
 
-    virtual bool CanCurrentFilterSkipFrame() override
+    // Chain semantics come from RSNGRenderEffectTemplate::CanSkipFrame(): every
+    // link must agree. Each type only answers for itself.
+    bool CanCurrentFilterSkipFrame() override
     {
-        return RSNGRenderFilterTemplateHelper::CheckFilterSkipFrame(Type,
-            std::enable_shared_from_this<RSNGRenderFilterBase>::shared_from_this());
+        return RSNGRenderFilterCacheTraits<Type>::CanSkipFrame(*this);
+    }
+
+    FilterCachePolicyType GetCachePolicy() const override
+    {
+        return RSNGRenderFilterCacheTraits<Type>::cachePolicy;
     }
 };
 
@@ -124,6 +148,21 @@ public:
     static RectF CalcRect(const std::shared_ptr<RSNGRenderFilterBase>& filter, const RectF& bound,
         EffectRectType rectType);
 
+    static bool IsPixelStretchType(RSNGEffectType type)
+    {
+        return type == RSNGEffectType::PIXEL_STRETCH || type == RSNGEffectType::PIXEL_STRETCH_PERCENT;
+    }
+
+    // Returns true only when filter holds a valid, finite, non-zero, same-sign pixel stretch.
+    static RSB_EXPORT bool GetValidPixelStretchParams(const std::shared_ptr<RSNGRenderFilterBase>& filter,
+        float width, float height, Vector4f& size, int32_t& tileMode);
+
+    static RSB_EXPORT bool IsPixelStretchValid(
+        const std::shared_ptr<RSNGRenderFilterBase>& filter, float width = 1.f, float height = 1.f);
+
+    static RSB_EXPORT bool IsCoverageFilterValid(
+        const std::shared_ptr<RSNGRenderFilterBase>& filter, float width = 1.f, float height = 1.f);
+
     static void GetDescription(std::shared_ptr<RSNGRenderFilterBase>& filter, std::string& filterString);
 
     static bool HasCustomRegion(const std::shared_ptr<RSNGRenderFilterBase>& filter);
@@ -150,5 +189,9 @@ DECLARE_FILTER(ColorGradient, COLOR_GRADIENT,
 
 } // namespace Rosen
 } // namespace OHOS
+
+// Included after the filter types are known;
+// the include guard makes the back-reference to this header a no-op.
+#include "effect/rs_render_filter_cache_traits.h"
 
 #endif // RENDER_SERVICE_BASE_EFFECT_RS_RENDER_FILTER_BASE_H

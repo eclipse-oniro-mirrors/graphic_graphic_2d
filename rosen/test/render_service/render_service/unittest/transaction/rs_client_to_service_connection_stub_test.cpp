@@ -15,6 +15,7 @@
 #include "common/rs_background_thread.h"
 #include <atomic>
 #include <chrono>
+#include <fcntl.h>
 #include <future>
 #include <iremote_stub.h>
 #include <message_option.h>
@@ -22,6 +23,7 @@
 #include <parameters.h>
 
 #include "binder_invoker.h"
+#include "buffer_utils.h"
 #include "gtest/gtest.h"
 #include "accesstoken_kit.h"
 #include "nativetoken_kit.h"
@@ -734,6 +736,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, VirtualScreenHDRModeNullAgentTest0
     ASSERT_EQ(connection->SetVirtualScreenHDRMode(INVALID_SCREEN_ID, mode), StatusCode::SCREEN_NOT_FOUND);
     ASSERT_EQ(connection->GetVirtualScreenHDRMode(INVALID_SCREEN_ID, mode), StatusCode::SCREEN_NOT_FOUND);
 }
+/**
  * @tc.name: SetPostProcessingShader_001
  * @tc.desc: Test SET_POST_PROCESSING_SHADER interface code with valid parcel
  * @tc.type: FUNC
@@ -1006,7 +1009,7 @@ HWTEST_F(RSClientToServiceConnectionStubTest, TestRSRenderServiceConnectionStub0
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_VSYNC_CONNECTION)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(static_cast<uint32_t>(
-        RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE)), ERR_NULL_OBJECT);
+        RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::NOTIFY_TOUCH_EVENT)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(static_cast<uint32_t>(
@@ -5362,6 +5365,35 @@ HWTEST_F(RSClientToServiceConnectionStubTest, RegisterSharedTypefaceTest001, Tes
 }
 
 /**
+ * @tc.name: RegisterSharedTypefaceOriginPidTest
+ * @tc.desc: A variation typeface may only reference an origin typeface owned by the calling process.
+ *           A cross-process originId_ is rejected (needUpdate = -1), while a same-process origin
+ *           passes the ownership check and fails later at the cache lookup (needUpdate = 0).
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, RegisterSharedTypefaceOriginPidTest, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    pid_t pid = getpid();
+
+    Drawing::SharedTypeface crossPid;
+    crossPid.id_ = (static_cast<uint64_t>(pid) << 32) | 0x7FFFFFF1;
+    crossPid.originId_ = (static_cast<uint64_t>(pid + 1) << 32) | 2;
+    int32_t needUpdate = 0;
+    EXPECT_EQ(connectionStub_->RegisterTypeface(crossPid, needUpdate), -1);
+    EXPECT_EQ(needUpdate, -1);
+
+    Drawing::SharedTypeface samePid;
+    samePid.id_ = (static_cast<uint64_t>(pid) << 32) | 0x7FFFFFF2;
+    samePid.originId_ = (static_cast<uint64_t>(pid) << 32) | 0x7FFFFFF3;
+    needUpdate = -1;
+    // The referenced base is not cached in the test process, so the variation lookup fails; the
+    // point of this case is that the ownership check did not reject it (needUpdate stays 0).
+    EXPECT_EQ(connectionStub_->RegisterTypeface(samePid, needUpdate), -1);
+    EXPECT_EQ(needUpdate, 0);
+}
+
+/**
  * @tc.name: RegisterTypefaceTest001
  * @tc.desc: test register typeface and unregister typeface
  * @tc.type: FUNC
@@ -5495,6 +5527,29 @@ HWTEST_F(RSClientToServiceConnectionStubTest, RegisterTypefaceTest005, TestSize.
     sharedTypeface.size_ = 0;
     int32_t needUpdate = 0;
     EXPECT_EQ(connectionStub_->RegisterTypeface(sharedTypeface, needUpdate), -1);
+}
+
+/**
+ * @tc.name: RegisterTypefaceTest005B
+ * @tc.desc: A zero-size registration that carries a valid fd must close that fd on the invalid-
+ *           parameter path; the fd is owned by render service once the binder has duplicated it.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, RegisterTypefaceTest005B, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    int fd = open("/dev/null", O_RDONLY);
+    ASSERT_GE(fd, 0);
+    Drawing::SharedTypeface sharedTypeface;
+    sharedTypeface.id_ = 123;
+    sharedTypeface.originId_ = 0;
+    sharedTypeface.fd_ = fd;
+    sharedTypeface.size_ = 0;
+    int32_t needUpdate = 0;
+    EXPECT_EQ(connectionStub_->RegisterTypeface(sharedTypeface, needUpdate), -1);
+    EXPECT_EQ(needUpdate, -1);
+    // The descriptor must no longer be open in this process.
+    EXPECT_EQ(fcntl(fd, F_GETFD), -1);
 }
 
 /**
@@ -5923,11 +5978,17 @@ HWTEST_F(RSClientToServiceConnectionStubTest, testnullptrCase001, TestSize.Level
     std::vector<PixelMapInfo> pixelMapInfoVector = {};
     int32_t repCode = 0;
     connection->GetPixelMapByProcessId(pixelMapInfoVector, 0, repCode);
-    // test CreatePixelMapFromSurface
+    // test CreatePixelMapFromSurfaceBuffer
     {
         Rect srcRect;
         std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
-        connection->CreatePixelMapFromSurface(nullptr, srcRect, pixelMap, false);
+        EXPECT_EQ(connection->CreatePixelMapFromSurfaceBuffer(nullptr, srcRect,
+            GraphicTransformType::GRAPHIC_ROTATE_NONE, false, pixelMap), ERR_INVALID_VALUE);
+        // a non-null buffer passes the buffer check and reaches the null renderProcessManagerAgent_
+        sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+        ASSERT_NE(buffer, nullptr);
+        EXPECT_EQ(connection->CreatePixelMapFromSurfaceBuffer(buffer, srcRect,
+            GraphicTransformType::GRAPHIC_ROTATE_NONE, false, pixelMap), ERR_INVALID_VALUE);
     }
     // test SetWatermark
     std::string name("");
@@ -7087,6 +7148,138 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenVCPFeatureTest006, TestSi
     connection->screenManagerAgent_ = screenManagerAgent;
     connection->SetScreenVCPFeature(INVALID_SCREEN_ID, vcpCode, currentValue);
     ASSERT_NE(ret, 0);
+}
+
+/**
+ * @tc.name: SetUifirstScaleStubValidScaleFactorTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub with valid scaleFactor in (0, 1]
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubValidScaleFactorTest, TestSize.Level1)
+{
+    MockAccessTokenKit::MockAccessTokenKitRet(0);
+    MockAccessTokenKit::MockTokenType(true);
+    MockAccessTokenKit::MockProcessName("resource_schedule_service");
+    setuid(1096);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    float scaleFactor = 0.5f;
+    data.WriteFloat(scaleFactor);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_OK);
+    setuid(0);
+}
+ 
+/**
+ * @tc.name: SetUifirstScaleStubReadFloatFailTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub when ReadFloat fails
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubReadFloatFailTest, TestSize.Level1)
+{
+    MockAccessTokenKit::MockAccessTokenKitRet(0);
+    MockAccessTokenKit::MockTokenType(true);
+    MockAccessTokenKit::MockProcessName("resource_schedule_service");
+    setuid(1096);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    // Do not write float, so ReadFloat will fail
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    setuid(0);
+}
+ 
+/**
+ * @tc.name: SetUifirstScaleStubInvalidScaleFactorTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub with invalid scaleFactor (out of (0, 1] range)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubInvalidScaleFactorTest, TestSize.Level1)
+{
+    MockAccessTokenKit::MockAccessTokenKitRet(0);
+    MockAccessTokenKit::MockTokenType(true);
+    MockAccessTokenKit::MockProcessName("resource_schedule_service");
+    setuid(1096);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    float scaleFactor = 1.5f;  // > 1.0, invalid
+    data.WriteFloat(scaleFactor);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    setuid(0);
+}
+ 
+/**
+ * @tc.name: SetUifirstScaleStubZeroScaleFactorTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub with zero scaleFactor (not in (0, 1] range)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubZeroScaleFactorTest, TestSize.Level1)
+{
+    MockAccessTokenKit::MockAccessTokenKitRet(0);
+    MockAccessTokenKit::MockTokenType(true);
+    MockAccessTokenKit::MockProcessName("resource_schedule_service");
+    setuid(1096);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    float scaleFactor = 0.0f;  // <= 0, invalid
+    data.WriteFloat(scaleFactor);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+    setuid(0);
+}
+ 
+/**
+ * @tc.name: SetUifirstScaleStubMaxValidScaleFactorTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub with scaleFactor = 1.0f (max valid value)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubMaxValidScaleFactorTest, TestSize.Level1)
+{
+    MockAccessTokenKit::MockAccessTokenKitRet(0);
+    MockAccessTokenKit::MockTokenType(true);
+    MockAccessTokenKit::MockProcessName("resource_schedule_service");
+    setuid(1096);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    float scaleFactor = 1.0f;  // max valid value
+    data.WriteFloat(scaleFactor);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_OK);
+    setuid(0);
+}
+ 
+/**
+ * @tc.name: SetUifirstScaleStubNotRssCallingTest
+ * @tc.desc: Test SET_UIFIRST_SCALE stub with normal scaleFactor without special uid
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, SetUifirstScaleStubNotRssCallingTest, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    float scaleFactor = 0.8f;
+    data.WriteFloat(scaleFactor);
+    uint32_t code = static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::SET_UIFIRST_SCALE);
+    auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_NE(ret, ERR_OK);
 }
 
 /**
@@ -8707,5 +8900,128 @@ HWTEST_F(RSClientToServiceConnectionStubTest, ScheduleUniRenderThreadTaskLive001
     EXPECT_TRUE(executed.load());
 }
 
+/**
+ * @tc.name: CreatePixelMapFromSurfaceBufferStubTest001
+ * @tc.desc: Test CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER when the parcel carries no buffer
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CreatePixelMapFromSurfaceBufferStubTest001, TestSize.Level1)
+{
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    ASSERT_EQ(WriteSurfaceBufferImpl(data, 0, nullptr), GSERROR_OK);
+    data.WriteInt32(0);
+    data.WriteInt32(0);
+    data.WriteInt32(1);
+    data.WriteInt32(1);
+    data.WriteInt32(static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_NONE));
+    data.WriteBool(false);
+    EXPECT_EQ(connectionStub_->OnRemoteRequest(code, data, reply, option), ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: CreatePixelMapFromSurfaceBufferStubTest002
+ * @tc.desc: Test CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER with an out of range transform and with a valid one
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, CreatePixelMapFromSurfaceBufferStubTest002, TestSize.Level1)
+{
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig config = {
+        .width = 100,
+        .height = 100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_MEM_DMA,
+    };
+    ASSERT_EQ(buffer->Alloc(config), GSERROR_OK);
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::CREATE_PIXEL_MAP_FROM_SURFACE_BUFFER);
+    auto request = [&buffer, code](int32_t transform) {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+        WriteSurfaceBufferImpl(data, buffer->GetSeqNum(), buffer);
+        data.WriteInt32(0);
+        data.WriteInt32(0);
+        data.WriteInt32(buffer->GetWidth());
+        data.WriteInt32(buffer->GetHeight());
+        data.WriteInt32(transform);
+        data.WriteBool(true);
+        return connectionStub_->OnRemoteRequest(code, data, reply, option);
+    };
+    EXPECT_EQ(request(static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_BUTT)), ERR_INVALID_DATA);
+    EXPECT_EQ(request(-1), ERR_INVALID_DATA);
+    EXPECT_EQ(request(static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_90)), ERR_NONE);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory001
+ * @tc.desc: Test GetRenderServiceGLMemory IPC handler with valid renderPid
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, GetRenderServiceGLMemory001, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
+    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    dataParcel.WriteInt32(getpid());
+    int32_t ret = connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory002
+ * @tc.desc: Test GetRenderServiceGLMemory returns ERR_INVALID_DATA when renderPid is missing
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, GetRenderServiceGLMemory002, TestSize.Level1)
+{
+    ASSERT_EQ(OnRemoteRequestTest(
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY)),
+        ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory003
+ * @tc.desc: Test GetRenderServiceGLMemory returns 0 when renderProcessManagerAgent_ is nullptr
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToServiceConnectionStubTest, GetRenderServiceGLMemory003, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    auto backupAgent = connectionStub_->renderProcessManagerAgent_;
+    connectionStub_->renderProcessManagerAgent_ = nullptr;
+
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
+    dataParcel.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
+    dataParcel.WriteInt32(getpid());
+    int32_t ret = connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+    EXPECT_EQ(ret, ERR_NONE);
+    uint64_t glMemory = 0;
+    EXPECT_TRUE(reply.ReadUint64(glMemory));
+    EXPECT_EQ(glMemory, 0u);
+
+    connectionStub_->renderProcessManagerAgent_ = backupAgent;
+}
 } // namespace OHOS::Rosen
 #endif

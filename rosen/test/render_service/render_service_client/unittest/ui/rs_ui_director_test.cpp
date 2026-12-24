@@ -66,14 +66,7 @@ public:
 };
 
 void RSUIDirectorTest::SetUpTestCase() {}
-void RSUIDirectorTest::TearDownTestCase()
-{
-    auto& renderThread = RSRenderThread::Instance();
-    if (renderThread.renderContext_ != nullptr) {
-        renderThread.renderContext_->drGPUContext_ = nullptr;
-        renderThread.renderContext_ = nullptr;
-    }
-}
+void RSUIDirectorTest::TearDownTestCase() {}
 void RSUIDirectorTest::SetUp() {}
 void RSUIDirectorTest::TearDown() {}
 
@@ -933,7 +926,7 @@ HWTEST_F(RSUIDirectorTest, UIContextMessageCallbacksTest002, TestSize.Level1)
     RSUIDirector::ProcessUIContextMessages(cmdMap, testMsgId);
 
     EXPECT_EQ(*procCount, 1u);
-    EXPECT_EQ(*procMsgId, testMsgId);
+    EXPECT_EQ(*procMsgId, testMsgId - 1);
     EXPECT_EQ(*recvCount, 0u);
     RSUIDirector::ClearUIContextMessageCallbacks();
 }
@@ -1901,7 +1894,7 @@ HWTEST_F(RSUIDirectorTest, ReleaseRenderNodeTest001, TestSize.Level1)
  * @tc.name: ReleaseRenderNodeTest002
  * @tc.desc: Test RSUIDirector::ReleaseRenderNode; covers branches:
  *   !HasCreateRenderNodeInRS() -> skip release;
- *   GetNodeState() != LAZY_LOAD -> ReleaseInRender (state becomes INACTIVE);
+ *   HasCreateRenderNodeInRS() -> ReleaseInRender (state becomes INACTIVE);
  * @tc.type:FUNC
  */
 HWTEST_F(RSUIDirectorTest, ReleaseRenderNodeTest002, TestSize.Level1)
@@ -1920,7 +1913,7 @@ HWTEST_F(RSUIDirectorTest, ReleaseRenderNodeTest002, TestSize.Level1)
     director->ReleaseRenderNode();
     EXPECT_EQ(normalNode->GetNodeState(), RSNodeState::ACTIVE);
 
-    // Branch: GetNodeState() != LAZY_LOAD -> ReleaseInRender
+    // Branch: HasCreateRenderNodeInRS() -> ReleaseInRender
     auto activeNode = RSSurfaceNode::Create(c, RSSurfaceNodeType::DEFAULT, true, false,
         director->GetRSUIContext());
     ASSERT_NE(activeNode, nullptr);
@@ -1932,25 +1925,25 @@ HWTEST_F(RSUIDirectorTest, ReleaseRenderNodeTest002, TestSize.Level1)
 /**
  * @tc.name: ReleaseRenderNodeTest003
  * @tc.desc: Test RSUIDirector::ReleaseRenderNode; covers branch:
- *   GetNodeState() == LAZY_LOAD -> skip release;
+ *   GetNodeState() == INACTIVE -> ReleaseInRender keeps the node INACTIVE;
  * @tc.type:FUNC
  */
 HWTEST_F(RSUIDirectorTest, ReleaseRenderNodeTest003, TestSize.Level1)
 {
-    // Branch: GetNodeState() == LAZY_LOAD -> skip release
+    // Branch: GetNodeState() == INACTIVE -> release keeps the node INACTIVE
     auto director = CreateRSUIDirector();
     ASSERT_NE(director, nullptr);
     sptr<IRemoteObject> emptyRemote;
     director->rsUIContext_ = std::make_shared<RSUIContext>(5, emptyRemote);
     director->skipDestroyUIContext_ = false;
     RSSurfaceNodeConfig c;
-    auto lazyNode = RSSurfaceNode::Create(c, RSSurfaceNodeType::DEFAULT, true, false,
+    auto inactiveNode = RSSurfaceNode::Create(c, RSSurfaceNodeType::DEFAULT, true, false,
         director->GetRSUIContext());
-    ASSERT_NE(lazyNode, nullptr);
-    lazyNode->hasCreateRenderNodeInRS_ = true;
-    lazyNode->nodeState_ = RSNodeState::LAZY_LOAD;
+    ASSERT_NE(inactiveNode, nullptr);
+    inactiveNode->hasCreateRenderNodeInRS_ = true;
+    inactiveNode->nodeState_ = RSNodeState::INACTIVE;
     director->ReleaseRenderNode();
-    EXPECT_EQ(lazyNode->GetNodeState(), RSNodeState::LAZY_LOAD);
+    EXPECT_EQ(inactiveNode->GetNodeState(), RSNodeState::INACTIVE);
 }
 
 /**
@@ -1964,9 +1957,11 @@ HWTEST_F(RSUIDirectorTest, ExecuteGoDestroyCallsDestroyModifiersDrawTest, TestSi
     ASSERT_NE(director, nullptr);
     ASSERT_NE(director->rsUIContext_, nullptr);
     director->skipDestroyUIContext_ = false;
+#ifdef RS_MODIFIERS_DRAW_ENABLE
     if (RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_NE(director->rsUIContext_->modifiersDrawAgent_, nullptr);
     }
+#endif
     director->ExecuteGoDestroy(false);
     ASSERT_EQ(director->rsUIContext_, nullptr);
     ASSERT_NE(director, nullptr);
@@ -1986,9 +1981,11 @@ HWTEST_F(RSUIDirectorTest, ExecuteGoDestroySkipDestroyUIContextTest, TestSize.Le
     director->skipDestroyUIContext_ = true;
     director->ExecuteGoDestroy(false);
     ASSERT_EQ(director->rsUIContext_, nullptr);
+#ifdef RS_MODIFIERS_DRAW_ENABLE
     if (RSSystemProperties::GetHybridRenderCanvasEnabled()) {
         ASSERT_NE(savedContext->modifiersDrawAgent_, nullptr);
     }
+#endif
     ASSERT_NE(director, nullptr);
 }
 

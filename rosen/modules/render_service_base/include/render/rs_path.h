@@ -46,6 +46,10 @@ public:
     void SetDrawingPath(const Drawing::Path& path);
     const Drawing::Path& GetDrawingPath() const;
 
+    // Memory DFX: CPU-heap bytes of this object plus the wrapped Drawing::Path
+    // verb/point arrays (estimated from the public path counters).
+    size_t GetMemorySize() const;
+
 private:
     RSPath(const RSPath&) = delete;
     RSPath(const RSPath&&) = delete;

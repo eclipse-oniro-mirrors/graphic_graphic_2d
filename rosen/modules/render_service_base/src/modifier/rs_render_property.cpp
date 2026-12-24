@@ -16,7 +16,9 @@
 #include "modifier/rs_render_property.h"
 
 #include <iomanip>
-
+#include "pixel_map.h"
+#include "render/rs_image.h"
+#include "render/rs_path.h"
 #include "rs_profiler.h"
 
 #include "animation/rs_spring_model.h"
@@ -190,11 +192,11 @@ std::shared_ptr<RSRenderPropertyBase> operator+(
     if (a == nullptr) {
         return {};
     }
-
     auto clone = a->Clone();
     if (clone == nullptr) {
         return {};
     }
+
     return clone->Add(b);
 }
 
@@ -204,11 +206,11 @@ std::shared_ptr<RSRenderPropertyBase> operator-(
     if (a == nullptr) {
         return {};
     }
-
     auto clone = a->Clone();
     if (clone == nullptr) {
         return {};
     }
+
     return clone->Minus(b);
 }
 
@@ -218,12 +220,10 @@ std::shared_ptr<RSRenderPropertyBase> operator*(
     if (value == nullptr) {
         return {};
     }
-
     auto clone = value->Clone();
     if (clone == nullptr) {
         return {};
     }
-
     return clone->Multiply(scale);
 }
 
@@ -371,7 +371,7 @@ void RSRenderProperty<Color>::Dump(std::string& out) const
 template<>
 void RSRenderProperty<Vector4<Color>>::Dump(std::string& out) const
 {
-    auto v4Color = Get();
+    Vector4<Color> v4Color = Get();
     out += "[left";
     v4Color.x_.Dump(out);
     out += " top";
@@ -460,6 +460,211 @@ size_t RSRenderProperty<SimpleDrawCmdListPtr>::GetSize() const
     size_t size = sizeof(*this);
     if (propertyData != nullptr) {
         size += propertyData->GetSize();
+    }
+    return size;
+}
+// === GetSize template specializations for pointer-type properties ===
+// These track heap memory pointed to by shared_ptr, beyond just sizeof(*this).
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<OHOS::Media::PixelMap>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        // Only count pixel data for CPU-heap allocations. DMA_ALLOC pixels
+        // live in GPU/DMA heap and SHARE_MEM_ALLOC uses ashmem mmap — neither
+        // is RS-process CPU heap. Consistent with surfaceHandler_ which only
+        // counts sizeof(RSSurfaceHandler) without recursing into SurfaceBuffer.
+        auto allocType = propertyData->GetAllocatorType();
+        if (allocType == OHOS::Media::AllocatorType::HEAP_ALLOC ||
+            allocType == OHOS::Media::AllocatorType::DEFAULT) {
+            size += static_cast<size_t>(propertyData->GetByteCount());
+        }
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderFilterBase>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        // Polymorphic: sizeof(*propertyData) would only report the base-class size;
+        // the virtual GetMemorySize returns the concrete template-object size.
+        size += propertyData->GetMemorySize();
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderShaderBase>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        size += propertyData->GetMemorySize();
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderMaskBase>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        size += propertyData->GetMemorySize();
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderShapeBase>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        // Shape trees nest through SHAPE_PTR properties; reuse the same recursion
+        // guard as Unmarshalling/CalculateHash so a (buggy) deep/cyclic tree only
+        // truncates the count instead of overflowing the stack.
+        RSShapeRecursionGuard guard;
+        if (guard.ExceedsLimit()) {
+            return size;
+        }
+        size += propertyData->GetMemorySize();
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSNGRenderBlenderBase>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        size += propertyData->GetMemorySize();
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSImage>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        // Counts the compressed payload (Drawing::Data) and CPU-allocated pixel
+        // map; GPU-uploaded textures are excluded (see RSImage::GetMemorySize).
+        size += propertyData->GetMemorySize();
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<RSPath>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        // Includes the wrapped Drawing::Path and its verb/point arrays.
+        size += propertyData->GetMemorySize();
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<ParticleNoiseFields>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        size += sizeof(*propertyData);
+        size += propertyData->fields_.capacity() * sizeof(std::shared_ptr<ParticleNoiseField>);
+        for (const auto& field : propertyData->fields_) {
+            if (field) {
+                // Virtual dispatch: ParticleNoiseField adds the cached Perlin noise
+                // permutation vector (~1KB per field).
+                size += field->GetMemorySize();
+            }
+        }
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<ParticleRippleFields>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        size += sizeof(*propertyData);
+        size += propertyData->rippleFields_.capacity() *
+                sizeof(std::shared_ptr<ParticleRippleField>);
+        for (const auto& field : propertyData->rippleFields_) {
+            if (field) {
+                size += field->GetMemorySize();
+            }
+        }
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<ParticleVelocityFields>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        size += sizeof(*propertyData);
+        size += propertyData->velocityFields_.capacity() *
+                sizeof(std::shared_ptr<ParticleVelocityField>);
+        for (const auto& field : propertyData->velocityFields_) {
+            if (field) {
+                size += field->GetMemorySize();
+            }
+        }
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::shared_ptr<ParticleFieldCollection>>::GetSize() const
+{
+    auto propertyData = Get();
+    size_t size = sizeof(*this);
+    if (propertyData != nullptr) {
+        size += sizeof(*propertyData);
+        size += propertyData->fields_.capacity() *
+                sizeof(std::shared_ptr<ParticleFieldBase>);
+        for (const auto& field : propertyData->fields_) {
+            if (field) {
+                // Virtual GetMemorySize dispatches to the concrete noise/ripple/
+                // velocity field size.
+                size += field->GetMemorySize();
+            }
+        }
+    }
+    return size;
+}
+
+template<>
+size_t RSRenderProperty<std::vector<std::shared_ptr<EmitterUpdater>>>::GetSize() const
+{
+    // Get() returns the vector itself (by value via auto), not a pointer: use
+    // empty()/member access instead of the nullptr checks of the pointer types.
+    const auto& propertyData = Get();
+    size_t size = sizeof(*this);
+    if (!propertyData.empty()) {
+        size += propertyData.capacity() * sizeof(std::shared_ptr<EmitterUpdater>);
+        for (const auto& updater : propertyData) {
+            if (updater) {
+                // EmitterUpdater's members are inline; the shape_ pointee is a
+                // Drawing shape (not pure CPU bookkeeping) and is not recursed.
+                size += sizeof(*updater);
+            }
+        }
     }
     return size;
 }
@@ -566,7 +771,7 @@ void RSRenderProperty<std::shared_ptr<RSNGRenderFilterBase>>::Dump(std::string& 
         property->Dump(out);
         return;
     }
-    out += "[null]";
+    out.append("[null]");
 }
 
 template<>
@@ -576,7 +781,7 @@ void RSRenderProperty<std::shared_ptr<RSNGRenderShaderBase>>::Dump(std::string& 
         property->Dump(out);
         return;
     }
-    out += "[null]";
+    out.append("[null]");
 }
 
 template<>
@@ -586,7 +791,7 @@ void RSRenderProperty<std::shared_ptr<RSNGRenderMaskBase>>::Dump(std::string& ou
         property->Dump(out);
         return;
     }
-    out += "[null]";
+    out.append("[null]");
 }
 
 template<>
@@ -651,7 +856,19 @@ void RSRenderProperty<Gravity>::Dump(std::string& out) const
 
 template<>
 void RSRenderProperty<std::vector<float>>::Dump(std::string& out) const
-{}
+{
+    const auto& values = Get();
+    std::stringstream ss;
+    ss << std::fixed << std::setprecision(2) << "[";
+    for (size_t i = 0; i < values.size(); i++) {
+        if (i != 0) {
+            ss << ",";
+        }
+        ss << values[i];
+    }
+    ss << "]";
+    out += ss.str();
+}
 template<>
 void RSRenderProperty<RSWaterRipplePara>::Dump(std::string& out) const
 {}
@@ -701,21 +918,6 @@ void RSRenderProperty<DepthLightPara>::Dump(std::string& out) const
     const auto& color = depthLightPara.color;
     ss << ", color: (" << color.x_ << ", " << color.y_ << ", " << color.z_ << ")";
     ss << ", intensity: " << depthLightPara.intensity;
-    ss << "]";
-    out += ss.str();
-}
-
-template<>
-void RSRenderProperty<Drawing::ColorMatrix>::Dump(std::string& out) const
-{
-    const auto& colorMatrix = Get();
-    float matrix[Drawing::ColorMatrix::MATRIX_SIZE] = { 0.0f };
-    colorMatrix.GetArray(matrix);
-    std::stringstream ss;
-    ss << "ColorMatrix[" << std::fixed << std::setprecision(2);
-    for (size_t i = 0; i < Drawing::ColorMatrix::MATRIX_SIZE; i++) {
-        ss << (i == 0 ? "" : ", ") << matrix[i];
-    }
     ss << "]";
     out += ss.str();
 }
@@ -1199,9 +1401,10 @@ template<>
 bool RSRenderAnimatableProperty<AtlasInfo>::IsNearEqual(
     const std::shared_ptr<RSRenderPropertyBase>& value, float zeroThreshold) const
 {
-    auto other = std::static_pointer_cast<const RSRenderAnimatableProperty<AtlasInfo>>(value);
+    auto other = value ? value->CastToAnimatablePropertyOf<AtlasInfo>(__func__) : nullptr;
     if (!other) {
-        ROSEN_LOGE("RSRenderAnimatableProperty<AtlasInfo>::%{public}s: the value is nullptr", __func__);
+        ROSEN_LOGE("RSRenderAnimatableProperty<AtlasInfo>::%{public}s: the value is nullptr or type mismatch",
+            __func__);
         return true;
     }
     return std::abs(stagingValue_.frameIndex - other->Get().frameIndex) < zeroThreshold;
@@ -1212,14 +1415,18 @@ bool RSRenderAnimatableProperty<AtlasInfo>::IsAbsNearEqual(
     const std::shared_ptr<RSRenderPropertyBase>& target,
     const std::shared_ptr<RSRenderPropertyBase>& threshold) const
 {
-    auto targetAnimatableProperty = std::static_pointer_cast<const RSRenderAnimatableProperty<AtlasInfo>>(target);
+    auto targetAnimatableProperty =
+        target ? target->CastToAnimatablePropertyOf<AtlasInfo>(__func__) : nullptr;
     if (!targetAnimatableProperty) {
-        ROSEN_LOGE("RSRenderAnimatableProperty<AtlasInfo>::%{public}s: the target is nullptr", __func__);
+        ROSEN_LOGE("RSRenderAnimatableProperty<AtlasInfo>::%{public}s: the target is nullptr or type mismatch",
+            __func__);
         return false;
     }
-    auto thresholdAnimatableProperty = std::static_pointer_cast<const RSRenderAnimatableProperty<AtlasInfo>>(threshold);
+    auto thresholdAnimatableProperty =
+        threshold ? threshold->CastToAnimatablePropertyOf<AtlasInfo>(__func__) : nullptr;
     if (!thresholdAnimatableProperty) {
-        ROSEN_LOGE("RSRenderAnimatableProperty<AtlasInfo>::%{public}s: the threshold is nullptr", __func__);
+        ROSEN_LOGE("RSRenderAnimatableProperty<AtlasInfo>::%{public}s: the threshold is nullptr or type mismatch",
+            __func__);
         return false;
     }
     return std::abs(stagingValue_.frameIndex - targetAnimatableProperty->Get().frameIndex) <
@@ -1229,9 +1436,11 @@ bool RSRenderAnimatableProperty<AtlasInfo>::IsAbsNearEqual(
 template<>
 void RSRenderAnimatableProperty<AtlasInfo>::TakeAbsMaxFrom(const std::shared_ptr<RSRenderPropertyBase>& target)
 {
-    auto targetAnimatableProperty = std::static_pointer_cast<const RSRenderAnimatableProperty<AtlasInfo>>(target);
+    auto targetAnimatableProperty =
+        target ? target->CastToAnimatablePropertyOf<AtlasInfo>(__func__) : nullptr;
     if (!targetAnimatableProperty) {
-        ROSEN_LOGE("RSRenderAnimatableProperty<AtlasInfo>::%{public}s: the target is nullptr", __func__);
+        ROSEN_LOGE("RSRenderAnimatableProperty<AtlasInfo>::%{public}s: the target is nullptr or type mismatch",
+            __func__);
         return;
     }
     if (std::abs(targetAnimatableProperty->Get().frameIndex) > std::abs(stagingValue_.frameIndex)) {
@@ -1243,8 +1452,8 @@ template<>
 bool RSRenderAnimatableProperty<AtlasInfo>::IsReachProgress(const std::shared_ptr<RSRenderPropertyBase>& start,
     const std::shared_ptr<RSRenderPropertyBase>& end, float threshold) const
 {
-    auto startProp = std::static_pointer_cast<const RSRenderAnimatableProperty<AtlasInfo>>(start);
-    auto endProp = std::static_pointer_cast<const RSRenderAnimatableProperty<AtlasInfo>>(end);
+    auto startProp = start ? start->CastToAnimatablePropertyOf<AtlasInfo>(__func__) : nullptr;
+    auto endProp = end ? end->CastToAnimatablePropertyOf<AtlasInfo>(__func__) : nullptr;
     if (!startProp || !endProp) {
         return false;
     }

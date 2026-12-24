@@ -43,8 +43,6 @@ namespace Rosen {
 bool RSUniRenderVirtualProcessor::InitForRenderThread(DrawableV2::RSScreenRenderNodeDrawable& screenDrawable,
     std::shared_ptr<RSBaseRenderEngine> renderEngine, int32_t tid)
 {
-    mergeHardwareEnabledFence_ = hasWindowRecordSource_;
-    mirroredScreenNodeId_ = hasWindowRecordSource_ ? windowRecordScreenNodeId_ : INVALID_NODEID;
     if (!RSProcessor::InitForRenderThread(screenDrawable, renderEngine)) {
         return false;
     }
@@ -59,7 +57,8 @@ bool RSUniRenderVirtualProcessor::InitForRenderThread(DrawableV2::RSScreenRender
     const auto& screenProperty = params->GetScreenProperty();
     auto screenStatus = screenProperty.GetVirtualScreenStatus();
     if (screenStatus == VIRTUAL_SCREEN_PAUSE) {
-        RS_TRACE_NAME_FMT("RSUniRenderVirtualProcessor::%s ScreenId[%" PRIu64 "] paused", __func__, virtualScreenId_);
+        RS_OPTIONAL_TRACE_NAME_FMT("RSUniRenderVirtualProcessor::%s ScreenId[%" PRIu64 "] paused",
+            __func__, virtualScreenId_);
         RS_LOGD_IF(DEBUG_PIPELINE, "RSUniRenderVirtualProcessor::%{public}s, ScreenId[%{public}" PRIu64 "] paused",
             __func__, virtualScreenId_);
         return false;
@@ -86,7 +85,7 @@ bool RSUniRenderVirtualProcessor::InitForRenderThread(DrawableV2::RSScreenRender
     auto virtualScreenColorSpace = params->GetNewColorSpace();
     if (mirroredScreenDrawable) {
         mirroredScreenNodeId_ = mirroredScreenDrawable->GetId();
-        auto childDrawables = params->GetDisplayDrawables();
+        const auto& childDrawables = params->GetDisplayDrawables();
         if (childDrawables.empty() || childDrawables.front() == nullptr) {
             RS_LOGE("RSUniRenderVirtualProcessor::InitForRenderThread: no child display in mirror screen");
             return false;
@@ -145,13 +144,13 @@ bool RSUniRenderVirtualProcessor::InitForRenderThread(DrawableV2::RSScreenRender
     RequestFramesForAllSurfaces(screenDrawable);
     // surfaceFrames_[0] is always the primary surface (the first successfully created frame).
     if (surfaceFrames_.empty()) {
-        RS_LOGD("RSUniRenderVirtualProcessor::Init for Screen(id %{public}" PRIu64 "): "
+        RS_LOGD_IF(DEBUG_PIPELINE, "RSUniRenderVirtualProcessor::Init for Screen(id %{public}" PRIu64 "): "
             "No valid surfaces in multi-surface configs!",
             virtualScreenId_);
         return false;
     }
-    needsOffscreenRender_ = !params->IsMirrorScreen() &&surfaceFrames_.size() > 1;
-    
+    needsOffscreenRender_ = !params->IsMirrorScreen() && surfaceFrames_.size() > 1;
+
     canvas_ = surfaceFrames_[0].canvas;
     if (canvas_ == nullptr) {
         RS_LOGE("RSUniRenderVirtualProcessor::Init for Screen(id %{public}" PRIu64 "): Canvas is null!",
@@ -210,7 +209,6 @@ void RSUniRenderVirtualProcessor::SetWindowRecordSource(
     hasWindowRecordSource_ = true;
     windowRecordRotation_ = sourceDisplayParams.GetScreenRotation();
     windowRecordCorrection_ = sourceScreenParams.GetScreenProperty().GetScreenCorrection();
-    windowRecordScreenNodeId_ = sourceScreenParams.GetId();
 }
 
 ScreenRotation RSUniRenderVirtualProcessor::GetRotationWithCorrection(
@@ -280,8 +278,11 @@ bool RSUniRenderVirtualProcessor::UpdateMirrorInfo(DrawableV2::RSLogicalDisplayR
     mirroredScreenHeight_ = mirroredParams->GetFixedHeight();
     const Rect& contentRect = mirroredParams->GetDisplayContentRect();
     if (contentRect.w > 0 && contentRect.h > 0) {
-        mirroredScreenWidth_ = contentRect.w;
-        mirroredScreenHeight_ = contentRect.h;
+        mirroredScreenWidth_ = static_cast<float>(contentRect.w);
+        mirroredScreenHeight_ = static_cast<float>(contentRect.h);
+        RS_LOGD_IF(DEBUG_PIPELINE,
+            "RSUniRenderVirtualProcessor::%{public}s: contentRect valid, width: %{public}d, height: %{public}d",
+            __func__, contentRect.w, contentRect.h);
     }
     const auto& screenProperty = mirroredScreenParams->GetScreenProperty();
     if (screenProperty.GetIsSamplingOn()) {
@@ -613,7 +614,7 @@ void RSUniRenderVirtualProcessor::PostProcess()
         auto surfaceOhos = frame->GetSurface();
         RSBaseRenderEngine::SetUiTimeStamp(frame, surfaceOhos);
         frame->Flush();
-        if (isMirror_ || mergeHardwareEnabledFence_) {
+        if (isMirror_ || hasWindowRecordSource_) {
             MergeMirrorFenceToHardwareEnabledDrawables(frame->GetAcquireFence());
         }
         RS_LOGD_IF(DEBUG_PIPELINE, "RSUniRenderVirtualProcessor::PostProcess, FlushFrame succeed.");
@@ -819,7 +820,6 @@ void RSUniRenderVirtualProcessor::RequestFramesForAllSurfaces(
     DrawableV2::RSScreenRenderNodeDrawable& screenDrawable)
 {
     RS_TRACE_FUNC();
-    surfaceFrames_.clear();
 
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable.GetRenderParams().get());
     if (!params) {
@@ -847,7 +847,8 @@ void RSUniRenderVirtualProcessor::RequestFramesForAllSurfaces(
         config.region = surfaceRegion.region;
 
         if (!config.surface) {
-            RS_LOGD_IF(DEBUG_PIPELINE, "RSUniRenderVirtualProcessor::%{public}s: surface at index %{public}zu is null",
+            RS_LOGD_IF(DEBUG_PIPELINE,
+                "RSUniRenderVirtualProcessor::%{public}s: Canvas is null for surface index %{public}zu",
                 __func__, i);
             continue;
         }
@@ -901,11 +902,13 @@ void RSUniRenderVirtualProcessor::RequestFramesForAllSurfaces(
 
 void RSUniRenderVirtualProcessor::CopyToSecondarySurfaces()
 {
+    RS_TRACE_FUNC();
     if (!surfaceFrames_[0].canvas) {
         RS_LOGE("RSUniRenderVirtualProcessor::%{public}s: Primary surface canvas is null", __func__);
         return;
     }
 
+    // Get snapshot from primary surface
     auto primarySurface = surfaceFrames_[0].canvas->GetSurface();
     if (!primarySurface) {
         RS_LOGE("RSUniRenderVirtualProcessor::%{public}s: Primary surface is null", __func__);
@@ -919,6 +922,7 @@ void RSUniRenderVirtualProcessor::CopyToSecondarySurfaces()
     }
 
     Drawing::SamplingOptions sampling(Drawing::FilterMode::LINEAR, Drawing::MipmapMode::NONE);
+
     // Copy to secondary surfaces
     for (size_t i = 1; i < surfaceFrames_.size(); ++i) {
         auto& canvas = surfaceFrames_[i].canvas;
@@ -937,6 +941,7 @@ void RSUniRenderVirtualProcessor::CopyToSecondarySurfaces()
 
 void RSUniRenderVirtualProcessor::FlushAllSurfaces()
 {
+    RS_TRACE_FUNC();
     if (!needsOffscreenRender_) {
         CopyToSecondarySurfaces();
     }
@@ -947,7 +952,7 @@ void RSUniRenderVirtualProcessor::FlushAllSurfaces()
     std::vector<sptr<SyncFence>> fences;
     FlushBuffer(fences);
 
-    if (isMirror_) {
+    if (isMirror_ || hasWindowRecordSource_) {
         MergeMirrorFenceToHardwareEnabledDrawables(MergeAcquireFences(fences));
     }
 }
@@ -1006,6 +1011,7 @@ sptr<SyncFence> RSUniRenderVirtualProcessor::MergeAcquireFences(const std::vecto
 
 void RSUniRenderVirtualProcessor::BlitRegionsToSurfaces(const std::shared_ptr<Drawing::Image>& offscreenImage)
 {
+    RS_TRACE_FUNC();
     if (surfaceFrames_.size() <= 1 || !offscreenImage) {
         RS_LOGW("RSUniRenderVirtualProcessor::%{public}s: Not in multi-surface mode or no offscreen image", __func__);
         return;
@@ -1029,9 +1035,9 @@ void RSUniRenderVirtualProcessor::BlitRegionsToSurfaces(const std::shared_ptr<Dr
 
         RS_LOGD_IF(DEBUG_PIPELINE,
             "RSUniRenderVirtualProcessor::%{public}s: Blitted region [%{public}d,%{public}d,%{public}d,%{public}d]"
-             " to surface index %{public}zu", __func__, region.left_, region.top_, region.width_, region.height_, i);
+            " to surface index %{public}zu", __func__, region.left_, region.top_, region.width_, region.height_, i);
         RS_OPTIONAL_TRACE_NAME_FMT("RSUniRenderVirtualProcessor::%s: Blitted region [%d,%d,%d,%d]"
-             " to surface index %zu", __func__, region.left_, region.top_, region.width_, region.height_, i);
+            " to surface index %zu", __func__, region.left_, region.top_, region.width_, region.height_, i);
     }
 }
 } // namespace Rosen

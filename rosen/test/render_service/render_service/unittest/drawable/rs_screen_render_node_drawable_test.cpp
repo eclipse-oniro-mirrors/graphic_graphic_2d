@@ -369,7 +369,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkipTest, TestSize.Level
         ASSERT_EQ(result, false);
     }
 
-    RSUifirstManager::Instance().hasForceUpdateNode_ = true;
+    RSUifirstManager::Instance().hasForceUpdateScreen_.insert(params->GetScreenId());
     result = screenDrawable_->CheckScreenNodeSkip(*params, processor);
     ASSERT_EQ(result, false);
 
@@ -385,7 +385,7 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkipTest, TestSize.Level
     renderParams->forceCommitReason_ = 0;
     RSUniRenderThread::Instance().Sync(move(renderParams));
     RSMainThread::Instance()->isDirty_ = false;
-    RSUifirstManager::Instance().hasForceUpdateNode_ = false;
+    RSUifirstManager::Instance().hasForceUpdateScreen_.clear();
 
     params->isHDRStatusChanged_ = true;
     result = screenDrawable_->CheckScreenNodeSkip(*params, processor);
@@ -447,10 +447,11 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, CheckScreenNodeSkipTest003, TestSize.Le
         RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
         
         params->SetMainAndLeashSurfaceDirty(false);
-        RSUifirstManager::Instance().hasForceUpdateNode_ = false;
+        RSUifirstManager::Instance().hasForceUpdateScreen_.clear();
         ASSERT_TRUE(screenDrawable_->CheckScreenNodeSkip(*params, uniProcessor));
-        RSUifirstManager::Instance().hasForceUpdateNode_ = true;
+        RSUifirstManager::Instance().hasForceUpdateScreen_.insert(params->GetScreenId());
         ASSERT_FALSE(screenDrawable_->CheckScreenNodeSkip(*params, uniProcessor));
+        RSUifirstManager::Instance().hasForceUpdateScreen_.clear();
     }
 
 /**
@@ -734,10 +735,6 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, PauseVirtualMirrorOutputStates, TestSiz
     displayParams->displayMode_ = DisplayMode::MIRROR;
     displayParams->SetShouldPaint(true);
     displayParams->virtualScreenMuteStatus_ = true;
-    displayParams->recordSourceDisplayDrawable_.reset();
-    displayParams->recordWhiteListIds_.clear();
-    displayParams->recordSurfaceDrawables_.clear();
-    displayParams->hasPaintableRecordSurface_ = false;
     screenDrawable_->OnDraw(canvas);
     EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_ENGINE_NULL);
 
@@ -2595,6 +2592,52 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDraw_ActiveRectChanged_NullManager_No
 }
 
 /**
+ * @tc.name: PrepareForDraw_SyncDvsyncSkipFlagToPipelineParam
+ * @tc.desc: Test PrepareForDraw reassembles dvsyncNeedSkipRsCommitDelay from renderThreadParams
+ *           into the PipelineParam pushed to the composer client manager, for both flag values.
+ * @tc.type: FUNC
+ * @tc.require: issue27103
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, PrepareForDraw_SyncDvsyncSkipFlagToPipelineParam, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+    params->screenProperty_.Set<ScreenPropertyType::STATE>(static_cast<uint8_t>(ScreenState::HDI_OUTPUT_ENABLE));
+
+    auto composerClientManager = std::make_shared<RSComposerClientManager>();
+    composerClientManager->AddComposerClient(params->GetScreenId(), RSComposerClient::Create(nullptr, nullptr));
+    auto& rtThread = RSUniRenderThread::Instance();
+    auto savedManager = rtThread.composerClientManager_;
+    rtThread.composerClientManager_ = composerClientManager;
+
+    std::shared_ptr<RSProcessor> processor;
+    RSScreenRenderParams* screenParams = nullptr;
+    ScreenId paramScreenId = INVALID_SCREEN_ID;
+
+    auto renderParams = std::make_unique<RSRenderThreadParams>();
+    renderParams->SetDvsyncNeedSkipRsCommitDelay(true);
+    RSUniRenderThread::Instance().Sync(std::move(renderParams));
+    bool preparedWithFlag = screenDrawable_->PrepareForDraw(processor, screenParams, true, paramScreenId);
+    ScreenId drawnScreenId = paramScreenId;
+    bool skipDelayWithFlag = composerClientManager->GetPipelineParam(params->GetScreenId()).dvsyncNeedSkipRsCommitDelay;
+
+    RSUniRenderThread::Instance().Sync(std::make_unique<RSRenderThreadParams>());
+    bool preparedWithoutFlag = screenDrawable_->PrepareForDraw(processor, screenParams, true, paramScreenId);
+    bool skipDelayWithoutFlag =
+        composerClientManager->GetPipelineParam(params->GetScreenId()).dvsyncNeedSkipRsCommitDelay;
+
+    rtThread.composerClientManager_ = savedManager;
+
+    EXPECT_TRUE(preparedWithFlag);
+    EXPECT_EQ(drawnScreenId, params->GetScreenId());
+    EXPECT_TRUE(skipDelayWithFlag);
+    EXPECT_TRUE(preparedWithoutFlag);
+    EXPECT_FALSE(skipDelayWithoutFlag);
+}
+
+/**
  * @tc.name: SkipFrame_ByActiveRefreshRate_NullParams
  * @tc.desc: test SkipFrame SKIP_FRAME_BY_ACTIVE_REFRESH_RATE, params is nullptr (inner if short-circuit)
  * @tc.type: FUNC
@@ -2703,6 +2746,90 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, RequestFrameWithInterpolationEnabled, T
     ASSERT_EQ(result, nullptr);
 
     ASSERT_TRUE(WriteAndLoadInterpUtConfig(false));
+    CleanUpUniRenderEngine();
+}
+
+namespace {
+const std::string CROSS_DOMAIN_UT_XML_PATH = "rs_screen_render_node_cross_domain_ut_config.xml";
+
+bool WriteAndLoadCrossDomainUtConfig(const bool crossDomainSwitch, const ScreenId screenId)
+{
+    std::string switchStr = crossDomainSwitch ? "true" : "false";
+    std::string content = "<?xml version=\"1.0\" encoding=\"utf-8\"?><Configs>"
+        "<multi_display_features>"
+        "<cross_domain_feature name=\"switch\" value=\"" + switchStr + "\">"
+        "<params displayId=\"" + std::to_string(screenId) + "\"/>"
+        "</cross_domain_feature>"
+        "</multi_display_features></Configs>";
+    std::ofstream file(CROSS_DOMAIN_UT_XML_PATH);
+    if (!file.is_open()) {
+        return false;
+    }
+    file << content;
+    file.close();
+    return RSMultiDisplayFeatureParam::Load(CROSS_DOMAIN_UT_XML_PATH);
+}
+} // namespace
+
+/**
+ * @tc.name: RequestFrameCrossDomainNotUseHebc
+ * @tc.desc: If cross domain feature is enabled and the screen is in cross domain,
+ *           RequestFrame must request the frame with hebc disabled; otherwise hebc is kept
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, RequestFrameCrossDomainNotUseHebc, TestSize.Level1)
+{
+    class MockHebcRSSurfaceOhos : public RSSurfaceOhos {
+    public:
+        MockHebcRSSurfaceOhos() : RSSurfaceOhos(nullptr) {}
+        bool IsValid() const override { return true; }
+        void SetUiTimeStamp(const std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override {}
+        std::unique_ptr<RSSurfaceFrame> RequestFrame(
+            int32_t width, int32_t height, uint64_t uiTimestamp, bool useAFBC, bool isProtected) override
+        {
+            requestFrameCalled_ = true;
+            lastUseAFBC_ = useAFBC;
+            return nullptr;
+        }
+        bool FlushFrame(std::unique_ptr<RSSurfaceFrame>& frame, uint64_t uiTimestamp) override { return false; }
+        uint32_t GetQueueSize() const override { return 0; }
+        void ClearBuffer() override {}
+        void ResetBufferAge() override {}
+        void SetSurfaceBufferUsage(uint64_t usage) override {}
+        void SetSurfacePixelFormat(int32_t pixelFormat) override {}
+        sptr<SurfaceBuffer> GetCurrentBuffer() override { return nullptr; }
+
+        bool requestFrameCalled_ = false;
+        bool lastUseAFBC_ = true;
+    };
+
+    ASSERT_NE(renderNode_, nullptr);
+    ASSERT_NE(screenDrawable_, nullptr);
+    ASSERT_NE(screenDrawable_->renderParams_, nullptr);
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+
+    RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSRenderEngine>();
+    auto processor = RSProcessorFactory::CreateProcessor(params->GetCompositeType(), 0);
+    ASSERT_NE(processor, nullptr);
+    auto mockSurface = std::make_shared<MockHebcRSSurfaceOhos>();
+    screenDrawable_->surface_ = mockSurface;
+    screenDrawable_->surfaceCreated_ = true;
+    params->SetNewPixelFormat(screenDrawable_->GetLastPixelFormat());
+
+    screenDrawable_->isCrossDomainChecked_ = false;
+    ASSERT_TRUE(WriteAndLoadCrossDomainUtConfig(true, params->GetScreenId()));
+    auto result = screenDrawable_->RequestFrame(*params, processor);
+    EXPECT_EQ(result, nullptr);
+    EXPECT_TRUE(mockSurface->requestFrameCalled_);
+    EXPECT_EQ(mockSurface->lastUseAFBC_, false);
+
+    screenDrawable_->isCrossDomainChecked_ = false;
+    ASSERT_TRUE(WriteAndLoadCrossDomainUtConfig(false, params->GetScreenId()));
+    result = screenDrawable_->RequestFrame(*params, processor);
+    EXPECT_EQ(result, nullptr);
+    EXPECT_EQ(mockSurface->lastUseAFBC_, true);
     CleanUpUniRenderEngine();
 }
 #endif

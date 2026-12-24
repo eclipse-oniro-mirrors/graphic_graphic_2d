@@ -19,6 +19,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <tuple>
 #include <queue>
 
@@ -165,7 +166,10 @@ public:
 
     void ResetRenderParams();
 
-    ScreenId GetScreenId() const;
+    ScreenId GetScreenId() const
+    {
+        return screenId_;
+    }
 
     bool IsAbilityComponent() const
     {
@@ -728,7 +732,7 @@ public:
     virtual bool IsSubTreeNeedPrepare(bool filterInGlobal, bool isAccumGeoDirty, bool isOccluded = false) override;
     void Prepare(const std::shared_ptr<RSNodeVisitor>& visitor) override;
     void Process(const std::shared_ptr<RSNodeVisitor>& visitor) override;
-
+    void CollectMemoryInfo(RSNodeMemoryInfo& info) const override;
     void ProcessTransitionBeforeChildren(RSPaintFilterCanvas& canvas) override {}
     void ProcessAnimatePropertyBeforeChildren(RSPaintFilterCanvas& canvas, bool includeProperty) override;
     void ProcessRenderBeforeChildren(RSPaintFilterCanvas& canvas) override;
@@ -895,6 +899,7 @@ public:
 
     void SetUifirstStartingWindowId(NodeId id); // only cache app window, first frame not wait
     NodeId GetUifirstStartingWindowId() const;
+    void SetUifirstContentReady(bool contentReady);
 
     void SetForceUIFirstChanged(bool forceUIFirstChanged);
     bool GetForceUIFirstChanged();
@@ -940,8 +945,6 @@ public:
         return hdrPhotoNum_ > 0 || hdrUIComponentNum_ > 0;
     }
 
-    void SetRebuildingState(bool isRebuildingState);
-
     void IncreaseHDRNum(HDRComponentType hdrType);
     void ReduceHDRNum(HDRComponentType hdrType);
 
@@ -968,6 +971,8 @@ public:
 
     void NeedClearPreBuffer(std::set<uint64_t>& bufferCacheSet);
 #endif
+
+    void SetRebuildingState(bool isRebuildingState);
 
     const RectI& GetSrcRect() const
     {
@@ -1429,6 +1434,8 @@ public:
         bool filterCacheOcclusionEnabled);
 
     bool LeashWindowRelatedAppWindowOccluded(std::vector<std::shared_ptr<RSSurfaceRenderNode>>& appNode);
+
+    void FindScreenId();
 
     void OnTreeStateChanged() override;
 
@@ -2013,6 +2020,8 @@ public:
 
     bool IsUIBufferAvailable();
 
+    bool IsFirstFrameReadyToDraw();
+
     bool GetUIExtensionUnobscured() const
     {
         return UIExtensionUnobscured_;
@@ -2121,6 +2130,16 @@ public:
         return apsFilterRate_;
     }
 
+    void SetHDRBrightnessRatioGranted(bool granted)
+    {
+        hdrBrightnessRatioGranted_ = granted;
+    }
+
+    std::optional<bool> GetHDRBrightnessRatioGranted() const
+    {
+        return hdrBrightnessRatioGranted_;
+    }
+
 protected:
     void OnSync() override;
     void OnSkipSync() override;
@@ -2129,6 +2148,8 @@ protected:
     void RotateCorner(int rotationDegree, Vector4<int>& cornerRadius) const;
 
 private:
+    void CollectMemoryInfoPtrMembers(RSNodeMemoryInfo& info) const;
+    void CollectMemoryInfoContainers(RSNodeMemoryInfo& info) const;
     explicit RSSurfaceRenderNode(NodeId id, const std::weak_ptr<RSContext>& context = {},
         bool isTextureExportNode = false);
     explicit RSSurfaceRenderNode(const RSSurfaceRenderNodeConfig& config, const std::weak_ptr<RSContext>& context = {},
@@ -2349,7 +2370,6 @@ private:
     std::atomic<uint32_t> ancoFlags_ = 0;
     Drawing::GPUContext* grContext_ = nullptr;
     ScreenId screenId_ = INVALID_SCREEN_ID;
-    bool isRebuildingState_ = false;
     SurfaceId surfaceId_ = 0;
     uint64_t leashPersistentId_ = INVALID_LEASH_PERSISTENTID;
     struct GamutCollector
@@ -2483,7 +2503,15 @@ private:
         inline int RoundFloor(float length)
         {
             // if a float value is very close to a integer (< 0.05f), return round value
-            return std::abs(length - std::round(length)) < 0.05f ? std::round(length) : std::floor(length);
+            if (!std::isfinite(length)) {
+                return 0;
+            }
+            float val = std::abs(length - std::round(length)) < 0.05f ? std::round(length) : std::floor(length);
+            int result = static_cast<int>(std::clamp(
+                static_cast<double>(val),
+                static_cast<double>(std::numeric_limits<int>::min()),
+                static_cast<double>(std::numeric_limits<int>::max())));
+            return result;
         }
     public:
         bool hasContainerWindow_ = false;                // set to false as default, set by arkui
@@ -2546,6 +2574,8 @@ private:
 
     bool isNewOnTree_ = false;
 
+    bool isRebuildingState_ = false;
+
     // Used for control-level occlusion culling scene info and culled nodes transmission.
     std::shared_ptr<OcclusionParams> occlusionParams_ = nullptr;
 
@@ -2553,6 +2583,8 @@ private:
     std::shared_ptr<RsDelegateCompositeParams> delegateCompositeParams_ = nullptr;
 
     bool isBufferFlushed_ = false;
+
+    std::optional<bool> hdrBrightnessRatioGranted_ = std::nullopt;
 
     // UIExtension record, <UIExtension, hostAPP>
     inline static RS_HIDDEN std::unordered_map<NodeId, NodeId> secUIExtensionNodes_ = {};

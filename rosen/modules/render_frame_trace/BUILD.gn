@@ -16,6 +16,7 @@ import("//foundation/graphic/graphic_2d/graphic_config.gni")
 
 ohos_source_set("render_frame_trace") {
   branch_protector_ret = "pac_ret"
+  branch_protector_frt = "bti"
   include_dirs = [ "include" ]
   sources = [
     "src/frame_rate_report.cpp",

@@ -26,6 +26,20 @@ namespace OHOS::Rosen {
 namespace {
 thread_local Drawing::Matrix parentSurfaceMatrix_;
 }
+
+size_t RSRenderParams::GetMemorySize() const
+{
+    // Owned CPU heap only: the instance-root-name character buffer and the
+    // render-group cache object. foregroundFilterCache_ and layerParams_ are
+    // shared with other owners and counted there, so they are skipped here to
+    // avoid double counting.
+    size_t size = GetStructSize() + instanceRootNodeName_.capacity();
+    if (renderGroupCache_) {
+        size += sizeof(*renderGroupCache_);
+    }
+    return size;
+}
+
 void RSRenderParams::SetDirtyType(RSRenderParamsDirtyType dirtyType)
 {
     dirtyType_.set(dirtyType);
@@ -428,7 +442,7 @@ void RSRenderParams::OpincUpdateRootFlag(bool suggestFlag)
     needSync_ = true;
 }
 
-void RSRenderParams::OpincSetCacheChangeFlag(bool state, bool lastFrameSynced)
+void RSRenderParams::OpincSetCacheChangeFlag(bool state,  bool lastFrameSynced)
 {
     if (lastFrameSynced) {
         isOpincStateChanged_ = state;
@@ -563,8 +577,8 @@ void RSRenderParams::SetNodeColorSpace(GraphicColorGamut colorSpace)
 void RSRenderParams::ClearHDRVideoStatus()
 {
     HdrStatus newStatus = static_cast<HdrStatus>(
-        hdrStatus_ & ~(HdrStatus::HDR_VIDEO | HdrStatus::AI_HDR_VIDEO_GTM
-            | HdrStatus::AI_HDR_VIDEO_GAINMAP | HdrStatus::AI_HDR_VIDEO_AI2020));
+        hdrStatus_ & ~(HdrStatus::HDR_VIDEO | HdrStatus::AI_HDR_VIDEO_GTM | HdrStatus::AI_HDR_VIDEO_GAINMAP |
+            HdrStatus::AI_HDR_VIDEO_AI2020));
     if (newStatus == hdrStatus_) {
         return;
     }
@@ -635,16 +649,6 @@ void RSRenderParams::SetGlobalAlpha(float alpha)
     needSync_ = true;
 }
 
-bool RSRenderParams::IsRepaintBoundary() const
-{
-    return isRepaintBoundary_;
-}
-
-void RSRenderParams::MarkRepaintBoundary(bool isRepaintBoundary)
-{
-    isRepaintBoundary_ = isRepaintBoundary;
-}
-
 void RSRenderParams::SetForegroundFilterCache(const std::shared_ptr<RSFilter>& foregroundFilterCache)
 {
     if (foregroundFilterCache_ == foregroundFilterCache) {
@@ -688,7 +692,6 @@ void RSRenderParams::OnSync(const std::unique_ptr<RSRenderParams>& target)
             *targetPtr->renderGroupCache_ = *renderGroupCache_;
         }
     }
-    targetPtr->isRepaintBoundary_ = isRepaintBoundary_;
     targetPtr->alphaOffScreen_ = alphaOffScreen_;
     targetPtr->hdrBrightness_ = hdrBrightness_;
     targetPtr->hdrStatus_ = hdrStatus_;

@@ -40,15 +40,14 @@
 
 #include "common/rs_common_def.h"
 #include "feature/dirty/rs_uni_dirty_compute_util.h"
-#include "feature/capture/rs_surface_capture_task_parallel.h"
 #include "pipeline/render_thread/rs_uni_render_util.h"
 #include "params/rs_screen_render_params.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/rs_logical_display_render_node.h"
 #include "render/rs_typeface_cache.h"
 #include "transaction/rs_client_to_render_connection.h"
+#include "transaction/rs_client_to_service_connection.h"
 #include "transaction/rs_service_to_render_connection.h"
-#include "surface_capture_param.h"
 #include "graphic_feature_param_manager.h"
 #include "parameters.h"
 
@@ -114,6 +113,7 @@ static std::mutex g_mutexFirstFrameMarshalling;
 static std::mutex g_mutexJobMarshallingTick;
 static std::atomic<uint32_t> g_jobTickTaskCount = 0;
 static std::atomic<uint64_t> g_counterOnRemoteRequest = 0;
+static int g_frameAwakeCounter = 0;
 
 #define RESERVED_REPLAY_PAUSE_OK "PlaybackPauseAt OK"
 #define RESERVED_REPLAY_PAUSE_FAILED "PlaybackPauseAt REJECT is_playing=false"
@@ -192,6 +192,14 @@ void PostTask(Thread& thread, pid_t tid, std::function<void()>&& task, bool wait
     } else if (task) {
         thread.PostTask(std::move(task));
     }
+}
+
+std::u16string GetConnectionType(MessageParcel& parcel)
+{
+    const auto offset = parcel.GetReadPosition();
+    auto token = parcel.ReadInterfaceToken();
+    parcel.RewindRead(offset);
+    return token;
 }
 
 } // namespace
@@ -555,51 +563,55 @@ uint64_t RSProfiler::OnRemoteRequest(RSClientToRenderConnectionStub* connection,
 uint64_t RSProfiler::OnRemoteRequest(RSClientToServiceConnectionStub* connection, uint32_t code, MessageParcel& parcel,
     MessageParcel& reply, MessageOption& option)
 {
-    return 0;
+    const auto pid = connection ? static_cast<const RSClientToServiceConnection*>(connection)->remotePid_ : 0;
+    return connection ? ProcessRemoteRequest(pid, code, parcel, option) : 0;
 }
 
 uint64_t RSProfiler::OnRemoteRequest(RSServiceToRenderConnectionStub* connection, uint32_t code, MessageParcel& parcel,
     MessageParcel& reply, MessageOption& option)
 {
-    return ProcessRemoteRequest(0u, code, parcel, option);
+    return connection ? ProcessRemoteRequest(0u, code, parcel, option) : 0;
 }
 
 pid_t RSProfiler::GetCallingPid(RSClientToRenderConnectionStub* connection)
 {
-    const auto pid = connection ? connection->GetCallingPid() : 0;
+    if (connection == nullptr) {
+        return 0;
+    }
+    auto pid = connection->GetCallingPid();
+    if (pid == 0) {
+        pid = connection->GetRemotePid();
+    }
     if (!IsEnabled() || !IsPlaying()) {
         return pid;
     }
 
     const std::lock_guard<std::mutex> guard(connectionMutex_);
     const auto found = std::find_if(connections_.begin(), connections_.end(),
-        [&connection](const auto& pair) { return pair.second.GetRefPtr() == connection; });
+        [&connection](const auto& pair) { return pair.second.first.GetRefPtr() == connection; });
     return (found != connections_.end()) ? found->first : pid;
 }
 
 void RSProfiler::CreateMockConnection(pid_t pid)
 {
-    if (!IsEnabled() || !renderPipeline_ || GetMockConnection(pid)) {
+    if (!IsEnabled() || !renderPipeline_ || GetMockConnection(pid, RSIClientToRenderConnection::GetDescriptor())) {
         return;
     }
 
     constexpr auto needRefresh = false;
-    const auto token = new IRemoteStub<RSIConnectionToken>();
-    if (!token) {
-        HRPE("%{public}s: Cannot create connection token: %d", __func__, pid);
+    const auto pipelineAgent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline_);
+    const auto clientToRender = sptr<RSClientToRenderConnection>::MakeSptr(pid, pipelineAgent, nullptr, needRefresh);
+    if (!clientToRender) {
+        HRPE("%{public}s: Cannot create mock render connection", __func__);
         return;
     }
 
-    const auto connection =
-        new RSClientToRenderConnection(pid, new RSRenderPipelineAgent(renderPipeline_), token->AsObject(), needRefresh);
-    if (!connection) {
-        HRPE("%{public}s: Cannot create mock connection: %d", __func__, pid);
-        return;
-    }
+    const auto clientToService =
+        sptr<RSClientToServiceConnection>::MakeSptr(pid, nullptr, nullptr, nullptr, nullptr, nullptr, needRefresh);
 
     renderPipeline_->AddTransactionDataPidInfo(pid);
     const std::lock_guard<std::mutex> guard(connectionMutex_);
-    connections_[pid] = connection;
+    connections_[pid] = { clientToRender, clientToService };
 }
 
 void RSProfiler::PurgeMockConnections()
@@ -610,7 +622,7 @@ void RSProfiler::PurgeMockConnections()
     connections_.clear();
 }
 
-sptr<IRemoteObject> RSProfiler::GetMockConnection(pid_t pid)
+sptr<IRemoteObject> RSProfiler::GetMockConnection(pid_t pid, const std::u16string& type)
 {
     if (Utils::GetMockPid(0) == pid) {
         return serviceToRenderConnection_ ? serviceToRenderConnection_->AsObject() : nullptr;
@@ -618,7 +630,14 @@ sptr<IRemoteObject> RSProfiler::GetMockConnection(pid_t pid)
 
     const std::lock_guard<std::mutex> guard(connectionMutex_);
     const auto found = connections_.find(pid);
-    return (found != connections_.end()) ? found->second->AsObject() : nullptr;
+    if (found == connections_.end()) {
+        return nullptr;
+    }
+    const auto& [clientToRender, clientToService] = found->second;
+    if (type == RSIClientToServiceConnection::GetDescriptor()) {
+        return clientToService ? clientToService->AsObject() : nullptr;
+    }
+    return clientToRender ? clientToRender->AsObject() : nullptr;
 }
 
 void RSProfiler::OnFlagChangedCallback(const char *key, const char *value, void *context)
@@ -923,6 +942,11 @@ void RSProfiler::OnFrameEnd()
     }
 
     BetaRecordOnFrameEnd();
+
+    if (g_frameAwakeCounter > 0) {
+        AwakeRenderServiceThread();
+        g_frameAwakeCounter--;
+    }
 }
 
 void RSProfiler::CalcNodeWeigthOnFrameEnd(uint64_t frameLength)
@@ -1086,15 +1110,62 @@ bool RSProfiler::IsLoadSaveFirstScreenInProgress()
     return IsWriteEmulationMode() || IsReadEmulationMode();
 }
 
+static bool PushSelfDrawingPixelMap(uint64_t id, Media::PixelMap& pixelmap)
+{
+    if (pixelmap.GetPixelFormat() != Media::PixelFormat::RGBA_8888) {
+        return false;
+    }
+
+    const auto width = pixelmap.GetWidth();
+    const auto height = pixelmap.GetHeight();
+    const auto stride = pixelmap.GetRowStride();
+    const auto byteCount = pixelmap.GetByteCount();
+    const auto* pixels = pixelmap.GetPixels();
+
+    if (width <= 0 || height <= 0 || stride <= 0 || byteCount <= 0 || !pixels) {
+        return false;
+    }
+
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    if (!buffer) {
+        return false;
+    }
+
+    const BufferRequestConfig config = {
+        .width = width,
+        .height = height,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+    };
+
+    if (buffer->Alloc(config) != GSERROR_OK || !buffer->GetVirAddr()) {
+        return false;
+    }
+
+    auto* dst = static_cast<uint8_t*>(buffer->GetVirAddr());
+    const auto dstStride = buffer->GetStride();
+    const auto copyBytes = std::min<uint32_t>(stride, dstStride);
+    for (int32_t y = 0; y < height; ++y) {
+        if (memcpy_s(dst + y * dstStride, dstStride, pixels + y * stride, copyBytes) != EOK) {
+            return false;
+        }
+    }
+
+    return PixelMapStorage::Push(id, *buffer);
+}
+
 void RSProfiler::MarshalSelfDrawingNodes()
 {
     class SurfaceCaptureCallback final : public RSISurfaceCaptureCallback {
         void OnSurfaceCapture(NodeId id, const RSSurfaceCaptureConfig& captureConfig, Media::PixelMap* pixelmap,
             CaptureError captureErrorCode, Media::PixelMap* pixelmapHDR) override
         {
-            if (pixelmap) {
-                PixelMapStorage::Push(Utils::PatchSelfDrawingImageId(id), *pixelmap);
+            if (!pixelmap) {
+                return;
             }
+            PushSelfDrawingPixelMap(Utils::PatchSelfDrawingImageId(id), *pixelmap);
         }
 
         sptr<IRemoteObject> AsObject() override
@@ -1103,28 +1174,40 @@ void RSProfiler::MarshalSelfDrawingNodes()
         }
     };
 
-    if (!context_) {
+    if (!context_ || !renderPipeline_) {
         return;
     }
 
-    context_->GetNodeMap().TraverseSurfaceNodes([](const std::shared_ptr<RSSurfaceRenderNode>& node) {
-        if (!node || !node->IsSelfDrawingType() || node->GetAbsRect().IsEmpty()) {
+    const RSSurfaceCaptureConfig config {
+        .captureType = SurfaceCaptureType::UICAPTURE,
+        .isSync = true,
+        .isSoloNodeUiCapture = true,
+    };
+
+    const RSSurfaceCapturePermissions permissions {
+        .screenCapturePermission = true,
+        .isSystemCalling = true,
+        .selfCapture = true,
+    };
+
+    const RSSurfaceCaptureBlurParam blur;
+    const Drawing::Rect full;
+    RSRenderPipelineAgent pipelineAgent(renderPipeline_);
+
+    context_->GetNodeMap().TraverseSurfaceNodes([&](const std::shared_ptr<RSSurfaceRenderNode>& node) {
+        if (!node) {
             return;
         }
 
-        constexpr auto useCurrentWindow = false;
-        bool needSyncSurface = false;
-        RSSurfaceCaptureTaskParallel::CheckModifiers(node->GetId(), useCurrentWindow, &needSyncSurface);
+        const bool isSelfDrawing = node->IsSelfDrawingType();
+        const auto absRect = node->GetAbsRect();
 
-        RSSurfaceCaptureParam param;
-        param.id = node->GetId();
-        param.isSystemCalling = false;
-        param.isSelfCapture = true;
-        param.config.useDma = true;
-        param.config.useCurWindow = useCurrentWindow;
-        param.config.isHdrCapture = false;
-        param.hasDirtyContentInSurfaceCapture = (needSyncSurface || node->IsDirty() || node->IsSubTreeDirty());
-        RSSurfaceCaptureTaskParallel::Capture(sptr<SurfaceCaptureCallback>::MakeSptr(), param);
+        if (!isSelfDrawing || absRect.IsEmpty()) {
+            return;
+        }
+
+        pipelineAgent.TakeSurfaceCapture(
+            node->GetId(), sptr<SurfaceCaptureCallback>::MakeSptr(), config, blur, full, permissions);
     });
 }
 
@@ -2012,6 +2095,10 @@ void RSProfiler::RecordStop(const ArgList& args)
             RecordSave();
         }
 
+        // ANIME START TIMES
+        const auto headerAnimeStartTimes = AnimeGetStartTimesFlattened(g_recordStartTime);
+        g_recordFile.AddAnimeStartTimes(headerAnimeStartTimes);
+
         g_recordFile.Close();
         g_recordStartTime = 0.0;
         g_lastCacheImageCount = 0;
@@ -2192,6 +2279,10 @@ void RSProfiler::PlaybackStop(const ArgList& args)
     PurgeMockConnections();
 
     SendMessage("Playback stop"); // RESERVED!
+
+    constexpr int awakeCounter = 20; // execute seq in 20 frames, let all RSCommands in the queue to be executed
+    g_frameAwakeCounter = awakeCounter;
+    AwakeRenderServiceThread();
 }
 
 double RSProfiler::PlaybackDeltaTime()
@@ -2253,7 +2344,7 @@ double RSProfiler::PlaybackUpdate(double deltaTime, double eofTime, double advan
         AlignedMessageParcel parcel;
         MessageOption option;
         if (ReadRemoteRequest(data, pid, code, parcel.parcel, option)) {
-            if (const auto connection = GetMockConnection(Utils::GetMockPid(pid))) {
+            if (const auto connection = GetMockConnection(Utils::GetMockPid(pid), GetConnectionType(parcel.parcel))) {
                 MessageParcel reply;
                 connection->SendRequest(code, parcel.parcel, reply, option);
             }

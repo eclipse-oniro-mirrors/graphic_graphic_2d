@@ -162,9 +162,9 @@ HWTEST_F(RSInterfacesTest, TakeSurfaceCaptureSoloNodeList001, TestSize.Level1)
 {
     std::shared_ptr<RSNode> node = nullptr;
     RSInterfaces& instance = RSInterfaces::GetInstance();
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> res =
-        instance.TakeSurfaceCaptureSoloNodeList(node);
-    EXPECT_TRUE(res.size() == 0);
+    auto res = instance.TakeSurfaceCaptureSoloNodeList(node);
+    EXPECT_TRUE(res.pixelMapIdPairVector.empty());
+    EXPECT_EQ(res.errorCode, CaptureError::CAPTURE_OK);
 }
 
 /**
@@ -1116,49 +1116,6 @@ HWTEST_F(RSInterfacesTest, SetLogicalCameraRotationCorrectionTest001, TestSize.L
 }
 
 /**
- * @tc.name: SetWatermarkGrid001
- * @tc.desc: test results of SetWatermark with rowCount and colCount
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSInterfacesTest, SetWatermarkGrid001, TestSize.Level1)
-{
-    RSInterfaces& instance = RSInterfaces::GetInstance();
-    std::shared_ptr<Media::PixelMap> pixelmap = std::make_shared<Media::PixelMap>();
-    instance.renderServiceClient_ = nullptr;
-    bool res = instance.SetWatermark("test", pixelmap, SaSurfaceWatermarkMaxSize::SA_WATER_MARK_DEFAULT_SIZE, 2, 3);
-    EXPECT_FALSE(res);
-
-    instance.renderServiceClient_ = std::make_unique<RSRenderServiceClient>();
-    res = instance.SetWatermark("test", pixelmap, SaSurfaceWatermarkMaxSize::SA_WATER_MARK_DEFAULT_SIZE, 2, 3);
-    EXPECT_FALSE(res);
-}
-
-/**
- * @tc.name: SetSurfaceWatermarkGrid001
- * @tc.desc: test results of SetSurfaceWatermark with rowCount and colCount
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSInterfacesTest, SetSurfaceWatermarkGrid001, TestSize.Level1)
-{
-#ifdef RS_ENABLE_UNI_RENDER
-    RSInterfaces& instance = RSInterfaces::GetInstance();
-    instance.renderServiceClient_ = std::make_unique<RSRenderServiceClient>();
-    int width = 10;
-    int height = 10;
-    Media::InitializationOptions opts;
-    opts.size.width = width;
-    opts.size.height = height;
-    std::shared_ptr<Media::PixelMap> pixelmap = Media::PixelMap::Create(opts);
-
-    auto res = instance.SetSurfaceWatermark(0, "name", pixelmap, {},
-        SurfaceWatermarkType::CUSTOM_WATER_MARK, 2, 2);
-    EXPECT_EQ(SurfaceWatermarkStatusCode::WATER_MARK_RENDER_SERVICE_NULL, res);
-#endif
-}
-
-/**
  * @tc.name: SetUifirstScale001
  * @tc.desc: test results of SetUifirstScale
  * @tc.type: FUNC
@@ -1170,29 +1127,16 @@ HWTEST_F(RSInterfacesTest, SetUifirstScale001, TestSize.Level1)
     instance.renderServiceClient_ = nullptr;
     bool res = instance.SetUifirstScale(0.5f);
     EXPECT_FALSE(res);
-
     instance.renderServiceClient_ = std::make_unique<RSRenderServiceClient>();
     res = instance.SetUifirstScale(0.5f);
     EXPECT_FALSE(res);
-
     res = instance.SetUifirstScale(1.0f);
     EXPECT_FALSE(res);
-}
-
-/**
- * @tc.name: SetUifirstScale002
- * @tc.desc: test results of SetUifirstScale with different parameters
- * @tc.type: FUNC
- * @tc.require: issue24300
- */
-HWTEST_F(RSInterfacesTest, SetUifirstScale002, TestSize.Level1)
-{
-    RSInterfaces& instance = RSInterfaces::GetInstance();
-    instance.renderServiceClient_ = std::make_unique<RSRenderServiceClient>();
-    bool res = instance.SetUifirstScale(0.5f);
+    res = instance.SetUifirstScale(-1.0f);
     EXPECT_FALSE(res);
-
-    res = instance.SetUifirstScale(1.0f);
+    res = instance.SetUifirstScale(1.2f);
+    EXPECT_FALSE(res);
+    res = instance.SetUifirstScale(std::nanf(""));
     EXPECT_FALSE(res);
 }
 
@@ -1387,5 +1331,20 @@ HWTEST_F(RSInterfacesTest, SetVirtualScreenCursorMode001, TestSize.Level1)
     const std::vector<NodeType> cursorList = {static_cast<NodeType>(RSSurfaceNodeType::CURSOR_NODE)};
     ASSERT_EQ(instance.SetVirtualScreenTypeBlackList(screenId, cursorList), SUCCESS_RET);
     ASSERT_EQ(instance.SetVirtualScreenTypeWhiteList(screenId, cursorList), SUCCESS_RET);
+}
+
+/**
+ * @tc.name: GetRenderServiceGLMemory001
+ * @tc.desc: test results of GetRenderServiceGLMemory
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSInterfacesTest, GetRenderServiceGLMemory001, TestSize.Level1)
+{
+    RSInterfaces& instance = RSInterfaces::GetInstance();
+    instance.renderServiceClient_ = std::make_unique<RSRenderServiceClient>();
+    int32_t renderPid = getpid();
+    uint64_t glMemory = instance.GetRenderServiceGLMemory(renderPid);
+    EXPECT_EQ(glMemory, 0u);
 }
 } // namespace OHOS::Rosen

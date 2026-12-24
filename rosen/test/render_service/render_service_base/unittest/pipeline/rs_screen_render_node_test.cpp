@@ -17,6 +17,7 @@
 
 #include "common/rs_obj_abs_geometry.h"
 #include "common/rs_special_layer_manager.h"
+#include "display_engine/rs_display_effect_swing_control.h"
 #include "display_engine/rs_luminance_control.h"
 #include "drawable/rs_render_node_drawable_adapter.h"
 #include "params/rs_logical_display_render_params.h"
@@ -111,6 +112,38 @@ void RSScreenRenderNodeTest::SetUpTestCase() {}
 void RSScreenRenderNodeTest::TearDownTestCase() {}
 void RSScreenRenderNodeTest::SetUp() {}
 void RSScreenRenderNodeTest::TearDown() {}
+
+class FakeRSDisplayEffectSwingControl : public RSDisplayEffectSwingControlInterface {
+public:
+    bool Init() override
+    {
+        initCount_++;
+        return true;
+    }
+    void SetSwingEnabled(ScreenId curScreenId, bool enable) override
+    {
+        setCount_++;
+        lastScreenId_ = curScreenId;
+        lastEnable_ = enable;
+    }
+    bool IsSwingRegistered(ScreenId curScreenId) override
+    {
+        curScreenId_ = curScreenId;
+        return registered_;
+    }
+    SwingData GetSwingData(ScreenId curScreenId) override
+    {
+        curScreenId_ = curScreenId;
+        return SwingData{};
+    }
+ 
+    uint32_t initCount_ {0};
+    uint32_t setCount_ {0};
+    ScreenId lastScreenId_ {0};
+    ScreenId curScreenId_ {0};
+    bool lastEnable_ {false};
+    bool registered_ {false};
+};
 
 /**
  * @tc.name: PrepareTest
@@ -805,16 +838,97 @@ HWTEST_F(RSScreenRenderNodeTest, SetHasGlassFree3DLayer_WithStagingParams, TestS
 }
 
 /**
- * @tc.name: SetSwingEnabled
+ * @tc.name: SetSwingEnabledTest001
  * @tc.desc: Test SetSwingEnabled
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabled, TestSize.Level1)
+HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabledTest001, TestSize.Level1)
 {
     auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
     screenNode->SetSwingEnabled(true);
     ASSERT_TRUE(true);
+}
+
+/**
+ * @tc.name: SetSwingEnabledTest002
+ * @tc.desc: Test SetSwingEnabled forwards enable when swing not registered
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabledTest002, TestSize.Level1)
+{
+    auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    auto& swingControl = RSDisplayEffectSwingControl::Get();
+    auto savedInterface = swingControl.swingControlInterface_;
+    FakeRSDisplayEffectSwingControl fakeControl;
+    fakeControl.registered_ = false;
+    swingControl.swingControlInterface_ = &fakeControl;
+    screenNode->SetSwingEnabled(true);
+    EXPECT_EQ(fakeControl.setCount_, 1);
+    EXPECT_EQ(fakeControl.lastScreenId_, screenId);
+    EXPECT_TRUE(fakeControl.lastEnable_);
+    EXPECT_EQ(fakeControl.curScreenId_, screenId);
+    swingControl.swingControlInterface_ = savedInterface;
+}
+
+/**
+ * @tc.name: SetSwingEnabledTest003
+ * @tc.desc: Test SetSwingEnabled skips disable when swing not registered
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabledTest003, TestSize.Level1)
+{
+    auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    auto& swingControl = RSDisplayEffectSwingControl::Get();
+    auto savedInterface = swingControl.swingControlInterface_;
+    FakeRSDisplayEffectSwingControl fakeControl;
+    fakeControl.registered_ = false;
+    swingControl.swingControlInterface_ = &fakeControl;
+    screenNode->SetSwingEnabled(false);
+    EXPECT_EQ(fakeControl.setCount_, 0);
+    swingControl.swingControlInterface_ = savedInterface;
+}
+
+/**
+ * @tc.name: SetSwingEnabledTest004
+ * @tc.desc: Test SetSwingEnabled skips enable when swing already registered
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabledTest004, TestSize.Level1)
+{
+    auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    auto& swingControl = RSDisplayEffectSwingControl::Get();
+    auto savedInterface = swingControl.swingControlInterface_;
+    FakeRSDisplayEffectSwingControl fakeControl;
+    fakeControl.registered_ = true;
+    swingControl.swingControlInterface_ = &fakeControl;
+    screenNode->SetSwingEnabled(true);
+    EXPECT_EQ(fakeControl.setCount_, 0);
+    swingControl.swingControlInterface_ = savedInterface;
+}
+
+/**
+ * @tc.name: SetSwingEnabledTest005
+ * @tc.desc: Test SetSwingEnabled forwards disable when swing already registered
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeTest, SetSwingEnabledTest005, TestSize.Level1)
+{
+    auto screenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context);
+    auto& swingControl = RSDisplayEffectSwingControl::Get();
+    auto savedInterface = swingControl.swingControlInterface_;
+    FakeRSDisplayEffectSwingControl fakeControl;
+    fakeControl.registered_ = true;
+    swingControl.swingControlInterface_ = &fakeControl;
+    screenNode->SetSwingEnabled(false);
+    EXPECT_EQ(fakeControl.setCount_, 1);
+    EXPECT_EQ(fakeControl.lastScreenId_, screenId);
+    EXPECT_FALSE(fakeControl.lastEnable_);
+    swingControl.swingControlInterface_ = savedInterface;
 }
 
 /**
@@ -1550,6 +1664,7 @@ HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParamsRecordChildAndEitherOrWhiteLi
     constexpr NodeId displayId = 7102;
     constexpr NodeId mainId = 7103;
     constexpr NodeId propertyWhiteListId = 7104;
+    constexpr NodeId updatedMainId = 7107;
     ScopedScreenSpecialLayerCleaner cleaner(testScreenId);
     auto rsContext = std::make_shared<RSContext>();
     std::unordered_set<NodeId> propertyWhiteList = { propertyWhiteListId };
@@ -1557,7 +1672,6 @@ HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParamsRecordChildAndEitherOrWhiteLi
     screen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
     screen->screenProperty_.Set<ScreenPropertyType::WHITE_LIST>(propertyWhiteList);
     screen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenNodeId);
-    ASSERT_NE(screen->stagingRenderParams_, nullptr);
 
     RSSurfaceRenderNodeConfig mainConfig { .id = mainId, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE };
     auto mainNode = std::make_shared<RSSurfaceRenderNode>(mainConfig, rsContext);
@@ -1572,6 +1686,7 @@ HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParamsRecordChildAndEitherOrWhiteLi
     // A single output display is required for record, so the either/or whitelist selection is
     // exercised without a sibling that would reject the session.
     auto display = std::make_shared<RSLogicalDisplayRenderNode>(displayId, displayConfig, rsContext);
+    display->SetDisplayMode(DisplayMode::MIRROR);
     display->SetWindowRecordConfig(recordConfig);
     screen->AddChild(display);
     screen->ApplyModifiers();
@@ -1580,7 +1695,7 @@ HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParamsRecordChildAndEitherOrWhiteLi
     display->InitRenderParams();
     display->UpdateRenderParams();
 
-    // An ordinary mirror relation stays on the screen while the record child owns the routing.
+    // Whitelist-only construction: this test does not evaluate source publication.
     auto mirrorScreen = std::make_shared<RSScreenRenderNode>(7105, 7106, rsContext);
     mirrorScreen->renderDrawable_ = std::make_shared<ScreenTestDrawableAdapterMock>(mirrorScreen);
     screen->isMirroredScreen_ = true;
@@ -1592,12 +1707,34 @@ HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParamsRecordChildAndEitherOrWhiteLi
     ASSERT_NE(screenParams, nullptr);
     EXPECT_TRUE(screenParams->HasWindowRecordDisplay());
     const std::unordered_set<NodeId> recordWhiteList = { mainId };
-    EXPECT_EQ(screenParams->GetEffectiveWhiteList(), recordWhiteList);
+    EXPECT_EQ(screen->lastRegisteredWhiteList_, recordWhiteList);
     EXPECT_EQ(ScreenSpecialLayerInfo::QueryEnableScreen(SpecialLayerType::IS_WHITE_LIST,
         { mainId, INVALID_LEASH_PERSISTENTID }), (std::unordered_set<ScreenId>{ testScreenId }));
     EXPECT_NE(ScreenSpecialLayerInfo::QueryNodeIdsByType(SpecialLayerType::IS_WHITE_LIST).count(mainId), 0u);
     // The record source is the same ordinary mirror relation, so the source drawable is retained.
     EXPECT_EQ(screenParams->GetMirrorSourceDrawable().lock(), mirrorScreen->renderDrawable_);
+
+    // Repeating the same list keeps the registry baseline and entry, while still owning the entry for record.
+    screen->UpdateRenderParams();
+    EXPECT_EQ(screen->lastRegisteredWhiteList_, recordWhiteList);
+    EXPECT_NE(ScreenSpecialLayerInfo::QueryNodeIdsByType(SpecialLayerType::IS_WHITE_LIST).count(mainId), 0u);
+
+    RSSurfaceRenderNodeConfig updatedMainConfig {
+        .id = updatedMainId, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE
+    };
+    auto updatedMainNode = std::make_shared<RSSurfaceRenderNode>(updatedMainConfig, rsContext);
+    updatedMainNode->renderDrawable_ = std::make_shared<ScreenTestDrawableAdapterMock>(updatedMainNode);
+    nodeMap.renderNodeMap_[ExtractPid(updatedMainId)][updatedMainId] = updatedMainNode;
+    recordConfig.surfaceNodeIds = { updatedMainId };
+    display->SetWindowRecordConfig(recordConfig);
+    display->UpdateRenderParams();
+    screen->UpdateRenderParams();
+    const std::unordered_set<NodeId> updatedRecordWhiteList = { updatedMainId };
+    EXPECT_EQ(screen->lastRegisteredWhiteList_, updatedRecordWhiteList);
+    EXPECT_EQ(ScreenSpecialLayerInfo::QueryEnableScreen(SpecialLayerType::IS_WHITE_LIST,
+        { updatedMainId, INVALID_LEASH_PERSISTENTID }), (std::unordered_set<ScreenId>{ testScreenId }));
+    EXPECT_TRUE(ScreenSpecialLayerInfo::QueryEnableScreen(SpecialLayerType::IS_WHITE_LIST,
+        { mainId, INVALID_LEASH_PERSISTENTID }).empty());
 
     // End-session is the only clear path: it releases both the display and the screen relation.
     display->EndWindowRecordSession();
@@ -1606,7 +1743,7 @@ HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParamsRecordChildAndEitherOrWhiteLi
     screen->UpdateRenderParams();
     EXPECT_FALSE(screenParams->HasWindowRecordDisplay());
     EXPECT_TRUE(screenParams->GetMirrorSourceDrawable().expired());
-    EXPECT_EQ(screenParams->GetEffectiveWhiteList(), propertyWhiteList);
+    EXPECT_EQ(screen->lastRegisteredWhiteList_, propertyWhiteList);
     EXPECT_TRUE(ScreenSpecialLayerInfo::QueryEnableScreen(SpecialLayerType::IS_WHITE_LIST,
         { mainId, INVALID_LEASH_PERSISTENTID }).empty());
     EXPECT_EQ(ScreenSpecialLayerInfo::QueryEnableScreen(SpecialLayerType::IS_WHITE_LIST,
@@ -1618,12 +1755,104 @@ HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParamsRecordChildAndEitherOrWhiteLi
 }
 
 /**
- * @tc.name: NormalizeWindowRecordDisplaysRejectsMultiDisplay
- * @tc.desc: Verify normalization clears every record session on a multi-display screen before child prepare
+ * @tc.name: UpdateRenderParamsRecordChildMissingParamsFailsClosed
+ * @tc.desc: Verify a virtual screen whose single record-active child has no staging snapshot fails closed to an
+ *           empty white list instead of the property list and rewrites the screen registry for this frame.
  * @tc.type: FUNC
  * @tc.require: issues/26744
  */
-HWTEST_F(RSScreenRenderNodeTest, NormalizeWindowRecordDisplaysRejectsMultiDisplay, TestSize.Level1)
+HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParamsRecordChildMissingParamsFailsClosed, TestSize.Level1)
+{
+    constexpr ScreenId testScreenId = 7150;
+    constexpr NodeId screenNodeId = 7151;
+    constexpr NodeId displayId = 7152;
+    constexpr NodeId mainId = 7153;
+    constexpr NodeId propertyWhiteListId = 7154;
+    ScopedScreenSpecialLayerCleaner cleaner(testScreenId);
+    auto rsContext = std::make_shared<RSContext>();
+    std::unordered_set<NodeId> propertyWhiteList = { propertyWhiteListId };
+    auto screen = std::make_shared<RSScreenRenderNode>(screenNodeId, testScreenId, rsContext);
+    screen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    screen->screenProperty_.Set<ScreenPropertyType::WHITE_LIST>(propertyWhiteList);
+    screen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenNodeId);
+    ASSERT_NE(screen->stagingRenderParams_, nullptr);
+
+    RSDisplayNodeConfig displayConfig;
+    displayConfig.screenId = testScreenId;
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { mainId };
+    auto display = std::make_shared<RSLogicalDisplayRenderNode>(displayId, displayConfig, rsContext);
+    display->SetDisplayMode(DisplayMode::MIRROR);
+    display->SetWindowRecordConfig(recordConfig);
+    screen->AddChild(display);
+    // The child prepared without a staging snapshot: it is record-active but cannot provide a list.
+    ASSERT_EQ(display->GetStagingRenderParams(), nullptr);
+    ASSERT_TRUE(display->HasWindowRecordConfig());
+    screen->lastRegisteredWhiteList_ = propertyWhiteList;
+    ScreenSpecialLayerInfo::Update(SpecialLayerType::IS_WHITE_LIST, testScreenId, propertyWhiteList);
+    ASSERT_FALSE(ScreenSpecialLayerInfo::QueryEnableScreen(SpecialLayerType::IS_WHITE_LIST,
+        { propertyWhiteListId, INVALID_LEASH_PERSISTENTID }).empty());
+
+    screen->UpdateRenderParams();
+    auto screenParams = static_cast<RSScreenRenderParams*>(screen->stagingRenderParams_.get());
+    ASSERT_NE(screenParams, nullptr);
+    EXPECT_TRUE(screenParams->HasWindowRecordDisplay());
+    EXPECT_TRUE(screen->lastRegisteredWhiteList_.empty());
+    EXPECT_TRUE(ScreenSpecialLayerInfo::QueryEnableScreen(SpecialLayerType::IS_WHITE_LIST,
+        { propertyWhiteListId, INVALID_LEASH_PERSISTENTID }).empty());
+}
+
+/**
+ * @tc.name: SyncEffectiveWhiteListSessionEndsWithSameList
+ * @tc.desc: Verify leaving a record session whose white list equals the property white list registers nothing
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, SyncEffectiveWhiteListSessionEndsWithSameList, TestSize.Level1)
+{
+    constexpr ScreenId testScreenId = 7600;
+    constexpr NodeId screenNodeId = 7601;
+    constexpr NodeId displayId = 7602;
+    constexpr NodeId mainId = 7603;
+    ScopedScreenSpecialLayerCleaner cleaner(testScreenId);
+    auto rsContext = std::make_shared<RSContext>();
+    auto screen = std::make_shared<RSScreenRenderNode>(screenNodeId, testScreenId, rsContext);
+    screen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    screen->screenProperty_.Set<ScreenPropertyType::WHITE_LIST>(std::unordered_set<NodeId>({ mainId }));
+    screen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenNodeId);
+
+    RSSurfaceRenderNodeConfig mainConfig { .id = mainId, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE };
+    auto mainNode = std::make_shared<RSSurfaceRenderNode>(mainConfig, rsContext);
+    rsContext->GetMutableNodeMap().renderNodeMap_[ExtractPid(mainId)][mainId] = mainNode;
+    RSDisplayNodeConfig displayConfig { .screenId = testScreenId };
+    auto display = std::make_shared<RSLogicalDisplayRenderNode>(displayId, displayConfig, rsContext);
+    display->SetDisplayMode(DisplayMode::MIRROR);
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { mainId };
+    display->SetWindowRecordConfig(recordConfig);
+    display->InitRenderParams();
+    screen->AddChild(display);
+
+    // The record white list is registered while the session is active.
+    display->UpdateRenderParams();
+    screen->UpdateRenderParams();
+    EXPECT_TRUE(screen->hasRegisteredRecordWhiteList_);
+
+    // Leaving it with an identical property white list changes nothing in the registry.
+    display->SetWindowRecordConfig(RSWindowRecordConfig {});
+    screen->UpdateRenderParams();
+    EXPECT_FALSE(screen->hasRegisteredRecordWhiteList_);
+    EXPECT_EQ(ScreenSpecialLayerInfo::QueryEnableScreen(SpecialLayerType::IS_WHITE_LIST,
+        { mainId, INVALID_LEASH_PERSISTENTID }), (std::unordered_set<ScreenId>{ testScreenId }));
+}
+
+/**
+ * @tc.name: PublishWindowRecordRejectsMultiDisplay
+ * @tc.desc: Verify publication of a multi-display record topology clears every record session through the screen entry
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, PublishWindowRecordRejectsMultiDisplay, TestSize.Level1)
 {
     constexpr ScreenId testScreenId = 7500;
     constexpr NodeId screenNodeId = 7501;
@@ -1657,32 +1886,77 @@ HWTEST_F(RSScreenRenderNodeTest, NormalizeWindowRecordDisplaysRejectsMultiDispla
     secondDisplay->stagingRenderParams_ = std::make_unique<RSLogicalDisplayRenderParams>(secondDisplayId);
     screen->AddChild(firstDisplay);
     screen->AddChild(secondDisplay);
-    ASSERT_TRUE(firstDisplay->IsWindowRecordActive());
-    ASSERT_TRUE(secondDisplay->IsWindowRecordActive());
 
     auto firstParams = static_cast<RSLogicalDisplayRenderParams*>(firstDisplay->stagingRenderParams_.get());
     auto secondParams = static_cast<RSLogicalDisplayRenderParams*>(secondDisplay->stagingRenderParams_.get());
 
-    // Production screen prepare rejects the multi-display topology before any child publishes params.
-    auto visitor = std::make_shared<RSRenderThreadVisitor>();
-    screen->QuickPrepare(visitor);
+    // The screen publication rejects every record session before generating display params.
+    screen->PublishMirrorSourcesFromDisplays();
     firstDisplay->UpdateRenderParams();
     secondDisplay->UpdateRenderParams();
 
-    EXPECT_FALSE(firstDisplay->IsWindowRecordActive());
-    EXPECT_FALSE(secondDisplay->IsWindowRecordActive());
+    EXPECT_FALSE(firstDisplay->HasWindowRecordConfig());
+    EXPECT_FALSE(secondDisplay->HasWindowRecordConfig());
     // Every rejected session falls back to the four-state empty+no-source MIRROR state.
     EXPECT_TRUE(firstDisplay->IsMirrorDisplay());
     EXPECT_TRUE(firstDisplay->GetMirrorSource().expired());
     EXPECT_TRUE(secondDisplay->GetMirrorSource().expired());
     EXPECT_FALSE(firstParams->IsRecordSessionActive());
-    EXPECT_TRUE(firstParams->GetWindowRecordConfig().surfaceNodeIds.empty());
     EXPECT_FALSE(secondParams->IsRecordSessionActive());
-    EXPECT_TRUE(secondParams->GetWindowRecordConfig().surfaceNodeIds.empty());
     EXPECT_TRUE(secondParams->GetRecordWhiteListIds().empty());
     EXPECT_TRUE(secondParams->GetRecordSurfaceDrawables().empty());
-    EXPECT_FALSE(secondParams->HasPaintableRecordSurface());
-    EXPECT_TRUE(secondParams->GetRecordSourceDisplayDrawable().expired());
+    EXPECT_TRUE(secondParams->GetMirrorSourceDrawable().expired());
+}
+
+/**
+ * @tc.name: UpdateRenderParamsMultiDisplayKeepsPropertyWhiteList
+ * @tc.desc: Verify parameter generation on a virtual screen with two record-active displays reports no record
+ *           owner and leaves the white list registration to the screen property events
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParamsMultiDisplayKeepsPropertyWhiteList, TestSize.Level1)
+{
+    constexpr ScreenId testScreenId = 7200;
+    constexpr NodeId screenNodeId = 7201;
+    constexpr NodeId firstDisplayId = 7202;
+    constexpr NodeId secondDisplayId = 7203;
+    constexpr NodeId mainId = 7204;
+    constexpr NodeId propertyWhiteListId = 7205;
+    ScopedScreenSpecialLayerCleaner cleaner(testScreenId);
+    auto rsContext = std::make_shared<RSContext>();
+    std::unordered_set<NodeId> propertyWhiteList = { propertyWhiteListId };
+    auto screen = std::make_shared<RSScreenRenderNode>(screenNodeId, testScreenId, rsContext);
+    screen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    screen->screenProperty_.Set<ScreenPropertyType::WHITE_LIST>(propertyWhiteList);
+    screen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenNodeId);
+    ASSERT_NE(screen->stagingRenderParams_, nullptr);
+
+    RSDisplayNodeConfig displayConfig;
+    displayConfig.screenId = testScreenId;
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { mainId };
+    auto firstDisplay = std::make_shared<RSLogicalDisplayRenderNode>(firstDisplayId, displayConfig, rsContext);
+    auto secondDisplay = std::make_shared<RSLogicalDisplayRenderNode>(secondDisplayId, displayConfig, rsContext);
+    firstDisplay->SetDisplayMode(DisplayMode::MIRROR);
+    secondDisplay->SetDisplayMode(DisplayMode::MIRROR);
+    firstDisplay->SetWindowRecordConfig(recordConfig);
+    secondDisplay->SetWindowRecordConfig(recordConfig);
+    screen->AddChild(firstDisplay);
+    screen->AddChild(secondDisplay);
+    ASSERT_TRUE(firstDisplay->HasWindowRecordConfig());
+    ASSERT_TRUE(secondDisplay->HasWindowRecordConfig());
+
+    // Two displays mean no single record owner; the existing property registration stays unchanged.
+    screen->lastRegisteredWhiteList_ = propertyWhiteList;
+    ScreenSpecialLayerInfo::Update(SpecialLayerType::IS_WHITE_LIST, testScreenId, propertyWhiteList);
+    screen->UpdateRenderParams();
+    auto screenParams = static_cast<RSScreenRenderParams*>(screen->stagingRenderParams_.get());
+    ASSERT_NE(screenParams, nullptr);
+    EXPECT_FALSE(screenParams->HasWindowRecordDisplay());
+    EXPECT_FALSE(screen->hasRegisteredRecordWhiteList_);
+    EXPECT_EQ(ScreenSpecialLayerInfo::QueryEnableScreen(SpecialLayerType::IS_WHITE_LIST,
+        { propertyWhiteListId, INVALID_LEASH_PERSISTENTID }), (std::unordered_set<ScreenId>{ testScreenId }));
 }
 
 /**
@@ -1813,34 +2087,162 @@ HWTEST_F(RSScreenRenderNodeTest, PublishWindowRecordSourceSwitchReleasesOldScree
     auto secondAnchor = CreateRecordAnchorOnScreen(
         rsContext, secondSourceScreen, secondAnchorDisplayId, secondMainId);
 
-    outputScreen->PublishWindowRecordMirrorSource();
+    outputScreen->PublishMirrorSourcesFromDisplays();
     EXPECT_EQ(display->GetMirrorSource().lock(), firstAnchor);
     ASSERT_EQ(outputScreen->GetMirrorSource().lock(), firstSourceScreen);
     ASSERT_EQ(firstSourceParams->mirrorDstCount_, 1u);
 
     recordConfig.surfaceNodeIds = { secondMainId };
     display->SetWindowRecordConfig(recordConfig);
-    outputScreen->PublishWindowRecordMirrorSource();
+    outputScreen->PublishMirrorSourcesFromDisplays();
     EXPECT_EQ(display->GetMirrorSource().lock(), secondAnchor);
     EXPECT_EQ(outputScreen->GetMirrorSource().lock(), secondSourceScreen);
     EXPECT_EQ(firstSourceParams->mirrorDstCount_, 0u);
     EXPECT_EQ(secondSourceParams->mirrorDstCount_, 1u);
 
     // Same-source frame: both identities and counts stay stable.
-    outputScreen->PublishWindowRecordMirrorSource();
+    outputScreen->PublishMirrorSourcesFromDisplays();
     EXPECT_EQ(outputScreen->GetMirrorSource().lock(), secondSourceScreen);
     EXPECT_EQ(firstSourceParams->mirrorDstCount_, 0u);
     EXPECT_EQ(secondSourceParams->mirrorDstCount_, 1u);
 }
 
 /**
- * @tc.name: PublishWindowRecordDmsRecoverySyncsScreenRelation
- * @tc.desc: An inactive single-display virtual MIRROR output republishes the display's explicit DMS
- * source on the output screen in the same early step.
+ * @tc.name: PublishMirrorSourcesFromDisplays
+ * @tc.desc: The screen entry selects the record source and publishes the ordinary screen relation
  * @tc.type: FUNC
  * @tc.require: issues/26744
  */
-HWTEST_F(RSScreenRenderNodeTest, PublishWindowRecordDmsRecoverySyncsScreenRelation, TestSize.Level1)
+HWTEST_F(RSScreenRenderNodeTest, PublishMirrorSourcesFromDisplays, TestSize.Level1)
+{
+    constexpr ScreenId outputScreenId = 7700;
+    constexpr NodeId outputScreenNodeId = 7701;
+    constexpr ScreenId sourceScreenId = 7702;
+    constexpr NodeId sourceScreenNodeId = 7703;
+    constexpr NodeId displayId = 7704;
+    constexpr NodeId anchorDisplayId = 7705;
+    constexpr NodeId mainId = 7706;
+    constexpr NodeId childId = 7707;
+    auto rsContext = std::make_shared<RSContext>();
+    auto outputScreen = std::make_shared<RSScreenRenderNode>(outputScreenNodeId, outputScreenId, rsContext);
+    outputScreen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    auto sourceScreen = std::make_shared<RSScreenRenderNode>(sourceScreenNodeId, sourceScreenId, rsContext);
+    sourceScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(sourceScreenNodeId);
+    auto sourceParams = static_cast<RSScreenRenderParams*>(sourceScreen->stagingRenderParams_.get());
+    ASSERT_NE(sourceParams, nullptr);
+    auto anchorDisplay = CreateRecordAnchorOnScreen(rsContext, sourceScreen, anchorDisplayId, mainId);
+    RSSurfaceRenderNodeConfig childConfig { .id = childId, .nodeType = RSSurfaceNodeType::LEASH_WINDOW_NODE };
+    auto childNode = std::make_shared<RSSurfaceRenderNode>(childConfig, rsContext);
+    childNode->isOnTheTree_ = true;
+    anchorDisplay->AddChild(childNode);
+    rsContext->GetMutableNodeMap().renderNodeMap_[ExtractPid(childId)][childId] = childNode;
+
+    RSDisplayNodeConfig outputConfig;
+    outputConfig.screenId = outputScreenId;
+    outputConfig.displayMode = DisplayMode::MIRROR;
+    auto display = std::make_shared<RSLogicalDisplayRenderNode>(displayId, outputConfig, rsContext);
+    display->SetDisplayMode(DisplayMode::MIRROR);
+    RSWindowRecordConfig recordConfig;
+    recordConfig.surfaceNodeIds = { childId, mainId };
+    display->SetWindowRecordConfig(recordConfig);
+    outputScreen->AddChild(display);
+
+    outputScreen->PublishMirrorSourcesFromDisplays();
+
+    EXPECT_EQ(display->GetMirrorSource().lock(), anchorDisplay);
+    EXPECT_TRUE(display->HasWindowRecordConfig());
+    EXPECT_TRUE(outputScreen->IsMirrorScreen());
+    EXPECT_EQ(outputScreen->GetMirrorSource().lock(), sourceScreen);
+    EXPECT_EQ(sourceParams->mirrorDstCount_, 1u);
+
+    // Re-publishing the same source in the same frame is idempotent: no extra destination is counted.
+    outputScreen->PublishMirrorSourcesFromDisplays();
+    EXPECT_EQ(outputScreen->GetMirrorSource().lock(), sourceScreen);
+    EXPECT_EQ(sourceParams->mirrorDstCount_, 1u);
+}
+
+/**
+ * @tc.name: PublishMirrorSourcesFromDisplaysEmptyVirtualClearsRelation
+ * @tc.desc: An empty virtual screen cannot own a source, so publication clears a relation left by a detached display.
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, PublishMirrorSourcesFromDisplaysEmptyVirtualClearsRelation, TestSize.Level1)
+{
+    constexpr NodeId outputScreenNodeId = 7710;
+    constexpr ScreenId outputScreenId = 7711;
+    constexpr NodeId sourceScreenNodeId = 7712;
+    constexpr ScreenId sourceScreenId = 7713;
+    auto rsContext = std::make_shared<RSContext>();
+    auto outputScreen = std::make_shared<RSScreenRenderNode>(outputScreenNodeId, outputScreenId, rsContext);
+    outputScreen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    auto sourceScreen = std::make_shared<RSScreenRenderNode>(sourceScreenNodeId, sourceScreenId, rsContext);
+    sourceScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(sourceScreenNodeId);
+    auto sourceParams = static_cast<RSScreenRenderParams*>(sourceScreen->stagingRenderParams_.get());
+    ASSERT_NE(sourceParams, nullptr);
+    outputScreen->SetIsMirrorScreen(true);
+    outputScreen->SetMirrorSource(sourceScreen);
+    ASSERT_EQ(outputScreen->GetMirrorSource().lock(), sourceScreen);
+    ASSERT_EQ(sourceParams->mirrorDstCount_, 1u);
+    ASSERT_EQ(outputScreen->GetChildrenCount(), 0u);
+
+    outputScreen->PublishMirrorSourcesFromDisplays();
+
+    EXPECT_TRUE(outputScreen->GetMirrorSource().expired());
+    EXPECT_FALSE(outputScreen->IsMirrorScreen());
+    EXPECT_EQ(sourceParams->mirrorDstCount_, 0u);
+}
+
+/**
+ * @tc.name: PublishMirrorSourcesFromDisplaysExpiredOnlyChildKeepsRelation
+ * @tc.desc: A virtual screen with one expired weak display child is not empty: publication must keep the relation.
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, PublishMirrorSourcesFromDisplaysExpiredOnlyChildKeepsRelation, TestSize.Level1)
+{
+    constexpr NodeId outputScreenNodeId = 7720;
+    constexpr ScreenId outputScreenId = 7721;
+    constexpr NodeId sourceScreenNodeId = 7722;
+    constexpr ScreenId sourceScreenId = 7723;
+    constexpr NodeId expiredDisplayId = 7724;
+    auto rsContext = std::make_shared<RSContext>();
+    auto outputScreen = std::make_shared<RSScreenRenderNode>(outputScreenNodeId, outputScreenId, rsContext);
+    outputScreen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    auto sourceScreen = std::make_shared<RSScreenRenderNode>(sourceScreenNodeId, sourceScreenId, rsContext);
+    sourceScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(sourceScreenNodeId);
+    auto sourceParams = static_cast<RSScreenRenderParams*>(sourceScreen->stagingRenderParams_.get());
+    ASSERT_NE(sourceParams, nullptr);
+
+    // An expired weak child stays in children_: it must skip publication but must not count as an empty screen.
+    RSDisplayNodeConfig displayConfig;
+    displayConfig.screenId = outputScreenId;
+    auto expiredDisplay = std::make_shared<RSLogicalDisplayRenderNode>(expiredDisplayId, displayConfig, rsContext);
+    outputScreen->children_.emplace_back(expiredDisplay);
+    expiredDisplay.reset();
+    ASSERT_EQ(outputScreen->GetChildrenCount(), 1u);
+    ASSERT_EQ(outputScreen->GetFirstChild(), nullptr);
+    ASSERT_TRUE(outputScreen->children_.front().expired());
+
+    outputScreen->SetIsMirrorScreen(true);
+    outputScreen->SetMirrorSource(sourceScreen);
+    ASSERT_EQ(outputScreen->GetMirrorSource().lock(), sourceScreen);
+    ASSERT_EQ(sourceParams->mirrorDstCount_, 1u);
+
+    outputScreen->PublishMirrorSourcesFromDisplays();
+
+    EXPECT_EQ(outputScreen->GetMirrorSource().lock(), sourceScreen);
+    EXPECT_TRUE(outputScreen->IsMirrorScreen());
+    EXPECT_EQ(sourceParams->mirrorDstCount_, 1u);
+}
+
+/**
+ * @tc.name: DisplayMirrorSourceSyncsScreenRelation
+ * @tc.desc: An inactive single-display virtual MIRROR output publishes the display's explicit DMS source
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, DisplayMirrorSourceSyncsScreenRelation, TestSize.Level1)
 {
     constexpr ScreenId outputScreenId = 7680;
     constexpr NodeId outputScreenNodeId = 7681;
@@ -1871,12 +2273,24 @@ HWTEST_F(RSScreenRenderNodeTest, PublishWindowRecordDmsRecoverySyncsScreenRelati
     outputScreen->AddChild(display);
     outputScreen->ApplyModifiers();
 
-    // No active record session: the single-display MIRROR source is synchronized to the screen.
-    outputScreen->PublishWindowRecordMirrorSource();
-    EXPECT_FALSE(display->IsWindowRecordActive());
+    // No active record session: the screen entry publishes the single display's explicit DMS source.
+    outputScreen->PublishMirrorSourcesFromDisplays();
+    EXPECT_FALSE(display->HasWindowRecordConfig());
     EXPECT_TRUE(outputScreen->IsMirrorScreen());
     EXPECT_EQ(outputScreen->GetMirrorSource().lock(), dmsScreen);
     EXPECT_EQ(dmsParams->mirrorDstCount_, 1u);
+
+    // A source display without a parent screen cannot keep a source: the output relation is cleared and
+    // the previous destination is released.
+    constexpr NodeId parentlessDisplayId = 7686;
+    RSDisplayNodeConfig parentlessConfig;
+    parentlessConfig.screenId = outputScreenId;
+    auto parentlessDisplay = std::make_shared<RSLogicalDisplayRenderNode>(parentlessDisplayId, parentlessConfig,
+        rsContext);
+    outputScreen->PublishMirrorSourceFromDisplay(parentlessDisplay);
+    EXPECT_FALSE(outputScreen->IsMirrorScreen());
+    EXPECT_TRUE(outputScreen->GetMirrorSource().expired());
+    EXPECT_EQ(dmsParams->mirrorDstCount_, 0u);
 }
 
 /**
@@ -1899,7 +2313,6 @@ HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParamsPhysicalScreenIgnoresRecordCh
     screen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(false);
     screen->screenProperty_.Set<ScreenPropertyType::WHITE_LIST>(propertyWhiteList);
     screen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenNodeId);
-    ASSERT_NE(screen->stagingRenderParams_, nullptr);
 
     RSSurfaceRenderNodeConfig mainConfig { .id = mainId, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE };
     auto mainNode = std::make_shared<RSSurfaceRenderNode>(mainConfig, rsContext);
@@ -1912,6 +2325,7 @@ HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParamsPhysicalScreenIgnoresRecordCh
     RSWindowRecordConfig recordConfig;
     recordConfig.surfaceNodeIds = { mainId };
     auto display = std::make_shared<RSLogicalDisplayRenderNode>(displayId, displayConfig, rsContext);
+    display->SetDisplayMode(DisplayMode::MIRROR);
     display->SetWindowRecordConfig(recordConfig);
     screen->AddChild(display);
 
@@ -1919,7 +2333,65 @@ HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParamsPhysicalScreenIgnoresRecordCh
     auto screenParams = static_cast<RSScreenRenderParams*>(screen->stagingRenderParams_.get());
     ASSERT_NE(screenParams, nullptr);
     EXPECT_FALSE(screenParams->HasWindowRecordDisplay());
-    EXPECT_EQ(screenParams->GetEffectiveWhiteList(), propertyWhiteList);
+    EXPECT_FALSE(screen->hasRegisteredRecordWhiteList_);
+}
+
+/**
+ * @tc.name: UpdateRenderParamsNonMirrorRecordChildIgnored
+ * @tc.desc: Verify a configured record display is not selected after its mode changes from MIRROR
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, UpdateRenderParamsNonMirrorRecordChildIgnored, TestSize.Level1)
+{
+    constexpr ScreenId testScreenId = 7400;
+    constexpr NodeId screenNodeId = 7401;
+    constexpr NodeId displayId = 7402;
+    constexpr NodeId mainId = 7403;
+    auto rsContext = std::make_shared<RSContext>();
+    auto screen = std::make_shared<RSScreenRenderNode>(screenNodeId, testScreenId, rsContext);
+    screen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(true);
+    screen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(screenNodeId);
+
+    RSDisplayNodeConfig displayConfig;
+    displayConfig.screenId = testScreenId;
+    displayConfig.displayMode = DisplayMode::EXPAND;
+    auto display = std::make_shared<RSLogicalDisplayRenderNode>(displayId, displayConfig, rsContext);
+    display->SetWindowRecordConfig({ .surfaceNodeIds = { mainId } });
+    screen->AddChild(display);
+
+    screen->UpdateRenderParams();
+    auto screenParams = static_cast<RSScreenRenderParams*>(screen->stagingRenderParams_.get());
+    ASSERT_NE(screenParams, nullptr);
+    EXPECT_FALSE(screenParams->HasWindowRecordDisplay());
+    EXPECT_FALSE(screen->hasRegisteredRecordWhiteList_);
+}
+
+/**
+ * @tc.name: PublishMirrorSourcesFromDisplaysOnPhysicalEmptyScreenKeepsRelation
+ * @tc.desc: Verify an empty physical screen does not clear its existing mirror relation
+ * @tc.type: FUNC
+ * @tc.require: issues/26744
+ */
+HWTEST_F(RSScreenRenderNodeTest, PublishMirrorSourcesFromDisplaysOnPhysicalEmptyScreenKeepsRelation, TestSize.Level1)
+{
+    constexpr ScreenId testScreenId = 7404;
+    constexpr NodeId screenNodeId = 7405;
+    constexpr ScreenId sourceScreenId = 7406;
+    constexpr NodeId sourceScreenNodeId = 7407;
+    auto rsContext = std::make_shared<RSContext>();
+    auto screen = std::make_shared<RSScreenRenderNode>(screenNodeId, testScreenId, rsContext);
+    screen->screenProperty_.Set<ScreenPropertyType::IS_VIRTUAL>(false);
+    auto sourceScreen = std::make_shared<RSScreenRenderNode>(sourceScreenNodeId, sourceScreenId, rsContext);
+    sourceScreen->stagingRenderParams_ = std::make_unique<RSScreenRenderParams>(sourceScreenNodeId);
+    auto sourceParams = static_cast<RSScreenRenderParams*>(sourceScreen->stagingRenderParams_.get());
+    screen->SetIsMirrorScreen(true);
+    screen->SetMirrorSource(sourceScreen);
+
+    screen->PublishMirrorSourcesFromDisplays();
+    EXPECT_TRUE(screen->IsMirrorScreen());
+    EXPECT_EQ(screen->GetMirrorSource().lock(), sourceScreen);
+    EXPECT_EQ(sourceParams->mirrorDstCount_, 1u);
 }
 
 /**

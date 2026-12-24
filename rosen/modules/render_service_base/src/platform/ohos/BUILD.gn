@@ -30,6 +30,7 @@ config("export_config") {
 
 ohos_source_set("rosen_ohos_sources") {
   branch_protector_ret = "pac_ret"
+  branch_protector_frt = "bti"
   sanitize = {
     cfi = false
     cfi_cross_dso = false

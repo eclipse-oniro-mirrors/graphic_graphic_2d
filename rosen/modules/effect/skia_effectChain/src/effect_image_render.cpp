@@ -356,7 +356,6 @@ DrawingError EffectImageRender::RenderNativeBuffer(const std::shared_ptr<Media::
     std::shared_ptr<OH_NativeBuffer>& dstNativeBuffer,
     const std::vector<std::shared_ptr<EffectImageFilter>>& effectFilters,
     int32_t* syncFenceFd,
-    bool releaseGpuContext,
     uint32_t customTagId, const std::string& customTagName, std::string* gpuMemoryStatistics)
 {
     ROSEN_TRACE_BEGIN(HITRACE_TAG_GRAPHIC_AGP, "EffectImageRender::RenderNativeBuffer");
@@ -364,7 +363,6 @@ DrawingError EffectImageRender::RenderNativeBuffer(const std::shared_ptr<Media::
     auto ret = DrawingError::ERR_OK;
     do {
         auto effectImage = std::make_shared<EffectImageChain>();
-        effectImage->SetForceReleaseGpuContext(releaseGpuContext);
         effectImage->SetGpuResourceTag(customTagId, customTagName);
         ret = effectImage->PrepareNativeBuffer(srcPixelMap, dstNativeBuffer);
         if (ret != DrawingError::ERR_OK) {
@@ -401,10 +399,11 @@ DrawingError EffectImageRender::RenderNativeBuffer(const std::shared_ptr<Media::
         }
 
         if (gpuMemoryStatistics != nullptr) {
+            *gpuMemoryStatistics = "";
             effectImage->GetGpuMemoryStatistics(*gpuMemoryStatistics);
         }
     } while (false);
- 
+
     ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
     return ret;
 }

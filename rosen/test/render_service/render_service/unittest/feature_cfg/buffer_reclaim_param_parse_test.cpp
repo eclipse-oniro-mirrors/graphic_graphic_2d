@@ -48,7 +48,7 @@ HWTEST_F(BufferReclaimParamParseTest, ParseFeatureParamTest001, TestSize.Level1)
 
     auto res = paramParse.ParseFeatureParam(invalidParamMapType, node);
     EXPECT_EQ(res, ParseErrCode::PARSE_GET_CHILD_FAIL);
-    EXPECT_EQ(BufferReclaimParam::GetInstance().IsBufferReclaimEnable(), false);
+    EXPECT_EQ(BufferReclaimParam::GetInstance().isBufferReclaimEnable_, false);
 
     xmlNode childNode;
     childNode.type = xmlElementType::XML_ATTRIBUTE_NODE;
@@ -60,19 +60,19 @@ HWTEST_F(BufferReclaimParamParseTest, ParseFeatureParamTest001, TestSize.Level1)
     node.xmlChildrenNode->next = &nextNode;
     res = paramParse.ParseFeatureParam(invalidParamMapType, node);
     EXPECT_EQ(res, ParseErrCode::PARSE_INTERNAL_FAIL);
-    EXPECT_EQ(BufferReclaimParam::GetInstance().IsBufferReclaimEnable(), false);
+    EXPECT_EQ(BufferReclaimParam::GetInstance().isBufferReclaimEnable_, false);
 
     xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("BufferReclaimEnabled"));
     xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("false"));
     res = paramParse.ParseFeatureParam(invalidParamMapType, node);
     EXPECT_EQ(res, ParseErrCode::PARSE_INTERNAL_FAIL);
-    EXPECT_EQ(BufferReclaimParam::GetInstance().IsBufferReclaimEnable(), false);
+    EXPECT_EQ(BufferReclaimParam::GetInstance().isBufferReclaimEnable_, false);
 
     xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("BufferReclaimEnabled"));
     xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("true"));
     res = paramParse.ParseFeatureParam(invalidParamMapType, node);
     EXPECT_EQ(res, ParseErrCode::PARSE_INTERNAL_FAIL);
-    EXPECT_EQ(BufferReclaimParam::GetInstance().IsBufferReclaimEnable(), false);
+    EXPECT_EQ(BufferReclaimParam::GetInstance().isBufferReclaimEnable_, false);
 }
 
 /**
@@ -92,7 +92,7 @@ HWTEST_F(BufferReclaimParamParseTest, ParseFeatureParamTest002, TestSize.Level1)
 
     auto res = paramParse.ParseFeatureParam(featureParam, node);
     EXPECT_EQ(res, ParseErrCode::PARSE_GET_CHILD_FAIL);
-    EXPECT_EQ(BufferReclaimParam::GetInstance().IsBufferReclaimEnable(), false);
+    EXPECT_EQ(BufferReclaimParam::GetInstance().isBufferReclaimEnable_, false);
 
     xmlNode childNode;
     childNode.type = xmlElementType::XML_ATTRIBUTE_NODE;
@@ -104,19 +104,19 @@ HWTEST_F(BufferReclaimParamParseTest, ParseFeatureParamTest002, TestSize.Level1)
     node.xmlChildrenNode->next = &nextNode;
     res = paramParse.ParseFeatureParam(featureParam, node);
     EXPECT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
-    EXPECT_EQ(BufferReclaimParam::GetInstance().IsBufferReclaimEnable(), false);
+    EXPECT_EQ(BufferReclaimParam::GetInstance().isBufferReclaimEnable_, false);
 
     xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("BufferReclaimEnabled"));
     xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("false"));
     res = paramParse.ParseFeatureParam(featureParam, node);
     EXPECT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
-    EXPECT_EQ(BufferReclaimParam::GetInstance().IsBufferReclaimEnable(), false);
+    EXPECT_EQ(BufferReclaimParam::GetInstance().isBufferReclaimEnable_, false);
 
     xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("BufferReclaimEnabled"));
     xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("true"));
     res = paramParse.ParseFeatureParam(featureParam, node);
     EXPECT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
-    EXPECT_EQ(BufferReclaimParam::GetInstance().IsBufferReclaimEnable(), true);
+    EXPECT_EQ(BufferReclaimParam::GetInstance().isBufferReclaimEnable_, true);
 
     string invalidName = "FeatureSingleParam";
     nextNode.name = reinterpret_cast<const xmlChar*>(invalidName.c_str());
@@ -125,6 +125,6 @@ HWTEST_F(BufferReclaimParamParseTest, ParseFeatureParamTest002, TestSize.Level1)
     xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("true"));
     res = paramParse.ParseFeatureParam(featureParam, node);
     EXPECT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
-    EXPECT_EQ(BufferReclaimParam::GetInstance().IsBufferReclaimEnable(), false);
+    EXPECT_EQ(BufferReclaimParam::GetInstance().isBufferReclaimEnable_, false);
 }
 }

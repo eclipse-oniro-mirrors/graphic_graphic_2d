@@ -280,6 +280,16 @@ napi_valuetype UIEffectNapiUtils::GetType(napi_env env, napi_value root)
     return res;
 }
 
+bool UIEffectNapiUtils::IsSystemApp()
+{
+#ifdef ENABLE_IPC_SECURITY
+    uint64_t tokenId = OHOS::IPCSkeleton::GetCallingFullTokenID();
+    return Security::AccessToken::AccessTokenKit::IsSystemAppByFullTokenID(tokenId);
+#else
+    return true;
+#endif
+}
+
 bool UIEffectNapiUtils::CheckPermission(const std::string& permission)
 {
 #ifdef ENABLE_IPC_SECURITY

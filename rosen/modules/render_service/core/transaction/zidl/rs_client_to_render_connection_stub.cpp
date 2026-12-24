@@ -71,7 +71,7 @@ constexpr size_t MAX_CAPTURE_BLACK_LIST_SIZE = 1024;
 const uint32_t RS_IPC_QOS_LEVEL = 7;
 constexpr const char* RS_BUNDLE_NAME = "client_to_render";
 #endif
-
+constexpr uint32_t MAX_WATERMARK_GRID_COUNT = 255;
 static constexpr std::array descriptorCheckList = {
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_FOCUS_APP_INFO),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::GET_BRIGHTNESS_INFO),
@@ -133,6 +133,7 @@ static constexpr std::array descriptorCheckList = {
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::START_FRAME_STABILITY_COLLECTION),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::GET_FRAME_STABILITY_RESULT),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::UPDATE_FRAME_STABILITY_DETECTION),
+    static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_RENDER_DELAYED_CLEANUP_ENABLED),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::MARK_WEB_NODE),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_SURFACE_TRANSACTION_LISTENER),
     static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::UNREGISTER_SURFACE_TRANSACTION_LISTENER),
@@ -462,9 +463,12 @@ int RSClientToRenderConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_STATE;
                 break;
             }
-            ret = ExecuteSynchronousTask(task);
-            if (ret == ERR_OK && !task->Marshalling(reply)) {
-                ret = ERR_INVALID_STATE;
+            auto replyParcel = std::make_shared<MessageParcel>();
+            ret = ExecuteSynchronousTask(task, replyParcel);
+            if (ret == ERR_OK && replyParcel->GetDataSize() > 0) {
+                if (!reply.Append(*replyParcel)) {
+                    ret = ERR_INVALID_STATE;
+                }
             }
             break;
         }
@@ -1001,14 +1005,20 @@ int RSClientToRenderConnectionStub::OnRemoteRequest(
                 RS_LOGE("RSClientToRenderConnectionStub::TAKE_SURFACE_CAPTURE_SOLO read captureConfig failed");
                 break;
             }
+            NodeId stopNodeId = INVALID_NODEID;
+            if (data.GetReadableBytes() > 0 && !data.ReadUint64(stopNodeId)) {
+                ret = ERR_INVALID_DATA;
+                RS_LOGE("RSClientToRenderConnectionStub::TAKE_SURFACE_CAPTURE_SOLO read stopNodeId failed");
+                break;
+            }
             RSSurfaceCapturePermissions permissions;
             permissions.isSystemCalling = RSInterfaceCodeAccessVerifierBase::IsSystemCalling(
                 RSIClientToRenderConnectionInterfaceCodeAccessVerifier::codeEnumTypeName_ +
                 "::TAKE_SURFACE_CAPTURE_SOLO");
             permissions.selfCapture = ExtractPid(id) == callingPid;
-            std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector;
-            pixelMapIdPairVector = TakeSurfaceCaptureSoloNode(id, captureConfig, permissions);
-            if (!RSMarshallingHelper::Marshalling(reply, pixelMapIdPairVector)) {
+            auto result = TakeSurfaceCaptureSoloNode(id, captureConfig, stopNodeId, permissions);
+            if (!RSMarshallingHelper::Marshalling(reply, result.pixelMapIdPairVector) ||
+                !reply.WriteUint8(static_cast<uint8_t>(result.errorCode)) || !reply.WriteUint64(result.stopNodeId)) {
                 ret = ERR_INVALID_REPLY;
                 RS_LOGE("RSClientToRenderConnectionStub::TAKE_SURFACE_CAPTURE_SOLO Marshalling failed");
                 break;
@@ -1162,6 +1172,22 @@ int RSClientToRenderConnectionStub::OnRemoteRequest(
                 RSIClientToRenderConnectionInterfaceCodeAccessVerifier::codeEnumTypeName_ + \
                 "::TAKE_SURFACE_CAPTURE_WITH_ALL_WINDOWS");
             ret = TakeSurfaceCaptureWithAllWindows(id, cb, captureConfig, checkDrmAndSurfaceLock, permissions);
+            break;
+        }
+        case static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_RENDER_DELAYED_CLEANUP_ENABLED): {
+            bool isRenderDelayedCleanup = false;
+            if (!data.ReadBool(isRenderDelayedCleanup)) {
+                RS_LOGE("RSClientToRenderConnectionStub::SET_RENDER_DELAYED_CLEANUP_ENABLED read "
+                        "isRenderDelayedCleanup failed!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            ret = SetRenderDelayedCleanupEnabled(isRenderDelayedCleanup);
+            if (!reply.WriteInt32(ret)) {
+                RS_LOGE("RSClientToRenderConnectionStub::SET_RENDER_DELAYED_CLEANUP_ENABLED Write result failed!");
+                ret = ERR_INVALID_REPLY;
+                break;
+            }
             break;
         }
         case static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::FREEZE_SCREEN): {
@@ -1527,6 +1553,14 @@ int RSClientToRenderConnectionStub::OnRemoteRequest(
             }
             if (!data.ReadUint32(colCount)) {
                 RS_LOGE("RSClientToRenderConnectionStub::SET_SURFACE_WATERMARK Read colCount failed!");
+                ret = ERR_INVALID_DATA;
+                break;
+            }
+            if (rowCount > MAX_WATERMARK_GRID_COUNT || colCount > MAX_WATERMARK_GRID_COUNT) {
+                ROSEN_LOGE("RSClientToRenderConnectionStub::SET_SURFACE_WATERMARK failed, rowCount[%{public}u] or "
+                           "colCount[%{public}u] out of range",
+                    rowCount,
+                    colCount);
                 ret = ERR_INVALID_DATA;
                 break;
             }
@@ -1951,7 +1985,7 @@ int RSClientToRenderConnectionStub::OnRemoteRequest(
                 ret = ERR_INVALID_DATA;
                 break;
             }
-            bool result;
+            bool result = false;
             int32_t repCode = GetFrameStabilityResult(target, result);
             if (repCode != 0) {
                 RS_LOGE("GET_FRAME_STABILITY_RESULT Get result failed!");

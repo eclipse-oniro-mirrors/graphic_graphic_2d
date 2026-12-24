@@ -14,7 +14,10 @@
  */
 
 #include <cmath>
+#include <cstdint>
 #include <utility>
+
+#include "securec.h"
 
 #include "utils/round_rect.h"
 #include "utils/scalar.h"
@@ -53,6 +56,15 @@ static void ComputeRadii(double limit, double scale, float& radiiA, float& radii
         }
         *maxRadius = newMaxRadius;
     }
+}
+
+bool RoundRect::IsSimpleFieldByteValid() const
+{
+    uint8_t raw = 0;
+    if (memcpy_s(&raw, sizeof(raw), &isSimple_, sizeof(raw)) != EOK) {
+        return false;
+    }
+    return raw <= 1;
 }
 
 void RoundRect::AdjustRadiiX(double limit, double scale, CornerPos cornerPosA, CornerPos cornerPosB)

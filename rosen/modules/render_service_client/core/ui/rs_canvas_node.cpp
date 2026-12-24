@@ -46,13 +46,13 @@ RSCanvasNode::SharedPtr RSCanvasNode::Create(
         RSNodeMap::MutableInstance().RegisterNode(node);
     }
 
-    std::unique_ptr<RSCommand> command = std::make_unique<RSCanvasNodeCreate>(node->GetId(), isTextureExportNode,
-        node->GetUIContextToken());
-    if (RSSystemProperties::GetRenderNodeLazyLoadEnabled()) {
-        node->lazyLoad_ = true;
+    if (RSSystemProperties::GetRenderNodeLazyLoadEnabled() && !isTextureExportNode) {
         node->nodeState_ = RSNodeState::LAZY_LOAD;
-        node->AddLazyLoadCommand(std::move(command), node->IsRenderServiceNode());
+        node->hasCreateRenderNodeInRS_ = false;
+        node->hasCreateRenderNodeInRT_ = false;
     } else {
+        std::unique_ptr<RSCommand> command = std::make_unique<RSCanvasNodeCreate>(node->GetId(), isTextureExportNode,
+            node->GetUIContextToken());
         node->AddCommand(command, node->IsRenderServiceNode());
     }
     // Create carries the token; no follow-up SetUIContextToken.

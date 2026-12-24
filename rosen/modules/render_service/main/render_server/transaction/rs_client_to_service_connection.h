@@ -30,6 +30,7 @@
 #include "rs_render_composer_manager.h"
 #include "zidl/rs_client_to_service_connection_stub.h"
 #include "screen_manager/public/rs_screen_manager_agent.h"
+#include "delayed_resource/rs_delayed_resource_handler.h"
 #include "vsync/vsync_manager.h"
 #include "iremote_object.h"
 #include "render_server/rs_render_service_agent.h"
@@ -63,9 +64,19 @@ public:
     }
 
     void RegisterRemoteRefreshCallback() override;
+
+    ErrCode SetDelayedCleanupEnabled(bool isDelayedCleanup) override;
+    ErrCode TriggerImmediateCleanup(pid_t targetPid) override;
+    void SetDelayedResourceHandler(const sptr<RSDelayedResourceHandler>& handler);
+
     void ReleaseGpuMemory(NodeId surfaceNodeId, GpuMemoryType type) override;
 
 private:
+    bool RegisterConnectionDeathRecipient();
+    bool IsReusable() const;
+    void MarkAsUnpublished();
+    void MarkAsDiscarded();
+
     void CleanVirtualScreens() noexcept;
 
     void CleanForRefresh() noexcept;
@@ -82,6 +93,7 @@ private:
     ErrCode GetMemoryGraphic(int pid, MemoryGraphic& memoryGraphic) override;
     ErrCode GetMemoryGraphics(std::vector<MemoryGraphic>& memoryGraphics) override;
     std::vector<MemoryGraphic> GetMemoryGraphicsByRenderPid(int32_t renderPid) override;
+    uint64_t GetRenderServiceGLMemory(int32_t renderPid) override;
     ErrCode GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize) override;
     ErrCode GetUniRenderEnabled(bool& enable) override;
     ErrCode GetBackgroundRebuildEnabled(uint8_t& enable) override;
@@ -95,8 +107,8 @@ private:
 
     ErrCode GetPixelMapByProcessId(std::vector<PixelMapInfo>& pixelMapInfoVector, pid_t pid, int32_t& repCode) override;
 
-    ErrCode CreatePixelMapFromSurface(sptr<Surface> surface,
-        const Rect &srcRect, std::shared_ptr<Media::PixelMap> &pixelMap, bool transformEnabled = false) override;
+    ErrCode CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer, const Rect& srcRect,
+        GraphicTransformType transform, bool transformEnabled, std::shared_ptr<Media::PixelMap>& pixelMap) override;
 
     ErrCode GetDefaultScreenId(uint64_t& screenId) override;
 
@@ -471,8 +483,10 @@ private:
     };
     friend class RSConnectionRefreshRecipient;
     sptr<RSConnectionRefreshRecipient> connRefreshRecipient_;
+    sptr<RSDelayedResourceHandler> delayedResourceHandler_;
 
     mutable std::mutex mutex_;
+    bool isPublished_ = true;
     bool cleanDone_ = false;
     const std::string VOTER_SCENE_BLUR = "VOTER_SCENE_BLUR";
     const std::string VOTER_SCENE_GPU = "VOTER_SCENE_GPU";
@@ -485,6 +499,7 @@ private:
     friend class RSProfiler;
 #endif
     friend class RSRenderServiceStub;
+    friend class RSRenderService;
 };
 } // namespace Rosen
 } // namespace OHOS

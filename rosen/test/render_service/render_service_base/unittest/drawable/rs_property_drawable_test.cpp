@@ -19,8 +19,6 @@
 #include "common/rs_rect.h"
 #include "drawable/rs_property_drawable.h"
 #include "effect/rs_render_shape_base.h"
-#include "feature/filter_cache_manager/rs_filter_cache_manager.h"
-#include "feature/filter_cache_manager/rs_cache_update_manager.h"
 #include "ge_visual_effect_container.h"
 #include "pipeline/rs_simple_draw_cmd_list.h"
 #include "pipeline/rs_recording_canvas.h"
@@ -162,6 +160,35 @@ HWTEST_F(RSPropertyDrawableTest, OnUpdateTest004, TestSize.Level1)
 
     RSRenderNode nodeTest4(0);
     EXPECT_TRUE(clipToBoundsDrawable->OnUpdate(nodeTest4));
+}
+
+/**
+ * @tc.name: OnUpdateTest005
+ * @tc.desc: class RSClipToBoundsDrawable OnUpdate with elliptical clipShape
+ * @tc.type:FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSPropertyDrawableTest, OnUpdateTest005, TestSize.Level1)
+{
+    constexpr float shapeLeft = 10.0f;
+    constexpr float shapeTop = 20.0f;
+    constexpr float shapeWidth = 100.0f;
+    constexpr float shapeHeight = 50.0f;
+    constexpr float radiusX = 4.0f;
+    constexpr float radiusY = 8.0f;
+    // Elliptical radii (rx != ry): clip rrect must keep ry instead of flattening it to rx.
+    RRect shape(RectT<float>(shapeLeft, shapeTop, shapeWidth, shapeHeight), radiusX, radiusY);
+
+    RSRenderNode nodeShape(0);
+    nodeShape.renderProperties_.clipShape_ = std::make_shared<RRect>(shape);
+    auto clipToBoundsDrawable = std::make_shared<DrawableV2::RSClipToBoundsDrawable>();
+    EXPECT_TRUE(clipToBoundsDrawable->OnUpdate(nodeShape));
+    EXPECT_EQ(clipToBoundsDrawable->stagingType_, RSClipToBoundsType::CLIP_RRECT);
+    for (int i = 0; i < static_cast<int>(Drawing::RoundRect::CORNER_NUMBER); i++) {
+        auto cornerPos = static_cast<Drawing::RoundRect::CornerPos>(i);
+        EXPECT_FLOAT_EQ(clipToBoundsDrawable->stagingClipRRect_.GetCornerRadius(cornerPos).GetX(), radiusX);
+        EXPECT_FLOAT_EQ(clipToBoundsDrawable->stagingClipRRect_.GetCornerRadius(cornerPos).GetY(), radiusY);
+    }
 }
 
 /**
@@ -492,38 +519,83 @@ HWTEST_F(RSPropertyDrawableTest, RSClipToBoundsDrawableClipShapeOnSyncRRectTest,
 }
 
 /**
- * @tc.name: UpdateNodeFilterRateToCacheManagerTest001
- * @tc.desc: test UpdateNodeFilterApsRateToCacheManager and UpdateNodeFilterAppRateToCacheManager without cache
- *           manager
+ * @tc.name: RSPropertyDrawableGetStructSize
+ * @tc.desc: GetStructSize reports the concrete object size; with no cmd lists GetMemorySize only adds the
+ *           two description string capacities.
  * @tc.type: FUNC
+ * @tc.require: SR20260922905740
  */
-HWTEST_F(RSPropertyDrawableTest, UpdateNodeFilterRateToCacheManagerTest001, TestSize.Level1)
+HWTEST_F(RSPropertyDrawableTest, RSPropertyDrawableGetStructSize, TestSize.Level1)
 {
-    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
-        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    ASSERT_NE(filterDrawable, nullptr);
-    filterDrawable->stagingCacheManager_ = nullptr;
-    // null staging cache manager should not crash
-    filterDrawable->UpdateNodeFilterApsRateToCacheManager(30);
-    filterDrawable->UpdateNodeFilterAppRateToCacheManager(60);
+    auto drawable = std::make_shared<DrawableV2::RSPropertyDrawable>();
+    ASSERT_NE(drawable, nullptr);
+    EXPECT_EQ(drawable->GetStructSize(), sizeof(DrawableV2::RSPropertyDrawable));
+    const size_t descSize = drawable->propertyDescription_.capacity() +
+        drawable->stagingPropertyDescription_.capacity();
+    EXPECT_EQ(drawable->GetMemorySize(), drawable->GetStructSize() + descSize);
 }
 
 /**
- * @tc.name: UpdateNodeFilterRateToCacheManagerTest002
- * @tc.desc: test UpdateNodeFilterApsRateToCacheManager and UpdateNodeFilterAppRateToCacheManager write rates into
- *           cache update manager
+ * @tc.name: RSPropertyDrawableGetMemorySizeAliasedStaging
+ * @tc.desc: Known behavior: OHOS::Rosen::operator==(const SimpleDrawCmdListPtr&, const
+ *           SimpleDrawCmdListPtr&) always returns false, so the shared_ptr operator!= used by
+ *           GetMemorySize is always true and an aliased staging list is counted twice.
  * @tc.type: FUNC
+ * @tc.require: SR20260922905740
  */
-HWTEST_F(RSPropertyDrawableTest, UpdateNodeFilterRateToCacheManagerTest002, TestSize.Level1)
+HWTEST_F(RSPropertyDrawableTest, RSPropertyDrawableGetMemorySizeAliasedStaging, TestSize.Level1)
 {
-    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
-        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    ASSERT_NE(filterDrawable, nullptr);
-    filterDrawable->stagingCacheManager_ = std::make_unique<RSFilterCacheManager>();
-
-    filterDrawable->UpdateNodeFilterApsRateToCacheManager(30);
-    EXPECT_EQ(filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->GetNodeFilterApsRate(), 30);
-    filterDrawable->UpdateNodeFilterAppRateToCacheManager(60);
-    EXPECT_EQ(filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->GetNodeFilterAppRate(), 60);
+    auto drawable = std::make_shared<DrawableV2::RSPropertyDrawable>();
+    ASSERT_NE(drawable, nullptr);
+    auto cmdList = std::make_shared<RSSimpleDrawCmdList>();
+    ASSERT_GT(cmdList->GetSize(), 0u);
+    drawable->drawCmdList_ = cmdList;
+    drawable->stagingDrawCmdList_ = cmdList; // alias: same underlying object
+    constexpr size_t ALIASED_LIST_COUNT = 2;
+    const size_t descSize = drawable->propertyDescription_.capacity() +
+        drawable->stagingPropertyDescription_.capacity();
+    EXPECT_EQ(drawable->GetMemorySize(),
+        drawable->GetStructSize() + cmdList->GetSize() * ALIASED_LIST_COUNT + descSize);
 }
+
+/**
+ * @tc.name: RSPropertyDrawableGetMemorySizeDistinctLists
+ * @tc.desc: Distinct render and staging cmd lists are both counted; a null staging list adds nothing.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPropertyDrawableTest, RSPropertyDrawableGetMemorySizeDistinctLists, TestSize.Level1)
+{
+    auto drawable = std::make_shared<DrawableV2::RSPropertyDrawable>();
+    ASSERT_NE(drawable, nullptr);
+    auto renderList = std::make_shared<RSSimpleDrawCmdList>();
+    auto stagingList = std::make_shared<RSSimpleDrawCmdList>();
+    drawable->drawCmdList_ = renderList;
+    drawable->stagingDrawCmdList_ = stagingList;
+    const size_t descSize = drawable->propertyDescription_.capacity() +
+        drawable->stagingPropertyDescription_.capacity();
+    EXPECT_EQ(drawable->GetMemorySize(), drawable->GetStructSize() +
+        renderList->GetSize() + stagingList->GetSize() + descSize);
+ 
+    drawable->stagingDrawCmdList_ = nullptr;
+    EXPECT_EQ(drawable->GetMemorySize(), drawable->GetStructSize() + renderList->GetSize() + descSize);
+}
+
+/**
+ * @tc.name: RSPropertyDrawableSubclassGetStructSize
+ * @tc.desc: Frame-offset and clip-to-frame subclasses report their concrete size, not the RSPropertyDrawable base.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSPropertyDrawableTest, RSPropertyDrawableSubclassGetStructSize, TestSize.Level1)
+{
+    DrawableV2::RSFrameOffsetDrawable frameOffset;
+    EXPECT_EQ(frameOffset.GetStructSize(), sizeof(DrawableV2::RSFrameOffsetDrawable));
+    EXPECT_GE(frameOffset.GetMemorySize(), frameOffset.GetStructSize());
+ 
+    DrawableV2::RSClipToFrameDrawable clipToFrame;
+    EXPECT_EQ(clipToFrame.GetStructSize(), sizeof(DrawableV2::RSClipToFrameDrawable));
+    EXPECT_GE(clipToFrame.GetMemorySize(), clipToFrame.GetStructSize());
+}
+
 } // namespace OHOS::Rosen

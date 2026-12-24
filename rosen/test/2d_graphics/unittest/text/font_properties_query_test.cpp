@@ -645,7 +645,11 @@ HWTEST_F(FontPropertiesQueryTest, GenerateFontPropertiesHMOSColorEmojiFlagsByTyp
     EXPECT_FALSE(properties.bold);
     EXPECT_FALSE(properties.italic);
     EXPECT_TRUE(properties.monospace);
+#ifdef ENABLE_HM_SYSTEM_TEST
+    EXPECT_TRUE(properties.colorglyphs);
+#else
     EXPECT_FALSE(properties.colorglyphs);
+#endif
 }
 
 /**
@@ -669,7 +673,11 @@ HWTEST_F(FontPropertiesQueryTest, GenerateFontPropertiesHMOSColorEmojiFlagsByPat
     EXPECT_FALSE(properties.bold);
     EXPECT_FALSE(properties.italic);
     EXPECT_TRUE(properties.monospace);
+#ifdef ENABLE_HM_SYSTEM_TEST
+    EXPECT_TRUE(properties.colorglyphs);
+#else
     EXPECT_FALSE(properties.colorglyphs);
+#endif
 }
 
 /**
@@ -693,7 +701,11 @@ HWTEST_F(FontPropertiesQueryTest, GenerateFontPropertiesHMOSColorEmojiFlagsByVec
     EXPECT_FALSE(properties.bold);
     EXPECT_FALSE(properties.italic);
     EXPECT_TRUE(properties.monospace);
+#ifdef ENABLE_HM_SYSTEM_TEST
+    EXPECT_TRUE(properties.colorglyphs);
+#else
     EXPECT_FALSE(properties.colorglyphs);
+#endif
 }
 
 /**
@@ -720,7 +732,11 @@ HWTEST_F(FontPropertiesQueryTest, GenerateFontPropertiesHMOSColorEmojiCompatByTy
     EXPECT_FALSE(properties.bold);
     EXPECT_FALSE(properties.italic);
     EXPECT_TRUE(properties.monospace);
+#ifdef ENABLE_HM_SYSTEM_TEST
+    EXPECT_TRUE(properties.colorglyphs);
+#else
     EXPECT_FALSE(properties.colorglyphs);
+#endif
 }
 
 /**
@@ -744,7 +760,11 @@ HWTEST_F(FontPropertiesQueryTest, GenerateFontPropertiesHMOSColorEmojiCompatByPa
     EXPECT_FALSE(properties.bold);
     EXPECT_FALSE(properties.italic);
     EXPECT_TRUE(properties.monospace);
+#ifdef ENABLE_HM_SYSTEM_TEST
+    EXPECT_TRUE(properties.colorglyphs);
+#else
     EXPECT_FALSE(properties.colorglyphs);
+#endif
 }
 
 /**
@@ -768,7 +788,11 @@ HWTEST_F(FontPropertiesQueryTest, GenerateFontPropertiesHMOSColorEmojiCompatByVe
     EXPECT_FALSE(properties.bold);
     EXPECT_FALSE(properties.italic);
     EXPECT_TRUE(properties.monospace);
+#ifdef ENABLE_HM_SYSTEM_TEST
+    EXPECT_TRUE(properties.colorglyphs);
+#else
     EXPECT_FALSE(properties.colorglyphs);
+#endif
 }
 } // namespace Drawing
 } // namespace Rosen

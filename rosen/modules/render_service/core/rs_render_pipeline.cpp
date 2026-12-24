@@ -26,6 +26,7 @@
 #include "engine/rs_base_render_engine.h"
 #include "engine/rs_uni_render_engine.h"
 #include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "feature/filter_cache_manager/rs_filter_cache_memory_controller.h"
 #include "feature/hwc/rs_uni_hwc_prevalidate_util.h"
 #include "feature/tunnel_layer/rs_tunnel_layer_state_handler.h"
 #ifdef RS_ENABLE_GPU
@@ -277,6 +278,7 @@ void RSRenderPipeline::FilterCCMInit()
 {
     RSFilterCacheManager::SetEffectMergeEnabledByCCM(FilterParam::IsEffectMergeEnable());
     RSFilterCacheManager::SetFilterCacheEnabledByCCM(FilterParam::IsFilterCacheEnable());
+    RSFilterCacheMemoryController::SetFilterCacheSizeThresholdByCCM(FilterParam::GetFilterCacheSizeThresold());
     RSProperties::SetBlurAdaptiveAdjustEnabledByCCM(FilterParam::IsBlurAdaptiveAdjust());
     GraphicsEffectEngine::GERender::SetMesablurAllEnabledByCCM(FilterParam::IsMesablurAllEnable());
     GEMESABlurShaderFilter::SetMesaModeByCCM(FilterParam::GetSimplifiedMesaMode());
@@ -345,7 +347,7 @@ bool RSRenderPipeline::RemoveConnection(pid_t remotePid, const sptr<RSIConnectio
         RS_LOGE("RSRenderPipeline::RemoveConnection: find token fail");
         return false;
     }
-    RS_LOGI("RSRenderPipeline::RemoveConnection from token %{public}d", remotePid);
+    RS_LOGI("RSRenderPipeline::RemoveConnection from token: %{public}d", remotePid);
     // verify token consistency
     if (iter->second.token != token->AsObject()) {
         RS_LOGE("RemoveConnection: token mismatch for pid %{public}d", remotePid);
@@ -355,9 +357,27 @@ bool RSRenderPipeline::RemoveConnection(pid_t remotePid, const sptr<RSIConnectio
     return true;
 }
 
+bool RSRenderPipeline::RemoveConnection(pid_t remotePid, uint64_t tokenMaskId)
+{
+    // temporarily extending the life cycle
+    std::unique_lock<std::mutex> lock(renderConnectionMutex_);
+    auto iter = renderConnections_.find(remotePid);
+    if (iter == renderConnections_.end()) {
+        RS_LOGE("RSRenderPipeline::RemoveConnection: find tokenMaskId pid %{public}d", remotePid);
+        return false;
+    }
+    if (tokenMaskId != iter->second.tokenMaskId) {
+        RS_LOGE("RSRenderPipeline::RemoveConnection: mismatch tokenMaskId pid %{public}d", remotePid);
+        return false;
+    }
+    RS_LOGI("RSRenderPipeline::RemoveConnection from tokenMaskId: %{public}d", remotePid);
+    renderConnections_.erase(iter);
+    return true;
+}
+
 std::pair<sptr<RSIClientToRenderConnection>, uint64_t> RSRenderPipeline::AddConnection(pid_t remotePid,
     uint64_t tokenMaskId, const sptr<IRemoteObject>& token,
-    const sptr<RSIClientToRenderConnection> connectToRenderConnection)
+    const sptr<RSIClientToRenderConnection>& connectToRenderConnection)
 {
     std::unique_lock<std::mutex> lock(renderConnectionMutex_);
     auto iter = renderConnections_.find(remotePid);

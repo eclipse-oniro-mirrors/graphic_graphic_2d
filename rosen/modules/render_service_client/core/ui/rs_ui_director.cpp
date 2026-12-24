@@ -68,6 +68,7 @@ constexpr int32_t INSTANCE_ID_UNDEFINED_TASK_RUNNER = 0;
 static std::mutex g_vsyncCallbackMutex;
 static std::once_flag g_initDumpNodeTreeProcessorFlag;
 static std::once_flag g_initAnimationFlag;
+static std::once_flag g_initEffectFlag;
 constexpr int NODE_ID = 1; // Image size difference
 
 std::shared_ptr<RSUIDirector> RSUIDirector::Create(sptr<IRemoteObject> connectToRenderRemote,
@@ -92,7 +93,8 @@ void RSUIDirector::Init(sptr<IRemoteObject>& connectToRenderRemote, std::shared_
         RSAnimationTimingCurve::Init();
         RSAnimationFraction::Init();
     });
-    RSNodeCommandHelper::SetColorPickerCallbackProcessor(ColorPickerCallbackProcessor);
+    std::call_once(g_initEffectFlag,
+        []() { RSNodeCommandHelper::SetColorPickerCallbackProcessor(ColorPickerCallbackProcessor); });
     std::call_once(g_initDumpNodeTreeProcessorFlag,
         []() { RSNodeCommandHelper::SetDumpNodeTreeProcessor(RSUIDirector::DumpNodeTreeProcessor); });
 
@@ -139,11 +141,6 @@ void RSUIDirector::Init(sptr<IRemoteObject>& connectToRenderRemote, std::shared_
     }
     GoResume();
     GoForeground();
-    if (isUniRenderEnabled_) {
-#ifdef RS_MODIFIERS_DRAW_ENABLE
-        InitHybridRender();
-#endif
-    }
 }
 
 void RSUIDirector::SetFlushEmptyCallback(FlushEmptyCallback flushEmptyCallback)
@@ -160,20 +157,6 @@ void RSUIDirector::SetFlushEmptyCallback(FlushEmptyCallback flushEmptyCallback)
         }
     }
 }
-#ifdef RS_MODIFIERS_DRAW_ENABLE
-void RSUIDirector::InitHybridRender()
-{
-    if (!RSSystemProperties::GetHybridRenderCanvasEnabled()) {
-        return;
-    }
-    if (rsUIContext_ == nullptr) {
-        return;
-    }
-    if (auto transaction = rsUIContext_->GetRSTransaction()) {
-        transaction->SetCommitTransactionCallback(rsUIContext_->CreateCommitTransactionCallback());
-    }
-}
-#endif // RS_MODIFIERS_DRAW_ENABLE
 
 RSUIDirectorLifecycleState RSUIDirector::GetCurrentState() const
 {
@@ -494,9 +477,7 @@ void RSUIDirector::ReleaseRenderNode()
         if (!baseNode->HasCreateRenderNodeInRS()) {
             return;
         }
-        if (baseNode->GetNodeState() != RSNodeState::LAZY_LOAD) {
-            baseNode->ReleaseInRender();
-        }
+        baseNode->ReleaseInRender();
     });
 }
 

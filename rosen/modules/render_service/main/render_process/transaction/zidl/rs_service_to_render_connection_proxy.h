@@ -62,6 +62,7 @@ public:
     ErrCode AvcodecVideoGetRecent() override;
     ErrCode GetMemoryGraphic(int pid, MemoryGraphic& memoryGraphic) override;
     ErrCode GetMemoryGraphics(std::vector<MemoryGraphic>& memoryGraphics) override;
+    ErrCode GetRenderServiceGLMemory(uint64_t& glMemory) override;
 
     // Dfx
     void DoDump(std::unordered_set<std::u16string>& argSets, sptr<RSIDumpCallback> callback) override;
@@ -69,6 +70,8 @@ public:
     ErrCode GetTotalAppMemSize(float& cpuMemSize, float& gpuMemSize) override;
     ErrCode GetPixelMapByProcessId(std::vector<PixelMapInfo>& pixelMapInfoVector, pid_t pid, int32_t& repCode) override;
     void SetCurtainScreenUsingStatus(bool isCurtainScreenOn) override;
+
+    ErrCode DropFrameByPid(const std::vector<int32_t>& pidList, int32_t dropFrameLevel = 0) override;
 
     // uifristscale
     ErrCode SetUifirstScale(float scaleFactor) override;
@@ -116,20 +119,22 @@ public:
     ErrCode SetColorFollow(const std::string& nodeIdStr, bool isColorFollow) override;
     ErrCode SetUIMode3D(UIMode3D mode) override;
     ErrCode RepaintEverything() override;
+    void ClearSurfaceWatermark(pid_t pid, const std::string& name) override;
     ErrCode SetRogScreenResolution(ScreenId screenId, uint32_t width, uint32_t height,
         ScreenSamplingMode samplingMode) override;
     void ForceRefreshOneFrameWithNextVSync() override;
     ErrCode SetLayerTop(const std::string& nodeIdStr, bool isTop) override;
     ErrCode SetHdrForceHwcEnabled(const std::string& nodeIdStr, bool isHdrForceHwcEnabled) override;
-    ErrCode CreatePixelMapFromSurface(sptr<Surface> surface, const Rect& srcRect,
-        std::shared_ptr<Media::PixelMap>& pixelMap, bool transformEnabled = false) override;
+    ErrCode CreatePixelMapFromSurfaceBuffer(sptr<SurfaceBuffer> surfaceBuffer, const Rect& srcRect,
+        GraphicTransformType transform, bool transformEnabled, std::shared_ptr<Media::PixelMap>& pixelMap) override;
+    void SetVmaCacheStatus(bool flag) override;
     ErrCode SetForceRefresh(const std::string& nodeIdStr, bool isForceRefresh) override;
     int32_t RegisterUIExtensionCallback(pid_t pid, uint64_t userId, sptr<RSIUIExtensionCallback> callback,
         bool unobscured = false) override;
     int32_t AuthorizeUIExtensionPid(pid_t pid, NodeId nodeId, pid_t guestPid, bool authorized,
         bool enforceQuota) override;
     void SetCacheEnabledForRotation(bool enabled) override;
-    void SetVmaCacheStatus(bool flag) override;
+    ErrCode TriggerImmediateCleanup(pid_t targetPid) override;
 
     int32_t SendTransfer(const std::shared_ptr<RSIpcTransferBase>& transfer) override;
 

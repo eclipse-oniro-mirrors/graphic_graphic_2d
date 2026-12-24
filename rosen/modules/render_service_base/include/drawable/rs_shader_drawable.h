@@ -21,6 +21,7 @@
 #include "common/rs_common_def.h"
 #include "common/rs_rect.h"
 #include "drawable/rs_drawable.h"
+#include "effect/rs_frame_cache_level.h"
 
 namespace OHOS::Rosen {
 class RSNGRenderShaderBase;
@@ -75,6 +76,9 @@ protected:
 
     // RT members, published by OnSync and only read by OnDraw on render thread
     std::shared_ptr<Drawing::GEVisualEffectContainer> visualEffectContainer_;
+    // Chain cache config snapshot (fps); null when the chain has no cache.
+    // Its per-effect keys index the published container, so it must be replaced together with it.
+    std::unique_ptr<RSShaderCacheConfig> cacheConfig_;
     float cornerRadius_ = 0.f;
     RectF drawRect_;
     NodeId nodeId_ = INVALID_NODEID;
@@ -89,6 +93,10 @@ public:
     ~RSMaterialShaderDrawable() override = default;
 
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 protected:
     std::shared_ptr<RSNGRenderShaderBase> GetShader(const RSProperties& properties) const override;
@@ -102,6 +110,10 @@ public:
     ~RSBackgroundNGShaderDrawable() override = default;
 
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 protected:
     std::shared_ptr<RSNGRenderShaderBase> GetShader(const RSProperties& properties) const override;
@@ -115,6 +127,10 @@ public:
     ~RSForegroundShaderDrawable() override = default;
 
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 protected:
     std::shared_ptr<RSNGRenderShaderBase> GetShader(const RSProperties& properties) const override;
@@ -128,6 +144,10 @@ public:
     ~RSOverlayNGShaderDrawable() override = default;
 
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 protected:
     std::shared_ptr<RSNGRenderShaderBase> GetShader(const RSProperties& properties) const override;
@@ -140,6 +160,10 @@ public:
     ~RSCoverageNGShaderDrawable() override = default;
 
     static RSDrawable::Ptr OnGenerate(const RSRenderNode& node);
+    size_t GetStructSize() const override
+    {
+        return sizeof(*this);
+    }
 
 protected:
     std::shared_ptr<RSNGRenderShaderBase> GetShader(const RSProperties& properties) const override;

@@ -39,8 +39,8 @@ public:
     std::shared_ptr<Media::PixelMap> GetDstPixelMap();
     std::shared_ptr<Media::PixelMap> GetSrcPixelMap();
     static napi_value CreateEffectFromPtr(napi_env env, std::shared_ptr<Media::PixelMap> pixelMap);
+    std::mutex getPixelMapAsyncExecuteMutex_;
     std::mutex getPixelMapAsyncCompleteMutex_;
-    std::mutex renderMutex_;
 
 private:
     static thread_local napi_ref sConstructor_;
@@ -59,20 +59,23 @@ private:
     static napi_value Grayscale(napi_env env, napi_callback_info info);
     static napi_value Invert(napi_env env, napi_callback_info info);
     static napi_value SetColorMatrix(napi_env env, napi_callback_info info);
+    static napi_value SetGpuResourceTag(napi_env env, napi_callback_info info);
+    static napi_value GetGpuMemoryStatistics(napi_env env, napi_callback_info info);
     static napi_value Emboss(napi_env env, napi_callback_info info);
     static napi_value Iridescence(napi_env env, napi_callback_info info);
     static napi_value Outline(napi_env env, napi_callback_info info);
     static napi_value Halftone(napi_env env, napi_callback_info info);
-    static napi_value SetGpuResourceTag(napi_env env, napi_callback_info info);
-    static napi_value GetGpuMemoryStatistics(napi_env env, napi_callback_info info);
+    static napi_value ReleaseGpuContext(napi_env env, napi_callback_info info);
 
     void AddEffectFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType);
     DrawingError Render(bool forceCPU);
+    DrawingError Render(bool forceCPU, uint32_t tagId, const std::string& tagName);
     std::string GetDefaultTagName() const;
 
     std::vector<std::shared_ptr<EffectImageFilter>> effectFilters_;
     std::shared_ptr<Media::PixelMap> srcPixelMap_ = nullptr;
     std::shared_ptr<Media::PixelMap> dstPixelMap_ = nullptr;
+    std::mutex tagStatsMutex_;
     uint32_t customTagId_ = 0;
     std::string customTagName_;
     std::vector<std::string> filterTypeNames_;

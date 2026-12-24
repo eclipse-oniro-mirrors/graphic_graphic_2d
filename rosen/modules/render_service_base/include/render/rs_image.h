@@ -111,6 +111,10 @@ public:
 
     void SetCompressData(const std::shared_ptr<Drawing::Data> data, uint32_t id, int width, int height);
 
+    // Memory DFX: CPU-heap bytes held by this image — the compressed payload
+    // (Drawing::Data) and CPU-allocated pixel map. image_ (GPU texture) is excluded.
+    size_t GetMemorySize() const;
+
     bool HDRConvert(const Drawing::SamplingOptions& sampling, Drawing::Canvas& canvas);
     bool IsHDRUiCapture() const;
     bool IsEDRSurface() const;
@@ -186,7 +190,7 @@ private:
     static bool UnmarshalIdSizeAndNodeId(Parcel& parcel, uint64_t& uniqueId, int& width, int& height, NodeId& nodeId);
     static bool UnmarshalImageProperties(
         Parcel& parcel, int& fitNum, int& repeatNum, std::vector<Drawing::Point>& radius, double& scale,
-        bool& hasFitMatrix, Drawing::Matrix& fitMatrix, uint32_t& dynamicRangeMode, int32_t& degree,
+        uint32_t& dynamicRangeMode, int32_t& degree, bool& hasFitMatrix, Drawing::Matrix& fitMatrix,
         int& orientationFitNum);
     static void ProcessImageAfterCreation(RSImage* rsImage, const uint64_t uniqueId);
 #endif

@@ -82,6 +82,13 @@ void RSRenderServiceAgent::RemoveToken(const sptr<RSIConnectionToken>& token)
     renderService_.RemoveConnection(token);
 }
 
+void RSRenderServiceAgent::HandleGameSceneChanged() const
+{
+    if (auto& handler = renderService_.GetGameFrameHandler()) {
+        handler->HandleGameSceneChanged();
+    }
+}
+
 std::pair<sptr<IRSRenderToComposerConnection>, sptr<VSyncConnection>> RSRenderServiceAgent::GetProcessInfo(
     ScreenId screenId, sptr<IRemoteObject> vsyncToken)
 {
@@ -93,11 +100,9 @@ void RSRenderServiceAgent::RegisterHgmProcessCallback(HgmProcessCallback hgmProc
     hgmProcessCallback_ = std::move(hgmProcessCallback);
 }
 
-void RSRenderServiceAgent::HandleGameSceneChanged() const
+void RSRenderServiceAgent::TriggerImmediateCleanupForPid(pid_t pid)
 {
-    if (auto& handler = renderService_.GetGameFrameHandler()) {
-        handler->HandleGameSceneChanged();
-    }
+    renderService_.TriggerImmediateCleanupForPid(pid);
 }
 } // namespace Rosen
 } // namespace OHOS

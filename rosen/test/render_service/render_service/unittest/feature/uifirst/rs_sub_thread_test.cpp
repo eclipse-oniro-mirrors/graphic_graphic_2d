@@ -234,18 +234,20 @@ HWTEST_F(RsSubThreadTest, DrawableCache001, TestSize.Level1)
     std::shared_ptr<RenderContext> renderContext = RenderContext::Create();
     renderContext->Init();
     auto curThread = std::make_shared<RSSubThread>(renderContext, 0);
-    auto node = std::make_shared<const RSSurfaceRenderNode>(0);
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
     std::shared_ptr<DrawableV2::RSSurfaceRenderNodeDrawable> nodeDrawable = nullptr;
     EXPECT_FALSE(curThread->grContext_);
     curThread->DrawableCache(nodeDrawable);
 
-    nodeDrawable = std::make_shared<DrawableV2::RSSurfaceRenderNodeDrawable>(std::move(node));
+    nodeDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
     curThread->DrawableCache(nodeDrawable);
     EXPECT_TRUE(curThread->grContext_);
 
-    nodeDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(0);
+    nodeDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(nodeDrawable->GetId());
     curThread->DrawableCache(nodeDrawable);
     EXPECT_TRUE(nodeDrawable->GetRenderParams());
+    EXPECT_EQ(nodeDrawable->GetRsSubThreadCache().GetCacheSurfaceProcessedStatus(), CacheProcessStatus::SKIPPED);
 
     nodeDrawable->GetRsSubThreadCache().SetTaskFrameCount(1);
     curThread->DrawableCache(nodeDrawable);
@@ -264,9 +266,10 @@ HWTEST_F(RsSubThreadTest, DrawableCache002, TestSize.Level1)
     auto curThread = std::make_shared<RSSubThread>(renderContext, 0);
     curThread->grContext_ = std::make_shared<Drawing::GPUContext>();
 
-    auto node = std::make_shared<const RSSurfaceRenderNode>(0);
-    auto nodeDrawable = std::make_shared<DrawableV2::RSSurfaceRenderNodeDrawable>(std::move(node));
-    nodeDrawable->uifirstRenderParams_ = std::make_unique<RSSurfaceRenderParams>(0);
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    auto nodeDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    nodeDrawable->uifirstRenderParams_ = std::make_unique<RSSurfaceRenderParams>(nodeDrawable->GetId());
     nodeDrawable->GetRsSubThreadCache().isCacheCompletedValid_ = true;
 
     // test task done
@@ -491,84 +494,6 @@ HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageColorSpaceChangeTest003, TestS
 }
 
 /**
- * @tc.name: DrawableCacheWithSkImageBufferFormatAndColorSpaceTest
- * @tc.desc: Test both buffer format and color space change detection
- * @tc.type: FUNC
- * @tc.require: issueColorSpace
- */
-HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageBufferFormatAndColorSpaceTest, TestSize.Level1)
-{
-    auto renderContext = RenderContext::Create();
-    renderContext->Init();
-    auto curThread = std::make_shared<RSSubThread>(renderContext, 0);
-    ASSERT_NE(curThread, nullptr);
-
-    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
-    ASSERT_NE(surfaceNode, nullptr);
-    auto nodeDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
-        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
-    ASSERT_NE(nodeDrawable, nullptr);
-
-    auto& subCache = nodeDrawable->GetRsSubThreadCache();
-
-    subCache.SetTargetColorGamut(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB);
-    subCache.cacheSurfaceInfo_.colorSpace = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB;
-
-    bool bufferColorSpaceChange = (subCache.GetTargetColorGamut() != subCache.GetCacheSurfaceColorSpace());
-    EXPECT_FALSE(bufferColorSpaceChange);
-
-    subCache.cacheSurfaceInfo_.colorSpace = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3;
-    bufferColorSpaceChange = (subCache.GetTargetColorGamut() != subCache.GetCacheSurfaceColorSpace());
-    EXPECT_TRUE(bufferColorSpaceChange);
-}
-
-/**
- * @tc.name: DrawableCacheWithSkImageNullNodeDrawableTest
- * @tc.desc: Test DrawableCacheWithSkImage handles null nodeDrawable
- * @tc.type: FUNC
- * @tc.require: issueColorSpace
- */
-HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageNullNodeDrawableTest, TestSize.Level1)
-{
-    auto renderContext = RenderContext::Create();
-    renderContext->Init();
-    auto curThread = std::make_shared<RSSubThread>(renderContext, 0);
-    ASSERT_NE(curThread, nullptr);
-
-    curThread->DrawableCacheWithSkImage(nullptr);
-}
-
-/**
- * @tc.name: DrawableCacheWithSkImageHDRColorSpaceChangeTest
- * @tc.desc: Test color space change with HDR scenario
- * @tc.type: FUNC
- * @tc.require: issueColorSpace
- */
-HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageHDRColorSpaceChangeTest, TestSize.Level1)
-{
-    auto renderContext = RenderContext::Create();
-    renderContext->Init();
-    auto curThread = std::make_shared<RSSubThread>(renderContext, 0);
-    ASSERT_NE(curThread, nullptr);
-
-    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
-    ASSERT_NE(surfaceNode, nullptr);
-    auto nodeDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
-        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
-    ASSERT_NE(nodeDrawable, nullptr);
-
-    auto& subCache = nodeDrawable->GetRsSubThreadCache();
-    subCache.SetHDRPresent(true);
-    EXPECT_TRUE(subCache.GetHDRPresent());
-
-    subCache.SetTargetColorGamut(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_BT2020);
-    subCache.cacheSurfaceInfo_.colorSpace = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB;
-
-    bool isColorSpaceChanged = (subCache.GetTargetColorGamut() != subCache.GetCacheSurfaceColorSpace());
-    EXPECT_TRUE(isColorSpaceChanged);
-}
-
-/**
  * @tc.name: DrawableCacheWithSkImageMultipleColorSpaceChangesTest
  * @tc.desc: Test multiple color space changes - simulating frame updates
  * @tc.type: FUNC
@@ -638,7 +563,6 @@ HWTEST_F(RsSubThreadTest, GetHdrParamsEarlyReturnBranches, TestSize.Level1)
 
         auto surfaceParams = std::make_shared<RSSurfaceRenderParams>(0);
         surfaceParams->ancestorScreenDrawable_ = screenDrawable;
-
         auto result = curThread->GetHdrParams(surfaceParams.get(), true);
         EXPECT_FLOAT_EQ(result.second, 1.0f);
     }
@@ -738,6 +662,108 @@ HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageHDRParams, TestSize.Level1)
     curThread->DrawableCacheWithSkImage(nodeDrawable);
     EXPECT_EQ(curThread->grContext_, nullptr);
     EXPECT_TRUE(subCache.GetHDRPresent());
+}
+
+/**
+ * @tc.name: DrawableCacheWithSkImageBufferFormatAndColorSpaceTest
+ * @tc.desc: Test both buffer format and color space change detection
+ * @tc.type: FUNC
+ * @tc.require: issueColorSpace
+ */
+HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageBufferFormatAndColorSpaceTest, TestSize.Level1)
+{
+    auto renderContext = RenderContext::Create();
+    renderContext->Init();
+    auto curThread = std::make_shared<RSSubThread>(renderContext, 0);
+    ASSERT_NE(curThread, nullptr);
+
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    auto nodeDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    ASSERT_NE(nodeDrawable, nullptr);
+
+    auto& subCache = nodeDrawable->GetRsSubThreadCache();
+
+    subCache.SetTargetColorGamut(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB);
+    subCache.cacheSurfaceInfo_.colorSpace = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB;
+
+    bool bufferColorSpaceChange = (subCache.GetTargetColorGamut() != subCache.GetCacheSurfaceColorSpace());
+    EXPECT_FALSE(bufferColorSpaceChange);
+
+    subCache.cacheSurfaceInfo_.colorSpace = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3;
+    bufferColorSpaceChange = (subCache.GetTargetColorGamut() != subCache.GetCacheSurfaceColorSpace());
+    EXPECT_TRUE(bufferColorSpaceChange);
+}
+
+/**
+ * @tc.name: DrawableCacheWithSkImageNullNodeDrawableTest
+ * @tc.desc: Test DrawableCacheWithSkImage handles null nodeDrawable
+ * @tc.type: FUNC
+ * @tc.require: issueColorSpace
+ */
+HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageNullNodeDrawableTest, TestSize.Level1)
+{
+    auto renderContext = RenderContext::Create();
+    renderContext->Init();
+    auto curThread = std::make_shared<RSSubThread>(renderContext, 0);
+    ASSERT_NE(curThread, nullptr);
+
+    curThread->DrawableCacheWithSkImage(nullptr);
+}
+
+/**
+ * @tc.name: DrawableCacheWithSkImageHDRColorSpaceChangeTest
+ * @tc.desc: Test color space change with HDR scenario
+ * @tc.type: FUNC
+ * @tc.require: issueColorSpace
+ */
+HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageHDRColorSpaceChangeTest, TestSize.Level1)
+{
+    auto renderContext = RenderContext::Create();
+    renderContext->Init();
+    auto curThread = std::make_shared<RSSubThread>(renderContext, 0);
+    ASSERT_NE(curThread, nullptr);
+
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(surfaceNode, nullptr);
+    auto nodeDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    ASSERT_NE(nodeDrawable, nullptr);
+
+    auto& subCache = nodeDrawable->GetRsSubThreadCache();
+    subCache.SetHDRPresent(true);
+    EXPECT_TRUE(subCache.GetHDRPresent());
+
+    subCache.SetTargetColorGamut(GraphicColorGamut::GRAPHIC_COLOR_GAMUT_BT2020);
+    subCache.cacheSurfaceInfo_.colorSpace = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB;
+
+    bool isColorSpaceChanged = (subCache.GetTargetColorGamut() != subCache.GetCacheSurfaceColorSpace());
+    EXPECT_TRUE(isColorSpaceChanged);
+}
+
+/**
+ * @tc.name: DrawableCacheWithSkImageUifirstScaleTest
+ * @tc.desc: Test DrawableCacheWithSkImage applies uifirst scale to canvas when IsUifirstScale is enabled
+ * @tc.type: FUNC
+ */
+HWTEST_F(RsSubThreadTest, DrawableCacheWithSkImageUifirstScaleTest, TestSize.Level1)
+{
+    auto renderContext = RenderContext::Create();
+    renderContext->Init();
+    auto curThread = std::make_shared<RSSubThread>(renderContext, 0);
+    auto surfaceNode = RSTestUtil::CreateSurfaceNode();
+    std::shared_ptr<DrawableV2::RSSurfaceRenderNodeDrawable> nodeDrawable =
+        std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    nodeDrawable->uifirstRenderParams_ = std::make_unique<RSSurfaceRenderParams>(nodeDrawable->GetId());
+    std::unique_ptr<RSRenderThreadParams> uniParam = std::make_unique<RSRenderThreadParams>();
+    RSRenderThreadParamsManager::Instance().SetRSRenderThreadParams(std::move(uniParam));
+    auto& params = RSUniRenderThread::Instance().GetRSRenderThreadParams();
+    ASSERT_NE(params, nullptr);
+    params->SetUifirstScale(0.5f);
+    curThread->DrawableCache(nodeDrawable);
+    EXPECT_TRUE(curThread->grContext_);
 }
 
 /**

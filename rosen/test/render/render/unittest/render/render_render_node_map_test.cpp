@@ -13,11 +13,14 @@
  * limitations under the License.
  */
 
+#include <algorithm>
+
 #include "gtest/gtest.h"
 
 #include "pipeline/rs_logical_display_render_node.h"
 #include "pipeline/rs_render_node_map.h"
 #include "pipeline/rs_screen_render_node.h"
+#include "pipeline/rs_surface_handler.h"
 #include "pipeline/rs_surface_render_node.h"
 
 using namespace testing;
@@ -437,45 +440,6 @@ HWTEST_F(RenderNodeMapTest, AttachToDisplayTest002, TestSize.Level1)
 }
 
 /**
- * @tc.name: GetSelfDrawSurfaceNameByPidAndUniqueId001
- * @tc.desc: test results of GetSelfDrawSurfaceNameByPidAndUniqueId
- * @tc.type: FUNC
- * @tc.require: 22738
- */
-HWTEST_F(RenderNodeMapTest, GetSelfDrawSurfaceNameByPidAndUniqueId001, TestSize.Level1)
-{
-    RSRenderNodeMap rsRenderNodeMap;
-    {
-        rsRenderNodeMap.surfaceNodeMap_.clear();
-        EXPECT_EQ(rsRenderNodeMap.GetSelfDrawSurfaceNameByPidAndUniqueId(1, 0), "");
-
-        pid_t newPid = 1000;
-        NodeId nodeId = 2000;
-        RSSurfaceRenderNodeConfig config = {
-            .id = nodeId, .name = "xcompentsurface", .nodeType = RSSurfaceNodeType::SELF_DRAWING_NODE
-        };
-        auto node = std::make_shared<RSSurfaceRenderNode>(config);
-        uint64_t uniqueId = 0;
-        rsRenderNodeMap.surfaceNodeMap_[nodeId] = node;
-        EXPECT_EQ(rsRenderNodeMap.GetSelfDrawSurfaceNameByPidAndUniqueId(newPid, uniqueId), "");
-        rsRenderNodeMap.surfaceNodeMap_.clear();
-    }
-
-    {
-        pid_t newPid = 1000;
-        NodeId nodeId = (static_cast<uint64_t>(newPid) << 32) | 0x00001031;
-        RSSurfaceRenderNodeConfig config = {
-            .id = nodeId, .name = "surfaceRosenWeb", .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE
-        };
-        auto node = std::make_shared<RSSurfaceRenderNode>(config);
-        uint64_t uniqueId = 0;
-        rsRenderNodeMap.surfaceNodeMap_[nodeId] = node;
-        EXPECT_EQ(rsRenderNodeMap.GetSelfDrawSurfaceNameByPidAndUniqueId(newPid, uniqueId), "");
-        rsRenderNodeMap.surfaceNodeMap_.clear();
-    }
-}
-
-/**
  * @tc.name: AttachToDisplayTest003
  * @tc.desc: test results of AttachToDisplay
  * @tc.type: FUNC
@@ -492,80 +456,354 @@ HWTEST_F(RenderNodeMapTest, AttachToDisplayTest003, TestSize.Level1)
     rsRenderNodeMap.AttachToDisplay(node, screenId, true);
 }
 
+namespace {
+constexpr uint32_t PID_SHIFT_BITS = 32u;
+constexpr uint32_t LOCAL_ID_FIRST = 1u;
+constexpr uint32_t LOCAL_ID_SECOND = 2u;
+constexpr uint32_t LOCAL_ID_THIRD = 3u;
+constexpr uint32_t LOCAL_ID_UNUSED = 99u;
+constexpr size_t EXPECTED_PAIR_COUNT = 2u;
+
+NodeId BuildTestNodeId(pid_t pid, uint32_t localId)
+{
+    return (static_cast<NodeId>(static_cast<uint32_t>(pid)) << PID_SHIFT_BITS) | localId;
+}
+} // namespace
+
 /**
- * @tc.name: GetSelfDrawSurfaceNameByPidAndUniqueId002
- * @tc.desc: test results of GetSelfDrawSurfaceNameByPidAndUniqueId
+ * @tc.name: AuthorizeUIExtensionInvalidGuestAndRevokeTest
+ * @tc.desc: Verify invalid guest pid rejection and mismatched revoke protection
  * @tc.type: FUNC
  * @tc.require: 22738
  */
-HWTEST_F(RenderNodeMapTest, GetSelfDrawSurfaceNameByPidAndUniqueId002, TestSize.Level1)
+HWTEST_F(RenderNodeMapTest, AuthorizeUIExtensionInvalidGuestAndRevokeTest, TestSize.Level1)
 {
-    RSRenderNodeMap rsRenderNodeMap;
-    pid_t newPid = 1001;
-    NodeId nodeId = (static_cast<uint64_t>(newPid) << 32) | 0x00001031;
-    RSSurfaceRenderNodeConfig config = {
-        .id = nodeId, .name = "xcompentsurface", .nodeType = RSSurfaceNodeType::SELF_DRAWING_NODE
-    };
-    auto node = std::make_shared<RSSurfaceRenderNode>(config);
-    uint64_t uniqueId = 0;
-#ifndef ROSEN_CROSS_PLATFORM
-    node->surfaceHandler_ = std::make_shared<RSSurfaceHandler>(nodeId);
-    sptr<IConsumerSurface> consumer = IConsumerSurface::Create("xcompentsurface");
-    node->surfaceHandler_->SetConsumer(consumer);
-    uniqueId = consumer->GetUniqueId();
-#endif
-    rsRenderNodeMap.surfaceNodeMap_[nodeId] = node;
-    if (uniqueId != 0) {
-        EXPECT_EQ(rsRenderNodeMap.GetSelfDrawSurfaceNameByPidAndUniqueId(newPid, uniqueId), "xcompentsurface");
+    constexpr pid_t hostPid = 3001;
+    constexpr pid_t guestPid = 3002;
+    constexpr pid_t wrongGuestPid = 3003;
+    const NodeId nodeId = BuildTestNodeId(hostPid, 1u);
+    RSRenderNodeMap nodeMap;
+
+    EXPECT_FALSE(nodeMap.AuthorizeUIExtensionPid(nodeId, 0, true));
+    EXPECT_FALSE(nodeMap.AuthorizeUIExtensionPid(nodeId, -1, true));
+    EXPECT_FALSE(nodeMap.AuthorizeUIExtensionPid(nodeId, hostPid, true));
+    EXPECT_EQ(nodeMap.GetUIExtensionGuestPid(nodeId), 0);
+    EXPECT_FALSE(nodeMap.RevokeUIExtensionPid(nodeId, guestPid));
+
+    EXPECT_TRUE(nodeMap.AuthorizeUIExtensionPid(nodeId, guestPid, true));
+    EXPECT_FALSE(nodeMap.RevokeUIExtensionPid(nodeId, wrongGuestPid));
+    EXPECT_TRUE(nodeMap.IsUIExtensionAuthorized(nodeId, guestPid));
+
+    EXPECT_TRUE(nodeMap.RevokeUIExtensionPid(nodeId, guestPid));
+    EXPECT_FALSE(nodeMap.IsUIExtensionAuthorized(nodeId, guestPid));
+    EXPECT_EQ(nodeMap.GetUIExtensionGuestPid(nodeId), 0);
+}
+
+/**
+ * @tc.name: AuthorizeUIExtensionReauthorizeAndQuotaTest
+ * @tc.desc: Verify re-authorization does not inflate quota and per-host limit enforcement
+ * @tc.type: FUNC
+ * @tc.require: 22738
+ */
+HWTEST_F(RenderNodeMapTest, AuthorizeUIExtensionReauthorizeAndQuotaTest, TestSize.Level1)
+{
+    constexpr pid_t hostPid = 3100;
+    constexpr pid_t guestPidA = 3101;
+    constexpr pid_t guestPidB = 3102;
+    constexpr uint32_t maxQuota = 500u;
+    RSRenderNodeMap nodeMap;
+
+    for (uint32_t idx = 1u; idx <= maxQuota; ++idx) {
+        EXPECT_TRUE(nodeMap.AuthorizeUIExtensionPid(BuildTestNodeId(hostPid, idx), guestPidA, true));
     }
-    EXPECT_EQ(rsRenderNodeMap.GetSelfDrawSurfaceNameByPidAndUniqueId(newPid, 0), "");
-    rsRenderNodeMap.surfaceNodeMap_.clear();
+
+    const NodeId firstId = BuildTestNodeId(hostPid, 1u);
+    EXPECT_TRUE(nodeMap.AuthorizeUIExtensionPid(firstId, guestPidB, true));
+    EXPECT_EQ(nodeMap.GetUIExtensionGuestPid(firstId), guestPidB);
+
+    const NodeId overflowId = BuildTestNodeId(hostPid, maxQuota + 1u);
+    EXPECT_FALSE(nodeMap.AuthorizeUIExtensionPid(overflowId, guestPidA, true));
+    EXPECT_TRUE(nodeMap.AuthorizeUIExtensionPid(overflowId, guestPidA, false));
+
+    EXPECT_TRUE(nodeMap.RevokeUIExtensionPid(firstId, guestPidB));
+    EXPECT_TRUE(nodeMap.RevokeUIExtensionPid(overflowId, guestPidA));
+    EXPECT_TRUE(nodeMap.AuthorizeUIExtensionPid(BuildTestNodeId(hostPid, maxQuota + LOCAL_ID_SECOND), guestPidA, true));
 }
 
 /**
- * @tc.name: GetSelfDrawSurfaceNameByPidAndUniqueId004
- * @tc.desc: test results of GetSelfDrawSurfaceNameByPidAndUniqueId
+ * @tc.name: FilterNodeByPidRecyclesUIExtensionAuthTest
+ * @tc.desc: Verify FilterNodeByPid recycles both host-owned and guest-role authorizations
  * @tc.type: FUNC
  * @tc.require: 22738
  */
-HWTEST_F(RenderNodeMapTest, GetSelfDrawSurfaceNameByPidAndUniqueId004, TestSize.Level1)
+HWTEST_F(RenderNodeMapTest, FilterNodeByPidRecyclesUIExtensionAuthTest, TestSize.Level1)
 {
-    RSRenderNodeMap rsRenderNodeMap;
-    pid_t newPid = 1001;
-    NodeId nodeId = (static_cast<uint64_t>(newPid) << 32) | 0x00001031;
-    RSSurfaceRenderNodeConfig config = {
-        .id = nodeId, .name = "xcompentsurface", .nodeType = RSSurfaceNodeType::SELF_DRAWING_NODE
-    };
-    auto node = std::make_shared<RSSurfaceRenderNode>(config);
-#ifndef ROSEN_CROSS_PLATFORM
-    node->surfaceHandler_ = nullptr;
-#endif
-    rsRenderNodeMap.surfaceNodeMap_[nodeId] = node;
-    EXPECT_EQ(rsRenderNodeMap.GetSelfDrawSurfaceNameByPidAndUniqueId(newPid, 0), "");
-    rsRenderNodeMap.surfaceNodeMap_.clear();
+    constexpr pid_t dyingPid = 3201;
+    constexpr pid_t otherHostPid = 3202;
+    constexpr pid_t survivingGuestPid = 3203;
+    const NodeId ownedByDying = BuildTestNodeId(dyingPid, LOCAL_ID_FIRST);
+    const NodeId guestIsDying = BuildTestNodeId(otherHostPid, LOCAL_ID_FIRST);
+    const NodeId unrelatedNode = BuildTestNodeId(otherHostPid, LOCAL_ID_SECOND);
+    RSRenderNodeMap nodeMap;
+
+    EXPECT_TRUE(nodeMap.AuthorizeUIExtensionPid(ownedByDying, survivingGuestPid, true));
+    EXPECT_TRUE(nodeMap.AuthorizeUIExtensionPid(guestIsDying, dyingPid, true));
+    EXPECT_TRUE(nodeMap.AuthorizeUIExtensionPid(unrelatedNode, survivingGuestPid, true));
+
+    nodeMap.FilterNodeByPid(dyingPid, true);
+
+    EXPECT_FALSE(nodeMap.IsUIExtensionAuthorized(ownedByDying, survivingGuestPid));
+    EXPECT_FALSE(nodeMap.IsUIExtensionAuthorized(guestIsDying, dyingPid));
+    EXPECT_TRUE(nodeMap.IsUIExtensionAuthorized(unrelatedNode, survivingGuestPid));
 }
 
 /**
- * @tc.name: GetSelfDrawSurfaceNameByPidAndUniqueId003
- * @tc.desc: test results of GetSelfDrawSurfaceNameByPidAndUniqueId
+ * @tc.name: PendingUIBufferSkippedConditionsTest
+ * @tc.desc: Verify AddPendingUIBufferEntry skips orphan, single-child and same-token siblings
  * @tc.type: FUNC
  * @tc.require: 22738
  */
-HWTEST_F(RenderNodeMapTest, GetSelfDrawSurfaceNameByPidAndUniqueId003, TestSize.Level1)
+HWTEST_F(RenderNodeMapTest, PendingUIBufferSkippedConditionsTest, TestSize.Level1)
 {
-    RSRenderNodeMap rsRenderNodeMap;
-    pid_t newPid = 1003;
-    NodeId nodeId = (static_cast<uint64_t>(newPid) << 32) | 0x00001031;
-    RSSurfaceRenderNodeConfig config = {
-        .id = nodeId, .name = "xcompentsurface", .nodeType = RSSurfaceNodeType::SELF_DRAWING_NODE
-    };
-    auto node = std::make_shared<RSSurfaceRenderNode>(config);
-#ifndef ROSEN_CROSS_PLATFORM
-    node->surfaceHandler_ = std::make_shared<RSSurfaceHandler>(nodeId);
-    node->surfaceHandler_->SetConsumer(nullptr);
-#endif
-    rsRenderNodeMap.surfaceNodeMap_[nodeId] = node;
-    EXPECT_EQ(rsRenderNodeMap.GetSelfDrawSurfaceNameByPidAndUniqueId(newPid, 0), "");
-    rsRenderNodeMap.surfaceNodeMap_.clear();
+    constexpr pid_t pid = 3300;
+    constexpr uint64_t sharedToken = 777u;
+    const NodeId leashId = BuildTestNodeId(pid, LOCAL_ID_FIRST);
+    const NodeId appIdA = BuildTestNodeId(pid, LOCAL_ID_SECOND);
+    const NodeId appIdB = BuildTestNodeId(pid, LOCAL_ID_THIRD);
+    auto leash = std::make_shared<RSSurfaceRenderNode>(
+        RSSurfaceRenderNodeConfig { .id = leashId, .nodeType = RSSurfaceNodeType::LEASH_WINDOW_NODE });
+    auto appA = std::make_shared<RSSurfaceRenderNode>(
+        RSSurfaceRenderNodeConfig { .id = appIdA, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE });
+    auto appB = std::make_shared<RSSurfaceRenderNode>(
+        RSSurfaceRenderNodeConfig { .id = appIdB, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE });
+    appA->SetUIContextToken(sharedToken);
+    appB->SetUIContextToken(sharedToken);
+
+    RSRenderNodeMap nodeMap;
+    nodeMap.AddPendingUIBufferEntry(appA);
+    EXPECT_FALSE(nodeMap.HasPendingUIBufferEntry(appIdA));
+    EXPECT_EQ(nodeMap.GetPendingUIBufferLeashId(appIdA), INVALID_NODEID);
+
+    leash->AddChild(appA);
+    nodeMap.AddPendingUIBufferEntry(appA);
+    EXPECT_FALSE(nodeMap.HasPendingUIBufferEntry(appIdA));
+
+    leash->AddChild(appB);
+    nodeMap.AddPendingUIBufferEntry(appA);
+    EXPECT_FALSE(nodeMap.HasPendingUIBufferEntry(appIdA));
+    EXPECT_FALSE(nodeMap.HasPendingUIBufferEntry(appIdB));
+}
+
+/**
+ * @tc.name: PendingUIBufferDiffTokenSiblingsTest
+ * @tc.desc: Verify AddPendingUIBufferEntry records different-token siblings and supports removal
+ * @tc.type: FUNC
+ * @tc.require: 22738
+ */
+HWTEST_F(RenderNodeMapTest, PendingUIBufferDiffTokenSiblingsTest, TestSize.Level1)
+{
+    constexpr pid_t pid = 3400;
+    constexpr uint64_t tokenA = 101u;
+    constexpr uint64_t tokenB = 202u;
+    const NodeId leashId = BuildTestNodeId(pid, LOCAL_ID_FIRST);
+    const NodeId appIdA = BuildTestNodeId(pid, LOCAL_ID_SECOND);
+    const NodeId appIdB = BuildTestNodeId(pid, LOCAL_ID_THIRD);
+    auto leash = std::make_shared<RSSurfaceRenderNode>(
+        RSSurfaceRenderNodeConfig { .id = leashId, .nodeType = RSSurfaceNodeType::LEASH_WINDOW_NODE });
+    auto appA = std::make_shared<RSSurfaceRenderNode>(
+        RSSurfaceRenderNodeConfig { .id = appIdA, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE });
+    auto appB = std::make_shared<RSSurfaceRenderNode>(
+        RSSurfaceRenderNodeConfig { .id = appIdB, .nodeType = RSSurfaceNodeType::APP_WINDOW_NODE });
+    appA->SetUIContextToken(tokenA);
+    appB->SetUIContextToken(tokenB);
+    leash->AddChild(appA);
+    leash->AddChild(appB);
+
+    RSRenderNodeMap nodeMap;
+    nodeMap.AddPendingUIBufferEntry(appA);
+    nodeMap.AddPendingUIBufferEntry(appA);
+    EXPECT_TRUE(nodeMap.HasPendingUIBufferEntry(appIdA));
+    EXPECT_TRUE(nodeMap.HasPendingUIBufferEntry(appIdB));
+    EXPECT_EQ(nodeMap.GetPendingUIBufferLeashId(appIdA), leashId);
+    EXPECT_EQ(nodeMap.GetPendingUIBufferLeashId(appIdB), leashId);
+
+    auto pending = nodeMap.GetPendingUIBufferAppWindowsByLeashId(leashId);
+    EXPECT_EQ(pending.size(), EXPECTED_PAIR_COUNT);
+    EXPECT_NE(std::find(pending.begin(), pending.end(), appIdA), pending.end());
+    EXPECT_NE(std::find(pending.begin(), pending.end(), appIdB), pending.end());
+
+    nodeMap.RemovePendingUIBufferEntry(appIdA);
+    EXPECT_FALSE(nodeMap.HasPendingUIBufferEntry(appIdA));
+    EXPECT_EQ(nodeMap.GetPendingUIBufferAppWindowsByLeashId(leashId).size(), 1u);
+    EXPECT_TRUE(nodeMap.GetPendingUIBufferAppWindowsByLeashId(BuildTestNodeId(pid, LOCAL_ID_UNUSED)).empty());
+}
+
+/**
+ * @tc.name: SurfaceHandlerRegisterGetAndPidCleanupTest
+ * @tc.desc: Verify RegisterSurfaceHandler, GetSurfaceHandler unregister flag and pid cleanup
+ * @tc.type: FUNC
+ * @tc.require: 22738
+ */
+HWTEST_F(RenderNodeMapTest, SurfaceHandlerRegisterGetAndPidCleanupTest, TestSize.Level1)
+{
+    constexpr pid_t pidA = 3501;
+    constexpr pid_t pidB = 3502;
+    const NodeId idA1 = BuildTestNodeId(pidA, LOCAL_ID_FIRST);
+    const NodeId idA2 = BuildTestNodeId(pidA, LOCAL_ID_SECOND);
+    const NodeId idB1 = BuildTestNodeId(pidB, LOCAL_ID_FIRST);
+    auto handlerA1 = std::make_shared<RSSurfaceHandler>(idA1);
+    auto handlerA2 = std::make_shared<RSSurfaceHandler>(idA2);
+    auto handlerB1 = std::make_shared<RSSurfaceHandler>(idB1);
+
+    RSRenderNodeMap nodeMap;
+    EXPECT_EQ(nodeMap.GetSurfaceHandler(idA1, false), nullptr);
+
+    nodeMap.RegisterSurfaceHandler(idA1, handlerA1);
+    nodeMap.RegisterSurfaceHandler(idA2, handlerA2);
+    nodeMap.RegisterSurfaceHandler(idB1, handlerB1);
+
+    EXPECT_EQ(nodeMap.GetSurfaceHandler(idA1, false), handlerA1);
+    EXPECT_EQ(nodeMap.GetSurfaceHandler(idA1, true), handlerA1);
+    EXPECT_EQ(nodeMap.GetSurfaceHandler(idA1, false), nullptr);
+
+    nodeMap.UnregisterSurfaceHandlerByPid(pidA);
+    EXPECT_EQ(nodeMap.GetSurfaceHandler(idA2, false), nullptr);
+    EXPECT_EQ(nodeMap.GetSurfaceHandler(idB1, false), handlerB1);
+}
+
+/**
+ * @tc.name: TraverseSurfaceNodesBreakOnConditionTest
+ * @tc.desc: Verify TraverseSurfaceNodesBreakOnCondition early stop and full traversal
+ * @tc.type: FUNC
+ * @tc.require: 22738
+ */
+HWTEST_F(RenderNodeMapTest, TraverseSurfaceNodesBreakOnConditionTest, TestSize.Level1)
+{
+    constexpr pid_t pidA = 3601;
+    constexpr pid_t pidB = 3602;
+    constexpr pid_t missingPid = 3699;
+    constexpr uint64_t expectedSurfaceCount = 3u;
+    RSRenderNodeMap nodeMap;
+
+    EXPECT_TRUE(nodeMap.RegisterRenderNode(
+        std::make_shared<RSSurfaceRenderNode>(BuildTestNodeId(pidA, LOCAL_ID_FIRST))));
+    EXPECT_TRUE(nodeMap.RegisterRenderNode(
+        std::make_shared<RSSurfaceRenderNode>(BuildTestNodeId(pidA, LOCAL_ID_SECOND))));
+    EXPECT_TRUE(nodeMap.RegisterRenderNode(
+        std::make_shared<RSSurfaceRenderNode>(BuildTestNodeId(pidB, LOCAL_ID_FIRST))));
+    EXPECT_EQ(nodeMap.GetSurfaceNodeMapSize(), expectedSurfaceCount);
+    EXPECT_TRUE(nodeMap.ContainPid(pidA));
+    EXPECT_TRUE(nodeMap.ContainPid(pidB));
+    EXPECT_FALSE(nodeMap.ContainPid(missingPid));
+
+    size_t stopEarlyCount = 0u;
+    nodeMap.TraverseSurfaceNodesBreakOnCondition([&stopEarlyCount](const auto&) {
+        ++stopEarlyCount;
+        return true;
+    });
+    EXPECT_EQ(stopEarlyCount, 1u);
+
+    size_t visitAllCount = 0u;
+    nodeMap.TraverseSurfaceNodesBreakOnCondition([&visitAllCount](const auto&) {
+        ++visitAllCount;
+        return false;
+    });
+    EXPECT_EQ(visitAllCount, expectedSurfaceCount);
+}
+
+/**
+ * @tc.name: ResidentProcessNodeLifecycleTest
+ * @tc.desc: Verify resident surface node tracking on register and unregister
+ * @tc.type: FUNC
+ * @tc.require: 22738
+ */
+HWTEST_F(RenderNodeMapTest, ResidentProcessNodeLifecycleTest, TestSize.Level1)
+{
+    constexpr pid_t normalPid = 3701;
+    constexpr pid_t residentPid = 3702;
+    const NodeId normalId = BuildTestNodeId(normalPid, LOCAL_ID_FIRST);
+    const NodeId desktopId = BuildTestNodeId(residentPid, LOCAL_ID_FIRST);
+    const NodeId dropdownId = BuildTestNodeId(residentPid, LOCAL_ID_SECOND);
+    auto normalNode = std::make_shared<RSSurfaceRenderNode>(RSSurfaceRenderNodeConfig { .id = normalId });
+    auto desktopNode = std::make_shared<RSSurfaceRenderNode>(
+        RSSurfaceRenderNodeConfig { .id = desktopId, .surfaceWindowType = SurfaceWindowType::SCB_DESKTOP });
+    auto dropdownNode = std::make_shared<RSSurfaceRenderNode>(
+        RSSurfaceRenderNodeConfig { .id = dropdownId, .surfaceWindowType = SurfaceWindowType::SCB_DROPDOWN_PANEL });
+
+    RSRenderNodeMap nodeMap;
+    EXPECT_TRUE(nodeMap.RegisterRenderNode(normalNode));
+    EXPECT_FALSE(nodeMap.IsResidentProcessNode(normalId));
+    EXPECT_TRUE(nodeMap.GetResidentSurfaceNodeMap().empty());
+
+    EXPECT_TRUE(nodeMap.RegisterRenderNode(desktopNode));
+    EXPECT_TRUE(nodeMap.RegisterRenderNode(dropdownNode));
+    EXPECT_TRUE(nodeMap.IsResidentProcessNode(BuildTestNodeId(residentPid, LOCAL_ID_UNUSED)));
+    EXPECT_EQ(nodeMap.GetResidentSurfaceNodeMap().size(), EXPECTED_PAIR_COUNT);
+    EXPECT_EQ(nodeMap.GetEntryViewNodeId(), desktopId);
+
+    nodeMap.UnregisterRenderNode(desktopId);
+    nodeMap.UnregisterRenderNode(dropdownId);
+    EXPECT_TRUE(nodeMap.GetResidentSurfaceNodeMap().empty());
+    EXPECT_FALSE(nodeMap.IsResidentProcessNode(desktopId));
+}
+
+/**
+ * @tc.name: UnTreeNodeRegisterAndFilterByPidTest
+ * @tc.desc: Verify RegisterUnTreeNode, UnRegisterUnTreeNode and pid cleanup
+ * @tc.type: FUNC
+ * @tc.require: 22738
+ */
+HWTEST_F(RenderNodeMapTest, UnTreeNodeRegisterAndFilterByPidTest, TestSize.Level1)
+{
+    constexpr pid_t pidA = 3801;
+    constexpr pid_t pidB = 3802;
+    const NodeId idA = BuildTestNodeId(pidA, 1u);
+    const NodeId idB = BuildTestNodeId(pidB, 1u);
+    RSRenderNodeMap nodeMap;
+
+    EXPECT_FALSE(nodeMap.UnRegisterUnTreeNode(idA));
+    nodeMap.RegisterUnTreeNode(idA);
+    nodeMap.RegisterUnTreeNode(idB);
+    EXPECT_TRUE(nodeMap.UnRegisterUnTreeNode(idA));
+    EXPECT_FALSE(nodeMap.UnRegisterUnTreeNode(idA));
+
+    nodeMap.RegisterUnTreeNode(idA);
+    nodeMap.FilterNodeByPid(pidA, true);
+    EXPECT_FALSE(nodeMap.UnRegisterUnTreeNode(idA));
+    EXPECT_TRUE(nodeMap.UnRegisterUnTreeNode(idB));
+}
+
+/**
+ * @tc.name: TypedGetRenderNodeAndTraversalByPidTest
+ * @tc.desc: Verify typed GetRenderNode mismatch handling, TraversalNodesByPid and null MoveRenderNodeMap
+ * @tc.type: FUNC
+ * @tc.require: 22738
+ */
+HWTEST_F(RenderNodeMapTest, TypedGetRenderNodeAndTraversalByPidTest, TestSize.Level1)
+{
+    constexpr pid_t pidA = 3901;
+    constexpr pid_t pidB = 3902;
+    constexpr pid_t unknownPid = 3999;
+    const NodeId baseNodeId = BuildTestNodeId(pidA, LOCAL_ID_FIRST);
+    const NodeId surfaceId = BuildTestNodeId(pidB, LOCAL_ID_FIRST);
+    RSRenderNodeMap nodeMap;
+
+    EXPECT_TRUE(nodeMap.RegisterRenderNode(std::make_shared<RSRenderNode>(baseNodeId)));
+    EXPECT_TRUE(nodeMap.RegisterRenderNode(std::make_shared<RSSurfaceRenderNode>(surfaceId)));
+
+    EXPECT_NE(nodeMap.GetRenderNode<RSRenderNode>(baseNodeId), nullptr);
+    EXPECT_EQ(nodeMap.GetRenderNode<RSSurfaceRenderNode>(baseNodeId), nullptr);
+    EXPECT_NE(nodeMap.GetRenderNode<RSSurfaceRenderNode>(surfaceId), nullptr);
+
+    size_t pidACount = 0u;
+    nodeMap.TraversalNodesByPid(pidA, [&pidACount](const auto&) { ++pidACount; });
+    EXPECT_EQ(pidACount, 1u);
+
+    size_t unknownCount = 0u;
+    nodeMap.TraversalNodesByPid(unknownPid, [&unknownCount](const auto&) { ++unknownCount; });
+    EXPECT_EQ(unknownCount, 0u);
+
+    nodeMap.MoveRenderNodeMap(nullptr, pidA);
+    EXPECT_NE(nodeMap.GetRenderNode<RSRenderNode>(baseNodeId), nullptr);
 }
 } // namespace OHOS::Rosen

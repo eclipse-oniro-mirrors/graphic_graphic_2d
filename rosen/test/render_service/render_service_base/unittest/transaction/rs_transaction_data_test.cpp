@@ -39,7 +39,22 @@ public:
     void TearDown() override;
 };
 
-void RSTransactionDataTest::SetUpTestCase() {}
+void RSTransactionDataTest::SetUpTestCase()
+{
+    // The test binary links both render_service_base_src and librender_service_base.z.so, which
+    // creates two RSCommandFactory singletons. Static registrations in the shared library go to
+    // its singleton, while lookups from the test binary use the source set's singleton.
+    // Explicitly register the commands used by these tests to the correct singleton.
+    auto& factory = RSCommandFactory::Instance();
+    factory.Register(RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_DESTROY,
+        &RSBaseNodeDestroy::Unmarshalling);
+    factory.Register(RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_ADD_CHILD,
+        &RSBaseNodeAddChild::Unmarshalling);
+    factory.Register(RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_REMOVE_FROM_TREE,
+        &RSBaseNodeRemoveFromTree::Unmarshalling);
+    factory.Register(RSCommandType::BASE_NODE, RSBaseNodeCommandType::BASE_NODE_SET_IS_CROSS_NODE,
+        &RSBaseNodeSetIsCrossNode::Unmarshalling);
+}
 void RSTransactionDataTest::TearDownTestCase() {}
 void RSTransactionDataTest::SetUp() {}
 void RSTransactionDataTest::TearDown() {}

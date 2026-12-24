@@ -168,6 +168,7 @@ DECLARE_FILTER(FrostedGlass, FROSTED_GLASS,
     ADD_PROPERTY_TAG(FrostedGlass, BlurParams),
     ADD_PROPERTY_TAG(FrostedGlass, WeightsEmboss),
     ADD_PROPERTY_TAG(FrostedGlass, WeightsEdl),
+    ADD_PROPERTY_TAG(FrostedGlass, WeightPow),
     ADD_PROPERTY_TAG(FrostedGlass, BgRates),
     ADD_PROPERTY_TAG(FrostedGlass, BgKBS),
     ADD_PROPERTY_TAG(FrostedGlass, BgPos),
@@ -317,21 +318,6 @@ DECLARE_FILTER(DistortLight, DISTORT_LIGHT,
     ADD_PROPERTY_TAG(DistortLight, HighLightColor)
 );
 
-DECLARE_FILTER(Binarization, BINARIZATION,
-    ADD_PROPERTY_TAG(Binarization, Low),
-    ADD_PROPERTY_TAG(Binarization, High),
-    ADD_PROPERTY_TAG(Binarization, Threshold),
-    ADD_PROPERTY_TAG(Binarization, ThresholdRange)
-);
-
-DECLARE_FILTER(LightUpEffect, LIGHT_UP_EFFECT,
-    ADD_PROPERTY_TAG(LightUpEffect, Value)
-);
-
-DECLARE_FILTER(DynamicDim, DYNAMIC_DIM,
-    ADD_PROPERTY_TAG(DynamicDim, Value)
-);
-
 DECLARE_FILTER(StickerEmboss, STICKER_EMBOSS_FILTER,
     ADD_PROPERTY_TAG(StickerEmboss, Sticker),
     ADD_PROPERTY_TAG(StickerEmboss, OutlineWidth),
@@ -344,4 +330,61 @@ DECLARE_FILTER(StickerEmboss, STICKER_EMBOSS_FILTER,
     ADD_PROPERTY_TAG(StickerEmboss, SpotLightIntensity),
     ADD_PROPERTY_TAG(StickerEmboss, SpecPow),
     ADD_PROPERTY_TAG(StickerEmboss, SpecIntensity)
+);
+
+DECLARE_FILTER(ColorMatrix, COLOR_MATRIX_FILTER,
+    ADD_PROPERTY_TAG(ColorMatrix, Matrix),
+    ADD_PROPERTY_TAG(ColorMatrix, Shape)
+);
+
+DECLARE_FILTER(PixelStretch, PIXEL_STRETCH,
+    ADD_PROPERTY_TAG(PixelStretch, Left),
+    ADD_PROPERTY_TAG(PixelStretch, Top),
+    ADD_PROPERTY_TAG(PixelStretch, Right),
+    ADD_PROPERTY_TAG(PixelStretch, Bottom),
+    ADD_PROPERTY_TAG(PixelStretch, TileMode)
+);
+
+DECLARE_FILTER(PixelStretchPercent, PIXEL_STRETCH_PERCENT,
+    ADD_PROPERTY_TAG(PixelStretchPercent, Left),
+    ADD_PROPERTY_TAG(PixelStretchPercent, Top),
+    ADD_PROPERTY_TAG(PixelStretchPercent, Right),
+    ADD_PROPERTY_TAG(PixelStretchPercent, Bottom),
+    ADD_PROPERTY_TAG(PixelStretchPercent, TileMode)
+);
+
+DECLARE_FILTER(SweepLightParticle, SWEEP_LIGHT_PARTICLE,
+    ADD_PROPERTY_TAG(SweepLightParticle, DepthImage),
+    ADD_PROPERTY_TAG(SweepLightParticle, SweepTargetDepth),
+    ADD_PROPERTY_TAG(SweepLightParticle, SweepWaveWidth),
+    ADD_PROPERTY_TAG(SweepLightParticle, SweepDepthIntensity),
+    ADD_PROPERTY_TAG(SweepLightParticle, SweepDepthMultiplier),
+    ADD_PROPERTY_TAG(SweepLightParticle, DistortLead),
+    ADD_PROPERTY_TAG(SweepLightParticle, DistortMultiplier),
+    ADD_PROPERTY_TAG(SweepLightParticle, DistortFactor),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleGridScale),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleSize),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleSizeRandomness),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticlePositionJitter),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleMoveSpeed),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleLayerScale),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleBloomSize),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleBloomStrength),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleBrightness),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleOpacity),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleDepthAcceleration),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleDensity),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleRadius),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleFlickerStrength),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleFlickerFreq),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleColorFromBg),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleSaturation),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleProgress),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleColor),
+    ADD_PROPERTY_TAG(SweepLightParticle, BlendOpacity),
+    ADD_PROPERTY_TAG(SweepLightParticle, BlendMaskStrength),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleStrength),
+    ADD_PROPERTY_TAG(SweepLightParticle, ParticleGate),
+    ADD_PROPERTY_TAG(SweepLightParticle, SweepWhite),
+    ADD_PROPERTY_TAG(SweepLightParticle, SweepBrightness)
 );

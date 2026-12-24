@@ -80,7 +80,6 @@ HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext001, TestSize.Level1)
 
     // When rsUIContext is null, FallbackAnimationsToContext should return false
     rsNode->FallbackAnimationsToContext();
-    
     // Animations should still exist in the node
     EXPECT_FALSE(rsNode->animations_.empty());
 }
@@ -93,7 +92,7 @@ HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext001, TestSize.Level1)
 HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext002, TestSize.Level1)
 {
     auto rsNode = RSCanvasNode::Create();
-        auto rsUIContext = CreateRSUIContext();
+    auto rsUIContext = CreateRSUIContext();
     rsNode->rsUIContext_ = rsUIContext;
 
     AnimationId id = 1;
@@ -103,7 +102,6 @@ HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext002, TestSize.Level1)
 
     // FallbackAnimationsToContext should move animations to context
     rsNode->FallbackAnimationsToContext();
-    
     // Animations should be moved to context
     EXPECT_TRUE(rsNode->animations_.empty());
 }
@@ -116,7 +114,7 @@ HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext002, TestSize.Level1)
 HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext003, TestSize.Level1)
 {
     auto rsNode = RSCanvasNode::Create();
-        auto rsUIContext = CreateRSUIContext();
+    auto rsUIContext = CreateRSUIContext();
     rsNode->rsUIContext_ = rsUIContext;
 
     AnimationId id = 1;
@@ -128,7 +126,6 @@ HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext003, TestSize.Level1)
     // FallbackAnimationsToContext should process the animation
     // Note: Due to std::move in loop, all animations are cleared after the loop
     rsNode->FallbackAnimationsToContext();
-    
     // Animations container should be cleared after FallbackAnimationsToContext
     EXPECT_TRUE(rsNode->animations_.empty());
 }
@@ -141,7 +138,7 @@ HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext003, TestSize.Level1)
 HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext004, TestSize.Level1)
 {
     auto rsNode = RSCanvasNode::Create();
-        auto rsUIContext = CreateRSUIContext();
+    auto rsUIContext = CreateRSUIContext();
     rsNode->rsUIContext_ = rsUIContext;
 
     // Create multiple animations
@@ -165,7 +162,6 @@ HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext004, TestSize.Level1)
     // FallbackAnimationsToContext should move non-infinite UI animations
     // Note: Due to std::move in loop and clear() at end, all animations are cleared
     rsNode->FallbackAnimationsToContext();
-    
     // Animations container should be cleared after FallbackAnimationsToContext
     EXPECT_TRUE(rsNode->animations_.empty());
 }
@@ -178,7 +174,7 @@ HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext004, TestSize.Level1)
 HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext005, TestSize.Level1)
 {
     auto rsNode = RSCanvasNode::Create();
-        auto rsUIContext = CreateRSUIContext();
+    auto rsUIContext = CreateRSUIContext();
     rsNode->rsUIContext_ = rsUIContext;
 
     AnimationId id = 1;
@@ -191,7 +187,6 @@ HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext005, TestSize.Level1)
     // Condition: animation (true) && GetRepeatCount() == -1 (true) && IsUiAnimation() (false)
     // Result: NOT skipped, should be moved
     rsNode->FallbackAnimationsToContext();
-    
     EXPECT_TRUE(rsNode->animations_.empty());
 }
 
@@ -216,7 +211,6 @@ HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext006, TestSize.Level1)
     // Condition: animation (true) && GetRepeatCount() == -1 (false) && IsUiAnimation() (true)
     // Result: NOT skipped, should be moved
     rsNode->FallbackAnimationsToContext();
-    
     EXPECT_TRUE(rsNode->animations_.empty());
 }
 
@@ -228,7 +222,7 @@ HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext006, TestSize.Level1)
 HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext007, TestSize.Level1)
 {
     auto rsNode = RSCanvasNode::Create();
-        auto rsUIContext = CreateRSUIContext();
+    auto rsUIContext = CreateRSUIContext();
     rsNode->rsUIContext_ = rsUIContext;
 
     AnimationId id = 1;
@@ -239,7 +233,7 @@ HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToContext007, TestSize.Level1)
     // Condition: animation (false) && ...
     // Result: Skipped, not added to context
     rsNode->FallbackAnimationsToContext();
-    
+
     EXPECT_TRUE(rsNode->animations_.empty());
 }
 
@@ -281,7 +275,7 @@ HWTEST_F(RSNodeAnimationTest, FallbackAnimationsToRoot, TestSize.Level1)
 
     // Infinite UI animation should be cleared (destroyed)
     EXPECT_TRUE(rsNode->animations_.empty());
-    
+
     rsNode->rsUIContext_ = nullptr;
 }
 

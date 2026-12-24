@@ -225,54 +225,6 @@ void RSEffectDrawableUtils::DrawColorUsingSDFWithDRM(Drawing::Canvas* canvas, co
     geRender->DrawShaderEffect(*canvas, *sdfColorContainer, *rect);
 }
 
-void RSEffectDrawableUtils::DrawColorNGFilter(Drawing::Canvas* canvas, const Drawing::Rect* rect,
-    const std::shared_ptr<Drawing::GEVisualEffectContainer>& visualEffectContainer)
-{
-    if (canvas == nullptr || rect == nullptr || visualEffectContainer == nullptr) {
-        ROSEN_LOGD("RSEffectDrawableUtils::DrawColorNGFilter invalid input param");
-        return;
-    }
-    auto surface = canvas->GetSurface();
-    if (surface == nullptr) {
-        ROSEN_LOGD("RSEffectDrawableUtils::DrawColorNGFilter surface is nullptr");
-        return;
-    }
-    Drawing::RectI drawRect = canvas->GetDeviceClipBounds();
-    if (drawRect.IsEmpty()) {
-        ROSEN_LOGD("RSEffectDrawableUtils::DrawColorNGFilter drawRect is empty");
-        return;
-    }
-    auto image = surface->GetImageSnapshot(drawRect);
-    if (image == nullptr) {
-        ROSEN_LOGD("RSEffectDrawableUtils::DrawColorNGFilter image snapshot is nullptr");
-        return;
-    }
-    Drawing::Rect localRect(0.f, 0.f,
-        static_cast<float>(drawRect.GetWidth()), static_cast<float>(drawRect.GetHeight()));
-    auto geRender = std::make_shared<GraphicsEffectEngine::GERender>();
-    GraphicsEffectEngine::GERender::ShaderFilterEffectContext geContext {image, localRect, localRect, nullptr};
-    auto resImage = geRender->ApplyImageEffect(*canvas, *visualEffectContainer, geContext,
-        Drawing::SamplingOptions(Drawing::FilterMode::LINEAR, Drawing::MipmapMode::NONE));
-    if (resImage == nullptr) {
-        ROSEN_LOGD("RSEffectDrawableUtils::DrawColorNGFilter ApplyImageEffect failed");
-        return;
-    }
-    Drawing::Matrix identityMatrix;
-    auto imageShader = Drawing::ShaderEffect::CreateImageShader(*resImage, Drawing::TileMode::CLAMP,
-        Drawing::TileMode::CLAMP, Drawing::SamplingOptions(Drawing::FilterMode::LINEAR), identityMatrix);
-    if (imageShader == nullptr) {
-        ROSEN_LOGD("RSEffectDrawableUtils::DrawColorNGFilter imageShader is nullptr");
-        return;
-    }
-    Drawing::Brush brush;
-    brush.SetShaderEffect(imageShader);
-    brush.SetAntiAlias(true);
-    Drawing::AutoCanvasRestore acr(*canvas, true);
-    canvas->ResetMatrix();
-    canvas->Translate(static_cast<float>(drawRect.GetLeft()), static_cast<float>(drawRect.GetTop()));
-    canvas->DrawBackground(brush);
-}
-
 RectF RSEffectDrawableUtils::CalcShaderDrawRect(
     const RSRenderNode& node, const RSProperties& properties, const std::shared_ptr<RSNGRenderShaderBase>& shader)
 {
@@ -303,6 +255,19 @@ std::shared_ptr<RSNGRenderShaderBase> RSEffectDrawableUtils::FindShader(
     return nullptr;
 }
 
+bool RSEffectDrawableUtils::CheckPointLightValid(const RSProperties& properties)
+{
+    const auto& illuminated = properties.GetIlluminated();
+    if (!illuminated || !illuminated->IsIlluminatedValid()) {
+        return false;
+    }
+    auto& lightMap = illuminated->GetLightSourcesAndPosMap();
+    if (lightMap.empty()) {
+        return false;
+    }
+    return true;
+}
+
 void RSEffectDrawableUtils::SetPointLightData(
     const std::shared_ptr<RSNGRenderShaderBase>& shader, const RSRenderNode& node)
 {
@@ -312,6 +277,10 @@ void RSEffectDrawableUtils::SetPointLightData(
     }
     auto pointLightShader = std::static_pointer_cast<RSNGRenderPointLight>(rsNGShader);
     const auto& properties = node.GetRenderProperties();
+    if (!CheckPointLightValid(properties)) {
+        ClearPointLight(*pointLightShader);
+        return; // invalid POINT_LIGHT
+    }
 
     pointLightShader->Setter<PointLightIlluminatedTypeRenderTag>(static_cast<int>(properties.GetIlluminatedType()));
     pointLightShader->Setter<PointLightBloomRenderTag>(properties.GetBloom());
@@ -320,7 +289,7 @@ void RSEffectDrawableUtils::SetPointLightData(
 
     // GEO property
     auto sdfShape = RSPropertyDrawableUtils::GetResolvedSDFShape(properties);
-    pointLightShader->Setter<PointLightShapeRenderTag>(sdfShape);
+    pointLightShader->Setter<PointLightShapeRenderTag>(sdfShape, PropertyUpdateType::UPDATE_TYPE_ONLY_VALUE);
 
     auto propRRect = properties.GetRRect();
     auto borderWidth = std::max(0.0f, std::ceil(properties.GetIlluminatedBorderWidth()));
@@ -423,19 +392,6 @@ void RSEffectDrawableUtils::ApplyAdaptiveFrostedGlassParams(
     // we use opposite color: dark if foreground is light
     const float darkScale = static_cast<float>(Drawing::Color::ColorQuadGetR(color)) / COLOR_MAX;
     filter->SetDarkScale(darkScale);
-}
-
-inline void RSEffectDrawableUtils::ClipVisibleRect(RSPaintFilterCanvas* canvas)
-{
-    auto visibleRectF = canvas->GetVisibleRect();
-    visibleRectF.Round();
-    auto visibleIRect = Drawing::RectI(
-        static_cast<int32_t>(visibleRectF.GetLeft()), static_cast<int32_t>(visibleRectF.GetTop()),
-        static_cast<int32_t>(visibleRectF.GetRight()), static_cast<int32_t>(visibleRectF.GetBottom()));
-    auto deviceClipRect = canvas->GetDeviceClipBounds();
-    if (!visibleIRect.IsEmpty() && deviceClipRect.Intersect(visibleIRect)) {
-        canvas->ClipIRect(visibleIRect, Drawing::ClipOp::INTERSECT);
-    }
 }
 
 void RSEffectDrawableUtils::DrawFilter(Drawing::Canvas* canvas,
@@ -542,17 +498,26 @@ void RSEffectDrawableUtils::DrawFilter(Drawing::Canvas* canvas,
 bool RSEffectDrawableUtils::RSFilterSetPixelStretch(
     const RSProperties& property, const std::shared_ptr<RSFilter>& filter)
 {
-    if (!filter || !RSSystemProperties::GetMESABlurFuzedEnabled()) {
+    if (!filter || !filter->IsDrawingFilter() || !RSSystemProperties::GetMESABlurFuzedEnabled()) {
         return false;
     }
     auto drawingFilter = std::static_pointer_cast<RSDrawingFilter>(filter);
     auto mesaShaderFilter = drawingFilter->GetShaderFilterWithType(RSUIFilterType::MESA);
-    if (!mesaShaderFilter) {
+    if (!mesaShaderFilter || drawingFilter->GetNGRenderFilter() != nullptr) {
         return false;
     }
 
-    auto& pixelStretch = property.GetPixelStretch();
-    if (pixelStretch.IsZero()) {
+    // boundsRect must be taken before the params conversion; the ctor below needs its width/height.
+    const auto& boundsRect = property.GetBoundsRect();
+    const auto coverageNGFilter = property.GetCoverageNGFilter();
+    if (!coverageNGFilter || coverageNGFilter->GetNext() != nullptr) {
+        return false;
+    }
+    Vector4f pixelStretch;
+    int32_t tileMode = 0;
+    // GetValidPixelStretchParams rejects non-pixelStretch coverage filters and invalid/near-zero results.
+    if (!RSNGRenderFilterHelper::GetValidPixelStretchParams(coverageNGFilter,
+        boundsRect.width_, boundsRect.height_, pixelStretch, tileMode)) {
         return false;
     }
 
@@ -562,13 +527,10 @@ bool RSEffectDrawableUtils::RSFilterSetPixelStretch(
         return false;
     }
 
-    ROSEN_LOGD("RSEffectDrawableUtils::DrawPixelStretch fuzed with MESABlur.");
-    const auto& boundsRect = property.GetBoundsRect();
-    auto tileMode = property.GetPixelStretchTileMode();
-    auto pixelStretchParams =
-        std::make_shared<RSPixelStretchParams>(std::abs(pixelStretch.x_), std::abs(pixelStretch.y_),
-                                               std::abs(pixelStretch.z_), std::abs(pixelStretch.w_),
-                                               tileMode, boundsRect.width_, boundsRect.height_);
+    ROSEN_LOGD("RSEffectDrawableUtils::RSFilterSetPixelStretch fuzed with MESABlur.");
+    auto pixelStretchParams = std::make_shared<RSPixelStretchParams>(std::abs(pixelStretch.x_),
+        std::abs(pixelStretch.y_), std::abs(pixelStretch.z_), std::abs(pixelStretch.w_),
+        tileMode, boundsRect.width_, boundsRect.height_);
     auto mesaBlurFilter = std::static_pointer_cast<RSMESABlurShaderFilter>(mesaShaderFilter);
     mesaBlurFilter->SetPixelStretchParams(pixelStretchParams);
     return true;
@@ -576,7 +538,7 @@ bool RSEffectDrawableUtils::RSFilterSetPixelStretch(
 
 void RSEffectDrawableUtils::RSFilterRemovePixelStretch(const std::shared_ptr<RSFilter>& filter)
 {
-    if (!filter) {
+    if (!filter || !filter->IsDrawingFilter()) {
         return;
     }
     auto drawingFilter = std::static_pointer_cast<RSDrawingFilter>(filter);
@@ -589,6 +551,84 @@ void RSEffectDrawableUtils::RSFilterRemovePixelStretch(const std::shared_ptr<RSF
     auto mesaBlurFilter = std::static_pointer_cast<RSMESABlurShaderFilter>(mesaShaderFilter);
     std::shared_ptr<RSPixelStretchParams> pixelStretchParams = nullptr;
     mesaBlurFilter->SetPixelStretchParams(pixelStretchParams);
+}
+
+bool RSEffectDrawableUtils::CalcPixelStretchRects(Drawing::Canvas& canvas, const Drawing::Rect& nodeBounds,
+    const Vector4f& pixelStretch, Drawing::RectI& snapshotRect, Drawing::RectI& drawRect)
+{
+    /*  Calculates the relative coordinates of the clipbounds
+        with respect to the origin of the current canvas coordinates */
+    Drawing::Matrix worldToLocalMat;
+    if (!canvas.GetTotalMatrix().Invert(worldToLocalMat)) {
+        return false;
+    }
+    Drawing::Rect localClipBounds;
+    canvas.Save();
+    canvas.ClipRect(nodeBounds, Drawing::ClipOp::INTERSECT, false);
+    auto tmpBounds = canvas.GetDeviceClipBounds();
+    canvas.Restore();
+    Drawing::Rect clipBounds(
+        tmpBounds.GetLeft(), tmpBounds.GetTop(), tmpBounds.GetRight() - 1, tmpBounds.GetBottom() - 1);
+    Drawing::Rect fClipBounds(clipBounds.GetLeft(), clipBounds.GetTop(), clipBounds.GetRight(), clipBounds.GetBottom());
+    if (!worldToLocalMat.MapRect(localClipBounds, fClipBounds)) {
+        return false;
+    }
+    auto bounds = nodeBounds;
+    if (!bounds.Intersect(localClipBounds)) {
+        return false;
+    }
+
+    auto scaledBounds = Drawing::Rect(bounds.GetLeft() - pixelStretch.x_, bounds.GetTop() - pixelStretch.y_,
+        bounds.GetRight() + pixelStretch.z_, bounds.GetBottom() + pixelStretch.w_);
+    if (!scaledBounds.IsValid() || !bounds.IsValid() || !clipBounds.IsValid()) {
+        return false;
+    }
+
+    /* transMat.getSkewY() is the sin of the rotation angle(sin0 = 0,sin90 = 1 sin180 = 0,sin270 = -1),
+        if transMat.getSkewY() is not 0 or -1 or 1,the rotation angle is not a multiple of 90,not Stretch*/
+    auto skewY = canvas.GetTotalMatrix().Get(Drawing::Matrix::SKEW_Y);
+    if (!ROSEN_EQ(skewY, 0.f) && !ROSEN_EQ(skewY, 1.f) && !ROSEN_EQ(skewY, -1.f)) {
+        ROSEN_LOGD("rotate degree is not 0 or 90 or 180 or 270,return.");
+        return false;
+    }
+
+    snapshotRect = Drawing::RectI(static_cast<int>(fClipBounds.GetLeft()), static_cast<int>(fClipBounds.GetTop()),
+        static_cast<int>(fClipBounds.GetRight()), static_cast<int>(fClipBounds.GetBottom()));
+    constexpr float EPS = 1e-5f;
+    const bool isPositive =
+        pixelStretch.x_ > EPS || pixelStretch.y_ > EPS || pixelStretch.z_ > EPS || pixelStretch.w_ > EPS;
+    canvas.Save();
+    canvas.ClipRect(isPositive ? scaledBounds : bounds, Drawing::ClipOp::INTERSECT, false);
+    drawRect = canvas.GetDeviceClipBounds();
+    canvas.Restore();
+    return !drawRect.IsEmpty();
+}
+
+bool RSEffectDrawableUtils::ApplyCoverageFilterRects(Drawing::Canvas* canvas, const Drawing::Rect* rect,
+    const std::shared_ptr<RSFilter>& filter, Drawing::RectI& snapshotRect, Drawing::RectI& drawRect)
+{
+    if (filter == nullptr || !filter->IsDrawingFilter()) {
+        return false;
+    }
+    const auto ngFilter = std::static_pointer_cast<RSDrawingFilter>(filter)->GetNGRenderFilter();
+    if (ngFilter == nullptr || ngFilter->GetNext() != nullptr) {
+        return false;
+    }
+    const float width = rect != nullptr ? rect->GetWidth() : 1.f;
+    const float height = rect != nullptr ? rect->GetHeight() : 1.f;
+    Vector4f pixelStretch;
+    int32_t tileMode = 0;
+    // refactor if more coverage filters are added
+    // GetValidPixelStretchParams rejects non-pixelStretch coverage filters as well.
+    if (RSNGRenderFilterHelper::GetValidPixelStretchParams(ngFilter, width, height, pixelStretch, tileMode)) {
+        if (canvas == nullptr || rect == nullptr ||
+            !CalcPixelStretchRects(*canvas, *rect, pixelStretch, snapshotRect, drawRect)) {
+            snapshotRect = Drawing::RectI();
+            drawRect = Drawing::RectI();
+        }
+        return true;
+    }
+    return false;
 }
 
 std::shared_ptr<Drawing::ColorFilter> RSEffectDrawableUtils::GenerateMaterialColorFilter(float sat, float brt)
@@ -642,21 +682,8 @@ std::shared_ptr<RSFilter> RSEffectDrawableUtils::GenerateBehindWindowFilter(
     filter->SetSaturationForHPS(saturation);
     filter->SetBrightnessForHPS(brightness);
     filter->SetFilterType(RSFilter::MATERIAL);
+    filter->SetCachePolicy(FilterCachePolicyType::LARGE_AREA);
     return filter;
-}
-
-bool RSEffectDrawableUtils::IsBlurFilterType(const RSFilter::FilterType& filterType)
-{
-    switch (filterType) {
-        case RSFilter::BLUR:
-        case RSFilter::MATERIAL:
-        case RSFilter::LINEAR_GRADIENT_BLUR:
-        case RSFilter::FOREGROUND_EFFECT:
-        case RSFilter::MOTION_BLUR:
-            return true;
-        default:
-            return false;
-    }
 }
 
 float RSEffectDrawableUtils::GetBlurFilterRadius(const std::shared_ptr<RSFilter>& rsFilter)
@@ -735,6 +762,16 @@ void RSEffectDrawableUtils::ApplySDFShapeToFilter(
             filter->Setter<SDFEdgeLightSDFShapeRenderTag>(sdfShape, PropertyUpdateType::UPDATE_TYPE_ONLY_VALUE);
             drawingFilter->SetNGRenderFilter(filter);
         }
+        return;
+    }
+    if (renderFilter->GetType() == RSNGEffectType::COLOR_MATRIX_FILTER) {
+        const auto& filter = std::static_pointer_cast<RSNGRenderColorMatrixFilter>(renderFilter);
+        auto sdfShape = RSPropertyDrawableUtils::GetResolvedSDFShape(properties);
+        if (sdfShape == nullptr) {
+            sdfShape = CreateDefaultRRectShape(properties.GetRRectForSDF(), nodeId);
+        }
+        filter->Setter<ColorMatrixShapeRenderTag>(sdfShape, PropertyUpdateType::UPDATE_TYPE_ONLY_VALUE);
+        drawingFilter->SetNGRenderFilter(filter);
         return;
     }
     ApplySDFShapeToMagnifier(properties, renderFilter, nodeId);

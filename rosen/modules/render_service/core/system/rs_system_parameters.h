@@ -67,7 +67,6 @@ public:
     static bool GetVSyncControlEnabled();
     static bool GetSystemAnimatedScenesEnabled();
     static bool GetFilterCacheOcculusionEnabled();
-    static bool GetSkipCanvasNodeOutofScreenEnabled();
     static bool GetDrawingEffectRegionEnabledDfx();
     static bool GetRenderStop();
     static int GetOcclusionCullingDebugLevel();

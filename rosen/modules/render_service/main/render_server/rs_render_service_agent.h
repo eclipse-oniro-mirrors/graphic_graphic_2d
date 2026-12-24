@@ -108,6 +108,7 @@ public:
 
     // Game Scene Handler
     void HandleGameSceneChanged() const;
+    void TriggerImmediateCleanupForPid(pid_t pid);
 
     std::pair<sptr<IRSRenderToComposerConnection>, sptr<VSyncConnection>> GetProcessInfo(
         ScreenId screenId, sptr<IRemoteObject> vsyncToken);

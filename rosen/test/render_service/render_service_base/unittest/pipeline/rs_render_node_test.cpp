@@ -22,16 +22,21 @@
 #include "common/rs_obj_abs_geometry.h"
 #include "dirty_region/rs_optimize_canvas_dirty_collector.h"
 #include "drawable/rs_color_picker_drawable.h"
+#include "drawable/rs_filter_drawable.h"
 #include "drawable/rs_misc_drawable.h"
 #include "drawable/rs_shader_drawable.h"
 #include "drawable/rs_property_drawable.h"
 #include "drawable/rs_property_drawable_background.h"
 #include "drawable/rs_property_drawable_foreground.h"
 #include "effect/rs_render_effect_common_def.h"
+#include "effect/rs_render_filter_base.h"
 #include "effect/rs_render_shader_base.h"
-#include "feature/filter_cache_manager/rs_cache_update_manager.h"
+#include "feature/filter_cache_manager/rs_filter_cache_manager.h"
+#include "feature/filter_cache_manager/rs_filter_cache_planner.h"
 #include "modifier_ng/custom/rs_custom_modifier.h"
+#include "modifier_ng/rs_modifier_ng_type.h"
 #include "offscreen_render/rs_offscreen_render_thread.h"
+#include "memory/rs_node_memory_info.h"
 #include "params/rs_render_params.h"
 #include "pipeline/rs_canvas_drawing_render_node.h"
 #include "pipeline/rs_context.h"
@@ -694,6 +699,77 @@ HWTEST_F(RSRenderNodeTest, OnTreeStateChangedTest, TestSize.Level1)
     canvasDrawingNode->isOnTheTree_ = true;
     canvasDrawingNode->OnTreeStateChanged();
     EXPECT_FALSE(canvasDrawingNode->isNeverOnTree_);
+}
+
+/**
+ * @tc.name: OnTreeStateChangedUECStagingEraseTest001
+ * @tc.desc: Reentrant RemoveChild erases from stagingUECChildren_ during off-tree iteration.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, OnTreeStateChangedUECStagingEraseTest001, TestSize.Level1)
+{
+    auto badParent = std::make_shared<RSSurfaceRenderNode>(id, context);
+    badParent->InitRenderParams();
+    badParent->SetSurfaceNodeType(RSSurfaceNodeType::LEASH_WINDOW_NODE);
+
+    RSSurfaceRenderNodeConfig config;
+    config.id = id + 1;
+    config.name = "uiExt";
+    config.nodeType = RSSurfaceNodeType::UI_EXTENSION_COMMON_NODE;
+    auto uiExtension = std::make_shared<RSSurfaceRenderNode>(config, context);
+    uiExtension->InitRenderParams();
+    uiExtension->SetUIExtensionUnobscured(true);
+
+    // Abnormal state: the UEC child's parent is this non-main-window node while it is also staged.
+    badParent->children_.emplace_back(uiExtension);
+    uiExtension->SetParent(badParent);
+    badParent->stagingUECChildren_->insert(uiExtension);
+
+    badParent->isOnTheTree_ = false;
+    badParent->OnTreeStateChanged();
+
+    EXPECT_EQ(badParent->GetChildrenCount(), 0);
+    EXPECT_TRUE(uiExtension->GetParent().expired());
+    EXPECT_TRUE(badParent->stagingUECChildren_->empty());
+}
+
+/**
+ * @tc.name: SetIsOnTheTreeUECStagingEraseTest002
+ * @tc.desc: Reentrant AddChild mutates stagingUECChildren_ and parent children_ during on-tree recursion.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, SetIsOnTheTreeUECStagingEraseTest002, TestSize.Level1)
+{
+    auto appWindow = std::make_shared<RSSurfaceRenderNode>(id, context);
+    appWindow->InitRenderParams();
+    appWindow->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+
+    auto badParent = std::make_shared<RSSurfaceRenderNode>(id + 1, context);
+    badParent->InitRenderParams();
+    badParent->SetSurfaceNodeType(RSSurfaceNodeType::LEASH_WINDOW_NODE);
+    appWindow->AddChild(badParent);
+
+    RSSurfaceRenderNodeConfig config;
+    config.id = id + 2;
+    config.name = "uiExt";
+    config.nodeType = RSSurfaceNodeType::UI_EXTENSION_COMMON_NODE;
+    auto uiExtension = std::make_shared<RSSurfaceRenderNode>(config, context);
+    uiExtension->InitRenderParams();
+    uiExtension->SetUIExtensionUnobscured(true);
+
+    badParent->children_.emplace_back(uiExtension);
+    uiExtension->SetParent(badParent);
+    badParent->stagingUECChildren_->insert(uiExtension);
+
+    appWindow->SetIsOnTheTree(true);
+
+    EXPECT_TRUE(appWindow->IsOnTheTree());
+    EXPECT_TRUE(badParent->IsOnTheTree());
+    EXPECT_TRUE(uiExtension->IsOnTheTree());
+    EXPECT_EQ(badParent->GetChildrenCount(), 0);
+    EXPECT_EQ(appWindow->GetChildrenCount(), 2);
+    EXPECT_EQ(uiExtension->GetParent().lock().get(), appWindow.get());
+    EXPECT_TRUE(badParent->stagingUECChildren_->empty());
 }
 
 /**
@@ -3196,6 +3272,89 @@ HWTEST_F(RSRenderNodeTest, AddCrossParentChildTest013, TestSize.Level1)
 }
 
 /**
+ * @tc.name: RemoveCrossParentChildCycleGuard001
+ * @tc.desc: newParent is a descendant of child, reparenting would form a parent_ cycle, so it is rejected
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, RemoveCrossParentChildCycleGuard001, TestSize.Level1)
+{
+    auto display = std::make_shared<RSRenderNode>(100);
+    auto child = std::make_shared<RSSurfaceRenderNode>(101);
+    auto grandChild = std::make_shared<RSSurfaceRenderNode>(102);
+    display->AddCrossParentChild(child);
+    grandChild->parent_ = child;
+    display->RemoveCrossParentChild(child, grandChild);
+    EXPECT_EQ(display->GetChildrenCount(), 1);
+    EXPECT_EQ(child->GetParent().lock().get(), display.get());
+}
+
+/**
+ * @tc.name: RemoveCrossParentChildCycleGuard002
+ * @tc.desc: newParent itself is the child, self cycle is rejected
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, RemoveCrossParentChildCycleGuard002, TestSize.Level1)
+{
+    auto display = std::make_shared<RSRenderNode>(200);
+    auto child = std::make_shared<RSSurfaceRenderNode>(201);
+    display->AddCrossParentChild(child);
+    display->RemoveCrossParentChild(child, child);
+    EXPECT_EQ(display->GetChildrenCount(), 1);
+    EXPECT_EQ(child->GetParent().lock().get(), display.get());
+}
+
+/**
+ * @tc.name: RemoveCrossParentChildCycleGuard003
+ * @tc.desc: the parent chain of newParent is already cyclic, the visited set must terminate the walk
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, RemoveCrossParentChildCycleGuard003, TestSize.Level1)
+{
+    auto display = std::make_shared<RSRenderNode>(300);
+    auto child = std::make_shared<RSSurfaceRenderNode>(301);
+    auto parentA = std::make_shared<RSRenderNode>(302);
+    auto parentB = std::make_shared<RSRenderNode>(303);
+    display->AddCrossParentChild(child);
+    parentA->parent_ = parentB;
+    parentB->parent_ = parentA;
+    display->RemoveCrossParentChild(child, parentA);
+    EXPECT_EQ(display->GetChildrenCount(), 1);
+    EXPECT_EQ(child->GetParent().lock().get(), display.get());
+}
+
+/**
+ * @tc.name: RemoveCrossParentChildCycleGuard004
+ * @tc.desc: a valid reparent to an ancestor still works
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, RemoveCrossParentChildCycleGuard004, TestSize.Level1)
+{
+    auto display = std::make_shared<RSRenderNode>(400);
+    auto newParent = std::make_shared<RSRenderNode>(401);
+    auto child = std::make_shared<RSSurfaceRenderNode>(402);
+    display->AddCrossParentChild(child);
+    display->RemoveCrossParentChild(child, newParent);
+    EXPECT_EQ(display->GetChildrenCount(), 0);
+    EXPECT_EQ(child->GetParent().lock().get(), newParent.get());
+}
+
+/**
+ * @tc.name: RemoveCrossParentChildCycleGuard005
+ * @tc.desc: newParent is an empty weak pointer, the cycle check is skipped and the removal still proceeds
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, RemoveCrossParentChildCycleGuard005, TestSize.Level1)
+{
+    auto display = std::make_shared<RSRenderNode>(600);
+    auto child = std::make_shared<RSSurfaceRenderNode>(601);
+    display->AddCrossParentChild(child);
+    RSRenderNode::WeakPtr emptyParent;
+    display->RemoveCrossParentChild(child, emptyParent);
+    EXPECT_EQ(display->GetChildrenCount(), 0);
+    EXPECT_EQ(child->GetParent().lock(), nullptr);
+}
+
+/**
  * @tc.name: AddCrossScreenChild
  * @tc.desc: AddCrossScreenChild test
  * @tc.type: FUNC
@@ -3840,14 +3999,19 @@ HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags001, TestSize.Level1)
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->MarkFilterForceUseCache(true);
-    filterDrawable->MarkFilterForceClearCache();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->pendingPurge_ = true;
+    filterDrawable->cachePlanner_->MarkFilterForceUseCache(true);
+    filterDrawable->cachePlanner_->MarkFilterForceClearCache();
+    filterDrawable->cachePlanner_->skipFrameController_.pendingPurge_ = true;
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
     node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
     ASSERT_TRUE(true);
+
+    // cachePlanner is nullptr: should return early without crash
+    filterDrawable->cachePlanner_ = nullptr;
+    node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
+    EXPECT_EQ(filterDrawable->GetCachePlanner(), nullptr);
 }
 
 /**
@@ -3863,15 +4027,79 @@ HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags002, TestSize.Level1)
     std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
     std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
         std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    filterDrawable->MarkFilterForceUseCache(true);
-    filterDrawable->MarkFilterForceClearCache();
-    filterDrawable->MarkFilterRegionInteractWithDirty();
-    filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->cacheUpdateInterval_ = 1;
+    filterDrawable->cachePlanner_->MarkFilterForceUseCache(true);
+    filterDrawable->cachePlanner_->MarkFilterForceClearCache();
+    filterDrawable->cachePlanner_->MarkFilterBelowDirty();
+    filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
     auto& properties = node.GetMutableRenderProperties();
     properties.GetEffectProperties().SetBackgroundFilter(std::make_shared<RSFilter>());
     properties.GetEffectProperties().SetCompositingFilter(std::make_shared<RSFilter>());
     node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
     ASSERT_TRUE(true);
+}
+
+/**
+ * @tc.name: MarkFilterCacheFlags003
+ * @tc.desc: test
+ * @tc.type: FUNC
+ * @tc.require: issueI9T3XY
+ */
+HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags003, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    bool needRequestNextVsync = false;
+    std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
+    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    filterDrawable->cachePlanner_->storeFeedback_.lastHpaeClearCache = true;
+    node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
+    EXPECT_TRUE(filterDrawable->cachePlanner_->IsLastHpaeClearCache());
+}
+
+/**
+ * @tc.name: MarkFilterCacheFlags004
+ * @tc.desc: test MarkFilterCacheFlags when IsPendingPurge is false
+ * @tc.type: FUNC
+ * @tc.require: issueI9T3XY
+ */
+HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags004, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    bool needRequestNextVsync = true;
+    std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
+    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    filterDrawable->cachePlanner_->skipFrameController_.pendingPurge_ = false;
+    filterDrawable->cachePlanner_->cacheContext_.filterBelowDirty = false;
+    EXPECT_FALSE(filterDrawable->cachePlanner_->IsPendingPurge());
+
+    node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
+    // IsPendingPurge false: the early-return pending purge branch must not run
+    EXPECT_FALSE(node.isDirtyRegionUpdated_);
+    EXPECT_TRUE(rsDirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
+}
+
+/**
+ * @tc.name: MarkFilterCacheFlags005
+ * @tc.desc: test MarkFilterCacheFlags when IsSkippingFrame is true and no next vsync
+ * @tc.type: FUNC
+ * @tc.require: issueI9T3XY
+ */
+HWTEST_F(RSRenderNodeTest, MarkFilterCacheFlags005, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    bool needRequestNextVsync = false;
+    std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
+    std::shared_ptr<DrawableV2::RSFilterDrawable> filterDrawable =
+        std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
+    filterDrawable->cachePlanner_->MarkFilterBelowDirty();
+    filterDrawable->cachePlanner_->skipFrameController_.budget_.Set(CacheIntervalSource::FILTER_POLICY, 1);
+    EXPECT_TRUE(filterDrawable->cachePlanner_->IsSkippingFrame());
+    EXPECT_FALSE(filterDrawable->cachePlanner_->IsPendingPurge());
+
+    node.MarkFilterCacheFlags(filterDrawable, *rsDirtyManager, needRequestNextVsync);
+    // IsSkippingFrame true and no next vsync: force clear cache with last frame
+    EXPECT_TRUE(filterDrawable->cachePlanner_->cacheContext_.forceClearCacheForLastFrame);
 }
 
 /**
@@ -3888,6 +4116,12 @@ HWTEST_F(RSRenderNodeTest, CheckFilterCacheAndUpdateDirtySlots, TestSize.Level1)
     RSDrawableSlot slot = RSDrawableSlot::SHADOW;
     node.CheckFilterCacheAndUpdateDirtySlots(filterDrawable, slot);
     ASSERT_TRUE(true);
+
+    // cachePlanner is nullptr: ResolveCacheState skipped but dirty slot still updated
+    filterDrawable->cachePlanner_ = nullptr;
+    node.CheckFilterCacheAndUpdateDirtySlots(filterDrawable, slot);
+    EXPECT_EQ(filterDrawable->GetCachePlanner(), nullptr);
+    EXPECT_EQ(node.dirtySlots_.count(slot), 1);
 }
 
 /**
@@ -4022,7 +4256,13 @@ HWTEST_F(RSRenderNodeTest, MarkForceClearFilterCacheWithInvisible, TestSize.Leve
     auto filterDrawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
     node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::MATERIAL_FILTER)] = filterDrawable;
     node.MarkForceClearFilterCacheWithInvisible();
-    ASSERT_TRUE(filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_);
+    ASSERT_TRUE(filterDrawable->cachePlanner_->stagingParams_.forceClearCache);
+
+    // cachePlanner is nullptr: force clear skipped but dirty slot still updated
+    filterDrawable->cachePlanner_ = nullptr;
+    node.MarkForceClearFilterCacheWithInvisible();
+    EXPECT_EQ(filterDrawable->GetCachePlanner(), nullptr);
+    EXPECT_EQ(node.dirtySlots_.count(RSDrawableSlot::MATERIAL_FILTER), 1);
 }
 
 /**
@@ -4361,8 +4601,13 @@ HWTEST_F(RSRenderNodeTest, UpdateFilterCacheForceClearWithBackgroundAndAlphaDirt
         = backgroundFilterDrawable;
     renderNode->UpdateFilterCacheWithBackgroundDirty();
 
-    EXPECT_NE(backgroundFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(backgroundFilterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_, true);
+    EXPECT_NE(backgroundFilterDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->cachePlanner_->stagingParams_.forceClearCache, true);
+
+    // cachePlanner is nullptr: should return early when alpha dirty with background
+    backgroundFilterDrawable->cachePlanner_ = nullptr;
+    renderNode->UpdateFilterCacheWithBackgroundDirty();
+    EXPECT_EQ(backgroundFilterDrawable->GetCachePlanner(), nullptr);
 }
 
 /**
@@ -4392,10 +4637,10 @@ HWTEST_F(RSRenderNodeTest, NotForceClearFilterCacheWithoutBackgroundDirtyTest, T
         = std::make_shared<RSFilter>();
     renderNode->MarkForceClearFilterCacheWithInvisible();
     renderNode->UpdateFilterCacheWithBackgroundDirty();
-    EXPECT_NE(backgroundFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(backgroundFilterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_, true);
-    EXPECT_NE(filterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(filterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_, true);
+    EXPECT_NE(backgroundFilterDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->cachePlanner_->stagingParams_.forceClearCache, true);
+    EXPECT_NE(filterDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(filterDrawable->cachePlanner_->stagingParams_.forceClearCache, true);
 }
 
 /**
@@ -4421,9 +4666,8 @@ HWTEST_F(RSRenderNodeTest, NotForceClearFilterCacheWithoutAlphaDirtyTest, TestSi
         = backgroundFilterDrawable;
     renderNode->UpdateFilterCacheWithBackgroundDirty();
 
-    EXPECT_NE(backgroundFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(backgroundFilterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_,
-        false);
+    EXPECT_NE(backgroundFilterDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->cachePlanner_->stagingParams_.forceClearCache, false);
 }
 
 /**
@@ -4449,9 +4693,8 @@ HWTEST_F(RSRenderNodeTest, NotForceClearFilterCacheWithoutBackBackgoundImageDirt
         = backgroundFilterDrawable;
     renderNode->UpdateFilterCacheWithBackgroundDirty();
 
-    EXPECT_NE(backgroundFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(backgroundFilterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_,
-        false);
+    EXPECT_NE(backgroundFilterDrawable->cachePlanner_, nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->cachePlanner_->stagingParams_.forceClearCache, false);
 }
 
 /**
@@ -4474,8 +4717,8 @@ HWTEST_F(RSRenderNodeTest, ForceClearFilterCacheWhenBackgroundDirty, TestSize.Le
         = backgroundFilterDrawable;
     renderNode->CheckBlurFilterCacheNeedForceClearOrSave();
 
-    EXPECT_NE(backgroundFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(backgroundFilterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_, true);
+    EXPECT_NE(backgroundFilterDrawable->cacheManager_, nullptr);
+    EXPECT_EQ(backgroundFilterDrawable->cachePlanner_->stagingParams_.forceClearCache, true);
 }
 
 /**
@@ -4585,8 +4828,8 @@ HWTEST_F(RSRenderNodeTest, ForceClearForegroundFilterCacheWhenDirty, TestSize.Le
         = compositingFilterDrawable;
     renderNode->CheckBlurFilterCacheNeedForceClearOrSave();
 
-    EXPECT_NE(compositingFilterDrawable->stagingCacheManager_, nullptr);
-    EXPECT_EQ(compositingFilterDrawable->stagingCacheManager_->GetRSCacheUpdateManager()->stagingForceClearCache_,
+    EXPECT_NE(compositingFilterDrawable->cacheManager_, nullptr);
+    EXPECT_EQ(compositingFilterDrawable->cachePlanner_->stagingParams_.forceClearCache,
         true);
 }
 
@@ -6353,6 +6596,857 @@ HWTEST_F(RSRenderNodeTest, ApplyInstanceIdentityTest, TestSize.Level1)
         EXPECT_FALSE(node.IsSceneBoard());
         EXPECT_EQ(node.GetUIContextToken(), 0);
     }
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_BaseFieldsFilled
+ * @tc.desc: CollectMemoryInfo fills id, name, struct size and a positive self total on a base node.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_BaseFieldsFilled, TestSize.Level1)
+{
+    constexpr NodeId nodeId = 0x100000001;
+    RSRenderNode node(nodeId, context);
+    node.SetNodeName("baseNode");
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    EXPECT_EQ(info.nodeId, nodeId);
+    EXPECT_EQ(info.nodeName, "baseNode");
+    EXPECT_EQ(info.structSize, sizeof(RSRenderNode));
+    EXPECT_EQ(info.nodeAddr, reinterpret_cast<uintptr_t>(&node));
+    EXPECT_GT(info.GetSelfTotal(), 0u);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_AnimationManagerCounted
+ * @tc.desc: When an animation manager is present, animationSize and its address are populated.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_AnimationManagerCounted, TestSize.Level1)
+{
+    RSRenderNode node(1, context);
+    node.animationManager_ = std::make_shared<RSAnimationManager>();
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    EXPECT_GT(info.animationSize, 0u);
+    EXPECT_NE(info.animationManagerAddr, 0u);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_DrawableVecCounted
+ * @tc.desc: A populated drawableVec_ is counted into drawableDetail and drawableSize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_DrawableVecCounted, TestSize.Level1)
+{
+    RSRenderNode node(2, context);
+    auto drawable = std::make_shared<DrawableV2::RSBackgroundColorDrawable>();
+    node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_COLOR)] = drawable;
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    EXPECT_GT(info.drawableSize, 0u);
+    EXPECT_NE(info.drawableVecAddr, 0u);
+    EXPECT_EQ(info.drawableDetail.drawableDetails.size(), 1u);
+}
+
+/**
+ * @tc.name: EstimateMiscPtrSize_NodeNameCounted
+ * @tc.desc: SetNodeName allocates nodeName_, which EstimateMiscPtrSize records as a detail entry.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, EstimateMiscPtrSize_NodeNameCounted, TestSize.Level1)
+{
+    RSRenderNode node(3, context);
+    node.SetNodeName("named");
+    RSNodeMemoryInfo info;
+ 
+    size_t size = node.EstimateMiscPtrSize(info);
+ 
+    EXPECT_GE(size, sizeof(std::string));
+    bool found = false;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "nodeName_") {
+            found = true;
+            EXPECT_NE(detail.address, 0u);
+        }
+    }
+    EXPECT_TRUE(found);
+}
+
+/**
+ * @tc.name: EstimateMiscPtrSize_DisplaySyncCounted
+ * @tc.desc: ActivateDisplaySync allocates displaySync_, counted by EstimateMiscPtrSize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, EstimateMiscPtrSize_DisplaySyncCounted, TestSize.Level1)
+{
+    RSRenderNode node(4, context);
+    node.ActivateDisplaySync();
+    RSNodeMemoryInfo info;
+ 
+    size_t size = node.EstimateMiscPtrSize(info);
+ 
+    EXPECT_GE(size, sizeof(RSRenderDisplaySync));
+    bool found = false;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "displaySync_") {
+            found = true;
+        }
+    }
+    EXPECT_TRUE(found);
+}
+
+/**
+ * @tc.name: EstimateMiscPtrSize_OpincAndLayerPartCacheCounted
+ * @tc.desc: Accessing the opinc/layer-part caches allocates them; both are counted.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, EstimateMiscPtrSize_OpincAndLayerPartCacheCounted, TestSize.Level1)
+{
+    RSRenderNode node(5, context);
+    (void)node.GetOpincRootCache();
+    (void)node.GetLayerPartRenderCache();
+    RSNodeMemoryInfo info;
+ 
+    size_t size = node.EstimateMiscPtrSize(info);
+ 
+    EXPECT_GE(size, sizeof(RSOpincRootCache) + sizeof(RSLayerPartRenderCache));
+    uint32_t found = 0;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "opincRootCache_" || detail.memberName == "layerPartRenderCache_") {
+            found++;
+        }
+    }
+    EXPECT_EQ(found, 2u);
+}
+
+/**
+ * @tc.name: EstimateMiscPtrSize_StagingRenderParamsAndLayersCounted
+ * @tc.desc: stagingRenderParams_ and rsLayersPerScreen_ entries are counted.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, EstimateMiscPtrSize_StagingRenderParamsAndLayersCounted, TestSize.Level1)
+{
+    RSRenderNode node(6, context);
+    node.GetStagingRenderParams() = std::make_unique<RSRenderParams>(node.GetId());
+    node.SetRSLayer(1, nullptr);
+    RSNodeMemoryInfo info;
+ 
+    size_t size = node.EstimateMiscPtrSize(info);
+ 
+    EXPECT_GE(size, sizeof(RSRenderParams));
+    bool foundParams = false;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "stagingRenderParams_") {
+            foundParams = true;
+        }
+    }
+    EXPECT_TRUE(foundParams);
+}
+
+/**
+ * @tc.name: EstimateMiscPtrSize_FullChildrenListNotDoubleCounted
+ * @tc.desc: fullChildrenList_ == EmptyChildrenList must not be counted; a private list is counted.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, EstimateMiscPtrSize_FullChildrenListNotDoubleCounted, TestSize.Level1)
+{
+    RSRenderNode emptyNode(7, context);
+    RSNodeMemoryInfo emptyInfo;
+    size_t emptySize = emptyNode.EstimateMiscPtrSize(emptyInfo);
+ 
+    auto parent = std::make_shared<RSRenderNode>(8, context);
+    parent->AddChild(std::make_shared<RSRenderNode>(9, context));
+    parent->GenerateFullChildrenList();
+    RSNodeMemoryInfo fullInfo;
+    size_t fullSize = parent->EstimateMiscPtrSize(fullInfo);
+ 
+    // The empty node's fullChildrenList_ is the shared singleton and contributes nothing;
+    // the parent's private list adds at least sizeof(vector<shared_ptr>).
+    EXPECT_LT(emptySize, fullSize);
+    bool foundFull = false;
+    for (const auto& detail : fullInfo.pointerDetails) {
+        if (detail.memberName == "fullChildrenList_") {
+            foundFull = true;
+        }
+    }
+    EXPECT_TRUE(foundFull);
+}
+
+/**
+ * @tc.name: EstimateContainerOverhead_ChildrenAndModifiers
+ * @tc.desc: Adding children and a modifier increases container overhead above a bare node.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, EstimateContainerOverhead_ChildrenAndModifiers, TestSize.Level1)
+{
+    auto bare = std::make_shared<RSRenderNode>(10, context);
+    size_t bareOverhead = bare->EstimateContainerOverhead();
+ 
+    auto parent = std::make_shared<RSRenderNode>(11, context);
+    parent->AddChild(std::make_shared<RSRenderNode>(12, context));
+    auto property = std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>();
+    auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier(
+        ModifierNG::RSModifierType::BOUNDS, property, 1, ModifierNG::RSPropertyType::BOUNDS);
+    parent->AddModifier(modifier);
+    size_t richOverhead = parent->EstimateContainerOverhead();
+ 
+    EXPECT_GT(richOverhead, bareOverhead);
+}
+
+/**
+ * @tc.name: CollectModifiersMemory_CountsPropertySize
+ * @tc.desc: A node with a modifier reports a non-zero modifiersSize and one detail entry.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectModifiersMemory_CountsPropertySize, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>();
+    auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier(
+        ModifierNG::RSModifierType::BOUNDS, property, 1, ModifierNG::RSPropertyType::BOUNDS);
+    RSRenderNode node(13, context);
+    node.AddModifier(modifier);
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    EXPECT_EQ(info.modifiersDetail.modifierDetails.size(), 1u);
+    EXPECT_EQ(info.modifiersSize, info.modifiersDetail.GetTotalSize());
+}
+
+/**
+ * @tc.name: CollectPropertiesMemory_DelegatesToProperties
+ * @tc.desc: CollectPropertiesMemory fills the RSProperties detail and returns its total via CollectMemoryInfo.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectPropertiesMemory_DelegatesToProperties, TestSize.Level1)
+{
+    RSRenderNode node(14, context);
+    RSPropertiesMemoryInfo propsInfo;
+ 
+    node.CollectPropertiesMemory(propsInfo);
+ 
+    EXPECT_EQ(propsInfo.structSize, sizeof(RSProperties));
+    EXPECT_EQ(propsInfo.structAddr, reinterpret_cast<uintptr_t>(&node.GetRenderProperties()));
+    EXPECT_GE(propsInfo.GetTotalSize(), propsInfo.structSize);
+}
+
+/**
+ * @tc.name: GetAllModifierSize_ConstCallable
+ * @tc.desc: GetAllModifierSize is callable on a const node and sums modifier property sizes.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, GetAllModifierSize_ConstCallable, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>();
+    auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier(
+        ModifierNG::RSModifierType::BOUNDS, property, 1, ModifierNG::RSPropertyType::BOUNDS);
+    RSRenderNode node(15, context);
+    node.AddModifier(modifier);
+    const RSRenderNode& constNode = node;
+ 
+    size_t total = constNode.GetAllModifierSize();
+ 
+    EXPECT_EQ(total, property->GetSize());
+}
+
+/**
+ * @tc.name: EstimateMiscPtrSize_SharedTransitionParamCounted
+ * @tc.desc: A non-null sharedTransitionParam_ is counted into miscPtrSize with a detail entry.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, EstimateMiscPtrSize_SharedTransitionParamCounted, TestSize.Level1)
+{
+    RSRenderNode node(16, context);
+    auto inNode = std::make_shared<RSRenderNode>(17, context);
+    auto outNode = std::make_shared<RSRenderNode>(18, context);
+    node.SetSharedTransitionParam(std::make_shared<SharedTransitionParam>(inNode, outNode, true));
+    RSNodeMemoryInfo info;
+ 
+    size_t size = node.EstimateMiscPtrSize(info);
+ 
+    EXPECT_GE(size, sizeof(SharedTransitionParam));
+    bool found = false;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "sharedTransitionParam_") {
+            found = true;
+            EXPECT_TRUE(detail.isShared);
+            EXPECT_NE(detail.address, 0u);
+        }
+    }
+    EXPECT_TRUE(found);
+}
+
+/**
+ * @tc.name: EstimateMiscPtrSize_FilterRegionInfoCounted
+ * @tc.desc: GetFilterRegionInfo() lazily allocates filterRegionInfo_, counted by EstimateMiscPtrSize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, EstimateMiscPtrSize_FilterRegionInfoCounted, TestSize.Level1)
+{
+    RSRenderNode node(19, context);
+    (void)node.GetFilterRegionInfo();
+    RSNodeMemoryInfo info;
+ 
+    size_t size = node.EstimateMiscPtrSize(info);
+ 
+    EXPECT_GE(size, sizeof(RSRenderNode::FilterRegionInfo));
+    bool found = false;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "filterRegionInfo_") {
+            found = true;
+            EXPECT_FALSE(detail.isShared);
+        }
+    }
+    EXPECT_TRUE(found);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_ModifierDetailUsesGetMemorySize
+ * @tc.desc: A modifier detail reports modifier->GetMemorySize(), i.e. the object body plus its properties.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_ModifierDetailUsesGetMemorySize, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>();
+    auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier(
+        ModifierNG::RSModifierType::BOUNDS, property, 1, ModifierNG::RSPropertyType::BOUNDS);
+    ASSERT_NE(modifier, nullptr);
+    RSRenderNode node(19, context);
+    node.AddModifier(modifier);
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    ASSERT_EQ(info.modifiersDetail.modifierDetails.size(), 1u);
+    EXPECT_EQ(info.modifiersDetail.modifierDetails[0].size, modifier->GetMemorySize());
+    EXPECT_EQ(info.modifiersSize, modifier->GetMemorySize());
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_ModifierTypeStringWithNumericValue
+ * @tc.desc: A modifier detail reports the readable type name suffixed with its numeric enum value.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_ModifierTypeStringWithNumericValue, TestSize.Level1)
+{
+    auto property = std::make_shared<RSRenderProperty<SimpleDrawCmdListPtr>>();
+    auto modifier = ModifierNG::RSRenderModifier::MakeRenderModifier(
+        ModifierNG::RSModifierType::BOUNDS, property, 1, ModifierNG::RSPropertyType::BOUNDS);
+    ASSERT_NE(modifier, nullptr);
+    RSRenderNode node(22, context);
+    node.AddModifier(modifier);
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    ASSERT_EQ(info.modifiersDetail.modifierDetails.size(), 1u);
+    const auto type = ModifierNG::RSModifierType::BOUNDS;
+    const std::string expected = ModifierNG::RSModifierTypeString::GetModifierTypeString(type) +
+        "(" + std::to_string(static_cast<int>(type)) + ")";
+    EXPECT_EQ(info.modifiersDetail.modifierDetails[0].modifierType, expected);
+    EXPECT_EQ(expected, "Bounds(1)");
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_AnimationSizeMatchesManager
+ * @tc.desc: animationSize equals animationManager_->GetMemorySize() and grows after adding an animation.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_AnimationSizeMatchesManager, TestSize.Level1)
+{
+    RSRenderNode node(20, context);
+    node.animationManager_ = std::make_shared<RSAnimationManager>();
+    RSNodeMemoryInfo baseInfo;
+    node.CollectMemoryInfo(baseInfo);
+    const size_t baseSize = baseInfo.animationSize;
+ 
+    auto property = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property1 = std::make_shared<RSRenderAnimatableProperty<float>>(0.0f);
+    auto property2 = std::make_shared<RSRenderAnimatableProperty<float>>(1.0f);
+    auto animation = std::make_shared<RSRenderCurveAnimation>(1, 1, property, property1, property2);
+    ASSERT_TRUE(node.animationManager_->AddAnimation(animation));
+ 
+    RSNodeMemoryInfo info;
+    node.CollectMemoryInfo(info);
+ 
+    EXPECT_EQ(info.animationSize, node.animationManager_->GetMemorySize());
+    EXPECT_GT(info.animationSize, baseSize);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_NodeNameCapacityCounted
+ * @tc.desc: A long node name is reported as sizeof(std::string) plus the string capacity.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_NodeNameCapacityCounted, TestSize.Level1)
+{
+    RSRenderNode node(21, context);
+    const std::string longName(200, 'n');
+    node.SetNodeName(longName);
+    RSNodeMemoryInfo info;
+ 
+    node.CollectMemoryInfo(info);
+ 
+    bool found = false;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "nodeName_") {
+            found = true;
+            EXPECT_EQ(detail.size, sizeof(std::string) + node.nodeName_->capacity());
+            EXPECT_GE(detail.size, sizeof(std::string) + longName.size());
+        }
+    }
+    EXPECT_TRUE(found);
+}
+
+namespace {
+// Child that reports an active leaving transition, so the production
+// RemoveChild path keeps it in the parent's disappearingChildren_ list.
+class TestDisappearingChildNode : public RSRenderNode {
+public:
+    TestDisappearingChildNode(NodeId id, const std::weak_ptr<RSContext>& context)
+        : RSRenderNode(id, context) {}
+ 
+    bool HasDisappearingTransition(bool recursive) const override
+    {
+        return true;
+    }
+};
+} // namespace
+
+/**
+ * @tc.name: CollectMemoryInfo_DisappearingChildrenIdsFilled
+ * @tc.desc: RemoveChild with a leaving-transition child records the child id in disappearingChildrenIds.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_DisappearingChildrenIdsFilled, TestSize.Level1)
+{
+    constexpr NodeId parentId = 23;
+    constexpr NodeId childId = 24;
+    auto parent = std::make_shared<RSRenderNode>(parentId, context);
+    auto child = std::make_shared<TestDisappearingChildNode>(childId, context);
+    parent->AddChild(child);
+    parent->RemoveChild(child); // skipTransition == false and child has a disappearing transition
+    RSNodeMemoryInfo info;
+ 
+    parent->CollectMemoryInfo(info);
+ 
+    ASSERT_EQ(info.disappearingChildrenIds.size(), 1u);
+    EXPECT_EQ(info.disappearingChildrenIds[0], childId);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_DisappearingChildrenIdsEmptyWhenNone
+ * @tc.desc: Nodes without disappearing children (common case) leave disappearingChildrenIds empty.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_DisappearingChildrenIdsEmptyWhenNone, TestSize.Level1)
+{
+    constexpr NodeId parentId = 25;
+    constexpr NodeId childId = 26;
+    constexpr NodeId plainId = 27;
+    auto parent = std::make_shared<RSRenderNode>(parentId, context);
+    auto child = std::make_shared<RSRenderNode>(childId, context);
+    parent->AddChild(child);
+    parent->RemoveChild(child, true); // skipTransition == true -> child is not kept
+    RSRenderNode plain(plainId, context);
+    RSNodeMemoryInfo parentInfo;
+    RSNodeMemoryInfo plainInfo;
+ 
+    parent->CollectMemoryInfo(parentInfo);
+    plain.CollectMemoryInfo(plainInfo);
+ 
+    EXPECT_TRUE(parentInfo.disappearingChildrenIds.empty());
+    EXPECT_TRUE(plainInfo.disappearingChildrenIds.empty());
+}
+
+namespace {
+constexpr int8_t INVALID_DRAWABLE_SLOT = 100;
+constexpr uint32_t DISAPPEARING_TIMEOUT = 0;
+} // namespace
+
+/**
+ * @tc.name: CollectMemoryInfo_DrawableSlotNameFallback
+ * @tc.desc: A drawable stored under an out-of-range slot key keeps the walk alive and
+ *           is annotated with the generic "Slot[index]" fallback name.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_DrawableSlotNameFallback, TestSize.Level1)
+{
+    constexpr NodeId nodeId = 29;
+    auto node = std::make_shared<RSRenderNode>(nodeId, context);
+    node->drawableVec_ = std::make_unique<RSDrawable::Vec>();
+    auto drawable = std::make_shared<DrawableV2::RSBackgroundColorDrawable>();
+    (*node->drawableVec_)[INVALID_DRAWABLE_SLOT] = drawable;
+ 
+    RSNodeMemoryInfo info;
+    node->CollectMemoryInfo(info);
+ 
+    const auto& details = info.drawableDetail.drawableDetails;
+    ASSERT_EQ(details.size(), 1u);
+    EXPECT_EQ(details[0].slotName, "Slot[100]");
+    EXPECT_EQ(details[0].holderName, "drawableVec_");
+    EXPECT_EQ(details[0].totalSize, details[0].structSize + details[0].pointedSize);
+}
+
+/**
+ * @tc.name: CollectModifiersMemory_NullModifierSkipped
+ * @tc.desc: A null modifier entry in modifiersNG_ is skipped without producing a detail.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectModifiersMemory_NullModifierSkipped, TestSize.Level1)
+{
+    constexpr NodeId nodeId = 30;
+    auto node = std::make_shared<RSRenderNode>(nodeId, context);
+    node->modifiersNG_[ModifierNG::RSModifierType::BOUNDS].push_back(nullptr);
+ 
+    RSNodeMemoryInfo info;
+    node->CollectMemoryInfo(info);
+ 
+    EXPECT_TRUE(info.modifiersDetail.modifierDetails.empty());
+    EXPECT_EQ(info.modifiersSize, 0u);
+}
+
+/**
+ * @tc.name: EstimateMiscPtrSize_StagingUECChildrenCounted
+ * @tc.desc: The staging UEC children set is always allocated; each stored node adds
+ *           the set-node bookkeeping on top of the bare set-object size.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, EstimateMiscPtrSize_StagingUECChildrenCounted, TestSize.Level1)
+{
+    constexpr NodeId nodeId = 31;
+    constexpr NodeId childId = 32;
+    auto bare = std::make_shared<RSRenderNode>(nodeId, context);
+    RSNodeMemoryInfo bareInfo;
+    (void)bare->EstimateMiscPtrSize(bareInfo);
+    size_t bareSetSize = 0;
+    for (const auto& detail : bareInfo.pointerDetails) {
+        if (detail.memberName == "stagingUECChildren_") {
+            bareSetSize = detail.size;
+        }
+    }
+    ASSERT_EQ(bareSetSize, sizeof(std::unordered_set<std::shared_ptr<RSRenderNode>>));
+ 
+    auto node = std::make_shared<RSRenderNode>(nodeId, context);
+    node->stagingUECChildren_->insert(std::make_shared<RSRenderNode>(childId, context));
+    RSNodeMemoryInfo info;
+    (void)node->EstimateMiscPtrSize(info);
+ 
+    const size_t entrySize = sizeof(std::shared_ptr<RSRenderNode>) + sizeof(void*);
+    bool found = false;
+    for (const auto& detail : info.pointerDetails) {
+        if (detail.memberName == "stagingUECChildren_") {
+            found = true;
+            EXPECT_EQ(detail.size, bareSetSize + entrySize);
+            EXPECT_TRUE(detail.isShared);
+        }
+    }
+    EXPECT_TRUE(found);
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_DisappearingChildNullEntrySkipped
+ * @tc.desc: A null shared_ptr in disappearingChildren_ contributes container overhead
+ *           only; no id is recorded into disappearingChildrenIds.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_DisappearingChildNullEntrySkipped, TestSize.Level1)
+{
+    constexpr NodeId nodeId = 33;
+    auto node = std::make_shared<RSRenderNode>(nodeId, context);
+    node->disappearingChildren_.push_back({nullptr, DISAPPEARING_TIMEOUT});
+ 
+    RSNodeMemoryInfo info;
+    node->CollectMemoryInfo(info);
+ 
+    EXPECT_TRUE(info.disappearingChildrenIds.empty());
+    // The list entry itself still costs one pair of (weak holder, timeout) bookkeeping.
+    EXPECT_GE(info.containerOverhead, sizeof(std::pair<RSRenderNode::SharedPtr, uint32_t>));
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_DrawableVecNullEntrySkipped
+ * @tc.desc: A null entry in drawableVec_ is skipped without producing a drawable detail or crashing,
+ *           while its map slot still contributes container bookkeeping.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_DrawableVecNullEntrySkipped, TestSize.Level1)
+{
+    constexpr NodeId nodeId = 34;
+    auto node = std::make_shared<RSRenderNode>(nodeId, context);
+    auto& drawableVec = node->GetDrawableVec(__func__);
+    auto drawable = std::make_shared<DrawableV2::RSBackgroundColorDrawable>();
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_COLOR)] = drawable;
+    drawableVec[static_cast<int8_t>(RSDrawableSlot::CHILDREN)] = nullptr;
+ 
+    RSNodeMemoryInfo info;
+    node->CollectMemoryInfo(info);
+ 
+    const auto& details = info.drawableDetail.drawableDetails;
+    ASSERT_EQ(details.size(), 1u);
+    EXPECT_EQ(details[0].holderName, "drawableVec_");
+    EXPECT_EQ(details[0].address, reinterpret_cast<uintptr_t>(drawable.get()));
+    // Both map slots (valid + null) are still counted into the container overhead.
+    EXPECT_GT(info.drawableDetail.containerOverhead, sizeof(RSDrawable::Vec));
+}
+
+/**
+ * @tc.name: CollectMemoryInfo_DrawableDetailHolderAndTypeAnnotated
+ * @tc.desc: Drawable details annotate slot entries with holder=drawableVec_/type=RSDrawable and the
+ *           renderDrawable_ adapter entry with holder=renderDrawable_/type=RSRenderNodeDrawableAdapter.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderNodeTest, CollectMemoryInfo_DrawableDetailHolderAndTypeAnnotated, TestSize.Level1)
+{
+    constexpr NodeId nodeId = 28;
+    auto node = std::make_shared<RSRenderNode>(nodeId, context);
+    auto drawable = std::make_shared<DrawableV2::RSBackgroundColorDrawable>();
+    node->GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_COLOR)] = drawable;
+    node->renderDrawable_ = std::make_shared<RSRenderNodeDrawableAdapterBoy>(node);
+    RSNodeMemoryInfo info;
+ 
+    node->CollectMemoryInfo(info);
+ 
+    const auto& details = info.drawableDetail.drawableDetails;
+    ASSERT_EQ(details.size(), 2u);
+    EXPECT_EQ(details[0].typeName, "RSDrawable");
+    EXPECT_EQ(details[0].holderName, "drawableVec_");
+    EXPECT_NE(details[0].slotName.find("BACKGROUND_COLOR"), std::string::npos);
+    EXPECT_EQ(details[1].typeName, "RSRenderNodeDrawableAdapter");
+    EXPECT_EQ(details[1].holderName, "renderDrawable_");
+    EXPECT_EQ(details[1].slotName, "RenderDrawableAdapter");
+}
+
+/**
+ * @tc.name: UpdateDirtyRegionWithCoverageFilter
+ * @tc.desc: Solo pixel stretch expands UpdateDirtyRegion via GetPixelStretchDirtyRect while chained stretch skips it.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, UpdateDirtyRegionWithCoverageFilter, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    std::shared_ptr<RSDirtyRegionManager> rsDirtyManager = std::make_shared<RSDirtyRegionManager>();
+    rsDirtyManager->SetSurfaceSize(1000, 1000);
+    RectI clipRect{ 0, 0, 1000, 1000 };
+    node.SetDirty();
+    node.shouldPaint_ = true;
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBounds(Vector4f(10.f, 10.f, 100.f, 100.f));
+    ASSERT_NE(properties.GetBoundsGeometry(), nullptr);
+    properties.GetBoundsGeometry()->UpdateMatrix(nullptr, std::nullopt);
+    properties.clipToBounds_ = true;
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    properties.SetDirty();
+    node.UpdateDirtyRegion(*rsDirtyManager, true, clipRect);
+    EXPECT_EQ(node.GetOldDirty(), RectI(5, 10, 106, 101));
+    EXPECT_FALSE(rsDirtyManager->GetCurrentFrameDirtyRegion().IsEmpty());
+
+    psFilter->nextEffect_ = RSNGRenderFilterBase::Create(RSNGEffectType::BLUR);
+    node.SetDirty();
+    node.UpdateDirtyRegion(*rsDirtyManager, true, clipRect);
+    EXPECT_EQ(node.GetOldDirty(), RectI(10, 10, 100, 100));
+
+    psFilter->nextEffect_ = nullptr;
+    psFilter->Setter<PixelStretchRightRenderTag>(-5.f);
+    node.SetDirty();
+    node.UpdateDirtyRegion(*rsDirtyManager, true, clipRect);
+    EXPECT_EQ(node.GetOldDirty(), RectI(10, 10, 100, 100));
+
+    auto pctFilter = std::static_pointer_cast<RSNGRenderPixelStretchPercentFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH_PERCENT));
+    ASSERT_NE(pctFilter, nullptr);
+    pctFilter->Setter<PixelStretchPercentLeftRenderTag>(0.1f);
+    properties.SetCoverageNGFilter(pctFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    node.SetDirty();
+    node.UpdateDirtyRegion(*rsDirtyManager, true, clipRect);
+    EXPECT_EQ(node.GetOldDirty(), RectI(0, 10, 111, 101));
+
+    properties.GetEffectProperties().GenerateCoverageFilter(0.f, 0.f);
+    ASSERT_EQ(properties.GetCoverageFilter(), nullptr);
+    node.SetDirty();
+    node.UpdateDirtyRegion(*rsDirtyManager, true, clipRect);
+    EXPECT_EQ(node.GetOldDirty(), RectI(10, 10, 100, 100));
+}
+
+/**
+ * @tc.name: IsCoverageFilterValidBranches
+ * @tc.desc: IsCoverageFilterValid reflects the coverage filter, drawable presence and fused-skip state.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, IsCoverageFilterValidBranches, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    EXPECT_FALSE(node.IsCoverageFilterValid());
+
+    auto coverageDrawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = coverageDrawable;
+    EXPECT_FALSE(node.IsCoverageFilterValid());
+
+    auto& properties = node.GetMutableRenderProperties();
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+    EXPECT_TRUE(node.IsCoverageFilterValid());
+
+    coverageDrawable->SetFusedSkip(true);
+    EXPECT_FALSE(node.IsCoverageFilterValid());
+
+    node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = nullptr;
+    EXPECT_FALSE(node.IsCoverageFilterValid());
+}
+
+/**
+ * @tc.name: GetRSFilterWithSlotCoverageFilter
+ * @tc.desc: GetRSFilterWithSlot returns the generated coverage filter for COVERAGE_FILTER slot.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, GetRSFilterWithSlotCoverageFilter, TestSize.Level1)
+{
+    RSRenderNode node(id, context);
+    EXPECT_EQ(node.GetRSFilterWithSlot(RSDrawableSlot::COVERAGE_FILTER), nullptr);
+
+    auto& properties = node.GetMutableRenderProperties();
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+    EXPECT_EQ(node.GetRSFilterWithSlot(RSDrawableSlot::COVERAGE_FILTER), properties.GetCoverageFilter());
+}
+
+/**
+ * @tc.name: MarkOffscreenFilterClearsCoverage
+ * @tc.desc: MarkFilterOffscreenNodeAndCheckNeedForceClearCache propagates offscreen node id to coverage slot.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, MarkOffscreenFilterClearsCoverage, TestSize.Level1)
+{
+#ifdef RS_ENABLE_GPU
+    if (!RSFilterCacheManager::IsFilterCacheEnabled()) {
+        GTEST_SKIP() << "filter cache disabled at runtime";
+    }
+    RSRenderNode node(id, context);
+    auto coverageDrawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+    node.GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = coverageDrawable;
+    auto cachePlanner = coverageDrawable->GetCachePlanner();
+    ASSERT_NE(cachePlanner, nullptr);
+    StoreFeedback feedback;
+    feedback.lastCacheType = FilterCacheType::BOTH;
+    cachePlanner->ApplyStoreFeedback(feedback);
+
+    // Without coverage filter property, the coverage drawable is not touched.
+    node.MarkFilterOffscreenNodeAndCheckNeedForceClearCache(123);
+    EXPECT_FALSE(cachePlanner->IsForceClearFilterCache());
+
+    auto& properties = node.GetMutableRenderProperties();
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(psFilter, nullptr);
+    psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+
+    node.MarkFilterOffscreenNodeAndCheckNeedForceClearCache(123);
+    EXPECT_TRUE(cachePlanner->IsForceClearFilterCache());
+#else
+    GTEST_SKIP() << "RS_ENABLE_GPU disabled";
+#endif
+}
+
+/**
+ * @tc.name: CoverageCacheClearsOnRotateOrHide
+ * @tc.desc: Coverage filter cache force-clears on rotation change, rotation status change, and invisibility.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, CoverageCacheClearsOnRotateOrHide, TestSize.Level1)
+{
+#ifdef RS_ENABLE_GPU
+    if (!RSFilterCacheManager::IsFilterCacheEnabled()) {
+        GTEST_SKIP() << "filter cache disabled at runtime";
+    }
+    auto setupNode = [this]() {
+        auto node = std::make_shared<RSRenderNode>(id, context);
+        auto& properties = node->GetMutableRenderProperties();
+        auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+            RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+        psFilter->Setter<PixelStretchLeftRenderTag>(5.f);
+        properties.SetCoverageNGFilter(psFilter);
+        properties.GetEffectProperties().GenerateCoverageFilter();
+        node->GetDrawableVec(__func__)[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] =
+            std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
+        node->dirtySlots_.clear();
+        return node;
+    };
+
+    auto nodeRot = setupNode();
+    nodeRot->CheckBlurFilterCacheNeedForceClearOrSave(true, false);
+    auto rotDrawable = nodeRot->GetFilterDrawable(RSDrawableSlot::COVERAGE_FILTER);
+    ASSERT_NE(rotDrawable, nullptr);
+    ASSERT_NE(rotDrawable->GetCachePlanner(), nullptr);
+    EXPECT_TRUE(rotDrawable->GetCachePlanner()->IsForceClearFilterCache());
+
+    auto nodeRotStatus = setupNode();
+    nodeRotStatus->CheckBlurFilterCacheNeedForceClearOrSave(false, true);
+    auto rotStatusDrawable = nodeRotStatus->GetFilterDrawable(RSDrawableSlot::COVERAGE_FILTER);
+    ASSERT_NE(rotStatusDrawable, nullptr);
+    ASSERT_NE(rotStatusDrawable->GetCachePlanner(), nullptr);
+    EXPECT_TRUE(rotStatusDrawable->GetCachePlanner()->IsForceClearFilterCache());
+
+    auto nodeInvisible = setupNode();
+    nodeInvisible->MarkForceClearFilterCacheWithInvisible();
+    auto invisibleDrawable = nodeInvisible->GetFilterDrawable(RSDrawableSlot::COVERAGE_FILTER);
+    ASSERT_NE(invisibleDrawable, nullptr);
+    ASSERT_NE(invisibleDrawable->GetCachePlanner(), nullptr);
+    EXPECT_TRUE(invisibleDrawable->GetCachePlanner()->IsForceClearFilterCache());
+#else
+    GTEST_SKIP() << "RS_ENABLE_GPU disabled";
+#endif
 }
 
 } // namespace Rosen

@@ -55,6 +55,7 @@ void RSFilterCacheMemoryControllerTest::SetUp()
 void RSFilterCacheMemoryControllerTest::TearDown()
 {
     // Clean up any test state
+    RSFilterCacheMemoryController::SetFilterCacheSizeThresholdByCCM(0);
     controller_->SetScreenRectInfo(Drawing::RectI(0, 0, 0, 0));
 }
 
@@ -214,6 +215,27 @@ TEST_F(RSFilterCacheMemoryControllerTest, IsFilterCacheMemExceedThreshold_AboveT
     EXPECT_TRUE(controller_->IsFilterCacheMemExceedThreshold());
 }
 
+// Test IsFilterCacheMemExceedThreshold with positive CCM configured threshold
+TEST_F(RSFilterCacheMemoryControllerTest, IsFilterCacheMemExceedThreshold_PositiveCCMThreshold)
+{
+    // Named constants instead of bare literals for CCM threshold scenarios (G.CNS.02)
+    constexpr int ccmThreshold = 1000;
+    constexpr int64_t cacheMemOverThreshold = 2000;
+    constexpr int64_t cacheMemUnderThreshold = 999;
+    controller_->cacheMem_ = 0;
+    controller_->cacheCount_ = 0;
+    // Positive CCM threshold overrides the screen based threshold
+    RSFilterCacheMemoryController::SetFilterCacheSizeThresholdByCCM(ccmThreshold);
+    // CacheMem (cacheMemOverThreshold) is far below the screen based threshold (1920 * 1080 * 4.5),
+    // but reaches the configured CCM threshold (ccmThreshold)
+    controller_->ReplaceFilterCacheMem(0, cacheMemOverThreshold);
+    EXPECT_TRUE(controller_->IsFilterCacheMemExceedThreshold());
+
+    // CacheMem below the configured CCM threshold
+    controller_->ReplaceFilterCacheMem(cacheMemOverThreshold, cacheMemUnderThreshold);
+    EXPECT_FALSE(controller_->IsFilterCacheMemExceedThreshold());
+}
+
 // Test thread safety with concurrent operations
 TEST_F(RSFilterCacheMemoryControllerTest, ThreadSafety_ConcurrentOperations)
 {
@@ -369,17 +391,17 @@ TEST_F(RSFilterCacheMemoryControllerTest, CacheMemGoesNegative)
     // Add initial cache
     controller_->ReplaceFilterCacheMem(0, 1000);
     EXPECT_EQ(controller_->cacheMem_, 1000);
-
+ 
     // Replace with a smaller newCacheMem than oldCacheMem to make cacheMem_ go negative
     // cacheMem_ = 1000 - 1000 + 0 = 0, not negative yet
     controller_->ReplaceFilterCacheMem(1000, 0);
     EXPECT_EQ(controller_->cacheMem_, 0);
-
+ 
     // Add a small cache, then replace with a large oldCacheMem to make it negative
     // cacheMem_ = 100 - 500 + 100 = -300 -> should be clamped to 0
     controller_->ReplaceFilterCacheMem(0, 100);
     EXPECT_EQ(controller_->cacheMem_, 100);
-
+ 
     controller_->ReplaceFilterCacheMem(500, 100);
     // cacheMem_ = 100 - 500 + 100 = -300, should be clamped to 0
     EXPECT_EQ(controller_->cacheMem_, 0);

@@ -47,6 +47,7 @@ private:
     RSPointLightManager(RSPointLightManager&&) = delete;
     RSPointLightManager& operator=(const RSPointLightManager&) = delete;
     RSPointLightManager& operator=(RSPointLightManager&&) = delete;
+    
     void ClearDirtyList();
     void CheckIlluminated(const std::shared_ptr<RSRenderNode>& lightSourceNode,
         const std::shared_ptr<RSRenderNode>& illuminatedNode, bool isLightSourceDirty);

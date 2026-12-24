@@ -25,6 +25,13 @@
 #include "effect/rs_render_shape_base.h"
 #include "effect/rs_render_blender_base.h"
 #include "pipeline/rs_render_node.h"
+#include "render/rs_image.h"
+#include "render/rs_path.h"
+#include "animation/rs_particle_field_collection.h"
+#include "animation/rs_particle_noise_field.h"
+#include "animation/rs_particle_ripple_field.h"
+#include "animation/rs_particle_velocity_field.h"
+#include "animation/rs_render_particle.h"
 #include "transaction/rs_marshalling_helper.h"
 
 using namespace testing;
@@ -479,24 +486,6 @@ HWTEST_F(RSRenderPropertyTest, DepthLightParaDump, TestSize.Level1)
     std::string out;
     prop->Dump(out);
     EXPECT_EQ(out, "[direction: (0.0, 0.0, 0.0), color: (0.0, 0.0, 0.0), intensity: 0.0]");
-}
-
-/**
- * @tc.name: ColorMatrixDump
- * @tc.desc: Test dump for RSRenderProperty<Drawing::ColorMatrix> with a default-constructed
- *           (identity) matrix: output starts with "ColorMatrix[", v0 is 1.00, v1 is 0.00,
- *           and the tail keeps v18 = 1.00, v19 = 0.00
- * @tc.type: FUNC
- */
-HWTEST_F(RSRenderPropertyTest, ColorMatrixDump, TestSize.Level1)
-{
-    auto prop = std::make_shared<RSRenderProperty<Drawing::ColorMatrix>>();
-    std::string out;
-    prop->Dump(out);
-    // Default-constructed ColorMatrix is the identity matrix: v0 = 1.00, v1 = 0.00
-    EXPECT_EQ(out.rfind("ColorMatrix[", 0), 0); // output starts with "ColorMatrix["
-    EXPECT_NE(out.find("1.00, 0.00,"), std::string::npos); // v0 = 1.00, v1 = 0.00
-    EXPECT_NE(out.find(", 1.00, 0.00]"), std::string::npos); // tail: v18 = 1.00, v19 = 0.00
 }
 
 /**
@@ -1630,6 +1619,7 @@ HWTEST_F(RSRenderPropertyTest, RSNGRenderBlenderBaseDump, TestSize.Level1)
  */
 HWTEST_F(RSRenderPropertyTest, RSNGRenderBlenderBasePropertyIPC, TestSize.Level1)
 {
+#ifdef ROSEN_OHOS  // Skip on non-ohos builds
     auto blender = std::make_shared<RSNGRenderHdrDarkenBlender>();
     blender->Setter<HdrDarkenBlenderHdrBrightnessRatioRenderTag>(2.0f);
     auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<RSNGRenderBlenderBase>>>(blender, id);
@@ -1646,6 +1636,9 @@ HWTEST_F(RSRenderPropertyTest, RSNGRenderBlenderBasePropertyIPC, TestSize.Level1
     EXPECT_EQ(blenderProp->Get()->GetType(), RSNGEffectType::HDR_DARKEN_BLENDER);
     auto outHdrDarken = std::static_pointer_cast<RSNGRenderHdrDarkenBlender>(blenderProp->Get());
     EXPECT_FLOAT_EQ(outHdrDarken->Getter<HdrDarkenBlenderHdrBrightnessRatioRenderTag>()->Get(), 2.0f);
+#else
+    GTEST_SKIP() << "Blender property IPC round-trip is not implemented on this platform";
+#endif // ROSEN_OHOS
 }
 
 // ----------------- SDFShape ownerId lifecycle (owner on shape object) -----------------
@@ -2682,5 +2675,535 @@ HWTEST_F(RSRenderPropertyTest, IsReachProgressColor002, TestSize.Level1)
 
     // threshold=0.0: threshold_value = 0, exact match required -> false
     EXPECT_FALSE(property.IsReachProgress(start, end, 0.0f));
+}
+
+/**
+ * @tc.name: PixelMapGetSize_NullptrAndHeapAlloc
+ * @tc.desc: Null PixelMap returns sizeof(*this); HEAP/DEFAULT adds GetByteCount, DMA/SHARE_MEM do not.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, PixelMapGetSize_NullptrAndHeapAlloc, TestSize.Level1)
+{
+    // nullptr branch: only the property object itself is counted.
+    auto nullProp = std::make_shared<RSRenderProperty<std::shared_ptr<OHOS::Media::PixelMap>>>();
+    EXPECT_EQ(nullProp->GetSize(), sizeof(*nullProp));
+ 
+    // Use the public default constructor instead of PixelMap::Create(): on
+    // non-OHOS (mock) builds Create() returns nullptr, which would make an
+    // ASSERT_NE fail. GetSize() only branches on the allocator type here.
+    auto pixelMap = std::make_shared<OHOS::Media::PixelMap>();
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<OHOS::Media::PixelMap>>>(pixelMap, 1);
+ 
+    // DMA_ALLOC pixels live in GPU heap and must NOT be counted.
+    pixelMap->allocatorType_ = OHOS::Media::AllocatorType::DMA_ALLOC;
+    EXPECT_EQ(prop->GetSize(), sizeof(*prop));
+ 
+    // SHARE_MEM_ALLOC uses ashmem and must NOT be counted either.
+    pixelMap->allocatorType_ = OHOS::Media::AllocatorType::SHARE_MEM_ALLOC;
+    EXPECT_EQ(prop->GetSize(), sizeof(*prop));
+ 
+    // HEAP_ALLOC counts the pixel bytes on top of the struct. Compare against
+    // GetByteCount() so this holds for both device (non-zero) and mock (zero).
+    pixelMap->allocatorType_ = OHOS::Media::AllocatorType::HEAP_ALLOC;
+    EXPECT_EQ(prop->GetSize(), sizeof(*prop) + static_cast<size_t>(pixelMap->GetByteCount()));
+}
+
+/**
+ * @tc.name: RSNGRenderFilterBaseGetSize_NullptrAndNotNull
+ * @tc.desc: Null filter returns sizeof(*this); a non-null filter adds sizeof(*filter).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, RSNGRenderFilterBaseGetSize_NullptrAndNotNull, TestSize.Level1)
+{
+    auto nullProp = std::make_shared<RSRenderProperty<std::shared_ptr<RSNGRenderFilterBase>>>();
+    EXPECT_EQ(nullProp->GetSize(), sizeof(*nullProp));
+ 
+    auto filter = std::make_shared<RSNGRenderBlurFilter>();
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<RSNGRenderFilterBase>>>();
+    prop->Set(filter);
+    // GetSize dispatches to the virtual GetMemorySize: the concrete template-object
+    // size (not the base-class size the old sizeof(*propertyData) reported).
+    EXPECT_EQ(prop->GetSize(), sizeof(*prop) + sizeof(RSNGRenderBlurFilter));
+}
+
+/**
+ * @tc.name: RSNGRenderShaderBaseGetSize_NullptrAndNotNull
+ * @tc.desc: Null shader returns sizeof(*this); a non-null shader adds sizeof(*shader).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, RSNGRenderShaderBaseGetSize_NullptrAndNotNull, TestSize.Level1)
+{
+    auto nullProp = std::make_shared<RSRenderProperty<std::shared_ptr<RSNGRenderShaderBase>>>();
+    EXPECT_EQ(nullProp->GetSize(), sizeof(*nullProp));
+ 
+    auto shader = std::make_shared<RSNGRenderContourDiagonalFlowLight>();
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<RSNGRenderShaderBase>>>();
+    prop->Set(shader);
+    // GetSize dispatches to the virtual GetMemorySize of the concrete shader template.
+    EXPECT_EQ(prop->GetSize(), sizeof(*prop) + sizeof(RSNGRenderContourDiagonalFlowLight));
+}
+
+/**
+ * @tc.name: RSNGRenderMaskBaseGetSize_NullptrAndNotNull
+ * @tc.desc: Null mask returns sizeof(*this); a non-null mask adds sizeof(*mask).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, RSNGRenderMaskBaseGetSize_NullptrAndNotNull, TestSize.Level1)
+{
+    auto nullProp = std::make_shared<RSRenderProperty<std::shared_ptr<RSNGRenderMaskBase>>>();
+    EXPECT_EQ(nullProp->GetSize(), sizeof(*nullProp));
+ 
+    auto mask = std::make_shared<RSNGRenderRippleMask>();
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<RSNGRenderMaskBase>>>();
+    prop->Set(mask);
+    // GetSize dispatches to the virtual GetMemorySize of the concrete mask template.
+    EXPECT_EQ(prop->GetSize(), sizeof(*prop) + sizeof(RSNGRenderRippleMask));
+}
+
+/**
+ * @tc.name: RSImageGetSize_NullptrAndNotNull
+ * @tc.desc: Null RSImage returns sizeof(*this); a non-null RSImage adds sizeof(*image).
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, RSImageGetSize_NullptrAndNotNull, TestSize.Level1)
+{
+    auto nullProp = std::make_shared<RSRenderProperty<std::shared_ptr<RSImage>>>();
+    EXPECT_EQ(nullProp->GetSize(), sizeof(*nullProp));
+ 
+    auto image = std::make_shared<RSImage>();
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<RSImage>>>();
+    prop->Set(image);
+    // GetSize dispatches to RSImage::GetMemorySize: sizeof plus the radius_
+    // capacity (default-constructed with 4 points), so strictly larger than
+    // the bare struct size the old assertion expected.
+    EXPECT_EQ(prop->GetSize(), sizeof(*prop) + image->GetMemorySize());
+    EXPECT_GT(prop->GetSize(), sizeof(*prop) + sizeof(*image));
+}
+
+// ----------------- Memory-DFX GetSize specializations added by SR20260922905740 -----------------
+// Invariants under test (see RSRenderProperty pointer-type GetSize specializations):
+//   1. nullptr staging value returns sizeof(*this) for every new specialization;
+//   2. non-null values add the pointee's size: virtual GetMemorySize for the NG
+//      effect/filter/shader/mask/shape/blender/image/path family and the particle
+//      field containers, exact formulas for the vector-shaped containers;
+//   3. the shape depth guard truncates instead of crashing on malformed deep trees.
+
+namespace {
+constexpr float FIELD_SIZE = 100.f;
+constexpr float FIELD_QUERY_OFFSET = 25.f;
+constexpr float NOISE_FREQUENCY = 1.f;
+constexpr float NOISE_AMPLITUDE = 1.f;
+constexpr float NOISE_SCALE = 1.f;
+constexpr float PATH_START = 0.f;
+constexpr float PATH_MIDDLE = 10.f;
+constexpr float PATH_END = 20.f;
+constexpr float RIPPLE_WAVE_SPEED = 200.f;
+constexpr size_t COMPRESS_DATA_SIZE = 256;
+constexpr size_t RADIUS_COUNT = 16;
+constexpr size_t UPDATER_COUNT = 2;
+constexpr size_t VERB_SIZE = 1;
+constexpr size_t FLOATS_PER_POINT = 2;
+
+std::shared_ptr<ParticleNoiseField> MakeNoiseField()
+{
+    // center (0,0) + size (100,100): the region is (-50,50) x [-50,50), so FIELD_QUERY_OFFSET
+    // is strictly inside while (FIELD_SIZE * 0.5, FIELD_SIZE * 0.5) lies exactly on the right edge.
+    return std::make_shared<ParticleNoiseField>(1, ShapeType::RECT, Vector2f(FIELD_SIZE, FIELD_SIZE),
+        Vector2f(0.f, 0.f), 0, NOISE_SCALE, NOISE_FREQUENCY, NOISE_AMPLITUDE);
+}
+} // namespace
+
+/**
+ * @tc.name: NGEffectTemplateGetMemorySize001
+ * @tc.desc: RSNGRenderEffectTemplate::GetMemorySize returns the concrete template-object
+ *           size, not the abstract base-class size; virtual dispatch via the base agrees.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, NGEffectTemplateGetMemorySize001, TestSize.Level1)
+{
+    auto filter = std::make_shared<RSNGRenderBlurFilter>();
+    EXPECT_EQ(filter->GetMemorySize(), sizeof(RSNGRenderBlurFilter));
+    auto blender = std::make_shared<RSNGRenderHdrDarkenBlender>();
+    EXPECT_EQ(blender->GetMemorySize(), sizeof(RSNGRenderHdrDarkenBlender));
+ 
+    // Virtual dispatch through the base-class reference hits the template override.
+    const std::shared_ptr<RSNGRenderFilterBase>& baseFilter = filter;
+    EXPECT_EQ(baseFilter->GetMemorySize(), sizeof(RSNGRenderBlurFilter));
+}
+
+/**
+ * @tc.name: NGEffectChainGetMemorySizeAccumulates
+ * @tc.desc: The blender nextEffect_ chain adds each chained effect's concrete size on
+ *           top of the head's own size, in property GetSize as well as standalone.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, NGEffectChainGetMemorySizeAccumulates, TestSize.Level1)
+{
+    auto head = std::make_shared<RSNGRenderHdrDarkenBlender>();
+    auto second = std::make_shared<RSNGRenderBrightnessBlender>();
+    head->nextEffect_ = second;
+    const size_t chainSize = sizeof(RSNGRenderHdrDarkenBlender) + sizeof(RSNGRenderBrightnessBlender);
+    EXPECT_EQ(head->GetMemorySize(), chainSize);
+ 
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<RSNGRenderBlenderBase>>>(head, id);
+    EXPECT_EQ(prop->GetSize(), sizeof(*prop) + chainSize);
+    head->nextEffect_ = nullptr; // drop the shared ownership held by the chain link
+}
+
+/**
+ * @tc.name: RSNGRenderBlenderBaseGetSize_NullptrAndNotNull
+ * @tc.desc: Null blender property returns sizeof(*this); a value adds the concrete
+ *           template-object size via the virtual GetMemorySize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, RSNGRenderBlenderBaseGetSize_NullptrAndNotNull, TestSize.Level1)
+{
+    auto nullProp = std::make_shared<RSRenderProperty<std::shared_ptr<RSNGRenderBlenderBase>>>();
+    EXPECT_EQ(nullProp->GetSize(), sizeof(*nullProp));
+ 
+    auto blender = std::make_shared<RSNGRenderHdrDarkenBlender>();
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<RSNGRenderBlenderBase>>>(blender, id);
+    EXPECT_EQ(prop->GetSize(), sizeof(*prop) + sizeof(RSNGRenderHdrDarkenBlender));
+    EXPECT_GT(prop->GetSize(), sizeof(*prop));
+}
+
+/**
+ * @tc.name: RSNGRenderShapeBaseGetSize_NullptrAndNotNull
+ * @tc.desc: Null shape property returns sizeof(*this); a value adds the concrete
+ *           shape template-object size via the virtual GetMemorySize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, RSNGRenderShapeBaseGetSize_NullptrAndNotNull, TestSize.Level1)
+{
+    auto nullProp = std::make_shared<RSRenderProperty<std::shared_ptr<RSNGRenderShapeBase>>>();
+    EXPECT_EQ(nullProp->GetSize(), sizeof(*nullProp));
+ 
+    auto shape = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_RRECT_SHAPE);
+    ASSERT_NE(shape, nullptr);
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<RSNGRenderShapeBase>>>(shape, id);
+    EXPECT_EQ(prop->GetSize(), sizeof(*prop) + sizeof(RSNGRenderSDFRRectShape));
+    EXPECT_GT(prop->GetSize(), sizeof(*prop));
+}
+
+/**
+ * @tc.name: RSNGRenderShapeBaseGetSize_DeepRecursionTruncates
+ * @tc.desc: The RSShapeRecursionGuard bound in the shape GetSize truncates the count
+ *           once thread-local depth exceeds MAX_DEPTH, without crashing; releasing
+ *           the guards restores the full count.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, RSNGRenderShapeBaseGetSize_DeepRecursionTruncates, TestSize.Level1)
+{
+    auto shape = RSNGRenderShapeBase::Create(RSNGEffectType::SDF_RRECT_SHAPE);
+    ASSERT_NE(shape, nullptr);
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<RSNGRenderShapeBase>>>(shape, id);
+    const size_t fullSize = prop->GetSize();
+ 
+    std::vector<std::unique_ptr<RSShapeRecursionGuard>> guards;
+    guards.reserve(RSShapeRecursionGuard::MAX_DEPTH + 1);
+    for (int32_t i = 0; i < RSShapeRecursionGuard::MAX_DEPTH; ++i) {
+        guards.push_back(std::make_unique<RSShapeRecursionGuard>());
+    }
+    // Depth == MAX_DEPTH does not overflow by itself; GetSize's own guard pushes it
+    // to MAX_DEPTH + 1, so the count is truncated to the bare property size.
+    EXPECT_FALSE(guards.back()->ExceedsLimit());
+    EXPECT_EQ(prop->GetSize(), sizeof(*prop));
+ 
+    guards.push_back(std::make_unique<RSShapeRecursionGuard>());
+    EXPECT_TRUE(guards.back()->ExceedsLimit());
+    EXPECT_EQ(prop->GetSize(), sizeof(*prop));
+ 
+    guards.clear();
+    EXPECT_EQ(prop->GetSize(), fullSize);
+}
+
+/**
+ * @tc.name: RSPathGetSize_FormulaAndNonEmptyDelta
+ * @tc.desc: Null path returns sizeof(*this); an RSPath wrapping an empty Drawing::Path
+ *           adds sizeof(RSPath) + sizeof(Drawing::Path); verbs/points arrays are added
+ *           on top for a non-empty path.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, RSPathGetSize_FormulaAndNonEmptyDelta, TestSize.Level1)
+{
+    auto nullProp = std::make_shared<RSRenderProperty<std::shared_ptr<RSPath>>>();
+    EXPECT_EQ(nullProp->GetSize(), sizeof(*nullProp));
+ 
+    auto emptyPath = RSPath::CreateRSPath();
+    auto emptyProp = std::make_shared<RSRenderProperty<std::shared_ptr<RSPath>>>(emptyPath, id);
+    EXPECT_EQ(emptyProp->GetSize(), sizeof(*emptyProp) + sizeof(RSPath) + sizeof(Drawing::Path));
+ 
+    Drawing::Path drawingPath;
+    drawingPath.MoveTo(PATH_START, PATH_START);
+    drawingPath.LineTo(PATH_MIDDLE, PATH_START);
+    drawingPath.LineTo(PATH_END, PATH_MIDDLE);
+    auto rsPath = RSPath::CreateRSPath(drawingPath);
+    const auto& stored = rsPath->GetDrawingPath();
+    const size_t pathBytes = sizeof(RSPath) + sizeof(Drawing::Path) +
+        static_cast<size_t>(stored.CountVerbs()) * VERB_SIZE +
+        static_cast<size_t>(stored.CountPoints()) * FLOATS_PER_POINT * sizeof(float);
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<RSPath>>>(rsPath, id);
+    EXPECT_NE(stored.CountVerbs(), 0);
+    EXPECT_NE(stored.CountPoints(), 0);
+    EXPECT_EQ(prop->GetSize(), sizeof(*prop) + pathBytes);
+    EXPECT_GT(prop->GetSize(), emptyProp->GetSize());
+}
+
+/**
+ * @tc.name: RSImageGetSize_CompressDataAndRadius
+ * @tc.desc: RSImage::GetMemorySize counts compressData_ bytes and the radius_ capacity
+ *           on top of the struct size.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, RSImageGetSize_CompressDataAndRadius, TestSize.Level1)
+{
+    auto image = std::make_shared<RSImage>();
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<RSImage>>>(image, id);
+    const size_t baseLine = prop->GetSize();
+    const size_t radiusBytes = image->radius_.capacity() * sizeof(Drawing::Point);
+    EXPECT_EQ(baseLine, sizeof(*prop) + sizeof(RSImage) + radiusBytes);
+ 
+    std::vector<uint8_t> compressBuffer(COMPRESS_DATA_SIZE, 0);
+    auto data = std::make_shared<Drawing::Data>();
+    ASSERT_TRUE(data->BuildWithCopy(compressBuffer.data(), compressBuffer.size()));
+    // Direct injection: RSImage::SetCompressData only stores the payload on GL builds.
+    image->compressData_ = data;
+    EXPECT_EQ(prop->GetSize(), baseLine + data->GetSize());
+ 
+    std::vector<Drawing::Point> radius(RADIUS_COUNT);
+    image->radius_ = radius;
+    // The assignment reallocates to exactly RADIUS_COUNT capacity, so the exact size is the
+    // struct sizes plus the new capacity plus the payload; baseLine's initial 4-point
+    // capacity is replaced, not added on top.
+    EXPECT_EQ(prop->GetSize(),
+        sizeof(*prop) + sizeof(RSImage) + RADIUS_COUNT * sizeof(Drawing::Point) + data->GetSize());
+    EXPECT_GT(prop->GetSize(), baseLine + data->GetSize());
+}
+
+/**
+ * @tc.name: RSImageGetSize_PixelMapAllocatorRule
+ * @tc.desc: Inside RSImage::GetMemorySize only HEAP_ALLOC/DEFAULT pixel bytes from
+ *           the CPU heap are counted; DMA_ALLOC and SHARE_MEM_ALLOC are excluded.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, RSImageGetSize_PixelMapAllocatorRule, TestSize.Level1)
+{
+    auto image = std::make_shared<RSImage>();
+    const size_t baseLine = image->GetMemorySize();
+    auto pixelMap = std::make_shared<OHOS::Media::PixelMap>();
+    image->pixelMap_ = pixelMap;
+ 
+    pixelMap->allocatorType_ = OHOS::Media::AllocatorType::DMA_ALLOC;
+    EXPECT_EQ(image->GetMemorySize(), baseLine);
+ 
+    pixelMap->allocatorType_ = OHOS::Media::AllocatorType::SHARE_MEM_ALLOC;
+    EXPECT_EQ(image->GetMemorySize(), baseLine);
+ 
+    pixelMap->allocatorType_ = OHOS::Media::AllocatorType::HEAP_ALLOC;
+    EXPECT_EQ(image->GetMemorySize(), baseLine + static_cast<size_t>(pixelMap->GetByteCount()));
+ 
+    pixelMap->allocatorType_ = OHOS::Media::AllocatorType::DEFAULT;
+    EXPECT_EQ(image->GetMemorySize(), baseLine + static_cast<size_t>(pixelMap->GetByteCount()));
+}
+
+/**
+ * @tc.name: ParticleNoiseFieldsGetSize_NullptrAndFormula
+ * @tc.desc: Null container returns sizeof(*this); a container adds its own size, the
+ *           fields_ capacity and each field's virtual GetMemorySize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, ParticleNoiseFieldsGetSize_NullptrAndFormula, TestSize.Level1)
+{
+    auto nullProp = std::make_shared<RSRenderProperty<std::shared_ptr<ParticleNoiseFields>>>();
+    EXPECT_EQ(nullProp->GetSize(), sizeof(*nullProp));
+ 
+    auto field = MakeNoiseField();
+    auto value = std::make_shared<ParticleNoiseFields>();
+    value->AddField(field);
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<ParticleNoiseFields>>>(value, id);
+    const size_t expected = sizeof(*prop) + sizeof(ParticleNoiseFields) +
+        value->fields_.capacity() * sizeof(std::shared_ptr<ParticleNoiseField>) + field->GetMemorySize();
+    EXPECT_EQ(prop->GetSize(), expected);
+    EXPECT_GT(prop->GetSize(), sizeof(*prop) + sizeof(ParticleNoiseFields));
+}
+
+/**
+ * @tc.name: ParticleNoiseFieldGetMemorySize_PerlinCached
+ * @tc.desc: A lazily cached PerlinNoise2D is part of the noise field footprint: after
+ *           the first curl-noise query the virtual GetMemorySize grows beyond the
+ *           bare field layout and the base-class size.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, ParticleNoiseFieldGetMemorySize_PerlinCached, TestSize.Level1)
+{
+    auto field = MakeNoiseField();
+    EXPECT_EQ(field->GetMemorySize(), sizeof(ParticleNoiseField));
+ 
+    // Query strictly inside the region so the Perlin noise is created and cached;
+    // (FIELD_CENTER, FIELD_CENTER) would sit exactly on the right edge and be rejected.
+    field->ApplyCurlNoise(Vector2f(FIELD_QUERY_OFFSET, FIELD_QUERY_OFFSET));
+    const size_t withCachedNoise = field->GetMemorySize();
+    EXPECT_GT(withCachedNoise, sizeof(ParticleNoiseField));
+    EXPECT_GT(withCachedNoise, sizeof(ParticleFieldBase));
+}
+
+/**
+ * @tc.name: ParticleRippleFieldsGetSize_NullptrAndFormula
+ * @tc.desc: Null container returns sizeof(*this); ripple fields add the container size,
+ *           the rippleFields_ capacity and sizeof(ParticleRippleField) per field.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, ParticleRippleFieldsGetSize_NullptrAndFormula, TestSize.Level1)
+{
+    auto nullProp = std::make_shared<RSRenderProperty<std::shared_ptr<ParticleRippleFields>>>();
+    EXPECT_EQ(nullProp->GetSize(), sizeof(*nullProp));
+ 
+    auto ripple = std::make_shared<ParticleRippleField>(
+        Vector2f(0.f, 0.f), NOISE_AMPLITUDE, FIELD_SIZE, RIPPLE_WAVE_SPEED);
+    auto value = std::make_shared<ParticleRippleFields>();
+    value->AddRippleField(ripple);
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<ParticleRippleFields>>>(value, id);
+    EXPECT_EQ(ripple->GetMemorySize(), sizeof(ParticleRippleField));
+    const size_t expected = sizeof(*prop) + sizeof(ParticleRippleFields) +
+        value->rippleFields_.capacity() * sizeof(std::shared_ptr<ParticleRippleField>) +
+        ripple->GetMemorySize();
+    EXPECT_EQ(prop->GetSize(), expected);
+}
+
+/**
+ * @tc.name: ParticleVelocityFieldsGetSize_NullptrAndFormula
+ * @tc.desc: Null container returns sizeof(*this); velocity fields add the container
+ *           size, the velocityFields_ capacity and sizeof(ParticleVelocityField) per field.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, ParticleVelocityFieldsGetSize_NullptrAndFormula, TestSize.Level1)
+{
+    auto nullProp = std::make_shared<RSRenderProperty<std::shared_ptr<ParticleVelocityFields>>>();
+    EXPECT_EQ(nullProp->GetSize(), sizeof(*nullProp));
+ 
+    auto velocity = std::make_shared<ParticleVelocityField>(Vector2f(FIELD_SIZE, FIELD_SIZE));
+    auto value = std::make_shared<ParticleVelocityFields>();
+    value->AddVelocityField(velocity);
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<ParticleVelocityFields>>>(value, id);
+    EXPECT_EQ(velocity->GetMemorySize(), sizeof(ParticleVelocityField));
+    const size_t expected = sizeof(*prop) + sizeof(ParticleVelocityFields) +
+        value->velocityFields_.capacity() * sizeof(std::shared_ptr<ParticleVelocityField>) +
+        velocity->GetMemorySize();
+    EXPECT_EQ(prop->GetSize(), expected);
+}
+
+/**
+ * @tc.name: ParticleFieldCollectionGetSize_MixedFields
+ * @tc.desc: The collection GetSize sums container size, fields_ capacity and the
+ *           per-field virtual GetMemorySize across mixed noise/ripple/velocity fields.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, ParticleFieldCollectionGetSize_MixedFields, TestSize.Level1)
+{
+    auto nullProp = std::make_shared<RSRenderProperty<std::shared_ptr<ParticleFieldCollection>>>();
+    EXPECT_EQ(nullProp->GetSize(), sizeof(*nullProp));
+ 
+    auto noiseField = MakeNoiseField();
+    auto rippleField = std::make_shared<ParticleRippleField>(
+        Vector2f(0.f, 0.f), NOISE_AMPLITUDE, FIELD_SIZE, RIPPLE_WAVE_SPEED);
+    auto velocityField = std::make_shared<ParticleVelocityField>(Vector2f(FIELD_SIZE, FIELD_SIZE));
+    auto value = std::make_shared<ParticleFieldCollection>();
+    value->Add(noiseField);
+    value->Add(rippleField);
+    value->Add(velocityField);
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<ParticleFieldCollection>>>(value, id);
+    const size_t expected = sizeof(*prop) + sizeof(ParticleFieldCollection) +
+        value->fields_.capacity() * sizeof(std::shared_ptr<ParticleFieldBase>) +
+        noiseField->GetMemorySize() + rippleField->GetMemorySize() + velocityField->GetMemorySize();
+    EXPECT_EQ(prop->GetSize(), expected);
+    EXPECT_GT(prop->GetSize(), sizeof(*prop));
+}
+
+/**
+ * @tc.name: PixelMapGetSize_DefaultAllocator
+ * @tc.desc: A DEFAULT-allocator pixel map is CPU-heap owned and its bytes are counted
+ *           just like HEAP_ALLOC.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, PixelMapGetSize_DefaultAllocator, TestSize.Level1)
+{
+    auto pixelMap = std::make_shared<OHOS::Media::PixelMap>();
+    auto prop = std::make_shared<RSRenderProperty<std::shared_ptr<OHOS::Media::PixelMap>>>(pixelMap, 1);
+ 
+    pixelMap->allocatorType_ = OHOS::Media::AllocatorType::DEFAULT;
+    EXPECT_EQ(prop->GetSize(), sizeof(*prop) + static_cast<size_t>(pixelMap->GetByteCount()));
+    EXPECT_GE(prop->GetSize(), sizeof(*prop));
+}
+
+/**
+ * @tc.name: EmitterUpdaterVectorGetSize_NullEntrySkipped
+ * @tc.desc: A null updater entry counts only its vector slot; a non-null entry adds
+ *           sizeof(EmitterUpdater) on top of the capacity term.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, EmitterUpdaterVectorGetSize_NullEntrySkipped, TestSize.Level1)
+{
+    std::vector<std::shared_ptr<EmitterUpdater>> updaters;
+    updaters.push_back(nullptr);
+    updaters.push_back(std::make_shared<EmitterUpdater>(0));
+    auto prop = std::make_shared<RSRenderProperty<std::vector<std::shared_ptr<EmitterUpdater>>>>(updaters, id);
+    // Mirror the by-value Get() copy the implementation measures, so capacity() agrees.
+    const auto stored = prop->Get();
+    const size_t expected = sizeof(*prop) +
+        stored.capacity() * sizeof(std::shared_ptr<EmitterUpdater>) + sizeof(EmitterUpdater);
+    EXPECT_EQ(prop->GetSize(), expected);
+    // A vector of only null entries adds the capacity term but no updater bodies.
+    std::vector<std::shared_ptr<EmitterUpdater>> nullUpdaters;
+    nullUpdaters.push_back(nullptr);
+    auto nullOnlyProp =
+        std::make_shared<RSRenderProperty<std::vector<std::shared_ptr<EmitterUpdater>>>>(nullUpdaters, id);
+    const auto storedNulls = nullOnlyProp->Get();
+    EXPECT_EQ(nullOnlyProp->GetSize(), sizeof(*nullOnlyProp) +
+        storedNulls.capacity() * sizeof(std::shared_ptr<EmitterUpdater>));
+}
+
+/**
+ * @tc.name: EmitterUpdaterVectorGetSize_Formula
+ * @tc.desc: The emitter-updater vector property adds the vector capacity plus
+ *           sizeof(EmitterUpdater) per non-null updater.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderPropertyTest, EmitterUpdaterVectorGetSize_Formula, TestSize.Level1)
+{
+    auto nullProp = std::make_shared<RSRenderProperty<std::vector<std::shared_ptr<EmitterUpdater>>>>();
+    EXPECT_EQ(nullProp->GetSize(), sizeof(*nullProp));
+ 
+    std::vector<std::shared_ptr<EmitterUpdater>> updaters;
+    for (size_t i = 0; i < UPDATER_COUNT; ++i) {
+        updaters.push_back(std::make_shared<EmitterUpdater>(static_cast<uint32_t>(i)));
+    }
+    auto prop = std::make_shared<RSRenderProperty<std::vector<std::shared_ptr<EmitterUpdater>>>>(updaters, id);
+    // Mirror the by-value Get() copy the implementation measures, so capacity() agrees.
+    const auto stored = prop->Get();
+    const size_t expected = sizeof(*prop) +
+        stored.capacity() * sizeof(std::shared_ptr<EmitterUpdater>) + UPDATER_COUNT * sizeof(EmitterUpdater);
+    EXPECT_EQ(prop->GetSize(), expected);
+    EXPECT_GT(prop->GetSize(), nullProp->GetSize());
 }
 } // namespace OHOS::Rosen

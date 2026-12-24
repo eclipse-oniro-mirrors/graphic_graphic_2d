@@ -17,6 +17,7 @@
 
 #include "command/rs_node_command.h"
 #include "command/rs_canvas_node_command.h"
+#include "memory/rs_node_memory_info.h"
 #include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_logical_display_render_node.h"
 #include "pipeline/rs_screen_render_node.h"
@@ -340,7 +341,7 @@ HWTEST_F(RSCanvasRenderNodeTest, SetHDRPresent002, TestSize.Level1)
 
 /**
  * @tc.name: SetColorGamut001
- * @tc.desc: test true of SetColorGamut
+ * @tc.desc: test SetColorGamut
  * @tc.type: FUNC
  * @tc.require: issueICGKPE
  */
@@ -355,7 +356,7 @@ HWTEST_F(RSCanvasRenderNodeTest, SetColorGamut001, TestSize.Level1)
 
 /**
  * @tc.name: SetColorGamut002
- * @tc.desc: test true of SetColorGamut
+ * @tc.desc: test SetColorGamut and GetColorGamut, when node is on the tree.
  * @tc.type: FUNC
  * @tc.require: issueICGKPE
  */
@@ -369,14 +370,14 @@ HWTEST_F(RSCanvasRenderNodeTest, SetColorGamut002, TestSize.Level1)
     NodeId surfaceNodeId = 2;
     SurfaceNodeCommandHelper::Create(*context, surfaceNodeId);
     auto surfaceNode = context->GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(surfaceNodeId);
-    node->instanceRootNodeId_  = surfaceNodeId;
+    node->instanceRootNodeId_ = surfaceNodeId;
     node->isOnTheTree_ = true;
-    node->SetColorGamut(ColorManager::ColorSpaceName::DISPLAY_P3);
-    EXPECT_EQ(node->colorGamut_, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
-    node->SetColorGamut(ColorManager::ColorSpaceName::DISPLAY_BT2020_SRGB);
-    EXPECT_EQ(node->colorGamut_, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_BT2020);
-    node->SetColorGamut(ColorManager::ColorSpaceName::SRGB);
-    EXPECT_EQ(node->colorGamut_, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB);
+    node->SetColorGamut(ColorManager::ColorSpaceName::DISPLAY_P3); // 3 is DISPLAY_P3
+    EXPECT_EQ(node->colorGamut_, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3); // 3 is DISPLAY_P3
+    node->SetColorGamut(ColorManager::ColorSpaceName::DISPLAY_BT2020_SRGB); // 26 is DISPLAY_BT2020
+    EXPECT_EQ(node->colorGamut_, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_BT2020); // 26 is DISPLAY_BT2020
+    node->SetColorGamut(ColorManager::ColorSpaceName::SRGB); // 4 is SRGB
+    EXPECT_EQ(node->colorGamut_, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB); // 4 is SRGB
 }
 
 /**
@@ -401,7 +402,7 @@ HWTEST_F(RSCanvasRenderNodeTest, ModifyWindowWideColorGamutNum001, TestSize.Leve
     SurfaceNodeCommandHelper::Create(*context, surfaceNodeId);
     auto surfaceNode = context->GetNodeMap().GetRenderNode<RSSurfaceRenderNode>(surfaceNodeId);
     node->instanceRootNodeId_ = surfaceNodeId;
-    
+
     node->ModifyWindowWideColorGamutNum(true, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
     ASSERT_EQ(surfaceNode->gamutCollector_.p3Num_, 1);
     node->ModifyWindowWideColorGamutNum(false, GraphicColorGamut::GRAPHIC_COLOR_GAMUT_DISPLAY_P3);
@@ -847,4 +848,22 @@ HWTEST_F(RSCanvasRenderNodeTest, RSCanvasRenderNodeSizeTest, TestSize.Level0)
     ASSERT_LE(nodesize, UPPER_LIMIT);
 }
 
+/**
+ * @tc.name: CollectMemoryInfo_UsesSubclassStructSize
+ * @tc.desc: RSCanvasRenderNode::CollectMemoryInfo reports sizeof(RSCanvasRenderNode) as structSize.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSCanvasRenderNodeTest, CollectMemoryInfo_UsesSubclassStructSize, TestSize.Level1)
+{
+    auto node = std::make_shared<RSCanvasRenderNode>(id, context);
+    RSNodeMemoryInfo info;
+ 
+    node->CollectMemoryInfo(info);
+ 
+    EXPECT_EQ(info.structSize, sizeof(RSCanvasRenderNode));
+    EXPECT_EQ(info.nodeId, node->GetId());
+    EXPECT_EQ(info.nodeAddr, reinterpret_cast<uintptr_t>(node.get()));
+    EXPECT_GT(info.GetSelfTotal(), 0u);
+}
 } // namespace OHOS::Rosen

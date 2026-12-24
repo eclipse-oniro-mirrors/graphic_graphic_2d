@@ -17,6 +17,7 @@
 #define OHOS_TEXT_ANI_FONT_COLLECTION_H
 
 #include <ani.h>
+#include <cstdint>
 #include <memory>
 
 #include "ani_common.h"
@@ -26,6 +27,9 @@
 namespace OHOS::Text::ANI {
 class AniFontCollection final {
 public:
+    // Unique class id verified by AniNativeRegistry before any native pointer is dereferenced.
+    static constexpr uint64_t TYPE_ID = 0x7005;
+
     AniFontCollection();
     static ani_object GetGlobalInstance(ani_env* env, ani_class cls);
     static ani_object GetLocalInstance(ani_env* env, ani_class cls);

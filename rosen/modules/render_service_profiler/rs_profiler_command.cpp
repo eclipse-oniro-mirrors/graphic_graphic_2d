@@ -366,7 +366,15 @@ void RSProfiler::AttachChild(const ArgList& args)
 
 void RSProfiler::GetDeviceInfo(const ArgList& args)
 {
-    SendMessage("%s", RSTelemetry::GetDeviceInfoString().data());
+    if (args.Empty() || args.Includes("telemetry")) {
+        SendMessage("Telemetry:%s", RSTelemetry::GetDeviceInfoString().data());
+    }
+
+    if (args.Includes("fonts")) {
+        DfxString fonts;
+        RSTypefaceCache::Instance().Dump(fonts);
+        SendMessage("Font cache:\n%s", fonts.GetString().data());
+    }
 }
 
 void RSProfiler::GetDeviceFrequency(const ArgList& args)

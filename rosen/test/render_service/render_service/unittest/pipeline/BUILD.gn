@@ -48,7 +48,6 @@ group("unittest") {
     ":RSUniRenderProcessorTest",
     ":RSUniRenderThreadTest",
     ":RSUniRenderUtilDirtyRegionTest",
-    ":RSUniRenderUtilSecUIExtensionTest",
     ":RSUniRenderUtilTest",
     ":RSUniRenderVirtualProcessorTest",
     ":RSUniRenderVisitorTest",
@@ -266,6 +265,7 @@ ohos_unittest("RSRenderPipelineAgentTest") {
   module_out_path = module_output_path
   sources = [
     "main_thread/rs_render_pipeline_agent_test.cpp",
+    "mock/mock_rs_luminance_control.cpp",
   ]
   deps = [
     ":rs_test_common",
@@ -276,6 +276,7 @@ ohos_unittest("RSRenderPipelineAgentTest") {
     "drivers_interface_display:display_commontype_idl_headers",
     "egl:libEGL",
     "eventhandler:libeventhandler",
+    "googletest:gmock",
     "graphic_surface:surface",
     "hilog:libhilog",
     "hisysevent:libhisysevent",
@@ -1009,38 +1010,6 @@ ohos_unittest("RSUniRenderUtilDirtyRegionTest") {
   defines += gpu_defines
 }
 
-## Build RSUniRenderUtilSecUIExtensionTest
-ohos_unittest("RSUniRenderUtilSecUIExtensionTest") {
-  module_out_path = module_output_path
-  sources = [ "rs_uni_render_util_sec_uiextension_test.cpp" ]
-  deps = [
-    ":rs_test_common",
-    "$graphic_2d_root/rosen/modules/composer/vsync:libvsync",
-    "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
-  ]
-  external_deps = [
-    "c_utils:utils",
-    "drivers_interface_display:display_commontype_idl_headers",
-    "egl:libEGL",
-    "eventhandler:libeventhandler",
-    "graphic_surface:surface",
-    "hilog:libhilog",
-    "hisysevent:libhisysevent",
-    "image_framework:image_native",
-    "init:libbegetutil",
-    "libxml2:libxml2",
-    "memmgr:memmgrclient",
-    "opengles:libGLES",
-    "samgr:samgr_proxy",
-    "skia:skia_canvaskit",
-  ]
-  if (defined(global_parts_info) && defined(global_parts_info.sensors_sensor)) {
-    external_deps += [ "sensor:sensor_interface_native" ]
-  }
-  defines = []
-  defines += gpu_defines
-}
-
 ## Build RSUniRenderVisitorTest
 ohos_unittest("RSUniRenderVisitorTest") {
   module_out_path = module_output_path
@@ -1110,6 +1079,7 @@ ohos_unittest("RSUniRenderVisitorTest") {
 ohos_unittest("RSMainThreadTest") {
   module_out_path = module_output_path
   sources = [
+    "$graphic_2d_root/rosen/modules/render_service_base/src/pipeline/rs_canvas_render_node.cpp",
     "main_thread/rs_main_thread_test.cpp",
     "mock/mock_rs_luminance_control.cpp"
   ]
@@ -1170,6 +1140,7 @@ ohos_unittest("RSMainThreadProfilerTest") {
     "$graphic_2d_root/rosen/modules/render_service_base/src/platform:platform",
   ]
   external_deps = [
+    "samgr:samgr_proxy",
     "eventhandler:libeventhandler",
     "c_utils:utils",
     "drivers_interface_display:display_commontype_idl_headers",
@@ -1759,6 +1730,7 @@ ohos_unittest("RSLayerSplitManagerTest") {
   ]
   defines = []
   external_deps = [
+    "samgr:samgr_proxy",
     "c_utils:utils",
     "drivers_interface_display:display_commontype_idl_headers",
     "egl:libEGL",

@@ -45,6 +45,7 @@
 #include "rs_render_surface_solid_filled_color_layer.h"
 #include "syspara/parameter.h"
 #include "syspara/parameters.h"
+#include "vsync_sampler.h"
 
 #include "common/rs_singleton.h"
 #include "pipeline/main_thread/rs_render_service_listener.h"
@@ -71,6 +72,7 @@ using namespace testing::ext;
 
 namespace OHOS {
 namespace Rosen {
+
 class TunnelLayerParamTestAccess : public TunnelLayerParam {
 public:
     static void SetNewTunnelEnabled(bool isEnable)
@@ -770,7 +772,6 @@ private:
     GraphicLayerColor layerColor_ {};
     GraphicLayerColor backgroundColor_ {};
     std::vector<float> cornerRadiusInfo_;
-    RSVcldParam vcldInfo_{};
     std::vector<float> colorTransform_;
     GraphicColorDataSpace colorSpace_ = GraphicColorDataSpace::GRAPHIC_COLOR_DATA_SPACE_UNKNOWN;
     std::vector<GraphicHDRMetaData> metaData_;
@@ -813,6 +814,7 @@ private:
     bool useDeviceOffline_ {false};
     HpaeOriginalInfo hpaeOriginalInfo_;
     std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> originalBufferOwnerCount_;
+    RSVcldParam vcldInfo_{};
 };
 }
 
@@ -1607,7 +1609,7 @@ HWTEST_F(RsRenderComposerTest, IsDropDirtyFrame_AllLayersMatch, TestSize.Level1)
     system::SetParameter("const.window.foldscreen.type", "6,0,0,0");
     auto output = std::make_shared<HdiOutput>(0u);
     output->Init();
-    sptr<RSScreenProperty> property = new RSScreenProperty();
+    sptr<RSScreenProperty> property = sptr<RSScreenProperty>::MakeSptr();
     auto rsRenderComposerTmp = std::make_shared<RSRenderComposer>(output, property);
 
     rsRenderComposerTmp->activeRect_ = { 100, 100, 100, 100 };
@@ -2071,16 +2073,16 @@ HWTEST_F(RsRenderComposerTest, IsDelayRequired, TestSize.Level1)
     EXPECT_FALSE(rsRenderComposer_->IsDelayRequired(hgmCore, param));
 
     hgmCore.isLtpoMode_.store(false);
-    bool hgmCoreIsDelayMode = hgmCore.isDelayMode_;
-    hgmCore.isDelayMode_ = false;
+    bool hgmCoreIsDelayMode = hgmCore.isDelayMode_.load();
+    hgmCore.isDelayMode_.store(false);
     EXPECT_FALSE(rsRenderComposer_->IsDelayRequired(hgmCore, param));
 
-    hgmCore.isDelayMode_ = true;
+    hgmCore.isDelayMode_.store(true);
     EXPECT_FALSE(rsRenderComposer_->IsDelayRequired(hgmCore, param));
 
     hgmCore.isLtpoMode_.store(hgmCoreIsLtpoMode);
     frameRateMgr->isAdaptive_.store(frameRateMgrIsAdaptive);
-    hgmCore.isDelayMode_ = hgmCoreIsDelayMode;
+    hgmCore.isDelayMode_.store(hgmCoreIsDelayMode);
 }
 
 /**
@@ -2215,14 +2217,14 @@ HWTEST_F(RsRenderComposerTest, IsDelayRequired_SkipDelayFalse, TestSize.Level1)
 
     param.isForceRefresh = false;
     bool hgmCoreIsLtpoMode = hgmCore.isLtpoMode_.load();
-    bool hgmCoreIsDelayMode = hgmCore.isDelayMode_;
+    bool hgmCoreIsDelayMode = hgmCore.isDelayMode_.load();
 
     hgmCore.isLtpoMode_.store(false);
-    hgmCore.isDelayMode_ = true;
+    hgmCore.isDelayMode_.store(true);
     EXPECT_TRUE(rsRenderComposer_->IsDelayRequired(hgmCore, param));
 
     hgmCore.isLtpoMode_.store(hgmCoreIsLtpoMode);
-    hgmCore.isDelayMode_ = hgmCoreIsDelayMode;
+    hgmCore.isDelayMode_.store(hgmCoreIsDelayMode);
 }
 
 /**
@@ -2426,17 +2428,21 @@ HWTEST_F(RsRenderComposerTest, Redraw002, TestSize.Level1)
     GraphicColorGamut colorGamut = GRAPHIC_COLOR_GAMUT_SRGB;
     GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
     auto hdiOutput = HdiOutput::CreateHdiOutput(0);
-    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(testing::_, testing::_, testing::_))
+    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(testing::_, testing::_, testing::_, testing::_, testing::_))
         .WillRepeatedly(testing::Return(GRAPHIC_DISPLAY_NOT_SUPPORT));
     sptr<RSScreenProperty> property = new RSScreenProperty();
     auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(hdiOutput, property);
     tmpRsRenderComposer->hdiOutput_->SetHdiOutputDevice(hdiDeviceMock_);
-    bool ret = tmpRsRenderComposer->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers);
+    uint32_t targetWidth = 0;
+    uint32_t targetHeight = 0;
+    bool ret = tmpRsRenderComposer->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers,
+        targetWidth, targetHeight);
     EXPECT_FALSE(ret);
     tmpRsRenderComposer->Redraw(psurface, layers, hdiOutput);
-    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(testing::_, testing::_, testing::_))
+    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(testing::_, testing::_, testing::_, testing::_, testing::_))
         .WillRepeatedly(testing::Return(GRAPHIC_DISPLAY_SUCCESS));
-    ret = tmpRsRenderComposer->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers);
+    ret = tmpRsRenderComposer->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers,
+        targetWidth, targetHeight);
     EXPECT_TRUE(ret);
     tmpRsRenderComposer->Redraw(psurface, layers, hdiOutput);
 
@@ -2975,7 +2981,10 @@ HWTEST_F(RsRenderComposerTest, GetDisplayClientTargetProperty001, TestSize.Level
     GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
     auto hdiOutput = rsRenderComposer_->hdiOutput_;
     rsRenderComposer_->hdiOutput_ = nullptr;
-    bool ret = rsRenderComposer_->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers);
+    uint32_t targetWidth = 0;
+    uint32_t targetHeight = 0;
+    bool ret = rsRenderComposer_->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers,
+        targetWidth, targetHeight);
     EXPECT_EQ(pixelFormat, rsRenderComposer_->ComputeTargetPixelFormat(layers));
     EXPECT_FALSE(ret);
     rsRenderComposer_->hdiOutput_ = hdiOutput;
@@ -3582,6 +3591,52 @@ HWTEST_F(RsRenderComposerTest, CalculateDelayTime2, TestSize.Level1)
     tmpRsRenderComposer->CalculateDelayTime(hgmCore, 144, -1, param);
     EXPECT_GT(tmpRsRenderComposer->delayTime_, -1);
 
+    tmpRsRenderComposer->uniRenderEngine_ = nullptr;
+}
+
+/**
+ * Function: CalculateDelayTimeSkipCommitDelay
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer and set a valid hardware period
+ *                  2. confirm a positive delay without the flag
+ *                  3. set dvsyncNeedSkipRsCommitDelay and check delayTime is zero
+ */
+HWTEST_F(RsRenderComposerTest, CalculateDelayTimeSkipCommitDelay, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(1u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 1u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+
+    constexpr int64_t hardwarePeriodNs = 16666667;
+    constexpr int64_t frameTimestampNs = 1000000000;
+    constexpr uint32_t highRefreshRate = 120;
+    auto& vsyncSampler = static_cast<impl::VSyncSampler&>(*CreateVSyncSampler());
+    // SetPendingPeriod ignores zero, so the original value is restored through the member directly.
+    auto savedPendingPeriod = vsyncSampler.pendingPeriod_;
+    CreateVSyncSampler()->SetPendingPeriod(hardwarePeriodNs);
+
+    auto& hgmCore = HgmCore::Instance();
+    bool isLtpoMode = hgmCore.isLtpoMode_.load();
+    PipelineParam param;
+    param.frameTimestamp = frameTimestampNs;
+    for (bool ltpoMode : { false, true }) {
+        hgmCore.isLtpoMode_.store(ltpoMode);
+        int64_t delayTime = tmpRsRenderComposer->CalculateDelayTime(hgmCore, highRefreshRate, 0, param);
+        EXPECT_GT(delayTime, 0);
+
+        param.dvsyncNeedSkipRsCommitDelay = true;
+        delayTime = tmpRsRenderComposer->CalculateDelayTime(hgmCore, highRefreshRate, 0, param);
+        EXPECT_EQ(delayTime, 0);
+        param.dvsyncNeedSkipRsCommitDelay = false;
+    }
+
+    hgmCore.isLtpoMode_.store(isLtpoMode);
+    vsyncSampler.pendingPeriod_ = savedPendingPeriod;
     tmpRsRenderComposer->uniRenderEngine_ = nullptr;
 }
 
@@ -10075,12 +10130,15 @@ HWTEST_F(RsRenderComposerTest, GetDisplayClientTargetProperty_PixelFormatExceeds
     GraphicColorGamut colorGamut = GRAPHIC_COLOR_GAMUT_SRGB;
     GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
 
-    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(testing::_, testing::_, testing::_))
+    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(testing::_, testing::_, testing::_, testing::_, testing::_))
         .WillOnce(testing::DoAll(
             testing::SetArgReferee<1>(static_cast<int32_t>(GRAPHIC_PIXEL_FMT_BUTT)),
             testing::Return(GRAPHIC_DISPLAY_SUCCESS)));
 
-    bool ret = tmpRsRenderComposer->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers);
+    uint32_t targetWidth = 0;
+    uint32_t targetHeight = 0;
+    bool ret = tmpRsRenderComposer->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers,
+        targetWidth, targetHeight);
     EXPECT_FALSE(ret);
 }
 
@@ -10107,12 +10165,15 @@ HWTEST_F(RsRenderComposerTest, GetDisplayClientTargetProperty_PixelFormatValid, 
     GraphicPixelFormat pixelFormat = GRAPHIC_PIXEL_FMT_RGBA_8888;
 
     constexpr int32_t validFormat = static_cast<int32_t>(GRAPHIC_PIXEL_FMT_RGBA_8888);
-    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(testing::_, testing::_, testing::_))
+    EXPECT_CALL(*hdiDeviceMock_, GetDisplayClientTargetProperty(testing::_, testing::_, testing::_, testing::_, testing::_))
         .WillOnce(testing::DoAll(
             testing::SetArgReferee<1>(validFormat),
             testing::Return(GRAPHIC_DISPLAY_SUCCESS)));
 
-    bool ret = tmpRsRenderComposer->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers);
+    uint32_t targetWidth = 0;
+    uint32_t targetHeight = 0;
+    bool ret = tmpRsRenderComposer->GetDisplayClientTargetProperty(pixelFormat, colorGamut, layers,
+        targetWidth, targetHeight);
     EXPECT_TRUE(ret);
 }
 #endif // USE_VIDEO_PROCESSING_ENGINE

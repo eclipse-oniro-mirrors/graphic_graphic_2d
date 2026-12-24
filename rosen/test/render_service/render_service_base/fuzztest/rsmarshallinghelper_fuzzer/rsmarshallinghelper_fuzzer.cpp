@@ -753,6 +753,40 @@ bool DoMarshallingHelper022()
     return true;
 }
 
+// RSWindowRecordConfig round trip; each id count spans 0..MAX_WINDOW_RECORD_SURFACE_NUM + 1.
+bool DoMarshallingHelper023()
+{
+    if (DATA == nullptr) {
+        return false;
+    }
+
+    Parcel parcel;
+    RSWindowRecordConfig config;
+    // Map one byte onto every declared fit without casting arbitrary enum values.
+    const uint8_t renderFitBits = GetData<uint8_t>();
+    constexpr uint8_t fitCount = static_cast<uint8_t>(WindowRecordFit::STRETCH) + 1;
+    config.renderFit = static_cast<WindowRecordFit>(renderFitBits % fitCount);
+    size_t idCount = GetData<uint16_t>() % (MAX_WINDOW_RECORD_SURFACE_NUM + 2);
+    for (size_t i = 0; i < idCount; i++) {
+        config.surfaceNodeIds.push_back(GetData<NodeId>());
+    }
+    size_t nonBboxIdCount = GetData<uint16_t>() % (MAX_WINDOW_RECORD_SURFACE_NUM + 2);
+    for (size_t i = 0; i < nonBboxIdCount; i++) {
+        config.nonBboxSurfaceNodeIds.push_back(GetData<NodeId>());
+    }
+    RSMarshallingHelper::Marshalling(parcel, config);
+    RSWindowRecordConfig unmarshalled;
+    RSMarshallingHelper::Unmarshalling(parcel, unmarshalled);
+
+    // Untrusted wire value: a renderFit value outside the enum range must be rejected.
+    Parcel invalidFitParcel;
+    invalidFitParcel.WriteInt32(static_cast<int32_t>(GetData<uint8_t>()));
+    invalidFitParcel.WriteUint64(0);
+    RSWindowRecordConfig invalidFitConfig;
+    RSMarshallingHelper::Unmarshalling(invalidFitParcel, invalidFitConfig);
+    return true;
+}
+
 } // namespace Rosen
 } // namespace OHOS
 
@@ -787,5 +821,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     OHOS::Rosen::DoMarshallingHelper019(data, size);
     OHOS::Rosen::DoMarshallingHelper020(data, size);
     OHOS::Rosen::DoMarshallingHelper022();
+    OHOS::Rosen::DoMarshallingHelper023();
     return 0;
 }

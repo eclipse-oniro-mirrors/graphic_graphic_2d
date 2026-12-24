@@ -59,7 +59,7 @@ RSNode 提供标准的树操作接口，均定义在 `rs_node.cpp` 中。每个�
 
 - 入参校验：`child` 为空返回；`child` 的 parent 已是本节点则跳过；不允许把 `DISPLAY_NODE` 作为子节点添加。
 - 纹理导出分支：若父非纹理导出节点而子是纹理导出节点，走 `RSNode::AddCompositeNodeChild` 合成层路径。
-- 按 `shadowNodeFlag_` 决定加载 `child` 还是其 shadowNode 的渲染节点（`LoadRenderNodeIfNeed`）。
+- 仅父节点为 `ACTIVE` 时触发重建：`shadowNodeFlag_` 子节点先重建其在 nodeMap 中的真实节点，再调用 `child->RebuildTree()`；父节点非 `ACTIVE` 时子节点保持未激活，等待父节点重建时统一创建。
 - 最终调 `RSNode::AddChildInner` 执行挂接。
 
 **`RSNode::AddChildInner(child, index)`** — 内部挂接（private）：
@@ -174,9 +174,13 @@ RSNode 提供标准的树操作接口，均定义在 `rs_node.cpp` 中。每个�
 应用退后台超过1s后会释放服务端节点，进前台时重建:
 **`RSNode::RebuildTree`** — 在节点从 `STOP` 状态恢复时重建服务端渲染节点树：
 
-- 仅 `RSNodeState::INACTIVE` 状态执行；textureExport 节点提前返回。
-- 设置 `RSUIContext::SetRebuildState(Rebuilding)` → `RSNode::_RebuildTreeInternal`：先 `ReCreateNodeInRender` 恢复自身，再 BFS 逐层（`_RebuildTreeLevel`）恢复所有子节点的渲染节点。
-- `RSNode::ReCreateNodeInRender` 跳过 `LAZY_LOAD` 节点自身重建但恢复子树；`ACTIVE` 节点不重建；其余节点 `CreateRenderNode` + `SetUIContextToken` + `DoFlushModifier` 恢复属性。
+- 节点状态 `RSNodeState` 为三态：`ACTIVE`（服务端 RenderNode 已创建，默认值）、`INACTIVE`（服务端 RenderNode 已销毁）、`LAZY_LOAD`（客户端节点默认懒创建，服务端 RenderNode 尚未创建）。除 `AddModifierInner` 外，各处判断均把 `LAZY_LOAD` 与 `INACTIVE` 同等对待，即只区分是否为 `ACTIVE`。
+- 懒加载开关 `GetRenderNodeLazyLoadEnabled()` 打开时，`RSCanvasNode::Create()` 创建的非 textureExport 节点初始为 `LAZY_LOAD`，此时不下发 `RSCanvasNodeCreate`，待重建时再创建。初始状态由 `Create()` 直接写入 `nodeState_`（protected 成员），不经过 `SetNodeState`。
+- 运行期的状态转移由 `RSNode::SetNodeState` 校验，只允许 `ACTIVE → INACTIVE`、`INACTIVE → ACTIVE`、`LAZY_LOAD → ACTIVE` 三种；设置相同状态视为成功，非法转移打错误日志并返回 `false`，状态保持不变。`ReleaseInRender` 依赖该返回值决定是否清空 `hasCreateRenderNodeInRS_`/`hasCreateRenderNodeInRT_`。
+- 非 `ACTIVE` 状态（`INACTIVE`、`LAZY_LOAD`）执行重建，重建后转为 `ACTIVE`；textureExport 节点提前返回。截图路径（`RSRenderInterface`）遇到非 `ACTIVE` 的节点也会触发重建。
+- `RSNode::AddModifierInner` 是唯一区分 `LAZY_LOAD` 与 `INACTIVE` 的位置。`LAZY_LOAD` 节点添加 custom modifier（`RSCustomModifier` 派生类）时，先在 `propertyMutex_` 临界区内调用 `RebuildTree()`，把节点及其子树重建为 `ACTIVE`；然后把 modifier 插入 `modifiersNG_`，并走常规路径下发一次。重建发生在插入之前，因此这次重建中的 `DoFlushModifier` 不包含该 modifier。`INACTIVE` 节点添加任何 modifier，以及 `LAZY_LOAD` 节点添加非 custom modifier，都是插入 `modifiersNG_` 后因节点非 `ACTIVE` 直接返回，不会继续创建 `RenderModifier` 或构造、下发命令；这两种情况都等后续重建时由 `DoFlushModifier` 统一下发。
+- `RebuildTree` 本身不再设置 `RebuildState::Rebuilding`：`RSUIDirector::RebuildNodeTree` 在调用前后设置/复位，截图等路径（`RSRenderInterface`）直接调用 `RebuildTree`。`RSNode::_RebuildTreeInternal` 先 `ReCreateNodeInRender` 恢复自身，再 BFS 逐层（`_RebuildTreeLevel`）恢复所有子节点的渲染节点。
+- `RSNode::ReCreateNodeInRender`：`ACTIVE` 节点不重建；非 `ACTIVE` 节点依次执行 `CreateRenderNode`、`SetUIContextToken`、`DoFlushModifier`、`UpdateAllRSCmdModifiersToRender`、`RebuildAnimationInRender` 恢复节点、属性、命令修饰器和动画。
 
 #### RSDisplayNode 特有
 
@@ -187,7 +191,7 @@ RSNode 提供标准的树操作接口，均定义在 `rs_node.cpp` 中。每个�
 
 所有树操作共享以下设计约定：
 
-- **命令投递**：每个操作构造对应 `RSCommand`（`RSBaseNodeAddChild`/`RSBaseNodeRemoveChild`/`RSBaseNodeMoveChild`/`RSBaseNodeRemoveFromTree`/`RSBaseNodeClearChild` 等），经 `RSNode::AddCommand` → `RSNode::AddCommandInner` → `RSTransactionHandler::AddCommand` 投递到事务缓冲，帧末统一提交。
+- **命令投递**：每个操作构造对应 `RSCommand`（`RSBaseNodeAddChild`/`RSBaseNodeRemoveChild`/`RSBaseNodeMoveChild`/`RSBaseNodeRemoveFromTree`/`RSBaseNodeClearChild` 等），经 `RSNode::AddCommand` → `RSTransactionHandler::AddCommand` 投递到事务缓冲，帧末统一提交。节点非 `RSNodeState::ACTIVE` 时 `AddCommand` 不投递命令；节点重建时由 `DoFlushModifier`/`UpdateAllRSCmdModifiersToRender` 重放修改器与命令修饰器状态。
 - **`GetHierarchyCommandNodeId`**：命令中的节点 ID 使用 `GetHierarchyCommandNodeId()` 而非 `GetId()`，以正确处理代理节点和影子节点的层级映射。
 - **`IsRenderServiceNode` + `GetFollowType`**：`AddCommand` 的参数决定命令走 remote（发往 RenderService）还是 common（本地渲染线程）通道。
 - **线程安全**：`RemoveChildByNode`、`RemoveFromTree`、`RemoveCrossParentChild` 含 `CheckMultiThreadAccess` 检查，确保多线程调用的安全性。

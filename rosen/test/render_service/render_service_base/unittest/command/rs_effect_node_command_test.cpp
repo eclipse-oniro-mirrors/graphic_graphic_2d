@@ -70,6 +70,5 @@ HWTEST_F(EffectNodeCommandTest, CreateSceneBoardBranchTest001, TestSize.Level1)
     EXPECT_TRUE(node->IsSceneBoard());
     EXPECT_EQ(node->GetUIContextToken(), token);
 }
-
 } // namespace Rosen
 } // namespace OHOS

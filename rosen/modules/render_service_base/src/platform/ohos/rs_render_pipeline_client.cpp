@@ -519,17 +519,17 @@ bool RSRenderPipelineClient::TakeSurfaceCapture(NodeId id, std::shared_ptr<Surfa
     return true;
 }
 
-std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> RSRenderPipelineClient::TakeSurfaceCaptureSoloNode(
-    NodeId id, const RSSurfaceCaptureConfig& captureConfig)
+RSSurfaceCaptureSoloResult RSRenderPipelineClient::TakeSurfaceCaptureSoloNode(
+    NodeId id, const RSSurfaceCaptureConfig& captureConfig, NodeId stopNodeId)
 {
-    std::vector<std::pair<NodeId, std::shared_ptr<Media::PixelMap>>> pixelMapIdPairVector;
+    RSSurfaceCaptureSoloResult result;
     auto clientToRenderConnection = RSRenderServiceConnectHub::GetClientToRenderConnection(tokenMaskId_);
     if (clientToRenderConnection == nullptr) {
         ROSEN_LOGE("RSRenderPipelineClient::TakeSurfaceCaptureSoloNode clientToRenderConnection == nullptr!");
-        return pixelMapIdPairVector;
+        result.errorCode = CaptureError::CAPTURE_NULL_FAIL;
+        return result;
     }
-    pixelMapIdPairVector = clientToRenderConnection->TakeSurfaceCaptureSoloNode(id, captureConfig);
-    return pixelMapIdPairVector;
+    return clientToRenderConnection->TakeSurfaceCaptureSoloNode(id, captureConfig, stopNodeId);
 }
 
 bool RSRenderPipelineClient::TakeSelfSurfaceCapture(NodeId id, std::shared_ptr<SurfaceCaptureCallback> callback,
@@ -600,6 +600,16 @@ bool RSRenderPipelineClient::SetWindowFreezeImmediately(NodeId id, bool isFreeze
     clientToRenderConnection->SetWindowFreezeImmediately(
         id, isFreeze, surfaceCaptureCbDirector_, captureConfig, blurParam);
     return true;
+}
+
+void RSRenderPipelineClient::SetRenderDelayedCleanupEnabled(bool enabled)
+{
+    auto clientToRenderConnection = RSRenderServiceConnectHub::GetClientToRenderConnection(tokenMaskId_);
+    if (clientToRenderConnection == nullptr) {
+        ROSEN_LOGE("%{public}s clientToRenderConnection_ == nullptr!", __func__);
+        return;
+    }
+    clientToRenderConnection->SetRenderDelayedCleanupEnabled(enabled);
 }
 
 bool RSRenderPipelineClient::TakeSurfaceCaptureWithAllWindows(NodeId id,

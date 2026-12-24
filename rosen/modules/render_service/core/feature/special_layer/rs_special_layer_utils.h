@@ -65,19 +65,27 @@ public:
     static bool CheckIfSurfaceSkipInMirrorOrScreenshot(
         const RSSurfaceRenderParams& surfaceParams, const RSPaintFilterCanvas& canvas);
     static bool IsWhiteListNode();
-    static void SetWhiteListRectToMetaData(RSPaintFilterCanvas& canvas, const RSRenderThreadParams& uniParam,
+    static void ProcessWhiteListRect(RSPaintFilterCanvas& canvas, const RSRenderThreadParams& uniParam,
         const RSScreenProperty& mirrorScreenProperty, const RSLogicalDisplayRenderParams& sourceLogicalParam,
         const std::shared_ptr<RSSLRScaleFunction>& scaleManager);
-    static void CollectWhiteListRect(RSSurfaceRenderNode& node, bool hasMirrorDisplay,
-        bool isRotating, RSScreenRenderNode& ancestorScreenNode, bool needConvertMatrix = false);
+    static void CollectWhiteListRect(RSSurfaceRenderNode& node, bool hasMirrorDisplay, bool isRotating,
+        RSScreenRenderNode& ancestorScreenNode, bool needConvertMatrix = false);
+
 private:
     static bool CheckCurrentTypeIntersectVisibleRect(const std::unordered_set<NodeId>& nodeIds,
         uint32_t currentType, const RectI& visibleRect);
     static bool IsSpecialLayerEnable();
     static bool IsSurfaceInBlackList(const RSSurfaceRenderParams& surfaceParams);
     static std::optional<bool> GetCursorModeSkipDecision(const RSSurfaceRenderParams& surfaceParams);
-    static void UpdateScreenSpecialLayersRecord(RSSurfaceRenderNode& sourceNode,
-        RSSurfaceRenderNode& surfaceNode, RSLogicalDisplayRenderNode& displayNode, bool needCalcScreenSpecialLayer);
+    static void SetWhiteListCropRectToMetaData(
+        const RSRenderThreadParams& uniParam, ScreenId screenId, RectT<uint32_t> cropRect);
+    static void ClipCanvasByWhiteListRect(
+        RSPaintFilterCanvas& canvas, const RSRenderThreadParams& uniParam, ScreenId screenId, RectT<uint32_t> cropRect);
+    static RectT<uint32_t> CalcWhiteListCropRect(RSPaintFilterCanvas& canvas, const Drawing::Rect& whiteListRect,
+        const RSScreenProperty& mirrorScreenProperty, const RSLogicalDisplayRenderParams& sourceLogicalParam,
+        const std::shared_ptr<RSSLRScaleFunction>& scaleManager);
+    static void UpdateScreenSpecialLayersRecord(RSSurfaceRenderNode& sourceNode, RSSurfaceRenderNode& surfaceNode,
+        RSLogicalDisplayRenderNode& displayNode, bool needCalcScreenSpecialLayer);
     static void UpdateSpecialLayersRecord(RSSurfaceRenderNode& node, RSLogicalDisplayRenderNode& displayNode);
     static void NotifyScreenSpecialLayerChange();
     static void DrawDebugRect(RSPaintFilterCanvas& canvas, Drawing::Color color, RectT<uint32_t> rect);

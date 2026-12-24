@@ -16,11 +16,15 @@
 #include <iostream>
 #include <unistd.h>
 #include <surface.h>
+
 #include "foundation/window/window_manager/interfaces/innerkits/wm/window.h"
+
 #include "image_source.h"
+
 #include "pixel_map.h"
 #include "common/rs_common_def.h"
 #include "transaction/rs_interfaces.h"
+#include "transaction/rs_render_interface.h"
 #include "transaction/rs_transaction.h"
 #include "ui/rs_root_node.h"
 #include "ui/rs_display_node.h"
@@ -97,18 +101,14 @@ constexpr size_t VIEWPORT_WIDTH = 3000;
 constexpr size_t VIEWPORT_HEIGHT = 2000;
 constexpr uint32_t BACKGROUND_COLOR = 0XFFFF0000;
 constexpr uint32_t SLEEP_TWO_SECOND = 2;
-constexpr uint32_t SLEEP_FIVE_SECOND = 2;
+constexpr uint32_t SLEEP_FIVE_SECOND = 5;
 
 std::pair<vector<NodeId>, vector<std::shared_ptr<RSSurfaceNode>>> CreateRSSurfaceNodeList(
-    int32_t num, ScreenId screenId, int width = VIEWPORT_WIDTH, int height = VIEWPORT_HEIGHT, int32_t interval = 0)
+    int32_t num, ScreenId screenId, std::shared_ptr<RSUIDirector> rsUiDirector,
+    int width = VIEWPORT_WIDTH, int height = VIEWPORT_HEIGHT, int32_t interval = 0)
 {
     std::pair<vector<NodeId>, vector<std::shared_ptr<RSSurfaceNode>>> nodeList;
     for (int i = 0; i < num; i++) {
-        auto rsUiDirector = CreateRSUIDirector();
-        if (rsUiDirector == nullptr) {
-            MY_LOGE("rsUiDirector is nullptr");
-            return {};
-        }
         RSSurfaceNodeConfig config{
             .SurfaceNodeName = "SurfaceWatermarkRowColTest" + std::to_string(num),
             .isSync = true,
@@ -124,10 +124,10 @@ std::pair<vector<NodeId>, vector<std::shared_ptr<RSSurfaceNode>>> CreateRSSurfac
         surfaceNode->SetBounds({0, 0, width + interval * num, height + interval * num});
         surfaceNode->SetBackgroundColor(BACKGROUND_COLOR);
         surfaceNode->SetFrameGravity(Gravity::RESIZE_ASPECT);
-        RSTransaction::FlushImplicitTransaction();
+        rsUiDirector->SendMessages();
 
         surfaceNode->AttachToDisplay(screenId);
-        RSTransaction::FlushImplicitTransaction();
+        rsUiDirector->SendMessages();
         nodeList.first.push_back(surfaceNode->GetId());
         nodeList.second.push_back(surfaceNode);
         std::cout << "surfaeNodeInit:" + std::to_string(num) << std::endl;
@@ -178,13 +178,22 @@ int main()
         std::cout << std::endl;
     }
 
+    auto rsUiDirector = CreateRSUIDirector();
+    if (rsUiDirector == nullptr) {
+        MY_LOGE("rsUiDirector is nullptr");
+        return EXIT_FAILURE;
+    }
+
     // Create SurfaceNode
     std::pair<vector<NodeId>, vector<std::shared_ptr<RSSurfaceNode>>> nodeList =
-        CreateRSSurfaceNodeList(nodeNum, screenId, width, height);
+        CreateRSSurfaceNodeList(nodeNum, screenId, rsUiDirector, width, height);
 
     if (nodeList.first.size() == 0) {
         return EXIT_FAILURE;
     }
+
+    // Wait for render service to process node creation
+    sleep(SLEEP_TWO_SECOND);
 
     // Input row and col for surface watermark
     uint32_t rowCount = 0;
@@ -197,7 +206,6 @@ int main()
     std::cout << std::endl;
     // SET SurfaceWatermark with user-defined row and col
     string surfaceWatermarkName = "SurfaceWatermarkRowColTest";
-    auto rsUiDirector = CreateRSUIDirector();
     auto rsRenderInterface = rsUiDirector->GetRSUIContext()->GetRSRenderInterface();
     auto res = rsRenderInterface->SetSurfaceWatermark(getpid(),
         surfaceWatermarkName,

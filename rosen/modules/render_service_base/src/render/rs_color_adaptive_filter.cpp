@@ -24,13 +24,13 @@ std::shared_ptr<Drawing::RuntimeShaderBuilder> GetEffectBuilder()
 {
     static auto runtimeEffect = Drawing::RuntimeEffect::CreateForShader(R"(
             uniform shader img;
-            uniform float color;
+            uniform float grayScale;
 
             half4 main(float2 p) {
                 half4 c = img.eval(p);
                 half eps = 0.001;
-
-                if (c.a > 0.1 && abs(c.r - c.g) < eps &&
+                half color = grayScale * c.a;
+                if (abs(c.r - c.g) < eps &&
                     abs(c.r - c.b) < eps) {
                     return half4(color, color, color, c.a);
                 }
@@ -55,7 +55,7 @@ void RSColorAdaptiveFilter::DrawImageRect(Drawing::Canvas& canvas, const std::sh
     }
     effectBuilder->SetChild("img", Drawing::ShaderEffect::CreateImageShader(*image, Drawing::TileMode::CLAMP,
                                        Drawing::TileMode::CLAMP, Drawing::SamplingOptions {}, Drawing::Matrix {}));
-    effectBuilder->SetUniform("color", grayScale_);
+    effectBuilder->SetUniform("grayScale", grayScale_);
     Drawing::Brush brush;
     brush.SetShaderEffect(effectBuilder->MakeShader(nullptr, false));
     canvas.AttachBrush(brush);
@@ -76,7 +76,7 @@ std::shared_ptr<Drawing::Image> RSColorAdaptiveFilter::ApplyFilter(
     }
     effectBuilder->SetChild("img", Drawing::ShaderEffect::CreateImageShader(*image, Drawing::TileMode::CLAMP,
                                        Drawing::TileMode::CLAMP, Drawing::SamplingOptions {}, Drawing::Matrix {}));
-    effectBuilder->SetUniform("color", grayScale);
+    effectBuilder->SetUniform("grayScale", grayScale);
     return effectBuilder->MakeImage(ctx.get(), nullptr, image->GetImageInfo(), false);
 }
 } // namespace OHOS::Rosen

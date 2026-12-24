@@ -31,6 +31,9 @@
 
 namespace OHOS {
 namespace Rosen {
+namespace Impl {
+class WebGLRenderingContextBaseImpl;
+}
 enum : int { WEBGL_1_0 = 0, WEBGL_2_0 };
 
 class WebGLRenderingContextBasicBase : public OHOS::Ace::CanvasRenderContextBase {
@@ -52,6 +55,8 @@ public:
     bool SetWebGLContextAttributes(const std::vector<std::string>& vec);
     napi_value GetContextInstance(napi_env env, std::string className,
         napi_callback constructor, napi_finalize finalize_cb);
+
+    Impl::WebGLRenderingContextBaseImpl& GetWebGLRenderingContextImpl();
 
     int GetBufferWidth() const
     {
@@ -81,7 +86,7 @@ public:
     std::function<void()> updateCallback_;
     napi_ref contextRef_ = nullptr;
 private:
-    std::string GetContextAttr(const std::string& str, const std::string& key, int keyLength, int value);
+    std::string GetContextAttr(const std::string& str, const std::string& key, int value);
     char* bitMapPtr_ = nullptr;
     int bitMapWidth_ = 0;
     int bitMapHeight_ = 0;

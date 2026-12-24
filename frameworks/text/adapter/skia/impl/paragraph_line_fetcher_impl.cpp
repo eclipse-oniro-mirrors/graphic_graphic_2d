@@ -14,7 +14,9 @@
  */
 
 #include "paragraph_line_fetcher_impl.h"
+
 #include "paragraph_impl.h"
+#include "utils/text_log.h"
 namespace OHOS {
 namespace Rosen {
 namespace SPText {
@@ -25,6 +27,12 @@ ParagraphLineFetcherImpl::ParagraphLineFetcherImpl(
 size_t ParagraphLineFetcherImpl::GetLineBreak(size_t startIndex, SkScalar width) const
 {
     if (lineFetcher_ == nullptr) {
+        return 0;
+    }
+    // startIndex/width reach this layer from the bindings; an out-of-range index or a non-positive
+    // width would be forwarded to the layout engine as-is.
+    if (width <= 0 || startIndex >= lineFetcher_->getUnicodeSize()) {
+        TEXT_LOGE("Invalid line break params, startIndex %{public}zu", startIndex);
         return 0;
     }
     return lineFetcher_->getLineBreak(startIndex, width);

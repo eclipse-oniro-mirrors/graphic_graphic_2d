@@ -16,6 +16,11 @@
 #include "gtest/gtest.h"
 #include "params/rs_render_params.h"
 #include "params/rs_surface_render_params.h"
+#include "params/rs_screen_render_params.h"
+#include "params/rs_logical_display_render_params.h"
+#include "params/rs_effect_render_params.h"
+#include "params/rs_depth_render_params.h"
+#include "params/rs_canvas_drawing_render_params.h"
 #include "pipeline/rs_dirty_region_manager.h"
 #include "limit_number.h"
 
@@ -834,21 +839,6 @@ HWTEST_F(RSRenderParamsTest, OnSync_002, TestSize.Level2)
     EXPECT_EQ(targetParams->drawingCacheType_, renderParams->drawingCacheType_);
 }
 
-
-/**
- * @tc.name: RepaintBoundary
- * @tc.desc: Test function MarkRepaintBoundary and IsRepaintBoundary
- * @tc.type:FUNC
- * @tc.require: issuesIC50OX
- */
-HWTEST_F(RSRenderParamsTest, RepaintBoundary, TestSize.Level2)
-{
-    constexpr NodeId id = TestSrc::limitNumber::Uint64[4];
-    std::unique_ptr<RSRenderParams> renderParams = std::make_unique<RSRenderParams>(id);
-    renderParams->MarkRepaintBoundary(true);
-    EXPECT_TRUE(renderParams->IsRepaintBoundary());
-}
-
 /**
  * @tc.name: SetUiFirstRootNode_001
  * @tc.desc: Test function SetUiFirstRootNode
@@ -1364,5 +1354,72 @@ HWTEST_F(RSRenderParamsTest, SetAndGetRealShadowRectTest002, TestSize.Level1)
     Drawing::Rect rect2(50.0f, 60.0f, 70.0f, 80.0f);
     params.SetRealShadowRect(rect2);
     EXPECT_EQ(params.GetRealShadowRect(), rect2);
+}
+/**
+ * @tc.name: GetMemorySize_IncludesStructAndInstanceRootNodeName
+ * @tc.desc: GetMemorySize reports the struct size plus the instance-root-name capacity; a long name grows it.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderParamsTest, GetMemorySize_IncludesStructAndInstanceRootNodeName, TestSize.Level1)
+{
+    constexpr NodeId id = 1;
+    RSRenderParams params(id);
+    const size_t emptySize = params.GetMemorySize();
+ 
+    EXPECT_EQ(params.GetStructSize(), sizeof(RSRenderParams));
+    EXPECT_GE(emptySize, sizeof(RSRenderParams));
+ 
+    const std::string longName(128, 'r');
+    ASSERT_TRUE(params.SetInstanceRootNodeName(longName));
+    const size_t grownSize = params.GetMemorySize();
+ 
+    EXPECT_GT(grownSize, emptySize);
+    // The name buffer is heap-owned, so the reported size covers at least its length on top of the struct.
+    EXPECT_GE(grownSize, sizeof(RSRenderParams) + longName.size());
+}
+ 
+/**
+ * @tc.name: GetMemorySize_CountsRenderGroupCache
+ * @tc.desc: Once renderGroupCache_ is lazily allocated, GetMemorySize includes its object size.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderParamsTest, GetMemorySize_CountsRenderGroupCache, TestSize.Level1)
+{
+    constexpr NodeId id = 1;
+    RSRenderParams params(id);
+    const size_t beforeSize = params.GetMemorySize();
+ 
+    ASSERT_TRUE(params.ExcludedFromNodeGroup(true));
+    const size_t afterSize = params.GetMemorySize();
+ 
+    EXPECT_GT(afterSize, beforeSize);
+    EXPECT_GE(afterSize - beforeSize, sizeof(RSRenderGroupCache));
+}
+ 
+/**
+ * @tc.name: GetStructSize_DerivedOverridesReturnConcreteSize
+ * @tc.desc: Each derived params overrides GetStructSize to sizeof(*this), larger than the base struct.
+ * @tc.type: FUNC
+ * @tc.require: SR20260922905740
+ */
+HWTEST_F(RSRenderParamsTest, GetStructSize_DerivedOverridesReturnConcreteSize, TestSize.Level1)
+{
+    constexpr NodeId id = 1;
+    const size_t baseSize = sizeof(RSRenderParams);
+ 
+    EXPECT_EQ(RSSurfaceRenderParams(id).GetStructSize(), sizeof(RSSurfaceRenderParams));
+    EXPECT_GT(RSSurfaceRenderParams(id).GetStructSize(), baseSize);
+    EXPECT_EQ(RSScreenRenderParams(id).GetStructSize(), sizeof(RSScreenRenderParams));
+    EXPECT_GT(RSScreenRenderParams(id).GetStructSize(), baseSize);
+    EXPECT_EQ(RSLogicalDisplayRenderParams(id).GetStructSize(), sizeof(RSLogicalDisplayRenderParams));
+    EXPECT_GT(RSLogicalDisplayRenderParams(id).GetStructSize(), baseSize);
+    EXPECT_EQ(RSEffectRenderParams(id).GetStructSize(), sizeof(RSEffectRenderParams));
+    EXPECT_GT(RSEffectRenderParams(id).GetStructSize(), baseSize);
+    EXPECT_EQ(RSDepthRenderParams(id).GetStructSize(), sizeof(RSDepthRenderParams));
+    EXPECT_GT(RSDepthRenderParams(id).GetStructSize(), baseSize);
+    EXPECT_EQ(RSCanvasDrawingRenderParams(id).GetStructSize(), sizeof(RSCanvasDrawingRenderParams));
+    EXPECT_GT(RSCanvasDrawingRenderParams(id).GetStructSize(), baseSize);
 }
 } // namespace OHOS::Rosen

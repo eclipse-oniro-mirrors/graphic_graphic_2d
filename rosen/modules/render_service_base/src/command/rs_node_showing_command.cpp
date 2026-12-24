@@ -194,14 +194,25 @@ void RSNodeGetShowingPropertiesAndCancelAnimation::Process(RSContext& context)
 bool RSNodeGetShowingPropertiesAndCancelAnimation::IsCallingPidValid(pid_t callingPid,
     const RSRenderNodeMap& nodeMap) const
 {
-    for (auto& [key, _] : propertiesMap_) {
-        auto& nodeId = key.first;
+    for (auto& [key, value] : propertiesMap_) {
+        auto nodeId = key.first;
         if (ExtractPid(nodeId) != callingPid && !nodeMap.IsUIExtensionAuthorized(nodeId, callingPid)) {
             ROSEN_LOGE("RSNodeGetShowingPropertiesAndCancelAnimation::IsCallingPidValid, "
                 "callingPid [%{public}d] no permission "
                 "EXECUTE_SYNCHRONOUS_TASK on node [%{public}" PRIu64 "] ",
                 static_cast<int>(callingPid), nodeId);
             return false;
+        }
+        auto& animations = value.second;
+        for (auto animationId : animations) {
+            pid_t animationPid = ExtractPid(animationId);
+            if (animationPid != callingPid) {
+                ROSEN_LOGE("RSNodeGetShowingPropertiesAndCancelAnimation::IsCallingPidValid, "
+                    "callingPid [%{public}d] no permission on anim [%{public}" PRIu64 "]"
+                    ", animationPid [%{public}d]",
+                    static_cast<int>(callingPid), animationId, static_cast<int>(animationPid));
+                return false;
+            }
         }
     }
     return true;
@@ -214,7 +225,8 @@ bool RSNodeGetAnimationsValueFraction::Marshalling(Parcel& parcel) const
            RSMarshallingHelper::Marshalling(parcel, timeoutNS_) &&
            RSMarshallingHelper::Marshalling(parcel, success_) &&
            RSMarshallingHelper::Marshalling(parcel, nodeId_) &&
-           RSMarshallingHelper::Marshalling(parcel, animationId_);
+           RSMarshallingHelper::Marshalling(parcel, animationId_) &&
+           RSMarshallingHelper::Marshalling(parcel, fraction_);
     return result;
 }
 
@@ -252,6 +264,9 @@ bool RSNodeGetAnimationsValueFraction::ReadFromParcel(Parcel& parcel)
     }
     RS_PROFILER_PATCH_NODE_ID(parcel, nodeId_);
     if (!RSMarshallingHelper::UnmarshallingPidPlusId(parcel, animationId_)) {
+        return false;
+    }
+    if (!RSMarshallingHelper::Unmarshalling(parcel, fraction_)) {
         return false;
     }
     return true;

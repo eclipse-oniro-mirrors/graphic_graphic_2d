@@ -28,7 +28,6 @@
 #include "draw/brush.h"
 #include "drawable/rs_surface_render_node_drawable.h"
 #include "feature/uifirst/rs_sub_thread_manager.h"
-#include "feature/watermark/rs_surface_watermark.h"
 #include "feature/uifirst/rs_uifirst_manager.h"
 #include "feature/opinc/rs_opinc_draw_cache.h"
 #include "memory/rs_tag_tracker.h"
@@ -319,7 +318,7 @@ void RsSubThreadCache::InitCacheSurface(Drawing::GPUContext* gpuContext,
 {
     bool isNeedFP16 = hdrParam.first;
     RS_TRACE_NAME_FMT("InitCacheSurface id:%" PRIu64" targetColorGamut:%d isNeedFP16:%d",
-        nodeId_, targetColorGamut_, isNeedFP16);
+        nodeId_, targetColorGamut_.load(), isNeedFP16);
     if (!nodeDrawable) {
         RS_LOGE("InitCacheSurface nodeDrawable is nullptr");
         return;
@@ -383,13 +382,14 @@ void RsSubThreadCache::InitCacheSurface(Drawing::GPUContext* gpuContext,
         // When the colorType is FP16, the colorspace of the uifirst buffer must be sRGB
         // In other cases, the colorspace follows the targetColorGamut_
         auto colorSpace = Drawing::ColorSpace::CreateSRGB();
-        RS_LOGD("InitCacheSurface sub thread cache's targetColorGamut_ is [%{public}d]", targetColorGamut_);
+        auto targetColorGamut = targetColorGamut_.load();
+        RS_LOGD("InitCacheSurface sub thread cache's targetColorGamut_ is [%{public}d]", targetColorGamut);
         if (isNeedFP16) {
             format = VK_FORMAT_R16G16B16A16_SFLOAT;
             colorType = Drawing::ColorType::COLORTYPE_RGBA_F16;
             RS_LOGD("InitCacheSurface colorType is FP16, take colorspace to sRGB");
-        } else if (targetColorGamut_ != GRAPHIC_COLOR_GAMUT_SRGB) {
-            colorSpace = (targetColorGamut_ == GRAPHIC_COLOR_GAMUT_DISPLAY_P3) ?
+        } else if (targetColorGamut != GRAPHIC_COLOR_GAMUT_SRGB) {
+            colorSpace = (targetColorGamut == GRAPHIC_COLOR_GAMUT_DISPLAY_P3) ?
                 Drawing::ColorSpace::CreateRGB(Drawing::CMSTransferFuncType::SRGB, Drawing::CMSMatrixType::DCIP3) :
                 Drawing::ColorSpace::CreateRGB(Drawing::CMSTransferFuncType::SRGB, Drawing::CMSMatrixType::REC2020);
         }
@@ -1033,6 +1033,7 @@ void RsSubThreadCache::UpdateCacheSurfaceInfo(RSSurfaceRenderNodeDrawable* surfa
     cacheSurfaceInfo_.isContainShadow = surfaceParams->IsUIFirstLeashAllEnable();
     cacheSurfaceInfo_.colorSpace = targetColorGamut_;
     cacheSurfaceInfo_.processedSubSurfaceNodeIds = surfaceParams->GetAllSubSurfaceNodeIds();
+    cacheSurfaceInfo_.uifirstContentReady = surfaceParams->GetUifirstContentReady();
     if (const auto& uniParam = RSUniRenderThread::Instance().GetRSRenderThreadParams()) {
         cacheSurfaceInfo_.vsyncId = uniParam->GetVsyncId();
         cacheSurfaceInfo_.SetCacheUifirstScale(uniParam->GetUiFirstScale());
@@ -1244,7 +1245,7 @@ bool RsSubThreadCache::DealWithUIFirstCache(DrawableV2::RSSurfaceRenderNodeDrawa
     if (needDrawInUniRenderThread) {
         surfaceDrawable->DrawForeground(canvas, bounds);
     }
-    RSSurfaceWatermarkHelper::DrawCommSurfaceWatermark(canvas, surfaceParams);
+    surfaceDrawable->DrawCommSurfaceWatermark(canvas, surfaceParams);
     if (uniParams.GetUIFirstDebugEnabled()) {
         DrawUIFirstDfx(canvas, enableType, surfaceParams, drawCacheSuccess);
     }

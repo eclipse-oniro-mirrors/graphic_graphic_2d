@@ -59,6 +59,7 @@ public:
     static ani_object GetPixelMap(ani_env* env, ani_object obj);
     static ani_object SetGpuResourceTag(ani_env* env, ani_object obj, ani_int tagId, ani_string tagName);
     static ani_string GetGpuMemoryStatistics(ani_env* env, ani_object obj);
+    static void ReleaseGpuContext(ani_env* env, ani_object obj);
     static ani_object CreateEffectFromPtr(ani_env* env, std::shared_ptr<Media::PixelMap> pixelMap);
     static ani_object KitTransferStaticEffect(ani_env* env, ani_class cls, ani_object obj);
     static ani_object kitTransferDynamicEffect(ani_env* env, ani_class cls, ani_long obj);

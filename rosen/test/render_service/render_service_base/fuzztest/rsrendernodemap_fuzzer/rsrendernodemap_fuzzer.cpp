@@ -85,6 +85,7 @@ bool DoSomethingInterestingWithMyAPI(const uint8_t* data, size_t size)
     rsRenderNodeMap.ObtainScreenLockWindowNodeId(surfaceNode);
     rsRenderNodeMap.ObtainLauncherNodeId(surfaceNode);
     rsRenderNodeMap.GetVisibleLeashWindowCount();
+    rsRenderNodeMap.GetSurfaceNodeMapSize();
     return true;
 }
 } // namespace Rosen

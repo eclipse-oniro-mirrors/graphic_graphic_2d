@@ -22,6 +22,7 @@
 
 #include "common/rs_common_def.h"
 #include "effect/rs_render_property_tag.h"
+#include "pipeline/rs_paint_filter_canvas.h"
 #include "property/rs_properties_def.h"
 #include "render/rs_filter.h"
 namespace OHOS::Rosen {
@@ -63,10 +64,6 @@ public:
     static void DrawColorUsingSDFWithDRM(Drawing::Canvas* canvas, const Drawing::Rect* rect, bool isDark,
         const std::shared_ptr<Drawing::GEVisualEffectContainer>& geContainer, const std::string& effectTag,
         const std::string& shapeTag);
-    // Draw ColorNGFilter (Binarization/LightUpEffect/DynamicDim) using GE image effect pipeline.
-    // Uses GetDeviceClipBounds() for snapshot region and image-local coordinates for GE context.
-    static void DrawColorNGFilter(Drawing::Canvas* canvas, const Drawing::Rect* rect,
-        const std::shared_ptr<Drawing::GEVisualEffectContainer>& visualEffectContainer);
     static void DrawBackgroundEffect(RSPaintFilterCanvas* canvas, const std::shared_ptr<RSFilter>& rsFilter,
         NodeId filterId, const std::unique_ptr<RSFilterCacheManager>& cacheManager, const Drawing::RectI& bounds,
         bool behindWindow = false);
@@ -76,7 +73,6 @@ public:
         const std::unique_ptr<RSFilterCacheManager>& cacheManager, NodeId id, const bool isForegroundFilter,
         const std::optional<Drawing::RectI>& snapshotRect = std::nullopt,
         const std::optional<Drawing::RectI>& drawRect = std::nullopt);
-    static bool IsBlurFilterType(const RSFilter::FilterType& filterType);
     static float GetBlurFilterRadius(const std::shared_ptr<RSFilter>& rsFilter);
     static void ApplySDFShapeToFilter(
         const RSProperties& properties, const std::shared_ptr<RSDrawingFilter>& drawingFilter, NodeId nodeId);
@@ -84,6 +80,8 @@ public:
         float radius, float saturation, float brightness, RSColor maskColor);
     static bool RSFilterSetPixelStretch(const RSProperties& property, const std::shared_ptr<RSFilter>& filter);
     static void RSFilterRemovePixelStretch(const std::shared_ptr<RSFilter>& filter);
+    static bool ApplyCoverageFilterRects(Drawing::Canvas* canvas, const Drawing::Rect* rect,
+        const std::shared_ptr<RSFilter>& filter, Drawing::RectI& snapshotRect, Drawing::RectI& drawRect);
     RSB_EXPORT static int GetAndResetBlurCnt();
     static void IncBlurCnt() { g_blurCnt++; }
     static void DecBlurCnt() { g_blurCnt--; }
@@ -93,14 +91,30 @@ public:
 
     static void SetPointLightData(
         const std::shared_ptr<RSNGRenderShaderBase>& shader, const RSRenderNode& node);
+    static bool CheckPointLightValid(const RSProperties& properties);
 private:
     static std::shared_ptr<RSNGRenderShapeBase> CreateDefaultRRectShape(const RRect& sdfRRect, NodeId nodeId);
-    static void ClipVisibleRect(RSPaintFilterCanvas* canvas);
+    inline static void ClipVisibleRect(RSPaintFilterCanvas* canvas);
     static std::shared_ptr<Drawing::ColorFilter> GenerateMaterialColorFilter(float sat, float brt);
     static void ApplySDFShapeToMagnifier(
         const RSProperties& properties, const std::shared_ptr<RSNGRenderFilterBase>& renderFilter, NodeId nodeId);
+    static bool CalcPixelStretchRects(Drawing::Canvas& canvas, const Drawing::Rect& nodeBounds,
+        const Vector4f& pixelStretch, Drawing::RectI& snapshotRect, Drawing::RectI& drawRect);
     inline static std::atomic<int> g_blurCnt = 0;
 };
+
+inline void RSEffectDrawableUtils::ClipVisibleRect(RSPaintFilterCanvas* canvas)
+{
+    auto visibleRectF = canvas->GetVisibleRect();
+    visibleRectF.Round();
+    auto visibleIRect = Drawing::RectI(
+        static_cast<int32_t>(visibleRectF.GetLeft()), static_cast<int32_t>(visibleRectF.GetTop()),
+        static_cast<int32_t>(visibleRectF.GetRight()), static_cast<int32_t>(visibleRectF.GetBottom()));
+    auto deviceClipRect = canvas->GetDeviceClipBounds();
+    if (!visibleIRect.IsEmpty() && deviceClipRect.Intersect(visibleIRect)) {
+        canvas->ClipIRect(visibleIRect, Drawing::ClipOp::INTERSECT);
+    }
+}
 } // namespace DrawableV2
 } // namespace OHOS::Rosen
 #endif // RENDER_SERVICE_BASE_DRAWABLE_RS_EFFECT_DRAWABLE_UTILS_H

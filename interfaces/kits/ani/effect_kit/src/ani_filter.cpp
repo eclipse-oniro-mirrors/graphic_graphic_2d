@@ -26,6 +26,8 @@
 #include <unordered_map>
 
 #include "effect_errors.h"
+#include "effect_image_chain.h"
+#include "effect_types.h"
 #include "effect_utils.h"
 #include "effect/shader_effect.h"
 #include "filter_napi.h"
@@ -104,7 +106,7 @@ ani_object AniFilter::Blur(ani_env* env, ani_object obj, ani_double param)
         radius = static_cast<float>(param);
     }
     auto blur = EffectImageFilter::Blur(radius, tileMode);
-    aniFilter->AddNextFilter(blur, "blur");
+    aniFilter->AddNextFilter(blur, FILTER_TYPE_BLUR);
 
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), "l:", reinterpret_cast<ani_long>(aniFilter));
@@ -118,7 +120,7 @@ ani_object AniFilter::Grayscale(ani_env* env, ani_object obj)
         return AniEffectKitUtils::CreateAniUndefined(env);
     }
     auto grayscale = EffectImageFilter::Grayscale();
-    aniFilter->AddNextFilter(grayscale, "grayscale");
+    aniFilter->AddNextFilter(grayscale, FILTER_TYPE_GRAYSCALE);
 
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -177,7 +179,7 @@ ani_object AniFilter::Blur(ani_env* env, ani_object obj, ani_double param, ani_e
     Drawing::TileMode tileMode = static_cast<Drawing::TileMode>(enumIndex);
 
     auto blur = EffectImageFilter::Blur(radius, tileMode);
-    aniFilter->AddNextFilter(blur, "blur");
+    aniFilter->AddNextFilter(blur, FILTER_TYPE_BLUR);
 
     return AniEffectKitUtils::CreateAniObject(env, ANI_CLASS_FILTER.c_str(), nullptr,
         reinterpret_cast<ani_long>(aniFilter));
@@ -197,7 +199,7 @@ ani_object AniFilter::Brightness(ani_env* env, ani_object obj, ani_double param)
     }
 
     auto brightness = EffectImageFilter::Brightness(bright);
-    aniFilter->AddNextFilter(brightness, "brightness");
+    aniFilter->AddNextFilter(brightness, FILTER_TYPE_BRIGHTNESS);
 
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -212,7 +214,7 @@ ani_object AniFilter::Invert(ani_env* env, ani_object obj)
     }
 
     auto invert = EffectImageFilter::Invert();
-    aniFilter->AddNextFilter(invert, "invert");
+    aniFilter->AddNextFilter(invert, FILTER_TYPE_INVERT);
 
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -248,7 +250,7 @@ ani_object AniFilter::SetColorMatrix(ani_env* env, ani_object obj, ani_object ar
     colorMatrix.SetArray(matrix);
 
     auto applyColorMatrix = EffectImageFilter::ApplyColorMatrix(colorMatrix);
-    aniFilter->AddNextFilter(applyColorMatrix, "setColorMatrix");
+    aniFilter->AddNextFilter(applyColorMatrix, FILTER_TYPE_SET_COLOR_MATRIX);
 
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -256,31 +258,34 @@ ani_object AniFilter::SetColorMatrix(ani_env* env, ani_object obj, ani_object ar
 
 static bool GetDoubleProperty(ani_env* env, ani_object obj, const char* name, double& value)
 {
-    ani_double val = 0.0;
-    if (env->Object_GetPropertyByName_Double(obj, name, &val) != ANI_OK) {
-        return false;
+    auto isValid = [](ani_double v) {
+        return std::isfinite(v) &&
+            std::abs(v) <= static_cast<double>(std::numeric_limits<float>::max());
+    };
+    ani_double primitiveVal = 0.0;
+    if (env->Object_GetPropertyByName_Double(obj, name, &primitiveVal) == ANI_OK) {
+        if (!isValid(primitiveVal)) {
+            return false;
+        }
+        value = primitiveVal;
+        return true;
     }
-    if (!std::isfinite(val)) {
-        return false;
-    }
-    value = val;
-    return true;
-}
-
-static bool GetNumberElement(ani_env* env, ani_object arr, int index, double& value)
-{
+    // Optional double fields are boxed references in static ArkTS; read as ref then call toDouble()
     ani_ref ref {};
-    if (env->Object_CallMethodByName_Ref(arr, "$_get", "i:Y", &ref, (ani_int)index) != ANI_OK) {
+    if (env->Object_GetPropertyByName_Ref(obj, name, &ref) != ANI_OK) {
         return false;
     }
-    ani_double val = 0.0;
-    if (env->Object_CallMethodByName_Double(static_cast<ani_object>(ref), "toDouble", ":d", &val) != ANI_OK) {
+    ani_boolean isUndefined = ANI_TRUE;
+    env->Reference_IsUndefined(ref, &isUndefined);
+    if (isUndefined) {
         return false;
     }
-    if (!std::isfinite(val) || std::abs(val) > static_cast<double>(std::numeric_limits<float>::max())) {
+    ani_double boxedVal = 0.0;
+    if (env->Object_CallMethodByName_Double(static_cast<ani_object>(ref), "toDouble", ":d", &boxedVal) != ANI_OK ||
+        !isValid(boxedVal)) {
         return false;
     }
-    value = val;
+    value = boxedVal;
     return true;
 }
 
@@ -299,44 +304,36 @@ static bool GetObjectProperty(ani_env* env, ani_object obj, const char* name, an
     return true;
 }
 
-static void ParsePoint(ani_env* env, ani_array val, Drawing::PointF& point)
+static void ParsePoint(ani_env* env, ani_object val, Drawing::PointF& point)
 {
-    constexpr uint32_t pointIdxX = 0;
-    constexpr uint32_t pointIdxY = 1;
-    constexpr ani_size pointArrayLength = static_cast<ani_size>(2);
-    ani_size length = 0;
-    if (env->Array_GetLength(val, &length) != ANI_OK || length != pointArrayLength) {
-        EFFECT_LOG_E("ParsePoint array length must be 2, actual=%{public}u", static_cast<uint32_t>(length));
-        return;
-    }
     double x = 0.0;
     double y = 0.0;
-    if (!GetNumberElement(env, val, pointIdxX, x) || !GetNumberElement(env, val, pointIdxY, y)) {
-        EFFECT_LOG_E("ParsePoint array element parse fail");
-        return;
+    if (!GetDoubleProperty(env, val, "x", x)) {
+        x = 0.0;
+    }
+    if (!GetDoubleProperty(env, val, "y", y)) {
+        y = 0.0;
     }
     point.Set(static_cast<float>(x), static_cast<float>(y));
 }
 
-static void ParseColor(ani_env* env, ani_array val, Drawing::Color& color)
+static void ParseColor(ani_env* env, ani_object val, Drawing::Color& color)
 {
-    constexpr uint32_t colorIdxR = 0;
-    constexpr uint32_t colorIdxG = 1;
-    constexpr uint32_t colorIdxB = 2;
-    constexpr uint32_t colorIdxA = 3;
-    constexpr ani_size colorArrayLength = static_cast<ani_size>(4);
-    ani_size length = 0;
-    if (env->Array_GetLength(val, &length) != ANI_OK || length != colorArrayLength) {
-        EFFECT_LOG_E("ParseColor array length must be 4, actual=%{public}u", static_cast<uint32_t>(length));
-        return;
-    }
+    auto getChannel = [env, val](const char* name, double& result) -> bool {
+        ani_int intVal = 0;
+        if (env->Object_GetPropertyByName_Int(val, name, &intVal) == ANI_OK) {
+            result = static_cast<double>(intVal);
+            return true;
+        }
+        return GetDoubleProperty(env, val, name, result);
+    };
     double r = 0.0;
     double g = 0.0;
     double b = 0.0;
     double a = 0.0;
-    if (!GetNumberElement(env, val, colorIdxR, r) || !GetNumberElement(env, val, colorIdxG, g) ||
-        !GetNumberElement(env, val, colorIdxB, b) || !GetNumberElement(env, val, colorIdxA, a)) {
-        EFFECT_LOG_E("ParseColor array element parse fail");
+    if (!getChannel("red", r) || !getChannel("green", g) ||
+        !getChannel("blue", b) || !getChannel("alpha", a)) {
+        EFFECT_LOG_E("ParseColor object property parse fail");
         return;
     }
     auto clampChannel = [](double v) -> uint32_t {
@@ -359,7 +356,7 @@ static ShadowOptions ParseShadowOptions(ani_env* env, ani_object val)
 
     ani_object lightDir = nullptr;
     if (GetObjectProperty(env, val, "lightDirection", lightDir)) {
-        ParsePoint(env, static_cast<ani_array>(lightDir), options.lightDirection);
+        ParsePoint(env, lightDir, options.lightDirection);
     }
 
     double shadowDistance = 0.0;
@@ -369,7 +366,7 @@ static ShadowOptions ParseShadowOptions(ani_env* env, ani_object val)
 
     ani_object colorVal = nullptr;
     if (GetObjectProperty(env, val, "color", colorVal)) {
-        ParseColor(env, static_cast<ani_array>(colorVal), options.color);
+        ParseColor(env, colorVal, options.color);
     }
 
     return options;
@@ -533,16 +530,20 @@ ani_object AniFilter::Outline(ani_env* env, ani_object obj, ani_double outlineWi
         EFFECT_LOG_E("AniFilter Outline GetFilterFromEnv failed");
         return AniEffectKitUtils::CreateAniUndefined(env);
     }
-    if (!std::isfinite(outlineWidth) || outlineWidth < 0.0) {
+    if (!std::isfinite(outlineWidth)) {
         EFFECT_LOG_E("AniFilter Outline outlineWidth is invalid, skip this filter");
         return AniEffectKitUtils::CreateAniObject(
             env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
+    }
+    if (outlineWidth < 0.0) {
+        EFFECT_LOG_I("AniFilter Outline outlineWidth is negative, clamp to 0");
+        outlineWidth = 0.0;
     }
     float width = static_cast<float>(outlineWidth);
     ShadowOptions options = ParseShadowOptions(env, shadowOptions);
     auto outline = EffectImageFilter::Outline(width, options);
     if (outline != nullptr) {
-        aniFilter->AddNextFilter(outline, "outline");
+        aniFilter->AddNextFilter(outline, FILTER_TYPE_OUTLINE);
     }
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -568,7 +569,7 @@ ani_object AniFilter::Halftone(ani_env* env, ani_object obj, ani_object halftone
     ShadowOptions options = ParseShadowOptions(env, shadowOptions);
     auto halftone = EffectImageFilter::Halftone(params, width, options);
     if (halftone != nullptr) {
-        aniFilter->AddNextFilter(halftone, "halftone");
+        aniFilter->AddNextFilter(halftone, FILTER_TYPE_HALFTONE);
     }
     return AniEffectKitUtils::CreateAniObject(
         env, ANI_CLASS_FILTER.c_str(), nullptr, reinterpret_cast<ani_long>(aniFilter));
@@ -598,7 +599,7 @@ ani_object AniFilter::Emboss(ani_env* env, ani_object obj, ani_double outlineWid
     // the sticker is the effect chain input image, supplied by EffectImageChain on apply
     auto emboss = EffectImageFilter::StickerEmboss(params);
     if (emboss != nullptr) {
-        aniFilter->AddNextFilter(emboss, "emboss");
+        aniFilter->AddNextFilter(emboss, FILTER_TYPE_EMBOSS);
     }
 
     return AniEffectKitUtils::CreateAniObject(
@@ -631,7 +632,7 @@ ani_object AniFilter::Iridescence(ani_env* env, ani_object obj, ani_object iride
     // the sticker is the effect chain input image, supplied by EffectImageChain on apply
     auto iridescence = EffectImageFilter::StickerLaserShader(params);
     if (iridescence != nullptr) {
-        aniFilter->AddNextFilter(iridescence, "iridescence");
+        aniFilter->AddNextFilter(iridescence, FILTER_TYPE_IRIDESCENCE);
     }
 
     return AniEffectKitUtils::CreateAniObject(
@@ -666,13 +667,16 @@ ani_object AniFilter::SetGpuResourceTag(ani_env* env, ani_object obj, ani_int ta
     if (tagName != nullptr) {
         ani_size len = 0;
         if (env->String_GetUTF8Size(tagName, &len) == ANI_OK && len > 0) {
-            std::vector<char> buf(len + 1);
+            // String_GetUTF8 rejects undersized buffers (ANI_BUFFER_TO_SMALL), so cap the fetch
+            // at the parse limit with a byte-range substring fetch; overlong tails are not copied.
+            const ani_size fetchLen = std::min<ani_size>(len, MAX_CUSTOM_TAG_NAME_LEN);
+            std::vector<char> buf(fetchLen + 1);
             ani_size realLen = 0;
-            if (env->String_GetUTF8(tagName, buf.data(), len + 1, &realLen) == ANI_OK) {
+            if (env->String_GetUTF8SubString(tagName, 0, fetchLen, buf.data(), fetchLen + 1, &realLen) == ANI_OK) {
                 buf[realLen] = '\0';
                 name = std::string(buf.data(), realLen);
             } else {
-                EFFECT_LOG_E("SetGpuResourceTag String_GetUTF8 failed");
+                EFFECT_LOG_E("SetGpuResourceTag String_GetUTF8SubString failed");
             }
         }
     }
@@ -765,6 +769,20 @@ ani_object AniFilter::kitTransferDynamicEffect(ani_env* env,  ani_class cls, ani
     return result;
 }
 
+void AniFilter::ReleaseGpuContext(ani_env* env, ani_object obj)
+{
+    AniFilter* thisFilter = AniEffectKitUtils::GetFilterFromEnv(env, obj);
+    if (thisFilter == nullptr) {
+        EFFECT_LOG_E("AniFilter ReleaseGpuContext GetFilterFromEnv fail");
+        return;
+    }
+    int32_t errorCode = EFFECT_SUCCESS;
+    EffectImageChain::ReleaseGpuContext(&errorCode);
+    if (errorCode != EFFECT_SUCCESS) {
+        EFFECT_LOG_E("AniFilter ReleaseGpuContext fail, errorCode: %{public}d", errorCode);
+    }
+}
+
 ani_status AniFilter::Init(ani_env* env)
 {
     static const char* className = ANI_CLASS_FILTER.c_str();
@@ -793,19 +811,19 @@ ani_status AniFilter::Init(ani_env* env)
         ani_native_function { "setColorMatrixNative", nullptr,
             reinterpret_cast<void*>(OHOS::Rosen::AniFilter::SetColorMatrix) },
         ani_native_function { "outlineNative",
-            "dC{@ohos.effectKit.effectKit.ShadowOptions}:C{@ohos.effectKit.effectKit.Filter}",
+            "dC{std.core.Object}:C{@ohos.effectKit.effectKit.Filter}",
             reinterpret_cast<void*>(static_cast<ani_object(*)(ani_env*, ani_object, ani_double, ani_object)>
             (&OHOS::Rosen::AniFilter::Outline)) },
         ani_native_function { "halftoneNative",
-            "C{@ohos.effectKit.effectKit.HalftoneParam}"
-            "dC{@ohos.effectKit.effectKit.ShadowOptions}:C{@ohos.effectKit.effectKit.Filter}",
+            "C{std.core.Object}"
+            "dC{std.core.Object}:C{@ohos.effectKit.effectKit.Filter}",
             reinterpret_cast<void*>(static_cast<ani_object(*)(ani_env*, ani_object, ani_object, ani_double,
             ani_object)>(&OHOS::Rosen::AniFilter::Halftone)) },
         ani_native_function { "embossNative",
             "dC{@ohos.effectKit.effectKit.EmbossParam}:C{@ohos.effectKit.effectKit.Filter}",
             reinterpret_cast<void*>(OHOS::Rosen::AniFilter::Emboss) },
         ani_native_function { "iridescenceNative",
-            "C{@ohos.effectKit.effectKit.IridescenceParam}dC{@ohos.effectKit.effectKit.ShadowOptions}"
+            "C{@ohos.effectKit.effectKit.IridescenceParam}dC{std.core.Object}"
             ":C{@ohos.effectKit.effectKit.Filter}",
             reinterpret_cast<void*>(static_cast<ani_object(*)(ani_env*, ani_object, ani_object, ani_double,
                 ani_object)>(&OHOS::Rosen::AniFilter::Iridescence)) },
@@ -816,6 +834,8 @@ ani_status AniFilter::Init(ani_env* env)
             reinterpret_cast<void*>(OHOS::Rosen::AniFilter::SetGpuResourceTag) },
         ani_native_function { "getGpuMemoryStatisticsNative", ":C{std.core.String}",
             reinterpret_cast<void*>(OHOS::Rosen::AniFilter::GetGpuMemoryStatistics) },
+        ani_native_function { "releaseGpuContextNative", nullptr,
+            reinterpret_cast<void*>(OHOS::Rosen::AniFilter::ReleaseGpuContext) },
     };
     ani_status ret = env->Class_BindNativeMethods(cls, methods.data(), methods.size());
     if (ret != ANI_OK) {

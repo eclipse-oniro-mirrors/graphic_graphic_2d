@@ -250,13 +250,18 @@ bool RSTvMetadataManager::IsSdpInfoAppId(const std::string& bundleName)
 
 void RSTvMetadataManager::SetUniRenderThreadParam(std::unique_ptr<RSRenderThreadParams>& renderThreadParams)
 {
-    renderThreadParams->SetCachedNodeId(cachedSurfaceNodeId_);
+    NodeId cachedNodeId = 0;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        cachedNodeId = cachedSurfaceNodeId_;
+    }
+    renderThreadParams->SetCachedNodeId(cachedNodeId);
     const auto& selfDrawingNodes = RSMainThread::Instance()->GetSelfDrawingNodes();
     for (auto& surfaceNode : selfDrawingNodes) {
         if (surfaceNode == nullptr) {
             continue;
         }
-        if (surfaceNode->GetId() == cachedSurfaceNodeId_) {
+        if (surfaceNode->GetId() == cachedNodeId) {
             bool isOnTheTree = surfaceNode->IsOnTheTree();
             NodeId nodeId = surfaceNode->GetId();
             renderThreadParams->SetCachedNodeOnTheTree(isOnTheTree);
