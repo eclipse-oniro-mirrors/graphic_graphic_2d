@@ -799,7 +799,7 @@ int32_t RSScreenManager::SetMirrorScreenVisibleRect(ScreenId id, const Rect& mai
     if (mainScreenRect.w < 0 || mainScreenRect.h < 0 ||
         mainScreenRect.x > INT32_MAX - mainScreenRect.w ||
         mainScreenRect.y > INT32_MAX - mainScreenRect.h) {
-        RS_LOGW("%{public}s: invalid visible rect[%{public}d, %{public}d, %{public}d, %{public}d]", _func_,
+        RS_LOGW("%{public}s: invalid visible rect[%{public}d, %{public}d, %{public}d, %{public}d]", __func__,
             mainScreenRect.x, mainScreenRect.y, mainScreenRect.w, mainScreenRect.h);
         return INVALID_ARGUMENTS;
     }

@@ -67,7 +67,7 @@ void RSFoldScreenManager::Init()
         BOOTEVENT_BOOT_COMPLETED.c_str(), OnBootComplete, this);
     if (UNLIKELY(watchRet != 0)) {
         RS_LOGW("%{public}s watch boot completed event failed, ret:%{public}d, retry later.",
-            _func_, watchRet);
+            __func__, watchRet);
         CheckBootCompleted();
         return;
     }
@@ -82,12 +82,12 @@ void RSFoldScreenManager::Init()
 void RSFoldScreenManager::CheckBootCompleted()
 {
     if (UNLIKELY(RSSystemProperties::GetBootCompleted())) {
-        RS_LOGW("%{public}s boot completed.", _func_);
+        RS_LOGW("%{public}s boot completed.", __func__);
         UnRegisterSensorCallback();
         return;
     }
     if (mainHandler_ == nullptr) {
-        RS_LOGW("%{public}s mainHandler_ is nullptr, stop checking boot completed.", _func_);
+        RS_LOGW("%{public}s mainHandler_ is nullptr, stop checking boot completed.", __func__);
         return;
     }
     mainHandler_->PostDelayTask([this]() { CheckBootCompleted(); }, WATCH_BOOT_COMPLETED_RETRY_INTERVAL);

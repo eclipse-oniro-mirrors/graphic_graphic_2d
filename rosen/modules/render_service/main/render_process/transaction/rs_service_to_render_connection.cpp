@@ -30,7 +30,7 @@ bool RSServiceToRenderConnection::NotifyScreenConnectInfoToRender(const sptr<RSS
     const sptr<IRSComposerToRenderConnection>& composerToRenderConn)
 {
     if (renderProcessAgent_ == nullptr) {
-        RS_LOGE("%{public}s: renderProcessAgent_ is nullptr", _func_);
+        RS_LOGE("%{public}s: renderProcessAgent_ is nullptr", __func__);
         return false;
     }
     return renderProcessAgent_->NotifyScreenConnectInfoToRender(
@@ -40,7 +40,7 @@ bool RSServiceToRenderConnection::NotifyScreenConnectInfoToRender(const sptr<RSS
 bool RSServiceToRenderConnection::NotifyScreenDisconnectInfoToRender(ScreenId screenId)
 {
     if (renderProcessAgent_ == nullptr) {
-        RS_LOGE("%{public}s: renderProcessAgent_ is nullptr", _func_);
+        RS_LOGE("%{public}s: renderProcessAgent_ is nullptr", __func__);
         return false;
     }
     return renderProcessAgent_->NotifyScreenDisconnectInfoToRender(screenId);
@@ -50,7 +50,7 @@ bool RSServiceToRenderConnection::NotifyScreenPropertyChangedInfoToRender(
     ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& screenProperty)
 {
     if (renderProcessAgent_ == nullptr) {
-        RS_LOGE("%{public}s: renderProcessAgent_ is nullptr", _func_);
+        RS_LOGE("%{public}s: renderProcessAgent_ is nullptr", __func__);
         return false;
     }
     return renderProcessAgent_->NotifyScreenPropertyChangedInfoToRender(id, type, screenProperty);

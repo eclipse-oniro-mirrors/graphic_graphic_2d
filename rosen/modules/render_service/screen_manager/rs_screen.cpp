@@ -1253,7 +1253,7 @@ int32_t RSScreen::GetScreenGamutMap(ScreenGamutMap &mode) const
     int32_t result = hdiScreen_->GetScreenGamutMap(hdiMode);
     if (result == GRAPHIC_DISPLAY_SUCCESS) {
         if (hdiMode < GRAPHIC_GAMUT_MAP_CONSTANT || hdiMode > GRAPHIC_GAMUT_MAP_HDR_EXPANSION) {
-            RS_LOGE("%{public}s invalid hdiMode:%{public}d", _func_, static_cast<int32_t>(hdiMode));
+            RS_LOGE("%{public}s invalid hdiMode:%{public}d", __func__, static_cast<int32_t>(hdiMode));
             return StatusCode::HDI_ERROR;
         }
         mode = static_cast<ScreenGamutMap>(hdiMode);
