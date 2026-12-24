@@ -318,6 +318,23 @@ bool ConvertVector4fFromTaiheArray(OHOS::Rosen::Vector4f& vector4f, taihe::array
     return true;
 }
 
+static bool IsDoubleTupleItem(ani_env* env, ani_ref tupleItem, ani_class doubleClass, const char* caller)
+{
+    ani_boolean isNullish = false;
+    if (env->Reference_IsNullishValue(tupleItem, &isNullish) != ANI_OK || isNullish) {
+        UIEFFECT_LOG_E("%{public}s failed, tuple item is null or undefined", caller);
+        return false;
+    }
+
+    ani_boolean isDouble = false;
+    ani_status status = env->Object_InstanceOf(reinterpret_cast<ani_object>(tupleItem), doubleClass, &isDouble);
+    if (status != ANI_OK || !isDouble) {
+        UIEFFECT_LOG_E("%{public}s failed, tuple item is not std.core.Double", caller);
+        return false;
+    }
+    return true;
+}
+
 bool ConvertVector2fFromAniTuple(OHOS::Rosen::Vector2f& vector2f, uintptr_t opaque)
 {
     ani_env* env = get_env();
@@ -357,17 +374,7 @@ bool ConvertVector2fFromAniTuple(OHOS::Rosen::Vector2f& vector2f, uintptr_t opaq
             return false;
         }
 
-        ani_boolean isNullish = false;
-        if (env->Reference_IsNullishValue(tupleItem, &isNullish) != ANI_OK || isNullish) {
-            UIEFFECT_LOG_E("ConvertVector2fFromAniTuple failed, tuple item is null or undefined");
-            return false;
-        }
-
-        ani_boolean isDouble = false;
-        ani_status instStatus =
-            env->Object_InstanceOf(reinterpret_cast<ani_object>(tupleItem), doubleClass, &isDouble);
-        if (instStatus != ANI_OK || !isDouble) {
-            UIEFFECT_LOG_E("ConvertVector2fFromAniTuple failed, tuple item is not std.core.Double");
+        if (!IsDoubleTupleItem(env, tupleItem, doubleClass, __func__)) {
             return false;
         }
 
@@ -422,17 +429,7 @@ bool ConvertVector3fFromAniTuple(OHOS::Rosen::Vector3f& vector3f, uintptr_t opaq
             return false;
         }
 
-        ani_boolean isNullish = false;
-        if (env->Reference_IsNullishValue(tupleItem, &isNullish) != ANI_OK || isNullish) {
-            UIEFFECT_LOG_E("ConvertVector3fFromAniTuple failed, tuple item is null or undefined");
-            return false;
-        }
-
-        ani_boolean isDouble = false;
-        ani_status instStatus =
-            env->Object_InstanceOf(reinterpret_cast<ani_object>(tupleItem), doubleClass, &isDouble);
-        if (instStatus != ANI_OK || !isDouble) {
-            UIEFFECT_LOG_E("ConvertVector3fFromAniTuple failed, tuple item is not std.core.Double");
+        if (!IsDoubleTupleItem(env, tupleItem, doubleClass, __func__)) {
             return false;
         }
 
