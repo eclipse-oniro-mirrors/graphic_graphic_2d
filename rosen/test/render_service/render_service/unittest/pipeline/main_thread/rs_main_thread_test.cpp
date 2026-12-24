@@ -7835,6 +7835,35 @@ HWTEST_F(RSMainThreadTest, PostTryReclaimLastBuffer003, TestSize.Level1)
     BufferReclaimParam::GetInstance().SetBufferReclaimEnable(enable);
 }
 
+namespace {
+constexpr const char* PC_MODE_PARAM_KEY = "persist.sceneboard.ispcmode";
+
+/**
+ * Switches persist.sceneboard.ispcmode inside the test scope and restores the original value on
+ * destruction. BufferReclaim is effective only in PC mode, so cases that verify reclaim behavior
+ * must run with PC mode on.
+ */
+class ScopedPcMode {
+public:
+    explicit ScopedPcMode(bool enabled)
+        : originPcMode_(system::GetBoolParameter(PC_MODE_PARAM_KEY, false))
+    {
+        (void)system::SetParameter(PC_MODE_PARAM_KEY, enabled ? "true" : "false");
+    }
+
+    ~ScopedPcMode()
+    {
+        (void)system::SetParameter(PC_MODE_PARAM_KEY, originPcMode_ ? "true" : "false");
+    }
+
+    ScopedPcMode(const ScopedPcMode&) = delete;
+    ScopedPcMode& operator=(const ScopedPcMode&) = delete;
+
+private:
+    bool originPcMode_ = false;
+};
+} // namespace
+
 /**
  * @tc.name: PostTryReclaimLastBuffer004
  * @tc.desc: Test PostTryReclaimLastBuffer
@@ -7843,6 +7872,9 @@ HWTEST_F(RSMainThreadTest, PostTryReclaimLastBuffer003, TestSize.Level1)
  */
 HWTEST_F(RSMainThreadTest, PostTryReclaimLastBuffer004, TestSize.Level1)
 {
+    // BufferReclaim is also gated by PC mode; this case verifies reclaim behavior,
+    // so switch to PC mode within the case scope
+    ScopedPcMode pcModeGuard(true);
     auto mainThread = RSMainThread::Instance();
     mainThread->curFrameBufferReclaimCount_ = 0;
 
@@ -7879,6 +7911,9 @@ HWTEST_F(RSMainThreadTest, PostTryReclaimLastBuffer004, TestSize.Level1)
  */
 HWTEST_F(RSMainThreadTest, PostTryReclaimLastBuffer005, TestSize.Level1)
 {
+    // BufferReclaim is also gated by PC mode; this case verifies reclaim behavior,
+    // so switch to PC mode within the case scope
+    ScopedPcMode pcModeGuard(true);
     auto mainThread = RSMainThread::Instance();
     auto surfaceNode = RSTestUtil::CreateSurfaceNode();
     ASSERT_NE(surfaceNode, nullptr);
@@ -7922,6 +7957,9 @@ HWTEST_F(RSMainThreadTest, PostTryReclaimLastBuffer005, TestSize.Level1)
  */
 HWTEST_F(RSMainThreadTest, CheckUiCaptureNodeTest, TestSize.Level1)
 {
+    // BufferReclaim is also gated by PC mode; this case verifies reclaim behavior,
+    // so switch to PC mode within the case scope
+    ScopedPcMode pcModeGuard(true);
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
 
@@ -7978,6 +8016,9 @@ HWTEST_F(RSMainThreadTest, CheckUiCaptureNodeTest, TestSize.Level1)
  */
 HWTEST_F(RSMainThreadTest, AddSyncWindowCaptureTask001, TestSize.Level2)
 {
+    // BufferReclaim is also gated by PC mode; this case verifies reclaim behavior,
+    // so switch to PC mode within the case scope
+    ScopedPcMode pcModeGuard(true);
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
     mainThread->pendingSyncWindowCaptureTasks_.clear();
