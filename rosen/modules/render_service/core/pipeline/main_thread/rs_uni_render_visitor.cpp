@@ -2603,21 +2603,14 @@ void RSUniRenderVisitor::QuickPrepareChildren(RSRenderNode& node)
 #endif
     auto children = node.GetSortedChildren();
     auto selfPtr = shared_from_this();
-    const bool reverseOrder = NeedPrepareChildrenInReverseOrder(node);
-    node.GetCurFrameInfoDetail().curFrameReverseChildren = reverseOrder;
-    if (children->empty()) {
-        ancestorNodeHasAnimation_ = animationBackup;
-        node.UpdateFilterChildRelevantFlagsToParams();
-        node.SetParentTreeDirty(false);
-        node.ResetGeoUpdateDelay();
-        return;
-    }
     RSRecursionDepthGuard depthGuard(MAX_QUICK_PREPARE_RECURSION_DEPTH);
     if (depthGuard.ExceedsLimit()) {
         RS_LOGE_LIMIT(__func__, __line__, "RSUniRenderVisitor::QuickPrepareChildren: recursion depth exceeds "
             "limit(%{public}d), skip children of node[%{public}" PRIu64 "]",
             MAX_QUICK_PREPARE_RECURSION_DEPTH, node.GetId());
-    } else if (reverseOrder) {
+    } else if (NeedPrepareChildrenInReverseOrder(node)) {
+        auto& curFrameInfoDetail = node.GetCurFrameInfoDetail();
+        curFrameInfoDetail.curFrameReverseChildren = true;
         RS_LOGD_IF(DEBUG_PIPELINE, "%{public}s NeedPrepareChildrenInReverseOrder nodeId: %{public}" PRIu64,
             __func__, node.GetId());
         std::for_each((*children).rbegin(), (*children).rend(),
@@ -2651,6 +2644,8 @@ void RSUniRenderVisitor::QuickPrepareChildren(RSRenderNode& node)
             curContainerDirty_ = containerDirty;
         });
     } else {
+        auto& curFrameInfoDetail = node.GetCurFrameInfoDetail();
+        curFrameInfoDetail.curFrameReverseChildren = false;
         std::for_each((*children).begin(), (*children).end(),
             [this, &node, selfPtr](const std::shared_ptr<RSRenderNode>& child) {
             if (!child) {
