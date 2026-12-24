@@ -394,8 +394,14 @@ void RSRenderNode::ApplyInstanceIdentity(uint64_t token, bool isSceneBoard)
 
 void RSRenderNode::AddUIExtensionChild(SharedPtr child)
 {
+    std::unordered_set<const RSRenderNode*> visitedParents;
     auto realParent = shared_from_this();
     while (realParent) {
+        if (!visitedParents.insert(realParent.get()).second) {
+            ROSEN_LOGE(
+                "RSRenderNode::AddUIExtensionChild parent chain cycle detected, nodeId:%{public}" PRIu64, GetId());
+            return;
+        }
         auto surfaceNode = realParent->ReinterpretCastTo<RSSurfaceRenderNode>();
         if (surfaceNode && surfaceNode->IsAppWindow()) {
             break;

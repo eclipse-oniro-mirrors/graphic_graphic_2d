@@ -974,6 +974,50 @@ HWTEST_F(RSRenderNodeTest, AddUIExtensionChildTest, TestSize.Level1)
 }
 
 /**
+ * @tc.name: AddUIExtensionChildParentCycleTest
+ * @tc.desc: parent chain cycle must terminate instead of looping forever in AddUIExtensionChild
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, AddUIExtensionChildParentCycleTest, TestSize.Level1)
+{
+    auto nodeA = std::make_shared<RSRenderNode>(id, context);
+    auto nodeB = std::make_shared<RSRenderNode>(id + 1, context);
+    ASSERT_NE(nodeA, nullptr);
+    ASSERT_NE(nodeB, nullptr);
+    nodeA->parent_ = nodeB;
+    nodeB->parent_ = nodeA;
+
+    auto uiExtension = std::make_shared<RSSurfaceRenderNode>(id + 2, context);
+    uiExtension->SetUIExtensionUnobscured(true);
+    uiExtension->SetSurfaceNodeType(RSSurfaceNodeType::UI_EXTENSION_COMMON_NODE);
+    nodeA->AddUIExtensionChild(uiExtension);
+    EXPECT_FALSE(uiExtension->GetParent().lock());
+    EXPECT_EQ(nodeA->GetChildrenCount(), 0u);
+    EXPECT_EQ(nodeB->GetChildrenCount(), 0u);
+}
+
+/**
+ * @tc.name: AddUIExtensionChildNonAppWindowSurfaceParentTest
+ * @tc.desc: parent chain passing through a non-app-window surface node should route to app window
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderNodeTest, AddUIExtensionChildNonAppWindowSurfaceParentTest, TestSize.Level1)
+{
+    auto appWindow = std::make_shared<RSSurfaceRenderNode>(id + 1, context);
+    appWindow->SetSurfaceNodeType(RSSurfaceNodeType::APP_WINDOW_NODE);
+    auto intermediate = std::make_shared<RSSurfaceRenderNode>(id + 2, context);
+    intermediate->SetSurfaceNodeType(RSSurfaceNodeType::STARTING_WINDOW_NODE);
+    appWindow->AddChild(intermediate);
+
+    auto uiExtension = std::make_shared<RSSurfaceRenderNode>(id + 3, context);
+    uiExtension->SetUIExtensionUnobscured(true);
+    uiExtension->SetSurfaceNodeType(RSSurfaceNodeType::UI_EXTENSION_COMMON_NODE);
+    intermediate->AddUIExtensionChild(uiExtension);
+    EXPECT_EQ(uiExtension->GetParent().lock().get(), appWindow.get());
+    EXPECT_EQ(appWindow->GetChildrenCount(), 2u);
+}
+
+/**
  * @tc.name: MoveUIExtensionChildTest
  * @tc.desc:
  * @tc.type: FUNC
