@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#include <string>
+
 #include "gtest/gtest.h"
 #include "pipeline/render_thread/rs_render_engine.h"
 #include "engine/rs_uni_render_engine.h"
@@ -359,6 +361,36 @@ HWTEST_F(RSRenderEngineTest, SetColorFilterModeToPaint003, TestSize.Level1)
     std::unique_ptr<Drawing::Brush> brush = std::make_unique<Drawing::Brush>();
     renderEngine->SetColorFilterModeToPaint(*brush);
     ASSERT_NE(brush, nullptr);
+    RSRenderEngine::colorFilterMode_ = ColorFilterMode::COLOR_FILTER_END;
+}
+
+/**
+ * @tc.name: SetColorFilterModeToPaint004
+ * @tc.desc: Test SetColorFilterModeToPaint covers both colorFilterMode != COLOR_FILTER_END and == COLOR_FILTER_END
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSRenderEngineTest, SetColorFilterModeToPaint004, TestSize.Level1)
+{
+    auto renderEngine = std::make_shared<RSRenderEngine>();
+    renderEngine->Init();
+    Drawing::Brush brush;
+
+    // Cover the DEBUG_PIPELINE true and false paths inside the colorFilterMode != COLOR_FILTER_END branch.
+    RSRenderEngine::colorFilterMode_ = ColorFilterMode::INVERT_COLOR_ENABLE_MODE;
+    std::string logFlag = "0x8";
+    EXPECT_TRUE(RSLogManager::GetInstance().SetRSLogFlag(logFlag));
+    renderEngine->SetColorFilterModeToPaint(brush);
+    EXPECT_NE(brush.GetFilter().GetColorFilter(), nullptr);
+
+    logFlag = "0x0";
+    EXPECT_TRUE(RSLogManager::GetInstance().SetRSLogFlag(logFlag));
+    renderEngine->SetColorFilterModeToPaint(brush);
+    EXPECT_NE(brush.GetFilter().GetColorFilter(), nullptr);
+
+    RSRenderEngine::colorFilterMode_ = ColorFilterMode::COLOR_FILTER_END;
+    renderEngine->SetColorFilterModeToPaint(brush);
+    EXPECT_EQ(brush.GetFilter().GetColorFilter(), nullptr);
 }
 
 /*

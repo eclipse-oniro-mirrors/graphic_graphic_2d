@@ -492,6 +492,7 @@ bool IsSupportedFormatForGamutConversion(int32_t pixelFormat)
     static std::unordered_set<GraphicPixelFormat> supportedFormats = {
         GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBX_8888,
         GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBA_8888,
+        GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGB_888,
         GraphicPixelFormat::GRAPHIC_PIXEL_FMT_BGRX_8888,
         GraphicPixelFormat::GRAPHIC_PIXEL_FMT_BGRA_8888
     };

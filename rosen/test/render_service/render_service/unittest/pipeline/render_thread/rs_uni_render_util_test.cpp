@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#include <cmath>
+#include <limits>
+
 #include "gtest/gtest.h"
 
 #include "drawable/dfx/rs_dirty_rects_dfx.h"
@@ -81,6 +84,36 @@ RSScreenRenderNodeDrawable* GenerateDisplayDrawableById(NodeId id, ScreenId scre
     }
     return static_cast<RSScreenRenderNodeDrawable*>(displayAdapter);
 }
+
+namespace {
+constexpr float RECT_COMPARE_ERROR = 0.001f;
+
+// A dstRect that SrcRectScaleFit can never produce, because its right edge is left of its left edge.
+Drawing::Rect UntouchedDstRect()
+{
+    return Drawing::Rect(-1.0f, -2.0f, -3.0f, -4.0f);
+}
+
+// SrcRectScaleFit computes dstRect with float arithmetic, so the edges are compared with a tolerance.
+void ExpectRectNear(const Drawing::Rect& actual, float left, float top, float right, float bottom)
+{
+    EXPECT_NEAR(actual.GetLeft(), left, RECT_COMPARE_ERROR);
+    EXPECT_NEAR(actual.GetTop(), top, RECT_COMPARE_ERROR);
+    EXPECT_NEAR(actual.GetRight(), right, RECT_COMPARE_ERROR);
+    EXPECT_NEAR(actual.GetBottom(), bottom, RECT_COMPARE_ERROR);
+}
+
+void ExpectDstRectUntouched(
+    const char* caseName, const sptr<SurfaceBuffer>& buffer, const Drawing::Rect& srcRect, RectF localBounds)
+{
+    SCOPED_TRACE(caseName);
+    BufferDrawParam params;
+    params.srcRect = srcRect;
+    params.dstRect = UntouchedDstRect();
+    RSUniRenderUtil::SrcRectScaleFit(params, buffer, localBounds);
+    ExpectRectNear(params.dstRect, -1.0f, -2.0f, -3.0f, -4.0f);
+}
+} // namespace
 
 void RSUniRenderUtilTest::SetUpTestCase()
 {
@@ -238,6 +271,143 @@ HWTEST_F(RSUniRenderUtilTest, SrcRectScaleFit_003, Function | SmallTest | Level2
     localBounds.SetRight(right);
     localBounds.SetBottom(bottom);
     RSUniRenderUtil::SrcRectScaleFit(params, node->GetRSSurfaceHandler()->GetBuffer(), localBounds);
+}
+
+/**
+ * @tc.name: SrcRectScaleFit_004
+ * @tc.desc: Test SrcRectScaleFit when srcRect is wider than localBounds, dstRect keeps the width of srcRect
+ *           Covers branch: srcWidth * boundsHeight > srcHeight * boundsWidth
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, SrcRectScaleFit_004, Function | SmallTest | Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(node, nullptr);
+    auto buffer = node->GetRSSurfaceHandler()->GetBuffer();
+    ASSERT_NE(buffer, nullptr);
+    BufferDrawParam params;
+    // srcRect is 200 x 100 and localBounds is 50 x 50, the fitted rect is 200 x 50 and centered vertically.
+    params.srcRect = Drawing::Rect(10.0f, 20.0f, 210.0f, 120.0f);
+    RectF localBounds = RectF(0.0f, 0.0f, 50.0f, 50.0f);
+    RSUniRenderUtil::SrcRectScaleFit(params, buffer, localBounds);
+    ExpectRectNear(params.dstRect, 10.0f, 45.0f, 210.0f, 95.0f);
+}
+
+/**
+ * @tc.name: SrcRectScaleFit_005
+ * @tc.desc: Test SrcRectScaleFit when srcRect is taller than localBounds, dstRect keeps the height of srcRect
+ *           Covers branch: srcWidth * boundsHeight < srcHeight * boundsWidth
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, SrcRectScaleFit_005, Function | SmallTest | Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(node, nullptr);
+    auto buffer = node->GetRSSurfaceHandler()->GetBuffer();
+    ASSERT_NE(buffer, nullptr);
+    BufferDrawParam params;
+    // srcRect is 100 x 200 and localBounds is 50 x 50, the fitted rect is 50 x 200 and centered horizontally.
+    params.srcRect = Drawing::Rect(10.0f, 20.0f, 110.0f, 220.0f);
+    RectF localBounds = RectF(0.0f, 0.0f, 50.0f, 50.0f);
+    RSUniRenderUtil::SrcRectScaleFit(params, buffer, localBounds);
+    ExpectRectNear(params.dstRect, 35.0f, 20.0f, 85.0f, 220.0f);
+}
+
+/**
+ * @tc.name: SrcRectScaleFit_006
+ * @tc.desc: Test SrcRectScaleFit when srcRect and localBounds have the same aspect ratio, dstRect keeps its value
+ *           Covers branch: srcWidth * boundsHeight == srcHeight * boundsWidth
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, SrcRectScaleFit_006, Function | SmallTest | Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(node, nullptr);
+    auto buffer = node->GetRSSurfaceHandler()->GetBuffer();
+    ASSERT_NE(buffer, nullptr);
+    BufferDrawParam params;
+    // srcRect is 200 x 100 and localBounds is 100 x 50, both are 2:1.
+    params.srcRect = Drawing::Rect(0.0f, 0.0f, 200.0f, 100.0f);
+    params.dstRect = UntouchedDstRect();
+    RectF localBounds = RectF(0.0f, 0.0f, 100.0f, 50.0f);
+    RSUniRenderUtil::SrcRectScaleFit(params, buffer, localBounds);
+    ExpectRectNear(params.dstRect, -1.0f, -2.0f, -3.0f, -4.0f);
+}
+
+/**
+ * @tc.name: SrcRectScaleFit_007
+ * @tc.desc: Test SrcRectScaleFit with a null buffer or a size that is not positive, dstRect keeps its value
+ *           Covers branch: buffer == nullptr and the size check before the aspect ratio comparison
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, SrcRectScaleFit_007, Function | SmallTest | Level2)
+{
+    BufferDrawParam params;
+    params.srcRect = Drawing::Rect(0.0f, 0.0f, 200.0f, 100.0f);
+    params.dstRect = UntouchedDstRect();
+    RectF localBounds = RectF(0.0f, 0.0f, 50.0f, 50.0f);
+    sptr<SurfaceBuffer> nullBuffer;
+    RSUniRenderUtil::SrcRectScaleFit(params, nullBuffer, localBounds);
+    ExpectRectNear(params.dstRect, -1.0f, -2.0f, -3.0f, -4.0f);
+
+    auto node = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(node, nullptr);
+    auto buffer = node->GetRSSurfaceHandler()->GetBuffer();
+    ASSERT_NE(buffer, nullptr);
+    const Drawing::Rect squareSrcRect(0.0f, 0.0f, 100.0f, 100.0f);
+    const RectF squareBounds(0.0f, 0.0f, 50.0f, 50.0f);
+    // A negative size is rejected as well as NaN, both are not greater than 0.
+    ExpectDstRectUntouched("negative srcRect width", buffer, Drawing::Rect(10.0f, 10.0f, 5.0f, 20.0f), squareBounds);
+    ExpectDstRectUntouched("NaN srcRect height", buffer, Drawing::Rect(0.0f, 0.0f, 100.0f, NAN), squareBounds);
+    ExpectDstRectUntouched("zero localBounds width", buffer, squareSrcRect, RectF(0.0f, 0.0f, 0.0f, 50.0f));
+    ExpectDstRectUntouched("negative localBounds height", buffer, squareSrcRect, RectF(0.0f, 0.0f, 50.0f, -50.0f));
+    ExpectDstRectUntouched("NaN localBounds width", buffer, squareSrcRect, RectF(0.0f, 0.0f, NAN, 50.0f));
+}
+
+/**
+ * @tc.name: SrcRectScaleFit_008
+ * @tc.desc: Test SrcRectScaleFit with fractional sizes, the sizes are used without being truncated to integers
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, SrcRectScaleFit_008, Function | SmallTest | Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(node, nullptr);
+    auto buffer = node->GetRSSurfaceHandler()->GetBuffer();
+    ASSERT_NE(buffer, nullptr);
+    BufferDrawParam params;
+    // srcRect is 200.5 x 100 and localBounds is 50 x 50, the fitted height is 100 * 100 / 200.5 = 49.8753.
+    // If the width was truncated to 200, the fitted height would be 50 and dstRect would be (0, 25, 200.5, 75).
+    params.srcRect = Drawing::Rect(0.0f, 0.0f, 200.5f, 100.0f);
+    RectF localBounds = RectF(0.0f, 0.0f, 50.0f, 50.0f);
+    RSUniRenderUtil::SrcRectScaleFit(params, buffer, localBounds);
+    ExpectRectNear(params.dstRect, 0.0f, 25.0623f, 200.5f, 74.9377f);
+}
+
+/**
+ * @tc.name: SrcRectScaleFit_009
+ * @tc.desc: Test SrcRectScaleFit with sizes whose products exceed the range of uint32_t
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, SrcRectScaleFit_009, Function | SmallTest | Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(node, nullptr);
+    auto buffer = node->GetRSSurfaceHandler()->GetBuffer();
+    ASSERT_NE(buffer, nullptr);
+    BufferDrawParam params;
+    // srcRect is 65536 x 65536 and localBounds is 65536 x 32768, so srcHeight * boundsWidth is 2^32.
+    // The fitted rect is 32768 x 65536 and centered horizontally.
+    params.srcRect = Drawing::Rect(0.0f, 0.0f, 65536.0f, 65536.0f);
+    RectF localBounds = RectF(0.0f, 0.0f, 65536.0f, 32768.0f);
+    RSUniRenderUtil::SrcRectScaleFit(params, buffer, localBounds);
+    ExpectRectNear(params.dstRect, 16384.0f, 0.0f, 49152.0f, 65536.0f);
 }
 
 /*
@@ -2813,4 +2983,177 @@ HWTEST_F(RSUniRenderUtilTest, ExpandDamageRegionToSingleRect001, TestSize.Level1
     multiRectRegion.OrSelf(Occlusion::Region{Occlusion::Rect(200, 200, 300, 300)});
     EXPECT_TRUE(multiRectRegion.GetSize() > RSUniDirtyComputeUtil::DIRTY_REGION_COUNT_THRESHOLD);
 }
+
+#ifdef USE_VIDEO_PROCESSING_ENGINE
+namespace {
+constexpr float NITS_COMPARE_ERROR = 0.01f;
+constexpr float GAMMA_2_2 = 2.2f;
+constexpr float HALF_BRIGHTNESS = 0.5f;
+
+// Calls CreateBufferDrawParamForRotationFixed with a surface node that has no buffer. The nits fields are filled
+// before it returns on the null buffer, so they only depend on displayNit and brightnessRatio.
+BufferDrawParam CreateDrawParamWithNits(
+    const std::shared_ptr<RSSurfaceRenderNode>& node, float displayNit, float brightnessRatio)
+{
+    RSSurfaceRenderParams renderParams(node->id_);
+    renderParams.SetDisplayNit(displayNit);
+    renderParams.SetBrightnessRatio(brightnessRatio);
+    auto surfaceAdapter = RSSurfaceRenderNodeDrawable::OnGenerate(node);
+    auto surfaceDrawable = static_cast<RSSurfaceRenderNodeDrawable*>(surfaceAdapter);
+    return RSUniRenderUtil::CreateBufferDrawParamForRotationFixed(*surfaceDrawable, renderParams, 0);
+}
+} // namespace
+
+/**
+ * @tc.name: CalcDisplayNits_Normal001
+ * @tc.desc: test display nits are the display nit divided by the brightness ratio powered by gamma 2.2
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, CalcDisplayNits_Normal001, TestSize.Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+
+    auto params = CreateDrawParamWithNits(node, 400.0f, HALF_BRIGHTNESS);
+    EXPECT_EQ(params.buffer, nullptr);
+    EXPECT_EQ(params.tmoNits, 400.0f);
+    // 400 / 0.5^2.2 is about 1837.9
+    EXPECT_NEAR(params.displayNits, 400.0f / std::pow(HALF_BRIGHTNESS, GAMMA_2_2), NITS_COMPARE_ERROR);
+
+    // A brightness ratio of 1.0 keeps the display nits, and 0 is a valid display nit.
+    params = CreateDrawParamWithNits(node, 0.0f, 1.0f);
+    EXPECT_EQ(params.tmoNits, 0.0f);
+    EXPECT_EQ(params.displayNits, 0.0f);
+}
+
+/**
+ * @tc.name: CalcDisplayNits_InvalidBrightnessRatio001
+ * @tc.desc: test a NaN brightness ratio is replaced by 1.0, so display nits are still the display nit
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, CalcDisplayNits_InvalidBrightnessRatio001, TestSize.Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+
+    auto params = CreateDrawParamWithNits(node, 400.0f, NAN);
+    EXPECT_EQ(params.tmoNits, 400.0f);
+    EXPECT_EQ(params.displayNits, 400.0f);
+}
+
+/**
+ * @tc.name: CalcDisplayNits_InvalidBrightnessRatio002
+ * @tc.desc: test a brightness ratio below MIN_BRIGHTNESS_RATIO is replaced by 1.0, so display nits stay finite
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, CalcDisplayNits_InvalidBrightnessRatio002, TestSize.Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+
+    auto params = CreateDrawParamWithNits(node, 400.0f, 0.0f);
+    EXPECT_EQ(params.displayNits, 400.0f);
+
+    params = CreateDrawParamWithNits(node, 400.0f, 0.0000001f);
+    EXPECT_EQ(params.displayNits, 400.0f);
+
+    params = CreateDrawParamWithNits(node, 400.0f, -1.0f);
+    EXPECT_EQ(params.displayNits, 400.0f);
+}
+
+/**
+ * @tc.name: CalcDisplayNits_BrightnessRatioOverflow001
+ * @tc.desc: test the brightness scale is replaced by 1.0 when the power of the brightness ratio exceeds float range
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, CalcDisplayNits_BrightnessRatioOverflow001, TestSize.Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+
+    // pow(1e30, 2.2) is larger than the max value of float.
+    auto params = CreateDrawParamWithNits(node, 400.0f, 1e30f);
+    EXPECT_EQ(params.displayNits, 400.0f);
+}
+
+/**
+ * @tc.name: CalcDisplayNits_BrightnessScaleOverflow001
+ * @tc.desc: test a finite brightness ratio whose power overflows resets the brightness scale to 1.0
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, CalcDisplayNits_BrightnessScaleOverflow001, TestSize.Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+
+    // The maximum finite brightness ratio still overflows float after pow(ratio, gamma).
+    auto params = CreateDrawParamWithNits(node, 350.0f, std::numeric_limits<float>::max());
+    EXPECT_EQ(params.tmoNits, 350.0f);
+    EXPECT_EQ(params.displayNits, 350.0f);
+}
+
+/**
+ * @tc.name: CalcDisplayNits_InvalidDisplayNit001
+ * @tc.desc: test a NaN display nit is replaced by DEFAULT_SCREEN_LIGHT_NITS
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, CalcDisplayNits_InvalidDisplayNit001, TestSize.Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+
+    auto params = CreateDrawParamWithNits(node, NAN, HALF_BRIGHTNESS);
+    EXPECT_EQ(params.tmoNits, DEFAULT_SCREEN_LIGHT_NITS);
+    const float expectedNits = DEFAULT_SCREEN_LIGHT_NITS / std::pow(HALF_BRIGHTNESS, GAMMA_2_2);
+    EXPECT_NEAR(params.displayNits, expectedNits, NITS_COMPARE_ERROR);
+}
+
+/**
+ * @tc.name: CalcDisplayNits_InvalidDisplayNit002
+ * @tc.desc: test a negative display nit is replaced by DEFAULT_SCREEN_LIGHT_NITS
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, CalcDisplayNits_InvalidDisplayNit002, TestSize.Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+
+    auto params = CreateDrawParamWithNits(node, -100.0f, 1.0f);
+    EXPECT_EQ(params.tmoNits, DEFAULT_SCREEN_LIGHT_NITS);
+    EXPECT_EQ(params.displayNits, DEFAULT_SCREEN_LIGHT_NITS);
+}
+
+/**
+ * @tc.name: CalcDisplayNits_DealWithBufferDrawParam001
+ * @tc.desc: test DealWithBufferDrawParam replaces an invalid display nit before display nits are calculated
+ * @tc.type: FUNC
+ * @tc.require: issue27354
+ */
+HWTEST_F(RSUniRenderUtilTest, CalcDisplayNits_DealWithBufferDrawParam001, TestSize.Level2)
+{
+    auto node = RSTestUtil::CreateSurfaceNode();
+    ASSERT_NE(node, nullptr);
+    auto surfaceAdapter = RSSurfaceRenderNodeDrawable::OnGenerate(node);
+    ASSERT_NE(surfaceAdapter, nullptr);
+    auto surfaceDrawable = static_cast<RSSurfaceRenderNodeDrawable*>(surfaceAdapter);
+    surfaceDrawable->renderParams_ = std::make_unique<RSSurfaceRenderParams>(node->id_);
+    auto surfaceParams = static_cast<RSSurfaceRenderParams*>(surfaceDrawable->renderParams_.get());
+    surfaceParams->SetDisplayNit(NAN);
+    surfaceParams->SetBrightnessRatio(HALF_BRIGHTNESS);
+
+    Drawing::Canvas drawingCanvas;
+    RSPaintFilterCanvas canvas(&drawingCanvas);
+    auto params = RSUniRenderUtil::DealWithBufferDrawParam(canvas, *surfaceParams, *surfaceDrawable);
+    EXPECT_EQ(params.tmoNits, DEFAULT_SCREEN_LIGHT_NITS);
+    const float expectedNits = DEFAULT_SCREEN_LIGHT_NITS / std::pow(HALF_BRIGHTNESS, GAMMA_2_2);
+    EXPECT_NEAR(params.displayNits, expectedNits, NITS_COMPARE_ERROR);
+}
+#endif
 } // namespace OHOS::Rosen

@@ -114,7 +114,8 @@ float CalcDisplayNits(float& tmoNits, float brightnessRatio)
         tmoNits = DEFAULT_SCREEN_LIGHT_NITS;
     }
     float brightnessScale = std::pow(brightnessRatio, GAMMA2_2);
-    if (!std::isfinite(brightnessScale) || brightnessScale <= 0.0f){
+    // brightnessRatio is finite and positive after the check above, so brightnessScale cannot be non-positive.
+    if (!std::isfinite(brightnessScale)) {
         brightnessScale = 1.0f;
     }
     return tmoNits / brightnessScale;
