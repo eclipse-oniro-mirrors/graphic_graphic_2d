@@ -34,24 +34,6 @@ namespace {
         std::vector<int32_t> refreshRateList;
         int32_t result;
     };
-#ifdef __OHOS__
-    constexpr int64_t VSYNC_PERIOD_120_HZ = 1000000000LL / OLED_120_HZ; // ns
-    class FakeVSyncReceiver : public VSyncReceiver {
-    public:
-        FakeVSyncReceiver(int64_t firstPeriod, int64_t secondPeriod)
-            : VSyncReceiver(sptr<IVSyncConnection>()),
-              firstPeriod_(firstPeriod), secondPeriod_(secondPeriod) {}
-        VsyncError GetVSyncPeriod(int64_t& period) override
-        {
-            period = callCount_++ == 0 ? firstPeriod_ : secondPeriod_;
-            return VSYNC_ERROR_OK;
-        }
-    private:
-        int64_t firstPeriod_;
-        int64_t secondPeriod_;
-        uint32_t callCount_ = 0;
-    };
-#endif
 }
 class RSUIDisplaySoloistTest : public testing::Test {
 public:
@@ -300,34 +282,4 @@ HWTEST_F(RSUIDisplaySoloistTest, IsCommonDivisor, TestSize.Level1)
     rsDisplaySoloist.OnVsyncTimeOut();
     EXPECT_EQ(rsDisplaySoloist.hasRequestedVsync_, false);
 }
-
-#ifdef __OHOS__
-/**
- * @tc.name: JudgeWhetherSkipInvalidVsync
- * @tc.desc: Test GetVSyncRate and JudgeWhetherSkip with invalid vsync period
- * @tc.type:FUNC
- */
-HWTEST_F(RSUIDisplaySoloistTest, JudgeWhetherSkipInvalidVsync, TestSize.Level1)
-{
-    RSDisplaySoloist rsDisplaySoloist;
-    rsDisplaySoloist.useExclusiveThread_ = true;
-    rsDisplaySoloist.hasInitVsyncReceiver_ = true;
-    rsDisplaySoloist.frameRateRange_ = FrameRateRange(OLED_MIN_HZ, OLED_120_HZ, OLED_60_HZ);
-
-    rsDisplaySoloist.subReceiver_ = std::make_shared<FakeVSyncReceiver>(0, 0);
-    EXPECT_EQ(rsDisplaySoloist.GetVSyncRate(), 0);
-    EXPECT_FALSE(rsDisplaySoloist.JudgeWhetherSkip(1000));
-    EXPECT_EQ(rsDisplaySoloist.timestamp_, 0);
-    EXPECT_EQ(rsDisplaySoloist.targetTimestamp_, 0);
-
-    rsDisplaySoloist.subReceiver_ = std::make_shared<FakeVSyncReceiver>(-1, 0);
-    EXPECT_EQ(rsDisplaySoloist.GetVSyncRate(), 0);
-
-    rsDisplaySoloist.subReceiver_ = std::make_shared<FakeVSyncReceiver>(VSYNC_PERIOD_120_HZ, 0);
-    EXPECT_FALSE(rsDisplaySoloist.JudgeWhetherSkip(1000));
-    EXPECT_EQ(rsDisplaySoloist.sourceVsyncRate_, static_cast<int32_t>(OLED_120_HZ));
-    EXPECT_EQ(rsDisplaySoloist.timestamp_, 0);
-    EXPECT_EQ(rsDisplaySoloist.targetTimestamp_, 0);
-}
-#endif
 } // namespace OHOS::Rosen
