@@ -116,6 +116,25 @@ int64_t MockSetCurrentRefreshRateReturnDelay(uint32_t currRefreshRate, uint32_t 
     return 1000000; // 1000000ns == 1ms, non-zero delay
 }
 
+std::pair<sptr<impl::VSyncGenerator>, bool> CreateStoppedLtpoGenerator()
+{
+    sptr<impl::VSyncGenerator> generatorImpl = new impl::VSyncGenerator();
+    if (generatorImpl->isUseFfrt_) {
+        return { generatorImpl, false };
+    }
+    {
+        std::unique_lock<std::mutex> locker(generatorImpl->mutex_);
+        generatorImpl->vsyncThreadRunning_ = false;
+    }
+    if (generatorImpl->thread_.joinable()) {
+        generatorImpl->con_.notify_all();
+        generatorImpl->thread_.join();
+    }
+    auto modeRet = generatorImpl->SetVSyncMode(VSYNC_MODE_LTPO);
+    auto rateRet = generatorImpl->SetVSyncMaxRefreshRate(120);
+    return { generatorImpl, modeRet == VSYNC_ERROR_OK && rateRet == VSYNC_ERROR_OK };
+}
+
 /*
 * Function: ThreadTest001
 * Type: Function
@@ -533,19 +552,8 @@ HWTEST_F(VSyncGeneratorTest, CheckAndUpdateReferenceTimeTest011, Function | Medi
  */
 HWTEST_F(VSyncGeneratorTest, CheckAndUpdateReferenceTimeTest012, Function | MediumTest| Level0)
 {
-    sptr<impl::VSyncGenerator> generatorImpl = new impl::VSyncGenerator();
-    ASSERT_FALSE(generatorImpl->isUseFfrt_);
-    {
-        std::unique_lock<std::mutex> locker(generatorImpl->mutex_);
-        generatorImpl->vsyncThreadRunning_ = false;
-    }
-    if (generatorImpl->thread_.joinable()) {
-        generatorImpl->con_.notify_all();
-        generatorImpl->thread_.join();
-    }
-
-    ASSERT_EQ(generatorImpl->SetVSyncMode(VSYNC_MODE_LTPO), VSYNC_ERROR_OK);
-    ASSERT_EQ(generatorImpl->SetVSyncMaxRefreshRate(120), VSYNC_ERROR_OK);
+    auto [generatorImpl, initOk] = CreateStoppedLtpoGenerator();
+    ASSERT_TRUE(initOk);
     generatorImpl->pendingPeriod_ = 7000000; // 7000000ns, 144hz
     generatorImpl->pendingReferenceTime_ = 1000000000;
     generatorImpl->pulse_ = 1000000; // 1000000ns
@@ -553,6 +561,9 @@ HWTEST_F(VSyncGeneratorTest, CheckAndUpdateReferenceTimeTest012, Function | Medi
 
     ASSERT_EQ(generatorImpl->CheckAndUpdateReferenceTime(7000000, 2000000000), VSYNC_ERROR_OK);
     ASSERT_EQ(generatorImpl->vsyncOffset_, 0);
+    ASSERT_EQ(generatorImpl->pendingPeriod_, 0);
+    ASSERT_EQ(generatorImpl->targetPeriod_, 0);
+    ASSERT_EQ(generatorImpl->period_, 16000000); // 120Hz 不接受 7ms，周期保持默认 16ms
 }
 
 /*
@@ -564,19 +575,8 @@ HWTEST_F(VSyncGeneratorTest, CheckAndUpdateReferenceTimeTest012, Function | Medi
  */
 HWTEST_F(VSyncGeneratorTest, CheckAndUpdateReferenceTimeTest013, Function | MediumTest| Level0)
 {
-    sptr<impl::VSyncGenerator> generatorImpl = new impl::VSyncGenerator();
-    ASSERT_FALSE(generatorImpl->isUseFfrt_);
-    {
-        std::unique_lock<std::mutex> locker(generatorImpl->mutex_);
-        generatorImpl->vsyncThreadRunning_ = false;
-    }
-    if (generatorImpl->thread_.joinable()) {
-        generatorImpl->con_.notify_all();
-        generatorImpl->thread_.join();
-    }
-
-    ASSERT_EQ(generatorImpl->SetVSyncMode(VSYNC_MODE_LTPO), VSYNC_ERROR_OK);
-    ASSERT_EQ(generatorImpl->SetVSyncMaxRefreshRate(120), VSYNC_ERROR_OK);
+    auto [generatorImpl, initOk] = CreateStoppedLtpoGenerator();
+    ASSERT_TRUE(initOk);
     generatorImpl->period_ = 20000000; // 20000000ns, unsupported refresh rate section
     generatorImpl->pendingPeriod_ = 8333333; // 8333333ns, 120hz
     generatorImpl->pendingReferenceTime_ = 1000000000;
@@ -596,19 +596,8 @@ HWTEST_F(VSyncGeneratorTest, CheckAndUpdateReferenceTimeTest013, Function | Medi
  */
 HWTEST_F(VSyncGeneratorTest, CheckAndUpdateReferenceTimeTest014, Function | MediumTest| Level0)
 {
-    sptr<impl::VSyncGenerator> generatorImpl = new impl::VSyncGenerator();
-    ASSERT_FALSE(generatorImpl->isUseFfrt_);
-    {
-        std::unique_lock<std::mutex> locker(generatorImpl->mutex_);
-        generatorImpl->vsyncThreadRunning_ = false;
-    }
-    if (generatorImpl->thread_.joinable()) {
-        generatorImpl->con_.notify_all();
-        generatorImpl->thread_.join();
-    }
-
-    ASSERT_EQ(generatorImpl->SetVSyncMode(VSYNC_MODE_LTPO), VSYNC_ERROR_OK);
-    ASSERT_EQ(generatorImpl->SetVSyncMaxRefreshRate(120), VSYNC_ERROR_OK);
+    auto [generatorImpl, initOk] = CreateStoppedLtpoGenerator();
+    ASSERT_TRUE(initOk);
     generatorImpl->period_ = 8333333; // 8333333ns, 120hz
     generatorImpl->pendingPeriod_ = 8333333; // 8333333ns, 120hz
     generatorImpl->pendingReferenceTime_ = 1000000000;
@@ -1627,17 +1616,8 @@ HWTEST_F(VSyncGeneratorTest, RemoveDVSyncListenerTest001, Function | MediumTest|
  */
 HWTEST_F(VSyncGeneratorTest, RemoveDVSyncListenerTest002, Function | MediumTest| Level0)
 {
-    sptr<impl::VSyncGenerator> generatorImpl = new impl::VSyncGenerator();
-    ASSERT_FALSE(generatorImpl->isUseFfrt_);
-    {
-        std::unique_lock<std::mutex> locker(generatorImpl->mutex_);
-        generatorImpl->vsyncThreadRunning_ = false;
-    }
-    if (generatorImpl->thread_.joinable()) {
-        generatorImpl->con_.notify_all();
-        generatorImpl->thread_.join();
-    }
-
+    auto [generatorImpl, initOk] = CreateStoppedLtpoGenerator();
+    ASSERT_TRUE(initOk);
     sptr<VSyncGenerator::Callback> unmatchedCb = new VSyncGeneratorTestCallback();
     ASSERT_EQ(generatorImpl->RemoveDVSyncListener(unmatchedCb), VSYNC_ERROR_INVALID_OPERATING);
     sptr<VSyncGenerator::Callback> cb = new VSyncGeneratorTestCallback();
