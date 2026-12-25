@@ -272,7 +272,7 @@ HWTEST_F(RSRSBinarizationDrawableTest, RSMaskDrawable, TestSize.Level1)
 
 /**
  * @tc.name: RSMaskDrawablePathMaskNullPath001
- * @tc.desc: Test OnUpdate skips drawing but returns true when path mask has null maskPath
+ * @tc.desc: Test OnUpdate returns false when path mask has null maskPath
  * @tc.type:FUNC
  * @tc.require: issueI9QIQO
  */
@@ -285,8 +285,8 @@ HWTEST_F(RSRSBinarizationDrawableTest, RSMaskDrawablePathMaskNullPath001, TestSi
     mask->maskPath_.reset();
     node.GetMutableRenderProperties().SetMask(mask);
     DrawableV2::RSMaskDrawable drawable;
-    ASSERT_TRUE(drawable.OnUpdate(node));
-    ASSERT_NE(DrawableV2::RSMaskDrawable::OnGenerate(node), nullptr);
+    ASSERT_FALSE(drawable.OnUpdate(node));
+    ASSERT_EQ(DrawableV2::RSMaskDrawable::OnGenerate(node), nullptr);
 }
 
 /**
