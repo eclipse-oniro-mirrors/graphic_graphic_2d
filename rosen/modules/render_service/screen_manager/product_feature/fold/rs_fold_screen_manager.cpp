@@ -179,10 +179,10 @@ void RSFoldScreenManager::UnRegisterSensorCallback()
         RS_LOGE("%{public}s hasRegisterSensorCallback_ is false", __func__);
         return;
     }
+    hasRegisterSensorCallback_ = false;
     int32_t deactivateRet = DeactivateSensor(SENSOR_TYPE_ID_POSTURE, &sensorUser_);
     int32_t unsubscribeRet = UnsubscribeSensor(SENSOR_TYPE_ID_POSTURE, &sensorUser_);
     if (deactivateRet == SENSOR_SUCCESS && unsubscribeRet == SENSOR_SUCCESS) {
-        hasRegisterSensorCallback_ = false;
         RS_LOGI("%{public}s success.", __func__);
     } else {
         RS_LOGE("%{public}s failed, deactivateRet:%{public}d, unsubscribeRet:%{public}d",
