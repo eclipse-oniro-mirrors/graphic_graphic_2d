@@ -253,7 +253,7 @@ bool RSCanvasModifiersDrawable::RequestBufferAndDrawHistory(int width, int heigh
     auto ohosSurface = std::static_pointer_cast<RSSurfaceOhos>(producerSurface_);
     auto renderFrame = ohosSurface->RequestFrame(width, height);
     if (renderFrame == nullptr) {
-        RS_LOGE("RSCanvasModifiersDrawable::RequestBufferAndDrawHistory: Null renderFrame, nodeId=%{public}" PRIu64
+        RS_LOGD("RSCanvasModifiersDrawable::RequestBufferAndDrawHistory: Null renderFrame, nodeId=%{public}" PRIu64
             ", width=%{public}d, height=%{public}d", nodeId_, width, height);
         return false;
     }
