@@ -97,7 +97,7 @@ private:
     void Push(RSRenderNode& node)
     {
         auto elem = std::make_shared<RSRenderGroupTreeElement>(
-            node.share_from_this(), node.GetParent(), current_);
+            node.shared_from_this(), node.GetParent(), current_);
         if (current_) {
             current_->children.push_back(elem);
         } else {
