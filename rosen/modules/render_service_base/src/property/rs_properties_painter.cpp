@@ -67,9 +67,9 @@ bool IsFiniteRect(const RectF& rect)
 // Drawing::Rect members are int32_t; floor/ceil results must be finite and within the int range.
 bool IsSafeIntValue(double value)
 {
-    constexpr double SAFE_INT_MIN = std::numeric_limits<int>::min();
-    constexpr double SAFE_INT_MAX = std::numeric_limits<int>::max();
-    return std::isfinite(value) && value >= SAFE_INT_MIN && value <= SAFE_INT_MAX;
+    constexpr double safeIntMin = std::numeric_limits<int>::min();
+    constexpr double safeIntMax = std::numeric_limits<int>::max();
+    return std::isfinite(value) && value >= safeIntMin && value <= safeIntMax;
 }
 } // namespace
 
