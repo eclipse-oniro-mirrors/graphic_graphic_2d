@@ -674,9 +674,6 @@ Drawing::BackendTexture SetBackendTexture(std::shared_ptr<RsVulkanInterface>& vk
     }
 
     if (!vkInterface->vkBindImageMemory(device, image, memory, 0)) {
-        ROSEN_LOGE("SetBackendTexture: vkBindImageMemory failed");
-        vkInterface->vkFreeMemory(device, memory, nullptr);
-        vkInterface->vkDestroyImage(device, image, nullptr);
         return {};
     }
 
