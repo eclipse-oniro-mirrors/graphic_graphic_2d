@@ -228,6 +228,8 @@ private:
 
     std::unique_ptr<HdiScreen> hdiScreen_ = nullptr; // has value if the screen is physical
     std::vector<GraphicDisplayModeInfo> supportedModes_;
+    // Fallback capability used before HDI init or when GetScreenCapability fails; keep non-zero values
+    // to preserve historical behavior for downstream consumers.
     GraphicDisplayCapability capability_ = {"test1", GRAPHIC_DISP_INTF_HDMI, 1921, 1081, 0, 0, true, 0};
     GraphicHDRCapability hdrCapability_;
 
