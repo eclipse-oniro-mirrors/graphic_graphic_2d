@@ -4769,7 +4769,9 @@ HWTEST_F(RSClientToServiceConnectionStubTest, SetScreenActiveRectRepCodeTest, Te
     uint32_t repCode = 0;
 
     connection->screenManagerAgent_ = nullptr;
+    repCode = StatusCode::SUCCESS;
     EXPECT_EQ(connection->SetScreenActiveRect(0, activeRect, repCode), ERR_INVALID_OPERATION);
+    EXPECT_EQ(repCode, static_cast<uint32_t>(StatusCode::SCREEN_NOT_FOUND));
 
     connection->screenManagerAgent_ = screenManagerAgent;
     repCode = StatusCode::SUCCESS;

@@ -1765,6 +1765,7 @@ ErrCode RSClientToServiceConnection::SetVirtualScreenRefreshRate(
 ErrCode RSClientToServiceConnection::SetScreenActiveRect(ScreenId id, const Rect& activeRect, uint32_t& repCode)
 {
     if (!screenManagerAgent_) {
+        repCode = StatusCode::SCREEN_NOT_FOUND;
         return ERR_INVALID_OPERATION;
     }
     repCode = screenManagerAgent_->SetScreenActiveRect(id, activeRect);
