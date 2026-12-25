@@ -846,6 +846,23 @@ HWTEST_F(RSPropertyDrawableUtilsTest, PickColorAndGpuScaleImageTest001, testing:
 }
 
 /**
+ * @tc.name: GpuScaleImageValidImageTest001
+ * @tc.desc: GpuScaleImage with valid image dimensions proceeds past the runtime effect and shader builder
+ *           creation; without a GPU context the render target surface cannot be created.
+ * @tc.type: FUNC
+ * @tc.require: issueI9SCBR
+ */
+HWTEST_F(RSPropertyDrawableUtilsTest, GpuScaleImageValidImageTest001, testing::ext::TestSize.Level1)
+{
+    auto utils = std::make_shared<RSPropertyDrawableUtils>();
+    Drawing::Canvas canvas;
+    auto gpuContext = canvas.GetGPUContext();
+    auto image = std::make_shared<Drawing::Image>();
+    image->imageImplPtr = std::make_shared<DimensionSkiaImage>(10, 10);
+    EXPECT_EQ(utils->GpuScaleImage(gpuContext, image), nullptr);
+}
+
+/**
  * @tc.name: MakeHdrDarkenBlenderTest001
  * @tc.desc: MakeHdrDarkenBlender Test
  * @tc.type: FUNC
