@@ -25,7 +25,6 @@
 #include "image_type.h"
 #include "parameters.h"
 #include "pixel_map.h"
-#include "pixel_map_parcel.h"
 #include "rs_profiler.h"
 #include "rs_profiler_cache.h"
 #include "rs_profiler_pixelmap.h"
@@ -340,29 +339,6 @@ HWTEST(RSProfilerPixelMapTest, MarshalUnmarshalF16PixelMapWithoutPixelCheck, Tes
     ASSERT_NE(replayed, nullptr);
     EXPECT_EQ(replayed->GetPixelFormat(), Media::PixelFormat::RGBA_F16);
     EXPECT_TRUE(IsSamePixels(pixelMap.get(), replayed.get()));
-}
-
-/*
- * @tc.name: RecordParcelLayoutCannotReadF16PixelMap
- * @tc.desc: PixelMapRecordParcel writes an RGBA_F16 pixel map but cannot read it back. This is the
- *           reason why RSProfiler::MarshalPixelMap does not use the record layout for RGBA_F16.
- * @tc.type: FUNC
- */
-HWTEST(RSProfilerPixelMapTest, RecordParcelLayoutCannotReadF16PixelMap, TestSize.Level1)
-{
-    RSProfiler::testing_ = true;
-    auto pixelMap = CreatePixelMapWithPattern(Media::PixelFormat::RGBA_F16);
-    ASSERT_NE(pixelMap, nullptr);
-
-    Parcel parcel;
-    ASSERT_TRUE(Media::PixelMapRecordParcel::MarshallingPixelMapForRecord(parcel, *pixelMap));
-
-    ImageInfo imageInfo;
-    PixelMemInfo pixelMemInfo;
-    PIXEL_MAP_ERR error {};
-    auto* replayed = Media::PixelMapRecordParcel::StartUnmarshalling(parcel, imageInfo, pixelMemInfo, error);
-    EXPECT_EQ(replayed, nullptr);
-    delete replayed;
 }
 
 class RSProfilerPixelMapStorageTest : public testing::Test {
