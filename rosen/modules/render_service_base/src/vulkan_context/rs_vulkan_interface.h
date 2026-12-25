@@ -249,7 +249,7 @@ private:
     static const int grChunkSize_ = 1048576;
 
     // Vulkan特性链
-    VkPhysicalDeviceFeatures2 physicalDeviceFeatures2_;
+    VkPhysicalDeviceFeatures2 physicalDeviceFeatures2_ = {};
     VkPhysicalDeviceProtectedMemoryFeatures* protectedMemoryFeatures_ = nullptr;
     VkPhysicalDeviceSamplerYcbcrConversionFeatures ycbcrFeature_ = {};
     VkPhysicalDeviceSynchronization2Features sync2Feature_ = {};
