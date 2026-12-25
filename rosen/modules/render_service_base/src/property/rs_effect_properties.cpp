@@ -1104,8 +1104,7 @@ RectI RSEffectProperties::GetPixelStretchDirtyRect(
         dirtyRect.height_ + pixelStretch.y_ + pixelStretch.w_);
     constexpr double SAFE_INT_MIN = std::numeric_limits<int>::min();
     constexpr double SAFE_INT_MAX = std::numeric_limits<int>::max();
-    if (!std::isfinite(scaledBounds.left_) || !std::isfinite(scaledBounds.top_) ||
-        !std::isfinite(scaledBounds.width_) || !std::isfinite(scaledBounds.height_)) {
+    if (!scaledBounds.IsValid()) {
         return dirtyRect;
     }
     if (scaledBounds.left_ < SAFE_INT_MIN || scaledBounds.left_ > SAFE_INT_MAX ||
