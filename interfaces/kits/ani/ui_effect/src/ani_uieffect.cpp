@@ -327,6 +327,10 @@ ani_object AniEffect::FlyInFlyOutEffect(ani_env* env, ani_object obj, ani_double
     }
 
     Filter* filterObj = reinterpret_cast<Filter*>(nativeObj);
+    if (filterObj == nullptr) {
+        UIEFFECT_LOG_E("filterObj reinterpret_cast to Filter failed");
+        return retVal;
+    }
     filterObj->AddPara(flyOutPara);
     retVal = CreateAniObject(env, ANI_UIEFFECT_FILTER, nullptr, reinterpret_cast<ani_long>(filterObj));
 
@@ -391,6 +395,10 @@ ani_object AniEffect::WaterRipple(ani_env* env, ani_object obj, ani_object water
     }
 
     Filter* filterObj = reinterpret_cast<Filter*>(nativeObj);
+    if (filterObj == nullptr) {
+        UIEFFECT_LOG_E("filterObj reinterpret_cast to Filter failed");
+        return retVal;
+    }
     filterObj->AddPara(waterRipplePara);
     retVal = CreateAniObject(env, ANI_UIEFFECT_FILTER, nullptr, reinterpret_cast<ani_long>(filterObj));
 
@@ -415,6 +423,10 @@ ani_object AniEffect::Distort(ani_env* env, ani_object obj, ani_double distortio
     }
 
     Filter* filterObj = reinterpret_cast<Filter*>(nativeObj);
+    if (filterObj == nullptr) {
+        UIEFFECT_LOG_E("filterObj reinterpret_cast to Filter failed");
+        return retVal;
+    }
     filterObj->AddPara(distortPara);
     retVal = CreateAniObject(env, ANI_UIEFFECT_FILTER, nullptr, reinterpret_cast<ani_long>(filterObj));
 
@@ -464,6 +476,10 @@ ani_object AniEffect::PixelStretch(ani_env* env, ani_object obj, ani_object arra
     }
 
     Filter* filterObj = reinterpret_cast<Filter*>(nativeObj);
+    if (filterObj == nullptr) {
+        UIEFFECT_LOG_E("filterObj reinterpret_cast to Filter failed");
+        return retVal;
+    }
     filterObj->AddPara(pixelStretchPara);
     retVal = CreateAniObject(env, ANI_UIEFFECT_FILTER, nullptr, reinterpret_cast<ani_long>(filterObj));
 
@@ -483,6 +499,10 @@ ani_object AniEffect::Blur(ani_env* env, ani_object obj, ani_double radius)
     }
 
     Filter* filterObj = reinterpret_cast<Filter*>(nativeObj);
+    if (filterObj == nullptr) {
+        UIEFFECT_LOG_E("filterObj reinterpret_cast to Filter failed");
+        return retVal;
+    }
     filterObj->AddPara(filterBlurPara);
     retVal = CreateAniObject(env, ANI_UIEFFECT_FILTER, nullptr, reinterpret_cast<ani_long>(filterObj));
 

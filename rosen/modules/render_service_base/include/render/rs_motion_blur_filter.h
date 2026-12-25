@@ -79,8 +79,6 @@ private:
     mutable Drawing::Rect curRect_ = Drawing::Rect(0.f, 0.f, 0.f, 0.f);
     std::shared_ptr<MotionBlurParam> motionBlurPara_ = nullptr;
     bool disableMotionBlur_ = false;
-
-    static std::shared_ptr<Drawing::RuntimeEffect> motionBlurShaderEffect_;
 };
 } // namespace Rosen
 } // namespace OHOS

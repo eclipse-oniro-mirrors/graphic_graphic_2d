@@ -406,6 +406,62 @@ HWTEST_F(RSMaskTest, MarshlingandUnMarshling001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: UnmarshallingInvalidTypeTest001
+ * @tc.desc: Unmarshalling rejects a type beyond MaskType::PIXEL_MAP and returns nullptr
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSMaskTest, UnmarshallingInvalidTypeTest001, TestSize.Level1)
+{
+    Parcel parcel;
+    const int32_t invalidType = static_cast<int32_t>(MaskType::PIXEL_MAP) + 1;
+    ASSERT_TRUE(parcel.WriteInt32(invalidType));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    // -1 is a legal empty cmdlist; with it present the type check is the only reason to fail
+    ASSERT_TRUE(parcel.WriteInt32(-1));
+    EXPECT_EQ(RSMask::Unmarshalling(parcel), nullptr);
+}
+
+/**
+ * @tc.name: UnmarshallingInvalidTypeTest002
+ * @tc.desc: Unmarshalling rejects a negative type below MaskType::NONE and returns nullptr
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSMaskTest, UnmarshallingInvalidTypeTest002, TestSize.Level1)
+{
+    Parcel parcel;
+    const int32_t invalidType = static_cast<int32_t>(MaskType::NONE) - 1;
+    ASSERT_TRUE(parcel.WriteInt32(invalidType));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    // -1 is a legal empty cmdlist; with it present the type check is the only reason to fail
+    ASSERT_TRUE(parcel.WriteInt32(-1));
+    EXPECT_EQ(RSMask::Unmarshalling(parcel), nullptr);
+}
+
+/**
+ * @tc.name: UnmarshallingNoneTypeTest001
+ * @tc.desc: Unmarshalling succeeds for MaskType::NONE with the same remaining fields as the invalid cases
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSMaskTest, UnmarshallingNoneTypeTest001, TestSize.Level1)
+{
+    Parcel parcel;
+    ASSERT_TRUE(parcel.WriteInt32(static_cast<int32_t>(MaskType::NONE)));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    ASSERT_TRUE(parcel.WriteDouble(1.0));
+    // -1 is a legal empty cmdlist, matching the trailing field of the invalid-type inputs above
+    ASSERT_TRUE(parcel.WriteInt32(-1));
+    EXPECT_NE(RSMask::Unmarshalling(parcel), nullptr);
+}
+
+/**
  * @tc.name: CreatePixelMapMask
  * @tc.desc:
  * @tc.type:FUNC`

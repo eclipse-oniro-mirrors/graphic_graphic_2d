@@ -64,14 +64,46 @@ std::shared_ptr<Media::PixelMap> AniFilter::GetSrcPixelMap()
 
 DrawingError AniFilter::Render(bool forceCPU)
 {
+    // Snapshot the tag under its lock, then render without it (same as FilterNapi::Render(bool)).
+    uint32_t tagId = 0;
+    std::string tagName;
+    {
+        std::lock_guard<std::mutex> lock(tagStatsMutex_);
+        tagId = customTagId_;
+        tagName = customTagName_;
+    }
+    return Render(forceCPU, tagId, tagName);
+}
+
+DrawingError AniFilter::Render(bool forceCPU, uint32_t tagId, const std::string& tagName)
+{
     EffectImageRender imageRender;
-    const std::string& tagName = customTagName_.empty() ? GetDefaultTagName() : customTagName_;
-    return imageRender.Render(srcPixelMap_, effectFilters_, forceCPU, dstPixelMap_,
-        customTagId_, tagName, &gpuMemoryStatistics_);
+    // Snapshot the filter list in one critical section and build the default tag name in the same
+    // critical section only when no custom tag is set, then render without the lock.
+    std::vector<std::shared_ptr<EffectImageFilter>> effectFilters;
+    std::string effectiveTagName = tagName;
+    {
+        std::lock_guard<std::mutex> lock(effectFilterMutex_);
+        effectFilters = effectFilters_;
+        if (effectiveTagName.empty()) {
+            effectiveTagName = GetDefaultTagNameUnlocked();
+        }
+    }
+    // Statistics are published under tagStatsMutex_ after Render, so readers never race the render writes.
+    std::string gpuMemoryStatistics;
+    auto error = imageRender.Render(srcPixelMap_, effectFilters, forceCPU, dstPixelMap_,
+        tagId, effectiveTagName, &gpuMemoryStatistics);
+    {
+        std::lock_guard<std::mutex> lock(tagStatsMutex_);
+        gpuMemoryStatistics_ = std::move(gpuMemoryStatistics);
+    }
+    return error;
 }
 
 void AniFilter::AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType)
 {
+    // Short critical section: render only copies a snapshot, so AddNextFilter never waits for rendering.
+    std::lock_guard<std::mutex> lock(effectFilterMutex_);
     effectFilters_.emplace_back(filter);
     if (std::find(filterTypeNames_.begin(), filterTypeNames_.end(), filterType) == filterTypeNames_.end()) {
         filterTypeNames_.emplace_back(filterType);
@@ -79,6 +111,13 @@ void AniFilter::AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const s
 }
 
 std::string AniFilter::GetDefaultTagName() const
+{
+    // AddNextFilter may run concurrently on another thread, so this read side takes the same lock.
+    std::lock_guard<std::mutex> lock(effectFilterMutex_);
+    return GetDefaultTagNameUnlocked();
+}
+
+std::string AniFilter::GetDefaultTagNameUnlocked() const
 {
     if (filterTypeNames_.empty()) {
         return "";
@@ -154,8 +193,13 @@ ani_object AniFilter::CreateEffect(ani_env* env, ani_object para)
 
     static const char* className = ANI_CLASS_FILTER.c_str();
     const char* methodSig = "l:";
-    return AniEffectKitUtils::CreateAniObject(
-        env, className, methodSig, reinterpret_cast<ani_long>(aniFilter.release()));
+    ani_object result = AniEffectKitUtils::CreateAniObject(
+        env, className, methodSig, reinterpret_cast<ani_long>(aniFilter.get()));
+    ani_boolean resultIsUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(result, &resultIsUndefined) == ANI_OK && !resultIsUndefined) {
+        (void)aniFilter.release();
+    }
+    return result;
 }
 
 ani_object AniFilter::Blur(ani_env* env, ani_object obj, ani_double param, ani_enum_item enumItem)
@@ -680,8 +724,11 @@ ani_object AniFilter::SetGpuResourceTag(ani_env* env, ani_object obj, ani_int ta
             }
         }
     }
-    aniFilter->customTagId_ = static_cast<uint32_t>(tagId);
-    aniFilter->customTagName_ = name.substr(0, MAX_CUSTOM_TAG_NAME_LEN);
+    {
+        std::lock_guard<std::mutex> lock(aniFilter->tagStatsMutex_);
+        aniFilter->customTagId_ = static_cast<uint32_t>(tagId);
+        aniFilter->customTagName_ = name.substr(0, MAX_CUSTOM_TAG_NAME_LEN);
+    }
     return obj;
 }
 
@@ -693,9 +740,14 @@ ani_string AniFilter::GetGpuMemoryStatistics(ani_env* env, ani_object obj)
         return ani_string{};
     }
 
+    // Snapshot the statistics under the lock so a concurrent Render publish is not raced
+    std::string statistics;
+    {
+        std::lock_guard<std::mutex> lock(aniFilter->tagStatsMutex_);
+        statistics = aniFilter->gpuMemoryStatistics_;
+    }
     ani_string result{};
-    if (env->String_NewUTF8(aniFilter->gpuMemoryStatistics_.c_str(),
-        aniFilter->gpuMemoryStatistics_.size(), &result) != ANI_OK) {
+    if (env->String_NewUTF8(statistics.c_str(), statistics.size(), &result) != ANI_OK) {
         EFFECT_LOG_E("GetGpuMemoryStatistics String_NewUTF8 failed");
         return ani_string{};
     }
@@ -712,14 +764,19 @@ ani_object AniFilter::CreateEffectFromPtr(ani_env* env, std::shared_ptr<Media::P
     aniFilter->srcPixelMap_ = pixelMap;
     static const char* className = ANI_CLASS_FILTER.c_str();
     const char* methodSig = "l:";
-    return AniEffectKitUtils::CreateAniObject(
-        env, className, methodSig, reinterpret_cast<ani_long>(aniFilter.release()));
+    ani_object result = AniEffectKitUtils::CreateAniObject(
+        env, className, methodSig, reinterpret_cast<ani_long>(aniFilter.get()));
+    ani_boolean resultIsUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(result, &resultIsUndefined) == ANI_OK && !resultIsUndefined) {
+        (void)aniFilter.release();
+    }
+    return result;
 }
 
 ani_object AniFilter::KitTransferStaticEffect(ani_env* env, ani_class cls, ani_object obj)
 {
     void *unwrapResult = nullptr;
-    if (!arkts_esvalue_unwrap(env, obj, &unwrapResult)) {
+    if (!arkts_esvalue_unwrap(env, obj, &unwrapResult, &FilterNapi::NAPI_TYPE_TAG)) {
         EFFECT_LOG_E("AniFilter::KitTransferStaticEffect fail to unwrap input");
         return AniEffectKitUtils::CreateAniUndefined(env);
     }

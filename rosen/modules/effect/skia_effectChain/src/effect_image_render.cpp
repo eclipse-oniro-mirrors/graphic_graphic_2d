@@ -14,6 +14,9 @@
  */
 
 #include "effect_image_render.h"
+
+#include <cmath>
+
 #include "effect_utils.h"
 #include "common/rs_common_def.h"
 #include "rs_trace.h"
@@ -27,6 +30,7 @@ static constexpr float BRIGHTNESS_MIN_THRESHOLD = 0.0f;
 static constexpr float BRIGHTNESS_MAX_THRESHOLD = 1.0f;
 static constexpr float POSITIVE_MIN_THRESHOLD = 0.0f;
 static constexpr float GAMMA_MIN_THRESHOLD = 1e-6;
+static constexpr float BLUR_DIRECTION_MAX_ANGLE = 180.0f;
 // limits for mapColorByBrightness filter pamameters
 static constexpr std::pair<float, float> COLOR_POSITION_LIMITS{0.0f, 1.0f};
 
@@ -38,7 +42,7 @@ static Vector4f GetLimitedPara(const Vector4f& para, float minThreshold)
 
 std::shared_ptr<EffectImageFilter> EffectImageFilter::Blur(float radius, Drawing::TileMode tileMode)
 {
-    if (ROSEN_LNE(radius, RADIUS_THRESHOLD)) {
+    if (std::isnan(radius) || ROSEN_LNE(radius, RADIUS_THRESHOLD)) {
         return nullptr;
     }
 
@@ -47,9 +51,11 @@ std::shared_ptr<EffectImageFilter> EffectImageFilter::Blur(float radius, Drawing
 
 std::shared_ptr<EffectImageFilter> EffectImageFilter::Blur(float radius, float angle, Drawing::TileMode tileMode)
 {
-    if (ROSEN_LNE(radius, RADIUS_THRESHOLD)) {
+    bool isInvalid = std::isnan(radius) || std::isnan(angle);
+    if (isInvalid || ROSEN_LNE(radius, RADIUS_THRESHOLD)) {
         return nullptr;
     }
+    angle = std::clamp(angle, POSITIVE_MIN_THRESHOLD, BLUR_DIRECTION_MAX_ANGLE);
 
     return std::make_shared<EffectImageBlurFilter>(radius, angle, tileMode);
 }
@@ -57,7 +63,8 @@ std::shared_ptr<EffectImageFilter> EffectImageFilter::Blur(float radius, float a
 std::shared_ptr<EffectImageFilter> EffectImageFilter::Scale(float scaleX, float scaleY,
     Drawing::FilterMode filterMode, Drawing::MipmapMode mipmapMode)
 {
-    if (ROSEN_LE(scaleX, 0.0f) || ROSEN_LE(scaleY, 0.0f)) {
+    bool isInvalid = !std::isfinite(scaleX) || !std::isfinite(scaleY);
+    if (isInvalid || ROSEN_LE(scaleX, 0.0f) || ROSEN_LE(scaleY, 0.0f)) {
         return nullptr;
     }
     return std::make_shared<EffectImageScaleFilter>(scaleX, scaleY, filterMode, mipmapMode);
@@ -84,7 +91,7 @@ std::shared_ptr<EffectImageFilter> EffectImageFilter::MapColorByBrightness(const
 
 std::shared_ptr<EffectImageFilter> EffectImageFilter::GammaCorrection(float gamma)
 {
-    if (gamma < GAMMA_MIN_THRESHOLD) {
+    if (std::isnan(gamma) || gamma < GAMMA_MIN_THRESHOLD) {
         return nullptr;
     }
     return std::make_shared<OHOS::Rosen::EffectImageGammaCorrectionFilter>(gamma);

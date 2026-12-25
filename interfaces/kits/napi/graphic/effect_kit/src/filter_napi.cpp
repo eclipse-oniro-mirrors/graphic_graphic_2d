@@ -340,12 +340,20 @@ DrawingError FilterNapi::Render(bool forceCPU)
 DrawingError FilterNapi::Render(bool forceCPU, uint32_t tagId, const std::string& tagName)
 {
     EffectImageRender imageRender;
+    // Async caller holds getPixelMapAsyncExecuteMutex_ before effectFilterMutex_ (lock order). Snapshot
+    // the filter list in one critical section and build the default tag name in the same critical
+    // section only when no custom tag is set, then render without the lock.
+    std::vector<std::shared_ptr<EffectImageFilter>> effectFilters;
     std::string effectiveTagName = tagName;
-    if (effectiveTagName.empty()) {
-        effectiveTagName = GetDefaultTagName();
+    {
+        std::lock_guard<std::mutex> lock(effectFilterMutex_);
+        effectFilters = effectFilters_;
+        if (effectiveTagName.empty()) {
+            effectiveTagName = GetDefaultTagNameUnlocked();
+        }
     }
     std::string gpuMemoryStatistics;
-    auto error = imageRender.Render(srcPixelMap_, effectFilters_, forceCPU, dstPixelMap_,
+    auto error = imageRender.Render(srcPixelMap_, effectFilters, forceCPU, dstPixelMap_,
         tagId, effectiveTagName, &gpuMemoryStatistics);
     {
         std::lock_guard<std::mutex> lock(tagStatsMutex_);
@@ -356,6 +364,8 @@ DrawingError FilterNapi::Render(bool forceCPU, uint32_t tagId, const std::string
 
 void FilterNapi::AddEffectFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType)
 {
+    // Short critical section: render only copies a snapshot, so AddEffectFilter never waits for rendering.
+    std::lock_guard<std::mutex> lock(effectFilterMutex_);
     effectFilters_.emplace_back(filter);
     if (std::find(filterTypeNames_.begin(), filterTypeNames_.end(), filterType) == filterTypeNames_.end()) {
         filterTypeNames_.emplace_back(filterType);
@@ -363,6 +373,12 @@ void FilterNapi::AddEffectFilter(std::shared_ptr<EffectImageFilter> filter, cons
 }
 
 std::string FilterNapi::GetDefaultTagName() const
+{
+    std::lock_guard<std::mutex> lock(effectFilterMutex_);
+    return GetDefaultTagNameUnlocked();
+}
+
+std::string FilterNapi::GetDefaultTagNameUnlocked() const
 {
     std::string name;
     for (const auto& filterType : filterTypeNames_) {

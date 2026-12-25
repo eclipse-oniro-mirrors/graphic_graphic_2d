@@ -17,10 +17,12 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <unistd.h>
 
 #include "effect_filter.h"
 #include "effect_image_chain.h"
+#include "filter/filter.h"
 #include "image/pixelmap_native.h"
 #include "platform/common/rs_system_properties.h"
 #include "surface_buffer.h"
@@ -389,6 +391,10 @@ HWTEST_F(EffectFilterUnittest, OH_Filter_BlurWithDirectionTest, TestSize.Level1)
     float radius = 2.0f; // 2.0f is valid value
     float angle = 50.0f; // 50.0f is valid value
     EXPECT_EQ(OH_Filter_BlurWithDirection(filter, radius, angle, EffectTileMode::CLAMP), EFFECT_SUCCESS);
+
+    // NaN is not comparable, so it is rejected
+    EXPECT_EQ(OH_Filter_BlurWithDirection(filter, 2.0f, std::numeric_limits<float>::quiet_NaN(),
+        EffectTileMode::CLAMP), EFFECT_BAD_PARAMETER);
 
     // -0.5f test radius is invalid
     radius = -0.5f;
@@ -1338,5 +1344,86 @@ HWTEST_F(EffectFilterUnittest, OH_Filter_ReleaseGpuContext003, TestSize.Level1)
     GTEST_SKIP() << "Skip: alive-chain rejection requires RS_ENABLE_GPU && !ROSEN_ARKUI_X";
 #endif
 }
+
+/**
+ * @tc.name: Filter_AddNextFilterLimit
+ * @tc.desc: Ensure Filter::AddNextFilter does not exceed the internal MAX_FILTER_COUNT limit.
+ * @tc.type: FUNC
+ */
+HWTEST_F(EffectFilterUnittest, Filter_AddNextFilterLimit, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "EffectFilterUnittest Filter_AddNextFilterLimit start";
+
+    // Filter caps at FilterCommon::MAX_FILTER_COUNT (= 1000); mirrored here to exercise the same cap
+    constexpr size_t filterMaxCount = 1000;
+    auto filter = std::make_shared<Filter>();
+    for (size_t i = 0; i < filterMaxCount; i++) {
+        ASSERT_TRUE(filter->AddNextFilter(EffectImageFilter::Blur(0.5f), "blur"));
+    }
+    ASSERT_TRUE(filter->effectFilters_.size() == filterMaxCount);
+    ASSERT_TRUE(filter->filterTypeNames_.size() == 1);
+
+    // the 1001st filter is rejected and the chain stays capped
+    ASSERT_FALSE(filter->AddNextFilter(EffectImageFilter::Blur(0.5f), "blur"));
+    ASSERT_TRUE(filter->effectFilters_.size() == filterMaxCount);
+
+    GTEST_LOG_(INFO) << "EffectFilterUnittest Filter_AddNextFilterLimit end";
+}
+
+/**
+ * @tc.name: Filter_NonFiniteParams
+ * @tc.desc: Filter wrapper methods reject NaN and below-bound values and leave the filter chain empty.
+ * @tc.type: FUNC
+ */
+HWTEST_F(EffectFilterUnittest, Filter_NonFiniteParams, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "EffectFilterUnittest Filter_NonFiniteParams start";
+
+    const float nanValue = std::numeric_limits<float>::quiet_NaN();
+    const float infValue = std::numeric_limits<float>::infinity();
+    auto filter = std::make_shared<Filter>();
+
+    EXPECT_FALSE(filter->Blur(nanValue));
+    EXPECT_FALSE(filter->Blur(0.5f, nanValue)); // 0.5f is a valid radius, the angle is not finite
+    EXPECT_FALSE(filter->Scale(nanValue, 1.0f, Drawing::FilterMode::LINEAR, Drawing::MipmapMode::LINEAR));
+    EXPECT_FALSE(filter->Scale(1.0f, infValue, Drawing::FilterMode::LINEAR, Drawing::MipmapMode::LINEAR));
+    EXPECT_FALSE(filter->GammaCorrection(nanValue));
+    EXPECT_TRUE(filter->effectFilters_.empty());
+
+    GTEST_LOG_(INFO) << "EffectFilterUnittest Filter_NonFiniteParams end";
+}
+
+/**
+ * @tc.name: OH_Filter_AddResultTransparency
+ * @tc.desc: Add results propagate through public APIs: success within the cap, failure beyond it.
+ * @tc.type: FUNC
+ */
+HWTEST_F(EffectFilterUnittest, OH_Filter_AddResultTransparency, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_AddResultTransparency start";
+
+    OH_PixelmapNative *pixmap = nullptr;
+    /** pixmap is necessary, otherwize can not create pixelmap*/
+    OH_PixelmapNative ** pixMap = &pixmap;
+    CreatePixelMap(&pixMap);
+    ASSERT_TRUE(*pixMap != nullptr);
+
+    // the cap rejects further adds, including through the glass filter entries
+    OH_Filter *filter2 = nullptr;
+    ASSERT_TRUE(OH_Filter_CreateEffect(*pixMap, &filter2) == EFFECT_SUCCESS);
+    constexpr size_t filterMaxCount = 1000;
+    for (size_t i = 0; i < filterMaxCount; i++) {
+        ASSERT_TRUE(OH_Filter_Blur(filter2, 0.5f) == EFFECT_SUCCESS);
+    }
+    OH_Filter_WaterGlassDataParams waterParams;
+    EXPECT_EQ(OH_Filter_WaterGlass(filter2, &waterParams), EFFECT_BAD_PARAMETER);
+    OH_Filter_ReededGlassDataParams reededParams;
+    EXPECT_EQ(OH_Filter_ReededGlass(filter2, &reededParams), EFFECT_BAD_PARAMETER);
+    OH_Filter_Release(filter2);
+    OH_PixelmapNative_Release(*pixMap);
+
+    GTEST_LOG_(INFO) << "EffectFilterUnittest OH_Filter_AddResultTransparency end";
+}
+
 } // namespace Rosen
 } // namespace OHOS
