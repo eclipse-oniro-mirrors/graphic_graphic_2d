@@ -556,6 +556,70 @@ HWTEST_F(VSyncGeneratorTest, CheckAndUpdateReferenceTimeTest012, Function | Medi
 }
 
 /*
+* Function: CheckAndUpdateReferenceTimeTest013
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. Test CheckAndUpdateReferenceTime when current period refresh rate is zero
+ */
+HWTEST_F(VSyncGeneratorTest, CheckAndUpdateReferenceTimeTest013, Function | MediumTest| Level0)
+{
+    sptr<impl::VSyncGenerator> generatorImpl = new impl::VSyncGenerator();
+    ASSERT_FALSE(generatorImpl->isUseFfrt_);
+    {
+        std::unique_lock<std::mutex> locker(generatorImpl->mutex_);
+        generatorImpl->vsyncThreadRunning_ = false;
+    }
+    if (generatorImpl->thread_.joinable()) {
+        generatorImpl->con_.notify_all();
+        generatorImpl->thread_.join();
+    }
+
+    ASSERT_EQ(generatorImpl->SetVSyncMode(VSYNC_MODE_LTPO), VSYNC_ERROR_OK);
+    ASSERT_EQ(generatorImpl->SetVSyncMaxRefreshRate(120), VSYNC_ERROR_OK);
+    generatorImpl->period_ = 20000000; // 20000000ns, unsupported refresh rate section
+    generatorImpl->pendingPeriod_ = 8333333; // 8333333ns, 120hz
+    generatorImpl->pendingReferenceTime_ = 1000000000;
+    generatorImpl->pulse_ = 1000000; // 1000000ns
+
+    ASSERT_EQ(generatorImpl->CheckAndUpdateReferenceTime(8333333, 2000000000), VSYNC_ERROR_OK);
+    ASSERT_EQ(generatorImpl->period_, 8333333);
+    ASSERT_EQ(generatorImpl->pendingPeriod_, 0);
+}
+
+/*
+* Function: CheckAndUpdateReferenceTimeTest014
+* Type: Function
+* Rank: Important(2)
+* EnvConditions: N/A
+* CaseDescription: 1. Test CheckAndUpdateReferenceTime when period refresh rate is unchanged
+ */
+HWTEST_F(VSyncGeneratorTest, CheckAndUpdateReferenceTimeTest014, Function | MediumTest| Level0)
+{
+    sptr<impl::VSyncGenerator> generatorImpl = new impl::VSyncGenerator();
+    ASSERT_FALSE(generatorImpl->isUseFfrt_);
+    {
+        std::unique_lock<std::mutex> locker(generatorImpl->mutex_);
+        generatorImpl->vsyncThreadRunning_ = false;
+    }
+    if (generatorImpl->thread_.joinable()) {
+        generatorImpl->con_.notify_all();
+        generatorImpl->thread_.join();
+    }
+
+    ASSERT_EQ(generatorImpl->SetVSyncMode(VSYNC_MODE_LTPO), VSYNC_ERROR_OK);
+    ASSERT_EQ(generatorImpl->SetVSyncMaxRefreshRate(120), VSYNC_ERROR_OK);
+    generatorImpl->period_ = 8333333; // 8333333ns, 120hz
+    generatorImpl->pendingPeriod_ = 8333333; // 8333333ns, 120hz
+    generatorImpl->pendingReferenceTime_ = 1000000000;
+    generatorImpl->pulse_ = 1000000; // 1000000ns
+
+    ASSERT_EQ(generatorImpl->CheckAndUpdateReferenceTime(8333333, 2000000000), VSYNC_ERROR_OK);
+    ASSERT_EQ(generatorImpl->period_, 8333333);
+    ASSERT_EQ(generatorImpl->pendingPeriod_, 0);
+}
+
+/*
 * Function: PeriodCheckLockedTest
 * Type: Function
 * Rank: Important(2)
