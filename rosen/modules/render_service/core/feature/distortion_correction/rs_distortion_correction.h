@@ -25,6 +25,7 @@
 #include "iao_rs_plugin_intf.h"
 #include "draw/surface.h"
 #include "effect/runtime_effect.h"
+#include "effect/shader_effect.h"
 #include "image/image.h"
 #include "pipeline/rs_paint_filter_canvas.h"
 #include "screen_manager/screen_types.h"
@@ -67,7 +68,7 @@ private:
 
     struct ShaderHandle {
         std::shared_ptr<Drawing::RuntimeEffect> effect;
-        std::vector<float> uniforms;
+        std::shared_ptr<Drawing::ShaderEffect> shaderEffect;
     };
 
     RSDistortionCorrectionManager() = default;
@@ -81,6 +82,7 @@ private:
     /* Clear the one-shot load flag so a later param update can retry a failed load, up to a fixed budget */
     void RetryPluginLoad();
     void LoadPlugin();
+    static bool IsTrustedPluginPath(const std::string& path);
 
     static Drawing::Canvas& HostCanvasFor(void* ctx);
     static void HostLog(const char* tag, const char* msg);
@@ -91,12 +93,22 @@ private:
     static void* HostCreateTarget(void* ctx, uint32_t width, uint32_t height);
     static void* HostBeginPass(void* ctx, void* target);
     static void* HostEndPass(void* ctx, void* target);
-    static void* HostCreateShader(void* ctx, const char* sksl, const float* uniforms, uint32_t uniformCount);
-    static void HostDrawImageWithShader(void* ctx, void* image, void* shader, float x, float y);
+    static bool HostDrawVertices(void* ctx, void* image, const float* positions, const float* texCoords,
+        uint32_t vertexCount, const uint16_t* indices, uint32_t indexCount, float offsetX, float offsetY);
+    static void* HostCreateImage(void* ctx, uint32_t width, uint32_t height, const void* pixels,
+        size_t rowBytes, uint32_t colorType);
+    static void HostReleaseImage(void* ctx, void* image);
+    static void* HostCreateImageShader(void* ctx, void* image, uint32_t tileModeX, uint32_t tileModeY,
+        const float matrix[RS_PLUGIN_MATRIX_SIZE]);
+    static void* HostCreateRuntimeShader(void* ctx, const char* sksl, const float* uniforms, uint32_t uniformCount,
+        void* const *childShaders, const char* const *childNames, uint32_t childCount);
+    static void HostDrawShader(void* ctx, void* shader, uint32_t dstWidth, uint32_t dstHeight);
     static void HostReleaseShader(void* ctx, void* shader);
     static void HostReleaseTarget(void* ctx, void* target);
 
     void CleanupHandles();
+    static bool IsKnownImage(void* image);
+    static bool IsKnownShader(void* shader);
     std::shared_ptr<Drawing::RuntimeEffect> FindOrCreateEffect(const std::string& sksl);
     void CacheEffect(const std::string& sksl, std::shared_ptr<Drawing::RuntimeEffect> effect);
 
@@ -109,14 +121,25 @@ private:
     // path only loads on the first call, and RetryPluginLoad stops once the budget is spent so a device
     // that never ships the plugin does not re-dlopen on every param stream.
     size_t loadAttempts_ = 0;
-    // Serializes every plugin call that touches per-screen params. renderParamUpdate/distortionQuery block,
-    // distortionProc uses try_lock so the render thread skips the frame instead of stalling.
+    // Serializes plugin calls on per-screen params; render-side query/proc use try_lock
     mutable std::mutex pluginCallMutex_;
+    // Last query result per screen, used when pluginCallMutex_ is held
+    mutable std::mutex snapshotMutex_;
+    std::unordered_map<ScreenId, bool> enabledSnapshots_;
+
+    void StoreEnabledSnapshot(ScreenId screenId, bool enabled);
+    bool LoadEnabledSnapshot(ScreenId screenId) const;
+    // Guards the handle containers below; held for the whole proc so a reload cannot free an image
+    // the plugin still uses.
+    mutable std::mutex handleMutex_;
     // The plugin may hold several snapshots alive within one proc call; keep every one of them owned here
     std::vector<std::shared_ptr<Drawing::Image>> snapshots_;
     Drawing::Canvas* passCanvas_ = nullptr;
     std::unordered_map<void*, std::unique_ptr<PassTarget>> targets_;
     std::unordered_map<void*, std::unique_ptr<ShaderHandle>> shaders_;
+    // Images created by createImage outlive a single proc call (low-frequency data like weight maps);
+    // they are only released by releaseImage or when the plugin is reloaded.
+    std::unordered_map<void*, std::shared_ptr<Drawing::Image>> images_;
     std::unordered_map<std::string, std::shared_ptr<Drawing::RuntimeEffect>> effectCache_;
     std::vector<std::string> effectCacheOrder_;
 };

@@ -25,6 +25,11 @@ extern bool g_handleEventFuncNull;
 extern bool g_preValidateFuncNull;
 extern bool g_dlopenNull;
 
+// Distortion correction realpath control: null makes realpath fail, untrusted makes it resolve
+// to a path outside /system/ so the trust check in LoadPlugin rejects it.
+extern bool g_realpathNull;
+extern bool g_realpathUntrusted;
+
 // Distortion correction plugin symbols resolved by the mocked dlsym.
 // Each switch makes the corresponding symbol resolve to nullptr so the
 // "missing symbol" branch of RSDistortionCorrectionManager::LoadPlugin can be driven.
