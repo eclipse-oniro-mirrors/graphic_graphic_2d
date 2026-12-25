@@ -823,14 +823,6 @@ bool RSProfiler::SkipPixelMap(Parcel& parcel)
     return false;
 }
 
-// PixelMapRecordParcel cannot unmarshal RGBA_F16, so F16 pixelmaps are recorded with the regular
-// PixelMap::Marshalling layout and the replay side takes the PixelMap::StartUnmarshalling path.
-static bool UseRecordParcelLayout(const std::shared_ptr<Media::PixelMap>& map)
-{
-    return RSSystemProperties::GetProfilerPixelCheckMode() &&
-        map->GetPixelFormat() != Media::PixelFormat::RGBA_F16;
-}
-
 bool RSProfiler::MarshalPixelMap(Parcel& parcel, const std::shared_ptr<Media::PixelMap>& map)
 {
     if (!map) {
@@ -838,7 +830,10 @@ bool RSProfiler::MarshalPixelMap(Parcel& parcel, const std::shared_ptr<Media::Pi
     }
 
     const bool profilerEnabled = RSSystemProperties::GetProfilerEnabled();
-    const bool useRecordParcel = UseRecordParcelLayout(map);
+    const bool pixelCheckEnabled = RSSystemProperties::GetProfilerPixelCheckMode();
+    // PixelMapRecordParcel cannot unmarshal RGBA_F16, so F16 pixelmaps are recorded with the regular
+    // PixelMap::Marshalling layout and the replay side takes the PixelMap::StartUnmarshalling path.
+    const bool useRecordParcel = pixelCheckEnabled && (map->GetPixelFormat() != Media::PixelFormat::RGBA_F16);
     uint8_t flags = 0;
     if (profilerEnabled) {
         flags |= PIXELMAP_FLAG_PROFILER;
