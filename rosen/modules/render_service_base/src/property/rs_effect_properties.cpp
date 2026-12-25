@@ -1037,19 +1037,6 @@ std::shared_ptr<RSNGRenderFilterBase> RSEffectProperties::GetForegroundNGFilter(
     return nullptr;
 }
 
-bool RSEffectProperties::IgnorePropertiesContentDirty() const
-{
-    if (filterEffect_ != nullptr) {
-        return filterEffect_->ignorePropertiesContentDirty_;
-    }
-    return false;
-}
-
-void RSEffectProperties::SetIgnorePropertiesContentDirty(bool ignore)
-{
-    GetFilterEffect().ignorePropertiesContentDirty_ = ignore;
-}
-
 void RSEffectProperties::SetCoverageNGFilter(const std::shared_ptr<RSNGRenderFilterBase>& filter)
 {
     GetFilterEffect().cvNGRenderFilter_ = filter;
@@ -1846,13 +1833,6 @@ void RSEffectProperties::GenerateForegroundFilter(const ForegroundFilterParams& 
         auto& targetFilter = useCachePath ? GetFilterEffect().foregroundFilterCache_
                                          : GetFilterEffect().foregroundFilter_;
         ComposeNGRenderFilter(targetFilter, GetForegroundNGFilter(), params.rotationAngle);
-        // Per-frame progress changes must not invalidate the subtree cache. ignorePropertiesContentDirty_
-        // defaults to false; the particle-aggregation cache path sets it true so that IsContentDirty()
-        // evaluates contentDirty_ && !ignore, suppressing spuriously triggered contentDirty_.
-        // The next frame's ResetDirty sets it back to false to restore normal dirty evaluation.
-        if (useCachePath) {
-            SetIgnorePropertiesContentDirty(true);
-        }
     } else if (GetColorAdaptive()) {
         SetForegroundFilterCache(std::make_shared<RSColorAdaptiveFilter>());
     }

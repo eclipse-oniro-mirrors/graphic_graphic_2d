@@ -26,6 +26,19 @@ namespace OHOS {
 namespace Rosen {
 namespace Drawing {
 
+struct ParticleEffectInfo {
+    ParticleEffectInfo() = default;
+    ParticleEffectInfo(uint32_t size) : maxParticleSize(size) {}
+    // Maximum particle count of the effect.
+    uint32_t maxParticleSize = 0;
+    // Pack the GPU particle slot into float16 words plus one 8-bit-channel RGBA color word.
+    bool enableF16Rgb8 = false;
+    // Draw each particle as a point sprite: one vertex per particle instead of a six-vertex quad.
+    bool enablePointSprite = false;
+    // Reorganize the particle data fully from AOS to SOA.
+    bool enableSoaRender = false;
+};
+
 class DRAWING_API ParticleEffect {
 public:
     /**
