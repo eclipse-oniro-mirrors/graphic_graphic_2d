@@ -1041,6 +1041,37 @@ HWTEST_F(RSFilterDrawableTest, RSMaterialFilterDrawable_OnSync, TestSize.Level1)
 }
 
 /**
+ * @tc.name: RSMaterialFilterDrawable_OnSyncRetainWithoutUpdate
+ * @tc.desc: Test RSMaterialFilterDrawable OnSync retains synced clipPath across frames
+ *           that have no OnUpdate (regression: ungated move cleared the clip every frame)
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSFilterDrawableTest, RSMaterialFilterDrawable_OnSyncRetainWithoutUpdate, TestSize.Level1)
+{
+    auto drawable = std::make_shared<DrawableV2::RSMaterialFilterDrawable>();
+    ASSERT_NE(drawable, nullptr);
+
+    // Simulate a dirty frame: OnUpdate cached the clip path and set needSync_.
+    Drawing::Path drawingPath;
+    drawingPath.AddRect(0, 0, 100, 100);
+    std::shared_ptr<Drawing::Path> clipPath = std::make_shared<Drawing::Path>(drawingPath);
+    drawable->stagingEmptyShape_ = true;
+    drawable->stagingClipPath_ = clipPath;
+    drawable->needSync_ = true;
+    drawable->OnSync();
+    EXPECT_TRUE(drawable->emptyShape_);
+    EXPECT_EQ(drawable->clipPath_, clipPath);
+    // RSFilterDrawable::OnSync consumes needSync_.
+    EXPECT_FALSE(drawable->needSync_);
+
+    // Next frame without OnUpdate: stagingClipPath_ was moved out and needSync_ stays false.
+    // OnSync must retain the last synced emptyShape_/clipPath_, otherwise the clip is lost.
+    drawable->OnSync();
+    EXPECT_TRUE(drawable->emptyShape_);
+    EXPECT_EQ(drawable->clipPath_, clipPath);
+}
+
+/**
  * @tc.name: RSMaterialFilterDrawable_OnDraw
  * @tc.desc: Test RSMaterialFilterDrawable OnDraw
  * @tc.type: FUNC

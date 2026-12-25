@@ -215,6 +215,11 @@ bool RSMaskDrawable::OnUpdate(const RSRenderNode& node)
         return false;
     }
 
+    if (mask->IsPathMask() && !mask->GetMaskPath()) {
+        ROSEN_LOGE("RSMaskDrawable::OnUpdate is pathMask but maskPath is null");
+        return false;
+    }
+
     RSPropertyDrawCmdListUpdater updater(0, 0, this);
     Drawing::Canvas& canvas = *updater.GetRecordingCanvas();
     Drawing::Rect maskBounds = RSPropertyDrawableUtils::Rect2DrawingRect(properties.GetBoundsRect());

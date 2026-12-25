@@ -966,6 +966,7 @@ HWTEST_F(RSRenderServiceListenerTest, OnBufferAvailable004, TestSize.Level1)
     constexpr ScreenId composerScreenId = 1;
     auto screenNode = std::make_shared<RSScreenRenderNode>(100, composerScreenId);
     node->SetAncestorScreenNode(screenNode);
+    node->screenId_ = composerScreenId;
     ASSERT_EQ(node->GetScreenId(), composerScreenId);
 
     auto agent = std::make_shared<RSRenderComposerAgent>(nullptr);

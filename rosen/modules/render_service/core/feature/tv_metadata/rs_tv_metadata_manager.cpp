@@ -111,6 +111,10 @@ void RSTvMetadataManager::CopyTvMetadataToSurface(std::shared_ptr<RSSurfaceOhos>
     uiFrameCnt++;
     metadata->uiFrameCnt = uiFrameCnt;
     metadata->dpPixFmt = metadata_.dpPixFmt; // use new
+    // Cache keeps static fields; take vidFrameCnt from this frame's recorded video so it keeps advancing.
+    if (metadata == &cachedMetadata_) {
+        cachedMetadata_.vidFrameCnt = metadata_.vidFrameCnt;
+    }
     metadata->reserved[RESERVED_INDEX_FOR_DIM] = videoDimType_ & 0x0f;
     if (MetadataHelper::SetVideoTVMetadata(buffer, *metadata) != GSERROR_OK) {
         RS_LOGE("SetVideoTVMetadata failed!");
@@ -340,5 +344,30 @@ int32_t RSTvMetadataManager::SendVideoRateInfo(const std::unordered_map<std::str
 void RSTvMetadataManager::SetVideoDimType(uint32_t dimType)
 {
     videoDimType_ = dimType;
+}
+ 
+void RSTvMetadataManager::UpdateKeyFrameSeq(const std::shared_ptr<RSSurfaceRenderNode>& surfaceNode)
+{
+    if (surfaceNode == nullptr || surfaceNode->GetRSSurfaceHandler() == nullptr) {
+        return;
+    }
+    auto buffer = surfaceNode->GetRSSurfaceHandler()->GetBuffer();
+    if (buffer == nullptr) {
+        return;
+    }
+    std::string bundleName = surfaceNode->GetBundleName();
+    TvPQMetadata info{};
+    if (MetadataHelper::GetVideoTVMetadata(buffer, info) != GSERROR_OK &&
+        !IsSdpInfoAppId(bundleName)) {
+        return;
+    }
+ 
+    if (info.sceneTag < VIDEO_PLAYING_SCENE) {
+        info.sceneTag = VIDEO_PLAYING_NO_AIHDR_SCENE;
+    }
+    static uint8_t keyFrameSeq = 0;
+    info.vidFrameCnt = keyFrameSeq++;
+    sptr<SurfaceBuffer> mutableBuffer = buffer;
+    static_cast<void>(MetadataHelper::SetVideoTVMetadata(mutableBuffer, info));
 }
 } // namespace OHOS::Rosen

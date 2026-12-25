@@ -2249,6 +2249,9 @@ void RSMainThread::ConsumeAndUpdateAllNodes()
                     }
                     surfaceNode->UpdateBufferInfo(buffer, bufferOwnerCount, surfaceHandler->GetDamageRegion(),
                         surfaceHandler->GetAcquireFence(), preBuffer, preBufferOwnerCount);
+#ifdef RS_ENABLE_TV_PQ_METADATA
+                    RSTvMetadataManager::UpdateKeyFrameSeq(surfaceNode);
+#endif
                     auto scalingModeChanged = surfaceHandler->CheckScalingModeChanged();
                     if (surfaceHandler->GetBufferSizeChanged() || surfaceHandler->GetBufferTransformTypeChanged() ||
                         scalingModeChanged) {

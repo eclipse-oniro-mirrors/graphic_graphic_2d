@@ -45,6 +45,11 @@ public:
     }
     ~WaveDisturbanceMaskPara() override = default;
 
+    std::shared_ptr<MaskPara> Clone() const override
+    {
+        return std::make_shared<WaveDisturbanceMaskPara>(*this);
+    }
+
     void SetProgress(const float progress)
     {
         progress_ = UIEffect::GetLimitedPara(progress, WAVE_DISTURBANCE_MASK_PROGRESS_LIMITS);

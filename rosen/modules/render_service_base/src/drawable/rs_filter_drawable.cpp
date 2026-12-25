@@ -612,8 +612,12 @@ void RSMaterialFilterDrawable::OnFilterUpdated(const RSRenderNode& node, const s
 
 void RSMaterialFilterDrawable::OnSync()
 {
-    emptyShape_ = stagingEmptyShape_;
-    clipPath_ = std::move(stagingClipPath_);
+    // The filter cache manager drives OnSync every frame while OnUpdate only runs when the
+    // filter property changes; the needSync_ gate keeps the emptied staging from nulling clipPath_.
+    if (needSync_) {
+        emptyShape_ = stagingEmptyShape_;
+        clipPath_ = std::move(stagingClipPath_);
+    }
     RSFilterDrawable::OnSync();
 }
 

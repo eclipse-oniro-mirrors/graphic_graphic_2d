@@ -67,10 +67,17 @@ public:
 private:
     void AddNextFilter(std::shared_ptr<EffectImageFilter> filter, const std::string& filterType);
     std::string GetDefaultTagName() const;
+    // Caller must hold effectFilterMutex_; lets Render read the tag in the snapshot's critical section.
+    std::string GetDefaultTagNameUnlocked() const;
     DrawingError Render(bool forceCPU);
+    DrawingError Render(bool forceCPU, uint32_t tagId, const std::string& tagName);
+    // Guards effectFilters_/filterTypeNames_: snapshot under lock, render runs without it (same as FilterNapi).
+    mutable std::mutex effectFilterMutex_;
     std::vector<std::shared_ptr<EffectImageFilter> > effectFilters_;
     std::shared_ptr<Media::PixelMap> srcPixelMap_ = nullptr;
     std::shared_ptr<Media::PixelMap> dstPixelMap_ = nullptr;
+    // Guards customTagId_/customTagName_/gpuMemoryStatistics_ (same pattern as FilterNapi::tagStatsMutex_).
+    mutable std::mutex tagStatsMutex_;
     uint32_t customTagId_ = 0;
     std::string customTagName_;
     std::vector<std::string> filterTypeNames_;

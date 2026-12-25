@@ -15,6 +15,8 @@
 
 #include "effect_image_chain.h"
 
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 #include "common/rs_common_def.h"
@@ -51,6 +53,8 @@
 #endif
 
 namespace OHOS::Rosen {
+static constexpr float MESA_BLUR_RADIUS_MAX = 8000.0f; // upper limit of the GE mesa blur backend
+
 thread_local std::shared_ptr<Drawing::GPUContext> EffectImageChain::gpuContext_ = {};
 Drawing::ColorType ImageUtil::PixelFormatToDrawingColorType(const Media::PixelFormat& pixelFormat)
 {
@@ -176,6 +180,10 @@ DrawingError EffectImageChain::Prepare(const std::shared_ptr<Media::PixelMap>& s
         return DrawingError::ERR_SURFACE;
     }
     canvas_ = surface_->GetCanvas();
+    if (canvas_ == nullptr) {
+        EFFECT_LOG_E("EffectImageChain::Prepare: Failed to get canvas.");
+        return DrawingError::ERR_SURFACE;
+    }
     imageRec_ = Drawing::Rect{0, 0, image_->GetWidth(), image_->GetHeight()};
     canvasRec_ = imageRec_;
     surfaceRec_ = imageRec_;
@@ -275,6 +283,11 @@ DrawingError EffectImageChain::PrepareNativeBuffer(
         return DrawingError::ERR_SURFACE;
     }
     canvas_ = surface_->GetCanvas();
+    if (canvas_ == nullptr) {
+        EFFECT_LOG_E("EffectImageChain::PrepareNativeBuffer: Failed to get canvas.");
+        ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
+        return DrawingError::ERR_SURFACE;
+    }
     UpdateCanvas();
     prepared_ = true;
     ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
@@ -518,8 +531,10 @@ DrawingError EffectImageChain::ApplyMesaBlur(float radius, const Drawing::TileMo
         ROSEN_TRACE_END(HITRACE_TAG_GRAPHIC_AGP);
         return DrawingError::ERR_IMAGE_NULL;
     }
-    Drawing::GEMESABlurShaderFilterParams params { radius, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, static_cast<int>(tileMode),
-        0.f, 0.f, isDirection, angle};
+    // GE narrows the radius to int; clamp values beyond the backend limit to avoid UB in the conversion.
+    float safeRadius = std::clamp(radius, 0.0f, MESA_BLUR_RADIUS_MAX);
+    Drawing::GEMESABlurShaderFilterParams params { safeRadius, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f,
+        static_cast<int>(tileMode), 0.f, 0.f, isDirection, angle};
     auto mesaBlurFilter = std::make_shared<GEMESABlurShaderFilter>(params);
     auto width = image_->GetWidth();
     auto height = image_->GetHeight();
@@ -1285,7 +1300,8 @@ DrawingError EffectImageChain::ApplyStickerLaserShader(
 DrawingError EffectImageChain::ApplyScale(
     float scaleX, float scaleY, Drawing::FilterMode filterMode, Drawing::MipmapMode mipmapMode)
 {
-    if (ROSEN_LE(scaleX, 0.0f) || ROSEN_LE(scaleY, 0.0f)) {
+    bool isInvalid = !std::isfinite(scaleX) || !std::isfinite(scaleY);
+    if (isInvalid || ROSEN_LE(scaleX, 0.0f) || ROSEN_LE(scaleY, 0.0f)) {
         return DrawingError::ERR_ILLEGAL_INPUT;
     }
     if (ROSEN_EQ(scaleX, 1.0f) || ROSEN_EQ(scaleY, 1.0f)) {

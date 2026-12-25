@@ -1026,7 +1026,7 @@ bool RSBaseRenderEngine::NeedBilinearInterpolation(const BufferDrawParam& params
     }
     if (ROSEN_EQ(std::abs(translateX - std::floor(translateX)), HALF_PIXEL_OFFSET) ||
         ROSEN_EQ(std::abs(translateY - std::floor(translateY)), HALF_PIXEL_OFFSET)) {
-        RS_LOGI("RSBaseRenderEngine::NeedBilinearInterpolation translateX=%{public}.2f, translateY=%{public}.2f",
+        RS_LOGD("RSBaseRenderEngine::NeedBilinearInterpolation translateX=%{public}.2f, translateY=%{public}.2f",
             translateX, translateY);
         return true;
     }
