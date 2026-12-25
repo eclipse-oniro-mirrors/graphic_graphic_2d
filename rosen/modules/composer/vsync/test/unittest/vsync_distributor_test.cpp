@@ -528,7 +528,7 @@ HWTEST_F(VSyncDistributorTest, SetUiDvsyncConfigTest001, Function | MediumTest| 
 HWTEST_F(VSyncDistributorTest, AddConnectionOverFlowTest, Function | MediumTest| Level3)
 {
     std::vector<sptr<VSyncConnection>> conns;
-    for (int i = 0; i < 256; i++) { // add 256 connections, the quota is VSYNC_CONNECTION_MAX_SIZE
+    for (int i = 0; i < 257; i++) { // add 257 connections
         sptr<VSyncConnection> conn = new VSyncConnection(vsyncDistributor, "WM_" + std::to_string(i+1));
         ASSERT_EQ(vsyncDistributor->AddConnection(conn, 1), VSYNC_ERROR_OK);
         conns.emplace_back(conn);

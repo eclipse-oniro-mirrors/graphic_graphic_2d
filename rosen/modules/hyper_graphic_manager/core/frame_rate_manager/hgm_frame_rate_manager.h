@@ -276,6 +276,7 @@ private:
     uint64_t pendingConstraintRelativeTime_ = 0;
     uint64_t lastPendingConstraintRelativeTime_ = 0;
     uint32_t lastPendingRefreshRate_ = 0;
+    std::mutex vsyncCountMutex_;
     int64_t vsyncCountOfChangeGeneratorRate_ = -1; // default vsyncCount
     std::atomic<bool> changeGeneratorRateValid_{ true };
     HgmSimpleTimer changeGeneratorRateValidTimer_;

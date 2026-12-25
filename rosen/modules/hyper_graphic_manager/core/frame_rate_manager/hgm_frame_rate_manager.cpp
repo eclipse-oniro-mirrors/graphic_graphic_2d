@@ -293,8 +293,11 @@ void HgmFrameRateManager::ProcessPendingRefreshRate(
 {
     std::lock_guard<std::mutex> lock(pendingMutex_);
     // ensure that vsync switching takes effect in this frame
-    if (vsyncId < vsyncCountOfChangeGeneratorRate_) {
-        return;
+    {
+        std::lock_guard<std::mutex> vsyncCountLock(vsyncCountMutex_);
+        if (vsyncId < vsyncCountOfChangeGeneratorRate_) {
+            return;
+        }
     }
     auto& hgmCore = HgmCore::Instance();
     hgmCore.SetTimestamp(timestamp);
@@ -609,8 +612,10 @@ void HgmFrameRateManager::HandleFrameRateChangeForLTPO(uint64_t timestamp, bool 
     if (delayTime != 0) {
         DVSyncTaskProcessor(delayTime, targetTime, appChangeData, rsChangeData, controllerRate);
     } else if (controller_) {
-        vsyncCountOfChangeGeneratorRate_ = controller_->ChangeGeneratorRate(
+        int64_t vsyncCount = controller_->ChangeGeneratorRate(
             controllerRate, appChangeData, rsChangeData, targetTime, isNeedUpdateAppOffset_);
+        std::lock_guard<std::mutex> vsyncCountLock(vsyncCountMutex_);
+        vsyncCountOfChangeGeneratorRate_ = vsyncCount;
     }
     // End of DVSync
     isNeedUpdateAppOffset_ = false;
@@ -630,10 +635,11 @@ void HgmFrameRateManager::DVSyncTaskProcessor(int64_t delayTime, uint64_t target
             appChangeData = std::move(appChangeData),
             rsChangeData = std::move(rsChangeData),
             needUpdate]() {
-            std::lock_guard<std::mutex> lock(pendingMutex_);
             if (controller_) {
-                vsyncCountOfChangeGeneratorRate_ = controller_->ChangeGeneratorRate(
+                int64_t vsyncCount = controller_->ChangeGeneratorRate(
                     controllerRate, appChangeData, rsChangeData, targetTime, needUpdate);
+                std::lock_guard<std::mutex> vsyncCountLock(vsyncCountMutex_);
+                vsyncCountOfChangeGeneratorRate_ = vsyncCount;
             }
             CreateVSyncGenerator()->SetCurrentRefreshRate(0, 0);
         };

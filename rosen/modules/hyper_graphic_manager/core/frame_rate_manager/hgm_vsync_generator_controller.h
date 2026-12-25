@@ -16,7 +16,6 @@
 #ifndef HGM_VSYNC_GENERATOR_CONTROLLER_H
 #define HGM_VSYNC_GENERATOR_CONTROLLER_H
 
-#include <atomic>
 #include <unordered_map>
 #include <vector>
 
@@ -39,9 +38,9 @@ public:
         const std::vector<std::pair<FrameRateLinkerId, uint32_t>>& rsData,
         uint64_t targetTime = 0,
         bool isNeedUpdateAppOffset = false);
-    uint32_t GetCurrentRate() const { return currentRate_.load(); }
-    int64_t GetCurrentOffset() const { return currentOffset_.load(); }
-    int32_t GetPulseNum() const { return pulseNum_.load(); }
+    uint32_t GetCurrentRate() const { return currentRate_; }
+    int64_t GetCurrentOffset() const { return currentOffset_; }
+    int32_t GetPulseNum() const { return pulseNum_; }
     static bool CheckNeedUpdateAppOffsetRefreshRate(uint32_t refreshRate);
     bool IsNeedAdaptiveAfterUpdateMode();
 
@@ -49,9 +48,9 @@ private:
     sptr<VSyncController> rsController_;
     sptr<VSyncController> appController_;
     sptr<VSyncGenerator> vsyncGenerator_;
-    std::atomic<uint32_t> currentRate_{0};
-    std::atomic<int32_t> currentOffset_{0};
-    std::atomic<int32_t> pulseNum_{-1};
+    uint32_t currentRate_ = 0;
+    int32_t currentOffset_ = 0;
+    int32_t pulseNum_ = -1;
 };
 } // namespace Rosen
 } // namespace OHOS
