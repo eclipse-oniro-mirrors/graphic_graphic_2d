@@ -1054,9 +1054,6 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
     AutoDirtyTypesRestore autoDirtyTypesRestore(primListAdapter.get(), *this);
 #endif
 
-    auto& layerCacheManager = RSLayerCacheManager::Instance();
-    layerCacheManager.HandleLayerDrawables(*curCanvas_);
-
     curCanvas_->SetDrawnRegion(params->GetDrawnRegion());
     curCanvas_->SetTargetColorGamut(params->GetNewColorSpace());
     curCanvas_->SetScreenId(curDisplayScreenId_);
@@ -1074,6 +1071,10 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
 #endif
     RSFilterCacheMemoryController::Instance().SetScreenRectInfo({0, 0, screenInfo.width, screenInfo.height});
     UpdateSurfaceDrawRegion(curCanvas_, params);
+
+    RS_TRACE_NAME("HandleLayerDrawables");
+    auto& layerCacheManager = RSLayerCacheManager::Instance();
+    layerCacheManager.HandleLayerDrawables(*curCanvas_);
 
 #ifdef USE_PRIMITIVE
     primListAdapter->PrimDrawResume();
@@ -1223,7 +1224,6 @@ void RSScreenRenderNodeDrawable::OnDraw(Drawing::Canvas& canvas)
     renderFrame->Flush();
     bufferGuard.SetAcquireFence(renderFrame->GetAcquireFence());
     RS_TRACE_END();
-
 #ifdef SUBTREE_PARALLEL_ENABLE
     // Wait for all sub threads process completely.
     RSParallelManager::Singleton().WaitUntilSubTreeFinish(curCanvas_);

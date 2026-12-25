@@ -27,6 +27,7 @@ SubtreeSwitchType SubtreeParallelParamParse::GetSubtreeSwitchType(const std::str
         {"RBPolicyEnabled", SubtreeSwitchType::RB_POLICY_ENABLED},
         {"RBPolicyChildrenWeight", SubtreeSwitchType::RB_POLICY_CHILDREN_WEIGHT},
         {"RBPolicySubtreeWeight", SubtreeSwitchType::RB_POLICY_SUBTREE_WEIGHT},
+        {"NodeGroupPolicyEnabled", SubtreeSwitchType::NODE_GROUP_POLICY_ENABLED},
         {"SubtreeEnableScene", SubtreeSwitchType::SUBTREE_PARALLEL_ENABLE_SCENE},
     };
 
@@ -138,6 +139,10 @@ int32_t SubtreeParallelParamParse::ParseSubtreeInternal(xmlNode& node)
             case SubtreeSwitchType::MULTIWIN_POLICY_ENABLED:
                 SubtreeParallelParam::SetMultiWinPolicyEnabled(isEnabled);
                 RS_LOGI("SubtreeParallelParamParse SetMultiWinPolicyEnabled %{public}d", isEnabled);
+                break;
+            case SubtreeSwitchType::NODE_GROUP_POLICY_ENABLED:
+                SubtreeParallelParam::SetNodeGroupPolicyEnabled(isEnabled);
+                RS_LOGI("SubtreeParallelParamParse SetNodeGroupPolicyEnabled %{public}d", isEnabled);
                 break;
             default:
                 RS_LOGE("SubtreeParallelParamParse %{public}s is not support!", name.c_str());

@@ -22,6 +22,9 @@
 
 #include "drawable/rs_canvas_render_node_drawable.h"
 #include "feature/layer/rs_layer_cache_manager_base.h"
+#ifdef SUBTREE_PARALLEL_ENABLE
+#include "feature/layer/rs_render_group_tree.h"
+#endif
 
 namespace OHOS {
 namespace Rosen {
@@ -30,8 +33,14 @@ class RSRenderNodeDrawable;
 }
 
 class RSLayerCacheManager : public RSLayerCacheManagerBase {
+    friend class RSRenderGRoupManager;
+
 public:
     static RSLayerCacheManager& Instance();
+#ifdef SUBTREE_PARALLEL_ENABLE
+    // Registers the cache-changed callback; should be called once during service init.
+    static void Init();
+#endif
 
     // disable copy and move
     RSLayerCacheManager(const RSLayerCacheManager&) = delete;
@@ -43,12 +52,19 @@ public:
     void LayerCacheRegionDfx(
         std::shared_ptr<DrawableV2::RSRenderNodeDrawableAdapter> drawable, RSPaintFilterCanvas& canvas);
 
-private:
     void TryPrepareLayerCache(
         std::shared_ptr<DrawableV2::RSCanvasRenderNodeDrawable> drawable, RSPaintFilterCanvas& canvas);
     bool ShouldEnableLayerCache(
         std::shared_ptr<DrawableV2::RSCanvasRenderNodeDrawable> drawable, float& gpuMemMB, float& totalLayerCacheMB);
-    RSLayerCacheManager() = default;
+private:
+    RSLayerCacheManager();
+    void GenerateLayerCacheSync(RSPaintFilterCanvas& canvas);
+#ifdef SUBTREE_PARALLEL_ENABLE
+    void GenerateLayerCacheParallel(RSPaintFilterCanvas& canvas);
+    void SyncRenderGroupTree(RSRenderGroupTreeProducer& stagingTree);
+    RSRenderGroupTreeConsumer renderGroupTree_;
+    std::vector<std::shared_ptr<DrawableV2::RSCanvasRenderNodeDrawable>> renderGroupDrawables_;
+#endif
 };
 } // namespace Rosen
 } // namespace OHOS

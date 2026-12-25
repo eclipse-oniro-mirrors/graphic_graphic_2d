@@ -66,6 +66,7 @@ public:
 private:
     std::shared_ptr<Drawing::Image> CacheWindowContent(DrawableV2::RSSurfaceRenderNodeDrawable* surfaceDrawable,
         RSPaintFilterCanvas& canvas, const Drawing::Rect& bounds);
+    bool CheckAndRebuildImage(RSPaintFilterCanvas& canvas);
     std::shared_ptr<Drawing::Image> image_ = nullptr;
 };
 } // Rosen

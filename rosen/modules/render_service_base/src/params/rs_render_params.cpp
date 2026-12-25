@@ -27,6 +27,7 @@ namespace {
 thread_local Drawing::Matrix parentSurfaceMatrix_;
 }
 
+RSRenderParams::CacheChangedCallback RSRenderParams::cacheChangedCallback_ = nullptr;
 size_t RSRenderParams::GetMemorySize() const
 {
     // Owned CPU heap only: the instance-root-name character buffer and the
@@ -381,6 +382,16 @@ bool RSRenderParams::IsRenderGroupIncludeProperty() const
     return false;
 }
 
+void RSRenderParams::SetRepaintBoundaryWeight(uint32_t repaintBoundaryWeight)
+{
+    repaintBoundaryWeight_ = repaintBoundaryWeight;
+}
+
+uint32_t RSRenderParams::GetRepaintBoundaryWeight() const
+{
+    return repaintBoundaryWeight_;
+}
+
 bool RSRenderParams::SetRSFreezeFlag(bool freezeFlag, bool isMarkedByUI)
 {
     if (GetRSFreezeFlag() == freezeFlag) {
@@ -684,6 +695,9 @@ void RSRenderParams::OnSync(const std::unique_ptr<RSRenderParams>& target)
     // use flag in render param and staging render param to determine if cache should be updated
     // (flag in render param may be not used because of occlusion skip, so we need to update cache in next frame)
     targetPtr->isDrawingCacheChanged_ = targetPtr->isDrawingCacheChanged_ || isDrawingCacheChanged_;
+    if (cacheChangedCallback_) {
+        cacheChangedCallback_(targetPtr->isDrawingCacheChanged_);
+    }
     targetPtr->shadowRect_ = shadowRect_;
     if (renderGroupCache_) {
         if (targetPtr->renderGroupCache_ == nullptr) {

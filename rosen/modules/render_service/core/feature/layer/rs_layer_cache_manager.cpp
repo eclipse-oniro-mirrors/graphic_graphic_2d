@@ -14,11 +14,19 @@
  */
 
 #include "feature/layer/rs_layer_cache_manager.h"
+#include <algorithm>
 #include "pipeline/rs_canvas_render_node.h"
 #include "pipeline/rs_paint_filter_canvas.h"
 #include "params/rs_render_params.h"
 #include "rs_trace.h"
 #include "common/rs_optional_trace.h"
+#include "common/rs_common_def.h"
+#ifdef SUBTREE_PARALLEL_ENABLE
+#include "drawable/rs_canvas_render_node_drawable.h"
+#include "drawable/rs_surface_render_node_drawable.h"
+#include "feature_cfg/feature_param/performance_feature/subtree_parallel_param.h"
+#include "rs_parallel_manager.h"
+#endif
 
 namespace OHOS {
 namespace Rosen {
@@ -33,11 +41,33 @@ constexpr int32_t BORDER_WIDTH = 6;
 constexpr int32_t MARGIN = 20;
 constexpr float RECT_PEN_ALPHA = 0.2f;
 
+#ifdef SUBTREE_PARALLEL_ENABLE
+// A single node group is not worth parallelizing; too small a weight means the parallel
+// overhead out weight the benifit
+constexpr size_t NODE_GROUP_MIN_NUM = 2;
+constexpr uint32_t NODE_GROUP_MIN_WEIGHT = 10;
+#endif
+
+RSLayerCacheManager::RSLayerCacheManager() = default;
+
 RSLayerCacheManager& RSLayerCacheManager::Instance()
 {
     static RSLayerCacheManager instance;
     return instance;
 }
+
+#ifdef SUBTREE_PARALLEL_ENABLE
+void RSLayerCacheManager::Init()
+{
+    RSRenderParams::SetCacheChangedCallback(
+        [](bool isCacheChanged) { RSLayerCacheManagerBase::SetCacheChanged(isCacheChanged); });
+}
+
+void RSLayerCacheManager::SyncRenderGroupTree(RSRenderGroupTreeProducer& stagingTree)
+{
+    renderGroupTree_.SyncFrom(stagingTree);
+}
+#endif
 
 void RSLayerCacheManager::LayerCacheRegionDfx(
     std::shared_ptr<DrawableV2::RSRenderNodeDrawableAdapter> drawable, RSPaintFilterCanvas& canvas)
@@ -140,12 +170,173 @@ void RSLayerCacheManager::TryPrepareLayerCache(
 
 void RSLayerCacheManager::HandleLayerDrawables(RSPaintFilterCanvas& canvas)
 {
-    bool isLayerEmpty = layerDrawables_.empty() || !canvas.GetGPUContext();
-    if (isLayerEmpty) {
+#ifdef SUBTREE_PARALLEL_ENABLE
+    // Consume the dirty flag once at frame boundary: updates arriving after this point belong to
+    // the next frame and must not be cleared by this frame's reset.
+    const bool hasCacheChanged = TakeCacheChanged();
+    const bool nodeGroupPloicyEnabled = SubtreeParallelParam::GetNodeGroupPolicyEnabled();
+#endif
+    if (!canvas.GetGPUContext()) {
         layerDrawables_.clear();
+#ifdef SUBTREE_PARALLEL_ENABLE
+        renderGroupTree_.Clear();
+#endif
         return;
     }
+#ifdef SUBTREE_PARALLEL_ENABLE
+    if (UNLIKELY(nodeGroupPloicyEnabled) && hasCacheChanged) {
+        GenerateLayerCacheParallel(canvas);
+    } else {
+        if (!nodeGroupPloicyEnabled) {
+            RS_OPTIONAL_TRACE_NAME_FMT("", "NO NodeGroupParallel, reason NodeGroupParallel disable");
+        } else {
+            RS_OPTIONAL_TRACE_NAME_FMT("", "NO NodeGroupParallel, reason NoCache need update");
+        }
+        // No cache changed: discard uncollected roots_ (render-thread state) to avoid
+        // stale nodes accumulating; stagingRoots_ is main-thread state, leave it alone
+        renderGroupTree_.Clear();
+        GenerateLayerCacheSync(canvas);
+    }
+#else
+    GenerateLayerCacheSync(canvas);
+#endif
+}
 
+#ifdef SUBTREE_PARALLEL_ENABLE
+RSRenderGroupTreeConsumer::RSCavansRenderNodeDrawableVec RSRenderGroupTreeConsumer::CollectUpdateSurfaceNodes()
+{
+    RS_OPTINAL_TRACE_NAME_FMT("CollectUpdateSurfaceNodes: roots:%zu", roots_.size());
+    static constexpr size_t DEFAULT_RESERVE_SIZE = 20;
+    RSCavansRenderNodeDrawableVec results;
+    results.reserve(DEFAULT_RESERVE_SIZE);
+    for (const auto& root : roots_) {
+        CollectUpdateSurfaceNodesRecursive(root, nullptr, results);
+    }
+    Clear();
+    return results;
+}
+
+void RSRenderGroupTreeConsumer::CollectUpdateSurfaceNodesRecursive(
+    const std::shared_ptr<RSRenderGroupTreeElement>& elem,
+    RSRenderNode::SharedPtr ancestorSurface,
+    RSCavansRenderNodeDrawableVec& results)
+{
+    if (!elem || !elem->node) {
+        return;
+    }
+    auto nodeType = elem->node->GetType();
+    if (nodeType == RSRenderNodeType::SURFACE_NODE) {
+        ancestorSurface = elem->node;
+        for (const auto& child : elem->children) {
+            CollectUpdateSurfaceNodesRecursive(child, ancestorSurface, results);
+        }
+        return;
+    }
+    if (nodeType != RSRenderNodeType::CANVAS_NODE) {
+        return;
+    }
+    if (!ancestorSurface) {
+        return;
+    }
+    auto drawable = std::static_pointer_cast<DrawableV2::RSCanvasRenderNodeDrawable>(
+        elem->node->GetRenderDrawable());
+    auto parentNode = elem->parentNode.lock();
+    if (!drawable || !parentDrawable) {
+        return;
+    }
+    auto parentNodeDrawable = parentNode->GetREnderDrawable();
+    if (!parentDrawable) {
+        return;
+    }
+    auto shouldUpdateCacheSurface = drawable->ShouldUpdateCacheSurface();
+    const auto& layerParams = drawable->GetRenderParams();
+    const auto& parentLayerParams = parentDrawable->GetRenderParams();
+    if (layerParams == nullptr || parentLayerParams == nullptr) {
+        drawable->ResetParallelUpdateSurface();
+        return;
+    }
+    auto absDrawRect = parentLayerParams->GetAbsDrawRect();
+    auto surfaceDrawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        ancestorSurface->GetRenderDrawable());
+    if (!surfaceDrawable) {
+        drawable->ResetParallelUpdateSurface();
+        return;
+    }
+    bool parentQuickReject = !surfaceDrawable->IsIntersectWithDrawRegion(absDrawRect);
+    auto selfAbsDrawRect = layerParams->GetAbsDrawRect();
+    bool selfQuickReject = !surfaceDrawable->IsIntersectWithDrawRegion(selfAbsDrawRect);
+    if (shouldUpdateCacheSurface
+        && ((parentLayerParams->GetDrawingCacheChanged() || !parentQuickReject)
+            && (layerParams->GetDrawingCacheChanged() || !selfQuickReject))) {
+        results.push_back(drawable);
+    } else {
+        drawable->ResetParallelUpdateSurface();
+        for (const auto& child : elem->children) {
+            CollectUpdateSurfaceNodesRecursive(child, ancestorSurface, results);
+        }
+    }
+}
+
+void RSLayerCacheManager::GenerateLayerCacheParallel(RSPaintFilterCanvas& canvas)
+{
+    // Phase 0: Collect canvas drawables from renderGroupTree_ using ShouldUpdateCacheSurface predicate
+    layerDrawables_.clear();
+    renderGroupDrawables_ = renderGroupTree_.CollectUpdateSurfaceNodes();
+    if (renderGroupDrawables_.empty()) {
+        RS_OPTIONAL_TRACE_NAME_FMT("", "NO NodeGroupParallel, reason Not exist NodeGroup");
+        return;
+    }
+    const size_t nodeGroupNum = renderGroupDrawables_.size();
+    uint32_t maxNodeGroupWeight = 0;
+    for (const auto& drawable : renderGroupDrawables_) {
+        const RSRenderParams* params = drawable ? drawable->GetRenderParams().get() : nullptr;
+        const uint32_t weight = (params != nullptr) ? params->GetRepaintBoundaryWeight() : 1;
+        maxNodeGroupWeight = std::max(maxNodeGroupWeight, weight);
+    }
+    if (nodeGroupNum < NODE_GROUP_MIN_NUM || maxNodeGroupWeight < NODE_GROUP_MIN_WEIGHT) {
+        RS_OPTIONAL_TRACE_NAME_FMT("", "NO NodeGroupParallel, reason: %s, nodeGroupNum:%zu, maxNodeGroupWeight:%u"
+        nodeGroupNum < NODE_GROUP_MIN_NUM ? "nodeGroupNum not enough" : "maxNodeGroupWeight not enough",
+        nodeGroupNum, maxNodeGroupWeight);
+        // Not enough drawables for parallel; reset flags to avoid stale isParallelUpdateSurface_
+        for (auto& drawable : renderGroupDrawables_) {
+            drawable->ResetParallelUpdateSurface();
+        }
+        renderGroupDrawables_.clear();
+        return;
+    }
+    RS_OPTIONAL_TRACE_NAME_FMT("NodeGroupParallel: nodeGroupNum:%zu maxNodeGroupWeight:%u",
+        nodeGroupNum, maxNodeGroupWeight);
+    // Phase 1: Prepare cache surfaces for drawables
+    auto ensureSurfaceReady = [](RSPaintFilterCanvas& canvas,
+        std::vector<std::shared_ptr<DrawableV2::RSCanvasRenderNodeDrawable>>& group) -> bool {
+        group.erase(
+            std::remove_if(group.begin(), group.end(),
+                [&canvas](const auto& drawable) {
+                    return !drawable->EnsureSurfaceReady(canvas);
+                }),
+            group.end());
+        return !group.empty();
+    };
+    // Phase 2: Wait for FFRT tasks to finish and reset
+    auto waitFinish = [this, &canvas]() {
+        // Phase 2.1: Wait for FFRT tasks to finish
+        RSParallelManager::Singleton().WaitUntilNodeGroupTaskFinish(canvas);
+        // Phase 2.2: Reset parallel flags and clear drawable list
+        for (auto& drawable : renderGroupDrawables_) {
+            drawable->ResetParallelUpdateSurface();
+        }
+        renderGroupDrawables_.clear();
+    };
+    // CreateCurrentThreadCanvas -> ensureSurfaceReady -> submitParallelTask
+    RSParallelManager::Singleton().OnNodeGroupDraw(canvas,
+        std::move(ensureSurfaceReady),
+        std::move(waitFinish),
+        renderGroupDrawables_);
+}
+#endif
+
+void RSLayerCacheManager::GenerateLayerCacheSync(RSPaintFilterCanvas& canvas)
+{
     size_t gpuMemBytes = 0;
     canvas.GetGPUContext()->GetResourceCacheUsage(nullptr, &gpuMemBytes);
 

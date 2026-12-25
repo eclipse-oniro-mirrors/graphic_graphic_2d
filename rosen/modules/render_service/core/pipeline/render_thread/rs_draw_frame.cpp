@@ -22,7 +22,12 @@
 
 #include "common/rs_common_def.h"
 #include "drawable/rs_canvas_drawing_render_node_drawable.h"
+#ifdef SUBTREE_PARALLEL_ENABLE
+#include "feature/layer/rs_layer_cache_manager.h"
+#include "feature/layer/rs_render_group_manager.h"
+#else
 #include "feature/layer/rs_layer_cache_manager_base.h"
+#endif
 #include "feature/hpae/rs_hpae_manager.h"
 #include "feature/delegate_composite/rs_delegate_composite_callback_manager.h"
 #include "feature/uifirst/rs_uifirst_manager.h"
@@ -427,6 +432,7 @@ void RSDrawFrame::Sync()
     RSMainThread::Instance()->GetRSVsyncRateReduceManager().SyncOneFramePeriod();
 #ifdef SUBTREE_PARALLEL_ENABLE
     RSParallelManager::Singleton().Sync();
+    RSRenderGroupManager::Instance().Sync();
 #endif
     RSLayerSplitManager::GetInstance()->Sync();
 }
