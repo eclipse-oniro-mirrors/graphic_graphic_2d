@@ -215,6 +215,11 @@ bool RSMaskDrawable::OnUpdate(const RSRenderNode& node)
         return false;
     }
 
+    if (mask->IsPathMask() && !mask->GetMaskPath()) {
+        ROSEN_LOGE("RSMaskDrawable::OnUpdate is pathMask but maskPath is null");
+        return false;
+    }
+
     RSPropertyDrawCmdListUpdater updater(0, 0, this);
     Drawing::Canvas& canvas = *updater.GetRecordingCanvas();
     Drawing::Rect maskBounds = RSPropertyDrawableUtils::Rect2DrawingRect(properties.GetBoundsRect());
@@ -251,12 +256,7 @@ bool RSMaskDrawable::OnUpdate(const RSRenderNode& node)
         canvas.Translate(maskBounds.GetLeft(), maskBounds.GetTop());
         canvas.AttachBrush(mask->GetMaskBrush());
         canvas.AttachPen(mask->GetMaskPen());
-        auto maskPath = mask->GetMaskPath();
-        if (maskPath) {
-            canvas.DrawPath(*maskPath);
-        } else {
-            ROSEN_LOGE("RSMaskDrawable::OnUpdate maskPath is null");
-        }
+        canvas.DrawPath(*mask->GetMaskPath());
         canvas.DetachBrush();
         canvas.DetachPen();
     } else if (mask->IsPixelMapMask() && mask->GetImage()) {
