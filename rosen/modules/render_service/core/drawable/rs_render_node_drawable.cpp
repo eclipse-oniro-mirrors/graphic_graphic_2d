@@ -1252,7 +1252,7 @@ bool RSRenderNodeDrawable::CheckIfNeedUpdateCache(RSRenderParams& params, int32_
         ClearCachedSurface();
         return false;
     }
-    // Guard3: reuse helper for freeze / NeedInitCachedSurface / default branches
+    // reuse helper for freeze / NeedInitCachedSurface / default branches
     return ComputeNeedUpdateCache(params, updateTimes);
 }
 
@@ -1304,7 +1304,6 @@ bool RSRenderNodeDrawable::BufferNeedUpdate(std::shared_ptr<Drawing::Surface>& c
 
 void RSRenderNodeDrawable::UpdateCacheSurface(Drawing::Canvas& canvas, const RSRenderParams& params)
 {
-    RS_TRACE_NAME_FMT("RSRenderNodeDrawable::UpdateCacheSurface %" PRId64 "", GetId());
     if (curDrawingCacheRoot_) {
         curDrawingCacheRoot_->ClearUnifiedFilterRegion();
         curDrawingCacheRoot_->SetShouldClipHole(false);
@@ -1437,10 +1436,6 @@ std::shared_ptr<Drawing::Surface> RSRenderNodeDrawable::GetOrInitCacheSurface(
             tagTracer.emplace(canvas->GetGPUContext(), params.GetInstanceRootNodeId(),
                 RSTagTracker::TAGTYPE::TAG_RENDER_GROUP, params.GetInstanceRootNodeName());
         }
-        RS_TRACE_NAME_FMT("InitCachedSurface NodeId:%" PRId64 " size:[%.2f, %.2f], isFP16:%d, "
-            "HdrStatus:%d, isScRGBEnable:%d", static_cast<int64_t>(params.GetId()),
-            params.GetCacheSize().x_, params.GetCacheSize().y_,
-            isNeedFP16, params.GetHDRStatus(), isScRGBEnable);
         InitCachedSurface(canvas->GetGPUContext().get(), params.GetCacheSize(), threadId,
             isNeedFP16, windowGamut, canvas->GetSkipColorSpaceConversion());
         RSLayerPartDrawCacheHelper::ResetUpdateLayerPartRenderCache(*this);
@@ -1559,14 +1554,14 @@ bool RSRenderNodeDrawable::ComputeNeedUpdateCache(const RSRenderParams& params, 
         if (params.IsFreezedByUser()) {
             needUpdateCache = updateTimes == 0;
             RS_OPTIONAL_TRACE_NAME_FMT("CheckUpdateCacheSurfaceConditions: nodeId:%" PRIu64
-                " Guard3 GetRSFreezeFlag && IsFreezedByUser, needUpdateCache:%d, updateTimes:%d",
+                "GetRSFreezeFlag && IsFreezedByUser, needUpdateCache:%d, updateTimes:%d",
                 GetId(), needUpdateCache, updateTimes);
         } else {
             bool hasFilter = params.ChildHasVisibleFilter() || params.ChildHasVisibleEffect() ||
                              params.HasChildExcludedFromNodeGroup();
             needUpdateCache = updateTimes == 0 && !hasFilter;
             RS_OPTIONAL_TRACE_NAME_FMT("CheckUpdateCacheSurfaceConditions: nodeId:%" PRIu64
-                " Guard3 GetRSFreezeFlag && !IsFreezedByUser, needUpdateCache:%d, "
+                "GetRSFreezeFlag && !IsFreezedByUser, needUpdateCache:%d, "
                 "updateTimes:%d, hasFilter:%d",
                 GetId(), needUpdateCache, updateTimes, hasFilter);
         }
@@ -1575,12 +1570,12 @@ bool RSRenderNodeDrawable::ComputeNeedUpdateCache(const RSRenderParams& params, 
             ClearCachedSurface();
             needUpdateCache = true;
             RS_OPTIONAL_TRACE_NAME_FMT("CheckUpdateCacheSurfaceConditions: nodeId:%" PRIu64
-                " Guard3 NeedInitCachedSurface, needUpdateCache:%d, cacheSize(%f, %f)",
+                "NeedInitCachedSurface, needUpdateCache:%d, cacheSize(%f, %f)",
                 GetId(), needUpdateCache, params.GetCacheSize().x_, params.GetCacheSize().y_);
         } else {
             needUpdateCache = updateTimes == 0 || params.GetDrawingCacheChanged();
             RS_OPTIONAL_TRACE_NAME_FMT("CheckUpdateCacheSurfaceConditions: nodeId:%" PRIu64
-                " Guard3 default, needUpdateCache:%d, updateTimes:%d, GetDrawingCacheChanged:%d",
+                "default, needUpdateCache:%d, updateTimes:%d, GetDrawingCacheChanged:%d",
                 GetId(), needUpdateCache, updateTimes, params.GetDrawingCacheChanged());
         }
     }
@@ -1652,7 +1647,7 @@ bool RSRenderNodeDrawable::CheckUpdateCacheSurfaceConditions()
     bool needUpdateCache = ComputeNeedUpdateCache(*params, updateTimes);
     if (!needUpdateCache) {
         RS_OPTIONAL_TRACE_NAME_FMT("CheckUpdateCacheSurfaceConditions: nodeId:%" PRIu64
-            " Guard3.5 !needUpdateCache, return false", GetId());
+            "!needUpdateCache, return false", GetId());
         return false;
     }
     if (ShouldDisableCacheByContinuousUpdate(*params, needUpdateCache)) {
