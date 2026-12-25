@@ -890,13 +890,13 @@ HWTEST_F(RSScreenTest, ScreenCapabilityInit_002, testing::ext::TestSize.Level1)
         .WillOnce(testing::Return(GRAPHIC_DISPLAY_PARAM_ERR));
 
     rsScreen->ScreenCapabilityInit();
-    ASSERT_TRUE(rsScreen->capability_.name.empty());
-    ASSERT_EQ(rsScreen->capability_.type, GRAPHIC_DISP_INTF_UNKNOW);
-    ASSERT_EQ(rsScreen->capability_.phyWidth, 0);
-    ASSERT_EQ(rsScreen->capability_.phyHeight, 0);
+    ASSERT_EQ(rsScreen->capability_.name, "test1");
+    ASSERT_EQ(rsScreen->capability_.type, GRAPHIC_DISP_INTF_HDMI);
+    ASSERT_EQ(rsScreen->capability_.phyWidth, 1921);
+    ASSERT_EQ(rsScreen->capability_.phyHeight, 1081);
     ASSERT_EQ(rsScreen->capability_.supportLayers, 0);
     ASSERT_EQ(rsScreen->capability_.virtualDispCount, 0);
-    ASSERT_EQ(rsScreen->capability_.supportWriteBack, false);
+    ASSERT_EQ(rsScreen->capability_.supportWriteBack, true);
     ASSERT_EQ(rsScreen->capability_.propertyCount, 0);
 }
 

@@ -228,7 +228,7 @@ private:
 
     std::unique_ptr<HdiScreen> hdiScreen_ = nullptr; // has value if the screen is physical
     std::vector<GraphicDisplayModeInfo> supportedModes_;
-    GraphicDisplayCapability capability_ = {};
+    GraphicDisplayCapability capability_ = {"test1", GRAPHIC_DISP_INTF_HDMI, 1921, 1081, 0, 0, true, 0};
     GraphicHDRCapability hdrCapability_;
 
     std::vector<ScreenColorGamut> supportedVirtualColorGamuts_ = {

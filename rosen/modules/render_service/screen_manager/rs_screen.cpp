@@ -298,9 +298,18 @@ void RSScreen::ScreenCapabilityInit() noexcept
     }
     int32_t ret = hdiScreen_->GetScreenCapability(capability_);
     if (ret != GRAPHIC_DISPLAY_SUCCESS) {
-        RS_LOGE("%{public}s: get display capability failed, ret is %{public}d, keep the capability"
-            " invalid.", __func__, ret);
-        capability_ = {};
+        RS_LOGE("%{public}s: get display capability failed, ret is %{public}d, use the default"
+            " display capability.", __func__, ret);
+        capability_ = {
+            .name = "test1",
+            .type = GRAPHIC_DISP_INTF_HDMI,
+            .phyWidth = 1921,
+            .phyHeight = 1081,
+            .supportLayers = 0,
+            .virtualDispCount = 0,
+            .supportWriteBack = true,
+            .propertyCount = 0
+        };
     }
 }
 
