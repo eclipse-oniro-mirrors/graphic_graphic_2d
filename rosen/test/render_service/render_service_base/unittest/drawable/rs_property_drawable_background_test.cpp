@@ -271,6 +271,46 @@ HWTEST_F(RSRSBinarizationDrawableTest, RSMaskDrawable, TestSize.Level1)
 }
 
 /**
+ * @tc.name: RSMaskDrawablePathMaskNullPath001
+ * @tc.desc: Test OnUpdate returns false when path mask has null maskPath
+ * @tc.type:FUNC
+ * @tc.require: issueI9QIQO
+ */
+HWTEST_F(RSRSBinarizationDrawableTest, RSMaskDrawablePathMaskNullPath001, TestSize.Level1)
+{
+    NodeId id = 1;
+    RSRenderNode node(id);
+    std::shared_ptr<RSMask> mask = std::make_shared<RSMask>();
+    mask->type_ = MaskType::PATH;
+    mask->maskPath_.reset();
+    node.GetMutableRenderProperties().SetMask(mask);
+    DrawableV2::RSMaskDrawable drawable;
+    ASSERT_FALSE(drawable.OnUpdate(node));
+    ASSERT_EQ(DrawableV2::RSMaskDrawable::OnGenerate(node), nullptr);
+}
+
+/**
+ * @tc.name: RSMaskDrawablePathMaskNullPath002
+ * @tc.desc: Test OnUpdate returns true when path mask has valid maskPath
+ * @tc.type:FUNC
+ * @tc.require: issueI9QIQO
+ */
+HWTEST_F(RSRSBinarizationDrawableTest, RSMaskDrawablePathMaskNullPath002, TestSize.Level1)
+{
+    NodeId id = 1;
+    RSRenderNode node(id);
+    std::shared_ptr<RSMask> mask = std::make_shared<RSMask>();
+    mask->type_ = MaskType::PATH;
+    Drawing::Path path;
+    path.AddRect(Drawing::Rect(0.f, 0.f, 100.f, 100.f));
+    mask->SetMaskPath(path);
+    node.GetMutableRenderProperties().SetMask(mask);
+    DrawableV2::RSMaskDrawable drawable;
+    ASSERT_TRUE(drawable.OnUpdate(node));
+    ASSERT_NE(DrawableV2::RSMaskDrawable::OnGenerate(node), nullptr);
+}
+
+/**
  * @tc.name: RSBackgroundColorDrawable1
  * @tc.desc: Test OnGenerate
  * @tc.type:FUNC
