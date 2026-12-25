@@ -226,12 +226,12 @@ void RSScreen::PhysicalScreenInit() noexcept
     } else {
         property_.SetPowerStatus(static_cast<ScreenPowerStatus>(status));
     }
-    ScreenCapabilityInit();
     if (capability_.type == GraphicInterfaceType::GRAPHIC_DISP_INTF_MIPI) {
         property_.SetScreenType(RSScreenType::BUILT_IN_TYPE_SCREEN);
     } else {
         property_.SetScreenType(RSScreenType::EXTERNAL_TYPE_SCREEN);
     }
+    ScreenCapabilityInit();
     InitDisplayPropertyForHardCursor();
 
     auto outType = GraphicDisplayConnectionType::GRAPHIC_DISPLAY_CONNECTION_TYPE_INTERNAL;
