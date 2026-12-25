@@ -44,6 +44,7 @@
 #include "drawable/rs_render_node_drawable_adapter.h"
 #ifdef RS_MULTI_DISPLAY_FEATURES
 #include <fstream>
+#include "feature/distortion_correction/rs_distortion_correction.h"
 #include "rs_multi_display_feature_param.h"
 #endif
 
@@ -992,6 +993,42 @@ HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawTest007, TestSize.Level1)
         EXPECT_TRUE(params->IsEqualVsyncPeriod());
     }
 }
+
+#ifdef RS_MULTI_DISPLAY_FEATURES
+/**
+ * @tc.name: OnDrawDistortionScreenIdFromParams
+ * @tc.desc: PrepareForDraw records the screen id used for the per-frame distortion query from the render params,
+ *           so the plugin is always asked about the screen the drawable belongs to
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenRenderNodeDrawableTest, OnDrawDistortionScreenIdFromParams, TestSize.Level1)
+{
+    ASSERT_NE(screenDrawable_, nullptr);
+    Drawing::Canvas canvas;
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable_->GetRenderParams().get());
+    ASSERT_NE(params, nullptr);
+    params->mirrorSourceDrawable_.reset();
+    params->compositeType_ = CompositeType::UNI_RENDER_COMPOSITE;
+
+    auto& manager = RSDistortionCorrectionManager::Instance();
+    const auto savedApi = manager.plugin_;
+    const size_t savedAttempts = manager.loadAttempts_;
+    manager.loadAttempts_ = 1;
+    // Unavailable plugin keeps the frame on the non-distortion path regardless of the query result.
+    manager.plugin_ = RSDistortionCorrectionManager::PluginApi();
+
+    screenDrawable_->curDisplayScreenId_ = INVALID_SCREEN_ID;
+    screenDrawable_->OnDraw(canvas);
+
+    // The screen id is derived from params before the frame request, so it is updated even if the
+    // frame request fails in the UT environment.
+    EXPECT_EQ(screenDrawable_->curDisplayScreenId_, params->GetScreenId());
+
+    manager.plugin_ = savedApi;
+    manager.loadAttempts_ = savedAttempts;
+}
+#endif
 
 /**
  * @tc.name: OnDraw008

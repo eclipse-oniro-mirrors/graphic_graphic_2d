@@ -28,6 +28,9 @@
 #include "engine/rs_base_render_util.h"
 #include "feature/dirty/rs_uni_dirty_compute_util.h"
 #include "feature/dirty/rs_uni_dirty_occlusion_util.h"
+#ifdef RS_MULTI_DISPLAY_FEATURES
+#include "feature/distortion_correction/rs_distortion_correction.h"
+#endif
 #include "feature/hwc/rs_uni_hwc_compute_util.h"
 #include "feature/hwc/rs_uni_hwc_prevalidate_param_util.h"
 #ifdef SUBTREE_PARALLEL_ENABLE
@@ -613,6 +616,13 @@ void RSUniRenderVisitor::ResetDisplayDirtyRegion()
     if (curScreenNode_ == nullptr) {
         return;
     }
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    const bool isDistortionCorrectionReady =
+        RSDistortionCorrectionManager::Instance().IsDistortionCorrectionAvailable() &&
+        RSDistortionCorrectionManager::Instance().IsDistortionCorrectionEnabled(curScreenNode_->GetScreenId());
+#else
+    constexpr bool isDistortionCorrectionReady = false;
+#endif
     bool ret = curScreenNode_->GetAndResetScreenDirtyFlag() ||
         CheckCurtainScreenUsingStatusChange() ||
         curScreenDirtyManager_->GetEnabledChanged() ||
@@ -623,7 +633,8 @@ void RSUniRenderVisitor::ResetDisplayDirtyRegion()
         IsFirstFrameOfOverdrawSwitch() ||
         IsFirstFrameOfDrawingCacheDfxSwitch() ||
         IsAccessibilityConfigChanged() ||
-        curScreenNode_->HasMirroredScreenChanged();
+        curScreenNode_->HasMirroredScreenChanged() ||
+        isDistortionCorrectionReady;
 #ifdef RS_ENABLE_TV_SHUTTER_3D
     ret = ret || RSMainThread::Instance()->GetUIMode3D() == UIMode3D::MODE_SHUTTER_3D;
 #endif

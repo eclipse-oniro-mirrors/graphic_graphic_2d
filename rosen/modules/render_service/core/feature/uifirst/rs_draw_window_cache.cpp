@@ -99,7 +99,7 @@ std::shared_ptr<Drawing::Image> RSDrawWindowCache::CacheWindowContent(
     windowCanvas->SetIsDrawingCache(true);
     auto acr = std::make_unique<RSAutoCanvasRestore>(windowCanvas, RSPaintFilterCanvas::SaveType::kCanvasAndAlpha);
     windowCanvas->Clear(Drawing::Color::COLOR_TRANSPARENT);
-#ifdef RS_ENABLE_GPU
+
     // draw window content/children onto offscreen canvas
     auto& uniParams = RSUniRenderThread::Instance().GetRSRenderThreadParams();
     bool isOpDropped = uniParams != nullptr ? uniParams->IsOpDropped() : true;
@@ -113,7 +113,7 @@ std::shared_ptr<Drawing::Image> RSDrawWindowCache::CacheWindowContent(
     if (uniParams) {
         uniParams->SetOpDropped(isOpDropped);
     }
-#endif
+
     // cache and draw snapshot of offscreen canvas onto target canvas
     auto cacheImage = windowSurface->GetImageSnapshot();
     if (cacheImage == nullptr) {
@@ -156,7 +156,6 @@ bool RSDrawWindowCache::CheckAndRebuildImage(RSPaintFilterCanvas& canvas)
     return true;
 }
 
-#ifdef RS_ENABLE_GPU
 bool RSDrawWindowCache::DealWithCachedWindow(DrawableV2::RSSurfaceRenderNodeDrawable* surfaceDrawable,
     RSPaintFilterCanvas& canvas, RSSurfaceRenderParams& surfaceParams, RSRenderThreadParams& uniParam)
 {
@@ -276,7 +275,6 @@ void RSDrawWindowCache::DrawCache(DrawableV2::RSSurfaceRenderNodeDrawable* surfa
     // draw watermark
     surfaceDrawable->DrawCommSurfaceWatermark(canvas, surfaceParams);
 }
-#endif
 
 void RSDrawWindowCache::DrawCrossNodeOffscreenDFX(RSPaintFilterCanvas &canvas,
     RSSurfaceRenderParams &surfaceParams, RSRenderThreadParams &uniParams, const Drawing::Color& color)

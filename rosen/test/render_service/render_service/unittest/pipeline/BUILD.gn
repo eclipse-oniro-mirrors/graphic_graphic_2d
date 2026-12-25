@@ -1069,6 +1069,10 @@ ohos_unittest("RSUniRenderVisitorTest") {
       "video_processing_engine:videoprocessingengine",
     ]
   }
+  if (graphic_2d_feature_multi_display_features_enable) {
+    defines += [ "RS_MULTI_DISPLAY_FEATURES" ]
+    include_dirs += [ "$graphic_2d_root/rosen/modules/render_service/core/feature/distortion_correction" ]
+  }
   if (defined(graphic_2d_feature_tv_shutter_3d_enable) && graphic_2d_feature_tv_shutter_3d_enable) {
     defines += [ "RS_ENABLE_TV_SHUTTER_3D" ]
   }
@@ -1112,6 +1116,9 @@ ohos_unittest("RSMainThreadTest") {
     "$graphic_2d_root/rosen/test/render_service/render_service/unittest/",
     "$graphic_2d_root/rosen/modules/render_service/main/render_process",
   ]
+  if (graphic_2d_feature_multi_display_features_enable) {
+    defines += [ "RS_MULTI_DISPLAY_FEATURES" ]
+  }
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
     defines += [ "USE_ROSEN_DRAWING" ]
   }

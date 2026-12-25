@@ -42,6 +42,9 @@
 #include "feature/color_picker/rs_color_picker_thread.h"
 #include "feature/dirty/rs_uni_dirty_compute_util.h"
 #include "feature/dirty/rs_uni_dirty_occlusion_util.h"
+#ifdef RS_MULTI_DISPLAY_FEATURES
+#include "feature/distortion_correction/rs_distortion_correction.h"
+#endif
 #include "feature/drm/rs_drm_util.h"
 #include "feature/frame_stability/rs_frame_stability_manager.h"
 #include "feature/hdr/rs_hdr_util.h"
@@ -1209,6 +1212,9 @@ void RSMainThread::OnScreenPropertyChanged(
         RS_LOGE("%{public}s, property is nullptr.", __func__);
         return;
     }
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    HandlePostProcessingShaderChanged(id, type, property);
+#endif
     HandleScreenPropertyRefreshOneFrame(id, type);
     HandlePowerStatusChanged(id, type, property);
     HandlePhysicalModeParamsChanged(id, type, property);
@@ -2246,6 +2252,9 @@ void RSMainThread::ConsumeAndUpdateAllNodes()
                     }
                     surfaceNode->UpdateBufferInfo(buffer, bufferOwnerCount, surfaceHandler->GetDamageRegion(),
                         surfaceHandler->GetAcquireFence(), preBuffer, preBufferOwnerCount);
+#ifdef RS_ENABLE_TV_PQ_METADATA
+                    RSTvMetadataManager::UpdateKeyFrameSeq(surfaceNode);
+#endif
                     auto scalingModeChanged = surfaceHandler->CheckScalingModeChanged();
                     if (surfaceHandler->GetBufferSizeChanged() || surfaceHandler->GetBufferTransformTypeChanged() ||
                         scalingModeChanged) {
@@ -2564,6 +2573,26 @@ bool RSMainThread::IsMultiScreenDirectCompositionAllowed() const
     return allowed;
 }
 
+#ifdef RS_MULTI_DISPLAY_FEATURES
+// Distortion correction only applies to the GPU canvas; HWC layers bypass it, so force GPU composition.
+// The plugin is usually unavailable, short-circuit first to avoid per-frame traversal and plugin queries.
+bool RSMainThread::IsDistortionCorrectionForcedGpuComposite() const
+{
+    if (!RSDistortionCorrectionManager::Instance().IsDistortionCorrectionAvailable()) {
+        return false;
+    }
+    bool enabled = false;
+    const auto& nodeMap = context_->GetNodeMap();
+    nodeMap.TraverseScreenNodes([&enabled](const auto& node) {
+        if (enabled || node == nullptr) {
+            return;
+        }
+        enabled = RSDistortionCorrectionManager::Instance().IsDistortionCorrectionEnabled(node->GetScreenId());
+    });
+    return enabled;
+}
+#endif
+
 void RSMainThread::CheckIfHardwareForcedDisabled()
 {
     ColorFilterMode colorFilterMode = RSBaseRenderEngine::GetColorFilterMode();
@@ -2596,6 +2625,11 @@ void RSMainThread::CheckIfHardwareForcedDisabled()
     bool isExpandScreenOrWiredProjectionCase = itr != children->end();
     bool multiScreenDirectAllowed = IsMultiScreenDirectCompositionAllowed();
     bool enableHwcForWiredMirror = HWCParam::IsEnableHwcOnWiredMirror();
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    bool distortionForcedGpuComposite = IsDistortionCorrectionForcedGpuComposite();
+#else
+    constexpr bool distortionForcedGpuComposite = false;
+#endif
     // Wired mirror can keep main screen hardware composer enabled when enableHwcForWiredMirror is on
     bool disableByMultiDisplay = isMultiDisplay && !multiScreenDirectAllowed &&
         isExpandScreenOrWiredProjectionCase && !enableHwcForWiredMirror;
@@ -2603,13 +2637,14 @@ void RSMainThread::CheckIfHardwareForcedDisabled()
         (!hasProtectedLayer_ &&
          (isHardwareForcedDisabled_ || isFoldScreenSwitching ||
           disableByMultiDisplay || hasColorFilter)) ||
-        CheckOverlayDisplayEnable();
+        CheckOverlayDisplayEnable() || distortionForcedGpuComposite;
     RS_OPTIONAL_TRACE_FMT("hwc debug: CheckIfHardwareForcedDisabled hasProtectedLayer:%d isHardwareForcedDisabled:%d"
         " isFoldScreenSwitching:%d isMultiDisplay:%d isExpandScreenOrWiredProjectionCase:%d"
-        " enableHwcForWiredMirror:%d hasColorFilter:%d overlayDisplayEnable:%d multiScreenDirectAllowed:%d",
+        " enableHwcForWiredMirror:%d hasColorFilter:%d overlayDisplayEnable:%d multiScreenDirectAllowed:%d"
+        " distortionForcedGpuComposite:%d",
         hasProtectedLayer_, isHardwareForcedDisabled_, isFoldScreenSwitching, isMultiDisplay,
         isExpandScreenOrWiredProjectionCase, enableHwcForWiredMirror, hasColorFilter, CheckOverlayDisplayEnable(),
-        multiScreenDirectAllowed);
+        multiScreenDirectAllowed, distortionForcedGpuComposite);
     if (isMultiDisplay && !isHardwareForcedDisabled_ && !multiScreenDirectAllowed) {
         // Disable direct composition when hardware composer is enabled for virtual screen
         doDirectComposition_ = false;
@@ -6324,6 +6359,9 @@ static bool NeedForceRefreshOneFrame(ScreenPropertyType type)
         case ScreenPropertyType::DUAL_SCREEN_STATE:
         case ScreenPropertyType::WHITE_LIST:
         case ScreenPropertyType::VIRTUAL_SCREEN_HDR_MODE:
+#ifdef RS_MULTI_DISPLAY_FEATURES
+        case ScreenPropertyType::POST_PROCESSING_SHADER:
+#endif
             return true;
         default:
             return false;
@@ -6438,6 +6476,29 @@ void RSMainThread::HandlePhysicalModeParamsChanged(
         RequestNextVSync();
     }
 }
+
+#ifdef RS_MULTI_DISPLAY_FEATURES
+// Distortion params come from SetPostProcessingShader; the host passes them through without parsing
+void RSMainThread::HandlePostProcessingShaderChanged(
+    ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property)
+{
+    if (type != ScreenPropertyType::POST_PROCESSING_SHADER) {
+        return;
+    }
+    using T = typename PropertyTypeMapper<ScreenPropertyType::POST_PROCESSING_SHADER>::value_type;
+    auto shaderProperty = static_cast<ScreenProperty<T>*>(property.GetRefPtr());
+    if (shaderProperty == nullptr) {
+        return;
+    }
+    const auto param = shaderProperty->Get();
+    if (param.empty()) {
+        return;
+    }
+    bool ret = RSDistortionCorrectionManager::Instance().UpdateDistortionParam(id, param.data(), param.size());
+    RS_LOGI("%{public}s: screenId:%{public}" PRIu64 " paramSize:%{public}zu ret:%{public}d",
+        __func__, id, param.size(), ret);
+}
+#endif
 
 void RSMainThread::DestroyScreenNode(ScreenId screenId)
 {

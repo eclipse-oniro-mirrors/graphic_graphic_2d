@@ -546,6 +546,10 @@ private:
     void HandlePowerStatusChanged(ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property);
     void HandlePhysicalModeParamsChanged(
         ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property);
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    void HandlePostProcessingShaderChanged(
+        ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property);
+#endif
     void UpdateScreenProperty(ScreenId id, ScreenPropertyType type, const sptr<ScreenPropertyBase>& property);
     void HandleProtectiveSolidNode(ScreenId id);
     void UpdateSubSurfaceCnt();
@@ -667,6 +671,9 @@ private:
     void CollectInfoForHardwareComposer();
     void ResetHardwareEnabledState(bool isUniRender);
     void CheckIfHardwareForcedDisabled();
+#ifdef RS_MULTI_DISPLAY_FEATURES
+    bool IsDistortionCorrectionForcedGpuComposite() const;
+#endif
     bool DoDirectComposition(std::shared_ptr<RSBaseRenderNode> rootNode);
     // SolidLayerEnabled node without buffer: create solid color layer directly and return true;
     // otherwise return false to fall through to the buffer-based path.
