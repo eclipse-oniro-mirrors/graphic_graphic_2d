@@ -731,6 +731,38 @@ HWTEST_F(RSSurfaceRenderNodeFourTest, ClearCloneCrossNodeTest001, TestSize.Level
 }
 
 /**
+ * @tc.name: ClearCloneCrossNodeTest002
+ * @tc.desc: Test ClearCloneCrossNode with an expired clone node
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceRenderNodeFourTest, ClearCloneCrossNodeTest002, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config;
+    RSSurfaceRenderNode surfaceNode(config);
+    surfaceNode.cloneCrossNodeVec_.emplace_back();
+
+    surfaceNode.ClearCloneCrossNode();
+    EXPECT_TRUE(surfaceNode.cloneCrossNodeVec_.empty());
+}
+
+/**
+ * @tc.name: ClearCloneCrossNodeTest003
+ * @tc.desc: Test ClearCloneCrossNode with context
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSSurfaceRenderNodeFourTest, ClearCloneCrossNodeTest003, TestSize.Level1)
+{
+    RSSurfaceRenderNodeConfig config;
+    auto context = std::make_shared<RSContext>();
+    RSSurfaceRenderNode surfaceNode(config, context);
+    auto cloneNode = std::make_shared<RSSurfaceRenderNode>(config);
+    surfaceNode.cloneCrossNodeVec_.push_back(cloneNode);
+
+    surfaceNode.ClearCloneCrossNode();
+    EXPECT_TRUE(surfaceNode.cloneCrossNodeVec_.empty());
+}
+
+/**
  * @tc.name: SetCrossNodeVisitedStatusTest001
  * @tc.desc: Test SetCrossNodeVisitedStatus
  * @tc.type: FUNC
@@ -742,7 +774,7 @@ HWTEST_F(RSSurfaceRenderNodeFourTest, SetCrossNodeVisitedStatusTest001, TestSize
     RSSurfaceRenderNode surfaceNode(config);
     auto cloneSurfaceNode1 = std::make_shared<RSSurfaceRenderNode>(config);
     surfaceNode.cloneCrossNodeVec_.push_back(cloneSurfaceNode1);
-    surfaceNode.cloneCrossNodeVec_.push_back(nullptr);
+    surfaceNode.cloneCrossNodeVec_.emplace_back();
     EXPECT_EQ(surfaceNode.cloneCrossNodeVec_.size(), 2);
 
     // set true and false
