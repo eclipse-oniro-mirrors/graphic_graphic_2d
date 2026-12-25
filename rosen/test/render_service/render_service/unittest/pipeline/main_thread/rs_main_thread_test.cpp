@@ -2898,7 +2898,7 @@ HWTEST_F(RSMainThreadTest, UniRender006, TestSize.Level2)
  * @tc.name: UniRender007
  * @tc.desc: UniRender disables direct composition and records the reason while opinc merge frames pend
  * @tc.type: FUNC
- * @tc.require:
+ * @tc.require: issue27374
  */
 HWTEST_F(RSMainThreadTest, UniRender007, TestSize.Level2)
 {
