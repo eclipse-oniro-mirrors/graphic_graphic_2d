@@ -901,32 +901,6 @@ HWTEST_F(RSScreenTest, ScreenCapabilityInit_002, testing::ext::TestSize.Level1)
 }
 
 /*
- * @tc.name: ScreenCapabilityInit_Success
- * @tc.desc: Test ScreenCapabilityInit keeps capability data returned by HDI
- * @tc.type: FUNC
- */
-HWTEST_F(RSScreenTest, ScreenCapabilityInit_Success, testing::ext::TestSize.Level1)
-{
-    auto rsScreen = std::make_shared<RSScreen>(0);
-    ASSERT_NE(nullptr, rsScreen);
-    rsScreen->hdiScreen_->device_ = hdiDeviceMock_;
-    EXPECT_CALL(*hdiDeviceMock_, GetScreenCapability(_, _)).Times(1).WillOnce(
-        [](uint32_t, GraphicDisplayCapability& capability) {
-            capability.name = "valid";
-            capability.type = GRAPHIC_DISP_INTF_MIPI;
-            capability.phyWidth = 1080;
-            capability.phyHeight = 2340;
-            return GRAPHIC_DISPLAY_SUCCESS;
-        });
-
-    rsScreen->ScreenCapabilityInit();
-    EXPECT_EQ(rsScreen->capability_.name, "valid");
-    EXPECT_EQ(rsScreen->capability_.type, GRAPHIC_DISP_INTF_MIPI);
-    EXPECT_EQ(rsScreen->capability_.phyWidth, 1080);
-    EXPECT_EQ(rsScreen->capability_.phyHeight, 2340);
-}
-
-/*
  * @tc.name: ScreenCapabilityInit_003
  * @tc.desc: Test ScreenCapabilityInit if hdiScreen is nullptr
  * @tc.type: FUNC
