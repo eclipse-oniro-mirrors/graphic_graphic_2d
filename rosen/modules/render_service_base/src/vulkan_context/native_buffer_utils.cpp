@@ -665,17 +665,20 @@ Drawing::BackendTexture SetBackendTexture(std::shared_ptr<RsVulkanInterface>& vk
         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     if (allocInfo.memoryTypeIndex == UINT32_MAX) {
         vkInterface->vkDestroyImage(device, image, nullptr);
-        vkInterface->vkFreeMemory(device, memory, nullptr);
         return {};
     }
 
     if (vkInterface->vkAllocateMemory(device, &allocInfo, nullptr, &memory) != VK_SUCCESS) {
         vkInterface->vkDestroyImage(device, image, nullptr);
-        vkInterface->vkFreeMemory(device, memory, nullptr);
         return {};
     }
 
-    vkInterface->vkBindImageMemory(device, image, memory, 0);
+    if (!vkInterface->vkBindImageMemory(device, image, memory, 0)) {
+        ROSEN_LOGE("SetBackendTexture: vkBindImageMemory failed");
+        vkInterface->vkFreeMemory(device, memory, nullptr);
+        vkInterface->vkDestroyImage(device, image, nullptr);
+        return {};
+    }
 
     OHOS::Rosen::Drawing::BackendTexture backendTexture(true);
     OHOS::Rosen::Drawing::TextureInfo textureInfo;
