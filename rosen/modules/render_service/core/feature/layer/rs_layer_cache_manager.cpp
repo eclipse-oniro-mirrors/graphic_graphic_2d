@@ -225,7 +225,6 @@ void RSRenderGroupTreeConsumer::CollectUpdateSurfaceNodesRecursive(
         return;
     }
     auto nodeType = elem->node->GetType();
-    // surface node: record as ancestor and recurse into children
     if (nodeType == RSRenderNodeType::SURFACE_NODE) {
         ancestorSurface = elem->node;
         for (const auto& child : elem->children) {
@@ -233,13 +232,9 @@ void RSRenderGroupTreeConsumer::CollectUpdateSurfaceNodesRecursive(
         }
         return;
     }
-
-    // Only canvas nodes take part in parallel cache update; guard the cast below
     if (nodeType != RSRenderNodeType::CANVAS_NODE) {
         return;
     }
-    
-    // canvas node: need ancestor surface to provide drawRegion
     if (!ancestorSurface) {
         return;
     }
