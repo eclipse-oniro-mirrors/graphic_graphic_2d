@@ -99,6 +99,11 @@ public:
     virtual bool IsUiDvsyncOn() = 0;
     // End of DVSync
 
+    // used by rs fast consume
+    virtual bool AdvanceRsVsyncOnce(uint32_t advancedRate) = 0;
+    virtual bool CanApplyMultiTeAdvance() = 0;
+    virtual void SetModeUpdate(bool modeUpdate) = 0;
+
     // Adaptive Sync
     virtual bool CheckSampleIsAdaptive(int64_t hardwareVsyncInterval) = 0;
     virtual void SetAdaptive(bool isAdaptive) = 0;
@@ -162,6 +167,11 @@ public:
     bool IsUiDvsyncOn() override;
     // End of DVSync
 
+    // used by rs fast consume
+    virtual bool AdvanceRsVsyncOnce(uint32_t advancedRate) override;
+    virtual bool CanApplyMultiTeAdvance() override;
+    virtual void SetModeUpdate(bool modeUpdate) override;
+
     // Adaptive Sync
     bool CheckSampleIsAdaptive(int64_t hardwareVsyncInterval) override;
     void SetAdaptive(bool isAdaptive) override;
@@ -216,6 +226,12 @@ private:
     int64_t phase_ = 0;
     int64_t referenceTime_ = 0;
     int64_t wakeupDelay_ = 0;
+
+    // used by rs fast consume
+    const Listener *GetRsListenerLocked() const;
+    bool ApplyMultiTeRsOneShotAdvanceLocked(uint32_t targetRate);
+    int64_t multiTeRsReferenceTime_ = 0;
+    bool modeUpdate_ = true;
 
     // Adaptive Sync
     int64_t updateModeTimeForAS_ = 0;
