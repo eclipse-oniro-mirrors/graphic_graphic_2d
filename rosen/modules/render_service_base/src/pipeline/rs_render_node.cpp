@@ -36,6 +36,7 @@
 #include "common/rs_common_tools.h"
 #include "common/rs_obj_abs_geometry.h"
 #include "common/rs_optional_trace.h"
+#include "common/rs_recursion_depth_guard.h"
 #include "dirty_region/rs_optimize_canvas_dirty_collector.h"
 #include "drawable/rs_color_picker_drawable.h"
 #include "drawable/rs_filter_drawable.h"
@@ -222,6 +223,11 @@ private:
     bool& inTraversalPath_;
     bool isTraversed_ = false;
 };
+
+#ifdef RS_ENABLE_GPU
+constexpr int32_t MAX_ON_TREE_RECURSION_DEPTH = 20000;
+constexpr int32_t MAX_PREPARE_MODIFIERS_RECURSION_DEPTH = 20000;
+#endif
 } // namespace
 
 using RSCacheFilterPara = std::pair<bool, RSDrawableSlot>; // first: update condition, second: slot
@@ -748,6 +754,12 @@ void RSRenderNode::SetIsOnTheTree(bool flag, NodeId instanceRootNodeId, NodeId f
         return;
     }
     g_setIsOntheTreeCnt++;
+    RSRecursionDepthGuard depthGuard(MAX_ON_TREE_RECURSION_DEPTH);
+    if (depthGuard.ExceedsLimit()) {
+        RS_LOGE_LIMIT(__func__, __line__, "RSRenderNode::SetIsOnTheTree: recursion depth exceeds limit(%{public}d), "
+            "skip node[%{public}" PRIu64 "]", MAX_ON_TREE_RECURSION_DEPTH, GetId());
+        return;
+    }
 
 #ifdef RS_MEMORY_INFO_MANAGER
     RSMemoryInfoManager::RecordNodeOnTreeStatus(flag, GetId(), instanceRootNodeId);
@@ -1791,12 +1803,19 @@ void RSRenderNode::PrepareSelfNodeForApplyModifiers()
             PRIu64 "], and return", GetId());
         return;
     }
+    RSRecursionDepthGuard depthGuard(MAX_PREPARE_MODIFIERS_RECURSION_DEPTH);
     if (IsNodeMemClearEnable()) {
         ROSEN_LOGD("RSRenderNode::PrepareSelfNodeForApplyModifiers, node[id:%{public}" PRIu64 "]", GetId());
         InitRenderDrawableAndDrawableVec();
     }
     ApplyModifiers();
-    PrepareChildrenForApplyModifiers();
+    if (depthGuard.ExceedsLimit()) {
+        RS_LOGE_LIMIT(__func__, __line__, "RSRenderNode::PrepareSelfNodeForApplyModifiers: recursion depth exceeds "
+            "limit(%{public}d), skip children of node[id:%{public}" PRIu64 "]",
+            MAX_PREPARE_MODIFIERS_RECURSION_DEPTH, GetId());
+    } else {
+        PrepareChildrenForApplyModifiers();
+    }
 
     stagingRenderParams_->SetAlpha(GetRenderProperties().GetAlpha());
 

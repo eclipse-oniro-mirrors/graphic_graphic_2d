@@ -22,6 +22,7 @@
 #include "common/rs_common_hook.h"
 #include "common/rs_obj_abs_geometry.h"
 #include "common/rs_optional_trace.h"
+#include "common/rs_recursion_depth_guard.h"
 #include "common/rs_singleton.h"
 #include "feature/tunnel_layer/rs_tunnel_layer_utils.h"
 #include "info_collection/rs_hardware_compose_disabled_reason_collection.h"
@@ -140,6 +141,7 @@ constexpr float EPSILON_SCALE = 0.00001f;
 constexpr uint64_t INPUT_HWC_LAYERS = 3;
 constexpr int TRACE_LEVEL_PRINT_NODEID = 6;
 constexpr uint32_t BUFFER_AVAILABLE_TIMEOUT_FRAMES = 40;
+constexpr int32_t MAX_QUICK_PREPARE_RECURSION_DEPTH = 10000;
 
 std::string VisibleDataToString(const VisibleData& val)
 {
@@ -2615,7 +2617,12 @@ void RSUniRenderVisitor::QuickPrepareChildren(RSRenderNode& node)
 #endif
     auto children = node.GetSortedChildren();
     auto selfPtr = shared_from_this();
-    if (NeedPrepareChildrenInReverseOrder(node)) {
+    RSRecursionDepthGuard depthGuard(MAX_QUICK_PREPARE_RECURSION_DEPTH);
+    if (depthGuard.ExceedsLimit()) {
+        RS_LOGE_LIMIT(__func__, __line__, "RSUniRenderVisitor::QuickPrepareChildren: recursion depth exceeds "
+            "limit(%{public}d), skip children of node[%{public}" PRIu64 "]",
+            MAX_QUICK_PREPARE_RECURSION_DEPTH, node.GetId());
+    } else if (NeedPrepareChildrenInReverseOrder(node)) {
         auto& curFrameInfoDetail = node.GetCurFrameInfoDetail();
         curFrameInfoDetail.curFrameReverseChildren = true;
         RS_LOGD_IF(DEBUG_PIPELINE, "%{public}s NeedPrepareChildrenInReverseOrder nodeId: %{public}" PRIu64,
