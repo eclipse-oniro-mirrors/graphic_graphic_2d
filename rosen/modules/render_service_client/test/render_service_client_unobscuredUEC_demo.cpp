@@ -44,14 +44,24 @@ uint64_t screenId = 0;
 
 namespace {
 
+std::shared_ptr<RSUIDirector> CreateRSUIDirector()
+{
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender);
+    return rsUiDirector;
+}
+
 bool InitSurface()
 {
     std::cout << "InitSurface" << std::endl;
+    auto rsUiDirector = CreateRSUIDirector();
     RSSurfaceNodeConfig surfaceNodeConfig;
     surfaceNodeConfig.SurfaceNodeName = "AppMain_Window";
     RSSurfaceNodeType surfaceNodeType = RSSurfaceNodeType::APP_WINDOW_NODE;
     std::cout << "RSSurfaceNode::Create" <<std::endl;
-    surfaceNode = RSSurfaceNode::Create(surfaceNodeConfig, surfaceNodeType);
+    surfaceNode = RSSurfaceNode::Create(surfaceNodeConfig, surfaceNodeType, true, false,
+        rsUiDirector->GetRSUIContext());
     if (!surfaceNode) {
         return false;
     }
@@ -63,19 +73,17 @@ bool InitSurface()
     surfaceNode->SetBounds(NODE_POSITION_X, NODE_POSITION_Y, width, height);
     surfaceNode->SetBackgroundColor(SK_ColorGREEN);
 
-    std::shared_ptr<RSNode> rootNode = RSRootNode::Create();
-    auto node1 = RSCanvasNode::Create();
-    auto node2 = RSCanvasNode::Create();
-    auto node3 = RSCanvasNode::Create();
-    auto node4 = RSCanvasNode::Create();
+    std::shared_ptr<RSNode> rootNode = RSRootNode::Create(false, false, rsUiDirector->GetRSUIContext());
+    auto node1 = RSCanvasNode::Create(false, false, rsUiDirector->GetRSUIContext());
+    auto node2 = RSCanvasNode::Create(false, false, rsUiDirector->GetRSUIContext());
+    auto node3 = RSCanvasNode::Create(false, false, rsUiDirector->GetRSUIContext());
+    auto node4 = RSCanvasNode::Create(false, false, rsUiDirector->GetRSUIContext());
     node4->SetBounds(NODE_POSITION_X, 0, width, height);
     node4->SetBackgroundColor(SK_ColorYELLOW);
     rootNode->AddChild(node1);
     rootNode->AddChild(node2);
     node1->AddChild(node3);
     node3->AddChild(node4);
-    auto rsUiDirector = RSUIDirector::Create(nullptr, nullptr);
-    
     rsUiDirector->SetRSRootNode(rootNode->ReinterpretCastTo<RSRootNode>());
     rsUiDirector->SetRSSurfaceNode(surfaceNode);
     rsUiDirector->SendMessages();
@@ -84,7 +92,8 @@ bool InitSurface()
     RSSurfaceNodeConfig config;
     surfaceNodeConfig.SurfaceNodeName = "UIExtension";
     RSSurfaceNodeType nodeType = RSSurfaceNodeType::UI_EXTENSION_COMMON_NODE;
-    std::shared_ptr<RSSurfaceNode> uiExtension = RSSurfaceNode::Create(surfaceNodeConfig, nodeType, true, true);
+    std::shared_ptr<RSSurfaceNode> uiExtension = RSSurfaceNode::Create(surfaceNodeConfig, nodeType, true,
+        true, rsUiDirector->GetRSUIContext());
     int width1 = (POINTER_WIDTH / POINTER_WINDOW_INIT_SIZE + 1) * POINTER_WINDOW_INIT_SIZE * 2;
     int height1 = (POINTER_HEIGHT / POINTER_WINDOW_INIT_SIZE + 1) * POINTER_WINDOW_INIT_SIZE * 2;
     uiExtension->SetBounds(NODE_POSITION_X, NODE_POSITION_Y, width1, height1);
@@ -92,32 +101,33 @@ bool InitSurface()
     node4->AddChild(uiExtension);
 
     surfaceNodeConfig.SurfaceNodeName = "SubUIExtension";
-    std::shared_ptr<RSSurfaceNode> subUIExtension = RSSurfaceNode::Create(surfaceNodeConfig, nodeType, true, true);
+    std::shared_ptr<RSSurfaceNode> subUIExtension = RSSurfaceNode::Create(surfaceNodeConfig, nodeType, true, true,
+        rsUiDirector->GetRSUIContext());
     int width2 = (POINTER_WIDTH / POINTER_WINDOW_INIT_SIZE + 1) * POINTER_WINDOW_INIT_SIZE;
     int height2 = (POINTER_HEIGHT / POINTER_WINDOW_INIT_SIZE + 1) * POINTER_WINDOW_INIT_SIZE;
     subUIExtension->SetBounds(UIEXTENSION_POSITION_X, UIEXTENSION_POSITION_Y, width2, height2);
     subUIExtension->SetBackgroundColor(SK_ColorRED);
-    auto node5 = RSCanvasNode::Create();
+    auto node5 = RSCanvasNode::Create(false, false, rsUiDirector->GetRSUIContext());
     uiExtension->AddChild(node5, -1);
     node5->AddChild(subUIExtension);
 
     std::cout << "ScreenId: " << screenId << std::endl;
     surfaceNode->AttachToDisplay(screenId);
-    RSTransaction::FlushImplicitTransaction();
+    rsUiDirector->SendMessages();
     std::cout << "RSTranscation::FlushImplicitTransaction" << std::endl;
     sleep(SLEEP_TIME);
 
     node4->RemoveChild(uiExtension);
-    RSTransaction::FlushImplicitTransaction();
+    rsUiDirector->SendMessages();
     std::cout << "RSTranscation::removechild" << std::endl;
     sleep(SLEEP_TIME);
 
     for (int i = 0; i < LIMIT; i++) {
         node4->AddChild(uiExtension);
-        RSTransaction::FlushImplicitTransaction();
+        rsUiDirector->SendMessages();
         sleep(SLEEP_TIME);
         node4->RemoveChild(uiExtension);
-        RSTransaction::FlushImplicitTransaction();
+        rsUiDirector->SendMessages();
         sleep(SLEEP_TIME);
     }
     return true;

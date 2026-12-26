@@ -13,16 +13,15 @@
  * limitations under the License.
  */
 
-#include "ffrt_inner.h"
-#include "gtest/gtest.h"
-
 #include <chrono>
 #include <fcntl.h>
 #include <future>
 #include <unistd.h>
 
+#include "ffrt_inner.h"
+#include "gtest/gtest.h"
+
 #include "command/rs_command.h"
-#include "platform/common/rs_system_properties.h"
 #include "transaction/rs_ashmem_helper.h"
 #include "transaction/rs_transaction_data.h"
 #include "transaction/rs_unmarshal_thread.h"
@@ -170,7 +169,7 @@ HWTEST_F(RSUnmarshalThreadTest, RecvParcel002, TestSize.Level1)
     RSUnmarshalThread::Instance().RecvParcel(data, isNonSystemAppCalling, callingPid);
 }
 
-/**
+/*
  * @tc.name: RecvParcel003
  * @tc.desc: Test RecvParcel
  * @tc.type: FUNC
@@ -193,6 +192,35 @@ HWTEST_F(RSUnmarshalThreadTest, RecvParcel003, TestSize.Level1)
     bool isNonSystemAppCalling = true;
     pid_t callingPid = 1111;
     RSUnmarshalThread::Instance().RecvParcel(data, isNonSystemAppCalling, callingPid);
+}
+
+/*
+ * @tc.name: RecvParcel004
+ * @tc.desc: Test RecvParcel
+ * @tc.type: FUNC
+ * @tc.require: issueIAI1VN
+ */
+HWTEST_F(RSUnmarshalThreadTest, RecvParcel004, TestSize.Level1)
+{
+    RSUnmarshalThread::Instance().Start();
+    ASSERT_NE(RSUnmarshalThread::Instance().queue_, nullptr);
+
+    std::shared_ptr<RSTransactionData> transactionData = std::make_shared<RSTransactionData>();
+    std::shared_ptr<MessageParcel> data = std::make_shared<MessageParcel>();
+    transactionData->SetDVSyncUpdate(true);
+    transactionData->SetTimestamp(1);
+    bool success = data->WriteParcelable(transactionData.get());
+    ASSERT_EQ(success, true);
+    RSUnmarshalThread::Instance().RecvParcel(data, true, 1111);
+
+    transactionData = std::make_shared<RSTransactionData>();
+    data = std::make_shared<MessageParcel>();
+    transactionData->SetDVSyncUpdate(true);
+    transactionData->SetTimestamp(std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
+    success = data->WriteParcelable(transactionData.get());
+    ASSERT_EQ(success, true);
+    RSUnmarshalThread::Instance().RecvParcel(data, true, 1111);
 }
 
 /**
@@ -454,7 +482,6 @@ HWTEST_F(RSUnmarshalThreadTest, TransactionDataStatistics001, TestSize.Level1)
     std::shared_ptr<RSTransactionData> transactionData = std::make_shared<RSTransactionData>();
     constexpr bool isSystemCall = false;
     auto& instance = RSUnmarshalThread::Instance();
-    bool terminateEnabled = RSSystemProperties::GetTransactionTerminateEnabled();
 
     RSUnmarshalThread::Instance().ClearTransactionDataStatistics();
     ASSERT_EQ(instance.ReportTransactionDataStatistics(callingPid, transactionData.get(), !isSystemCall), false);
@@ -489,5 +516,62 @@ HWTEST_F(RSUnmarshalThreadTest, WaitUntilParallelTasksFinished001, TestSize.Leve
     instance.PostParallelTask(func);
     ASSERT_FALSE(instance.cachedHandles_.empty());
     instance.WaitUntilParallelTasksFinished();
+}
+
+/**
+ * @tc.name: RecvParcelBackfillCallingPid001
+ * @tc.desc: Test RecvParcel backfills trusted callingPid on parsed transaction data
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUnmarshalThreadTest, RecvParcelBackfillCallingPid001, TestSize.Level1)
+{
+    auto& instance = RSUnmarshalThread::Instance();
+    instance.Start();
+    ASSERT_NE(instance.queue_, nullptr);
+
+    std::shared_ptr<RSTransactionData> transactionData = std::make_shared<RSTransactionData>();
+    std::shared_ptr<MessageParcel> data = std::make_shared<MessageParcel>();
+    bool success = data->WriteParcelable(transactionData.get());
+    ASSERT_EQ(success, true);
+    bool isNonSystemAppCalling = false;
+    pid_t callingPid = 1111;
+    instance.GetCachedTransactionData(); // drain data cached by previous tests
+    instance.RecvParcel(data, isNonSystemAppCalling, callingPid);
+
+    TransactionDataMap cachedData;
+    constexpr int waitRetryCount = 50;
+    for (int retry = 0; retry < waitRetryCount && cachedData.empty(); retry++) {
+        usleep(10 * 1000); // 10ms
+        cachedData = instance.GetCachedTransactionData();
+    }
+    ASSERT_EQ(cachedData.size(), 1);
+    auto& transactions = cachedData.begin()->second;
+    ASSERT_EQ(transactions.size(), 1);
+    ASSERT_NE(transactions.front(), nullptr);
+    EXPECT_EQ(transactions.front()->GetCallingPid(), callingPid);
+}
+
+/**
+ * @tc.name: RecvParcelBackfillCallingPid002
+ * @tc.desc: Test RecvParcel with unparsable parcel, no callingPid backfill and no cached data
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSUnmarshalThreadTest, RecvParcelBackfillCallingPid002, TestSize.Level1)
+{
+    auto& instance = RSUnmarshalThread::Instance();
+    instance.Start();
+    ASSERT_NE(instance.queue_, nullptr);
+
+    // empty parcel: ParseTransactionData returns nullptr and SetCallingPid is skipped
+    std::shared_ptr<MessageParcel> data = std::make_shared<MessageParcel>();
+    bool isNonSystemAppCalling = false;
+    pid_t callingPid = 1111;
+    instance.GetCachedTransactionData(); // drain data cached by previous tests
+    instance.RecvParcel(data, isNonSystemAppCalling, callingPid);
+
+    usleep(USLEEP_TIME); // wait for the posted unmarshal task to finish
+    EXPECT_TRUE(instance.GetCachedTransactionData().empty());
 }
 }

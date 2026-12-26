@@ -15,7 +15,6 @@
 
 #include "drawable/rs_screen_render_node_drawable.h"
 #include "gtest/gtest.h"
-
 #ifdef RS_ENABLE_VK
 #include <parameter.h>
 #include <parameters.h>
@@ -29,8 +28,8 @@
 #include "pipeline/render_thread/rs_render_engine.h"
 #include "pipeline/rs_test_util.h"
 #include "recording/recording_canvas.h"
-#include "rs_surface_layer.h"
 #include "v2_1/cm_color_space.h"
+#include "rs_surface_layer.h"
 #include "platform/ohos/backend/rs_surface_ohos_raster.h"
 #include "platform/ohos/backend/rs_surface_frame_ohos_raster.h"
 
@@ -72,14 +71,14 @@ public:
     void SetUp() override;
     void TearDown() override;
 #ifdef RS_ENABLE_VK
-    static std::unordered_set<uint64_t> CreateImagesFromBufferTest(
-        std::shared_ptr<RSRenderEngine> renderEngine, uint32_t imageNums);
+    static std::unordered_set<uint64_t> CreateImagesFromBufferTest(std::shared_ptr<RSRenderEngine> renderEngine,
+        uint32_t imageNums);
 #endif
 };
 
 #ifdef RS_ENABLE_VK
-std::unordered_set<uint64_t> RSBaseRenderEngineUnitTest::CreateImagesFromBufferTest(
-    std::shared_ptr<RSRenderEngine> renderEngine, uint32_t imageNums)
+std::unordered_set<uint64_t> RSBaseRenderEngineUnitTest::CreateImagesFromBufferTest(std::shared_ptr<RSRenderEngine> renderEngine,
+    uint32_t imageNums)
 {
     std::unordered_set<uint64_t> bufferIdCache;
     for (uint32_t i = 0; i < imageNums; i++) {
@@ -108,7 +107,6 @@ void RSBaseRenderEngineUnitTest::SetUpTestCase()
 }
 void RSBaseRenderEngineUnitTest::TearDownTestCase() {}
 void RSBaseRenderEngineUnitTest::SetUp() {}
-
 void RSBaseRenderEngineUnitTest::TearDown() {}
 
 /**
@@ -125,60 +123,6 @@ HWTEST_F(RSBaseRenderEngineUnitTest, ResetCurrentContextTest, TestSize.Level1)
     renderEngine->renderContext_ = RenderContext::Create();
     renderEngine->ResetCurrentContext();
     ASSERT_NE(renderEngine->renderContext_, nullptr);
-}
-
-/**
- * @tc.name: RequestFrame_NullSharedSurface_ReturnNull
- * @tc.desc: RequestFrame(shared RSSurfaceOhos=nullptr) should return nullptr
- * @tc.type: FUNC
- */
-HWTEST_F(RSBaseRenderEngineUnitTest, RequestFrame_NullSharedSurface_ReturnNull, TestSize.Level1)
-{
-    auto renderEngine = std::make_shared<RSRenderEngine>();
-    renderEngine->Init();
-    BufferRequestConfig cfg;
-    FrameContextConfig fcfg(false);
-    auto frame = renderEngine->RequestFrame(std::shared_ptr<RSSurfaceOhos>(nullptr), cfg, false, false, fcfg);
-    ASSERT_EQ(frame, nullptr);
-}
-
-/**
- * @tc.name: RequestFrame_NullTargetSurface_ReturnNull
- * @tc.desc: RequestFrame(sptr<Surface>=nullptr) should return nullptr
- * @tc.type: FUNC
- */
-HWTEST_F(RSBaseRenderEngineUnitTest, RequestFrame_NullTargetSurface_ReturnNull, TestSize.Level1)
-{
-    auto renderEngine = std::make_shared<RSRenderEngine>();
-    renderEngine->Init();
-    BufferRequestConfig cfg;
-    FrameContextConfig fcfg(false);
-    auto frame = renderEngine->RequestFrame(sptr<Surface>(nullptr), cfg, false, false, fcfg);
-    ASSERT_EQ(frame, nullptr);
-}
-
-/**
- * @tc.name: RequestFrame_VirtualProtected_FlagsPath
- * @tc.desc: Exercise isVirtual/isProtected flags path for buffer usage setup
- * @tc.type: FUNC
- */
-HWTEST_F(RSBaseRenderEngineUnitTest, RequestFrame_VirtualProtected_FlagsPath, TestSize.Level1)
-{
-    auto renderEngine = std::make_shared<RSRenderEngine>();
-    renderEngine->Init();
-    auto consumer = IConsumerSurface::Create("rf-ut");
-    auto producer = consumer->GetProducer();
-    auto psurf = Surface::CreateSurfaceAsProducer(producer);
-    BufferRequestConfig cfg;
-    cfg.width = 64;
-    cfg.height = 64;
-    cfg.format = GRAPHIC_PIXEL_FMT_RGBA_8888;
-    cfg.usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE;
-    FrameContextConfig fcfg(false);
-    fcfg.isVirtual = true;
-    fcfg.isProtected = true;
-    auto frame = renderEngine->RequestFrame(psurf, cfg, true, false, fcfg);
-    ASSERT_NE(renderEngine, nullptr);
 }
 
 /**
@@ -483,7 +427,7 @@ HWTEST_F(RSBaseRenderEngineUnitTest, CancelCurrentFrame, TestSize.Level1)
 
     renderFrame->targetSurface_ = std::make_shared<RSSurfaceOhosVulkan>(pSurface);
     renderFrame->CancelCurrentFrame();
-    ASSERT_NE(renderFrame->GetSurface(), nullptr);
+    ASSERT_EQ(renderFrame->GetSurface(), nullptr);
 }
 
 /**
@@ -518,7 +462,7 @@ HWTEST_F(RSBaseRenderEngineUnitTest, CreateImageFromBuffer002, TestSize.Level1)
 #ifdef RS_ENABLE_VK
     if (RSSystemProperties::IsUseVulkan()) {
         auto renderEngine = std::make_shared<RSRenderEngine>();
-        std::set<uint64_t> unmappedCache;
+        std::unordered_set<uint64_t> unmappedCache;
         renderEngine->ClearCacheSet(unmappedCache);
         renderEngine->Init();
         EXPECT_NE(renderEngine->imageManager_, nullptr);
@@ -958,6 +902,106 @@ HWTEST_F(RSBaseRenderEngineUnitTest, ShrinkCachesIfNeededTest002, TestSize.Level
 }
 
 /**
+ * @tc.name: ClearCacheSet001
+ * @tc.desc: Test ClearCacheSet
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSBaseRenderEngineUnitTest, ClearCacheSet001, TestSize.Level1)
+{
+#ifdef RS_ENABLE_VK
+    constexpr const char *paramStr = "persist.sys.graphic.release.image.onebyone.flag";
+    if (RSSystemProperties::IsUseVulkan()) {
+        const uint32_t imageNums = 40;
+        const bool flag = RSSystemProperties::GetReleaseImageOneByOneFlag();
+        {
+            auto renderEngine = std::make_shared<RSRenderEngine>();
+            renderEngine->Init();
+            EXPECT_NE(renderEngine->imageManager_, nullptr);
+            auto unmappedCache = RSBaseRenderEngineUnitTest::CreateImagesFromBufferTest(renderEngine, imageNums);
+            auto vkImageManager = std::static_pointer_cast<RSVkImageManager>(renderEngine->imageManager_);
+            EXPECT_EQ(vkImageManager->imageCacheSeqs_.size(), imageNums);
+
+            system::SetParameter(paramStr, "0");
+            renderEngine->ClearCacheSet(unmappedCache);
+            EXPECT_EQ(vkImageManager->imageCacheSeqs_.size(), 0);
+            system::SetParameter(paramStr, flag ? "1" : "0");
+            EXPECT_EQ(flag, RSSystemProperties::GetReleaseImageOneByOneFlag());
+        }
+
+        {
+            auto renderEngine = std::make_shared<RSRenderEngine>();
+            renderEngine->Init();
+            EXPECT_NE(renderEngine->imageManager_, nullptr);
+            auto unmappedCache = RSBaseRenderEngineUnitTest::CreateImagesFromBufferTest(renderEngine, imageNums);
+            auto vkImageManager = std::static_pointer_cast<RSVkImageManager>(renderEngine->imageManager_);
+            EXPECT_EQ(vkImageManager->imageCacheSeqs_.size(), imageNums);
+
+            system::SetParameter(paramStr, "1");
+            renderEngine->ClearCacheSet(unmappedCache);
+            EXPECT_EQ(vkImageManager->imageCacheSeqs_.size(), 0);
+            system::SetParameter(paramStr, flag ? "1" : "0");
+            EXPECT_EQ(flag, RSSystemProperties::GetReleaseImageOneByOneFlag());
+        }
+    }
+#endif
+}
+
+/**
+ * @tc.name: RequestFrame_NullSharedSurface_ReturnNull
+ * @tc.desc: RequestFrame(shared RSSurfaceOhos=nullptr) should return nullptr
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSBaseRenderEngineUnitTest, RequestFrame_NullSharedSurface_ReturnNull, TestSize.Level1)
+{
+    auto renderEngine = std::make_shared<RSRenderEngine>();
+    renderEngine->Init();
+    BufferRequestConfig cfg;
+    FrameContextConfig fcfg(false);
+    auto frame = renderEngine->RequestFrame(std::shared_ptr<RSSurfaceOhos>(nullptr), cfg, false, false, fcfg);
+    ASSERT_EQ(frame, nullptr);
+}
+
+/**
+ * @tc.name: RequestFrame_NullTargetSurface_ReturnNull
+ * @tc.desc: RequestFrame(sptr<Surface>=nullptr) should return nullptr
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSBaseRenderEngineUnitTest, RequestFrame_NullTargetSurface_ReturnNull, TestSize.Level1)
+{
+    auto renderEngine = std::make_shared<RSRenderEngine>();
+    renderEngine->Init();
+    BufferRequestConfig cfg;
+    FrameContextConfig fcfg(false);
+    auto frame = renderEngine->RequestFrame(sptr<Surface>(nullptr), cfg, false, false, fcfg);
+    ASSERT_EQ(frame, nullptr);
+}
+
+/**
+ * @tc.name: RequestFrame_VirtualProtected_FlagsPath
+ * @tc.desc: Exercise isVirtual/isProtected flags path for buffer usage setup
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSBaseRenderEngineUnitTest, RequestFrame_VirtualProtected_FlagsPath, TestSize.Level1)
+{
+    auto renderEngine = std::make_shared<RSRenderEngine>();
+    renderEngine->Init();
+    auto consumer = IConsumerSurface::Create("rf-ut");
+    auto producer = consumer->GetProducer();
+    auto psurf = Surface::CreateSurfaceAsProducer(producer);
+    BufferRequestConfig cfg;
+    cfg.width = 64;
+    cfg.height = 64;
+    cfg.format = GRAPHIC_PIXEL_FMT_RGBA_8888;
+    cfg.usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE;
+    FrameContextConfig fcfg(false);
+    fcfg.isVirtual = true;
+    fcfg.isProtected = true;
+    auto frame = renderEngine->RequestFrame(psurf, cfg, true, false, fcfg);
+    ASSERT_NE(renderEngine, nullptr);
+}
+
+/**
  * @tc.name: RequestFrame_RSSurfaceNull
  * @tc.desc: RSBaseRenderEngine::RequestFrame(shared_ptr) returns nullptr when rsSurface is null
  * @tc.type: FUNC
@@ -1136,52 +1180,6 @@ HWTEST_F(RSBaseRenderEngineUnitTest, SetUiTimeStamp_Normal, TestSize.Level1)
     extra->ExtraGet("timeStamp", ts);
     EXPECT_GT(ts, 0);
     csurf->UnregisterConsumerListener();
-}
-
-/**
- * @tc.name: ClearCacheSet001
- * @tc.desc: Test ClearCacheSet
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSBaseRenderEngineUnitTest, ClearCacheSet001, TestSize.Level1)
-{
-#ifdef RS_ENABLE_VK
-    constexpr const char *paramStr = "persist.sys.graphic.release.image.onebyone.flag";
-    if (RSSystemProperties::IsUseVulkan()) {
-        const uint32_t imageNums = 40;
-        const bool flag = RSSystemProperties::GetReleaseImageOneByOneFlag();
-        {
-            auto renderEngine = std::make_shared<RSRenderEngine>();
-            renderEngine->Init();
-            EXPECT_NE(renderEngine->imageManager_, nullptr);
-            auto unmappedCache = RSBaseRenderEngineUnitTest::CreateImagesFromBufferTest(renderEngine, imageNums);
-            auto vkImageManager = std::static_pointer_cast<RSVkImageManager>(renderEngine->imageManager_);
-            EXPECT_EQ(vkImageManager->imageCacheSeqs_.size(), imageNums);
-
-            system::SetParameter(paramStr, "0");
-            renderEngine->ClearCacheSet(unmappedCache);
-            EXPECT_EQ(vkImageManager->imageCacheSeqs_.size(), 0);
-            system::SetParameter(paramStr, flag ? "1" : "0");
-            EXPECT_EQ(flag, RSSystemProperties::GetReleaseImageOneByOneFlag());
-        }
-
-        {
-            auto renderEngine = std::make_shared<RSRenderEngine>();
-            renderEngine->Init();
-            EXPECT_NE(renderEngine->imageManager_, nullptr);
-            auto unmappedCache = RSBaseRenderEngineUnitTest::CreateImagesFromBufferTest(renderEngine, imageNums);
-            auto vkImageManager = std::static_pointer_cast<RSVkImageManager>(renderEngine->imageManager_);
-            EXPECT_EQ(vkImageManager->imageCacheSeqs_.size(), imageNums);
-
-            system::SetParameter(paramStr, "1");
-            renderEngine->ClearCacheSet(unmappedCache);
-            EXPECT_EQ(vkImageManager->imageCacheSeqs_.size(), 0);
-            system::SetParameter(paramStr, flag ? "1" : "0");
-            EXPECT_EQ(flag, RSSystemProperties::GetReleaseImageOneByOneFlag());
-        }
-    }
-#endif
 }
 
 /**
@@ -1805,8 +1803,10 @@ HWTEST_F(RSBaseRenderEngineUnitTest, CancelActiveFlush_NullTargetSurface, TestSi
     auto csurf = IConsumerSurface::Create();
     auto producer = csurf->GetProducer();
     auto pSurface = Surface::CreateSurfaceAsProducer(producer);
-    auto rsSurface = std::make_shared<RSSurfaceOhosRaster>(pSurface);
-    auto surfaceFrame = std::make_unique<RSSurfaceFrameOhosRaster>(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    auto rsSurface = std::make_shared<RSSurfaceOhosVulkan>(pSurface);
+    auto tmpSurface = std::make_shared<Drawing::Surface>();
+    auto surfaceFrame = std::make_unique<RSSurfaceFrameOhosVulkan>(
+        tmpSurface, DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE, 10);
     auto renderFrame = std::make_unique<RSRenderFrame>(rsSurface, std::move(surfaceFrame));
     renderFrame->targetSurface_ = nullptr;
     renderFrame->CancelActiveFlush();
@@ -1824,8 +1824,10 @@ HWTEST_F(RSBaseRenderEngineUnitTest, CancelActiveFlush_ValidSurface, TestSize.Le
     auto csurf = IConsumerSurface::Create();
     auto producer = csurf->GetProducer();
     auto pSurface = Surface::CreateSurfaceAsProducer(producer);
-    auto rsSurface = std::make_shared<RSSurfaceOhosRaster>(pSurface);
-    auto surfaceFrame = std::make_unique<RSSurfaceFrameOhosRaster>(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    auto rsSurface = std::make_shared<RSSurfaceOhosVulkan>(pSurface);
+    auto tmpSurface = std::make_shared<Drawing::Surface>();
+    auto surfaceFrame = std::make_unique<RSSurfaceFrameOhosVulkan>(
+        tmpSurface, DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE, 10);
     auto renderFrame = std::make_unique<RSRenderFrame>(rsSurface, std::move(surfaceFrame));
     ASSERT_NE(renderFrame->GetSurface(), nullptr);
     ASSERT_NE(renderFrame->GetFrame(), nullptr);
@@ -1872,8 +1874,10 @@ HWTEST_F(RSBaseRenderEngineUnitTest, FlushGpu_FlushPhaseActive, TestSize.Level2)
     auto csurf = IConsumerSurface::Create();
     auto producer = csurf->GetProducer();
     auto pSurface = Surface::CreateSurfaceAsProducer(producer);
-    auto rsSurface = std::make_shared<RSSurfaceOhosRaster>(pSurface);
-    auto surfaceFrame = std::make_unique<RSSurfaceFrameOhosRaster>(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE);
+    auto rsSurface = std::make_shared<RSSurfaceOhosVulkan>(pSurface);
+    auto tmpSurface = std::make_shared<Drawing::Surface>();
+    auto surfaceFrame = std::make_unique<RSSurfaceFrameOhosVulkan>(
+        tmpSurface, DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE, 10);
     auto renderFrame = std::make_unique<RSRenderFrame>(rsSurface, std::move(surfaceFrame));
     ASSERT_NE(renderFrame->GetSurface(), nullptr);
     ASSERT_NE(renderFrame->GetFrame(), nullptr);

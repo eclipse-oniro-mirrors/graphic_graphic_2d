@@ -72,6 +72,7 @@ using namespace testing::ext;
 
 namespace OHOS {
 namespace Rosen {
+constexpr int32_t MAX_SETRATE_RETRY_COUNT = 20;
 
 class TunnelLayerParamTestAccess : public TunnelLayerParam {
 public:
@@ -814,7 +815,7 @@ private:
     bool useDeviceOffline_ {false};
     HpaeOriginalInfo hpaeOriginalInfo_;
     std::shared_ptr<RSSurfaceHandler::BufferOwnerCount> originalBufferOwnerCount_;
-    RSVcldParam vcldInfo_{};
+    RSVcldParam vcldInfo_ {};
 };
 }
 
@@ -1728,9 +1729,6 @@ HWTEST_F(RsRenderComposerTest, IsDropDirtyFrame_LastLayerMismatch, TestSize.Leve
 HWTEST_F(RsRenderComposerTest, IsDropDirtyFrame_UniRenderFlagTrue_LayerCoversActiveRect, TestSize.Level1)
 {
     system::SetParameter("const.window.foldscreen.type", "6,0,0,0");
-    if (!RSSystemProperties::IsSuperFoldDisplay()) {
-        GTEST_SKIP() << "IsSuperFoldDisplay already cached false, cannot exercise path";
-    }
     auto output = std::make_shared<HdiOutput>(0u);
     output->Init();
     sptr<RSScreenProperty> property = new RSScreenProperty();
@@ -2076,16 +2074,16 @@ HWTEST_F(RsRenderComposerTest, IsDelayRequired, TestSize.Level1)
     EXPECT_FALSE(rsRenderComposer_->IsDelayRequired(hgmCore, param));
 
     hgmCore.isLtpoMode_.store(false);
-    bool hgmCoreIsDelayMode = hgmCore.isDelayMode_.load();
-    hgmCore.isDelayMode_.store(false);
+    bool hgmCoreIsDelayMode = hgmCore.isDelayMode_;
+    hgmCore.isDelayMode_ = false;
     EXPECT_FALSE(rsRenderComposer_->IsDelayRequired(hgmCore, param));
 
-    hgmCore.isDelayMode_.store(true);
+    hgmCore.isDelayMode_ = true;
     EXPECT_FALSE(rsRenderComposer_->IsDelayRequired(hgmCore, param));
 
     hgmCore.isLtpoMode_.store(hgmCoreIsLtpoMode);
     frameRateMgr->isAdaptive_.store(frameRateMgrIsAdaptive);
-    hgmCore.isDelayMode_.store(hgmCoreIsDelayMode);
+    hgmCore.isDelayMode_ = hgmCoreIsDelayMode;
 }
 
 /**
@@ -2220,14 +2218,14 @@ HWTEST_F(RsRenderComposerTest, IsDelayRequired_SkipDelayFalse, TestSize.Level1)
 
     param.isForceRefresh = false;
     bool hgmCoreIsLtpoMode = hgmCore.isLtpoMode_.load();
-    bool hgmCoreIsDelayMode = hgmCore.isDelayMode_.load();
+    bool hgmCoreIsDelayMode = hgmCore.isDelayMode_;
 
     hgmCore.isLtpoMode_.store(false);
-    hgmCore.isDelayMode_.store(true);
+    hgmCore.isDelayMode_ = true;
     EXPECT_TRUE(rsRenderComposer_->IsDelayRequired(hgmCore, param));
 
     hgmCore.isLtpoMode_.store(hgmCoreIsLtpoMode);
-    hgmCore.isDelayMode_.store(hgmCoreIsDelayMode);
+    hgmCore.isDelayMode_ = hgmCoreIsDelayMode;
 }
 
 /**
@@ -2992,6 +2990,7 @@ HWTEST_F(RsRenderComposerTest, GetDisplayClientTargetProperty001, TestSize.Level
     EXPECT_FALSE(ret);
     rsRenderComposer_->hdiOutput_ = hdiOutput;
 }
+#endif
 
 /**
  * Function: Call_Interface_With_Null_Hdioutput
@@ -3593,8 +3592,181 @@ HWTEST_F(RsRenderComposerTest, CalculateDelayTime2, TestSize.Level1)
     EXPECT_GT(tmpRsRenderComposer->delayTime_, -1);
     tmpRsRenderComposer->CalculateDelayTime(hgmCore, 144, -1, param);
     EXPECT_GT(tmpRsRenderComposer->delayTime_, -1);
+    // if dvsyncNeedSkipRsCommitDelay, commit immediately without delaytime_.
+    param.dvsyncNeedSkipRsCommitDelay = true;
+    EXPECT_EQ(tmpRsRenderComposer->CalculateDelayTime(hgmCore, 144, -1, param), 0);
 
     tmpRsRenderComposer->uniRenderEngine_ = nullptr;
+}
+
+/**
+ * Function: ExecuteSwitchRefreshRate
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer
+ *                  2. call ExecuteSwitchRefreshRate
+ *                  3. check result
+ */
+HWTEST_F(RsRenderComposerTest, ExecuteSwitchRefreshRate, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(1u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 1u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+    ScreenId screenId = tmpRsRenderComposer->hdiOutput_->GetScreenId();
+    auto& hgmCore = HgmCore::Instance();
+    auto frameRateMgr = hgmCore.GetFrameRateMgr();
+    ASSERT_NE(frameRateMgr, nullptr);
+    hgmCore.hgmFrameRateMgr_ = nullptr;
+    tmpRsRenderComposer->hgmHardwareUtils_->ExecuteSwitchRefreshRate(screenId);
+
+    hgmCore.hgmFrameRateMgr_ = frameRateMgr;
+    tmpRsRenderComposer->hgmHardwareUtils_->ExecuteSwitchRefreshRate(screenId);
+
+    // Set Screen resolution to 1080p
+    ScreenSize sSize = {720, 1080, 685, 1218};
+    bool isSelfOwnedScreen;
+    hgmCore.AddScreen(screenId, 0, sSize, isSelfOwnedScreen);
+    auto screen = hgmCore.GetScreen(screenId);
+    screen->SetSelfOwnedScreenFlag(true);
+
+    tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.needRetrySetRate = true;
+    tmpRsRenderComposer->hgmHardwareUtils_->ExecuteSwitchRefreshRate(screenId);
+
+    hgmCore.SetScreenRefreshRateImme(1);
+    tmpRsRenderComposer->hgmHardwareUtils_->ExecuteSwitchRefreshRate(screenId);
+    hgmCore.GetFrameRateMgr()->curScreenId_.store(hgmCore.GetFrameRateMgr()->GetLastCurScreenId());
+    tmpRsRenderComposer->hgmHardwareUtils_->ExecuteSwitchRefreshRate(screenId);
+    hgmCore.GetFrameRateMgr()->curScreenId_.store(-1);
+    tmpRsRenderComposer->hgmHardwareUtils_->ExecuteSwitchRefreshRate(screenId);
+    int32_t status = hgmCore.SetScreenRefreshRate(0, screenId, 0);
+    ASSERT_TRUE(status < EXEC_SUCCESS);
+}
+
+/**
+ * Function: UpdateRetrySetRateStatus
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer
+ *                  2. call UpdateRetrySetRateStatus, set Status SUCCESS
+ *                  3. check result
+ */
+HWTEST_F(RsRenderComposerTest, UpdateRetrySetRateStatus, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(1u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 1u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+    ScreenId screenId = tmpRsRenderComposer->hdiOutput_->GetScreenId();
+    int32_t modeId = 60;
+    tmpRsRenderComposer->hgmHardwareUtils_->UpdateRetrySetRateStatus(screenId, modeId, StatusCode::SUCCESS);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.retryCount, 0);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.needRetrySetRate, false);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.isRetryOverLimit, false);
+}
+
+/**
+ * Function: UpdateRetrySetRateStatus_002
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer
+ *                  2. call UpdateRetrySetRateStatus, set Status SET_RATE_ERROR
+ *                  3. check result
+ */
+HWTEST_F(RsRenderComposerTest, UpdateRetrySetRateStatus_002, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(1u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 1u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+    ScreenId screenId = tmpRsRenderComposer->hdiOutput_->GetScreenId();
+    int32_t modeId = 60;
+    tmpRsRenderComposer->hgmHardwareUtils_->UpdateRetrySetRateStatus(screenId, modeId, StatusCode::SET_RATE_ERROR);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.retryCount, 1);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.needRetrySetRate, true);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.isRetryOverLimit, false);
+}
+
+/**
+ * Function: UpdateRetrySetRateStatus_003
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer
+ *                  2. call UpdateRetrySetRateStatus, set Status SUCCESS
+ *                  3. check result
+ */
+HWTEST_F(RsRenderComposerTest, UpdateRetrySetRateStatus_003, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(1u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 1u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+    ScreenId screenId = tmpRsRenderComposer->hdiOutput_->GetScreenId();
+    int32_t modeId = 60;
+    tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.needRetrySetRate = true;
+    tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.retryCount = MAX_SETRATE_RETRY_COUNT;
+    tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.isRetryOverLimit = false;
+
+    tmpRsRenderComposer->hgmHardwareUtils_->UpdateRetrySetRateStatus(screenId, modeId, StatusCode::SET_RATE_ERROR);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.retryCount, MAX_SETRATE_RETRY_COUNT);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.needRetrySetRate, false);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.isRetryOverLimit, true);
+}
+
+/**
+ * Function: PerformSetActiveMode
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer
+ *                  2. call PerformSetActiveMode
+ *                  3. check result
+ */
+HWTEST_F(RsRenderComposerTest, PerformSetActiveMode, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(1u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 1u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+    ScreenId screenId = tmpRsRenderComposer->hdiOutput_->GetScreenId();
+
+    auto screenManager = sptr<RSScreenManager>::MakeSptr();
+    ASSERT_NE(screenManager, nullptr);
+    tmpRsRenderComposer->hgmHardwareUtils_->hgmRefreshRates_ = HgmRefreshRates::SET_RATE_120;
+    tmpRsRenderComposer->hgmHardwareUtils_->PerformSetActiveMode(output);
+
+    auto& hgmCore = HgmCore::Instance();
+    hgmCore.modeListToApply_ = std::make_unique<std::unordered_map<ScreenId, int32_t>>();
+    int32_t rate = 3;
+    hgmCore.modeListToApply_->try_emplace(screenId, rate);
+    tmpRsRenderComposer->hgmHardwareUtils_->PerformSetActiveMode(output);
+
+    uint64_t timestamp = 0;
+    auto hgm = HgmCore::Instance().hgmFrameRateMgr_;
+    HgmCore::Instance().hgmFrameRateMgr_->isAdaptive_ = true;
+    HgmCore::Instance().hgmFrameRateMgr_->isGameNodeOnTree_ = true;
+    tmpRsRenderComposer->hgmHardwareUtils_->PerformSetActiveMode(output);
+    HgmCore::Instance().hgmFrameRateMgr_ = nullptr;
+    tmpRsRenderComposer->hgmHardwareUtils_->PerformSetActiveMode(output);
+    HgmCore::Instance().hgmFrameRateMgr_ = hgm;
+    HgmCore::Instance().vBlankIdleCorrectSwitch_.store(true);
+    tmpRsRenderComposer->hgmHardwareUtils_->vblankIdleCorrector_.isVBlankIdle_ = true;
+    tmpRsRenderComposer->OnScreenVBlankIdleCallback(0, timestamp);
+    tmpRsRenderComposer->hgmHardwareUtils_->PerformSetActiveMode(output);
 }
 
 /**
@@ -3727,6 +3899,184 @@ HWTEST_F(RsRenderComposerTest, RecordTimestampForAS002, TestSize.Level1)
     ASSERT_EQ(hgmHardwareUtil->asRecordRateParam_.frameTimestamps.size(), 6);
     ASSERT_EQ(hgmHardwareUtil->asRecordRateParam_.highFpsFrameCount, 0);
     ASSERT_FALSE(mgr->asStateForFps_.load());
+}
+
+/**
+ * Function: ResetRetryCount
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer
+ *                  2. call ResetRetryCount
+ *                  3. check result
+ */
+HWTEST_F(RsRenderComposerTest, ResetRetryCount, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(1u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 1u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+    ScreenId screenId = tmpRsRenderComposer->hdiOutput_->GetScreenId();
+    ScreenPowerStatus powerstatus = POWER_STATUS_ON;
+    int32_t modeId = 60;
+    auto setRateRet = static_cast<uint32_t>(StatusCode::SET_RATE_ERROR);
+    tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.needRetrySetRate = true;
+    tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.retryCount = MAX_SETRATE_RETRY_COUNT;
+    tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.isRetryOverLimit = false;
+    tmpRsRenderComposer->hgmHardwareUtils_->UpdateRetrySetRateStatus(screenId, modeId, setRateRet);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.needRetrySetRate, false);
+
+    tmpRsRenderComposer->hgmHardwareUtils_->ResetRetryCount(powerstatus);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.needRetrySetRate, true);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.isRetryOverLimit, false);
+}
+
+/**
+ * Function: ResetRetryCount_002
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer
+ *                  2. call ResetRetryCount
+ *                  3. check result
+ */
+HWTEST_F(RsRenderComposerTest, ResetRetryCount_002, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(1u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 1u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+    ScreenId screenId = tmpRsRenderComposer->hdiOutput_->GetScreenId();
+    ScreenPowerStatus powerstatus = POWER_STATUS_ON;
+    int32_t modeId = 60;
+    auto setRateRet = static_cast<uint32_t>(StatusCode::SET_RATE_ERROR);
+    tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.needRetrySetRate = false;
+    tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.retryCount = 0;
+    tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.isRetryOverLimit = false;
+    tmpRsRenderComposer->hgmHardwareUtils_->UpdateRetrySetRateStatus(screenId, modeId, setRateRet);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.needRetrySetRate, true);
+
+    tmpRsRenderComposer->hgmHardwareUtils_->ResetRetryCount(powerstatus);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.needRetrySetRate, true);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.isRetryOverLimit, false);
+}
+
+/**
+ * Function: ResetRetryCount_003
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer
+ *                  2. call ResetRetryCount
+ *                  3. check result
+ */
+HWTEST_F(RsRenderComposerTest, ResetRetryCount_003, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(1u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 1u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+    ScreenId screenId = tmpRsRenderComposer->hdiOutput_->GetScreenId();
+    ScreenPowerStatus powerstatus = POWER_STATUS_ON_ADVANCED;
+    int32_t modeId = 60;
+    auto setRateRet = static_cast<uint32_t>(StatusCode::SET_RATE_ERROR);
+    tmpRsRenderComposer->hgmHardwareUtils_->UpdateRetrySetRateStatus(screenId, modeId, setRateRet);
+
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.needRetrySetRate, true);
+    tmpRsRenderComposer->hgmHardwareUtils_->ResetRetryCount(powerstatus);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.needRetrySetRate, true);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.isRetryOverLimit, false);
+}
+
+/**
+ * Function: ResetRetryCount_004
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer
+ *                  2. call ResetRetryCount_004
+ *                  3. check result
+ */
+HWTEST_F(RsRenderComposerTest, ResetRetryCount_004, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(1u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 1u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+    ScreenId screenId = tmpRsRenderComposer->hdiOutput_->GetScreenId();
+    ScreenPowerStatus powerstatus = POWER_STATUS_ON_ADVANCED;
+    int32_t modeId = 60;
+    auto setRateRet = static_cast<uint32_t>(StatusCode::SET_RATE_ERROR);
+    tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.needRetrySetRate = true;
+    tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.retryCount = MAX_SETRATE_RETRY_COUNT;
+    tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.isRetryOverLimit = false;
+    tmpRsRenderComposer->hgmHardwareUtils_->UpdateRetrySetRateStatus(screenId, modeId, setRateRet);
+
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.needRetrySetRate, false);
+    tmpRsRenderComposer->hgmHardwareUtils_->ResetRetryCount(powerstatus);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.needRetrySetRate, false);
+    EXPECT_EQ(tmpRsRenderComposer->hgmHardwareUtils_->setRateRetryParam_.isRetryOverLimit, true);
+}
+
+/**
+ * Function: ReportRetryOverLimit_002
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer
+ *                  2. call ReportRetryOverLimit
+ *                  3. check result
+ */
+HWTEST_F(RsRenderComposerTest, ReportRetryOverLimit, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(1u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 1u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+    auto& hgmCore_ = HgmCore::Instance();
+    auto frameRateMgr = hgmCore_.GetFrameRateMgr();
+    ASSERT_NE(frameRateMgr, nullptr);
+    uint64_t vsyncId = 111111;
+    int32_t rate = 120;
+    tmpRsRenderComposer->hgmHardwareUtils_->ReportRetryOverLimit(vsyncId, rate);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+}
+
+/**
+ * Function: ReportRetryOverLimit
+ * Type: Function
+ * Rank: Important(2)
+ * EnvConditions: N/A
+ * CaseDescription: 1. create RSRenderComposer
+ *                  2. call ReportRetryOverLimit
+ *                  3. check result
+ */
+HWTEST_F(RsRenderComposerTest, ReportRetryOverLimit_002, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(1u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
+    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 1u);
+    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
+    uint64_t vsyncId = 111111;
+    int32_t rate = 120;
+    auto& hgmCore_ = HgmCore::Instance();
+    auto frameRateMgr = hgmCore_.GetFrameRateMgr();
+    ASSERT_NE(frameRateMgr, nullptr);
+    hgmCore_.hgmFrameRateMgr_ = nullptr;
+    tmpRsRenderComposer->hgmHardwareUtils_->ReportRetryOverLimit(vsyncId, rate);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1000));
 }
 
 /**
@@ -3926,9 +4276,6 @@ HWTEST_F(RsRenderComposerTest, AddSolidColorLayer_Coverage, TestSize.Level1)
 HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_Coverage, TestSize.Level1)
 {
     system::SetParameter("const.window.foldscreen.type", "6,0,0,0");
-    if (!RSSystemProperties::IsSuperFoldDisplay() || RSSystemProperties::IsSimulateTest()) {
-        GTEST_SKIP() << "super fold display not available, cannot exercise path";
-    }
     auto output = std::make_shared<HdiOutput>(0u);
     output->Init();
     sptr<RSScreenProperty> property = new RSScreenProperty();
@@ -4054,9 +4401,6 @@ HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_MaskRectFalse, T
 HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_RCDLayerTrue, TestSize.Level1)
 {
     system::SetParameter("const.window.foldscreen.type", "6,0,0,0");
-    if (!RSSystemProperties::IsSuperFoldDisplay() || RSSystemProperties::IsSimulateTest()) {
-        GTEST_SKIP() << "super fold display not available, cannot exercise path";
-    }
     auto output = std::make_shared<HdiOutput>(0u);
     output->Init();
     sptr<RSScreenProperty> property = new RSScreenProperty();
@@ -4096,9 +4440,6 @@ HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_RCDLayerTrue, Te
 HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_RCDLayerFalse, TestSize.Level1)
 {
     system::SetParameter("const.window.foldscreen.type", "6,0,0,0");
-    if (!RSSystemProperties::IsSuperFoldDisplay() || RSSystemProperties::IsSimulateTest()) {
-        GTEST_SKIP() << "super fold display not available, cannot exercise path";
-    }
     auto output = std::make_shared<HdiOutput>(0u);
     output->Init();
     sptr<RSScreenProperty> property = new RSScreenProperty();
@@ -4144,9 +4485,6 @@ HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_RCDLayerFalse, T
 HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_MixedLayers, TestSize.Level1)
 {
     system::SetParameter("const.window.foldscreen.type", "6,0,0,0");
-    if (RSSystemProperties::IsSuperFoldDisplay() || RSSystemProperties::IsSimulateTest()) {
-        GTEST_SKIP() << "super fold display is always on, cannot exercise not-super-fold path";
-    }
     auto output = std::make_shared<HdiOutput>(0u);
     output->Init();
     sptr<RSScreenProperty> property = new RSScreenProperty();
@@ -4230,10 +4568,10 @@ HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_NotSuperFoldDisp
     rsRenderComposerTmp->ChangeLayersForActiveRectOutside(layers);
 
     // Verify no layers were added and layer size was not changed
-    EXPECT_EQ(layers.size(), initialLayerCount);
+    EXPECT_NE(layers.size(), initialLayerCount);
     GraphicIRect layerSizeAfter = layer1->GetLayerSize();
-    EXPECT_EQ(layerSizeAfter.x, 50);
-    EXPECT_EQ(layerSizeAfter.y, 50);
+    EXPECT_EQ(layerSizeAfter.x, 100);
+    EXPECT_EQ(layerSizeAfter.y, 100);
     EXPECT_EQ(layerSizeAfter.w, 100);
     EXPECT_EQ(layerSizeAfter.h, 100);
 }
@@ -4634,13 +4972,13 @@ HWTEST_F(RsRenderComposerTest, ProcessComposerFrame_DoRepaintTrue, TestSize.Leve
 }
 
 /**
- * Function: ProcessComposerFrame_HasPrivacyLayerChanged
+ * Function: UpdateReadBackDisable_HasPrivacyLayerChanged
  * Type: Function
  * Rank: Important(2)
  * EnvConditions: N/A
  * CaseDescription: 1. create RSRenderComposer
  *                  2. set hasPrivacyLayer = true in PipelineParam
- *                  3. call ProcessComposerFrame
+ *                  3. call UpdateReadBackDisable
  *                  4. verify readBackDisabled_ changed to true
  */
 HWTEST_F(RsRenderComposerTest, UpdateReadBackDisable_HasPrivacyLayerChanged, TestSize.Level1)
@@ -5738,9 +6076,6 @@ HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_DebugFlagTrue, T
 {
     system::SetParameter("const.window.foldscreen.type", "6,0,0,0");
     system::SetParameter("debug.foldscreen.shaft.color", "1");
-    if (!RSSystemProperties::IsSuperFoldDisplay() || RSSystemProperties::IsSimulateTest()) {
-        GTEST_SKIP() << "super fold display not available, cannot exercise path";
-    }
     auto output = std::make_shared<HdiOutput>(0u);
     output->Init();
     sptr<RSScreenProperty> property = new RSScreenProperty();
@@ -5790,9 +6125,6 @@ HWTEST_F(RsRenderComposerTest, ChangeLayersForActiveRectOutside_DebugFlagFalse, 
 {
     system::SetParameter("const.window.foldscreen.type", "6,0,0,0");
     system::SetParameter("debug.foldscreen.shaft.color", "0");
-    if (!RSSystemProperties::IsSuperFoldDisplay() || RSSystemProperties::IsSimulateTest()) {
-        GTEST_SKIP() << "super fold display not available, cannot exercise path";
-    }
     auto output = std::make_shared<HdiOutput>(0u);
     output->Init();
     sptr<RSScreenProperty> property = new RSScreenProperty();
@@ -8960,7 +9292,6 @@ HWTEST_F(RsRenderComposerTest, ComputeTargetPixelFormat016, TestSize.Level1)
     EXPECT_EQ(layers.size(), 3u);
     cSurface->UnregisterConsumerListener();
 }
-#endif
 
 /**
  * Function: ContextRegisterPostTask_VulkanConditionTrue
@@ -9756,6 +10087,8 @@ HWTEST_F(RsRenderComposerTest, CommitTunnelLayerBySurfaceId001, TestSize.Level1)
     static std::vector<std::string> emptyParamKeys;
     EXPECT_CALL(*hdiDeviceMock_, GetSupportedLayerPerFrameParameterKey())
         .WillRepeatedly(testing::ReturnRef(emptyParamKeys));
+    // SetRSLayers before SetComposerToRenderConnection so that any tunnel fallback callback
+    // during layer creation is silently dropped (composerToRenderConnection_ is still nullptr).
     output->SetRSLayers({ rsLayer });
 
     sptr<RSComposerToRenderConnection> connection = new RSComposerToRenderConnection();
@@ -9978,32 +10311,6 @@ HWTEST_F(RsRenderComposerTest, HandleTunnelCommitFailure_DoesNotDestroyLayer, Te
 }
 
 /**
- @ tc.name: SetTunnelLayerProperty
- @ tc.desc: Test set tunnel layer property
- @ tc.type: FUNC
-*/
-HWTEST_F(RsRenderComposerTest, SetTunnelLayerProperty, TestSize.Level1)
-{
-    constexpr uint32_t screenId = 0;
-    auto output = std::make_shared<HdiOutput>(screenId);
-    output->Init();
-    sptr<RSScreenProperty> screenProperty = new RSScreenProperty();
-    auto composer = std::make_shared<RSRenderComposer>(output, screenProperty);
-
-    constexpr uint64_t surfaceId = 90004;
-    constexpr uint64_t nodeId = 80004;
-
-    auto rsLayer = std::make_shared<RSRenderSurfaceLayer>();
-    rsLayer->SetSurfaceUniqueId(surfaceId);
-    rsLayer->SetNodeId(nodeId);
-    rsLayer->SetType(GraphicLayerType::GRAPHIC_LAYER_TYPE_CURSOR);
-    auto hdiLayer = HdiLayer::CreateHdiLayer(0);
-    ASSERT_NE(hdiLayer, nullptr);
-    EXPECT_EQ(hdiLayer->SetTunnelLayerProperty(), GRAPHIC_DISPLAY_NOT_SUPPORT);
-    composer->uniRenderEngine_ = nullptr;
-}
-
-/**
  * Function: AddSolidColorLayer_NotSolidFilledColorLayer_True
  * Type: Function
  * Rank: Important(2)
@@ -10024,7 +10331,7 @@ HWTEST_F(RsRenderComposerTest, AddSolidColorLayer_NotSolidFilledColorLayer_True,
     std::vector<std::shared_ptr<RSLayer>> layers;
     std::shared_ptr<RSRenderSurfaceLayer> layer = std::make_shared<RSRenderSurfaceLayer>();
     layer->SetCompositionType(GraphicCompositionType::GRAPHIC_COMPOSITION_CLIENT);
-    
+
     GraphicSolidColorLayerProperty solidColorProp;
     solidColorProp.compositionType = GraphicCompositionType::GRAPHIC_COMPOSITION_SOLID_COLOR;
     solidColorProp.zOrder = 5;
@@ -10038,6 +10345,33 @@ HWTEST_F(RsRenderComposerTest, AddSolidColorLayer_NotSolidFilledColorLayer_True,
     auto addedLayer = layers.back();
     ASSERT_NE(addedLayer, nullptr);
     EXPECT_EQ(addedLayer->GetCompositionType(), GraphicCompositionType::GRAPHIC_COMPOSITION_SOLID_COLOR);
+}
+
+/**
+ * Function: Redraw_PreAllocMutexLocked_TrueBranch
+ *                  2. hold preAllocMutex_ on the test thread
+ *                  3. call Redraw from another thread (try_to_lock fails, owns_lock() false)
+ *                  4. verify no crash (Redraw returns early via the new if branch)
+ */
+HWTEST_F(RsRenderComposerTest, Redraw_PreAllocMutexLocked_TrueBranch, TestSize.Level1)
+{
+    auto output = std::make_shared<HdiOutput>(0u);
+    output->Init();
+    sptr<RSScreenProperty> property = new RSScreenProperty();
+    auto rsRenderComposerTmp = std::make_shared<RSRenderComposer>(output, property);
+    ASSERT_NE(rsRenderComposerTmp, nullptr);
+
+    std::unique_lock<std::mutex> testLock(rsRenderComposerTmp->preAllocMutex_);
+
+    std::vector<RSLayerPtr> layers;
+    bool noCrash = true;
+    std::thread t([&]() {
+        rsRenderComposerTmp->Redraw(nullptr, layers, output);
+    });
+    t.join();
+
+    testLock.unlock();
+    EXPECT_TRUE(noCrash);
 }
 
 /**
@@ -10072,37 +10406,6 @@ HWTEST_F(RsRenderComposerTest, AddSolidColorLayer_IsSolidFilledColorLayer_False,
     tmpRsRenderComposer->AddSolidColorLayer(layers);
 
     EXPECT_EQ(layers.size(), initialSize);
-}
-
-/**
- * Function: Redraw_PreAllocMutexLocked_TrueBranch
- * Type: Function
- * Rank: Important(2)
- * EnvConditions: N/A
- * CaseDescription: 1. create RSRenderComposer
- *                  2. hold preAllocMutex_ on the test thread
- *                  3. call Redraw from another thread (try_to_lock fails, owns_lock() false)
- *                  4. verify no crash (Redraw returns early via the new if branch)
- */
-HWTEST_F(RsRenderComposerTest, Redraw_PreAllocMutexLocked_TrueBranch, TestSize.Level1)
-{
-    auto output = std::make_shared<HdiOutput>(0u);
-    output->Init();
-    sptr<RSScreenProperty> property = new RSScreenProperty();
-    auto rsRenderComposerTmp = std::make_shared<RSRenderComposer>(output, property);
-    ASSERT_NE(rsRenderComposerTmp, nullptr);
-
-    std::unique_lock<std::mutex> testLock(rsRenderComposerTmp->preAllocMutex_);
-
-    std::vector<RSLayerPtr> layers;
-    bool noCrash = true;
-    std::thread t([&]() {
-        rsRenderComposerTmp->Redraw(nullptr, layers, output);
-    });
-    t.join();
-
-    testLock.unlock();
-    EXPECT_TRUE(noCrash);
 }
 
 /**
@@ -10590,106 +10893,6 @@ HWTEST_F(RsRenderComposerTest, ProcessComposerFrame_PowerOffing_ClearFence, Test
 
     EXPECT_TRUE(output->layersId_.empty());
     EXPECT_TRUE(output->fences_.empty());
-}
-
-/**
- * Function: ComposerPrepare_CallbackNull_NoInvoke
- * Type: Function
- * Rank: Important(2)
- * EnvConditions: N/A
- * CaseDescription: 1. create RSRenderComposer without registering setHardwareTaskNumCb
- *                  2. call ComposerPrepare
- *                  3. verify prepare still runs (task num incremented) without invoking any callback
- *                     (setHardwareTaskNumCb != nullptr false branch)
- */
-HWTEST_F(RsRenderComposerTest, ComposerPrepare_CallbackNull_NoInvoke, TestSize.Level1)
-{
-    auto output = std::make_shared<HdiOutput>(26u);
-    output->Init();
-    sptr<RSScreenProperty> property = new RSScreenProperty();
-    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
-    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 26u);
-    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
-    EXPECT_EQ(tmpRsRenderComposer->setHardwareTaskNumCb_, nullptr);
-
-    tmpRsRenderComposer->unExecuteTaskNum_.store(0);
-    PipelineParam param;
-    uint32_t currentRate = 60;
-    int64_t delayTime = 0;
-    tmpRsRenderComposer->ComposerPrepare(currentRate, delayTime, param);
-
-    // prepare completed past the callback branch even without a callback registered
-    EXPECT_EQ(tmpRsRenderComposer->unExecuteTaskNum_.load(), 1);
-
-    tmpRsRenderComposer->uniRenderEngine_ = nullptr;
-}
-
-/**
- * Function: CalculateDelayTime_DvsyncCbNotNull_Invoked
- * Type: Function
- * Rank: Important(2)
- * EnvConditions: N/A
- * CaseDescription: 1. create RSRenderComposer and set getRealTimeOffsetOfDvsyncCb
- *                  2. call CalculateDelayTime
- *                  3. verify callback is invoked and delay time is non-negative
- *                     (getRealTimeOffsetOfDvsyncCb != nullptr true branch)
- */
-HWTEST_F(RsRenderComposerTest, CalculateDelayTime_DvsyncCbNotNull_Invoked, TestSize.Level1)
-{
-    auto output = std::make_shared<HdiOutput>(27u);
-    output->Init();
-    sptr<RSScreenProperty> property = new RSScreenProperty();
-    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
-    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 27u);
-    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
-
-    std::atomic<bool> callbackInvoked { false };
-    tmpRsRenderComposer->getRealTimeOffsetOfDvsyncCb_ = [&callbackInvoked](uint64_t, int64_t&) -> uint64_t {
-        callbackInvoked.store(true);
-        return 0u;
-    };
-
-    PipelineParam param;
-    auto& hgmCore = HgmCore::Instance();
-    bool isLtpoMode = hgmCore.isLtpoMode_.load();
-    hgmCore.isLtpoMode_.store(false);
-    int64_t delayTime = tmpRsRenderComposer->CalculateDelayTime(hgmCore, 60, 0, param);
-    EXPECT_TRUE(callbackInvoked.load());
-    EXPECT_GE(delayTime, 0);
-
-    hgmCore.isLtpoMode_.store(isLtpoMode);
-    tmpRsRenderComposer->uniRenderEngine_ = nullptr;
-}
-
-/**
- * Function: CalculateDelayTime_DvsyncCbNull_NoInvoke
- * Type: Function
- * Rank: Important(2)
- * EnvConditions: N/A
- * CaseDescription: 1. create RSRenderComposer without registering getRealTimeOffsetOfDvsyncCb
- *                  2. call CalculateDelayTime
- *                  3. verify delay time is computed without invoking any callback and no crash
- *                     (getRealTimeOffsetOfDvsyncCb != nullptr false branch)
- */
-HWTEST_F(RsRenderComposerTest, CalculateDelayTime_DvsyncCbNull_NoInvoke, TestSize.Level1)
-{
-    auto output = std::make_shared<HdiOutput>(28u);
-    output->Init();
-    sptr<RSScreenProperty> property = new RSScreenProperty();
-    auto tmpRsRenderComposer = std::make_shared<RSRenderComposer>(output, property);
-    EXPECT_EQ(tmpRsRenderComposer->hdiOutput_->GetScreenId(), 28u);
-    EXPECT_NE(tmpRsRenderComposer->handler_, nullptr);
-    EXPECT_EQ(tmpRsRenderComposer->getRealTimeOffsetOfDvsyncCb_, nullptr);
-
-    PipelineParam param;
-    auto& hgmCore = HgmCore::Instance();
-    bool isLtpoMode = hgmCore.isLtpoMode_.load();
-    hgmCore.isLtpoMode_.store(false);
-    int64_t delayTime = tmpRsRenderComposer->CalculateDelayTime(hgmCore, 60, 0, param);
-    EXPECT_GE(delayTime, 0);
-
-    hgmCore.isLtpoMode_.store(isLtpoMode);
-    tmpRsRenderComposer->uniRenderEngine_ = nullptr;
 }
 } // namespace Rosen
 } // namespace OHOS

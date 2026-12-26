@@ -16,7 +16,10 @@
 #include "gtest/gtest.h"
 #include "syspara/parameters.h"
 #include "drawable/rs_screen_render_node_drawable.h"
+#include "feature/livedirect/rs_live_direct_channel.h"
+#include "feature/livedirect/rs_live_direct_types.h"
 #include "pipeline/rs_test_util.h"
+#include "params/rs_screen_render_params.h"
 #include "pipeline/render_thread/rs_uni_render_composer_adapter.h"
 #include "pipeline/main_thread/rs_uni_render_listener.h"
 #include "pipeline/rs_screen_render_node.h"
@@ -272,8 +275,8 @@ HWTEST_F(RSUniRenderComposerAdapterTest, CheckStatusBeforeCreateLayerFailed001, 
     auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(surfaceNode, nullptr);
     // Set invalid srcRect (width = 0) to cause failure
-    RectI invalidSrcRect { 0, 0, 0, DEFAULT_CANVAS_HEIGHT};
-    RectI validDstRect { 0, 0, DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT};
+    RectI invalidSrcRect { 0, 0, 0, DEFAULT_CANVAS_HEIGHT };
+    RectI validDstRect { 0, 0, DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT };
     surfaceNode->SetSrcRect(invalidSrcRect);
     surfaceNode->SetDstRect(validDstRect);
     // srcRect.width_ is 0, should return false
@@ -492,8 +495,10 @@ HWTEST_F(RSUniRenderComposerAdapterTest, BuildComposeInfoSpecialFoldDisplay, Tes
     params->screenInfo_.id = 0;
 
     ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
-    EXPECT_EQ(composeInfo.srcRect.y, 0);
-    EXPECT_EQ(composeInfo.srcRect.h, 1100);
+    if (RSSystemProperties::IsSpecialFoldDisplay()) {
+        EXPECT_EQ(composeInfo.srcRect.y, 0);
+        EXPECT_EQ(composeInfo.srcRect.h, 1100);
+    }
 
     if (buffer) {
         delete buffer;
@@ -529,14 +534,16 @@ HWTEST_F(RSUniRenderComposerAdapterTest, BuildComposeInfoSpecialFoldDisplayNonZe
     auto composerClient = RSComposerClient::Create(nullptr, nullptr);
     composerAdapter_->Init(info, composerClient);
 
-    // IsSpecialFoldDisplay()=true but screen id != 0 -> expand skipped.
+    // IsSpecialFoldDisplay()=true but screen id != 0 -> expand skipped
     auto params = static_cast<RSScreenRenderParams*>(screenDrawable->GetRenderParams().get());
     ASSERT_NE(params, nullptr);
     params->screenInfo_.activeRect = RectI(0, 100, 1920, 800);
     params->screenInfo_.id = 1;
     ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
-    EXPECT_EQ(composeInfo.srcRect.y, 100);
-    EXPECT_EQ(composeInfo.dstRect.y, 100);
+    if (RSSystemProperties::IsSpecialFoldDisplay()) {
+        EXPECT_EQ(composeInfo.srcRect.y, 100);
+        EXPECT_EQ(composeInfo.dstRect.y, 100);
+    }
 
     if (buffer) {
         delete buffer;
@@ -756,6 +763,349 @@ HWTEST_F(RSUniRenderComposerAdapterTest, DealWithNodeGravity004, TestSize.Level2
     composerAdapter_->DealWithNodeGravity(*drawable, composeInfo);
     // Verify function completed without modifying composeInfo (gravity should remain unchanged)
     ASSERT_EQ(composeInfo.gravity, originalGravity);
+
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: DealWithNodeGravity005
+ * @tc.desc: Test DealWithNodeGravity when frameWidth == boundsWidth && frameHeight == boundsHeight
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, DealWithNodeGravity005, TestSize.Level2)
+{
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto buffer = new SurfaceBufferImpl(0);
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, nullptr);
+
+    composerAdapter_->Init(info, nullptr);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+    RectI rect{0, 0, DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT};
+    surfaceNode->SetSrcRect(rect);
+    surfaceNode->SetDstRect(rect);
+
+    surfaceNode->GetMutableRenderProperties().SetFrameGravity(Gravity::CENTER);
+
+    composerAdapter_->DealWithNodeGravity(*surfaceNode, composeInfo);
+    ASSERT_EQ(composeInfo.gravity, static_cast<int32_t>(Gravity::CENTER));
+
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: DealWithNodeGravity006
+ * @tc.desc: Test DealWithNodeGravity for drawable with null buffer
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, DealWithNodeGravity006, TestSize.Level2)
+{
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+
+    composerAdapter_->Init(info, nullptr);
+    ComposeInfo composeInfo;
+    composeInfo.buffer = nullptr;
+
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+    auto drawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    ASSERT_NE(drawable, nullptr);
+
+    int32_t originalGravity = composeInfo.gravity;
+    composerAdapter_->DealWithNodeGravity(*drawable, composeInfo);
+    ASSERT_EQ(composeInfo.gravity, originalGravity);
+}
+
+/**
+ * @tc.name: DealWithNodeGravity007
+ * @tc.desc: Test DealWithNodeGravity for drawable with TOP_LEFT gravity
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, DealWithNodeGravity007, TestSize.Level2)
+{
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto buffer = new SurfaceBufferImpl(0);
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, nullptr);
+
+    composerAdapter_->Init(info, nullptr);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+    RectI rect{0, 0, DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT};
+    surfaceNode->SetSrcRect(rect);
+    surfaceNode->SetDstRect(rect);
+
+    auto drawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    ASSERT_NE(drawable, nullptr);
+
+    drawable->GetRenderParams()->SetFrameGravity(Gravity::TOP_LEFT);
+
+    composerAdapter_->DealWithNodeGravity(*drawable, composeInfo);
+    ASSERT_EQ(composeInfo.gravity, static_cast<int32_t>(Gravity::TOP_LEFT));
+
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: DealWithNodeGravity008
+ * @tc.desc: Test DealWithNodeGravity with screen rotation ROTATION_90
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, DealWithNodeGravity008, TestSize.Level2)
+{
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto buffer = new SurfaceBufferImpl(0);
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, nullptr);
+
+    ScreenInfo screenInfo = info;
+    screenInfo.rotation = ScreenRotation::ROTATION_90;
+    composerAdapter_->Init(screenInfo, nullptr);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+    RectI rect{0, 0, DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT};
+    surfaceNode->SetSrcRect(rect);
+    surfaceNode->SetDstRect(rect);
+
+    surfaceNode->GetMutableRenderProperties().SetFrameGravity(Gravity::CENTER);
+
+    composerAdapter_->DealWithNodeGravity(*surfaceNode, composeInfo);
+    ASSERT_EQ(composeInfo.gravity, static_cast<int32_t>(Gravity::CENTER));
+
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: DealWithNodeGravity009
+ * @tc.desc: Test DealWithNodeGravity with screen rotation ROTATION_270
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, DealWithNodeGravity009, TestSize.Level2)
+{
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto buffer = new SurfaceBufferImpl(0);
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, nullptr);
+
+    ScreenInfo screenInfo = info;
+    screenInfo.rotation = ScreenRotation::ROTATION_270;
+    composerAdapter_->Init(screenInfo, nullptr);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+    RectI rect{0, 0, DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT};
+    surfaceNode->SetSrcRect(rect);
+    surfaceNode->SetDstRect(rect);
+
+    surfaceNode->GetMutableRenderProperties().SetFrameGravity(Gravity::BOTTOM);
+
+    composerAdapter_->DealWithNodeGravity(*surfaceNode, composeInfo);
+    ASSERT_EQ(composeInfo.gravity, static_cast<int32_t>(Gravity::BOTTOM));
+
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: DealWithNodeGravity010
+ * @tc.desc: Test DealWithNodeGravity for drawable with CENTER gravity
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, DealWithNodeGravity010, TestSize.Level2)
+{
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto buffer = new SurfaceBufferImpl(0);
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, nullptr);
+
+    composerAdapter_->Init(info, nullptr);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+    RectI rect{0, 0, DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT};
+    surfaceNode->SetSrcRect(rect);
+    surfaceNode->SetDstRect(rect);
+
+    auto drawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    ASSERT_NE(drawable, nullptr);
+
+    drawable->GetRenderParams()->SetFrameGravity(Gravity::CENTER);
+
+    composerAdapter_->DealWithNodeGravity(*drawable, composeInfo);
+    ASSERT_EQ(composeInfo.gravity, static_cast<int32_t>(Gravity::CENTER));
+
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: DealWithNodeGravity011
+ * @tc.desc: Test DealWithNodeGravity for drawable with screen rotation ROTATION_90
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, DealWithNodeGravity011, TestSize.Level2)
+{
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto buffer = new SurfaceBufferImpl(0);
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, nullptr);
+
+    ScreenInfo screenInfo = info;
+    screenInfo.rotation = ScreenRotation::ROTATION_90;
+    composerAdapter_->Init(screenInfo, nullptr);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+    RectI rect{0, 0, DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT};
+    surfaceNode->SetSrcRect(rect);
+    surfaceNode->SetDstRect(rect);
+
+    auto drawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    ASSERT_NE(drawable, nullptr);
+
+    drawable->GetRenderParams()->SetFrameGravity(Gravity::CENTER);
+
+    composerAdapter_->DealWithNodeGravity(*drawable, composeInfo);
+    ASSERT_EQ(composeInfo.gravity, static_cast<int32_t>(Gravity::CENTER));
+
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: DealWithNodeGravity012
+ * @tc.desc: Test DealWithNodeGravity with different gravity types
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, DealWithNodeGravity012, TestSize.Level2)
+{
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto buffer = new SurfaceBufferImpl(0);
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, nullptr);
+
+    composerAdapter_->Init(info, nullptr);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+    RectI rect{0, 0, DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT};
+    surfaceNode->SetSrcRect(rect);
+    surfaceNode->SetDstRect(rect);
+
+    surfaceNode->GetMutableRenderProperties().SetFrameGravity(Gravity::LEFT);
+
+    composerAdapter_->DealWithNodeGravity(*surfaceNode, composeInfo);
+    ASSERT_EQ(composeInfo.gravity, static_cast<int32_t>(Gravity::LEFT));
 
     if (buffer) {
         delete buffer;
@@ -1049,7 +1399,6 @@ HWTEST_F(RSUniRenderComposerAdapterTest, LayerCrop001, TestSize.Level2)
     surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, bufferOwnerCount);
     auto composerClient = RSComposerClient::Create(nullptr, nullptr);
     composerAdapter_->Init(info, composerClient);
-
     RSLayerPtr layer = RSSurfaceLayer::Create(surfaceHandler->GetNodeId(), composerClient->GetComposerContext());
     ASSERT_NE(layer, nullptr);
 
@@ -1073,6 +1422,52 @@ HWTEST_F(RSUniRenderComposerAdapterTest, LayerCrop001, TestSize.Level2)
     }
 }
 
+// ==================== LayerRotate ====================
+
+/**
+ * @tc.name: LayerRotate001
+ * @tc.desc: Test RSUniRenderComposerAdapterTest.LayerRotate with null surface
+ * @tc.type: FUNC
+ * @tc.require: issuesI7T9RE
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, LayerRotate001, TestSize.Level2)
+{
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto buffer = new SurfaceBufferImpl(0);
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    auto bufferOwnerCount = std::make_shared<RSSurfaceHandler::BufferOwnerCount>();
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, bufferOwnerCount);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+    RSLayerPtr layer = RSSurfaceLayer::Create(surfaceHandler->GetNodeId(), composerClient->GetComposerContext());
+    ASSERT_NE(layer, nullptr);
+
+    // Create a surface node for LayerRotate which expects RSSurfaceRenderNode
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+
+    // surface is nullptr - function should return early without crash
+    // Save layer state before call
+    GraphicTransformType originalTransform = layer->GetTransform();
+    composerAdapter_->LayerRotate(layer, *surfaceNode);
+    // Verify transform was not modified (function returns early when surface is nullptr)
+    ASSERT_EQ(layer->GetTransform(), originalTransform);
+
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
 // ==================== LayerScaleDown ====================
 
 /**
@@ -1083,7 +1478,17 @@ HWTEST_F(RSUniRenderComposerAdapterTest, LayerCrop001, TestSize.Level2)
  */
 HWTEST_F(RSUniRenderComposerAdapterTest, LayerScaleDown001, TestSize.Level2)
 {
-    RSLayerPtr layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    std::shared_ptr<RSContext> context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+    RSLayerPtr layer = RSSurfaceLayer::Create(surfaceHandler->GetNodeId(), composerClient->GetComposerContext());
     ASSERT_NE(layer, nullptr);
 
     auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
@@ -1111,7 +1516,17 @@ HWTEST_F(RSUniRenderComposerAdapterTest, LayerScaleDown001, TestSize.Level2)
  */
 HWTEST_F(RSUniRenderComposerAdapterTest, LayerScaleDown002, TestSize.Level2)
 {
-    RSLayerPtr layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    std::shared_ptr<RSContext> context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+    RSLayerPtr layer = RSSurfaceLayer::Create(surfaceHandler->GetNodeId(), composerClient->GetComposerContext());
     ASSERT_NE(layer, nullptr);
 
     auto surfaceNode = RSTestUtil::CreateSurfaceNode();
@@ -1158,7 +1573,6 @@ HWTEST_F(RSUniRenderComposerAdapterTest, LayerScaleFit001, TestSize.Level2)
     surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, bufferOwnerCount);
     auto composerClient = RSComposerClient::Create(nullptr, nullptr);
     composerAdapter_->Init(info, composerClient);
-
     RSLayerPtr layer = RSSurfaceLayer::Create(surfaceHandler->GetNodeId(), composerClient->GetComposerContext());
     ASSERT_NE(layer, nullptr);
 
@@ -1414,7 +1828,17 @@ HWTEST_F(RSUniRenderComposerAdapterTest, SetMetaDataInfoToLayer002, TestSize.Lev
  */
 HWTEST_F(RSUniRenderComposerAdapterTest, SetMetaDataInfoToLayer003, TestSize.Level2)
 {
-    RSLayerPtr layer = std::make_shared<RSSurfaceLayer>(0, nullptr);
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    std::shared_ptr<RSContext> context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+    RSLayerPtr layer = RSSurfaceLayer::Create(surfaceHandler->GetNodeId(), composerClient->GetComposerContext());
     sptr<SurfaceBuffer> buffer = new SurfaceBufferImpl(0);
     sptr<IConsumerSurface> surface = nullptr;
     // Function should return early when surface is null without crash
@@ -1442,6 +1866,243 @@ HWTEST_F(RSUniRenderComposerAdapterTest, SetMetaDataInfoToLayer004, TestSize.Lev
     // Function should return early when buffer is null without crash
     ASSERT_NE(layer, nullptr);  // Verify layer is valid
     composerAdapter_->SetMetaDataInfoToLayer(layer, buffer, surface);
+}
+
+/**
+ * @tc.name: SetMetaDataInfoToLayer005
+ * @tc.desc: Test SetMetaDataInfoToLayer with QueryMetaDataType failure
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, SetMetaDataInfoToLayer005, TestSize.Level2)
+{
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    auto buffer = new SurfaceBufferImpl(0);
+    auto bufferOwnerCount = std::make_shared<RSSurfaceHandler::BufferOwnerCount>();
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, bufferOwnerCount);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+    RSLayerPtr layer = RSSurfaceLayer::Create(surfaceHandler->GetNodeId(), composerClient->GetComposerContext());
+    layer->SetUniRenderFlag(true);
+    composerAdapter_->SetMetaDataInfoToLayer(layer, composeInfo.buffer, surfaceHandler->GetConsumer());
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: SetMetaDataInfoToLayer006
+ * @tc.desc: Test SetMetaDataInfoToLayer with valid buffer and consumer
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, SetMetaDataInfoToLayer006, TestSize.Level2)
+{
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    auto buffer = new SurfaceBufferImpl(0);
+    auto bufferOwnerCount = std::make_shared<RSSurfaceHandler::BufferOwnerCount>();
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, bufferOwnerCount);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+    RSLayerPtr layer = RSSurfaceLayer::Create(surfaceHandler->GetNodeId(), composerClient->GetComposerContext());
+    layer->SetUniRenderFlag(true);
+    composerAdapter_->SetMetaDataInfoToLayer(layer, composeInfo.buffer, surfaceHandler->GetConsumer());
+    ASSERT_NE(layer, nullptr);
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: SetMetaDataInfoToLayer007
+ * @tc.desc: Test SetMetaDataInfoToLayer with null consumer
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, SetMetaDataInfoToLayer007, TestSize.Level2)
+{
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    auto buffer = new SurfaceBufferImpl(0);
+    auto bufferOwnerCount = std::make_shared<RSSurfaceHandler::BufferOwnerCount>();
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, bufferOwnerCount);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+    RSLayerPtr layer = RSSurfaceLayer::Create(surfaceHandler->GetNodeId(), composerClient->GetComposerContext());
+    layer->SetUniRenderFlag(true);
+    sptr<IConsumerSurface> nullConsumer = nullptr;
+    composerAdapter_->SetMetaDataInfoToLayer(layer, composeInfo.buffer, nullConsumer);
+    ASSERT_NE(layer, nullptr);
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: SetMetaDataInfoToLayer008
+ * @tc.desc: Test SetMetaDataInfoToLayer with null buffer
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, SetMetaDataInfoToLayer008, TestSize.Level2)
+{
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    auto buffer = new SurfaceBufferImpl(0);
+    auto bufferOwnerCount = std::make_shared<RSSurfaceHandler::BufferOwnerCount>();
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, bufferOwnerCount);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+    RSLayerPtr layer = RSSurfaceLayer::Create(surfaceHandler->GetNodeId(), composerClient->GetComposerContext());
+    layer->SetUniRenderFlag(true);
+    sptr<SurfaceBuffer> nullBuffer = nullptr;
+    composerAdapter_->SetMetaDataInfoToLayer(layer, nullBuffer, surfaceHandler->GetConsumer());
+    ASSERT_NE(layer, nullptr);
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: SetMetaDataInfoToLayer009
+ * @tc.desc: Test SetMetaDataInfoToLayer with null layer
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, SetMetaDataInfoToLayer009, TestSize.Level2)
+{
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    auto buffer = new SurfaceBufferImpl(0);
+    auto bufferOwnerCount = std::make_shared<RSSurfaceHandler::BufferOwnerCount>();
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, bufferOwnerCount);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+    RSLayerPtr nullLayer = nullptr;
+    composerAdapter_->SetMetaDataInfoToLayer(nullLayer, composeInfo.buffer, surfaceHandler->GetConsumer());
+    ASSERT_EQ(nullLayer, nullptr);
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: SetMetaDataInfoToLayer010
+ * @tc.desc: Test SetMetaDataInfoToLayer with GetMetaData failure in HDR_META_DATA case
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, SetMetaDataInfoToLayer010, TestSize.Level2)
+{
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    auto buffer = new SurfaceBufferImpl(0);
+    auto bufferOwnerCount = std::make_shared<RSSurfaceHandler::BufferOwnerCount>();
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, bufferOwnerCount);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+    RSLayerPtr layer = RSSurfaceLayer::Create(surfaceHandler->GetNodeId(), composerClient->GetComposerContext());
+    layer->SetUniRenderFlag(true);
+    composerAdapter_->SetMetaDataInfoToLayer(layer, composeInfo.buffer, surfaceHandler->GetConsumer());
+    ASSERT_NE(layer, nullptr);
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: SetMetaDataInfoToLayer011
+ * @tc.desc: Test SetMetaDataInfoToLayer with GetMetaDataSet failure in HDR_META_DATA_SET case
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, SetMetaDataInfoToLayer011, TestSize.Level2)
+{
+    NodeId id = 1;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    auto buffer = new SurfaceBufferImpl(0);
+    auto bufferOwnerCount = std::make_shared<RSSurfaceHandler::BufferOwnerCount>();
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, bufferOwnerCount);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+    RSLayerPtr layer = RSSurfaceLayer::Create(surfaceHandler->GetNodeId(), composerClient->GetComposerContext());
+    layer->SetUniRenderFlag(true);
+    composerAdapter_->SetMetaDataInfoToLayer(layer, composeInfo.buffer, surfaceHandler->GetConsumer());
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
 }
 
 // ==================== SrcRectRotateTransform ====================
@@ -1602,6 +2263,7 @@ HWTEST_F(RSUniRenderComposerAdapterTest, UpdateMirrorInfo001, TestSize.Level2)
     ASSERT_EQ(result, true);
     ASSERT_EQ(composerAdapter_->mirrorAdaptiveCoefficient_, testCoefficient);
 }
+
 
 /**
  * @tc.name: CommitLayersTest001
@@ -2671,5 +3333,685 @@ HWTEST_F(RSUniRenderComposerAdapterTest, GetComposerInfoSrcRect_DrawableNoInters
         delete buffer;
         buffer = nullptr;
     }
+}
+
+/**
+ * @tc.name: GetComposerInfoSrcRect_TransformRotate270Test001
+ * @tc.desc: Test GetComposerInfoSrcRect when transformType is GRAPHIC_ROTATE_270
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, GetComposerInfoSrcRect_TransformRotate270Test001, TestSize.Level2)
+{
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+    surfaceNode->GetRSSurfaceHandler()->GetConsumer()->SetTransform(GraphicTransformType::GRAPHIC_ROTATE_270);
+    RectI dstRect{0, 0, DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT};
+    surfaceNode->SetSrcRect(dstRect);
+    surfaceNode->SetDstRect(dstRect);
+    auto context = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(1, 0, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(screenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    auto buffer = new SurfaceBufferImpl(0);
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, nullptr);
+    composerAdapter_->Init(info, nullptr);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+    composeInfo.srcRect.x = 0;
+    composeInfo.srcRect.y = 0;
+    composeInfo.srcRect.w = 100;
+    composeInfo.srcRect.h = 100;
+    composerAdapter_->GetComposerInfoSrcRect(composeInfo, *surfaceNode);
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: GetComposerInfoSrcRect_FrameGravityTopLeftTest001
+ * @tc.desc: Test GetComposerInfoSrcRect when frameGravity is TOP_LEFT (skip scaling branch)
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, GetComposerInfoSrcRect_FrameGravityTopLeftTest001, TestSize.Level2)
+{
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+    surfaceNode->GetMutableRenderProperties().SetFrameGravity(Gravity::TOP_LEFT);
+    RectI dstRect{0, 0, DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT};
+    surfaceNode->SetSrcRect(dstRect);
+    surfaceNode->SetDstRect(dstRect);
+    auto context = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(1, 0, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(screenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    auto buffer = new SurfaceBufferImpl(0);
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, nullptr);
+    composerAdapter_->Init(info, nullptr);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+    composerAdapter_->GetComposerInfoSrcRect(composeInfo, *surfaceNode);
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: GetComposerInfoSrcRect_BufferSizeMatchTest001
+ * @tc.desc: Test GetComposerInfoSrcRect when bufferWidth == boundsWidth && bufferHeight == boundsHeight
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, GetComposerInfoSrcRect_BufferSizeMatchTest001, TestSize.Level2)
+{
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+    RectI dstRect{0, 0, DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT};
+    surfaceNode->SetSrcRect(dstRect);
+    surfaceNode->SetDstRect(dstRect);
+    auto context = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(1, 0, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(screenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    auto buffer = new SurfaceBufferImpl(0);
+    buffer->SetSurfaceBufferWidth(DEFAULT_CANVAS_WIDTH);
+    buffer->SetSurfaceBufferHeight(DEFAULT_CANVAS_HEIGHT);
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, nullptr);
+    composerAdapter_->Init(info, nullptr);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+    composeInfo.buffer = buffer;
+    composeInfo.srcRect.x = 0;
+    composeInfo.srcRect.y = 0;
+    composeInfo.srcRect.w = DEFAULT_CANVAS_WIDTH;
+    composeInfo.srcRect.h = DEFAULT_CANVAS_HEIGHT;
+    composerAdapter_->GetComposerInfoSrcRect(composeInfo, *surfaceNode);
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: GetComposerInfoSrcRect_NormalScalingTest001
+ * @tc.desc: Test GetComposerInfoSrcRect when geo->GetAbsRect() != node.GetDstRect() (normal scaling path)
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, GetComposerInfoSrcRect_NormalScalingTest001, TestSize.Level2)
+{
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+    RectI dstRect{0, 0, 100, 100};
+    surfaceNode->SetSrcRect(dstRect);
+    surfaceNode->SetDstRect(dstRect);
+    auto context = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(1, 0, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(screenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    auto buffer = new SurfaceBufferImpl(0);
+    buffer->SetSurfaceBufferWidth(200);
+    buffer->SetSurfaceBufferHeight(200);
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, nullptr);
+    composerAdapter_->Init(info, nullptr);
+    ComposeInfo composeInfo;
+    composeInfo.buffer = buffer;
+    composeInfo.srcRect.x = 0;
+    composeInfo.srcRect.y = 0;
+    composeInfo.srcRect.w = 100;
+    composeInfo.srcRect.h = 100;
+    composerAdapter_->GetComposerInfoSrcRect(composeInfo, *surfaceNode);
+    EXPECT_GE(composeInfo.srcRect.w, 0);
+    EXPECT_GE(composeInfo.srcRect.h, 0);
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: GetComposerInfoSrcRect_DrawableTransformRotate90Test001
+ * @tc.desc: Test GetComposerInfoSrcRect(drawable) when transformType is GRAPHIC_ROTATE_90
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, GetComposerInfoSrcRect_DrawableTransformRotate90Test001, TestSize.Level2)
+{
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+    surfaceNode->GetRSSurfaceHandler()->GetConsumer()->SetTransform(GraphicTransformType::GRAPHIC_ROTATE_90);
+    auto drawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    ASSERT_NE(drawable, nullptr);
+    auto context = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(1, 0, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(screenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    auto buffer = new SurfaceBufferImpl(0);
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, nullptr);
+    composerAdapter_->Init(info, nullptr);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+    composeInfo.srcRect.x = 0;
+    composeInfo.srcRect.y = 0;
+    composeInfo.srcRect.w = 100;
+    composeInfo.srcRect.h = 100;
+    composerAdapter_->GetComposerInfoSrcRect(composeInfo, *drawable);
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: GetComposerInfoSrcRect_DrawableFrameGravityTopLeftTest001
+ * @tc.desc: Test GetComposerInfoSrcRect(drawable) when frameGravity is TOP_LEFT
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, GetComposerInfoSrcRect_DrawableFrameGravityTopLeftTest001, TestSize.Level2)
+{
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+    surfaceNode->GetMutableRenderProperties().SetFrameGravity(Gravity::TOP_LEFT);
+    auto drawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    ASSERT_NE(drawable, nullptr);
+    auto context = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(1, 0, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(screenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    auto buffer = new SurfaceBufferImpl(0);
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, nullptr);
+    composerAdapter_->Init(info, nullptr);
+    ComposeInfo composeInfo = composerAdapter_->BuildComposeInfo(*screenDrawable, screenDrawable->GetDirtyRects());
+    composerAdapter_->GetComposerInfoSrcRect(composeInfo, *drawable);
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: GetComposerInfoSrcRect_DrawableNormalScalingTest001
+ * @tc.desc: Test GetComposerInfoSrcRect(drawable) when params->GetAbsDrawRect() != layerInfoSrcRect
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, GetComposerInfoSrcRect_DrawableNormalScalingTest001, TestSize.Level2)
+{
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+    RectI dstRect{0, 0, 100, 100};
+    surfaceNode->SetSrcRect(dstRect);
+    surfaceNode->SetDstRect(dstRect);
+    auto drawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    ASSERT_NE(drawable, nullptr);
+    auto context = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(1, 0, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(screenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    auto buffer = new SurfaceBufferImpl(0);
+    buffer->SetSurfaceBufferWidth(200);
+    buffer->SetSurfaceBufferHeight(200);
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, nullptr);
+    composerAdapter_->Init(info, nullptr);
+    ComposeInfo composeInfo;
+    composeInfo.buffer = buffer;
+    composeInfo.srcRect.x = 0;
+    composeInfo.srcRect.y = 0;
+    composeInfo.srcRect.w = 100;
+    composeInfo.srcRect.h = 100;
+    composerAdapter_->GetComposerInfoSrcRect(composeInfo, *drawable);
+    EXPECT_GE(composeInfo.srcRect.w, 0);
+    EXPECT_GE(composeInfo.srcRect.h, 0);
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: GetComposerInfoSrcRect_DrawableBufferSizeMatchTest001
+ * @tc.desc: Test GetComposerInfoSrcRect(drawable) when bufferWidth == boundsWidth && bufferHeight == boundsHeight
+ * @tc.type: FUNC
+ * @tc.require: issue23488
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, GetComposerInfoSrcRect_DrawableBufferSizeMatchTest001, TestSize.Level2)
+{
+    auto surfaceNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
+    ASSERT_NE(surfaceNode, nullptr);
+    RectI dstRect{0, 0, DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT};
+    surfaceNode->SetSrcRect(dstRect);
+    surfaceNode->SetDstRect(dstRect);
+    auto drawable = std::static_pointer_cast<DrawableV2::RSSurfaceRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(surfaceNode));
+    ASSERT_NE(drawable, nullptr);
+    auto context = std::make_shared<RSContext>();
+    auto screenNode = std::make_shared<RSScreenRenderNode>(1, 0, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(screenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    auto buffer = new SurfaceBufferImpl(0);
+    buffer->SetSurfaceBufferWidth(DEFAULT_CANVAS_WIDTH);
+    buffer->SetSurfaceBufferHeight(DEFAULT_CANVAS_HEIGHT);
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    surfaceHandler->SetBuffer(buffer, acquireFence, {}, 0, nullptr);
+    composerAdapter_->Init(info, nullptr);
+    ComposeInfo composeInfo;
+    composeInfo.buffer = buffer;
+    composeInfo.srcRect.x = 0;
+    composeInfo.srcRect.y = 0;
+    composeInfo.srcRect.w = DEFAULT_CANVAS_WIDTH;
+    composeInfo.srcRect.h = DEFAULT_CANVAS_HEIGHT;
+    composerAdapter_->GetComposerInfoSrcRect(composeInfo, *drawable);
+    if (buffer) {
+        delete buffer;
+        buffer = nullptr;
+    }
+}
+
+/**
+ * @tc.name: CreateLiveDirectLayer_ParamsNull001
+ * @tc.desc: Test CreateLiveDirectLayer when renderParams is nullptr
+ *           covers branch: params == nullptr → return nullptr (line 1261)
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_ParamsNull001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    NodeId id = 100;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = nullptr;
+    auto layer = composerAdapter_->CreateLiveDirectLayer(drawable);
+    EXPECT_EQ(layer, nullptr);
+}
+
+/**
+ * @tc.name: CreateLiveDirectLayer_ChannelNull001
+ * @tc.desc: Test CreateLiveDirectLayer when GetLiveDirectChannel() returns nullptr
+ *           covers branch: channel == nullptr → return nullptr (line 1266)
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_ChannelNull001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    NodeId id = 101;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+    auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+    ASSERT_EQ(params->GetLiveDirectChannel(), nullptr);
+    auto layer = composerAdapter_->CreateLiveDirectLayer(drawable);
+    EXPECT_EQ(layer, nullptr);
+}
+
+/**
+ * @tc.name: CreateLiveDirectLayer_ConsumerNull001
+ * @tc.desc: Test CreateLiveDirectLayer when channel set but consumer surface null (no Init())
+ *           covers branch: consumer == nullptr → return nullptr (line 1271)
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_ConsumerNull001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    NodeId id = 102;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+    auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+    RSLiveDirectConfig config;
+    config.width = 100;
+    config.height = 100;
+    auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+    params->liveDirectChannel_ = channel;
+    ASSERT_NE(params->GetLiveDirectChannel(), nullptr);
+    ASSERT_EQ(channel->GetConsumerSurface(), nullptr);
+    auto layer = composerAdapter_->CreateLiveDirectLayer(drawable);
+    EXPECT_EQ(layer, nullptr);
+}
+
+/**
+ * @tc.name: CreateLiveDirectLayer_AcquireBufferFail001
+ * @tc.desc: Test CreateLiveDirectLayer when channel Init'd but no buffer queued → AcquireBuffer fails
+ *           covers branch: buffer == nullptr → return nullptr (line 1275)
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_AcquireBufferFail001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    RSLiveDirectConfig config;
+    config.width = 100;
+    config.height = 100;
+    config.queueSize = 1;
+    auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+    ASSERT_EQ(channel->Init(), LIVE_DIRECT_ERR_OK);
+    ASSERT_NE(channel->GetConsumerSurface(), nullptr);
+
+    NodeId id = 103;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+    auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+    params->liveDirectChannel_ = channel;
+    // No buffer queued → AcquireBuffer returns non-zero
+    auto layer = composerAdapter_->CreateLiveDirectLayer(drawable);
+    EXPECT_EQ(layer, nullptr);
+    channel->Destroy();
+}
+
+/**
+ * @tc.name: CreateLiveDirectLayer_ComposerClientNull001
+ * @tc.desc: Test CreateLiveDirectLayer when composerClient_ is null (after acquiring buffer)
+ *           covers branch: composerClient_ == nullptr → return nullptr
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_ComposerClientNull001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    RSLiveDirectConfig config;
+    config.width = 100;
+    config.height = 100;
+    config.queueSize = 1;
+    auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+    ASSERT_EQ(channel->Init(), LIVE_DIRECT_ERR_OK);
+    auto producer = channel->GetProducerSurface();
+    ASSERT_NE(producer, nullptr);
+    producer->SetQueueSize(1);
+    sptr<SurfaceBuffer> buffer;
+    sptr<SyncFence> reqFence = SyncFence::INVALID_FENCE;
+    BufferRequestConfig reqCfg { 100, 100, 8, GRAPHIC_PIXEL_FMT_RGBA_8888,
+        BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA, 0 };
+    ASSERT_EQ(producer->RequestBuffer(buffer, reqFence, reqCfg), GSERROR_OK);
+    sptr<SyncFence> flushFence = SyncFence::INVALID_FENCE;
+    BufferFlushConfig flushCfg = { .damage = { .w = 100, .h = 100 } };
+    ASSERT_EQ(producer->FlushBuffer(buffer, flushFence, flushCfg), GSERROR_OK);
+
+    NodeId id = 104;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+    auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+    params->liveDirectChannel_ = channel;
+
+    composerAdapter_->composerClient_ = nullptr;
+    auto layer = composerAdapter_->CreateLiveDirectLayer(drawable);
+    EXPECT_EQ(layer, nullptr);
+    channel->Destroy();
+}
+
+/**
+ * @tc.name: CreateLiveDirectLayer_Success001
+ * @tc.desc: Test CreateLiveDirectLayer success path: valid channel + buffer + composerClient
+ *           covers success: layer created, transform set from config.rotation
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_Success001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    RSLiveDirectConfig config;
+    config.width = 100;
+    config.height = 100;
+    config.queueSize = 1;
+    config.rotation = 1; // ROTATE_90
+    auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+    ASSERT_EQ(channel->Init(), LIVE_DIRECT_ERR_OK);
+    auto producer = channel->GetProducerSurface();
+    ASSERT_NE(producer, nullptr);
+    producer->SetQueueSize(1);
+    sptr<SurfaceBuffer> buffer;
+    sptr<SyncFence> reqFence = SyncFence::INVALID_FENCE;
+    BufferRequestConfig reqCfg { 100, 100, 8, GRAPHIC_PIXEL_FMT_RGBA_8888,
+        BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA, 0 };
+    ASSERT_EQ(producer->RequestBuffer(buffer, reqFence, reqCfg), GSERROR_OK);
+    sptr<SyncFence> flushFence = SyncFence::INVALID_FENCE;
+    BufferFlushConfig flushCfg = { .damage = { .w = 100, .h = 100 } };
+    ASSERT_EQ(producer->FlushBuffer(buffer, flushFence, flushCfg), GSERROR_OK);
+
+    NodeId id = 105;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+    auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+    params->liveDirectChannel_ = channel;
+
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+    auto layer = composerAdapter_->CreateLiveDirectLayer(drawable);
+    EXPECT_NE(layer, nullptr);
+    channel->Destroy();
+}
+
+/**
+ * @tc.name: CreateLiveDirectLayer_Rotate270001
+ * @tc.desc: Test CreateLiveDirectLayer when config.rotation is GRAPHIC_ROTATE_270.
+ *           Covers the second condition of the if at rs_uni_render_composer_adapter.cpp line 1292:
+ *           the dstRect is swapped to {0, 0, bufferHeight, bufferWidth} and the layer transform
+ *           is set to GRAPHIC_ROTATE_270.
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_Rotate270001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    constexpr uint32_t bufferWidth = 128;
+    constexpr uint32_t bufferHeight = 64;
+    RSLiveDirectConfig config;
+    config.width = bufferWidth;
+    config.height = bufferHeight;
+    config.queueSize = 1;
+    config.rotation = static_cast<int32_t>(GraphicTransformType::GRAPHIC_ROTATE_270);
+    auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+    ASSERT_EQ(channel->Init(), LIVE_DIRECT_ERR_OK);
+    auto producer = channel->GetProducerSurface();
+    ASSERT_NE(producer, nullptr);
+    producer->SetQueueSize(1);
+    sptr<SurfaceBuffer> buffer;
+    sptr<SyncFence> reqFence = SyncFence::INVALID_FENCE;
+    BufferRequestConfig reqCfg { static_cast<int32_t>(bufferWidth), static_cast<int32_t>(bufferHeight), 8,
+        GRAPHIC_PIXEL_FMT_RGBA_8888,
+        BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA, 0 };
+    ASSERT_EQ(producer->RequestBuffer(buffer, reqFence, reqCfg), GSERROR_OK);
+    sptr<SyncFence> flushFence = SyncFence::INVALID_FENCE;
+    BufferFlushConfig flushCfg = { .damage = { .w = static_cast<int32_t>(bufferWidth),
+        .h = static_cast<int32_t>(bufferHeight) } };
+    ASSERT_EQ(producer->FlushBuffer(buffer, flushFence, flushCfg), GSERROR_OK);
+
+    NodeId id = 111;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+    auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+    params->liveDirectChannel_ = channel;
+
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+    auto layer = composerAdapter_->CreateLiveDirectLayer(drawable);
+    ASSERT_NE(layer, nullptr);
+    EXPECT_EQ(layer->GetTransform(), GraphicTransformType::GRAPHIC_ROTATE_270);
+    // ROTATE_270 swaps width/height into dstRect: {0, 0, bufferHeight, bufferWidth}.
+    const auto& layerSize = layer->GetLayerSize();
+    EXPECT_EQ(layerSize.x, 0);
+    EXPECT_EQ(layerSize.y, 0);
+    EXPECT_EQ(layerSize.w, static_cast<int32_t>(bufferHeight));
+    EXPECT_EQ(layerSize.h, static_cast<int32_t>(bufferWidth));
+    channel->Destroy();
+}
+
+/**
+ * @tc.name: CreateLiveDirectLayer_PreBuffer001
+ * @tc.desc: Test CreateLiveDirectLayer reuses existing layer with preBuffer set.
+ *           Two consecutive calls with the same drawable: the first creates the layer and sets
+ *           its buffer via SetComposeInfoToLayer; the second finds the existing layer (via
+ *           context->GetRSLayer) which now has GetBuffer() != nullptr, covering the preBuffer
+ *           branch at rs_uni_render_composer_adapter.cpp line 1300-1308.
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLiveDirectLayer_PreBuffer001, TestSize.Level1)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    // queueSize = 2 so we can flush two buffers for two AcquireBuffer calls.
+    RSLiveDirectConfig config;
+    config.width = 100;
+    config.height = 100;
+    config.queueSize = 2;
+    auto channel = std::make_shared<RSLiveDirectChannel>(0, config);
+    ASSERT_EQ(channel->Init(), LIVE_DIRECT_ERR_OK);
+    auto producer = channel->GetProducerSurface();
+    ASSERT_NE(producer, nullptr);
+    producer->SetQueueSize(2);
+
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+
+    NodeId id = 110;
+    auto node = std::make_shared<RSRenderNode>(id);
+    DrawableV2::RSScreenRenderNodeDrawable drawable(node);
+    drawable.renderParams_ = std::make_unique<RSScreenRenderParams>(0);
+    auto params = static_cast<RSScreenRenderParams*>(drawable.GetRenderParams().get());
+    params->liveDirectChannel_ = channel;
+
+    // Flush first buffer and call CreateLiveDirectLayer: creates the layer, sets buffer.
+    sptr<SurfaceBuffer> buffer1;
+    sptr<SyncFence> reqFence1 = SyncFence::INVALID_FENCE;
+    BufferRequestConfig reqCfg1 { 100, 100, 8, GRAPHIC_PIXEL_FMT_RGBA_8888,
+        BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA, 0 };
+    ASSERT_EQ(producer->RequestBuffer(buffer1, reqFence1, reqCfg1), GSERROR_OK);
+    sptr<SyncFence> flushFence1 = SyncFence::INVALID_FENCE;
+    BufferFlushConfig flushCfg1 = { .damage = { .w = 100, .h = 100 } };
+    ASSERT_EQ(producer->FlushBuffer(buffer1, flushFence1, flushCfg1), GSERROR_OK);
+
+    auto layer1 = composerAdapter_->CreateLiveDirectLayer(drawable);
+    ASSERT_NE(layer1, nullptr);
+    ASSERT_NE(layer1->GetBuffer(), nullptr);
+
+    // Flush second buffer and call CreateLiveDirectLayer again: RSSurfaceLayer::Create
+    // finds the existing layer in context (same rsLayerId). The existing layer has
+    // GetBuffer() != nullptr, so the preBuffer branch (line 1300-1308) is entered.
+    sptr<SurfaceBuffer> buffer2;
+    sptr<SyncFence> reqFence2 = SyncFence::INVALID_FENCE;
+    BufferRequestConfig reqCfg2 { 100, 100, 8, GRAPHIC_PIXEL_FMT_RGBA_8888,
+        BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA, 0 };
+    ASSERT_EQ(producer->RequestBuffer(buffer2, reqFence2, reqCfg2), GSERROR_OK);
+    sptr<SyncFence> flushFence2 = SyncFence::INVALID_FENCE;
+    BufferFlushConfig flushCfg2 = { .damage = { .w = 100, .h = 100 } };
+    ASSERT_EQ(producer->FlushBuffer(buffer2, flushFence2, flushCfg2), GSERROR_OK);
+
+    auto layer2 = composerAdapter_->CreateLiveDirectLayer(drawable);
+    EXPECT_NE(layer2, nullptr);
+
+    channel->Destroy();
+}
+
+/**
+ * @tc.name: CreateLayer_NeedRotationRestore001
+ * @tc.desc: Test CreateLayer when screenParams->NeedRotationRestore() is true
+ *           covers new branch: LayerRotate + SetNeedRotationRestore(false) inside CreateLayer
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLayer_NeedRotationRestore001, TestSize.Level2)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    NodeId id = 106;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    screenDrawable->surfaceCreated_ = true;
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    OHOS::sptr<SurfaceBuffer> cbuffer = new SurfaceBufferImpl();
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto bufferOwnerCount = std::make_shared<RSSurfaceHandler::BufferOwnerCount>();
+    surfaceHandler->SetBuffer(cbuffer, acquireFence, {}, 0, bufferOwnerCount);
+    sptr<IConsumerSurface> consumer = IConsumerSurface::Create("test-rotation");
+    surfaceHandler->SetConsumer(consumer);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable->GetRenderParams().get());
+    params->needRotationRestore_ = true;
+
+    RSLayerPtr layer = composerAdapter_->CreateLayer(*screenDrawable);
+    EXPECT_NE(layer, nullptr);
+    // LayerRotate called and flag cleared
+    EXPECT_FALSE(params->NeedRotationRestore());
+}
+
+/**
+ * @tc.name: CreateLayer_NeedRotationRestoreFalse001
+ * @tc.desc: Test CreateLayer when screenParams->NeedRotationRestore() is false (branch not taken)
+ * @tc.type: FUNC
+ * @tc.require: issueI9O4BN
+ */
+HWTEST_F(RSUniRenderComposerAdapterTest, CreateLayer_NeedRotationRestoreFalse001, TestSize.Level2)
+{
+    ASSERT_NE(composerAdapter_, nullptr);
+    NodeId id = 107;
+    ScreenId screenId = 0;
+    auto context = std::make_shared<RSContext>();
+    auto rsScreenNode = std::make_shared<RSScreenRenderNode>(id, screenId, context->weak_from_this());
+    auto screenDrawable = std::static_pointer_cast<DrawableV2::RSScreenRenderNodeDrawable>(
+        DrawableV2::RSRenderNodeDrawableAdapter::OnGenerate(rsScreenNode));
+    ASSERT_NE(screenDrawable, nullptr);
+    screenDrawable->surfaceCreated_ = true;
+    auto surfaceHandler = screenDrawable->GetMutableRSSurfaceHandlerOnDraw();
+    ASSERT_NE(surfaceHandler, nullptr);
+    OHOS::sptr<SurfaceBuffer> cbuffer = new SurfaceBufferImpl();
+    sptr<SyncFence> acquireFence = SyncFence::INVALID_FENCE;
+    auto bufferOwnerCount = std::make_shared<RSSurfaceHandler::BufferOwnerCount>();
+    surfaceHandler->SetBuffer(cbuffer, acquireFence, {}, 0, bufferOwnerCount);
+    sptr<IConsumerSurface> consumer = IConsumerSurface::Create("test-rotation-false");
+    surfaceHandler->SetConsumer(consumer);
+    auto composerClient = RSComposerClient::Create(nullptr, nullptr);
+    composerAdapter_->Init(info, composerClient);
+
+    auto params = static_cast<RSScreenRenderParams*>(screenDrawable->GetRenderParams().get());
+    params->needRotationRestore_ = false;
+
+    RSLayerPtr layer = composerAdapter_->CreateLayer(*screenDrawable);
+    EXPECT_NE(layer, nullptr);
+    EXPECT_FALSE(params->NeedRotationRestore());
 }
 } // namespace

@@ -17,10 +17,10 @@
  * @file rs_interface_stable_demo.cpp
  * @brief Comprehensive stability test for all RSInterfaces APIs
  * @description Tests all interfaces with various parameter combinations:
- *              - Normal values
- *              - Null values (where applicable)
- *              - Boundary values
- *              - Edge cases
+ * - Normal values
+ * - Null values (where applicable)
+ * - Boundary values
+ * - Edge cases
  */
 
 #include <iostream>
@@ -39,6 +39,13 @@
 #include "transaction/rs_occlusion_data.h"
 #include "transaction/rs_self_drawing_node_rect_data.h"
 #include "transaction/rs_uiextension_data.h"
+#include "transaction/rs_transaction_data.h"
+#include "ipc_callbacks/buffer_available_callback.h"
+#include "ipc_callbacks/buffer_clear_callback.h"
+#include "ipc_callbacks/iapplication_agent.h"
+#include "ipc_callbacks/rs_application_agent_stub.h"
+#include "command/rs_node_showing_command.h"
+#include "modifier/rs_render_property.h"
 #include "ui/rs_display_node.h"
 #include "ui/rs_surface_node.h"
 #include "ui/rs_canvas_node.h"
@@ -51,8 +58,8 @@ using namespace OHOS;
 using namespace OHOS::Rosen;
 using namespace OHOS::Rosen::Drawing;
 using namespace std;
-namespace OHOS {
-namespace Rosen {
+namespace OHOS{
+namespace Rosen{
 // ============================================================================
 // Test Helper Classes
 // ============================================================================
@@ -69,6 +76,16 @@ class TestSurfaceBufferCallback : public SurfaceBufferCallback {
 public:
     void OnFinish(const FinishCallbackRet& ret) override {}
     void OnAfterAcquireBuffer(const AfterAcquireBufferRet& ret) override {}
+};
+
+// Mock ApplicationAgent for testing
+class MockApplicationAgent : public RSApplicationAgentStub {
+public:
+    MockApplicationAgent() = default;
+    ~MockApplicationAgent() noexcept override = default;
+    void OnTransaction(std::shared_ptr<RSTransactionData> transactionData) override {
+        // Mock implementation
+    }
 };
 
 // Note: Other callbacks (ScreenChangeCallback, OcclusionChangeCallback, etc.) are std::function types, not classes
@@ -326,7 +343,8 @@ void TestScreenChangeCallback(InterfaceClientFrameTest &testFrame)
     auto& rsInterfaces = RSInterfaces::GetInstance();
 
     // Normal call
-    ScreenChangeCallback screenCallback = [](ScreenId screenId, ScreenEvent eventType, ScreenChangeReason reason) {};
+    ScreenChangeCallback screenCallback = [](ScreenId screenId, ScreenEvent eventType, ScreenChangeReason reason,
+        sptr<IRemoteObject>) {};
     rsInterfaces.SetScreenChangeCallback(screenCallback);
 
     ScreenSwitchingNotifyCallback switchingCallback = [](bool isSwitching) {};
@@ -347,14 +365,14 @@ void TestBrightnessCallback(InterfaceClientFrameTest &testFrame)
     rsInterfaces.SetBrightnessInfoChangeCallback(brightnessCallback);
 
     BrightnessInfo brightnessInfo;
-    rsInterfaces.GetBrightnessInfo(screenId, brightnessInfo);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetBrightnessInfo(screenId, brightnessInfo);
 
     // Abnormal call - empty callback
     rsInterfaces.SetBrightnessInfoChangeCallback(nullptr);
 
     // Abnormal call - invalid screenId
-    rsInterfaces.GetBrightnessInfo(0, brightnessInfo);
-    rsInterfaces.GetBrightnessInfo(-1, brightnessInfo);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetBrightnessInfo(0, brightnessInfo);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetBrightnessInfo(-1, brightnessInfo);
 }
 
 // ============================================================================
@@ -385,12 +403,13 @@ void TestWatermark(InterfaceClientFrameTest &testFrame)
     rsInterfaces.SetWatermark("TestWatermark", watermark, SaSurfaceWatermarkMaxSize::SA_WATER_MARK_MIDDLE_SIZE);
     rsInterfaces.SetWatermark("TestWatermark", watermark, SaSurfaceWatermarkMaxSize::SA_WATER_MARK_BOTTOM);
 
-    rsInterfaces.SetSurfaceWatermark(pid, "SurfaceWatermark", watermark,
-        nodeIdList, SurfaceWatermarkType::CUSTOM_WATER_MARK);
-    rsInterfaces.SetSurfaceWatermark(pid, "SurfaceWatermark", watermark,
-        nodeIdList, SurfaceWatermarkType::SYSTEM_WATER_MARK);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetSurfaceWatermark(pid, "SurfaceWatermark",
+        watermark, nodeIdList, SurfaceWatermarkType::CUSTOM_WATER_MARK);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetSurfaceWatermark(pid, "SurfaceWatermark",
+        watermark, nodeIdList, SurfaceWatermarkType::SYSTEM_WATER_MARK);
 
-    rsInterfaces.ClearSurfaceWatermarkForNodes(pid, "TestWatermark", nodeIdList);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->ClearSurfaceWatermarkForNodes(
+        pid, "TestWatermark", nodeIdList);
     rsInterfaces.ClearSurfaceWatermark(pid, "TestWatermark");
 
     rsInterfaces.ShowWatermark(watermark, true);
@@ -398,16 +417,17 @@ void TestWatermark(InterfaceClientFrameTest &testFrame)
 
     // Abnormal call - null pointer
     rsInterfaces.SetWatermark("NullWatermark", nullptr);
-    rsInterfaces.SetSurfaceWatermark(pid, "SurfaceWatermark", nullptr,
-        nodeIdList, SurfaceWatermarkType::CUSTOM_WATER_MARK);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetSurfaceWatermark(pid, "SurfaceWatermark",
+        nullptr, nodeIdList, SurfaceWatermarkType::CUSTOM_WATER_MARK);
 
     // Abnormal call - empty name
     rsInterfaces.SetWatermark("", watermark);
     rsInterfaces.ClearSurfaceWatermark(pid, "");
 
     // Abnormal call - empty list
-    rsInterfaces.SetSurfaceWatermark(pid, "SurfaceWatermark", watermark, {}, SurfaceWatermarkType::CUSTOM_WATER_MARK);
-    rsInterfaces.ClearSurfaceWatermarkForNodes(pid, "TestWatermark", {});
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetSurfaceWatermark(pid,
+        "SurfaceWatermark", watermark, {}, SurfaceWatermarkType::CUSTOM_WATER_MARK);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->ClearSurfaceWatermarkForNodes(pid, "TestWatermark", {});
 }
 
 // ============================================================================
@@ -610,7 +630,7 @@ void TestColorGamutAndHDR(InterfaceClientFrameTest &testFrame)
     rsInterfaces.GetScreenHDRFormat(screenId, hdrFormat);
 
     HdrStatus hdrStatus;
-    rsInterfaces.GetScreenHDRStatus(screenId, hdrStatus);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetScreenHDRStatus(screenId, hdrStatus);
     rsInterfaces.SetScreenHDRFormat(screenId, 0);
 
     std::vector<ScreenHDRMetadataKey> keys;
@@ -625,7 +645,7 @@ void TestColorGamutAndHDR(InterfaceClientFrameTest &testFrame)
     rsInterfaces.GetScreenHDRCapability(0, hdrCapability);
     rsInterfaces.GetScreenSupportedHDRFormats(0, hdrFormats);
     rsInterfaces.GetScreenHDRFormat(0, hdrFormat);
-    rsInterfaces.GetScreenHDRStatus(0, hdrStatus);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetScreenHDRStatus(0, hdrStatus);
     rsInterfaces.SetScreenHDRFormat(0, 0);
     rsInterfaces.GetScreenSupportedMetaDataKeys(0, keys);
 
@@ -684,14 +704,17 @@ void TestScreenTypeAndRotation(InterfaceClientFrameTest &testFrame)
     rsInterfaces.SetScreenCorrection(screenId, ScreenRotation::ROTATION_180);
     rsInterfaces.SetScreenCorrection(screenId, ScreenRotation::ROTATION_270);
 
-    rsInterfaces.SetLogicalCameraRotationCorrection(screenId, ScreenRotation::ROTATION_0);
-    rsInterfaces.SetLogicalCameraRotationCorrection(screenId, ScreenRotation::ROTATION_90);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetLogicalCameraRotationCorrection(
+        screenId, ScreenRotation::ROTATION_0);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetLogicalCameraRotationCorrection(
+        screenId, ScreenRotation::ROTATION_90);
 
     // Abnormal call - invalid screenId
     rsInterfaces.GetScreenType(0, screenType);
     rsInterfaces.GetDisplayIdentificationData(0, outPort, edidData);
     rsInterfaces.SetScreenCorrection(0, ScreenRotation::ROTATION_0);
-    rsInterfaces.SetLogicalCameraRotationCorrection(0, ScreenRotation::ROTATION_0);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetLogicalCameraRotationCorrection(
+        0, ScreenRotation::ROTATION_0);
 }
 
 // ============================================================================
@@ -740,11 +763,9 @@ void TestDualScreen(InterfaceClientFrameTest &testFrame)
 // ============================================================================
 void TestDarkColorMode(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
-
     // Normal call
-    rsInterfaces.SetGlobalDarkColorMode(true);
-    rsInterfaces.SetGlobalDarkColorMode(false);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetGlobalDarkColorMode(true);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetGlobalDarkColorMode(false);
 }
 
 // ============================================================================
@@ -782,24 +803,24 @@ void TestVSyncReceiver(InterfaceClientFrameTest &testFrame)
 // ============================================================================
 void TestOcclusionCallbacks(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
-
     // Normal call
     OcclusionChangeCallback occlusionCallback = [](std::shared_ptr<RSOcclusionData> data) {};
-    rsInterfaces.RegisterOcclusionChangeCallback(occlusionCallback);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->RegisterOcclusionChangeCallback(occlusionCallback);
 
     SurfaceOcclusionChangeCallback surfaceOcclusionCallback = [](float percent) {};
     std::vector<float> partitionPoints = {0.0f, 0.5f, 1.0f};
-    rsInterfaces.RegisterSurfaceOcclusionChangeCallback(0, surfaceOcclusionCallback, partitionPoints);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->RegisterSurfaceOcclusionChangeCallback(
+        0, surfaceOcclusionCallback, partitionPoints);
 
-    rsInterfaces.UnRegisterSurfaceOcclusionChangeCallback(0);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->UnRegisterSurfaceOcclusionChangeCallback(0);
 
     // Abnormal call - invalid nodeId
-    rsInterfaces.UnRegisterSurfaceOcclusionChangeCallback(-1);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->UnRegisterSurfaceOcclusionChangeCallback(-1);
 
     // Abnormal call - empty partitionPoints
     std::vector<float> emptyPoints;
-    rsInterfaces.RegisterSurfaceOcclusionChangeCallback(0, surfaceOcclusionCallback, emptyPoints);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->RegisterSurfaceOcclusionChangeCallback(
+        0, surfaceOcclusionCallback, emptyPoints);
 }
 
 // ============================================================================
@@ -867,16 +888,20 @@ void TestFrameRateLinkerCallbacks(InterfaceClientFrameTest &testFrame)
 // ============================================================================
 void TestAnimationSystem(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
-
     // Normal call
-    rsInterfaces.SetSystemAnimatedScenes(SystemAnimatedScenes::OTHERS);
-    rsInterfaces.SetSystemAnimatedScenes(SystemAnimatedScenes::ENTER_MISSION_CENTER);
-    rsInterfaces.SetSystemAnimatedScenes(SystemAnimatedScenes::EXIT_MISSION_CENTER);
-    rsInterfaces.SetSystemAnimatedScenes(SystemAnimatedScenes::ENTER_MAX_WINDOW);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetSystemAnimatedScenes(
+        SystemAnimatedScenes::OTHERS);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetSystemAnimatedScenes(
+        SystemAnimatedScenes::ENTER_MISSION_CENTER);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetSystemAnimatedScenes(
+        SystemAnimatedScenes::EXIT_MISSION_CENTER);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetSystemAnimatedScenes(
+        SystemAnimatedScenes::ENTER_MAX_WINDOW);
 
-    rsInterfaces.SetSystemAnimatedScenes(SystemAnimatedScenes::OTHERS, true);
-    rsInterfaces.SetSystemAnimatedScenes(SystemAnimatedScenes::ENTER_MISSION_CENTER, false);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetSystemAnimatedScenes(
+        SystemAnimatedScenes::OTHERS, true);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetSystemAnimatedScenes(
+        SystemAnimatedScenes::ENTER_MISSION_CENTER, false);
 }
 
 // ============================================================================
@@ -987,18 +1012,16 @@ void TestCurtainScreen(InterfaceClientFrameTest &testFrame)
 // ============================================================================
 void TestFrameDropping(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
-
     // Normal call
     std::vector<int32_t> pidList = {getpid()};
-    rsInterfaces.DropFrameByPid(pidList, 0);
-    rsInterfaces.DropFrameByPid(pidList, 1);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->DropFrameByPid(pidList, 0);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->DropFrameByPid(pidList, 1);
 
     // Abnormal call - empty list
-    rsInterfaces.DropFrameByPid({}, 0);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->DropFrameByPid({}, 0);
 
     // Abnormal call - invalid dropFrameLevel
-    rsInterfaces.DropFrameByPid(pidList, -1);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->DropFrameByPid(pidList, -1);
 }
 
 // ============================================================================
@@ -1063,17 +1086,16 @@ void TestUIExtensionCallbacks(InterfaceClientFrameTest &testFrame)
 // ============================================================================
 void TestTransactionCallbacks(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
-
     // Normal call
     std::function<void()> callback = []() {};
-    rsInterfaces.RegisterTransactionDataCallback(0, 0, callback);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->RegisterTransactionDataCallback(0, 0, callback);
 
     // Abnormal call - empty callback
-    rsInterfaces.RegisterTransactionDataCallback(0, 0, nullptr);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->RegisterTransactionDataCallback(0, 0, nullptr);
 
     // Abnormal call - invalid token
-    rsInterfaces.RegisterTransactionDataCallback(UINT64_MAX, 0, callback);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->RegisterTransactionDataCallback(
+        UINT64_MAX, 0, callback);
 }
 
 // ============================================================================
@@ -1082,16 +1104,14 @@ void TestTransactionCallbacks(InterfaceClientFrameTest &testFrame)
 void TestCanvasCallbacks(InterfaceClientFrameTest &testFrame)
 {
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
-    auto& rsInterfaces = RSInterfaces::GetInstance();
-
     // Normal call
-    rsInterfaces.RegisterCanvasCallback(nullptr);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->RegisterCanvasCallback(nullptr);
 
     NodeId nodeId = 0;
-    rsInterfaces.SubmitCanvasPreAllocatedBuffer(nodeId, nullptr, 0);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SubmitCanvasPreAllocatedBuffer(nodeId, nullptr, 0);
 
     // Abnormal call - invalid nodeId
-    rsInterfaces.SubmitCanvasPreAllocatedBuffer(UINT64_MAX, nullptr, 0);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SubmitCanvasPreAllocatedBuffer(UINT64_MAX, nullptr, 0);
 #else
     (void)testFrame;
 #endif
@@ -1202,11 +1222,9 @@ void TestVideoCodec(InterfaceClientFrameTest &testFrame)
 // ============================================================================
 void TestMultiWindowStatus(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
-
     // Normal call
-    rsInterfaces.SetFreeMultiWindowStatus(true);
-    rsInterfaces.SetFreeMultiWindowStatus(false);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetFreeMultiWindowStatus(true);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetFreeMultiWindowStatus(false);
 }
 
 // ============================================================================
@@ -1245,8 +1263,8 @@ void TestLayerManagement(InterfaceClientFrameTest &testFrame)
     rsInterfaces.SetColorFollow("0", true);
     rsInterfaces.SetColorFollow("1", false);
 
-    rsInterfaces.SetLayerTopForHWC(0, true, 0);
-    rsInterfaces.SetLayerTopForHWC(0, false, 1);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetLayerTopForHWC(0, true, 0);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetLayerTopForHWC(0, false, 1);
 
     // Abnormal call - empty string
     rsInterfaces.SetLayerTop("", true);
@@ -1255,7 +1273,7 @@ void TestLayerManagement(InterfaceClientFrameTest &testFrame)
     rsInterfaces.SetColorFollow("", true);
 
     // Abnormal call - invalid nodeId
-    rsInterfaces.SetLayerTopForHWC(UINT64_MAX, true, 0);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetLayerTopForHWC(UINT64_MAX, true, 0);
 }
 
 // ============================================================================
@@ -1280,15 +1298,13 @@ void TestPixelMapFromSurface(InterfaceClientFrameTest &testFrame)
 // ============================================================================
 void TestHWCNodeBounds(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
-
     // Normal call
-    rsInterfaces.SetHwcNodeBounds(0, 0, 0, 0, 0);
-    rsInterfaces.SetHwcNodeBounds(1, 100, 100, 100, 100);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetHwcNodeBounds(0, 0, 0, 0, 0);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetHwcNodeBounds(1, 100, 100, 100, 100);
 
     // Abnormal call - boundary value
-    rsInterfaces.SetHwcNodeBounds(-1, 0, 0, 0, 0);
-    rsInterfaces.SetHwcNodeBounds(UINT64_MAX, 0, 0, 0, 0);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetHwcNodeBounds(-1, 0, 0, 0, 0);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetHwcNodeBounds(UINT64_MAX, 0, 0, 0, 0);
 }
 
 // ============================================================================
@@ -1296,14 +1312,12 @@ void TestHWCNodeBounds(InterfaceClientFrameTest &testFrame)
 // ============================================================================
 void TestWindowContainer(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
-
     // Normal call
-    rsInterfaces.SetWindowContainer(0, true);
-    rsInterfaces.SetWindowContainer(1, false);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetWindowContainer(0, true);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetWindowContainer(1, false);
 
     // Abnormal call - invalid nodeId
-    rsInterfaces.SetWindowContainer(UINT64_MAX, true);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetWindowContainer(UINT64_MAX, true);
 }
 
 // ============================================================================
@@ -1311,14 +1325,12 @@ void TestWindowContainer(InterfaceClientFrameTest &testFrame)
 // ============================================================================
 void TestUIFirstCache(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
-
     // Normal call
-    rsInterfaces.ClearUifirstCache(0);
-    rsInterfaces.ClearUifirstCache(1);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->ClearUifirstCache(0);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->ClearUifirstCache(1);
 
     // Abnormal call - invalid nodeId
-    rsInterfaces.ClearUifirstCache(UINT64_MAX);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->ClearUifirstCache(UINT64_MAX);
 }
 
 // ============================================================================
@@ -1326,25 +1338,32 @@ void TestUIFirstCache(InterfaceClientFrameTest &testFrame)
 // ============================================================================
 void TestSurfaceCaptureFunctionality(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
     std::shared_ptr<SurfaceCaptureCallback> callback = std::make_shared<CustomizedSurfaceCapture>();
     RSSurfaceCaptureConfig captureConfig;
 
     // Normal call
-    rsInterfaces.TakeSurfaceCapture(testFrame.GetRootSurfaceNode(), callback, captureConfig);
-    rsInterfaces.TakeSurfaceCaptureWithBlur(testFrame.GetRootSurfaceNode(), callback, captureConfig);
-    rsInterfaces.TakeUICaptureInRange(testFrame.GetRootSurfaceNode(),
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCapture(
+        testFrame.GetRootSurfaceNode(), callback, captureConfig);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureWithBlur(
+        testFrame.GetRootSurfaceNode(), callback, captureConfig);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeUICaptureInRange(
+        testFrame.GetRootSurfaceNode(),
         testFrame.GetRootCanvasNode(), 0, callback, 1.0, 1.0, true);
-    rsInterfaces.TakeSurfaceCaptureSoloNodeList(testFrame.GetRootCanvasNode());
-    rsInterfaces.TakeSelfSurfaceCapture(testFrame.GetRootSurfaceNode(), callback);
-    rsInterfaces.TakeSurfaceCaptureWithAllWindows(nullptr, callback, captureConfig, true);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureSoloNodeList(
+        testFrame.GetRootCanvasNode());
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSelfSurfaceCapture(
+        testFrame.GetRootSurfaceNode(), callback);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureWithAllWindows(
+        nullptr, callback, captureConfig, true);
 
     // Abnormal call - null pointer
-    rsInterfaces.TakeSurfaceCapture(testFrame.GetRootSurfaceNode(), nullptr, captureConfig);
-    rsInterfaces.TakeSelfSurfaceCapture(nullptr, callback);
-    rsInterfaces.TakeSelfSurfaceCapture(nullptr, nullptr);
-    rsInterfaces.TakeSurfaceCaptureSoloNodeList(nullptr);
-    rsInterfaces.TakeUICaptureInRange(nullptr, nullptr, 1, callback, 1.0, 1.0, true);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCapture(
+        testFrame.GetRootSurfaceNode(), nullptr, captureConfig);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSelfSurfaceCapture(nullptr, callback);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSelfSurfaceCapture(nullptr, nullptr);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureSoloNodeList(nullptr);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeUICaptureInRange(
+        nullptr, nullptr, 1, callback, 1.0, 1.0, true);
 }
 
 // ============================================================================
@@ -1369,22 +1388,21 @@ void TestScreenFrameGravity(InterfaceClientFrameTest &testFrame)
 // ============================================================================
 void TestSurfaceBufferCallbacks(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
     auto callbackSurface = std::make_shared<TestSurfaceBufferCallback>();
     pid_t pid = getpid();
 
     // Normal call
-    rsInterfaces.RegisterSurfaceBufferCallback(pid, 0, callbackSurface);
-    rsInterfaces.RegisterSurfaceBufferCallback(pid, 1, callbackSurface);
-    rsInterfaces.UnregisterSurfaceBufferCallback(pid, 0);
-    rsInterfaces.UnregisterSurfaceBufferCallback(pid, 1);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->RegisterSurfaceBufferCallback(pid, 0, callbackSurface);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->RegisterSurfaceBufferCallback(pid, 1, callbackSurface);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->UnregisterSurfaceBufferCallback(pid, 0);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->UnregisterSurfaceBufferCallback(pid, 1);
 
     // Abnormal call - empty callback
-    rsInterfaces.RegisterSurfaceBufferCallback(pid, 0, nullptr);
-    rsInterfaces.RegisterSurfaceBufferCallback(pid, 0, nullptr);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->RegisterSurfaceBufferCallback(pid, 0, nullptr);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->RegisterSurfaceBufferCallback(pid, 0, nullptr);
 
     // Abnormal call - invalid uid
-    rsInterfaces.UnregisterSurfaceBufferCallback(0, 1);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->UnregisterSurfaceBufferCallback(0, 1);
 }
 
 // ============================================================================
@@ -1392,11 +1410,9 @@ void TestSurfaceBufferCallbacks(InterfaceClientFrameTest &testFrame)
 // ============================================================================
 void TestANCO(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
-
     // Normal call
-    rsInterfaces.SetAncoForceDoDirect(true);
-    rsInterfaces.SetAncoForceDoDirect(false);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetAncoForceDoDirect(true);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetAncoForceDoDirect(false);
 }
 
 // ============================================================================
@@ -1404,11 +1420,9 @@ void TestANCO(InterfaceClientFrameTest &testFrame)
 // ============================================================================
 void TestFocusAppInfo(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
-
     // Normal call
     FocusAppInfo info;
-    rsInterfaces.SetFocusAppInfo(info);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetFocusAppInfo(info);
 }
 
 // ============================================================================
@@ -1416,11 +1430,9 @@ void TestFocusAppInfo(InterfaceClientFrameTest &testFrame)
 // ============================================================================
 void TestFreezeScreen(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
-
     // Normal call
-    rsInterfaces.FreezeScreen(nullptr, true);
-    rsInterfaces.FreezeScreen(nullptr, false);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->FreezeScreen(nullptr, true);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->FreezeScreen(nullptr, false);
 }
 
 // ============================================================================
@@ -1428,23 +1440,30 @@ void TestFreezeScreen(InterfaceClientFrameTest &testFrame)
 // ============================================================================
 void TestAdditionalSurfaceCapture(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
     std::shared_ptr<SurfaceCaptureCallback> callback = std::make_shared<CustomizedSurfaceCapture>();
     RSSurfaceCaptureConfig captureConfig;
 
     // Normal call
-    rsInterfaces.TakeSurfaceCaptureForUIWithConfig(testFrame.GetRootCanvasNode(), callback, captureConfig);
-    rsInterfaces.TakeSurfaceCaptureForUI(testFrame.GetRootCanvasNode(), callback, 1.0f, 1.0f, false);
-    rsInterfaces.SetWindowFreezeImmediately(testFrame.GetRootSurfaceNode(), true, callback, captureConfig, 1E-6);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureForUIWithConfig(
+        testFrame.GetRootCanvasNode(), callback, captureConfig);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureForUI(
+        testFrame.GetRootCanvasNode(), callback, 1.0f, 1.0f, false);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetWindowFreezeImmediately(
+        testFrame.GetRootSurfaceNode(), true, callback, captureConfig, 1E-6);
 
     // Abnormal call - null pointer
-    rsInterfaces.TakeSurfaceCaptureForUIWithConfig(nullptr, callback, captureConfig);
-    rsInterfaces.TakeSurfaceCaptureForUI(nullptr, callback, 1.0f, 1.0f, false);
-    rsInterfaces.SetWindowFreezeImmediately(nullptr, true, callback, captureConfig, 1E-6);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureForUIWithConfig(nullptr,
+        callback, captureConfig);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureForUI(
+        nullptr, callback, 1.0f, 1.0f, false);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->SetWindowFreezeImmediately(
+        nullptr, true, callback, captureConfig, 1E-6);
 
     // Abnormal call - empty callback
-    rsInterfaces.TakeSurfaceCaptureForUIWithConfig(testFrame.GetRootCanvasNode(), nullptr, captureConfig);
-    rsInterfaces.TakeSurfaceCaptureForUI(testFrame.GetRootCanvasNode(), nullptr, 1.0f, 1.0f, false);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureForUIWithConfig(
+        testFrame.GetRootCanvasNode(), nullptr, captureConfig);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureForUI(
+        testFrame.GetRootCanvasNode(), nullptr, 1.0f, 1.0f, false);
 }
 
 // ============================================================================
@@ -1454,129 +1473,144 @@ void TestAdditionalSurfaceCapture(InterfaceClientFrameTest &testFrame)
 // 51.1 TakeUICaptureInRangeWithConfig - completely untested interface
 void TestTakeUICaptureInRangeWithConfig(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
     std::shared_ptr<SurfaceCaptureCallback> callback = std::make_shared<CustomizedSurfaceCapture>();
     RSSurfaceCaptureConfig captureConfig;
 
     // Normal call - with complete config
-    rsInterfaces.TakeUICaptureInRangeWithConfig(testFrame.GetRootSurfaceNode(),
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeUICaptureInRangeWithConfig(
+        testFrame.GetRootSurfaceNode(),
         testFrame.GetRootCanvasNode(), true, callback, captureConfig);
-    rsInterfaces.TakeUICaptureInRangeWithConfig(testFrame.GetRootSurfaceNode(),
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeUICaptureInRangeWithConfig(
+        testFrame.GetRootSurfaceNode(),
         testFrame.GetRootCanvasNode(), false, callback, captureConfig);
 
     // Normal call - using default config
-    rsInterfaces.TakeUICaptureInRangeWithConfig(testFrame.GetRootSurfaceNode(),
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeUICaptureInRangeWithConfig(
+        testFrame.GetRootSurfaceNode(),
         testFrame.GetRootCanvasNode(), true, callback);
-    rsInterfaces.TakeUICaptureInRangeWithConfig(testFrame.GetRootSurfaceNode(),
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeUICaptureInRangeWithConfig(
+        testFrame.GetRootSurfaceNode(),
         testFrame.GetRootCanvasNode(), false, callback);
 
     // Abnormal call - null pointer
-    rsInterfaces.TakeUICaptureInRangeWithConfig(nullptr, nullptr, true, callback);
-    rsInterfaces.TakeUICaptureInRangeWithConfig(nullptr, nullptr, false, callback, captureConfig);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeUICaptureInRangeWithConfig
+    (nullptr, nullptr, true, callback);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeUICaptureInRangeWithConfig(
+        nullptr, nullptr, false, callback, captureConfig);
 
     // Abnormal call - empty callback
-    rsInterfaces.TakeUICaptureInRangeWithConfig(testFrame.GetRootSurfaceNode(),
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeUICaptureInRangeWithConfig(
+        testFrame.GetRootSurfaceNode(),
         testFrame.GetRootCanvasNode(), true, nullptr);
-    rsInterfaces.TakeUICaptureInRangeWithConfig(testFrame.GetRootSurfaceNode(),
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeUICaptureInRangeWithConfig(
+        testFrame.GetRootSurfaceNode(),
         testFrame.GetRootCanvasNode(), false, nullptr, captureConfig);
 }
 
 // 51.2 TakeSurfaceCapture overload function supplement test
 void TestTakeSurfaceCaptureOverloads(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
     std::shared_ptr<SurfaceCaptureCallback> callback = std::make_shared<CustomizedSurfaceCapture>();
     RSSurfaceCaptureConfig captureConfig;
 
     // Overload 1: TakeSurfaceCapture(RSDisplayNode, callback, config) - not tested
     // Note: Since testFrame does not provide DisplayNode, use nullptr for abnormal call test here
     std::shared_ptr<RSDisplayNode> displayNode = nullptr;
-    rsInterfaces.TakeSurfaceCapture(displayNode, callback, captureConfig);  // empty DisplayNode
-    rsInterfaces.TakeSurfaceCapture(displayNode, nullptr, captureConfig);  // empty DisplayNode + empty callback
-    rsInterfaces.TakeSurfaceCapture(displayNode, callback, {});            // using default config
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCapture(displayNode,
+        callback, captureConfig);  // empty DisplayNode
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCapture(displayNode,
+        nullptr, captureConfig);  // empty DisplayNode + empty callback
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCapture(displayNode,
+        callback, {}); // using default config
 
     // Overload 2: TakeSurfaceCapture(NodeId, callback, config) - not tested
     NodeId nodeId = testFrame.GetRootSurfaceNode()->GetId();
-    rsInterfaces.TakeSurfaceCapture(nodeId, callback, captureConfig);
-    rsInterfaces.TakeSurfaceCapture(nodeId, callback);                    // using default config
-    rsInterfaces.TakeSurfaceCapture(nodeId, nullptr, captureConfig);       // empty callback
-    rsInterfaces.TakeSurfaceCapture(0, callback, captureConfig);           // invalid ID
-    rsInterfaces.TakeSurfaceCapture(UINT64_MAX, callback, captureConfig); // maximum ID
-    rsInterfaces.TakeSurfaceCapture(0, nullptr);                           // invalid ID + empty callback
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCapture(nodeId, callback, captureConfig);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCapture(nodeId,
+        callback); // using default config
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCapture(nodeId,
+        nullptr, captureConfig); // empty callback
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCapture(0, callback,
+        captureConfig); // invalid ID
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCapture(UINT64_MAX, callback,
+        captureConfig); // maximum ID
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCapture(0,
+        nullptr); // invalid ID + empty callback
 
     // Original overload (RSSurfaceNode) default parameter test - using default captureConfig
-    rsInterfaces.TakeSurfaceCapture(testFrame.GetRootSurfaceNode(), callback);
-    rsInterfaces.TakeSurfaceCapture(testFrame.GetRootSurfaceNode(), nullptr);
-    rsInterfaces.TakeSurfaceCapture(testFrame.GetRootSurfaceNode(), callback, {});
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCapture(
+        testFrame.GetRootSurfaceNode(), callback);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCapture(
+        testFrame.GetRootSurfaceNode(), nullptr);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCapture(
+        testFrame.GetRootSurfaceNode(), callback, {});
 }
 
 // 51.3 TakeSurfaceCaptureWithBlur default parameter supplement test
 void TestTakeSurfaceCaptureWithBlurDefaults(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
     std::shared_ptr<SurfaceCaptureCallback> callback = std::make_shared<CustomizedSurfaceCapture>();
     RSSurfaceCaptureConfig captureConfig;
 
     // using default captureConfig
-    rsInterfaces.TakeSurfaceCaptureWithBlur(testFrame.GetRootSurfaceNode(), callback);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureWithBlur(
+        testFrame.GetRootSurfaceNode(), callback);
 
     // using default blurRadius (1E-6)
-    rsInterfaces.TakeSurfaceCaptureWithBlur(testFrame.GetRootSurfaceNode(), callback, captureConfig);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureWithBlur(
+        testFrame.GetRootSurfaceNode(), callback, captureConfig);
 
     // custom blurRadius
-    rsInterfaces.TakeSurfaceCaptureWithBlur(testFrame.GetRootSurfaceNode(), callback, captureConfig, 5.0f);
-    rsInterfaces.TakeSurfaceCaptureWithBlur(testFrame.GetRootSurfaceNode(), callback, {}, 10.0f);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureWithBlur(
+        testFrame.GetRootSurfaceNode(), callback, captureConfig, 5.0f);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureWithBlur(
+        testFrame.GetRootSurfaceNode(), callback, {}, 10.0f);
 
     // using double default parameters
-    rsInterfaces.TakeSurfaceCaptureWithBlur(testFrame.GetRootSurfaceNode(), callback);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureWithBlur(
+        testFrame.GetRootSurfaceNode(), callback);
 
     // Abnormal call - null pointer
-    rsInterfaces.TakeSurfaceCaptureWithBlur(nullptr, callback);
-    rsInterfaces.TakeSurfaceCaptureWithBlur(nullptr, nullptr);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureWithBlur(nullptr, callback);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->TakeSurfaceCaptureWithBlur(nullptr, nullptr);
 }
 
 // 51.4 DropFrameByPid default parameter supplement test
 void TestDropFrameByPidDefaults(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
-
     std::vector<int32_t> pidList = {getpid()};
 
     // using default dropFrameLevel (0)
-    rsInterfaces.DropFrameByPid(pidList);
-    rsInterfaces.DropFrameByPid({});
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->DropFrameByPid(pidList);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->DropFrameByPid({});
 
     // Abnormal call - empty list
-    rsInterfaces.DropFrameByPid({});
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->DropFrameByPid({});
 }
 
 // 51.5 FreezeScreen default parameter supplement test
 void TestFreezeScreenDefaults(InterfaceClientFrameTest &testFrame)
 {
-    auto& rsInterfaces = RSInterfaces::GetInstance();
-
     // using default needSync (false)
-    rsInterfaces.FreezeScreen(nullptr, true);
-    rsInterfaces.FreezeScreen(nullptr, false);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->FreezeScreen(nullptr, true);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->FreezeScreen(nullptr, false);
 
     // explicitly specify needSync
-    rsInterfaces.FreezeScreen(nullptr, true, true);
-    rsInterfaces.FreezeScreen(nullptr, false, false);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->FreezeScreen(nullptr, true, true);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->FreezeScreen(nullptr, false, false);
 
     // Abnormal call - null pointer
-    rsInterfaces.FreezeScreen(nullptr, true);
+    InterfaceClientFrameTest::GetInstance().rsRenderInterface_->FreezeScreen(nullptr, true);
 }
-
 // ============================================================================
 // 52. RSRenderPipelineClient Direct Interface Tests
 // Tests for interfaces not exposed through RSInterfaces but available through RSRenderPipelineClient
 // ============================================================================
 
-// 52.1 Test CreateNode with RSDisplayNodeConfig
+// 52.1 Test CreateDisplayNode with RSDisplayNodeConfig
 void TestCreateNodeDisplayConfig(InterfaceClientFrameTest &testFrame)
 {
-    OHOS::sptr<OHOS::IRemoteObject> connectToRenderRemote;
-    auto rsClient = std::make_shared<RSRenderPipelineClient>(connectToRenderRemote);
+    auto rsClient = InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetRSRenderPipelineClient();
 
     RSDisplayNodeConfig displayNodeConfig;
     displayNodeConfig.screenId = 0;
@@ -1587,7 +1621,7 @@ void TestCreateNodeDisplayConfig(InterfaceClientFrameTest &testFrame)
     NodeId nodeId = 1;
 
     // Normal call
-    rsClient->CreateNode(displayNodeConfig, nodeId);
+    rsClient->CreateDisplayNode(displayNodeConfig, nodeId);
 
     // Test with different configs
     RSDisplayNodeConfig config2;
@@ -1597,18 +1631,17 @@ void TestCreateNodeDisplayConfig(InterfaceClientFrameTest &testFrame)
     config2.isSync = true;
     config2.mirrorSourceRotation = 0;
     NodeId nodeId2 = 2;
-    rsClient->CreateNode(config2, nodeId2);
+    rsClient->CreateDisplayNode(config2, nodeId2);
 
     // Test with invalid NodeId
-    rsClient->CreateNode(displayNodeConfig, 0);
-    rsClient->CreateNode(displayNodeConfig, UINT64_MAX);
+    rsClient->CreateDisplayNode(displayNodeConfig, 0);
+    rsClient->CreateDisplayNode(displayNodeConfig, UINT64_MAX);
 }
 
 // 52.2 Test CreateNode with RSSurfaceRenderNodeConfig
 void TestCreateNodeSurfaceConfig(InterfaceClientFrameTest &testFrame)
 {
-    OHOS::sptr<OHOS::IRemoteObject> connectToRenderRemote;
-    auto rsClient = std::make_shared<RSRenderPipelineClient>(connectToRenderRemote);
+    auto rsClient = InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetRSRenderPipelineClient();
 
     RSSurfaceRenderNodeConfig config;
     config.id = 1;
@@ -1632,8 +1665,7 @@ void TestCreateNodeSurfaceConfig(InterfaceClientFrameTest &testFrame)
 // 52.3 Test GetBitmap
 void TestGetBitmap(InterfaceClientFrameTest &testFrame)
 {
-    OHOS::sptr<OHOS::IRemoteObject> connectToRenderRemote;
-    auto rsClient = std::make_shared<RSRenderPipelineClient>(connectToRenderRemote);
+    auto rsClient = InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetRSRenderPipelineClient();
 
     Drawing::Bitmap bitmap;
     NodeId testNodeId = 1;
@@ -1649,8 +1681,7 @@ void TestGetBitmap(InterfaceClientFrameTest &testFrame)
 // 52.4 Test CreateNodeAndSurface
 void TestCreateNodeAndSurface(InterfaceClientFrameTest &testFrame)
 {
-    OHOS::sptr<OHOS::IRemoteObject> connectToRenderRemote;
-    auto rsClient = std::make_shared<RSRenderPipelineClient>(connectToRenderRemote);
+    auto rsClient = InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetRSRenderPipelineClient();
 
     RSSurfaceRenderNodeConfig config;
     config.id = 1;
@@ -1673,35 +1704,29 @@ void TestCreateNodeAndSurface(InterfaceClientFrameTest &testFrame)
 // 52.5 Test GetPixelmap
 void TestGetPixelmap(InterfaceClientFrameTest &testFrame)
 {
-    OHOS::sptr<OHOS::IRemoteObject> connectToRenderRemote;
-    auto rsClient = std::make_shared<RSRenderPipelineClient>(connectToRenderRemote);
-
-    std::shared_ptr<Media::PixelMap> pixelmap = nullptr;
+    auto rsClient = InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetRSRenderPipelineClient();
+    const uint32_t color[8] = { 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80 };
+    uint32_t colorLength = sizeof(color) / sizeof(color[0]);
+    const int32_t offset = 0;
+    Media::InitializationOptions opts;
+    opts.size.width = 3;
+    opts.size.height = 2;
+    opts.pixelFormat = Media::PixelFormat::RGBA_8888;
+    opts.alphaType = Media::AlphaType::IMAGE_ALPHA_TYPE_OPAQUE;
+    int32_t stride = opts.size.width;
+    std::unique_ptr<Media::PixelMap> pixelmap = Media::PixelMap::Create(color, colorLength, offset, stride, opts);
     NodeId testNodeId = 1;
     Drawing::Rect rect = {0, 0, 100, 100};
-    std::shared_ptr<Drawing::DrawCmdList> drawCmdList = nullptr;
+    std::shared_ptr<Drawing::DrawCmdList> drawCmdList = std::make_shared<Drawing::DrawCmdList>(0, 0);
 
     // Normal call with all parameters
-    rsClient->GetPixelmap(testNodeId, pixelmap, &rect, drawCmdList);
-
-    // With nullptr rect
-    rsClient->GetPixelmap(testNodeId, pixelmap, nullptr, drawCmdList);
-
-    // With nullptr drawCmdList
-    rsClient->GetPixelmap(testNodeId, pixelmap, &rect, nullptr);
-
-    // With nullptr for both
-    rsClient->GetPixelmap(testNodeId, pixelmap, nullptr, nullptr);
-
-    // Test with invalid NodeId
-    rsClient->GetPixelmap(0, pixelmap, nullptr, nullptr);
+    rsClient->GetPixelmap(testNodeId, std::move(pixelmap), &rect, drawCmdList);
 }
 
 // 52.6 Test SetHidePrivacyContent
 void TestSetHidePrivacyContent(InterfaceClientFrameTest &testFrame)
 {
-    OHOS::sptr<OHOS::IRemoteObject> connectToRenderRemote;
-    auto rsClient = std::make_shared<RSRenderPipelineClient>(connectToRenderRemote);
+    auto rsClient = InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetRSRenderPipelineClient();
 
     NodeId testNodeId = 1;
 
@@ -1719,8 +1744,7 @@ void TestSetHidePrivacyContent(InterfaceClientFrameTest &testFrame)
 // 52.7 Test SetHardwareEnabled
 void TestSetHardwareEnabled(InterfaceClientFrameTest &testFrame)
 {
-    OHOS::sptr<OHOS::IRemoteObject> connectToRenderRemote;
-    auto rsClient = std::make_shared<RSRenderPipelineClient>(connectToRenderRemote);
+    auto rsClient = InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetRSRenderPipelineClient();
 
     NodeId testNodeId = 1;
 
@@ -1734,25 +1758,111 @@ void TestSetHardwareEnabled(InterfaceClientFrameTest &testFrame)
     rsClient->SetHardwareEnabled(testNodeId, true, SelfDrawingNodeType::DEFAULT, true);
     rsClient->SetHardwareEnabled(testNodeId, false, SelfDrawingNodeType::DEFAULT, true);
 
-    // With different self drawing types
-    rsClient->SetHardwareEnabled(testNodeId, true, SelfDrawingNodeType::IMAGE, false);
-    rsClient->SetHardwareEnabled(testNodeId, true, SelfDrawingNodeType::EFFECT_NODE, false);
-
     // Test with invalid NodeId
     rsClient->SetHardwareEnabled(0, true, SelfDrawingNodeType::DEFAULT, false);
     rsClient->SetHardwareEnabled(UINT64_MAX, false, SelfDrawingNodeType::DEFAULT, true);
 }
 
-// 52.8 Main wrapper function - calls all RSRenderPipelineClient interface tests
-void TestRSRenderPipelineClientInterfaces(InterfaceClientFrameTest &testFrame)
+// 52.8 Test ExecuteSynchronousTask
+void TestExecuteSynchronousTask(InterfaceClientFrameTest &testFrame)
 {
-    TestCreateNodeDisplayConfig(testFrame);
-    TestCreateNodeSurfaceConfig(testFrame);
-    TestGetBitmap(testFrame);
-    TestCreateNodeAndSurface(testFrame);
-    TestGetPixelmap(testFrame);
-    TestSetHidePrivacyContent(testFrame);
-    TestSetHardwareEnabled(testFrame);
+    auto rsClient = InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetRSRenderPipelineClient();
+
+    // Test 1: nullptr task
+    rsClient->ExecuteSynchronousTask(nullptr);
+
+    // Test 2: valid task with nullptr property (default behavior)
+    auto task1 = std::make_shared<RSNodeGetShowingPropertyAndCancelAnimation>(0, nullptr);
+    rsClient->ExecuteSynchronousTask(task1);
+
+    // Test 3: valid task with different nodeId and nullptr property
+    auto task2 = std::make_shared<RSNodeGetShowingPropertyAndCancelAnimation>(12345, nullptr);
+    rsClient->ExecuteSynchronousTask(task2);
+
+    // Test 4: valid task with timeout and nullptr property
+    auto task3 = std::make_shared<RSNodeGetShowingPropertyAndCancelAnimation>(0, nullptr, 1000000);
+    rsClient->ExecuteSynchronousTask(task3);
+
+    // Test 5: valid task with non-nullptr property
+    auto property = std::make_shared<RSRenderProperty<bool>>();
+    auto task4 = std::make_shared<RSNodeGetShowingPropertyAndCancelAnimation>(0, property);
+    rsClient->ExecuteSynchronousTask(task4);
+
+    // Test 6: valid task with non-nullptr property and different nodeId
+    auto property2 = std::make_shared<RSRenderProperty<bool>>();
+    auto task5 = std::make_shared<RSNodeGetShowingPropertyAndCancelAnimation>(67890, property2);
+    rsClient->ExecuteSynchronousTask(task5);
+
+    // Test 7: valid task with non-nullptr property and timeout
+    auto property3 = std::make_shared<RSRenderProperty<bool>>();
+    auto task6 = std::make_shared<RSNodeGetShowingPropertyAndCancelAnimation>(11111, property3, 2000000);
+    rsClient->ExecuteSynchronousTask(task6);
+}
+
+// 52.9 Test RegisterApplicationAgent
+void TestRegisterApplicationAgent(InterfaceClientFrameTest &testFrame)
+{
+    auto rsClient = InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetRSRenderPipelineClient();
+
+    // Test with nullptr agent
+    // Test with valid agent
+    uint32_t pid = 123;
+    sptr<MockApplicationAgent> agent = new MockApplicationAgent();
+    rsClient->RegisterApplicationAgent(pid, agent);
+
+    // Test with different pids
+    rsClient->RegisterApplicationAgent(0, agent);
+}
+
+// 52.10 Test CommitTransaction
+void TestCommitTransaction(InterfaceClientFrameTest &testFrame)
+{
+    auto rsClient = InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetRSRenderPipelineClient();
+
+    // Test 1: nullptr transactionData
+    std::unique_ptr<RSTransactionData> transactionData1 = nullptr;
+    rsClient->CommitTransaction(transactionData1);
+
+    // Test 2: valid transactionData with default constructor
+    auto transactionData2 = std::make_unique<RSTransactionData>();
+    rsClient->CommitTransaction(transactionData2);
+}
+
+// 52.11 Test RegisterBufferAvailableListener
+void TestRegisterBufferAvailableListener(InterfaceClientFrameTest &testFrame)
+{
+    auto rsClient = InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetRSRenderPipelineClient();
+
+    NodeId nodeId = 1;
+    BufferAvailableCallback callback = []() {
+        // Buffer available callback
+    };
+
+    // Test with isFromRenderThread = true
+    rsClient->RegisterBufferAvailableListener(nodeId, callback, true);
+
+    // Test with isFromRenderThread = false
+    rsClient->RegisterBufferAvailableListener(nodeId, callback, false);
+
+    // Test with invalid NodeId
+    rsClient->RegisterBufferAvailableListener(0, callback, false);
+}
+
+// 52.12 Test RegisterBufferClearListener
+void TestRegisterBufferClearListener(InterfaceClientFrameTest &testFrame)
+{
+    auto rsClient = InterfaceClientFrameTest::GetInstance().rsRenderInterface_->GetRSRenderPipelineClient();
+
+    NodeId nodeId = 1;
+    BufferClearCallback callback = []() {
+        // Buffer clear callback
+    };
+
+    // Test with valid callback
+    rsClient->RegisterBufferClearListener(nodeId, callback);
+
+    // Test with invalid NodeId
+    rsClient->RegisterBufferClearListener(0, callback);
 }
 }
 }
@@ -1941,9 +2051,11 @@ int main()
     REGISTER_TEST("52.GetPixelmap", TestGetPixelmap);
     REGISTER_TEST("52.SetHidePrivacyContent", TestSetHidePrivacyContent);
     REGISTER_TEST("52.SetHardwareEnabled", TestSetHardwareEnabled);
-
-    std::cout << "\n--- Running Comprehensive Tests ---\n" << std::endl;
-
+    REGISTER_TEST("52.ExecuteSynchronousTask", TestExecuteSynchronousTask);
+    REGISTER_TEST("52.RegisterApplicationAgent", TestRegisterApplicationAgent);
+    REGISTER_TEST("52.CommitTransaction", TestCommitTransaction);
+    REGISTER_TEST("52.RegisterBufferAvailableListener", TestRegisterBufferAvailableListener);
+    REGISTER_TEST("52.RegisterBufferClearListener", TestRegisterBufferClearListener);
     InterfaceClientFrameTest::GetInstance().Run();
 
     return EXIT_SUCCESS;

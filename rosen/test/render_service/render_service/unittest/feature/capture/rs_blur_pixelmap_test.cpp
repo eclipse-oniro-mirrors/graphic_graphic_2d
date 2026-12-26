@@ -12,7 +12,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#if defined(RS_ENABLE_UNI_RENDER)
+
 #include <gtest/gtest.h>
 #include <cmath>
 #include <memory>
@@ -171,7 +171,7 @@ HWTEST_F(RSBlurPixelMapTest, BlurPixelMapImpl001, TestSize.Level1)
         gpuContext.get(), nullptr);
     EXPECT_FALSE(ret);
 }
- 
+
 /**
  * @tc.name: BlurPixelMapImpl002
  * @tc.desc: Test BlurPixelMapImpl with gpuContext nullptr
@@ -186,7 +186,7 @@ HWTEST_F(RSBlurPixelMapTest, BlurPixelMapImpl002, TestSize.Level1)
         nullptr, nullptr);
     EXPECT_FALSE(ret);
 }
- 
+
 /**
  * @tc.name: BlurPixelMapImpl003
  * @tc.desc: Test BlurPixelMapImpl with NaN blurRadius
@@ -202,7 +202,7 @@ HWTEST_F(RSBlurPixelMapTest, BlurPixelMapImpl003, TestSize.Level1)
         gpuContext.get(), nullptr);
     EXPECT_FALSE(ret);
 }
- 
+
 /**
  * @tc.name: BlurPixelMapImpl004
  * @tc.desc: Test BlurPixelMapImpl with negative blurRadius
@@ -218,7 +218,7 @@ HWTEST_F(RSBlurPixelMapTest, BlurPixelMapImpl004, TestSize.Level1)
         gpuContext.get(), nullptr);
     EXPECT_FALSE(ret);
 }
- 
+
 /**
  * @tc.name: BlurPixelMapImpl005
  * @tc.desc: Test BlurPixelMapImpl with very small blurRadius, should skip blur and return original
@@ -235,7 +235,7 @@ HWTEST_F(RSBlurPixelMapTest, BlurPixelMapImpl005, TestSize.Level1)
     EXPECT_TRUE(ret);
     EXPECT_EQ(blurredPixelMap, pixelMap);
 }
- 
+
 /**
  * @tc.name: BlurPixelMapImpl006
  * @tc.desc: Test BlurPixelMapImpl with valid params but no real GPU context (CreateGpuImageFromPixelMap fails)
@@ -251,7 +251,7 @@ HWTEST_F(RSBlurPixelMapTest, BlurPixelMapImpl006, TestSize.Level1)
         gpuContext.get(), nullptr);
     EXPECT_FALSE(ret);
 }
- 
+
 /**
  * @tc.name: BlurPixelMapImpl007
  * @tc.desc: Test BlurPixelMapImpl with Inf blurRadius
@@ -271,4 +271,3 @@ HWTEST_F(RSBlurPixelMapTest, BlurPixelMapImpl007, TestSize.Level1)
 
 } // namespace Rosen
 } // namespace OHOS
-#endif // RS_ENABLE_UNI_RENDER

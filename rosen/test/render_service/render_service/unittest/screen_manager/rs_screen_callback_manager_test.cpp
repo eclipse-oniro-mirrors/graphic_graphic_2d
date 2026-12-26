@@ -46,7 +46,7 @@ private:
         void OnVirtualScreenDisconnected(ScreenId id) override {};
         void OnHwcEvent(uint32_t deviceId, uint32_t eventId, const std::vector<int32_t>& eventData) override {};
         void OnActiveScreenIdChanged(ScreenId activeScreenId) override {};
-        void OnScreenBacklightChanged(const RsScreenBrightnessData&) override {};
+        void OnScreenBacklightChanged(const RsScreenBrightnessData &) override {};
         void OnGlobalBlacklistChanged(const std::unordered_set<NodeId>& globalBlackList) override {};
         void OnProcessDisconnected(ScreenId id) override {};
     };
@@ -227,12 +227,13 @@ HWTEST_F(RSScreenCallbackManagerTest, NotifyHwcEventToAgentListenersTest, TestSi
             sptr<IRemoteObject> remoteConn) override {};
         void OnScreenDisconnected(ScreenId id, ScreenChangeReason reason) override {};
         void OnScreenSwitchingNotify(bool status) override {};
+        void OnActiveScreenIdChanged(ScreenId activeScreenId) override {};
         void OnHwcEvent(uint32_t deviceId, uint32_t eventId,
             const std::vector<int32_t>& eventData) override
         {
             onHwcEventCalled = true;
         }
-        void OnActiveScreenIdChanged(ScreenId activeScreenId) override {};
+
     };
     auto mockAgentListener = sptr<MockAgentListener>::MakeSptr();
     ASSERT_EQ(callbackMgr_->agentListeners_.size(), 0);
@@ -406,6 +407,39 @@ HWTEST_F(RSScreenCallbackManagerTest, NotifyScreenDisconnectedToAgentListenersTe
 }
 
 /*
+ * @tc.name: NotifyActiveScreenIdChangedToAgentListenerTest
+ * @tc.desc: Test NotifyActiveScreenIdChangedToAgentListener
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenCallbackManagerTest, NotifyActiveScreenIdChangedToAgentListenerTest, TestSize.Level0)
+{
+    auto screenManagerAgentListener = sptr<RSScreenManagerAgentListener>::MakeSptr();
+    callbackMgr_->AddAgentListener(screenManagerAgentListener);
+    ASSERT_NE(callbackMgr_->agentListeners_.size(), 0);
+    ScreenId screenId = 100;
+    callbackMgr_->NotifyActiveScreenIdChangedToAgentListener(screenId, screenManagerAgentListener);
+    callbackMgr_->NotifyActiveScreenIdChangedToAgentListener(screenId, nullptr);
+    callbackMgr_->RemoveAgentListener(screenManagerAgentListener);
+}
+
+/*
+ * @tc.name: NotifyScreenConnectedToAgentListenerTest
+ * @tc.desc: Test NotifyScreenConnectedToAgentListener
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSScreenCallbackManagerTest, NotifyScreenConnectedToAgentListenerTest, TestSize.Level0)
+{
+    auto screenManagerAgentListener = sptr<RSScreenManagerAgentListener>::MakeSptr();
+    callbackMgr_->AddAgentListener(screenManagerAgentListener);
+    ASSERT_NE(callbackMgr_->agentListeners_.size(), 0);
+    ScreenId screenId = 100;
+    callbackMgr_->NotifyScreenConnectedToAgentListener(screenId, ScreenChangeReason::DEFAULT, nullptr);
+    callbackMgr_->RemoveAgentListener(screenManagerAgentListener);
+}
+
+/*
  * @tc.name: NotifyPhysicalScreenProcessDisconnectedTest001
  * @tc.desc: Test NotifyPhysicalScreenProcessDisconnected with null coreListener
  * @tc.type: FUNC
@@ -520,5 +554,4 @@ HWTEST_F(RSScreenCallbackManagerTest, NotifyVirtualScreenProcessDisconnectedWith
     ASSERT_EQ(mockAgent->lastReason, ScreenChangeReason::PROCESS_DISCONNECTED);
     callbackMgr_->RemoveAgentListener(mockAgent);
 }
-
 } // namespace OHOS::Rosen

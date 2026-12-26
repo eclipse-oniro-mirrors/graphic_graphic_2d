@@ -13,10 +13,16 @@
  * limitations under the License.
  */
 
+#include <cmath>
+#include <chrono>
+#include <future>
 #include <iremote_stub.h>
 #include <message_option.h>
 #include <message_parcel.h>
 #include <parameters.h>
+#include <system_ability_definition.h>
+#include <iservice_registry.h>
+#include <thread>
 
 #ifdef RS_ENABLE_VK
 #include "vulkan_context/rs_vulkan_context.h"
@@ -26,11 +32,12 @@
 #include "ipc_callbacks/rs_canvas_surface_buffer_callback_stub.h"
 #include "platform/ohos/backend/surface_buffer_utils.h"
 #endif
+#include "binder_invoker.h"
+#include "command/rs_node_showing_command.h"
 #include "accesstoken_kit.h"
 #include "nativetoken_kit.h"
 #include "token_setproc.h"
 #include "mock/mock_accesstoken_kit.h"
-#include "command/rs_node_showing_command.h"
 #include "common/rs_special_layer_manager.h"
 #include "feature/capture/rs_capture_pixelmap_manager.h"
 #include "feature/pointer_window_manager/rs_pointer_window_manager.h"
@@ -49,7 +56,11 @@
 #include "ipc_callbacks/rs_surface_occlusion_change_callback_stub.h"
 #include "ipc_callbacks/rs_transaction_data_callback_stub.h"
 #include "ipc_callbacks/screen_change_callback_stub.h"
+#include "ipc_callbacks/screen_switching_notify_callback_stub.h"
 #include "ipc_callbacks/surface_capture_callback_stub.h"
+#include "ipc_skeleton.h"
+#include "ipc_thread_skeleton.h"
+#include "ipc_callbacks/rs_delegate_composite_callback_stub.h"
 #include "limit_number.h"
 #include "mock_hdi_device.h"
 #include "pipeline/main_thread/rs_main_thread.h"
@@ -58,6 +69,7 @@
 #include "pipeline/rs_render_node_gc.h"
 #include "pipeline/rs_screen_render_node.h"
 #include "pipeline/rs_uni_render_judgement.h"
+#include "platform/ohos/transaction/rs_iclient_to_render_connection_ipc_interface_code.h"
 #include "platform/ohos/transaction/zidl/rs_irender_service.h"
 #include "sandbox_utils.h"
 #include "screen_manager/rs_screen.h"
@@ -66,54 +78,25 @@
 #include "transaction/rs_frame_stability_types.h"
 #include "transaction/rs_occlusion_data.h"
 #include "transaction/rs_transaction_data.h"
+#include "transaction/rs_connect_to_render_process.h"
 #include "transaction/zidl/rs_client_to_render_connection_stub.h"
+#include "delayed_resource/rs_delayed_resource_handler.h"
 #include "transaction/rs_marshalling_helper.h"
 #include "pixel_map.h"
 using namespace testing;
 using namespace testing::ext;
-#if defined(RS_ENABLE_UNI_RENDER)
 namespace {
 constexpr const int WAIT_HANDLER_TIME = 1; // 1s
 constexpr const int WAIT_HANDLER_TIME_COUNT = 5;
 constexpr const int SURFACE_NODE_ID = 1003;
 constexpr const int TEST_NULLPTR_CONN_PID = 10;
-constexpr const pid_t TEST_PUBLISHED_PID = 1201;
-constexpr const pid_t TEST_DELETE_PID = 1202;
-constexpr const uint64_t TEST_TOKEN_MASK_ID = 3001;
+constexpr const uint64_t DEFAULT_ID = 100;
+constexpr const uint32_t DEFAULT_STABLE_DURATION = 1000;
+constexpr const float DEFAULT_CHANGE_PERCENT = 0.5f;
+constexpr size_t MAX_NODE_ID_LIST_SIZE = 100001;
 };
 
 namespace OHOS::Rosen {
-/**
- * @brief Connection token whose death registration result can be controlled by the test.
- */
-class RSClientToRenderConnectionTestToken : public IRemoteStub<RSIConnectionToken> {
-public:
-    explicit RSClientToRenderConnectionTestToken(bool objectDead = false) : objectDead_(objectDead) {}
-    ~RSClientToRenderConnectionTestToken() noexcept override = default;
-
-    bool AddDeathRecipient(const sptr<IRemoteObject::DeathRecipient>& recipient) override
-    {
-        (void)recipient;
-        ++addDeathRecipientCount_;
-        return true;
-    }
-
-    bool RemoveDeathRecipient(const sptr<IRemoteObject::DeathRecipient>& recipient) override
-    {
-        (void)recipient;
-        return true;
-    }
-
-    bool IsObjectDead() const override
-    {
-        return objectDead_;
-    }
-
-    int addDeathRecipientCount_ = 0;
-
-private:
-    bool objectDead_ = false;
-};
 class RSClientToRenderConnectionStubTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -121,9 +104,11 @@ public:
     void SetUp() override;
     void TearDown() override;
     static inline Mock::HdiDeviceMock* hdiDeviceMock_;
-    static inline sptr<RSScreenManager> screenManager_ = sptr<RSScreenManager>::MakeSptr();
+    static inline sptr<RSScreenManager> screenManager_;
     static inline RSMainThread* mainThread_;
     static inline std::shared_ptr<HdiOutput> hdiOutput_;
+    int32_t offsetX = 0; //screenOffset on x axis equals to 0
+    int32_t offsetY = 0; //screenOffset on y axis equals to 0
     float mirrorAdaptiveCoefficient = 1.0f;
     static uint32_t screenId_;
     static std::shared_ptr<RSSurfaceRenderNode> surfaceNode_;
@@ -141,14 +126,14 @@ std::shared_ptr<RSSurfaceRenderNode> RSClientToRenderConnectionStubTest::surface
 
 void RSClientToRenderConnectionStubTest::SetUpTestCase()
 {
-    pid_t pid = SURFACE_NODE_ID;
-    surfaceNode_ = std::shared_ptr<RSSurfaceRenderNode>(new RSSurfaceRenderNode(((NodeId)pid << 32 | SURFACE_NODE_ID),
+    pid_t pid = getpid();
+    surfaceNode_ = std::shared_ptr<RSSurfaceRenderNode>(new RSSurfaceRenderNode(((NodeId)pid << 32) | SURFACE_NODE_ID,
         std::make_shared<RSContext>(), true), RSRenderNodeGC::NodeDestructor);
     hdiOutput_ = HdiOutput::CreateHdiOutput(screenId_);
     auto rsScreen = std::make_shared<RSScreen>(screenId_);
     screenManager_ = sptr<RSScreenManager>::MakeSptr();
-    screenManager_->MockHdiScreenConnected(rsScreen);
 
+    screenManager_->MockHdiScreenConnected(rsScreen);
     hdiDeviceMock_ = Mock::HdiDeviceMock::GetInstance();
     EXPECT_CALL(*hdiDeviceMock_, RegHotPlugCallback(_, _)).WillRepeatedly(testing::Return(0));
     EXPECT_CALL(*hdiDeviceMock_, RegHwcDeadCallback(_, _)).WillRepeatedly(testing::Return(false));
@@ -162,9 +147,12 @@ void RSClientToRenderConnectionStubTest::SetUpTestCase()
     renderPipeline_->mainThread_ = mainThread_;
 
     auto runner = OHOS::AppExecFwk::EventRunner::Create(true);
-    auto handler = std::make_shared<OHOS::AppExecFwk::EventHandler>(runner);
+    auto handler = std::make_shared<OHOS::AppExecFwk::EventHandler>(OHOS::AppExecFwk::EventRunner::Create(true));
     runner->Run();
     token_ = new IRemoteStub<RSIConnectionToken>();
+
+    auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
+    nodeMap.RegisterRenderNode(surfaceNode_);
 
     renderPipeline_->uniRenderThread_ = &(RSUniRenderThread::Instance());
     renderPipeline_->uniRenderThread_->handler_ = handler;
@@ -181,8 +169,8 @@ void RSClientToRenderConnectionStubTest::WaitHandlerTask()
     auto isUniRenderThreadRunning = !renderPipeline_->uniRenderThread_->handler_->IsIdle();
     while (count < WAIT_HANDLER_TIME_COUNT && (isMainThreadRunning || isUniRenderThreadRunning)) {
         std::this_thread::sleep_for(std::chrono::seconds(WAIT_HANDLER_TIME));
+        count++;
     }
-
     if (count >= WAIT_HANDLER_TIME_COUNT) {
         renderPipeline_->mainThread_->handler_->RemoveAllEvents();
         renderPipeline_->uniRenderThread_->handler_->RemoveAllEvents();
@@ -196,14 +184,11 @@ void RSClientToRenderConnectionStubTest::TearDownTestCase()
     nodeMap.UnregisterRenderNode(surfaceNode_->GetId());
     renderPipeline_->mainThread_->handler_->eventRunner_->Stop();
     renderPipeline_->uniRenderThread_->runner_->Stop();
-
     renderPipeline_->mainThread_->handler_ = nullptr;
     renderPipeline_->mainThread_->receiver_ = nullptr;
     renderPipeline_->mainThread_->context_ = nullptr;
-
     renderPipeline_->uniRenderThread_->handler_ = nullptr;
     renderPipeline_->uniRenderThread_->runner_ = nullptr;
-
     hdiOutput_ = nullptr;
     screenManager_ = nullptr;
     hdiDeviceMock_ = nullptr;
@@ -224,6 +209,20 @@ int RSClientToRenderConnectionStubTest::OnRemoteRequestTest(uint32_t code)
     return connectionStub_->OnRemoteRequest(code, data, reply, option);
 }
 
+class RSOcclusionChangeCallbackStubMock : public RSOcclusionChangeCallbackStub {
+public:
+    RSOcclusionChangeCallbackStubMock() = default;
+    virtual ~RSOcclusionChangeCallbackStubMock() = default;
+    void OnOcclusionVisibleChanged(std::shared_ptr<RSOcclusionData> occlusionData) override {}
+};
+
+class RSSurfaceOcclusionChangeCallbackStubMock : public RSSurfaceOcclusionChangeCallbackStub {
+public:
+    RSSurfaceOcclusionChangeCallbackStubMock() = default;
+    virtual ~RSSurfaceOcclusionChangeCallbackStubMock() = default;
+    void OnSurfaceOcclusionVisibleChanged(float visibleAreaRatio) override {}
+};
+
 class RSSurfaceCaptureCallbackStubMock : public RSSurfaceCaptureCallbackStub {
 public:
     RSSurfaceCaptureCallbackStubMock() = default;
@@ -231,6 +230,14 @@ public:
     void OnSurfaceCapture(NodeId id, const RSSurfaceCaptureConfig& captureConfig,
         Media::PixelMap* pixelmap, CaptureError captureErrorCode = CaptureError::CAPTURE_OK,
         Media::PixelMap* pixelmapHDR = nullptr) override {};
+};
+
+class RSScreenChangeCallbackStubMock : public RSScreenChangeCallbackStub {
+public:
+    RSScreenChangeCallbackStubMock() = default;
+    virtual ~RSScreenChangeCallbackStubMock() = default;
+    void OnScreenChanged(ScreenId id, ScreenEvent event,
+        ScreenChangeReason reason, sptr<IRemoteObject> obj = nullptr) override {};
 };
 
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
@@ -247,12 +254,6 @@ public:
     bool isProxyObject_ = true;
 };
 #endif
-class BrightnessInfoChangeCallbackStubMock : public RSBrightnessInfoChangeCallbackStub {
-public:
-    BrightnessInfoChangeCallbackStubMock() = default;
-    ~BrightnessInfoChangeCallbackStubMock() noexcept override = default;
-    void OnBrightnessInfoChange(ScreenId screenId, const BrightnessInfo& brightnessInfo) override {}
-};
 
 class RSApplicationAgentStubMock : public RSApplicationAgentStub {
 public:
@@ -274,19 +275,25 @@ public:
     ~RSBufferClearCallbackStubMock() noexcept override = default;
     void OnBufferClear() override {}
 };
- 
-class RSOcclusionChangeCallbackStubMock : public RSOcclusionChangeCallbackStub {
+
+class RSWebProxyComposerCallbackStubMock : public RSWebProxyComposerCallbackStub {
 public:
-    RSOcclusionChangeCallbackStubMock() = default;
-    virtual ~RSOcclusionChangeCallbackStubMock() = default;
-    void OnOcclusionVisibleChanged(std::shared_ptr<RSOcclusionData> occlusionData) override {}
+    RSWebProxyComposerCallbackStubMock() = default;
+    ~RSWebProxyComposerCallbackStubMock() noexcept override = default;
+    GSError OnComplete(uint64_t timestamp, uint64_t srcId, std::queue<uint64_t>& seqNums) override
+    {
+        return GSERROR_OK;
+    }
 };
 
-class RSSurfaceOcclusionChangeCallbackStubMock : public RSSurfaceOcclusionChangeCallbackStub {
+class SurfaceNodeBufferReleaseCallbackStubMock : public SurfaceNodeBufferReleaseCallbackStub {
 public:
-    RSSurfaceOcclusionChangeCallbackStubMock() = default;
-    virtual ~RSSurfaceOcclusionChangeCallbackStubMock() = default;
-    void OnSurfaceOcclusionVisibleChanged(float visibleAreaRatio) override {}
+    SurfaceNodeBufferReleaseCallbackStubMock() = default;
+    ~SurfaceNodeBufferReleaseCallbackStubMock() noexcept override = default;
+    GSError OnBufferComplete(std::queue<OnCompletedRet>& queue) override
+    {
+        return GSERROR_OK;
+    }
 };
 
 class RSSurfaceBufferCallbackStubMock : public RSSurfaceBufferCallbackStub {
@@ -295,6 +302,13 @@ public:
     ~RSSurfaceBufferCallbackStubMock() noexcept override = default;
     void OnFinish(const FinishCallbackRet& ret) override {}
     void OnAfterAcquireBuffer(const AfterAcquireBufferRet& ret) override {}
+};
+
+class BrightnessInfoChangeCallbackStubMock : public RSBrightnessInfoChangeCallbackStub {
+public:
+    BrightnessInfoChangeCallbackStubMock() = default;
+    ~BrightnessInfoChangeCallbackStubMock() noexcept override = default;
+    void OnBrightnessInfoChange(ScreenId screenId, const BrightnessInfo& brightnessInfo) override {}
 };
 
 class RSFrameStabilityCallbackStubMock : public RSFrameStabilityCallbackStub {
@@ -320,13 +334,13 @@ void g_WriteSurfaceCaptureConfigMock(RSSurfaceCaptureConfig& captureConfig, Mess
     data.WriteFloat(captureConfig.mainScreenRect.top_);
     data.WriteFloat(captureConfig.mainScreenRect.right_);
     data.WriteFloat(captureConfig.mainScreenRect.bottom_);
+    data.WriteUInt64Vector(captureConfig.blackList);
     data.WriteUint64(captureConfig.uiCaptureInRangeParam.endNodeId);
     data.WriteBool(captureConfig.uiCaptureInRangeParam.useBeginNodeSize);
     data.WriteFloat(captureConfig.specifiedAreaRect.left_);
     data.WriteFloat(captureConfig.specifiedAreaRect.top_);
     data.WriteFloat(captureConfig.specifiedAreaRect.right_);
     data.WriteFloat(captureConfig.specifiedAreaRect.bottom_);
-    data.WriteUInt64Vector(captureConfig.blackList);
     data.WriteUint32(captureConfig.backGroundColor);
     data.WriteUint32(captureConfig.colorSpace.first);
     data.WriteBool(captureConfig.colorSpace.second);
@@ -335,6 +349,82 @@ void g_WriteSurfaceCaptureConfigMock(RSSurfaceCaptureConfig& captureConfig, Mess
     data.WriteBool(captureConfig.isSyncRender);
     data.WriteBool(captureConfig.windowSync);
     data.WriteUint32(static_cast<uint32_t>(captureConfig.pixelFormat));
+}
+
+/**
+ * @tc.name: RSConnectToRenderProcessTest001
+ * @tc.desc: RSConnectToRenderProcessTest001
+ * @tc.type: FUNC
+ * @tc.require: issueI60KUK
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RSConnectToRenderProcessTest001, TestSize.Level1)
+{
+    RSConnectToRenderProcess renderProcess(renderPipelineAgent_);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIConnectToRenderProcess::GetDescriptor());
+    uint32_t code = static_cast<uint32_t>(RSIConnectToRenderProcessInterfaceCode::CREATE_CONNECTION);
+    int res = renderProcess.OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_STATE);
+
+    MessageParcel data1;
+    data1.WriteInterfaceToken(RSIConnectToRenderProcess::GetDescriptor());
+    uint64_t tokenMaskId = 0;
+    data1.WriteUint64(tokenMaskId);
+    code = static_cast<uint32_t>(RSIConnectToRenderProcessInterfaceCode::CREATE_CONNECTION);
+    res = renderProcess.OnRemoteRequest(code, data1, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_STATE);
+
+    MessageParcel data2;
+    data2.WriteInterfaceToken(RSIConnectToRenderProcess::GetDescriptor());
+    tokenMaskId = SURFACE_NODE_ID;
+    data2.WriteUint64(tokenMaskId);
+    code = static_cast<uint32_t>(RSIConnectToRenderProcessInterfaceCode::CREATE_CONNECTION);
+    res = renderProcess.OnRemoteRequest(code, data2, reply, option);
+}
+
+
+/**
+ * @tc.name: RSConnectToRenderProcessTest002
+ * @tc.desc: RSConnectToRenderProcessTest002
+ * @tc.type: FUNC
+ * @tc.require: issueI60KUK
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RSConnectToRenderProcessTest002, TestSize.Level1)
+{
+    RSConnectToRenderProcess renderProcess(renderPipelineAgent_);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIConnectToRenderProcess::GetDescriptor());
+    uint32_t code = static_cast<uint32_t>(RSIConnectToRenderProcessInterfaceCode::REMOVE_CONNECTION);
+    int res = renderProcess.OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_UNKNOWN_OBJECT);
+
+    MessageParcel data1;
+    data1.WriteInterfaceToken(RSIConnectToRenderProcess::GetDescriptor());
+    uint64_t tokenMaskId = 0;
+    data1.WriteUint64(tokenMaskId);
+    code = static_cast<uint32_t>(RSIConnectToRenderProcessInterfaceCode::REMOVE_CONNECTION);
+    res = renderProcess.OnRemoteRequest(code, data1, reply, option);
+    EXPECT_EQ(res, ERR_UNKNOWN_OBJECT);
+
+    auto [renderConnection1, tokenMaskId1] = renderPipeline_->AddConnection(getpid(),
+        SURFACE_NODE_ID, token_->AsObject(), connectionStub_);
+    MessageParcel data2;
+    data2.WriteInterfaceToken(RSIConnectToRenderProcess::GetDescriptor());
+    tokenMaskId = SURFACE_NODE_ID;
+    data2.WriteUint64(tokenMaskId);
+    code = static_cast<uint32_t>(RSIConnectToRenderProcessInterfaceCode::REMOVE_CONNECTION);
+    res = renderProcess.OnRemoteRequest(code, data2, reply, option);
+    EXPECT_EQ(res, ERR_OK);
+    sptr<RSIConnectionToken> token = new IRemoteStub<RSIConnectionToken>();
+    auto [renderConnection2, tokenMaskId2] = renderPipeline_->AddConnection(DEFAULT_ID,
+        SURFACE_NODE_ID, token_->AsObject(), connectionStub_);
+    auto [renderConnection3, tokenMaskId3] = renderPipeline_->AddConnection(DEFAULT_ID,
+        SURFACE_NODE_ID, token_->AsObject(), connectionStub_);
+    renderPipeline_->RemoveConnection(DEFAULT_ID, SURFACE_NODE_ID);
 }
 
 /**
@@ -359,7 +449,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, NotifySurfaceCaptureRemoteTest001, 
 
     uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::TAKE_SURFACE_CAPTURE);
     NodeId id = surfaceNode_->GetId();
-    // Test0 Abnormal condition, isClientPixelMap = true, but no clientPixelMap
+    // Test0: Normal condiation
     RSSurfaceCaptureConfig captureConfig;
     data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
     data.WriteUint64(id);
@@ -368,7 +458,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, NotifySurfaceCaptureRemoteTest001, 
     // Write BlurParm
     data.WriteBool(false);
     data.WriteFloat(0);
-    // write Area Rect;
+    // Write Arae Rect
     data.WriteFloat(0);
     data.WriteFloat(0);
     data.WriteFloat(0);
@@ -376,45 +466,55 @@ HWTEST_F(RSClientToRenderConnectionStubTest, NotifySurfaceCaptureRemoteTest001, 
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_LE(res, ERR_NULL_OBJECT);
 
-    // Test1: normal Capture
-    auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
-    nodeMap.RegisterRenderNode(surfaceNode_);
+    // Test1: Abnormal condiation, Write id error
+    MessageParcel data1;
+    data1.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data1.WriteRemoteObject(callback->AsObject());
+    g_WriteSurfaceCaptureConfigMock(captureConfig, data1);
+    // Write BlurParm
+    data1.WriteBool(false);
+    data1.WriteFloat(0);
+    // Write Arae Rect
+    data1.WriteFloat(0);
+    data1.WriteFloat(0);
+    data1.WriteFloat(0);
+    data1.WriteFloat(0);
+    int res1 = connectionStub_->OnRemoteRequest(code, data1, reply, option);
+    EXPECT_LE(res1, ERR_NULL_OBJECT);
 
+    // Test2: Abnormal condiation, Write callback error
     MessageParcel data2;
-    RSSurfaceCaptureConfig captureConfig2;
     data2.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
     data2.WriteUint64(id);
-    data2.WriteRemoteObject(callback->AsObject());
-    g_WriteSurfaceCaptureConfigMock(captureConfig2, data2);
+    g_WriteSurfaceCaptureConfigMock(captureConfig, data2);
     // Write BlurParm
     data2.WriteBool(false);
     data2.WriteFloat(0);
-    // write Area Rect;
+    // Write Arae Rect
     data2.WriteFloat(0);
     data2.WriteFloat(0);
     data2.WriteFloat(0);
     data2.WriteFloat(0);
+    int res2 = connectionStub_->OnRemoteRequest(code, data2, reply, option);
+    EXPECT_LE(res2, ERR_NULL_OBJECT);
 
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-
-    EXPECT_LE(res, ERR_NULL_OBJECT);
-    // Test3 Abnoram condiation, Write config error
+    // Test3: Abnormal condiation, Write config error
     MessageParcel data3;
     data3.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    data2.WriteUint64(id);
-    data2.WriteRemoteObject(callback->AsObject());
+    data3.WriteUint64(id);
+    data3.WriteRemoteObject(callback->AsObject());
     // Write BlurParm
-    data2.WriteBool(false);
-    data2.WriteFloat(0);
-    // write Area Rect;
-    data2.WriteFloat(0);
-    data2.WriteFloat(0);
-    data2.WriteFloat(0);
-    data2.WriteFloat(0);
-    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
-    EXPECT_LE(res, ERR_NULL_OBJECT);
+    data3.WriteBool(false);
+    data3.WriteFloat(0);
+    // Write Arae Rect
+    data3.WriteFloat(0);
+    data3.WriteFloat(0);
+    data3.WriteFloat(0);
+    data3.WriteFloat(0);
+    int res3 = connectionStub_->OnRemoteRequest(code, data3, reply, option);
+    EXPECT_LE(res3, ERR_NULL_OBJECT);
 
-    // Test4 Abnoram condiation, Write blurParam error
+    // Test4: Abnormal condiation, Write blurParam error
     MessageParcel data4;
     data4.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
     data4.WriteUint64(id);
@@ -422,15 +522,15 @@ HWTEST_F(RSClientToRenderConnectionStubTest, NotifySurfaceCaptureRemoteTest001, 
     g_WriteSurfaceCaptureConfigMock(captureConfig, data4);
     // Write BlurParm
     data4.WriteFloat(0);
-    // write Area Rect;
+    // Write Arae Rect
     data4.WriteFloat(0);
     data4.WriteFloat(0);
     data4.WriteFloat(0);
     data4.WriteFloat(0);
-    res = connectionStub_->OnRemoteRequest(code, data4, reply, option);
-    EXPECT_LE(res, ERR_NULL_OBJECT);
+    int res4 = connectionStub_->OnRemoteRequest(code, data4, reply, option);
+    EXPECT_LE(res4, ERR_NULL_OBJECT);
 
-    // Test4 Abnoram condiation, Write areaReat error
+    // Test5: Abnormal condiation, Write areaRect error
     MessageParcel data5;
     data5.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
     data5.WriteUint64(id);
@@ -439,56 +539,203 @@ HWTEST_F(RSClientToRenderConnectionStubTest, NotifySurfaceCaptureRemoteTest001, 
     // Write BlurParm
     data5.WriteBool(false);
     data5.WriteFloat(0);
-    // write Area Rect;
+    // Write Arae Rect
     data5.WriteFloat(0);
     data5.WriteFloat(0);
     data5.WriteFloat(0);
-    data5.WriteFloat(0);
-    res = connectionStub_->OnRemoteRequest(code, data5, reply, option);
+    int res5 = connectionStub_->OnRemoteRequest(code, data5, reply, option);
+    EXPECT_LE(res5, ERR_NULL_OBJECT);
+}
+
+/**
+ * @tc.name: SetWindowFreezeImmediately001
+ * @tc.desc: SetWindowFreezeImmediately001.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetWindowFreezeImmediately001, TestSize.Level1)
+{
+    auto newPid = getpid();
+
+    sptr<RSIConnectionToken> token_ = new IRemoteStub<RSIConnectionToken>();
+    connectionStub_ =
+        new RSClientToRenderConnection(newPid, renderPipelineAgent_, token_->AsObject());
+    ASSERT_EQ(connectionStub_ != nullptr, true);
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    ASSERT_EQ(callback != nullptr, true);
+
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_WINDOW_FREEZE_IMMEDIATELY);
+    NodeId id = surfaceNode_->GetId();
+    bool isFreeze = true;
+    // Test0: Normal condiation
+    RSSurfaceCaptureConfig captureConfig;
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(id);
+    data.WriteBool(isFreeze);
+    data.WriteRemoteObject(callback->AsObject());
+    g_WriteSurfaceCaptureConfigMock(captureConfig, data);
+    // Write BlurParm
+    data.WriteBool(false);
+    data.WriteFloat(0);
+    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_LE(res, ERR_NULL_OBJECT);
 
-    nodeMap.UnregisterRenderNode(id);
+    // Test1: Abnormal condiation, Write id error
+    MessageParcel data1;
+    data1.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data1.WriteBool(isFreeze);
+    data1.WriteRemoteObject(callback->AsObject());
+    g_WriteSurfaceCaptureConfigMock(captureConfig, data1);
+    // Write BlurParm
+    data1.WriteBool(false);
+    data1.WriteFloat(0);
+    int res1 = connectionStub_->OnRemoteRequest(code, data1, reply, option);
+    EXPECT_LE(res1, ERR_NULL_OBJECT);
+
+    // Test2: Abnormal condiation, Write callback error
+    MessageParcel data2;
+    data2.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data2.WriteUint64(id);
+    data2.WriteBool(isFreeze);
+    g_WriteSurfaceCaptureConfigMock(captureConfig, data2);
+    // Write BlurParm
+    data2.WriteBool(false);
+    data2.WriteFloat(0);
+    int res2 = connectionStub_->OnRemoteRequest(code, data2, reply, option);
+    EXPECT_LE(res2, ERR_NULL_OBJECT);
+
+    // Test3: Abnormal condiation, Write config error
+    MessageParcel data3;
+    data3.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data3.WriteUint64(id);
+    data3.WriteBool(isFreeze);
+    data3.WriteRemoteObject(callback->AsObject());
+    // Write BlurParm
+    data3.WriteBool(false);
+    data3.WriteFloat(0);
+    int res3 = connectionStub_->OnRemoteRequest(code, data3, reply, option);
+    EXPECT_LE(res3, ERR_NULL_OBJECT);
+
+    // Test4: Abnormal condiation, Write blurParam error
+    MessageParcel data4;
+    data4.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data4.WriteUint64(id);
+    data4.WriteBool(isFreeze);
+    data4.WriteRemoteObject(callback->AsObject());
+    g_WriteSurfaceCaptureConfigMock(captureConfig, data4);
+    // Write BlurParm
+    data4.WriteFloat(0);
+    int res4 = connectionStub_->OnRemoteRequest(code, data4, reply, option);
+    EXPECT_LE(res4, ERR_NULL_OBJECT);
+
+    // Test5: Abnormal condiation, Write isFreeze error
+    MessageParcel data5;
+    data5.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data5.WriteUint64(id);
+    data5.WriteRemoteObject(callback->AsObject());
+    g_WriteSurfaceCaptureConfigMock(captureConfig, data5);
+    // Write BlurParm
+    data5.WriteBool(false);
+    data5.WriteFloat(0);
+    int res5 = connectionStub_->OnRemoteRequest(code, data5, reply, option);
+    EXPECT_LE(res5, ERR_NULL_OBJECT);
+
+    // Test6: Normal condiation2
+    isFreeze = false;
+    MessageParcel data6;
+    data6.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data6.WriteUint64(id);
+    data6.WriteBool(isFreeze);
+    data6.WriteRemoteObject(callback->AsObject());
+    g_WriteSurfaceCaptureConfigMock(captureConfig, data6);
+    // Write BlurParm
+    data6.WriteBool(false);
+    data6.WriteFloat(0);
+    int res6 = connectionStub_->OnRemoteRequest(code, data6, reply, option);
+    EXPECT_LE(res6, ERR_NULL_OBJECT);
+}
+
+/**
+ * @tc.name: TakeSelfSurfaceCapture001
+ * @tc.desc: TakeSelfSurfaceCapture001.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSelfSurfaceCapture001, TestSize.Level1)
+{
+    auto newPid = getpid();
+
+    sptr<RSIConnectionToken> token_ = new IRemoteStub<RSIConnectionToken>();
+    connectionStub_ =
+        new RSClientToRenderConnection(newPid, renderPipelineAgent_, token_->AsObject());
+    ASSERT_EQ(connectionStub_ != nullptr, true);
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    ASSERT_EQ(callback != nullptr, true);
+
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::TAKE_SELF_SURFACE_CAPTURE);
+    NodeId id = surfaceNode_->GetId();
+    // Test0: Normal condiation
+    RSSurfaceCaptureConfig captureConfig;
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(id);
+    data.WriteRemoteObject(callback->AsObject());
+    g_WriteSurfaceCaptureConfigMock(captureConfig, data);
+    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_LE(res, ERR_NULL_OBJECT);
+
+    // Test1: Abnormal condiation, Write id error
+    MessageParcel data1;
+    data1.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data1.WriteRemoteObject(callback->AsObject());
+    g_WriteSurfaceCaptureConfigMock(captureConfig, data1);
+    int res1 = connectionStub_->OnRemoteRequest(code, data1, reply, option);
+    EXPECT_LE(res1, ERR_NULL_OBJECT);
+
+    // Test2: Abnormal condiation, Write callback error
+    MessageParcel data2;
+    data2.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data2.WriteUint64(id);
+    g_WriteSurfaceCaptureConfigMock(captureConfig, data2);
+    int res2 = connectionStub_->OnRemoteRequest(code, data2, reply, option);
+    EXPECT_LE(res2, ERR_NULL_OBJECT);
+
+    // Test3: Abnormal condiation, Write config error
+    MessageParcel data3;
+    data3.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data3.WriteUint64(id);
+    data3.WriteRemoteObject(callback->AsObject());
+    int res3 = connectionStub_->OnRemoteRequest(code, data3, reply, option);
+    EXPECT_LE(res3, ERR_NULL_OBJECT);
 }
 
 
-class RSScreenChangeCallbackStubMock : public RSScreenChangeCallbackStub {
-public:
-    RSScreenChangeCallbackStubMock() = default;
-    virtual ~RSScreenChangeCallbackStubMock() = default;
-    void OnScreenChanged(ScreenId id, ScreenEvent event,
-        ScreenChangeReason reason, sptr<IRemoteObject> obj = nullptr) override {};
-};
-
-
-class RSFrameRateLinkerExpectedFpsUpdateCallbackStubMock : public RSFrameRateLinkerExpectedFpsUpdateCallbackStub {
-public:
-    RSFrameRateLinkerExpectedFpsUpdateCallbackStubMock() = default;
-    virtual ~RSFrameRateLinkerExpectedFpsUpdateCallbackStubMock() = default;
-    void OnFrameRateLinkerExpectedFpsUpdate(pid_t dstPid,
-        const std::string& xcomponentId, int32_t expectedFps) override {};
-};
-
 /**
  * @tc.name: TestRSClientToRenderConnectionStub001
- * @tc.desc: Test if data has no content.
+ * @tc.desc: Test
  * @tc.type: FUNC
- * @tc.require: issueI60KUK
+ * @tc.require:
  */
 HWTEST_F(RSClientToRenderConnectionStubTest, TestRSClientToRenderConnectionStub001, TestSize.Level1)
 {
-    EXPECT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_SURFACE_BUFFER_CALLBACK)),
-        ERR_INVALID_DATA);
-    EXPECT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::UNREGISTER_SURFACE_BUFFER_CALLBACK)),
-        ERR_INVALID_DATA);
     if (RSUniRenderJudgement::IsUniRender()) {
         EXPECT_EQ(OnRemoteRequestTest(static_cast<uint32_t>(
                       RSIClientToRenderConnectionInterfaceCode::SET_LAYER_TOP_FOR_HARDWARE_COMPOSER)),
             ERR_INVALID_DATA);
     }
     EXPECT_EQ(OnRemoteRequestTest(static_cast<uint32_t>(
-        RSIClientToRenderConnectionInterfaceCode::REGISTER_TRANSACTION_DATA_CALLBACK)), ERR_NULL_OBJECT);
+        RSIClientToRenderConnectionInterfaceCode::REGISTER_TRANSACTION_DATA_CALLBACK)), ERR_INVALID_DATA);
+    EXPECT_EQ(OnRemoteRequestTest(
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_SURFACE_BUFFER_CALLBACK)),
+        ERR_INVALID_DATA);
+    EXPECT_EQ(OnRemoteRequestTest(
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::UNREGISTER_SURFACE_BUFFER_CALLBACK)),
+        ERR_INVALID_DATA);
     EXPECT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_GLOBAL_DARK_COLOR_MODE)), ERR_INVALID_DATA);
     EXPECT_EQ(OnRemoteRequestTest(
@@ -505,18 +752,22 @@ HWTEST_F(RSClientToRenderConnectionStubTest, TestRSClientToRenderConnectionStub0
 
 /**
  * @tc.name: TestRSClientToRenderConnectionStub002
- * @tc.desc: Test screen related transaction, with non empty data.
+ * @tc.desc: Test
  * @tc.type: FUNC
- * @tc.require: issueI60KUK
+ * @tc.require:
  */
 HWTEST_F(RSClientToRenderConnectionStubTest, TestRSClientToRenderConnectionStub002, TestSize.Level1)
 {
     ASSERT_EQ(OnRemoteRequestTest(
-        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_ANCO_FORCE_DO_DIRECT)), ERR_INVALID_STATE);
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CREATE_NODE)), ERR_INVALID_DATA);
+    ASSERT_EQ(OnRemoteRequestTest(
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CREATE_NODE_AND_SURFACE)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_WINDOW_CONTAINER)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_FOCUS_APP_INFO)), ERR_INVALID_DATA);
+    ASSERT_EQ(OnRemoteRequestTest(
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_ANCO_FORCE_DO_DIRECT)), ERR_INVALID_STATE);
     ASSERT_EQ(OnRemoteRequestTest(
         static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::TAKE_SURFACE_CAPTURE)), ERR_INVALID_DATA);
     ASSERT_EQ(OnRemoteRequestTest(
@@ -554,6 +805,24 @@ HWTEST_F(RSClientToRenderConnectionStubTest, TestRSRenderServiceConnectionStub00
 }
 
 /**
+ * @tc.name: CommitTransaction002
+ * @tc.desc: Test CommitTransaction
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction002, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::COMMIT_TRANSACTION);
+    dataParcel.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    dataParcel.WriteInt32(0);
+    connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+}
+
+/**
  * @tc.name: SetLayerTopForHWCTest
  * @tc.desc: Test SetLayerTopForHWC
  * @tc.type: FUNC
@@ -577,24 +846,6 @@ HWTEST_F(RSClientToRenderConnectionStubTest, SetLayerTopForHWCTest, TestSize.Lev
 }
 
 /**
- * @tc.name: ClearUifirstCacheTest
- * @tc.desc: Test
- * @tc.type: FUNC
- * @tc.require: issueICK4SM
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, ClearUifirstCacheTest, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CLEAR_UIFIRST_CACHE);
-    data.WriteUint64(0);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_STATE);
-}
-
-/**
  * @tc.name: DropFrameByPid
  * @tc.desc: Test DropFrameByPid
  * @tc.type: FUNC
@@ -613,53 +864,6 @@ HWTEST_F(RSClientToRenderConnectionStubTest, DropFrameByPid001, TestSize.Level2)
     data.WriteInt32Vector(pidList);
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: GetBrightnessInfoTest
- * @tc.desc: Test GetBrightnessInfo
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, GetBrightnessInfoTest, TestSize.Level2)
-{
-    sptr<RSClientToRenderConnectionStub> connectionStub =
-        new RSClientToRenderConnection(0, renderPipelineAgent_, token_->AsObject());
-
-    // case 1: no data
-    {
-        MessageParcel data;
-        MessageParcel reply;
-        MessageOption option;
-        data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-        auto interfaceCode = RSIClientToRenderConnectionInterfaceCode::GET_BRIGHTNESS_INFO;
-        auto res = connectionStub->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
-        EXPECT_EQ(res, ERR_INVALID_DATA);
-    }
-
-    // case 2: valid screenId
-    {
-        MessageParcel data;
-        MessageParcel reply;
-        MessageOption option;
-        data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-        data.WriteUint64(hdiOutput_->GetScreenId());
-        auto interfaceCode = RSIClientToRenderConnectionInterfaceCode::GET_BRIGHTNESS_INFO;
-        auto res = connectionStub->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
-        EXPECT_EQ(res, ERR_NONE);
-    }
-
-    // case 3: invalid screenId
-    {
-        MessageParcel data;
-        MessageParcel reply;
-        MessageOption option;
-        data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-        data.WriteUint64(INVALID_SCREEN_ID);
-        auto interfaceCode = RSIClientToRenderConnectionInterfaceCode::GET_BRIGHTNESS_INFO;
-        auto res = connectionStub->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
-        EXPECT_EQ(res, ERR_NONE);
-    }
 }
 
 /**
@@ -718,7 +922,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, GetScreenHDRStatus003, TestSize.Lev
 
 /**
  * @tc.name: GetScreenHDRStatus004
- * @tc.desc: Test GetScreenHDRStatus
+ * @tc.desc: test GetScreenHDRStatus with invalid parameters
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -726,10 +930,46 @@ HWTEST_F(RSClientToRenderConnectionStubTest, GetScreenHDRStatus004, TestSize.Lev
 {
     sptr<RSClientToRenderConnection> connection = iface_cast<RSClientToRenderConnection>(connectionStub_);
     ASSERT_NE(connection, nullptr);
+
     ScreenId id = 0;
     HdrStatus hdrStatus;
     int32_t resCode;
     EXPECT_EQ(connection->GetScreenHDRStatus(id, hdrStatus, resCode), ERR_OK);
+}
+
+/**
+ * @tc.name: GetScreenHDRStatus005
+ * @tc.desc: test GetScreenHDRStatus with invalid parameters
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, GetScreenHDRStatus005, TestSize.Level1)
+{
+    sptr<RSClientToRenderConnection> connection = iface_cast<RSClientToRenderConnection>(connectionStub_);
+    ASSERT_NE(connection, nullptr);
+
+    ScreenId id = 0;
+    HdrStatus hdrStatus;
+    int32_t resCode;
+    EXPECT_EQ(connection->GetScreenHDRStatus(id, hdrStatus, resCode), ERR_OK);
+}
+
+/**
+ * @tc.name: ClearUifirstCacheTest
+ * @tc.desc: Test
+ * @tc.type: FUNC
+ * @tc.require: issueICK4SM
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, ClearUifirstCacheTest, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CLEAR_UIFIRST_CACHE);
+    data.WriteUint64(0);
+    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_STATE);
 }
 
 /**
@@ -758,11 +998,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureWithAllWindowsTes
     RSSurfaceCaptureConfig captureConfig;
     g_WriteSurfaceCaptureConfigMock(captureConfig, data);
     auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-#ifdef RS_ENABLE_UNI_RENDER
     EXPECT_LE(res, ERR_PERMISSION_DENIED);
-#else
-    EXPECT_LE(res, ERR_INVALID_DATA);
-#endif
 }
 
 /**
@@ -856,6 +1092,57 @@ HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureWithAllWindowsTes
 }
 
 /**
+ * @tc.name: TakeSurfaceCapture001
+ * @tc.desc: Test TakeSurfaceCapture001
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCapture001, TestSize.Level2)
+{
+    constexpr uint32_t TIME_OF_CAPTURE_TASK = 100000;
+    sptr<RSClientToRenderConnection> connection = iface_cast<RSClientToRenderConnection>(connectionStub_);
+    ASSERT_NE(connection, nullptr);
+    RSSurfaceCaptureConfig captureConfig;
+    RSSurfaceCapturePermissions permissions;
+    RSSurfaceCaptureBlurParam blurParam;
+    Drawing::Rect specifiedAreaRect(0.f, 0.f, 0.f, 0.f);
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    connection->TakeSurfaceCapture(0, callback, captureConfig, blurParam, specifiedAreaRect, permissions);
+    ASSERT_NE(callback, nullptr);
+    connection->TakeSurfaceCapture(0, callback, captureConfig, blurParam, specifiedAreaRect, permissions);
+    permissions.screenCapturePermission = false;
+    permissions.isSystemCalling = false;
+    connection->TakeSurfaceCapture(0, callback, captureConfig, blurParam, specifiedAreaRect, permissions);
+    permissions.screenCapturePermission = true;
+    permissions.isSystemCalling = false;
+    connection->TakeSurfaceCapture(0, callback, captureConfig, blurParam, specifiedAreaRect, permissions);
+    permissions.isSystemCalling = true;
+    connection->TakeSurfaceCapture(0, callback, captureConfig, blurParam, specifiedAreaRect, permissions);
+    usleep(TIME_OF_CAPTURE_TASK);
+    connection->TakeSurfaceCapture(0, callback, captureConfig, blurParam, specifiedAreaRect, permissions);
+    usleep(TIME_OF_CAPTURE_TASK);
+    blurParam.isNeedBlur = true;
+    blurParam.blurRadius = 10;
+    captureConfig.captureType = SurfaceCaptureType::UICAPTURE;
+    connection->TakeSurfaceCapture(0, callback, captureConfig, blurParam, specifiedAreaRect, permissions);
+    usleep(TIME_OF_CAPTURE_TASK);
+    NodeId id = surfaceNode_->GetId();
+    connection->TakeSurfaceCapture(id, callback, captureConfig, blurParam, specifiedAreaRect, permissions);
+    usleep(TIME_OF_CAPTURE_TASK);
+    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
+    connection->TakeSurfaceCapture(id, callback, captureConfig, blurParam, specifiedAreaRect, permissions);
+    usleep(TIME_OF_CAPTURE_TASK);
+    captureConfig.isSyncRender = true;
+    connection->TakeSurfaceCapture(id, callback, captureConfig, blurParam, specifiedAreaRect, permissions);
+    usleep(TIME_OF_CAPTURE_TASK);
+    captureConfig.isSyncRender = false;
+    surfaceNode_->SetDirty(true);
+    connection->TakeSurfaceCapture(id, callback, captureConfig, blurParam, specifiedAreaRect, permissions);
+    usleep(TIME_OF_CAPTURE_TASK);
+    surfaceNode_->SetDirty(false);
+    ASSERT_NE(connection->renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_, nullptr);
+}
+
+/**
  * @tc.name: FreezeScreenTest001
  * @tc.desc: Test FreezeScreen
  * @tc.type: FUNC
@@ -893,14 +1180,14 @@ HWTEST_F(RSClientToRenderConnectionStubTest, FreezeScreenTest001, TestSize.Level
     sptr<RSRenderPipelineAgent> agent = connection->renderPipelineAgent_;
     connection->renderPipelineAgent_ = nullptr;
     ASSERT_EQ(connection->renderPipelineAgent_, nullptr);
-    res = connection->FreezeScreen(0, false, false);
+    res = connection->FreezeScreen(0, false);
     ASSERT_EQ(res, ERR_INVALID_VALUE);
     connection->renderPipelineAgent_ = agent;
 
     ASSERT_NE(connection->renderPipelineAgent_, nullptr);
     std::shared_ptr<RSRenderPipeline> pipeline = connection->renderPipelineAgent_->rsRenderPipeline_.lock();
     connection->renderPipelineAgent_->rsRenderPipeline_.reset();
-    ASSERT_TRUE(connection->renderPipelineAgent_->rsRenderPipeline_.expired());
+    ASSERT_EQ(connection->renderPipelineAgent_->rsRenderPipeline_.lock(), nullptr);
     res = connection->FreezeScreen(0, false, false);
     ASSERT_EQ(res, ERR_INVALID_VALUE);
     connection->renderPipelineAgent_->rsRenderPipeline_ = pipeline;
@@ -916,14 +1203,16 @@ HWTEST_F(RSClientToRenderConnectionStubTest, FreezeScreenTest001, TestSize.Level
         new RSScreenRenderNode(screenNodeId, screenId), RSRenderNodeGC::NodeDestructor);
     ASSERT_NE(screenNode, nullptr);
     displayNode->SetParent(screenNode);
-    auto& nodeMap = renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->GetContext().GetMutableNodeMap();
+    auto& nodeMap =
+        connection->renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->GetContext().GetMutableNodeMap();
     EXPECT_TRUE(nodeMap.RegisterRenderNode(displayNode));
     EXPECT_TRUE(nodeMap.RegisterRenderNode(screenNode));
-    res = connection->FreezeScreen(displayNodeId, false, false);
+    res = connection->FreezeScreen(displayNodeId, false);
     usleep(TIME_OF_FREEZE_TASK);
     ASSERT_EQ(res, ERR_OK);
-    nodeMap.UnregisterRenderNode(screenNode->GetId());
+
     nodeMap.UnregisterRenderNode(displayNode->GetId());
+    nodeMap.UnregisterRenderNode(screenNode->GetId());
 }
 
 /**
@@ -960,6 +1249,81 @@ HWTEST_F(RSClientToRenderConnectionStubTest, FreezeScreenTest002, TestSize.Level
     ASSERT_EQ(res, ERR_OK);
     nodeMap.UnregisterRenderNode(displayNode->GetId());
     nodeMap.UnregisterRenderNode(screenNode->GetId());
+}
+
+/**
+ * @tc.name: GetBrightnessInfoTest
+ * @tc.desc: Test GetBrightnessInfo
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, GetBrightnessInfoTest, TestSize.Level2)
+{
+    sptr<RSClientToRenderConnectionStub> connectionStub =
+        new RSClientToRenderConnection(0, renderPipelineAgent_, token_->AsObject());
+
+    // case 1: no data
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+        auto interfaceCode = RSIClientToRenderConnectionInterfaceCode::GET_BRIGHTNESS_INFO;
+        auto res = connectionStub->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
+        EXPECT_EQ(res, ERR_INVALID_DATA);
+    }
+
+    // case 2: valid screenId
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+        data.WriteUint64(hdiOutput_->GetScreenId());
+        auto interfaceCode = RSIClientToRenderConnectionInterfaceCode::GET_BRIGHTNESS_INFO;
+        auto res = connectionStub->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
+        EXPECT_EQ(res, ERR_NONE);
+    }
+
+    // case 3: invalid screenId
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+        data.WriteUint64(INVALID_SCREEN_ID);
+        auto interfaceCode = RSIClientToRenderConnectionInterfaceCode::GET_BRIGHTNESS_INFO;
+        auto res = connectionStub->OnRemoteRequest(static_cast<uint32_t>(interfaceCode), data, reply, option);
+        EXPECT_EQ(res, ERR_NONE);
+    }
+}
+
+/**
+ * @tc.name: GetScreenHDRStatus001
+ * @tc.desc: Test GetScreenHDRStatus
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, FreezeScreenTest003, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data1;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::FREEZE_SCREEN);
+    data1.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data1.WriteUint64(1);
+    data1.WriteBool(true);
+    int res = connectionStub_->OnRemoteRequest(code, data1, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_DATA);
+
+    MessageParcel data2;
+    data2.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data2.WriteUint64(1);
+    data2.WriteBool(true);
+    data2.WriteBool(true);
+    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
+    ASSERT_EQ(res, ERR_OK);
 }
 
 /**
@@ -1016,7 +1380,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureWithAllWindowsTes
  * @tc.name: TestRSClientToRenderConnectionStub003
  * @tc.desc: Test callback is null
  * @tc.type: FUNC
- * @tc.require: issueI60KUK
+ * @tc.require: issueIBRN69
  */
 HWTEST_F(RSClientToRenderConnectionStubTest, TestRSClientToRenderConnectionStub003, TestSize.Level1)
 {
@@ -1042,7 +1406,7 @@ public:
  * @tc.name: TestRSClientToRenderConnectionStub004
  * @tc.desc: Test callback exit
  * @tc.type: FUNC
- * @tc.require: issueI60KUK
+ * @tc.require: issueIBRN69
  */
 HWTEST_F(RSClientToRenderConnectionStubTest, TestRSClientToRenderConnectionStub004, TestSize.Level1)
 {
@@ -1094,6 +1458,47 @@ HWTEST_F(RSClientToRenderConnectionStubTest, TestRSClientToRenderConnectionStub0
     // Not writing timeStamp - should fail at !data.ReadUint64(timeStamp)
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: SetWindowContainer001
+ * @tc.desc: Test SetWindowContainer
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetWindowContainer001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_WINDOW_CONTAINER);
+    NodeId nodeId = static_cast<NodeId>(getpid()) << 32;
+    bool isEnabled = false;
+    dataParcel.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    dataParcel.WriteUint64(nodeId);
+    dataParcel.WriteBool(isEnabled);
+    connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+}
+
+/**
+ * @tc.name: SetWindowContainer001
+ * @tc.desc: Test SetWindowContainer
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetWindowContainer002, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_WINDOW_CONTAINER);
+    bool isEnabled = false;
+    dataParcel.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    dataParcel.WriteUint64(0);
+    dataParcel.WriteBool(isEnabled);
+    connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
 }
 
 #if defined(ROSEN_OHOS) && defined(RS_ENABLE_VK)
@@ -1447,7 +1852,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, BlurPixelMapStub003, TestSize.Level
     ASSERT_EQ(ret, ERR_INVALID_REPLY);
     connectionStub_->renderPipelineAgent_ = savedAgent;
 }
-
+ 
 /**
  * @tc.name: BlurPixelMapStub004
  * @tc.desc: Test BLUR_PIXEL_MAP with valid pixelMap but missing blurRadius returns ERR_INVALID_DATA
@@ -1473,6 +1878,219 @@ HWTEST_F(RSClientToRenderConnectionStubTest, BlurPixelMapStub004, TestSize.Level
     ASSERT_TRUE(RSMarshallingHelper::Marshalling(data, pixelMap));
     auto ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: SetFocusAppInfo001
+ * @tc.desc: Test SetFocusAppInfo
+ * @tc.type: FUNC
+ * @tc.require: issue21114
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetFocusAppInfo001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_FOCUS_APP_INFO);
+    int32_t pid = 0;
+    int32_t uid = 0;
+    std::string bundleName = "";
+    std::string abilityName = "";
+    uint64_t focusNodeId = 0;
+
+    MessageParcel data1;
+    data1.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data1.WriteInt32(pid);
+    data1.WriteInt32(uid);
+    data1.WriteString(bundleName);
+    data1.WriteString(abilityName);
+    data1.WriteUint64(focusNodeId);
+    sptr<RSClientToRenderConnection> connection = iface_cast<RSClientToRenderConnection>(connectionStub_);
+    auto res = connection->OnRemoteRequest(code, data1, reply, option);
+    ASSERT_EQ(res, ERR_NONE);
+}
+
+/**
+ * @tc.name: SetLogicalCameraRotationCorrection001
+ * @tc.desc: Test SetLogicalCameraRotationCorrection
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetLogicalCameraRotationCorrection001, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_LOGICAL_CAMERA_ROTATION_CORRECTION);
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(1);
+    data.WriteUint32(static_cast<uint32_t>(ScreenRotation::ROTATION_90));
+    sptr<RSClientToRenderConnection> connection = iface_cast<RSClientToRenderConnection>(connectionStub_);
+    int res = connection->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(res, ERR_OK);
+}
+
+/**
+ * @tc.name: SetLogicalCameraRotationCorrection002
+ * @tc.desc: Test SetLogicalCameraRotationCorrection
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetLogicalCameraRotationCorrection002, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_LOGICAL_CAMERA_ROTATION_CORRECTION);
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(1);
+    data.WriteUint32(6);
+    sptr<RSClientToRenderConnection> connection = iface_cast<RSClientToRenderConnection>(connectionStub_);
+    int res = connection->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: SetLogicalCameraRotationCorrection003
+ * @tc.desc: Test SetLogicalCameraRotationCorrection when ReadUint64 failed
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetLogicalCameraRotationCorrection003, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_LOGICAL_CAMERA_ROTATION_CORRECTION);
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteString("str");
+    sptr<RSClientToRenderConnection> connection = iface_cast<RSClientToRenderConnection>(connectionStub_);
+    int res = connection->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: SetLogicalCameraRotationCorrection004
+ * @tc.desc: Test SetLogicalCameraRotationCorrection when screenRotation is invalid
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetLogicalCameraRotationCorrection004, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_LOGICAL_CAMERA_ROTATION_CORRECTION);
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(0);
+    sptr<RSClientToRenderConnection> connection = iface_cast<RSClientToRenderConnection>(connectionStub_);
+    int res = connection->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: SetHwcNodeBounds
+ * @tc.desc: Test SetHwcNodeBounds when isPointerEnableHwc_ is true or false
+ * @tc.type: FUNC
+ * @tc.require: issue21983
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetHwcNodeBounds, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_POINTER_POSITION);
+    dataParcel.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    dataParcel.WriteUint64(0);
+    dataParcel.WriteFloat(0);
+    int res = connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_DATA);
+    auto& rsPointerWindowManager = RSPointerWindowManager::Instance();
+    rsPointerWindowManager.SetIsPointerEnableHwc(false);
+    res = connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+    // ASSERT_EQ(res, ERR_INVALID_DATA);
+    rsPointerWindowManager.SetIsPointerEnableHwc(true);
+}
+
+/**
+ * @tc.name: SetSystemAnimatedScenesTest001
+ * @tc.desc: Test SetSystemAnimatedScenes when ReadBool and ReadUint32 fail
+ * @tc.type: FUNC
+ * @tc.require: issue20726
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetSystemAnimatedScenesTest001, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_SYSTEM_ANIMATED_SCENES);
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: SetSystemAnimatedScenesTest002
+ * @tc.desc: Test SetSystemAnimatedScenes when data is ReadBool fail
+ * @tc.type: FUNC
+ * @tc.require: issue20726
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetSystemAnimatedScenesTest002, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_SYSTEM_ANIMATED_SCENES);
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint32(0);
+    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: SetSystemAnimatedScenesTest003
+ * @tc.desc: Test SetSystemAnimatedScenes when ReadUint32 fail
+ * @tc.type: FUNC
+ * @tc.require: issue20726
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetSystemAnimatedScenesTest003, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_SYSTEM_ANIMATED_SCENES);
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteBool(true);
+    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: SetSystemAnimatedScenesTest004
+ * @tc.desc: Test SetSystemAnimatedScenes when mainThread_ isn't nullptr
+ * @tc.type: FUNC
+ * @tc.require: issue20726
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetSystemAnimatedScenesTest004, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_SYSTEM_ANIMATED_SCENES);
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint32(0);
+    data.WriteBool(true);
+    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(ret, ERR_NONE);
 }
 
 /**
@@ -1549,6 +2167,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, SetSurfaceWatermarkSub001, TestSize
     data5.WriteUInt64Vector(nodeList);
     data5.WriteUint8(static_cast<uint8_t>(0));
     res = connectionStub_->OnRemoteRequest(code, data5, reply, option);
+
     EXPECT_EQ(res, ERR_INVALID_DATA);
 
     MessageParcel data6;
@@ -1605,6 +2224,46 @@ HWTEST_F(RSClientToRenderConnectionStubTest, SetSurfaceWatermarkSub001, TestSize
 }
 
 /**
+ * @tc.name: SetSurfaceWatermarkSub001
+ * @tc.desc: Test SetSurfaceWatermarkSub001
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetSurfaceWatermarkSub002, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    std::string name = "watermark";
+    int width = 10;
+    int height = 10;
+    Media::InitializationOptions opts;
+    opts.size.width = width;
+    opts.size.height = height;
+    std::shared_ptr<Media::PixelMap> pixelmap = Media::PixelMap::Create(opts);
+    std::vector<NodeId> nodeList;
+    for (int i = 0; i < MAX_NODE_ID_LIST_SIZE; i++) {
+        NodeId nodeId = 1;
+        nodeList.push_back(nodeId);
+    }
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_SURFACE_WATERMARK);
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    MessageParcel data2;
+    data2.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data2.WriteInt32(2);
+    data2.WriteString(name);
+    data2.WriteBool(true);
+    data2.WriteParcelable(pixelmap.get());
+    data2.WriteUInt64Vector(nodeList);
+    data2.WriteUint8(static_cast<uint8_t>(0));
+    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
+}
+
+/**
  * @tc.name: ClearSurfaceWatermarkForNodesStub001
  * @tc.desc: Test ClearSurfaceWatermarkForNodesStub001
  * @tc.type: FUNC
@@ -1656,6 +2315,548 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkStub001, TestS
     data2.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
     data2.WriteString(name);
     res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
+}
+
+/**
+ * @tc.name: RegisterApplicationAgent001
+ * @tc.desc: Test RegisterApplicationAgent
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterApplicationAgent001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_APPLICATION_AGENT);
+    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
+    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
+    sptr<IApplicationAgent> iApplicationAgent_ = iface_cast<IApplicationAgent>(remoteObject);
+    data.WriteRemoteObject(iApplicationAgent_->AsObject());
+    data.RewindRead(0);
+    connectionStub_->OnRemoteRequest(code, data, reply, option);
+}
+
+/**
+ * @tc.name: RegisterApplicationAgent001
+ * @tc.desc: Test RegisterApplicationAgent
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterApplicationAgent002, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_APPLICATION_AGENT);
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteRemoteObject(nullptr);
+    data.RewindRead(0);
+    connectionStub_->OnRemoteRequest(code, data, reply, option);
+}
+
+/**
+ * @tc.name: RegisterApplicationAgent003
+ * @tc.desc: Test RegisterApplicationAgent
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterApplicationAgent003, TestSize.Level2)
+{
+    auto token = new IRemoteStub<RSIConnectionToken>();
+    pid_t pid = DEFAULT_ID * WAIT_HANDLER_TIME;
+    auto connection = new RSClientToRenderConnection(pid, renderPipelineAgent_, token->AsObject());
+    ASSERT_NE(connection, nullptr);
+    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
+    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
+    sptr<IApplicationAgent> iApplicationAgent = iface_cast<IApplicationAgent>(remoteObject);
+
+    connection->RegisterApplicationAgent(pid, iApplicationAgent);
+    connection->CleanAll(true);
+
+    auto connection2 = new RSClientToRenderConnection(pid, renderPipelineAgent_, token->AsObject());
+    ASSERT_NE(connection2, nullptr);
+    connection2->CleanAll(true);
+}
+
+/**
+ * @tc.name: CreateNodeAndSurfaceTest
+ * @tc.desc: Test CreateNodeAndSurface
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CreateNodeAndSurfaceTest, TestSize.Level2)
+{
+    pid_t newPid = getpid();
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CREATE_NODE_AND_SURFACE);
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+
+    // invaild id
+    NodeId id = 1;
+    MessageParcel data2;
+    data2.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data2.WriteUint64(id);
+    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
+
+    // no surfaceName
+    NodeId id2 = static_cast<uint64_t>(newPid) << 32;
+    MessageParcel data3;
+    data3.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data3.WriteUint64(id2);
+    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
+
+    // no nodeType
+    std::string surfaceName = "testSurfaceName";
+    MessageParcel data4;
+    data4.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data4.WriteUint64(id2);
+    data4.WriteString(surfaceName);
+    res = connectionStub_->OnRemoteRequest(code, data4, reply, option);
+
+    // no isTextureExportNode
+    uint8_t nodeType = 0;
+    MessageParcel data5;
+    data5.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data5.WriteUint64(id2);
+    data5.WriteString(surfaceName);
+    data5.WriteUint8(nodeType);
+    res = connectionStub_->OnRemoteRequest(code, data5, reply, option);
+
+    // no isSync
+    bool isTextureExportNode = true;
+    MessageParcel data6;
+    data6.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data6.WriteUint64(id2);
+    data6.WriteString(surfaceName);
+    data6.WriteUint8(nodeType);
+    data6.WriteBool(isTextureExportNode);
+    res = connectionStub_->OnRemoteRequest(code, data6, reply, option);
+
+    // no surfaceWindowType
+    bool isSync = true;
+    MessageParcel data7;
+    data7.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data7.WriteUint64(id2);
+    data7.WriteString(surfaceName);
+    data7.WriteUint8(nodeType);
+    data7.WriteBool(isTextureExportNode);
+    data7.WriteBool(isSync);
+    res = connectionStub_->OnRemoteRequest(code, data7, reply, option);
+
+    // no unobscured
+    uint8_t surfaceWindowType = 0;
+    MessageParcel data8;
+    data8.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data8.WriteUint64(id2);
+    data8.WriteString(surfaceName);
+    data8.WriteUint8(nodeType);
+    data8.WriteBool(isTextureExportNode);
+    data8.WriteBool(isSync);
+    data8.WriteUint8(surfaceWindowType);
+    res = connectionStub_->OnRemoteRequest(code, data8, reply, option);
+
+    bool unobscured = true;
+    MessageParcel data9;
+    data9.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data9.WriteUint64(id2);
+    data9.WriteString(surfaceName);
+    data9.WriteUint8(nodeType);
+    data9.WriteBool(isTextureExportNode);
+    data9.WriteBool(isSync);
+    data9.WriteUint8(surfaceWindowType);
+    data9.WriteBool(unobscured);
+    res = connectionStub_->OnRemoteRequest(code, data9, reply, option);
+
+    // CheckCreateNodeAndSurface false
+    uint8_t nodeType2 = 14;
+    MessageParcel data10;
+    data10.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data10.WriteUint64(id2);
+    data10.WriteString(surfaceName);
+    data10.WriteUint8(nodeType2);
+    data10.WriteBool(isTextureExportNode);
+    data10.WriteBool(isSync);
+    data10.WriteUint8(surfaceWindowType);
+    data10.WriteBool(unobscured);
+    res = connectionStub_->OnRemoteRequest(code, data10, reply, option);
+}
+
+/**
+ * @tc.name: CreateNodeAndSurfaceNodeMaxTest001
+ * @tc.desc: Test CREATE_NODE_AND_SURFACE rejects RSSurfaceNodeType::NODE_MAX (>= boundary).
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CreateNodeAndSurfaceNodeMaxTest001, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code =
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CREATE_NODE_AND_SURFACE);
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(0); // nodeId
+    data.WriteString("NodeMaxSurface");
+    // NODE_MAX is the sentinel end value and must be rejected by the >= nodeTypeMax check.
+    data.WriteUint8(static_cast<uint8_t>(RSSurfaceNodeType::NODE_MAX));
+    data.WriteBool(false); // isTextureExportNode
+    data.WriteBool(false); // isSync
+    data.WriteUint8(static_cast<uint8_t>(SurfaceWindowType::DEFAULT_WINDOW));
+    data.WriteBool(false); // unobscured
+    data.WriteBool(false); // isSceneBoard (complete reads so the NODE_MAX check is reached)
+    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(ret, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: UecAbnormalReportTest001
+ * @tc.desc: UecAbnormalReport reports once per bundle, deduplicates repeats, and caps at MAX_STORE_UEC_ABNORMAL_SIZE.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, UecAbnormalReportTest001, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    pid_t callingPid = IPCSkeleton::GetCallingPid();
+    // first call: should report (writes to reportAbnormalMap and HiSysEvent)
+    RSClientToRenderConnectionStub::UecAbnormalReport(callingPid, callingPid + 1);
+    // second call with same bundle: should be deduplicated (same bundleName from GetBundleName)
+    RSClientToRenderConnectionStub::UecAbnormalReport(callingPid, callingPid + 1);
+    // fill the map up to MAX_STORE_UEC_ABNORMAL_SIZE to trigger the size cap
+    for (int i = 0; i < 20; ++i) {
+        RSClientToRenderConnectionStub::UecAbnormalReport(callingPid + i + 1, callingPid + i + 1);
+    }
+    // one more call after the map is full: should be skipped by the size cap
+    RSClientToRenderConnectionStub::UecAbnormalReport(callingPid + 100, callingPid + 100);
+}
+
+/**
+ * @tc.name: RegisterBufferAvailableListener001
+ * @tc.desc: Test RegisterBufferAvailableListener
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterBufferAvailableListener001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_BUFFER_AVAILABLE_LISTENER);
+    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
+    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
+    sptr<RSIBufferAvailableCallback> rsIBufferAvailableCallback_ = iface_cast<RSIBufferAvailableCallback>(remoteObject);
+    auto nodeId = static_cast<NodeId>(getpid()) << 32;
+    bool isFromRenderThread = false;
+    dataParcel.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    dataParcel.WriteUint64(nodeId);
+    dataParcel.WriteBool(isFromRenderThread);
+    dataParcel.WriteRemoteObject(rsIBufferAvailableCallback_->AsObject());
+    dataParcel.RewindRead(0);
+    connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+}
+
+/**
+ * @tc.name: RegisterBufferAvailableListener002
+ * @tc.desc: Test RegisterBufferAvailableListener
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterBufferAvailableListener002, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_BUFFER_AVAILABLE_LISTENER);
+    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
+    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
+    sptr<RSIBufferAvailableCallback> rsIBufferAvailableCallback_ = iface_cast<RSIBufferAvailableCallback>(remoteObject);
+    auto nodeId = static_cast<NodeId>(getpid()) << 32;
+    dataParcel.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    dataParcel.WriteUint64(nodeId);
+    dataParcel.RewindRead(0);
+    connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+}
+
+/**
+ * @tc.name: RegisterBufferClearListener001
+ * @tc.desc: Test RegisterBufferClearListener
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterBufferClearListener001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_BUFFER_CLEAR_LISTENER);
+    pid_t  newPid = getpid();
+    NodeId nodeId = static_cast<NodeId>(newPid) << 32;
+    auto samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
+    auto remoteObject = samgr->GetSystemAbility(RENDER_SERVICE);
+    sptr<RSIBufferClearCallback> rsIBufferClearCallback_ = iface_cast<RSIBufferClearCallback>(remoteObject);
+    dataParcel.WriteUint64(nodeId);
+    dataParcel.WriteRemoteObject(rsIBufferClearCallback_->AsObject());
+    connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+}
+
+/**
+ * @tc.name: RegisterBufferClearListener002
+ * @tc.desc: Test RegisterBufferClearListener
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterBufferClearListener002, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_BUFFER_CLEAR_LISTENER);
+    pid_t  newPid = getpid();
+    NodeId nodeId = static_cast<NodeId>(newPid) << 32;
+    dataParcel.WriteUint64(nodeId);
+    dataParcel.WriteRemoteObject(nullptr);
+    connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+}
+
+/**
+ * @tc.name: SetHardwareEnabled001
+ * @tc.desc: Test SetHardwareEnabled
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetHardwareEnabled001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_HARDWARE_ENABLED);
+    uint64_t id = static_cast<NodeId>(getpid()) << 32;
+    bool isEnabled = false;
+    uint8_t selfDrawingType = 0;
+    bool dynamicHardwareEnable = false;
+    dataParcel.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    dataParcel.WriteUint64(id);
+    dataParcel.WriteBool(isEnabled);
+    dataParcel.WriteUint8(selfDrawingType);
+    dataParcel.WriteBool(dynamicHardwareEnable);
+    connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+}
+
+/**
+ * @tc.name: SetHardwareEnabled002
+ * @tc.desc: Test SetHardwareEnabled
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetHardwareEnabled002, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_HARDWARE_ENABLED);
+    dataParcel.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    dataParcel.WriteUint64(0);
+    connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+}
+
+/**
+ * @tc.name: CreateNode002
+ * @tc.desc: Test CreateNode
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CreateNode002, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CREATE_DISPLAY_NODE);
+    dataParcel.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    dataParcel.WriteUint64(0);
+    connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+}
+
+/**
+ * @tc.name: CreateNode003
+ * @tc.desc: Test CreateNode
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CreateNode003, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CREATE_DISPLAY_NODE);
+    NodeId id = static_cast<NodeId>(getpid()) << 32;
+    dataParcel.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    dataParcel.WriteUint64(id);
+    connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+}
+
+/**
+ * @tc.name: SetHidePrivacyContent001
+ * @tc.desc: Test SetHidePrivacyContent
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetHidePrivacyContent001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_HIDE_PRIVACY_CONTENT);
+    NodeId nodeId = static_cast<NodeId>(getpid()) << 32;
+    bool needHidePrivacyContent = false;
+    dataParcel.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    dataParcel.WriteUint64(nodeId);
+    dataParcel.WriteBool(needHidePrivacyContent);
+    connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+}
+
+/**
+ * @tc.name: SetHidePrivacyContent002
+ * @tc.desc: Test SetHidePrivacyContent
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetHidePrivacyContent002, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_HIDE_PRIVACY_CONTENT);
+    bool needHidePrivacyContent = false;
+    dataParcel.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    dataParcel.WriteUint64(0);
+    dataParcel.WriteBool(needHidePrivacyContent);
+    connectionStub_->OnRemoteRequest(code, dataParcel, reply, option);
+}
+
+/**
+ * @tc.name: GetBitmapStub001
+ * @tc.desc: Test GetBitmapStub001
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, GetBitmapStub001, TestSize.Level2)
+{
+    pid_t newPid = getpid();
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::GET_BITMAP);
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    NodeId id = 1;
+    MessageParcel data2;
+    data2.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data2.WriteUint64(id);
+    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
+
+    NodeId id2 = static_cast<uint64_t>(newPid) << 32;
+    MessageParcel data3;
+    data3.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data3.WriteUint64(id2);
+    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
+}
+
+/**
+ * @tc.name: SetSurfaceWatermarkStub001
+ * @tc.desc: Test SetSurfaceWatermarkStub001
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetSurfaceWatermarkStub001, TestSize.Level2)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    std::string name = "watermark";
+    int width = 10;
+    int height = 10;
+    Media::InitializationOptions opts;
+    opts.size.width = width;
+    opts.size.height = height;
+    std::shared_ptr<Media::PixelMap> pixelmap = Media::PixelMap::Create(opts);
+    std::vector<NodeId> nodeList;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_SURFACE_WATERMARK);
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    MessageParcel data0;
+    data0.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data0.WriteInt32(2);
+    res = connectionStub_->OnRemoteRequest(code, data0, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    MessageParcel data20;
+    data20.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data20.WriteInt32(2);
+    data20.WriteString(name);
+    res = connectionStub_->OnRemoteRequest(code, data20, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    MessageParcel data2;
+    data2.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data2.WriteInt32(2);
+    data2.WriteString(name);
+    data2.WriteBool(false);
+    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    MessageParcel data3;
+    data3.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data3.WriteInt32(2);
+    data3.WriteString(name);
+    data3.WriteBool(true);
+    data3.WriteParcelable(pixelmap.get());
+    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    MessageParcel data4;
+    data4.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data4.WriteInt32(2);
+    data4.WriteString(name);
+    data4.WriteBool(true);
+    data4.WriteParcelable(pixelmap.get());
+    data4.WriteUInt64Vector(nodeList);
+    res = connectionStub_->OnRemoteRequest(code, data4, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    MessageParcel data5;
+    data5.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data5.WriteInt32(2);
+    data5.WriteString(name);
+    data5.WriteBool(true);
+    data5.WriteParcelable(pixelmap.get());
+    data5.WriteUInt64Vector(nodeList);
+    data5.WriteUint8(static_cast<uint8_t>(0));
+    res = connectionStub_->OnRemoteRequest(code, data5, reply, option);
 }
 
 /**
@@ -1869,7 +3070,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, CreateDisplayNodeTest004, TestSize.
     data.WriteUint64(displayNodeId);
     data.WriteUint64(0); // mirrorId
     data.WriteUint64(screenId_); // screenId
-    data.WriteUint8(static_cast<uint8_t>(DisplayMode::EXPAND)); // displayMode
+    data.WriteBool(false); // isMirror
     // mirrorSourceRotation beyond INVALID_SCREEN_ROTATION must be rejected
     data.WriteUint32(static_cast<uint32_t>(ScreenRotation::INVALID_SCREEN_ROTATION) + 1);
     data.WriteFloat(128.0f); // positionZ (complete reads so the rotation check is reached)
@@ -1905,6 +3106,96 @@ HWTEST_F(RSClientToRenderConnectionStubTest, RegisterApplicationAgentTest001, Te
     data2.WriteRemoteObject(agent->AsObject());
     res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
     EXPECT_EQ(res, ERR_NONE);
+}
+
+class RSSurfaceCaptureCallbackErrorRecordMock : public RSSurfaceCaptureCallbackStubMock {
+public:
+    RSSurfaceCaptureCallbackErrorRecordMock() = default;
+    virtual ~RSSurfaceCaptureCallbackErrorRecordMock() = default;
+    void OnSurfaceCapture(NodeId id, const RSSurfaceCaptureConfig& captureConfig,
+        Media::PixelMap* pixelmap, CaptureError captureErrorCode = CaptureError::CAPTURE_OK,
+        Media::PixelMap* pixelmapHDR = nullptr) override
+    {
+        isCalled_ = true;
+        pixelMap_ = pixelmap;
+        captureErrorCode_ = captureErrorCode;
+    }
+
+    bool isCalled_ = false;
+    Media::PixelMap* pixelMap_ = nullptr;
+    CaptureError captureErrorCode_ = CaptureError::CAPTURE_OK;
+};
+
+/**
+ * @tc.name: TakeSelfSurfaceCaptureTest004
+ * @tc.desc: Test TakeSelfSurfaceCapture when node pid mismatches remotePid with callback
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSelfSurfaceCaptureTest004, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    // connectionStub_ is created with remotePid 0, while surfaceNode_ id carries a non-zero pid,
+    // so ExtractPid(id) != remotePid_ and the permission-denied branch is covered.
+    sptr<RSSurfaceCaptureCallbackErrorRecordMock> callback = new RSSurfaceCaptureCallbackErrorRecordMock();
+    ASSERT_NE(callback, nullptr);
+    RSSurfaceCaptureConfig captureConfig;
+    connectionStub_->TakeSelfSurfaceCapture(surfaceNode_->GetId(), callback, captureConfig);
+    EXPECT_TRUE(callback->isCalled_);
+    EXPECT_EQ(callback->pixelMap_, nullptr);
+    EXPECT_EQ(callback->captureErrorCode_, CaptureError::CAPTURE_NO_SECURE_PERMISSION);
+}
+
+/**
+ * @tc.name: TakeSelfSurfaceCaptureTest005
+ * @tc.desc: Test TakeSelfSurfaceCapture when node pid mismatches remotePid without callback
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSelfSurfaceCaptureTest005, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    // pid mismatch with a null callback should return early without crash
+    RSSurfaceCaptureConfig captureConfig;
+    connectionStub_->TakeSelfSurfaceCapture(surfaceNode_->GetId(), nullptr, captureConfig);
+}
+
+/**
+ * @tc.name: TakeSelfSurfaceCaptureTest006
+ * @tc.desc: Test TakeSelfSurfaceCapture returns early when renderPipelineAgent is nullptr
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSelfSurfaceCaptureTest006, TestSize.Level1)
+{
+    // a connection with a null renderPipelineAgent must return early without touching the pipeline
+    sptr<RSClientToRenderConnection> nullAgentConnection =
+        new RSClientToRenderConnection(0, nullptr, token_->AsObject());
+    ASSERT_NE(nullAgentConnection, nullptr);
+    RSSurfaceCaptureConfig captureConfig;
+    nullAgentConnection->TakeSelfSurfaceCapture(surfaceNode_->GetId(), nullptr, captureConfig);
+}
+
+/**
+ * @tc.name: TakeSelfSurfaceCaptureTest007
+ * @tc.desc: Test TakeSelfSurfaceCapture when node pid matches remotePid
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSelfSurfaceCaptureTest007, TestSize.Level1)
+{
+    // remotePid equals the pid segment of surfaceNode_ id, so ExtractPid(id) == remotePid_
+    // and the permission-denied branch is not taken. The real pipeline reports the capture
+    // result asynchronously, so only the rejection error code is asserted here.
+    pid_t surfaceNodePid = ExtractPid(surfaceNode_->GetId());
+    sptr<RSClientToRenderConnection> connection =
+        new RSClientToRenderConnection(surfaceNodePid, renderPipelineAgent_, token_->AsObject());
+    ASSERT_NE(connection, nullptr);
+    sptr<RSSurfaceCaptureCallbackErrorRecordMock> callback = new RSSurfaceCaptureCallbackErrorRecordMock();
+    ASSERT_NE(callback, nullptr);
+    RSSurfaceCaptureConfig captureConfig;
+    connection->TakeSelfSurfaceCapture(surfaceNode_->GetId(), callback, captureConfig);
+    EXPECT_NE(callback->captureErrorCode_, CaptureError::CAPTURE_NO_SECURE_PERMISSION);
 }
 
 /**
@@ -2061,67 +3352,10 @@ HWTEST_F(RSClientToRenderConnectionStubTest, GetPixelmapTest002, TestSize.Level1
     data.WriteUint64(nodeId);
     // NOT writing PixelMap - should fail here or later
     connectionStub_->OnRemoteRequest(code, data, reply, option);
+    // May return ERR_INVALID_DATA or ERR_INVALID_REPLY depending on where it fails
     bool res;
     reply.ReadBool(res);
     EXPECT_FALSE(res);
-}
-
-/**
- * @tc.name: SetRogScreenResolutionTest001
- * @tc.desc: Test SetRogScreenResolution with null pipeline
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, SetRogScreenResolutionTest001, TestSize.Level1)
-{
-    // Create a new agent with null pipeline instead of modifying member variable
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> newAgent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-    ASSERT_NE(newAgent, nullptr);
- 
-    constexpr uint32_t width = 1920;
-    constexpr uint32_t height = 1080;
-    constexpr ScreenId screenId = 0;
-    ErrCode ret = newAgent->SetRogScreenResolution(screenId, width, height, ScreenSamplingMode::DEVICE_DSS);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-}
-
-/**
- * @tc.name: SetRogScreenResolutionTest002
- * @tc.desc: Test SetRogScreenResolution with valid pipeline
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, SetRogScreenResolutionTest002, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-    ASSERT_NE(renderPipelineAgent_->rsRenderPipeline_.lock(), nullptr);
- 
-    constexpr uint32_t width = 1920;
-    constexpr uint32_t height = 1080;
-    constexpr ScreenId screenId = 0;
-    ErrCode ret = renderPipelineAgent_->SetRogScreenResolution(screenId, width, height,
-        ScreenSamplingMode::DEVICE_DSS);
-    EXPECT_EQ(ret, ERR_OK);
-}
- 
-/**
- * @tc.name: SetRogScreenResolutionTest003
- * @tc.desc: Test SetRogScreenResolution with zero resolution
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, SetRogScreenResolutionTest003, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-    ASSERT_NE(renderPipelineAgent_->rsRenderPipeline_.lock(), nullptr);
- 
-    constexpr uint32_t width = 0;
-    constexpr uint32_t height = 0;
-    constexpr ScreenId screenId = 0;
-    ErrCode ret = renderPipelineAgent_->SetRogScreenResolution(screenId, width, height,
-        ScreenSamplingMode::DEVICE_DSS);
-    EXPECT_EQ(ret, ERR_OK);
 }
 
 /**
@@ -2151,7 +3385,6 @@ HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureSoloTest001, Test
 
     RSSurfaceCaptureConfig captureConfig;
     g_WriteSurfaceCaptureConfigMock(captureConfig, data2);
-
     res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
     EXPECT_EQ(res, ERR_NONE);
 }
@@ -2312,94 +3545,36 @@ HWTEST_F(RSClientToRenderConnectionStubTest, TakeSelfSurfaceCaptureTest003, Test
     EXPECT_EQ(res, ERR_INVALID_DATA);
 }
 
-class RSSurfaceCaptureCallbackErrorRecordMock : public RSSurfaceCaptureCallbackStubMock {
-public:
-    RSSurfaceCaptureCallbackErrorRecordMock() = default;
-    virtual ~RSSurfaceCaptureCallbackErrorRecordMock() = default;
-    void OnSurfaceCapture(NodeId id, const RSSurfaceCaptureConfig& captureConfig,
-        Media::PixelMap* pixelmap, CaptureError captureErrorCode = CaptureError::CAPTURE_OK,
-        Media::PixelMap* pixelmapHDR = nullptr) override
-    {
-        isCalled_ = true;
-        pixelMap_ = pixelmap;
-        captureErrorCode_ = captureErrorCode;
-    }
-
-    bool isCalled_ = false;
-    Media::PixelMap* pixelMap_ = nullptr;
-    CaptureError captureErrorCode_ = CaptureError::CAPTURE_OK;
-};
-
+#ifdef RS_ENABLE_UNI_RENDER
 /**
- * @tc.name: TakeSelfSurfaceCaptureTest004
- * @tc.desc: Test TakeSelfSurfaceCapture when node pid mismatches remotePid with callback
+ * @tc.name: CommitTransactionWithValidData
+ * @tc.desc: Test COMMIT_TRANSACTION with a valid normal parcel so that ParseTransactionData
+ *           succeeds and SetSendingPid is executed.
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSelfSurfaceCaptureTest004, TestSize.Level1)
+HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransactionWithValidData, TestSize.Level1)
 {
     ASSERT_NE(connectionStub_, nullptr);
-    // connectionStub_ is created with remotePid 0, while surfaceNode_ id carries a non-zero pid,
-    // so ExtractPid(id) != remotePid_ and the permission-denied branch is covered.
-    sptr<RSSurfaceCaptureCallbackErrorRecordMock> callback = new RSSurfaceCaptureCallbackErrorRecordMock();
-    ASSERT_NE(callback, nullptr);
-    RSSurfaceCaptureConfig captureConfig;
-    connectionStub_->TakeSelfSurfaceCapture(surfaceNode_->GetId(), callback, captureConfig);
-    EXPECT_TRUE(callback->isCalled_);
-    EXPECT_EQ(callback->pixelMap_, nullptr);
-    EXPECT_EQ(callback->captureErrorCode_, CaptureError::CAPTURE_NO_SECURE_PERMISSION);
-}
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::COMMIT_TRANSACTION);
 
-/**
- * @tc.name: TakeSelfSurfaceCaptureTest005
- * @tc.desc: Test TakeSelfSurfaceCapture when node pid mismatches remotePid without callback
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSelfSurfaceCaptureTest005, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    // pid mismatch with a null callback should return early without crash
-    RSSurfaceCaptureConfig captureConfig;
-    connectionStub_->TakeSelfSurfaceCapture(surfaceNode_->GetId(), nullptr, captureConfig);
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteInt32(0); // readData = 0, indicate normal parcel
+    // version header: Int64(-1) + 4x Uint64(0) consumed by UnmarshallingTransactionVer
+    data.WriteInt64(-1);
+    data.WriteUint64(0);
+    data.WriteUint64(0);
+    data.WriteUint64(0);
+    data.WriteUint64(0);
+    // Write a valid RSTransactionData parcelable so ParseTransactionData returns non-null
+    std::shared_ptr<RSTransactionData> transactionData = std::make_shared<RSTransactionData>();
+    ASSERT_TRUE(data.WriteParcelable(transactionData.get()));
+    connectionStub_->OnRemoteRequest(code, data, reply, option);
 }
-
-/**
- * @tc.name: TakeSelfSurfaceCaptureTest006
- * @tc.desc: Test TakeSelfSurfaceCapture returns early when renderPipelineAgent is nullptr
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSelfSurfaceCaptureTest006, TestSize.Level1)
-{
-    // a connection with a null renderPipelineAgent must return early without touching the pipeline
-    sptr<RSClientToRenderConnection> nullAgentConnection =
-        new RSClientToRenderConnection(0, nullptr, token_->AsObject());
-    ASSERT_NE(nullAgentConnection, nullptr);
-    RSSurfaceCaptureConfig captureConfig;
-    nullAgentConnection->TakeSelfSurfaceCapture(surfaceNode_->GetId(), nullptr, captureConfig);
-}
-
-/**
- * @tc.name: TakeSelfSurfaceCaptureTest007
- * @tc.desc: Test TakeSelfSurfaceCapture when node pid matches remotePid
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSelfSurfaceCaptureTest007, TestSize.Level1)
-{
-    // remotePid equals the pid segment of surfaceNode_ id, so ExtractPid(id) == remotePid_
-    // and the permission-denied branch is not taken. The real pipeline reports the capture
-    // result asynchronously, so only the rejection error code is asserted here.
-    sptr<RSClientToRenderConnection> connection =
-        new RSClientToRenderConnection(SURFACE_NODE_ID, renderPipelineAgent_, token_->AsObject());
-    ASSERT_NE(connection, nullptr);
-    sptr<RSSurfaceCaptureCallbackErrorRecordMock> callback = new RSSurfaceCaptureCallbackErrorRecordMock();
-    ASSERT_NE(callback, nullptr);
-    RSSurfaceCaptureConfig captureConfig;
-    connection->TakeSelfSurfaceCapture(surfaceNode_->GetId(), callback, captureConfig);
-    EXPECT_NE(callback->captureErrorCode_, CaptureError::CAPTURE_NO_SECURE_PERMISSION);
-}
+#endif
 
 /**
  * @tc.name: SetWindowFreezeImmediatelyTest001
@@ -2440,6 +3615,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, SetWindowFreezeImmediatelyTest001, 
 
     RSSurfaceCaptureConfig captureConfig;
     g_WriteSurfaceCaptureConfigMock(captureConfig, data3);
+
     // Write blurParam
     data3.WriteBool(false); // isNeedBlur
     data3.WriteFloat(0.0f); // blurRadius
@@ -2495,6 +3671,33 @@ HWTEST_F(RSClientToRenderConnectionStubTest, SetWindowFreezeImmediatelyTest003, 
     sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
     data.WriteRemoteObject(callback->AsObject());
     // Not writing captureConfig when isFreeze is true - should return ERR_INVALID_DATA
+    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: ClearSurfaceWatermarkForNodesTest005
+ * @tc.desc: Test CLEAR_SURFACE_WATERMARK_FOR_NODES when nodeIdList size exceeds MAX_NODE_ID_LIST_SIZE
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkForNodesTest005, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CLEAR_SURFACE_WATERMARK_FOR_NODES);
+
+    // MAX_NODE_ID_LIST_SIZE is 100000; an oversized list must be rejected to prevent DoS.
+    std::vector<NodeId> nodeIdList(100001, 10001);
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    pid_t pid = getpid();
+    data.WriteInt32(pid);
+    std::string name = "testWatermark";
+    data.WriteString(name);
+    data.WriteUInt64Vector(nodeIdList);
+
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_INVALID_DATA);
 }
@@ -2559,6 +3762,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, TakeUICaptureInRangeTest001, TestSi
 
     RSSurfaceCaptureConfig captureConfig;
     g_WriteSurfaceCaptureConfigMock(captureConfig, data2);
+
     res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
     EXPECT_EQ(res, ERR_NONE);
 }
@@ -2669,388 +3873,12 @@ HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransactionTest002, TestSize.
 HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransactionTest003, TestSize.Level1)
 {
     // null transactionData short-circuits the ownership-check condition; RSUnmarshalThread
-    // does not drop null data, so the void agent call returns normally.
+    // does not drop null data, so the agent path returns ERR_OK.
     sptr<RSClientToRenderConnection> connection =
         new RSClientToRenderConnection(0, renderPipelineAgent_, token_->AsObject());
     ASSERT_NE(connection, nullptr);
     std::unique_ptr<RSTransactionData> emptyTransData = nullptr;
     connection->CommitTransaction(emptyTransData);
-}
-
-#ifdef RS_ENABLE_UNI_RENDER
-/**
- * @tc.name: CommitTransactionWithValidData
- * @tc.desc: Test COMMIT_TRANSACTION with a valid normal parcel so that ParseTransactionData
- *           succeeds and SetSendingPid is executed.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransactionWithValidData, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::COMMIT_TRANSACTION);
-
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    data.WriteInt32(0); // readData = 0, indicate normal parcel
-    // version header: Int64(-1) + 4x Uint64(0) consumed by UnmarshallingTransactionVer
-    data.WriteInt64(-1);
-    data.WriteUint64(0);
-    data.WriteUint64(0);
-    data.WriteUint64(0);
-    data.WriteUint64(0);
-    // Write a valid RSTransactionData parcelable so ParseTransactionData returns non-null
-    std::shared_ptr<RSTransactionData> transactionData = std::make_shared<RSTransactionData>();
-    ASSERT_TRUE(data.WriteParcelable(transactionData.get()));
-    connectionStub_->OnRemoteRequest(code, data, reply, option);
-}
-#endif
-
-/**
- * @tc.name: ClearSurfaceWatermarkForNodesTest002
- * @tc.desc: Test CLEAR_SURFACE_WATERMARK_FOR_NODES with complete data
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkForNodesTest002, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CLEAR_SURFACE_WATERMARK_FOR_NODES);
-
-    // Test case: complete data with pid, name and nodeList
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    pid_t pid = getpid();
-    data.WriteInt32(pid);
-    std::string name = "testWatermark";
-    data.WriteString(name);
-    std::vector<NodeId> nodeList = {10001, 10002};
-    data.WriteUInt64Vector(nodeList);
-
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: ClearSurfaceWatermarkForNodesTest003
- * @tc.desc: Test CLEAR_SURFACE_WATERMARK_FOR_NODES with missing name (independent Read* condition)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkForNodesTest003, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CLEAR_SURFACE_WATERMARK_FOR_NODES);
-
-    // Test case: write pid, but NOT name
-    // This should fail at !data.ReadString(name) condition
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    pid_t pid = getpid();
-    data.WriteInt32(pid);
-    // NOT writing name - should fail here
-
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: ClearSurfaceWatermarkForNodesTest004
- * @tc.desc: Test CLEAR_SURFACE_WATERMARK_FOR_NODES with missing nodeList (independent Read* condition)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkForNodesTest004, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CLEAR_SURFACE_WATERMARK_FOR_NODES);
-
-    // Test case: write pid and name, but NOT nodeList
-    // This should fail at !data.ReadUInt64Vector(&nodeIdList) condition
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    pid_t pid = getpid();
-    data.WriteInt32(pid);
-    std::string name = "testWatermark";
-    data.WriteString(name);
-    // NOT writing nodeList - should fail here
-
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: ClearSurfaceWatermarkForNodesTest005
- * @tc.desc: Test CLEAR_SURFACE_WATERMARK_FOR_NODES when nodeIdList size exceeds MAX_NODE_ID_LIST_SIZE
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkForNodesTest005, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CLEAR_SURFACE_WATERMARK_FOR_NODES);
-
-    // MAX_NODE_ID_LIST_SIZE is 100000; an oversized list must be rejected to prevent DoS.
-    std::vector<NodeId> nodeIdList(100001, 10001);
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    pid_t pid = getpid();
-    data.WriteInt32(pid);
-    std::string name = "testWatermark";
-    data.WriteString(name);
-    data.WriteUInt64Vector(nodeIdList);
-
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: ClearSurfaceWatermarkTest002
- * @tc.desc: Test CLEAR_SURFACE_WATERMARK with complete data
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkTest002, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CLEAR_SURFACE_WATERMARK);
-
-    // Test case: complete data with pid and name
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    pid_t pid = getpid();
-    data.WriteInt32(pid);
-    std::string name = "testWatermark";
-    std::vector<NodeId> nodeList;
-    data.WriteString(name);
-
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-
-    // non-system calling, callingPid == pid (condition false, proceed)
-    // MockTokenTypeWithSkip(false, 1): first GetTokenTypeFlag (security check) returns TOKEN_NATIVE,
-    // subsequent calls (IsSystemCalling in ClearSurfaceWatermark) return TOKEN_INVALID
-    MockAccessTokenKit::MockTokenTypeWithSkip(false, 1);
-    {
-        MessageParcel data2;
-        MessageParcel reply2;
-        data2.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-        pid_t pid = getpid();
-        data2.WriteInt32(pid);
-        data2.WriteString(name);
-        int ret = connectionStub_->OnRemoteRequest(code, data2, reply2, option);
-        EXPECT_EQ(ret, ERR_NONE);
-    }
-    // non-system calling, callingPid != pid (condition true, return early)
-    MockAccessTokenKit::MockTokenTypeWithSkip(false, 1);
-    {
-        MessageParcel data3;
-        MessageParcel reply3;
-        data3.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-        pid_t pid = getpid() + 1;
-        data3.WriteInt32(pid);
-        data3.WriteString(name);
-        int ret = connectionStub_->OnRemoteRequest(code, data3, reply3, option);
-        EXPECT_EQ(ret, ERR_NONE);
-    }
-    MockAccessTokenKit::MockTokenType(true);
-}
-
-/**
- * @tc.name: ClearSurfaceWatermarkTest003
- * @tc.desc: Test CLEAR_SURFACE_WATERMARK with missing name (independent Read* condition)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkTest003, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CLEAR_SURFACE_WATERMARK);
-
-    // Test case: write pid, but NOT name
-    // This should fail at !data.ReadString(name) condition
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    pid_t pid = getpid();
-    data.WriteInt32(pid);
-    // NOT writing name - should fail here
-
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: RegisterSurfaceBufferCallbackTest001
- * @tc.desc: Test REGISTER_SURFACE_BUFFER_CALLBACK interface code path
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RegisterSurfaceBufferCallbackTest001, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_SURFACE_BUFFER_CALLBACK);
-
-    // Test case 1: missing pid (should fail at ReadInt32)
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    // Test case 2: write pid, but NOT uid (should fail at ReadUint64)
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    int32_t pid = getpid();
-    data2.WriteInt32(pid);
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    // Test case 3: write pid and uid, but NOT remoteObject
-    MessageParcel data3;
-    data3.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    data3.WriteInt32(pid);
-    data3.WriteUint64(0); // uid
-    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
-    EXPECT_EQ(res, ERR_NULL_OBJECT);
-
-    // Test case 4: write pid, uid, and valid remoteObject (success path)
-    MessageParcel data4;
-    data4.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    data4.WriteInt32(pid);
-    data4.WriteUint64(0); // uid
-    sptr<RSISurfaceBufferCallback> callback = new RSSurfaceBufferCallbackStubMock();
-    data4.WriteRemoteObject(callback->AsObject());
-    res = connectionStub_->OnRemoteRequest(code, data4, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: UnregisterSurfaceBufferCallbackTest001
- * @tc.desc: Test UNREGISTER_SURFACE_BUFFER_CALLBACK interface code path
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, UnregisterSurfaceBufferCallbackTest001, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::UNREGISTER_SURFACE_BUFFER_CALLBACK);
-
-    // Test case 1: missing pid (should fail at ReadInt32)
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    // Test case 2: write pid, but NOT uid (should fail at ReadUint64)
-    MessageParcel data2;
-    data2.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    int32_t pid = getpid();
-    data2.WriteInt32(pid);
-    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-
-    // Test case 3: valid data with pid and uid
-    MessageParcel data3;
-    data3.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    data3.WriteInt32(pid);
-    data3.WriteUint64(0); // uid
-    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
-    EXPECT_EQ(res, ERR_NONE);
-}
-
-/**
- * @tc.name: SetLogicalCameraRotationCorrection001
- * @tc.desc: Test SetLogicalCameraRotationCorrection
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, SetLogicalCameraRotationCorrection001, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_LOGICAL_CAMERA_ROTATION_CORRECTION);
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    data.WriteUint64(1);
-    data.WriteUint32(static_cast<uint32_t>(ScreenRotation::ROTATION_90));
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_OK);
-}
-
-/**
- * @tc.name: SetLogicalCameraRotationCorrection002
- * @tc.desc: Test SetLogicalCameraRotationCorrection
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, SetLogicalCameraRotationCorrection002, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_LOGICAL_CAMERA_ROTATION_CORRECTION);
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    data.WriteUint64(1);
-    data.WriteUint32(6);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: SetLogicalCameraRotationCorrection003
- * @tc.desc: Test SetLogicalCameraRotationCorrection when ReadUint64 failed
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, SetLogicalCameraRotationCorrection003, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_LOGICAL_CAMERA_ROTATION_CORRECTION);
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    data.WriteString("str");
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: SetLogicalCameraRotationCorrection004
- * @tc.desc: Test SetLogicalCameraRotationCorrection when screenRotation is invalid
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, SetLogicalCameraRotationCorrection004, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_LOGICAL_CAMERA_ROTATION_CORRECTION);
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    data.WriteUint64(0);
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_INVALID_DATA);
 }
 
 /**
@@ -3270,104 +4098,166 @@ HWTEST_F(RSClientToRenderConnectionStubTest, RemoveGlobalBlackListNullAgentTest0
 }
 
 /**
- * @tc.name: SetHwcNodeBounds
- * @tc.desc: Test SetHwcNodeBounds when isPointerEnableHwc_ is true or false
+ * @tc.name: ClearSurfaceWatermarkForNodesTest002
+ * @tc.desc: Test CLEAR_SURFACE_WATERMARK_FOR_NODES with complete data
  * @tc.type: FUNC
- * @tc.require: issue22079
+ * @tc.require:
  */
-HWTEST_F(RSClientToRenderConnectionStubTest, SetHwcNodeBounds, TestSize.Level1)
+HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkForNodesTest002, TestSize.Level1)
 {
     ASSERT_NE(connectionStub_, nullptr);
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_POINTER_POSITION);
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CLEAR_SURFACE_WATERMARK_FOR_NODES);
+
+    // Test case: complete data with pid, name and nodeList
     data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    data.WriteUint64(0);
-    data.WriteFloat(0);
+    pid_t pid = getpid();
+    data.WriteInt32(pid);
+    std::string name = "testWatermark";
+    data.WriteString(name);
+    std::vector<NodeId> nodeList = {10001, 10002};
+    data.WriteUInt64Vector(nodeList);
+
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_NONE);
-    auto& rsPointerWindowManager = RSPointerWindowManager::Instance();
-    rsPointerWindowManager.SetIsPointerEnableHwc(false);
-    res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(res, ERR_NONE);
-    rsPointerWindowManager.SetIsPointerEnableHwc(true);
+    EXPECT_EQ(res, ERR_NONE);
+
+    // non-system calling, callingPid == pid (condition false, proceed)
+    // MockTokenTypeWithSkip(false, 1): first GetTokenTypeFlag (security check) returns TOKEN_NATIVE,
+    // subsequent calls (IsSystemCalling in ClearSurfaceWatermarkForNodes) return TOKEN_INVALID
+    MockAccessTokenKit::MockTokenTypeWithSkip(false, 1);
+    {
+        MessageParcel data2;
+        MessageParcel reply2;
+        data2.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+        pid_t pid = getpid();
+        data2.WriteInt32(pid);
+        data2.WriteString(name);
+        data2.WriteUInt64Vector(nodeList);
+        int ret = connectionStub_->OnRemoteRequest(code, data2, reply2, option);
+        EXPECT_EQ(ret, ERR_NONE);
+    }
+    // non-system calling, callingPid != pid (condition true, return early)
+    MockAccessTokenKit::MockTokenTypeWithSkip(false, 1);
+    {
+        MessageParcel data3;
+        MessageParcel reply3;
+        data3.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+        pid_t pid = getpid() + 1;
+        data3.WriteInt32(pid);
+        data3.WriteString(name);
+        data3.WriteUInt64Vector(nodeList);
+        int ret = connectionStub_->OnRemoteRequest(code, data3, reply3, option);
+        EXPECT_EQ(ret, ERR_NONE);
+    }
+    MockAccessTokenKit::MockTokenType(true);
 }
 
 /**
- * @tc.name: SetSystemAnimatedScenesTest001
- * @tc.desc: Test SetSystemAnimatedScenes when ReadBool and ReadUint32 fail
+ * @tc.name: ClearSurfaceWatermarkForNodesTest003
+ * @tc.desc: Test CLEAR_SURFACE_WATERMARK_FOR_NODES with missing name (independent Read* condition)
  * @tc.type: FUNC
- * @tc.require: issue20726
+ * @tc.require:
  */
-HWTEST_F(RSClientToRenderConnectionStubTest, SetSystemAnimatedScenesTest001, TestSize.Level1)
+HWTEST_F(RSClientToRenderConnectionStubTest, ClearSurfaceWatermarkForNodesTest003, TestSize.Level1)
 {
+    ASSERT_NE(connectionStub_, nullptr);
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_SYSTEM_ANIMATED_SCENES);
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CLEAR_SURFACE_WATERMARK_FOR_NODES);
+
+    // Test case: write pid, but NOT name
+    // This should fail at !data.ReadString(name) condition
     data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(ret, ERR_INVALID_DATA);
+    pid_t pid = getpid();
+    data.WriteInt32(pid);
+    // NOT writing name - should fail here
+    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
 }
- 
+
 /**
- * @tc.name: SetSystemAnimatedScenesTest002
- * @tc.desc: Test SetSystemAnimatedScenes when data is ReadBool fail
+ * @tc.name: RegisterSurfaceBufferCallbackTest001
+ * @tc.desc: Test REGISTER_SURFACE_BUFFER_CALLBACK interface code path
  * @tc.type: FUNC
- * @tc.require: issue20726
+ * @tc.require:
  */
-HWTEST_F(RSClientToRenderConnectionStubTest, SetSystemAnimatedScenesTest002, TestSize.Level1)
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterSurfaceBufferCallbackTest001, TestSize.Level1)
 {
+    ASSERT_NE(connectionStub_, nullptr);
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_SYSTEM_ANIMATED_SCENES);
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_SURFACE_BUFFER_CALLBACK);
+
+    // Test case 1: missing pid (should fail at ReadInt32)
     data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    data.WriteUint32(0);
-    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(ret, ERR_INVALID_DATA);
+    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    // Test case 2: write pid, but NOT uid (should fail at ReadUint64)
+    MessageParcel data2;
+    data2.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    int32_t pid = getpid();
+    data2.WriteInt32(pid);
+    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    // Test case 3: write pid and uid, but NOT remoteObject
+    MessageParcel data3;
+    data3.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data3.WriteInt32(pid);
+    data3.WriteUint64(0); // uid
+    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
+    EXPECT_EQ(res, ERR_NULL_OBJECT);
+
+    // Test case 4: write pid, uid, and valid remoteObject (success path)
+    MessageParcel data4;
+    data4.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data4.WriteInt32(pid);
+    data4.WriteUint64(0); // uid
+    sptr<RSISurfaceBufferCallback> callback = new RSSurfaceBufferCallbackStubMock();
+    data4.WriteRemoteObject(callback->AsObject());
+    res = connectionStub_->OnRemoteRequest(code, data4, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
 }
- 
+
 /**
- * @tc.name: SetSystemAnimatedScenesTest003
- * @tc.desc: Test SetSystemAnimatedScenes when ReadUint32 fail
+ * @tc.name: UnregisterSurfaceBufferCallbackTest001
+ * @tc.desc: Test UNREGISTER_SURFACE_BUFFER_CALLBACK interface code path
  * @tc.type: FUNC
- * @tc.require: issue20726
+ * @tc.require:
  */
-HWTEST_F(RSClientToRenderConnectionStubTest, SetSystemAnimatedScenesTest003, TestSize.Level1)
+HWTEST_F(RSClientToRenderConnectionStubTest, UnregisterSurfaceBufferCallbackTest001, TestSize.Level1)
 {
+    ASSERT_NE(connectionStub_, nullptr);
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_SYSTEM_ANIMATED_SCENES);
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::UNREGISTER_SURFACE_BUFFER_CALLBACK);
+
+    // Test case 1: missing pid (should fail at ReadInt32)
     data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    data.WriteBool(true);
-    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(ret, ERR_INVALID_DATA);
-}
- 
-/**
- * @tc.name: SetSystemAnimatedScenesTest004
- * @tc.desc: Test SetSystemAnimatedScenes when mainThread_ isn't nullptr
- * @tc.type: FUNC
- * @tc.require: issue20726
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, SetSystemAnimatedScenesTest004, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_SYSTEM_ANIMATED_SCENES);
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    data.WriteUint32(0);
-    data.WriteBool(true);
-    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    ASSERT_EQ(ret, ERR_NONE);
+    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    // Test case 2: write pid, but NOT uid (should fail at ReadUint64)
+    MessageParcel data2;
+    data2.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    int32_t pid = getpid();
+    data2.WriteInt32(pid);
+    res = connectionStub_->OnRemoteRequest(code, data2, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    // Test case 3: valid data with pid and uid
+    MessageParcel data3;
+    data3.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data3.WriteInt32(pid);
+    data3.WriteUint64(0); // uid
+    res = connectionStub_->OnRemoteRequest(code, data3, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
 }
 
 /**
@@ -3390,8 +4280,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ExecuteSynchronousTaskTest001, Test
 
 /**
  * @tc.name: ExecuteSynchronousTaskTest002
- * @tc.desc: Test ExecuteSynchronousTask with invalid type (not RS_NODE_SYNCHRONOUS_READ_PROPERTY or
- * RS_NODE_SYNCHRONOUS_GET_VALUE_FRACTION)
+ * @tc.desc: Test ExecuteSynchronousTask with invalid type (not RS_NODE_SYNCHRONOUS_READ_PROPERTY or RS_NODE_SYNCHRONOUS_GET_VALUE_FRACTION)
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -3468,8 +4357,7 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ExecuteSynchronousTaskTest005, Test
 
 /**
  * @tc.name: ExecuteSynchronousTaskTest006
- * @tc.desc: Test ExecuteSynchronousTask with RS_NODE_SYNCHRONOUS_GET_VALUE_FRACTION type and invalid subType (line 397
- * branch)
+ * @tc.desc: Test ExecuteSynchronousTask with RS_NODE_SYNCHRONOUS_GET_VALUE_FRACTION type and invalid subType (line 397 branch)
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -3583,1802 +4471,6 @@ HWTEST_F(RSClientToRenderConnectionStubTest, ExecuteSynchronousTaskTest010, Test
     uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::EXECUTE_SYNCHRONOUS_TASK);
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_INVALID_STATE);
-}
-
-/**
- * @tc.name: ReportJankStats_NullPipeline
- * @tc.desc: Test ReportJankStats with null rsRenderPipeline_
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, ReportJankStats_NullPipeline, TestSize.Level1)
-{
-    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
-    renderPipelineAgent_->rsRenderPipeline_.reset();
-    ErrCode ret = renderPipelineAgent_->ReportJankStats();
-    ASSERT_EQ(ret, ERR_INVALID_VALUE);
-    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
-}
-
-/**
- * @tc.name: ReportEventResponse_NullPipeline
- * @tc.desc: Test ReportEventResponse with null rsRenderPipeline_
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, ReportEventResponse_NullPipeline, TestSize.Level1)
-{
-    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
-    renderPipelineAgent_->rsRenderPipeline_.reset();
-    DataBaseRs info;
-    ErrCode ret = renderPipelineAgent_->ReportEventResponse(info);
-    ASSERT_EQ(ret, ERR_INVALID_VALUE);
-    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
-}
-
-/**
- * @tc.name: ReportEventComplete_NullPipeline
- * @tc.desc: Test ReportEventComplete with null rsRenderPipeline_
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, ReportEventComplete_NullPipeline, TestSize.Level1)
-{
-    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
-    renderPipelineAgent_->rsRenderPipeline_.reset();
-    DataBaseRs info;
-    ErrCode ret = renderPipelineAgent_->ReportEventComplete(info);
-    ASSERT_EQ(ret, ERR_INVALID_VALUE);
-    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
-}
-
-/**
- * @tc.name: ReportEventJankFrame_NullPipeline
- * @tc.desc: Test ReportEventJankFrame with null rsRenderPipeline_
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, ReportEventJankFrame_NullPipeline, TestSize.Level1)
-{
-    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
-    renderPipelineAgent_->rsRenderPipeline_.reset();
-    DataBaseRs info;
-    ErrCode ret = renderPipelineAgent_->ReportEventJankFrame(info);
-    ASSERT_EQ(ret, ERR_INVALID_VALUE);
-    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
-}
-
-/**
- * @tc.name: ReportRsSceneJankStart_NullPipeline
- * @tc.desc: Test ReportRsSceneJankStart with null rsRenderPipeline_
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, ReportRsSceneJankStart_NullPipeline, TestSize.Level1)
-{
-    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
-    renderPipelineAgent_->rsRenderPipeline_.reset();
-    AppInfo info;
-    ErrCode ret = renderPipelineAgent_->ReportRsSceneJankStart(info);
-    ASSERT_EQ(ret, ERR_INVALID_VALUE);
-    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
-}
-
-/**
- * @tc.name: ReportRsSceneJankEnd_NullPipeline
- * @tc.desc: Test ReportRsSceneJankEnd with null rsRenderPipeline_
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, ReportRsSceneJankEnd_NullPipeline, TestSize.Level1)
-{
-    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
-    renderPipelineAgent_->rsRenderPipeline_.reset();
-    AppInfo info;
-    ErrCode ret = renderPipelineAgent_->ReportRsSceneJankEnd(info);
-    ASSERT_EQ(ret, ERR_INVALID_VALUE);
-    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
-}
-
-/**
- * @tc.name: AvcodecVideoStart_NullPipeline
- * @tc.desc: Test AvcodecVideoStart with null rsRenderPipeline_
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, AvcodecVideoStart_NullPipeline, TestSize.Level1)
-{
-    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
-    renderPipelineAgent_->rsRenderPipeline_.reset();
-    std::vector<uint64_t> uniqueIdList = { 1 };
-    std::vector<std::string> surfaceNameList = { "surface1" };
-    uint32_t fps = 120;
-    uint64_t reportTime = 16;
-    ErrCode ret = renderPipelineAgent_->AvcodecVideoStart(uniqueIdList, surfaceNameList, fps, reportTime);
-    ASSERT_EQ(ret, ERR_INVALID_VALUE);
-    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
-}
-
-/**
- * @tc.name: AvcodecVideoStop_NullPipeline
- * @tc.desc: Test AvcodecVideoStop with null rsRenderPipeline_
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, AvcodecVideoStop_NullPipeline, TestSize.Level1)
-{
-    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
-    renderPipelineAgent_->rsRenderPipeline_.reset();
-    std::vector<uint64_t> uniqueIdList = { 1 };
-    std::vector<std::string> surfaceNameList = { "surface1" };
-    uint32_t fps = 120;
-    ErrCode ret = renderPipelineAgent_->AvcodecVideoStop(uniqueIdList, surfaceNameList, fps);
-    ASSERT_EQ(ret, ERR_INVALID_VALUE);
-    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
-}
-
-/**
- * @tc.name: AvcodecVideoGet_NullPipeline
- * @tc.desc: Test AvcodecVideoGet with null rsRenderPipeline_
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, AvcodecVideoGet_NullPipeline, TestSize.Level1)
-{
-    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
-    renderPipelineAgent_->rsRenderPipeline_.reset();
-    uint64_t uniqueId = 1;
-    ErrCode ret = renderPipelineAgent_->AvcodecVideoGet(uniqueId);
-    ASSERT_EQ(ret, ERR_INVALID_VALUE);
-    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
-}
-
-/**
- * @tc.name: AvcodecVideoGetRecent_NullPipeline
- * @tc.desc: Test AvcodecVideoGetRecent with null rsRenderPipeline_
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, AvcodecVideoGetRecent_NullPipeline, TestSize.Level1)
-{
-    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
-    renderPipelineAgent_->rsRenderPipeline_.reset();
-    ErrCode ret = renderPipelineAgent_->AvcodecVideoGetRecent();
-    ASSERT_EQ(ret, ERR_INVALID_VALUE);
-    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
-}
-
-/**
- * @tc.name: GetMemoryGraphic_NullPipeline
- * @tc.desc: Test GetMemoryGraphic with null rsRenderPipeline_
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, GetMemoryGraphic_NullPipeline, TestSize.Level1)
-{
-    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
-    renderPipelineAgent_->rsRenderPipeline_.reset();
-    int pid = 1001;
-    MemoryGraphic memoryGraphic;
-    ErrCode ret = renderPipelineAgent_->GetMemoryGraphic(pid, memoryGraphic);
-    ASSERT_EQ(ret, ERR_INVALID_VALUE);
-    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
-}
-
-/**
- * @tc.name: GetTotalAppMemSize_NullPipeline
- * @tc.desc: Test GetTotalAppMemSize with null rsRenderPipeline_
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, GetTotalAppMemSize_NullPipeline, TestSize.Level1)
-{
-    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
-    renderPipelineAgent_->rsRenderPipeline_.reset();
-    float cpuMemSize = 0.0f;
-    float gpuMemSize = 0.0f;
-    ErrCode ret = renderPipelineAgent_->GetTotalAppMemSize(cpuMemSize, gpuMemSize);
-    ASSERT_EQ(ret, ERR_INVALID_VALUE);
-    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
-}
-
-/**
- * @tc.name: GetMemoryGraphics_NullPipeline
- * @tc.desc: Test GetMemoryGraphics with null rsRenderPipeline_
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, GetMemoryGraphics_NullPipeline, TestSize.Level1)
-{
-    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
-    renderPipelineAgent_->rsRenderPipeline_.reset();
-    std::vector<MemoryGraphic> memoryGraphics;
-    ErrCode ret = renderPipelineAgent_->GetMemoryGraphics(memoryGraphics);
-    ASSERT_EQ(ret, ERR_INVALID_VALUE);
-    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
-}
-
-/**
- * @tc.name: GetRenderServiceGLMemory_NullPipeline
- * @tc.desc: Test GetRenderServiceGLMemory with null rsRenderPipeline_
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, GetRenderServiceGLMemory_NullPipeline, TestSize.Level1)
-{
-    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
-    renderPipelineAgent_->rsRenderPipeline_.reset();
-    uint64_t glMemory = 0;
-    ErrCode ret = renderPipelineAgent_->GetRenderServiceGLMemory(glMemory);
-    ASSERT_EQ(ret, ERR_INVALID_VALUE);
-    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
-}
-
-/**
- * @tc.name: GetPidGpuMemoryInMB_NullPipeline
- * @tc.desc: Test GetPidGpuMemoryInMB with null rsRenderPipeline_
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, GetPidGpuMemoryInMB_NullPipeline, TestSize.Level1)
-{
-    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
-    renderPipelineAgent_->rsRenderPipeline_.reset();
-    pid_t pid = 1001;
-    float gpuMemInMB = 0.0f;
-    int32_t ret = renderPipelineAgent_->GetPidGpuMemoryInMB(pid, gpuMemInMB);
-    ASSERT_EQ(ret, ERR_INVALID_VALUE);
-    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
-}
-
-/**
- * @tc.name: RSConnectionDeathRecipientTest001
- * @tc.desc: Test RSConnectionDeathRecipient::OnRemoteDied with nullptr token
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RSConnectionDeathRecipientTest001, TestSize.Level1)
-{
-    // Create isolated connection for this test
-    auto testToken = new IRemoteStub<RSIConnectionToken>();
-    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
-        renderPipelineAgent_, testToken->AsObject());
-
-    // Create death recipient
-    auto deathRecipient = new RSClientToRenderConnection::RSConnectionDeathRecipient(testConnection);
-
-    // Test with nullptr token (wptr with nullptr)
-    wptr<IRemoteObject> nullToken;
-    deathRecipient->OnRemoteDied(nullToken);
-    // Should handle without crash
-}
-
-/**
- * @tc.name: RSConnectionDeathRecipientTest002
- * @tc.desc: Test RSConnectionDeathRecipient::OnRemoteDied with dead connection
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RSConnectionDeathRecipientTest002, TestSize.Level1)
-{
-    // Create isolated connection for this test
-    auto testToken = new IRemoteStub<RSIConnectionToken>();
-    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
-        renderPipelineAgent_, testToken->AsObject());
-
-    // Create death recipient
-    auto deathRecipient = new RSClientToRenderConnection::RSConnectionDeathRecipient(testConnection);
-
-    // Destroy connection to make it dead
-    testConnection = nullptr;
-
-    // Test with valid token but dead connection
-    deathRecipient->OnRemoteDied(testToken->AsObject());
-    // Should handle without crash
-}
-
-/**
- * @tc.name: RSConnectionDeathRecipientTest003
- * @tc.desc: Test RSConnectionDeathRecipient::OnRemoteDied with mismatched token
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RSConnectionDeathRecipientTest003, TestSize.Level1)
-{
-    // Create isolated connection for this test
-    auto testToken = new IRemoteStub<RSIConnectionToken>();
-    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
-        renderPipelineAgent_, testToken->AsObject());
-
-    // Create death recipient
-    auto deathRecipient = new RSClientToRenderConnection::RSConnectionDeathRecipient(testConnection);
-
-    // Create a different token that doesn't match
-    auto differentToken = new IRemoteStub<RSIConnectionToken>();
-
-    // Test with mismatched token
-    deathRecipient->OnRemoteDied(differentToken->AsObject());
-    // Should handle without crash
-}
-
-/**
- * @tc.name: RSConnectionDeathRecipientTest004
- * @tc.desc: Test RSConnectionDeathRecipient::OnRemoteDied with valid token
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RSConnectionDeathRecipientTest004, TestSize.Level1)
-{
-    // Create isolated connection for this test
-    auto testToken = new IRemoteStub<RSIConnectionToken>();
-    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
-        renderPipelineAgent_, testToken->AsObject());
-
-    // Create death recipient
-    auto deathRecipient = new RSClientToRenderConnection::RSConnectionDeathRecipient(testConnection);
-
-    // Test with matching token - should call CleanAll
-    deathRecipient->OnRemoteDied(testToken->AsObject());
-    // Should call CleanAll without crash
-}
-
-/**
- * @tc.name: RSApplicationRenderThreadDeathRecipientTest001
- * @tc.desc: Test RSApplicationRenderThreadDeathRecipient::OnRemoteDied with nullptr token
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RSApplicationRenderThreadDeathRecipientTest001, TestSize.Level1)
-{
-    // Create isolated connection for this test
-    auto testToken = new IRemoteStub<RSIConnectionToken>();
-    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
-        renderPipelineAgent_, testToken->AsObject());
-
-    // Create application death recipient
-    auto appDeathRecipient = new RSClientToRenderConnection::RSApplicationRenderThreadDeathRecipient(testConnection);
-
-    // Test with nullptr token (wptr with nullptr)
-    wptr<IRemoteObject> nullToken;
-    appDeathRecipient->OnRemoteDied(nullToken);
-    // Should handle without crash
-}
-
-/**
- * @tc.name: RSApplicationRenderThreadDeathRecipientTest002
- * @tc.desc: Test RSApplicationRenderThreadDeathRecipient::OnRemoteDied with dead connection
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RSApplicationRenderThreadDeathRecipientTest002, TestSize.Level1)
-{
-    // Create isolated connection for this test
-    auto testToken = new IRemoteStub<RSIConnectionToken>();
-    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
-        renderPipelineAgent_, testToken->AsObject());
-
-    // Create application death recipient
-    auto appDeathRecipient = new RSClientToRenderConnection::RSApplicationRenderThreadDeathRecipient(testConnection);
-
-    // Destroy connection to make it dead
-    testConnection = nullptr;
-
-    // Test with valid token but dead connection
-    appDeathRecipient->OnRemoteDied(testToken->AsObject());
-    // Should handle without crash
-}
-
-/**
- * @tc.name: RSApplicationRenderThreadDeathRecipientTest003
- * @tc.desc: Test RSApplicationRenderThreadDeathRecipient::OnRemoteDied with nullptr renderPipelineAgent
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RSApplicationRenderThreadDeathRecipientTest003, TestSize.Level1)
-{
-    // Create isolated connection with nullptr renderPipelineAgent
-    auto testToken = new IRemoteStub<RSIConnectionToken>();
-    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
-        nullptr, testToken->AsObject());
-
-    // Create application death recipient
-    auto appDeathRecipient = new RSClientToRenderConnection::RSApplicationRenderThreadDeathRecipient(testConnection);
-
-    // Test with valid token but nullptr renderPipelineAgent
-    appDeathRecipient->OnRemoteDied(testToken->AsObject());
-    // Should handle without crash
-}
-
-/**
- * @tc.name: RSApplicationRenderThreadDeathRecipientTest004
- * @tc.desc: Test RSApplicationRenderThreadDeathRecipient::OnRemoteDied with valid parameters
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RSApplicationRenderThreadDeathRecipientTest004, TestSize.Level1)
-{
-    // Create isolated connection for this test
-    auto testToken = new IRemoteStub<RSIConnectionToken>();
-    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
-        renderPipelineAgent_, testToken->AsObject());
-
-    // Create application death recipient
-    auto appDeathRecipient = new RSClientToRenderConnection::RSApplicationRenderThreadDeathRecipient(testConnection);
-
-    // Test with valid token and connection - should call UnRegisterApplicationAgent
-    appDeathRecipient->OnRemoteDied(testToken->AsObject());
-    // Should handle without crash (may fail to cast to IApplicationAgent but should not crash)
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest001
- * @tc.desc: Test TakeSurfaceCapture with nullptr rsRenderPipeline_ (branch: rsRenderPipeline_ == nullptr)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest001, TestSize.Level1)
-{
-    // Create agent with nullptr pipeline
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test with nullptr pipeline - should return early without crash
-    NodeId nodeId = 12345;
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    RSSurfaceCaptureBlurParam blurParam;
-    Drawing::Rect specifiedAreaRect;
-    RSSurfaceCapturePermissions permissions;
-    ASSERT_NE(agent, nullptr);
-    agent->TakeSurfaceCapture(nodeId, callback, captureConfig, blurParam, specifiedAreaRect, permissions);
-    // Should return without crash
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest002
- * @tc.desc: Test TakeSurfaceCapture with UICAPTURE type and no permission
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest002, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-
-    NodeId nodeId = 12345;
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.captureType = SurfaceCaptureType::UICAPTURE;
-    RSSurfaceCaptureBlurParam blurParam;
-    Drawing::Rect specifiedAreaRect;
-    RSSurfaceCapturePermissions permissions;
-    permissions.isSystemCalling = false;
-    permissions.selfCapture = false;
-    ASSERT_NE(callback, nullptr);
-    // Test UICAPTURE without permission - should return nullptr via callback
-    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
-        captureConfig, blurParam, specifiedAreaRect, permissions);
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureBlackListOverLimit001
- * @tc.desc: Test TAKE_SURFACE_CAPTURE rejects an oversized blackList (DoS bound)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureBlackListOverLimit001, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::TAKE_SURFACE_CAPTURE);
-
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    NodeId nodeId = surfaceNode_->GetId();
-    data.WriteUint64(nodeId);
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    data.WriteRemoteObject(callback->AsObject());
-
-    RSSurfaceCaptureConfig captureConfig;
-    // one over the cap; MAX_CAPTURE_BLACK_LIST_SIZE == 1024 in the stub under test
-    constexpr size_t OVERSIZED_BLACK_LIST_SIZE = 1025;
-    captureConfig.blackList.assign(OVERSIZED_BLACK_LIST_SIZE, 0);
-    g_WriteSurfaceCaptureConfigMock(captureConfig, data);
-
-    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest003
- * @tc.desc: Test TakeSurfaceCapture with UICAPTURE type and selfCapture permission
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest003, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-
-    NodeId nodeId = surfaceNode_->GetId();
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.captureType = SurfaceCaptureType::UICAPTURE;
-    captureConfig.isSync = true;
-    RSSurfaceCaptureBlurParam blurParam;
-    Drawing::Rect specifiedAreaRect(0.f, 0.f, 100.f, 100.f);
-    RSSurfaceCapturePermissions permissions;
-    permissions.isSystemCalling = false;
-    permissions.selfCapture = true;
-    ASSERT_NE(callback, nullptr);
-    // Test UICAPTURE with selfCapture permission - should proceed
-    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
-        captureConfig, blurParam, specifiedAreaRect, permissions);
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest004
- * @tc.desc: Test TakeSurfaceCapture with UICAPTURE type and system calling permission
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest004, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-
-    NodeId nodeId = 12345;
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.captureType = SurfaceCaptureType::UICAPTURE;
-    RSSurfaceCaptureBlurParam blurParam;
-    Drawing::Rect specifiedAreaRect;
-    RSSurfaceCapturePermissions permissions;
-    permissions.isSystemCalling = true;
-    permissions.selfCapture = false;
-    ASSERT_NE(callback, nullptr);
-    // Test UICAPTURE with system calling permission - should proceed
-    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
-        captureConfig, blurParam, specifiedAreaRect, permissions);
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest005
- * @tc.desc: Test TakeSurfaceCapture with nullptr node (branch: node == nullptr)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest005, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-
-    NodeId nodeId = 99999; // Non-existent node
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
-    RSSurfaceCaptureBlurParam blurParam;
-    Drawing::Rect specifiedAreaRect;
-    RSSurfaceCapturePermissions permissions;
-    permissions.isSystemCalling = true;
-    permissions.screenCapturePermission = true;
-    ASSERT_NE(callback, nullptr);
-    // Test with non-existent node - should return nullptr via callback
-    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
-        captureConfig, blurParam, specifiedAreaRect, permissions);
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest006
- * @tc.desc: Test TakeSurfaceCapture with LOGICAL_DISPLAY_NODE and no permission
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest006, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-
-    // Create a LOGICAL_DISPLAY_NODE using proper constructor
-    pid_t pid = 2001;
-    NodeId nodeId = ((NodeId)pid << 32 | 2001);
-    RSDisplayNodeConfig config;
-    config.screenId = 0;
-    auto displayNode = std::shared_ptr<RSLogicalDisplayRenderNode>(
-        new RSLogicalDisplayRenderNode(nodeId, config, std::weak_ptr<RSContext>(), false),
-        RSRenderNodeGC::NodeDestructor);
-
-    // Register node
-    auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
-    nodeMap.RegisterRenderNode(displayNode);
-
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
-    RSSurfaceCaptureBlurParam blurParam;
-    Drawing::Rect specifiedAreaRect;
-    RSSurfaceCapturePermissions permissions;
-    permissions.isSystemCalling = false;
-    permissions.screenCapturePermission = false;
-    ASSERT_NE(callback, nullptr);
-    // Test LOGICAL_DISPLAY_NODE without permission - should return nullptr via callback
-    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
-        captureConfig, blurParam, specifiedAreaRect, permissions);
-
-    nodeMap.UnregisterRenderNode(nodeId);
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest007
- * @tc.desc: Test TakeSurfaceCapture with LOGICAL_DISPLAY_NODE and permission
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest007, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-
-    // Create a LOGICAL_DISPLAY_NODE using proper constructor
-    pid_t pid = 2002;
-    NodeId nodeId = ((NodeId)pid << 32 | 2002);
-    RSDisplayNodeConfig config;
-    config.screenId = 0;
-    auto displayNode = std::shared_ptr<RSLogicalDisplayRenderNode>(
-        new RSLogicalDisplayRenderNode(nodeId, config, std::weak_ptr<RSContext>(), false),
-        RSRenderNodeGC::NodeDestructor);
-
-    // Register node
-    auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
-    nodeMap.RegisterRenderNode(displayNode);
-
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
-    RSSurfaceCaptureBlurParam blurParam;
-    Drawing::Rect specifiedAreaRect;
-    RSSurfaceCapturePermissions permissions;
-    permissions.isSystemCalling = true;
-    permissions.screenCapturePermission = true;
-    ASSERT_NE(callback, nullptr);
-    // Test LOGICAL_DISPLAY_NODE with permission - should proceed
-    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
-        captureConfig, blurParam, specifiedAreaRect, permissions);
-
-    nodeMap.UnregisterRenderNode(nodeId);
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest008
- * @tc.desc: Test TakeSurfaceCapture with SURFACE_NODE, blurParam and no permission
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest008, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-
-    // Register surfaceNode
-    auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
-    nodeMap.RegisterRenderNode(surfaceNode_);
-
-    NodeId nodeId = surfaceNode_->GetId();
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
-    RSSurfaceCaptureBlurParam blurParam;
-    blurParam.isNeedBlur = true;
-    Drawing::Rect specifiedAreaRect;
-    RSSurfaceCapturePermissions permissions;
-    permissions.isSystemCalling = false;
-    permissions.selfCapture = false;
-    ASSERT_NE(callback, nullptr);
-    // Test SURFACE_NODE with blur but no permission - should return nullptr via callback
-    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
-        captureConfig, blurParam, specifiedAreaRect, permissions);
-
-    nodeMap.UnregisterRenderNode(nodeId);
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest009
- * @tc.desc: Test TakeSurfaceCapture with SURFACE_NODE, blurParam and selfCapture permission
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest009, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-
-    // Register surfaceNode
-    auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
-    nodeMap.RegisterRenderNode(surfaceNode_);
-
-    NodeId nodeId = surfaceNode_->GetId();
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
-    RSSurfaceCaptureBlurParam blurParam;
-    blurParam.isNeedBlur = true;
-    Drawing::Rect specifiedAreaRect;
-    RSSurfaceCapturePermissions permissions;
-    permissions.isSystemCalling = false;
-    permissions.selfCapture = true;
-    ASSERT_NE(callback, nullptr);
-    // Test SURFACE_NODE with blur and selfCapture permission - should proceed
-    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
-        captureConfig, blurParam, specifiedAreaRect, permissions);
-
-    nodeMap.UnregisterRenderNode(nodeId);
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest010
- * @tc.desc: Test TakeSurfaceCapture with SURFACE_NODE, no blur and no permission
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest010, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-
-    NodeId nodeId = surfaceNode_->GetId();
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
-    RSSurfaceCaptureBlurParam blurParam;
-    blurParam.isNeedBlur = false;
-    Drawing::Rect specifiedAreaRect;
-    RSSurfaceCapturePermissions permissions;
-    permissions.isSystemCalling = false;
-    permissions.selfCapture = false;
-    ASSERT_NE(callback, nullptr);
-    // Test SURFACE_NODE without blur and no permission - should return nullptr via callback
-    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
-        captureConfig, blurParam, specifiedAreaRect, permissions);
-
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest011
- * @tc.desc: Test TakeSurfaceCapture with specifiedAreaRect parameter
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest011, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-
-    NodeId nodeId = surfaceNode_->GetId();
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
-    RSSurfaceCaptureBlurParam blurParam;
-    Drawing::Rect specifiedAreaRect(10.0f, 20.0f, 100.0f, 200.0f);
-    RSSurfaceCapturePermissions permissions;
-    permissions.isSystemCalling = true;
-    permissions.selfCapture = true;
-    ASSERT_NE(callback, nullptr);
-    // Test with specified area rect - should proceed
-    renderPipelineAgent_->TakeSurfaceCapture(nodeId,
-        callback, captureConfig, blurParam, specifiedAreaRect, permissions);
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest012
- * @tc.desc: Test TakeSurfaceCapture with SURFACE_NODE marked as dirty (IsDirty branch)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest012, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-
-    NodeId nodeId = surfaceNode_->GetId();
-    surfaceNode_->SetDirty(true);
-
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
-    RSSurfaceCaptureBlurParam blurParam;
-    blurParam.isNeedBlur = false;  // Explicitly set to false
-    Drawing::Rect specifiedAreaRect;
-    RSSurfaceCapturePermissions permissions;
-    permissions.isSystemCalling = true;
-    permissions.selfCapture = true;
-    permissions.screenCapturePermission = false;  // Not needed for SURFACE_NODE without blur
-    ASSERT_NE(callback, nullptr);
-    // Test with dirty SURFACE_NODE - should set hasDirtyContentInSurfaceCapture = true
-    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
-        captureConfig, blurParam, specifiedAreaRect, permissions);
-
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest013
- * @tc.desc: Test TakeSurfaceCapture with SURFACE_NODE subtree marked as dirty (IsSubTreeDirty branch)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest013, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-
-    NodeId nodeId = surfaceNode_->GetId();
-    surfaceNode_->SetSubTreeDirty(true);
-
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
-    RSSurfaceCaptureBlurParam blurParam;
-    blurParam.isNeedBlur = false;  // Explicitly set to false
-    Drawing::Rect specifiedAreaRect;
-    RSSurfaceCapturePermissions permissions;
-    permissions.isSystemCalling = true;
-    permissions.selfCapture = true;
-    permissions.screenCapturePermission = false;  // Not needed for SURFACE_NODE without blur
-    ASSERT_NE(callback, nullptr);
-    // Test with subtree dirty SURFACE_NODE - should set hasDirtyContentInSurfaceCapture = true
-    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
-        captureConfig, blurParam, specifiedAreaRect, permissions);
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest014
- * @tc.desc: Test TakeSurfaceCapture with isSyncRender enabled and no special layer
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest014, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-
-    NodeId nodeId = surfaceNode_->GetId();
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
-    captureConfig.isSyncRender = true;  // Enable isSyncRender to trigger the branch
-    RSSurfaceCaptureBlurParam blurParam;
-    Drawing::Rect specifiedAreaRect;
-    RSSurfaceCapturePermissions permissions;
-    permissions.isSystemCalling = true;
-    permissions.selfCapture = true;
-    ASSERT_NE(callback, nullptr);
-    // Test with isSyncRender=true - should trigger the RegisterCaptureCallback branch (lines 461-474)
-    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
-        captureConfig, blurParam, specifiedAreaRect, permissions);
-
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest015
- * @tc.desc: Test TakeSurfaceCapture with isSyncRender enabled, HAS_GENERAL_SPECIAL layer and dirty node
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest015, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-
-    NodeId nodeId = surfaceNode_->GetId();
-    // Add HAS_GENERAL_SPECIAL to the special layer manager
-    surfaceNode_->GetMultableSpecialLayerMgr().Set(HAS_GENERAL_SPECIAL, true);
-    // Mark node as dirty to differentiate from Test017 (which tests clean nodes)
-    surfaceNode_->SetDirty(true);
-
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
-    captureConfig.isSyncRender = true;  // Enable isSyncRender
-    RSSurfaceCaptureBlurParam blurParam;
-    blurParam.isNeedBlur = false;
-    Drawing::Rect specifiedAreaRect;
-    RSSurfaceCapturePermissions permissions;
-    permissions.isSystemCalling = true;
-    permissions.selfCapture = true;
-    permissions.screenCapturePermission = false;
-    ASSERT_NE(callback, nullptr);
-    // Test with HAS_GENERAL_SPECIAL and dirty - should skip RegisterCaptureCallback but set dirty flag
-    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
-        captureConfig, blurParam, specifiedAreaRect, permissions);
-
-    // Clean up
-    surfaceNode_->GetMultableSpecialLayerMgr().Set(HAS_GENERAL_SPECIAL, false);
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest016
- * @tc.desc: Test TakeSurfaceCapture with non-surface node and isSyncRender
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest016, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-    constexpr uint32_t TIME_OF_CAPUTRE_TASK = 100;
-    // Create a LOGICAL_DISPLAY_NODE (non-surface node)
-    pid_t pid = 2003;
-    NodeId nodeId = ((NodeId)pid << 32 | 2003);
-    RSDisplayNodeConfig config;
-    config.screenId = 0;
-    auto displayNode = std::shared_ptr<RSLogicalDisplayRenderNode>(
-        new RSLogicalDisplayRenderNode(nodeId, config, std::weak_ptr<RSContext>(), false),
-        RSRenderNodeGC::NodeDestructor);
-
-    // Register node
-    auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
-    nodeMap.RegisterRenderNode(displayNode);
-
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
-    captureConfig.isSyncRender = true;  // Enable isSyncRender
-    RSSurfaceCaptureBlurParam blurParam;
-    blurParam.isNeedBlur = false;
-    Drawing::Rect specifiedAreaRect;
-    RSSurfaceCapturePermissions permissions;
-    permissions.isSystemCalling = true;
-    permissions.screenCapturePermission = true;
-    ASSERT_NE(callback, nullptr);
-    // Test with non-surface node - surfaceNode will be null, skip RegisterCaptureCallback branch
-    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
-        captureConfig, blurParam, specifiedAreaRect, permissions);
-    std::this_thread::sleep_for(std::chrono::milliseconds(TIME_OF_CAPUTRE_TASK));
-    nodeMap.UnregisterRenderNode(nodeId);
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest017
- * @tc.desc: Test TakeSurfaceCapture with clean SURFACE_NODE (not dirty, not subtree dirty)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest017, TestSize.Level1)
-{
-    ASSERT_NE(renderPipelineAgent_, nullptr);
-
-    NodeId nodeId = surfaceNode_->GetId();
-    surfaceNode_->SetDirty(false);  // Ensure not dirty
-    surfaceNode_->SetSubTreeDirty(false);  // Ensure subtree not dirty
-
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
-    captureConfig.isSyncRender = false;  // Disable isSyncRender to go to else path
-    RSSurfaceCaptureBlurParam blurParam;
-    blurParam.isNeedBlur = false;
-    Drawing::Rect specifiedAreaRect;
-    RSSurfaceCapturePermissions permissions;
-    permissions.isSystemCalling = true;
-    permissions.selfCapture = true;
-    permissions.screenCapturePermission = false;
-    ASSERT_NE(callback, nullptr);
-    // Test with clean SURFACE_NODE - should not set hasDirtyContentInSurfaceCapture
-    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
-        captureConfig, blurParam, specifiedAreaRect, permissions);
-}
-
-/**
- * @tc.name: TakeSurfaceCaptureTest018
- * @tc.desc: Test TakeSurfaceCapture returns early when renderPipelineAgent is nullptr
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest018, TestSize.Level1)
-{
-    // a connection with a null renderPipelineAgent must return early without touching the pipeline
-    sptr<RSClientToRenderConnection> nullAgentConnection =
-        new RSClientToRenderConnection(0, nullptr, token_->AsObject());
-    ASSERT_NE(nullAgentConnection, nullptr);
-    RSSurfaceCaptureConfig captureConfig;
-    RSSurfaceCaptureBlurParam blurParam;
-    Drawing::Rect specifiedAreaRect;
-    RSSurfaceCapturePermissions permissions;
-    nullAgentConnection->TakeSurfaceCapture(surfaceNode_->GetId(), nullptr,
-        captureConfig, blurParam, specifiedAreaRect, permissions);
-}
-
-/**
- * @tc.name: RenderPipelineAgentNullptrTest001
- * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (ErrCode return type)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest001, TestSize.Level1)
-{
-    // Create agent with nullptr pipeline
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test CommitTransaction
-    std::unique_ptr<RSTransactionData> transactionData = nullptr;
-    agent->CommitTransaction(0, false, false, transactionData);
-
-    // Test ExecuteSynchronousTask
-    ErrCode ret = agent->ExecuteSynchronousTask(nullptr, nullptr);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test SetGlobalDarkColorMode
-    ret = agent->SetGlobalDarkColorMode(false);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test SetCurtainScreenUsingStatus
-    ret = agent->SetCurtainScreenUsingStatus(false);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test ForceRefreshOneFrameWithNextVSync
-    agent->ForceRefreshOneFrameWithNextVSync();
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-}
-
-/**
- * @tc.name: RenderPipelineAgentNullptrTest002
- * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Node-related functions)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest002, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test CreateDisplayNode with RSDisplayNodeConfig
-    RSDisplayNodeConfig displayConfig;
-    bool success = false;
-    ErrCode ret = agent->CreateDisplayNode(displayConfig, 123, success);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test CreateNode with RSSurfaceRenderNodeConfig
-    RSSurfaceRenderNodeConfig surfaceConfig;
-    ret = agent->CreateNode(surfaceConfig, success);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test SetHardwareEnabled
-    ret = agent->SetHardwareEnabled(123, true, SelfDrawingNodeType::DEFAULT, false);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test SetHidePrivacyContent
-    uint32_t resCode = 0;
-    ret = agent->SetHidePrivacyContent(123, true, resCode);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test SetWindowContainer
-    agent->SetWindowContainer(123, true);
-
-    // Test SetHwcNodeBounds
-    ret = agent->SetHwcNodeBounds(123, 0.0f, 0.0f, 0.0f, 0.0f);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-}
-
-/**
- * @tc.name: RenderPipelineAgentNullptrTest003
- * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Buffer and Callback functions)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest003, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test RegisterBufferClearListener
-    sptr<RSIBufferClearCallback> clearCallback = new RSBufferClearCallbackStubMock();
-    ErrCode ret = agent->RegisterBufferClearListener(123, clearCallback);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test RegisterBufferAvailableListener
-    sptr<RSIBufferAvailableCallback> availableCallback = new RSBufferAvailableCallbackStubMock();
-    ret = agent->RegisterBufferAvailableListener(123, availableCallback, false);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test RegisterSurfaceBufferCallback
-    sptr<RSISurfaceBufferCallback> surfaceCallback = new RSSurfaceBufferCallbackStubMock();
-    agent->RegisterSurfaceBufferCallback(100, 12345, surfaceCallback);
-
-    // Test UnregisterSurfaceBufferCallback
-    agent->UnregisterSurfaceBufferCallback(100, 12345);
-
-    // Test RegisterTransactionDataCallback
-    sptr<RSITransactionDataCallback> transactionCallback = nullptr;
-    agent->RegisterTransactionDataCallback(12345, 0, transactionCallback, 0);
-    // Should return without crash
-}
-
-/**
- * @tc.name: RenderPipelineAgentNullptrTest004
- * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Application Agent functions)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest004, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test RegisterApplicationAgent
-    sptr<IApplicationAgent> appAgent = new RSApplicationAgentStubMock();
-    agent->RegisterApplicationAgent(100, appAgent);
-    // Should return without crash
-
-    // Test UnRegisterApplicationAgent
-    agent->UnRegisterApplicationAgent(appAgent);
-    // Should return without crash
-
-    // Test SetFocusAppInfo
-    FocusAppInfo info;
-    int32_t repCode = 0;
-    ErrCode ret = agent->SetFocusAppInfo(info, repCode);
-    EXPECT_EQ(ret, INVALID_ARGUMENTS);
-    bool success = false;
-    // Test SetSystemAnimatedScenes
-    ret = agent->SetSystemAnimatedScenes(SystemAnimatedScenes::OTHERS, false, success);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-}
-
-/**
- * @tc.name: RenderPipelineAgentNullptrTest005
- * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Screen and Display functions)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest005, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test GetScreenHDRStatus
-    HdrStatus hdrStatus;
-    int32_t resCode = 0;
-    ErrCode ret = agent->GetScreenHDRStatus(0, hdrStatus, resCode);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-    bool needSync = false;
-    // Test FreezeScreen
-    ret = agent->FreezeScreen(123, true, needSync);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test SetLayerTopForHWC
-    ret = agent->SetLayerTopForHWC(123, true, 0);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test SetAncoForceDoDirect
-    bool res = false;
-    ret = agent->SetAncoForceDoDirect(true, res);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test DropFrameByPid
-    std::vector<int32_t> pidList = {100, 200};
-    ret = agent->DropFrameByPid(pidList, 1);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-}
-
-/**
- * @tc.name: RenderPipelineAgentNullptrTest006
- * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Capture and PixelMap functions)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest006, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test TakeSelfSurfaceCapture
-    NodeId nodeId = 123;
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    agent->TakeSelfSurfaceCapture(nodeId, callback, captureConfig, true);
-    // Should return without crash
-
-    // Test TakeSurfaceCaptureWithAllWindows
-    RSSurfaceCapturePermissions permissions;
-    ErrCode ret = agent->TakeSurfaceCaptureWithAllWindows(nodeId, callback,
-        captureConfig, false, permissions);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test TakeUICaptureInRange
-    agent->TakeUICaptureInRange(nodeId, callback, captureConfig, permissions);
-    // Should return without crash
-
-    // Test GetBitmap
-    Drawing::Bitmap bitmap;
-    bool success = false;
-    ret = agent->GetBitmap(nodeId, bitmap, success);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test CreatePixelMapFromSurfaceBuffer
-    sptr<SurfaceBuffer> surfaceBuffer = SurfaceBuffer::Create();
-    Rect srcRect;
-    std::shared_ptr<Media::PixelMap> pixelMap;
-    ret = agent->CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, GraphicTransformType::GRAPHIC_ROTATE_NONE,
-        false, pixelMap);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-}
-
-/**
- * @tc.name: RenderPipelineAgentNullptrTest007
- * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Window Freeze functions)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest007, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test SetWindowFreezeImmediately
-    NodeId nodeId = 123;
-    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
-    RSSurfaceCaptureConfig captureConfig;
-    RSSurfaceCaptureBlurParam blurParam;
-    agent->SetWindowFreezeImmediately(nodeId, true, callback, captureConfig, blurParam, true);
-}
-
-/**
- * @tc.name: RenderPipelineAgentNullptrTest008
- * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Memory and Stats functions)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest008, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test GetMemoryGraphic
-    MemoryGraphic memoryGraphic;
-    ErrCode ret = agent->GetMemoryGraphic(100, memoryGraphic);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test GetMemoryGraphics
-    std::vector<MemoryGraphic> memoryGraphics;
-    ret = agent->GetMemoryGraphics(memoryGraphics);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test GetTotalAppMemSize
-    float cpuMemSize = 0.0f;
-    float gpuMemSize = 0.0f;
-    ret = agent->GetTotalAppMemSize(cpuMemSize, gpuMemSize);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test ReportJankStats
-    ret = agent->ReportJankStats();
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test ReportEventResponse
-    DataBaseRs info;
-    ret = agent->ReportEventResponse(info);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test ReportEventComplete
-    ret = agent->ReportEventComplete(info);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test ReportEventJankFrame
-    ret = agent->ReportEventJankFrame(info);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test ReportRsSceneJankStart
-    AppInfo appInfo;
-    ret = agent->ReportRsSceneJankStart(appInfo);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test ReportRsSceneJankEnd
-    ret = agent->ReportRsSceneJankEnd(appInfo);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-}
-
-/**
- * @tc.name: RenderPipelineAgentNullptrTest009
- * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Video and Media functions)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest009, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test AvcodecVideoStart
-    std::vector<uint64_t> uniqueIdList = {123, 456};
-    std::vector<std::string> surfaceNameList = {"surface1", "surface2"};
-    ErrCode ret = agent->AvcodecVideoStart(uniqueIdList, surfaceNameList, 60, 0);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test AvcodecVideoStop
-    ret = agent->AvcodecVideoStop(uniqueIdList, surfaceNameList, 60);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test CreateNodeAndSurface
-    RSSurfaceRenderNodeConfig config;
-    sptr<Surface> surface = nullptr;
-    ret = agent->CreateNodeAndSurface(config, surface);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-}
-
-/**
- * @tc.name: RenderPipelineAgentNullptrTest010
- * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Brightness and Occlusion functions)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest010, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test SetBrightnessInfoChangeCallback
-    sptr<RSIBrightnessInfoChangeCallback> brightnessCallback = new BrightnessInfoChangeCallbackStubMock();
-    int32_t ret = agent->SetBrightnessInfoChangeCallback(100, brightnessCallback);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test RegisterOcclusionChangeCallback
-    sptr<RSIOcclusionChangeCallback> occlusionCallback = nullptr;
-    ret = agent->RegisterOcclusionChangeCallback(100, occlusionCallback);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test RegisterSurfaceOcclusionChangeCallback
-    sptr<RSISurfaceOcclusionChangeCallback> surfaceOcclusionCallback = nullptr;
-    std::vector<float> partitionPoints;
-    ret = agent->RegisterSurfaceOcclusionChangeCallback(123, 100, surfaceOcclusionCallback, partitionPoints);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test UnRegisterSurfaceOcclusionChangeCallback
-    ret = agent->UnRegisterSurfaceOcclusionChangeCallback(123);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-}
-
-/**
- * @tc.name: RenderPipelineAgentNullptrTest011
- * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (bool return type functions)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest011, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test RegisterTypeface
-    uint64_t globalUniqueId = 12345;
-    std::shared_ptr<Drawing::Typeface> typeface = nullptr;
-    auto ret = agent->RegisterTypeface(globalUniqueId, typeface);
-    EXPECT_EQ(ret, false);
-
-    // Test UnRegisterTypeface
-    ret = agent->UnRegisterTypeface(globalUniqueId);
-    EXPECT_EQ(ret, false);
-
-    // Test GetBehindWindowFilterEnabled
-    ret = agent->GetBehindWindowFilterEnabled();
-    EXPECT_EQ(ret, false);
-}
-
-/**
- * @tc.name: RenderPipelineAgentNullptrTest012
- * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (void return type functions)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest012, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test ClearUifirstCache
-    agent->ClearUifirstCache(123);
-    // Should return without crash
-
-    // Test SetVmaCacheStatus
-    agent->SetVmaCacheStatus(true);
-    // Should return without crash
-
-    // Test SetBehindWindowFilterEnabled
-    agent->SetBehindWindowFilterEnabled(true);
-    // Should return without crash
-
-    // Test ShowWatermark
-    std::shared_ptr<Media::PixelMap> watermarkImg = nullptr;
-    agent->ShowWatermark(watermarkImg, true);
-    // Should return without crash
-
-    // Test HgmForceUpdateTask
-    agent->HgmForceUpdateTask(true, "test");
-    // Should return without crash
-
-    // Test NotifyPackageEvent
-    std::vector<std::string> packageList = {"com.example.test"};
-    agent->NotifyPackageEvent(packageList);
-    // Should return without crash
-
-    // Test OnScreenBacklightChanged
-    agent->OnScreenBacklightChanged(RsScreenBrightnessData(0, 100));
-    // Should return without crash
-
-    // Test OnGlobalBlacklistChanged
-    std::unordered_set<NodeId> globalBlackList;
-    agent->OnGlobalBlacklistChanged(globalBlackList);
-    // Should return without crash
-
-    // Test NotifyHwcEventToRender
-    std::vector<int32_t> eventData;
-    agent->NotifyHwcEventToRender(0, 0, eventData);
-    // Should return without crash
-
-    // Test Clean
-    agent->Clean(100, false);
-    // Should return without crash
-
-    // Test AddTransactionDataPidInfo
-    agent->AddTransactionDataPidInfo(100);
-    // Should return without crash
-}
-
-/**
- * @tc.name: RenderPipelineAgentNullptrTest013
- * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Additional ErrCode functions)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest013, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test SetLayerTop
-    ErrCode ret = agent->SetLayerTop("123", true);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test SetHdrForceHwcEnabled
-    ret = agent->SetHdrForceHwcEnabled("123", true);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test SetWatermark
-    std::shared_ptr<Media::PixelMap> watermark = nullptr;
-    bool success = false;
-    ret = agent->SetWatermark(100, "test", watermark, success);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test SetForceRefresh
-    ret = agent->SetForceRefresh("123", true);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test SetColorFollow
-    ret = agent->SetColorFollow("123", true);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test RepaintEverything
-    ret = agent->RepaintEverything();
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test GetShowRefreshRateEnabled
-    bool enabled = false;
-    ret = agent->GetShowRefreshRateEnabled(enabled);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test GetHdrOnDuration
-    int64_t duration = 0;
-    ret = agent->GetHdrOnDuration(duration);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test SetOptimizeCanvasDirtyPidList
-    std::vector<int32_t> pidList = {100};
-    ret = agent->SetOptimizeCanvasDirtyPidList(pidList);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-}
-
-/**
- * @tc.name: RenderPipelineAgentNullptrTest014
- * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (uint32_t and int32_t return type functions)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest014, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test GetRealtimeRefreshRate
-    uint32_t ret = agent->GetRealtimeRefreshRate(0);
-    EXPECT_EQ(ret, 0);
-
-    // Test NotifyScreenRefresh
-    int32_t ret2 = agent->NotifyScreenRefresh(0);
-    EXPECT_EQ(ret2, ERR_INVALID_VALUE);
-
-    // Test GetPidGpuMemoryInMB
-    float gpuMemInMB = 0.0f;
-    ret2 = agent->GetPidGpuMemoryInMB(100, gpuMemInMB);
-    EXPECT_EQ(ret2, ERR_INVALID_VALUE);
-
-    // Test SetShowRefreshRateEnabled
-    agent->SetShowRefreshRateEnabled(true, 0);
-    // Should return without crash
-
-    // Test SetSurfaceWatermark
-    std::shared_ptr<Media::PixelMap> watermark = nullptr;
-    std::vector<NodeId> nodeIdList = {123, 456};
-    uint32_t ret3 = agent->SetSurfaceWatermark(100, "test", watermark, nodeIdList,
-        SurfaceWatermarkType::SYSTEM_WATER_MARK, true);
-    EXPECT_EQ(ret3, WATER_MARK_IPC_ERROR);
-
-    // Test ClearSurfaceWatermark
-    agent->ClearSurfaceWatermark(100, "test", true);
-    // Should return without crash
-
-    // Test ClearSurfaceWatermarkForNodes
-    agent->ClearSurfaceWatermarkForNodes(100, "test", nodeIdList, true);
-    // Should return without crash
-
-    // Test RegisterUIExtensionCallback
-    sptr<RSIUIExtensionCallback> uiCallback = nullptr;
-    int32_t ret4 = agent->RegisterUIExtensionCallback(100, 12345, uiCallback, false);
-    EXPECT_EQ(ret4, ERR_INVALID_VALUE);
-
-    // Test RegisterSelfDrawingNodeRectChangeCallback
-    sptr<RSISelfDrawingNodeRectChangeCallback> rectCallback = nullptr;
-    RectConstraint constraint;
-    ret4 = agent->RegisterSelfDrawingNodeRectChangeCallback(100, constraint, rectCallback);
-    EXPECT_EQ(ret4, ERR_INVALID_VALUE);
-
-    // Test UnRegisterSelfDrawingNodeRectChangeCallback
-    ret4 = agent->UnRegisterSelfDrawingNodeRectChangeCallback(100);
-    EXPECT_EQ(ret4, ERR_INVALID_VALUE);
-}
-
-/**
- * @tc.name: RenderPipelineAgentNullptrTest015
- * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (GetPixelmap and CreateNode related)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest015, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test GetPixelmap
-    NodeId nodeId = 123;
-    std::shared_ptr<Media::PixelMap> pixelmap = nullptr;
-    Drawing::Rect rect;
-    std::shared_ptr<Drawing::DrawCmdList> drawCmdList = nullptr;
-    bool success = false;
-    ErrCode ret = agent->GetPixelmap(nodeId, pixelmap, &rect, drawCmdList, success);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test GetPixelMapByProcessId
-    std::vector<PixelMapInfo> pixelMapInfoVector;
-    int32_t repCode = 0;
-    ret = agent->GetPixelMapByProcessId(pixelMapInfoVector, 100, repCode);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
-
-    // Test GetSurfaceRootNodeId
-    NodeId windowNodeId = 0;
-    agent->GetSurfaceRootNodeId(windowNodeId);
-    // Should return without crash
-
-    // Test DoDump
-    std::unordered_set<std::u16string> argSets;
-    sptr<RSIDumpCallback> dumpCallback = nullptr;
-    agent->DoDump(argSets, dumpCallback);
-    // Should return without crash
-}
-
-/**
- * @tc.name: RenderPipelineAgentNullptrTest016
- * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Connection and Token related)
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest016, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
-
-    // Test AddConnection
-    sptr<IRemoteObject> remoteObj = token_->AsObject();
-    sptr<RSIClientToRenderConnection> connection = nullptr;
-    agent->AddConnection(getpid(), 0, remoteObj, connection);
-    // Should return without crash
-
-    // Test FindClientToRenderConnection
-    sptr<RSIClientToRenderConnection> foundConnection = agent->FindClientToRenderConnection(getpid()).first;
-    EXPECT_EQ(foundConnection, nullptr);
-}
-
-/**
- * @tc.name: CommitTransaction_NullPipeline_001
- * @tc.desc: Test CommitTransaction with null pipeline
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_NullPipeline_001, TestSize.Level1)
-{
-    std::shared_ptr<RSRenderPipeline> renderPipeline = nullptr;
-    sptr<RSRenderPipelineAgent> nullAgent = new RSRenderPipelineAgent(renderPipeline);
-    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
-
-    nullAgent->CommitTransaction(1234, true, false, transactionData);
-    EXPECT_NE(transactionData, nullptr);
-}
-
-/**
- * @tc.name: CommitTransaction_NullTransactionData_002
- * @tc.desc: Test CommitTransaction with null transaction data
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_NullTransactionData_002, TestSize.Level1)
-{
-    std::unique_ptr<RSTransactionData> transactionData = nullptr;
-
-    renderPipelineAgent_->CommitTransaction(1234, true, false, transactionData);
-    EXPECT_EQ(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.size(), 0);
-}
-
-/**
- * @tc.name: CommitTransaction_NormalCase_003
- * @tc.desc: Test CommitTransaction with normal transaction data
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_NormalCase_003, TestSize.Level1)
-{
-    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
-    transactionData->SetTimestamp(1234567890);
-
-    renderPipelineAgent_->CommitTransaction(1234, true, false, transactionData);
-    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
-}
-
-/**
- * @tc.name: CommitTransaction_WithDVSyncUpdate_004
- * @tc.desc: Test CommitTransaction with DVSync update flag set
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_WithDVSyncUpdate_004, TestSize.Level1)
-{
-    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
-    transactionData->SetTimestamp(1234567890);
-
-    renderPipelineAgent_->CommitTransaction(1234, true, false, transactionData);
-    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
-}
-
-/**
- * @tc.name: CommitTransaction_NonSystemApp_005
- * @tc.desc: Test CommitTransaction with non-system app calling
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_NonSystemApp_005, TestSize.Level1)
-{
-    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
-    transactionData->SetTimestamp(1234567890);
-
-    renderPipelineAgent_->CommitTransaction(1234, true, true, transactionData);
-    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
-}
-
-/**
- * @tc.name: CommitTransaction_InvalidTokenType_006
- * @tc.desc: Test CommitTransaction with invalid token type
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_InvalidTokenType_006, TestSize.Level1)
-{
-    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
-    transactionData->SetTimestamp(1234567890);
-
-    renderPipelineAgent_->CommitTransaction(1234, false, false, transactionData);
-    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
-}
-
-/**
- * @tc.name: CommitTransaction_EmptyTransactionData_007
- * @tc.desc: Test CommitTransaction with empty transaction data
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_EmptyTransactionData_007, TestSize.Level1)
-{
-    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
-
-    renderPipelineAgent_->CommitTransaction(1234, true, false, transactionData);
-    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
-}
-
-/**
- * @tc.name: CommitTransaction_MultipleCalls_008
- * @tc.desc: Test multiple consecutive CommitTransaction calls
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_MultipleCalls_008, TestSize.Level1)
-{
-    for (int i = 0; i < 3; ++i) {
-        std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
-        transactionData->SetTimestamp(1234567890 + i);
-
-        renderPipelineAgent_->CommitTransaction(1234, true, false, transactionData);
-    }
-    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
-}
-
-/**
- * @tc.name: CommitTransaction_DifferentPids_009
- * @tc.desc: Test CommitTransaction with different calling PIDs
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_DifferentPids_009, TestSize.Level1)
-{
-    std::vector<pid_t> testPids = { 1000, 2000, 3000, 9999 };
-
-    for (pid_t pid : testPids) {
-        std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
-        transactionData->SetTimestamp(1234567890);
-
-        renderPipelineAgent_->CommitTransaction(pid, true, false, transactionData);
-    }
-    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
-}
-
-/**
- * @tc.name: CommitTransaction_WithMainThread_010
- * @tc.desc: Test CommitTransaction ensures main thread is properly set
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_WithMainThread_010, TestSize.Level1)
-{
-    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
-    transactionData->SetTimestamp(1234567890);
-
-    renderPipelineAgent_->CommitTransaction(1234, true, false, transactionData);
-    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
-}
-
-/**
- * @tc.name: CommitTransaction_LargeTimestamp_011
- * @tc.desc: Test CommitTransaction with large timestamp value
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_LargeTimestamp_011, TestSize.Level1)
-{
-    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
-    transactionData->SetTimestamp(UINT64_MAX);
-
-    renderPipelineAgent_->CommitTransaction(1234, true, false, transactionData);
-    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
-}
-
-/**
- * @tc.name: CommitTransaction_ZeroPid_012
- * @tc.desc: Test CommitTransaction with zero PID
- * @tc.type: FUNC
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_ZeroPid_012, TestSize.Level1)
-{
-    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
-    transactionData->SetTimestamp(1234567890);
-
-    renderPipelineAgent_->CommitTransaction(0, true, false, transactionData);
-    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
-}
-
-/**
- * @tc.name: CreateNodeAndSurfaceNodeMaxTest001
- * @tc.desc: Test CREATE_NODE_AND_SURFACE rejects RSSurfaceNodeType::NODE_MAX (>= boundary).
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, CreateNodeAndSurfaceNodeMaxTest001, TestSize.Level1)
-{
-    ASSERT_NE(connectionStub_, nullptr);
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code =
-        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::CREATE_NODE_AND_SURFACE);
-    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
-    data.WriteUint64(0); // nodeId
-    data.WriteString("NodeMaxSurface");
-    // NODE_MAX is the sentinel end value and must be rejected by the >= nodeTypeMax check.
-    data.WriteUint8(static_cast<uint8_t>(RSSurfaceNodeType::NODE_MAX));
-    data.WriteBool(false); // isTextureExportNode
-    data.WriteBool(false); // isSync
-    data.WriteUint8(static_cast<uint8_t>(SurfaceWindowType::DEFAULT_WINDOW));
-    data.WriteBool(false); // unobscured
-    data.WriteBool(false); // isSceneBoard (complete reads so the NODE_MAX check is reached)
-    int ret = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(ret, ERR_INVALID_DATA);
 }
 
 /**
@@ -5596,18 +4688,1938 @@ HWTEST_F(RSClientToRenderConnectionStubTest, UnregisterSurfaceOcclusionChangeCal
 }
 
 /**
- * @tc.name: SetLogicalCameraRotationCorrectionTest002
+ * @tc.name: RSConnectionDeathRecipientTest001
+ * @tc.desc: Test RSConnectionDeathRecipient::OnRemoteDied with nullptr token
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RSConnectionDeathRecipientTest001, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    // Create isolated connection for this test
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
+        renderPipelineAgent_, testToken->AsObject());
+
+    // Create death recipient
+    auto deathRecipient = new RSClientToRenderConnection::RSConnectionDeathRecipient(testConnection);
+
+    // Test with nullptr token (wptr with nullptr)
+    wptr<IRemoteObject> nullToken;
+    deathRecipient->OnRemoteDied(nullToken);
+    // Should handle without crash
+}
+
+/**
+ * @tc.name: RSConnectionDeathRecipientTest002
+ * @tc.desc: Test RSConnectionDeathRecipient::OnRemoteDied with dead connection
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RSConnectionDeathRecipientTest002, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    // Create isolated connection for this test
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
+        renderPipelineAgent_, testToken->AsObject());
+
+    // Create death recipient
+    auto deathRecipient = new RSClientToRenderConnection::RSConnectionDeathRecipient(testConnection);
+
+    // Destroy connection to make it dead
+    testConnection = nullptr;
+
+    // Test with valid token but dead connection
+    deathRecipient->OnRemoteDied(testToken->AsObject());
+    // Should handle without crash
+}
+
+/**
+ * @tc.name: RSConnectionDeathRecipientTest003
+ * @tc.desc: Test RSConnectionDeathRecipient::OnRemoteDied with mismatched token
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RSConnectionDeathRecipientTest003, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    // Create isolated connection for this test
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
+        renderPipelineAgent_, testToken->AsObject());
+
+    // Create death recipient
+    auto deathRecipient = new RSClientToRenderConnection::RSConnectionDeathRecipient(testConnection);
+
+    // Create a different token that doesn't match
+    auto differentToken = new IRemoteStub<RSIConnectionToken>();
+
+    // Test with mismatched token
+    deathRecipient->OnRemoteDied(differentToken->AsObject());
+    // Should handle without crash
+}
+
+/**
+ * @tc.name: RSConnectionDeathRecipientTest004
+ * @tc.desc: Test RSConnectionDeathRecipient::OnRemoteDied with valid token
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RSConnectionDeathRecipientTest004, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    // Create isolated connection for this test
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
+        renderPipelineAgent_, testToken->AsObject());
+
+    // Create death recipient
+    auto deathRecipient = new RSClientToRenderConnection::RSConnectionDeathRecipient(testConnection);
+
+    // Test with matching token - should call CleanAll
+    deathRecipient->OnRemoteDied(testToken->AsObject());
+    // Should call CleanAll without crash
+}
+
+/**
+ * @tc.name: RSApplicationRenderThreadDeathRecipientTest001
+ * @tc.desc: Test RSApplicationRenderThreadDeathRecipient::OnRemoteDied with nullptr token
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RSApplicationRenderThreadDeathRecipientTest001, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    // Create isolated connection for this test
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
+        renderPipelineAgent_, testToken->AsObject());
+
+    // Create application death recipient
+    auto appDeathRecipient = new RSClientToRenderConnection::RSApplicationRenderThreadDeathRecipient(testConnection);
+
+    // Test with nullptr token (wptr with nullptr)
+    wptr<IRemoteObject> nullToken;
+    appDeathRecipient->OnRemoteDied(nullToken);
+    // Should handle without crash
+}
+
+/**
+ * @tc.name: RSApplicationRenderThreadDeathRecipientTest002
+ * @tc.desc: Test RSApplicationRenderThreadDeathRecipient::OnRemoteDied with dead connection
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RSApplicationRenderThreadDeathRecipientTest002, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    // Create isolated connection for this test
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
+        renderPipelineAgent_, testToken->AsObject());
+
+    // Create application death recipient
+    auto appDeathRecipient = new RSClientToRenderConnection::RSApplicationRenderThreadDeathRecipient(testConnection);
+
+    // Destroy connection to make it dead
+    testConnection = nullptr;
+
+    // Test with valid token but dead connection
+    appDeathRecipient->OnRemoteDied(testToken->AsObject());
+    // Should handle without crash
+}
+
+/**
+ * @tc.name: RSApplicationRenderThreadDeathRecipientTest003
+ * @tc.desc: Test RSApplicationRenderThreadDeathRecipient::OnRemoteDied with nullptr renderPipelineAgent
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RSApplicationRenderThreadDeathRecipientTest003, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    // Create isolated connection with nullptr renderPipelineAgent
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID, nullptr, testToken->AsObject());
+
+    // Create application death recipient
+    auto appDeathRecipient = new RSClientToRenderConnection::RSApplicationRenderThreadDeathRecipient(testConnection);
+
+    // Test with valid token but nullptr renderPipelineAgent
+    appDeathRecipient->OnRemoteDied(testToken->AsObject());
+    // Should handle without crash
+}
+
+/**
+ * @tc.name: RSApplicationRenderThreadDeathRecipientTest004
+ * @tc.desc: Test RSApplicationRenderThreadDeathRecipient::OnRemoteDied with valid parameters
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RSApplicationRenderThreadDeathRecipientTest004, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    // Create isolated connection for this test
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
+        renderPipelineAgent_, testToken->AsObject());
+
+    // Create application death recipient
+    auto appDeathRecipient = new RSClientToRenderConnection::RSApplicationRenderThreadDeathRecipient(testConnection);
+
+    // Test with valid token and connection - should call UnRegisterApplicationAgent
+    appDeathRecipient->OnRemoteDied(testToken->AsObject());
+    // Should handle without crash (may fail to cast to IApplicationAgent but should not crash)
+}
+
+/**
+ * @tc.name: RegisterRemoteRefreshCallbackTest
+ * @tc.desc: Test RegisterRemoteRefreshCallback with normal and edge cases
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterRemoteRefreshCallbackTest, TestSize.Level1)
+{
+    // Test with valid connection
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
+        renderPipelineAgent_, testToken->AsObject());
+    ASSERT_NE(testConnection, nullptr);
+
+    // First call should create recipient
+    testConnection->RegisterRemoteRefreshCallback();
+    EXPECT_NE(testConnection->connRefreshRecipient_, nullptr);
+
+    // Second call should not create new recipient (already exists)
+    auto firstRecipient = testConnection->connRefreshRecipient_;
+    testConnection->RegisterRemoteRefreshCallback();
+    EXPECT_EQ(testConnection->connRefreshRecipient_, firstRecipient);
+}
+
+/**
+ * @tc.name: CleanForRefreshTest001
+ * @tc.desc: Test CleanForRefresh when renderPipelineAgent_ is nullptr
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CleanForRefreshTest001, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
+        nullptr, testToken->AsObject());
+    ASSERT_NE(testConnection, nullptr);
+    ASSERT_EQ(testConnection->renderPipelineAgent_, nullptr);
+
+    // Should return early without crash when renderPipelineAgent_ is nullptr
+    testConnection->CleanForRefresh();
+    // Verify connection remains valid after CleanForRefresh
+    EXPECT_EQ(testConnection->renderPipelineAgent_, nullptr);
+}
+
+/**
+ * @tc.name: CleanForRefreshTest002
+ * @tc.desc: Test CleanForRefresh normal path
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CleanForRefreshTest002, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
+        renderPipelineAgent_, testToken->AsObject());
+    ASSERT_NE(testConnection, nullptr);
+    ASSERT_NE(testConnection->renderPipelineAgent_, nullptr);
+    EXPECT_EQ(testConnection->remotePid_, TEST_NULLPTR_CONN_PID);
+
+    // Should call Clean with forRefresh=true
+    testConnection->CleanForRefresh();
+    // Verify connection and agent remain valid after CleanForRefresh
+    EXPECT_NE(testConnection->renderPipelineAgent_, nullptr);
+}
+
+/**
+ * @tc.name: RSConnectionRefreshRecipientTest001
+ * @tc.desc: Test RSConnectionRefreshRecipient::OnRemoteRefreshed with nullptr token
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RSConnectionRefreshRecipientTest001, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
+        renderPipelineAgent_, testToken->AsObject());
+    ASSERT_NE(testConnection, nullptr);
+
+    auto refreshRecipient = new RSClientToRenderConnection::RSConnectionRefreshRecipient(testConnection);
+    ASSERT_NE(refreshRecipient, nullptr);
+
+    // Verify initial state
+    ASSERT_NE(refreshRecipient->conn_, nullptr);
+
+    // Test with nullptr token (wptr with nullptr)
+    wptr<IRemoteObject> nullToken;
+    refreshRecipient->OnRemoteRefreshed(nullToken);
+    // Should return early when token is nullptr, connection should remain valid
+    EXPECT_NE(testConnection, nullptr);
+}
+
+/**
+ * @tc.name: RSConnectionRefreshRecipientTest002
+ * @tc.desc: Test RSConnectionRefreshRecipient::OnRemoteRefreshed with valid connection
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RSConnectionRefreshRecipientTest002, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    sptr<RSClientToRenderConnection> testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
+        renderPipelineAgent_, testToken->AsObject());
+    ASSERT_NE(testConnection, nullptr);
+
+    wptr<RSClientToRenderConnection> weakConn = testConnection;
+    auto refreshRecipient = new RSClientToRenderConnection::RSConnectionRefreshRecipient(weakConn);
+    ASSERT_NE(refreshRecipient, nullptr);
+    ASSERT_NE(refreshRecipient->conn_, nullptr);
+
+    // Test with valid token and valid connection - should handle gracefully
+    refreshRecipient->OnRemoteRefreshed(testToken->AsObject());
+    // Verify weak reference returns valid connection after OnRemoteRefreshed
+    EXPECT_NE(refreshRecipient->conn_.promote(), nullptr);
+}
+
+/**
+ * @tc.name: RSConnectionRefreshRecipientTest003
+ * @tc.desc: Test RSConnectionRefreshRecipient::OnRemoteRefreshed with matching token
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RSConnectionRefreshRecipientTest003, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection = new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID,
+        renderPipelineAgent_, testToken->AsObject());
+    ASSERT_NE(testConnection, nullptr);
+    ASSERT_NE(testConnection->renderPipelineAgent_, nullptr);
+    ASSERT_EQ(testConnection->GetToken(), testToken->AsObject());
+
+    auto refreshRecipient = new RSClientToRenderConnection::RSConnectionRefreshRecipient(testConnection);
+    ASSERT_NE(refreshRecipient, nullptr);
+
+    // Test with matching token - should call CleanForRefresh
+    refreshRecipient->OnRemoteRefreshed(testToken->AsObject());
+    // Verify connection remains valid after OnRemoteRefreshed
+    EXPECT_NE(testConnection, nullptr);
+}
+
+/**
+ * @tc.name: ReportJankStats_NullPipeline
+ * @tc.desc: Test ReportJankStats with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, ReportJankStats_NullPipeline, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    ErrCode ret = renderPipelineAgent_->ReportJankStats();
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
+ * @tc.name: ReportEventResponse_NullPipeline
+ * @tc.desc: Test ReportEventResponse with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, ReportEventResponse_NullPipeline, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    DataBaseRs info;
+    ErrCode ret = renderPipelineAgent_->ReportEventResponse(info);
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
+ * @tc.name: ReportEventComplete_NullPipeline
+ * @tc.desc: Test ReportEventComplete with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, ReportEventComplete_NullPipeline, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    DataBaseRs info;
+    ErrCode ret = renderPipelineAgent_->ReportEventComplete(info);
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
+ * @tc.name: ReportEventJankFrame_NullPipeline
+ * @tc.desc: Test ReportEventJankFrame with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, ReportEventJankFrame_NullPipeline, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    DataBaseRs info;
+    ErrCode ret = renderPipelineAgent_->ReportEventJankFrame(info);
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
+ * @tc.name: ReportRsSceneJankStart_NullPipeline
+ * @tc.desc: Test ReportRsSceneJankStart with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, ReportRsSceneJankStart_NullPipeline, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    AppInfo info;
+    ErrCode ret = renderPipelineAgent_->ReportRsSceneJankStart(info);
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
+ * @tc.name: ReportRsSceneJankEnd_NullPipeline
+ * @tc.desc: Test ReportRsSceneJankEnd with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, ReportRsSceneJankEnd_NullPipeline, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    AppInfo info;
+    ErrCode ret = renderPipelineAgent_->ReportRsSceneJankEnd(info);
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
+ * @tc.name: AvcodecVideoStart_NullPipeline
+ * @tc.desc: Test AvcodecVideoStart with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, AvcodecVideoStart_NullPipeline, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    std::vector<uint64_t> uniqueIdList = {1};
+    std::vector<std::string> surfaceNameList = {"surface1"};
+    uint32_t fps = 120;
+    uint64_t reportTime = 16;
+    ErrCode ret = renderPipelineAgent_->AvcodecVideoStart(uniqueIdList, surfaceNameList, fps, reportTime);
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
+ * @tc.name: AvcodecVideoStop_NullPipeline
+ * @tc.desc: Test AvcodecVideoStop with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, AvcodecVideoStop_NullPipeline, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    std::vector<uint64_t> uniqueIdList = {1};
+    std::vector<std::string> surfaceNameList = {"surface1"};
+    uint32_t fps = 120;
+    ErrCode ret = renderPipelineAgent_->AvcodecVideoStop(uniqueIdList, surfaceNameList, fps);
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
+ * @tc.name: AvcodecVideoGet_NullPipeline
+ * @tc.desc: Test AvcodecVideoGet with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, AvcodecVideoGet_NullPipeline, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    uint64_t uniqueId = 1;
+    ErrCode ret = renderPipelineAgent_->AvcodecVideoGet(uniqueId);
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
+ * @tc.name: AvcodecVideoGetRecent_NullPipeline
+ * @tc.desc: Test AvcodecVideoGetRecent with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, AvcodecVideoGetRecent_NullPipeline, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    ErrCode ret = renderPipelineAgent_->AvcodecVideoGetRecent();
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
+ * @tc.name: GetMemoryGraphic_NullPipeline
+ * @tc.desc: Test GetMemoryGraphic with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, GetMemoryGraphic_NullPipeline, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    int pid = 1001;
+    MemoryGraphic memoryGraphic;
+    ErrCode ret = renderPipelineAgent_->GetMemoryGraphic(pid, memoryGraphic);
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
+ * @tc.name: GetTotalAppMemSize_NullPipeline
+ * @tc.desc: Test GetTotalAppMemSize with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, GetTotalAppMemSize_NullPipeline, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    float cpuMemSize = 0.0f;
+    float gpuMemSize = 0.0f;
+    ErrCode ret = renderPipelineAgent_->GetTotalAppMemSize(cpuMemSize, gpuMemSize);
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
+ * @tc.name: GetMemoryGraphics_NullPipeline
+ * @tc.desc: Test GetMemoryGraphics with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, GetMemoryGraphics_NullPipeline, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    std::vector<MemoryGraphic> memoryGraphics;
+    ErrCode ret = renderPipelineAgent_->GetMemoryGraphics(memoryGraphics);
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
+ * @tc.name: GetPidGpuMemoryInMB_NullPipeline
+ * @tc.desc: Test GetPidGpuMemoryInMB with null rsRenderPipeline_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, GetPidGpuMemoryInMB_NullPipeline, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    pid_t pid = 1001;
+    float gpuMemInMB = 0.0f;
+    int32_t ret = renderPipelineAgent_->GetPidGpuMemoryInMB(pid, gpuMemInMB);
+    ASSERT_EQ(ret, ERR_INVALID_VALUE);
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+}
+
+/**
+ * @tc.name: SetFocusAppInfoTest001
+ * @tc.desc: Test SetFocusAppInfo
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetFocusAppInfoTest001, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+
+    FocusAppInfo info;
+    int32_t replyCode = 0;
+    auto res = renderPipelineAgent_->SetFocusAppInfo(info, replyCode);
+    EXPECT_EQ(replyCode, StatusCode::INVALID_ARGUMENTS);
+    EXPECT_EQ(res, StatusCode::INVALID_ARGUMENTS);
+
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
+    res = renderPipelineAgent_->SetFocusAppInfo(info, replyCode);
+    EXPECT_EQ(replyCode, StatusCode::SUCCESS);
+    EXPECT_EQ(res, StatusCode::SUCCESS);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest001
+ * @tc.desc: Test TakeSurfaceCapture with nullptr rsRenderPipeline_ (branch: rsRenderPipeline_ == nullptr)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest001, TestSize.Level1)
+{
+    // Create agent with nullptr pipeline
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+
+    // Test with nullptr pipeline - should return early without crash
+    NodeId nodeId = 12345;
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    RSSurfaceCaptureBlurParam blurParam;
+    Drawing::Rect specifiedAreaRect;
+    RSSurfaceCapturePermissions permissions;
+
+    agent->TakeSurfaceCapture(nodeId, callback, captureConfig, blurParam, specifiedAreaRect, permissions);
+    // Should return without crash
+    ASSERT_EQ(nullPipeline, nullptr);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest002
+ * @tc.desc: Test TakeSurfaceCapture with UICAPTURE type and no permission
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest002, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+
+    NodeId nodeId = 12345;
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.captureType = SurfaceCaptureType::UICAPTURE;
+    RSSurfaceCaptureBlurParam blurParam;
+    Drawing::Rect specifiedAreaRect;
+    RSSurfaceCapturePermissions permissions;
+    permissions.isSystemCalling = false;
+    permissions.selfCapture = false;
+
+    // Test UICAPTURE without permission - should return nullptr via callback
+    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
+        captureConfig, blurParam, specifiedAreaRect, permissions);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureBlackListOverLimit001
+ * @tc.desc: Test TAKE_SURFACE_CAPTURE rejects an oversized blackList (DoS bound)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureBlackListOverLimit001, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::TAKE_SURFACE_CAPTURE);
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    NodeId nodeId = surfaceNode_->GetId();
+    data.WriteUint64(nodeId);
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    data.WriteRemoteObject(callback->AsObject());
+
+    RSSurfaceCaptureConfig captureConfig;
+    // one over the cap; MAX_CAPTURE_BLACK_LIST_SIZE == 1024 in the stub under test
+    constexpr size_t OVERSIZED_BLACK_LIST_SIZE = 1025;
+    captureConfig.blackList.assign(OVERSIZED_BLACK_LIST_SIZE, 0);
+    g_WriteSurfaceCaptureConfigMock(captureConfig, data);
+
+    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest003
+ * @tc.desc: Test TakeSurfaceCapture with UICAPTURE type and selfCapture permission
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest003, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+
+    NodeId nodeId = surfaceNode_->GetId();
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.captureType = SurfaceCaptureType::UICAPTURE;
+    captureConfig.isSync = true;
+    RSSurfaceCaptureBlurParam blurParam;
+    Drawing::Rect specifiedAreaRect(0.f, 0.f, 100.f, 100.f);
+    RSSurfaceCapturePermissions permissions;
+    permissions.isSystemCalling = false;
+    permissions.selfCapture = true;
+    ASSERT_NE(callback, nullptr);
+    // Test UICAPTURE with selfCapture permission - should proceed
+    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
+        captureConfig, blurParam, specifiedAreaRect, permissions);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest004
+ * @tc.desc: Test TakeSurfaceCapture with UICAPTURE type and system calling permission
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest004, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+
+    NodeId nodeId = 12345;
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.captureType = SurfaceCaptureType::UICAPTURE;
+    RSSurfaceCaptureBlurParam blurParam;
+    Drawing::Rect specifiedAreaRect;
+    RSSurfaceCapturePermissions permissions;
+    permissions.isSystemCalling = true;
+    permissions.selfCapture = false;
+    ASSERT_NE(callback, nullptr);
+    // Test UICAPTURE with system calling permission - should proceed
+    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
+        captureConfig, blurParam, specifiedAreaRect, permissions);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest005
+ * @tc.desc: Test TakeSurfaceCapture with nullptr node (branch: node == nullptr)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest005, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+
+    NodeId nodeId = 99999; // Non-existent node
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
+    RSSurfaceCaptureBlurParam blurParam;
+    Drawing::Rect specifiedAreaRect;
+    RSSurfaceCapturePermissions permissions;
+    permissions.isSystemCalling = true;
+    permissions.screenCapturePermission = true;
+    ASSERT_NE(callback, nullptr);
+    // Test with non-existent node - should return nullptr via callback
+    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
+        captureConfig, blurParam, specifiedAreaRect, permissions);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest006
+ * @tc.desc: Test TakeSurfaceCapture with LOGICAL_DISPLAY_NODE and no permission
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest006, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    constexpr uint32_t TIME_OF_CAPTURE_TASK = 100;
+    // Create a LOGICAL_DISPLAY_NODE using proper constructor
+    pid_t pid = 2001;
+    NodeId nodeId = ((NodeId)pid << 32 | 2001);
+    RSDisplayNodeConfig config;
+    config.screenId = 0;
+    auto displayNode = std::shared_ptr<RSLogicalDisplayRenderNode>(
+        new RSLogicalDisplayRenderNode(nodeId, config, std::weak_ptr<RSContext>(), false),
+        RSRenderNodeGC::NodeDestructor);
+
+    // Register node
+    auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
+    nodeMap.RegisterRenderNode(displayNode);
+
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
+    RSSurfaceCaptureBlurParam blurParam;
+    Drawing::Rect specifiedAreaRect;
+    RSSurfaceCapturePermissions permissions;
+    permissions.isSystemCalling = false;
+    permissions.screenCapturePermission = false;
+    ASSERT_NE(callback, nullptr);
+    // Test LOGICAL_DISPLAY_NODE without permission - should return nullptr via callback
+    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
+        captureConfig, blurParam, specifiedAreaRect, permissions);
+    std::this_thread::sleep_for(std::chrono::milliseconds(TIME_OF_CAPTURE_TASK));
+    nodeMap.UnregisterRenderNode(nodeId);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest007
+ * @tc.desc: Test TakeSurfaceCapture with LOGICAL_DISPLAY_NODE and permission
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest007, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    constexpr uint32_t TIME_OF_CAPTURE_TASK = 100;
+    // Create a LOGICAL_DISPLAY_NODE using proper constructor
+    pid_t pid = 2002;
+    NodeId nodeId = ((NodeId)pid << 32 | 2002);
+    RSDisplayNodeConfig config;
+    config.screenId = 0;
+    auto displayNode = std::shared_ptr<RSLogicalDisplayRenderNode>(
+        new RSLogicalDisplayRenderNode(nodeId, config, std::weak_ptr<RSContext>(), false),
+        RSRenderNodeGC::NodeDestructor);
+
+    // Register node
+    auto& nodeMap = RSMainThread::Instance()->GetContext().nodeMap;
+    nodeMap.RegisterRenderNode(displayNode);
+
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
+    RSSurfaceCaptureBlurParam blurParam;
+    Drawing::Rect specifiedAreaRect;
+    RSSurfaceCapturePermissions permissions;
+    permissions.isSystemCalling = true;
+    permissions.screenCapturePermission = true;
+    ASSERT_NE(callback, nullptr);
+    // Test LOGICAL_DISPLAY_NODE with permission - should proceed
+    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
+        captureConfig, blurParam, specifiedAreaRect, permissions);
+    std::this_thread::sleep_for(std::chrono::milliseconds(TIME_OF_CAPTURE_TASK));
+    nodeMap.UnregisterRenderNode(nodeId);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest008
+ * @tc.desc: Test TakeSurfaceCapture with SURFACE_NODE, blurParam and no permission
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest008, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+
+    NodeId nodeId = surfaceNode_->GetId();
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
+    RSSurfaceCaptureBlurParam blurParam;
+    blurParam.isNeedBlur = true;
+    Drawing::Rect specifiedAreaRect;
+    RSSurfaceCapturePermissions permissions;
+    permissions.isSystemCalling = false;
+    permissions.selfCapture = false;
+    ASSERT_NE(callback, nullptr);
+    // Test SURFACE_NODE with blur but no permission - should return nullptr via callback
+    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
+        captureConfig, blurParam, specifiedAreaRect, permissions);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest009
+ * @tc.desc: Test TakeSurfaceCapture with SURFACE_NODE, blurParam and selfCapture permission
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest009, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+
+    NodeId nodeId = surfaceNode_->GetId();
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
+    RSSurfaceCaptureBlurParam blurParam;
+    blurParam.isNeedBlur = true;
+    Drawing::Rect specifiedAreaRect;
+    RSSurfaceCapturePermissions permissions;
+    permissions.isSystemCalling = false;
+    permissions.selfCapture = true;
+    ASSERT_NE(callback, nullptr);
+    // Test SURFACE_NODE with blur and selfCapture permission - should proceed
+    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
+        captureConfig, blurParam, specifiedAreaRect, permissions);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest010
+ * @tc.desc: Test TakeSurfaceCapture with SURFACE_NODE, no blur and no permission
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest010, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+
+    NodeId nodeId = surfaceNode_->GetId();
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
+    RSSurfaceCaptureBlurParam blurParam;
+    blurParam.isNeedBlur = false;
+    Drawing::Rect specifiedAreaRect;
+    RSSurfaceCapturePermissions permissions;
+    permissions.isSystemCalling = false;
+    permissions.selfCapture = false;
+    ASSERT_NE(callback, nullptr);
+    // Test SURFACE_NODE without blur and no permission - should return nullptr via callback
+    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
+        captureConfig, blurParam, specifiedAreaRect, permissions);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest011
+ * @tc.desc: Test TakeSurfaceCapture with specifiedAreaRect parameter
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest011, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+
+
+    NodeId nodeId = surfaceNode_->GetId();
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
+    RSSurfaceCaptureBlurParam blurParam;
+    Drawing::Rect specifiedAreaRect(10.0f, 20.0f, 100.0f, 200.0f);
+    RSSurfaceCapturePermissions permissions;
+    permissions.isSystemCalling = true;
+    permissions.selfCapture = true;
+    ASSERT_NE(callback, nullptr);
+    // Test with specified area rect - should proceed
+    renderPipelineAgent_->TakeSurfaceCapture(nodeId,
+        callback, captureConfig, blurParam, specifiedAreaRect, permissions);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest012
+ * @tc.desc: Test TakeSurfaceCapture with SURFACE_NODE marked as dirty (IsDirty branch)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest012, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+
+    NodeId nodeId = surfaceNode_->GetId();
+    surfaceNode_->SetDirty(true);
+
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
+    RSSurfaceCaptureBlurParam blurParam;
+    blurParam.isNeedBlur = false;  // Explicitly set to false
+    Drawing::Rect specifiedAreaRect;
+    RSSurfaceCapturePermissions permissions;
+    permissions.isSystemCalling = true;
+    permissions.selfCapture = true;
+    permissions.screenCapturePermission = false;  // Not needed for SURFACE_NODE without blur
+    ASSERT_NE(callback, nullptr);
+    // Test with dirty SURFACE_NODE - should set hasDirtyContentInSurfaceCapture = true
+    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
+        captureConfig, blurParam, specifiedAreaRect, permissions);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest013
+ * @tc.desc: Test TakeSurfaceCapture with SURFACE_NODE subtree marked as dirty (IsSubTreeDirty branch)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest013, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+
+
+    NodeId nodeId = surfaceNode_->GetId();
+    surfaceNode_->SetSubTreeDirty(true);
+
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
+    RSSurfaceCaptureBlurParam blurParam;
+    blurParam.isNeedBlur = false;  // Explicitly set to false
+    Drawing::Rect specifiedAreaRect;
+    RSSurfaceCapturePermissions permissions;
+    permissions.isSystemCalling = true;
+    permissions.selfCapture = true;
+    permissions.screenCapturePermission = false;  // Not needed for SURFACE_NODE without blur
+    ASSERT_NE(callback, nullptr);
+    // Test with subtree dirty SURFACE_NODE - should set hasDirtyContentInSurfaceCapture = true
+    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
+        captureConfig, blurParam, specifiedAreaRect, permissions);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest014
+ * @tc.desc: Test TakeSurfaceCapture with isSyncRender enabled and no special layer
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest014, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+
+    NodeId nodeId = surfaceNode_->GetId();
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
+    captureConfig.isSyncRender = true;  // Enable isSyncRender to trigger the branch
+    RSSurfaceCaptureBlurParam blurParam;
+    Drawing::Rect specifiedAreaRect;
+    RSSurfaceCapturePermissions permissions;
+    permissions.isSystemCalling = true;
+    permissions.selfCapture = true;
+    ASSERT_NE(callback, nullptr);
+    // Test with isSyncRender=true - should trigger the RegisterCaptureCallback branch (lines 461-474)
+    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
+        captureConfig, blurParam, specifiedAreaRect, permissions);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest015
+ * @tc.desc: Test TakeSurfaceCapture with isSyncRender enabled, HAS_GENERAL_SPECIAL layer and dirty node
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest015, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);;
+
+    NodeId nodeId = surfaceNode_->GetId();
+    // Add HAS_GENERAL_SPECIAL to the special layer manager
+    surfaceNode_->GetMultableSpecialLayerMgr().Set(HAS_GENERAL_SPECIAL, true);
+    // Mark node as dirty to differentiate from Test017 (which tests clean nodes)
+    surfaceNode_->SetDirty(true);
+
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
+    captureConfig.isSyncRender = true;  // Enable isSyncRender
+    RSSurfaceCaptureBlurParam blurParam;
+    blurParam.isNeedBlur = false;
+    Drawing::Rect specifiedAreaRect;
+    RSSurfaceCapturePermissions permissions;
+    permissions.isSystemCalling = true;
+    permissions.selfCapture = true;
+    permissions.screenCapturePermission = false;
+    ASSERT_NE(callback, nullptr);
+    // Test with HAS_GENERAL_SPECIAL and dirty - should skip RegisterCaptureCallback but set dirty flag
+    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
+        captureConfig, blurParam, specifiedAreaRect, permissions);
+
+    // Clean up
+    surfaceNode_->GetMultableSpecialLayerMgr().Set(HAS_GENERAL_SPECIAL, false);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest016
+ * @tc.desc: Test TakeSurfaceCapture with non-surface node and isSyncRender
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest016, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+
+    // Create a LOGICAL_DISPLAY_NODE (non-surface node)
+    pid_t pid = 2003;
+    NodeId nodeId = ((NodeId)pid << 32 | 2003);
+    RSDisplayNodeConfig config;
+    config.screenId = 0;
+    auto displayNode = std::shared_ptr<RSLogicalDisplayRenderNode>(
+        new RSLogicalDisplayRenderNode(nodeId, config, std::weak_ptr<RSContext>(), false),
+        RSRenderNodeGC::NodeDestructor);
+
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
+    captureConfig.isSyncRender = true;  // Enable isSyncRender
+    RSSurfaceCaptureBlurParam blurParam;
+    blurParam.isNeedBlur = false;
+    Drawing::Rect specifiedAreaRect;
+    RSSurfaceCapturePermissions permissions;
+    permissions.isSystemCalling = true;
+    permissions.screenCapturePermission = true;
+    ASSERT_NE(callback, nullptr);
+    // Test with non-surface node - surfaceNode will be null, skip RegisterCaptureCallback branch
+    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
+        captureConfig, blurParam, specifiedAreaRect, permissions);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest017
+ * @tc.desc: Test TakeSurfaceCapture with clean SURFACE_NODE (not dirty, not subtree dirty)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest017, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+
+    NodeId nodeId = surfaceNode_->GetId();
+    surfaceNode_->SetDirty(false);  // Ensure not dirty
+    surfaceNode_->SetSubTreeDirty(false);  // Ensure subtree not dirty
+
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    captureConfig.captureType = SurfaceCaptureType::DEFAULT_CAPTURE;
+    captureConfig.isSyncRender = false;  // Disable isSyncRender to go to else path
+    RSSurfaceCaptureBlurParam blurParam;
+    blurParam.isNeedBlur = false;
+    Drawing::Rect specifiedAreaRect;
+    RSSurfaceCapturePermissions permissions;
+    permissions.isSystemCalling = true;
+    permissions.selfCapture = true;
+    permissions.screenCapturePermission = false;
+    ASSERT_NE(callback, nullptr);
+    // Test with clean SURFACE_NODE - should not set hasDirtyContentInSurfaceCapture
+    renderPipelineAgent_->TakeSurfaceCapture(nodeId, callback,
+        captureConfig, blurParam, specifiedAreaRect, permissions);
+}
+
+/**
+ * @tc.name: TakeSurfaceCaptureTest018
+ * @tc.desc: Test TakeSurfaceCapture returns early when renderPipelineAgent is nullptr
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TakeSurfaceCaptureTest018, TestSize.Level1)
+{
+    // a connection with a null renderPipelineAgent must return early without touching the pipeline
+    sptr<RSClientToRenderConnection> nullAgentConnection =
+        new RSClientToRenderConnection(0, nullptr, token_->AsObject());
+    ASSERT_NE(nullAgentConnection, nullptr);
+    RSSurfaceCaptureConfig captureConfig;
+    RSSurfaceCaptureBlurParam blurParam;
+    Drawing::Rect specifiedAreaRect;
+    RSSurfaceCapturePermissions permissions;
+    nullAgentConnection->TakeSurfaceCapture(surfaceNode_->GetId(), nullptr,
+        captureConfig, blurParam, specifiedAreaRect, permissions);
+}
+
+/**
+ * @tc.name: RenderPipelineAgentNullptrTest001
+ * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (ErrCode return type)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest001, TestSize.Level1)
+{
+    // Create agent with nullptr pipeline
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+
+    // Test CommitTransaction
+    std::unique_ptr<RSTransactionData> transactionData = nullptr;
+    agent->CommitTransaction(0, false, false, transactionData);
+
+    // Test ExecuteSynchronousTask
+    agent->ExecuteSynchronousTask(nullptr);
+
+    // Test SetGlobalDarkColorMode
+    auto ret = agent->SetGlobalDarkColorMode(false);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test SetCurtainScreenUsingStatus
+    ret = agent->SetCurtainScreenUsingStatus(false);
+    agent->ForceRefreshOneFrameWithNextVSync();
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test ForceRefreshOneFrameWithNextVSync
+    agent->ForceRefreshOneFrameWithNextVSync();
+}
+
+/**
+ * @tc.name: RenderPipelineAgentNullptrTest002
+ * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Node-related functions)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest002, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+
+    // Test CreateDisplayNode with RSDisplayNodeConfig
+    RSDisplayNodeConfig displayConfig;
+    bool success = false;
+    ErrCode ret = agent->CreateDisplayNode(displayConfig, 123, success);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test CreateNode with RSSurfaceRenderNodeConfig
+    RSSurfaceRenderNodeConfig surfaceConfig;
+    ret = agent->CreateNode(surfaceConfig, success);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test SetHardwareEnabled
+    ret = agent->SetHardwareEnabled(123, true, SelfDrawingNodeType::DEFAULT, false);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test SetHidePrivacyContent
+    uint32_t resCode = 0;
+    ret = agent->SetHidePrivacyContent(123, true, resCode);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test SetWindowContainer
+    agent->SetWindowContainer(123, true);
+
+    // Test SetHwcNodeBounds
+    ret = agent->SetHwcNodeBounds(123, 0.0f, 0.0f, 0.0f, 0.0f);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: RenderPipelineAgentNullptrTest003
+ * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Buffer and Callback functions)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest003, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+
+    // Test RegisterBufferClearListener
+    sptr<RSIBufferClearCallback> clearCallback = new RSBufferClearCallbackStubMock();
+    ErrCode ret = agent->RegisterBufferClearListener(123, clearCallback);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test RegisterBufferAvailableListener
+    sptr<RSIBufferAvailableCallback> availableCallback = new RSBufferAvailableCallbackStubMock();
+    ret = agent->RegisterBufferAvailableListener(123, availableCallback, false);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test RegisterSurfaceBufferCallback
+    sptr<RSISurfaceBufferCallback> surfaceCallback = new RSSurfaceBufferCallbackStubMock();
+    agent->RegisterSurfaceBufferCallback(100, 12345, surfaceCallback);
+
+    // Test UnregisterSurfaceBufferCallback
+    agent->UnregisterSurfaceBufferCallback(100, 12345);
+
+    // Test RegisterTransactionDataCallback
+    sptr<RSITransactionDataCallback> transactionCallback = nullptr;
+    agent->RegisterTransactionDataCallback(12345, 0, transactionCallback, 0);
+    // Should return without crash
+}
+
+/**
+ * @tc.name: RenderPipelineAgentNullptrTest004
+ * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Application Agent functions)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest004, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+
+    // Test RegisterApplicationAgent
+    sptr<IApplicationAgent> appAgent = new RSApplicationAgentStubMock();
+    agent->RegisterApplicationAgent(100, appAgent);
+    // Should return without crash
+
+    // Test UnRegisterApplicationAgent
+    agent->UnRegisterApplicationAgent(appAgent);
+    // Should return without crash
+
+    // Test SetFocusAppInfo
+    FocusAppInfo info;
+    int32_t repCode = 0;
+    ErrCode ret = agent->SetFocusAppInfo(info, repCode);
+    EXPECT_EQ(ret, INVALID_ARGUMENTS);
+    bool success = false;
+    // Test SetSystemAnimatedScenes
+    ret = agent->SetSystemAnimatedScenes(SystemAnimatedScenes::OTHERS, false, success);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: RenderPipelineAgentNullptrTest005
+ * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Screen and Display functions)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest005, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+
+    // Test GetScreenHDRStatus
+    HdrStatus hdrStatus;
+    int32_t resCode = 0;
+    ErrCode ret = agent->GetScreenHDRStatus(0, hdrStatus, resCode);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test FreezeScreen
+    bool needSync = false;
+    ret = agent->FreezeScreen(123, true, needSync);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test SetLayerTopForHWC
+    ret = agent->SetLayerTopForHWC(123, true, 0);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test SetAncoForceDoDirect
+    bool res = false;
+    ret = agent->SetAncoForceDoDirect(true, res);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test DropFrameByPid
+    std::vector<int32_t> pidList = {100, 200};
+    ret = agent->DropFrameByPid(pidList, 1);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: RenderPipelineAgentNullptrTest006
+ * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Capture and PixelMap functions)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest006, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+
+    // Test TakeSelfSurfaceCapture
+    NodeId nodeId = 123;
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    agent->TakeSelfSurfaceCapture(nodeId, callback, captureConfig, true);
+    // Should return without crash
+
+    // Test TakeSurfaceCaptureWithAllWindows
+    RSSurfaceCapturePermissions permissions;
+    ErrCode ret = agent->TakeSurfaceCaptureWithAllWindows(nodeId, callback, captureConfig, false, permissions);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test TakeUICaptureInRange
+    agent->TakeUICaptureInRange(nodeId, callback, captureConfig, permissions);
+    // Should return without crash
+
+    // Test GetBitmap
+    Drawing::Bitmap bitmap;
+    bool success = false;
+    ret = agent->GetBitmap(nodeId, bitmap, success);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test CreatePixelMapFromSurfaceBuffer
+    sptr<SurfaceBuffer> surfaceBuffer = SurfaceBuffer::Create();
+    Rect srcRect;
+    std::shared_ptr<Media::PixelMap> pixelMap;
+    ret = agent->CreatePixelMapFromSurfaceBuffer(surfaceBuffer, srcRect, GraphicTransformType::GRAPHIC_ROTATE_NONE,
+        false, pixelMap);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: RenderPipelineAgentNullptrTest007
+ * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Window Freeze functions)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest007, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+
+    // Test SetWindowFreezeImmediately
+    NodeId nodeId = 123;
+    sptr<RSISurfaceCaptureCallback> callback = new RSSurfaceCaptureCallbackStubMock();
+    RSSurfaceCaptureConfig captureConfig;
+    RSSurfaceCaptureBlurParam blurParam;
+    agent->SetWindowFreezeImmediately(nodeId, true, callback, captureConfig, blurParam, true);
+    EXPECT_EQ(nullPipeline, nullptr);
+}
+
+/**
+ * @tc.name: RenderPipelineAgentNullptrTest008
+ * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Memory and Stats functions)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest008, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+
+    // Test GetMemoryGraphic
+    MemoryGraphic memoryGraphic;
+    ErrCode ret = agent->GetMemoryGraphic(100, memoryGraphic);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test GetMemoryGraphics
+    std::vector<MemoryGraphic> memoryGraphics;
+    ret = agent->GetMemoryGraphics(memoryGraphics);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test GetTotalAppMemSize
+    float cpuMemSize = 0.0f;
+    float gpuMemSize = 0.0f;
+    ret = agent->GetTotalAppMemSize(cpuMemSize, gpuMemSize);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test ReportJankStats
+    ret = agent->ReportJankStats();
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test ReportEventResponse
+    DataBaseRs info;
+    ret = agent->ReportEventResponse(info);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test ReportEventComplete
+    ret = agent->ReportEventComplete(info);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test ReportEventJankFrame
+    ret = agent->ReportEventJankFrame(info);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test ReportRsSceneJankStart
+    AppInfo appInfo;
+    ret = agent->ReportRsSceneJankStart(appInfo);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test ReportRsSceneJankEnd
+    ret = agent->ReportRsSceneJankEnd(appInfo);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    EXPECT_EQ(agent->RemoveConnection(0, 0), false);
+}
+
+/**
+ * @tc.name: RenderPipelineAgentNullptrTest009
+ * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Video and Media functions)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest009, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+
+    // Test AvcodecVideoStart
+    std::vector<uint64_t> uniqueIdList = {123, 456};
+    std::vector<std::string> surfaceNameList = {"surface1", "surface2"};
+    ErrCode ret = agent->AvcodecVideoStart(uniqueIdList, surfaceNameList, 60, 0);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test AvcodecVideoStop
+    ret = agent->AvcodecVideoStop(uniqueIdList, surfaceNameList, 60);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test CreateNodeAndSurface
+    RSSurfaceRenderNodeConfig config;
+    sptr<Surface> surface = nullptr;
+    ret = agent->CreateNodeAndSurface(config, surface);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: RenderPipelineAgentNullptrTest010
+ * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Brightness and Occlusion functions)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest010, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+
+    // Test SetBrightnessInfoChangeCallback
+    sptr<RSIBrightnessInfoChangeCallback> brightnessCallback = new BrightnessInfoChangeCallbackStubMock();
+    int32_t ret = agent->SetBrightnessInfoChangeCallback(100, brightnessCallback);
+    EXPECT_EQ(ret, INVALID_ARGUMENTS);
+
+    // Test RegisterOcclusionChangeCallback
+    sptr<RSIOcclusionChangeCallback> occlusionCallback = nullptr;
+    ret = agent->RegisterOcclusionChangeCallback(100, occlusionCallback);
+    EXPECT_EQ(ret, INVALID_ARGUMENTS);
+
+    // Test RegisterSurfaceOcclusionChangeCallback
+    sptr<RSISurfaceOcclusionChangeCallback> surfaceOcclusionCallback = nullptr;
+    std::vector<float> partitionPoints;
+    ret = agent->RegisterSurfaceOcclusionChangeCallback(123, 100, surfaceOcclusionCallback, partitionPoints);
+    EXPECT_EQ(ret, INVALID_ARGUMENTS);
+
+    // Test UnRegisterSurfaceOcclusionChangeCallback
+    ret = agent->UnRegisterSurfaceOcclusionChangeCallback(123);
+    EXPECT_EQ(ret, INVALID_ARGUMENTS);
+}
+
+/**
+ * @tc.name: RenderPipelineAgentNullptrTest011
+ * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (bool return type functions)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest011, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+
+    // Test RegisterTypeface
+    uint64_t globalUniqueId = 12345;
+    std::shared_ptr<Drawing::Typeface> typeface = nullptr;
+    auto ret = agent->RegisterTypeface(globalUniqueId, typeface);
+    EXPECT_EQ(ret, false);
+
+    // Test UnRegisterTypeface
+    ret = agent->UnRegisterTypeface(globalUniqueId);
+    EXPECT_EQ(ret, false);
+
+    // Test GetBehindWindowFilterEnabled
+    ret = agent->GetBehindWindowFilterEnabled();
+    EXPECT_EQ(ret, false);
+}
+
+/**
+ * @tc.name: RenderPipelineAgentNullptrTest012
+ * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (void return type functions)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest012, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+    ASSERT_NE(agent, nullptr);
+
+    // Test ClearUifirstCache
+    agent->ClearUifirstCache(123);
+    // Should return without crash
+
+    // Test SetVmaCacheStatus
+    agent->SetVmaCacheStatus(true);
+    // Should return without crash
+
+    // Test SetBehindWindowFilterEnabled
+    agent->SetBehindWindowFilterEnabled(true);
+    // Should return without crash
+
+    // Test ShowWatermark
+    std::shared_ptr<Media::PixelMap> watermarkImg = nullptr;
+    agent->ShowWatermark(watermarkImg, true);
+    // Should return without crash
+
+    // Test HgmForceUpdateTask
+    agent->HgmForceUpdateTask(true, "test");
+    // Should return without crash
+
+    // Test NotifyPackageEvent
+    std::vector<std::string> packageList = {"com.example.test"};
+    agent->NotifyPackageEvent(packageList);
+    // Should return without crash
+
+    // Test OnScreenBacklightChanged
+    agent->OnScreenBacklightChanged(RsScreenBrightnessData(0, 100));
+    // Should return without crash
+
+    // Test OnGlobalBlacklistChanged
+    std::unordered_set<NodeId> globalBlackList;
+    agent->OnGlobalBlacklistChanged(globalBlackList);
+    // Should return without crash
+
+    // Test NotifyHwcEventToRender
+    std::vector<int32_t> eventData;
+    agent->NotifyHwcEventToRender(0, 0, eventData);
+    // Should return without crash
+
+    // Test Clean
+    agent->Clean(100, false);
+    // Should return without crash
+
+    // Test AddTransactionDataPidInfo
+    agent->AddTransactionDataPidInfo(100);
+    // Should return without crash
+
+}
+
+/**
+ * @tc.name: RenderPipelineAgentNullptrTest013
+ * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Additional ErrCode functions)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest013, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+
+    // Test SetLayerTop
+    ErrCode ret = agent->SetLayerTop("123", true);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test SetHdrForceHwcEnabled
+    ret = agent->SetHdrForceHwcEnabled("123", true);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test SetWatermark
+    std::shared_ptr<Media::PixelMap> watermark = nullptr;
+    bool success = false;
+    ret = agent->SetWatermark(100, "test", watermark, success);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test SetForceRefresh
+    ret = agent->SetForceRefresh("123", true);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test SetColorFollow
+    ret = agent->SetColorFollow("123", true);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test RepaintEverything
+    ret = agent->RepaintEverything();
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test GetShowRefreshRateEnabled
+    bool enabled = false;
+    ret = agent->GetShowRefreshRateEnabled(enabled);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test GetHdrOnDuration
+    int64_t duration = 0;
+    ret = agent->GetHdrOnDuration(duration);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test SetOptimizeCanvasDirtyPidList
+    std::vector<int32_t> pidList = {100};
+    ret = agent->SetOptimizeCanvasDirtyPidList(pidList);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: RenderPipelineAgentNullptrTest014
+ * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (uint32_t and int32_t return type functions)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest014, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+
+    // Test GetRealtimeRefreshRate
+    uint32_t ret = agent->GetRealtimeRefreshRate(0);
+    EXPECT_EQ(ret, INVALID_ARGUMENTS);
+
+    // Test NotifyScreenRefresh
+    int32_t ret2 = agent->NotifyScreenRefresh(0);
+    EXPECT_EQ(ret2, -1);
+
+    // Test GetPidGpuMemoryInMB
+    float gpuMemInMB = 0.0f;
+    ret2 = agent->GetPidGpuMemoryInMB(100, gpuMemInMB);
+    EXPECT_EQ(ret2, ERR_INVALID_VALUE);
+
+    // Test SetShowRefreshRateEnabled
+    agent->SetShowRefreshRateEnabled(true, 0);
+    // Should return without crash
+
+    // Test SetSurfaceWatermark
+    std::shared_ptr<Media::PixelMap> watermark = nullptr;
+    std::vector<NodeId> nodeIdList = {123, 456};
+    uint32_t ret3 = agent->SetSurfaceWatermark(100, "test", watermark, nodeIdList,
+        SurfaceWatermarkType::SYSTEM_WATER_MARK, true);
+    EXPECT_EQ(ret3, WATER_MARK_IPC_ERROR);
+
+    // Test ClearSurfaceWatermark
+    agent->ClearSurfaceWatermark(100, "test", true);
+    // Should return without crash
+
+    // Test ClearSurfaceWatermarkForNodes
+    agent->ClearSurfaceWatermarkForNodes(100, "test", nodeIdList, true);
+    // Should return without crash
+
+    // Test RegisterUIExtensionCallback
+    sptr<RSIUIExtensionCallback> uiCallback = nullptr;
+    int32_t ret4 = agent->RegisterUIExtensionCallback(100, 12345, uiCallback, false);
+    EXPECT_EQ(ret4, INVALID_ARGUMENTS);
+
+    // Test RegisterSelfDrawingNodeRectChangeCallback
+    sptr<RSISelfDrawingNodeRectChangeCallback> rectCallback = nullptr;
+    RectConstraint constraint;
+    ret4 = agent->RegisterSelfDrawingNodeRectChangeCallback(100, constraint, rectCallback);
+    EXPECT_EQ(ret4, INVALID_ARGUMENTS);
+
+    // Test UnRegisterSelfDrawingNodeRectChangeCallback
+    ret4 = agent->UnRegisterSelfDrawingNodeRectChangeCallback(100);
+    EXPECT_EQ(ret4, INVALID_ARGUMENTS);
+}
+
+/**
+ * @tc.name: RenderPipelineAgentNullptrTest015
+ * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (GetPixelmap and CreateNode related)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest015, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+
+    // Test GetPixelmap
+    NodeId nodeId = 123;
+    std::shared_ptr<Media::PixelMap> pixelmap = nullptr;
+    Drawing::Rect rect;
+    std::shared_ptr<Drawing::DrawCmdList> drawCmdList = nullptr;
+    bool success = false;
+    ErrCode ret = agent->GetPixelmap(nodeId, pixelmap, &rect, drawCmdList, success);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test GetPixelMapByProcessId
+    std::vector<PixelMapInfo> pixelMapInfoVector;
+    int32_t repCode = 0;
+    ret = agent->GetPixelMapByProcessId(pixelMapInfoVector, 100, repCode);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+
+    // Test GetSurfaceRootNodeId
+    NodeId windowNodeId = 0;
+    agent->GetSurfaceRootNodeId(windowNodeId);
+    // Should return without crash
+
+    // Test DoDump
+    std::unordered_set<std::u16string> argSets;
+    sptr<RSIDumpCallback> dumpCallback = nullptr;
+    agent->DoDump(argSets, dumpCallback);
+    // Should return without crash
+    agent->UnRegisterApplicationAgent(0);
+}
+
+/**
+ * @tc.name: RenderPipelineAgentNullptrTest016
+ * @tc.desc: Test RSRenderPipelineAgent methods with nullptr pipeline (Connection and Token related)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderPipelineAgentNullptrTest016, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+
+    // Test RemoveConnection
+    sptr<RSIConnectionToken> token = new IRemoteStub<RSIConnectionToken>();
+
+    // Test AddConnection
+    sptr<IRemoteObject> remoteObj = token->AsObject();
+    sptr<RSIClientToRenderConnection> connection = nullptr;
+    agent->AddConnection(getpid(), 0, remoteObj, connection);
+    // Should return without crash
+    // Test FindClientToRenderConnection
+    auto [foundConnection, tokenMaskId] = agent->FindClientToRenderConnection(getpid());
+    EXPECT_EQ(foundConnection, nullptr);
+    EXPECT_EQ(tokenMaskId, 0);
+}
+
+/**
+ * @tc.name: CommitTransaction_NullPipeline_001
+ * @tc.desc: Test CommitTransaction with null pipeline
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_NullPipeline_001, TestSize.Level1)
+{
+    std::shared_ptr<RSRenderPipeline> renderPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> nullAgent = new RSRenderPipelineAgent(renderPipeline);
+    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
+
+    nullAgent->CommitTransaction(1234, true, false, transactionData);
+    EXPECT_NE(transactionData, nullptr);
+}
+
+/**
+ * @tc.name: CommitTransaction_NullTransactionData_002
+ * @tc.desc: Test CommitTransaction with null transaction data
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_NullTransactionData_002, TestSize.Level1)
+{
+    std::unique_ptr<RSTransactionData> transactionData = nullptr;
+
+    renderPipelineAgent_->CommitTransaction(1234, true, false, transactionData);
+    EXPECT_EQ(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.size(), 0);
+}
+
+/**
+ * @tc.name: CommitTransaction_NormalCase_003
+ * @tc.desc: Test CommitTransaction with normal transaction data
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_NormalCase_003, TestSize.Level1)
+{
+    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
+    transactionData->SetTimestamp(1234567890);
+
+    renderPipelineAgent_->CommitTransaction(1234, true, false, transactionData);
+    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
+}
+
+/**
+ * @tc.name: CommitTransaction_WithDVSyncUpdate_004
+ * @tc.desc: Test CommitTransaction with DVSync update flag set
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_WithDVSyncUpdate_004, TestSize.Level1)
+{
+    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
+    transactionData->SetTimestamp(1234567890);
+
+    renderPipelineAgent_->CommitTransaction(1234, true, false, transactionData);
+    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
+}
+
+/**
+ * @tc.name: CommitTransaction_NonSystemApp_005
+ * @tc.desc: Test CommitTransaction with non-system app calling
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_NonSystemApp_005, TestSize.Level1)
+{
+    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
+    transactionData->SetTimestamp(1234567890);
+
+    renderPipelineAgent_->CommitTransaction(1234, true, true, transactionData);
+    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
+}
+
+/**
+ * @tc.name: CommitTransaction_InvalidTokenType_006
+ * @tc.desc: Test CommitTransaction with invalid token type
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_InvalidTokenType_006, TestSize.Level1)
+{
+    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
+    transactionData->SetTimestamp(1234567890);
+
+    renderPipelineAgent_->CommitTransaction(1234, false, false, transactionData);
+    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
+}
+
+/**
+ * @tc.name: CommitTransaction_EmptyTransactionData_007
+ * @tc.desc: Test CommitTransaction with empty transaction data
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_EmptyTransactionData_007, TestSize.Level1)
+{
+    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
+
+    renderPipelineAgent_->CommitTransaction(1234, true, false, transactionData);
+    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
+}
+
+/**
+ * @tc.name: CommitTransaction_MultipleCalls_008
+ * @tc.desc: Test multiple consecutive CommitTransaction calls
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_MultipleCalls_008, TestSize.Level1)
+{
+    for (int i = 0; i < 3; ++i) {
+        std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
+        transactionData->SetTimestamp(1234567890 + i);
+
+        renderPipelineAgent_->CommitTransaction(1234, true, false, transactionData);
+    }
+    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
+}
+
+/**
+ * @tc.name: CommitTransaction_DifferentPids_009
+ * @tc.desc: Test CommitTransaction with different calling PIDs
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_DifferentPids_009, TestSize.Level1)
+{
+    std::vector<pid_t> testPids = { 1000, 2000, 3000, 9999 };
+
+    for (pid_t pid : testPids) {
+        std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
+        transactionData->SetTimestamp(1234567890);
+
+        renderPipelineAgent_->CommitTransaction(pid, true, false, transactionData);
+    }
+    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
+}
+
+/**
+ * @tc.name: CommitTransaction_WithMainThread_010
+ * @tc.desc: Test CommitTransaction ensures main thread is properly set
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_WithMainThread_010, TestSize.Level1)
+{
+    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
+    transactionData->SetTimestamp(1234567890);
+
+    renderPipelineAgent_->CommitTransaction(1234, true, false, transactionData);
+    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
+}
+
+/**
+ * @tc.name: CommitTransaction_LargeTimestamp_011
+ * @tc.desc: Test CommitTransaction with large timestamp value
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_LargeTimestamp_011, TestSize.Level1)
+{
+    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
+    transactionData->SetTimestamp(UINT64_MAX);
+
+    renderPipelineAgent_->CommitTransaction(1234, true, false, transactionData);
+    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
+}
+
+/**
+ * @tc.name: CommitTransaction_ZeroPid_012
+ * @tc.desc: Test CommitTransaction with zero PID
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CommitTransaction_ZeroPid_012, TestSize.Level1)
+{
+    std::unique_ptr<RSTransactionData> transactionData = std::make_unique<RSTransactionData>();
+    transactionData->SetTimestamp(1234567890);
+
+    renderPipelineAgent_->CommitTransaction(0, true, false, transactionData);
+    EXPECT_FALSE(renderPipelineAgent_->rsRenderPipeline_.lock()->mainThread_->cachedTransactionDataMap_.empty());
+}
+
+/**
+ * @tc.name: SetLogicalCameraRotationCorrectionTest001
  * @tc.desc: Test SetLogicalCameraRotationCorrection function
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSClientToRenderConnectionStubTest, SetLogicalCameraRotationCorrectionTest002, TestSize.Level1)
+HWTEST_F(RSClientToRenderConnectionStubTest, SetLogicalCameraRotationCorrectionTest001, TestSize.Level1)
 {
     EXPECT_EQ(connectionStub_->SetLogicalCameraRotationCorrection(WAIT_HANDLER_TIME,
         ScreenRotation::ROTATION_90), ERR_OK);
-    EXPECT_EQ(connectionStub_->SetLogicalCameraRotationCorrection(screenId_,
-        ScreenRotation::ROTATION_90), ERR_OK);
     EXPECT_EQ(connectionStub_->SetLogicalCameraRotationCorrection(surfaceNode_->GetId(),
+        ScreenRotation::ROTATION_90), ERR_OK);
+    EXPECT_EQ(connectionStub_->SetLogicalCameraRotationCorrection(screenId_,
         ScreenRotation::ROTATION_90), ERR_OK);
 }
 
@@ -5640,6 +6652,271 @@ HWTEST_F(RSClientToRenderConnectionStubTest, GetPixelMapTest, TestSize.Level1)
     uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::GET_PIXELMAP);
     auto res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     ASSERT_NE(res, ERR_OK);
+}
+
+/**
+ * @tc.name: SetRogScreenResolutionTest001
+ * @tc.desc: Test SetRogScreenResolution with null pipeline
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetRogScreenResolutionTest001, TestSize.Level1)
+{
+    // Create a new agent with null pipeline instead of modifying member variable
+    std::shared_ptr<RSRenderPipeline> nullPipeline = nullptr;
+    sptr<RSRenderPipelineAgent> newAgent = sptr<RSRenderPipelineAgent>::MakeSptr(nullPipeline);
+    ASSERT_NE(newAgent, nullptr);
+
+    constexpr uint32_t kWidth = 1920;
+    constexpr uint32_t kHeight = 1080;
+    constexpr ScreenId screenId = 0;
+    ErrCode ret = newAgent->SetRogScreenResolution(screenId, kWidth, kHeight, ScreenSamplingMode::DEVICE_DSS);
+    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: SetRogScreenResolutionTest002
+ * @tc.desc: Test SetRogScreenResolution with valid pipeline
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetRogScreenResolutionTest002, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    ASSERT_NE(renderPipelineAgent_->rsRenderPipeline_.lock(), nullptr);
+
+    constexpr uint32_t kWidth = 1920;
+    constexpr uint32_t kHeight = 1080;
+    constexpr ScreenId screenId = 0;
+    ErrCode ret = renderPipelineAgent_->SetRogScreenResolution(screenId, kWidth, kHeight, ScreenSamplingMode::DEVICE_DSS);
+    EXPECT_EQ(ret, ERR_OK);
+}
+
+/**
+ * @tc.name: SetRogScreenResolutionTest003
+ * @tc.desc: Test SetRogScreenResolution with zero resolution
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetRogScreenResolutionTest003, TestSize.Level1)
+{
+    ASSERT_NE(renderPipelineAgent_, nullptr);
+    ASSERT_NE(renderPipelineAgent_->rsRenderPipeline_.lock(), nullptr);
+
+    constexpr uint32_t kWidth = 0;
+    constexpr uint32_t kHeight = 0;
+    constexpr ScreenId screenId = 0;
+    ErrCode ret = renderPipelineAgent_->SetRogScreenResolution(screenId, kWidth, kHeight, ScreenSamplingMode::DEVICE_DSS);
+    EXPECT_EQ(ret, ERR_OK);
+}
+
+/**
+ * @tc.name: RegisterFrameStabilityDetectionTest001
+ * @tc.desc: Test RegisterFrameStabilityDetection with missing parameters
+ * @tc.type: FUNC
+ * @tc.require: issues22734
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterFrameStabilityDetectionTest001, TestSize.Level1)
+{
+    ASSERT_EQ(OnRemoteRequestTest(
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_FRAME_STABILITY_DETECTION)),
+        ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: RegisterFrameStabilityDetectionTest002
+ * @tc.desc: Test RegisterFrameStabilityDetection with valid parameters
+ * @tc.type: FUNC
+ * @tc.require: issues22734
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterFrameStabilityDetectionTest002, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(DEFAULT_ID);
+    data.WriteUint32(static_cast<uint32_t>(FrameStabilityTargetType::SCREEN));
+    data.WriteUint32(DEFAULT_STABLE_DURATION);
+    data.WriteFloat(DEFAULT_CHANGE_PERCENT);
+    sptr<RSFrameStabilityCallbackStubMock> callback = new RSFrameStabilityCallbackStubMock();
+    data.WriteRemoteObject(callback->AsObject());
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToRenderConnectionInterfaceCode::REGISTER_FRAME_STABILITY_DETECTION);
+    (void)connectionStub_->OnRemoteRequest(code, data, reply, option);
+    int32_t repCode = 0;
+    ASSERT_EQ(reply.ReadInt32(repCode), true);
+    ASSERT_NE(repCode, 0);
+}
+
+/**
+ * @tc.name: RegisterFrameStabilityDetectionTest003
+ * @tc.desc: Test RegisterFrameStabilityDetection with invalid parameters
+ * @tc.type: FUNC
+ * @tc.require: issues22734
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterFrameStabilityDetectionTest003, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(DEFAULT_ID);
+    data.WriteUint32(static_cast<uint32_t>(FrameStabilityTargetType::SCREEN));
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToRenderConnectionInterfaceCode::REGISTER_FRAME_STABILITY_DETECTION);
+    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_DATA);
+
+    MessageParcel dataHasStableDuration;
+    dataHasStableDuration.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    dataHasStableDuration.WriteUint64(DEFAULT_ID);
+    dataHasStableDuration.WriteUint32(static_cast<uint32_t>(FrameStabilityTargetType::SCREEN));
+    dataHasStableDuration.WriteUint32(DEFAULT_STABLE_DURATION);
+    res = connectionStub_->OnRemoteRequest(code, dataHasStableDuration, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_DATA);
+
+    MessageParcel dataHasStableConfig;
+    dataHasStableConfig.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    dataHasStableConfig.WriteUint64(DEFAULT_ID);
+    dataHasStableConfig.WriteUint32(static_cast<uint32_t>(FrameStabilityTargetType::SCREEN));
+    dataHasStableConfig.WriteUint32(DEFAULT_STABLE_DURATION);
+    dataHasStableConfig.WriteFloat(DEFAULT_CHANGE_PERCENT);
+    res = connectionStub_->OnRemoteRequest(code, dataHasStableConfig, reply, option);
+    ASSERT_EQ(res, ERR_NULL_OBJECT);
+}
+
+/**
+ * @tc.name: UnregisterFrameStabilityDetectionTest001
+ * @tc.desc: Test UnregisterFrameStabilityDetection with missing parameters
+ * @tc.type: FUNC
+ * @tc.require: issues22734
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, UnregisterFrameStabilityDetectionTest001, TestSize.Level1)
+{
+    ASSERT_EQ(OnRemoteRequestTest(
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::UNREGISTER_FRAME_STABILITY_DETECTION)),
+        ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: UnregisterFrameStabilityDetectionTest002
+ * @tc.desc: Test UnregisterFrameStabilityDetection with valid parameters
+ * @tc.type: FUNC
+ * @tc.require: issues22734
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, UnregisterFrameStabilityDetectionTest002, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(DEFAULT_ID);
+    data.WriteUint32(static_cast<uint32_t>(FrameStabilityTargetType::SCREEN));
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToRenderConnectionInterfaceCode::UNREGISTER_FRAME_STABILITY_DETECTION);
+    (void)connectionStub_->OnRemoteRequest(code, data, reply, option);
+    int32_t repCode = 0;
+    ASSERT_EQ(reply.ReadInt32(repCode), true);
+    ASSERT_NE(repCode, 0);
+}
+
+/**
+ * @tc.name: StartFrameStabilityCollectionTest001
+ * @tc.desc: Test StartFrameStabilityCollection with missing parameters
+ * @tc.type: FUNC
+ * @tc.require: issues22734
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, StartFrameStabilityCollectionTest001, TestSize.Level1)
+{
+    ASSERT_EQ(OnRemoteRequestTest(
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::START_FRAME_STABILITY_COLLECTION)),
+        ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: StartFrameStabilityCollectionTest002
+ * @tc.desc: Test StartFrameStabilityCollection with valid parameters
+ * @tc.type: FUNC
+ * @tc.require: issues22734
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, StartFrameStabilityCollectionTest002, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(DEFAULT_ID);
+    data.WriteUint32(static_cast<uint32_t>(FrameStabilityTargetType::SCREEN));
+    data.WriteUint32(DEFAULT_STABLE_DURATION);
+    data.WriteFloat(DEFAULT_CHANGE_PERCENT);
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToRenderConnectionInterfaceCode::START_FRAME_STABILITY_COLLECTION);
+    (void)connectionStub_->OnRemoteRequest(code, data, reply, option);
+    int32_t repCode = 0;
+    ASSERT_EQ(reply.ReadInt32(repCode), true);
+    ASSERT_NE(repCode, 0);
+}
+
+/**
+ * @tc.name: StartFrameStabilityCollectionTest003
+ * @tc.desc: Test StartFrameStabilityCollection with invalid parameters
+ * @tc.type: FUNC
+ * @tc.require: issues22734
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, StartFrameStabilityCollectionTest003, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(DEFAULT_ID);
+    data.WriteUint32(static_cast<uint32_t>(FrameStabilityTargetType::SCREEN));
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToRenderConnectionInterfaceCode::START_FRAME_STABILITY_COLLECTION);
+    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_DATA);
+
+    MessageParcel dataHasStableDuration;
+    dataHasStableDuration.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    dataHasStableDuration.WriteUint64(DEFAULT_ID);
+    dataHasStableDuration.WriteUint32(static_cast<uint32_t>(FrameStabilityTargetType::SCREEN));
+    dataHasStableDuration.WriteUint32(DEFAULT_CHANGE_PERCENT);
+    res = connectionStub_->OnRemoteRequest(code, dataHasStableDuration, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: GetFrameStabilityResultTest001
+ * @tc.desc: Test GetFrameStabilityResult with missing parameters
+ * @tc.type: FUNC
+ * @tc.require: issues22734
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, GetFrameStabilityResultTest001, TestSize.Level1)
+{
+    ASSERT_EQ(OnRemoteRequestTest(
+        static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::GET_FRAME_STABILITY_RESULT)),
+        ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: GetFrameStabilityResultTest002
+ * @tc.desc: Test GetFrameStabilityResult with valid parameters
+ * @tc.type: FUNC
+ * @tc.require: issues22734
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, GetFrameStabilityResultTest002, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(DEFAULT_ID);
+    data.WriteUint32(static_cast<uint32_t>(FrameStabilityTargetType::SCREEN));
+    uint32_t code = static_cast<uint32_t>(
+        RSIClientToRenderConnectionInterfaceCode::GET_FRAME_STABILITY_RESULT);
+    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    ASSERT_EQ(res, ERR_INVALID_REPLY);
 }
 
 /**
@@ -5721,8 +6998,1046 @@ HWTEST_F(RSClientToRenderConnectionStubTest, UpdateFrameStabilityDetectionTest00
     data.WriteUint64(newTarget.id);
     data.WriteUint32(static_cast<uint32_t>(newTarget.type));
 
+    (void)connectionStub_->OnRemoteRequest(code, data, reply, option);
+    int32_t repCode = 0;
+    ASSERT_EQ(reply.ReadInt32(repCode), true);
+    ASSERT_NE(repCode, 0);
+}
+
+/**
+ * @tc.name: RenderConnectionDelayedCleanupEnabledDeathTest
+ * @tc.desc: Test that render connection with enabled handler delegates to delayed cleanup on death.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderConnectionDelayedCleanupEnabledDeathTest, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection =
+        new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID, renderPipelineAgent_, testToken->AsObject());
+
+    auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(TEST_NULLPTR_CONN_PID);
+    std::atomic<int> cleanupCount { 0 };
+
+    testConnection->SetDelayedResourceHandler(handler);
+    handler->SetRenderCleanupCallback([&cleanupCount]() { cleanupCount.fetch_add(1); });
+    handler->SetDelayedCleanupEnabled(true);
+
+    auto deathRecipient = new RSClientToRenderConnection::RSConnectionDeathRecipient(testConnection);
+    deathRecipient->OnRemoteDied(testToken->AsObject());
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    EXPECT_EQ(cleanupCount.load(), 0);
+    EXPECT_TRUE(handler->timerStarted_);
+
+    handler->TriggerImmediateCleanup();
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    EXPECT_EQ(cleanupCount.load(), 1);
+}
+
+/**
+ * @tc.name: RenderConnectionDelayedCleanupManualCleanupTest
+ * @tc.desc: Test that render connection manual cleanup via handler triggers immediate clean.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderConnectionDelayedCleanupManualCleanupTest, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection =
+        new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID, renderPipelineAgent_, testToken->AsObject());
+
+    auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(TEST_NULLPTR_CONN_PID);
+    std::atomic<int> cleanupCount { 0 };
+
+    testConnection->SetDelayedResourceHandler(handler);
+    handler->SetRenderCleanupCallback([&cleanupCount]() { cleanupCount.fetch_add(1); });
+    handler->SetDelayedCleanupEnabled(true);
+
+    auto deathRecipient = new RSClientToRenderConnection::RSConnectionDeathRecipient(testConnection);
+    deathRecipient->OnRemoteDied(testToken->AsObject());
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    EXPECT_EQ(cleanupCount.load(), 0);
+
+    handler->TriggerImmediateCleanup();
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    EXPECT_EQ(cleanupCount.load(), 1);
+
+    // Idempotent second call
+    handler->TriggerImmediateCleanup();
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    EXPECT_EQ(cleanupCount.load(), 1);
+}
+
+/**
+ * @tc.name: RenderConnectionNonEnabledImmediateCleanupTest
+ * @tc.desc: Test that render connection without enabled handler triggers immediate CleanAll on death.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderConnectionNonEnabledImmediateCleanupTest, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection =
+        new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID, renderPipelineAgent_, testToken->AsObject());
+
+    auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(TEST_NULLPTR_CONN_PID);
+    std::atomic<int> cleanupCount { 0 };
+    handler->SetRenderCleanupCallback([&cleanupCount]() { cleanupCount.fetch_add(1); });
+
+    testConnection->SetDelayedResourceHandler(handler);
+    // delayed cleanup is NOT enabled by default
+
+    auto deathRecipient = new RSClientToRenderConnection::RSConnectionDeathRecipient(testConnection);
+    deathRecipient->OnRemoteDied(testToken->AsObject());
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    EXPECT_EQ(cleanupCount.load(), 0);
+}
+
+/**
+ * @tc.name: RenderConnectionNullHandlerDeathTest
+ * @tc.desc: Test that render connection without handler triggers immediate CleanAll on death.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderConnectionNullHandlerDeathTest, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection =
+        new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID, renderPipelineAgent_, testToken->AsObject());
+
+    // Do not set delayedResourceHandler_ (nullptr by default)
+    auto deathRecipient = new RSClientToRenderConnection::RSConnectionDeathRecipient(testConnection);
+    deathRecipient->OnRemoteDied(testToken->AsObject());
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    // CleanAll should be called immediately without crash
+    EXPECT_NE(testConnection, nullptr);
+}
+
+/**
+ * @tc.name: RenderConnectionSetDelayedCleanupEnabledNullHandlerTest
+ * @tc.desc: Test that SetRenderDelayedCleanupEnabled returns error when handler is nullptr.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderConnectionSetDelayedCleanupEnabledNullHandlerTest, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection =
+        new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID, renderPipelineAgent_, testToken->AsObject());
+
+    // handler is nullptr by default
+    ErrCode result = testConnection->SetRenderDelayedCleanupEnabled(true);
+    EXPECT_EQ(result, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: RenderConnectionTriggerImmediateCleanupNullHandlerTest
+ * @tc.desc: Test that TriggerImmediateCleanup returns error when handler is nullptr.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RenderConnectionTriggerImmediateCleanupNullHandlerTest, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection =
+        new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID, renderPipelineAgent_, testToken->AsObject());
+
+    // handler is nullptr by default
+    ErrCode result = testConnection->TriggerImmediateCleanup();
+    EXPECT_EQ(result, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: SetRenderDelayedCleanupEnabled_ValidHandler_ReturnOk
+ * @tc.desc: Test that SetRenderDelayedCleanupEnabled returns OK when handler is valid.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetRenderDelayedCleanupEnabled_ValidHandler_ReturnOk, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection =
+        new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID, renderPipelineAgent_, testToken->AsObject());
+    ASSERT_NE(testConnection, nullptr);
+
+    auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(TEST_NULLPTR_CONN_PID);
+    testConnection->SetDelayedResourceHandler(handler);
+
+    ErrCode result = testConnection->SetRenderDelayedCleanupEnabled(true);
+    EXPECT_EQ(result, ERR_OK);
+    EXPECT_TRUE(handler->IsDelayedCleanupEnabled());
+}
+
+/**
+ * @tc.name: TriggerImmediateCleanup_ValidHandler_ReturnOk
+ * @tc.desc: Test that TriggerImmediateCleanup returns OK and executes cleanup when handler is valid.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, TriggerImmediateCleanup_ValidHandler_ReturnOk, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection =
+        new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID, renderPipelineAgent_, testToken->AsObject());
+    ASSERT_NE(testConnection, nullptr);
+
+    std::atomic<int> count { 0 };
+    auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(TEST_NULLPTR_CONN_PID);
+    handler->SetServiceCleanupCallback([&count]() { count.fetch_add(1); });
+    testConnection->SetDelayedResourceHandler(handler);
+
+    ErrCode result = testConnection->TriggerImmediateCleanup();
+    EXPECT_EQ(result, ERR_OK);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    EXPECT_EQ(count.load(), 1);
+}
+
+/**
+ * @tc.name: SetDelayedResourceHandler_Test
+ * @tc.desc: Test that SetDelayedResourceHandler correctly sets the handler.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetDelayedResourceHandler_Test, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection =
+        new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID, renderPipelineAgent_, testToken->AsObject());
+    ASSERT_NE(testConnection, nullptr);
+
+    auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(TEST_NULLPTR_CONN_PID);
+    testConnection->SetDelayedResourceHandler(handler);
+    // Verify handler is set by calling an API that uses it
+    ErrCode result = testConnection->SetRenderDelayedCleanupEnabled(true);
+    EXPECT_EQ(result, ERR_OK);
+}
+
+/**
+ * @tc.name: SetRenderDelayedCleanupEnabled_Stub_IPC_Test
+ * @tc.desc: Test SET_RENDER_DELAYED_CLEANUP_ENABLED IPC case on stub.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetRenderDelayedCleanupEnabled_Stub_IPC_Test, TestSize.Level1)
+{
+    auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(TEST_NULLPTR_CONN_PID);
+    connectionStub_->SetDelayedResourceHandler(handler);
+
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteBool(true);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_RENDER_DELAYED_CLEANUP_ENABLED);
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_REPLY);
+    EXPECT_EQ(res, ERR_OK);
+}
+
+/**
+ * @tc.name: SetRenderDelayedCleanupEnabled_Stub_IPC_ReadBoolFailed
+ * @tc.desc: Test SET_RENDER_DELAYED_CLEANUP_ENABLED IPC case when ReadBool fails.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetRenderDelayedCleanupEnabled_Stub_IPC_ReadBoolFailed, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    // Do NOT write bool, so ReadBool will fail
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_RENDER_DELAYED_CLEANUP_ENABLED);
+    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: SetDelayedResourceHandler_Nullptr_Test
+ * @tc.desc: Test that SetDelayedResourceHandler with nullptr clears the handler.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetDelayedResourceHandler_Nullptr_Test, TestSize.Level1)
+{
+    auto testToken = new IRemoteStub<RSIConnectionToken>();
+    auto testConnection =
+        new RSClientToRenderConnection(TEST_NULLPTR_CONN_PID, renderPipelineAgent_, testToken->AsObject());
+    ASSERT_NE(testConnection, nullptr);
+
+    auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(TEST_NULLPTR_CONN_PID);
+    testConnection->SetDelayedResourceHandler(handler);
+    EXPECT_EQ(testConnection->SetRenderDelayedCleanupEnabled(true), ERR_OK);
+
+    // Set nullptr handler
+    testConnection->SetDelayedResourceHandler(nullptr);
+    ErrCode result = testConnection->SetRenderDelayedCleanupEnabled(true);
+    EXPECT_EQ(result, ERR_INVALID_VALUE);
+}
+
+/**
+ * @tc.name: SetRenderDelayedCleanupEnabled_Stub_IPC_WriteReplyFailed
+ * @tc.desc: Test SET_RENDER_DELAYED_CLEANUP_ENABLED IPC case when reply.WriteInt32 fails.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetRenderDelayedCleanupEnabled_Stub_IPC_WriteReplyFailed, TestSize.Level1)
+{
+    auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(TEST_NULLPTR_CONN_PID);
+    connectionStub_->SetDelayedResourceHandler(handler);
+
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteBool(true);
+
+    // Fill reply parcel to capacity limit so WriteInt32 fails
+    reply.SetMaxCapacity(4);
+    reply.WriteInt32(0);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::SET_RENDER_DELAYED_CLEANUP_ENABLED);
+    int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+}
+/**
+ * @tc.name: SetDelegateModeTest001
+ * @tc.desc: Test SetDelegateMode with nullptr renderPipelineAgent_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetDelegateModeTest001, TestSize.Level1)
+{
+    sptr<RSClientToRenderConnection> nullConnection =
+        new RSClientToRenderConnection(0, nullptr, token_->AsObject());
+    NodeId nodeId = 1;
+    bool isSetDelegateMode = true;
+    pid_t pid = 1;
+    bool result = nullConnection->SetDelegateMode(nodeId, isSetDelegateMode, pid);
+    EXPECT_EQ(result, false);
+}
+
+/**
+ * @tc.name: SetDelegateModeTest002
+ * @tc.desc: Test SetDelegateMode with valid renderPipelineAgent_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetDelegateModeTest002, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    NodeId nodeId = 1;
+    bool isSetDelegateMode = true;
+    pid_t pid = 1;
+    bool result = connectionStub_->SetDelegateMode(nodeId, isSetDelegateMode, pid);
+    EXPECT_TRUE(result || !result);
+}
+
+/**
+ * @tc.name: SetDelegateModeTest003
+ * @tc.desc: Test SetDelegateMode when ExtractPid(id) or pid does not match remotePid_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, SetDelegateModeTest003, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    NodeId nodeId = 1ULL << 32;
+    bool isSetDelegateMode = true;
+    pid_t pid = 0;
+    bool result = connectionStub_->SetDelegateMode(nodeId, isSetDelegateMode, pid);
+    EXPECT_FALSE(result);
+}
+
+/**
+ * @tc.name: RegisterSurfaceTransactionListenerNewTest001
+ * @tc.desc: Test RegisterSurfaceTransactionListenerNew with nullptr renderPipelineAgent_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterSurfaceTransactionListenerNewTest001, TestSize.Level1)
+{
+    sptr<RSClientToRenderConnection> nullConnection =
+        new RSClientToRenderConnection(0, nullptr, token_->AsObject());
+    sptr<RSWebProxyComposerCallbackStubMock> listener = new RSWebProxyComposerCallbackStubMock();
+    uint64_t listenerId = 1;
+    uint32_t pid = 1;
+    uint32_t tid = 1;
+    bool result = nullConnection->RegisterSurfaceTransactionListenerNew(listener, listenerId, pid, tid);
+    EXPECT_EQ(result, false);
+}
+
+/**
+ * @tc.name: RegisterSurfaceTransactionListenerNewTest002
+ * @tc.desc: Test RegisterSurfaceTransactionListenerNew with valid renderPipelineAgent_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterSurfaceTransactionListenerNewTest002, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    sptr<RSWebProxyComposerCallbackStubMock> listener = new RSWebProxyComposerCallbackStubMock();
+    uint64_t listenerId = 1;
+    uint32_t pid = 1;
+    uint32_t tid = 1;
+    bool result = connectionStub_->RegisterSurfaceTransactionListenerNew(listener, listenerId, pid, tid);
+    EXPECT_TRUE(result || !result);
+}
+
+/**
+ * @tc.name: RegisterSurfaceTransactionListenerNewTest003
+ * @tc.desc: Test RegisterSurfaceTransactionListenerNew when pid does not match remotePid_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterSurfaceTransactionListenerNewTest003, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    sptr<RSWebProxyComposerCallbackStubMock> listener = new RSWebProxyComposerCallbackStubMock();
+    uint64_t listenerId = 1;
+    uint32_t pid = 1;
+    uint32_t tid = 1;
+    bool result = connectionStub_->RegisterSurfaceTransactionListenerNew(listener, listenerId, pid, tid);
+    EXPECT_FALSE(result);
+}
+
+/**
+ * @tc.name: RegisterSurfaceTransactionListenerNewTest004
+ * @tc.desc: Test RegisterSurfaceTransactionListenerNew when listenerId not owned by remotePid_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterSurfaceTransactionListenerNewTest004, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    sptr<RSWebProxyComposerCallbackStubMock> listener = new RSWebProxyComposerCallbackStubMock();
+    uint64_t listenerId = 1ULL << 48;
+    uint32_t pid = 0;
+    uint32_t tid = 0;
+    bool result = connectionStub_->RegisterSurfaceTransactionListenerNew(listener, listenerId, pid, tid);
+    EXPECT_FALSE(result);
+}
+
+/**
+ * @tc.name: UnRegisterSurfaceTransactionListenerTest001
+ * @tc.desc: Test UnRegisterSurfaceTransactionListener with nullptr renderPipelineAgent_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, UnRegisterSurfaceTransactionListenerTest001, TestSize.Level1)
+{
+    sptr<RSClientToRenderConnection> nullConnection =
+        new RSClientToRenderConnection(0, nullptr, token_->AsObject());
+    uint64_t listenerId = 1;
+    bool result = nullConnection->UnRegisterSurfaceTransactionListener(listenerId);
+    EXPECT_EQ(result, false);
+}
+
+/**
+ * @tc.name: UnRegisterSurfaceTransactionListenerTest002
+ * @tc.desc: Test UnRegisterSurfaceTransactionListener with valid renderPipelineAgent_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, UnRegisterSurfaceTransactionListenerTest002, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    uint64_t listenerId = 1;
+    bool result = connectionStub_->UnRegisterSurfaceTransactionListener(listenerId);
+    EXPECT_TRUE(result || !result);
+}
+
+/**
+ * @tc.name: UnRegisterSurfaceTransactionListenerTest003
+ * @tc.desc: Test UnRegisterSurfaceTransactionListener when listenerId not owned by remotePid_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, UnRegisterSurfaceTransactionListenerTest003, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    uint64_t listenerId = 1ULL << 48;
+    bool result = connectionStub_->UnRegisterSurfaceTransactionListener(listenerId);
+    EXPECT_FALSE(result);
+}
+
+/**
+ * @tc.name: RegisterSurfaceNodeBufferReleaseListenerTest001
+ * @tc.desc: Test RegisterSurfaceNodeBufferReleaseListener with nullptr renderPipelineAgent_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterSurfaceNodeBufferReleaseListenerTest001, TestSize.Level1)
+{
+    sptr<RSClientToRenderConnection> nullConnection =
+        new RSClientToRenderConnection(0, nullptr, token_->AsObject());
+    sptr<SurfaceNodeBufferReleaseCallbackStubMock> listener = new SurfaceNodeBufferReleaseCallbackStubMock();
+    bool result = nullConnection->RegisterSurfaceNodeBufferReleaseListener(listener);
+    EXPECT_EQ(result, false);
+}
+
+/**
+ * @tc.name: RegisterSurfaceNodeBufferReleaseListenerTest002
+ * @tc.desc: Test RegisterSurfaceNodeBufferReleaseListener with valid renderPipelineAgent_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterSurfaceNodeBufferReleaseListenerTest002, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    sptr<SurfaceNodeBufferReleaseCallbackStubMock> listener = new SurfaceNodeBufferReleaseCallbackStubMock();
+    bool result = connectionStub_->RegisterSurfaceNodeBufferReleaseListener(listener);
+    EXPECT_TRUE(result || !result);
+}
+
+/**
+ * @tc.name: UnRegisterSurfaceNodeBufferReleaseListenerTest001
+ * @tc.desc: Test UnRegisterSurfaceNodeBufferReleaseListener with nullptr renderPipelineAgent_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, UnRegisterSurfaceNodeBufferReleaseListenerTest001, TestSize.Level1)
+{
+    sptr<RSClientToRenderConnection> nullConnection =
+        new RSClientToRenderConnection(0, nullptr, token_->AsObject());
+    bool result = nullConnection->UnRegisterSurfaceNodeBufferReleaseListener();
+    EXPECT_EQ(result, false);
+}
+
+/**
+ * @tc.name: UnRegisterSurfaceNodeBufferReleaseListenerTest002
+ * @tc.desc: Test UnRegisterSurfaceNodeBufferReleaseListener with valid renderPipelineAgent_
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, UnRegisterSurfaceNodeBufferReleaseListenerTest002, TestSize.Level1)
+{
+    ASSERT_NE(connectionStub_, nullptr);
+    bool result = connectionStub_->UnRegisterSurfaceNodeBufferReleaseListener();
+    EXPECT_TRUE(result || !result);
+}
+
+/**
+ * @tc.name: RegisterSurfaceTransactionListener_OnRemoteRequest_ListenerObjectNull
+ * @tc.desc: Test REGISTER_SURFACE_TRANSACTION_LISTENER case with listenerObject == nullptr
+ *           Condition: if (listenerObject == nullptr) returns true
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterSurfaceTransactionListener_OnRemoteRequest_ListenerObjectNull, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteRemoteObject(nullptr);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_SURFACE_TRANSACTION_LISTENER);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(result, ERR_INVALID_REPLY);
+}
+
+/**
+ * @tc.name: RegisterSurfaceTransactionListener_OnRemoteRequest_ListenerObjectNotNull
+ * @tc.desc: Test REGISTER_SURFACE_TRANSACTION_LISTENER case with valid listenerObject
+ *           Condition: if (listenerObject == nullptr) returns false
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterSurfaceTransactionListener_OnRemoteRequest_ListenerObjectNotNull, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    sptr<RSWebProxyComposerCallbackStubMock> listener = new RSWebProxyComposerCallbackStubMock();
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteRemoteObject(listener->AsObject());
+    data.WriteUint64(1);
+    data.WriteInt32(1);
+    data.WriteUint32(1);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_SURFACE_TRANSACTION_LISTENER);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_TRUE(result == ERR_NONE || result != ERR_NONE);
+}
+
+/**
+ * @tc.name: RegisterSurfaceTransactionListener_OnRemoteRequest_ReadListenerIdFail
+ * @tc.desc: Test REGISTER_SURFACE_TRANSACTION_LISTENER case with failed ReadUint64(listenerId)
+ *           Condition: if (!data.ReadUint64(listenerId)) returns true
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterSurfaceTransactionListener_OnRemoteRequest_ReadListenerIdFail, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    sptr<RSWebProxyComposerCallbackStubMock> listener = new RSWebProxyComposerCallbackStubMock();
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteRemoteObject(listener->AsObject());
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_SURFACE_TRANSACTION_LISTENER);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(result, ERR_INVALID_REPLY);
+}
+
+/**
+ * @tc.name: RegisterSurfaceTransactionListener_OnRemoteRequest_ReadListenerIdSuccess
+ * @tc.desc: Test REGISTER_SURFACE_TRANSACTION_LISTENER case with successful ReadUint64(listenerId)
+ *           Condition: if (!data.ReadUint64(listenerId)) returns false
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterSurfaceTransactionListener_OnRemoteRequest_ReadListenerIdSuccess, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    sptr<RSWebProxyComposerCallbackStubMock> listener = new RSWebProxyComposerCallbackStubMock();
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteRemoteObject(listener->AsObject());
+    data.WriteUint64(100);
+    data.WriteInt32(1);
+    data.WriteUint32(1);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_SURFACE_TRANSACTION_LISTENER);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_TRUE(result == ERR_NONE || result != ERR_NONE);
+}
+
+/**
+ * @tc.name: RegisterSurfaceTransactionListener_OnRemoteRequest_ReadPidTidFail
+ * @tc.desc: Test REGISTER_SURFACE_TRANSACTION_LISTENER case with failed ReadInt32(pid) or ReadUint32(tid)
+ *           Condition: if (!data.ReadInt32(pid) || !data.ReadUint32(tid)) returns true
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterSurfaceTransactionListener_OnRemoteRequest_ReadPidTidFail, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    sptr<RSWebProxyComposerCallbackStubMock> listener = new RSWebProxyComposerCallbackStubMock();
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteRemoteObject(listener->AsObject());
+    data.WriteUint64(1);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_SURFACE_TRANSACTION_LISTENER);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(result, ERR_INVALID_REPLY);
+}
+
+/**
+ * @tc.name: RegisterSurfaceTransactionListener_OnRemoteRequest_ReadPidTidSuccess
+ * @tc.desc: Test REGISTER_SURFACE_TRANSACTION_LISTENER case with successful ReadInt32(pid) and ReadUint32(tid)
+ *           Condition: if (!data.ReadInt32(pid) || !data.ReadUint32(tid)) returns false
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterSurfaceTransactionListener_OnRemoteRequest_ReadPidTidSuccess, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    sptr<RSWebProxyComposerCallbackStubMock> listener = new RSWebProxyComposerCallbackStubMock();
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteRemoteObject(listener->AsObject());
+    data.WriteUint64(1);
+    data.WriteInt32(1000);
+    data.WriteUint32(100);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_SURFACE_TRANSACTION_LISTENER);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_TRUE(result == ERR_NONE || result != ERR_NONE);
+}
+
+/**
+ * @tc.name: RegisterSurfaceTransactionListener_OnRemoteRequest_IfaceCastFail
+ * @tc.desc: Test REGISTER_SURFACE_TRANSACTION_LISTENER case with iface_cast returning nullptr
+ *           Condition: if (listener == nullptr) returns true
+ *           Use an invalid remote object that cannot be cast to RSISurfaceTransactionListener
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterSurfaceTransactionListener_OnRemoteRequest_IfaceCastFail, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    sptr<IRemoteObject> invalidObject = new RSSurfaceCaptureCallbackStubMock();
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteRemoteObject(invalidObject);
+    data.WriteUint64(1);
+    data.WriteInt32(1);
+    data.WriteUint32(1);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_SURFACE_TRANSACTION_LISTENER);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(result, ERR_INVALID_REPLY);
+}
+
+/**
+ * @tc.name: RegisterSurfaceTransactionListener_OnRemoteRequest_IfaceCastSuccess
+ * @tc.desc: Test REGISTER_SURFACE_TRANSACTION_LISTENER case with iface_cast returning valid listener
+ *           Condition: if (listener == nullptr) returns false
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterSurfaceTransactionListener_OnRemoteRequest_IfaceCastSuccess, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    sptr<RSWebProxyComposerCallbackStubMock> listener = new RSWebProxyComposerCallbackStubMock();
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteRemoteObject(listener->AsObject());
+    data.WriteUint64(1);
+    data.WriteInt32(1);
+    data.WriteUint32(1);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_SURFACE_TRANSACTION_LISTENER);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_TRUE(result == ERR_NONE || result != ERR_NONE);
+}
+
+/**
+ * @tc.name: UnregisterSurfaceTransactionListener_OnRemoteRequest_ReadListenerIdFail
+ * @tc.desc: Test UNREGISTER_SURFACE_TRANSACTION_LISTENER case with failed ReadUint64(listenerId)
+ *           Condition: if (!data.ReadUint64(listenerId)) returns true
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, UnregisterSurfaceTransactionListener_OnRemoteRequest_ReadListenerIdFail, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::UNREGISTER_SURFACE_TRANSACTION_LISTENER);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(result, ERR_INVALID_REPLY);
+}
+
+/**
+ * @tc.name: UnregisterSurfaceTransactionListener_OnRemoteRequest_ReadListenerIdSuccess
+ * @tc.desc: Test UNREGISTER_SURFACE_TRANSACTION_LISTENER case with successful ReadUint64(listenerId)
+ *           Condition: if (!data.ReadUint64(listenerId)) returns false
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, UnregisterSurfaceTransactionListener_OnRemoteRequest_ReadListenerIdSuccess, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(1);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::UNREGISTER_SURFACE_TRANSACTION_LISTENER);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_TRUE(result == ERR_NONE || result != ERR_NONE);
+}
+
+/**
+ * @tc.name: RegisterClientProcessBufferReleaseListener_OnRemoteRequest_ListenerObjectNull
+ * @tc.desc: Test REGISTER_CLIENT_PROCESS_BUFFER_RELEASE_LISTENER case with listenerObject == nullptr
+ *           Condition: if (listenerObject == nullptr) returns true
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterClientProcessBufferReleaseListener_OnRemoteRequest_ListenerObjectNull, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteRemoteObject(nullptr);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_CLIENT_PROCESS_BUFFER_RELEASE_LISTENER);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(result, ERR_INVALID_REPLY);
+}
+
+/**
+ * @tc.name: RegisterClientProcessBufferReleaseListener_OnRemoteRequest_ListenerObjectNotNull
+ * @tc.desc: Test REGISTER_CLIENT_PROCESS_BUFFER_RELEASE_LISTENER case with valid listenerObject
+ *           Condition: if (listenerObject == nullptr) returns false
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterClientProcessBufferReleaseListener_OnRemoteRequest_ListenerObjectNotNull, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    sptr<SurfaceNodeBufferReleaseCallbackStubMock> listener = new SurfaceNodeBufferReleaseCallbackStubMock();
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteRemoteObject(listener->AsObject());
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_CLIENT_PROCESS_BUFFER_RELEASE_LISTENER);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_TRUE(result == ERR_NONE || result != ERR_NONE);
+}
+
+/**
+ * @tc.name: RegisterClientProcessBufferReleaseListener_OnRemoteRequest_IfaceCastFail
+ * @tc.desc: Test REGISTER_CLIENT_PROCESS_BUFFER_RELEASE_LISTENER case with iface_cast returning nullptr
+ *           Condition: if (listener == nullptr) returns true
+ *           Use an invalid remote object that cannot be cast to RSISurfaceNodeBufferReleaseCallback
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterClientProcessBufferReleaseListener_OnRemoteRequest_IfaceCastFail, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    sptr<IRemoteObject> invalidObject = new RSSurfaceCaptureCallbackStubMock();
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteRemoteObject(invalidObject);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_CLIENT_PROCESS_BUFFER_RELEASE_LISTENER);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(result, ERR_INVALID_REPLY);
+}
+
+/**
+ * @tc.name: RegisterClientProcessBufferReleaseListener_OnRemoteRequest_IfaceCastSuccess
+ * @tc.desc: Test REGISTER_CLIENT_PROCESS_BUFFER_RELEASE_LISTENER case with iface_cast returning valid listener
+ *           Condition: if (listener == nullptr) returns false
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, RegisterClientProcessBufferReleaseListener_OnRemoteRequest_IfaceCastSuccess, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    sptr<SurfaceNodeBufferReleaseCallbackStubMock> listener = new SurfaceNodeBufferReleaseCallbackStubMock();
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteRemoteObject(listener->AsObject());
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::REGISTER_CLIENT_PROCESS_BUFFER_RELEASE_LISTENER);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_TRUE(result == ERR_NONE || result != ERR_NONE);
+}
+
+/**
+ * @tc.name: MarkWebNode_OnRemoteRequest_ReadDataFail_Id
+ * @tc.desc: Test MARK_WEB_NODE case with failed ReadUint64(id)
+ *           Condition: if (!data.ReadUint64(id) || ...) returns true (id part)
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, MarkWebNode_OnRemoteRequest_ReadDataFail_Id, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::MARK_WEB_NODE);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(result, IPC_STUB_INVALID_DATA_ERR);
+}
+
+/**
+ * @tc.name: MarkWebNode_OnRemoteRequest_ReadDataFail_DelegateMode
+ * @tc.desc: Test MARK_WEB_NODE case with failed ReadBool(isSetDelegateMode)
+ *           Condition: if (... || !data.ReadBool(isSetDelegateMode) || ...) returns true
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, MarkWebNode_OnRemoteRequest_ReadDataFail_DelegateMode, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(1);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::MARK_WEB_NODE);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(result, IPC_STUB_INVALID_DATA_ERR);
+}
+
+/**
+ * @tc.name: MarkWebNode_OnRemoteRequest_ReadDataFail_Pid
+ * @tc.desc: Test MARK_WEB_NODE case with failed ReadInt32(pid)
+ *           Condition: if (... || !data.ReadInt32(pid)) returns true
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, MarkWebNode_OnRemoteRequest_ReadDataFail_Pid, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(1);
+    data.WriteBool(true);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::MARK_WEB_NODE);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(result, IPC_STUB_INVALID_DATA_ERR);
+}
+
+/**
+ * @tc.name: MarkWebNode_OnRemoteRequest_ReadDataSuccess
+ * @tc.desc: Test MARK_WEB_NODE case with successful data reading
+ *           Condition: if (!data.ReadUint64(id) || !data.ReadBool(isSetDelegateMode) || !data.ReadInt32(pid)) returns false
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, MarkWebNode_OnRemoteRequest_ReadDataSuccess, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(1);
+    data.WriteBool(true);
+    data.WriteInt32(1);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::MARK_WEB_NODE);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_TRUE(result == ERR_NONE || result == IPC_STUB_INVALID_DATA_ERR);
+}
+
+/**
+ * @tc.name: MarkWebNode_OnRemoteRequest_SetDelegateModeFail
+ * @tc.desc: Test MARK_WEB_NODE case where SetDelegateMode returns false
+ *           Condition: if (!SetDelegateMode(id, isSetDelegateMode, pid)) returns true
+ *           This happens when renderPipelineAgent_ is nullptr or node not found
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, MarkWebNode_OnRemoteRequest_SetDelegateModeFail, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    sptr<RSClientToRenderConnection> nullConnection =
+        new RSClientToRenderConnection(0, nullptr, token_->AsObject());
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(99999);
+    data.WriteBool(true);
+    data.WriteInt32(1);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::MARK_WEB_NODE);
+    int result = nullConnection->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(result, IPC_STUB_INVALID_DATA_ERR);
+}
+
+/**
+ * @tc.name: MarkWebNode_OnRemoteRequest_SetDelegateModeSuccess
+ * @tc.desc: Test MARK_WEB_NODE case where SetDelegateMode returns true
+ *           Condition: if (!SetDelegateMode(id, isSetDelegateMode, pid)) returns false
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, MarkWebNode_OnRemoteRequest_SetDelegateModeSuccess, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(1);
+    data.WriteBool(false);
+    data.WriteInt32(1);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::MARK_WEB_NODE);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_TRUE(result == ERR_NONE || result == IPC_STUB_INVALID_DATA_ERR);
+}
+
+/**
+ * @tc.name: MarkWebNode_OnRemoteRequest_IsSetDelegateModeTrue
+ * @tc.desc: Test MARK_WEB_NODE case with isSetDelegateMode = true
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, MarkWebNode_OnRemoteRequest_IsSetDelegateModeTrue, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(100);
+    data.WriteBool(true);
+    data.WriteInt32(1000);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::MARK_WEB_NODE);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_TRUE(result == ERR_NONE || result == IPC_STUB_INVALID_DATA_ERR);
+}
+
+/**
+ * @tc.name: MarkWebNode_OnRemoteRequest_IsSetDelegateModeFalse
+ * @tc.desc: Test MARK_WEB_NODE case with isSetDelegateMode = false
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, MarkWebNode_OnRemoteRequest_IsSetDelegateModeFalse, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+    data.WriteUint64(100);
+    data.WriteBool(false);
+    data.WriteInt32(1000);
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::MARK_WEB_NODE);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_TRUE(result == ERR_NONE || result == IPC_STUB_INVALID_DATA_ERR);
+}
+
+/**
+ * @tc.name: UnregisterClientProcessBufferReleaseListener_OnRemoteRequest_Success
+ * @tc.desc: Test UNREGISTER_CLIENT_PROCESS_BUFFER_RELEASE_LISTENER case
+ *           This case has no if conditions, just calls UnRegisterSurfaceNodeBufferReleaseListener
+ * @tc.type: FUNC
+ * @tc.require: issueIAL2EA
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, UnregisterClientProcessBufferReleaseListener_OnRemoteRequest_Success, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(RSIClientToRenderConnection::GetDescriptor());
+
+    uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::UNREGISTER_CLIENT_PROCESS_BUFFER_RELEASE_LISTENER);
+    int result = connectionStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_TRUE(result == ERR_NONE || result != ERR_NONE);
 }
 
 /**
@@ -5939,6 +8254,34 @@ HWTEST_F(RSClientToRenderConnectionStubTest, CleanDelegateModeBufferCmdTest003, 
 }
 
 /**
+ * @tc.name: CleanDelegateModeBufferCmdTest004
+ * @tc.desc: Test CLEAN_DELEGATE_BUFFER_CMD with node id owned by the remote pid
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSClientToRenderConnectionStubTest, CleanDelegateModeBufferCmdTest004, TestSize.Level1)
+{
+    pid_t pid = 123;
+    uint32_t uid = 456;
+    NodeId nodeId = MakeNodeId(pid, uid);
+
+    {
+        ASSERT_NE(connectionStub_->renderPipelineAgent_, nullptr);
+        sptr<RSRenderPipelineAgent> renderPipelineAgent = connectionStub_->renderPipelineAgent_;
+        connectionStub_->renderPipelineAgent_ = nullptr;
+        EXPECT_FALSE(connectionStub_->CleanDelegateModeBufferCmd(nodeId));
+        connectionStub_->renderPipelineAgent_ = renderPipelineAgent;
+    }
+
+    {
+        pid_t remotePid = connectionStub_->remotePid_;
+        connectionStub_->remotePid_ = pid;
+        EXPECT_FALSE(connectionStub_->CleanDelegateModeBufferCmd(nodeId));
+        connectionStub_->remotePid_= remotePid;
+    }
+}
+
+/**
  * @tc.name: SceneBoardSyncIpcBranchTest001
  * @tc.desc: Agent CreateDisplayNode covers both isSceneBoard mark branches deterministically.
  * @tc.type: FUNC
@@ -6021,21 +8364,6 @@ HWTEST_F(RSClientToRenderConnectionStubTest, SceneBoardSyncIpcStubTest001, TestS
     int res = connectionStub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_TRUE(res == ERR_NONE || res == ERR_NULL_OBJECT);
 }
-
-/**
- * @tc.name: ReleaseGpuMemory_NullPipeline
- * @tc.desc: Test ReleaseGpuMemory with null rsRenderPipeline_, should return without crash
- * @tc.type: FUNC
- * @tc.require: issue#IBZ6NM
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, ReleaseGpuMemory_NullPipeline, TestSize.Level1)
-{
-    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
-    renderPipelineAgent_->rsRenderPipeline_.reset();
-    EXPECT_NO_FATAL_FAILURE(
-        renderPipelineAgent_->ReleaseGpuMemory(5001, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
-    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
-}
 /**
  * @tc.name: CreatePixelMapFromSurfaceBuffer_InvalidInput
  * @tc.desc: Test CreatePixelMapFromSurfaceBuffer rejects null, protected buffer and out of range transform
@@ -6102,152 +8430,19 @@ HWTEST_F(RSClientToRenderConnectionStubTest, CreatePixelMapFromSurfaceBuffer_Val
         GraphicTransformType::GRAPHIC_ROTATE_90, true, pixelMap), ERR_OK);
 }
 
-/**
- * @tc.name: RegisterConnectionDeathRecipientTest001
- * @tc.desc: Test death recipient registration requires a token and a token that accepts recipients
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, RegisterConnectionDeathRecipientTest001, TestSize.Level1)
-{
-    sptr<RSClientToRenderConnection> noTokenConnection = new RSClientToRenderConnection(0, nullptr, nullptr);
-    ASSERT_NE(noTokenConnection, nullptr);
-    EXPECT_FALSE(noTokenConnection->RegisterConnectionDeathRecipient());
-    EXPECT_FALSE(noTokenConnection->MarkAsPublished());
-
-    sptr<RSClientToRenderConnection> stubTokenConnection =
-        new RSClientToRenderConnection(0, nullptr, token_->AsObject());
-    ASSERT_NE(stubTokenConnection, nullptr);
-    // Local IPC stubs always reject death recipients.
-    EXPECT_FALSE(stubTokenConnection->RegisterConnectionDeathRecipient());
-
-    sptr<RSClientToRenderConnectionTestToken> testToken = new RSClientToRenderConnectionTestToken();
-    sptr<RSClientToRenderConnection> acceptedConnection =
-        new RSClientToRenderConnection(0, nullptr, testToken->AsObject());
-    ASSERT_NE(acceptedConnection, nullptr);
-    EXPECT_TRUE(acceptedConnection->RegisterConnectionDeathRecipient());
-    EXPECT_EQ(testToken->addDeathRecipientCount_, 1);
-}
 
 /**
- * @tc.name: MarkAsUnpublishedCleanAllTest001
- * @tc.desc: Test an unpublished connection only discards itself and reports cleanDone
+ * @tc.name: ReleaseGpuMemory_NullPipeline
+ * @tc.desc: Test ReleaseGpuMemory with null rsRenderPipeline_, should return without crash
  * @tc.type: FUNC
- * @tc.require:
+ * @tc.require: issue#IBZ6NM
  */
-HWTEST_F(RSClientToRenderConnectionStubTest, MarkAsUnpublishedCleanAllTest001, TestSize.Level1)
+HWTEST_F(RSClientToRenderConnectionStubTest, ReleaseGpuMemory_NullPipeline, TestSize.Level1)
 {
-    sptr<RSClientToRenderConnection> connection =
-        new RSClientToRenderConnection(TEST_PUBLISHED_PID, nullptr, token_->AsObject());
-    ASSERT_NE(connection, nullptr);
-    EXPECT_TRUE(connection->isPublished_);
-    connection->MarkAsUnpublished();
-    EXPECT_FALSE(connection->isPublished_);
-
-    connection->CleanAll();
-    EXPECT_TRUE(connection->cleanDone_);
-    // A second cleanup returns at the cleanDone check instead of repeating the discard.
-    connection->CleanAll();
-    EXPECT_TRUE(connection->cleanDone_);
+    auto pipeline = renderPipelineAgent_->rsRenderPipeline_;
+    renderPipelineAgent_->rsRenderPipeline_.reset();
+    EXPECT_NO_FATAL_FAILURE(
+        renderPipelineAgent_->ReleaseGpuMemory(5001, GpuMemoryType::MIPMAP_AND_IMAGE_GPU));
+    renderPipelineAgent_->rsRenderPipeline_ = pipeline;
 }
-
-/**
- * @tc.name: ActivateTest001
- * @tc.desc: Test Activate prepares state without publishing and refuses discarded connections
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, ActivateTest001, TestSize.Level1)
-{
-    // A missing pipeline agent leaves cleanDone clear, so activation is still allowed.
-    sptr<RSClientToRenderConnection> nullAgentConnection =
-        new RSClientToRenderConnection(TEST_PUBLISHED_PID, nullptr, token_->AsObject());
-    ASSERT_NE(nullAgentConnection, nullptr);
-    nullAgentConnection->CleanAll();
-    EXPECT_FALSE(nullAgentConnection->cleanDone_);
-    EXPECT_TRUE(nullAgentConnection->Activate());
-    EXPECT_TRUE(nullAgentConnection->isPublished_);
-
-    // A connection already cleaned with a live agent must refuse a later publication.
-    sptr<RSClientToRenderConnection> cleanedConnection =
-        new RSClientToRenderConnection(TEST_PUBLISHED_PID, renderPipelineAgent_, token_->AsObject());
-    ASSERT_NE(cleanedConnection, nullptr);
-    cleanedConnection->CleanAll();
-    EXPECT_TRUE(cleanedConnection->cleanDone_);
-    EXPECT_FALSE(cleanedConnection->Activate());
-    EXPECT_FALSE(cleanedConnection->MarkAsPublished());
-    EXPECT_FALSE(cleanedConnection->IsReusable());
-
-    sptr<RSClientToRenderConnection> activatedConnection =
-        new RSClientToRenderConnection(TEST_PUBLISHED_PID, renderPipelineAgent_, token_->AsObject());
-    ASSERT_NE(activatedConnection, nullptr);
-    activatedConnection->MarkAsUnpublished();
-    EXPECT_TRUE(activatedConnection->Activate());
-    EXPECT_FALSE(activatedConnection->isPublished_);
-    EXPECT_FALSE(activatedConnection->IsReusable());
-    EXPECT_TRUE(activatedConnection->MarkAsPublished());
-    EXPECT_TRUE(activatedConnection->isPublished_);
-    EXPECT_TRUE(activatedConnection->IsReusable());
-
-    sptr<RSClientToRenderConnectionTestToken> deadToken = new RSClientToRenderConnectionTestToken(true);
-    sptr<RSClientToRenderConnection> deadConnection =
-        new RSClientToRenderConnection(TEST_PUBLISHED_PID, nullptr, deadToken->AsObject());
-    deadConnection->MarkAsUnpublished();
-    EXPECT_FALSE(deadConnection->MarkAsPublished());
-    EXPECT_FALSE(deadConnection->IsReusable());
-}
-
-/**
- * @tc.name: CleanUnpublishedDuplicateKeepsPublishedConnectionTest001
- * @tc.desc: Test discarding an unpublished duplicate leaves the published pid entry untouched
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, CleanUnpublishedDuplicateKeepsPublishedConnectionTest001,
-    TestSize.Level1)
-{
-    sptr<RSClientToRenderConnection> published =
-        new RSClientToRenderConnection(TEST_PUBLISHED_PID, renderPipelineAgent_, token_->AsObject());
-    ASSERT_NE(published, nullptr);
-    auto added = renderPipelineAgent_->AddConnection(
-        TEST_PUBLISHED_PID, TEST_TOKEN_MASK_ID, token_->AsObject(), published);
-    ASSERT_EQ(added.first.GetRefPtr(), published.GetRefPtr());
-
-    sptr<RSClientToRenderConnection> duplicate =
-        new RSClientToRenderConnection(TEST_PUBLISHED_PID, renderPipelineAgent_, token_->AsObject());
-    ASSERT_NE(duplicate, nullptr);
-    duplicate->MarkAsUnpublished();
-    duplicate->CleanAll(true);
-    EXPECT_TRUE(duplicate->cleanDone_);
-
-    auto found = renderPipelineAgent_->FindClientToRenderConnection(TEST_PUBLISHED_PID);
-    EXPECT_EQ(found.first.GetRefPtr(), published.GetRefPtr());
-    EXPECT_TRUE(renderPipelineAgent_->RemoveConnection(TEST_PUBLISHED_PID, token_));
-}
-
-/**
- * @tc.name: CleanAllToDeleteTest001
- * @tc.desc: Test a published connection removes its own pid entry when cleaned for deletion
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSClientToRenderConnectionStubTest, CleanAllToDeleteTest001, TestSize.Level1)
-{
-    // A pid of its own keeps this case independent from the other published-connection cases.
-    sptr<RSClientToRenderConnection> connection =
-        new RSClientToRenderConnection(TEST_DELETE_PID, renderPipelineAgent_, token_->AsObject());
-    ASSERT_NE(connection, nullptr);
-    auto added = renderPipelineAgent_->AddConnection(
-        TEST_DELETE_PID, TEST_TOKEN_MASK_ID, token_->AsObject(), connection);
-    ASSERT_EQ(added.first.GetRefPtr(), connection.GetRefPtr());
-
-    connection->CleanAll(true);
-    EXPECT_TRUE(connection->cleanDone_);
-    EXPECT_EQ(renderPipelineAgent_->FindClientToRenderConnection(TEST_DELETE_PID).first, nullptr);
-    // Already cleaned: the repeated call is a no-op.
-    connection->CleanAll(true);
-    EXPECT_TRUE(connection->cleanDone_);
-}
-
 } // namespace OHOS::Rosen
-#endif

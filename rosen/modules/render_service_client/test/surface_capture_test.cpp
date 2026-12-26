@@ -170,7 +170,7 @@ public:
     }
     ~MyDMS() noexcept = default;
     RSInterfaces& rsInterface_;
-
+    std::shared_ptr<RSRenderInterface> g_rsRenderInterfaces = nullptr;
     DisplayId GetDefaultDisplayId() const
     {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
@@ -221,6 +221,11 @@ public:
 
     void Init()
     {
+    // Pre-initialize RSInterfaces singleton to avoid runtime initialization overhead
+    auto screenId = OHOS::Rosen::RSInterfaces::GetInstance().GetDefaultScreenId();
+    auto connectToRender =
+        OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    OHOS::Rosen::g_rsRenderInterfaces = std::make_shared<OHOS::Rosen::RSRenderInterface>(connectToRender);
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         (void)rsInterface_.SetScreenChangeCallback([this](ScreenId id, ScreenEvent event) {
             switch (event) {
@@ -275,7 +280,7 @@ int main()
         {
             DrawPixelmap(showNode_, pixelmap);
         }
-        void OnSurfaceCaptureHDR(std::shared_ptr<Media::PixelMap> pixelMap,
+        void OnSurfaceCaptureHDR(std::shared_ptr<Media::PixelMap> pixelmap,
             std::shared_ptr<Media::PixelMap> pixelMapHDR) override {}
     private:
         std::shared_ptr<RSSurfaceNode> showNode_;
@@ -283,10 +288,10 @@ int main()
     sleep(2);
     std::shared_ptr<SurfaceCaptureCallback> cb = make_shared<TestSurfaceCapture>(surfaceNode1);
     RSSurfaceCaptureConfig captureConfig;
-    g_dms.rsInterface_.TakeSurfaceCapture(surfaceNode2, cb, captureConfig);
+    g_dms.g_rsRenderInterfaces->TakeSurfaceCapture(surfaceNode2, cb, captureConfig);
     sleep(2);
     std::shared_ptr<SurfaceCaptureCallback> cb2 = make_shared<TestSurfaceCapture>(surfaceNode3);
-    g_dms.rsInterface_.TakeSurfaceCapture(displayNode, cb2, captureConfig);
+    g_dms.g_rsRenderInterfaces->TakeSurfaceCapture(displayNode, cb2, captureConfig);
     ROSEN_LOGD("***SurfaceCaptureTest*** main: end");
     return 0;
 }

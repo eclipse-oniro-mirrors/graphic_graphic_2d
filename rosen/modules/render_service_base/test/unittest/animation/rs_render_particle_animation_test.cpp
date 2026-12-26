@@ -476,6 +476,49 @@ HWTEST_F(RSRenderParticleAnimationTest, UpdateNoiseField003, TestSize.Level1)
 }
 
 /**
+ * @tc.name: UpdateRippleField001
+ * @tc.desc: Verify the UpdateRippleField
+ * @tc.type:FUNC
+ */
+HWTEST_F(RSRenderParticleAnimationTest, UpdateRippleField001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSRenderParticleAnimationTest UpdateRippleField001 start";
+    auto renderParticleAnimation =
+        std::make_shared<RSRenderParticleAnimation>(ANIMATION_ID, PROPERTY_ID, particlesRenderParams);
+    auto particleParam = renderParticleAnimation->GetParticleSystem();
+    particleParam->UpdateRippleField(nullptr, false);
+
+    EXPECT_EQ(particleParam->GetParticleRippleFields(), nullptr);
+    particleParam->UpdateRippleField(nullptr, true);
+ 
+    auto rippleFields = std::make_shared<ParticleRippleFields>();
+    auto rippleField = std::make_shared<ParticleRippleField>();
+    rippleFields->AddRippleField(rippleField);
+    rippleFields->AddRippleField(nullptr);
+    particleParam->UpdateRippleField(rippleFields, true);
+    EXPECT_NE(particleParam->GetParticleRippleFields(), nullptr);
+
+    auto rippleField2 = std::make_shared<ParticleRippleField>();
+    auto rippleFields2 = std::make_shared<ParticleRippleFields>();
+    rippleField2->lifeTime_ = 1.f;
+    rippleFields2->AddRippleField(rippleField2);
+    rippleFields2->AddRippleField(nullptr);
+    particleParam->UpdateRippleField(rippleFields2, true);
+
+    rippleField->center_ = Vector2f(10, 10);
+    rippleField->amplitude_ = 50.f;
+    rippleField->waveSpeed_ = 50.f;
+    rippleField->wavelength_ = 10;
+    rippleField->attenuation_ = 1.f;
+
+    rippleField->regionShape_ = ShapeType::CIRCLE;
+    rippleField->regionSize_ = Vector2f(1.f, 1.f);
+    rippleField->regionPosition_ = Vector2f(1.f, 1.f);
+    particleParam->UpdateRippleField(rippleFields, true);
+    GTEST_LOG_(INFO) << "RSRenderParticleAnimationTest UpdateRippleField001 end";
+}
+
+/**
  * @tc.name: OnAttach001
  * @tc.desc: Verify the OnAttach
  * @tc.type:FUNC

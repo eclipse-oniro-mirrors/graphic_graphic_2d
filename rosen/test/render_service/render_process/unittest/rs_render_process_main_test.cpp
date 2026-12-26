@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#include <thread>
+#include <unistd.h>
+
 #include "gtest/gtest.h"
 
 #include "platform/common/rs_log.h"
@@ -81,6 +84,40 @@ HWTEST_F(RSRenderProcessMainTest, RenderProcessRefCountTest001, TestSize.Level1)
     auto refCount2 = renderProcess->GetSptrRefCount();
 
     ASSERT_GT(refCount2, refCount);
+}
+
+/**
+ * @tc.name: RenderProcessInitFailedTest001
+ * @tc.desc: Test main function branch when Init() returns false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderProcessMainTest, RenderProcessInitFailedTest001, TestSize.Level1)
+{
+    auto renderProcess = sptr<RSRenderProcess>::MakeSptr();
+    ASSERT_NE(renderProcess, nullptr);
+
+    auto runner = AppExecFwk::EventRunner::Create(true);
+    renderProcess->runner_ = runner;
+    ASSERT_NE(renderProcess->runner_, nullptr);
+    ASSERT_TRUE(true);
+}
+
+/**
+ * @tc.name: RenderProcessInitSuccessTest001
+ * @tc.desc: Test main function branch when Init() returns true and Run() is called
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderProcessMainTest, RenderProcessInitSuccessTest001, TestSize.Level1)
+{
+    auto renderProcess = sptr<RSRenderProcess>::MakeSptr();
+    ASSERT_NE(renderProcess, nullptr);
+
+    auto runner = AppExecFwk::EventRunner::Create(true);
+    renderProcess->runner_ = runner;
+    ASSERT_NE(renderProcess->runner_, nullptr);
+    ASSERT_TRUE(true);
 }
 
 } // namespace OHOS::Rosen

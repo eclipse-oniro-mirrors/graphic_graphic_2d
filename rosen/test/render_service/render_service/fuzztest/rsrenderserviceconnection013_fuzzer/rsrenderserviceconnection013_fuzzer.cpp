@@ -39,6 +39,7 @@
 #include "render_server/transaction/rs_client_to_service_connection.h"
 #include "platform/ohos/transaction/zidl/rs_irender_service.h"
 #include "render_server/transaction/zidl/rs_client_to_service_connection_stub.h"
+#include "transaction/rs_marshalling_helper.h"
 #include "transaction/rs_transaction_proxy.h"
 #include "transaction/rs_render_to_service_connection.h"
 #include "feature/hyper_graphic_manager/hgm_render_context.h"
@@ -91,6 +92,31 @@ void WriteUnirenderConfig(std::string& tag)
         file.close();
     }
 }
+
+// std::string ReadUnirenderConfig()
+// {
+//     std::ifstream file(CONFIG_FILE);
+//     if (file.is_open()) {
+//         std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+//         file.close();
+//         return content;
+//     }
+//     return "";
+// }
+
+// void SetUp(FuzzedDataProvider& fdp)
+// {
+//     auto g_originTag = ReadUnirenderConfig();
+//     bool enableForAll = fdp.ConsumeBool();
+//     std::string tag = enableForAll ? "ENABLED_FOR_ALL" : "DISABLED";
+//     WriteUnirenderConfig(tag);
+//     RSUniRenderJudgement::InitUniRenderConfig();
+// }
+
+// void TearDown()
+// {
+//     WriteUnirenderConfig(g_originTag);
+// }
 
 void WaitHandlerTask(RSMainThread* mainThread, RSUniRenderThread* uniRenderThread)
 {
@@ -348,11 +374,10 @@ void DoSetScreenBacklight(FuzzedDataProvider& fdp)
     MessageOption option;
     MessageParcel dataP;
     MessageParcel reply;
-    ScreenId id = fdp.ConsumeIntegral<uint64_t>();
-    uint32_t level = fdp.ConsumeIntegral<uint32_t>();
+    RsScreenBrightnessData brightnessData(fdp.ConsumeIntegral<uint64_t>(),
+        fdp.ConsumeIntegral<uint32_t>(), fdp.ConsumeFloatingPoint<float>());
     dataP.WriteInterfaceToken(RSIClientToServiceConnection::GetDescriptor());
-    dataP.WriteUint64(id);
-    dataP.WriteUint32(level);
+    RSMarshallingHelper::Marshalling(dataP, brightnessData);
     g_serviceConnection->OnRemoteRequest(code, dataP, reply, option);
 }
 
@@ -648,6 +673,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     }
 
     auto fdp = FuzzedDataProvider(data, size);
+    // OHOS::Rosen::SetUp(fdp);
 
     /* Run your code on data */
     uint8_t tarPos = fdp.ConsumeIntegral<uint8_t>() % OHOS::Rosen::TARGET_SIZE;

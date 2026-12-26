@@ -53,10 +53,7 @@ void HgmHardwareUtilsTest::TearDownTestCase()
 }
 
 void HgmHardwareUtilsTest::SetUp() {}
-void HgmHardwareUtilsTest::TearDown()
-{
-    HgmCore::Instance().RegisterScreenManagerCallbacks({});
-}
+void HgmHardwareUtilsTest::TearDown() {}
 
 /**
  * @tc.name: ExecuteSwitchRefreshRateTest

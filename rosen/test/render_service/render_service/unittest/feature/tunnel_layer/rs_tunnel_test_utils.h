@@ -129,16 +129,6 @@ inline bool FlushProducerBufferForTest(const sptr<Surface>& producer)
         producer->FlushBuffer(buffer, flushFence, testBufferFlushConfig) == GSERROR_OK;
 }
 
-inline void AttachNodeToScreen(const std::shared_ptr<RSSurfaceRenderNode>& node, ScreenId screenId)
-{
-    static std::unordered_map<ScreenId, std::shared_ptr<RSScreenRenderNode>> screenNodes;
-    auto& screenNode = screenNodes[screenId];
-    if (!screenNode) {
-        screenNode = std::make_shared<RSScreenRenderNode>(screenId, screenId);
-    }
-    node->SetAncestorScreenNode(screenNode);
-}
-
 class TunnelNoopConsumerListener : public IBufferConsumerListener {
 public:
     void OnBufferAvailable() override {}
@@ -199,6 +189,8 @@ public:
         return commitTunnelResult;
     }
 
+    void SetScreenLinearMatrix(const std::vector<float>& matrix) override {}
+
     void ClearFrameBuffers() override {}
     void ClearRedrawGPUCompositionCache(const std::unordered_set<uint64_t>& bufferIds) override
     {
@@ -208,11 +200,6 @@ public:
     void SetScreenBacklight(uint32_t level) override
     {
         (void)level;
-    }
-
-    void SetScreenLinearMatrix(const std::vector<float>& matrix) override
-    {
-        (void)matrix;
     }
 
     void SetComposerToRenderConnection(const sptr<IRSComposerToRenderConnection>& composerToRenderConn) override

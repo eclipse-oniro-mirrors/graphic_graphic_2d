@@ -88,6 +88,7 @@ private:
     CaptureParam saved_;
 };
 
+
 // Pushes a real producer surface with no frame so SetScreenInfoForWindowRecord has a queue to
 // write producer metadata into, then the test reads it back through Surface::GetScreenInfo.
 sptr<Surface> PushScreenInfoSurface(RSUniRenderVirtualProcessor& processor)
@@ -2675,8 +2676,8 @@ HWTEST_F(RSMultiScreenUtilTest, HandleWindowRecordScreenBBoxTest001, TestSize.Le
 
     // Two live windows merge their absDrawRect geometry.
     arm();
-    firstParams.SetAbsDrawRect({ 10, 20, 100, 200 });
-    secondParams.SetAbsDrawRect({ 50, 60, 200, 160 });
+    firstParams.SetAbsDrawRect({ 10, 20, 90, 180 });
+    secondParams.SetAbsDrawRect({ 50, 60, 150, 100 });
     displayParams_->recordSurfaceDrawables_ = { firstDrawable, secondDrawable };
     run();
     EXPECT_EQ(screenDrawable_->GetDrawSkipType(), DrawSkipType::RENDER_ENGINE_NULL);
@@ -2704,7 +2705,7 @@ HWTEST_F(RSMultiScreenUtilTest, HandleWindowRecordScreenBBoxTest001, TestSize.Le
     // A contributor whose right/bottom edge overflows int32 is excluded while the ordinary valid
     // rect still owns the bbox.
     arm();
-    firstParams.SetAbsDrawRect({ 100, 100, 200, 200 });
+    firstParams.SetAbsDrawRect({ 100, 100, 100, 100 });
     constexpr int32_t NEAR_INT32_MAX = 0x7FFFFF00;
     constexpr int32_t OVERFLOW_SIZE = 0x400;
     overflowParams.SetAbsDrawRect({ NEAR_INT32_MAX, NEAR_INT32_MAX, OVERFLOW_SIZE, OVERFLOW_SIZE });

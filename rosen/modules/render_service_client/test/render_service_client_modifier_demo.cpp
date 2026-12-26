@@ -20,10 +20,8 @@
 #include "wm/window.h"
 
 #include "accesstoken_kit.h"
-#ifdef SUPPORT_ACCESS_TOKEN
 #include "nativetoken_kit.h"
 #include "token_setproc.h"
-#endif
 #include "render/rs_border.h"
 #include "transaction/rs_transaction.h"
 #include "ui/rs_display_node.h"
@@ -292,7 +290,6 @@ private:
 
 void InitNativeTokenInfo()
 {
-#ifdef SUPPORT_ACCESS_TOKEN
     uint64_t tokenId;
     const char *perms[1];
     perms[0] = "ohos.permission.SYSTEM_FLOAT_WINDOW";
@@ -309,12 +306,10 @@ void InitNativeTokenInfo()
     tokenId = GetAccessTokenId(&infoInstance);
     SetSelfTokenID(tokenId);
     Security::AccessToken::AccessTokenKit::ReloadNativeTokenInfo();
-#endif
 }
 
 int main()
 {
-#ifdef SUPPORT_ACCESS_TOKEN
     InitNativeTokenInfo();
 
     int cnt = 0;
@@ -342,8 +337,8 @@ int main()
 
     // Build rosen renderThread & create nodes
     std::cout << "rs app demo stage " << cnt++ << std::endl;
-    auto rsUiDirector = RSUIDirector::Create(nullptr, nullptr);
-    
+    auto rsUiDirector = RSUIDirector::Create();
+    rsUiDirector->Init();
     auto runner = OHOS::AppExecFwk::EventRunner::Create(true);
     auto handler = std::make_shared<OHOS::AppExecFwk::EventHandler>(runner);
     rsUiDirector->SetUITaskRunner(
@@ -379,7 +374,7 @@ int main()
     protocol.SetDuration(3000);
 
     // create property animation
-    RSNode::Animate(nullptr, protocol, RSAnimationTimingCurve::EASE_IN_OUT, [&]() {
+    RSNode::Animate(protocol, RSAnimationTimingCurve::EASE_IN_OUT, [&]() {
         customModifier->SetAlpha(0.8);
         customModifier->SetWidth(720);
         customModifier->SetHeight(1280);
@@ -410,7 +405,7 @@ int main()
     sleep(3);
 
     // create property animation
-    RSNode::Animate(nullptr, protocol, RSAnimationTimingCurve::EASE_IN_OUT, [&]() {
+    RSNode::Animate(protocol, RSAnimationTimingCurve::EASE_IN_OUT, [&]() {
         nodeModifier->SetAlpha(0.2);
         nodeModifier->SetScale(Vector2f(3.f, 3.f));
         nodeModifier->SetColor(Color(255, 0, 255));
@@ -435,6 +430,5 @@ int main()
 
     window->Hide();
     window->Destroy();
-#endif
     return 0;
 }

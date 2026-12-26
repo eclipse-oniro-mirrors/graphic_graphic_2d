@@ -20,6 +20,7 @@
 #include "draw/canvas.h"
 #include "modifier_ng/custom/rs_content_style_modifier.h"
 #include "transaction/rs_transaction.h"
+#include "transaction/rs_interfaces.h"
 #include "ui/rs_canvas_node.h"
 #include "ui/rs_root_node.h"
 #include "ui/rs_surface_node.h"
@@ -248,11 +249,18 @@ void ContentTransitionTestFive(std::shared_ptr<ContentTransitionModifier> conten
     sleep(3);
 }
 
+std::shared_ptr<RSUIDirector> CreateRSUIDirector()
+{
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender);
+    return rsUiDirector;
+}
+
 bool StartTest()
 {
     // create rsUIContext
-    std::shared_ptr<RSUIDirector> rsUiDirector = RSUIDirector::Create(nullptr, nullptr);
-    
+    std::shared_ptr<RSUIDirector> rsUiDirector = CreateRSUIDirector();
     auto uiContext = rsUiDirector->GetRSUIContext();
     if (uiContext) {
         std::cout << "RSUIDirector::Create success" << std::endl;

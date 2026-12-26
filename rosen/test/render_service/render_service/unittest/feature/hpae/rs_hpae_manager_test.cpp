@@ -6,7 +6,7 @@
  *
  *     http://www.apache.org/licenses/LICENSE-2.0
  *
- * Unless required by applicable law or agreed to in writing, Hardware
+ * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
@@ -21,7 +21,6 @@
 #include "gtest/gtest.h"
 #include "feature/anco_manager/rs_anco_manager.h"
 #include "feature/hpae/rs_hpae_manager.h"
-#include "hgm_core.h"
 #include "render/rs_drawing_filter.h"
 #include "render/rs_filter.h"
 #include "render/rs_render_filter_base.h"
@@ -44,29 +43,27 @@ public:
     static void TearDownTestCase();
     void SetUp() override;
     void TearDown() override;
+
     static inline std::string hpaeSwitch;
     static inline std::string hpaeAaeSwitch;
 };
 
-void RSHpaeManagerTest::SetUpTestCase()
-{
+void RSHpaeManagerTest::SetUpTestCase() {
     hpaeSwitch = OHOS::system::GetParameter("debug.graphic.hpae.blur.enabled", "0");
     hpaeAaeSwitch = OHOS::system::GetParameter("rosen.graphic.hpae.blur.aae.enabled", "0");
     OHOS::system::SetParameter("debug.graphic.hpae.blur.enabled", "1");
     OHOS::system::SetParameter("rosen.graphic.hpae.blur.aae.enabled", "1");
 }
-void RSHpaeManagerTest::TearDownTestCase()
-{
+void RSHpaeManagerTest::TearDownTestCase() {
     OHOS::system::SetParameter("debug.graphic.hpae.blur.enabled", hpaeSwitch);
     OHOS::system::SetParameter("rosen.graphic.hpae.blur.aae.enabled", hpaeAaeSwitch);
 }
 void RSHpaeManagerTest::SetUp() {}
-void RSHpaeManagerTest::TearDown()
-{
+void RSHpaeManagerTest::TearDown() {
     usleep(5000);
 }
 
-static inline std::weak_ptr<RSContext> context = {};
+std::weak_ptr<RSContext> context = {};
 
 BufferRequestConfig bufferConfig = {.width = 1000,
     .height = 2000,
@@ -127,7 +124,6 @@ HWTEST_F(RSHpaeManagerTest, OnSyncTestVsyncId01, TestSize.Level1)
     RSAncoManager::Instance()->SetAncoHebcStatus(AncoHebcStatus::NOT_USE_HEBC);
     RSHpaeManager hpaeManager;
     hpaeManager.hpaeVsyncId_ = -1;
-
     hpaeManager.OnSync(true);
     ASSERT_EQ(hpaeManager.stagingHpaeStatus_.gotHpaeBlurNode, false);
     ASSERT_EQ(hpaeManager.hpaeVsyncId_, 0);
@@ -175,7 +171,7 @@ HWTEST_F(RSHpaeManagerTest, OnSyncTestVsyncId02, TestSize.Level1)
 }
 
 /**
- * @tc.name: HandleHpaeStatusChangeTest
+ * @tc.name: HandleHpaeStateChangeTest
  * @tc.desc: Test HandleHpaeStateChange
  * @tc.type: FUNC
  * @tc.require:
@@ -250,6 +246,17 @@ HWTEST_F(RSHpaeManagerTest, HandleHpaeStateChangeTest, TestSize.Level1)
     RSHpaeManager::GetInstance().stagingHpaeStatus_.bufferWidth = 1000;
     RSHpaeManager::GetInstance().stagingHpaeStatus_.bufferHeight = 2000;
     RSHpaeManager::GetInstance().HandleHpaeStateChange();
+
+    RSHpaeManager::GetInstance().stagingHpaeStatus_.gotHpaeBlurNode = true;
+    RSHpaeManager::GetInstance().hpaeStatus_.gotHpaeBlurNode = true;
+    RSHpaeManager::GetInstance().stagingHpaeStatus_.blurNodeId = 2;
+    RSHpaeManager::GetInstance().hpaeStatus_.blurNodeId = 1;
+    RSHpaeManager::GetInstance().prevBufferConfig_.width = 1000;
+    RSHpaeManager::GetInstance().prevBufferConfig_.height = 1500;
+    RSHpaeManager::GetInstance().stagingHpaeStatus_.bufferWidth = 1000;
+    RSHpaeManager::GetInstance().stagingHpaeStatus_.bufferHeight = 2000;
+    RSHpaeManager::GetInstance().HandleHpaeStateChange();
+
     ASSERT_EQ(RSHpaeManager::GetInstance().hpaeStatus_.gotHpaeBlurNode, true);
 }
 
@@ -303,24 +310,24 @@ HWTEST_F(RSHpaeManagerTest, UpdateHpaeStateTest02, TestSize.Level1)
     hpaeManager.UpdateHpaeState();
     EXPECT_EQ(hpaeManager.hpaeFrameState_, HpaeFrameState::WORKING);
 
-    hpaeManager.prevBufferConfig_.width = 100;
-    hpaeManager.stagingHpaeStatus_.bufferWidth = 200;
-    hpaeManager.prevBufferConfig_.height = 100;
-    hpaeManager.stagingHpaeStatus_.bufferHeight = 100;
+    hpaeManager.prevBufferConfig_.width  = 100;
+    hpaeManager.stagingHpaeStatus_.bufferWidth  = 200;
+    hpaeManager.prevBufferConfig_.height  = 100;
+    hpaeManager.stagingHpaeStatus_.bufferHeight  = 100;
     hpaeManager.UpdateHpaeState();
     EXPECT_EQ(hpaeManager.hpaeFrameState_, HpaeFrameState::CHANGE_CONFIG);
 
-    hpaeManager.prevBufferConfig_.width = 100;
-    hpaeManager.stagingHpaeStatus_.bufferWidth = 100;
-    hpaeManager.prevBufferConfig_.height = 100;
-    hpaeManager.stagingHpaeStatus_.bufferHeight = 200;
+    hpaeManager.prevBufferConfig_.width  = 100;
+    hpaeManager.stagingHpaeStatus_.bufferWidth  = 100;
+    hpaeManager.prevBufferConfig_.height  = 100;
+    hpaeManager.stagingHpaeStatus_.bufferHeight  = 200;
     hpaeManager.UpdateHpaeState();
     EXPECT_EQ(hpaeManager.hpaeFrameState_, HpaeFrameState::CHANGE_CONFIG);
 
-    hpaeManager.prevBufferConfig_.width = 100;
-    hpaeManager.stagingHpaeStatus_.bufferWidth = 200;
-    hpaeManager.prevBufferConfig_.height = 100;
-    hpaeManager.stagingHpaeStatus_.bufferHeight = 200;
+    hpaeManager.prevBufferConfig_.width  = 100;
+    hpaeManager.stagingHpaeStatus_.bufferWidth  = 200;
+    hpaeManager.prevBufferConfig_.height  = 100;
+    hpaeManager.stagingHpaeStatus_.bufferHeight  = 200;
     hpaeManager.UpdateHpaeState();
     EXPECT_EQ(hpaeManager.hpaeFrameState_, HpaeFrameState::CHANGE_CONFIG);
 }
@@ -357,6 +364,7 @@ HWTEST_F(RSHpaeManagerTest, OnActiveTest01, TestSize.Level1)
     hpaeManager.OnActive();
     EXPECT_EQ(hpaeManager.hpaeFrameState_, HpaeFrameState::ACTIVE);
 }
+
 /**
  * @tc.name: InitIoBuffersTest
  * @tc.desc: Test InitIoBuffers
@@ -377,7 +385,7 @@ HWTEST_F(RSHpaeManagerTest, InitIoBuffersTest, TestSize.Level1)
 }
 
 /**
- * @tc.name: InitIoBufferIfNeedTest
+ * @tc.name: UpdateBufferIfNeedTest
  * @tc.desc: Test UpdateBufferIfNeed
  * @tc.type: FUNC
  * @tc.require:
@@ -390,6 +398,7 @@ HWTEST_F(RSHpaeManagerTest, UpdateBufferIfNeedTest, TestSize.Level1)
     RSHpaeManager::GetInstance().hpaeBufferOut_ = std::make_shared<DrawableV2::RSHpaeBuffer>("HPAEOutputLayer2", 22);
     RSHpaeManager::GetInstance().outBufferVec_ = {HpaeBufferInfo()};
 
+
     RSHpaeManager::GetInstance().curIndex_ = 1;
     RSHpaeManager::GetInstance().prevBufferConfig_.width = 500;
     RSHpaeManager::GetInstance().prevBufferConfig_.height = 2000;
@@ -401,11 +410,13 @@ HWTEST_F(RSHpaeManagerTest, UpdateBufferIfNeedTest, TestSize.Level1)
     RSHpaeManager::GetInstance().UpdateBufferIfNeed(bufferConfig, false);
     ASSERT_NE(RSHpaeManager::GetInstance().curIndex_, 2);
 
+
     RSHpaeManager::GetInstance().prevBufferConfig_.width = 1000;
     RSHpaeManager::GetInstance().prevBufferConfig_.height = 2000;
     RSHpaeManager::GetInstance().prevBufferConfig_.colorGamut = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_STANDARD_BT709;
     RSHpaeManager::GetInstance().UpdateBufferIfNeed(bufferConfig, false);
     ASSERT_NE(RSHpaeManager::GetInstance().curIndex_, 2);
+
 
     RSHpaeManager::GetInstance().prevBufferConfig_.width = 1000;
     RSHpaeManager::GetInstance().prevBufferConfig_.height = 2000;
@@ -461,7 +472,7 @@ HWTEST_F(RSHpaeManagerTest, SetUpSurfaceInTest, TestSize.Level1)
  */
 HWTEST_F(RSHpaeManagerTest, SetUpSurfaceOutTest, TestSize.Level1)
 {
-    RSHpaeManager::GetInstance().hpaeBufferOut_ = nullptr;
+    RSHpaeManager::GetInstance().hpaeBufferOut_  = nullptr;
     RSHpaeManager::GetInstance().SetUpSurfaceOut(bufferConfig, false);
 
     RSHpaeManager::GetInstance().curIndex_ = 0;
@@ -484,7 +495,7 @@ HWTEST_F(RSHpaeManagerTest, SetUpSurfaceOutTest, TestSize.Level1)
 HWTEST_F(RSHpaeManagerTest, CheckHpaeBlurTest01, TestSize.Level1)
 {
     GraphicPixelFormat pixelFormat = GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBA_8888;
-    GraphicColorGamut colorSpace = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB;
+    GraphicColorGamut colorSpace =  GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB;
 
     RSHpaeManager::GetInstance().CheckHpaeBlur(false, pixelFormat, colorSpace, false, 0);
     RSHpaeManager::GetInstance().CheckHpaeBlur(false, pixelFormat, colorSpace, false, 1);
@@ -506,7 +517,7 @@ HWTEST_F(RSHpaeManagerTest, CheckHpaeBlurTest01, TestSize.Level1)
 HWTEST_F(RSHpaeManagerTest, CheckHpaeBlurTest02, TestSize.Level1)
 {
     GraphicPixelFormat pixelFormat = GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBA_8888;
-    GraphicColorGamut colorSpace = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB;
+    GraphicColorGamut colorSpace =  GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB;
 
     RSHpaeManager hpaeManager;
     hpaeManager.hpaeFrameState_ = HpaeFrameState::ALLOC_BUF;
@@ -636,6 +647,7 @@ HWTEST_F(RSHpaeManagerTest, RegisterHpaeCallbackTest, TestSize.Level1)
     node4.UpdateDrawableVecV2();
     auto filterDrawable = node4.GetDrawableVec(__func__)[static_cast<uint32_t>(slot4)];
     EXPECT_NE(filterDrawable, nullptr);
+    node4.GetDrawableVec(__func__)[static_cast<uint32_t>(slot4)] = filterDrawable;
     auto rsDrawingFilter5 = std::make_shared<RSDrawingFilter>(std::make_shared<RSRenderFilterParaBase>());
     std::shared_ptr<RSFilter> backgroundFilter4 = std::static_pointer_cast<RSFilter>(rsDrawingFilter5);
     node4.renderProperties_.SetBackgroundBlurRadius(20.0f);
@@ -726,6 +738,7 @@ HWTEST_F(RSHpaeManagerTest, IsHpaeBlurNodeTest, TestSize.Level1)
     node3.UpdateDrawableVecV2();
     auto filterDrawable = node3.GetDrawableVec(__func__)[static_cast<uint32_t>(slot3)];
     EXPECT_NE(filterDrawable, nullptr);
+    node3.GetDrawableVec(__func__)[static_cast<uint32_t>(slot3)] = filterDrawable;
     RSHpaeBaseData::GetInstance().SetDesktopOffTree(true);
     ASSERT_TRUE(RSHpaeManager::GetInstance().IsHpaeBlurNode(node3, 1000, 2000) == false);
     RSHpaeBaseData::GetInstance().SetDesktopOffTree(false);
@@ -769,6 +782,45 @@ HWTEST_F(RSHpaeManagerTest, IsHpaeBlurNodeTest, TestSize.Level1)
     RectI rect4{0, 0, 500, 1500};
     node5.renderProperties_.boundsGeo_->absRect_ = rect4;
     ASSERT_TRUE(RSHpaeManager::GetInstance().IsHpaeBlurNode(node5, 1000, 2000) == false);
+}
+
+HWTEST_F(RSHpaeManagerTest, IsHpaeBlurNodeTest2, TestSize.Level1)
+{
+    NodeId id0 = 10;
+    RSRenderNode node(id0, context);
+    RSHpaeManager hpaeManager;
+
+    node.stagingRenderParams_ = std::make_unique<RSRenderParams>(node.GetId());
+    node.GetMutableRenderProperties().GetEffectProperties().SetBackgroundFilter(std::make_shared<RSDrawingFilter>());
+    node.dirtyTypesNG_.set(static_cast<uint32_t>(ModifierNG::RSModifierType::BACKGROUND_FILTER));
+    node.UpdateDrawableVecV2();
+    auto filterDrawable = node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::BACKGROUND_FILTER)];
+    EXPECT_NE(filterDrawable, nullptr);
+    node.GetDrawableVec(__func__)[static_cast<uint32_t>(RSDrawableSlot::BACKGROUND_FILTER)] = filterDrawable;
+    auto rsDrawingFilter = std::make_shared<RSDrawingFilter>(std::make_shared<RSRenderFilterParaBase>());
+    std::shared_ptr<RSFilter> backgroundFilter = std::static_pointer_cast<RSFilter>(rsDrawingFilter);
+    node.renderProperties_.SetBackgroundBlurRadius(20.f);
+    node.renderProperties_.GetEffectProperties().SetBackgroundFilter(backgroundFilter);
+    Vector2f greyCoef(0.1f, 0.1f);
+    node.renderProperties_.SetGreyCoef(greyCoef);
+
+    RectI rect1{0, 0, 1000, 2000};
+    node.renderProperties_.boundsGeo_->absRect_ = rect1;
+
+    RSHpaeBaseData::GetInstance().SetDesktopOffTree(true);
+    EXPECT_FALSE(hpaeManager.IsHpaeBlurNode(node, 1000, 2000));
+
+    RSHpaeBaseData::GetInstance().SetDesktopOffTree(false);
+    EXPECT_TRUE(hpaeManager.IsHpaeBlurNode(node, 1000, 2000));
+}
+
+HWTEST_F(RSHpaeManagerTest, IsHpaeException, TestSize.Level1)
+{
+    NodeId id0 = 10;
+    RSRenderNode node(id0, context);
+    RSHpaeManager hpaeManager;
+
+    EXPECT_FALSE(hpaeManager.IsHpaeException(node));
 }
 
 /**
@@ -901,4 +953,4 @@ HWTEST_F(RSHpaeManagerTest, UpdateHpaeBlurNodeStatusWithFusedDrawables, TestSize
     EXPECT_FALSE(node.IsCoverageFilterValid());
 }
 
-} // namespace OHOS::Rosen
+} // namespace OHOS::Rosen

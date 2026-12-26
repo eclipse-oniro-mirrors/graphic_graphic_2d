@@ -15,12 +15,30 @@
 #ifndef GRAPHIC_DLSYM_MOCK_H
 #define GRAPHIC_DLSYM_MOCK_H
 
+#include <cstddef>
+#include <cstdint>
+
 namespace OHOS {
 namespace Rosen {
 
 extern bool g_handleEventFuncNull;
 extern bool g_preValidateFuncNull;
 extern bool g_dlopenNull;
+
+// Distortion correction plugin symbols resolved by the mocked dlsym.
+// Each switch makes the corresponding symbol resolve to nullptr so the
+// "missing symbol" branch of RSDistortionCorrectionManager::LoadPlugin can be driven.
+extern bool g_pluginLoadSymbolNull;
+extern bool g_pluginUpdateSymbolNull;
+extern bool g_pluginProcSymbolNull;
+extern bool g_pluginQuerySymbolNull;
+// Return values reported by the mocked plugin entry points.
+extern int32_t g_pluginOnLoadRet;
+extern int32_t g_pluginProcRet;
+extern bool g_pluginQueryRet;
+extern int32_t g_pluginParamUpdateRet;
+// Number of times the mocked PluginOnLoad was invoked.
+extern size_t g_pluginOnLoadCount;
 }  // namespace Rosen
 }  // namespace OHOS
 #endif // GRAPHIC_DLSYM_MOCK_H

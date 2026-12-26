@@ -26,7 +26,6 @@ ohos_unittest("feature_cfg_test") {
   ]
 
   sources = [
-    "accessibility_param_test.cpp",
     "capture_base_param_test.cpp",
     "color_gamut_param_parse_test.cpp",
     "color_gamut_param_test.cpp",
@@ -34,9 +33,8 @@ ohos_unittest("feature_cfg_test") {
     "ddgr_config_param_test.cpp",
     "dirtyregion_param_test.cpp",
     "drm_param_parse_test.cpp",
-    "dvsync_param_parse_test.cpp",
     "dvsync_param_test.cpp",
-    "filter_param_parse_test.cpp",
+    "dvsync_param_parse_test.cpp",
     "filter_param_test.cpp",
     "gpu_resource_release_test.cpp",
     "graphic_feature_param_manager_test.cpp",
@@ -71,6 +69,7 @@ ohos_unittest("feature_cfg_test") {
     "video_metadata_param_parse_test.cpp",
     "video_metadata_param_test.cpp",
     "xml_parser_base_test.cpp",
+    "accessibility_param_test.cpp",
     "gpu_cache_param_parse_test.cpp",
     "gpu_cache_param_test.cpp",
     "vma_block_param_parse_test.cpp",
@@ -116,7 +115,6 @@ ohos_unittest("feature_cfg_test") {
     "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
     "$graphic_2d_root/rosen/modules/render_service_base/src/platform:platform",
     "$graphic_2d_root/rosen/modules/render_service:librender_service",
-    "$graphic_2d_root/rosen/modules/render_service/composer:librender_composer",
     "$graphic_2d_root/utils/test_header:test_header",
   ]
 

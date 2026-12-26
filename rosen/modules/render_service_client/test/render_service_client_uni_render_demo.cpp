@@ -19,12 +19,11 @@
 #include "window.h"
 
 #include "accesstoken_kit.h"
-#ifdef SUPPORT_ACCESS_TOKEN
 #include "nativetoken_kit.h"
 #include "token_setproc.h"
-#endif
 #include "platform/common/rs_system_properties.h"
 #include "render/rs_filter.h"
+#include "transaction/rs_interfaces.h"
 #include "transaction/rs_transaction.h"
 #include "ui/rs_root_node.h"
 #include "ui/rs_display_node.h"
@@ -42,12 +41,12 @@ static void Init(std::shared_ptr<RSUIDirector> rsUiDirector, int width, int heig
 {
     std::cout << "rs uni render demo Init Rosen Backend!" << std::endl;
 
-    rootNode = RSRootNode::Create();
+    rootNode = RSRootNode::Create(false, false, rsUiDirector->GetRSUIContext());
     rootNode->SetBounds(0, 0, width, height);
     rootNode->SetFrame(0, 0, width, height);
     rootNode->SetBackgroundColor(Drawing::Color::COLOR_RED);
 
-    canvasNode = RSCanvasNode::Create();
+    canvasNode = RSCanvasNode::Create(false, false, rsUiDirector->GetRSUIContext());
     canvasNode->SetBounds(100, 100, 300, 200);
     canvasNode->SetFrame(100, 100, 300, 200);
     canvasNode->SetBackgroundColor(0x6600ff00);
@@ -59,7 +58,6 @@ static void Init(std::shared_ptr<RSUIDirector> rsUiDirector, int width, int heig
 
 void InitNativeTokenInfo()
 {
-#ifdef SUPPORT_ACCESS_TOKEN
     uint64_t tokenId;
     const char *perms[1];
     perms[0] = "ohos.permission.SYSTEM_FLOAT_WINDOW";
@@ -76,21 +74,30 @@ void InitNativeTokenInfo()
     tokenId = GetAccessTokenId(&infoInstance);
     SetSelfTokenID(tokenId);
     Security::AccessToken::AccessTokenKit::ReloadNativeTokenInfo();
-#endif
+}
+
+std::shared_ptr<RSUIDirector> CreateRSUIDirector()
+{
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender);
+    return rsUiDirector;
 }
 
 int main()
 {
-#ifdef SUPPORT_ACCESS_TOKEN
     InitNativeTokenInfo();
 
     std::cout << "rs uni render demo start!" << std::endl;
     RSSystemProperties::GetUniRenderEnabled();
+    auto rsUiDirector = CreateRSUIDirector();
     sptr<WindowOption> option = new WindowOption();
     option->SetWindowType(WindowType::WINDOW_TYPE_FLOAT);
     option->SetWindowMode(WindowMode::WINDOW_MODE_FLOATING);
     option->SetWindowRect({ 0, 0, 500, 800 });
-    auto window = Window::Create("uni_render_demo", option);
+    OHOS::Rosen::WMError errCode;
+    auto window = Window::Create("uni_render_demo", option, nullptr,
+        errCode, rsUiDirector->GetRSUIContext());
 
     window->Show();
     sleep(2);
@@ -99,7 +106,8 @@ int main()
         std::cout << "rs uni render demo create window failed: " << rect.width_ << " " << rect.height_ << std::endl;
         window->Hide();
         window->Destroy();
-        window = Window::Create("uni_render_demo", option);
+        window = Window::Create("uni_render_demo", option, nullptr,
+            errCode, rsUiDirector->GetRSUIContext());
         window->Show();
         rect = window->GetRect();
     }
@@ -111,9 +119,7 @@ int main()
         return 0;
     }
 
-    auto rsUiDirector = RSUIDirector::Create(nullptr, nullptr);
-    
-    RSTransaction::FlushImplicitTransaction();
+    rsUiDirector->SendMessages();
     sleep(1);
 
     std::cout << "rs uni render demo stage 1 " << std::endl;
@@ -137,12 +143,11 @@ int main()
     std::cout << "rs uni render demo stage 4 SetBounds" << std::endl;
     surfaceNode->SetBoundsWidth(250);
     surfaceNode->SetBoundsHeight(400);
-    RSTransaction::FlushImplicitTransaction();
+    rsUiDirector->SendMessages();
     sleep(2);
 
     std::cout << "rs uni render demo end!" << std::endl;
     window->Hide();
     window->Destroy();
-#endif
     return 0;
 }

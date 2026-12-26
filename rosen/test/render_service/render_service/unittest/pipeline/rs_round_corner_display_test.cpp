@@ -74,8 +74,19 @@ HWTEST_F(RSRoundCornerDisplayTest, UpdateParameterTest, TestSize.Level1)
         {"notch", true},
         {"orientation", true}
     };
-    rcdInstance.UpdateParameter(updateFlag);
-
+    std::shared_ptr<RCDImageLoader> nullLoader = nullptr;
+    std::shared_ptr<RCDImageLoader> fullyLoader = RCDImageLoader::Create(rs_rcd::ImageLoadType::ROG_FULLY_LOAD,
+        true, true, true);
+    std::array<std::pair<bool, std::shared_ptr<RCDImageLoader>>, 4> chooseDatas = {
+        std::pair<bool, std::shared_ptr<RCDImageLoader>>{false, nullLoader},
+        std::pair<bool, std::shared_ptr<RCDImageLoader>>{false, fullyLoader},
+        std::pair<bool, std::shared_ptr<RCDImageLoader>>{true, nullLoader},
+        std::pair<bool, std::shared_ptr<RCDImageLoader>>{true, fullyLoader}};
+    for (auto& p : chooseDatas) {
+        rcdInstance.supportHardware_ = p.first;
+        rcdInstance.imgLoader_ = p.second;
+        rcdInstance.UpdateParameter(updateFlag);
+    }
     int notchStatus = WINDOW_NOTCH_DEFAULT;
     rcdInstance.UpdateNotchStatus(notchStatus);
     EXPECT_TRUE(rcdInstance.notchStatus_ == notchStatus);
@@ -121,16 +132,15 @@ HWTEST_F(RSRoundCornerDisplayTest, ProcessRcdSurfaceRenderNode2, TestSize.Level1
     std::shared_ptr<RSRcdSurfaceRenderNode> topSurfaceNode =
         std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
     if (topSurfaceNode == nullptr) {
-        std::cout << "RSRoundCornerDisplayTest: create topSurfaceNode fail" << std::endl;
-        return;
-    }
+ 	    std::cout << "RSRoundCornerDisplayTest: create topSurfaceNode fail" << std::endl;
+ 	    return;
+ 	}
 
     // SetHardwareResourceToBuffer - LayerBitmap is not valid
     Drawing::Bitmap layerBitmap1;
     EXPECT_TRUE(topSurfaceNode->SetHardwareResourceToBuffer(layerBitmap1) == false);
 
     // SetHardwareResourceToBuffer - buffer is nullptr
-    // to create layerInfo
     std::shared_ptr<Drawing::Bitmap> bitMap = std::make_shared<Drawing::Bitmap>();
     bitMap->Build(896, 1848,
         Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
@@ -140,7 +150,7 @@ HWTEST_F(RSRoundCornerDisplayTest, ProcessRcdSurfaceRenderNode2, TestSize.Level1
     EXPECT_TRUE(topSurfaceNode->SetHardwareResourceToBuffer(layerBitmap2) == false);
 
     // SetHardwareResourceToBuffer - copy layerBitmap to buffer failed
-    sptr<SurfaceBufferImpl> surfaceBufferImpl = new SurfaceBufferImpl();
+    sptr<SurfaceBufferImpl> surfaceBufferImpl = new SurfaceBufferImpl(0);
     topSurfaceNode->buffer_.buffer = surfaceBufferImpl;
     EXPECT_TRUE(topSurfaceNode->SetHardwareResourceToBuffer(layerBitmap2) == false);
 
@@ -155,6 +165,7 @@ HWTEST_F(RSRoundCornerDisplayTest, ProcessRcdSurfaceRenderNode2, TestSize.Level1
         .colorGamut = GraphicColorGamut::GRAPHIC_COLOR_GAMUT_SRGB,
     };
     surfaceBufferImpl->Alloc(requestConfig, nullptr);
+    topSurfaceNode->buffer_.buffer = surfaceBufferImpl;
     EXPECT_TRUE(topSurfaceNode->SetHardwareResourceToBuffer(layerBitmap2) == false);
     surfaceBufferImpl->handle_ = nullptr;
     surfaceBufferImpl->FreeBufferHandleLocked();
@@ -570,53 +581,6 @@ HWTEST_F(RSRoundCornerDisplayTest, RSRoundCornerDisplayUpdateHardWare, TestSize.
 }
 
 /*
- * @tc.name: RcdChooseHardwareResourceTest
- * @tc.desc: Test RSRoundCornerDisplay.RcdChooseHardwareResource
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRoundCornerDisplayTest, RcdChooseHardwareResourceTest, TestSize.Level1)
-{
-    GTEST_LOG_(INFO) << "RSSymbolAnimationTest RcdChooseHardwareResourceTest start";
-    auto& rcdInstance = RSSingleton<RoundCornerDisplay>::GetInstance();
-    rs_rcd::ROGSetting rog;
-    rog.height = 2772;
-    rog.width = 1344;
-    rcdInstance.rog_ = &rog;
-
-    rs_rcd::RoundCornerHardware hardInfo{};
-
-    std::vector<rs_rcd::ImageLoadType> imgLoadTypes = {rs_rcd::ImageLoadType::ROG_FULLY_LOAD,
-        rs_rcd::ImageLoadType::ROG_PARTIALLY_LOAD, rs_rcd::ImageLoadType::END};
-    for (auto loadType : imgLoadTypes) {
-        auto imgLoaderPtr = RCDImageLoader::Create(loadType, true, true, true);
-        if (imgLoaderPtr == nullptr) {
-            continue;
-        }
-        for (int type = 0; type < 5; type++) {
-            imgLoaderPtr->RcdChooseHardwareResource(type, rcdInstance.rog_, hardInfo);
-        }
-        EXPECT_EQ(nullptr, hardInfo.bottomLayer);
-    }
-    rs_rcd::RogPortrait rogPortrait{};
-    rcdInstance.rog_->portraitMap[rs_rcd::NODE_PORTRAIT] = rogPortrait;
-    rs_rcd::RogLandscape rogLand{};
-    rcdInstance.rog_->landscapeMap[rs_rcd::NODE_LANDSCAPE] = rogLand;
-    for (auto loadType : imgLoadTypes) {
-        auto imgLoaderPtr = RCDImageLoader::Create(loadType, true, true, true);
-        if (imgLoaderPtr == nullptr) {
-            continue;
-        }
-        for (int type = 0; type < 5; type++) {
-            imgLoaderPtr->RcdChooseHardwareResource(type, rcdInstance.rog_, hardInfo);
-        }
-        EXPECT_NE(nullptr, hardInfo.bottomLayer);
-    }
-    rcdInstance.rog_ = nullptr;
-    GTEST_LOG_(INFO) << "RSSymbolAnimationTest RcdChooseHardwareResourceTest end";
-}
-
-/*
  * @tc.name: UpdateNotchStatusTest
  * @tc.desc: Test RSRoundCornerDisplay.UpdateNotchStatus
  * @tc.type: FUNC
@@ -860,20 +824,21 @@ HWTEST_F(RSRoundCornerDisplayTest, RSRoundCornerDirtyRegion, TestSize.Level1)
     flag &= rcdInstance.HandleRoundCornerDirtyRect(id, dirtyRect, RoundCornerDisplayManager::RCDLayerType::BOTTOM);
     EXPECT_TRUE(flag && dirtyRect.IsEmpty());
 
+    // Handle rcd dirty rect with image resource
     flag = rcdInstance.HandleRoundCornerDirtyRect(id, dirtyRect, RoundCornerDisplayManager::RCDLayerType::TOP);
     flag &= rcdInstance.HandleRoundCornerDirtyRect(id, dirtyRect, RoundCornerDisplayManager::RCDLayerType::BOTTOM);
-    EXPECT_FALSE(flag && !dirtyRect.IsEmpty());
+    EXPECT_TRUE(flag && dirtyRect.IsEmpty());
 
     // Handle rcd dirty rect with resource prepared and reset dirty
     rcdInstance.rcdMap_[id]->hardInfo_.resourceChanged = false;
     flag = rcdInstance.HandleRoundCornerDirtyRect(id, dirtyRect, RoundCornerDisplayManager::RCDLayerType::TOP);
     flag &= rcdInstance.HandleRoundCornerDirtyRect(id, dirtyRect, RoundCornerDisplayManager::RCDLayerType::BOTTOM);
-    EXPECT_FALSE(flag && !dirtyRect.IsEmpty());
+    EXPECT_TRUE(flag && dirtyRect.IsEmpty());
 
     // Handle rcd dirty rect with no dirty
     flag = rcdInstance.HandleRoundCornerDirtyRect(id, dirtyRect, RoundCornerDisplayManager::RCDLayerType::TOP);
     flag |= rcdInstance.HandleRoundCornerDirtyRect(id, dirtyRect, RoundCornerDisplayManager::RCDLayerType::BOTTOM);
-    EXPECT_FALSE(!flag && !dirtyRect.IsEmpty());
+    EXPECT_TRUE(!flag && dirtyRect.IsEmpty());
 }
 
 /*
@@ -1573,10 +1538,10 @@ HWTEST_F(RSRoundCornerDisplayTest, ConsumeAndUpdateBufferTest001, TestSize.Level
     sptr<IBufferConsumerListener> listener = new RSRcdRenderListener(topSurfaceNode);
     topSurfaceNode->CreateSurface(listener);
 
-    topSurfaceNode->SetAvailableBufferCount(3);
+    topSurfaceNode->SetAvailableBufferCount(4);
     Drawing::Bitmap layerBitmap;
     bool result = visitor->ConsumeAndUpdateBuffer(*topSurfaceNode, layerBitmap);
-    EXPECT_EQ(true, result);
+    EXPECT_EQ(false, result);
 }
 
 /*
@@ -2152,5 +2117,1982 @@ HWTEST_F(RSRoundCornerDisplayTest, CreatePixelMapFromBitmap_RGBA8888PremulAlpha,
     ASSERT_NE(pixelMap, nullptr);
     EXPECT_EQ(pixelMap->GetWidth(), width);
     EXPECT_EQ(pixelMap->GetHeight(), height);
+}
+
+HWTEST_F(RSRoundCornerDisplayTest, ProcessRcdSurfaceRenderNodeMainThread_Normal, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::BOTTOM);
+    ASSERT_NE(surfaceNode, nullptr);
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    std::shared_ptr<RSComposerClientManager> rsComposerClientMgr = std::make_shared<RSComposerClientManager>();
+    RSUniRenderThread::Instance().composerClientManager_ = rsComposerClientMgr;
+    auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
+    visitor->SetUniProcessor(processor);
+    ASSERT_NE(visitor->uniProcessor_, nullptr);
+    ASSERT_FALSE(surfaceNode->IsInvalidSurface());
+    visitor->ProcessRcdSurfaceRenderNodeMainThread(*surfaceNode, false);
+}
+
+HWTEST_F(RSRoundCornerDisplayTest, ProcessRcdSurfaceRenderNodeMainThread_ResourceChangedTrue, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::BOTTOM);
+    ASSERT_NE(surfaceNode, nullptr);
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    std::shared_ptr<RSComposerClientManager> rsComposerClientMgr = std::make_shared<RSComposerClientManager>();
+    RSUniRenderThread::Instance().composerClientManager_ = rsComposerClientMgr;
+    auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
+    visitor->SetUniProcessor(processor);
+    ASSERT_NE(visitor->uniProcessor_, nullptr);
+    ASSERT_FALSE(surfaceNode->IsInvalidSurface());
+    visitor->ProcessRcdSurfaceRenderNodeMainThread(*surfaceNode, true);
+}
+
+HWTEST_F(RSRoundCornerDisplayTest, ProcessRcdSurfaceRenderNode_RenderEngineNull, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::BOTTOM);
+    ASSERT_NE(surfaceNode, nullptr);
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    std::shared_ptr<RSComposerClientManager> rsComposerClientMgr = std::make_shared<RSComposerClientManager>();
+    RSUniRenderThread::Instance().composerClientManager_ = rsComposerClientMgr;
+    auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
+    visitor->SetUniProcessor(processor);
+    visitor->renderEngine_ = nullptr;
+    ASSERT_NE(visitor->uniProcessor_, nullptr);
+    ASSERT_FALSE(surfaceNode->IsInvalidSurface());
+    ASSERT_EQ(visitor->renderEngine_, nullptr);
+    rs_rcd::RoundCornerHardware hardInfo{};
+    bool result = visitor->ProcessRcdSurfaceRenderNode(*surfaceNode, hardInfo.bottomLayer, true);
+    EXPECT_FALSE(result);
+}
+
+HWTEST_F(RSRoundCornerDisplayTest, ProcessRcdSurfaceRenderNode_NullLayerInfo, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::BOTTOM);
+    ASSERT_NE(surfaceNode, nullptr);
+    sptr<IBufferConsumerListener> listener = new RSRcdRenderListener(surfaceNode);
+    surfaceNode->CreateSurface(listener);
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    std::shared_ptr<RSComposerClientManager> rsComposerClientMgr = std::make_shared<RSComposerClientManager>();
+    RSUniRenderThread::Instance().composerClientManager_ = rsComposerClientMgr;
+    auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
+    visitor->SetUniProcessor(processor);
+    ASSERT_NE(visitor->uniProcessor_, nullptr);
+    ASSERT_FALSE(surfaceNode->IsInvalidSurface());
+    bool result = visitor->ProcessRcdSurfaceRenderNode(*surfaceNode, nullptr, true);
+    EXPECT_FALSE(result);
+}
+
+HWTEST_F(RSRoundCornerDisplayTest, ProcessRcdSurfaceRenderNode_ResourceNotChangedWithBuffer, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    std::shared_ptr<RSComposerClientManager> rsComposerClientMgr = std::make_shared<RSComposerClientManager>();
+    RSUniRenderThread::Instance().composerClientManager_ = rsComposerClientMgr;
+    auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
+    visitor->SetUniProcessor(processor);
+    ASSERT_NE(visitor->uniProcessor_, nullptr);
+    ASSERT_FALSE(surfaceNode->IsInvalidSurface());
+
+    sptr<IBufferConsumerListener> listener = new RSRcdRenderListener(surfaceNode);
+    surfaceNode->CreateSurface(listener);
+    surfaceNode->SetAvailableBufferCount(1);
+    Drawing::Bitmap layerBitmap;
+    ASSERT_NE(visitor->ConsumeAndUpdateBuffer(*surfaceNode, layerBitmap), true);
+    ASSERT_EQ(surfaceNode->GetBuffer(), nullptr);
+
+    rs_rcd::RoundCornerHardware hardInfo{};
+    bool result = visitor->ProcessRcdSurfaceRenderNode(*surfaceNode, hardInfo.bottomLayer, false);
+    EXPECT_FALSE(result);
+}
+
+HWTEST_F(RSRoundCornerDisplayTest, ProcessRcdSurfaceRenderNode_SurfaceNotCreated, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+    ASSERT_FALSE(surfaceNode->IsSurfaceCreated());
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    std::shared_ptr<RSComposerClientManager> rsComposerClientMgr = std::make_shared<RSComposerClientManager>();
+    RSUniRenderThread::Instance().composerClientManager_ = rsComposerClientMgr;
+    auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
+    visitor->SetUniProcessor(processor);
+    ASSERT_NE(visitor->uniProcessor_, nullptr);
+    ASSERT_FALSE(surfaceNode->IsInvalidSurface());
+
+    rs_rcd::RoundCornerHardware hardInfo{};
+    bool result = visitor->ProcessRcdSurfaceRenderNode(*surfaceNode, hardInfo.bottomLayer, true);
+    EXPECT_FALSE(result);
+}
+
+HWTEST_F(RSRoundCornerDisplayTest, ProcessRcdSurfaceRenderNodeMainThread_InvalidSurface, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::INVALID);
+    ASSERT_NE(surfaceNode, nullptr);
+    ASSERT_TRUE(surfaceNode->IsInvalidSurface());
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    std::shared_ptr<RSComposerClientManager> rsComposerClientMgr = std::make_shared<RSComposerClientManager>();
+    RSUniRenderThread::Instance().composerClientManager_ = rsComposerClientMgr;
+    auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
+    visitor->SetUniProcessor(processor);
+    ASSERT_NE(visitor->uniProcessor_, nullptr);
+    visitor->ProcessRcdSurfaceRenderNodeMainThread(*surfaceNode, false);
+}
+
+HWTEST_F(RSRoundCornerDisplayTest, ProcessRcdSurfaceRenderNodeMainThread_NullProcessor, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::BOTTOM);
+    ASSERT_NE(surfaceNode, nullptr);
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    visitor->SetUniProcessor(nullptr);
+    ASSERT_EQ(visitor->uniProcessor_, nullptr);
+    visitor->ProcessRcdSurfaceRenderNodeMainThread(*surfaceNode, false);
+}
+
+/*
+ * @tc.name: CleanCache_NullRsSurface
+ * @tc.desc: Test RSRcdRenderVisitor::CleanCache with null rsSurface
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, CleanCache_NullRsSurface, TestSize.Level1)
+{
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    std::shared_ptr<RSSurfaceOhos> nullSurface = nullptr;
+    visitor->CleanCache(nullSurface);
+    EXPECT_EQ(nullSurface, nullptr);
+}
+
+/*
+ * @tc.name: CleanCache_NullSurfaceTarget
+ * @tc.desc: Test RSRcdRenderVisitor::CleanCache with valid rsSurface but null internal surface
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, CleanCache_NullSurfaceTarget, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+    sptr<IBufferConsumerListener> listener = new RSRcdRenderListener(surfaceNode);
+    surfaceNode->CreateSurface(listener);
+    auto rsSurface = std::static_pointer_cast<RSSurfaceOhos>(surfaceNode->GetRSSurface());
+    ASSERT_NE(rsSurface, nullptr);
+    rsSurface->producer_ = nullptr;
+    ASSERT_EQ(rsSurface->GetSurface(), nullptr);
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    visitor->CleanCache(rsSurface);
+    EXPECT_EQ(rsSurface->GetSurface(), nullptr);
+}
+
+/*
+ * @tc.name: CleanCache_ValidSurface
+ * @tc.desc: Test RSRcdRenderVisitor::CleanCache with valid rsSurface and valid internal surface
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, CleanCache_ValidSurface, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+    sptr<IBufferConsumerListener> listener = new RSRcdRenderListener(surfaceNode);
+    surfaceNode->CreateSurface(listener);
+    auto rsSurface = std::static_pointer_cast<RSSurfaceOhos>(surfaceNode->GetRSSurface());
+    ASSERT_NE(rsSurface, nullptr);
+    ASSERT_NE(rsSurface->GetSurface(), nullptr);
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    visitor->CleanCache(rsSurface);
+    EXPECT_NE(rsSurface->GetSurface(), nullptr);
+}
+
+/*
+ * @tc.name: SetScalingMode_NullConsumerAndBuffer
+ * @tc.desc: Test RSRcdRenderVisitor::SetScalingMode with null consumer and null buffer
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, SetScalingMode_NullConsumerAndBuffer, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+    ASSERT_EQ(surfaceNode->GetConsumer(), nullptr);
+    ASSERT_EQ(surfaceNode->GetBuffer(), nullptr);
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    visitor->SetScalingMode(*surfaceNode);
+    EXPECT_EQ(surfaceNode->GetConsumer(), nullptr);
+    EXPECT_EQ(surfaceNode->GetBuffer(), nullptr);
+}
+
+/*
+ * @tc.name: SetScalingMode_NullBuffer
+ * @tc.desc: Test RSRcdRenderVisitor::SetScalingMode with valid consumer but null buffer
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, SetScalingMode_NullBuffer, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+    sptr<IBufferConsumerListener> listener = new RSRcdRenderListener(surfaceNode);
+    surfaceNode->CreateSurface(listener);
+    ASSERT_NE(surfaceNode->GetConsumer(), nullptr);
+    ASSERT_EQ(surfaceNode->GetBuffer(), nullptr);
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    visitor->SetScalingMode(*surfaceNode);
+    EXPECT_EQ(surfaceNode->GetBuffer(), nullptr);
+}
+
+/*
+ * @tc.name: SetScalingMode_ValidConsumerAndBuffer
+ * @tc.desc: Test RSRcdRenderVisitor::SetScalingMode with valid consumer and valid buffer
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, SetScalingMode_ValidConsumerAndBuffer, TestSize.Level1)
+{
+    auto surfaceNode = RSTestUtil::CreateRcdNodeWithBuffer();
+    if (surfaceNode == nullptr) {
+        return;
+    }
+    ASSERT_NE(surfaceNode->GetConsumer(), nullptr);
+    ASSERT_NE(surfaceNode->GetBuffer(), nullptr);
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    visitor->SetScalingMode(*surfaceNode);
+    EXPECT_NE(surfaceNode->GetConsumer(), nullptr);
+    EXPECT_NE(surfaceNode->GetBuffer(), nullptr);
+}
+
+/*
+ * @tc.name: ImageLoadModeConfig_ReadXmlNode_NullNode
+ * @tc.desc: Test ImageLoadModeConfig::ReadXmlNode with null input node
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ImageLoadModeConfig_ReadXmlNode_NullNode, TestSize.Level1)
+{
+    rs_rcd::ImageLoadModeConfig cfg;
+    xmlNodePtr nullPtr = nullptr;
+    bool result = cfg.ReadXmlNode(nullPtr);
+    EXPECT_EQ(result, false);
+    EXPECT_EQ(cfg.mode, rs_rcd::ImageLoadType::ROG_FULLY_LOAD);
+}
+
+/*
+ * @tc.name: ImageLoadModeConfig_ReadXmlNode_NoChildNode
+ * @tc.desc: Test ImageLoadModeConfig::ReadXmlNode with valid parent but no ImageLoadMode child
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ImageLoadModeConfig_ReadXmlNode_NoChildNode, TestSize.Level1)
+{
+    rs_rcd::ImageLoadModeConfig cfg;
+    xmlNodePtr parentPtr = xmlNewNode(NULL, BAD_CAST(rs_rcd::NODE_IMGLOADMODECONFIG));
+    ASSERT_NE(parentPtr, nullptr);
+    bool result = cfg.ReadXmlNode(parentPtr);
+    EXPECT_EQ(result, false);
+    EXPECT_EQ(cfg.mode, rs_rcd::ImageLoadType::ROG_FULLY_LOAD);
+    xmlFreeNode(parentPtr);
+    parentPtr = nullptr;
+}
+
+/*
+ * @tc.name: ImageLoadModeConfig_ReadXmlNode_ValidModeFullyLoad
+ * @tc.desc: Test ImageLoadModeConfig::ReadXmlNode with valid Mode=0 (ROG_FULLY_LOAD)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ImageLoadModeConfig_ReadXmlNode_ValidModeFullyLoad, TestSize.Level1)
+{
+    rs_rcd::ImageLoadModeConfig cfg;
+    xmlNodePtr parentPtr = xmlNewNode(NULL, BAD_CAST(rs_rcd::NODE_IMGLOADMODECONFIG));
+    ASSERT_NE(parentPtr, nullptr);
+    xmlNodePtr childPtr = xmlNewNode(NULL, BAD_CAST(rs_rcd::NODE_IMGLOADMODE));
+    ASSERT_NE(childPtr, nullptr);
+    xmlNewProp(childPtr, BAD_CAST(rs_rcd::ATTR_MODE), BAD_CAST("0"));
+    xmlAddChild(parentPtr, childPtr);
+    bool result = cfg.ReadXmlNode(parentPtr);
+    EXPECT_EQ(result, true);
+    EXPECT_EQ(cfg.mode, rs_rcd::ImageLoadType::ROG_FULLY_LOAD);
+    xmlFreeNode(parentPtr);
+    parentPtr = nullptr;
+}
+
+/*
+ * @tc.name: ImageLoadModeConfig_ReadXmlNode_ValidModePartiallyLoad
+ * @tc.desc: Test ImageLoadModeConfig::ReadXmlNode with valid Mode=1 (ROG_PARTIALLY_LOAD)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ImageLoadModeConfig_ReadXmlNode_ValidModePartiallyLoad, TestSize.Level1)
+{
+    rs_rcd::ImageLoadModeConfig cfg;
+    xmlNodePtr parentPtr = xmlNewNode(NULL, BAD_CAST(rs_rcd::NODE_IMGLOADMODECONFIG));
+    ASSERT_NE(parentPtr, nullptr);
+    xmlNodePtr childPtr = xmlNewNode(NULL, BAD_CAST(rs_rcd::NODE_IMGLOADMODE));
+    ASSERT_NE(childPtr, nullptr);
+    xmlNewProp(childPtr, BAD_CAST(rs_rcd::ATTR_MODE), BAD_CAST("1"));
+    xmlAddChild(parentPtr, childPtr);
+    bool result = cfg.ReadXmlNode(parentPtr);
+    EXPECT_EQ(result, true);
+    EXPECT_EQ(cfg.mode, rs_rcd::ImageLoadType::ROG_PARTIALLY_LOAD);
+    xmlFreeNode(parentPtr);
+    parentPtr = nullptr;
+}
+
+/*
+ * @tc.name: ImageLoadModeConfig_ReadXmlNode_NegativeMode
+ * @tc.desc: Test ImageLoadModeConfig::ReadXmlNode with negative Mode value (< ROG_FULLY_LOAD)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ImageLoadModeConfig_ReadXmlNode_NegativeMode, TestSize.Level1)
+{
+    rs_rcd::ImageLoadModeConfig cfg;
+    xmlNodePtr parentPtr = xmlNewNode(NULL, BAD_CAST(rs_rcd::NODE_IMGLOADMODECONFIG));
+    ASSERT_NE(parentPtr, nullptr);
+    xmlNodePtr childPtr = xmlNewNode(NULL, BAD_CAST(rs_rcd::NODE_IMGLOADMODE));
+    ASSERT_NE(childPtr, nullptr);
+    xmlNewProp(childPtr, BAD_CAST(rs_rcd::ATTR_MODE), BAD_CAST("-1"));
+    xmlAddChild(parentPtr, childPtr);
+    bool result = cfg.ReadXmlNode(parentPtr);
+    EXPECT_EQ(result, true);
+    EXPECT_EQ(cfg.mode, rs_rcd::ImageLoadType::ROG_FULLY_LOAD);
+    xmlFreeNode(parentPtr);
+    parentPtr = nullptr;
+}
+
+/*
+ * @tc.name: ImageLoadModeConfig_ReadXmlNode_ModeExceedsEnd
+ * @tc.desc: Test ImageLoadModeConfig::ReadXmlNode with Mode value >= END
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ImageLoadModeConfig_ReadXmlNode_ModeExceedsEnd, TestSize.Level1)
+{
+    rs_rcd::ImageLoadModeConfig cfg;
+    xmlNodePtr parentPtr = xmlNewNode(NULL, BAD_CAST(rs_rcd::NODE_IMGLOADMODECONFIG));
+    ASSERT_NE(parentPtr, nullptr);
+    xmlNodePtr childPtr = xmlNewNode(NULL, BAD_CAST(rs_rcd::NODE_IMGLOADMODE));
+    ASSERT_NE(childPtr, nullptr);
+    xmlNewProp(childPtr, BAD_CAST(rs_rcd::ATTR_MODE), BAD_CAST("2"));
+    xmlAddChild(parentPtr, childPtr);
+    bool result = cfg.ReadXmlNode(parentPtr);
+    EXPECT_EQ(result, true);
+    EXPECT_EQ(cfg.mode, rs_rcd::ImageLoadType::ROG_FULLY_LOAD);
+    xmlFreeNode(parentPtr);
+    parentPtr = nullptr;
+}
+
+/*
+ * @tc.name: ImageLoadModeConfig_ReadXmlNode_NoModeAttr
+ * @tc.desc: Test ImageLoadModeConfig::ReadXmlNode with child node but no Mode attribute
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ImageLoadModeConfig_ReadXmlNode_NoModeAttr, TestSize.Level1)
+{
+    rs_rcd::ImageLoadModeConfig cfg;
+    xmlNodePtr parentPtr = xmlNewNode(NULL, BAD_CAST(rs_rcd::NODE_IMGLOADMODECONFIG));
+    ASSERT_NE(parentPtr, nullptr);
+    xmlNodePtr childPtr = xmlNewNode(NULL, BAD_CAST(rs_rcd::NODE_IMGLOADMODE));
+    ASSERT_NE(childPtr, nullptr);
+    xmlAddChild(parentPtr, childPtr);
+    bool result = cfg.ReadXmlNode(parentPtr);
+    EXPECT_EQ(result, true);
+    EXPECT_EQ(cfg.mode, rs_rcd::ImageLoadType::ROG_FULLY_LOAD);
+    xmlFreeNode(parentPtr);
+    parentPtr = nullptr;
+}
+
+/*
+ * @tc.name: HandleTopRcdDirty_NoDirtyTop
+ * @tc.desc: Test RoundCornerDisplay::HandleTopRcdDirty when rcdDirtyType_ does not contain RCD_DIRTY_TOP
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, HandleTopRcdDirty_NoDirtyTop, TestSize.Level1)
+{
+    auto& rcd = RSSingleton<RoundCornerDisplay>::GetInstance();
+    rcd.rcdDirtyType_ = RoundCornerDirtyType::RCD_DIRTY_NONE;
+    RectI dirtyRect(1, 2, 3, 4);
+    RectI expectedRect = dirtyRect;
+    bool result = rcd.HandleTopRcdDirty(dirtyRect);
+    EXPECT_EQ(result, false);
+    EXPECT_EQ(dirtyRect.GetLeft(), expectedRect.GetLeft());
+    EXPECT_EQ(dirtyRect.GetTop(), expectedRect.GetTop());
+    EXPECT_EQ(dirtyRect.GetWidth(), expectedRect.GetWidth());
+    EXPECT_EQ(dirtyRect.GetHeight(), expectedRect.GetHeight());
+    EXPECT_EQ(rcd.rcdDirtyType_, RoundCornerDirtyType::RCD_DIRTY_NONE);
+}
+
+/*
+ * @tc.name: HandleTopRcdDirty_DirtyTopNullLayer
+ * @tc.desc: Test RoundCornerDisplay::HandleTopRcdDirty with dirty top but null topLayer
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, HandleTopRcdDirty_DirtyTopNullLayer, TestSize.Level1)
+{
+    auto& rcd = RSSingleton<RoundCornerDisplay>::GetInstance();
+    rcd.rcdDirtyType_ = RoundCornerDirtyType::RCD_DIRTY_TOP;
+    rcd.hardInfo_.topLayer = nullptr;
+    rcd.hardInfo_.resourceChanged = false;
+    RectI dirtyRect;
+    bool result = rcd.HandleTopRcdDirty(dirtyRect);
+    EXPECT_EQ(result, true);
+    EXPECT_TRUE(dirtyRect.IsEmpty());
+    EXPECT_EQ(rcd.rcdDirtyType_, RoundCornerDirtyType::RCD_DIRTY_NONE);
+}
+
+/*
+ * @tc.name: HandleTopRcdDirty_DirtyTopNullBitmap
+ * @tc.desc: Test RoundCornerDisplay::HandleTopRcdDirty with dirty top but null curBitmap
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, HandleTopRcdDirty_DirtyTopNullBitmap, TestSize.Level1)
+{
+    auto& rcd = RSSingleton<RoundCornerDisplay>::GetInstance();
+    rcd.rcdDirtyType_ = RoundCornerDirtyType::RCD_DIRTY_TOP;
+    rcd.hardInfo_.topLayer = std::make_shared<rs_rcd::RoundCornerLayer>();
+    rcd.hardInfo_.topLayer->curBitmap = nullptr;
+    rcd.hardInfo_.resourceChanged = false;
+    RectI dirtyRect;
+    bool result = rcd.HandleTopRcdDirty(dirtyRect);
+    EXPECT_EQ(result, true);
+    EXPECT_TRUE(dirtyRect.IsEmpty());
+    EXPECT_EQ(rcd.rcdDirtyType_, RoundCornerDirtyType::RCD_DIRTY_NONE);
+}
+
+/*
+ * @tc.name: HandleTopRcdDirty_DirtyTopWithBitmapResourceChanged
+ * @tc.desc: Test RoundCornerDisplay::HandleTopRcdDirty with valid bitmap and resourceChanged=true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, HandleTopRcdDirty_DirtyTopWithBitmapResourceChanged, TestSize.Level1)
+{
+    auto& rcd = RSSingleton<RoundCornerDisplay>::GetInstance();
+    const int32_t bitmapWidth = 100;
+    const int32_t bitmapHeight = 50;
+    auto bitmap = std::make_shared<Drawing::Bitmap>();
+    bitmap->Build(bitmapWidth, bitmapHeight,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+    rcd.rcdDirtyType_ = RoundCornerDirtyType::RCD_DIRTY_TOP;
+    rcd.hardInfo_.topLayer = std::make_shared<rs_rcd::RoundCornerLayer>();
+    rcd.hardInfo_.topLayer->curBitmap = bitmap;
+    rcd.hardInfo_.resourceChanged = true;
+    rcd.displayRect_ = RectU(10, 20, 1000, 2000);
+    RectI dirtyRect;
+    bool result = rcd.HandleTopRcdDirty(dirtyRect);
+    EXPECT_EQ(result, true);
+    EXPECT_EQ(dirtyRect.GetLeft(), 10);
+    EXPECT_EQ(dirtyRect.GetTop(), 20);
+    EXPECT_EQ(dirtyRect.GetWidth(), bitmapWidth);
+    EXPECT_EQ(dirtyRect.GetHeight(), bitmapHeight);
+    EXPECT_EQ(rcd.rcdDirtyType_, RoundCornerDirtyType::RCD_DIRTY_TOP);
+
+    rcd.hardInfo_.topLayer->curBitmap = nullptr;
+}
+
+/*
+ * @tc.name: HandleTopRcdDirty_DirtyTopWithBitmapResourceNotChanged
+ * @tc.desc: Test RoundCornerDisplay::HandleTopRcdDirty with valid bitmap and resourceChanged=false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, HandleTopRcdDirty_DirtyTopWithBitmapResourceNotChanged, TestSize.Level1)
+{
+    auto& rcd = RSSingleton<RoundCornerDisplay>::GetInstance();
+    const int32_t bitmapWidth = 100;
+    const int32_t bitmapHeight = 50;
+    auto bitmap = std::make_shared<Drawing::Bitmap>();
+    bitmap->Build(bitmapWidth, bitmapHeight,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+    rcd.rcdDirtyType_ = RoundCornerDirtyType::RCD_DIRTY_ALL;
+    rcd.hardInfo_.topLayer = std::make_shared<rs_rcd::RoundCornerLayer>();
+    rcd.hardInfo_.topLayer->curBitmap = bitmap;
+    rcd.hardInfo_.resourceChanged = false;
+    rcd.displayRect_ = RectU(10, 20, 1000, 2000);
+    RectI dirtyRect;
+    bool result = rcd.HandleTopRcdDirty(dirtyRect);
+    EXPECT_EQ(result, true);
+    EXPECT_EQ(dirtyRect.GetLeft(), 10);
+    EXPECT_EQ(dirtyRect.GetTop(), 20);
+    EXPECT_EQ(dirtyRect.GetWidth(), bitmapWidth);
+    EXPECT_EQ(dirtyRect.GetHeight(), bitmapHeight);
+    EXPECT_EQ(rcd.rcdDirtyType_, RoundCornerDirtyType::RCD_DIRTY_BOTTOM);
+
+    rcd.hardInfo_.topLayer->curBitmap = nullptr;
+}
+
+/*
+ * @tc.name: HandleBottomRcdDirty_NoDirtyBottom
+ * @tc.desc: Test RoundCornerDisplay::HandleBottomRcdDirty when rcdDirtyType_ does not contain RCD_DIRTY_BOTTOM
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, HandleBottomRcdDirty_NoDirtyBottom, TestSize.Level1)
+{
+    auto& rcd = RSSingleton<RoundCornerDisplay>::GetInstance();
+    rcd.rcdDirtyType_ = RoundCornerDirtyType::RCD_DIRTY_NONE;
+    RectI dirtyRect(1, 2, 3, 4);
+    RectI expectedRect = dirtyRect;
+    bool result = rcd.HandleBottomRcdDirty(dirtyRect);
+    EXPECT_EQ(result, false);
+    EXPECT_EQ(dirtyRect.GetLeft(), expectedRect.GetLeft());
+    EXPECT_EQ(dirtyRect.GetTop(), expectedRect.GetTop());
+    EXPECT_EQ(dirtyRect.GetWidth(), expectedRect.GetWidth());
+    EXPECT_EQ(dirtyRect.GetHeight(), expectedRect.GetHeight());
+    EXPECT_EQ(rcd.rcdDirtyType_, RoundCornerDirtyType::RCD_DIRTY_NONE);
+}
+
+/*
+ * @tc.name: HandleBottomRcdDirty_DirtyBottomNullLayer
+ * @tc.desc: Test RoundCornerDisplay::HandleBottomRcdDirty with dirty bottom but null bottomLayer
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, HandleBottomRcdDirty_DirtyBottomNullLayer, TestSize.Level1)
+{
+    auto& rcd = RSSingleton<RoundCornerDisplay>::GetInstance();
+    rcd.rcdDirtyType_ = RoundCornerDirtyType::RCD_DIRTY_BOTTOM;
+    rcd.hardInfo_.bottomLayer = nullptr;
+    rcd.hardInfo_.resourceChanged = false;
+    RectI dirtyRect;
+    bool result = rcd.HandleBottomRcdDirty(dirtyRect);
+    EXPECT_EQ(result, true);
+    EXPECT_TRUE(dirtyRect.IsEmpty());
+    EXPECT_EQ(rcd.rcdDirtyType_, RoundCornerDirtyType::RCD_DIRTY_NONE);
+}
+
+/*
+ * @tc.name: HandleBottomRcdDirty_DirtyBottomNullBitmap
+ * @tc.desc: Test RoundCornerDisplay::HandleBottomRcdDirty with dirty bottom but null curBitmap
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, HandleBottomRcdDirty_DirtyBottomNullBitmap, TestSize.Level1)
+{
+    auto& rcd = RSSingleton<RoundCornerDisplay>::GetInstance();
+    rcd.rcdDirtyType_ = RoundCornerDirtyType::RCD_DIRTY_BOTTOM;
+    rcd.hardInfo_.bottomLayer = std::make_shared<rs_rcd::RoundCornerLayer>();
+    rcd.hardInfo_.bottomLayer->curBitmap = nullptr;
+    rcd.hardInfo_.resourceChanged = false;
+    RectI dirtyRect;
+    bool result = rcd.HandleBottomRcdDirty(dirtyRect);
+    EXPECT_EQ(result, true);
+    EXPECT_TRUE(dirtyRect.IsEmpty());
+    EXPECT_EQ(rcd.rcdDirtyType_, RoundCornerDirtyType::RCD_DIRTY_NONE);
+}
+
+/*
+ * @tc.name: HandleBottomRcdDirty_DirtyBottomWithBitmapResourceChanged
+ * @tc.desc: Test RoundCornerDisplay::HandleBottomRcdDirty with valid bitmap and resourceChanged=true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, HandleBottomRcdDirty_DirtyBottomWithBitmapResourceChanged, TestSize.Level1)
+{
+    auto& rcd = RSSingleton<RoundCornerDisplay>::GetInstance();
+    const int32_t bitmapWidth = 100;
+    const int32_t bitmapHeight = 50;
+    auto bitmap = std::make_shared<Drawing::Bitmap>();
+    bitmap->Build(bitmapWidth, bitmapHeight,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+    rcd.rcdDirtyType_ = RoundCornerDirtyType::RCD_DIRTY_BOTTOM;
+    rcd.hardInfo_.bottomLayer = std::make_shared<rs_rcd::RoundCornerLayer>();
+    rcd.hardInfo_.bottomLayer->curBitmap = bitmap;
+    rcd.hardInfo_.resourceChanged = true;
+    rcd.displayRect_ = RectU(10, 20, 1000, 2000);
+    RectI dirtyRect;
+    bool result = rcd.HandleBottomRcdDirty(dirtyRect);
+    EXPECT_EQ(result, true);
+    EXPECT_EQ(dirtyRect.GetLeft(), 10);
+    EXPECT_EQ(dirtyRect.GetTop(), 1970);
+    EXPECT_EQ(dirtyRect.GetWidth(), bitmapWidth);
+    EXPECT_EQ(dirtyRect.GetHeight(), bitmapHeight);
+    EXPECT_EQ(rcd.rcdDirtyType_, RoundCornerDirtyType::RCD_DIRTY_BOTTOM);
+
+    rcd.hardInfo_.bottomLayer->curBitmap = nullptr;
+}
+
+/*
+ * @tc.name: HandleBottomRcdDirty_DirtyBottomWithBitmapResourceNotChanged
+ * @tc.desc: Test RoundCornerDisplay::HandleBottomRcdDirty with valid bitmap and resourceChanged=false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, HandleBottomRcdDirty_DirtyBottomWithBitmapResourceNotChanged, TestSize.Level1)
+{
+    auto& rcd = RSSingleton<RoundCornerDisplay>::GetInstance();
+    const int32_t bitmapWidth = 100;
+    const int32_t bitmapHeight = 50;
+    auto bitmap = std::make_shared<Drawing::Bitmap>();
+    bitmap->Build(bitmapWidth, bitmapHeight,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+    rcd.rcdDirtyType_ = RoundCornerDirtyType::RCD_DIRTY_ALL;
+    rcd.hardInfo_.bottomLayer = std::make_shared<rs_rcd::RoundCornerLayer>();
+    rcd.hardInfo_.bottomLayer->curBitmap = bitmap;
+    rcd.hardInfo_.resourceChanged = false;
+    rcd.displayRect_ = RectU(10, 20, 1000, 2000);
+    RectI dirtyRect;
+    bool result = rcd.HandleBottomRcdDirty(dirtyRect);
+    EXPECT_EQ(result, true);
+    EXPECT_EQ(dirtyRect.GetLeft(), 10);
+    EXPECT_EQ(dirtyRect.GetTop(), 1970);
+    EXPECT_EQ(dirtyRect.GetWidth(), bitmapWidth);
+    EXPECT_EQ(dirtyRect.GetHeight(), bitmapHeight);
+    EXPECT_EQ(rcd.rcdDirtyType_, RoundCornerDirtyType::RCD_DIRTY_TOP);
+
+    rcd.hardInfo_.bottomLayer->curBitmap = nullptr;
+}
+
+/*
+ * @tc.name: ExtractAlphaChannel_ValidRgba8888
+ * @tc.desc: Test ExtractAlphaChannel with valid RGBA_8888 bitmap
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ExtractAlphaChannel_ValidRgba8888, TestSize.Level1)
+{
+    const int width = 10;
+    const int height = 10;
+    Drawing::Bitmap srcBitmap;
+    srcBitmap.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_PREMUL});
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ExtractAlphaChannel(srcBitmap, dstBitmap);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(dstBitmap.GetColorType(), Drawing::ColorType::COLORTYPE_ALPHA_8);
+    EXPECT_EQ(static_cast<int>(dstBitmap.GetWidth()), width);
+    EXPECT_EQ(static_cast<int>(dstBitmap.GetHeight()), height);
+}
+
+/*
+ * @tc.name: ExtractAlphaChannel_ValidBgra8888
+ * @tc.desc: Test ExtractAlphaChannel with valid BGRA_8888 bitmap
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ExtractAlphaChannel_ValidBgra8888, TestSize.Level1)
+{
+    const int width = 10;
+    const int height = 10;
+    Drawing::Bitmap srcBitmap;
+    srcBitmap.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_BGRA_8888, Drawing::AlphaType::ALPHATYPE_PREMUL});
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ExtractAlphaChannel(srcBitmap, dstBitmap);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(dstBitmap.GetColorType(), Drawing::ColorType::COLORTYPE_ALPHA_8);
+}
+
+/*
+ * @tc.name: ExtractAlphaChannel_InvalidSrcBitmap
+ * @tc.desc: Test ExtractAlphaChannel with invalid (unbuilt) src bitmap
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ExtractAlphaChannel_InvalidSrcBitmap, TestSize.Level1)
+{
+    Drawing::Bitmap srcBitmap;
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ExtractAlphaChannel(srcBitmap, dstBitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: ExtractAlphaChannel_NonRgbaColorType
+ * @tc.desc: Test ExtractAlphaChannel with non-RGBA/BGRA color type
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ExtractAlphaChannel_NonRgbaColorType, TestSize.Level1)
+{
+    Drawing::Bitmap srcBitmap;
+    srcBitmap.Build(10, 10,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_ALPHA_8, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ExtractAlphaChannel(srcBitmap, dstBitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: ExtractAlphaChannel_ZeroWidth
+ * @tc.desc: Test ExtractAlphaChannel with zero width
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ExtractAlphaChannel_ZeroWidth, TestSize.Level1)
+{
+    Drawing::Bitmap srcBitmap;
+    srcBitmap.Build(0, 10,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_PREMUL});
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ExtractAlphaChannel(srcBitmap, dstBitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: ExtractAlphaChannel_ZeroHeight
+ * @tc.desc: Test ExtractAlphaChannel with zero height
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ExtractAlphaChannel_ZeroHeight, TestSize.Level1)
+{
+    Drawing::Bitmap srcBitmap;
+    srcBitmap.Build(10, 0,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_PREMUL});
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ExtractAlphaChannel(srcBitmap, dstBitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: ExtractAlphaChannel_PixelContentTransferred
+ * @tc.desc: Test ExtractAlphaChannel transfers alpha channel correctly
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ExtractAlphaChannel_PixelContentTransferred, TestSize.Level1)
+{
+    const int width = 10;
+    const int height = 10;
+    Drawing::Bitmap srcBitmap;
+    srcBitmap.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_PREMUL});
+    const uint8_t testAlpha = 200;
+    uint8_t* srcPixels = static_cast<uint8_t*>(const_cast<void*>(srcBitmap.GetPixels()));
+    ASSERT_NE(srcPixels, nullptr);
+    int32_t srcRowBytes = srcBitmap.GetRowBytes();
+    constexpr int32_t bytesPerPixelRgba8888 = 4;
+    constexpr int32_t alphaChannelOffset = 3;
+    for (int y = 0; y < height; y++) {
+        uint8_t* srcRow = srcPixels + y * srcRowBytes;
+        for (int x = 0; x < width; x++) {
+            srcRow[x * bytesPerPixelRgba8888 + alphaChannelOffset] = testAlpha;
+        }
+    }
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ExtractAlphaChannel(srcBitmap, dstBitmap);
+    EXPECT_TRUE(result);
+    const uint8_t* dstPixels = static_cast<const uint8_t*>(dstBitmap.GetPixels());
+    ASSERT_NE(dstPixels, nullptr);
+    EXPECT_EQ(dstPixels[0], testAlpha);
+    int32_t dstRowBytes = dstBitmap.GetRowBytes();
+    const uint8_t* lastRow = dstPixels + (height - 1) * dstRowBytes;
+    EXPECT_EQ(lastRow[0], testAlpha);
+}
+
+/*
+ * @tc.name: ExtractAlphaChannel_SmallDimensions
+ * @tc.desc: Test ExtractAlphaChannel with 1x1 dimensions
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ExtractAlphaChannel_SmallDimensions, TestSize.Level1)
+{
+    Drawing::Bitmap srcBitmap;
+    srcBitmap.Build(1, 1,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_PREMUL});
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ExtractAlphaChannel(srcBitmap, dstBitmap);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(dstBitmap.GetWidth(), 1);
+    EXPECT_EQ(dstBitmap.GetHeight(), 1);
+}
+
+/*
+ * @tc.name: ExtractAlphaChannel_LargeDimensions
+ * @tc.desc: Test ExtractAlphaChannel with large dimensions
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ExtractAlphaChannel_LargeDimensions, TestSize.Level1)
+{
+    const int width = 1920;
+    const int height = 1080;
+    Drawing::Bitmap srcBitmap;
+    srcBitmap.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_PREMUL});
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ExtractAlphaChannel(srcBitmap, dstBitmap);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(static_cast<int>(dstBitmap.GetWidth()), width);
+    EXPECT_EQ(static_cast<int>(dstBitmap.GetHeight()), height);
+}
+
+/*
+ * @tc.name: ExtractAlphaChannel_NullSrcPixels
+ * @tc.desc: Test ExtractAlphaChannel with null src pixels fails (GetPixels returns nullptr)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ExtractAlphaChannel_NullSrcPixels, TestSize.Level1)
+{
+    const int width = 10;
+    const int height = 10;
+    Drawing::Bitmap srcBitmap;
+    srcBitmap.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_PREMUL});
+    srcBitmap.SetPixels(nullptr);
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ExtractAlphaChannel(srcBitmap, dstBitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: ConvertAlpha8ToRgba8888_ValidAlpha8
+ * @tc.desc: Test ConvertAlpha8ToRgba8888 with valid ALPHA_8 bitmap succeeds
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ConvertAlpha8ToRgba8888_ValidAlpha8, TestSize.Level1)
+{
+    const int width = 100;
+    const int height = 50;
+    Drawing::Bitmap alpha8Bitmap;
+    alpha8Bitmap.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_ALPHA_8, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ConvertAlpha8ToRgba8888(alpha8Bitmap, dstBitmap);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(dstBitmap.GetColorType(), Drawing::ColorType::COLORTYPE_RGBA_8888);
+    EXPECT_EQ(dstBitmap.GetWidth(), width);
+    EXPECT_EQ(dstBitmap.GetHeight(), height);
+    EXPECT_NE(dstBitmap.GetPixels(), nullptr);
+}
+
+/*
+ * @tc.name: ConvertAlpha8ToRgba8888_InvalidSrcBitmap
+ * @tc.desc: Test ConvertAlpha8ToRgba8888 with invalid (unbuilt) src bitmap fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ConvertAlpha8ToRgba8888_InvalidSrcBitmap, TestSize.Level1)
+{
+    Drawing::Bitmap invalidBitmap;
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ConvertAlpha8ToRgba8888(invalidBitmap, dstBitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: ConvertAlpha8ToRgba8888_ZeroWidth
+ * @tc.desc: Test ConvertAlpha8ToRgba8888 with zero width fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ConvertAlpha8ToRgba8888_ZeroWidth, TestSize.Level1)
+{
+    Drawing::Bitmap alpha8Bitmap;
+    alpha8Bitmap.Build(0, 100,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_ALPHA_8, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ConvertAlpha8ToRgba8888(alpha8Bitmap, dstBitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: ConvertAlpha8ToRgba8888_ZeroHeight
+ * @tc.desc: Test ConvertAlpha8ToRgba8888 with zero height fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ConvertAlpha8ToRgba8888_ZeroHeight, TestSize.Level1)
+{
+    Drawing::Bitmap alpha8Bitmap;
+    alpha8Bitmap.Build(100, 0,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_ALPHA_8, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ConvertAlpha8ToRgba8888(alpha8Bitmap, dstBitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: ConvertAlpha8ToRgba8888_SmallDimensions
+ * @tc.desc: Test ConvertAlpha8ToRgba8888 with 1x1 dimensions succeeds
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ConvertAlpha8ToRgba8888_SmallDimensions, TestSize.Level1)
+{
+    const int width = 1;
+    const int height = 1;
+    Drawing::Bitmap alpha8Bitmap;
+    alpha8Bitmap.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_ALPHA_8, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ConvertAlpha8ToRgba8888(alpha8Bitmap, dstBitmap);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(dstBitmap.GetColorType(), Drawing::ColorType::COLORTYPE_RGBA_8888);
+    EXPECT_EQ(dstBitmap.GetWidth(), width);
+    EXPECT_EQ(dstBitmap.GetHeight(), height);
+    EXPECT_NE(dstBitmap.GetPixels(), nullptr);
+}
+
+/*
+ * @tc.name: ConvertAlpha8ToRgba8888_LargeDimensions
+ * @tc.desc: Test ConvertAlpha8ToRgba8888 with large dimensions succeeds
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ConvertAlpha8ToRgba8888_LargeDimensions, TestSize.Level1)
+{
+    const int width = 1920;
+    const int height = 1080;
+    Drawing::Bitmap alpha8Bitmap;
+    alpha8Bitmap.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_ALPHA_8, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ConvertAlpha8ToRgba8888(alpha8Bitmap, dstBitmap);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(dstBitmap.GetColorType(), Drawing::ColorType::COLORTYPE_RGBA_8888);
+    EXPECT_EQ(dstBitmap.GetWidth(), width);
+    EXPECT_EQ(dstBitmap.GetHeight(), height);
+    EXPECT_NE(dstBitmap.GetPixels(), nullptr);
+}
+
+/*
+ * @tc.name: ConvertAlpha8ToRgba8888_DstBitmapPremulAlpha
+ * @tc.desc: Test ConvertAlpha8ToRgba8888 produces PREMUL alpha type dst bitmap
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ConvertAlpha8ToRgba8888_DstBitmapPremulAlpha, TestSize.Level1)
+{
+    const int width = 100;
+    const int height = 50;
+    Drawing::Bitmap alpha8Bitmap;
+    alpha8Bitmap.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_ALPHA_8, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ConvertAlpha8ToRgba8888(alpha8Bitmap, dstBitmap);
+    EXPECT_TRUE(result);
+    Drawing::BitmapFormat format = dstBitmap.GetFormat();
+    EXPECT_EQ(format.colorType, Drawing::ColorType::COLORTYPE_RGBA_8888);
+    EXPECT_EQ(format.alphaType, Drawing::AlphaType::ALPHATYPE_PREMUL);
+}
+
+/*
+ * @tc.name: ConvertAlpha8ToRgba8888_PixelContentTransferred
+ * @tc.desc: Test ConvertAlpha8ToRgba8888 transfers pixel content correctly
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ConvertAlpha8ToRgba8888_PixelContentTransferred, TestSize.Level1)
+{
+    const int width = 10;
+    const int height = 10;
+    Drawing::Bitmap alpha8Bitmap;
+    alpha8Bitmap.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_ALPHA_8, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    const uint8_t testAlpha = 128;
+    uint8_t* srcPixels = static_cast<uint8_t*>(const_cast<void*>(alpha8Bitmap.GetPixels()));
+    ASSERT_NE(srcPixels, nullptr);
+    for (int i = 0; i < width * height; i++) {
+        srcPixels[i] = testAlpha;
+    }
+
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ConvertAlpha8ToRgba8888(alpha8Bitmap, dstBitmap);
+    EXPECT_TRUE(result);
+    EXPECT_NE(dstBitmap.GetPixels(), nullptr);
+
+    const uint32_t* dstPixels = static_cast<const uint32_t*>(dstBitmap.GetPixels());
+    ASSERT_NE(dstPixels, nullptr);
+    uint32_t firstPixel = dstPixels[0];
+    uint8_t alpha = (firstPixel >> 24) & 0xFF;
+    EXPECT_EQ(alpha, testAlpha);
+}
+
+/*
+ * @tc.name: ConvertAlpha8ToRgba8888_DstBitmapReused
+ * @tc.desc: Test ConvertAlpha8ToRgba8888 can be called multiple times with different src bitmaps
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ConvertAlpha8ToRgba8888_DstBitmapReused, TestSize.Level1)
+{
+    const int width = 50;
+    const int height = 50;
+    Drawing::Bitmap alpha8Bitmap1;
+    alpha8Bitmap1.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_ALPHA_8, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    Drawing::Bitmap dstBitmap1;
+    bool result1 = RCDBitmapUtils::ConvertAlpha8ToRgba8888(alpha8Bitmap1, dstBitmap1);
+    EXPECT_TRUE(result1);
+    EXPECT_EQ(dstBitmap1.GetWidth(), width);
+    EXPECT_EQ(dstBitmap1.GetHeight(), height);
+
+    Drawing::Bitmap alpha8Bitmap2;
+    alpha8Bitmap2.Build(width * 2, height * 2,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_ALPHA_8, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    Drawing::Bitmap dstBitmap2;
+    bool result2 = RCDBitmapUtils::ConvertAlpha8ToRgba8888(alpha8Bitmap2, dstBitmap2);
+    EXPECT_TRUE(result2);
+    EXPECT_EQ(dstBitmap2.GetWidth(), width * 2);
+    EXPECT_EQ(dstBitmap2.GetHeight(), height * 2);
+}
+
+/*
+ * @tc.name: ConvertAlpha8ToRgba8888_NonAlpha8ColorType
+ * @tc.desc: Test ConvertAlpha8ToRgba8888 with RGBA_8888 (non-ALPHA_8) color type fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ConvertAlpha8ToRgba8888_NonAlpha8ColorType, TestSize.Level1)
+{
+    Drawing::Bitmap srcBitmap;
+    srcBitmap.Build(10, 10,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ConvertAlpha8ToRgba8888(srcBitmap, dstBitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: ConvertAlpha8ToRgba8888_NullSrcPixels
+ * @tc.desc: Test ConvertAlpha8ToRgba8888 with null src pixels (ReadPixels fails)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ConvertAlpha8ToRgba8888_NullSrcPixels, TestSize.Level1)
+{
+    const int width = 10;
+    const int height = 10;
+    Drawing::Bitmap srcBitmap;
+    srcBitmap.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_ALPHA_8, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+    srcBitmap.SetPixels(nullptr);
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::ConvertAlpha8ToRgba8888(srcBitmap, dstBitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: DecodeBitmap_NullImage
+ * @tc.desc: Test RoundCornerDisplay::DecodeBitmap with null image
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, DecodeBitmap_NullImage, TestSize.Level1)
+{
+    Drawing::Bitmap bitmap;
+    bool result = RCDBitmapUtils::DecodeAlphaBitmap(nullptr, bitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: DecodeBitmap_AsLegacyBitmapFails
+ * @tc.desc: Test RoundCornerDisplay::DecodeBitmap with unbuilt image (AsLegacyBitmap fails)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, DecodeBitmap_AsLegacyBitmapFails, TestSize.Level1)
+{
+    auto image = std::make_shared<Drawing::Image>();
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::DecodeAlphaBitmap(image, dstBitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: DecodeBitmap_ValidRgba8888Image
+ * @tc.desc: Test RoundCornerDisplay::DecodeBitmap with valid RGBA_8888 image
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, DecodeBitmap_ValidRgba8888Image, TestSize.Level1)
+{
+    const int width = 10;
+    const int height = 10;
+    Drawing::Bitmap srcBitmap;
+    srcBitmap.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+    auto image = std::make_shared<Drawing::Image>();
+    if (!image->BuildFromBitmap(srcBitmap)) {
+        std::cout << "DecodeBitmap_ValidRgba8888Image: BuildFromBitmap not supported in test env" << std::endl;
+        return;
+    }
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::DecodeAlphaBitmap(image, dstBitmap);
+    EXPECT_TRUE(result);
+}
+
+/*
+ * @tc.name: DecodeBitmap_ValidAlpha8Image
+ * @tc.desc: Test RoundCornerDisplay::DecodeBitmap with non-RGBA color type image (direct assign path)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, DecodeBitmap_ValidAlpha8Image, TestSize.Level1)
+{
+    const int width = 10;
+    const int height = 10;
+    Drawing::Bitmap srcBitmap;
+    srcBitmap.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_ALPHA_8, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+    auto image = std::make_shared<Drawing::Image>();
+    if (!image->BuildFromBitmap(srcBitmap)) {
+        std::cout << "DecodeBitmap_ValidAlpha8Image: BuildFromBitmap not supported in test env" << std::endl;
+        return;
+    }
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::DecodeAlphaBitmap(image, dstBitmap);
+    EXPECT_TRUE(result);
+}
+
+/*
+ * @tc.name: DecodeBitmap_ValidBgra8888Image
+ * @tc.desc: Test RoundCornerDisplay::DecodeBitmap with valid BGRA_8888 image (covers BGRA_8888 branch at line 116)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, DecodeBitmap_ValidBgra8888Image, TestSize.Level1)
+{
+    const int width = 10;
+    const int height = 10;
+    Drawing::Bitmap srcBitmap;
+    srcBitmap.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_BGRA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+    auto image = std::make_shared<Drawing::Image>();
+    if (!image->BuildFromBitmap(srcBitmap)) {
+        std::cout << "DecodeBitmap_ValidBgra8888Image: BuildFromBitmap not supported in test env" << std::endl;
+        return;
+    }
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::DecodeAlphaBitmap(image, dstBitmap);
+    EXPECT_TRUE(result);
+    // After successful ExtractAlphaChannel, the dstBitmap should be an Alpha8 bitmap
+    EXPECT_EQ(dstBitmap.GetColorType(), Drawing::ColorType::COLORTYPE_ALPHA_8);
+}
+
+/*
+ * @tc.name: DecodeBitmap_ExtractAlphaFallbackNullPixels
+ * @tc.desc: Test RoundCornerDisplay::DecodeBitmap fallback path (lines 117-120) when ExtractAlphaChannel fails
+ *           because srcBitmap pixels are null after AsLegacyBitmap
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, DecodeBitmap_ExtractAlphaFallbackNullPixels, TestSize.Level1)
+{
+    const int width = 10;
+    const int height = 10;
+    Drawing::Bitmap srcBitmap;
+    srcBitmap.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+    // Set pixels to nullptr to make ExtractAlphaChannel fail at the GetPixels check,
+    // triggering the fallback path (bitmap = srcBitmap) at lines 117-120.
+    srcBitmap.SetPixels(nullptr);
+    auto image = std::make_shared<Drawing::Image>();
+    if (!image->BuildFromBitmap(srcBitmap)) {
+        std::cout <<
+            "DecodeBitmap_ExtractAlphaFallbackNullPixels:BuildFromBitmap not supported in test env" << std::endl;
+        return;
+    }
+    Drawing::Bitmap dstBitmap;
+    bool result = RCDBitmapUtils::DecodeAlphaBitmap(image, dstBitmap);
+    EXPECT_TRUE(result);
+    // When ExtractAlphaChannel fails, the fallback assigns srcBitmap to bitmap,
+    // so dstBitmap should retain the original RGBA_8888 color type (not Alpha8).
+    EXPECT_EQ(dstBitmap.GetColorType(), Drawing::ColorType::COLORTYPE_RGBA_8888);
+}
+
+/*
+ * @tc.name: RSRoundCornerDisplayCheckRoundCornerLayerEQTest
+ * @tc.desc: Test RoundCornerLayer::IsResourceEqual with identical and field-differing layers
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, RSRoundCornerDisplayCheckRoundCornerLayerEQTest, TestSize.Level1)
+{
+    // Two layers with identical fields should be considered equal
+    rs_rcd::RoundCornerLayer layerA{"file.png", 10, 20, "bin.bin", 100, 200, 300, nullptr};
+    rs_rcd::RoundCornerLayer layerB{"file.png", 10, 20, "bin.bin", 100, 200, 300, nullptr};
+    EXPECT_TRUE(layerA.IsResourceEqual(layerB));
+ 
+    // Different fileName field should make layers unequal
+    rs_rcd::RoundCornerLayer layerC{"file.png", 10, 20, "bin.bin", 100, 200, 300, nullptr};
+    rs_rcd::RoundCornerLayer layerD{"different.png", 10, 20, "bin.bin", 100, 200, 300, nullptr};
+    EXPECT_FALSE(layerC.IsResourceEqual(layerD));
+ 
+    // Different offsetX field should make layers unequal
+    rs_rcd::RoundCornerLayer layerE{"file.png", 10, 20, "bin.bin", 100, 200, 300, nullptr};
+    rs_rcd::RoundCornerLayer layerF{"file.png", 99, 20, "bin.bin", 100, 200, 300, nullptr};
+    EXPECT_FALSE(layerE.IsResourceEqual(layerF));
+ 
+    // Different offsetY field should make layers unequal
+    rs_rcd::RoundCornerLayer layerG{"file.png", 10, 20, "bin.bin", 100, 200, 300, nullptr};
+    rs_rcd::RoundCornerLayer layerH{"file.png", 10, 99, "bin.bin", 100, 200, 300, nullptr};
+    EXPECT_FALSE(layerG.IsResourceEqual(layerH));
+ 
+    // Different binFileName field should make layers unequal
+    rs_rcd::RoundCornerLayer layerI{"file.png", 10, 20, "bin.bin", 100, 200, 300, nullptr};
+    rs_rcd::RoundCornerLayer layerJ{"file.png", 10, 20, "different.bin", 100, 200, 300, nullptr};
+    EXPECT_FALSE(layerI.IsResourceEqual(layerJ));
+ 
+    // Different bufferSize field should make layers unequal
+    rs_rcd::RoundCornerLayer layerK{"file.png", 10, 20, "bin.bin", 100, 200, 300, nullptr};
+    rs_rcd::RoundCornerLayer layerL{"file.png", 10, 20, "bin.bin", 999, 200, 300, nullptr};
+    EXPECT_FALSE(layerK.IsResourceEqual(layerL));
+ 
+    // Different cldHeight field should make layers unequal
+    rs_rcd::RoundCornerLayer layerM{"file.png", 10, 20, "bin.bin", 100, 200, 300, nullptr};
+    rs_rcd::RoundCornerLayer layerN{"file.png", 10, 20, "bin.bin", 100, 999, 300, nullptr};
+    EXPECT_FALSE(layerM.IsResourceEqual(layerN));
+ 
+    // Different cldWidth field should make layers unequal
+    rs_rcd::RoundCornerLayer layerO{"file.png", 10, 20, "bin.bin", 100, 200, 300, nullptr};
+    rs_rcd::RoundCornerLayer layerP{"file.png", 10, 20, "bin.bin", 100, 200, 999, nullptr};
+    EXPECT_FALSE(layerO.IsResourceEqual(layerP));
+}
+
+/*
+ * @tc.name: LoadOrReuseImage_ResourceEqualTrueBranch
+ * @tc.desc: Test RCDBitmapUtils::LoadOrReuseImage covers the true branch at line 201.
+ *           A candidate that is resource-equal to target with a non-null image makes
+ *           isCandidateValid true, so the candidate image is reused and returned.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, LoadOrReuseImage_ResourceEqualTrueBranch, TestSize.Level1)
+{
+    // Two resource-equal layers so target.IsResourceEqual(candidate.first) is true
+    rs_rcd::RoundCornerLayer target{"file.png", 10, 20, "bin.bin", 100, 200, 300, nullptr};
+    rs_rcd::RoundCornerLayer equalCandidate{"file.png", 10, 20, "bin.bin", 100, 200, 300, nullptr};
+
+    auto reuseImage = std::make_shared<Drawing::Image>();
+    ASSERT_NE(reuseImage, nullptr);
+    std::shared_ptr<Drawing::Image> outImage;
+
+    RCDBitmapUtils::LoadOrReuseImage(target,
+        {{equalCandidate, reuseImage}}, outImage);
+    // The candidate is resource-equal to target with a non-null image, so outImage
+    // should be the reused candidate image.
+    EXPECT_EQ(outImage, reuseImage);
+}
+
+/*
+ * @tc.name: DecodeOrReuseBitmap_TrueBranch
+ * @tc.desc: Test RCDBitmapUtils::DecodeOrReuseBitmap covers the true branch at line 216.
+ *           A candidate with non-null first (image) and non-null second (bitmap) makes
+ *           isCandidateValid true, so the candidate bitmap is reused and returned.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, DecodeOrReuseBitmap_TrueBranch, TestSize.Level1)
+{
+    auto targetImage = std::make_shared<Drawing::Image>();
+    ASSERT_NE(targetImage, nullptr);
+
+    auto reuseBitmap = std::make_shared<Drawing::Bitmap>();
+    ASSERT_NE(reuseBitmap, nullptr);
+
+    std::shared_ptr<Drawing::Bitmap> outBitmap;
+
+    // The candidate has non-null first and non-null second, so isCandidateValid is
+    // true and the candidate bitmap is reused.
+    RCDBitmapUtils::DecodeOrReuseBitmap(targetImage,
+        {{targetImage, reuseBitmap}}, outBitmap);
+    EXPECT_EQ(outBitmap, reuseBitmap);
+}
+
+/*
+ * @tc.name: PrintRcdNodeInfo_TopSurface
+ * @tc.desc: Test RSRcdSurfaceRenderNode::PrintRcdNodeInfo with TOP surface type
+ *           (covers PrintRcdNodeInfo function and RCDTopSurfaceNode branch)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, PrintRcdNodeInfo_TopSurface, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+    ASSERT_TRUE(surfaceNode->IsTopSurface());
+
+    const int width = 100;
+    const int height = 50;
+    Drawing::Bitmap layerBitmap;
+    layerBitmap.Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    // PrintRcdNodeInfo should not crash and should log node info for TOP surface
+    surfaceNode->PrintRcdNodeInfo(layerBitmap);
+    EXPECT_EQ(static_cast<int>(layerBitmap.GetWidth()), width);
+    EXPECT_EQ(static_cast<int>(layerBitmap.GetHeight()), height);
+}
+
+/*
+ * @tc.name: PrepareHardwareResourceBuffer_NullLayerInfo
+ * @tc.desc: Test RSRcdSurfaceRenderNode::PrepareHardwareResourceBuffer with null layerInfo
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, PrepareHardwareResourceBuffer_NullLayerInfo, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+
+    Drawing::Bitmap layerBitmap;
+    bool result = surfaceNode->PrepareHardwareResourceBuffer(nullptr, layerBitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: PrepareHardwareResourceBuffer_NullCurBitmap
+ * @tc.desc: Test RSRcdSurfaceRenderNode::PrepareHardwareResourceBuffer with null curBitmap in layerInfo
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, PrepareHardwareResourceBuffer_NullCurBitmap, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+
+    rs_rcd::RoundCornerLayer layer{"top.png", 0, 0, "top.bin", 8112, 2028, 1, nullptr};
+    auto layerInfo = std::make_shared<rs_rcd::RoundCornerLayer>(layer);
+
+    Drawing::Bitmap layerBitmap;
+    bool result = surfaceNode->PrepareHardwareResourceBuffer(layerInfo, layerBitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: PrepareHardwareResourceBuffer_Alpha8Bitmap
+ * @tc.desc: Test RSRcdSurfaceRenderNode::PrepareHardwareResourceBuffer with ALPHA_8 bitmap triggers conversion
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, PrepareHardwareResourceBuffer_Alpha8Bitmap, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+
+    const int width = 100;
+    const int height = 50;
+    auto alpha8Bitmap = std::make_shared<Drawing::Bitmap>();
+    alpha8Bitmap->Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_ALPHA_8, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    rs_rcd::RoundCornerLayer layer{"top.png", 0, 0, "top.bin", 8112, 2028, 1, alpha8Bitmap};
+    auto layerInfo = std::make_shared<rs_rcd::RoundCornerLayer>(layer);
+
+    surfaceNode->SetRenderDisplayRect(RectT<uint32_t>(0, 0, 200, 200));
+    Drawing::Bitmap layerBitmap;
+    bool result = surfaceNode->PrepareHardwareResourceBuffer(layerInfo, layerBitmap);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(static_cast<int>(layerBitmap.GetWidth()), width);
+    EXPECT_EQ(static_cast<int>(layerBitmap.GetHeight()), height);
+    EXPECT_EQ(layerBitmap.GetColorType(), Drawing::ColorType::COLORTYPE_RGBA_8888);
+}
+
+/*
+ * @tc.name: PrepareHardwareResourceBuffer_Rgba8888Bitmap
+ * @tc.desc: Test RSRcdSurfaceRenderNode::PrepareHardwareResourceBuffer with RGBA_8888 bitmap copies directly
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, PrepareHardwareResourceBuffer_Rgba8888Bitmap, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+
+    const int width = 100;
+    const int height = 50;
+    auto rgbaBitmap = std::make_shared<Drawing::Bitmap>();
+    rgbaBitmap->Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    rs_rcd::RoundCornerLayer layer{"top.png", 0, 0, "top.bin", 8112, 2028, 1, rgbaBitmap};
+    auto layerInfo = std::make_shared<rs_rcd::RoundCornerLayer>(layer);
+
+    surfaceNode->SetRenderDisplayRect(RectT<uint32_t>(0, 0, 200, 200));
+    Drawing::Bitmap layerBitmap;
+    bool result = surfaceNode->PrepareHardwareResourceBuffer(layerInfo, layerBitmap);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(static_cast<int>(layerBitmap.GetWidth()), width);
+    EXPECT_EQ(static_cast<int>(layerBitmap.GetHeight()), height);
+    EXPECT_EQ(layerBitmap.GetColorType(), Drawing::ColorType::COLORTYPE_RGBA_8888);
+}
+
+/*
+ * @tc.name: PrepareHardwareResourceBuffer_TopSurfaceRect
+ * @tc.desc: Test RSRcdSurfaceRenderNode::PrepareHardwareResourceBuffer sets correct rects for TOP surface
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, PrepareHardwareResourceBuffer_TopSurfaceRect, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+
+    const int width = 100;
+    const int height = 50;
+    auto rgbaBitmap = std::make_shared<Drawing::Bitmap>();
+    rgbaBitmap->Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    rs_rcd::RoundCornerLayer layer{"top.png", 0, 0, "top.bin", 8112, 2028, 1, rgbaBitmap};
+    auto layerInfo = std::make_shared<rs_rcd::RoundCornerLayer>(layer);
+
+    const uint32_t displayLeft = 10;
+    const uint32_t displayTop = 20;
+    const uint32_t displayWidth = 200;
+    const uint32_t displayHeight = 400;
+    surfaceNode->SetRenderDisplayRect(RectT<uint32_t>(displayLeft, displayTop, displayWidth, displayHeight));
+
+    Drawing::Bitmap layerBitmap;
+    bool result = surfaceNode->PrepareHardwareResourceBuffer(layerInfo, layerBitmap);
+    EXPECT_TRUE(result);
+
+    const RectI& srcRect = surfaceNode->GetSrcRect();
+    EXPECT_EQ(srcRect.GetLeft(), 0);
+    EXPECT_EQ(srcRect.GetTop(), 0);
+    EXPECT_EQ(srcRect.GetWidth(), width);
+    EXPECT_EQ(srcRect.GetHeight(), height);
+
+    const RectI& dstRect = surfaceNode->GetDstRect();
+    EXPECT_EQ(dstRect.GetLeft(), static_cast<int>(displayLeft));
+    EXPECT_EQ(dstRect.GetTop(), static_cast<int>(displayTop));
+    EXPECT_EQ(dstRect.GetWidth(), width);
+    EXPECT_EQ(dstRect.GetHeight(), height);
+}
+
+/*
+ * @tc.name: PrepareHardwareResourceBuffer_BottomSurfaceRect
+ * @tc.desc: Test RSRcdSurfaceRenderNode::PrepareHardwareResourceBuffer sets correct rects for BOTTOM surface
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, PrepareHardwareResourceBuffer_BottomSurfaceRect, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::BOTTOM);
+    ASSERT_NE(surfaceNode, nullptr);
+
+    const int width = 100;
+    const int height = 50;
+    auto rgbaBitmap = std::make_shared<Drawing::Bitmap>();
+    rgbaBitmap->Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    rs_rcd::RoundCornerLayer layer{"bottom.png", 0, 0, "bottom.bin", 8112, 2028, 1, rgbaBitmap};
+    auto layerInfo = std::make_shared<rs_rcd::RoundCornerLayer>(layer);
+
+    const uint32_t displayLeft = 10;
+    const uint32_t displayTop = 20;
+    const uint32_t displayWidth = 200;
+    const uint32_t displayHeight = 400;
+    surfaceNode->SetRenderDisplayRect(RectT<uint32_t>(displayLeft, displayTop, displayWidth, displayHeight));
+
+    Drawing::Bitmap layerBitmap;
+    bool result = surfaceNode->PrepareHardwareResourceBuffer(layerInfo, layerBitmap);
+    EXPECT_TRUE(result);
+
+    const RectI& srcRect = surfaceNode->GetSrcRect();
+    EXPECT_EQ(srcRect.GetLeft(), 0);
+    EXPECT_EQ(srcRect.GetTop(), 0);
+    EXPECT_EQ(srcRect.GetWidth(), width);
+    EXPECT_EQ(srcRect.GetHeight(), height);
+
+    const RectI& dstRect = surfaceNode->GetDstRect();
+    EXPECT_EQ(dstRect.GetLeft(), static_cast<int>(displayLeft));
+    int expectedTop = static_cast<int>(displayHeight) - height + static_cast<int>(displayTop);
+    EXPECT_EQ(dstRect.GetTop(), expectedTop);
+    EXPECT_EQ(dstRect.GetWidth(), width);
+    EXPECT_EQ(dstRect.GetHeight(), height);
+}
+
+/*
+ * @tc.name: PrepareHardwareResourceBuffer_ZeroDisplayHeight
+ * @tc.desc: Test RSRcdSurfaceRenderNode::PrepareHardwareResourceBuffer with zero display height fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, PrepareHardwareResourceBuffer_ZeroDisplayHeight, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+
+    const int width = 100;
+    const int height = 50;
+    auto rgbaBitmap = std::make_shared<Drawing::Bitmap>();
+    rgbaBitmap->Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    rs_rcd::RoundCornerLayer layer{"top.png", 0, 0, "top.bin", 8112, 2028, 1, rgbaBitmap};
+    auto layerInfo = std::make_shared<rs_rcd::RoundCornerLayer>(layer);
+
+    surfaceNode->SetRenderDisplayRect(RectT<uint32_t>(0, 0, 200, 0));
+    Drawing::Bitmap layerBitmap;
+    bool result = surfaceNode->PrepareHardwareResourceBuffer(layerInfo, layerBitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: PrepareHardwareResourceBuffer_SetsBufferDimensions
+ * @tc.desc: Test RSRcdSurfaceRenderNode::PrepareHardwareResourceBuffer sets buffer width/height/size
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, PrepareHardwareResourceBuffer_SetsBufferDimensions, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+
+    const int width = 100;
+    const int height = 50;
+    const int bufferSize = 8112;
+    auto rgbaBitmap = std::make_shared<Drawing::Bitmap>();
+    rgbaBitmap->Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    rs_rcd::RoundCornerLayer layer{"top.png", 0, 0, "top.bin", bufferSize, 2028, 1, rgbaBitmap};
+    auto layerInfo = std::make_shared<rs_rcd::RoundCornerLayer>(layer);
+
+    surfaceNode->SetRenderDisplayRect(RectT<uint32_t>(0, 0, 200, 200));
+    Drawing::Bitmap layerBitmap;
+    bool result = surfaceNode->PrepareHardwareResourceBuffer(layerInfo, layerBitmap);
+    EXPECT_TRUE(result);
+
+    BufferRequestConfig config = surfaceNode->GetHardenBufferRequestConfig();
+    EXPECT_EQ(config.width, width);
+    int32_t expectedHeight = bufferSize / width + height + 2;
+    EXPECT_EQ(config.height, expectedHeight);
+    EXPECT_EQ(config.format, GRAPHIC_PIXEL_FMT_RGBA_8888);
+}
+
+/*
+ * @tc.name: PrepareHardwareResourceBuffer_CldLayerInfoPopulated
+ * @tc.desc: Test RSRcdSurfaceRenderNode::PrepareHardwareResourceBuffer populates buffer size from layerInfo
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, PrepareHardwareResourceBuffer_CldLayerInfoPopulated, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+
+    const int width = 100;
+    const int height = 50;
+    const int bufferSize = 8112;
+    const int cldWidth = 2028;
+    const int cldHeight = 1;
+    const std::string binFileName = "top.bin";
+    auto rgbaBitmap = std::make_shared<Drawing::Bitmap>();
+    rgbaBitmap->Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    rs_rcd::RoundCornerLayer layer{"top.png", 0, 0, binFileName, bufferSize, cldWidth, cldHeight, rgbaBitmap};
+    auto layerInfo = std::make_shared<rs_rcd::RoundCornerLayer>(layer);
+
+    surfaceNode->SetRenderDisplayRect(RectT<uint32_t>(0, 0, 200, 200));
+    Drawing::Bitmap layerBitmap;
+    bool result = surfaceNode->PrepareHardwareResourceBuffer(layerInfo, layerBitmap);
+    EXPECT_TRUE(result);
+
+    BufferRequestConfig config = surfaceNode->GetHardenBufferRequestConfig();
+    EXPECT_EQ(config.width, width);
+    int32_t expectedHeight = bufferSize / width + height + 2;
+    EXPECT_EQ(config.height, expectedHeight);
+}
+
+/*
+ * @tc.name: PrepareHardwareResourceBuffer_BGRA8888Bitmap
+ * @tc.desc: Test RSRcdSurfaceRenderNode::PrepareHardwareResourceBuffer with BGRA_8888 bitmap copies directly
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, PrepareHardwareResourceBuffer_BGRA8888Bitmap, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+
+    const int width = 100;
+    const int height = 50;
+    auto bgraBitmap = std::make_shared<Drawing::Bitmap>();
+    bgraBitmap->Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_BGRA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    rs_rcd::RoundCornerLayer layer{"top.png", 0, 0, "top.bin", 8112, 2028, 1, bgraBitmap};
+    auto layerInfo = std::make_shared<rs_rcd::RoundCornerLayer>(layer);
+
+    surfaceNode->SetRenderDisplayRect(RectT<uint32_t>(0, 0, 200, 200));
+    Drawing::Bitmap layerBitmap;
+    bool result = surfaceNode->PrepareHardwareResourceBuffer(layerInfo, layerBitmap);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(static_cast<int>(layerBitmap.GetWidth()), width);
+    EXPECT_EQ(static_cast<int>(layerBitmap.GetHeight()), height);
+    EXPECT_EQ(layerBitmap.GetColorType(), Drawing::ColorType::COLORTYPE_BGRA_8888);
+}
+
+/*
+ * @tc.name: PrepareHardwareResourceBuffer_InvalidSurfaceType
+ * @tc.desc: Test RSRcdSurfaceRenderNode::PrepareHardwareResourceBuffer with INVALID surface type
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, PrepareHardwareResourceBuffer_InvalidSurfaceType, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::INVALID);
+    ASSERT_NE(surfaceNode, nullptr);
+    ASSERT_TRUE(surfaceNode->IsInvalidSurface());
+
+    const int width = 100;
+    const int height = 50;
+    auto rgbaBitmap = std::make_shared<Drawing::Bitmap>();
+    rgbaBitmap->Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+
+    rs_rcd::RoundCornerLayer layer{"top.png", 0, 0, "top.bin", 8112, 2028, 1, rgbaBitmap};
+    auto layerInfo = std::make_shared<rs_rcd::RoundCornerLayer>(layer);
+
+    surfaceNode->SetRenderDisplayRect(RectT<uint32_t>(0, 0, 200, 200));
+    Drawing::Bitmap layerBitmap;
+    bool result = surfaceNode->PrepareHardwareResourceBuffer(layerInfo, layerBitmap);
+    EXPECT_TRUE(result);
+}
+
+/*
+ * @tc.name: PrepareHardwareResourceBuffer_Alpha8ConversionFails
+ * @tc.desc: Test RSRcdSurfaceRenderNode::PrepareHardwareResourceBuffer when ConvertAlpha8ToRgba8888 fails
+ *           (covers lines 187-188: alpha8 to rgba8888 conversion failure path)
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, PrepareHardwareResourceBuffer_Alpha8ConversionFails, TestSize.Level1)
+{
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+
+    const int width = 100;
+    const int height = 50;
+    auto alpha8Bitmap = std::make_shared<Drawing::Bitmap>();
+    alpha8Bitmap->Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_ALPHA_8, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+    // Set pixels to nullptr so that ConvertAlpha8ToRgba8888 fails (ReadPixels fails with null src pixels)
+    alpha8Bitmap->SetPixels(nullptr);
+
+    rs_rcd::RoundCornerLayer layer{"top.png", 0, 0, "top.bin", 8112, 2028, 1, alpha8Bitmap};
+    auto layerInfo = std::make_shared<rs_rcd::RoundCornerLayer>(layer);
+
+    surfaceNode->SetRenderDisplayRect(RectT<uint32_t>(0, 0, 200, 200));
+    Drawing::Bitmap layerBitmap;
+    // curBitmap is ALPHA_8 so the conversion branch is entered (line 184-189);
+    // ConvertAlpha8ToRgba8888 returns false because src pixels are null,
+    // covering lines 187-188 (log error and return false)
+    bool result = surfaceNode->PrepareHardwareResourceBuffer(layerInfo, layerBitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: ConsumeAndUpdateBuffer_SetHardwareResourceToBufferFailed
+ * @tc.desc: Test RSRcdRenderVisitor::ConsumeAndUpdateBuffer when SetHardwareResourceToBuffer returns false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ConsumeAndUpdateBuffer_SetHardwareResourceToBufferFailed, TestSize.Level1)
+{
+    // prepare test: create a surface node with a real consumer surface and a queued buffer
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+
+    // create consumer surface and register listener
+    sptr<IBufferConsumerListener> listener = new RSRcdRenderListener(surfaceNode);
+    ASSERT_NE(listener, nullptr);
+    ASSERT_TRUE(surfaceNode->CreateSurface(listener));
+    ASSERT_TRUE(surfaceNode->IsSurfaceCreated());
+
+    // get consumer and producer, create producer surface
+    auto consumer = surfaceNode->GetConsumer();
+    ASSERT_NE(consumer, nullptr);
+    auto producer = consumer->GetProducer();
+    ASSERT_NE(producer, nullptr);
+    sptr<Surface> producerSurface = Surface::CreateSurfaceAsProducer(producer);
+    ASSERT_NE(producerSurface, nullptr);
+
+    // request and flush a buffer so that AcquireBuffer can succeed
+    BufferRequestConfig requestConfig = {
+        .width = 0x100,
+        .height = 0x100,
+        .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+    };
+    BufferFlushConfig flushConfig = {
+        .damage = { .w = 0x100, .h = 0x100, },
+    };
+    sptr<SurfaceBuffer> buffer;
+    sptr<SyncFence> releaseFence = SyncFence::InvalidFence();
+    GSError ret = producerSurface->RequestBuffer(buffer, releaseFence, requestConfig);
+    ASSERT_EQ(ret, OHOS::GSERROR_OK);
+    ASSERT_NE(buffer, nullptr);
+    ret = producerSurface->FlushBuffer(buffer, SyncFence::INVALID_FENCE, flushConfig);
+    ASSERT_EQ(ret, OHOS::GSERROR_OK);
+
+    // increase available buffer count so ConsumeAndUpdateBuffer does not early-return
+    surfaceNode->IncreaseAvailableBuffer();
+    ASSERT_TRUE(surfaceNode->GetAvailableBufferCount() > 0);
+
+    // use an invalid (unbuilt) layerBitmap so that SetHardwareResourceToBuffer returns false
+    // (layerBitmap.IsValid() returns true for an unbuilt bitmap, causing early return false)
+    Drawing::Bitmap layerBitmap;
+    ASSERT_TRUE(layerBitmap.IsValid());
+
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    ASSERT_NE(visitor, nullptr);
+    // ConsumeAndUpdateBuffer should return false because SetHardwareResourceToBuffer failed
+    bool result = visitor->ConsumeAndUpdateBuffer(*surfaceNode, layerBitmap);
+    EXPECT_FALSE(result);
+}
+
+/*
+ * @tc.name: DecodeOrReuseBitmap_NoValidCandidate
+ * @tc.desc: Test RCDBitmapUtils::DecodeOrReuseBitmap covers lines 221-222. When no candidate
+ *           satisfies isCandidateValid (candidate.first != nullptr && candidate.second != nullptr),
+ *           the loop at line 214 completes, then line 221 allocates a new bitmap and line 222
+ *           calls DecodeAlphaBitmap to decode the target image into it.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, DecodeOrReuseBitmap_NoValidCandidate, TestSize.Level1)
+{
+    auto targetImage = std::make_shared<Drawing::Image>();
+    ASSERT_NE(targetImage, nullptr);
+
+    // The candidate has a null first (image), so isCandidateValid is false:
+    // the loop does not return and lines 221-222 execute.
+    auto bitmapOnlyCandidate = std::make_shared<Drawing::Bitmap>();
+    ASSERT_NE(bitmapOnlyCandidate, nullptr);
+    std::shared_ptr<Drawing::Bitmap> outBitmap;
+
+    RCDBitmapUtils::DecodeOrReuseBitmap(targetImage,
+        {{nullptr, bitmapOnlyCandidate}}, outBitmap);
+    // No valid candidate was found, so outBitmap is allocated by line 221.
+    ASSERT_NE(outBitmap, nullptr);
+}
+
+/*
+ * @tc.name: ProcessRcdSurfaceRenderNode_ValidRenderEngine
+ * @tc.desc: Test RSRcdRenderVisitor::ProcessRcdSurfaceRenderNode drives the render path lines
+ *           143-144 and 150 when a valid render engine is set. A BOTTOM surface node with a
+ *           non-null layer info whose PrepareHardwareResourceBuffer succeeds reaches the
+ *           RequestFrame call at line 150. Depending on the test environment the frame may be
+ *           unavailable (returning false at line 154) or fully rendered (lines 157/163).
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ProcessRcdSurfaceRenderNode_ValidRenderEngine, TestSize.Level1)
+{
+    auto& uniRenderThread = RSUniRenderThread::Instance();
+    auto savedEngine = uniRenderThread.uniRenderEngine_;
+    uniRenderThread.uniRenderEngine_ = std::make_shared<RSUniRenderEngine>();
+
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::BOTTOM);
+    ASSERT_NE(surfaceNode, nullptr);
+    ASSERT_FALSE(surfaceNode->IsInvalidSurface());
+
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    std::shared_ptr<RSComposerClientManager> rsComposerClientMgr = std::make_shared<RSComposerClientManager>();
+    uniRenderThread.composerClientManager_ = rsComposerClientMgr;
+    auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
+    visitor->SetUniProcessor(processor);
+    ASSERT_NE(visitor->uniProcessor_, nullptr);
+    // The visitor constructor reads renderEngine_ from the uni render thread, which we set above.
+    ASSERT_NE(visitor->renderEngine_, nullptr);
+
+    // Valid layer info so PrepareHardwareResourceBuffer succeeds (line 144 false branch).
+    const int width = 100;
+    const int height = 50;
+    auto curBitmap = std::make_shared<Drawing::Bitmap>();
+    curBitmap->Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+    std::shared_ptr<rs_rcd::RoundCornerLayer> layer =
+        std::make_shared<rs_rcd::RoundCornerLayer>(
+            rs_rcd::RoundCornerLayer{"bottom.png", 0, 0, "bottom.bin", 100, width, height, curBitmap});
+
+    // Default constructs to a BOTTOM surface, resourceChanged true drives past line 122.
+    bool result = visitor->ProcessRcdSurfaceRenderNode(*surfaceNode, layer, true);
+
+    // Restore the render engine state.
+    uniRenderThread.uniRenderEngine_ = savedEngine;
+    (void)result;
+}
+
+/*
+ * @tc.name: ProcessRcdSurfaceRenderNode_ValidRenderEngineTop
+ * @tc.desc: Test RSRcdRenderVisitor::ProcessRcdSurfaceRenderNode reaches lines 143-144 and 150
+ *           for a TOP surface when a valid render engine is set. Exercises the TOP node path
+ *           through CreateSurface/GetRSSurface and into RequestFrame.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ProcessRcdSurfaceRenderNode_ValidRenderEngineTop, TestSize.Level1)
+{
+    auto& uniRenderThread = RSUniRenderThread::Instance();
+    auto savedEngine = uniRenderThread.uniRenderEngine_;
+    uniRenderThread.uniRenderEngine_ = std::make_shared<RSUniRenderEngine>();
+
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+    ASSERT_FALSE(surfaceNode->IsInvalidSurface());
+
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    std::shared_ptr<RSComposerClientManager> rsComposerClientMgr = std::make_shared<RSComposerClientManager>();
+    uniRenderThread.composerClientManager_ = rsComposerClientMgr;
+    auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
+    visitor->SetUniProcessor(processor);
+    ASSERT_NE(visitor->uniProcessor_, nullptr);
+    ASSERT_NE(visitor->renderEngine_, nullptr);
+
+    const int width = 100;
+    const int height = 50;
+    auto curBitmap = std::make_shared<Drawing::Bitmap>();
+    curBitmap->Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+    std::shared_ptr<rs_rcd::RoundCornerLayer> layer =
+        std::make_shared<rs_rcd::RoundCornerLayer>(
+            rs_rcd::RoundCornerLayer{"top.png", 0, 0, "top.bin", 100, width, height, curBitmap});
+
+    bool result = visitor->ProcessRcdSurfaceRenderNode(*surfaceNode, layer, true);
+
+    uniRenderThread.uniRenderEngine_ = savedEngine;
+    (void)result;
+}
+
+/*
+ * @tc.name: ProcessRcdSurfaceRenderNode_ConsumeAndUpdateBufferFailed
+ * @tc.desc: Test RSRcdRenderVisitor::ProcessRcdSurfaceRenderNode when RequestFrame succeeds but
+ *           ConsumeAndUpdateBuffer fails (covers line 135: ConsumeAndUpdateBuffer returns false).
+ *           The full success path up to line 134 (renderFrame->Flush()) is exercised; then
+ *           ConsumeAndUpdateBuffer fails because SetHardwareResourceToBuffer cannot read the
+ *           .bin file (path /sys_prod/etc/display/RoundCornerDisplay/xxx.bin does not exist in
+ *           the test environment), causing line 135 condition true -> line 136-137 log + return false.
+ *           Note: uniRenderEngine_ is set but Init() is intentionally NOT called, matching the
+ *           sibling ProcessRcdSurfaceRenderNode_ValidRenderEngine case. Calling Init() triggers
+ *           full render/Vulkan resource initialization which instantiates RsFrameReport Vulkan
+ *           static members and crashes in their destructor at process exit under coverage builds.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ProcessRcdSurfaceRenderNode_ConsumeAndUpdateBufferFailed, TestSize.Level1)
+{
+    // 1. create surface node (TOP) and create a real consumer/producer surface
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+    sptr<IBufferConsumerListener> listener = new RSRcdRenderListener(surfaceNode);
+    ASSERT_NE(listener, nullptr);
+    ASSERT_TRUE(surfaceNode->CreateSurface(listener));
+    ASSERT_TRUE(surfaceNode->IsSurfaceCreated());
+
+    // 2. set up render engine (not Init()-ed, matching sibling cases, to avoid RsFrameReport
+    //    Vulkan static destructor crash at process exit under coverage builds)
+    RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSUniRenderEngine>();
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    ASSERT_NE(visitor, nullptr);
+    ASSERT_NE(visitor->renderEngine_, nullptr);
+
+    // 3. set up a valid uni processor
+    std::shared_ptr<RSComposerClientManager> rsComposerClientMgr = std::make_shared<RSComposerClientManager>();
+    RSUniRenderThread::Instance().composerClientManager_ = rsComposerClientMgr;
+    auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
+    visitor->SetUniProcessor(processor);
+    ASSERT_NE(visitor->uniProcessor_, nullptr);
+    ASSERT_FALSE(surfaceNode->IsInvalidSurface());
+
+    // 4. build a valid layerInfo with an RGBA_8888 bitmap and set display rect
+    const int width = 100;
+    const int height = 50;
+    auto rgbaBitmap = std::make_shared<Drawing::Bitmap>();
+    rgbaBitmap->Build(width, height,
+        Drawing::BitmapFormat{Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_OPAQUE});
+    rs_rcd::RoundCornerLayer layer{"top.png", 0, 0, "top.bin", 8112, 2028, 1, rgbaBitmap};
+    auto layerInfo = std::make_shared<rs_rcd::RoundCornerLayer>(layer);
+    surfaceNode->SetRenderDisplayRect(RectT<uint32_t>(0, 0, 200, 200));
+
+    // 5. queue a buffer via producer surface so that AcquireBuffer can succeed later
+    auto consumer = surfaceNode->GetConsumer();
+    ASSERT_NE(consumer, nullptr);
+    auto producer = consumer->GetProducer();
+    ASSERT_NE(producer, nullptr);
+    sptr<Surface> producerSurface = Surface::CreateSurfaceAsProducer(producer);
+    ASSERT_NE(producerSurface, nullptr);
+    BufferRequestConfig requestConfig = { .width = width, .height = height, .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA, .timeout = 0,
+    };
+    BufferFlushConfig flushConfig = { .damage = { .w = width, .h = height, } };
+    sptr<SurfaceBuffer> buffer;
+    sptr<SyncFence> releaseFence = SyncFence::InvalidFence();
+    GSError ret = producerSurface->RequestBuffer(buffer, releaseFence, requestConfig);
+    if (ret == OHOS::GSERROR_OK && buffer != nullptr) {
+        ASSERT_EQ(producerSurface->FlushBuffer(buffer, SyncFence::INVALID_FENCE, flushConfig), OHOS::GSERROR_OK);
+        surfaceNode->IncreaseAvailableBuffer();
+        ASSERT_TRUE(surfaceNode->GetAvailableBufferCount() > 0);
+    }
+
+    // 6. call ProcessRcdSurfaceRenderNode with resourceChanged=true
+    // RequestFrame ok -> Flush ok -> ConsumeAndUpdateBuffer fails (.bin missing) -> covers line 135-138;
+    // RequestFrame fails -> covers line 127-133 (CleanCache branch).
+    EXPECT_FALSE(visitor->ProcessRcdSurfaceRenderNode(*surfaceNode, layerInfo, true));
+
+    // cleanup
+    RSUniRenderThread::Instance().uniRenderEngine_ = nullptr;
+}
+
+/*
+ * @tc.name: ProcessRcdSurfaceRenderNode_ValidRenderEngineNullLayerInfo
+ * @tc.desc: Test RSRcdRenderVisitor::ProcessRcdSurfaceRenderNode with a valid render engine but a
+ *           null layerInfo. The execution passes the line 116 guard (renderEngine_ != null,
+ *           uniProcessor_ != null, surface valid) and reaches line 144 where layerInfo == nullptr
+ *           short-circuits the || operator (left operand true), covering the true branch of the
+ *           layerInfo == nullptr condition. PrepareHardwareResourceBuffer is NOT evaluated due to
+ *           short-circuit, so no bitmap/displayRect setup is required.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRoundCornerDisplayTest, ProcessRcdSurfaceRenderNode_ValidRenderEngineNullLayerInfo, TestSize.Level1)
+{
+    // 1. create surface node (TOP) and create a real surface so IsSurfaceCreated()==true and
+    //    IsInvalidSurface()==false, passing the line 116 guard.
+    auto surfaceNode = std::make_shared<RSRcdSurfaceRenderNode>(0, RCDSurfaceType::TOP);
+    ASSERT_NE(surfaceNode, nullptr);
+    sptr<IBufferConsumerListener> listener = new RSRcdRenderListener(surfaceNode);
+    ASSERT_NE(listener, nullptr);
+    ASSERT_TRUE(surfaceNode->CreateSurface(listener));
+    ASSERT_TRUE(surfaceNode->IsSurfaceCreated());
+
+    // 2. set up a valid render engine so renderEngine_ != null (passing line 116).
+    //    Not Init()-ed, matching sibling cases, to avoid Vulkan static destructor crash.
+    RSUniRenderThread::Instance().uniRenderEngine_ = std::make_shared<RSUniRenderEngine>();
+    auto visitor = std::make_shared<RSRcdRenderVisitor>();
+    ASSERT_NE(visitor, nullptr);
+    ASSERT_NE(visitor->renderEngine_, nullptr);
+
+    // 3. set up a valid uni processor so uniProcessor_ != null (passing line 116).
+    std::shared_ptr<RSComposerClientManager> rsComposerClientMgr = std::make_shared<RSComposerClientManager>();
+    RSUniRenderThread::Instance().composerClientManager_ = rsComposerClientMgr;
+    auto processor = RSProcessorFactory::CreateProcessor(CompositeType::HARDWARE_COMPOSITE, 0);
+    visitor->SetUniProcessor(processor);
+    ASSERT_NE(visitor->uniProcessor_, nullptr);
+    ASSERT_FALSE(surfaceNode->IsInvalidSurface());
+
+    // 4. pass nullptr as layerInfo so that line 144 (layerInfo == nullptr) is true and
+    //    short-circuits: PrepareHardwareResourceBuffer is not evaluated.
+    //    resourceChanged=true drives past the line 122 early return.
+    EXPECT_FALSE(visitor->ProcessRcdSurfaceRenderNode(*surfaceNode, nullptr, true));
+
+    // cleanup
+    RSUniRenderThread::Instance().uniRenderEngine_ = nullptr;
 }
 } // OHOS::Rosen

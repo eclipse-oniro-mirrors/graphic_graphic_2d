@@ -72,6 +72,7 @@ ohos_unittest("RSRenderToServiceConnectionProxyTest") {
     ]
 
     external_deps = [
+        "googletest:gmock_main",
         "c_utils:utils",
         "eventhandler:libeventhandler",
         "hilog:libhilog",
@@ -81,6 +82,7 @@ ohos_unittest("RSRenderToServiceConnectionProxyTest") {
         "ipc:ipc_core",
         "samgr:samgr_proxy",
         "skia:skia_canvaskit",
+        "drivers_interface_display:libdisplay_commontype_proxy_1.0",
     ]
 
     if (use_memmgr_plugin) {
@@ -174,6 +176,7 @@ ohos_unittest("RSRenderToServiceConnectionStubTest") {
         "egl:libEGL",
         "opengles:libGLES",
         "libxml2:libxml2",
+        "drivers_interface_display:libdisplay_commontype_proxy_1.0",
     ]
 
     if (use_memmgr_plugin) {
@@ -264,6 +267,7 @@ ohos_unittest("RSRenderToServiceConnectionTest") {
         "egl:libEGL",
         "opengles:libGLES",
         "libxml2:libxml2",
+        "drivers_interface_display:libdisplay_commontype_proxy_1.0",
     ]
 
     if (use_memmgr_plugin) {
@@ -405,6 +409,8 @@ ohos_unittest("RSRenderConnectParcelInfoTest") {
         "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/transaction/command",
         "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/render_layer",
         "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/layer_backend",
+        "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/pipeline",
+        "$graphic_2d_root/rosen/modules/render_service/composer/composer_service/external_depend",
         "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection",
         "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/connection/zidl",
         "$graphic_2d_root/rosen/modules/render_service/composer/composer_client/pipeline",
@@ -417,6 +423,7 @@ ohos_unittest("RSRenderConnectParcelInfoTest") {
         "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg/xml_parser/extend_feature_parser",
         "$graphic_2d_root/rosen/modules/render_service/core/feature_cfg/xml_parser/performance_feature_parser",
         "$graphic_2d_root/rosen/modules/render_service/vsync",
+        "$graphic_2d_root/rosen/modules/render_service_base/src",
     ]
 
     deps = [
@@ -441,6 +448,7 @@ ohos_unittest("RSRenderConnectParcelInfoTest") {
         "egl:libEGL",
         "opengles:libGLES",
         "libxml2:libxml2",
+        "drivers_interface_display:libdisplay_commontype_proxy_1.0",
     ]
 
     if (use_memmgr_plugin) {

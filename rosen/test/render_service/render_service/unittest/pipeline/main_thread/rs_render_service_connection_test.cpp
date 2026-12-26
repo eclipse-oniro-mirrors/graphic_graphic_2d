@@ -89,15 +89,15 @@ void RSRenderServiceConnectionTest::TearDown() {}
  */
 HWTEST_F(RSRenderServiceConnectionTest, GetMemoryGraphic001, TestSize.Level1)
 {
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
     sptr<RSIConnectionToken> token = new IRemoteStub<RSIConnectionToken>();
     sptr<RSScreenManagerAgent> screenManagerAgent_ = new RSScreenManagerAgent(CreateOrGetScreenManager());
     auto rsRenderServiceConnection = new RSClientToServiceConnection(getpid(), nullptr,
-        nullptr, screenManagerAgent_, token->AsObject(), nullptr);
-    MemoryGraphic mem1;
-    rsRenderServiceConnection->GetMemoryGraphic(123, mem1);
+        nullptr, mainThread, screenManagerAgent_, token->AsObject(), nullptr);
+    MemoryGraphic mem1 = rsRenderServiceConnection->GetMemoryGraphic(123);
     ASSERT_EQ(mem1.GetGpuMemorySize(), 0);
-    MemoryGraphic mem2;
-    rsRenderServiceConnection->GetMemoryGraphic(0, mem2);
+    MemoryGraphic mem2 = rsRenderServiceConnection->GetMemoryGraphic(0);
     ASSERT_EQ(mem2.GetGpuMemorySize(), 0);
 }
 
@@ -109,12 +109,13 @@ HWTEST_F(RSRenderServiceConnectionTest, GetMemoryGraphic001, TestSize.Level1)
  */
 HWTEST_F(RSRenderServiceConnectionTest, GetMemoryGraphic002, TestSize.Level1)
 {
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
     sptr<RSIConnectionToken> token = new IRemoteStub<RSIConnectionToken>();
     sptr<RSScreenManagerAgent> screenManagerAgent_ = new RSScreenManagerAgent(CreateOrGetScreenManager());
     auto rsRenderServiceConnection = new RSClientToServiceConnection(getpid(), nullptr,
-        nullptr, screenManagerAgent_, token->AsObject(), nullptr);
-    std::vector<MemoryGraphic> memoryGraphics;
-    rsRenderServiceConnection->GetMemoryGraphics(memoryGraphics);
+        nullptr, mainThread, screenManagerAgent_, token->AsObject(), nullptr);
+    std::vector<MemoryGraphic> memoryGraphics = rsRenderServiceConnection->GetMemoryGraphics();
     ASSERT_EQ(memoryGraphics.size(), 0);
 }
 
@@ -146,7 +147,6 @@ HWTEST_F(RSRenderServiceConnectionTest, SetBrightnessInfoChangeCallbackTest, Tes
     }
 }
 
-#ifdef USE_VIDEO_PROCESSING_ENGINE
 /**
  * @tc.name: CleanBrightnessInfoChangeCallbacksTest
  * @tc.desc: test CleanBrightnessInfoChangeCallbacks
@@ -188,9 +188,8 @@ HWTEST_F(RSRenderServiceConnectionTest, GetBrightnessInfoTest, TestSize.Level1)
 
     // case 1: mainThread null
     {
-        sptr<RSScreenManagerAgent> screenManagerAgent_ = new RSScreenManagerAgent(CreateOrGetScreenManager());
-        sptr<RSClientToServiceConnection> connection = new RSClientToServiceConnection(
-            0, nullptr, nullptr, screenManagerAgent_, token->AsObject(), nullptr);
+        auto connection =
+            new RSClientToRenderConnection(0, nullptr, token->AsObject());
         BrightnessInfo brightnessInfo;
         ASSERT_EQ(connection->GetBrightnessInfo(0, brightnessInfo), SUCCESS);
     }
@@ -209,61 +208,16 @@ HWTEST_F(RSRenderServiceConnectionTest, GetBrightnessInfoTest, TestSize.Level1)
         delete mainThread;
     }
 }
-#endif
 
-/**
- * @tc.name: UpdateAnimationOcclusionStatus001
- * @tc.desc: test update animation occlusion status
- * @tc.type: FUNC
- * @tc.require: issues20843
- */
-HWTEST_F(RSRenderServiceConnectionTest, UpdateAnimationOcclusionStatus001, TestSize.Level1)
+HWTEST_F(RSRenderServiceConnectionTest, SetSurfaceSystemWatermarkTest01, TestSize.Level1)
 {
-    RSMainThread* mainThread = new RSMainThread();
-    ASSERT_NE(mainThread, nullptr);
-    sptr<RSIConnectionToken> token = new IRemoteStub<RSIConnectionToken>();
-    bool& isAnimationOcclusion = RSUniDirtyOcclusionUtil::GetIsAnimationOcclusionRef().first;
-
-    // case 1: mainThread null
-    {
-        sptr<RSClientToServiceConnection> connection = new RSClientToServiceConnection(
-            0, nullptr, nullptr, CreateOrGetScreenManager(), token->AsObject(), nullptr);
-        string sceneId = "LAUNCHER_APP_LAUNCH_FROM_ICON";
-        connection->UpdateAnimationOcclusionStatus(sceneId, true);
-        ASSERT_EQ(isAnimationOcclusion, false);
-    }
-
-    // case 2: mainThread not null
-    {
-        mainThread->runner_ = OHOS::AppExecFwk::EventRunner::Create(true);
-        mainThread->handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(mainThread->runner_);
-        sptr<RSClientToServiceConnection> connection = new RSClientToServiceConnection(
-            0, nullptr, mainThread, CreateOrGetScreenManager(), token->AsObject(), nullptr);
-        string sceneId = "LAUNCHER_APP_LAUNCH_FROM_ICON";
-        connection->UpdateAnimationOcclusionStatus(sceneId, false);
-        sleep(1);
-        ASSERT_EQ(isAnimationOcclusion, false);
-    }
-    delete mainThread;
-}
-
-/**
- * @tc.name: SetSurfaceSystemWatermarkTest001
- * @tc.desc: SetSurfaceSystemWatermarkTest001
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderServiceConnectionTest, SetSurfaceSystemWatermarkTest001, TestSize.Level1)
-{
-#ifdef RS_ENABLE_UNI_RENDER
-    constexpr uint32_t defaultScreenWidth = 400;
-    constexpr uint32_t defaultScreenHight = 320;
+    constexpr uint32_t DEFAULT_SCREEN_WIDTH = 480;
+    constexpr uint32_t DEFAULT_SCREEN_HEIGHT = 320;
     auto mainThread = RSMainThread::Instance();
     std::string watermarkName = "watermarkName";
-
     Media::InitializationOptions opts;
-    opts.size.width = defaultScreenWidth * 2.5;
-    opts.size.height = defaultScreenHight * 2.5;
+    opts.size.width = DEFAULT_SCREEN_WIDTH * 2.5;
+    opts.size.height = DEFAULT_SCREEN_HEIGHT * 2.5;
     std::shared_ptr<Media::PixelMap> pixelMap = Media::PixelMap::Create(opts);
     pid_t pid = 1000;
     // No store waterimg and pixelmap == nullptr
@@ -273,34 +227,35 @@ HWTEST_F(RSRenderServiceConnectionTest, SetSurfaceSystemWatermarkTest001, TestSi
 
     // Test pixelMap == nullptr and rs has stored watermask img.
     mainThread->surfaceWatermarkHelper_.surfaceWatermarks_[watermarkName];
-    res = mainThread->surfaceWatermarkHelper_.SetSurfaceWatermark(pid, watermarkName, nullptr,
-        {}, SurfaceWatermarkType::SYSTEM_WATER_MARK, mainThread->GetContext(), true);
+    res = mainThread->surfaceWatermarkHelper_.SetSurfaceWatermark(pid, watermarkName, nullptr, {},
+        SurfaceWatermarkType::SYSTEM_WATER_MARK, mainThread->GetContext(), true);
+    mainThread->surfaceWatermarkHelper_.surfaceWatermarks_.erase(watermarkName);
     EXPECT_EQ(res, SurfaceWatermarkStatusCode::WATER_MARK_RS_CONNECTION_ERROR);
 
     // Test pixelMap != nullptr and has rsNode
-    mainThread->surfaceWatermarkHelper_.surfaceWatermarks_[watermarkName];
-    res = mainThread->surfaceWatermarkHelper_.SetSurfaceWatermark(pid, watermarkName, nullptr, {11235642},
+    res = mainThread->surfaceWatermarkHelper_.SetSurfaceWatermark(pid, watermarkName, pixelMap, {11235642},
         SurfaceWatermarkType::SYSTEM_WATER_MARK, mainThread->GetContext(), true);
     mainThread->surfaceWatermarkHelper_.surfaceWatermarks_.erase(watermarkName);
     EXPECT_EQ(res, SurfaceWatermarkStatusCode::WATER_MARK_SUCCESS);
     EXPECT_EQ(mainThread->surfaceWatermarkHelper_.surfaceWatermarks_.size(), 0);
 
-    // Test pixelMap != nullptr and rs has not stored watermask img
+    // Test pixelMap != nullptr And rs has not stored watermask img.
     NodeId renderNodeId = 502232;
     auto renderNode = std::make_shared<RSRenderNode>(renderNodeId, true);
-    mainThread->context_->nodeMap.RegisterRenderNode(renderNode);
+    mainThread->context_->nodeMap.RegisterRenderNode(renderNode); // RegisterRenderNode node
     res = mainThread->surfaceWatermarkHelper_.SetSurfaceWatermark(ExtractPid(renderNodeId), watermarkName,
         pixelMap, {renderNodeId}, SurfaceWatermarkType::SYSTEM_WATER_MARK, mainThread->GetContext(), true);
     mainThread->surfaceWatermarkHelper_.surfaceWatermarks_.erase(watermarkName);
+    mainThread->context_->nodeMap.UnregisterRenderNode(renderNodeId); // UnregisterRenderNode node
     EXPECT_EQ(res, SurfaceWatermarkStatusCode::WATER_MARK_SUCCESS);
     EXPECT_EQ(mainThread->surfaceWatermarkHelper_.surfaceWatermarks_.size(), 0);
     mainThread->surfaceWatermarkHelper_.ClearSurfaceWatermark(pid, watermarkName, mainThread->GetContext(), true);
     EXPECT_EQ(mainThread->surfaceWatermarkHelper_.surfaceWatermarks_.size(), 0);
 
-    // Test pixelMap != nullptr and rs has store watermark img and node success
-    NodeId surfaceNodeId = 502232;
+    // Test pixelMap != nullptr and rs has store watermask img, and node operatie success
+    NodeId surfaceNodeId = 502235;
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceNodeId);
-    mainThread->context_->nodeMap.RegisterRenderNode(surfaceNode);
+    mainThread->context_->nodeMap.RegisterRenderNode(surfaceNode); // RegisterRenderNode node
     res = mainThread->surfaceWatermarkHelper_.SetSurfaceWatermark(ExtractPid(surfaceNodeId), watermarkName,
         pixelMap, {surfaceNodeId}, SurfaceWatermarkType::SYSTEM_WATER_MARK, mainThread->GetContext(), true);
     EXPECT_EQ(res, SurfaceWatermarkStatusCode::WATER_MARK_SUCCESS);
@@ -308,43 +263,35 @@ HWTEST_F(RSRenderServiceConnectionTest, SetSurfaceSystemWatermarkTest001, TestSi
     mainThread->surfaceWatermarkHelper_.ClearSurfaceWatermark(ExtractPid(surfaceNodeId), watermarkName,
         mainThread->GetContext(), true, false);
     surfaceNode->GetSurfaceWatermarkEnabledMap(SurfaceWatermarkType::SYSTEM_WATER_MARK);
-
-    // code coverage
+    // Code coverage
     auto param = std::move(surfaceNode->stagingRenderParams_);
     surfaceNode->GetSurfaceWatermarkEnabledMap(SurfaceWatermarkType::SYSTEM_WATER_MARK);
     surfaceNode->ClearWatermarkEnabled(watermarkName, SurfaceWatermarkType::SYSTEM_WATER_MARK);
     surfaceNode->stagingRenderParams_ = std::move(param);
 
     // Test Limit
-    mainThread->surfaceWatermarkHelper_.registerSurfaceWatermarkCount_ = 1000;
+    mainThread->surfaceWatermarkHelper_.registerSurfaceWaterMaskCount_ = 1000;
     res = mainThread->surfaceWatermarkHelper_.SetSurfaceWatermark(ExtractPid(surfaceNodeId), "newWatermarkName",
         pixelMap, {}, SurfaceWatermarkType::SYSTEM_WATER_MARK, mainThread->GetContext(), true);
-    EXPECT_EQ(mainThread->surfaceWatermarkHelper_.registerSurfaceWatermarkCount_, 1000);
+    EXPECT_EQ(mainThread->surfaceWatermarkHelper_.registerSurfaceWaterMaskCount_, 1000);
 
-    mainThread->surfaceWatermarkHelper_.registerSurfaceWatermarkCount_ = 0;
-
+    mainThread->surfaceWatermarkHelper_.registerSurfaceWaterMaskCount_ = 0;
+    
     // UnregisterRenderNode node
-    mainThread->context_->nodeMap.UnregisterRenderNode(surfaceNodeId);
+    mainThread->context_->nodeMap.UnregisterRenderNode(surfaceNodeId); // UnregisterRenderNode node
     mainThread->surfaceWatermarkHelper_.ClearSurfaceWatermark(pid, watermarkName, mainThread->GetContext(), true);
     EXPECT_EQ(mainThread->surfaceWatermarkHelper_.surfaceWatermarks_.size(), 0);
-#endif
 }
 
-/**
- * @tc.name: SetSurfaceCustomWatermarkTest001
- * @tc.desc: SetSurfaceCustomWatermarkTest001
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(RSRenderServiceConnectionTest, SetSurfaceCustomWatermarkTest001, TestSize.Level1)
+HWTEST_F(RSRenderServiceConnectionTest, SetSurfaceCustomWatermarkTest01, TestSize.Level1)
 {
-    constexpr uint32_t defaultScreenWidth = 480;
-    constexpr uint32_t defaultScreenHight = 320;
+    constexpr uint32_t DEFAULT_SCREEN_WIDTH = 480;
+    constexpr uint32_t DEFAULT_SCREEN_HEIGHT = 320;
     auto screenManager = screenManager_;
     ASSERT_NE(nullptr, screenManager);
     std::string name = "virtualScreen01";
-    uint32_t width = defaultScreenWidth;
-    uint32_t height = defaultScreenHight;
+    uint32_t width = DEFAULT_SCREEN_WIDTH;
+    uint32_t height = DEFAULT_SCREEN_HEIGHT;
     auto csurface = IConsumerSurface::Create();
     ASSERT_NE(csurface, nullptr);
     auto producer = csurface->GetProducer();
@@ -357,8 +304,8 @@ HWTEST_F(RSRenderServiceConnectionTest, SetSurfaceCustomWatermarkTest001, TestSi
     auto mainThread = RSMainThread::Instance();
     std::string watermarkName = "watermarkName";
     Media::InitializationOptions opts;
-    opts.size.width = defaultScreenWidth;
-    opts.size.height = defaultScreenHight;
+    opts.size.width = DEFAULT_SCREEN_WIDTH;
+    opts.size.height = DEFAULT_SCREEN_HEIGHT;
     std::shared_ptr<Media::PixelMap> pixelMap = Media::PixelMap::Create(opts);
 
     NodeId surfaceNodeId = 0XFFFFFFFFFFFF1234;
@@ -366,46 +313,45 @@ HWTEST_F(RSRenderServiceConnectionTest, SetSurfaceCustomWatermarkTest001, TestSi
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceNodeId);
     surfaceNode->screenId_ = screenId;
     mainThread->context_->nodeMap.RegisterRenderNode(surfaceNode);
-
     // Test Check pid
     auto res = mainThread->surfaceWatermarkHelper_.SetSurfaceWatermark(ExtractPid(surfaceNodeId) + 1, watermarkName,
         pixelMap, {surfaceNodeId}, SurfaceWatermarkType::CUSTOM_WATER_MARK, mainThread->GetContext(), false);
-    EXPECT_EQ(res, SurfaceWatermarkStatusCode::WATER_MARK_PERMISSION_ERROR);
-    // Test upperNodeSize and less than screenSize
+    EXPECT_EQ(res, WATER_MARK_PERMISSION_ERROR);
+    // Test upperNodeSize and less than sreenSize
     NodeId screenRenderNodeId = 0X123;
     surfaceNode->screenNodeId_ = screenRenderNodeId;
     auto screenRenderNode = std::make_shared<RSScreenRenderNode>(screenRenderNodeId, screenRenderNodeId);
-    screenRenderNode->screenInfo_.width = defaultScreenWidth;
-    screenRenderNode->screenInfo_.height = defaultScreenHight;
+    screenRenderNode->screenInfo_.width = DEFAULT_SCREEN_WIDTH;
+    screenRenderNode->screenInfo_.height = DEFAULT_SCREEN_WIDTH;
     mainThread->context_->nodeMap.RegisterRenderNode(screenRenderNode);
 
-    surfaceNode->GetMutableRenderProperties().SetBoundsWidth(defaultScreenWidth - 50);
-    surfaceNode->GetMutableRenderProperties().SetBoundsHeight(defaultScreenHight - 50);
+    surfaceNode->GetMutableRenderProperties().SetBoundsWidth(DEFAULT_SCREEN_WIDTH - 50);
+    surfaceNode->GetMutableRenderProperties().SetBoundsHeight(DEFAULT_SCREEN_HEIGHT - 50);
     res = mainThread->surfaceWatermarkHelper_.SetSurfaceWatermark(ExtractPid(surfaceNodeId), watermarkName,
         pixelMap, {surfaceNodeId}, SurfaceWatermarkType::CUSTOM_WATER_MARK, mainThread->GetContext(), false);
-    EXPECT_EQ(res, SurfaceWatermarkStatusCode::WATER_MARK_SUCCESS);
+    EXPECT_EQ(res, WATER_MARK_SUCCESS);
     mainThread->context_->nodeMap.UnregisterRenderNode(screenRenderNodeId);
 
     // Test less than NodeSize
-    surfaceNode->GetMutableRenderProperties().SetBoundsWidth(defaultScreenWidth);
-    surfaceNode->GetMutableRenderProperties().SetBoundsHeight(defaultScreenHight);
+    surfaceNode->GetMutableRenderProperties().SetBoundsWidth(DEFAULT_SCREEN_WIDTH);
+    surfaceNode->GetMutableRenderProperties().SetBoundsHeight(DEFAULT_SCREEN_HEIGHT);
     res = mainThread->surfaceWatermarkHelper_.SetSurfaceWatermark(ExtractPid(surfaceNodeId), watermarkName,
         pixelMap, {surfaceNodeId}, SurfaceWatermarkType::CUSTOM_WATER_MARK, mainThread->GetContext(), false);
-    EXPECT_EQ(res, SurfaceWatermarkStatusCode::WATER_MARK_SUCCESS);
+    EXPECT_EQ(res, WATER_MARK_SUCCESS);
 
-    // Test piixelMap size greater than node size and screen size
-    opts.size.width = defaultScreenWidth + 50;
-    opts.size.height = defaultScreenHight + 50;
+    // Test pixelMap size greater than node szie and screen size
+    opts.size.width = DEFAULT_SCREEN_WIDTH + 50;
+    opts.size.height = DEFAULT_SCREEN_HEIGHT + 50;
     pixelMap = Media::PixelMap::Create(opts);
     res = mainThread->surfaceWatermarkHelper_.SetSurfaceWatermark(ExtractPid(surfaceNodeId), watermarkName,
         pixelMap, {surfaceNodeId}, SurfaceWatermarkType::CUSTOM_WATER_MARK, mainThread->GetContext(), false);
-    EXPECT_EQ(res, SurfaceWatermarkStatusCode::WATER_MARK_IMG_SIZE_ERROR);
+    EXPECT_EQ(res, WATER_MARK_IMG_SIZE_ERROR);
     EXPECT_EQ(1, mainThread->surfaceWatermarkHelper_.surfaceWatermarks_.size());
     EXPECT_EQ(1, mainThread->surfaceWatermarkHelper_.watermarkNameMapNodeId_.size());
 
     auto iter = mainThread->surfaceWatermarkHelper_.watermarkNameMapNodeId_.find(watermarkName);
-    EXPECT_NE(iter, mainThread->surfaceWatermarkHelper_.watermarkNameMapNodeId_.end());
-    if (iter != mainThread->surfaceWatermarkHelper_.watermarkNameMapNodeId_.end()) {
+    EXPECT_NE(iter,  mainThread->surfaceWatermarkHelper_.watermarkNameMapNodeId_.end());
+    if (iter !=  mainThread->surfaceWatermarkHelper_.watermarkNameMapNodeId_.end()) {
         EXPECT_EQ(iter->second.first.size(), 1);
     }
 
@@ -424,51 +370,53 @@ HWTEST_F(RSRenderServiceConnectionTest, SetSurfaceCustomWatermarkTest001, TestSi
         SurfaceWatermarkType::CUSTOM_WATER_MARK};
     mainThread->surfaceWatermarkHelper_.ClearSurfaceWatermark(0, watermarkName,
         mainThread->GetContext(), false, false);
+    // destruct node
     mainThread->context_->nodeMap.UnregisterRenderNode(surfaceNodeId);
 }
+
 /**
- * @tc.name: SetSurfaceCustomWatermarkTest002
- * @tc.desc: SetSurfaceCustomWatermarkTest002
+ * @tc.name: SetSurfaceCustomWatermarkTest02
+ * @tc.desc: SetSurfaceCustomWatermarkTest02
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(RSRenderServiceConnectionTest, SetSurfaceCustomWatermarkTest002, TestSize.Level1)
+HWTEST_F(RSRenderServiceConnectionTest, SetSurfaceCustomWatermarkTest02, TestSize.Level1)
 {
-    constexpr uint32_t defaultScreenWidth = 480;
-    constexpr uint32_t defaultScreenHight = 320;
+    constexpr uint32_t DEFAULT_SCREEN_WIDTH = 480;
+    constexpr uint32_t DEFAULT_SCREEN_HEIGHT = 320;
     auto mainThread = RSMainThread::Instance();
     std::string watermarkName = "watermarkName2222";
     Media::InitializationOptions opts;
-    opts.size.width = defaultScreenWidth;
-    opts.size.height = defaultScreenHight;
+    opts.size.width = DEFAULT_SCREEN_WIDTH;
+    opts.size.height = DEFAULT_SCREEN_HEIGHT;
     std::shared_ptr<Media::PixelMap> pixelMap = Media::PixelMap::Create(opts);
-    
+
     NodeId surfaceNodeId = 0XFFFFFFFFFFFF1235;
     auto surfaceNode = std::make_shared<RSSurfaceRenderNode>(surfaceNodeId);
     // Test1 No SurfaceNode
     auto res = mainThread->surfaceWatermarkHelper_.SetSurfaceWatermark(ExtractPid(surfaceNodeId), watermarkName,
         pixelMap, {surfaceNodeId}, SurfaceWatermarkType::CUSTOM_WATER_MARK, mainThread->GetContext(), true);
-    EXPECT_EQ(res, SurfaceWatermarkStatusCode::WATER_MARK_NOT_SURFACE_NODE_ERROR);
+    EXPECT_EQ(res, WATER_MARK_NOT_SURFACE_NODE_ERROR);
 
     // Test2 Node not setBounds
     mainThread->context_->nodeMap.RegisterRenderNode(surfaceNode);
     res = mainThread->surfaceWatermarkHelper_.SetSurfaceWatermark(ExtractPid(surfaceNodeId), watermarkName,
         pixelMap, {surfaceNodeId}, SurfaceWatermarkType::CUSTOM_WATER_MARK, mainThread->GetContext(), true);
-    EXPECT_EQ(res, SurfaceWatermarkStatusCode::WATER_MARK_IMG_SIZE_ERROR);
+    EXPECT_EQ(res, WATER_MARK_IMG_SIZE_ERROR);
 
-    // Test3 node setbounds and new node does not set bounds, but the watermark name remains the same.
-    surfaceNode->GetMutableRenderProperties().SetBoundsWidth(defaultScreenWidth);
-    surfaceNode->GetMutableRenderProperties().SetBoundsHeight(defaultScreenHight);
+    // Test3 Node setBounds and new node does not set bounds, but the watermark name remains the same.
+    surfaceNode->GetMutableRenderProperties().SetBoundsWidth(DEFAULT_SCREEN_WIDTH);
+    surfaceNode->GetMutableRenderProperties().SetBoundsHeight(DEFAULT_SCREEN_HEIGHT);
     res = mainThread->surfaceWatermarkHelper_.SetSurfaceWatermark(ExtractPid(surfaceNodeId), watermarkName,
         pixelMap, {surfaceNodeId}, SurfaceWatermarkType::CUSTOM_WATER_MARK, mainThread->GetContext(), true);
-    EXPECT_EQ(res, SurfaceWatermarkStatusCode::WATER_MARK_SUCCESS);
+    EXPECT_EQ(res, WATER_MARK_SUCCESS);
 
     NodeId surfaceNodeId1 = 0XFFFFFFFFFFFF1237;
     auto surfaceNode1 = std::make_shared<RSSurfaceRenderNode>(surfaceNodeId1);
     mainThread->context_->nodeMap.RegisterRenderNode(surfaceNode1);
     res = mainThread->surfaceWatermarkHelper_.SetSurfaceWatermark(ExtractPid(surfaceNodeId1), watermarkName,
         nullptr, {surfaceNodeId1}, SurfaceWatermarkType::CUSTOM_WATER_MARK, mainThread->GetContext(), true);
-    EXPECT_EQ(res, SurfaceWatermarkStatusCode::WATER_MARK_SUCCESS);
+    EXPECT_EQ(res, WATER_MARK_SUCCESS);
 
     mainThread->context_->nodeMap.UnregisterRenderNode(surfaceNodeId);
     mainThread->context_->nodeMap.UnregisterRenderNode(surfaceNodeId1);
@@ -484,25 +432,19 @@ HWTEST_F(RSRenderServiceConnectionTest, CreateDisplayNode, TestSize.Level1)
     auto mainThread = RSMainThread::Instance();
     ASSERT_NE(mainThread, nullptr);
     sptr<RSIConnectionToken> token = new IRemoteStub<RSIConnectionToken>();
-    auto handler = std::make_shared<OHOS::AppExecFwk::EventHandler>(OHOS::AppExecFwk::EventRunner::Create(false));
-    std::shared_ptr<RSRenderPipeline> renderPipeline_ = RSRenderPipeline::Create(handler, nullptr, nullptr, nullptr);
-    sptr<RSRenderPipelineAgent> renderPipelineAgent_ = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline_);
-    auto rsRenderServiceConnection =
-        new RSClientToRenderConnection(g_pid, renderPipelineAgent_, token_->AsObject());
-
+    auto rsRenderServiceConnection = new RSClientToServiceConnection(
+        0, nullptr, nullptr, mainThread, screenManager_, token->AsObject(), nullptr);
+ 
     // create displayNode with async postTask (sync task processor not ready)
     RSDisplayNodeConfig displayNodeConfig = {};
     NodeId nodeId = 1;
-    bool result = true;
-    rsRenderServiceConnection->CreateDisplayNode(displayNodeConfig, nodeId, result);
-    EXPECT_TRUE(result);
-
+    EXPECT_TRUE(rsRenderServiceConnection->CreateDisplayNode(displayNodeConfig, nodeId));
+    
     // create displayNode with async postTask (sync task processor not ready, but isRunning_ was set to true)
     // at this time, CreateNode will first try to post sync task
     nodeId = 2;
     mainThread->isRunning_ = true;
-    rsRenderServiceConnection->CreateDisplayNode(displayNodeConfig, nodeId, result);
-    EXPECT_TRUE(result);
+    EXPECT_TRUE(rsRenderServiceConnection->CreateDisplayNode(displayNodeConfig, nodeId));
 }
 
 /**
@@ -591,6 +533,45 @@ HWTEST_F(RSRenderServiceConnectionTest, RegisterTypefaceTest003, TestSize.Level1
 }
 
 /**
+ * @tc.name: SetRogScreenResolution001
+ * @tc.desc: test SetRogScreenResolution with invalid screen manager
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceConnectionTest, SetRogScreenResolution001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    sptr<RSIConnectionToken> token = new IRemoteStub<RSIConnectionToken>();
+    sptr<RSClientToServiceConnection> rsRenderServiceConnection = new RSClientToServiceConnection(
+        0, nullptr, nullptr, mainThread, nullptr, token->AsObject(), nullptr);
+    ScreenId id = 0;
+    uint32_t width{1920};
+    uint32_t height{1080};
+    EXPECT_EQ(rsRenderServiceConnection->SetRogScreenResolution(id, width, height, ScreenSamplingMode::DEVICE_DSS),
+        StatusCode::SCREEN_NOT_FOUND);
+}
+
+/**
+ * @tc.name: SetRogScreenResolution002
+ * @tc.desc: test SetRogScreenResolution with valid screen manager
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceConnectionTest, SetRogScreenResolution002, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    sptr<RSIConnectionToken> token = new IRemoteStub<RSIConnectionToken>();
+    sptr<RSClientToServiceConnection> rsRenderServiceConnection = new RSClientToServiceConnection(
+        0, nullptr, nullptr, mainThread, screenManager_, token->AsObject(), nullptr);
+    ScreenId id = 0;
+    uint32_t width{1920};
+    uint32_t height{1080};
+    rsRenderServiceConnection->SetRogScreenResolution(id, width, height, ScreenSamplingMode::DEVICE_DSS);
+}
+
+/**
  * @tc.name: QueryBundleNameTest001
  * @tc.desc: QueryBundleName with invalid pid returns empty
  * @tc.type: FUNC
@@ -620,6 +601,156 @@ HWTEST_F(RSRenderServiceConnectionTest, RemoveBundleNameFromCacheTest001, TestSi
     EXPECT_TRUE(mainThread->QueryBundleName(testPid).empty());
 }
 
+/**
+ * @tc.name: QueryBundleNameCacheHitTest001
+ * @tc.desc: QueryBundleName returns cached value without IPC when pid is in cache
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceConnectionTest, QueryBundleNameCacheHitTest001, TestSize.Level1)
+{
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    constexpr pid_t testPid = 99999;
+    const std::string expectedBundleName = "com.test.cache.hit";
+    {
+        std::lock_guard<std::mutex> lock(mainThread->pidToBundleMutex_);
+        mainThread->pidToBundleName_[testPid] = expectedBundleName;
+    }
+    EXPECT_EQ(mainThread->QueryBundleName(testPid), expectedBundleName);
+    mainThread->RemoveBundleNameFromCache(testPid);
+    EXPECT_TRUE(mainThread->QueryBundleName(testPid).empty());
+}
+
+/**
+ * @tc.name: GetScreenSupportedHDRFormats001
+ * @tc.desc: test GetScreenSupportedHDRFormats001 with invalid parameters
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceConnectionTest, GetScreenSupportedHDRFormats001, TestSize.Level1)
+{
+    // tc1 : empty screen manager
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    sptr<RSIConnectionToken> token = new IRemoteStub<RSIConnectionToken>();
+ 
+    auto rsRenderServiceConnection = new RSClientToServiceConnection(
+        0, nullptr, nullptr, mainThread, nullptr, token->AsObject(), nullptr); 
+    ScreenId id = 0;
+    std::vector<ScreenHDRFormat> hdrFormats;
+    EXPECT_EQ(rsRenderServiceConnection->GetScreenSupportedHDRFormats(id, hdrFormats), StatusCode::SCREEN_NOT_FOUND);    
+}
+ 
+/**
+ * @tc.name: GetScreenHDRCapability001
+ * @tc.desc: test GetScreenHDRCapability001 with invalid parameters
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceConnectionTest, GetScreenHDRCapability001, TestSize.Level1)
+{
+    // tc1 : empty screen manager
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    sptr<RSIConnectionToken> token = new IRemoteStub<RSIConnectionToken>();
+ 
+    auto rsRenderServiceConnection = new RSClientToServiceConnection(
+        0, nullptr, nullptr, mainThread, nullptr, token->AsObject(), nullptr); 
+    ScreenId id = 0;
+    RSScreenHDRCapability screenHdrCapability;
+    EXPECT_EQ(rsRenderServiceConnection->GetScreenHDRCapability(id, screenHdrCapability), StatusCode::SCREEN_NOT_FOUND);
+}
+ 
+ 
+/**
+ * @tc.name: GetScreenHDRCapability001
+ * @tc.desc: test GetScreenHDRCapability001 with invalid parameters
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceConnectionTest, GetScreenHDRCapability002, TestSize.Level1)
+{
+    // tc1 : empty screen manager
+    auto mainThread = RSMainThread::Instance();
+    ASSERT_NE(mainThread, nullptr);
+    sptr<RSIConnectionToken> token = new IRemoteStub<RSIConnectionToken>();
+ 
+    auto rsRenderServiceConnection = new RSClientToServiceConnection(
+        0, nullptr, nullptr, mainThread, screenManager_, token->AsObject(), nullptr);
+    ScreenId id = 0;
+    RSScreenHDRCapability screenHdrCapability;
+    EXPECT_EQ(rsRenderServiceConnection->GetScreenHDRCapability(id, screenHdrCapability), StatusCode::SCREEN_NOT_FOUND);
+}
+ 
+/**
+ * @tc.name: GetBitmap
+ * @tc.desc: test GetBitmap
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceConnectionTest, GetBitmap, TestSize.Level1)
+{
+    sptr<RSIConnectionToken> token = new IRemoteStub<RSIConnectionToken>();
+    NodeId id = 1;
+    Drawing::Bitmap bitmap;
+ 
+    // case 1: mainThread null
+    {
+        sptr<RSClientToServiceConnection> connection =
+            new RSClientToServiceConnection(0, nullptr, nullptr, nullptr, nullptr, token->AsObject(), nullptr);
+        EXPECT_FALSE(connection->GetBitmap(id, bitmap));
+    }
+ 
+    // case 2: mainThread not null
+    {
+        RSMainThread* mainThread = new RSMainThread();
+        mainThread->runner_ = OHOS::AppExecFwk::EventRunner::Create(true);
+        mainThread->handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(mainThread->runner_);
+        sptr<RSClientToServiceConnection> connection = new RSClientToServiceConnection(
+            0, nullptr, nullptr, mainThread, screenManager_, token->AsObject(), nullptr);
+        connection->GetBitmap(id, bitmap);
+        delete mainThread;
+    }
+}
+ 
+/**
+ * @tc.name: CreateNodeAndSurface
+ * @tc.desc: test CreateNodeAndSurface
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceConnectionTest, CreateNodeAndSurface, TestSize.Level1)
+{
+    sptr<RSIConnectionToken> token = new IRemoteStub<RSIConnectionToken>();
+    RSSurfaceRenderNodeConfig config = {.id = 1,
+                                        .name = "surfaceTestName",
+                                        .nodeType = RSSurfaceNodeType::DEFAULT,
+                                        .isTextureExportNode = false,
+                                        .isSync = false,
+                                        .surfaceWindowType = SurfaceWindowType::DEFAULT_WINDOW};
+ 
+    // case 1: mainThread null
+    {
+        sptr<RSClientToServiceConnection> connection =
+            new RSClientToServiceConnection(0, nullptr, nullptr, nullptr, nullptr, token->AsObject(), nullptr);
+        EXPECT_FALSE(connection->CreateNodeAndSurface(config, false));
+    }
+ 
+    // case 2: mainThread not null
+    {
+        RSMainThread* mainThread = new RSMainThread();
+        mainThread->runner_ = OHOS::AppExecFwk::EventRunner::Create(true);
+        mainThread->handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(mainThread->runner_);
+        sptr<RSClientToServiceConnection> connection = new RSClientToServiceConnection(
+            0, nullptr, nullptr, mainThread, screenManager_, token->AsObject(), nullptr);
+        connection->CreateNodeAndSurface(config, false);
+ 
+        config.isSync = true;
+        connection->CreateNodeAndSurface(config, false);
+        delete mainThread;
+    }
+}
 
 /**
  * @tc.name: CleanAllTest
@@ -633,7 +764,7 @@ HWTEST_F(RSRenderServiceConnectionTest, CleanAllTest, TestSize.Level1)
     mainThread->runner_ = OHOS::AppExecFwk::EventRunner::Create(true);
     mainThread->handler_ = std::make_shared<OHOS::AppExecFwk::EventHandler>(mainThread->runner_);
     sptr<RSClientToServiceConnection> connection =
-        new RSClientToServiceConnection(0, nullptr, mainThread, CreateOrGetScreenManager(), token->AsObject(), nullptr);
+        new RSClientToServiceConnection(0, nullptr, nullptr, mainThread, screenManager_, token->AsObject(), nullptr);
     ASSERT_FALSE(connection->cleanDone_);
     connection->CleanAll(false);
     delete mainThread;
@@ -649,6 +780,7 @@ HWTEST_F(RSRenderServiceConnectionTest, CleanAllTest, TestSize.Level1)
  */
 HWTEST_F(RSRenderServiceConnectionTest, RegisterCanvasCallbackAndCleanTest, TestSize.Level1)
 {
+
     pid_t testPid = 12345;
     sptr<RSIConnectionToken> token1 = new IRemoteStub<RSIConnectionToken>();
     sptr<RSScreenManagerAgent> screenManagerAgent_ = new RSScreenManagerAgent(CreateOrGetScreenManager());
@@ -661,7 +793,7 @@ HWTEST_F(RSRenderServiceConnectionTest, RegisterCanvasCallbackAndCleanTest, Test
     std::shared_ptr<RSRenderPipeline> renderPipeline_ = RSRenderPipeline::Create(handler, nullptr, nullptr, nullptr);
     sptr<RSRenderPipelineAgent> renderPipelineAgent_ = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline_);
     auto clientToRenderConnection =
-        new RSClientToRenderConnection(g_pid, renderPipelineAgent_, token2_->AsObject());
+        new RSClientToRenderConnection(g_pid, nullptr, renderPipelineAgent_, token2_->AsObject());
     ASSERT_NE(clientToRenderConnection, nullptr);
 
     // Test RegisterCanvasCallback with valid callback

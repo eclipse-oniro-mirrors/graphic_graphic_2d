@@ -2101,7 +2101,7 @@ HWTEST_F(RSUifirstManagerTest2, NotifyUIStartingWindowTest002, TestSize.Level1)
  * @tc.name: UpdateStartingWindowContentReadyTest001
  * @tc.desc: Test UpdateStartingWindowContentReady early return and no-match branches
  * @tc.type:FUNC
- * @tc.require: issue27213
+ * @tc.require:
  */
 HWTEST_F(RSUifirstManagerTest2, UpdateStartingWindowContentReadyTest001, TestSize.Level1)
 {
@@ -2138,7 +2138,7 @@ HWTEST_F(RSUifirstManagerTest2, UpdateStartingWindowContentReadyTest001, TestSiz
  * @tc.name: UpdateStartingWindowContentReadyTest002
  * @tc.desc: Test UpdateStartingWindowContentReady stamps content app window ready state
  * @tc.type:FUNC
- * @tc.require: issue27213
+ * @tc.require:
  */
 HWTEST_F(RSUifirstManagerTest2, UpdateStartingWindowContentReadyTest002, TestSize.Level1)
 {

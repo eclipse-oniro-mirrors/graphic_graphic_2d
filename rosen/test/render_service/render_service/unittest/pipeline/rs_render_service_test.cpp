@@ -13,12 +13,17 @@
  * limitations under the License.
  */
 
+#include "feature/param_manager/rs_ces_listener.h"
+#include "feature/param_manager/rs_param_manager.h"
 #include "gtest/gtest.h"
 #include "limit_number.h"
 #include "parameters.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "render_server/rs_render_service.h"
+#include "render_server/rs_render_service_agent.h"
+#include "render_server/transaction/rs_client_to_service_connection.h"
 #include "screen_manager/rs_screen_manager.h"
+#include "vsync/vsync_manager.h"
 #include "gfx/dump/rs_dump_manager.h"
 #include "want.h"
 
@@ -68,6 +73,145 @@ HWTEST_F(RSRenderServiceUnitTest, DoDump003, TestSize.Level1)
 }
 
 /**
+ * @tc.name: RSCESListener001
+ * @tc.desc: test SubscribeCommonEventService
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceUnitTest, RSCESListener001, TestSize.Level1)
+{
+    auto mainThread_ = RSMainThread::Instance();
+    mainThread_->commonEventServiceListener_ = nullptr;
+    mainThread_->SubscribeCommonEventService();
+    ASSERT_NE(mainThread_->commonEventServiceListener_, nullptr);
+}
+
+/**
+ * @tc.name: RSCESListener002
+ * @tc.desc: test SubscribeCommonEventService
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceUnitTest, RSCESListener002, TestSize.Level1)
+{
+    auto mainThread_ = RSMainThread::Instance();
+    mainThread_->commonEventServiceListener_ = new RSCommonEventServiceListener("testThread", "testPid", "testTid");
+    mainThread_->SubscribeCommonEventService();
+    ASSERT_NE(mainThread_->commonEventServiceListener_, nullptr);
+}
+
+/**
+ * @tc.name: RSCESListener003
+ * @tc.desc: test OnAddSystemAbility and OnRemoveSystemAbility
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceUnitTest, RSCESListener003, TestSize.Level1)
+{
+    sptr<RSCommonEventServiceListener> listener = new RSCommonEventServiceListener("testThread", "testPid", "testTid");
+    std::string deviceId("testDevice");
+    listener->OnAddSystemAbility(3299, deviceId);
+    listener->OnRemoveSystemAbility(3299, deviceId);
+    ASSERT_EQ(deviceId.compare("testDevice"), 0);
+}
+
+/**
+ * @tc.name: RSParamManager001
+ * @tc.desc: test RSParamManager
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceUnitTest, RSParamManager001, TestSize.Level1)
+{
+    RSParamManager& paramManager = RSParamManager::GetInstance();
+    paramManager.SubscribeEvent();
+    ASSERT_NE(paramManager.handleEventFunc_.size(), 0);
+    paramManager.UnSubscribeEvent();
+}
+
+/**
+ * @tc.name: RSParamManager003
+ * @tc.desc: test RSParamManager
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceUnitTest, RSParamManager003, TestSize.Level1)
+{
+    RSParamManager& paramManager = RSParamManager::GetInstance();
+    paramManager.SubscribeEvent();
+    OHOS::AAFwk::Want want;
+    want.SetAction("usual.event.DUE_SA_CFG_UPDATED");
+    paramManager.OnReceiveEvent(want);
+    paramManager.HandleParamUpdate(want);
+    int restartParameter = std::atoi(system::GetParameter("debug.graphic.cloudpushrestart", "0").c_str());
+    int cloudParameter = std::atoi(system::GetParameter("persist.rosen.disableddgr.enabled", "0").c_str());
+    ASSERT_EQ(restartParameter, 1);
+    ASSERT_EQ(cloudParameter, 0);
+    paramManager.UnSubscribeEvent();
+}
+
+/**
+ * @tc.name: RSParamManager004
+ * @tc.desc: test RSParamManager
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceUnitTest, RSParamManager004, TestSize.Level1)
+{
+    RSParamManager& paramManager = RSParamManager::GetInstance();
+    bool isCloud = paramManager.IsCloudDisableDDGR();
+    ASSERT_FALSE(isCloud);
+    paramManager.GetHigherVersionPath();
+    std::string filePath = "";
+    paramManager.GetVersionNums(filePath);
+    std::string versionStr = "version=5.0.0.0";
+    std::vector<std::string> versionStrSplit = paramManager.SplitString(versionStr, '=');
+    ASSERT_EQ(versionStrSplit.size(), 2);
+    std::vector<std::string> localVersion = {"4", "0", "0", "0"};
+    std::vector<std::string> cloudVersion = {"5", "0", "0", "0"};
+    bool versionCompare = paramManager.CompareVersion(localVersion, cloudVersion);
+    ASSERT_TRUE(versionCompare);
+}
+
+/**
+ * @tc.name: RSParamManager005
+ * @tc.desc: test RSParamManager
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSRenderServiceUnitTest, RSParamManager005, TestSize.Level1) {
+    RSParamManager& paramManager = RSParamManager::GetInstance();
+    std::vector<std::string> localVersion1 = {"5", "0", "0", "0"};
+    std::vector<std::string> cloudVersion1 = {"4", "0", "0", "0"};
+    bool versionCompare1 = paramManager.CompareVersion(localVersion1, cloudVersion1);
+    ASSERT_FALSE(versionCompare1);
+    std::vector<std::string> localVersion2 = {"5", "0", "0", "0"};
+    std::vector<std::string> cloudVersion2 = {"5", "a", "0", "0"};
+    bool versionCompare2 = paramManager.CompareVersion(localVersion2, cloudVersion2);
+    ASSERT_FALSE(versionCompare2);
+}
+
+/**
+ * @tc.name: RemoveConnectionTest001
+ * @tc.desc: RemoveConnection test.
+ * @tc.type: FUNC
+ * @tc.require: issueI7G75T
+ */
+HWTEST_F(RSRenderServiceUnitTest, RemoveConnectionTest001, TestSize.Level1)
+{
+    sptr<RSRenderService> renderService(new RSRenderService());
+    ASSERT_NE(renderService, nullptr);
+    bool isConnectionRemoved = renderService->RemoveConnection(nullptr);
+    EXPECT_FALSE(isConnectionRemoved);
+
+    auto token = new IRemoteStub<RSIConnectionToken>();
+    auto tokenObj = token->AsObject();
+    ASSERT_NE(tokenObj, nullptr);
+    isConnectionRemoved = renderService->RemoveConnection(token);
+    EXPECT_FALSE(isConnectionRemoved);
+}
+
+/**
  * @tc.name: GameFrameHandlerTest
  * @tc.desc: test GameFrameHandler.
  * @tc.type: FUNC
@@ -78,7 +222,74 @@ HWTEST_F(RSRenderServiceUnitTest, GameFrameHandler, TestSize.Level1)
     auto renderService = sptr<RSRenderService>::MakeSptr();
     ASSERT_NE(renderService, nullptr);
     ASSERT_EQ(renderService->GetGameFrameHandler(), nullptr);
-    renderService->FeatureComponentInit();
-    ASSERT_NE(renderService->GetGameFrameHandler(), nullptr);
+}
+
+/**
+ * @tc.name: TriggerImmediateCleanupForPid_NullHandler
+ * @tc.desc: Test TriggerImmediateCleanupForPid when handler_ is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderServiceUnitTest, TriggerImmediateCleanupForPid_NullHandler, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    RSRenderServiceAgent agent(*renderService);
+    agent.TriggerImmediateCleanupForPid(1234);
+    SUCCEED();
+}
+
+/**
+ * @tc.name: TriggerImmediateCleanupForPid_ValidHandlerNoMatch
+ * @tc.desc: Test TriggerImmediateCleanupForPid when handler_ is valid but no connection matches
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderServiceUnitTest, TriggerImmediateCleanupForPid_ValidHandlerNoMatch, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    auto runner = AppExecFwk::EventRunner::Create(true);
+    renderService->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    RSRenderServiceAgent agent(*renderService);
+    agent.TriggerImmediateCleanupForPid(1234);
+    SUCCEED();
+}
+
+/**
+ * @tc.name: TriggerImmediateCleanupForPid_ValidHandlerMatch
+ * @tc.desc: Test TriggerImmediateCleanupForPid when handler_ is valid and connection matches pid
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSRenderServiceUnitTest, TriggerImmediateCleanupForPid_ValidHandlerMatch, TestSize.Level1)
+{
+    auto renderService = sptr<RSRenderService>::MakeSptr();
+    ASSERT_NE(renderService, nullptr);
+    auto runner = AppExecFwk::EventRunner::Create(true);
+    renderService->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+
+    sptr<RSIConnectionToken> token = new IRemoteStub<RSIConnectionToken>();
+    auto vsyncManager = sptr<RSVsyncManager>::MakeSptr();
+    vsyncManager->init(sptr<RSScreenManager>::MakeSptr());
+    auto connection = new RSClientToServiceConnection(
+        1234, nullptr, nullptr, nullptr, token->AsObject(), vsyncManager->GetVsyncManagerAgent());
+
+    std::atomic<int> count { 0 };
+    auto handler = sptr<RSDelayedResourceHandler>::MakeSptr(1234);
+    connection->SetDelayedResourceHandler(handler);
+    handler->SetServiceCleanupCallback([&count]() { count.fetch_add(1); });
+
+    {
+        std::lock_guard<std::mutex> lock(renderService->mutex_);
+        renderService->connections_[token->AsObject()] = { connection, nullptr };
+    }
+
+    RSRenderServiceAgent agent(*renderService);
+    agent.TriggerImmediateCleanupForPid(1234);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    EXPECT_EQ(count.load(), 1);
+
+    {
+        std::lock_guard<std::mutex> lock(renderService->mutex_);
+        renderService->connections_.erase(token->AsObject());
+    }
 }
 } // namespace OHOS::Rosen

@@ -161,7 +161,7 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, CreateSurfaceNodeLayerInfoLayerLinearMatri
 
 /**
  * @tc.name: CreateSurfaceNodeLayerInfoVcldInfo
- * @tc.desc: CreateSurfaceNodeLayerInfo, input surfaceNode with vcldInfo
+ * @tc.desc: CreateSurfaceNodeLayerInfo, input surfaceNode with VcldInfo
  * @tc.type: FUNC
  * @tc.require: issueIBQDHZ
  */
@@ -422,9 +422,9 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, CreateScreenNodeLayerInfo004, TestSize.Lev
     }
     auto screenDrawable = static_cast<DrawableV2::RSScreenRenderNodeDrawable*>(screenNode->GetRenderDrawable().get());
     ASSERT_NE(screenDrawable, nullptr);
-
+    
     screenDrawable->surfaceHandler_ = nullptr;
-
+    
     RequestLayerInfo info;
     bool ret = RSUniHwcPrevalidateUtil::CreateScreenNodeLayerInfo(
         DEFAULT_Z_ORDER, screenNode, defaultProperty_, info);
@@ -690,7 +690,7 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, PreVaildate001, TestSize.Level1)
     auto& util = RSUniHwcPrevalidateUtil::GetInstance();
     ScreenId id = 0;
     std::vector<RequestLayerInfo> infos;
-    std::map<uint64_t, LayerStrategyWithOpr> strategy;
+    std::map<uint64_t, RequestCompositionType> strategy;
     if (util.preValidateFunc_) {
         bool ret = util.PreValidate(id, infos, strategy);
         ASSERT_EQ(ret, true);
@@ -744,7 +744,7 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, CollectSurfaceNodeLayerInfo002, TestSize.L
     hwcNode->nodeType_ = RSSurfaceNodeType::SELF_DRAWING_NODE;
     hwcNode->isHardwareEnabledNode_ = true;
     screenNode->curMainAndLeashSurfaceNodes_.emplace_back(surfaceNode);
-    screenNode->GetAllHwcNodeAndFilterNode().push_back(hwcNode);
+    screenNode->GetAllHwcNodeAndFilterNode().push_back(RSRenderNode::WeakPtr(hwcNode));
     screenNode->UpdateChildHwcNode();
 
     uint32_t zOrder = DEFAULT_Z_ORDER;
@@ -810,7 +810,7 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, CollectSurfaceNodeLayerInfo004, TestSize.L
 
     screenNode->curMainAndLeashSurfaceNodes_.emplace_back(surfaceNode1);
     screenNode->curMainAndLeashSurfaceNodes_.emplace_back(surfaceNode2);
-    screenNode->GetAllHwcNodeAndFilterNode().push_back(hwcNode);
+    screenNode->GetAllHwcNodeAndFilterNode().push_back(RSRenderNode::WeakPtr(hwcNode));
     screenNode->UpdateChildHwcNode();
 
     uint32_t zOrder = DEFAULT_Z_ORDER;
@@ -838,9 +838,9 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, UpdateSurfaceLayerUsage, TestSize.Level1)
 
 /**
  * @tc.name: SetVcldInfoTest
- * @tc.desc: Test SetVcldInfoTest
+ * @tc.desc: Test SetVcldInfo
  * @tc.type: FUNC
- * @tc.require: issueIAZAWR
+ * @tc.require: issueIAX2NE
  */
 HWTEST_F(RSUniHwcPrevalidateUtilTest, SetVcldInfoTest, TestSize.Level1)
 {
@@ -859,9 +859,9 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, SetVcldInfoTest, TestSize.Level1)
 
 /**
  * @tc.name: ResetVcldInfoTest
- * @tc.desc: Test ResetVcldInfoTest
+ * @tc.desc: Test ResetVcldInfo
  * @tc.type: FUNC
- * @tc.require: issueIAZAWR
+ * @tc.require: issueIAX2NE
  */
 HWTEST_F(RSUniHwcPrevalidateUtilTest, ResetVcldInfoTest, TestSize.Level1)
 {
@@ -871,6 +871,7 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, ResetVcldInfoTest, TestSize.Level1)
     ASSERT_EQ(node->stagingRenderParams_, nullptr);
     node->ResetVcldInfo();
 }
+
 
 /**
  * @tc.name: CollectSurfaceNodeLayerInfo005
@@ -1067,7 +1068,7 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, CollectLayerInfo002, TestSize.Level1)
     hwcNode->dstRect_ = { DEFAULT_POSITION, DEFAULT_POSITION, DEFAULT_WIDTH, DEFAULT_HEIGHT };
     screenNode->GetAllHwcNodeAndFilterNode().push_back(RSRenderNode::WeakPtr(hwcNode));
     screenNode->UpdateChildHwcNode();
-
+ 
     auto ret = RSUniHwcPrevalidateUtil::CollectLayerInfo(screenNode, DEFAULT_Z_ORDER);
     ASSERT_EQ(ret.size(), 1);
 }
@@ -1091,7 +1092,7 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, CollectLayerInfo003, TestSize.Level1)
     hwcNode->dstRect_ = { DEFAULT_POSITION, DEFAULT_POSITION, DEFAULT_WIDTH, DEFAULT_HEIGHT };
     screenNode->GetAllHwcNodeAndFilterNode().push_back(RSRenderNode::WeakPtr(hwcNode));
     screenNode->UpdateChildHwcNode();
-
+ 
     auto tempNode = RSTestUtil::CreateSurfaceNodeWithBuffer();
     ASSERT_NE(tempNode, nullptr);
     screenNode->renderDrawable_ = std::make_shared<DrawableV2::RSScreenRenderNodeDrawable>(screenNode);
@@ -1099,7 +1100,7 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, CollectLayerInfo003, TestSize.Level1)
         screenNode->GetRenderDrawable().get());
     ASSERT_NE(screenDrawable, nullptr);
     screenDrawable->surfaceHandler_ = tempNode->GetRSSurfaceHandler();
-
+ 
     auto ret = RSUniHwcPrevalidateUtil::CollectLayerInfo(screenNode, DEFAULT_Z_ORDER);
     ASSERT_EQ(ret.size(), 2);
 }
@@ -1114,11 +1115,11 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, AddRcdLayers001, TestSize.Level1)
 {
     auto origParam = OHOS::system::GetParameter("persist.rosen.screenroundcornerrcd.enabled", "1");
     OHOS::system::SetParameter("persist.rosen.screenroundcornerrcd.enabled", "0");
-
+ 
     std::vector<RequestLayerInfo> prevalidLayers;
     RSUniHwcPrevalidateUtil::AddRcdLayers(prevalidLayers, 0, defaultProperty_);
     ASSERT_EQ(prevalidLayers.size(), 0);
-
+ 
     OHOS::system::SetParameter("persist.rosen.screenroundcornerrcd.enabled", origParam.c_str());
 }
 
@@ -1136,11 +1137,11 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, AddRcdLayers002, TestSize.Level1)
     ASSERT_NE(rcdNode, nullptr);
     rcdManager.bottomSurfaceNodeMap_[screenId] = rcdNode;
     rcdManager.topSurfaceNodeMap_.erase(screenId);
-
+ 
     std::vector<RequestLayerInfo> prevalidLayers;
     RSUniHwcPrevalidateUtil::AddRcdLayers(prevalidLayers, screenId, defaultProperty_);
     ASSERT_EQ(prevalidLayers.size(), 1);
-
+ 
     rcdManager.bottomSurfaceNodeMap_.erase(screenId);
 }
 
@@ -1160,11 +1161,11 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, AddRcdLayers003, TestSize.Level1)
     rcdNode->SetConsumer(csurf);
     rcdManager.bottomSurfaceNodeMap_[screenId] = rcdNode;
     rcdManager.topSurfaceNodeMap_.erase(screenId);
-
+ 
     std::vector<RequestLayerInfo> prevalidLayers;
     RSUniHwcPrevalidateUtil::AddRcdLayers(prevalidLayers, screenId, defaultProperty_);
     ASSERT_EQ(prevalidLayers.size(), 0);
-
+ 
     rcdManager.bottomSurfaceNodeMap_.erase(screenId);
 }
 
@@ -1182,11 +1183,11 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, AddRcdLayers004, TestSize.Level1)
     auto rcdNode = RSTestUtil::CreateRcdNodeWithBuffer();
     ASSERT_NE(rcdNode, nullptr);
     rcdManager.topSurfaceNodeMap_[screenId] = rcdNode;
-
+ 
     std::vector<RequestLayerInfo> prevalidLayers;
     RSUniHwcPrevalidateUtil::AddRcdLayers(prevalidLayers, screenId, defaultProperty_);
     ASSERT_EQ(prevalidLayers.size(), 1);
-
+ 
     rcdManager.topSurfaceNodeMap_.erase(screenId);
 }
 
@@ -1206,11 +1207,11 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, AddRcdLayers005, TestSize.Level1)
     auto csurf = IConsumerSurface::Create("RcdTopNoBuffer");
     rcdNode->SetConsumer(csurf);
     rcdManager.topSurfaceNodeMap_[screenId] = rcdNode;
-
+ 
     std::vector<RequestLayerInfo> prevalidLayers;
     RSUniHwcPrevalidateUtil::AddRcdLayers(prevalidLayers, screenId, defaultProperty_);
     ASSERT_EQ(prevalidLayers.size(), 0);
-
+ 
     rcdManager.topSurfaceNodeMap_.erase(screenId);
 }
 
@@ -1230,11 +1231,11 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, AddRcdLayers006, TestSize.Level1)
     ASSERT_NE(topNode, nullptr);
     rcdManager.bottomSurfaceNodeMap_[screenId] = bottomNode;
     rcdManager.topSurfaceNodeMap_[screenId] = topNode;
-
+ 
     std::vector<RequestLayerInfo> prevalidLayers;
     RSUniHwcPrevalidateUtil::AddRcdLayers(prevalidLayers, screenId, defaultProperty_);
     ASSERT_EQ(prevalidLayers.size(), 2);
-
+ 
     rcdManager.bottomSurfaceNodeMap_.erase(screenId);
     rcdManager.topSurfaceNodeMap_.erase(screenId);
 }
@@ -1258,7 +1259,7 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, CollectSurfaceNodeLayerInfo006, TestSize.L
     hwcNode->dstRect_ = { DEFAULT_POSITION, DEFAULT_POSITION, DEFAULT_WIDTH, DEFAULT_HEIGHT };
     screenNode->GetAllHwcNodeAndFilterNode().push_back(RSRenderNode::WeakPtr(hwcNode));
     screenNode->UpdateChildHwcNode();
-
+ 
     std::vector<RequestLayerInfo> prevalidLayers;
     uint32_t zOrder = DEFAULT_Z_ORDER;
     RSUniHwcPrevalidateUtil::CollectSurfaceNodeLayerInfo(prevalidLayers, screenNode, zOrder, defaultProperty_);
@@ -1704,7 +1705,7 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, UpdateScreenUsage002, TestSize.Level1)
  */
 HWTEST_F(RSUniHwcPrevalidateUtilTest, ProcessOfflineStrategy001, TestSize.Level2)
 {
-    std::map<uint64_t, LayerStrategyWithOpr> strategy;
+    std::map<uint64_t, RequestCompositionType> strategy;
     RSUniHwcPrevalidateParamUtil::ProcessOfflineStrategy(strategy);
 }
 
@@ -1716,23 +1717,21 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, ProcessOfflineStrategy001, TestSize.Level2
  */
 HWTEST_F(RSUniHwcPrevalidateUtilTest, ProcessOfflineStrategy002, TestSize.Level2)
 {
-    std::map<uint64_t, LayerStrategyWithOpr> strategy;
-    strategy[1].compositionType = RequestCompositionType::OFFLINE_DEVICE;
-    strategy[1].operatorMask = ~0ULL;
+    std::map<uint64_t, RequestCompositionType> strategy;
+    strategy[1] = RequestCompositionType::OFFLINE_DEVICE;
     RSUniHwcPrevalidateParamUtil::ProcessOfflineStrategy(strategy);
 }
 
 /*
  * @tc.name: ProcessOfflineStrategy003
- * @tc.desc: Test ProcessOfflineStrategy with OFFLINE_DEVICE and VCLD off (operatorMask bit0=0)
+ * @tc.desc: Test ProcessOfflineStrategy with OFFLINE_VCLD_OFF (if-true, second condition)
  * @tc.type: FUNC
  * @tc.require:
  */
 HWTEST_F(RSUniHwcPrevalidateUtilTest, ProcessOfflineStrategy003, TestSize.Level2)
 {
-    std::map<uint64_t, LayerStrategyWithOpr> strategy;
-    strategy[1].compositionType = RequestCompositionType::OFFLINE_DEVICE;
-    strategy[1].operatorMask = ~0ULL & ~OPERATOR_BIT_VCLD;
+    std::map<uint64_t, RequestCompositionType> strategy;
+    strategy[1] = RequestCompositionType::OFFLINE_VCLD_OFF;
     RSUniHwcPrevalidateParamUtil::ProcessOfflineStrategy(strategy);
 }
 
@@ -1744,8 +1743,8 @@ HWTEST_F(RSUniHwcPrevalidateUtilTest, ProcessOfflineStrategy003, TestSize.Level2
  */
 HWTEST_F(RSUniHwcPrevalidateUtilTest, ProcessOfflineStrategy004, TestSize.Level2)
 {
-    std::map<uint64_t, LayerStrategyWithOpr> strategy;
-    strategy[1].compositionType = RequestCompositionType::DEVICE;
+    std::map<uint64_t, RequestCompositionType> strategy;
+    strategy[1] = RequestCompositionType::DEVICE;
     RSUniHwcPrevalidateParamUtil::ProcessOfflineStrategy(strategy);
 }
 }

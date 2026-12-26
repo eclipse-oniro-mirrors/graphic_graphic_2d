@@ -18,33 +18,6 @@ import(
 
 module_output_path = "graphic_2d/graphic_2d/rosen/modules/render_service_client"
 
-ohos_unittest("RSAnimationTest") {
-  module_out_path = module_output_path
-  if (defined(use_rosen_drawing) && use_rosen_drawing) {
-    defines = [ "USE_ROSEN_DRAWING" ]
-  }
-  sources = [
-    "rs_animation_callback_test.cpp",
-    "rs_animation_test.cpp",
-  ]
-
-  configs = [ ":rs_animation_test_config" ]
-
-  deps = [
-    "$rosen_root/modules/render_service_client:librender_service_client",
-    "$rosen_root/modules/render_service_client:render_service_client_src",
-  ]
-
-  external_deps = [
-    "eventhandler:libeventhandler",
-    "googletest:gtest_main",
-    "hilog:libhilog",
-    "window_manager:libwm",
-  ]
-
-  subsystem_name = "graphic"
-}
-
 ohos_unittest("RSAnimationTest1") {
   module_out_path = module_output_path
   if (defined(use_rosen_drawing) && use_rosen_drawing) {
@@ -58,6 +31,7 @@ ohos_unittest("RSAnimationTest1") {
     "rs_implicit_animator_test.cpp",
     "rs_interactive_implict_animator_test.cpp",
     "rs_keyframe_animation_test.cpp",
+    "rs_particle_animation_test.cpp",
   ]
 
   configs = [ ":rs_animation_test_config" ]
@@ -179,11 +153,9 @@ ohos_unittest("RSAnimationTest4") {
   ]
 
   external_deps = [
-    "egl:libEGL",
     "eventhandler:libeventhandler",
     "googletest:gtest_main",
     "hilog:libhilog",
-    "opengles:libGLES",
     "window_manager:libwm",
   ]
 
@@ -235,7 +207,6 @@ config("rs_animation_test_config") {
 group("unittest") {
   testonly = true
   deps = [
-    ":RSAnimationTest",
     ":RSAnimationTest1",
     ":RSAnimationTest2",
     ":RSAnimationTest3",

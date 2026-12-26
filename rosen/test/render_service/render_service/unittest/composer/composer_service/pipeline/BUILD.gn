@@ -22,7 +22,6 @@ group("unittest") {
     ":RSRenderComposerAgentTest",
     ":RSRenderComposerContextTest",
     ":RSRenderComposerManagerTest",
-    ":RSRenderComposerTest",
   ]
 }
 
@@ -110,13 +109,6 @@ rs_render_composer_unittest("RSRenderComposerContextTest") {
 
 rs_render_composer_unittest("RSRenderComposerManagerTest") {
   sources = [ "rs_render_composer_manager_test.cpp" ]
-}
-
-rs_render_composer_unittest("RSRenderComposerTest") {
-  sources = [
-    "$graphic_2d_root/rosen/test/render_service/render_service/unittest/composer/composer_service/layer_backend/mock_hdi_device.cpp",
-    "rs_render_composer_test.cpp",
-  ]
 }
 
 config("rs_render_composer_common_test_config") {

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#define private public
+
 #include <memory>
 #include <string>
 #include <unistd.h>
@@ -624,7 +626,7 @@ HWTEST_F(RSTunnelLayerHelperTest, OnBufferAvailable002, TestSize.Level1)
     ASSERT_EQ(tunnelRuntime.GetPhase(), RSTunnelRuntimeState::Phase::NORMAL_COMMITTED);
     ScopedRegisteredSurfaceNode registeredNode(context.node);
     ASSERT_TRUE(registeredNode.IsRegistered());
-    AttachNodeToScreen(context.node, 0);
+    context.node->screenId_ = 0;
     auto connection = sptr<RecordingRenderToComposerConnection>::MakeSptr();
     auto composerManager = CreateRecordingComposerManager(context.node->GetId(), connection);
     ASSERT_NE(composerManager, nullptr);
@@ -780,8 +782,6 @@ HWTEST_F(RSTunnelLayerHelperTest, TryCommitTunnelLayerBufferDirect006, TestSize.
     ASSERT_TRUE(tunnelRuntime.SetActiveFromTunnelLayerAvailable(tunnelRuntime.GetTunnelLayerGeneration()));
     ScopedRegisteredSurfaceNode registeredNode(context.node);
     ASSERT_TRUE(registeredNode.IsRegistered());
-    // CreateRecordingComposerManager registers the client under screenId 0,
-    // so align node screenId to ensure CreateTunnelLayer can find the composer client.
     context.node->screenId_ = 0;
 
     auto connection = sptr<RecordingRenderToComposerConnection>::MakeSptr();
@@ -941,7 +941,7 @@ HWTEST_F(RSTunnelLayerHelperTest, TryCommitPendingBuffer_NullComposerManager_Rel
     ASSERT_TRUE(context.IsProducerReady());
 
     context.producer->SetQueueSize(TEST_QUEUE_SIZE);
-    TunnelLayerState state = { {TUNNEL_TYPE_NONE, 0}, 0, TUNNEL_PROP_INVALID };
+    TunnelLayerState state = { {TUNNEL_TYPE_NONE, 0 }, 0 , TUNNEL_PROP_INVALID };
     ASSERT_TRUE(SetTunnelInfoForConsumer(context.consumer, state));
     auto& tunnelRuntime = *context.node->GetTunnelRuntimeState();
     tunnelRuntime.SetLayerInfo(state.tunnelLayerId, state.property);
@@ -1082,7 +1082,7 @@ HWTEST_F(RSTunnelLayerHelperTest, CreateTunnelLayer_ReturnsEarlyWhenUniBufferCou
 
     auto connection = sptr<RecordingRenderToComposerConnection>::MakeSptr();
     constexpr ScreenId testScreenId = 0;
-    AttachNodeToScreen(context.node, testScreenId);
+    context.node->screenId_ = testScreenId;
     auto composerClientManager = CreateRecordingComposerManager(context.node->GetId(), connection);
     ASSERT_NE(composerClientManager, nullptr);
     auto composerClient = composerClientManager->GetComposerClient(testScreenId);
@@ -1117,7 +1117,7 @@ HWTEST_F(RSTunnelLayerHelperTest, CreateTunnelLayer_InsertsUniOnDrawSet_WhenBuff
     auto composerClientManager = CreateRecordingComposerManager(context.node->GetId(), connection);
     ASSERT_NE(composerClientManager, nullptr);
     constexpr ScreenId testScreenId = 0;
-    AttachNodeToScreen(context.node, testScreenId);
+    context.node->screenId_ = testScreenId;
     auto composerClient = composerClientManager->GetComposerClient(testScreenId);
     ASSERT_NE(composerClient, nullptr);
     auto composerContext = composerClient->GetComposerContext();
@@ -1159,7 +1159,7 @@ HWTEST_F(RSTunnelLayerHelperTest, CreateTunnelLayer_SkipsInsertUniOnDrawSet_When
     auto composerClientManager = CreateRecordingComposerManager(context.node->GetId(), connection);
     ASSERT_NE(composerClientManager, nullptr);
     constexpr ScreenId testScreenId = 0;
-    AttachNodeToScreen(context.node, testScreenId);
+    context.node->screenId_ = testScreenId;
     auto composerClient = composerClientManager->GetComposerClient(testScreenId);
     ASSERT_NE(composerClient, nullptr);
     auto composerContext = composerClient->GetComposerContext();
@@ -1198,7 +1198,7 @@ HWTEST_F(RSTunnelLayerHelperTest, CreateTunnelLayer_SetsUniBufferOwner_WhenBuffe
     auto composerClientManager = CreateRecordingComposerManager(context.node->GetId(), connection);
     ASSERT_NE(composerClientManager, nullptr);
     constexpr ScreenId testScreenId = 0;
-    AttachNodeToScreen(context.node, testScreenId);
+    context.node->screenId_ = testScreenId;
     auto composerClient = composerClientManager->GetComposerClient(testScreenId);
     ASSERT_NE(composerClient, nullptr);
     auto composerContext = composerClient->GetComposerContext();
@@ -1238,7 +1238,7 @@ HWTEST_F(RSTunnelLayerHelperTest, CreateTunnelLayer_SkipsSetUniBufferOwner_WhenB
     auto composerClientManager = CreateRecordingComposerManager(context.node->GetId(), connection);
     ASSERT_NE(composerClientManager, nullptr);
     constexpr ScreenId testScreenId = 0;
-    AttachNodeToScreen(context.node, testScreenId);
+    context.node->screenId_ = testScreenId;
     auto composerClient = composerClientManager->GetComposerClient(testScreenId);
     ASSERT_NE(composerClient, nullptr);
     auto composerContext = composerClient->GetComposerContext();
@@ -1630,6 +1630,63 @@ HWTEST_F(RSTunnelLayerHelperTest, TryCommitPendingBuffer002, TestSize.Level1)
     EXPECT_TRUE(connection->commitTunnelCalled);
     FrameReport::GetInstance().SetGameScene(getpid(), 0); // FR_GAME_BACKGROUND
     EXPECT_FALSE(FrameReport::GetInstance().HasGameScene());
+}
+
+/**
+ * @tc.name: TryCommitPendingBuffer003
+ * @tc.desc: Cover the runtime_not_active reject in IsNeedResetTunnelStatus: after a pending buffer is
+ *           acquired with an ACTIVE runtime, dropping the runtime back to a non-ACTIVE state before
+ *           TryCommitPendingBuffer makes the helper reject after IsNeedDisableTunnelStatus passed,
+ *           reset the state keeping layer info and release the buffer via its callback.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSTunnelLayerHelperTest, TryCommitPendingBuffer003, TestSize.Level1)
+{
+    ScopedNewTunnelSwitch scopedNewTunnelSwitch(true);
+    auto context = CreateTunnelTestContext(true);
+    ASSERT_TRUE(context.IsProducerReady());
+
+    context.producer->SetQueueSize(TEST_QUEUE_SIZE);
+    TunnelLayerState state;
+    ASSERT_TRUE(SetTunnelInfoForConsumer(context.consumer, state));
+    auto& tunnelRuntime = *context.node->GetTunnelRuntimeState();
+    tunnelRuntime.SetLayerInfo(state.tunnelLayerId, state.property);
+    tunnelRuntime.SetBuilding();
+    ASSERT_TRUE(tunnelRuntime.SetActiveFromTunnelLayerAvailable(tunnelRuntime.GetTunnelLayerGeneration()));
+    ScopedRegisteredSurfaceNode registeredNode(context.node);
+    ASSERT_TRUE(registeredNode.IsRegistered());
+
+    auto connection = sptr<RecordingRenderToComposerConnection>::MakeSptr();
+    connection->commitTunnelResult = GRAPHIC_DISPLAY_SUCCESS;
+    auto composerClientManager = CreateRecordingComposerManager(context.node->GetId(), connection);
+    ASSERT_NE(composerClientManager, nullptr);
+
+    ASSERT_TRUE(FlushProducerBufferForTest(context.producer));
+    context.surfaceHandler->SetAvailableBufferCount(1);
+    RSTunnelRouteArbiter::RefreshGlobalTriggerSnapshot();
+    RSTunnelRouteArbiter::SetTunnelSolePresentLayer(true);
+
+    auto pendingBuffer = RSTunnelLayerHelper::AcquirePendingBuffer(context.node, tunnelRuntime);
+    ASSERT_NE(pendingBuffer.buffer, nullptr);
+    ASSERT_NE(pendingBuffer.bufferOwnerCount_, nullptr);
+    bool releaseCallbackFired = false;
+    pendingBuffer.bufferOwnerCount_->bufferReleaseCb_ =
+        [&releaseCallbackFired](uint64_t) { releaseCallbackFired = true; };
+    // Drop the runtime out of ACTIVE so only IsNeedResetTunnelStatus rejects inside TryCommitPendingBuffer.
+    tunnelRuntime.SetBuilding();
+    ASSERT_FALSE(tunnelRuntime.IsTunnelDirectAllowed());
+
+    EXPECT_FALSE(RSTunnelLayerHelper::TryCommitPendingBuffer(
+        context.node, composerClientManager, false, tunnelRuntime, pendingBuffer));
+    EXPECT_FALSE(connection->commitTunnelCalled);
+    EXPECT_EQ(tunnelRuntime.GetTunnelState(), RSTunnelRuntimeState::TunnelState::NOT_TUNNEL);
+    uint64_t keptTunnelLayerId = 0;
+    uint32_t keptProperty = TUNNEL_PROP_INVALID;
+    tunnelRuntime.GetLayerInfo(keptTunnelLayerId, keptProperty);
+    EXPECT_EQ(keptTunnelLayerId, state.tunnelLayerId);
+    EXPECT_EQ(keptProperty, state.property);
+    EXPECT_TRUE(releaseCallbackFired);
+    EXPECT_EQ(pendingBuffer.bufferOwnerCount_->refCount_.load(), 0);
 }
 
 /**

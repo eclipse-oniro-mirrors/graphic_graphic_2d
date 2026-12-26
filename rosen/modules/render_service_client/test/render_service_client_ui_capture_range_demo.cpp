@@ -42,8 +42,8 @@
 #include "ui/rs_surface_extractor.h"
 #include "ui/rs_surface_node.h"
 #include "ui/rs_texture_export.h"
-#include "ui/rs_ui_context.h"
 #include "ui/rs_ui_director.h"
+#include "ui/rs_ui_context.h"
 #include "window.h"
 
 using namespace OHOS;
@@ -247,7 +247,7 @@ public:
         }
         cout << "pixelmap write to png sucess" << endl;
     }
-    void OnSurfaceCaptureHDR(std::shared_ptr<Media::PixelMap> pixelMap,
+    void OnSurfaceCaptureHDR(std::shared_ptr<Media::PixelMap> pixelmap,
         std::shared_ptr<Media::PixelMap> pixelMapHDR) override {}
 };
 
@@ -333,7 +333,7 @@ public:
         }
         cout << "pixelmap write to png success" << endl;
     }
-    void OnSurfaceCaptureHDR(std::shared_ptr<Media::PixelMap> pixelMap,
+    void OnSurfaceCaptureHDR(std::shared_ptr<Media::PixelMap> pixelmap,
         std::shared_ptr<Media::PixelMap> pixelMapHDR) override {}
 };
 
@@ -348,7 +348,7 @@ int main()
         OHOS::Rosen::RSInterfaces::GetInstance().GetConnectToRenderToken(displayId);
     auto rsUiDirector = RSUIDirector::Create(connectToRender);
     rsUiDirector->SendMessages();
-    
+
     cout << "rs local capture range demo init" << endl;
     RSSurfaceNodeConfig surfaceNodeConfig;
     surfaceNodeConfig.SurfaceNodeName = "capture_range_demo";
@@ -378,37 +378,37 @@ int main()
     cout << "rootNode id is " << rootNode->GetId() << endl;
 
     // 1. rootNode->canvasNode2: red yellow; true
-    RSInterfaces::GetInstance().TakeUICaptureInRange(
+    rsUiDirector->GetRSUIContext()->GetRSRenderInterface()->TakeUICaptureInRange(
         rootNode, canvasNode2, true, mySurfaceCaptureCallback, 1, 1, false);
     cout << "1. rootNode->canvasNode2: red yellow; true" << endl;
     sleep(1);
 
     // 2. rootNode->canvasNode2: blue yellow green; false
-    RSInterfaces::GetInstance().TakeUICaptureInRange(
+    rsUiDirector->GetRSUIContext()->GetRSRenderInterface()->TakeUICaptureInRange(
         rootNode, canvasNode2, false, mySurfaceCaptureCallback, 1, 1, false);
     cout << "2. rootNode->canvasNode2: blue yellow green; false" << endl;
     sleep(1);
 
     // 3. canvasNode->rootNode: yellow blue yellow green; true
-    RSInterfaces::GetInstance().TakeUICaptureInRange(
+    rsUiDirector->GetRSUIContext()->GetRSRenderInterface()->TakeUICaptureInRange(
         canvasNode, rootNode, true, mySurfaceCaptureCallback, 1, 1, false);
     cout << "3. canvasNode->rootNode: yellow blue yellow green; true" << endl;
     sleep(1);
 
     // 4. canvasNode2->canvasNode2: transparent; true
-    RSInterfaces::GetInstance().TakeUICaptureInRange(
+    rsUiDirector->GetRSUIContext()->GetRSRenderInterface()->TakeUICaptureInRange(
         canvasNode2, canvasNode2, true, mySurfaceCaptureCallback, 1, 1, false);
     cout << "4. canvasNode2->canvasNode2: transparent; true" << endl;
     sleep(1);
 
     // 5. canvasNode2->canvasNode2: transparent; false
-    RSInterfaces::GetInstance().TakeUICaptureInRange(
+    rsUiDirector->GetRSUIContext()->GetRSRenderInterface()->TakeUICaptureInRange(
         canvasNode2, canvasNode2, false, mySurfaceCaptureCallback, 1, 1, false);
     cout << "5. canvasNode2->canvasNode2: transparent; false" << endl;
     sleep(1);
 
     // 6. red, yellow, blue, yellow, green, start: root -> end: nullptr
-    RSInterfaces::GetInstance().TakeUICaptureInRange(
+    rsUiDirector->GetRSUIContext()->GetRSRenderInterface()->TakeUICaptureInRange(
         rootNode, nullptr, true, mySurfaceCaptureCallback, 1, 1, false);
     cout << "6. red, yellow, blue, yellow, green, start: root -> end: nullptr" << endl;
     sleep(1);

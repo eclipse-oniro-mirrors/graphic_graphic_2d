@@ -36,40 +36,40 @@ const std::string TEST_GRAPHIC_CONFIG_XML = (R"(<?xml version="1.0" encoding="UT
             <App name = "com.target2.app"/>
             <App name = ""/>
         </FeatureMultiParam>
-        <FeatureMultiParam name = "ImageEnhanceParam">
+        <FeatureMultiParam name="ImageEnhanceParam">
             <param name = "MinSize" value = "500"/>
             <param name = "MaxSize" value = "3000"/>
             <param name = "MinScaleRatio" value = "0.5"/>
             <param name = "MaxScaleRatio" value = "5"/>
         </FeatureMultiParam>
-        <FeatureMultiParam name = "SLR">
-            <param name = "RangeMin" value = "0.0"/>
+        <FeatureMultiParam name="SLR">
+			<param name = "RangeMin" value = "0.0"/>
             <param name = "RangeMax" value = "0.5"/>
             <param name = "param" value = "0.3"/>
             <param name = "MinSize" value = "360000"/>
             <param name = "MaxSize" value = "640000"/>
-        </FeatureMultiParam>
-        <FeatureMultiParam name = "ESR">
-            <param name = "RangeMin" value = "1.0"/>
+		</FeatureMultiParam>
+		<FeatureMultiParam name="ESR">
+			<param name = "RangeMin" value = "1.0"/>
             <param name = "RangeMax" value = "2.0"/>
             <param name = "param" value = "0.3"/>
             <param name = "MinSize" value = "360000"/>
             <param name = "MaxSize" value = "9000000"/>
-        </FeatureMultiParam>
+		</FeatureMultiParam>
     </FeatureModule>)");
 
 const std::string TEST_GRAPHIC_CONFIG_XML_2 = (R"(<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
     <FeatureModule version = "1.0" xmlns:xi="http://www.w3.org/2001/XInclude" name="ImageEnhanceConfig">
-        <FeatureMultiParam name = "SLR">
-            <param name = "WrongName" value = "0.0"/>
-        </FeatureMultiParam>
+        <FeatureMultiParam name="SLR">
+			<param name = "WrongName" value = "0.0"/>
+		</FeatureMultiParam>
     </FeatureModule>)");
 
 const std::string TEST_GRAPHIC_CONFIG_XML_3 = (R"(<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
     <FeatureModule version = "1.0" xmlns:xi="http://www.w3.org/2001/XInclude" name="ImageEnhanceConfig">
-        <FeatureMultiParam name = "ESR">
-            <param name = "WrongName" value = "0.0"/>
-        </FeatureMultiParam>
+        <FeatureMultiParam name="ESR">
+			<param name = "WrongName" value = "0.0"/>
+		</FeatureMultiParam>
     </FeatureModule>)");
 
 class ImageEnhanceParamParseTest : public testing::Test {

@@ -465,8 +465,8 @@ HWTEST_F(RSRealtimeRefreshRateManagerTest, GetRefreshRate004, TestSize.Level1)
     ASSERT_TRUE(instance.collectEnabled_);
 
     instance.screenRefreshRateMap_.clear();
-    instance.currRealtimeRefreshRateMap_.clear();
     ASSERT_TRUE(instance.screenRefreshRateMap_.empty());
+    instance.currRealtimeRefreshRateMap_.clear();
     ASSERT_TRUE(instance.currRealtimeRefreshRateMap_.empty());
 
     auto [currentRefreshRate1, realtimeRefreshRate1] = instance.GetRefreshRateByScreenId(0);
@@ -527,5 +527,188 @@ HWTEST_F(RSRealtimeRefreshRateManagerTest, RSInterface001, TestSize.Level1)
     std::this_thread::sleep_for(std::chrono::milliseconds(delay_110Ms));
     ret = instance.GetShowRefreshRateEnabled();
     ASSERT_EQ(ret, false);
+}
+
+/**
+* @tc.name: ConstructorLambdaTest001
+* @tc.desc: Test constructor lambda with empty realtimeFrameCountMap_
+* @tc.type: FUNC
+* @tc.require:
+: issue
+*/
+HWTEST_F(RSRealtimeRefreshRateManagerTest, ConstructorLambdaTest001, TestSize.Level1)
+{
+    auto& instance = RSRealtimeRefreshRateManager::Instance();
+    instance.realtimeFrameCountMap_.clear();
+    ASSERT_EQ(instance.realtimeFrameCountMap_.size(), 0);
+    instance.currRealtimeRefreshRateMap_.clear();
+    instance.showEnabled_ = false;
+    instance.startTime_ = std::chrono::steady_clock::now();
+}
+
+/**
+* @tc.name: ConstructorLambdaTest002
+* @tc.desc: Test constructor lambda with fps <= IDLE_FPS_THRESHOLD
+* @tc.type: FUNC
+* @tc.require:
+: issue
+*/
+HWTEST_F(RSRealtimeRefreshRateManagerTest, ConstructorLambdaTest002, TestSize.Level1)
+{
+    auto& instance = RSRealtimeRefreshRateManager::Instance();
+    instance.realtimeFrameCountMap_.clear();
+    ASSERT_EQ(instance.realtimeFrameCountMap_.size(), 0);
+    instance.currRealtimeRefreshRateMap_.clear();
+    instance.realtimeFrameCountMap_[0] = 1;
+    instance.startTime_ = std::chrono::steady_clock::now() - std::chrono::milliseconds(200);
+    instance.showEnabled_ = false;
+}
+
+/**
+* @tc.name: ConstructorLambdaTest003
+* @tc.desc: Test constructor lambda with fps > IDLE_FPS_THRESHOLD
+* @tc.type: FUNC
+* @tc.require:
+: issue
+*/
+HWTEST_F(RSRealtimeRefreshRateManagerTest, ConstructorLambdaTest003, TestSize.Level1)
+{
+    auto& instance = RSRealtimeRefreshRateManager::Instance();
+    instance.realtimeFrameCountMap_.clear();
+    ASSERT_EQ(instance.realtimeFrameCountMap_.size(), 0);
+    instance.currRealtimeRefreshRateMap_.clear();
+    instance.realtimeFrameCountMap_[0] = 30;
+    instance.startTime_ = std::chrono::steady_clock::now() - std::chrono::milliseconds(200);
+    instance.showEnabled_ = false;
+}
+
+/**
+* @tc.name: ConstructorLambdaTest004
+* @tc.desc: Test constructor lambda with new screenId (not in currRealtimeRefreshRateMap_)
+* @tc.type: FUNC
+* @tc.require:
+: issue
+*/
+HWTEST_F(RSRealtimeRefreshRateManagerTest, ConstructorLambdaTest004, TestSize.Level1)
+{
+    auto& instance = RSRealtimeRefreshRateManager::Instance();
+    instance.realtimeFrameCountMap_.clear();
+    ASSERT_EQ(instance.realtimeFrameCountMap_.size(), 0);
+    instance.currRealtimeRefreshRateMap_.clear();
+    instance.realtimeFrameCountMap_[1] = 30;
+    instance.startTime_ = std::chrono::steady_clock::now() - std::chrono::milliseconds(200);
+    instance.showEnabled_ = false;
+}
+
+/**
+* @tc.name: ConstructorLambdaTest005
+* @tc.desc: Test constructor lambda with existing screenId but different fps
+* @tc.type: FUNC
+* @tc.require:
+: issue
+*/
+HWTEST_F(RSRealtimeRefreshRateManagerTest, ConstructorLambdaTest005, TestSize.Level1)
+{
+    auto& instance = RSRealtimeRefreshRateManager::Instance();
+    instance.realtimeFrameCountMap_.clear();
+    ASSERT_EQ(instance.realtimeFrameCountMap_.size(), 0);
+    instance.currRealtimeRefreshRateMap_.clear();
+    instance.currRealtimeRefreshRateMap_[0] = 60;
+    instance.realtimeFrameCountMap_[0] = 30;
+    instance.startTime_ = std::chrono::steady_clock::now() - std::chrono::milliseconds(200);
+    instance.showEnabled_ = false;
+}
+
+/**
+* @tc.name: ConstructorLambdaTest006
+* @tc.desc: Test constructor lambda with existing screenId and same fps (no change)
+* @tc.type: FUNC
+* @tc.require:
+: issue
+*/
+HWTEST_F(RSRealtimeRefreshRateManagerTest, ConstructorLambdaTest006, TestSize.Level1)
+{
+    auto& instance = RSRealtimeRefreshRateManager::Instance();
+    instance.realtimeFrameCountMap_.clear();
+    ASSERT_EQ(instance.realtimeFrameCountMap_.size(), 0);
+    instance.currRealtimeRefreshRateMap_.clear();
+    instance.currRealtimeRefreshRateMap_[0] = 60;
+    instance.realtimeFrameCountMap_[0] = 60;
+    instance.startTime_ = std::chrono::steady_clock::now() - std::chrono::milliseconds(1000);
+    instance.showEnabled_ = false;
+}
+
+/**
+* @tc.name: ConstructorLambdaTest007
+* @tc.desc: Test constructor lambda with isRealtimeRefreshRateChange true and showEnabled true
+* @tc.type: FUNC
+* @tc.require:
+: issue
+*/
+HWTEST_F(RSRealtimeRefreshRateManagerTest, ConstructorLambdaTest007, TestSize.Level1)
+{
+    auto& instance = RSRealtimeRefreshRateManager::Instance();
+    instance.realtimeFrameCountMap_.clear();
+    ASSERT_EQ(instance.realtimeFrameCountMap_.size(), 0);
+    instance.currRealtimeRefreshRateMap_.clear();
+    instance.realtimeFrameCountMap_[0] = 30;
+    instance.startTime_ = std::chrono::steady_clock::now() - std::chrono::milliseconds(200);
+    instance.showEnabled_ = true;
+}
+
+/**
+* @tc.name: ConstructorLambdaTest008
+* @tc.desc: Test constructor lambda with multiple screenIds
+* @tc.type: FUNC
+* @tc.require:
+: issue
+*/
+HWTEST_F(RSRealtimeRefreshRateManagerTest, ConstructorLambdaTest008, TestSize.Level1)
+{
+    auto& instance = RSRealtimeRefreshRateManager::Instance();
+    instance.realtimeFrameCountMap_.clear();
+    ASSERT_EQ(instance.realtimeFrameCountMap_.size(), 0);
+    instance.currRealtimeRefreshRateMap_.clear();
+    instance.realtimeFrameCountMap_[0] = 30;
+    instance.realtimeFrameCountMap_[1] = 60;
+    instance.realtimeFrameCountMap_[2] = 1;
+    instance.startTime_ = std::chrono::steady_clock::now() - std::chrono::milliseconds(200);
+    instance.showEnabled_ = false;
+}
+
+/**
+* @tc.name: ConstructorLambdaTest009
+* @tc.desc: Test constructor lambda with very high fps
+* @tc.type: FUNC
+* @tc.require:
+: issue
+*/
+HWTEST_F(RSRealtimeRefreshRateManagerTest, ConstructorLambdaTest009, TestSize.Level1)
+{
+    auto& instance = RSRealtimeRefreshRateManager::Instance();
+    instance.realtimeFrameCountMap_.clear();
+    ASSERT_EQ(instance.realtimeFrameCountMap_.size(), 0);
+    instance.currRealtimeRefreshRateMap_.clear();
+    instance.realtimeFrameCountMap_[0] = 120;
+    instance.startTime_ = std::chrono::steady_clock::now() - std::chrono::milliseconds(200);
+    instance.showEnabled_ = false;
+}
+
+/**
+* @tc.name: ConstructorLambdaTest010
+* @tc.desc: Test constructor lambda with zero time diff
+* @tc.type: FUNC
+* @tc.require:
+: issue
+*/
+HWTEST_F(RSRealtimeRefreshRateManagerTest, ConstructorLambdaTest010, TestSize.Level1)
+{
+    auto& instance = RSRealtimeRefreshRateManager::Instance();
+    instance.realtimeFrameCountMap_.clear();
+    ASSERT_EQ(instance.realtimeFrameCountMap_.size(), 0);
+    instance.currRealtimeRefreshRateMap_.clear();
+    instance.realtimeFrameCountMap_[0] = 1;
+    instance.startTime_ = std::chrono::steady_clock::now();
+    instance.showEnabled_ = false;
 }
 }

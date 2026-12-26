@@ -19,11 +19,9 @@
 #include <iostream>
 #include <sstream>
 #include "accesstoken_kit.h"
-#ifdef SUPPORT_ACCESS_TOKEN
 #include "nativetoken_kit.h"
 #include "token_setproc.h"
-#endif
-#include "display_type.h"
+
 #include "draw/canvas.h"
 #include "draw/color.h"
 #include "graphic_common.h"
@@ -34,9 +32,12 @@
 #include "render_context/render_context.h"
 #include "surface_type.h"
 #include "transaction/rs_interfaces.h"
+#include "transaction/rs_render_interface.h"
 #include "transaction/rs_transaction.h"
+
 #include "ui/rs_display_node.h"
 #include "ui/rs_ui_director.h"
+#include "ui/rs_ui_context.h"
 #include "ui/rs_root_node.h"
 #include "ui/rs_surface_node.h"
 #include "ui/rs_surface_extractor.h"
@@ -199,17 +200,25 @@ bool WriteToPngWithPixelMap(const string &fileName, Media::PixelMap &pixelMap)
     return WriteToPng(fileName, param);
 }
 
+std::shared_ptr<RSUIDirector> CreateRSUIDirector()
+{
+    auto screenId = RSInterfaces::GetInstance().GetDefaultScreenId();
+    sptr<IRemoteObject> connectToRender = RSInterfaces::GetInstance().GetConnectToRenderToken(screenId);
+    std::shared_ptr<RSUIDirector> rsUiDirector = OHOS::Rosen::RSUIDirector::Create(connectToRender);
+    return rsUiDirector;
+}
+
 void Init(shared_ptr<RSUIDirector> rsUiDirector, int width, int height)
 {
     cout << "rs local surface capture demo Init Rosen Backend!" << endl;
 
-    rootNode = RSRootNode::Create();
+    rootNode = RSRootNode::Create(false, false, rsUiDirector->GetRSUIContext());
     rootNode->SetBounds(0, 0, width, height);
     rootNode->SetFrame(0, 0, width, height);
     rootNode->SetBackgroundColor(SK_ColorRED);
 
     rsUiDirector->SetRSRootNode(rootNode->ReinterpretCastTo<RSRootNode>());
-    canvasNode = RSCanvasNode::Create();
+    canvasNode = RSCanvasNode::Create(false, false, rsUiDirector->GetRSUIContext());
     uint32_t firstnodeX = 10;
     uint32_t firstnodeY = 10;
     uint32_t firstnodeWidth = 600;
@@ -223,14 +232,14 @@ void Init(shared_ptr<RSUIDirector> rsUiDirector, int width, int height)
     uint32_t secondnodeY = 5;
     uint32_t secondnodeWidth = 400;
     uint32_t secondnodeHeight = 800;
-    canvasNode2 = RSCanvasNode::Create();
+    canvasNode2 = RSCanvasNode::Create(false, false, rsUiDirector->GetRSUIContext());
     canvasNode2->SetBounds(secondnodeX, secondnodeY, secondnodeWidth, secondnodeHeight);
     canvasNode2->SetFrame(secondnodeX, secondnodeY, secondnodeWidth, secondnodeHeight);
     canvasNode2->SetBackgroundColor(SK_ColorBLUE);
     canvasNode->AddChild(canvasNode2, -1);
 
     RSSurfaceNodeConfig config;
-    surfaceNode1 = RSSurfaceNode::Create(config, false);
+    surfaceNode1 = RSSurfaceNode::Create(config, false, rsUiDirector->GetRSUIContext());
     RenderContextInit();
     DrawSurfaceNode(surfaceNode1);
     canvasNode2->AddChild(surfaceNode1, -1);
@@ -253,13 +262,12 @@ public:
         }
         cout << "pixelmap write to png sucess" << endl;
     }
-    void OnSurfaceCaptureHDR(std::shared_ptr<Media::PixelMap> pixelMap,
+    void OnSurfaceCaptureHDR(std::shared_ptr<Media::PixelMap> pixelmap,
         std::shared_ptr<Media::PixelMap> pixelMapHDR) override {}
 };
 
 void InitNativeTokenInfo()
 {
-#ifdef SUPPORT_ACCESS_TOKEN
     uint64_t tokenId;
     const char *perms[1];
     perms[0] = "ohos.permission.SYSTEM_FLOAT_WINDOW";
@@ -276,12 +284,10 @@ void InitNativeTokenInfo()
     tokenId = GetAccessTokenId(&infoInstance);
     SetSelfTokenID(tokenId);
     Security::AccessToken::AccessTokenKit::ReloadNativeTokenInfo();
-#endif
 }
 
 int main()
 {
-#ifdef SUPPORT_ACCESS_TOKEN
     InitNativeTokenInfo();
 
     cout << "rs local surface capture demo" << endl;
@@ -292,7 +298,10 @@ int main()
     uint32_t windowHeight = 1100;
     option->SetWindowRect({0, 0, windowWidth, windowHeight});
     string demoName = "surface_capture_demo";
-    auto window = Window::Create(demoName, option);
+    auto rsUiDirector = CreateRSUIDirector();
+    OHOS::Rosen::WMError errCode;
+    auto window = Window::Create(demoName, option, nullptr,
+        errCode, rsUiDirector->GetRSUIContext());
 
     window->Show();
     sleep(SLEEP_DURATION);
@@ -301,16 +310,15 @@ int main()
         cout << "rs local surface demo create window failed: " << rect.width_ << " " << rect.height_ << endl;
         window->Hide();
         window->Destroy();
-        window = Window::Create(demoName, option);
+        window = Window::Create(demoName, option, nullptr,
+            errCode, rsUiDirector->GetRSUIContext());
         window->Show();
         rect = window->GetRect();
     }
     cout << "rs local surface demo create window success: " << rect.width_ << " " << rect.height_ << endl;
     auto surfaceNode = window->GetSurfaceNode();
 
-    auto rsUiDirector = RSUIDirector::Create(nullptr, nullptr);
-    
-    RSTransaction::FlushImplicitTransaction();
+    rsUiDirector->SendMessages();
 
     cout << "rs local surface demo init" << endl;
     rsUiDirector->SetRSSurfaceNode(surfaceNode);
@@ -322,34 +330,34 @@ int main()
     std::shared_ptr<MySurfaceCaptureCallback> mySurfaceCaptureCallback =
         std::make_shared<MySurfaceCaptureCallback>();
     cout << "windowsurfacenode id is " << surfaceNode->GetId() << endl;
+    std::shared_ptr<RSRenderInterface> renderInterface = rsUiDirector->GetRSUIContext()->GetRSRenderInterface();
     RSSurfaceCaptureConfig captureConfig;
-    RSInterfaces::GetInstance().TakeSurfaceCapture(surfaceNode, mySurfaceCaptureCallback, captureConfig);
+    renderInterface->TakeSurfaceCapture(surfaceNode, mySurfaceCaptureCallback, captureConfig);
     sleep(SLEEP_DURATION);
 
     float blurRadius = BLUR_RADIUS_NEGATIVE;
-    RSInterfaces::GetInstance().TakeSurfaceCaptureWithBlur(
+    renderInterface->TakeSurfaceCaptureWithBlur(
         surfaceNode, mySurfaceCaptureCallback, captureConfig, blurRadius);
     sleep(SLEEP_DURATION);
 
     blurRadius = BLUR_RADIUS_SMALL;
-    RSInterfaces::GetInstance().TakeSurfaceCaptureWithBlur(
+    renderInterface->TakeSurfaceCaptureWithBlur(
         surfaceNode, mySurfaceCaptureCallback, captureConfig, blurRadius);
     sleep(SLEEP_DURATION);
 
     blurRadius = BLUR_RADIUS_LARGE;
-    RSInterfaces::GetInstance().TakeSurfaceCaptureWithBlur(
+    renderInterface->TakeSurfaceCaptureWithBlur(
         surfaceNode, mySurfaceCaptureCallback, captureConfig, blurRadius);
     sleep(SLEEP_DURATION);
 
     surfaceNode->SetSecurityLayer(true);
-    RSTransaction::FlushImplicitTransaction();
+    rsUiDirector->SendMessages();
     sleep(SLEEP_DURATION);
-    RSInterfaces::GetInstance().TakeSurfaceCapture(surfaceNode, mySurfaceCaptureCallback, captureConfig);
+    renderInterface->TakeSurfaceCapture(surfaceNode, mySurfaceCaptureCallback, captureConfig);
     sleep(SLEEP_DURATION);
 
-    RSInterfaces::GetInstance().TakeSurfaceCaptureWithBlur(
+    renderInterface->TakeSurfaceCaptureWithBlur(
         surfaceNode, mySurfaceCaptureCallback, captureConfig, blurRadius);
     sleep(SLEEP_DURATION);
-#endif
     return 0;
 }

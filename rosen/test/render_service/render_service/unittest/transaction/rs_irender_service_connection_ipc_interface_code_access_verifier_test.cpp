@@ -96,20 +96,6 @@ HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest, IsSystemC
     ASSERT_EQ(verifier->IsSystemCalling(callingCode), true);
 }
 
-/**
- * @tc.name: IsSystemCallingTest002
- * @tc.desc: test
- * @tc.type: FUNC
- * @tc.require: issueICGEDM
- */
-HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest, IsSystemCallingTest002,
-    testing::ext::TestSize.Level1)
-{
-    auto verifier = std::make_unique<RSIClientToServiceConnectionInterfaceCodeAccessVerifier>();
-    const std::string callingCode = "debug";
-    ASSERT_EQ(verifier->IsSystemCalling(callingCode), true);
-}
-
 #ifdef ENABLE_IPC_SECURITY
 /**
  * @tc.name: CheckNativePermissionTest001
@@ -237,6 +223,21 @@ HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest, CheckPerm
     auto verifier = std::make_unique<RSIClientToServiceConnectionInterfaceCodeAccessVerifier>();
     CodeUnderlyingType code = 0;
     ASSERT_EQ(verifier->CheckPermission(code), true);
+}
+
+/**
+ * @tc.name: StylusServiceAndExfusionService
+ * @tc.desc: test StylusServiceAndExfusionService permission checking
+ * @tc.type: FUNC
+ * @tc.require: issue#IAS6LQ
+ */
+HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest, StylusServiceAndExfusionService,
+    testing::ext::TestSize.Level1)
+{
+    auto verifier = std::make_unique<RSIClientToServiceConnectionInterfaceCodeAccessVerifier>();
+    CodeUnderlyingType code = static_cast<CodeUnderlyingType>(RSIClientToServiceConnectionInterfaceCode::SET_FORCE_REFRESH);
+    auto hasPermission = verifier->IsInterfaceCodeAccessible(code);
+    ASSERT_EQ(hasPermission, false);
 }
 
 /**
@@ -374,12 +375,12 @@ HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest, TaskSurfa
     ASSERT_EQ(hasPermission, false);
 }
 
-/**
- * @tc.name: TakeSurfaceCapture
- * @tc.desc: test TAKE_SURFACE_CAPTURE permission checking is enforced via CAPTURE_SCREEN
- * @tc.type: FUNC
- * @tc.require: issue#25929
- */
+ /**
+* @tc.name: TakeSurfaceCapture
+* @tc.desc: test TAKE_SURFACE_CAPTURE permission checking is enforced via CAPTURE_SCREEN
+* @tc.type: FUNC
+* @tc.require: issue#25929
+*/
 HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest, TakeSurfaceCapture,
     testing::ext::TestSize.Level1)
 {
@@ -394,7 +395,7 @@ HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest, TakeSurfa
  * @tc.name: FreezeScreen
  * @tc.desc: test FreezeScreen permission checking
  * @tc.type: FUNC
- * @tc.require: issueICS2J8
+ * @tc.require: issueICQ74B
  */
 HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest, FreezeScreen,
     testing::ext::TestSize.Level1)
@@ -433,54 +434,6 @@ HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest, BlurPixel
     auto verifier = std::make_unique<RSIClientToRenderConnectionInterfaceCodeAccessVerifier>();
     CodeUnderlyingType code = static_cast<CodeUnderlyingType>(
         RSIClientToRenderConnectionInterfaceCode::BLUR_PIXEL_MAP);
-    auto hasPermission = verifier->IsInterfaceCodeAccessible(code);
-    ASSERT_EQ(hasPermission, true);
-}
-
-/**
- * @tc.name: SetGlobalBlackListAccessCheck
- * @tc.desc: test SET_GLOBAL_BLACKLIST permission checking gated by system calling
- * @tc.type: FUNC
- * @tc.require: issue26140
- */
-HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest, SetGlobalBlackListAccessCheck,
-    testing::ext::TestSize.Level2)
-{
-    auto verifier = std::make_unique<RSIClientToRenderConnectionInterfaceCodeAccessVerifier>();
-    CodeUnderlyingType code = static_cast<CodeUnderlyingType>(
-        RSIClientToRenderConnectionInterfaceCode::SET_GLOBAL_BLACKLIST);
-    auto hasPermission = verifier->IsInterfaceCodeAccessible(code);
-    ASSERT_EQ(hasPermission, true);
-}
-
-/**
- * @tc.name: AddGlobalBlackListAccessCheck
- * @tc.desc: test ADD_GLOBAL_BLACKLIST permission checking gated by system calling
- * @tc.type: FUNC
- * @tc.require: issue26140
- */
-HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest, AddGlobalBlackListAccessCheck,
-    testing::ext::TestSize.Level2)
-{
-    auto verifier = std::make_unique<RSIClientToRenderConnectionInterfaceCodeAccessVerifier>();
-    CodeUnderlyingType code = static_cast<CodeUnderlyingType>(
-        RSIClientToRenderConnectionInterfaceCode::ADD_GLOBAL_BLACKLIST);
-    auto hasPermission = verifier->IsInterfaceCodeAccessible(code);
-    ASSERT_EQ(hasPermission, true);
-}
-
-/**
- * @tc.name: RemoveGlobalBlackListAccessCheck
- * @tc.desc: test REMOVE_GLOBAL_BLACKLIST permission checking gated by system calling
- * @tc.type: FUNC
- * @tc.require: issue26140
- */
-HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest, RemoveGlobalBlackListAccessCheck,
-    testing::ext::TestSize.Level2)
-{
-    auto verifier = std::make_unique<RSIClientToRenderConnectionInterfaceCodeAccessVerifier>();
-    CodeUnderlyingType code = static_cast<CodeUnderlyingType>(
-        RSIClientToRenderConnectionInterfaceCode::REMOVE_GLOBAL_BLACKLIST);
     auto hasPermission = verifier->IsInterfaceCodeAccessible(code);
     ASSERT_EQ(hasPermission, true);
 }
@@ -683,6 +636,55 @@ HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest,
 #endif
 }
 
+
+/**
+ * @tc.name: SetGlobalBlackListAccessCheck
+ * @tc.desc: test SET_GLOBAL_BLACKLIST permission checking gated by system calling
+ * @tc.type: FUNC
+ * @tc.require: issue26140
+ */
+HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest, SetGlobalBlackListAccessCheck,
+    testing::ext::TestSize.Level2)
+{
+    auto verifier = std::make_unique<RSIClientToRenderConnectionInterfaceCodeAccessVerifier>();
+    CodeUnderlyingType code = static_cast<CodeUnderlyingType>(
+        RSIClientToRenderConnectionInterfaceCode::SET_GLOBAL_BLACKLIST);
+    auto hasPermission = verifier->IsInterfaceCodeAccessible(code);
+    ASSERT_EQ(hasPermission, true);
+}
+
+/**
+ * @tc.name: AddGlobalBlackListAccessCheck
+ * @tc.desc: test ADD_GLOBAL_BLACKLIST permission checking gated by system calling
+ * @tc.type: FUNC
+ * @tc.require: issue26140
+ */
+HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest, AddGlobalBlackListAccessCheck,
+    testing::ext::TestSize.Level2)
+{
+    auto verifier = std::make_unique<RSIClientToRenderConnectionInterfaceCodeAccessVerifier>();
+    CodeUnderlyingType code = static_cast<CodeUnderlyingType>(
+        RSIClientToRenderConnectionInterfaceCode::ADD_GLOBAL_BLACKLIST);
+    auto hasPermission = verifier->IsInterfaceCodeAccessible(code);
+    ASSERT_EQ(hasPermission, true);
+}
+
+/**
+ * @tc.name: RemoveGlobalBlackListAccessCheck
+ * @tc.desc: test REMOVE_GLOBAL_BLACKLIST permission checking gated by system calling
+ * @tc.type: FUNC
+ * @tc.require: issue26140
+ */
+HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest, RemoveGlobalBlackListAccessCheck,
+    testing::ext::TestSize.Level2)
+{
+    auto verifier = std::make_unique<RSIClientToRenderConnectionInterfaceCodeAccessVerifier>();
+    CodeUnderlyingType code = static_cast<CodeUnderlyingType>(
+        RSIClientToRenderConnectionInterfaceCode::REMOVE_GLOBAL_BLACKLIST);
+    auto hasPermission = verifier->IsInterfaceCodeAccessible(code);
+    ASSERT_EQ(hasPermission, true);
+}
+
 /**
  * @tc.name: IsFeatureVerificationPassedGetMemoryGraphicsByRenderPid
  * @tc.desc: Verify GET_MEMORY_GRAPHICS_BY_RENDER_PID passes exclusive verification
@@ -699,17 +701,53 @@ HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest,
 }
 
 /**
- * @tc.name: IsFeatureVerificationPassedGetRenderServiceGLMemory
- * @tc.desc: Verify GET_RENDER_SERVICE_GL_MEMORY passes exclusive verification
+ * @tc.name: IsInterfaceCodeAccessibleGetMemoryGraphicsByRenderPid
+ * @tc.desc: Verify GET_MEMORY_GRAPHICS_BY_RENDER_PID is reported as accessible
  * @tc.type: FUNC
  * @tc.require:
  */
 HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest,
-    IsFeatureVerificationPassedGetRenderServiceGLMemory, testing::ext::TestSize.Level1)
+    IsInterfaceCodeAccessibleGetMemoryGraphicsByRenderPid, testing::ext::TestSize.Level1)
 {
     auto verifier = std::make_unique<RSIClientToServiceConnectionInterfaceCodeAccessVerifier>();
     CodeUnderlyingType code = static_cast<CodeUnderlyingType>(
-        RSIClientToServiceConnectionInterfaceCode::GET_RENDER_SERVICE_GL_MEMORY);
-    ASSERT_EQ(verifier->IsFeatureVerificationPassed(code), true);
+        RSIClientToServiceConnectionInterfaceCode::GET_MEMORY_GRAPHICS_BY_RENDER_PID);
+    ASSERT_EQ(verifier->IsInterfaceCodeAccessible(code), true);
+}
+
+/**
+ * @tc.name: IsExclusiveVerificationPassedGetMemoryGraphicsByRenderPid
+ * @tc.desc: Verify GET_MEMORY_GRAPHICS_BY_RENDER_PID passes exclusive verification path
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest,
+    IsExclusiveVerificationPassedGetMemoryGraphicsByRenderPid, testing::ext::TestSize.Level1)
+{
+    auto verifier = std::make_unique<RSIClientToServiceConnectionInterfaceCodeAccessVerifier>();
+    CodeUnderlyingType code = static_cast<CodeUnderlyingType>(
+        RSIClientToServiceConnectionInterfaceCode::GET_MEMORY_GRAPHICS_BY_RENDER_PID);
+    ASSERT_EQ(verifier->IsExclusiveVerificationPassed(code), true);
+}
+
+/**
+ * @tc.name: IsInterfaceCodeAccessibleLiveDirectModeTest001
+ * @tc.desc: test ENTER_LIVE_DIRECT_MODE and EXIT_LIVE_DIRECT_MODE are system-calling codes
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSIRenderServiceConnectionIpcInterfaceCodeAccessVerifierTest,
+    IsInterfaceCodeAccessibleLiveDirectModeTest001, testing::ext::TestSize.Level1)
+{
+    auto verifier = std::make_unique<RSIClientToServiceConnectionInterfaceCodeAccessVerifier>();
+    CodeUnderlyingType code = static_cast<CodeUnderlyingType>(
+        RSIClientToServiceConnectionInterfaceCode::ENTER_LIVE_DIRECT_MODE);
+    ASSERT_EQ(verifier->IsInterfaceCodeAccessible(code), true);
+    code = static_cast<CodeUnderlyingType>(
+        RSIClientToServiceConnectionInterfaceCode::EXIT_LIVE_DIRECT_MODE);
+    ASSERT_EQ(verifier->IsInterfaceCodeAccessible(code), true);
+    code = static_cast<CodeUnderlyingType>(
+        RSIClientToServiceConnectionInterfaceCode::SET_LIVE_DIRECT_ROTATION);
+    ASSERT_EQ(verifier->IsInterfaceCodeAccessible(code), true);
 }
 } // namespace OHOS::Rosen

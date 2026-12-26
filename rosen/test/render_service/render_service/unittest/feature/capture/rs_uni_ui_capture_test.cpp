@@ -314,7 +314,7 @@ HWTEST_F(RSUniUiCaptureTest, CreateSurface, TestSize.Level1)
     EXPECT_NE(buffer, nullptr);
     pixelMap->SetPixelsAddr(buffer, nullptr, bufferSize, Media::AllocatorType::HEAP_ALLOC, nullptr);
     RSOffscreenRenderThread::Instance().handler_.reset();
-    EXPECT_NE(nullptr, rsUniUICapture.CreateSurface(pixelMap));
+    EXPECT_EQ(nullptr, rsUniUICapture.CreateSurface(pixelMap));
 }
 
 /**

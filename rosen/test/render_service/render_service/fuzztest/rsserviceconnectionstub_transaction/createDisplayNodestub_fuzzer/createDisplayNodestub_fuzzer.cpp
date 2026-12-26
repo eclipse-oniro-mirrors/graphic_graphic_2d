@@ -21,8 +21,10 @@
 #include "message_parcel.h"
 #include "securec.h"
 
+#include "common/rs_background_thread.h"
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/rs_render_node_gc.h"
+#include "platform/common/rs_system_properties.h"
 #include "platform/ohos/transaction/rs_iclient_to_render_connection_ipc_interface_code.h"
 #include "transaction/rs_client_to_render_connection.h"
 #include "transaction/zidl/rs_client_to_render_connection_stub.h"
@@ -93,6 +95,13 @@ void DoCreateDisplayNode(FuzzedDataProvider& fdp)
     auto& nodeMap = mainThread_->GetContext().GetMutableNodeMap();
     nodeMap.FilterNodeByPid(g_pid, true);
     usleep(OHOS::Rosen::WAIT_TASK_RUN_TIME_NS);
+    // Destroyed GC-managed nodes are queued in RSRenderNodeGC buckets. Flush them here, otherwise
+    // they accumulate across iterations (memory leak) or get deleted on RSBackgroundThread while
+    // the next iteration runs, which ASan reports as heap-use-after-free.
+    RSRenderNodeGC::Instance().ReleaseNodeMemory(true);
+    if (RSSystemProperties::GetBgNodeReleaseEnabled()) {
+        RSBackgroundThread::Instance().PostSyncTask([]() {});
+    }
 }
 
 } // namespace

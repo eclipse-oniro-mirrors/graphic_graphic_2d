@@ -14,16 +14,15 @@
  */
 
 #include <memory>
-
 #include "feature/tunnel_layer/rs_tunnel_test_utils.h"
 #include "gtest/gtest.h"
 #include "limit_number.h"
-
 #include "pipeline/main_thread/rs_main_thread.h"
 #include "pipeline/main_thread/rs_render_service_listener.h"
 #include "pipeline/rs_screen_render_node.h"
 #include "pipeline/rs_surface_render_node.h"
 #include "pipeline/rs_test_util.h"
+#include "feature/delegate_composite/rs_delegate_composite_callback_manager.h"
 #include "composer/composer_service/connection/rs_render_to_composer_connection.h"
 #include "composer/composer_service/pipeline/rs_render_composer_agent.h"
 
@@ -75,6 +74,7 @@ HWTEST_F(RSRenderServiceListenerTest, CreateAndDestroy001, TestSize.Level1)
  */
 HWTEST_F(RSRenderServiceListenerTest, OnTunnelHandleChange001, TestSize.Level1)
 {
+    // nullptr test and early return
     NodeId id = 5;
     RSSurfaceRenderNodeConfig config;
     config.id = id;
@@ -99,6 +99,7 @@ HWTEST_F(RSRenderServiceListenerTest, OnTunnelHandleChange001, TestSize.Level1)
  */
 HWTEST_F(RSRenderServiceListenerTest, OnCleanCache001, TestSize.Level1)
 {
+    // nullptr test and early return
     NodeId id = 5;
     RSSurfaceRenderNodeConfig config;
     config.id = id;
@@ -127,6 +128,7 @@ HWTEST_F(RSRenderServiceListenerTest, OnCleanCache001, TestSize.Level1)
  */
 HWTEST_F(RSRenderServiceListenerTest, OnBufferAvailable001, TestSize.Level1)
 {
+    RSMainThread::Instance()->composerClientManager_ = std::make_shared<RSComposerClientManager>();
     // nullptr test and early return
     std::shared_ptr<RSSurfaceRenderNode> rsSurfaceRenderNode = RSTestUtil::CreateSurfaceNode();
     auto surfaceHandler(rsSurfaceRenderNode->GetRSSurfaceHandler());
@@ -155,8 +157,8 @@ HWTEST_F(RSRenderServiceListenerTest, SetBufferInfoAndRequest001, TestSize.Level
 {
     std::weak_ptr<RSSurfaceRenderNode> wp;
     std::weak_ptr<RSSurfaceHandler> wh;
-    std::shared_ptr<RSRenderServiceListener> rsListener =
-        std::make_shared<RSRenderServiceListener>(wp, wh, nullptr);
+    std::shared_ptr<RSRenderServiceListener> rsListener = std::make_shared<RSRenderServiceListener>(wp, wh, nullptr);
+
     NodeId id = 0;
     std::shared_ptr<RSSurfaceHandler> handler = std::make_shared<RSSurfaceHandler>(id);
     rsListener->SetBufferInfoAndRequest(handler, handler->GetConsumer(), true);
@@ -173,8 +175,7 @@ HWTEST_F(RSRenderServiceListenerTest, OnDropBuffer001, TestSize.Level1)
 {
     std::weak_ptr<RSSurfaceRenderNode> wp;
     std::weak_ptr<RSSurfaceHandler> wh;
-    std::shared_ptr<RSRenderServiceListener> rsListener =
-        std::make_shared<RSRenderServiceListener>(wp, wh, nullptr);
+    std::shared_ptr<RSRenderServiceListener> rsListener = std::make_shared<RSRenderServiceListener>(wp, wh, nullptr);
     rsListener->OnDropBuffer();
     ASSERT_NE(rsListener, nullptr);
 }
@@ -199,225 +200,342 @@ HWTEST_F(RSRenderServiceListenerTest, OnDropBuffer002, TestSize.Level1)
 }
 
 /**
- * @tc.name: OnGoBackground001
- * @tc.desc: Test OnGoBackground when node is nullptr, should early return without crash.
- * @tc.type: FUNC
- * @tc.require: issueI5X0TR
- */
-HWTEST_F(RSRenderServiceListenerTest, OnGoBackground001, TestSize.Level1)
-{
-    std::weak_ptr<RSSurfaceRenderNode> wp;
-    std::weak_ptr<RSSurfaceHandler> wh;
-    std::shared_ptr<RSRenderServiceListener> rsListener =
-        std::make_shared<RSRenderServiceListener>(wp, wh, nullptr);
-    rsListener->OnGoBackground();
-    ASSERT_NE(rsListener, nullptr);
-}
-
-/**
- * @tc.name: OnGoBackground002
- * @tc.desc: Test OnGoBackground when node is valid, should post task to main thread.
- * @tc.type: FUNC
- * @tc.require: issueI5X0TR
- */
-HWTEST_F(RSRenderServiceListenerTest, OnGoBackground002, TestSize.Level1)
+* @tc.name: OnCleanCacheForBufferInfoMap006
+* @tc.desc: Test OnCleanCacheForBufferInfoMap with empty infos vector on valid node/consumer
+*           Branch: normal execution path with empty infos (loop body never executes)
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSRenderServiceListenerTest, OnCleanCacheForBufferInfoMap006, TestSize.Level1)
 {
     std::shared_ptr<RSSurfaceRenderNode> node = RSTestUtil::CreateSurfaceNode();
-    auto surfaceHandler = node->GetRSSurfaceHandler();
+    node->SetDelegateMode(true);
+    auto surfaceHandler(node->GetRSSurfaceHandler());
     std::shared_ptr<RSRenderServiceListener> rsListener =
         std::make_shared<RSRenderServiceListener>(node, surfaceHandler, nullptr);
-    ASSERT_NE(node->GetRSSurfaceHandler(), nullptr);
-    node->GetRSSurfaceHandler()->IncreaseAvailableBuffer();
-    ASSERT_GT(node->GetRSSurfaceHandler()->GetAvailableBufferCount(), 0);
-    node->SetNotifyRTBufferAvailable(true);
-    ASSERT_TRUE(node->GetIsTextureExportNode() || node->IsNotifyRTBufferAvailable());
-    rsListener->OnGoBackground();
-    ASSERT_NE(rsListener, nullptr);
+    
+    auto consumer = node->GetRSSurfaceHandler()->GetConsumer();
+    ASSERT_NE(consumer, nullptr);
+    std::vector<CleanCacheBufferInfo> infos;
+    auto& manager = RsDelegateCompositeCallbackManager::GetInstance();
+    manager.currentSurfaceNodeBufferReleaseInfoMap_.clear();
+    rsListener->OnCleanCacheForBufferInfoMap(infos);
+    EXPECT_TRUE(manager.currentSurfaceNodeBufferReleaseInfoMap_.empty());
 }
 
 /**
- * @tc.name: OnTransformChange001
- * @tc.desc: Test OnTransformChange when node is nullptr, should early return without crash.
- * @tc.type: FUNC
- * @tc.require: issueI5X0TR
- */
-HWTEST_F(RSRenderServiceListenerTest, OnTransformChange001, TestSize.Level1)
-{
-    std::weak_ptr<RSSurfaceRenderNode> wp;
-    std::weak_ptr<RSSurfaceHandler> wh;
-    std::shared_ptr<RSRenderServiceListener> rsListener =
-        std::make_shared<RSRenderServiceListener>(wp, wh, nullptr);
-    rsListener->OnTransformChange();
-    ASSERT_NE(rsListener, nullptr);
-}
-
-/**
- * @tc.name: OnTransformChange002
- * @tc.desc: Test OnTransformChange when node is valid, should post task to main thread.
- * @tc.type: FUNC
- * @tc.require: issueI5X0TR
- */
-HWTEST_F(RSRenderServiceListenerTest, OnTransformChange002, TestSize.Level1)
+* @tc.name: OnCleanCacheForBufferInfoMap007
+* @tc.desc: Test OnCleanCacheForBufferInfoMap with null buffer in infos
+*           Branch: !info.buffer -> continue (skip entry)
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSRenderServiceListenerTest, OnCleanCacheForBufferInfoMap007, TestSize.Level1)
 {
     std::shared_ptr<RSSurfaceRenderNode> node = RSTestUtil::CreateSurfaceNode();
-    auto surfaceHandler = node->GetRSSurfaceHandler();
+    node->SetDelegateMode(true);
+    auto surfaceHandler(node->GetRSSurfaceHandler());
     std::shared_ptr<RSRenderServiceListener> rsListener =
         std::make_shared<RSRenderServiceListener>(node, surfaceHandler, nullptr);
-    ASSERT_NE(node->GetRSSurfaceHandler(), nullptr);
-    node->GetRSSurfaceHandler()->SetBufferTransformTypeChanged(false);
-    ASSERT_FALSE(node->GetRSSurfaceHandler()->GetBufferTransformTypeChanged());
-    rsListener->OnTransformChange();
-    ASSERT_NE(rsListener, nullptr);
+    auto consumer = node->GetRSSurfaceHandler()->GetConsumer();
+    ASSERT_NE(consumer, nullptr);
+    std::vector<CleanCacheBufferInfo> infos;
+    CleanCacheBufferInfo info;
+    info.buffer = nullptr;
+    info.fence = SyncFence::INVALID_FENCE;
+    info.isAcquired = false;
+    infos.push_back(info);
+    auto& manager = RsDelegateCompositeCallbackManager::GetInstance();
+    manager.currentSurfaceNodeBufferReleaseInfoMap_.clear();
+    rsListener->OnCleanCacheForBufferInfoMap(infos);
+    EXPECT_TRUE(manager.currentSurfaceNodeBufferReleaseInfoMap_.empty());
 }
 
 /**
- * @tc.name: OnTransformChange003
- * @tc.desc: Test OnTransformChange with surfaceHandler nullptr.
- * @tc.type: FUNC
- * @tc.require: issueI5X0TR
- */
-HWTEST_F(RSRenderServiceListenerTest, OnTransformChange003, TestSize.Level1)
-{
-    RSSurfaceRenderNodeConfig config;
-    config.id = 1;
-    config.name = "TestTransformChangeNode";
-    auto node = std::make_shared<RSSurfaceRenderNode>(config);
-    std::weak_ptr<RSSurfaceHandler> wh;
-    std::shared_ptr<RSRenderServiceListener> rsListener =
-        std::make_shared<RSRenderServiceListener>(node, wh, nullptr);
-    rsListener->OnTransformChange();
-    ASSERT_NE(rsListener, nullptr);
-}
-
-/**
- * @tc.name: ConsumeBufferToKeepQueueRunning001
- * @tc.desc: Test ConsumeBufferToKeepQueueRunning when surfaceHandler is nullptr via OnBufferAvailable.
- * @tc.type: FUNC
- * @tc.require: issueI5X0TR
- */
-HWTEST_F(RSRenderServiceListenerTest, ConsumeBufferToKeepQueueRunning001, TestSize.Level1)
-{
-    std::weak_ptr<RSSurfaceRenderNode> wp;
-    std::weak_ptr<RSSurfaceHandler> wh;
-    std::shared_ptr<RSRenderServiceListener> rsListener =
-        std::make_shared<RSRenderServiceListener>(wp, wh, nullptr);
-    std::weak_ptr<RSSurfaceHandler> surfaceHandler;
-    rsListener->ConsumeBufferToKeepQueueRunning(surfaceHandler);
-    ASSERT_NE(rsListener, nullptr);
-}
-
-/**
- * @tc.name: ConsumeBufferToKeepQueueRunning002
- * @tc.desc: Test ConsumeBufferToKeepQueueRunning when available buffer count is 0.
- * @tc.type: FUNC
- * @tc.require: issueI5X0TR
- */
-HWTEST_F(RSRenderServiceListenerTest, ConsumeBufferToKeepQueueRunning002, TestSize.Level1)
-{
-    NodeId id = 100;
-    std::shared_ptr<RSSurfaceHandler> handler = std::make_shared<RSSurfaceHandler>(id);
-    RSSurfaceRenderNodeConfig config;
-    config.id = id;
-    config.name = "ConsumeBufferTestNode";
-    auto node = std::make_shared<RSSurfaceRenderNode>(config);
-    auto surfaceHandler = node->GetRSSurfaceHandler();
-    std::shared_ptr<RSRenderServiceListener> rsListener =
-        std::make_shared<RSRenderServiceListener>(node, surfaceHandler, nullptr);
-    ASSERT_NE(surfaceHandler, nullptr);
-    surfaceHandler->ResetBufferAvailableCount();
-    ASSERT_EQ(surfaceHandler->GetAvailableBufferCount(), 0);
-    rsListener->ConsumeBufferToKeepQueueRunning(surfaceHandler);
-    ASSERT_NE(rsListener, nullptr);
-}
-
-/**
- * @tc.name: ConsumeBufferToKeepQueueRunning003
- * @tc.desc: Test ConsumeBufferToKeepQueueRunning with available buffer count > 0.
- * @tc.type: FUNC
- * @tc.require: issueI5X0TR
- */
-HWTEST_F(RSRenderServiceListenerTest, ConsumeBufferToKeepQueueRunning003, TestSize.Level1)
+* @tc.name: OnCleanCacheForBufferInfoMap008
+* @tc.desc: Test OnCleanCacheForBufferInfoMap with isAcquired=false buffer
+*           Branch: !info.isAcquired -> AddBufferReleaseInfo(nodeId, queueId, seqNum, fence, clientPid)
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSRenderServiceListenerTest, OnCleanCacheForBufferInfoMap008, TestSize.Level1)
 {
     std::shared_ptr<RSSurfaceRenderNode> node = RSTestUtil::CreateSurfaceNode();
-    auto surfaceHandler = node->GetRSSurfaceHandler();
+    node->SetDelegateMode(true);
+    auto surfaceHandler(node->GetRSSurfaceHandler());
     std::shared_ptr<RSRenderServiceListener> rsListener =
         std::make_shared<RSRenderServiceListener>(node, surfaceHandler, nullptr);
-    ASSERT_NE(surfaceHandler, nullptr);
-    surfaceHandler->IncreaseAvailableBuffer();
-    ASSERT_GT(surfaceHandler->GetAvailableBufferCount(), 0);
-    rsListener->ConsumeBufferToKeepQueueRunning(surfaceHandler);
-    ASSERT_NE(rsListener, nullptr);
+    auto consumer = node->GetRSSurfaceHandler()->GetConsumer();
+    ASSERT_NE(consumer, nullptr);
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig requestConfig = {
+        .width = 0x100, .height = 0x100, .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+    };
+    GSError ret = buffer->Alloc(requestConfig);
+    ASSERT_EQ(ret, GSERROR_OK);
+    std::vector<CleanCacheBufferInfo> infos;
+    CleanCacheBufferInfo info;
+    info.buffer = buffer;
+    info.fence = SyncFence::INVALID_FENCE;
+    info.isAcquired = false;
+    infos.push_back(info);
+    auto& manager = RsDelegateCompositeCallbackManager::GetInstance();
+    manager.currentSurfaceNodeBufferReleaseInfoMap_.clear();
+    rsListener->OnCleanCacheForBufferInfoMap(infos);
+    EXPECT_TRUE(manager.currentSurfaceNodeBufferReleaseInfoMap_.empty());
+    manager.currentSurfaceNodeBufferReleaseInfoMap_.clear();
 }
 
 /**
- * @tc.name: ProcessPendingCallbacks001
- * @tc.desc: Test ProcessPendingCallbacks when isInterfaceDirty_ is false, should early return.
- * @tc.type: FUNC
- * @tc.require: issueI5X0TR
- */
-HWTEST_F(RSRenderServiceListenerTest, ProcessPendingCallbacks001, TestSize.Level1)
+* @tc.name: OnCleanCacheForBufferInfoMap009
+* @tc.desc: Test OnCleanCacheForBufferInfoMap with isAcquired=true buffer
+*           Branch: info.isAcquired -> RegisterBufferDestructorCallBack + PrepareBufferReleaseInfo
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSRenderServiceListenerTest, OnCleanCacheForBufferInfoMap009, TestSize.Level1)
 {
-    NodeId id = 200;
-    RSSurfaceRenderNodeConfig config;
-    config.id = id;
-    config.name = "ProcessPendingTestNode";
-    auto node = std::make_shared<RSSurfaceRenderNode>(config);
-    auto surfaceHandler = node->GetRSSurfaceHandler();
+    std::shared_ptr<RSSurfaceRenderNode> node = RSTestUtil::CreateSurfaceNode();
+    node->SetDelegateMode(true);
+    auto surfaceHandler(node->GetRSSurfaceHandler());
     std::shared_ptr<RSRenderServiceListener> rsListener =
         std::make_shared<RSRenderServiceListener>(node, surfaceHandler, nullptr);
-    rsListener->ProcessPendingCallbacks();
-    ASSERT_NE(rsListener, nullptr);
+    auto consumer = node->GetRSSurfaceHandler()->GetConsumer();
+    ASSERT_NE(consumer, nullptr);
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig requestConfig = {
+        .width = 0x100, .height = 0x100, .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+    };
+    GSError ret = buffer->Alloc(requestConfig);
+    ASSERT_EQ(ret, GSERROR_OK);
+    std::vector<CleanCacheBufferInfo> infos;
+    CleanCacheBufferInfo info;
+    info.buffer = buffer;
+    info.fence = SyncFence::INVALID_FENCE;
+    info.isAcquired = true;
+    infos.push_back(info);
+    auto& manager = RsDelegateCompositeCallbackManager::GetInstance();
+    manager.currentSurfaceNodeBufferReleaseInfoMapTmp_.clear();
+    rsListener->OnCleanCacheForBufferInfoMap(infos);
+    EXPECT_TRUE(manager.currentSurfaceNodeBufferReleaseInfoMapTmp_.empty());
+    manager.currentSurfaceNodeBufferReleaseInfoMapTmp_.clear();
 }
 
 /**
- * @tc.name: ProcessPendingCallbacks002
- * @tc.desc: Test ProcessPendingCallbacks via SetRSSurfaceBufferInterface.
- * @tc.type: FUNC
- * @tc.require: issueI5X0TR
- */
-HWTEST_F(RSRenderServiceListenerTest, ProcessPendingCallbacks002, TestSize.Level1)
+* @tc.name: OnCleanCacheForBufferInfoMap010
+* @tc.desc: Test OnCleanCacheForBufferInfoMap with mixed infos (null buffer, not acquired, acquired)
+*           Branch: all three inner branches exercised in one call
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSRenderServiceListenerTest, OnCleanCacheForBufferInfoMap010, TestSize.Level1)
 {
-    NodeId id1 = 201;
-    NodeId id2 = 202;
-    RSSurfaceRenderNodeConfig config1;
-    config1.id = id1;
-    config1.name = "ProcessPendingNode1";
-    auto node1 = std::make_shared<RSSurfaceRenderNode>(config1);
-    auto surfaceHandler = node1->GetRSSurfaceHandler();
+    std::shared_ptr<RSSurfaceRenderNode> node = RSTestUtil::CreateSurfaceNode();
+    node->SetDelegateMode(true);
+    auto surfaceHandler(node->GetRSSurfaceHandler());
     std::shared_ptr<RSRenderServiceListener> rsListener =
-        std::make_shared<RSRenderServiceListener>(node1, surfaceHandler, nullptr);
-
-    RSSurfaceRenderNodeConfig config2;
-    config2.id = id2;
-    config2.name = "ProcessPendingNode2";
-    auto node2 = std::make_shared<RSSurfaceRenderNode>(config2);
-    rsListener->SetRSSurfaceBufferInterface(node2);
-    ASSERT_NE(rsListener, nullptr);
+        std::make_shared<RSRenderServiceListener>(node, surfaceHandler, nullptr);
+    auto consumer = node->GetRSSurfaceHandler()->GetConsumer();
+    ASSERT_NE(consumer, nullptr);
+    sptr<SurfaceBuffer> buffer1 = SurfaceBuffer::Create();
+    ASSERT_NE(buffer1, nullptr);
+    BufferRequestConfig requestConfig = {
+        .width = 0x100, .height = 0x100, .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+    };
+    GSError ret = buffer1->Alloc(requestConfig);
+    ASSERT_EQ(ret, GSERROR_OK);
+    sptr<SurfaceBuffer> buffer2 = SurfaceBuffer::Create();
+    ASSERT_NE(buffer2, nullptr);
+    ret = buffer2->Alloc(requestConfig);
+    ASSERT_EQ(ret, GSERROR_OK);
+    std::vector<CleanCacheBufferInfo> infos;
+    CleanCacheBufferInfo infoNull;
+    infoNull.buffer = nullptr;
+    infoNull.fence = SyncFence::INVALID_FENCE;
+    infoNull.isAcquired = false;
+    infos.push_back(infoNull);
+    CleanCacheBufferInfo infoNotAcquired;
+    infoNotAcquired.buffer = buffer1;
+    infoNotAcquired.fence = SyncFence::INVALID_FENCE;
+    infoNotAcquired.isAcquired = false;
+    infos.push_back(infoNotAcquired);
+    CleanCacheBufferInfo infoAcquired;
+    infoAcquired.buffer = buffer2;
+    infoAcquired.fence = SyncFence::INVALID_FENCE;
+    infoAcquired.isAcquired = true;
+    infos.push_back(infoAcquired);
+    auto& manager = RsDelegateCompositeCallbackManager::GetInstance();
+    manager.currentSurfaceNodeBufferReleaseInfoMap_.clear();
+    manager.currentSurfaceNodeBufferReleaseInfoMapTmp_.clear();
+    rsListener->OnCleanCacheForBufferInfoMap(infos);
+    EXPECT_TRUE(manager.currentSurfaceNodeBufferReleaseInfoMap_.empty());
+    EXPECT_TRUE(manager.currentSurfaceNodeBufferReleaseInfoMapTmp_.empty());
+    manager.currentSurfaceNodeBufferReleaseInfoMap_.clear();
+    manager.currentSurfaceNodeBufferReleaseInfoMapTmp_.clear();
 }
 
 /**
- * @tc.name: SetRSSurfaceBufferInterface001
- * @tc.desc: Test SetRSSurfaceBufferInterface with valid node.
- * @tc.type: FUNC
- * @tc.require: issueI5X0TR
- */
-HWTEST_F(RSRenderServiceListenerTest, SetRSSurfaceBufferInterface001, TestSize.Level1)
+* @tc.name: OnCleanCacheForBufferInfoMap011
+* @tc.desc: Test OnCleanCacheForBufferInfoMap when node is nullptr
+*           Verify that RsDelegateCompositeCallbackManager state is unchanged
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSRenderServiceListenerTest, OnCleanCacheForBufferInfoMap011, TestSize.Level1)
 {
-    NodeId id = 300;
-    RSSurfaceRenderNodeConfig config;
-    config.id = id;
-    config.name = "SetInterfaceTestNode";
-    auto node = std::make_shared<RSSurfaceRenderNode>(config);
-    auto surfaceHandler = node->GetRSSurfaceHandler();
+    std::shared_ptr<RSSurfaceRenderNode> node = RSTestUtil::CreateSurfaceNode();
+    auto surfaceHandler(node->GetRSSurfaceHandler());
     std::shared_ptr<RSRenderServiceListener> rsListener =
         std::make_shared<RSRenderServiceListener>(node, surfaceHandler, nullptr);
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig requestConfig = {
+        .width = 0x100, .height = 0x100, .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+    };
+    GSError ret = buffer->Alloc(requestConfig);
+    ASSERT_EQ(ret, GSERROR_OK);
+    std::vector<CleanCacheBufferInfo> infos;
+    CleanCacheBufferInfo info;
+    info.buffer = buffer;
+    info.fence = SyncFence::INVALID_FENCE;
+    info.isAcquired = false;
+    infos.push_back(info);
+    auto& manager = RsDelegateCompositeCallbackManager::GetInstance();
+    manager.currentSurfaceNodeBufferReleaseInfoMap_.clear();
+    rsListener->OnCleanCacheForBufferInfoMap(infos);
+    EXPECT_TRUE(manager.currentSurfaceNodeBufferReleaseInfoMap_.empty());
+}
 
-    RSSurfaceRenderNodeConfig config2;
-    config2.id = id + 1;
-    config2.name = "SetInterfaceTestNode2";
-    auto newNode = std::make_shared<RSSurfaceRenderNode>(config2);
-    rsListener->SetRSSurfaceBufferInterface(newNode);
-    ASSERT_NE(rsListener, nullptr);
+/**
+* @tc.name: OnCleanCacheForBufferInfoMap012
+* @tc.desc: Test OnCleanCacheForBufferInfoMap when !node->GetDelegateMode()
+*           Verify that RsDelegateCompositeCallbackManager state is unchanged
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSRenderServiceListenerTest, OnCleanCacheForBufferInfoMap012, TestSize.Level1)
+{
+    std::shared_ptr<RSSurfaceRenderNode> node = RSTestUtil::CreateSurfaceNode();
+    node->SetDelegateMode(false);
+    auto surfaceHandler(node->GetRSSurfaceHandler());
+    std::shared_ptr<RSRenderServiceListener> rsListener =
+        std::make_shared<RSRenderServiceListener>(node, surfaceHandler, nullptr);
+    node->SetDelegateMode(false);
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig requestConfig = {
+        .width = 0x100, .height = 0x100, .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+    };
+    GSError ret = buffer->Alloc(requestConfig);
+    ASSERT_EQ(ret, GSERROR_OK);
+    std::vector<CleanCacheBufferInfo> infos;
+    CleanCacheBufferInfo info;
+    info.buffer = buffer;
+    info.fence = SyncFence::INVALID_FENCE;
+    info.isAcquired = false;
+    infos.push_back(info);
+    auto& manager = RsDelegateCompositeCallbackManager::GetInstance();
+    manager.currentSurfaceNodeBufferReleaseInfoMap_.clear();
+    rsListener->OnCleanCacheForBufferInfoMap(infos);
+    EXPECT_TRUE(manager.currentSurfaceNodeBufferReleaseInfoMap_.empty());
+}
+
+/**
+* @tc.name: OnCleanCacheForBufferInfoMap013
+* @tc.desc: Test OnCleanCacheForBufferInfoMap when surfaceHandler is nullptr
+*           Verify that RsDelegateCompositeCallbackManager state is unchanged
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSRenderServiceListenerTest, OnCleanCacheForBufferInfoMap013, TestSize.Level1)
+{
+    std::shared_ptr<RSSurfaceRenderNode> node = RSTestUtil::CreateSurfaceNode();
+    node->SetDelegateMode(true);
+    auto surfaceHandler(node->GetRSSurfaceHandler());
+    std::shared_ptr<RSRenderServiceListener> rsListener =
+        std::make_shared<RSRenderServiceListener>(node, surfaceHandler, nullptr);
+    node->SetDelegateMode(true);
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig requestConfig = {
+        .width = 0x100, .height = 0x100, .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+    };
+    GSError ret = buffer->Alloc(requestConfig);
+    ASSERT_EQ(ret, GSERROR_OK);
+    std::vector<CleanCacheBufferInfo> infos;
+    CleanCacheBufferInfo info;
+    info.buffer = buffer;
+    info.fence = SyncFence::INVALID_FENCE;
+    info.isAcquired = false;
+    infos.push_back(info);
+    auto& manager = RsDelegateCompositeCallbackManager::GetInstance();
+    manager.currentSurfaceNodeBufferReleaseInfoMap_.clear();
+    rsListener->OnCleanCacheForBufferInfoMap(infos);
+    EXPECT_TRUE(manager.currentSurfaceNodeBufferReleaseInfoMap_.empty());
+}
+
+/**
+* @tc.name: OnCleanCacheForBufferInfoMap014
+* @tc.desc: Test OnCleanCacheForBufferInfoMap when consumer is nullptr
+*           Verify that RsDelegateCompositeCallbackManager state is unchanged
+* @tc.type: FUNC
+* @tc.require: issueIAL2EA
+*/
+HWTEST_F(RSRenderServiceListenerTest, OnCleanCacheForBufferInfoMap014, TestSize.Level1)
+{
+    std::shared_ptr<RSSurfaceRenderNode> node = RSTestUtil::CreateSurfaceNode();
+    node->SetDelegateMode(true);
+    auto surfaceHandler(node->GetRSSurfaceHandler());
+    std::shared_ptr<RSRenderServiceListener> rsListener =
+        std::make_shared<RSRenderServiceListener>(node, surfaceHandler, nullptr);
+    node->GetRSSurfaceHandler()->SetConsumer(nullptr);
+    sptr<SurfaceBuffer> buffer = SurfaceBuffer::Create();
+    ASSERT_NE(buffer, nullptr);
+    BufferRequestConfig requestConfig = {
+        .width = 0x100, .height = 0x100, .strideAlignment = 0x8,
+        .format = GRAPHIC_PIXEL_FMT_RGBA_8888,
+        .usage = BUFFER_USAGE_CPU_READ | BUFFER_USAGE_CPU_WRITE | BUFFER_USAGE_MEM_DMA,
+        .timeout = 0,
+    };
+    GSError ret = buffer->Alloc(requestConfig);
+    ASSERT_EQ(ret, GSERROR_OK);
+    std::vector<CleanCacheBufferInfo> infos;
+    CleanCacheBufferInfo info;
+    info.buffer = buffer;
+    info.fence = SyncFence::INVALID_FENCE;
+    info.isAcquired = false;
+    infos.push_back(info);
+    auto& manager = RsDelegateCompositeCallbackManager::GetInstance();
+    manager.currentSurfaceNodeBufferReleaseInfoMap_.clear();
+    rsListener->OnCleanCacheForBufferInfoMap(infos);
+    EXPECT_TRUE(manager.currentSurfaceNodeBufferReleaseInfoMap_.empty());
+    std::shared_ptr<RSSurfaceRenderNode> node2 = RSTestUtil::CreateSurfaceNode();
+    std::weak_ptr<RSSurfaceHandler> surfaceHandler2;
+    node2->SetDelegateMode(true);
+    std::shared_ptr<RSRenderServiceListener> rsListener2 =
+        std::make_shared<RSRenderServiceListener>(node2, surfaceHandler2, nullptr);
+    rsListener->OnCleanCacheForBufferInfoMap(infos);
+    EXPECT_TRUE(manager.currentSurfaceNodeBufferReleaseInfoMap_.empty());
 }
 
 /**
@@ -437,7 +555,7 @@ HWTEST_F(RSRenderServiceListenerTest, OnTunnelLayerInfoChanged001, TestSize.Leve
     rsListener->OnTunnelLayerInfoChanged(state);
     ASSERT_NE(rsListener, nullptr);
 }
- 
+
 /**
  * @tc.name: OnTunnelLayerInfoChanged002
  * @tc.desc: Test OnTunnelLayerInfoChanged stores layer info in node tunnel runtime state and requests VSync.
@@ -581,7 +699,7 @@ HWTEST_F(RSRenderServiceListenerTest, OnTunnelLayerInfoChanged006, TestSize.Leve
     rsListener->OnTunnelLayerInfoChanged(state);
 
     node->GetTunnelRuntimeState();
-    ASSERT_NE(node->TryGetTunnelRuntimeState(), nullptr);
+    EXPECT_NE(node->TryGetTunnelRuntimeState(), nullptr);
     uint64_t storedTunnelLayerId = 0;
     uint32_t storedProperty = TUNNEL_PROP_INVALID;
     node->GetTunnelRuntimeState()->GetLayerInfo(storedTunnelLayerId, storedProperty);
@@ -966,6 +1084,7 @@ HWTEST_F(RSRenderServiceListenerTest, OnBufferAvailable004, TestSize.Level1)
     constexpr ScreenId composerScreenId = 1;
     auto screenNode = std::make_shared<RSScreenRenderNode>(100, composerScreenId);
     node->SetAncestorScreenNode(screenNode);
+    node->screenId_ = composerScreenId;
     ASSERT_EQ(node->GetScreenId(), composerScreenId);
 
     auto agent = std::make_shared<RSRenderComposerAgent>(nullptr);
