@@ -47,17 +47,22 @@ void FilterParamParseTest::TearDown()
 }
 
 namespace {
-int32_t ParseFilterCacheNode(FilterParamParse& paramParse, const std::string& value)
+int32_t ParseSingleParamNode(FilterParamParse& paramParse, const std::string& name, const std::string& value)
 {
     FeatureParamMapType featureParam;
     xmlNode child = {};
     child.type = xmlElementType::XML_ELEMENT_NODE;
     child.name = reinterpret_cast<const xmlChar*>("FeatureSingleParam");
-    xmlSetProp(&child, (const xmlChar*)("name"), (const xmlChar*)("FilterCacheSizeThreshold"));
+    xmlSetProp(&child, (const xmlChar*)("name"), (const xmlChar*)(name.c_str()));
     xmlSetProp(&child, (const xmlChar*)("value"), (const xmlChar*)(value.c_str()));
     xmlNode parent = {};
     parent.xmlChildrenNode = &child;
     return paramParse.ParseFeatureParam(featureParam, parent);
+}
+
+int32_t ParseFilterCacheNode(FilterParamParse& paramParse, const std::string& value)
+{
+    return ParseSingleParamNode(paramParse, "FilterCacheSizeThreshold", value);
 }
 } // namespace
 
@@ -116,9 +121,9 @@ HWTEST_F(FilterParamParseTest, ParseFilterCacheInternalTest001, TestSize.Level1)
 
 /**
  * @tc.name: ParseFilterCacheInternalTest002
- * @tc.desc: Verify malformed and out-of-range FilterCacheSizeThreshold values do not interrupt parsing:
- *           a lone '-', an out-of-int-range number and a partially numeric value are rejected by IsNumber,
- *           keeping the previous threshold
+ * @tc.desc: Verify boundary FilterCacheSizeThreshold values do not interrupt parsing: a lone '-'
+ *           and a partially numeric value are rejected by IsNumber, while an out-of-int-range
+ *           number passes IsNumber but fails the stream extraction, keeping the previous threshold
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -127,14 +132,37 @@ HWTEST_F(FilterParamParseTest, ParseFilterCacheInternalTest002, TestSize.Level1)
     FilterParamParse paramParse;
     FilterParam::SetFilterCacheSizeThresold(12345);
 
-    // A lone '-', an out-of-range number and a partially numeric value are rejected by IsNumber;
-    // parsing still succeeds and keeps the previous threshold.
+    // A lone '-' and a partially numeric value are rejected by IsNumber; an out-of-range number
+    // passes IsNumber but fails istringstream extraction; parsing still succeeds and keeps the threshold.
     EXPECT_EQ(ParseFilterCacheNode(paramParse, "-"), ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(FilterParam::GetFilterCacheSizeThresold(), 12345);
     EXPECT_EQ(ParseFilterCacheNode(paramParse, "99999999999999"), ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(FilterParam::GetFilterCacheSizeThresold(), 12345);
     EXPECT_EQ(ParseFilterCacheNode(paramParse, "123abc"), ParseErrCode::PARSE_EXEC_SUCCESS);
     EXPECT_EQ(FilterParam::GetFilterCacheSizeThresold(), 12345);
+}
+
+/**
+ * @tc.name: ParseSimplifiedMesaModeTest
+ * @tc.desc: Verify SimplifiedMesaMode accepts in-range values and ignores malformed or out-of-range values
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(FilterParamParseTest, ParseSimplifiedMesaModeTest, TestSize.Level1)
+{
+    FilterParamParse paramParse;
+    EXPECT_EQ(ParseSingleParamNode(paramParse, "SimplifiedMesaMode", "2"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 2);
+
+    EXPECT_EQ(ParseSingleParamNode(paramParse, "SimplifiedMesaMode", "99999999999999"),
+        ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 2);
+
+    EXPECT_EQ(ParseSingleParamNode(paramParse, "SimplifiedMesaMode", "abc"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 2);
+
+    EXPECT_EQ(ParseSingleParamNode(paramParse, "SimplifiedMesaMode", "0"), ParseErrCode::PARSE_EXEC_SUCCESS);
+    EXPECT_EQ(FilterParam::GetSimplifiedMesaMode(), 0);
 }
 
 /**

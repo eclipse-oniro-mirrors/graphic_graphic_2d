@@ -182,6 +182,14 @@ HWTEST_F(SubtreeParallelParamParseTest, ParseFeatureParamTest002, TestSize.Level
     ASSERT_EQ(SubtreeParallelParam::GetRBSubtreeWeight(), 100);
 
     xmlSetProp(&nextNode, reinterpret_cast<const xmlChar*>("name"),
+        reinterpret_cast<const xmlChar*>("MutliWinPolicySurfaceNumber"));
+    xmlSetProp(&nextNode, reinterpret_cast<const xmlChar*>("value"),
+        reinterpret_cast<const xmlChar*>("99999999999999"));
+    res = paramParse.ParseFeatureParam(paramMapType, node);
+    ASSERT_EQ(res, ParseErrCode::PARSE_INTERNAL_FAIL);
+    ASSERT_EQ(SubtreeParallelParam::GetMultiWinSurfaceNum(), 2);
+
+    xmlSetProp(&nextNode, reinterpret_cast<const xmlChar*>("name"),
         reinterpret_cast<const xmlChar*>("UnknownName"));
     xmlSetProp(&nextNode, reinterpret_cast<const xmlChar*>("value"), reinterpret_cast<const xmlChar*>("1"));
     res = paramParse.ParseFeatureParam(paramMapType, node);

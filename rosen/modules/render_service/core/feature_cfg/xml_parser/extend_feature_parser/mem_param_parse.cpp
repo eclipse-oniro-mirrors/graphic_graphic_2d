@@ -15,7 +15,17 @@
 
 #include "mem_param_parse.h"
 
+#include <charconv>
+#include <system_error>
+
 namespace OHOS::Rosen {
+namespace {
+bool ParseInt(const std::string& str, int& value)
+{
+    auto [ptr, ec] = std::from_chars(str.data(), str.data() + str.size(), value);
+    return ec == std::errc() && ptr == str.data() + str.size();
+}
+}
 
 int32_t MEMParamParse::ParseFeatureParam(FeatureParamMapType &featureMap, xmlNode &node)
 {
@@ -62,17 +72,29 @@ int32_t MEMParamParse::ParseMemInternal(FeatureParamMapType &featureMap, xmlNode
             memParam_->SetRSWatchPoint(val);
             RS_LOGI("MEMParamParse parse RSWatchPoint %{public}s", memParam_->GetRSWatchPoint().c_str());
         } else if (name == "RSCacheLimitsResourceSize" && IsNumber(val)) {
-            memParam_->SetRSCacheLimitsResourceSize(stoi(val));
-            RS_LOGI("RSCacheLimitsResourceSize %{public}d", memParam_->GetRSCacheLimitsResourceSize());
+            int num = 0;
+            if (ParseInt(val, num)) {
+                memParam_->SetRSCacheLimitsResourceSize(num);
+                RS_LOGI("RSCacheLimitsResourceSize %{public}d", memParam_->GetRSCacheLimitsResourceSize());
+            }
         } else if (name == "MaxUniRenderSize" && IsNumber(val)) {
-            ShaderCache::Instance().SetMaxUniRenderSize(stoi(val));
-            RS_LOGI("MaxUniRenderSize %{public}d", ShaderCache::Instance().GetMaxUniRenderSize());
+            int num = 0;
+            if (ParseInt(val, num)) {
+                ShaderCache::Instance().SetMaxUniRenderSize(num);
+                RS_LOGI("MaxUniRenderSize %{public}d", ShaderCache::Instance().GetMaxUniRenderSize());
+            }
         } else if (name == "KernelReportAvailableMemLimit" && IsNumber(val)) {
-            MEMParam::SetKernelReportAvailableMemLimit(stoi(val));
-            RS_LOGI("KernelReportAvailableMemLimit %{public}d", MEMParam::GetKernelReportAvailableMemLimit());
+            int num = 0;
+            if (ParseInt(val, num)) {
+                MEMParam::SetKernelReportAvailableMemLimit(num);
+                RS_LOGI("KernelReportAvailableMemLimit %{public}d", MEMParam::GetKernelReportAvailableMemLimit());
+            }
         } else if (name == "KernelReportMemInterval" && IsNumber(val)) {
-            MEMParam::SetKernelReportMemInterval(stoi(val));
-            RS_LOGI("KernelReportMemInterval %{public}d", MEMParam::GetKernelReportMemInterval());
+            int num = 0;
+            if (ParseInt(val, num)) {
+                MEMParam::SetKernelReportMemInterval(num);
+                RS_LOGI("KernelReportMemInterval %{public}d", MEMParam::GetKernelReportMemInterval());
+            }
         }
     } else if (xmlParamType == PARSE_XML_FEATURE_SWITCH) {
         bool isEnabled = ParseFeatureSwitch(val);

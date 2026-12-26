@@ -88,5 +88,55 @@ HWTEST_F(MEMParamParseTest, ParseFeatureParam001, TestSize.Level1)
     res = paramParse.ParseFeatureParam(paramMapType, node);
     ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
 }
+
+/**
+ * @tc.name: ParseFeatureParam002
+ * @tc.desc: Test ParseFeatureParam accepts valid single params and ignores out-of-range values
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(MEMParamParseTest, ParseFeatureParam002, TestSize.Level1)
+{
+    MEMParamParse paramParse;
+    FeatureParamMapType paramMapType;
+    paramMapType[FEATURE_CONFIGS[MEM]] = std::shared_ptr<MEMParam>();
+    xmlNode node = {};
+    xmlNode childNode = {};
+    childNode.type = xmlElementType::XML_ELEMENT_NODE;
+    childNode.name = reinterpret_cast<const xmlChar*>("FeatureSingleParam");
+    node.xmlChildrenNode = &childNode;
+
+    xmlSetProp(&childNode, (const xmlChar*)("name"), (const xmlChar*)("RSCacheLimitsResourceSize"));
+    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("1024"));
+    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
+    ASSERT_EQ(MEMParam::GetRSCacheLimitsResourceSize(), 1024);
+    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("99999999999999"));
+    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
+    ASSERT_EQ(MEMParam::GetRSCacheLimitsResourceSize(), 1024);
+
+    xmlSetProp(&childNode, (const xmlChar*)("name"), (const xmlChar*)("MaxUniRenderSize"));
+    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("2048"));
+    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
+    ASSERT_EQ(ShaderCache::Instance().GetMaxUniRenderSize(), 2048);
+    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("99999999999999"));
+    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
+    ASSERT_EQ(ShaderCache::Instance().GetMaxUniRenderSize(), 2048);
+
+    xmlSetProp(&childNode, (const xmlChar*)("name"), (const xmlChar*)("KernelReportAvailableMemLimit"));
+    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("10000"));
+    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
+    ASSERT_EQ(MEMParam::GetKernelReportAvailableMemLimit(), 10000);
+    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("99999999999999"));
+    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
+    ASSERT_EQ(MEMParam::GetKernelReportAvailableMemLimit(), 10000);
+
+    xmlSetProp(&childNode, (const xmlChar*)("name"), (const xmlChar*)("KernelReportMemInterval"));
+    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("200"));
+    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
+    ASSERT_EQ(MEMParam::GetKernelReportMemInterval(), 200);
+    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("99999999999999"));
+    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
+    ASSERT_EQ(MEMParam::GetKernelReportMemInterval(), 200);
+}
 } // namespace Rosen
 } // namespace OHOS

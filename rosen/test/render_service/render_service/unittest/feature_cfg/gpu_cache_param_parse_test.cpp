@@ -77,6 +77,17 @@ HWTEST_F(GpuCacheParamParseTest, ParseFeatureParamTest, TestSize.Level1)
     xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("100"));
     res = paramParse.ParseFeatureParam(paramMapType, node);
     ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
+    ASSERT_EQ(GpuCacheParam::GetRSGpuCacheSize(), 100);
+
+    xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("99999999999999"));
+    res = paramParse.ParseFeatureParam(paramMapType, node);
+    ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
+    ASSERT_EQ(GpuCacheParam::GetRSGpuCacheSize(), 100);
+
+    xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("abc"));
+    res = paramParse.ParseFeatureParam(paramMapType, node);
+    ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
+    ASSERT_EQ(GpuCacheParam::GetRSGpuCacheSize(), 100);
 
     name = "FeatureParam0";
     nextNode.name = reinterpret_cast<const xmlChar*>(name.c_str());

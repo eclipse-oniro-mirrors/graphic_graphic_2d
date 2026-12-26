@@ -15,7 +15,17 @@
 
 #include "gpu_cache_param_parse.h"
 
+#include <charconv>
+#include <system_error>
+
 namespace OHOS::Rosen {
+namespace {
+bool ParseInt(const std::string& str, int& value)
+{
+    auto [ptr, ec] = std::from_chars(str.data(), str.data() + str.size(), value);
+    return ec == std::errc() && ptr == str.data() + str.size();
+}
+}
 
 int32_t GpuCacheParamParse::ParseFeatureParam(FeatureParamMapType &featureMap, xmlNode &node)
 {
@@ -56,8 +66,11 @@ int32_t GpuCacheParamParse::ParseGpuCacheInternal(xmlNode &node)
         }
     } else if (xmlParamType == PARSE_XML_FEATURE_SINGLEPARAM) {
         if (name == "MaxGpuCacheSize" && IsNumber(val)) {
-            GpuCacheParam::SetRSGpuCacheSize(stoi(val));
-            RS_LOGI("GpuCacheParamParse parse MaxGpuCacheSize %{public}d", GpuCacheParam::GetRSGpuCacheSize());
+            int num = 0;
+            if (ParseInt(val, num)) {
+                GpuCacheParam::SetRSGpuCacheSize(num);
+                RS_LOGI("GpuCacheParamParse parse MaxGpuCacheSize %{public}d", GpuCacheParam::GetRSGpuCacheSize());
+            }
         }
     }
 

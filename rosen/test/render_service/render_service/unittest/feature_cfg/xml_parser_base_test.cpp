@@ -69,7 +69,7 @@ HWTEST_F(XmlParserBaseTest, LoadGraphicConfiguration, Function | SmallTest | Lev
 
 /**
  * @tc.name: IsNumber
- * @tc.desc: Verify IsNumber handles valid numbers, malformed strings and int32 range boundaries
+ * @tc.desc: Verify IsNumber handles valid numbers and malformed strings
  * @tc.type: FUNC
  */
 HWTEST_F(XmlParserBaseTest, IsNumber, Function | SmallTest | Level1)
@@ -87,9 +87,9 @@ HWTEST_F(XmlParserBaseTest, IsNumber, Function | SmallTest | Level1)
     EXPECT_FALSE(XMLParserBase::IsNumber("-"));
     EXPECT_FALSE(XMLParserBase::IsNumber("-1a"));
     EXPECT_FALSE(XMLParserBase::IsNumber("123abc"));
-    EXPECT_FALSE(XMLParserBase::IsNumber("2147483648"));
-    EXPECT_FALSE(XMLParserBase::IsNumber("-2147483649"));
-    EXPECT_FALSE(XMLParserBase::IsNumber("99999999999999"));
+    EXPECT_TRUE(XMLParserBase::IsNumber("2147483648"));
+    EXPECT_TRUE(XMLParserBase::IsNumber("-2147483649"));
+    EXPECT_TRUE(XMLParserBase::IsNumber("99999999999999"));
     EXPECT_FALSE(XMLParserBase::IsNumber(std::string(MAX_LENGTH, '1')));
 }
 

@@ -15,8 +15,6 @@
 #include "xml_parser_base.h"
 
 #include <algorithm>
-#include <cstdlib>
-#include <limits>
 #include "graphic_feature_param_manager.h"
 
 namespace OHOS::Rosen {
@@ -199,13 +197,7 @@ bool XMLParserBase::IsNumber(const std::string& str)
     bool isPositiveNumber = number == str.length();
     bool isNegativeNumber = str.length() > 1 && str.compare(0, 1, "-") == 0 &&
         number == str.length() - 1;
-    if (!isPositiveNumber && !isNegativeNumber) {
-        return false;
-    }
-    // the check above already guarantees a well-formed number, so only the range remains
-    constexpr int decimalBase = 10;
-    const long long value = std::strtoll(str.c_str(), nullptr, decimalBase);
-    return value >= std::numeric_limits<int32_t>::min() && value <= std::numeric_limits<int32_t>::max();
+    return isPositiveNumber || isNegativeNumber;
 }
 
 bool XMLParserBase::ParseFeatureSwitch(std::string val)
