@@ -67,6 +67,10 @@ HWTEST_F(GpuCacheParamParseTest, ParseFeatureParamTest, TestSize.Level1)
     res = paramParse.ParseFeatureParam(paramMapType, node);
     ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
 
+    xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("UnknownSwitch"));
+    res = paramParse.ParseFeatureParam(paramMapType, node);
+    ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
+
     name = "FeatureSingleParam";
     nextNode.name = reinterpret_cast<const xmlChar*>(name.c_str());
     node.xmlChildrenNode->next = &nextNode;
@@ -88,6 +92,11 @@ HWTEST_F(GpuCacheParamParseTest, ParseFeatureParamTest, TestSize.Level1)
     res = paramParse.ParseFeatureParam(paramMapType, node);
     ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
     ASSERT_EQ(GpuCacheParam::GetRSGpuCacheSize(), 100);
+
+    xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("UnknownSingle"));
+    xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("1"));
+    res = paramParse.ParseFeatureParam(paramMapType, node);
+    ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
 
     name = "FeatureParam0";
     nextNode.name = reinterpret_cast<const xmlChar*>(name.c_str());
