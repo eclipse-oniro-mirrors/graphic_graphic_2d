@@ -83,9 +83,9 @@ struct SpatialEffectPara {
 
     using CornerPositions = std::array<Vector3f, CORNER_NUMBER>;
 
-    CornerPositions corners{};
+    CornerPositions corners = {};
     float occlusionWeight = 0.0f;
-    CornerPositions xyzCorners{};
+    CornerPositions xyzCorners = {};
     SpatialEffectMode spatialEffectMode = SpatialEffectMode::WORLD_XYZ_MODE;
 
     Vector3f& LeftTop()
