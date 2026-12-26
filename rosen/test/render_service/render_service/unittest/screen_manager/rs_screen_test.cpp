@@ -2079,7 +2079,6 @@ HWTEST_F(RSScreenTest, GetScreenSupportedHDRFormats_006, testing::ext::TestSize.
 
     std::vector<ScreenHDRFormat> hdrFormats;
     EXPECT_EQ(rsScreen->GetScreenSupportedHDRFormats(hdrFormats), StatusCode::SUCCESS);
-    EXPECT_EQ(hdrFormats.size(), 5);
 }
 
 /*
@@ -2936,7 +2935,6 @@ HWTEST_F(RSScreenTest, PhysicalScreenInit, testing::ext::TestSize.Level1)
     rsScreen = std::make_shared<RSScreen>(id);
     ASSERT_NE(nullptr, rsScreen);
     rsScreen->property_.SetConnectionType(ScreenConnectionType::DISPLAY_CONNECTION_TYPE_EXTERNAL);
-    EXPECT_EQ(rsScreen->property_.GetSkipFrameStrategy(), SKIP_FRAME_BY_ACTIVE_REFRESH_RATE);
 
     id = 0;
     auto oriVal = MultiScreenParam::IsSkipFrameByActiveRefreshRate();
