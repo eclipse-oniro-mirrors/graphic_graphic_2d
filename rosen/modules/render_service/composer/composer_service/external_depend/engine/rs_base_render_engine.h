@@ -341,7 +341,7 @@ public:
 
 protected:
     static inline std::mutex colorFilterMutex_;
-    static inline std::atomic<ColorFilterMode> colorFilterMode_ = ColorFilterMode::COLOR_FILTER_END;
+    static inline ColorFilterMode colorFilterMode_ = ColorFilterMode::COLOR_FILTER_END;
     static inline std::atomic_bool isHighContrastEnabled_ = false;
     static inline CreateLayerBufferDrawParamFunc createLayerBufferDrawParamCallback_ = nullptr;
     static inline DrawRectForDfxFunc drawRectForDfxCallback_ = nullptr;
