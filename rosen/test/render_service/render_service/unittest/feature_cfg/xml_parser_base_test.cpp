@@ -94,6 +94,24 @@ HWTEST_F(XmlParserBaseTest, IsNumber, Function | SmallTest | Level1)
 }
 
 /**
+ * @tc.name: ParseInt32
+ * @tc.desc: Verify ParseInt32 parses valid int32 values and rejects invalid or out-of-range strings
+ * @tc.type: FUNC
+ */
+HWTEST_F(XmlParserBaseTest, ParseInt32, Function | SmallTest | Level1)
+{
+    int32_t value = 0;
+    EXPECT_TRUE(XMLParserBase::ParseInt32("123", value));
+    EXPECT_EQ(value, 123);
+    EXPECT_TRUE(XMLParserBase::ParseInt32("-123", value));
+    EXPECT_EQ(value, -123);
+    EXPECT_FALSE(XMLParserBase::ParseInt32("abc", value));
+    EXPECT_FALSE(XMLParserBase::ParseInt32("2147483648", value));
+    EXPECT_FALSE(XMLParserBase::ParseInt32("-2147483649", value));
+    EXPECT_FALSE(XMLParserBase::ParseInt32("99999999999999999999", value));
+}
+
+/**
  * @tc.name: Parse
  * @tc.desc: Verify the result of parsing functions
  * @tc.type: FUNC

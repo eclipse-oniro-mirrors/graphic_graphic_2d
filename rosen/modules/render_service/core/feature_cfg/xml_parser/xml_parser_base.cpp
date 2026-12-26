@@ -15,7 +15,9 @@
 #include "xml_parser_base.h"
 
 #include <algorithm>
-#include <exception>
+#include <cerrno>
+#include <cstdlib>
+#include <limits>
 #include "graphic_feature_param_manager.h"
 
 namespace OHOS::Rosen {
@@ -206,12 +208,15 @@ bool XMLParserBase::ParseInt32(const std::string& str, int32_t& value)
     if (!IsNumber(str)) {
         return false;
     }
-    try {
-        value = std::stoi(str);
-    } catch (const std::exception& e) {
-        RS_LOGW("ParseInt32 failed, str:%{public}s, error:%{public}s", str.c_str(), e.what());
+    constexpr int decimalBase = 10;
+    errno = 0;
+    const long long parsed = std::strtoll(str.c_str(), nullptr, decimalBase);
+    if (errno == ERANGE || parsed < std::numeric_limits<int32_t>::min() ||
+        parsed > std::numeric_limits<int32_t>::max()) {
+        RS_LOGW("ParseInt32 failed, str:%{public}s", str.c_str());
         return false;
     }
+    value = static_cast<int32_t>(parsed);
     return true;
 }
 
