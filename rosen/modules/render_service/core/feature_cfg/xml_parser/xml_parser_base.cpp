@@ -210,7 +210,6 @@ bool XMLParserBase::ParseInt32(const std::string& str, int32_t& value)
     constexpr int decimalBase = 10;
     const long long parsed = std::strtoll(str.c_str(), nullptr, decimalBase);
     if (parsed < std::numeric_limits<int32_t>::min() || parsed > std::numeric_limits<int32_t>::max()) {
-        RS_LOGW("ParseInt32 failed, str:%{public}s", str.c_str());
         return false;
     }
     value = static_cast<int32_t>(parsed);
