@@ -391,6 +391,7 @@ HWTEST_F(RSOpincManagerTest, ConsumeMergeFrameInSkippedSubtree001, Function | Me
     auto parent = std::make_shared<RSCanvasRenderNode>(PARENT_ID);
     auto child = std::make_shared<RSCanvasRenderNode>(CHILD_ID);
     parent->AddChild(child);
+    parent->stagingRenderParams_ = std::make_unique<RSRenderParams>(PARENT_ID);
     parent->ApplyModifiers();
     auto& childRootCache = child->GetOpincRootCache();
     childRootCache.isSuggestOpincNode_ = true;
