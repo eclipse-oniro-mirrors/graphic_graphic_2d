@@ -108,7 +108,8 @@ public:
  
     bool IsBufferDraw() const;
 
-    bool HasBuffer() const override
+    // Set once a buffer rendered in the app process is received; cleared by ResetSurface.
+    bool HasClientRenderBuffer() const override
     {
         return hasBuffer_;
     }
