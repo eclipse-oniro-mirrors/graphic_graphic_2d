@@ -86,13 +86,10 @@ int32_t FilterParamParse::ParseFilterCacheInternal(xmlNode &node)
             RS_LOGD("FilterParamParse unknown feature name");
         }
     } else if (xmlParamType == PARSE_XML_FEATURE_SINGLEPARAM) {
-        if (name == XML_PARAM_SIMPLIFIED_MESA_MODE) {
-            int32_t num = 0;
-            if (ParseInt32(val, num)) {
-                FilterParam::SetSimplifiedMesaMode(num);
-                RS_LOGI("FilterParamParse parse SetSimplifiedMesaMode %{public}d",
-                    FilterParam::GetSimplifiedMesaMode());
-            }
+        int32_t mesaMode = 0;
+        if (name == XML_PARAM_SIMPLIFIED_MESA_MODE && ParseInt32(val, mesaMode)) {
+            FilterParam::SetSimplifiedMesaMode(mesaMode);
+            RS_LOGI("FilterParamParse parse SetSimplifiedMesaMode %{public}d", FilterParam::GetSimplifiedMesaMode());
         } else if (name == XML_PARAM_FILTER_CACHE_SIZE_THRESHOLD && IsNumber(val)) {
             int num;
             std::istringstream iss(val);
