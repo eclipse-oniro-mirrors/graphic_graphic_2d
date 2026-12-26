@@ -71,6 +71,8 @@ Note: If the text contains special characters, please escape them according to t
                 <filteritem type="filename" name="bootvideo.mp4" desc="bootanimation video file"/>
                 <filteritem type="filename" name="*.fuzz" desc="fuzz seed file"/>
                 <filteritem type="filename" name="graphic_rosen_architecture.jpg" desc="architecture of graphic subsystem"/>
+                <filteritem type="filepath" name="rosen/modules/effect/test/resource/images/test.png" desc="test resource image"/>
+                <filteritem type="filepath" name="rosen/modules/effect/test/resource/images/test.jpg" desc="test resource image"/>
             </filefilter>
         </filefilterlist>
     </oatconfig>
