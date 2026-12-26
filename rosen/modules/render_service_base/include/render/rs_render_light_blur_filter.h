@@ -54,9 +54,6 @@ private:
     void ClearLightBlurResultCache();
     void DrawImageOnCanvas(Drawing::Canvas& canvas, const Drawing::Image& image, const LightBlurParameter& param);
 
-    static thread_local std::shared_ptr<Drawing::RuntimeEffect> downSample4xAndMixShader_;
-    static thread_local std::shared_ptr<Drawing::RuntimeEffect> downSample4xShader_;
-
     int radius_ {0};
     // save light blur result, if current is the nth light blur, first is the (n-2) result, second is n-1.
     std::array<std::shared_ptr<Drawing::Image>, 2> lightBlurResultCache_ = {nullptr, nullptr};

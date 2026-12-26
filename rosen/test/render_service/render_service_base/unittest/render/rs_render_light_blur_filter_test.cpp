@@ -147,7 +147,6 @@ HWTEST_F(RSLightBlurShaderFilterTest, InitDownSample4xAndMixShader001, TestSize.
 {
     bool ret = RSLightBlurShaderFilter::InitDownSample4xAndMixShader();
     ASSERT_TRUE(ret);
-    EXPECT_NE(RSLightBlurShaderFilter::downSample4xAndMixShader_, nullptr);
 
     ret = RSLightBlurShaderFilter::InitDownSample4xAndMixShader();
     EXPECT_TRUE(ret);
@@ -163,7 +162,6 @@ HWTEST_F(RSLightBlurShaderFilterTest, InitDownSample4xShader001, TestSize.Level1
 {
     bool ret = RSLightBlurShaderFilter::InitDownSample4xShader();
     ASSERT_TRUE(ret);
-    EXPECT_NE(RSLightBlurShaderFilter::downSample4xShader_, nullptr);
 
     ret = RSLightBlurShaderFilter::InitDownSample4xShader();
     EXPECT_TRUE(ret);
@@ -214,13 +212,8 @@ HWTEST_F(RSLightBlurShaderFilterTest, GetDownSampleImage4x001, TestSize.Level1)
     auto imageRet = filter->GetDownSampleImage4x(image, canvas, srcRect, dstRect);
     EXPECT_EQ(imageRet, nullptr);
 
-    RSLightBlurShaderFilter::downSample4xShader_ = nullptr;
     image = std::make_shared<Drawing::Image>();
-    imageRet = filter->GetDownSampleImage4x(image, canvas, srcRect, dstRect);
-    EXPECT_EQ(imageRet, nullptr);
-
-    bool ret = RSLightBlurShaderFilter::InitDownSample4xShader();
-    ASSERT_TRUE(ret);
+    ASSERT_TRUE(RSLightBlurShaderFilter::InitDownSample4xShader());
     imageRet = filter->GetDownSampleImage4x(image, canvas, srcRect, dstRect);
     EXPECT_EQ(imageRet, nullptr);
 
@@ -247,13 +240,8 @@ HWTEST_F(RSLightBlurShaderFilterTest, GetDownSample4xAndMixImage001, TestSize.Le
     auto surface = std::make_unique<Drawing::Surface>();
     MockCanvasLightBlur canvas(surface.get());
     std::shared_ptr<Drawing::Image> image = nullptr;
-    RSLightBlurShaderFilter::downSample4xAndMixShader_ = nullptr;
+    ASSERT_TRUE(RSLightBlurShaderFilter::InitDownSample4xAndMixShader());
     auto imageRet = filter->GetDownSample4xAndMixImage(canvas, image);
-    EXPECT_EQ(imageRet, nullptr);
-
-    bool ret = RSLightBlurShaderFilter::InitDownSample4xAndMixShader();
-    ASSERT_TRUE(ret);
-    imageRet = filter->GetDownSample4xAndMixImage(canvas, image);
     EXPECT_EQ(imageRet, nullptr);
 
     image = std::make_shared<Drawing::Image>();

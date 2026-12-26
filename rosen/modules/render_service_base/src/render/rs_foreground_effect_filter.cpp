@@ -29,8 +29,9 @@
 
 namespace OHOS {
 namespace Rosen {
-
-thread_local std::shared_ptr<Drawing::RuntimeEffect> RSForegroundEffectFilter::blurEffect_ = nullptr;
+namespace {
+thread_local std::shared_ptr<Drawing::RuntimeEffect> blurEffect_ = nullptr;
+}
 
 RSForegroundEffectFilter::RSForegroundEffectFilter(float blurRadius)
     : RSDrawingFilterOriginal(nullptr)
