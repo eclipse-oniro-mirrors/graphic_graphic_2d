@@ -179,6 +179,10 @@ std::vector<std::pair<uint32_t, uint32_t>> RSColorExtract::GenerateAverageColors
 
 void RSColorExtract::SetFeatureColorNum(int N)
 {
+    if (N < 0) {
+        return;
+    }
+
     specifiedFeatureColorNum_ = N;
     GetNFeatureColors(N);
     return;
