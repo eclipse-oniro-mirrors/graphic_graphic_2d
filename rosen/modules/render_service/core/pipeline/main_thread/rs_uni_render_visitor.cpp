@@ -148,7 +148,10 @@ std::string VisibleDataToString(const VisibleData& val)
     for (const auto& v : val) {
         auto surfaceNode = nodeMap.GetRenderNode<RSSurfaceRenderNode>(v.first);
         auto name = surfaceNode ? surfaceNode->GetName() : "";
-        ss << "[" << name << ", " << v.first << ", " << v.second << "], ";
+        if (name.empty()) {
+            name = std::to_string(v.first);
+        }
+        ss << "|" << name << "," << v.second;
     }
     return ss.str();
 }
@@ -2021,7 +2024,7 @@ void RSUniRenderVisitor::SurfaceOcclusionCallbackToWMS()
 {
     if (allDstCurVisVec_ != allLastVisVec_) {
         RSMainThread::Instance()->SurfaceOcclusionChangeCallback(allDstCurVisVec_);
-        HILOG_COMM_INFO("OcclusionInfo %{public}s", VisibleDataToString(allDstCurVisVec_).c_str());
+        HILOG_COMM_INFO("OcclusionInfo%{public}s", VisibleDataToString(allDstCurVisVec_).c_str());
         allLastVisVec_ = std::move(allDstCurVisVec_);
     }
 }
