@@ -15,9 +15,7 @@
 
 #include "filter_param_parse.h"
 
-#include <charconv>
 #include <sstream>
-#include <system_error>
 
 #include "filter_param.h"
 #include "ge_mesa_blur_shader_filter.h"
@@ -38,13 +36,6 @@
 #define XML_PARAM_FILTER_CACHE_SIZE_THRESHOLD "FilterCacheSizeThreshold"
 
 namespace OHOS::Rosen {
-namespace {
-bool ParseInt(const std::string& str, int& value)
-{
-    auto [ptr, ec] = std::from_chars(str.data(), str.data() + str.size(), value);
-    return ec == std::errc() && ptr == str.data() + str.size();
-}
-}
 
 int32_t FilterParamParse::ParseFeatureParam(FeatureParamMapType &featureMap, xmlNode &node)
 {
@@ -95,9 +86,9 @@ int32_t FilterParamParse::ParseFilterCacheInternal(xmlNode &node)
             RS_LOGD("FilterParamParse unknown feature name");
         }
     } else if (xmlParamType == PARSE_XML_FEATURE_SINGLEPARAM) {
-        if (name == XML_PARAM_SIMPLIFIED_MESA_MODE && IsNumber(val)) {
-            int num = 0;
-            if (ParseInt(val, num)) {
+        if (name == XML_PARAM_SIMPLIFIED_MESA_MODE) {
+            int32_t num = 0;
+            if (ParseInt32(val, num)) {
                 FilterParam::SetSimplifiedMesaMode(num);
                 RS_LOGI("FilterParamParse parse SetSimplifiedMesaMode %{public}d",
                     FilterParam::GetSimplifiedMesaMode());

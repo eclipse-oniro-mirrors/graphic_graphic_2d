@@ -15,6 +15,7 @@
 #include "xml_parser_base.h"
 
 #include <algorithm>
+#include <exception>
 #include "graphic_feature_param_manager.h"
 
 namespace OHOS::Rosen {
@@ -198,6 +199,20 @@ bool XMLParserBase::IsNumber(const std::string& str)
     bool isNegativeNumber = str.length() > 1 && str.compare(0, 1, "-") == 0 &&
         number == str.length() - 1;
     return isPositiveNumber || isNegativeNumber;
+}
+
+bool XMLParserBase::ParseInt32(const std::string& str, int32_t& value)
+{
+    if (!IsNumber(str)) {
+        return false;
+    }
+    try {
+        value = std::stoi(str);
+    } catch (const std::exception& e) {
+        RS_LOGW("ParseInt32 failed, str:%{public}s, error:%{public}s", str.c_str(), e.what());
+        return false;
+    }
+    return true;
 }
 
 bool XMLParserBase::ParseFeatureSwitch(std::string val)

@@ -13,19 +13,10 @@
  * limitations under the License.
  */
 
-#include <charconv>
 #include <sstream>
-#include <system_error>
 #include "subtree_parallel_param_parse.h"
 
 namespace OHOS::Rosen {
-namespace {
-bool ParseInt(const std::string& str, int& value)
-{
-    auto [ptr, ec] = std::from_chars(str.data(), str.data() + str.size(), value);
-    return ec == std::errc() && ptr == str.data() + str.size();
-}
-}
 
 SubtreeSwitchType SubtreeParallelParamParse::GetSubtreeSwitchType(const std::string& input)
 {
@@ -70,14 +61,9 @@ int32_t SubtreeParallelParamParse::ParseFeatureParam(FeatureParamMapType& featur
 
 int32_t SubtreeParallelParamParse::ParseFeatureSingleParam(std::string name, std::string val)
 {
-    int num = -1;
-    if (!IsNumber(val)) {
-        RS_LOGE("SubtreeParallelParamParse failed, val is not number, name[%{public}s], value[%{public}s]",
-            name.c_str(), val.c_str());
-        return PARSE_ERROR;
-    }
-    if (!ParseInt(val, num)) {
-        RS_LOGE("SubtreeParallelParamParse failed, val is out of range, name[%{public}s], value[%{public}s]",
+    int32_t num = 0;
+    if (!ParseInt32(val, num)) {
+        RS_LOGE("SubtreeParallelParamParse failed, name[%{public}s], value[%{public}s]",
             name.c_str(), val.c_str());
         return PARSE_ERROR;
     }
