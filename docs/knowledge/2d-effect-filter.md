@@ -100,7 +100,7 @@ Filter
 
 - 构建：`ParticleBuilder` 经 `AddConfigData(name, configStr, typeSize)` / `AddConfigImage(name, image, option)`
   / `SetUpdateCode(code)` 收集着色器代码与配置，`MakeParticleEffect(info)` 产出 `ParticleEffect`。
-- `ParticleEffectInfo`：`maxParticleSize` 为粒子数上限；`enableF16Rgb8`（粒子槽按 F16 + RGBA8 打包）、
+- `ParticleEffectInfo`：`maxParticleSize` 为粒子数上限；`enableF16Rgba8`（粒子槽按 F16 + RGBA8 打包）、
   `enablePointSprite`（点精灵绘制）、`enableSoaRender`（AOS 转 SOA 布局）为渲染开关，默认均关闭；
   可由 `uint32_t` 隐式构造，仅设置 `maxParticleSize`。
 - 运行：`UpdateConfigData` / `UpdateConfigImage` 按 name 增量更新数据与贴图，实现下沉到 `ParticleEffectImpl`。

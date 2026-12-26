@@ -276,7 +276,7 @@ HWTEST_F(ParticleEffectTest, ParticleEffectInfo001, TestSize.Level1)
     // default construction: every field keeps its default value
     Drawing::ParticleEffectInfo defaultInfo;
     EXPECT_EQ(defaultInfo.maxParticleSize, 0u);
-    EXPECT_FALSE(defaultInfo.enableF16Rgb8);
+    EXPECT_FALSE(defaultInfo.enableF16Rgba8);
     EXPECT_FALSE(defaultInfo.enablePointSprite);
     EXPECT_FALSE(defaultInfo.enableSoaRender);
 
@@ -284,7 +284,7 @@ HWTEST_F(ParticleEffectTest, ParticleEffectInfo001, TestSize.Level1)
     constexpr uint32_t particleCount = 1024;
     Drawing::ParticleEffectInfo sizeInfo(particleCount);
     EXPECT_EQ(sizeInfo.maxParticleSize, particleCount);
-    EXPECT_FALSE(sizeInfo.enableF16Rgb8);
+    EXPECT_FALSE(sizeInfo.enableF16Rgba8);
     EXPECT_FALSE(sizeInfo.enablePointSprite);
     EXPECT_FALSE(sizeInfo.enableSoaRender);
 }
@@ -305,7 +305,7 @@ HWTEST_F(ParticleEffectTest, MakeParticleEffectWithInfo001, TestSize.Level1)
     // 200000 is the largest particle count the DDGR impl accepts, see CreateParticleEffect008
     constexpr uint32_t particleCount = 200000;
     Drawing::ParticleEffectInfo info(particleCount);
-    info.enableF16Rgb8 = true;
+    info.enableF16Rgba8 = true;
     info.enablePointSprite = true;
     info.enableSoaRender = true;
     auto effect = builder->MakeParticleEffect(info);
