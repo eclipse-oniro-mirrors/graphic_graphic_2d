@@ -215,13 +215,12 @@ void RSRenderEngine::ClipHoleForLayer(RSPaintFilterCanvas& canvas, RSSurfaceRend
 
 void RSRenderEngine::SetColorFilterModeToPaint(Drawing::Brush& paint)
 {
-    const ColorFilterMode colorFilterMode = colorFilterMode_.load();
     // for test automation
-    if (colorFilterMode != ColorFilterMode::COLOR_FILTER_END) {
+    if (colorFilterMode_ != ColorFilterMode::COLOR_FILTER_END) {
         RS_LOGD_IF(DEBUG_PIPELINE, "RSRenderEngine::SetColorFilterModeToPaint mode:%{public}d",
-            static_cast<int32_t>(colorFilterMode));
+            static_cast<int32_t>(colorFilterMode_));
     }
-    RSBaseRenderUtil::SetColorFilterModeToPaint(colorFilterMode, paint);
+    RSBaseRenderUtil::SetColorFilterModeToPaint(colorFilterMode_, paint);
 }
 } // namespace Rosen
 } // namespace OHOS
