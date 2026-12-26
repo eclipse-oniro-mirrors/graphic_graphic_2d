@@ -73,8 +73,6 @@ using PixelTransformFunc = std::function<float(float)>;
 using Offset = std::pair<uint8_t, uint8_t>; // first: offsetSrc; second: offsetDst
 const int dstLength = 3;
 using Array3ptr = std::array<uint8_t*, dstLength>;
-const uint32_t STUB_PIXEL_FMT_RGBA_16161616 = 0X7fff0001;
-const uint32_t STUB_PIXEL_FMT_RGBA_1010102 = 0X7fff0002;
 constexpr uint32_t MATRIX_SIZE = 20; // colorMatrix size
 constexpr int BITMAP_DEPTH = 8;
 
@@ -499,18 +497,11 @@ bool IsSupportedFormatForGamutConversion(int32_t pixelFormat)
         GraphicPixelFormat::GRAPHIC_PIXEL_FMT_BGRA_8888
     };
 
-    // Because GraphicPixelFormat has no enumeration for RBG_16,
-    // we use a temporary stub here for testing
-    // The final version should use a GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBA_XXXX
-    return pixelFormat == STUB_PIXEL_FMT_RGBA_16161616 ||
-        supportedFormats.count(static_cast<GraphicPixelFormat>(pixelFormat)) > 0;
+    return supportedFormats.count(static_cast<GraphicPixelFormat>(pixelFormat)) > 0;
 }
 
 bool IsFormatPixelBytesAligned(int32_t pixelFormat, uint32_t bufferSize)
 {
-    if (pixelFormat == STUB_PIXEL_FMT_RGBA_16161616) {
-        return bufferSize % 8 == 0; // 8 bytes per pixel
-    }
     switch (static_cast<GraphicPixelFormat>(pixelFormat)) {
         case GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBX_8888:
         case GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBA_8888:
@@ -567,12 +558,6 @@ float RGBUint8ToFloat(uint8_t val)
     return val * 1.0f / 255.0f; // 255.0f is the max value.
 }
 
-// Used to transfer integers of pictures with color depth of 10 bits to float
-float RGBUint10ToFloat(uint16_t val)
-{
-    return val * 1.0f / MAX_UINT10; // 1023.0f is the max value
-}
-
 uint8_t RGBFloatToUint8(float val)
 {
     return static_cast<uint8_t>(Saturate(val) * 255 + 0.5f); // 255.0 is the max value, + 0.5f to avoid negative.
@@ -588,36 +573,6 @@ uint16_t RGBFloatToUint10(float val)
 Offset RGBUintToFloat(uint8_t* dst, uint8_t* src, int32_t pixelFormat, Vector3f &srcColor,
     Array3ptr &colorDst)
 {
-    // Because PixelFormat does not have enumeration for RGBA_16 or RGBA_1010102,
-    // we use two special IF statements here to realize the transfer process.
-    // They should to be adjusted to the SWITCH process after the enumerations are added.
-    if (pixelFormat == STUB_PIXEL_FMT_RGBA_16161616) {
-        auto src16 = reinterpret_cast<const uint16_t*>(src);
-        // R: src[0], G: src[1], B: src[2]
-        srcColor = {RGBUint10ToFloat(src16[0]), RGBUint10ToFloat(src16[1]), RGBUint10ToFloat(src16[2])};
-        // R: dst + 0, G: dst + 1, B: dst + 2
-        colorDst = {dst + 0, dst + 1, dst + 2};
-        // Alpha: linear transfer src[3] to dst[3]
-        dst[3] = RGBFloatToUint8(RGBUint10ToFloat(src16[3]));
-        const uint8_t outPixelBits = 4;
-        const uint8_t inPixelBits = 8;
-        // 8 bytes per pixel and HDR pictures are always redrawn as sRGB
-        return std::make_pair(inPixelBits, outPixelBits);
-    }
-    if (pixelFormat == STUB_PIXEL_FMT_RGBA_1010102) {
-        auto src32 = reinterpret_cast<const uint32_t*>(src);
-        // R: 0-9 bits, G: 10-19 ts, B: 20-29bits
-        srcColor = {RGBUint10ToFloat((*src32) & 0x3FF), RGBUint10ToFloat(((*src32) >> 10) & 0x3FF),
-             RGBUint10ToFloat(((*src32) >> 20) & 0x3FF)};
-        // R: dst + 0, G: dst + 1, B: dst + 2
-        colorDst = {dst + 0, dst + 1, dst + 2};
-        // Alpha: copy src[3] to dst[3]
-        const uint8_t rbgBitsNum = 30;
-        const uint8_t alphaBitMask = 0x3;
-        const uint8_t alphaPos = 3;
-        dst[alphaPos] = static_cast<uint8_t>(((*src32) >> rbgBitsNum) & alphaBitMask);
-        return std::make_pair(4, 4); // 4 bytes per pixel and HDR pictures are always redrawn as sRGB
-    }
     switch (static_cast<GraphicPixelFormat>(pixelFormat)) {
         case GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBX_8888:
         case GraphicPixelFormat::GRAPHIC_PIXEL_FMT_RGBA_8888: {
@@ -820,7 +775,7 @@ bool ConvertYUV420SPToRGBA(std::vector<uint8_t>& rgbaBuf, const sptr<OHOS::Surfa
     uint8_t* ubase = &src[len];
 
     int rgb[3] = {0, 0, 0};
-    int idx = 0;
+    int64_t idx = 0;
     int rdif = 0;
     int invgdif = 0;
     int bdif = 0;
@@ -844,7 +799,7 @@ bool ConvertYUV420SPToRGBA(std::vector<uint8_t>& rgbaBuf, const sptr<OHOS::Surfa
             rgb[2] = Y + bdif; // 2 is index
 
             for (int k = 0; k < 3; k++) { // 3 is index
-                idx = (i * bufferWidth + j) * 4 + k; // 4 is color channel
+                idx = (static_cast<int64_t>(i) * bufferWidth + j) * 4 + k; // 4 is color channel
                 rgbaDst[idx] = static_cast<uint8_t>(std::clamp(rgb[k], 0, 255)); // 255 is upper threshold
             }
             ++idx;
@@ -936,7 +891,7 @@ Drawing::ColorType RSBaseRenderUtil::GetColorTypeFromBufferFormat(int32_t pixelF
             return Drawing::ColorType::COLORTYPE_RGBA_8888;
         case GRAPHIC_PIXEL_FMT_RGBX_8888:
             return Drawing::ColorType::COLORTYPE_RGB_888X;
-        case GRAPHIC_PIXEL_FMT_BGRA_8888 :
+        case GRAPHIC_PIXEL_FMT_BGRA_8888:
             return Drawing::ColorType::COLORTYPE_BGRA_8888;
         case GRAPHIC_PIXEL_FMT_RGB_565:
             return Drawing::ColorType::COLORTYPE_RGB_565;
@@ -1381,8 +1336,6 @@ bool RSBaseRenderUtil::ConvertBufferToBitmap(sptr<SurfaceBuffer> buffer, std::ve
     if (buffer->GetFormat() == GRAPHIC_PIXEL_FMT_YCRCB_420_SP ||
         buffer->GetFormat() == GRAPHIC_PIXEL_FMT_YCBCR_420_SP) {
         bitmapCreated = CreateYuvToRGBABitMap(buffer, newBuffer, bitmap);
-    } else if (buffer->GetFormat() == Detail::STUB_PIXEL_FMT_RGBA_16161616) {
-        bitmapCreated = CreateNewColorGamutBitmap(buffer, newBuffer, bitmap, srcGamut, dstGamut, metaDatas);
     } else if (srcGamut != dstGamut) {
         RS_LOGD_IF(DEBUG_PIPELINE, "RSBaseRenderUtil::ConvertBufferToBitmap: need to convert color gamut.");
         bitmapCreated = CreateNewColorGamutBitmap(buffer, newBuffer, bitmap, srcGamut, dstGamut);
@@ -1408,6 +1361,12 @@ bool RSBaseRenderUtil::CreateYuvToRGBABitMap(sptr<OHOS::SurfaceBuffer> buffer, s
             width, height);
         return false;
     }
+
+    const uint64_t rowBytes = static_cast<uint64_t>(width) * COLOR_CHANNEL_COUNT;
+    if (rowBytes > static_cast<uint64_t>(std::numeric_limits<int32_t>::max())) {
+        RS_LOGE("RSBaseRenderUtil::CreateYuvToRGBABitMap: row bytes overflow, width:%{public}d", width);
+        return false;
+    }
     newBuffer.resize(static_cast<size_t>(bufferSize), 0);
     if (!Detail::ConvertYUV420SPToRGBA(newBuffer, buffer)) {
         return false;
@@ -1415,12 +1374,16 @@ bool RSBaseRenderUtil::CreateYuvToRGBABitMap(sptr<OHOS::SurfaceBuffer> buffer, s
 
     Drawing::ImageInfo imageInfo(width, height,
         Drawing::ColorType::COLORTYPE_RGBA_8888, Drawing::AlphaType::ALPHATYPE_PREMUL);
-    bitmap.InstallPixels(imageInfo, newBuffer.data(), width * COLOR_CHANNEL_COUNT);
+    bitmap.InstallPixels(imageInfo, newBuffer.data(), static_cast<int32_t>(rowBytes));
     return true;
 }
 
 bool RSBaseRenderUtil::CreateBitmap(sptr<OHOS::SurfaceBuffer> buffer, Drawing::Bitmap& bitmap)
 {
+    if (buffer == nullptr) {
+        RS_LOGE("RSBaseRenderUtil::CreateBitmap buffer is nullptr");
+        return false;
+    }
     Drawing::BitmapFormat format = GenerateDrawingBitmapFormat(buffer);
     if (!bitmap.Build(buffer->GetWidth(), buffer->GetHeight(), format, buffer->GetStride())) {
         RS_LOGE("RSBaseRenderUtil::CreateBitmap bitmap build failed");
