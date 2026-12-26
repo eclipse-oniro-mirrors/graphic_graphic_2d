@@ -83,6 +83,7 @@ void RSRenderServiceVisitorTest::SetUp()
     if (RSUniRenderJudgement::IsUniRender()) {
         auto& uniRenderThread = RSUniRenderThread::Instance();
         uniRenderThread.uniRenderEngine_ = std::make_shared<RSUniRenderEngine>();
+        uniRenderThread.composerClientManager_ = std::make_shared<RSComposerClientManager>();
     }
 }
 void RSRenderServiceVisitorTest::TearDown() {}
