@@ -29,8 +29,6 @@ public:
 
 private:
     int32_t ParseMemInternal(FeatureParamMapType &featureMap, xmlNode &node);
-    void ParseSingleParam(const std::string& name, const std::string& val);
-    void ParseSwitchParam(const std::string& name, bool isEnabled);
     std::shared_ptr<MEMParam> memParam_;
 };
 } // namespace OHOS::Rosen
