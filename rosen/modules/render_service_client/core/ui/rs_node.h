@@ -526,6 +526,13 @@ public:
     virtual void SetFramePositionY(float positionY);
 
     /**
+     * @brief Marks the size real dirty passed to SetBoundsAndFrame.
+     *
+     * @param isRealSizeDirty Whether the size is real dirty.
+     */
+    virtual void MarkRealSizeDirty(bool isRealSizeDirty) {}
+
+    /**
      * @brief Freezes current frame data when enabled, preventing content refresh until unfrozen.
      *
      * This property is valid only for CanvasNode and SurfaceNode in uniRender.

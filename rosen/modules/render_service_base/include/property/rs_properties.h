@@ -451,7 +451,9 @@ public:
     bool IsGeoDirty() const;
     bool IsCurGeoDirty() const;
     bool IsContentDirty() const;
+    bool IsContentRealDirty() const;
     bool IsSubTreeAllDirty() const;
+    void MarkRealSizeDirty(bool isRealSizeDirty);
 
     void SetHDRUIBrightness(float hdrUIBrightness);
     float GetHDRUIBrightness() const;
@@ -929,6 +931,7 @@ private:
     void ResetDirty();
     void AccumulateDirtyStatus();
     void RecordCurDirtyStatus();
+    void CalculateDirtyType(float oldSize, float newSize);
 
     // Node memory snapshot helpers — fill one category of RSPropertiesMemoryInfo.
     void CollectGeometryMemory(RSPropertiesMemoryInfo& info) const;
@@ -974,10 +977,16 @@ private:
     bool isDirty_ = false;
     bool geoDirty_ = false;
     bool contentDirty_ = false;
+    bool sizeDirty_ = false;
+    bool realSizeDirty_ = false;
+    bool markRealSizeDirty_ = true;
     bool subTreeAllDirty_ = false;
     bool curIsDirty_ = false;
     bool curGeoDirty_ = false;
     bool curContentDirty_ = false;
+    bool curSizeDirty_ = false;
+    bool curRealSizeDirty_ = false;
+    bool curMarkRealSizeDirty_ = false;
     bool curSubTreeAllDirty_ = false;
     bool hasBounds_ = false;
     bool clipToBounds_ = false;

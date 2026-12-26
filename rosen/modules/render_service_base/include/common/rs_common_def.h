@@ -917,6 +917,7 @@ enum class ApsEventType : uint32_t {
     SWIPER_BOOST_OFF = 3,
     VCLD = 4,
     SELF_DRAWING_LTPO = 5,
+    OPINC_REAL_DIRTY = 6,
 };
 using EnergyCommonDataMap = std::unordered_map<EnergyEvent, std::unordered_map<std::string, std::string>>;
 } // namespace Rosen

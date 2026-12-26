@@ -960,4 +960,24 @@ HWTEST_F(RSOpincManagerTest, QuickMarkStableNodeAncestorRenderGroupDefaultParam,
 
     ASSERT_EQ(rootCache.GetNodeCacheState(), NodeCacheState::STATE_UNCHANGE);
 }
+
+/**
+ * @tc.name: SetRealDirtyEnable
+ * @tc.desc: Test SetRealDirtyEnable with OPINC_REAL_DIRTY set to ENABLE
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSOpincManagerTest, SetRealDirtyEnable, TestSize.Level0)
+{
+    // params.find("OPINC_REAL_DIRTY") != params.end() && it->second == "ENABLE"
+    auto& manager = RSOpincManager::Instance();
+    auto savedRealDirtyEnable = manager.isRealDirtyEnable_.load();
+
+    std::unordered_map<std::string, std::string> params = { { "OPINC_REAL_DIRTY", "ENABLE" } };
+    manager.SetRealDirtyEnable(params);
+
+    ASSERT_TRUE(manager.isRealDirtyEnable_.load());
+
+    manager.isRealDirtyEnable_.store(savedRealDirtyEnable);
+}
 }

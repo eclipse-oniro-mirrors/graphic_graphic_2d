@@ -2570,6 +2570,12 @@ bool RSRenderNode::IsContentDirty() const
         !GetRenderProperties().IgnorePropertiesContentDirty());
 }
 
+bool RSRenderNode::IsContentRealDirty() const
+{
+    return isContentDirty_ || (GetRenderProperties().IsContentRealDirty() &&
+        !GetRenderProperties().IgnorePropertiesContentDirty());
+}
+
 bool RSRenderNode::UpdateRenderStatus(RectI& dirtyRegion, bool isPartialRenderEnabled)
 {
     auto dirtyRect = GetRenderProperties().GetDirtyRect();

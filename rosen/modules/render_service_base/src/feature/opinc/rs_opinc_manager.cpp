@@ -129,6 +129,12 @@ bool RSOpincManager::IsOpincSubTreeDirty(RSRenderNode& node, bool opincEnable)
     return subTreeDirty;
 }
 
+void RSOpincManager::SetRealDirtyEnable(const std::unordered_map<std::string, std::string>& params)
+{
+    auto it = params.find("OPINC_REAL_DIRTY");
+    isRealDirtyEnable_.store(it != params.end() && it->second == "ENABLE");
+}
+
 void RSOpincManager::QuickMarkStableNode(RSRenderNode& node, bool& unchangeMarkInApp, bool& unchangeMarkEnable,
     bool isAccessibilityConfigChanged, const bool& hasAncestorRenderGroup)
 {
@@ -138,14 +144,15 @@ void RSOpincManager::QuickMarkStableNode(RSRenderNode& node, bool& unchangeMarkI
     // 2. content is dirty
     // 3. the node is marked as a node group
     // 4. the node is marked as a root node of opinc and the high-contrast state change
-    auto isSelfDirty = node.IsSubTreeDirty() || node.IsContentDirty() ||
+    auto isContentDirty = isRealDirtyEnable_.load() ? node.IsContentRealDirty() : node.IsContentDirty();
+    auto isSelfDirty = node.IsSubTreeDirty() || isContentDirty ||
         node.GetNodeGroupType() > RSRenderNode::NodeGroupType::NONE ||
         (opincRootCache != nullptr && opincRootCache->OpincGetRootFlag() && isAccessibilityConfigChanged);
     if (opincRootCache != nullptr) {
         auto& mutableOpincRootCache = node.GetOpincRootCache();
         RS_OPTIONAL_TRACE_FMT("QuickMarkStableNode id:%" PRIu64 ", isSelfDirty:%d, subD:%d, conD:%d, group:%d, "
                               "acc:%d, ancRG:%d",
-            node.GetId(), isSelfDirty, node.IsSubTreeDirty(), node.IsContentDirty(),
+            node.GetId(), isSelfDirty, node.IsSubTreeDirty(), isContentDirty,
             node.GetNodeGroupType() > RSRenderNode::NodeGroupType::NONE,
             (mutableOpincRootCache.OpincGetRootFlag() && isAccessibilityConfigChanged), hasAncestorRenderGroup);
         mutableOpincRootCache.OpincQuickMarkStableNode(

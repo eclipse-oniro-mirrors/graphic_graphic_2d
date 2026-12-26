@@ -19,6 +19,7 @@
 #include "animation/rs_animation.h"
 #include "draw/paint.h"
 #include "modifier_ng/custom/rs_content_style_modifier.h"
+#include "modifier_ng/geometry/rs_bounds_modifier.h"
 #include "ui/rs_canvas_node.h"
 #include "ui/rs_ui_director.h"
 
@@ -3881,5 +3882,43 @@ HWTEST_F(RSCanvasNodeTest, CreateRenderNode004, TestSize.Level1)
     auto canvasNode = RSCanvasNode::Create(true, true);
     ASSERT_NE(canvasNode, nullptr);
     EXPECT_NO_FATAL_FAILURE(canvasNode->CreateRenderNode());
+}
+
+/**
+ * @tc.name: MarkRealSizeDirtyNullModifier
+ * @tc.desc: Test MarkRealSizeDirty returns when bounds modifier is nullptr
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSCanvasNodeTest, MarkRealSizeDirtyNullModifier, TestSize.Level0)
+{
+    auto canvasNode = RSCanvasNode::Create();
+    ASSERT_NE(canvasNode, nullptr);
+    // bounds modifier is nullptr
+    ASSERT_EQ(canvasNode->GetModifierByType(ModifierNG::RSModifierType::BOUNDS), nullptr);
+    canvasNode->MarkRealSizeDirty(true);
+    EXPECT_EQ(canvasNode->GetModifierByType(ModifierNG::RSModifierType::BOUNDS), nullptr);
+}
+
+/**
+ * @tc.name: MarkRealSizeDirtyValidModifier
+ * @tc.desc: Test MarkRealSizeDirty passes the value to the bounds modifier
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(RSCanvasNodeTest, MarkRealSizeDirtyValidModifier, TestSize.Level0)
+{
+    auto canvasNode = RSCanvasNode::Create();
+    ASSERT_NE(canvasNode, nullptr);
+    canvasNode->SetBounds(0.0f, 0.0f, 10.0f, 10.0f);
+    auto modifier = canvasNode->GetModifierByType(ModifierNG::RSModifierType::BOUNDS);
+    ASSERT_NE(modifier, nullptr);
+    auto boundsModifier = std::static_pointer_cast<ModifierNG::RSBoundsModifier>(modifier);
+    // bounds modifier exists, value is passed through
+    canvasNode->MarkRealSizeDirty(true);
+    ASSERT_TRUE(boundsModifier->HasProperty(ModifierNG::RSPropertyType::MARK_REAL_SIZE_DIRTY));
+    EXPECT_TRUE(boundsModifier->Getter<bool>(ModifierNG::RSPropertyType::MARK_REAL_SIZE_DIRTY, false));
+    canvasNode->MarkRealSizeDirty(false);
+    EXPECT_FALSE(boundsModifier->Getter<bool>(ModifierNG::RSPropertyType::MARK_REAL_SIZE_DIRTY, true));
 }
 } // namespace OHOS::Rosen

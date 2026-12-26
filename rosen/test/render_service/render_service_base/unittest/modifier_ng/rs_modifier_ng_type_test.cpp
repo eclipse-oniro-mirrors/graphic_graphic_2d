@@ -67,7 +67,7 @@ HWTEST_F(RSModifierNGTypeTest, GetPropertyTypeString, TestSize.Level1)
         "AdaptiveLightBlender");
     EXPECT_EQ(ModifierNG::RSModifierTypeString::GetPropertyTypeString(static_cast<ModifierNG::RSPropertyType>(-1)),
         "Unknown");
-    auto unknownType = static_cast<uint16_t>(ModifierNG::RSPropertyType::CHILDREN) + 1;
+    auto unknownType = static_cast<uint16_t>(ModifierNG::RSPropertyType::MARK_REAL_SIZE_DIRTY) + 1;
     EXPECT_EQ(
         ModifierNG::RSModifierTypeString::GetPropertyTypeString(static_cast<ModifierNG::RSPropertyType>(unknownType)),
         "Unknown");

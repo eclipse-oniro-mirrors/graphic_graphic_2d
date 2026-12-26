@@ -25,6 +25,7 @@
 #include "common/rs_obj_abs_geometry.h"
 #include "common/rs_obj_geometry.h"
 #include "common/rs_optional_trace.h"
+#include "modifier_ng/geometry/rs_bounds_modifier.h"
 #include "modifier_ng/rs_modifier_ng.h"
 #include "pipeline/rs_draw_cmd_list.h"
 #include "pipeline/rs_node_map.h"
@@ -261,6 +262,16 @@ void RSCanvasNode::SetIsOnTheTree(bool onTheTree)
         FlushCachedModifiers();
     }
     RSNode::SetIsOnTheTree(onTheTree);
+}
+
+void RSCanvasNode::MarkRealSizeDirty(bool isRealSizeDirty)
+{
+    std::unique_lock<std::recursive_mutex> lock(propertyMutex_);
+    auto modifier = GetModifierByType(ModifierNG::RSModifierType::BOUNDS);
+    if (modifier == nullptr) {
+        return;
+    }
+    std::static_pointer_cast<ModifierNG::RSBoundsModifier>(modifier)->MarkRealSizeDirty(isRealSizeDirty);
 }
 
 bool RSCanvasNode::FlushCachedModifiers()

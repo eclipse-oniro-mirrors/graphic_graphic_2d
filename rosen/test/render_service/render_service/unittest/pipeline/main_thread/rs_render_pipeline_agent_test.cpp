@@ -40,6 +40,7 @@
 #include "display_engine/rs_luminance_control.h"
 #include "feature/capture/rs_surface_capture_task_parallel.h"
 #include "feature/hyper_graphic_manager/hgm_render_context.h"
+#include "feature/opinc/rs_opinc_manager.h"
 #include "ipc_callbacks/brightness_info_change_callback_stub.h"
 #include "ipc_callbacks/rs_frame_stability_callback_stub.h"
 #include "ipc_callbacks/rs_surface_occlusion_change_callback_stub.h"
@@ -3087,7 +3088,31 @@ HWTEST_F(RSRenderPipelineAgentTest, SetApsConfigParams_LTPO_InvalidEnum, TestSiz
     auto ret2 = agent->SetApsConfigParams(static_cast<ApsEventType>(100), params);
     EXPECT_EQ(ret2, ERR_OK);
 }
- 
+
++/**
++ * @tc.name: SetApsConfigParams_OPINCRealDirty
++ * @tc.desc: Test SetApsConfigParams with OPINC_REAL_DIRTY event enables real dirty
++ * @tc.type: FUNC
++ * @tc.require:
++ */
+HWTEST_F(RSRenderPipelineAgentTest, SetApsConfigParams_OPINCRealDirty, TestSize.Level0)
+{
+    // event == ApsEventType::OPINC_REAL_DIRTY
+    auto& manager = RSOpincManager::Instance();
+    auto savedRealDirtyEnable = manager.isRealDirtyEnable_.load();
+    auto renderPipeline = std::make_shared<RSRenderPipeline>();
+    sptr<RSRenderPipelineAgent> agent = sptr<RSRenderPipelineAgent>::MakeSptr(renderPipeline);
+    ASSERT_NE(agent, nullptr);
+    std::unordered_map<std::string, std::string> params = { { "OPINC_REAL_DIRTY", "ENABLE" } };
+
+    ErrCode ret = agent->SetApsConfigParams(ApsEventType::OPINC_REAL_DIRTY, params);
+
+    EXPECT_EQ(ret, ERR_OK);
+    EXPECT_TRUE(manager.isRealDirtyEnable_.load());
+
+    manager.isRealDirtyEnable_.store(savedRealDirtyEnable);
+}
+
 /**
  * @tc.name: SetUifirstScale_NullPipeline_ReturnInvalidValue
  * @tc.desc: Verify SetUifirstScale returns ERR_INVALID_VALUE when pipeline is null.
