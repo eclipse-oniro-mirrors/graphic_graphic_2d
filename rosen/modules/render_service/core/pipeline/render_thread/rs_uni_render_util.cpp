@@ -100,7 +100,7 @@ constexpr float MIN_BRIGHTNESS_RATIO = 0.000001f;
 float CalcDisplayNits(float& tmoNits, float brightnessRatio)
 {
     static std::atomic_bool invalidBrightnessRatioLogged = false;
-    if (!std::isfinite(brightnessRatio) || brightnessRatio < MIN_BRIGHTNESS_RATIO){
+    if (!std::isfinite(brightnessRatio) || brightnessRatio < MIN_BRIGHTNESS_RATIO) {
         if (!invalidBrightnessRatioLogged.exchange(true)) {
             RS_LOGE("RSUniRenderUtil::CalcDisplayNits invalid brightnessRatio:%{public}f", brightnessRatio);
         }
