@@ -390,7 +390,7 @@ float ColorExtract::CalcContrastToWhite() const
 
 void ColorExtract::GetNFeatureColors(int colorNum)
 {
-    if (colorValLen_ == 0 || colorNum <= 0) {
+    if (colorValLen_ == 0 || colorNum < 0) {
         return;
     }
     uint32_t *colorVal = const_cast<uint32_t *>(colorVal_.data());

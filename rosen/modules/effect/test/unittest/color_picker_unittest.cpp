@@ -2208,11 +2208,11 @@ HWTEST_F(ColorPickerUnittest, GetNFeatureColors, TestSize.Level1)
 }
 
 /**
- * @tc.name: GetNFeatureColorsInvalidColorNum
- * @tc.desc: Test GetNFeatureColors with non-positive colorNum returns early
+ * @tc.name: GetNFeatureColorsZeroAndNegativeColorNum
+ * @tc.desc: colorNum=0 executes fully; colorNum<0 returns early preserving state
  * @tc.type: FUNC
  */
-HWTEST_F(ColorPickerUnittest, GetNFeatureColorsInvalidColorNum, TestSize.Level1)
+HWTEST_F(ColorPickerUnittest, GetNFeatureColorsZeroAndNegativeColorNum, TestSize.Level1)
 {
     InitializationOptions options;
     options.size.width = 2;
@@ -2239,15 +2239,16 @@ HWTEST_F(ColorPickerUnittest, GetNFeatureColorsInvalidColorNum, TestSize.Level1)
     ASSERT_NE(pColorPicker, nullptr);
 
     pColorPicker->format_ = Media::PixelFormat::RGBA_1010102;
-    int distinctBefore = pColorPicker->distinctColorCount_;
-    size_t featureBefore = pColorPicker->featureColors_.size();
-    pColorPicker->GetNFeatureColors(0);
-    EXPECT_EQ(pColorPicker->distinctColorCount_, distinctBefore);
-    EXPECT_EQ(pColorPicker->featureColors_.size(), featureBefore);
 
+    // colorNum=0 is valid: function executes, builds histogram and extracts average color
+    pColorPicker->GetNFeatureColors(0);
+    EXPECT_EQ(pColorPicker->distinctColorCount_, 1); // single-color image
+    EXPECT_EQ(pColorPicker->featureColors_.size(), 1); // QuantizePixels(0) returns 1 average color
+
+    // colorNum=-1 is invalid: early return, state preserved from previous call
     pColorPicker->GetNFeatureColors(-1);
-    EXPECT_EQ(pColorPicker->distinctColorCount_, distinctBefore);
-    EXPECT_EQ(pColorPicker->featureColors_.size(), featureBefore);
+    EXPECT_EQ(pColorPicker->distinctColorCount_, 1);
+    EXPECT_EQ(pColorPicker->featureColors_.size(), 1);
 }
 
 /**

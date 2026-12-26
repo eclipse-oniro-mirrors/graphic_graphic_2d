@@ -150,6 +150,22 @@ void PrepareFuseReadySlots(RSRenderNode& node, RSDrawable::Vec& drawableVec)
     drawableVec[static_cast<size_t>(RSDrawableSlot::COVERAGE_FILTER)] =
         std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
 }
+
+// Set the same MESA blur + negative pixel-stretch config that fuses on an ordinary node.
+// Only touches properties/filters; the caller generates drawables via OnGenerate so the
+// production factory path is exercised for whichever node type is under test.
+void PrepareFusableEffectConfig(RSRenderNode& node)
+{
+    auto& properties = node.GetMutableRenderProperties();
+    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f)); // 100.f: bounds size
+    properties.SetBackgroundBlurRadius(10.f); // 10.f: blur radius
+    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
+    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    psFilter->Setter<PixelStretchLeftRenderTag>(-5.f); // -5.f: negative stretch
+    properties.SetCoverageNGFilter(psFilter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+}
 }
 
 /**
@@ -1046,32 +1062,43 @@ HWTEST_F(RSDrawableTest, FuzeDrawableSlotsTargetFilterGuards, TestSize.Level1)
  */
 HWTEST_F(RSDrawableTest, FuzeDrawableSlotsSkipsEffectRenderNode, TestSize.Level1)
 {
-    RSEffectRenderNode node(1);
-    auto& properties = node.GetMutableRenderProperties();
-    properties.SetBounds(Vector4f(0.f, 0.f, 100.f, 100.f));
+    const bool fuzedEnabled = RSSystemProperties::GetMESABlurFuzedEnabled();
 
-    // Build the same MESA + pixel-stretch config that fuses on an ordinary node, so the
+    // Positive control: the same fusable config on an ordinary RSRenderNode must fuse
+    // (when the switch is on), otherwise the effect-node early-exit cannot be distinguished
+    // from a non-fusable config.
+    RSRenderNode ordinaryNode(2);
+    PrepareFusableEffectConfig(ordinaryNode);
+    RSDrawable::Vec ordinaryVec;
+    ordinaryVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] =
+        DrawableV2::RSBackgroundFilterDrawable::OnGenerate(ordinaryNode);
+    ordinaryVec[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] =
+        DrawableV2::RSCoverageFilterDrawable::OnGenerate(ordinaryNode);
+    EXPECT_EQ(RSDrawable::FuzeDrawableSlots(ordinaryNode, ordinaryVec), fuzedEnabled);
+
+    // Build the same MESA + pixel-stretch config on an RSEffectRenderNode, so the
     // effect-node early-exit is the only reason fusion does not happen here.
-    properties.SetBackgroundBlurRadius(10.f);
-    properties.GetEffectProperties().GenerateBackgroundFuzedBlurFilter();
-    auto psFilter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
-        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
-    ASSERT_NE(psFilter, nullptr);
-    psFilter->Setter<PixelStretchLeftRenderTag>(-5.f);
-    properties.SetCoverageNGFilter(psFilter);
-    properties.GetEffectProperties().GenerateCoverageFilter();
-
-    auto bgDrawable = std::make_shared<DrawableV2::RSBackgroundFilterDrawable>();
-    ASSERT_TRUE(bgDrawable->OnUpdate(node));
-    auto coverageDrawable = std::make_shared<DrawableV2::RSCoverageFilterDrawable>();
-    ASSERT_TRUE(coverageDrawable->OnUpdate(node));
+    RSEffectRenderNode node(1);
+    PrepareFusableEffectConfig(node);
+    auto bgDrawable = std::static_pointer_cast<DrawableV2::RSBackgroundFilterDrawable>(
+        DrawableV2::RSBackgroundFilterDrawable::OnGenerate(node));
+    ASSERT_NE(bgDrawable, nullptr);
+    auto coverageDrawable = std::static_pointer_cast<DrawableV2::RSCoverageFilterDrawable>(
+        DrawableV2::RSCoverageFilterDrawable::OnGenerate(node));
+    ASSERT_NE(coverageDrawable, nullptr);
 
     RSDrawable::Vec drawableVec;
     drawableVec[static_cast<int8_t>(RSDrawableSlot::BACKGROUND_FILTER)] = bgDrawable;
     drawableVec[static_cast<int8_t>(RSDrawableSlot::COVERAGE_FILTER)] = coverageDrawable;
 
     // An RSEffectRenderNode must skip fusion even when the config is otherwise fusable.
+    // When fuzedEnabled is true, removing the early-exit would let FuzeDrawableSlots return
+    // true and break this assertion -- that is what distinguishes the new early-exit from
+    // the old target-filter predicate. When fuzedEnabled is false, both paths return false
+    // and the case relies on CI running with the switch enabled to differentiate them.
     EXPECT_FALSE(RSDrawable::FuzeDrawableSlots(node, drawableVec));
     EXPECT_FALSE(coverageDrawable->IsFusedSkip());
+    coverageDrawable->OnSync();
+    EXPECT_FALSE(coverageDrawable->skipDraw_);
 }
 } // namespace OHOS::Rosen

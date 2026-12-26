@@ -262,7 +262,7 @@ void RSLightBlurShaderFilter::ApplyLightBlur(Drawing::Canvas& canvas,
     if (canDownSample4xAndMixImage) {
         std::lock_guard<std::mutex> lock(cacheMutex_);
         canDownSample4xAndMixImage = lightBlurResultCache_[0] != nullptr && lightBlurResultCache_[1] != nullptr;
-    }   
+    }
 
     auto curImage = image;
     for (int i = 0; i < MAX_DOWN_SAMPLE_NUM; ++i) {

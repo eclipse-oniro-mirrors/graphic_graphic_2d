@@ -61,7 +61,7 @@ public:
         std::shared_ptr<Drawing::GPUContext>, std::shared_ptr<Drawing::Image> image, float grayScale);
 
 private:
-    float grayScale_ = 0.0f; // gray color scale in range [0.0, 1.0]
+    float grayScale_; // gray color scale in range [0.0, 1.0]
 };
 } // namespace Rosen
 } // namespace OHOS

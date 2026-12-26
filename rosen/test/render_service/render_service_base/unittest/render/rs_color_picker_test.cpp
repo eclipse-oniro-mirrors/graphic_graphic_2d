@@ -89,12 +89,12 @@ HWTEST_F(RSColorPickerTest, CreateColorPickerTest002, TestSize.Level1)
  */
 HWTEST_F(RSColorPickerTest, CreateColorPickerWithNullCoordinates, TestSize.Level1)
 {
-    constexpr int32_t W = 4;
-    constexpr int32_t H = 4;
-    Drawing::ImageInfo info(W, H, Drawing::ColorType::COLORTYPE_RGBA_8888,
+    constexpr int32_t width = 4;
+    constexpr int32_t height = 4;
+    Drawing::ImageInfo info(width, height, Drawing::ColorType::COLORTYPE_RGBA_8888,
         Drawing::AlphaType::ALPHATYPE_OPAQUE, nullptr);
-    uint32_t pixels[W * H] = { 0 };
-    auto pixmap = std::make_shared<Drawing::Pixmap>(info, pixels, W * sizeof(uint32_t));
+    uint32_t pixels[width * height] = { 0 };
+    auto pixmap = std::make_shared<Drawing::Pixmap>(info, pixels, width * sizeof(uint32_t));
     uint32_t errorCode = 0;
     EXPECT_EQ(RSColorPicker::CreateColorPicker(pixmap, nullptr, errorCode), nullptr);
     EXPECT_NE(errorCode, RS_COLOR_PICKER_SUCCESS);
@@ -107,15 +107,15 @@ HWTEST_F(RSColorPickerTest, CreateColorPickerWithNullCoordinates, TestSize.Level
  */
 HWTEST_F(RSColorPickerTest, CreateColorPickerWithNaNCoordinates, TestSize.Level1)
 {
-    constexpr int32_t W = 4;
-    constexpr int32_t H = 4;
-    Drawing::ImageInfo info(W, H, Drawing::ColorType::COLORTYPE_RGBA_8888,
+    constexpr int32_t width = 4;
+    constexpr int32_t height = 4;
+    Drawing::ImageInfo info(width, height, Drawing::ColorType::COLORTYPE_RGBA_8888,
         Drawing::AlphaType::ALPHATYPE_OPAQUE, nullptr);
-    uint32_t pixels[W * H];
-    for (int32_t i = 0; i < W * H; ++i) {
+    uint32_t pixels[width * height];
+    for (int32_t i = 0; i < width * height; ++i) {
         pixels[i] = 0xFF0000FF; // opaque blue
     }
-    auto pixmap = std::make_shared<Drawing::Pixmap>(info, pixels, W * sizeof(uint32_t));
+    auto pixmap = std::make_shared<Drawing::Pixmap>(info, pixels, width * sizeof(uint32_t));
     double coords[4] = { std::nan(""), 0.0, 1.0, 1.0 }; // left is NaN, clamped to 0
     uint32_t errorCode = 0;
     auto picker = RSColorPicker::CreateColorPicker(pixmap, coords, errorCode);
@@ -132,15 +132,15 @@ HWTEST_F(RSColorPickerTest, CreateColorPickerWithNaNCoordinates, TestSize.Level1
  */
 HWTEST_F(RSColorPickerTest, CreateColorPickerWithOutOfRangeCoordinates, TestSize.Level1)
 {
-    constexpr int32_t W = 4;
-    constexpr int32_t H = 4;
-    Drawing::ImageInfo info(W, H, Drawing::ColorType::COLORTYPE_RGBA_8888,
+    constexpr int32_t width = 4;
+    constexpr int32_t height = 4;
+    Drawing::ImageInfo info(width, height, Drawing::ColorType::COLORTYPE_RGBA_8888,
         Drawing::AlphaType::ALPHATYPE_OPAQUE, nullptr);
-    uint32_t pixels[W * H];
-    for (int32_t i = 0; i < W * H; ++i) {
+    uint32_t pixels[width * height];
+    for (int32_t i = 0; i < width * height; ++i) {
         pixels[i] = 0xFF0000FF;
     }
-    auto pixmap = std::make_shared<Drawing::Pixmap>(info, pixels, W * sizeof(uint32_t));
+    auto pixmap = std::make_shared<Drawing::Pixmap>(info, pixels, width * sizeof(uint32_t));
     double coords[4] = { 0.0, 0.0, 2.0, 2.0 }; // right/bottom exceed 1.0, clamped to 1.0
     uint32_t errorCode = 0;
     auto picker = RSColorPicker::CreateColorPicker(pixmap, coords, errorCode);
@@ -157,12 +157,12 @@ HWTEST_F(RSColorPickerTest, CreateColorPickerWithOutOfRangeCoordinates, TestSize
  */
 HWTEST_F(RSColorPickerTest, CreateColorPickerWithInvertedRegion, TestSize.Level1)
 {
-    constexpr int32_t W = 4;
-    constexpr int32_t H = 4;
-    Drawing::ImageInfo info(W, H, Drawing::ColorType::COLORTYPE_RGBA_8888,
+    constexpr int32_t width = 4;
+    constexpr int32_t height = 4;
+    Drawing::ImageInfo info(width, height, Drawing::ColorType::COLORTYPE_RGBA_8888,
         Drawing::AlphaType::ALPHATYPE_OPAQUE, nullptr);
-    uint32_t pixels[W * H] = { 0 };
-    auto pixmap = std::make_shared<Drawing::Pixmap>(info, pixels, W * sizeof(uint32_t));
+    uint32_t pixels[width * height] = { 0 };
+    auto pixmap = std::make_shared<Drawing::Pixmap>(info, pixels, width * sizeof(uint32_t));
     double coords[4] = { 0.8, 0.8, 0.2, 0.2 }; // left > right, top > bottom
     uint32_t errorCode = 0;
     auto picker = RSColorPicker::CreateColorPicker(pixmap, coords, errorCode);
