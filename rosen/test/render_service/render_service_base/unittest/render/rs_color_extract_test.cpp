@@ -343,7 +343,7 @@ HWTEST_F(RSColorExtractTest, GetNFeatureColorsTest, TestSize.Level1)
     auto extract2 = std::make_shared<RSColorExtract>(pixmap);
     extract2->GetNFeatureColors(0);
 
-    // 新增：验证非空图片传入0时返回一个代表色
+    // Verify a non-empty image returns one representative color for a zero request.
     EXPECT_EQ(extract2->featureColors_.size(), 1u);
 
     extract2->GetNFeatureColors(1);
