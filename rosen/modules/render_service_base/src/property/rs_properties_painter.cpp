@@ -750,8 +750,8 @@ void RSPropertiesPainter::GetPixelStretchDirtyRect(RectI& dirtyPixelStretch,
     matrix.MapRect(drawingRect, drawingRect);
     const double left = std::floor(drawingRect.GetLeft());
     const double top = std::floor(drawingRect.GetTop());
-    const double width = std::ceil(drawingRect.GetWidth()) + PARAM_DOUBLE;
-    const double height = std::ceil(drawingRect.GetHeight()) + PARAM_DOUBLE;
+    const double width = std::ceil(static_cast<double>(drawingRect.GetWidth())) + PARAM_DOUBLE;
+    const double height = std::ceil(static_cast<double>(drawingRect.GetHeight())) + PARAM_DOUBLE;
     if (!IsSafeIntValue(left) || !IsSafeIntValue(top) || !IsSafeIntValue(width) || !IsSafeIntValue(height) ||
         !IsSafeIntValue(left + width) || !IsSafeIntValue(top + height)) {
         return;

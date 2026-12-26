@@ -1102,28 +1102,32 @@ RectI RSEffectProperties::GetPixelStretchDirtyRect(
     auto scaledBounds = RectF(dirtyRect.left_ - pixelStretch.x_, dirtyRect.top_ - pixelStretch.y_,
         dirtyRect.width_ + pixelStretch.x_ + pixelStretch.z_,
         dirtyRect.height_ + pixelStretch.y_ + pixelStretch.w_);
-    constexpr double SAFE_INT_MIN = std::numeric_limits<int>::min();
-    constexpr double SAFE_INT_MAX = std::numeric_limits<int>::max();
+    constexpr double safeIntMin = std::numeric_limits<int>::min();
+    constexpr double safeIntMax = std::numeric_limits<int>::max();
     if (!scaledBounds.IsValid()) {
         return dirtyRect;
     }
-    if (scaledBounds.left_ < SAFE_INT_MIN || scaledBounds.left_ > SAFE_INT_MAX ||
-        scaledBounds.top_ < SAFE_INT_MIN || scaledBounds.top_ > SAFE_INT_MAX ||
-        scaledBounds.width_ < SAFE_INT_MIN || scaledBounds.width_ > SAFE_INT_MAX - 1 ||
-        scaledBounds.height_ < SAFE_INT_MIN || scaledBounds.height_ > SAFE_INT_MAX - 1) {
+    // Compute width/height in double before rounding: float loses the +1 padding beyond 2^24.
+    const double width = std::ceil(static_cast<double>(scaledBounds.width_)) + 1.0;
+    const double height = std::ceil(static_cast<double>(scaledBounds.height_)) + 1.0;
+    if (scaledBounds.left_ < safeIntMin || scaledBounds.left_ > safeIntMax ||
+        scaledBounds.top_ < safeIntMin || scaledBounds.top_ > safeIntMax ||
+        width < safeIntMin || width > safeIntMax ||
+        height < safeIntMin || height > safeIntMax) {
         return dirtyRect;
     }
-    auto scaledIBounds = RectI(std::floor(scaledBounds.left_), std::floor(scaledBounds.top_),
-        std::ceil(scaledBounds.width_) + 1, std::ceil(scaledBounds.height_) + 1);
-    if (static_cast<int64_t>(scaledIBounds.left_) + scaledIBounds.width_ < SAFE_INT_MIN ||
-        static_cast<int64_t>(scaledIBounds.left_) + scaledIBounds.width_ > SAFE_INT_MAX ||
-        static_cast<int64_t>(scaledIBounds.top_) + scaledIBounds.height_ < SAFE_INT_MIN ||
-        static_cast<int64_t>(scaledIBounds.top_) + scaledIBounds.height_ > SAFE_INT_MAX) {
+    const RectI scaledIBounds(static_cast<int>(std::floor(scaledBounds.left_)),
+        static_cast<int>(std::floor(scaledBounds.top_)),
+        static_cast<int>(width), static_cast<int>(height));
+    if (static_cast<int64_t>(scaledIBounds.left_) + scaledIBounds.width_ < safeIntMin ||
+        static_cast<int64_t>(scaledIBounds.left_) + scaledIBounds.width_ > safeIntMax ||
+        static_cast<int64_t>(scaledIBounds.top_) + scaledIBounds.height_ < safeIntMin ||
+        static_cast<int64_t>(scaledIBounds.top_) + scaledIBounds.height_ > safeIntMax) {
         return dirtyRect;
     }
     const auto merged = dirtyRect.ConvertTo<int64_t>().JoinRect(
         scaledIBounds.ConvertTo<int64_t>());
-    if (merged.width_ > SAFE_INT_MAX || merged.height_ > SAFE_INT_MAX) {
+    if (merged.width_ > safeIntMax || merged.height_ > safeIntMax) {
         return dirtyRect;
     }
     return merged.ConvertTo<int>();

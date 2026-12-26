@@ -1642,9 +1642,9 @@ HWTEST_F(RSEffectPropertiesTest, PixelStretchDirtyRectOverflowGuards, TestSize.L
         Vector4f(0.f, hugeBand, 0.f, 0.f),   // top < SAFE_INT_MIN
         Vector4f(0.f, -hugeBand, 0.f, 0.f),  // top > SAFE_INT_MAX
         Vector4f(0.f, 0.f, -hugeBand, 0.f),  // width < SAFE_INT_MIN
-        Vector4f(0.f, 0.f, hugeBand, 0.f),   // width > SAFE_INT_MAX - 1
+        Vector4f(0.f, 0.f, hugeBand, 0.f),   // width > SAFE_INT_MAX
         Vector4f(0.f, 0.f, 0.f, -hugeBand),  // height < SAFE_INT_MIN
-        Vector4f(0.f, 0.f, 0.f, hugeBand),   // height > SAFE_INT_MAX - 1
+        Vector4f(0.f, 0.f, 0.f, hugeBand),   // height > SAFE_INT_MAX
     };
     for (const auto& stretch : safeIntStretchCases) {
         RSEffectProperties loopProperties;
