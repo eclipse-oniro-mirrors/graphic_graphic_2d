@@ -1826,13 +1826,7 @@ void RSEffectProperties::GenerateForegroundFilter(const ForegroundFilterParams& 
         CreateHDRUIBrightnessFilter(params.hdrUIBrightness, params.needGenFgFilterCache);
     } else if (GetForegroundNGFilter()) {
         RSNGRenderFilterHelper::PrepareForForeground(GetFilterEffect().fgNGRenderFilter_);
-        // Particle aggregation takes the FOREGROUND_FILTER_CACHE path, storing into
-        // foregroundFilterCache_ to avoid redrawing the subtree every frame. Other NGFilters
-        // take the drawable path (foregroundFilter_).
-        bool useCachePath = false;
-        auto& targetFilter = useCachePath ? GetFilterEffect().foregroundFilterCache_
-                                         : GetFilterEffect().foregroundFilter_;
-        ComposeNGRenderFilter(targetFilter, GetForegroundNGFilter(), params.rotationAngle);
+        ComposeNGRenderFilter(GetFilterEffect().foregroundFilter_, GetForegroundNGFilter(), params.rotationAngle);
     } else if (GetColorAdaptive()) {
         SetForegroundFilterCache(std::make_shared<RSColorAdaptiveFilter>());
     }
