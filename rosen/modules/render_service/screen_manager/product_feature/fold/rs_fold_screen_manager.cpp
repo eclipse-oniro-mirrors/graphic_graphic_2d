@@ -90,7 +90,8 @@ void RSFoldScreenManager::CheckBootCompleted()
         RS_LOGW("%{public}s mainHandler_ is nullptr, stop checking boot completed.", __func__);
         return;
     }
-    mainHandler_->PostDelayTask([this]() { CheckBootCompleted(); }, WATCH_BOOT_COMPLETED_RETRY_INTERVAL);
+    mainHandler_->PostTask([this]() { CheckBootCompleted(); }, WATCH_BOOT_COMPLETED_RETRY_INTERVAL,
+        AppExecFwk::EventQueue::Priority::IMMEDIATE);
 }
 
 #ifdef RS_SUBSCRIBE_SENSOR_ENABLE
