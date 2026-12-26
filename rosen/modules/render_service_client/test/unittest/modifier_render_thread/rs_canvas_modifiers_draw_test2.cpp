@@ -400,15 +400,15 @@ HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_DrawnWithoutDrawingSurface00
 
 /**
  * @tc.name: DetachDrawable_SnapshotCarriedOver001
- * @tc.desc: DetachDrawable takes the carried snapshot on the drawn path (GetImage snapshot short-circuit)
+ * @tc.desc: DetachDrawable carries the pre-attached snapshot over to the detached drawable on the drawn path
  * @tc.type: FUNC
  */
 HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_SnapshotCarriedOver001, TestSize.Level1)
 {
     auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
     ASSERT_NE(canvasModifiersDraw, nullptr);
-    // inert GPUContext so the drawn path reaches GetImage; the snapshot short-circuit
-    // returns before any real GPU use
+    // inert GPUContext so the drawn path reaches GetImage; GetImage returns the carried snapshot
+    // before any real GPU use, and the current implementation then reads it back and rebuilds it
     canvasModifiersDraw->canvasModifiersContext_->gpuContext_ = std::make_shared<Drawing::GPUContext>();
     auto snapshot = CreateMigrationSnapshotImage();
     ASSERT_NE(snapshot, nullptr);
@@ -426,8 +426,11 @@ HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_SnapshotCarriedOver001, Test
 
     ASSERT_NE(detached, nullptr);
     EXPECT_TRUE(canvasModifiersDraw->drawableMap_.empty());
-    // the snapshot travels with the detached drawable (GetImage snapshot short-circuit)
-    EXPECT_EQ(detached->snapshotImage_, snapshot);
+    // the snapshot carried before detach is carried over to the detached drawable; the current
+    // implementation reads it back and rebuilds the image, so object identity is not asserted
+    ASSERT_NE(detached->snapshotImage_, nullptr);
+    EXPECT_EQ(detached->snapshotImage_->GetWidth(), snapshot->GetWidth());
+    EXPECT_EQ(detached->snapshotImage_->GetHeight(), snapshot->GetHeight());
     // thread-bound state is stripped
     EXPECT_EQ(detached->drawingSurface_, nullptr);
     EXPECT_FALSE(detached->bufferRequested_);
@@ -437,7 +440,8 @@ HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_SnapshotCarriedOver001, Test
 
 /**
  * @tc.name: DetachDrawable_BufferDirtySubmitsAndCancels001
- * @tc.desc: DetachDrawable submits pending buffers and cancels the current frame when bufferDirty_
+ * @tc.desc: DetachDrawable submits pending buffers and cancels the current frame when bufferDirty_, and
+ *           carries the pre-attached snapshot over to the detached drawable
  * @tc.type: FUNC
  */
 HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_BufferDirtySubmitsAndCancels001, TestSize.Level1)
@@ -469,7 +473,11 @@ HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_BufferDirtySubmitsAndCancels
     // the bufferDirty_ branch ran: pending submit + frame cancel executed without crash,
     // then bufferDirty_ was reset
     EXPECT_FALSE(detached->bufferDirty_);
-    EXPECT_EQ(detached->snapshotImage_, snapshot);
+    // the snapshot carried before detach is carried over to the detached drawable; the current
+    // implementation reads it back and rebuilds the image, so object identity is not asserted
+    ASSERT_NE(detached->snapshotImage_, nullptr);
+    EXPECT_EQ(detached->snapshotImage_->GetWidth(), snapshot->GetWidth());
+    EXPECT_EQ(detached->snapshotImage_->GetHeight(), snapshot->GetHeight());
     EXPECT_EQ(detached->drawingSurface_, nullptr);
     EXPECT_FALSE(detached->bufferRequested_);
     EXPECT_GT(canvasModifiersDraw->lastGpuContextActiveTime_, 0);
@@ -702,6 +710,43 @@ HWTEST_F(RSCanvasModifiersDrawTest2, AttachDrawable_StoresAndRebinds001, TestSiz
     EXPECT_EQ(stub2->setRenderContextCount_, 1);
     // stop the worker thread started by the clean-free-buffers repost inside AttachDrawable
     canvasModifiersDraw->Destroy();
+}
+
+/**
+ * @tc.name: DetachDrawable_GetBitmapFails001
+ * @tc.desc: DetachDrawable carries no snapshot image and still strips thread-bound state when GetBitmap
+ *           fails because the gpuContext is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSCanvasModifiersDrawTest2, DetachDrawable_GetBitmapFails001, TestSize.Level1)
+{
+    auto canvasModifiersDraw = CreateInertCanvasModifiersDraw();
+    ASSERT_NE(canvasModifiersDraw, nullptr);
+    auto& drawable = canvasModifiersDraw->drawableMap_[MIGRATION_TEST_NODE_ID];
+    drawable.nodeId_ = MIGRATION_TEST_NODE_ID;
+    drawable.hasDrawn_ = true;
+    drawable.bufferDirty_ = false;
+    drawable.width_ = MIGRATION_TEST_SURFACE_SIZE;
+    drawable.height_ = MIGRATION_TEST_SURFACE_SIZE;
+    // OhosVulkan-derived surface; bufferDirty_=false, so the frame-cancel downcast is never reached
+    drawable.producerSurface_ = CreateDetachTestProducerSurface();
+    ASSERT_NE(drawable.producerSurface_, nullptr);
+    drawable.drawingSurface_ = Drawing::Surface::MakeRasterN32Premul(MIGRATION_TEST_SURFACE_SIZE,
+        MIGRATION_TEST_SURFACE_SIZE);
+    ASSERT_NE(drawable.drawingSurface_, nullptr);
+    // gpuContext_ is never set: GetImage returns null on its gpuContext guard, so GetBitmap fails
+    ASSERT_NE(canvasModifiersDraw->canvasModifiersContext_, nullptr);
+    ASSERT_EQ(canvasModifiersDraw->canvasModifiersContext_->gpuContext_, nullptr);
+    auto detached = canvasModifiersDraw->DetachDrawable(MIGRATION_TEST_NODE_ID);
+    ASSERT_NE(detached, nullptr);
+    // the node was removed from drawableMap_
+    EXPECT_EQ(canvasModifiersDraw->drawableMap_.count(MIGRATION_TEST_NODE_ID), 0);
+    // GetBitmap failed, so the moved drawable carries no snapshot image
+    EXPECT_EQ(detached->snapshotImage_, nullptr);
+    // thread-bound state is still stripped although the snapshot failed
+    EXPECT_EQ(detached->drawingSurface_, nullptr);
+    EXPECT_FALSE(detached->bufferRequested_);
+    EXPECT_FALSE(detached->bufferDirty_);
 }
 } // namespace Rosen
 } // namespace OHOS

@@ -807,8 +807,15 @@ std::shared_ptr<RSCanvasModifiersDrawable> RSCanvasModifiersDraw::DetachDrawable
         if (drawable->bufferDirty_ && canvasModifiersContext_->gpuContext_ != nullptr) {
             canvasModifiersContext_->gpuContext_->Submit();
         }
-        auto bitmapFormat = Drawing::BitmapFormat { Drawing::COLORTYPE_RGBA_8888, Drawing::ALPHATYPE_PREMUL };
-        drawable->snapshotImage_ = drawable->GetImage(bitmapFormat, canvasModifiersContext_);
+        // The buffer is cancelled below and the image is drawn on another thread with another GPU context,
+        // so keep a copy of the content instead of an image that borrows the buffer's texture.
+        Drawing::Bitmap bitmap;
+        if (drawable->GetBitmap(bitmap, canvasModifiersContext_)) {
+            auto snapshotImage = std::make_shared<Drawing::Image>();
+            if (snapshotImage->BuildFromBitmap(bitmap)) {
+                drawable->snapshotImage_ = std::move(snapshotImage);
+            }
+        }
     }
     if (drawable->bufferDirty_) {
         std::static_pointer_cast<RSSurfaceOhosVulkan>(drawable->producerSurface_)->CancelBufferForCurrentFrame();
