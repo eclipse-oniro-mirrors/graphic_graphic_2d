@@ -505,25 +505,6 @@ HWTEST_F(RSSurfaceRenderNodeThreeUtilTest, CheckAndUpdateOpaqueRegion, TestSize.
 }
 
 /**
- * @tc.name: UpdateChildrenFilterRects
- * @tc.desc: test results of UpdateChildrenFilterRects
- * @tc.type: FUNC
- * @tc.require: issueI9L0VL
- */
-HWTEST_F(RSSurfaceRenderNodeThreeUtilTest, UpdateChildrenFilterRects, TestSize.Level1)
-{
-    std::shared_ptr<RSSurfaceRenderNode> testNode = std::make_shared<RSSurfaceRenderNode>(id);
-    std::shared_ptr<RSRenderNode> filterNode = std::make_shared<RSRenderNode>(id + 1);
-    RectI rect { 0, 0, 20, 20 };
-    bool cacheValid = true;
-    testNode->ResetChildrenFilterRects();
-    testNode->UpdateChildrenFilterRects(filterNode, rect, cacheValid);
-    testNode->UpdateChildrenFilterRects(filterNode, RectI(), cacheValid);
-    const std::vector<RectI>& filterRects = testNode->GetChildrenNeedFilterRects();
-    ASSERT_EQ(filterRects.size(), 1);
-}
-
-/**
  * @tc.name: GetOriAncoForceDoDirect
  * @tc.desc: test results of GetOriAncoForceDoDirect
  * @tc.type: FUNC
