@@ -38,7 +38,6 @@ constexpr int32_t SENSOR_SUCCESS = 0;
 constexpr int32_t POSTURE_INTERVAL = 4000000;
 constexpr uint16_t SENSOR_EVENT_FIRST_DATA = 0;
 const std::string BOOTEVENT_BOOT_COMPLETED = "bootevent.boot.completed";
-constexpr int64_t WATCH_BOOT_COMPLETED_RETRY_INTERVAL = 1000;   // ms
 std::function<void(SensorEvent*)> sensorCallback = nullptr;
 
 FoldState TransferAngleToScreenState(float angle)
@@ -63,35 +62,13 @@ void RSFoldScreenManager::Init()
 #ifdef RS_SUBSCRIBE_SENSOR_ENABLE
     RS_LOGI("%{public}s FoldScreen need to RegisterSensorCallback.", __func__);
     RegisterSensorCallback();
-    int32_t watchRet = RSSystemProperties::WatchSystemProperty(
-        BOOTEVENT_BOOT_COMPLETED.c_str(), OnBootComplete, this);
-    if (UNLIKELY(watchRet != 0)) {
-        RS_LOGW("%{public}s watch boot completed event failed, ret:%{public}d, retry later.",
-            __func__, watchRet);
-        CheckBootCompleted();
-        return;
-    }
+    RSSystemProperties::WatchSystemProperty(BOOTEVENT_BOOT_COMPLETED.c_str(), OnBootComplete, this);
     bool bootCompleted = RSSystemProperties::GetBootCompleted();
     if (UNLIKELY(bootCompleted)) {
         RS_LOGW("%{public}s boot completed.", __func__);
         UnRegisterSensorCallback();
     }
 #endif // RS_SUBSCRIBE_SENSOR_ENABLE
-}
-
-void RSFoldScreenManager::CheckBootCompleted()
-{
-    if (UNLIKELY(RSSystemProperties::GetBootCompleted())) {
-        RS_LOGW("%{public}s boot completed.", __func__);
-        UnRegisterSensorCallback();
-        return;
-    }
-    if (mainHandler_ == nullptr) {
-        RS_LOGW("%{public}s mainHandler_ is nullptr, stop checking boot completed.", __func__);
-        return;
-    }
-    mainHandler_->PostTask([this]() { CheckBootCompleted(); }, WATCH_BOOT_COMPLETED_RETRY_INTERVAL,
-        AppExecFwk::EventQueue::Priority::IMMEDIATE);
 }
 
 #ifdef RS_SUBSCRIBE_SENSOR_ENABLE

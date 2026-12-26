@@ -22,7 +22,6 @@
 #include "screen_manager/product_feature/fold/rs_fold_screen_manager.h"
 #include "screen_manager/rs_screen_preprocessor.h"
 #include "screen_manager/rs_screen_manager.h"
-#include "platform/common/rs_system_properties.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -284,29 +283,6 @@ HWTEST_F(RSFoldScreenManagerTest, HandlePostureDataTest004, TestSize.Level1)
 }
 
 /*
- * @tc.name: InitTest
- * @tc.desc: Test Init registers watcher, handles duplicate watch failure and boot completed path
- * @tc.type: FUNC
- */
-HWTEST_F(RSFoldScreenManagerTest, InitTest, TestSize.Level1)
-{
-    ASSERT_NE(foldScreenManager_, nullptr);
-    const std::string key = "bootevent.boot.completed";
-    const std::string origin = OHOS::system::GetParameter(key, "false");
-    OHOS::system::SetParameter(key, "false");
-    foldScreenManager_->hasRegisterSensorCallback_ = false;
-    EXPECT_NO_FATAL_FAILURE(foldScreenManager_->Init());
-    EXPECT_NO_FATAL_FAILURE(foldScreenManager_->Init());
-    RSSystemProperties::RemoveWatchSystemProperty(key.c_str(),
-        &RSFoldScreenManager::OnBootComplete, foldScreenManager_);
-    OHOS::system::SetParameter(key, "true");
-    EXPECT_NO_FATAL_FAILURE(foldScreenManager_->Init());
-    RSSystemProperties::RemoveWatchSystemProperty(key.c_str(),
-        &RSFoldScreenManager::OnBootComplete, foldScreenManager_);
-    OHOS::system::SetParameter(key, origin);
-}
-
-/*
  * @tc.name: SetExternalScreenIdTest
  * @tc.desc: Test SetExternalScreenId
  * @tc.type: FUNC
@@ -319,24 +295,5 @@ HWTEST_F(RSFoldScreenManagerTest, SetExternalScreenIdTest, TestSize.Level1)
     foldScreenManager_->SetExternalScreenId(0);
     foldScreenManager_->SetExternalScreenId(0);
     EXPECT_EQ(foldScreenManager_->externalScreenId_, 0);
-}
-
-HWTEST_F(RSFoldScreenManagerTest, CheckBootCompletedTest, TestSize.Level1)
-{
-    auto runner = OHOS::AppExecFwk::EventRunner::Create(false);
-    ASSERT_NE(runner, nullptr);
-    auto handler = std::make_shared<OHOS::AppExecFwk::EventHandler>(runner);
-    auto manager = std::make_unique<RSFoldScreenManager>(*rsScreenPreprocessor_, handler);
-    ASSERT_NE(manager, nullptr);
-
-    const std::string key = "bootevent.boot.completed";
-    const std::string origin = OHOS::system::GetParameter(key, "false");
-    OHOS::system::SetParameter(key, "true");
-    EXPECT_NO_FATAL_FAILURE(manager->CheckBootCompleted());
-    OHOS::system::SetParameter(key, "false");
-    EXPECT_NO_FATAL_FAILURE(manager->CheckBootCompleted());
-    auto nullHandlerManager = std::make_unique<RSFoldScreenManager>(*rsScreenPreprocessor_, nullptr);
-    EXPECT_NO_FATAL_FAILURE(nullHandlerManager->CheckBootCompleted());
-    OHOS::system::SetParameter(key, origin);
 }
 } // namespace OHOS::Rosen
