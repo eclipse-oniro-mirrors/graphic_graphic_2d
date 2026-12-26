@@ -102,7 +102,6 @@ RsVulkanInterface::RsVulkanInterface(bool isProtected, bool isHtsEnable, RenderE
     isProtected_ = isProtected;
     type_ = type;
     acquiredMandatoryProcAddresses_ = OpenLibraryHandle() && SetupLoaderProcAddresses();
-    InitFeaturePtr();
     if (!acquiredMandatoryProcAddresses_) {
         ROSEN_LOGE("RsVulkanInterface:: failed to acquire mandatory Vulkan proc addresses");
         return;
@@ -614,15 +613,6 @@ void RsVulkanInterface::ConfigureExtensions()
     }
 }
 
-void RsVulkanInterface::InitFeaturePtr()
-{
-    ycbcrFeature_.pNext = nullptr;
-    sync2Feature_.pNext = nullptr;
-    bindlessFeature_.pNext = nullptr;
-    timelineFeature_.pNext = nullptr;
-    physicalDeviceFeatures2_.pNext = nullptr;
-}
-
 void RsVulkanInterface::ConfigureFeatures(bool isProtected)
 {
     ycbcrFeature_.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SAMPLER_YCBCR_CONVERSION_FEATURES;
@@ -708,10 +698,8 @@ VKAPI_ATTR VkResult RsVulkanInterface::HookedVkQueueSubmitForUnprotectedRedraw(V
 {
     auto vkInterface = RsVulkanContext::Get(RenderEngineType::UNPROTECTED_REDRAW).GetRsVulkanInterface();
     std::lock_guard<std::mutex> lock(vkInterface->graphicsQueueMutex_);
-    RS_LOGD_IF(DEBUG_IPC, "%{public}s hardware queue, interfaceType: %{public}d",
-        __func__, static_cast<int>(RenderEngineType::UNPROTECTED_REDRAW));
-    RS_OPTIONAL_TRACE_NAME_FMT("%s hardware queue, interfaceType: %d",
-        __func__, static_cast<int>(RenderEngineType::UNPROTECTED_REDRAW));
+    RS_LOGD_IF(DEBUG_IPC, "%{public}s hardware queue, interfaceType: %{public}d", __func__, 2);
+    RS_OPTIONAL_TRACE_NAME_FMT("%s hardware queue, interfaceType: %d", __func__, 2);
     return vkInterface->vkQueueSubmit(queue, submitCount, pSubmits, fence);
 }
 

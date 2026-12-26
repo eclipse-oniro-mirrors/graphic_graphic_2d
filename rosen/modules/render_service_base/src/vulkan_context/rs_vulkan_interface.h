@@ -119,10 +119,6 @@ public:
     // 状态查询
     bool IsValid() const;
     VulkanDeviceStatus GetVulkanDeviceStatus();
-    RsVulkanMemStat& GetRsVkMemStat()
-    {
-        return mVkMemStat;
-    }
 
     // Skia GetProc（M133版本）
     skgpu::VulkanGetProc CreateSkiaGetProc() const;
@@ -233,7 +229,6 @@ public:
         VkSubmitInfo* pSubmits, VkFence fence);
     static VKAPI_ATTR VkResult HookedVkQueueSubmitForProtectedRedraw(VkQueue queue, uint32_t submitCount,
         VkSubmitInfo* pSubmits, VkFence fence);
-    void ReleaseVulkanResource();
 
 private:
     std::mutex graphicsQueueMutex_;
@@ -249,7 +244,7 @@ private:
     static const int grChunkSize_ = 1048576;
 
     // Vulkan特性链
-    VkPhysicalDeviceFeatures2 physicalDeviceFeatures2_;
+    VkPhysicalDeviceFeatures2 physicalDeviceFeatures2_ = {};
     VkPhysicalDeviceProtectedMemoryFeatures* protectedMemoryFeatures_ = nullptr;
     VkPhysicalDeviceSamplerYcbcrConversionFeatures ycbcrFeature_ = {};
     VkPhysicalDeviceSynchronization2Features sync2Feature_ = {};
@@ -259,7 +254,6 @@ private:
     std::vector<const char*> deviceExtensions_ = {};
     VkDeviceMemoryExclusiveThresholdHUAWEI deviceMemoryExclusiveThreshold_ = {};
 
-    RsVulkanMemStat mVkMemStat;
     std::atomic<VulkanDeviceStatus> deviceStatus_ = VulkanDeviceStatus::UNINITIALIZED;
 
     // Semaphore/Fence管理
@@ -277,7 +271,6 @@ private:
     RsVulkanInterface& operator=(RsVulkanInterface&&) = delete;
 
     // 内部方法
-    void InitFeaturePtr();
     void SetVulkanDeviceStatus(VulkanDeviceStatus status);
     bool OpenLibraryHandle();
     bool CloseLibraryHandle();
@@ -287,6 +280,7 @@ private:
     void ConfigureExtensions();
     PFN_vkVoidFunction AcquireProc(const char* proc_name, const VkInstance& instance) const;
     PFN_vkVoidFunction AcquireProc(const char* proc_name, const VkDevice& device) const;
+    void ReleaseVulkanResource();
 
     skgpu::VulkanBackendContext backendContext_ = {};
     skgpu::VulkanExtensions skVkExtensions_ = {};
