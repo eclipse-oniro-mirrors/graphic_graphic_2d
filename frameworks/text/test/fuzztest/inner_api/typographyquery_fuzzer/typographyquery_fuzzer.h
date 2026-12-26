@@ -16,9 +16,9 @@
 #ifndef TEST_FUZZTEST_TYPOGRAPHYQUERY_FUZZER_H
 #define TEST_FUZZTEST_TYPOGRAPHYQUERY_FUZZER_H
 
+#include "rosen_text/font_collection.h"
 #include "rosen_text/typography.h"
 #include "rosen_text/typography_create.h"
-#include "rosen_text/font_collection.h"
 
 #define FUZZ_PROJECT_NAME "typographyquery_fuzzer"
 
