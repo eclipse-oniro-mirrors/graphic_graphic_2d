@@ -13,7 +13,6 @@
  * limitations under the License.
  */
 
-
 #include "gtest/gtest.h"
 #include "pipeline/render_thread/rs_render_engine.h"
 #include "engine/rs_uni_render_engine.h"
