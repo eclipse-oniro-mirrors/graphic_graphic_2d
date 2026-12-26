@@ -46,7 +46,8 @@ HWTEST_F(MEMParamParseTest, ParseFeatureParam001, TestSize.Level1)
 {
     MEMParamParse paramParse;
     FeatureParamMapType paramMapType;
-    paramMapType[FEATURE_CONFIGS[MEM]] = std::shared_ptr<MEMParam>();
+    auto memParam = std::make_shared<MEMParam>();
+    paramMapType[FEATURE_CONFIGS[MEM]] = memParam;
     xmlNode node;
     node.xmlChildrenNode = nullptr;
     auto res = paramParse.ParseFeatureParam(paramMapType, node);
@@ -69,6 +70,22 @@ HWTEST_F(MEMParamParseTest, ParseFeatureParam001, TestSize.Level1)
 
     xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("KernelReportEnabled"));
     xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("true"));
+    res = paramParse.ParseFeatureParam(paramMapType, node);
+    ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
+    ASSERT_TRUE(MEMParam::IsKernelReportEnabled());
+
+    xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("ReclaimEnabled"));
+    res = paramParse.ParseFeatureParam(paramMapType, node);
+    ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
+    ASSERT_TRUE(MEMParam::IsReclaimEnabled());
+
+    xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("KillScbEnabled"));
+    xmlSetProp(&nextNode, (const xmlChar*)("value"), (const xmlChar*)("false"));
+    res = paramParse.ParseFeatureParam(paramMapType, node);
+    ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
+    ASSERT_FALSE(MEMParam::IsKillScbEnabled());
+
+    xmlSetProp(&nextNode, (const xmlChar*)("name"), (const xmlChar*)("UnknownSwitch"));
     res = paramParse.ParseFeatureParam(paramMapType, node);
     ASSERT_EQ(res, ParseErrCode::PARSE_EXEC_SUCCESS);
 
@@ -99,12 +116,18 @@ HWTEST_F(MEMParamParseTest, ParseFeatureParam002, TestSize.Level1)
 {
     MEMParamParse paramParse;
     FeatureParamMapType paramMapType;
-    paramMapType[FEATURE_CONFIGS[MEM]] = std::shared_ptr<MEMParam>();
+    auto memParam = std::make_shared<MEMParam>();
+    paramMapType[FEATURE_CONFIGS[MEM]] = memParam;
     xmlNode node = {};
     xmlNode childNode = {};
     childNode.type = xmlElementType::XML_ELEMENT_NODE;
     childNode.name = reinterpret_cast<const xmlChar*>("FeatureSingleParam");
     node.xmlChildrenNode = &childNode;
+
+    xmlSetProp(&childNode, (const xmlChar*)("name"), (const xmlChar*)("RsWatchPoint"));
+    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("watchpoint"));
+    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
+    ASSERT_EQ(memParam->GetRSWatchPoint(), "watchpoint");
 
     xmlSetProp(&childNode, (const xmlChar*)("name"), (const xmlChar*)("RSCacheLimitsResourceSize"));
     xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("1024"));
@@ -137,6 +160,10 @@ HWTEST_F(MEMParamParseTest, ParseFeatureParam002, TestSize.Level1)
     xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("99999999999999"));
     ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
     ASSERT_EQ(MEMParam::GetKernelReportMemInterval(), 200);
+
+    xmlSetProp(&childNode, (const xmlChar*)("name"), (const xmlChar*)("UnknownParam"));
+    xmlSetProp(&childNode, (const xmlChar*)("value"), (const xmlChar*)("1"));
+    ASSERT_EQ(paramParse.ParseFeatureParam(paramMapType, node), ParseErrCode::PARSE_EXEC_SUCCESS);
 }
 } // namespace Rosen
 } // namespace OHOS
