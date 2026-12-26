@@ -206,8 +206,10 @@ ohos_shared_library("drawing_ani") {
     external_deps += [
       "ability_runtime:abilitykit_native",
       "ability_runtime:app_context",
-      "ability_runtime:napi_common",
     ]
+    if (!graphic_2d_vendor_trunk_enable) {
+      external_deps += [ "ability_runtime:napi_common" ]
+    }
   }
 
   part_name = "graphic_2d"
