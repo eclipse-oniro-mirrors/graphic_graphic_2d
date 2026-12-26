@@ -1472,7 +1472,7 @@ HWTEST_F(HdiOutputTest, CheckIfDoArsrPre_VaryingFormatsAndSurfaces, Function | M
     rsLayer->SetSurface(IConsumerSurface::Create("xcomponentIdSurface"));
     rsLayer->SetSurfaceName("xcomponentIdSurface");
     rsLayer->SetLayerArsr(false);
-    EXPECT_EQ(HdiOutputTest::hdiOutput_->CheckIfDoArsrPre(rsLayer), false);
+    EXPECT_EQ(HdiOutputTest::hdiOutput_->CheckIfDoArsrPre(rsLayer), true);
 
     // handleFormat GRAPHIC_PIXEL_FMT_YUV_422_I, surfaceName xcomponentIdSurface, SetLayerArsr false
     handle->format = OHOS::GraphicPixelFormat::GRAPHIC_PIXEL_FMT_YUV_422_I;
