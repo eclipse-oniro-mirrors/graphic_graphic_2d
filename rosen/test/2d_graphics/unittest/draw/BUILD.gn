@@ -35,7 +35,7 @@ ohos_unittest("2d_graphics_draw_test") {
 
   defines = []
   if (rs_enable_gpu) {
-    defines += [ "RS_ENABLE_GPU" ]
+    defines = [ "RS_ENABLE_GPU" ]
     defines += [ "RS_ENABLE_GL" ]
   }
 
