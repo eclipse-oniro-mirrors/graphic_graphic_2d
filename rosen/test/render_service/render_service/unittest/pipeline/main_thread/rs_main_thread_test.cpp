@@ -1923,7 +1923,7 @@ HWTEST_F(RSMainThreadTest, NeedConsumeDVSyncCommand001, TestSize.Level1)
         data->SetTimestamp(200);
         data->SetIndex(2);
         transactionVec.emplace_back(std::move(data));
-        uint32_t endIndex = 0;
+        uint64_t endIndex = 0;
         EXPECT_FALSE(mainThread->NeedConsumeDVSyncCommand(endIndex, transactionVec));
         EXPECT_EQ(endIndex, 0);
     }
@@ -1934,13 +1934,14 @@ HWTEST_F(RSMainThreadTest, NeedConsumeDVSyncCommand001, TestSize.Level1)
         data->SetTimestamp(200);
         data->SetIndex(1);
         transactionVec.emplace_back(std::move(data));
+        constexpr uint64_t highIndex = (uint64_t{1} << 32) + 2;
         data = std::make_unique<RSTransactionData>();
         data->SetTimestamp(100);
-        data->SetIndex(2);
+        data->SetIndex(highIndex);
         transactionVec.emplace_back(std::move(data));
-        uint32_t endIndex = 0;
+        uint64_t endIndex = 0;
         EXPECT_TRUE(mainThread->NeedConsumeDVSyncCommand(endIndex, transactionVec));
-        EXPECT_EQ(endIndex, 2);
+        EXPECT_EQ(endIndex, highIndex);
     }
 }
 
