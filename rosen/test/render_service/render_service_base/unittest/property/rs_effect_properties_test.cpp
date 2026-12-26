@@ -1619,6 +1619,29 @@ static std::shared_ptr<RSNGRenderPixelStretchFilter> MakePixelStretchFilter(
 }
 
 /**
+ * @tc.name: PixelStretchPreservesOnePixelPadding
+ * @tc.desc: Verify one-pixel padding is preserved at the float precision boundary.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSEffectPropertiesTest, PixelStretchPreservesOnePixelPadding, TestSize.Level1)
+{
+    constexpr int size = 1 << 24;
+    constexpr int side = 256;
+    constexpr float stretch = static_cast<float>(size - side);
+
+    RSEffectProperties properties;
+    properties.SetCoverageNGFilter(
+        MakePixelStretchFilter(0.f, 0.f, stretch, stretch));
+
+    const RectI dirtyRect(0, 0, side, side);
+    const auto result =
+        properties.GetPixelStretchDirtyRect(dirtyRect, side, side);
+
+    EXPECT_EQ(result.width_, size + 1);
+    EXPECT_EQ(result.height_, size + 1);
+}
+
+/**
  * @tc.name: PixelStretchDirtyRectOverflowGuards
  * @tc.desc: Verify RSEffectProperties::GetPixelStretchDirtyRect guards: non-finite scaledBounds and
  *           each SAFE_INT boundary condition.

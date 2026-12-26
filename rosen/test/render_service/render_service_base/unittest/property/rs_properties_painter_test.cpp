@@ -1767,6 +1767,40 @@ HWTEST_F(RSPropertiesPainterTest, GetPixelStretchDirtyRect004, TestSize.Level1)
 }
 
 /**
+ * @tc.name: PixelStretchPreservesTwoPixelPadding
+ * @tc.desc: Verify two-pixel padding is preserved at the float precision boundary.
+ * @tc.type: FUNC
+ */
+HWTEST_F(RSPropertiesPainterTest, PixelStretchPreservesTwoPixelPadding, TestSize.Level1)
+{
+    constexpr int size = 1 << 25;
+    constexpr float side = 256.f;
+    constexpr float stretch = static_cast<float>(size) - side;
+
+    RSProperties properties;
+    properties.SetBounds(Vector4f(0.f, 0.f, side, side));
+
+    auto filter = std::static_pointer_cast<RSNGRenderPixelStretchFilter>(
+        RSNGRenderFilterBase::Create(RSNGEffectType::PIXEL_STRETCH));
+    ASSERT_NE(filter, nullptr);
+
+    filter->Setter<PixelStretchLeftRenderTag>(0.f);
+    filter->Setter<PixelStretchTopRenderTag>(0.f);
+    filter->Setter<PixelStretchRightRenderTag>(stretch);
+    filter->Setter<PixelStretchBottomRenderTag>(stretch);
+
+    properties.SetCoverageNGFilter(filter);
+    properties.GetEffectProperties().GenerateCoverageFilter();
+    ASSERT_NE(properties.GetCoverageFilter(), nullptr);
+
+    RectI result;
+    RSPropertiesPainter::GetPixelStretchDirtyRect(result, properties, false);
+
+    EXPECT_EQ(result.width_, size + 2);
+    EXPECT_EQ(result.height_, size + 2);
+}
+
+/**
  * @tc.name: PixelStretchMappedEdges
  * @tc.desc: test GetPixelStretchDirtyRect emits the padded rect on the identity path and keeps the
  *           sentinel when floor/ceil results or their sums leave the int range after abs mapping
